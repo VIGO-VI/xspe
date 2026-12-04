@@ -22,7 +22,7 @@ Tier 1 tests require no Mac and no GPU:
 Run the offline Metal compiler as a strict validation gate equivalent to `spirv-val`:
 
 ```sh
-xcrun -sdk macosx metal -std=metal3.2 -Werror -Wall -Wextra -c shader.metal -o /dev/null
+xcrun -sdk macosx metal -std=metal3.2 -fmetal-math-mode=safe -fmetal-math-fp32-functions=precise -ffp-contract=off -Werror -Wall -Wextra -c shader.metal -o /dev/null
 ```
 
 Planned Tier 2 ctests: `msl_val`, `isel_*msl_val`, `mtl_layout` (`sizeof`, `_Alignof`, and `offsetof` against `<Metal/Metal.h>`), `mtl_resolute`, and `present_mtl_sdl3`.
@@ -47,7 +47,7 @@ export MTL_DEBUG_LAYER_VALIDATE_UNRETAINED_RESOURCES=4
 | `MTL_DEBUG_LAYER_WARNING_MODE` | `assert` | Logs and asserts on warnings (overrides default `ignore`) |
 | `MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS` | `1` | Replaces `MTLLoadActionDontCare` with fuchsia clear |
 | `MTL_DEBUG_LAYER_VALIDATE_STORE_ACTIONS` | `1` | Writes red and white checkerboard on `MTLStoreActionDontCare` |
-| `MTL_DEBUG_LAYER_VALIDATE_UNRETAINED_RESOURCES` | `4` | Traps immediately on dealloc of unretained bound objects |
+| `MTL_DEBUG_LAYER_VALIDATE_UNRETAINED_RESOURCES` | `4` (or `5`) | Bitfield (`0x1` tag non-retained, `0x2` tag retained, `0x4` trap on dealloc). Use `5` (`0x1 \| 0x4`) to tag and trap immediately |
 
 ## Tier 4: Metal Shader Validation (GPU-assisted, planned `mtl_shader_val` label)
 
@@ -64,7 +64,7 @@ export MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1
 export MTL_SHADER_VALIDATION_ABORT_ON_FAULT=1
 ```
 
-Pair shader validation with `MTLCommandBufferErrorOptionEncoderExecutionStatus` (`MTLCommandBuffer.h:140`) to find the bad encoder. For NaN/Inf hunts or buffer provenance, add `MTL_SHADER_VALIDATION_NAN_INF=1` and `MTL_SHADER_VALIDATION_REPORT_ALLOCATION_STACK_TRACE=1`. Keep `MTL_SHADER_VALIDATION_FAIL_MODE=zerofill` (default) during `ABORT_ON_FAULT=1` runs, or `RETURN_BADFOOD_ON_FAULT=1` for `0x8badf00d` fault tags.
+Pair shader validation with `MTLCommandBufferErrorOptionEncoderExecutionStatus` (`MTLCommandBuffer.h:140`) to find the bad encoder. `MTL_SHADER_VALIDATION_NAN_INF` defaults to `1` (`[MTLVAL]`) and checks vertex interpolants other than `position`. For NaN/Inf hunts or buffer provenance, set `MTL_SHADER_VALIDATION_NAN_INF=1` and `MTL_SHADER_VALIDATION_REPORT_ALLOCATION_STACK_TRACE=1`. Keep `MTL_SHADER_VALIDATION_FAIL_MODE=zerofill` (default) during `ABORT_ON_FAULT=1` runs, or `RETURN_BADFOOD_ON_FAULT=1` for `0x8badf00d` fault tags.
 
 ## Tier 5: Frame capture and differential verification (planned in #181, #185)
 

@@ -40,6 +40,7 @@ Guest GPUs such as PS Vita GXM (flag 7) read the current destination pixel insid
 - Attach long-lived heaps and textures to `MTLResidencySet` on the `MTLCommandQueue` and dynamic per-frame allocations to the `MTLCommandBuffer` (`MTLResidencySet.h`).
 - On pre-Apple6 or Metal 3 fallback paths, call `useResource:usage:stages:` or `useHeap:stages:` explicitly before draws or dispatches that read argument buffers.
 - Synchronise cross-pass hazards on untracked resources with `MTLFence` (within a queue) or `MTLEvent` (across queues or CPU-GPU sync).
+- Do not pass `MTLRenderStages.fragment` or `.tile` in `after`, or `MTLBarrierScope.renderTargets`, to render-pass `memoryBarrier` on `Apple3`-`Apple11` (`[MTLFST]` Footnote 3).
 
 ## Enterprise native Metal references (`docs/refs.md`)
 
@@ -50,6 +51,8 @@ Consult these proven codebases for `src/isa/mtl`, `src/isa/msl`, and `tools/ctil
 | `[DAWN]` | BSD-3-Clause | `src/dawn/native/metal/`: validation discipline, `MTLGPUFamily` capability matrices, residency, MSL lowering |
 | `[WGPU]` | MIT OR Apache-2.0 | `wgpu-hal/src/metal/`: command encoding, pipeline state caches, storage mode selection, format tables |
 | `[SDL3MTL]` | Zlib | `src/gpu/metal/SDL_gpu_metal.m`: compact Objective-C Metal presenter, `SDL_Metal_CreateView`, `CAMetalLayer` |
-| `[DXMT]` | LGPL-2.1-or-later | Metal 3 Tier 2 argument buffers, `MTLResidencySet` lifecycle, async pipeline compile, MSL emission |
+| `[DXMT]` | MIT | Metal 3 Tier 2 argument buffers, `MTLResidencySet` lifecycle, async pipeline compile, MSL emission |
 | `[MESAMTL]` | MIT | `src/asahi/` (TBDR, float rounding, lossless compression) and `src/kosmickrisp/` (`MTLResidencySet`, MSL lowering) |
 | `[MOLTENVK]` | Apache-2.0 | Apple GPU family tables, viewport and provoking-vertex mapping, Vulkan-vs-Metal differential checks |
+| `[DOLPHIN]` | GPL-2.0-or-later | `Source/Core/VideoBackends/Metal/`: framebuffer feedback, programmable blending, depth/stencil readback |
+| `[PCSX2]` | GPL-3.0-or-later | `pcsx2/GS/Renderers/Metal/`: GS Metal device info, texture cache, and `tfx.metal` shaders |

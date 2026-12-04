@@ -134,6 +134,53 @@ they belong to.
   Std 754-2008. doi:10.1109/IEEESTD.2008.4610935. minNum and maxNum (5.3.1),
   the primitives `fminnum`/`fmaxnum` (src/core/float.lisp).
 
+### Host: Metal (src/isa/mtl, src/isa/msl, planned in #176)
+
+- **[MSLSPEC]** Apple Inc. *Metal Shading Language Specification*, Version 3.2
+  and Version 4.0,
+  https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf.
+  Address spaces (`device`, `constant`, `threadgroup`, `thread`), IEEE 754
+  math modes (`MTLMathModeSafe`, `MTLMathFloatingPointFunctionsPrecise`),
+  SIMD-group operations, raster order groups, and `[[color(n)]]` programmable
+  blending (planned in #180).
+- **[MTLFST]** Apple Inc. *Metal Feature Set Tables*,
+  https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf. Compile-time
+  limits, pixel format capabilities (filterable, colour-renderable, blendable,
+  MSAA, ASTC, BC1-BC7, depth/stencil), argument buffer tiers, and
+  `MTLResidencySet` limits (32 per command queue and 32 per command buffer on
+  Apple GPU Family 6+) across `MTLGPUFamily` (`Apple5` through `Apple11`,
+  `Mac2`, `Metal3`, `Metal4`, planned in #178).
+- **[MTLSDK]** Apple Inc. *Metal Framework and QuartzCore SDK Headers*
+  (`Metal.framework`, `QuartzCore.framework`), macOS SDK `27.2` (build
+  `26B118`), `Apple metal version 32023.922 (metalfe-32023.922.4)`.
+  Authoritative header definitions for `MTLCommandBuffer`, `MTLResidencySet`,
+  `MTLBinaryArchive`, `MTLCaptureManager`, `MTLCounterSampleBuffer`
+  (`MTLCounterSamplingPoint`), `MTLStorageMode`, `MTLLoadAction`,
+  `MTLStoreAction`, `MTLLanguageVersion` (`3_0` through `4_1`), and Metal 4
+  decoupled APIs (`MTL4CommandBuffer`, `MTL4CommandAllocator`,
+  `MTL4CommandQueue`, `MTL4ArgumentTable`). `MTLGPUFamilyMac2` and
+  `MTLStorageModeManaged` are marked deprecated in macOS 27.0
+  (`MTLDevice.h`, `MTLResource.h`, planned in #178, #179, #181).
+- **[MTLVAL]** Apple Inc. `MetalValidation(1)` manual page, Darwin, macOS SDK
+  `27.2` (build `26B118`, `man MetalValidation`). API validation
+  (`MTL_DEBUG_LAYER*`) and GPU shader validation (`MTL_SHADER_VALIDATION*`)
+  environment variables, defaults, failure modes, and the requirement to set
+  them before `MTLDevice` creation (planned in #185).
+- **[MTLTBDR]** Apple Inc. *Metal Best Practices Guide* and *Tailor Your Apps
+  for Apple GPUs and Tile-Based Deferred Rendering*,
+  https://developer.apple.com/documentation/metal. Tile memory lifecycle,
+  load and store actions, `MTLStorageModePrivate` hardware lossless
+  compression, `MTLStorageModeMemoryless` transient attachments,
+  `MTLStorageModeShared` unified memory, imageblocks, tile shaders, and
+  raster order groups (planned in #179, #182).
+- **[MTLPROF]** Apple Inc. *Metal Performance HUD, Xcode Metal Debugger, and
+  Instruments Metal System Trace Documentation*,
+  https://developer.apple.com/documentation/metal (`xcrun xctrace`, macOS SDK
+  `27.2`). `MTL_HUD_ENABLED`, `MTL_HUD_LOG_ENABLED`,
+  `MTL_HUD_LOG_SHADER_ENABLED`, `MTL_CAPTURE_ENABLED`,
+  `MTLCaptureDestinationGPUTraceDocument`, `Metal System Trace`, `Time
+  Profiler`, and GPU counter analysis (planned in #181, #185).
+
 ### GPU: AMD GCN (src/isa/gcn)
 
 - **[AMDCI]** Advanced Micro Devices. *AMD Sea Islands Series Instruction
@@ -1533,6 +1580,39 @@ code is never translated or copied. Cite the file and the commit.
   `--triple=mips64 -mcpu=mips3` (llvm-mc23) gives the VR4300's words of
   tests/isa/mips/vrenc.lisp (MIPS III big-endian, its FPU, COP0 and the
   TLB instructions).
+
+### Native Metal reference projects (planned in #176)
+
+xspe is `GPL-3.0-or-later`. Each reference below is licence-compatible. Keep
+copyright notices and attribution when porting any code.
+
+- **[DAWN]** Google Dawn, https://dawn.googlesource.com/dawn (GitHub mirror
+  `google/dawn` commit `a8085ae401b810dd83014e3170a0523382193c82`,
+  2026-12-04), BSD-3-Clause. Production WebGPU native Metal backend
+  (`src/dawn/native/metal/`): strict validation discipline, `MTLGPUFamily`
+  capability matrices, resource residency, and MSL lowering.
+- **[WGPU]** wgpu, https://github.com/gfx-rs/wgpu, tag `v30.0.2`
+  (2026-11-12), dual-licensed MIT OR Apache-2.0. Production
+  `wgpu-hal/src/metal/` native Metal backend: command encoding, pipeline
+  state caching, storage mode selection, and format capability tables.
+- **[SDL3MTL]** Simple DirectMedia Layer 3,
+  https://github.com/libsdl-org/SDL, tag `release-3.4.22` (2026-12-01),
+  Zlib. Compact Objective-C native Metal backend
+  (`src/gpu/metal/SDL_gpu_metal.m`), `SDL_Metal_CreateView`, and
+  `CAMetalLayer` window integration.
+- **[DXMT]** DXMT, https://github.com/3Shain/dxmt, tag `v0.80` (2026-04-23),
+  LGPL-2.1-or-later. Metal 3 Tier 2 argument buffers, `MTLResidencySet`
+  lifecycle, asynchronous pipeline compilation, and MSL emission.
+- **[MESAMTL]** Mesa 3D, https://gitlab.freedesktop.org/mesa/mesa, release
+  `26.3.0` (https://docs.mesa3d.org/relnotes/26.3.0.html), MIT. Asahi / AGX
+  (`src/asahi/`) for Apple Silicon hardware semantics (TBDR, tile memory,
+  float rounding, rasterisation, lossless compression) and KosmicKrisp
+  (`src/kosmickrisp/`) for Metal 3.2+ `MTLResidencySet`, argument buffers,
+  and MSL lowering on Apple Silicon.
+- **[MOLTENVK]** Khronos MoltenVK,
+  https://github.com/KhronosGroup/MoltenVK, tag `v1.4.2` (2026-07-24),
+  Apache-2.0. Apple GPU family capability tables, viewport, depth and
+  provoking-vertex conventions, and Vulkan-vs-Metal differential testing.
 
 ## Measurements
 

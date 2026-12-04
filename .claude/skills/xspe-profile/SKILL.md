@@ -1,6 +1,6 @@
 ---
 name: xspe-profile
-description: "Measure xspe before and after a change for speed. It covers the binary on a game or a save state, rec_bench, --profile, the time of ctil, perf on Linux and pmcstat on FreeBSD. Use it before each change made for speed, and to show that a change helped."
+description: "Measure xspe before and after a change for speed. It covers the binary, `rec_bench`, `--profile`, ctil, `perf` on Linux, and `pmcstat` on FreeBSD. It also covers Apple Silicon Metal tools (`MTL_HUD_ENABLED`, `Metal System Trace`, `sample`, `MTLCaptureManager`). Use it before each change made for speed, and to show that a change helped."
 ---
 
 # Measure before you change
@@ -39,7 +39,8 @@ The share of native instructions tells how much of the guest code the pairs cove
 | Question | Tool |
 | --- | --- |
 | which HLE functions and syscalls the guest calls, and where threads spin | `--profile` |
-| which C functions of the binary are hot | `perf` on Linux, `pmcstat` on FreeBSD |
+| which C functions of the binary are hot | `perf` on Linux, `pmcstat` on FreeBSD, `sample` or `Time Profiler` on macOS |
+| Apple Silicon GPU stages and stalls | `MTL_HUD_ENABLED=1`, `xcrun xctrace` (`Metal System Trace`), `MTL_CAPTURE_ENABLED=1` |
 | the speed of the recompiler against the interpreter | `rec_bench` |
 | the time of ctil to lower the binary | the ctil command of the `kit` target, timed |
 | the time of the solver for the proofs | the output of `isel_prove` |
@@ -74,6 +75,20 @@ On FreeBSD, use `--no-gpu`. pmcstat stops its samples when the NVIDIA driver loa
   that name.
 - Recompiled guest code shows as unknown. Its share is the time in the code cache.
 - Put the sample files in the scratchpad (`$SCRATCH` above). Do not commit them.
+
+### macOS and Apple Silicon (Metal)
+
+Use Apple's native telemetry and Instruments workflows (`[MTLPROF]`, see `xspe-metal` `references/profiling.md`):
+
+```sh
+MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1 build/kit --headless --deterministic --frames 120 IMAGE
+xcrun xctrace record --template 'Metal System Trace' --output $SCRATCH/metal.trace --launch -- build/kit --headless --deterministic --frames 120 IMAGE
+sample <pid> 5 -file $SCRATCH/kit-sample.txt && ps -p <pid> -o pid,time,%cpu
+```
+
+- Set `MTL_CAPTURE_ENABLED=1` with `KIT_MTL_CAPTURE=$SCRATCH/frame.gputrace` (planned in `#181`) to inspect per-draw counters in Xcode Metal Debugger.
+- Native Metal timestamps use `MTLCounterSampleBuffer` with `MTLCounterSamplingPointAtStageBoundary` (not draw-boundary sampling on Apple Silicon TBDR).
+- Interleave A/B/B/A runs because fanless Apple Silicon devices throttle under sustained load. Check `ps -o time` for **CPU seconds per frame**.
 
 ### The recompiler
 

@@ -1,6 +1,6 @@
 ---
 name: xspe-build
-description: "Configure and build xspe: the machines, the build switches and modes, the Vulkan limits and the cost models. It also covers the Switch build and the traps of a build that belongs to its machine. Use it when you configure, build or change a CMake file or a machine.cmake. Use it also when a build result looks wrong."
+description: "Configure and build xspe: the machines, the build switches and modes, the Vulkan and planned Metal limits, and the cost models. It also covers the Switch build, macOS and iOS Metal notes, and the traps of a build that belongs to its machine. Use it when you configure, build, or change a CMake file or a machine.cmake. Use it also when a build result looks wrong."
 ---
 
 # Build xspe
@@ -34,7 +34,10 @@ cmake -S . -B build-nx -G Ninja -DXSPE_MACHINE=nx -DXSPE_SCARLETNX_DIR=<a Scarle
 | --- | --- | --- |
 | `XSPE_MACHINE` | `ps3` | `src/sys/<machine>/machine.cmake`: `ps1`, `ps2`, `ps3`, `ps4`, `ps5`, `nx` |
 | `XSPE_HOST` | `x86` | the CPU host ISA, `src/isa/<host>` |
-| `XSPE_GPU` | `vk` | the GPU host. Only `vk` has a description |
+| `XSPE_GPU` | `vk` | the GPU host. Today `main` implements `vk`. `#176` (`#182`) plans `mtl` |
+| `XSPE_WITH_METAL` | planned (`#182`) | enable `Metal.framework` and `QuartzCore.framework` on macOS and iOS |
+| `XSPE_MTL_LIMITS` | planned (`#178`) | `device` on macOS or `spec`, from `cmake/mtllimits.cmake` |
+| `XSPE_MTL_GPU` | `0` (planned `#178`) | the Metal GPU index of a `device` build |
 | `XSPE_MODE` | the first of `XSPE_MACHINE_MODES` | `hle` or `lle`. The PS1, PS2 and PS3 have only `hle` |
 | `XSPE_PPC_MODEL` | `cell` | the PowerPC model, `src/isa/ppc/model/<model>.lisp` |
 | `XSPE_COST_CPU`, `XSPE_COST_GPU` | `auto` | the cost models (`docs/cost.md`, `cmake/costauto.cmake`) |
@@ -93,3 +96,18 @@ areas.
 - Look for the configure line `XSPE_HOST=... is incomplete: the emulator binary is not built`. Then the host lacks
   a cost model, an isel pair or a recompiler for a guest of the build (`XSPE_HOST_MISSING` in `src/files.cmake`).
 - Run the tests of the area (`xspe-test`). A build is not a test.
+
+## Metal builds (macOS and iOS, planned in #176)
+
+Once `#178`, `#181`, and `#182` land, configure a native Metal build with `-DXSPE_GPU=mtl`:
+
+```sh
+cmake -S . -B build-mtl -G Ninja -DXSPE_GPU=mtl -DXSPE_MTL_LIMITS=spec
+cmake --build build-mtl
+```
+
+- `XSPE_GPU=mtl` maps `XSPE_GPU_ISAS` to `(msl mtl)` and links the Objective-C resolute (`tools/ctil/resolute/metal/`, `#181`).
+- `tools/ctil/resolute/sdl3/` enables `SDL_WINDOW_METAL` and `CAMetalLayer` on macOS and iOS (`#181`).
+- `cmake/mtllimits.cmake` (`#178`) runs a configure-time probe for `XSPE_MTL_LIMITS=device` and writes `<build>/gen/mtllimits.{lisp,h}`.
+- Golden tests pin `-DXSPE_MTL_LIMITS=spec` so outputs stay independent of the local Apple GPU.
+- Read `xspe-metal` for `MTLGPUFamily` baselines (`Apple5` through `Apple11`, `Metal3`, `Metal4`).

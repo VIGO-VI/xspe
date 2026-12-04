@@ -1,6 +1,6 @@
 ---
 name: xspe-test
-description: "Choose and run the tests of xspe, read a golden mismatch, accept new golden output, and run the ECL oracle and the regen tests. It also lists the tests that need a game, a GPU, llvm-mc or qemu-aarch64, and that skip or disappear without them. Use it before you call a change done, and when a test fails."
+description: "Choose and run the tests of xspe, read a golden mismatch, accept new golden output, and run the ECL oracle, Metal validation, and regen tests. It also lists the tests that need a game, a GPU, Metal tools, llvm-mc, or qemu-aarch64. Use it before you call a change done, and when a test fails."
 ---
 
 # Test xspe
@@ -20,6 +20,7 @@ Run the tests of the area that you changed. Run the full set before a pull reque
 | `src/isel/`, `src/rec/` | `-R 'isel_|rec_'` |
 | the PS3 HLE `src/sys/ps3/` | `-R 'hle_|loader_|lower_hle|lower_sched|lower_gcm|auto_'` |
 | the presenter, `gfx`, `shade`, `texfmt`, `vk`, `spirv` | `-R 'present_|vk_|spirv_|rsx|texfmt'` |
+| Metal `src/isa/{mtl,msl}` and `resolute/metal` (planned `#185`) | `-R 'mtl_|msl_|present_mtl_|isel_.*msl'` or `-L mtl_shader_val` |
 | another machine | its own build folder (`-DXSPE_MACHINE=ps1`) and `-R 'ps1_|mips|psxgpu'` |
 
 ```sh
@@ -91,6 +92,9 @@ generator, and run its regen target.
 | `horizon_load`, `kit_nx_*` | `llvm-mc`, `ld.lld` (and `XSPE_MACHINE=nx` for `kit_nx_*`) | not added |
 | `isel_rsxspv_gpu`, `present_gpu`, `present_*gpu` | a Vulkan device | skip |
 | `isel_rsxspv_val`, `spirv_module_val` | `spirv-val` | compare only |
+| `msl_val`, `isel_*msl_val`, `mtl_layout` (planned `#185`) | macOS SDK and `xcrun metal` | skip on Linux |
+| `present_mtl_*`, `isel_*msl_gpu`, `mtl_fmtdiff` (planned `#185`) | a Metal device | skip |
+| `-L mtl_shader_val` (planned `#185`) | a Metal device | skip |
 | `mips_gtediff`, `mips_cpudiff`, `psxgpu_rastdiff` | `XSPE_XPS1EMU_DIR` (an xps1emu source folder) | not added |
 
 A skip is not a pass. Name in the PR each test that skipped and why. A test that CMake did not add does not
@@ -107,3 +111,25 @@ show at all. Count the tests with `ctest -N` when the number looks low.
 - Golden tests that print what depends on the Vulkan limits use the limits of the specification
   (`XSPE_VK_PINNED`). Test a feature that the specification does not require in a separate test, with the support
   forced on.
+
+## Metal validation (macOS, planned in #185)
+
+The macOS SDK provides `xcrun metal` and `MetalValidation(1)` today. Planned Metal ctests use these strict settings (see `xspe-metal` `references/validation.md`):
+
+```sh
+# Tier 2: offline MSL check (equivalent to spirv-val)
+xcrun -sdk macosx metal -std=metal3.2 -Werror -Wall -Wextra -c shader.metal -o /dev/null
+
+# Tier 3: Metal API Validation (default for planned Metal GPU tests)
+MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_ERROR_MODE=assert MTL_DEBUG_LAYER_WARNING_MODE=assert \
+MTL_DEBUG_LAYER_VALIDATE_LOAD_ACTIONS=1 MTL_DEBUG_LAYER_VALIDATE_STORE_ACTIONS=1 \
+MTL_DEBUG_LAYER_VALIDATE_UNRETAINED_RESOURCES=4 ctest --test-dir build-mtl -R 'present_mtl_|isel_.*msl_gpu'
+
+# Tier 4: Metal Shader Validation (planned label mtl_shader_val)
+MTL_SHADER_VALIDATION=1 MTL_SHADER_VALIDATION_GLOBAL_MEMORY=1 MTL_SHADER_VALIDATION_TEXTURE_USAGE=1 \
+MTL_SHADER_VALIDATION_THREADGROUP_MEMORY=1 MTL_SHADER_VALIDATION_RESOURCE_USAGE=1 \
+MTL_SHADER_VALIDATION_STACK_OVERFLOW=1 MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1 \
+MTL_SHADER_VALIDATION_ABORT_ON_FAULT=1 ctest --test-dir build-mtl -L mtl_shader_val
+```
+
+Set `MTL_CAPTURE_ENABLED=1` and `KIT_MTL_CAPTURE=<path.gputrace>` (planned in `#181`) to save a GPU trace document. Set all `MTL_*` validation variables before the process creates any `MTLDevice`.

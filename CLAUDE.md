@@ -57,7 +57,7 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 - **Refuse, count or name what the kit cannot do. Say it one time.** A silent wrong result is a bug (PRs #25, #30,
   #48, #53). Example: "a render target of format 0 is refused, with a message".
 - **Golden tests use the limits of the Vulkan specification**, not the limits of one GPU (`xspe_vk_test_limits` is
-  `spec`). A feature that the specification does not require gets its own test, with the support forced on (PRs
+  `spec`). Planned Metal golden tests pin `XSPE_MTL_LIMITS=spec` (`#178`). A feature that the specification does not require gets its own test, with the support forced on (PRs
   #24, #25).
 - **Keep the dependencies small.** Put a large external library behind a `defhost` interface. Keep a small exact
   decoder in Lisp (PNG stays in `src/lib`, PR #52). Pin each dependency in `cpmfile.json`, and update
@@ -110,10 +110,10 @@ the tests that skip with no message.
 | The recompiler | `src/rec/`: `block`, `emit`, `gen`, `regmap`, and the pair glue `ppcx86*.lisp` (`docs/rec.md`) |
 | Cost models | `src/isa/x86/cost/`, `src/isa/spirv/cost/`, `src/core/cost/` from ucas through `tools/costgen` (`docs/cost.md`) |
 | Machines | `src/sys/<machine>/`: `machine.cmake`, `main.lisp`, the HLE areas. `ps3/lv2` and `ps3/loader`, `ps1/bios`, `ps2`, `n64`, `orbis` (shared by `ps4` and `ps5`), `horizon` (shared by `nx`) |
-| The presenter | `src/present/`: the abstract graphics state as Vulkan commands, in a window (SDL 3) or headless (`docs/gfx.md`, `docs/shade.md`, `docs/texfmt.md`) |
+| The presenter | `src/present/`: the abstract graphics state as Vulkan (or planned Metal, `#176`) commands, in a window (SDL 3) or headless (`docs/gfx.md`, `docs/shade.md`, `docs/texfmt.md`) |
 | Around a machine | `src/run/`: the command line (`define-options`), the pace to real time, the machine interface. `src/lib/`: ELF, ISO 9660, AES, inflate, PNG, SHA-1, guest structs |
-| ctil | `tools/ctil/src/` (`reader.c`, `eval.c`, `builtin.c`, `lower.c`, `sat.c`), `tools/ctil/lisp/prelude.lisp`, the resolutes `tools/ctil/resolute/{common,unix,vulkan,sdl3}` (`docs/ctil.md`) |
-| Build | `CMakeLists.txt`, `src/files.cmake` (the areas of a build), `cmake/switch.cmake` (the switches), `cmake/kit.cmake` (the binary), `cmake/vklimits.cmake`, `cmake/horizon.cmake`, `cpmfile.json` |
+| ctil | `tools/ctil/src/` (`reader.c`, `eval.c`, `builtin.c`, `lower.c`, `sat.c`), `tools/ctil/lisp/prelude.lisp`, the resolutes `tools/ctil/resolute/{common,unix,vulkan,sdl3}` (and planned `metal`, `#181`) (`docs/ctil.md`) |
+| Build | `CMakeLists.txt`, `src/files.cmake` (the areas of a build), `cmake/switch.cmake` (the switches), `cmake/kit.cmake` (the binary), `cmake/vklimits.cmake` (and planned `mtllimits.cmake`, `#178`), `cmake/horizon.cmake`, `cpmfile.json` |
 | Tests | `tests/` mirrors `src/`. Each area has a `tests.cmake`. The golden files are in `tests/golden/` (`docs/tests.md`) |
 | References | `docs/refs.md`: the specifications, papers, projects and measurements, each with a key |
 
@@ -121,17 +121,16 @@ the tests that skip with no message.
 
 The skills in `.claude/skills/`:
 
-- `xspe-build`: configure and build, the machines, the switches and modes, the Vulkan limits, and the traps of a
-  build that is specific to its machine.
-- `xspe-test`: choose and run tests, accept golden output, the ECL oracle, the regen tests, and the tests that
-  need a game, a GPU or `qemu-aarch64`.
+- `xspe-build`: configure and build, the machines, the switches, the Vulkan and planned Metal limits, and machine build traps.
+- `xspe-test`: choose and run tests, accept golden output, the ECL oracle, Metal checks (`#185`), regen tests, and device-gated tests.
 - `xspe-ctil`: from a ctil failure to a minimal case, a fix in ctil and a test of ctil.
 - `xspe-isa`: add an ISA or an instruction, as a guest or a host, in the normalized vocabulary.
 - `xspe-sail`: get an ISA from the Sail with `tools/sailscaf`, and write the stubs as semantics.
 - `xspe-isel`: add or extend a pair: tiles, the cover, the e-graph, CEGIS, the proofs and the recompiler.
 - `xspe-hle`: add or fix an HLE function of a system (LV2, Orbis, Horizon, the PS1 and PS2 BIOS).
 - `xspe-port-scarletnx`: port the HLE of the Switch from ScarletNX, with its tables and its licenses.
-- `xspe-profile`: measure the binary, ctil and the recompiler before and after a change for speed.
+- `xspe-profile`: measure the binary, ctil, the recompiler, and Apple Silicon Metal (`MTL_HUD_ENABLED`, `Metal System Trace`) before and after a change for speed.
+- `xspe-metal`: native Metal specs, Apple Silicon TBDR, MSL 3.2 and 4.0, strict validation, and profiling (`#176`).
 - `xspe-pr`: the commit and the pull request as the maintainers want them.
 - `ps3-kernel`, `ps3-ppc`, `ps3-rsx`: the facts of LV2, the Cell PPU and the RSX, and how xspe models them.
 - `record-lesson`: where a lesson goes, so that the next session finds it.
@@ -145,7 +144,7 @@ The agents in `.claude/agents/`:
   - `xspe-lisp-expert`: Common Lisp, ctil and the static subset.
   - `xspe-isa-expert`: ISA semantics, the manuals and the Sail.
   - `xspe-isel-expert`: the matcher, the proofs, the costs and the recompiler.
-  - `xspe-gpu-expert`: the graphics state, the GPU ISAs, SPIR-V and Vulkan.
+  - `xspe-gpu-expert`: the graphics state, the GPU ISAs, SPIR-V, Vulkan, and planned Metal (`#176`).
 - The reviewers in `review/` read a change and report findings. They do not edit.
   - `xspe-ctil-reviewer`, `xspe-isa-reviewer`, `xspe-isel-reviewer` and `xspe-gpu-reviewer`.
   - `xspe-ps3-reviewer`, `xspe-psx-reviewer` (the PS1 and the PS2), `xspe-orbis-reviewer` (the PS4 and the PS5)

@@ -759,6 +759,57 @@ same lane vocabulary, a cost model with `:role :gpu`, its pairs
 (`src/files.cmake`), so widening that check, with the GPU ISAs listed per
 `XSPE_GPU` value, is the first change such a target makes.
 
+### Planned Metal GPU host (#176)
+
+Umbrella issue `#176` plans a native Metal backend (`XSPE_GPU=mtl`, sub-issues
+`#177` through `#186`). Three design decisions in `#176` remain open for the
+maintainer before implementation begins: the shader IL target (native MSL
+text in `src/isa/msl`, direct AIR bitcode, or SPIR-V plus SPIRV-Cross), the
+resolute bridge language (Objective-C `.m`, `metal-cpp`, or C
+`<objc/message.h>`), and the minimum Metal baseline (Metal 3.2 with a
+build-time Metal 4 path, Metal 4 only, or Metal 2.4+).
+
+Under the planned layout, `tools/mtlgen` (`#178`) generates SDK constants and
+tables into `src/isa/mtl/gen/` alongside `cmake/mtllimits.cmake`
+(`XSPE_MTL_LIMITS=device|spec`), `src/isa/mtl/` (`#179`) models commands,
+pixel formats, TBDR load/store actions, residency sets and `:role :gpu`
+costs on `src/core/gfx.lisp`, `src/isa/msl/` (`#180`) models shaders in
+`src/core/shade.lisp`, `tools/ctil/resolute/metal/` (`#181`) bridges to
+`Metal.framework` and `QuartzCore.framework`, and `src/present/` (`#182`,
+`#183`) splits a backend-neutral presenter core shared by `vk` and `mtl`.
+
+Authoritative specs and live Apple M5 checks (`[APPLEM5]`) pin four upfront
+constraints for those descriptions:
+
+* **IEEE 754 float precision**: `MTLMathModeSafe` alone disables unsafe
+  transforms while leaving statement-level FP contraction active. Exact
+  unfused arithmetic requires `MTLMathModeSafe`,
+  `MTLMathFloatingPointFunctionsPrecise`, and `#pragma METAL fp contract(off)`
+  (or `-ffp-contract=off`), as specified in `[MSLSPEC]` 1.6.3 and measured in
+  `[APPLEM5]`.
+* **GPU family baseline**: `MTLGPUFamilyApple7` (M1/A14) is the minimum
+  hardware baseline for both Metal 3 and Metal 4 (`[MTLFST]` Footnote 1),
+  while `MTLGPUFamilyMac2` and `MTLStorageModeManaged` are deprecated in
+  macOS 27.0 (`[MTLSDK]`).
+* **TBDR limits and counters**: Apple Silicon lacks
+  `Depth24Unorm_Stencil8` (derive `Depth32Float_Stencil8` in
+  `src/core/texfmt.lisp`), restricts render-pass `memoryBarrier` scopes on
+  `Apple3`-`Apple11` (`[MTLFST]` Footnote 3), and supports GPU counter
+  sampling at stage boundaries only (`[APPLEM5]`).
+* **Subnormal handling**: `Apple10` flushes dynamic FP32 subnormal inputs
+  and outputs to zero (`[APPLEM5]`), while hardware FP32 denormals begin at
+  `Apple11` (`[MTLFST]` p. 6).
+
+| Source | Role and licence | What it pins (`docs/refs.md`) |
+|---|---|---|
+| `[MSLSPEC]` | Apple specification (v4.1) | Math modes, FP contraction, address spaces, imageblocks, `[[color(n)]]`, numerical compliance |
+| `[MTLFST]` | Apple tables (2026-10-23) | `MTLGPUFamily` limits, pixel format capabilities, Tier 2 argument buffers, residency set limits |
+| `[MTLSDK]` | Apple SDK `27.2` (`26B118`) | Authoritative headers for `tools/mtlgen` (`#178`), Metal 3.2/4/4.1 enums, deprecations |
+| `[MTLVAL]`, `[MTLTBDR]`, `[MTLPROF]` | Apple manual and docs | `MetalValidation(1)` strict checks, TBDR load/store actions, HUD, `xctrace`, `MTLCaptureManager` |
+| `[APPLEM5]` | Hardware measurement | Live `Apple10` M5 probe (`applegpu_g17g`), stage-boundary counters, `#pragma METAL fp contract(off)` proof |
+| `[DAWN]`, `[WGPU]`, `[SDL3MTL]`, `[DXMT]`, `[MESAMTL]`, `[MOLTENVK]`, `[DOLPHIN]`, `[PCSX2]` | Licence-compatible code (`BSD-3-Clause`, `MIT`, `Apache-2.0`, `Zlib`, `GPL-2.0-or-later`, `GPL-3.0-or-later`) | Production Metal command encoding, `MTLResidencySet`, Tier 2 binding, `CAMetalLayer`, and emulator rendering patterns |
+| `[DUCKSTATION]`, `[RPCS3]`, `[VITA3K]` | Facts-only (`CC-BY-NC-ND-4.0`, `GPL-2.0-only`, `GPL-2.0`) | Observed hardware and renderer behaviour only (never port or translate code) |
+
 ## Model variants
 
 What a specification leaves to the implementation, or what differs between

@@ -136,50 +136,107 @@ they belong to.
 
 ### Host: Metal (src/isa/mtl, src/isa/msl, planned in #176)
 
-- **[MSLSPEC]** Apple Inc. *Metal Shading Language Specification*, Version 3.2
-  and Version 4.0,
-  https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf.
-  Address spaces (`device`, `constant`, `threadgroup`, `thread`), IEEE 754
-  math modes (`MTLMathModeSafe`, `MTLMathFloatingPointFunctionsPrecise`),
-  SIMD-group operations, raster order groups, and `[[color(n)]]` programmable
-  blending (planned in #180).
-- **[MTLFST]** Apple Inc. *Metal Feature Set Tables*,
-  https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf. Compile-time
-  limits, pixel format capabilities (filterable, colour-renderable, blendable,
-  MSAA, ASTC, BC1-BC7, depth/stencil), argument buffer tiers, and
-  `MTLResidencySet` limits (32 per command queue and 32 per command buffer on
-  Apple GPU Family 6+) across `MTLGPUFamily` (`Apple5` through `Apple11`,
-  `Mac2`, `Metal3`, `Metal4`, planned in #178).
+- **[MSLSPEC]** Apple Inc. *Metal Shading Language Specification*, Version 4.1,
+  2026-06-04 (383 pages, `Metal-Shading-Language-Specification.pdf` from
+  https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf,
+  PDF SHA-256
+  `41538b30d2f1140a5b2a0c84ce0a9f7b67bf0c707e224cfea0bfe5a44aa26cf5`,
+  copyright Apple Inc., personal-use documentation grant, not copied into
+  the tree). Covers MSL 3.2 (Appendix 9.1), Metal 4 (Appendix 9.2), and
+  Metal 4.1 (1.3): compiler math intrinsics and FMA contraction rules
+  (1.6.3: `-fmetal-math-mode=safe` disables unsafe transforms while leaving
+  `fp contract` on within a statement, so exact unfused IEEE 754 requires
+  `#pragma METAL fp contract(off)` or `#pragma STDC FP_CONTRACT OFF`
+  alongside `-fmetal-math-fp32-functions=precise`, and Metal 4.1 adds
+  `-fmetal-rtz-fp-conversion`), vertex invariance (1.6.4), coordinate
+  systems (1.7), data types and alignment (2.1-2.5), imageblocks (2.11, 5.6,
+  6.14), Tier 2 argument buffers (2.13.1), address spaces (`device`,
+  `constant`, `thread`, `threadgroup`, `threadgroup_imageblock`, memory
+  coherency, 4.1-4.8), raster order groups (5.2.1.2), `[[color(n)]]`
+  programmable blending (5.2.3.4-5.2.3.5), SIMD-group and quad-group
+  operations (6.10.2-6.10.3), pack/unpack (6.15), atomics (6.16), and
+  numerical compliance (8.1-8.7: INF/NaN, subnormal flush-to-zero, ULPs,
+  pixel format conversions) (planned in #180).
+- **[MTLFST]** Apple Inc. *Metal Feature Set Tables*, 23 October 2026 (18
+  pages, `Metal-Feature-Set-Tables.pdf` from
+  https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf, PDF
+  SHA-256
+  `9480a8c27a94e9b5b3d164fe6b96f1739fef8730da8c4b6003d1e7fa826e5fce`,
+  copyright Apple Inc., personal-use documentation grant, not copied into
+  the tree). GPU family mapping (p. 2: `Apple2` A8 through `Apple11` M6,
+  with `Apple7` M1/A14 as the Metal 3 and Metal 4 minimum baseline per
+  Footnote 1 on pp. 6, 10, 15, and `Mac2` no longer listed), feature
+  availability (pp. 3-6: programmable blending `Apple2`, raster order groups
+  `Apple4`, Tier 2 argument buffers and residency sets `Apple6`, Metal 4
+  argument tables, command allocators and decoupled command buffers
+  `Apple7`, BC pixel formats on all macOS `Apple7`-`Apple8` and all
+  `Apple9+` per Footnotes 2 and 9, FP32 denormals and vertex INF/NaN
+  interpolation `Apple11`, render-pass memory barrier restrictions on
+  `Apple3`-`Apple11` per Footnote 3), GPU implementation limits (pp. 7-10:
+  31 buffers, 128 textures and 16 samplers per stage, 4 KiB `setBytes`,
+  32 KiB threadgroup memory, 1024 max threads per threadgroup, 8 colour
+  attachments, 8 raster order groups, 32 `MTLResidencySet` per queue and 32
+  per command buffer on `Apple6+`, Tier 2 argument buffer samplers 128 on
+  `Apple6`, 996 on `Apple7`-`Apple8`, 500 K on `Apple9`-`Apple11`, 8x MSAA
+  on `Apple10+`), texture capabilities by pixel format (pp. 11-15: no
+  `Depth24Unorm_Stencil8` on Apple GPUs, `Depth32Float_Stencil8` across
+  `Apple2`-`Apple11`), texture buffer formats (p. 16), and tensor limits
+  (p. 17) (planned in #178).
 - **[MTLSDK]** Apple Inc. *Metal Framework and QuartzCore SDK Headers*
   (`Metal.framework`, `QuartzCore.framework`), macOS SDK `27.2` (build
-  `26B118`), `Apple metal version 32023.922 (metalfe-32023.922.4)`.
-  Authoritative header definitions for `MTLCommandBuffer`, `MTLResidencySet`,
-  `MTLBinaryArchive`, `MTLCaptureManager`, `MTLCounterSampleBuffer`
-  (`MTLCounterSamplingPoint`), `MTLStorageMode`, `MTLLoadAction`,
-  `MTLStoreAction`, `MTLLanguageVersion` (`3_0` through `4_1`), and Metal 4
-  decoupled APIs (`MTL4CommandBuffer`, `MTL4CommandAllocator`,
-  `MTL4CommandQueue`, `MTL4ArgumentTable`). `MTLGPUFamilyMac2` and
-  `MTLStorageModeManaged` are marked deprecated in macOS 27.0
-  (`MTLDevice.h`, `MTLResource.h`, planned in #178, #179, #181).
-- **[MTLVAL]** Apple Inc. `MetalValidation(1)` manual page, Darwin, macOS SDK
-  `27.2` (build `26B118`, `man MetalValidation`). API validation
-  (`MTL_DEBUG_LAYER*`) and GPU shader validation (`MTL_SHADER_VALIDATION*`)
-  environment variables, defaults, failure modes, and the requirement to set
-  them before `MTLDevice` creation (planned in #185).
-- **[MTLTBDR]** Apple Inc. *Metal Best Practices Guide* and *Tailor Your Apps
-  for Apple GPUs and Tile-Based Deferred Rendering*,
-  https://developer.apple.com/documentation/metal. Tile memory lifecycle,
-  load and store actions, `MTLStorageModePrivate` hardware lossless
-  compression, `MTLStorageModeMemoryless` transient attachments,
-  `MTLStorageModeShared` unified memory, imageblocks, tile shaders, and
-  raster order groups (planned in #179, #182).
-- **[MTLPROF]** Apple Inc. *Metal Performance HUD, Xcode Metal Debugger, and
-  Instruments Metal System Trace Documentation*,
-  https://developer.apple.com/documentation/metal (`xcrun xctrace`, macOS SDK
-  `27.2`). `MTL_HUD_ENABLED`, `MTL_HUD_LOG_ENABLED`,
-  `MTL_HUD_LOG_SHADER_ENABLED`, `MTL_CAPTURE_ENABLED`,
-  `MTLCaptureDestinationGPUTraceDocument`, `Metal System Trace`, `Time
-  Profiler`, and GPU counter analysis (planned in #181, #185).
+  `26B118`), `Apple metal version 32023.922 (metalfe-32023.922.4)`, target
+  `air64-apple-darwin27.2.0`. Authoritative header definitions for
+  `tools/mtlgen` (#178): `MTLDevice.h` (`MTLGPUFamilyApple1`=`1001` through
+  `Apple11`=`1011`, `Metal3`=`5001`, `Metal4`=`5002`, `Mac2`=`2002`
+  deprecated in macOS 27.0 in favour of `Apple7`,
+  `isDepth24Stencil8PixelFormatSupported` deprecated in macOS 27.0 as never
+  supported on Apple Silicon), `MTLLibrary.h` (`MTLLanguageVersion3_0`
+  through `4_1`, `MTLMathModeSafe`=`0`,
+  `MTLMathFloatingPointFunctionsPrecise`=`1`), `MTLResource.h`
+  (`MTLStorageModeShared`=`0`, `Private`=`2`, `Memoryless`=`3`,
+  `Managed`=`1` deprecated in macOS 27.0), `MTLCommandBuffer.h`
+  (`MTLCommandBufferErrorOptionEncoderExecutionStatus`=`1<<0`),
+  `MTLResidencySet.h`, `MTLBinaryArchive.h`, `MTLCaptureManager.h`,
+  `MTLCounters.h`, `MTLPixelFormat.h`, `MTLRenderPass.h`, Metal 4 decoupled
+  headers (`MTL4CommandBuffer.h`, `MTL4CommandAllocator.h`,
+  `MTL4CommandQueue.h`, `MTL4ArgumentTable.h`,
+  `MTL4ComputeCommandEncoder.h`, `MTL4RenderCommandEncoder.h`,
+  `MTL4Counters.h`), and `QuartzCore/CAMetalLayer.h` (planned in #178,
+  #179, #181).
+- **[MTLVAL]** Apple Inc. `MetalValidation(1)` manual page, Darwin (dated
+  `05/03/20`, shipped with macOS `27.2.1` build `26B131` and macOS SDK
+  `27.2` build `26B118`, `man MetalValidation`). API validation
+  (`MTL_DEBUG_LAYER*`: `ERROR_MODE`, `WARNING_MODE`,
+  `VALIDATE_LOAD_ACTIONS`, `VALIDATE_STORE_ACTIONS`,
+  `VALIDATE_UNRETAINED_RESOURCES` bitfield `0x1`/`0x2`/`0x4`) and GPU shader
+  validation (`MTL_SHADER_VALIDATION*`: `GLOBAL_MEMORY`, `TEXTURE_USAGE`,
+  `THREADGROUP_MEMORY`, `RESOURCE_USAGE`, `TENSOR_VALIDATION`,
+  `GENERIC_ADDRESS_SPACE`, `NAN_INF`, `STACK_OVERFLOW`, `FAIL_MODE`,
+  `REPORT_TO_STDERR`, `REPORT_ALLOCATION_STACK_TRACE`, `ABORT_ON_FAULT`,
+  `RETURN_BADFOOD_ON_FAULT`), their defaults, failure modes, and the
+  requirement to set every variable before `MTLDevice` creation (planned
+  in #185).
+- **[MTLTBDR]** Apple Inc. *Tailor Your Apps for Apple GPUs and Tile-Based
+  Deferred Rendering*
+  (https://developer.apple.com/documentation/metal/tailor_your_apps_for_apple_gpus_and_tile_based_deferred_rendering)
+  and *Understanding the Metal 4 Core API*
+  (https://developer.apple.com/documentation/metal/understanding_the_metal_4_core_api),
+  read 2026-12-04 (online developer documentation, no revision pinned, API
+  surfaces cross-checked against [MTLSDK] and [MTLFST]). Tile memory
+  lifecycle, load and store actions, `MTLStorageModePrivate` hardware
+  lossless compression, `MTLStorageModeMemoryless` transient attachments,
+  `MTLStorageModeShared` unified memory, imageblocks, tile shaders, raster
+  order groups, and Metal 4 command allocators, argument tables, and
+  texture view pools (planned in #179, #182).
+- **[MTLPROF]** Apple Inc. *Monitoring Your Metal App's Graphics
+  Performance*
+  (https://developer.apple.com/documentation/metal/monitoring_your_metal_app_s_graphics_performance),
+  Xcode Metal Debugger (`MTLCaptureManager`), and Instruments `Metal System
+  Trace` (`xcrun xctrace`, macOS SDK `27.2`, read 2026-12-04).
+  `MTL_HUD_ENABLED`, `MTL_HUD_LOG_ENABLED`, `MTL_HUD_LOG_SHADER_ENABLED`,
+  `MTL_CAPTURE_ENABLED`, `MTLCaptureDestinationGPUTraceDocument`,
+  `Metal System Trace`, `Time Profiler`, and GPU counter sampling (planned
+  in #181, #185).
 
 ### GPU: AMD GCN (src/isa/gcn)
 
@@ -1581,40 +1638,145 @@ code is never translated or copied. Cite the file and the commit.
   tests/isa/mips/vrenc.lisp (MIPS III big-endian, its FPU, COP0 and the
   TLB instructions).
 
-### Native Metal reference projects (planned in #176)
+- **[DUCKSTATION]** DuckStation, https://github.com/stenzek/duckstation,
+  commit `5f2fcf3d620ca72420a49c33437db219a40b4f5b` (2026-12-04),
+  CC-BY-NC-ND-4.0 (`LICENSE`: Attribution-NonCommercial-NoDerivatives 4.0
+  International, incompatible with GPL-3.0-or-later). Read for facts and
+  observed behaviour only, never port or translate code: native Metal
+  device and stream buffer behaviour (`src/util/metal_device.mm`,
+  `metal_stream_buffer.mm`, `metal_shaders.metal`, planned in #176). Note
+  also that [RPCS3] (GPL-2.0-only, commit `4421bdee`) and [VITA3K]
+  (GPL-2.0, commit `f68b6ee`) above have no native Metal backends
+  (`rpcs3/Emu/RSX/` has `GL`/`VK`/`Null`, `vita3k/renderer/src/` has
+  `gl`/`vulkan`) and remain strictly facts-only for guest GPU behaviour.
 
-xspe is `GPL-3.0-or-later`. Each reference below is licence-compatible. Keep
-copyright notices and attribution when porting any code.
+## Licence-compatible Metal reference projects (planned in #176)
+
+xspe is `GPL-3.0-or-later`. Each project below is licence-compatible for
+porting with preserved copyright notices and attribution (`CLAUDE.md`,
+License).
 
 - **[DAWN]** Google Dawn, https://dawn.googlesource.com/dawn (GitHub mirror
-  `google/dawn` commit `a8085ae401b810dd83014e3170a0523382193c82`,
-  2026-12-04), BSD-3-Clause. Production WebGPU native Metal backend
-  (`src/dawn/native/metal/`): strict validation discipline, `MTLGPUFamily`
+  https://github.com/google/dawn, commit
+  `a8085ae401b810dd83014e3170a0523382193c82`, 2026-12-04), BSD-3-Clause
+  (`LICENSE`). Production WebGPU native Metal backend
+  (`src/dawn/native/metal/`: `DeviceMTL.mm`, `PhysicalDeviceMTL.mm`,
+  `CommandBufferMTL.mm`, `RenderPipelineMTL.mm`, `TextureMTL.mm`,
+  `ShaderModuleMTL.mm`): strict validation discipline, `MTLGPUFamily`
   capability matrices, resource residency, and MSL lowering.
-- **[WGPU]** wgpu, https://github.com/gfx-rs/wgpu, tag `v30.0.2`
-  (2026-11-12), dual-licensed MIT OR Apache-2.0. Production
-  `wgpu-hal/src/metal/` native Metal backend: command encoding, pipeline
-  state caching, storage mode selection, and format capability tables.
+- **[WGPU]** wgpu, https://github.com/gfx-rs/wgpu, tag `v30.0.2` (commit
+  `2b38d994b38dd001157d31fd3321111103a8dd80`, 2026-11-12), dual-licensed
+  MIT OR Apache-2.0 (`LICENSE.MIT`). Production `wgpu-hal/src/metal/`
+  (`adapter.rs`, `command.rs`, `conv.rs`, `device.rs`, `surface.rs`,
+  `time.rs`): command encoding, pipeline state caching, storage mode
+  selection, and format capability tables.
 - **[SDL3MTL]** Simple DirectMedia Layer 3,
-  https://github.com/libsdl-org/SDL, tag `release-3.4.22` (2026-12-01),
-  Zlib. Compact Objective-C native Metal backend
-  (`src/gpu/metal/SDL_gpu_metal.m`), `SDL_Metal_CreateView`, and
-  `CAMetalLayer` window integration.
-- **[DXMT]** DXMT, https://github.com/3Shain/dxmt, tag `v0.80` (2026-04-23),
-  LGPL-2.1-or-later. Metal 3 Tier 2 argument buffers, `MTLResidencySet`
-  lifecycle, asynchronous pipeline compilation, and MSL emission.
-- **[MESAMTL]** Mesa 3D, https://gitlab.freedesktop.org/mesa/mesa, release
-  `26.3.0` (https://docs.mesa3d.org/relnotes/26.3.0.html), MIT. Asahi / AGX
-  (`src/asahi/`) for Apple Silicon hardware semantics (TBDR, tile memory,
-  float rounding, rasterisation, lossless compression) and KosmicKrisp
-  (`src/kosmickrisp/`) for Metal 3.2+ `MTLResidencySet`, argument buffers,
-  and MSL lowering on Apple Silicon.
+  https://github.com/libsdl-org/SDL, tag `release-3.4.22` (commit
+  `4efb4a0d95e8187a77f2574d197e6843e483c5bf`, 2026-12-01), Zlib
+  (`LICENSE.txt`). Compact Objective-C native Metal backend
+  (`src/gpu/metal/SDL_gpu_metal.m`) and Cocoa window integration
+  (`src/video/cocoa/SDL_cocoametalview.m`, `SDL_Metal_CreateView`,
+  `CAMetalLayer`).
+- **[DXMT]** DXMT, https://github.com/3Shain/dxmt, tag `v0.80` (commit
+  `589adb780354b461645b29999cefaf533594ee99`, 2026-04-23), MIT (`LICENSE`,
+  copyright Feifan He). Metal 3 Tier 2 argument buffers, `MTLResidencySet`
+  lifecycle (`src/dxmt/dxmt_residency.hpp`), asynchronous pipeline
+  compilation (`src/dxmt/dxmt_shader_cache.cpp`), and MSL emission.
+- **[MESAMTL]** Mesa 3D, https://gitlab.freedesktop.org/mesa/mesa, tag
+  `mesa-26.3.0` (commit `0a6fa60abb737d26ac8a316a4aad7c9ddf64f9e4`,
+  2026-11-09, release notes
+  https://docs.mesa3d.org/relnotes/26.3.0.html), MIT (`docs/license.rst`,
+  per-file SPDX `MIT`). Asahi / AGX (`src/asahi/`: `compiler/`, `isa/`,
+  `layout/`, `lib/`, `libagx/`) for Apple Silicon hardware semantics (TBDR,
+  tile memory, float rounding, rasterisation, lossless compression) and
+  KosmicKrisp (`src/kosmickrisp/`: `bridge/mtl_bridge.h`, `compiler/`,
+  `libkk/`, `vulkan/`) for C-to-Objective-C Metal bridging,
+  `MTLResidencySet`, argument buffers, and MSL lowering on Apple Silicon.
 - **[MOLTENVK]** Khronos MoltenVK,
-  https://github.com/KhronosGroup/MoltenVK, tag `v1.4.2` (2026-07-24),
-  Apache-2.0. Apple GPU family capability tables, viewport, depth and
-  provoking-vertex conventions, and Vulkan-vs-Metal differential testing.
+  https://github.com/KhronosGroup/MoltenVK, tag `v1.4.2` (commit
+  `db66022459ffb663aa2b50f6b018bc2e124f5edf`, 2026-07-23), Apache-2.0
+  (`LICENSE`, `MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm`,
+  `MVKPixelFormats.mm`, `MVKPipeline.mm`): Apple GPU family capability
+  tables, viewport, depth and provoking-vertex conventions, and
+  Vulkan-vs-Metal differential testing. Also pinned: Ryujinx's MoltenVK
+  fork (https://github.com/V380-Ori/Ryujinx.MoltenVK, tag `v1.4.1-ryujinx`,
+  commit `bf6d2d4b304c95e7de8feef133cc80ee917d027f`, 2025-12-01, Apache-2.0)
+  for emulator-specific MoltenVK workarounds.
+- **[DOLPHIN]** Dolphin Emulator, https://github.com/dolphin-emu/dolphin,
+  commit `2787b29f8b4577981cf27f087ecfca8203d19341` (2026-12-04),
+  GPL-2.0-or-later (`COPYING`, per-file SPDX `GPL-2.0-or-later` in
+  `Source/Core/VideoBackends/Metal/`). Native Metal emulator renderer
+  (`MTLGfx.mm`, `MTLStateTracker.mm`, `MTLObjectCache.mm`,
+  `MTLPipeline.mm`, `MTLShader.mm`, `MTLTexture.mm`,
+  `MTLVertexManager.mm`, `MTLBoundingBox.mm`): framebuffer feedback,
+  programmable blending, depth/stencil readback, and macOS/iOS handling.
+
+[PCSX2] (pinned above at tag `v2.2.0`, commit
+`2d5faa627ff54f3fb2a69a43286181bee071a1c3`, GPL-3.0-or-later, with `v2.8.2`
+at `fd9d310ccbb6b8b62c976da8886a3c8fd3a10ff3`, 2026-09-04) also carries a
+native Metal GS renderer (`pcsx2/GS/Renderers/Metal/`: `GSDeviceMTL.mm`,
+`GSMTLDeviceInfo.mm`, `GSTextureMTL.mm`, `tfx.metal`, `convert.metal`,
+`present.metal`). Audited and not cited as native Metal API authorities:
+PPSSPP (https://github.com/hrydgard/ppsspp, tag `v1.20.4`, commit
+`fa50bb1976065c4f8b1b47af227d367fe9771555`, 2026-05-16, GPL-2.0-or-later
+with MIT/BSD components: `Common/GPU/` has `D3D11`, `OpenGL`, `Vulkan` only
+and runs on Apple platforms via MoltenVK), Ryujinx (MIT, upstream GitHub
+repository removed October 2024: uses Vulkan over MoltenVK on macOS, see
+`V380-Ori/Ryujinx.MoltenVK` under [MOLTENVK]), and [SCARLETNX]
+(GPL-3.0-or-later: uses Vulkan over MoltenVK/KosmicKrisp on Apple
+platforms).
 
 ## Measurements
+
+- **[APPLEM5]** Capabilities, compiler flags, and floating-point behaviour
+  probed on an Apple M5 MacBook Air (`applegpu_g17g`, macOS `27.2.1` build
+  `26B131`, macOS SDK `27.2` build `26B118`, `Apple metal version 32023.922`,
+  2026-12-04):
+  * `MTLDevice` properties: `hasUnifiedMemory=true`,
+    `maxBufferLength=14302248960` (13639 MiB),
+    `recommendedMaxWorkingSetSize=19069665280` (18186 MiB),
+    `maxThreadgroupMemoryLength=32768`,
+    `maxThreadsPerThreadgroup=1024x1024x1024`,
+    `argumentBuffersSupport=Tier2`, `maxArgumentBufferSamplerCount=500000`,
+    `readWriteTextureSupport=Tier2`, `supportsBCTextureCompression=true`,
+    `supports32BitFloatFiltering=true`, `supports32BitMSAA=true`,
+    `supportsQueryTextureLOD=true`, `supportsPullModelInterpolation=true`,
+    `supportsShaderBarycentricCoordinates=true`,
+    `areRasterOrderGroupsSupported=true`,
+    `areProgrammableSamplePositionsSupported=true`,
+    `supportsPlacementSparse=true`,
+    `isDepth24Stencil8PixelFormatSupported=false` (deprecated in macOS 27.0:
+    "Never supported on Apple Silicon"), MSAA sample counts 1, 2, 4, and 8
+    supported (16 unsupported).
+  * GPU families: `Apple1` through `Apple10`, `Metal3`, and `Metal4`
+    supported (`Apple11` false, `Mac2` true but deprecated in macOS 27.0 in
+    favour of `Apple7`).
+  * Counter sampling: `MTLCounterSamplingPointAtStageBoundary=true`, while
+    `AtDrawBoundary`, `AtDispatchBoundary`, and `AtBlitBoundary` are all
+    `false` (proving TBDR stage-boundary-only sampling).
+  * Residency and Metal 4 object creation: `MTLResidencySet`,
+    `MTL4CommandQueue`, `MTL4CommandAllocator`, `MTL4CommandBuffer`, and
+    `MTL4ArgumentTable` all succeeded.
+  * Validation and IEEE 754 float proof (under `MTL_DEBUG_LAYER=1` assert
+    mode and `MTL_SHADER_VALIDATION=1` with `MTLCompileOptions`
+    `mathMode=MTLMathModeSafe` and
+    `mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise`):
+    `a * b + c` with `a = 1 + 2^-13`, `b = 1 - 2^-13`, `c = -1` returned
+    `0xb2800000` (`-2^-26`, fused FMA) under `MTLMathModeSafe` alone, and
+    `0x00000000` (unfused IEEE 754) with `#pragma METAL fp contract(off)`,
+    proving [MSLSPEC] 1.6.3 that `MTLMathModeSafe` leaves FP contraction
+    enabled unless disabled by pragma or `-ffp-contract=off`. Dynamic FP32
+    subnormal inputs (`0x00400000 * 1.0f`) and subnormal outputs
+    (`0x00800000 * 0.5f`) both flushed to `0x00000000` (DAZ+FTZ on
+    `Apple10`, matching [MTLFST] p. 6 where FP32 denormals begin at
+    `Apple11`), while signed zero (`-0.0 + -0.0 = 0x80000000`), `-Inf`
+    (`1.0 / -0.0 = 0xff800000`), and canonical quiet NaN
+    (`Inf - Inf = 0x7fc00000`, `qNaN(0x7fc01234) + 1 = 0x7fc00000`) were
+    preserved. Offline `xcrun -sdk macosx metal -std={metal3.2,metal4.0,
+    metal4.1} -fmetal-math-mode=safe -fmetal-math-fp32-functions=precise
+    -ffp-contract=off -Werror -Wall -Wextra` compiled cleanly across all
+    three standards, and `-fmetal-rtz-fp-conversion` compiled cleanly on
+    `metal4.1`.
 
 - **[GT1030]** Costs and limits measured on, or reported by, the author's
   NVIDIA GT 1030: the gt1030 cost model ([UCAS]) and the device limits and

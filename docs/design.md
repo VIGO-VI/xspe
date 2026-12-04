@@ -34,10 +34,10 @@ executables when they load. See [meta.md](meta.md).
 | Host helpers | x86-64 and SPIR-V are modelled extensively in Lisp, with encodings and semantics in the same vocabulary as the guest ISAs. ctil uses them to find the most efficient guest-to-host translation by itself, without hand-written selectors, and proves each translation by SAT. See [isel.md](isel.md) and [meta.md](meta.md). On the PS3, PPU (PowerPC) code goes to x86-64; SPU code goes to SPIR-V. |
 | x86-64 source | Scraped from the Intel SDM (Vol. 2) and transliterated to Lisp at build time. The generated Lisp is committed. |
 | Costs | One cost model per host ISA, chosen at build time (`XSPE_COST_CPU`, `XSPE_COST_GPU`; `auto`: the building CPU's and GPU's, else the generic models, the median of what ucas measured), generated from ucas and committed. See [cost.md](cost.md). |
-| GPU | RSX through Vulkan. SPU programs also become SPIR-V compute work. |
+| GPU | RSX through Vulkan. SPU programs also become SPIR-V compute work. A native Metal host (`XSPE_GPU=mtl`, `src/isa/mtl` and `src/isa/msl`, subject to the three open maintainer decisions in #176) is planned in #176-#185. |
 | Firmware | Entirely HLE. No PUP is needed. |
-| Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. Supported: `unix` (FreeBSD and Linux, amd64), `vulkan`, `sdl3`. Every C name the generated code shares with them starts with a configurable prefix (`ctil --prefix`, `XSPE_PREFIX`, default `kit`). |
-| Build-specific | A build is made for the system that builds it: Vulkan limits from that GPU (`XSPE_VK_LIMITS=device`, or the spec's minimums with `spec`), `-march=native -mtune=native` for every C target (`XSPE_NATIVE_CFLAGS`), cost models chosen at build time. Each is a constant of the generated code, so builds made elsewhere (CI) are of limited use. See below. |
+| Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. Supported: `unix` (FreeBSD and Linux, amd64), `vulkan`, `sdl3`, plus a planned `metal` Objective-C resolute and `sdl3` `CAMetalLayer` windowing (#181). Every C name the generated code shares with them starts with a configurable prefix (`ctil --prefix`, `XSPE_PREFIX`, default `kit`). |
+| Build-specific | A build is made for the system that builds it: Vulkan limits from that GPU (`XSPE_VK_LIMITS=device`, or the spec's minimums with `spec`), planned Metal GPU family limits (`XSPE_MTL_LIMITS=device|spec`, #178), `-march=native -mtune=native` for every C target (`XSPE_NATIVE_CFLAGS`), cost models chosen at build time. Each is a constant of the generated code, so builds made elsewhere (CI) are of limited use. See below. |
 | Dependencies | Pinned in `cpmfile.json`, fetched through `cmake/cpmutil` only when generators run (`-DXSPE_REGEN=ON`). The one run-time dependency is the kit's media layer: FFmpeg's decoders for the large codecs (MP3, ATRAC3, ATRAC3plus, JPEG, and the PS Vita's ATRAC9, AAC and H.264; LGPL-2.1+), built from the pinned source at configure time behind the `defhost`s of `src/lib/media.lisp` (`-DXSPE_WITH_FFMPEG=OFF` leaves them out). A format a few hundred lines of Lisp decode, such as PNG over `src/lib/inflate.lisp`, stays in Lisp. |
 | Tables of another project | The Switch's tables (the SVCs from ScarletNX's `hos.svc`, later its hooks) are generated at build time from the ScarletNX tree that `XSPE_SCARLETNX_DIR` names (`cmake/horizon.cmake`), and so is the Vita's NID table (the names and signatures of the system's functions, from its Vita driver's `.hook` specs: `cmake/vita.cmake`, `tools/vnidgen`): not pinned to a ScarletNX commit, as the two repositories change at different times, and the output (`<build>/gen/`) not committed. The IPC interfaces are the exception: `tools/swipcgen` writes them from ScarletNX's `.swipc` files into `src/sys/horizon/ipc/gen/ifaces.lisp`, which is committed as the ISAs' `gen/` files are (the target `horizon_ipc_gen`, the test `horizon_ipc_regen`), so that the services' bodies and their table change together (the maintainer's choice, PR #108). |
 | Licence | GPL-3.0-or-later. RPCS3 (GPL-2.0-only) is a behaviour and facts reference only. No code is translated from it. |
@@ -84,7 +84,8 @@ by what things are, not by the PS3:
   recompiler's core name no ISA.
 * **A build** selects the machine (`XSPE_MACHINE`, default `ps3`), the CPU
   host (`XSPE_HOST`, default `x86`) and the GPU host (`XSPE_GPU`, default
-  `vk`); `src/files.cmake` assembles the file list from them.
+  `vk`, planned `mtl` in #176 and #182); `src/files.cmake` assembles the
+  file list from them.
 * **Zero cost.** No abstraction may cost speed. ctil joins the guest and
   host descriptions into one program, and every abstraction is resolved at
   build time, by specialisation, constant folding and macro expansion:
@@ -94,7 +95,8 @@ by what things are, not by the PS3:
   build: the Vulkan limits, features and extensions of its GPU (or the
   spec's minimums, `-DXSPE_VK_LIMITS=spec`; `vk-limit`, `vk-feature`,
   `vk-extension` in `src/isa/vk/limits.lisp`, and `<build>/gen/vklimits.h`
-  for C), its CPU's instruction set (`-march=native -mtune=native`,
+  for C), planned Metal GPU family limits (`-DXSPE_MTL_LIMITS=device|spec`,
+  `cmake/mtllimits.cmake`, #178), its CPU's instruction set (`-march=native -mtune=native`,
   `XSPE_NATIVE_CFLAGS`, for ctil, the resolutes and every C compiled from
   generated code; `XSPE_CC` is the compiler as scripts get it), and the cost
   models (`XSPE_COST_CPU`, `XSPE_COST_GPU`). None of them is queried at run
@@ -216,6 +218,10 @@ src/isa/vu        the PS2's vector units in micro mode (upper and lower ISAs) an
 src/isa/rdna      AMD RDNA (gfx10), the PS5 GPU's shaders: a wave's state and the encoding families (a stub)
 src/isa/vk        Vulkan as an ISA: commands, structs, the abstract graphics
                   state the RSX is matched against (gen/ from vk.xml)
+src/isa/mtl       (planned, #178/#179) Metal API as an ISA: commands, pixel formats,
+                  cost model and SDK tables (gen/ from Metal headers via tools/mtlgen)
+src/isa/msl       (planned, #180) Metal Shading Language as a GPU shader host ISA in the
+                  4-lane vocabulary with a :gpu cost model
 src/sys/ps3       the PlayStation 3: machine.cmake (its ISAs and areas), its glue,
                   main.lisp (the binary's entry, docs/run.md)
 src/sched         the thread machinery the OS HLE areas (LV2, Horizon's kernel) share: the thread table, the clock, waits,
@@ -249,11 +255,11 @@ src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue
 src/run           around a machine in the emulator binary: the command line, settings,
                   pacing to real time; the machine's entry is src/sys/<machine>/main.lisp
-tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
-tools/xcc          the C compiler to the C bitcode (C99), built with -DXSPE_BUILD_XCC=ON
-tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, rvgen, costgen)
+tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/ (planned metal in #181)
+tools/xcc         the C compiler to the C bitcode (C99), built with -DXSPE_BUILD_XCC=ON
+tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, rvgen, costgen; planned mtlgen in #178)
 tests             ctest, mirroring src/ (tests/isa/ppc, tests/sys/ps3/lv2, tests/sys/ps1, ...)
-cmake             cpmutil, the dependency glue, the build's Vulkan limits (vklimits, vkdevice),
+cmake             cpmutil, the dependency glue, the build's Vulkan limits (vklimits, vkdevice; planned mtllimits in #178),
                   the build's switches (switch.cmake), kit.cmake (the emulator binary)
 docs              this documentation
 ```

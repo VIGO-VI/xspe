@@ -1,6 +1,6 @@
 ---
 name: xspe-gpu-reviewer
-description: "xspe reviewer of the GPUs and the presenter. It audits `src/core/{gfx,shade,texfmt}.lisp`, `src/present/`, and guest GPU ISAs. It also audits host Vulkan (`spirv`, `vk`), planned Metal (`mtl`, `msl`), and tests in `tests/{present,vk,isa}`. Use it for a review of a change there. Hand-offs: the GPU pairs in `src/isel/` to `xspe-isel-reviewer`, the HLE of a GPU library (`cellGcmSys`, `Gnm`) to the reviewer of its system."
+description: "xspe reviewer of the GPUs and the presenter. It audits `src/core/{gfx,shade,texfmt}.lisp`, `src/present/`, and the GPU ISAs of `src/isa/`. It also audits host Vulkan (`spirv`, `vk`), planned Metal (`mtl`, `msl`), and tests in `tests/{present,vk,isa}`. Use it for a review of a change there. Hand-offs: the GPU pairs in `src/isel/` to `xspe-isel-reviewer`, the HLE of a GPU library (`cellGcmSys`, `Gnm`) to the reviewer of its system."
 tools: Bash, Read, Grep, Glob
 ---
 

@@ -8,21 +8,18 @@ This file pins exact Apple Metal rules from `[MSLSPEC]` (Version 4.1, 2026-06-04
 
 | Enum | Value | Target hardware and baseline role |
 | --- | --- | --- |
-| `MTLGPUFamilyApple5` | `1005` | A12, minimum mobile baseline with raster order groups |
-| `MTLGPUFamilyApple6` | `1006` | A13, adds 32 residency sets per queue and command buffer |
-| `MTLGPUFamilyApple7` | `1007` | M1 and A14, Apple Silicon Mac baseline |
+| `MTLGPUFamilyApple7` | `1007` | M1 and A14, Metal 4 minimum hardware baseline |
 | `MTLGPUFamilyApple8` | `1008` | M2, A15, and A16, SIMD-group matrix and dynamic cache limits |
 | `MTLGPUFamilyApple9` | `1009` | M3, M4, A17, and A18, dynamic cache and mesh shading updates |
 | `MTLGPUFamilyApple10` | `1010` | M5 and A19, Metal 4 feature alignment |
 | `MTLGPUFamilyApple11` | `1011` | Latest Apple family enum in SDK `27.2` (`MTLDevice.h:243`) |
-| `MTLGPUFamilyMetal3` | `5001` | Metal 3 capability baseline (macOS 13+, iOS 16+, minimum `Apple7` per `[MTLFST]` Footnote 1) |
 | `MTLGPUFamilyMetal4` | `5002` | Metal 4 capability baseline (macOS 26+, iOS 26+, minimum `Apple7` per `[MTLFST]` Footnote 1) |
 
-Apple deprecates `MTLGPUFamilyMac2` (`2002`) in macOS 27.0 and points callers to `MTLGPUFamilyApple7` (`MTLDevice.h:246`). The October 2026 `[MTLFST]` omits `Mac2` and lists `Apple2` through `Apple11`. Keep `mac2` in `src/isa/mtl/model/` (planned in `#178`) only if Intel or AMD Mac builds remain active.
+Under `#176` decision `3(b)`, `xspe` targets Metal 4 only (`Apple7`+ on macOS 26+ and iOS 26+). It drops `Apple5`, `Apple6`, `Mac2`, and pre-Metal-4 macOS 15 or iOS 18 paths. Older Macs outside Apple support can run Linux with Vulkan.
 
-## Metal Shading Language (MSL 3.2 and 4.0)
+## Metal Shading Language (MSL 4.0 and 4.1)
 
-`MTLLibrary.h` defines `MTLLanguageVersion3_0` through `MTLLanguageVersion4_1` (`MTLLanguageVersion3_2` for macOS 15+ and iOS 18+, `MTLLanguageVersion4_0` for macOS 26+ and iOS 26+).
+`MTLLibrary.h` defines `MTLLanguageVersion4_0` (macOS 26+, iOS 26+) and `MTLLanguageVersion4_1` (macOS 27+, iOS 27+).
 
 - **Address spaces (`[MSLSPEC]`)**:
   - `device`: read/write GPU buffer memory with arbitrary size.
@@ -55,8 +52,8 @@ Apple deprecates `MTLGPUFamilyMac2` (`2002`) in macOS 27.0 and points callers to
 | `MTLStorageModeMemoryless` (`3`) | On-chip tile memory with no RAM allocation | Transient depth, stencil, and MSAA attachments |
 | `MTLStorageModeManaged` (`1`) | Deprecated in macOS 27.0, unavailable on iOS | Avoid on Apple Silicon and iOS. Use `Shared` |
 
-## Binding, residency, and Metal 4
+## Metal 4 binding, residency, and pipelines
 
-- **Tier 2 argument buffers and `MTLResidencySet`**: Track buffers, textures, and heaps with `addAllocation:`, `commit`, `requestResidency`, and `endResidency` (`MTLResidencySet.h`). `[MTLFST]` caps `MTLResidencySet` attachments at 32 per command queue and 32 per command buffer on Apple Family 6+. Tier 2 argument buffers support 128 samplers per stage on `Apple6`, 996 on `Apple7`-`Apple8`, and 500,000 on `Apple9`-`Apple11` (`[MTLFST]` p. 8, `[APPLEM5]`).
-- **Pipeline compilation**: Cache compiled pipelines across runs with `MTLBinaryArchive` (`#179`, `#181`).
-- **Metal 4 decoupled model (`#178`, `#179`)**: `MTL4CommandAllocator` holds command memory separately from `MTL4CommandBuffer`, and `MTL4CommandQueue` submits them. `MTL4ComputeCommandEncoder` merges blit and compute, while `MTL4ArgumentTable` binds resources. Gate Metal 4 behind build-time `defmodel` features with a Metal 3.2 baseline fallback.
+- **`MTLResidencySet` and `MTL4ArgumentTable`**: Track allocations with `addAllocation:`, `commit`, `requestResidency`, and `endResidency` (`MTLResidencySet.h`). `[MTLFST]` caps `MTLResidencySet` attachments at 32 per command queue and 32 per command buffer on `Apple6`+. Bind buffers, textures, and samplers through flat `MTL4ArgumentTable` slots (`Apple7`+, 996 samplers per stage on `Apple7`-`Apple8` and 500,000 on `Apple9`-`Apple11`).
+- **Decoupled Metal 4 command model (`#178`, `#179`)**: `MTL4CommandAllocator` holds command memory separately from `MTL4CommandBuffer`, and `MTL4CommandQueue` submits them. `MTL4ComputeCommandEncoder` merges blit and compute work.
+- **Pipeline cache**: Cache compiled pipelines across runs with `MTL4PipelineDataSetSerializer` and `MTLBinaryArchive` (`#179`, `#181`). Do not maintain a Metal 3 fallback path (`#176` decision `3(b)`).

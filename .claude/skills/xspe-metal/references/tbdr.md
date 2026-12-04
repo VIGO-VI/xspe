@@ -37,9 +37,8 @@ Guest GPUs such as PS Vita GXM (flag 7) read the current destination pixel insid
 
 ## Synchronisation and resource residency
 
-- Attach long-lived heaps and textures to `MTLResidencySet` on the `MTLCommandQueue` and dynamic per-frame allocations to the `MTLCommandBuffer` (`MTLResidencySet.h`).
-- On pre-Apple6 or Metal 3 fallback paths, call `useResource:usage:stages:` or `useHeap:stages:` explicitly before draws or dispatches that read argument buffers.
-- Synchronise cross-pass hazards on untracked resources with `MTLFence` (within a queue) or `MTLEvent` (across queues or CPU-GPU sync).
+- Attach long-lived heaps and textures to `MTLResidencySet` on the `MTL4CommandQueue` and dynamic per-frame allocations to the `MTL4CommandBuffer` (`MTLResidencySet.h`, `Apple7`+).
+- Synchronise cross-pass hazards on untracked resources with `MTLFence` (within a queue) or `MTLEvent` (across queues or CPU-GPU sync), or Metal 4 command barriers.
 - Do not pass `MTLRenderStages.fragment` or `.tile` in `after`, or `MTLBarrierScope.renderTargets`, to render-pass `memoryBarrier` on `Apple3`-`Apple11` (`[MTLFST]` Footnote 3).
 
 ## Enterprise native Metal references (`docs/refs.md`)

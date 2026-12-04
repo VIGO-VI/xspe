@@ -22,7 +22,7 @@ Tier 1 tests require no Mac and no GPU:
 Run the offline Metal compiler as a strict validation gate equivalent to `spirv-val`:
 
 ```sh
-xcrun -sdk macosx metal -std=metal3.2 -fmetal-math-mode=safe -fmetal-math-fp32-functions=precise -ffp-contract=off -Werror -Wall -Wextra -c shader.metal -o /dev/null
+xcrun -sdk macosx metal -std=metal4.0 -fmetal-math-mode=safe -fmetal-math-fp32-functions=precise -ffp-contract=off -Werror -Wall -Wextra -c shader.metal -o /dev/null
 ```
 
 Planned Tier 2 ctests: `msl_val`, `isel_*msl_val`, `mtl_layout` (`sizeof`, `_Alignof`, and `offsetof` against `<Metal/Metal.h>`), `mtl_resolute`, and `present_mtl_sdl3`.

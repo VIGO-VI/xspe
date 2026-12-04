@@ -761,19 +761,22 @@ same lane vocabulary, a cost model with `:role :gpu`, its pairs
 
 ### Planned Metal GPU host (#176)
 
-Umbrella issue `#176` plans a native Metal backend (`XSPE_GPU=mtl`, sub-issues
-`#177` through `#186`). Three design decisions in `#176` remain open for the
-maintainer before implementation begins: the shader IL target (native MSL
-text in `src/isa/msl`, direct AIR bitcode, or SPIR-V plus SPIRV-Cross), the
-resolute bridge language (Objective-C `.m`, `metal-cpp`, or C
-`<objc/message.h>`), and the minimum Metal baseline (Metal 3.2 with a
-build-time Metal 4 path, Metal 4 only, or Metal 2.4+).
+Umbrella issue `#176` plans a native Metal 4 backend (`XSPE_GPU=mtl`,
+sub-issues `#177` through `#186`). The maintainer settled `#176`'s three
+design decisions: `1(a)` native MSL text (`src/isa/msl`), `2(a)`
+Objective-C `.m` files compiled with Manual Retain/Release (MRC, no ARC)
+in `tools/ctil/resolute/metal/`, and `3(b)` Metal 4 only
+(`MTLGPUFamilyMetal4`, `Apple7`+ on macOS 26+ and iOS 26+), dropping
+legacy `Mac2`, `MTLStorageModeManaged`, and pre-Metal-4 macOS 15 / iOS 18
+support (unsupported older Macs can run Linux and Vulkan).
 
 Under the planned layout, `tools/mtlgen` (`#178`) generates SDK constants and
 tables into `src/isa/mtl/gen/` alongside `cmake/mtllimits.cmake`
-(`XSPE_MTL_LIMITS=device|spec`), `src/isa/mtl/` (`#179`) models commands,
-pixel formats, TBDR load/store actions, residency sets and `:role :gpu`
-costs on `src/core/gfx.lisp`, `src/isa/msl/` (`#180`) models shaders in
+(`XSPE_MTL_LIMITS=device|spec`), `src/isa/mtl/` (`#179`) models Metal 4
+commands (`MTL4CommandAllocator`, `MTL4CommandBuffer`, `MTL4CommandQueue`,
+`MTL4ArgumentTable`, `MTL4PipelineDataSetSerializer`, `MTLResidencySet`),
+pixel formats, TBDR load/store actions, and `:role :gpu` costs on
+`src/core/gfx.lisp`, `src/isa/msl/` (`#180`) models MSL 4.0/4.1 shaders in
 `src/core/shade.lisp`, `tools/ctil/resolute/metal/` (`#181`) bridges to
 `Metal.framework` and `QuartzCore.framework`, and `src/present/` (`#182`,
 `#183`) splits a backend-neutral presenter core shared by `vk` and `mtl`.

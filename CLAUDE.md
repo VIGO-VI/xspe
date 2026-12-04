@@ -130,7 +130,7 @@ The skills in `.claude/skills/`:
 - `xspe-hle`: add or fix an HLE function of a system (LV2, Orbis, Horizon, the PS1 and PS2 BIOS).
 - `xspe-port-scarletnx`: port the HLE of the Switch from ScarletNX, with its tables and its licenses.
 - `xspe-profile`: measure the binary, ctil, the recompiler, and Apple Silicon Metal (`MTL_HUD_ENABLED`, `Metal System Trace`) before and after a change for speed.
-- `xspe-metal`: native Metal specs, Apple Silicon TBDR, MSL 3.2 and 4.0, strict validation, and profiling (`#176`).
+- `xspe-metal`: native Metal 4 specs, Apple Silicon TBDR, MSL 4.0 and 4.1, strict validation, and profiling (`#176`).
 - `xspe-pr`: the commit and the pull request as the maintainers want them.
 - `ps3-kernel`, `ps3-ppc`, `ps3-rsx`: the facts of LV2, the Cell PPU and the RSX, and how xspe models them.
 - `record-lesson`: where a lesson goes, so that the next session finds it.

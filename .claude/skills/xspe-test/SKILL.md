@@ -118,7 +118,7 @@ The macOS SDK provides `xcrun metal` and `MetalValidation(1)` today. Planned Met
 
 ```sh
 # Tier 2: offline MSL check (equivalent to spirv-val)
-xcrun -sdk macosx metal -std=metal3.2 -Werror -Wall -Wextra -c shader.metal -o /dev/null
+xcrun -sdk macosx metal -std=metal4.0 -fmetal-math-mode=safe -fmetal-math-fp32-functions=precise -ffp-contract=off -Werror -Wall -Wextra -c shader.metal -o /dev/null
 
 # Tier 3: Metal API Validation (default for planned Metal GPU tests)
 MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_ERROR_MODE=assert MTL_DEBUG_LAYER_WARNING_MODE=assert \

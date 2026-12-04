@@ -811,7 +811,7 @@ constraints for those descriptions:
 | `[MTLVAL]`, `[MTLTBDR]`, `[MTLPROF]` | Apple manual and docs | `MetalValidation(1)` strict checks, TBDR load/store actions, HUD, `xctrace`, `MTLCaptureManager` |
 | `[APPLEM5]` | Hardware measurement | Live `Apple10` M5 probe (`applegpu_g17g`), stage-boundary counters, `#pragma METAL fp contract(off)` proof |
 | `[DAWN]`, `[WGPU]`, `[SDL3MTL]`, `[DXMT]`, `[MESAMTL]`, `[MOLTENVK]`, `[DOLPHIN]`, `[PCSX2]` | Licence-compatible code (`BSD-3-Clause`, `MIT`, `Apache-2.0`, `Zlib`, `GPL-2.0-or-later`, `GPL-3.0-or-later`) | Production Metal command encoding, `MTLResidencySet`, Tier 2 binding, `CAMetalLayer`, and emulator rendering patterns |
-| `[DUCKSTATION]`, `[RPCS3]`, `[VITA3K]` | Facts-only (`CC-BY-NC-ND-4.0`, `GPL-2.0-only`, `GPL-2.0`) | Observed hardware and renderer behaviour only (never port or translate code) |
+| `[DUCKSTATION]`, `[RPCS3]`, `[VITA3K]` | Facts-only (`CC-BY-NC-ND-4.0`, `GPL-2.0-only`, `GPL-2.0-or-later`) | Observed hardware and renderer behaviour only (never port or translate code) |
 
 ## Model variants
 

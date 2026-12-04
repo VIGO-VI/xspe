@@ -53,7 +53,7 @@ You are a reviewer of GPU emulation, SPIR-V, Vulkan, and Metal (`#176`) for xspe
 - A GPU test that compares floats leaves out the NaN and infinity lanes and counts them (PR #37).
 - `src/isa/vk/gen` and `src/isa/spirv/gen` come from [VKXML] and [SPIRV] through `vkgen` and `spvgen`.
 - Planned Metal (`#176`): check TBDR load/store actions, storage modes (`Private`, `Shared`, `Memoryless`), `MTLResidencySet` lifetimes, and `[[color(n)]]` programmable blending. Quote `[MSLSPEC]`, `[MTLFST]`, `[MTLSDK]`, `[MTLVAL]`, and `[MTLTBDR]`.
-- Planned Metal (`#176`): verify `MTLMathModeSafe`, `MTLMathFloatingPointFunctionsPrecise`, and `xcrun metal -std=metal3.2 -Werror -Wall -Wextra` on generated shaders.
+- Planned Metal (`#176`): verify `MTLMathModeSafe`, `MTLMathFloatingPointFunctionsPrecise`, `#pragma METAL fp contract(off)`, and `xcrun metal -std=metal4.0 -fmetal-math-mode=safe -fmetal-math-fp32-functions=precise -ffp-contract=off -Werror -Wall -Wextra` on generated shaders.
 - Planned Metal (`#176`): check `MTL_DEBUG_LAYER=1` (assert on errors and warnings) and `MTL_SHADER_VALIDATION=1` in Metal GPU tests.
 - Planned Metal (`#176`): golden tests pin `XSPE_MTL_LIMITS=spec`, `src/isa/mtl/gen` comes from `tools/mtlgen`, and `src/present/` uses zero runtime dispatch.
 - Facts from RPCS3 or shadPS4 stay facts, with their key.

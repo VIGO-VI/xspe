@@ -1646,7 +1646,7 @@ code is never translated or copied. Cite the file and the commit.
   device and stream buffer behaviour (`src/util/metal_device.mm`,
   `metal_stream_buffer.mm`, `metal_shaders.metal`, planned in #176). Note
   also that [RPCS3] (GPL-2.0-only, commit `4421bdee`) and [VITA3K]
-  (GPL-2.0, commit `f68b6ee`) above have no native Metal backends
+  (GPL-2.0-or-later, commit `f68b6ee`) above have no native Metal backends
   (`rpcs3/Emu/RSX/` has `GL`/`VK`/`Null`, `vita3k/renderer/src/` has
   `gl`/`vulkan`) and remain strictly facts-only for guest GPU behaviour.
 
@@ -1721,8 +1721,9 @@ PPSSPP (https://github.com/hrydgard/ppsspp, tag `v1.20.4`, commit
 `fa50bb1976065c4f8b1b47af227d367fe9771555`, 2026-05-16, GPL-2.0-or-later
 with MIT/BSD components: `Common/GPU/` has `D3D11`, `OpenGL`, `Vulkan` only
 and runs on Apple platforms via MoltenVK), Ryujinx (MIT, upstream GitHub
-repository removed October 2024: uses Vulkan over MoltenVK on macOS, see
-`V380-Ori/Ryujinx.MoltenVK` under [MOLTENVK]), and [SCARLETNX]
+repository removed October 2024: uses Vulkan over MoltenVK on macOS
+*(unverified: upstream repository unavailable, inferred from
+`V380-Ori/Ryujinx.MoltenVK` under [MOLTENVK])*), and [SCARLETNX]
 (GPL-3.0-or-later: uses Vulkan over MoltenVK/KosmicKrisp on Apple
 platforms).
 

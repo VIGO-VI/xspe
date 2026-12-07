@@ -196,84 +196,26 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
         PROCESSORS ${XSPE_CTIL_WORKERS})
 endif()
 
-if(NOT XSPE_REC OR NOT "ppc" IN_LIST XSPE_GUESTS)
+if(NOT "ppc" IN_LIST XSPE_GUESTS)
     return()
 endif()
 set(rec_t ${CMAKE_CURRENT_LIST_DIR})
-set(rec_lisp ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${isel_ppu_plans} ${XSPE_REC})
-xspe_eval_test(rec_enc ${rec_lisp} ${rec_t}/enc.lisp)
+set(rec_core ${PROJECT_SOURCE_DIR}/src/rec)
+set(rec_x86)
+foreach(f package regmap ppcx86m spux86m hosts emit vec space gen block lcode guest place ppcx86 spux86)
+    list(APPEND rec_x86 ${rec_core}/${f}.lisp)
+endforeach()
+set(rec_lisp_pinned ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${isel_ppu_plans} ${rec_x86})
+xspe_eval_test(rec_enc ${rec_lisp_pinned} ${rec_t}/enc.lisp)
 # each host's 128-bit moves name forms the x86 description has (vec.lisp)
-xspe_eval_test(rec_vmoves ${rec_lisp} ${rec_t}/vmoves.lisp)
+xspe_eval_test(rec_vmoves ${rec_lisp_pinned} ${rec_t}/vmoves.lisp)
 # each SPU instruction's price on the CPU host and on the GPU, and programs
 # priced whole at a job chain's parallelism (place.lisp), in the
 # pinned selection: the prices are the same on any building CPU
-xspe_eval_test(rec_place ${rec_lisp} ${rec_t}/place.lisp)
-# the SPU plan search these three share (src/rec/spux86.lisp's define-rec-guest, in the pinned selection)
-xspe_search_fixture(rec_search_pinned TESTS rec_enc rec_vmoves rec_place INPUT ${rec_lisp})
-# the tests below run the recompiled code: the build's own x86 selection
-# (its cost model, the building CPU's features; tests/CMakeLists.txt), and
-# so the kit's plans, searched once per build (cmake/kit.cmake), when the
-# build makes them
-set(rec_plans)
-set(rec_build)
-if(kit_plans)
-    set(rec_plans ${kit_plans})
-    # the kit's plans are searched in the build's selection (its mode: an hle build leaves FPSCR's flags
-    # out of the float instructions, which its plans then compute alone): the interpreter they run against reads it too
-    set(rec_build ${XSPE_BUILD_LISP})
-endif()
-# what the kit loads before the recompiler: the plans it makes ahead, then src/isel/recplans.lisp, which keeps
-# them and searches the SPU's
-set(rec_isel ${XSPE_CORE} ${rec_build} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS})
-set(rec_lisp ${rec_isel} ${XSPE_REC})
-# the plans recplans.lisp keeps, which the recompiler's call takes as they are, with no second search
-if(XSPE_ISEL_RECPLANS)
-    xspe_eval_test(rec_recplans ${rec_isel} ${rec_t}/recplans.lisp)
-endif()
-xspe_lower_run(rec_diff rec_diff ${rec_lisp} ${rec_t}/diff.lisp)
-# four host threads run one program's blocks at once, translating them as they meet them
-xspe_lower_run(rec_threads rec_threads ${rec_lisp} ${rec_t}/threads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
-# 128-bit operands and a declared space in recompiled code: every SPU instruction isel covers on the
-# x86-64 table, emitted from its plan and run against the interpreter (the recompiler's core with the
-# test's own SPU glue: the build's PowerPC pair is not in it)
-set(rec_core ${PROJECT_SOURCE_DIR}/src/rec)
+xspe_eval_test(rec_place ${rec_lisp_pinned} ${rec_t}/place.lisp)
 set(rec_spu ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_core}/package.lisp ${rec_core}/regmap.lisp
     ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp
     ${rec_core}/gen.lisp ${rec_core}/guest.lisp ${rec_t}/spuglue.lisp)
-xspe_lower_run(rec_spuvec rec_spuvec ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BUILD} ${rec_spu} ${rec_t}/spuvec.lisp)
-# its SPU plan search (spuglue.lisp's, in the build's selection)
-xspe_search_fixture(rec_spuvec_search TESTS rec_spuvec INPUT ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BUILD} ${rec_spu})
-# the same emitters' bytes decoded and compared with their plans' forms
-# the same on the single-precision instructions alone, in an hle build (no FPSCR flags): fm, fa and fs
-# and fma on random states and on every pair of edge lanes, with squares and a result over an operand
-set(rec_spuf_search ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU} ${XSPE_X86_BUILD}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spufloat.lisp)
-xspe_lower_run(rec_spuvecf rec_spuvecf ${rec_spuf_search}
-    ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
-    ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
-    ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
-# its search (spufloat.lisp, PAIR-SEARCH)
-xspe_search_fixture(rec_spuvecf_search TESTS rec_spuvecf INPUT ${rec_spuf_search})
-# the same on the double-precision instructions alone, in an hle build: each on every pair of edge doublewords,
-# to nearest natively and, the arithmetic, with the FPSCR's modes toward zero (the seed's test, the interpreter); the
-# model with the optional compares and dftsv (pxc8i), so that theirs are proved too
-set(rec_spud_search ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU_PXC8I} ${XSPE_X86_BUILD}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spudouble.lisp)
-xspe_lower_run(rec_spuvecd rec_spuvecd ${rec_spud_search}
-    ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
-    ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
-    ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
-xspe_search_fixture(rec_spuvecd_search TESTS rec_spuvecd INPUT ${rec_spud_search})
-# the doubles again with no build model (the FPSCR's flags kept, as an lle build keeps them): the same edge
-# doublewords, the FPSCR compared with the registers; the flags' plans read the two directed results, EVEX forms
-# with embedded rounding, so a build CPU without AVX-512F has no emitter for the arithmetic and says so
-set(rec_spudl_search ${XSPE_CORE} ${XSPE_SPU_PXC8I} ${XSPE_X86_BUILD}
-    ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spudouble.lisp)
-xspe_lower_run(rec_spuvecdl rec_spuvecdl ${rec_spudl_search}
-    ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
-    ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
-    ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
-xspe_search_fixture(rec_spuvecdl_search TESTS rec_spuvecdl INPUT ${rec_spudl_search})
 xspe_eval_test(rec_spuenc ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${rec_spu} ${rec_t}/spuenc.lisp)
 # its SPU plan search (spuglue.lisp's, in the pinned selection)
 xspe_search_fixture(rec_spuenc_search TESTS rec_spuenc INPUT ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${rec_spu})
@@ -309,63 +251,130 @@ xspe_eval_test(rec_poolops ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE
     ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp ${rec_core}/emit.lisp ${rec_core}/vec.lisp
     ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_t}/poolops.lisp)
 # a second guest's map that differs in a shared role: refused, both said
-xspe_eval_test(rec_regmapmix ${rec_lisp} ${rec_t}/regmapmix.lisp)
+xspe_eval_test(rec_regmapmix ${rec_lisp_pinned} ${rec_t}/regmapmix.lisp)
 # the vector scratch, all sixteen XMM registers, shared by the build's guests
-xspe_eval_test(rec_regmapvec ${rec_lisp} ${rec_t}/regmapvec.lisp)
-
-# the real disc (tests/sys/ps3/loader/tests.cmake's XSPE_TEST_DISC), compiled,
-# interpreted and recompiled: both runs must end alike. A game run
-# (gamerun_rec_disc), not a test, so the suite runs anywhere
-include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
-xspe_test_input(XSPE_TEST_DISC FILEPATH "a PS3 disc image the game runs gamerun_kit_disc and gamerun_rec_disc boot" gamerun_rec_disc)
-if(XSPE_TEST_DISC_GIVEN)
-add_custom_target(gamerun_rec_disc
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
-        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
-        "-DDISC=${XSPE_TEST_DISC}"
-        "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PPC};${XSPE_SPU};${XSPE_SPIRV};${XSPE_X86_BUILD};${XSPE_RSX};${XSPE_LV2};${XSPE_LOADER};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_SPUSPV};${XSPE_ISEL_X86};${XSPE_ISEL_PPCX86};${XSPE_ISEL_SPUX86};${rec_plans};${XSPE_REC};${rec_t}/disc.lisp"
-        -P ${rec_t}/disc.cmake
-    DEPENDS ctil USES_TERMINAL VERBATIM)
-endif()
-
-# the speed of recompiled code against the interpreter's: a target, not a test (`ninja rec_bench`), as nothing
-# compares its times and its check, the end state recompiled against interpreted, is rec_diff's on more
-# programs. It prints its times and fails when a loop ends in another state ("DIFFER"); it reads the build's
-# search cache as the rec tests do
-add_custom_target(rec_bench
-    COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS} XSPE_SEARCH_CACHE=${xspe_search_cache}
-        ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
-        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench
-        "-DINPUT=${rec_lisp};${rec_t}/bench.lisp" -P ${rec_t}/bench.cmake
-    DEPENDS ctil USES_TERMINAL VERBATIM)
+xspe_eval_test(rec_regmapvec ${rec_lisp_pinned} ${rec_t}/regmapvec.lisp)
 # ... and its script's failure: a program that says DIFFER
 add_test(NAME rec_bench_differ
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/benchdiffer
         "-DINPUT=${XSPE_CORE};${rec_t}/benchdiffer.lisp" -P ${rec_t}/bench.cmake)
 set_tests_properties(rec_bench_differ PROPERTIES PASS_REGULAR_EXPRESSION "the benchmark failed \\(0\\)")
-
-# blocks of code in a guest's own memory (lcode.lisp), found by content, on
-# SPU local stores: jobs loaded over each other, writes told and not told
-xspe_lower_run(rec_lcode rec_lcode ${rec_lisp} ${rec_t}/lcode.lisp)
-# the same table found, filled and written by four host threads at once
-xspe_lower_run(rec_lcode_threads rec_lcode_threads ${rec_lisp} ${rec_t}/lcodethreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
 # fewer instances in the table than the machine runs: refused, both counts said
-xspe_eval_test(rec_lcodemach ${rec_lisp} ${rec_t}/lcodemach.lisp)
-# the SPU recompiled (spux86.lisp) against interpreted: every slot of the
-# state after each program, and each block in lockstep
-xspe_lower_run(rec_spudiff rec_spudiff ${rec_lisp} ${rec_t}/spudiff.lisp)
-# SPU block links survive writes to other pages and break on writes to either page of their target
-xspe_lower_run(rec_spupagelinks rec_spupagelinks ${rec_lisp} ${rec_t}/spupagelinks.lisp)
-# four SPUs' blocks run, translated and found by content on four host threads at once
-xspe_lower_run(rec_sputhreads rec_sputhreads ${rec_lisp} ${rec_t}/sputhreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
+xspe_eval_test(rec_lcodemach ${rec_lisp_pinned} ${rec_t}/lcodemach.lisp)
 
-# the SPU plan search these tests share (src/isel/recplans.lisp's, or src/rec/spux86.lisp's define-rec-guest
-# in a build without it; docs/isel.md, "The search cache")
-set(rec_search_tests rec_diff rec_threads rec_regmapmix rec_regmapvec rec_lcode rec_lcode_threads rec_lcodemach
-    rec_spudiff rec_spupagelinks rec_sputhreads)
-if(XSPE_ISEL_RECPLANS)
-    xspe_search_fixture(rec_search TESTS rec_recplans ${rec_search_tests} INPUT ${rec_isel})
+# the SPU plan search these tests share (src/rec/spux86.lisp's define-rec-guest, in the pinned selection)
+xspe_search_fixture(rec_search_pinned TESTS rec_enc rec_vmoves rec_place rec_regmapmix rec_regmapvec rec_lcodemach
+    INPUT ${rec_lisp_pinned})
+
+# the tests below run the recompiled code (x86-64 JIT execution on an x86-64 host only):
+# the build's own x86 selection (its cost model, the building CPU's features;
+# tests/CMakeLists.txt), and so the kit's plans, searched once per build
+# (cmake/kit.cmake), when the build makes them
+if(XSPE_REC AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
+    set(rec_plans)
+    set(rec_build)
+    if(kit_plans)
+        set(rec_plans ${kit_plans})
+        # the kit's plans are searched in the build's selection (its mode: an hle build leaves FPSCR's flags
+        # out of the float instructions, which its plans then compute alone): the interpreter they run against reads it too
+        set(rec_build ${XSPE_BUILD_LISP})
+    endif()
+    # what the kit loads before the recompiler: the plans it makes ahead, then src/isel/recplans.lisp, which keeps
+    # them and searches the SPU's
+    set(rec_isel ${XSPE_CORE} ${rec_build} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${XSPE_ISEL_PPCX86} ${XSPE_ISEL_SPUX86} ${rec_plans} ${XSPE_ISEL_RECPLANS})
+    set(rec_lisp_build ${rec_isel} ${XSPE_REC})
+    # the plans recplans.lisp keeps, which the recompiler's call takes as they are, with no second search
+    if(XSPE_ISEL_RECPLANS)
+        xspe_eval_test(rec_recplans ${rec_isel} ${rec_t}/recplans.lisp)
+    endif()
+    xspe_lower_run(rec_diff rec_diff ${rec_lisp_build} ${rec_t}/diff.lisp)
+    # four host threads run one program's blocks at once, translating them as they meet them
+    xspe_lower_run(rec_threads rec_threads ${rec_lisp_build} ${rec_t}/threads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
+    # 128-bit operands and a declared space in recompiled code: every SPU instruction isel covers on the
+    # x86-64 table, emitted from its plan and run against the interpreter (the recompiler's core with the
+    # test's own SPU glue: the build's PowerPC pair is not in it)
+    xspe_lower_run(rec_spuvec rec_spuvec ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BUILD} ${rec_spu} ${rec_t}/spuvec.lisp)
+    # its SPU plan search (spuglue.lisp's, in the build's selection)
+    xspe_search_fixture(rec_spuvec_search TESTS rec_spuvec INPUT ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86_BUILD} ${rec_spu})
+    # the same on the single-precision instructions alone, in an hle build (no FPSCR flags): fm, fa and fs
+    # and fma on random states and on every pair of edge lanes, with squares and a result over an operand
+    set(rec_spuf_search ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU} ${XSPE_X86_BUILD}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spufloat.lisp)
+    xspe_lower_run(rec_spuvecf rec_spuvecf ${rec_spuf_search}
+        ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
+        ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
+        ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
+    # its search (spufloat.lisp, PAIR-SEARCH)
+    xspe_search_fixture(rec_spuvecf_search TESTS rec_spuvecf INPUT ${rec_spuf_search})
+    # the same on the double-precision instructions alone, in an hle build: each on every pair of edge doublewords,
+    # to nearest natively and, the arithmetic, with the FPSCR's modes toward zero (the seed's test, the interpreter); the
+    # model with the optional compares and dftsv (pxc8i), so that theirs are proved too
+    set(rec_spud_search ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/../isa/spu/hlebuild.lisp ${XSPE_SPU_PXC8I} ${XSPE_X86_BUILD}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spudouble.lisp)
+    xspe_lower_run(rec_spuvecd rec_spuvecd ${rec_spud_search}
+        ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
+        ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
+        ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
+    xspe_search_fixture(rec_spuvecd_search TESTS rec_spuvecd INPUT ${rec_spud_search})
+    # the doubles again with no build model (the FPSCR's flags kept, as an lle build keeps them): the same edge
+    # doublewords, the FPSCR compared with the registers; the flags' plans read the two directed results, EVEX forms
+    # with embedded rounding, so a build CPU without AVX-512F has no emitter for the arithmetic and says so
+    set(rec_spudl_search ${XSPE_CORE} ${XSPE_SPU_PXC8I} ${XSPE_X86_BUILD}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_SPUX86} ${rec_t}/spudouble.lisp)
+    xspe_lower_run(rec_spuvecdl rec_spuvecdl ${rec_spudl_search}
+        ${rec_core}/package.lisp ${rec_core}/regmap.lisp ${rec_t}/spuvecm.lisp ${rec_core}/hosts.lisp
+        ${rec_core}/emit.lisp ${rec_core}/vec.lisp ${rec_core}/space.lisp ${rec_core}/gen.lisp ${rec_core}/guest.lisp
+        ${rec_t}/spuglue.lisp ${rec_t}/spuvec.lisp)
+    xspe_search_fixture(rec_spuvecdl_search TESTS rec_spuvecdl INPUT ${rec_spudl_search})
+
+    # the real disc (tests/sys/ps3/loader/tests.cmake's XSPE_TEST_DISC), compiled,
+    # interpreted and recompiled: both runs must end alike. A game run
+    # (gamerun_rec_disc), not a test, so the suite runs anywhere
+    include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
+    xspe_test_input(XSPE_TEST_DISC FILEPATH "a PS3 disc image the game runs gamerun_kit_disc and gamerun_rec_disc boot" gamerun_rec_disc)
+    if(XSPE_TEST_DISC_GIVEN)
+    add_custom_target(gamerun_rec_disc
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/disc
+            "-DDISC=${XSPE_TEST_DISC}"
+            "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_PPC};${XSPE_SPU};${XSPE_SPIRV};${XSPE_X86_BUILD};${XSPE_RSX};${XSPE_LV2};${XSPE_LOADER};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_SPUSPV};${XSPE_ISEL_X86};${XSPE_ISEL_PPCX86};${XSPE_ISEL_SPUX86};${rec_plans};${XSPE_REC};${rec_t}/disc.lisp"
+            -P ${rec_t}/disc.cmake
+        DEPENDS ctil USES_TERMINAL VERBATIM)
+    endif()
+
+    # the speed of recompiled code against the interpreter's: a target, not a test (`ninja rec_bench`), as nothing
+    # compares its times and its check, the end state recompiled against interpreted, is rec_diff's on more
+    # programs. It prints its times and fails when a loop ends in another state ("DIFFER"); it reads the build's
+    # search cache as the rec tests do
+    add_custom_target(rec_bench
+        COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS} XSPE_SEARCH_CACHE=${xspe_search_cache}
+            ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/bench
+            "-DINPUT=${rec_lisp_build};${rec_t}/bench.lisp" -P ${rec_t}/bench.cmake
+        DEPENDS ctil USES_TERMINAL VERBATIM)
+
+    # blocks of code in a guest's own memory (lcode.lisp), found by content, on
+    # SPU local stores: jobs loaded over each other, writes told and not told
+    xspe_lower_run(rec_lcode rec_lcode ${rec_lisp_build} ${rec_t}/lcode.lisp)
+    # the same table found, filled and written by four host threads at once
+    xspe_lower_run(rec_lcode_threads rec_lcode_threads ${rec_lisp_build} ${rec_t}/lcodethreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
+    # the SPU recompiled (spux86.lisp) against interpreted: every slot of the
+    # state after each program, and each block in lockstep
+    xspe_lower_run(rec_spudiff rec_spudiff ${rec_lisp_build} ${rec_t}/spudiff.lisp)
+    # SPU block links survive writes to other pages and break on writes to either page of their target
+    xspe_lower_run(rec_spupagelinks rec_spupagelinks ${rec_lisp_build} ${rec_t}/spupagelinks.lisp)
+    # four SPUs' blocks run, translated and found by content on four host threads at once
+    xspe_lower_run(rec_sputhreads rec_sputhreads ${rec_lisp_build} ${rec_t}/sputhreads.lisp ${rec_t}/threads.h ${rec_t}/threads.c)
+
+    # the SPU plan search these tests share (src/isel/recplans.lisp's, or src/rec/spux86.lisp's define-rec-guest
+    # in a build without it; docs/isel.md, "The search cache")
+    set(rec_search_tests rec_diff rec_threads rec_lcode rec_lcode_threads rec_spudiff rec_spupagelinks rec_sputhreads)
+    if(XSPE_ISEL_RECPLANS)
+        xspe_search_fixture(rec_search TESTS rec_recplans ${rec_search_tests} INPUT ${rec_isel})
+    else()
+        xspe_search_fixture(rec_search TESTS ${rec_search_tests} INPUT ${rec_lisp_build})
+    endif()
 else()
-    xspe_search_fixture(rec_search TESTS ${rec_search_tests} INPUT ${rec_lisp})
+    message(STATUS "rec x86-64 execution tests not registered: host processor is ${CMAKE_SYSTEM_PROCESSOR}, XSPE_HOST=${XSPE_HOST}")
 endif()

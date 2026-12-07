@@ -170,7 +170,7 @@
      its remainder a mask (a 680x0 rotate's (mod n 32)), not a divide"
     (and (integerp d) (> d 0) (zerop (logand d (1- d)))))
 
-  (defun cost-sem-kinds (body &optional (width 64))
+  (defun cost-sem-kinds (body &optional (width 64) isa)
     "the kinds of the operations BODY (semantics forms, unexpanded) performs,
      without duplicates; WIDTH: the integer width of the value in hand (a
      WRAP or SEXT narrows it), for a division. An ISA's own macro is
@@ -183,6 +183,25 @@
                      ((consp (car x))
                       (walk (car x) w)
                       (do ((y (cdr x) (cdr y))) ((not (consp y))) (walk (car y) w)))
+                     ((eq (car x) 'build-case)
+                      (let ((c (model-clause (cdr x) (lambda (k) (member k (build-features))))))
+                        (when c (dolist (f (cdr c)) (walk f w)))))
+                     ((and isa (eq (car x) 'feature-case))
+                      (let* ((fs (model-features (isa-model isa)))
+                             (c (model-clause (cdr x) (lambda (k) (or (eq fs :all) (member k fs))))))
+                        (when c (dolist (f (cdr c)) (walk f w)))))
+                     ((and isa (eq (car x) 'model-case))
+                      (let* ((m (isa-model isa))
+                             (c (model-clause (cdr x) (lambda (k) (same-name-p k m)))))
+                        (when c (dolist (f (cdr c)) (walk f w)))))
+                     ((member (car x) '(let let*))
+                      (dolist (b (second x))
+                        (when (consp b) (dolist (init (cdr b)) (walk init w))))
+                      (dolist (f (cddr x)) (walk f w)))
+                     ((member (car x) '(dotimes dolist))
+                      (when (consp (second x))
+                        (dolist (e (cdr (second x))) (walk e w)))
+                      (dolist (f (cddr x)) (walk f w)))
                      ((cost-sem-expand-p (car x))
                       (walk (macroexpand-1 x) w))
                      (t (walk-op x w)))))
@@ -206,12 +225,12 @@
         (dolist (form body) (walk form width)))
       (nreverse out)))
 
-  (defun cost-sem-entry (body &optional (model 'generic-cpu))
+  (defun cost-sem-entry (body &optional (model 'generic-cpu) isa)
     "-> the entry BODY (semantics forms) is priced at under MODEL, a model of
      kinds (GENERIC-CPU): its dearest operation's other than :alu (the
      plumbing), :alu when it has no other; and that kind"
     (let ((best nil) (best-kind nil))
-      (dolist (k (or (remove :alu (cost-sem-kinds body)) '(:alu)))
+      (dolist (k (or (remove :alu (cost-sem-kinds body 64 isa)) '(:alu)))
         (let ((e (cost-class-entry model k)))
           (when (and e (or (null best) (> (cost-units e) (cost-units best))))
             (setq best e best-kind k))))

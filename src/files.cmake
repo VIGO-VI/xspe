@@ -4,7 +4,10 @@
 # hosts and machines"). Each area lists its own files in <area>/files.cmake
 # (appending to XSPE_LISP); core comes first.
 set(XSPE_MACHINE ps3 CACHE STRING "the machine: src/sys/<machine>")
-set(XSPE_HOST x86 CACHE STRING "the CPU host ISA: src/isa/<host>")
+include(${PROJECT_SOURCE_DIR}/cmake/hostdefault.cmake)
+xspe_default_host(xspe_default_cpu_host "${CMAKE_SYSTEM_PROCESSOR}")
+set(XSPE_HOST ${xspe_default_cpu_host} CACHE STRING "the CPU host ISA: src/isa/<host>")
+set_property(CACHE XSPE_HOST PROPERTY STRINGS x86 a64 rv64 i386)
 set(XSPE_GPU vk CACHE STRING "the GPU host: vk (Vulkan + SPIR-V), mtl (Metal 4 + AIR), vk-cuda (Vulkan + SPIR-V + CUDA), cuda (CUDA standalone, emulated ROPs), vk-cuda-rop (Vulkan + CUDA only, emulated ROPs), vk-rocm (Vulkan + SPIR-V + ROCm: RDNA code objects for compute, Vulkan's ROPs), rocm (ROCm standalone, emulated ROPs), voodoo (a 3dfx Voodoo), sgx (the Vita's SGX: SceGxm and USSE), pica (the 3DS's PICA200), dx12 (Direct3D 12 + DXIL) or i915 (an Intel GPU through the freebsd-drm host: src/isa/i915/drm.lisp)")
 set_property(CACHE XSPE_GPU PROPERTY STRINGS vk mtl vk-cuda cuda vk-cuda-rop vk-rocm rocm voodoo sgx pica dx12 i915)
 if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)

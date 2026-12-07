@@ -262,6 +262,9 @@ add_test(NAME cmake_same_kit COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR
 # the weak-locks switch: on in hle with host threads, off in mle and lle, ON refused where it cannot be
 add_test(NAME cmake_weak_switch COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/weakswitch -P ${xspe_tests}/core/weakswitch.cmake)
+# default XSPE_HOST from CMAKE_SYSTEM_PROCESSOR (cmake/hostdefault.cmake)
+add_test(NAME cmake_host_default COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+    -P ${xspe_tests}/core/hostdefault.cmake)
 # the flags of the C programs that write float reference cases from the host's
 # floats (tests/core/fltcases.cmake): strict IEEE semantics
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
@@ -699,6 +702,8 @@ if(at GREATER_EQUAL 0)
     set(all_lisp ${XSPE_LISP})
     list(INSERT all_lisp ${at} ${isel_ppu_plans})
     xspe_eval_test(all_areas ${all_lisp} ${CMAKE_CURRENT_SOURCE_DIR}/all.lisp)
+elseif(XSPE_MACHINE STREQUAL "ps3")
+    message(STATUS "all_areas not registered: its golden expects the recompiler in the build (XSPE_HOST=${XSPE_HOST}, XSPE_MACHINE_INTERP=${XSPE_MACHINE_INTERP})")
 endif()
 xspe_lower_test(spu ${XSPE_CORE} ${XSPE_SPU} ${CMAKE_CURRENT_SOURCE_DIR}/lower/spu.lisp)
 # a decoder over one run of encoding bits dispatches once (decode-flat), against the tree it replaces

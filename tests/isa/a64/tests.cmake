@@ -131,3 +131,5 @@ if(XSPE_QEMU_SYSTEM_AARCH64 AND XSPE_LLVM_MC AND XSPE_LLVM_OBJCOPY)
 else()
     message(STATUS "a64_qsys: not registered, it needs qemu-system-aarch64, llvm-mc and llvm-objcopy")
 endif()
+# its prices: core's generic CPU model, by what each instruction's semantics do
+xspe_eval_test(a64_cost ${XSPE_CORE} ${XSPE_A64_EL0} ${a64_t}/cost.lisp)

@@ -20,4 +20,6 @@
     #:+sr-esr-el1+ #:+sr-elr-el1+ #:+sr-esr-el3+ #:+sr-elr-el3+ #:+sr-ttbr0-el1+ #:+sr-vbar-el1+ #:+sr-far-el1+
     #:a64-bus-read8 #:a64-bus-read16 #:a64-bus-read32 #:a64-bus-read64
     #:a64-bus-write8 #:a64-bus-write16 #:a64-bus-write32 #:a64-bus-write64 #:a64-excl-global
-    #:*a64-watch-va* #:*a64-watch-pa* #:*a64-watch-n* #:*a64-watch*))
+    #:*a64-watch-va* #:*a64-watch-pa* #:*a64-watch-n* #:*a64-watch*
+    ;; the host role (cost.lisp)
+    #:a64-insn-cost #:a64-insn-cost-units))

@@ -39,4 +39,4 @@ set(XSPE_MACHINE_I386_REGIONS 0x30FF)
 # Metal 4 (presentgen.lisp: a flip's display buffer shown; the RSX's draws not lowered yet),
 # the 3dfx Voodoo, the baseline of a DOS build (presentvd.lisp: a flip's display buffer shown), and an Intel GPU
 # through the freebsd-drm host (presenti9.lisp: clears on the GPU, a flip's display buffer shown)
-set(XSPE_MACHINE_GPUS vk mtl dx12 voodoo i915)
+set(XSPE_MACHINE_GPUS vk mtl dx12 voodoo i915 sw)

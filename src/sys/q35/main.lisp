@@ -1,0 +1,110 @@
+;;;; main.lisp - the Q35 machine as a program: the firmware loaded, the machine run, a frame each 1/60 s of its time.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The Q35's part of the emulator binary of XSPE_MACHINE=q35 (README.md);
+;;;; the shared options, the run loop and save states are the run
+;;;; interface's (src/run/machine.lisp). The firmware is --bios's image
+;;;; (SeaBIOS's bios-256k.bin); IMAGE may be left out (the storage devices'
+;;;; glue takes it). There is no display yet: a frame is 1/60 s of the
+;;;; machine's time.
+
+(defpackage :sys.q35.main
+  (:use :cl :core :lib :isa.i386 :sys.q35 :run))
+
+(in-package :sys.q35.main)
+
+(declaim (type u32 sys.q35:*opt-bios* sys.q35:*opt-ovmf-code* sys.q35:*opt-ovmf-vars* sys.q35:*opt-mem* *frames*)
+         (type u64 *next-frame*))
+(defparameter sys.q35:*opt-bios* arg-none)
+(defparameter sys.q35:*opt-ovmf-code* arg-none)
+(defparameter sys.q35:*opt-ovmf-vars* arg-none)
+(defparameter sys.q35:*opt-mem* 128)
+(defparameter *frames* 0)
+(defparameter *next-frame* 0)
+
+(defconstant +frame-ticks+ (floor +cpu-hz+ 60))
+
+(define-machine-options "IMAGE: a CD-ROM image (the storage devices take it), or none: the firmware boots with no medium"
+  (:path "--bios" sys.q35:*opt-bios* "FILE" "the BIOS image (SeaBIOS's bios-256k.bin), at the top of 4 GiB and its last 128 KiB below 1 MiB")
+  (:paths "--ovmf" (sys.q35:*opt-ovmf-code* sys.q35:*opt-ovmf-vars*) "CODE VARS"
+          "OVMF's code and a writable copy of its variable store (its flash is not described yet: refused)")
+  (:number "-m" sys.q35:*opt-mem* "MiB" "RAM in MiB (default 128)" :range (16 1280)))
+
+(defun machine-image-optional-p () t)
+
+(defun machine-options-check ()
+  (cond ((/= sys.q35:*opt-ovmf-code* arg-none)
+         (option-error (host-write-string "--ovmf: OVMF's flash (CFI pflash) is not described yet; give --bios FILE (SeaBIOS)"))
+         -1)
+        ((= sys.q35:*opt-bios* arg-none)
+         (option-error (host-write-string "no firmware: give --bios FILE (SeaBIOS's bios-256k.bin; QEMU installs one in share/qemu)"))
+         -1)
+        (t 0)))
+
+(define-state :packages (:sys.q35))
+
+(defun apply-options () (setq *fmt-verbose* (min *opt-log* 3)))
+
+(defun machine-size () (+ 640 (* 65536 480)))
+(define-machine-counters :frames *frames* :insns *insns* :clock (floor *ticks* (floor +cpu-hz+ 1000000))
+                         :loaded ((apply-options) (isa.i386:i386-cache-flush)))
+(defun machine-peek (address) (declare (type u32 address)) (q35-phys-read address 4))
+
+(defun load-bios ()
+  "the --bios image into the staging area -> 0, or an error (said)"
+  (let* ((p (stage-alloc 4096)) (n (host-arg sys.q35:*opt-bios* p 4096)) (h (if (<= n 0) -1 (host-file-open p (wrap 32 n)))))
+    (declare (type (signed-byte 64) n) (type (signed-byte 32) h))
+    (when (< h 0)
+      (say 0 "q35: the BIOS image cannot be opened")
+      (return-from load-bios fmt-e-io))
+    (let ((size (host-file-size h)))
+      (declare (type (signed-byte 64) size))
+      (when (or (< size #x10000) (> size +bios-max+) (/= (logand size (- size 1)) 0))
+        (say 0 "q35: the BIOS image is " (dec size) " bytes: a power of 2 from 64 KiB to 4 MiB is taken")
+        (host-file-close h)
+        (return-from load-bios fmt-e-format))
+      (let ((ea (stage-alloc (wrap 32 size))))
+        (declare (type u32 ea))
+        (host-file-read h 0 ea (wrap 32 size))
+        (host-file-close h)
+        (setq *bios-ea* ea *bios-size* (wrap 32 size))))
+    (say 1 "q35: BIOS " (udec (floor *bios-size* 1024)) " KiB at " (hex (- #x100000000 *bios-size*) 8)))
+  0)
+
+(defun machine-boot ()
+  (apply-options)
+  (stage-reset)
+  (setq *ram-size* (* sys.q35:*opt-mem* #x100000) *ram-top* (* sys.q35:*opt-mem* #x100000))
+  (let ((r (load-bios)))
+    (declare (type (signed-byte 32) r))
+    (unless (= r 0) (return-from machine-boot r)))
+  (sys.q35::fwcfg-items)
+  (sys.q35::say-devices)
+  (q35-reset)
+  (setq *frames* 0 *next-frame* +frame-ticks+ *ticks* 0 *insns* 0)
+  (say 1 "q35: " (udec sys.q35:*opt-mem*) " MiB of RAM; the CPU at " (hex (i386-eip *cpu*) 8))
+  0)
+
+(defun machine-run (until)
+  "the machine to the next frame (1/60 s of its time)"
+  (declare (type u64 until) (ignorable until))
+  (let ((r (cpu-run *next-frame*)))
+    (when (= r +cpu-go+)
+      (setq *frames* (+ *frames* 1) *next-frame* (+ *next-frame* +frame-ticks+)))
+    (cond ((= r +cpu-go+) +run-go+)
+          ((= r +cpu-off+) +run-exit+)
+          (t +run-fault+))))
+
+(defun machine-status ()
+  (say 0 "ok frame " (udec *frames*) " insns " (udec *insns*) " eip " (hex (i386-eip *cpu*) 8)))
+
+(defun machine-summary (real-us)
+  (declare (type u64 real-us))
+  (when (>= *fmt-verbose* 2) (say-cpu))
+  (say 1 "run: POST code " (hex sys.q35::*post* 2) ", exceptions " (udec *i386-exceptions*) ", resets "
+       (udec sys.q35::*resets*) ", unassigned accesses " (udec sys.q35::*unassigned*)
+       ", debugcon bytes " (udec sys.q35::*debugcon*) ", serial bytes " (udec (dev.uart:uart-chars sys.q35::*uart*)))
+  (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", virtual "
+       (udec (floor *ticks* (floor +cpu-hz+ 1000))) " ms, real " (udec (floor real-us 1000)) " ms"))
+
+(define-machine-entry)

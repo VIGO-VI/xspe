@@ -1,8 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Generic Q35 machine: a skeleton (README.md), future planning work. Nothing of the machine
-# is written yet, so a build of it stops here and names what is missing first. Replace
-# this file with the machine's own when its first area exists (src/sys/ps5/machine.cmake
-# is a small one to follow). tests/sys/skeleton.cmake checks that it stops.
-message(FATAL_ERROR "XSPE_MACHINE=q35 (Generic Q35 machine) is a skeleton, not buildable yet "
-    "(the CPU is in xspe). First missing: The x86's system level. "
-    "See src/sys/q35/README.md.")
+# A generic PC as QEMU's q35 machine type models it (README.md): the Q35 MCH and ICH9, one IA-32 CPU (src/isa/i386
+# as a guest with its system level: real-address and protected mode, paging, interrupts; interpreted), the
+# firmware the user gives (SeaBIOS). A full system: lle only. Long mode is not described yet: the CPU is IA-32.
+set(XSPE_GUESTS i386)
+# the CPU's accesses go through the machine's map (cpu.lisp: paging, then RAM, the BIOS, MMIO) and the system level
+set(XSPE_I386_BUS ON)
+set(XSPE_I386_SYSTEM ON)
+# the CPU model: the P6 family with MMX, FXSR and SSE (src/isa/i386/model/i686.lisp), unless the user's
+# -DXSPE_I386_MODELS or -DXSPE_I386_FEATURES says otherwise
+if(NOT DEFINED CACHE{XSPE_I386_MODELS})
+    set(XSPE_I386_MODELS i686 CACHE STRING
+        "i386 CPU models: src/isa/i386/model/<model>.lisp, a list, in load order (the first keeps the names)")
+endif()
+if(NOT DEFINED CACHE{XSPE_I386_FEATURES})
+    set(XSPE_I386_FEATURES mmx fxsr sse CACHE STRING "IA-32 optional features of the model (a list: mmx, sep, fxsr, sse)")
+endif()
+set(XSPE_MACHINE_MODES lle)
+set(XSPE_MACHINE_CPU i686)
+# the devices of src/dev the board's glue uses (src/sys/q35/files.cmake)
+set(XSPE_MACHINE_DEVICE_AREAS dev/dev dev/pci dev/i8259 dev/i8254 dev/rtc dev/uart dev/fwcfg dev/ioapic dev/lapic
+    dev/hpet dev/acpipm)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

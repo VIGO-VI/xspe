@@ -24,14 +24,15 @@ Work in progress (branch `q35`). The parts:
 ## Running
 
 ```
-kit --no-gpu [--bios FILE | --ovmf CODE VARS] [--cdrom FILE] [--hda FILE] [-m MiB] [IMAGE]
+kit --no-gpu --bios FILE [-m MiB] [IMAGE]
 ```
 
 - `--bios FILE`: the BIOS image (SeaBIOS `bios-256k.bin`). It is mapped at the top of 4 GiB, and
   its last 128 KiB below 1 MiB (E0000h-FFFFFh) through PAM.
 - `--ovmf CODE VARS`: OVMF's code and a writable copy of its variable store. Keep the copy out of
-  git. (Its flash device is not described yet.)
-- `--cdrom FILE`, `--hda FILE`: the media of the AHCI ports (the second agent's).
+  git. Its flash device is not described yet, so the option is refused for now.
+- The storage media (a CD-ROM, hard disks) come through the machines' shared shorthand options (in
+  progress, src/run), which the AHCI ports take.
 - `-m MiB`: the RAM (default 128). For now all RAM is below 4 GiB.
 - The serial port (COM1) and debugcon (port 402h) write to the console.
 - No firmware, BIOS, ISO or disk image goes into git.
@@ -70,7 +71,7 @@ The glue defines these functions:
 | `(NAME-mmio-p pa)` -> T/NIL | `:mmio t` | PA is in one of its enabled memory BARs |
 | `(NAME-mmio-read pa size)` -> u32, `(NAME-mmio-write pa size v)` | `:mmio t` | SIZE 1, 2 or 4 |
 | `(NAME-io-p port)`, `(NAME-io-read port size)`, `(NAME-io-write port size v)` | `:io t` | its enabled I/O BARs |
-| `(NAME-rom-read off)` -> u8 | `:rom t` | its option ROM; the board maps it at the expansion ROM BAR (30h) while that BAR and memory space are on |
+| `(NAME-rom-read off)` -> u8, `(NAME-rom-size)` | `:rom t` | its option ROM and its size (a power of 2); the board maps it at the expansion ROM BAR (30h) while that BAR's enable and memory space are on |
 | `(NAME-tick cycles)` | `:tick t` | called after each run slice with the CPU cycles it took |
 | `(NAME-vga-read off size)`, `(NAME-vga-write off size v)` | `:vga t` | the legacy window A0000h-BFFFFh (OFF from A0000h) |
 
@@ -92,6 +93,9 @@ local APIC (address FEExxxxxh).
 (define-q35-ports NAME (LO HI) ...)    ; NAME-port-read (port size) -> u32, NAME-port-write (port size v)
 (define-q35-mmio NAME BASE SIZE)       ; NAME-mmio-read (off size) -> u32, NAME-mmio-write (off size v)
 ```
+
+A port or MMIO device that keeps state declares `(define-q35-reset NAME)` and defines
+`(NAME-reset)`; the board calls it at power-on and at each reset.
 
 A port range given twice is an error when the board is made. The board keeps these ranges:
 00h-1Fh (DMA), 20h-21h, 40h-43h, 61h (port B: PIT gate 2, speaker), 70h-71h, 80h, 92h,

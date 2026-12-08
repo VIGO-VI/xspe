@@ -1,0 +1,27 @@
+;;;; package.lisp - the SYS.Q35 package: a PC as QEMU's q35 machine type models it.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The board (README.md): the memory map with RAM, the BIOS and PAM
+;;;; (mem.lisp), the attach interface its devices declare themselves with
+;;;; (attach.lisp), the chipset's PCI functions (chipset.lisp), the legacy
+;;;; devices on LPC (legacy.lisp), the APICs and the HPET (apic.lisp),
+;;;; fw_cfg's items (fwcfg.lisp), the i8042 stub (ps2.lisp), the decode
+;;;; made from the declarations (board.lisp), the CPU's run loop (cpu.lisp).
+;;;; The devices' models are src/dev's.
+
+(defpackage :sys.q35
+  (:use :cl :core :lib :isa.i386 :dev :dev.pci :dev.i8259 :dev.i8254 :dev.rtc :dev.uart :dev.fwcfg :dev.ioapic
+        :dev.lapic :dev.hpet :dev.acpipm)
+  (:export
+    ;; params.lisp
+    #:+cpu-hz+ #:+ram-max-mib+ #:+bios-max+
+    ;; mem.lisp
+    #:*ram-size* #:*ram-top* #:q35-ram-top #:q35-phys-read #:q35-phys-write #:*a20-mask*
+    ;; attach.lisp
+    #:define-q35-pci #:define-q35-ports #:define-q35-mmio #:define-q35-reset
+    ;; board.lisp
+    #:q35-isa-irq #:q35-gsi #:q35-reset #:*cpu* #:*ticks* #:*insns* #:*bios-ea* #:*bios-size*
+    ;; cpu.lisp
+    #:+cpu-go+ #:+cpu-stop+ #:+cpu-off+ #:cpu-run #:*cpu-stopped* #:*cpu-faulted* #:say-cpu
+    ;; the options the machine's devices read (main.lisp sets them)
+    #:*opt-bios* #:*opt-ovmf-code* #:*opt-ovmf-vars* #:*opt-mem*))

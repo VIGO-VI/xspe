@@ -166,13 +166,26 @@
   (declare (type u64 v))
   (cond ((= v 0) #x00) ((= v 1) #x01) ((<= v #xFF) #x0A) ((<= v #xFFFF) #x0B) ((<= v #xFFFFFFFF) #x0C) (t #x0E)))
 
+(defun externals-if-p (i)
+  "I is If (Zero) holding External alone: how iasl puts each External in the AML (its own ASL is the External)"
+  (declare (type u32 i))
+  (and (= (an-op i) #xA0) (= (an-op (an-child i)) #x00) (/= (an-next (an-child i)) 0)
+       (let ((k (an-next (an-child i))) (ok 1))
+         (declare (type u32 k) (type u8 ok))
+         (loop while (/= k 0) do (unless (= (an-op k) #x15) (setq ok 0)) (setq k (an-next k)))
+         (= ok 1))))
+
 (defun asl-term-list (c depth)
   "statements C and its siblings, a line each"
   (declare (type u32 c depth))
   (let ((k c))
     (declare (type u32 k))
     (loop while (/= k 0) do
-      (asl-indent depth) (asl-operand k depth) (host-newline)
+      (if (externals-if-p k)
+          (let ((x (an-next (an-child k))))
+            (declare (type u32 x))
+            (loop while (/= x 0) do (asl-indent depth) (asl-operand x depth) (host-newline) (setq x (an-next x))))
+          (progn (asl-indent depth) (asl-operand k depth) (host-newline)))
       (setq k (an-next k))))
   nil)
 

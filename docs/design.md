@@ -394,6 +394,11 @@ src/dev/ata       an ATA channel on the baseline device: its task file, an ATA d
 src/dev/ahci      an AHCI SATA host bus adapter on the baseline device, as ICH9's at PCI 00:1F.2: its
                   registers, six ports, command lists, received FISes, PRDTs, interrupts (INTA# or MSI
                   through src/dev/pci); each port's device an ATA disk or an ATAPI drive of src/dev/ata
+src/dev/vga       a standard VGA with the Bochs VBE, as QEMU's PCI 1234:1111: its registers, the window
+                  A0000h-BFFFFh (planar, odd/even, chain 4), the DISPI registers, its memory in the
+                  flat space (the linear frame buffer BAR), the MMIO BAR, the option ROM given at run
+                  time; its picture pixel by pixel (text, 16 and 256 colours, VBE 8-32 bits) for a
+                  machine's DEFINE-PICTURE-SHOW
 src/dev/pci       a PCI function's type 0 configuration header (IDs, CMD, STS, BARs, the expansion ROM),
                   and its interrupts, described once for every PCI device: a device keeps a
                   PCI-IRQ in its struct and hands it its MSI and MSI-X capability words, its MSI-X

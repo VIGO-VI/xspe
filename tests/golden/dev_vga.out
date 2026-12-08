@@ -1,0 +1,95 @@
+ok vga-pci.c: 1234h:1111h: 11111234
+ok revision 00h, class 030000h (VGA compatible): 3000000
+ok subsystem 1AF4h:1100h: 11001AF4
+ok no interrupt pin: 00
+ok BAR0: 16 MiB, 32 bits, prefetchable: FF000008
+ok BAR2: 4 KiB: FFFFF000
+ok the expansion ROM BAR: 64 KiB, the enable bit: FFFF0001
+ok memory space off: BAR0 does not decode: 00
+ok CMD: I/O, memory, bus master, Interrupt Disable: 407
+ok BAR0 at E0000000h: E0000000
+ok its last byte decodes, the next does not: 02
+ok BAR2 at FEBD4000h: 02
+ok the ROM decodes at FEB00000h: 01
+ok its signature 55h AAh, 0 past the image: 55AA00
+ok monochrome after reset: 3D5h reads FFh: FF
+ok Miscellaneous Output read at 3CCh: 63
+ok colour: 3B5h reads FFh: FF
+ok Input Status 1 toggles retrace and display enable: 900
+ok AR11h written; read at 3C1h: 2A
+ok the flip-flop back at the index: 3C0h reads it, PAS set: 31
+ok the flip-flop at data: 3C0h reads 0: 00
+ok SR1 written FFh: QEMU's mask 3Dh: 3D
+ok GR5 written FFh: 7Bh: 7B
+ok a 16-bit write to 3C4h: SR2 0Fh: 0F
+ok CR11 bit 7 locks CR0-CR7, but CR7 bit 4: 10
+ok the DAC entry 5 read back, the state 3 after a read index: 3F002003
+ok the read index steps after three reads: 00
+ok write mode 0: the byte in the four planes: 5A5A5A5A
+ok set/reset 5 enabled for every plane: planes 0 and 2 FFh: FF00FF
+ok read mode 0, plane 2: FF
+ok write mode 1: the latches: FF00FF
+ok write mode 2: colour 9 through the bit mask 0Fh, the latches elsewhere: FF000FF
+ok read mode 1: colour 5 compared, every bit equal: FF
+ok colour 4: no bit equal: 00
+ok the logical operation XOR with the latches: F00FF00F
+ok GR3 3: the byte rotated right by 3: 30303030
+ok the plane mask SR2 1: plane 0 alone: 77
+ok write mode 3: colour 0Ah under the bit mask F0h AND the byte: 7A4A7A4A
+ok PAS clear: blank, no size yet: 00
+ok the picture: 8 x 2: 20008
+ok dot 0 of line 0: colour 0: FF
+ok dot 1: colour 15 through AR15 and the DAC, 6 bits widened: 4080C0FF
+ok line 1 at the CRTC's offset: colour 5: FF0000FF
+ok AR12 without plane 2: colour 1 (AR1 1, DAC 0): FF
+ok odd/even: the characters in plane 0, the attributes in plane 1: 5A5A1F41
+ok the second cell: 4EB1
+ok read back at B8001h: plane 1: 1F
+ok 2 columns of 9 dots, 2 rows of 16 lines: 200012
+ok 'A' line 3 (81h), dot 0: white on blue: FFFFFFFF
+ok dot 1: the background: A8FF
+ok dot 7: the font's bit 0: FFFFFFFF
+ok the ninth dot of 41h: the background: A8FF
+ok B1h line 4: dot 7: FFFF57FF
+ok B0h-DFh with AR10 bit 2: the ninth dot repeats the eighth: FFFF57FF
+ok its dot 0: red: A80000FF
+ok the cursor (cell 1, lines 14-15): FFFF57FF
+ok line 13: no cursor: A80000FF
+ok CRA bit 5: the cursor off: A80000FF
+ok chain 4: the bytes in order: 4030201
+ok read back: 04
+ok 256 colours: 8 dots of 4 bytes, 4 lines: 40008
+ok dot 2 of line 0: byte 1, colour 2: FFFF00FF
+ok double scan: line 1 is line 0: FFFF00FF
+ok line 2: 8 bytes on, colour 9: FF00FF
+ok bochs-vbe.h: the ID B0C5h: B0C5
+ok ID B0C3h taken, 1234h not: B0C3
+ok VIDEO_MEMORY_64K: 256: 100
+ok an index past it reads 0: 00
+ok GETCAPS: XRES 16000, YRES 12000, BPP 32: 3E802EE00020
+ok VIRT_WIDTH: XRES: 40
+ok VIRT_HEIGHT: 65536 lines, in 16 bits 0 (QEMU's uint16_t): 00
+ok the memory cleared: 00
+ok the legacy registers: GR6 05h, GR5 40h: 540
+ok CR1 7, CR12h 7, CR13h 20h, CR7 10h, CR9 40h: 707201040
+ok SR4 and SR2 as the port reads them: the legacy ones: E0F
+ok the picture: 64 x 8: 80040
+ok 32 bits: B, G, R: 112233FF
+ok 16 bits: the line 128 bytes, CR13h 10h: 10
+ok 5:6:5 F81Fh: magenta: F800F8FF
+ok 5:5:5 7C1Fh: magenta: F800F8FF
+ok 24 bits: B, G, R at 3 bytes a dot: 30201FF
+ok BPP 7: 8: 08
+ok 8 bits: the DAC entry 5 (3Fh 0 0), 6 bits: FF0000FF
+ok ENABLE with the 8-bit DAC: the entry as it is: 3F0000FF
+ok XRES 13: 8: 08
+ok MMIO 502h: XRES: 40
+ok MMIO 504h written: YRES 4: 04
+ok MMIO 600h, 604h: QEMU's extension, size 8, little-endian: 81E1E1E1E
+ok MMIO 3CCh at 40Ch: 63
+ok the bank 3: A0010h is the memory's 30010h: AB
+ok read back through the window: AB
+ok VBE off: the bank's offset 0: 00
+window writes: 20
+failures: 0
+[exit 0]

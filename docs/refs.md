@@ -2747,6 +2747,25 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   the PIO Setup FIS's bytes) and `hw/ide/ahci-internal.h`
   (`888e9b0c5784cb067bc816647346f63523b9dd004756d028aabdab0e45da0677`: the
   ABAR's 4 KiB, the signatures EB140101h and 00000101h), for src/dev/ahci.
+  For src/dev/vga: `hw/display/vga.c`
+  (`0cbbd0dff5e17e981f80491f7421472ac49ca1494e436a05c2cdfe0366fed085`: the
+  VGA registers' write masks, the window's chain-4, odd/even and planar
+  accesses with the write and read modes, the chain-4 alias, the DISPI
+  registers' fix-up and the legacy registers an enabled mode sets, the
+  text and graphics drawing, the dumb retrace, the reset),
+  `hw/display/vga-helpers.h`
+  (`f3ba51e4e46380143242cea62c850b12c7c7f6bf27e3e1f098eba4ccc1b3948f`: the
+  glyph and line drawing), `hw/display/vga_int.h`
+  (`ea9b7946065dc371a804e425e9345757979c2237ce4b67d0b69131ab6b944505`: the
+  6-to-8-bit DAC widening), `hw/display/vga-pci.c`
+  (`0ed16f751dbfac6f2c5e7cf984e37151abb3fc568f171a5b189b6f54c870376e`: the
+  IDs 1234h:1111h, class 0300h, BAR0 prefetchable, BAR2's 4 KiB with the
+  ports at 400h, the DISPI registers at 500h and the extension at 600h,
+  vgabios-stdvga.bin as the ROM) and `include/hw/display/bochs-vbe.h`
+  (`a72518caebd6dfcdb45ee45e97fed47a4909f48a688613188d59d5f9a4820731`: the
+  DISPI indexes, IDs B0C0h-B0C5h, the ENABLE bits, the maxima 16000 x
+  12000 x 32). The subsystem 1AF4h:1100h, revision 00h and the BARs' sizes
+  as QEMU 11.1.2's `info pci` shows them on q35.
 - **[FBSDNVME]** The same FreeBSD, `/usr/include/dev/nvme/nvme.h`
   (SHA-256 `06f6ad1fdf9fa1e9b51fdab4e5b0fbc9d32212cc1e52730e75945867438528a3`),
   BSD-2-Clause: the controller registers' and the status field's bits, and

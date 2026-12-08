@@ -26,6 +26,20 @@
 (defparameter *halts* 0)
 (defparameter *smis* 0)
 
+;; where the last 256 runs of instructions ended (CS << 32 | EIP of a run's last instruction before a
+;; transfer), said at a stop with --log 2 or more
+(declaim (type (simple-array u64 (256)) *trail*) (type u32 *trail-at*))
+(defparameter *trail* (make-array 256 :element-type 'u64 :initial-element 0))
+(defparameter *trail-at* 0)
+
+(defun say-trail ()
+  (dotimes (k 256)
+    (let ((e (aref *trail* (logand (+ *trail-at* k) 255))))
+      (declare (type u64 e))
+      (unless (= e 0)
+        (say 2 "q35: trail " (hex (ash e -32) 4) ":" (hex (logand e #xFFFFFFFF) 8)))))
+  nil)
+
 ;;; ---- the CPU's accesses ----------------------------------------------------------------------------
 
 (defun lin-read (a size)
@@ -184,7 +198,8 @@
       (host-write-string " ")
       (host-write-hex (lin-read (wrap 32 (+ pc k)) 1) 2))
     (host-newline)
-    (say-cpu))
+    (say-cpu)
+    (say-trail))
   nil)
 
 ;;; ---- the run loop ------------------------------------------------------------------------------------
@@ -222,6 +237,13 @@
                        (when (= (cpu-interrupt) 1)
                          (say-stop +i386-shut+) (setq *cpu-faulted* 1) (return-from cpu-run +cpu-stop+)))
                      (when (= (i386-halted *cpu*) 1) (return))
+                     (let ((at (logior (ash (aref (i386-sel *cpu*) 1) 32) (i386-eip *cpu*)))
+                           (last (aref *trail* (logand (- *trail-at* 1) 255))))
+                       (declare (type u64 at last))
+                       ;; a transfer: CS changed, or EIP moved more than an instruction's length
+                       (unless (and (= (ash at -32) (ash last -32)) (> at last) (< (- at last) 16))
+                         (setf (aref *trail* *trail-at*) at *trail-at* (logand (+ *trail-at* 1) 255)))
+                       (setf (aref *trail* (logand (- *trail-at* 1) 255)) at))
                      (let ((r (i386-step *cpu*)))
                        (declare (type u32 r))
                        (setq *ticks* (+ *ticks* 1) *insns* (+ *insns* 1) n (+ n 1))

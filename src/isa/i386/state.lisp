@@ -84,12 +84,9 @@
   ;; 1 while the processor reads a descriptor table or the TSS for itself: a supervisor-mode access
   ;; whatever the CPL (Vol. 3A, 5.6, "implicit supervisor-mode accesses")
   (sysacc 0 :type u8)
-  ;; system-management mode ([SDM3] 34): SMBASE, 1 in SMM, and what an SMI saves where the state save map
-  ;; has no field (34.4.1: CR4 and the segment registers' hidden parts, restored by RSM)
-  (smbase #x30000 :type u32) (smm 0 :type u8) (smm-cr4 0 :type u32)
-  (smm-base (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (6)))
-  (smm-limit (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (6)))
-  (smm-attr (make-array 6 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (6))))
+  ;; system-management mode ([SDM3] 34): SMBASE, 1 in SMM (the rest of the state is in the state save map,
+  ;; sys.lisp)
+  (smbase #x30000 :type u32) (smm 0 :type u8))
 
 ;; the register files ([SDM] Vol. 1, 3.4.1-3.4.3, 8.1, 10.2.3: EFLAGS's status flags and DF, MXCSR and
 ;; the x87 words at their architectural positions, LSB-0)

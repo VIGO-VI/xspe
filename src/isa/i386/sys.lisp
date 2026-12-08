@@ -790,10 +790,16 @@
 
 ;;; ---- system-management mode ([SDM3] 34.3-34.5) ------------------------------------------------------
 ;;; An SMI saves the state of Table 34-1 at SMBASE + 8000H + 7E00H-7FFFH (the IA-32 map: the processor has
-;;; no long mode) and enters SMM with Table 34-4's registers; RSM takes the writable fields back, SMBASE
-;;; from its field (the revision identifier's bit 17: relocation supported). The revision's low word is
-;;; 0 *unverified* (SeaBIOS rel-1.17.0 takes 00020000H as the IA-32 map, read from its code). CR4 and the
-;;; hidden parts are kept in the processor (34.4.1: "saved (but not readable)"). The I/O restart and
+;;; no long mode) and enters SMM with Table 34-4's registers; RSM takes the state back from the map,
+;;; SMBASE from its field when the revision identifier's bit 17 (relocation) is set.
+;;;
+;;; Table 34-1 marks the hidden parts, CR4 and the descriptor-table registers "reserved" (34.4.1: saved,
+;;; not readable). Firmware reads and writes them all the same: SeaBIOS rel-1.17.0's 32-bit calls from
+;;; 16-bit code (call32_smm) copy a whole map saved in 32-bit flat mode back over the current one and
+;;; leave with RSM, so RSM must take every hidden part from the map. The offsets below are those of the
+;;; P6 family's map as QEMU 11.1.2 keeps it [QEMU-SMM] *unverified* (no Intel document gives them); the
+;;; attributes are the descriptor's bits 40-55 with bits 48-51 (the limit's) clear, as SATTR holds them.
+;;; The revision's low word 0 is SeaBIOS's IA-32 value (SMM_REV_I32) *unverified*. The I/O restart and
 ;;; auto HALT restart fields are written 0 and not acted on.
 
 (defconstant +smm-revision+ #x00020000)
@@ -806,25 +812,37 @@
   (declare (type i386 cpu) (type u32 off))
   (i386-phys-read32 (+ (i386-smbase cpu) #x8000 off)))
 
+(defun smm-seg-at (n)
+  "the map's offset of segment register N's hidden part (attributes; limit at +4, base at +8)"
+  (declare (type u32 n))
+  (if (< n 3) (+ #x7F84 (* 12 n)) (+ #x7F2C (* 12 (- n 3)))))
+
 (defun i386-smi (cpu)
   "an SMI taken before the instruction at EIP (or after a HLT, which then stays left)"
   (declare (type i386 cpu))
   (let ((eip (i386-eip cpu)))
     (declare (type u32 eip))
+    ;; in SMM first: the map is in SMRAM, which the chipset may open only to SMM's accesses
+    (setf (i386-smm cpu) 1)
     (smm-put cpu #x7FFC (i386-cr0 cpu)) (smm-put cpu #x7FF8 (i386-cr3 cpu))
     (smm-put cpu #x7FF4 (i386-eflags cpu)) (smm-put cpu #x7FF0 eip)
     (dotimes (k 8) (smm-put cpu (- #x7FEC (* 4 k)) (gpr cpu (- 7 k))))
     (smm-put cpu #x7FCC (aref (i386-dr cpu) 6)) (smm-put cpu #x7FC8 (aref (i386-dr cpu) 7))
-    (smm-put cpu #x7FC4 (i386-trs cpu)) (smm-put cpu #x7FC0 0)
-    (smm-put cpu #x7FBC (aref (i386-sel cpu) +gs+)) (smm-put cpu #x7FB8 (aref (i386-sel cpu) +fs+))
-    (smm-put cpu #x7FB4 (aref (i386-sel cpu) +ds+)) (smm-put cpu #x7FB0 (aref (i386-sel cpu) +ss+))
-    (smm-put cpu #x7FAC (aref (i386-sel cpu) +cs+)) (smm-put cpu #x7FA8 (aref (i386-sel cpu) +es+))
-    (smm-put cpu #x7FA4 0) (smm-put cpu #x7FA0 0) (smm-put cpu #x7F00 0)
-    (smm-put cpu #x7EFC +smm-revision+) (smm-put cpu #x7EF8 (i386-smbase cpu))
+    (smm-put cpu #x7FC4 (i386-trs cpu)) (smm-put cpu #x7FC0 (i386-ldts cpu))
     (dotimes (n 6)
-      (setf (aref (i386-smm-base cpu) n) (aref (i386-sbase cpu) n) (aref (i386-smm-limit cpu) n) (aref (i386-slimit cpu) n)
-            (aref (i386-smm-attr cpu) n) (aref (i386-sattr cpu) n)))
-    (setf (i386-smm-cr4 cpu) (i386-cr4 cpu) (i386-smm cpu) 1 (i386-halted cpu) 0 (i386-shadow cpu) 0)
+      (let ((at (smm-seg-at n)))
+        (declare (type u32 at))
+        (smm-put cpu (+ #x7FA8 (* 4 n)) (aref (i386-sel cpu) n))
+        (smm-put cpu at (aref (i386-sattr cpu) n))
+        (smm-put cpu (+ at 4) (aref (i386-slimit cpu) n))
+        (smm-put cpu (+ at 8) (aref (i386-sbase cpu) n))))
+    (smm-put cpu #x7F80 (i386-ldtb cpu)) (smm-put cpu #x7F7C (i386-ldtl cpu)) (smm-put cpu #x7F78 #x82)
+    (smm-put cpu #x7F74 (i386-gdtb cpu)) (smm-put cpu #x7F70 (i386-gdtl cpu))
+    (smm-put cpu #x7F64 (i386-trb cpu)) (smm-put cpu #x7F60 (i386-trl cpu)) (smm-put cpu #x7F5C (i386-tra cpu))
+    (smm-put cpu #x7F58 (i386-idtb cpu)) (smm-put cpu #x7F54 (i386-idtl cpu))
+    (smm-put cpu #x7F14 (i386-cr4 cpu)) (smm-put cpu #x7F00 0)
+    (smm-put cpu #x7EFC +smm-revision+) (smm-put cpu #x7EF8 (i386-smbase cpu))
+    (setf (i386-halted cpu) 0 (i386-shadow cpu) 0)
     ;; Table 34-4
     (setf (i386-cr0 cpu) (logand (i386-cr0 cpu) (wrap 32 (lognot #x8000000D))) (i386-cr4 cpu) 0
           (i386-eflags cpu) 2 (i386-eip cpu) #x8000 (aref (i386-dr cpu) 7) #x400)
@@ -835,27 +853,32 @@
   nil)
 
 (defun i386-rsm (cpu)
-  "RSM: the state of Table 34-1 back, the hidden parts and CR4 as the SMI found them; #UD outside SMM"
+  "RSM: the state back from the map, hidden parts, CR4 and descriptor-table registers too; #UD outside SMM"
   (declare (type i386 cpu))
   (if (= (i386-smm cpu) 0)
       (i386-raise cpu +v-ud+ 0)
       (let ((rev (smm-get cpu #x7EFC)) (base (smm-get cpu #x7EF8)))
         (declare (type u32 rev base))
         (setf (i386-cr0 cpu) (logior (smm-get cpu #x7FFC) #x10) (i386-cr3 cpu) (smm-get cpu #x7FF8)
+              (i386-cr4 cpu) (smm-get cpu #x7F14)
               (i386-eflags cpu) (logior (logand (smm-get cpu #x7FF4) #x3F7FD7) 2) (i386-neip cpu) (smm-get cpu #x7FF0)
               (i386-farx cpu) 1)
         (dotimes (k 8) (setf (gpr cpu (- 7 k)) (smm-get cpu (- #x7FEC (* 4 k)))))
-        (setf (aref (i386-sel cpu) +gs+) (logand (smm-get cpu #x7FBC) #xFFFF)
-              (aref (i386-sel cpu) +fs+) (logand (smm-get cpu #x7FB8) #xFFFF)
-              (aref (i386-sel cpu) +ds+) (logand (smm-get cpu #x7FB4) #xFFFF)
-              (aref (i386-sel cpu) +ss+) (logand (smm-get cpu #x7FB0) #xFFFF)
-              (aref (i386-sel cpu) +cs+) (logand (smm-get cpu #x7FAC) #xFFFF)
-              (aref (i386-sel cpu) +es+) (logand (smm-get cpu #x7FA8) #xFFFF))
+        (setf (aref (i386-dr cpu) 6) (smm-get cpu #x7FCC) (aref (i386-dr cpu) 7) (smm-get cpu #x7FC8))
         (dotimes (n 6)
-          (i386-seg-set cpu n (aref (i386-sel cpu) n) (aref (i386-smm-base cpu) n) (aref (i386-smm-limit cpu) n)
-                        (aref (i386-smm-attr cpu) n)))
-        (setf (i386-cr4 cpu) (i386-smm-cr4 cpu) (i386-smm cpu) 0)
+          (let ((at (smm-seg-at n)))
+            (declare (type u32 at))
+            (i386-seg-set cpu n (logand (smm-get cpu (+ #x7FA8 (* 4 n))) #xFFFF) (smm-get cpu (+ at 8))
+                          (smm-get cpu (+ at 4)) (logand (smm-get cpu at) #xF0FF))))
+        (setf (i386-ldts cpu) (logand (smm-get cpu #x7FC0) #xFFFF) (i386-ldtb cpu) (smm-get cpu #x7F80)
+              (i386-ldtl cpu) (smm-get cpu #x7F7C)
+              (i386-trs cpu) (logand (smm-get cpu #x7FC4) #xFFFF) (i386-trb cpu) (smm-get cpu #x7F64)
+              (i386-trl cpu) (smm-get cpu #x7F60) (i386-tra cpu) (logand (smm-get cpu #x7F5C) #xF0FF)
+              (i386-gdtb cpu) (smm-get cpu #x7F74) (i386-gdtl cpu) (logand (smm-get cpu #x7F70) #xFFFF)
+              (i386-idtb cpu) (smm-get cpu #x7F58) (i386-idtl cpu) (logand (smm-get cpu #x7F54) #xFFFF))
         (when (logbitp 17 rev) (setf (i386-smbase cpu) base))
+        ;; out of SMM last: the map was read from SMRAM
+        (setf (i386-smm cpu) 0)
         (i386-tlb-flush cpu)
         (i386-cache-flush)))
   nil)

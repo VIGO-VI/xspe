@@ -6,19 +6,19 @@
 ;;;; buffer, the MMIO registers) and expansion ROM, the legacy window
 ;;;; A0000h-BFFFFh and the ports 1CEh-1D0h (VBE) and 3B0h-3DFh. Its 16 MiB
 ;;;; of memory are staging space, taken at the first reset; the option ROM
-;;;; is QEMU's vgabios-stdvga.bin read at run time from the path below
-;;;; (never in git); without it the BIOS finds no video ROM.
+;;;; is the shorthand --vgabios's file (QEMU's romfile=), by default QEMU's
+;;;; vgabios-stdvga.bin where its package installs it (FreeBSD's, then
+;;;; Debian's share/qemu), read at run time (never in git); without one the
+;;;; BIOS finds no video ROM.
 ;;;;
 ;;;; The picture: Q35-SHOW (a DEFINE-PICTURE-SHOW over VGA-SIZE and
 ;;;; VGA-PIXEL) and Q35-PICTURE-SIZE, for main.lisp's frame and --shot.
 
 (in-package :sys.q35)
 
-(defmacro vgabios-path-put (ea)
-  "the VGA BIOS's path (QEMU's FreeBSD package installs it there) as bytes at flat EA -> its length"
-  (let ((path "/usr/local/share/qemu/vgabios-stdvga.bin"))
-    `(progn ,@(loop for c across path for i from 0 collect `(mem-write 8 (+ ,ea ,i) ,(char-code c)))
-            ,(length path))))
+;; --vgabios's argument (main.lisp declares it: (:shorthand "--vgabios" *opt-vgabios* ...))
+(declaim (type u32 *opt-vgabios*))
+(defparameter *opt-vgabios* #xFFFFFFFF)
 
 (declaim (type dev.vga:vga *vga*) (type u32 *vga-ready*))
 (defparameter *vga* (dev.vga:make-vga))
@@ -28,23 +28,27 @@
 (define-q35-ports stdvga (#x1CE #x1D0) (#x3B0 #x3DF))
 
 (defun stdvga-load-rom ()
-  "vgabios-stdvga.bin into the staging space, as the device's option ROM"
-  (let* ((p (stage-alloc 256)) (n (vgabios-path-put p)))
-    (declare (type u32 p n))
-    (let ((h (host-file-open p n)))
-      (declare (type (signed-byte 32) h))
-      (if (< h 0)
-          (say 0 "q35: the VGA BIOS /usr/local/share/qemu/vgabios-stdvga.bin cannot be opened: no video ROM")
-          (let ((size (host-file-size h)))
-            (declare (type (signed-byte 64) size))
-            (if (or (<= size 0) (> size dev.vga:+vga-rom-bytes+))
-                (say 0 "q35: the VGA BIOS is " (dec size) " bytes: at most 64 KiB is taken")
-                (let ((ea (stage-alloc (wrap 32 size))))
-                  (declare (type u32 ea))
-                  (host-file-read h 0 ea (wrap 32 size))
-                  (dev.vga:vga-set-rom *vga* ea (wrap 32 size))
-                  (say 1 "q35: the VGA BIOS, " (dec size) " bytes")))
-            (host-file-close h)))))
+  "--vgabios's file, else QEMU's vgabios-stdvga.bin, into the staging space, as the device's option ROM"
+  (let* ((p (stage-alloc 4096))
+         (n (arg-path *opt-vgabios* p 4000 "/usr/local/share/qemu/vgabios-stdvga.bin" "/usr/share/qemu/vgabios-stdvga.bin"))
+         (h (if (< n 0) -1 (host-file-open p (wrap 32 n)))))
+    (declare (type u32 p) (type (signed-byte 32) n h))
+    (cond ((< n 0)
+           (say 0 "q35: no VGA BIOS: QEMU's vgabios-stdvga.bin is in neither /usr/local/share/qemu nor /usr/share/qemu;"
+                " --vgabios FILE names one. The BIOS finds no video ROM"))
+          ((< h 0)
+           (say 0 "q35: the VGA BIOS " (text p n) " cannot be opened: no video ROM"))
+          (t
+           (let ((size (host-file-size h)))
+             (declare (type (signed-byte 64) size))
+             (if (or (<= size 0) (> size dev.vga:+vga-rom-bytes+))
+                 (say 0 "q35: the VGA BIOS " (text p n) " is " (dec size) " bytes: at most 64 KiB is taken")
+                 (let ((ea (stage-alloc (wrap 32 size))))
+                   (declare (type u32 ea))
+                   (host-file-read h 0 ea (wrap 32 size))
+                   (dev.vga:vga-set-rom *vga* ea (wrap 32 size))
+                   (say 1 "q35: the VGA BIOS " (text p n) ", " (dec size) " bytes")))
+             (host-file-close h)))))
   nil)
 
 (defun stdvga-reset ()

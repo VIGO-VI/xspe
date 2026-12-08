@@ -174,10 +174,53 @@
   (check "the FIFO read: the line low, not pending" (logbitp 26 (soc-read32 #x5004120C)) nil)
   (dolist (b '(#x4F #x4B #x0A)) (w32 #x70006000 b)))  ; "OK" on UART-A's console
 
+(defun test-apbdma-uartd ()
+  "Bus's HCI_Reset by the APB DMA (6002_0000h): channel 0, memory to UART-D's THR a byte at a time, paced by
+   UART-D's request (19), once, its interrupt to the CPU; channel 0's line 104 (interrupt id 136, [FREEBSDDT]).
+   The registers' reset values from [T210TRM] 21.2.6; the SMMU off: the memory address physical"
+  (soc-reset)
+  (check "AHB_SEQ 26000000h, APB_SEQ 20010000h at reset" (list (soc-read32 #x60021014) (soc-read32 #x6002101C))
+         '(#x26000000 #x20010000))
+  (w32 #x6000D18C #x1010) (w32 #x6000D19C #x1010) (w32 #x6000D1AC #x1010)
+  (dolist (a '((#x0C #x80) (#x00 1) (#x04 0) (#x0C 3) (#x10 #x60) (#x08 #x4F) (#x20 0) (#x04 #x31)))
+    (w32 (+ #x70006300 (car a)) (cadr a)))
+  (dev-dma-write32 #x80000000 #x000C0301)          ; 01 03 0C 00
+  (w32 #x60020000 #x80000000)                      ; GEN
+  (w32 #x60020020 #xFFFFFFFF)                      ; IRQ_MASK_SET
+  (w32 #x60021000 #x58330000)                      ; IE_EOC, DIR, ONCE, FLOW, REQ_SEL 19
+  (w32 #x60021014 #xA4000000) (w32 #x60021010 #x80000000) (w32 #x6002101C #x00010000)
+  (w32 #x60021018 #x70006300) (w32 #x60021020 0)
+  (w32 #x60021000 #xD8330000)                      ; ENB
+  (check "the block moved: ENB cleared (ONCE), STA ISE_EOC, 4 bytes moved, no channel busy"
+         (list (soc-read32 #x60021000) (soc-read32 #x60021004) (soc-read32 #x60021008) (soc-read32 #x60020004))
+         '(#x58330000 #x40000000 4 0))
+  (check "IRQ_STA_CPU: channel 0" (soc-read32 #x60020014) 1)
+  (soc-advance 1)
+  (check "GICD_ISPENDR4 bit 8: id 136 pending" (logbitp 8 (soc-read32 #x50041210)) t)
+  (check "HCI_Reset reached the controller: its Command Complete in UART-D's RX FIFO"
+         (loop repeat 7 collect (soc-read32 #x70006300)) '(4 #x0E 4 1 3 #x0C 0))
+  (w32 #x60021004 #x40000000)
+  (soc-advance 1)
+  (check "ISE_EOC written 1: cleared, the line low" (list (soc-read32 #x60021004) (logbitp 8 (soc-read32 #x50041210)))
+         '(0 nil))
+  ;; device to memory: channel 1 takes the answer to a second HCI_Reset, 4 bytes at UART-D's RX trigger
+  (w32 #x60021040 #x40330000)                      ; IE_EOC, FLOW, REQ_SEL 19, device to memory, many blocks
+  (w32 #x60021054 #xA4000000) (w32 #x60021050 #x80001000) (w32 #x6002105C #x00010000)
+  (w32 #x60021058 #x70006300) (w32 #x60021060 0)
+  (w32 #x60021040 #xC0330000)
+  (dolist (b '(1 3 #x0C 0)) (w32 #x70006300 b))
+  (soc-advance 1)
+  (check "the first 4 bytes in memory, the block again (not ONCE): ENB kept; STA BSY, ISE_EOC, PING_PONG_STA, DMA_ACTIVITY"
+         (list (dev-dma-read32 #x80001000) (soc-read32 #x60021040) (soc-read32 #x60021044))
+         '(#x01040E04 #xC0330000 #xD8000000))
+  (check "3 bytes below the trigger: left in the FIFO for PIO" (loop repeat 3 collect (soc-read32 #x70006300))
+         '(3 #x0C 0)))
+
 (test-cpu-start)
 (test-irq-lines)
 (test-spi4)
 (test-uartd-bt)
+(test-apbdma-uartd)
 (test-smmu-clients)
 (test-sbk)
 (test-tzram)

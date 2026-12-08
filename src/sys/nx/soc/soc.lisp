@@ -12,6 +12,8 @@
 ;;;;   5420_0000h  DC (display A)            5430_0000h  DSI
 ;;;;   5450_0000h  TSEC                      6000_5000h  TMR
 ;;;;   6000_6000h  CAR (clocks and resets)   6000_D000h  GPIO
+;;;;   6002_0000h  APB DMA (its channels at +1000h, 40h each; [T210TRM]
+;;;;               21.2.6, [FREEBSDDT] 6002_0000h, 1400h bytes)
 ;;;;   7000_0000h  APB_MISC                  7000_3000h  PINMUX
 ;;;;   7000_6000h  UART-A to E (+0, +40h, +200h, +300h, +400h; [T210TRM] 2.1
 ;;;;               Table 1)
@@ -118,10 +120,11 @@
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
          (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr*)
          (type tegra-uart *uarta* *uartb* *uartc* *uartd* *uarte*)
-         (type serial-console *cona* *conb* *conc* *cone*) (type bt-hci *bt*)
+         (type serial-console *cona* *conb* *conc* *cone*) (type bt-hci *bt*) (type tegra-apbdma *apbdma*)
          (type gic *gic*) (type u32 *cpug-rst* *soc-cpu* *soc-ns*) (type u64 *ctr-base* *ctr-us*)
          (type u64 *soc-us* *soc-next-frame* *dram-size*) (type u32 *soc-unmapped*))
 (defparameter *mc* (make-tegra-mc))
+(defparameter *apbdma* (make-tegra-apbdma))
 (defparameter *emc0* (make-tegra-emc))
 (defparameter *emc1* (make-tegra-emc))
 (defparameter *dc* (make-tegra-dc))
@@ -213,6 +216,8 @@
   (tspi-reset *spi1*) (tspi-reset *spi2*) (tspi-reset *spi3*) (tspi-reset *spi4*)
   (spi-attach (tspi-bus *spi4*) 0 +lsm6ds3h+)
   (tuart-reset *uarta*) (tuart-reset *uartb*) (tuart-reset *uartc*) (tuart-reset *uartd*) (tuart-reset *uarte*)
+  (tapb-reset *apbdma*)
+  (setq *soc-dma-lines* 0)
   (serial-console-clear *cona*) (serial-console-clear *conb*) (serial-console-clear *conc*)
   (serial-console-clear *cone*)
   (bt-attach *bt* +bcm4356a3+)
@@ -290,6 +295,20 @@
 (declaim (type u32 *soc-lines*))
 (defparameter *soc-lines* 0)
 
+;; the APB DMA's 32 channel lines at SPI 104 + n ([FREEBSDDT] tegra210.dtsi, apbdma's interrupts), told to the
+;; GIC when they change
+(declaim (type u32 *soc-dma-lines*))
+(defparameter *soc-dma-lines* 0)
+
+(defun soc-dma-lines ()
+  (let ((v (dev-irq *apbdma*)))
+    (unless (= v *soc-dma-lines*)
+      (dotimes (ch 32)
+        (unless (= (ldb (byte 1 ch) v) (ldb (byte 1 ch) *soc-dma-lines*))
+          (gic-spi *gic* (+ 32 104 ch) (ldb (byte 1 ch) v))))
+      (setq *soc-dma-lines* v))
+    nil))
+
 (defmacro soc-line (bit spi level)
   `(let ((l (if (/= 0 ,level) 1 0)))
      (unless (= l (ldb (byte 1 ,bit) *soc-lines*))
@@ -321,6 +340,7 @@
   (soc-line 25 37 (dev-irq *uartb*))
   (soc-line 26 46 (dev-irq *uartc*))
   (soc-line 27 90 (dev-irq *uartd*))
+  (soc-dma-lines)
   nil)
 
 (defun soc-advance (us)
@@ -431,7 +451,49 @@
   (tuart-tick *uarta* us) (tuart-tick *uartb* us) (tuart-tick *uartc* us) (tuart-tick *uartd* us)
   (tuart-tick *uarte* us)
   (soc-serial)
+  (soc-apbdma-run)
   nil)
+
+;; The APB DMA's requests (CSR's REQ_SEL, [T210TRM] 21.2.6.1): the UARTs' A 8, B 9, C 10, D 19 (uart.lisp's
+;; TUART-TX-DREQ and TUART-RX-DREQ); no other device's request is modelled: a channel that waits on one never
+;; moves (said once)
+(defmacro soc-dreq-uart (u to-dev) `(if ,to-dev (tuart-tx-dreq ,u) (tuart-rx-dreq ,u)))
+
+(defun soc-apbdma-dreq (req to-dev)
+  (declare (type u32 req))
+  (cond ((= req 8) (soc-dreq-uart *uarta* to-dev))
+        ((= req 9) (soc-dreq-uart *uartb* to-dev))
+        ((= req 10) (soc-dreq-uart *uartc* to-dev))
+        ((= req 19) (soc-dreq-uart *uartd* to-dev))
+        (t (dev-refuse *apbdma* 4 "nx soc: an APB DMA request other than the UARTs' is not modelled: request "
+                       (udec req) " never comes")
+           nil)))
+
+(defun soc-apbdma-run ()
+  "the APB DMA's active channels move what their requests let them: memory (through the SMMU, the MC's client
+   PPCS, MC_SMMU_PPCS_ASID 270h, [AMS] tegra_mc.hpp) to the APB register, or back; then the lines move"
+  (let ((act (tapb-active *apbdma*)))
+    (unless (= act 0)
+      (dotimes (ch 32)
+        (when (logbitp ch act)
+          (let ((to-dev (tapb-to-device-p *apbdma* ch)) (flow (tapb-flow-p *apbdma* ch))
+                (req (tapb-req *apbdma* ch)) (apb (tapb-apb *apbdma* ch)) (guard 0))
+            (declare (type u32 guard))
+            (loop while (and (logbitp 31 (dev-reg *apbdma* (+ #x1000 (* ch #x40)))) (> (tapb-left *apbdma* ch) 0)
+                             (< guard 8192) (or (not flow) (soc-apbdma-dreq req to-dev)))
+                  do (let* ((n (min (tapb-unit *apbdma* ch) (tapb-left *apbdma* ch)))
+                            (pa (tmc-translate *mc* #x270 (tapb-ahb *apbdma* ch))))
+                       (if to-dev
+                           (let ((v 0))
+                             (declare (type u32 v))
+                             (dotimes (i n) (setq v (logior v (ash (dev-dma-read8 (+ pa i)) (* 8 i)))))
+                             (soc-write32 apb v #xFFFFFFFF))
+                           (let ((v (soc-read32 apb)))
+                             (dotimes (i n) (dev-dma-write8 (+ pa i) (ldb (byte 8 (* 8 i)) v)))))
+                       (tapb-moved *apbdma* ch n)
+                       (setq guard (+ guard 1)))))))
+      (soc-serial))
+    nil))
 
 (defun soc-bt-reset-line ()
   "BT_RST (PH4) as the GPIO block leaves it (port H's IN register, 13Ch): low holds the controller in reset"
@@ -614,6 +676,7 @@
           ((and (>= w #x60007000) (< w #x60008000)) (dev-read *flow* (logand w #xFFF)))
           ((and (>= w #x6000C000) (< w #x6000D000)) (dev-read *sb* (logand w #xFFF)))
           ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-read *gpio* (logand w #xFFF)))
+          ((and (>= w #x60020000) (< w #x60021400)) (tapb-read *apbdma* (- w #x60020000)))
           ((and (>= w #x70000000) (< w #x70001000)) (dev-read *misc* (logand w #xFFF)))
           ((and (>= w #x70006000) (< w #x70006500)) (soc-uart-read (logand w #xFFF)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-read *pinmux* (logand w #xFFF)))
@@ -666,6 +729,9 @@
           ((and (>= w #x6000D000) (< w #x6000E000))
            (tgpio-write *gpio* (logand w #xFFF) v mask)
            (soc-bt-reset-line))
+          ((and (>= w #x60020000) (< w #x60021400))
+           (tapb-write *apbdma* (- w #x60020000) v mask)
+           (soc-apbdma-run))
           ((and (>= w #x70000000) (< w #x70001000))
            (unless (= (logand w #xFFF) #x804) (dev-store *misc* (logand w #xFFF) v mask)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-store *pinmux* (logand w #xFFF) v mask))

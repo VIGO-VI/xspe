@@ -89,7 +89,7 @@
 (defconstant +rf-key+ 1)
 (defconstant +rf-cmd+ 2)
 
-(defstruct (i8042 (:include dev) (:conc-name kc-))
+(defstruct (kbc (:include dev) (:conc-name kc-))
   (status 0 :type u32)
   (mode 0 :type u32)
   (outport 0 :type u32)
@@ -129,7 +129,7 @@
 
 (defun kq-put (c b)
   "a byte at the keyboard queue's end"
-  (declare (type i8042 c) (type u32 b))
+  (declare (type kbc c) (type u32 b))
   (when (< (kc-kn c) +qsize+)
     (setf (q c (+ +kq+ (logand (+ (kc-kr c) (kc-kn c)) 15))) (logand b #xFF)
           (kc-kn c) (+ (kc-kn c) 1)))
@@ -137,7 +137,7 @@
 
 (defun kq-reply (c n b1 b2 b3)
   "the keyboard's reply of N bytes (B1 B2 B3) at the queue's front, replies not yet read dropped first"
-  (declare (type i8042 c) (type u32 n b1 b2 b3))
+  (declare (type kbc c) (type u32 n b1 b2 b3))
   (setf (kc-kr c) (logand (+ (kc-kr c) (kc-kc c)) 15) (kc-kn c) (- (kc-kn c) (kc-kc c)) (kc-kc c) 0)
   (when (> (+ (kc-kn c) n) +qsize+)                                    ; room for the reply: the oldest keys go
     (setf (kc-kn c) (- +qsize+ n)))
@@ -148,7 +148,7 @@
   nil)
 
 (defun kq-take (c)
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (if (= (kc-kn c) 0)
       (q c (+ +kq+ (logand (+ (kc-kr c) 15) 15)))                       ; empty: the last byte again (QEMU)
       (let ((b (q c (+ +kq+ (kc-kr c)))))
@@ -158,14 +158,14 @@
         b)))
 
 (defun mq-put (c b)
-  (declare (type i8042 c) (type u32 b))
+  (declare (type kbc c) (type u32 b))
   (when (< (kc-mn c) +qsize+)
     (setf (q c (+ +mq+ (logand (+ (kc-mr c) (kc-mn c)) 15))) (logand b #xFF)
           (kc-mn c) (+ (kc-mn c) 1)))
   nil)
 
 (defun mq-take (c)
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (if (= (kc-mn c) 0)
       (q c (+ +mq+ (logand (+ (kc-mr c) 15) 15)))
       (let ((b (q c (+ +mq+ (kc-mr c)))))
@@ -177,7 +177,7 @@
 
 (defun pending (c)
   "the sources waiting, a port's only while its command-byte disable bit is clear"
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (let ((p (logior (if (> (kc-kn c) 0) +pend-kbd+ 0) (if (> (kc-mn c) 0) +pend-aux+ 0)
                    (logand (kc-pending c) (logior +pend-ctrl-kbd+ +pend-ctrl-aux+)))))
     (declare (type u32 p))
@@ -185,7 +185,7 @@
 
 (defun lines-update (c)
   "IRQ 1 (bit 0) and IRQ 12 (bit 1) from OBF, its source and the command byte"
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (let ((s (kc-status c)) (m (kc-mode c)))
     (declare (type u32 s m))
     (setf (dev-irq c)
@@ -198,7 +198,7 @@
 (defun ob-fill (c)
   "the output buffer marked full for the first source waiting ([QEMU-PC] kbd_update_irq), when it is empty; its
    byte is taken when 60h is read"
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (unless (logbitp 0 (kc-status c))
     (let ((p (pending c)))
       (declare (type u32 p))
@@ -215,45 +215,52 @@
 
 (defun ctrl-reply (c b aux)
   "the controller's own byte B for the output buffer, as the mouse's when AUX is 1"
-  (declare (type i8042 c) (type u32 b aux))
+  (declare (type kbc c) (type u32 b aux))
   (setf (kc-cbdata c) (logand b #xFF)
         (kc-pending c) (logior (logand (kc-pending c) (wrap 32 (lognot (logior +pend-ctrl-kbd+ +pend-ctrl-aux+))))
                                (if (= aux 1) +pend-ctrl-aux+ +pend-ctrl-kbd+)))
   (ob-fill c))
 
-(defun i8042-lines (c)
+(defun kbc-lines (c)
   "the interrupt lines: bit 0 IRQ 1, bit 1 IRQ 12"
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (dev-irq c))
 
-(defun i8042-a20 (c)
+(defun kbc-a20 (c)
   "the output port's A20 gate"
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (ldb (byte 1 1) (kc-outport c)))
 
-(defun i8042-reset-request (c)
-  (declare (type i8042 c))
+(defun kbc-reset-request (c)
+  "1: the CPU was asked to reset (FEh, or D1h with bit 0 clear) since the board last took the request"
+  (declare (type kbc c))
   (kc-reset-request c))
 
-(defun i8042-keys-sent (c)
-  (declare (type i8042 c))
+(defun kbc-reset-taken (c)
+  "the board took the reset request"
+  (declare (type kbc c))
+  (setf (kc-reset-request c) 0)
+  nil)
+
+(defun kbc-keys-sent (c)
+  (declare (type kbc c))
   (kc-keys-sent c))
 
 ;;; ---- the keyboard --------------------------------------------------------------------------
 
 (defun kbd-reset (c)
   "[QEMU-PC] ps2_reset_keyboard: scanning on, set 2, the LEDs off, the queue empty"
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (setf (kc-kscan c) 1 (kc-kset c) 2 (kc-kled c) 0 (kc-kr c) 0 (kc-kn c) 0 (kc-kc c) 0 (kc-kcmd c) 0)
   nil)
 
 (defun translating-p (c)
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (/= (logand (kc-mode c) +mode-kcc+) 0))
 
 (defun kbd-write (c v)
   "a byte to the keyboard ([QEMU-PC] ps2_write_keyboard)"
-  (declare (type i8042 c) (type u32 v))
+  (declare (type kbc c) (type u32 v))
   (let ((cmd (kc-kcmd c)))
     (declare (type u32 cmd))
     (setf (kc-kcmd c) 0)
@@ -286,9 +293,9 @@
     (#x14 #x1D) (#x11 #x38) (#x12 #x2A) (#x05 #x3B) (#x06 #x3C) (#x35 #x15) (#x31 #x31) (#x7D #x49) (#x7A #x51)
     (t 0)))
 
-(defun i8042-key (c key down)
+(defun kbc-key (c key down)
   "KEY (its set-2 make code, bit 8 the E0h prefix) pressed (DOWN 1) or released, to the keyboard's queue"
-  (declare (type i8042 c) (type u32 key down))
+  (declare (type kbc c) (type u32 key down))
   (when (= (kc-kscan c) 1)
     (cond ((= (kc-kset c) 3)
            (dev-refuse c +rf-set3+ "ps2: the keyboard's scan code set 3 is not described: keys dropped"))
@@ -315,7 +322,7 @@
 
 (defun mouse-packet (c)
   "one packet of the movement and buttons ([QEMU-PC] ps2_mouse_send_packet) -> 1, or 0 with no room"
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (if (< (- +qsize+ (kc-mn c)) (if (= (kc-mtype c) 0) 3 4))
       0
       (let ((dx (clamp127 (kc-mdx c))) (dy (clamp127 (kc-mdy c))))
@@ -329,7 +336,7 @@
 
 (defun mouse-sync (c force)
   "packets while the mouse is enabled in stream mode and moved (or FORCE, a button changed)"
-  (declare (type i8042 c) (type u32 force))
+  (declare (type kbc c) (type u32 force))
   (when (= (logand (kc-mstatus c) #x60) #x20)
     (let ((go 1) (f force))
       (declare (type u32 go f))
@@ -340,7 +347,7 @@
 
 (defun mouse-write (c v)
   "a byte to the mouse ([QEMU-PC] ps2_write_mouse)"
-  (declare (type i8042 c) (type u32 v))
+  (declare (type kbc c) (type u32 v))
   (let ((cmd (kc-mcmd c)))
     (declare (type u32 cmd))
     (cond
@@ -375,9 +382,9 @@
            (t (mq-put c #xFE))))))
   nil)
 
-(defun i8042-mouse (c dx dy buttons)
+(defun kbc-mouse (c dx dy buttons)
   "the mouse moved DX right and DY up (counts), BUTTONS (bit 0 left, 1 right, 2 middle) held"
-  (declare (type i8042 c) (type s32 dx dy) (type u32 buttons))
+  (declare (type kbc c) (type s32 dx dy) (type u32 buttons))
   (let ((changed (if (= (logand buttons 7) (kc-mbuttons c)) 0 1)))
     (declare (type u32 changed))
     (setf (kc-mdx c) (+ (kc-mdx c) dx) (kc-mdy c) (+ (kc-mdy c) dy) (kc-mbuttons c) (logand buttons 7))
@@ -389,15 +396,15 @@
   (ob-fill c)
   nil)
 
-(defun i8042-mouse-buttons (c)
-  (declare (type i8042 c))
+(defun kbc-mouse-buttons (c)
+  (declare (type kbc c))
   (kc-mbuttons c))
 
 ;;; ---- the controller's ports ----------------------------------------------------------------
 
 (defun ctrl-command (c v)
   "a command to port 64h ([QEMU-PC] kbd_write_command)"
-  (declare (type i8042 c) (type u32 v))
+  (declare (type kbc c) (type u32 v))
   (when (= (logand v #xF0) #xF0)                                       ; pulse: bit 0 low resets
     (setq v (if (logbitp 0 v) #xFF #xFE)))
   (case v
@@ -421,7 +428,7 @@
 
 (defun ctrl-data (c v)
   "a byte to port 60h: the data of the command waiting, else to the keyboard ([QEMU-PC] kbd_write_data)"
-  (declare (type i8042 c) (type u32 v))
+  (declare (type kbc c) (type u32 v))
   (let ((w (kc-wcmd c)))
     (declare (type u32 w))
     (setf (kc-wcmd c) 0)
@@ -439,9 +446,9 @@
     (ob-fill c))
   nil)
 
-(defun i8042-read (c port)
+(defun kbc-read (c port)
   "a byte from port 60h (the output buffer: emptied, the next byte waiting taken) or 64h (the status)"
-  (declare (type i8042 c) (type u32 port))
+  (declare (type kbc c) (type u32 port))
   (if (= (logand port 4) 4)
       (kc-status c)
       (progn
@@ -458,9 +465,9 @@
           (ob-fill c))
         (kc-obdata c))))
 
-(defun i8042-write (c port v)
+(defun kbc-write (c port v)
   "a byte to port 60h (data) or 64h (command)"
-  (declare (type i8042 c) (type u32 port v))
+  (declare (type kbc c) (type u32 port v))
   (if (= (logand port 4) 4)
       (progn (setf (kc-status c) (logior (kc-status c) +st-cmd+))
              (ctrl-command c (logand v #xFF)))
@@ -468,9 +475,9 @@
              (ctrl-data c (logand v #xFF))))
   nil)
 
-(defun i8042-reset (c)
+(defun kbc-reset (c)
   "power-on ([QEMU-PC] kbd_reset, ps2 reset): interrupts on, both ports enabled, A20 on, the devices reset"
-  (declare (type i8042 c))
+  (declare (type kbc c))
   (dev-reset c)
   (setf (kc-mode c) (logior +mode-kbd-int+ +mode-mouse-int+)
         (kc-status c) (logior +st-cmd+ +st-unlocked+)
@@ -492,10 +499,10 @@
     (8 +key-lctrl+) (9 +key-lshift+) (10 +key-pgup+) (11 +key-pgdn+) (12 +key-tab+) (13 +key-esc+)
     (14 +key-enter+) (15 +key-space+) (t 0)))
 
-(defun i8042-pad (c digital pointer width height)
+(defun kbc-pad (c digital pointer width height)
   "the host's pad (DIGITAL: host-pad-state's 16 button bits) as key presses and releases, and its pointer (POINTER:
    host-pointer's value) as the mouse over a screen of WIDTH x HEIGHT dots"
-  (declare (type i8042 c) (type u32 digital width height) (type u64 pointer))
+  (declare (type kbc c) (type u32 digital width height) (type u64 pointer))
   (let ((old (kc-pad c)) (new (logand digital #xFFFF)))
     (declare (type u32 old new))
     (unless (= old new)
@@ -503,16 +510,16 @@
         (let ((k (pad-key b)))
           (declare (type u32 k))
           (unless (or (= k 0) (= (ldb (byte 1 b) old) (ldb (byte 1 b) new)))
-            (i8042-key c k (if (logbitp b new) 1 0)))))
+            (kbc-key c k (if (logbitp b new) 1 0)))))
       (setf (kc-pad c) new)))
   (let ((x (ldb (byte 16 16) pointer)) (y (ldb (byte 16 0) pointer)) (down (ldb (byte 1 32) pointer)))
     (declare (type u32 x y down))
     (when (or (= down 1) (/= (kc-mbuttons c) 0))
       (if (= (kc-px c) #xFFFFFFFF)
-          (i8042-mouse c 0 0 down)
+          (kbc-mouse c 0 0 down)
           (let ((nx (ash (* x width) -16)) (ox (ash (* (kc-px c) width) -16))
                 (ny (ash (* y height) -16)) (oy (ash (* (kc-py c) height) -16)))
             (declare (type s32 nx ox ny oy))
-            (i8042-mouse c (- nx ox) (- oy ny) down)))
+            (kbc-mouse c (- nx ox) (- oy ny) down)))
       (setf (kc-px c) (if (= down 1) x #xFFFFFFFF) (kc-py c) y)))
   nil)

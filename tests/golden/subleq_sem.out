@@ -1,0 +1,151 @@
+sq32: 32-bit cells, 16777216 of them, I/O mk, branch leq
+sq32   7 - 7: Mem[B]                            0
+sq32   7 - 7: the pc                            6
+sq32   10 - 3: Mem[B]                           7
+sq32   10 - 3: the pc                           3
+sq32   3 - 10: Mem[B]                           -7
+sq32   3 - 10: the pc                           6
+sq32   least - 1: Mem[B] wraps                  2147483647
+sq32   least - 1: the pc                        3
+sq32   B = its own C: Mem[2]                    -4
+sq32   B = its own C: the old C taken           6
+sq32   output: the byte                         72
+sq32   output: the pc                           3
+sq32   output: no exception                     0
+sq32   input at its end: Mem[B]                 -1
+sq32   input: the pc                            3
+sq32   A past the memory: address error         2
+sq32   A past the memory: the address           16777216
+sq32   A past the memory: Mem[B] kept           5
+sq32   A past the memory: the pc kept           0
+sq32   0 - 3 to (-1): Mem[B]                    -3
+sq32   0 - 3 to (-1): the pc                    4294967295
+sq32   the step after: halted                   1
+sq32   the step after: the pc kept              4294967295
+sq32   fetch at mem-words - 2: address error    2
+sq32   fetch at mem-words - 2: the address      16777214
+sq8: 8-bit cells, 128 of them, I/O mk, branch leq
+sq8    7 - 7: Mem[B]                            0
+sq8    7 - 7: the pc                            6
+sq8    10 - 3: Mem[B]                           7
+sq8    10 - 3: the pc                           3
+sq8    3 - 10: Mem[B]                           -7
+sq8    3 - 10: the pc                           6
+sq8    least - 1: Mem[B] wraps                  127
+sq8    least - 1: the pc                        3
+sq8    B = its own C: Mem[2]                    -4
+sq8    B = its own C: the old C taken           6
+sq8    output: the byte                         72
+sq8    output: the pc                           3
+sq8    output: no exception                     0
+sq8    input at its end: Mem[B]                 -1
+sq8    input: the pc                            3
+sq8    0 - 3 to (-1): Mem[B]                    -3
+sq8    0 - 3 to (-1): the pc                    255
+sq8    the step after: halted                   1
+sq8    the step after: the pc kept              255
+sq8    fetch at mem-words - 2: address error    2
+sq8    fetch at mem-words - 2: the address      126
+sq16: 16-bit cells, 32768 of them, I/O mk, branch leq
+sq16   7 - 7: Mem[B]                            0
+sq16   7 - 7: the pc                            6
+sq16   10 - 3: Mem[B]                           7
+sq16   10 - 3: the pc                           3
+sq16   3 - 10: Mem[B]                           -7
+sq16   3 - 10: the pc                           6
+sq16   least - 1: Mem[B] wraps                  32767
+sq16   least - 1: the pc                        3
+sq16   B = its own C: Mem[2]                    -4
+sq16   B = its own C: the old C taken           6
+sq16   output: the byte                         72
+sq16   output: the pc                           3
+sq16   output: no exception                     0
+sq16   input at its end: Mem[B]                 -1
+sq16   input: the pc                            3
+sq16   0 - 3 to (-1): Mem[B]                    -3
+sq16   0 - 3 to (-1): the pc                    65535
+sq16   the step after: halted                   1
+sq16   the step after: the pc kept              65535
+sq16   fetch at mem-words - 2: address error    2
+sq16   fetch at mem-words - 2: the address      32766
+sq64: 64-bit cells, 16777216 of them, I/O mk, branch leq
+sq64   7 - 7: Mem[B]                            0
+sq64   7 - 7: the pc                            6
+sq64   10 - 3: Mem[B]                           7
+sq64   10 - 3: the pc                           3
+sq64   3 - 10: Mem[B]                           -7
+sq64   3 - 10: the pc                           6
+sq64   least - 1: Mem[B] wraps                  9223372036854775807
+sq64   least - 1: the pc                        3
+sq64   B = its own C: Mem[2]                    -4
+sq64   B = its own C: the old C taken           6
+sq64   output: the byte                         72
+sq64   output: the pc                           3
+sq64   output: no exception                     0
+sq64   input at its end: Mem[B]                 -1
+sq64   input: the pc                            3
+sq64   A past the memory: address error         2
+sq64   A past the memory: the address           16777216
+sq64   A past the memory: Mem[B] kept           5
+sq64   A past the memory: the pc kept           0
+sq64   0 - 3 to (-1): Mem[B]                    -3
+sq64   0 - 3 to (-1): the pc                    18446744073709551615
+sq64   the step after: halted                   1
+sq64   the step after: the pc kept              18446744073709551615
+sq64   fetch at mem-words - 2: address error    2
+sq64   fetch at mem-words - 2: the address      16777214
+eso32: 32-bit cells, 16777216 of them, I/O eso, branch leq
+eso32  7 - 7: Mem[B]                            0
+eso32  7 - 7: the pc                            6
+eso32  10 - 3: Mem[B]                           7
+eso32  10 - 3: the pc                           3
+eso32  3 - 10: Mem[B]                           -7
+eso32  3 - 10: the pc                           6
+eso32  least - 1: Mem[B] wraps                  2147483647
+eso32  least - 1: the pc                        3
+eso32  B = its own C: Mem[2]                    -4
+eso32  B = its own C: the old C taken           6
+eso32  output: the byte                         72
+eso32  output: the pc                           9
+eso32  output: no exception                     0
+eso32  A = -1 without input: address error      2
+eso32  A = -1 without input: Mem[B] kept        5
+eso32  A = -1 without input: the address        4294967295
+eso32  A past the memory: address error         2
+eso32  A past the memory: the address           16777216
+eso32  A past the memory: Mem[B] kept           5
+eso32  A past the memory: the pc kept           0
+eso32  0 - 3 to (-1): Mem[B]                    -3
+eso32  0 - 3 to (-1): the pc                    4294967295
+eso32  the step after: halted                   1
+eso32  the step after: the pc kept              4294967295
+eso32  fetch at mem-words - 2: address error    2
+eso32  fetch at mem-words - 2: the address      16777214
+sn32: 32-bit cells, 16777216 of them, I/O mk, branch lt
+sn32   7 - 7: Mem[B]                            0
+sn32   7 - 7: the pc                            3
+sn32   10 - 3: Mem[B]                           7
+sn32   10 - 3: the pc                           3
+sn32   3 - 10: Mem[B]                           -7
+sn32   3 - 10: the pc                           6
+sn32   least - 1: Mem[B] wraps                  2147483647
+sn32   least - 1: the pc                        3
+sn32   B = its own C: Mem[2]                    -4
+sn32   B = its own C: the old C taken           6
+sn32   output: the byte                         72
+sn32   output: the pc                           3
+sn32   output: no exception                     0
+sn32   input at its end: Mem[B]                 -1
+sn32   input: the pc                            3
+sn32   A past the memory: address error         2
+sn32   A past the memory: the address           16777216
+sn32   A past the memory: Mem[B] kept           5
+sn32   A past the memory: the pc kept           0
+sn32   0 - 3 to (-1): Mem[B]                    -3
+sn32   0 - 3 to (-1): the pc                    4294967295
+sn32   the step after: halted                   1
+sn32   the step after: the pc kept              4294967295
+sn32   fetch at mem-words - 2: address error    2
+sn32   fetch at mem-words - 2: the address      16777214
+0 wrong
+[exit 0]

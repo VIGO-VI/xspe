@@ -1,0 +1,40 @@
+hello
+sq32: Hello, World!
+
+  ran 167 halted
+sq8: Hello, World!
+
+  ran 167 halted
+sq16: Hello, World!
+
+  ran 167 halted
+sq64: Hello, World!
+
+  ran 167 halted
+eso32: Hello, World!
+
+  ran 167 halted
+mul
+sq32: *321
+  ran 57 halted
+sq8: *321
+  ran 57 halted
+sq16: *321
+  ran 57 halted
+sq64: *321
+  ran 57 halted
+eso32: *321
+  ran 57 halted
+rule
+sq32: L
+  ran 3 halted
+sq8: L
+  ran 3 halted
+sq16: L
+  ran 3 halted
+sq64: L
+  ran 3 halted
+eso32: L
+  ran 3 halted
+sn32: F
+  ran 3 halted

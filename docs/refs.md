@@ -48,6 +48,7 @@
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
   * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
+  * [SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)](#subleq-srcisasubleq-srcsyssubleq-srciselsqlisp)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
 * [Measurements](#measurements)
@@ -3536,6 +3537,59 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   boundary, the auto-initialise mode). docs/audio.md, "The Sound Blaster 16":
   the host interface for a later resolute; nothing in the tree drives the
   card yet. *(unverified: read from memory.)*
+
+### SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)
+
+- **[ESO-SUBLEQ]** Esolang wiki, *Subleq*, revision 183200 of 2026-06-07
+  (https://esolangs.org/w/index.php?oldid=183200). The instruction "A B C",
+  the I/O at address -1 and the halt on a negative jump of its tutorial, the
+  "Hello, world!" program as assembly and as numbers (test subleq_asm,
+  subleq_prog), and the two ways to make bitwise operators (the sign of a fixed
+  width cell, or modulo 2). The wiki's content is CC0 1.0 (its page
+  *Esolang:Copyrights*, read 2026-12-08), so its programs are committed.
+- **[ESO-SUBLEQPY]** Esolang wiki, *Subleq/subleq.py*, revision 74513 of
+  2020-06-26 (https://esolangs.org/w/index.php?oldid=74513), public domain.
+  Its run loop: B = -1 writes chr(Mem[A]) and counts as the result 0 (the
+  branch is taken); "?+1" is the next instruction. The model eso32.
+- **[MK2011]** O. Mazonka, A. Kolodin. *A Simple Multi-Processor Computer
+  Based on Subleq*. arXiv:1106.2593 [cs.AR], v1, 2011-06-14,
+  doi:10.48550/arXiv.1106.2593 (the DOI resolves to the arXiv page, checked
+  2026-12-08). Section 2: the instruction, the assembly notation (labels,
+  ?, reduced instructions, ";", ".", literals and strings, expressions),
+  "Jump to a negative address halts the program", the I/O at (-1) on bytes;
+  section 4, the compiler from a C-like language into Subleq: the stack
+  below the code with sp kept negative (4.1), a dereference by a copy of
+  the address into an instruction's operand ("*k -= a": "t; k Z; Z t; Z /
+  a t:0", 4.2), calls by a return address written on the stack and jumped
+  to (4.1, 4.3), multiplication by doubling, "A*B = (2A)*(B/2) + A*(B%2)",
+  and division by doubling the divisor (4.5), the branch on a result <= 0
+  as false (4.6). The models sq8 to sq64, and the method of the host role
+  (src/isel/sq.lisp). Not committed: the
+  paper is fetched to ~/.cache/subleq for reading only.
+- **[MZSQ]** O. Mazonka, *SUBLEQ* (mazonka.com/subleq/, "Last update Oct
+  2009"), as archived by the Wayback Machine on 2023-09-14
+  (https://web.archive.org/web/20230914063923/http://mazonka.com/subleq/).
+  "Jump address is taken before instruction execution"; "?; ? ? ?; ?" is
+  "1 1 3 4 5 6 7 7 9"; Clive Gifford's self-interpreter and how to run it
+  ("sqrun si hw3"). Its programs, archived: hw3.sq and siout.sq of
+  2023-09-14, hw3 of 2023-06-04, si of 2023-06-07; fetched to
+  ~/.cache/subleq by tests/sys/subleq/fetch.sh, not committed (no licence
+  is given).
+- **[SQRUN]** O. Mazonka, sqrun.cpp, "10 Nov 2006, 19 Jan 2009" (Wayback
+  2023-06-05, https://web.archive.org/web/20230605054935/http://mazonka.com/subleq/sqrun.cpp,
+  SHA-256 8f18a8ae...46a74a6). The reference emulator: int cells, a program
+  is its files' numbers loaded one after another from address 0, I/O at -1
+  without a branch, A = B = -1 echoes a byte. Read for facts only.
+- **[SQASM]** O. Mazonka, sqasm.cpp, "10 Nov 2006; 22 Jan 2009; 11 Sept
+  2009" (Wayback 2023-06-04,
+  https://web.archive.org/web/20230604121838/http://mazonka.com/subleq/sqasm.cpp,
+  SHA-256 48f798eb...60c7b0). The assembler whose syntax asm.lisp reads.
+  Read for facts only.
+- **[OISC-WP]** Wikipedia, *One-instruction set computer*, revision
+  1389639762 of 2026-12-04. "Subtract and branch if negative" (SUBNEG,
+  SBN): Mem[b] = Mem[b] - Mem[a]; if Mem[b] < 0 goto c; after Gilreath and
+  Laplante, *Computer Architecture: A Minimalist Perspective* (2003)
+  *(unverified: the book is not at hand)*. The model sn32.
 
 ## Papers (methods)
 

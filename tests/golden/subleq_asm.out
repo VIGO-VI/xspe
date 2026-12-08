@@ -1,0 +1,52 @@
+sq32: the word of A=1 B=2 is 1 + 2 * 2^32                    ok
+sq32: -1 as A, wrapped to the word                           ok
+sq32: every word decodes as the instruction                  ok
+sq32: 200 random A B round trips                             ok
+sq32: the fetch at 100 is the encoder's word                 ok
+sq8: the word of A=1 B=2 is 1 + 2 * 2^8                      ok
+sq8: -1 as A, wrapped to the word                            ok
+sq8: every word decodes as the instruction                   ok
+sq8: 200 random A B round trips                              ok
+sq8: the fetch at 100 is the encoder's word                  ok
+sq16: the word of A=1 B=2 is 1 + 2 * 2^16                    ok
+sq16: -1 as A, wrapped to the word                           ok
+sq16: every word decodes as the instruction                  ok
+sq16: 200 random A B round trips                             ok
+sq16: the fetch at 100 is the encoder's word                 ok
+sq64: the word of A=1 B=2 is 1 + 2 * 2^64                    ok
+sq64: -1 as A, wrapped to the word                           ok
+sq64: every word decodes as the instruction                  ok
+sq64: 200 random A B round trips                             ok
+sq64: the fetch at 100 is the encoder's word                 ok
+eso32: the word of A=1 B=2 is 1 + 2 * 2^32                   ok
+eso32: -1 as A, wrapped to the word                          ok
+eso32: every word decodes as the instruction                 ok
+eso32: 200 random A B round trips                            ok
+eso32: the fetch at 100 is the encoder's word                ok
+sn32: the word of A=1 B=2 is 1 + 2 * 2^32                    ok
+sn32: -1 as A, wrapped to the word                           ok
+sn32: every word decodes as the instruction                  ok
+sn32: 200 random A B round trips                             ok
+sn32: the fetch at 100 is the encoder's word                 ok
+text: ?; ? ? ?; ?                                            ok
+text: labels, ?+3                                            ok
+text: data, a negative C, a string                           ok
+text: the expression goes on across spaces                   ok
+forms: reduced instructions, labels, data, ?                 ok
+text: [ESO-SUBLEQ]'s Hello, world! assembles to its numbers  ok
+  0: 12
+  3: 36 37
+  6: 37 12
+  9: 37
+  12: 0 (-1)
+  15: 38 36
+  18: 12
+  21: 53 37
+  24: 37 12
+  27: 37
+  30: 36 12 (-1)
+  33: 37 37 0
+  36: 39 0 (-1)
+the disassembly of its 13 instructions reads back as their 39 cells ok
+0 wrong
+[exit 0]

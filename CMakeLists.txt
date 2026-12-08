@@ -153,6 +153,11 @@ if(XSPE_BUILD_XCC)
     # a C bitcode program ahead of time (tools/cbcaot), with xcc's images
     add_subdirectory(tools/cbcaot)
 endif()
+# the devicetree tools (tools/fdt): xdtc, xfdtdump, xfdtget and xfdtput, from src/lib/fdt
+option(XSPE_BUILD_FDT "build tools/fdt, the devicetree tools lowered from src/lib/fdt" ON)
+if(XSPE_BUILD_FDT)
+    add_subdirectory(tools/fdt)
+endif()
 # the price of Vulkan commands on this machine's GPU (tools/vkcost/README.md): not built by default
 option(XSPE_BUILD_VKCOST "build tools/vkcost, the Vulkan command cost harness" OFF)
 if(XSPE_BUILD_VKCOST)

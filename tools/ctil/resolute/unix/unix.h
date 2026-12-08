@@ -98,6 +98,10 @@ uint32_t CTIL_N(host_fs_name_max)(void);
 int32_t CTIL_N(host_fs_ftruncate)(uint32_t h, uint64_t size);
 void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uint32_t level);
 void CTIL_N(host_audio_period)(uint64_t counter);
+uint32_t CTIL_N(host_audio_info)(uint32_t what);
+uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate);
+uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end);
+uint64_t CTIL_N(host_audio_played)(void);
 
 /* the host network (src/lib/nethost.lisp; net.c): the network state's sockets
  * on the host's, in Linux's numbering, a negative answer -errno */

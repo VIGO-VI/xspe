@@ -4,6 +4,16 @@
 (defpackage :core
   (:use :cl)
   (:export
+    ;; the abstract audio state (audio.lisp), shared by the machines' sound and the audio hosts
+    #:defaudenum #:aud-code #:*aud-enums* #:aud-enum-code #:aud-sat16 #:aud-q15 #:aud-f32-s16 #:aud-clock-sample
+    #:aud-adpcm-pos #:aud-adpcm-neg #:aud-adpcm-predict #:*aud-gauss-spu* #:aud-gauss4 #:*aud-sinc* #:*aud-pan*
+    #:aud-env-linear #:aud-env-exp #:aud-pan-gain #:aud-one-pole
+    #:aud-biquad #:make-aud-biquad #:aud-biquad-step #:aud-bq-b0 #:aud-bq-b1 #:aud-bq-b2 #:aud-bq-a1 #:aud-bq-a2
+    #:aud-delay #:make-aud-delay #:aud-dl-len #:aud-delay-step #:aud-echo-step
+    #:aud-rv-refl #:aud-rv-apf-in #:aud-rv-apf-out #:aud-i3dl2 #:make-aud-i3dl2 #:aud-i3dl2-refused #:defaudbank
+    #:aud-evq #:make-aud-evq #:aud-evq-n #:aud-evq-refused #:aud-ev-post #:aud-ev-due
+    #:aud-rs #:make-aud-rs #:aud-rs-set #:aud-rs-in #:aud-rs-out #:aud-rs-interp #:aud-rs-hold-ticks #:aud-rs-feed
+    #:aud-rs-tap
     ;; the abstract graphics state (gfx.lisp), shared by the RSX and Vulkan
     #:defgfxenum #:defgfxstate #:gfx-declare-combines #:*gfx-combines* #:gfx-combine-channel-form #:gfx #:make-gfx #:copy-gfx #:gs #:gfx-ref #:gfx-code #:gfx-draw #:gfx-flip
     #:defgpu #:defgfxop #:defgfxread #:find-gpu #:gpu-name #:gpu-state #:gpu-doc #:*gpus* #:*gfx-ops* #:gfx-op #:gop-name #:gop-fn

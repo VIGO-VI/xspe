@@ -21,10 +21,22 @@
  * ($KIT_AUDIO_QUEUE unset): the device starts at once and the queue stays as deep as it filled while the device
  * opened; 1 ($KIT_AUDIO_QUEUE=adaptive): the cushion of sdl3.c, "audio" */
 int CTIL_N(sdl3_audio_open)(int adaptive);
+/* the same for frames at RATE (the audio state's ring, src/lib/audout.lisp): SDL converts them to the device's */
+int CTIL_N(sdl3_audio_open_rate)(int adaptive, uint32_t rate);
+/* SDL's own conversion with no device (KIT_AUDIO_MIX=os written to KIT_AUDIO_OUT): stereo s16le from IN_RATE to
+ * OUT_RATE -> 0, or -1; then each call converts N bytes of frames, at most MAX bytes out -> the bytes out (SDL keeps
+ * what its resampler still needs) */
+int CTIL_N(sdl3_audio_convert_open)(uint32_t in_rate, uint32_t out_rate);
+int CTIL_N(sdl3_audio_convert)(const void *frames, uint32_t n, void *out, uint32_t max);
 /* queue N bytes of frames; dropped while more than MAX_MS are queued. Adaptive, the device starts with the first
  * block; the stream's frequency ratio then holds the queue at its target, which each underrun of the device
  * raises */
 void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms);
+/* the same with no copy (SDL_PutAudioStreamDataNoCopy, SDL 3.4): the N bytes stay SDL's until
+ * sdl3_audio_released has counted them -> 1, or 0 dropped (the caller owns them again at once) */
+int CTIL_N(sdl3_audio_push_ref)(const void *frames, uint32_t n, uint32_t max_ms);
+/* the bytes SDL has let go of since the stream opened (a 32-bit count that wraps) */
+uint32_t CTIL_N(sdl3_audio_released)(void);
 /* the frequency ratio for a queue whose smoothed level is LEVEL ms and whose target is TARGET ms: 1 within a
  * quarter of the target, 0.97 to 1.05 */
 float CTIL_N(sdl3_audio_ratio)(float level, float target);

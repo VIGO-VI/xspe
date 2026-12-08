@@ -3444,8 +3444,46 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   formats and the places libfdt gives a new property (first) and node
   (first child), dtc's overlay fragments, __fixups__ and __local_fixups__.
   The tests compare with them where they are installed (tests/lib/fdt).
+- **[I3DL2]** Interactive Audio Special Interest Group (IASIG). *Interactive
+  3D Audio Rendering Guidelines, Level 2.0* (I3DL2), 1999-09-20. The
+  listener reverb's properties (Room, RoomHF, RoomRolloffFactor, DecayTime,
+  DecayHFRatio, Reflections, ReflectionsDelay, Reverb, ReverbDelay,
+  Diffusion, Density, HFReference) and their units, as the Xbox's
+  DirectSound (DSI3DL2LISTENER) and OpenAL's EFX take them:
+  src/core/audio.lisp, AUD-I3DL2 (the defaults are its "generic" preset).
+  *(unverified: read from memory; no network renders them yet.)*
+- **[SDL3AUDIO]** Simple DirectMedia Layer 3.4.16, `include/SDL3/SDL_audio.h`
+  as installed on the build host (SHA-256
+  `244fa8da51ac74d9c01414de18e35ce4371c2e15250c8e450ffe4d67d62d16f3`),
+  zlib. SDL_OpenAudioDeviceStream converts a stream's format and rate to the
+  device's; SDL_PutAudioStreamData copies the data; SDL_PutAudioStreamDataNoCopy
+  (since 3.4.0) keeps a pointer to it until its callback says the stream no
+  longer needs it; SDL_CreateAudioStream converts with no device
+  (tools/ctil/resolute/sdl3/sdl3.c, the audio state's ring and the OS mixer;
+  docs/audio.md).
+- **[SB16HW]** Creative Technology Ltd. *Sound Blaster Series Hardware
+  Programming Guide*, document no. 4105-00, 1996 (the SB16's DSP commands
+  41h set output rate, B6h 16-bit and C6h 8-bit auto-initialised output, the
+  mixer's IRQ and DMA select registers 80h and 81h, the interrupt status
+  register 82h, the acknowledge ports 2xEh and 2xFh), and Intel's *8237A
+  High Performance Programmable DMA Controller* data sheet (the 64 KiB page
+  boundary, the auto-initialise mode). docs/audio.md, "The Sound Blaster 16":
+  the host interface for a later resolute; nothing in the tree drives the
+  card yet. *(unverified: read from memory.)*
 
 ## Papers (methods)
+
+- **[SMITH-DSP]** S. W. Smith. *The Scientist and Engineer's Guide to Digital
+  Signal Processing*, 2nd ed., California Technical Publishing, 1999,
+  chapter 16, "Windowed-Sinc Filters" (the sinc kernel, the Blackman window
+  0.42 - 0.5 cos(2 pi i / M) + 0.08 cos(4 pi i / M), a kernel normalised to
+  unity gain at DC): src/core/audio.lisp, the SINC rule's table, the window
+  centred on the interpolated point. *(unverified: read from memory.)*
+- **[RBJ-EQ]** R. Bristow-Johnson. *Cookbook formulae for audio EQ biquad
+  filter coefficients*, as the W3C's Audio EQ Cookbook note (2021) gives it:
+  the biquad's direct form I, y = (b0 x + b1 x1 + b2 x2 - a1 y1 - a2 y2), a0
+  normalised to 1: src/core/audio.lisp, AUD-BIQUAD-STEP (in Q14).
+  *(unverified: read from memory.)*
 
 - **[CLINGER90]** W. D. Clinger. How to read floating point numbers
   accurately. *Proc. ACM SIGPLAN '90 Conference on Programming Language

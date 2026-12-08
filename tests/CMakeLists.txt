@@ -198,6 +198,8 @@ xspe_eval_test(core_bc ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/bc.lisp ${xsp
 xspe_eval_test(core_bcn ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/bc.lisp ${xspe_tests}/core/bcn.lisp)
 # ASTC LDR blocks decoded across all 14 2D footprints (src/core/astc.lisp), cross-checked against ScarletNX astc.c
 xspe_eval_test(core_astc ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/astc.lisp ${xspe_tests}/core/astc.lisp)
+# the audio state's rules (src/core/audio.lisp): resampling, the tables, envelopes, effects, events
+xspe_eval_test(core_audio ${XSPE_CORE} ${xspe_tests}/core/audio.lisp)
 if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     add_test(NAME core_bcn_scarletnx
         COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DSRC=${xspe_tests}/core/bcref.c

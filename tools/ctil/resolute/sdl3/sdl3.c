@@ -458,6 +458,7 @@ static float audio_ratio = 1.0f, audio_ratio_low = 1.0f, audio_ratio_high = 1.0f
 static unsigned long audio_dropped, audio_underruns;
 static float audio_silence;                        /* ms the device read with nothing queued */
 static uint32_t audio_cap_ms;
+static float audio_bpms = 192.0f;                  /* the stream's bytes a millisecond */
 
 float CTIL_N(sdl3_audio_ratio)(float level, float target)
 {
@@ -502,6 +503,11 @@ static void audio_report(void)
 
 int CTIL_N(sdl3_audio_open)(int adaptive)
 {
+	return CTIL_N(sdl3_audio_open_rate)(adaptive, 48000);
+}
+
+int CTIL_N(sdl3_audio_open_rate)(int adaptive, uint32_t rate)
+{
 	static int reported;
 	SDL_AudioSpec spec;
 	if (audio)
@@ -512,7 +518,8 @@ int CTIL_N(sdl3_audio_open)(int adaptive)
 	}
 	spec.format = SDL_AUDIO_S16LE;
 	spec.channels = 2;
-	spec.freq = 48000;
+	spec.freq = (int)rate;
+	audio_bpms = (float)rate * 4.0f / 1000.0f;
 	/* adaptive, opened paused: sdl3_audio_push starts the device with the first block */
 	audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, adaptive ? audio_wanted : NULL, NULL);
 	if (!audio) {
@@ -538,28 +545,44 @@ int CTIL_N(sdl3_audio_open)(int adaptive)
 	return 0;
 }
 
-void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms)
+/* bytes SDL has let go of that were queued by reference (SDL_PutAudioStreamDataNoCopy's callback) */
+static SDL_AtomicInt audio_released;
+
+static void SDLCALL audio_done(void *userdata, const void *buf, int buflen)
+{
+	(void)userdata; (void)buf;
+	SDL_AddAtomicInt(&audio_released, buflen);
+}
+
+uint32_t CTIL_N(sdl3_audio_released)(void)
+{
+	return (uint32_t)SDL_GetAtomicInt(&audio_released);
+}
+
+/* the frames queued, copied or, with NOCOPY, by reference until audio_done says SDL let them go -> 1, or 0 dropped */
+static int audio_put(const void *frames, uint32_t n, uint32_t max_ms, int nocopy)
 {
 	int queued, missed;
 	float r;
 	if (!audio)
-		return;
-	/* 48000 frames of 4 bytes a second: 192 bytes a millisecond */
+		return 0;
+	/* RATE frames of 4 bytes a second: 192 bytes a millisecond at 48 kHz */
 	queued = SDL_GetAudioStreamQueued(audio);
 	if (!audio_adaptive) {
-		if (queued <= (int)(max_ms * 192))
-			SDL_PutAudioStreamData(audio, frames, (int)n);
-		return;
+		if (queued > (int)(max_ms * audio_bpms))
+			return 0;
+		return nocopy ? SDL_PutAudioStreamDataNoCopy(audio, frames, (int)n, audio_done, NULL)
+		              : SDL_PutAudioStreamData(audio, frames, (int)n);
 	}
 	missed = SDL_SetAtomicInt(&audio_missed, 0);
 	if (missed > 0) {
 		audio_underruns++;
-		audio_silence += (float)missed / 192.0f;
+		audio_silence += (float)missed / audio_bpms;
 	}
-	audio_target = CTIL_N(sdl3_audio_cushion)(audio_target, (float)missed / 192.0f);
+	audio_target = CTIL_N(sdl3_audio_cushion)(audio_target, (float)missed / audio_bpms);
 	if (audio_target > audio_target_high)
 		audio_target_high = audio_target;
-	audio_level += ((float)queued / 192.0f - audio_level) / AUDIO_SMOOTH;
+	audio_level += ((float)queued / audio_bpms - audio_level) / AUDIO_SMOOTH;
 	/* in steps of 0.001, so that a level that wanders sets the ratio now and then, not at every block */
 	r = (float)(int)(CTIL_N(sdl3_audio_ratio)(audio_level, audio_target) * 1000.0f + 0.5f) / 1000.0f;
 	if (r != audio_ratio && SDL_SetAudioStreamFrequencyRatio(audio, r)) {
@@ -570,15 +593,56 @@ void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms)
 			audio_ratio_high = r;
 	}
 	audio_cap_ms = max_ms;
-	if (queued > (int)(max_ms * 192)) {
+	if (queued > (int)(max_ms * audio_bpms)) {
 		audio_dropped++;
-		return;
+		return 0;
 	}
-	SDL_PutAudioStreamData(audio, frames, (int)n);
+	if (!(nocopy ? SDL_PutAudioStreamDataNoCopy(audio, frames, (int)n, audio_done, NULL)
+	             : SDL_PutAudioStreamData(audio, frames, (int)n)))
+		return 0;
 	if (!audio_started) {
 		audio_started = 1;
 		SDL_ResumeAudioStreamDevice(audio);
 	}
+	return 1;
+}
+
+void CTIL_N(sdl3_audio_push)(const void *frames, uint32_t n, uint32_t max_ms)
+{
+	(void)audio_put(frames, n, max_ms, 0);
+}
+
+int CTIL_N(sdl3_audio_push_ref)(const void *frames, uint32_t n, uint32_t max_ms)
+{
+	return audio_put(frames, n, max_ms, 1);
+}
+
+/* ---- a stream on its own: SDL's conversion with no device (KIT_AUDIO_MIX=os with KIT_AUDIO_OUT) ---- */
+
+static SDL_AudioStream *conv;
+
+int CTIL_N(sdl3_audio_convert_open)(uint32_t in_rate, uint32_t out_rate)
+{
+	SDL_AudioSpec src, dst;
+	src.format = dst.format = SDL_AUDIO_S16LE;
+	src.channels = dst.channels = 2;
+	src.freq = (int)in_rate;
+	dst.freq = (int)out_rate;
+	conv = SDL_CreateAudioStream(&src, &dst);
+	if (!conv) {
+		SDL_Log(CTIL_NAME ": SDL_CreateAudioStream: %s", SDL_GetError());
+		return -1;
+	}
+	return 0;
+}
+
+int CTIL_N(sdl3_audio_convert)(const void *frames, uint32_t n, void *out, uint32_t max)
+{
+	int got;
+	if (!conv || !SDL_PutAudioStreamData(conv, frames, (int)n))
+		return 0;
+	got = SDL_GetAudioStreamData(conv, out, (int)max);
+	return got < 0 ? 0 : got;
 }
 
 void CTIL_N(sdl3_audio_close)(void)

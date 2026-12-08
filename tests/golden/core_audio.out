@@ -1,0 +1,36 @@
+ok hold: 44100 frames to 48000 Hz
+ok hold: 3 to 2, the frames that reach the sum
+ok hold: 2 to 3
+ok rule 0 at equal rates: the identity
+ok rule 1 at equal rates: the identity
+ok rule 2 at equal rates: the identity
+ok rule 3 at equal rates: the identity
+ok rule 4 at equal rates: the identity
+ok linear: 4 to 6
+ok linear: negative steps floor
+ok nearest: 4 to 6
+ok rule 1: a constant 1000 out as 1000 past the history
+ok rule 2: a constant 1000 out as 1000 past the history
+ok rule 4: a constant 1000 out as 1000 past the history
+ok gauss-spu: a constant 1000 out as 993 to 995 (the table sums to about 32640, and each product floors)
+ok sinc: every phase sums to 32768
+ok sinc: phase 0 is the sample itself
+ok gauss-spu: the table's sum at phases 0 and 128 (the SPU's own, not 32768)
+ok q15 floors
+ok sat16
+ok f32 to s16: x 32767, truncated
+ok the clock: the PS1's sample at 768 x 1000 cycles
+ok adpcm: filter 1 on 64
+ok adpcm: saturated
+ok linear envelope: up to its target
+ok exponential envelope: an eighth of the way
+ok equal power: left, middle, right
+ok biquad: b0 1.0 is the identity
+ok biquad: a two-tap average
+ok one-pole: a quarter of the way
+ok echo: the sample two before, half back in, a quarter out
+ok events: one stamped before the last refused
+ok events: none due at 9
+ok events: both due at 12, in order
+ok events: the queue empty, one refused
+[exit 0]

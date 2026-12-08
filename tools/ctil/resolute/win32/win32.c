@@ -1597,6 +1597,42 @@ void CTIL_N(host_audio_period)(uint64_t counter)
 	fflush(audio_out);
 }
 
+/* the audio state's output (src/lib/audout.lisp): a ring at 48 kHz written to KIT_AUDIO_OUT a period at a time (a
+ * copy through host_mem_read8: the resolute has no pointer into guest memory); no device */
+uint32_t CTIL_N(host_audio_info)(uint32_t what)
+{
+	return what == 0 ? 48000 : what == 1 ? 2048 : what == 2 ? 256 : what == 3 ? 2 : 0;
+}
+
+uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
+{
+	(void)rate;
+	if (!audio_opened)
+		audio_open();
+	return audio_out ? ea : 0;
+}
+
+static uint64_t audio_played;
+
+uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
+{
+	(void)end;
+	unsigned char b[1024];
+	uint32_t i, n = frames * 4;
+	while (audio_out && n) {
+		uint32_t k = n < sizeof b ? n : (uint32_t)sizeof b;
+		for (i = 0; i < k; i++)
+			b[i] = CTIL_N(host_mem_read8)(ea + i);
+		fwrite(b, 1, k, audio_out);
+		ea += k;
+		n -= k;
+	}
+	audio_played += frames;
+	return audio_played;
+}
+
+uint64_t CTIL_N(host_audio_played)(void) { return audio_played; }
+
 static const char *state_path(void)
 {
 	const char *p = getenv(CTIL_ENV("LOAD_STATE"));

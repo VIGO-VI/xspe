@@ -158,6 +158,12 @@
         "repo": "SingleStepTests/sm83",
         "version": "f9c30210245dd691661db39f5ace022c465ecc2f"
     },
+    "qemu": {
+        "hash": "ab5438726cb3ad2157ec7db18c7ddfbcdd04409b319df79ba09b650727ac9b1b897893ab8f5f2860dcc1614cbe460d1e7fe03978befc09ddf4e25a4b7e4df5bf",
+        "package": "qemu",
+        "repo": "qemu/qemu",
+        "version": "08c9bbb825148dec9669f5184ecf18823bb6d631"
+    },
     "riscv-opcodes": {
         "hash": "1db6a76198fc26d8192afaaa8998c74dfb9179d7dea41372d2f51d537fd4212f2f49debe557221ba4cab044f7ff3303c7788cd9f5ee4a054ebc341986e7041dc",
         "package": "riscv-opcodes",

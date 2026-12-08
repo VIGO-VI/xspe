@@ -486,6 +486,8 @@ add_test(NAME lower_engine_apart
         -P ${xspe_tests}/cmatch.cmake)
 # a host call's value dropped in a LET's last form beside NIL: the call still made (lower_dropeff)
 xspe_lower_test(dropeff ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/dropeff.lisp)
+# an IF whose branches both leave the code around it (a RETURN, a RETURN-FROM): no void result variable (lower_ifbot)
+xspe_lower_test(ifbot ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ifbot.lisp)
 # a comparison whose answer its own types already settle is folded, which keeps the
 # generated C free of the comparisons a compiler sees as always true or false, the constant
 # on either side; one at its range's end is emitted as an equality

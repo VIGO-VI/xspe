@@ -2652,6 +2652,20 @@ static cv lw_if(fctx *c, L form, int want)
 	}
 	{
 		lt *rt = lt_clamp(lt_join(a.t, b.t));
+		if (a.t->k == LT_BOT && b.t->k == LT_BOT) {
+			/* neither branch ends (a RETURN in one, a RETURN-FROM the function in the other): the IF gives
+			   no value either, and no variable of C type void holds one (tests/lower/ifbot.lisp) */
+			emit(c, "if (%s) {", cond_text(test.e));
+			if (ba.n)
+				sb_add(c->out, ba.p);
+			emit(c, "} else {");
+			if (bb.n)
+				sb_add(c->out, bb.p);
+			emit(c, "}");
+			free(ba.p);
+			free(bb.p);
+			return CV("0", lt_k(LT_BOT));
+		}
 		if (rt->k == LT_NONE || !a.e || !b.e || a.t->k == LT_NONE || b.t->k == LT_NONE) {
 			/* no usable value: still lower both branches, and a branch's
 			   value that is dropped is still evaluated if it may have effects

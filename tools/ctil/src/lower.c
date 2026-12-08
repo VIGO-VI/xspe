@@ -491,6 +491,7 @@ typedef struct spec {
 	char *code;
 	char *proto;
 	int pgtab;      /* its DEFINE-PAGED cache is declared (lw_call) */
+	char *par;      /* the functions its independent loops' workers run (lw_independent), before it */
 	struct spec *next;
 } spec;
 
@@ -2207,7 +2208,8 @@ static void decl_types(L decls, L *types)
 			} else if (sym_is(CAR(spec), "IGNORE") || sym_is(CAR(spec), "IGNORABLE") ||
 				   sym_is(CAR(spec), "OPTIMIZE") || sym_is(CAR(spec), "INLINE") ||
 				   sym_is(CAR(spec), "NOTINLINE") || sym_is(CAR(spec), "DYNAMIC-EXTENT") ||
-				   sym_is(CAR(spec), "FTYPE") || sym_is(CAR(spec), "SPECIAL")) {
+				   sym_is(CAR(spec), "FTYPE") || sym_is(CAR(spec), "SPECIAL") ||
+				   sym_is(CAR(spec), "INDEPENDENT")) {
 				continue;
 			} else {
 				ty = CAR(spec);
@@ -4218,6 +4220,263 @@ static cv lw_weak_section(fctx *c, L form, int want)
 	return lw(c, body, want);
 }
 
+/* ---- independent loops: workers and lanes (docs/ctil.md, "Independent loops") ---------------------------
+ *
+ * (dotimes (i n) (declare (independent)) body): the description says that no iteration reads what another
+ * writes, and that the body leaves only by its end. The planner maps such a loop onto the host:
+ *
+ *   lanes    a leaf body (no loop, no call of a Lisp function or a host function: arithmetic, arrays,
+ *            slots) is one C loop that the C compiler is told to vectorise without a dependence check
+ *            (CTIL_LANES, ctilrt.h: clang's vectorize(assume_safety), GCC's ivdep): the host's vector width
+ *            from the build's -march (AVX2: 8 lanes of 32 bits, SSE2: 4, NEON: 4)
+ *   workers  the outermost other one: the body becomes a C function of (context, i), the context a struct
+ *            of the outer variables it reads, by value; the resolute's workers run the iterations
+ *            (CTIL_PAR_FOR: the unix resolute's pool; without one, a C loop). (par-worker) in the body is
+ *            the worker's number, below +par-workers-max+, for the state each worker keeps of its own
+ *   serial   a non-leaf one inside another (lexically): the ordinary loop
+ *
+ * The body may not assign an outer variable (a copy would take the write) or leave the loop: both are
+ * refused with the form. CTIL_INDEPENDENT=serial|workers|lanes|all (default all) limits the plans, to
+ * measure each (the speed of a plan against the ordinary loop). */
+
+static int pg_member(L x, L list);
+static int pg_exits(L form, L fenv, L blocks, L tags, int depth);
+
+static int indep_depth;      /* independent loops around the form being lowered, in this function */
+static sbuf *par_out;        /* the outlined functions of the spec being lowered */
+static int par_count;        /* outlined functions of the spec being lowered */
+
+static int indep_decl(L body)
+{
+	L decls = NIL, d, s;
+	parse_body(body, &decls, NULL);
+	for (d = decls; CONSP(d); d = CDR(d))
+		for (s = CDR(CAR(d)); CONSP(s); s = CDR(s))
+			if (CONSP(CAR(s)) && sym_is(CAR(CAR(s)), "INDEPENDENT"))
+				return 1;
+	return 0;
+}
+
+static int indep_allows(const char *plan)
+{
+	const char *e = getenv("CTIL_INDEPENDENT");
+	if (!e || !*e || !strcmp(e, "all"))
+		return 1;
+	return !strcmp(e, plan);
+}
+
+/* 1 when FORM has no loop and calls no Lisp function and no host function (a lanes body) */
+static int indep_leaf(L form, L fenv, int depth)
+{
+	L op, a, m, p;
+	const char *n;
+	if (!CONSP(form))
+		return 1;
+	if (depth > 4000)
+		return 0;
+	op = CAR(form);
+	a = CDR(form);
+	if (!SYMBOLP(op))
+		return 0;
+	n = SYM_NAME(op);
+	if (op == S_QUOTE || op == S_FUNCTION || op == S_DECLARE)
+		return 1;
+	if (SYM_FLAGS(op) & SF_SPECOP) {
+		if (!strcmp(n, "TAGBODY") || !strcmp(n, "GO"))
+			return 0;
+		if (!strcmp(n, "MACROLET")) {
+			fenv = fenv_add_macrolet(car(a), fenv);
+			a = cdr(a);
+		} else if (!strcmp(n, "LET") || !strcmp(n, "LET*")) {
+			for (p = car(a); CONSP(p); p = CDR(p))
+				if (CONSP(CAR(p)) && !indep_leaf(car(CDR(CAR(p))), fenv, depth + 1))
+					return 0;
+			a = cdr(a);
+		} else if (!strcmp(n, "BLOCK") || !strcmp(n, "RETURN-FROM"))
+			a = cdr(a);
+		for (p = a; CONSP(p); p = CDR(p))
+			if (!indep_leaf(CAR(p), fenv, depth + 1))
+				return 0;
+		return 1;
+	}
+	m = mexpand(form, fenv);
+	if (m != form)
+		return indep_leaf(m, fenv, depth + 1);
+	if (host_entry(op) != ABSENT)
+		return 0;
+	/* the CL functions the prelude defines (AREF, LOGAND...) are lowered in place */
+	if ((SYM_FLAGS(op) & SF_FBOUND) && KIND(SYM_FN(op)) == K_FN && SYM_HOME(op) != pkg_cl) {
+		if (getenv("CTIL_INDEP_DEBUG"))
+			fprintf(stderr, "ctil: not a leaf: calls %s\n", SYM_NAME(op));
+		return 0;
+	}
+	for (p = a; CONSP(p); p = CDR(p))
+		if (!indep_leaf(CAR(p), fenv, depth + 1))
+			return 0;
+	return 1;
+}
+
+/* every symbol in FORM, once, into *SYMS */
+static void indep_syms(L form, L *syms, int depth)
+{
+	if (depth > 4000)
+		return;
+	if (SYMBOLP(form) && form != NIL && form != T) {
+		if (!pg_member(form, *syms))
+			*syms = cons(form, *syms);
+		return;
+	}
+	for (; CONSP(form); form = CDR(form))
+		indep_syms(CAR(form), syms, depth + 1);
+}
+
+/* the first outer variable that FORM assigns (SETQ, SETF, INCF, DECF, PUSH, POP of a symbol in CAPT), or NIL */
+static L indep_assigns(L form, L capt, int depth)
+{
+	L op, p, r;
+	if (!CONSP(form) || depth > 4000)
+		return NIL;
+	op = CAR(form);
+	if (op == S_QUOTE)
+		return NIL;
+	if (SYMBOLP(op) && (sym_is(op, "SETQ") || sym_is(op, "SETF") || sym_is(op, "PSETQ") || sym_is(op, "PSETF"))) {
+		for (p = CDR(form); CONSP(p); p = cdr(CDR(p)))
+			if (SYMBOLP(CAR(p)) && pg_member(CAR(p), capt))
+				return CAR(p);
+	} else if (SYMBOLP(op) && (sym_is(op, "INCF") || sym_is(op, "DECF") || sym_is(op, "POP"))) {
+		if (SYMBOLP(car(CDR(form))) && pg_member(car(CDR(form)), capt))
+			return car(CDR(form));
+	} else if (SYMBOLP(op) && sym_is(op, "PUSH")) {
+		if (SYMBOLP(car(CDR(CDR(form)))) && pg_member(car(CDR(CDR(form))), capt))
+			return car(CDR(CDR(form)));
+	}
+	for (p = form; CONSP(p); p = CDR(p))
+		if ((r = indep_assigns(CAR(p), capt, depth + 1)) != NIL)
+			return r;
+	return NIL;
+}
+
+static cv lw_independent(fctx *c, L form, int want)
+{
+	L spec = car(CDR(form)), lvar = car(spec), count = car(CDR(spec)), result = car(cdr(CDR(spec)));
+	L body = parse_body(CDR(CDR(form)), NULL, NULL);
+	int leaf = indep_leaf(cons(intern("PROGN"), body), c->fenv, 0);
+	const char *plan = leaf ? "lanes" : indep_depth == 0 ? "workers" : "serial";
+	lt *it = lt_int(0, 32);
+	L capt = NIL;
+	cv n;
+	char *nv, *ivn;
+	if (!SYMBOLP(lvar) || lvar == NIL)
+		ctil_error(form, "an independent DOTIMES needs a variable");
+	if (pg_exits(cons(intern("PROGN"), body), c->fenv, NIL, NIL, 0))
+		ctil_error(form, "an independent loop's body leaves it (RETURN-FROM or GO out of it): its iterations are "
+				 "not independent (docs/ctil.md, \"Independent loops\")");
+	{
+		/* the outer variables the body names; it may assign none, in any plan (a copy in a worker, a
+		 * carried value in lanes) */
+		L syms = NIL, bad;
+		var *v;
+		indep_syms(body, &syms, 0);
+		for (v = c->vars; v; v = v->next) {
+			var *w;
+			int shadowed = 0;
+			for (w = c->vars; w != v; w = w->next)
+				if (w->sym == v->sym)
+					shadowed = 1;
+			if (!shadowed && pg_member(v->sym, syms) && v->sym != lvar)
+				capt = cons(v->sym, capt);
+		}
+		if ((bad = indep_assigns(cons(intern("PROGN"), body), capt, 0)) != NIL)
+			ctil_error(form, "an independent loop assigns the outer variable %s: each worker would change "
+					 "a copy (docs/ctil.md, \"Independent loops\")", SYM_NAME(bad));
+	}
+	if (!indep_allows(plan))
+		plan = "serial";
+	n = lw(c, count, 1);
+	if (!is_int(n))
+		ctil_error(form, "the count of an independent DOTIMES is not an integer");
+	nv = newtmp(c, "pn");
+	emit(c, "uint32_t %s = (uint32_t)(%s);", nv, conv(c, n, it, form));
+	{
+		/* the variable as wide as the count (the prelude's (%below n)), so that ctil proves what it can */
+		iv kk;
+		int b = 32;
+		if (const_int(c, count, &kk) && !iv_negp(kk))
+			b = iv_length(kk) ? (int)iv_length(kk) : 1;
+		else if (n.t->k == LT_INT)
+			b = n.t->sgn ? (n.t->bits > 1 ? n.t->bits - 1 : 1) : n.t->bits;
+		if (b < 32)
+			it = lt_int(0, b);
+	}
+	if (!strcmp(plan, "workers")) {
+		var *v, *iv2;
+		fctx c2;
+		sbuf fb = {0, 0, 0}, sb = {0, 0, 0}, *save_par = par_out;
+		char *sname, *fname, *ctx;
+		int k = ++par_count;
+		sname = fmt("%s_par%d", c->sp->cname, k);
+		fname = fmt("%s_parfn%d", c->sp->cname, k);
+		ctx = newtmp(c, "pc");
+		sb_printf(&sb, "struct %s {", sname);
+		emit(c, "struct %s %s;", sname, ctx);
+		memset(&c2, 0, sizeof c2);
+		c2.out = &fb;
+		c2.ind = 1;
+		c2.sp = c->sp;
+		c2.fenv = c->fenv;
+		c2.vars = c->vars;
+		c2.tmp = c->tmp;
+		for (v = c->vars; v; v = v->next) {
+			var *w;
+			int shadowed = 0;
+			for (w = c->vars; w != v; w = w->next)
+				if (w->sym == v->sym)
+					shadowed = 1;
+			if (shadowed || !pg_member(v->sym, capt) || !strcmp(lt_ctype(v->t), "void"))
+				continue;
+			sb_printf(&sb, " %s %s;", lt_ctype(v->t), v->c);
+			emit(c, "%s.%s = %s;", ctx, v->c, v->c);
+			emit(&c2, "%s %s = x_->%s;", lt_ctype(v->t), v->c, v->c);
+		}
+		sb_printf(&sb, " int unused_; };\n");
+		iv2 = bind_local(&c2, lvar, it, 1, form);
+		emit(&c2, "%s %s = (%s)i_;", lt_ctype(it), iv2->c, lt_ctype(it));
+		indep_depth++;
+		(void)lw_progn(&c2, body, 0);
+		indep_depth--;
+		c->tmp = c2.tmp;
+		c->changed |= c2.changed;
+		par_out = save_par;
+		if (par_out) {
+			sb_add(par_out, sb.p);
+			sb_printf(par_out, "static void %s(void *p_, uint32_t i_)\n{\n\tstruct %s *x_ = p_;\n", fname, sname);
+			sb_add(par_out, fb.p ? fb.p : "");
+			sb_add(par_out, "\t(void)x_;\n}\n\n");
+		}
+		free(fb.p);
+		free(sb.p);
+		emit(c, "CTIL_PAR_FOR(%s, &%s, %s);", fname, ctx, nv);
+	} else {
+		var *saved = c->vars, *lv;
+		ivn = newtmp(c, "pi");
+		if (!strcmp(plan, "lanes"))
+			emit(c, "CTIL_LANES");
+		emit(c, "for (uint32_t %s = 0; %s < %s; %s++) {", ivn, ivn, nv, ivn);
+		c->ind++;
+		lv = bind_local(c, lvar, it, 1, form);
+		emit(c, "%s %s = (%s)%s;", lt_ctype(it), lv->c, lt_ctype(it), ivn);
+		indep_depth++;
+		(void)lw_progn(c, body, 0);
+		indep_depth--;
+		c->ind--;
+		c->vars = saved;
+		emit(c, "}");
+	}
+	if (result != NIL)
+		return lw(c, result, want);
+	return CV("0", lt_k(LT_NIL));
+}
+
 /* ---- the loops that open a paged function's scope (DEFINE-PAGED) -------------------------------------- */
 
 static int pg_walk(L form, L fenv, L *calls, int depth);
@@ -4430,6 +4689,9 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	n = SYM_NAME(op);
 	if (op == s_ieee_dir && s_ieee_dir != ABSENT)
 		return lw_ieee_dir(c, form);
+	/* the number of the worker that runs an independent loop's iteration (lw_independent); 0 outside */
+	if (core_sym(op, "PAR-WORKER") && a == NIL)
+		return CV("CTIL_PAR_WORKER()", lt_int(0, 5));
 	/* local macros (macrolet) shadow everything below */
 	if (SYM_FLAGS(op) & SF_SPECOP) {
 		if (op == S_QUOTE) {
@@ -4502,7 +4764,10 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	if (SYM_FLAGS(op) & SF_MACRO) {
 		/* a loop gathering bytes big-endian becomes one load (be_gather_rewrite) */
 		if (!strcmp(n, "DOTIMES") && SYM_HOME(op) == pkg_cl) {
-			L r = be_gather_rewrite(c, form);
+			L r;
+			if (indep_decl(CDR(CDR(form))))
+				return lw_independent(c, form, want);
+			r = be_gather_rewrite(c, form);
 			if (r == ABSENT)
 				r = be_scatter_rewrite(c, form);
 			if (r == ABSENT)
@@ -5298,12 +5563,17 @@ static void lower_spec(spec *s)
 	L params = FN_PARAMS(s->fn), body;
 	L save_pkg = code_pkg;
 	const char *save_fn = lowering_fn;
+	sbuf *save_par = par_out;
+	int save_count = par_count, save_depth = indep_depth;
 	s->state = 1;
 	code_pkg = FN_PKG(s->fn);
 	lowering_fn = SYM_NAME(s->sym);
 	for (iter = 0; iter < 32; iter++) {
 		fctx c;
-		sbuf out = {0, 0, 0}, proto = {0, 0, 0};
+		sbuf out = {0, 0, 0}, proto = {0, 0, 0}, par = {0, 0, 0};
+		par_out = &par;
+		par_count = 0;
+		indep_depth = 0;
 		L p;
 		int i;
 		cv r;
@@ -5342,6 +5612,7 @@ static void lower_spec(spec *s)
 			sb_add(&proto, ")");
 			s->proto = sb_take(&proto);
 			s->code = sb_take(&out);
+			s->par = par.p ? sb_take(&par) : NULL;
 			if (!changed)
 				break;
 		}
@@ -5355,6 +5626,9 @@ static void lower_spec(spec *s)
 	s->state = s->provisional ? 0 : 2;
 	code_pkg = save_pkg;
 	lowering_fn = save_fn;
+	par_out = save_par;
+	par_count = save_count;
+	indep_depth = save_depth;
 }
 
 /* ---- globals and data ------------------------------------------------------------- */
@@ -6016,6 +6290,10 @@ void lower_program(FILE *out, const char *resolutes, const char *engine)
 			fprintf(out, "#include \"%s.h\"\n", tok);
 	}
 	fprintf(out, "\n");
+	/* independent loops' workers (lw_independent): a resolute with workers defines both; else a C loop */
+	fprintf(out, "#ifndef CTIL_PAR_FOR\n#define CTIL_PAR_FOR(fn, ctx, n) do { uint32_t ctil_i_; "
+		     "for (ctil_i_ = 0; ctil_i_ < (n); ctil_i_++) (fn)((ctx), ctil_i_); } while (0)\n#endif\n"
+		     "#ifndef CTIL_PAR_WORKER\n#define CTIL_PAR_WORKER() 0u\n#endif\n\n");
 	fputs(structs_out.p ? structs_out.p : "", out);
 	/* the entries first: lowered code may take their addresses */
 	fputs(wprotos.p ? wprotos.p : "", out);
@@ -6075,8 +6353,11 @@ void lower_program(FILE *out, const char *resolutes, const char *engine)
 	}
 	fprintf(out, "\n");
 	emit_state(out);
-	for (s = specs; s; s = s->next)
+	for (s = specs; s; s = s->next) {
+		if (s->par)
+			fputs(s->par, out);
 		fprintf(out, "%s\n{\n%s}\n\n", s->proto, s->code);
+	}
 	fputs(wrappers.p ? wrappers.p : "", out);
 	free(wrappers.p);
 	if (engine)

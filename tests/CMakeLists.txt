@@ -468,6 +468,14 @@ add_test(NAME lower_memcopy_c
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=memcopy_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/memcopy.lisp"
         "-DMATCH=_host_mem_get\\(;_host_mem_put\\(" -P ${xspe_tests}/cmatch.cmake)
+# independent loops (src/core/par.lisp): a tile loop on the resolute's workers, a leaf row loop in lanes, a leaf
+# loop alone; the sums as ECL's (lower_indep), and in the C the workers' call and the lanes' pragma (lower_indep_c)
+xspe_lower_test(indep ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/indep.lisp)
+add_test(NAME lower_indep_c
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=indep_c
+        "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/indep.lisp"
+        "-DMATCH=CTIL_PAR_FOR\\(.*_parfn1, ;CTIL_LANES$;struct .*_par1 { int8_t p_core__bias; int8_t p_core__scale;"
+        -P ${xspe_tests}/cmatch.cmake)
 # a DEFINE-PAGED function (src/core/host.lisp): its values as ECL's (lower_paged), and in the C the scope that
 # the loop that stores nothing opens, not the loop that changes the table (lower_paged_c)
 xspe_lower_test(paged ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/paged.lisp)

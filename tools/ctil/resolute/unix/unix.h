@@ -1121,4 +1121,12 @@ uint64_t CTIL_N(host_dev_now_ns)(void);
 int32_t CTIL_N(host_dev_errno)(void);
 void CTIL_N(host_dev_say_errno)(int32_t e);
 
+/* independent loops' workers (ctilrt.h, docs/ctil.md "Independent loops"): FN's iterations 0..N-1 run on
+ * a pool of host threads and the caller, back when all are done; a call from inside a worker runs its
+ * loop there. <PREFIX>_PAR_WORKERS=n sets the count (1: the caller alone), default the online CPUs */
+void CTIL_N(host_par_for)(ctil_par_fn fn, void *ctx, uint32_t n);
+uint32_t CTIL_N(host_par_worker)(void);
+#define CTIL_PAR_FOR(fn, ctx, n) CTIL_N(host_par_for)((fn), (ctx), (n))
+#define CTIL_PAR_WORKER() CTIL_N(host_par_worker)()
+
 #endif

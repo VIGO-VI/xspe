@@ -1,0 +1,64 @@
+;;;; indep.lisp - independent loops: a tile loop on the workers, a row loop in lanes, the same sums as ECL
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;; ID-PICTURE draws a 96 x 80 picture of 16 x 16 tiles: the tile loop is independent and calls a
+;; function (ctil's workers), each tile's rows have an independent leaf loop over x (the lanes), which
+;; reads the outer variables SCALE and BIAS and writes a row of the worker's own scratch (PAR-WORKER),
+;; then the row is copied to the picture. ID-SAXPY is a leaf loop alone (lanes). The sums are ECL's
+;; (lower_indep); the C has both plans (lower_indep_c). tests/CMakeLists.txt.
+(in-package :core)
+
+(defconstant +id-w+ 96)
+(defconstant +id-h+ 80)
+(declaim (type (simple-array (unsigned-byte 32) (7680)) *id-pic*)
+         (type (simple-array (signed-byte 32) (1024)) *id-row*)
+         (type (simple-array single-float (256)) *id-x* *id-y*))
+(defvar *id-pic* (make-array 7680 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *id-row* (make-array 1024 :element-type '(signed-byte 32) :initial-element 0)) ; 16 a worker
+(defvar *id-x* (make-array 256 :element-type 'single-float :initial-element 0.0))
+(defvar *id-y* (make-array 256 :element-type 'single-float :initial-element 0.0))
+
+(defun id-tile (tile scale bias)
+  "tile TILE of the picture: each pixel an edge function's value, through the worker's row. The
+   types bound every value and index, so ctil checks nothing in the lanes (docs/ctil.md)"
+  (declare (type (unsigned-byte 8) tile) (type (signed-byte 8) scale bias))
+  (let* ((tx (* 16 (mod tile 6))) (ty (* 16 (floor tile 6))) (base (* 16 (par-worker))))
+    (declare (type (unsigned-byte 8) tx ty) (type (unsigned-byte 16) base))
+    (dotimes (j 16)
+      (let ((y (+ ty j)))
+        (declare (type (unsigned-byte 8) y))
+        (dotimes (i 16)
+          (declare (independent))
+          (let ((e (+ (* scale (- (+ tx i) 40)) (* 3 (- y 30)) bias)))
+            (declare (type (signed-byte 32) e))
+            (setf (aref *id-row* (+ base i)) (if (>= e 0) e (- 0 e)))))
+        (dotimes (i 16)
+          (setf (aref *id-pic* (+ (* y +id-w+) tx i)) (logand (aref *id-row* (+ base i)) #xFFFF)))))
+    nil))
+
+(defun id-picture (scale bias)
+  (declare (type (signed-byte 8) scale bias))
+  (dotimes (tile 30)
+    (declare (independent))
+    (id-tile tile scale bias))
+  (let ((s 0))
+    (declare (type (unsigned-byte 64) s))
+    (dotimes (i 7680) (setq s (logand (+ (* s 31) (aref *id-pic* i)) #xFFFFFFFFFFFF)))
+    s))
+
+(defun id-saxpy (a n)
+  "y := a x + y over N elements, a leaf loop"
+  (declare (type single-float a) (type (integer 0 256) n))
+  (dotimes (i n)
+    (declare (independent))
+    (setf (aref *id-y* i) (+ (* a (aref *id-x* i)) (aref *id-y* i))))
+  (let ((s 0.0))
+    (declare (type single-float s))
+    (dotimes (i n) (setq s (+ s (aref *id-y* i))))
+    (floor s)))
+
+(define-entry main "main" ()
+  (dotimes (i 256) (setf (aref *id-x* i) (float i 1.0) (aref *id-y* i) 1.0))
+  (host-write-string "picture ") (host-write-udec (id-picture 5 -7)) (host-newline)
+  (host-write-string "again ") (host-write-udec (id-picture -2 11)) (host-newline)
+  (host-write-string "saxpy ") (host-write-udec (id-saxpy 0.5 256)) (host-newline)
+  (host-write-string "worker ") (host-write-udec (par-worker)) (host-newline))

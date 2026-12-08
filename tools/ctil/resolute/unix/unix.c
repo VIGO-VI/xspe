@@ -4119,3 +4119,115 @@ void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint
     }
     memcpy(CTIL_MEM_PTR(ea), dev_map_at(map, off, n), n);
 }
+
+/* ---- independent loops' workers (unix.h) ---------------------------------------------------------
+ * A pool of W - 1 threads, made at the first loop; the caller is worker 0. A loop is a job: its
+ * iterations taken one at a time from a shared counter by whoever is free, so a long iteration does
+ * not hold the others back. One loop at a time (par_lock); a loop met inside a worker runs there. */
+
+static pthread_mutex_t par_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t par_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t par_go = PTHREAD_COND_INITIALIZER, par_idle = PTHREAD_COND_INITIALIZER;
+static uint32_t par_workers;         /* 0 until the pool is made */
+static uint64_t par_gen;             /* the job's generation: a worker runs each once */
+static uint32_t par_busy;            /* helpers still in the job */
+static ctil_par_fn par_job_fn;
+static void *par_job_ctx;
+static uint32_t par_job_n, par_next;
+static CTIL_THREAD_OWN uint32_t par_self;      /* this thread's worker number */
+static CTIL_THREAD_OWN uint32_t par_inside;    /* 1 while this thread runs a job's iterations */
+
+static void par_run(ctil_par_fn fn, void *ctx, uint32_t n)
+{
+	uint32_t i;
+	par_inside = 1;
+	while ((i = __atomic_fetch_add(&par_next, 1, __ATOMIC_RELAXED)) < n)
+		fn(ctx, i);
+	par_inside = 0;
+}
+
+static void *par_main(void *arg)
+{
+	uint64_t seen = 0;
+	par_self = (uint32_t)(uintptr_t)arg;
+	pthread_mutex_lock(&par_mu);
+	for (;;) {
+		while (par_gen == seen)
+			pthread_cond_wait(&par_go, &par_mu);
+		seen = par_gen;
+		pthread_mutex_unlock(&par_mu);
+		par_run(par_job_fn, par_job_ctx, par_job_n);
+		pthread_mutex_lock(&par_mu);
+		if (--par_busy == 0)
+			pthread_cond_signal(&par_idle);
+	}
+	return NULL;
+}
+
+static void par_make(void)
+{
+	const char *e = getenv(CTIL_ENV("PAR_WORKERS"));
+	long w = 0;
+	uint32_t k;
+	if (e && *e)
+		w = strtol(e, NULL, 10);
+	if (w <= 0) {
+#ifdef _SC_NPROCESSORS_ONLN
+		w = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+		if (w <= 0)
+			w = 1;
+	}
+	if (w > CTIL_PAR_WORKERS_MAX)
+		w = CTIL_PAR_WORKERS_MAX;
+	par_workers = 1;
+	for (k = 1; k < (uint32_t)w; k++) {
+		pthread_t t;
+		pthread_attr_t at;
+		pthread_attr_init(&at);
+		pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+		if (pthread_create(&t, &at, par_main, (void *)(uintptr_t)k) == 0)
+			par_workers++;
+		pthread_attr_destroy(&at);
+	}
+}
+
+void CTIL_N(host_par_for)(ctil_par_fn fn, void *ctx, uint32_t n)
+{
+	uint32_t i;
+	if (n == 0)
+		return;
+	if (par_inside || n == 1) {
+		for (i = 0; i < n; i++)
+			fn(ctx, i);
+		return;
+	}
+	pthread_mutex_lock(&par_lock);
+	if (par_workers == 0)
+		par_make();
+	if (par_workers == 1) {
+		pthread_mutex_unlock(&par_lock);
+		par_inside = 1;
+		for (i = 0; i < n; i++)
+			fn(ctx, i);
+		par_inside = 0;
+		return;
+	}
+	pthread_mutex_lock(&par_mu);
+	par_job_fn = fn;
+	par_job_ctx = ctx;
+	par_job_n = n;
+	par_next = 0;
+	par_busy = par_workers - 1;
+	par_gen++;
+	pthread_cond_broadcast(&par_go);
+	pthread_mutex_unlock(&par_mu);
+	par_run(fn, ctx, n);
+	pthread_mutex_lock(&par_mu);
+	while (par_busy != 0)
+		pthread_cond_wait(&par_idle, &par_mu);
+	pthread_mutex_unlock(&par_mu);
+	pthread_mutex_unlock(&par_lock);
+}
+
+uint32_t CTIL_N(host_par_worker)(void) { return par_self; }

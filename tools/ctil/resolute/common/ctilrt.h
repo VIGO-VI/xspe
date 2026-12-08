@@ -93,6 +93,28 @@ void CTIL_N(trap)(const char *what, const char *where);
 #define CTIL_CHECK(cond, what, where) ((cond) ? (void)0 : CTIL_N(trap)(what, where))
 #endif
 
+/* An independent loop's lanes (ctil's lw_independent, docs/ctil.md "Independent loops"): the
+ * description says that no iteration reads what another writes, so the C compiler may vectorise the
+ * loop with no dependence check, at the width of the vectors the build's -march gives (AVX2: 8 lanes
+ * of 32 bits; SSE2 and NEON: 4). The pragma goes on the line before the loop. */
+#if defined(__clang__)
+/* a lanes loop that a check of ctil keeps scalar (an index or a narrowing it could not prove) is not an
+ * error: -Rpass-missed=loop-vectorize names it */
+#pragma clang diagnostic ignored "-Wpass-failed"
+#define CTIL_LANES _Pragma("clang loop vectorize(assume_safety) interleave(enable)")
+#elif defined(__GNUC__)
+#define CTIL_LANES _Pragma("GCC ivdep")
+#else
+#define CTIL_LANES
+#endif
+
+/* An independent loop's workers: a resolute with threads defines CTIL_PAR_FOR (fn, context, n: fn's
+ * iterations 0..n-1 on its workers, back when all are done) and CTIL_PAR_WORKER() (the number of
+ * the worker that runs the caller, below CTIL_PAR_WORKERS_MAX); the generated C makes both a plain
+ * loop where none does */
+#define CTIL_PAR_WORKERS_MAX 32
+typedef void (*ctil_par_fn)(void *ctx, uint32_t i);
+
 /* a global of the description's state (core's define-state): the generated
  * C lists them as CTIL_N(state)[], ended by a null name, for save states */
 struct ctil_state_var {

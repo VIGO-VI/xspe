@@ -368,10 +368,11 @@
   (setf (i386-neip cpu) (if (= (i386-osize cpu) 16) (logand off #xFFFF) off) (i386-farx cpu) 1)
   nil)
 
-(defun i386-code-desc (cpu sel)
-  "the descriptor of code segment SEL for a far JMP or CALL at the same privilege -> its address, or 0 with
-   the fault raised or a refusal (a gate, a TSS)"
-  (declare (type i386 cpu) (type u32 sel))
+(defun i386-code-desc (cpu sel kind ret)
+  "the descriptor of code segment SEL for a far JMP or CALL (KIND: +TASK-JMP+ or +TASK-CALL+) at the same
+   privilege -> its address, or 0 with the fault raised, a refusal (a call gate), or a task switched to (a
+   TSS or a task gate: the old task goes on at RET)"
+  (declare (type i386 cpu) (type u32 sel kind ret))
   (if (= (logand sel #xFFFC) 0)
       (progn (i386-raise cpu +v-gp+ 0) 0)
       (let ((a (i386-desc-addr cpu sel)))
@@ -383,7 +384,12 @@
               (cond ((not (attr-s-p attr))
                      (case (attr-type attr)
                        ((4 12) (i386-refuse +rf-gate+))
-                       (t (i386-refuse +rf-task+)))
+                       ;; a TSS or a task gate: DPL >= CPL and >= RPL ([SDM] JMP, CALL: TASK-GATE, TASK-STATE-SEGMENT)
+                       ((1 3 9 11 5)
+                        (cond ((or (< dpl cpl) (< dpl (logand sel 3))) (i386-raise cpu +v-gp+ (logand sel #xFFFC)))
+                              ((not (attr-present-p attr)) (i386-raise cpu +v-np+ (logand sel #xFFFC)))
+                              (t (i386-task-switch cpu (if (= (attr-type attr) 5) (ldb (byte 16 16) d) sel) kind ret))))
+                       (t (i386-raise cpu +v-gp+ (logand sel #xFFFC))))
                      0)
                     ((not (attr-code-p attr)) (i386-raise cpu +v-gp+ (logand sel #xFFFC)) 0)
                     ;; conforming: DPL <= CPL; non-conforming: RPL <= CPL and DPL = CPL
@@ -403,12 +409,129 @@
     (i386-seg-set cpu +cs+ (logior (logand sel #xFFFC) rpl) (desc-base d) (desc-limit d) (desc-attr d)))
   nil)
 
+;;; ---- task switches ([SDM3] 9.3, "Task Switching"; 9.2, Figure 9-2's 32-bit TSS) -------------------------
+;;; A JMP or CALL to a TSS or a task gate, an interrupt or exception through a task gate, or IRET with NT
+;;; set. The current state goes to the current TSS (EIP, EFLAGS, the general registers, the segment
+;;; selectors), the new TSS's state is loaded (CR3, EIP, EFLAGS, the registers, LDTR, the segments), TR
+;;; names the new TSS and CR0.TS is set. CALL and the interrupt put the old TR in the new TSS's link field
+;;; and set NT; JMP and IRET mark the old TSS available, JMP, CALL and the interrupt the new one busy.
+;;; Only the 32-bit TSS (type 9 and 11) is described: a 16-bit one (type 1 and 3) is refused. The checks
+;;; of Table 9-1 that fault in the new task are those of the segment loads (I386-LOAD-SEG); the CS checks
+;;; are its presence and its being code. The debug trap (T) and the I/O map are not read.
+
+(defconstant +task-jmp+ 0)
+(defconstant +task-call+ 1)
+(defconstant +task-iret+ 2)
+(defconstant +task-int+ 3)
+
+(defun tss-get (cpu base off size)
+  (declare (type i386 cpu) (type u32 base off) (type u8 size))
+  (setf (i386-sysacc cpu) 1)
+  (prog1 (i386-lread cpu size (wrap 32 (+ base off))) (setf (i386-sysacc cpu) 0)))
+
+(defun tss-put (cpu base off size v)
+  (declare (type i386 cpu) (type u32 base off v) (type u8 size))
+  (setf (i386-sysacc cpu) 1)
+  (i386-lwrite cpu size (wrap 32 (+ base off)) v)
+  (setf (i386-sysacc cpu) 0)
+  nil)
+
+(defun tss-busy (cpu sel busy)
+  "the GDT descriptor of TSS SEL marked busy (1) or available (0)"
+  (declare (type i386 cpu) (type u32 sel busy))
+  (let* ((a (wrap 32 (+ (i386-gdtb cpu) (logand sel #xFFF8)))) (b (tss-get cpu a 5 8)))
+    (declare (type u32 a b))
+    (tss-put cpu a 5 8 (if (= busy 1) (logior b 2) (logand b #xFD))))
+  nil)
+
+(defun i386-task-switch (cpu sel kind ret)
+  "a switch to the task of TSS selector SEL (KIND: +TASK-JMP+, -CALL+, -IRET+ or -INT+), the old task to
+   go on at RET -> 1, or 0 with a fault raised or a refusal"
+  (declare (type i386 cpu) (type u32 sel kind ret))
+  (when (or (logbitp 2 sel) (= (logand sel #xFFFC) 0))
+    (i386-raise cpu +v-ts+ (logand sel #xFFFC))
+    (return-from i386-task-switch 0))
+  (let ((a (i386-desc-addr cpu sel)))
+    (declare (type u32 a))
+    (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
+    (let* ((d (i386-desc-read cpu a)) (attr (desc-attr d)) (type (attr-type attr))
+           (nb (desc-base d)) (nl (desc-limit d)) (ob (i386-trb cpu)) (old (i386-trs cpu)))
+      (declare (type u64 d) (type u32 attr type nb nl ob old))
+      (cond ((or (attr-s-p attr) (not (or (= type 9) (= type 11))))
+             (if (or (= type 1) (= type 3))
+                 (i386-refuse +rf-task+)
+                 (i386-raise cpu +v-gp+ (logand sel #xFFFC)))
+             (return-from i386-task-switch 0))
+            ;; IRET returns to a busy TSS; the others go to an available one
+            ((/= (logand type 2) (if (= kind +task-iret+) 2 0))
+             (i386-raise cpu (if (= kind +task-iret+) +v-ts+ +v-gp+) (logand sel #xFFFC))
+             (return-from i386-task-switch 0))
+            ((not (attr-present-p attr))
+             (i386-raise cpu +v-np+ (logand sel #xFFFC))
+             (return-from i386-task-switch 0))
+            ((< nl #x67)
+             (i386-raise cpu +v-ts+ (logand sel #xFFFC))
+             (return-from i386-task-switch 0)))
+      ;; the old task's state
+      (let ((fl (i386-eflags cpu)))
+        (declare (type u32 fl))
+        (when (= kind +task-iret+) (setq fl (logand fl (wrap 32 (lognot #x4000)))))
+        (tss-put cpu ob #x20 32 ret)
+        (tss-put cpu ob #x24 32 fl))
+      (dotimes (k 8) (tss-put cpu ob (+ #x28 (* 4 k)) 32 (gpr cpu k)))
+      (dotimes (n 6) (tss-put cpu ob (+ #x48 (* 4 n)) 16 (aref (i386-sel cpu) n)))
+      (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
+      (when (or (= kind +task-jmp+) (= kind +task-iret+)) (tss-busy cpu old 0))
+      (when (or (= kind +task-call+) (= kind +task-int+)) (tss-put cpu nb 0 16 old))
+      (unless (= kind +task-iret+) (tss-busy cpu sel 1))
+      (setf (i386-trs cpu) (logand sel #xFFFF) (i386-trb cpu) nb (i386-trl cpu) nl
+            (i386-tra cpu) (logior attr 2))
+      ;; the new task's state
+      (let ((cr3 (tss-get cpu nb #x1C 32)) (eip (tss-get cpu nb #x20 32)) (fl (tss-get cpu nb #x24 32))
+            (ldt (logand (tss-get cpu nb #x60 16) #xFFFF)) (cs (logand (tss-get cpu nb #x4C 16) #xFFFF)))
+        (declare (type u32 cr3 eip fl ldt cs))
+        (dotimes (k 8) (setf (gpr cpu k) (tss-get cpu nb (+ #x28 (* 4 k)) 32)))
+        (when (or (= kind +task-call+) (= kind +task-int+)) (setq fl (logior fl #x4000)))
+        (setf (i386-eflags cpu) (logior 2 (logand fl #x3F7FD7))
+              (i386-cr0 cpu) (logior (i386-cr0 cpu) 8))
+        (when (logbitp 31 (i386-cr0 cpu)) (setf (i386-cr3 cpu) cr3) (i386-tlb-flush cpu))
+        ;; LDTR, then CS (its RPL the new CPL), then SS and the data segments
+        (if (= (logand ldt #xFFFC) 0)
+            (setf (i386-ldts cpu) ldt (i386-ldtb cpu) 0 (i386-ldtl cpu) 0)
+            (let ((la (i386-desc-addr cpu ldt)))
+              (declare (type u32 la))
+              (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
+              (let* ((ld (i386-desc-read cpu la)) (lattr (desc-attr ld)))
+                (declare (type u64 ld) (type u32 lattr))
+                (when (or (logbitp 2 ldt) (attr-s-p lattr) (/= (attr-type lattr) 2) (not (attr-present-p lattr)))
+                  (i386-raise cpu +v-ts+ (logand ldt #xFFFC))
+                  (return-from i386-task-switch 0))
+                (setf (i386-ldts cpu) ldt (i386-ldtb cpu) (desc-base ld) (i386-ldtl cpu) (desc-limit ld)))))
+        (let ((ca (if (= (logand cs #xFFFC) 0) 0 (i386-desc-addr cpu cs))))
+          (declare (type u32 ca))
+          (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
+          (let ((cattr (if (= ca 0) 0 (desc-attr (i386-desc-read cpu ca)))))
+            (declare (type u32 cattr))
+            (when (or (= ca 0) (not (attr-s-p cattr)) (not (attr-code-p cattr)) (not (attr-present-p cattr)))
+              (i386-raise cpu (if (and (/= ca 0) (not (attr-present-p cattr))) +v-np+ +v-ts+) (logand cs #xFFFC))
+              (return-from i386-task-switch 0))
+            (i386-load-cs cpu cs ca (logand cs 3))))
+        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +ss+ (logand (tss-get cpu nb #x50 16) #xFFFF)))
+        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +ds+ (logand (tss-get cpu nb #x54 16) #xFFFF)))
+        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +es+ (logand (tss-get cpu nb #x48 16) #xFFFF)))
+        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +fs+ (logand (tss-get cpu nb #x58 16) #xFFFF)))
+        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +gs+ (logand (tss-get cpu nb #x5C 16) #xFFFF)))
+        (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
+        (setf (i386-neip cpu) eip (i386-eip cpu) eip (i386-farx cpu) 1)
+        (i386-cache-flush)
+        1))))
+
 (defun i386-jmp-far (cpu sel off)
   "JMP ptr16:16/32 and m16:16/32 ([SDM] JMP, far jumps)"
   (declare (type i386 cpu) (type u32 sel off))
   (if (or (not (pe-p cpu)) (vm-p cpu))
       (progn (i386-set-cs-real cpu sel) (i386-go cpu off))
-      (let ((a (i386-code-desc cpu sel)))
+      (let ((a (i386-code-desc cpu sel +task-jmp+ (i386-neip cpu))))
         (declare (type u32 a))
         (unless (= a 0)
           (i386-load-cs cpu sel a (i386-cpl cpu))
@@ -423,7 +546,7 @@
     (if (or (not (pe-p cpu)) (vm-p cpu))
         (progn (i386-push cpu b cs) (i386-push cpu b ret)
                (when (= (i386-fault cpu) 0) (i386-set-cs-real cpu sel) (i386-go cpu off)))
-        (let ((a (i386-code-desc cpu sel)))
+        (let ((a (i386-code-desc cpu sel +task-call+ ret)))
           (declare (type u32 a))
           (unless (= a 0)
             (i386-push cpu b cs) (i386-push cpu b ret)
@@ -511,7 +634,9 @@
                      (logior 2 (logand (i386-eflags cpu) #xFFFF0000) (logand fl #x7FD5))
                      (logior 2 (logand (i386-eflags cpu) #x1A0000) (logand fl #x257FD5))))
            (i386-go cpu eip))
-          ((logbitp 14 (i386-eflags cpu)) (i386-refuse +rf-task+))
+          ;; NT: back to the task the current TSS's link names ([SDM] IRET, TASK-RETURN)
+          ((logbitp 14 (i386-eflags cpu))
+           (i386-task-switch cpu (logand (tss-get cpu (i386-trb cpu) 0 16) #xFFFF) +task-iret+ (i386-neip cpu)))
           ((and (= b 4) (logbitp 17 fl) (= (i386-cpl cpu) 0)) (i386-refuse +rf-vm86+))
           (t
            (let ((cpl (i386-cpl cpu)))
@@ -561,7 +686,13 @@
        (declare (type u64 g) (type u32 ga gtype gdpl cpl off sel) (type u8 b))
        (when (/= (i386-fault cpu) 0) (return-from i386-deliver nil))
        (cond
-         ((= gtype 5) (i386-refuse +rf-task+) (return-from i386-deliver nil))
+         ;; a task gate: the switch, then the error code on the new task's stack ([SDM3] 7.12.2)
+         ((= gtype 5)
+          (cond ((and (= soft 1) (< gdpl cpl)) (i386-raise cpu +v-gp+ (+ (* 8 v) 2)))
+                ((not (logbitp 47 g)) (i386-raise cpu +v-np+ (+ (* 8 v) 2)))
+                ((= (i386-task-switch cpu sel +task-int+ ret) 1)
+                 (when (= errp 1) (i386-push cpu (if (logbitp 14 (aref (i386-sattr cpu) +cs+)) 4 2) code))))
+          (return-from i386-deliver nil))
          ((not (or (= gtype 6) (= gtype 7) (= gtype 14) (= gtype 15)))
           (i386-raise cpu +v-gp+ (+ (* 8 v) 2)) (return-from i386-deliver nil))
          ((and (= soft 1) (< gdpl cpl))

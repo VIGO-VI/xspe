@@ -17,7 +17,7 @@ library, branch `acpi`, will make `etc/acpi/tables` and `etc/table-loader`).
 
 | Part | Where | State |
 | --- | --- | --- |
-| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, gates, MSRs, CPUID, TSC, SMM | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | runs SeaBIOS; long mode, VM86, task switches and call gates are refused by name |
+| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, gates, task switches (32-bit TSS), MSRs, CPUID, TSC, SMM | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | runs SeaBIOS and the Visopsys 0.92 kernel; long mode, VM86, 16-bit TSSes and call gates are refused by name |
 | RAM, the BIOS ROM, PAM shadowing, SMRAM, A20, the memory map | `mem.lisp` | done for SeaBIOS |
 | PCI host: CF8h/CFCh and ECAM at B0000000h; MCH 00:00.0, LPC 00:1F.0, SMBus 00:1F.3 | `board.lisp`, `chipset.lisp` | done for SeaBIOS |
 | Legacy devices: 8259 pair, 8254, RTC/CMOS, port 92h, CF9h reset, 16550 COM1, debugcon 402h, APM B2h/B3h, ACPI PM | `src/dev/*`, `legacy.lisp`, `apic.lisp` | done for SeaBIOS |

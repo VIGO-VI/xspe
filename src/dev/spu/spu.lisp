@@ -34,61 +34,25 @@
 ;;;; - A volume register's level (SPU-VOLUME-LEVEL): the fixed mode; a
 ;;;;   sweep is taken at its target end (approximate).
 ;;;;
+;;;; - The reverb (SPU-REVERB-NET, "SPU Reverb Formula"): the network of
+;;;;   reflections, combs and all-pass filters over the chip's work area,
+;;;;   spelled in the audio state's stages; the chip gives its registers by
+;;;;   name and its work area's reads and writes.
+;;;;
 ;;;; Per sample and voice the chip calls SPUV-STEP, SPUV-SAMPLE, mixes the
 ;;;; output, then SPUV-ENVELOPE and SPUV-ADVANCE, and at a block's end
 ;;;; SPUV-NEXT-ADDRESS, its own read of the block, SPUV-DECODE.
+;;;;
+;;;; In the audio state (src/core/audio.lisp) the bank is a DEFAUDBANK of
+;;;; format SPU-ADPCM (decoded by core's AUD-ADPCM-PREDICT), interpolation
+;;;; GAUSS-SPU (core's table, AUD-GAUSS4), envelope SPU-ADSR (ENV-STEP below,
+;;;; the law of the PS chips), pan Q15-PAIR, the mix clamped SAT16.
 
 (in-package :dev.spu)
 
-;; [PSXSPX] "4-Point Gaussian Interpolation": the 512 entries
-(declaim (type (simple-array (signed-byte 32) (512)) *gauss*))
-(defparameter *gauss*
-  (make-array 512 :element-type '(signed-byte 32) :initial-contents '(
-    -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
-    0 0 0 0 0 0 0 1 1 1 1 2 2 2 3 3
-    3 4 4 5 5 6 7 7 8 9 9 10 11 12 13 14
-    15 16 17 18 19 21 22 24 25 27 28 30 32 33 35 37
-    39 41 44 46 48 51 53 56 58 61 64 67 70 73 77 80
-    84 87 91 95 99 103 107 111 116 120 125 130 135 140 145 150
-    156 161 167 173 179 186 192 199 205 212 219 227 234 242 250 257
-    266 274 283 291 300 309 319 328 338 348 358 369 379 390 401 412
-    424 436 448 460 473 485 498 512 525 539 553 567 582 597 612 627
-    643 659 675 692 708 726 743 761 779 797 816 835 854 874 894 914
-    935 956 977 999 1020 1043 1066 1089 1112 1136 1160 1184 1209 1234 1260 1286
-    1312 1339 1366 1394 1422 1450 1479 1508 1537 1567 1598 1628 1660 1691 1723 1756
-    1789 1822 1856 1890 1924 1959 1995 2031 2067 2104 2141 2179 2217 2256 2295 2334
-    2374 2415 2456 2497 2539 2582 2624 2668 2712 2756 2801 2846 2892 2938 2985 3032
-    3079 3128 3176 3225 3275 3325 3376 3427 3479 3531 3584 3637 3691 3745 3799 3855
-    3910 3967 4023 4081 4138 4197 4255 4315 4374 4435 4495 4557 4619 4681 4744 4807
-    4871 4935 5000 5065 5131 5197 5264 5332 5399 5468 5536 5606 5676 5746 5817 5888
-    5959 6032 6104 6177 6251 6325 6400 6475 6550 6626 6702 6779 6856 6934 7012 7091
-    7170 7249 7329 7409 7490 7571 7653 7735 7817 7900 7983 8066 8150 8234 8319 8404
-    8489 8575 8661 8748 8834 8922 9009 9097 9185 9273 9362 9451 9541 9630 9720 9811
-    9901 9992 10083 10174 10266 10358 10450 10542 10635 10727 10820 10913 11007 11100 11194 11288
-    11382 11476 11571 11665 11760 11855 11950 12045 12140 12236 12331 12427 12522 12618 12714 12809
-    12905 13001 13097 13193 13289 13385 13481 13577 13673 13769 13865 13961 14056 14152 14248 14343
-    14439 14534 14630 14725 14820 14915 15010 15104 15199 15293 15387 15481 15575 15669 15762 15855
-    15948 16041 16133 16226 16317 16409 16500 16592 16682 16773 16863 16953 17042 17131 17220 17308
-    17396 17484 17571 17658 17744 17830 17916 18001 18086 18170 18254 18337 18420 18502 18584 18665
-    18746 18826 18905 18985 19063 19141 19219 19295 19372 19447 19522 19597 19671 19744 19816 19888
-    19959 20030 20100 20169 20238 20306 20373 20439 20505 20570 20634 20698 20760 20822 20884 20944
-    21004 21063 21121 21178 21235 21290 21345 21399 21452 21505 21556 21607 21657 21706 21754 21801
-    21848 21893 21938 21982 22025 22066 22107 22148 22187 22225 22262 22299 22334 22369 22402 22435
-    22467 22498 22527 22556 22584 22611 22637 22662 22686 22709 22731 22752 22772 22791 22809 22826
-    22842 22857 22872 22885 22897 22908 22918 22927 22935 22942 22948 22953 22957 22960 22962 22963  )))
-
-(defstruct (spu-voices (:conc-name spuv-))
-  (addr (make-array 24 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (24)))
-  (repeat (make-array 24 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (24)))
-  (counter (make-array 24 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (24)))
-  (envctr (make-array 24 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (24)))
-  (flags (make-array 24 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (24)))
-  (env (make-array 24 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (24)))
-  (prev1 (make-array 24 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (24)))
-  (prev2 (make-array 24 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (24)))
-  (out (make-array 24 :element-type '(signed-byte 32) :initial-element 0) :type (simple-array (signed-byte 32) (24)))
-  ;; 0 off, 1 attack, 2 decay, 3 sustain, 4 release
-  (phase (make-array 24 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (24)))
+;; the bank: core's voice fields (DEFAUDBANK: addr, repeat, counter, envctr, env, out, phase), then the chip's own
+(defaudbank spu-voices 24 spuv-
+  (flags u32) (prev1 s32) (prev2 s32)
   ;; each voice's decoded block: 3 samples of the block before, then its 28
   (buf (make-array 768 :element-type '(signed-byte 16) :initial-element 0) :type (simple-array (signed-byte 16) (768)))
   ;; the block the chip read for SPUV-DECODE
@@ -110,9 +74,6 @@
 
 ;;; ---- ADPCM -------------------------------------------------------------------------------
 
-(defun adpcm-pos (f) (declare (type u32 f)) (case f (0 0) (1 60) (2 115) (3 98) (t 122)))
-(defun adpcm-neg (f) (declare (type u32 f)) (case f (0 0) (1 0) (2 -52) (3 -55) (t -60)))
-
 (defun spuv-decode (b v a)
   "the block in SPUV-BLOCK, read at the chip's address A, into voice V's buffer (the last 3 samples kept before it)"
   (declare (type spu-voices b) (type u8 v) (type u32 a))
@@ -127,7 +88,7 @@
       (let* ((byte (aref blk (+ 2 (ash i -1))))
              (nib (if (logbitp 0 i) (ash byte -4) (logand byte 15)))
              (s (* (sext 4 nib) (ash 1 (- 12 shift2))))
-             (x (clamp16 (+ s (ash (+ (* p1 (adpcm-pos filter)) (* p2 (adpcm-neg filter)) 32) -6)))))
+             (x (aud-adpcm-predict s p1 p2 filter)))
         (declare (type s32 s x))
         (setf (aref buf (+ o 3 i)) x)
         (setq p2 p1 p1 x)))
@@ -233,10 +194,7 @@
          (buf (spuv-buf b))
          (s (if (= noise 1)
                 (spuv-noise b)
-                (+ (ash (* (aref *gauss* (- 255 g)) (aref buf o)) -15)
-                   (ash (* (aref *gauss* (- 511 g)) (aref buf (+ o 1))) -15)
-                   (ash (* (aref *gauss* (+ 256 g)) (aref buf (+ o 2))) -15)
-                   (ash (* (aref *gauss* g) (aref buf (+ o 3))) -15))))
+                (aud-gauss4 g (aref buf o) (aref buf (+ o 1)) (aref buf (+ o 2)) (aref buf (+ o 3)))))
          (out (ash (* (clamp16 s) (aref (spuv-env b) v)) -15)))
     (declare (type s32 s out))
     (setf (aref (spuv-out b) v) out)
@@ -271,3 +229,37 @@
   (unless (= (aref (spuv-phase b) v) 0)
     (setf (aref (spuv-phase b) v) 4 (aref (spuv-envctr b) v) 0))
   nil)
+
+;;; ---- the reverb ----------------------------------------------------------------------------------
+
+;; (spu-reverb-net (LIN RIN) PARAM READ WRITE OUTL OUTR): a step of [PSXSPX]'s "SPU Reverb Formula" with the input
+;; LIN RIN, its output set into the places OUTL OUTR. (PARAM name) is the chip's form for each register by its
+;; [PSXSPX] name: the volumes (vLIN vRIN vIIR vWALL vCOMB1-4 vAPF1-2 vLOUT vROUT, signed Q15) and the work area's
+;; offsets in bytes (mLSAME mRSAME dLSAME dRSAME mLDIFF mRDIFF dLDIFF dRDIFF mLCOMB1-4 mRCOMB1-4 mLAPF1-2 mRAPF1-2
+;; dAPF1-2); (READ off) reads the work area OFF bytes from its current address, (WRITE off v) writes it as the chip
+;; does. The stages are the audio state's (AUD-RV-REFL, AUD-RV-APF-IN, AUD-RV-APF-OUT), in the formula's order:
+;; an all-pass stage's output reads its delayed sample again after its write.
+(defmacro spu-reverb-net ((lin rin) param read write outl outr)
+  (labels ((p (name) (list param name))
+           (rd (x) (list read x))
+           (wr (x v) (list write x v))
+           (named (fmt k) (intern (format nil fmt k) :dev.spu))
+           (comb (side)
+             `(+ ,@(loop for k from 1 to 4
+                         collect `(aud-q15 ,(p (named "VCOMB~D" k)) ,(rd (p (named side k))))))))
+    (let ((l (gensym "L")) (r (gensym "R")) (lo (gensym "LO")) (ro (gensym "RO")))
+      `(let* ((,l (aud-q15 ,lin ,(p 'vlin))) (,r (aud-q15 ,rin ,(p 'vrin))))
+         (declare (type s32 ,l ,r))
+         ;; same side and different side reflections
+         ,@(loop for (m d in) in `((mlsame dlsame ,l) (mrsame drsame ,r) (mldiff drdiff ,l) (mrdiff dldiff ,r))
+                 collect (wr (p m) `(aud-rv-refl ,in ,(rd (p d)) ,(rd `(- ,(p m) 2)) ,(p 'vwall) ,(p 'viir))))
+         ;; the combs
+         (let ((,lo ,(comb "MLCOMB~D")) (,ro ,(comb "MRCOMB~D")))
+           (declare (type s32 ,lo ,ro))
+           ;; the all-pass filters
+           ,@(loop for (x m d v) in `((,lo mlapf1 dapf1 vapf1) (,ro mrapf1 dapf1 vapf1)
+                                      (,lo mlapf2 dapf2 vapf2) (,ro mrapf2 dapf2 vapf2))
+                   append `((setq ,x (aud-rv-apf-in ,x ,(p v) ,(rd `(- ,(p m) ,(p d)))))
+                            ,(wr (p m) x)
+                            (setq ,x (aud-rv-apf-out ,x ,(p v) ,(rd `(- ,(p m) ,(p d)))))))
+           (setq ,outl (aud-q15 (clamp16 ,lo) ,(p 'vlout)) ,outr (aud-q15 (clamp16 ,ro) ,(p 'vrout))))))))

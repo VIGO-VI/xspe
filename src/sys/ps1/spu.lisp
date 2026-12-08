@@ -40,10 +40,15 @@
 ;;;;
 ;;;; Not modelled yet: sweep phase inversion; vIIR's -8000h quirk.
 ;;;;
-;;;; The SPU runs a sample every 768 CPU cycles (44.1 kHz), in batches at
-;;;; its event; the stereo output goes to the platform at 48 kHz (linear
-;;;; interpolation), 256 frames a block (host-audio-block, -period,
-;;;; hosts.lisp), unless audio is off (*AUDIO-ON* 0).
+;;;; The SPU runs a sample every 768 CPU cycles (44.1 kHz, the audio
+;;;; state's clock), in batches at its event; the stereo mix goes to the
+;;;; host's ring at the host's rate (src/lib/audout.lisp), by the rule the
+;;;; host asks for (HOLD by default: a frame each time the host's rate in
+;;;; steps of 44100 passes, as before the audio state), unless audio is off
+;;;; (*AUDIO-ON* 0). The mix's s16 go to the ring as they are (before, the
+;;;; platform's f32 x 32767 truncated each one, a value in two lost).
+;;;; The reverb is dev/spu's network (SPU-REVERB-NET) on this chip's
+;;;; registers and work area.
 
 (in-package :sys.ps1)
 
@@ -52,8 +57,8 @@
 
 (declaim (type (simple-array (unsigned-byte 16) (512)) *spu-reg*)
          (type (simple-array (unsigned-byte 8) (524288)) *spu-ram*)
-         (type u32 *spu-tsa* *spu-stat-irq* *spu-out-n* *spu-out-buf* *cd-wr* *cd-rd* *spu-rs-acc*)
-         (type u64 *spu-next* *spu-periods*)
+         (type u32 *spu-tsa* *spu-stat-irq* *cd-wr* *cd-rd*)
+         (type u64 *spu-next*)
          (type (simple-array (signed-byte 16) (16384)) *cd-ring-l* *cd-ring-r*)
          (type u8 *audio-on*))
 (defparameter *spu-reg* (make-array 512 :element-type '(unsigned-byte 16) :initial-element 0))
@@ -62,10 +67,6 @@
 (defparameter *spu-tsa* 0)              ; the transfer's current byte address
 (defparameter *spu-stat-irq* 0)
 (defparameter *spu-next* #xFFFFFFFFFFFFFFFF)  ; the cycle of the next sample
-(defparameter *spu-out-n* 0)            ; frames in the output block
-(defparameter *spu-out-buf* 0)          ; staging: 256 frames of big-endian f32 L R
-(defparameter *spu-periods* 0)
-(defparameter *spu-rs-acc* 0)
 (defparameter *audio-on* 1)
 ;; CD audio (CD-DA and XA-ADPCM), 44.1 kHz stereo, a ring
 (defparameter *cd-ring-l* (make-array 16384 :element-type '(signed-byte 16) :initial-element 0))
@@ -100,9 +101,7 @@
 (defun spu-reset ()
   (dotimes (i 512) (setf (aref *spu-reg* i) 0))
   (spuv-reset *spu-voices*)
-  (setq *spu-tsa* 0 *spu-stat-irq* 0 *spu-out-n* 0
-        *cd-wr* 0 *cd-rd* 0 *spu-rs-acc* 0
-        *spu-out-buf* (stage-alloc 2048))
+  (setq *spu-tsa* 0 *spu-stat-irq* 0 *cd-wr* 0 *cd-rd* 0)
   (setq *spu-next* (+ *now* (* spu-cycles spu-batch)))
   (sched-at ev-spu *spu-next*)
   nil)
@@ -157,64 +156,41 @@
       (setf (aref *spu-ram* a) (logand x #xFF) (aref *spu-ram* (+ a 1)) (logand (ash x -8) #xFF))))
   nil)
 
-(defmacro rv-vol (r) `(sext 16 (sreg ,r)))
-(defmacro rv-reg (r) `(* 8 (sreg ,r)))
-(defmacro rv-mul (a v) `(ash (* ,a ,v) -15))
+;; the reverb's registers by [PSXSPX]'s names, for dev/spu's network: the volumes signed, the offsets x 8 in bytes
+(defmacro rv-param (name)
+  (let* ((names '(dapf1 dapf2 viir vcomb1 vcomb2 vcomb3 vcomb4 vwall vapf1 vapf2 mlsame mrsame mlcomb1 mrcomb1
+                  mlcomb2 mrcomb2 dlsame drsame mldiff mrdiff mlcomb3 mrcomb3 mlcomb4 mrcomb4 dldiff drdiff mlapf1
+                  mrapf1 mlapf2 mrapf2 vlin vrin))
+         (k (position name names)))
+    (cond ((eq name 'vlout) '(sext 16 (sreg #x184)))
+          ((eq name 'vrout) '(sext 16 (sreg #x186)))
+          ((null k) (error "rv-param: ~S is no reverb register" name))
+          ((char= (char (symbol-name name) 0) #\V) `(sext 16 (sreg ,(+ #x1C0 (* 2 k)))))
+          (t `(* 8 (sreg ,(+ #x1C0 (* 2 k))))))))
 
 (defun spu-reverb (lin rin)
   "a 22050 Hz step of the reverb with input LIN RIN: *RV-OUTL* *RV-OUTR*"
   (declare (type s32 lin rin))
-  (let* ((vwall (rv-vol #x1CE)) (viir (rv-vol #x1C4))
-         (l (rv-mul lin (rv-vol #x1FC))) (r (rv-mul rin (rv-vol #x1FE)))
-         (mlsame (rv-reg #x1D4)) (mrsame (rv-reg #x1D6)) (mldiff (rv-reg #x1E4)) (mrdiff (rv-reg #x1E6))
-         (mlapf1 (rv-reg #x1F4)) (mrapf1 (rv-reg #x1F6)) (mlapf2 (rv-reg #x1F8)) (mrapf2 (rv-reg #x1FA))
-         (dapf1 (rv-reg #x1C0)) (dapf2 (rv-reg #x1C2)) (vapf1 (rv-vol #x1D0)) (vapf2 (rv-vol #x1D2)))
-    (declare (type s32 l r))
-    ;; same side and different side reflections
-    (rv-write mlsame (+ (rv-mul (- (+ l (rv-mul (rv-read (rv-reg #x1E0)) vwall)) (rv-read (- mlsame 2))) viir)
-                        (rv-read (- mlsame 2))))
-    (rv-write mrsame (+ (rv-mul (- (+ r (rv-mul (rv-read (rv-reg #x1E2)) vwall)) (rv-read (- mrsame 2))) viir)
-                        (rv-read (- mrsame 2))))
-    (rv-write mldiff (+ (rv-mul (- (+ l (rv-mul (rv-read (rv-reg #x1F2)) vwall)) (rv-read (- mldiff 2))) viir)
-                        (rv-read (- mldiff 2))))
-    (rv-write mrdiff (+ (rv-mul (- (+ r (rv-mul (rv-read (rv-reg #x1F0)) vwall)) (rv-read (- mrdiff 2))) viir)
-                        (rv-read (- mrdiff 2))))
-    ;; the combs
-    (let ((lo (+ (rv-mul (rv-vol #x1C6) (rv-read (rv-reg #x1D8))) (rv-mul (rv-vol #x1C8) (rv-read (rv-reg #x1DC)))
-                 (rv-mul (rv-vol #x1CA) (rv-read (rv-reg #x1E8))) (rv-mul (rv-vol #x1CC) (rv-read (rv-reg #x1EC)))))
-          (ro (+ (rv-mul (rv-vol #x1C6) (rv-read (rv-reg #x1DA))) (rv-mul (rv-vol #x1C8) (rv-read (rv-reg #x1DE)))
-                 (rv-mul (rv-vol #x1CA) (rv-read (rv-reg #x1EA))) (rv-mul (rv-vol #x1CC) (rv-read (rv-reg #x1EE))))))
-      (declare (type s32 lo ro))
-      ;; the all-pass filters
-      (setq lo (- lo (rv-mul vapf1 (rv-read (- mlapf1 dapf1)))))
-      (rv-write mlapf1 lo)
-      (setq lo (+ (rv-mul lo vapf1) (rv-read (- mlapf1 dapf1))))
-      (setq ro (- ro (rv-mul vapf1 (rv-read (- mrapf1 dapf1)))))
-      (rv-write mrapf1 ro)
-      (setq ro (+ (rv-mul ro vapf1) (rv-read (- mrapf1 dapf1))))
-      (setq lo (- lo (rv-mul vapf2 (rv-read (- mlapf2 dapf2)))))
-      (rv-write mlapf2 lo)
-      (setq lo (+ (rv-mul lo vapf2) (rv-read (- mlapf2 dapf2))))
-      (setq ro (- ro (rv-mul vapf2 (rv-read (- mrapf2 dapf2)))))
-      (rv-write mrapf2 ro)
-      (setq ro (+ (rv-mul ro vapf2) (rv-read (- mrapf2 dapf2))))
-      (setq *rv-outl* (rv-mul (clamp16 lo) (rv-vol #x184)) *rv-outr* (rv-mul (clamp16 ro) (rv-vol #x186)))))
+  (spu-reverb-net (lin rin) rv-param rv-read rv-write *rv-outl* *rv-outr*)
   ;; "BufferAddress = MAX(ESA, (BufferAddress+2) AND 7FFFEh)"
   (setq *rv-cur* (max (logand (* 8 (sreg #x1A2)) #x7FFFE) (logand (+ *rv-cur* 2) #x7FFFE)))
   nil)
 
+;; the output: the mix at 44.1 kHz, the state's clock, to the ring's rate by the rule the host asks for (HOLD, as
+;; before the audio state, unless KIT_AUDIO_RESAMPLE says another)
+(defvar *spu-rs* (make-aud-rs) "44.1 kHz to the ring's rate")
+(declaim (type u8 *spu-out*))
+(defparameter *spu-out* 0)              ; 1: the output is open, 2: none
+
 (defun spu-out-frame (l r)
-  "a 48 kHz stereo frame to the platform's block"
+  "a 44.1 kHz stereo frame of the mix to the host's ring"
   (declare (type s32 l r))
-  (when (= *audio-on* 1)
-    (let ((ea (+ *spu-out-buf* (* 8 *spu-out-n*))))
-      (mem-write 32 ea (f32-bits (/ (float l 1.0) 32768.0)))
-      (mem-write 32 (+ ea 4) (f32-bits (/ (float r 1.0) 32768.0))))
-    (setq *spu-out-n* (+ *spu-out-n* 1))
-    (when (>= *spu-out-n* 256)
-      (host-audio-block 0 *spu-out-buf* 2 #x3F800000)
-      (host-audio-period *spu-periods*)
-      (setq *spu-periods* (+ *spu-periods* 1) *spu-out-n* 0)))
+  (when (= *spu-out* 0)
+    (setq *spu-out* (if (and (= *audio-on* 1) (= (aout-start 44100) 1)) 1 2))
+    (when (= *spu-out* 1) (aud-rs-set *spu-rs* 44100 (aout-rate) (aout-interp))))
+  (when (= *spu-out* 1)
+    (aud-rs-feed (*spu-rs* l r ol or)
+      (aout-frame ol or)))
   nil)
 
 (defun spu-sample ()
@@ -262,11 +238,7 @@
     (setq suml (+ suml *rv-outl*) sumr (+ sumr *rv-outr*))
     (let ((l (if (logbitp 14 attr) (clamp16 (ash (* (clamp16 suml) (spu-volume-level (sreg #x180))) -15)) 0))
           (r (if (logbitp 14 attr) (clamp16 (ash (* (clamp16 sumr) (spu-volume-level (sreg #x182))) -15)) 0)))
-      ;; 44.1 kHz to 48 kHz: a frame each time 48000 steps of 44100 pass (nearest)
-      (setq *spu-rs-acc* (+ *spu-rs-acc* 48000))
-      (loop while (>= *spu-rs-acc* 44100) do
-        (setq *spu-rs-acc* (- *spu-rs-acc* 44100))
-        (spu-out-frame l r))))
+      (spu-out-frame l r)))
   nil)
 
 (defun spu-event ()
@@ -445,7 +417,7 @@
                             (sext 8 (mem-read 8 (+ grp 16 u (* 4 i))))
                             (sext 4 (logand (ash (mem-read 8 (+ grp 16 (ash u -1) (* 4 i))) (if (logbitp 0 u) -4 0)) 15))))
                      (s (ash (* d (if bits8 256 4096)) (- shift)))
-                     (x (clamp16 (+ s (ash (+ (* p1 (adpcm-pos filter)) (* p2 (adpcm-neg filter)) 32) -6)))))
+                     (x (aud-adpcm-predict s p1 p2 filter)))
                 (declare (type s32 d s x))
                 (setq p2 p1 p1 x)
                 (if (and stereo (= ch 1))

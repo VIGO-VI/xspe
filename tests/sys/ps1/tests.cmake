@@ -14,6 +14,8 @@ if(XSPE_MACHINE STREQUAL "ps1")
     xspe_eval_test(ps1_dev ${ps1_lisp} ${ps1_t}/dev.lisp)
     # the SPU's voices through its ports: every sample of the two captured voices, hashed
     xspe_eval_test(ps1_spuvoice ${ps1_lisp} ${ps1_t}/spuvoice.lisp)
+    # the reverb as dev/spu's network on the audio state's stages, against the formula as spu.lisp spelled it before
+    xspe_eval_test(ps1_reverb ${ps1_lisp} ${ps1_t}/reverb.lisp)
     # the CPU's instruction fetches through the memory map: the scratchpad, a port, nothing
     xspe_eval_test(ps1_fetch ${ps1_lisp} ${ps1_t}/fetch.lisp)
     # the HLE BIOS's functions on hand-made calls: the memory card sector functions with and without a card
@@ -39,7 +41,7 @@ if(XSPE_MACHINE STREQUAL "ps1")
     xspe_eval_test(ps1_dmawait ${ps1_lisp} ${ps1_t}/dmawait.lisp)
 
     include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
-    xspe_test_input(XSPE_TEST_PS1_CUE FILEPATH "a PS1 disc's CUE sheet for the game runs gamerun_ps1_disc, gamerun_ps1_game and gamerun_ps1_game_raster (their hashes: Vib-Ribbon (Europe)'s frames)" gamerun_ps1_disc gamerun_ps1_game gamerun_ps1_game_raster)
+    xspe_test_input(XSPE_TEST_PS1_CUE FILEPATH "a PS1 disc's CUE sheet for the game runs gamerun_ps1_disc, gamerun_ps1_game, gamerun_ps1_game_raster and gamerun_ps1_audio_* (their hashes: Vib-Ribbon (Europe)'s frames and sound)" gamerun_ps1_disc gamerun_ps1_game gamerun_ps1_game_raster gamerun_ps1_audio_48k gamerun_ps1_audio_44k gamerun_ps1_audio_sinc)
     if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_PS1_CUE_GIVEN)
         add_custom_target(gamerun_ps1_disc
             COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DDISC=${XSPE_TEST_PS1_CUE}"
@@ -53,6 +55,18 @@ if(XSPE_MACHINE STREQUAL "ps1")
                 -DEXPECTED=${XSPE_GOLDEN_DIR}/ps1_game.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps1_game
                 -DFRAMES=3000 -DEVERY=250 -DPAD=${ps1_t}/game.pad ${xspe_golden_args} -P ${ps1_t}/boot.cmake
             DEPENDS ${XSPE_PREFIX} USES_TERMINAL VERBATIM)
+        # the same with its sound to a file through the audio state (src/core/audio.lisp): the reference host at
+        # 48 kHz by HOLD, at 44.1 kHz (the SPU's own frames, none resampled) and at 48 kHz by SINC; each stream's hash
+        foreach(a "48k;KIT_AUDIO_RATE=48000" "44k;KIT_AUDIO_RATE=44100" "sinc;KIT_AUDIO_RATE=48000|KIT_AUDIO_RESAMPLE=sinc")
+            list(GET a 0 n)
+            list(GET a 1 e)
+            add_custom_target(gamerun_ps1_audio_${n}
+                COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DDISC=${XSPE_TEST_PS1_CUE}"
+                    -DEXPECTED=${XSPE_GOLDEN_DIR}/ps1_audio_${n}.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ps1_audio_${n}
+                    -DFRAMES=3000 -DEVERY=250 -DPAD=${ps1_t}/game.pad "-DAUDIO=${e}" ${xspe_golden_args}
+                    -P ${ps1_t}/boot.cmake
+                DEPENDS ${XSPE_PREFIX} USES_TERMINAL VERBATIM)
+        endforeach()
         # the same with the GPU's primitives drawn on Vulkan too: the presenter's VRAM equal to the
         # reference's at every frame hashed (src/present/raster.lisp)
         add_custom_target(gamerun_ps1_game_raster

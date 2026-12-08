@@ -104,6 +104,7 @@
     (declare (type (signed-byte 32) r))
     (unless (= r 0) (return-from machine-boot r)))
   (sys.q35::fwcfg-items)
+  (sys.q35::acpi-items)
   (sys.q35::say-devices)
   (q35-reset)
   (setq *frames* 0 *next-frame* +frame-ticks+ *ticks* 0 *insns* 0)

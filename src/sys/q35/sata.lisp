@@ -20,6 +20,9 @@
 ;;;;                    drive index 2, so not with --hdc (QEMU refuses the
 ;;;;                    two as well). main.lisp gives it IMAGE too.
 ;;;;
+;;;; A command's DMA writes RAM directly, so the CPU's decode cache is told
+;;;; (MAP-CHANGED) after each write to a controller that ran commands.
+;;;;
 ;;;; A disk's image is never written: its writes go to a write overlay
 ;;;; (src/dev/blk) in the wide space, disk N's at (N + 1) x 256 GiB, and last
 ;;;; the run. The media are opened once, at the first reset; a reset keeps
@@ -86,9 +89,11 @@
              (dev-lane-value (dev.ahci:ahci-read ,var (logand off #xFFC)) off size)))
          (defun ,(f "MMIO-WRITE") (pa size v)
            (declare (type u64 pa) (type u32 size v))
-           (let ((off (wrap 32 (- pa (dev.ahci:ahci-abar ,var)))))
-             (declare (type u32 off))
-             (dev.ahci:ahci-write ,var (logand off #xFFC) (wrap 32 (ash v (dev-lane-shift off))) (dev-lane-mask off size)))
+           (let ((off (wrap 32 (- pa (dev.ahci:ahci-abar ,var)))) (n (dev.ahci:ahci-commands ,var)))
+             (declare (type u32 off) (type u64 n))
+             (dev.ahci:ahci-write ,var (logand off #xFFC) (wrap 32 (ash v (dev-lane-shift off))) (dev-lane-mask off size))
+             ;; commands ran (their DMA into RAM, at once): code the CPU decoded may be under it
+             (unless (= n (dev.ahci:ahci-commands ,var)) (map-changed)))
            nil)))))
 
 (define-q35-ahci sata 31 2 0)

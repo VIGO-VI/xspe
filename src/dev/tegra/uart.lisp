@@ -83,8 +83,11 @@
 ;;;; and OUT2 are CTS, DSR, RI and DCD). The TRM's MSR POR value F0h has RI
 ;;;; set, which 36.1.3's tie does not: the tie is taken *(unverified)*.
 ;;;;
-;;;; Not modelled, each refused once by name: the APB DMA's requests (FCR's
-;;;; DMA mode: the FIFOs still work by PIO), SIR (IrDA) coding, INVERT_TXD
+;;;; FCR's DMA mode gives the APB DMA its requests (apbdma.lisp; the board
+;;;; links them): TX while the TX FIFO has room, RX while the RX FIFO holds
+;;;; its trigger *(the exact levels unverified: the TRM's 36.1 says only that
+;;;; the FIFOs raise DMA requests)*; the FIFOs still work by PIO as well.
+;;;; Not modelled, each refused once by name: SIR (IrDA) coding, INVERT_TXD
 ;;;; and INVERT_RXD, autobaud (ASR never says VALID), a break (SET_B).
 
 (in-package :dev.tegra)
@@ -315,8 +318,7 @@
                  (setf (tuart-rxn u) 0 (tuart-rxr u) 0 (tuart-timeout u) 0))
                (when (or (logbitp 2 w) (/= was (ldb (byte 1 0) w)))
                  (setf (tuart-txn u) 0 (tuart-txr u) 0))
-               (when (logbitp 3 w)
-                 (dev-refuse u 0 "tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)")))))
+)))
           ((= off #x0C)
            (dev-store u off v mask)
            (when (logbitp 6 (tuart-r u off))
@@ -332,6 +334,16 @@
           (t (dev-store u off v mask))))
   (tuart-pump u)
   nil)
+
+(defun tuart-tx-dreq (u)
+  "the request to the APB DMA for TX: FCR's DMA mode and room in the TX FIFO"
+  (declare (type tegra-uart u))
+  (and (logbitp 3 (tuart-fcr u)) (< (tuart-txn u) (tuart-depth u))))
+
+(defun tuart-rx-dreq (u)
+  "the request to the APB DMA for RX: FCR's DMA mode and the RX FIFO at its trigger"
+  (declare (type tegra-uart u))
+  (and (logbitp 3 (tuart-fcr u)) (> (tuart-rxn u) 0) (>= (tuart-rxn u) (tuart-rx-trig u))))
 
 (defun tuart-reg-msr (u)
   "MSR without its read's side effect (for a test or a report)"

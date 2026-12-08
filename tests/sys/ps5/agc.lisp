@@ -5,7 +5,7 @@
 ;;;; cursor moved, then a buffer with no room; a made-up shader header (relative pointers, a pixel
 ;;;; shader's program address registers) made into a shader at a code address, and one of a version
 ;;;; it does not know; a frame's command buffer submitted, and the registers it started from; the
-;;;; interpolant mapping and the index size by the NIDs a game imports them by. Each line: the call and
+;;;; interpolant mapping, the index size and the primitive state by the NIDs a game imports them by. Each line: the call and
 ;;;; RAX, then what it wrote.
 
 (in-package :sys.orbis)
@@ -124,6 +124,19 @@
     ;; pixel shader, each input reads the parameter of its own number
     (let ((regs (+ m #x600)))
       (t-call "dbOlWdppb4o" hle/nid-75b3a559da696f8a regs 0 0)
-      (say 0 "  SPI_PS_INPUT_CNTL_0 1 31") (t-dwords regs 4) (t-dwords (+ regs (* 8 31)) 2)))
+      (say 0 "  SPI_PS_INPUT_CNTL_0 1 31") (t-dwords regs 4) (t-dwords (+ regs (* 8 31)) 2))
+    ;; the primitive state by KytyPS5's AgcCreatePrimState NID: a made-up GS whose specials say
+    ;; GE_CNTL #x25B = #x11, VGT_SHADER_STAGES_EN #x2D5 = #x80 (bit 5 clear: the output type from the
+    ;; primitive type), GE_USER_VGPR_EN #x262 = 0; a triangle list (4), then a line strip (3)
+    (let* ((gs (+ m #x800)) (sp (+ m #x880)) (cx (+ m #x900)) (uc (+ m #x920)))
+      (mem-write 64 (+ gs #x28) sp :le)
+      (mem-write 32 sp #x25B :le) (mem-write 32 (+ sp 4) #x11 :le)
+      (mem-write 32 (+ sp 8) #x2D5 :le) (mem-write 32 (+ sp 12) #x80 :le)
+      (mem-write 32 (+ sp #x20) #x29B :le) (mem-write 32 (+ sp #x24) 9 :le)
+      (mem-write 32 (+ sp #x28) #x262 :le) (mem-write 32 (+ sp #x2C) 0 :le)
+      (t-call "D9sr1xGUriE triangle list" hle/nid-0fdb2bd71194ae21 cx uc 0 gs 4)
+      (say 0 "  cx") (t-dwords cx 4) (say 0 "  uc") (t-dwords uc 6)
+      (t-call "D9sr1xGUriE line strip" hle/nid-0fdb2bd71194ae21 cx uc 0 gs 3)
+      (say 0 "  cx") (t-dwords cx 4)))
   nil)
 #-ctil (main)

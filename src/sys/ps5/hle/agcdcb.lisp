@@ -256,3 +256,39 @@
 ;; the NID a game imports it by: KytyPS5's libAgcDriver.cpp names dbOlWdppb4o AgcCreateInterpolantMapping2
 ;; [KYTYPS5]; the name above hashes to another NID, so which name is the export's is *unverified*
 (defhle "libSceAgc" "#dbOlWdppb4o" (regs gs ps) (agc-interpolant-mapping regs gs ps))
+
+;;; ---- primitive state ----------------------------------------------------------------------------
+
+;; KytyPS5's AgcCreatePrimState, NID D9sr1xGUriE [KYTYPS5] (its name's own NID not checked):
+;; (ShaderRegister cx[2], ShaderRegister uc[3], const Shader *hs, const Shader *gs, primitive type) -> 0.
+;; A Shader's specials at #x28 (agc.lisp): ge_cntl at 0, vgt_shader_stages_en at 8,
+;; vgt_gs_out_prim_type at #x20, ge_user_vgpr_en at #x28, each {offset, value}. cx: the GS's
+;; VGT_SHADER_STAGES_EN (with the HS's bits), then its VGT_GS_OUT_PRIM_TYPE when the stages' bit 5 is set,
+;; else the output type of the primitive type (points 0 for 1, lines 1 for 2, 3, 10, 11, 18, a 2D
+;; rectangle 3 for 7, a rectangle list 4 for 17, else triangles 2), or with an HS the HS's. uc: the GS's
+;; GE_CNTL, the HS's or the GS's GE_USER_VGPR_EN, VGT_PRIMITIVE_TYPE (#x242) the type. All *unverified*.
+(defun agc-reg-copy (dst src)
+  (declare (type u64 dst src))
+  (mem-write 32 dst (mem-read 32 src :le) :le)
+  (mem-write 32 (+ dst 4) (mem-read 32 (+ src 4) :le) :le)
+  nil)
+
+(defhle "libSceAgc" "#D9sr1xGUriE" (cx uc hs gs prim)
+  (unless (= gs 0)
+    (let ((gsp (mem-read 64 (+ gs #x28) :le)) (hsp (if (= hs 0) 0 (mem-read 64 (+ hs #x28) :le))))
+      (unless (= cx 0)
+        (agc-reg-copy cx (+ gsp 8))
+        (if (logbitp 5 (mem-read 32 (+ cx 4) :le))
+            (agc-reg-copy (+ cx 8) (+ gsp #x20))
+            (progn (mem-write 32 (+ cx 8) #x29B :le)
+                   (mem-write 32 (+ cx 12) (case (logand prim #xFFFFFFFF)
+                                             (1 0) ((2 3 10 11 18) 1) (7 3) (17 4) (otherwise 2)) :le)))
+        (unless (= hsp 0)
+          (mem-write 32 (+ cx 4) (logior (mem-read 32 (+ cx 4) :le) (mem-read 32 (+ hsp 12) :le)) :le)
+          (unless (logbitp 5 (mem-read 32 (+ cx 4) :le)) (agc-reg-copy (+ cx 8) (+ hsp #x20)))))
+      (unless (= uc 0)
+        (agc-reg-copy uc gsp)
+        (agc-reg-copy (+ uc 8) (+ (if (= hsp 0) gsp hsp) #x28))
+        (mem-write 32 (+ uc 16) #x242 :le)
+        (mem-write 32 (+ uc 20) prim :le))))
+  0)

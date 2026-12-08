@@ -1,0 +1,45 @@
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok HCI_Reset: Command Complete, 1 packet, 0C03h, Status 0
+ok Read_Local_Version_Information: HCI 8, revision 0 (no patch), LMP 8, company 15, subversion 2409h
+ok Read_BD_ADDR: 98:B6:E9:00:00:01, the least significant byte first
+ok Write BD_ADDR (FC01h)
+ok Read_BD_ADDR: the address written
+ok Read_Buffer_Size: ACL 1021 (3FDh), SCO 64, 8 ACL, 1 SCO
+ok Read_Local_Supported_Features: page 0 of the Switch's
+ok Write_Simple_Pairing_Mode 1, Write_LE_Host_Support 1 0
+ok Read_Local_Extended_Features page 1: the host's features as written (SSP, LE)
+ok page 3, beyond Max_Page_Number 2: Invalid HCI Command Parameters (12h)
+ok Read_Local_Supported_Commands: 64 octets after the status
+ok Supported_Commands: octets 0, 5, 14, 15
+ok Set_Event_Mask: Command Complete
+ok Write_Scan_Enable 3, Read_Scan_Enable
+ok Read_Page_Timeout: the default 2000h
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok Write_Local_Name "NX", padded with zeros to 248 bytes
+ok Read_Local_Name: 252 bytes of parameters (more than the FIFO: RTS paces them)
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok Download Minidriver (FC2Eh)
+ok Write RAM (FC4Ch): an address and 8 bytes
+ok Launch RAM (FC4Eh)
+ok the patch's 8 bytes counted, launched
+ok Read_Local_Version_Information: the patch's build, 92 (005Ch)
+ok Update UART Baud Rate (FC18h) to 3 000 000
+bt: command FCC2h (0 bytes) is not described: Unknown HCI Command
+ok an undescribed vendor command (FCC2h): Unknown HCI Command (01h)
+bt: command 0405h (13 bytes) is not described: Unknown HCI Command
+ok an undescribed command (Create_Connection, 0405h): Unknown HCI Command
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok HCI_Inquiry (GIAC, 1.28 s, no limit): Command Status 0
+ok before 1.28 s: nothing
+ok at 1.28 s: Inquiry_Complete, Status 0, no device found
+ok Inquiry_Cancel ends it: Command Complete, then no Inquiry_Complete
+ok nothing after
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+bt: the H4 stream lost its step (indicator 09h): Hardware_Error, waiting for HCI_Reset
+ok a packet indicator of 09h: Hardware_Error (10h), code 0
+ok the stream ignored until an HCI_Reset
+ok HCI_Reset puts it in step
+ok ACL data dropped (no connection), nothing answered
+ok held in reset: its RTS down, MSR CTS 0; the bytes wait in the UART
+ok released: CTS up, the waiting byte (an indicator) starts a packet; a Reset answers
+[exit 0]

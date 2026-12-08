@@ -1,0 +1,9 @@
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok IIR with nothing pending: 41
+ok the answer's first 4 bytes at the RX trigger: IIR 44h, the line up: 44
+ok the line: 01
+ok HCI_Reset: 7 bytes: 07
+ok 04 0E 04 01 03 0C 00: C0301040E04
+ok Read_Local_Version_Information: 15 bytes: 0F
+ok 04 0E 0C 01 01 10 00 08: 8001001010C0E04
+failures: 0

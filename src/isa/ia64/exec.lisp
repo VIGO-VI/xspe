@@ -148,7 +148,7 @@
   (setf (ia64-exc cpu) 0 (ia64-stop cpu) 0 (ia64-refused cpu) 0
         (ia64-ip cpu) ip (ia64-npc cpu) ip (ia64-ri cpu) 0
         (aref (ia64-fr cpu) 0) 0
-        (aref (ia64-fr cpu) 1) (logior (ash #xFFFF 64) (ash 1 63))
+        (aref (ia64-fr cpu) 1) +fr-one+
         (ia64-pr cpu) (logior (ia64-pr cpu) 1)
         (ia64-psr cpu) (dpb 3 (byte 2 32) (ia64-psr cpu))
         (aref (ia64-ar cpu) +ar-bsp+) (ia64-bsp cpu))

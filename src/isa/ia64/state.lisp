@@ -99,6 +99,9 @@
 (defisa ia64 :width 44 :endian :little :state ia64
   :doc "the Intel Itanium architecture (IA-64), application level: src/isa/ia64/README.md")
 
+(defconstant +natval+ (ash #x1FFFE 64) "NaTVal: sign 0, exponent 0x1FFFE, significand 0 ([ITANIUM] Vol. 1, 5.1.3)")
+(defconstant +fr-one+ (logior (ash #xFFFF 64) (ash 1 63)) "FR1: +1.0")
+
 (defconstant +stk-max+ 256 "the most physical stacked registers a model may have (the arrays' size)")
 (defconstant +alat-max+ 64 "the most ALAT entries a model may have")
 

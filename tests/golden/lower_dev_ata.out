@@ -157,13 +157,33 @@ ok track AAh: the lead-out alone, 000Ah: A01010014AA00
 ok table 487 format 1: 000Ah, sessions 1 to 1, track 1: A010100140100
 ok table 487: track 1 at LBA 0: 00
 ok table 477 track 2 (past the last): ILLEGAL REQUEST: 41540301
+ok [MMC5] 6.6 GET CONFIGURATION: Data Length 64, the current profile DVD-ROM (0010h): 4000000010
+ok 5.3.1 Profile List: persistent, current, 8 bytes; DVD-ROM, current: 30800100100
+ok table 88 CD-ROM, not current; 5.3.2 Core: version 2, persistent, current, 8 bytes: 8000000010B08
+ok table 89 Core: ATAPI (2), DBE: 201000000
+ok table 92 Morphing: version 1, OCEvent; table 94 Removable Medium: 2070402000000
+ok table 94: a tray, Eject, no prevent jumper, Lock: 303042D000000
+ok table 99 Random Readable: current, 2048-byte blocks: 10010800000800
+ok table 99: blocking 16; table 106 DVD Read: version 1, current: 100000001F0504
+ok table 268 RT 10b, feature 001Fh: the header and its descriptor alone: C00000010
+ok RT 01b from 0011h: DVD Read alone: 1F0504
+ok 6.7 GET EVENT STATUS NOTIFICATION, the media class: NoChg, media present: 6041000020000
+ok table 276 the operational change class only: NEA, the media class supported: 28010
+atapi: GET EVENT STATUS NOTIFICATION with Polled 0 (asynchronous) is refused, as an ATAPI drive refuses it (Morphing's ASYNC 0): INVALID FIELD IN CDB
+ok table 92 Polled 0 (ASYNC 0): ILLEGAL REQUEST: 41540301
+ok 6.22 READ DISC INFORMATION: 32 bytes, complete, one session of track 1: 200E0101010100
+ok table 376: no lead-in or lead-out address: 00
 ok 6.14 PREVENT: GOOD: 40000301
 ok 6.40 an eject while prevented: ILLEGAL REQUEST (MEDIUM REMOVAL PREVENTED): 41540301
 ok 6.40 allowed, the eject: GOOD: 40000301
+ok table 291 the tray open: Media Present, Door or Tray Open: 6041000030000
+ok READ DISC INFORMATION with the tray open: NOT READY: 41200301
 ok TEST UNIT READY, the tray open: NOT READY (20h): 41200301
 ok its sense: MEDIUM NOT PRESENT (3Ah), tray open (02h): 3A02
 ok INQUIRY with the tray open: data: 4802002401
 ok 6.40 the load: GOOD: 40000301
+ok table 290 after the load: NewMedia: 6041002020000
+ok reported once: NoChg: 6041000020000
 ok TEST UNIT READY: GOOD: 40000301
 atapi: START STOP UNIT with a power condition (2h) is refused: the drive's power states are not described (INVALID FIELD IN CDB)
 ok START STOP UNIT with a power condition: refused, INVALID FIELD IN CDB: 41540301

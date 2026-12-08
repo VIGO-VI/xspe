@@ -2702,7 +2702,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   resets and unit attentions (4.1.5, 4.1.6), the commands a DVD-ROM
   drive answers (clause 6: INQUIRY's data for ATAPI, READ (10) and (12),
   READ CAPACITY, READ TOC/PMA/ATIP's formats fabricated for a DVD, START
-  STOP UNIT, PREVENT ALLOW MEDIUM REMOVAL), the LBA to MSF translation
+  STOP UNIT, PREVENT ALLOW MEDIUM REMOVAL, GET CONFIGURATION with the
+  feature descriptors of 5.3, GET EVENT STATUS NOTIFICATION's media
+  class, READ DISC INFORMATION), the LBA to MSF translation
   (table 641), the sense codes (annex F) (src/dev/ata/atapi.lisp).
 - **[FBSDATA]** FreeBSD 16.0-CURRENT (main-n290673-9d48e88e0236),
   `/usr/include/sys/ata.h` (SHA-256

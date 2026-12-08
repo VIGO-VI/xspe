@@ -46,11 +46,28 @@
 ;;;;   (12) (2048-byte blocks, LOGICAL BLOCK ADDRESS OUT OF RANGE past the
 ;;;;   disc), SEEK (10), READ TOC/PMA/ATIP formats 0 and 1 as [MMC5] tables
 ;;;;   482 and 487 fabricate them for a DVD-ROM (LBA, or MSF by table 641,
-;;;;   at most 00:FF:3B:4A). With no disc, or the tray open, the commands
-;;;;   that read the disc answer NOT READY, MEDIUM NOT PRESENT (3Ah, ASCQ 01h
-;;;;   tray closed, 02h open). Any other packet (MODE SENSE, GET
-;;;;   CONFIGURATION, READ DISC STRUCTURE, ...) is not described: ILLEGAL
-;;;;   REQUEST, INVALID COMMAND OPERATION CODE, said once with its code.
+;;;;   at most 00:FF:3B:4A), READ DISC INFORMATION's standard disc
+;;;;   information (6.22, table 376: one complete session of one track, no
+;;;;   OPC table, the lead-in and lead-out addresses 0 as for a DVD-ROM).
+;;;;   With no disc, or the tray open, the commands that read the disc
+;;;;   answer NOT READY, MEDIUM NOT PRESENT (3Ah, ASCQ 01h tray closed, 02h
+;;;;   open).
+;;;; - GET CONFIGURATION (6.6): the Feature Header (the current profile
+;;;;   DVD-ROM, 0010h, with a disc, else 0) and, by RT and the starting
+;;;;   feature number, the descriptors of 5.3: Profile List (DVD-ROM, then
+;;;;   CD-ROM, table 88), Core (ATAPI, DBE, version 2), Morphing (OCEvent,
+;;;;   version 1), Removable Medium (a tray, Eject, Lock, no prevent
+;;;;   jumper), Random Readable (2048-byte blocks, blocking 16) and DVD Read
+;;;;   (version 1), the last two current with a disc.
+;;;; - GET EVENT STATUS NOTIFICATION (6.7), polled only (Morphing's ASYNC
+;;;;   0, as an ATAPI drive's): the media class (4, the one supported) with
+;;;;   its event (NewMedia after a disc is loaded, reported once, else
+;;;;   NoChg), the Media Present and Tray Open bits (table 291); a request
+;;;;   with no class supported, NEA. Polled 0 is INVALID FIELD IN CDB, said
+;;;;   once.
+;;;; - Any other packet (MODE SENSE, READ DISC STRUCTURE, ...) is not
+;;;;   described: ILLEGAL REQUEST, INVALID COMMAND OPERATION CODE, said once
+;;;;   with its code.
 
 (in-package :dev.ata)
 
@@ -179,6 +196,88 @@
           (t (packet-check c d +sk-illegal+ #x24 0))))                    ; INVALID FIELD IN CDB
   nil)
 
+(defun read-disc-info (c d)
+  "READ DISC INFORMATION ([MMC5] 6.22): data type 000b, the standard disc information of table 376"
+  (declare (type ata c) (type atad d))
+  (if (/= (logand (cdb d 1) 7) 0)
+      (packet-check c d +sk-illegal+ #x24 0)                             ; INVALID FIELD IN CDB (6.22.2.1)
+      (progn (buf-clear d 34)
+             (buf-put d 1 32)                                             ; Disc Information Length
+             (buf-put d 2 #x0E)                                           ; last session complete, disc complete
+             (buf-put d 3 1) (buf-put d 4 1) (buf-put d 5 1) (buf-put d 6 1)
+             (packet-in c d (min (cdb16 d 7) 34) 0)))
+  nil)
+
+(defun feature (d at code flags len)
+  "a feature descriptor's header at byte AT ([MMC5] table 84): CODE, FLAGS (version, persistent, current), LEN -> the
+   byte after it"
+  (declare (type atad d) (type u32 at code flags len))
+  (buf-put d at (ash code -8)) (buf-put d (+ at 1) (logand code #xFF))
+  (buf-put d (+ at 2) flags) (buf-put d (+ at 3) len)
+  (+ at 4))
+
+(defun feature-p (rt start code cur)
+  "the feature CODE (current CUR) goes in GET CONFIGURATION's answer for RT and the starting number START"
+  (declare (type u32 rt start code cur))
+  (if (= rt 2) (= code start) (and (>= code start) (or (= rt 0) (= cur 1)))))
+
+(defun get-configuration (c d)
+  "GET CONFIGURATION ([MMC5] 6.6): the Feature Header and the descriptors RT and the starting feature number ask for"
+  (declare (type ata c) (type atad d))
+  (let ((rt (logand (cdb d 1) 3)) (start (cdb16 d 2)) (disc (if (disc-p d) 1 0)) (at 8))
+    (declare (type u32 rt start disc at))
+    (if (= rt 3)
+        (packet-check c d +sk-illegal+ #x24 0)
+        (progn
+          (buf-clear d 64)
+          (when (= disc 1) (buf-put d 7 #x10))                            ; the current profile: DVD-ROM
+          (when (feature-p rt start 0 1)                                  ; Profile List (5.3.1)
+            (setq at (feature d at 0 3 8))
+            (buf-put d (+ at 1) #x10) (buf-put d (+ at 2) disc)           ; DVD-ROM
+            (buf-put d (+ at 5) #x08)                                     ; CD-ROM
+            (setq at (+ at 8)))
+          (when (feature-p rt start 1 1)                                  ; Core (5.3.2): ATAPI, DBE
+            (setq at (feature d at 1 #x0B 8))
+            (buf-put d (+ at 3) 2) (buf-put d (+ at 4) 1)
+            (setq at (+ at 8)))
+          (when (feature-p rt start 2 1)                                  ; Morphing: OCEvent, not ASYNC
+            (setq at (feature d at 2 #x07 4))
+            (buf-put d at 2)
+            (setq at (+ at 4)))
+          (when (feature-p rt start 3 1)                                  ; Removable Medium: a tray, Eject,
+            (setq at (feature d at 3 3 4))                                ; no prevent jumper, Lock
+            (buf-put d at #x2D)
+            (setq at (+ at 4)))
+          (when (feature-p rt start #x10 disc)                            ; Random Readable
+            (setq at (feature d at #x10 disc 8))
+            (buf-put32be d at 2048) (buf-put d (+ at 5) 16)
+            (setq at (+ at 8)))
+          (when (feature-p rt start #x1F disc)                            ; DVD Read, version 1
+            (setq at (feature d at #x1F (logior 4 disc) 4))
+            (setq at (+ at 4)))
+          (buf-put32be d 0 (- at 4))                                      ; Data Length: the bytes after it
+          (packet-in c d (min (cdb16 d 7) at) 0))))
+  nil)
+
+(defun event-status (c d)
+  "GET EVENT STATUS NOTIFICATION ([MMC5] 6.7), polled: the media class's event (tables 289-291), else NEA"
+  (declare (type ata c) (type atad d))
+  (cond ((not (logbitp 0 (cdb d 1)))
+         (dev-refuse c +rf-gesn-async+ "atapi: GET EVENT STATUS NOTIFICATION with Polled 0 (asynchronous) is refused,"
+                     " as an ATAPI drive refuses it (Morphing's ASYNC 0): INVALID FIELD IN CDB")
+         (packet-check c d +sk-illegal+ #x24 0))
+        ((logbitp 4 (cdb d 4))
+         (buf-clear d 8)
+         (buf-put d 1 6) (buf-put d 2 4) (buf-put d 3 #x10)
+         (buf-put d 4 (ad-mev d))
+         (buf-put d 5 (logior (if (blk-present-p (ad-med d)) 2 0) (ad-tray d)))
+         (setf (ad-mev d) 0)
+         (packet-in c d (min (cdb16 d 7) 8) 0))
+        (t (buf-clear d 4)
+           (buf-put d 1 2) (buf-put d 2 #x80) (buf-put d 3 #x10)          ; NEA, the classes supported
+           (packet-in c d (min (cdb16 d 7) 4) 0)))
+  nil)
+
 (defun read-blocks (c d lba n)
   "READ (10), READ (12): N blocks of 2048 bytes from LBA ([MMC5] 6.15, 6.16)"
   (declare (type ata c) (type atad d) (type u64 lba n))
@@ -198,7 +297,7 @@
                        "h) is refused: the drive's power states are not described (INVALID FIELD IN CDB)")
            (packet-check c d +sk-illegal+ #x24 0))
           ((not (logbitp 1 v)) (packet-good c d))                         ; Start alone: the drive reads at once
-          ((logbitp 0 v) (setf (ad-tray d) 0) (packet-good c d))          ; load: the tray closes
+          ((logbitp 0 v) (setf (ad-tray d) 0 (ad-mev d) 2) (packet-good c d))  ; load: the tray closes
           ((= (ad-prevent d) 1) (packet-check c d +sk-illegal+ #x53 2))   ; MEDIUM REMOVAL PREVENTED
           (t (setf (ad-tray d) 1) (packet-good c d))))
   nil)
@@ -236,7 +335,7 @@
     (unless (= op 3) (setf (ad-sense d) 0 (ad-asc d) 0 (ad-ascq d) 0))
     (cond ((and (/= (ad-ua d) 0) (/= op #x12) (/= op 3) (/= op #x46) (/= op #x4A))
            (let ((ua (ad-ua d))) (setf (ad-ua d) 0) (packet-check c d +sk-unit-attention+ ua 0)))
-          ((and (not (disc-p d)) (= (one-of op #x00 #x25 #x28 #xA8 #x2B #x43) 1)) (not-ready c d))
+          ((and (not (disc-p d)) (= (one-of op #x00 #x25 #x28 #xA8 #x2B #x43 #x51) 1)) (not-ready c d))
           (t
            (case op
              (#x00 (packet-good c d))                                     ; TEST UNIT READY
@@ -253,6 +352,9 @@
                        (packet-check c d +sk-illegal+ #x21 0)
                        (packet-good c d)))
              (#x43 (read-toc c d))
+             (#x46 (get-configuration c d))
+             (#x4A (event-status c d))
+             (#x51 (read-disc-info c d))
              (t (setf (ata-unknown c) (+ (ata-unknown c) 1))
                 (dev-refuse c +rf-packet-cmd+ "atapi: the packet command " (hex op 2) "h is not described: ILLEGAL"
                             " REQUEST, INVALID COMMAND OPERATION CODE; later ones counted")

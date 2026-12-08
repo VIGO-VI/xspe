@@ -18,7 +18,8 @@
 ;;;;    disk, CHS, a command or a write with DRQ set, nIEN, the power modes;
 ;;;;  - the drive: PACKET by PIO (DRQ blocks of the byte count limit, an
 ;;;;    odd last one) and by DMA, its sense data and unit attentions, READ
-;;;;    (10), READ (12), READ CAPACITY, READ TOC, the tray, DEVICE RESET
+;;;;    (10), READ (12), READ CAPACITY, READ TOC, GET CONFIGURATION, GET EVENT
+;;;;    STATUS NOTIFICATION, READ DISC INFORMATION, the tray, DEVICE RESET
 ;;;;    ([ATA6] 8.23, 9.8, [MMC5]);
 ;;;;  - Device 0 answering for an absent Device 1, a channel with no device
 ;;;;    (9.16.1).
@@ -550,6 +551,37 @@
   (chk "table 487: track 1 at LBA 0" (be (+ +scratch+ 8) 4) 0)
   (pkt c 0 #x100 #x43 0 0 0 0 0 2 0 #xFF 0)
   (chk "table 477 track 2 (past the last): ILLEGAL REQUEST" (ending c) #x41540301)
+  ;; GET CONFIGURATION, GET EVENT STATUS NOTIFICATION, READ DISC INFORMATION
+  (pkt c 0 #x100 #x46 0 0 0 0 0 0 0 #xFF 0)
+  (r c 7) (pio-in c +scratch+ 34) (r c 7)
+  (chk "[MMC5] 6.6 GET CONFIGURATION: Data Length 64, the current profile DVD-ROM (0010h)" (be +scratch+ 8)
+       #x0000004000000010)
+  (chk "5.3.1 Profile List: persistent, current, 8 bytes; DVD-ROM, current" (be (+ +scratch+ 8) 8) #x0000030800100100)
+  (chk "table 88 CD-ROM, not current; 5.3.2 Core: version 2, persistent, current, 8 bytes" (be (+ +scratch+ 16) 8)
+       #x0008000000010B08)
+  (chk "table 89 Core: ATAPI (2), DBE" (be (+ +scratch+ 24) 8) #x0000000201000000)
+  (chk "table 92 Morphing: version 1, OCEvent; table 94 Removable Medium" (be (+ +scratch+ 32) 8) #x0002070402000000)
+  (chk "table 94: a tray, Eject, no prevent jumper, Lock" (be (+ +scratch+ 40) 8) #x000303042D000000)
+  (chk "table 99 Random Readable: current, 2048-byte blocks" (be (+ +scratch+ 48) 8) #x0010010800000800)
+  (chk "table 99: blocking 16; table 106 DVD Read: version 1, current" (be (+ +scratch+ 56) 8) #x00100000001F0504)
+  (pkt c 0 #x100 #x46 2 0 #x1F 0 0 0 0 #xFF 0)
+  (r c 7) (pio-in c +scratch+ 8) (r c 7)
+  (chk "table 268 RT 10b, feature 001Fh: the header and its descriptor alone" (be +scratch+ 8) #x0000000C00000010)
+  (pkt c 0 #x100 #x46 1 0 #x11 0 0 0 0 #xFF 0)
+  (r c 7) (pio-in c +scratch+ 8) (r c 7)
+  (chk "RT 01b from 0011h: DVD Read alone" (be (+ +scratch+ 8) 4) #x001F0504)
+  (pkt c 0 #x100 #x4A 1 0 0 #x10 0 0 0 8 0)
+  (r c 7) (pio-in c +scratch+ 4) (r c 7)
+  (chk "6.7 GET EVENT STATUS NOTIFICATION, the media class: NoChg, media present" (be +scratch+ 8) #x0006041000020000)
+  (pkt c 0 #x100 #x4A 1 0 0 #x02 0 0 0 8 0)
+  (r c 7) (pio-in c +scratch+ 2) (r c 7)
+  (chk "table 276 the operational change class only: NEA, the media class supported" (be +scratch+ 4) #x00028010)
+  (pkt c 0 #x100 #x4A 0 0 0 #x10 0 0 0 8 0)
+  (chk "table 92 Polled 0 (ASYNC 0): ILLEGAL REQUEST" (ending c) #x41540301)
+  (pkt c 0 #x100 #x51 0 0 0 0 0 0 0 34 0)
+  (r c 7) (pio-in c +scratch+ 17) (r c 7)
+  (chk "6.22 READ DISC INFORMATION: 32 bytes, complete, one session of track 1" (be +scratch+ 8) #x00200E0101010100)
+  (chk "table 376: no lead-in or lead-out address" (be (+ +scratch+ 16) 8) 0)
   ;; the tray
   (pkt c 0 #x100 #x1E 0 0 0 1 0 0 0 0 0)
   (chk "6.14 PREVENT: GOOD" (ending c) #x40000301)
@@ -558,6 +590,11 @@
   (pkt c 0 #x100 #x1E 0 0 0 0 0 0 0 0 0) (r c 7)
   (pkt c 0 #x100 #x1B 0 0 0 2 0 0 0 0 0)
   (chk "6.40 allowed, the eject: GOOD" (ending c) #x40000301)
+  (pkt c 0 #x100 #x4A 1 0 0 #x10 0 0 0 8 0)
+  (r c 7) (pio-in c +scratch+ 4) (r c 7)
+  (chk "table 291 the tray open: Media Present, Door or Tray Open" (be +scratch+ 8) #x0006041000030000)
+  (pkt c 0 #x100 #x51 0 0 0 0 0 0 0 34 0)
+  (chk "READ DISC INFORMATION with the tray open: NOT READY" (ending c) #x41200301)
   (pkt c 0 #x100 0 0 0 0 0 0 0 0 0 0)
   (chk "TEST UNIT READY, the tray open: NOT READY (20h)" (ending c) #x41200301)
   (pkt c 0 #x100 3 0 0 0 18 0 0 0 0 0)
@@ -569,6 +606,12 @@
   (pio-in c +scratch+ 18) (r c 7)
   (pkt c 0 #x100 #x1B 0 0 0 3 0 0 0 0 0)
   (chk "6.40 the load: GOOD" (ending c) #x40000301)
+  (pkt c 0 #x100 #x4A 1 0 0 #x10 0 0 0 8 0)
+  (r c 7) (pio-in c +scratch+ 4) (r c 7)
+  (chk "table 290 after the load: NewMedia" (be +scratch+ 8) #x0006041002020000)
+  (pkt c 0 #x100 #x4A 1 0 0 #x10 0 0 0 8 0)
+  (r c 7) (pio-in c +scratch+ 4) (r c 7)
+  (chk "reported once: NoChg" (be +scratch+ 8) #x0006041000020000)
   (pkt c 0 #x100 0 0 0 0 0 0 0 0 0 0)
   (chk "TEST UNIT READY: GOOD" (ending c) #x40000301)
   (pkt c 0 #x100 #x1B 0 0 0 #x20 0 0 0 0 0)

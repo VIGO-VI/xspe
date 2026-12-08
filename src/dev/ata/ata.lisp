@@ -155,6 +155,7 @@
 (defconstant +rf-data-write+ 16)
 (defconstant +rf-features+ 17)
 (defconstant +rf-big-overlay+ 18)
+(defconstant +rf-gesn-async+ 19)
 
 (defstruct (atad (:conc-name ad-))
   (kind 0 :type u32)                       ; +ata-none+, +ata-disk+, +ata-drive+
@@ -197,7 +198,8 @@
   (sense 0 :type u32) (asc 0 :type u32) (ascq 0 :type u32)
   (ua 0 :type u32)                         ; a unit attention's ASC pending, 0 none
   (prevent 0 :type u32)                    ; 1: medium removal prevented
-  (tray 0 :type u32))                      ; 1: the tray open
+  (tray 0 :type u32)                       ; 1: the tray open
+  (mev 0 :type u32))                       ; the media event GET EVENT STATUS NOTIFICATION reports next, 0 none
 
 (defstruct (ata (:include dev) (:conc-name ata-))
   (d0 (make-atad) :type atad)
@@ -359,7 +361,7 @@
   (let* ((d (dv c u)) (was (ad-kind d)) (ok (media-open d path len 2048)))
     (declare (type u32 was ok))
     (if (= was +ata-drive+)
-        (when (= ok 1) (setf (ad-ua d) #x28 (ad-tray d) 0))
+        (when (= ok 1) (setf (ad-ua d) #x28 (ad-tray d) 0 (ad-mev d) 2))
         (power-on d u +ata-drive+))
     (irq-update c)
     (if (or (= ok 1) (= len 0)) 1 0)))

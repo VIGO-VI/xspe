@@ -5,7 +5,9 @@
 ;;;; length and checksum, one after another, to stdout. A FILE whose form is (acpi-tables ...) is a set
 ;;;; (src/lib/acpi/loader.lisp): stdout gets its etc/acpi/tables, or with --file its etc/acpi/rsdp or its
 ;;;; etc/table-loader. With --file SIG, only the first table of that signature (as the set has it: its pointers
-;;;; are offsets in etc/acpi/tables). What is wrong is said on stderr, and nothing is written (exit status 1).
+;;;; are offsets in etc/acpi/tables). The ACPI options of every machine (src/lib/acpi/option.lisp: --acpi-oem-id,
+;;;; --acpi-oem-table-id, --acpi-oem-revision, --acpi-creator-id, --acpi-creator-revision, and for a set
+;;;; --acpi-tables FILE or --acpi-merge FILE) are taken too. What is wrong is said on stderr, and nothing is written (exit status 1).
 
 (in-package :lib.acpi)
 
@@ -15,17 +17,24 @@
   (let ((which 0) (ea 0) (len 0) (i 0) (named 0) (want 0))
     (declare (type u8 which) (type u32 ea len i named want))
     (loop while (arg-get i) do
-      (cond ((arg= "--file")
-             (setq i (+ i 1))
-             (arg-get i)
-             (cond ((arg= "tables") (setq which 0)) ((arg= "rsdp") (setq which 1)) ((arg= "loader") (setq which 2))
-                   ((= *arg-len* 4) (setq which 3 want (le-read *arg-buf* 4)))
-                   (t (host-write-string "acpiasm: --file takes tables, rsdp, loader or a signature") (host-newline)
-                      (setq which 9))))
-            (t (setq named 1 ea (acpi-load-file *arg-buf* *arg-len*) len *file-size*)))
-      (setq i (+ i 1)))
+      (let ((used (arg-acpi-option i)))
+        (declare (type s32 used))
+        (cond ((< used 0) (setq which 9 i (+ i 1)))
+              ((> used 0) (setq i (+ i 2)))
+              (t
+               (arg-get i)
+               (cond ((arg= "--file")
+                      (setq i (+ i 1))
+                      (arg-get i)
+                      (cond ((arg= "tables") (setq which 0)) ((arg= "rsdp") (setq which 1))
+                            ((arg= "loader") (setq which 2))
+                            ((= *arg-len* 4) (setq which 3 want (le-read *arg-buf* 4)))
+                            (t (host-write-string "acpiasm: --file takes tables, rsdp, loader or a signature")
+                               (host-newline) (setq which 9))))
+                     (t (setq named 1 ea (acpi-load-file *arg-buf* *arg-len*) len *file-size*)))
+               (setq i (+ i 1))))))
     (cond ((= named 0)
-           (host-write-string "usage: acpiasm FILE [--file tables|rsdp|loader|SIG] > OUT") (host-newline) 2)
+           (host-write-string "usage: acpiasm FILE [--file tables|rsdp|loader|SIG] [--acpi-... OPTION] > OUT") (host-newline) 2)
           ((or (= ea 0) (= which 9)) 1)
           (t
            (let* ((pool (stage-alloc (+ len 1))) (top (sx-read ea len pool)) (out (stage-alloc #x1000000)))

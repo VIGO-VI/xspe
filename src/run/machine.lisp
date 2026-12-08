@@ -203,19 +203,41 @@
                                          (format nil "~A (QEMU's shorthand for ~A) names nothing this machine has~A"
                                                  name what said)))))))
 
+;;; ---- the ACPI options ---------------------------------------------------------------------------------
+;;; Every machine with ACPI tables (src/lib/acpi, XSPE_ACPI) takes the same options: it names (:acpi) among its
+;;; options and gets them all, their variables src/lib/acpi/option.lisp's, which FORM-SET reads. A real board's
+;;; firmware is emulated by its header fields and its dumped tables.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *acpi-options*
+    '((:path "--acpi-oem-id" "*OPT-ACPI-OEM-ID*" "ID" "the OEM ID of every ACPI table and of the RSDP, up to 6 characters (default XSPE)")
+      (:path "--acpi-oem-table-id" "*OPT-ACPI-OEM-TABLE-ID*" "ID" "the OEM Table ID of every ACPI table, up to 8 characters (default XSPE and the table's signature)")
+      (:number "--acpi-oem-revision" "*OPT-ACPI-OEM-REVISION*" "N" "the OEM Revision of every ACPI table (default 1)" :range (0 #xFFFFFFFF))
+      (:path "--acpi-creator-id" "*OPT-ACPI-CREATOR-ID*" "ID" "the Creator ID of every ACPI table, up to 4 characters (default XSPE)")
+      (:number "--acpi-creator-revision" "*OPT-ACPI-CREATOR-REVISION*" "N" "the Creator Revision of every ACPI table (default 1)" :range (0 #xFFFFFFFF))
+      (:path "--acpi-tables" "*OPT-ACPI-TABLES*" "FILE" "dumped ACPI tables (binary, acpidump's text or a RAM image) served in place of the machine's, their pointers and checksums made again")
+      (:path "--acpi-merge" "*OPT-ACPI-MERGE*" "FILE" "dumped ACPI tables over the machine's: each in place of the machine's of its signature, an SSDT added"))
+    "the ACPI options: (KIND NAME VARIABLE-IN-LIB.ACPI META WHAT ...)")
+  (defun acpi-options ()
+    "the ACPI options as cli.lisp's forms, their variables LIB.ACPI's (a machine that names (:acpi) loads it)"
+    (let ((p (or (find-package :lib.acpi)
+                 (error "(:acpi) among a machine's options: the machine loads src/lib/acpi (XSPE_ACPI) before src/run"))))
+      (loop for (kind name var . rest) in *acpi-options*
+            collect (list* kind name (or (find-symbol var p) (error "lib.acpi has no ~A" var)) rest)))))
+
 ;; (define-machine-options "what IMAGE is" option...): the command line, the
 ;; image, the shared options then the machine's (cli.lisp's forms; its :env
 ;; forms are its settings with no option; its :shorthand forms the shorthands it
 ;; takes, above): PARSE-ARGS and USAGE
 (defmacro define-machine-options (image &rest options)
   "(:video-aspect (W...) \"what\") among OPTIONS: the shared --video-aspect (KIT_VIDEO_ASPECT) takes the machine's
-   words W, the first its default, into *OPT-VIDEO-ASPECT*"
-  (let* ((options (mapcar (lambda (o)
-                            (if (eq (first o) :video-aspect)
-                                (list :word "--video-aspect" '*opt-video-aspect* "ASPECT" (third o) (second o)
-                                      :setting "VIDEO_ASPECT")
-                                (shorthand-of o)))
-                          options))
+   words W, the first its default, into *OPT-VIDEO-ASPECT*; (:acpi): the ACPI options (above)"
+  (let* ((options (loop for o in options
+                        append (cond ((eq (first o) :video-aspect)
+                                      (list (list :word "--video-aspect" '*opt-video-aspect* "ASPECT" (third o) (second o)
+                                                  :setting "VIDEO_ASPECT")))
+                                     ((eq (first o) :acpi) (acpi-options))
+                                     (t (list (shorthand-of o))))))
          (own (remove :env options :key #'first))
          (settings (remove :env options :key #'first :test-not #'eq)))
     `(define-options parse-args usage

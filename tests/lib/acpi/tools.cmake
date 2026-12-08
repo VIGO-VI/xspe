@@ -45,6 +45,43 @@ foreach(s ${sigs})
     same(${s}.dat ${s}.again)
 endforeach()
 
+# the command line's header fields (src/lib/acpi/option.lisp) in every table and the RSDP
+run(o.tables ${ASM} ${SRC}/q35set.lsp --acpi-oem-id DELL --acpi-oem-table-id CBX3 --acpi-oem-revision 0x1072009
+    --acpi-creator-id AMI --acpi-creator-revision 0x10013)
+run(o.rsdp ${ASM} ${SRC}/q35set.lsp --acpi-oem-id DELL --file rsdp)
+run(- ${CHK} --set o.tables o.rsdp)
+if(NOT out MATCHES "9 tables, 0 problems")
+    message(FATAL_ERROR "acpichk of the set with header options:\n${out}")
+endif()
+run(- ${DIS} --set o.tables o.rsdp)
+string(REGEX MATCHALL ":oem \"DELL  \" :oem-table \"CBX3    \" :oem-rev #x1072009 :creator \"AMI \" :creator-rev #x10013" h "${out}")
+list(LENGTH h nh)
+# six forms, and the DSDT's DefinitionBlock (the FACS has no header)
+if(NOT nh EQUAL 6 OR NOT out MATCHES ":oem-id \"DELL  \"" OR NOT out MATCHES "DefinitionBlock \\(\"\", \"DSDT\", 1, \"DELL  \", \"CBX3    \", 0x01072009\\)")
+    message(FATAL_ERROR "the header options are in ${nh} forms of 6, or not in the DSDT:\n${out}")
+endif()
+# a dumped set (dumpset.lsp: a DSDT, an SSDT, a MADT, an XSDT) merged over the machine's and in its place
+run(dump.bin ${ASM} ${SRC}/dumpset.lsp)
+foreach(m merge tables)
+    foreach(f tables rsdp)
+        run(${m}.${f} ${ASM} ${SRC}/q35set.lsp --acpi-${m} dump.bin --file ${f})
+    endforeach()
+    run(- ${CHK} --set ${m}.tables ${m}.rsdp)
+    set(c_${m} "${out}")
+    run(- ${DIS} --set ${m}.tables ${m}.rsdp)
+    set(d_${m} "${out}")
+endforeach()
+# merged: the machine's FACS, FADT, HPET, MCFG, WAET, its RSDT made again, the dump's DSDT and MADT in place of the
+# machine's, its SSDT added, an XSDT (the dump has one): 11 tables with the RSDP, the RSDP of revision 2
+if(NOT c_merge MATCHES "11 tables, 0 problems" OR NOT d_merge MATCHES "\"DSDT\", 2, \"BOARD\", \"BOARD-01\""
+   OR NOT d_merge MATCHES ":revision #x2" OR NOT d_merge MATCHES "\\(local-apic :processor-uid #x1 :apic-id #x2")
+    message(FATAL_ERROR "the merged set:\n${c_merge}\n${d_merge}")
+endif()
+# in place: the dump's tables alone (no FADT: the DSDT is no one's, not found), an XSDT with the SSDT and the MADT
+if(NOT c_tables MATCHES "4 tables, 0 problems" OR NOT d_tables MATCHES "\\(xsdt :rev 1 :oem \"BOARD\"" OR d_tables MATCHES "\\(hpet")
+    message(FATAL_ERROR "the dumped set in place of the machine's:\n${c_tables}\n${d_tables}")
+endif()
+
 if(NOT IASL)
     message(STATUS "iasl was not found: the ACPICA checks are skipped")
     cmake_language(EXIT 77)

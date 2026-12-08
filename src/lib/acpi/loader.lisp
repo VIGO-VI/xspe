@@ -33,6 +33,9 @@
 (defparameter *set-loader-size* 0)
 (defparameter *ld-pos* 0)
 (defparameter *ld-end* 0)
+(declaim (type u32 *set-tn* *set-rn*))
+(defparameter *set-tn* 0 "the name etc/acpi/tables in the staging area")
+(defparameter *set-rn* 0 "the name etc/acpi/rsdp")
 
 (defconstant +loader-entry+ 128)
 (defconstant +loader-name+ 56)
@@ -174,7 +177,7 @@
          (tn (stage-name "etc/acpi/tables")) (rn (stage-name "etc/acpi/rsdp")) (rsdp-form 0) (rsdt-form 0)
          (xsdt-form 0))
     (declare (type u32 sx blob rsdp ld tn rn rsdp-form rsdt-form xsdt-form))
-    (setq *form-bad* 0 *st-count* 0 *fx-count* 0 *set-active* 1)
+    (setq *form-bad* 0 *st-count* 0 *fx-count* 0 *set-active* 1 *set-tn* tn *set-rn* rn)
     (cond ((or (= blob 0) (= rsdp 0) (= ld 0) (= rn 0))
            (host-write-string "acpi: the staging area is full") (host-newline) (setq *form-bad* 1))
           ((not (sx-sym= (sx-head sx) "ACPI-TABLES")) (sx-fail sx "(acpi-tables ...) was expected"))
@@ -204,7 +207,8 @@
                       (le-write (+ rsdp 9) 6 (sig "XSPE  "))
                       (mem-write 8 (+ rsdp 15) (if (= xsdt-form 0) 0 2))
                       (le-write rsdp 8 (sig "RSD PTR "))
-                      (unless (= xsdt-form 0) (le-write (+ rsdp 20) 4 36))))
+                      (unless (= xsdt-form 0) (le-write (+ rsdp 20) 4 36))
+                      (acpi-rsdp-options rsdp)))
            (setq *set-rsdp-size* (- *ao-pos* rsdp))
            (when (and (/= rsdt-form 0) (= (le-read (+ rsdp 16) 4) 0)) (set-fix-sig (+ rsdp 16) 4 (sig "RSDT")))
            (when (and (/= xsdt-form 0) (= *set-rsdp-size* 36) (= (le-read (+ rsdp 24) 8) 0))
@@ -212,7 +216,8 @@
            (when (= *ao-full* 1) (host-write-string "acpi: the tables do not fit") (host-newline) (setq *form-bad* 1))
            (when (= *form-bad* 0) (set-link tn rn ld))))
     (setq *set-active* 0)
-    (if (= *form-bad* 0) 0 -1)))
+    ;; a dumped set the command line names, over the machine's or in its place (dump.lisp)
+    (if (and (= *form-bad* 0) (= (acpi-set-options capacity) 0)) 0 -1)))
 
 (defun set-add-table (e)
   "table form E into the blob, aligned, and noted"

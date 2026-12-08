@@ -579,6 +579,7 @@
   (declare (type u32 ea) (type u8 checksum))
   (unless (= *ao-full* 1)
     (le-write (+ ea 4) 4 (- *ao-pos* ea))
+    (acpi-header-options ea)    ; the command line's OEM and creator fields (option.lisp) win
     (when (= checksum 1) (acpi-checksum-set ea (- *ao-pos* ea) 9)))
   nil)
 
@@ -665,6 +666,7 @@
     (let ((v (sx-get sx "TAIL"))) (declare (type u32 v)) (unless (= v 0) (form-bytes-out v)))
     (cond ((= id +l-rsdp+)
            (unless (= *ao-full* 1)
+             (acpi-rsdp-options ea)
              (le-write ea 8 (sig "RSD PTR "))
              (when (= size 36) (le-write (+ ea 20) 4 36))
              (acpi-checksum-set ea 20 8)

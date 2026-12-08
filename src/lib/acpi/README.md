@@ -46,9 +46,11 @@ address) to fixed tables.
 | `res.lisp` | resource descriptors (6.4): IRQ, DMA, start/end dependent functions, IO, Fixed IO, Fixed DMA, Memory24, Generic Register, Memory32, Memory32Fixed, Word/DWord/QWord address spaces, Extended Interrupt, GPIO, I2C and SPI serial bus; the ASL printers (IRQNoFlags ... I2cSerialBusV2) |
 | `asl.lisp` | the ASL listing (DefinitionBlock; External shown alone where iasl put it in If (Zero)) |
 | `lform.lisp` | the Lisp form of a table or of AML |
+| `option.lisp` | the command line's ACPI options (header fields, a dumped set), every machine's |
 | `form.lisp` | the form's interpreter: AML and tables made from it; `define-acpi-form` |
 | `loader.lisp` | `form-set`: a set of tables, its RSDP and its table-loader script |
 | `input.lisp` | tables from a file: binary tables one after another, ACPICA acpidump's text, a memory image (RSDP found in E0000h-FFFFFh, 5.2.5.1) |
+| `dump.lisp` | a dumped set in place of the machine's, or merged over it: pointers, checksums and the script made again |
 | `check.lisp` | the checks: checksums, lengths, subtables, pointers, AML read and written again |
 
 ## The form
@@ -115,7 +117,10 @@ For q35 (README of `src/sys/q35`, its fw_cfg in `fwcfg.lisp`), at boot, after th
   (fwcfg-add-file *fwcfg* (stage-string "etc/table-loader") *set-loader* *set-loader-size*))
 ```
 
-and in `src/sys/q35/files.cmake`, before the machine's files: `include(${CMAKE_CURRENT_LIST_DIR}/../../lib/acpi/files.cmake)`.
+In the machine's `define-machine-options`, `(:acpi)` gives it the ACPI options of every machine
+([docs/run.md](../../../docs/run.md), "ACPI tables"): the header fields and a dumped set (`--acpi-tables`,
+`--acpi-merge`), which `form-set` applies by itself; `tests/lib/acpi/runopt.lisp` is a machine that does it.
+And in `src/sys/q35/files.cmake`, before the machine's files: `include(${CMAKE_CURRENT_LIST_DIR}/../../lib/acpi/files.cmake)`.
 The machine's Lisp then uses `lib.acpi` (or its package uses `:lib.acpi`). A whole q35-shaped set is
 `tests/lib/acpi/q35set.lsp` (for the tools) and `q35-form` in `tests/lib/acpi/acpi.lisp`, whose test runs the
 script as firmware does and checks the result. Tables can be made without a set too: `form-table` writes one
@@ -128,7 +133,10 @@ table at the output cursor (`ao-begin`), for a machine that places its own table
 - `acpi_lib`, `lower_acpi_lib` (`tests/lib/acpi/acpi.lisp`): PkgLength at its 1-, 2- and 3-byte limits, an SSDT
   made from a form and read back (form and ASL), and the q35-shaped set with its script run;
 - `acpi_pkglen`: PkgLength's 4-byte limit on a MiB Buffer, lowered only;
-- `acpi_tools` (`tools.cmake`): the tools on the set; with iasl, `iasl -d` on each table, two ASL samples
+- `acpi_options` (`runopt.lisp`, `runopt.cmake`): a machine that names `(:acpi)`, built and run: `--help`, the
+  header options, a dump merged, refusals;
+- `acpi_tools` (`tools.cmake`): the tools on the set, the header options and a dump (`dumpset.lsp`) merged
+  and in place; with iasl, `iasl -d` on each table, two ASL samples
   compiled by iasl, disassembled by acpidis and compiled again to the same AML, and iasl's templates of 13
   tables through acpichk and their forms. Skipped (77) after the checks without iasl when iasl is not found.
 

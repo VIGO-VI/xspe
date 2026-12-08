@@ -9,6 +9,7 @@
 * [Mode, time and guest threads](#mode-time-and-guest-threads)
 * [Options of every machine](#options-of-every-machine)
 * [Shorthands](#shorthands)
+* [ACPI tables](#acpi-tables)
 * [What the command line refuses](#what-the-command-line-refuses)
 * [Time](#time)
 * [Settings: options and environment variables](#settings-options-and-environment-variables)
@@ -322,6 +323,36 @@ A firmware file with a usual place (a package's `share/qemu`) has that
 place as its default: lib's `arg-path` reads the option's path, else the
 first default that opens. Media are never written: a disk's writes go to
 its write overlay (`src/dev/blk`) and last the run.
+
+## ACPI tables
+
+A machine with ACPI tables (a PC: q35) makes them with `src/lib/acpi`
+and takes the same options as every other one (`*acpi-options*` in
+`src/run/machine.lisp`; it names `(:acpi)` among its options). They let
+a run look like a real board's firmware:
+
+| Option | What |
+|---|---|
+| `--acpi-oem-id ID` | the OEM ID of every table and of the RSDP, up to 6 characters (default `XSPE`) |
+| `--acpi-oem-table-id ID` | the OEM Table ID of every table, up to 8 characters (default `XSPE` and the table's signature) |
+| `--acpi-oem-revision N` | the OEM Revision of every table (default 1) |
+| `--acpi-creator-id ID` | the Creator ID of every table, up to 4 characters (default `XSPE`) |
+| `--acpi-creator-revision N` | the Creator Revision of every table (default 1) |
+| `--acpi-tables FILE` | dumped tables served in place of the machine's |
+| `--acpi-merge FILE` | dumped tables over the machine's: each in place of the machine's table of its signature, an SSDT added |
+
+A dump is binary tables one after another (what `iasl` and acpiasm
+write), ACPICA acpidump's text, or a RAM image (its RSDP found). Its
+RSDP, RSDT and XSDT are made again, the FADT's FACS and DSDT pointers
+pointed at the set's, every checksum and the firmware's table-loader
+script made again (`src/lib/acpi/dump.lisp`). Addresses inside dumped
+AML are not moved. The defaults stay `XSPE`, not QEMU's `BOCHS`/`BXPC`:
+the tables are this kit's, and a guest that keys on QEMU's IDs should
+not take them for QEMU's; the options give any board's.
+
+```
+$ build-q35/kit.q35... --bios bios-256k.bin --acpi-oem-id DELL --acpi-oem-table-id CBX3 --acpi-merge dell.dat disk.iso
+```
 
 ## What the command line refuses
 

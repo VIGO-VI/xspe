@@ -168,6 +168,8 @@
   (mem 0 :type u32)                       ; the flat address of bus address 0
   (mask 0 :type u32)                      ; a bus address's bits that select a byte of memory
   (limit 0 :type u64)                     ; the bus addresses below this are memory
+  (hbase 0 :type u64)                     ; bus addresses from HBASE below HLIMIT: the wide space at the same address
+  (hlimit 0 :type u64)
   (fault 0 :type u32)                     ; 1: an access of the command under way fell outside memory
   (scratch 0 :type u32)                   ; 4 KiB in the flat space: data the PRDT has no room for
   ;; the command under way
@@ -201,9 +203,21 @@
   (setf (ahci-mem h) flat (ahci-mask h) mask (ahci-limit h) limit)
   nil)
 
+(defun ahci-set-high-memory (h base limit)
+  "the HBA's memory above the flat window: bus address A from BASE below LIMIT is the wide space's A (a machine's RAM
+   above 4 GiB: the Q35's); LIMIT 0 none"
+  (declare (type ahci h) (type u64 base limit))
+  (setf (ahci-hbase h) base (ahci-hlimit h) limit)
+  nil)
+
 (defun in-mem-p (h a n)
   (declare (type ahci h) (type u64 a n))
   (and (< a (ahci-limit h)) (<= n (- (ahci-limit h) a))))
+
+(defun high-p (h a n)
+  "bus address A's N bytes are the wide space's (AHCI-SET-HIGH-MEMORY)"
+  (declare (type ahci h) (type u64 a n))
+  (and (>= a (ahci-hbase h)) (< a (ahci-hlimit h)) (<= n (- (ahci-hlimit h) a))))
 
 (defun flat (h a)
   (declare (type ahci h) (type u64 a))
@@ -221,16 +235,22 @@
 (defun rd32 (h a)
   "the word at bus address A, 0 with a master abort when it is not memory"
   (declare (type ahci h) (type u64 a))
-  (if (in-mem-p h a 4) (mem-read 32 (flat h a) :le) (progn (master-abort h a) 0)))
+  (cond ((in-mem-p h a 4) (mem-read 32 (flat h a) :le))
+        ((high-p h a 4) (wmem-read 32 a :le))
+        (t (master-abort h a) 0)))
 
 (defun wr32 (h a v)
   (declare (type ahci h) (type u64 a) (type u32 v))
-  (if (in-mem-p h a 4) (mem-write 32 (flat h a) v :le) (master-abort h a))
+  (cond ((in-mem-p h a 4) (mem-write 32 (flat h a) v :le))
+        ((high-p h a 4) (wmem-write 32 a v :le))
+        (t (master-abort h a)))
   nil)
 
 (defun rd8 (h a)
   (declare (type ahci h) (type u64 a))
-  (if (in-mem-p h a 1) (mem-read 8 (flat h a)) (progn (master-abort h a) 0)))
+  (cond ((in-mem-p h a 1) (mem-read 8 (flat h a)))
+        ((high-p h a 1) (wmem-read 8 a))
+        (t (master-abort h a) 0)))
 
 (defun addr64 (h p r)
   "the 64-bit address in port P's register pair at R"
@@ -349,6 +369,11 @@
     (setf (ahci-prdi h) (+ (ahci-prdi h) 1) (ahci-prdoff h) 0))
   nil)
 
+(defun prd-at (h)
+  "the bus address of the current region's next byte"
+  (declare (type ahci h))
+  (+ (prd-dba h (ahci-prdi h)) (ahci-prdoff h)))
+
 (defun prd-flat (h p n)
   "the flat address of the next N bytes of the current region (N no more than its room), 0 with a host bus data error
    when they are not memory"
@@ -374,9 +399,13 @@
   (declare (type ahci h) (type u32 p b))
   (if (= (prd-room h) 0)
       (overflow h p)
-      (let ((ea (prd-flat h p 1)))
-        (declare (type u32 ea))
-        (unless (= ea 0) (mem-write 8 ea b))
+      (let ((a (prd-at h)))
+        (declare (type u64 a))
+        (if (high-p h a 1)
+            (wmem-write 8 a b)
+            (let ((ea (prd-flat h p 1)))
+              (declare (type u32 ea))
+              (unless (= ea 0) (mem-write 8 ea b))))
         (prd-advance h p 1)))
   nil)
 
@@ -385,12 +414,13 @@
   (declare (type ahci h) (type u32 p))
   (if (= (prd-room h) 0)
       (progn (overflow h p) 0)
-      (let ((ea (prd-flat h p 1)))
-        (declare (type u32 ea))
-        (let ((b (if (= ea 0) 0 (mem-read 8 ea))))
-          (declare (type u32 b))
-          (prd-advance h p 1)
-          b))))
+      (let* ((a (prd-at h))
+             (b (if (high-p h a 1)
+                    (wmem-read 8 a)
+                    (let ((ea (prd-flat h p 1))) (declare (type u32 ea)) (if (= ea 0) 0 (mem-read 8 ea))))))
+        (declare (type u64 a) (type u32 b))
+        (prd-advance h p 1)
+        b)))
 
 (defun dma-run (h p in)
   "the device's DMA phase through the PRDT, region by region (IN 1: to memory); the rest past the table dropped"
@@ -405,12 +435,26 @@
                        (ata-dma-in c (ahci-scratch h) 4096)
                        (progn (dotimes (i 4096) (mem-write 8 (+ (ahci-scratch h) i) 0))
                               (ata-dma-out c (ahci-scratch h) 4096))))
-            (let* ((n (min room #x100000)) (ea (prd-flat h p n)))
-              (declare (type u32 n ea))
-              (unless (= ea 0)
-                (let ((k (if (= in 1) (ata-dma-in c ea n) (ata-dma-out c ea n))))
-                  (declare (type u32 k))
-                  (prd-advance h p k))))))))
+            (let ((a (prd-at h)) (sc (ahci-scratch h)))
+              (declare (type u64 a) (type u32 sc))
+              (if (high-p h a 1)
+                  ;; the wide space through the scratch page: at most to the region's end, a page at a time
+                  (let ((n (min room 4096 (- (ahci-hlimit h) a))))
+                    (declare (type u32 n))
+                    (if (= in 1)
+                        (let ((k (ata-dma-in c sc n)))
+                          (declare (type u32 k))
+                          (dotimes (i k) (wmem-write 8 (+ a i) (mem-read 8 (+ sc i))))
+                          (prd-advance h p k))
+                        (progn
+                          (dotimes (i n) (mem-write 8 (+ sc i) (wmem-read 8 (+ a i))))
+                          (prd-advance h p (ata-dma-out c sc n)))))
+                  (let* ((n (min room #x100000)) (ea (prd-flat h p n)))
+                    (declare (type u32 n ea))
+                    (unless (= ea 0)
+                      (let ((k (if (= in 1) (ata-dma-in c ea n) (ata-dma-out c ea n))))
+                        (declare (type u32 k))
+                        (prd-advance h p k))))))))))
   nil)
 
 ;;; ---- running a command --------------------------------------------------------------------------

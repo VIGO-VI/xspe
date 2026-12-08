@@ -42,7 +42,7 @@
   (item 0 :type (signed-byte 32))   ; its index, -1 for none (-2: the file directory)
   (off 0 :type u32)
   (dmahi 0 :type u32)          ; the DMA address's high half, written first
-  (mem 0 :type u32) (limit 0 :type u64)
+  (mem 0 :type u32) (limit 0 :type u64) (wide 0 :type u8)   ; WIDE 1: memory is the wide space at its address
   (dmas 0 :type u64))          ; DMA operations run
 
 (defun fwcfg-clear (f)
@@ -57,8 +57,29 @@
   nil)
 
 (defun fwcfg-set-memory (f flat limit)
+  "DMA's memory: physical address A below LIMIT is the flat address FLAT + A"
   (declare (type fwcfg f) (type u32 flat) (type u64 limit))
-  (setf (fwcfg-mem f) flat (fwcfg-limit f) limit)
+  (setf (fwcfg-mem f) flat (fwcfg-limit f) limit (fwcfg-wide f) 0)
+  nil)
+
+(defun fwcfg-set-wide-memory (f limit)
+  "DMA's memory: physical address A below LIMIT is the wide space's A (a machine whose RAM is there: the Q35)"
+  (declare (type fwcfg f) (type u64 limit))
+  (setf (fwcfg-mem f) 0 (fwcfg-limit f) limit (fwcfg-wide f) 1)
+  nil)
+
+(defun dma-get32 (f a)
+  (declare (type fwcfg f) (type u64 a))
+  (if (= (fwcfg-wide f) 1) (wmem-read 32 a :le) (mem-read 32 (wrap 32 (+ (fwcfg-mem f) a)) :le)))
+
+(defun dma-put32 (f a v)
+  (declare (type fwcfg f) (type u64 a) (type u32 v))
+  (if (= (fwcfg-wide f) 1) (wmem-write 32 a v :le) (mem-write 32 (wrap 32 (+ (fwcfg-mem f) a)) v :le))
+  nil)
+
+(defun dma-put8 (f a v)
+  (declare (type fwcfg f) (type u64 a) (type u32 v))
+  (if (= (fwcfg-wide f) 1) (wmem-write 8 a v) (mem-write 8 (wrap 32 (+ (fwcfg-mem f) a)) v))
   nil)
 
 (defun fwcfg-add (f key ea size)
@@ -149,7 +170,7 @@
 
 (defun be32-at (f a)
   (declare (type fwcfg f) (type u64 a))
-  (dev-bswap32 (mem-read 32 (wrap 32 (+ (fwcfg-mem f) a)) :le)))
+  (dev-bswap32 (dma-get32 f a)))
 
 (defun run-dma (f a)
   "the FWCfgDmaAccess at physical address A"
@@ -165,14 +186,14 @@
                (if (not (in-mem-p f dst len))
                    (setq err 1)
                    (dotimes (k len)
-                     (mem-write 8 (wrap 32 (+ (fwcfg-mem f) dst k)) (item-byte f (+ (fwcfg-off f) k)))))
+                     (dma-put8 f (+ dst k) (item-byte f (+ (fwcfg-off f) k)))))
                (setf (fwcfg-off f) (wrap 32 (+ (fwcfg-off f) len))))
               ((logbitp 4 ctl)
                (dev-refuse f +rf-write+ "fwcfg: a DMA write to item " (hex (fwcfg-sel f) 4) ": no item is writable")
                (setq err 1))
               ((logbitp 2 ctl) (setf (fwcfg-off f) (wrap 32 (+ (fwcfg-off f) len))))
               (t nil))
-        (mem-write 32 (wrap 32 (+ (fwcfg-mem f) a)) (if (= err 1) (dev-bswap32 1) 0) :le)))
+        (dma-put32 f a (if (= err 1) (dev-bswap32 1) 0))))
   nil)
 
 (defun fwcfg-dma-write (f half v)

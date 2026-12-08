@@ -109,7 +109,7 @@
         ((= (sx-kind i) +sx-list+) (host-write-string "a list"))
         ((sx-int-p i) (put-hex (sx-value i)))
         (t (when (= (sx-kind i) +sx-key+) (host-write-char 58))
-           (host-write-bytes (sx-ea i) (sx-len i))))
+           (put-chars (sx-ea i) (sx-len i))))
   nil)
 
 (defmacro sx-fail (i &rest items)

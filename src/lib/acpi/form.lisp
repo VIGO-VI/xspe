@@ -220,11 +220,27 @@
     (loop while (/= k 0) do (setq n (+ n (an-len k)) k (an-next k)))
     n))
 
+(defun object-type-of-token (sx)
+  "an ObjectType symbol's value, or -1"
+  (declare (type u32 sx))
+  (cond ((sx-sym= sx "UNKNOWN-OBJ") 0) ((sx-sym= sx "INT-OBJ") 1) ((sx-sym= sx "STR-OBJ") 2)
+        ((sx-sym= sx "BUFF-OBJ") 3) ((sx-sym= sx "PKG-OBJ") 4) ((sx-sym= sx "FIELD-UNIT-OBJ") 5)
+        ((sx-sym= sx "DEVICE-OBJ") 6) ((sx-sym= sx "EVENT-OBJ") 7) ((sx-sym= sx "METHOD-OBJ") 8)
+        ((sx-sym= sx "MUTEX-OBJ") 9) ((sx-sym= sx "OP-REGION-OBJ") 10) ((sx-sym= sx "POWER-RES-OBJ") 11)
+        ((sx-sym= sx "PROCESSOR-OBJ") 12) ((sx-sym= sx "THERMAL-ZONE-OBJ") 13) ((sx-sym= sx "BUFF-FIELD-OBJ") 14)
+        ((sx-sym= sx "DDB-HANDLE-OBJ") 15)
+        (t -1)))
+
 (defun fa-flags (sx op k)
   "an operand's data byte from SX: a number, or the symbols of a field's flags, a region's space, a method's
    flags"
   (declare (type u32 sx op k))
   (cond ((sx-int-p sx) (sx-value sx))
+        ((and (= op #x15) (= (sx-kind sx) +sx-sym+) (= k 1))
+         ;; an External's ObjectType by its ASL name ([ACPI65] 19.6.45): unknown-obj int-obj ... ddb-handle-obj
+         (let ((v (object-type-of-token sx)))
+           (declare (type s32 v))
+           (if (< v 0) (progn (sx-fail sx "not an object type") 0) v)))
         ((and (= op #x180) (= (sx-kind sx) +sx-sym+))
          (let ((v (space-of-token (sx-ea sx) (sx-len sx))))
            (declare (type s32 v))
@@ -261,11 +277,17 @@
            v))
         (t (sx-fail sx "a number was expected") 0)))
 
+(declaim (type u32 *fa-parent*))
+(defparameter *fa-parent* 0 "the opcode of the operator whose operands and body FA-OP is reading")
+
 (defun fa-op (sx op)
-  "(NAME operands... body...) of opcode OP"
+  "(NAME operands... body...) of opcode OP. An External not in an If is put in If (Zero) as iasl puts it, which
+   no interpreter runs (the bytes then match iasl's; ACPICA's AML had External in no other place)"
   (declare (type u32 sx) (type s32 op))
-  (let* ((info (aml-op-info op)) (body (op-body info)) (i (an-new op)) (last 0) (e (sx-next (sx-first sx))))
-    (declare (type u64 info) (type u8 body) (type u32 i last e))
+  (let* ((info (aml-op-info op)) (body (op-body info)) (i (an-new op)) (last 0) (e (sx-next (sx-first sx)))
+         (outer *fa-parent*))
+    (declare (type u64 info) (type u8 body) (type u32 i last e outer))
+    (setq *fa-parent* op)
     (dotimes (k (op-nargs info))
       (let ((a (op-arg info k)))
         (declare (type u8 a))
@@ -296,7 +318,13 @@
                  ((sx-sym= (sx-head e) "BYTES") (an-append i last (fa-bytes-node (sx-first e) 1)))
                  (t (an-append i last (fa-bytes-node e 0)))))
           ((/= e 0) (sx-fail e "more operands than the operator takes")))
-    i))
+    (setq *fa-parent* outer)
+    (if (and (= op #x15) (/= outer #xA0) (/= i 0))
+        (let ((w (an-new #xA0)))
+          (declare (type u32 w))
+          (an-append w (an-append w 0 (fa-int-node #x00 0)) i)
+          w)
+        i)))
 
 (defun fa-bytes-node (e skip)
   "the integers from E on (after SKIP heads) as a ByteList in the pool"
@@ -694,15 +722,14 @@
                        (t (error "acpi form: ~S has no text" x)))))
         (emit form)))))
 
-(defun acpi-form-read (table n)
-  "the form's text (N bytes of TABLE) read into nodes -> its forms' list node (0 when it could not be read)"
-  (declare (type (simple-array u8 (*)) table) (type u32 n))
-  (let ((ea (stage-alloc n)) (pool (stage-alloc n)))
-    (declare (type u32 ea pool))
+(defun acpi-form-read (ea n)
+  "the form's text (N bytes at EA) read into nodes -> its forms' list node (0 when it could not be read)"
+  (declare (type u32 ea n))
+  (let ((pool (stage-alloc n)))
+    (declare (type u32 pool))
     (if (or (= ea 0) (= pool 0))
         (progn (host-write-string "acpi: the staging area is full") (host-newline) 0)
-        (progn (dotimes (k n) (mem-write 8 (+ ea k) (aref table k)))
-               (sx-read ea n pool)))))
+        (sx-read ea n pool))))
 
 (defmacro define-acpi-form (name (&rest params) &body forms)
   "NAME, a function of PARAMS (u64 each) -> the list node of FORMS read (SX-READ), each ($ PARAM) in them the
@@ -716,4 +743,8 @@
        (defun ,name ,params
          (declare (type u64 ,@params))
          ,@(loop for p in params for k from 0 collect `(setf (aref *sx-slots* ,k) ,p))
-         (acpi-form-read ,var ,(length bytes))))))
+         ;; the text to the staging area by PUT-TABLE (lib): the table is the global's, as the static subset has it
+         (let ((ea (stage-alloc ,(length bytes))))
+           (declare (type u32 ea))
+           (unless (= ea 0) (put-table ea ,var 0 ,(length bytes)))
+           (acpi-form-read ea ,(length bytes)))))))

@@ -40,7 +40,13 @@
 (defun ao-copy (ea n)
   "the N bytes at EA"
   (declare (type u32 ea n))
-  (dotimes (k n) (ao-u8 (mem-read 8 (+ ea k))))
+  (if (and (= *ao-full* 0) (<= (+ *ao-pos* n) *ao-end*))
+      (let ((k 0))
+        (declare (type u32 k))
+        (loop while (<= (+ k 8) n) do (mem-write 64 (+ *ao-pos* k) (mem-read 64 (+ ea k))) (setq k (+ k 8)))
+        (loop while (< k n) do (mem-write 8 (+ *ao-pos* k) (mem-read 8 (+ ea k))) (setq k (+ k 1)))
+        (setq *ao-pos* (+ *ao-pos* n)))
+      (dotimes (k n) (ao-u8 (mem-read 8 (+ ea k)))))
   nil)
 
 (defun ao-align (a)
@@ -98,6 +104,13 @@
   nil)
 
 ;;; ---- console helpers ------------------------------------------------------------------
+
+(defun put-chars (ea n)
+  "the N bytes at EA as text on the console (where messages go: stderr when it is the error console, which
+   HOST-WRITE-BYTES's raw output is not)"
+  (declare (type u32 ea n))
+  (dotimes (k n) (host-write-char (mem-read 8 (+ ea k))))
+  nil)
 
 (defun put-hex (v)
   "V as #xN, N with no leading zeros"

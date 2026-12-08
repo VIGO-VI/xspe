@@ -46,8 +46,13 @@
             (setq *ao-full* 1)
             (progn
               ;; move the object up by N-1, from its end
+              ;; 8 bytes at a time: each read is done before the write above it, which reaches past no
+              ;; byte still to be read (the shift is 3 at most)
               (let ((k content))
                 (declare (type u32 k))
+                (loop while (>= k 8) do
+                  (setq k (- k 8))
+                  (mem-write 64 (+ p n k) (mem-read 64 (+ p 1 k))))
                 (loop while (> k 0) do
                   (setq k (- k 1))
                   (mem-write 8 (+ p n k) (mem-read 8 (+ p 1 k)))))

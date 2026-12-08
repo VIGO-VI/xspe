@@ -1,0 +1,169 @@
+buffer 1: 4 bytes, PkgLength 1 bytes, read and written again the same
+buffer 60: 64 bytes, PkgLength 1 bytes, read and written again the same
+buffer 61: 66 bytes, PkgLength 2 bytes, read and written again the same
+buffer 4090: 4096 bytes, PkgLength 2 bytes, read and written again the same
+buffer 4091: 4098 bytes, PkgLength 3 bytes, read and written again the same
+ssdt: 379 bytes, sum 0, form errors 0
+(definition-block "SSDT" 2 "XSPE" "SAMPLE" #x1 :creator "XSPE" :creator-rev #x1
+  (if 0
+    (external \\_SB.EXTM #x8 #x1))
+  (scope \\_SB
+    (device DEV0
+      (name _HID #x20CD041)
+      (name _UID 1)
+      (name PKG0 (package #x3
+        1
+        "two"
+        (package #x1
+          3)))
+      (operation-region REG0 system-memory #xFED40000 #x100)
+      (field REG0 (dword-acc no-lock preserve)
+        (CTRL 32)
+        (:offset #x8)
+        (STAT 8)
+        (:reserved 4)
+        (FLAG 4))
+      (mutex MUT0 #x0)
+      (event EVT0)
+      (method _STA #x0
+        (return #xF))
+      (method WTST #x9
+        (acquire MUT0 #xFFFF)
+        (store 0 local0)
+        (while (lless local0 arg0)
+          (increment local0)
+          (if (land (lequal STAT 1) (lnot (lequal FLAG 0)))
+            break))
+        (release MUT0)
+        (notify DEV0 #x80)
+        (return (call \\_SB.EXTM local0)))
+      (name _CRS (resource-template
+        (memory32-fixed :information #x1 :base #xFED40000 :length #x100)
+        (irq-no-flags :mask #x100)
+        (interrupt :flags #x9 :count #x1 :tail (#x22 #x0 #x0 #x0))
+        (qword-space :resource-type #x0 :general-flags #xC :type-flags #x1 :granularity #x0 :minimum #x800000000 :maximum #x8FFFFFFFF :translation #x0 :length #x100000000)
+        (i2c-serial-bus :revision #x2 :source-index #x0 :bus-type #x1 :general-flags #x2 :type-flags #x0 :type-revision #x1 :type-data-length #x6 :speed #x61A80 :address #x50 :tail (#x5C #x5F #x53 #x42 #x2E #x49 #x32 #x43 #x30 #x0))))
+      (method GCRS #x8
+        (create-dword-field _CRS 4 BAS0)
+        (store #xFED40000 BAS0)
+        (return _CRS)))))
+
+DefinitionBlock ("", "SSDT", 2, "XSPE", "SAMPLE", 0x00000001)
+{
+    External (\_SB.EXTM, MethodObj, UnknownObj, {UnknownObj})
+    Scope (\_SB)
+    {
+        Device (DEV0)
+        {
+            Name (_HID, 0x020CD041)
+            Name (_UID, One)
+            Name (PKG0, Package (0x03)
+            {
+                One,
+                "two",
+                Package (0x01)
+                {
+                    0x03
+                }
+            })
+            OperationRegion (REG0, SystemMemory, 0xFED40000, 0x0100)
+            Field (REG0, DWordAcc, NoLock, Preserve)
+            {
+                CTRL, 32,
+                Offset (0x08),
+                STAT, 8,
+                , 4,
+                FLAG, 4
+            }
+            Mutex (MUT0, 0x00)
+            Event (EVT0)
+            Method (_STA, 0, NotSerialized)
+            {
+                Return (0x0F)
+            }
+            Method (WTST, 1, Serialized)
+            {
+                Acquire (MUT0, 0xFFFF)
+                Store (Zero, Local0)
+                While (LLess (Local0, Arg0))
+                {
+                    Increment (Local0)
+                    If (LAnd (LEqual (STAT, One), LNot (LEqual (FLAG, Zero))))
+                    {
+                        Break
+                    }
+                }
+                Release (MUT0)
+                Notify (DEV0, 0x80)
+                Return (\_SB.EXTM (Local0))
+            }
+            Name (_CRS, ResourceTemplate ()
+            {
+                Memory32Fixed (ReadWrite, 0xFED40000, 0x00000100, )
+                IRQNoFlags () {8}
+                Interrupt (ResourceConsumer, Level, ActiveHigh, Shared, , , )
+                {
+                    0x00000022
+                }
+                QWordMemory (ResourceProducer, PosDecode, MinFixed, MaxFixed, NonCacheable, ReadWrite, 0x0000000000000000, 0x0000000800000000, 0x00000008FFFFFFFF, 0x0000000000000000, 0x0000000100000000, , , , AddressRangeMemory, TypeStatic)
+                I2cSerialBusV2 (0x0050, ControllerInitiated, 0x00061A80, AddressingMode7Bit, "\\_SB.I2C0", 0x00, ResourceConsumer, , Exclusive)
+            })
+            Method (GCRS, 0, Serialized)
+            {
+                CreateDWordField (_CRS, 0x04, BAS0)
+                Store (0xFED40000, BAS0)
+                Return (_CRS)
+            }
+        }
+    }
+}
+ssdt: written again the same
+q35: tables 728 bytes, rsdp 20, script 18 commands
+  allocate etc/acpi/rsdp align 16 fseg
+  allocate etc/acpi/tables align 64 high
+  add-pointer at #xDC size 4
+  add-pointer at #xE0 size 4
+  add-pointer at #x2C4 size 4
+  add-pointer at #x2C8 size 4
+  add-pointer at #x2CC size 4
+  add-pointer at #x2D0 size 4
+  add-pointer at #x2D4 size 4
+  add-pointer at #x10 size 4
+  add-checksum at #x49 over #x40+#x75
+  add-checksum at #xC1 over #xB8+#xF4
+  add-checksum at #x1B9 over #x1B0+#x50
+  add-checksum at #x209 over #x200+#x38
+  add-checksum at #x241 over #x238+#x3C
+  add-checksum at #x281 over #x278+#x28
+  add-checksum at #x2A9 over #x2A0+#x38
+  add-checksum at #x8 over #x0+#x14
+q35: the image's tables
+  RSDP: ok, 20 bytes
+  "RSDT": ok, 56 bytes
+  "FACP": ok, 244 bytes
+  "FACS": ok, 64 bytes
+  "DSDT": ok, 117 bytes
+  "APIC": ok, 80 bytes
+  "HPET": ok, 56 bytes
+  "MCFG": ok, 60 bytes
+  "WAET": ok, 40 bytes
+  #xF0000 RSD PTR 
+  #x1002A0 RSDT
+  #x1000B8 FACP
+  #x100000 FACS
+  #x100040 DSDT
+  #x1001B0 APIC
+  #x100200 HPET
+  #x100238 MCFG
+  #x100278 WAET
+q35: one HPET byte changed
+  RSDP: ok, 20 bytes
+  "RSDT": ok, 56 bytes
+  "FACP": ok, 244 bytes
+  "FACS": ok, 64 bytes
+  "DSDT": ok, 117 bytes
+  "APIC": ok, 80 bytes
+  "HPET": its checksum is wrong
+  "MCFG": ok, 60 bytes
+  "WAET": ok, 40 bytes
+[exit 0]

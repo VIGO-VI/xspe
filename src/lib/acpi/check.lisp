@@ -17,7 +17,9 @@
   "unless TEST, a problem of table K: ITEMS said after its signature"
   `(unless ,test
      (setq *chk-problems* (+ *chk-problems* 1))
-     (host-write-string "  ") (put-sig (le-read (aref *in-ea* ,k) 4) 4) (host-write-string ": ")
+     (host-write-string "  ")
+     (if (= (le-read (aref *in-ea* ,k) 8) (sig "RSD PTR ")) (host-write-string "RSDP") (put-sig (le-read (aref *in-ea* ,k) 4) 4))
+     (host-write-string ": ")
      ,@(mapcar (lambda (x) (if (stringp x) `(host-write-string ,x) x)) items)
      (host-newline)))
 
@@ -114,7 +116,7 @@
                             (f (if (and (>= len 140) (/= (le-read (+ ea 132) 8) 0)) (le-read (+ ea 132) 8) (le-read (+ ea 36) 4))))
                         (declare (type u64 d f))
                         (chk-points k d (sig "DSDT") 3)
-                        (unless (= f 0) (chk-points k f (sig "FACS") 4)))))
+                        (unless (and (= f 0) (= *in-zero-ok* 0)) (chk-points k f (sig "FACS") 4)))))
                    ((or (= id +l-madt+) (= id +l-srat+)) (chk-subtables k ea len (acpi-layout-size id) 1 0))
                    ((= id +l-mcfg+) (chk-subtables k ea len 44 0 16))
                    ((or (= id +l-rsdt+) (= id +l-xsdt+))
@@ -124,6 +126,6 @@
                       (when (= *in-mapped* 1)
                         (dotimes (j (floor (- len 36) w)) (chk-points k (le-read (+ ea 36 (* j w)) w) 0 2))))))))
       (when (= before *chk-problems*)
-        (host-write-string "  ") (put-sig s 4) (host-write-string ": ok, ") (host-write-dec len)
+        (host-write-string "  ") (if rsdp (host-write-string "RSDP") (put-sig s 4)) (host-write-string ": ok, ") (host-write-dec len)
         (host-write-string " bytes") (host-newline))))
   *chk-problems*)

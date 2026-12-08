@@ -26,6 +26,8 @@
 (defparameter *in-mapped* 0 "1 when the tables came from a memory image: their pointers can be followed")
 (declaim (type u32 *in-image-size*))
 (defparameter *in-image-size* 0)
+(declaim (type u8 *in-zero-ok*))
+(defparameter *in-zero-ok* 0 "1 for a set: a pointer 0 is the offset of the file's first table, not no table")
 (declaim (type u32 *file-size*))
 (defparameter *file-size* 0 "the size of the file ACPI-LOAD-FILE read")
 
@@ -59,7 +61,7 @@
 (defun in-mapped-table (addr)
   "the table at physical ADDR of the image, listed -> its length, or 0 when it is not in the image"
   (declare (type u64 addr))
-  (if (or (= addr 0) (> (+ addr 36) *in-image-size*))
+  (if (or (and (= addr 0) (= *in-zero-ok* 0)) (> (+ addr 36) *in-image-size*))
       0
       (let* ((ea (+ *in-base* addr)) (len (le-read (+ ea 4) 4)))
         (declare (type u32 ea len))
@@ -100,7 +102,7 @@
               do (when (and (= found 0) (rsdp-p (+ ea a))) (setq found a)))
         (if (= found 0)
             nil
-            (progn (setq *in-mapped* 1 *in-base* ea *in-image-size* len)
+            (progn (setq *in-mapped* 1 *in-base* ea *in-image-size* len *in-zero-ok* 0)
                    (in-walk (+ ea found) found)
                    t)))))
 
@@ -108,10 +110,9 @@
   "a set as FORM-SET makes it: etc/acpi/tables (TLEN bytes at TABLES) as an image at address 0, walked from the
    RSDP at RSDP (whose pointers are offsets in it)"
   (declare (type u32 tables tlen rsdp))
-  (setq *in-count* 0 *in-mapped* 1 *in-base* tables *in-image-size* tlen)
-  (in-walk rsdp 0)
-  ;; the RSDP is no table of the image: its address 0 would hide the table at offset 0
-  (setf (aref *in-addr* 0) #xFFFFFFFFFFFFFFFF)
+  (setq *in-count* 0 *in-mapped* 1 *in-base* tables *in-image-size* tlen *in-zero-ok* 1)
+  ;; the RSDP is in a file of its own: an address of no table in the image
+  (in-walk rsdp #xFFFFFFFFFFFFFFFF)
   *in-count*)
 
 ;;; ---- acpidump's text ----------------------------------------------------------------------
@@ -205,11 +206,11 @@
   (let ((h (host-file-open name len)))
     (declare (type s32 h))
     (if (< h 0)
-        (progn (host-write-string "acpi: cannot open ") (host-write-bytes name len) (host-newline) 0)
+        (progn (host-write-string "acpi: cannot open ") (put-chars name len) (host-newline) 0)
         (let* ((size (host-file-size h)) (ea (if (and (> size 0) (< size #x10000000)) (stage-alloc size) 0)))
           (declare (type s64 size) (type u32 ea))
           (when (and (/= ea 0) (< (host-file-read h 0 ea size) size)) (setq ea 0))
           (host-file-close h)
-          (when (= ea 0) (host-write-string "acpi: cannot read ") (host-write-bytes name len) (host-newline))
+          (when (= ea 0) (host-write-string "acpi: cannot read ") (put-chars name len) (host-newline))
           (setq *file-size* (if (= ea 0) 0 size))
           ea))))

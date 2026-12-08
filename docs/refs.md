@@ -4200,6 +4200,18 @@ code is never translated or copied. Cite the file and the commit.
   the merged wave info SGPR of a merged (NGG) stage: load_num_subgroups
   reads [31:28] (line 127), the second stage's thread count [15:8] (line
   36). src/isel/rdnaspv.lisp's NGG start.
+- **[MESAADDR]** Mesa 26.3.1 (cpmfile `mesa`, the release tarball), AMD's
+  addrlib, MIT: `src/amd/addrlib/src/gfx10/gfx10SwizzlePattern.h` (SHA-256
+  `9eebab3b83d184ff13ee856c3b6e0d02426d56f70f56bf7f3255c81fbf0c7012`):
+  GFX10_SW_64K_S_PATINFO's rows for one pipe and the NIBBLE01, NIBBLE2 and
+  NIBBLE3 entries they name, the byte-offset bits of an element in a block of
+  the standard swizzles SW_256B_S, SW_4KB_S, SW_64KB_S; and
+  `src/amd/addrlib/src/gfx10/gfx10addrlib.cpp` (SHA-256
+  `56e014dc21d1369e946a4b3ae954a2ab0aab7918e9dc247d75190c5bfecc0925`),
+  ComputeSurfaceInfoMicroTiled: a level-0 surface's pitch is its width
+  rounded up to the block's (src/isa/rdna/tile.lisp, STD-TILE-OFFSET).
+  The same bits as [KYTYPS5]'s `tile.cpp` (Gen5Standard4KBOffsetInBlock,
+  Standard64KBTables), compared term by term.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,

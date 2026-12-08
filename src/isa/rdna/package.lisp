@@ -6,6 +6,7 @@
   (:export
     ;; the render-target tiling (tile.lisp)
     #:rt-tile-offset #:+tile-mode-render-target+
+    #:std-tile-offset #:+tile-mode-std-256b+ #:+tile-mode-std-4kb+ #:+tile-mode-std-64kb+
     ;; the descriptors' formats (desc.lisp)
     #:rdna-desc-format
     ;; the state (state.lisp)

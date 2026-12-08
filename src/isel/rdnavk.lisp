@@ -24,9 +24,10 @@
 ;;;;              WIDTH word 1 [31:30] and word 2 [11:0], HEIGHT word 2 [27:14],
 ;;;;              DST_SEL_X..W word 3 [11:0], SW_MODE [24:20], TYPE [31:28]) and
 ;;;;              its S# (the PS4's words): a 2D image of SW_MODE 0 (linear,
-;;;;              rows of the width) or #x1B (64 KiB R_X, the render-target
-;;;;              tiling of src/isa/rdna/tile.lisp) is uploaded; another is a
-;;;;              1 x 1 black image (TODO)
+;;;;              rows of the width), #x1B (64 KiB R_X, the render-target
+;;;;              tiling of src/isa/rdna/tile.lisp) or 1, 5, 9 (the standard
+;;;;              swizzles 256B_S, 4KB_S, 64KB_S, the same file) is uploaded;
+;;;;              another is a 1 x 1 black image (TODO)
 ;;;;   target     colour target 0: CB_COLOR0_BASE (#xA318) and CB_COLOR0_BASE_EXT
 ;;;;              (#xA390) << 8, CB_COLOR0_INFO's FORMAT, NUMBER_TYPE and
 ;;;;              COMP_SWAP (#xA31C, GCN's fields), its size CB_COLOR0_ATTRIB2
@@ -154,7 +155,9 @@
       (setf (gfx-ref g sampler u border-r) (if (= b 2) 1.0 0.0) (gfx-ref g sampler u border-g) (if (= b 2) 1.0 0.0)
             (gfx-ref g sampler u border-b) (if (= b 2) 1.0 0.0)
             (gfx-ref g sampler u border-a) (if (or (= b 1) (= b 2)) 1.0 0.0)))
-    (if (and (/= code 0) (= ty 9) (or (= sw 0) (= sw isa.rdna:+tile-mode-render-target+))
+    (if (and (/= code 0) (= ty 9)
+             (or (= sw 0) (= sw isa.rdna:+tile-mode-render-target+) (= sw isa.rdna:+tile-mode-std-256b+)
+                 (= sw isa.rdna:+tile-mode-std-4kb+) (= sw isa.rdna:+tile-mode-std-64kb+))
              (= (gcn-format-block-side code) 1)
              (let ((b (gcn-format-bytes code))) (or (= b 1) (= b 2) (= b 4) (= b 8) (= b 16))))
         (progn (setf (gfx-ref g texture u enable) 1) (+ sw 1))
@@ -179,9 +182,11 @@
   (let ((b (gcn-format-bytes (gfx-ref g texture u format))) (w (gfx-ref g texture u width))
         (base (wrap 32 (gfx-ref g texture u address))))
     (declare (type u32 b w base))
-    (if (= (gfx-ref g texture u tile-mode) 0)
-        (wrap 32 (+ base (* b (+ x (* y w)))))
-        (wrap 32 (+ base (isa.rdna:rt-tile-offset b x y w))))))
+    (let ((mode (gfx-ref g texture u tile-mode)))
+      (declare (type u32 mode))
+      (cond ((= mode 0) (wrap 32 (+ base (* b (+ x (* y w))))))
+            ((= mode isa.rdna:+tile-mode-render-target+) (wrap 32 (+ base (isa.rdna:rt-tile-offset b x y w))))
+            (t (wrap 32 (+ base (isa.rdna:std-tile-offset mode b x y w))))))))
 
 (defun ps5-texture-view (p g u)
   "unit U's view: its image from the cache, uploaded when new or changed -> the view, 0 when it cannot be made"
@@ -342,6 +347,13 @@
       (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words (isel:gx-words x)))
         (when (= (vka-overflow a) 1) (vka-reset a) (setq *ps5-failed-op* #x20001) (return-from ps5-module 0))
         (dotimes (i n) (vk-set a "uint32_t" (vk-elt "uint32_t" code i) (aref words i)))
+        ;; --log 3: the module's words, 8 a line, for spirv-dis and spirv-val
+        (when (>= lib:*fmt-verbose* 3)
+          (lib:say 3 "rdnavk: spv stage " (udec (isel:gw-stage w)) " key " (hex key 16) " words " (udec n))
+          (loop for i of-type u32 from 0 below n by 8
+                do (lib:say-on 3 "rdnavk: spv")
+                   (dotimes (j (min 8 (- n i))) (lib:say-on 3 " " (hex (aref words (+ i j)) 8)))
+                   (lib:say 3 "")))
         (let ((h (vk-emit-shader-module a (pr-device p) code (* 4 n))))
           (vka-reset a)
           (when (= h 0) (setq *ps5-failed-op* #x20002))
@@ -443,6 +455,11 @@
       (declare (type u32 count ena textures) (type u64 cntl-hash))
       (when (= count 0) (return-from present-ps5-draw nil))
       (ps5-target lvp g)
+      (lib:say 3 "rdnavk: PA_CL_VTE_CNTL " (hex (pm4-reg lvp #xA206) 8) " PA_CL_CLIP_CNTL " (hex (pm4-reg lvp #xA204) 8)
+               " PA_CL_VPORT_0 " (hex (pm4-reg lvp #xA10F) 8) " " (hex (pm4-reg lvp #xA110) 8) " "
+               (hex (pm4-reg lvp #xA111) 8) " " (hex (pm4-reg lvp #xA112) 8) " " (hex (pm4-reg lvp #xA113) 8) " "
+               (hex (pm4-reg lvp #xA114) 8) " CB_COLOR0_ATTRIB2 " (hex (pm4-reg lvp +cb-color0-attrib2+) 8)
+               " CB_BLEND0 " (hex (pm4-reg lvp #xA1E0) 8))
       (let ((vw (gfx-ref g viewport 0 width)) (vh (gfx-ref g viewport 0 height)))
         (unless (and (> (abs vw) 0.5) (> (abs vh) 0.5) (< (abs vw) 32768.0) (< (abs vh) 32768.0))
           (return-from present-ps5-draw (ps5-skip p 6))))

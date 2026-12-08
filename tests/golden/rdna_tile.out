@@ -1,0 +1,23 @@
+mode 5 bytes  4 (  1,   0) width    4 -> 000004
+mode 5 bytes  4 (  0,   1) width    4 -> 000010
+mode 5 bytes  4 (  3,   3) width    4 -> 00003C
+mode 5 bytes  4 (  4,   0) width   32 -> 000080
+mode 5 bytes  4 (  8,   0) width   32 -> 000200
+mode 5 bytes  4 (  0,   8) width   32 -> 000100
+mode 5 bytes  4 ( 31,  31) width   32 -> 000FFC
+mode 5 bytes  4 ( 32,   0) width   64 -> 001000
+mode 5 bytes  4 (  0,  32) width   64 -> 002000
+mode 5 bytes  4 (  0,  32) width   33 -> 002000
+mode 5 bytes  8 (  5,   6) width   32 -> 0001A8
+mode 5 bytes  1 ( 15,  15) width   64 -> 0000FF
+mode 5 bytes  1 ( 16,   0) width   64 -> 000200
+mode 5 bytes 16 (  1,   0) width   16 -> 000040
+mode 5 bytes 16 (  0,   1) width   16 -> 000010
+mode 1 bytes  4 (  7,   7) width    8 -> 0000FC
+mode 1 bytes  4 (  8,   0) width   16 -> 000100
+mode 9 bytes  4 (  0,  32) width  128 -> 001000
+mode 9 bytes  4 ( 32,   0) width  128 -> 002000
+mode 9 bytes  4 ( 64,  64) width  128 -> 00C000
+mode 9 bytes  4 (128,   0) width  256 -> 010000
+mode 27 bytes  4 (  1,   1) width    4 -> 000000
+[exit 0]

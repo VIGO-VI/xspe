@@ -28,6 +28,8 @@ xspe_eval_test(rdna_decode ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/decode.li
 xspe_eval_test(rdna_sem ${XSPE_CORE} ${XSPE_RDNA_GFX1013} ${rdna_t}/sem.lisp)
 # the descriptors' FORMAT as GCN's pair, each sample by its name in Mesa's enumeration (desc.lisp)
 xspe_eval_test(rdna_desc ${XSPE_CORE} ${XSPE_RDNA_GFX1013} ${rdna_t}/desc.lisp)
+# the standard swizzles' offsets (tile.lisp, STD-TILE-OFFSET) on samples worked out from KytyPS5's masks (tile.lisp)
+xspe_eval_test(rdna_tile ${XSPE_CORE} ${XSPE_RDNA_GFX1013} ${rdna_t}/tile.lisp)
 xspe_eval_test(rdna_decode_gfx1013 ${XSPE_CORE} ${XSPE_RDNA_GFX1013} ${rdna_t}/decode.lisp)
 # the decoder lowered to C, with the build's machine's RDNA model replaced by gfx1030
 xspe_lower_test(rdna ${XSPE_CORE} ${XSPE_RDNA_GFX1030} ${rdna_t}/lower.lisp)

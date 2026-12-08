@@ -1,0 +1,853 @@
+;;;; swraster.lisp - the software rasterizer: the abstract graphics state drawn on the CPU, as Vulkan rasterizes.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The algorithm, written as what it computes; ctil maps it onto the host (docs/ctil.md,
+;;;; "Independent loops"): the vertices of a draw and the tiles of its targets are independent loops
+;;;; (the host's workers), the edge functions of a row of a tile an independent leaf loop (the host's
+;;;; SIMD lanes). Nothing here names a thread or a vector.
+;;;;
+;;;; The rules are Vulkan 1.3's [VKSPEC], so that a frame can be compared with the Vulkan host's:
+;;;;   vertices   each vertex of the draw (its index, the vertex offset added) through the machine's
+;;;;              vertex program (swshade.lisp's hooks) once per draw position
+;;;;   assembly   23.3 (Vulkan 1.3 chapter "Drawing Commands", 21.1 "Primitive Topologies"): lists,
+;;;;              strips (odd triangles i+1 i i+2), fans (i+1 i+2 0), primitive restart; the state's
+;;;;              rewrites for the RSX's quads (0 1 2, 0 2 3), quad strips and polygons
+;;;;   clipping   27.4 "Primitive Clipping": against -w <= x, y <= w and 0 <= z <= w (-w <= z with
+;;;;              DEPTH-NEGATIVE-ONE; no z planes without DEPTH-CLIP), the attributes interpolated in
+;;;;              clip space; the polygon drawn as a fan
+;;;;   viewport   27.5 "Coordinate Transformations", 27.9 "Controlling the Viewport": xf = (px / 2) xd
+;;;;              + ox, yf = (py / 2) yd + oy, zf = pz zd + oz
+;;;;   coverage   28.7 "Polygons": the signed area a = -1/2 sum(xi yi+1 - xi+1 yi), front-facing for a
+;;;;              > 0 with counter-clockwise; culling. Sample at the pixel centre (28.4), the vertices on
+;;;;              a grid of 1/256 pixel (this device's subPixelPrecisionBits, 8); the edge functions
+;;;;              exact in integers, a centre on an edge covered for a top or a left edge only
+;;;;   interpolation  28.7.1 "Basic Polygon Rasterization": barycentrics a b c of the centre, depth
+;;;;              linear, the varyings perspective-correct (a fa/wa + ...) / (a/wa + ...), flat ones
+;;;;              from the provoking vertex, noperspective ones linear
+;;;;   tests      29 "Fragment Operations": scissor (29.2), the depth fixed-point compare after the
+;;;;              conversion to the attachment's format (29.8), the stencil test and its operations
+;;;;              (29.9), an alpha test the state asks for (the RSX's)
+;;;;   output     30 "The Framebuffer": blend factors and operations in float on the destination
+;;;;              converted to float (30.1), logic operations on unorm channels (30.2), the colour
+;;;;              write mask (30.3); a channel stored as its format's field (3.9 "Fixed-Point Data
+;;;;              Conversions": round(c (2^b - 1)))
+;;;;
+;;;; Targets are the host's own surfaces, as Vulkan's images are: one per guest address, size and
+;;;; format, made on first use, in a surface memory of floats (each channel already the value its
+;;;; field holds); a flip shows the surface at the display buffer's address. Nothing is written back
+;;;; to guest memory (as on the Vulkan host).
+
+(in-package :present)
+
+(defconstant +sw-tile+ 32 "a tile's side, pixels")
+(defconstant +sw-max-vert+ 65536)
+(defconstant +sw-max-tri+ 65536)
+(defconstant +sw-vrec+ 68 "a vertex record: the clip position, 16 varyings")
+(defconstant +sw-color-words+ 16777216 "the colour surfaces' memory: floats, 4 a pixel")
+(defconstant +sw-depth-words+ 4194304 "the depth surfaces' memory: a word a pixel")
+(defconstant +sw-surfaces+ 16)
+
+;;; ---- the formats a target holds --------------------------------------------------------------------
+;;; Channel c (r g b a) of a colour format: its field's bits and kind, or the constant the format says
+;;; (TEXFMT channels); of a depth format the d field's. Made at build time over the registered formats.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun sw-chan-word (f c)
+    "bits 0..7 the field's bits (0: the constant), 8..11 its kind (1 unorm, 2 snorm, 3 sfloat, 0 another),
+     12 the constant 1"
+    (let ((ch (nth c (tf-channels f))))
+      (if (symbolp ch)
+          (let ((fl (texfmt-field f ch)))
+            (if fl
+                (logior (second fl)
+                        (ash (let ((k (symbol-name (third fl))))
+                               (cond ((string= k "UNORM") 1) ((string= k "SNORM") 2) ((string= k "SFLOAT") 3) (t 0)))
+                             8))
+                0))
+          (if (eql ch 1) #x1000 0)))))
+
+(defmacro define-sw-formats ()
+  (let ((color (loop for f in *texfmts*
+                     when (and (member :color (tf-usage f)) (tf-words f))
+                       collect (list (tf-code f) (loop for c below 4 collect (sw-chan-word f c)))))
+        (depth (loop for f in *texfmts*
+                     when (and (member :depth (tf-usage f)) (tf-words f) (texfmt-field f 'd))
+                       collect (list (tf-code f) (sw-chan-word f 0)
+                                     (if (texfmt-field f 's) 8 0)))))
+    `(progn
+       (defun sw-color-chan (code c)
+         "channel C of colour format CODE (SW-CHAN-WORD), #xFFFF for a format not stored"
+         (declare (type u32 code) (type u8 c))
+         (case code
+           ,@(loop for (code words) in color
+                   when (every (lambda (w) (or (< w 256) (member (ldb (byte 4 8) w) '(1 2 3)) (= w #x1000))) words)
+                     collect `(,code (case c ,@(loop for w in words for k from 0 collect `(,k ,w)) (otherwise 0))))
+           (otherwise #xFFFF)))
+       (defun sw-depth-chan (code)
+         "the depth field of depth format CODE (SW-CHAN-WORD), bit 16: it has a stencil; #xFFFF none"
+         (declare (type u32 code))
+         (case code
+           ,@(loop for (code w s) in depth
+                   when (member (ldb (byte 4 8) w) '(1 3))
+                     collect `(,code ,(logior w (if (= s 8) #x10000 0))))
+           (otherwise #xFFFF))))))
+(define-sw-formats)
+
+(defun sw-quantize (c word)
+  "the value C a channel of field WORD (SW-CHAN-WORD) holds when stored"
+  (declare (type single-float c) (type u32 word))
+  (let ((bits (ldb (byte 8 0) word)) (kind (ldb (byte 4 8) word)))
+    (declare (type u8 bits kind))
+    (cond ((= bits 0) (if (logbitp 12 word) 1.0 0.0))
+          ((= kind 1)
+           (let ((top (float (- (ash 1 (min bits 24)) 1) 1.0)) (x (if (> c 0.0) (min c 1.0) 0.0)))
+             (declare (type single-float top x))
+             (/ (float (floor (+ (* x top) 0.5)) 1.0) top)))
+          ((= kind 2)
+           (let ((top (float (- (ash 1 (- (min bits 24) 1)) 1) 1.0)) (x (max -1.0 (if (< c 1.0) c 1.0))))
+             (declare (type single-float top x))
+             (max -1.0 (/ (float (floor (+ (* x top) 0.5)) 1.0) top))))
+          ((and (= kind 3) (= bits 16)) (bits-f32 (bits16-f32 (f16-bits (f32-bits c)))))
+          (t c))))
+
+;;; ---- surfaces ---------------------------------------------------------------------------------------
+
+(defmacro define-sw-surface-slots (&rest specs)
+  `(progn
+     ,@(loop for (name type) in specs
+             nconc `((declaim (type (simple-array ,type (16)) ,name))
+                     (defvar ,name (make-array 16 :element-type ',type :initial-element 0))))))
+
+(define-sw-surface-slots
+  (*sw-sf-address* u64) (*sw-sf-width* u32) (*sw-sf-height* u32) (*sw-sf-format* u32) (*sw-sf-depth* u8)
+  (*sw-sf-base* u32) (*sw-sf-used* u8))
+
+(declaim (type (simple-array single-float (16777216)) *sw-color*)
+         (type (simple-array u32 (4194304)) *sw-depth*)
+         (type (simple-array u8 (4194304)) *sw-stencil*)
+         (type u32 *sw-color-next* *sw-depth-next* *sw-sf-turn*))
+(defvar *sw-color* (make-array 16777216 :element-type 'single-float :initial-element 0.0))
+(defvar *sw-depth* (make-array 4194304 :element-type 'u32 :initial-element 0))
+(defvar *sw-stencil* (make-array 4194304 :element-type 'u8 :initial-element 0))
+(defparameter *sw-color-next* 0)
+(defparameter *sw-depth-next* 0)
+(defparameter *sw-sf-turn* 0)
+
+(defun sw-surfaces-forget ()
+  "every surface dropped: the memory is reused from its start"
+  (dotimes (i 16) (setf (aref *sw-sf-used* i) 0))
+  (setq *sw-color-next* 0 *sw-depth-next* 0)
+  nil)
+
+(defun sw-surface (address width height format depth)
+  "the surface of guest ADDRESS, WIDTH x HEIGHT, FORMAT (DEPTH 1: a depth surface) -> its slot, made (its
+   pixels 0) when there is none of these; 16 when the memory has no room even when emptied"
+  (declare (type u64 address) (type u32 width height format) (type u8 depth))
+  (dotimes (i 16)
+    (when (and (= (aref *sw-sf-used* i) 1) (= (aref *sw-sf-address* i) address) (= (aref *sw-sf-depth* i) depth)
+               (= (aref *sw-sf-width* i) width) (= (aref *sw-sf-height* i) height) (= (aref *sw-sf-format* i) format))
+      (return-from sw-surface i)))
+  (let ((words (* width height (if (= depth 1) 1 4))) (limit (if (= depth 1) +sw-depth-words+ +sw-color-words+)))
+    (declare (type u64 words limit))
+    (when (> words limit) (return-from sw-surface 16))
+    ;; the same address in another size or format: that surface goes
+    (dotimes (i 16)
+      (when (and (= (aref *sw-sf-used* i) 1) (= (aref *sw-sf-address* i) address) (= (aref *sw-sf-depth* i) depth))
+        (setf (aref *sw-sf-used* i) 0)))
+    (when (> (+ words (if (= depth 1) *sw-depth-next* *sw-color-next*)) limit)
+      (sw-surfaces-forget))
+    (let ((slot 16))
+      (declare (type u8 slot))
+      (dotimes (i 16)
+        (when (and (= slot 16) (= (aref *sw-sf-used* i) 0)) (setq slot i)))
+      (when (= slot 16)
+        (setq slot (logand *sw-sf-turn* 15) *sw-sf-turn* (+ *sw-sf-turn* 1)))
+      (setf (aref *sw-sf-used* slot) 1 (aref *sw-sf-address* slot) address (aref *sw-sf-width* slot) width
+            (aref *sw-sf-height* slot) height (aref *sw-sf-format* slot) format (aref *sw-sf-depth* slot) depth)
+      (if (= depth 1)
+          (progn (setf (aref *sw-sf-base* slot) *sw-depth-next*)
+                 (dotimes (k words)
+                   (setf (aref *sw-depth* (+ *sw-depth-next* k)) 0 (aref *sw-stencil* (+ *sw-depth-next* k)) 0))
+                 (setq *sw-depth-next* (+ *sw-depth-next* words)))
+          (progn (setf (aref *sw-sf-base* slot) *sw-color-next*)
+                 (dotimes (k words) (setf (aref *sw-color* (+ *sw-color-next* k)) 0.0))
+                 (setq *sw-color-next* (+ *sw-color-next* words))))
+      slot)))
+
+;;; ---- the draw's state, taken when it begins (the workers read only these) ----------------------------
+
+(declaim (type u8 *sw-ncolor* *sw-dslot* *sw-dbits* *sw-dfloat* *sw-has-stencil* *sw-cull* *sw-front-ccw*
+               *sw-depth-test* *sw-depth-write* *sw-depth-cmp* *sw-stencil-test* *sw-alpha-test* *sw-alpha-cmp*
+               *sw-logic* *sw-logic-op* *sw-provoke-last* *sw-clip-z* *sw-z-neg*)
+         (type single-float *sw-vx* *sw-vy* *sw-vw* *sw-vh* *sw-vn* *sw-vf* *sw-alpha-ref*)
+         (type s32 *sw-rx0* *sw-ry0* *sw-rx1* *sw-ry1*)
+         (type u32 *sw-dwidth*)
+         (type (simple-array u8 (4)) *sw-cslot* *sw-blend-on* *sw-wmask* *sw-sfail* *sw-spass* *sw-szfail* *sw-scmp*)
+         (type (simple-array u8 (24)) *sw-blend*)
+         (type (simple-array u32 (16)) *sw-cchan*)
+         (type (simple-array u32 (6)) *sw-sface*)
+         (type (simple-array single-float (4)) *sw-bconst*))
+(defparameter *sw-ncolor* 0)
+(defvar *sw-cslot* (make-array 4 :element-type 'u8 :initial-element 0))
+(defvar *sw-cchan* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *sw-blend-on* (make-array 4 :element-type 'u8 :initial-element 0))
+(defvar *sw-blend* (make-array 24 :element-type 'u8 :initial-element 0)) ; target t: src-c dst-c op-c src-a dst-a op-a
+(defvar *sw-wmask* (make-array 4 :element-type 'u8 :initial-element 15))
+(defvar *sw-bconst* (make-array 4 :element-type 'single-float :initial-element 0.0))
+(defparameter *sw-dslot* 16)
+(defparameter *sw-dbits* 0)
+(defparameter *sw-dfloat* 0)
+(defparameter *sw-has-stencil* 0)
+(defparameter *sw-dwidth* 0)
+(defparameter *sw-cull* 0)
+(defparameter *sw-front-ccw* 1)
+(defparameter *sw-depth-test* 0)
+(defparameter *sw-depth-write* 0)
+(defparameter *sw-depth-cmp* 0)
+(defparameter *sw-stencil-test* 0)
+(defvar *sw-sfail* (make-array 4 :element-type 'u8 :initial-element 0)) ; element 0 front, 1 back
+(defvar *sw-spass* (make-array 4 :element-type 'u8 :initial-element 0))
+(defvar *sw-szfail* (make-array 4 :element-type 'u8 :initial-element 0))
+(defvar *sw-scmp* (make-array 4 :element-type 'u8 :initial-element 0))
+(defvar *sw-sface* (make-array 6 :element-type 'u32 :initial-element 0)) ; per face: compare-mask write-mask reference
+(defparameter *sw-alpha-test* 0)
+(defparameter *sw-alpha-cmp* 7)
+(defparameter *sw-alpha-ref* 0.0)
+(defparameter *sw-logic* 0)
+(defparameter *sw-logic-op* 3)
+(defparameter *sw-provoke-last* 0)
+(defparameter *sw-clip-z* 1)
+(defparameter *sw-z-neg* 0)
+(defparameter *sw-vx* 0.0)
+(defparameter *sw-vy* 0.0)
+(defparameter *sw-vw* 0.0)
+(defparameter *sw-vh* 0.0)
+(defparameter *sw-vn* 0.0)
+(defparameter *sw-vf* 1.0)
+(defparameter *sw-rx0* 0)
+(defparameter *sw-ry0* 0)
+(defparameter *sw-rx1* 0)
+(defparameter *sw-ry1* 0)
+
+;;; ---- vertices and triangles -------------------------------------------------------------------------
+
+(declaim (type (simple-array single-float (4456448)) *sw-vert*)    ; 65536 records of 68
+         (type (simple-array u32 (65536)) *sw-index*)
+         (type u32 *sw-nvert* *sw-ntri*))
+(defvar *sw-vert* (make-array 4456448 :element-type 'single-float :initial-element 0.0))
+(defvar *sw-index* (make-array 65536 :element-type 'u32 :initial-element 0))
+(defparameter *sw-nvert* 0)
+(defparameter *sw-ntri* 0)
+(defmacro sw-v (r k) `(aref *sw-vert* (+ (* +sw-vrec+ ,r) ,k)))
+
+;; a triangle: its vertex records (a b c, ordered so that the edge functions are positive inside) and the
+;; provoking one, fixed-point window x y (1/256 pixel), the bounding box, z and 1/w at each vertex, facing
+(defmacro define-sw-tri-arrays (&rest specs)
+  `(progn
+     ,@(loop for (name type) in specs
+             nconc `((declaim (type (simple-array ,type (65536)) ,name))
+                     (defvar ,name (make-array 65536 :element-type ',type
+                                                     :initial-element ,(if (eq type 'single-float) 0.0 0)))))))
+
+(define-sw-tri-arrays
+  (*sw-ta* u32) (*sw-tb* u32) (*sw-tc* u32) (*sw-tp* u32)
+  (*sw-xa* s32) (*sw-ya* s32) (*sw-xb* s32) (*sw-yb* s32) (*sw-xc* s32) (*sw-yc* s32)
+  (*sw-bx0* s32) (*sw-by0* s32) (*sw-bx1* s32) (*sw-by1* s32)
+  (*sw-za* single-float) (*sw-zb* single-float) (*sw-zc* single-float)
+  (*sw-wa* single-float) (*sw-wb* single-float) (*sw-wc* single-float) (*sw-rarea* single-float)
+  (*sw-tfront* u8))
+
+(defun sw-vertex-new ()
+  "a new vertex record -> its number, or +SW-MAX-VERT+ when there is no room"
+  (if (>= *sw-nvert* +sw-max-vert+)
+      +sw-max-vert+
+      (let ((r *sw-nvert*)) (setq *sw-nvert* (+ r 1)) r)))
+
+(defun sw-shade-vertex (gfx i)
+  "draw position I's vertex through the machine's vertex program, into record I"
+  (declare (type gfx gfx) (type u32 i))
+  (let ((w (par-worker)))
+    (present-sw-vertex gfx w (aref *sw-index* i))
+    (dotimes (k +sw-vrec+)
+      (setf (sw-v i k) (aref *sw-vs* (+ (* 68 w) k)))))
+  nil)
+
+;;; ---- clipping (27.4) ----------------------------------------------------------------------------------
+
+(declaim (type (simple-array u32 (32)) *sw-poly* *sw-poly2*) (type u32 *sw-npoly*))
+(defvar *sw-poly* (make-array 32 :element-type 'u32 :initial-element 0))
+(defvar *sw-poly2* (make-array 32 :element-type 'u32 :initial-element 0))
+(defparameter *sw-npoly* 0)
+
+(defun sw-plane (r p)
+  "the distance of record R to clip plane P (0 x >= -w, 1 x <= w, 2 y >= -w, 3 y <= w, 4 z near, 5 z far)"
+  (declare (type u32 r) (type u8 p))
+  (let ((x (sw-v r 0)) (y (sw-v r 1)) (z (sw-v r 2)) (w (sw-v r 3)))
+    (declare (type single-float x y z w))
+    (case p (0 (+ w x)) (1 (- w x)) (2 (+ w y)) (3 (- w y)) (4 (if (= *sw-z-neg* 1) (+ w z) z)) (otherwise (- w z)))))
+
+(defun sw-clip-plane (p)
+  "the polygon *SW-POLY* clipped by plane P (Sutherland and Hodgman), new vertices interpolated in clip space"
+  (declare (type u8 p))
+  (let ((n *sw-npoly*) (m 0))
+    (declare (type u32 n m))
+    (dotimes (i n)
+      (let* ((a (aref *sw-poly* i)) (b (aref *sw-poly* (if (= (+ i 1) n) 0 (+ i 1))))
+             (da (sw-plane a p)) (db (sw-plane b p)))
+        (declare (type u32 a b) (type single-float da db))
+        (when (and (>= da 0.0) (< m 31))
+          (setf (aref *sw-poly2* m) a) (setq m (+ m 1)))
+        (when (and (or (and (>= da 0.0) (< db 0.0)) (and (< da 0.0) (>= db 0.0))) (< m 31))
+          (let ((r (sw-vertex-new)) (tt (/ da (- da db))))
+            (declare (type u32 r) (type single-float tt))
+            (when (< r +sw-max-vert+)
+              (dotimes (k +sw-vrec+)
+                (setf (sw-v r k) (+ (sw-v a k) (* tt (- (sw-v b k) (sw-v a k))))))
+              (setf (aref *sw-poly2* m) r) (setq m (+ m 1)))))))
+    (dotimes (i m) (setf (aref *sw-poly* i) (aref *sw-poly2* i)))
+    (setq *sw-npoly* m))
+  nil)
+
+;;; ---- set-up (27.5, 27.9, 28.7) --------------------------------------------------------------------
+
+(defun sw-window (r k)
+  "record R's window coordinate K (0 x, 1 y: fixed point, 1/256 pixel)"
+  (declare (type u32 r) (type u8 k))
+  (let* ((w (sw-v r 3)) (d (/ (sw-v r k) w))
+         (f (if (= k 0) (+ (* (* 0.5 *sw-vw*) d) (+ *sw-vx* (* 0.5 *sw-vw*)))
+                (+ (* (* 0.5 *sw-vh*) d) (+ *sw-vy* (* 0.5 *sw-vh*))))))
+    (declare (type single-float w d f))
+    (max -8388608 (min 8388608 (floor (+ (* f 256.0) 0.5))))))
+
+(defun sw-triangle (a b c provoking)
+  "records A B C (window-ordered as drawn) set up as a triangle of the draw, unless culled or empty"
+  (declare (type u32 a b c provoking))
+  (when (>= *sw-ntri* +sw-max-tri+)
+    (sw-refuse +sw-r-vertices+)
+    (return-from sw-triangle nil))
+  (let* ((xa (sw-window a 0)) (ya (sw-window a 1)) (xb (sw-window b 0)) (yb (sw-window b 1))
+         (xc (sw-window c 0)) (yc (sw-window c 1))
+         (area2 (- (* (- xb xa) (- yc ya)) (* (- yb ya) (- xc xa)))))
+    (declare (type (signed-byte 25) xa ya xb yb xc yc) (type (signed-byte 52) area2))
+    (when (= area2 0) (return-from sw-triangle nil))
+    ;; Vulkan's a is -area2 / 2: a > 0 is counter-clockwise
+    (let ((front (if (= *sw-front-ccw* 1) (if (< area2 0) 1 0) (if (> area2 0) 1 0))))
+      (declare (type u8 front))
+      (when (or (and (= front 1) (logbitp 0 *sw-cull*)) (and (= front 0) (logbitp 1 *sw-cull*)))
+        (return-from sw-triangle nil))
+      ;; positive inside: b and c swapped for a negative area
+      (when (< area2 0)
+        (rotatef b c) (rotatef xb xc) (rotatef yb yc) (setq area2 (- area2)))
+      (let ((tri *sw-ntri*))
+        (declare (type u32 tri))
+        (setf (aref *sw-ta* tri) a (aref *sw-tb* tri) b (aref *sw-tc* tri) c (aref *sw-tp* tri) provoking
+              (aref *sw-xa* tri) xa (aref *sw-ya* tri) ya (aref *sw-xb* tri) xb (aref *sw-yb* tri) yb
+              (aref *sw-xc* tri) xc (aref *sw-yc* tri) yc
+              ;; the pixels whose centre may be inside
+              (aref *sw-bx0* tri) (max *sw-rx0* (floor (- (min xa xb xc) 128) 256))
+              (aref *sw-by0* tri) (max *sw-ry0* (floor (- (min ya yb yc) 128) 256))
+              (aref *sw-bx1* tri) (min *sw-rx1* (+ (floor (- (max xa xb xc) 128) 256) 1))
+              (aref *sw-by1* tri) (min *sw-ry1* (+ (floor (- (max ya yb yc) 128) 256) 1))
+              (aref *sw-za* tri) (sw-depth-of a) (aref *sw-zb* tri) (sw-depth-of b) (aref *sw-zc* tri) (sw-depth-of c)
+              (aref *sw-wa* tri) (/ 1.0 (sw-v a 3)) (aref *sw-wb* tri) (/ 1.0 (sw-v b 3))
+              (aref *sw-wc* tri) (/ 1.0 (sw-v c 3))
+              (aref *sw-rarea* tri) (/ 1.0 (float area2 1.0)) (aref *sw-tfront* tri) front)
+        (when (and (< (aref *sw-bx0* tri) (aref *sw-bx1* tri)) (< (aref *sw-by0* tri) (aref *sw-by1* tri)))
+          (setq *sw-ntri* (+ tri 1))))))
+  nil)
+
+(defun sw-depth-of (r)
+  "record R's framebuffer depth: zf = pz zd + oz"
+  (declare (type u32 r))
+  (+ (* (- *sw-vf* *sw-vn*) (/ (sw-v r 2) (sw-v r 3))) *sw-vn*))
+
+(defun sw-primitive (a b c provoking)
+  "the triangle of records A B C clipped, then its pieces set up"
+  (declare (type u32 a b c provoking))
+  (let ((out 0))
+    (declare (type u8 out))
+    (dotimes (p 6)
+      (when (or (< p 4) (= *sw-clip-z* 1))
+        (when (or (< (sw-plane a p) 0.0) (< (sw-plane b p) 0.0) (< (sw-plane c p) 0.0))
+          (setq out 1))))
+    (if (= out 0)
+        (sw-triangle a b c provoking)
+        (progn
+          (setf (aref *sw-poly* 0) a (aref *sw-poly* 1) b (aref *sw-poly* 2) c)
+          (setq *sw-npoly* 3)
+          (dotimes (p 6)
+            (when (and (> *sw-npoly* 0) (or (< p 4) (= *sw-clip-z* 1)))
+              (sw-clip-plane p)))
+          ;; the polygon as a fan: its first vertex in each piece
+          (when (>= *sw-npoly* 3)
+            (dotimes (i (- *sw-npoly* 2))
+              (sw-triangle (aref *sw-poly* 0) (aref *sw-poly* (+ i 1)) (aref *sw-poly* (+ i 2)) provoking))))))
+  nil)
+
+;;; ---- the tests and the output (29, 30) --------------------------------------------------------------
+
+(defun sw-compare (op a b)
+  "A OP B for a compare-op code"
+  (declare (type u8 op) (type single-float a b))
+  (case op (0 nil) (1 (< a b)) (2 (= a b)) (3 (<= a b)) (4 (> a b)) (5 (/= a b)) (6 (>= a b)) (otherwise t)))
+
+(defun sw-compare-u (op a b)
+  (declare (type u8 op) (type u32 a b))
+  (case op (0 nil) (1 (< a b)) (2 (= a b)) (3 (<= a b)) (4 (> a b)) (5 (/= a b)) (6 (>= a b)) (otherwise t)))
+
+(defun sw-stencil-op (op s ref)
+  "stencil operation OP on the stored S (8 bits)"
+  (declare (type u8 op s) (type u32 ref))
+  (case op
+    (0 s) (1 0) (2 (logand ref #xFF)) (3 (min 255 (+ s 1))) (4 (max 0 (- s 1))) (5 (logand (lognot s) #xFF))
+    (6 (logand (+ s 1) #xFF)) (otherwise (logand (- s 1) #xFF))))
+
+(defun sw-factor (f c src dst sa da k)
+  "blend factor F for channel C (3 alpha) of source SRC, destination DST, their alphas SA DA, constant K"
+  (declare (type u8 f c) (type single-float src dst sa da k))
+  (case f
+    (0 0.0) (1 1.0) (2 src) (3 (- 1.0 src)) (4 dst) (5 (- 1.0 dst)) (6 sa) (7 (- 1.0 sa)) (8 da) (9 (- 1.0 da))
+    (10 k) (11 (- 1.0 k)) (12 (aref *sw-bconst* 3)) (13 (- 1.0 (aref *sw-bconst* 3)))
+    (14 (if (= c 3) 1.0 (min sa (- 1.0 da))))
+    (otherwise 1.0)))
+
+(defun sw-unorm-int (c bits)
+  (declare (type single-float c) (type u8 bits))
+  (floor (+ (* (if (> c 0.0) (min c 1.0) 0.0) (float (- (ash 1 (min bits 24)) 1) 1.0)) 0.5)))
+
+(defun sw-logic (op s d)
+  (declare (type u8 op) (type u32 s d))
+  (logand #xFFFFFF
+          (case op
+            (0 0) (1 (logand s d)) (2 (logand s (lognot d))) (3 s) (4 (logand (lognot s) d)) (5 d)
+            (6 (logxor s d)) (7 (logior s d)) (8 (lognot (logior s d))) (9 (lognot (logxor s d))) (10 (lognot d))
+            (11 (logior s (lognot d))) (12 (lognot s)) (13 (logior (lognot s) d)) (14 (lognot (logand s d)))
+            (otherwise #xFFFFFF))))
+
+(defun sw-output (w px)
+  "worker W's fragment outputs to every colour target at pixel index PX: blend, logic op, mask, stored"
+  (declare (type u32 w px))
+  (dotimes (tg *sw-ncolor*)
+    (let* ((slot (aref *sw-cslot* tg)) (at (+ (aref *sw-sf-base* slot) (* 4 px))) (mask (aref *sw-wmask* tg))
+           (sa (sw-fs-out w tg 3)) (da (aref *sw-color* (+ at 3))))
+      (declare (type u8 slot mask) (type u32 at) (type single-float sa da))
+      (dotimes (c 4)
+        (when (logbitp c mask)
+          (let* ((word (aref *sw-cchan* (+ (* 4 tg) c))) (src (sw-fs-out w tg c)) (dst (aref *sw-color* (+ at c)))
+                 (v src))
+            (declare (type u32 word) (type single-float src dst v))
+            (when (= (ldb (byte 4 8) word) 1)
+              (setq src (if (> src 0.0) (min src 1.0) 0.0)))
+            (when (= (aref *sw-blend-on* tg) 1)
+              (let* ((b (+ (* 6 tg) (if (= c 3) 3 0)))
+                     (fs (sw-factor (aref *sw-blend* b) c src dst sa da (aref *sw-bconst* c)))
+                     (fd (sw-factor (aref *sw-blend* (+ b 1)) c src dst sa da (aref *sw-bconst* c)))
+                     (op (aref *sw-blend* (+ b 2))))
+                (declare (type single-float fs fd) (type u8 op))
+                (setq v (case op
+                          (1 (- (* src fs) (* dst fd)))
+                          (2 (- (* dst fd) (* src fs)))
+                          (3 (min src dst))
+                          (4 (max src dst))
+                          (otherwise (+ (* src fs) (* dst fd)))))))
+            (when (and (= *sw-logic* 1) (= (ldb (byte 4 8) word) 1))
+              (let ((bits (ldb (byte 8 0) word)))
+                (declare (type u8 bits))
+                (setq v (/ (float (logand (sw-logic *sw-logic-op* (sw-unorm-int src bits) (sw-unorm-int dst bits))
+                                          (- (ash 1 (min bits 24)) 1)) 1.0)
+                           (float (- (ash 1 (min bits 24)) 1) 1.0)))))
+            (setf (aref *sw-color* (+ at c)) (sw-quantize v word)))))))
+  nil)
+
+(defun sw-depth-word (z)
+  "depth Z as the attachment's format holds it: an unorm's integer, or a float's bits"
+  (declare (type single-float z))
+  (if (= *sw-dfloat* 1)
+      (f32-bits z)
+      (sw-unorm-int z *sw-dbits*)))
+
+(defun sw-depth-pass (z front px)
+  "the depth and stencil tests of a fragment of depth Z at pixel index PX, their writes -> 1 passed"
+  (declare (type single-float z) (type u8 front) (type u32 px))
+  (when (= *sw-dslot* 16) (return-from sw-depth-pass 1))
+  (let* ((at (+ (aref *sw-sf-base* *sw-dslot*) px)) (stored (aref *sw-depth* at)) (q (sw-depth-word z))
+         (pass (if (= *sw-depth-test* 0) t
+                   (if (= *sw-dfloat* 1)
+                       (sw-compare *sw-depth-cmp* (bits-f32 q) (bits-f32 stored))
+                       (sw-compare-u *sw-depth-cmp* q stored)))))
+    (declare (type u32 at stored q))
+    (when (and (= *sw-stencil-test* 1) (= *sw-has-stencil* 1))
+      (let* ((f (if (= front 1) 0 1)) (s (aref *sw-stencil* at)) (cm (aref *sw-sface* (* 3 f)))
+             (wm (aref *sw-sface* (+ (* 3 f) 1))) (ref (aref *sw-sface* (+ (* 3 f) 2)))
+             (spass (sw-compare-u (aref *sw-scmp* f) (logand ref cm #xFF) (logand s cm)))
+             (op (cond ((not spass) (aref *sw-sfail* f)) ((not pass) (aref *sw-szfail* f)) (t (aref *sw-spass* f))))
+             (n (sw-stencil-op op s ref)))
+        (declare (type u8 f s op n) (type u32 cm wm ref))
+        (setf (aref *sw-stencil* at) (logior (logand n wm) (logand s (lognot wm) #xFF)))
+        (unless spass (return-from sw-depth-pass 0))))
+    (if pass
+        (progn (when (and (= *sw-depth-test* 1) (= *sw-depth-write* 1)) (setf (aref *sw-depth* at) q)) 1)
+        0)))
+
+;;; ---- a tile ------------------------------------------------------------------------------------------
+
+;; each worker's row of edge values: 64 a worker, the tile's width at most
+(declaim (type (simple-array (signed-byte 64) (2048)) *sw-e0* *sw-e1* *sw-e2*)
+         (type (simple-array u32 (32)) *sw-frags*))
+(defvar *sw-e0* (make-array 2048 :element-type '(signed-byte 64) :initial-element 0))
+(defvar *sw-e1* (make-array 2048 :element-type '(signed-byte 64) :initial-element 0))
+(defvar *sw-e2* (make-array 2048 :element-type '(signed-byte 64) :initial-element 0))
+(defvar *sw-frags* (make-array 32 :element-type 'u32 :initial-element 0))
+
+(declaim (type u32 *sw-tiles-x*))
+(defparameter *sw-tiles-x* 1)
+
+(defun sw-edge-bias (dx dy)
+  "0 for a top or a left edge (a centre on it is covered), 1 for another, the edge from (dx, dy) with
+   the inside on its positive side, y down"
+  (declare (type (signed-byte 26) dx dy))
+  (if (or (< dy 0) (and (= dy 0) (> dx 0))) 0 1))
+
+(defun sw-fragment (w tri x y e0 e1 e2)
+  "the fragment of triangle TRI at pixel X Y, its edge values E0 (opposite a) E1 E2 -> worker W's work"
+  (declare (type u32 w tri) (type s32 x y) (type (signed-byte 64) e0 e1 e2))
+  (let* ((ra (aref *sw-rarea* tri)) (la (* (float e0 1.0) ra)) (lb (* (float e1 1.0) ra)) (lc (* (float e2 1.0) ra))
+         (z (+ (* la (aref *sw-za* tri)) (* lb (aref *sw-zb* tri)) (* lc (aref *sw-zc* tri))))
+         (px (+ (* (- y *sw-ry0*) *sw-dwidth*) 0))
+         (front (aref *sw-tfront* tri)) (early (and (= *sw-fs-kills* 0) (= *sw-fs-writes-depth* 0))))
+    (declare (type single-float ra la lb lc z) (type u32 px) (type u8 front))
+    (setq z (max (min *sw-vn* *sw-vf*) (min (max *sw-vn* *sw-vf*) z)))
+    (setq px (+ (* (wrap 32 y) *sw-dwidth*) (wrap 32 x)))
+    (when (and early (= (sw-depth-pass z front px) 0))
+      (return-from sw-fragment nil))
+    (let* ((qa (* la (aref *sw-wa* tri))) (qb (* lb (aref *sw-wb* tri))) (qc (* lc (aref *sw-wc* tri)))
+           (iw (+ qa qb qc)) (ra2 (aref *sw-ta* tri)) (rb (aref *sw-tb* tri)) (rc (aref *sw-tc* tri))
+           (rp (aref *sw-tp* tri)) (pa (/ qa iw)) (pb (/ qb iw)) (pc (/ qc iw)))
+      (declare (type single-float qa qb qc iw pa pb pc) (type u32 ra2 rb rc rp))
+      (dotimes (k 16)
+        (when (logbitp k *sw-varying-mask*)
+          (let ((mode (aref *sw-varying-interp* k)) (o (+ 4 (* 4 k))))
+            (declare (type u8 mode) (type u32 o))
+            (dotimes (c 4)
+              (setf (sw-fs-in w k c)
+                    (cond ((= mode (gfx-code shade-interp flat)) (sw-v rp (+ o c)))
+                          ((= mode (gfx-code shade-interp noperspective))
+                           (+ (* la (sw-v ra2 (+ o c))) (* lb (sw-v rb (+ o c))) (* lc (sw-v rc (+ o c)))))
+                          (t (+ (* pa (sw-v ra2 (+ o c))) (* pb (sw-v rb (+ o c))) (* pc (sw-v rc (+ o c)))))))))))
+      (setf (sw-fs-x w) (+ (float x 1.0) 0.5) (sw-fs-y w) (+ (float y 1.0) 0.5) (sw-fs-z w) z (sw-fs-w w) iw
+            (sw-fs-facing w) front (aref *sw-fsdw* w) 0)
+      (setf (aref *sw-frags* w) (wrap 32 (+ (aref *sw-frags* w) 1)))
+      (when (= (present-sw-fragment w) 0)
+        (return-from sw-fragment nil))
+      (when (and (= *sw-alpha-test* 1) (not (sw-compare *sw-alpha-cmp* (sw-fs-out w 0 3) *sw-alpha-ref*)))
+        (return-from sw-fragment nil))
+      (unless early
+        (when (= (aref *sw-fsdw* w) 1) (setq z (aref *sw-fsd* w)))
+        (when (= (sw-depth-pass z front px) 0)
+          (return-from sw-fragment nil)))
+      (sw-output w px)))
+  nil)
+
+(defun sw-tile (tile)
+  "every triangle of the draw over tile TILE, in order"
+  (declare (type u32 tile))
+  (let* ((w (par-worker)) (base (* 64 w))
+         (tx0 (+ *sw-rx0* (* +sw-tile+ (mod tile *sw-tiles-x*)))) (ty0 (+ *sw-ry0* (* +sw-tile+ (floor tile *sw-tiles-x*))))
+         (tx1 (min *sw-rx1* (+ tx0 +sw-tile+))) (ty1 (min *sw-ry1* (+ ty0 +sw-tile+))))
+    (declare (type (unsigned-byte 5) w) (type (unsigned-byte 11) base) (type s32 tx0 ty0 tx1 ty1))
+    (dotimes (tri *sw-ntri*)
+      (let ((x0 (max tx0 (aref *sw-bx0* tri))) (x1 (min tx1 (aref *sw-bx1* tri)))
+            (y0 (max ty0 (aref *sw-by0* tri))) (y1 (min ty1 (aref *sw-by1* tri))))
+        (declare (type s32 x0 x1 y0 y1))
+        (when (and (< x0 x1) (< y0 y1))
+          (let* ((xa (aref *sw-xa* tri)) (ya (aref *sw-ya* tri)) (xb (aref *sw-xb* tri)) (yb (aref *sw-yb* tri))
+                 (xc (aref *sw-xc* tri)) (yc (aref *sw-yc* tri))
+                 ;; edge 0 b->c (opposite a), 1 c->a, 2 a->b: E(p) = dx (py - y0) - dy (px - x0)
+                 (dx0 (- xc xb)) (dy0 (- yc yb)) (dx1 (- xa xc)) (dy1 (- ya yc)) (dx2 (- xb xa)) (dy2 (- yb ya))
+                 (k0 (sw-edge-bias dx0 dy0)) (k1 (sw-edge-bias dx1 dy1)) (k2 (sw-edge-bias dx2 dy2))
+                 (n (- x1 x0)) (cx (+ (* 256 x0) 128)))
+            (declare (type (signed-byte 25) xa ya xb yb xc yc) (type (signed-byte 26) dx0 dy0 dx1 dy1 dx2 dy2)
+                     (type u1 k0 k1 k2) (type (integer 0 32) n) (type (signed-byte 34) cx))
+            (do ((y y0 (+ y 1))) ((>= y y1))
+              (declare (type s32 y))
+              (let* ((cy (+ (* 256 y) 128))
+                     ;; the edge values at the row's first centre, less the bias: covered where all are >= 0
+                     (f0 (- (- (* dx0 (- cy yb)) (* dy0 (- cx xb))) k0))
+                     (f1 (- (- (* dx1 (- cy yc)) (* dy1 (- cx xc))) k1))
+                     (f2 (- (- (* dx2 (- cy ya)) (* dy2 (- cx xa))) k2))
+                     (s0 (* 256 dy0)) (s1 (* 256 dy1)) (s2 (* 256 dy2)))
+                (declare (type (signed-byte 34) cy) (type (signed-byte 62) f0 f1 f2) (type (signed-byte 34) s0 s1 s2))
+                ;; the row's edge values: a leaf loop, the host's lanes
+                (dotimes (i n)
+                  (declare (independent))
+                  (setf (aref *sw-e0* (+ base i)) (- f0 (* s0 i))
+                        (aref *sw-e1* (+ base i)) (- f1 (* s1 i))
+                        (aref *sw-e2* (+ base i)) (- f2 (* s2 i))))
+                (dotimes (i n)
+                  (let ((e0 (aref *sw-e0* (+ base i))) (e1 (aref *sw-e1* (+ base i))) (e2 (aref *sw-e2* (+ base i))))
+                    (declare (type (signed-byte 64) e0 e1 e2))
+                    (when (and (>= e0 0) (>= e1 0) (>= e2 0))
+                      (sw-fragment w tri (+ x0 i) y (+ e0 k0) (+ e1 k1) (+ e2 k2))))))))))))
+  nil)
+
+;;; ---- the operations -----------------------------------------------------------------------------------
+
+(declaim (type u32 *sw-draws* *sw-clears* *sw-skipped* *sw-flips* *sw-tris*) (type u64 *sw-frag-total*))
+(defparameter *sw-draws* 0)
+(defparameter *sw-clears* 0)
+(defparameter *sw-skipped* 0)
+(defparameter *sw-flips* 0)
+(defparameter *sw-tris* 0)
+(defparameter *sw-frag-total* 0)
+
+(defun sw-targets (gfx)
+  "the pass's surfaces: colour targets and depth into the draw's state -> 1, or 0 (a format not stored)"
+  (declare (type gfx gfx))
+  (let ((w (+ (max 0 (gs pass x)) (gs pass width))) (h (+ (max 0 (gs pass y)) (gs pass height))) (n 0))
+    (declare (type u32 w h) (type u8 n))
+    (setq *sw-dwidth* w)
+    (dotimes (i (min 4 (gs color-target count)))
+      (let ((fmt (gs color-target i format)) (addr (gs attachment i address)))
+        (declare (type u32 fmt) (type u64 addr))
+        (when (and (/= fmt 0) (/= addr 0))
+          (when (= (sw-color-chan fmt 0) #xFFFF)
+            (sw-refuse +sw-r-target+)
+            (return-from sw-targets 0))
+          (let ((slot (sw-surface addr w h fmt 0)))
+            (declare (type u8 slot))
+            (when (= slot 16) (sw-refuse +sw-r-size+) (return-from sw-targets 0))
+            (setf (aref *sw-cslot* n) slot)
+            (dotimes (c 4) (setf (aref *sw-cchan* (+ (* 4 n) c)) (sw-color-chan fmt c)))
+            (setf (aref *sw-blend-on* n) (gs blend i enable) (aref *sw-wmask* n) (gs blend i write-mask)
+                  (aref *sw-blend* (* 6 n)) (gs blend i src-color) (aref *sw-blend* (+ (* 6 n) 1)) (gs blend i dst-color)
+                  (aref *sw-blend* (+ (* 6 n) 2)) (gs blend i color-op) (aref *sw-blend* (+ (* 6 n) 3)) (gs blend i src-alpha)
+                  (aref *sw-blend* (+ (* 6 n) 4)) (gs blend i dst-alpha) (aref *sw-blend* (+ (* 6 n) 5)) (gs blend i alpha-op))
+            (when (= (gs blend i write-enable) 0) (setf (aref *sw-wmask* n) 0))
+            (when (and (= (gs blend i enable) 1) (or (> (gs blend i color-op) 4) (> (gs blend i alpha-op) 4)))
+              (sw-refuse +sw-r-blend-op+))
+            (setq n (+ n 1))))))
+    (setq *sw-ncolor* n *sw-dslot* 16)
+    (let ((fmt (gs depth-target format)) (addr (gs depth-attachment address)))
+      (declare (type u32 fmt) (type u64 addr))
+      (when (and (/= fmt 0) (/= addr 0))
+        (let ((d (sw-depth-chan fmt)))
+          (declare (type u32 d))
+          (when (= d #xFFFF) (sw-refuse +sw-r-target+) (return-from sw-targets 0))
+          (let ((slot (sw-surface addr w h fmt 1)))
+            (declare (type u8 slot))
+            (when (= slot 16) (sw-refuse +sw-r-size+) (return-from sw-targets 0))
+            (setq *sw-dslot* slot *sw-dbits* (ldb (byte 8 0) d) *sw-dfloat* (if (= (ldb (byte 4 8) d) 3) 1 0)
+                  *sw-has-stencil* (ldb (byte 1 16) d)))))))
+  1)
+
+(defun present-sw-clear (gfx)
+  "the state's clear event: its rectangle of the colour attachment (its channels) and of the depth and stencil"
+  (declare (type gfx gfx))
+  (when (= (sw-targets gfx) 0) (return-from present-sw-clear nil))
+  (let ((aspects (gs clear aspects)) (x0 (max 0 (gs clear x))) (y0 (max 0 (gs clear y))))
+    (declare (type u8 aspects) (type s32 x0 y0))
+    (let ((x1 (min (wrap 32 *sw-dwidth*) (+ x0 (gs clear width))))
+          (y1 (min (+ (max 0 (gs pass y)) (gs pass height)) (+ y0 (gs clear height)))))
+      (declare (type s32 x1 y1))
+      (when (and (logbitp 0 aspects) (< (gs clear attachment) *sw-ncolor*))
+        (let* ((tg (gs clear attachment)) (slot (aref *sw-cslot* tg)) (mask (gs clear write-mask))
+               (v0 (sw-quantize (gs clear r) (aref *sw-cchan* (* 4 tg))))
+               (v1 (sw-quantize (gs clear g) (aref *sw-cchan* (+ (* 4 tg) 1))))
+               (v2 (sw-quantize (gs clear b) (aref *sw-cchan* (+ (* 4 tg) 2))))
+               (v3 (sw-quantize (gs clear a) (aref *sw-cchan* (+ (* 4 tg) 3)))))
+          (declare (type u8 tg slot mask) (type single-float v0 v1 v2 v3))
+          (do ((y y0 (+ y 1))) ((>= y y1))
+            (declare (type s32 y))
+            (let ((row (+ (aref *sw-sf-base* slot) (* 4 (* (wrap 32 y) *sw-dwidth*)))))
+              (declare (type u32 row))
+              (dotimes (i (max 0 (- x1 x0)))
+                (declare (independent))
+                (let ((at (+ row (* 4 (+ (wrap 32 x0) i)))))
+                  (declare (type u32 at))
+                  (when (logbitp 0 mask) (setf (aref *sw-color* at) v0))
+                  (when (logbitp 1 mask) (setf (aref *sw-color* (+ at 1)) v1))
+                  (when (logbitp 2 mask) (setf (aref *sw-color* (+ at 2)) v2))
+                  (when (logbitp 3 mask) (setf (aref *sw-color* (+ at 3)) v3))))))))
+      (when (and (/= *sw-dslot* 16) (logtest aspects 6))
+        (let ((q (sw-depth-word (gs clear depth))) (s (logand (gs clear stencil) #xFF)) (b (aref *sw-sf-base* *sw-dslot*)))
+          (declare (type u32 q b) (type u8 s))
+          (do ((y y0 (+ y 1))) ((>= y y1))
+            (declare (type s32 y))
+            (dotimes (i (max 0 (- x1 x0)))
+              (let ((at (+ b (* (wrap 32 y) *sw-dwidth*) (wrap 32 x0) i)))
+                (declare (type u32 at))
+                (when (logbitp 1 aspects) (setf (aref *sw-depth* at) q))
+                (when (logbitp 2 aspects) (setf (aref *sw-stencil* at) s))))))))
+    (setq *sw-clears* (wrap 32 (+ *sw-clears* 1))))
+  nil)
+
+(defun sw-take-state (gfx)
+  "the fixed state of the draw, for the workers"
+  (declare (type gfx gfx))
+  (setq *sw-vx* (gs viewport 0 x) *sw-vy* (gs viewport 0 y) *sw-vw* (gs viewport 0 width) *sw-vh* (gs viewport 0 height)
+        *sw-vn* (gs viewport 0 min-depth) *sw-vf* (gs viewport 0 max-depth)
+        *sw-cull* (gs raster cull-mode) *sw-front-ccw* (if (= (gs raster front-face) (gfx-code front-face counter-clockwise)) 1 0)
+        *sw-depth-test* (gs depth test) *sw-depth-write* (gs depth write) *sw-depth-cmp* (gs depth compare)
+        *sw-stencil-test* (gs stencil test) *sw-alpha-test* (gs alpha-test enable) *sw-alpha-cmp* (gs alpha-test compare)
+        *sw-alpha-ref* (gs alpha-test reference) *sw-logic* (gs logic-op enable) *sw-logic-op* (gs logic-op op)
+        *sw-provoke-last* (if (= (gs raster provoking-vertex) (gfx-code provoking-vertex last-vertex)) 1 0)
+        *sw-clip-z* (if (= (gs raster depth-clamp) 1) 0 (gs raster depth-clip)) *sw-z-neg* (gs raster depth-negative-one))
+  (setf (aref *sw-bconst* 0) (gs blend-constant r) (aref *sw-bconst* 1) (gs blend-constant g)
+        (aref *sw-bconst* 2) (gs blend-constant b) (aref *sw-bconst* 3) (gs blend-constant a))
+  (dotimes (f 2)
+    (setf (aref *sw-sfail* f) (gs stencil-face f fail-op) (aref *sw-spass* f) (gs stencil-face f pass-op)
+          (aref *sw-szfail* f) (gs stencil-face f depth-fail-op) (aref *sw-scmp* f) (gs stencil-face f compare)
+          (aref *sw-sface* (* 3 f)) (gs stencil-face f compare-mask) (aref *sw-sface* (+ (* 3 f) 1)) (gs stencil-face f write-mask)
+          (aref *sw-sface* (+ (* 3 f) 2)) (gs stencil-face f reference)))
+  (when (= (gs depth-bias enable) 1) (sw-refuse +sw-r-depth-bias+))
+  ;; the area drawn: the pass, the scissor (29.2)
+  (let ((px0 (max 0 (gs pass x))) (py0 (max 0 (gs pass y))))
+    (declare (type s32 px0 py0))
+    (setq *sw-rx0* (max px0 (gs scissor 0 x)) *sw-ry0* (max py0 (gs scissor 0 y))
+          *sw-rx1* (min (+ px0 (gs pass width)) (+ (gs scissor 0 x) (gs scissor 0 width)))
+          *sw-ry1* (min (+ py0 (gs pass height)) (+ (gs scissor 0 y) (gs scissor 0 height)))))
+  (when (= (gs scissor count) 0)
+    (setq *sw-rx0* (max 0 (gs pass x)) *sw-ry0* (max 0 (gs pass y))
+          *sw-rx1* (+ (max 0 (gs pass x)) (gs pass width)) *sw-ry1* (+ (max 0 (gs pass y)) (gs pass height))))
+  (sw-textures-take gfx)
+  nil)
+
+(defun sw-index-of (gfx i)
+  "draw position I's vertex number: its index (an indexed draw) or FIRST + I, the vertex offset added"
+  (declare (type gfx gfx) (type u32 i))
+  (let ((k (+ (gs draw first) i)))
+    (declare (type u32 k))
+    (wrap 32 (+ (gs draw vertex-offset)
+                (if (= (gs draw kind) (gfx-code draw-kind indexed))
+                    (let ((ty (gs index type)))
+                      ;; the guest's memory order (core's MEM-READ: big-endian, the RSX's)
+                      (cond ((= ty (gfx-code index-type uint16)) (mem-read 16 (wrap 32 (+ (gs index address) (* 2 k)))))
+                            ((= ty (gfx-code index-type uint8)) (mem-read 8 (wrap 32 (+ (gs index address) k))))
+                            (t (mem-read 32 (wrap 32 (+ (gs index address) (* 4 k)))))))
+                    k)))))
+
+(defun sw-restart-p (gfx i)
+  (declare (type gfx gfx) (type u32 i))
+  (and (= (gs primitive restart) 1) (= (gs draw kind) (gfx-code draw-kind indexed))
+       (= (wrap 32 (- (aref *sw-index* i) (gs draw vertex-offset))) (gs primitive restart-index))))
+
+(defun sw-assemble (gfx count)
+  "the triangles of the draw's COUNT positions, by its topology (21.1), each clipped and set up"
+  (declare (type gfx gfx) (type u32 count))
+  (let ((top (gs primitive topology)) (s 0) (k 0))
+    (declare (type u8 top) (type u32 s k))
+    (cond ((= top (gfx-code topology triangle-list))
+           (dotimes (i (floor count 3))
+             (let ((a (* 3 i)))
+               (sw-primitive a (+ a 1) (+ a 2) (if (= *sw-provoke-last* 1) (+ a 2) a)))))
+          ((= top (gfx-code topology quad-list))
+           (dotimes (i (floor count 4))
+             (let ((a (* 4 i)))
+               (sw-primitive a (+ a 1) (+ a 2) a)
+               (sw-primitive a (+ a 2) (+ a 3) a))))
+          ((or (= top (gfx-code topology triangle-strip)) (= top (gfx-code topology quad-strip)))
+           ;; a run between restarts: triangle j of it (j odd: its first two swapped)
+           (dotimes (i (+ count 1))
+             (if (or (= i count) (sw-restart-p gfx i))
+                 (progn
+                   (dotimes (j (if (>= (- i s) 3) (- i s 2) 0))
+                     (let ((a (+ s j)))
+                       (if (= (logand j 1) 0)
+                           (sw-primitive a (+ a 1) (+ a 2) (if (= *sw-provoke-last* 1) (+ a 2) a))
+                           (sw-primitive (+ a 1) a (+ a 2) (if (= *sw-provoke-last* 1) (+ a 2) a)))))
+                   (setq s (+ i 1)))
+                 (setq k (+ k 1)))))
+          ((or (= top (gfx-code topology triangle-fan)) (= top (gfx-code topology polygon)))
+           (dotimes (i (+ count 1))
+             (if (or (= i count) (sw-restart-p gfx i))
+                 (progn
+                   (dotimes (j (if (>= (- i s) 3) (- i s 2) 0))
+                     (sw-primitive (+ s j 1) (+ s j 2) s (if (= *sw-provoke-last* 1) (+ s j 2) (+ s j 1))))
+                   (setq s (+ i 1)))
+                 (setq k (+ k 1)))))
+          (t (sw-refuse +sw-r-topology+))))
+  nil)
+
+(defun present-sw-draw (gfx)
+  "the state's draw event, drawn -> 1, or 0 (skipped, its reason said)"
+  (declare (type gfx gfx))
+  (when (or (= (gs pass width) 0) (= (gs pass height) 0) (= (sw-targets gfx) 0))
+    (setq *sw-skipped* (wrap 32 (+ *sw-skipped* 1)))
+    (return-from present-sw-draw 0))
+  (sw-take-state gfx)
+  (when (or (> (abs *sw-vx*) 16384.0) (> (abs *sw-vy*) 16384.0) (> (abs *sw-vw*) 16384.0) (> (abs *sw-vh*) 16384.0))
+    (sw-refuse +sw-r-viewport+)
+    (setq *sw-skipped* (wrap 32 (+ *sw-skipped* 1)))
+    (return-from present-sw-draw 0))
+  (when (= (present-sw-program-begin gfx) 0)
+    (sw-refuse +sw-r-programs+)
+    (setq *sw-skipped* (wrap 32 (+ *sw-skipped* 1)))
+    (return-from present-sw-draw 0))
+  (when (> (gs draw instances) 1) (sw-refuse +sw-r-instances+))
+  (let ((count (gs draw count)))
+    (declare (type u32 count))
+    (when (> count 32768)
+      (sw-refuse +sw-r-vertices+)
+      (setq count 32768))
+    ;; the vertices: each position once, on the workers
+    (dotimes (i count) (setf (aref *sw-index* i) (sw-index-of gfx i)))
+    (dotimes (i count)
+      (declare (independent))
+      (sw-shade-vertex gfx i))
+    (setq *sw-nvert* count *sw-ntri* 0)
+    (sw-assemble gfx count))
+  ;; the pixels: the tiles of the area, on the workers
+  (when (and (> *sw-ntri* 0) (< *sw-rx0* *sw-rx1*) (< *sw-ry0* *sw-ry1*))
+    (setq *sw-tiles-x* (ceiling (- *sw-rx1* *sw-rx0*) +sw-tile+))
+    (dotimes (w 32) (setf (aref *sw-frags* w) 0))
+    (dotimes (tile (* *sw-tiles-x* (ceiling (- *sw-ry1* *sw-ry0*) +sw-tile+)))
+      (declare (independent))
+      (sw-tile tile))
+    (dotimes (w 32) (setq *sw-frag-total* (+ *sw-frag-total* (aref *sw-frags* w)))))
+  (sw-notes-gather)
+  (setq *sw-draws* (wrap 32 (+ *sw-draws* 1)) *sw-tris* (wrap 32 (+ *sw-tris* *sw-ntri*)))
+  1)
+
+(defun present-sw-surface-pixel (address x y)
+  "pixel X Y of the colour surface at guest ADDRESS as #xAABBGGRR (8 bits a channel), 0 for none"
+  (declare (type u64 address) (type u32 x y))
+  (dotimes (i 16)
+    (when (and (= (aref *sw-sf-used* i) 1) (= (aref *sw-sf-depth* i) 0) (= (aref *sw-sf-address* i) address)
+               (< x (aref *sw-sf-width* i)) (< y (aref *sw-sf-height* i)))
+      (let ((at (+ (aref *sw-sf-base* i) (* 4 (+ (* y (aref *sw-sf-width* i)) x)))) (r 0))
+        (declare (type u32 at r))
+        (dotimes (c 4) (setq r (logior r (ash (sw-unorm-int (aref *sw-color* (+ at c)) 8) (* 8 c)))))
+        (return-from present-sw-surface-pixel r))))
+  0)
+
+(defun present-sw-flip (address width height)
+  "the colour surface at guest ADDRESS shown, WIDTH x HEIGHT of it -> 1, or 0 when there is none"
+  (declare (type u64 address) (type u32 width height))
+  (dotimes (i 16)
+    (when (and (= (aref *sw-sf-used* i) 1) (= (aref *sw-sf-depth* i) 0) (= (aref *sw-sf-address* i) address))
+      (let ((w (min width (aref *sw-sf-width* i))) (h (min height (aref *sw-sf-height* i))))
+        (declare (type u32 w h))
+        (when (= (present-picture w h) 1)
+          (dotimes (y h)
+            (dotimes (x w)
+              (present-picture-put (+ (* y w) x)
+                                   (logior (present-sw-surface-pixel address x y) #xFF000000))))
+          (present-show)
+          (setq *sw-flips* (wrap 32 (+ *sw-flips* 1)))
+          (return-from present-sw-flip 1)))))
+  0)
+
+(defun present-sw-status ()
+  "the rasterizer's counts, a line, and the named gaps met"
+  (host-write-string "present: sw: draws ") (host-write-udec *sw-draws*)
+  (host-write-string ", skipped ") (host-write-udec *sw-skipped*)
+  (host-write-string ", clears ") (host-write-udec *sw-clears*)
+  (host-write-string ", triangles ") (host-write-udec *sw-tris*)
+  (host-write-string ", fragments ") (host-write-udec *sw-frag-total*)
+  (host-write-string ", flips ") (host-write-udec *sw-flips*)
+  (host-newline)
+  (dotimes (i +sw-reason-count+)
+    (when (> (aref *sw-reason-n* i) 0)
+      (host-write-string "present: sw: ") (host-write-udec (aref *sw-reason-n* i)) (host-write-string " x ")
+      (sw-reason-say i) (host-newline)))
+  nil)

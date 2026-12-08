@@ -68,6 +68,14 @@ set(XSPE_PRESENT_I9
     ${CMAKE_CURRENT_LIST_DIR}/i9pkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i9frame.lisp)
+# on the CPU (XSPE_GPU=sw): the software rasterizer over the abstract state (swraster.lisp), the machine's
+# programs on core's shading machine (swshade.lisp), pictures to the platform's screen (vdhosts.lisp's)
+set(XSPE_PRESENT_SW
+    ${CMAKE_CURRENT_LIST_DIR}/swpkg.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/swframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/swraster.lisp)
 # on Metal 4 (XSPE_GPU=mtl): Metal presenter over mtl/air and tools/ctil/resolute/metal, sharing common.lisp
 set(XSPE_PRESENT_MTL
     ${CMAKE_CURRENT_LIST_DIR}/mtlpkg.lisp
@@ -82,6 +90,8 @@ if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
 elseif(XSPE_GPU STREQUAL "i915")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_I9})
+elseif(XSPE_GPU STREQUAL "sw")
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_SW})
 elseif(XSPE_GPU STREQUAL "sgx")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_SG})
 elseif(XSPE_GPU STREQUAL "pica")

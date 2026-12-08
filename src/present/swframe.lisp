@@ -1,0 +1,115 @@
+;;;; swframe.lisp - the presenter where the CPU is the GPU host (XSPE_GPU=sw): pictures to the platform's screen, shown, shot.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The frames the rasterizer draws (swraster.lisp) and the pictures a machine makes itself go to the
+;;;; platform's screen (vdhosts.lisp, tools/ctil/resolute/screen: a window, or offscreen for --shot,
+;;;; --headless and <PREFIX>_PRESENT_DUMP), as on the SGX and the i915. No GPU is opened.
+;;;;
+;;;;   (present-open w h mode)       -> 0, or negative (the screen's: -5 a display and no window)
+;;;;   (present-picture w h)         -> 1: then PRESENT-PICTURE-PUT each pixel, PRESENT-SHOW
+;;;;   (present-show-black)          a black picture of the size shown last
+;;;;   (present-shot path)           the picture shown last as a PPM -> 0, or negative
+
+(in-package :present)
+
+(defconstant +sw-pic-max+ 4194304 "2048 x 2048 pixels")
+
+(declaim (type u8 *sw-open* *sw-screen*) (type u32 *sw-pic-w* *sw-pic-h* *sw-shown-w* *sw-shown-h*)
+         (type u64 *sw-frames*))
+(defparameter *sw-open* 0)
+(defparameter *sw-screen* 0)
+(defparameter *sw-pic-w* 0)
+(defparameter *sw-pic-h* 0)
+(defparameter *sw-shown-w* 640)
+(defparameter *sw-shown-h* 480)
+(defparameter *sw-frames* 0)
+
+(declaim (type (simple-array u32 (4194304)) *sw-pic*))
+(defvar *sw-pic* (make-array 4194304 :element-type 'u32 :initial-element 0))
+
+(defun present-open (width height mode)
+  "the platform's screen: MODE 0 a window if there is a display, 1 a window, 2 offscreen -> 0, or negative"
+  (declare (type u32 width height mode))
+  (when (= *sw-open* 1)
+    (return-from present-open 0))
+  (let ((r (host-scr-open width height (logand mode 3))))
+    (declare (type s32 r))
+    (unless (= r 0)
+      (return-from present-open r)))
+  (setq *sw-open* 1 *sw-screen* 1 *sw-frames* 0)
+  (setf (pr-open *present*) 1 (pr-frames *present*) 0)
+  0)
+
+(defun present-video-mode (width height aspect-w aspect-h)
+  "the console's output mode: the screen takes each picture's size"
+  (declare (type u32 width height aspect-w aspect-h) (ignore width height aspect-w aspect-h))
+  nil)
+
+(defun present-poll ()
+  "1 once the window was asked to close"
+  (if (= *sw-screen* 1) (if (= (host-scr-poll) 1) 1 0) 0))
+
+(defun present-picture (width height)
+  "begin a WIDTH x HEIGHT picture -> 1, or 0 when the presenter is closed or the picture is empty or too large"
+  (declare (type u32 width height))
+  (if (or (= *sw-open* 0) (= width 0) (= height 0) (> width 2048) (> (* width height) +sw-pic-max+))
+      0
+      (progn (setq *sw-pic-w* width *sw-pic-h* height) 1)))
+
+(defmacro present-picture-put (i rgba)
+  "pixel I of the picture (rows packed): R in the low byte, alpha in the top"
+  `(setf (aref *sw-pic* ,i) (wrap 32 ,rgba)))
+
+(defun present-picture-guest (ea)
+  "the picture's pixels from guest memory at EA, R G B A bytes, rows packed"
+  (declare (type u32 ea))
+  (dotimes (i (* *sw-pic-w* *sw-pic-h*))
+    (setf (aref *sw-pic* i) (mem-read 32 (wrap 32 (+ ea (* 4 i))) :le)))
+  nil)
+
+(defun sw-screen-show (w h)
+  (declare (type u32 w h))
+  (setq *sw-shown-w* w *sw-shown-h* h *sw-frames* (+ *sw-frames* 1))
+  (setf (pr-frames *present*) *sw-frames*)
+  (when (= *sw-screen* 1)
+    (host-scr-show w h))
+  nil)
+
+(defun present-show ()
+  "the picture to the screen"
+  (when (= *sw-open* 1)
+    (dotimes (i (* *sw-pic-w* *sw-pic-h*))
+      (host-scr-put i (aref *sw-pic* i)))
+    (sw-screen-show *sw-pic-w* *sw-pic-h*))
+  nil)
+
+(defun present-show-black ()
+  "a black picture of the size shown last (a display turned off)"
+  (when (= *sw-open* 1)
+    (dotimes (i (* *sw-shown-w* *sw-shown-h*))
+      (host-scr-put i #xFF000000))
+    (sw-screen-show *sw-shown-w* *sw-shown-h*))
+  nil)
+
+(defun present-shot (path)
+  "the picture shown last as a PPM file at PATH -> 0, or negative"
+  (declare (type string path))
+  (cond ((= *sw-open* 0) -1)
+        ((= *sw-screen* 0) -2)
+        ((= (host-scr-dump path) 0) 0)
+        (t -2)))
+
+(declaim (notinline present-pair-summary))
+(defun present-pair-summary ()
+  "the machine's pair's counts when the presenter closes: a pair defines it again"
+  nil)
+
+(defun present-close ()
+  "the summary; the screen closed"
+  (when (= *sw-open* 1)
+    (present-sw-status)
+    (present-pair-summary)
+    (when (= *sw-screen* 1) (host-scr-close))
+    (setq *sw-open* 0 *sw-screen* 0)
+    (setf (pr-open *present*) 0))
+  nil)

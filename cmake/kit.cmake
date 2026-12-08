@@ -63,6 +63,9 @@ elseif(XSPE_GPU STREQUAL "i915")
     # an Intel GPU: its kernel driver through the unix resolute's device primitives (src/isa/i915/drm.lisp),
     # pictures on screen
     set(xspe_gpu_resolutes screen)
+elseif(XSPE_GPU STREQUAL "sw")
+    # the CPU: the software rasterizer's pictures on screen (a window, or offscreen)
+    set(xspe_gpu_resolutes screen)
 elseif(XSPE_GPU STREQUAL "sgx")
     # the SGX: no resolute of a Vita yet, the reference SGX (src/isa/gxm/ref.lisp), its pictures on screen
     set(xspe_gpu_resolutes screen)
@@ -114,7 +117,7 @@ endif()
 if(XSPE_HOST_MISSING)
     # src/files.cmake warned what the host lacks
     message(STATUS "XSPE_HOST=${XSPE_HOST} is incomplete: the emulator binary is not built")
-elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "dx12" OR (XSPE_GPU STREQUAL "mtl" AND (APPLE OR NOT XSPE_WITH_METAL)) OR NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
+elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "sw" OR XSPE_GPU STREQUAL "dx12" OR (XSPE_GPU STREQUAL "mtl" AND (APPLE OR NOT XSPE_WITH_METAL)) OR NOT XSPE_WITH_VULKAN OR (XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB))
     set(kit_c ${CMAKE_BINARY_DIR}/${XSPE_PREFIX}.c)
     set(kit_lisp ${XSPE_LISP})
     # the PPU -> x86-64 plans, searched once per change of what they depend on
@@ -243,7 +246,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     endif()
     if(XSPE_GPU STREQUAL "voodoo")
         set(xspe_gpu_rt ${xspe_rt}/voodoo/voodoo.c ${xspe_rt}/screen/screen.c)
-    elseif(XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "i915")
+    elseif(XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "sw")
         set(xspe_gpu_rt ${xspe_rt}/screen/screen.c)
     elseif(XSPE_GPU STREQUAL "pica")
         set(xspe_gpu_rt ${xspe_rt}/pica/pica.c ${xspe_rt}/screen/screen.c)
@@ -337,7 +340,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             -P ${PROJECT_SOURCE_DIR}/cmake/commit.cmake
         BYPRODUCTS ${XSPE_GEN_DIR}/xspe_commit.h VERBATIM)
     add_dependencies(${XSPE_PREFIX} ${XSPE_PREFIX}_commit)
-    if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "mtl" OR XSPE_GPU STREQUAL "dx12")
+    if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "sw" OR XSPE_GPU STREQUAL "mtl" OR XSPE_GPU STREQUAL "dx12")
         # the window without a Vulkan surface (tools/ctil/resolute/sdl3/sdl3.c)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_NO_VULKAN)
         if(XSPE_GPU STREQUAL "mtl" AND XSPE_WITH_METAL)
@@ -367,7 +370,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
     elseif(XSPE_GPU STREQUAL "dx12")
         target_link_libraries(${XSPE_PREFIX} PRIVATE d3d12 dxgi dxguid ws2_32 iphlpapi)
-    elseif(XSPE_WITH_VULKAN AND NOT XSPE_GPU STREQUAL "voodoo" AND NOT XSPE_GPU STREQUAL "sgx" AND NOT XSPE_GPU STREQUAL "pica" AND NOT XSPE_GPU STREQUAL "i915")
+    elseif(XSPE_WITH_VULKAN AND NOT XSPE_GPU STREQUAL "voodoo" AND NOT XSPE_GPU STREQUAL "sgx" AND NOT XSPE_GPU STREQUAL "pica" AND NOT XSPE_GPU STREQUAL "i915" AND NOT XSPE_GPU STREQUAL "sw")
         target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_VULKAN_LIB})
     endif()
     target_link_libraries(${XSPE_PREFIX} PRIVATE m Threads::Threads)

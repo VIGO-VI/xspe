@@ -22,6 +22,8 @@
 (defvar *ref-host-files* (make-hash-table :test 'equal)
   "Reference only: host path -> octet vector")
 (defvar *ref-host-handles* (make-array 16 :initial-element nil))
+(defvar *ref-host-handle-paths* (make-array 16 :initial-element nil)
+  "Reference only: the path of each handle HOST-FILE-CREATE opened (writable), NIL for HOST-FILE-OPEN's")
 (defvar *ref-host-args* nil "Reference only: the command line, a list of strings")
 
 (defun ref-octets (seq)
@@ -60,7 +62,7 @@
         (h (position nil *ref-host-handles*)))
     (cond ((null data) host-file-enoent)
           ((null h) host-file-emfile)
-          (t (setf (aref *ref-host-handles* h) data) h))))
+          (t (setf (aref *ref-host-handles* h) data (aref *ref-host-handle-paths* h) nil) h))))
 
 ;; resolve the relative asset path named by RLEN bytes at REL beside the
 ;; running binary, in ScarletNX's data folder or in the current folder -> its
@@ -88,17 +90,40 @@
           k))))
 
 (defhost host-file-close ((h u32)) s32
-  (cond ((ref-host-file h) (setf (aref *ref-host-handles* h) nil) 0)
+  (cond ((ref-host-file h) (setf (aref *ref-host-handles* h) nil (aref *ref-host-handle-paths* h) nil) 0)
         (t host-file-ebadf)))
 
-;; the N guest bytes at EA as the whole host file named by the LEN bytes at PATH, made or emptied first (a tool's
-;; output file: tools/fdt) -> 0, or HOST-FILE-EIO when it cannot be written whole
-(defhost host-file-put ((path u32) (len u32) (ea u32) (n u32)) s32
-  (let ((v (make-array n :element-type '(unsigned-byte 8))))
-    (dotimes (i n) (setf (aref v i) (mem-read 8 (+ ea i))))
-    (setq *ref-host-dir-cache* nil)
-    (setf (gethash (ref-host-string path len) *ref-host-files*) v)
-    0))
+;; make the host file named by the LEN bytes at PATH, or empty the one there, and open it for reading and
+;; writing (HOST-FILE-WRITE) -> a handle, HOST-FILE-ENOENT when it cannot be made. HOST-FILE-OPEN stays read
+;; only: its callers (a disc, a ROM, a key file) never write
+(defhost host-file-create ((path u32) (len u32)) s32
+  (let ((name (ref-host-string path len))
+        (h (position nil *ref-host-handles*)))
+    (cond ((or (= len 0) (char= (char name (- len 1)) #\/)) host-file-enoent)
+          ((null h) host-file-emfile)
+          (t (let ((data (make-array 0 :element-type '(unsigned-byte 8))))
+               (setq *ref-host-dir-cache* nil)
+               (setf (gethash name *ref-host-files*) data
+                     (aref *ref-host-handles* h) data
+                     (aref *ref-host-handle-paths* h) name)
+               h)))))
+
+;; write N bytes of guest memory at EA at byte offset OFF of file H (opened by HOST-FILE-CREATE), the file
+;; grown as needed (a gap before OFF reads as zeros) -> the bytes written, HOST-FILE-EBADF for a handle that is
+;; not open for writing, HOST-FILE-EIO when it cannot be written
+(defhost host-file-write ((h u32) (off u64) (ea u32) (n u32)) s64
+  (let ((data (ref-host-file h))
+        (name (and (< h (length *ref-host-handle-paths*)) (aref *ref-host-handle-paths* h))))
+    (if (or (null data) (null name))
+        host-file-ebadf
+        (progn
+          (when (> (+ off n) (length data))
+            (let ((v (make-array (+ off n) :element-type '(unsigned-byte 8) :initial-element 0)))
+              (dotimes (i (length data)) (setf (aref v i) (aref data i)))
+              (setq data v)
+              (setf (aref *ref-host-handles* h) v (gethash name *ref-host-files*) v)))
+          (dotimes (i n) (setf (aref data (+ off i)) (mem-read 8 (+ ea i))))
+          n))))
 
 (defun ref-host-dir-entries (dir)
   "Reference only: the names directly in the host directory DIR that the

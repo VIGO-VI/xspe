@@ -642,33 +642,53 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	return 0;
 }
 
-/* the N guest bytes at EA as the whole file named by the LEN bytes at PATH, made or emptied first -> 0, or -5
- * (src/lib/hosts.lisp's HOST-FILE-EIO) when it cannot be written whole; through a buffer, as a guest page is
- * committed only when the resolute touches it */
-int32_t CTIL_N(host_file_put)(uint32_t path, uint32_t len, uint32_t ea, uint32_t n)
+/* the file named by the LEN bytes at PATH made, or emptied, and opened for reading and writing -> a handle, -1
+ * when it cannot be, -6 with every handle taken */
+int32_t CTIL_N(host_file_create)(uint32_t path, uint32_t len)
 {
 	char name[4096];
-	static uint8_t buf[65536];
-	uint32_t done = 0;
-	int bad = 0;
+	int h;
 	HANDLE fh;
 	if (!guest_string(path, len, name, sizeof name))
-		return -5;
-	fh = CreateFileA(name, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+		return -1;
+	for (h = 0; h < HOST_FILE_MAX && host_handles[h] != INVALID_HANDLE_VALUE; h++)
+		;
+	if (h == HOST_FILE_MAX)
+		return -6;
+	fh = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS,
+			 FILE_ATTRIBUTE_NORMAL, NULL);
 	if (fh == INVALID_HANDLE_VALUE)
-		return -5;
-	while (done < n && !bad) {
+		return -1;
+	host_handles[h] = fh;
+	return h;
+}
+
+/* N guest bytes at EA written at OFF of file H -> the bytes written, -4 for a handle not open for writing, -5
+ * when the host refuses them; through a buffer, as a guest page is committed only when the resolute touches it */
+int64_t CTIL_N(host_file_write)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
+{
+	static uint8_t buf[65536];
+	uint32_t done = 0;
+	HANDLE fh = host_file_handle(h);
+	if (fh == INVALID_HANDLE_VALUE)
+		return -4;
+	while (done < n) {
 		uint32_t chunk = n - done > sizeof buf ? (uint32_t)sizeof buf : n - done, i;
+		uint64_t at = off + done;
+		OVERLAPPED ov;
 		DWORD put = 0;
 		for (i = 0; i < chunk; i++)
 			buf[i] = *CTIL_N(mem_at)(ea + done + i);
-		if (!WriteFile(fh, buf, chunk, &put, NULL) || put != chunk)
-			bad = 1;
+		memset(&ov, 0, sizeof ov);
+		ov.Offset = (DWORD)(at & 0xFFFFFFFFu);
+		ov.OffsetHigh = (DWORD)(at >> 32);
+		if (!WriteFile(fh, buf, chunk, &put, &ov))
+			return GetLastError() == ERROR_ACCESS_DENIED ? -4 : -5;
+		if (put != chunk)
+			return -5;
 		done += chunk;
 	}
-	if (!CloseHandle(fh))
-		bad = 1;
-	return bad ? -5 : 0;
+	return (int64_t)done;
 }
 
 /* ---- the C bitcode's system calls (src/isa/cbc/sys.lisp), as unix.c answers them ----

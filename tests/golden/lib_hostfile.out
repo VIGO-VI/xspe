@@ -1,0 +1,18 @@
+create: 0
+write 11 at 0: 11
+write 2 at 6: 2
+write 2 at 14: 2
+size: 16
+read 16 at 0: 16
+  [hello XYrld...!!]
+close: 0
+write, closed: -4
+open: 0
+size: 16
+read 5 at 4: 5
+  [o XYr]
+write, read only: -4
+write, never opened: -4
+create a folder's path: -1
+create again, size: 0
+[exit 0]

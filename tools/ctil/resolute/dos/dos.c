@@ -461,6 +461,54 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	return 0;
 }
 
+static int32_t dos_call(uint32_t ax, uint32_t bx, uint32_t cx, const char *p1, const char *p2);
+
+/* the file named by the LEN bytes at PATH made, or emptied (int 21h 3Ch), then opened for reading and writing
+ * -> a handle, -1 when it cannot be, -6 with every handle taken */
+int32_t CTIL_N(host_file_create)(uint32_t path, uint32_t len)
+{
+	char name[128];
+	int h;
+	int32_t fd;
+	if (!guest_string(path, len, name, sizeof name))
+		return -1;
+	for (h = 0; h < HOST_FILE_MAX && host_fd[h] >= 0; h++)
+		;
+	if (h == HOST_FILE_MAX)
+		return -6;
+	fd = dos_call(0x3C00, 0, 0, name, NULL);
+	if (fd < 0)
+		return -1;
+	dos_sys(DOS_SYS_CLOSE, (uint32_t)fd, 0, 0, 0);
+	fd = dos_sys(DOS_SYS_OPEN, (uint32_t)(uintptr_t)name, 2, 0, 0);
+	if (fd < 0)
+		return -1;
+	host_fd[h] = fd;
+	return h;
+}
+
+/* N guest bytes at EA written at OFF of file H (DOS's offsets are 32 bits; a gap DOS leaves is not zeroed)
+ * -> the bytes written, -4 for a handle not open, -5 when DOS refuses them */
+int64_t CTIL_N(host_file_write)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
+{
+	int32_t fd = host_file_fd(h);
+	uint64_t room = CTIL_N(mem_room)(ea), done = 0;
+	uint32_t at = (uint32_t)(uintptr_t)(CTIL_MEM_PTR(ea));
+	if (fd < 0)
+		return -4;
+	if (n > room)
+		return -5;
+	if (off + n > 0xFFFFFFFFu || dos_sys(DOS_SYS_LSEEK, (uint32_t)fd, (uint32_t)off, 0, 0) < 0)
+		return -5;
+	while (done < n) {
+		int32_t k = dos_sys(DOS_SYS_WRITE, (uint32_t)fd, at + (uint32_t)done, (uint32_t)(n - done), 0);
+		if (k <= 0)
+			return -5;
+		done += (uint32_t)k;
+	}
+	return (int64_t)done;
+}
+
 int32_t CTIL_N(host_file_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max)
 {
 	(void)path, (void)len, (void)index, (void)name, (void)max;

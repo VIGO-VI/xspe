@@ -197,37 +197,50 @@ int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
 
 static int host_file_fd(uint32_t h) { return h < HOST_FILE_MAX ? host_fd[h] : -1; }
 
-/* the N guest bytes at EA as the whole file named by the LEN bytes at PATH, made or emptied first -> 0, or -5
- * (src/lib/hosts.lisp's HOST-FILE-EIO) when it cannot be written whole */
-int32_t CTIL_N(host_file_put)(uint32_t path, uint32_t len, uint32_t ea, uint32_t n)
+/* the file named by the LEN bytes at PATH made, or emptied, and opened for reading and writing -> a handle, -1
+ * when it cannot be, -6 with every handle taken */
+int32_t CTIL_N(host_file_create)(uint32_t path, uint32_t len)
 {
 	char name[4096];
+	int h, fd;
+	if (!guest_string(path, len, name, sizeof name))
+		return -1;
+	for (h = 0; h < HOST_FILE_MAX && host_fd[h] >= 0; h++)
+		;
+	if (h == HOST_FILE_MAX)
+		return -6;
+	fd = open(name, O_RDWR | O_CREAT | O_TRUNC, 0666);
+	if (fd < 0)
+		return -1;
+	host_fd[h] = fd;
+	return h;
+}
+
+/* N guest bytes at EA written at OFF of file H, through a buffer -> the bytes written, -4 for a handle not open
+ * for writing, -5 when the host refuses them */
+int64_t CTIL_N(host_file_write)(uint32_t h, uint64_t off, uint32_t ea, uint32_t n)
+{
 	uint8_t buf[65536];
 	uint32_t done = 0;
-	int fd, bad = 0;
-	if (!guest_string(path, len, name, sizeof name))
-		return -5;
-	fd = open(name, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+	int fd = host_file_fd(h);
 	if (fd < 0)
-		return -5;
-	while (done < n && !bad) {
+		return -4;
+	while (done < n) {
 		uint32_t chunk = n - done > sizeof buf ? (uint32_t)sizeof buf : n - done, at = 0;
 		CTIL_N(mem_copy_from)(buf, ea + done, chunk);
 		while (at < chunk) {
-			ssize_t w = write(fd, buf + at, chunk - at);
+			ssize_t w = pwrite(fd, buf + at, chunk - at, (off_t)(off + done + at));
 			if (w < 0 && errno == EINTR)
 				continue;
-			if (w <= 0) {
-				bad = 1;
-				break;
-			}
+			if (w < 0 && errno == EBADF)
+				return -4;
+			if (w <= 0)
+				return -5;
 			at += (uint32_t)w;
 		}
 		done += chunk;
 	}
-	if (close(fd) != 0)
-		bad = 1;
-	return bad ? -5 : 0;
+	return (int64_t)done;
 }
 
 /* ---- the C bitcode's system calls (src/isa/cbc/sys.lisp) ----

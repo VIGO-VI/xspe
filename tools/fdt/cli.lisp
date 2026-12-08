@@ -185,9 +185,15 @@
   (declare (type u32 path len))
   (if (or (= len 0) (and (= len 1) (= (mem-read 8 path) 45)))
       (progn (host-write-bytes *fdt-out* *fdt-out-len*) t)
-      (if (= (host-file-put path len *fdt-out* *fdt-out-len*) 0)
-          t
-          (progn (host-write-string "cannot write ") (fdt-say-bytes path len) (host-newline) nil))))
+      (let ((h (host-file-create path len)))
+        (declare (type (signed-byte 32) h))
+        (if (and (>= h 0)
+                 (let ((put (host-file-write (wrap 32 h) 0 *fdt-out* *fdt-out-len*)))
+                   (declare (type (signed-byte 64) put))
+                   (host-file-close (wrap 32 h))
+                   (= put *fdt-out-len*)))
+            t
+            (progn (host-write-string "cannot write ") (fdt-say-bytes path len) (host-newline) nil)))))
 
 (defun blob-p (ea size)
   "T when the SIZE bytes at EA start with the blob's magic"

@@ -38,7 +38,58 @@
   (eip 0 :type u32)
   (neip 0 :type u32)
   (fsbase 0 :type u32)
-  (gsbase 0 :type u32))
+  (gsbase 0 :type u32)
+  ;; the system level (sys.lisp, a build with the i386-sys switch): a flat program keeps these at their
+  ;; values here and no form of its build reads them. The segment registers ES CS SS DS FS GS (0..5, the
+  ;; order of the ModRM's Sreg field, [SDM] Vol. 2A, MOV's notes *(unverified)*): the visible selector and the
+  ;; hidden part a load fills, the base, the limit (in bytes) and the descriptor's attribute bits 40-55
+  ;; (type, S, DPL, P in 7:0, AVL, L, D/B, G in 15:12; Vol. 3A, 3.4.5)
+  (sel (make-array 6 :element-type '(unsigned-byte 16) :initial-element 0)
+   :type (simple-array (unsigned-byte 16) (6)))
+  (sbase (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (6)))
+  (slimit (make-array 6 :element-type '(unsigned-byte 32) :initial-element #xFFFFFFFF)
+   :type (simple-array (unsigned-byte 32) (6)))
+  (sattr (make-array 6 :element-type '(unsigned-byte 16) :initial-element #x4093)
+   :type (simple-array (unsigned-byte 16) (6)))
+  ;; the control registers CR0, CR2, CR3, CR4 (Vol. 3A, 2.5); the descriptor-table registers GDTR, IDTR
+  ;; (base and limit), LDTR and TR (selector, base, limit; TR's attributes) (Vol. 3A, 2.4)
+  (cr0 #x00000011 :type u32)                       ; PE and ET: a flat program runs in protected mode
+  (cr2 0 :type u32)
+  (cr3 0 :type u32)
+  (cr4 0 :type u32)
+  (gdtb 0 :type u32) (gdtl #xFFFF :type u32)
+  (idtb 0 :type u32) (idtl #x3FF :type u32)
+  (ldts 0 :type u16) (ldtb 0 :type u32) (ldtl #xFFFF :type u32)
+  (trs 0 :type u16) (trb 0 :type u32) (trl #xFFFF :type u32) (tra #x008B :type u16)
+  ;; the debug registers DR0-DR7 (Vol. 3B, 20.2), kept and read back: no breakpoint is described
+  (dr (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (8)))
+  ;; the model-specific registers the system level keeps (sys.lisp, I386-RDMSR): IA32_EFER, the
+  ;; SYSENTER MSRs, IA32_PAT, IA32_APIC_BASE, the time-stamp counter's offset from the machine's clock
+  (efer 0 :type u64)
+  (sysenter-cs 0 :type u32) (sysenter-esp 0 :type u32) (sysenter-eip 0 :type u32)
+  (pat #x0007040600070406 :type u64)
+  (apicbase #xFEE00900 :type u64)
+  (tscoff 0 :type u64)
+  ;; the instruction being run, as the step decoded it: its operand and address sizes (16 or 32), its
+  ;; data segment (DS or a prefix's), its effective address (the offset in the segment, LEA's); a far
+  ;; transfer that set EIP to an offset of its own code segment (FARX 1: the step leaves NEIP as it is)
+  (osize 32 :type u8) (asize 32 :type u8) (dseg 3 :type u8) (eoff 0 :type u32) (farx 0 :type u8)
+  ;; the exception being delivered: its error code and whether it has one (Vol. 3A, 7.13)
+  (errcode 0 :type u32) (haserr 0 :type u8)
+  ;; HLT's state ([SDM] Vol. 2A, HLT: the processor waits for an interrupt), and the instruction after
+  ;; MOV SS, POP SS and STI, which no maskable interrupt comes before (Vol. 3A, 7.8.3; Vol. 2B, STI)
+  (halted 0 :type u8) (shadow 0 :type u8)
+  ;; 1 while the processor reads a descriptor table or the TSS for itself: a supervisor-mode access
+  ;; whatever the CPL (Vol. 3A, 5.6, "implicit supervisor-mode accesses")
+  (sysacc 0 :type u8)
+  ;; system-management mode ([SDM3] 34): SMBASE, 1 in SMM, and what an SMI saves where the state save map
+  ;; has no field (34.4.1: CR4 and the segment registers' hidden parts, restored by RSM)
+  (smbase #x30000 :type u32) (smm 0 :type u8) (smm-cr4 0 :type u32)
+  (smm-base (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (6)))
+  (smm-limit (make-array 6 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (6)))
+  (smm-attr (make-array 6 :element-type '(unsigned-byte 16) :initial-element 0) :type (simple-array (unsigned-byte 16) (6))))
 
 ;; the register files ([SDM] Vol. 1, 3.4.1-3.4.3, 8.1, 10.2.3: EFLAGS's status flags and DF, MXCSR and
 ;; the x87 words at their architectural positions, LSB-0)

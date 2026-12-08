@@ -1,0 +1,861 @@
+;;;; sys.lisp - IA-32's system level: real-address and protected mode, segments, control registers, interrupts, MSRs, CPUID.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; In a build with the i386-sys switch (a machine that runs its own
+;;;; firmware, src/sys/q35), the IA-32 guest is the processor as the
+;;;; system software sees it, from [SDM3] (Vol. 3, 325384-093US) and the
+;;;; instruction pages of [SDM] Vol. 2:
+;;;;
+;;;; - Reset (Vol. 3A, 12.1.1, Table 12-1): real-address mode, CS F000h with
+;;;;   the base FFFF0000h, EIP FFF0h, every other segment 0 with the limit
+;;;;   FFFFh, CR0 60000010h, EFLAGS 2, EDX the processor's signature
+;;;;   (I386-RESET).
+;;;; - Real-address mode (Vol. 3B, 23.1): a segment's base is its selector
+;;;;   times 16; a load changes the base and the selector only, so the
+;;;;   limit and attributes a protected-mode load left stay (the firmware's
+;;;;   "big real" segments).
+;;;; - Protected mode (Vol. 3A, 3.4): a load of a segment register reads its
+;;;;   descriptor from the GDT or the LDT (3.4.5) and checks it as MOV's,
+;;;;   POP's and LDS's pages say (I386-LOAD-SEG); the descriptor's accessed
+;;;;   bit is set (3.4.5.1). The code segment's D bit gives the default
+;;;;   operand and address size, the stack segment's B bit the stack
+;;;;   pointer's size (Vol. 3A, 5.2.1 *(unverified: the section is in
+;;;;   chapter 6, "Protection", of this edition; the rule is the one of
+;;;;   Vol. 2A, 3.1.1.1)*). Segment limits and the
+;;;;   type checks of an access are not checked: an access past a limit is
+;;;;   made, not refused (a named gap).
+;;;; - Far transfers (JMP, CALL, RET, IRET): to a code segment of the same
+;;;;   privilege, RET and IRET also to an outer one (Vol. 3A, 6.3.6 *the
+;;;;   rule for return to an outer level*); call gates, task gates, task
+;;;;   switches and virtual-8086 mode are refused by name
+;;;;   (*I386-SYS-REFUSED*, the stop +I386-REFUSED+ of guest.lisp).
+;;;; - Interrupts and exceptions (Vol. 3A, chapter 7): in real-address mode
+;;;;   through the vector table at IDTR's base (Vol. 3B, 23.1.4: FLAGS, CS,
+;;;;   IP pushed, IF, TF and AC cleared); in protected mode through 16- and
+;;;;   32-bit interrupt and trap gates of the IDT (7.10, 7.12.1), to the same
+;;;;   privilege or, for a handler of a more privileged segment, on the stack
+;;;;   the TSS gives (7.12.1, 10.2.1); the error code of the exceptions that
+;;;;   have one (7.13, Table 7-1's column); an exception in the delivery of
+;;;;   another is a double fault (#DF), one in the delivery of #DF a
+;;;;   shutdown (7.15, Interrupt 8). INT n, INT3 and INTO check the gate's
+;;;;   DPL (7.12.1.2).
+;;;; - The control registers (Vol. 3A, 2.5): CR0, CR2, CR3, CR4 written as
+;;;;   MOV to CR's page checks them; the descriptor-table registers GDTR,
+;;;;   IDTR, LDTR, TR (2.4).
+;;;; - The MSRs kept (I386-RDMSR, I386-WRMSR; Vol. 4 not read: the indices
+;;;;   are those of Vol. 3's chapters named at each): any other index is #GP(0),
+;;;;   as WRMSR's and RDMSR's pages say of an unimplemented MSR.
+;;;; - CPUID (I386-CPUID): the leaves 0 and 1, the features this
+;;;;   description has and the build's model.
+;;;;
+;;;; A fault the system level raises is recorded as a form's is (state.lisp's
+;;;; I386-FAULT, the vector + 1), with its error code (I386-ERRCODE); a form's
+;;;; body ends at it with SYS-STOP. Linear addresses (a segment's base plus
+;;;; an offset) are read and written through the machine's memory map
+;;;; (bus.lisp, which the i386-sys switch needs), which translates them by
+;;;; paging (paging.lisp).
+
+(in-package :isa.i386)
+
+;; the segment registers' numbers (state.lisp's SEL ...)
+(defconstant +es+ 0)
+(defconstant +cs+ 1)
+(defconstant +ss+ 2)
+(defconstant +ds+ 3)
+(defconstant +fs+ 4)
+(defconstant +gs+ 5)
+
+;; the vectors (Vol. 3A, Table 7-1)
+(defconstant +v-de+ 0)
+(defconstant +v-db+ 1)
+(defconstant +v-bp+ 3)
+(defconstant +v-of+ 4)
+(defconstant +v-ud+ 6)
+(defconstant +v-nm+ 7)
+(defconstant +v-df+ 8)
+(defconstant +v-ts+ 10)
+(defconstant +v-np+ 11)
+(defconstant +v-ss+ 12)
+(defconstant +v-gp+ 13)
+(defconstant +v-pf+ 14)
+
+;; EFLAGS's system flags (Vol. 3A, 2.3)
+(defconstant +fl-tf+ #x100)
+(defconstant +fl-if+ #x200)
+(defconstant +fl-iopl+ #x3000)
+(defconstant +fl-nt+ #x4000)
+(defconstant +fl-rf+ #x10000)
+(defconstant +fl-vm+ #x20000)
+(defconstant +fl-ac+ #x40000)
+(defconstant +fl-id+ #x200000)
+
+;; what the system level refuses, by name (*I386-SYS-REFUSED*: the reason's number; guest.lisp stops the
+;; step with +I386-REFUSED+ and the machine says it with I386-SAY-REFUSAL)
+(defconstant +rf-gate+ 1)          ; a far JMP or CALL through a call gate
+(defconstant +rf-task+ 2)          ; a task switch: a task gate, a TSS as a far target, IRET with NT
+(defconstant +rf-vm86+ 3)          ; virtual-8086 mode
+(defconstant +rf-cr+ 4)            ; a control register this description has not (CR1, CR5-CR7, CR8)
+(defconstant +rf-shutdown+ 5)      ; an exception in the delivery of a double fault: the processor shuts down
+
+(declaim (type u8 *i386-sys-refused*))
+(defparameter *i386-sys-refused* 0)
+
+(defmacro sys-stop ()
+  "in a form's body: end the instruction when the system level raised a fault or refused (nothing written back)"
+  '(unless (and (= (i386-fault cpu) 0) (= *i386-sys-refused* 0)) (return-from isa.x86::x86-sem nil)))
+
+(defun i386-raise (cpu vector code)
+  "record the fault VECTOR with the error CODE (the first one an instruction raises stays)"
+  (declare (type i386 cpu) (type u8 vector) (type u32 code))
+  (when (= (i386-fault cpu) 0)
+    (setf (i386-fault cpu) (+ vector 1) (i386-errcode cpu) code))
+  nil)
+
+(defun i386-refuse (reason)
+  (declare (type u8 reason))
+  (when (= *i386-sys-refused* 0) (setq *i386-sys-refused* reason))
+  nil)
+
+;;; ---- linear memory ------------------------------------------------------------------------
+
+(defun i386-lread (cpu w a)
+  "W bits (8, 16, 32) at linear address A"
+  (declare (type i386 cpu) (type u8 w) (type u32 a) (ignorable cpu))
+  (with-isa (i386)
+    (case w (8 (mem 8 a)) (16 (mem 16 a)) (otherwise (mem 32 a)))))
+
+(defun i386-lwrite (cpu w a v)
+  (declare (type i386 cpu) (type u8 w) (type u32 a v) (ignorable cpu))
+  (with-isa (i386)
+    (case w (8 (set-mem 8 a (wrap 8 v))) (16 (set-mem 16 a (wrap 16 v))) (otherwise (set-mem 32 a v))))
+  nil)
+
+;;; ---- the processor's mode ------------------------------------------------------------------
+
+(defmacro pe-p (cpu) `(logbitp 0 (i386-cr0 ,cpu)))
+(defmacro vm-p (cpu) `(logbitp 17 (i386-eflags ,cpu)))
+
+(defun i386-cpl (cpu)
+  "the current privilege level: 0 in real-address mode, CS's RPL in protected mode (Vol. 3A, 6.5)"
+  (declare (type i386 cpu))
+  (if (pe-p cpu) (logand (aref (i386-sel cpu) +cs+) 3) 0))
+
+(defun i386-code32-p (cpu)
+  "CS's D bit: 32-bit operands and addresses by default (Vol. 3A, 3.4.5)"
+  (declare (type i386 cpu))
+  (logbitp 14 (aref (i386-sattr cpu) +cs+)))
+
+(defun i386-stack32-p (cpu)
+  "SS's B bit: the stack pointer is ESP, else SP"
+  (declare (type i386 cpu))
+  (logbitp 14 (aref (i386-sattr cpu) +ss+)))
+
+;;; ---- reset ---------------------------------------------------------------------------------
+
+;; the processor's signature after reset, in EDX (Vol. 3A, 12.1.3) and CPUID.01H:EAX: family 6, model 7,
+;; stepping 3 *(unverified: a Pentium III's, the i686 model with SSE; no source of xspe gives it)*
+(defconstant +i386-signature+ #x673)
+
+(defun i386-reset (cpu)
+  "the state after a power-up or RESET (Vol. 3A, Table 12-1): real-address mode at FFFF_FFF0h"
+  (declare (type i386 cpu))
+  (dotimes (i 8) (setf (aref (i386-gprs cpu) i) 0))
+  (setf (aref (i386-gprs cpu) 2) +i386-signature+)
+  (dotimes (n 6)
+    (setf (aref (i386-sel cpu) n) 0 (aref (i386-sbase cpu) n) 0 (aref (i386-slimit cpu) n) #xFFFF
+          ;; present, read/write, accessed (CS: execute/read, accessed), 16-bit
+          (aref (i386-sattr cpu) n) #x93))
+  (setf (aref (i386-sel cpu) +cs+) #xF000 (aref (i386-sbase cpu) +cs+) #xFFFF0000
+        (aref (i386-sattr cpu) +cs+) #x9B)
+  (setf (i386-eip cpu) #xFFF0 (i386-neip cpu) #xFFF0 (i386-eflags cpu) 2
+        (i386-cr0 cpu) #x60000010 (i386-cr2 cpu) 0 (i386-cr3 cpu) 0 (i386-cr4 cpu) 0
+        (i386-gdtb cpu) 0 (i386-gdtl cpu) #xFFFF (i386-idtb cpu) 0 (i386-idtl cpu) #xFFFF
+        (i386-ldts cpu) 0 (i386-ldtb cpu) 0 (i386-ldtl cpu) #xFFFF
+        (i386-trs cpu) 0 (i386-trb cpu) 0 (i386-trl cpu) #xFFFF (i386-tra cpu) #x8B
+        (i386-efer cpu) 0 (i386-sysenter-cs cpu) 0 (i386-sysenter-esp cpu) 0 (i386-sysenter-eip cpu) 0
+        (i386-pat cpu) #x0007040600070406 (i386-apicbase cpu) #xFEE00900 (i386-tscoff cpu) 0
+        (i386-fsbase cpu) 0 (i386-gsbase cpu) 0
+        (i386-fault cpu) 0 (i386-errcode cpu) 0 (i386-halted cpu) 0 (i386-shadow cpu) 0
+        (i386-mxcsr cpu) #x1F80 (i386-fcw cpu) #x40 (i386-fsw cpu) 0 (i386-ftw cpu) #xFFFF)
+  ;; DR6 FFFF0FF0h, DR7 400h
+  (dotimes (i 8) (setf (aref (i386-dr cpu) i) 0))
+  (setf (aref (i386-dr cpu) 6) #xFFFF0FF0 (aref (i386-dr cpu) 7) #x400)
+  (setq *i386-sys-refused* 0)
+  (i386-tlb-flush cpu)
+  nil)
+
+;;; ---- descriptors (Vol. 3A, 3.4.5) ---------------------------------------------------------
+
+(defun desc-base (d)
+  (declare (type u64 d))
+  (logior (ldb (byte 24 16) d) (ash (ldb (byte 8 56) d) 24)))
+
+(defun desc-limit (d)
+  "the limit in bytes: the 20-bit field, in 4 KiB units when G is set"
+  (declare (type u64 d))
+  (let ((l (logior (ldb (byte 16 0) d) (ash (ldb (byte 4 48) d) 16))))
+    (declare (type u32 l))
+    (if (logbitp 55 d) (wrap 32 (logior (ash l 12) #xFFF)) l)))
+
+(defun desc-attr (d)
+  "the attribute bits as SATTR holds them: type, S, DPL, P (7:0), AVL, L, D/B, G (15:12)"
+  (declare (type u64 d))
+  (logior (ldb (byte 8 40) d) (ash (ldb (byte 4 52) d) 12)))
+
+(defmacro attr-dpl (a) `(ldb (byte 2 5) ,a))
+(defmacro attr-present-p (a) `(logbitp 7 ,a))
+(defmacro attr-s-p (a) `(logbitp 4 ,a))                    ; a code or data segment, not a system one
+(defmacro attr-code-p (a) `(logbitp 3 ,a))
+(defmacro attr-type (a) `(ldb (byte 4 0) ,a))
+
+(defun i386-desc-addr (cpu sel)
+  "the linear address of SEL's descriptor, or 0 with #GP(SEL) raised when it is past its table's limit"
+  (declare (type i386 cpu) (type u32 sel))
+  (let* ((ldt (logbitp 2 sel)) (off (logand sel #xFFF8))
+         (base (if ldt (i386-ldtb cpu) (i386-gdtb cpu))) (limit (if ldt (i386-ldtl cpu) (i386-gdtl cpu))))
+    (declare (type u32 off base limit))
+    (if (> (+ off 7) limit)
+        (progn (i386-raise cpu +v-gp+ (logand sel #xFFFC)) 0)
+        (wrap 32 (+ base off)))))
+
+(defun i386-desc-read (cpu a)
+  "the 8 bytes at A of a descriptor table: a supervisor-mode access whatever the CPL (SYSACC)"
+  (declare (type i386 cpu) (type u32 a))
+  (setf (i386-sysacc cpu) 1)
+  (let ((d (logior (i386-lread cpu 32 a) (ash (i386-lread cpu 32 (wrap 32 (+ a 4))) 32))))
+    (declare (type u64 d))
+    (setf (i386-sysacc cpu) 0)
+    d))
+
+(defun i386-desc-touch (cpu a d)
+  "the descriptor at A (read as D) marked accessed (Vol. 3A, 3.4.5.1), when it is not"
+  (declare (type i386 cpu) (type u32 a) (type u64 d))
+  (unless (logbitp 40 d)
+    (setf (i386-sysacc cpu) 1)
+    (i386-lwrite cpu 8 (wrap 32 (+ a 5)) (logior (ldb (byte 8 40) d) 1))
+    (setf (i386-sysacc cpu) 0))
+  nil)
+
+(defun i386-seg-set (cpu n sel base limit attr)
+  (declare (type i386 cpu) (type u8 n) (type u32 sel base limit attr))
+  (setf (aref (i386-sel cpu) n) (wrap 16 sel) (aref (i386-sbase cpu) n) base (aref (i386-slimit cpu) n) limit
+        (aref (i386-sattr cpu) n) (wrap 16 attr))
+  ;; the flat view of FS's and GS's bases (state.lisp)
+  (when (= n +fs+) (setf (i386-fsbase cpu) base))
+  (when (= n +gs+) (setf (i386-gsbase cpu) base))
+  nil)
+
+(defun i386-load-seg (cpu n sel)
+  "segment register N (not CS) loaded with selector SEL -> 1, or 0 with the fault raised (MOV's, POP's
+   and LDS's pages, [SDM] Vol. 2: the checks of a data or stack segment's load in protected mode)"
+  (declare (type i386 cpu) (type u8 n) (type u32 sel))
+  (setq sel (logand sel #xFFFF))
+  (cond ((or (not (pe-p cpu)) (vm-p cpu))
+         ;; real-address mode: the base is the selector times 16, the limit and attributes stay
+         (i386-seg-set cpu n sel (ash sel 4) (aref (i386-slimit cpu) n) (aref (i386-sattr cpu) n))
+         1)
+        ((= (logand sel #xFFFC) 0)
+         ;; a null selector: #GP(0) for SS; any other is loaded, unusable (P clear)
+         (if (= n +ss+)
+             (progn (i386-raise cpu +v-gp+ 0) 0)
+             (progn (i386-seg-set cpu n sel 0 0 0) 1)))
+        (t
+         (let ((a (i386-desc-addr cpu sel)))
+           (declare (type u32 a))
+           (if (/= (i386-fault cpu) 0)
+               0
+               (let* ((d (i386-desc-read cpu a)) (attr (desc-attr d)) (dpl (attr-dpl attr))
+                      (rpl (logand sel 3)) (cpl (i386-cpl cpu)) (type (attr-type attr)))
+                 (declare (type u64 d) (type u32 attr dpl rpl cpl type))
+                 (cond ((= n +ss+)
+                        ;; a writable data segment with RPL = DPL = CPL
+                        (cond ((or (not (attr-s-p attr)) (attr-code-p attr) (not (logbitp 1 type))
+                                   (/= rpl cpl) (/= dpl cpl))
+                               (i386-raise cpu +v-gp+ (logand sel #xFFFC)) 0)
+                              ((not (attr-present-p attr)) (i386-raise cpu +v-ss+ (logand sel #xFFFC)) 0)
+                              (t (i386-desc-touch cpu a d)
+                                 (i386-seg-set cpu n sel (desc-base d) (desc-limit d) (desc-attr d))
+                                 1)))
+                       ;; a data segment, or a readable code segment; a data or non-conforming code
+                       ;; segment's DPL at least the RPL and the CPL
+                       ((or (not (attr-s-p attr)) (and (attr-code-p attr) (not (logbitp 1 type)))
+                            (and (or (not (attr-code-p attr)) (not (logbitp 2 type)))
+                                 (or (> rpl dpl) (> cpl dpl))))
+                        (i386-raise cpu +v-gp+ (logand sel #xFFFC)) 0)
+                       ((not (attr-present-p attr)) (i386-raise cpu +v-np+ (logand sel #xFFFC)) 0)
+                       (t (i386-desc-touch cpu a d)
+                          (i386-seg-set cpu n sel (desc-base d) (desc-limit d) (desc-attr d))
+                          1))))))))
+
+;; the segment registers as MOV r/m16, Sreg and MOV Sreg, r/m16 see them (state.lisp's definitions,
+;; here the selectors themselves)
+(defun x86-sreg (cpu n)
+  (declare (type i386 cpu) (type u8 n))
+  (aref (i386-sel cpu) (if (> n 5) 0 n)))
+(defun x86-set-sreg (cpu n v)
+  (declare (type i386 cpu) (type u8 n) (type u32 v))
+  (i386-load-seg cpu n v)
+  nil)
+
+;;; ---- the stack (PUSH's and POP's pages: StackAddrSize from SS.B) --------------------------
+
+(defmacro gpr (cpu n) `(aref (i386-gprs ,cpu) ,n))
+
+(defun i386-sp (cpu)
+  (declare (type i386 cpu))
+  (if (i386-stack32-p cpu) (gpr cpu 4) (logand (gpr cpu 4) #xFFFF)))
+
+(defun i386-set-sp (cpu v)
+  "the stack pointer written: ESP, or SP alone with a 16-bit stack (ESP's upper half kept)"
+  (declare (type i386 cpu) (type u32 v))
+  (setf (gpr cpu 4) (if (i386-stack32-p cpu) v (logior (logand (gpr cpu 4) #xFFFF0000) (logand v #xFFFF))))
+  nil)
+
+(defun i386-push (cpu bytes v)
+  "BYTES (2 or 4) of V pushed on the stack SS:(E)SP"
+  (declare (type i386 cpu) (type u8 bytes) (type u32 v))
+  (let ((sp (wrap 32 (- (i386-sp cpu) bytes))))
+    (declare (type u32 sp))
+    (unless (i386-stack32-p cpu) (setq sp (logand sp #xFFFF)))
+    (i386-lwrite cpu (* 8 bytes) (wrap 32 (+ (aref (i386-sbase cpu) +ss+) sp)) v)
+    (when (= (i386-fault cpu) 0) (i386-set-sp cpu sp)))
+  nil)
+
+(defun i386-pop (cpu bytes)
+  "BYTES (2 or 4) popped from the stack"
+  (declare (type i386 cpu) (type u8 bytes))
+  (let* ((sp (i386-sp cpu)) (v (i386-lread cpu (* 8 bytes) (wrap 32 (+ (aref (i386-sbase cpu) +ss+) sp)))))
+    (declare (type u32 sp v))
+    (when (= (i386-fault cpu) 0) (i386-set-sp cpu (wrap 32 (+ sp bytes))))
+    v))
+
+(defun i386-peek (cpu bytes k)
+  "BYTES at the stack pointer + K, not popped"
+  (declare (type i386 cpu) (type u8 bytes) (type u32 k))
+  (let ((sp (wrap 32 (+ (i386-sp cpu) k))))
+    (declare (type u32 sp))
+    (unless (i386-stack32-p cpu) (setq sp (logand sp #xFFFF)))
+    (i386-lread cpu (* 8 bytes) (wrap 32 (+ (aref (i386-sbase cpu) +ss+) sp)))))
+
+(defmacro osize-bytes (cpu) `(if (= (i386-osize ,cpu) 16) 2 4))
+
+;;; ---- EFLAGS (POPF's and IRET's pages) ---------------------------------------------------
+
+(defun i386-set-flags (cpu v bytes cpl)
+  "EFLAGS written from a POPF or IRET of BYTES (2 or 4) at the privilege level CPL: the status flags, DF,
+   TF, NT and, with 4, AC and ID; IOPL at CPL 0; IF at CPL <= IOPL; VM, RF, VIF and VIP kept ([SDM] POPF,
+   protected mode; real-address mode is CPL 0)"
+  (declare (type i386 cpu) (type u32 v cpl) (type u8 bytes))
+  (let* ((old (i386-eflags cpu)) (iopl (ldb (byte 2 12) old))
+         (m (logior #x4CD5 +fl-tf+ (if (= bytes 4) (logior +fl-ac+ +fl-id+) 0)
+                    (if (= cpl 0) +fl-iopl+ 0) (if (<= cpl iopl) +fl-if+ 0))))
+    (declare (type u32 old iopl m))
+    (when (= bytes 2) (setq m (logand m #xFFFF)))
+    (setf (i386-eflags cpu) (logior 2 (logand old (wrap 32 (lognot m))) (logand v m (wrap 32 (lognot #x8028))))))
+  nil)
+
+;;; ---- far transfers -----------------------------------------------------------------------
+
+(defun i386-set-cs-real (cpu sel)
+  (declare (type i386 cpu) (type u32 sel))
+  (setf (aref (i386-sel cpu) +cs+) (logand sel #xFFFF) (aref (i386-sbase cpu) +cs+) (ash (logand sel #xFFFF) 4))
+  nil)
+
+(defun i386-go (cpu off)
+  "EIP becomes OFF in the code segment now loaded (masked to 16 bits with a 16-bit operand size, as the
+   branches' pages say): the step keeps it (FARX)"
+  (declare (type i386 cpu) (type u32 off))
+  (setf (i386-neip cpu) (if (= (i386-osize cpu) 16) (logand off #xFFFF) off) (i386-farx cpu) 1)
+  nil)
+
+(defun i386-code-desc (cpu sel)
+  "the descriptor of code segment SEL for a far JMP or CALL at the same privilege -> its address, or 0 with
+   the fault raised or a refusal (a gate, a TSS)"
+  (declare (type i386 cpu) (type u32 sel))
+  (if (= (logand sel #xFFFC) 0)
+      (progn (i386-raise cpu +v-gp+ 0) 0)
+      (let ((a (i386-desc-addr cpu sel)))
+        (declare (type u32 a))
+        (if (/= (i386-fault cpu) 0)
+            0
+            (let* ((d (i386-desc-read cpu a)) (attr (desc-attr d)) (cpl (i386-cpl cpu)) (dpl (attr-dpl attr)))
+              (declare (type u64 d) (type u32 attr cpl dpl))
+              (cond ((not (attr-s-p attr))
+                     (case (attr-type attr)
+                       ((4 12) (i386-refuse +rf-gate+))
+                       (t (i386-refuse +rf-task+)))
+                     0)
+                    ((not (attr-code-p attr)) (i386-raise cpu +v-gp+ (logand sel #xFFFC)) 0)
+                    ;; conforming: DPL <= CPL; non-conforming: RPL <= CPL and DPL = CPL
+                    ((if (logbitp 2 (attr-type attr))
+                         (> dpl cpl)
+                         (or (> (logand sel 3) cpl) (/= dpl cpl)))
+                     (i386-raise cpu +v-gp+ (logand sel #xFFFC)) 0)
+                    ((not (attr-present-p attr)) (i386-raise cpu +v-np+ (logand sel #xFFFC)) 0)
+                    (t a)))))))
+
+(defun i386-load-cs (cpu sel a rpl)
+  "CS loaded from the descriptor at A, its selector SEL with the RPL RPL"
+  (declare (type i386 cpu) (type u32 sel a rpl))
+  (let ((d (i386-desc-read cpu a)))
+    (declare (type u64 d))
+    (i386-desc-touch cpu a d)
+    (i386-seg-set cpu +cs+ (logior (logand sel #xFFFC) rpl) (desc-base d) (desc-limit d) (desc-attr d)))
+  nil)
+
+(defun i386-jmp-far (cpu sel off)
+  "JMP ptr16:16/32 and m16:16/32 ([SDM] JMP, far jumps)"
+  (declare (type i386 cpu) (type u32 sel off))
+  (if (or (not (pe-p cpu)) (vm-p cpu))
+      (progn (i386-set-cs-real cpu sel) (i386-go cpu off))
+      (let ((a (i386-code-desc cpu sel)))
+        (declare (type u32 a))
+        (unless (= a 0)
+          (i386-load-cs cpu sel a (i386-cpl cpu))
+          (i386-go cpu off))))
+  nil)
+
+(defun i386-call-far (cpu sel off)
+  "CALL ptr16:16/32 and m16:16/32: CS and EIP pushed at the operand size, then the jump ([SDM] CALL)"
+  (declare (type i386 cpu) (type u32 sel off))
+  (let ((b (osize-bytes cpu)) (cs (aref (i386-sel cpu) +cs+)) (ret (i386-neip cpu)))
+    (declare (type u8 b) (type u32 cs ret))
+    (if (or (not (pe-p cpu)) (vm-p cpu))
+        (progn (i386-push cpu b cs) (i386-push cpu b ret)
+               (when (= (i386-fault cpu) 0) (i386-set-cs-real cpu sel) (i386-go cpu off)))
+        (let ((a (i386-code-desc cpu sel)))
+          (declare (type u32 a))
+          (unless (= a 0)
+            (i386-push cpu b cs) (i386-push cpu b ret)
+            (when (= (i386-fault cpu) 0)
+              (i386-load-cs cpu sel a (i386-cpl cpu))
+              (i386-go cpu off))))))
+  nil)
+
+(defun i386-null-outer (cpu n cpl)
+  "after a return to the outer level CPL: data segment N is nulled when its DPL is below CPL (a data or
+   non-conforming code segment; [SDM] RET, IRET)"
+  (declare (type i386 cpu) (type u8 n) (type u32 cpl))
+  (let ((attr (aref (i386-sattr cpu) n)))
+    (declare (type u32 attr))
+    (when (and (or (not (attr-code-p attr)) (not (logbitp 2 (attr-type attr)))) (< (attr-dpl attr) cpl))
+      (i386-seg-set cpu n 0 0 0 0)))
+  nil)
+
+(defun i386-return-far (cpu eip cs bytes extra)
+  "to CS:EIP popped (the stack past them), in protected mode; to an outer level the stack's ESP and SS
+   are popped too, EXTRA bytes (RET imm16's) skipped first. -> 1, or 0 with the fault raised"
+  (declare (type i386 cpu) (type u32 eip cs extra) (type u8 bytes))
+  (let ((cpl (i386-cpl cpu)) (rpl (logand cs 3)))
+    (declare (type u32 cpl rpl))
+    (if (< rpl cpl)
+        (progn (i386-raise cpu +v-gp+ (logand cs #xFFFC)) 0)
+        (let ((a (if (= (logand cs #xFFFC) 0) 0 (i386-desc-addr cpu cs))))
+          (declare (type u32 a))
+          (cond ((/= (i386-fault cpu) 0) 0)
+                ((= a 0) (i386-raise cpu +v-gp+ 0) 0)
+                (t
+                 (let* ((d (i386-desc-read cpu a)) (attr (desc-attr d)) (dpl (attr-dpl attr)))
+                   (declare (type u64 d) (type u32 attr dpl))
+                   (cond ((or (not (attr-s-p attr)) (not (attr-code-p attr))
+                              (if (logbitp 2 (attr-type attr)) (> dpl rpl) (/= dpl rpl)))
+                          (i386-raise cpu +v-gp+ (logand cs #xFFFC)) 0)
+                         ((not (attr-present-p attr)) (i386-raise cpu +v-np+ (logand cs #xFFFC)) 0)
+                         ((= rpl cpl)
+                          (i386-load-cs cpu cs a rpl)
+                          (i386-set-sp cpu (wrap 32 (+ (i386-sp cpu) extra)))
+                          (i386-go cpu eip)
+                          1)
+                         (t
+                          ;; an outer level: ESP and SS from the stack
+                          (i386-set-sp cpu (wrap 32 (+ (i386-sp cpu) extra)))
+                          (let ((nsp (i386-pop cpu bytes)) (nss (i386-pop cpu bytes)))
+                            (declare (type u32 nsp nss))
+                            (when (/= (i386-fault cpu) 0) (return-from i386-return-far 0))
+                            (i386-load-cs cpu cs a rpl)
+                            (unless (= (i386-load-seg cpu +ss+ nss) 1) (return-from i386-return-far 0))
+                            (setf (gpr cpu 4) (if (= bytes 2) (logior (logand (gpr cpu 4) #xFFFF0000) nsp) nsp))
+                            (i386-null-outer cpu +es+ rpl) (i386-null-outer cpu +ds+ rpl)
+                            (i386-null-outer cpu +fs+ rpl) (i386-null-outer cpu +gs+ rpl)
+                            (i386-go cpu eip)
+                            1))))))))))
+
+(defun i386-ret-far (cpu extra)
+  "RET far (CB, CA iw): EIP and CS popped at the operand size, EXTRA bytes released ([SDM] RET)"
+  (declare (type i386 cpu) (type u32 extra))
+  (let* ((b (osize-bytes cpu)) (eip (i386-peek cpu b 0)) (cs (logand (i386-peek cpu b b) #xFFFF)))
+    (declare (type u8 b) (type u32 eip cs))
+    (unless (= (i386-fault cpu) 0) (return-from i386-ret-far nil))
+    (i386-set-sp cpu (wrap 32 (+ (i386-sp cpu) (* 2 b))))
+    (if (or (not (pe-p cpu)) (vm-p cpu))
+        (progn (i386-set-cs-real cpu cs)
+               (i386-set-sp cpu (wrap 32 (+ (i386-sp cpu) extra)))
+               (i386-go cpu eip))
+        (i386-return-far cpu eip cs b extra)))
+  nil)
+
+(defun i386-iret (cpu)
+  "IRET, IRETD ([SDM] IRET): real-address mode, or protected mode to the same or an outer level"
+  (declare (type i386 cpu))
+  (let* ((b (osize-bytes cpu)) (eip (i386-peek cpu b 0)) (cs (logand (i386-peek cpu b b) #xFFFF))
+         (fl (i386-peek cpu b (* 2 b))))
+    (declare (type u8 b) (type u32 eip cs fl))
+    (unless (= (i386-fault cpu) 0) (return-from i386-iret nil))
+    (cond ((or (not (pe-p cpu)) (vm-p cpu))
+           (when (vm-p cpu) (i386-refuse +rf-vm86+) (return-from i386-iret nil))
+           (i386-set-sp cpu (wrap 32 (+ (i386-sp cpu) (* 3 b))))
+           (i386-set-cs-real cpu cs)
+           ;; real-address mode: every flag but VM, VIF, VIP (IRET's REAL-ADDRESS-MODE: "EFLAGS AND 257FD5H")
+           (setf (i386-eflags cpu)
+                 (if (= b 2)
+                     (logior 2 (logand (i386-eflags cpu) #xFFFF0000) (logand fl #x7FD5))
+                     (logior 2 (logand (i386-eflags cpu) #x1A0000) (logand fl #x257FD5))))
+           (i386-go cpu eip))
+          ((logbitp 14 (i386-eflags cpu)) (i386-refuse +rf-task+))
+          ((and (= b 4) (logbitp 17 fl) (= (i386-cpl cpu) 0)) (i386-refuse +rf-vm86+))
+          (t
+           (let ((cpl (i386-cpl cpu)))
+             (declare (type u32 cpl))
+             (i386-set-sp cpu (wrap 32 (+ (i386-sp cpu) (* 3 b))))
+             ;; the flags as the old CPL may change them
+             (when (= (i386-return-far cpu eip cs b 0) 1)
+               (i386-set-flags cpu fl b cpl)))))
+    nil))
+
+;;; ---- interrupts and exceptions -----------------------------------------------------------
+
+(defun i386-has-errcode-p (v)
+  "the vectors whose exception pushes an error code (Vol. 3A, Table 7-1: #DF, #TS, #NP, #SS, #GP, #PF, #AC,
+   #CP)"
+  (declare (type u8 v))
+  (or (= v 8) (and (>= v 10) (<= v 14)) (= v 17) (= v 21)))
+
+(defun i386-deliver (cpu v ret soft errp code)
+  "interrupt or exception V, the return address RET (an offset in CS), SOFT 1 for INT n, INT3, INTO (the
+   gate's DPL checked), an error code CODE when ERRP is 1 -> nothing; a fault in the delivery is raised"
+  (declare (type i386 cpu) (type u8 v soft errp) (type u32 ret code))
+  (setf (i386-halted cpu) 0)
+  (cond
+    ((or (not (pe-p cpu)) (vm-p cpu))
+     (when (vm-p cpu) (i386-refuse +rf-vm86+) (return-from i386-deliver nil))
+     ;; real-address mode (Vol. 3B, 23.1.4; INT n's REAL-ADDRESS-MODE): the vector's far pointer
+     (if (> (+ (* 4 v) 3) (i386-idtl cpu))
+         (i386-raise cpu +v-gp+ 0)
+         (let* ((at (wrap 32 (+ (i386-idtb cpu) (* 4 v)))) (ip (i386-lread cpu 16 at))
+                (cs (i386-lread cpu 16 (wrap 32 (+ at 2)))))
+           (declare (type u32 at ip cs))
+           (i386-push cpu 2 (logand (i386-eflags cpu) #xFFFF))
+           (i386-push cpu 2 (aref (i386-sel cpu) +cs+))
+           (i386-push cpu 2 (logand ret #xFFFF))
+           (when (= (i386-fault cpu) 0)
+             (setf (i386-eflags cpu) (logand (i386-eflags cpu) (wrap 32 (lognot (logior +fl-if+ +fl-tf+ +fl-ac+)))))
+             (i386-set-cs-real cpu cs)
+             (setf (i386-neip cpu) ip (i386-eip cpu) ip (i386-farx cpu) 1)))))
+    ((> (+ (* 8 v) 7) (i386-idtl cpu))
+     (i386-raise cpu +v-gp+ (+ (* 8 v) 2)))
+    (t
+     (let* ((ga (wrap 32 (+ (i386-idtb cpu) (* 8 v)))) (g (i386-desc-read cpu ga))
+            (gtype (ldb (byte 4 40) g)) (gdpl (ldb (byte 2 45) g)) (cpl (i386-cpl cpu))
+            (off (logior (ldb (byte 16 0) g) (ash (ldb (byte 16 48) g) 16)))
+            (sel (ldb (byte 16 16) g)) (b 4))
+       (declare (type u64 g) (type u32 ga gtype gdpl cpl off sel) (type u8 b))
+       (when (/= (i386-fault cpu) 0) (return-from i386-deliver nil))
+       (cond
+         ((= gtype 5) (i386-refuse +rf-task+) (return-from i386-deliver nil))
+         ((not (or (= gtype 6) (= gtype 7) (= gtype 14) (= gtype 15)))
+          (i386-raise cpu +v-gp+ (+ (* 8 v) 2)) (return-from i386-deliver nil))
+         ((and (= soft 1) (< gdpl cpl))
+          (i386-raise cpu +v-gp+ (+ (* 8 v) 2)) (return-from i386-deliver nil))
+         ((not (logbitp 47 g))
+          (i386-raise cpu +v-np+ (+ (* 8 v) 2)) (return-from i386-deliver nil)))
+       ;; a 16-bit gate (types 6, 7) pushes words; its offset is 16 bits
+       (when (< gtype 8) (setq b 2 off (logand off #xFFFF)))
+       (if (= (logand sel #xFFFC) 0)
+           (progn (i386-raise cpu +v-gp+ 0) (return-from i386-deliver nil)))
+       (let ((ca (i386-desc-addr cpu sel)))
+         (declare (type u32 ca))
+         (when (/= (i386-fault cpu) 0) (return-from i386-deliver nil))
+         (let* ((cd (i386-desc-read cpu ca)) (cattr (desc-attr cd)) (cdpl (attr-dpl cattr))
+                (oldfl (i386-eflags cpu)) (oldcs (aref (i386-sel cpu) +cs+))
+                (oldss (aref (i386-sel cpu) +ss+)) (oldsp (gpr cpu 4))
+                (oldbase (aref (i386-sbase cpu) +cs+)) (oldlimit (aref (i386-slimit cpu) +cs+))
+                (oldattr (aref (i386-sattr cpu) +cs+)))
+           (declare (type u64 cd) (type u32 cattr cdpl oldfl oldcs oldss oldsp oldbase oldlimit oldattr))
+           (cond ((or (not (attr-s-p cattr)) (not (attr-code-p cattr)) (> cdpl cpl))
+                  (i386-raise cpu +v-gp+ (logand sel #xFFFC)) (return-from i386-deliver nil))
+                 ((not (attr-present-p cattr))
+                  (i386-raise cpu +v-np+ (logand sel #xFFFC)) (return-from i386-deliver nil)))
+           (if (and (< cdpl cpl) (not (logbitp 2 (attr-type cattr))))
+               ;; a more privileged level: the stack of that level from the TSS (Vol. 3A, 10.2.1: a 32-bit
+               ;; TSS holds ESPn at 4 + 8n and SSn at 8 + 8n; a 16-bit one, type 1 or 3, SPn at 2 + 4n and
+               ;; SSn at 4 + 4n)
+               (let* ((t32 (>= (ldb (byte 4 0) (i386-tra cpu)) 9))
+                      (sys (setf (i386-sysacc cpu) 1))
+                      (nsp (if t32
+                               (i386-lread cpu 32 (wrap 32 (+ (i386-trb cpu) 4 (* 8 cdpl))))
+                               (i386-lread cpu 16 (wrap 32 (+ (i386-trb cpu) 2 (* 4 cdpl))))))
+                      (nss (if t32
+                               (i386-lread cpu 16 (wrap 32 (+ (i386-trb cpu) 8 (* 8 cdpl))))
+                               (i386-lread cpu 16 (wrap 32 (+ (i386-trb cpu) 4 (* 4 cdpl)))))))
+                 (declare (type u32 nsp nss) (type u8 sys) (ignorable sys))
+                 (setf (i386-sysacc cpu) 0)
+                 (when (/= (i386-fault cpu) 0) (return-from i386-deliver nil))
+                 ;; the new SS is loaded at the handler's level
+                 (i386-load-cs cpu sel ca cdpl)
+                 ;; an SS the TSS gives that does not load is #TS(SS) (7.12.1)
+                 (unless (= (i386-load-seg cpu +ss+ nss) 1)
+                   (i386-seg-set cpu +cs+ oldcs oldbase oldlimit oldattr)
+                   (setf (i386-errcode cpu) (logand nss #xFFFC) (i386-fault cpu) (+ +v-ts+ 1))
+                   (return-from i386-deliver nil))
+                 (setf (gpr cpu 4) nsp)
+                 (i386-push cpu b oldss)
+                 (i386-push cpu b oldsp))
+               (i386-load-cs cpu sel ca cpl))
+           (i386-push cpu b oldfl)
+           (i386-push cpu b oldcs)
+           (i386-push cpu b ret)
+           (when (= errp 1) (i386-push cpu b code))
+           (when (= (i386-fault cpu) 0)
+             ;; TF, VM, RF, NT cleared; IF too through an interrupt gate (types 6, 14)
+             (setf (i386-eflags cpu)
+                   (logand (i386-eflags cpu)
+                           (wrap 32 (lognot (logior +fl-tf+ +fl-vm+ +fl-rf+ +fl-nt+
+                                                    (if (logbitp 0 gtype) 0 +fl-if+))))))
+             (setf (i386-neip cpu) off (i386-eip cpu) off (i386-farx cpu) 1)))))))
+  nil)
+
+(defconstant +i386-delivered+ 0)
+(defconstant +i386-shutdown+ 1)
+
+(defun i386-exception (cpu)
+  "deliver the fault the instruction at EIP raised (I386-FAULT, the vector + 1; EIP the return address);
+   one raised in its delivery is a double fault, one in a double fault's a shutdown -> +I386-DELIVERED+
+   or +I386-SHUTDOWN+"
+  (declare (type i386 cpu))
+  (let* ((v (- (i386-fault cpu) 1)) (code (i386-errcode cpu)) (ret (i386-eip cpu)))
+    (declare (type u8 v) (type u32 code ret))
+    (setf (i386-fault cpu) 0)
+    (i386-deliver cpu v ret 0 (if (i386-has-errcode-p v) 1 0) code)
+    (cond ((= (i386-fault cpu) 0) +i386-delivered+)
+          ((= v +v-df+) (setf (i386-fault cpu) 0) +i386-shutdown+)
+          (t (setf (i386-fault cpu) 0)
+             (i386-deliver cpu +v-df+ ret 0 1 0)
+             (if (= (i386-fault cpu) 0)
+                 +i386-delivered+
+                 (progn (setf (i386-fault cpu) 0) +i386-shutdown+))))))
+
+(defun i386-intr-ready-p (cpu)
+  "a maskable interrupt may be taken before the next instruction: IF set and no MOV SS, POP SS or STI
+   just before (Vol. 3A, 7.8.3)"
+  (declare (type i386 cpu))
+  (and (logbitp 9 (i386-eflags cpu)) (= (i386-shadow cpu) 0)))
+
+(defun i386-intr (cpu v)
+  "an external interrupt of vector V taken before the instruction at EIP (a halted processor goes on after
+   its HLT) -> +I386-DELIVERED+ or +I386-SHUTDOWN+"
+  (declare (type i386 cpu) (type u8 v))
+  (setf (i386-fault cpu) 0)
+  (i386-deliver cpu v (i386-eip cpu) 0 0 0)
+  (if (= (i386-fault cpu) 0) +i386-delivered+ (i386-exception cpu)))
+
+;;; ---- control registers (MOV to and from CR's page; Vol. 3A, 2.5) -------------------------
+
+;; the CR4 bits this description has (Vol. 3A, 2.5): TSD (2), DE (3), PSE (4), PAE (5), PGE (7), PCE (8),
+;; OSFXSR (9), OSXMMEXCPT (10); any other set is #GP(0)
+(defconstant +cr4-known+ #x7BC)
+
+(defun i386-cr (cpu n)
+  "control register N as MOV r32, CRn reads it"
+  (declare (type i386 cpu) (type u8 n))
+  (case n
+    (0 (i386-cr0 cpu)) (2 (i386-cr2 cpu)) (3 (i386-cr3 cpu)) (4 (i386-cr4 cpu))
+    (otherwise (i386-refuse +rf-cr+) 0)))
+
+(defun i386-set-cr (cpu n v)
+  "control register N written V ([SDM] MOV to CR: #GP(0) for PG without PE, NW without CD, a reserved bit)"
+  (declare (type i386 cpu) (type u8 n) (type u32 v))
+  (case n
+    (0 (cond ((and (logbitp 31 v) (not (logbitp 0 v))) (i386-raise cpu +v-gp+ 0))
+             ((and (logbitp 29 v) (not (logbitp 30 v))) (i386-raise cpu +v-gp+ 0))
+             (t (let ((old (i386-cr0 cpu)))
+                  (declare (type u32 old))
+                  ;; ET (4) reads 1 (Table 12-1's note 2)
+                  (setf (i386-cr0 cpu) (logior v #x10))
+                  (unless (= (logand old #x80000001) (logand v #x80000001))
+                    (i386-tlb-flush cpu)
+                    (i386-cache-flush))))))
+    (2 (setf (i386-cr2 cpu) v))
+    (3 (setf (i386-cr3 cpu) v) (i386-tlb-flush cpu))
+    (4 (if (/= (logand v (wrap 32 (lognot +cr4-known+))) 0)
+           (i386-raise cpu +v-gp+ 0)
+           (progn (setf (i386-cr4 cpu) v) (i386-tlb-flush cpu))))
+    (otherwise (i386-refuse +rf-cr+)))
+  nil)
+
+;;; ---- MSRs ------------------------------------------------------------------------------------
+
+;; the time-stamp counter: the machine's clock (x86-tsc, state.lisp, which a machine defines again) plus the
+;; offset a WRMSR of IA32_TIME_STAMP_COUNTER sets (Vol. 3B, 20.17)
+(defun i386-tsc (cpu)
+  (declare (type i386 cpu))
+  (wrap 64 (+ (x86-tsc cpu) (i386-tscoff cpu))))
+
+(declaim (type u32 *i386-msr-unknown*))
+(defparameter *i386-msr-unknown* 0)   ; the last index refused (+ 1), for the machine's log
+
+(defun i386-rdmsr (cpu idx)
+  "MSR IDX -> its value, or #GP(0) raised for an index this description does not keep"
+  (declare (type i386 cpu) (type u32 idx))
+  (case idx
+    (#x10 (i386-tsc cpu))                         ; IA32_TIME_STAMP_COUNTER
+    (#x1B (i386-apicbase cpu))                    ; IA32_APIC_BASE (Vol. 3A, 13.4.4)
+    (#x174 (i386-sysenter-cs cpu))                ; IA32_SYSENTER_CS, _ESP, _EIP (Vol. 3B, SYSENTER)
+    (#x175 (i386-sysenter-esp cpu))
+    (#x176 (i386-sysenter-eip cpu))
+    (#x277 (i386-pat cpu))                        ; IA32_PAT (Vol. 3A, 14.12.2)
+    (otherwise (setq *i386-msr-unknown* (+ idx 1)) (i386-raise cpu +v-gp+ 0) 0)))
+
+(defun i386-wrmsr (cpu idx v)
+  (declare (type i386 cpu) (type u32 idx) (type u64 v))
+  (case idx
+    (#x10 (setf (i386-tscoff cpu) (wrap 64 (- v (x86-tsc cpu)))))
+    ;; BSP (8) is read only; the base (35:12) and the global enable (11) written
+    (#x1B (setf (i386-apicbase cpu) (logior (logand (i386-apicbase cpu) #x100) (logand v #xFFFFFF800)))
+          (i386-apic-moved cpu))
+    (#x174 (setf (i386-sysenter-cs cpu) (wrap 32 v)))
+    (#x175 (setf (i386-sysenter-esp cpu) (wrap 32 v)))
+    (#x176 (setf (i386-sysenter-eip cpu) (wrap 32 v)))
+    (#x277 (setf (i386-pat cpu) v))
+    (otherwise (setq *i386-msr-unknown* (+ idx 1)) (i386-raise cpu +v-gp+ 0)))
+  nil)
+
+;; the machine's hook: IA32_APIC_BASE written (the local APIC's window moved, or the APIC turned off)
+(declaim (notinline i386-apic-moved))
+(defun i386-apic-moved (cpu)
+  (declare (type i386 cpu) (ignorable cpu))
+  nil)
+
+;;; ---- CPUID ([SDM] CPUID) -----------------------------------------------------------------
+
+(defmacro cpuid-edx-1 ()
+  "CPUID.01H:EDX of this build: FPU (0), PSE (3), TSC (4), MSR (5), PAE (6), CX8 (8), APIC (9), PGE (13),
+   CMOV (15), PAT (16), and the model's MMX (23), FXSR (24), SSE (25), SEP (11)"
+  (let ((f (i386-model-features)) (v #x1A379))
+    (flet ((has (k) (member k f)))
+      (when (has :mmx) (setq v (logior v (ash 1 23))))
+      (when (has :fxsr) (setq v (logior v (ash 1 24))))
+      (when (has :sse) (setq v (logior v (ash 1 25))))
+      (unless (has :cmov) (setq v (logand v (lognot (ash 1 15)))))
+      v)))
+
+(defun i386-cpuid (cpu)
+  "CPUID: EAX's leaf in EAX, EBX, ECX, EDX. Leaf 0: the highest basic leaf, 1, and GenuineIntel; leaf 1:
+   the signature, the local APIC's ID 0 (EBX 31:24), the features this description has; leaves past 1 as
+   the highest basic leaf's (CPUID's page: 'If a value entered for CPUID.EAX is higher than the maximum
+   input value ... the data for the highest basic information leaf is returned'); the extended leaves'
+   highest is 80000000h, which has nothing"
+  (declare (type i386 cpu))
+  (let ((leaf (gpr cpu 0)))
+    (declare (type u32 leaf))
+    (cond ((= leaf 0)
+           ;; 'GenuineIntel' in EBX, EDX, ECX
+           (setf (gpr cpu 0) 1 (gpr cpu 3) #x756E6547 (gpr cpu 2) #x49656E69 (gpr cpu 1) #x6C65746E))
+          ((= leaf #x80000000)
+           (setf (gpr cpu 0) #x80000000 (gpr cpu 3) 0 (gpr cpu 1) 0 (gpr cpu 2) 0))
+          (t
+           (setf (gpr cpu 0) +i386-signature+ (gpr cpu 3) 0 (gpr cpu 1) 0 (gpr cpu 2) (cpuid-edx-1)))))
+  nil)
+
+;;; ---- the code's version (guest.lisp's decode cache) ------------------------------------------
+
+;; a number that changes when the bytes of the page holding linear address LIN may have changed, or when
+;; LIN maps to another page: the decode cache keeps an instruction while its version stays. The machine
+;; defines it again from its memory map (the physical page and a count of its writes); this one never
+;; changes, for a machine whose code is not written while it runs
+(declaim (notinline i386-code-version))
+(defun i386-code-version (cpu lin)
+  (declare (type i386 cpu) (type u32 lin) (ignorable cpu lin))
+  0)
+
+;; what *I386-SYS-REFUSED* names, said by the machine after the stop +I386-REFUSED+ (guest.lisp)
+(defun i386-say-refusal ()
+  (case *i386-sys-refused*
+    (1 (host-write-string "a far JMP or CALL through a call gate, which the system level does not describe yet"))
+    (2 (host-write-string "a task switch (a task gate, a TSS as a far target, IRET with NT), which the system level does not describe yet"))
+    (3 (host-write-string "virtual-8086 mode, which the system level does not describe yet"))
+    (4 (host-write-string "a control register IA-32 has not (CR1, CR5-CR8)"))
+    (5 (host-write-string "an exception in the delivery of a double fault: the processor shuts down (a triple fault)"))
+    (otherwise (host-write-string "nothing")))
+  nil)
+
+;;; ---- system-management mode ([SDM3] 34.3-34.5) ------------------------------------------------------
+;;; An SMI saves the state of Table 34-1 at SMBASE + 8000H + 7E00H-7FFFH (the IA-32 map: the processor has
+;;; no long mode) and enters SMM with Table 34-4's registers; RSM takes the writable fields back, SMBASE
+;;; from its field (the revision identifier's bit 17: relocation supported). The revision's low word is
+;;; 0 *unverified* (SeaBIOS rel-1.17.0 takes 00020000H as the IA-32 map, read from its code). CR4 and the
+;;; hidden parts are kept in the processor (34.4.1: "saved (but not readable)"). The I/O restart and
+;;; auto HALT restart fields are written 0 and not acted on.
+
+(defconstant +smm-revision+ #x00020000)
+
+(defun smm-put (cpu off v)
+  (declare (type i386 cpu) (type u32 off v))
+  (i386-phys-write32 (+ (i386-smbase cpu) #x8000 off) v))
+
+(defun smm-get (cpu off)
+  (declare (type i386 cpu) (type u32 off))
+  (i386-phys-read32 (+ (i386-smbase cpu) #x8000 off)))
+
+(defun i386-smi (cpu)
+  "an SMI taken before the instruction at EIP (or after a HLT, which then stays left)"
+  (declare (type i386 cpu))
+  (let ((eip (i386-eip cpu)))
+    (declare (type u32 eip))
+    (smm-put cpu #x7FFC (i386-cr0 cpu)) (smm-put cpu #x7FF8 (i386-cr3 cpu))
+    (smm-put cpu #x7FF4 (i386-eflags cpu)) (smm-put cpu #x7FF0 eip)
+    (dotimes (k 8) (smm-put cpu (- #x7FEC (* 4 k)) (gpr cpu (- 7 k))))
+    (smm-put cpu #x7FCC (aref (i386-dr cpu) 6)) (smm-put cpu #x7FC8 (aref (i386-dr cpu) 7))
+    (smm-put cpu #x7FC4 (i386-trs cpu)) (smm-put cpu #x7FC0 0)
+    (smm-put cpu #x7FBC (aref (i386-sel cpu) +gs+)) (smm-put cpu #x7FB8 (aref (i386-sel cpu) +fs+))
+    (smm-put cpu #x7FB4 (aref (i386-sel cpu) +ds+)) (smm-put cpu #x7FB0 (aref (i386-sel cpu) +ss+))
+    (smm-put cpu #x7FAC (aref (i386-sel cpu) +cs+)) (smm-put cpu #x7FA8 (aref (i386-sel cpu) +es+))
+    (smm-put cpu #x7FA4 0) (smm-put cpu #x7FA0 0) (smm-put cpu #x7F00 0)
+    (smm-put cpu #x7EFC +smm-revision+) (smm-put cpu #x7EF8 (i386-smbase cpu))
+    (dotimes (n 6)
+      (setf (aref (i386-smm-base cpu) n) (aref (i386-sbase cpu) n) (aref (i386-smm-limit cpu) n) (aref (i386-slimit cpu) n)
+            (aref (i386-smm-attr cpu) n) (aref (i386-sattr cpu) n)))
+    (setf (i386-smm-cr4 cpu) (i386-cr4 cpu) (i386-smm cpu) 1 (i386-halted cpu) 0 (i386-shadow cpu) 0)
+    ;; Table 34-4
+    (setf (i386-cr0 cpu) (logand (i386-cr0 cpu) (wrap 32 (lognot #x8000000D))) (i386-cr4 cpu) 0
+          (i386-eflags cpu) 2 (i386-eip cpu) #x8000 (aref (i386-dr cpu) 7) #x400)
+    (i386-seg-set cpu +cs+ (logand (ash (i386-smbase cpu) -4) #xFFFF) (i386-smbase cpu) #xFFFFFFFF #x9B)
+    (dotimes (n 6) (unless (= n +cs+) (i386-seg-set cpu n 0 0 #xFFFFFFFF #x93)))
+    (i386-tlb-flush cpu)
+    (i386-cache-flush))
+  nil)
+
+(defun i386-rsm (cpu)
+  "RSM: the state of Table 34-1 back, the hidden parts and CR4 as the SMI found them; #UD outside SMM"
+  (declare (type i386 cpu))
+  (if (= (i386-smm cpu) 0)
+      (i386-raise cpu +v-ud+ 0)
+      (let ((rev (smm-get cpu #x7EFC)) (base (smm-get cpu #x7EF8)))
+        (declare (type u32 rev base))
+        (setf (i386-cr0 cpu) (logior (smm-get cpu #x7FFC) #x10) (i386-cr3 cpu) (smm-get cpu #x7FF8)
+              (i386-eflags cpu) (logior (logand (smm-get cpu #x7FF4) #x3F7FD7) 2) (i386-neip cpu) (smm-get cpu #x7FF0)
+              (i386-farx cpu) 1)
+        (dotimes (k 8) (setf (gpr cpu (- 7 k)) (smm-get cpu (- #x7FEC (* 4 k)))))
+        (setf (aref (i386-sel cpu) +gs+) (logand (smm-get cpu #x7FBC) #xFFFF)
+              (aref (i386-sel cpu) +fs+) (logand (smm-get cpu #x7FB8) #xFFFF)
+              (aref (i386-sel cpu) +ds+) (logand (smm-get cpu #x7FB4) #xFFFF)
+              (aref (i386-sel cpu) +ss+) (logand (smm-get cpu #x7FB0) #xFFFF)
+              (aref (i386-sel cpu) +cs+) (logand (smm-get cpu #x7FAC) #xFFFF)
+              (aref (i386-sel cpu) +es+) (logand (smm-get cpu #x7FA8) #xFFFF))
+        (dotimes (n 6)
+          (i386-seg-set cpu n (aref (i386-sel cpu) n) (aref (i386-smm-base cpu) n) (aref (i386-smm-limit cpu) n)
+                        (aref (i386-smm-attr cpu) n)))
+        (setf (i386-cr4 cpu) (i386-smm-cr4 cpu) (i386-smm cpu) 0)
+        (when (logbitp 17 rev) (setf (i386-smbase cpu) base))
+        (i386-tlb-flush cpu)
+        (i386-cache-flush)))
+  nil)

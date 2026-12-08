@@ -69,6 +69,16 @@ list(APPEND XSPE_LISP
 if(XSPE_I386_BUS)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/bus.lisp)
 endif()
+# the system level (the i386-sys switch, a machine that runs its own firmware: src/sys/q35): the state's
+# segments, control registers and MSRs in use, paging, interrupt and exception delivery (sys.lisp, paging.lisp),
+# before any body expands; the forms it describes again or adds (sysforms.lisp) after the generated ones
+if(XSPE_I386_SYSTEM)
+    if(NOT XSPE_I386_BUS)
+        message(FATAL_ERROR "XSPE_I386_SYSTEM=ON needs XSPE_I386_BUS=ON: the system level's linear addresses go "
+            "through the machine's memory map (src/isa/i386/bus.lisp)")
+    endif()
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/sys.lisp ${CMAKE_CURRENT_LIST_DIR}/paging.lisp)
+endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defi386.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/gp.lisp
@@ -76,7 +86,11 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/unread.lisp
     ${CMAKE_CURRENT_LIST_DIR}/x87.lisp
     ${CMAKE_CURRENT_LIST_DIR}/x87f.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/mmx.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mmx.lisp)
+if(XSPE_I386_SYSTEM)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/sysforms.lisp)
+endif()
+list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tables.lisp)
 # the host layer's family (src/isel/files.cmake): IA-32 shares x86-64's form reading (src/isel/host-x86.lisp)

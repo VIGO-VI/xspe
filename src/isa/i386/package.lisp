@@ -55,4 +55,11 @@
     #:+i386-ok+ #:+i386-fault+ #:+i386-undecoded+ #:+i386-unread+ #:+i386-hireg+ #:+i386-absent+
     #:+i386-port+
     ;; the I/O address space (state.lisp): the hooks a machine defines again
-    #:i386-port-in #:i386-port-out #:*i386-port-refused*))
+    #:i386-port-in #:i386-port-out #:*i386-port-refused*
+    ;; the system level (state.lisp's slots, sys.lisp, paging.lisp, guest.lisp; the i386-sys switch)
+    #:i386-sel #:i386-sbase #:i386-slimit #:i386-sattr #:i386-cr0 #:i386-cr2 #:i386-cr3 #:i386-cr4
+    #:i386-gdtb #:i386-gdtl #:i386-idtb #:i386-idtl #:i386-apicbase #:i386-halted #:i386-shadow #:i386-errcode
+    #:i386-reset #:i386-intr #:i386-intr-ready-p #:i386-cpl #:i386-code32-p #:i386-xlate #:i386-tsc
+    #:i386-phys-read32 #:i386-phys-read64 #:i386-phys-write32 #:i386-code-version #:i386-apic-moved
+    #:i386-say-refusal #:i386-smi #:i386-smm #:i386-smbase #:*i386-sys-refused* #:*i386-msr-unknown* #:*i386-exceptions* #:x86-tsc
+    #:+no-phys+ #:+acc-write+ #:+acc-fetch+ #:+i386-delivered+ #:+i386-shutdown+ #:+i386-refused+ #:+i386-shut+))

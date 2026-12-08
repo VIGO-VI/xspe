@@ -11,14 +11,21 @@ function(i386_files out m f)
     list(TRANSFORM l REPLACE "^.*/i386feat\\.lisp$" "${f}")
     set(${out} ${l} PARENT_SCOPE)
 endfunction()
+# A build with the system level (the i386-sys switch: XSPE_I386 has its forms, the step its real-address and
+# protected modes) has other counts of forms and another step: these goldens are the flat guest's, run in
+# the builds without it (the q35's system level has tests/sys/q35)
 foreach(m i486 i586 i686)
     i386_files(files_${m} ${m} ${i386_t}/feat0.lisp)
-    xspe_eval_test(i386_model_${m} ${XSPE_CORE} ${files_${m}} ${i386_t}/model.lisp)
+    if(NOT XSPE_I386_SYSTEM)
+        xspe_eval_test(i386_model_${m} ${XSPE_CORE} ${files_${m}} ${i386_t}/model.lisp)
+    endif()
 endforeach()
 i386_files(files_p3 i686 ${i386_t}/featsse.lisp)
-xspe_eval_test(i386_model_p3 ${XSPE_CORE} ${files_p3} ${i386_t}/model.lisp)
-# the emitter against LLVM and the decoder against the emitter, every form of the Pentium III's model
-xspe_eval_test(i386_enc ${XSPE_CORE} ${files_p3} ${i386_t}/enc.lisp)
+if(NOT XSPE_I386_SYSTEM)
+    xspe_eval_test(i386_model_p3 ${XSPE_CORE} ${files_p3} ${i386_t}/model.lisp)
+    # the emitter against LLVM and the decoder against the emitter, every form of the Pentium III's model
+    xspe_eval_test(i386_enc ${XSPE_CORE} ${files_p3} ${i386_t}/enc.lisp)
+endif()
 # code of the i486 that names a P6 form: refused
 xspe_eval_test(i386_refuse ${XSPE_CORE} ${files_i486} ${i386_t}/refuse.lisp)
 # values a form's encoding cannot hold: refused, said, the run stopped (src/isa/x86/encfit.lisp, X86-UNFIT-P)
@@ -36,9 +43,11 @@ if(XSPE_REGEN AND TARGET sdmgen)
 endif()
 
 # the guest role's step (guest.lisp) on small programs: the i486 (CMOVcc raises #UD) and the i686
+if(NOT XSPE_I386_SYSTEM)
 foreach(m i486 i686)
     xspe_eval_test(i386_step_${m} ${XSPE_CORE} ${files_${m}} ${i386_src}/guest.lisp ${i386_t}/step.lisp)
 endforeach()
+endif()
 # a machine's own memory map under the guest (the i386-bus switch, src/isa/i386/bus.lisp): the fetch,
 # the loads and stores, the x87's, through the machine's functions
 set(files_i686_bus ${files_i686})
@@ -49,8 +58,10 @@ xspe_eval_test(i386_busmachine ${XSPE_CORE} ${files_i686_bus} ${i386_src}/guest.
 # the emitter, the decoder and the step lowered to C (the i686)
 xspe_lower_test(i386 ${XSPE_CORE} ${files_i686} ${i386_src}/guest.lisp ${i386_t}/lower.lisp)
 # the cost models of the host role (cost.lisp, cost/<model>.lisp)
+if(NOT XSPE_I386_SYSTEM)
 xspe_eval_test(i386_cost ${XSPE_CORE} ${files_i686} ${i386_src}/cost/i486.lisp ${i386_src}/cost/p5.lisp
     ${i386_src}/cost/p6.lisp ${i386_src}/cost.lisp ${i386_t}/cost.lisp)
+endif()
 
 # the x87 forms (src/isa/x86/x87forms.lisp) against this machine's own x87 (an x86 host only): x87diff.c
 # runs each instruction on random states and writes the cases, tests/isa/x86/x87case.lisp's runner runs them

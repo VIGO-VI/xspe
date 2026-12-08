@@ -17,6 +17,15 @@ ok SPI1 and SPI4: FIFO_STATUS at its reset value
 ok SPI4: the sensor's WHO_AM_I (69h) in the RX FIFO
 ok GICD_ISPENDR3 bit 29: id 125 pending
 ok RDY cleared: not pending
+ok UART-A and UART-D: LSR 260h, IIR 1 at reset
+ok PH4 low at reset: the controller held, its RTS down: UART-D's MSR CTS 0
+ok PH4 high: CTS up, its change seen (DCTS)
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok the answer at the RX trigger: IIR 44h
+ok GICD_ISPENDR3 bit 26: id 122 pending
+ok HCI_Reset's Command Complete read from RBR
+ok the FIFO read: the line low, not pending
+nx uart: OK
 ok smmu off: the SE's address physical
 ok the SE's linked list address translated (spl's device space)
 ok the SE's address below DRAM (TZRAM) as it is

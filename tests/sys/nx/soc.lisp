@@ -147,9 +147,37 @@
     (check "no secure_boot_key: slot 14 zeros" (loop for i below 4 collect (aref (tse-keys *se*) (+ (* 16 14) i)))
            '(0 0 0 0))))
 
+(defun test-uartd-bt ()
+  "UART-A to E at 7000_6000h + 0, 40h, 200h, 300h, 400h ([T210TRM] 2.1); the Bluetooth controller on UART-D, its
+   reset on PH4 as Horizon's Bus sysmodule drives it (the masked CNF, OE and OUT registers of port H), its
+   interrupt 90 (interrupt id 122, [T210TRM] 3.2 Table 9) at the GIC"
+  (soc-reset)
+  (check "UART-A and UART-D: LSR 260h, IIR 1 at reset" (list (soc-read32 #x70006014) (soc-read32 #x70006314)
+                                                             (soc-read32 #x70006308) *soc-unmapped*)
+         '(#x260 #x260 1 0))
+  (check "PH4 low at reset: the controller held, its RTS down: UART-D's MSR CTS 0" (logand (soc-read32 #x70006318) #x10) 0)
+  (w32 #x6000D18C #x1010)                     ; CNF: PH4 a GPIO
+  (w32 #x6000D19C #x1010)                     ; OE: driven
+  (w32 #x6000D1AC #x1000)                     ; OUT: low
+  (w32 #x6000D1AC #x1010)                     ; OUT: high, the reset released
+  (check "PH4 high: CTS up, its change seen (DCTS)" (logand (soc-read32 #x70006318) #x11) #x11)
+  ;; Bus's OpenPort on UART-D
+  (dolist (a '((#x0C #x80) (#x00 1) (#x04 0) (#x0C 3) (#x10 #x60) (#x08 #x4F) (#x20 0) (#x04 #x31)))
+    (w32 (+ #x70006300 (car a)) (cadr a)))
+  (dolist (b '(1 3 #x0C 0)) (w32 #x70006300 b))     ; HCI_Reset
+  (check "the answer at the RX trigger: IIR 44h" (soc-read32 #x70006308) #x44)
+  (soc-advance 1)
+  (check "GICD_ISPENDR3 bit 26: id 122 pending" (logbitp 26 (soc-read32 #x5004120C)) t)
+  (check "HCI_Reset's Command Complete read from RBR" (loop repeat 7 collect (soc-read32 #x70006300))
+         '(4 #x0E 4 1 3 #x0C 0))
+  (soc-advance 1)
+  (check "the FIFO read: the line low, not pending" (logbitp 26 (soc-read32 #x5004120C)) nil)
+  (dolist (b '(#x4F #x4B #x0A)) (w32 #x70006000 b)))  ; "OK" on UART-A's console
+
 (test-cpu-start)
 (test-irq-lines)
 (test-spi4)
+(test-uartd-bt)
 (test-smmu-clients)
 (test-sbk)
 (test-tzram)

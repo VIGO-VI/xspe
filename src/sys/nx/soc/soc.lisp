@@ -13,6 +13,8 @@
 ;;;;   5450_0000h  TSEC                      6000_5000h  TMR
 ;;;;   6000_6000h  CAR (clocks and resets)   6000_D000h  GPIO
 ;;;;   7000_0000h  APB_MISC                  7000_3000h  PINMUX
+;;;;   7000_6000h  UART-A to E (+0, +40h, +200h, +300h, +400h; [T210TRM] 2.1
+;;;;               Table 1)
 ;;;;   7000_C000h  I2C1-6 (at +0, +400h, +500h, +700h, +1000h, +1100h)
 ;;;;   7000_D400h  SPI1-4 (+200h each; [T210TRM] 2.1 Table 1, "SPI 2B-1" to
 ;;;;               "SPI 2B-4")
@@ -41,7 +43,16 @@
 ;;;; console's six-axis sensor, CAL0's ConsoleSixAxisSensorModuleType 1
 ;;;; ([SWITCHBREW] "Calibration"); SPI4 and chip select 0 are those Horizon's
 ;;;; Bus sysmodule drives, seen in its accesses: COMMAND 4060_0007h, CS_SEL
-;;;; 0).
+;;;; 0). UART-D has the Bluetooth controller, the BCM4356A3 (src/dev/bt),
+;;;; on its line, its reset BT_RST on GPIO PH4, held while PH4 is low
+;;;; ([SWITCHBREW] "Bus services": UartPort 1 UART-D "Bluetooth", the GPIO
+;;;; pads BtRst H4 "Bluetooth Reset", ApWakeBt H3, BtWakeAp H5; [AMS]
+;;;; gpio_internal_pad_map_combination.inc and gpio_initial_config_icosa.inc:
+;;;; BtRst an output, low at start). ApWakeBt, the host's wake line to the
+;;;; chip, is not followed (the chip never sleeps); BtWakeAp, the chip's to
+;;;; the host, stays low. UART-A, B, C and E have a debug console each:
+;;;; what is sent there is said as `nx uart:` lines (Hekate and Atmosphère
+;;;; print on UART-A; B and C are the Joy-Con rails, no Joy-Con attached).
 ;;;;
 ;;;; The SoC's own small blocks are baseline devices (src/dev/dev) with what
 ;;;; their drivers wait for:
@@ -105,8 +116,9 @@
          (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
          (type tegra-spi *spi1* *spi2* *spi3* *spi4*)
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
-         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr* *uart*)
-         (type u32 *uart-line* *uart-len*)
+         (type dev *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr*)
+         (type tegra-uart *uarta* *uartb* *uartc* *uartd* *uarte*)
+         (type serial-console *cona* *conb* *conc* *cone*) (type bt-hci *bt*)
          (type gic *gic*) (type u32 *cpug-rst* *soc-cpu* *soc-ns*) (type u64 *ctr-base* *ctr-us*)
          (type u64 *soc-us* *soc-next-frame* *dram-size*) (type u32 *soc-unmapped*))
 (defparameter *mc* (make-tegra-mc))
@@ -145,9 +157,16 @@
 (defparameter *flow* (make-dev))        ; the flow controller
 (defparameter *sb* (make-dev))          ; the secure boot block
 (defparameter *sysctr* (make-dev))      ; the system counter
-(defparameter *uart* (make-dev))        ; UART A to E, at 7000_6000h + 0, 40h, 200h, 300h, 400h
-(defparameter *uart-line* 0)            ; the line their transmitters build, a staged buffer (0: none yet)
-(defparameter *uart-len* 0)
+(defparameter *uarta* (make-tegra-uart))
+(defparameter *uartb* (make-tegra-uart))
+(defparameter *uartc* (make-tegra-uart))
+(defparameter *uartd* (make-tegra-uart))
+(defparameter *uarte* (make-tegra-uart))
+(defparameter *cona* (make-serial-console))   ; the debug consoles on UART-A, B, C, E
+(defparameter *conb* (make-serial-console))
+(defparameter *conc* (make-serial-console))
+(defparameter *cone* (make-serial-console))
+(defparameter *bt* (make-bt-hci))             ; the Bluetooth controller on UART-D
 (defparameter *cpug-rst* #xFFFFFFFF)    ; RST_CPUG_CMPLX: the CPU complex's resets, 1 held
 (defparameter *soc-cpu* 0)              ; the CPU of the access the bus makes (for the GIC's banks)
 (defparameter *soc-ns* 0)               ; its security: 1 non-secure
@@ -165,6 +184,7 @@
 (defparameter *soc-unmapped* 0)           ; accesses that reached no device
 (defparameter *dram-size* #x100000000)    ; 4 GiB, the original Switch's
 
+(defconstant +port-h+ 7)
 (defconstant +port-x+ 23)
 (defconstant +port-y+ 24)
 (defconstant +port-z+ 25)
@@ -172,7 +192,7 @@
 (defmacro soc-reset-devices ()
   `(progn ,@(mapcar (lambda (d) `(dev-reset ,d))
                     '(*mc* *emc0* *emc1* *dc* *dsi* *se* *tsec* *gpio* *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*
-                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr* *uart*))))
+                      *car* *tmr* *rtc* *pmc* *misc* *pinmux* *fuse* *bpcache* *flow* *sb* *sysctr*))))
 
 (defun soc-reset ()
   "the SoC and the board as the boot ROM leaves them for a payload: devices at reset, the board's chips on
@@ -183,7 +203,7 @@
   (th1x-reset *host1x*)
   (tdc-frame-syncpt-done *dc*)
   (tdfll-reset *dfll*)
-  (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *uart-len* 0 *soc-lines* 0)
+  (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *soc-lines* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
   ;; their ASID registers in the MC ([AMS] tegra_mc.hpp MC_SMMU_SDMMC1A_ASID ..)
@@ -192,6 +212,10 @@
   (tse-attach *se*)
   (tspi-reset *spi1*) (tspi-reset *spi2*) (tspi-reset *spi3*) (tspi-reset *spi4*)
   (spi-attach (tspi-bus *spi4*) 0 +lsm6ds3h+)
+  (tuart-reset *uarta*) (tuart-reset *uartb*) (tuart-reset *uartc*) (tuart-reset *uartd*) (tuart-reset *uarte*)
+  (serial-console-clear *cona*) (serial-console-clear *conb*) (serial-console-clear *conc*)
+  (serial-console-clear *cone*)
+  (bt-attach *bt* +bcm4356a3+)
   (let ((b1 (ti2c-bus *i2c1*)) (b5 (ti2c-bus *i2c5*)))
     (i2c-attach b1 #x6B +bq24193+)
     (i2c-attach b1 #x36 +max17050+)
@@ -208,6 +232,7 @@
   ;; level interrupt (its INT_LVL 0): idle *(the pad's use on the Switch unverified)*
   (tgpio-drive *gpio* +port-x+ #xE0 1)
   (tgpio-drive *gpio* +port-y+ 1 1)
+  (soc-bt-reset-line)
   ;; PMC GPU_RG_CNTRL (2D4h): RAIL_CLAMP set at reset, the GPU rail clamped until pcv removes it ([T210TRM]
   ;; 12.6.178, 12.4.8)
   (setf (dev-reg *pmc* #x2D4) 1)
@@ -259,7 +284,8 @@
 ;; The devices' interrupt lines on the GIC's shared ones (SPI n is interrupt 32 + n): SDMMC1-4 14, 15,
 ;; 19, 31, the DC 73, GPIO banks A-H 32-35, 55, 87, 89, 125, I2C1-6 38, 84, 92, 120, 53, 63
 ;; ([FREEBSDDT] tegra210.dtsi); SPI1-4 59, 82, 83, 93 ([T210TRM] 3.2, Tables 8 and 9); the SE 58
-;; ([AMS] secmon_setup.cpp, SecurityEngineInterruptId 90). Told to the GIC when they change, each
+;; ([AMS] secmon_setup.cpp, SecurityEngineInterruptId 90); UART-A to D 36, 37, 46, 90 ([T210TRM] 3.2 Tables 7-9,
+;; [FREEBSDDT]; UART-E has no line in either: none is wired). Told to the GIC when they change, each
 ;; microsecond of the machine's time.
 (declaim (type u32 *soc-lines*))
 (defparameter *soc-lines* 0)
@@ -291,11 +317,16 @@
   (soc-line 21 82 (dev-irq *spi2*))
   (soc-line 22 83 (dev-irq *spi3*))
   (soc-line 23 93 (dev-irq *spi4*))
+  (soc-line 24 36 (dev-irq *uarta*))
+  (soc-line 25 37 (dev-irq *uartb*))
+  (soc-line 26 46 (dev-irq *uartc*))
+  (soc-line 27 90 (dev-irq *uartd*))
   nil)
 
 (defun soc-advance (us)
   "US microseconds pass: the display's frames that end in them; the devices' lines to the GIC"
   (declare (type u64 us))
+  (soc-serial-tick us)
   (soc-irqs)
   (setq *soc-us* (+ *soc-us* us))
   (loop while (>= *soc-us* *soc-next-frame*) do
@@ -375,35 +406,60 @@
     (dev-set-bits *flow* off 2))
   nil)
 
-;; The UARTs ([HEKATE] bdk/soc/uart.h, [AMS] libexosphere uart_registers.hpp): a 16550 with Tegra's LSR
-;; bits. The line is not modelled: the transmitter is always empty (LSR THRE 5, TMTY 6), the receiver
-;; never has data (LSR RX_FIFO_EMPTY 9, RDR 0). A byte written to THR (offset 0, LCR.DLAB 0) goes into one
-;; line shared by every port, said at a newline (a carriage return dropped) or when 240 bytes long.
-(defun uart-read (off)
-  (declare (type u32 off))
-  (case (logand off #x3F)
-    (#x14 #x260)
-    (0 (if (logbitp 7 (dev-reg *uart* (+ (logand off #xFC0) #xC))) (dev-reg *uart* off) 0))
-    (t (dev-reg *uart* off))))
+;; The UARTs (dev/tegra/uart.lisp) and what is on their lines: the debug consoles, said a line at a time, and
+;; the Bluetooth controller, answered at each access and each tick.
+(defmacro soc-console (con u)
+  `(when (> (serial-dev-n (tuart-link ,u)) 0)
+     (loop while (= (serial-console-take ,con (tuart-link ,u)) 1) do
+       (say 0 "nx uart: " (text (scon-line ,con) (scon-len ,con)))
+       (serial-console-clear ,con))))
 
-(defun uart-say-line ()
-  (unless (= *uart-len* 0)
-    (say 0 "nx uart: " (text *uart-line* *uart-len*))
-    (setq *uart-len* 0))
+(defun soc-serial ()
+  "the lines moved: each UART's bytes to its device, the devices' answers back"
+  (when (> (serial-dev-n (tuart-link *uartd*)) 0)
+    (bt-service *bt* (tuart-link *uartd*))
+    (tuart-pump *uartd*))
+  (soc-console *cona* *uarta*)
+  (soc-console *conb* *uartb*)
+  (soc-console *conc* *uartc*)
+  (soc-console *cone* *uarte*)
   nil)
 
-(defun uart-write (off v mask)
-  (declare (type u32 off v mask))
-  (if (and (= (logand off #x3F) 0) (/= (logand mask #xFF) 0)
-           (not (logbitp 7 (dev-reg *uart* (+ (logand off #xFC0) #xC)))))
-      (let ((c (logand v #xFF)))
-        (when (= *uart-line* 0) (setq *uart-line* (stage-alloc 256)))
-        (cond ((= c 10) (uart-say-line))
-              ((= c 13) nil)
-              (t (mem-write 8 (+ *uart-line* *uart-len*) c)
-                 (setq *uart-len* (+ *uart-len* 1))
-                 (when (>= *uart-len* 240) (uart-say-line)))))
-      (dev-store *uart* off v mask))
+(defun soc-serial-tick (us)
+  (declare (type u64 us))
+  (bt-tick *bt* (tuart-link *uartd*) us)
+  (tuart-tick *uarta* us) (tuart-tick *uartb* us) (tuart-tick *uartc* us) (tuart-tick *uartd* us)
+  (tuart-tick *uarte* us)
+  (soc-serial)
+  nil)
+
+(defun soc-bt-reset-line ()
+  "BT_RST (PH4) as the GPIO block leaves it (port H's IN register, 13Ch): low holds the controller in reset"
+  (bt-hold *bt* (tuart-link *uartd*) (if (logbitp 4 (tgpio-read *gpio* #x13C)) 0 1))
+  (tuart-pump *uartd*)
+  (soc-serial))
+
+(defun soc-uart-read (o)
+  "UART-A (+0, 64 bytes), B (+40h, 64 bytes), C, D and E (+200h, +300h, +400h, 256 bytes each) ([T210TRM] 2.1)"
+  (declare (type u32 o))
+  (let ((r (cond ((< o #x40) (tuart-read *uarta* o))
+                 ((< o #x80) (tuart-read *uartb* (- o #x40)))
+                 ((< o #x200) (soc-unmapped (+ #x70006000 o)) 0)
+                 ((< o #x300) (tuart-read *uartc* (- o #x200)))
+                 ((< o #x400) (tuart-read *uartd* (- o #x300)))
+                 (t (tuart-read *uarte* (- o #x400))))))
+    (soc-serial)
+    r))
+
+(defun soc-uart-write (o v mask)
+  (declare (type u32 o v mask))
+  (cond ((< o #x40) (tuart-write *uarta* o v mask))
+        ((< o #x80) (tuart-write *uartb* (- o #x40) v mask))
+        ((< o #x200) (soc-unmapped (+ #x70006000 o)))
+        ((< o #x300) (tuart-write *uartc* (- o #x200) v mask))
+        ((< o #x400) (tuart-write *uartd* (- o #x300) v mask))
+        (t (tuart-write *uarte* (- o #x400) v mask)))
+  (soc-serial)
   nil)
 
 (defun soc-cpu-reset-vector ()
@@ -559,7 +615,7 @@
           ((and (>= w #x6000C000) (< w #x6000D000)) (dev-read *sb* (logand w #xFFF)))
           ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-read *gpio* (logand w #xFFF)))
           ((and (>= w #x70000000) (< w #x70001000)) (dev-read *misc* (logand w #xFFF)))
-          ((and (>= w #x70006000) (< w #x70006500)) (uart-read (logand w #xFFF)))
+          ((and (>= w #x70006000) (< w #x70006500)) (soc-uart-read (logand w #xFFF)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-read *pinmux* (logand w #xFFF)))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-read w))
           ((and (>= w #x7000D400) (< w #x7000DC00)) (soc-spi-read w))
@@ -607,11 +663,13 @@
           ((and (>= w #x60006000) (< w #x60007000)) (car-write (logand w #xFFF) v mask))
           ((and (>= w #x60007000) (< w #x60008000)) (flow-write (logand w #xFFF) v mask))
           ((and (>= w #x6000C000) (< w #x6000D000)) (dev-store *sb* (logand w #xFFF) v mask))
-          ((and (>= w #x6000D000) (< w #x6000E000)) (tgpio-write *gpio* (logand w #xFFF) v mask))
+          ((and (>= w #x6000D000) (< w #x6000E000))
+           (tgpio-write *gpio* (logand w #xFFF) v mask)
+           (soc-bt-reset-line))
           ((and (>= w #x70000000) (< w #x70001000))
            (unless (= (logand w #xFFF) #x804) (dev-store *misc* (logand w #xFFF) v mask)))
           ((and (>= w #x70003000) (< w #x70004000)) (dev-store *pinmux* (logand w #xFFF) v mask))
-          ((and (>= w #x70006000) (< w #x70006500)) (uart-write (logand w #xFFF) v mask))
+          ((and (>= w #x70006000) (< w #x70006500)) (soc-uart-write (logand w #xFFF) v mask))
           ((and (>= w #x7000C000) (< w #x7000D200)) (soc-i2c-write w v mask))
           ((and (>= w #x7000D400) (< w #x7000DC00)) (soc-spi-write w v mask))
           ((and (>= w #x7000E000) (< w #x7000E400)) (dev-store *rtc* (logand w #x3FF) v mask))

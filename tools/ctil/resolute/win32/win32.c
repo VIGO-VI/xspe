@@ -642,6 +642,35 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	return 0;
 }
 
+/* the N guest bytes at EA as the whole file named by the LEN bytes at PATH, made or emptied first -> 0, or -5
+ * (src/lib/hosts.lisp's HOST-FILE-EIO) when it cannot be written whole; through a buffer, as a guest page is
+ * committed only when the resolute touches it */
+int32_t CTIL_N(host_file_put)(uint32_t path, uint32_t len, uint32_t ea, uint32_t n)
+{
+	char name[4096];
+	static uint8_t buf[65536];
+	uint32_t done = 0;
+	int bad = 0;
+	HANDLE fh;
+	if (!guest_string(path, len, name, sizeof name))
+		return -5;
+	fh = CreateFileA(name, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (fh == INVALID_HANDLE_VALUE)
+		return -5;
+	while (done < n && !bad) {
+		uint32_t chunk = n - done > sizeof buf ? (uint32_t)sizeof buf : n - done, i;
+		DWORD put = 0;
+		for (i = 0; i < chunk; i++)
+			buf[i] = *CTIL_N(mem_at)(ea + done + i);
+		if (!WriteFile(fh, buf, chunk, &put, NULL) || put != chunk)
+			bad = 1;
+		done += chunk;
+	}
+	if (!CloseHandle(fh))
+		bad = 1;
+	return bad ? -5 : 0;
+}
+
 /* ---- the C bitcode's system calls (src/isa/cbc/sys.lisp), as unix.c answers them ----
  * Through the C runtime's descriptors (fds 0 to 2 its standard streams). Guest pages are committed when the
  * resolute touches them (the VEH), which a kernel read or write into them does not do: the bytes go through a

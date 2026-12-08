@@ -91,6 +91,15 @@
   (cond ((ref-host-file h) (setf (aref *ref-host-handles* h) nil) 0)
         (t host-file-ebadf)))
 
+;; the N guest bytes at EA as the whole host file named by the LEN bytes at PATH, made or emptied first (a tool's
+;; output file: tools/fdt) -> 0, or HOST-FILE-EIO when it cannot be written whole
+(defhost host-file-put ((path u32) (len u32) (ea u32) (n u32)) s32
+  (let ((v (make-array n :element-type '(unsigned-byte 8))))
+    (dotimes (i n) (setf (aref v i) (mem-read 8 (+ ea i))))
+    (setq *ref-host-dir-cache* nil)
+    (setf (gethash (ref-host-string path len) *ref-host-files*) v)
+    0))
+
 (defun ref-host-dir-entries (dir)
   "Reference only: the names directly in the host directory DIR that the
    registered files make, in byte order, each (name . directory-p); the

@@ -197,6 +197,39 @@ int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
 
 static int host_file_fd(uint32_t h) { return h < HOST_FILE_MAX ? host_fd[h] : -1; }
 
+/* the N guest bytes at EA as the whole file named by the LEN bytes at PATH, made or emptied first -> 0, or -5
+ * (src/lib/hosts.lisp's HOST-FILE-EIO) when it cannot be written whole */
+int32_t CTIL_N(host_file_put)(uint32_t path, uint32_t len, uint32_t ea, uint32_t n)
+{
+	char name[4096];
+	uint8_t buf[65536];
+	uint32_t done = 0;
+	int fd, bad = 0;
+	if (!guest_string(path, len, name, sizeof name))
+		return -5;
+	fd = open(name, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+	if (fd < 0)
+		return -5;
+	while (done < n && !bad) {
+		uint32_t chunk = n - done > sizeof buf ? (uint32_t)sizeof buf : n - done, at = 0;
+		CTIL_N(mem_copy_from)(buf, ea + done, chunk);
+		while (at < chunk) {
+			ssize_t w = write(fd, buf + at, chunk - at);
+			if (w < 0 && errno == EINTR)
+				continue;
+			if (w <= 0) {
+				bad = 1;
+				break;
+			}
+			at += (uint32_t)w;
+		}
+		done += chunk;
+	}
+	if (close(fd) != 0)
+		bad = 1;
+	return bad ? -5 : 0;
+}
+
 /* ---- the C bitcode's system calls (src/isa/cbc/sys.lisp) ----
  * Its own numbers, the same on every host; a result is a value, or minus one of the error numbers of
  * tools/xcc's <errno.h>, which are Linux's. A pointer is a guest address in the flat memory. */

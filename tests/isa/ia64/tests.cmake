@@ -16,7 +16,7 @@ find_program(XSPE_IA64_LD NAMES ia64-linux-gnu-ld ia64-unknown-linux-gnu-ld ia64
 find_program(XSPE_IA64_OBJCOPY NAMES ia64-linux-gnu-objcopy ia64-unknown-linux-gnu-objcopy ia64-freebsd-objcopy)
 find_program(XSPE_IA64_QEMU qemu-ia64)
 find_program(XSPE_IA64_NEPHRITE nephrite-ia64)
-set(ia64_bodies rot,call,spec,fp)
+set(ia64_bodies rot,call,spec,fp,alu,mm)
 if(XSPE_IA64_AS AND XSPE_IA64_LD AND XSPE_IA64_OBJCOPY)
     set(ia64_qemu_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_IA64})
     string(REPLACE ";" "\;" ia64_qemu_lisp "${ia64_qemu_lisp}")

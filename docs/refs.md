@@ -44,6 +44,7 @@
   * [The Q35 PC (src/sys/q35, the i386 system level, src/dev/i8259 and the other PC devices)](#the-q35-pc-srcsysq35-the-i386-system-level-srcdevi8259-and-the-other-pc-devices)
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
+  * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
 * [Measurements](#measurements)
@@ -3298,6 +3299,48 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   unprefixed, CB, DD/FD, DD CB/FD CB and ED instructions, T-state
   counts, NMI and interrupt modes 0, 1 and 2 (`src/isa/z80`).
   *(unverified: read from memory.)*
+
+### The flattened devicetree (src/lib/fdt, tools/fdt)
+
+- **[DTSPEC]** devicetree.org. *Devicetree Specification*, Release v0.4,
+  `devicetree-specification-v0.4.pdf` of
+  https://github.com/devicetree-org/devicetree-specification/releases/tag/v0.4
+  (SHA-256 c141dd78af0971fffed19433f84af5beab6aa058cfff2e33076805cef9f92e02),
+  Apache-2.0. Chapter 2 (the model: node names and unit addresses 2.2.1,
+  paths 2.2.3, properties 2.2.4, phandle 2.3.3, #address-cells and
+  #size-cells 2.3.5, ranges 2.3.8, the interrupt tree 2.4), chapter 5 (the
+  blob: versioning 5.1, the header 5.2, the memory reservation block 5.3,
+  the structure block and its tokens 5.4, the strings block 5.5, alignment
+  5.6) and chapter 6 (the source: /include/ 6.1, labels 6.2, nodes,
+  properties, the operators in cells 6.3, the layout and /memreserve/ 6.4);
+  src/lib/fdt.
+- **[DTC171-FORMAT]** D. Gibson, S. Yoder, A. Staaf. *Device Tree Source
+  Format (version 1)*, `Documentation/dts-format.txt` of dtc v1.7.1,
+  https://git.kernel.org/pub/scm/utils/dtc/dtc.git (tag v1.7.1;
+  SHA-256 of the file
+  15afcd53128e74fe47447bf2822b226b974438b8fa78c8adca4a521e6f9a695b),
+  GPL-2.0-or-later: /bits/ 8, 16, 32 and 64, references outside cells as
+  paths, labels among a value's parts; facts only, no code
+  (src/lib/fdt/dts.lisp).
+- **[DTC171-MANUAL]** *Device Tree Compiler Manual*, `Documentation/manual.txt`
+  of dtc v1.7.1 (the same repository and tag; SHA-256
+  d5a0439f04618844282558c58f783fff32ebe63dc9f22c8315e4fb6cb41db980),
+  GPL-2.0-or-later: dtc's options (-I, -O, -o, -V, -p, -S, -a, -R, -b, -H,
+  -@, -L, -i, -q) and what each does to the blob, the header's fields by
+  version; facts only (tools/fdt).
+- **[DTC171]** *dtc*, *fdtdump*, *fdtget* and *fdtput* of dtc 1.7.1
+  (FreeBSD package dtc-1.7.1_1, `/usr/local/bin`), GPL-2.0-or-later: run as
+  references, never read or translated. What they did on inputs made for
+  each case is the source of: dtc's blob layout (the reservations at 0x28,
+  the strings block after the structure block, a name that ends a string
+  already there sharing its offset, -p/-S/-a padding, -V 16 with
+  size_dt_struct 0), the order of phandles given (the tree's order of the
+  references, the least free value from 1), a deleted property or node
+  defined again taking its first place, the guess of a value's type for
+  -O dts and for fdtdump, the printers' layouts, fdtget's and fdtput's
+  formats and the places libfdt gives a new property (first) and node
+  (first child), dtc's overlay fragments, __fixups__ and __local_fixups__.
+  The tests compare with them where they are installed (tests/lib/fdt).
 
 ## Papers (methods)
 

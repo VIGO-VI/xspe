@@ -171,6 +171,11 @@ set(XSPE_OPUS ${XSPE_LISP})
 set(XSPE_LISP)
 include(${CMAKE_CURRENT_LIST_DIR}/lib/mii/files.cmake)
 set(XSPE_MII ${XSPE_LISP})
+# XSPE_FDT: the flattened devicetree (src/lib/fdt), which uses LIB: the machines that boot a kernel with a
+# devicetree, the tools of tools/fdt and the tests load it after XSPE_LIB.
+set(XSPE_LISP)
+include(${CMAKE_CURRENT_LIST_DIR}/lib/fdt/files.cmake)
+set(XSPE_FDT ${XSPE_LISP})
 set(XSPE_LISP ${xspe_lisp_saved})
 
 # XSPE_<AREA>: the files one area adds (tests load core + their area + its

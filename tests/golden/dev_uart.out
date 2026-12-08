@@ -1,0 +1,41 @@
+ok uart reset: IER, IIR, LCR, MCR, LSR, SPR, RX_FIFO_CFG ([T210TRM] 36.2.21, 36.3)
+ok uart reset: MSR: CD and DSR active, RI not, CTS from the idle device; no change
+ok uart reset: VENDOR_STATUS: both FIFOs empty, idle
+ok uart reset: the line down
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok Horizon's open: DLL 1 and DLM 0 behind DLAB; LCR 3
+ok the FIFOs on, nothing pending: IIR 41h; RTS asserted (RX FIFO below 4)
+ok IE_THR with the TX FIFO empty: the line up, IIR 42h (THR empty)
+ok the IIR read that reported THR empty cleared it
+ok HCI_Reset's 4 bytes on the line, the FIFO empty again: THRE and TMTY
+ok the device takes them in order
+ok the write's bytes left the FIFO: THR empty again
+ok IE_THR cleared: no interrupt
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok RTS_EN: 4 bytes taken (the trigger), then RTS drops; 1 waits on the device
+ok RX data at the trigger: IIR 44h, LSR RDR, RX FIFO not empty
+ok the 4 bytes read
+ok RTS up again, the 5th byte in, below the trigger: no RX data interrupt
+ok 9 µs of quiet: no timeout yet
+ok 10 µs: RX_TIMEOUT (IIR 4Ch) before EORD
+ok the byte read
+ok RX_TIMEOUT cleared by the read: EORD (IIR 48h)
+ok IE_EORD cleared: EORD cleared
+ok IE_EORD set again: no old EORD
+ok an empty RBR read: 0, RX_UNDERRUN in VENDOR_STATUS, cleared by its read
+ok EN_RX_FIFO_TRIG with 2: two bytes in, RX data
+ok FCR RX_CLR: the RX FIFO empty, the third byte in
+tegra uart: FCR's DMA mode: requests to the APB DMA are not modelled (the FIFOs work by PIO)
+ok the device drops its RTS: MSR CTS 0, DCTS
+ok DCTS cleared by the read
+ok CTS_EN with CTS off: the bytes wait; THRE, TMTY 0; TX count 3
+ok 32 bytes: TX_FIFO_FULL
+ok a 33rd: dropped, TX_OVERRUN
+ok CTS on: the 32 bytes go, in order
+ok without CTS_EN the transmitter does not wait
+ok the modem interrupt: IE_MSI with DCTS: IIR 40h
+ok loopback: the byte comes back, none on the line; MSR CTS is MCR's RTS
+ok 16450 mode: MCR's RTS lets a byte in; it is the RX trigger: IIR 04h (EN_FIFO 0)
+ok MCR RTS without RTS_EN: RTS as written
+ok INVERT_RTS flips the pin
+[exit 0]

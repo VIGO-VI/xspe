@@ -3,6 +3,13 @@
 # build with them (the nx machine's lle mode): I2C with the PMIC,
 # GPIO, MC and EMC, SDMMC with an SD card, DC, DSI, SE, TSEC.
 if(XSPE_TEGRA)
-    xspe_eval_test(dev_tegra ${XSPE_CORE} ${XSPE_LIB} ${XSPE_DEV} ${XSPE_I2C} ${XSPE_SPI} ${XSPE_GPIO} ${XSPE_FB}
+    xspe_eval_test(dev_tegra ${XSPE_CORE} ${XSPE_LIB} ${XSPE_DEV} ${XSPE_I2C} ${XSPE_SPI} ${XSPE_SERIAL} ${XSPE_GPIO} ${XSPE_FB}
         ${XSPE_BLK} ${XSPE_SDCARD} ${XSPE_SDHCI} ${XSPE_TEGRA} ${CMAKE_CURRENT_LIST_DIR}/tegra.lisp)
+endif()
+# Tegra's UART (uart.lisp) on a serial line (src/dev/serial) with its far end driven by hand: the reset values,
+# Horizon's sequence on UART-D, the FIFOs and their triggers, RTS/CTS flow control, the RX timeout and EORD,
+# loopback, 16450 mode
+if(XSPE_TEGRA AND XSPE_SERIAL)
+    xspe_eval_test(dev_uart ${XSPE_CORE} ${XSPE_LIB} ${XSPE_DEV} ${XSPE_I2C} ${XSPE_SPI} ${XSPE_SERIAL} ${XSPE_GPIO}
+        ${XSPE_FB} ${XSPE_BLK} ${XSPE_SDCARD} ${XSPE_SDHCI} ${XSPE_TEGRA} ${CMAKE_CURRENT_LIST_DIR}/uart.lisp)
 endif()

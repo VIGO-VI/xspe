@@ -20,6 +20,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -279,9 +280,11 @@ static inline uint64_t rec_run_stamp(void)
 #ifdef _WIN32
 	return (uint64_t)GetTickCount64() ^ ((uint64_t)GetCurrentProcessId() << 32);
 #else
-	struct timeval tv;
-	gettimeofday(&tv, NULL);
-	return ((uint64_t)tv.tv_sec * 1000000ULL + (uint64_t)tv.tv_usec) ^ ((uint64_t)getpid() << 40);
+	/* clock_gettime, not gettimeofday: POSIX.1-2008 (the _POSIX_C_SOURCE 200809L the resolute builds
+	 * with) dropped gettimeofday, and FreeBSD hides it under that definition */
+	struct timespec ts;
+	clock_gettime(CLOCK_REALTIME, &ts);
+	return ((uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)ts.tv_nsec / 1000ULL) ^ ((uint64_t)getpid() << 40);
 #endif
 }
 

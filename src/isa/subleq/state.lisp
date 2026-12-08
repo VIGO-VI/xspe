@@ -43,6 +43,8 @@
   :record ((:address (subleq-bad cpu) 64))
   :kinds ((:breakpoint +exc-halt+)
           (:address-error (:fetch +exc-address+) (:load +exc-address+) (:store +exc-address+))))
+;; no register: the memory is the whole state (an empty declaration, which isel's readers ask for)
+(defregs subleq)
 (defcontrol subleq :pc (subleq-pc cpu) :npc (subleq-npc cpu) :addr-width 64 :insn-bytes 3 :rel-base :pc)
 (defmem subleq :order :le :addr-width 32)
 

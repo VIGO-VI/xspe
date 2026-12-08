@@ -71,8 +71,11 @@
 
   (defun find-regs (key &optional (errorp t))
     "the register files of KEY (a state type, or an ISA: its state's)"
-    (or (gethash (isa-key key) *regs*)
-        (and errorp (error "no register files are declared for ~S (DEFREGS)" key))))
+    ;; a DEFREGS of no file (SUBLEQ: the memory is the whole state) is a declaration too
+    (multiple-value-bind (files there) (gethash (isa-key key) *regs*)
+      (if there
+          files
+          (and errorp (error "no register files are declared for ~S (DEFREGS)" key)))))
 
   (defun regs-views (key)
     "the views (:alias, :join) of KEY's registers, in order"

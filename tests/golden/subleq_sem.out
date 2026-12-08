@@ -147,5 +147,11 @@ sn32   the step after: halted                   1
 sn32   the step after: the pc kept              4294967295
 sn32   fetch at mem-words - 2: address error    2
 sn32   fetch at mem-words - 2: the address      16777214
+sq32   register files declared                  0
+sq8    register files declared                  0
+sq16   register files declared                  0
+sq64   register files declared                  0
+eso32  register files declared                  0
+sn32   register files declared                  0
 0 wrong
 [exit 0]

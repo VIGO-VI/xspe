@@ -95,4 +95,10 @@
       (want m "fetch at mem-words - 2: address error" (subleq-exc cpu) +exc-address+)
       (want m "fetch at mem-words - 2: the address" (subleq-bad cpu) (- top 2)))))
 
+
+;; the state has no register file, and says so (an empty DEFREGS): isel's readers ask
+;; for the files (core::find-regs), which is no error on a declaration of none
+(dolist (m (subleq-models))
+  (want m "register files declared" (length (core::find-regs (subleq-model-isa m))) 0))
+
 (format t "~D wrong~%" *fails*)

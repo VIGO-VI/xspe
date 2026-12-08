@@ -1,8 +1,8 @@
 ;;;; out.lisp - the output cursor in guest memory, little-endian fields, checksums, signatures and text.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Every ACPI structure is little-endian ([ACPI63] 5.2: "All numeric values in ACPI-defined tables, blocks, and structures are always
-;;;; little-endian"). A table's checksum byte makes the sum of all its bytes 0 modulo 256 ([ACPI63] 5.2.6,
+;;;; Every ACPI structure is little-endian ([ACPI66] 5.2: "All numeric values in ACPI-defined tables, blocks, and structures are always
+;;;; little-endian"). A table's checksum byte makes the sum of all its bytes 0 modulo 256 ([ACPI66] 5.2.6,
 ;;;; Table 5.4 "Checksum"). The writers here put bytes at the cursor *AO-POS*, never past *AO-END*: a write that
 ;;;; does not fit sets *AO-FULL* and writes nothing, so a caller checks once at its end.
 

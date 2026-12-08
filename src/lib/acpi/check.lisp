@@ -1,11 +1,11 @@
 ;;;; check.lisp - the listed tables checked: lengths, checksums, entries, AML, and what points to what.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; For each table: its checksum ([ACPI63] 5.2.6; the RSDP's two, 5.2.5.3; none for the FACS, 5.2.10), its
+;;;; For each table: its checksum ([ACPI66] 5.2.6; the RSDP's two, 5.2.5.3; none for the FACS, 5.2.10), its
 ;;;; length against its layout, its subtables' lengths (MADT 5.2.12, SRAT 5.2.16, MCFG [PCIFW30] 4.1.2), its AML
 ;;;; read whole and written again to the same bytes (DSDT, SSDT). From a memory image or a set, also: the RSDP's
 ;;;; RSDT and XSDT, their entries, the FADT's FACS and DSDT are tables of the right signature, the FADT's 32- and
-;;;; 64-bit pointers agree where both are given ([ACPI63] 5.2.9: X_DSDT is used when it is not 0), the FACS is
+;;;; 64-bit pointers agree where both are given ([ACPI66] 5.2.9: X_DSDT is used when it is not 0), the FACS is
 ;;;; 64-byte aligned.
 
 (in-package :lib.acpi)

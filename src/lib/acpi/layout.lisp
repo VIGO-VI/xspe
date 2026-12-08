@@ -1,7 +1,7 @@
 ;;;; layout.lisp - DEFINE-ACPI-LAYOUT: a table's or a subtable's fields, once, for the writer and the printer.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A layout names the fields of a fixed table ([ACPI63] 5.2) or of a subtable (a MADT or SRAT entry, an MCFG
+;;;; A layout names the fields of a fixed table ([ACPI66] 5.2) or of a subtable (a MADT or SRAT entry, an MCFG
 ;;;; allocation) with their byte offsets and widths. From that one list the macro makes:
 ;;;;
 ;;;;   NAME-PRINT (ea len indent)   the fields that fit in LEN, as `:key value' pairs of the Lisp form, each on a
@@ -12,8 +12,8 @@
 ;;;; and records the layout for DEFINE-ACPI-DISPATCH (tables.lisp), which makes the functions that go from a
 ;;;; signature, a subtable type or a form's head symbol to these. A field is (KEY OFFSET WIDTH [KIND]): KIND nil
 ;;;; an unsigned integer of WIDTH bytes, :ptr the same but a table's address (the table set links it,
-;;;; loader.lisp), :gas a Generic Address Structure (WIDTH 12, [ACPI63] 5.2.3.2), :text WIDTH bytes of ASCII,
-;;;; :res reserved (printed only when not zero). A table's header ([ACPI63] 5.2.6) is not in its layout: the
+;;;; loader.lisp), :gas a Generic Address Structure (WIDTH 12, [ACPI66] 5.2.3.2), :text WIDTH bytes of ASCII,
+;;;; :res reserved (printed only when not zero). A table's header ([ACPI66] 5.2.6) is not in its layout: the
 ;;;; common code writes and prints it (tables.lisp).
 
 (in-package :lib.acpi)
@@ -89,11 +89,11 @@
                                    (t `(form-int-field (+ base ,off) ,w sx)))))
            (t -1))))))
 
-;;; ---- the Generic Address Structure ([ACPI63] 5.2.3.2, Table 5-25) ------------------------
+;;; ---- the Generic Address Structure ([ACPI66] 5.2.3.2, Table 5.1) ------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *gas-spaces*
-    ;; the Address Space ID values ([ACPI63] Table 5-26; the same numbers as an OperationRegion's RegionSpace,
+    ;; the Address Space ID values ([ACPI66] Table 5.2; the same numbers as an OperationRegion's RegionSpace,
     ;; 19.6.100, except FFixedHW and PRM)
     '((0 "system-memory" "SystemMemory") (1 "system-io" "SystemIO") (2 "pci-config" "PCI_Config")
       (3 "embedded-control" "EmbeddedControl") (4 "smbus" "SMBus") (5 "system-cmos" "SystemCMOS")

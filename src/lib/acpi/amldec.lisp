@@ -1,14 +1,14 @@
-;;;; amldec.lisp - AML to nodes: the grammar of [ACPI63] 20.2, method calls resolved through the namespace.
+;;;; amldec.lisp - AML to nodes: the grammar of [ACPI66] 20.2, method calls resolved through the namespace.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A NameString in a TermArg is a MethodInvocation when it names a method, followed by as many TermArgs as the
-;;;; method takes ([ACPI63] 20.2.5). A method can be called before the AML defines it, so the decoder runs twice:
+;;;; method takes ([ACPI66] 20.2.5). A method can be called before the AML defines it, so the decoder runs twice:
 ;;;; the first pass, quiet, fills the namespace with the methods (a Method's PkgLength bounds it, so a call it
 ;;;; misreads does not hide the next definition); the second makes the nodes with every method known.
-;;;; External ([ACPI63] 19.6.44, ExternalOp 15h) declares a method of another table with its argument count.
+;;;; External ([ACPI66] 19.6.46, ExternalOp 15h) declares a method of another table with its argument count.
 ;;;;
 ;;;; In a SuperName, a Target, a DataRefObject and a PackageElement a NameString is a reference, never a call (as
-;;;; ACPICA's disassembler reads them). A Buffer's ByteList is a resource template ([ACPI63] 6.4) when it is a
+;;;; ACPICA's disassembler reads them). A Buffer's ByteList is a resource template ([ACPI66] 6.4) when it is a
 ;;;; run of descriptors that ends with an End Tag at its last two bytes and each descriptor is one res.lisp knows.
 
 (in-package :lib.acpi)
@@ -40,7 +40,7 @@
     v))
 
 (defun ad-pkglength (node)
-  "a PkgLength ([ACPI63] 20.2.4) at the cursor -> its value; its byte count noted in NODE's *AN-PL* (the encoder
+  "a PkgLength ([ACPI66] 20.2.4) at the cursor -> its value; its byte count noted in NODE's *AN-PL* (the encoder
    takes no fewer)"
   (declare (type u32 node))
   (let* ((b0 (ad-u8)) (n (ash b0 -6)) (v (if (= n 0) (logand b0 #x3F) (logand b0 #x0F))))
@@ -201,7 +201,7 @@
           do (setq l (an-append parent l (ad-term scope +mode-term+ (+ depth 1)))))
     l))
 
-;;; ---- field lists ([ACPI63] 20.2.5.2, FieldList) -------------------------------------------
+;;; ---- field lists ([ACPI66] 20.2.5.2, FieldList) -------------------------------------------
 
 (defun ad-field-value (node)
   "a field element's PkgLength-encoded bit count"

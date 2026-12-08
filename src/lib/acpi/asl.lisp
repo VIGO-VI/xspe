@@ -1,9 +1,9 @@
-;;;; asl.lisp - nodes as an ASL listing ([ACPI63] 19), written so that iasl compiles it to the same AML.
+;;;; asl.lisp - nodes as an ASL listing ([ACPI66] 19), written so that iasl compiles it to the same AML.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; What ASL cannot say is said as the nearest form and named in a comment: an integer in a wider prefix than
 ;;;; its value needs (iasl picks the narrowest), a PkgLength of more bytes than needed. The keywords of each
-;;;; operator's arguments are those of its section in [ACPI63] 19.6.
+;;;; operator's arguments are those of its section in [ACPI66] 19.6.
 
 (in-package :lib.acpi)
 
@@ -36,7 +36,7 @@
   nil)
 
 (defun asl-field-flags (v)
-  "a FieldFlags byte ([ACPI63] 19.6.46): AccessType, LockRule, UpdateRule"
+  "a FieldFlags byte ([ACPI66] 19.6.48): AccessType, LockRule, UpdateRule"
   (declare (type u64 v))
   (asl-access v)
   (host-write-string (if (logbitp 4 v) ", Lock, " ", NoLock, "))
@@ -45,7 +45,7 @@
   nil)
 
 (defun asl-object-type (v)
-  "an ObjectType keyword ([ACPI63] 19.6.44, the External's ObjectTypeKeyword)"
+  "an ObjectType keyword ([ACPI66] 19.6.46, the External's ObjectTypeKeyword)"
   (declare (type u64 v))
   (case v
     (0 (host-write-string "UnknownObj")) (1 (host-write-string "IntObj")) (2 (host-write-string "StrObj"))

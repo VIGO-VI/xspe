@@ -1,7 +1,7 @@
 # src/lib/acpi - ACPI tables and AML, parsed and generated
 
 Package `LIB.ACPI` (uses `CL`, `CORE` and `LIB`), in the static subset of [docs/lisp.md](../../../docs/lisp.md).
-The system description tables of [ACPI63] chapter 5.2 and the AML of chapter 20, both ways: read from bytes,
+The system description tables of [ACPI66] chapter 5.2 and the AML of chapter 20, both ways: read from bytes,
 printed as ASL or as a Lisp form, and made from that form, with their lengths and checksums. With them, the table
 set that a PC's firmware takes from QEMU over fw_cfg and the script that links it ([QEMU-LOADER]).
 
@@ -14,10 +14,8 @@ tools that read real tables are the same code backwards. The tables are data of 
 beside the other shared formats of `src/lib`, not in `src/sys/q35`. An area of its own (not one more file of
 `src/lib`) because it is 16 files, used only by those machines and tools.
 
-Sections and tables are cited from [ACPI63] (the 6.3 text, January 2019), checked in it. What 6.3 does not
-have is cited from [ACPI65], *unverified*: the MADT's Multiprocessor Wakeup structure (type 10h) and the GICC's
-TRBE Interrupt (bytes 80-81: the GICC is 80 bytes in 6.3, 82 in 6.5). The layouts were also checked against
-ACPICA's iasl 20250807 (Tests, below).
+Sections and tables are cited from [ACPI66] (Release 6.6, May 2025) and checked in its text; the layouts were
+also checked against ACPICA's iasl 20250807 (Tests, below).
 
 ## One form, both ways
 
@@ -38,11 +36,11 @@ address) to fixed tables.
 |------|------|
 | `package.lisp` | the package |
 | `out.lisp` | the output cursor (`ao-*`), little-endian access, checksums (`acpi-sum`, `acpi-checksum-set`), `(sig "DSDT")`, the printers' helpers |
-| `layout.lisp` | `define-acpi-layout`: a table's or subtable's fields (offset, width, kind) give its printer, field lookup and setter; Generic Address Structures ([ACPI63] 5.2.3.2) |
-| `tables.lisp` | the layouts: RSDP (5.2.5), RSDT (5.2.7), XSDT (5.2.8), FADT (5.2.9, to the hypervisor vendor at 268), FACS (5.2.10), DSDT/SSDT (5.2.11), MADT (5.2.12) and its Local APIC, I/O APIC, Interrupt Source Override, NMI Source, Local APIC NMI, Local APIC Address Override, Local x2APIC, x2APIC NMI, GICC, GICD, GIC MSI Frame, GICR, GIC ITS and Multiprocessor Wakeup entries; HPET [HPET10A]; MCFG [PCIFW30]; SRAT (5.2.16) and its six affinity structures; SLIT (5.2.17); WAET [WAET10]; BGRT (5.2.22); SPCR [SPCR]; DBG2 [DBG2] |
+| `layout.lisp` | `define-acpi-layout`: a table's or subtable's fields (offset, width, kind) give its printer, field lookup and setter; Generic Address Structures ([ACPI66] 5.2.3.2) |
+| `tables.lisp` | the layouts: RSDP (5.2.5), RSDT (5.2.7), XSDT (5.2.8), FADT (5.2.9, to the hypervisor vendor at 268), FACS (5.2.10), DSDT/SSDT (5.2.11), MADT (5.2.12) and its Local APIC, I/O APIC, Interrupt Source Override, NMI Source, Local APIC NMI, Local APIC Address Override, Local x2APIC, x2APIC NMI, GICC, GICD, GIC MSI Frame, GICR, GIC ITS, Multiprocessor Wakeup, LoongArch's CORE/LIO/HT/EIO/MSI/BIO/LPC PIC and RISC-V's RINTC/IMSIC/APLIC/PLIC entries; HPET [HPET10A]; MCFG [PCIFW30]; SRAT (5.2.16) and its eight affinity structures; SLIT (5.2.17); WAET [WAET10]; BGRT (5.2.23); SPCR [SPCR]; DBG2 [DBG2] |
 | `sexp.lisp` | the form's reader: lists, symbols, keywords, integers (`#x`, `#o`, `#b`, decimal), strings (`\xNN`), `$N` slots, comments |
-| `amlop.lisp` | the AML opcode table of [ACPI63] 20.3-20.4 (operand kinds, the body: terms, fields, bytes, elements; form and ASL names) |
-| `aml.lisp` | the AML node arrays, the namespace (names resolved by the search rules of 5.3, methods' argument counts), NameString ([ACPI63] 20.2.2) |
+| `amlop.lisp` | the AML opcode table of [ACPI66] 20.3-20.4 (operand kinds, the body: terms, fields, bytes, elements; form and ASL names) |
+| `aml.lisp` | the AML node arrays, the namespace (names resolved by the search rules of 5.3, methods' argument counts), NameString ([ACPI66] 20.2.2) |
 | `amldec.lisp` | the decoder: PkgLength (20.2.4), names, method calls by the namespace (two passes: the first finds every method) |
 | `amlenc.lisp` | the encoder: PkgLength the decoded byte count, or the fewest bytes |
 | `res.lisp` | resource descriptors (6.4): IRQ, DMA, start/end dependent functions, IO, Fixed IO, Fixed DMA, Memory24, Generic Register, Memory32, Memory32Fixed, Word/DWord/QWord address spaces, Extended Interrupt, GPIO, I2C and SPI serial bus; the ASL printers (IRQNoFlags ... I2cSerialBusV2) |
@@ -66,7 +64,7 @@ layout is `(table "SIG" :data (bytes...))`.
 AML is `(definition-block "DSDT" REV "OEM" "TABLE" OEM-REV term...)`. A term is `(OPERATOR operand... body...)`
 with the operator's name in Lisp style (`scope`, `device`, `name`, `method`, `operation-region`, `field`,
 `index-field`, `bank-field`, `if`, `else`, `while`, `return`, `store`, `add`, `lequal`, `notify`,
-`create-dword-field`, `mutex`, `event`, `processor`, `power-resource`, `external` and the rest of [ACPI63] 20).
+`create-dword-field`, `mutex`, `event`, `processor`, `power-resource`, `external` and the rest of [ACPI66] 20).
 Integers are numbers (the encoder takes Zero, One, Ones or the smallest constant); a string is a string; a name
 is a symbol (`\\_SB.PCI0` for the root: `\` escapes in the reader). A method call is `(call NAME args...)`.
 Other forms: `(eisaid "PNP0A08")`, `(buffer SIZE bytes...)`, `(package N elements...)`, `local0`-`local7`,
@@ -144,7 +142,8 @@ iasl -d's.
 - The ASL printer writes a name as it is: a name that is an ASL keyword (WAIT, for one) is valid AML, but iasl
   cannot compile that listing.
 - `acpiasm` reads the Lisp form; there is no ASL reader (iasl is that).
-- The subtables of a MADT or SRAT with no layout here (IOSAPIC, LSAPIC, Platform Interrupt Sources, the RISC-V
-  and LoongArch ones) are printed and made as `(entry (bytes...))`.
+- The subtables of a MADT or SRAT with no layout here (IOSAPIC, LSAPIC, Platform Interrupt Sources), and one
+  shorter than its layout (an older revision: ACPICA's 16-byte Multiprocessor Wakeup, its 14-byte LPC PIC), are
+  printed and made as `(entry (bytes...))`.
 - WRITE_POINTER is written by `loader-write-pointer` but no form makes one yet (it is for files the guest writes
   back, such as the VMGENID and the hardware error log).

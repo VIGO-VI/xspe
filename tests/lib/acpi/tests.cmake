@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # ACPI tables and AML (src/lib/acpi), evaluated and lowered (both print the same): PkgLength at each size limit of
-# [ACPI63] 20.2.4 (the 4-byte one in acpi_pkglen), an SSDT made from a form (its sum 0, read back as a form and as
+# [ACPI66] 20.2.4 (the 4-byte one in acpi_pkglen), an SSDT made from a form (its sum 0, read back as a form and as
 # ASL, written again the same), and a q35-shaped set whose table-loader script this test runs as firmware does before it checks the image.
 # The golden numbers were checked apart: the PkgLength sizes by the limits 63, 4095 and 1048575 (1 opcode byte,
 # the size's integer, the content), the SSDT's ASL compiled by iasl 20250807 to the same AML, the set's offsets

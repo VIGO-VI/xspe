@@ -3269,30 +3269,36 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
 ### ACPI tables and AML (src/lib/acpi, tools/acpi)
 
+- **[ACPI66]** Advanced Configuration and Power Interface (ACPI)
+  Specification, Release 6.6, UEFI Forum, Inc., May 13, 2025
+  (`ACPI_Spec_6.6.pdf`, SHA-256
+  `8c7542dd4de974ae47bba71bb0336637fe1e3838daad7692370ab4cf218efd35`;
+  read through pdftotext, kept out of git). The primary source of
+  src/lib/acpi. Chapter 5.2: the Generic Address Structure 5.2.3.2
+  (Tables 5.1, 5.2), the RSDP 5.2.5 (Table 5.3), the header 5.2.6 (Table
+  5.4), RSDT 5.2.7, XSDT 5.2.8, FADT 5.2.9 (Table 5.9), FACS 5.2.10
+  (Table 5.13), DSDT and SSDT 5.2.11, MADT 5.2.12 (Tables 5.19, 5.21)
+  with its structures 5.2.12.2-5.2.12.30 (the Multiprocessor Wakeup's
+  24 bytes, Table 5.45; the GICC's 82, Table 5.36; LoongArch's CORE,
+  LIO, HT, EIO, MSI, BIO and LPC PICs, Tables 5.47-5.54; RISC-V's RINTC,
+  IMSIC, APLIC and PLIC, Tables 5.55-5.61), SRAT 5.2.16 (Table 5.65)
+  with 5.2.16.1-5.2.16.8 (Generic Port, Table 5.77; RINTC Affinity,
+  Table 5.79), SLIT 5.2.17 (Table 5.81), BGRT 5.2.23 (Table 5.120);
+  5.3 (the namespace); 6.4 (resource descriptors: 6.4.2.1-6.4.2.7,
+  6.4.3.1-6.4.3.8.2.2); 19 (ASL: 19.1 the ASL 2.0 operators, 19.2 the
+  grammar, 19.6 the operators and macros) and 20 (the AML grammar:
+  NameString 20.2.2, PkgLength 20.2.4, the byte values 20.3). The
+  layouts were also checked against [ACPICA]'s templates and
+  disassembly. Where ACPICA 20250807 differs: its template's
+  Multiprocessor Wakeup is 16 bytes (no reset vector) and its LPC PIC 14
+  bytes (a 1-byte cascade vector; 6.6 gives 2 bytes, 15): both are
+  printed and made as raw entries.
 - **[ACPI63]** Advanced Configuration and Power Interface (ACPI)
   Specification, Version 6.3, UEFI Forum, January 2019
   (`ACPI_6_3_final_Jan30.pdf`, SHA-256
-  `a2adf24e11598cbff46f260742874c6c02695d156fbb96ae546721f3b80c6fb3`;
-  read through pdftotext, kept out of git). Chapter 5.2 (the system
-  description tables: the Generic Address Structure 5.2.3.2 and Tables
-  5-25/5-26, the RSDP 5.2.5 and Table 5-27, the header 5.2.6 and Table
-  5-28, RSDT 5.2.7, XSDT 5.2.8, FADT 5.2.9 and Table 5-33, FACS 5.2.10
-  and Table 5-37, DSDT and SSDT 5.2.11, MADT 5.2.12 and Tables 5-43/5-45
-  with its structures 5.2.12.2-5.2.12.18, SRAT 5.2.16 and Table 5-69
-  with 5.2.16.1-5.2.16.6, SLIT 5.2.17 and Table 5-82, BGRT 5.2.22 and
-  Table 5-107), 5.3 (the namespace), 6.4 (resource descriptors:
-  6.4.2.1-6.4.2.7, 6.4.3.1-6.4.3.8.2.2), 19 (ASL: 19.1 the ASL 2.0
-  operators, 19.2 the grammar, 19.6.1-19.6.154 the operators and
-  macros) and 20 (the AML grammar: NameString 20.2.2, PkgLength 20.2.4,
-  the byte values 20.3). The layouts were also checked against
-  [ACPICA]'s templates and disassembly.
-- **[ACPI65]** Advanced Configuration and Power Interface (ACPI)
-  Specification, Version 6.5, UEFI Forum, August 2022
-  (https://uefi.org/specs/ACPI/6.5/; its web copy refused automated
-  reads, HTTP 403). Cited only for what [ACPI63] does not have, all
-  *unverified*: the MADT's Multiprocessor Wakeup structure (type 10h,
-  5.2.12.19) and the GICC's TRBE Interrupt (bytes 80-81, making the
-  GICC 82 bytes; [ACPICA] 20250807's template has both).
+  `a2adf24e11598cbff46f260742874c6c02695d156fbb96ae546721f3b80c6fb3`).
+  For what older tables have: the GICC of 80 bytes (5.2.12.14, before
+  the TRBE interrupt), no Multiprocessor Wakeup structure.
 - **[HPET10A]** IA-PC HPET (High Precision Event Timers) Specification,
   Revision 1.0a, Intel, October 2004: the HPET table (its 56 bytes) *(the
   section, 3.2.4, unverified)*.

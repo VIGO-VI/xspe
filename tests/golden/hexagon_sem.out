@@ -1,0 +1,79 @@
+v73  add r1=r2+r3                                 00000003
+v73  r1=add(r2,#-5)                               FFFFFFFE
+v73  r1=sub(r2,r3): rt - rs                       00000007
+v73  r1:0=combine(r2,r3): r0                      0000BBBB
+v73  r1:0=combine(r2,r3): r1                      0000AAAA
+v73  r1:0=add(r3:2,r5:4): low                     00000000
+v73  r1:0=add(r3:2,r5:4): high, the carry         00000002
+v73  r1=mpyi(r2,r3)                               FFFFFFEB
+v73  r1:0=mpy(r2,r3): low                         00000000
+v73  r1:0=mpy(r2,r3): high                        FFFFFFFF
+v73  r1=asl(r2,#31)                               80000000
+v73  r1=asr(r2,r3) by 4                           F8000000
+v73  r1=asr(r2,r3) by -4: left                    00000100
+v73  r1=##0x12345678 (an extender)                12345678
+v73    the packet's 8 bytes                       00001008
+v73  r1=add(r2,r3):sat                            7FFFFFFF
+v73    usr.ovf, kept by the next packet           00000001
+v73    the next packet's add wraps                80000000
+v73  usr=r2: the bits kept                        3ECFFF3F
+v73  c4=r2: p0                                    00000001
+v73  c4=r2: p3                                    00000004
+v73  r1=pc                                        00001004
+v73  {r1=r2; r2=r1}: r1                           00000002
+v73  {r1=r2; r2=r1}: r2                           00000001
+v73  p0=cmp.eq(r2,r3)                             000000FF
+v73  r1=mux(p0,r4,r5)                             00000044
+v73  {p0=cmp.eq; if (p0.new) r1=add(r4,#1)}       00000041
+v73    p0.new false: r1 kept                      0000004D
+v73    the compare moved first                    00000041
+v73  {p0=cmp.eq (true); p0=cmp.gt(r2,#9) (false)}: and 00000000
+v73  {r1=add; memw(r4+#4)=r1.new}                 00000033
+v73  two stores to one word: slot 0's last        00000022
+v73  {r5=memw(r1); memw(r1)=r2}: the old word     00000099
+v73    the store                                  00000011
+v73  memb(r1+#1)=r2                               00008000
+v73  r3=memb(r1+#1)                               FFFFFF80
+v73  memw(r1++#4)=r2                              00000077
+v73    r1                                         00002004
+v73  duplex {r1=add(r1,#5); r2=#9}: r1            0000000F
+v73    r2                                         00000009
+v73    a 4-byte packet                            00001004
+v73  r1=memw(r2++#4:circ(m0)): the load           0000005A
+v73    r2 wraps to the buffer's start             00002000
+v73  r1=memw(r2++#-4:circ(m1)): r2 wraps to the end 00002008
+v73  r1=memb(r2++m0:brev): ea 18000               0000007F
+v73    r2                                         00010011
+v73  allocframe(#16): the saved fp                00005678
+v73    the saved lr, scrambled                    0000ED34
+v73    fp                                         00007FF8
+v73    sp                                         00007FE8
+v73  r31:30=deallocframe(r30): fp                 00005678
+v73    lr, unscrambled                            00001234
+v73    sp                                         00008000
+v73  jump: the packet skipped                     00000000
+v73    the target's                               00000002
+v73  call: lr, the next packet                    00001008
+v73    pc                                         0000100C
+v73  jumpr r2                                     00001010
+v73  p0=cmp.eq(r2,#5); if (p0.new) jump: taken    00001008
+v73    p0                                         000000FF
+v73    not taken                                  00001004
+v73    p0                                         00000000
+v73  loop0(body,#3): three times                  00000003
+v73    lc0 left at 1                              00000001
+v73    sa0                                        00001004
+v73    pc after the loop                          0000100C
+v73  jump .: idle, stop 1                         00000001
+v73  an extender alone: invalid, stop 2           00000002
+v73    exc illegal                                00000001
+v73    pc stays                                   00001000
+v73  trap0(#7): stop 2                            00000002
+v73    exc trap0                                  00000004
+v73    trapno                                     00000007
+v73    r1 not written                             00000000
+v73  sfadd: refused, stop 3                       00000003
+v73    what: floating point                       00000004
+v73    r1 not written                             00000000
+77 checks, 0 wrong
+[exit 0]

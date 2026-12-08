@@ -22,6 +22,7 @@ also checked against ACPICA's iasl 20250807 (Tests, below).
 All the work is done at run time on node arrays, so a machine and a tool share one interpreter:
 
     text --sx-read--> sx nodes --form-table / form-set--> AML nodes, tables --aml-encode--> bytes
+    ASL  --asl-read--> sx nodes (the same: an ASL DefinitionBlock is read as its form)
     bytes --aml-decode--> AML nodes --aml-print-asl--> ASL     (iasl compiles it to the same AML)
                                     --aml-print-lisp / acpi-print-lisp--> the form (acpiasm makes the same bytes)
 
@@ -48,6 +49,7 @@ address) to fixed tables.
 | `lform.lisp` | the Lisp form of a table or of AML |
 | `option.lisp` | the command line's ACPI options (header fields, a dumped set), every machine's |
 | `form.lisp` | the form's interpreter: AML and tables made from it; `define-acpi-form` |
+| `aslread.lisp` | ASL read into the form's nodes: operators, ASL 2.0 expressions, fields, resource macros |
 | `loader.lisp` | `form-set`: a set of tables, its RSDP and its table-loader script |
 | `input.lisp` | tables from a file: binary tables one after another, ACPICA acpidump's text, a memory image (RSDP found in E0000h-FFFFFh, 5.2.5.1) |
 | `dump.lisp` | a dumped set in place of the machine's, or merged over it: pointers, checksums and the script made again |
@@ -136,20 +138,34 @@ table at the output cursor (`ao-begin`), for a machine that places its own table
 - `acpi_options` (`runopt.lisp`, `runopt.cmake`): a machine that names `(:acpi)`, built and run: `--help`, the
   header options, a dump merged, refusals;
 - `acpi_tools` (`tools.cmake`): the tools on the set, the header options and a dump (`dumpset.lsp`) merged
-  and in place; with iasl, `iasl -d` on each table, two ASL samples
+  and in place; ASL read (`asl20.asl`: one of each kind of what the reader reads) to AML, its acpidis ASL and
+  Lisp form back to the same bytes, the set's DSDT from its ASL to its bytes, a Switch refused; with iasl,
+  `iasl -oa` and acpiasm give the same AML of the samples, of `asl20.asl` and of the set's DSDT's ASL;
+  `iasl -d` on each table, two ASL samples
   compiled by iasl, disassembled by acpidis and compiled again to the same AML, and iasl's templates of 13
   tables through acpichk and their forms. Skipped (77) after the checks without iasl when iasl is not found.
 
 Checked by hand once (not in git): the tables of `qemu-system-x86_64 -machine q35` 11.1.2, from a RAM image taken
 with the monitor's `pmemsave` in a run with `-display none`: all 9 pass acpichk; their forms make the same bytes;
-the DSDT's ASL (8445 bytes) compiles with iasl to the same AML; the field values of the FADT, HPET and WAET equal
+the DSDT's ASL (8445 bytes) compiles with `iasl -oa` and with acpiasm to the same AML, QEMU's; the field values of the FADT, HPET and WAET equal
 iasl -d's.
 
 ## Limits
 
 - The ASL printer writes a name as it is: a name that is an ASL keyword (WAIT, for one) is valid AML, but iasl
   cannot compile that listing.
-- `acpiasm` reads the Lisp form; there is no ASL reader (iasl is that).
+- The ASL reader (`aslread.lisp`) makes what iasl makes with its optimizations off (`iasl -oa`): a number
+  is its prefix and bytes (`0x01` stays BytePrefix 01, `One` is OneOp), no constant expression is folded and no
+  NamePath is made shorter. iasl's default AML differs where it folds (`ShiftLeft (One, 7)` to 0x80), makes
+  `0xFFFFFFFF` Ones in a table of revision 1, or shortens `\_SB.DEV1` to `DEV1` from inside `\_SB`: that
+  needs its namespace and is not done here.
+- Not read (refused with the line): Switch/Case/Default, Include, Printf/Fprintf, the descriptor macros with no
+  layout here (ExtendedMemory, ExtendedIO, ExtendedSpace, VendorShort, VendorLong, UartSerialBus, CSI2,
+  PinFunction, PinConfig, PinGroup*, ClockInput), a descriptor's name used as a field (`BUF0._MIN`, which iasl
+  makes an offset), a vendor-data argument of GpioInt, GpioIo and the serial buses. Method's and External's
+  return and parameter types make no AML: only External's parameter count is taken, and with no parameter
+  types given, the count of the first call of a name ending in the External's NameSeg (what iasl 20250807
+  writes there; *unverified* beyond the cases tested).
 - The subtables of a MADT or SRAT with no layout here (IOSAPIC, LSAPIC, Platform Interrupt Sources), and one
   shorter than its layout (an older revision: ACPICA's 16-byte Multiprocessor Wakeup, its 14-byte LPC PIC), are
   printed and made as `(entry (bytes...))`.

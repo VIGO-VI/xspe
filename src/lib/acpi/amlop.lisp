@@ -122,7 +122,7 @@
       (thermal-zone "ThermalZone" #x185 (:name) :terms)
       (index-field "IndexField" #x186 (:nref :nref :byte) :fields)
       (bank-field "BankField" #x187 (:nref :nref :term :byte) :fields)
-      (data-region "DataRegion" #x188 (:name :term :term :term) nil)))
+      (data-region "DataTableRegion" #x188 (:name :term :term :term) nil)))
 
   (defparameter *aml-arg-codes*
     '((:name . 1) (:nref . 2) (:byte . 3) (:word . 4) (:dword . 5) (:qword . 6) (:term . 7) (:super . 8)

@@ -82,6 +82,25 @@ if(NOT c_tables MATCHES "4 tables, 0 problems" OR NOT d_tables MATCHES "\\(xsdt 
     message(FATAL_ERROR "the dumped set in place of the machine's:\n${c_tables}\n${d_tables}")
 endif()
 
+# ASL read (src/lib/acpi/aslread.lisp): asl20.asl, one of each kind of what it reads, made into AML; acpidis's
+# ASL and Lisp form of that AML made again to the same bytes; the set's DSDT from its ASL to its bytes
+run(asl20.aml ${ASM} ${SRC}/asl20.asl)
+run(asl20.dsl ${DIS} asl20.aml)
+run(asl20r.aml ${ASM} asl20.dsl)
+same(asl20.aml asl20r.aml)
+run(asl20.lsp ${DIS} --lisp asl20.aml)
+run(asl20l.aml ${ASM} asl20.lsp)
+same(asl20.aml asl20l.aml)
+run(DSDT.dsl ${DIS} DSDT.dat)
+run(DSDTr.dat ${ASM} DSDT.dsl)
+same(DSDT.dat DSDTr.dat)
+# what it does not read is refused with its line, and nothing is written
+file(WRITE ${OUT}/switch.asl "DefinitionBlock (\"\", \"SSDT\", 2, \"XSPE\", \"SW\", 1)\n{\n    Method (M000, 1)\n    {\n        Switch (Arg0) { Case (One) { Noop } }\n    }\n}\n")
+execute_process(COMMAND ${ASM} switch.asl WORKING_DIRECTORY ${OUT} RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
+if(NOT rc EQUAL 1 OR NOT o STREQUAL "" OR NOT e MATCHES "line 5: ")
+    message(FATAL_ERROR "Switch: exit ${rc} (wanted 1), stdout [${o}], stderr [${e}]")
+endif()
+
 if(NOT IASL)
     message(STATUS "iasl was not found: the ACPICA checks are skipped")
     cmake_language(EXIT 77)
@@ -103,6 +122,16 @@ foreach(b sample1 sample2)
     run(${b}l.aml ${ASM} ${b}.lsp)
     same(${b}.aml ${b}l.aml)
     run(- ${CHK} ${b}.aml)
+endforeach()
+# ASL read by acpiasm and by iasl with its optimizations off (-oa: no constant folding, no shorter NamePaths,
+# 0x01 not made One): the same AML, the header's creator made iasl's (INTL, its version) for it: the samples,
+# asl20.asl, and acpidis's ASL of the set's DSDT
+set(intl --acpi-creator-id INTL --acpi-creator-revision 0x20250807)
+foreach(f ${SRC}/sample1.asl ${SRC}/sample2.asl ${SRC}/asl20.asl ${OUT}/DSDT.dsl)
+    get_filename_component(b ${f} NAME_WE)
+    run(- ${IASL} -oa -p ${OUT}/${b}-oa ${f})
+    run(${b}-ours.aml ${ASM} ${f} ${intl})
+    same(${b}-oa.aml ${b}-ours.aml)
 endforeach()
 # iasl's own templates of the tables (iasl -T), compiled by iasl: checked, and through their forms to the same bytes
 foreach(s APIC BGRT DBG2 FACP FACS HPET MCFG RSDP SLIT SPCR SRAT WAET XSDT)

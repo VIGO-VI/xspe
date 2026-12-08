@@ -16,6 +16,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/asl.lisp
     ${CMAKE_CURRENT_LIST_DIR}/lform.lisp
     ${CMAKE_CURRENT_LIST_DIR}/form.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/aslread.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loader.lisp
     ${CMAKE_CURRENT_LIST_DIR}/input.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dump.lisp

@@ -1,7 +1,8 @@
-;;;; acpiasm.lisp - acpiasm FILE [--file tables|rsdp|loader|SIG] > OUT: tables from their Lisp form.
+;;;; acpiasm.lisp - acpiasm FILE [--file tables|rsdp|loader|SIG] > OUT: tables from their Lisp form or ASL.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; FILE holds tables' forms (src/lib/acpi/form.lisp; what acpidis --lisp prints): each is written with its
+;;;; FILE holds tables' forms (src/lib/acpi/form.lisp; what acpidis --lisp prints), or ASL DefinitionBlocks
+;;;; (src/lib/acpi/aslread.lisp; what acpidis prints of a DSDT or an SSDT): each is written with its
 ;;;; length and checksum, one after another, to stdout. A FILE whose form is (acpi-tables ...) is a set
 ;;;; (src/lib/acpi/loader.lisp): stdout gets its etc/acpi/tables, or with --file its etc/acpi/rsdp or its
 ;;;; etc/table-loader. With --file SIG, only the first table of that signature (as the set has it: its pointers
@@ -37,9 +38,11 @@
            (host-write-string "usage: acpiasm FILE [--file tables|rsdp|loader|SIG] [--acpi-... OPTION] > OUT") (host-newline) 2)
           ((or (= ea 0) (= which 9)) 1)
           (t
-           (let* ((pool (stage-alloc (+ len 1))) (top (sx-read ea len pool)) (out (stage-alloc #x1000000)))
-             (declare (type u32 pool top out))
-             (setq *form-bad* 0)
+           (let* ((asl (if (asl-text-p ea len) 1 0))
+                  (pool (stage-alloc (if (= asl 1) (+ (* 4 len) #x20000) (+ len 1))))
+                  (top (if (= asl 1) (asl-read ea len pool) (sx-read ea len pool))) (out (stage-alloc #x1000000)))
+             (declare (type u8 asl) (type u32 pool top out))
+             (unless (= top 0) (setq *form-bad* 0))
              (cond ((= top 0) 1)
                    ((sx-sym= (sx-head (sx-first top)) "ACPI-TABLES")
                     (if (< (form-set top #x1000000) 0)

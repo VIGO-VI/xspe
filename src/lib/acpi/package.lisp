@@ -16,7 +16,7 @@
     ;; the printers (asl.lisp, lform.lisp)
     #:acpi-print-lisp #:aml-print-asl #:aml-print-lisp
     ;; forms (form.lisp)
-    #:define-acpi-form #:acpi-form-read #:form-table #:sx-first
+    #:define-acpi-form #:acpi-form-read #:asl-read #:asl-text-p #:form-table #:sx-first
     ;; the table set and the fw_cfg loader script (loader.lisp)
     #:form-set #:set-find #:*set-tables* #:*set-tables-size* #:*set-rsdp* #:*set-rsdp-size*
     #:*set-loader* #:*set-loader-size* #:loader-allocate #:loader-add-pointer #:loader-add-checksum

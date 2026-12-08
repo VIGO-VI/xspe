@@ -32,6 +32,10 @@
 (defparameter *sx-first* (make-array +sx-cap+ :element-type 'u32 :initial-element 0))
 (defparameter *sx-next* (make-array +sx-cap+ :element-type 'u32 :initial-element 0))
 (defparameter *sx-line* (make-array +sx-cap+ :element-type 'u32 :initial-element 0))
+(declaim (type (simple-array u8 (262144)) *sx-prefix*))
+(defparameter *sx-prefix* (make-array +sx-cap+ :element-type 'u8 :initial-element 0)
+  "1 for an integer written as a number in ASL: its AML is a prefix and the bytes (0x01 is not One), as iasl
+   writes it with its optimizations off")
 
 (declaim (type u32 *sx-count* *sx-pos* *sx-end* *sx-pool* *sx-line-now*) (type u8 *sx-bad*))
 (defparameter *sx-count* 1 "the nodes in use (node 0 is none)")
@@ -130,7 +134,7 @@
         (declare (type u32 i))
         (setq *sx-count* (+ i 1))
         (setf (aref *sx-kind* i) kind (aref *sx-val* i) 0 (aref *sx-ea* i) 0 (aref *sx-len* i) 0
-              (aref *sx-first* i) 0 (aref *sx-next* i) 0 (aref *sx-line* i) *sx-line-now*)
+              (aref *sx-first* i) 0 (aref *sx-next* i) 0 (aref *sx-line* i) *sx-line-now* (aref *sx-prefix* i) 0)
         i)))
 
 (defun sx-peek ()

@@ -58,9 +58,10 @@
 (defparameter *inc-n* 0)
 
 ;; references: each one's place in its value, kind (0 phandle, 1 path), target (a label, or a path when
-;; *REF-PATH* is 1: bytes of the source), and where the source has it
+;; *REF-PATH* is 1: bytes of the source), where the source has it, and the phandle given its target before the
+;; /omit-if-no-ref/ nodes went (*REF-PH*)
 (defconstant +dts-refs+ 65536)
-(declaim (type (simple-array u32 (65536)) *ref-off* *ref-ea* *ref-len* *ref-src* *ref-line* *ref-col*)
+(declaim (type (simple-array u32 (65536)) *ref-off* *ref-ea* *ref-len* *ref-src* *ref-line* *ref-col* *ref-ph*)
          (type (simple-array u8 (65536)) *ref-kind* *ref-path*)
          (type u32 *ref-n*))
 (defparameter *ref-off* (make-array 65536 :element-type 'u32 :initial-element 0))
@@ -69,6 +70,7 @@
 (defparameter *ref-src* (make-array 65536 :element-type 'u32 :initial-element 0))
 (defparameter *ref-line* (make-array 65536 :element-type 'u32 :initial-element 0))
 (defparameter *ref-col* (make-array 65536 :element-type 'u32 :initial-element 0))
+(defparameter *ref-ph* (make-array 65536 :element-type 'u32 :initial-element 0))
 (defparameter *ref-kind* (make-array 65536 :element-type 'u8 :initial-element 0))
 (defparameter *ref-path* (make-array 65536 :element-type 'u8 :initial-element 0))
 (defparameter *ref-n* 0)
@@ -376,18 +378,45 @@
 (defun dts-put-labels (n)
   "the statement's labels put on node N -> NIL after an error"
   (declare (type u32 n))
+  ;; a label another node has too is taken: a source may delete that one later (dtc 1.7.1 refuses two live ones
+  ;; only once the tree is read, DTS-LABELS-ONCE)
   (dotimes (i *lab-n* t)
-    (unless (fdt-label-add (aref *lab-ea* i) (aref *lab-len* i) n)
-      (setq *tok-ea* (aref *lab-ea* i) *tok-len* (aref *lab-len* i))
-      (dts-error dts-put-labels nil "the label " (dts-say-token) " is already on another node"))))
+    (unless (fdt-label-put (aref *lab-ea* i) (aref *lab-len* i) n) (return-from dts-put-labels nil))))
 
-(defun dts-value-labels ()
-  "labels among a value's parts, passed -> NIL after an error"
+(defun dts-labels-once ()
+  "-> T when no label is on two live nodes, else NIL after saying which"
+  (dotimes (i *label-n* t)
+    (let ((a (aref *label-node* i)))
+      (declare (type u32 a))
+      (when (and (/= a 0) (fdt-node-live-p a))
+        (loop for j from (+ i 1) below *label-n* do
+          (let ((b (aref *label-node* j)))
+            (declare (type u32 b))
+            (when (and (/= b 0) (/= b a) (= (aref *label-len* j) (aref *label-len* i))
+                       (fdt-bytes-eq (aref *label-ea* j) (aref *label-ea* i) (aref *label-len* i))
+                       (fdt-node-live-p b))
+              (when (= *fdt-err* 0)
+                (host-write-string "fdt: the label ") (fdt-say-bytes (aref *label-ea* i) (aref *label-len* i))
+                (host-write-string " is on two nodes: ") (fdt-say-path a) (host-write-string " and ")
+                (fdt-say-path b) (host-newline))
+              (fdt-fail fdt-e-syntax)
+              (return-from dts-labels-once nil))))))))
+
+(defun dts-value-labels (in-bytes)
+  "labels among a value's parts, passed -> NIL after an error. IN-BYTES 1: in [ ], where a name with no : after
+   it is hex digits (dc 2f), left to be read as bytes"
+  (declare (type u8 in-bytes))
   (loop
     (unless (lx-skip) (return-from dts-value-labels nil))
     (unless (or (ch-alpha-p (lx-c)) (= (lx-c) 95)) (return-from dts-value-labels t))
     (lx-word)
     (unless (and (= (lx-c) 58) (tok-label-p))
+      (when (= in-bytes 1)
+        ;; a name does not span lines: its bytes given back leave the line count as it was
+        (let ((s (- *src-top* 1)))
+          (declare (type u32 s))
+          (setf (aref *src-pos* s) (- (aref *src-pos* s) *tok-len*)))
+        (return-from dts-value-labels t))
       (dts-error dts-value-labels nil "expected a value, found " (dts-say-token)))
     (lx-adv 1)))
 
@@ -574,7 +603,7 @@
     (when (>= *ref-n* +dts-refs+) (dts-error dts-ref nil "more than " (host-write-udec +dts-refs+) " references"))
     (let ((r *ref-n*) (s (- *src-top* 1)))
       (declare (type u32 r s))
-      (setf (aref *ref-off* r) (fdt-val-close) (aref *ref-kind* r) kind (aref *ref-path* r) path
+      (setf (aref *ref-off* r) (fdt-val-close) (aref *ref-kind* r) kind (aref *ref-ph* r) 0 (aref *ref-path* r) path
             (aref *ref-ea* r) *tok-ea* (aref *ref-len* r) *tok-len* (aref *ref-src* r) s
             (aref *ref-line* r) (aref *src-line* s)
             (aref *ref-col* r) (+ 1 (- (aref *src-pos* s) (aref *src-lstart* s))))
@@ -586,7 +615,7 @@
   (declare (type u8 bits))
   (lx-adv 1)
   (loop
-    (unless (dts-value-labels) (return-from dts-cells nil))
+    (unless (dts-value-labels 0) (return-from dts-cells nil))
     (let ((c (lx-c)))
       (declare (type (unsigned-byte 16) c))
       (cond
@@ -633,7 +662,7 @@
   "[bytes] after the [ at the current place -> NIL after an error"
   (lx-adv 1)
   (loop
-    (unless (dts-value-labels) (return-from dts-bytes nil))
+    (unless (dts-value-labels 1) (return-from dts-bytes nil))
     (let ((c (lx-c)))
       (declare (type (unsigned-byte 16) c))
       (when (= c 93) (lx-adv 1) (return-from dts-bytes t))
@@ -651,7 +680,7 @@
     (declare (type u32 ref0))
     (fdt-val-open)
     (loop
-      (unless (dts-value-labels) (return-from dts-value nil))
+      (unless (dts-value-labels 0) (return-from dts-value nil))
       (let ((c (lx-c)))
         (declare (type (unsigned-byte 16) c))
         (cond ((= c 34) (dts-string))
@@ -670,7 +699,7 @@
                  (dts-cells bits)))
               (t (dts-error dts-value nil "expected a value: \"string\", <cells>, [bytes] or &reference"))))
       (dts-check dts-value nil)
-      (unless (dts-value-labels) (return-from dts-value nil))
+      (unless (dts-value-labels 0) (return-from dts-value nil))
       (cond ((= (lx-c) 44) (lx-adv 1))
             ((= (lx-c) 59) (lx-adv 1) (return))
             (t (dts-error dts-value nil "expected , or ; after a value"))))
@@ -690,7 +719,7 @@
     (unless (dts-ref 0) (return-from dts-node-target 0))
     (setq *ref-n* mark)
     (if (= (aref *ref-path* mark) 1)
-        (fdt-path-lookup *tok-ea* *tok-len*)
+        (dts-path-target *tok-ea* *tok-len*)
         (fdt-label-find *tok-ea* *tok-len*))))
 
 (defun dts-child (node omit)
@@ -898,11 +927,24 @@
     (host-write-string ": "))
   nil)
 
+(defun dts-path-target (ea len)
+  "the live node &{...}'s LEN bytes at EA name: a full path, or a label and a path below its node
+   (&{label/child}, which dtc 1.7.1 takes) -> 0 when none"
+  (declare (type u32 ea len))
+  (if (and (> len 0) (= (mem-read 8 ea) 47))
+      (fdt-path-lookup ea len)
+      (let ((cut 0))
+        (declare (type u32 cut))
+        (loop while (and (< cut len) (/= (mem-read 8 (+ ea cut)) 47)) do (setq cut (+ cut 1)))
+        (let ((n (fdt-label-find ea cut)))
+          (declare (type u32 n))
+          (if (= n 0) 0 (fdt-path-rest n ea len (+ cut 1) 0))))))
+
 (defun ref-target (r)
   "the live node reference R names -> 0 when none"
   (declare (type u32 r))
   (if (= (aref *ref-path* r) 1)
-      (fdt-path-lookup (aref *ref-ea* r) (aref *ref-len* r))
+      (dts-path-target (aref *ref-ea* r) (aref *ref-len* r))
       (fdt-label-find (aref *ref-ea* r) (aref *ref-len* r))))
 
 (defun ref-unresolved (r)
@@ -917,7 +959,13 @@
   nil)
 
 (defun dts-omit ()
-  "the /omit-if-no-ref/ nodes no live reference names, deleted"
+  "the /omit-if-no-ref/ nodes no live reference names, deleted; with -@ (*FDT-SYMBOLS*) a label is a reference
+   too: __symbols__ will name the node"
+  (when (= *fdt-symbols* 1)
+    (dotimes (l *label-n*)
+      (let ((n (aref *label-node* l)))
+        (declare (type u32 n))
+        (when (/= n 0) (setf (aref *node-flags* n) (logior (aref *node-flags* n) +nf-referenced+))))))
   (let ((p 1))
     (declare (type u32 p))
     (loop while (< p *prop-n*) do
@@ -1057,6 +1105,32 @@
       (when (fdt-failed) (return-from dts-local-fixup nil))
       (/= (fdt-prop-set m name *fdt-val* (fdt-val-close)) 0))))
 
+(defun dts-phandle-give ()
+  "phandles given to the targets of every live property's phandle references, in the tree's order, before the
+   /omit-if-no-ref/ nodes go: dtc 1.7.1 numbers them so, the references of a node it then omits counted too
+   ([DTC171]) -> NIL after an error"
+  (let ((n +fdt-root+))
+    (declare (type u32 n))
+    (loop while (/= n 0) do
+      (let ((p (aref *node-prop* n)))
+        (declare (type u32 p))
+        (loop while (/= p 0) do
+          (when (fdt-prop-live-p p)
+            (dotimes (i (aref *prop-refn* p))
+              (let ((r (+ (aref *prop-ref0* p) i)))
+                (declare (type u32 r))
+                (when (= (aref *ref-kind* r) 0)
+                  (let ((target (ref-target r)))
+                    (declare (type u32 target))
+                    (cond ((/= target 0)
+                           (setf (aref *ref-ph* r) (fdt-phandle-assign target))
+                           (when (fdt-failed) (return-from dts-phandle-give nil)))
+                          ((= *fdt-fixups* 1))
+                          (t (return-from dts-phandle-give (ref-unresolved r)))))))))
+          (setq p (aref *prop-next* p))))
+      (setq n (dtb-live-next n))))
+  t)
+
 (defun dts-phandle-refs ()
   "each live property's phandle references, in the tree's order: the node's phandle written (given one when it
    has none), or kept for __fixups__ -> NIL after an error"
@@ -1081,6 +1155,8 @@
                          (when (fdt-failed) (return-from dts-phandle-refs nil))
                          (mem-write 32 (+ (aref *prop-val* p) off) ph)
                          (when (= *fdt-fixups* 1) (setf (aref *node-flags* n) (logior (aref *node-flags* n) +nf-local-refs+)))))
+                      ;; a node omitted under its label: the phandle it had, as dtc 1.7.1 leaves it ([DTC171])
+                      ((/= (aref *ref-ph* r) 0) (mem-write 32 (+ (aref *prop-val* p) off) (aref *ref-ph* r)))
                       ((and (= *fdt-fixups* 1) (= (aref *ref-path* r) 0))
                        (unless (dts-fixup-use r n p off) (return-from dts-phandle-refs nil)))
                       (t (return-from dts-phandle-refs (ref-unresolved r)))))))))
@@ -1128,10 +1204,12 @@
 
 (defun dts-symbols ()
   "__symbols__ under the root: each live node label's path, in the tree's order, the node given a phandle ->
-   NIL after an error"
-  (let ((m (fdt-child +fdt-root+ (fdt-scratch 32) (put-literal (fdt-scratch 32) "__symbols__"))))
-    (declare (type u32 m))
-    (when (= m 0) (setq m (fdt-node-add +fdt-root+ (fdt-scratch 32) 11)))
+   NIL after an error. No label, no __symbols__ (as dtc 1.7.1)"
+  (let ((m (fdt-child +fdt-root+ (fdt-scratch 32) (put-literal (fdt-scratch 32) "__symbols__"))) (any 0))
+    (declare (type u32 m) (type u8 any))
+    (dotimes (l *label-n*) (when (and (/= (aref *label-node* l) 0) (fdt-node-live-p (aref *label-node* l))) (setq any 1)))
+    (when (= any 0) (return-from dts-symbols t))
+    (when (= m 0) (setq m (fdt-node-add +fdt-root+ (fdt-scratch 32) (put-literal (fdt-scratch 32) "__symbols__"))))
     (when (= m 0) (return-from dts-symbols nil))
     (let ((n +fdt-root+))
       (declare (type u32 n))
@@ -1151,6 +1229,8 @@
 
 (defun dts-finish ()
   "the references resolved, the generated nodes made -> NIL after an error"
+  (unless (dts-labels-once) (return-from dts-finish nil))
+  (unless (dts-phandle-give) (return-from dts-finish nil))
   (dts-omit)
   (let ((p 1))
     (declare (type u32 p))
@@ -1176,7 +1256,23 @@
     (unless (lx-expect 59) (return-from fdt-dts-parse nil))
     (unless (lx-skip) (return-from fdt-dts-parse nil)))
   (unless (dts-top) (return-from fdt-dts-parse nil))
-  (dts-finish))
+  (and (dts-finish) (dts-boot-cpu)))
+
+(defun dts-boot-cpu ()
+  "the blob's boot_cpuid_phys as dtc 1.7.1 takes it from a source ([DTC171]): the reg of /cpus's first child when
+   that is one cell, else 0; a first child deleted (/delete-node/) still counts, its reg gone with it -> T"
+  (setq *fdt-boot-cpu* 0)
+  (let ((cpus (fdt-child +fdt-root+ (fdt-scratch-lit "cpus") 4)))
+    (declare (type u32 cpus))
+    (when (/= cpus 0)
+      (let ((c (aref *node-child* cpus)))
+        (declare (type u32 c))
+        (when (/= c 0)
+          (let ((p (fdt-prop-find c (fdt-name-lit "reg"))))
+            (declare (type u32 p))
+            (when (and (/= p 0) (= (aref *prop-len* p) 4))
+              (setq *fdt-boot-cpu* (mem-read 32 (aref *prop-val* p)))))))))
+  t)
 
 (defun fdt-dts-parse-text (ea len name nlen)
   "the source text of LEN bytes at EA (named by the NLEN bytes at NAME in messages) read into a fresh tree -> T,

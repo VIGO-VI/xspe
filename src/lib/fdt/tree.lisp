@@ -412,20 +412,30 @@
           (setq m (aref *node-parent* m)))))
     len))
 
+(defun fdt-say-path (n)
+  "node N's path on the console"
+  (declare (type u32 n))
+  (let* ((ea *fdt-heap-top*) (k (fdt-node-path n ea (- *fdt-heap-end* ea))))
+    (declare (type u32 ea k))
+    (fdt-say-bytes ea k)))
+
+(defun fdt-path-rest (n ea len i loose)
+  "the node the names of the LEN bytes at EA from byte I on (/ between them) reach from node N -> 0 when none"
+  (declare (type u32 n ea len i) (type u8 loose))
+  (loop while (< i len) do
+    (let ((j i))
+      (declare (type u32 j))
+      (loop while (and (< j len) (/= (mem-read 8 (+ ea j)) 47)) do (setq j (+ j 1)))
+      (when (> j i)
+        (setq n (if (= loose 1) (fdt-child-loose n (+ ea i) (- j i)) (fdt-child n (+ ea i) (- j i))))
+        (when (= n 0) (return-from fdt-path-rest 0)))
+      (setq i (+ j 1))))
+  n)
+
 (defun fdt-path-walk (ea len loose)
   (declare (type u32 ea len) (type u8 loose))
   (when (or (= len 0) (/= (mem-read 8 ea) 47)) (return-from fdt-path-walk 0))
-  (let ((n +fdt-root+) (i 1))
-    (declare (type u32 n i))
-    (loop while (< i len) do
-      (let ((j i))
-        (declare (type u32 j))
-        (loop while (and (< j len) (/= (mem-read 8 (+ ea j)) 47)) do (setq j (+ j 1)))
-        (when (> j i)
-          (setq n (if (= loose 1) (fdt-child-loose n (+ ea i) (- j i)) (fdt-child n (+ ea i) (- j i))))
-          (when (= n 0) (return-from fdt-path-walk 0)))
-        (setq i (+ j 1))))
-    n))
+  (fdt-path-rest +fdt-root+ ea len 1 loose))
 
 (defun fdt-path-lookup (ea len)
   "the live node whose full path is the LEN bytes at EA, each name exact (dtc's &{/path}) -> 0 when none"
@@ -574,16 +584,42 @@
 
 ;;; ---- labels -------------------------------------------------------------------------------
 
+(defun fdt-node-before-p (a b)
+  "T when node A comes before node B in the tree's order"
+  (declare (type u32 a b))
+  (let ((n +fdt-root+))
+    (declare (type u32 n))
+    (loop while (/= n 0) do
+      (when (= n a) (return-from fdt-node-before-p t))
+      (when (= n b) (return-from fdt-node-before-p nil))
+      (setq n (fdt-walk-next n +fdt-root+))))
+  nil)
+
 (defun fdt-label-find (ea len)
-  "the live node that the label of LEN bytes at EA names -> 0 when none"
+  "the live node that the label of LEN bytes at EA names -> 0 when none; of two (a source's, before the one it
+   will delete is gone), the first in the tree's order, as dtc 1.7.1 ([DTC171])"
   (declare (type u32 ea len))
+  (let ((found 0))
+    (declare (type u32 found))
+    (dotimes (l *label-n*)
+      (let ((n (aref *label-node* l)))
+        (declare (type u32 n))
+        (when (and (/= n 0) (/= n found) (= (aref *label-len* l) len) (fdt-bytes-eq (aref *label-ea* l) ea len)
+                   (fdt-node-live-p n))
+          (when (or (= found 0) (fdt-node-before-p n found)) (setq found n)))))
+    found))
+
+(defun fdt-label-put (ea len n)
+  "the label of LEN bytes at EA (not copied) put on node N, whatever other node has it too -> NIL when the
+   table is full"
+  (declare (type u32 ea len n))
   (dotimes (l *label-n*)
-    (let ((n (aref *label-node* l)))
-      (declare (type u32 n))
-      (when (and (/= n 0) (= (aref *label-len* l) len) (fdt-bytes-eq (aref *label-ea* l) ea len)
-                 (fdt-node-live-p n))
-        (return-from fdt-label-find n))))
-  0)
+    (when (and (= (aref *label-node* l) n) (= (aref *label-len* l) len) (fdt-bytes-eq (aref *label-ea* l) ea len))
+      (return-from fdt-label-put t)))
+  (when (>= *label-n* +fdt-labels+) (fdt-full 3) (return-from fdt-label-put nil))
+  (setf (aref *label-ea* *label-n*) ea (aref *label-len* *label-n*) len (aref *label-node* *label-n*) n)
+  (setq *label-n* (+ *label-n* 1))
+  t)
 
 (defun fdt-label-add (ea len n)
   "the label of LEN bytes at EA (not copied: the source's text) put on node N -> T, or NIL when it names another
@@ -593,10 +629,7 @@
     (declare (type u32 old))
     (cond ((= old n) t)
           ((/= old 0) nil)
-          ((>= *label-n* +fdt-labels+) (fdt-full 3) nil)
-          (t (setf (aref *label-ea* *label-n*) ea (aref *label-len* *label-n*) len (aref *label-node* *label-n*) n)
-             (setq *label-n* (+ *label-n* 1))
-             t))))
+          (t (fdt-label-put ea len n)))))
 
 ;;; ---- phandles -----------------------------------------------------------------------------
 

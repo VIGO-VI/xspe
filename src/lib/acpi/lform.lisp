@@ -1,7 +1,7 @@
 ;;;; lform.lisp - nodes and tables as the Lisp form: what form.lisp reads back to the same bytes.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The form of AML ([ACPI65] 20.2) is an opcode's form name (amlop.lisp) with its operands and body:
+;;;; The form of AML ([ACPI63] 20.2) is an opcode's form name (amlop.lisp) with its operands and body:
 ;;;;   integers as numbers (the narrowest encoding; (byte n), (word n), (dword n), (qword n) otherwise; (ones)),
 ;;;;   strings as strings, NameStrings as symbols (\\_SB.PCI0, ^FOO), method calls as (call NAME args...), a
 ;;;;   NullName target as nil; Buffer as (buffer SIZE (bytes ...)) or (buffer SIZE (resource-template ...)),

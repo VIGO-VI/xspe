@@ -3269,20 +3269,30 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
 ### ACPI tables and AML (src/lib/acpi, tools/acpi)
 
+- **[ACPI63]** Advanced Configuration and Power Interface (ACPI)
+  Specification, Version 6.3, UEFI Forum, January 2019
+  (`ACPI_6_3_final_Jan30.pdf`, SHA-256
+  `a2adf24e11598cbff46f260742874c6c02695d156fbb96ae546721f3b80c6fb3`;
+  read through pdftotext, kept out of git). Chapter 5.2 (the system
+  description tables: the Generic Address Structure 5.2.3.2 and Tables
+  5-25/5-26, the RSDP 5.2.5 and Table 5-27, the header 5.2.6 and Table
+  5-28, RSDT 5.2.7, XSDT 5.2.8, FADT 5.2.9 and Table 5-33, FACS 5.2.10
+  and Table 5-37, DSDT and SSDT 5.2.11, MADT 5.2.12 and Tables 5-43/5-45
+  with its structures 5.2.12.2-5.2.12.18, SRAT 5.2.16 and Table 5-69
+  with 5.2.16.1-5.2.16.6, SLIT 5.2.17 and Table 5-82, BGRT 5.2.22 and
+  Table 5-107), 5.3 (the namespace), 6.4 (resource descriptors:
+  6.4.2.1-6.4.2.7, 6.4.3.1-6.4.3.8.2.2), 19 (ASL: 19.1 the ASL 2.0
+  operators, 19.2 the grammar, 19.6.1-19.6.154 the operators and
+  macros) and 20 (the AML grammar: NameString 20.2.2, PkgLength 20.2.4,
+  the byte values 20.3). The layouts were also checked against
+  [ACPICA]'s templates and disassembly.
 - **[ACPI65]** Advanced Configuration and Power Interface (ACPI)
   Specification, Version 6.5, UEFI Forum, August 2022
-  (https://uefi.org/specs/ACPI/6.5/). Chapter 5.2 (the system
-  description tables: the RSDP 5.2.5, the header 5.2.6, RSDT 5.2.7,
-  XSDT 5.2.8, FADT 5.2.9, FACS 5.2.10, DSDT and SSDT 5.2.11, MADT
-  5.2.12, SRAT 5.2.16, SLIT 5.2.17, BGRT 5.2.23, the Generic Address
-  Structure 5.2.3.2), 6.4 (resource descriptors), 19 (ASL, its
-  names of operators and keywords) and 20 (the AML grammar: NameString
-  20.2.2, PkgLength 20.2.4, the opcodes 20.3-20.4). The section
-  numbers are cited from the 6.5 text as recalled; the web copy refused
-  automated reads (HTTP 403) in this work, so they are *unverified*.
-  The byte layouts are checked apart, against [ACPICA] (below): its
-  templates (iasl -T) and its disassembly of QEMU's tables give the
-  same offsets and values.
+  (https://uefi.org/specs/ACPI/6.5/; its web copy refused automated
+  reads, HTTP 403). Cited only for what [ACPI63] does not have, all
+  *unverified*: the MADT's Multiprocessor Wakeup structure (type 10h,
+  5.2.12.19) and the GICC's TRBE Interrupt (bytes 80-81, making the
+  GICC 82 bytes; [ACPICA] 20250807's template has both).
 - **[HPET10A]** IA-PC HPET (High Precision Event Timers) Specification,
   Revision 1.0a, Intel, October 2004: the HPET table (its 56 bytes) *(the
   section, 3.2.4, unverified)*.

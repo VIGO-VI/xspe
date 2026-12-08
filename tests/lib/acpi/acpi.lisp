@@ -1,7 +1,7 @@
 ;;;; acpi.lisp - src/lib/acpi: AML and tables made from forms, read back, written again; a set run as firmware would.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; 1. PkgLength ([ACPI65] 20.2.4): a Buffer of each size about the 1-, 2- and 3-byte limits (63 and 4095
+;;;; 1. PkgLength ([ACPI63] 20.2.4): a Buffer of each size about the 1-, 2- and 3-byte limits (63 and 4095
 ;;;;    bytes of content) written, its encoding's byte count, read back and written again the same (pkglen.lisp
 ;;;;    has the 4-byte limit, lowered only: ctil --eval takes minutes over a MiB).
 ;;;; 2. An SSDT made from a form with a parameter: its length, its checksum (the byte sum 0, counted here

@@ -6,9 +6,9 @@
 ;;;; its operands in order (an opcode's :name operand is the node's own EA/LEN, not a child), then its body. The
 ;;;; decoder makes nodes from AML; a form makes them from the Lisp form; the encoder and the printers walk them.
 ;;;;
-;;;; The namespace ([ACPI65] 5.3) is a tree of NameSegs, an entry for each name the AML defines, found by
+;;;; The namespace ([ACPI63] 5.3) is a tree of NameSegs, an entry for each name the AML defines, found by
 ;;;; (parent, NameSeg) in a hash table. Its only use here is to know, at a name in a TermArg, whether it is a
-;;;; method and how many arguments it takes ([ACPI65] 20.2.5: a MethodInvocation is a NameString followed by
+;;;; method and how many arguments it takes ([ACPI63] 20.2.5: a MethodInvocation is a NameString followed by
 ;;;; the arguments; the parser must know the method).
 
 (in-package :lib.acpi)
@@ -143,7 +143,7 @@
                (setf (aref *ns-hash* h) (+ n 1))
                n)))))
 
-;;; ---- NameStrings ([ACPI65] 20.2.2) ----------------------------------------------------
+;;; ---- NameStrings ([ACPI63] 20.2.2) ----------------------------------------------------
 
 (defun name-lead-p (c)
   "C can start a NameString: a LeadNameChar, RootChar, ParentPrefixChar, DualNamePrefix or MultiNamePrefix"
@@ -189,7 +189,7 @@
 
 (defun ns-resolve (scope ea create)
   "the entry the NameString at EA names from SCOPE: one NameSeg with no prefix is searched for in SCOPE and then
-   its parents ([ACPI65] 5.3); CREATE 1 makes what is missing (a name being defined), else +NS-NONE+ for none"
+   its parents ([ACPI63] 5.3); CREATE 1 makes what is missing (a name being defined), else +NS-NONE+ for none"
   (declare (type u32 scope ea) (type u8 create))
   (let* ((s (name-segs ea)) (root (logand s 1)) (up (ldb (byte 8 8) s)) (n (ldb (byte 8 16) s))
          (seg (ldb (byte 32 32) s)) (p (if (= root 1) 0 scope)))

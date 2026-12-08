@@ -1,7 +1,7 @@
 ;;;; amlenc.lisp - nodes to AML at the output cursor, PkgLengths the fewest bytes (or as many as decoded).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A PkgLength ([ACPI65] 20.2.4) counts its own bytes and the object's after it. The encoder keeps one byte for
+;;;; A PkgLength ([ACPI63] 20.2.4) counts its own bytes and the object's after it. The encoder keeps one byte for
 ;;;; it, writes the object, and then, when the length needs more bytes, moves the object up to make room. Bits
 ;;;; 7-6 of the first byte give the bytes that follow (0 to 3); with none, bits 5-0 are the length; else bits
 ;;;; 3-0 are its low nibble and each next byte 8 more bits. A field element's bit count has the same encoding

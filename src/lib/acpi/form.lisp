@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The form is what lform.lisp prints (its header says the syntax), plus conveniences for writing it by hand:
-;;;; a plain integer takes the narrowest encoding; (eisaid "PNP0A03") is the 32-bit EISA ID ([ACPI65] 19.6.35:
+;;;; a plain integer takes the narrowest encoding; (eisaid "PNP0A03") is the 32-bit EISA ID ([ACPI63] 19.6.36:
 ;;;; three letters of 5 bits from 'A' = 1, then four hex digits, stored big-endian); a field's flags as a list of
 ;;;; symbols (dword-acc no-lock preserve); a region's space as its symbol (system-io); a method's flags as
 ;;;; (ARGS serialized SYNC); resource descriptors (res.lisp) with :irqs (n ...) for an IRQ's mask, :interrupts
@@ -158,7 +158,7 @@
           (t (sx-fail sx "not an object") 0))))
 
 (defun eisaid-value (sx)
-  "the EISA ID of the 7-character string SX ([ACPI65] 19.6.35)"
+  "the EISA ID of the 7-character string SX ([ACPI63] 19.6.36)"
   (declare (type u32 sx))
   (if (or (= sx 0) (/= (sx-kind sx) +sx-str+) (/= (sx-len sx) 7))
       (progn (sx-fail sx "an EISA ID is 7 characters") 0)
@@ -237,7 +237,7 @@
   (declare (type u32 sx op k))
   (cond ((sx-int-p sx) (sx-value sx))
         ((and (= op #x15) (= (sx-kind sx) +sx-sym+) (= k 1))
-         ;; an External's ObjectType by its ASL name ([ACPI65] 19.6.45): unknown-obj int-obj ... ddb-handle-obj
+         ;; an External's ObjectType by its ASL name ([ACPI63] 19.6.44): unknown-obj int-obj ... ddb-handle-obj
          (let ((v (object-type-of-token sx)))
            (declare (type s32 v))
            (if (< v 0) (progn (sx-fail sx "not an object type") 0) v)))

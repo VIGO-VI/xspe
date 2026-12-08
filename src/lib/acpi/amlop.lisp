@@ -1,7 +1,7 @@
 ;;;; amlop.lisp - the AML opcodes: each one's encoding, operands and body, and its names in ASL and in the form.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; From the AML grammar of [ACPI65] 20.2 (20.2.5 Term Objects Encoding: the named, namespace-modifier, type 1
+;;;; From the AML grammar of [ACPI63] 20.2 (20.2.5 Term Objects Encoding: the named, namespace-modifier, type 1
 ;;;; and type 2 opcodes; 20.2.3 Data Objects Encoding; 20.2.6 Miscellaneous Objects Encoding) and the opcode list
 ;;;; of 20.3, Table 20.2. An opcode's id is its byte, or #x100 plus its second byte after ExtOpPrefix (5Bh).
 ;;;;

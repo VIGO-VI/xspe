@@ -1,12 +1,12 @@
-;;;; res.lisp - resource descriptors ([ACPI65] 6.4): layouts, the template's checks, ASL and form printers, builder.
+;;;; res.lisp - resource descriptors ([ACPI63] 6.4): layouts, the template's checks, ASL and form printers, builder.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A resource template (the Buffer a _CRS, _PRS or _SRS returns) is a run of descriptors ending with an End Tag
-;;;; ([ACPI65] 6.4.2.9: 79h and a checksum byte, 0 meaning "not checked"). A small descriptor's first byte is
+;;;; ([ACPI63] 6.4.2.9: 79h and a checksum byte, 0 meaning "not checked"). A small descriptor's first byte is
 ;;;; 0TTTTLLL (type, length after it: 6.4.2); a large one's is 1TTTTTTT, then a 16-bit length (6.4.3). The layouts
 ;;;; below (each :type is the small descriptor's whole first byte, or the large one's) give the fixed fields; a
 ;;;; descriptor's bytes past them (an interrupt list, a ResourceSource, a pin table, vendor data) are its tail.
-;;;; ASL's names and the order of their arguments are those of [ACPI65] 19.6 (each macro's section is named at
+;;;; ASL's names and the order of their arguments are those of [ACPI63] 19.6 (each macro's section is named at
 ;;;; its printer).
 
 (in-package :lib.acpi)
@@ -210,7 +210,7 @@
     (host-write-char 41))
   nil)
 
-;;; ---- the ASL printer ([ACPI65] 19.6: each macro's arguments in its section's order) -----------------
+;;; ---- the ASL printer ([ACPI63] 19.6: each macro's arguments in its section's order) -----------------
 
 (defun rb (ea off) (declare (type u32 ea off)) (mem-read 8 (+ ea off)))
 (defun rw (ea off n) (declare (type u32 ea off n)) (le-read (+ ea off) n))
@@ -301,7 +301,7 @@
   nil)
 
 (defun asl-address (ea n id)
-  "a WORD, DWORD or QWORD Address Space descriptor ([ACPI65] 19.6.32-34, 19.6.36-37, 19.6.104-108, 19.6.150)"
+  "a WORD, DWORD or QWORD Address Space descriptor ([ACPI63] 19.6.33-35, 19.6.109-111, 19.6.150-152)"
   (declare (type u32 ea n) (type s32 id))
   (let* ((w (cond ((= id +l-word-space+) 2) ((= id +l-dword-space+) 4) (t 8)))
          (ty (rb ea 3)) (g (rb ea 4)) (f (rb ea 5)) (tail (acpi-layout-size id)))
@@ -342,7 +342,7 @@
   nil)
 
 (defun asl-gpio (ea n depth)
-  "GpioInt or GpioIo ([ACPI65] 19.6.55, 19.6.56)"
+  "GpioInt or GpioIo ([ACPI63] 19.6.55, 19.6.56)"
   (declare (type u32 ea n depth))
   (let* ((g (rw ea 5 2)) (f (rw ea 7 2)) (pins (rw ea 14 2)) (src (rw ea 17 2))
          (vend (if (= (rw ea 19 2) 0) n (rw ea 19 2))))
@@ -375,7 +375,7 @@
   nil)
 
 (defun asl-serial (ea n id)
-  "I2cSerialBus(V2) or SpiSerialBus(V2) ([ACPI65] 19.6.63-64, 19.6.125-126)"
+  "I2cSerialBus(V2) or SpiSerialBus(V2) ([ACPI63] 19.6.57, 19.6.126)"
   (declare (type u32 ea n) (type s32 id))
   (let ((g (rb ea 6)) (f (rw ea 7 2)) (v2 (= (rb ea 3) 2)) (src (+ 12 (rw ea 10 2))))
     (declare (type u8 g) (type u64 f) (type u32 src))

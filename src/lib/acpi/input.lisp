@@ -6,7 +6,7 @@
 ;;;;   - acpidump's text ([ACPICA-DUMP]): a line "SIG @ 0xADDRESS", then lines "OFFSET: HH HH ...  text", a
 ;;;;     table's bytes 16 a line; a blank line ends it
 ;;;;   - a memory image (a guest's RAM from address 0, as QEMU's pmemsave writes it): the RSDP is found on a
-;;;;     16-byte boundary in E0000h-FFFFFh with a valid checksum ([ACPI65] 5.2.5.1), then the RSDT or XSDT, the
+;;;;     16-byte boundary in E0000h-FFFFFh with a valid checksum ([ACPI63] 5.2.5.1), then the RSDT or XSDT, the
 ;;;;     tables they list, and the FADT's FACS and DSDT
 ;;;;   - else one or more tables one after another, as acpiasm and `iasl' write them: each by its header's length
 ;;;;     (an RSDP by its revision)

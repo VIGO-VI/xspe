@@ -1,13 +1,13 @@
 ;;;; tables.lisp - the system description tables' layouts: the header, RSDP, FADT, FACS, MADT, HPET, MCFG, SRAT, ...
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Offsets and widths from [ACPI65] chapter 5.2 (sections named at each layout); the HPET's from [HPET10A] 3.2.4,
+;;;; Offsets and widths from [ACPI63] chapter 5.2 (sections named at each layout); the HPET's from [HPET10A] 3.2.4,
 ;;;; the MCFG's from [PCIFW30] 4.1.2, WAET's from [WAET10], SPCR's from [SPCR], DBG2's from [DBG2]. Keys are the
 ;;;; specifications' field names in lower case, words joined by `-'.
 
 (in-package :lib.acpi)
 
-;;; ---- the common header ([ACPI65] 5.2.6, Table 5.4) -----------------------------------------
+;;; ---- the common header ([ACPI63] 5.2.6, Table 5-28) -----------------------------------------
 
 (defconstant +hdr-size+ 36)
 
@@ -22,7 +22,7 @@
   (host-write-string " :creator-rev ") (put-hex (le-read (+ ea 32) 4))
   nil)
 
-;;; ---- RSDP ([ACPI65] 5.2.5.3, Table 5.3): no common header; 20 bytes in revision 0, 36 from 2 ---------------
+;;; ---- RSDP ([ACPI63] 5.2.5.3, Table 5-27): no common header; 20 bytes in revision 0, 36 from 2 ---------------
 
 (define-acpi-layout rsdp (:hdr 0 :desc "Root System Description Pointer")
   (signature 0 8 :text)
@@ -35,12 +35,12 @@
   (extended-checksum 32 1)
   (reserved 33 3 :res))
 
-;;; ---- RSDT and XSDT ([ACPI65] 5.2.7, 5.2.8): the header, then 4- or 8-byte addresses -------------------
+;;; ---- RSDT and XSDT ([ACPI63] 5.2.7, 5.2.8): the header, then 4- or 8-byte addresses -------------------
 
 (define-acpi-layout rsdt (:sig "RSDT" :hdr 36 :desc "Root System Description Table"))
 (define-acpi-layout xsdt (:sig "XSDT" :hdr 36 :desc "Extended System Description Table"))
 
-;;; ---- FADT ([ACPI65] 5.2.9, Table 5.9): signature FACP, 276 bytes in revision 6 ---------------------------
+;;; ---- FADT ([ACPI63] 5.2.9, Table 5-33): signature FACP, 276 bytes in revision 6 ---------------------------
 
 (define-acpi-layout fadt (:sig "FACP" :hdr 36 :desc "Fixed ACPI Description Table")
   (firmware-ctrl 36 4 :ptr)
@@ -99,7 +99,7 @@
   (sleep-status-reg 256 12 :gas)
   (hypervisor-vendor-identity 268 8))
 
-;;; ---- FACS ([ACPI65] 5.2.10, Table 5.14): no checksum, 64 bytes, 64-byte aligned ------------------------
+;;; ---- FACS ([ACPI63] 5.2.10, Table 5-37): no checksum, 64 bytes, 64-byte aligned ------------------------
 
 (define-acpi-layout facs (:sig "FACS" :hdr 8 :desc "Firmware ACPI Control Structure")
   (hardware-signature 8 4)
@@ -112,18 +112,18 @@
   (ospm-flags 36 4)
   (reserved2 40 24 :res))
 
-;;; ---- DSDT and SSDT ([ACPI65] 5.2.11): the header, then AML ---------------------------------------------
+;;; ---- DSDT and SSDT ([ACPI63] 5.2.11): the header, then AML ---------------------------------------------
 
 (define-acpi-layout dsdt (:sig "DSDT" :hdr 36 :desc "Differentiated System Description Table"))
 (define-acpi-layout ssdt (:sig "SSDT" :hdr 36 :desc "Secondary System Description Table"))
 
-;;; ---- MADT ([ACPI65] 5.2.12, Table 5.19): signature APIC, then interrupt controller structures ------------
+;;; ---- MADT ([ACPI63] 5.2.12, Table 5-43): signature APIC, then interrupt controller structures ------------
 
 (define-acpi-layout madt (:sig "APIC" :hdr 36 :desc "Multiple APIC Description Table")
   (local-apic-address 36 4)
   (flags 40 4))
 
-;; each structure: Type (byte 0) and Length (byte 1), then its fields ([ACPI65] Table 5.21)
+;; each structure: Type (byte 0) and Length (byte 1), then its fields ([ACPI63] Table 5-45)
 (define-acpi-layout local-apic (:parent madt :type 0 :hdr 2 :desc "Processor Local APIC, 5.2.12.2")
   (processor-uid 2 1)
   (apic-id 3 1)
@@ -166,7 +166,7 @@
   (lint 8 1)
   (reserved 9 3 :res))
 
-(define-acpi-layout gicc (:parent madt :type 11 :hdr 2 :desc "GIC CPU Interface, 5.2.12.14 (82 bytes in 6.5)")
+(define-acpi-layout gicc (:parent madt :type 11 :hdr 2 :desc "GIC CPU Interface, 5.2.12.14 (80 bytes in 6.3; 82 with TRBE)")
   (reserved 2 2 :res)
   (cpu-interface-number 4 4)
   (processor-uid 8 4)
@@ -183,7 +183,7 @@
   (power-efficiency-class 76 1)
   (reserved2 77 1 :res)
   (spe-overflow-interrupt 78 2)
-  (trbe-interrupt 80 2))
+  (trbe-interrupt 80 2))    ; 6.5's: [ACPI65] *unverified*, iasl 20250807's template has it
 
 (define-acpi-layout gicd (:parent madt :type 12 :hdr 2 :desc "GIC Distributor, 5.2.12.15")
   (reserved 2 2 :res)
@@ -212,7 +212,7 @@
   (physical-base-address 8 8)
   (reserved2 16 4 :res))
 
-(define-acpi-layout mp-wakeup (:parent madt :type 16 :hdr 2 :desc "Multiprocessor Wakeup, 5.2.12.19")
+(define-acpi-layout mp-wakeup (:parent madt :type 16 :hdr 2 :desc "Multiprocessor Wakeup, [ACPI65] 5.2.12.19, unverified")
   (mailbox-version 2 2)
   (reserved 4 4 :res)
   (mailbox-address 8 8))
@@ -238,7 +238,7 @@
   (end-bus 11 1)
   (reserved 12 4 :res))
 
-;;; ---- SRAT ([ACPI65] 5.2.16, Table 5.64): 12 reserved bytes (the first 4 hold 1), then affinity structures
+;;; ---- SRAT ([ACPI63] 5.2.16, Table 5-69): 12 reserved bytes (the first 4 hold 1), then affinity structures
 
 (define-acpi-layout srat (:sig "SRAT" :hdr 36 :desc "System Resource Affinity Table")
   (table-revision 36 4)
@@ -289,7 +289,7 @@
   (flags 24 4)
   (reserved2 28 4 :res))
 
-;;; ---- SLIT ([ACPI65] 5.2.17, Table 5.75): the count of localities, then the N x N distances ------------
+;;; ---- SLIT ([ACPI63] 5.2.17, Table 5-82): the count of localities, then the N x N distances ------------
 
 (define-acpi-layout slit (:sig "SLIT" :hdr 36 :desc "System Locality Information Table")
   (localities 36 8))
@@ -299,7 +299,7 @@
 (define-acpi-layout waet (:sig "WAET" :hdr 36 :desc "Windows ACPI Emulated Devices Table")
   (emulated-device-flags 36 4))
 
-;;; ---- BGRT ([ACPI65] 5.2.23, Table 5.127): 56 bytes --------------------------------------------------
+;;; ---- BGRT ([ACPI63] 5.2.22, Table 5-107): 56 bytes --------------------------------------------------
 
 (define-acpi-layout bgrt (:sig "BGRT" :hdr 36 :desc "Boot Graphics Resource Table")
   (version 36 2)

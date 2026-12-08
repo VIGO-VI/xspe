@@ -16,6 +16,7 @@
   * [Weak sections](#weak-sections)
   * [Weak waits](#weak-waits)
   * [Calls once for each page](#calls-once-for-each-page)
+  * [Independent loops](#independent-loops)
   * [The C prefix](#the-c-prefix)
   * [Resolutes](#resolutes)
 
@@ -434,6 +435,44 @@ and ctil derives the cheap form.
 ECL calls FN each time: the values are the same (`tests/lower/paged.lisp`;
 `lower_paged_c` checks the C). The scope and the tables are each thread's
 own (`__thread`): another thread, which may store, is not in the scope.
+
+### Independent loops
+
+```lisp
+(dotimes (tile ntiles)
+  (declare (independent))     ; no iteration reads what another writes; the body leaves only by its end
+  (draw-tile tile))
+```
+
+`(declare (independent))` (`src/core/par.lisp`) is a fact of the algorithm, not a plan: the
+tiles of a picture, the pixels of a row. The evaluator and ECL run the loop as the `DOTIMES`
+it is. ctil's planner (`lw_independent`, `lower.c`) maps it onto the host:
+
+| Plan | When | C |
+|---|---|---|
+| lanes | a leaf body: no loop, no call of a Lisp or host function (arithmetic, arrays, slots, floats) | one loop under `CTIL_LANES` (`ctilrt.h`): clang's `vectorize(assume_safety)`, GCC's `ivdep`. The C compiler vectorises it at the width of the build's `-march` (AVX2: 8 lanes of 32 bits, SSE2 and NEON: 4) |
+| workers | the outermost other one | the body becomes a C function of (context, i), the context a struct of the outer variables the body names, copied by value; `CTIL_PAR_FOR` runs the iterations on the resolute's workers |
+| serial | a non-leaf one lexically inside another | the ordinary loop |
+
+* The loop variable is as wide as the count (as the prelude's `(%below n)`), so that ctil
+  proves the indices and narrowings it can. A check that ctil cannot remove (an index, a
+  narrowing: [Integers: exact, or trap](#integers-exact-or-trap)) keeps a lanes loop scalar;
+  `-Rpass-missed=loop-vectorize` names it. Bound the values with their types (a per-worker
+  row of 2^k elements indexed by `(+ (* 2^k (par-worker)) i)`), and the loop vectorises.
+* `(par-worker)` is the number of the worker that runs the iteration, 0 to
+  `+par-workers-max+` - 1 (32): the index of the state each worker keeps of its own. Two
+  iterations on one worker run one after the other. It is 0 outside a loop.
+* The unix resolute's pool (`host_par_for`, `unix.c`): `<PREFIX>_PAR_WORKERS` threads with the
+  caller (default: the online CPUs, at most 32), made at the first loop; the iterations are
+  taken one at a time from a shared counter, so a long one does not hold the others. One loop
+  runs at a time; a loop met inside a worker runs there, serially. A resolute without a pool
+  (dos) gets a C loop.
+* Refused, with the form: a body that assigns an outer variable (a worker would change a copy;
+  lanes would carry it), and a body that leaves the loop (`RETURN-FROM`, `GO`).
+* `CTIL_INDEPENDENT=serial|workers|lanes` (default `all`) limits the plans: to measure a plan
+  against the ordinary loop.
+
+Tests: `lower_indep`, `lower_indep_c`, `reject_indepset`, `reject_indepexit`.
 
 ### The C prefix
 

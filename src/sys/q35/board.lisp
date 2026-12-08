@@ -93,7 +93,8 @@
       (setq *pirq-lines* levels)
       (dotimes (i 8)
         (unless (= (ldb (byte 1 i) old) (ldb (byte 1 i) levels))
-          (ioapic-set-line *ioapic* (+ 16 i) (ldb (byte 1 i) levels))))
+          ;; a PIRQ line is active low ([ICH9] 5.9 *unverified*; the MADT and _PRT say so): its wire is 0 while asserted
+          (ioapic-set-line *ioapic* (+ 16 i) (- 1 (ldb (byte 1 i) levels)))))
       (pic-update)
       (apic-deliver)))
   nil)

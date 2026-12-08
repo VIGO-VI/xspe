@@ -114,6 +114,8 @@
 (defun apic-reset ()
   (lapic-reset *lapic* 0)
   (ioapic-reset *ioapic*)
+  ;; PIRQA-H at inputs 16-23 are active low: their wires idle high (board.lisp, PIRQ-SET)
+  (dotimes (i 8) (ioapic-set-line *ioapic* (+ 16 i) (if (logbitp i *pirq-lines*) 0 1)))
   (hpet-reset *hpet*)
   (acpipm-reset *pm*)
   nil)

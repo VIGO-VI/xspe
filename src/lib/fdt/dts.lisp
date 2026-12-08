@@ -19,8 +19,8 @@
 ;;;;     literal ('a', '\n') or an expression in parentheses with C's operators and precedence ([DTSPEC] 6.3's
 ;;;;     list: + - * / % & | ^ ~ << >> && || ! < > <= >= == != ?:), computed in 64 bits without a sign. Division by
 ;;;;     zero is an error. A value wider than its cell is cut to the cell, with a warning unless the bits cut are
-;;;;     all ones (a negative number). A shift of 64 or more gives 0 (C leaves it undefined; *unverified* what dtc
-;;;;     gives).
+;;;;     all ones (a negative number). A shift of 64 or more gives 0 (C leaves it undefined; dtc 1.7.1 gives 0
+;;;;     too, [DTC171]).
 ;;;;   * /include/ "file" anywhere a token may be, the file looked up beside the file that names it, then in the
 ;;;;     current folder, then in the folders FDT-DTS-INCLUDE-DIR gave (dtc's -i). #include is the C
 ;;;;     preprocessor's: run "cpp -nostdinc -undef -x assembler-with-cpp" first; its line markers
@@ -29,7 +29,7 @@
 ;;;; After the whole source: /omit-if-no-ref/ nodes that nothing refers to are deleted, path references become the
 ;;;; node's path, phandle references the node's phandle (numbered in the tree's order of the references, from
 ;;;; the least free value); with *FDT-SYMBOLS* a __symbols__ node lists each node label's path (each labelled node
-;;;; given a phandle); in a /plugin/ source (or with *FDT-FIXUPS*) a reference to a label the source does not
+;;;; given a phandle, in an overlay too); in a /plugin/ source (or with *FDT-FIXUPS*) a reference to a label the source does not
 ;;;; define is kept as 0xffffffff and listed in __fixups__ ("path:property:offset"), the local ones in
 ;;;; __local_fixups__, and each top-level "&label { }" is an overlay fragment: fragment@N { target = <&label>;
 ;;;; __overlay__ { ... }; } (target-path = "/path" for &{/path}).
@@ -1240,7 +1240,7 @@
           (when (= (aref *label-node* l) n)
             (let ((name (fdt-name-intern (aref *label-ea* l) (aref *label-len* l))))
               (declare (type u32 name))
-              (when (and (= *fdt-plugin* 0) (= (fdt-phandle-assign n) 0)) (return-from dts-symbols nil))
+              (when (= (fdt-phandle-assign n) 0) (return-from dts-symbols nil))
               (let* ((ea *fdt-heap-top*) (k (fdt-node-path n ea (- *fdt-heap-end* ea))))
                 (declare (type u32 ea k))
                 (when (or (= k 0) (= (fdt-alloc (+ k 1)) 0)) (fdt-alloc #xFFFFFFFF) (return-from dts-symbols nil))

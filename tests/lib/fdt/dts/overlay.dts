@@ -10,3 +10,6 @@
 	x = <&gpio>;
 };
 / { local: n { phandle-ref = <&local>; }; };
+&{/soc} {
+	lone: q { };
+};

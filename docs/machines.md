@@ -32,6 +32,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Microsoft Xbox (the machine, the XBE loader and the kernel's exports, mle; the guest stops at IA-32 forms not described yet; NV2A not connected) | `xbox` | `src/sys/xbox` |
 | Java (JVM) | `jvm` | `src/sys/jvm` |
 | Adobe Flash Player (AVM1 and AVM2) | `flash` | `src/sys/flash` |
+| SUBLEQ (number files, [SQRUN]'s form; the console's output, a file as input) | `subleq` | `src/sys/subleq` |
 
 ## Skeletons
 

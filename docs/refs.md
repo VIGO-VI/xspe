@@ -1553,7 +1553,10 @@ they belong to.
   UART-A to E's windows (2.1) and the interrupts of A to D, 36, 37, 46,
   90 (3.2); E has none listed. The FIFO is "36 deep" in 36.1's feature
   list and 32 deep by RX_FIFO_TRIG's range: the model takes 32
-  *(unverified which is right)*.
+  *(unverified which is right)*. The APB DMA (21.2.5 its global
+  registers, 21.2.6 a channel's: CSR, STA, DMA_BYTE_STA, CSRE, AHB_PTR,
+  AHB_SEQ, APB_PTR, APB_SEQ, WCOUNT, WORD_TRANSFER, their reset values and
+  the REQ_SEL numbers, UART-D 19; src/dev/tegra/apbdma.lisp).
 - **[NXDMESG]** fluxcoil wiki. *software:dmesg:aarch64_nintendo_switch*, a
   Nintendo Switch's Linux boot log,
   https://fluxcoil.net/wiki/software/dmesg/aarch64_nintendo_switch (read
@@ -3950,7 +3953,8 @@ code is never translated or copied. Cite the file and the commit.
   facts only: the T210's shared interrupt numbers (SDMMC1-4 SPI 14, 15,
   19, 31; the DC 73; the GPIO banks 32-35, 55, 87, 89, 125; I2C1-6 38,
   84, 92, 120, 53, 63; the DFLL at 7011_0000h; UART-A to D 36, 37, 46,
-  90, read 2026-12-08). Used by src/sys/nx/soc.
+  90, read 2026-12-08; the APB DMA at 6002_0000h, 1400h bytes, its
+  channels' interrupts SPI 104 to 135). Used by src/sys/nx/soc.
 
 - **[LINUXHOST1X]** The Linux kernel, tag v6.12 (GPL-2.0), read
   2026-12-06 for facts only: drivers/gpu/host1x/hw/hw_host1x05_uclass.h
@@ -3994,6 +3998,14 @@ code is never translated or copied. Cite the file and the commit.
   decoding of IIR (the RX timeout and EORD with the RX data), the IER
   bits it sets for DMA and PIO receive, RX_FIFO_CFG. Used by
   src/dev/tegra/uart.lisp.
+
+- **[LINUXAPBDMA]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/dma/tegra20-apb-dma.c (SHA-256
+  49e5becd7b7c068b0abd3edb2b99975fe8b7c82c0ea36226e93de06d2ff6f693),
+  read 2026-12-08 for facts only: WCOUNT as the length in bytes less 4
+  (tegra_dma_prep_wcount), the count WORD_TRANSFER gives
+  (get_current_xferred_count), IRQ_MASK_SET at 20h, ISE_EOC written back
+  to clear it. Used by src/dev/tegra/apbdma.lisp.
 
 - **[LINUXBTBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
   drivers/bluetooth/btbcm.c (SHA-256

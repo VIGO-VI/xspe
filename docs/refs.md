@@ -2766,6 +2766,17 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   DISPI indexes, IDs B0C0h-B0C5h, the ENABLE bits, the maxima 16000 x
   12000 x 32). The subsystem 1AF4h:1100h, revision 00h and the BARs' sizes
   as QEMU 11.1.2's `info pci` shows them on q35.
+  For src/dev/ps2: `hw/input/pckbd.c`
+  (`422c143acf84e6221eac018a1ebf5b2bf602d947b542afca7d99bb6ad3a31c7a`: the i8042's
+  status and command-byte bits, its commands, the output port, the
+  extended state's sources of the output buffer and their order) and
+  `hw/input/ps2.c`
+  (`41f9d064181e3b292c79f88eba16445b18813421c3c17813769b8bb81d7975b2`: the keyboard's
+  and mouse's commands and replies, the command replies put before key
+  data, the 16-byte queues, the IntelliMouse rate sequences, the packet
+  format and clamping, `translate_table`'s set-1 codes of the keys
+  listed). The order of the commands Linux sends, from a QEMU 11.1.2 run
+  with `-trace pckbd_*,ps2_*` booting the wattOS R13 live CD.
 - **[FBSDNVME]** The same FreeBSD, `/usr/include/dev/nvme/nvme.h`
   (SHA-256 `06f6ad1fdf9fa1e9b51fdab4e5b0fbc9d32212cc1e52730e75945867438528a3`),
   BSD-2-Clause: the controller registers' and the status field's bits, and

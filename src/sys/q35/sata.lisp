@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The attach interface of README.md: each controller a PCI function with
-;;;; one memory BAR (ABAR, 4 KiB), INTA# and MSI. Its DMA is RAM's flat space
+;;;; one memory BAR (ABAR, 4 KiB), INTA# and MSI. Its DMA is RAM's wide space
 ;;;; at the physical address (flat 0, every address bit, below the RAM's
 ;;;; top). The media are the shorthands' (docs/run.md, "Shorthands"):
 ;;;;
@@ -65,7 +65,9 @@
            (when (= *sata-opened* 0)
              (setq *sata-opened* 1)
              (sata-open))
-           (dev.ahci:ahci-set-memory ,var 0 #xFFFFFFFF (q35-ram-top))
+           ;; RAM is the wide space at its physical address (mem.lisp): no flat window
+           (dev.ahci:ahci-set-memory ,var 0 #xFFFFFFFF 0)
+           (dev.ahci:ahci-set-high-memory ,var 0 (ram-end))
            (dev.ahci:ahci-set-source ,var ,(+ (* dev 8) fn))
            (dev.ahci:ahci-reset ,var)
            nil)
@@ -121,6 +123,16 @@
                ", its writes in an overlay for the run"))))
   nil)
 
+(defun wide-reserve ()
+  "the wide space reserved, once and first: RAM and its pages' versions below 256 GiB (params.lisp), the disks'
+   overlays from 256 GiB to the last disk's end"
+  (let ((top 0))
+    (declare (type u32 top))
+    (dotimes (k +sata-disks+)
+      (unless (= (aref *opt-hd* k) +no-arg+) (setq top (+ k 1))))
+    (host-wmem-reserve (max +wide-bits-min+ (+ +overlay-span-bits+ (integer-length (+ top 1))))))
+  nil)
+
 (defun sata-open ()
   "the shorthands' media: the disks over their overlays (the wide space reserved for them), the CD-ROM on port 2"
   (let ((top 0))
@@ -128,8 +140,8 @@
     (dotimes (k +sata-disks+)
       (unless (= (aref *opt-hd* k) +no-arg+) (setq top (+ k 1))))
     (unless (= top 0)
-      ;; disk N's overlay at (N + 1) << 38 and its written bits 128 GiB above: the space to the last disk's end
-      (host-wmem-reserve (+ +overlay-span-bits+ (integer-length (+ top 1))))
+      ;; disk N's overlay at (N + 1) << 38 and its written bits 128 GiB above (main.lisp reserved the space to the
+      ;; last disk's end before RAM was touched: WIDE-RESERVE)
       (dotimes (k +sata-disks+)
         (unless (= (aref *opt-hd* k) +no-arg+) (sata-open-disk k)))))
   (let ((arg *opt-cdrom*))

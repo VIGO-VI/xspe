@@ -144,7 +144,7 @@
 (defun cmos-fill ()
   "the CMOS bytes QEMU's PC fills for the firmware ([QEMU-Q35] runs *unverified*): 10h no floppy, 14h the
    equipment, 15h-16h base memory 640 KiB, 17h-18h and 30h-31h the KiB above 1 MiB (to 63 MiB), 34h-35h the 64 KiB
-   above 16 MiB, 5Bh-5Dh the 64 KiB above 4 GiB (0), 5Fh the CPUs - 1, 32h the century; the boot order bytes
+   above 16 MiB, 5Bh-5Dh the 64 KiB above 4 GiB, 5Fh the CPUs - 1, 32h the century; the boot order bytes
    (3Dh, 38h) for a hard disk then a CD"
   (let* ((kb (- (floor *ram-top* 1024) 1024)) (k1 (min kb #xFBC0))
          (m16 (if (> *ram-top* #x1000000) (floor (- *ram-top* #x1000000) #x10000) 0)))
@@ -155,7 +155,10 @@
     (rtc-set-cmos *rtc* #x17 (logand k1 #xFF)) (rtc-set-cmos *rtc* #x18 (ash k1 -8))
     (rtc-set-cmos *rtc* #x30 (logand k1 #xFF)) (rtc-set-cmos *rtc* #x31 (ash k1 -8))
     (rtc-set-cmos *rtc* #x34 (logand m16 #xFF)) (rtc-set-cmos *rtc* #x35 (ash m16 -8))
-    (rtc-set-cmos *rtc* #x5B 0) (rtc-set-cmos *rtc* #x5C 0) (rtc-set-cmos *rtc* #x5D 0)
+    (let ((h (ash (- *ram-high* #x100000000) -16)))
+      (declare (type u64 h))
+      (rtc-set-cmos *rtc* #x5B (ldb (byte 8 0) h)) (rtc-set-cmos *rtc* #x5C (ldb (byte 8 8) h))
+      (rtc-set-cmos *rtc* #x5D (ldb (byte 8 16) h)))
     (rtc-set-cmos *rtc* #x5F 0)
     (rtc-set-cmos *rtc* #x32 #x20)
     (rtc-set-cmos *rtc* #x3D #x32) (rtc-set-cmos *rtc* #x38 #x00))

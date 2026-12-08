@@ -32,7 +32,7 @@
   (:shorthand "--vgabios" sys.q35:*opt-vgabios* "FILE" "the std VGA's option ROM (default: QEMU's vgabios-stdvga.bin in /usr/local/share/qemu, else /usr/share/qemu)")
   (:paths "--ovmf" (sys.q35:*opt-ovmf-code* sys.q35:*opt-ovmf-vars*) "CODE VARS"
           "OVMF's code and a writable copy of its variable store (its flash is not described yet: refused)")
-  (:number "-m" sys.q35:*opt-mem* "MiB" "RAM in MiB (default 128)" :range (16 1280)))
+  (:shorthand "-m" sys.q35:*opt-mem* "SIZE" "the RAM (default 128 MiB): below 4 GiB to 2816 MiB, else 2 GiB there and the rest from 4 GiB, as QEMU's q35" :mib (16 129024)))
 
 (defun machine-image-optional-p () t)
 
@@ -90,7 +90,8 @@
 (defun machine-boot ()
   (apply-options)
   (stage-reset)
-  (setq *ram-size* (* sys.q35:*opt-mem* #x100000) *ram-top* (* sys.q35:*opt-mem* #x100000))
+  (sys.q35::wide-reserve)
+  (ram-split sys.q35:*opt-mem*)
   ;; an IMAGE named and not there: the run does not boot (as every machine's), before the firmware is read
   (unless (= *opt-image* arg-none)
     (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
@@ -106,7 +107,8 @@
   (sys.q35::say-devices)
   (q35-reset)
   (setq *frames* 0 *next-frame* +frame-ticks+ *ticks* 0 *insns* 0)
-  (say 1 "q35: " (udec sys.q35:*opt-mem*) " MiB of RAM; the CPU at " (hex (i386-eip *cpu*) 8))
+  (say 1 "q35: " (udec sys.q35:*opt-mem*) " MiB of RAM, to " (hex *ram-top* 8) " and from 4 GiB to " (hex *ram-high* 10)
+       "; the CPU at " (hex (i386-eip *cpu*) 8))
   0)
 
 (defun machine-run (until)

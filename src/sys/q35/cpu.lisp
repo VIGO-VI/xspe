@@ -115,12 +115,11 @@
         0
         (let ((p (ash pa -12)))
           (declare (type u64 p))
-          (if (< p sys.q35::+pages+)
-              (progn
-                (setf (aref sys.q35::*code-page* p) 1)
-                (logior (ash p 44) (ash (logand sys.q35::*code-gen* #xFFFFF) 24)
-                        (logand (aref sys.q35::*page-gen* p) #xFFFFFF)))
-              (logior (ash (logand p #xFFFFF) 44) (ash (logand sys.q35::*code-gen* #xFFFFF) 24)))))))
+          ;; the page (25 bits: RAM below 128 GiB), the map's count (19 bits), the page's count (20 bits)
+          (if (< pa sys.q35::+ram-max-top+)
+              (logior (ash p 39) (ash (logand sys.q35::*code-gen* #x7FFFF) 20)
+                      (logand (sys.q35::code-version p) #xFFFFF))
+              (logior (ash (logand p #x1FFFFFF) 39) (ash (logand sys.q35::*code-gen* #x7FFFF) 20)))))))
 
 (in-package :sys.q35)
 

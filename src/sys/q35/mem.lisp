@@ -1,8 +1,11 @@
 ;;;; mem.lisp - the Q35 machine's physical memory: RAM, the BIOS at the top of 4 GiB and below 1 MiB, PAM, the A20 gate, code pages.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; RAM is the flat space at its physical address (params.lisp), from 0 to
-;;;; *RAM-TOP*, but for two holes ([Q35] "System Address Map" *unverified*,
+;;;; RAM is the wide space at its physical address (params.lisp): from 0 to
+;;;; *RAM-TOP* below 4 GiB and from 4 GiB to *RAM-HIGH*. QEMU 11.1.2's q35
+;;;; splits it so ([QEMU-Q35], run with -m 2560M, 2816M, 3G, 6G: info mtree
+;;;; -f): with less than B0000000h (2816 MiB) all of it is below 4 GiB, else
+;;;; 2 GiB is and the rest is from 4 GiB. Below 4 GiB there are two holes ([Q35] "System Address Map" *unverified*,
 ;;;; and QEMU's map, [QEMU-Q35] runs):
 ;;;;
 ;;;;   A0000h-BFFFFh  the legacy video window: a VGA function's (board.lisp),
@@ -23,25 +26,48 @@
 ;;;; The CPU's decode cache keeps an instruction while its page's version is
 ;;;; unchanged (I386-CODE-VERSION, cpu.lisp): a write to a page code was
 ;;;; read from changes the page's count, and the PAM or A20 changing the
-;;;; map changes the global one.
+;;;; map changes the global one. Each RAM page's version is a word in the
+;;;; wide space at +VER-BASE+ (sparse: only the pages code ran from take
+;;;; host memory): bit 31 says code was read from it, bits 23:0 count.
 
 (in-package :sys.q35)
 
-(declaim (type u32 *ram-size* *ram-top* *a20-mask* *bios-ea* *bios-size* *code-gen*)
-         (type (simple-array u8 (13)) *pam*)
-         (type (simple-array u8 (327680)) *code-page*)
-         (type (simple-array u32 (327680)) *page-gen*))
+(declaim (type u32 *ram-top* *a20-mask* *bios-ea* *bios-size* *code-gen*)
+         (type u64 *ram-size* *ram-high*)
+         (type (simple-array u8 (13)) *pam*))
 (defparameter *ram-size* #x8000000)
 (defparameter *ram-top* #x8000000)          ; the end of RAM below 4 GiB
+(defparameter *ram-high* #x100000000)       ; the end of RAM from 4 GiB (4 GiB: none there)
 (defparameter *a20-mask* #xFFFFFFFF)
 (defparameter *bios-ea* 0)                  ; the image's flat address (the staging area)
 (defparameter *bios-size* 0)
 (defparameter *pam* (make-array 13 :element-type 'u8 :initial-element 0))
 (defparameter *code-gen* 1)
-(defparameter *code-page* (make-array +pages+ :element-type 'u8 :initial-element 0))
-(defparameter *page-gen* (make-array +pages+ :element-type 'u32 :initial-element 0))
 
 (defun q35-ram-top () *ram-top*)
+
+(defun ram-split (mib)
+  "*RAM-SIZE*, *RAM-TOP* and *RAM-HIGH* for MIB MiB of RAM, split as QEMU's q35 does"
+  (declare (type u64 mib))
+  (let ((size (* mib #x100000)))
+    (declare (type u64 size))
+    (setq *ram-size* size)
+    (if (>= size #xB0000000)
+        (setq *ram-top* #x80000000 *ram-high* (+ #x100000000 (- size #x80000000)))
+        (setq *ram-top* (wrap 32 size) *ram-high* #x100000000)))
+  nil)
+
+(defun ram-end ()
+  "the end of RAM's physical addresses (the DMA of devices reaches below it)"
+  (max *ram-top* *ram-high*))
+
+(defun code-version (p)
+  "the version of RAM page P (below +RAM-MAX-TOP+), the page marked as holding code"
+  (declare (type u64 p))
+  (let* ((a (+ +ver-base+ (* 4 p))) (v (wmem-read 32 a :le)))
+    (declare (type u64 a) (type u32 v))
+    (unless (logbitp 31 v) (wmem-write 32 a (logior v #x80000000) :le))
+    (logand v #xFFFFFF)))
 
 (defun map-changed ()
   "the map changed under the CPU's decode cache: every page's version changes"
@@ -71,11 +97,13 @@
 
 (defun code-touched (pa)
   "a write to PA: the page's version changes when code was read from it"
-  (declare (type u32 pa))
-  (let ((p (ash pa -12)))
-    (declare (type u32 p))
-    (when (and (< p +pages+) (= (aref *code-page* p) 1))
-      (setf (aref *code-page* p) 0 (aref *page-gen* p) (wrap 32 (+ (aref *page-gen* p) 1)))))
+  (declare (type u64 pa))
+  (let ((a (+ +ver-base+ (* 4 (ash pa -12)))))
+    (declare (type u64 a))
+    (when (< pa +ram-max-top+)
+      (let ((v (wmem-read 32 a :le)))
+        (declare (type u32 v))
+        (when (logbitp 31 v) (wmem-write 32 a (logand (+ v 1) #xFFFFFF) :le)))))
   nil)
 
 (defun smram-p ()
@@ -87,14 +115,14 @@
 (defun low-read8 (pa)
   "a byte below 1 MiB outside RAM: the video window (or SMRAM) or PAM"
   (declare (type u32 pa))
-  (cond ((< pa #xC0000) (if (smram-p) (mem-read 8 pa) (vga-read pa 1)))
-        ((logbitp 0 (aref *pam* (pam-segment pa))) (mem-read 8 pa))
+  (cond ((< pa #xC0000) (if (smram-p) (wmem-read 8 pa) (vga-read pa 1)))
+        ((logbitp 0 (aref *pam* (pam-segment pa))) (wmem-read 8 pa))
         (t (rom-low-read8 pa))))
 
 (defun low-write8 (pa v)
   (declare (type u32 pa v))
-  (cond ((< pa #xC0000) (if (smram-p) (progn (code-touched pa) (mem-write 8 pa (wrap 8 v))) (vga-write pa 1 v)))
-        ((logbitp 1 (aref *pam* (pam-segment pa))) (code-touched pa) (mem-write 8 pa (wrap 8 v)))
+  (cond ((< pa #xC0000) (if (smram-p) (progn (code-touched pa) (wmem-write 8 pa (wrap 8 v))) (vga-write pa 1 v)))
+        ((logbitp 1 (aref *pam* (pam-segment pa))) (code-touched pa) (wmem-write 8 pa (wrap 8 v)))
         (t nil))
   nil)
 
@@ -103,9 +131,12 @@
   (declare (type u64 pa) (type u32 size))
   (let ((a (wrap 32 (logand pa *a20-mask*))))
     (declare (type u32 a))
-    (cond ((> pa #xFFFFFFFF) (mmio-read pa size))
+    (cond ((> pa #xFFFFFFFF)
+           (if (<= (+ pa size) *ram-high*)
+               (case size (1 (wmem-read 8 pa)) (2 (wmem-read 16 pa :le)) (otherwise (wmem-read 32 pa :le)))
+               (mmio-read pa size)))
           ((ram-p a size)
-           (case size (1 (mem-read 8 a)) (2 (mem-read 16 a :le)) (otherwise (mem-read 32 a :le))))
+           (case size (1 (wmem-read 8 a)) (2 (wmem-read 16 a :le)) (otherwise (wmem-read 32 a :le))))
           ((< a #x100000)
            (let ((v 0))
              (declare (type u32 v))
@@ -123,11 +154,18 @@
   (declare (type u64 pa) (type u32 size v))
   (let ((a (wrap 32 (logand pa *a20-mask*))))
     (declare (type u32 a))
-    (cond ((> pa #xFFFFFFFF) (mmio-write pa size v))
+    (cond ((> pa #xFFFFFFFF)
+           (if (<= (+ pa size) *ram-high*)
+               (progn
+                 (code-touched pa)
+                 (when (/= (ash pa -12) (ash (+ pa size -1) -12)) (code-touched (+ pa size -1)))
+                 (case size (1 (wmem-write 8 pa (wrap 8 v))) (2 (wmem-write 16 pa (wrap 16 v) :le))
+                   (otherwise (wmem-write 32 pa v :le))))
+               (mmio-write pa size v)))
           ((ram-p a size)
            (code-touched a)
            (when (/= (ash a -12) (ash (+ a size -1) -12)) (code-touched (+ a size -1)))
-           (case size (1 (mem-write 8 a (wrap 8 v))) (2 (mem-write 16 a (wrap 16 v) :le)) (otherwise (mem-write 32 a v :le))))
+           (case size (1 (wmem-write 8 a (wrap 8 v))) (2 (wmem-write 16 a (wrap 16 v) :le)) (otherwise (wmem-write 32 a v :le))))
           ((< a #x100000) (dotimes (k size) (low-write8 (+ a k) (ldb (byte 8 (* 8 k)) v))))
           ((and (>= a (- #x100000000 *bios-size*)) (> *bios-size* 0)) nil)
           (t (mmio-write a size v))))
@@ -144,7 +182,7 @@
   nil)
 
 (defun mem-reset ()
-  "RAM's contents stay (the flat space); the map at power-on: PAM all ROM, A20 open"
+  "RAM's contents stay (the wide space); the map at power-on: PAM all ROM, A20 open"
   (dotimes (k 13) (setf (aref *pam* k) 0))
   (setq *a20-mask* #xFFFFFFFF)
   (map-changed)

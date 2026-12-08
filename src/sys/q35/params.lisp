@@ -1,10 +1,10 @@
 ;;;; params.lisp - the Q35 machine's sizes and clocks.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; RAM is the flat space at its physical address (README.md, "Physical
-;;;; memory and DMA"): it ends below the staging area (lib's stage-base,
-;;;; 60000000h), which holds the firmware image and fw_cfg's items, so at
-;;;; most 1280 MiB. The clocks: the CPU runs one instruction a tick of
+;;;; RAM is the wide space at its physical address (README.md, "Physical
+;;;; memory and DMA"; mem.lisp): below 4 GiB to the PCI hole, the rest from
+;;;; 4 GiB, as QEMU's q35 splits it. The flat space keeps the staging area
+;;;; (the firmware image, fw_cfg's items, the VGA's memory). The clocks: the CPU runs one instruction a tick of
 ;;;; +CPU-HZ+ (a choice: the TSC, the local APIC's bus and the HPET count at
 ;;;; it); the PIT, the RTC and the PM timer count at their own rates, read
 ;;;; from the same ticks.
@@ -12,10 +12,12 @@
 (in-package :sys.q35)
 
 (defconstant +cpu-hz+ 100000000)
-(defconstant +ram-max-mib+ 1280)
+(defconstant +ram-max-mib+ 129024)        ; 126 GiB: RAM's top at most 128 GiB (+RAM-MAX-TOP+)
+(defconstant +ram-max-top+ #x2000000000)  ; the wide space below 128 GiB: RAM at its physical address
+(defconstant +ver-base+ #x3000000000)     ; at 192 GiB: each RAM page's version, 4 bytes (mem.lisp)
+(defconstant +wide-bits-min+ 39)          ; the wide space reserved: 512 GiB at least (sata.lisp's overlays above 256 GiB)
 (defconstant +bios-max+ #x400000)          ; 4 MiB: SeaBIOS is 256 KiB, OVMF's code 2-4 MiB
 (defconstant +page+ 4096)
-(defconstant +pages+ 327680)            ; +ram-max-mib+ MiB in 4 KiB pages (mem.lisp declares its arrays so)
 
 ;; the map ([QEMU-Q35] runs: info mtree -f)
 (defconstant +ecam-base+ #xB0000000)

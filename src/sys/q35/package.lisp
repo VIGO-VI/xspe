@@ -16,7 +16,7 @@
     ;; params.lisp
     #:+cpu-hz+ #:+ram-max-mib+ #:+bios-max+
     ;; mem.lisp
-    #:*ram-size* #:*ram-top* #:q35-ram-top #:q35-phys-read #:q35-phys-write #:*a20-mask*
+    #:*ram-size* #:*ram-top* #:*ram-high* #:ram-split #:ram-end #:q35-ram-top #:q35-phys-read #:q35-phys-write #:*a20-mask*
     ;; attach.lisp
     #:define-q35-pci #:define-q35-ports #:define-q35-mmio #:define-q35-reset
     ;; board.lisp

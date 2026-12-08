@@ -29,7 +29,7 @@ library, branch `acpi`, will make `etc/acpi/tables` and `etc/table-loader`).
 ## Running
 
 ```
-kit --no-gpu --bios FILE [-m MiB] [IMAGE]
+kit --no-gpu --bios FILE [-m SIZE] [IMAGE]
 ```
 
 - `--bios FILE`: the BIOS image (SeaBIOS `bios-256k.bin`). It is mapped at the top of 4 GiB, and
@@ -43,7 +43,6 @@ kit --no-gpu --bios FILE [-m MiB] [IMAGE]
   write overlay (`src/dev/blk`) and last the run. `--cdrom`, or IMAGE, is the ATAPI drive on port
   2, so not with `--hdc`. `--vgabios FILE` is the std VGA's option ROM (default: QEMU's
   `vgabios-stdvga.bin` in `/usr/local/share/qemu`, else `/usr/share/qemu`).
-- `-m MiB`: the RAM (default 128). For now all RAM is below 4 GiB.
 - The serial port (COM1) and debugcon (port 402h) write to the console.
 - No firmware, BIOS, ISO or disk image goes into git.
 
@@ -58,6 +57,7 @@ Modes: `lle` (`-DXSPE_MODE`).
 | `--hda FILE` .. `--hdz FILE` | none | a hard disk's image, raw or Android sparse, its writes in an overlay for the run |
 | `--cdrom FILE` | IMAGE, else none | the CD-ROM's image (an ISO): the ATAPI drive on AHCI port 2 |
 | `--vgabios FILE` | QEMU's `vgabios-stdvga.bin` | the std VGA's option ROM |
+| `-m SIZE` | 128 MiB | the RAM, 16 MiB to 126 GiB (MiB, or a M, G or T suffix): below 4 GiB up to 2816 MiB, else 2 GiB below 4 GiB and the rest from 4 GiB, as QEMU 11.1.2's q35 splits it |
 
 ## The attach interface (for devices added to this machine)
 
@@ -70,9 +70,14 @@ calls each hook by name, so there is no dispatch on type at run time.
 
 ### Physical memory and DMA
 
-- Guest RAM is the core's **flat space**: physical address PA (below the RAM's top, outside the
-  holes) is flat address PA. A device that does DMA gets `(flat 0, mask FFFFFFFFh, limit
-  (q35-ram-top))` at reset. This is the form of `ahci-set-memory`.
+- Guest RAM is the core's **wide space** at its physical address: below `*ram-top*` (at most
+  2 GiB when RAM is 2816 MiB or more) and from 4 GiB below `*ram-high*`. A device that does
+  DMA reaches the wide space below `(ram-end)` (`wmem-read`, `wmem-write`), as
+  `ahci-set-high-memory` and `fwcfg-set-wide-memory` take it. The flat space holds the staging
+  area only (the firmware image, fw_cfg's items, the VGA's memory).
+- Limits: RAM's top at most 128 GiB (126 GiB of `-m`), because the wide space keeps each RAM
+  page's version at 192 GiB and the disks' write overlays from 256 GiB (`params.lisp`,
+  `sata.lisp`). The host gives a page memory when the guest first touches it.
 - `(q35-phys-read pa size)` / `(q35-phys-write pa size v)`: a physical access through the
   whole map (RAM, ROM, MMIO). Use it for a DMA that can hit MMIO.
 
@@ -130,7 +135,7 @@ A0h-A1h, B2h-B3h, C0h-DFh, 3F8h-3FFh, 402h, 4D0h-4D1h, 510h-51Bh, CF8h-CFFh, the
   `NAME-vga-write`. Then SMRAM (SMRAMC at MCH 9Dh, D_OPEN) does not take the window; SMM is not
   described. The option ROM comes through `:rom t` (expansion ROM BAR) or fw_cfg
   (`genroms/`); SeaBIOS takes either.
-- **USB HID**: a PCI function (UHCI or xHCI) as above. Its DMA uses the flat space.
+- **USB HID**: a PCI function (UHCI or xHCI) as above. Its DMA uses the wide space.
 
 ### Interrupt lines
 

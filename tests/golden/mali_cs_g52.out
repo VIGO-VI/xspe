@@ -1,0 +1,5 @@
+model g52: v7, jm
+job at 1000: Compute 1 after 0 0
+job at 1080: Tiler 2 after 1 0
+job at 1100: Fragment 3 after 2 0
+[exit 0]

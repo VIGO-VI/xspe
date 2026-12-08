@@ -15,4 +15,6 @@
     #:defva-enum #:defva-ins #:*va-enums* #:*va-all-ins* #:va-arch #:va-instructions #:va-aliases #:va-ins
     #:va-ins-name #:va-ins-fixed #:va-ins-match #:va-ins-fields #:va-field-of #:va-enum-value-of #:va-enum-name-of
     #:va-encode-ct #:va-fields-ct #:va-decode-ct #:va-names-of #:va-restricted
-    #:va-model-p #:va-decode #:va-say-op #:va-encode #:va-field))
+    #:va-model-p #:va-decode #:va-say-op #:va-encode #:va-field
+    #:mali-csf-p #:mali-cs-forms #:mali-cs-struct-of #:mali-cs-read #:mali-cs #:mali-cs-decode #:mali-cs-say
+    #:mali-jm-chain #:mali-jm-header))

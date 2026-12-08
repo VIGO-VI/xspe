@@ -1,0 +1,14 @@
+model g615: v11, csf
+51 instruction structs (8 told from others of their opcode by a field), 816 words, 0 wrong
+opcodes no struct has:
+0104008000001000 CS MOVE48 (("Immediate" 549755817984) ("Destination" 4) ("Opcode" "MOVE48"))
+CS MOVE48
+0206000000000003 CS MOVE32 (("Immediate" 3) ("Destination" 6) ("Opcode" "MOVE32"))
+CS MOVE32
+1006060000000005 CS ADD_IMM32 (("Immediate" 5) ("Source" 6) ("Destination" 6) ("Opcode" "ADD_IMMEDIATE32"))
+CS ADD_IMM32
+1506040000010000 CS STORE_MULTIPLE (("Mask" 1) ("Address" 4) ("Base Register" 6) ("Opcode" "STORE_MULTIPLE"))
+CS STORE_MULTIPLE
+0000000000000000 CS NOP (("Opcode" "NOP"))
+CS NOP
+[exit 0]

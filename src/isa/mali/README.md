@@ -37,6 +37,17 @@ fixed-point number since ctil has no ratios), and `mali-word` / `mali-field` for
 `defva.lisp` reads the Valhall tables; `valhall.lisp` makes the run-time decoder (core `decode-tree`:
 `va-decode` returns the instruction's index or -1), `va-say-op`, and the `va-encode` macro.
 
+## Command streams and job chains: cs.lisp
+
+On a CSF model (v10 on) a queue's ring holds 64-bit instructions, genxml's "CS ..." structs. The opcode is
+bits 56..63; an opcode's struct is the one whose Opcode field defaults to it, and when several share an
+opcode (v11's LOGIC_OP32: AND32, XOR32, MOVE_REG32 ...) an enum field's default tells them apart.
+`mali-cs` writes a word (constants packed at compile time), `mali-cs-decode` names it at run time,
+`mali-cs-read` reads its fields at compile time. On v11 all 51 structs decode back.
+
+On a job-manager model the GPU follows a chain of job headers ("Job Header": Type, Index, two
+dependencies, Next). `mali-jm-header` packs one; `mali-jm-chain` follows Next through a memory image.
+
 ## Not described, and why
 
 - Bifrost's shader ISA (v6, v7: the G52). Its words are clauses of tuples with shared constants, not one
@@ -63,6 +74,8 @@ Only `ctest -R mali`.
 - `mali_valhall_{g615,g57}`: every instruction encoded 16 times with random fields and decoded back;
   20000 random words against a plain search; `FADD.f32 r0, r1, r2` and `MOV.i32 r1, r2` encoded with the
   macro as Mesa's words.
+- `mali_cs_{g615,g57,g52}`: every CS struct (16 random words each) decoded and read back, a short
+  stream; on the job-manager models a three-job chain followed.
 - `mali_refuse_bifrost`: the G52 refused.
 - REGEN only: `mali_regen` (gen/ against a fresh maligen run) and `mali_mesa_{g57,g615}` (Mesa's
   assembler cases: 245 of 246 agree on v9).

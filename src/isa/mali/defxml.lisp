@@ -144,9 +144,11 @@
              *mali-structs*))
 
   (defun mali-enum-value-of (enum value &optional (arch (mali-arch)))
-    "the number of value VALUE of ENUM on ARCH"
+    "the number of value VALUE of ENUM on ARCH. Case is ignored as gen_pack.py ignores it (it writes each
+     name upper case: v11.xml's default DIRECT names the value Direct)"
     (let* ((e (mali-enum-spec enum arch))
-           (v (find value (cddr e) :key #'first :test #'string=)))
+           (v (or (find value (cddr e) :key #'first :test #'string=)
+                  (find value (cddr e) :key #'first :test #'string-equal))))
       (unless v
         (error "the enum ~S has no value ~S on v~D (its values: ~{~S~^ ~})" enum value arch (mapcar #'first (cddr e))))
       (second v)))

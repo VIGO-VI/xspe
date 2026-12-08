@@ -1,0 +1,9 @@
+in: 8820 frames at 44100 Hz, FNV-1a 311D5E85
+hold to 48000 Hz: 9600 frames, FNV-1a 7DEE587D
+nearest to 48000 Hz: 9600 frames, FNV-1a E06BD804
+linear to 48000 Hz: 9600 frames, FNV-1a 6439E04B
+linear to 32000 Hz: 6400 frames, FNV-1a 7FA850BC
+gauss-spu to 48000 Hz: 9600 frames, FNV-1a A603B02C
+sinc to 48000 Hz: 9600 frames, FNV-1a 40D7C9FD
+sinc to 32000 Hz: 6400 frames, FNV-1a 81F4085F
+[exit 0]

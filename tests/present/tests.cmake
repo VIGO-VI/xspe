@@ -64,6 +64,33 @@ if(present_rsx)
     # the pipeline cache: retired pipelines destroyed when the next frame begins
     xspe_eval_test(present_cache ${present_lisp_pinned} ${present_t}/cache.lisp)
 endif()
+# the software rasterizer (XSPE_GPU=sw) on swscene.lisp's frame, its output against the golden, and the frame
+# against the Vulkan presenter's on the ICD XSPE_TEST_VK_ICD names (lavapipe's by default: a CPU device; give
+# NVIDIA's to compare with it): swgpu.cmake. Any build of the PS3 registers it: its lists name their files
+if(present_rsx)
+    set(xspe_lvp_icd "")
+    foreach(d /usr/local/share/vulkan/icd.d /usr/share/vulkan/icd.d)
+        if(NOT xspe_lvp_icd AND EXISTS ${d}/lvp_icd.x86_64.json)
+            set(xspe_lvp_icd ${d}/lvp_icd.x86_64.json)
+        endif()
+    endforeach()
+    set(XSPE_TEST_VK_ICD "${xspe_lvp_icd}" CACHE FILEPATH
+        "the Vulkan ICD (a JSON manifest) present_swgpu compares the software rasterizer with: lavapipe or NVIDIA, never a desktop's GPU")
+    set(present_sw_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_PRESENT_SW}
+        ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentsw.lisp)
+    set(present_sw_vkin "")
+    if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
+        set(present_sw_vkin ${present_lisp_pinned} ${present_t}/swscene.lisp ${present_t}/swscene_vk.lisp)
+    endif()
+    add_test(NAME present_swgpu
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
+            "-DSWINPUT=${present_sw_lisp};${present_t}/swscene.lisp;${present_t}/swscene_sw.lisp"
+            "-DVKINPUT=${present_sw_vkin}" -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            -DVK_ICD=${XSPE_TEST_VK_ICD} -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_swgpu.out
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/swgpu -P ${present_t}/swgpu.cmake)
+    set_tests_properties(present_swgpu PROPERTIES RUN_SERIAL TRUE)
+endif()
 
 if(WIN32)
     find_library(XSPE_VULKAN_LIB NAMES vulkan-1 vulkan HINTS "$ENV{VULKAN_SDK}/Lib")

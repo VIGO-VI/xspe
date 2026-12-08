@@ -1,0 +1,14 @@
+commands 56
+frames 1
+clear (2,2) 204080FF
+smooth (20,20) AE232FFF
+depth (60,40) 178266FF
+perspective (90,64) E4CFCFFF
+clipped (8,80) 724844FF
+added (84,26) D0FFB6FF
+blended (70,80) 906040BF
+scissored (100,20) 20C060FF
+flat (110,84) FF0000FF
+hash FC1D4804
+present: sw: draws 7, skipped 0, clears 2, triangles 16, fragments 11768, flips 1
+present: RSX on the CPU: flips 1, shown from guest memory 0

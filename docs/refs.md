@@ -42,6 +42,7 @@
   * [Storage controllers (src/dev/ata)](#storage-controllers-srcdevata)
   * [File formats and algorithms](#file-formats-and-algorithms)
   * [The Q35 PC (src/sys/q35, the i386 system level, src/dev/i8259 and the other PC devices)](#the-q35-pc-srcsysq35-the-i386-system-level-srcdevi8259-and-the-other-pc-devices)
+  * [ACPI tables and AML (src/lib/acpi, tools/acpi)](#acpi-tables-and-aml-srclibacpi-toolsacpi)
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
   * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
@@ -3214,6 +3215,63 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 - **[CIVIL]** Howard Hinnant, *chrono-Compatible Low-Level Date Algorithms*
   (https://howardhinnant.github.io/date_algorithms.html), days_from_civil and
   civil_from_days *unverified* page revision: the RTC's calendar (src/dev/rtc).
+
+### ACPI tables and AML (src/lib/acpi, tools/acpi)
+
+- **[ACPI65]** Advanced Configuration and Power Interface (ACPI)
+  Specification, Version 6.5, UEFI Forum, August 2022
+  (https://uefi.org/specs/ACPI/6.5/). Chapter 5.2 (the system
+  description tables: the RSDP 5.2.5, the header 5.2.6, RSDT 5.2.7,
+  XSDT 5.2.8, FADT 5.2.9, FACS 5.2.10, DSDT and SSDT 5.2.11, MADT
+  5.2.12, SRAT 5.2.16, SLIT 5.2.17, BGRT 5.2.23, the Generic Address
+  Structure 5.2.3.2), 6.4 (resource descriptors), 19 (ASL, its
+  names of operators and keywords) and 20 (the AML grammar: NameString
+  20.2.2, PkgLength 20.2.4, the opcodes 20.3-20.4). The section
+  numbers are cited from the 6.5 text as recalled; the web copy refused
+  automated reads (HTTP 403) in this work, so they are *unverified*.
+  The byte layouts are checked apart, against [ACPICA] (below): its
+  templates (iasl -T) and its disassembly of QEMU's tables give the
+  same offsets and values.
+- **[HPET10A]** IA-PC HPET (High Precision Event Timers) Specification,
+  Revision 1.0a, Intel, October 2004: the HPET table (its 56 bytes) *(the
+  section, 3.2.4, unverified)*.
+- **[PCIFW30]** PCI Firmware Specification, Revision 3.0, PCI-SIG, June
+  2005: the MCFG table and its allocation structures (4.1.2)
+  *(unverified)*.
+- **[WAET10]** Windows ACPI Emulated Devices Table, Version 1.0,
+  Microsoft, 2009 *(version and date unverified)*: the WAET, one 32-bit
+  flags field.
+- **[SPCR]** Microsoft Serial Port Console Redirection Table
+  (https://learn.microsoft.com/windows-hardware/drivers/serports/serial-port-console-redirection-table),
+  the layout of table revision 2 (80 bytes) *(the document's version
+  unverified)*; the layout checked against [ACPICA]'s template.
+- **[DBG2]** Microsoft Debug Port Table 2
+  (https://learn.microsoft.com/windows-hardware/drivers/bringup/acpi-debug-port-table)
+  *(the document's version unverified)*: the table and its Debug Device
+  Information structure; checked against [ACPICA]'s template.
+- **[QEMU-LOADER]** QEMU 11.1.2's interface between QEMU and the firmware
+  for ACPI tables: the fw_cfg files `etc/acpi/tables`, `etc/acpi/rsdp`
+  and `etc/table-loader`, and the 128-byte commands of the
+  "linker/loader" script (ALLOCATE 1, ADD_POINTER 2, ADD_CHECKSUM 3,
+  WRITE_POINTER 4, their fields; zones HIGH 1 and FSEG 2). Read in the
+  comment of `hw/acpi/bios-linker-loader.c` (SHA-256
+  `a9bbfc75dbdb533229d08023c37c137fd2478bb85e88981def33aff3fc948469`) and
+  `FW_CFG_MAX_FILE_PATH` 56 in `include/standard-headers/linux/qemu_fw_cfg.h`
+  (`dfa388bc97a9d04b3debfbd491674092a09c67eb35d21a93f4bae36e2fbf7e66`),
+  at [QEMU-PC]'s commit `c883f556042f9b8d6714829836161a371e6398ea`
+  (version 11.1.91); that 11.1.2 has the same interface is
+  *unverified*. Facts only, no code copied. The tables of
+  `qemu-system-x86_64 -machine q35` (FreeBSD package qemu 11.1.2_1, run
+  with `-display none`) were read from a RAM image as a cross-check; they
+  are not in git.
+- **[ACPICA]** ACPICA's `iasl` 20250807 (ASL+ Optimizing
+  Compiler/Disassembler) and `acpidump`, as FreeBSD's base system has
+  them (`/usr/sbin`). Run as references only (tests/lib/acpi), no code
+  read or copied. **[ACPICA-DUMP]** acpidump's text format (a line
+  `SIG @ 0xADDRESS`, then lines `OFFSET: HH HH ...  text`), as ACPICA's
+  acpidump writes it: read by src/lib/acpi/input.lisp permissively
+  *(the format as recalled; unverified against a dump of ACPICA's own
+  acpidump: FreeBSD's acpidump writes another format)*.
 
 ### Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)
 

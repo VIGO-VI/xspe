@@ -14,12 +14,13 @@
     ;; AML (aml.lisp, amldec.lisp, amlenc.lisp)
     #:aml-reset #:aml-decode #:aml-encode #:*aml-bad* #:aml-node-count
     ;; the printers (asl.lisp, lform.lisp)
-    #:acpi-print-table #:acpi-print-lisp #:aml-print-asl #:aml-print-lisp
+    #:acpi-print-lisp #:aml-print-asl #:aml-print-lisp
     ;; forms (form.lisp)
-    #:acpi-form #:acpi-form-text #:form-table #:form-set
+    #:define-acpi-form #:acpi-form-read #:form-table #:sx-first
     ;; the table set and the fw_cfg loader script (loader.lisp)
-    #:acpi-set-begin #:acpi-set-end #:*set-tables* #:*set-tables-size* #:*set-rsdp* #:*set-rsdp-size*
+    #:form-set #:set-find #:*set-tables* #:*set-tables-size* #:*set-rsdp* #:*set-rsdp-size*
     #:*set-loader* #:*set-loader-size* #:loader-allocate #:loader-add-pointer #:loader-add-checksum
     #:loader-write-pointer
     ;; inputs and the checker (input.lisp, check.lisp)
-    #:acpi-input-load #:acpi-check-tables #:*in-count* #:in-table-ea #:in-table-len))
+    #:acpi-input-load #:acpi-input-set #:acpi-load-file #:*file-size* #:acpi-check-tables #:*in-count*
+    #:in-table-ea #:in-table-len))

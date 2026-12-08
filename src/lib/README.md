@@ -29,7 +29,8 @@ uses it and adds what is its own.
 
 The Opus decoder is an area of its own, `src/lib/opus` (package `LIB.OPUS`, its [README](opus/README.md)), loaded
 only by the machines that decode Opus; so is the Mii, `src/lib/mii` (package `LIB.MII`, its [README](mii/README.md)),
-loaded by the machines with Miis.
+loaded by the machines with Miis. ACPI tables and AML are one too, `src/lib/acpi` (package `LIB.ACPI`, its
+[README](acpi/README.md)), loaded by the machines with ACPI and by tools/acpi.
 
 The flattened devicetree is another, `src/lib/fdt` (package `LIB.FDT`, its [README](fdt/README.md)): blobs and
 sources read and written as dtc 1.7.1 does, and a machine's tree built from Lisp; loaded by the machines that boot

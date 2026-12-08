@@ -41,6 +41,7 @@
   * [PCI functions (src/dev/pci)](#pci-functions-srcdevpci)
   * [Storage controllers (src/dev/ata)](#storage-controllers-srcdevata)
   * [File formats and algorithms](#file-formats-and-algorithms)
+  * [The Q35 PC (src/sys/q35, the i386 system level, src/dev/i8259 and the other PC devices)](#the-q35-pc-srcsysq35-the-i386-system-level-srcdevi8259-and-the-other-pc-devices)
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
 * [Papers (methods)](#papers-methods)
@@ -3124,6 +3125,76 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
     `uclock()` and `UCLOCKS_PER_SEC` (`<time.h>`), `__dpmi_yield()`, and
     `spawnvp(P_WAIT, ...)` (`<process.h>`), which runs a program to its
     end and gives its exit code. DOS has no `fork()`.
+
+### The Q35 PC (src/sys/q35, the i386 system level, src/dev/i8259 and the other PC devices)
+
+- **[SDM3]** Intel Corporation. *Intel 64 and IA-32 Architectures Software
+  Developer's Manual, Volume 3: System Programming Guide*, order number
+  325384-093US *unverified* (read from memory of that edition; no PDF is
+  pinned yet, so no SHA-256). src/isa/i386/sys.lisp, paging.lisp and
+  sysforms.lisp: real-address and protected mode (9.1, Table 9-1's reset
+  state), segment descriptors and their loads (3.4-3.5, 5.5-5.8), interrupt
+  and exception delivery through the IVT and IDT with the stack switch and
+  double fault (6.x and 7.x), 32-bit and PAE paging with PSE, A/D bits and
+  #PF (4.3-4.4, 4.7), the control and debug registers (2.5, 20.2), the MSRs
+  (Vol. 4, *unverified* numbers IA32_TIME_STAMP_COUNTER 10h, IA32_APIC_BASE
+  1Bh, IA32_SYSENTER_CS/ESP/EIP 174h-176h, IA32_PAT 277h), and SMM (34.3-34.5,
+  Table 34-1's IA-32 state save map, Table 34-4's entry state).
+- **[QEMU-SMM]** QEMU 11.1.2 (the FreeBSD package, `qemu-system-x86_64
+  -machine q35`), its 32-bit SMM state save map as SeaBIOS rel-1.17.0 relies
+  on it: the segment registers' hidden parts at 7F84h/7F90h/7F9Ch (ES, CS,
+  SS) and 7F2Ch/7F38h/7F44h (DS, FS, GS) as attributes, limit, base; LDTR at
+  7F78h-7F80h, GDTR at 7F70h-7F74h, TR at 7F5Ch-7F64h, IDTR at 7F54h-7F58h,
+  CR4 at 7F14h. *unverified*: taken from what SeaBIOS's call32_smm needs and
+  the P6 layout as remembered, checked only by SeaBIOS running; no QEMU code
+  is copied.
+- **[SEABIOS]** SeaBIOS rel-1.17.0 (`bios-256k.bin` of QEMU 11.1.2's FreeBSD
+  package, `/usr/local/share/qemu`), LGPL-3.0, run as the firmware: its
+  debugcon output (port 402h) is the reference for POST. Facts it needs and
+  src/sys/q35 gives: APM ports B2h/B3h raise an SMI when SMI_EN's APMC_EN and
+  GBL_SMI_EN are set; LPC 00:1F.0 is multi-function (header type 80h); the
+  SMBus BAR4 is 32 bytes of I/O or more; SMM_REV 00020000h is the IA-32 map
+  *unverified*.
+- **[QEMU-Q35]** QEMU 11.1.2, `docs/specs/fw_cfg.rst` and the q35 machine
+  run as the reference (`info mtree -f`, `info pci`, `info qtree`): the memory
+  map, ECAM at B0000000h, PAM and SMRAMC at MCH 90h-9Dh, the LPC's PMBASE
+  (40h), ACPI_CNTL (44h), PIRQ routing (60h-6Bh), RCBA (F0h), the PM block at
+  600h. *unverified* where `info` does not show a value.
+- **[QEMU-FWCFG]** QEMU 11.1.2 `docs/specs/fw_cfg.rst`: the selector and data
+  ports 510h/511h, the DMA address at 514h (big endian), the signature
+  "QEMU", the ID bits, the file directory (big-endian count, 64-byte
+  entries), the DMA control bits. src/dev/fwcfg.
+- **[ICH9]** Intel Corporation. *Intel I/O Controller Hub 9 (ICH9) Family
+  Datasheet*, 316972-004 *unverified*: the LPC's configuration registers,
+  the ACPI PM block (PM1_STS/EN/CNT, PM_TMR, GPE0, SMI_EN 30h, SMI_STS 34h),
+  the 8259 ELCR at 4D0h/4D1h, port 61h, the RTC's upper bank, port 92h, CF9h.
+  src/dev/acpipm, src/sys/q35/chipset.lisp and legacy.lisp.
+- **[Q35]** Intel Corporation. *Intel 3 Series Express Chipset Family
+  Datasheet*, 316966-002 *unverified*: the MCH's PCIEXBAR (60h), PAM0-PAM6
+  (90h-96h), SMRAMC (9Dh: G_SMRAME, D_OPEN, D_LCK). src/sys/q35/chipset.lisp,
+  mem.lisp.
+- **[8259A]** Intel Corporation. *8259A Programmable Interrupt Controller*,
+  231468-003 *unverified*: ICW1-ICW4, OCW1-OCW3, priorities, special mask,
+  poll, auto EOI. src/dev/i8259.
+- **[8254]** Intel Corporation. *8254 Programmable Interval Timer*,
+  231164-005 *unverified*: the modes 0-5, the control word, latches,
+  read-back, GATE. src/dev/i8254.
+- **[MC146818]** Motorola. *MC146818A Real-Time Clock Plus RAM* *unverified*
+  revision: registers A-D, the divider, SET, DM, 24/12, the periodic and
+  update-ended interrupts. src/dev/rtc.
+- **[PC16550D]** National Semiconductor (Texas Instruments). *PC16550D
+  Universal Asynchronous Receiver/Transmitter with FIFOs*, SNLS378C
+  *unverified*: the registers, the divisor latch, IIR's priorities, loopback.
+  src/dev/uart.
+- **[IOAPIC]** Intel Corporation. *82093AA I/O Advanced Programmable Interrupt
+  Controller (IOAPIC)*, 290566-001 *unverified*: IOREGSEL/IOWIN, the
+  redirection table, remote IRR. src/dev/ioapic.
+- **[HPET]** Intel Corporation. *IA-PC HPET (High Precision Event Timers)
+  Specification*, revision 1.0a *unverified*: the capabilities, the
+  configuration (legacy replacement), the timers' comparators. src/dev/hpet.
+- **[CIVIL]** Howard Hinnant, *chrono-Compatible Low-Level Date Algorithms*
+  (https://howardhinnant.github.io/date_algorithms.html), days_from_civil and
+  civil_from_days *unverified* page revision: the RTC's calendar (src/dev/rtc).
 
 ### Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)
 

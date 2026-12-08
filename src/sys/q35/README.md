@@ -9,17 +9,22 @@ copied.
 
 ## State
 
-Work in progress (branch `q35`). The parts:
+Work in progress (branch `q35`). SeaBIOS rel-1.17.0 (QEMU 11.1.2's `bios-256k.bin`) runs POST:
+fw_cfg with DMA, PCI enumeration, PAM, SMM relocation and its 32-bit calls through SMM, the PM
+timer, the VGA BIOS (text mode, then VBE), the AHCI DVD and the PS/2 keyboard. It boots an ISO
+(`wattOS-R13.iso`: ISOLINUX sets VBE mode 112h). There are no ACPI tables yet (the shared ACPI
+library, branch `acpi`, will make `etc/acpi/tables` and `etc/table-loader`).
 
 | Part | Where | State |
 | --- | --- | --- |
-| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, gates, MSRs, CPUID, TSC | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | written, not yet run; long mode, SMM, VM86, task switches and call gates are refused by name |
-| RAM, the BIOS ROM, PAM shadowing, the memory map | `mem.lisp` | in progress |
-| PCI host: CF8h/CFCh and ECAM at B0000000h; MCH 00:00.0, LPC 00:1F.0, SMBus 00:1F.3 | `pci.lisp`, `chipset.lisp` | in progress |
-| Legacy devices: 8259 pair, 8254, RTC/CMOS, port 92h, CF9h reset, 16550 COM1, debugcon 402h, ACPI PM | `src/dev/*`, `ports.lisp` | in progress |
-| I/O APIC, local APIC, HPET | `src/dev/ioapic`, `src/dev/lapic`, `src/dev/hpet` | in progress |
-| fw_cfg (signature, ID, file directory, e820, boot order, DMA) | `src/dev/fwcfg`, `fwcfg.lisp` | in progress |
-| AHCI + ATAPI, VGA, PS/2, USB HID | the second agent (branch `q35-dev`) | plugs in through the interface below |
+| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, gates, MSRs, CPUID, TSC, SMM | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | runs SeaBIOS; long mode, VM86, task switches and call gates are refused by name |
+| RAM, the BIOS ROM, PAM shadowing, SMRAM, A20, the memory map | `mem.lisp` | done for SeaBIOS |
+| PCI host: CF8h/CFCh and ECAM at B0000000h; MCH 00:00.0, LPC 00:1F.0, SMBus 00:1F.3 | `board.lisp`, `chipset.lisp` | done for SeaBIOS |
+| Legacy devices: 8259 pair, 8254, RTC/CMOS, port 92h, CF9h reset, 16550 COM1, debugcon 402h, APM B2h/B3h, ACPI PM | `src/dev/*`, `legacy.lisp`, `apic.lisp` | done for SeaBIOS |
+| I/O APIC, local APIC, HPET | `src/dev/ioapic`, `src/dev/lapic`, `src/dev/hpet`, `apic.lisp` | written; SeaBIOS uses the PIC |
+| fw_cfg (signature, ID, file directory, e820, boot order, DMA) | `src/dev/fwcfg`, `fwcfg.lisp` | done; no ACPI tables |
+| AHCI + ATAPI, std VGA, i8042 + PS/2 | `sata.lisp`, `stdvga.lisp`, `i8042.lisp`, `show.lisp` (the device agent's) | listed |
+| OVMF (CFI pflash) | | not started: `--ovmf` is refused |
 
 ## Running
 

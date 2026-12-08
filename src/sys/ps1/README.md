@@ -29,7 +29,7 @@ the BIOS is `SYS.PS1.BIOS`, the binary's entry `SYS.PS1.MAIN`.
 | `cdrom.lisp` | the CD-ROM controller: commands, responses, queued interrupts, reads, CD-DA play, XA-ADPCM routing |
 | `card.lisp` | memory cards: the SIO sequences (read, write, get ID), blank cards, their files (`--cards`) |
 | `sio.lisp` | SIO0: the controller and memory card ports, a digital pad on port 1 |
-| `spu.lisp` | the SPU: its 24 voices a bank of src/dev/spu (ADPCM, ADSR, noise, pitch modulation: shared with the PS2's SPU2), SPU RAM and transfers, IRQ9, the capture buffers, reverb, CD audio (CD-DA, XA-ADPCM) mixing, audio out at 48 kHz |
+| `spu.lisp` | the SPU: its 24 voices a bank of src/dev/spu (ADPCM, ADSR, noise, pitch modulation: shared with the PS2's SPU2), SPU RAM and transfers, IRQ9, the capture buffers, reverb, CD audio (CD-DA, XA-ADPCM) mixing, audio out through the audio state at the host's rate |
 | `mdec.lisp` | the MDEC: run-length decoding, IDCT, YUV to RGB, monochrome; DMA0/DMA1 |
 | `bus.lisp` | the memory map: RAM mirrors, scratchpad, I/O ports, the BIOS ROM, bus errors, cache isolation; the CPU's loads, stores and fetches (`mips-bus-*`) |
 | `present.lisp` | showing the display area of VRAM through Vulkan at each vblank; frame hashes |
@@ -89,9 +89,10 @@ the BIOS is `SYS.PS1.BIOS`, the binary's entry `SYS.PS1.MAIN`.
 * **SPU.** Voices, envelopes, noise, pitch modulation, the CD input, the
   capture buffers (CD left/right, voices 1 and 3, with their IRQ: what
   Vib-Ribbon builds its levels from), reverb (at 22050 Hz, without the
-  FIR resampling; silent without ATTR.7), the main volume. Output: 44.1
-  kHz to 48 kHz, 256-frame blocks to the platform (`KIT_AUDIO_OUT` writes
-  them raw).
+  FIR resampling; silent without ATTR.7; dev/spu's network), the main
+  volume. Output: the audio state's (docs/audio.md): the 44.1 kHz mix to
+  the host's ring at `KIT_AUDIO_RATE` by `KIT_AUDIO_RESAMPLE`'s rule, in
+  place (`KIT_AUDIO_OUT` writes it raw; 44100 gives the SPU's own frames).
 * **MDEC.** Colour and monochrome macroblocks by psx-spx's algorithms
   (real IDCT with the scale table), compared with xps1emu's decoder.
 * **GPU.** `src/isa/psxgpu`; GPUSTAT's odd-line and field bits come from the

@@ -1,0 +1,317 @@
+# The audio state
+
+## Index
+
+* [What it is](#what-it-is)
+* [The vocabulary](#the-vocabulary)
+* [Time and events](#time-and-events)
+* [Resampling](#resampling)
+* [The output: the host's ring](#the-output-the-hosts-ring)
+* [Hosts](#hosts)
+  * [Copies and latency](#copies-and-latency)
+  * [The Sound Blaster 16](#the-sound-blaster-16)
+* [A guest's buffer played in place](#a-guests-buffer-played-in-place)
+* [Machines](#machines)
+* [Cross-verification](#cross-verification)
+* [Settings](#settings)
+
+## What it is
+
+The audio counterpart of the abstract graphics state ([gfx.md](gfx.md)).
+A machine's sound hardware or its system's audio library is described by
+what it puts into one audio state (`src/core/audio.lisp`), and each audio
+host lowers that state. Before it, each machine mixed to final PCM itself,
+at a 48 kHz fixed in the interface (`audio-put`, `host-audio-block`), and
+the platform copied the frames three times on their way to SDL.
+
+| Graphics | Audio |
+|---|---|
+| `src/core/gfx.lisp`: the fields a draw sees, canonical enumerations | `src/core/audio.lisp`: voices, buses, effects, streams, the output stage, canonical enumerations |
+| a GPU's commands write the state (`gs`) | a sound chip's registers write its voices (`defaudbank`), a library's ports write streams |
+| hosts: Vulkan, Metal, DX12, Voodoo, SGX, PICA, i915 | hosts: the reference on the CPU, SDL 3's mixer, (designed) the Sound Blaster 16 |
+| the reference rasterizer, the presenter checked against it (`raster.lisp`) | the reference's rules, SDL 3's resampler checked against them (`tests/audio`) |
+| `src/present` | `src/lib/audout.lisp` (the output), the rules in core |
+
+The state is in the core because machines and hosts share it. Every rule
+is integer arithmetic with its rounding named, or single-float arithmetic
+in a stated order: two hosts that run the rules give the same frames,
+bit for bit. A host that lowers a rule to its own (SDL's resampler) is
+checked against the rule within a stated tolerance.
+
+## The vocabulary
+
+Enumerations are canonical (`defaudenum`, codes from 0; `(aud-code kind
+name)` at transpile time).
+
+| Kind | Names | What |
+|---|---|---|
+| `aud-format` | `s16le s16be s8 u8 s32le f32le f32be spu-adpcm xa-adpcm level` | a voice's or a stream's samples. Core decodes the ADPCM kinds (`aud-adpcm-predict`: the four filters of [PSXSPX] "SPU ADPCM Samples", XA's the same). `level`: a value held between events, which the output samples (the Game Boy's channels) |
+| `aud-interp` | `hold nearest linear gauss-spu sinc` | the resampling rules ([Resampling](#resampling)) |
+| `aud-env` | `none linear exponential spu-adsr psg-step` | an envelope segment's law: `aud-env-linear`, `aud-env-exp`; `spu-adsr` is dev/spu's `env-step` ([PSXSPX] "Envelope Operation"), `psg-step` dev/psg's |
+| `aud-pan` | `q15-pair equal-power` | a volume's law: a Q15 gain a side (`aud-q15`), or a pan position through a cosine table baked at transpile time (`aud-pan-gain`) |
+| `aud-clamp` | `sat16 sat32 wrap16 none` | what a bus does past its range |
+| `aud-fx` | `none one-pole biquad delay echo reverb-spu reverb-i3dl2` | effects: `aud-one-pole`, `aud-biquad-step` (direct form I, Q14, [RBJ-EQ]), `aud-delay-step`, `aud-echo-step`; reverb as a network of stages (below) |
+| `aud-ev` | `key-on key-off pitch volume-l volume-r envelope gain` | events ([Time and events](#time-and-events)) |
+
+The arithmetic: `aud-q15` is `(x * g) >> 15`, an arithmetic shift (a
+floor), the chips' multiply; `aud-sat16` saturates; `aud-f32-s16` takes an
+f32 source to s16 as the platform did (x * 32767 in single precision,
+truncated, saturated), so the machines on `audio-put` give the same frames.
+
+Voices. `defaudbank` makes a chip's bank as a structure of arrays: the
+core fields every voice has (`addr`, `repeat` its loop's start, `counter`
+its position with 12 fraction bits, `env` and `envctr`, `phase` off,
+attack, decay, sustain, release, `out`), then the chip's own. The PS SPU's
+bank (`src/dev/spu`) is one, of format `spu-adpcm`, interpolation
+`gauss-spu`, envelope `spu-adsr`.
+
+Reverb is a network of stages over a work memory the chip owns (its reads
+and writes masked as its hardware masks them): `aud-rv-refl` (a
+reflection), `aud-rv-apf-in` and `aud-rv-apf-out` (an all-pass stage, its
+output reading its delayed sample again after its write). The PS SPU's
+network ([PSXSPX] "SPU Reverb Formula") is dev/spu's `spu-reverb-net`: the
+chip names its registers by [PSXSPX]'s names and gives its work area's
+accessors, so the PS2's SPU2 can make the same network. I3DL2's listener
+reverb ([I3DL2], the Xbox's DirectSound, OpenAL's EFX) has its parameters
+described (`aud-i3dl2`) and no network yet: a machine that asks for one is
+refused with the name `aud-i3dl2-refused`, not given a wrong reverb.
+
+## Time and events
+
+The state has one clock, the voice clock: the machine's mix rate (the
+PS1's 44100 Hz, a sample every 768 CPU cycles). Its sample S at the
+machine's time T (cycles of a clock of HZ) is `floor(T * rate / HZ)`
+(`aud-clock-sample`). An event is stamped with the sample it takes effect
+at and applies before that sample is made (`aud-ev-post`, `aud-ev-due`: a
+queue of 64 in stamp order; one stamped before the last, or past 64, is
+refused and counted).
+
+A machine whose sound reads back what it played renders in step with its
+own clock, on its thread: the PS1's SPU (ENVX, ENDX, the capture buffers,
+the reverb's writes into its RAM, the IRQ address) catches up to the CPU's
+time at each register access, in batches of 32 samples, as before. Such a
+state lowers only on the reference host; what comes after it (the output
+stage, the streams) lowers elsewhere. A state nobody reads back (a
+library's ports: cellAudio, audren, sceAudioOut) can be lowered whole.
+
+## Resampling
+
+The last stage takes a stream from the state's rate IN to the host's OUT
+(`aud-rs-feed`; the struct `aud-rs`). Output frame k sits at input
+position k * IN / OUT. At equal rates every rule is the identity. The
+state starts with silence before its first frame. Each side is its own
+channel with the same rule.
+
+* **hold**: the accumulator rule. Each input frame adds OUT to a sum;
+  while the sum reaches IN, IN is taken off and the input frame goes out.
+  No look-ahead. This is the rule the PS1 and the Game Boy had before the
+  audio state, and the one a held level (the Game Boy's channels, sampled
+  at the output's instants over the dot clock: `aud-rs-hold-ticks`) needs.
+* The others keep a history of 8 frames (x_n the newest) and POS, the next
+  output's place after frame n-1 in 1/OUT of a frame: while POS < OUT an
+  output is made, then POS += IN; after the frame, POS -= OUT.
+  * **nearest**: x_n when 2 POS >= OUT, else x_(n-1). One frame late.
+  * **linear**: x_(n-1) + floor((x_n - x_(n-1)) * POS / OUT). One frame late.
+  * **gauss-spu**: the PS SPU's 4-point Gaussian ([PSXSPX] "4-Point
+    Gaussian Interpolation", `aud-gauss4`: each of the four products
+    floored / 32768, then summed) of x_(n-3)..x_n at the phase
+    floor(256 POS / OUT). Two frames late. Its table sums to about 32640:
+    a constant comes out 0.4% low, as on the SPU.
+  * **sinc**: 8 taps of phase floor(256 POS / OUT) over x_(n-7)..x_n,
+    summed in 64 bits, floored / 32768. The taps are a Blackman-windowed
+    sinc ([SMITH-DSP]) centred between taps 3 and 4, each phase scaled to
+    sum to 32768 exactly (the rounding's rest on its largest tap), baked
+    at transpile time. Its cut-off is the input's Nyquist: it is for
+    upsampling, and a host that downsamples with it aliases. Four frames
+    late.
+  * linear, gauss-spu and sinc saturate to 16 bits.
+
+The delays are whole input frames; a host that lowers the stage to a
+resampler of its own (SDL's, no delay) is compared after the same delay.
+
+## The output: the host's ring
+
+`src/lib/audout.lisp`. The host chooses the output: its rate, its ring of
+stereo s16le frames and the ring's period. The mixer writes each frame
+straight into the ring where the host plays it from.
+
+| Host function | What |
+|---|---|
+| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for |
+| `host-audio-open ea rate` | the mixer offers a ring at guest EA and says its own rate (0: none) -> the guest address of the ring it must write: EA, or the host's own buffer mapped into the guest's space; 0: no output (the audio off) |
+| `host-audio-commit ea frames end` | a period is written: from now it is the host's -> the frames the host has given back (played or dropped), in all |
+| `host-audio-played` | -> the same, asked again |
+
+Ownership: the period being filled is the mixer's; a committed one is the
+host's until the frames it gave back pass it. The mixer starts a period
+only where the host gave it back. Else the ring is full (the machine ran
+ahead of the device), and that period's frames are dropped, counted and
+said once (`audio: the ring was full`). So the mixer runs at most the
+ring's frames ahead of the device.
+
+`audio-put` (one 48 kHz stereo f32 frame) is the simplest stream over the
+ring, for the machines not converted: its frames to s16 by `aud-f32-s16`,
+then to the ring's rate by the host's rule. At 48 kHz their files are the
+same as before. `host-audio-block` and `host-audio-period` stay for the
+machines that give f32 blocks of their own (the PS3's ports, the PS2, the
+N64, ...).
+
+## Hosts
+
+* **The reference** (the default, `KIT_AUDIO_MIX=ref`): the rules above,
+  run by the mixer on the machine's thread, into the ring at
+  `KIT_AUDIO_RATE`. The unix resolute writes each period from the ring to
+  `KIT_AUDIO_OUT`, or hands it to SDL 3 by reference
+  (`SDL_PutAudioStreamDataNoCopy`, [SDL3AUDIO]): SDL gives it back through
+  its callback when the device has taken it. In the ctil evaluator (the
+  tests) the reference host hashes each period (`*ref-aout-hash*`).
+  The per-sample loops are written as loops over voices and frames
+  (`dotimes`, `aud-rs-feed`), in the subset ctil plans; planning them onto
+  the host's SIMD lanes and threads is the work the software rasterizer's
+  branch (`swgpu`) does for graphics, not done here.
+* **SDL 3's mixer** (`KIT_AUDIO_MIX=os`): the ring is at the machine's own
+  rate (`host-audio-open`'s RATE: the PS1's 44100, `audio-put`'s 48000), so
+  the reference does not resample, and SDL's stream converts it to the
+  device's format and rate, its resampler in place of the rule. With
+  `KIT_AUDIO_OUT`, an SDL stream with no device converts it to
+  `KIT_AUDIO_RATE` into the file (the cross-verification's second host). A
+  machine with no rate of its own (the Game Boy's held level) is sampled
+  at `KIT_AUDIO_RATE` by the reference in both modes. Why the OS mixer and
+  not a GPU-compute mix: the voices that matter most (the PS SPU's) are
+  read back by the machine sample by sample, so no host but the reference
+  can render them; what a host can take is the output stage and open-loop
+  streams, and an OS stream does both with no device memory to manage, on
+  every platform SDL runs on. A GPU mix would add a round trip for a
+  stage that is a few operations a frame.
+* **The Sound Blaster 16** (designed, not built): below.
+* win32 writes the ring to `KIT_AUDIO_OUT` (no device); dos has no output
+  yet (`host-audio-open` answers 0).
+
+### Copies and latency
+
+A copy is a pass that moves samples without making them. The mixer's
+write into the ring makes them, so it is not counted; the device's DMA is
+the hardware's.
+
+| Path | Copies, machine to speaker | Latency (frames, at most) |
+|---|---|---|
+| before: `audio-put` / `host-audio-block` to SDL | 4: the f32 staging block, the f32 mix, the s16 block, SDL's queue (then SDL's pass into the device buffer) | SDL's queue, up to 200 ms (9600 at 48 kHz), plus the device's buffer |
+| reference, `KIT_AUDIO_OUT` | 0 (`fwrite` from the ring) | none: a period is written when it ends |
+| reference, SDL 3 | 0 of ours; SDL's one pass from the ring into the device's buffer (its conversion, which a device owned by SDL needs) | the ring: `KIT_AUDIO_PERIOD` x `KIT_AUDIO_PERIODS` (2048, 42.7 ms at 48 kHz, by default), plus the device's buffer |
+| SDL 3's mixer (`os`) | the same: SDL resamples in its one pass | the same, at the machine's rate (2048 at 44.1 kHz: 46.4 ms) |
+| win32, `KIT_AUDIO_OUT` | 1 (through `host_mem_read8`: the resolute has no pointer into guest memory) | none |
+| Sound Blaster 16 (designed) | 0: the mixer writes the DMA buffer | two halves: 2 x the period (with 2 x 256 at 22050 Hz, 23 ms) |
+
+### The Sound Blaster 16
+
+The host interface fits a card driven by DMA with no change to the
+state. A DOS resolute ([SB16HW], *unverified*):
+
+* `host-audio-info`: the ring is the DMA buffer, two halves (1: 2 x the
+  half, 2: the half); the rate the card plays (the DSP's 41h output rate,
+  5000 to 44100 Hz). The card plays 16-bit signed stereo; an 8-bit card
+  would need the ring's format to be a host choice too (not yet: the ring
+  is s16le).
+* `host-audio-open`: the buffer in conventional memory below 16 MiB that
+  does not cross a 64 KiB boundary (the 8237's page; channel 5 counts
+  words, so 128 KiB pages for 16-bit DMA), mapped into the guest's space
+  by the loader's `X_MAPPHYS` at an address in a region the guest has not
+  (docs/design.md, "The PS3 on a 32-bit host"); the DMA channel (5 for
+  16-bit, 1 for 8-bit) programmed in auto-initialise mode over the whole
+  buffer, then the DSP's 41h rate, B6h (16-bit, auto-initialised, FIFO on)
+  with mode 30h (stereo, signed) and the half's length - 1. It answers the
+  mapped address: the mixer writes the DMA buffer itself.
+* The IRQ at each half's end (the mixer register 82h says which DMA width;
+  2xFh acknowledges 16-bit) adds the half to the frames played.
+* `host-audio-commit`: nothing to move; it answers the frames played. The
+  mixer then never writes the half the card is reading: it starts a
+  period only where the IRQ gave it back. When the machine runs ahead it
+  waits there or drops (a choice for the resolute: waiting paces the
+  machine by the card).
+
+## A guest's buffer played in place
+
+Where a machine's PCM is already in guest memory in a format the host
+takes (the N64's AI: s16 big-endian stereo at the AI's rate; the PS3's
+cellAudio ports), the host can play it from there with no copy
+(`SDL_PutAudioStreamDataNoCopy` with SDL's format `SDL_AUDIO_S16BE`, the
+rate the AI's). The conditions:
+
+* the format is one the host's device or stream takes (width, order,
+  channels, rate), and the frames are whole frames (4-byte aligned for
+  stereo s16);
+* the host gives the buffer back before the guest may write it again. The
+  machine says when that is (the N64's AI: when the next buffer starts and
+  its interrupt is raised; cellAudio: the port's read index passing the
+  block), so the host's queue must be shorter than the machine's own
+  buffering. A host that holds it longer (SDL's queue plus the device's
+  buffer, against the AI's two buffers) cannot, and the stream goes
+  through the ring: one pass, which is its conversion to the ring's rate;
+* no effect of the state applies to it after the stream (else the ring's
+  pass makes it).
+
+Not built yet: the interface is a stream's open with its format and rate,
+and its put with a guest address and frames, and the machine's release
+point as the time the host must give it back by.
+
+## Machines
+
+On the audio state:
+
+* **The PS1** (`src/sys/ps1/spu.lisp`, `src/dev/spu`): the voices as a
+  `defaudbank` with core's ADPCM, Gaussian table and dev/spu's ADSR law;
+  the reverb as `spu-reverb-net`; the mix at 44.1 kHz to the ring by the
+  host's rule. Bit for bit: Vib-Ribbon's 3000 frames give the same samples
+  as before, the old step from s16 to the file (f32 x 32767, truncated)
+  aside, which lost a value in two (`gamerun_ps1_audio_*`, `ps1_reverb`).
+* **The Game Boy** (`src/sys/gb/apu.lisp`, `src/dev/psg`): the channels
+  as a held level sampled by HOLD over the dot clock at the ring's rate,
+  level x 8 into the ring. The stream is the same as before, its step to
+  s16 aside (`gb_audio`).
+* The machines on `audio-put`, as its stream: the NES, the Mega Drive,
+  Horizon's audout and audren (the Switch).
+
+Not yet, and what each needs:
+
+| Machine | Today | What it needs |
+|---|---|---|
+| GBA (`sys/gba/apu.lisp`) | its own 48 kHz blocks: the PSG channels and the two DMA FIFOs | the PSG as the Game Boy's held level; the FIFOs as `s8` streams at their timers' rates |
+| NES (`sys/nes/apu.lisp`) | `audio-put` | its channels as a held level over the CPU clock (as the Game Boy), its non-linear mixer as a rule |
+| Mega Drive (`sys/md/ym.lisp`) | `audio-put` | the YM2612's operators as voices (an FM law in core), the PSG as a held level |
+| Atari 2600 (`sys/a2600/audio.lisp`) | f32 blocks | the TIA's two channels as a held level |
+| PS2 (`sys/ps2/spu2io.lisp`, `dev/spu2`) | f32 blocks | the two cores' banks are dev/spu's already: the mix and its reverb as the PS1's (`spu-reverb-net` on the SPU2's registers) |
+| N64 (`sys/n64/ai.lisp`) | f32 blocks, linear to 48 kHz | the AI as an `s16be` stream at its DAC rate, played in place where the host allows |
+| DS (`sys/nds/spu.lisp`) | f32 blocks | 16 voices (PCM8, PCM16, IMA-ADPCM: a core format to add, PSG) with their capture units: read back, so the reference |
+| 3DS (`sys/ctr/audio`) | f32 blocks | the DSP's voices (its firmware's mixer) as voices, its effects as the state's |
+| PS3 (`sys/ps3/lv2/audio.lisp`) | ports as f32 blocks, mixed by the platform | each port an f32 stream: open-loop, so the OS mixer can take it whole |
+| PS4, PS5 (`sys/orbis`) | sceAudioOut ports | as the PS3's |
+| Vita (`sys/vita/hle/audio.lisp`) | f32 blocks | sceAudioOut ports as streams |
+| Switch (`sys/horizon`) | `audio-put` | audren's voices (ADPCM, PCM, its biquads, its reverb and I3DL2 reverb) as the state's voices and effects; open-loop, so lowerable whole |
+| Xbox (`sys/xbox`) | the APU not described | the APU's voice processor as voices, its global processor's I3DL2 reverb: needs the I3DL2 network |
+| GameCube (`sys/gc`) | the AI's counter, no sound | the DSP's AX voices, the AI's streaming input |
+
+## Cross-verification
+
+* `core_audio`: each rule against values worked by hand from its
+  definition.
+* `audio_xvgen` (golden: each stream's FNV-1a) and `audio_xverify_*`: a
+  signal of our own through each rule and through SDL 3's
+  `SDL_AudioStream` (`tests/audio/xverify.c`, no device), compared after
+  the rule's delay. Measured: SINC agrees with SDL to 61.2 dB (largest
+  difference 20 of 32768) at 48 and 32 kHz, the floor 55 dB; LINEAR 32.1
+  dB (floor 30), GAUSS-SPU 27.4 (25), NEAREST 18.8 (16), HOLD 14.0 (12):
+  those floors are the rules' own error. At equal rates SDL gives the
+  frames unchanged, as every rule does (`audio_xverify_identity`, exact).
+* `gamerun_ps1_audio_{48k,44k,sinc}` (Vib-Ribbon, with the disc): the
+  stream's SHA-256 at 48 kHz by HOLD, at 44.1 kHz (the SPU's own frames)
+  and at 48 kHz by SINC. On the same run, `KIT_AUDIO_MIX=os` gives the
+  frames of SDL converting the 44.1 kHz file at once, exactly, and they
+  agree with the reference's SINC to 62.1 dB (largest difference 64).
+* Never a game's sound in the tree: only hashes and counts
+  ([tests.md](tests.md), "Game content").
+
+## Settings
+
+`KIT_AUDIO_RATE`, `KIT_AUDIO_PERIOD`, `KIT_AUDIO_PERIODS`,
+`KIT_AUDIO_RESAMPLE`, `KIT_AUDIO_MIX`, with `KIT_AUDIO_OUT` and
+`KIT_AUDIO`: [run.md](run.md), "Settings".

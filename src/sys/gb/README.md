@@ -24,7 +24,7 @@ one (`--boot-rom`). hle, mle and lle are therefore the same machine.
 | `serial.lisp` | SB, SC, the internal clock, no partner on the cable; the bytes sent (`--serial`) |
 | `dma.lisp` | the OAM DMA and the bus it holds |
 | `ppu.lisp` | the modes and their lengths, LY and LYC, the STAT interrupt, a line's pixels |
-| `apu.lisp` | NR10-NR52 and the wave RAM over `src/dev/psg`'s four channels, the DIV-APU steps, the mixer, 48 kHz out |
+| `apu.lisp` | NR10-NR52 and the wave RAM over `src/dev/psg`'s four channels, the DIV-APU steps, the mixer, out as the audio state's held level at the host's rate |
 | `mem.lisp` | the memory map, the I/O registers, an M-cycle of every device |
 | `present.lisp` | the screen's hash (`--frame-hash`) and its hand-off to the presenter |
 | `boot.lisp` | power on, and the state the boot ROM leaves at $0100 |

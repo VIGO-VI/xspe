@@ -12,6 +12,7 @@ uses it and adds what is its own.
 | `picture.lisp` | `define-picture-hash` (a picture's FNV-1a hash from its size and pixels: what `--frame-hash` prints) `define-picture-show` (the picture through the presenter) and `picture-frame-end` (at a frame's end: shown one in N, its hash said every N) |
 | `gstruct.lisp` | `define-guest-struct`, `guest-ref`, `guest-set`, `guest-offset`, `guest-sizeof`: layouts in guest memory, by name, expanded to plain accesses |
 | `hosts.lisp` | the `defhost`s of host files read into guest memory, the command line, text output; in-memory references (`ref-host-file-put`); `arg-file-load`, a file a command-line argument names, its size held to limits and read whole |
+| `audout.lisp` | the audio state's output ([docs/audio.md](../../docs/audio.md)): the host's ring of s16le frames written in place, its periods committed and given back (`host-audio-info`, `-open`, `-commit`, `-played`); `audio-put`, one 48 kHz f32 stream over it |
 | `sha1.lisp` | SHA-1 (FIPS 180-4), compile time |
 | `sha256.lisp` | SHA-256 (FIPS 180-4) at run time: a block into a state the caller holds (Tegra's SE), or a whole message |
 | `aes.lisp` | AES-128/256, CBC / CTR / ECB in place over guest memory; XTS-AES-128 of two keys, the tweak little-endian ([IEEE1619]) or big-endian (the Switch's) |

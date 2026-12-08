@@ -44,6 +44,7 @@ executables when they load. See [meta.md](meta.md).
 | x86-64 source | Scraped from the Intel SDM (Vol. 2) and transliterated to Lisp at build time. The generated Lisp is committed. |
 | Costs | One cost model per host ISA, chosen at build time (`XSPE_COST_CPU`, `XSPE_COST_GPU`; `auto`: the building CPU's and GPU's, else the generic models, the median of what ucas measured), generated from ucas and committed. See [cost.md](cost.md). |
 | GPU | RSX through Vulkan. SPU programs also become SPIR-V compute work. |
+| Audio | One abstract audio state (`src/core/audio.lisp`, [audio.md](audio.md)), as the graphics state is one: voices, buses, effects and streams that machines write, and the output stage, each rule exact (integer arithmetic, its rounding named) so two hosts give the same frames. The host chooses the output's rate, ring and period (`KIT_AUDIO_RATE`); the mixer writes the host's ring in place (`src/lib/audout.lisp`), with no copy of ours to a file or to SDL 3. Hosts: the reference on the CPU, SDL 3's streams (`KIT_AUDIO_MIX=os`); a Sound Blaster 16 fits the interface (designed). A sound chip the machine reads back (the PS SPU) renders in step with the machine, on the reference. |
 | Firmware | Entirely HLE. No PUP is needed. |
 | Platform | The Lisp calls only abstract host interfaces (`defhost`). A resolute (a C99 directory in `tools/ctil/resolute/`) implements them. [ctil.md](ctil.md), "Resolutes", lists them: `unix` (FreeBSD and Linux), `win32`, `dos`, `vulkan`, `metal`, `dx12`, `sdl3` and the others. Every C name the generated code shares with them starts with a configurable prefix (`ctil --prefix`, `XSPE_PREFIX`, default `kit`). |
 | Build-specific | A build is made for the system that builds it: Vulkan limits from that GPU (`XSPE_VK_LIMITS=device`, or the spec's minimums with `spec`), `-march=native -mtune=native` for every C target (`XSPE_NATIVE_CFLAGS`), cost models chosen at build time. Each is a constant of the generated code, so builds made elsewhere (CI) are of limited use. See below. |
@@ -272,8 +273,9 @@ not yet drawn. Other DOS presets (an i486, SSE) build and are not tested.
 ## Layout
 
 ```
-src/core          the shared vocabulary: types, bits, floats, vectors, memory, ISAs, gfx, costs, host
-src/lib           file formats any machine may use: ELF, ISO 9660, AES, inflate, SHA-1, guest structs
+src/core          the shared vocabulary: types, bits, floats, vectors, memory, ISAs, gfx, audio, costs, host
+src/lib           file formats any machine may use: ELF, ISO 9660, AES, inflate, SHA-1, guest structs; the audio
+                  state's output (audout.lisp)
 src/isa/ppc       PowerPC (64-bit + VMX) and its CPU models (model/cell.lisp)
 src/isa/spu       the SPU and MFC
 src/isa/rsx       the RSX (GPU): methods on the abstract graphics state, the FIFO
@@ -371,7 +373,7 @@ src/sys/<other>   25 skeletons (3DO to Q35): a README each, future planning work
 src/dev/rcnt      root counters described once, a bank the PS1 and the PS2's IOP each make (their
                   XSPE_MACHINE_BASE); the clocks, events and lines stay the machine's
 src/dev/spu       the voices of the PlayStation sound chips described once (ADPCM, interpolation, ADSR,
-                  pitch, noise), a bank of 24 the PS1's SPU makes and each core of the PS2's SPU2; the
+                  pitch, noise, the reverb's network), a bank of 24 the PS1's SPU makes and each core of the PS2's SPU2; the
                   registers, the RAM and the mix stay the chip's. Its files are XSPE_DEV_SPU: XSPE_SPU
                   is the Cell's SPU (src/isa/spu)
 src/dev/psg       the Game Boy's four sound channels described once (squares, sweep, wave, noise, lengths,

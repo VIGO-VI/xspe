@@ -155,8 +155,9 @@ if(XSPE_BUILD_XCC)
     # a C bitcode program ahead of time (tools/cbcaot), with xcc's images
     add_subdirectory(tools/cbcaot)
 endif()
-# the devicetree tools (tools/fdt): xdtc, xfdtdump, xfdtget and xfdtput, from src/lib/fdt
-option(XSPE_BUILD_FDT "build tools/fdt, the devicetree tools lowered from src/lib/fdt" ON)
+# the devicetree tools (tools/fdt): xdtc, xfdtdump, xfdtget and xfdtput, from src/lib/fdt: not built by default
+# (src/lib/fdt itself is there for the machines either way)
+option(XSPE_BUILD_FDT "build tools/fdt, the devicetree tools lowered from src/lib/fdt" OFF)
 if(XSPE_BUILD_FDT)
     add_subdirectory(tools/fdt)
 endif()

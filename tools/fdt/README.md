@@ -9,10 +9,12 @@ dtc 1.7.1's `dtc`, `fdtdump`, `fdtget` and `fdtput` do ([DTC171],
 programs' answers where they are installed (`ctest -R fdt`,
 [tests/lib/fdt](../../tests/lib/fdt/tests.cmake)).
 
-Built with the tree (`-DXSPE_BUILD_FDT=ON`, the default, unix only), in
-`build/tools/fdt`:
+Not built by default: `-DXSPE_BUILD_FDT=ON` (unix only) builds them, in
+`build/tools/fdt`, and registers their tests. The library of
+`src/lib/fdt` is there for the machines either way.
 
 ```
+cmake -S . -B build -DXSPE_BUILD_FDT=ON
 cmake --build build --target xdtc xfdtdump xfdtget xfdtput
 ```
 

@@ -185,10 +185,48 @@ int CTIL_N(sdl3_surface)(VkInstance instance, VkSurfaceKHR *surface)
 static SDL_Gamepad *gamepad;
 static int input_ready;
 
+/* the window's key events, for sdl3_key: oldest first */
+static uint32_t keys_queued[256];
+static unsigned keys_at, keys_n;
+
+/* SDL's modifiers as the HID boot report's byte: left Ctrl, Shift, Alt, GUI, then the right ones */
+static uint32_t hid_mods(SDL_Keymod m)
+{
+	return (m & SDL_KMOD_LCTRL ? 0x01u : 0) | (m & SDL_KMOD_LSHIFT ? 0x02u : 0) | (m & SDL_KMOD_LALT ? 0x04u : 0) |
+	       (m & SDL_KMOD_LGUI ? 0x08u : 0) | (m & SDL_KMOD_RCTRL ? 0x10u : 0) | (m & SDL_KMOD_RSHIFT ? 0x20u : 0) |
+	       (m & SDL_KMOD_RALT ? 0x40u : 0) | (m & SDL_KMOD_RGUI ? 0x80u : 0);
+}
+
+static void key_event(const SDL_KeyboardEvent *k)
+{
+	/* an SDL scancode is the key's USB HID usage (page 7); those past the keyboard page's E7h are not keys */
+	if (k->scancode == SDL_SCANCODE_UNKNOWN || (unsigned)k->scancode > 0xE7 || keys_n == 256)
+		return;
+	keys_queued[(keys_at + keys_n++) & 255] = (uint32_t)k->scancode | (k->down ? 1u << 16 : 0) | hid_mods(k->mod) << 24;
+}
+
+int CTIL_N(sdl3_key)(uint32_t *event)
+{
+	if (!window)
+		return -1;
+	if (!keys_n) {
+		SDL_PumpEvents();
+		CTIL_N(sdl3_poll)();
+	}
+	if (!keys_n)
+		return -1;
+	*event = keys_queued[keys_at];
+	keys_at = (keys_at + 1) & 255;
+	keys_n--;
+	return 0;
+}
+
 static void handle(const SDL_Event *e)
 {
 	if (e->type == SDL_EVENT_QUIT || e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
 		quit = 1;
+	else if ((e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) && window)
+		key_event(&e->key);
 	else if (e->type == SDL_EVENT_GAMEPAD_ADDED && !gamepad)
 		gamepad = SDL_OpenGamepad(e->gdevice.which);
 	else if (e->type == SDL_EVENT_GAMEPAD_REMOVED && gamepad &&

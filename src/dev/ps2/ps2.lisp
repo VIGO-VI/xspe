@@ -1,4 +1,4 @@
-;;;; ps2.lisp - an i8042 keyboard controller, its PS/2 keyboard and mouse, fed from the host's pad and pointer.
+;;;; ps2.lisp - an i8042 keyboard controller, its PS/2 keyboard and mouse, fed from the host's keys and pointer.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The PC's 8042 as [QEMU-PC] models it (hw/input/pckbd.c with its
@@ -25,44 +25,52 @@
 ;;;;   AAh). Replies go before key data waiting and a new command drops
 ;;;;   replies not yet read (QEMU's command queue); 16 bytes at most.
 ;;;;   Keys while scanning is disabled are dropped.
-;;;; - The keys (I8042-KEY): a key is its set-2 make code, bit 8 the E0h
-;;;;   prefix; it is sent in set 2 (break F0h) or, with KCC, in set 1 (the
-;;;;   make code with bit 7 for the break), for the keys listed below (their
-;;;;   set-1 codes are QEMU's translate_table's). Set 3 and other keys are
-;;;;   refused, said once.
+;;;; - The keys (KBC-HID): a key is its USB HID usage (page 7, as src/lib's
+;;;;   host-key-event gives it), made the keyboard's codes as QEMU's ps2.c
+;;;;   makes them: set 2 (break F0h) or set 1 (bit 7 the break), from
+;;;;   keycodemapdb's columns ([KEYCODEMAPDB], the table QEMU builds its own
+;;;;   from), Pause and Print Screen their sequences by the modifiers held,
+;;;;   Hangul and Hanja no break; each byte through the controller's
+;;;;   translation to set 1 while KCC is set (QEMU's translate_table, F0h
+;;;;   the next byte's bit 7). Set 3 and keys with no code are refused, said
+;;;;   once. KBC-KEY-ROOM says whether a key's bytes fit the queue, so that a
+;;;;   machine takes host events only then.
 ;;;; - The mouse: E6h, E7h, E8h, E9h (ACK, status, resolution, rate),
 ;;;;   EAh, EBh (a packet), ECh, EEh (wrap: bytes echoed), F0h, F2h (the
 ;;;;   ID: 0, 3 after rates 200 100 80, 4 after 200 200 80), F3h, F4h,
 ;;;;   F5h, F6h, FFh (FAh AAh ID); packets of 3 bytes (4 for IDs 3 and 4)
 ;;;;   while it is enabled in stream mode, movement clamped to -127..127
 ;;;;   (I8042-MOUSE).
-;;;; - The host (I8042-PAD): the pad's buttons as keys (cross Enter,
-;;;;   circle Esc, square Space, triangle Tab, the D-pad the arrows,
-;;;;   select Backspace, start F1, L1 PgUp, R1 PgDn, L2 Ctrl, R2 Shift),
-;;;;   and the pointer (src/lib's host-pointer: touched is the left
-;;;;   button) as the mouse's movement over a screen the machine names.
+;;;; - The host's pointer (KBC-PAD; src/lib's host-pointer: touched is the
+;;;;   left button) as the mouse's movement over a screen the machine names;
+;;;;   and, a cheap extra for a host with a pad and no keyboard, the pad's
+;;;;   buttons as keys (cross Enter, circle Esc, square Space, triangle Tab,
+;;;;   the D-pad the arrows, select Backspace, start F1, L1 PgUp, R1 PgDn,
+;;;;   L2 Ctrl, R2 Shift).
 
 (in-package :dev.ps2)
 
-;;; keys: the set-2 make code, bit 8 for the E0h prefix
-(defconstant +key-esc+ #x76)
-(defconstant +key-enter+ #x5A)
-(defconstant +key-tab+ #x0D)
-(defconstant +key-space+ #x29)
-(defconstant +key-backspace+ #x66)
-(defconstant +key-up+ #x175)
-(defconstant +key-down+ #x172)
-(defconstant +key-left+ #x16B)
-(defconstant +key-right+ #x174)
-(defconstant +key-lctrl+ #x14)
-(defconstant +key-lalt+ #x11)
-(defconstant +key-lshift+ #x12)
-(defconstant +key-f1+ #x05)
-(defconstant +key-f2+ #x06)
-(defconstant +key-y+ #x35)
-(defconstant +key-n+ #x31)
-(defconstant +key-pgup+ #x17D)
-(defconstant +key-pgdn+ #x17A)
+;;; keys: their USB HID usages ([HID-UT] page 7), as host-key-event gives them
+(defconstant +key-esc+ #x29)
+(defconstant +key-enter+ #x28)
+(defconstant +key-tab+ #x2B)
+(defconstant +key-space+ #x2C)
+(defconstant +key-backspace+ #x2A)
+(defconstant +key-up+ #x52)
+(defconstant +key-down+ #x51)
+(defconstant +key-left+ #x50)
+(defconstant +key-right+ #x4F)
+(defconstant +key-lctrl+ #xE0)
+(defconstant +key-lalt+ #xE2)
+(defconstant +key-lshift+ #xE1)
+(defconstant +key-f1+ #x3A)
+(defconstant +key-f2+ #x3B)
+(defconstant +key-y+ #x1C)
+(defconstant +key-n+ #x11)
+(defconstant +key-pgup+ #x4B)
+(defconstant +key-pgdn+ #x4E)
+(defconstant +key-pause+ #x48)
+(defconstant +key-print+ #x46)
 
 ;;; the status and command byte's bits ([QEMU-PC] pckbd.c)
 (defconstant +st-obf+ #x01)
@@ -107,6 +115,8 @@
   (kset 2 :type u32)
   (kled 0 :type u32)
   (keys-sent 0 :type u64)
+  (kmods 0 :type u32)                     ; the modifiers held (QEMU's: 1 Ctrl, 2 Shift, 4 Alt, the right ones << 3)
+  (khigh 0 :type u32)                     ; translating: an F0h was sent, the next byte takes bit 7
   (pad 0 :type u32)                       ; the pad's buttons last seen
   ;; the mouse
   (mr 0 :type u32) (mn 0 :type u32)
@@ -285,32 +295,140 @@
            (t (kq-reply c 1 #xFE 0 0))))))
   nil)
 
-(defun set1-code (key)
-  "the set-1 make code of KEY (a set-2 code, bit 8 E0h), 0 for a key not listed ([QEMU-PC] translate_table)"
-  (declare (type u32 key))
-  (case (logand key #xFF)
-    (#x76 1) (#x5A #x1C) (#x0D #x0F) (#x29 #x39) (#x66 #x0E) (#x75 #x48) (#x72 #x50) (#x6B #x4B) (#x74 #x4D)
-    (#x14 #x1D) (#x11 #x38) (#x12 #x2A) (#x05 #x3B) (#x06 #x3C) (#x35 #x15) (#x31 #x31) (#x7D #x49) (#x7A #x51)
-    (t 0)))
+;;; the keys' codes: each HID usage's (0 to E7h) set-2 and set-1 make code, bit 8 the E0h prefix, 0 none. Made from
+;;; [KEYCODEMAPDB] data/keymaps.csv's columns "USB Keycodes", "AT set2 keycode" and "AT set1 keycode" (the first row
+;;; of each usage); Pause and Print Screen are sequences (KBC-HID)
+(declaim (type (simple-array u32 (232)) *hid-set2* *hid-set1*) (type (simple-array u8 (128)) *xlate*))
+(defparameter *hid-set2* (make-array 232 :element-type 'u32 :initial-contents
+  '(#x000 #x000 #x000 #x000 #x01C #x032 #x021 #x023 #x024 #x02B #x034 #x033
+    #x043 #x03B #x042 #x04B #x03A #x031 #x044 #x04D #x015 #x02D #x01B #x02C
+    #x03C #x02A #x01D #x022 #x035 #x01A #x016 #x01E #x026 #x025 #x02E #x036
+    #x03D #x03E #x046 #x045 #x05A #x076 #x066 #x00D #x029 #x04E #x055 #x054
+    #x05B #x05D #x05D #x04C #x052 #x00E #x041 #x049 #x04A #x058 #x005 #x006
+    #x004 #x00C #x003 #x00B #x083 #x00A #x001 #x009 #x078 #x007 #x07F #x07E
+    #x177 #x170 #x16C #x17D #x171 #x169 #x17A #x174 #x16B #x172 #x175 #x077
+    #x14A #x07C #x07B #x079 #x15A #x069 #x072 #x07A #x06B #x073 #x074 #x06C
+    #x075 #x07D #x070 #x071 #x061 #x12F #x137 #x00F #x02F #x037 #x03F #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x128 #x000 #x000 #x000 #x000 #x000 #x000 #x123 #x132 #x121 #x000 #x000
+    #x000 #x06D #x000 #x051 #x013 #x06A #x064 #x067 #x027 #x000 #x000 #x000
+    #x000 #x000 #x063 #x062 #x05F #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x014 #x012 #x011 #x11F
+    #x114 #x059 #x111 #x127)))
+(defparameter *hid-set1* (make-array 232 :element-type 'u32 :initial-contents
+  '(#x000 #x000 #x000 #x000 #x01E #x030 #x02E #x020 #x012 #x021 #x022 #x023
+    #x017 #x024 #x025 #x026 #x032 #x031 #x018 #x019 #x010 #x013 #x01F #x014
+    #x016 #x02F #x011 #x02D #x015 #x02C #x002 #x003 #x004 #x005 #x006 #x007
+    #x008 #x009 #x00A #x00B #x01C #x001 #x00E #x00F #x039 #x00C #x00D #x01A
+    #x01B #x02B #x02B #x027 #x028 #x029 #x033 #x034 #x035 #x03A #x03B #x03C
+    #x03D #x03E #x03F #x040 #x041 #x042 #x043 #x044 #x057 #x058 #x054 #x046
+    #x146 #x152 #x147 #x149 #x153 #x14F #x151 #x14D #x14B #x150 #x148 #x045
+    #x135 #x037 #x04A #x04E #x11C #x04F #x050 #x051 #x04B #x04C #x04D #x047
+    #x048 #x049 #x052 #x053 #x056 #x15D #x15E #x059 #x05D #x05E #x05F #x055
+    #x103 #x177 #x104 #x05A #x074 #x179 #x06D #x06F #x064 #x175 #x11E #x10C
+    #x168 #x105 #x107 #x13C #x178 #x065 #x141 #x120 #x130 #x12E #x000 #x000
+    #x000 #x07E #x000 #x073 #x070 #x07D #x079 #x07B #x05C #x000 #x000 #x000
+    #x072 #x071 #x078 #x077 #x076 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x176 #x17B #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
+    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x01D #x02A #x038 #x15B
+    #x11D #x036 #x138 #x15C)))
+;;; [QEMU-PC] ps2.c translate_table's first half: a set-2 byte's set-1 one (the second half is the byte, but 83h 41h
+;;; and 84h 54h)
+(defparameter *xlate* (make-array 128 :element-type 'u8 :initial-contents
+  '(#xFF #x43 #x41 #x3F #x3D #x3B #x3C #x58 #x64 #x44 #x42 #x40 #x3E #x0F #x29 #x59
+    #x65 #x38 #x2A #x70 #x1D #x10 #x02 #x5A #x66 #x71 #x2C #x1F #x1E #x11 #x03 #x5B
+    #x67 #x2E #x2D #x20 #x12 #x05 #x04 #x5C #x68 #x39 #x2F #x21 #x14 #x13 #x06 #x5D
+    #x69 #x31 #x30 #x23 #x22 #x15 #x07 #x5E #x6A #x72 #x32 #x24 #x16 #x08 #x09 #x5F
+    #x6B #x33 #x25 #x17 #x18 #x0B #x0A #x60 #x6C #x34 #x35 #x26 #x27 #x19 #x0C #x61
+    #x6D #x73 #x28 #x74 #x1A #x0D #x62 #x6E #x3A #x36 #x1C #x1B #x75 #x2B #x63 #x76
+    #x55 #x56 #x77 #x78 #x79 #x7A #x0E #x7B #x7C #x4F #x7D #x4B #x47 #x7E #x7F #x6F
+    #x52 #x53 #x50 #x4C #x4D #x48 #x01 #x45 #x57 #x4E #x51 #x4A #x37 #x49 #x46 #x54)))
 
-(defun kbc-key (c key down)
-  "KEY (its set-2 make code, bit 8 the E0h prefix) pressed (DOWN 1) or released, to the keyboard's queue"
-  (declare (type kbc c) (type u32 key down))
+(defun put-keycode (c b)
+  "a byte the keyboard sends, through the controller's translation while KCC is set ([QEMU-PC] ps2_put_keycode)"
+  (declare (type kbc c) (type u32 b))
+  (cond ((not (translating-p c)) (kq-put c b))
+        ((= b #xF0) (setf (kc-khigh c) 1))
+        (t (let ((x (if (< b #x80) (aref *xlate* b) (case b (#x83 #x41) (#x84 #x54) (t b)))))
+             (declare (type u32 x))
+             (kq-put c (if (= (kc-khigh c) 1) (logior x #x80) x))
+             (setf (kc-khigh c) 0))))
+  nil)
+
+(defmacro put-codes (c &rest bytes)
+  `(progn ,@(mapcar (lambda (b) `(put-keycode ,c ,b)) bytes)))
+
+(defun key-mod-bit (usage)
+  "QEMU's modifier bit of the key USAGE: 1 left Ctrl, 2 left Shift, 4 left Alt, 8, 10h, 20h the right ones; 0 none"
+  (declare (type u32 usage))
+  (case usage (#xE0 1) (#xE1 2) (#xE2 4) (#xE4 8) (#xE5 #x10) (#xE6 #x20) (t 0)))
+
+(defun kbc-key-room (c)
+  "T when the keyboard's queue has room for a key's longest sequence (8 bytes): a machine gives KBC-HID a host event
+   only then"
+  (declare (type kbc c))
+  (<= (+ (kc-kn c) 8) +qsize+))
+
+(defun kbc-hid (c usage down)
+  "the key USAGE (its USB HID usage, page 7) pressed (DOWN 1) or released, as the keyboard's codes to its queue
+   ([QEMU-PC] ps2_keyboard_event)"
+  (declare (type kbc c) (type u32 usage down))
   (when (= (kc-kscan c) 1)
-    (cond ((= (kc-kset c) 3)
-           (dev-refuse c +rf-set3+ "ps2: the keyboard's scan code set 3 is not described: keys dropped"))
-          ((or (translating-p c) (= (kc-kset c) 1))
-           (let ((s1 (set1-code key)))
-             (declare (type u32 s1))
-             (if (= s1 0)
-                 (dev-refuse c +rf-key+ "ps2: a key with no set-1 code listed: " (hex key 3) " dropped")
-                 (progn (when (logbitp 8 key) (kq-put c #xE0))
-                        (kq-put c (if (= down 1) s1 (logior s1 #x80)))
-                        (setf (kc-keys-sent c) (+ (kc-keys-sent c) 1))))))
-          (t (when (logbitp 8 key) (kq-put c #xE0))
-             (unless (= down 1) (kq-put c #xF0))
-             (kq-put c (logand key #xFF))
-             (setf (kc-keys-sent c) (+ (kc-keys-sent c) 1))))
+    (let ((m (key-mod-bit usage)) (set (kc-kset c)) (mods (kc-kmods c)))
+      (declare (type u32 m set mods))
+      (setf (kc-kmods c) (if (= down 1) (logior mods m) (logand mods (lognot m))))
+      (setq mods (kc-kmods c))
+      (cond ((= set 3)
+             (dev-refuse c +rf-set3+ "ps2: the keyboard's scan code set 3 is not described: keys dropped"))
+            ((= usage +key-pause+)
+             (when (= down 1)
+               (cond ((/= (logand mods 9) 0)
+                      (if (= set 1) (put-codes c #xE0 #x46 #xE0 #xC6) (put-codes c #xE0 #x7E #xE0 #xF0 #x7E)))
+                     ((= set 1) (put-codes c #xE1 #x1D #x45 #xE1 #x9D #xC5))
+                     (t (put-codes c #xE1 #x14 #x77 #xE1 #xF0 #x14 #xF0 #x77)))
+               (setf (kc-keys-sent c) (+ (kc-keys-sent c) 1))))
+            ((= usage +key-print+)
+             (cond ((/= (logand mods 4) 0)
+                    (if (= set 1)
+                        (if (= down 1) (put-codes c #xB8 #x38 #x54) (put-codes c #xD4 #xB8 #x38))
+                        (if (= down 1) (put-codes c #xF0 #x11 #x11 #x84) (put-codes c #xF0 #x84 #xF0 #x11 #x11))))
+                   ((/= (logand mods #x20) 0)
+                    (if (= set 1)
+                        (if (= down 1) (put-codes c #xE0 #xB8 #xE0 #x38 #x54) (put-codes c #xD4 #xE0 #xB8 #xE0 #x38))
+                        (if (= down 1)
+                            (put-codes c #xE0 #xF0 #x11 #xE0 #x11 #x84)
+                            (put-codes c #xF0 #x84 #xE0 #xF0 #x11 #xE0 #x11))))
+                   ((/= (logand mods #x1B) 0)
+                    (if (= set 1)
+                        (if (= down 1) (put-codes c #xE0 #x37) (put-codes c #xE0 #xB7))
+                        (if (= down 1) (put-codes c #xE0 #x7C) (put-codes c #xE0 #xF0 #x7C))))
+                   ((= set 1)
+                    (if (= down 1) (put-codes c #xE0 #x2A #xE0 #x37) (put-codes c #xE0 #xB7 #xE0 #xAA)))
+                   (t (if (= down 1) (put-codes c #xE0 #x12 #xE0 #x7C) (put-codes c #xE0 #xF0 #x7C #xE0 #xF0 #x12))))
+             (setf (kc-keys-sent c) (+ (kc-keys-sent c) 1)))
+            ((and (or (= usage #x90) (= usage #x91)) (= down 0)) nil) ; Hangul, Hanja: no break
+            (t
+             (let ((code (if (< usage 232) (if (= set 1) (aref *hid-set1* usage) (aref *hid-set2* usage)) 0)))
+               (declare (type u32 code))
+               (if (= code 0)
+                   (dev-refuse c +rf-key+ "ps2: the key with HID usage " (hex usage 2) " has no code in set "
+                               (udec set) ": dropped")
+                   (progn
+                     (when (logbitp 8 code) (put-keycode c #xE0))
+                     (if (= set 1)
+                         (put-keycode c (if (= down 1) (logand code #xFF) (logior (logand code #xFF) #x80)))
+                         (progn (unless (= down 1) (put-keycode c #xF0))
+                                (put-keycode c (logand code #xFF))))
+                     (setf (kc-keys-sent c) (+ (kc-keys-sent c) 1))))))))
     (ob-fill c))
   nil)
 
@@ -483,7 +601,7 @@
         (kc-status c) (logior +st-cmd+ +st-unlocked+)
         (kc-outport c) #xCF                                                ; reset, A20, the ones
         (kc-pending c) 0 (kc-wcmd c) 0 (kc-cbdata c) 0 (kc-obdata c) 0 (kc-obsrc c) 0 (kc-reset-request c) 0
-        (kc-keys-sent c) 0 (kc-pad c) 0
+        (kc-keys-sent c) 0 (kc-pad c) 0 (kc-kmods c) 0 (kc-khigh c) 0
         (kc-mr c) 0 (kc-mn c) 0 (kc-mcmd c) 0 (kc-mstatus c) 0 (kc-mres c) 2 (kc-mrate c) 100 (kc-mtype c) 0
         (kc-mdetect c) 0 (kc-mwrap c) 0 (kc-mdx c) 0 (kc-mdy c) 0 (kc-mbuttons c) 0 (kc-px c) #xFFFFFFFF (kc-py c) 0)
   (kbd-reset c)
@@ -510,7 +628,7 @@
         (let ((k (pad-key b)))
           (declare (type u32 k))
           (unless (or (= k 0) (= (ldb (byte 1 b) old) (ldb (byte 1 b) new)))
-            (kbc-key c k (if (logbitp b new) 1 0)))))
+            (kbc-hid c k (if (logbitp b new) 1 0)))))
       (setf (kc-pad c) new)))
   (let ((x (ldb (byte 16 16) pointer)) (y (ldb (byte 16 0) pointer)) (down (ldb (byte 1 32) pointer)))
     (declare (type u32 x y down))

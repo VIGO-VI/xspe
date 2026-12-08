@@ -119,6 +119,18 @@ execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --hdc c.img --cdrom d
 if(NOT rc EQUAL 0 OR NOT out MATCHES "hd 8 0 4 cdrom 6\n")
     string(APPEND failed "\n  --hdc --cdrom --hda: exit ${rc}, stderr [${err}]:\n${out}")
 endif()
+# key commands in a pad script: host-key-event's events in order, the usage, bit 16 a press, the modifiers held in
+# bits 24-31; type presses Shift where a US keyboard takes it
+file(WRITE ${OUT}/keys.pad "0 type aB!\n1 keydown lctrl\n1 key c\n1 keyup lctrl\n")
+execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_INPUT=none ${OUT}/options --no-gpu --frames 3 --pad-script ${OUT}/keys.pad image
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+string(REGEX MATCHALL "key [0-9A-F]+" keys "${out}")
+string(REPLACE ";" " " keys "${keys}")
+set(want "key 00010004 key 00000004 key 020100E1 key 02010005 key 02000005 key 000000E1 key 020100E1 key 0201001E key 0200001E key 000000E1 key 010100E0 key 01010006 key 01000006 key 000000E0")
+if(NOT rc EQUAL 0 OR NOT keys STREQUAL want)
+    string(APPEND failed "\n  key commands: exit ${rc}, stderr [${err}], keys [${keys}], wanted [${want}]")
+endif()
+
 # a word: given, from its setting, the option over the setting; a setting not among the words is refused, named
 execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --shape square --video-aspect 16:9 --video-out auto image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)

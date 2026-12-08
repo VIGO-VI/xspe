@@ -47,6 +47,10 @@ struct SDL_Surface *CTIL_N(sdl3_icon)(void);
  * << 8, AXES right x, right y, left x, left y from the top byte -> 0, or
  * -1 for no input on PORT */
 int CTIL_N(sdl3_pad)(uint32_t port, uint32_t *digital, uint32_t *axes);
+/* the window's keyboard, at the level of its keys: the next key event, oldest first, as host_key_event gives it
+ * (the key's USB HID usage, which an SDL scancode is, in bits 0-15, bit 16 a press, the modifiers held after it in
+ * bits 24-31, the HID boot report's byte) -> 0 with EVENT set, or -1 when none waits */
+int CTIL_N(sdl3_key)(uint32_t *event);
 /* the window's mouse as touch panel PANEL: its left button (PANEL 0) or its
  * right button (1) held over the window -> 0 with X and Y its place, 0..65535
  * across the window from the top left; -1 when not held, or no window */

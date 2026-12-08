@@ -1572,6 +1572,11 @@ uint64_t CTIL_N(host_pointer)(uint32_t panel)
 	(void)panel;
 	return 0;
 }
+/* the keyboard's keys: none read on this host yet */
+uint32_t CTIL_N(host_key_event)(void)
+{
+	return 0;
+}
 void CTIL_N(host_pad_script_step)(uint64_t frame) { (void)frame; }
 uint32_t CTIL_N(host_control_read)(uint64_t frame)
 {

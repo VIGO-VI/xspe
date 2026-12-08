@@ -24,13 +24,25 @@ ok 00h: ACK, set 2 as translated (41h): FA41
 ok EDh 07h unread: the first ACK dropped by the next command: FAFF
 ok Enter in set 1: 1Ch, 9Ch: 1C9C
 ok Up: E0h 48h, E0h C8h: E048E0C8
+ok Pause translated: set 2's E1h 14h 77h E1h F0h 14h F0h 77h as set 1's, no break: E11D45E19DC5
 ok a reply goes before key data; EEh's echo not read is dropped: FA01FF
 ok F5h: ACK: FA
 ok scanning off: the key dropped: 10
 ok set 2, not translated: 5Ah, F0h 5Ah: 5AF05A
 ok Up's break: E0h F0h 75h: E0F075
 ok the ID untranslated: 83h: FAAB83
-ok keys sent: 08
+ok room for a key: 01
+ok Print Screen: E0h 12h E0h 7Ch: E012E07C
+ok its break: E0h F0h 7Ch E0h F0h 12h: E0F07CE0F012
+ok Ctrl, then Print Screen: 14h, E0h 7Ch: 14E07C
+ok Pause: E1h 14h 77h E1h F0h 14h F0h 77h: E11477E1F014F077
+ok Shift and A (HID 4): 12h 1Ch F0h 1Ch F0h 12h: 121CF01CF012
+ok keypad Enter (HID 58h): E0h 5Ah: E05A
+ok F0h 01h: set 1: FA
+ok set 1 untranslated: A 1Eh 9Eh, Up E0h 48h: 1E9EE048
+ps2: the key with HID usage E8 has no code in set 1: dropped
+ok a usage past the keyboard's: dropped: 10
+ok keys sent: 1A
 ok ps2.c F2h: MOUSE_OBF, IRQ 12: 3102
 ok ACK, ID 0: FA00
 ok the rates 200, 100, 80: six ACKs: FAFAFAFAFAFA

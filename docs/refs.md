@@ -2774,9 +2774,26 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (`41f9d064181e3b292c79f88eba16445b18813421c3c17813769b8bb81d7975b2`: the keyboard's
   and mouse's commands and replies, the command replies put before key
   data, the 16-byte queues, the IntelliMouse rate sequences, the packet
-  format and clamping, `translate_table`'s set-1 codes of the keys
-  listed). The order of the commands Linux sends, from a QEMU 11.1.2 run
+  format and clamping, `translate_table` and its use on each byte sent
+  (F0h setting the next byte's bit 7), the modifiers kept and the
+  sequences of Pause and Print Screen by them, in set 2 and set 1). The order of the commands Linux sends, from a QEMU 11.1.2 run
   with `-trace pckbd_*,ps2_*` booting the wattOS R13 live CD.
+- **[KEYCODEMAPDB]** keycodemapdb, https://gitlab.com/keycodemap/keycodemapdb,
+  commit `f5772a62ec52591ff6870b7e8ef32482371f22c6` (2023-02-28), the
+  copy QEMU 11.1.2 carries in `subprojects/keycodemapdb`; GPL-2.0-or-later
+  or BSD-3-Clause, read for facts. `data/keymaps.csv` (SHA-256
+  `26a8da612aafebc67b69d7c47a35a86a912f5576d15f6e1447928d49b4de6117`): each
+  key's USB HID usage and its AT set 1 and set 2 codes (the first row of
+  each usage), src/dev/ps2's tables, the same table QEMU makes its own
+  from; its Sun and ADB columns for the keyboards of those machines.
+- **[HID-UT]** USB Implementers Forum, *HID Usage Tables for Universal
+  Serial Bus (USB)*, page 07h (Keyboard/Keypad) and the boot report's
+  modifier byte *(version not pinned, unverified: the usages as
+  [KEYCODEMAPDB]'s "USB Keycodes" column and SDL 3.4.16's
+  `SDL_scancode.h`, SHA-256
+  `d5e3bb25b523b61ed354189919f2bcb058f0f2fa08e0529ce8e21480937c8ca5`, give
+  them: its scancodes are page 07h's usages)*: src/lib's host-key-event,
+  the key commands' names.
 - **[FBSDNVME]** The same FreeBSD, `/usr/include/dev/nvme/nvme.h`
   (SHA-256 `06f6ad1fdf9fa1e9b51fdab4e5b0fbc9d32212cc1e52730e75945867438528a3`),
   BSD-2-Clause: the controller registers' and the status field's bits, and

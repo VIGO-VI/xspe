@@ -400,8 +400,8 @@ src/dev/vga       a standard VGA with the Bochs VBE, as QEMU's PCI 1234:1111: it
                   time; its picture pixel by pixel (text, 16 and 256 colours, VBE 8-32 bits) for a
                   machine's DEFINE-PICTURE-SHOW
 src/dev/ps2       an i8042 keyboard controller with a PS/2 keyboard and mouse (ports 60h, 64h; IRQ 1
-                  and 12): commands, queues, set 1 and set 2 keys, IntelliMouse packets; the host's pad
-                  as keys and its pointer as the mouse
+                  and 12): commands, queues, set 1 and set 2 keys, IntelliMouse packets; the host's
+                  keys (src/lib's host-key-event, HID usages) as its codes, its pointer as the mouse
 src/dev/pci       a PCI function's type 0 configuration header (IDs, CMD, STS, BARs, the expansion ROM),
                   and its interrupts, described once for every PCI device: a device keeps a
                   PCI-IRQ in its struct and hands it its MSI and MSI-X capability words, its MSI-X

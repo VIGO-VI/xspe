@@ -5,7 +5,7 @@
   (:use :cl :core :lib :dev)
   (:export
     #:kbc #:make-kbc #:kbc-reset #:kbc-read #:kbc-write #:kbc-lines #:kbc-a20 #:kbc-reset-request #:kbc-reset-taken
-    #:kbc-key #:kbc-mouse #:kbc-mouse-buttons #:kbc-pad #:kbc-keys-sent
+    #:kbc-hid #:kbc-key-room #:kbc-mouse #:kbc-mouse-buttons #:kbc-pad #:kbc-keys-sent
     #:+key-esc+ #:+key-enter+ #:+key-tab+ #:+key-space+ #:+key-backspace+ #:+key-up+ #:+key-down+ #:+key-left+
     #:+key-right+ #:+key-lctrl+ #:+key-lalt+ #:+key-lshift+ #:+key-f1+ #:+key-f2+ #:+key-y+ #:+key-n+
-    #:+key-pgup+ #:+key-pgdn+))
+    #:+key-pgup+ #:+key-pgdn+ #:+key-pause+ #:+key-print+))

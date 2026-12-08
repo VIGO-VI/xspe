@@ -239,6 +239,19 @@
 (defhost host-pointer ((panel u32)) u64
   0)
 
+;; the host's keyboard, at the level of its keys, for a machine with a keyboard (a PC's PS/2, a Sun's, an ADB
+;; one: each turns the keys into its own codes): the next key event, oldest first -> 0 when none waits, else the
+;; key's USB HID usage ([HID-UT] page 7, Keyboard/Keypad: 4 A .. 27h 0, 28h Enter .. E0h-E7h the modifiers, which
+;; are keys too) in bits 0..15, bit 16 set for a press and clear for a release (a key held repeats as presses, at
+;; the host's rate), and the modifiers held after it in bits 24..31 (the HID boot report's byte 0: left Ctrl,
+;; Shift, Alt, GUI, then the right ones). A machine takes an event only when its keyboard has room for it, so
+;; that typed text is not dropped. The unix resolute: a script's or the control mode's key commands (key NAME,
+;; keydown NAME, keyup NAME, type TEXT: docs/run.md, "Scripted input"), then SDL 3's window keyboard; the other
+;; hosts none yet. Reference: none.
+(declaim (notinline host-key-event))
+(defhost host-key-event () u32
+  0)
+
 (defvar *ref-audio-blocks* 0 "Reference only: port blocks the host received")
 (defvar *ref-audio-periods* 0 "Reference only: periods the host played")
 (defvar *ref-audio-sum* 0 "Reference only: the sum of the received samples' bit patterns, mod 2^32")

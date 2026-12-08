@@ -790,6 +790,153 @@ static uint64_t pad_place(const char *v)
 	return (uint64_t)(b < 0 ? 0 : b > 65535 ? 65535 : b);
 }
 
+#ifdef CTIL_HAVE_SDL3
+static int input_none(void);
+#endif
+
+/* -- the keyboard's keys (host_key_event) --
+   Key events, oldest first: a key's USB HID usage (page 7) in bits 0-15, bit 16 a press, the modifiers held after
+   it in bits 24-31 (the HID boot report's byte 0). The scripts' and the control mode's key commands queue them
+   here; SDL 3's window keyboard queues its own (sdl3_key). Names are the usages' as SDL names its scancodes,
+   lower case. */
+static const struct {
+	const char *name;
+	uint16_t usage;
+} key_names[] = {
+	{"enter", 0x28}, {"return", 0x28}, {"esc", 0x29}, {"escape", 0x29}, {"backspace", 0x2A}, {"tab", 0x2B},
+	{"space", 0x2C}, {"minus", 0x2D}, {"equals", 0x2E}, {"leftbracket", 0x2F}, {"rightbracket", 0x30},
+	{"backslash", 0x31}, {"semicolon", 0x33}, {"apostrophe", 0x34}, {"grave", 0x35}, {"comma", 0x36},
+	{"period", 0x37}, {"slash", 0x38}, {"capslock", 0x39}, {"f1", 0x3A}, {"f2", 0x3B}, {"f3", 0x3C},
+	{"f4", 0x3D}, {"f5", 0x3E}, {"f6", 0x3F}, {"f7", 0x40}, {"f8", 0x41}, {"f9", 0x42}, {"f10", 0x43},
+	{"f11", 0x44}, {"f12", 0x45}, {"printscreen", 0x46}, {"scrolllock", 0x47}, {"pause", 0x48},
+	{"insert", 0x49}, {"home", 0x4A}, {"pageup", 0x4B}, {"delete", 0x4C}, {"end", 0x4D}, {"pagedown", 0x4E},
+	{"right", 0x4F}, {"left", 0x50}, {"down", 0x51}, {"up", 0x52}, {"numlock", 0x53}, {"kp_divide", 0x54},
+	{"kp_multiply", 0x55}, {"kp_minus", 0x56}, {"kp_plus", 0x57}, {"kp_enter", 0x58}, {"kp_1", 0x59},
+	{"kp_2", 0x5A}, {"kp_3", 0x5B}, {"kp_4", 0x5C}, {"kp_5", 0x5D}, {"kp_6", 0x5E}, {"kp_7", 0x5F},
+	{"kp_8", 0x60}, {"kp_9", 0x61}, {"kp_0", 0x62}, {"kp_period", 0x63}, {"nonusbackslash", 0x64},
+	{"application", 0x65}, {"menu", 0x65}, {"lctrl", 0xE0}, {"lshift", 0xE1}, {"lalt", 0xE2}, {"lgui", 0xE3},
+	{"rctrl", 0xE4}, {"rshift", 0xE5}, {"ralt", 0xE6}, {"rgui", 0xE7},
+};
+
+static uint32_t key_queue[1024];
+static uint32_t key_at, key_n;
+static uint32_t key_mods;               /* the script's modifiers held: the boot report's byte */
+
+static void key_put(uint32_t usage, int down)
+{
+	if (usage >= 0xE0 && usage <= 0xE7)
+		key_mods = down ? key_mods | 1u << (usage - 0xE0) : key_mods & ~(1u << (usage - 0xE0));
+	if (key_n == sizeof key_queue / sizeof key_queue[0]) {
+		static int said;
+		if (!said++)
+			fprintf(stderr, "keys: more than %u key events wait for the machine: the newest are dropped\n",
+				(unsigned)(sizeof key_queue / sizeof key_queue[0]));
+		return;
+	}
+	key_queue[(key_at + key_n++) % (sizeof key_queue / sizeof key_queue[0])] =
+		usage | (down ? 1u << 16 : 0) | key_mods << 24;
+}
+
+/* a key's name -> its usage: a letter or digit itself, else key_names; 0 for none */
+static uint32_t key_usage(const char *name)
+{
+	size_t i;
+	if (name[0] && !name[1]) {
+		if (name[0] >= 'a' && name[0] <= 'z')
+			return 0x04 + (uint32_t)(name[0] - 'a');
+		if (name[0] >= '1' && name[0] <= '9')
+			return 0x1E + (uint32_t)(name[0] - '1');
+		if (name[0] == '0')
+			return 0x27;
+	}
+	for (i = 0; i < sizeof key_names / sizeof key_names[0]; i++)
+		if (!strcmp(name, key_names[i].name))
+			return key_names[i].usage;
+	return 0;
+}
+
+/* a character typed on a US keyboard -> its usage, bit 8 set when it takes Shift; 0 for none */
+static uint32_t key_of_char(char ch)
+{
+	static const char plain[] = "-=[]\\;'`,./", shifted[] = "_+{}|:\"~<>?", digits_shifted[] = ")!@#$%^&*(";
+	static const uint8_t usage[] = {0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38};
+	const char *p;
+	if (ch >= 'a' && ch <= 'z')
+		return 0x04 + (uint32_t)(ch - 'a');
+	if (ch >= 'A' && ch <= 'Z')
+		return 0x104 + (uint32_t)(ch - 'A');
+	if (ch >= '1' && ch <= '9')
+		return 0x1E + (uint32_t)(ch - '1');
+	if (ch == '0')
+		return 0x27;
+	if (ch == ' ')
+		return 0x2C;
+	if (ch == '\t')
+		return 0x2B;
+	if (ch && (p = strchr(plain, ch)))
+		return usage[p - plain];
+	if (ch && (p = strchr(shifted, ch)))
+		return 0x100 | usage[p - shifted];
+	if (ch && (p = strchr(digits_shifted, ch)))
+		return 0x100 | (p == digits_shifted ? 0x27u : 0x1Eu + (uint32_t)(p - digits_shifted) - 1);
+	return 0;
+}
+
+/* a key command: key NAME (pressed and released), keydown NAME, keyup NAME, type TEXT (each character pressed and
+   released, with Shift where a US keyboard takes it; the rest of the line, '#' ending it as a comment) -> 0, or -1
+   when it is not one, or names no key */
+static int key_command(const char *line)
+{
+	char verb[16], a[32];
+	uint32_t u;
+	int n = sscanf(line, "%15s %31s", verb, a);
+	if (n >= 1 && !strcmp(verb, "type")) {
+		const char *t = line + strspn(line, " \t") + 4;
+		if (*t == ' ' || *t == '\t')
+			t++;
+		for (; *t; t++) {
+			u = key_of_char(*t);
+			if (!u)
+				return -1;
+			if (u & 0x100)
+				key_put(0xE1, 1);
+			key_put(u & 0xFF, 1);
+			key_put(u & 0xFF, 0);
+			if (u & 0x100)
+				key_put(0xE1, 0);
+		}
+		return 0;
+	}
+	if (n != 2 || !(u = key_usage(a)))
+		return -1;
+	if (!strcmp(verb, "key")) {
+		key_put(u, 1);
+		key_put(u, 0);
+		return 0;
+	}
+	if (!strcmp(verb, "keydown") || !strcmp(verb, "keyup")) {
+		key_put(u, verb[3] == 'd');
+		return 0;
+	}
+	return -1;
+}
+
+uint32_t CTIL_N(host_key_event)(void)
+{
+	uint32_t e;
+	if (key_n) {
+		e = key_queue[key_at];
+		key_at = (key_at + 1) % (sizeof key_queue / sizeof key_queue[0]);
+		key_n--;
+		return e;
+	}
+#ifdef CTIL_HAVE_SDL3
+	if (!input_none() && CTIL_N(sdl3_key)(&e) == 0)
+		return e;
+#endif
+	return 0;
+}
+
 /* one pad command onto a pad's state: press NAME, release NAME, stick L|R X Y
    (-1..1, y down positive), touch front|rear X Y (0..1 from the top left),
    untouch front|rear, neutral -> 0, or -1 when it is not a pad command */
@@ -798,6 +945,8 @@ static int pad_command_on(const char *line, uint32_t *digital, uint32_t *axes, u
 	char verb[32], a[32], b[32], c[32];
 	size_t i;
 	int n = sscanf(line, "%31s %31s %31s %31s", verb, a, b, c);
+	if (key_command(line) == 0)
+		return 0;
 	if (n >= 2 && (!strcmp(verb, "press") || !strcmp(verb, "release"))) {
 		for (i = 0; i < sizeof pad_names / sizeof pad_names[0]; i++)
 			if (!strcmp(a, pad_names[i].name)) {
@@ -959,9 +1108,6 @@ static void live_script_apply(uint64_t frame)
 	}
 }
 
-#ifdef CTIL_HAVE_SDL3
-static int input_none(void);
-#endif
 
 /* a stick (L: the low 16 bits, R: the high) off its centre by more than a
    pad's rest wobble */

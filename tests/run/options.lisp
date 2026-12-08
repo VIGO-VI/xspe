@@ -63,6 +63,14 @@
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))
   (setq *opt-test-frames* (+ *opt-test-frames* 1))
+  ;; the host's key events (a script's key commands), each said
+  (dotimes (k 64)
+    (let ((e (host-key-event)))
+      (declare (type u32 e))
+      (when (= e 0) (return))
+      (host-write-string "key ")
+      (host-write-hex e 8)
+      (host-newline)))
   +run-go+)
 
 (define-machine-entry)

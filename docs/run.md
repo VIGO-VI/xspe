@@ -527,6 +527,15 @@ In press mode (`cellPadSetPortSetting`) a pressed button reports full
 pressure. The audio is mixed to stereo and played through SDL
 (`src/sys/ps3/lv2/README.md`, "Audio").
 
+A machine with a keyboard of its own (the Q35's PS/2 keyboard; a Sun's,
+an ADB one, ...) reads the window's keyboard as keys, not as pad 0: each
+key pressed or released, at the level of its key (its USB HID usage,
+which an SDL scancode is), with the modifiers held, in the order typed
+(src/lib's `host-key-event`); a key held repeats at the host's rate. The
+machine's keyboard makes them its own codes (the PS/2 keyboard's set 2,
+or set 1 as the i8042 translates them: `src/dev/ps2`). Scripts type with
+key commands ("Scripted input"). `KIT_INPUT=none` reads no keys either.
+
 ## Video out
 
 The console offers the game the video modes its system settings and cables
@@ -622,6 +631,23 @@ line, after the number of flips at which it applies; `#` starts a comment.
 1600 neutral           # nothing pressed, sticks centred, nothing touched
 ```
 
+**Key commands**, in a pad script and in the control mode, type on a
+machine's keyboard (above, "Window, pad and audio"); a machine with none
+ignores them:
+
+```
+200  key enter         # a key pressed and released: a-z, 0-9, enter, esc, backspace, tab, space,
+205  keydown lshift    # minus, equals, leftbracket, rightbracket, backslash, semicolon, apostrophe,
+206  key a             # grave, comma, period, slash, capslock, f1-f12, printscreen, scrolllock, pause,
+207  keyup lshift      # insert, home, pageup, delete, end, pagedown, up, down, left, right, numlock,
+210  type root         # kp_0-kp_9, kp_divide ... kp_period, kp_enter, menu, lctrl lshift lalt lgui,
+212  type ls -l /      # rctrl rshift ralt rgui; type: the rest of the line, a US keyboard's keys
+```
+
+`type` presses and releases each character's key, with Shift where a US
+keyboard takes it; `#` ends a line, so it cannot be typed. The events
+queue up, and the machine takes them as fast as its keyboard does.
+
 A line applies before the scheduler's next slice once that many flips have
 happened (a slice is at most 2 million instructions, under a frame). With
 `--deterministic` a script replays the same run every time.
@@ -638,6 +664,7 @@ during `run` answers it at the frame it came, then ends the run so:
 |---|---|
 | `run N` | run N more flips; `ok frame F` |
 | `press B`, `release B`, `stick L\|R X Y`, `touch front\|rear X Y`, `untouch front\|rear`, `neutral` | change pad 0 now |
+| `key K`, `keydown K`, `keyup K`, `type TEXT` | type on the machine's keyboard now |
 | `shot` | the shown frame (headless) to `kit-shot.ppm` in the working directory |
 | `status` | frame, instructions, threads, the current thread's pc, draws, skipped draws, shader modules made, failed translations, untranslated instructions; on the PS3 then the RSX's own counts (`rsx draws`, `clears`, `transfers`, `blits`, `cpu frames`), which `--no-gpu` keeps too |
 | `save FILE`, `load FILE` | write the machine's state to FILE, or go on from the one in FILE (below) |

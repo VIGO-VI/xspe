@@ -10,7 +10,9 @@
 # a run's start (its kitopts.txt's > lines) are there.
 # --explore is refused, naming its switch, in a kit built without it (EXPLORE OFF).
 # cmake -DKIT=<kit> -DMACHINE=ps3 -DMODE=hle "-DMODES=hle;mle;lle" "-DCPU=cpu recompiled (--interp: interpreted)"
-#     "-DCPU_INTERP=cpu interpreted (--interp)" [-DCASES=<file>] -P kitopts.cmake
+#     "-DCPU_INTERP=cpu interpreted (--interp)" [-DCASES=<file>] [-DIMAGE_OPTIONAL=ON] ["-DIMAGE_ARGS=<args>"]
+#     -P kitopts.cmake
+# IMAGE_ARGS: the arguments a run with an image needs besides it (the Q35's --bios), for the runs below
 set(failed "")
 set(tail "; kit --help lists the options\n")
 # CASE: the arguments | the line wanted, a regex after "kit: "
@@ -19,7 +21,6 @@ foreach(case
         "--headles;no-such-image|unknown option --headles [(]did you mean --headless[?][)]"
         "--frames;abc;no-such-image|--frames needs a number, and was given 'abc'"
         "--frames|--frames needs a number, and the command line ends after it"
-        "--no-gpu|no IMAGE given [(]kit [[]options[]] IMAGE[)]"
         "one-image;another-image|a second IMAGE, 'another-image', after 'one-image': one IMAGE is taken, and an option's value goes right after the option")
     string(REPLACE "|" ";" parts "${case}")
     list(GET parts -1 want)
@@ -30,6 +31,17 @@ foreach(case
     endif()
     message("${parts}: ${err}")
 endforeach()
+# no IMAGE: refused so, unless the machine runs with none (IMAGE_OPTIONAL: machine.cmake's
+# XSPE_MACHINE_IMAGE_OPTIONAL, as src/run's MACHINE-IMAGE-OPTIONAL-P); such a machine's kitopts.txt says what
+# it refuses instead
+if(NOT IMAGE_OPTIONAL)
+    execute_process(COMMAND ${KIT} --no-gpu OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+    set(want "kit: no IMAGE given (kit [options] IMAGE)${tail}")
+    if(NOT rc EQUAL 2 OR NOT out STREQUAL "" OR NOT err STREQUAL "${want}")
+        string(APPEND failed "\n  --no-gpu: exit ${rc} (wanted 2), stdout [${out}] (wanted none), stderr [${err}], wanted [${want}]")
+    endif()
+    message("--no-gpu: ${err}")
+endif()
 # a kit without the explore switch refuses --explore, naming the switch
 if(NOT EXPLORE)
     execute_process(COMMAND ${KIT} --explore prog.s OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
@@ -99,7 +111,7 @@ foreach(case "|${CPU}" "--interp|${CPU_INTERP}")
     string(SUBSTRING "${case}" 0 ${at} arg)
     math(EXPR at "${at} + 1")
     string(SUBSTRING "${case}" ${at} -1 cpu)
-    execute_process(COMMAND ${KIT} --no-gpu --deterministic ${arg} --frames 1 no-such-image
+    execute_process(COMMAND ${KIT} --no-gpu --deterministic ${arg} ${IMAGE_ARGS} --frames 1 no-such-image
         OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
     set(want "run: machine ${MACHINE}, mode ${MODE}; ${cpu}; time deterministic; guest threads on the deterministic scheduler\n")
     string(FIND "${out}" "${want}" at)
@@ -108,7 +120,7 @@ foreach(case "|${CPU}" "--interp|${CPU_INTERP}")
     endif()
     message("a run's first line ${arg}: ${want}")
 endforeach()
-execute_process(COMMAND ${KIT} --no-gpu --deterministic no-such.swf
+execute_process(COMMAND ${KIT} --no-gpu --deterministic ${IMAGE_ARGS} no-such.swf
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
 set(want_boot "run: no-such.swf did not boot: -1, a host file is missing or unreadable\n")
 string(FIND "${out}" "${want_boot}" at)

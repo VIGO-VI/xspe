@@ -16,6 +16,10 @@ if(NOT DEFINED CACHE{XSPE_I386_FEATURES})
     set(XSPE_I386_FEATURES mmx fxsr sse CACHE STRING "IA-32 optional features of the model (a list: mmx, sep, fxsr, sse)")
 endif()
 set(XSPE_MACHINE_MODES lle)
+# the firmware runs with no IMAGE (main.lisp's MACHINE-IMAGE-OPTIONAL-P); a run with one needs --bios too
+# (tests/run/kitopts.cmake)
+set(XSPE_MACHINE_IMAGE_OPTIONAL ON)
+set(XSPE_MACHINE_IMAGE_ARGS --bios no-such-bios.bin)
 set(XSPE_MACHINE_CPU i686)
 # the devices of src/dev the board's glue uses (src/sys/q35/files.cmake)
 set(XSPE_MACHINE_DEVICE_AREAS dev/dev dev/pci dev/i8259 dev/i8254 dev/rtc dev/uart dev/fwcfg dev/ioapic dev/lapic

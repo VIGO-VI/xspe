@@ -1,0 +1,7 @@
+model g615, Valhall v11: 276 instructions
+every instruction: 4416 words, 0 wrong
+20000 random words: 423 one instruction, 19577 none, 0 wrong
+FADD.f32 r0, r1, r2: 00A4C00000000201
+MOV.i32 r1, r2: 0091C10000000002
+FADD.f32
+[exit 0]

@@ -1,0 +1,24 @@
+model g615: v11, frontend csf
+genxml: 101 enums, 114 structs, 1 aggregates on v11 (common.xml's: 11, 2)
+CS MOVE48 (("Destination" 4) ("Immediate" 78187493530)):
+  words 3456789A 01040012
+  read back (("Immediate" 78187493530) ("Destination" 4) ("Opcode" "MOVE48"))
+CS RUN_COMPUTE (("Task Increment" 1) ("Task Axis" "Z") ("SPD Select" 1)):
+  words 00008001 04000400
+  read back (("Task Increment" 1) ("Task Axis" "Z") ("Progress Increment" "No Increment") ("SPD Select" 1) ("Opcode" "RUN_COMPUTE"))
+CS SYNC_ADD32 (("Address" 2) ("Data" 3)):
+  words 00000000 25000203
+  read back (("Scope" "System") ("Data" 3) ("Address" 2) ("Defer Mode" "Defer Immediate") ("Opcode" "SYNC_ADD32"))
+word 1 of CS MOVE32 to r7: 02070000
+Sampler (("Minimum LOD" 128) ("Maximum LOD" 3840) ("Wrap Mode S" "Mirrored Repeat")):
+  words 06AC9901 0F000080 00010000 00000000 00000000 00000000 00000000 00000000
+  read back (("Type" "Sampler") ("Reduction mode" "Average") ("Wrap Mode R" "Clamp to Edge") ("Wrap Mode T" "Clamp to Edge") ("Wrap Mode S" "Mirrored Repeat") ("Round to nearest even" 1) ("Seamless Cube Map" 1) ("Normalized Coordinates" 1) ("Clamp integer array indices" 1) ("Mipmap Mode" "Nearest") ("Minimum LOD" 128) ("Compare Function" "Never") ("Maximum LOD" 3840) ("Maximum anisotropy" 2) ("LOD algorithm" "Isotropic"))
+the enum Job Type's Fragment: 9; its value 1: Null
+Valhall on v11: 276 instructions, 57 aliases; per unit cvt 85 fma 19 msg 79 sfu 93
+FADD.f32: fixed 81FF000803FF0000 match 00A4000000000000, fields src0 widen1 widen0 round clamp sticky neg1 abs1 neg0 abs0 dest_register_index dest_width_narrow fau_page_index flow src1
+IADD.u32: fixed 81FF000F83FF0000 match 00A0000000000000, fields src0 widen1 saturate widen0 dest_register_index dest_width fau_page_index flow src1
+MOV.i32: fixed 81FF00FFFFFFFF00 match 0091000000000000, fields src0 dest_register_index dest_width fau_page_index flow
+FMA.f32: fixed 81FF000000000000 match 00B2000000000000, fields src0 src2 widen2 widen1 widen0 round clamp neg2 abs2 neg1 abs1 neg0 abs0 dest_register_index dest_width_narrow fau_page_index flow src1
+BRANCH: fixed 81FFFF0000000000 match 001FC00000000000, fields src0 conservative not combine fau_page_index flow offset
+LD_ATTR_IMM: fixed 81FFC0F008000000 match 0066800000000000, fields src0 encoded_attribute_table_index attribute_index register_format vecsize message_slot_index sr_count staging_register_index fau_page_index flow src1
+[exit 0]

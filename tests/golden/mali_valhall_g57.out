@@ -1,0 +1,7 @@
+model g57, Valhall v9: 306 instructions
+every instruction: 4896 words, 0 wrong
+20000 random words: 366 one instruction, 19634 none, 0 wrong
+FADD.f32 r0, r1, r2: 00A4C00000000201
+MOV.i32 r1, r2: 0091C10000000002
+FADD.f32
+[exit 0]

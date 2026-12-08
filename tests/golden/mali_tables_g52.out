@@ -1,0 +1,10 @@
+model g52: v7, frontend jm
+genxml: 52 enums, 61 structs, 7 aggregates on v7 (common.xml's: 11, 2)
+Job Header (("Type" "Compute") ("Index" 1) ("Dependency 1" 2) ("Next" 549755813888)):
+  words 00000000 00000000 00000000 00000000 00010009 00000002 00000000 00000080
+  read back (("Is 64b" 1) ("Type" "Compute") ("Index" 1) ("Dependency 1" 2) ("Next" 549755813888))
+Sampler (("Minimum LOD" 128) ("Maximum LOD" 3840) ("Wrap Mode S" "Mirrored Repeat")):
+  words 06AC9901 0F000080 00010000 00000000 00000000 00000000 00000000 00000000
+  read back (("Type" 1) ("Wrap Mode R" "Clamp to Edge") ("Wrap Mode T" "Clamp to Edge") ("Wrap Mode S" "Mirrored Repeat") ("Round to nearest even" 1) ("Seamless Cube Map" 1) ("Normalized Coordinates" 1) ("Clamp integer array indices" 1) ("Mipmap Mode" "Nearest") ("Minimum LOD" 128) ("Compare Function" "Never") ("Maximum LOD" 3840) ("Maximum anisotropy" 2) ("LOD algorithm" "Isotropic"))
+the enum Job Type's Fragment: 9; its value 1: Null
+[exit 0]

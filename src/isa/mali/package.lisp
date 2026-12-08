@@ -1,0 +1,18 @@
+;;;; package.lisp - the ISA.MALI package: Arm's Mali GPUs (Bifrost v7, Valhall v9 to v11, 5th gen v12 on): descriptors, jobs, command streams, the Valhall ISA, kbase.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(defpackage :isa.mali
+  (:use :cl :core)
+  (:export
+    ;; the model (model/<name>.lisp)
+    #:mali-model #:mali-arch #:mali-frontend
+    ;; genxml: enums, structs, aggregates (defxml.lisp, gen/genxml.lisp)
+    #:defmali-enum #:defmali-struct #:defmali-aggregate #:*mali-enums* #:*mali-structs* #:*mali-aggregates*
+    #:mali-forms-on #:mali-spec #:mali-enum-spec #:mali-struct-spec #:mali-aggregate-spec #:mali-spec-fields
+    #:mali-field-spec #:mali-struct-words #:mali-enum-value-of #:mali-enum-name-of #:mali-pack #:mali-unpack
+    #:mali-words-bits #:mali-enum-value #:mali-word #:mali-field
+    ;; the Valhall ISA (defva.lisp, gen/valhall.lisp, valhall.lisp)
+    #:defva-enum #:defva-ins #:*va-enums* #:*va-all-ins* #:va-arch #:va-instructions #:va-aliases #:va-ins
+    #:va-ins-name #:va-ins-fixed #:va-ins-match #:va-ins-fields #:va-field-of #:va-enum-value-of #:va-enum-name-of
+    #:va-encode-ct #:va-fields-ct #:va-decode-ct #:va-names-of #:va-restricted
+    #:va-model-p #:va-decode #:va-say-op #:va-encode #:va-field))

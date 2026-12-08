@@ -13,6 +13,7 @@
   * [GPU: AMD GCN (src/isa/gcn)](#gpu-amd-gcn-srcisagcn)
   * [GPU: Qualcomm Adreno (src/isa/adreno)](#gpu-qualcomm-adreno-srcisaadreno)
   * [GPU: Intel i915 (src/isa/i915)](#gpu-intel-i915-srcisai915)
+  * [GPU: Arm Mali (src/isa/mali)](#gpu-arm-mali-srcisamali)
   * [RISC-V (src/isa/rv64, the skeleton of docs/isa.md)](#risc-v-srcisarv64-the-skeleton-of-docsisamd)
   * [MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex)](#mips-srcisamips-the-ps1s-r3000a-the-ps2s-r5900-the-n64s-vr4300-and-rsp-the-psps-allegrex)
   * [AArch64 and the Switch's GPUs (src/isa/a64, src/isa/sm53, src/isa/sm86)](#aarch64-and-the-switchs-gpus-srcisaa64-srcisasm53-srcisasm86)
@@ -697,6 +698,47 @@ they belong to.
   BSD-3-Clause: `IOCPARM_SHIFT` 13, `IOC_VOID` 0x20000000, `IOC_OUT`
   0x40000000, `IOC_IN` 0x80000000, the size at bit 16, the group at bit 8
   (src/core/kmd.lisp's KMD-IOC, :freebsd).
+
+### GPU: Arm Mali (src/isa/mali)
+
+- **[MESAPAN]** The Mesa project. *Mesa 26.3.1*, the same release tarball
+  as [MESAFD] (SHA-512 `9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272`,
+  pinned in cpmfile.json as `mesa`, fetched only with XSPE_REGEN). Its
+  panfrost driver, MIT. Read by tools/maligen into src/isa/mali/gen/genxml.lisp:
+  `src/panfrost/genxml/common.xml` (SHA-256 `29221141800397f9ec23d23fa6bfddb6cc01a579708d4d19523753d06b4fe346`),
+  `v4.xml` (`979e903a30ab91bc5c8b6e71aab4a60135f322da38a6b87b8d99caec250d36cc`),
+  `v5.xml` (`edc103151570a3478f1d7d71db2b51fc82ad3de73a3b80645e5e6b35a2e4137f`),
+  `v6.xml` (`e01551c61538c40d8a99ef0277ad4db467962bb77348b668b420a5a47f006de2`),
+  `v7.xml` (`0d86661a755b749fd49ac3645e10ea8222a3618bb2b25167be8bb91ef5507f36`),
+  `v9.xml` (`fb964b682cd3037032b0cabce32d96372aeac98335ec49258881c36cefb44b4e`),
+  `v10.xml` (`1d0942a907b166c65247b7aec8f5ce8451607aa9ff12420a3464e1379af83308`),
+  `v11.xml` (`89653478424abb5709e90ca663be3264096f2e58b6b40d3b95bfe4222282b830`),
+  `v12.xml` (`0ba56ed678d4db5cd6120248bf782187a132ebc053fc6e1ad315da49c878c05e`),
+  `v13.xml` (`498b40bdf99742d8944c4cdb20d6b192f6633fdca32a412cc032a6c366e89b6a`),
+  `v14.xml` (`ea9aa8470fcd6a652b06a6179f5486064b9ae0a4a2eb6b7f05bcab0e380371bd`):
+  the descriptors, the job headers (job manager) and the command stream
+  instructions (CSF), the enums. Into src/isa/mali/gen/valhall.lisp:
+  `src/panfrost/compiler/kraid/isa-v9-v14.xml`
+  (`1e730019522fa164fc4466bf9748aa2d0dab969f88ba457b734677d8eaed967f`),
+  Arm's description of the Valhall ISA v9 to v14 (Copyright Arm Ltd., MIT,
+  its header's mali-isa 9.0.12). Read for facts: `genxml/gen_pack.py` and
+  `lib/pan_pack_helpers.h` (how a field packs: modifiers, padded, the 8
+  fraction bits of ulod/slod; src/isa/mali/defxml.lisp),
+  `model/pan_model.c` (the G615's, G57's and G52's product ids, tile
+  buffer sizes and rates: src/isa/mali/model/). The tests run
+  `compiler/bifrost/valhall/test/assembler-cases.txt`
+  (`b7b6943fcc96175e9fde553a5fc340b6abd383cb678e7fe8a76013f8ae02a9d3`), the
+  words of Mesa's Valhall assembler and disassembler with their text
+  (tests/isa/mali/mesa.lisp).
+- **[MALISX2]** ARMSX2 and bmdhacks. *malisx2*, a Vulkan-less driver of
+  kbase (Arm's Mali kernel driver) for both its frontends, MIT ("Copyright
+  2026 ARMSX2 and bmdhacks"), git commit
+  `655def5e5d92532b21de378b4d556b52a8136cd9` (2026-12-06), a local copy:
+  `src/kbase/uapi.h`, `uapi_jm.h` (the ioctl structs and numbers),
+  `context.c`, `csf.c`, `jm.c`, `mem.c`, `device.c`, `props.c`, `kcpu.c`
+  (the steps and their order, the version handshake): src/isa/mali's
+  models' kbase product ids, and kmd.lisp. *No public URL known to xspe:
+  unverified beyond the local copy.*
 
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 

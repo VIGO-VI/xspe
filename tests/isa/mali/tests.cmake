@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Mali (src/isa/mali): the tables and the Valhall decoder and encoder on each model (g615: v11, the command-stream
+# frontend; g57: v9, job manager; g52: v7 Bifrost, job manager), whatever XSPE_MALI_MODEL the build loads. In REGEN
+# mode (Mesa's tarball fetched): the committed gen/ against a fresh maligen run, and the decoder judged by Mesa's
+# own disassembly (bifrost/valhall/test/assembler-cases.txt).
+set(mali_t ${CMAKE_CURRENT_LIST_DIR})
+set(mali_src ${PROJECT_SOURCE_DIR}/src/isa/mali)
+foreach(m g615 g57 g52)
+    string(TOUPPER ${m} M)
+    set(XSPE_MALI_${M} ${mali_src}/package.lisp ${mali_src}/model/${m}.lisp ${mali_src}/defxml.lisp
+        ${mali_src}/gen/genxml.lisp ${mali_src}/defva.lisp ${mali_src}/gen/valhall.lisp ${mali_src}/valhall.lisp)
+    xspe_eval_test(mali_tables_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/tables.lisp)
+endforeach()
+# the Valhall decoder and encoder (v9 on)
+foreach(m g615 g57)
+    string(TOUPPER ${m} M)
+    xspe_eval_test(mali_valhall_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/valhall.lisp)
+endforeach()
+# a Bifrost model has no Valhall decoder: refused, naming why
+xspe_eval_test(mali_refuse_bifrost ${XSPE_CORE} ${XSPE_MALI_G52} ${mali_t}/refuse-bifrost.lisp)
+if(XSPE_REGEN AND TARGET maligen)
+    add_test(NAME mali_regen
+        COMMAND ${CMAKE_COMMAND} -DMALIGEN=$<TARGET_FILE:maligen> "-DARGS=${XSPE_MALIGEN_ARGS}"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mali_regen -DREF=${mali_src}/gen -P ${mali_t}/regen.cmake)
+    # Mesa's Valhall disassembler's cases: each line's bytes as a little-endian word and its first token
+    set(mali_cases_in ${XSPE_MESA_DIR}/src/panfrost/compiler/bifrost/valhall/test/assembler-cases.txt)
+    set(mali_cases ${CMAKE_CURRENT_BINARY_DIR}/mali_mesa_cases.lisp)
+    file(STRINGS ${mali_cases_in} mali_lines)
+    set(mali_text "(in-package :isa.mali)\n;; from ${mali_cases_in}\n(defparameter *mesa-cases* '(\n")
+    set(b "([0-9a-f][0-9a-f])")
+    foreach(l ${mali_lines})
+        if(l MATCHES "^${b} ${b} ${b} ${b} ${b} ${b} ${b} ${b} +([^ ]+)")
+            string(APPEND mali_text "(#x${CMAKE_MATCH_8}${CMAKE_MATCH_7}${CMAKE_MATCH_6}${CMAKE_MATCH_5}"
+                "${CMAKE_MATCH_4}${CMAKE_MATCH_3}${CMAKE_MATCH_2}${CMAKE_MATCH_1} \"${CMAKE_MATCH_9}\")\n")
+        endif()
+    endforeach()
+    string(APPEND mali_text "))\n")
+    file(WRITE ${mali_cases} "${mali_text}")
+    foreach(m g57 g615)
+        string(TOUPPER ${m} M)
+        xspe_eval_test(mali_mesa_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_cases} ${mali_t}/mesa.lisp)
+    endforeach()
+endif()

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Arm's Mali GPUs (src/isa/mali/README.md): the descriptors, jobs and command stream instructions of Mesa's
+# panfrost genxml and the Valhall shader ISA of Arm's XML, generated (gen/, tools/maligen), their lookups
+# (defxml.lisp, defva.lisp), the Valhall decoder and encoder (valhall.lisp).
+# XSPE_MALI_MODEL: the GPU the build describes (model/<name>.lisp, a core defmodel of role :gpu): g615 (v11,
+# the command-stream frontend) by default, g57 (v9, job manager), g52 (v7 Bifrost, job manager).
+file(GLOB xspe_mali_models RELATIVE ${CMAKE_CURRENT_LIST_DIR}/model ${CMAKE_CURRENT_LIST_DIR}/model/*.lisp)
+list(TRANSFORM xspe_mali_models REPLACE "\\.lisp$" "")
+set(XSPE_MALI_MODEL g615 CACHE STRING "Mali model: src/isa/mali/model/<model>.lisp")
+set_property(CACHE XSPE_MALI_MODEL PROPERTY STRINGS ${xspe_mali_models})
+if(NOT XSPE_MALI_MODEL IN_LIST xspe_mali_models)
+    message(FATAL_ERROR "XSPE_MALI_MODEL=${XSPE_MALI_MODEL}: no such model (${xspe_mali_models})")
+endif()
+list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/package.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/model/${XSPE_MALI_MODEL}.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/defxml.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/genxml.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/defva.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/valhall.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/valhall.lisp)

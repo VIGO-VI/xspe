@@ -308,6 +308,7 @@ if(XSPE_REGEN)
     # the Adreno GPUs' register database and ir3 (src/isa/adreno/gen, tools/adrenogen): Mesa's release
     # tarball, MIT for src/freedreno; its reference decodes (src/freedreno/tests/reference) judge the tables.
     # The same tarball gives the Intel GPUs' genxml and EU encodings (src/isa/i915/gen, tools/i915gen), MIT
+    # and the Arm Mali GPUs' genxml and Valhall ISA (src/isa/mali/gen, tools/maligen), MIT
     AddJsonPackage(NAME mesa DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_MESA_DIR "${mesa_SOURCE_DIR}" CACHE INTERNAL "Mesa's sources")
     string(JSON XSPE_MESA_VERSION GET "${xspe_cpm_json}" mesa version)

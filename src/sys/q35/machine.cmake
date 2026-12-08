@@ -19,5 +19,5 @@ set(XSPE_MACHINE_MODES lle)
 set(XSPE_MACHINE_CPU i686)
 # the devices of src/dev the board's glue uses (src/sys/q35/files.cmake)
 set(XSPE_MACHINE_DEVICE_AREAS dev/dev dev/pci dev/i8259 dev/i8254 dev/rtc dev/uart dev/fwcfg dev/ioapic dev/lapic
-    dev/hpet dev/acpipm)
-set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+    dev/hpet dev/acpipm dev/blk dev/ata dev/ahci dev/vga dev/ps2)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

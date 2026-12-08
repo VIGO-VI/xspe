@@ -113,7 +113,7 @@
         (progn
           (dev.ahci:ahci-set-overlay h port (ash (+ k 1) +overlay-span-bits+))
           (say 1 "q35: --hd" (text letter 1) " on AHCI " (udec (floor k 6)) " port " (udec port)
-               ", its writes in an overlay for the run")))))
+               ", its writes in an overlay for the run"))))
   nil)
 
 (defun sata-open ()

@@ -107,7 +107,7 @@ HTML_ANCHOR = re.compile(r'<a\s[^>]*\bname\s*=\s*"([^"]+)"|\bid\s*=\s*"([^"]+)"'
 SCHEME = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:')
 LINE_ANCHOR = re.compile(r'^L(\d+)(?:-L(\d+))?$')
 # (:rest "--" ...): the program's arguments after --, the option "--" (src/run/cli.lisp)
-OPTION_FORM = re.compile(r'\(:(flag|number|setting|path|word|rest|shorthand)\s+"(--[a-z0-9-]*)"(?:\s+"([A-Z0-9_]+)")?')
+OPTION_FORM = re.compile(r'\(:(flag|number|setting|paths|path|word|rest|shorthand)\s+"(--[a-z0-9-]*)"(?:\s+"([A-Z0-9_]+)")?')
 # a machine's (:shorthand "--hda" VAR "FILE" "what" :through "--hdz"): the shorthands --hda to --hdz, and the
 # catalog's (:qemu "--hda" "--hdz" "what") or (:qemu "--cdrom" nil "what"): every shorthand (src/run/machine.lisp)
 THROUGH = re.compile(r':through\s+"(--[a-z0-9-]+)"')

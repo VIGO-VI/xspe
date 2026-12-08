@@ -31,11 +31,28 @@ kit --no-gpu --bios FILE [-m MiB] [IMAGE]
   its last 128 KiB below 1 MiB (E0000h-FFFFFh) through PAM.
 - `--ovmf CODE VARS`: OVMF's code and a writable copy of its variable store. Keep the copy out of
   git. Its flash device is not described yet, so the option is refused for now.
-- The storage media (a CD-ROM, hard disks) come through the machines' shared shorthand options (in
-  progress, src/run), which the AHCI ports take.
+- The media are QEMU's shorthands (docs/run.md, "Shorthands"), on ICH9's AHCI (`sata.lisp`):
+  `--hda` .. `--hdf` its ports 0-5, QEMU's drive indices 0-5 as its q35 places `-hda` .. `-hdd`;
+  `--hdg` .. `--hdz` on four more ICH9 AHCIs at 00:04.0-00:07.0, each there only with a disk (QEMU
+  leaves those indices without a device). A disk's image is never written: its writes go to a
+  write overlay (`src/dev/blk`) and last the run. `--cdrom`, or IMAGE, is the ATAPI drive on port
+  2, so not with `--hdc`. `--vgabios FILE` is the std VGA's option ROM (default: QEMU's
+  `vgabios-stdvga.bin` in `/usr/local/share/qemu`, else `/usr/share/qemu`).
 - `-m MiB`: the RAM (default 128). For now all RAM is below 4 GiB.
 - The serial port (COM1) and debugcon (port 402h) write to the console.
 - No firmware, BIOS, ISO or disk image goes into git.
+
+<!-- modes -->
+Modes: `lle` (`-DXSPE_MODE`).
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--bios FILE` | none: refused | the BIOS image (SeaBIOS's `bios-256k.bin`), at the top of 4 GiB and its last 128 KiB below 1 MiB |
+| `--ovmf CODE VARS` | none | OVMF's code and a writable copy of its variable store (refused: its flash is not described yet) |
+| `--hda FILE` .. `--hdz FILE` | none | a hard disk's image, raw or Android sparse, its writes in an overlay for the run |
+| `--cdrom FILE` | IMAGE, else none | the CD-ROM's image (an ISO): the ATAPI drive on AHCI port 2 |
+| `--vgabios FILE` | QEMU's `vgabios-stdvga.bin` | the std VGA's option ROM |
 
 ## The attach interface (for devices added to this machine)
 
@@ -102,10 +119,7 @@ A port range given twice is an error when the board is made. The board keeps the
 A0h-A1h, B2h-B3h, C0h-DFh, 3F8h-3FFh, 402h, 4D0h-4D1h, 510h-51Bh, CF8h-CFFh, the ACPI PM block
 (PMBASE), and the SMBus block.
 
-- **i8042** (60h and 64h, IRQ 1 and 12): `ps2.lisp` is a stub. It answers the self-test, the
-  controller's configuration byte and no device. To replace it, define `i8042` with
-  `(define-q35-ports i8042 (#x60 #x60) (#x64 #x64))` in its own glue file and remove `ps2.lisp`
-  from `files.cmake`.
+- **i8042** (60h and 64h, IRQ 1 and 12): `i8042.lisp` over `src/dev/ps2`.
 - **VGA**: declare the function with `:vga t` and add the ports
   `(define-q35-ports vga (#x3B0 #x3DF))`. The board sends A0000h-BFFFFh to `NAME-vga-read` and
   `NAME-vga-write`. Then SMRAM (SMRAMC at MCH 9Dh, D_OPEN) does not take the window; SMM is not

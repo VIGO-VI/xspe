@@ -4,9 +4,10 @@
 ;;;; The Q35's part of the emulator binary of XSPE_MACHINE=q35 (README.md);
 ;;;; the shared options, the run loop and save states are the run
 ;;;; interface's (src/run/machine.lisp). The firmware is --bios's image
-;;;; (SeaBIOS's bios-256k.bin); IMAGE may be left out (the storage devices'
-;;;; glue takes it). There is no display yet: a frame is 1/60 s of the
-;;;; machine's time.
+;;;; (SeaBIOS's bios-256k.bin); the media are the shorthands' (--hda..--hdz,
+;;;; --cdrom: sata.lisp), IMAGE, which may be left out, the CD-ROM's as
+;;;; --cdrom. A frame is 1/60 s of the machine's time: the host's keyboard
+;;;; and pointer read into the i8042, the std VGA's picture shown.
 
 (defpackage :sys.q35.main
   (:use :cl :core :lib :isa.i386 :sys.q35 :run))
@@ -24,8 +25,11 @@
 
 (defconstant +frame-ticks+ (floor +cpu-hz+ 60))
 
-(define-machine-options "IMAGE: a CD-ROM image (the storage devices take it), or none: the firmware boots with no medium"
+(define-machine-options "IMAGE: a CD-ROM image (an ISO), as --cdrom; or none: the firmware boots with no medium"
   (:path "--bios" sys.q35:*opt-bios* "FILE" "the BIOS image (SeaBIOS's bios-256k.bin), at the top of 4 GiB and its last 128 KiB below 1 MiB")
+  (:shorthand "--hda" sys.q35:*opt-hd* "FILE" "a hard disk's image, raw or Android sparse, its writes in an overlay for the run: --hda..--hdf ICH9 AHCI ports 0-5, --hdg..--hdz more AHCIs at 00:04.0-00:07.0" :through "--hdz")
+  (:shorthand "--cdrom" sys.q35:*opt-cdrom* "FILE" "the CD-ROM's image (an ISO): the ATAPI drive on AHCI port 2")
+  (:shorthand "--vgabios" sys.q35:*opt-vgabios* "FILE" "the std VGA's option ROM (default: QEMU's vgabios-stdvga.bin in /usr/local/share/qemu, else /usr/share/qemu)")
   (:paths "--ovmf" (sys.q35:*opt-ovmf-code* sys.q35:*opt-ovmf-vars*) "CODE VARS"
           "OVMF's code and a writable copy of its variable store (its flash is not described yet: refused)")
   (:number "-m" sys.q35:*opt-mem* "MiB" "RAM in MiB (default 128)" :range (16 1280)))
@@ -36,16 +40,28 @@
   (cond ((/= sys.q35:*opt-ovmf-code* arg-none)
          (option-error (host-write-string "--ovmf: OVMF's flash (CFI pflash) is not described yet; give --bios FILE (SeaBIOS)"))
          -1)
-        ((= sys.q35:*opt-bios* arg-none)
-         (option-error (host-write-string "no firmware: give --bios FILE (SeaBIOS's bios-256k.bin; QEMU installs one in share/qemu)"))
+        ((and (/= *opt-image* arg-none) (/= sys.q35:*opt-cdrom* arg-none))
+         (option-error (host-write-string "IMAGE and --cdrom both name the CD-ROM's image: give one"))
          -1)
-        (t 0)))
+        (t
+         ;; IMAGE is the CD-ROM's, as --cdrom
+         (when (/= *opt-image* arg-none) (setq sys.q35:*opt-cdrom* *opt-image*))
+         (cond ((sys.q35::sata-port2-clash-p)
+                (option-error (host-write-string "--hdc and --cdrom (or IMAGE) are both AHCI port 2, QEMU's drive index 2: give one"))
+                -1)
+               ((= sys.q35:*opt-bios* arg-none)
+                (option-error (host-write-string "no firmware: give --bios FILE (SeaBIOS's bios-256k.bin; QEMU installs one in share/qemu)"))
+                -1)
+               (t 0)))))
 
 (define-state :packages (:sys.q35))
 
 (defun apply-options () (setq *fmt-verbose* (min *opt-log* 3)))
 
-(defun machine-size () (+ 640 (* 65536 480)))
+(defun machine-size ()
+  "the std VGA's mode, 640 x 480 before it has one"
+  (let ((s (sys.q35::q35-picture-size))) (if (= s 0) (+ 640 (* 65536 480)) s)))
+(defun machine-open () (present:present-video-mode 640 480 4 3) 0)
 (define-machine-counters :frames *frames* :insns *insns* :clock (floor *ticks* (floor +cpu-hz+ 1000000))
                          :loaded ((apply-options) (isa.i386:i386-cache-flush)))
 (defun machine-peek (address) (declare (type u32 address)) (q35-phys-read address 4))
@@ -90,7 +106,11 @@
   (declare (type u64 until) (ignorable until))
   (let ((r (cpu-run *next-frame*)))
     (when (= r +cpu-go+)
-      (setq *frames* (+ *frames* 1) *next-frame* (+ *next-frame* +frame-ticks+)))
+      (setq *frames* (+ *frames* 1) *next-frame* (+ *next-frame* +frame-ticks+))
+      ;; the host's keyboard and pointer into the i8042
+      (sys.q35::i8042-frame))
+    ;; the std VGA's picture out, also when the CPU stopped within the frame
+    (sys.q35::q35-show)
     (cond ((= r +cpu-go+) +run-go+)
           ((= r +cpu-off+) +run-exit+)
           (t +run-fault+))))

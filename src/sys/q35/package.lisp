@@ -24,4 +24,6 @@
     ;; cpu.lisp
     #:+cpu-go+ #:+cpu-stop+ #:+cpu-off+ #:cpu-run #:*cpu-stopped* #:*cpu-faulted* #:say-cpu
     ;; the options the machine's devices read (main.lisp sets them)
-    #:*opt-bios* #:*opt-ovmf-code* #:*opt-ovmf-vars* #:*opt-mem*))
+    #:*opt-bios* #:*opt-ovmf-code* #:*opt-ovmf-vars* #:*opt-mem*
+    ;; the shorthands' (sata.lisp, stdvga.lisp: main.lisp declares them)
+    #:*opt-hd* #:*opt-cdrom* #:*opt-vgabios*))

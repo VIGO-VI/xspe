@@ -107,11 +107,12 @@ HTML_ANCHOR = re.compile(r'<a\s[^>]*\bname\s*=\s*"([^"]+)"|\bid\s*=\s*"([^"]+)"'
 SCHEME = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:')
 LINE_ANCHOR = re.compile(r'^L(\d+)(?:-L(\d+))?$')
 # (:rest "--" ...): the program's arguments after --, the option "--" (src/run/cli.lisp)
-OPTION_FORM = re.compile(r'\(:(flag|number|setting|paths|path|word|rest|shorthand)\s+"(--[a-z0-9-]*)"(?:\s+"([A-Z0-9_]+)")?')
+# an option's name: --name, or QEMU's one-letter -m (a shorthand, src/run/machine.lisp)
+OPTION_FORM = re.compile(r'\(:(flag|number|setting|paths|path|word|rest|shorthand)\s+"(--[a-z0-9-]*|-[a-z])"(?:\s+"([A-Z0-9_]+)")?')
 # a machine's (:shorthand "--hda" VAR "FILE" "what" :through "--hdz"): the shorthands --hda to --hdz, and the
 # catalog's (:qemu "--hda" "--hdz" "what") or (:qemu "--cdrom" nil "what"): every shorthand (src/run/machine.lisp)
 THROUGH = re.compile(r':through\s+"(--[a-z0-9-]+)"')
-QEMU_FORM = re.compile(r'\(:qemu\s+"(--[a-z0-9-]+)"\s+(?:"(--[a-z0-9-]+)"|nil)')
+QEMU_FORM = re.compile(r'\(:qemu\s+"(--[a-z0-9-]+|-[a-z])"\s+(?:"(--[a-z0-9-]+)"|nil)')
 # a table row's run of options, `--hda FILE` .. `--hdz FILE`: each from the first to the last
 RANGE_ROW = re.compile(r'`(--[a-z0-9-]*[a-z])(?: [^`]*)?`\s*(?:\.\.|…)\s*`(--[a-z0-9-]*[a-z])(?: [^`]*)?`')
 # a machine's (:video-aspect (W...) "what"): the shared --video-aspect with the machine's words, its setting
@@ -448,7 +449,7 @@ def option_range(first, last):
 
 def row_names(cell):
     """the options a table row's first cell names: its code spans' first words, a run `--a X` .. `--z X` each"""
-    names = [s.split()[0] for s in spans(cell) if s.startswith('--')]
+    names = [s.split()[0] for s in spans(cell) if s.startswith('--') or re.fullmatch(r'-[a-z]( \S+)?', s)]
     for m in RANGE_ROW.finditer(cell):
         names += [n for n in option_range(m.group(1), m.group(2)) if n not in names]
     return names
@@ -634,7 +635,7 @@ def check_page(root, name, decl, failures):
                     failures.add(doc, line, 'a settings row is | `KIT_<NAME>` | its option or nothing | what |')
                     continue
                 n = names[0]
-                option = next((s.split()[0] for s in spans(row[1]) if s.startswith('--')), '')
+                option = next((s.split()[0] for s in spans(row[1]) if s.startswith('--') or re.fullmatch(r'-[a-z]( \S+)?', s)), '')
                 if n in settings:
                     failures.add(doc, line, f'KIT_{n} has a row already, at line {settings[n]}')
                 settings[n] = line
@@ -835,7 +836,7 @@ def check_kit(root, kit, machine, owner, pages, refused, failures):
     if done.returncode != 0:
         failures.add(kit, 0, f'--help ended with status {done.returncode}: {done.stderr.strip()}')
         return
-    listed = set(re.findall(r'^  (--[a-z0-9-]+)', done.stdout, re.M))
+    listed = set(re.findall(r'^  (--[a-z0-9-]+|-[a-z])(?= |$)', done.stdout, re.M))
     variables = set(re.findall(r'^  KIT_([A-Z0-9_]+)', done.stdout, re.M)) | set(
         re.findall(r'\[KIT_([A-Z0-9_]+)\]$', done.stdout, re.M)
     )

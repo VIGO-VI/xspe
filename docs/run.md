@@ -307,11 +307,13 @@ drive. The catalog (`*shorthands*` in `src/run/machine.lisp`):
 | `--sd FILE` | an SD card |
 | `--bios FILE` | the firmware's ROM image |
 | `--vgabios FILE` | the video card's option ROM image, QEMU's `romfile=` |
+| `-m SIZE` | the RAM's size: MiB, or with a suffix M, G or T (MiB, GiB, TiB), as QEMU's `-m` |
 
 A machine declares the ones it takes among its options, each with what it
 becomes there (its page's table), `(:shorthand "--cdrom" VAR "FILE"
 "what")`, or a run of them with `:through "--hdz"` (VAR then an array,
-one element each). Every other one is refused by name, with what it is
+one element each); `-m`, the one shorthand with one dash as QEMU spells
+it, with `:mib (LO HI)`, the sizes it takes in MiB. Every other one is refused by name, with what it is
 and the ones the machine takes:
 
 ```

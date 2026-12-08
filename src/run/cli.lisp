@@ -13,7 +13,9 @@
 ;;;;                                            :range (LO HI), :range (LO nil) for
 ;;;;                                            LO or more, or :one-of (A B ...)
 ;;;;                                            names the values it takes: any
-;;;;                                            other is refused
+;;;;                                            other is refused; :unit :mib reads
+;;;;                                            a size in MiB as QEMU's -m does
+;;;;                                            (a M, G or T suffix: MiB, GiB, TiB)
 ;;;;   (:setting "--name" "SETTING" "X" "what") the next argument becomes the
 ;;;;                                            platform setting SETTING
 ;;;;                                            (host-arg-setting: unix's
@@ -117,6 +119,26 @@
       (declare (type u64 scale))
       (when (> scale 1) (setq k (+ k 1)))
       (if (or (= digits 0) (/= (host-arg-byte i k) -1) (> v (floor (- arg-bad-number 1) scale)))
+          arg-bad-number
+          (* v scale)))))
+
+(defun arg-mib (i)
+  "command-line argument I as a memory size in MiB, as QEMU's -m reads it: a decimal number of MiB, or with
+   a suffix M, G or T (or m, g, t) of MiB, GiB or TiB -> ARG-BAD-NUMBER when it is not one"
+  (declare (type u32 i))
+  (let ((k 0) (v 0) (digits 0))
+    (declare (type u32 k digits) (type u64 v))
+    (loop
+      (let ((d (digit-value (host-arg-byte i k) 10)))
+        (when (= d 255) (return))
+        (when (> v #xFFFFFFFF) (return-from arg-mib arg-bad-number))
+        (setq v (+ (* v 10) d) k (+ k 1) digits (+ digits 1))))
+    (let* ((c (logior (host-arg-byte i k) 32))
+           (scale (cond ((= c 109) 1) ((= c 103) 1024) ((= c 116) 1048576) (t 0))))
+      (declare (type u64 scale))
+      (cond ((= scale 0) (setq scale 1))
+            (t (setq k (+ k 1))))
+      (if (or (= digits 0) (/= (host-arg-byte i k) -1))
           arg-bad-number
           (* v scale)))))
 
@@ -301,7 +323,7 @@
                                     (host-write-string ,(format nil "~A needs a number, and the command line ends after it"
                                                                 (second o))))
                                   (return -1))
-                                (let ((n (arg-number (+ ,i 1))))
+                                (let ((n (,(if (eq (getf (nthcdr 5 o) :unit) :mib) 'arg-mib 'arg-number) (+ ,i 1))))
                                   (declare (type u64 n))
                                   (when (= n arg-bad-number)
                                     (option-error

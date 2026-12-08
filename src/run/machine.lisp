@@ -160,6 +160,8 @@
 ;;;
 ;;;   (:shorthand "--cdrom" VAR "FILE" "what it becomes")            as :path: VAR the argument's index
 ;;;   (:shorthand "--hda" VAR "FILE" "what" :through "--hdz")       a run of them: VAR a u32 array, one each
+;;;   (:shorthand "-m" VAR "SIZE" "what" :mib (LO HI))              QEMU's -m: VAR the size in MiB (a M, G or T
+;;;                                                                 suffix as QEMU's), LO to HI (HI nil: no top)
 ;;;
 ;;; and every other one is refused by name, with what it is and the ones the machine takes; a machine may give
 ;;; its own words for one with (:refuse "--NAME" "why"), and an option of its own of the same name (the PS1's
@@ -172,14 +174,17 @@
       (:qemu "--fda" "--fdb" "a floppy disk")
       (:qemu "--sd" nil "an SD card")
       (:qemu "--bios" nil "the firmware's ROM image")
-      (:qemu "--vgabios" nil "the video card's option ROM image, QEMU's romfile="))
+      (:qemu "--vgabios" nil "the video card's option ROM image, QEMU's romfile=")
+      (:qemu "-m" nil "the RAM's size"))
     "every shorthand: (:qemu FIRST LAST-OR-NIL \"what it stands for\")")
   (defun shorthand-names (first last) (if last (range-names first last) (list first)))
   (defun shorthand-of (o)
     "a machine's (:shorthand ...) as cli.lisp's form, or O"
     (if (eq (first o) :shorthand)
-        (destructuring-bind (name var meta what &key through) (rest o)
-          (if through (list :path-range name through var meta what) (list :path name var meta what)))
+        (destructuring-bind (name var meta what &key through mib) (rest o)
+          (cond (through (list :path-range name through var meta what))
+                (mib (list :number name var meta what :range mib :unit :mib))
+                (t (list :path name var meta what))))
         o))
   (defun shorthand-refusals (options)
     "the catalog's shorthands no option in OPTIONS (cli.lisp's forms, the shared ones among them) names, each as
@@ -192,7 +197,7 @@
            (taken (loop for o in options
                         when (eq (first o) :path-range) collect (format nil "~A..~A" (second o) (third o))))
            (taken (append taken (loop for o in options
-                                      when (and (eq (first o) :path)
+                                      when (and (member (first o) '(:path :number))
                                                 (find (second o) *shorthands* :key #'second :test #'string=))
                                         collect (second o))))
            (said (if taken (format nil "; its shorthands: ~{~A~^, ~}" taken) "; it takes no shorthand")))

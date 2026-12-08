@@ -35,6 +35,19 @@
 (defparameter *rst-cnt* 0)        ; CF9h, Reset Control
 (defparameter *unassigned* 0)     ; accesses no device answered
 
+(defun unassigned (kind at)
+  "an access no device answered (KIND 0 a memory read, 1 a memory write, 2 a port read, 3 a port write):
+   counted, the first 64 said with --log 3"
+  (declare (type u32 kind) (type u64 at))
+  (setq *unassigned* (+ *unassigned* 1))
+  (when (<= *unassigned* 64)
+    (case kind
+      (0 (say 3 "q35: unassigned memory read at " (hex at 8)))
+      (1 (say 3 "q35: unassigned memory write at " (hex at 8)))
+      (2 (say 3 "q35: unassigned port read at " (hex at 4)))
+      (t (say 3 "q35: unassigned port write at " (hex at 4)))))
+  nil)
+
 ;;; ---- interrupt lines --------------------------------------------------------------------------------
 
 (defun pic-update ()
@@ -88,9 +101,9 @@
 (defun pirq-update () "the PIRQ routing changed (LPC 60h-6Bh)" (pic-update) nil)
 
 (defun pin-pirq (dev pin)
-  "the PIRQ (0-3) of device DEV's interrupt pin PIN (1-4)"
+  "the PIRQ (0-3) of device DEV's interrupt pin PIN (1-4): INTA-INTD to PIRQA-D for 00:19.0-00:1F.0 (the ICH9's D25IR-D31IR at their defaults *unverified*), else rotated by the device number as the swizzle of [QEMU-Q35]"
   (declare (type u32 dev pin))
-  (if (>= dev 25) (logand (- (+ pin 3) 0) 3) (logand (+ dev pin 3) 3)))
+  (if (>= dev 25) (logand (+ pin 3) 3) (logand (+ dev pin 3) 3)))
 
 (defun apic-deliver ()
   "the I/O APIC's and MSI's messages to the local APIC"
@@ -302,7 +315,7 @@
                           (declare (type u32 k))
                           (if (/= k 0)
                               (rom-read k pa size)
-                              (progn (setq *unassigned* (+ *unassigned* 1)) (ones size))))))))
+                              (progn (unassigned 0 pa) (ones size))))))))
 
            (defun mmio-write (pa size v)
              (declare (type u64 pa) (type u32 size v))
@@ -322,7 +335,7 @@
                                    (map-changed)
                                    (intx-sync)))
                                (remove-if-not #'fifth pci))
-                     (t (setq *unassigned* (+ *unassigned* 1)))))
+                     (t (unassigned 1 pa))))
              nil)
 
            (defun vga-read (pa size)
@@ -349,7 +362,7 @@
                                `((,(f (first e) "IO-P") port)
                                  (prog1 (,(f (first e) "IO-READ") port size) (intx-sync))))
                              (remove-if-not #'fourth pci))
-                   (t (setq *unassigned* (+ *unassigned* 1)) (ones size))))
+                   (t (unassigned 2 port) (ones size))))
 
            (defun port-write (port size v)
              (declare (type u32 port size v))
@@ -364,7 +377,7 @@
                                  (map-changed)
                                  (intx-sync)))
                              (remove-if-not #'fourth pci))
-                   (t (setq *unassigned* (+ *unassigned* 1))))
+                   (t (unassigned 3 port)))
              nil)
 
            (defun devices-reset ()

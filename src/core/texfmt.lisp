@@ -645,8 +645,10 @@
           `(let ,(mapcar (lambda (w v) `(,(cdr v) (mem-read ,(second w) (+ ,ea ,(first w)) ,order)))
                          (texfmt-word-offsets f) vars)
              (declare (ignorable ,@(mapcar #'cdr vars)))
-             (logior (ash ,(first channels) 96) (ash ,(second channels) 64) (ash ,(third channels) 32)
-                     ,(fourth channels))))))))
+             ;; each channel as its 32 bits: a helper whose type ctil infers signed (texfmt-f16-f32-bits)
+             ;; would make the texel a signed value, and a negative float's out of range
+             (logior (ash (ldb (byte 32 0) ,(first channels)) 96) (ash (ldb (byte 32 0) ,(second channels)) 64)
+                     (ash (ldb (byte 32 0) ,(third channels)) 32) (ldb (byte 32 0) ,(fourth channels)))))))))
 
 ;;; ---- a texel's canonical value read and written through a reader and a writer -------------------
 ;;;

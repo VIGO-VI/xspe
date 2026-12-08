@@ -166,9 +166,14 @@ N64, ...).
   its callback when the device has taken it. In the ctil evaluator (the
   tests) the reference host hashes each period (`*ref-aout-hash*`).
   The per-sample loops are written as loops over voices and frames
-  (`dotimes`, `aud-rs-feed`), in the subset ctil plans; planning them onto
-  the host's SIMD lanes and threads is the work the software rasterizer's
-  branch (`swgpu`) does for graphics, not done here.
+  (`dotimes`, `aud-rs-feed`). None of them is an independent loop yet
+  (ctil's `(declare (independent))`, [ctil.md](ctil.md), "Independent
+  loops", which the software rasterizer's work added): the resampler
+  carries a history from frame to frame, a PS SPU voice's pitch reads the
+  voice before it, a sum is a reduction. The next step is a period at a
+  time: output frame k of a period from the input positions k * IN / OUT
+  directly, each frame independent (lanes), and a chip's voices into
+  per-voice rows summed after (workers), where no voice reads another.
 * **SDL 3's mixer** (`KIT_AUDIO_MIX=os`): the ring is at the machine's own
   rate (`host-audio-open`'s RATE: the PS1's 44100, `audio-put`'s 48000), so
   the reference does not resample, and SDL's stream converts it to the

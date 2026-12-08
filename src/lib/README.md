@@ -31,6 +31,10 @@ The Opus decoder is an area of its own, `src/lib/opus` (package `LIB.OPUS`, its 
 only by the machines that decode Opus; so is the Mii, `src/lib/mii` (package `LIB.MII`, its [README](mii/README.md)),
 loaded by the machines with Miis.
 
+The flattened devicetree is another, `src/lib/fdt` (package `LIB.FDT`, its [README](fdt/README.md)): blobs and
+sources read and written as dtc 1.7.1 does, and a machine's tree built from Lisp; loaded by the machines that boot
+a kernel with a devicetree and by `tools/fdt`.
+
 Tests: `lib_cipher` and `lower_lib_cipher` (XTS and SHA-256 against known answers, `tests/lib/cipher.lisp`),
 `tests/sys/ps3/loader/*.lisp` (through the PS3 loader), `hle_nid`
 (SHA-1), `hle_pngdec` and `lower_png` (PNG), `jvm_clsread` (Java class files), `lib_loopnet` and

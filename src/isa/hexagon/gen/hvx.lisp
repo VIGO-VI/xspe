@@ -13,7 +13,7 @@
 (defhexinsn V6_vL32b_pi "00101001000 x:5 ---00 i:3 000 d:5"
   :class :hvx :syntax "Vd32=vmem(Rx32++#s3)"
   :regs ((:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_REG RxV) (fLOADMMV EA VdV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -21,7 +21,7 @@
 (defhexinsn V6_vL32b_ai "00101000000 t:5 -- i_1:1 00 i_0:3 000 d:5"
   :class :hvx :syntax "Vd32=vmem(Rt32+#s4)"
   :regs ((:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fLOADMMV EA VdV)))
@@ -37,7 +37,7 @@
 (defhexinsn V6_vL32b_cur_pi "00101001000 x:5 ---00 i:3 001 d:5"
   :class :hvx :syntax "Vd32.cur=vmem(Rx32++#s3)"
   :regs ((:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-new :cvi-va :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_REG RxV) (fLOADMMV EA VdV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -45,7 +45,7 @@
 (defhexinsn V6_vL32b_cur_ai "00101000000 t:5 -- i_1:1 00 i_0:3 001 d:5"
   :class :hvx :syntax "Vd32.cur=vmem(Rt32+#s4)"
   :regs ((:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-new :cvi-va :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fLOADMMV EA VdV)))
@@ -61,7 +61,7 @@
 (defhexinsn V6_vL32b_tmp_pi "00101001000 x:5 ---00 i:3 010 d:5"
   :class :hvx :syntax "Vd32.tmp=vmem(Rx32++#s3)"
   :regs ((:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-tmp :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_REG RxV) (fLOADMMV EA VdV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -69,7 +69,7 @@
 (defhexinsn V6_vL32b_tmp_ai "00101000000 t:5 -- i_1:1 00 i_0:3 010 d:5"
   :class :hvx :syntax "Vd32.tmp=vmem(Rt32+#s4)"
   :regs ((:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-tmp :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fLOADMMV EA VdV)))
@@ -85,7 +85,7 @@
 (defhexinsn V6_vL32b_pred_pi "00101001100 x:5 --- v:2 i:3 010 d:5"
   :class :hvx :syntax "if (Pv4) Vd32=vmem(Rx32++#s3)"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -97,7 +97,7 @@
 (defhexinsn V6_vL32b_pred_ai "00101000100 t:5 -- i_1:1 v:2 i_0:3 010 d:5"
   :class :hvx :syntax "if (Pv4) Vd32=vmem(Rt32+#s4)"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -118,7 +118,7 @@
 (defhexinsn V6_vL32b_npred_pi "00101001100 x:5 --- v:2 i:3 011 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32=vmem(Rx32++#s3)"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -130,7 +130,7 @@
 (defhexinsn V6_vL32b_npred_ai "00101000100 t:5 -- i_1:1 v:2 i_0:3 011 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32=vmem(Rt32+#s4)"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -151,7 +151,7 @@
 (defhexinsn V6_vL32b_cur_pred_pi "00101001100 x:5 --- v:2 i:3 100 d:5"
   :class :hvx :syntax "if (Pv4) Vd32.cur=vmem(Rx32++#s3)"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-va :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -163,7 +163,7 @@
 (defhexinsn V6_vL32b_cur_pred_ai "00101000100 t:5 -- i_1:1 v:2 i_0:3 100 d:5"
   :class :hvx :syntax "if (Pv4) Vd32.cur=vmem(Rt32+#s4)"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-va :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -184,7 +184,7 @@
 (defhexinsn V6_vL32b_cur_npred_pi "00101001100 x:5 --- v:2 i:3 101 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32.cur=vmem(Rx32++#s3)"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-va :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -196,7 +196,7 @@
 (defhexinsn V6_vL32b_cur_npred_ai "00101000100 t:5 -- i_1:1 v:2 i_0:3 101 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32.cur=vmem(Rt32+#s4)"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-va :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -217,7 +217,7 @@
 (defhexinsn V6_vL32b_tmp_pred_pi "00101001100 x:5 --- v:2 i:3 110 d:5"
   :class :hvx :syntax "if (Pv4) Vd32.tmp=vmem(Rx32++#s3)"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-tmp :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -229,7 +229,7 @@
 (defhexinsn V6_vL32b_tmp_pred_ai "00101000100 t:5 -- i_1:1 v:2 i_0:3 110 d:5"
   :class :hvx :syntax "if (Pv4) Vd32.tmp=vmem(Rt32+#s4)"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-tmp :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -250,7 +250,7 @@
 (defhexinsn V6_vL32b_tmp_npred_pi "00101001100 x:5 --- v:2 i:3 111 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32.tmp=vmem(Rx32++#s3)"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-tmp :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -262,7 +262,7 @@
 (defhexinsn V6_vL32b_tmp_npred_ai "00101000100 t:5 -- i_1:1 v:2 i_0:3 111 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32.tmp=vmem(Rt32+#s4)"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-tmp :cvi-vm :extension :load)
   :since 62
   :sem (progn
@@ -283,7 +283,7 @@
 (defhexinsn V6_vS32b_pi "00101001001 x:5 ----- i:3 000 s:5"
   :class :hvx :syntax "vmem(Rx32++#s3)=Vs32"
   :regs ((:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMV EA VsV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -291,7 +291,7 @@
 (defhexinsn V6_vS32b_ai "00101000001 t:5 -- i_1:1 -- i_0:3 000 s:5"
   :class :hvx :syntax "vmem(Rt32+#s4)=Vs32"
   :regs ((:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMV EA VsV)))
@@ -307,7 +307,7 @@
 (defhexinsn V6_vS32b_pred_pi "00101001101 x:5 --- v:2 i:3 000 s:5"
   :class :hvx :syntax "if (Pv4) vmem(Rx32++#s3)=Vs32"
   :regs ((:p v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -319,7 +319,7 @@
 (defhexinsn V6_vS32b_pred_ai "00101000101 t:5 -- i_1:1 v:2 i_0:3 000 s:5"
   :class :hvx :syntax "if (Pv4) vmem(Rt32+#s4)=Vs32"
   :regs ((:p v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -336,7 +336,7 @@
 (defhexinsn V6_vS32b_npred_pi "00101001101 x:5 --- v:2 i:3 001 s:5"
   :class :hvx :syntax "if (!Pv4) vmem(Rx32++#s3)=Vs32"
   :regs ((:p v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -348,7 +348,7 @@
 (defhexinsn V6_vS32b_npred_ai "00101000101 t:5 -- i_1:1 v:2 i_0:3 001 s:5"
   :class :hvx :syntax "if (!Pv4) vmem(Rt32+#s4)=Vs32"
   :regs ((:p v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -365,7 +365,7 @@
 (defhexinsn V6_vS32b_qpred_pi "00101001100 x:5 --- v:2 i:3 000 s:5"
   :class :hvx :syntax "if (Qv4) vmem(Rx32++#s3)=Vs32"
   :regs ((:q v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMVQ EA VsV QvV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -373,7 +373,7 @@
 (defhexinsn V6_vS32b_qpred_ai "00101000100 t:5 -- i_1:1 v:2 i_0:3 000 s:5"
   :class :hvx :syntax "if (Qv4) vmem(Rt32+#s4)=Vs32"
   :regs ((:q v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMVQ EA VsV QvV)))
@@ -389,7 +389,7 @@
 (defhexinsn V6_vS32b_nqpred_pi "00101001100 x:5 --- v:2 i:3 001 s:5"
   :class :hvx :syntax "if (!Qv4) vmem(Rx32++#s3)=Vs32"
   :regs ((:q v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMVNQ EA VsV QvV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -397,7 +397,7 @@
 (defhexinsn V6_vS32b_nqpred_ai "00101000100 t:5 -- i_1:1 v:2 i_0:3 001 s:5"
   :class :hvx :syntax "if (!Qv4) vmem(Rt32+#s4)=Vs32"
   :regs ((:q v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMVNQ EA VsV QvV)))
@@ -413,7 +413,7 @@
 (defhexinsn V6_vL32Ub_pi "00101001000 x:5 ---00 i:3 111 d:5"
   :class :hvx :syntax "Vd32=vmemu(Rx32++#s3)"
   :regs ((:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-vm :cvi-vp :extension :load :restrict-noslot1)
   :since 60
   :sem (progn (fEA_REG RxV) (fLOADMMVU EA VdV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -421,7 +421,7 @@
 (defhexinsn V6_vL32Ub_ai "00101000000 t:5 -- i_1:1 00 i_0:3 111 d:5"
   :class :hvx :syntax "Vd32=vmemu(Rt32+#s4)"
   :regs ((:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-vm :cvi-vp :extension :load :restrict-noslot1)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fLOADMMVU EA VdV)))
@@ -437,7 +437,7 @@
 (defhexinsn V6_vS32Ub_pi "00101001001 x:5 ----- i:3 111 s:5"
   :class :hvx :syntax "vmemu(Rx32++#s3)=Vs32"
   :regs ((:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-vm :cvi-vp :extension :restrict-noslot1 :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMVU EA VsV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -445,7 +445,7 @@
 (defhexinsn V6_vS32Ub_ai "00101000001 t:5 -- i_1:1 -- i_0:3 111 s:5"
   :class :hvx :syntax "vmemu(Rt32+#s4)=Vs32"
   :regs ((:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-vm :cvi-vp :extension :restrict-noslot1 :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMVU EA VsV)))
@@ -461,7 +461,7 @@
 (defhexinsn V6_vS32Ub_pred_pi "00101001101 x:5 --- v:2 i:3 110 s:5"
   :class :hvx :syntax "if (Pv4) vmemu(Rx32++#s3)=Vs32"
   :regs ((:p v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-vm :cvi-vp :extension :restrict-noslot1 :store)
   :since 60
   :sem (progn
@@ -473,7 +473,7 @@
 (defhexinsn V6_vS32Ub_pred_ai "00101000101 t:5 -- i_1:1 v:2 i_0:3 110 s:5"
   :class :hvx :syntax "if (Pv4) vmemu(Rt32+#s4)=Vs32"
   :regs ((:p v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-vm :cvi-vp :extension :restrict-noslot1 :store)
   :since 60
   :sem (progn
@@ -490,7 +490,7 @@
 (defhexinsn V6_vS32Ub_npred_pi "00101001101 x:5 --- v:2 i:3 111 s:5"
   :class :hvx :syntax "if (!Pv4) vmemu(Rx32++#s3)=Vs32"
   :regs ((:p v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-vm :cvi-vp :extension :restrict-noslot1 :store)
   :since 60
   :sem (progn
@@ -502,7 +502,7 @@
 (defhexinsn V6_vS32Ub_npred_ai "00101000101 t:5 -- i_1:1 v:2 i_0:3 111 s:5"
   :class :hvx :syntax "if (!Pv4) vmemu(Rt32+#s4)=Vs32"
   :regs ((:p v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-vm :cvi-vp :extension :restrict-noslot1 :store)
   :since 60
   :sem (progn
@@ -519,7 +519,7 @@
 (defhexinsn V6_vS32b_new_pi "00101001001 x:5 ----- i:3 001-0 s:3"
   :class :hvx :syntax "vmem(Rx32++#s3)=Os8.new"
   :regs ((:r x 32) (:o s 8 :new))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMV EA (fNEWVREG OsN)) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -527,7 +527,7 @@
 (defhexinsn V6_vS32b_new_ai "00101000001 t:5 -- i_1:1 -- i_0:3 001-0 s:3"
   :class :hvx :syntax "vmem(Rt32+#s4)=Os8.new"
   :regs ((:r t 32) (:o s 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMV EA (fNEWVREG OsN))))
@@ -543,7 +543,7 @@
 (defhexinsn V6_vS32b_srls_pi "00101001001 x:5 ----- i:3 001-1---"
   :class :hvx :syntax "vmem(Rx32++#s3):scatter_release"
   :regs ((:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-new :cvi-scatter-release :cvi-vm :extension :memlike :restrict-slot0only :store)
   :since 65
   :sem (progn (fEA_REG RxV) (fSTORERELEASE EA 0) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -551,7 +551,7 @@
 (defhexinsn V6_vS32b_srls_ai "00101000001 t:5 -- i_1:1 -- i_0:3 001-1---"
   :class :hvx :syntax "vmem(Rt32+#s4):scatter_release"
   :regs ((:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-new :cvi-scatter-release :cvi-vm :extension :memlike :restrict-slot0only :store)
   :since 65
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTORERELEASE EA 0)))
@@ -567,7 +567,7 @@
 (defhexinsn V6_vS32b_new_pred_pi "00101001101 x:5 --- v:2 i:3 01000 s:3"
   :class :hvx :syntax "if (Pv4) vmem(Rx32++#s3)=Os8.new"
   :regs ((:p v 4) (:r x 32) (:o s 8 :new))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -579,7 +579,7 @@
 (defhexinsn V6_vS32b_new_pred_ai "00101000101 t:5 -- i_1:1 v:2 i_0:3 01000 s:3"
   :class :hvx :syntax "if (Pv4) vmem(Rt32+#s4)=Os8.new"
   :regs ((:p v 4) (:r t 32) (:o s 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -603,7 +603,7 @@
 (defhexinsn V6_vS32b_new_npred_pi "00101001101 x:5 --- v:2 i:3 01101 s:3"
   :class :hvx :syntax "if (!Pv4) vmem(Rx32++#s3)=Os8.new"
   :regs ((:p v 4) (:r x 32) (:o s 8 :new))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -615,7 +615,7 @@
 (defhexinsn V6_vS32b_new_npred_ai "00101000101 t:5 -- i_1:1 v:2 i_0:3 01101 s:3"
   :class :hvx :syntax "if (!Pv4) vmem(Rt32+#s4)=Os8.new"
   :regs ((:p v 4) (:r t 32) (:o s 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -639,7 +639,7 @@
 (defhexinsn V6_vS32b_nt_pi "00101001011 x:5 ----- i:3 000 s:5"
   :class :hvx :syntax "vmem(Rx32++#s3):nt=Vs32"
   :regs ((:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMV EA VsV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -647,7 +647,7 @@
 (defhexinsn V6_vS32b_nt_ai "00101000011 t:5 -- i_1:1 -- i_0:3 000 s:5"
   :class :hvx :syntax "vmem(Rt32+#s4):nt=Vs32"
   :regs ((:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMV EA VsV)))
@@ -663,7 +663,7 @@
 (defhexinsn V6_vS32b_nt_pred_pi "00101001111 x:5 --- v:2 i:3 000 s:5"
   :class :hvx :syntax "if (Pv4) vmem(Rx32++#s3):nt=Vs32"
   :regs ((:p v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -675,7 +675,7 @@
 (defhexinsn V6_vS32b_nt_pred_ai "00101000111 t:5 -- i_1:1 v:2 i_0:3 000 s:5"
   :class :hvx :syntax "if (Pv4) vmem(Rt32+#s4):nt=Vs32"
   :regs ((:p v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -692,7 +692,7 @@
 (defhexinsn V6_vS32b_nt_npred_pi "00101001111 x:5 --- v:2 i:3 001 s:5"
   :class :hvx :syntax "if (!Pv4) vmem(Rx32++#s3):nt=Vs32"
   :regs ((:p v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -704,7 +704,7 @@
 (defhexinsn V6_vS32b_nt_npred_ai "00101000111 t:5 -- i_1:1 v:2 i_0:3 001 s:5"
   :class :hvx :syntax "if (!Pv4) vmem(Rt32+#s4):nt=Vs32"
   :regs ((:p v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -721,7 +721,7 @@
 (defhexinsn V6_vS32b_nt_new_pi "00101001011 x:5 ----- i:3 001-- s:3"
   :class :hvx :syntax "vmem(Rx32++#s3):nt=Os8.new"
   :regs ((:r x 32) (:o s 8 :new))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMV EA (fNEWVREG OsN)) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -729,7 +729,7 @@
 (defhexinsn V6_vS32b_nt_new_ai "00101000011 t:5 -- i_1:1 -- i_0:3 001-- s:3"
   :class :hvx :syntax "vmem(Rt32+#s4):nt=Os8.new"
   :regs ((:r t 32) (:o s 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMV EA (fNEWVREG OsN))))
@@ -745,7 +745,7 @@
 (defhexinsn V6_vS32b_nt_new_pred_pi "00101001111 x:5 --- v:2 i:3 01010 s:3"
   :class :hvx :syntax "if (Pv4) vmem(Rx32++#s3):nt=Os8.new"
   :regs ((:p v 4) (:r x 32) (:o s 8 :new))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -757,7 +757,7 @@
 (defhexinsn V6_vS32b_nt_new_pred_ai "00101000111 t:5 -- i_1:1 v:2 i_0:3 01010 s:3"
   :class :hvx :syntax "if (Pv4) vmem(Rt32+#s4):nt=Os8.new"
   :regs ((:p v 4) (:r t 32) (:o s 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -781,7 +781,7 @@
 (defhexinsn V6_vS32b_nt_new_npred_pi "00101001111 x:5 --- v:2 i:3 01111 s:3"
   :class :hvx :syntax "if (!Pv4) vmem(Rx32++#s3):nt=Os8.new"
   :regs ((:p v 4) (:r x 32) (:o s 8 :new))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -793,7 +793,7 @@
 (defhexinsn V6_vS32b_nt_new_npred_ai "00101000111 t:5 -- i_1:1 v:2 i_0:3 01111 s:3"
   :class :hvx :syntax "if (!Pv4) vmem(Rt32+#s4):nt=Os8.new"
   :regs ((:p v 4) (:r t 32) (:o s 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-vm :dotnewvalue :extension :restrict-slot0only :store)
   :since 60
   :sem (progn
@@ -817,7 +817,7 @@
 (defhexinsn V6_vS32b_nt_qpred_pi "00101001110 x:5 --- v:2 i:3 000 s:5"
   :class :hvx :syntax "if (Qv4) vmem(Rx32++#s3):nt=Vs32"
   :regs ((:q v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMVQ EA VsV QvV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -825,7 +825,7 @@
 (defhexinsn V6_vS32b_nt_qpred_ai "00101000110 t:5 -- i_1:1 v:2 i_0:3 000 s:5"
   :class :hvx :syntax "if (Qv4) vmem(Rt32+#s4):nt=Vs32"
   :regs ((:q v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMVQ EA VsV QvV)))
@@ -841,7 +841,7 @@
 (defhexinsn V6_vS32b_nt_nqpred_pi "00101001110 x:5 --- v:2 i:3 001 s:5"
   :class :hvx :syntax "if (!Qv4) vmem(Rx32++#s3):nt=Vs32"
   :regs ((:q v 4) (:r x 32) (:v s 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_REG RxV) (fSTOREMMVNQ EA VsV QvV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -849,7 +849,7 @@
 (defhexinsn V6_vS32b_nt_nqpred_ai "00101000110 t:5 -- i_1:1 v:2 i_0:3 001 s:5"
   :class :hvx :syntax "if (!Qv4) vmem(Rt32+#s4):nt=Vs32"
   :regs ((:q v 4) (:r t 32) (:v s 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :restrict-slot0only :store)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fSTOREMMVNQ EA VsV QvV)))
@@ -865,7 +865,7 @@
 (defhexinsn V6_vL32b_nt_pi "00101001010 x:5 ---00 i:3 000 d:5"
   :class :hvx :syntax "Vd32=vmem(Rx32++#s3):nt"
   :regs ((:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_REG RxV) (fLOADMMV EA VdV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -873,7 +873,7 @@
 (defhexinsn V6_vL32b_nt_ai "00101000010 t:5 -- i_1:1 00 i_0:3 000 d:5"
   :class :hvx :syntax "Vd32=vmem(Rt32+#s4):nt"
   :regs ((:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-va :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fLOADMMV EA VdV)))
@@ -889,7 +889,7 @@
 (defhexinsn V6_vL32b_nt_cur_pi "00101001010 x:5 ---00 i:3 001 d:5"
   :class :hvx :syntax "Vd32.cur=vmem(Rx32++#s3):nt"
   :regs ((:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-new :cvi-va :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_REG RxV) (fLOADMMV EA VdV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -897,7 +897,7 @@
 (defhexinsn V6_vL32b_nt_cur_ai "00101000010 t:5 -- i_1:1 00 i_0:3 001 d:5"
   :class :hvx :syntax "Vd32.cur=vmem(Rt32+#s4):nt"
   :regs ((:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-new :cvi-va :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fLOADMMV EA VdV)))
@@ -913,7 +913,7 @@
 (defhexinsn V6_vL32b_nt_tmp_pi "00101001010 x:5 ---00 i:3 010 d:5"
   :class :hvx :syntax "Vd32.tmp=vmem(Rx32++#s3):nt"
   :regs ((:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:cvi :cvi-tmp :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_REG RxV) (fLOADMMV EA VdV) (fPM_I RxV (:mul siV (fVECSIZE)))))
@@ -921,7 +921,7 @@
 (defhexinsn V6_vL32b_nt_tmp_ai "00101000010 t:5 -- i_1:1 00 i_0:3 010 d:5"
   :class :hvx :syntax "Vd32.tmp=vmem(Rt32+#s4):nt"
   :regs ((:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:cvi :cvi-tmp :cvi-vm :extension :load)
   :since 60
   :sem (progn (fEA_RI RtV (:mul siV (fVECSIZE))) (fLOADMMV EA VdV)))
@@ -937,7 +937,7 @@
 (defhexinsn V6_vL32b_nt_pred_pi "00101001110 x:5 --- v:2 i:3 010 d:5"
   :class :hvx :syntax "if (Pv4) Vd32=vmem(Rx32++#s3):nt"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -949,7 +949,7 @@
 (defhexinsn V6_vL32b_nt_pred_ai "00101000110 t:5 -- i_1:1 v:2 i_0:3 010 d:5"
   :class :hvx :syntax "if (Pv4) Vd32=vmem(Rt32+#s4):nt"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -970,7 +970,7 @@
 (defhexinsn V6_vL32b_nt_npred_pi "00101001110 x:5 --- v:2 i:3 011 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32=vmem(Rx32++#s3):nt"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -982,7 +982,7 @@
 (defhexinsn V6_vL32b_nt_npred_ai "00101000110 t:5 -- i_1:1 v:2 i_0:3 011 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32=vmem(Rt32+#s4):nt"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-va :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1003,7 +1003,7 @@
 (defhexinsn V6_vL32b_nt_cur_pred_pi "00101001110 x:5 --- v:2 i:3 100 d:5"
   :class :hvx :syntax "if (Pv4) Vd32.cur=vmem(Rx32++#s3):nt"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-va :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1015,7 +1015,7 @@
 (defhexinsn V6_vL32b_nt_cur_pred_ai "00101000110 t:5 -- i_1:1 v:2 i_0:3 100 d:5"
   :class :hvx :syntax "if (Pv4) Vd32.cur=vmem(Rt32+#s4):nt"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-va :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1036,7 +1036,7 @@
 (defhexinsn V6_vL32b_nt_cur_npred_pi "00101001110 x:5 --- v:2 i:3 101 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32.cur=vmem(Rx32++#s3):nt"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-va :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1048,7 +1048,7 @@
 (defhexinsn V6_vL32b_nt_cur_npred_ai "00101000110 t:5 -- i_1:1 v:2 i_0:3 101 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32.cur=vmem(Rt32+#s4):nt"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-new :cvi-va :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1069,7 +1069,7 @@
 (defhexinsn V6_vL32b_nt_tmp_pred_pi "00101001110 x:5 --- v:2 i:3 110 d:5"
   :class :hvx :syntax "if (Pv4) Vd32.tmp=vmem(Rx32++#s3):nt"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-tmp :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1081,7 +1081,7 @@
 (defhexinsn V6_vL32b_nt_tmp_pred_ai "00101000110 t:5 -- i_1:1 v:2 i_0:3 110 d:5"
   :class :hvx :syntax "if (Pv4) Vd32.tmp=vmem(Rt32+#s4):nt"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-tmp :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1102,7 +1102,7 @@
 (defhexinsn V6_vL32b_nt_tmp_npred_pi "00101001110 x:5 --- v:2 i:3 111 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32.tmp=vmem(Rx32++#s3):nt"
   :regs ((:p v 4) (:v d 32) (:r x 32))
-  :imms ((:s 3 0))
+  :imms ((:s 3 0 i))
   :attribs (:condexec :cvi :cvi-tmp :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1114,7 +1114,7 @@
 (defhexinsn V6_vL32b_nt_tmp_npred_ai "00101000110 t:5 -- i_1:1 v:2 i_0:3 111 d:5"
   :class :hvx :syntax "if (!Pv4) Vd32.tmp=vmem(Rt32+#s4):nt"
   :regs ((:p v 4) (:v d 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:condexec :cvi :cvi-tmp :cvi-vm :extension)
   :since 62
   :sem (progn
@@ -1177,7 +1177,7 @@
 (defhexinsn V6_valignbi "00011110001 v:5 --1 u:5 i:3 d:5"
   :class :hvx :syntax "Vd32=valign(Vu32,Vv32,#u3)"
   :regs ((:v d 32) (:v u 32) (:v v 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs (:cvi :cvi-vp :extension)
   :since 60
   :sem (progn
@@ -1197,7 +1197,7 @@
 (defhexinsn V6_vlalignbi "00011110011 v:5 --1 u:5 i:3 d:5"
   :class :hvx :syntax "Vd32=vlalign(Vu32,Vv32,#u3)"
   :regs ((:v d 32) (:v u 32) (:v v 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs (:cvi :cvi-vp :extension)
   :since 60
   :sem (progn
@@ -2415,7 +2415,7 @@
 (defhexinsn V6_vrmpyubi "00011001101 t:5 --0 u:5 11 i:1 d:5"
   :class :hvx :syntax "Vdd32.uw=vrmpy(Vuu32.ub,Rt32.ub,#u1)"
   :regs ((:v dd 32) (:v uu 32) (:r t 32))
-  :imms ((:u 1 0))
+  :imms ((:u 1 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 60
   :sem (progn
@@ -2479,7 +2479,7 @@
 (defhexinsn V6_vrmpyubi_acc "00011001011 t:5 --1 u:5 11 i:1 x:5"
   :class :hvx :syntax "Vxx32.uw+=vrmpy(Vuu32.ub,Rt32.ub,#u1)"
   :regs ((:v xx 32) (:v uu 32) (:r t 32))
-  :imms ((:u 1 0))
+  :imms ((:u 1 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 60
   :sem (progn
@@ -2609,7 +2609,7 @@
 (defhexinsn V6_vrmpybusi "00011001010 t:5 --0 u:5 10 i:1 d:5"
   :class :hvx :syntax "Vdd32.w=vrmpy(Vuu32.ub,Rt32.b,#u1)"
   :regs ((:v dd 32) (:v uu 32) (:r t 32))
-  :imms ((:u 1 0))
+  :imms ((:u 1 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 60
   :sem (progn
@@ -2673,7 +2673,7 @@
 (defhexinsn V6_vrmpybusi_acc "00011001010 t:5 --1 u:5 10 i:1 x:5"
   :class :hvx :syntax "Vxx32.w+=vrmpy(Vuu32.ub,Rt32.b,#u1)"
   :regs ((:v xx 32) (:v uu 32) (:r t 32))
-  :imms ((:u 1 0))
+  :imms ((:u 1 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 60
   :sem (progn
@@ -2871,7 +2871,7 @@
 (defhexinsn V6_vrsadubi "00011001010 t:5 --0 u:5 11 i:1 d:5"
   :class :hvx :syntax "Vdd32.uw=vrsad(Vuu32.ub,Rt32.ub,#u1)"
   :regs ((:v dd 32) (:v uu 32) (:r t 32))
-  :imms ((:u 1 0))
+  :imms ((:u 1 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 60
   :sem (progn
@@ -2943,7 +2943,7 @@
 (defhexinsn V6_vrsadubi_acc "00011001010 t:5 --1 u:5 11 i:1 x:5"
   :class :hvx :syntax "Vxx32.uw+=vrsad(Vuu32.ub,Rt32.ub,#u1)"
   :regs ((:v xx 32) (:v uu 32) (:r t 32))
-  :imms ((:u 1 0))
+  :imms ((:u 1 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 60
   :sem (progn
@@ -8602,7 +8602,7 @@
 (defhexinsn V6_vwhist128m "00011110--0--000--1-011 i:1 100-----"
   :class :hvx :syntax "vwhist128(#u1)"
   :regs ()
-  :imms ((:u 1 0))
+  :imms ((:u 1 0 i))
   :attribs (:cvi :cvi-4slot :extension)
   :since 62
   :sem (progn
@@ -8629,7 +8629,7 @@
 (defhexinsn V6_vwhist128qm "00011110 v:2 0--010--1--11 i:1 100-----"
   :class :hvx :syntax "vwhist128(Qv4,#u1)"
   :regs ((:q v 4))
-  :imms ((:u 1 0))
+  :imms ((:u 1 0 i))
   :attribs (:cvi :cvi-4slot :extension)
   :since 62
   :sem (progn
@@ -8772,7 +8772,7 @@
 (defhexinsn V6_vlutvvbi "00011110001 v:5 --0 u:5 i:3 d:5"
   :class :hvx :syntax "Vd32.b=vlut32(Vu32.b,Vv32.b,#u3)"
   :regs ((:v d 32) (:v u 32) (:v v 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs (:cvi :cvi-vp :extension)
   :since 62
   :sem (progn
@@ -8796,7 +8796,7 @@
 (defhexinsn V6_vlutvvb_oracci "00011100110 v:5 --1 u:5 i:3 x:5"
   :class :hvx :syntax "Vx32.b|=vlut32(Vu32.b,Vv32.b,#u3)"
   :regs ((:v x 32) (:v u 32) (:v v 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs (:cvi :cvi-vp-vs :extension)
   :since 62
   :sem (progn
@@ -8822,7 +8822,7 @@
 (defhexinsn V6_vlutvwhi "00011110011 v:5 --0 u:5 i:3 d:5"
   :class :hvx :syntax "Vdd32.h=vlut16(Vu32.b,Vv32.h,#u3)"
   :regs ((:v dd 32) (:v u 32) (:v v 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs (:cvi :cvi-vp-vs :extension)
   :since 62
   :sem (progn
@@ -8853,7 +8853,7 @@
 (defhexinsn V6_vlutvwh_oracci "00011100111 v:5 --1 u:5 i:3 x:5"
   :class :hvx :syntax "Vxx32.h|=vlut16(Vu32.b,Vv32.h,#u3)"
   :regs ((:v xx 32) (:v u 32) (:v v 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs (:cvi :cvi-vp-vs :extension)
   :since 62
   :sem (progn
@@ -9328,7 +9328,7 @@
 (defhexinsn V6_v6mpyvubs10_vxx "00011111001 v:5 --1 u:5 0 i:2 x:5"
   :class :hvx :syntax "Vxx32.w+=v6mpy(Vuu32.ub,Vvv32.b,#u2):v"
   :regs ((:v xx 32) (:v uu 32) (:v vv 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 68
   :sem (progn
@@ -9545,7 +9545,7 @@
 (defhexinsn V6_v6mpyhubs10_vxx "00011111001 v:5 --1 u:5 1 i:2 x:5"
   :class :hvx :syntax "Vxx32.w+=v6mpy(Vuu32.ub,Vvv32.b,#u2):h"
   :regs ((:v xx 32) (:v uu 32) (:v vv 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 68
   :sem (progn
@@ -9762,7 +9762,7 @@
 (defhexinsn V6_v6mpyvubs10 "00011111010 v:5 --1 u:5 0 i:2 d:5"
   :class :hvx :syntax "Vdd32.w=v6mpy(Vuu32.ub,Vvv32.b,#u2):v"
   :regs ((:v dd 32) (:v uu 32) (:v vv 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 68
   :sem (progn
@@ -9963,7 +9963,7 @@
 (defhexinsn V6_v6mpyhubs10 "00011111010 v:5 --1 u:5 1 i:2 d:5"
   :class :hvx :syntax "Vdd32.w=v6mpy(Vuu32.ub,Vvv32.b,#u2):h"
   :regs ((:v dd 32) (:v uu 32) (:v vv 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:cvi :cvi-vx-dv :extension)
   :since 68
   :sem (progn

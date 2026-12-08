@@ -42,8 +42,11 @@
    ID the letters (d s t u v w x y e and doubled for a pair), WIDTH the
    number of registers the field can name (32 16 8 4 2), :new for an
    operand written NAME.new. :imms are the immediates in order, (TYPE BITS
-   SHIFT): TYPE s u r m (the first immediate, field i) or S U R M (the
-   second, field j), r a PC-relative one, SHIFT the scale (#u6:2).
+   SHIFT FIELD): TYPE s u r m in lower case, r a PC-relative one, SHIFT the
+   scale (#u6:2), FIELD i for QEMU's first immediate (its letter in lower
+   case, field i) or j for the second (upper case, field I). Lisp folds
+   case, so the semantics name the second immediate's value XjV, not
+   QEMU's XiV (UiV is UjV, SiV is SjV).
 
    :attribs are the instruction's ATTRIBS with the attributes of the
    f-macros its semantics use (macros.def, recursively, as hex_common.py
@@ -438,7 +441,8 @@ static void print_operands(FILE *f, const char *syn)
 			if (dup) continue;
 			if (ni < 8) strcpy(iseen[ni++], key);
 			(void)n;
-			fprintf(f, "%s(:%c %d %d)", first ? "" : " ", t, bits, shift);
+			fprintf(f, "%s(:%c %d %d %c)", first ? "" : " ", tolower((unsigned char)t), bits, shift,
+				islower((unsigned char)t) ? 'i' : 'j');
 			first = 0;
 		}
 	}

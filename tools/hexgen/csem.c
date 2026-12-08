@@ -313,6 +313,11 @@ static node *ident(const char *s)
 {
 	if (!strcmp(s, "t") || !strcmp(s, "T")) return mk(N_SYM, "c-t");
 	if (!strcmp(s, "nil") || !strcmp(s, "NIL")) return mk(N_SYM, "c-nil");
+	/* the second immediate's value: XiV with X upper case is XjV (hexgen.c's header) */
+	if (strlen(s) == 3 && strchr("RSUM", s[0]) && s[1] == 'i' && s[2] == 'V') {
+		char b[4] = { s[0], 'j', 'V', 0 };
+		return mk(N_SYM, b);
+	}
 	return mk(N_SYM, s);
 }
 

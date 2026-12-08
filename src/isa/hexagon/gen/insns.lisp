@@ -13,7 +13,7 @@
 (defhexinsn J2_jump "0101100 i_1:9 -- i_0:13 -"
   :class :normal :syntax "jump #r22:2"
   :regs ()
-  :imms ((:r 22 2))
+  :imms ((:r 22 2 i))
   :attribs (:cof :extendable :implicit-reads-pc :jump)
   :since 5
   :sem (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))
@@ -53,7 +53,7 @@
 (defhexinsn J2_jumpt "01011100 i_3:2 0 i_2:5 -- i_1:1 00- u:2 i_0:7 -"
   :class :normal :syntax "if (Pu4) jump:nt #r15:2"
   :regs ((:p u 4))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -65,7 +65,7 @@
 (defhexinsn J2_jumpf "01011100 i_3:2 1 i_2:5 -- i_1:1 00- u:2 i_0:7 -"
   :class :normal :syntax "if (!Pu4) jump:nt #r15:2"
   :regs ((:p u 4))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -77,7 +77,7 @@
 (defhexinsn J2_jumptpt "01011100 i_3:2 0 i_2:5 -- i_1:1 10- u:2 i_0:7 -"
   :class :normal :syntax "if (Pu4) jump:t #r15:2"
   :regs ((:p u 4))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-pc :jump)
   :since 60
   :sem (progn
@@ -89,7 +89,7 @@
 (defhexinsn J2_jumpfpt "01011100 i_3:2 1 i_2:5 -- i_1:1 10- u:2 i_0:7 -"
   :class :normal :syntax "if (!Pu4) jump:t #r15:2"
   :regs ((:p u 4))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-pc :jump)
   :since 60
   :sem (progn
@@ -181,7 +181,7 @@
 (defhexinsn J2_jumptnew "01011100 i_3:2 0 i_2:5 -- i_1:1 01- u:2 i_0:7 -"
   :class :normal :syntax "if (Pu4.new) jump:nt #r15:2"
   :regs ((:p u 4 :new))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:archv2 :cof :condexec :extendable :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -194,7 +194,7 @@
 (defhexinsn J2_jumpfnew "01011100 i_3:2 1 i_2:5 -- i_1:1 01- u:2 i_0:7 -"
   :class :normal :syntax "if (!Pu4.new) jump:nt #r15:2"
   :regs ((:p u 4 :new))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:archv2 :cof :condexec :extendable :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -207,7 +207,7 @@
 (defhexinsn J2_jumptnewpt "01011100 i_3:2 0 i_2:5 -- i_1:1 11- u:2 i_0:7 -"
   :class :normal :syntax "if (Pu4.new) jump:t #r15:2"
   :regs ((:p u 4 :new))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:archv2 :cof :condexec :extendable :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -220,7 +220,7 @@
 (defhexinsn J2_jumpfnewpt "01011100 i_3:2 1 i_2:5 -- i_1:1 11- u:2 i_0:7 -"
   :class :normal :syntax "if (!Pu4.new) jump:t #r15:2"
   :regs ((:p u 4 :new))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:archv2 :cof :condexec :extendable :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -321,7 +321,7 @@
 (defhexinsn J2_jumprz "0110000100 i_2:1 s:5 -- i_1:1 0 i_0:11 -"
   :class :normal :syntax "if (Rs32!=#0) jump:nt #r13:2"
   :regs ((:r s 32))
-  :imms ((:r 13 2))
+  :imms ((:r 13 2 i))
   :attribs (:archv3 :cof :condexec :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -331,7 +331,7 @@
 (defhexinsn J2_jumprnz "0110000110 i_2:1 s:5 -- i_1:1 0 i_0:11 -"
   :class :normal :syntax "if (Rs32==#0) jump:nt #r13:2"
   :regs ((:r s 32))
-  :imms ((:r 13 2))
+  :imms ((:r 13 2 i))
   :attribs (:archv3 :cof :condexec :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -341,7 +341,7 @@
 (defhexinsn J2_jumprzpt "0110000100 i_2:1 s:5 -- i_1:1 1 i_0:11 -"
   :class :normal :syntax "if (Rs32!=#0) jump:t #r13:2"
   :regs ((:r s 32))
-  :imms ((:r 13 2))
+  :imms ((:r 13 2 i))
   :attribs (:archv3 :cof :condexec :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -351,7 +351,7 @@
 (defhexinsn J2_jumprnzpt "0110000110 i_2:1 s:5 -- i_1:1 1 i_0:11 -"
   :class :normal :syntax "if (Rs32==#0) jump:t #r13:2"
   :regs ((:r s 32))
-  :imms ((:r 13 2))
+  :imms ((:r 13 2 i))
   :attribs (:archv3 :cof :condexec :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -361,7 +361,7 @@
 (defhexinsn J2_jumprgtez "0110000101 i_2:1 s:5 -- i_1:1 0 i_0:11 -"
   :class :normal :syntax "if (Rs32>=#0) jump:nt #r13:2"
   :regs ((:r s 32))
-  :imms ((:r 13 2))
+  :imms ((:r 13 2 i))
   :attribs (:archv3 :cof :condexec :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -371,7 +371,7 @@
 (defhexinsn J2_jumprgtezpt "0110000101 i_2:1 s:5 -- i_1:1 1 i_0:11 -"
   :class :normal :syntax "if (Rs32>=#0) jump:t #r13:2"
   :regs ((:r s 32))
-  :imms ((:r 13 2))
+  :imms ((:r 13 2 i))
   :attribs (:archv3 :cof :condexec :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -381,7 +381,7 @@
 (defhexinsn J2_jumprltez "0110000111 i_2:1 s:5 -- i_1:1 0 i_0:11 -"
   :class :normal :syntax "if (Rs32<=#0) jump:nt #r13:2"
   :regs ((:r s 32))
-  :imms ((:r 13 2))
+  :imms ((:r 13 2 i))
   :attribs (:archv3 :cof :condexec :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -391,7 +391,7 @@
 (defhexinsn J2_jumprltezpt "0110000111 i_2:1 s:5 -- i_1:1 1 i_0:11 -"
   :class :normal :syntax "if (Rs32<=#0) jump:t #r13:2"
   :regs ((:r s 32))
-  :imms ((:r 13 2))
+  :imms ((:r 13 2 i))
   :attribs (:archv3 :cof :condexec :implicit-reads-pc :jump)
   :since 5
   :sem (progn
@@ -401,271 +401,271 @@
 (defhexinsn J4_cmpeqi_tp0_jump_nt "0001000000 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,#U5); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:eq RsV UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:eq RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0 :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW0 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_fp0_jump_nt "0001000001 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,#U5); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:eq RsV UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:eq RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0NOT :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW0NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_tp0_jump_t "0001000000 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,#U5); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:eq RsV UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:eq RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0 :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW0 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_fp0_jump_t "0001000001 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,#U5); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:eq RsV UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:eq RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0NOT :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW0NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_tp1_jump_nt "0001001000 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,#U5); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:eq RsV UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:eq RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1 :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW1 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_fp1_jump_nt "0001001001 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,#U5); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:eq RsV UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:eq RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1NOT :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW1NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_tp1_jump_t "0001001000 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,#U5); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:eq RsV UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:eq RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1 :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW1 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_fp1_jump_t "0001001001 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,#U5); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:eq RsV UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:eq RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1NOT :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW1NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_tp0_jump_nt "0001000010 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,#U5); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:gt RsV UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:gt RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0 :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW0 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_fp0_jump_nt "0001000011 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,#U5); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:gt RsV UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:gt RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0NOT :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW0NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_tp0_jump_t "0001000010 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,#U5); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:gt RsV UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:gt RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0 :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW0 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_fp0_jump_t "0001000011 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,#U5); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:gt RsV UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:gt RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0NOT :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW0NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_tp1_jump_nt "0001001010 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,#U5); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:gt RsV UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:gt RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1 :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW1 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_fp1_jump_nt "0001001011 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,#U5); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:gt RsV UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:gt RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1NOT :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW1NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_tp1_jump_t "0001001010 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,#U5); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:gt RsV UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:gt RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1 :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW1 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_fp1_jump_t "0001001011 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,#U5); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:gt RsV UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:gt RsV UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1NOT :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW1NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_tp0_jump_nt "0001000100 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.gtu(Rs16,#U5); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:gt (fCAST4u RsV) UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:gt (fCAST4u RsV) UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0 :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW0 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_fp0_jump_nt "0001000101 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.gtu(Rs16,#U5); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:gt (fCAST4u RsV) UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:gt (fCAST4u RsV) UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0NOT :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW0NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_tp0_jump_t "0001000100 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.gtu(Rs16,#U5); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:gt (fCAST4u RsV) UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:gt (fCAST4u RsV) UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0 :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW0 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_fp0_jump_t "0001000101 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p0=cmp.gtu(Rs16,#U5); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P0 (f8BITSOF (:gt (fCAST4u RsV) UiV))))
+         (fPART1 (fWRITE_P0 (f8BITSOF (:gt (fCAST4u RsV) UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW0NOT :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW0NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_tp1_jump_nt "0001001100 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.gtu(Rs16,#U5); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:gt (fCAST4u RsV) UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:gt (fCAST4u RsV) UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1 :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW1 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_fp1_jump_nt "0001001101 i_1:2 s:4 --0 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.gtu(Rs16,#U5); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:gt (fCAST4u RsV) UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:gt (fCAST4u RsV) UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1NOT :none SPECULATE_NOT_TAKEN 13 0)
          (:if fLSBNEW1NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_tp1_jump_t "0001001100 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.gtu(Rs16,#U5); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:gt (fCAST4u RsV) UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:gt (fCAST4u RsV) UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1 :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW1 (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_fp1_jump_t "0001001101 i_1:2 s:4 --1 j:5 i_0:7 -"
   :class :normal :syntax "p1=cmp.gtu(Rs16,#U5); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
-         (fPART1 (fWRITE_P1 (f8BITSOF (:gt (fCAST4u RsV) UiV))))
+         (fPART1 (fWRITE_P1 (f8BITSOF (:gt (fCAST4u RsV) UjV))))
          (fBRANCH_SPECULATE_STALL fLSBNEW1NOT :none SPECULATE_TAKEN 13 0)
          (:if fLSBNEW1NOT (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqn1_tp0_jump_nt "0001000110 i_1:2 s:4 --0---00 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,#-1); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -676,7 +676,7 @@
 (defhexinsn J4_cmpeqn1_fp0_jump_nt "0001000111 i_1:2 s:4 --0---00 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,#-1); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -687,7 +687,7 @@
 (defhexinsn J4_cmpeqn1_tp0_jump_t "0001000110 i_1:2 s:4 --1---00 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,#-1); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -698,7 +698,7 @@
 (defhexinsn J4_cmpeqn1_fp0_jump_t "0001000111 i_1:2 s:4 --1---00 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,#-1); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -709,7 +709,7 @@
 (defhexinsn J4_cmpeqn1_tp1_jump_nt "0001001110 i_1:2 s:4 --0---00 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,#-1); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -720,7 +720,7 @@
 (defhexinsn J4_cmpeqn1_fp1_jump_nt "0001001111 i_1:2 s:4 --0---00 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,#-1); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -731,7 +731,7 @@
 (defhexinsn J4_cmpeqn1_tp1_jump_t "0001001110 i_1:2 s:4 --1---00 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,#-1); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -742,7 +742,7 @@
 (defhexinsn J4_cmpeqn1_fp1_jump_t "0001001111 i_1:2 s:4 --1---00 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,#-1); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -753,7 +753,7 @@
 (defhexinsn J4_cmpgtn1_tp0_jump_nt "0001000110 i_1:2 s:4 --0---01 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,#-1); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -764,7 +764,7 @@
 (defhexinsn J4_cmpgtn1_fp0_jump_nt "0001000111 i_1:2 s:4 --0---01 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,#-1); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -775,7 +775,7 @@
 (defhexinsn J4_cmpgtn1_tp0_jump_t "0001000110 i_1:2 s:4 --1---01 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,#-1); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -786,7 +786,7 @@
 (defhexinsn J4_cmpgtn1_fp0_jump_t "0001000111 i_1:2 s:4 --1---01 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,#-1); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -797,7 +797,7 @@
 (defhexinsn J4_cmpgtn1_tp1_jump_nt "0001001110 i_1:2 s:4 --0---01 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,#-1); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -808,7 +808,7 @@
 (defhexinsn J4_cmpgtn1_fp1_jump_nt "0001001111 i_1:2 s:4 --0---01 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,#-1); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -819,7 +819,7 @@
 (defhexinsn J4_cmpgtn1_tp1_jump_t "0001001110 i_1:2 s:4 --1---01 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,#-1); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -830,7 +830,7 @@
 (defhexinsn J4_cmpgtn1_fp1_jump_t "0001001111 i_1:2 s:4 --1---01 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,#-1); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -841,7 +841,7 @@
 (defhexinsn J4_tstbit0_tp0_jump_nt "0001000110 i_1:2 s:4 --0---11 i_0:7 -"
   :class :normal :syntax "p0=tstbit(Rs16,#0); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -852,7 +852,7 @@
 (defhexinsn J4_tstbit0_fp0_jump_nt "0001000111 i_1:2 s:4 --0---11 i_0:7 -"
   :class :normal :syntax "p0=tstbit(Rs16,#0); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -863,7 +863,7 @@
 (defhexinsn J4_tstbit0_tp0_jump_t "0001000110 i_1:2 s:4 --1---11 i_0:7 -"
   :class :normal :syntax "p0=tstbit(Rs16,#0); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -874,7 +874,7 @@
 (defhexinsn J4_tstbit0_fp0_jump_t "0001000111 i_1:2 s:4 --1---11 i_0:7 -"
   :class :normal :syntax "p0=tstbit(Rs16,#0); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -885,7 +885,7 @@
 (defhexinsn J4_tstbit0_tp1_jump_nt "0001001110 i_1:2 s:4 --0---11 i_0:7 -"
   :class :normal :syntax "p1=tstbit(Rs16,#0); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -896,7 +896,7 @@
 (defhexinsn J4_tstbit0_fp1_jump_nt "0001001111 i_1:2 s:4 --0---11 i_0:7 -"
   :class :normal :syntax "p1=tstbit(Rs16,#0); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -907,7 +907,7 @@
 (defhexinsn J4_tstbit0_tp1_jump_t "0001001110 i_1:2 s:4 --1---11 i_0:7 -"
   :class :normal :syntax "p1=tstbit(Rs16,#0); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -918,7 +918,7 @@
 (defhexinsn J4_tstbit0_fp1_jump_t "0001001111 i_1:2 s:4 --1---11 i_0:7 -"
   :class :normal :syntax "p1=tstbit(Rs16,#0); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -929,7 +929,7 @@
 (defhexinsn J4_cmpeq_tp0_jump_nt "0001010000 i_1:2 s:4 --00 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,Rt16); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -940,7 +940,7 @@
 (defhexinsn J4_cmpeq_fp0_jump_nt "0001010001 i_1:2 s:4 --00 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,Rt16); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -951,7 +951,7 @@
 (defhexinsn J4_cmpeq_tp0_jump_t "0001010000 i_1:2 s:4 --10 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,Rt16); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -962,7 +962,7 @@
 (defhexinsn J4_cmpeq_fp0_jump_t "0001010001 i_1:2 s:4 --10 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.eq(Rs16,Rt16); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -973,7 +973,7 @@
 (defhexinsn J4_cmpeq_tp1_jump_nt "0001010000 i_1:2 s:4 --01 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,Rt16); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -984,7 +984,7 @@
 (defhexinsn J4_cmpeq_fp1_jump_nt "0001010001 i_1:2 s:4 --01 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,Rt16); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -995,7 +995,7 @@
 (defhexinsn J4_cmpeq_tp1_jump_t "0001010000 i_1:2 s:4 --11 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,Rt16); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1006,7 +1006,7 @@
 (defhexinsn J4_cmpeq_fp1_jump_t "0001010001 i_1:2 s:4 --11 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.eq(Rs16,Rt16); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1017,7 +1017,7 @@
 (defhexinsn J4_cmpgt_tp0_jump_nt "0001010010 i_1:2 s:4 --00 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,Rt16); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1028,7 +1028,7 @@
 (defhexinsn J4_cmpgt_fp0_jump_nt "0001010011 i_1:2 s:4 --00 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,Rt16); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1039,7 +1039,7 @@
 (defhexinsn J4_cmpgt_tp0_jump_t "0001010010 i_1:2 s:4 --10 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,Rt16); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1050,7 +1050,7 @@
 (defhexinsn J4_cmpgt_fp0_jump_t "0001010011 i_1:2 s:4 --10 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.gt(Rs16,Rt16); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1061,7 +1061,7 @@
 (defhexinsn J4_cmpgt_tp1_jump_nt "0001010010 i_1:2 s:4 --01 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,Rt16); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1072,7 +1072,7 @@
 (defhexinsn J4_cmpgt_fp1_jump_nt "0001010011 i_1:2 s:4 --01 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,Rt16); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1083,7 +1083,7 @@
 (defhexinsn J4_cmpgt_tp1_jump_t "0001010010 i_1:2 s:4 --11 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,Rt16); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1094,7 +1094,7 @@
 (defhexinsn J4_cmpgt_fp1_jump_t "0001010011 i_1:2 s:4 --11 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.gt(Rs16,Rt16); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1105,7 +1105,7 @@
 (defhexinsn J4_cmpgtu_tp0_jump_nt "0001010100 i_1:2 s:4 --00 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.gtu(Rs16,Rt16); if (p0.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1116,7 +1116,7 @@
 (defhexinsn J4_cmpgtu_fp0_jump_nt "0001010101 i_1:2 s:4 --00 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.gtu(Rs16,Rt16); if (!p0.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1127,7 +1127,7 @@
 (defhexinsn J4_cmpgtu_tp0_jump_t "0001010100 i_1:2 s:4 --10 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.gtu(Rs16,Rt16); if (p0.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1138,7 +1138,7 @@
 (defhexinsn J4_cmpgtu_fp0_jump_t "0001010101 i_1:2 s:4 --10 t:4 i_0:7 -"
   :class :normal :syntax "p0=cmp.gtu(Rs16,Rt16); if (!p0.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p0 :implicit-reads-pc :implicit-writes-p0 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1149,7 +1149,7 @@
 (defhexinsn J4_cmpgtu_tp1_jump_nt "0001010100 i_1:2 s:4 --01 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.gtu(Rs16,Rt16); if (p1.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1160,7 +1160,7 @@
 (defhexinsn J4_cmpgtu_fp1_jump_nt "0001010101 i_1:2 s:4 --01 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.gtu(Rs16,Rt16); if (!p1.new) jump:nt #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1171,7 +1171,7 @@
 (defhexinsn J4_cmpgtu_tp1_jump_t "0001010100 i_1:2 s:4 --11 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.gtu(Rs16,Rt16); if (p1.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1182,7 +1182,7 @@
 (defhexinsn J4_cmpgtu_fp1_jump_t "0001010101 i_1:2 s:4 --11 t:4 i_0:7 -"
   :class :normal :syntax "p1=cmp.gtu(Rs16,Rt16); if (!p1.new) jump:t #r9:2"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :extendable :implicit-reads-p1 :implicit-reads-pc :implicit-writes-p1 :jump :newcmpjump)
   :since 5
   :sem (progn
@@ -1193,15 +1193,15 @@
 (defhexinsn J4_jumpseti "00010110-- i_1:2 d:4 -- j:6 i_0:7 -"
   :class :normal :syntax "Rd16=#U6 ; jump #r9:2"
   :regs ((:r d 16))
-  :imms ((:U 6 0) (:r 9 2))
+  :imms ((:u 6 0 j) (:r 9 2 i))
   :attribs (:cof :extendable :implicit-reads-pc :jump)
   :since 5
-  :sem (progn (fIMMEXT riV) (fPCALIGN riV) (:= RdV UiV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))
+  :sem (progn (fIMMEXT riV) (fPCALIGN riV) (:= RdV UjV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))
 
 (defhexinsn J4_jumpsetr "00010111-- i_1:2 s:4 ---- d:4 i_0:7 -"
   :class :normal :syntax "Rd16=Rs16 ; jump #r9:2"
   :regs ((:r d 16) (:r s 16))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :extendable :implicit-reads-pc :jump)
   :since 5
   :sem (progn (fIMMEXT riV) (fPCALIGN riV) (:= RdV RsV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))
@@ -1209,151 +1209,151 @@
 (defhexinsn J4_cmpeqi_t_jumpnv_t "0010010000 i_1:2 - s:3 --1 j:5 i_0:7 -"
   :class :normal :syntax "if (cmp.eq(Ns8.new,#U5)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:eq (fNEWREG NsN) UiV) :none SPECULATE_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:eq (fNEWREG NsN) UjV) :none SPECULATE_TAKEN 13 0)
          (:if
-           (:eq (fNEWREG NsN) UiV)
+           (:eq (fNEWREG NsN) UjV)
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_t_jumpnv_nt "0010010000 i_1:2 - s:3 --0 j:5 i_0:7 -"
   :class :normal :syntax "if (cmp.eq(Ns8.new,#U5)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:eq (fNEWREG NsN) UiV) :none SPECULATE_NOT_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:eq (fNEWREG NsN) UjV) :none SPECULATE_NOT_TAKEN 13 0)
          (:if
-           (:eq (fNEWREG NsN) UiV)
+           (:eq (fNEWREG NsN) UjV)
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_f_jumpnv_t "0010010001 i_1:2 - s:3 --1 j:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.eq(Ns8.new,#U5)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:ne (fNEWREG NsN) UiV) :none SPECULATE_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:ne (fNEWREG NsN) UjV) :none SPECULATE_TAKEN 13 0)
          (:if
-           (:ne (fNEWREG NsN) UiV)
+           (:ne (fNEWREG NsN) UjV)
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqi_f_jumpnv_nt "0010010001 i_1:2 - s:3 --0 j:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.eq(Ns8.new,#U5)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:ne (fNEWREG NsN) UiV) :none SPECULATE_NOT_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:ne (fNEWREG NsN) UjV) :none SPECULATE_NOT_TAKEN 13 0)
          (:if
-           (:ne (fNEWREG NsN) UiV)
+           (:ne (fNEWREG NsN) UjV)
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_t_jumpnv_t "0010010010 i_1:2 - s:3 --1 j:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gt(Ns8.new,#U5)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:gt (fNEWREG NsN) UiV) :none SPECULATE_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:gt (fNEWREG NsN) UjV) :none SPECULATE_TAKEN 13 0)
          (:if
-           (:gt (fNEWREG NsN) UiV)
+           (:gt (fNEWREG NsN) UjV)
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_t_jumpnv_nt "0010010010 i_1:2 - s:3 --0 j:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gt(Ns8.new,#U5)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:gt (fNEWREG NsN) UiV) :none SPECULATE_NOT_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:gt (fNEWREG NsN) UjV) :none SPECULATE_NOT_TAKEN 13 0)
          (:if
-           (:gt (fNEWREG NsN) UiV)
+           (:gt (fNEWREG NsN) UjV)
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_f_jumpnv_t "0010010011 i_1:2 - s:3 --1 j:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gt(Ns8.new,#U5)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:lnot (:gt (fNEWREG NsN) UiV)) :none SPECULATE_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:lnot (:gt (fNEWREG NsN) UjV)) :none SPECULATE_TAKEN 13 0)
          (:if
-           (:lnot (:gt (fNEWREG NsN) UiV))
+           (:lnot (:gt (fNEWREG NsN) UjV))
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgti_f_jumpnv_nt "0010010011 i_1:2 - s:3 --0 j:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gt(Ns8.new,#U5)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:lnot (:gt (fNEWREG NsN) UiV)) :none SPECULATE_NOT_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:lnot (:gt (fNEWREG NsN) UjV)) :none SPECULATE_NOT_TAKEN 13 0)
          (:if
-           (:lnot (:gt (fNEWREG NsN) UiV))
+           (:lnot (:gt (fNEWREG NsN) UjV))
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_t_jumpnv_t "0010010100 i_1:2 - s:3 --1 j:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gtu(Ns8.new,#U5)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:gt (fCAST4u (fNEWREG NsN)) UiV) :none SPECULATE_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:gt (fCAST4u (fNEWREG NsN)) UjV) :none SPECULATE_TAKEN 13 0)
          (:if
-           (:gt (fCAST4u (fNEWREG NsN)) UiV)
+           (:gt (fCAST4u (fNEWREG NsN)) UjV)
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_t_jumpnv_nt "0010010100 i_1:2 - s:3 --0 j:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gtu(Ns8.new,#U5)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:gt (fCAST4u (fNEWREG NsN)) UiV) :none SPECULATE_NOT_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:gt (fCAST4u (fNEWREG NsN)) UjV) :none SPECULATE_NOT_TAKEN 13 0)
          (:if
-           (:gt (fCAST4u (fNEWREG NsN)) UiV)
+           (:gt (fCAST4u (fNEWREG NsN)) UjV)
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_f_jumpnv_t "0010010101 i_1:2 - s:3 --1 j:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gtu(Ns8.new,#U5)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:lnot (:gt (fCAST4u (fNEWREG NsN)) UiV)) :none SPECULATE_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:lnot (:gt (fCAST4u (fNEWREG NsN)) UjV)) :none SPECULATE_TAKEN 13 0)
          (:if
-           (:lnot (:gt (fCAST4u (fNEWREG NsN)) UiV))
+           (:lnot (:gt (fCAST4u (fNEWREG NsN)) UjV))
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpgtui_f_jumpnv_nt "0010010101 i_1:2 - s:3 --0 j:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gtu(Ns8.new,#U5)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:U 5 0) (:r 9 2))
+  :imms ((:u 5 0 j) (:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
-         (fBRANCH_SPECULATE_STALL (:lnot (:gt (fCAST4u (fNEWREG NsN)) UiV)) :none SPECULATE_NOT_TAKEN 13 0)
+         (fBRANCH_SPECULATE_STALL (:lnot (:gt (fCAST4u (fNEWREG NsN)) UjV)) :none SPECULATE_NOT_TAKEN 13 0)
          (:if
-           (:lnot (:gt (fCAST4u (fNEWREG NsN)) UiV))
+           (:lnot (:gt (fCAST4u (fNEWREG NsN)) UjV))
            (progn (fIMMEXT riV) (fPCALIGN riV) (fBRANCH (:add (fREAD_PC) riV) COF_TYPE_JUMP)))))
 
 (defhexinsn J4_cmpeqn1_t_jumpnv_t "0010011000 i_1:2 - s:3 --1----- i_0:7 -"
   :class :normal :syntax "if (cmp.eq(Ns8.new,#-1)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1365,7 +1365,7 @@
 (defhexinsn J4_cmpeqn1_t_jumpnv_nt "0010011000 i_1:2 - s:3 --0----- i_0:7 -"
   :class :normal :syntax "if (cmp.eq(Ns8.new,#-1)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1377,7 +1377,7 @@
 (defhexinsn J4_cmpeqn1_f_jumpnv_t "0010011001 i_1:2 - s:3 --1----- i_0:7 -"
   :class :normal :syntax "if (!cmp.eq(Ns8.new,#-1)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1389,7 +1389,7 @@
 (defhexinsn J4_cmpeqn1_f_jumpnv_nt "0010011001 i_1:2 - s:3 --0----- i_0:7 -"
   :class :normal :syntax "if (!cmp.eq(Ns8.new,#-1)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1401,7 +1401,7 @@
 (defhexinsn J4_cmpgtn1_t_jumpnv_t "0010011010 i_1:2 - s:3 --1----- i_0:7 -"
   :class :normal :syntax "if (cmp.gt(Ns8.new,#-1)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1413,7 +1413,7 @@
 (defhexinsn J4_cmpgtn1_t_jumpnv_nt "0010011010 i_1:2 - s:3 --0----- i_0:7 -"
   :class :normal :syntax "if (cmp.gt(Ns8.new,#-1)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1425,7 +1425,7 @@
 (defhexinsn J4_cmpgtn1_f_jumpnv_t "0010011011 i_1:2 - s:3 --1----- i_0:7 -"
   :class :normal :syntax "if (!cmp.gt(Ns8.new,#-1)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1437,7 +1437,7 @@
 (defhexinsn J4_cmpgtn1_f_jumpnv_nt "0010011011 i_1:2 - s:3 --0----- i_0:7 -"
   :class :normal :syntax "if (!cmp.gt(Ns8.new,#-1)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1449,7 +1449,7 @@
 (defhexinsn J4_tstbit0_t_jumpnv_t "0010010110 i_1:2 - s:3 --1----- i_0:7 -"
   :class :normal :syntax "if (tstbit(Ns8.new,#0)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1461,7 +1461,7 @@
 (defhexinsn J4_tstbit0_t_jumpnv_nt "0010010110 i_1:2 - s:3 --0----- i_0:7 -"
   :class :normal :syntax "if (tstbit(Ns8.new,#0)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1473,7 +1473,7 @@
 (defhexinsn J4_tstbit0_f_jumpnv_t "0010010111 i_1:2 - s:3 --1----- i_0:7 -"
   :class :normal :syntax "if (!tstbit(Ns8.new,#0)) jump:t #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1485,7 +1485,7 @@
 (defhexinsn J4_tstbit0_f_jumpnv_nt "0010010111 i_1:2 - s:3 --0----- i_0:7 -"
   :class :normal :syntax "if (!tstbit(Ns8.new,#0)) jump:nt #r9:2"
   :regs ((:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1497,7 +1497,7 @@
 (defhexinsn J4_cmpeq_t_jumpnv_t "0010000000 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.eq(Ns8.new,Rt32)) jump:t #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1509,7 +1509,7 @@
 (defhexinsn J4_cmpeq_t_jumpnv_nt "0010000000 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.eq(Ns8.new,Rt32)) jump:nt #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1521,7 +1521,7 @@
 (defhexinsn J4_cmpgt_t_jumpnv_t "0010000010 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gt(Ns8.new,Rt32)) jump:t #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1533,7 +1533,7 @@
 (defhexinsn J4_cmpgt_t_jumpnv_nt "0010000010 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gt(Ns8.new,Rt32)) jump:nt #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1545,7 +1545,7 @@
 (defhexinsn J4_cmpgtu_t_jumpnv_t "0010000100 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gtu(Ns8.new,Rt32)) jump:t #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1557,7 +1557,7 @@
 (defhexinsn J4_cmpgtu_t_jumpnv_nt "0010000100 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gtu(Ns8.new,Rt32)) jump:nt #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1569,7 +1569,7 @@
 (defhexinsn J4_cmplt_t_jumpnv_t "0010000110 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gt(Rt32,Ns8.new)) jump:t #r9:2"
   :regs ((:r t 32) (:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1581,7 +1581,7 @@
 (defhexinsn J4_cmplt_t_jumpnv_nt "0010000110 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gt(Rt32,Ns8.new)) jump:nt #r9:2"
   :regs ((:r t 32) (:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1593,7 +1593,7 @@
 (defhexinsn J4_cmpltu_t_jumpnv_t "0010001000 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gtu(Rt32,Ns8.new)) jump:t #r9:2"
   :regs ((:r t 32) (:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1605,7 +1605,7 @@
 (defhexinsn J4_cmpltu_t_jumpnv_nt "0010001000 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (cmp.gtu(Rt32,Ns8.new)) jump:nt #r9:2"
   :regs ((:r t 32) (:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1617,7 +1617,7 @@
 (defhexinsn J4_cmpeq_f_jumpnv_t "0010000001 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.eq(Ns8.new,Rt32)) jump:t #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1629,7 +1629,7 @@
 (defhexinsn J4_cmpeq_f_jumpnv_nt "0010000001 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.eq(Ns8.new,Rt32)) jump:nt #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1641,7 +1641,7 @@
 (defhexinsn J4_cmpgt_f_jumpnv_t "0010000011 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gt(Ns8.new,Rt32)) jump:t #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1653,7 +1653,7 @@
 (defhexinsn J4_cmpgt_f_jumpnv_nt "0010000011 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gt(Ns8.new,Rt32)) jump:nt #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1665,7 +1665,7 @@
 (defhexinsn J4_cmpgtu_f_jumpnv_t "0010000101 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gtu(Ns8.new,Rt32)) jump:t #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1682,7 +1682,7 @@
 (defhexinsn J4_cmpgtu_f_jumpnv_nt "0010000101 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gtu(Ns8.new,Rt32)) jump:nt #r9:2"
   :regs ((:n s 8 :new) (:r t 32))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1699,7 +1699,7 @@
 (defhexinsn J4_cmplt_f_jumpnv_t "0010000111 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gt(Rt32,Ns8.new)) jump:t #r9:2"
   :regs ((:r t 32) (:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1711,7 +1711,7 @@
 (defhexinsn J4_cmplt_f_jumpnv_nt "0010000111 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gt(Rt32,Ns8.new)) jump:nt #r9:2"
   :regs ((:r t 32) (:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1723,7 +1723,7 @@
 (defhexinsn J4_cmpltu_f_jumpnv_t "0010001001 i_1:2 - s:3 --1 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gtu(Rt32,Ns8.new)) jump:t #r9:2"
   :regs ((:r t 32) (:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1740,7 +1740,7 @@
 (defhexinsn J4_cmpltu_f_jumpnv_nt "0010001001 i_1:2 - s:3 --0 t:5 i_0:7 -"
   :class :normal :syntax "if (!cmp.gtu(Rt32,Ns8.new)) jump:nt #r9:2"
   :regs ((:r t 32) (:n s 8 :new))
-  :imms ((:r 9 2))
+  :imms ((:r 9 2 i))
   :attribs (:cof :condexec :dotnewvalue :extendable :implicit-reads-pc :jump :memlike-packet-rules :restrict-slot0only)
   :since 5
   :sem (progn
@@ -1757,7 +1757,7 @@
 (defhexinsn J2_call "0101101 i_1:9 -- i_0:13 0"
   :class :normal :syntax "call #r22:2"
   :regs ()
-  :imms ((:r 22 2))
+  :imms ((:r 22 2 i))
   :attribs (:call :cof :extendable :implicit-reads-pc :implicit-writes-lr)
   :since 5
   :sem (progn (fIMMEXT riV) (fPCALIGN riV) (fCALL (:add (fREAD_PC) riV))))
@@ -1765,7 +1765,7 @@
 (defhexinsn J2_callt "01011101 i_3:2 0 i_2:5 -- i_1:1 -0- u:2 i_0:7 -"
   :class :normal :syntax "if (Pu4) call #r15:2"
   :regs ((:p u 4))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:call :cof :condexec :extendable :implicit-reads-pc :implicit-writes-lr)
   :since 5
   :sem (progn
@@ -1777,7 +1777,7 @@
 (defhexinsn J2_callf "01011101 i_3:2 1 i_2:5 -- i_1:1 -0- u:2 i_0:7 -"
   :class :normal :syntax "if (!Pu4) call #r15:2"
   :regs ((:p u 4))
-  :imms ((:r 15 2))
+  :imms ((:r 15 2 i))
   :attribs (:call :cof :condexec :extendable :implicit-reads-pc :implicit-writes-lr)
   :since 5
   :sem (progn
@@ -1857,7 +1857,7 @@
 (defhexinsn J2_loop0r "01100000000 s:5 --- i_1:5 --- i_0:2 ---"
   :class :normal :syntax "loop0(#r7:2,Rs32)"
   :regs ((:r s 32))
-  :imms ((:r 7 2))
+  :imms ((:r 7 2 i))
   :attribs (:extendable :implicit-reads-pc :implicit-writes-lc0 :implicit-writes-sa0 :implicit-writes-usr)
   :since 5
   :sem (progn (fIMMEXT riV) (fPCALIGN riV) (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) RsV) (fSET_LPCFG 0)))
@@ -1865,7 +1865,7 @@
 (defhexinsn J2_loop1r "01100000001 s:5 --- i_1:5 --- i_0:2 ---"
   :class :normal :syntax "loop1(#r7:2,Rs32)"
   :regs ((:r s 32))
-  :imms ((:r 7 2))
+  :imms ((:r 7 2 i))
   :attribs (:extendable :implicit-reads-pc :implicit-writes-lc1 :implicit-writes-sa1)
   :since 5
   :sem (progn (fIMMEXT riV) (fPCALIGN riV) (fWRITE_LOOP_REGS1 (:add (fREAD_PC) riV) RsV)))
@@ -1873,23 +1873,23 @@
 (defhexinsn J2_loop0i "01101001000 j_2:5 --- i_1:5 j_1:3 i_0:2 - j_0:2"
   :class :normal :syntax "loop0(#r7:2,#U10)"
   :regs ()
-  :imms ((:r 7 2) (:U 10 0))
+  :imms ((:r 7 2 i) (:u 10 0 j))
   :attribs (:extendable :implicit-reads-pc :implicit-writes-lc0 :implicit-writes-sa0 :implicit-writes-usr)
   :since 5
-  :sem (progn (fIMMEXT riV) (fPCALIGN riV) (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) UiV) (fSET_LPCFG 0)))
+  :sem (progn (fIMMEXT riV) (fPCALIGN riV) (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) UjV) (fSET_LPCFG 0)))
 
 (defhexinsn J2_loop1i "01101001001 j_2:5 --- i_1:5 j_1:3 i_0:2 - j_0:2"
   :class :normal :syntax "loop1(#r7:2,#U10)"
   :regs ()
-  :imms ((:r 7 2) (:U 10 0))
+  :imms ((:r 7 2 i) (:u 10 0 j))
   :attribs (:extendable :implicit-reads-pc :implicit-writes-lc1 :implicit-writes-sa1)
   :since 5
-  :sem (progn (fIMMEXT riV) (fPCALIGN riV) (fWRITE_LOOP_REGS1 (:add (fREAD_PC) riV) UiV)))
+  :sem (progn (fIMMEXT riV) (fPCALIGN riV) (fWRITE_LOOP_REGS1 (:add (fREAD_PC) riV) UjV)))
 
 (defhexinsn J2_ploop1sr "01100000101 s:5 --- i_1:5 --- i_0:2 ---"
   :class :normal :syntax "p3=sp1loop0(#r7:2,Rs32)"
   :regs ((:r s 32))
-  :imms ((:r 7 2))
+  :imms ((:r 7 2 i))
   :attribs (:archv2 :extendable :implicit-reads-pc :implicit-writes-lc0 :implicit-writes-p3 :implicit-writes-sa0 :implicit-writes-usr)
   :since 5
   :sem (progn
@@ -1902,20 +1902,20 @@
 (defhexinsn J2_ploop1si "01101001101 j_2:5 --- i_1:5 j_1:3 i_0:2 - j_0:2"
   :class :normal :syntax "p3=sp1loop0(#r7:2,#U10)"
   :regs ()
-  :imms ((:r 7 2) (:U 10 0))
+  :imms ((:r 7 2 i) (:u 10 0 j))
   :attribs (:archv2 :extendable :implicit-reads-pc :implicit-writes-lc0 :implicit-writes-p3 :implicit-writes-sa0 :implicit-writes-usr)
   :since 5
   :sem (progn
          (fIMMEXT riV)
          (fPCALIGN riV)
-         (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) UiV)
+         (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) UjV)
          (fSET_LPCFG 1)
          (fWRITE_P3 0)))
 
 (defhexinsn J2_ploop2sr "01100000110 s:5 --- i_1:5 --- i_0:2 ---"
   :class :normal :syntax "p3=sp2loop0(#r7:2,Rs32)"
   :regs ((:r s 32))
-  :imms ((:r 7 2))
+  :imms ((:r 7 2 i))
   :attribs (:archv2 :extendable :implicit-reads-pc :implicit-writes-lc0 :implicit-writes-p3 :implicit-writes-sa0 :implicit-writes-usr)
   :since 5
   :sem (progn
@@ -1928,20 +1928,20 @@
 (defhexinsn J2_ploop2si "01101001110 j_2:5 --- i_1:5 j_1:3 i_0:2 - j_0:2"
   :class :normal :syntax "p3=sp2loop0(#r7:2,#U10)"
   :regs ()
-  :imms ((:r 7 2) (:U 10 0))
+  :imms ((:r 7 2 i) (:u 10 0 j))
   :attribs (:archv2 :extendable :implicit-reads-pc :implicit-writes-lc0 :implicit-writes-p3 :implicit-writes-sa0 :implicit-writes-usr)
   :since 5
   :sem (progn
          (fIMMEXT riV)
          (fPCALIGN riV)
-         (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) UiV)
+         (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) UjV)
          (fSET_LPCFG 2)
          (fWRITE_P3 0)))
 
 (defhexinsn J2_ploop3sr "01100000111 s:5 --- i_1:5 --- i_0:2 ---"
   :class :normal :syntax "p3=sp3loop0(#r7:2,Rs32)"
   :regs ((:r s 32))
-  :imms ((:r 7 2))
+  :imms ((:r 7 2 i))
   :attribs (:archv2 :extendable :implicit-reads-pc :implicit-writes-lc0 :implicit-writes-p3 :implicit-writes-sa0 :implicit-writes-usr)
   :since 5
   :sem (progn
@@ -1954,13 +1954,13 @@
 (defhexinsn J2_ploop3si "01101001111 j_2:5 --- i_1:5 j_1:3 i_0:2 - j_0:2"
   :class :normal :syntax "p3=sp3loop0(#r7:2,#U10)"
   :regs ()
-  :imms ((:r 7 2) (:U 10 0))
+  :imms ((:r 7 2 i) (:u 10 0 j))
   :attribs (:archv2 :extendable :implicit-reads-pc :implicit-writes-lc0 :implicit-writes-p3 :implicit-writes-sa0 :implicit-writes-usr)
   :since 5
   :sem (progn
          (fIMMEXT riV)
          (fPCALIGN riV)
-         (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) UiV)
+         (fWRITE_LOOP_REGS0 (:add (fREAD_PC) riV) UjV)
          (fSET_LPCFG 3)
          (fWRITE_P3 0)))
 
@@ -2008,7 +2008,7 @@
 (defhexinsn L2_loadrub_io "10010 i_1:2 1001 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memub(Rs32+#s11:0)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 11 0))
+  :imms ((:s 11 0 i))
   :attribs (:extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fLOAD 1 1 u EA RdV)))
@@ -2016,18 +2016,18 @@
 (defhexinsn L4_loadrub_ur "10011101001 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rd32=memub(Rt32<<#u2+#U6)"
   :regs ((:r d 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RtV uiV) (fLOAD 1 1 u EA RdV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RtV uiV) (fLOAD 1 1 u EA RdV)))
 
 (defhexinsn L4_loadrub_ap "10011011001 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rd32=memub(Re32=#U6)"
   :regs ((:r d 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fLOAD 1 1 u EA RdV) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fLOAD 1 1 u EA RdV) (:= ReV UjV)))
 
 (defhexinsn L2_loadrub_pr "10011101001 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rd32=memub(Rx32++Mu2)"
@@ -2048,7 +2048,7 @@
 (defhexinsn L2_loadrub_pi "10011011001 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rd32=memub(Rx32++#s4:0)"
   :regs ((:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fLOAD 1 1 u EA RdV)))
@@ -2056,7 +2056,7 @@
 (defhexinsn L2_loadrub_pci "10011001001 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rd32=memub(Rx32++#s4:0:circ(Mu2))"
   :regs ((:r d 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fLOAD 1 1 u EA RdV)))
@@ -2072,7 +2072,7 @@
 (defhexinsn L2_loadrb_io "10010 i_1:2 1000 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memb(Rs32+#s11:0)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 11 0))
+  :imms ((:s 11 0 i))
   :attribs (:extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fLOAD 1 1 s EA RdV)))
@@ -2080,18 +2080,18 @@
 (defhexinsn L4_loadrb_ur "10011101000 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rd32=memb(Rt32<<#u2+#U6)"
   :regs ((:r d 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RtV uiV) (fLOAD 1 1 s EA RdV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RtV uiV) (fLOAD 1 1 s EA RdV)))
 
 (defhexinsn L4_loadrb_ap "10011011000 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rd32=memb(Re32=#U6)"
   :regs ((:r d 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fLOAD 1 1 s EA RdV) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fLOAD 1 1 s EA RdV) (:= ReV UjV)))
 
 (defhexinsn L2_loadrb_pr "10011101000 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rd32=memb(Rx32++Mu2)"
@@ -2112,7 +2112,7 @@
 (defhexinsn L2_loadrb_pi "10011011000 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rd32=memb(Rx32++#s4:0)"
   :regs ((:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fLOAD 1 1 s EA RdV)))
@@ -2120,7 +2120,7 @@
 (defhexinsn L2_loadrb_pci "10011001000 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rd32=memb(Rx32++#s4:0:circ(Mu2))"
   :regs ((:r d 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fLOAD 1 1 s EA RdV)))
@@ -2136,7 +2136,7 @@
 (defhexinsn L2_loadruh_io "10010 i_1:2 1011 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memuh(Rs32+#s11:1)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 11 1))
+  :imms ((:s 11 1 i))
   :attribs (:extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fLOAD 1 2 u EA RdV)))
@@ -2144,18 +2144,18 @@
 (defhexinsn L4_loadruh_ur "10011101011 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rd32=memuh(Rt32<<#u2+#U6)"
   :regs ((:r d 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RtV uiV) (fLOAD 1 2 u EA RdV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RtV uiV) (fLOAD 1 2 u EA RdV)))
 
 (defhexinsn L4_loadruh_ap "10011011011 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rd32=memuh(Re32=#U6)"
   :regs ((:r d 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fLOAD 1 2 u EA RdV) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fLOAD 1 2 u EA RdV) (:= ReV UjV)))
 
 (defhexinsn L2_loadruh_pr "10011101011 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rd32=memuh(Rx32++Mu2)"
@@ -2176,7 +2176,7 @@
 (defhexinsn L2_loadruh_pi "10011011011 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rd32=memuh(Rx32++#s4:1)"
   :regs ((:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fLOAD 1 2 u EA RdV)))
@@ -2184,7 +2184,7 @@
 (defhexinsn L2_loadruh_pci "10011001011 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rd32=memuh(Rx32++#s4:1:circ(Mu2))"
   :regs ((:r d 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fLOAD 1 2 u EA RdV)))
@@ -2200,7 +2200,7 @@
 (defhexinsn L2_loadrh_io "10010 i_1:2 1010 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memh(Rs32+#s11:1)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 11 1))
+  :imms ((:s 11 1 i))
   :attribs (:extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fLOAD 1 2 s EA RdV)))
@@ -2208,18 +2208,18 @@
 (defhexinsn L4_loadrh_ur "10011101010 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rd32=memh(Rt32<<#u2+#U6)"
   :regs ((:r d 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RtV uiV) (fLOAD 1 2 s EA RdV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RtV uiV) (fLOAD 1 2 s EA RdV)))
 
 (defhexinsn L4_loadrh_ap "10011011010 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rd32=memh(Re32=#U6)"
   :regs ((:r d 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fLOAD 1 2 s EA RdV) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fLOAD 1 2 s EA RdV) (:= ReV UjV)))
 
 (defhexinsn L2_loadrh_pr "10011101010 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rd32=memh(Rx32++Mu2)"
@@ -2240,7 +2240,7 @@
 (defhexinsn L2_loadrh_pi "10011011010 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rd32=memh(Rx32++#s4:1)"
   :regs ((:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fLOAD 1 2 s EA RdV)))
@@ -2248,7 +2248,7 @@
 (defhexinsn L2_loadrh_pci "10011001010 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rd32=memh(Rx32++#s4:1:circ(Mu2))"
   :regs ((:r d 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fLOAD 1 2 s EA RdV)))
@@ -2264,7 +2264,7 @@
 (defhexinsn L2_loadri_io "10010 i_1:2 1100 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memw(Rs32+#s11:2)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 11 2))
+  :imms ((:s 11 2 i))
   :attribs (:extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fLOAD 1 4 u EA RdV)))
@@ -2272,18 +2272,18 @@
 (defhexinsn L4_loadri_ur "10011101100 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rd32=memw(Rt32<<#u2+#U6)"
   :regs ((:r d 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RtV uiV) (fLOAD 1 4 u EA RdV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RtV uiV) (fLOAD 1 4 u EA RdV)))
 
 (defhexinsn L4_loadri_ap "10011011100 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rd32=memw(Re32=#U6)"
   :regs ((:r d 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fLOAD 1 4 u EA RdV) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fLOAD 1 4 u EA RdV) (:= ReV UjV)))
 
 (defhexinsn L2_loadri_pr "10011101100 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rd32=memw(Rx32++Mu2)"
@@ -2304,7 +2304,7 @@
 (defhexinsn L2_loadri_pi "10011011100 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rd32=memw(Rx32++#s4:2)"
   :regs ((:r d 32) (:r x 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fLOAD 1 4 u EA RdV)))
@@ -2312,7 +2312,7 @@
 (defhexinsn L2_loadri_pci "10011001100 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rd32=memw(Rx32++#s4:2:circ(Mu2))"
   :regs ((:r d 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fLOAD 1 4 u EA RdV)))
@@ -2328,7 +2328,7 @@
 (defhexinsn L2_loadrd_io "10010 i_1:2 1110 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rdd32=memd(Rs32+#s11:3)"
   :regs ((:r dd 32) (:r s 32))
-  :imms ((:s 11 3))
+  :imms ((:s 11 3 i))
   :attribs (:extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fLOAD 1 8 u EA RddV)))
@@ -2336,18 +2336,18 @@
 (defhexinsn L4_loadrd_ur "10011101110 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rdd32=memd(Rt32<<#u2+#U6)"
   :regs ((:r dd 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RtV uiV) (fLOAD 1 8 u EA RddV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RtV uiV) (fLOAD 1 8 u EA RddV)))
 
 (defhexinsn L4_loadrd_ap "10011011110 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rdd32=memd(Re32=#U6)"
   :regs ((:r dd 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fLOAD 1 8 u EA RddV) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fLOAD 1 8 u EA RddV) (:= ReV UjV)))
 
 (defhexinsn L2_loadrd_pr "10011101110 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rdd32=memd(Rx32++Mu2)"
@@ -2368,7 +2368,7 @@
 (defhexinsn L2_loadrd_pi "10011011110 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rdd32=memd(Rx32++#s4:3)"
   :regs ((:r dd 32) (:r x 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fLOAD 1 8 u EA RddV)))
@@ -2376,7 +2376,7 @@
 (defhexinsn L2_loadrd_pci "10011001110 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rdd32=memd(Rx32++#s4:3:circ(Mu2))"
   :regs ((:r dd 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fLOAD 1 8 u EA RddV)))
@@ -2392,7 +2392,7 @@
 (defhexinsn L2_loadbzw2_io "10010 i_1:2 0011 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memubh(Rs32+#s11:1)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 11 1))
+  :imms ((:s 11 1 i))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2408,12 +2408,12 @@
 (defhexinsn L4_loadbzw2_ur "10011100011 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rd32=memubh(Rt32<<#u2+#U6)"
   :regs ((:r d 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IRs UiV RtV uiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IRs UjV RtV uiV)
          (progn
            (:decl :u16 tmpV)
            (:decl :s32 i)
@@ -2424,19 +2424,19 @@
 (defhexinsn L4_loadbzw2_ap "10011010011 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rd32=memubh(Re32=#U6)"
   :regs ((:r d 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IMM UiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IMM UjV)
          (progn
            (:decl :u16 tmpV)
            (:decl :s32 i)
            (fLOAD 1 2 u EA tmpV)
            (:for (:= i 0) (:lt i 2) (:postinc i) (progn (fSETHALF i RdV (fGETUBYTE i tmpV)))))
          (:nop)
-         (:= ReV UiV)))
+         (:= ReV UjV)))
 
 (defhexinsn L2_loadbzw2_pr "10011100011 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rd32=memubh(Rx32++Mu2)"
@@ -2473,7 +2473,7 @@
 (defhexinsn L2_loadbzw2_pi "10011010011 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rd32=memubh(Rx32++#s4:1)"
   :regs ((:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2489,7 +2489,7 @@
 (defhexinsn L2_loadbzw2_pci "10011000011 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rd32=memubh(Rx32++#s4:1:circ(Mu2))"
   :regs ((:r d 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2521,7 +2521,7 @@
 (defhexinsn L2_loadbzw4_io "10010 i_1:2 0101 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rdd32=memubh(Rs32+#s11:2)"
   :regs ((:r dd 32) (:r s 32))
-  :imms ((:s 11 2))
+  :imms ((:s 11 2 i))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2537,12 +2537,12 @@
 (defhexinsn L4_loadbzw4_ur "10011100101 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rdd32=memubh(Rt32<<#u2+#U6)"
   :regs ((:r dd 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IRs UiV RtV uiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IRs UjV RtV uiV)
          (progn
            (:decl :u32 tmpV)
            (:decl :s32 i)
@@ -2553,19 +2553,19 @@
 (defhexinsn L4_loadbzw4_ap "10011010101 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rdd32=memubh(Re32=#U6)"
   :regs ((:r dd 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IMM UiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IMM UjV)
          (progn
            (:decl :u32 tmpV)
            (:decl :s32 i)
            (fLOAD 1 4 u EA tmpV)
            (:for (:= i 0) (:lt i 4) (:postinc i) (progn (fSETHALF i RddV (fGETUBYTE i tmpV)))))
          (:nop)
-         (:= ReV UiV)))
+         (:= ReV UjV)))
 
 (defhexinsn L2_loadbzw4_pr "10011100101 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rdd32=memubh(Rx32++Mu2)"
@@ -2602,7 +2602,7 @@
 (defhexinsn L2_loadbzw4_pi "10011010101 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rdd32=memubh(Rx32++#s4:2)"
   :regs ((:r dd 32) (:r x 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2618,7 +2618,7 @@
 (defhexinsn L2_loadbzw4_pci "10011000101 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rdd32=memubh(Rx32++#s4:2:circ(Mu2))"
   :regs ((:r dd 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2650,7 +2650,7 @@
 (defhexinsn L2_loadbsw2_io "10010 i_1:2 0001 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=membh(Rs32+#s11:1)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 11 1))
+  :imms ((:s 11 1 i))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2666,12 +2666,12 @@
 (defhexinsn L4_loadbsw2_ur "10011100001 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rd32=membh(Rt32<<#u2+#U6)"
   :regs ((:r d 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IRs UiV RtV uiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IRs UjV RtV uiV)
          (progn
            (:decl :u16 tmpV)
            (:decl :s32 i)
@@ -2682,19 +2682,19 @@
 (defhexinsn L4_loadbsw2_ap "10011010001 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rd32=membh(Re32=#U6)"
   :regs ((:r d 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IMM UiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IMM UjV)
          (progn
            (:decl :u16 tmpV)
            (:decl :s32 i)
            (fLOAD 1 2 u EA tmpV)
            (:for (:= i 0) (:lt i 2) (:postinc i) (progn (fSETHALF i RdV (fGETBYTE i tmpV)))))
          (:nop)
-         (:= ReV UiV)))
+         (:= ReV UjV)))
 
 (defhexinsn L2_loadbsw2_pr "10011100001 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rd32=membh(Rx32++Mu2)"
@@ -2731,7 +2731,7 @@
 (defhexinsn L2_loadbsw2_pi "10011010001 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rd32=membh(Rx32++#s4:1)"
   :regs ((:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2747,7 +2747,7 @@
 (defhexinsn L2_loadbsw2_pci "10011000001 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rd32=membh(Rx32++#s4:1:circ(Mu2))"
   :regs ((:r d 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2779,7 +2779,7 @@
 (defhexinsn L2_loadbsw4_io "10010 i_1:2 0111 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rdd32=membh(Rs32+#s11:2)"
   :regs ((:r dd 32) (:r s 32))
-  :imms ((:s 11 2))
+  :imms ((:s 11 2 i))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2795,12 +2795,12 @@
 (defhexinsn L4_loadbsw4_ur "10011100111 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 d:5"
   :class :normal :syntax "Rdd32=membh(Rt32<<#u2+#U6)"
   :regs ((:r dd 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IRs UiV RtV uiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IRs UjV RtV uiV)
          (progn
            (:decl :u32 tmpV)
            (:decl :s32 i)
@@ -2811,19 +2811,19 @@
 (defhexinsn L4_loadbsw4_ap "10011010111 e:5 --01 j_1:4 - j_0:2 d:5"
   :class :normal :syntax "Rdd32=membh(Re32=#U6)"
   :regs ((:r dd 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IMM UiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IMM UjV)
          (progn
            (:decl :u32 tmpV)
            (:decl :s32 i)
            (fLOAD 1 4 u EA tmpV)
            (:for (:= i 0) (:lt i 4) (:postinc i) (progn (fSETHALF i RddV (fGETBYTE i tmpV)))))
          (:nop)
-         (:= ReV UiV)))
+         (:= ReV UjV)))
 
 (defhexinsn L2_loadbsw4_pr "10011100111 x:5 -- u:1 0----0-- d:5"
   :class :normal :syntax "Rdd32=membh(Rx32++Mu2)"
@@ -2860,7 +2860,7 @@
 (defhexinsn L2_loadbsw4_pi "10011010111 x:5 --00--- i:4 d:5"
   :class :normal :syntax "Rdd32=membh(Rx32++#s4:2)"
   :regs ((:r dd 32) (:r x 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2876,7 +2876,7 @@
 (defhexinsn L2_loadbsw4_pci "10011000111 x:5 -- u:1 0--0 i:4 d:5"
   :class :normal :syntax "Rdd32=membh(Rx32++#s4:2:circ(Mu2))"
   :regs ((:r dd 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2908,7 +2908,7 @@
 (defhexinsn L2_loadalignh_io "10010 i_1:2 0010 s:5 -- i_0:9 y:5"
   :class :normal :syntax "Ryy32=memh_fifo(Rs32+#s11:1)"
   :regs ((:r yy 32) (:r s 32))
-  :imms ((:s 11 1))
+  :imms ((:s 11 1 i))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2923,12 +2923,12 @@
 (defhexinsn L4_loadalignh_ur "10011100010 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 y:5"
   :class :normal :syntax "Ryy32=memh_fifo(Rt32<<#u2+#U6)"
   :regs ((:r yy 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IRs UiV RtV uiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IRs UjV RtV uiV)
          (progn
            (:decl :u64 tmpV)
            (fLOAD 1 2 u EA tmpV)
@@ -2938,18 +2938,18 @@
 (defhexinsn L4_loadalignh_ap "10011010010 e:5 --01 j_1:4 - j_0:2 y:5"
   :class :normal :syntax "Ryy32=memh_fifo(Re32=#U6)"
   :regs ((:r yy 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IMM UiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IMM UjV)
          (progn
            (:decl :u64 tmpV)
            (fLOAD 1 2 u EA tmpV)
            (:= RyyV (:or (:shr (:cast :u64 RyyV) 16) (:shl tmpV 48))))
          (:nop)
-         (:= ReV UiV)))
+         (:= ReV UjV)))
 
 (defhexinsn L2_loadalignh_pr "10011100010 x:5 -- u:1 0----0-- y:5"
   :class :normal :syntax "Ryy32=memh_fifo(Rx32++Mu2)"
@@ -2984,7 +2984,7 @@
 (defhexinsn L2_loadalignh_pi "10011010010 x:5 --00--- i:4 y:5"
   :class :normal :syntax "Ryy32=memh_fifo(Rx32++#s4:1)"
   :regs ((:r yy 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -2999,7 +2999,7 @@
 (defhexinsn L2_loadalignh_pci "10011000010 x:5 -- u:1 0--0 i:4 y:5"
   :class :normal :syntax "Ryy32=memh_fifo(Rx32++#s4:1:circ(Mu2))"
   :regs ((:r yy 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -3029,7 +3029,7 @@
 (defhexinsn L2_loadalignb_io "10010 i_1:2 0100 s:5 -- i_0:9 y:5"
   :class :normal :syntax "Ryy32=memb_fifo(Rs32+#s11:0)"
   :regs ((:r yy 32) (:r s 32))
-  :imms ((:s 11 0))
+  :imms ((:s 11 0 i))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -3044,12 +3044,12 @@
 (defhexinsn L4_loadalignb_ur "10011100100 t:5 -- i_1:1 1 j_1:4 i_0:1 j_0:2 y:5"
   :class :normal :syntax "Ryy32=memb_fifo(Rt32<<#u2+#U6)"
   :regs ((:r yy 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IRs UiV RtV uiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IRs UjV RtV uiV)
          (progn
            (:decl :u64 tmpV)
            (fLOAD 1 1 u EA tmpV)
@@ -3059,18 +3059,18 @@
 (defhexinsn L4_loadalignb_ap "10011010100 e:5 --01 j_1:4 - j_0:2 y:5"
   :class :normal :syntax "Ryy32=memb_fifo(Re32=#U6)"
   :regs ((:r yy 32) (:r e 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :load :memlike :scalar-load)
   :since 5
   :sem (progn
-         (fMUST_IMMEXT UiV)
-         (fEA_IMM UiV)
+         (fMUST_IMMEXT UjV)
+         (fEA_IMM UjV)
          (progn
            (:decl :u64 tmpV)
            (fLOAD 1 1 u EA tmpV)
            (:= RyyV (:or (:shr (:cast :u64 RyyV) 8) (:shl tmpV 56))))
          (:nop)
-         (:= ReV UiV)))
+         (:= ReV UjV)))
 
 (defhexinsn L2_loadalignb_pr "10011100100 x:5 -- u:1 0----0-- y:5"
   :class :normal :syntax "Ryy32=memb_fifo(Rx32++Mu2)"
@@ -3105,7 +3105,7 @@
 (defhexinsn L2_loadalignb_pi "10011010100 x:5 --00--- i:4 y:5"
   :class :normal :syntax "Ryy32=memb_fifo(Rx32++#s4:0)"
   :regs ((:r yy 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -3120,7 +3120,7 @@
 (defhexinsn L2_loadalignb_pci "10011000100 x:5 -- u:1 0--0 i:4 y:5"
   :class :normal :syntax "Ryy32=memb_fifo(Rx32++#s4:0:circ(Mu2))"
   :regs ((:r yy 32) (:r x 32) (:m u 2))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:load :memlike :scalar-load)
   :since 5
   :sem (progn
@@ -3150,7 +3150,7 @@
 (defhexinsn S2_storerb_io "10100 i_2:2 1000 s:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memb(Rs32+#s11:0)=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:s 11 0))
+  :imms ((:s 11 0 i))
   :attribs (:extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
@@ -3158,7 +3158,7 @@
 (defhexinsn S2_storerb_pi "10101011000 x:5 --0 t:5 0 i:4 -0-"
   :class :normal :syntax "memb(Rx32++#s4:0)=Rt32"
   :regs ((:r x 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
@@ -3166,10 +3166,10 @@
 (defhexinsn S4_storerb_ap "10101011000 e:5 --0 t:5 1- j:6"
   :class :normal :syntax "memb(Re32=#U6)=Rt32"
   :regs ((:r e 32) (:r t 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fSTORE 1 1 EA (fGETBYTE 0 RtV)) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fSTORE 1 1 EA (fGETBYTE 0 RtV)) (:= ReV UjV)))
 
 (defhexinsn S2_storerb_pr "10101101000 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memb(Rx32++Mu2)=Rt32"
@@ -3182,10 +3182,10 @@
 (defhexinsn S4_storerb_ur "10101101000 u:5 -- i_1:1 t:5 1 i_0:1 j:6"
   :class :normal :syntax "memb(Ru32<<#u2+#U6)=Rt32"
   :regs ((:r u 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RuV uiV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RuV uiV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
 
 (defhexinsn S2_storerb_pbr "10101111000 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memb(Rx32++Mu2:brev)=Rt32"
@@ -3198,7 +3198,7 @@
 (defhexinsn S2_storerb_pci "10101001000 x:5 -- u:1 t:5 0 i:4 -0-"
   :class :normal :syntax "memb(Rx32++#s4:0:circ(Mu2))=Rt32"
   :regs ((:r x 32) (:m u 2) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
@@ -3214,7 +3214,7 @@
 (defhexinsn S2_storerh_io "10100 i_2:2 1010 s:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memh(Rs32+#s11:1)=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:s 11 1))
+  :imms ((:s 11 1 i))
   :attribs (:extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
@@ -3222,7 +3222,7 @@
 (defhexinsn S2_storerh_pi "10101011010 x:5 --0 t:5 0 i:4 -0-"
   :class :normal :syntax "memh(Rx32++#s4:1)=Rt32"
   :regs ((:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
@@ -3230,10 +3230,10 @@
 (defhexinsn S4_storerh_ap "10101011010 e:5 --0 t:5 1- j:6"
   :class :normal :syntax "memh(Re32=#U6)=Rt32"
   :regs ((:r e 32) (:r t 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fSTORE 1 2 EA (fGETHALF 0 RtV)) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fSTORE 1 2 EA (fGETHALF 0 RtV)) (:= ReV UjV)))
 
 (defhexinsn S2_storerh_pr "10101101010 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memh(Rx32++Mu2)=Rt32"
@@ -3246,10 +3246,10 @@
 (defhexinsn S4_storerh_ur "10101101010 u:5 -- i_1:1 t:5 1 i_0:1 j:6"
   :class :normal :syntax "memh(Ru32<<#u2+#U6)=Rt32"
   :regs ((:r u 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RuV uiV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RuV uiV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
 
 (defhexinsn S2_storerh_pbr "10101111010 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memh(Rx32++Mu2:brev)=Rt32"
@@ -3262,7 +3262,7 @@
 (defhexinsn S2_storerh_pci "10101001010 x:5 -- u:1 t:5 0 i:4 -0-"
   :class :normal :syntax "memh(Rx32++#s4:1:circ(Mu2))=Rt32"
   :regs ((:r x 32) (:m u 2) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
@@ -3278,7 +3278,7 @@
 (defhexinsn S2_storerf_io "10100 i_2:2 1011 s:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memh(Rs32+#s11:1)=Rt.H32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:s 11 1))
+  :imms ((:s 11 1 i))
   :attribs (:extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fSTORE 1 2 EA (fGETHALF 1 RtV))))
@@ -3286,7 +3286,7 @@
 (defhexinsn S2_storerf_pi "10101011011 x:5 --0 t:5 0 i:4 -0-"
   :class :normal :syntax "memh(Rx32++#s4:1)=Rt.H32"
   :regs ((:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 2 EA (fGETHALF 1 RtV))))
@@ -3294,10 +3294,10 @@
 (defhexinsn S4_storerf_ap "10101011011 e:5 --0 t:5 1- j:6"
   :class :normal :syntax "memh(Re32=#U6)=Rt.H32"
   :regs ((:r e 32) (:r t 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fSTORE 1 2 EA (fGETHALF 1 RtV)) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fSTORE 1 2 EA (fGETHALF 1 RtV)) (:= ReV UjV)))
 
 (defhexinsn S2_storerf_pr "10101101011 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memh(Rx32++Mu2)=Rt.H32"
@@ -3310,10 +3310,10 @@
 (defhexinsn S4_storerf_ur "10101101011 u:5 -- i_1:1 t:5 1 i_0:1 j:6"
   :class :normal :syntax "memh(Ru32<<#u2+#U6)=Rt.H32"
   :regs ((:r u 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RuV uiV) (fSTORE 1 2 EA (fGETHALF 1 RtV))))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RuV uiV) (fSTORE 1 2 EA (fGETHALF 1 RtV))))
 
 (defhexinsn S2_storerf_pbr "10101111011 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memh(Rx32++Mu2:brev)=Rt.H32"
@@ -3326,7 +3326,7 @@
 (defhexinsn S2_storerf_pci "10101001011 x:5 -- u:1 t:5 0 i:4 -0-"
   :class :normal :syntax "memh(Rx32++#s4:1:circ(Mu2))=Rt.H32"
   :regs ((:r x 32) (:m u 2) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fSTORE 1 2 EA (fGETHALF 1 RtV))))
@@ -3342,7 +3342,7 @@
 (defhexinsn S2_storeri_io "10100 i_2:2 1100 s:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memw(Rs32+#s11:2)=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:s 11 2))
+  :imms ((:s 11 2 i))
   :attribs (:extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fSTORE 1 4 EA RtV)))
@@ -3350,7 +3350,7 @@
 (defhexinsn S2_storeri_pi "10101011100 x:5 --0 t:5 0 i:4 -0-"
   :class :normal :syntax "memw(Rx32++#s4:2)=Rt32"
   :regs ((:r x 32) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 4 EA RtV)))
@@ -3358,10 +3358,10 @@
 (defhexinsn S4_storeri_ap "10101011100 e:5 --0 t:5 1- j:6"
   :class :normal :syntax "memw(Re32=#U6)=Rt32"
   :regs ((:r e 32) (:r t 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fSTORE 1 4 EA RtV) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fSTORE 1 4 EA RtV) (:= ReV UjV)))
 
 (defhexinsn S2_storeri_pr "10101101100 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memw(Rx32++Mu2)=Rt32"
@@ -3374,10 +3374,10 @@
 (defhexinsn S4_storeri_ur "10101101100 u:5 -- i_1:1 t:5 1 i_0:1 j:6"
   :class :normal :syntax "memw(Ru32<<#u2+#U6)=Rt32"
   :regs ((:r u 32) (:r t 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RuV uiV) (fSTORE 1 4 EA RtV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RuV uiV) (fSTORE 1 4 EA RtV)))
 
 (defhexinsn S2_storeri_pbr "10101111100 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memw(Rx32++Mu2:brev)=Rt32"
@@ -3390,7 +3390,7 @@
 (defhexinsn S2_storeri_pci "10101001100 x:5 -- u:1 t:5 0 i:4 -0-"
   :class :normal :syntax "memw(Rx32++#s4:2:circ(Mu2))=Rt32"
   :regs ((:r x 32) (:m u 2) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fSTORE 1 4 EA RtV)))
@@ -3406,7 +3406,7 @@
 (defhexinsn S2_storerd_io "10100 i_2:2 1110 s:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memd(Rs32+#s11:3)=Rtt32"
   :regs ((:r s 32) (:r tt 32))
-  :imms ((:s 11 3))
+  :imms ((:s 11 3 i))
   :attribs (:extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fSTORE 1 8 EA RttV)))
@@ -3414,7 +3414,7 @@
 (defhexinsn S2_storerd_pi "10101011110 x:5 --0 t:5 0 i:4 -0-"
   :class :normal :syntax "memd(Rx32++#s4:3)=Rtt32"
   :regs ((:r x 32) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 8 EA RttV)))
@@ -3422,10 +3422,10 @@
 (defhexinsn S4_storerd_ap "10101011110 e:5 --0 t:5 1- j:6"
   :class :normal :syntax "memd(Re32=#U6)=Rtt32"
   :regs ((:r e 32) (:r tt 32))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fSTORE 1 8 EA RttV) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fSTORE 1 8 EA RttV) (:= ReV UjV)))
 
 (defhexinsn S2_storerd_pr "10101101110 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memd(Rx32++Mu2)=Rtt32"
@@ -3438,10 +3438,10 @@
 (defhexinsn S4_storerd_ur "10101101110 u:5 -- i_1:1 t:5 1 i_0:1 j:6"
   :class :normal :syntax "memd(Ru32<<#u2+#U6)=Rtt32"
   :regs ((:r u 32) (:r tt 32))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RuV uiV) (fSTORE 1 8 EA RttV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RuV uiV) (fSTORE 1 8 EA RttV)))
 
 (defhexinsn S2_storerd_pbr "10101111110 x:5 -- u:1 t:5 0-------"
   :class :normal :syntax "memd(Rx32++Mu2:brev)=Rtt32"
@@ -3454,7 +3454,7 @@
 (defhexinsn S2_storerd_pci "10101001110 x:5 -- u:1 t:5 0 i:4 -0-"
   :class :normal :syntax "memd(Rx32++#s4:3:circ(Mu2))=Rtt32"
   :regs ((:r x 32) (:m u 2) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fSTORE 1 8 EA RttV)))
@@ -3470,7 +3470,7 @@
 (defhexinsn S2_storerb_pi_nt "10101010000 x:5 --0 t:5 0 i:4 -0-"
   :class :normal :syntax "memb(Rx32++#s4:0):nt=Rt32"
   :regs ((:r x 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :memlike :memsize-1b :na-nt :scalar-store :store)
   :since 79
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
@@ -3478,7 +3478,7 @@
 (defhexinsn S2_storerh_pi_nt "10101010010 x:5 --0 t:5 0 i:4 -0-"
   :class :normal :syntax "memh(Rx32++#s4:1):nt=Rt32"
   :regs ((:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :memlike :memsize-2b :na-nt :regwrsize-2b :scalar-store :store)
   :since 79
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
@@ -3486,7 +3486,7 @@
 (defhexinsn S2_storeri_pi_nt "10101010100 x:5 --0 t:5 0 i:4 -0-"
   :class :normal :syntax "memw(Rx32++#s4:2):nt=Rt32"
   :regs ((:r x 32) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :memlike :memsize-4b :na-nt :regwrsize-4b :scalar-store :store)
   :since 79
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 4 EA RtV)))
@@ -3494,7 +3494,7 @@
 (defhexinsn S2_storerd_pi_nt "10101010110 x:5 --0 t:5 0 i:4 -00"
   :class :normal :syntax "memd(Rx32++#s4:3):nt=Rtt32"
   :regs ((:r x 32) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :memlike :memsize-8b :na-nt :regwrsize-8b :scalar-store :store)
   :since 79
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 8 EA RttV)))
@@ -3502,7 +3502,7 @@
 (defhexinsn S2_storerinew_io "10100 i_2:2 1101 s:5 -- i_1:1 10 t:3 i_0:8"
   :class :normal :syntax "memw(Rs32+#s11:2)=Nt8.new"
   :regs ((:r s 32) (:n t 8 :new))
-  :imms ((:s 11 2))
+  :imms ((:s 11 2 i))
   :attribs (:dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fSTORE 1 4 EA (fNEWREG_ST NtN))))
@@ -3510,7 +3510,7 @@
 (defhexinsn S2_storerinew_pi "10101011101 x:5 --010 t:3 0 i:4 -0-"
   :class :normal :syntax "memw(Rx32++#s4:2)=Nt8.new"
   :regs ((:r x 32) (:n t 8 :new))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 4 EA (fNEWREG_ST NtN))))
@@ -3518,10 +3518,10 @@
 (defhexinsn S4_storerinew_ap "10101011101 e:5 --010 t:3 1- j:6"
   :class :normal :syntax "memw(Re32=#U6)=Nt8.new"
   :regs ((:r e 32) (:n t 8 :new))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fSTORE 1 4 EA (fNEWREG_ST NtN)) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fSTORE 1 4 EA (fNEWREG_ST NtN)) (:= ReV UjV)))
 
 (defhexinsn S2_storerinew_pr "10101101101 x:5 -- u:1 10 t:3 0-------"
   :class :normal :syntax "memw(Rx32++Mu2)=Nt8.new"
@@ -3534,10 +3534,10 @@
 (defhexinsn S4_storerinew_ur "10101101101 u:5 -- i_1:1 10 t:3 1 i_0:1 j:6"
   :class :normal :syntax "memw(Ru32<<#u2+#U6)=Nt8.new"
   :regs ((:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RuV uiV) (fSTORE 1 4 EA (fNEWREG_ST NtN))))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RuV uiV) (fSTORE 1 4 EA (fNEWREG_ST NtN))))
 
 (defhexinsn S2_storerinew_pbr "10101111101 x:5 -- u:1 10 t:3 0-------"
   :class :normal :syntax "memw(Rx32++Mu2:brev)=Nt8.new"
@@ -3550,7 +3550,7 @@
 (defhexinsn S2_storerinew_pci "10101001101 x:5 -- u:1 10 t:3 0 i:4 -0-"
   :class :normal :syntax "memw(Rx32++#s4:2:circ(Mu2))=Nt8.new"
   :regs ((:r x 32) (:m u 2) (:n t 8 :new))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fSTORE 1 4 EA (fNEWREG_ST NtN))))
@@ -3566,7 +3566,7 @@
 (defhexinsn S2_storerbnew_io "10100 i_2:2 1101 s:5 -- i_1:1 00 t:3 i_0:8"
   :class :normal :syntax "memb(Rs32+#s11:0)=Nt8.new"
   :regs ((:r s 32) (:n t 8 :new))
-  :imms ((:s 11 0))
+  :imms ((:s 11 0 i))
   :attribs (:dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN)))))
@@ -3574,7 +3574,7 @@
 (defhexinsn S2_storerbnew_pi "10101011101 x:5 --000 t:3 0 i:4 -0-"
   :class :normal :syntax "memb(Rx32++#s4:0)=Nt8.new"
   :regs ((:r x 32) (:n t 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN)))))
@@ -3582,10 +3582,10 @@
 (defhexinsn S4_storerbnew_ap "10101011101 e:5 --000 t:3 1- j:6"
   :class :normal :syntax "memb(Re32=#U6)=Nt8.new"
   :regs ((:r e 32) (:n t 8 :new))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN))) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN))) (:= ReV UjV)))
 
 (defhexinsn S2_storerbnew_pr "10101101101 x:5 -- u:1 00 t:3 0-------"
   :class :normal :syntax "memb(Rx32++Mu2)=Nt8.new"
@@ -3598,10 +3598,10 @@
 (defhexinsn S4_storerbnew_ur "10101101101 u:5 -- i_1:1 00 t:3 1 i_0:1 j:6"
   :class :normal :syntax "memb(Ru32<<#u2+#U6)=Nt8.new"
   :regs ((:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RuV uiV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN)))))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RuV uiV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN)))))
 
 (defhexinsn S2_storerbnew_pbr "10101111101 x:5 -- u:1 00 t:3 0-------"
   :class :normal :syntax "memb(Rx32++Mu2:brev)=Nt8.new"
@@ -3614,7 +3614,7 @@
 (defhexinsn S2_storerbnew_pci "10101001101 x:5 -- u:1 00 t:3 0 i:4 -0-"
   :class :normal :syntax "memb(Rx32++#s4:0:circ(Mu2))=Nt8.new"
   :regs ((:r x 32) (:m u 2) (:n t 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN)))))
@@ -3633,7 +3633,7 @@
 (defhexinsn S2_storerhnew_io "10100 i_2:2 1101 s:5 -- i_1:1 01 t:3 i_0:8"
   :class :normal :syntax "memh(Rs32+#s11:1)=Nt8.new"
   :regs ((:r s 32) (:n t 8 :new))
-  :imms ((:s 11 1))
+  :imms ((:s 11 1 i))
   :attribs (:dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT siV) (fEA_RI RsV siV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN)))))
@@ -3641,7 +3641,7 @@
 (defhexinsn S2_storerhnew_pi "10101011101 x:5 --001 t:3 0 i:4 -0-"
   :class :normal :syntax "memh(Rx32++#s4:1)=Nt8.new"
   :regs ((:r x 32) (:n t 8 :new))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_I RxV siV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN)))))
@@ -3649,10 +3649,10 @@
 (defhexinsn S4_storerhnew_ap "10101011101 e:5 --001 t:3 1- j:6"
   :class :normal :syntax "memh(Re32=#U6)=Nt8.new"
   :regs ((:r e 32) (:n t 8 :new))
-  :imms ((:U 6 0))
+  :imms ((:u 6 0 j))
   :attribs (:dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IMM UiV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN))) (:= ReV UiV)))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IMM UjV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN))) (:= ReV UjV)))
 
 (defhexinsn S2_storerhnew_pr "10101101101 x:5 -- u:1 01 t:3 0-------"
   :class :normal :syntax "memh(Rx32++Mu2)=Nt8.new"
@@ -3665,10 +3665,10 @@
 (defhexinsn S4_storerhnew_ur "10101101101 u:5 -- i_1:1 01 t:3 1 i_0:1 j:6"
   :class :normal :syntax "memh(Ru32<<#u2+#U6)=Nt8.new"
   :regs ((:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0) (:U 6 0))
+  :imms ((:u 2 0 i) (:u 6 0 j))
   :attribs (:dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
-  :sem (progn (fMUST_IMMEXT UiV) (fEA_IRs UiV RuV uiV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN)))))
+  :sem (progn (fMUST_IMMEXT UjV) (fEA_IRs UjV RuV uiV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN)))))
 
 (defhexinsn S2_storerhnew_pbr "10101111101 x:5 -- u:1 01 t:3 0-------"
   :class :normal :syntax "memh(Rx32++Mu2:brev)=Nt8.new"
@@ -3681,7 +3681,7 @@
 (defhexinsn S2_storerhnew_pci "10101001101 x:5 -- u:1 01 t:3 0 i:4 -0-"
   :class :normal :syntax "memh(Rx32++#s4:1:circ(Mu2))=Nt8.new"
   :regs ((:r x 32) (:m u 2) (:n t 8 :new))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_REG RxV) (fPM_CIRI RxV siV MuV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN)))))
@@ -3700,7 +3700,7 @@
 (defhexinsn S2_allocframe "10100000100 x:5 --000 i:11"
   :class :normal :syntax "allocframe(Rx32,#u11:3):raw"
   :regs ((:r x 32))
-  :imms ((:u 11 3))
+  :imms ((:u 11 3 i))
   :attribs (:implicit-writes-fp :memlike :memsize-8b :regwrsize-8b :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -3713,7 +3713,7 @@
 (defhexinsn S2_allocframe_rb "10100000100 x:5 --100 i:11"
   :class :normal :syntax "allocframe_rb(Rx32,#u11:3):raw"
   :regs ((:r x 32))
-  :imms ((:u 11 3))
+  :imms ((:u 11 3 i))
   :attribs (:implicit-writes-fp :memlike :memsize-8b :regwrsize-8b :restrict-slot0only :restrict-target :scalar-store :store)
   :since 83
   :sem (progn
@@ -4067,7 +4067,7 @@
 (defhexinsn L4_loadrub_rr "00111010001 s:5 -- i_1:1 t:5 i_0:1 -- d:5"
   :class :normal :syntax "Rd32=memub(Rs32+Rt32<<#u2)"
   :regs ((:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (fLOAD 1 1 u EA RdV)))
@@ -4075,7 +4075,7 @@
 (defhexinsn L2_ploadrubt_io "01000001001 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memub(Rs32+#u6:0)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4086,7 +4086,7 @@
 (defhexinsn L2_ploadrubt_pi "10011011001 x:5 --100 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memub(Rx32++#s4:0)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4096,7 +4096,7 @@
 (defhexinsn L2_ploadrubf_io "01000101001 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memub(Rs32+#u6:0)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4107,7 +4107,7 @@
 (defhexinsn L2_ploadrubf_pi "10011011001 x:5 --101 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memub(Rx32++#s4:0)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4117,7 +4117,7 @@
 (defhexinsn L2_ploadrubtnew_io "01000011001 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memub(Rs32+#u6:0)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4128,7 +4128,7 @@
 (defhexinsn L2_ploadrubfnew_io "01000111001 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memub(Rs32+#u6:0)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4139,7 +4139,7 @@
 (defhexinsn L4_ploadrubt_rr "00110000001 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4) Rd32=memub(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBOLD PvV) (progn (fLOAD 1 1 u EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4147,7 +4147,7 @@
 (defhexinsn L4_ploadrubf_rr "00110001001 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4) Rd32=memub(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4157,7 +4157,7 @@
 (defhexinsn L4_ploadrubtnew_rr "00110010001 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4.new) Rd32=memub(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBNEW PvN) (progn (fLOAD 1 1 u EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4165,7 +4165,7 @@
 (defhexinsn L4_ploadrubfnew_rr "00110011001 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4.new) Rd32=memub(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4175,7 +4175,7 @@
 (defhexinsn L2_ploadrubtnew_pi "10011011001 x:5 --110 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memub(Rx32++#s4:0)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4185,7 +4185,7 @@
 (defhexinsn L2_ploadrubfnew_pi "10011011001 x:5 --111 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memub(Rx32++#s4:0)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4195,7 +4195,7 @@
 (defhexinsn L4_ploadrubt_abs "10011111001 i_1:5 --100 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4) Rd32=memub(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4206,7 +4206,7 @@
 (defhexinsn L4_ploadrubf_abs "10011111001 i_1:5 --101 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memub(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4217,7 +4217,7 @@
 (defhexinsn L4_ploadrubtnew_abs "10011111001 i_1:5 --110 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memub(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4228,7 +4228,7 @@
 (defhexinsn L4_ploadrubfnew_abs "10011111001 i_1:5 --111 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memub(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4239,7 +4239,7 @@
 (defhexinsn L4_loadrb_rr "00111010000 s:5 -- i_1:1 t:5 i_0:1 -- d:5"
   :class :normal :syntax "Rd32=memb(Rs32+Rt32<<#u2)"
   :regs ((:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (fLOAD 1 1 s EA RdV)))
@@ -4247,7 +4247,7 @@
 (defhexinsn L2_ploadrbt_io "01000001000 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memb(Rs32+#u6:0)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4258,7 +4258,7 @@
 (defhexinsn L2_ploadrbt_pi "10011011000 x:5 --100 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memb(Rx32++#s4:0)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4268,7 +4268,7 @@
 (defhexinsn L2_ploadrbf_io "01000101000 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memb(Rs32+#u6:0)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4279,7 +4279,7 @@
 (defhexinsn L2_ploadrbf_pi "10011011000 x:5 --101 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memb(Rx32++#s4:0)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4289,7 +4289,7 @@
 (defhexinsn L2_ploadrbtnew_io "01000011000 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memb(Rs32+#u6:0)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4300,7 +4300,7 @@
 (defhexinsn L2_ploadrbfnew_io "01000111000 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memb(Rs32+#u6:0)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4311,7 +4311,7 @@
 (defhexinsn L4_ploadrbt_rr "00110000000 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4) Rd32=memb(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBOLD PvV) (progn (fLOAD 1 1 s EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4319,7 +4319,7 @@
 (defhexinsn L4_ploadrbf_rr "00110001000 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4) Rd32=memb(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4329,7 +4329,7 @@
 (defhexinsn L4_ploadrbtnew_rr "00110010000 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4.new) Rd32=memb(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBNEW PvN) (progn (fLOAD 1 1 s EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4337,7 +4337,7 @@
 (defhexinsn L4_ploadrbfnew_rr "00110011000 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4.new) Rd32=memb(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4347,7 +4347,7 @@
 (defhexinsn L2_ploadrbtnew_pi "10011011000 x:5 --110 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memb(Rx32++#s4:0)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4357,7 +4357,7 @@
 (defhexinsn L2_ploadrbfnew_pi "10011011000 x:5 --111 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memb(Rx32++#s4:0)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4367,7 +4367,7 @@
 (defhexinsn L4_ploadrbt_abs "10011111000 i_1:5 --100 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4) Rd32=memb(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4378,7 +4378,7 @@
 (defhexinsn L4_ploadrbf_abs "10011111000 i_1:5 --101 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memb(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4389,7 +4389,7 @@
 (defhexinsn L4_ploadrbtnew_abs "10011111000 i_1:5 --110 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memb(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4400,7 +4400,7 @@
 (defhexinsn L4_ploadrbfnew_abs "10011111000 i_1:5 --111 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memb(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn
@@ -4411,7 +4411,7 @@
 (defhexinsn L4_loadruh_rr "00111010011 s:5 -- i_1:1 t:5 i_0:1 -- d:5"
   :class :normal :syntax "Rd32=memuh(Rs32+Rt32<<#u2)"
   :regs ((:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (fLOAD 1 2 u EA RdV)))
@@ -4419,7 +4419,7 @@
 (defhexinsn L2_ploadruht_io "01000001011 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memuh(Rs32+#u6:1)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4430,7 +4430,7 @@
 (defhexinsn L2_ploadruht_pi "10011011011 x:5 --100 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memuh(Rx32++#s4:1)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4440,7 +4440,7 @@
 (defhexinsn L2_ploadruhf_io "01000101011 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memuh(Rs32+#u6:1)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4451,7 +4451,7 @@
 (defhexinsn L2_ploadruhf_pi "10011011011 x:5 --101 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memuh(Rx32++#s4:1)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4461,7 +4461,7 @@
 (defhexinsn L2_ploadruhtnew_io "01000011011 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memuh(Rs32+#u6:1)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4472,7 +4472,7 @@
 (defhexinsn L2_ploadruhfnew_io "01000111011 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memuh(Rs32+#u6:1)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4483,7 +4483,7 @@
 (defhexinsn L4_ploadruht_rr "00110000011 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4) Rd32=memuh(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBOLD PvV) (progn (fLOAD 1 2 u EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4491,7 +4491,7 @@
 (defhexinsn L4_ploadruhf_rr "00110001011 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4) Rd32=memuh(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4501,7 +4501,7 @@
 (defhexinsn L4_ploadruhtnew_rr "00110010011 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4.new) Rd32=memuh(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBNEW PvN) (progn (fLOAD 1 2 u EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4509,7 +4509,7 @@
 (defhexinsn L4_ploadruhfnew_rr "00110011011 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4.new) Rd32=memuh(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4519,7 +4519,7 @@
 (defhexinsn L2_ploadruhtnew_pi "10011011011 x:5 --110 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memuh(Rx32++#s4:1)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4529,7 +4529,7 @@
 (defhexinsn L2_ploadruhfnew_pi "10011011011 x:5 --111 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memuh(Rx32++#s4:1)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4539,7 +4539,7 @@
 (defhexinsn L4_ploadruht_abs "10011111011 i_1:5 --100 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4) Rd32=memuh(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4550,7 +4550,7 @@
 (defhexinsn L4_ploadruhf_abs "10011111011 i_1:5 --101 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memuh(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4561,7 +4561,7 @@
 (defhexinsn L4_ploadruhtnew_abs "10011111011 i_1:5 --110 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memuh(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4572,7 +4572,7 @@
 (defhexinsn L4_ploadruhfnew_abs "10011111011 i_1:5 --111 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memuh(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4583,7 +4583,7 @@
 (defhexinsn L4_loadrh_rr "00111010010 s:5 -- i_1:1 t:5 i_0:1 -- d:5"
   :class :normal :syntax "Rd32=memh(Rs32+Rt32<<#u2)"
   :regs ((:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (fLOAD 1 2 s EA RdV)))
@@ -4591,7 +4591,7 @@
 (defhexinsn L2_ploadrht_io "01000001010 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memh(Rs32+#u6:1)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4602,7 +4602,7 @@
 (defhexinsn L2_ploadrht_pi "10011011010 x:5 --100 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memh(Rx32++#s4:1)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4612,7 +4612,7 @@
 (defhexinsn L2_ploadrhf_io "01000101010 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memh(Rs32+#u6:1)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4623,7 +4623,7 @@
 (defhexinsn L2_ploadrhf_pi "10011011010 x:5 --101 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memh(Rx32++#s4:1)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4633,7 +4633,7 @@
 (defhexinsn L2_ploadrhtnew_io "01000011010 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memh(Rs32+#u6:1)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4644,7 +4644,7 @@
 (defhexinsn L2_ploadrhfnew_io "01000111010 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memh(Rs32+#u6:1)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4655,7 +4655,7 @@
 (defhexinsn L4_ploadrht_rr "00110000010 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4) Rd32=memh(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBOLD PvV) (progn (fLOAD 1 2 s EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4663,7 +4663,7 @@
 (defhexinsn L4_ploadrhf_rr "00110001010 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4) Rd32=memh(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4673,7 +4673,7 @@
 (defhexinsn L4_ploadrhtnew_rr "00110010010 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4.new) Rd32=memh(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBNEW PvN) (progn (fLOAD 1 2 s EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4681,7 +4681,7 @@
 (defhexinsn L4_ploadrhfnew_rr "00110011010 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4.new) Rd32=memh(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4691,7 +4691,7 @@
 (defhexinsn L2_ploadrhtnew_pi "10011011010 x:5 --110 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memh(Rx32++#s4:1)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4701,7 +4701,7 @@
 (defhexinsn L2_ploadrhfnew_pi "10011011010 x:5 --111 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memh(Rx32++#s4:1)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4711,7 +4711,7 @@
 (defhexinsn L4_ploadrht_abs "10011111010 i_1:5 --100 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4) Rd32=memh(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4722,7 +4722,7 @@
 (defhexinsn L4_ploadrhf_abs "10011111010 i_1:5 --101 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memh(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4733,7 +4733,7 @@
 (defhexinsn L4_ploadrhtnew_abs "10011111010 i_1:5 --110 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memh(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4744,7 +4744,7 @@
 (defhexinsn L4_ploadrhfnew_abs "10011111010 i_1:5 --111 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memh(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn
@@ -4755,7 +4755,7 @@
 (defhexinsn L4_loadri_rr "00111010100 s:5 -- i_1:1 t:5 i_0:1 -- d:5"
   :class :normal :syntax "Rd32=memw(Rs32+Rt32<<#u2)"
   :regs ((:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (fLOAD 1 4 u EA RdV)))
@@ -4763,7 +4763,7 @@
 (defhexinsn L2_ploadrit_io "01000001100 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memw(Rs32+#u6:2)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4774,7 +4774,7 @@
 (defhexinsn L2_ploadrit_pi "10011011100 x:5 --100 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4) Rd32=memw(Rx32++#s4:2)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4784,7 +4784,7 @@
 (defhexinsn L2_ploadrif_io "01000101100 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memw(Rs32+#u6:2)"
   :regs ((:p t 4) (:r d 32) (:r s 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4795,7 +4795,7 @@
 (defhexinsn L2_ploadrif_pi "10011011100 x:5 --101 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memw(Rx32++#s4:2)"
   :regs ((:p t 4) (:r d 32) (:r x 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4805,7 +4805,7 @@
 (defhexinsn L2_ploadritnew_io "01000011100 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memw(Rs32+#u6:2)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4816,7 +4816,7 @@
 (defhexinsn L2_ploadrifnew_io "01000111100 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memw(Rs32+#u6:2)"
   :regs ((:p t 4 :new) (:r d 32) (:r s 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4827,7 +4827,7 @@
 (defhexinsn L4_ploadrit_rr "00110000100 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4) Rd32=memw(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBOLD PvV) (progn (fLOAD 1 4 u EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4835,7 +4835,7 @@
 (defhexinsn L4_ploadrif_rr "00110001100 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4) Rd32=memw(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4845,7 +4845,7 @@
 (defhexinsn L4_ploadritnew_rr "00110010100 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4.new) Rd32=memw(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (:if (fLSBNEW PvN) (progn (fLOAD 1 4 u EA RdV)) (progn (LOAD_CANCEL EA)))))
@@ -4853,7 +4853,7 @@
 (defhexinsn L4_ploadrifnew_rr "00110011100 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4.new) Rd32=memw(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4863,7 +4863,7 @@
 (defhexinsn L2_ploadritnew_pi "10011011100 x:5 --110 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memw(Rx32++#s4:2)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4873,7 +4873,7 @@
 (defhexinsn L2_ploadrifnew_pi "10011011100 x:5 --111 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memw(Rx32++#s4:2)"
   :regs ((:p t 4 :new) (:r d 32) (:r x 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4883,7 +4883,7 @@
 (defhexinsn L4_ploadrit_abs "10011111100 i_1:5 --100 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4) Rd32=memw(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4894,7 +4894,7 @@
 (defhexinsn L4_ploadrif_abs "10011111100 i_1:5 --101 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4) Rd32=memw(#u6)"
   :regs ((:p t 4) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4905,7 +4905,7 @@
 (defhexinsn L4_ploadritnew_abs "10011111100 i_1:5 --110 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4.new) Rd32=memw(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4916,7 +4916,7 @@
 (defhexinsn L4_ploadrifnew_abs "10011111100 i_1:5 --111 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4.new) Rd32=memw(#u6)"
   :regs ((:p t 4 :new) (:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn
@@ -4927,7 +4927,7 @@
 (defhexinsn L4_loadrd_rr "00111010110 s:5 -- i_1:1 t:5 i_0:1 -- d:5"
   :class :normal :syntax "Rdd32=memd(Rs32+Rt32<<#u2)"
   :regs ((:r dd 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn (fEA_RRs RsV RtV uiV) (fLOAD 1 8 u EA RddV)))
@@ -4935,7 +4935,7 @@
 (defhexinsn L2_ploadrdt_io "01000001110 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4) Rdd32=memd(Rs32+#u6:3)"
   :regs ((:p t 4) (:r dd 32) (:r s 32))
-  :imms ((:u 6 3))
+  :imms ((:u 6 3 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -4946,7 +4946,7 @@
 (defhexinsn L2_ploadrdt_pi "10011011110 x:5 --100 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4) Rdd32=memd(Rx32++#s4:3)"
   :regs ((:p t 4) (:r dd 32) (:r x 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -4956,7 +4956,7 @@
 (defhexinsn L2_ploadrdf_io "01000101110 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4) Rdd32=memd(Rs32+#u6:3)"
   :regs ((:p t 4) (:r dd 32) (:r s 32))
-  :imms ((:u 6 3))
+  :imms ((:u 6 3 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -4967,7 +4967,7 @@
 (defhexinsn L2_ploadrdf_pi "10011011110 x:5 --101 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4) Rdd32=memd(Rx32++#s4:3)"
   :regs ((:p t 4) (:r dd 32) (:r x 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -4977,7 +4977,7 @@
 (defhexinsn L2_ploadrdtnew_io "01000011110 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (Pt4.new) Rdd32=memd(Rs32+#u6:3)"
   :regs ((:p t 4 :new) (:r dd 32) (:r s 32))
-  :imms ((:u 6 3))
+  :imms ((:u 6 3 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -4988,7 +4988,7 @@
 (defhexinsn L2_ploadrdfnew_io "01000111110 s:5 --0 t:2 i:6 d:5"
   :class :normal :syntax "if (!Pt4.new) Rdd32=memd(Rs32+#u6:3)"
   :regs ((:p t 4 :new) (:r dd 32) (:r s 32))
-  :imms ((:u 6 3))
+  :imms ((:u 6 3 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -4999,7 +4999,7 @@
 (defhexinsn L4_ploadrdt_rr "00110000110 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4) Rdd32=memd(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r dd 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5009,7 +5009,7 @@
 (defhexinsn L4_ploadrdf_rr "00110001110 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4) Rdd32=memd(Rs32+Rt32<<#u2)"
   :regs ((:p v 4) (:r dd 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5019,7 +5019,7 @@
 (defhexinsn L4_ploadrdtnew_rr "00110010110 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (Pv4.new) Rdd32=memd(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r dd 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5029,7 +5029,7 @@
 (defhexinsn L4_ploadrdfnew_rr "00110011110 s:5 -- i_1:1 t:5 i_0:1 v:2 d:5"
   :class :normal :syntax "if (!Pv4.new) Rdd32=memd(Rs32+Rt32<<#u2)"
   :regs ((:p v 4 :new) (:r dd 32) (:r s 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5039,7 +5039,7 @@
 (defhexinsn L2_ploadrdtnew_pi "10011011110 x:5 --110 t:2 i:4 d:5"
   :class :normal :syntax "if (Pt4.new) Rdd32=memd(Rx32++#s4:3)"
   :regs ((:p t 4 :new) (:r dd 32) (:r x 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5049,7 +5049,7 @@
 (defhexinsn L2_ploadrdfnew_pi "10011011110 x:5 --111 t:2 i:4 d:5"
   :class :normal :syntax "if (!Pt4.new) Rdd32=memd(Rx32++#s4:3)"
   :regs ((:p t 4 :new) (:r dd 32) (:r x 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5059,7 +5059,7 @@
 (defhexinsn L4_ploadrdt_abs "10011111110 i_1:5 --100 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4) Rdd32=memd(#u6)"
   :regs ((:p t 4) (:r dd 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5070,7 +5070,7 @@
 (defhexinsn L4_ploadrdf_abs "10011111110 i_1:5 --101 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4) Rdd32=memd(#u6)"
   :regs ((:p t 4) (:r dd 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5081,7 +5081,7 @@
 (defhexinsn L4_ploadrdtnew_abs "10011111110 i_1:5 --110 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (Pt4.new) Rdd32=memd(#u6)"
   :regs ((:p t 4 :new) (:r dd 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5092,7 +5092,7 @@
 (defhexinsn L4_ploadrdfnew_abs "10011111110 i_1:5 --111 t:2 i_0:1 1-- d:5"
   :class :normal :syntax "if (!Pt4.new) Rdd32=memd(#u6)"
   :regs ((:p t 4 :new) (:r dd 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn
@@ -5103,7 +5103,7 @@
 (defhexinsn S4_storerb_rr "00111011000 s:5 -- i_1:1 u:5 i_0:1 -- t:5"
   :class :normal :syntax "memb(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
@@ -5111,7 +5111,7 @@
 (defhexinsn S2_pstorerbt_io "01000000000 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4) memb(Rs32+#u6:0)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5122,7 +5122,7 @@
 (defhexinsn S2_pstorerbt_pi "10101011000 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memb(Rx32++#s4:0)=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5135,7 +5135,7 @@
 (defhexinsn S2_pstorerbf_io "01000100000 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4) memb(Rs32+#u6:0)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5146,7 +5146,7 @@
 (defhexinsn S2_pstorerbf_pi "10101011000 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memb(Rx32++#s4:0)=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5159,7 +5159,7 @@
 (defhexinsn S4_pstorerbt_rr "00110100000 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4) memb(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5169,7 +5169,7 @@
 (defhexinsn S4_pstorerbf_rr "00110101000 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4) memb(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5179,7 +5179,7 @@
 (defhexinsn S4_pstorerbtnew_io "01000010000 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4.new) memb(Rs32+#u6:0)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5190,7 +5190,7 @@
 (defhexinsn S4_pstorerbfnew_io "01000110000 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4.new) memb(Rs32+#u6:0)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5201,7 +5201,7 @@
 (defhexinsn S4_pstorerbtnew_rr "00110110000 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4.new) memb(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5211,7 +5211,7 @@
 (defhexinsn S4_pstorerbfnew_rr "00110111000 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4.new) memb(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5221,7 +5221,7 @@
 (defhexinsn S2_pstorerbtnew_pi "10101011000 x:5 --1 t:5 1 i:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memb(Rx32++#s4:0)=Rt32"
   :regs ((:p v 4 :new) (:r x 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5234,7 +5234,7 @@
 (defhexinsn S2_pstorerbfnew_pi "10101011000 x:5 --1 t:5 1 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memb(Rx32++#s4:0)=Rt32"
   :regs ((:p v 4 :new) (:r x 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5247,7 +5247,7 @@
 (defhexinsn S4_pstorerbt_abs "10101111000--- i_1:2 --0 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4) memb(#u6)=Rt32"
   :regs ((:p v 4) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5258,7 +5258,7 @@
 (defhexinsn S4_pstorerbf_abs "10101111000--- i_1:2 --0 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memb(#u6)=Rt32"
   :regs ((:p v 4) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5269,7 +5269,7 @@
 (defhexinsn S4_pstorerbtnew_abs "10101111000--- i_1:2 --1 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memb(#u6)=Rt32"
   :regs ((:p v 4 :new) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5280,7 +5280,7 @@
 (defhexinsn S4_pstorerbfnew_abs "10101111000--- i_1:2 --1 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memb(#u6)=Rt32"
   :regs ((:p v 4 :new) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5291,7 +5291,7 @@
 (defhexinsn S4_storerh_rr "00111011010 s:5 -- i_1:1 u:5 i_0:1 -- t:5"
   :class :normal :syntax "memh(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
@@ -5299,7 +5299,7 @@
 (defhexinsn S2_pstorerht_io "01000000010 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4) memh(Rs32+#u6:1)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5310,7 +5310,7 @@
 (defhexinsn S2_pstorerht_pi "10101011010 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memh(Rx32++#s4:1)=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5323,7 +5323,7 @@
 (defhexinsn S2_pstorerhf_io "01000100010 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4) memh(Rs32+#u6:1)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5334,7 +5334,7 @@
 (defhexinsn S2_pstorerhf_pi "10101011010 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memh(Rx32++#s4:1)=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5347,7 +5347,7 @@
 (defhexinsn S4_pstorerht_rr "00110100010 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4) memh(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5357,7 +5357,7 @@
 (defhexinsn S4_pstorerhf_rr "00110101010 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4) memh(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5367,7 +5367,7 @@
 (defhexinsn S4_pstorerhtnew_io "01000010010 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(Rs32+#u6:1)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5378,7 +5378,7 @@
 (defhexinsn S4_pstorerhfnew_io "01000110010 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(Rs32+#u6:1)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5389,7 +5389,7 @@
 (defhexinsn S4_pstorerhtnew_rr "00110110010 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4.new) memh(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5399,7 +5399,7 @@
 (defhexinsn S4_pstorerhfnew_rr "00110111010 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4.new) memh(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5409,7 +5409,7 @@
 (defhexinsn S2_pstorerhtnew_pi "10101011010 x:5 --1 t:5 1 i:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(Rx32++#s4:1)=Rt32"
   :regs ((:p v 4 :new) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5422,7 +5422,7 @@
 (defhexinsn S2_pstorerhfnew_pi "10101011010 x:5 --1 t:5 1 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(Rx32++#s4:1)=Rt32"
   :regs ((:p v 4 :new) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5435,7 +5435,7 @@
 (defhexinsn S4_pstorerht_abs "10101111010--- i_1:2 --0 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4) memh(#u6)=Rt32"
   :regs ((:p v 4) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5446,7 +5446,7 @@
 (defhexinsn S4_pstorerhf_abs "10101111010--- i_1:2 --0 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memh(#u6)=Rt32"
   :regs ((:p v 4) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5457,7 +5457,7 @@
 (defhexinsn S4_pstorerhtnew_abs "10101111010--- i_1:2 --1 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(#u6)=Rt32"
   :regs ((:p v 4 :new) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5468,7 +5468,7 @@
 (defhexinsn S4_pstorerhfnew_abs "10101111010--- i_1:2 --1 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(#u6)=Rt32"
   :regs ((:p v 4 :new) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5479,7 +5479,7 @@
 (defhexinsn S4_storerf_rr "00111011011 s:5 -- i_1:1 u:5 i_0:1 -- t:5"
   :class :normal :syntax "memh(Rs32+Ru32<<#u2)=Rt.H32"
   :regs ((:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (fSTORE 1 2 EA (fGETHALF 1 RtV))))
@@ -5487,7 +5487,7 @@
 (defhexinsn S2_pstorerft_io "01000000011 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4) memh(Rs32+#u6:1)=Rt.H32"
   :regs ((:p v 4) (:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5498,7 +5498,7 @@
 (defhexinsn S2_pstorerft_pi "10101011011 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memh(Rx32++#s4:1)=Rt.H32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5511,7 +5511,7 @@
 (defhexinsn S2_pstorerff_io "01000100011 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4) memh(Rs32+#u6:1)=Rt.H32"
   :regs ((:p v 4) (:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5522,7 +5522,7 @@
 (defhexinsn S2_pstorerff_pi "10101011011 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memh(Rx32++#s4:1)=Rt.H32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5535,7 +5535,7 @@
 (defhexinsn S4_pstorerft_rr "00110100011 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4) memh(Rs32+Ru32<<#u2)=Rt.H32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5545,7 +5545,7 @@
 (defhexinsn S4_pstorerff_rr "00110101011 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4) memh(Rs32+Ru32<<#u2)=Rt.H32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5555,7 +5555,7 @@
 (defhexinsn S4_pstorerftnew_io "01000010011 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(Rs32+#u6:1)=Rt.H32"
   :regs ((:p v 4 :new) (:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5566,7 +5566,7 @@
 (defhexinsn S4_pstorerffnew_io "01000110011 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(Rs32+#u6:1)=Rt.H32"
   :regs ((:p v 4 :new) (:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5577,7 +5577,7 @@
 (defhexinsn S4_pstorerftnew_rr "00110110011 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4.new) memh(Rs32+Ru32<<#u2)=Rt.H32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5587,7 +5587,7 @@
 (defhexinsn S4_pstorerffnew_rr "00110111011 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4.new) memh(Rs32+Ru32<<#u2)=Rt.H32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5597,7 +5597,7 @@
 (defhexinsn S2_pstorerftnew_pi "10101011011 x:5 --1 t:5 1 i:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(Rx32++#s4:1)=Rt.H32"
   :regs ((:p v 4 :new) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5610,7 +5610,7 @@
 (defhexinsn S2_pstorerffnew_pi "10101011011 x:5 --1 t:5 1 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(Rx32++#s4:1)=Rt.H32"
   :regs ((:p v 4 :new) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5623,7 +5623,7 @@
 (defhexinsn S4_pstorerft_abs "10101111011--- i_1:2 --0 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4) memh(#u6)=Rt.H32"
   :regs ((:p v 4) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5634,7 +5634,7 @@
 (defhexinsn S4_pstorerff_abs "10101111011--- i_1:2 --0 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memh(#u6)=Rt.H32"
   :regs ((:p v 4) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5645,7 +5645,7 @@
 (defhexinsn S4_pstorerftnew_abs "10101111011--- i_1:2 --1 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(#u6)=Rt.H32"
   :regs ((:p v 4 :new) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5656,7 +5656,7 @@
 (defhexinsn S4_pstorerffnew_abs "10101111011--- i_1:2 --1 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(#u6)=Rt.H32"
   :regs ((:p v 4 :new) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5667,7 +5667,7 @@
 (defhexinsn S4_storeri_rr "00111011100 s:5 -- i_1:1 u:5 i_0:1 -- t:5"
   :class :normal :syntax "memw(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (fSTORE 1 4 EA RtV)))
@@ -5675,7 +5675,7 @@
 (defhexinsn S2_pstorerit_io "01000000100 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4) memw(Rs32+#u6:2)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r t 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5686,7 +5686,7 @@
 (defhexinsn S2_pstorerit_pi "10101011100 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memw(Rx32++#s4:2)=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5696,7 +5696,7 @@
 (defhexinsn S2_pstorerif_io "01000100100 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4) memw(Rs32+#u6:2)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r t 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5707,7 +5707,7 @@
 (defhexinsn S2_pstorerif_pi "10101011100 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memw(Rx32++#s4:2)=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5717,7 +5717,7 @@
 (defhexinsn S4_pstorerit_rr "00110100100 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4) memw(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (:if (fLSBOLD PvV) (progn (fSTORE 1 4 EA RtV)) (progn (STORE_CANCEL EA)))))
@@ -5725,7 +5725,7 @@
 (defhexinsn S4_pstorerif_rr "00110101100 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4) memw(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5735,7 +5735,7 @@
 (defhexinsn S4_pstoreritnew_io "01000010100 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4.new) memw(Rs32+#u6:2)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r t 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5746,7 +5746,7 @@
 (defhexinsn S4_pstorerifnew_io "01000110100 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4.new) memw(Rs32+#u6:2)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r t 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5757,7 +5757,7 @@
 (defhexinsn S4_pstoreritnew_rr "00110110100 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4.new) memw(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (:if (fLSBNEW PvN) (progn (fSTORE 1 4 EA RtV)) (progn (STORE_CANCEL EA)))))
@@ -5765,7 +5765,7 @@
 (defhexinsn S4_pstorerifnew_rr "00110111100 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4.new) memw(Rs32+Ru32<<#u2)=Rt32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5775,7 +5775,7 @@
 (defhexinsn S2_pstoreritnew_pi "10101011100 x:5 --1 t:5 1 i:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memw(Rx32++#s4:2)=Rt32"
   :regs ((:p v 4 :new) (:r x 32) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5785,7 +5785,7 @@
 (defhexinsn S2_pstorerifnew_pi "10101011100 x:5 --1 t:5 1 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memw(Rx32++#s4:2)=Rt32"
   :regs ((:p v 4 :new) (:r x 32) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5795,7 +5795,7 @@
 (defhexinsn S4_pstorerit_abs "10101111100--- i_1:2 --0 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4) memw(#u6)=Rt32"
   :regs ((:p v 4) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5806,7 +5806,7 @@
 (defhexinsn S4_pstorerif_abs "10101111100--- i_1:2 --0 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memw(#u6)=Rt32"
   :regs ((:p v 4) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5817,7 +5817,7 @@
 (defhexinsn S4_pstoreritnew_abs "10101111100--- i_1:2 --1 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memw(#u6)=Rt32"
   :regs ((:p v 4 :new) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5828,7 +5828,7 @@
 (defhexinsn S4_pstorerifnew_abs "10101111100--- i_1:2 --1 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memw(#u6)=Rt32"
   :regs ((:p v 4 :new) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5839,7 +5839,7 @@
 (defhexinsn S4_storerd_rr "00111011110 s:5 -- i_1:1 u:5 i_0:1 -- t:5"
   :class :normal :syntax "memd(Rs32+Ru32<<#u2)=Rtt32"
   :regs ((:r s 32) (:r u 32) (:r tt 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (fSTORE 1 8 EA RttV)))
@@ -5847,7 +5847,7 @@
 (defhexinsn S2_pstorerdt_io "01000000110 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4) memd(Rs32+#u6:3)=Rtt32"
   :regs ((:p v 4) (:r s 32) (:r tt 32))
-  :imms ((:u 6 3))
+  :imms ((:u 6 3 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5858,7 +5858,7 @@
 (defhexinsn S2_pstorerdt_pi "10101011110 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memd(Rx32++#s4:3)=Rtt32"
   :regs ((:p v 4) (:r x 32) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5868,7 +5868,7 @@
 (defhexinsn S2_pstorerdf_io "01000100110 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4) memd(Rs32+#u6:3)=Rtt32"
   :regs ((:p v 4) (:r s 32) (:r tt 32))
-  :imms ((:u 6 3))
+  :imms ((:u 6 3 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5879,7 +5879,7 @@
 (defhexinsn S2_pstorerdf_pi "10101011110 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memd(Rx32++#s4:3)=Rtt32"
   :regs ((:p v 4) (:r x 32) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5889,7 +5889,7 @@
 (defhexinsn S4_pstorerdt_rr "00110100110 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4) memd(Rs32+Ru32<<#u2)=Rtt32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r tt 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5899,7 +5899,7 @@
 (defhexinsn S4_pstorerdf_rr "00110101110 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4) memd(Rs32+Ru32<<#u2)=Rtt32"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:r tt 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5909,7 +5909,7 @@
 (defhexinsn S4_pstorerdtnew_io "01000010110 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4.new) memd(Rs32+#u6:3)=Rtt32"
   :regs ((:p v 4 :new) (:r s 32) (:r tt 32))
-  :imms ((:u 6 3))
+  :imms ((:u 6 3 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5920,7 +5920,7 @@
 (defhexinsn S4_pstorerdfnew_io "01000110110 s:5 -- i_1:1 t:5 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4.new) memd(Rs32+#u6:3)=Rtt32"
   :regs ((:p v 4 :new) (:r s 32) (:r tt 32))
-  :imms ((:u 6 3))
+  :imms ((:u 6 3 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5931,7 +5931,7 @@
 (defhexinsn S4_pstorerdtnew_rr "00110110110 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (Pv4.new) memd(Rs32+Ru32<<#u2)=Rtt32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r tt 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5941,7 +5941,7 @@
 (defhexinsn S4_pstorerdfnew_rr "00110111110 s:5 -- i_1:1 u:5 i_0:1 v:2 t:5"
   :class :normal :syntax "if (!Pv4.new) memd(Rs32+Ru32<<#u2)=Rtt32"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:r tt 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5951,7 +5951,7 @@
 (defhexinsn S2_pstorerdtnew_pi "10101011110 x:5 --1 t:5 1 i:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memd(Rx32++#s4:3)=Rtt32"
   :regs ((:p v 4 :new) (:r x 32) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5961,7 +5961,7 @@
 (defhexinsn S2_pstorerdfnew_pi "10101011110 x:5 --1 t:5 1 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memd(Rx32++#s4:3)=Rtt32"
   :regs ((:p v 4 :new) (:r x 32) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5971,7 +5971,7 @@
 (defhexinsn S4_pstorerdt_abs "10101111110--- i_1:2 --0 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4) memd(#u6)=Rtt32"
   :regs ((:p v 4) (:r tt 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5982,7 +5982,7 @@
 (defhexinsn S4_pstorerdf_abs "10101111110--- i_1:2 --0 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memd(#u6)=Rtt32"
   :regs ((:p v 4) (:r tt 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -5993,7 +5993,7 @@
 (defhexinsn S4_pstorerdtnew_abs "10101111110--- i_1:2 --1 t:5 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memd(#u6)=Rtt32"
   :regs ((:p v 4 :new) (:r tt 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -6004,7 +6004,7 @@
 (defhexinsn S4_pstorerdfnew_abs "10101111110--- i_1:2 --1 t:5 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memd(#u6)=Rtt32"
   :regs ((:p v 4 :new) (:r tt 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -6015,7 +6015,7 @@
 (defhexinsn S2_pstorerbt_pi_nt "10101010000 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memb(Rx32++#s4:0):nt=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :na-nt :scalar-store :store)
   :since 5
   :sem (progn
@@ -6028,7 +6028,7 @@
 (defhexinsn S2_pstorerbf_pi_nt "10101010000 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memb(Rx32++#s4:0):nt=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :na-nt :scalar-store :store)
   :since 5
   :sem (progn
@@ -6041,7 +6041,7 @@
 (defhexinsn S2_pstorerht_pi_nt "10101010010 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memh(Rx32++#s4:1):nt=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :na-nt :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -6054,7 +6054,7 @@
 (defhexinsn S2_pstorerhf_pi_nt "10101010010 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memh(Rx32++#s4:1):nt=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :na-nt :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn
@@ -6067,7 +6067,7 @@
 (defhexinsn S2_pstorerit_pi_nt "10101010100 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memw(Rx32++#s4:2):nt=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :na-nt :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -6077,7 +6077,7 @@
 (defhexinsn S2_pstorerif_pi_nt "10101010100 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memw(Rx32++#s4:2):nt=Rt32"
   :regs ((:p v 4) (:r x 32) (:r t 32))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :na-nt :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn
@@ -6087,7 +6087,7 @@
 (defhexinsn S2_pstorerdt_pi_nt "10101010110 x:5 --1 t:5 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memd(Rx32++#s4:3):nt=Rtt32"
   :regs ((:p v 4) (:r x 32) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :na-nt :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -6097,7 +6097,7 @@
 (defhexinsn S2_pstorerdf_pi_nt "10101010110 x:5 --1 t:5 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memd(Rx32++#s4:3):nt=Rtt32"
   :regs ((:p v 4) (:r x 32) (:r tt 32))
-  :imms ((:s 4 3))
+  :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :na-nt :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn
@@ -6107,7 +6107,7 @@
 (defhexinsn S4_storerinew_rr "00111011101 s:5 -- i_1:1 u:5 i_0:1 --10 t:3"
   :class :normal :syntax "memw(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (fSTORE 1 4 EA (fNEWREG_ST NtN))))
@@ -6115,7 +6115,7 @@
 (defhexinsn S2_pstorerinewt_io "01000000101 s:5 -- i_1:1 10 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4) memw(Rs32+#u6:2)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6126,7 +6126,7 @@
 (defhexinsn S2_pstorerinewt_pi "10101011101 x:5 --110 t:3 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memw(Rx32++#s4:2)=Nt8.new"
   :regs ((:p v 4) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6139,7 +6139,7 @@
 (defhexinsn S2_pstorerinewf_io "01000100101 s:5 -- i_1:1 10 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4) memw(Rs32+#u6:2)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6150,7 +6150,7 @@
 (defhexinsn S2_pstorerinewf_pi "10101011101 x:5 --110 t:3 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memw(Rx32++#s4:2)=Nt8.new"
   :regs ((:p v 4) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6163,7 +6163,7 @@
 (defhexinsn S4_pstorerinewt_rr "00110100101 s:5 -- i_1:1 u:5 i_0:1 v:2 10 t:3"
   :class :normal :syntax "if (Pv4) memw(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6173,7 +6173,7 @@
 (defhexinsn S4_pstorerinewf_rr "00110101101 s:5 -- i_1:1 u:5 i_0:1 v:2 10 t:3"
   :class :normal :syntax "if (!Pv4) memw(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6183,7 +6183,7 @@
 (defhexinsn S4_pstorerinewtnew_io "01000010101 s:5 -- i_1:1 10 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4.new) memw(Rs32+#u6:2)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6194,7 +6194,7 @@
 (defhexinsn S4_pstorerinewfnew_io "01000110101 s:5 -- i_1:1 10 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4.new) memw(Rs32+#u6:2)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6205,7 +6205,7 @@
 (defhexinsn S4_pstorerinewtnew_rr "00110110101 s:5 -- i_1:1 u:5 i_0:1 v:2 10 t:3"
   :class :normal :syntax "if (Pv4.new) memw(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6215,7 +6215,7 @@
 (defhexinsn S4_pstorerinewfnew_rr "00110111101 s:5 -- i_1:1 u:5 i_0:1 v:2 10 t:3"
   :class :normal :syntax "if (!Pv4.new) memw(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6225,7 +6225,7 @@
 (defhexinsn S2_pstorerinewtnew_pi "10101011101 x:5 --110 t:3 1 i:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memw(Rx32++#s4:2)=Nt8.new"
   :regs ((:p v 4 :new) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6238,7 +6238,7 @@
 (defhexinsn S2_pstorerinewfnew_pi "10101011101 x:5 --110 t:3 1 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memw(Rx32++#s4:2)=Nt8.new"
   :regs ((:p v 4 :new) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 2))
+  :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6251,7 +6251,7 @@
 (defhexinsn S4_pstorerinewt_abs "10101111101--- i_1:2 --010 t:3 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4) memw(#u6)=Nt8.new"
   :regs ((:p v 4) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6262,7 +6262,7 @@
 (defhexinsn S4_pstorerinewf_abs "10101111101--- i_1:2 --010 t:3 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memw(#u6)=Nt8.new"
   :regs ((:p v 4) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6273,7 +6273,7 @@
 (defhexinsn S4_pstorerinewtnew_abs "10101111101--- i_1:2 --110 t:3 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memw(#u6)=Nt8.new"
   :regs ((:p v 4 :new) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6284,7 +6284,7 @@
 (defhexinsn S4_pstorerinewfnew_abs "10101111101--- i_1:2 --110 t:3 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memw(#u6)=Nt8.new"
   :regs ((:p v 4 :new) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6295,7 +6295,7 @@
 (defhexinsn S4_storerbnew_rr "00111011101 s:5 -- i_1:1 u:5 i_0:1 --00 t:3"
   :class :normal :syntax "memb(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN)))))
@@ -6303,7 +6303,7 @@
 (defhexinsn S2_pstorerbnewt_io "01000000101 s:5 -- i_1:1 00 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4) memb(Rs32+#u6:0)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6314,7 +6314,7 @@
 (defhexinsn S2_pstorerbnewt_pi "10101011101 x:5 --100 t:3 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memb(Rx32++#s4:0)=Nt8.new"
   :regs ((:p v 4) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6327,7 +6327,7 @@
 (defhexinsn S2_pstorerbnewf_io "01000100101 s:5 -- i_1:1 00 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4) memb(Rs32+#u6:0)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6341,7 +6341,7 @@
 (defhexinsn S2_pstorerbnewf_pi "10101011101 x:5 --100 t:3 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memb(Rx32++#s4:0)=Nt8.new"
   :regs ((:p v 4) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6354,7 +6354,7 @@
 (defhexinsn S4_pstorerbnewt_rr "00110100101 s:5 -- i_1:1 u:5 i_0:1 v:2 00 t:3"
   :class :normal :syntax "if (Pv4) memb(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6364,7 +6364,7 @@
 (defhexinsn S4_pstorerbnewf_rr "00110101101 s:5 -- i_1:1 u:5 i_0:1 v:2 00 t:3"
   :class :normal :syntax "if (!Pv4) memb(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6377,7 +6377,7 @@
 (defhexinsn S4_pstorerbnewtnew_io "01000010101 s:5 -- i_1:1 00 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4.new) memb(Rs32+#u6:0)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6388,7 +6388,7 @@
 (defhexinsn S4_pstorerbnewfnew_io "01000110101 s:5 -- i_1:1 00 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4.new) memb(Rs32+#u6:0)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6402,7 +6402,7 @@
 (defhexinsn S4_pstorerbnewtnew_rr "00110110101 s:5 -- i_1:1 u:5 i_0:1 v:2 00 t:3"
   :class :normal :syntax "if (Pv4.new) memb(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6412,7 +6412,7 @@
 (defhexinsn S4_pstorerbnewfnew_rr "00110111101 s:5 -- i_1:1 u:5 i_0:1 v:2 00 t:3"
   :class :normal :syntax "if (!Pv4.new) memb(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6425,7 +6425,7 @@
 (defhexinsn S2_pstorerbnewtnew_pi "10101011101 x:5 --100 t:3 1 i:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memb(Rx32++#s4:0)=Nt8.new"
   :regs ((:p v 4 :new) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6438,7 +6438,7 @@
 (defhexinsn S2_pstorerbnewfnew_pi "10101011101 x:5 --100 t:3 1 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memb(Rx32++#s4:0)=Nt8.new"
   :regs ((:p v 4 :new) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 0))
+  :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6451,7 +6451,7 @@
 (defhexinsn S4_pstorerbnewt_abs "10101111101--- i_1:2 --000 t:3 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4) memb(#u6)=Nt8.new"
   :regs ((:p v 4) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6462,7 +6462,7 @@
 (defhexinsn S4_pstorerbnewf_abs "10101111101--- i_1:2 --000 t:3 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memb(#u6)=Nt8.new"
   :regs ((:p v 4) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6476,7 +6476,7 @@
 (defhexinsn S4_pstorerbnewtnew_abs "10101111101--- i_1:2 --100 t:3 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memb(#u6)=Nt8.new"
   :regs ((:p v 4 :new) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6487,7 +6487,7 @@
 (defhexinsn S4_pstorerbnewfnew_abs "10101111101--- i_1:2 --100 t:3 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memb(#u6)=Nt8.new"
   :regs ((:p v 4 :new) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6501,7 +6501,7 @@
 (defhexinsn S4_storerhnew_rr "00111011101 s:5 -- i_1:1 u:5 i_0:1 --01 t:3"
   :class :normal :syntax "memh(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fEA_RRs RsV RuV uiV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN)))))
@@ -6509,7 +6509,7 @@
 (defhexinsn S2_pstorerhnewt_io "01000000101 s:5 -- i_1:1 01 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4) memh(Rs32+#u6:1)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6520,7 +6520,7 @@
 (defhexinsn S2_pstorerhnewt_pi "10101011101 x:5 --101 t:3 0 i:4 0 v:2"
   :class :normal :syntax "if (Pv4) memh(Rx32++#s4:1)=Nt8.new"
   :regs ((:p v 4) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6533,7 +6533,7 @@
 (defhexinsn S2_pstorerhnewf_io "01000100101 s:5 -- i_1:1 01 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4) memh(Rs32+#u6:1)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6547,7 +6547,7 @@
 (defhexinsn S2_pstorerhnewf_pi "10101011101 x:5 --101 t:3 0 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memh(Rx32++#s4:1)=Nt8.new"
   :regs ((:p v 4) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6560,7 +6560,7 @@
 (defhexinsn S4_pstorerhnewt_rr "00110100101 s:5 -- i_1:1 u:5 i_0:1 v:2 01 t:3"
   :class :normal :syntax "if (Pv4) memh(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6570,7 +6570,7 @@
 (defhexinsn S4_pstorerhnewf_rr "00110101101 s:5 -- i_1:1 u:5 i_0:1 v:2 01 t:3"
   :class :normal :syntax "if (!Pv4) memh(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6583,7 +6583,7 @@
 (defhexinsn S4_pstorerhnewtnew_io "01000010101 s:5 -- i_1:1 01 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(Rs32+#u6:1)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6594,7 +6594,7 @@
 (defhexinsn S4_pstorerhnewfnew_io "01000110101 s:5 -- i_1:1 01 t:3 i_0:5 0 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(Rs32+#u6:1)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:n t 8 :new))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6608,7 +6608,7 @@
 (defhexinsn S4_pstorerhnewtnew_rr "00110110101 s:5 -- i_1:1 u:5 i_0:1 v:2 01 t:3"
   :class :normal :syntax "if (Pv4.new) memh(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6618,7 +6618,7 @@
 (defhexinsn S4_pstorerhnewfnew_rr "00110111101 s:5 -- i_1:1 u:5 i_0:1 v:2 01 t:3"
   :class :normal :syntax "if (!Pv4.new) memh(Rs32+Ru32<<#u2)=Nt8.new"
   :regs ((:p v 4 :new) (:r s 32) (:r u 32) (:n t 8 :new))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6631,7 +6631,7 @@
 (defhexinsn S2_pstorerhnewtnew_pi "10101011101 x:5 --101 t:3 1 i:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(Rx32++#s4:1)=Nt8.new"
   :regs ((:p v 4 :new) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6644,7 +6644,7 @@
 (defhexinsn S2_pstorerhnewfnew_pi "10101011101 x:5 --101 t:3 1 i:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(Rx32++#s4:1)=Nt8.new"
   :regs ((:p v 4 :new) (:r x 32) (:n t 8 :new))
-  :imms ((:s 4 1))
+  :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :dotnewvalue :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6657,7 +6657,7 @@
 (defhexinsn S4_pstorerhnewt_abs "10101111101--- i_1:2 --001 t:3 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4) memh(#u6)=Nt8.new"
   :regs ((:p v 4) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6668,7 +6668,7 @@
 (defhexinsn S4_pstorerhnewf_abs "10101111101--- i_1:2 --001 t:3 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4) memh(#u6)=Nt8.new"
   :regs ((:p v 4) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6682,7 +6682,7 @@
 (defhexinsn S4_pstorerhnewtnew_abs "10101111101--- i_1:2 --101 t:3 1 i_0:4 0 v:2"
   :class :normal :syntax "if (Pv4.new) memh(#u6)=Nt8.new"
   :regs ((:p v 4 :new) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6693,7 +6693,7 @@
 (defhexinsn S4_pstorerhnewfnew_abs "10101111101--- i_1:2 --101 t:3 1 i_0:4 1 v:2"
   :class :normal :syntax "if (!Pv4.new) memh(#u6)=Nt8.new"
   :regs ((:p v 4 :new) (:n t 8 :new))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2 :condexec :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn
@@ -6707,7 +6707,7 @@
 (defhexinsn L4_add_memopw_io "00111110-10 s:5 --0 i:6 00 t:5"
   :class :normal :syntax "memw(Rs32+#u6:2)+=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:extendable :load :memlike :memop :memsize-4b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6721,7 +6721,7 @@
 (defhexinsn L4_add_memopb_io "00111110-00 s:5 --0 i:6 00 t:5"
   :class :normal :syntax "memb(Rs32+#u6:0)+=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:extendable :load :memlike :memop :memsize-1b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6735,7 +6735,7 @@
 (defhexinsn L4_add_memoph_io "00111110-01 s:5 --0 i:6 00 t:5"
   :class :normal :syntax "memh(Rs32+#u6:1)+=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:extendable :load :memlike :memop :memsize-2b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6749,7 +6749,7 @@
 (defhexinsn L4_sub_memopw_io "00111110-10 s:5 --0 i:6 01 t:5"
   :class :normal :syntax "memw(Rs32+#u6:2)-=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:extendable :load :memlike :memop :memsize-4b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6763,7 +6763,7 @@
 (defhexinsn L4_sub_memopb_io "00111110-00 s:5 --0 i:6 01 t:5"
   :class :normal :syntax "memb(Rs32+#u6:0)-=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:extendable :load :memlike :memop :memsize-1b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6777,7 +6777,7 @@
 (defhexinsn L4_sub_memoph_io "00111110-01 s:5 --0 i:6 01 t:5"
   :class :normal :syntax "memh(Rs32+#u6:1)-=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:extendable :load :memlike :memop :memsize-2b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6791,7 +6791,7 @@
 (defhexinsn L4_and_memopw_io "00111110-10 s:5 --0 i:6 10 t:5"
   :class :normal :syntax "memw(Rs32+#u6:2)&=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:extendable :load :memlike :memop :memsize-4b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6805,7 +6805,7 @@
 (defhexinsn L4_and_memopb_io "00111110-00 s:5 --0 i:6 10 t:5"
   :class :normal :syntax "memb(Rs32+#u6:0)&=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:extendable :load :memlike :memop :memsize-1b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6819,7 +6819,7 @@
 (defhexinsn L4_and_memoph_io "00111110-01 s:5 --0 i:6 10 t:5"
   :class :normal :syntax "memh(Rs32+#u6:1)&=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:extendable :load :memlike :memop :memsize-2b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6833,7 +6833,7 @@
 (defhexinsn L4_or_memopw_io "00111110-10 s:5 --0 i:6 11 t:5"
   :class :normal :syntax "memw(Rs32+#u6:2)|=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:extendable :load :memlike :memop :memsize-4b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6847,7 +6847,7 @@
 (defhexinsn L4_or_memopb_io "00111110-00 s:5 --0 i:6 11 t:5"
   :class :normal :syntax "memb(Rs32+#u6:0)|=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:extendable :load :memlike :memop :memsize-1b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6861,7 +6861,7 @@
 (defhexinsn L4_or_memoph_io "00111110-01 s:5 --0 i:6 11 t:5"
   :class :normal :syntax "memh(Rs32+#u6:1)|=Rt32"
   :regs ((:r s 32) (:r t 32))
-  :imms ((:u 6 1))
+  :imms ((:u 6 1 i))
   :attribs (:extendable :load :memlike :memop :memsize-2b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6875,7 +6875,7 @@
 (defhexinsn L4_iadd_memopw_io "00111111-10 s:5 --0 i:6 00 j:5"
   :class :normal :syntax "memw(Rs32+#u6:2)+=#U5"
   :regs ((:r s 32))
-  :imms ((:u 6 2) (:U 5 0))
+  :imms ((:u 6 2 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-4b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6883,13 +6883,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 4 s EA tmp)
-         (:= tmp (:add tmp UiV))
+         (:= tmp (:add tmp UjV))
          (fSTORE 1 4 EA tmp)))
 
 (defhexinsn L4_iadd_memopb_io "00111111-00 s:5 --0 i:6 00 j:5"
   :class :normal :syntax "memb(Rs32+#u6:0)+=#U5"
   :regs ((:r s 32))
-  :imms ((:u 6 0) (:U 5 0))
+  :imms ((:u 6 0 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-1b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6897,13 +6897,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 1 s EA tmp)
-         (:= tmp (:add tmp UiV))
+         (:= tmp (:add tmp UjV))
          (fSTORE 1 1 EA tmp)))
 
 (defhexinsn L4_iadd_memoph_io "00111111-01 s:5 --0 i:6 00 j:5"
   :class :normal :syntax "memh(Rs32+#u6:1)+=#U5"
   :regs ((:r s 32))
-  :imms ((:u 6 1) (:U 5 0))
+  :imms ((:u 6 1 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-2b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6911,13 +6911,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 2 s EA tmp)
-         (:= tmp (:add tmp UiV))
+         (:= tmp (:add tmp UjV))
          (fSTORE 1 2 EA tmp)))
 
 (defhexinsn L4_isub_memopw_io "00111111-10 s:5 --0 i:6 01 j:5"
   :class :normal :syntax "memw(Rs32+#u6:2)-=#U5"
   :regs ((:r s 32))
-  :imms ((:u 6 2) (:U 5 0))
+  :imms ((:u 6 2 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-4b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6925,13 +6925,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 4 s EA tmp)
-         (:= tmp (:sub tmp UiV))
+         (:= tmp (:sub tmp UjV))
          (fSTORE 1 4 EA tmp)))
 
 (defhexinsn L4_isub_memopb_io "00111111-00 s:5 --0 i:6 01 j:5"
   :class :normal :syntax "memb(Rs32+#u6:0)-=#U5"
   :regs ((:r s 32))
-  :imms ((:u 6 0) (:U 5 0))
+  :imms ((:u 6 0 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-1b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6939,13 +6939,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 1 s EA tmp)
-         (:= tmp (:sub tmp UiV))
+         (:= tmp (:sub tmp UjV))
          (fSTORE 1 1 EA tmp)))
 
 (defhexinsn L4_isub_memoph_io "00111111-01 s:5 --0 i:6 01 j:5"
   :class :normal :syntax "memh(Rs32+#u6:1)-=#U5"
   :regs ((:r s 32))
-  :imms ((:u 6 1) (:U 5 0))
+  :imms ((:u 6 1 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-2b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6953,13 +6953,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 2 s EA tmp)
-         (:= tmp (:sub tmp UiV))
+         (:= tmp (:sub tmp UjV))
          (fSTORE 1 2 EA tmp)))
 
 (defhexinsn L4_iand_memopw_io "00111111-10 s:5 --0 i:6 10 j:5"
   :class :normal :syntax "memw(Rs32+#u6:2)=clrbit(#U5)"
   :regs ((:r s 32))
-  :imms ((:u 6 2) (:U 5 0))
+  :imms ((:u 6 2 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-4b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6967,13 +6967,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 4 s EA tmp)
-         (:= tmp (:and tmp (:not (:shl 1 UiV))))
+         (:= tmp (:and tmp (:not (:shl 1 UjV))))
          (fSTORE 1 4 EA tmp)))
 
 (defhexinsn L4_iand_memopb_io "00111111-00 s:5 --0 i:6 10 j:5"
   :class :normal :syntax "memb(Rs32+#u6:0)=clrbit(#U5)"
   :regs ((:r s 32))
-  :imms ((:u 6 0) (:U 5 0))
+  :imms ((:u 6 0 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-1b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6981,13 +6981,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 1 s EA tmp)
-         (:= tmp (:and tmp (:not (:shl 1 UiV))))
+         (:= tmp (:and tmp (:not (:shl 1 UjV))))
          (fSTORE 1 1 EA tmp)))
 
 (defhexinsn L4_iand_memoph_io "00111111-01 s:5 --0 i:6 10 j:5"
   :class :normal :syntax "memh(Rs32+#u6:1)=clrbit(#U5)"
   :regs ((:r s 32))
-  :imms ((:u 6 1) (:U 5 0))
+  :imms ((:u 6 1 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-2b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -6995,13 +6995,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 2 s EA tmp)
-         (:= tmp (:and tmp (:not (:shl 1 UiV))))
+         (:= tmp (:and tmp (:not (:shl 1 UjV))))
          (fSTORE 1 2 EA tmp)))
 
 (defhexinsn L4_ior_memopw_io "00111111-10 s:5 --0 i:6 11 j:5"
   :class :normal :syntax "memw(Rs32+#u6:2)=setbit(#U5)"
   :regs ((:r s 32))
-  :imms ((:u 6 2) (:U 5 0))
+  :imms ((:u 6 2 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-4b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -7009,13 +7009,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 4 s EA tmp)
-         (:= tmp (:or tmp (:shl 1 UiV)))
+         (:= tmp (:or tmp (:shl 1 UjV)))
          (fSTORE 1 4 EA tmp)))
 
 (defhexinsn L4_ior_memopb_io "00111111-00 s:5 --0 i:6 11 j:5"
   :class :normal :syntax "memb(Rs32+#u6:0)=setbit(#U5)"
   :regs ((:r s 32))
-  :imms ((:u 6 0) (:U 5 0))
+  :imms ((:u 6 0 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-1b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -7023,13 +7023,13 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 1 s EA tmp)
-         (:= tmp (:or tmp (:shl 1 UiV)))
+         (:= tmp (:or tmp (:shl 1 UjV)))
          (fSTORE 1 1 EA tmp)))
 
 (defhexinsn L4_ior_memoph_io "00111111-01 s:5 --0 i:6 11 j:5"
   :class :normal :syntax "memh(Rs32+#u6:1)=setbit(#U5)"
   :regs ((:r s 32))
-  :imms ((:u 6 1) (:U 5 0))
+  :imms ((:u 6 1 i) (:u 5 0 j))
   :attribs (:extendable :load :memlike :memop :memsize-2b :restrict-noslot1-store :restrict-slot0only :rops-3 :scalar-load :scalar-store :store)
   :since 5
   :sem (progn
@@ -7037,157 +7037,157 @@
          (fEA_RI RsV uiV)
          (:decl :s32 tmp)
          (fLOAD 1 2 s EA tmp)
-         (:= tmp (:or tmp (:shl 1 UiV)))
+         (:= tmp (:or tmp (:shl 1 UjV)))
          (fSTORE 1 2 EA tmp)))
 
 (defhexinsn S4_storeirbt_io "00111000000 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (Pv4) memb(Rs32+#u6:0)=#S6"
   :regs ((:p v 4) (:r s 32))
-  :imms ((:u 6 0) (:S 6 0))
+  :imms ((:u 6 0 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBOLD PvV) (progn (fIMMEXT SiV) (fSTORE 1 1 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBOLD PvV) (progn (fIMMEXT SjV) (fSTORE 1 1 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirbf_io "00111000100 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (!Pv4) memb(Rs32+#u6:0)=#S6"
   :regs ((:p v 4) (:r s 32))
-  :imms ((:u 6 0) (:S 6 0))
+  :imms ((:u 6 0 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBOLDNOT PvV) (progn (fIMMEXT SiV) (fSTORE 1 1 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBOLDNOT PvV) (progn (fIMMEXT SjV) (fSTORE 1 1 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirbtnew_io "00111001000 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (Pv4.new) memb(Rs32+#u6:0)=#S6"
   :regs ((:p v 4 :new) (:r s 32))
-  :imms ((:u 6 0) (:S 6 0))
+  :imms ((:u 6 0 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBNEW PvN) (progn (fIMMEXT SiV) (fSTORE 1 1 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBNEW PvN) (progn (fIMMEXT SjV) (fSTORE 1 1 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirbfnew_io "00111001100 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (!Pv4.new) memb(Rs32+#u6:0)=#S6"
   :regs ((:p v 4 :new) (:r s 32))
-  :imms ((:u 6 0) (:S 6 0))
+  :imms ((:u 6 0 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-1b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBNEWNOT PvN) (progn (fIMMEXT SiV) (fSTORE 1 1 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBNEWNOT PvN) (progn (fIMMEXT SjV) (fSTORE 1 1 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirht_io "00111000001 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (Pv4) memh(Rs32+#u6:1)=#S6"
   :regs ((:p v 4) (:r s 32))
-  :imms ((:u 6 1) (:S 6 0))
+  :imms ((:u 6 1 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBOLD PvV) (progn (fIMMEXT SiV) (fSTORE 1 2 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBOLD PvV) (progn (fIMMEXT SjV) (fSTORE 1 2 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirhf_io "00111000101 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (!Pv4) memh(Rs32+#u6:1)=#S6"
   :regs ((:p v 4) (:r s 32))
-  :imms ((:u 6 1) (:S 6 0))
+  :imms ((:u 6 1 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBOLDNOT PvV) (progn (fIMMEXT SiV) (fSTORE 1 2 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBOLDNOT PvV) (progn (fIMMEXT SjV) (fSTORE 1 2 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirhtnew_io "00111001001 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (Pv4.new) memh(Rs32+#u6:1)=#S6"
   :regs ((:p v 4 :new) (:r s 32))
-  :imms ((:u 6 1) (:S 6 0))
+  :imms ((:u 6 1 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBNEW PvN) (progn (fIMMEXT SiV) (fSTORE 1 2 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBNEW PvN) (progn (fIMMEXT SjV) (fSTORE 1 2 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirhfnew_io "00111001101 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (!Pv4.new) memh(Rs32+#u6:1)=#S6"
   :regs ((:p v 4 :new) (:r s 32))
-  :imms ((:u 6 1) (:S 6 0))
+  :imms ((:u 6 1 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-2b :regwrsize-2b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBNEWNOT PvN) (progn (fIMMEXT SiV) (fSTORE 1 2 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBNEWNOT PvN) (progn (fIMMEXT SjV) (fSTORE 1 2 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirit_io "00111000010 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (Pv4) memw(Rs32+#u6:2)=#S6"
   :regs ((:p v 4) (:r s 32))
-  :imms ((:u 6 2) (:S 6 0))
+  :imms ((:u 6 2 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBOLD PvV) (progn (fIMMEXT SiV) (fSTORE 1 4 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBOLD PvV) (progn (fIMMEXT SjV) (fSTORE 1 4 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirif_io "00111000110 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (!Pv4) memw(Rs32+#u6:2)=#S6"
   :regs ((:p v 4) (:r s 32))
-  :imms ((:u 6 2) (:S 6 0))
+  :imms ((:u 6 2 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBOLDNOT PvV) (progn (fIMMEXT SiV) (fSTORE 1 4 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBOLDNOT PvV) (progn (fIMMEXT SjV) (fSTORE 1 4 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeiritnew_io "00111001010 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (Pv4.new) memw(Rs32+#u6:2)=#S6"
   :regs ((:p v 4 :new) (:r s 32))
-  :imms ((:u 6 2) (:S 6 0))
+  :imms ((:u 6 2 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBNEW PvN) (progn (fIMMEXT SiV) (fSTORE 1 4 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBNEW PvN) (progn (fIMMEXT SjV) (fSTORE 1 4 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirifnew_io "00111001110 s:5 -- j_1:1 i:6 v:2 j_0:5"
   :class :normal :syntax "if (!Pv4.new) memw(Rs32+#u6:2)=#S6"
   :regs ((:p v 4 :new) (:r s 32))
-  :imms ((:u 6 2) (:S 6 0))
+  :imms ((:u 6 2 i) (:s 6 0 j))
   :attribs (:archv2 :condexec :extendable :memlike :memsize-4b :regwrsize-4b :rops-2 :scalar-store :store :storeimmed)
   :since 5
   :sem (progn
          (fEA_RI RsV uiV)
-         (:if (fLSBNEWNOT PvN) (progn (fIMMEXT SiV) (fSTORE 1 4 EA SiV)) (progn (STORE_CANCEL EA)))))
+         (:if (fLSBNEWNOT PvN) (progn (fIMMEXT SjV) (fSTORE 1 4 EA SjV)) (progn (STORE_CANCEL EA)))))
 
 (defhexinsn S4_storeirb_io "0011110--00 s:5 -- j_1:1 i:6 j_0:7"
   :class :normal :syntax "memb(Rs32+#u6:0)=#S8"
   :regs ((:r s 32))
-  :imms ((:u 6 0) (:S 8 0))
+  :imms ((:u 6 0 i) (:s 8 0 j))
   :attribs (:archv2 :extendable :memlike :memsize-1b :rops-2 :scalar-store :store :storeimmed)
   :since 5
-  :sem (progn (fEA_RI RsV uiV) (fIMMEXT SiV) (fSTORE 1 1 EA SiV)))
+  :sem (progn (fEA_RI RsV uiV) (fIMMEXT SjV) (fSTORE 1 1 EA SjV)))
 
 (defhexinsn S4_storeirh_io "0011110--01 s:5 -- j_1:1 i:6 j_0:7"
   :class :normal :syntax "memh(Rs32+#u6:1)=#S8"
   :regs ((:r s 32))
-  :imms ((:u 6 1) (:S 8 0))
+  :imms ((:u 6 1 i) (:s 8 0 j))
   :attribs (:archv2 :extendable :memlike :memsize-2b :regwrsize-2b :rops-2 :scalar-store :store :storeimmed)
   :since 5
-  :sem (progn (fEA_RI RsV uiV) (fIMMEXT SiV) (fSTORE 1 2 EA SiV)))
+  :sem (progn (fEA_RI RsV uiV) (fIMMEXT SjV) (fSTORE 1 2 EA SjV)))
 
 (defhexinsn S4_storeiri_io "0011110--10 s:5 -- j_1:1 i:6 j_0:7"
   :class :normal :syntax "memw(Rs32+#u6:2)=#S8"
   :regs ((:r s 32))
-  :imms ((:u 6 2) (:S 8 0))
+  :imms ((:u 6 2 i) (:s 8 0 j))
   :attribs (:archv2 :extendable :memlike :memsize-4b :regwrsize-4b :rops-2 :scalar-store :store :storeimmed)
   :since 5
-  :sem (progn (fEA_RI RsV uiV) (fIMMEXT SiV) (fSTORE 1 4 EA SiV)))
+  :sem (progn (fEA_RI RsV uiV) (fIMMEXT SjV) (fSTORE 1 4 EA SjV)))
 
 (defhexinsn L2_loadrubgp "01001 i_2:2 1001 i_1:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memub(gp+#u16:0)"
   :regs ((:r d 32))
-  :imms ((:u 16 0))
+  :imms ((:u 16 0 i))
   :attribs (:archv2 :extendable :load :memlike :memsize-1b :regwrsize-1b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fLOAD 1 1 u EA RdV)))
@@ -7195,7 +7195,7 @@
 (defhexinsn L2_loadrbgp "01001 i_2:2 1000 i_1:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memb(gp+#u16:0)"
   :regs ((:r d 32))
-  :imms ((:u 16 0))
+  :imms ((:u 16 0 i))
   :attribs (:archv2 :extendable :load :memlike :memsize-1b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fLOAD 1 1 s EA RdV)))
@@ -7203,7 +7203,7 @@
 (defhexinsn L2_loadruhgp "01001 i_2:2 1011 i_1:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memuh(gp+#u16:1)"
   :regs ((:r d 32))
-  :imms ((:u 16 1))
+  :imms ((:u 16 1 i))
   :attribs (:archv2 :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fLOAD 1 2 u EA RdV)))
@@ -7211,7 +7211,7 @@
 (defhexinsn L2_loadrhgp "01001 i_2:2 1010 i_1:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memh(gp+#u16:1)"
   :regs ((:r d 32))
-  :imms ((:u 16 1))
+  :imms ((:u 16 1 i))
   :attribs (:archv2 :extendable :load :memlike :memsize-2b :regwrsize-2b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fLOAD 1 2 s EA RdV)))
@@ -7219,7 +7219,7 @@
 (defhexinsn L2_loadrigp "01001 i_2:2 1100 i_1:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=memw(gp+#u16:2)"
   :regs ((:r d 32))
-  :imms ((:u 16 2))
+  :imms ((:u 16 2 i))
   :attribs (:archv2 :extendable :load :memlike :memsize-4b :regwrsize-4b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fLOAD 1 4 u EA RdV)))
@@ -7227,7 +7227,7 @@
 (defhexinsn L2_loadrdgp "01001 i_2:2 1110 i_1:5 -- i_0:9 d:5"
   :class :normal :syntax "Rdd32=memd(gp+#u16:3)"
   :regs ((:r dd 32))
-  :imms ((:u 16 3))
+  :imms ((:u 16 3 i))
   :attribs (:archv2 :extendable :load :memlike :memsize-8b :regwrsize-8b :scalar-load)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fLOAD 1 8 u EA RddV)))
@@ -7235,7 +7235,7 @@
 (defhexinsn S2_storerbgp "01001 i_3:2 0000 i_2:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memb(gp+#u16:0)=Rt32"
   :regs ((:r t 32))
-  :imms ((:u 16 0))
+  :imms ((:u 16 0 i))
   :attribs (:archv2 :extendable :memlike :memsize-1b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
@@ -7243,7 +7243,7 @@
 (defhexinsn S2_storerhgp "01001 i_3:2 0010 i_2:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memh(gp+#u16:1)=Rt32"
   :regs ((:r t 32))
-  :imms ((:u 16 1))
+  :imms ((:u 16 1 i))
   :attribs (:archv2 :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
@@ -7251,7 +7251,7 @@
 (defhexinsn S2_storerfgp "01001 i_3:2 0011 i_2:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memh(gp+#u16:1)=Rt.H32"
   :regs ((:r t 32))
-  :imms ((:u 16 1))
+  :imms ((:u 16 1 i))
   :attribs (:archv2 :extendable :memlike :memsize-2b :regwrsize-2b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fSTORE 1 2 EA (fGETHALF 1 RtV))))
@@ -7259,7 +7259,7 @@
 (defhexinsn S2_storerigp "01001 i_3:2 0100 i_2:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memw(gp+#u16:2)=Rt32"
   :regs ((:r t 32))
-  :imms ((:u 16 2))
+  :imms ((:u 16 2 i))
   :attribs (:archv2 :extendable :memlike :memsize-4b :regwrsize-4b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fSTORE 1 4 EA RtV)))
@@ -7267,7 +7267,7 @@
 (defhexinsn S2_storerdgp "01001 i_3:2 0110 i_2:5 -- i_1:1 t:5 i_0:8"
   :class :normal :syntax "memd(gp+#u16:3)=Rtt32"
   :regs ((:r tt 32))
-  :imms ((:u 16 3))
+  :imms ((:u 16 3 i))
   :attribs (:archv2 :extendable :memlike :memsize-8b :regwrsize-8b :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fSTORE 1 8 EA RttV)))
@@ -7275,7 +7275,7 @@
 (defhexinsn S2_storerinewgp "01001 i_3:2 0101 i_2:5 -- i_1:1 10 t:3 i_0:8"
   :class :normal :syntax "memw(gp+#u16:2)=Nt8.new"
   :regs ((:n t 8 :new))
-  :imms ((:u 16 2))
+  :imms ((:u 16 2 i))
   :attribs (:archv2 :dotnewvalue :extendable :memlike :memsize-4b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-4b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fSTORE 1 4 EA (fNEWREG_ST NtN))))
@@ -7283,7 +7283,7 @@
 (defhexinsn S2_storerbnewgp "01001 i_3:2 0101 i_2:5 -- i_1:1 00 t:3 i_0:8"
   :class :normal :syntax "memb(gp+#u16:0)=Nt8.new"
   :regs ((:n t 8 :new))
-  :imms ((:u 16 0))
+  :imms ((:u 16 0 i))
   :attribs (:archv2 :dotnewvalue :extendable :memlike :memsize-1b :note-newval-slot0 :note-nvslot0 :nvstore :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fSTORE 1 1 EA (fGETBYTE 0 (fNEWREG_ST NtN)))))
@@ -7291,7 +7291,7 @@
 (defhexinsn S2_storerhnewgp "01001 i_3:2 0101 i_2:5 -- i_1:1 01 t:3 i_0:8"
   :class :normal :syntax "memh(gp+#u16:1)=Nt8.new"
   :regs ((:n t 8 :new))
-  :imms ((:u 16 1))
+  :imms ((:u 16 1 i))
   :attribs (:archv2 :dotnewvalue :extendable :memlike :memsize-2b :note-newval-slot0 :note-nvslot0 :nvstore :regwrsize-2b :restrict-noslot1-store :restrict-slot0only :scalar-store :store)
   :since 5
   :sem (progn (fIMMEXT uiV) (fEA_GPI uiV) (fSTORE 1 2 EA (fGETHALF 0 (fNEWREG_ST NtN)))))
@@ -7347,7 +7347,7 @@
 (defhexinsn A4_rcmpeqi "01110011-10 s:5 --1 i:8 d:5"
   :class :normal :syntax "Rd32=cmp.eq(Rs32,#s8)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV (:eq RsV siV))))
@@ -7355,7 +7355,7 @@
 (defhexinsn A4_rcmpneqi "01110011-11 s:5 --1 i:8 d:5"
   :class :normal :syntax "Rd32=!cmp.eq(Rs32,#s8)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV (:ne RsV siV))))
@@ -7411,7 +7411,7 @@
 (defhexinsn C2_cmpeqi "0111010100 i_1:1 s:5 -- i_0:9 000 d:2"
   :class :normal :syntax "Pd4=cmp.eq(Rs32,#s10)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= PdV (f8BITSOF (:eq RsV siV)))))
@@ -7419,7 +7419,7 @@
 (defhexinsn C2_cmpgti "0111010101 i_1:1 s:5 -- i_0:9 000 d:2"
   :class :normal :syntax "Pd4=cmp.gt(Rs32,#s10)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= PdV (f8BITSOF (:gt RsV siV)))))
@@ -7427,7 +7427,7 @@
 (defhexinsn C2_cmpgtui "01110101100 s:5 -- i:9 000 d:2"
   :class :normal :syntax "Pd4=cmp.gtu(Rs32,#u9)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 9 0))
+  :imms ((:u 9 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= PdV (f8BITSOF (:gt (fCAST4u RsV) (fCAST4u uiV))))))
@@ -7435,7 +7435,7 @@
 (defhexinsn C2_bitsclri "10000101100 s:5 -- i:6 ------ d:2"
   :class :normal :syntax "Pd4=bitsclr(Rs32,#u6)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2)
   :since 5
   :sem (progn (:= PdV (f8BITSOF (:eq (:and RsV uiV) 0)))))
@@ -7443,7 +7443,7 @@
 (defhexinsn C4_nbitsclri "10000101101 s:5 -- i:6 ------ d:2"
   :class :normal :syntax "Pd4=!bitsclr(Rs32,#u6)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:archv2)
   :since 5
   :sem (progn (:= PdV (f8BITSOF (:ne (:and RsV uiV) 0)))))
@@ -7451,7 +7451,7 @@
 (defhexinsn C4_cmpneqi "0111010100 i_1:1 s:5 -- i_0:9 100 d:2"
   :class :normal :syntax "Pd4=!cmp.eq(Rs32,#s10)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= PdV (f8BITSOF (:ne RsV siV)))))
@@ -7459,7 +7459,7 @@
 (defhexinsn C4_cmpltei "0111010101 i_1:1 s:5 -- i_0:9 100 d:2"
   :class :normal :syntax "Pd4=!cmp.gt(Rs32,#s10)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= PdV (f8BITSOF (:le RsV siV)))))
@@ -7467,7 +7467,7 @@
 (defhexinsn C4_cmplteui "01110101100 s:5 -- i:9 100 d:2"
   :class :normal :syntax "Pd4=!cmp.gtu(Rs32,#u9)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 9 0))
+  :imms ((:u 9 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= PdV (f8BITSOF (:le (fCAST4u RsV) (fCAST4u uiV))))))
@@ -7643,7 +7643,7 @@
 (defhexinsn C2_cmovenewit "011111100 u:2 0 i_1:4 --1 i_0:8 d:5"
   :class :normal :syntax "if (Pu4.new) Rd32=#s12"
   :regs ((:p u 4 :new) (:r d 32))
-  :imms ((:s 12 0))
+  :imms ((:s 12 0 i))
   :attribs (:archv2 :condexec :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:if (fLSBNEW PuN) (:= RdV siV) CANCEL)))
@@ -7651,7 +7651,7 @@
 (defhexinsn C2_cmovenewif "011111101 u:2 0 i_1:4 --1 i_0:8 d:5"
   :class :normal :syntax "if (!Pu4.new) Rd32=#s12"
   :regs ((:p u 4 :new) (:r d 32))
-  :imms ((:s 12 0))
+  :imms ((:s 12 0 i))
   :attribs (:archv2 :condexec :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:if (fLSBNEWNOT PuN) (:= RdV siV) CANCEL)))
@@ -7659,7 +7659,7 @@
 (defhexinsn C2_cmoveit "011111100 u:2 0 i_1:4 --0 i_0:8 d:5"
   :class :normal :syntax "if (Pu4) Rd32=#s12"
   :regs ((:p u 4) (:r d 32))
-  :imms ((:s 12 0))
+  :imms ((:s 12 0 i))
   :attribs (:archv2 :condexec :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:if (fLSBOLD PuV) (:= RdV siV) CANCEL)))
@@ -7667,7 +7667,7 @@
 (defhexinsn C2_cmoveif "011111101 u:2 0 i_1:4 --0 i_0:8 d:5"
   :class :normal :syntax "if (!Pu4) Rd32=#s12"
   :regs ((:p u 4) (:r d 32))
-  :imms ((:s 12 0))
+  :imms ((:s 12 0 i))
   :attribs (:archv2 :condexec :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:if (fLSBOLDNOT PuV) (:= RdV siV) CANCEL)))
@@ -7707,15 +7707,15 @@
 (defhexinsn C2_muxii "0111101 u:2 j_1:7 -- j_0:1 i:8 d:5"
   :class :normal :syntax "Rd32=mux(Pu4,#s8,#S8)"
   :regs ((:r d 32) (:p u 4))
-  :imms ((:s 8 0) (:S 8 0))
+  :imms ((:s 8 0 i) (:s 8 0 j))
   :attribs (:archv2 :extendable)
   :since 5
-  :sem (progn (fIMMEXT siV) (:= RdV (:cond (fLSBOLD PuV) siV SiV))))
+  :sem (progn (fIMMEXT siV) (:= RdV (:cond (fLSBOLD PuV) siV SjV))))
 
 (defhexinsn C2_muxir "011100110 u:2 s:5 --0 i:8 d:5"
   :class :normal :syntax "Rd32=mux(Pu4,Rs32,#s8)"
   :regs ((:r d 32) (:p u 4) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV (:cond (fLSBOLD PuV) RsV siV))))
@@ -7723,7 +7723,7 @@
 (defhexinsn C2_muxri "011100111 u:2 s:5 --0 i:8 d:5"
   :class :normal :syntax "Rd32=mux(Pu4,#s8,Rs32)"
   :regs ((:r d 32) (:p u 4) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV (:cond (fLSBOLD PuV) siV RsV))))
@@ -7769,7 +7769,7 @@
 (defhexinsn A4_vcmpbeqi "11011100000 s:5 --- i:8 00- d:2"
   :class :normal :syntax "Pd4=vcmpb.eq(Rss32,#u8)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -7824,7 +7824,7 @@
 (defhexinsn A4_vcmpbgtui "11011100010 s:5 ---0 i:7 00- d:2"
   :class :normal :syntax "Pd4=vcmpb.gtu(Rss32,#u7)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:u 7 0))
+  :imms ((:u 7 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -7848,7 +7848,7 @@
 (defhexinsn A4_vcmpbgti "11011100001 s:5 --- i:8 00- d:2"
   :class :normal :syntax "Pd4=vcmpb.gt(Rss32,#s8)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -7866,7 +7866,7 @@
 (defhexinsn A4_cmpbeqi "11011101-00 s:5 --- i:8 00- d:2"
   :class :normal :syntax "Pd4=cmpb.eq(Rs32,#u8)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= PdV (f8BITSOF (:eq (fGETUBYTE 0 RsV) uiV)))))
@@ -7882,7 +7882,7 @@
 (defhexinsn A4_cmpbgtui "11011101-10 s:5 ---0 i:7 00- d:2"
   :class :normal :syntax "Pd4=cmpb.gtu(Rs32,#u7)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 7 0))
+  :imms ((:u 7 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= PdV (f8BITSOF (:gt (fGETUBYTE 0 RsV) (fCAST4u uiV))))))
@@ -7898,7 +7898,7 @@
 (defhexinsn A4_cmpbgti "11011101-01 s:5 --- i:8 00- d:2"
   :class :normal :syntax "Pd4=cmpb.gt(Rs32,#s8)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= PdV (f8BITSOF (:gt (fGETBYTE 0 RsV) siV)))))
@@ -7954,7 +7954,7 @@
 (defhexinsn A4_vcmpheqi "11011100000 s:5 --- i:8 01- d:2"
   :class :normal :syntax "Pd4=vcmph.eq(Rss32,#s8)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -7970,7 +7970,7 @@
 (defhexinsn A4_vcmphgti "11011100001 s:5 --- i:8 01- d:2"
   :class :normal :syntax "Pd4=vcmph.gt(Rss32,#s8)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -7986,7 +7986,7 @@
 (defhexinsn A4_vcmphgtui "11011100010 s:5 ---0 i:7 01- d:2"
   :class :normal :syntax "Pd4=vcmph.gtu(Rss32,#u7)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:u 7 0))
+  :imms ((:u 7 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -8026,7 +8026,7 @@
 (defhexinsn A4_cmpheqi "11011101-00 s:5 --- i:8 01- d:2"
   :class :normal :syntax "Pd4=cmph.eq(Rs32,#s8)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= PdV (f8BITSOF (:eq (fGETHALF 0 RsV) siV)))))
@@ -8034,7 +8034,7 @@
 (defhexinsn A4_cmphgti "11011101-01 s:5 --- i:8 01- d:2"
   :class :normal :syntax "Pd4=cmph.gt(Rs32,#s8)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= PdV (f8BITSOF (:gt (fGETHALF 0 RsV) siV)))))
@@ -8042,7 +8042,7 @@
 (defhexinsn A4_cmphgtui "11011101-10 s:5 ---0 i:7 01- d:2"
   :class :normal :syntax "Pd4=cmph.gtu(Rs32,#u7)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 7 0))
+  :imms ((:u 7 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= PdV (f8BITSOF (:gt (fGETUHALF 0 RsV) (fCAST4u uiV))))))
@@ -8080,7 +8080,7 @@
 (defhexinsn A4_vcmpweqi "11011100000 s:5 --- i:8 10- d:2"
   :class :normal :syntax "Pd4=vcmpw.eq(Rss32,#s8)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs ()
   :since 5
   :sem (progn (fSETBITS 3 0 PdV (:eq (fGETWORD 0 RssV) siV)) (fSETBITS 7 4 PdV (:eq (fGETWORD 1 RssV) siV))))
@@ -8088,7 +8088,7 @@
 (defhexinsn A4_vcmpwgti "11011100001 s:5 --- i:8 10- d:2"
   :class :normal :syntax "Pd4=vcmpw.gt(Rss32,#s8)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs ()
   :since 5
   :sem (progn (fSETBITS 3 0 PdV (:gt (fGETWORD 0 RssV) siV)) (fSETBITS 7 4 PdV (:gt (fGETWORD 1 RssV) siV))))
@@ -8096,7 +8096,7 @@
 (defhexinsn A4_vcmpwgtui "11011100010 s:5 ---0 i:7 10- d:2"
   :class :normal :syntax "Pd4=vcmpw.gtu(Rss32,#u7)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:u 7 0))
+  :imms ((:u 7 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -9344,7 +9344,7 @@
 (defhexinsn M2_mpysip "111000000-- s:5 --0 i:8 d:5"
   :class :normal :syntax "Rd32=+mpyi(Rs32,#u8)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= RdV (:mul RsV uiV))))
@@ -9352,7 +9352,7 @@
 (defhexinsn M2_mpysin "111000001-- s:5 --0 i:8 d:5"
   :class :normal :syntax "Rd32=-mpyi(Rs32,#u8)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs (:archv2)
   :since 5
   :sem (progn (:= RdV (:mul RsV (:neg uiV)))))
@@ -9360,7 +9360,7 @@
 (defhexinsn M2_macsip "111000010-- s:5 --0 i:8 x:5"
   :class :normal :syntax "Rx32+=mpyi(Rs32,#u8)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= RxV (:add RxV (:mul RsV uiV)))))
@@ -9368,7 +9368,7 @@
 (defhexinsn M2_macsin "111000011-- s:5 --0 i:8 x:5"
   :class :normal :syntax "Rx32-=mpyi(Rs32,#u8)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= RxV (:sub RxV (:mul RsV uiV)))))
@@ -9520,7 +9520,7 @@
 (defhexinsn M2_accii "111000100-- s:5 --0 i:8 x:5"
   :class :normal :syntax "Rx32+=add(Rs32,#s8)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RxV (:add (:add RxV RsV) siV))))
@@ -9536,7 +9536,7 @@
 (defhexinsn M2_naccii "111000101-- s:5 --0 i:8 x:5"
   :class :normal :syntax "Rx32-=add(Rs32,#s8)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RxV (:sub RxV (:add RsV siV)))))
@@ -9560,7 +9560,7 @@
 (defhexinsn M4_mpyri_addr_u2 "110111110 i_2:2 s:5 -- i_1:1 d:5 i_0:3 u:5"
   :class :normal :syntax "Rd32=add(Ru32,mpyi(#u6:2,Rs32))"
   :regs ((:r d 32) (:r u 32) (:r s 32))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (:add RuV (:mul RsV uiV)))))
@@ -9568,7 +9568,7 @@
 (defhexinsn M4_mpyri_addr "110111111 i_2:2 s:5 -- i_1:1 d:5 i_0:3 u:5"
   :class :normal :syntax "Rd32=add(Ru32,mpyi(Rs32,#u6))"
   :regs ((:r d 32) (:r u 32) (:r s 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= RdV (:add RuV (:mul RsV uiV)))))
@@ -9576,15 +9576,15 @@
 (defhexinsn M4_mpyri_addi "11011000 j_1:1 i_2:2 s:5 -- i_1:1 d:5 i_0:3 j_0:5"
   :class :normal :syntax "Rd32=add(#u6,mpyi(Rs32,#U6))"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 6 0) (:U 6 0))
+  :imms ((:u 6 0 i) (:u 6 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (fIMMEXT uiV) (:= RdV (:add uiV (:mul RsV UiV)))))
+  :sem (progn (fIMMEXT uiV) (:= RdV (:add uiV (:mul RsV UjV)))))
 
 (defhexinsn M4_mpyrr_addi "110101110 i_2:2 s:5 -- i_1:1 t:5 i_0:3 d:5"
   :class :normal :syntax "Rd32=add(#u6,mpyi(Rs32,Rt32))"
   :regs ((:r d 32) (:r s 32) (:r t 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= RdV (:add uiV (:mul RsV RtV)))))
@@ -11691,7 +11691,7 @@
 (defhexinsn S4_vrcrotate_acc "11001011101 s:5 -- i_1:1 t:5 -- i_0:1 x:5"
   :class :normal :syntax "Rxx32+=vrcrotate(Rss32,Rt32,#u2)"
   :regs ((:r xx 32) (:r ss 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -11738,7 +11738,7 @@
 (defhexinsn S4_vrcrotate "1100001111- s:5 -- i_1:1 t:5 11 i_0:1 d:5"
   :class :normal :syntax "Rdd32=vrcrotate(Rss32,Rt32,#u2)"
   :regs ((:r dd 32) (:r ss 32) (:r t 32))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -12253,7 +12253,7 @@
 (defhexinsn A2_paddit "011101000 u:2 s:5 --0 i:8 d:5"
   :class :normal :syntax "if (Pu4) Rd32=add(Rs32,#s8)"
   :regs ((:p u 4) (:r d 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:archv2 :condexec :extendable)
   :since 5
   :sem (progn (:if (fLSBOLD PuV) (progn (fIMMEXT siV) (:= RdV (:add RsV siV))) (progn CANCEL))))
@@ -12261,7 +12261,7 @@
 (defhexinsn A2_paddif "011101001 u:2 s:5 --0 i:8 d:5"
   :class :normal :syntax "if (!Pu4) Rd32=add(Rs32,#s8)"
   :regs ((:p u 4) (:r d 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:archv2 :condexec :extendable)
   :since 5
   :sem (progn (:if (fLSBOLDNOT PuV) (progn (fIMMEXT siV) (:= RdV (:add RsV siV))) (progn CANCEL))))
@@ -12269,7 +12269,7 @@
 (defhexinsn A2_padditnew "011101000 u:2 s:5 --1 i:8 d:5"
   :class :normal :syntax "if (Pu4.new) Rd32=add(Rs32,#s8)"
   :regs ((:p u 4 :new) (:r d 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:archv2 :condexec :extendable)
   :since 5
   :sem (progn (:if (fLSBNEW PuN) (progn (fIMMEXT siV) (:= RdV (:add RsV siV))) (progn CANCEL))))
@@ -12277,7 +12277,7 @@
 (defhexinsn A2_paddifnew "011101001 u:2 s:5 --1 i:8 d:5"
   :class :normal :syntax "if (!Pu4.new) Rd32=add(Rs32,#s8)"
   :regs ((:p u 4 :new) (:r d 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:archv2 :condexec :extendable)
   :since 5
   :sem (progn (:if (fLSBNEWNOT PuN) (progn (fIMMEXT siV) (:= RdV (:add RsV siV))) (progn CANCEL))))
@@ -12589,7 +12589,7 @@
 (defhexinsn A2_addi "1011 i_1:7 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=add(Rs32,#s16)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 16 0))
+  :imms ((:s 16 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV (:add RsV siV))))
@@ -12597,7 +12597,7 @@
 (defhexinsn C4_addipc "0110101001001001--- i:6 -- d:5"
   :class :normal :syntax "Rd32=add(pc,#u6)"
   :regs ((:r d 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:extendable :implicit-reads-pc)
   :since 5
   :sem (progn (:= RdV (:add (fREAD_PC) (fIMMEXT uiV)))))
@@ -13005,7 +13005,7 @@
 (defhexinsn A4_ext "0000 i_1:12 -- i_0:14"
   :class :normal :syntax "immext(#u26:6)"
   :regs ()
-  :imms ((:u 26 6))
+  :imms ((:u 26 6 i))
   :attribs (:it-extender)
   :since 5
   :sem (progn (:nop)))
@@ -13021,7 +13021,7 @@
 (defhexinsn A2_tfrsi "01111000 i_2:2 - i_1:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=#s16"
   :regs ((:r d 32))
-  :imms ((:s 16 0))
+  :imms ((:s 16 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV siV)))
@@ -13061,7 +13061,7 @@
 (defhexinsn A4_combineri "01110011-00 s:5 --1 i:8 d:5"
   :class :normal :syntax "Rdd32=combine(Rs32,#s8)"
   :regs ((:r dd 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (fSETWORD 0 RddV siV) (fSETWORD 1 RddV RsV)))
@@ -13069,7 +13069,7 @@
 (defhexinsn A4_combineir "01110011-01 s:5 --1 i:8 d:5"
   :class :normal :syntax "Rdd32=combine(#s8,Rs32)"
   :regs ((:r dd 32) (:r s 32))
-  :imms ((:s 8 0))
+  :imms ((:s 8 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (fSETWORD 0 RddV RsV) (fSETWORD 1 RddV siV)))
@@ -13077,18 +13077,18 @@
 (defhexinsn A2_combineii "011111000 j_1:7 -- j_0:1 i:8 d:5"
   :class :normal :syntax "Rdd32=combine(#s8,#S8)"
   :regs ((:r dd 32))
-  :imms ((:s 8 0) (:S 8 0))
+  :imms ((:s 8 0 i) (:s 8 0 j))
   :attribs (:archv2 :extendable)
   :since 5
-  :sem (progn (fIMMEXT siV) (fSETWORD 0 RddV SiV) (fSETWORD 1 RddV siV)))
+  :sem (progn (fIMMEXT siV) (fSETWORD 0 RddV SjV) (fSETWORD 1 RddV siV)))
 
 (defhexinsn A4_combineii "011111001-- j_1:5 -- j_0:1 i:8 d:5"
   :class :normal :syntax "Rdd32=combine(#s8,#U6)"
   :regs ((:r dd 32))
-  :imms ((:s 8 0) (:U 6 0))
+  :imms ((:s 8 0 i) (:u 6 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (fIMMEXT UiV) (fSETWORD 0 RddV UiV) (fSETWORD 1 RddV siV)))
+  :sem (progn (fIMMEXT UjV) (fSETWORD 0 RddV UjV) (fSETWORD 1 RddV siV)))
 
 (defhexinsn A2_combine_hh "11110011100 s:5 --- t:5 --- d:5"
   :class :normal :syntax "Rd32=combine(Rt.H32,Rs.H32)"
@@ -13125,7 +13125,7 @@
 (defhexinsn A2_tfril "01110001 i_1:2 1 x:5 -- i_0:14"
   :class :normal :syntax "Rx.L32=#u16"
   :regs ((:r x 32))
-  :imms ((:u 16 0))
+  :imms ((:u 16 0 i))
   :attribs ()
   :since 5
   :sem (progn (fSETHALF 0 RxV uiV)))
@@ -13133,7 +13133,7 @@
 (defhexinsn A2_tfrih "01110010 i_1:2 1 x:5 -- i_0:14"
   :class :normal :syntax "Rx.H32=#u16"
   :regs ((:r x 32))
-  :imms ((:u 16 0))
+  :imms ((:u 16 0 i))
   :attribs ()
   :since 5
   :sem (progn (fSETHALF 1 RxV uiV)))
@@ -13245,7 +13245,7 @@
 (defhexinsn S4_addaddi "110110110 i_2:2 s:5 -- i_1:1 d:5 i_0:3 u:5"
   :class :normal :syntax "Rd32=add(Rs32,add(Ru32,#s6))"
   :regs ((:r d 32) (:r s 32) (:r u 32))
-  :imms ((:s 6 0))
+  :imms ((:s 6 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (:= RdV (:add (:add RsV RuV) (fIMMEXT siV)))))
@@ -13253,7 +13253,7 @@
 (defhexinsn S4_subaddi "110110111 i_2:2 s:5 -- i_1:1 d:5 i_0:3 u:5"
   :class :normal :syntax "Rd32=add(Rs32,sub(#s6,Ru32))"
   :regs ((:r d 32) (:r s 32) (:r u 32))
-  :imms ((:s 6 0))
+  :imms ((:s 6 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (:= RdV (:add (:sub RsV RuV) (fIMMEXT siV)))))
@@ -13325,7 +13325,7 @@
 (defhexinsn S4_or_andix "1101101001 i_1:1 x:5 -- i_0:9 u:5"
   :class :normal :syntax "Rx32=or(Ru32,and(Rx32,#s10))"
   :regs ((:r x 32) (:r u 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (:= RxV (:or RuV (:and RxV (fIMMEXT siV))))))
@@ -13333,7 +13333,7 @@
 (defhexinsn S4_or_andi "1101101000 i_1:1 s:5 -- i_0:9 x:5"
   :class :normal :syntax "Rx32|=and(Rs32,#s10)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (:= RxV (:or RxV (:and RsV (fIMMEXT siV))))))
@@ -13341,7 +13341,7 @@
 (defhexinsn S4_or_ori "1101101010 i_1:1 s:5 -- i_0:9 x:5"
   :class :normal :syntax "Rx32|=or(Rs32,#s10)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:extendable)
   :since 5
   :sem (progn (:= RxV (:or RxV (:or RsV (fIMMEXT siV))))))
@@ -13373,7 +13373,7 @@
 (defhexinsn A2_subri "0111011001 i_1:1 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=sub(#s10,Rs32)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV (:sub siV RsV))))
@@ -13381,7 +13381,7 @@
 (defhexinsn A2_andir "0111011000 i_1:1 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=and(Rs32,#s10)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV (:and RsV siV))))
@@ -13389,7 +13389,7 @@
 (defhexinsn A2_orir "0111011010 i_1:1 s:5 -- i_0:9 d:5"
   :class :normal :syntax "Rd32=or(Rs32,#s10)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 10 0))
+  :imms ((:s 10 0 i))
   :attribs (:archv2 :extendable)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RdV (:or RsV siV))))
@@ -14369,7 +14369,7 @@
 (defhexinsn A4_round_ri "10001100111 s:5 --0 i:5 10- d:5"
   :class :normal :syntax "Rd32=round(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (:shr (fRNDN RsV uiV) uiV))))
@@ -14385,7 +14385,7 @@
 (defhexinsn A4_round_ri_sat "10001100111 s:5 --0 i:5 11- d:5"
   :class :normal :syntax "Rd32=round(Rs32,#u5):sat"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (:shr (fSAT (fRNDN RsV uiV)) uiV))))
@@ -14401,7 +14401,7 @@
 (defhexinsn A4_cround_ri "10001100111 s:5 --0 i:5 00- d:5"
   :class :normal :syntax "Rd32=cround(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (fCRNDN RsV uiV))))
@@ -14417,7 +14417,7 @@
 (defhexinsn A7_croundd_ri "10001100111 s:5 -- i:6 01- d:5"
   :class :normal :syntax "Rdd32=cround(Rss32,#u6)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 67
   :sem (progn
@@ -14483,7 +14483,7 @@
 (defhexinsn A7_clip "10001000110 s:5 --0 i:5 101 d:5"
   :class :normal :syntax "Rd32=clip(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 67
   :sem (progn (fCLIP RdV RsV uiV)))
@@ -14491,7 +14491,7 @@
 (defhexinsn A7_vclip "10001000110 s:5 --0 i:5 110 d:5"
   :class :normal :syntax "Rdd32=vclip(Rss32,#u5)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 67
   :sem (progn
@@ -15132,7 +15132,7 @@
 (defhexinsn F2_sfclass "10000101111 s:5 --0 i:5 ------ d:2"
   :class :normal :syntax "Pd4=sfclass(Rs32,#u5)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs (:fpop)
   :since 5
   :sem (progn
@@ -15149,7 +15149,7 @@
 (defhexinsn F2_sfimm_p "1101011000 i_1:1 ------- i_0:9 d:5"
   :class :normal :syntax "Rd32=sfmake(#u10):pos"
   :regs ((:r d 32))
-  :imms ((:u 10 0))
+  :imms ((:u 10 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (:shl (:sub 127 6) 23)) (:= RdV (:add RdV (:shl uiV 17)))))
@@ -15157,7 +15157,7 @@
 (defhexinsn F2_sfimm_n "1101011001 i_1:1 ------- i_0:9 d:5"
   :class :normal :syntax "Rd32=sfmake(#u10):neg"
   :regs ((:r d 32))
-  :imms ((:u 10 0))
+  :imms ((:u 10 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -15341,7 +15341,7 @@
 (defhexinsn F2_dfclass "11011100100 s:5 ---000 i:5 10- d:2"
   :class :normal :syntax "Pd4=dfclass(Rss32,#u5)"
   :regs ((:p d 4) (:r ss 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs (:fpop)
   :since 5
   :sem (progn
@@ -15358,7 +15358,7 @@
 (defhexinsn F2_dfimm_p "1101100100 i_1:1 ------- i_0:9 d:5"
   :class :normal :syntax "Rdd32=dfmake(#u10):pos"
   :regs ((:r dd 32))
-  :imms ((:u 10 0))
+  :imms ((:u 10 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RddV (:shl (:sub (:lit 1023 :ull) 6) 52)) (:= RddV (:add RddV (:shl (:cast :u64 uiV) 46)))))
@@ -15366,7 +15366,7 @@
 (defhexinsn F2_dfimm_n "1101100101 i_1:1 ------- i_0:9 d:5"
   :class :normal :syntax "Rdd32=dfmake(#u10):neg"
   :regs ((:r dd 32))
-  :imms ((:u 10 0))
+  :imms ((:u 10 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -15993,7 +15993,7 @@
 (defhexinsn S2_asr_i_r "10001100000 s:5 --0 i:5 000 d:5"
   :class :normal :syntax "Rd32=asr(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (fECHO (fASHIFTR RsV uiV n4_4)))))
@@ -16001,7 +16001,7 @@
 (defhexinsn S2_lsr_i_r "10001100000 s:5 --0 i:5 001 d:5"
   :class :normal :syntax "Rd32=lsr(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (fECHO (fLSHIFTR RsV uiV n4_4)))))
@@ -16009,7 +16009,7 @@
 (defhexinsn S2_asl_i_r "10001100000 s:5 --0 i:5 010 d:5"
   :class :normal :syntax "Rd32=asl(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (fECHO (fASHIFTL RsV uiV n4_4)))))
@@ -16017,7 +16017,7 @@
 (defhexinsn S6_rol_i_r "10001100000 s:5 --0 i:5 011 d:5"
   :class :normal :syntax "Rd32=rol(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RdV (fECHO (fROTL RsV uiV n4_4)))))
@@ -16025,7 +16025,7 @@
 (defhexinsn S2_asr_i_p "10000000000 s:5 -- i:6 000 d:5"
   :class :normal :syntax "Rdd32=asr(Rss32,#u6)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RddV (fECHO (fASHIFTR RssV uiV n8_8)))))
@@ -16033,7 +16033,7 @@
 (defhexinsn S2_lsr_i_p "10000000000 s:5 -- i:6 001 d:5"
   :class :normal :syntax "Rdd32=lsr(Rss32,#u6)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RddV (fECHO (fLSHIFTR RssV uiV n8_8)))))
@@ -16041,7 +16041,7 @@
 (defhexinsn S2_asl_i_p "10000000000 s:5 -- i:6 010 d:5"
   :class :normal :syntax "Rdd32=asl(Rss32,#u6)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RddV (fECHO (fASHIFTL RssV uiV n8_8)))))
@@ -16049,7 +16049,7 @@
 (defhexinsn S6_rol_i_p "10000000000 s:5 -- i:6 011 d:5"
   :class :normal :syntax "Rdd32=rol(Rss32,#u6)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RddV (fECHO (fROTL RssV uiV n8_8)))))
@@ -16057,7 +16057,7 @@
 (defhexinsn S2_asr_i_r_acc "1000111000- s:5 --0 i:5 100 x:5"
   :class :normal :syntax "Rx32+=asr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:add RxV (fASHIFTR RsV uiV n4_4))))))
@@ -16065,7 +16065,7 @@
 (defhexinsn S2_lsr_i_r_acc "1000111000- s:5 --0 i:5 101 x:5"
   :class :normal :syntax "Rx32+=lsr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:add RxV (fLSHIFTR RsV uiV n4_4))))))
@@ -16073,7 +16073,7 @@
 (defhexinsn S2_asl_i_r_acc "1000111000- s:5 --0 i:5 110 x:5"
   :class :normal :syntax "Rx32+=asl(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:add RxV (fASHIFTL RsV uiV n4_4))))))
@@ -16081,7 +16081,7 @@
 (defhexinsn S6_rol_i_r_acc "1000111000- s:5 --0 i:5 111 x:5"
   :class :normal :syntax "Rx32+=rol(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxV (fECHO (:add RxV (fROTL RsV uiV n4_4))))))
@@ -16089,7 +16089,7 @@
 (defhexinsn S2_asr_i_p_acc "1000001000- s:5 -- i:6 100 x:5"
   :class :normal :syntax "Rxx32+=asr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:add RxxV (fASHIFTR RssV uiV n8_8))))))
@@ -16097,7 +16097,7 @@
 (defhexinsn S2_lsr_i_p_acc "1000001000- s:5 -- i:6 101 x:5"
   :class :normal :syntax "Rxx32+=lsr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:add RxxV (fLSHIFTR RssV uiV n8_8))))))
@@ -16105,7 +16105,7 @@
 (defhexinsn S2_asl_i_p_acc "1000001000- s:5 -- i:6 110 x:5"
   :class :normal :syntax "Rxx32+=asl(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:add RxxV (fASHIFTL RssV uiV n8_8))))))
@@ -16113,7 +16113,7 @@
 (defhexinsn S6_rol_i_p_acc "1000001000- s:5 -- i:6 111 x:5"
   :class :normal :syntax "Rxx32+=rol(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxxV (fECHO (:add RxxV (fROTL RssV uiV n8_8))))))
@@ -16121,7 +16121,7 @@
 (defhexinsn S2_asr_i_r_nac "1000111000- s:5 --0 i:5 000 x:5"
   :class :normal :syntax "Rx32-=asr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:sub RxV (fASHIFTR RsV uiV n4_4))))))
@@ -16129,7 +16129,7 @@
 (defhexinsn S2_lsr_i_r_nac "1000111000- s:5 --0 i:5 001 x:5"
   :class :normal :syntax "Rx32-=lsr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:sub RxV (fLSHIFTR RsV uiV n4_4))))))
@@ -16137,7 +16137,7 @@
 (defhexinsn S2_asl_i_r_nac "1000111000- s:5 --0 i:5 010 x:5"
   :class :normal :syntax "Rx32-=asl(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:sub RxV (fASHIFTL RsV uiV n4_4))))))
@@ -16145,7 +16145,7 @@
 (defhexinsn S6_rol_i_r_nac "1000111000- s:5 --0 i:5 011 x:5"
   :class :normal :syntax "Rx32-=rol(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxV (fECHO (:sub RxV (fROTL RsV uiV n4_4))))))
@@ -16153,7 +16153,7 @@
 (defhexinsn S2_asr_i_p_nac "1000001000- s:5 -- i:6 000 x:5"
   :class :normal :syntax "Rxx32-=asr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:sub RxxV (fASHIFTR RssV uiV n8_8))))))
@@ -16161,7 +16161,7 @@
 (defhexinsn S2_lsr_i_p_nac "1000001000- s:5 -- i:6 001 x:5"
   :class :normal :syntax "Rxx32-=lsr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:sub RxxV (fLSHIFTR RssV uiV n8_8))))))
@@ -16169,7 +16169,7 @@
 (defhexinsn S2_asl_i_p_nac "1000001000- s:5 -- i:6 010 x:5"
   :class :normal :syntax "Rxx32-=asl(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:sub RxxV (fASHIFTL RssV uiV n8_8))))))
@@ -16177,7 +16177,7 @@
 (defhexinsn S6_rol_i_p_nac "1000001000- s:5 -- i:6 011 x:5"
   :class :normal :syntax "Rxx32-=rol(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxxV (fECHO (:sub RxxV (fROTL RssV uiV n8_8))))))
@@ -16185,7 +16185,7 @@
 (defhexinsn S2_lsr_i_r_xacc "1000111010- s:5 --0 i:5 001 x:5"
   :class :normal :syntax "Rx32^=lsr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:xor RxV (fLSHIFTR RsV uiV n4_4))))))
@@ -16193,7 +16193,7 @@
 (defhexinsn S2_asl_i_r_xacc "1000111010- s:5 --0 i:5 010 x:5"
   :class :normal :syntax "Rx32^=asl(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:xor RxV (fASHIFTL RsV uiV n4_4))))))
@@ -16201,7 +16201,7 @@
 (defhexinsn S6_rol_i_r_xacc "1000111010- s:5 --0 i:5 011 x:5"
   :class :normal :syntax "Rx32^=rol(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxV (fECHO (:xor RxV (fROTL RsV uiV n4_4))))))
@@ -16209,7 +16209,7 @@
 (defhexinsn S2_lsr_i_p_xacc "1000001010- s:5 -- i:6 001 x:5"
   :class :normal :syntax "Rxx32^=lsr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:xor RxxV (fLSHIFTR RssV uiV n8_8))))))
@@ -16217,7 +16217,7 @@
 (defhexinsn S2_asl_i_p_xacc "1000001010- s:5 -- i:6 010 x:5"
   :class :normal :syntax "Rxx32^=asl(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:xor RxxV (fASHIFTL RssV uiV n8_8))))))
@@ -16225,7 +16225,7 @@
 (defhexinsn S6_rol_i_p_xacc "1000001010- s:5 -- i:6 011 x:5"
   :class :normal :syntax "Rxx32^=rol(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxxV (fECHO (:xor RxxV (fROTL RssV uiV n8_8))))))
@@ -16233,7 +16233,7 @@
 (defhexinsn S2_asr_i_r_and "1000111001- s:5 --0 i:5 000 x:5"
   :class :normal :syntax "Rx32&=asr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:and RxV (fASHIFTR RsV uiV n4_4))))))
@@ -16241,7 +16241,7 @@
 (defhexinsn S2_lsr_i_r_and "1000111001- s:5 --0 i:5 001 x:5"
   :class :normal :syntax "Rx32&=lsr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:and RxV (fLSHIFTR RsV uiV n4_4))))))
@@ -16249,7 +16249,7 @@
 (defhexinsn S2_asl_i_r_and "1000111001- s:5 --0 i:5 010 x:5"
   :class :normal :syntax "Rx32&=asl(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:and RxV (fASHIFTL RsV uiV n4_4))))))
@@ -16257,7 +16257,7 @@
 (defhexinsn S6_rol_i_r_and "1000111001- s:5 --0 i:5 011 x:5"
   :class :normal :syntax "Rx32&=rol(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxV (fECHO (:and RxV (fROTL RsV uiV n4_4))))))
@@ -16265,7 +16265,7 @@
 (defhexinsn S2_asr_i_r_or "1000111001- s:5 --0 i:5 100 x:5"
   :class :normal :syntax "Rx32|=asr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:or RxV (fASHIFTR RsV uiV n4_4))))))
@@ -16273,7 +16273,7 @@
 (defhexinsn S2_lsr_i_r_or "1000111001- s:5 --0 i:5 101 x:5"
   :class :normal :syntax "Rx32|=lsr(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:or RxV (fLSHIFTR RsV uiV n4_4))))))
@@ -16281,7 +16281,7 @@
 (defhexinsn S2_asl_i_r_or "1000111001- s:5 --0 i:5 110 x:5"
   :class :normal :syntax "Rx32|=asl(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxV (fECHO (:or RxV (fASHIFTL RsV uiV n4_4))))))
@@ -16289,7 +16289,7 @@
 (defhexinsn S6_rol_i_r_or "1000111001- s:5 --0 i:5 111 x:5"
   :class :normal :syntax "Rx32|=rol(Rs32,#u5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxV (fECHO (:or RxV (fROTL RsV uiV n4_4))))))
@@ -16297,7 +16297,7 @@
 (defhexinsn S2_asr_i_p_and "1000001001- s:5 -- i:6 000 x:5"
   :class :normal :syntax "Rxx32&=asr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:and RxxV (fASHIFTR RssV uiV n8_8))))))
@@ -16305,7 +16305,7 @@
 (defhexinsn S2_lsr_i_p_and "1000001001- s:5 -- i:6 001 x:5"
   :class :normal :syntax "Rxx32&=lsr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:and RxxV (fLSHIFTR RssV uiV n8_8))))))
@@ -16313,7 +16313,7 @@
 (defhexinsn S2_asl_i_p_and "1000001001- s:5 -- i:6 010 x:5"
   :class :normal :syntax "Rxx32&=asl(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:and RxxV (fASHIFTL RssV uiV n8_8))))))
@@ -16321,7 +16321,7 @@
 (defhexinsn S6_rol_i_p_and "1000001001- s:5 -- i:6 011 x:5"
   :class :normal :syntax "Rxx32&=rol(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxxV (fECHO (:and RxxV (fROTL RssV uiV n8_8))))))
@@ -16329,7 +16329,7 @@
 (defhexinsn S2_asr_i_p_or "1000001001- s:5 -- i:6 100 x:5"
   :class :normal :syntax "Rxx32|=asr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:or RxxV (fASHIFTR RssV uiV n8_8))))))
@@ -16337,7 +16337,7 @@
 (defhexinsn S2_lsr_i_p_or "1000001001- s:5 -- i:6 101 x:5"
   :class :normal :syntax "Rxx32|=lsr(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:or RxxV (fLSHIFTR RssV uiV n8_8))))))
@@ -16345,7 +16345,7 @@
 (defhexinsn S2_asl_i_p_or "1000001001- s:5 -- i:6 110 x:5"
   :class :normal :syntax "Rxx32|=asl(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RxxV (fECHO (:or RxxV (fASHIFTL RssV uiV n8_8))))))
@@ -16353,7 +16353,7 @@
 (defhexinsn S6_rol_i_p_or "1000001001- s:5 -- i:6 111 x:5"
   :class :normal :syntax "Rxx32|=rol(Rss32,#u6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 60
   :sem (progn (:= RxxV (fECHO (:or RxxV (fROTL RssV uiV n8_8))))))
@@ -16361,7 +16361,7 @@
 (defhexinsn S2_asl_i_r_sat "10001100010 s:5 --0 i:5 010 d:5"
   :class :normal :syntax "Rd32=asl(Rs32,#u5):sat"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (fSAT (fASHIFTL RsV uiV n4_8)))))
@@ -16369,7 +16369,7 @@
 (defhexinsn S2_asr_i_r_rnd "10001100010 s:5 --0 i:5 000 d:5"
   :class :normal :syntax "Rd32=asr(Rs32,#u5):rnd"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (fASHIFTR (:add (fASHIFTR RsV uiV n4_8) 1) 1 n8_8))))
@@ -16377,7 +16377,7 @@
 (defhexinsn S2_asr_i_p_rnd "10000000110 s:5 -- i:6 111 d:5"
   :class :normal :syntax "Rdd32=asr(Rss32,#u6):rnd"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -16390,7 +16390,7 @@
 (defhexinsn S4_lsli "1100011010- i_1:5 --- t:5 11 i_0:1 d:5"
   :class :normal :syntax "Rd32=lsl(#s6,Rt32)"
   :regs ((:r d 32) (:r t 32))
-  :imms ((:s 6 0))
+  :imms ((:s 6 0 i))
   :attribs ()
   :since 5
   :sem (progn (:decl :s32 shamt (fSXTN 7 32 RtV)) (:= RdV (fBIDIR_LSHIFTL siV shamt n4_8))))
@@ -16398,7 +16398,7 @@
 (defhexinsn S2_addasl_rrri "11000100000 s:5 --0 t:5 i:3 d:5"
   :class :normal :syntax "Rd32=addasl(Rt32,Rs32,#u3)"
   :regs ((:r d 32) (:r t 32) (:r s 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (:add RtV (fASHIFTL RsV uiV n4_4)))))
@@ -16406,71 +16406,71 @@
 (defhexinsn S4_andi_asl_ri "11011110 i_3:3 x:5 -- i_2:1 j:5 i_1:3 0 i_0:1 00-"
   :class :normal :syntax "Rx32=and(#u8,asl(Rx32,#U5))"
   :regs ((:r x 32))
-  :imms ((:u 8 0) (:U 5 0))
+  :imms ((:u 8 0 i) (:u 5 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (:= RxV (:and (fIMMEXT uiV) (:shl RxV UiV)))))
+  :sem (progn (:= RxV (:and (fIMMEXT uiV) (:shl RxV UjV)))))
 
 (defhexinsn S4_ori_asl_ri "11011110 i_3:3 x:5 -- i_2:1 j:5 i_1:3 0 i_0:1 01-"
   :class :normal :syntax "Rx32=or(#u8,asl(Rx32,#U5))"
   :regs ((:r x 32))
-  :imms ((:u 8 0) (:U 5 0))
+  :imms ((:u 8 0 i) (:u 5 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (:= RxV (:or (fIMMEXT uiV) (:shl RxV UiV)))))
+  :sem (progn (:= RxV (:or (fIMMEXT uiV) (:shl RxV UjV)))))
 
 (defhexinsn S4_addi_asl_ri "11011110 i_3:3 x:5 -- i_2:1 j:5 i_1:3 0 i_0:1 10-"
   :class :normal :syntax "Rx32=add(#u8,asl(Rx32,#U5))"
   :regs ((:r x 32))
-  :imms ((:u 8 0) (:U 5 0))
+  :imms ((:u 8 0 i) (:u 5 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (:= RxV (:add (fIMMEXT uiV) (:shl RxV UiV)))))
+  :sem (progn (:= RxV (:add (fIMMEXT uiV) (:shl RxV UjV)))))
 
 (defhexinsn S4_subi_asl_ri "11011110 i_3:3 x:5 -- i_2:1 j:5 i_1:3 0 i_0:1 11-"
   :class :normal :syntax "Rx32=sub(#u8,asl(Rx32,#U5))"
   :regs ((:r x 32))
-  :imms ((:u 8 0) (:U 5 0))
+  :imms ((:u 8 0 i) (:u 5 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (:= RxV (:sub (fIMMEXT uiV) (:shl RxV UiV)))))
+  :sem (progn (:= RxV (:sub (fIMMEXT uiV) (:shl RxV UjV)))))
 
 (defhexinsn S4_andi_lsr_ri "11011110 i_3:3 x:5 -- i_2:1 j:5 i_1:3 1 i_0:1 00-"
   :class :normal :syntax "Rx32=and(#u8,lsr(Rx32,#U5))"
   :regs ((:r x 32))
-  :imms ((:u 8 0) (:U 5 0))
+  :imms ((:u 8 0 i) (:u 5 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (:= RxV (:and (fIMMEXT uiV) (:shr (:cast :u32 RxV) UiV)))))
+  :sem (progn (:= RxV (:and (fIMMEXT uiV) (:shr (:cast :u32 RxV) UjV)))))
 
 (defhexinsn S4_ori_lsr_ri "11011110 i_3:3 x:5 -- i_2:1 j:5 i_1:3 1 i_0:1 01-"
   :class :normal :syntax "Rx32=or(#u8,lsr(Rx32,#U5))"
   :regs ((:r x 32))
-  :imms ((:u 8 0) (:U 5 0))
+  :imms ((:u 8 0 i) (:u 5 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (:= RxV (:or (fIMMEXT uiV) (:shr (:cast :u32 RxV) UiV)))))
+  :sem (progn (:= RxV (:or (fIMMEXT uiV) (:shr (:cast :u32 RxV) UjV)))))
 
 (defhexinsn S4_addi_lsr_ri "11011110 i_3:3 x:5 -- i_2:1 j:5 i_1:3 1 i_0:1 10-"
   :class :normal :syntax "Rx32=add(#u8,lsr(Rx32,#U5))"
   :regs ((:r x 32))
-  :imms ((:u 8 0) (:U 5 0))
+  :imms ((:u 8 0 i) (:u 5 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (:= RxV (:add (fIMMEXT uiV) (:shr (:cast :u32 RxV) UiV)))))
+  :sem (progn (:= RxV (:add (fIMMEXT uiV) (:shr (:cast :u32 RxV) UjV)))))
 
 (defhexinsn S4_subi_lsr_ri "11011110 i_3:3 x:5 -- i_2:1 j:5 i_1:3 1 i_0:1 11-"
   :class :normal :syntax "Rx32=sub(#u8,lsr(Rx32,#U5))"
   :regs ((:r x 32))
-  :imms ((:u 8 0) (:U 5 0))
+  :imms ((:u 8 0 i) (:u 5 0 j))
   :attribs (:extendable)
   :since 5
-  :sem (progn (:= RxV (:sub (fIMMEXT uiV) (:shr (:cast :u32 RxV) UiV)))))
+  :sem (progn (:= RxV (:sub (fIMMEXT uiV) (:shr (:cast :u32 RxV) UjV)))))
 
 (defhexinsn S2_valignib "110000000-- s:5 --- t:5 i:3 d:5"
   :class :normal :syntax "Rdd32=valignb(Rtt32,Rss32,#u3)"
   :regs ((:r dd 32) (:r tt 32) (:r ss 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RddV (:or (fLSHIFTR RssV (:mul uiV 8) n8_8) (fASHIFTL RttV (:mul (:sub 8 uiV) 8) n8_8)))))
@@ -16490,7 +16490,7 @@
 (defhexinsn S2_vspliceib "110000001-- s:5 --- t:5 i:3 d:5"
   :class :normal :syntax "Rdd32=vspliceb(Rss32,Rtt32,#u3)"
   :regs ((:r dd 32) (:r ss 32) (:r tt 32))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RddV (:or (fASHIFTL RttV (:mul uiV 8) n8_8) (fZXTN (:mul uiV 8) 64 RssV)))))
@@ -16535,67 +16535,67 @@
 (defhexinsn S2_insert "100011110 j_1:2 s:5 --0 i:5 j_0:3 x:5"
   :class :normal :syntax "Rx32=insert(Rs32,#u5,#U5)"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 5 0) (:U 5 0))
+  :imms ((:u 5 0 i) (:u 5 0 j))
   :attribs ()
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset UiV)
+         (:decl :s32 offset UjV)
          (:= RxV (:and RxV (:not (:shl (:sub (:shl (fCONSTLL 1) width) 1) offset))))
          (:= RxV (:or RxV (:shl (:and RsV (:sub (:shl (fCONSTLL 1) width) 1)) offset)))))
 
 (defhexinsn S2_tableidxb "1000011100 i_1:1 s:5 -- j:6 i_0:3 x:5"
   :class :normal :syntax "Rx32=tableidxb(Rs32,#u4,#S6):raw"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 4 0) (:S 6 0))
+  :imms ((:u 4 0 i) (:s 6 0 j))
   :attribs (:archv2)
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset SiV)
+         (:decl :s32 offset SjV)
          (:decl :s32 field (fEXTRACTU_BIDIR RsV width offset))
          (fINSERT_BITS RxV width 0 field)))
 
 (defhexinsn S2_tableidxh "1000011101 i_1:1 s:5 -- j:6 i_0:3 x:5"
   :class :normal :syntax "Rx32=tableidxh(Rs32,#u4,#S6):raw"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 4 0) (:S 6 0))
+  :imms ((:u 4 0 i) (:s 6 0 j))
   :attribs (:archv2)
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset (:add SiV 1))
+         (:decl :s32 offset (:add SjV 1))
          (:decl :s32 field (fEXTRACTU_BIDIR RsV width offset))
          (fINSERT_BITS RxV width 1 field)))
 
 (defhexinsn S2_tableidxw "1000011110 i_1:1 s:5 -- j:6 i_0:3 x:5"
   :class :normal :syntax "Rx32=tableidxw(Rs32,#u4,#S6):raw"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 4 0) (:S 6 0))
+  :imms ((:u 4 0 i) (:s 6 0 j))
   :attribs (:archv2)
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset (:add SiV 2))
+         (:decl :s32 offset (:add SjV 2))
          (:decl :s32 field (fEXTRACTU_BIDIR RsV width offset))
          (fINSERT_BITS RxV width 2 field)))
 
 (defhexinsn S2_tableidxd "1000011111 i_1:1 s:5 -- j:6 i_0:3 x:5"
   :class :normal :syntax "Rx32=tableidxd(Rs32,#u4,#S6):raw"
   :regs ((:r x 32) (:r s 32))
-  :imms ((:u 4 0) (:S 6 0))
+  :imms ((:u 4 0 i) (:s 6 0 j))
   :attribs (:archv2)
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset (:add SiV 3))
+         (:decl :s32 offset (:add SjV 3))
          (:decl :s32 field (fEXTRACTU_BIDIR RsV width offset))
          (fINSERT_BITS RxV width 3 field)))
 
 (defhexinsn A4_bitspliti "10001000110 s:5 --0 i:5 100 d:5"
   :class :normal :syntax "Rdd32=bitsplit(Rs32,#u5)"
   :regs ((:r dd 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (fSETWORD 1 RddV (:shr (fCAST4_4u RsV) uiV)) (fSETWORD 0 RddV (fZXTN uiV 32 RsV))))
@@ -16614,66 +16614,66 @@
 (defhexinsn S4_extract "100011011 j_1:2 s:5 --0 i:5 j_0:3 d:5"
   :class :normal :syntax "Rd32=extract(Rs32,#u5,#U5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0) (:U 5 0))
+  :imms ((:u 5 0 i) (:u 5 0 j))
   :attribs ()
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset UiV)
+         (:decl :s32 offset UjV)
          (:= RdV (fSXTN width 32 (:shr (fCAST4_4u RsV) offset)))))
 
 (defhexinsn S2_extractu "100011010 j_1:2 s:5 --0 i:5 j_0:3 d:5"
   :class :normal :syntax "Rd32=extractu(Rs32,#u5,#U5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0) (:U 5 0))
+  :imms ((:u 5 0 i) (:u 5 0 j))
   :attribs ()
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset UiV)
+         (:decl :s32 offset UjV)
          (:= RdV (fZXTN width 32 (:shr (fCAST4_4u RsV) offset)))))
 
 (defhexinsn S2_insertp "10000011 j_1:3 s:5 -- i:6 j_0:3 x:5"
   :class :normal :syntax "Rxx32=insert(Rss32,#u6,#U6)"
   :regs ((:r xx 32) (:r ss 32))
-  :imms ((:u 6 0) (:U 6 0))
+  :imms ((:u 6 0 i) (:u 6 0 j))
   :attribs ()
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset UiV)
+         (:decl :s32 offset UjV)
          (:= RxxV (:and RxxV (:not (:shl (:sub (:shl (fCONSTLL 1) width) 1) offset))))
          (:= RxxV (:or RxxV (:shl (:and RssV (:sub (:shl (fCONSTLL 1) width) 1)) offset)))))
 
 (defhexinsn S4_extractp "10001010 j_1:3 s:5 -- i:6 j_0:3 d:5"
   :class :normal :syntax "Rdd32=extract(Rss32,#u6,#U6)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 6 0) (:U 6 0))
+  :imms ((:u 6 0 i) (:u 6 0 j))
   :attribs ()
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset UiV)
+         (:decl :s32 offset UjV)
          (:= RddV (fSXTN width 64 (:shr (fCAST8_8u RssV) offset)))))
 
 (defhexinsn S2_extractup "10000001 j_1:3 s:5 -- i:6 j_0:3 d:5"
   :class :normal :syntax "Rdd32=extractu(Rss32,#u6,#U6)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 6 0) (:U 6 0))
+  :imms ((:u 6 0 i) (:u 6 0 j))
   :attribs ()
   :since 5
   :sem (progn
          (:decl :s32 width uiV)
-         (:decl :s32 offset UiV)
+         (:decl :s32 offset UjV)
          (:= RddV (fZXTN width 64 (:shr (fCAST8_8u RssV) offset)))))
 
 (defhexinsn S2_mask "100011010 j_1:2 -------1 i:5 j_0:3 d:5"
   :class :normal :syntax "Rd32=mask(#u5,#U5)"
   :regs ((:r d 32))
-  :imms ((:u 5 0) (:U 5 0))
+  :imms ((:u 5 0 i) (:u 5 0 j))
   :attribs ()
   :since 66
-  :sem (progn (:= RdV (:shl (:sub (:shl 1 uiV) 1) UiV))))
+  :sem (progn (:= RdV (:shl (:sub (:shl 1 uiV) 1) UjV))))
 
 (defhexinsn S2_insert_rp "11001000--- s:5 --- t:5 --- x:5"
   :class :normal :syntax "Rx32=insert(Rs32,Rtt32)"
@@ -16756,7 +16756,7 @@
 (defhexinsn S2_tstbit_i "10000101000 s:5 --0 i:5 ------ d:2"
   :class :normal :syntax "Pd4=tstbit(Rs32,#u5)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= PdV (f8BITSOF (:ne (:and RsV (:shl 1 uiV)) 0)))))
@@ -16764,7 +16764,7 @@
 (defhexinsn S4_ntstbit_i "10000101001 s:5 --0 i:5 ------ d:2"
   :class :normal :syntax "Pd4=!tstbit(Rs32,#u5)"
   :regs ((:p d 4) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= PdV (f8BITSOF (:eq (:and RsV (:shl 1 uiV)) 0)))))
@@ -16772,7 +16772,7 @@
 (defhexinsn S2_setbit_i "10001100110 s:5 --0 i:5 000 d:5"
   :class :normal :syntax "Rd32=setbit(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (:or RsV (:shl 1 uiV)))))
@@ -16780,7 +16780,7 @@
 (defhexinsn S2_togglebit_i "10001100110 s:5 --0 i:5 010 d:5"
   :class :normal :syntax "Rd32=togglebit(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (:xor RsV (:shl 1 uiV)))))
@@ -16788,7 +16788,7 @@
 (defhexinsn S2_clrbit_i "10001100110 s:5 --0 i:5 001 d:5"
   :class :normal :syntax "Rd32=clrbit(Rs32,#u5)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn (:= RdV (:and RsV (:not (:shl 1 uiV))))))
@@ -16836,7 +16836,7 @@
 (defhexinsn S2_asr_i_vh "10000000100 s:5 --00 i:4 000 d:5"
   :class :normal :syntax "Rdd32=vasrh(Rss32,#u4)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -16846,7 +16846,7 @@
 (defhexinsn S2_lsr_i_vh "10000000100 s:5 --00 i:4 001 d:5"
   :class :normal :syntax "Rdd32=vlsrh(Rss32,#u4)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -16856,7 +16856,7 @@
 (defhexinsn S2_asl_i_vh "10000000100 s:5 --00 i:4 010 d:5"
   :class :normal :syntax "Rdd32=vaslh(Rss32,#u4)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -16880,7 +16880,7 @@
 (defhexinsn S5_asrhub_rnd_sat "10001000011 s:5 --00 i:4 100 d:5"
   :class :normal :syntax "Rd32=vasrhub(Rss32,#u4):raw"
   :regs ((:r d 32) (:r ss 32))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs (:implicit-writes-usr)
   :since 5
   :sem (progn
@@ -16894,7 +16894,7 @@
 (defhexinsn S5_asrhub_sat "10001000011 s:5 --00 i:4 101 d:5"
   :class :normal :syntax "Rd32=vasrhub(Rss32,#u4):sat"
   :regs ((:r d 32) (:r ss 32))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs (:implicit-writes-usr)
   :since 5
   :sem (progn
@@ -16904,7 +16904,7 @@
 (defhexinsn S5_vasrhrnd "10000000001 s:5 --00 i:4 000 d:5"
   :class :normal :syntax "Rdd32=vasrh(Rss32,#u4):raw"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -16960,7 +16960,7 @@
 (defhexinsn S2_asr_i_vw "10000000010 s:5 --0 i:5 000 d:5"
   :class :normal :syntax "Rdd32=vasrw(Rss32,#u5)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -16970,7 +16970,7 @@
 (defhexinsn S2_asr_i_svw_trun "10001000110 s:5 --0 i:5 010 d:5"
   :class :normal :syntax "Rd32=vasrw(Rss32,#u5)"
   :regs ((:r d 32) (:r ss 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs (:archv2)
   :since 5
   :sem (progn
@@ -16998,7 +16998,7 @@
 (defhexinsn S2_lsr_i_vw "10000000010 s:5 --0 i:5 001 d:5"
   :class :normal :syntax "Rdd32=vlsrw(Rss32,#u5)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -17008,7 +17008,7 @@
 (defhexinsn S2_asl_i_vw "10000000010 s:5 --0 i:5 010 d:5"
   :class :normal :syntax "Rdd32=vaslw(Rss32,#u5)"
   :regs ((:r dd 32) (:r ss 32))
-  :imms ((:u 5 0))
+  :imms ((:u 5 0 i))
   :attribs ()
   :since 5
   :sem (progn
@@ -17455,7 +17455,7 @@
 (defhexinsn S4_clbaddi "10001100001 s:5 -- i:6 000 d:5"
   :class :normal :syntax "Rd32=add(clb(Rs32),#s6)"
   :regs ((:r d 32) (:r s 32))
-  :imms ((:s 6 0))
+  :imms ((:s 6 0 i))
   :attribs (:archv2)
   :since 5
   :sem (progn (:= RdV (:add (fMAX (fCL1_4 RsV) (fCL1_4 (:not RsV))) siV))))
@@ -17475,7 +17475,7 @@
 (defhexinsn S4_clbpaddi "10001000011 s:5 -- i:6 010 d:5"
   :class :normal :syntax "Rd32=add(clb(Rss32),#s6)"
   :regs ((:r d 32) (:r ss 32))
-  :imms ((:s 6 0))
+  :imms ((:s 6 0 i))
   :attribs (:archv2)
   :since 5
   :sem (progn (:= RdV (:add (fMAX (fCL1_8 RssV) (fCL1_8 (:not RssV))) siV))))
@@ -17634,7 +17634,7 @@
 (defhexinsn J2_trap0 "0101010000--------- i_1:5 --- i_0:3 --"
   :class :normal :syntax "trap0(#u8)"
   :regs ()
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs (:cof :exception-swi :implicit-reads-pc :note-nopacket :restrict-nopacket)
   :since 5
   :sem (progn (fTRAP 0 uiV)))
@@ -17642,7 +17642,7 @@
 (defhexinsn J2_trap1 "0101010010- x:5 --- i_1:5 --- i_0:3 --"
   :class :normal :syntax "trap1(Rx32,#u8)"
   :regs ((:r x 32))
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs (:cof :exception-swi :implicit-reads-pc :implicit-writes-ccr :implicit-writes-gosp :implicit-writes-ssr :note-nopacket :restrict-nopacket)
   :since 5
   :sem (progn
@@ -17663,7 +17663,7 @@
 (defhexinsn J2_trap2 "0101010011--------- i_1:5 --- i_0:3 --"
   :class :normal :syntax "trap2(#u8)"
   :regs ()
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs (:cof :exception-swi :implicit-reads-pc :note-nopacket :restrict-nopacket)
   :since 83
   :sem (progn (fTRAP 2 uiV)))
@@ -17671,7 +17671,7 @@
 (defhexinsn J2_pause "0101010001---- i_2:2 --- i_1:5 --- i_0:3 --"
   :class :normal :syntax "pause(#u8)"
   :regs ()
-  :imms ((:u 8 0))
+  :imms ((:u 8 0 i))
   :attribs (:cof :note-nopacket :restrict-nopacket)
   :since 5
   :sem (progn (fPAUSE uiV)))
@@ -18221,7 +18221,7 @@
 (defhexinsn Y2_dcfetchbo "10010100000 s:5 --000 i:11"
   :class :normal :syntax "dcfetch(Rs32+#u11:3)"
   :regs ((:r s 32))
-  :imms ((:u 11 3))
+  :imms ((:u 11 3 i))
   :attribs (:dcfetch :memlike :restrict-noslot1-store :restrict-preferslot0)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fDCFETCH EA)))
@@ -18229,7 +18229,7 @@
 (defhexinsn Y2_dcfetchbo_nt "10010100000 s:5 --10- i:11"
   :class :normal :syntax "dcfetch(Rs32+#u11:3):nt"
   :regs ((:r s 32))
-  :imms ((:u 11 3))
+  :imms ((:u 11 3 i))
   :attribs (:dcfetch :memlike :na-nt :restrict-noslot1-store :restrict-preferslot0)
   :since 79
   :sem (progn (fEA_RI RsV uiV) (fDCFETCH EA)))
@@ -18237,7 +18237,7 @@
 (defhexinsn V2_vallocframe_imm "01100000100-------001---- i:7"
   :class :normal :syntax "vallocframe(#u7:0)"
   :regs ()
-  :imms ((:u 7 0))
+  :imms ((:u 7 0 i))
   :attribs (:restrict-nopacket)
   :since 5
   :sem (progn (fVFRAMECHECK (:sub VSP (:shl uiV 11)) VSP)))
@@ -18253,7 +18253,7 @@
 (defhexinsn V2_vdeallocframe_imm "01101010100-------001---- i:7"
   :class :normal :syntax "vdeallocframe(#u7:0)"
   :regs ()
-  :imms ((:u 7 0))
+  :imms ((:u 7 0 i))
   :attribs (:restrict-nopacket)
   :since 5
   :sem (progn (:= VSP (:add VSP (:shl uiV 11)))))
@@ -18485,7 +18485,7 @@
 (defhexinsn SA1_addi "000 00 i:7 x:4"
   :class :sub-a :syntax "Rx16=add(Rx16,#s7)"
   :regs ((:r x 16))
-  :imms ((:s 7 0))
+  :imms ((:s 7 0 i))
   :attribs (:extendable :subinsn)
   :since 5
   :sem (progn (fIMMEXT siV) (:= RxV (:add RxV siV))))
@@ -18501,7 +18501,7 @@
 (defhexinsn SA1_seti "000 010 i:6 d:4"
   :class :sub-a :syntax "Rd16=#u6"
   :regs ((:r d 16))
-  :imms ((:u 6 0))
+  :imms ((:u 6 0 i))
   :attribs (:extendable :subinsn)
   :since 5
   :sem (progn (fIMMEXT uiV) (:= RdV uiV)))
@@ -18549,7 +18549,7 @@
 (defhexinsn SA1_addsp "000 011 i:6 d:4"
   :class :sub-a :syntax "Rd16=add(r29,#u6:2)"
   :regs ((:r d 16))
-  :imms ((:u 6 2))
+  :imms ((:u 6 2 i))
   :attribs (:implicit-reads-sp :subinsn)
   :since 5
   :sem (progn (:= RdV (:add (fREAD_SP) uiV))))
@@ -18637,7 +18637,7 @@
 (defhexinsn SA1_combine0i "000 111-0- i:2 00 d:3"
   :class :sub-a :syntax "Rdd8=combine(#0,#u2)"
   :regs ((:r dd 8))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:rops-2 :subinsn)
   :since 5
   :sem (progn (fSETWORD 0 RddV uiV) (fSETWORD 1 RddV 0)))
@@ -18645,7 +18645,7 @@
 (defhexinsn SA1_combine1i "000 111-0- i:2 01 d:3"
   :class :sub-a :syntax "Rdd8=combine(#1,#u2)"
   :regs ((:r dd 8))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:rops-2 :subinsn)
   :since 5
   :sem (progn (fSETWORD 0 RddV uiV) (fSETWORD 1 RddV 1)))
@@ -18653,7 +18653,7 @@
 (defhexinsn SA1_combine2i "000 111-0- i:2 10 d:3"
   :class :sub-a :syntax "Rdd8=combine(#2,#u2)"
   :regs ((:r dd 8))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:rops-2 :subinsn)
   :since 5
   :sem (progn (fSETWORD 0 RddV uiV) (fSETWORD 1 RddV 2)))
@@ -18661,7 +18661,7 @@
 (defhexinsn SA1_combine3i "000 111-0- i:2 11 d:3"
   :class :sub-a :syntax "Rdd8=combine(#3,#u2)"
   :regs ((:r dd 8))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:rops-2 :subinsn)
   :since 5
   :sem (progn (fSETWORD 0 RddV uiV) (fSETWORD 1 RddV 3)))
@@ -18669,7 +18669,7 @@
 (defhexinsn SA1_cmpeqi "000 11001 s:4 -- i:2"
   :class :sub-a :syntax "p0=cmp.eq(Rs16,#u2)"
   :regs ((:r s 16))
-  :imms ((:u 2 0))
+  :imms ((:u 2 0 i))
   :attribs (:implicit-writes-p0 :subinsn)
   :since 5
   :sem (progn (fWRITE_P0 (f8BITSOF (:eq RsV uiV)))))
@@ -18677,7 +18677,7 @@
 (defhexinsn SL1_loadri_io "001 0 i:4 s:4 d:4"
   :class :sub-l1 :syntax "Rd16=memw(Rs16+#u4:2)"
   :regs ((:r d 16) (:r s 16))
-  :imms ((:u 4 2))
+  :imms ((:u 4 2 i))
   :attribs (:load :memlike :memsize-4b :regwrsize-4b :scalar-load :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fLOAD 1 4 u EA RdV)))
@@ -18685,7 +18685,7 @@
 (defhexinsn SL1_loadrub_io "001 1 i:4 s:4 d:4"
   :class :sub-l1 :syntax "Rd16=memub(Rs16+#u4:0)"
   :regs ((:r d 16) (:r s 16))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs (:load :memlike :memsize-1b :regwrsize-1b :scalar-load :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fLOAD 1 1 u EA RdV)))
@@ -18693,7 +18693,7 @@
 (defhexinsn SL2_loadrh_io "010 00 i:3 s:4 d:4"
   :class :sub-l2 :syntax "Rd16=memh(Rs16+#u3:1)"
   :regs ((:r d 16) (:r s 16))
-  :imms ((:u 3 1))
+  :imms ((:u 3 1 i))
   :attribs (:load :memlike :memsize-2b :regwrsize-2b :scalar-load :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fLOAD 1 2 s EA RdV)))
@@ -18701,7 +18701,7 @@
 (defhexinsn SL2_loadruh_io "010 01 i:3 s:4 d:4"
   :class :sub-l2 :syntax "Rd16=memuh(Rs16+#u3:1)"
   :regs ((:r d 16) (:r s 16))
-  :imms ((:u 3 1))
+  :imms ((:u 3 1 i))
   :attribs (:load :memlike :memsize-2b :regwrsize-2b :scalar-load :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fLOAD 1 2 u EA RdV)))
@@ -18709,7 +18709,7 @@
 (defhexinsn SL2_loadrb_io "010 10 i:3 s:4 d:4"
   :class :sub-l2 :syntax "Rd16=memb(Rs16+#u3:0)"
   :regs ((:r d 16) (:r s 16))
-  :imms ((:u 3 0))
+  :imms ((:u 3 0 i))
   :attribs (:load :memlike :memsize-1b :scalar-load :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fLOAD 1 1 s EA RdV)))
@@ -18717,7 +18717,7 @@
 (defhexinsn SL2_loadri_sp "010 1110 i:5 d:4"
   :class :sub-l2 :syntax "Rd16=memw(r29+#u5:2)"
   :regs ((:r d 16))
-  :imms ((:u 5 2))
+  :imms ((:u 5 2 i))
   :attribs (:implicit-reads-sp :load :memlike :memsize-4b :regwrsize-4b :scalar-load :subinsn)
   :since 5
   :sem (progn (fEA_RI (fREAD_SP) uiV) (fLOAD 1 4 u EA RdV)))
@@ -18725,7 +18725,7 @@
 (defhexinsn SL2_loadrd_sp "010 11110 i:5 d:3"
   :class :sub-l2 :syntax "Rdd8=memd(r29+#u5:3)"
   :regs ((:r dd 8))
-  :imms ((:u 5 3))
+  :imms ((:u 5 3 i))
   :attribs (:implicit-reads-sp :load :memlike :memsize-8b :regwrsize-8b :scalar-load :subinsn)
   :since 5
   :sem (progn (fEA_RI (fREAD_SP) uiV) (fLOAD 1 8 u EA RddV)))
@@ -18896,7 +18896,7 @@
 (defhexinsn SS1_storew_io "011 0 i:4 s:4 t:4"
   :class :sub-s1 :syntax "memw(Rs16+#u4:2)=Rt16"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:u 4 2))
+  :imms ((:u 4 2 i))
   :attribs (:memlike :memsize-4b :regwrsize-4b :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fSTORE 1 4 EA RtV)))
@@ -18904,7 +18904,7 @@
 (defhexinsn SS1_storeb_io "011 1 i:4 s:4 t:4"
   :class :sub-s1 :syntax "memb(Rs16+#u4:0)=Rt16"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs (:memlike :memsize-1b :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fSTORE 1 1 EA (fGETBYTE 0 RtV))))
@@ -18912,7 +18912,7 @@
 (defhexinsn SS2_storeh_io "100 00 i:3 s:4 t:4"
   :class :sub-s2 :syntax "memh(Rs16+#u3:1)=Rt16"
   :regs ((:r s 16) (:r t 16))
-  :imms ((:u 3 1))
+  :imms ((:u 3 1 i))
   :attribs (:memlike :memsize-2b :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fSTORE 1 2 EA (fGETHALF 0 RtV))))
@@ -18920,7 +18920,7 @@
 (defhexinsn SS2_stored_sp "100 0101 i:6 t:3"
   :class :sub-s2 :syntax "memd(r29+#s6:3)=Rtt8"
   :regs ((:r tt 8))
-  :imms ((:s 6 3))
+  :imms ((:s 6 3 i))
   :attribs (:implicit-reads-sp :memlike :memsize-8b :regwrsize-8b :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI (fREAD_SP) siV) (fSTORE 1 8 EA RttV)))
@@ -18928,7 +18928,7 @@
 (defhexinsn SS2_storew_sp "100 0100 i:5 t:4"
   :class :sub-s2 :syntax "memw(r29+#u5:2)=Rt16"
   :regs ((:r t 16))
-  :imms ((:u 5 2))
+  :imms ((:u 5 2 i))
   :attribs (:implicit-reads-sp :memlike :memsize-4b :regwrsize-4b :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI (fREAD_SP) uiV) (fSTORE 1 4 EA RtV)))
@@ -18936,7 +18936,7 @@
 (defhexinsn SS2_storewi0 "100 10000 s:4 i:4"
   :class :sub-s2 :syntax "memw(Rs16+#u4:2)=#0"
   :regs ((:r s 16))
-  :imms ((:u 4 2))
+  :imms ((:u 4 2 i))
   :attribs (:memlike :memsize-4b :regwrsize-4b :rops-2 :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fSTORE 1 4 EA 0)))
@@ -18944,7 +18944,7 @@
 (defhexinsn SS2_storebi0 "100 10010 s:4 i:4"
   :class :sub-s2 :syntax "memb(Rs16+#u4:0)=#0"
   :regs ((:r s 16))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs (:memlike :memsize-1b :rops-2 :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fSTORE 1 1 EA 0)))
@@ -18952,7 +18952,7 @@
 (defhexinsn SS2_storewi1 "100 10001 s:4 i:4"
   :class :sub-s2 :syntax "memw(Rs16+#u4:2)=#1"
   :regs ((:r s 16))
-  :imms ((:u 4 2))
+  :imms ((:u 4 2 i))
   :attribs (:memlike :memsize-4b :regwrsize-4b :rops-2 :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fSTORE 1 4 EA 1)))
@@ -18960,7 +18960,7 @@
 (defhexinsn SS2_storebi1 "100 10011 s:4 i:4"
   :class :sub-s2 :syntax "memb(Rs16+#u4:0)=#1"
   :regs ((:r s 16))
-  :imms ((:u 4 0))
+  :imms ((:u 4 0 i))
   :attribs (:memlike :memsize-1b :rops-2 :scalar-store :store :subinsn)
   :since 5
   :sem (progn (fEA_RI RsV uiV) (fSTORE 1 1 EA 1)))
@@ -18968,7 +18968,7 @@
 (defhexinsn SS2_allocframe "100 1110 i:5 ----"
   :class :sub-s2 :syntax "allocframe(#u5:3)"
   :regs ()
-  :imms ((:u 5 3))
+  :imms ((:u 5 3 i))
   :attribs (:implicit-reads-sp :implicit-writes-fp :implicit-writes-sp :memlike :memsize-8b :regwrsize-8b :restrict-slot0only :scalar-store :store :subinsn)
   :since 5
   :sem (progn
@@ -18981,7 +18981,7 @@
 (defhexinsn SS2_allocframe_rb "100 1111 i:5 ----"
   :class :sub-s2 :syntax "allocframe_rb(#u5:3)"
   :regs ()
-  :imms ((:u 5 3))
+  :imms ((:u 5 3 i))
   :attribs (:implicit-reads-sp :implicit-writes-fp :implicit-writes-sp :memlike :memsize-8b :regwrsize-8b :restrict-slot0only :restrict-target :scalar-store :store :subinsn)
   :since 5
   :sem (progn

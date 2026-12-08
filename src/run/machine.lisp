@@ -37,6 +37,8 @@
 ;;;;   (machine-title-id)        the game's ID (a disc's serial, a title ID) to the
 ;;;;                             window's title being written -> T, or NIL
 ;;;;                             when the machine knows none
+;;;;   (machine-image-optional-p) T when the machine runs with no IMAGE (the
+;;;;                             q35's firmware): no IMAGE is then not refused
 ;;;;   (machine-deterministic-p) T when this run's guest threads are on the
 ;;;;                             deterministic scheduler (or the machine has
 ;;;;                             none on host threads): states are saved and
@@ -395,6 +397,7 @@
 ;;; ---- the hooks ---------------------------------------------------------------------------------
 ;;; Defined again by the machine's main.lisp: no direct calls.
 
+(declaim (notinline machine-image-optional-p))
 (declaim (notinline machine-boot machine-open machine-frames machine-clock machine-insns machine-run
                     machine-status machine-trace machine-loaded machine-summary machine-peek machine-size machine-stall-dump
                     machine-before-load machine-before-save machine-state-check machine-deterministic-p
@@ -423,6 +426,9 @@
 (defun machine-peek (address) (declare (type u32 address) (ignorable address)) 0)
 (defun machine-size () "the presenter's default width + 65536 * height" (+ 640 (* 65536 480)))
 (defun machine-title-id () "the game's ID to the window's title being written -> T, or NIL when it has none" nil)
+(defun machine-image-optional-p ()
+  "T for a machine that runs with no IMAGE (a PC's firmware boots with no disk): run-main then refuses none"
+  nil)
 
 ;; (define-machine-counters :frames F :insns I :clock C :loaded (FORM...)): the hooks most machines
 ;; define as one form each, in one place: (machine-frames) F, (machine-insns) I, (machine-clock) C,
@@ -637,7 +643,7 @@
                     (host-write-string "'"))
       (return-from run-main 2))
     (return-from run-main (explore-main *opt-explore*)))
-  (when (= *opt-image* arg-none)
+  (when (and (= *opt-image* arg-none) (not (machine-image-optional-p)))
     (option-error (host-write-string "no IMAGE given (kit [options] IMAGE)"))
     (return-from run-main 2))
   (unless (= (shared-options-check) 0)

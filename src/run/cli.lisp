@@ -30,6 +30,9 @@
 ;;;;                                            argument (a host path the machine
 ;;;;                                            reads with host-arg), arg-none
 ;;;;                                            when the option is not given
+;;;;   (:paths "--name" (v1 v2) "X Y" "what")    V1 and V2 become the indices of the
+;;;;                                            next two arguments (host paths),
+;;;;                                            arg-none when the option is not given
 ;;;;   (:arg var "X" "what")                    VAR becomes the index of the one
 ;;;;                                            argument that is not an option (a
 ;;;;                                            second one is refused)
@@ -218,6 +221,7 @@
                                 (:setting (usage-line (second o) (fourth o)
                                                       (format nil "~A [KIT_~A]" (fifth o) (third o))))
                                 (:path (usage-line (second o) (fourth o) (fifth o)))
+                                (:paths (usage-line (second o) (fourth o) (fifth o)))
                                 (:rest (usage-line (second o) (fourth o) (fifth o)))
                                 ;; "IMAGE: what it is" in a declaration: the name is the line's start already
                                 (:arg (let* ((what (fourth o)) (name (format nil "~A: " (third o)))
@@ -305,6 +309,14 @@
                                                               (second o) (fourth o))))
                                 (return -1))
                               (setq ,(third o) (+ ,i 1) ,i (+ ,i 2))))
+                           (:paths
+                            `((arg-is ,i ,(second o))
+                              (when (or (= (host-arg-byte (+ ,i 1) 0) -2) (= (host-arg-byte (+ ,i 2) 0) -2))
+                                (option-error
+                                  (host-write-string ,(format nil "~A needs two values (~A), and the command line ends before them"
+                                                              (second o) (fourth o))))
+                                (return -1))
+                              (setq ,(first (third o)) (+ ,i 1) ,(second (third o)) (+ ,i 2) ,i (+ ,i 3))))
                            ;; (:rest "--" VAR "ARGS" "what"): the arguments after it are the program's, the first
                            ;; one's index in VAR (arg-none when it gave none); the kit reads no option past it
                            (:rest

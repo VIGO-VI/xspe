@@ -4,7 +4,9 @@
 ;;;; AgcInit and AgcGetIsTrinityMode by their NIDs; RELEASE_MEM written into a command buffer and its
 ;;;; cursor moved, then a buffer with no room; a made-up shader header (relative pointers, a pixel
 ;;;; shader's program address registers) made into a shader at a code address, and one of a version
-;;;; it does not know. Each line: the call and RAX, then what it wrote.
+;;;; it does not know; a frame's command buffer submitted, and the registers it started from; the
+;;;; interpolant mapping and the index size by the NIDs a game imports them by. Each line: the call and
+;;;; RAX, then what it wrote.
 
 (in-package :sys.orbis)
 
@@ -100,6 +102,9 @@
       (put-literal (+ m #x3F0) "frame") (mem-write 8 (+ m #x3F5) 0)
       (t-call "sceAgcDcbPushMarker" hle/sceagcdcbpushmarker c2 (+ m #x3F0) 0)
       (t-call "sceAgcDcbSetIndexSize 16-bit" hle/sceagcdcbsetindexsize c2 1 0)
+      ;; the same by KytyPS5's AgcDcbSetIndexSize_0600 NID, its fourth argument's bit in bit 14
+      (let ((p (t-call "-KRzWekV120 16-bit, 1" hle/nid-fca47359e915d76d c2 1 0 1)))
+        (t-dwords p 3))
       (t-call "sceAgcDcbDrawIndex 3" hle/sceagcdcbdrawindex c2 3 #x200000 0)
       (t-call "sceAgcDcbPopMarker" hle/sceagcdcbpopmarker c2 0 0)
       (t-call "sceAgcDcbSetFlip 0, #x1234" hle/sceagcdcbsetflip c2 1 0 1 #x1234)
@@ -111,6 +116,14 @@
            " waits failed " (udec (isa.pm4:lvp-waits-failed isa.pm4:*lvp*))
            " flips " (udec sys.ps5:*gpu-flips*) " queued " (udec *dsp-q-count*)
            " label 0 " (udec (mem-read 64 +display-labels+ :le))
-           " event triggered " (udec (aref *ev-triggered* 0)))))
+           " event triggered " (udec (aref *ev-triggered* 0)))
+      ;; the registers the first submission started from: libSceAgc's defaults (the viewport transform on)
+      (say 0 "  PA_CL_VTE_CNTL " (hex (isa.pm4:pm4-reg isa.pm4:*lvp* #xA206) 8)
+           " PA_SC_MODE_CNTL_1 " (hex (isa.pm4:pm4-reg isa.pm4:*lvp* #xA293) 8)))
+    ;; the interpolant mapping by the NID a game imports (KytyPS5's AgcCreateInterpolantMapping2): no
+    ;; pixel shader, each input reads the parameter of its own number
+    (let ((regs (+ m #x600)))
+      (t-call "dbOlWdppb4o" hle/nid-75b3a559da696f8a regs 0 0)
+      (say 0 "  SPI_PS_INPUT_CNTL_0 1 31") (t-dwords regs 4) (t-dwords (+ regs (* 8 31)) 2)))
   nil)
 #-ctil (main)

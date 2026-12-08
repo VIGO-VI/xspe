@@ -92,11 +92,19 @@
 ;;; ---- draws and dispatches -----------------------------------------------------------------------
 
 ;; (buffer, index size, cache policy): VGT_INDEX_TYPE by SET_UCONFIG_REG_INDEX
-(defhle "libSceAgc" "sceAgcDcbSetIndexSize" (buf size policy)
+(defun agc-index-size (buf size policy)
+  (declare (type u64 buf size policy))
   (let ((p (agc-alloc buf 3)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 3 #x7A)) (agc-w p 1 (logior #x20000000 #x243))
       (agc-w p 2 (logior #x400 (logand size 3) (ash (logand policy 3) 6))))
+    p))
+(defhle "libSceAgc" "sceAgcDcbSetIndexSize" (buf size policy) (agc-index-size buf size policy))
+;; KytyPS5's AgcDcbSetIndexSize_0600, NID -KRzWekV120 [KYTYPS5]: the same packet, a fourth argument's bit 0
+;; in the word's bit 14 (*unverified*)
+(defhle "libSceAgc" "#-KRzWekV120" (buf size policy extra)
+  (let ((p (agc-index-size buf size policy)))
+    (unless (= p 0) (agc-w p 2 (logior (mem-read 32 (+ p 8) :le) (ash (logand extra 1) 14))))
     p))
 (defhle "libSceAgc" "sceAgcDcbSetNumInstances" (buf n)
   (let ((p (agc-alloc buf 2)))
@@ -230,7 +238,8 @@
 ;; such output, and the slots past the inputs, read parameter i. KytyPS5's AgcCreateInterpolantMapping2
 ;; sets more of the register (flat shading, 16-bit and default values): not done, *unverified* as the
 ;; driver's
-(defhle "libSceAgc" "sceAgcCreateInterpolantMapping2" (regs gs ps)
+(defun agc-interpolant-mapping (regs gs ps)
+  (declare (type u64 regs gs ps))
   (let ((nin (if (= ps 0) 0 (mem-read 32 (+ ps #x50) :le))) (pin (if (= ps 0) 0 (mem-read 64 (+ ps #x30) :le)))
         (nout (if (= gs 0) 0 (mem-read 16 (+ gs #x56) :le))) (gout (if (= gs 0) 0 (mem-read 64 (+ gs #x38) :le))))
     (dotimes (i 32)
@@ -243,3 +252,7 @@
         (mem-write 32 (+ regs (* 8 i)) (+ #x191 i) :le)
         (mem-write 32 (+ regs (* 8 i) 4) v :le)))
     0))
+(defhle "libSceAgc" "sceAgcCreateInterpolantMapping2" (regs gs ps) (agc-interpolant-mapping regs gs ps))
+;; the NID a game imports it by: KytyPS5's libAgcDriver.cpp names dbOlWdppb4o AgcCreateInterpolantMapping2
+;; [KYTYPS5]; the name above hashes to another NID, so which name is the export's is *unverified*
+(defhle "libSceAgc" "#dbOlWdppb4o" (regs gs ps) (agc-interpolant-mapping regs gs ps))

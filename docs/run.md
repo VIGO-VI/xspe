@@ -510,6 +510,7 @@ page ("Each machine's page").
 | `KIT_DXIL_DLL` |  | a build with the dx12 resolute: the `dxil.dll` that signs shaders (default: the newest under the Windows Kits' `bin`) |
 | `KIT_HSA_RUNTIME` |  | a build with the hsa resolute: ROCm's HSA runtime library (default: `libhsa-runtime64.so.1`) |
 | `KIT_AMDGPU_DEVICE` |  | a build with the amdgpu resolute: the amdgpu render node it opens (default: the first of `/dev/dri/renderD128` to `renderD191` whose driver is amdgpu); a node that does not open, or whose driver is not amdgpu, falls back to that search, and nothing says so yet |
+| `KIT_PAR_WORKERS` |  | the worker threads that run the description's independent loops ([docs/ctil.md](ctil.md#independent-loops): the software rasterizer's vertices and tiles, `XSPE_GPU=sw`); 1 runs them on the calling thread alone (default: the online CPUs, at most 32) |
 | `KIT_SHADE_DEBUG` |  | a number the machine's presenter reads for a debug view of its shaders (default 0: none) |
 | `KIT_AUDIO_OUT` |  | write the audio as raw stereo s16le (`KIT_AUDIO_FORMAT`'s samples) to this file instead of playing it, at `KIT_AUDIO_RATE` for a machine on the audio state, else at 48 kHz (default: played); with `KIT_AUDIO=oss`, played and also written, each period as the device's buffer holds it (a check: one copy) |
 | `KIT_AUDIO_RATE` |  | the audio state's output rate, 8000 to 192000 ([audio.md](audio.md); default 48000) |

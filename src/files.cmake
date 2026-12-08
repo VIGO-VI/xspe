@@ -176,6 +176,11 @@ set(XSPE_MII ${XSPE_LISP})
 set(XSPE_LISP)
 include(${CMAKE_CURRENT_LIST_DIR}/lib/fdt/files.cmake)
 set(XSPE_FDT ${XSPE_LISP})
+# XSPE_ACPI: ACPI tables and AML, parsed and generated (src/lib/acpi), which uses LIB: the machines with ACPI, the
+# tools in tools/acpi and their tests load it after XSPE_LIB
+set(XSPE_LISP)
+include(${CMAKE_CURRENT_LIST_DIR}/lib/acpi/files.cmake)
+set(XSPE_ACPI ${XSPE_LISP})
 set(XSPE_LISP ${xspe_lisp_saved})
 
 # XSPE_<AREA>: the files one area adds (tests load core + their area + its

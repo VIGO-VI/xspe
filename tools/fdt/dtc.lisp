@@ -101,7 +101,7 @@
                              ((= in-form 1) 2)
                              (t 1))))
       (if (= in-form 2)
-          (unless (fdt-dtb-parse ea *file-size*) (return-from dtc-run 1))
+          (unless (and (fdt-dtb-parse ea *file-size*) (fdt-name-props)) (return-from dtc-run 1))
           (progn (fdt-reset)
                  (unless (and (fdt-dts-push-text ea *file-size* name len) (fdt-dts-parse)) (return-from dtc-run 1))))
       (when (= have-boot 1) (setq *fdt-boot-cpu* boot))

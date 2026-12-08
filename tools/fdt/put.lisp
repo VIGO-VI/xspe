@@ -41,6 +41,32 @@
     (when (= n 0) (put-err i 0))
     n))
 
+(defun put-scan (ea len base)
+  "the number the LEN bytes at EA start with, as fdtput 1.7.1 reads one (sscanf's %d or %u: decimal, a sign
+   first; %x: hex, 0x first or not), the bytes after it not looked at ([DTC171]) -> its value modulo 2^64;
+   *NUM-BAD* 1 when no digit starts them (fdtput would store what it had)"
+  (declare (type u32 ea len) (type u8 base))
+  (setq *num-bad* 0)
+  (let ((i 0) (neg 0) (v 0) (digits 0))
+    (declare (type u32 i digits) (type u8 neg) (type u64 v))
+    (loop while (and (< i len) (let ((c (mem-read 8 (+ ea i)))) (or (= c 32) (and (>= c 9) (<= c 13))))) do
+      (setq i (+ i 1)))
+    (when (and (< i len) (or (= (mem-read 8 (+ ea i)) 45) (= (mem-read 8 (+ ea i)) 43)))
+      (when (= (mem-read 8 (+ ea i)) 45) (setq neg 1))
+      (setq i (+ i 1)))
+    (when (and (= base 16) (< (+ i 1) len) (= (mem-read 8 (+ ea i)) 48)
+               (or (= (mem-read 8 (+ ea i 1)) 120) (= (mem-read 8 (+ ea i 1)) 88)))
+      (setq i (+ i 2)))
+    (loop while (< i len) do
+      (let* ((c (mem-read 8 (+ ea i)))
+             (d (cond ((and (>= c 48) (<= c 57)) (- c 48)) ((and (>= c 97) (<= c 102)) (- c 87))
+                      ((and (>= c 65) (<= c 70)) (- c 55)) (t 99))))
+        (declare (type u8 c d))
+        (when (>= d base) (return))
+        (setq v (wrap 64 (+ (* v base) d)) digits (+ digits 1) i (+ i 1))))
+    (when (= digits 0) (setq *num-bad* 1))
+    (if (= neg 1) (wrap 64 (- 0 v)) v)))
+
 (defun put-value (first n type size)
   "the arguments FIRST to N-1 joined as a value at the heap's top -> its length; *NUM-BAD* 1 for a bad one"
   (declare (type u32 first n) (type u8 type size))
@@ -51,7 +77,7 @@
       (declare (type u32 ea len))
       (if (= type 115)
           (progn (fdt-val-bytes ea len) (fdt-val-u8 0))
-          (let ((v (if (= type 120) (text-hex ea len) (text-num ea len))))
+          (let ((v (put-scan ea len (if (= type 120) 16 10))))
             (declare (type u64 v))
             (when (= *num-bad* 1)
               (host-write-string "xfdtput: ") (say-arg i) (host-write-string " is not a number") (host-newline)

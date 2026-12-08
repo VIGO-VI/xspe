@@ -71,9 +71,11 @@ fdtput's while the tree is the same.
 
 Where they differ from the references, on purpose:
 
-- xfdtput refuses a value that is not a number for `i`, `u` or `x`;
-  fdtput 1.7.1 stores what its parse left (`/ z abc` gives a cell of
-  garbage).
+- A number is read as fdtput reads it, with sscanf: `i` and `u` decimal
+  (`0x10` is 0, `020` is 20), `x` hex, whatever follows the digits
+  ignored. But xfdtput refuses an argument with no digit at all; fdtput
+  1.7.1 stores what its last parse left (`/ z abc` gives a cell of
+  garbage, `0Xa g1` two cells of 10).
 - xfdtput `-t h` writes each value as 16 big-endian bits; fdtput 1.7.1
   writes other bytes on this host (`1 65535` gives `<0x100ff00>`).
 - An argument such as `-1` is a value for xfdtput; fdtput's getopt takes

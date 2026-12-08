@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// include.dts - /include/ of a file beside it, a /cpus whose first child gives the boot CPU (tests/lib/fdt)
+/dts-v1/;
+/include/ "include.dtsi"
+/ {
+	model = "inc";
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		cpu@100 { device_type = "cpu"; reg = <0x100>; };
+		cpu@101 { device_type = "cpu"; reg = <0x101>; };
+	};
+};
+&uart { status = "okay"; };

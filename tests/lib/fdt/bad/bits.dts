@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// bits.dts - /bits/ of a size it does not take: refused (tests/lib/fdt)
+/dts-v1/;
+/ { a = /bits/ 12 <1>; };

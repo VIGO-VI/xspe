@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// merge.dts - nodes merged by path and label, /delete-property/ and /delete-node/, revived ones, suffixes (tests/lib/fdt)
+/dts-v1/;
+/ {
+	p1 = <1>; p2 = <2>; p3 = <3>;
+	a { x = <1>; c { }; };
+	b { };
+	l1: l2: d { };
+	e@10 { reg = <0x10>; };
+};
+/ {
+	/delete-property/ p2;
+	p4 = <4>;
+	p1 = <11>;
+	/delete-node/ a;
+};
+&{/e@10} { z; };
+/ { p2 = <22>; q = <1U 2UL 3ULL 4LL 5L>; a { y = <2>; };  };
+&l2 { k = <&l1>; };

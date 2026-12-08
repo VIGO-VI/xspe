@@ -82,3 +82,5 @@ if(XSPE_NET_HOST)
 endif()
 xspe_eval_test(lib_net_ref ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/netbld.lisp ${XSPE_LIB}
     ${CMAKE_CURRENT_LIST_DIR}/netref.lisp ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
+# the flattened devicetree's own (src/lib/fdt, tools/fdt)
+include(${CMAKE_CURRENT_LIST_DIR}/fdt/tests.cmake)

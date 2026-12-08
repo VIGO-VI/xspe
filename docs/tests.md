@@ -130,6 +130,13 @@ cross-checks, with the label `oracle`:
   `-DXSPE_OPUS_VECTORS=ON` fetches into the package cache (`cmake/opus.cmake`): [RFC6716]'s text, from which
   the configure extracts the Appendix A source and the tests build `opus_compare`, and the vectors of
   [RFC8251]. Without them those tests are not added; `opus_fixq` always runs.
+* **The devicetree** (`tests/lib/fdt`, `ctest -R fdt`): the builder and the blob reader evaluated and lowered,
+  goldens of `xdtc`'s and `xfdtdump`'s output and of the sources it refuses; then, when dtc 1.7.1, fdtdump,
+  fdtget and fdtput are in `/usr/local/bin` (not BSD's `/usr/bin/dtc`), the blobs byte for byte dtc's under its
+  layout options, the answers of `xfdtget` and `xfdtput` theirs, and the trees `qemu-system-aarch64` and
+  `qemu-system-riscv64` make for `-machine virt` (`dumpdtb`) read as dtc reads them. `-DXSPE_FDT_LINUX=` a Linux
+  devicetree tree (FreeBSD's `/usr/src/sys/contrib/device-tree`) adds `fdt_linux`: every
+  `XSPE_FDT_LINUX_STEP`-th arm64, riscv and arm board through cpp, compiled by both.
 * `rec_bench` is a build target, not a test (`ninja rec_bench`): it prints the recompiler's speed against
   the interpreter's and fails when a loop recompiled ends in another state than interpreted ("DIFFER"),
   the check `rec_diff` makes on more programs; `rec_bench_differ` holds the target to that failure.

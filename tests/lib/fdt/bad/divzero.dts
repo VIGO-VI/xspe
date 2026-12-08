@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// divzero.dts - a division by zero in cells: refused (tests/lib/fdt)
+/dts-v1/;
+/ { a = <(1 / 0)>; };

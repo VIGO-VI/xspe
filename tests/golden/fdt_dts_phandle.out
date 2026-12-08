@@ -1,0 +1,66 @@
+/dts-v1/;
+
+/ {
+
+	n1 {
+		phandle = <0x01>;
+	};
+
+	n0 {
+		linux,phandle = <0x02>;
+	};
+
+	n2 {
+		b = <0x03 0x04 0x03>;
+	};
+
+	r: n3 {
+		phandle = <0x03>;
+	};
+
+	s: n4 {
+		phandle = <0x04>;
+
+		e {
+		};
+	};
+
+	x {
+	};
+};
+[exit 0]
+----
+/dts-v1/;
+// magic:		0xd00dfeed
+// totalsize:		0x10c (268)
+// off_dt_struct:	0x38
+// off_dt_strings:	0xf4
+// off_mem_rsvmap:	0x28
+// version:		17
+// last_comp_version:	16
+// boot_cpuid_phys:	0x0
+// size_dt_strings:	0x18
+// size_dt_struct:	0xbc
+
+/ {
+    n1 {
+        phandle = <0x00000001>;
+    };
+    n0 {
+        linux,phandle = <0x00000002>;
+    };
+    n2 {
+        b = <0x00000003 0x00000004 0x00000003>;
+    };
+    n3 {
+        phandle = <0x00000003>;
+    };
+    n4 {
+        phandle = <0x00000004>;
+        e {
+        };
+    };
+    x {
+    };
+};
+[exit 0]

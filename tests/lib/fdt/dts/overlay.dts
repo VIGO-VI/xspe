@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// overlay.dts - a /plugin/ overlay: fragments, __fixups__, __local_fixups__ (with -@: __symbols__) (tests/lib/fdt)
+/dts-v1/;
+/plugin/;
+&uart0 {
+	status = "okay";
+	dev: child { a = <&dev &gpio 3 &dev>; };
+};
+&{/soc/i2c@1000} {
+	x = <&gpio>;
+};
+/ { local: n { phandle-ref = <&local>; }; };

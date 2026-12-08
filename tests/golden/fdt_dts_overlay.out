@@ -1,0 +1,105 @@
+/dts-v1/;
+
+/ {
+
+	fragment@0 {
+		target = <0xffffffff>;
+
+		__overlay__ {
+			status = "okay";
+
+			dev: child {
+				a = <0x01 0xffffffff 0x03 0x01>;
+				phandle = <0x01>;
+			};
+		};
+	};
+
+	fragment@1 {
+		target-path = "/soc/i2c@1000";
+
+		__overlay__ {
+			x = <0xffffffff>;
+		};
+	};
+
+	local: n {
+		phandle-ref = <0x02>;
+		phandle = <0x02>;
+	};
+
+	__fixups__ {
+		uart0 = "/fragment@0:target:0";
+		gpio = "/fragment@0/__overlay__/child:a:4", "/fragment@1/__overlay__:x:0";
+	};
+
+	__local_fixups__ {
+
+		fragment@0 {
+
+			__overlay__ {
+
+				child {
+					a = <0x00 0x0c>;
+				};
+			};
+		};
+
+		n {
+			phandle-ref = <0x00>;
+		};
+	};
+};
+[exit 0]
+----
+/dts-v1/;
+// magic:		0xd00dfeed
+// totalsize:		0x295 (661)
+// off_dt_struct:	0x38
+// off_dt_strings:	0x258
+// off_mem_rsvmap:	0x28
+// version:		17
+// last_comp_version:	16
+// boot_cpuid_phys:	0x0
+// size_dt_strings:	0x3d
+// size_dt_struct:	0x220
+
+/ {
+    fragment@0 {
+        target = <0xffffffff>;
+        __overlay__ {
+            status = "okay";
+            child {
+                a = <0x00000001 0xffffffff 0x00000003 0x00000001>;
+                phandle = <0x00000001>;
+            };
+        };
+    };
+    fragment@1 {
+        target-path = "/soc/i2c@1000";
+        __overlay__ {
+            x = <0xffffffff>;
+        };
+    };
+    n {
+        phandle-ref = <0x00000002>;
+        phandle = <0x00000002>;
+    };
+    __fixups__ {
+        uart0 = "/fragment@0:target:0";
+        gpio = "/fragment@0/__overlay__/child:a:4", "/fragment@1/__overlay__:x:0";
+    };
+    __local_fixups__ {
+        fragment@0 {
+            __overlay__ {
+                child {
+                    a = <0x00000000 0x0000000c>;
+                };
+            };
+        };
+        n {
+            phandle-ref = <0x00000000>;
+        };
+    };
+};
+[exit 0]

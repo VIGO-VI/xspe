@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// omit.dts - /omit-if-no-ref/: kept when referenced, phandles counted before the omission (tests/lib/fdt)
+/dts-v1/;
+/ { a: n1 {}; /omit-if-no-ref/ x: n2 { r = <&b>; s = &a; k: kid { q = <&c>; }; }; b: n3 {}; c: n4 { r = <&a>; }; };

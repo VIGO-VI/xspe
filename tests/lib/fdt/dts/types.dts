@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// types.dts - values whose type -O dts and fdtdump guess: strings, cells or bytes, escapes (tests/lib/fdt)
+/dts-v1/;
+/ {
+	p1 = "abc";
+	p2 = "a", "";
+	p3 = "", "a";
+	p4 = "";
+	p5 = [61 62 63 00 00];
+	p6 = [0a 00];
+	p7 = [61 0a 00];
+	p8 = [61 7f 00];
+	p9 = [61 80 00];
+	pa = [61 62 63];
+	pb = [00 00 00 00];
+	pc = [41 42 43 00 44 00];
+	pd = [61 00 00 62 00];
+	pe = [61 09 0d 0b 0c 07 08 1b 00];
+	pf = [61 22 27 3f 5c 00];
+	pg = "\x01";
+	ph = [61 00 62 00 63 00 64 00];
+	pi = [01 02 03 04 05 06 07 08];
+	pj = "\a\b\f\v\r";
+	n1 { a = <1>; phandle = <5>; };
+	n2 { b = <&r>; };
+	r: n3 { };
+};

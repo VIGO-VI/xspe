@@ -1,0 +1,79 @@
+/dts-v1/;
+
+/memreserve/	0x0000000010000000 0x0000000000004000;
+/ {
+	compatible = "acme,board", "acme,soc";
+	#address-cells = <0x02>;
+	#size-cells = <0x01>;
+	model = "x";
+	b = [01 02 03];
+	e;
+	w = [00 01 00 02 00 03];
+	q = <0x01 0x23456789>;
+	mixed = [00 00 00 01 73 00];
+	str = "a\tb\"c\\";
+
+	soc {
+
+		intc: interrupt-controller@40000 {
+			reg = <0x00 0x40000 0x1000>;
+			phandle2 = "x";
+			phandle = <0x01>;
+		};
+
+		uart@1000 {
+			interrupt-parent = <0x01>;
+			handle = <0x02>;
+			path = "/soc/interrupt-controller@40000";
+			linux,phandle = <0x05>;
+		};
+
+		other {
+			phandle = <0x02>;
+		};
+	};
+};
+[exit 0]
+----
+/dts-v1/;
+// magic:		0xd00dfeed
+// totalsize:		0x281 (641)
+// off_dt_struct:	0x48
+// off_dt_strings:	0x20c
+// off_mem_rsvmap:	0x28
+// version:		17
+// last_comp_version:	16
+// boot_cpuid_phys:	0x0
+// size_dt_strings:	0x75
+// size_dt_struct:	0x1c4
+
+/memreserve/ 0x10000000 0x4000;
+/ {
+    compatible = "acme,board", "acme,soc";
+    #address-cells = <0x00000002>;
+    #size-cells = <0x00000001>;
+    model = "x";
+    b = [01 02 03];
+    e;
+    w = [00 01 00 02 00 03];
+    q = <0x00000001 0x23456789>;
+    mixed = [00 00 00 01 73 00];
+    str = [61 09 62 22 63 5c 00];
+    soc {
+        interrupt-controller@40000 {
+            reg = <0x00000000 0x00040000 0x00001000>;
+            phandle2 = "x";
+            phandle = <0x00000001>;
+        };
+        uart@1000 {
+            interrupt-parent = <0x00000001>;
+            handle = <0x00000002>;
+            path = "/soc/interrupt-controller@40000";
+            linux,phandle = <0x00000005>;
+        };
+        other {
+            phandle = <0x00000002>;
+        };
+    };
+};
+[exit 0]

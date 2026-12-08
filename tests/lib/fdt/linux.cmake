@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Linux's devicetree sources (tests/lib/fdt/tests.cmake, fdt_linux): every STEP-th .dts of TREE/src's arm64,
+# riscv and arm boards, through cpp (as Linux's build does), compiled by dtc and by xdtc: the blobs byte for byte
+# the same, and xdtc's source of dtc's blob dtc's. A source dtc or cpp refuses is passed over and counted.
+# cmake -DXDTC=... -DDTC=... -DTREE=<dir> -DSTEP=<n> -DOUT=<dir> -P linux.cmake
+find_program(CPP cpp REQUIRED)
+file(MAKE_DIRECTORY ${OUT})
+set(ok 0)
+set(skipped 0)
+set(bad "")
+foreach(arch arm64 riscv arm)
+    file(GLOB_RECURSE files ${TREE}/src/${arch}/*.dts)
+    list(SORT files)
+    set(k 0)
+    foreach(f IN LISTS files)
+        math(EXPR k "${k} + 1")
+        math(EXPR m "${k} % ${STEP}")
+        if(NOT m EQUAL 0)
+            continue()
+        endif()
+        get_filename_component(dir ${f} DIRECTORY)
+        execute_process(COMMAND ${CPP} -P -nostdinc -I ${TREE}/include -I ${dir} -I ${TREE}/src/${arch} -I ${TREE}/src
+                -undef -D__DTS__ -x assembler-with-cpp ${f}
+            OUTPUT_FILE ${OUT}/in.dts ERROR_QUIET RESULT_VARIABLE r)
+        if(NOT r EQUAL 0)
+            math(EXPR skipped "${skipped} + 1")
+            continue()
+        endif()
+        execute_process(COMMAND ${DTC} -q -I dts -O dtb -o ${OUT}/r.dtb ${OUT}/in.dts OUTPUT_QUIET ERROR_QUIET
+            RESULT_VARIABLE r)
+        if(NOT r EQUAL 0)
+            math(EXPR skipped "${skipped} + 1")
+            continue()
+        endif()
+        execute_process(COMMAND ${XDTC} -q -I dts -O dtb -o ${OUT}/x.dtb ${OUT}/in.dts ERROR_VARIABLE err
+            RESULT_VARIABLE r1)
+        execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/x.dtb ${OUT}/r.dtb RESULT_VARIABLE r2)
+        execute_process(COMMAND ${XDTC} -I dtb -O dts -o ${OUT}/x.dts ${OUT}/r.dtb RESULT_VARIABLE r3)
+        execute_process(COMMAND ${DTC} -q -I dtb -O dts -o ${OUT}/r.dts ${OUT}/r.dtb RESULT_VARIABLE r4)
+        execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/x.dts ${OUT}/r.dts RESULT_VARIABLE r5)
+        if(r1 EQUAL 0 AND r2 EQUAL 0 AND r3 EQUAL 0 AND r5 EQUAL 0)
+            math(EXPR ok "${ok} + 1")
+        else()
+            string(APPEND bad "${f}: ${err}\n")
+        endif()
+    endforeach()
+endforeach()
+message(STATUS "fdt_linux: ${ok} the same, ${skipped} passed over")
+if(bad)
+    message(FATAL_ERROR "fdt_linux: these differ from dtc's:\n${bad}")
+endif()

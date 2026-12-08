@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// expr.dts - dtc's C operators in cells, /bits/ 8, 16 and 64, truncation (tests/lib/fdt)
+/dts-v1/;
+/ { a = <(1 + 2 * 3) (10 / 3) (-1) (1 << 4) (7 % 3) (!0) (~0) (1 ? 2 : 3) (3 > 2) (0x10 >> 2) ((1 && 0) || 1) (5 - 7) (6 & 3) (6 | 1) (6 ^ 3) (2 >= 2) (2 <= 1) (2 == 2) (2 != 2) 'a' '\n' 010>;
+  b = /bits/ 8 <0xff (-1) 'x'>;
+  c = /bits/ 64 <(-1) (1 << 40)>;
+  d = <0xffffffff>; 
+  e = /bits/ 16 <(0x12345)>;
+};

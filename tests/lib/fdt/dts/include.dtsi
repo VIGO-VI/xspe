@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// include.dtsi - the file include.dts includes (tests/lib/fdt)
+/ {
+	#address-cells = <1>;
+	#size-cells = <1>;
+	bytes = [dc 2f a1b2 00];
+	uart: serial@1000 { compatible = "ns16550a"; reg = <0x1000 0x100>; status = "disabled"; };
+};

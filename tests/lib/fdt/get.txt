@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# get.txt - xfdtget's arguments after the blob of dts/base.dts, each line held to fdtget's (tests/lib/fdt)
+/ compatible
+/ model
+/soc/uart@1000 linux,phandle
+-t x /soc/interrupt-controller@40000 reg
+-t bx / b
+-t s / str
+-p /soc/uart@1000
+-l /soc
+-l /
+-p /
+/ w
+/ nothere
+-d dflt / nothere
+/soc/uart path
+-t hx / w
+-t u / q
+-t i / q
+-t hhx / q
+-t r / b
+-t lx / q
+/soc/interrupt-controller@40000 reg
+/soc/uart@1000 interrupt-parent / model
+-t x /soc/uart@1000 interrupt-parent / model
+-t x / mixed
+-t i / w
+-t hx / b
+-t hu / mixed
+-t s / b
+-t x / e
+-t s / e
+/ e
+-t u / b
+/soc/oth phandle
+/nonode p

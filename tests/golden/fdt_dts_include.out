@@ -1,0 +1,67 @@
+/dts-v1/;
+
+/ {
+	#address-cells = <0x01>;
+	#size-cells = <0x01>;
+	bytes = [dc 2f a1 b2 00];
+	model = "inc";
+
+	uart: serial@1000 {
+		compatible = "ns16550a";
+		reg = <0x1000 0x100>;
+		status = "okay";
+	};
+
+	cpus {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+
+		cpu@100 {
+			device_type = "cpu";
+			reg = <0x100>;
+		};
+
+		cpu@101 {
+			device_type = "cpu";
+			reg = <0x101>;
+		};
+	};
+};
+[exit 0]
+----
+/dts-v1/;
+// magic:		0xd00dfeed
+// totalsize:		0x1b9 (441)
+// off_dt_struct:	0x38
+// off_dt_strings:	0x170
+// off_mem_rsvmap:	0x28
+// version:		17
+// last_comp_version:	16
+// boot_cpuid_phys:	0x100
+// size_dt_strings:	0x49
+// size_dt_struct:	0x138
+
+/ {
+    #address-cells = <0x00000001>;
+    #size-cells = <0x00000001>;
+    bytes = [dc 2f a1 b2 00];
+    model = "inc";
+    serial@1000 {
+        compatible = "ns16550a";
+        reg = <0x00001000 0x00000100>;
+        status = "okay";
+    };
+    cpus {
+        #address-cells = <0x00000001>;
+        #size-cells = <0x00000000>;
+        cpu@100 {
+            device_type = "cpu";
+            reg = <0x00000100>;
+        };
+        cpu@101 {
+            device_type = "cpu";
+            reg = <0x00000101>;
+        };
+    };
+};
+[exit 0]

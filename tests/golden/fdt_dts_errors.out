@@ -1,0 +1,39 @@
+== badbyte.dts
+<src>/tests/lib/fdt/bad/badbyte.dts:<line>:10: error: a byte of [ ] is two hex digits
+[exit 1]
+== bits.dts
+<src>/tests/lib/fdt/bad/bits.dts:<line>:18: error: /bits/ is 8, 16, 32 or 64, not 12
+[exit 1]
+== delmiss.dts
+<src>/tests/lib/fdt/bad/delmiss.dts:<line>:22: error: /delete-node/: no node "nosuch"
+[exit 1]
+== divzero.dts
+<src>/tests/lib/fdt/bad/divzero.dts:<line>:16: error: division by zero
+[exit 1]
+== duplab.dts
+fdt: the label l is on two nodes: /a and /b
+[exit 1]
+== dupnode.dts
+<src>/tests/lib/fdt/bad/dupnode.dts:<line>:15: error: the node "a" is twice in one body
+[exit 1]
+== hashinc.dts
+<src>/tests/lib/fdt/bad/hashinc.dts:<line>:1: error: #include is the C preprocessor's: run cpp -nostdinc -undef -x assembler-with-cpp on the source first (/include/ "file" is the source's own)
+[exit 1]
+== noinc.dts
+<src>/tests/lib/fdt/bad/noinc.dts:<line>:27: error: cannot read the included file "not-there.dtsi"
+[exit 1]
+== nolabel.dts
+<src>/tests/lib/fdt/bad/nolabel.dts:<line>:17: error: reference to the label nosuch, which no node has
+[exit 1]
+== nosemi.dts
+<src>/tests/lib/fdt/bad/nosemi.dts:<line>:14: error: expected a value, found "b"
+[exit 1]
+== nover.dts
+<src>/tests/lib/fdt/bad/nover.dts:<line>:1: error: the source does not start with /dts-v1/; (version 0 sources are not taken)
+[exit 1]
+== propaft.dts
+<src>/tests/lib/fdt/bad/propaft.dts:<line>:14: error: properties must precede subnodes
+[exit 1]
+== unterm.dts
+<src>/tests/lib/fdt/bad/unterm.dts:<line>:15: error: a string is not closed on its line
+[exit 1]

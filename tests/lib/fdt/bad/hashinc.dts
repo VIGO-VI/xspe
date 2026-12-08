@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// hashinc.dts - cpp's #include, which a source must go through cpp for: refused (tests/lib/fdt)
+/dts-v1/;
+#include "x.h"
+/ { };

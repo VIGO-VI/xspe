@@ -1,0 +1,44 @@
+blob of 120 bytes, structure block at 0x38
+as written: taken: 2 nodes, 2 properties
+a's 16 bytes as four FDT_NOP: taken: 2 nodes, 1 properties
+its first 16 bytes only: fdt: malformed blob at offset 0x0: the blob is 16 bytes, shorter than a header
+refused, error -1
+magic d00dfeee: fdt: malformed blob at offset 0x0: magic 0xD00DFEEE, not 0xD00DFEED
+refused, error -1
+totalsize past the bytes given: fdt: malformed blob at offset 0x4: totalsize 124 is outside 40 to the 120 bytes given
+refused, error -1
+totalsize 20: fdt: malformed blob at offset 0x4: totalsize 20 is outside 40 to the 120 bytes given
+refused, error -1
+version 15, last_comp_version 15: fdt: blob version 15 (last compatible 15): this reader takes version 16 and later versions compatible with 17
+refused, error -8
+last_comp_version 18: fdt: blob version 17 (last compatible 18): this reader takes version 16 and later versions compatible with 17
+refused, error -8
+version 16: size_dt_struct not read: taken: 2 nodes, 2 properties
+off_dt_struct + 2: fdt: malformed blob at offset 0x8: off_dt_struct 0x3A is not a 4-byte aligned offset in the blob
+refused, error -1
+size_dt_struct 0x10000: fdt: malformed blob at offset 0x24: the structure block (0x38 + 0x10000) ends past totalsize 0x78
+refused, error -1
+off_dt_strings past the end: fdt: malformed blob at offset 0xC: the strings block (0x80 + 0x4) ends past totalsize 0x78
+refused, error -1
+off_mem_rsvmap 0x2c: fdt: malformed blob at offset 0x10: off_mem_rsvmap 0x2C is not an 8-byte aligned offset after the header with room for an entry
+refused, error -1
+a reservation with no terminator: fdt: malformed blob at offset 0x78: the memory reservation block has no terminating entry
+refused, error -1
+the root named r: fdt: malformed blob at offset 0x38: the root node's name is not empty
+refused, error -1
+c named c/: fdt: malformed blob at offset 0x50: a node's name holds a /
+refused, error -1
+a's name offset 0xffff: fdt: malformed blob at offset 0x40: nameoff 0xFFFF is outside the strings block (0x4 bytes)
+refused, error -1
+b's length 0x1000: fdt: malformed blob at offset 0x58: a property's value (4096 bytes) runs past the structure block
+refused, error -1
+token 7 for c's FDT_END_NODE: fdt: malformed blob at offset 0x68: unknown token 0x00000007
+refused, error -1
+FDT_END before the root ends: fdt: malformed blob at offset 0x6C: FDT_END inside a node, or before the root
+refused, error -1
+an FDT_END_NODE too many: fdt: malformed blob at offset 0x70: FDT_END_NODE outside every node
+refused, error -1
+FDT_NOP for FDT_END: fdt: malformed blob at offset 0x74: the structure block ends with no FDT_END token
+refused, error -1
+a again in the root, for c's FDT_BEGIN_NODE: fdt: malformed blob at offset 0x50: the property "a" is twice in its node
+refused, error -1

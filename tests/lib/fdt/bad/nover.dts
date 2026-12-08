@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// nover.dts - no /dts-v1/ first: refused (tests/lib/fdt)
+/ { a = <1>; };

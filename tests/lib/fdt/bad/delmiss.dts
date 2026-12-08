@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// delmiss.dts - /delete-node/ of a label no node has: refused (tests/lib/fdt)
+/dts-v1/;
+/ { };
+/delete-node/ &nosuch;

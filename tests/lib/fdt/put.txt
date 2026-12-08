@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# put.txt - xfdtput's arguments after a copy of the blob of dts/base.dts, each line held to fdtput's: messages,
+# status and the tree after (tests/lib/fdt)
+/ newp 1 2 3
+/ model 5
+-t s / model hello world
+-t x /soc/uart@1000 newp 10 ff
+-t bx / b 1 2 3 4
+-c /soc/newnode
+-c /soc/newnode /soc/other2
+-c /soc/other
+-c /a/b
+-c -p /a/b/c
+-p /x/y p 7
+-r /soc/other
+-r /soc/nonode
+-d /soc/uart@1000 path handle
+-d / nothere
+-d /soc/uart@1000 path nothere
+/no/de p 1
+/ q 0x10 020 9
+-t u / q 7 12x 0x5
+-t x / q 0x1f ff 0Xa
+-t hhx / q 1 2 0x103

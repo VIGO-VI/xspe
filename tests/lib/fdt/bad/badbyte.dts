@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// badbyte.dts - a byte of one digit: refused (tests/lib/fdt)
+/dts-v1/;
+/ { a = [1 2]; };

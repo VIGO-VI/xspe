@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// base.dts - the forms of a value, labels, references in cells and as paths, /memreserve/ (tests/lib/fdt)
+/dts-v1/;
+/memreserve/ 0x10000000 0x4000;
+/ {
+	compatible = "acme,board", "acme,soc";
+	#address-cells = <2>;
+	#size-cells = <1>;
+	model = "x";
+	b = [01 02 03];
+	e;
+	w = /bits/ 16 <1 2 3>;
+	q = /bits/ 64 <0x123456789>;
+	mixed = <1>, "s";
+	str = "a\tb\"c\\";
+	soc {
+		intc: interrupt-controller@40000 {
+			reg = <0 0x40000 0x1000>;
+			phandle2 = "x";
+		};
+		uart@1000 {
+			interrupt-parent = <&intc>;
+			handle = <&{/soc/other}>;
+			path = &intc;
+			linux,phandle = <5>;
+		};
+		other { };
+	};
+};

@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// unterm.dts - a string with no closing quote: refused (tests/lib/fdt)
+/dts-v1/;
+/ { a = "open;
+};

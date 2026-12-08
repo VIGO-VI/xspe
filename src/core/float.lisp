@@ -132,7 +132,9 @@
     '((:f16 5 10) (:bf16 8 7) (:f32 8 23) (:f64 11 52)
       (:ext68k 15 63) (:ext68k/24 15 63) (:ext68k/53 15 63) (:ext68k/sgl 15 63)
       (:ext68k/p53 15 63) (:ext80 15 63) (:ext80/p24 15 63) (:ext80/p53 15 63) (:ext144 15 127)
-      (:f11 5 6) (:f10 5 5))
+      (:f11 5 6) (:f10 5 5)
+      (:ext82 17 63) (:ext82/p24 17 63) (:ext82/p53 17 63) (:ext82/s 17 63) (:ext82/d 17 63)
+      (:ext82/x 17 63) (:ext82/x24 17 63) (:ext82/x53 17 63) (:e15m23 15 23) (:e15m52 15 52))
     "each format keyword with its exponent and fraction widths (the fraction
      without a stored integer bit). :f11 and :f10 are the magnitudes of the
      unsigned small floats of the texel formats (B10G11R11_UFLOAT's fields,
@@ -142,7 +144,11 @@
     '((:ext68k :explicit t) (:ext68k/24 :explicit t :round :f32) (:ext68k/53 :explicit t :round :f64)
       (:ext68k/sgl :explicit t :precision 24) (:ext68k/p53 :explicit t :precision 53)
       (:ext80 :explicit :ieee) (:ext80/p24 :explicit :ieee :precision 24)
-      (:ext80/p53 :explicit :ieee :precision 53) (:ext144 :explicit :ieee))
+      (:ext80/p53 :explicit :ieee :precision 53) (:ext144 :explicit :ieee)
+      (:ext82 :explicit :ieee) (:ext82/p24 :explicit :ieee :precision 24)
+      (:ext82/p53 :explicit :ieee :precision 53) (:ext82/s :explicit :ieee :round :f32)
+      (:ext82/d :explicit :ieee :round :f64) (:ext82/x :explicit :ieee :round :ext80)
+      (:ext82/x24 :explicit :ieee :round :e15m23) (:ext82/x53 :explicit :ieee :round :e15m52))
     "the rules of the formats that are not interchange formats: :explicit,
      the integer bit is stored, with the 680x0's rules (t) or with IEEE's
      exponents, the x87's (:ieee); :round, the
@@ -735,11 +741,11 @@
   ieee-round sign exp sig)
 
 (defmacro ffma (fmt rm a b c)
-  "A * B + C with one rounding (fusedMultiplyAdd); a format of more than 60
-   bits of precision has none (its exact product is wider than the sum keeps)"
-  (when (> (second (float-format fmt)) 59)
-    (error "ffma of ~S is not described: the exact product needs 2p bits" fmt))
-  `(,(ieee-ref (float-wide-p fmt) 'ieee-fma) ,(float-desc fmt) ,(rounding-form rm) ,a ,b ,c 0))
+  "A * B + C with one rounding (fusedMultiplyAdd). A format of more than 60
+   bits of precision (:ext80, :ext82) takes the wide twin: its exact product
+   is wider than the narrow family's sum keeps"
+  `(,(ieee-ref (or (float-wide-p fmt) (> (second (float-format fmt)) 59)) 'ieee-fma) ,(float-desc fmt)
+    ,(rounding-form rm) ,a ,b ,c 0))
 
 (defmacro fcvt (to-fmt from-fmt rm a)
   "A, a FROM-FMT value, converted to TO-FMT in RM"

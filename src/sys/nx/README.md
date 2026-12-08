@@ -102,8 +102,10 @@ a57 model, beside the BPMP, an instruction of each running core for each
 of the BPMP's, on the same bus (the GIC-400, src/dev/gic, with their
 timers on its PPIs; the flow controller, SB, SysCtr0 as their counter).
 Exosphère's loader stub asks for a warm reset (RMR_EL3) and starts again;
-the secure monitor says `OHAYO` on UART A (said as `nx uart:` lines: the
-UARTs transmit at once, never receive), makes the SE's secure reference
+the secure monitor says `OHAYO` on UART A (said as `nx uart:` lines: UART
+A, B, C and E are consoles with nothing on their far end; UART-D, at
+interrupt 90, has the Bluetooth controller, a BCM4356A3 of src/dev/bt,
+behind it, held in reset while PH4 is low), makes the SE's secure reference
 key, checks its sticky bits, releases cores 1 to 3 and enters Horizon's
 kernel at EL1; it starts the system modules at EL0 (SVCs from EL0 are
 seen; `--log 2` says each SVC, SMC, IPC request and abort from EL0, and

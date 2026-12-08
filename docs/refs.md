@@ -1489,7 +1489,18 @@ they belong to.
   and "Error codes" as of 2026-12-03, "Rtld" as of 2026-12-06, and "NRR"
   (the header and the certification's layout) and "RO services" (the
   commands of ldr:ro and ro:1, the NRR kind that each takes) as of
-  2026-12-07 (a wiki: no revision is pinned, the
+  2026-12-07, and for src/dev/bt and src/sys/nx/soc (raw wiki text, read
+  2026-12-08): "Bus services" (SHA-256 4d86a57d68a50bff849635341c522a66d0dcb413939fb8a2e5c694177b182814:
+  UART port 1 is UART-D for Bluetooth, the IPortSession commands, the
+  pads BtRst PH4, ApWakeBt PH3, BtWakeAp PH5), "Bluetooth Driver
+  services" (SHA-256 face45ed06457380ea72cac19a51ea7b400a1e73493ec034262ac3f2d25d3533:
+  a console's hcitool output, HCI and LMP version 8, subversion 2409h,
+  manufacturer 15, the features of pages 0-2; the BCM4356A3 patch names;
+  the vendor commands used at run time), "Hardware" (SHA-256
+  e74db92428b409efc67dac284e10f9e574a4c82bbf7399098a3c46fed715a6cc: the
+  BCM4356XKUBG) and "BTM services" (SHA-256
+  044b003dd72a72b9debbab0605f49c762469957a428a8ce74ed8a351ac11dc82)
+  (a wiki: no revision is pinned, the
   facts are checked against [SCARLETNX]'s loader.c, hos.svc, ipc.c and
   result_codes.inc). The executable formats of src/sys/horizon/loader, the
   SVC numbers, the message format and the results of src/sys/horizon/ipc.
@@ -1533,7 +1544,14 @@ they belong to.
   modes, packing, byte and bit order, PIO transfers and interrupts, 37.3
   its registers and reset values; src/dev/tegra/spi.lisp), SPI1-4's
   windows (2.1, Table 1, "SPI 2B-1" to "SPI 2B-4") and interrupts 59, 82,
-  83, 93 (3.2, Tables 8 and 9).
+  83, 93 (3.2, Tables 8 and 9). The UART (chapter 36: 36.1 its FIFOs,
+  the RTS/CTS flow control and the modem lines, 36.2.21 and 36.3 its
+  registers, reset values, IIR codes and priorities (Table 232), the
+  RX and TX triggers, the RX timeout and EORD; src/dev/tegra/uart.lisp),
+  UART-A to E's windows (2.1) and the interrupts of A to D, 36, 37, 46,
+  90 (3.2); E has none listed. The FIFO is "36 deep" in 36.1's feature
+  list and 32 deep by RX_FIFO_TRIG's range: the model takes 32
+  *(unverified which is right)*.
 - **[NXDMESG]** fluxcoil wiki. *software:dmesg:aarch64_nintendo_switch*, a
   Nintendo Switch's Linux boot log,
   https://fluxcoil.net/wiki/software/dmesg/aarch64_nintendo_switch (read
@@ -3639,7 +3657,13 @@ code is never translated or copied. Cite the file and the commit.
   uart/uart_api.cpp and uart_registers.hpp (the LSR bits the log waits
   on), include/exosphere/pkg1/pkg1_error_types.hpp (the error codes).
   Used by src/dev/tegra (se.lisp), src/sys/nx/soc (the UARTs) and
-  src/sys/nx/ccplex. For
+  src/sys/nx/ccplex. For the UART and Bluetooth, the same commit read
+  2026-12-08: libraries/libexosphere/source/uart/uart_registers.hpp (MIE
+  at 28h, VENDOR_STATUS at 2Ch, its TX_IDLE bit 0 and RX_IDLE bit 1),
+  libraries/libstratosphere/source/gpio/driver/board/nintendo/nx/impl:
+  gpio_internal_pad_map_combination.inc (BtRst Port_H_4, ApWakeBt H_3,
+  BtWakeAp H_5) and gpio_initial_config_icosa.inc (BtRst an output, low).
+  Used by src/dev/tegra/uart.lisp and src/sys/nx/soc. For
   tools/emummc, the same commit read 2026-12-04:
   fusee/program/source/fusee_emummc.cpp (a partition emuMMC: BOOT0's 4 MiB
   at the sector, the user area 8 MiB after it to the card's end; the GPT
@@ -3824,7 +3848,8 @@ code is never translated or copied. Cite the file and the commit.
   (GPL-2.0), as installed in /usr/src of the build machine. Read for
   facts only: the T210's shared interrupt numbers (SDMMC1-4 SPI 14, 15,
   19, 31; the DC 73; the GPIO banks 32-35, 55, 87, 89, 125; I2C1-6 38,
-  84, 92, 120, 53, 63; the DFLL at 7011_0000h). Used by src/sys/nx/soc.
+  84, 92, 120, 53, 63; the DFLL at 7011_0000h; UART-A to D 36, 37, 46,
+  90, read 2026-12-08). Used by src/sys/nx/soc.
 
 - **[LINUXHOST1X]** The Linux kernel, tag v6.12 (GPL-2.0), read
   2026-12-06 for facts only: drivers/gpu/host1x/hw/hw_host1x05_uclass.h
@@ -3860,6 +3885,50 @@ code is never translated or copied. Cite the file and the commit.
   tegra_spi_fill_tx_fifo_from_client_txbuf); INTR_MASK's bits cleared to
   enable the interrupts (tegra_spi_setup); RDY written back to clear it.
   Used by src/dev/tegra/spi.lisp.
+
+- **[LINUXSERTEGRA]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/tty/serial/serial-tegra.c (SHA-256
+  6125dc3a3a68b7586cbe88fad4f5d2ac1c99cb0d971f64e3087ffe0efbbe23a7),
+  read 2026-12-08 for facts only: TEGRA_UART_FIFO_SIZE 32, the ISR's
+  decoding of IIR (the RX timeout and EORD with the RX data), the IER
+  bits it sets for DMA and PIO receive, RX_FIFO_CFG. Used by
+  src/dev/tegra/uart.lisp.
+
+- **[LINUXBTBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/bluetooth/btbcm.c (SHA-256
+  1f0dd857d78e68277576f066689c208f72e0ae4dee8e6d3eb89d2b7ecebb755a) and
+  btbcm.h (SHA-256
+  43ab94feac41161ff6adca55002b5494117da72b968a41c972144d92b51d574e), read
+  2026-12-08 for facts only: the vendor commands Write BD_ADDR (FC01h),
+  the PCM settings (FC1Ch, FC1Dh), Download Minidriver (FC2Eh), the patch
+  download as Write RAM (FC4Ch) records then Launch RAM (FC4Eh), the
+  return lengths btbcm checks, and the subversion table (2230Fh is the
+  BCM4356A2; the Switch's 2409h is not in it). Used by src/dev/bt.
+
+- **[LINUXHCIBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/bluetooth/hci_bcm.c (SHA-256
+  dade33a665826c1002d7604b1683978a87886f364fbe220ea13418b6ab404183), read
+  2026-12-08 for facts only: Update UART Baud Rate (FC18h: two zero
+  bytes, then the rate, 32 bits), the sleep mode (FC27h) and FC45h. Used
+  by src/dev/bt (bcm.lisp).
+
+- **[LINUXHCIH]** The Linux kernel, tag v6.12 (GPL-2.0),
+  include/net/bluetooth/hci.h (SHA-256
+  a81264acec08d0beafef1f3675a990af4f8f2455d586a45fb5e2e2b619160115), read
+  2026-12-08 for facts only: the opcodes' and events' numbers, as a
+  cross-check of [BTCORE54]. Used by src/dev/bt.
+
+- **[BTCORE54]** Bluetooth SIG. *Bluetooth Core Specification*, version
+  5.4 (2023-01-31), PDF, SHA-256
+  e1d3387a37f5ed580126642e7ca9c138f515a71bd94991928168ad888430a360, read
+  2026-12-08. Vol 4 Part A (UART transport: 2 the packet indicators, 3
+  RS232 and the null-modem RTS/CTS, 4 error recovery by HCI_Reset); Part
+  E 4.5 (an unknown command answered with 01h), 6.27 (the
+  Supported_Commands bits), 7.1-7.8 (the commands, their parameters,
+  return values and defaults: page timeout 2000h, connection accept
+  timeout 1F40h, the scan activities, the default event mask
+  00001FFFFFFFFFFFh), 7.7 (the events: Inquiry Complete, Command
+  Complete, Command Status, Hardware Error). Used by src/dev/bt (hci.lisp).
 
 - **[LINUXLSM6DSX]** The Linux kernel, tag v6.12 (GPL-2.0),
   drivers/iio/imu/st_lsm6dsx/st_lsm6dsx_core.c (SHA-256

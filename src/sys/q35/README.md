@@ -1,48 +1,138 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# src/sys/q35: Generic Q35 machine (a skeleton)
+# src/sys/q35: Generic Q35 machine
 
-**Future planning work.** Nothing of this machine is written yet. This README says what the
-machine is, what xspe already has for it and where work can start. A build with
-`-DXSPE_MACHINE=q35` stops at configure time (`machine.cmake`) and names what is missing.
+A PC as QEMU's `q35` machine type models it ([QEMU-Q35], QEMU 11.1.2): the Intel Q35 MCH and
+the ICH9 south bridge, one IA-32 CPU (`src/isa/i386` with its system level, the `i386-sys`
+switch), and a firmware image the user gives (SeaBIOS by default, OVMF later). It is a full
+system: the only mode is `lle`. QEMU is a reference to run and compare with; no QEMU code is
+copied.
 
-The facts below are from general knowledge and are not checked against a source yet; each
-becomes a cited entry in `docs/refs.md` when the area that uses it is written (`CLAUDE.md`).
-"To check" marks the ones most in doubt.
+## State
 
-CPU status: the CPU is in xspe.
+Work in progress (branch `q35`). The parts:
 
-## The hardware
+| Part | Where | State |
+| --- | --- | --- |
+| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, gates, MSRs, CPUID, TSC | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | written, not yet run; long mode, SMM, VM86, task switches and call gates are refused by name |
+| RAM, the BIOS ROM, PAM shadowing, the memory map | `mem.lisp` | in progress |
+| PCI host: CF8h/CFCh and ECAM at B0000000h; MCH 00:00.0, LPC 00:1F.0, SMBus 00:1F.3 | `pci.lisp`, `chipset.lisp` | in progress |
+| Legacy devices: 8259 pair, 8254, RTC/CMOS, port 92h, CF9h reset, 16550 COM1, debugcon 402h, ACPI PM | `src/dev/*`, `ports.lisp` | in progress |
+| I/O APIC, local APIC, HPET | `src/dev/ioapic`, `src/dev/lapic`, `src/dev/hpet` | in progress |
+| fw_cfg (signature, ID, file directory, e820, boot order, DMA) | `src/dev/fwcfg`, `fwcfg.lisp` | in progress |
+| AHCI + ATAPI, VGA, PS/2, USB HID | the second agent (branch `q35-dev`) | plugs in through the interface below |
 
-- Chipset: Intel Q35 (MCH) and ICH9, as QEMU's `q35` machine models it
-- CPU: an x86-64 core; devices: PCIe, AHCI (SATA), the LPC bus, HPET, the local and I/O APICs
-- Firmware: SeaBIOS or OVMF (EDK II), not part of the machine
+## Running
 
-## What xspe has for it
+```
+kit --no-gpu [--bios FILE | --ovmf CODE VARS] [--cdrom FILE] [--hda FILE] [-m MiB] [IMAGE]
+```
 
-- `src/isa/x86`: x86-64 in 64-bit mode from the Intel SDM, a guest and a host
-- `src/isa/i386`: flat 32-bit protected mode
+- `--bios FILE`: the BIOS image (SeaBIOS `bios-256k.bin`). It is mapped at the top of 4 GiB, and
+  its last 128 KiB below 1 MiB (E0000h-FFFFFh) through PAM.
+- `--ovmf CODE VARS`: OVMF's code and a writable copy of its variable store. Keep the copy out of
+  git. (Its flash device is not described yet.)
+- `--cdrom FILE`, `--hda FILE`: the media of the AHCI ports (the second agent's).
+- `-m MiB`: the RAM (default 128). For now all RAM is below 4 GiB.
+- The serial port (COM1) and debugcon (port 402h) write to the console.
+- No firmware, BIOS, ISO or disk image goes into git.
 
-## What is missing, in order
+## The attach interface (for devices added to this machine)
 
-1. The x86's system level: real mode, protected mode, long mode, paging, interrupts and exceptions, the MSRs, CPUID
-2. The chipset: PCI(e) configuration (ECAM), the APICs, HPET, the PIT and RTC, AHCI, a serial port
-3. Firmware loading (a ROM image at the top of 4 GiB) and fw_cfg-style tables if OVMF/SeaBIOS want them
+The board (`board.lisp`, loaded last of the machine's files) makes its decode from what each
+device declares. A device declares itself in a **glue file** in `src/sys/q35`. Add that file to
+`files.cmake` before `board.lisp`, at the line marked `;; devices`. The device's own model is
+generic and goes in `src/dev/<device>`. Add it to `XSPE_MACHINE_DEVICE_AREAS` in
+`machine.cmake`. The board knows nothing of a device except through the names below. The board
+calls each hook by name, so there is no dispatch on type at run time.
 
-## Quirks to keep in mind
+### Physical memory and DMA
 
-- A machine for running operating systems: it is LLE by nature; there is no HLE layer
+- Guest RAM is the core's **flat space**: physical address PA (below the RAM's top, outside the
+  holes) is flat address PA. A device that does DMA gets `(flat 0, mask FFFFFFFFh, limit
+  (q35-ram-top))` at reset. This is the form of `ahci-set-memory`.
+- `(q35-phys-read pa size)` / `(q35-phys-write pa size v)`: a physical access through the
+  whole map (RAM, ROM, MMIO). Use it for a DMA that can hit MMIO.
 
-## Inputs
+### A PCI function on bus 0
 
-- The firmware image (local, or built from its sources), a disk image (local)
-- No game, ROM, BIOS, firmware or key goes into git; tests take them through `xspe_test_input`
-  (`tests/input.cmake`) or are left out (`docs/tests.md`).
+```lisp
+(define-q35-pci NAME :dev D :fn F &key :io :mmio :tick :rom :vga)
+```
 
-## Where to start
+The glue defines these functions:
 
-- `docs/design.md`, "Guests, hosts and machines": what a machine area holds and how a build selects it
-- `src/sys/ps5`: a stub machine on an existing guest (machine.cmake, package.lisp, main.lisp, README.md)
-- `docs/isa.md`: how an ISA is described, for a CPU xspe does not have yet
-- `docs/tests.md`: tests take their inputs through `xspe_test_input`, or are left out
-- `CLAUDE.md`: describe, don't hack; refuse what is not described, by name; cite sources in `docs/refs.md`
-- `docs/machines.md`: every machine and its state
+| Function | When | What |
+| --- | --- | --- |
+| `(NAME-reset)` | always | power-on state; the board calls it at boot and at CF9h reset |
+| `(NAME-cfg-read off)` -> u32 | always | the dword at byte offset OFF (0-FFFh, aligned) |
+| `(NAME-cfg-write off v mask)` | always | the dword at OFF written V in the byte lanes MASK (`dev-lane-mask`) |
+| `(NAME-line)` -> 0/1 | always | its INTx level now (0 for none) |
+| `(NAME-mmio-p pa)` -> T/NIL | `:mmio t` | PA is in one of its enabled memory BARs |
+| `(NAME-mmio-read pa size)` -> u32, `(NAME-mmio-write pa size v)` | `:mmio t` | SIZE 1, 2 or 4 |
+| `(NAME-io-p port)`, `(NAME-io-read port size)`, `(NAME-io-write port size v)` | `:io t` | its enabled I/O BARs |
+| `(NAME-rom-read off)` -> u8 | `:rom t` | its option ROM; the board maps it at the expansion ROM BAR (30h) while that BAR and memory space are on |
+| `(NAME-tick cycles)` | `:tick t` | called after each run slice with the CPU cycles it took |
+| `(NAME-vga-read off size)`, `(NAME-vga-write off size v)` | `:vga t` | the legacy window A0000h-BFFFFh (OFF from A0000h) |
+
+Use `src/dev/pci`'s `pci-cfg` (cfg.lisp) for the type 0 header and `pci-irq` for MSI. The board
+reads the BARs only through `NAME-mmio-p` and `NAME-io-p`. Each function decides its own decode.
+
+**INTx.** The board reads `NAME-line` after each access to the function and after each tick. It
+routes pin P (from the header's Interrupt Pin) of device D to PIRQ[(D + P - 1) mod 4] (A-D). It
+does the same for D 31 and 29, through the chipset's D31IR/D29IR registers, which SeaBIOS
+programs. PIRQ A-H go to the 8259s through LPC 60h-63h and 68h-6Bh, and to I/O APIC inputs 16-23.
+
+**MSI.** The board drains the `src/dev/pci` message queue (`pci-msg-count`, `pci-msg-address`,
+`pci-msg-data`, `pci-msg-consume`) after each access and tick. It sends the messages to the
+local APIC (address FEExxxxxh).
+
+### Legacy I/O ports and fixed MMIO
+
+```lisp
+(define-q35-ports NAME (LO HI) ...)    ; NAME-port-read (port size) -> u32, NAME-port-write (port size v)
+(define-q35-mmio NAME BASE SIZE)       ; NAME-mmio-read (off size) -> u32, NAME-mmio-write (off size v)
+```
+
+A port range given twice is an error when the board is made. The board keeps these ranges:
+00h-1Fh (DMA), 20h-21h, 40h-43h, 61h (port B: PIT gate 2, speaker), 70h-71h, 80h, 92h,
+A0h-A1h, B2h-B3h, C0h-DFh, 3F8h-3FFh, 402h, 4D0h-4D1h, 510h-51Bh, CF8h-CFFh, the ACPI PM block
+(PMBASE), and the SMBus block.
+
+- **i8042** (60h and 64h, IRQ 1 and 12): `ps2.lisp` is a stub. It answers the self-test, the
+  controller's configuration byte and no device. To replace it, define `i8042` with
+  `(define-q35-ports i8042 (#x60 #x60) (#x64 #x64))` in its own glue file and remove `ps2.lisp`
+  from `files.cmake`.
+- **VGA**: declare the function with `:vga t` and add the ports
+  `(define-q35-ports vga (#x3B0 #x3DF))`. The board sends A0000h-BFFFFh to `NAME-vga-read` and
+  `NAME-vga-write`. Then SMRAM (SMRAMC at MCH 9Dh, D_OPEN) does not take the window; SMM is not
+  described. The option ROM comes through `:rom t` (expansion ROM BAR) or fw_cfg
+  (`genroms/`); SeaBIOS takes either.
+- **USB HID**: a PCI function (UHCI or xHCI) as above. Its DMA uses the flat space.
+
+### Interrupt lines
+
+- `(q35-isa-irq n level)`: ISA IRQ N (0-15) to the 8259 pair and I/O APIC input N. IRQ 0 is also
+  input 2, as the MADT's override in QEMU says *unverified*.
+- `(q35-gsi n level)`: I/O APIC input N (0-23) only.
+- A level stays until the device lowers it. An edge device raises and lowers it.
+
+## The memory map (QEMU 11.1.2 `info mtree -f`, `-m 128`)
+
+| Range | What |
+| --- | --- |
+| 0 - 9FFFFh | RAM |
+| A0000h - BFFFFh | VGA legacy window (or RAM through SMRAM, not described) |
+| C0000h - FFFFFh | PAM 0-6 (MCH 90h-96h): ROM, RAM or both, by 16 KiB (64 KiB for F0000h) |
+| 100000h - RAM top | RAM |
+| B0000000h - BFFFFFFFh | PCIe ECAM (PCIEXBAR, MCH 60h) |
+| FEC00000h | I/O APIC |
+| FED00000h | HPET |
+| FED1C000h | ICH9 RCRB (RCBA, LPC F0h), 16 KiB |
+| FEE00000h | local APIC |
+| FFFC0000h - FFFFFFFFh | the BIOS (256 KiB for SeaBIOS) |
+
+## Sources
+
+[QEMU-Q35] (QEMU 11.1.2 documentation and runs), [QEMU-FWCFG] (docs/specs/fw_cfg),
+[ICH9] (Intel I/O Controller Hub 9 datasheet), [Q35] (Intel 3 Series Express Chipset
+datasheet), [SDM3] (Intel SDM Vol. 3, 325384-093US). See `docs/refs.md`.

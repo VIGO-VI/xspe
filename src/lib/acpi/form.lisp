@@ -614,8 +614,9 @@
     (let ((e (sx-next (sx-first sx))) (count 0))
       (declare (type u32 e count))
       (loop while (/= e 0) do
-        (when (= (sx-kind e) +sx-list+) (form-entry e id) (setq count (+ count 1)))
-        (setq e (sx-next e)))
+        (cond ((= (sx-kind e) +sx-key+) (setq e (sx-next e)))    ; a field's value is no entry
+              ((= (sx-kind e) +sx-list+) (form-entry e id) (setq count (+ count 1))))
+        (unless (= e 0) (setq e (sx-next e))))
       (when (and (= id +l-dbg2+) (= (le-read (+ ea 36) 4) 0) (> count 0))
         (le-write (+ ea 36) 4 (acpi-layout-size id)) (le-write (+ ea 40) 4 count)))
     (let ((v (sx-get sx "ENTRIES")))

@@ -65,7 +65,7 @@
                                            (:text `(put-sig (le-read (+ ea ,off) ,w) ,w))
                                            (t `(put-hex (le-read (+ ea ,off) ,w))))
                                         (unless (= indent 0)
-                                          (host-write-string ,(format nil "  ; [~3,'0Xh]" off))))))
+                                          (host-write-string ,(format nil "  #|~3,'0Xh|#" off))))))
                                (if (eq kind :res)
                                    `(unless (and (= (le-read (+ ea ,off) ,(min w 8)) 0)
                                                  ,@(when (> w 8) `((= (le-read (+ ea ,(+ off 8)) ,(- w 8)) 0))))

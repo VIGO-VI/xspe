@@ -148,8 +148,8 @@ whose licence allows it (binutils, open-gpu-doc, a CC0 or MIT file).
 |---|---|---|---|---|
 | `android`, `s20p` | ARMv8 cores (Kryo 585) | CPU | yes: `a64` | |
 | `s20p` | Adreno 650 | shaders (ir3) | model: `adreno` (ir3, the a6xx), its model `a650` is not | Mesa's freedreno isaspec, `src/freedreno/isa/ir3-cat*.xml` (MIT): gen |
-| `s20p` | Hexagon 698 with HVX | DSP | no | QEMU's `target/hexagon/imported/*.def` and `*.idef` (GPL-2.0-or-later): every encoding and its semantics in a C-like notation, gen; LLVM's `HexagonDepInstrInfo.td` (Apache-2.0 with LLVM exception) |
-| `s20p` | Hexagon Tensor Accelerator | NPU | no | no public ISA |
+| `s20p` | Hexagon 698 with HVX | DSP | model (`hexagon`: the scalar ISA of V5-V85 as models; HVX refused, described later) | QEMU's `target/hexagon/imported/*.def` and `*.idef` (GPL-2.0-or-later): every encoding and its semantics in a C-like notation, gen; LLVM's `HexagonDepInstrInfo.td` (Apache-2.0 with LLVM exception) |
+| `s20p` | Hexagon Tensor Accelerator | NPU | no (`hexagon` is the DSP beside it: this NPU has no public ISA) | no public ISA |
 
 ## What Amberlith already runs on
 

@@ -274,8 +274,7 @@
   ;; (src/rec/space.lisp), the address a in a register. Flat guest memory is
   ;; each host's own (x86.lisp, i386.lisp: le-mem and le-store).
 
-  (defvar *verify-space-read* nil "bound by VERIFY-PLANS for a per-state secondary space")
-  (defvar *verify-space-write* nil "bound by VERIFY-PLANS for a per-state secondary space")
+  ;; *VERIFY-SPACE-READ* and *VERIFY-SPACE-WRITE*: verify.lisp's
 
   (defun x86-smem (w a space)
     "the W-bit little-endian value at address A in secondary SPACE (verification)"

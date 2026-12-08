@@ -287,13 +287,39 @@
         (let ((body (walk x nil t)))
           (if bindings `(let* ,(nreverse bindings) ,body) body)))))
 
+  (defun verify-smem-read (n a bits)
+    "a canonical (smem-read n a bits) of a guest's expression (match.lisp's
+     CANON: the N-bit little-endian value at A of the declared secondary
+     space of BITS address bits) in a sample: the sampled state's bytes
+     while VERIFY-PLANS runs the plans, 0 before (an address computed from
+     memory, an indirect access's, then reads where the bytes are as the
+     sample left them, alike for the guest and the plans)"
+    (if *verify-space-read* (funcall *verify-space-read* n (ldb (byte bits 0) a) bits) 0))
+
+  (defun verify-smem-forms (x)
+    "X with its canonical secondary-space reads, (smem-read n a bits) with N
+     and BITS integers, as VERIFY-SMEM-READ calls (the macro SMEM-READ takes
+     the state's slot first)"
+    (cond ((atom x) x)
+          ((eq (car x) 'quote) x)
+          ((and (eq (car x) 'smem-read) (integerp (second x)) (consp (cddr x)) (integerp (fourth x)))
+           (list 'verify-smem-read (second x) (verify-smem-forms (third x)) (fourth x)))
+          (t (cons (car x) (mapcar #'verify-smem-forms (cdr x))))))
+
   (defun state-function (x isa args)
     "X, an expression of ISA's state and of the variables ARGS, as a function
      of a state reader (name n) and ARGS' values; :none where X throws
      UNCOVERED (a static choice no plan covers)"
     (eval `(function (lambda (%state ,@args)
                        (declare (ignorable %state ,@args))
-                       (catch 'uncovered ,(share-dag (state-reads x isa)))))))
+                       (catch 'uncovered ,(share-dag (state-reads (verify-smem-forms x) isa)))))))
+
+  ;; how a host's verification functions read and write the guest's
+  ;; declared secondary space (DEFMEM :space, :slot): VERIFY-PLANS binds them
+  ;; to the sampled state's bytes, (w a space) and (w a v space),
+  ;; little-endian; any host's :memory :space-read / :space-write calls them
+  (defvar *verify-space-read* nil "bound by VERIFY-PLANS for a per-state secondary space")
+  (defvar *verify-space-write* nil "bound by VERIFY-PLANS for a per-state secondary space")
 
   (defparameter *verify-base* #x100000
     "where a register an access's address reads points, in VERIFY-PLANS's samples")

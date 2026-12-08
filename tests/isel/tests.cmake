@@ -57,6 +57,12 @@ xspe_m6502_files(isel_m65_l mos6502 OFF)
 xspe_eval_test(isel_m65 ${XSPE_CORE} ${isel_m65_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_M65} ${XSPE_ISEL_M65M65}
     ${CMAKE_CURRENT_LIST_DIR}/m65.lisp)
 # REGISTER-FIELD-NAMES made once per ISA, the 6502's empty answer too
+# CDC 12-bit -> CDC 12-bit: one description as guest and host (src/isel/c12.lisp,
+# c12c12.lisp), each model's tiles priced by its times; the 160's code on the
+# 160-A and on the 6000's PP besides
+xspe_cdc12_files(isel_c12_l "cdc160;cdc160a;pp6000;pp170" ON)
+xspe_eval_test(isel_c12 ${XSPE_CORE} ${isel_c12_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_C12} ${XSPE_ISEL_C12C12}
+    ${CMAKE_CURRENT_LIST_DIR}/c12.lisp)
 xspe_eval_test(isel_regnames ${XSPE_CORE} ${isel_m65_l} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/regnames.lisp)
 # RV64 -> RV64: one description as guest and host (src/isel/rv64.lisp,
 # rv64rv64.lisp), every covering against the guest instruction on random inputs

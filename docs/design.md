@@ -391,7 +391,11 @@ src/dev/blk       a block medium over a host image, raw or Android sparse, under
 src/dev/ata       an ATA channel on the baseline device: its task file, an ATA disk over an image
                   file, an ATAPI DVD-ROM drive over an ISO, the PCI IDE bus master DMA; mapped by no
                   machine yet (the Xbox's IDE and the PS2's DEV9 disk would), as src/dev/ehci
-src/dev/pci       a PCI function's interrupts, described once for every PCI device: a device keeps a
+src/dev/ahci      an AHCI SATA host bus adapter on the baseline device, as ICH9's at PCI 00:1F.2: its
+                  registers, six ports, command lists, received FISes, PRDTs, interrupts (INTA# or MSI
+                  through src/dev/pci); each port's device an ATA disk or an ATAPI drive of src/dev/ata
+src/dev/pci       a PCI function's type 0 configuration header (IDs, CMD, STS, BARs, the expansion ROM),
+                  and its interrupts, described once for every PCI device: a device keeps a
                   PCI-IRQ in its struct and hands it its MSI and MSI-X capability words, its MSI-X
                   table and PBA (BAR offsets of its choosing), its CMD (BME, Interrupt Disable) and
                   power state. It signals by levels (its interrupt status, a bit a vector: INTA# from

@@ -1,0 +1,86 @@
+ok the drive's disc opens: 01
+ok the disk's image opens: 01
+ok 2.1.1 the IDs: 8086h, 2922h: 29228086
+ok 2.1.6 revision 02h, class 01 06 01: 1060102
+ok STS: Capabilities List; CMD 0: 100000
+ok 34h: the capabilities at 80h; 3Ch: INTA#: 800100
+ok 2.1.11 ABAR: 4 KiB of memory: FFFFF000
+ok BAR4 (the Index-Data Pair) not described: 0: 00
+ok ABAR, memory space off: 0: 00
+ok the ABAR with memory space off reads FFFFFFFFh: FFFFFFFF
+ok ABAR, memory space on: FEBF1000
+ok MSI at 80h: one vector, 64-bit, per-vector masking, the last: 1800005
+ok 3.1.1 CAP: S64A, Gen 1, SAM, PMD, 32 slots, 6 ports: 8004DF05
+ok 3.1.2 GHC: AE (SAM): 80000000
+ok 3.1.2 AE stays set: 80000000
+ok 3.1.4 PI: 6 ports: 3F
+ok 3.1.5.6 VS 1.3.1: 10301
+ok 3.3.9 port 0: the PACKET signature: EB140101
+ok 3.3.9 port 1: the disk's: 101
+ok 3.3.10 port 0: a Gen 1 link, active: 113
+ok 3.3.8 port 0's TFD: the drive's Error 01h, Status 00h: 100
+ok 3.3.8 port 1's TFD: Error 01h, Status 50h: 150
+ok port 2: no device: SIG FFFFFFFFh, SSTS 0, TFD 7Fh: FFFFFFFF0000007F
+ok 3.3.7 PxCMD: SUD and POD: 06
+ok 3.3.12 PxSERR cleared, PxIS 0: 00
+ok 3.3.1 PxCLB 1 KiB aligned, 3.3.3 PxFB 256 bytes: 10001400
+ok 3.3.6 PxIE's writable bits: FDC000FF
+ok 3.3.7 FRE and ST set: FR, CR: C017
+ok 5.3.6 IDENTIFY PACKET DEVICE by PIO: PxIS.PSS, PxCI clear: 02
+ok the data's word 0: ATAPI, CD-ROM, removable, 12-byte packets: 85C0
+ok 4.2.2 PRDBC: 512: 200
+ok the PIO Setup FIS: 5Fh, I and D, Status 48h (DRQ): 48605F
+ok its E_Status 40h, its transfer count 512: 400200
+ok 3.3.8 PxTFD from E_Status: 40h: 40
+ok 3.1.3 IS: port 0: 01
+ok 10.7 INTA#: up: 01
+ok STS.IS: 18
+ok PxIS and IS cleared: INTA# down: 00
+ok 6.2.2 TEST UNIT READY: CHECK CONDITION, a task file error, PxCI's bit kept: 140000001
+ok the D2H FIS: 34h, I, Status 41h, Error 60h (UNIT ATTENTION): 60414034
+ok PxTFD 6041h; CR clear, FR, CCS 3: 60414317
+ok 6.2.2 the port stopped: slot 4 waits: 18
+ok 3.3.14 ST cleared: PxCI 0, CCS 0: 4016
+ok the TEST UNIT READY again: GOOD: 01
+ok REQUEST SENSE by PIO: PSS and DHRS: 03
+ok the sense: 70h, NO SENSE: 7000
+ok PRDBC 18: 12
+ok READ (10) 2 blocks by DMA: DPS and DHRS: 21
+ok the first region: block 3: 00
+ok the second: block 4: 00
+ok PRDBC 4096: 1000
+ok the D2H FIS: Status 40h, Count 03h (I/O, C/D): 40403403
+ok READ (10) blocks 9 and 10 by PIO (10 is past the image's 1000 bytes): PSS, DHRS: 03
+ok the data: the image's, zeros past its end: 00
+ok the last PIO Setup FIS: 2048 bytes: 800
+ahci: port 0's device has more data than the PRDT holds (1024 bytes): PxIS.OFS, the rest dropped
+ok 3.3.5 a PRDT of 1024 bytes for 2048: OFS, DHRS, done: 1000001
+ok PRDBC 1024: 400
+ok READ CAPACITY after it: the device is ready again: 01
+ok its last block: 10: 0A
+ok READ DMA EXT LBA 5, 2 sectors: DHRS: 01
+ok the sectors: 00
+ok PxTFD 50h: 50
+ok WRITE DMA LBA 9 (W): DHRS: 01
+ok READ DMA LBA 9: what was written: 00
+ok IDENTIFY DEVICE by PIO: PSS: 02
+ok its E_Status 50h: 50
+ok its words 61:60: 128 sectors: 80
+ok 10.4.1 SRST set, the header's R and C: done at once, no interrupt: 00
+ok PxTFD: BSY cleared by C: 00
+ok SRST cleared: the D2H FIS, no I bit: 00
+ok its signature: Count, LBA Low 01h, Mid 14h, High EBh: EB140101
+ok PxSIG: EB140101
+ok 10.4.2 DET 1: PxTFD 7Fh, PxSSTS 0: 7F0000
+ok DET 0: PxSSTS 113h, PxSERR's DIAG.X and DIAG.N, PxIS.PCS and PRCS: 11304410040
+ok PxSERR cleared: PCS and PRCS clear: 00
+ok 10.4.3 GHC.HR: HR reads 0, IE cleared: 80000000
+ok PxCMD at reset, PxCLB kept: 10000006
+ahci: bus address 000000007FFFFC00 is outside the memory (bus addresses below 0000000000100000): a master abort
+ok 6.1 a command list outside memory: HBFS, PxCI kept: 120000000
+ok STS: Received Master-Abort: 2000
+ok 10.7 MSI: one message: 01
+ok its address FEE00000h, data 41h, from 00:1F.2: FEE000004100FA
+ok INTA# stays down: 00
+commands: 16
+failures: 0

@@ -2716,6 +2716,35 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   struct scsi_sense_data_fixed (the fixed sense format 70h, the sense
   keys), which stand for SPC-3 (not on the server) in
   src/dev/ata/atapi.lisp. Read for facts, nothing copied.
+- **[AHCI131]** Intel Corporation. *Serial ATA Advanced Host Controller
+  Interface (AHCI)*, revision 1.3.1, SHA-256
+  `3bbd4b7fc7dbef60948f3e56575d860ffc02a4d3571a20cd757aa2b22fa8e56a`
+  (https://www.intel.com/content/dam/www/public/us/en/documents/technical-specifications/serial-ata-ahci-spec-rev1-3-1.pdf).
+  src/dev/ahci: the HBA's and the ports' registers (3.1, 3.3), the
+  received FIS structure, command list, command table and PRDT (4.2),
+  the port's state machine (5.3), errors and their recovery (6.1, 6.2),
+  the resets (10.4), interrupts (10.7); the sections are cited in the
+  files and in their tests (tests/dev/ahci).
+- **[FBSDAHCI]** FreeBSD 15.1-RELEASE-p6, `/usr/src/sys/dev/ahci/ahci.c`
+  (SHA-256 `e2fa349c22cde3d015a095d38e7ed5ce3455e26d6b9830e48094e9116efa8a8f`)
+  and `ahci.h` (`e55cb5afaadca5537eaa9f4d99284c2176fb3ad9ed85f0ba3a9aeab0a5f481d1`),
+  BSD-2-Clause: the bytes of the H2D Register FIS it builds
+  (ahci_setup_fis) and of the D2H Register FIS it reads, which the
+  Serial ATA specification (not public) defines, for src/dev/ahci. Read
+  for facts, nothing copied.
+- **[QEMU-PC]** QEMU, https://gitlab.com/qemu-project/qemu, commit
+  `c883f556042f9b8d6714829836161a371e6398ea` (2026-11-19),
+  GPL-2.0-or-later, read for facts; and its FreeBSD package 11.1.2
+  (`qemu-system-x86_64 -machine q35`), run as the reference for the Q35
+  machine's devices. `hw/ide/ich.c` (SHA-256
+  `073c70223df2e5b4757fe789fda3adb7f0e96b5d8fc389125ed1175b6616ba52`:
+  ich9-ahci's IDs 8086h:2922h, revision 02h, Cache Line Size 08h, INTA#,
+  MSI at 80h with one vector, the SATA capability and BAR4), `hw/ide/ahci.c`
+  (`1cee32157e2f18d338bad80fe9145693a171d6bfaa68ff21433f809b3848561a`:
+  CAP's 6 ports and 32 slots, IS set again while a port's cause stays,
+  the PIO Setup FIS's bytes) and `hw/ide/ahci-internal.h`
+  (`888e9b0c5784cb067bc816647346f63523b9dd004756d028aabdab0e45da0677`: the
+  ABAR's 4 KiB, the signatures EB140101h and 00000101h), for src/dev/ahci.
 - **[FBSDNVME]** The same FreeBSD, `/usr/include/dev/nvme/nvme.h`
   (SHA-256 `06f6ad1fdf9fa1e9b51fdab4e5b0fbc9d32212cc1e52730e75945867438528a3`),
   BSD-2-Clause: the controller registers' and the status field's bits, and

@@ -301,6 +301,10 @@ if(XSPE_REGEN)
     set(XSPE_PDP11_OPC "${binutils_SOURCE_DIR}/opcodes/pdp11-opc.c" CACHE INTERNAL "binutils' PDP-11 opcode table")
     # the Alpha encodings (src/isa/alpha/gen, tools/alphagen): the same binutils
     set(XSPE_ALPHA_OPC "${binutils_SOURCE_DIR}/opcodes/alpha-opc.c" CACHE INTERNAL "binutils' Alpha opcode table")
+    # the IA-64 encodings (src/isa/ia64/gen, tools/ia64gen): the same binutils, its instruction tables
+    # (opcodes/ia64-opc-*.c) and its operand table (bfd/cpu-ia64-opc.c)
+    set(XSPE_IA64_OPC "${binutils_SOURCE_DIR}/opcodes/ia64-opc-a.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-i.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-m.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-b.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-f.c;${binutils_SOURCE_DIR}/opcodes/ia64-opc-x.c"
+        CACHE INTERNAL "binutils' IA-64 instruction tables")
     # the Adreno GPUs' register database and ir3 (src/isa/adreno/gen, tools/adrenogen): Mesa's release
     # tarball, MIT for src/freedreno; its reference decodes (src/freedreno/tests/reference) judge the tables.
     # The same tarball gives the Intel GPUs' genxml and EU encodings (src/isa/i915/gen, tools/i915gen), MIT

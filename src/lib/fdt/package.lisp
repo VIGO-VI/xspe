@@ -28,7 +28,7 @@
     ;; the printer (dtsout.lisp)
     #:fdt-dts-print #:fdt-guess #:fdt-guess-dump #:fdt-out-value #:*fdt-print-labels*
     ;; the source (dts.lisp)
-    #:fdt-dts-parse #:fdt-dts-parse-text #:fdt-dts-push-file #:fdt-dts-push-text #:fdt-dts-include-dir
+    #:fdt-dts-parse #:fdt-name-props #:fdt-dts-parse-text #:fdt-dts-push-file #:fdt-dts-push-text #:fdt-dts-include-dir
     #:*fdt-plugin* #:*fdt-symbols* #:*fdt-fixups* #:*fdt-quiet*
     ;; a machine's builder (build.lisp)
     #:fdt-node #:fdt-node-at #:fdt-prop-empty #:fdt-prop-str #:fdt-prop-strs #:fdt-prop-text #:fdt-prop-cells

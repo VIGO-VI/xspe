@@ -75,6 +75,16 @@
 (defparameter *ref-path* (make-array 65536 :element-type 'u8 :initial-element 0))
 (defparameter *ref-n* 0)
 
+;; the body (one { ... } of the source, counted from 1 in *DTS-BODY-N*) that last defined each node and
+;; property. dtc 1.7.1 ([DTC171]) refuses a name twice in the body of a node the source makes there (the first
+;; "/ {", a new child, a /plugin/'s fragment), and merges the second into the first in the body of one it
+;; defines again (a later "/ {", "&label {", a child there before)
+(declaim (type (simple-array u32 (32768)) *node-body*) (type (simple-array u32 (262144)) *prop-body*)
+         (type u32 *dts-body-n*))
+(defparameter *node-body* (make-array 32768 :element-type 'u32 :initial-element 0))
+(defparameter *prop-body* (make-array 262144 :element-type 'u32 :initial-element 0))
+(defparameter *dts-body-n* 0)
+
 ;; the labels of the statement being read
 (declaim (type (simple-array u32 (64)) *lab-ea* *lab-len*) (type u32 *lab-n*))
 (defparameter *lab-ea* (make-array 64 :element-type 'u32 :initial-element 0))
@@ -87,6 +97,8 @@
 (defparameter *fdt-symbols* 0)      ; make __symbols__ (dtc's -@)
 (defparameter *fdt-fixups* 0)       ; make __fixups__ and __local_fixups__ (dtc's -L; on for a plugin)
 (defparameter *dts-seen-tree* 0)
+(defparameter *dts-root-bodies* 0)
+(declaim (type u32 *dts-root-bodies*))
 (defparameter *fdt-fragments* 0)
 (defparameter *tok-ea* 0)
 (defparameter *tok-len* 0)
@@ -95,7 +107,7 @@
 (defparameter *fdt-quiet* 0)        ; no warnings said (dtc's -q)
 
 (defun dts-reset ()
-  (setq *src-top* 0 *ref-n* 0 *lab-n* 0 *fdt-plugin* 0 *dts-seen-tree* 0 *fdt-fragments* 0 *dts-warnings* 0)
+  (setq *src-top* 0 *ref-n* 0 *lab-n* 0 *fdt-plugin* 0 *dts-seen-tree* 0 *dts-root-bodies* 0 *fdt-fragments* 0 *dts-warnings* 0)
   nil)
 
 (defun fdt-dts-include-dir (ea len)
@@ -722,25 +734,31 @@
         (dts-path-target *tok-ea* *tok-len*)
         (fdt-label-find *tok-ea* *tok-len*))))
 
-(defun dts-child (node omit)
+(defun dts-child (node omit body)
   "a child NAME (in *TOK-EA*) of NODE, the { passed, its body read: a new one, or the one there taken again ->
-   NIL after an error"
-  (declare (type u32 node) (type u8 omit))
+   NIL after an error. BODY: the body of NODE it is in"
+  (declare (type u32 node body) (type u8 omit))
   (let ((c (fdt-child-any node *tok-ea* *tok-len*)))
     (declare (type u32 c))
-    (if (= c 0)
-        (setq c (fdt-node-add node *tok-ea* *tok-len*))
-        (setf (aref *node-flags* c) (logand (aref *node-flags* c) (lognot +nf-deleted+))))
-    (when (= c 0) (return-from dts-child nil))
-    (unless (dts-put-labels c) (return-from dts-child nil))
-    (when (= omit 1) (setf (aref *node-flags* c) (logior (aref *node-flags* c) +nf-omit+)))
-    (dts-body c)))
+    (when (and (/= c 0) (/= body 0) (= (aref *node-body* c) body))
+      (dts-error dts-child nil "the node " (dts-say-token) " is twice in one body"))
+    (let ((fresh (if (= c 0) 1 0)))
+      (declare (type u8 fresh))
+      (if (= c 0)
+          (setq c (fdt-node-add node *tok-ea* *tok-len*))
+          (setf (aref *node-flags* c) (logand (aref *node-flags* c) (lognot +nf-deleted+))))
+      (when (= c 0) (return-from dts-child nil))
+      (setf (aref *node-body* c) body)
+      (unless (dts-put-labels c) (return-from dts-child nil))
+      (when (= omit 1) (setf (aref *node-flags* c) (logior (aref *node-flags* c) +nf-omit+)))
+      (dts-body c fresh))))
 
-(defun dts-body (node)
-  "a node's body after its {, to its }; -> NIL after an error"
-  (declare (type u32 node))
-  (let ((children 0))
-    (declare (type u8 children))
+(defun dts-body (node fresh)
+  "a node's body after its {, to its }; -> NIL after an error. FRESH 1: the source makes the node here, and a
+   name twice in the body is refused"
+  (declare (type u32 node) (type u8 fresh))
+  (let ((children 0) (body (if (= fresh 1) (setq *dts-body-n* (+ *dts-body-n* 1)) 0)))
+    (declare (type u8 children) (type u32 body))
     (loop
       (unless (lx-skip) (return-from dts-body nil))
       (let ((c (lx-c)) (omit 0))
@@ -789,19 +807,22 @@
              (case (lx-c)
                (123 (lx-adv 1)
                 (setq children 1)
-                (unless (dts-child node omit) (return-from dts-body nil)))
+                (unless (dts-child node omit body) (return-from dts-body nil)))
                ((61 59)
                 (when (= children 1) (dts-error dts-body nil "properties must precede subnodes"))
                 (when (= omit 1) (dts-error dts-body nil "/omit-if-no-ref/ is for a node"))
-                (let ((name (fdt-name-intern name-ea name-len)))
-                  (declare (type u32 name))
+                (let* ((name (fdt-name-intern name-ea name-len)) (old (fdt-prop-find-any node name)))
+                  (declare (type u32 name old))
                   (dts-check dts-body nil)
+                  (when (and (/= old 0) (/= body 0) (= (aref *prop-body* old) body))
+                    (dts-error dts-body nil "the property " (dts-say-token) " is twice in one body"))
                   (if (= (lx-c) 59)
                       (progn (lx-adv 1)
                              (fdt-val-open)
                              (when (= (fdt-prop-set node name *fdt-val* 0) 0) (return-from dts-body nil)))
                       (progn (lx-adv 1)
-                             (unless (dts-value node name) (return-from dts-body nil))))))
+                             (unless (dts-value node name) (return-from dts-body nil))))
+                  (setf (aref *prop-body* (fdt-prop-find-any node name)) body)))
                (t (dts-error dts-body nil "expected {, = or ; after " (dts-say-token)))))))))))
 
 ;;; ---- the top level ---------------------------------------------------------------------------
@@ -893,7 +914,8 @@
           (unless (lx-expect 123) (return-from dts-top nil))
           (setq *dts-seen-tree* 1)
           (unless (dts-put-labels +fdt-root+) (return-from dts-top nil))
-          (unless (dts-body +fdt-root+) (return-from dts-top nil)))
+          (setq *dts-root-bodies* (+ *dts-root-bodies* 1))
+          (unless (dts-body +fdt-root+ (if (= *dts-root-bodies* 1) 1 0)) (return-from dts-top nil)))
          ((= (lx-c) 38)
           (setq *dts-seen-tree* 1)
           (let ((labs *lab-n*) (n 0))
@@ -912,7 +934,7 @@
             (setq *lab-n* labs)
             (unless (dts-put-labels n) (return-from dts-top nil))
             (unless (lx-expect 123) (return-from dts-top nil))
-            (unless (dts-body n) (return-from dts-top nil))))
+            (unless (dts-body n *fdt-plugin*) (return-from dts-top nil))))
          (t (dts-error dts-top nil "expected /, &label, /memreserve/ or a directive")))))))
 
 ;;; ---- after the source: references, symbols, fixups ---------------------------------------------
@@ -1227,6 +1249,34 @@
         (setq n (dtb-live-next n))))
     t))
 
+(defun fdt-name-props ()
+  "the name properties dtc 1.7.1 takes out of a tree it reads, source or blob ([DTC171]): each must be one string,
+   the node's name without its unit address, and is deleted -> T, or NIL after saying which is not"
+  (let ((n +fdt-root+) (id (fdt-name-lit "name")))
+    (declare (type u32 n id))
+    (loop while (/= n 0) do
+      (let ((p (fdt-prop-find n id)))
+        (declare (type u32 p))
+        (when (/= p 0)
+          (let* ((val (aref *prop-val* p)) (len (aref *prop-len* p)) (ea (aref *node-name-ea* n))
+                 (base (aref *node-name-len* n)) (ok 1))
+            (declare (type u32 val len ea base) (type u8 ok))
+            (dotimes (i base) (when (= (mem-read 8 (+ ea i)) 64) (setq base i) (return)))
+            (if (or (= len 0) (/= (mem-read 8 (+ val (- len 1))) 0)
+                    (dotimes (i (- len 1) nil) (when (= (mem-read 8 (+ val i)) 0) (return t))))
+                (setq ok 0)
+                (unless (and (= (- len 1) base) (fdt-bytes-eq val ea base)) (setq ok 2)))
+            (when (/= ok 1)
+              (when (= *fdt-err* 0)
+                (host-write-string "fdt: the name property of ") (fdt-say-path n)
+                (host-write-string (if (= ok 0) " is not one string" " is not the node's name without its unit address"))
+                (host-newline))
+              (fdt-fail fdt-e-value)
+              (return-from fdt-name-props nil))
+            (fdt-prop-delete n id))))
+      (setq n (dtb-live-next n))))
+  t)
+
 (defun dts-finish ()
   "the references resolved, the generated nodes made -> NIL after an error"
   (unless (dts-labels-once) (return-from dts-finish nil))
@@ -1243,7 +1293,7 @@
   (when (= *fdt-fixups* 1)
     (unless (dts-fixups-node) (return-from dts-finish nil))
     (unless (dts-local-fixups) (return-from dts-finish nil)))
-  t)
+  (fdt-name-props))
 
 (defun fdt-dts-parse ()
   "the sources pushed (FDT-DTS-PUSH-FILE, or a text with SRC-PUSH) read into the tree, then resolved -> T, or NIL

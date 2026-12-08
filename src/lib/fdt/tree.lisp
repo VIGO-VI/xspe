@@ -633,12 +633,22 @@
 
 ;;; ---- phandles -----------------------------------------------------------------------------
 
+(defun fdt-phandle-of (n name)
+  "the value of N's property NAME as a phandle -> 0 when it has none, or when the value is a source's reference
+   still to be filled (phandle = <&self>: dtc 1.7.1 gives the node a phandle as if it had none, [DTC171])"
+  (declare (type u32 n name))
+  (let ((p (fdt-prop-find n name)))
+    (declare (type u32 p))
+    (if (or (= p 0) (/= (aref *prop-len* p) 4) (/= (aref *prop-refn* p) 0))
+        0
+        (mem-read 32 (aref *prop-val* p)))))
+
 (defun fdt-node-phandle (n)
   "N's phandle ([DTSPEC] 2.3.3: its phandle property, else linux,phandle) -> 0 when it has none"
   (declare (type u32 n))
-  (let ((v (fdt-prop-u32 n *name-phandle* 0)))
+  (let ((v (fdt-phandle-of n *name-phandle*)))
     (declare (type u32 v))
-    (if (/= v 0) v (fdt-prop-u32 n *name-linux-phandle* 0))))
+    (if (/= v 0) v (fdt-phandle-of n *name-linux-phandle*))))
 
 (defun fdt-phandle-node (ph)
   "the live node whose phandle is PH -> 0 when none"

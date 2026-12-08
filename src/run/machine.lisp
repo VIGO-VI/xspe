@@ -152,9 +152,61 @@
      src/rec is loaded (a test's binary may load the build model without it)"
     (and (rec-pairs) (not (member :interp (core::build-features))) (find-package :rec) t)))
 
+;;; ---- shorthands -------------------------------------------------------------------------------
+;;; QEMU's way of naming a machine's media and ROMs (docs/run.md, "Shorthands"): the same names on every
+;;; machine, each the thing of that machine most like what QEMU means by it (--hda its first hard disk, or what
+;;; it has for one: an S/370's DASD, a Quadra's SCSI disk). The catalog below is every shorthand; a machine
+;;; declares the ones it takes among its options,
+;;;
+;;;   (:shorthand "--cdrom" VAR "FILE" "what it becomes")            as :path: VAR the argument's index
+;;;   (:shorthand "--hda" VAR "FILE" "what" :through "--hdz")       a run of them: VAR a u32 array, one each
+;;;
+;;; and every other one is refused by name, with what it is and the ones the machine takes; a machine may give
+;;; its own words for one with (:refuse "--NAME" "why"), and an option of its own of the same name (the PS1's
+;;; --bios) is its own. A firmware path with a default is read with lib's ARG-PATH.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *shorthands*
+    '((:qemu "--hda" "--hdz" "a hard disk")
+      (:qemu "--cdrom" nil "a CD-ROM drive's disc")
+      (:qemu "--fda" "--fdb" "a floppy disk")
+      (:qemu "--sd" nil "an SD card")
+      (:qemu "--bios" nil "the firmware's ROM image")
+      (:qemu "--vgabios" nil "the video card's option ROM image, QEMU's romfile="))
+    "every shorthand: (:qemu FIRST LAST-OR-NIL \"what it stands for\")")
+  (defun shorthand-names (first last) (if last (range-names first last) (list first)))
+  (defun shorthand-of (o)
+    "a machine's (:shorthand ...) as cli.lisp's form, or O"
+    (if (eq (first o) :shorthand)
+        (destructuring-bind (name var meta what &key through) (rest o)
+          (if through (list :path-range name through var meta what) (list :path name var meta what)))
+        o))
+  (defun shorthand-refusals (options)
+    "the catalog's shorthands no option in OPTIONS (cli.lisp's forms, the shared ones among them) names, each as
+     (:refuse-shorthand NAME WHY)"
+    (let* ((own (loop for o in options
+                      append (case (first o)
+                               ((:arg :env :group) nil)
+                               (:path-range (range-names (second o) (third o)))
+                               (t (list (second o))))))
+           (taken (loop for o in options
+                        when (eq (first o) :path-range) collect (format nil "~A..~A" (second o) (third o))))
+           (taken (append taken (loop for o in options
+                                      when (and (eq (first o) :path)
+                                                (find (second o) *shorthands* :key #'second :test #'string=))
+                                        collect (second o))))
+           (said (if taken (format nil "; its shorthands: ~{~A~^, ~}" taken) "; it takes no shorthand")))
+      (loop for (nil lo hi what) in *shorthands*
+            append (loop for name in (shorthand-names lo hi)
+                         unless (member name own :test #'string=)
+                           collect (list :refuse-shorthand name
+                                         (format nil "~A (QEMU's shorthand for ~A) names nothing this machine has~A"
+                                                 name what said)))))))
+
 ;; (define-machine-options "what IMAGE is" option...): the command line, the
 ;; image, the shared options then the machine's (cli.lisp's forms; its :env
-;; forms are its settings with no option): PARSE-ARGS and USAGE
+;; forms are its settings with no option; its :shorthand forms the shorthands it
+;; takes, above): PARSE-ARGS and USAGE
 (defmacro define-machine-options (image &rest options)
   "(:video-aspect (W...) \"what\") among OPTIONS: the shared --video-aspect (KIT_VIDEO_ASPECT) takes the machine's
    words W, the first its default, into *OPT-VIDEO-ASPECT*"
@@ -162,7 +214,7 @@
                             (if (eq (first o) :video-aspect)
                                 (list :word "--video-aspect" '*opt-video-aspect* "ASPECT" (third o) (second o)
                                       :setting "VIDEO_ASPECT")
-                                o))
+                                (shorthand-of o)))
                           options))
          (own (remove :env options :key #'first))
          (settings (remove :env options :key #'first :test-not #'eq)))
@@ -173,7 +225,8 @@
        ,(explore-option)
        ,@(when own `((:group "options of this machine:") ,@own))
        (:group "settings with no option (environment variables; an option's is named in [ ]):")
-       ,@*shared-settings* ,@settings)))
+       ,@*shared-settings* ,@settings
+       ,@(shorthand-refusals (append *shared-options* (list (explore-option)) own)))))
 
 ;;; ---- what the binary is, and how a run goes -----------------------------------------------------
 ;;; Four things, said in the same words by --help, by a run's first line and by docs/run.md:

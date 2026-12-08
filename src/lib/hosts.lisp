@@ -182,6 +182,25 @@
                        fmt-e-io)
                       (t (host-file-close ,h) ,@(or body (list size))))))))))
 
+;; (arg-path I EA MAX DEFAULT...): the host path of an option's argument I (a :path option's index, #xFFFFFFFF when
+;; it was not given) at EA, at most MAX bytes; when it was not given, the first of the DEFAULT paths (string
+;; literals: where packages install a firmware file, say) that a host file opens at -> its length, or -1 when the
+;; option was not given and no default opens. A firmware or option ROM the user may name (--vgabios) is found so.
+(defmacro arg-path (i ea max &rest defaults)
+  (let ((n (gensym "N")) (h (gensym "H")) (iv (gensym "I")) (at (gensym "EA")))
+    `(let* ((,iv ,i) (,at ,ea) (,n (if (= ,iv #xFFFFFFFF) -1 (host-arg ,iv ,at ,max))))
+       (declare (type u32 ,iv ,at) (type s32 ,n))
+       (when (= ,iv #xFFFFFFFF)
+         ,@(loop for d in defaults
+                 collect `(when (and (< ,n 0) (<= ,(length d) ,max))
+                            ,@(loop for c across d for k from 0 collect `(mem-write 8 (+ ,at ,k) ,(char-code c)))
+                            (let ((,h (host-file-open ,at ,(length d))))
+                              (declare (type s32 ,h))
+                              (when (>= ,h 0)
+                                (host-file-close ,h)
+                                (setq ,n ,(length d)))))))
+       ,n)))
+
 ;;; ---- pads and the audio sink: every machine's (declared here once) -------------------
 
 ;; pad PORT: bit 32 set when connected, bits 0..15 its digital buttons, active

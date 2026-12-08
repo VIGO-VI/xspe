@@ -33,6 +33,12 @@
 ;;;;   (:paths "--name" (v1 v2) "X Y" "what")    V1 and V2 become the indices of the
 ;;;;                                            next two arguments (host paths),
 ;;;;                                            arg-none when the option is not given
+;;;;   (:path-range "--hda" "--hdz" var "X" "what")
+;;;;                                            the names from the first to the
+;;;;                                            second, their last letters a run
+;;;;                                            (--hda, --hdb .. --hdz): each sets
+;;;;                                            its element of the u32 array VAR
+;;;;                                            (--hda element 0) as :path does
 ;;;;   (:arg var "X" "what")                    VAR becomes the index of the one
 ;;;;                                            argument that is not an option (a
 ;;;;                                            second one is refused)
@@ -43,6 +49,11 @@
 ;;;;   (:refuse "--name" "why")                 an option this build left out
 ;;;;                                            (a switch off): refused with WHY,
 ;;;;                                            and no line of the usage text
+;;;;   (:refuse-shorthand "--name" "why")       a shorthand the machine does not
+;;;;                                            take (src/run/machine.lisp,
+;;;;                                            "Shorthands"): refused with WHY, no
+;;;;                                            line of the usage text, and never
+;;;;                                            the option an unknown one is near
 ;;;;
 ;;;; Nothing wrong is taken silently: an option nobody declared, a value that
 ;;;; is missing, not a number or outside the option's values, and a second
@@ -170,6 +181,14 @@
              (+ ,head ,tail)
              0)))))
 
+(defun range-names (first last)
+  "the option names from FIRST to LAST, the same but their last letters, at build time: (\"--hda\" .. \"--hdz\")"
+  (let ((stem (subseq first 0 (1- (length first)))))
+    (assert (and (= (length first) (length last)) (string= stem (subseq last 0 (1- (length last))))
+                 (char<= (char first (1- (length first))) (char last (1- (length last))))))
+    (loop for c from (char-code (char first (1- (length first)))) to (char-code (char last (1- (length last))))
+          collect (format nil "~A~C" stem (code-char c)))))
+
 (defun usage-line (option meta what)
   "the usage line of an option, at build time"
   (let ((left (if meta (format nil "~A ~A" option meta) option)))
@@ -207,6 +226,7 @@
 (defmacro define-options (parse usage &rest options)
   (let ((i (intern "I")) (text "")
         (named (remove-if (lambda (o) (member (first o) '(:arg :env :group))) options))
+        (near-ones (remove-if (lambda (o) (member (first o) '(:arg :env :group :refuse-shorthand))) options))
         (from-settings (remove-if-not (lambda (o) (and (eq (first o) :word) (word-setting o))) options)))
     (dolist (o options)
       (setq text (concatenate 'string text
@@ -222,6 +242,7 @@
                                                       (format nil "~A [KIT_~A]" (fifth o) (third o))))
                                 (:path (usage-line (second o) (fourth o) (fifth o)))
                                 (:paths (usage-line (second o) (fourth o) (fifth o)))
+                                (:path-range (usage-line (format nil "~A..~A" (second o) (third o)) (fifth o) (sixth o)))
                                 (:rest (usage-line (second o) (fourth o) (fifth o)))
                                 ;; "IMAGE: what it is" in a declaration: the name is the line's start already
                                 (:arg (let* ((what (fourth o)) (name (format nil "~A: " (third o)))
@@ -230,7 +251,8 @@
                                                     (if (or (null at) (= at (length name))) (subseq what (length name)) what))))
                                 (:env (usage-line (format nil "KIT_~A" (second o)) (third o) (fourth o)))
                                 (:group (format nil "~A~%" (second o)))
-                                (:refuse "")))))
+                                (:refuse "")
+                                (:refuse-shorthand "")))))
     (let ((positional (find :arg options :key #'first)))
       `(progn
          (defun ,usage ()
@@ -257,6 +279,17 @@
                  (return 0))
                (cond
                  ,@(loop for o in named
+                         when (eq (first o) :path-range)
+                           append (loop for name in (range-names (second o) (third o)) for k from 0
+                                        collect `((arg-is ,i ,name)
+                                                  (when (= (host-arg-byte (+ ,i 1) 0) -2)
+                                                    (option-error
+                                                      (host-write-string ,(format nil "~A needs a value (~A), and the command line ends after it"
+                                                                                  name (fifth o))))
+                                                    (return -1))
+                                                  (setf (aref ,(fourth o) ,k) (+ ,i 1))
+                                                  (setq ,i (+ ,i 2))))
+                         else
                          collect
                          (ecase (first o)
                            (:flag `((arg-is ,i ,(second o)) (setq ,(third o) 1 ,i (+ ,i 1))))
@@ -329,6 +362,10 @@
                             `((arg-is ,i ,(second o))
                               (option-error (host-write-string ,(third o)))
                               (return -1)))
+                           (:refuse-shorthand
+                            `((arg-is ,i ,(second o))
+                              (option-error (host-write-string ,(third o)))
+                              (return -1)))
                            (:setting
                             `((arg-is ,i ,(second o))
                               (when (/= (host-arg-setting ,(third o) (+ ,i 1)) 0)
@@ -340,7 +377,7 @@
                  ((= (host-arg-byte ,i 0) 45)                 ; "-": an option nobody declared
                   (let ((best 0) (which 0) (len (arg-length ,i)))
                     (declare (type u32 best which len))
-                    ,@(loop for o in named for k from 1
+                    ,@(loop for o in near-ones for k from 1
                             collect `(let ((near (arg-near ,i len ,(second o))))
                                        (declare (type u32 near))
                                        (when (> near best) (setq best near which ,k))))
@@ -348,7 +385,7 @@
                       (host-write-string "unknown option ")
                       (say-arg ,i)
                       (case which
-                        ,@(loop for o in named for k from 1
+                        ,@(loop for o in near-ones for k from 1
                                 collect `(,k (host-write-string ,(format nil " (did you mean ~A?)" (second o)))))
                         (otherwise nil))))
                   (return -1))

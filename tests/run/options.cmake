@@ -55,6 +55,14 @@ refuse("a start of one" "unknown option --frame (did you mean --frames?)" --fram
 refuse("an unknown option near none" "unknown option --zzz" --zzz image)
 refuse("an unknown option after the image" "unknown option --bogus" image --bogus)
 refuse("a single dash" "unknown option -h" -h)
+refuse("a shorthand the machine does not take"
+    "--hdd (QEMU's shorthand for a hard disk) names nothing this machine has; its shorthands: --hda..--hdc, --bios, --cdrom"
+    --hdd d.img image)
+refuse("a shorthand of a kind the machine has none of"
+    "--vgabios (QEMU's shorthand for the video card's option ROM image, QEMU's romfile=) names nothing this machine has; its shorthands: --hda..--hdc, --bios, --cdrom"
+    --vgabios v.bin image)
+refuse("an unknown option near only a refused shorthand" "unknown option --fdc" --fdc x image)
+refuse("a shorthand with no path" "--hdb needs a value (FILE), and the command line ends after it" image --hdb)
 refuse("not a number" "--frames needs a number, and was given 'abc'" --frames abc image)
 refuse("a number with a wrong suffix" "--insns needs a number, and was given '5Q'" --insns 5Q image)
 refuse("no number" "--frames needs a number, and the command line ends after it" image --frames)
@@ -100,24 +108,31 @@ refuse("a control log and no control mode"
 # the values at a range's ends, and of a list, are taken
 execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --cpi 64 --rdram 4 image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "boot: cpi 64 rdram 4 shape 0 aspect 0 video-out 0\n" OR NOT err STREQUAL "")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "boot: cpi 64 rdram 4 shape 0 aspect 0 video-out 0 hd 0 0 0 cdrom 0\n" OR NOT err STREQUAL "")
     string(APPEND failed "\n  --cpi 64 --rdram 4: exit ${rc}, stderr [${err}]:\n${out}")
 endif()
 
+# shorthands: each of a run its element, one its variable (the arguments' indices); one the machine does not
+# take refused by name, with what it is and the ones it takes, and never the option an unknown one is near
+execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --hdc c.img --cdrom d.iso --hda a.img image
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+if(NOT rc EQUAL 0 OR NOT out MATCHES "hd 8 0 4 cdrom 6\n")
+    string(APPEND failed "\n  --hdc --cdrom --hda: exit ${rc}, stderr [${err}]:\n${out}")
+endif()
 # a word: given, from its setting, the option over the setting; a setting not among the words is refused, named
 execute_process(COMMAND ${OUT}/options --no-gpu --frames 1 --shape square --video-aspect 16:9 --video-out auto image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 1 aspect 1 video-out 0\n")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 1 aspect 1 video-out 0 hd")
     string(APPEND failed "\n  --shape square --video-aspect 16:9: exit ${rc}, stderr [${err}]:\n${out}")
 endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_OPTTEST_SHAPE=square KIT_VIDEO_ASPECT=16:9 ${OUT}/options --no-gpu --frames 1 image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 1 aspect 1 video-out 0\n")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 1 aspect 1 video-out 0 hd")
     string(APPEND failed "\n  KIT_OPTTEST_SHAPE=square KIT_VIDEO_ASPECT=16:9: exit ${rc}, stderr [${err}]:\n${out}")
 endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_OPTTEST_SHAPE=square ${OUT}/options --no-gpu --frames 1 --shape round image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
-if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 0 aspect 0 video-out 0\n")
+if(NOT rc EQUAL 0 OR NOT out MATCHES "shape 0 aspect 0 video-out 0 hd")
     string(APPEND failed "\n  --shape round over KIT_OPTTEST_SHAPE=square: exit ${rc}, stderr [${err}]:\n${out}")
 endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_OPTTEST_SHAPE=oval ${OUT}/options --no-gpu --frames 1 image

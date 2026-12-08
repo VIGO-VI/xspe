@@ -7,6 +7,7 @@
 * [Usage](#usage)
 * [Mode, time and guest threads](#mode-time-and-guest-threads)
 * [Options of every machine](#options-of-every-machine)
+* [Shorthands](#shorthands)
 * [What the command line refuses](#what-the-command-line-refuses)
 * [Time](#time)
 * [Settings: options and environment variables](#settings-options-and-environment-variables)
@@ -248,6 +249,40 @@ build/kit.ps3.cell.hle --headless --deterministic --frames 300 --dump-frames fra
 build/kit.ps3.cell.hle --no-gpu --deterministic --tty tty.log test.ppu.self
 ```
 
+## Shorthands
+
+QEMU names a machine's media and firmware the same way on every machine
+(`-hda`, `-cdrom`, `-bios`), and so does the kit, with two dashes: a
+shorthand is the thing of that machine most like what QEMU means by it.
+`--hda` is the first hard disk, or what the machine has for one (an
+S/370's DASD, a Quadra's SCSI disk); `--cdrom` the disc of its CD-ROM
+drive. The catalog (`*shorthands*` in `src/run/machine.lisp`):
+
+| Shorthand | What it stands for |
+|---|---|
+| `--hda FILE` .. `--hdz FILE` | a hard disk: the first, the second, .. |
+| `--cdrom FILE` | a CD-ROM drive's disc |
+| `--fda FILE`, `--fdb FILE` | a floppy disk |
+| `--sd FILE` | an SD card |
+| `--bios FILE` | the firmware's ROM image |
+| `--vgabios FILE` | the video card's option ROM image, QEMU's `romfile=` |
+
+A machine declares the ones it takes among its options, each with what it
+becomes there (its page's table), `(:shorthand "--cdrom" VAR "FILE"
+"what")`, or a run of them with `:through "--hdz"` (VAR then an array,
+one element each). Every other one is refused by name, with what it is
+and the ones the machine takes:
+
+```
+$ build-n64/kit.n64.vr4300.hle --cdrom game.iso rom.z64
+kit: --cdrom (QEMU's shorthand for a CD-ROM drive's disc) names nothing this machine has; it takes no shorthand; kit --help lists the options
+```
+
+A firmware file with a usual place (a package's `share/qemu`) has that
+place as its default: lib's `arg-path` reads the option's path, else the
+first default that opens. Media are never written: a disk's writes go to
+its write overlay (`src/dev/blk`) and last the run.
+
 ## What the command line refuses
 
 Nothing wrong on the command line is taken silently. Each refusal is one
@@ -272,6 +307,7 @@ kit: --cpi takes 1 to 64, and was given 0; kit --help lists the options
 | no `IMAGE` | `no IMAGE given (kit [options] IMAGE)` |
 | an option that would do nothing | `--dump-frames (KIT_PRESENT_DUMP) writes the frames the presenter shows, and --no-gpu opens none: no frame would be written` |
 | options a machine does not take together | the machine's own line (its page) |
+| a shorthand the machine does not take | `--cdrom (QEMU's shorthand for a CD-ROM drive's disc) names nothing this machine has; it takes no shorthand` ([Shorthands](#shorthands)) |
 | `--explore` in a kit built without it | `this kit was built without --explore (-DXSPE_WITH_EXPLORE=ON puts it in a build)` |
 | `--explore` in a kit whose CPU it cannot show | `--explore shows what the recompiler makes of the main CPU's code, and this kit has none: ...`, with the reason ([Explore](#explore)) |
 

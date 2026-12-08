@@ -421,7 +421,10 @@ src/present       the presenter: the abstract graphics state as Vulkan commands,
 src/isel          instruction selection: the generic matcher, pair front-ends
 src/rec           the recompiler (x86-64 host): the core, pair glue
 src/run           around a machine in the emulator binary: the command line, settings,
-                  pacing to real time; the machine's entry is src/sys/<machine>/main.lisp
+                  pacing to real time; the machine's entry is src/sys/<machine>/main.lisp; the
+                  shorthands (QEMU's --hda..--hdz, --cdrom, --bios, --vgabios ...): one catalog,
+                  each machine declaring the ones it takes and what each becomes there, the
+                  others refused by name (docs/run.md, "Shorthands")
 tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
 tools/xcc          the C compiler to the C bitcode (C99), built with -DXSPE_BUILD_XCC=ON
 tools/gui         the kit builder: an X11 window (or MS-DOS's VGA screen), or a command line, that

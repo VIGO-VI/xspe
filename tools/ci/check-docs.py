@@ -107,7 +107,13 @@ HTML_ANCHOR = re.compile(r'<a\s[^>]*\bname\s*=\s*"([^"]+)"|\bid\s*=\s*"([^"]+)"'
 SCHEME = re.compile(r'^[A-Za-z][A-Za-z0-9+.-]*:')
 LINE_ANCHOR = re.compile(r'^L(\d+)(?:-L(\d+))?$')
 # (:rest "--" ...): the program's arguments after --, the option "--" (src/run/cli.lisp)
-OPTION_FORM = re.compile(r'\(:(flag|number|setting|path|word|rest)\s+"(--[a-z0-9-]*)"(?:\s+"([A-Z0-9_]+)")?')
+OPTION_FORM = re.compile(r'\(:(flag|number|setting|path|word|rest|shorthand)\s+"(--[a-z0-9-]*)"(?:\s+"([A-Z0-9_]+)")?')
+# a machine's (:shorthand "--hda" VAR "FILE" "what" :through "--hdz"): the shorthands --hda to --hdz, and the
+# catalog's (:qemu "--hda" "--hdz" "what") or (:qemu "--cdrom" nil "what"): every shorthand (src/run/machine.lisp)
+THROUGH = re.compile(r':through\s+"(--[a-z0-9-]+)"')
+QEMU_FORM = re.compile(r'\(:qemu\s+"(--[a-z0-9-]+)"\s+(?:"(--[a-z0-9-]+)"|nil)')
+# a table row's run of options, `--hda FILE` .. `--hdz FILE`: each from the first to the last
+RANGE_ROW = re.compile(r'`(--[a-z0-9-]*[a-z])(?: [^`]*)?`\s*(?:\.\.|…)\s*`(--[a-z0-9-]*[a-z])(?: [^`]*)?`')
 # a machine's (:video-aspect (W...) "what"): the shared --video-aspect with the machine's words, its setting
 # VIDEO_ASPECT (src/run/machine.lisp's define-machine-options)
 VIDEO_ASPECT_FORM = re.compile(r'\(:video-aspect\s+\(')
@@ -430,6 +436,33 @@ def form_text(code, at):
     return code[at:]
 
 
+def option_range(first, last):
+    """the option names from FIRST to LAST, the same but their last letters (--hda .. --hdz), as cli.lisp's
+    range-names makes them"""
+    if not last:
+        return [first]
+    if len(first) != len(last) or first[:-1] != last[:-1] or first[-1] > last[-1]:
+        return [first, last]
+    return [first[:-1] + chr(c) for c in range(ord(first[-1]), ord(last[-1]) + 1)]
+
+
+def row_names(cell):
+    """the options a table row's first cell names: its code spans' first words, a run `--a X` .. `--z X` each"""
+    names = [s.split()[0] for s in spans(cell) if s.startswith('--')]
+    for m in RANGE_ROW.finditer(cell):
+        names += [n for n in option_range(m.group(1), m.group(2)) if n not in names]
+    return names
+
+
+def shorthands(root):
+    """every shorthand of the catalog in src/run/machine.lisp"""
+    path = root / SHARED
+    if not path.is_file():
+        return set()
+    code = lisp_code(path.read_text(encoding='utf-8'))
+    return {n for m in QEMU_FORM.finditer(code) for n in option_range(m.group(1), m.group(2))}
+
+
 class Declared:
     """what a Lisp file declares: options[name] = line, settings[NAME] = (line, the option that sets it or ''),
     refused[name] = the words a build that leaves the option out refuses it with"""
@@ -442,6 +475,10 @@ class Declared:
         for m in OPTION_FORM.finditer(code):
             line = code.count('\n', 0, m.start()) + 1
             self.options.setdefault(m.group(2), line)
+            if m.group(1) == 'shorthand':
+                t = THROUGH.search(form_text(code, m.start()))
+                for n in option_range(m.group(2), t.group(1)) if t else ():
+                    self.options.setdefault(n, line)
             if m.group(1) == 'setting':
                 self.settings.setdefault(m.group(3), (line, m.group(2)))
             elif m.group(1) == 'word':
@@ -560,7 +597,7 @@ def check_page(root, name, decl, failures):
             failures.add(doc, at, 'the table under <!-- options --> does not start | Option | Default |')
         else:
             for line, row in rows:
-                names = [s.split()[0] for s in spans(row[0]) if s.startswith('--')]
+                names = row_names(row[0])
                 if not names:
                     failures.add(doc, line, 'a row with no option in its first cell (`--name`)')
                 if len(row) < 2 or not row[1]:
@@ -719,6 +756,7 @@ def check_mentions(root, decl, failures):
     known = set()
     for d in decl.values():
         known |= set(d.options)
+    known |= shorthands(root)
     for doc in documents(root, MENTIONS):
         name = doc.relative_to(root).as_posix()
         if name.startswith('src/sys/') and doc.name != 'README.md':

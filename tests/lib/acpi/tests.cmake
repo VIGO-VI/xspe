@@ -14,7 +14,8 @@ xspe_lower_run(acpi_pkglen acpi_pkglen ${XSPE_CORE} ${XSPE_LIB} ${XSPE_ACPI} ${C
     ${CMAKE_CURRENT_LIST_DIR}/pkglen.lisp)
 # The tools (tools/acpi) on files: the q35-shaped set of q35set.lsp made and checked, its tables printed as forms
 # and made again to the same bytes; with iasl (ACPICA), each table disassembled by iasl -d without an error, and
-# ASL samples compiled by iasl, printed as ASL by acpidis and compiled again to the same AML.
+# ASL samples compiled by iasl, printed as ASL by acpidis and compiled again to the same AML, and iasl's templates
+# of 13 tables (iasl -T) checked and taken through their forms to the same bytes.
 if(TARGET acpiasm)
     find_program(XSPE_IASL iasl)
     add_test(NAME acpi_tools

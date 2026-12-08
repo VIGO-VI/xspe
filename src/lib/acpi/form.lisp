@@ -611,10 +611,12 @@
     (loop while (/= e 0) do
       (cond ((= (sx-kind e) +sx-list+) (setq e (sx-next e)))
             ((/= (sx-kind e) +sx-key+) (sx-fail e "a keyword or an entry was expected") (setq e (sx-next e)))
-            (t (unless (header-key-p e)
-                 (let ((f (acpi-layout-field id (sx-ea e) (sx-len e))))
-                   (declare (type s32 f))
-                   (if (< f 0) (sx-fail e "not a field of this table") (acpi-layout-put id base f (sx-next e)))))
+            (t ;; a field of the layout first (a subtable's :length); else a key of the table's own
+               (let ((f (acpi-layout-field id (sx-ea e) (sx-len e))))
+                 (declare (type s32 f))
+                 (cond ((>= f 0) (acpi-layout-put id base f (sx-next e)))
+                       ((header-key-p e) nil)
+                       (t (sx-fail e "not a field of this table"))))
                (setq e (sx-next (sx-next e)))))))
   nil)
 

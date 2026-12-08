@@ -171,6 +171,8 @@
     (setq *cpu-insns* (+ *cpu-insns* k))
     r))
 
+;; notinline: a test with no guest code to run defines it again (tests/sys/ps5/agc.lisp)
+(declaim (notinline guest-call))
 (defun guest-call (addr a0 a1 a2)
   "call the guest function at ADDR (a0..a2 in RDI, RSI, RDX) and run until it returns -> RAX"
   (declare (type u64 addr a0 a1 a2))

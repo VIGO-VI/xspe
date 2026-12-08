@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Regenerate src/isa/rdna/gen into the build tree and require identical files: each table's families and opcodes
 # from AMD's machine-readable specification (gcngen --family gfx10 --xml), each table's semantics from its guide
-# (--text --sem: the RDNA 1 and RDNA 2 guides).
+# (--text --sem: the RDNA 1 and RDNA 2 guides); RDNA 3's families and opcodes alone (XML3).
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 set(files)
@@ -13,6 +13,12 @@ foreach(n 1 2)
     endif()
     list(APPEND files fmt-rdna${n}.lisp rdna${n}.lisp)
 endforeach()
+execute_process(COMMAND ${GCNGEN} --xml ${XML3} --sha256 ${XSHA3} --family gfx10 --model rdna3 -o ${OUT}
+    RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "gcngen --family gfx10 --xml ${XML3} --model rdna3 failed (${rc})")
+endif()
+list(APPEND files fmt-rdna3.lisp rdna3.lisp)
 foreach(n 1 2)
     execute_process(COMMAND ${GCNGEN} --text ${TEXT${n}} --sha256 ${SHA${n}} --family gfx10 --model rdna${n} --sem -o ${OUT}
         RESULT_VARIABLE rc)

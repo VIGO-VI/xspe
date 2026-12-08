@@ -1,0 +1,48 @@
+1148 instructions and 322 VOP3 forms decoded, 0 wrong
+NULL 124, M0 125
+s_add_u32 s0, s1, 0x12345678: s_add_u32, 2 dwords (llvm-mc: 2)
+s_mov_b32 s0, 0x12345678: s_mov_b32, 2 dwords (llvm-mc: 2)
+s_mov_b32 s0, null: s_mov_b32, 1 dwords (llvm-mc: 1)
+s_setreg_imm32_b32 hwreg(HW_REG_MODE), 5: s_setreg_imm32_b32, 2 dwords (llvm-mc: 2)
+s_endpgm: s_endpgm, 1 dwords (llvm-mc: 1)
+s_load_b32 s0, s[2:3], 0x10: s_load_b32, 2 dwords (llvm-mc: 2)
+v_add_f32_e32 v0, 2.0, v1: v_add_f32, 1 dwords (llvm-mc: 1)
+v_fmaak_f32 v0, v1, v2, 0x3f800000: v_fmaak_f32, 2 dwords (llvm-mc: 2)
+v_fmamk_f32 v0, v1, 0x40490fdb, v2: v_fmamk_f32, 2 dwords (llvm-mc: 2)
+v_cmp_eq_u32_e32 vcc_lo, v0, v1: v_cmp_eq_u32, 1 dwords (llvm-mc: 1)
+v_mov_b32_e64 v0, v1: v_mov_b32, 2 dwords (llvm-mc: 2)
+v_cmp_lt_f32_e64 s0, v1, v2: v_cmp_lt_f32, 2 dwords (llvm-mc: 2)
+v_add_f32_e64 v0, -v1, |v2|: v_add_f32, 2 dwords (llvm-mc: 2)
+v_add_nc_u32_e64 v0, v1, 0x10000: v_add_nc_u32, 3 dwords (llvm-mc: 3)
+v_add_co_u32 v0, s4, v1, v2: v_add_co_u32, 2 dwords (llvm-mc: 2)
+v_mov_b32_dpp v0, v1 quad_perm:[0,1,2,3]: v_mov_b32, 2 dwords (llvm-mc: 2)
+v_mov_b32_dpp v0, v1 dpp8:[0,1,2,3,4,5,6,7]: v_mov_b32, 2 dwords (llvm-mc: 2)
+v_add_f32_e64_dpp v0, v1, v2 quad_perm:[0,1,2,3]: v_add_f32, 3 dwords (llvm-mc: 3)
+v_add_f32_e64_dpp v0, v1, v2 dpp8:[0,1,2,3,4,5,6,7]: v_add_f32, 3 dwords (llvm-mc: 3)
+v_cmp_lt_f32_e64_dpp s0, v1, v2 quad_perm:[0,1,2,3]: v_cmp_lt_f32, 3 dwords (llvm-mc: 3)
+v_fma_mix_f32_e64_dpp v0, v1, v2, v3 dpp8:[0,1,2,3,4,5,6,7]: v_fma_mix_f32, 3 dwords (llvm-mc: 3)
+v_pk_add_f16 v0, v1, 0x1234: v_pk_add_f16, 3 dwords (llvm-mc: 3)
+v_wmma_f32_16x16x16_f16 v[0:7], v[8:15], v[16:23], v[0:7]: v_wmma_f32_16x16x16_f16, 2 dwords (llvm-mc: 2)
+v_interp_p10_f32 v0, v1, v2, v3 wait_exp:1: v_interp_p10_f32, 2 dwords (llvm-mc: 2)
+v_interp_p2_f32 v0, v1, v2, v3: v_interp_p2_f32, 2 dwords (llvm-mc: 2)
+lds_param_load v0, attr1.x wait_vdst:2: lds_param_load, 1 dwords (llvm-mc: 1)
+buffer_load_b32 v0, v1, s[4:7], 0 offen: buffer_load_b32, 2 dwords (llvm-mc: 2)
+global_load_b32 v0, v1, s[2:3] offset:16: global_load_b32, 2 dwords (llvm-mc: 2)
+image_sample v[0:3], v[4:5], s[8:15], s[16:19] dim:2D: image_sample, 2 dwords (llvm-mc: 2)
+image_sample v[0:3], [v4, v6, v8], s[0:7], s[8:11] dim:3D: image_sample, 3 dwords (llvm-mc: 3)
+image_bvh_intersect_ray v[4:7], [v9, v10, v[11:13], v[14:16], v[17:19]], s[4:7]: image_bvh_intersect_ray, 3 dwords (llvm-mc: 3)
+exp mrt0, v0, v1, v2, v3 done: exp, 2 dwords (llvm-mc: 2)
+v_dual_add_f32 v0, v1, v2 :: v_dual_mov_b32 v3, v4: v_dual_mov_b32, 2 dwords (llvm-mc: 2)
+  X half: v_dual_add_f32
+v_dual_mov_b32 v0, v1 :: v_dual_add_nc_u32 v3, v4, v5: v_dual_add_nc_u32, 2 dwords (llvm-mc: 2)
+  X half: v_dual_mov_b32
+v_dual_mul_f32 v0, v1, v2 :: v_dual_and_b32 v3, v4, v5: v_dual_and_b32, 2 dwords (llvm-mc: 2)
+  X half: v_dual_mul_f32
+v_dual_fmaak_f32 v0, v1, v2, 0x3f800000 :: v_dual_mov_b32 v3, v4: v_dual_mov_b32, 3 dwords (llvm-mc: 3)
+  X half: v_dual_fmaak_f32
+v_dual_mov_b32 v0, v1 :: v_dual_fmamk_f32 v3, v4, 0x3f800000, v5: v_dual_fmamk_f32, 3 dwords (llvm-mc: 3)
+  X half: v_dual_mov_b32
+v_dual_add_f32 v0, 0x40490fdb, v2 :: v_dual_mov_b32 v3, v4: v_dual_mov_b32, 3 dwords (llvm-mc: 3)
+  X half: v_dual_add_f32
+gfx10's s_endpgm word: s_setkill, 1 dwords (llvm-mc: 1)
+[exit 0]

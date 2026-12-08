@@ -31,6 +31,11 @@ foreach(n 1 2)
         COMMAND gcngen --text ${XSPE_RDNA${n}_TEXT} --sha256 ${XSPE_RDNA${n}_SHA256} --family gfx10 --model rdna${n} --sem
             -o ${PROJECT_SOURCE_DIR}/src/isa/rdna/gen)
 endforeach()
+# RDNA 3 (gfx11): its families and opcodes only (no RDNA 3 guide is read, so no semantics)
+list(APPEND xspe_rdna_regen
+    COMMAND gcngen --xml ${XSPE_MRISA_RDNA3_XML} --sha256 ${XSPE_MRISA_RDNA3_SHA256} --family gfx10 --model rdna3
+        -o ${PROJECT_SOURCE_DIR}/src/isa/rdna/gen)
 add_custom_target(rdna-regen ${xspe_rdna_regen}
     DEPENDS gcngen ${XSPE_RDNA1_TEXT} ${XSPE_RDNA2_TEXT} ${XSPE_MRISA_RDNA1_XML} ${XSPE_MRISA_RDNA2_XML}
+        ${XSPE_MRISA_RDNA3_XML}
     COMMENT "Regenerating src/isa/rdna/gen from AMD's machine-readable ISA specification and its RDNA 1 and 2 guides")

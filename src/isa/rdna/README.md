@@ -17,12 +17,12 @@ its VALU opcodes are the tiles a guest's shader is covered with).
 |---|---|
 | `package.lisp` | `ISA.RDNA` and its exports |
 | `state.lisp` | `defisa rdna` (32-bit little-endian dwords), the state of one wave (`rdna`: the scalar operand space with the SGPRs, VCC, TTMP, M0, NULL and EXEC in it; VGPRs by lane; SCC; wave32/64; MODE, STATUS, TRAPSTS; PC), docs/norm.md's declarations (`defregs`: NULL hard-wired to zero; `defexceptions`; `defcontrol`: branches relative to the next instruction, a 48-bit PC; `defmem`: little-endian), the operand codes (`+src-...+`) |
-| `model/gfx1013.lisp`, `model/gfx1030.lisp`, `model/xbsx.lisp` | the models (core `defmodel`), one loaded per build (`XSPE_RDNA_MODEL`): what differs between gfx10 GPUs (below) |
+| `model/gfx1013.lisp`, `model/gfx1030.lisp`, `model/xbsx.lisp`, `model/gfx1100.lisp` (RDNA 3) | the models (core `defmodel`), one loaded per build (`XSPE_RDNA_MODEL`): what differs between gfx10 GPUs (below) |
 | `tile.lisp` | `rt-tile-offset`: where an element of a surface of the render-target tile mode (#x1B, every PS5 scan-out buffer's) lies: 64 KiB blocks in rows, the XOR swizzle inside a block for 1 to 16 bytes an element [KYTYPS5]; `std-tile-offset`: the standard swizzles 256B_S, 4KB_S, 64KB_S (modes 1, 5, 9) from addrlib's patterns [MESAADDR] (test `rdna_tile`) |
 | `defrdna.lisp` | the tables: `defrdnafmt` (an encoding family), `defrdnaenc` (an instruction: its family and opcode), `defrdnavop3` (a family's VOP3 forms), `defrdnatail` (the dwords after a family's own); `rdna-encoding`, `rdna-field`, `define-rdna-classifier` |
-| `gen/fmt-rdna1.lisp`, `gen/fmt-rdna2.lisp` | each table's 25 encoding families and the VOP3 offsets of VOPC, VOP2, VOP1 and VINTRP (generated: `tools/gcngen --family gfx10 --xml`) |
+| `gen/fmt-rdna1.lisp`, `gen/fmt-rdna2.lisp`, `gen/fmt-rdna3.lisp` | each table's 25 encoding families and the VOP3 offsets of VOPC, VOP2, VOP1 and VINTRP (generated: `tools/gcngen --family gfx10 --xml`) |
 | `formats.lisp` | what the hand adds to the families: EXP's one instruction and the tails; the run-time classifier `rdna-format-of` / `rdna-format-dwords` |
-| `gen/rdna1.lisp`, `gen/rdna2.lisp` | RDNA 1's opcode table (1148 instructions) and RDNA 2's (1152) (generated: `tools/gcngen --family gfx10 --xml`) |
+| `gen/rdna1.lisp`, `gen/rdna2.lisp`, `gen/rdna3.lisp` | RDNA 1's opcode table (1148 instructions), RDNA 2's (1152) and RDNA 3's (1147) (generated: `tools/gcngen --family gfx10 --xml`) |
 | `add/bvh.lisp` | RDNA 2's two BVH instructions, which gfx1013 adds to RDNA 1's table (`:opcodes-add`) |
 | `add/atc.lisp` | S_ATC_PROBE and S_ATC_PROBE_BUFFER, which the specification leaves out of RDNA 2 and gfx1030 and xbsx add |
 | `decode.lisp` | `rdna-decode`, `rdna-insn-dwords`, `rdna-say-op`, made from the tables above |
@@ -48,7 +48,26 @@ its VALU opcodes are the tiles a guest's shader is covered with).
 | VOP3A, VOP3B | 2 | 13.3.4-5 | FLAT, SCRATCH, GLOBAL | 2 | 13.8 |
 | | | | EXP | 2 | 13.9.1 |
 
-VOPD is RDNA 3's (gfx11) and is not here.
+### RDNA 3 (gfx11)
+
+RDNA 3 has a third table, `gen/fmt-rdna3.lisp` and `gen/rdna3.lisp`
+(1147 instructions under their RDNA 3 names, `s_load_b32` and not its
+alias `s_load_dword`), from `amdgpu_isa_rdna3.xml` of [AMDMRISA]; no
+RDNA 3 guide is read, so it has no semantics. A model with `:gfx 11`
+and `:opcodes :rdna3` (`model/gfx1100.lisp`, and the Xclipse models)
+takes it, and the shared files follow the model's `:gfx`
+(`rdna-gfx`, `state.lisp`):
+
+| What | gfx10 | gfx11 |
+|---|---|---|
+| families | above | no SDWA, SDWAB, VINTRP; VINTERP (2 dwords), LDSDIR (1), VOPD (2) are new |
+| operands 124, 125 | M0, NULL | NULL, M0 |
+| VOP3, VOP3P with SRC0 250, 233/234 | - | a DPP16 or DPP8 dword after the two |
+| VOPD | - | two instructions in one word: `rdna-decode` names the Y half (OP), `rdna-vopd-x` the X half (OPX); a literal for SRCX0/SRCY0 255 or V_DUAL_FMAAK/FMAMK in either half (`:op-fields`) |
+
+Test `rdna_decode_gfx1100` (the table against itself and llvm-mc 23's
+gfx1100 words), `rdna_llvm_gfx1100` (every instruction through llvm-mc
+20 or later, `XSPE_REGEN`).
 
 Each family is one `defrdnafmt` in `gen/fmt-<table>.lisp`, written from
 the specification's `<Encoding>`: its fields by bit offset and width

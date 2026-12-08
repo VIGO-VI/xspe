@@ -2021,6 +2021,13 @@ they belong to.
   instruction's opcode into gen/rdna1.lisp and gen/rdna2.lisp. It carries
   no pseudo-code. Where it and the guides differ is in
   src/isa/rdna/README.md, "The specification against the guides".
+  `amdgpu_isa_rdna3.xml` of the same zip (SHA-256
+  `6eee5f8737172adf08c0e7d5994ea916e9555b9c23ccb9ec80d9ee38678733b4`,
+  release 2026-02-20, schema 1.1.1): RDNA 3's (gfx11) families and
+  opcodes, by the same tool, into gen/fmt-rdna3.lisp and gen/rdna3.lisp
+  (its instruction names, not their `<AliasedInstructionNames>`); the
+  96-bit VOP3/VOP3P DPP encodings and VOPDXY_INST_LITERAL behind
+  formats.lisp's gfx11 tails.
 
 - **[LLVMMC-AMDGPU]** LLVM 19.1.7, `llvm-mc --triple=amdgcn -mcpu=gfx1030`
   with `-show-encoding` and `--disassemble` (the FreeBSD package
@@ -2032,6 +2039,9 @@ they belong to.
   `-mcpu=gfx1010` refuses (src/isa/rdna/add/bvh.lisp);
   errata R-2 (VINTRP's VOP3 opcodes from 200h) and R-3 (DS's GDS and OP
   one bit higher than Table 94 says).
+  LLVM 23.1.2 (the FreeBSD package `llvm23-23.1.2`, `llvm-mc23`) with
+  `-mcpu=gfx1100`: the words of tests/isa/rdna/decode11.lisp and the
+  check of every instruction of the gfx1100 model (rdna_llvm_gfx1100).
 
 - **[LLVMMC-EXPLORE]** LLVM 19.1.7, `llvm-mc -show-encoding` with
   `-triple=aarch64` and `-triple=powerpc64` (the FreeBSD package

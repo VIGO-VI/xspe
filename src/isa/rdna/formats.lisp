@@ -7,7 +7,8 @@
 ;;;; and loaded before this file; README.md, "The families", says how they
 ;;;; are written (OP and OP-HI, FLAT's SEG as fixed bits, the :ext dwords)
 ;;;; and where the guides' field tables differ from them (errata R-1 to
-;;;; R-3). VOPD is RDNA 3's (gfx11) and is not here.
+;;;; R-3). RDNA 3's (gfx11) tails are below gfx10's: its VOP3 and VOP3P take
+;;;; a DPP dword too, and VOPD a literal.
 
 (in-package :isa.rdna)
 
@@ -36,6 +37,21 @@
 (defrdnatail vop3a :literal (src0 src1 src2) :section "6.2")
 (defrdnatail vop3p :literal (src0 src1 src2) :section "6.2")
 (defrdnatail mimg :count nsa :section "8.2.2")
+
+;; RDNA 3 (gfx11, a model's :gfx 11; no RDNA 3 guide is read): VOP3 and VOP3P
+;; with SRC0 250 or 233/234 take a DPP16 or DPP8 dword after their two
+;; ([AMDMRISA]'s amdgpu_isa_rdna3.xml: VOP3_VOP_DPP16, VOP3P_VOP_DPP8 ... are
+;; 96 bits; llvm-mc -mcpu=gfx1100: v_add_f32_e64_dpp is 00 00 03 D5 FA 04 02
+;; 00 01 E4 00 FF); VOPD takes a literal when SRCX0 or SRCY0 is 255 or either
+;; half is V_DUAL_FMAAK_F32 or V_DUAL_FMAMK_F32 (VOPDXY_INST_LITERAL).
+(defmacro rdna-gfx11-tails ()
+  (when (= (rdna-gfx) 11)
+    `(progn
+       (defrdnatail vop3a :literal (src0 src1 src2) :ext src0 :section "VOP3_VOP_DPP16")
+       (defrdnatail vop3p :literal (src0 src1 src2) :ext src0 :section "VOP3P_VOP_DPP16")
+       (defrdnatail vopd :literal (srcx0 srcy0) :literal-ops (v_dual_fmaak_f32 v_dual_fmamk_f32) :op-fields (opx op)
+         :section "VOPDXY_INST_LITERAL"))))
+(rdna-gfx11-tails)
 
 ;;; ---- the classifier ----------------------------------------------------------------------------
 

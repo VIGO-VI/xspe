@@ -117,11 +117,13 @@
 ;; literal follows when one of these source fields is 255 (+src-literal+);
 ;; :literal-ops - these instructions always take one (an inline constant K);
 ;; :ext - this SRC0 field names a DPP16, DPP8 or SDWA dword that follows
-;; (+src-dpp16+, +src-dpp8+, +src-dpp8fi+, +src-sdwa+); :count - this field
-;; is the number of dwords that follow (MIMG's NSA). One literal at most
-;; (an instruction's sources share it).
-(defmacro defrdnatail (fmt &rest plist &key literal literal-ops ext count section)
-  (declare (ignore literal literal-ops ext count section))
+;; (+src-dpp16+, +src-dpp8+, +src-dpp8fi+, and +src-sdwa+ where the table
+;; has SDWA); :count - this field is the number of dwords that follow
+;; (MIMG's NSA); :op-fields - the opcode fields :literal-ops are read in
+;; (OP by default; VOPD's OPX and OP, gfx11). One literal at most (an
+;; instruction's sources share it).
+(defmacro defrdnatail (fmt &rest plist &key literal literal-ops ext count op-fields section)
+  (declare (ignore literal literal-ops ext count op-fields section))
   (rdna-format fmt)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setq *rdna-tails* (cons (cons ',fmt ',plist) (remove ',fmt *rdna-tails* :key #'first)))

@@ -17,6 +17,11 @@
 ;;;; N * 64 + L (RDNA-VGPR-INDEX): 64 lanes whatever the wave size, a
 ;;;; wave32 uses the first 32.
 ;;;;
+;;;; RDNA 3 (gfx11; a model's :gfx 11) exchanges two codes: NULL is 124 and
+;;;; M0 125 ([AMDMRISA]'s amdgpu_isa_rdna3.xml, the operands' predefined
+;;;; values; llvm-mc -mcpu=gfx1100 writes s_mov_b32 s0, null as 7C 00 80 BE).
+;;;; RDNA-GFX gives the model's generation, 10 when it says none.
+;;;;
 ;;;; The state is the stub's: no instruction has semantics yet, so nothing
 ;;;; reads it but tests. Slots may be added, never renamed (docs/isa.md).
 ;;;; Instructions are one or two 32-bit little-endian dwords, followed by a
@@ -51,8 +56,16 @@
 (defconstant +src-vcc-lo+ 106)
 (defconstant +src-vcc-hi+ 107)
 (defconstant +src-ttmp0+ 108)
-(defconstant +src-m0+ 124)
-(defconstant +src-null+ 125)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rdna-gfx ()
+    "the build's RDNA model's generation: its :gfx, 10 (RDNA 1 and 2) when it gives none, 11 (RDNA 3)"
+    (getf (find-model (isa-model 'rdna)) :gfx 10)))
+
+(defmacro rdna-def-m0-null ()
+  (if (= (rdna-gfx) 11)
+      `(progn (defconstant +src-m0+ 125) (defconstant +src-null+ 124))
+      `(progn (defconstant +src-m0+ 124) (defconstant +src-null+ 125))))
+(rdna-def-m0-null)
 (defconstant +src-exec-lo+ 126)
 (defconstant +src-exec-hi+ 127)
 (defconstant +src-zero+ 128)            ; 129-192: 1 to 64, 193-208: -1 to -16
@@ -72,15 +85,17 @@
 
 (defmacro rdna-vgpr-index (n lane) `(+ (* ,n +rdna-lanes+) ,lane))
 
-(defregs rdna
-  (sgpr :count 128 :width 32 :zero 125 :role :gpr :slot rdna-sgpr
-        :doc "the scalar operand space 0-127: s0-s105, VCC, TTMP0-15, M0, NULL (125), EXEC")
-  (vgpr :count 16384 :width 32 :slot rdna-vgpr :doc "lane L of v N at N * 64 + L")
-  (scc :width 1)
-  (wave64 :width 1)
-  (mode :width 32)
-  (status :width 32)
-  (trapsts :width 32))
+(defmacro rdna-def-regs ()
+  `(defregs rdna
+     (sgpr :count 128 :width 32 :zero ,(if (= (rdna-gfx) 11) 124 125) :role :gpr :slot rdna-sgpr
+           :doc "the scalar operand space 0-127: s0-s105, VCC, TTMP0-15, M0 and NULL (124 and 125; gfx11 the other way), EXEC")
+     (vgpr :count 16384 :width 32 :slot rdna-vgpr :doc "lane L of v N at N * 64 + L")
+     (scc :width 1)
+     (wave64 :width 1)
+     (mode :width 32)
+     (status :width 32)
+     (trapsts :width 32)))
+(rdna-def-regs)
 (defexceptions rdna :place (rdna-exc cpu) :kinds ((:illegal +exc-illegal+)))
 ;; branches are relative to the next instruction, in dwords (3.2; SOPP's
 ;; target is PC + 4 + SIMM16 * 4); the PC is a 48-bit byte address

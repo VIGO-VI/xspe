@@ -12,7 +12,8 @@
 ;;;; (DEFRDNATAIL). VOP3A and VOP3B share one encoding and one opcode space,
 ;;;; with the VOP3 forms of VOPC, VOP2, VOP1 and VINTRP in it: such a form
 ;;;; decodes to the instruction itself (v_add_f32's VOP3 form is v_add_f32;
-;;;; RDNA-FORMAT-OF says which form it is).
+;;;; RDNA-FORMAT-OF says which form it is). gfx11's VOPD word holds two:
+;;;; RDNA-DECODE gives its Y half, (rdna-vopd-x lo hi) its X half.
 
 (in-package :isa.rdna)
 
@@ -58,14 +59,20 @@
              (ops (loop for name in (rdna-tail fmt :literal-ops)
                         for e = (assoc name (rdna-encodings) :test #'string=)
                         when (and e (string= (second e) fmt)) collect (third e)))
-             (opt (when ops (let ((op (rdna-op-form fmt w))) (mapcar (lambda (o) `(= ,op ,o)) ops))))
+             ;; the opcode fields the literal-ops are read in: OP, and VOPD's OPX too (:op-fields)
+             (opt (when ops
+                    (loop for of in (or (rdna-tail fmt :op-fields) '(op))
+                          for op = (if (string= of 'op) (rdna-op-form fmt w) (field of))
+                          append (mapcar (lambda (o) `(= ,op ,o)) ops))))
              (ext (rdna-tail fmt :ext))
              (count (rdna-tail fmt :count))
              (terms (append (when (or lit opt) (list `(b2i (or ,@lit ,@opt))))
                             (when ext
+                              ;; SRC0 249 is SDWA's only where the table has SDWA (gfx10; gfx11 has none)
                               (let ((s (field ext)))
                                 (list `(b2i (or (= ,s +src-dpp16+) (= ,s +src-dpp8+) (= ,s +src-dpp8fi+)
-                                                (= ,s +src-sdwa+))))))
+                                                ,@(when (assoc 'sdwa *rdna-formats* :test #'string=)
+                                                    `((= ,s +src-sdwa+))))))))
                             (when count (list (field count))))))
         (cond ((null terms) 0) ((null (cdr terms)) (first terms)) (t `(+ ,@terms)))))))
 
@@ -92,6 +99,21 @@
                      collect `(,(rdna-format-index name)
                                (+ ,(floor (second f) 32) ,(rdna-tail-form name 'w))))
              (otherwise 1))))
+       ;; gfx11's VOPD is two instructions in one: RDNA-DECODE names the Y half's (OPY, the family's op, selects
+       ;; all 17), RDNA-VOPD-X the X half's (OPX: the first 14, the same opcodes), -1 for another family
+       ,@(when (assoc 'vopd *rdna-formats* :test #'string=)
+           (let ((opx (rdna-field-spec 'vopd 'opx)))
+             `((defun rdna-vopd-x (lo hi)
+                 (declare (type u32 lo hi))
+                 (let ((w (logior lo (ash hi 32))))
+                   (declare (type u64 w))
+                   (if (= (rdna-format-of lo) ,(rdna-format-index 'vopd))
+                       (case (bit-field w ,(second opx) ,(third opx))
+                         ,@(loop for e in (rdna-encodings) for i from 0
+                                 when (and (string= (second e) 'vopd) (< (third e) (ash 1 (third opx))))
+                                   collect `(,(third e) ,i))
+                         (otherwise -1))
+                       -1))))))
        ;; the instruction's name (one string for each, as gcn-say-op)
        (defun rdna-say-op (index)
          (declare (type (signed-byte 32) index))

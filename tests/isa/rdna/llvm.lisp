@@ -6,7 +6,8 @@
 ;;;; instruction LLVM takes: VGPR sources (256 up), a literal dword after
 ;;;; it, and the second try where LLVM refuses the first (a VOP3 with two
 ;;;; sources and a third; DS's GWS forms with GDS; an image with one
-;;;; channel; BVH with R128 and UNRM). An instruction passes when one of its tries
+;;;; channel; BVH with R128 and UNRM; VOPD's X half the same, where it can
+;;;; be, or V_DUAL_FMAC_F32). An instruction passes when one of its tries
 ;;;; disassembles to its name (llvm.cmake).
 
 (in-package :isa.rdna)
@@ -23,7 +24,6 @@
 
 (dolist (e (rdna-encodings))
   (destructuring-bind (name fmt op) e
-    (declare (ignore op))
     (let* ((f (rdna-format fmt))
            (w (nth-value 1 (parse-encoding (rdna-encoding name) (second f)))))
       (cond ((member fmt '(vop1 vop2 vopc) :test #'string=)
@@ -39,7 +39,13 @@
              (try name (put fmt 'dmask 15 w))
              (try name (put fmt 'dmask 1 w))
              (try name (put fmt 'unrm 1 (put fmt 'r128 1 (put fmt 'dmask 15 w)))))
-            ((member fmt '(flat global scratch) :test #'string=) (try name (put fmt 'saddr #x7D w)))
+            ;; SADDR off: NULL (gfx10's 125, gfx11's 124)
+            ((member fmt '(flat global scratch) :test #'string=) (try name (put fmt 'saddr +src-null+ w)))
+            ;; gfx11's VOPD: both halves this instruction where OPX has it, VGPR sources in four banks
+            ((string= fmt 'vopd)
+             (let ((w (put fmt 'srcy0 257 (put fmt 'srcx0 256 (put fmt 'vsrcx1 2 (put fmt 'vsrcy1 3 w))))))
+               (when (< op 14) (setq w (put fmt 'opx op w)))
+               (try name w)))
             ((string= fmt 'mtbuf) (try name (put fmt 'format 1 w)))
             ((string= fmt 'exp) (try name (put fmt 'en 15 w)))
             (t (try name w))))))

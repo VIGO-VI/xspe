@@ -18,7 +18,9 @@
 ;;;;       the device), ONCE (27), FLOW (21), REQ_SEL (20:16: the device
 ;;;;       whose request paces the bursts)
 ;;;;   04h STA: BSY (31), ISE_EOC (30, write 1 to clear), PING_PONG_STA
-;;;;       (28), DMA_ACTIVITY (27), CHANNEL_PAUSE (26)
+;;;;       (28), DMA_ACTIVITY (27: a burst in progress; always 0 here, the
+;;;;       model moves a burst at once: Horizon's Bus sysmodule pauses its RX
+;;;;       channel and waits for it to clear), CHANNEL_PAUSE (26)
 ;;;;   08h DMA_BYTE_STA (read): the bytes moved
 ;;;;   0Ch CSRE (0): CHANNEL_PAUSE (31)
 ;;;;   10h AHB_PTR (0): the memory address (a device address: the board
@@ -150,7 +152,7 @@
              (cond ((= reg #x04)
                     (let ((b (ldb (byte 1 ch) (tapb-busy d))))
                       (logior (ash b 31) (ash (ldb (byte 1 ch) (tapb-eoc d)) 30)
-                              (ash (ldb (byte 1 ch) (tapb-pong d)) 28) (ash b 27)
+                              (ash (ldb (byte 1 ch) (tapb-pong d)) 28)
                               (ash (ldb (byte 1 31) (tapb-r d (tapb-ch ch #x0C))) 26))))
                    ((= reg #x08) (aref (tapb-done d) ch))
                    ((= reg #x24) (logand (- (tapb-len d ch) 4 (aref (tapb-done d) ch)) #x3FFFFFFC))

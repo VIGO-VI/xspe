@@ -31,7 +31,8 @@ ok IRQ_STA_CPU: channel 0
 ok GICD_ISPENDR4 bit 8: id 136 pending
 ok HCI_Reset reached the controller: its Command Complete in UART-D's RX FIFO
 ok ISE_EOC written 1: cleared, the line low
-ok the first 4 bytes in memory, the block again (not ONCE): ENB kept; STA BSY, ISE_EOC, PING_PONG_STA, DMA_ACTIVITY
+ok the first 4 bytes in memory, the block again (not ONCE): ENB kept; STA BSY, ISE_EOC, PING_PONG_STA
+ok CSRE's CHANNEL_PAUSE: STA CHANNEL_PAUSE, no burst in progress (DMA_ACTIVITY 0)
 ok 3 bytes below the trigger: left in the FIFO for PIO
 ok smmu off: the SE's address physical
 ok the SE's linked list address translated (spl's device space)

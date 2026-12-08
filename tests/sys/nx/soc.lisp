@@ -210,9 +210,12 @@
   (w32 #x60021040 #xC0330000)
   (dolist (b '(1 3 #x0C 0)) (w32 #x70006300 b))
   (soc-advance 1)
-  (check "the first 4 bytes in memory, the block again (not ONCE): ENB kept; STA BSY, ISE_EOC, PING_PONG_STA, DMA_ACTIVITY"
+  (check "the first 4 bytes in memory, the block again (not ONCE): ENB kept; STA BSY, ISE_EOC, PING_PONG_STA"
          (list (dev-dma-read32 #x80001000) (soc-read32 #x60021040) (soc-read32 #x60021044))
-         '(#x01040E04 #xC0330000 #xD8000000))
+         '(#x01040E04 #xC0330000 #xD0000000))
+  (w32 #x6002104C #x80000000)
+  (check "CSRE's CHANNEL_PAUSE: STA CHANNEL_PAUSE, no burst in progress (DMA_ACTIVITY 0)" (soc-read32 #x60021044)
+         #xD4000000)
   (check "3 bytes below the trigger: left in the FIFO for PIO" (loop repeat 3 collect (soc-read32 #x70006300))
          '(3 #x0C 0)))
 

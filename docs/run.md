@@ -278,6 +278,13 @@ machine's own are in its page ("Each machine's page").
 | `--fullscreen` | off: a window the size of the console's mode | the window full screen, at the screen's resolution, the picture in its aspect; refused with `--headless` and `--no-gpu` |
 | `--help` | off | print the build's machine and mode, the options and the settings, and exit |
 | `--explore FILE` | none: a game runs | a kit built with `-DXSPE_WITH_EXPLORE=ON`: the main CPU's program in FILE through the kit's recompiler, the host code on stdout, no IMAGE ("Explore"); refused in a kit without it |
+| `--acpi-oem-id ID` | `XSPE` | a machine with ACPI tables: the OEM ID of every table and of the RSDP ("ACPI tables") |
+| `--acpi-oem-table-id ID` | `XSPE` and the signature | a machine with ACPI tables: the OEM Table ID of every table |
+| `--acpi-oem-revision N` | 1 | a machine with ACPI tables: the OEM Revision of every table |
+| `--acpi-creator-id ID` | `XSPE` | a machine with ACPI tables: the Creator ID of every table |
+| `--acpi-creator-revision N` | 1 | a machine with ACPI tables: the Creator Revision of every table |
+| `--acpi-tables FILE` | none: the machine's tables | a machine with ACPI tables: dumped tables served in their place, pointers and checksums made again |
+| `--acpi-merge FILE` | none | a machine with ACPI tables: dumped tables over the machine's, each in place of its signature's, an SSDT added |
 
 Examples:
 

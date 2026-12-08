@@ -16,16 +16,20 @@
 ;;;; sequencer's next step is 0.
 ;;;;
 ;;;; The mixer: each channel's sample (src/dev/psg: -128 to 128, 0 with its DAC
-;;;; off) on the sides NR51 gives it, each side scaled by NR50's 1-8; the sum
-;;;; goes out at 48 kHz (a sample every 4194304/48000 dots, the channels' value
-;;;; then; no high-pass filter: a choice), 256 frames a block to the platform
-;;;; (host-audio-block, as the PS1's SPU and the GBA's sound).
+;;;; off) on the sides NR51 gives it, each side scaled by NR50's 1-8: at most
+;;;; 4 x 128 x 8 = 4096 a side, times 8 to s16 (saturated: 4096 gives 32767).
+;;;; The channels are a held level in the audio state (src/core/audio.lisp,
+;;;; format LEVEL): the output samples it at the host's rate by the HOLD rule
+;;;; over the dot clock (a frame each time the host's rate in dots passes
+;;;; 4194304, the channels' value then; no high-pass filter: a choice), written
+;;;; in place into the host's ring (src/lib/audout.lisp).
 
 (in-package :sys.gb)
 
-(declaim (type u8 *apu-on* *audio-on* *vin*) (type u64 *apu-acc*))
+(declaim (type u8 *apu-on* *audio-on* *vin* *apu-out*))
 (defparameter *apu-on* 0)               ; NR52 bit 7
-(defparameter *apu-acc* 0)              ; 48000 x dots, against 4194304 a sample
+(defvar *apu-rs* (make-aud-rs) "the dot clock to the host's rate: HOLD")
+(defparameter *apu-out* 0)              ; 1: the output is open, 2: none
 (defparameter *audio-on* 1)             ; 0: no samples made (the binary's audio off)
 (defparameter *vin* 0)                  ; NR50's VIN bits (3, 7): kept for reads, no cartridge sound is mixed
 
@@ -74,7 +78,7 @@
   nil)
 
 (defun apu-sample ()
-  "one 48 kHz stereo frame: the channels on each side, scaled by NR50"
+  "one frame at the host's rate: the channels on each side, scaled by NR50, into the ring"
   (psg-catch-up (psg-now))
   (let ((l 0) (r 0) (en *psg-enables*))
     (declare (type s32 l r))
@@ -84,23 +88,25 @@
           (when (logbitp (+ c 4) en) (setq l (+ l s)))
           (when (logbitp c en) (setq r (+ r s)))))
       (setq l (* l (+ *psg-left* 1)) r (* r (+ *psg-right* 1))))
-    ;; at most 4 x 128 x 8 = 4096 a side (lib's AUDIO-PUT blocks them for the platform)
-    (when (= *audio-on* 1)
-      (audio-put (/ (float l 1.0) 4096.0) (/ (float r 1.0) 4096.0))))
+    (when (= *apu-out* 1)
+      (aout-frame (aud-sat16 (* 8 l)) (aud-sat16 (* 8 r)))))
   nil)
 
 (defun apu-tick (dots)
-  "DOTS dots: the samples they bring"
+  "DOTS dots: the frames they bring"
   (declare (type u8 dots))
-  (setq *apu-acc* (+ *apu-acc* (* 48000 dots)))
-  (loop while (>= *apu-acc* 4194304) do
-    (setq *apu-acc* (- *apu-acc* 4194304))
+  (when (= *apu-out* 0)
+    ;; the output opens with the first dots: the ring's rate, else 48 kHz's pace with no output
+    (setq *apu-out* (if (and (= *audio-on* 1) (= (aout-start 0) 1)) 1 2))
+    (aud-rs-set *apu-rs* 4194304 (if (= *apu-out* 1) (aout-rate) 48000) (aud-code aud-interp hold)))
+  (aud-rs-hold-ticks (*apu-rs* dots)
     (apu-sample))
   nil)
 
 (defun apu-power-on ()
   "the sound off, its channels cleared, the wave RAM $00 (a choice)"
-  (setq *psg-banks* 0 *psg-dmg* (if (= *cgb* 1) 0 1) *apu-on* 0 *apu-acc* 0 *vin* 0)
+  (setq *psg-banks* 0 *psg-dmg* (if (= *cgb* 1) 0 1) *apu-on* 0 *vin* 0)
+  (aud-rs-set *apu-rs* 4194304 (aud-rs-out *apu-rs*) (aud-code aud-interp hold))
   (psg-reset)
   (dotimes (k 16) (setf (aref *wv-ram* k) 0))
   nil)

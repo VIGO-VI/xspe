@@ -22,7 +22,6 @@ in the commit that does it.
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
 * [Dynamic builds](#dynamic-builds)
 * [a32 host](#a32-host)
-* [Xtensa](#xtensa)
 * [Older open questions](#older-open-questions)
 
 ## The bus
@@ -521,36 +520,3 @@ Harness in `~/.cache/ctildod` on fbsd-srv: `runkit.sh` (the kit step with any ct
 `bench.sh` (12 heavy tests one at a time), `ctil.base` (main's binary) and its profiles. Already failing
 on main, before any change: `reject_weakfrozen` (the `*WT-MODE*` name clash with `src/core/audwt.lisp`)
 and `isel_workers` (golden byte counts).
-
-## Xtensa
-
-A guest ISA in `src/isa/xtensa/`, WIP on branch `worktree-agent-aa0ecdc1bdb4c6d68` (commit 48f61f33,
-13 files, not on main). Nothing in it was loaded by SBCL, ECL or ctil yet. No machine uses it.
-
-* **Configure fails on the branch:** `src/isa/xtensa/files.cmake` names `asm.lisp`, which is not written,
-  and `src/files.cmake` includes every ISA's list. Write `asm.lisp` (or take it out of the list) first.
-* Done: the state, the register window, the encodings (RM 7.1), the semantics of the core and of Code
-  Density, Loop, Windowed Register, MUL16, MUL32 (and high), DIV32, MAC16, Sign Extend, NSA, MinMax,
-  CLAMPS, Boolean, S32C1I, L32AI/S32RI, the special registers, exceptions and interrupts; the models
-  `de233` (QEMU's de233_fpu, little-endian), `kc705be` (big-endian), `lx106` (ESP8266, no windows).
-* Refused by name (a model can configure them, the description does not run them): FP, Debug, the MMU's
-  TLB, caches, the timer, PRID, THREADPTR, RER/WER, LITBASE.
-* To do: `asm.lisp`, `README.md`, the tests in `tests/isa/xtensa` (semantics, encodings against
-  llvm-mc 22, programs, lowering), the entries in docs/refs.md, docs/design.md and docs/lisp.md.
-* Unverified: the `b4constu` table (from memory) and the MAC16 DA/AD encodings (the RM's text only);
-  llvm-mc must check both.
-* Sources: Xtensa ISA Reference Manual RC-2010.1 (PD-09-0801-10-01); QEMU v10.0.0 (7c949c53e936)
-  `target/xtensa`, the files used BSD-3-Clause (translate.c, the helpers, cpu.h) and MIT (core-*), the
-  headers not checked again by the coordinator.
-
-Decisions for the user (the current choice first):
-
-1. The default configuration: (a) de233, (b) kc705be, (c) lx106.
-2. The default byte order: (a) little, (b) big.
-3. The window: (a) a view and a copy, as IA-64 and QEMU do, (b) a physical file indexed through
-   WindowBase, (c) a form in core.
-4. The encodings: (a) by hand, checked by llvm-mc, (b) a generator `tools/xtgen` that reads binutils'
-   `xtensa-modules.c.inc`.
-5. The loop-back's `taken` slot: (a) a scratch register, (b) a field of core's `defcontrol`.
-6. ENTRY and RETW where the manual leaves the result undefined: (a) an illegal instruction exception,
-   as QEMU does, (b) `undefined`.

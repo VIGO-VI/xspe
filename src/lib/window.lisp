@@ -81,6 +81,10 @@
 (defconstant win-stamp-close 0)
 (defconstant win-stamp-resize 1)
 (defconstant win-stamp-focus 2)
+;; the last shown picture's vblank as the window system says it (X Present's CompleteNotify UST, ns) and its count
+;; (MSC): the vsync stamp, where a back end has one (x11_raw, x11_xcb, x11_xlib with Present); the reference has none
+(defconstant win-stamp-vsync 3)
+(defconstant win-stamp-msc 4)
 
 ;; the back ends (HOST-WIN-GET WIN-HOST)
 (defconstant win-host-none 0)
@@ -233,7 +237,8 @@
         ((< what 12) (aref (aref *ref-wins* (ref-win-i w)) what))
         (t 0)))
 
-;; the stamp of window W's last close, resize or focus change (WIN-STAMP-*), nanoseconds; 0 for none
+;; the stamp of window W's last close, resize or focus change, or its vsync stamp and MSC (WIN-STAMP-*),
+;; nanoseconds; 0 for none (the reference's window system shows nothing: no vsync)
 (defhost host-win-stamp ((w u32) (what u32)) u64
   (if (< what 3) (aref (aref *ref-win-stamps* (ref-win-i w)) what) 0))
 

@@ -53,8 +53,10 @@ enum {
 	   logical size to fit (w | h << 16: that size, or the largest of its shape the display takes) */
 	CTIL_WIN_WANT_MODE = 0, CTIL_WIN_WANT_PRESENT = 1, CTIL_WIN_WANT_CURSOR = 2, CTIL_WIN_WANT_FIT = 3,
 
-	/* host-win-stamp's WHAT */
-	CTIL_WIN_STAMP_CLOSE = 0, CTIL_WIN_STAMP_RESIZE = 1, CTIL_WIN_STAMP_FOCUS = 2,
+	/* host-win-stamp's WHAT: VSYNC the last shown picture's vblank (the window system's completion: X Present's
+	   CompleteNotify UST, on the host's CLOCK_MONOTONIC), MSC that vblank's count (0 for none) */
+	CTIL_WIN_STAMP_CLOSE = 0, CTIL_WIN_STAMP_RESIZE = 1, CTIL_WIN_STAMP_FOCUS = 2, CTIL_WIN_STAMP_VSYNC = 3,
+	CTIL_WIN_STAMP_MSC = 4,
 
 	/* win_open's flags */
 	CTIL_WIN_OPEN_FULLSCREEN = 1, CTIL_WIN_OPEN_VULKAN = 2, CTIL_WIN_OPEN_PICTURE = 4, CTIL_WIN_OPEN_METAL = 8,
@@ -64,6 +66,8 @@ enum {
 	CTIL_WIN_HOST_ANDROID = 4
 };
 
+/* the X11 family (CTIL_WINDOW_X11): x11_xcb (winx11.c, CTIL_WINDOW_X11_XCB), x11_xlib (winxlib.c, which is winx11.c on
+   Xlib's connection, CTIL_WINDOW_X11_XLIB), x11_raw (winxraw.c, the wire protocol of our own, CTIL_WINDOW_X11_RAW) */
 #if defined(CTIL_WINDOW_SDL)
 #define CTIL_WIN_HOST CTIL_WIN_HOST_SDL
 #elif defined(CTIL_WINDOW_X11)
@@ -103,6 +107,9 @@ struct ctil_window_state {
 	uint32_t flags[CTIL_WIN_N], mode[CTIL_WIN_N], size[CTIL_WIN_N], pixels[CTIL_WIN_N], scale_q16[CTIL_WIN_N];
 	uint32_t dpi[CTIL_WIN_N], refresh_mhz[CTIL_WIN_N], present[CTIL_WIN_N], resizes[CTIL_WIN_N];
 	uint64_t close_ns[CTIL_WIN_N], resize_ns[CTIL_WIN_N], focus_ns[CTIL_WIN_N];
+	/* the vsync stamp: the last completed show's vblank (UST, ns) and its count (MSC), where the window system says
+	   them (x11_raw, x11_xcb with Present); no ring entry (one a frame) */
+	uint64_t vsync_ns[CTIL_WIN_N], vsync_msc[CTIL_WIN_N];
 	/* the ring: kind | window << 8, the argument, the stamp; HEAD the events noted ever */
 	uint32_t head;
 	uint16_t kind[CTIL_WIN_RING];
@@ -166,7 +173,8 @@ static inline uint64_t CTIL_N(host_win_stamp)(uint32_t w, uint32_t what)
 	struct ctil_window_state *s = &CTIL_N(win);
 	uint32_t i = CTIL_WIN_I(w);
 	return what == CTIL_WIN_STAMP_CLOSE ? s->close_ns[i] : what == CTIL_WIN_STAMP_RESIZE ? s->resize_ns[i]
-	     : what == CTIL_WIN_STAMP_FOCUS ? s->focus_ns[i] : 0;
+	     : what == CTIL_WIN_STAMP_FOCUS ? s->focus_ns[i] : what == CTIL_WIN_STAMP_VSYNC ? s->vsync_ns[i]
+	     : what == CTIL_WIN_STAMP_MSC ? s->vsync_msc[i] : 0;
 }
 
 /* the back end's monotonic clock now, nanoseconds (its stamps') */
@@ -243,7 +251,8 @@ int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height);
    the back end has none */
 enum { CTIL_WIN_NATIVE_XCB = 1, CTIL_WIN_NATIVE_XCB_WINDOW = 2, CTIL_WIN_NATIVE_XCB_ROOT = 3,
        CTIL_WIN_NATIVE_HWND = 4, CTIL_WIN_NATIVE_HINSTANCE = 5, CTIL_WIN_NATIVE_SDL = 6,
-       CTIL_WIN_NATIVE_ANATIVEWINDOW = 7, CTIL_WIN_NATIVE_ASURFACECONTROL = 8, CTIL_WIN_NATIVE_AINPUTQUEUE = 9 };
+       CTIL_WIN_NATIVE_ANATIVEWINDOW = 7, CTIL_WIN_NATIVE_ASURFACECONTROL = 8, CTIL_WIN_NATIVE_AINPUTQUEUE = 9,
+       CTIL_WIN_NATIVE_FD = 10, CTIL_WIN_NATIVE_XLIB_DISPLAY = 11 };
 void *CTIL_N(win_native)(uint32_t w, uint32_t what);
 
 #ifdef VK_VERSION_1_0
@@ -271,5 +280,22 @@ int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t heig
 int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t height, uint32_t fourcc, int *fd,
 			    uint32_t *stride, uint32_t *offset);
 int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd);
+
+/* A GPU host's own dma-bufs shown with no WSI (x11_raw: DRI3 PixmapFromBuffers + Present; docs/window.md, "Vulkan on
+ * x11_raw"): buffer I (0 .. 2) of window W imported from FD (the caller's: not closed by the back end, which sends
+ * a dup) of WIDTH x HEIGHT, plane 0 at OFFSET with STRIDE, FOURCC (DRM's) and the DRM format MODIFIER -> 0, or -1
+ * said; again when the buffer changes. Then shown: ACQUIRE_FENCE_FD (a sync file, the back end's to close; -1 for
+ * none) waited for (a wait :on :fence where the server takes no syncobj), the buffer presented at the next vblank
+ * -> 0, or -1. The buffer is the window system's until its IdleNotify: win_dmabuf_show of a buffer still held
+ * waits for it (:on the server), and win_dmabuf_idle says without waiting -> 1 free, 0 held. Refused by every
+ * back end but x11_raw. */
+int CTIL_N(win_dmabuf_import)(uint32_t w, uint32_t i, int fd, uint32_t width, uint32_t height, uint32_t stride,
+			      uint32_t offset, uint32_t fourcc, uint64_t modifier);
+int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd);
+int CTIL_N(win_dmabuf_idle)(uint32_t w, uint32_t i);
+
+/* window W's last shown picture completed at UST_NS (CLOCK_MONOTONIC, ns), vblank MSC: the vsync stamp
+   (window.c; no ring entry) */
+void CTIL_N(win_vsync)(uint32_t w, uint64_t ust_ns, uint64_t msc);
 
 #endif

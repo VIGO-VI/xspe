@@ -25,9 +25,16 @@ void CTIL_N(win_reset)(uint32_t w)
 	struct ctil_window_state *s = &CTIL_N(win);
 	uint32_t i = CTIL_WIN_I(w);
 	s->flags[i] = s->mode[i] = s->size[i] = s->pixels[i] = s->refresh_mhz[i] = s->present[i] = s->resizes[i] = 0;
-	s->close_ns[i] = s->resize_ns[i] = s->focus_ns[i] = 0;
+	s->close_ns[i] = s->resize_ns[i] = s->focus_ns[i] = s->vsync_ns[i] = s->vsync_msc[i] = 0;
 	s->scale_q16[i] = 65536;
 	s->dpi[i] = 96;
+}
+
+void CTIL_N(win_vsync)(uint32_t w, uint64_t ust_ns, uint64_t msc)
+{
+	uint32_t i = CTIL_WIN_I(w);
+	CTIL_N(win).vsync_ns[i] = ust_ns;
+	CTIL_N(win).vsync_msc[i] = msc;
 }
 
 static void ring_push(uint32_t kind, uint32_t arg, uint64_t ns)
@@ -301,6 +308,36 @@ int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 	(void)i;
 	(void)acquire_fence_fd;
 	return -1;
+}
+
+int CTIL_N(win_dmabuf_import)(uint32_t w, uint32_t i, int fd, uint32_t width, uint32_t height, uint32_t stride,
+			      uint32_t offset, uint32_t fourcc, uint64_t modifier)
+{
+	(void)w;
+	(void)i;
+	(void)fd;
+	(void)width;
+	(void)height;
+	(void)stride;
+	(void)offset;
+	(void)fourcc;
+	(void)modifier;
+	return -1;
+}
+
+int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
+{
+	(void)w;
+	(void)i;
+	(void)acquire_fence_fd;
+	return -1;
+}
+
+int CTIL_N(win_dmabuf_idle)(uint32_t w, uint32_t i)
+{
+	(void)w;
+	(void)i;
+	return 1;
 }
 
 #endif

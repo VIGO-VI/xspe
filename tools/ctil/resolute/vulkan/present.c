@@ -882,7 +882,7 @@ static int make_device(void)
 	f2.features.fillModeNonSolid = VK_TRUE;
 	f2.features.wideLines = VK_TRUE;
 	f2.features.depthClamp = VK_TRUE;
-	f2.features.depthBounds = VK_TRUE;
+	f2.features.depthBounds = KIT_VK_FEATURE_DEPTH_BOUNDS; /* build-time: gen9 ANV has none */
 	f2.features.logicOp = VK_TRUE;
 	f2.features.samplerAnisotropy = KIT_VK_FEATURE_SAMPLER_ANISOTROPY;
 	f2.features.textureCompressionBC = KIT_VK_FEATURE_TEXTURE_COMPRESSION_BC;

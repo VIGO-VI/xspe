@@ -455,14 +455,6 @@ the setjmp's sigprocmask ~13 %, `hash_obj` + `equal` 9 % (EQUAL tables keyed on 
 expansion cache (`expand_form`, `hash_slot`, `macro_fn_of`) ~6 %; warm: `lw_let` + `store_join` 18 %.
 Next, biggest first:
 
-* Lowering's type store (`tstore`, `lower.c`): a linked list searched linearly at every `store_get`,
-  `store_entry`, `store_join`; make it a per-spec SoA arena (u32 index, slot 0 none, a named bound)
-  with an open-addressing index on (key, var). **In progress** on branch `ctil-dod-tstore` (rivulet):
-  one SoA arena for all specs (`CTIL_MAX_TYPE_ENTRIES`, 2^20), its index on (spec id, key, var) by
-  SplitMix64's mixer. The kit uses 246 303 entries. Warm `kit.c` (one worker) 98.2 s before, 77.0 s
-  after, `kit.c` byte-identical; peak RSS 1.287 to 1.312 GB. The reader, eval, reject and lower tests
-  are still to pass before the commit. Note: the search cache's digest holds ctil's own binary, so the
-  first run of a new ctil is cold; measure its second run.
 * `eval`'s hot path: the keyword test reads the symbol's name (`SYM_NAME(form)[0] == ':'`, 8 % of
   `eval`): a flag set when the symbol is made. `OBJ_LINE(form)` is 13 % of `eval`: a cons as one
   16-byte record {car, cdr, pos, xi}, `pos` a u32 index into a deduplicated (file, line) table
@@ -476,6 +468,13 @@ Next, biggest first:
   terminators, printing through `%.*s` views. The names ctil compares (`sym_is`, `eval_sym_is`,
   `strcmp(SYM_NAME...)`, ~300 places, most in `lower.c`) become an X-macro list of tokens whose views
   are interned at start-up, so a comparison is one 64-bit compare.
+* The type store is done (an SoA arena, `CTIL_MAX_TYPE_ENTRIES`; on rivulet, warm `kit.c` with one
+  worker 98.2 s to 77.0 s). Note for the next measurements: the search cache's digest holds ctil's own
+  binary, so the first run of a new ctil is cold; measure its second run.
+* **The unix resolute does not compile under gcc 14.2 (Debian 13) with `-Werror`**, on main too: 222 of
+  the 320 reader, eval, reject and lower tests fail on rivulet. 173 stop at a format truncation
+  (`resolute/unix/unix.c:657`, `snprintf` of a path into 4096 bytes), 45 at array bounds
+  (`resolute/unix/unix.h:585` and `:630`, a subscript of a `uint8_t[0]`). Fix the resolute, not the flags.
 * Keep EQUAL hashing as it is: table slot order is iteration order (`%hash-pairs`), so a new hash
   function could change emitted C.
 * Docs: an arenas/bounds section in docs/ctil.md (the 0 rule, index widths, how to raise a bound).

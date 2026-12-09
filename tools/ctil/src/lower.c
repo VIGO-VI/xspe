@@ -535,16 +535,22 @@ const char *lt_ctype(const lt *t)
 
 /* ---- program state --------------------------------------------------------------- */
 
-typedef struct tstore {
-	L key;
-	L var;
-	lt *t;
-	int nchg; /* passes in which the type grew: widen after a few (loop counters) */
-	int lastit;   /* the spec's pass of the last growth (growths in one pass count once) */
-	int frozen;   /* widened: later growth is checked at the assignment */
-	int assigned; /* the variable is assigned (no constant propagation) */
-	struct tstore *next;
-} tstore;
+/* the type store: the type of each variable at each binding form, for each specialisation. One arena of
+ * all the specialisations' entries, a structure of arrays indexed by a u32 (0: none), with an
+ * open-addressing index on (specialisation, form, variable). Entries are never removed: a specialisation
+ * keeps its store across its passes, and the collector sees each entry's form and variable (lower_roots) */
+#define TS_SLOTS (2u * CTIL_MAX_TYPE_ENTRIES)
+static uint32_t ts_n;                              /* entries made; entry 0 is none */
+static uint32_t ts_spec[CTIL_MAX_TYPE_ENTRIES];    /* the specialisation's id */
+static L ts_key[CTIL_MAX_TYPE_ENTRIES];            /* the binding form */
+static L ts_var[CTIL_MAX_TYPE_ENTRIES];            /* the variable (NIL: the form's own value) */
+static lt *ts_t[CTIL_MAX_TYPE_ENTRIES];
+static int ts_lastit[CTIL_MAX_TYPE_ENTRIES];       /* the spec's pass of the last growth (one a pass counts) */
+static unsigned char ts_nchg[CTIL_MAX_TYPE_ENTRIES]; /* passes in which the type grew, at most 255:
+						     * widen after a few (loop counters) */
+static unsigned char ts_frozen[CTIL_MAX_TYPE_ENTRIES];   /* widened: later growth is checked at the assignment */
+static unsigned char ts_assigned[CTIL_MAX_TYPE_ENTRIES]; /* the variable is assigned (no constant propagation) */
+static uint32_t ts_slot[TS_SLOTS];                 /* entry indices, 0 empty */
 
 typedef struct spec {
 	L sym;     /* function name symbol */
@@ -558,7 +564,7 @@ typedef struct spec {
 	int iters;      /* iterations of lower_spec done (a BOT return after one is real) */
 	int redo;       /* a callee lowered inside this iteration took its unknown return */
 	int provisional; /* lowered with the unknown return of an outer spec in progress */
-	tstore *store;
+	uint32_t id;    /* from 1: its entries' owner in the type store */
 	char *code;
 	char *proto;
 	int pgtab;      /* its DEFINE-PAGED cache is declared (lw_call) */
@@ -769,59 +775,75 @@ static char *where(L form)
 	return "\"?\"";
 }
 
-static lt *store_get(fctx *c, L key, L v)
+/* the index's first slot for (spec, key, var): SplitMix64's mixing function [SPLITMIX] on the two
+ * handles, the spec's id added as its increment */
+static uint32_t ts_hash(uint32_t sp, L key, L v)
 {
-	tstore *s;
-	for (s = c->sp->store; s; s = s->next)
-		if (s->key == key && s->var == v)
-			return s->t;
-	return NULL;
+	uint64_t z = ((uint64_t)key << 32 | v) + (uint64_t)sp * 0x9E3779B97F4A7C15ull;
+	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+	z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+	return (uint32_t)(z ^ (z >> 31)) & (TS_SLOTS - 1);
 }
 
-static tstore *store_entry(fctx *c, L key, L v)
+/* the slot that holds (spec, key, var)'s entry, or the empty slot where it goes */
+static uint32_t ts_find(uint32_t sp, L key, L v)
 {
-	tstore *s;
-	for (s = c->sp->store; s; s = s->next)
-		if (s->key == key && s->var == v)
-			return s;
-	return NULL;
+	uint32_t i = ts_hash(sp, key, v), e;
+	while ((e = ts_slot[i]) != 0) {
+		if (ts_key[e] == key && ts_var[e] == v && ts_spec[e] == sp)
+			break;
+		i = (i + 1) & (TS_SLOTS - 1);
+	}
+	return i;
+}
+
+/* the entry of (key, var) in this spec's store, 0 if none */
+static uint32_t store_entry(fctx *c, L key, L v)
+{
+	return ts_slot[ts_find(c->sp->id, key, v)];
+}
+
+static lt *store_get(fctx *c, L key, L v)
+{
+	uint32_t e = store_entry(c, key, v);
+	return e ? ts_t[e] : NULL;
 }
 
 static void store_join(fctx *c, L key, L v, lt *t)
 {
-	tstore *s;
-	for (s = c->sp->store; s; s = s->next)
-		if (s->key == key && s->var == v) {
-			lt *j = lt_join(s->t, t);
-			if (s->frozen && j->k == LT_INT && s->t->k == LT_INT && j->sgn == s->t->sgn)
-				return;
-			if (!lt_same(j, s->t)) {
-				/* a loop counter grows once a pass, unbounded; straight-line code (fields
-				 * deposited one after another higher up) grows many times in one pass, to a
-				 * bound: one pass's growths count once, so that code gets its full width */
-				if (s->lastit != c->sp->iters) {
-					s->lastit = c->sp->iters;
-					s->nchg++;
-				}
-				if (s->nchg > 2 && j->k == LT_INT) {
-					j = lt_int(j->sgn, j->sgn || j->bits <= 64 ? 64 : j->bits <= 128 ? 128 : 256);
-					s->frozen = 1;
-				}
-				s->t = j;
-				c->changed = 1;
-			}
+	uint32_t i = ts_find(c->sp->id, key, v), e = ts_slot[i];
+	if (e) {
+		lt *j = lt_join(ts_t[e], t);
+		if (ts_frozen[e] && j->k == LT_INT && ts_t[e]->k == LT_INT && j->sgn == ts_t[e]->sgn)
 			return;
+		if (!lt_same(j, ts_t[e])) {
+			/* a loop counter grows once a pass, unbounded; straight-line code (fields
+			 * deposited one after another higher up) grows many times in one pass, to a
+			 * bound: one pass's growths count once, so that code gets its full width */
+			if (ts_lastit[e] != c->sp->iters) {
+				ts_lastit[e] = c->sp->iters;
+				if (ts_nchg[e] < 255)
+					ts_nchg[e]++;
+			}
+			if (ts_nchg[e] > 2 && j->k == LT_INT) {
+				j = lt_int(j->sgn, j->sgn || j->bits <= 64 ? 64 : j->bits <= 128 ? 128 : 256);
+				ts_frozen[e] = 1;
+			}
+			ts_t[e] = j;
+			c->changed = 1;
 		}
-	s = ctil_alloc(sizeof *s);
-	s->key = key;
-	s->var = v;
-	s->t = t;
-	s->nchg = 0;
-	s->lastit = c->sp->iters;
-	s->frozen = 0;
-	s->assigned = 0;
-	s->next = c->sp->store;
-	c->sp->store = s;
+		return;
+	}
+	if (ts_n + 1 >= CTIL_MAX_TYPE_ENTRIES)
+		ctil_error(key, "lowering's type store is full: CTIL_MAX_TYPE_ENTRIES is %u, all in use",
+			   (unsigned)CTIL_MAX_TYPE_ENTRIES);
+	e = ++ts_n;
+	ts_spec[e] = c->sp->id;
+	ts_key[e] = key;
+	ts_var[e] = v;
+	ts_t[e] = t;
+	ts_lastit[e] = c->sp->iters;
+	ts_slot[i] = e;
 	c->changed = 1;
 }
 
@@ -2568,7 +2590,7 @@ static lt *below_type(fctx *c, L dt, L form)
 static void note_const(fctx *c, var *v, L init, L key)
 {
 	iv k;
-	tstore *e;
+	uint32_t e;
 	if (v->t && v->t->k == LT_KW) {
 		if (!const_kw(c, init, &k))
 			return;
@@ -2579,7 +2601,7 @@ static void note_const(fctx *c, var *v, L init, L key)
 		store_join(c, key, v->sym, v->t);
 		e = store_entry(c, key, v->sym);
 	}
-	if (e && !e->assigned) {
+	if (e && !ts_assigned[e]) {
 		v->has_const = 1;
 		v->cval = k;
 	}
@@ -2693,9 +2715,9 @@ static cv lw_setq(fctx *c, L form)
 		var *lv = find_var(c, sym);
 		if (lv) {
 			if (lv->key != ABSENT) {
-				tstore *e = store_entry(c, lv->key, sym);
-				if (e && !e->assigned) {
-					e->assigned = 1;
+				uint32_t e = store_entry(c, lv->key, sym);
+				if (e && !ts_assigned[e]) {
+					ts_assigned[e] = 1;
 					if (lv->has_const)
 						c->changed = 1;
 				}
@@ -6026,6 +6048,7 @@ static spec *get_spec(L sym, L fn, lt **plt, int n, L form)
 	s->plt = plt;
 	s->ret = lt_k(LT_BOT);
 	s->cname = fmt("%s_%d", mangle("f_", sym), ++spec_counter);
+	s->id = (uint32_t)spec_counter;
 	s->next = specs;
 	specs = s;
 	mine->v[mine->n++] = s;
@@ -6611,17 +6634,17 @@ static void emit_state(FILE *out)
 static void lower_roots(void)
 {
 	spec *s;
-	tstore *e;
+	uint32_t e;
 	gvar *g;
 	sdef *d;
 	gc_mark(addr_entries);
 	for (s = specs; s; s = s->next) {
 		gc_mark(s->sym);
 		gc_mark(s->fn);
-		for (e = s->store; e; e = e->next) {
-			gc_mark(e->key);
-			gc_mark(e->var);
-		}
+	}
+	for (e = 1; e <= ts_n; e++) {
+		gc_mark(ts_key[e]);
+		gc_mark(ts_var[e]);
 	}
 	for (g = gvars; g; g = g->next)
 		gc_mark(g->sym);

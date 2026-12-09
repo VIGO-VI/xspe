@@ -70,4 +70,11 @@
 #define CTIL_MAX_PACKAGES (1u << 10)
 #endif
 
+/* ---- lowering's type store (lower.c): one entry per (specialisation, form, variable), all the
+ * specialisations' in one arena that is never collected; entry 0 is none. Its index has twice as many
+ * slots, a power of two, so that it is never more than half full ---- */
+#ifndef CTIL_MAX_TYPE_ENTRIES
+#define CTIL_MAX_TYPE_ENTRIES (1u << 20)
+#endif
+
 #endif

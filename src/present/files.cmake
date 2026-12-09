@@ -72,11 +72,13 @@ set(XSPE_PRESENT_I9
     ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i9frame.lisp)
 # on the CPU (XSPE_GPU=sw): the software rasterizer over the abstract state (swraster.lisp), the machine's
-# programs on core's shading machine (swshade.lisp), pictures to the platform's screen (vdhosts.lisp's)
+# programs on core's shading machine (swshade.lisp), block-compressed texels by core's decoders (bc.lisp), pictures
+# to the platform's screen (vdhosts.lisp's)
 set(XSPE_PRESENT_SW
     ${CMAKE_CURRENT_LIST_DIR}/swpkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swframe.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../core/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swshade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/swraster.lisp)
 # on Metal 4 (XSPE_GPU=mtl): Metal presenter over mtl/air and tools/ctil/resolute/metal, sharing common.lisp

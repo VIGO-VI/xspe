@@ -20,14 +20,22 @@
 ;;;; Textures: core's SHADE-SAMPLE (the hook every interpreter calls) is defined here over the draw's
 ;;;; texture units, a snapshot of the state's TEXTURE and SAMPLER groups taken when the draw begins
 ;;;; (SW-TEXTURES-TAKE), so a worker reads no state that changes. A texel is read through its
-;;;; format (core's TEXFMT-TEXEL: its canonical value), at its place in the layout (linear rows,
-;;;; morton); the filters, the address modes and the component swizzle as [VKSPEC] (docs/refs.md) says them:
-;;;; "Image Operations", "Wrapping Operation" and "Texel Filtering".
+;;;; format (core's TEXFMT-TEXEL: its canonical value; a BC1, BC2 or BC3 block through core's
+;;;; decoders, bc.lisp), at its place in the guest's layout:
 ;;;;
-;;;; Named gaps (counted by SW-REFUSE, said once): mip levels other than the base (the level's place
-;;;; is the guest ISA's), cube and 3D textures, the implicit level of detail (a quad's derivatives:
-;;;; the base level's minification or magnification filter is the magnification one), block-
-;;;; compressed formats (bc.lisp's decoders not wired yet), the convolution filter.
+;;;;   (present-sw-texel-offset format layout width height pitch border level x y) -> the bytes from
+;;;;       the texture's address to texel (or block) X Y of LEVEL, for a texture of the base level's
+;;;;       WIDTH x HEIGHT; +SW-NO-OFFSET+ when the layout does not say (a level other than the base
+;;;;       here: where levels lie is the guest's, so the machine's pair defines it again)
+;;;;
+;;;; The level of detail, the filters, the address modes and the component swizzle as [VKSPEC]
+;;;; (docs/refs.md) says them: "Image Operations", "Level-of-Detail Operation", "Wrapping Operation"
+;;;; and "Texel Filtering". The level of detail is the program's (an explicit level, gradients) or,
+;;;; for the implicit one, 0 plus the biases: the quad's derivatives come with the compiled programs.
+;;;;
+;;;; Named gaps (counted by SW-REFUSE, said once): cube and 3D textures, the implicit level of
+;;;; detail, formats with no canonical texel and no decoder here (BC4 to BC7, ASTC), the convolution
+;;;; filter.
 
 (in-package :present)
 
@@ -44,9 +52,9 @@
   (defparameter *sw-reasons*
     '((+sw-r-mips+ "a texture's levels other than the base: the base level sampled (a level's place is the guest's)")
       (+sw-r-dim+ "a cube or 3D texture: not sampled, (0 0 0 1)")
-      (+sw-r-codec+ "a block-compressed or unknown texture format: not sampled, (0 0 0 1)")
-      (+sw-r-lod+ "an implicit level of detail: the magnification filter (no quad derivatives yet)")
-      (+sw-r-topology+ "points and lines: not drawn yet")
+      (+sw-r-codec+ "a texture format with no canonical texel or decoder here (BC4 to BC7, ASTC): not sampled, (0 0 0 1)")
+      (+sw-r-lod+ "an implicit level of detail: 0 plus the biases (no quad derivatives in the interpreters)")
+      (+sw-r-topology+ "a topology with adjacency or patches: not drawn")
       (+sw-r-instances+ "instances after the first: not drawn yet")
       (+sw-r-target+ "a colour or depth target format the rasterizer does not store: the draw skipped")
       (+sw-r-programs+ "no programs from the machine's pair: the draw skipped")
@@ -181,7 +189,20 @@
   (*sw-tx-pitch* u32) (*sw-tx-width* u16) (*sw-tx-height* u16) (*sw-tx-levels* u8) (*sw-tx-swizzle* u16)
   (*sw-tx-control* u16) (*sw-tx-unnorm* u8) (*sw-tx-bytes* u8)
   (*sw-tx-addr-u* u8) (*sw-tx-addr-v* u8) (*sw-tx-min* u8) (*sw-tx-mag* u8)
-  (*sw-tx-border* u32))
+  (*sw-tx-border* u32) (*sw-tx-codec* u8) (*sw-tx-edge* u8) (*sw-tx-mipmode* u8)
+  (*sw-tx-lod-bias* single-float) (*sw-tx-min-lod* single-float) (*sw-tx-max-lod* single-float))
+
+;; the block codecs sampled here (core's bc.lisp): 1 BC1, 2 BC2, 3 BC3
+(defmacro sw-codec-of (code)
+  "the codec of guest texture format CODE (from *TEXFMTS*): 1 BC1, 2 BC2, 3 BC3, else 0"
+  `(case ,code
+     ,@(let ((seen nil))
+         (loop for f in *texfmts*
+               for c = (and (not (tf-host f)) (member :texture (tf-usage f)) (tf-codec f))
+               for k = (cond ((null c) nil) ((string= c "BC1_RGBA") 1) ((string= c "BC2") 2) ((string= c "BC3") 3))
+               when (and k (not (member (tf-code f) seen)))
+                 collect (progn (push (tf-code f) seen) `(,(tf-code f) ,k))))
+     (otherwise 0)))
 
 (defun sw-swizzle-code (s k)
   "component-swizzle S of output K as the channel it reads: 0..3, 4 zero, 5 one"
@@ -205,7 +226,11 @@
             (aref *sw-tx-pitch* u) (gs texture u pitch) (aref *sw-tx-width* u) (gs texture u width)
             (aref *sw-tx-height* u) (gs texture u height) (aref *sw-tx-levels* u) (gs texture u levels)
             (aref *sw-tx-control* u) (gs texture u control) (aref *sw-tx-unnorm* u) (gs texture u unnormalized)
-            (aref *sw-tx-bytes* u) (if (= on 1) (texfmt-texel-bytes fmt) 0)
+            (aref *sw-tx-codec* u) (sw-codec-of fmt)
+            (aref *sw-tx-bytes* u) (if (= on 1) (if (= (sw-codec-of fmt) 1) 8 (if (> (sw-codec-of fmt) 1) 16 (texfmt-texel-bytes fmt))) 0)
+            (aref *sw-tx-edge* u) (gs texture u border) (aref *sw-tx-mipmode* u) (gs sampler u mipmap-mode)
+            (aref *sw-tx-lod-bias* u) (gs sampler u lod-bias) (aref *sw-tx-min-lod* u) (gs sampler u min-lod)
+            (aref *sw-tx-max-lod* u) (gs sampler u max-lod)
             (aref *sw-tx-addr-u* u) (gs sampler u address-u) (aref *sw-tx-addr-v* u) (gs sampler u address-v)
             (aref *sw-tx-min* u) (gs sampler u min-filter) (aref *sw-tx-mag* u) (gs sampler u mag-filter)
             (aref *sw-tx-swizzle* u)
@@ -238,29 +263,67 @@
            (min (- m 1) (if (< i 0) (- -1 i) i)))
           (t (min (- m 1) (max 0 i))))))
 
-(defun sw-texel (u x y)
-  "unit U's texel X Y (wrapped already; the width or height for the border): its canonical value, swizzled"
-  (declare (type u8 u) (type u32 x y))
-  (let ((w (aref *sw-tx-width* u)) (h (aref *sw-tx-height* u)) (v 0))
-    (declare (type u32 w h) (type (unsigned-byte 128) v))
-    (if (or (>= x (max w 1)) (>= y (max h 1)))
-        (let ((b (aref *sw-tx-border* u)))
-          (setq v (vec4-bits (f32-bits (/ (float (ldb (byte 8 0) b) 1.0) 255.0)) (f32-bits (/ (float (ldb (byte 8 8) b) 1.0) 255.0))
-                             (f32-bits (/ (float (ldb (byte 8 16) b) 1.0) 255.0)) (f32-bits (/ (float (ldb (byte 8 24) b) 1.0) 255.0)))))
-        (let* ((bytes (aref *sw-tx-bytes* u)) (layout (aref *sw-tx-layout* u))
-               (at (cond ((= layout (gfx-code texture-layout morton))
-                          (* bytes (texfmt-morton-2d (ldb (byte 16 0) x) (ldb (byte 16 0) y)
-                                                     (min 16 (integer-length (max 1 (- w 1))))
-                                                     (min 16 (integer-length (max 1 (- h 1)))))))
-                         (t (+ (* y (if (= (aref *sw-tx-pitch* u) 0) (* w bytes) (aref *sw-tx-pitch* u))) (* x bytes))))))
-          (declare (type u8 bytes layout) (type u64 at))
-          (setq v (texfmt-texel (aref *sw-tx-format* u) (wrap 32 (+ (aref *sw-tx-address* u) at))))))
+;; the guest's layout: the base level here; a machine's pair defines it again with its levels' places
+(defconstant +sw-no-offset+ #xFFFFFFFFFFFFFFFF)
+
+(declaim (notinline present-sw-texel-offset))
+(defun present-sw-texel-offset (format layout width height pitch border level x y)
+  "the bytes from the texture's address to texel X Y (a block's, for a block codec) of LEVEL of a texture whose
+   base level is WIDTH x HEIGHT: the base level's linear rows (PITCH bytes apart, packed when 0) or Morton
+   order; +SW-NO-OFFSET+ for another level"
+  (declare (type u32 format width height pitch x y) (type u8 layout border level) (ignorable border))
+  (if (/= level 0)
+      +sw-no-offset+
+      (let* ((codec (sw-codec-of format))
+             (bytes (if (= codec 1) 8 (if (> codec 1) 16 (texfmt-texel-bytes format))))
+             (side (if (= codec 0) 1 4))
+             (bw (floor (+ width side -1) side)) (bh (floor (+ height side -1) side)))
+        (declare (type u8 codec) (type u32 bytes side bw bh))
+        (if (= layout (gfx-code texture-layout morton))
+            (* bytes (texfmt-morton-2d (ldb (byte 16 0) x) (ldb (byte 16 0) y)
+                                       (min 16 (integer-length (max 1 (- bw 1))))
+                                       (min 16 (integer-length (max 1 (- bh 1))))))
+            (+ (* y (if (= pitch 0) (* bw bytes) pitch)) (* x bytes))))))
+
+(defun sw-le32 (ea)
+  "the little-endian word at guest address EA: a block of the BC codecs is little-endian ([KHDF13])"
+  (declare (type u32 ea))
+  (logior (mem-read 8 ea) (ash (mem-read 8 (wrap 32 (+ ea 1))) 8)
+          (ash (mem-read 8 (wrap 32 (+ ea 2))) 16) (ash (mem-read 8 (wrap 32 (+ ea 3))) 24)))
+
+(defun sw-rgba8 (c)
+  "R | G << 8 | B << 16 | A << 24, unorm, as a vec4 (bits)"
+  (declare (type u32 c))
+  (vec4-bits (f32-bits (/ (float (ldb (byte 8 0) c) 1.0) 255.0)) (f32-bits (/ (float (ldb (byte 8 8) c) 1.0) 255.0))
+             (f32-bits (/ (float (ldb (byte 8 16) c) 1.0) 255.0)) (f32-bits (/ (float (ldb (byte 8 24) c) 1.0) 255.0))))
+
+(defun sw-texel (u level lw lh x y)
+  "unit U's texel X Y of LEVEL, LW x LH texels (wrapped already; LW or LH for the border): its canonical value,
+   swizzled"
+  (declare (type u8 u level) (type u32 lw lh x y))
+  (let ((v 0))
+    (declare (type (unsigned-byte 128) v))
+    (if (or (>= x lw) (>= y lh))
+        (setq v (sw-rgba8 (aref *sw-tx-border* u)))
+        (let* ((codec (aref *sw-tx-codec* u)) (fmt (aref *sw-tx-format* u))
+               (off (present-sw-texel-offset fmt (aref *sw-tx-layout* u) (aref *sw-tx-width* u) (aref *sw-tx-height* u)
+                                             (aref *sw-tx-pitch* u) (aref *sw-tx-edge* u) level
+                                             (if (= codec 0) x (ash x -2)) (if (= codec 0) y (ash y -2))))
+               (ea (wrap 32 (+ (aref *sw-tx-address* u) (if (= off +sw-no-offset+) 0 off)))))
+          (declare (type u8 codec) (type u32 fmt ea) (type u64 off))
+          (setq v (cond ((= codec 0) (texfmt-texel fmt ea))
+                        ((= codec 1) (sw-rgba8 (bc1-texel (sw-le32 ea) (sw-le32 (wrap 32 (+ ea 4))) (logand x 3) (logand y 3))))
+                        ((= codec 2) (sw-rgba8 (bc2-texel-words (sw-le32 ea) (sw-le32 (wrap 32 (+ ea 4))) (sw-le32 (wrap 32 (+ ea 8)))
+                                                                (sw-le32 (wrap 32 (+ ea 12))) (logand x 3) (logand y 3))))
+                        (t (sw-rgba8 (bc3-texel-words (sw-le32 ea) (sw-le32 (wrap 32 (+ ea 4))) (sw-le32 (wrap 32 (+ ea 8)))
+                                                      (sw-le32 (wrap 32 (+ ea 12))) (logand x 3) (logand y 3))))))))
     (let ((s (aref *sw-tx-swizzle* u)) (r 0))
       (declare (type u16 s) (type (unsigned-byte 128) r))
       (dotimes (k 4)
         (let ((c (ldb (byte 3 (* 3 k)) s)))
           (setq r (logior (ash r 32) (cond ((= c 4) 0) ((= c 5) #x3F800000) (t (ldb (byte 32 (* 32 (- 3 c))) v)))))))
       r)))
+
 
 (defun sw-lerp4 (a b f)
   "a + (b - a) f on each component (bits)"
@@ -273,9 +336,46 @@
         (setq r (logior (ash r 32) (f32-bits (+ (* x (- 1.0 f)) (* y f)))))))
     r))
 
-(defun present-sw-sample (u s tt)
-  "unit U sampled at S T (normalised unless the unit says otherwise) with its base level -> a vec4 (bits)"
-  (declare (type u8 u) (type single-float s tt))
+(defun sw-filtered (u level x y filt)
+  "unit U's LEVEL at X Y, in the level's texels, through filter FILT ([VKSPEC] \"Texel Filtering\")"
+  (declare (type u8 u level filt) (type single-float x y))
+  (let ((lw (max 1 (ash (aref *sw-tx-width* u) (- level)))) (lh (max 1 (ash (aref *sw-tx-height* u) (- level))))
+        (mu (aref *sw-tx-addr-u* u)) (mv (aref *sw-tx-addr-v* u)))
+    (declare (type u32 lw lh) (type u8 mu mv))
+    (if (= filt (gfx-code filter linear))
+        (let* ((xs (- x 0.5)) (ys (- y 0.5)) (i0 (floor xs)) (j0 (floor ys))
+               (fx (- xs (float i0 1.0))) (fy (- ys (float j0 1.0)))
+               (xa (sw-wrap i0 lw mu)) (xb (sw-wrap (+ i0 1) lw mu))
+               (ya (sw-wrap j0 lh mv)) (yb (sw-wrap (+ j0 1) lh mv)))
+          (declare (type single-float xs ys fx fy) (type s32 i0 j0) (type u32 xa xb ya yb))
+          (sw-lerp4 (sw-lerp4 (sw-texel u level lw lh xa ya) (sw-texel u level lw lh xb ya) fx)
+                    (sw-lerp4 (sw-texel u level lw lh xa yb) (sw-texel u level lw lh xb yb) fx) fy))
+        (sw-texel u level lw lh (sw-wrap (floor x) lw mu) (sw-wrap (floor y) lh mv)))))
+
+(defun sw-at-level (u level s tt un filt)
+  "unit U's LEVEL at S T, normalised (UN 0) or in the base level's texels, through filter FILT"
+  (declare (type u8 u level filt un) (type single-float s tt))
+  (let ((lw (float (max 1 (ash (max 1 (aref *sw-tx-width* u)) (- level))) 1.0))
+        (lh (float (max 1 (ash (max 1 (aref *sw-tx-height* u)) (- level))) 1.0)))
+    (declare (type single-float lw lh))
+    (sw-filtered u level (if (= un 1) s (* s lw)) (if (= un 1) tt (* tt lh)) filt)))
+
+(defun sw-gradient-lod (u dx dy)
+  "log2 of the scale factor of unit U's base level from the gradients DX DY (vec4s, normalised coordinates)
+   ([VKSPEC] \"Scale Factor Operation\": rho the larger of the two lengths)"
+  (declare (type u8 u) (type vec4 dx dy))
+  (let* ((w (float (max 1 (aref *sw-tx-width* u)) 1.0)) (h (float (max 1 (aref *sw-tx-height* u)) 1.0))
+         (ax (* (bits-f32 (vec4-ref dx 0)) w)) (ay (* (bits-f32 (vec4-ref dx 1)) h))
+         (bx (* (bits-f32 (vec4-ref dy 0)) w)) (by (* (bits-f32 (vec4-ref dy 1)) h))
+         (rho2 (max (+ (* ax ax) (* ay ay)) (+ (* bx bx) (* by by)))))
+    (declare (type single-float w h ax ay bx by rho2))
+    ;; log2 rho = log2 (rho^2) / 2
+    (if (> rho2 1.0e-30) (* 0.5 (log rho2 2)) -1000.0)))
+
+(defun present-sw-sample (u s tt lod-kind lod dx dy)
+  "unit U sampled at S T (normalised unless the unit says otherwise), the level of detail of LOD-KIND (a shade-lod
+   code) and LOD (a float's bits) or the gradients DX DY -> a vec4 (bits)"
+  (declare (type u8 u lod-kind) (type single-float s tt) (type u32 lod) (type vec4 dx dy))
   (when (or (>= u 20) (= (aref *sw-tx-on* u) 0) (= (aref *sw-tx-bytes* u) 0))
     (sw-note (par-worker) +sw-r-codec+)
     (return-from present-sw-sample (vec4-bits 0 0 0 #x3F800000)))
@@ -286,25 +386,40 @@
   (unless (= (aref *sw-tx-kind* u) (gfx-code texture-kind d2))
     (sw-note (par-worker) +sw-r-dim+)
     (return-from present-sw-sample (vec4-bits 0 0 0 #x3F800000)))
-  (when (> (aref *sw-tx-levels* u) 1) (sw-note (par-worker) +sw-r-mips+))
   (let* ((w (max 1 (aref *sw-tx-width* u))) (h (max 1 (aref *sw-tx-height* u)))
-         (un (or (= (aref *sw-tx-unnorm* u) 1) (logbitp 12 (aref *sw-tx-control* u))))
-         (x (if un s (* s (float w 1.0)))) (y (if un tt (* tt (float h 1.0))))
-         (mu (aref *sw-tx-addr-u* u)) (mv (aref *sw-tx-addr-v* u)))
-    (declare (type u32 w h) (type single-float x y) (type u8 mu mv))
-    (unless (and (< x 1.0e9) (> x -1.0e9) (< y 1.0e9) (> y -1.0e9))
-      (setq x 0.0 y 0.0))
-    (let ((v (if (= (aref *sw-tx-mag* u) (gfx-code filter linear))
-                 (let* ((xs (- x 0.5)) (ys (- y 0.5)) (i0 (floor xs)) (j0 (floor ys))
-                        (fx (- xs (float i0 1.0))) (fy (- ys (float j0 1.0)))
-                        (xa (sw-wrap i0 w mu)) (xb (sw-wrap (+ i0 1) w mu))
-                        (ya (sw-wrap j0 h mv)) (yb (sw-wrap (+ j0 1) h mv)))
-                   (declare (type single-float xs ys fx fy) (type s32 i0 j0) (type u32 xa xb ya yb))
-                   (sw-lerp4 (sw-lerp4 (sw-texel u xa ya) (sw-texel u xb ya) fx)
-                             (sw-lerp4 (sw-texel u xa yb) (sw-texel u xb yb) fx) fy))
-                 (sw-texel u (sw-wrap (floor x) w mu) (sw-wrap (floor y) h mv))))
-          (ctl (aref *sw-tx-control* u)))
-      (declare (type (unsigned-byte 128) v) (type u16 ctl))
+         (un (if (or (= (aref *sw-tx-unnorm* u) 1) (logbitp 12 (aref *sw-tx-control* u))) 1 0))
+         (q (if (or (= un 1) (= (aref *sw-tx-mipmode* u) (gfx-code mipmap-mode none))) 0 (- (max 1 (aref *sw-tx-levels* u)) 1)))
+         (lam 0.0) (v 0))
+    (declare (type u32 w h q) (type u8 un) (type single-float lam) (type (unsigned-byte 128) v))
+    (unless (and (< s 1.0e9) (> s -1.0e9) (< tt 1.0e9) (> tt -1.0e9))
+      (setq s 0.0 tt 0.0))
+    ;; the levels whose place the machine says
+    (when (and (> q 0) (= (present-sw-texel-offset (aref *sw-tx-format* u) (aref *sw-tx-layout* u) w h (aref *sw-tx-pitch* u)
+                                                   (aref *sw-tx-edge* u) 1 0 0)
+                          +sw-no-offset+))
+      (sw-note (par-worker) +sw-r-mips+)
+      (setq q 0))
+    ;; [VKSPEC] "Level-of-Detail Operation": the base, the biases, the sampler's clamp
+    (setq lam (cond ((= lod-kind (gfx-code shade-lod explicit)) (bits-f32 lod))
+                    ((= lod-kind (gfx-code shade-lod gradient)) (sw-gradient-lod u dx dy))
+                    (t (when (or (> q 0) (/= (aref *sw-tx-min* u) (aref *sw-tx-mag* u)))
+                         (sw-note (par-worker) +sw-r-lod+))
+                       (if (= lod-kind (gfx-code shade-lod bias)) (bits-f32 lod) 0.0))))
+    (setq lam (min (aref *sw-tx-max-lod* u) (max (aref *sw-tx-min-lod* u) (+ lam (aref *sw-tx-lod-bias* u)))))
+    (let* ((filt (if (> lam 0.0) (aref *sw-tx-min* u) (aref *sw-tx-mag* u)))
+           (l (min (float q 1.0) (max 0.0 lam))))
+      (declare (type u8 filt) (type single-float l))
+      (setq v (cond ((= q 0) (sw-at-level u 0 s tt un filt))
+                    ((= (aref *sw-tx-mipmode* u) (gfx-code mipmap-mode linear))
+                     (let ((d (floor l)))
+                       (declare (type u32 d))
+                       (if (>= d q)
+                           (sw-at-level u q s tt un filt)
+                           (sw-lerp4 (sw-at-level u d s tt un filt) (sw-at-level u (+ d 1) s tt un filt) (- l (float d 1.0))))))
+                    ;; nearest: d = ceil(lambda + 1/2) - 1, the base level for lambda <= 1/2
+                    (t (sw-at-level u (if (<= l 0.5) 0 (min q (- (ceiling (+ l 0.5)) 1))) s tt un filt)))))
+    (let ((ctl (aref *sw-tx-control* u)))
+      (declare (type u16 ctl))
       (if (= (logand ctl #xF0F) 0)
           v
           ;; the unit's control ([gfx.lisp] TEXTURE CONTROL): sRGB to linear (bits 8..11), x * 2 - 1 (bits 0..3)
@@ -319,16 +434,13 @@
             r)))))
 
 (defun shade-sample (sh unit dim coords lod-kind lod dx dy flags)
-  "core's hook over the draw's texture units: UNIT at COORDS' x and y (2D), the base level"
+  "core's hook over the draw's texture units: UNIT at COORDS' x and y (2D)"
   (declare (type shade sh) (type u8 unit dim lod-kind flags) (type vec4 coords dx dy) (type u32 lod)
-           (ignorable sh dim lod dx dy))
+           (ignorable sh dim))
   (let ((s (bits-f32 (vec4-ref coords 0))) (tt (bits-f32 (vec4-ref coords 1))))
     (declare (type single-float s tt))
     (when (logtest flags +shade-sample-project+)
       (let ((q (bits-f32 (vec4-ref coords 3))))
         (declare (type single-float q))
         (unless (= q 0.0) (setq s (/ s q) tt (/ tt q)))))
-    (when (= lod-kind (gfx-code shade-lod implicit))
-      (when (/= (aref *sw-tx-min* (min unit 19)) (aref *sw-tx-mag* (min unit 19)))
-        (sw-note (par-worker) +sw-r-lod+)))
-    (present-sw-sample unit s tt)))
+    (present-sw-sample unit s tt lod-kind lod dx dy)))

@@ -145,6 +145,12 @@
       (present:sw-fs-set-depth w (bits-f32 (aref (sh-temp sh) 6)))))
   1)
 
+;; where a texel lies: the RSX's levels one after another, each in its layout (src/isa/rsx/texture.lisp)
+(defun present:present-sw-texel-offset (format layout width height pitch border level x y)
+  (declare (type u32 format width height pitch x y) (type u8 layout border level))
+  (+ (rsx-texture-level-offset format layout width height 1 pitch border level)
+     (rsx-texel-offset format layout width height 1 pitch border level x y 0)))
+
 (defun ps3sw-show-guest (rsx)
   "the display buffer of the last flip as the guest memory holds it (bytes A R G B)"
   (declare (type rsx rsx))

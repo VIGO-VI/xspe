@@ -43,6 +43,17 @@
 ;;;;            nmimask). The global registers (S16 and above) are this
 ;;;;            state's: a machine of several threads shares them.
 ;;;;
+;;;;   devices  a machine's interrupt controller raises CPU interrupts by
+;;;;            setting bits of *hex-irq-lines*, which the thread that steps
+;;;;            next moves into IPEND (QEMU's hex_raise_interrupts: IPEND is
+;;;;            global, every thread is kicked). VID, VID1 (S21, S22), TIMERLO
+;;;;            and TIMERHI (S56, S57) are the machine's devices' (the L2VIC's
+;;;;            and the QTimer's, hexagon_globalreg.c get_reg_value), and ciad
+;;;;            ends the L2VIC's active interrupt (op_helper.c HELPER(ciad)):
+;;;;            hex-dev-sreg-read, hex-dev-sreg-write and hex-dev-ciad, which
+;;;;            a machine with them defines again (src/sys/adsp/dev.lisp);
+;;;;            alone, the registers are plain and ciad ends nothing.
+;;;;
 ;;;; Not described yet, refused: an interrupt QEMU delivers to the guest
 ;;;; through the L2VIC's VID (CCR.VV1-3), tlbpp (QEMU neither), a second
 ;;;; k0lock or tlblock of a lock held (another thread's wait).
@@ -126,6 +137,20 @@
 (defhexsem Y2_setprio (progn (fHEX_SETPRIO PtV RsV)))
 (defhexsem Y5_tlbasidi (progn (fHEX_TLBINVASID RsV)))
 
+;;; ---- the machine's devices ---------------------------------------------------------------------------
+
+;; the CPU interrupts a machine's devices raised since the last packet (bit n: interrupt n)
+(declaim (type (unsigned-byte 32) *hex-irq-lines*))
+(defparameter *hex-irq-lines* 0)
+
+(declaim (notinline hex-dev-sreg-read hex-dev-sreg-write hex-dev-ciad))
+;; S register N (21 VID, 22 VID1, 56 TIMERLO, 57 TIMERHI) as read, V the register's own value
+(defun hex-dev-sreg-read (n v) (declare (type (unsigned-byte 8) n) (type (unsigned-byte 32) v) (ignore n)) v)
+;; S register N (21 VID, 22 VID1) written V, at the commit
+(defun hex-dev-sreg-write (n v) (declare (type (unsigned-byte 8) n) (type (unsigned-byte 32) v) (ignore n v)) nil)
+;; ciad: the IAD bits MASK it cleared that were set
+(defun hex-dev-ciad (mask) (declare (type (unsigned-byte 32) mask) (ignore mask)) nil)
+
 ;;; ---- the mode, the S and G registers ----------------------------------------------------------------
 
 (defhexfn (mode (unsigned-byte 8)) ()
@@ -144,6 +169,7 @@
            (if (logbitp +ssr-bvs+ (reg s +s-ssr+)) (reg s +s-badva1+) (reg s +s-badva0+)))
           ((and (= n +s-ipendad+) (>= (hex-version) 81))
            (logior (logand (reg s +s-ipend+) #xFFFF) (ash (logand (reg s +s-iad+) #xFFFF) 16)))
+          ((or (= n 21) (= n 22) (= n 56) (= n 57)) (hex-dev-sreg-read n (reg s n)))
           (t (reg s n)))))
 
 ;; the bits of S register N a write leaves (hexagon_globalreg.c's masks)
@@ -194,7 +220,8 @@
 (defhexfn commit-sys ()
   (dotimes (n 128)
     (when (logbitp (logand n 63) (aref (hex-smask cpu) (ash n -6)))
-      (set-reg s n (aref (hex-snew cpu) n))))
+      (set-reg s n (aref (hex-snew cpu) n))
+      (when (or (= n 21) (= n 22)) (hex-dev-sreg-write n (aref (hex-snew cpu) n)))))
   (dotimes (n 32)
     (when (logbitp n (hex-gmask cpu)) (set-reg g n (aref (hex-gnew cpu) n))))
   0)
@@ -384,6 +411,10 @@
 
 ;; take the first pending interrupt this thread may (hex_check_interrupts); 1 if taken
 (defhexfn (check-int (unsigned-byte 8)) ()
+  ;; the devices' lines first (hex_raise_interrupts)
+  (unless (= *hex-irq-lines* 0)
+    (mcall set-ipend (logior (mcall ipend) *hex-irq-lines*))
+    (setq *hex-irq-lines* 0))
   (let* ((ssr (reg s +s-ssr+)) (pend (logandc2 (mcall ipend) (mcall iad))) (taken 0))
     (declare (type (unsigned-byte 8) taken))
     (when (and (/= pend 0) (logbitp 4 (reg s +s-syscfg+)) (logbitp +ssr-ie+ ssr) (not (logbitp +ssr-ex+ ssr)))
@@ -468,7 +499,14 @@
 ;; interrupts: swi raises, cswi clears IPEND; ciad clears, siad sets IAD
 (defcprim fHEX_SWI (m) (values `(progn (mcall raise-irq (wrap 32 ,(cs-expr m))) 0) :void))
 (defcprim fHEX_CSWI (m) (values `(progn (mcall set-ipend (logandc2 (mcall ipend) (wrap 32 ,(cs-expr m)))) 0) :void))
-(defcprim fHEX_CIAD (m) (values `(progn (mcall set-iad (logandc2 (mcall iad) (wrap 32 ,(cs-expr m)))) 0) :void))
+(defcprim fHEX_CIAD (m)
+  (let ((g (gensym "M")))
+    (values `(let ((,g (logand (mcall iad) (wrap 32 ,(cs-expr m)))))
+               (mcall set-iad (logandc2 (mcall iad) ,g))
+               ;; only an interrupt taken, or set by siad, ends the L2VIC's (op_helper.c)
+               (hex-dev-ciad ,g)
+               0)
+            :void)))
 (defcprim fHEX_SIAD (m) (values `(progn (mcall set-iad (logior (mcall iad) (wrap 32 ,(cs-expr m)))) 0) :void))
 ;; iassignw: IMASK's bit Rs[20:16] <- Rs[thread]; iassignr: that bit of each thread's IMASK
 (defcprim fHEX_IASSIGNW (v)

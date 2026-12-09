@@ -131,13 +131,14 @@ the mode is User, an exception stops the run (stop 2). `sysmode` 1
   encref.lisp): every packet decodes to its instruction and every text
   llvm-mc gives is ours (23 packets llvm-mc refuses).
 - `hexagon_qemu`: the programs of `qprog/` against qemu-system-hexagon's
-  final registers ([QEMUHEX-RUN], qemuref.py, qemuref.lisp); 7 programs,
-  45 registers each, all the same. `sys.s` runs from reset in system
-  mode: EVB, tlbw, a translated load, tlbp, a TLB miss, rte to User,
-  trap0. qemu-system-hexagon 11.1.2 has two QEMU idiosyncrasies, which
-  deviate from its own source: no privilege check in User mode, and an
-  interrupt sent to EVB + 8 ([QEMUHEX-RUN]). Those are in `hexagon_sem`
-  only.
+  final registers ([QEMUHEX-RUN], qemuref.py, qemuref.lisp; a QEMU
+  11.2.0-rc1 built here); 9 programs, 45 registers each, all the same.
+  The sys* programs run from reset in system mode. `sys.s`: EVB, tlbw,
+  a translated load, tlbp, a TLB miss, rte to User, trap0. `sysprv.s`:
+  a privileged instruction in User mode (0x1B). `sysswi.s`: swi, then
+  interrupt 1. The FreeBSD package qemu-system-hexagon 11.1.2 has two
+  QEMU idiosyncrasies there, which deviate from its own source: no
+  privilege check in User mode, and an interrupt sent to EVB + 8.
 - `hexagon_vers`: v5, v66 and v79 loaded together: which has which
   instruction, an illegal packet before V60, USR's FPSAT from V79.
 - `hexagon_regen` (with `-DXSPE_REGEN=ON`): a fresh hexgen run equals

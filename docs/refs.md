@@ -4022,19 +4022,29 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   for the aDSP machine (src/sys/adsp): `hw/hexagon/qcs6490_cdsp.c`,
   `machine_cfg_qcs6490_cdsp.h.inc` and `semihosting/arm-compat-semi.c`
   (the call numbers).
-- **[QEMUHEX-RUN]** qemu-system-hexagon 11.1.2 (FreeBSD package), `-M
-  V66G_1024`, run by tests/isa/hexagon/qemuref.py with `-d cpu,nochain`
-  and one instruction per block: the final registers of the programs in
-  tests/isa/hexagon/qprog (qemuref.lisp). The machine is a V66.
-  sys.s starts from QEMU's reset (Monitor, SSR.EX). This binary differs
-  from the source pinned in [QEMUHEX] (11.2.0-rc1) in two points seen in
-  its log: a privileged instruction (`r15 = sgp0`) in User mode runs, with
+- **[QEMUHEX-RUN]** qemu-system-hexagon 11.1.91 (11.2.0-rc1), built
+  here from [QEMUHEX]'s commit `08c9bbb825148dec9669f5184ecf18823bb6d631`
+  (out of tree in ~/.cache/qemu-hexagon, `configure
+  --target-list=hexagon-softmmu --disable-docs --disable-werror`, FreeBSD
+  15, the system cc), `-M V66G_1024`, run by tests/isa/hexagon/qemuref.py
+  (QEMU_HEXAGON names the binary) with `-d cpu,nochain` and one
+  instruction per block: the final registers of the programs in
+  tests/isa/hexagon/qprog (qemuref.lisp). The machine is a V66. The sys*
+  programs start from QEMU's reset (Monitor, SSR.EX): sysprv.s raises
+  0x1B for `r15 = sgp0` in User mode (SSR 0x3001B), sysswi.s takes
+  interrupt 1 at EVB + 0x44 (SSR cause 0xC1, IPENDAD 0x20000). The same
+  build's `-M qcs6490-cdsp` runs src/sys/adsp's hello.s with semihosting
+  (tests/sys/cdsp: the same output and exit status). Before it, the
+  FreeBSD package qemu-system-hexagon 11.1.2 was used (the same registers
+  for the other seven programs); it differs from the source in two points
+  seen in its log: a privileged instruction (`r15 = sgp0`) in User mode runs, with
   no exception 0x1B (the source's translate.c raises it); an interrupt
   taken after `swi` (interrupt 1) is logged as an exception 0x1E at pc 0
   with cause 0xFFFFFFFF, and the thread goes to EVB + 8 (the source:
   event 0x11, pc EVB + 0x44, cause 0xC1). Both are **QEMU
-  idiosyncrasies** (this binary's, not the hardware's): we follow the
-  source, and test these two in hexagon_sem only.
+  idiosyncrasies** of that package (not of the 11.2.0-rc1 build, nor
+  the hardware's): we follow the source. The package also has no
+  semihosting and no machine but V66G_1024 and virt.
 - **[LLVMMC-HEX]** LLVM 23.1.2 (FreeBSD package llvm23): `llvm-mc23
   -triple=hexagon -mcpu=hexagonv73 -mattr=+audio --disassemble` for the
   text of every encoding (tests/isa/hexagon/encref.py, encref.lisp), and

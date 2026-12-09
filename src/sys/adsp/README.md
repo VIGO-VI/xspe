@@ -56,11 +56,11 @@ Refused, said and stopped: other semihosting calls, start(), resume() and
 nmi() of another thread, an instruction the description refuses. A wait
 ends the run (no interrupt source yet), as do stop() and a jump to itself.
 
-qemu-system-hexagon 11.1.2 (the FreeBSD package) has only V66G_1024 and
-`virt`, and no semihosting ("trap0 is unhandled, no semihosting
-available"): its log shows hello.s's path (the three trap0 events to EVB
-+ 0x20 and back), not its output. The comparison of the output waits for
-a QEMU with the 11.2 sources' semihosting.
+QEMU 11.2.0-rc1, built here ([QEMUHEX-RUN]), runs hello.s with `-M
+qcs6490-cdsp -kernel hello.elf` (no `-semihosting` needed): the same two
+lines and the exit status 3. The FreeBSD package 11.1.2 has only
+V66G_1024 and `virt`, and no semihosting (a QEMU idiosyncrasy of that
+package).
 
 ## Next
 

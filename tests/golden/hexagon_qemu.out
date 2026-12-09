@@ -5,5 +5,7 @@ v73 fp: 45 registers, 45 the same
 v73 loop: 45 registers, 45 the same
 v73 packet: 45 registers, 45 the same
 v73 sys: 45 registers, 45 the same
-7 programs, 7 with all registers as QEMU's
+v73 sysprv: 45 registers, 45 the same
+v73 sysswi: 45 registers, 45 the same
+9 programs, 9 with all registers as QEMU's
 [exit 0]

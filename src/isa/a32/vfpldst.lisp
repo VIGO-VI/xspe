@@ -136,20 +136,40 @@
 
 ;; VMRS ([instrs32] VMRS_Op_AS): FPSCR (reg 0001) into Rt, or its NZCV into
 ;; the APSR (Rt 15); the other registers UNDEFINED at EL0, those the Sail
-;; does not name UNPREDICTABLE
-(defmacro vmrs-op ()
+;; does not name UNPREDICTABLE. A privileged model reads them in a mode
+;; above User ([ARMARM7] B6.1, the VFP system registers): FPSID (0000),
+;; MVFR1 (0110), MVFR0 (0111) and FPEXC (1000), the IDs its model's
+;; (VFP-ID-REGS)
+(defmacro vmrs-op (&environment env)
   `(cond ((not (or (<= reg 1) (= reg 5) (= reg 6) (= reg 7) (= reg 8))) (raise :unpredictable))
          ((and (= rt 15) (/= reg 1)) (raise :unpredictable))
+         ,@(when (a32-has-in env :privileged)
+             '(((and (/= reg 1) (/= reg 5) (/= (logand (reg cpsr) 31) +mode-usr+))
+                (set-r rt (cond ((= reg 8) (arm-fpexc cpu)) ((= reg 0) (vfp-id-reg 0))
+                                ((= reg 6) (vfp-id-reg 6)) (t (vfp-id-reg 7)))))))
          ((/= reg 1) (raise :illegal))
          ((= rt 15)
           (set-reg-fields cpsr n (reg-field fpscr n) z (reg-field fpscr z) c (reg-field fpscr c) v (reg-field fpscr v)))
          (t (set-r rt (reg fpscr)))))
 
-;; VMSR ([instrs32] VMSR_Op_AS): Rt into the FPSCR's bits the model keeps
-(defmacro vmsr-op ()
+;; VMSR ([instrs32] VMSR_Op_AS): Rt into the FPSCR's bits the model keeps; a
+;; privileged model in a mode above User writes FPEXC (its EX (31), EN (30)
+;; kept) and ignores a write of FPSID
+(defmacro vmsr-op (&environment env)
   `(cond ((= rt 15) (raise :unpredictable))
+         ,@(when (a32-has-in env :privileged)
+             '(((and (or (= reg 0) (= reg 8)) (/= (logand (reg cpsr) 31) +mode-usr+))
+                (when (= reg 8) (setf (arm-fpexc cpu) (logand (r rt) #xC0000000))))))
          ((/= reg 1) (if (or (= reg 0) (= reg 8)) (raise :illegal) (raise :unpredictable)))
          (t (set-reg fpscr (logand (r rt) (fpscr-write-mask))))))
+
+;; the VFP's ID registers of the model in scope: FPSID (0), MVFR1 (6), MVFR0 (7); the Cortex-A9's
+;; ([A9FPU] 2.5: VFPv3-D32 with the half-precision extension, *unverified: read from memory*); the ARM11's
+;; ([ARM11MPTRM]: VFPv2, *unverified*)
+(defmacro vfp-id-reg (n)
+  `(model-case
+     (:arm11 ,(case n (0 #x410120B4) (6 #x00000000) (t #x11111111)))
+     (t ,(case n (0 #x41033094) (6 #x01111111) (t #x10110222)))))
 
 ;;; ---- A32 and T32 ----------------------------------------------------------------------
 (defvfp (vldr-a1 vldr-t1) (vldr-op nil))

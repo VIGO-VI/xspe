@@ -101,18 +101,19 @@
                     (bfx-op rd rn (t32-lsb) (+ widthm1 1) nil)))
 
 ;;; ---- the status register, the hints, SVC, BKPT, UDF --------------------------------------
-(deft32 mrs-t1 (if (or (= rd 15) (= r 1)) (raise :unpredictable) (mrs-op rd)))
-(deft32 msr-r-t1 (if (or (= mask 0) (= rn 15) (= r 1)) (raise :unpredictable) (msr-op (r rn) mask)))
+;; a privileged model's: the CPSR whole and the SPSR (sys.lisp's MRS-A32 and MSR-A32)
+(deft32 mrs-t1 (mrs-a32))
+(deft32 msr-r-t1 (msr-a32 (r rn) ((= rn 15))))
 (deft16 nop-t1)
 (deft16 yield-t1)
 (deft16 wfe-t1)
-(deft16 wfi-t1)
+(deft16 wfi-t1 (wfi-op))
 (deft16 sev-t1)
 (deft16 sevl-t1)
 (deft32 nop-t2)
 (deft32 yield-t2)
 (deft32 wfe-t2)
-(deft32 wfi-t2)
+(deft32 wfi-t2 (wfi-op))
 (deft32 sev-t2)
 (deft32 sevl-t2)
 ;; the preloads: Rn 1111 is the literal form's encoding, taken first; Rm 15 UNPREDICTABLE

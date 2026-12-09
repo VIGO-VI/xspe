@@ -70,6 +70,36 @@
 ;;;;   c13, c0, 0-4  FCSE PID, context ID, TPIDRURW (User mode reads and
 ;;;;                 writes), TPIDRURO (User mode reads), TPIDRPRW
 ;;;;
+;;;; ---- the Cortex-A9 at PL1 (a9sys: [A9TRM] 4.2-4.3, the ARMv7 VMSA's
+;;;; registers [ARMARM7] B4.1; the IDs and the cache geometry as [A9TRM]
+;;;; 4.3 gives them for r4p1 *(unverified: read from memory)*)
+;;;;
+;;;;   c0, c0, 0-6   MIDR #x414FC091, CTR #x83338003, TCMTR 0, TLBTR 0,
+;;;;                 MPIDR (+CP15-MPIDR+: the machine writes it), REVIDR 0
+;;;;   c0, c1-c2     ID_PFR0-1, ID_DFR0, ID_AFR0, ID_MMFR0-3, ID_ISAR0-5
+;;;;   1:c0, c0, 0-1 CCSIDR (of the cache CSSELR selects: 32 KiB, 4 ways, 32-byte
+;;;;                 lines), CLIDR #x09200003 (L1 instruction and data)
+;;;;   2:c0, c0, 0   CSSELR
+;;;;   c1, c0, 0-2   SCTLR (written whole; U (22) and bits #x00C50078 read as 1;
+;;;;                 EE (25) and B (7) refused: big-endian), ACTLR, CPACR
+;;;;   c1, c1, 0-2   SCR, SDER, NSACR
+;;;;   c2, c3        TTBR0, TTBR1, TTBCR, DACR
+;;;;   c5, c6        DFSR, IFSR, ADFSR, AIFSR; DFAR, IFAR
+;;;;   c7            the cache maintenance: nothing; PAR (c7, c4, 0); the
+;;;;                 address translations (c7, c8, 0-7) put the address with
+;;;;                 the MMU off in PAR, the machine's hook may say otherwise;
+;;;;                 the barriers (c7, c5, 4; c7, c10, 4-5), User mode too;
+;;;;                 c7, c0, 4 wait for interrupt
+;;;;   c8            the TLB maintenance: nothing here, the machine's hook
+;;;;   c9            PMCR kept; the other performance monitors read 0
+;;;;   c10           PRRR, NMRR, the TLB lockdown
+;;;;   c12           VBAR (the vectors' base where SCTLR.V is 0), MVBAR, ISR
+;;;;                 (0: the machine's lines are ARM-IRQ-LINE, ARM-FIQ-LINE)
+;;;;   c13           FCSE PID, CONTEXTIDR, TPIDRURW, TPIDRURO, TPIDRPRW
+;;;;   c15, c0, 0-1  the power control and diagnostic registers, kept
+;;;;   4:c15, c0, 0  CBAR, the private memory region's base (+CP15-CBAR+: the
+;;;;                 machine writes it); the rest of c15 reads 0, ignores writes
+;;;;
 ;;;; The registers are stored: the MMU, the caches and the TLB are not
 ;;;; described (the memory is the machine's flat map), nor the control
 ;;;; register's U and A (the alignment is the model's: ARMv6 with U 0).
@@ -93,7 +123,7 @@
 (defconstant +cp15-dtcm+ 18)
 (defconstant +cp15-itcm+ 19)
 (defconstant +cp15-trace+ 20)
-;; the arm11's
+;; the arm11's and the a9sys's
 (defconstant +cp15-auxctrl+ 1)
 (defconstant +cp15-cpacr+ 2)
 (defconstant +cp15-ttbr0+ 3)
@@ -110,6 +140,21 @@
 (defconstant +cp15-contextid+ 14)
 (defconstant +cp15-tpidrprw+ 15)
 (defconstant +cp15-mpidr+ 16)
+;; the a9sys's (+cp15-wfar+ is its IFAR)
+(defconstant +cp15-vbar+ 17)
+(defconstant +cp15-scr+ 18)
+(defconstant +cp15-sder+ 19)
+(defconstant +cp15-nsacr+ 20)
+(defconstant +cp15-csselr+ 21)
+(defconstant +cp15-par+ 22)
+(defconstant +cp15-adfsr+ 23)
+(defconstant +cp15-aifsr+ 24)
+(defconstant +cp15-pmcr+ 25)
+(defconstant +cp15-mvbar+ 26)
+(defconstant +cp15-power+ 27)
+(defconstant +cp15-diag+ 28)
+(defconstant +cp15-tlblock+ 29)
+(defconstant +cp15-cbar+ 30)
 
 ;; ARMv6's alignment (the arm11: a model with :armv6 and :cp15), from the
 ;; control register: U (bit 22) 1, LDR, STR, LDRH, STRH ... reach any
@@ -177,6 +222,39 @@
                ((= key #x0D01) +cp15-contextid+)
                ((= key #x0D04) +cp15-tpidrprw+)
                (t -1)))
+        (:a9sys
+         (cond ((= key #x0005) +cp15-mpidr+)
+               ((= key #x2000) +cp15-csselr+)
+               ((= key #x0100) +cp15-control+)
+               ((= key #x0101) +cp15-auxctrl+)
+               ((= key #x0102) +cp15-cpacr+)
+               ((= key #x0110) +cp15-scr+)
+               ((= key #x0111) +cp15-sder+)
+               ((= key #x0112) +cp15-nsacr+)
+               ((= key #x0200) +cp15-ttbr0+)
+               ((= key #x0201) +cp15-ttbr1+)
+               ((= key #x0202) +cp15-ttbcr+)
+               ((= key #x0300) +cp15-dacr+)
+               ((= key #x0500) +cp15-dfsr+)
+               ((= key #x0501) +cp15-ifsr+)
+               ((= key #x0510) +cp15-adfsr+)
+               ((= key #x0511) +cp15-aifsr+)
+               ((= key #x0600) +cp15-far+)
+               ((= key #x0602) +cp15-wfar+)
+               ((= key #x0740) +cp15-par+)
+               ((= key #x09C0) +cp15-pmcr+)
+               ((= key #x0A00) +cp15-tlblock+)
+               ((= key #x0A20) +cp15-prrr+)
+               ((= key #x0A21) +cp15-nmrr+)
+               ((= key #x0C00) +cp15-vbar+)
+               ((= key #x0C01) +cp15-mvbar+)
+               ((= key #x0D00) +cp15-fcse+)
+               ((= key #x0D01) +cp15-contextid+)
+               ((= key #x0D04) +cp15-tpidrprw+)
+               ((= key #x0F00) +cp15-power+)
+               ((= key #x0F01) +cp15-diag+)
+               ((= key #x4F00) +cp15-cbar+)
+               (t -1)))
         (t -1)))))
 
 ;; the bits of a register that MCR writes, and those that read as 1
@@ -189,6 +267,10 @@
                       ((= index +cp15-itcm+) #x0000003E)
                       (t #xFFFFFFFF)))
       (:arm11 (if (= index +cp15-mpidr+) 0 #xFFFFFFFF))
+      (:a9sys (cond ((or (= index +cp15-mpidr+) (= index +cp15-cbar+)) 0)
+                    ((or (= index +cp15-vbar+) (= index +cp15-mvbar+)) #xFFFFFFE0)
+                    ((= index +cp15-csselr+) #xF)
+                    (t #xFFFFFFFF)))
       (t #xFFFFFFFF))))
 (defun arm-cp15-ones (index)
   (declare (type (signed-byte 16) index))
@@ -196,6 +278,7 @@
     (model-case
       (:arm946e (if (= index +cp15-control+) #x78 0))
       (:arm11 (if (= index +cp15-control+) #x00050078 0))
+      (:a9sys (if (= index +cp15-control+) #x00C50078 0))
       (t 0))))
 ;; the control register's bits that ask for big-endian data (refused)
 (defun arm-cp15-big-endian (v)
@@ -203,6 +286,7 @@
   (with-isa (a32)
     (model-case
       (:arm11 (/= (logand v #x02000080) 0))
+      (:a9sys (/= (logand v #x02000080) 0))
       (t (/= (logand v #x80) 0)))))
 
 (defun arm-cp15-read (cpu key)
@@ -227,6 +311,39 @@
                ((= key #x0001) #x1D192992)
                ((= key #x0003) #x00000800)
                (t (raise :illegal) 0)))
+        (:a9sys
+         (cond ((= key #x0D02) (arm-tpidrurw cpu))
+               ((= key #x0D03) (arm-tpidruro cpu))
+               (user (raise :illegal) 0)
+               ((>= i 0) (logior (aref (arm-cp15 cpu) i) (arm-cp15-ones i)))
+               ((= key #x0000) #x414FC091)
+               ((= key #x0001) #x83338003)
+               ((or (= key #x0002) (= key #x0003) (= key #x0006)) 0)
+               ((= key #x0004) #x414FC091)        ; c0, c0, 4 and 7: aliases of MIDR ([ARMARM7] B4.1.105)
+               ((= key #x0007) #x414FC091)
+               ((= key #x0010) #x00001031)        ; ID_PFR0
+               ((= key #x0011) #x00000011)        ; ID_PFR1
+               ((= key #x0012) #x00010444)        ; ID_DFR0
+               ((= key #x0013) 0)                 ; ID_AFR0
+               ((= key #x0014) #x00100103)        ; ID_MMFR0
+               ((= key #x0015) #x20000000)        ; ID_MMFR1
+               ((= key #x0016) #x01230000)        ; ID_MMFR2
+               ((= key #x0017) #x00102111)        ; ID_MMFR3
+               ((= key #x0020) #x00101111)        ; ID_ISAR0
+               ((= key #x0021) #x13112111)        ; ID_ISAR1
+               ((= key #x0022) #x21232041)        ; ID_ISAR2
+               ((= key #x0023) #x11112131)        ; ID_ISAR3
+               ((= key #x0024) #x00011142)        ; ID_ISAR4
+               ((< key #x0030) 0)                 ; the rest of c0, c1-c2: reserved, RAZ
+               ;; CCSIDR of the cache CSSELR selects: the data (0) or instruction (1) cache, 32 KiB, 4 ways,
+               ;; 32-byte lines: NumSets 255, Associativity 3, LineSize 1; WT WB RA WA for the data cache
+               ((= key #x1000) (if (logbitp 0 (aref (arm-cp15 cpu) +cp15-csselr+)) #x200FE019 #xE00FE019))
+               ((= key #x1001) #x09200003)        ; CLIDR: L1 separate, LoUU 1, LoC 1
+               ((= key #x1007) 0)                 ; AIDR
+               ((= (logand key #x0F00) #x0900) 0)  ; the other performance monitors and c9's
+               ((= key #x0C10) 0)                 ; ISR
+               ((= (logand key #x0F00) #x0F00) 0) ; the rest of c15
+               (t (raise :illegal) 0)))
         (t (raise :illegal) 0)))))
 
 (defun arm-cp15-write (cpu key value)
@@ -236,13 +353,15 @@
   (with-isa (a32)
     (let ((i (arm-cp15-index key)) (user (= (logand (arm-cpsr cpu) 31) +mode-usr+))
           (crn (logand (ash key -8) 15)))
-      (cond ((model-case (:arm11 (= key #x0D02)) (t nil))
+      (cond ((model-case (:arm11 (= key #x0D02)) (:a9sys (= key #x0D02)) (t nil))
              (setf (arm-tpidrurw cpu) value)
              (arm-cp15-written cpu key value))
             ;; the arm11's barriers, User mode too: nothing more on one thread (sync.lisp)
-            ((model-case (:arm11 (or (= key #x0754) (= key #x07A4) (= key #x07A5))) (t nil)) nil)
+            ((model-case (:arm11 (or (= key #x0754) (= key #x07A4) (= key #x07A5)))
+                         (:a9sys (or (= key #x0754) (= key #x07A4) (= key #x07A5))) (t nil)) nil)
             (user (raise :illegal))
             ((= key #x0D03) (model-case (:arm11 (setf (arm-tpidruro cpu) value) (arm-cp15-written cpu key value))
+                                        (:a9sys (setf (arm-tpidruro cpu) value) (arm-cp15-written cpu key value))
                                         (t (raise :illegal))))
             ((and (>= i 0) (/= (arm-cp15-mask i) 0))
              (let ((v (logior (logand value (arm-cp15-mask i)) (arm-cp15-ones i))))
@@ -250,16 +369,29 @@
                    (raise :unpredictable)          ; big-endian data: refused (the header)
                    (progn
                      (setf (aref (arm-cp15 cpu) i) v)
-                     (when (= i +cp15-control+)
-                       (setf (arm-vbase cpu) (if (= (logand v #x2000) 0) 0 #xFFFF0000)))
+                     ;; the vectors: SCTLR.V's high ones, else 0 (the a9sys: VBAR)
+                     (when (or (= i +cp15-control+) (model-case (:a9sys (= i +cp15-vbar+)) (t nil)))
+                       (let ((c (aref (arm-cp15 cpu) +cp15-control+)))
+                         (setf (arm-vbase cpu)
+                               (if (= (logand c #x2000) 0)
+                                   (model-case (:a9sys (aref (arm-cp15 cpu) +cp15-vbar+)) (t 0))
+                                   #xFFFF0000))))
                      (arm-cp15-written cpu key v)))))
             ;; wait for interrupt
             ((or (= key #x0704) (model-case (:arm946e (= key #x0782)) (t nil)))
              (setf (arm-halted cpu) 1)
              (arm-cp15-written cpu key value))
-            ;; the cache operations (c7), and the arm11's TLB operations (c8): no cache, no TLB here
+            ;; the a9sys's address translations (c7, c8, 0-7): PAR the address as the MMU off gives it (the
+            ;; machine's hook may set it otherwise)
+            ((model-case (:a9sys (= (logand key #xFFF8) #x0780)) (t nil))
+             (setf (aref (arm-cp15 cpu) +cp15-par+) (logand value #xFFFFF000))
+             (arm-cp15-written cpu key value))
+            ;; the cache operations (c7), and the arm11's TLB operations (c8): no cache, no TLB here; the
+            ;; a9sys's TLB operations and the rest of its c9 and c15 told to the machine's hook
             ((and (= crn 7) (< key #x1000)) nil)
             ((model-case (:arm11 (and (= crn 8) (< key #x1000))) (t nil)) nil)
+            ((model-case (:a9sys (and (or (= crn 8) (= crn 9) (= crn 15)) (< key #x8000))) (t nil))
+             (arm-cp15-written cpu key value))
             (t (raise :illegal))))))
 
 ) ; when-a32-has

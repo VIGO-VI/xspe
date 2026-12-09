@@ -296,6 +296,8 @@ src/isa/alpha     DEC Alpha AXP: the EV4 to the EV68 as models of one descriptio
                   tools/alphagen), IEEE and VAX floating point, CALL_PAL into a machine's PAL hook; no machine yet
 src/isa/ia64      Intel Itanium (IA-64): the Itanium to the 9500 as models, application level (gen/ from
                   binutils, tools/ia64gen), the register stack and RSE, rotation, the ALAT, the 82-bit FP; no machine yet
+src/isa/hexagon   Qualcomm Hexagon: V5 to V85 as models of one description (gen/ from QEMU's tables,
+                  tools/hexgen), packets, duplexes, .new, hardware loops; scalar user level, HVX refused; no machine yet
 src/isa/vax       the DEC VAX: the VAX-11/780, MicroVAX II, VAX 8600 and NVAX as models of one description
                   (gen/ from binutils, tools/vaxgen); a guest ISA, the CPU only, no machine yet
 src/isa/jvm       the Java Virtual Machine: the editions of the specification (JDK 1.0.2 to SE 21) as models of

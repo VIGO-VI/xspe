@@ -51,6 +51,7 @@
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
   * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
   * [SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)](#subleq-srcisasubleq-srcsyssubleq-srciselsqlisp)
+  * [Qualcomm Hexagon (src/isa/hexagon, tools/hexgen)](#qualcomm-hexagon-srcisahexagon-toolshexgen)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
 * [Measurements](#measurements)
@@ -3734,6 +3735,44 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   SBN): Mem[b] = Mem[b] - Mem[a]; if Mem[b] < 0 goto c; after Gilreath and
   Laplante, *Computer Architecture: A Minimalist Perspective* (2003)
   *(unverified: the book is not at hand)*. The model sn32.
+
+### Qualcomm Hexagon (src/isa/hexagon, tools/hexgen)
+
+- **[QEMUHEX]** QEMU, https://gitlab.com/qemu-project/qemu, commit
+  `08c9bbb825148dec9669f5184ecf18823bb6d631`, `target/hexagon` (read from
+  a fork whose `target/hexagon` is byte-identical). Qualcomm's tables in
+  it are GPL-2.0-or-later: `imported/encode_pp.def`,
+  `imported/encode_subinsn.def`, `imported/*.idef` (the syntax and C
+  semantics of each instruction), `imported/macros.def`, `attribs_def.h.inc`
+  and `tag_rev_info.c.inc` (the version that brings and removes each
+  instruction). tools/hexgen reads them as text and writes
+  src/isa/hexagon/gen (the encodings, syntax, attributes, versions and the
+  semantics as C trees, which csem.lisp lowers). Read as facts, written
+  again in Lisp: `decode.c` (parse bits, the duplex classes, the
+  extender's value, endloop, slot assignment, the .new producer's
+  register), `translate.c` and `genptr.c` (the commit order, the first
+  branch wins, the shuffle and the compare-jump split), `macros.h`
+  (fcircadd, fbrev, the frame key), `arch.c` (conv_round), `cpu.c` and
+  `reg_fields_def.h.inc` (USR's fields, the immutable masks). Where QEMU
+  differs from Qualcomm's `macros.def` (fREAD_GP when extended) the file
+  says so.
+- **[QEMUHEX-RUN]** qemu-system-hexagon 11.1.2 (FreeBSD package), `-M
+  V66G_1024`, run by tests/isa/hexagon/qemuref.py with `-d cpu,nochain`
+  and one instruction per block: the final registers of the programs in
+  tests/isa/hexagon/qprog (qemuref.lisp). The machine is a V66.
+- **[LLVMMC-HEX]** LLVM 23.1.2 (FreeBSD package llvm23): `llvm-mc23
+  -triple=hexagon -mcpu=hexagonv73 -mattr=+audio --disassemble` for the
+  text of every encoding (tests/isa/hexagon/encref.py, encref.lisp), and
+  `llvm-mc23`/`ld.lld23 -m hexagonelf` to build the qprog programs.
+- **[HEXV67PRM]** Qualcomm. *Hexagon V67 Programmer's Reference Manual*,
+  80-N2040-45 Rev. B. The packet rules, the control registers. *(unverified:
+  not read for this work, the document number from memory; the facts so
+  cited are from [QEMUHEX] and are
+  marked unverified in the files.)*
+- **[HEXV73PRM]** Qualcomm. *Hexagon V73 Programmer's Reference Manual*,
+  80-N2040-53 Rev. AA. The control registers of V73 (UPCYCLE, FRAMELIMIT,
+  FRAMEKEY, PKTCOUNT, UTIMER), the HVX vector length. *(unverified: not
+  read for this work, the document number from memory, as [HEXV67PRM].)*
 
 ## Papers (methods)
 

@@ -923,6 +923,15 @@ their NaTs, the predicates, LC, EC, the FRs) must be the same
 implementation (an ALAT entry's lifetime, a NaT register's value) is kept
 out of the record.
 
+Hexagon (`tests/isa/hexagon`) checks the same way with references made
+once and committed, so that the tests need no LLVM or QEMU. Two packets
+for each scalar and duplex instruction are disassembled by llvm-mc
+(`encref.lisp`); each must decode to its instruction and print the same
+text (`hexagon_enc`). Small programs (`qprog/*.s`) built by LLVM are run
+on qemu-system-hexagon, whose CPU log gives the registers at the
+program's final jump to itself (`qemuref.lisp`); the interpreter must end
+with the same (`hexagon_qemu`).
+
 Golden files hold the default build selection's output. A build with another
 host or other models sets `-DXSPE_GOLDEN_DIR=<dir>` and accepts its own
 ([tests.md](tests.md)).

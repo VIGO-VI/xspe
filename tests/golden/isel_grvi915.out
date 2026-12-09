@@ -22,6 +22,8 @@
    ("ule" 2 ("cmp.le.ud" 0 1))
    ("slt" 2 ("cmp.l.d" 0 1))
    ("sle" 2 ("cmp.le.d" 0 1))
+   ("popcnt" 2 ("cbit" 0))
+   ("clz" 2 ("lzd" 0))
    ("select" 2 ("sel" 1 2 0))
    ("band" 2 ("and.f" 0 1))
    ("bor" 2 ("or.f" 0 1))

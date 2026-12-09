@@ -63,6 +63,11 @@
 (defi915-sem "shr" (a b) :u32 (:u32 :u32) :emit ("shr" 0 0 "ud") (ash a (- (logand b 31))))
 (defi915-sem "asr" (a b) :u32 (:u32 :u32) :emit ("asr" 0 0 "d") (wrap 32 (ash (sext 32 a) (- (logand b 31)))))
 
+;;; ---- bits: CBIT counts the bits set (nir_op_bit_count), LZD the leading zeros, 32 of 0 (nir_op_uclz):
+;;; [MESAINTEL] brw_from_nir.cpp; brw_analysis_performance.cpp prices them as the other ALU forms
+(defi915-sem "cbit" (a) :u32 (:u32) :emit ("cbit" 0 0 "ud") (logcount a))
+(defi915-sem "lzd" (a) :u32 (:u32) :emit ("lzd" 0 0 "ud") (- 32 (integer-length a)))
+
 ;;; ---- minimum and maximum: sel with a condition modifier
 (defi915-sem "sel.l.ud" (a b) :u32 (:u32 :u32) :emit ("sel" 5 0 "ud") (if (< a b) a b))
 (defi915-sem "sel.ge.ud" (a b) :u32 (:u32 :u32) :emit ("sel" 4 0 "ud") (if (>= a b) a b))

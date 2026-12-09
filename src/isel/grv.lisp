@@ -120,6 +120,8 @@
 (defgrv-kind "ule" (a b) :bool (b2i (<= a b)))
 (defgrv-kind "slt" (a b) :bool (b2i (< (sext 32 a) (sext 32 b))))
 (defgrv-kind "sle" (a b) :bool (b2i (<= (sext 32 a) (sext 32 b))))
+(defgrv-kind "popcnt" (a) :u32 (logcount a))                     ; the bits set
+(defgrv-kind "clz" (a) :u32 (- 32 (integer-length a)))           ; the zeros above the highest bit set (32 of 0)
 (defgrv-kind "select" (c a b) :u32 :okinds (:bool :u32 :u32) (if (= c 1) a b))
 ;; a predicate's logic (bools: a flag's bit)
 (defgrv-kind "band" (a b) :bool :okinds (:bool :bool) (logand a b))

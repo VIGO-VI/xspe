@@ -3007,9 +3007,13 @@ were read as images.
   Level Hardware Reference Manual*, publication 96768300, revision B,
   1977-09; and *Cyber 18 Processor with MOS Memory Macro Level Hardware
   Reference Manual*, the same publication, revision D, 1981-07 (bitsavers,
-  `pdf/cdc/1700/cyber_18/`). The Cyber 18's enhanced instructions
-  (tables 4-8 to 4-12): not described yet; src/isa/cdc16 has the 1700's
-  basic set only.
+  `pdf/cdc/1700/cyber_18/`). src/isa/cdc16's model cy18: the enhanced
+  storage reference addressing (table 4-8) and instructions (table 4-9),
+  the field reference, enhanced skip, decrement and repeat and transfer
+  instructions (4-17 to 4-19, tables 4-10, 4-11), the miscellaneous
+  instructions (table 4-12, figures 4-1 and 4-2), times from appendix C
+  where its text layer is legible. Revision D is read for LRG and SRG
+  only. The 65K mode, the paging and the micro memory are not described.
 - **[C3600RM]** Control Data Corporation. *3600 Computer System Reference
   Manual*, publication 60021300, revision K, 1966-10. No text layer; not
   read: the 3600 is a skeleton (src/sys/cdc3600), *(unverified)*.

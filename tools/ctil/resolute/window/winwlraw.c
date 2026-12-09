@@ -32,6 +32,13 @@
  *   the cursor             no wl_seat bound: no input, so no cursor to hide or capture
  *   the scale              the buffer scale is 1: a compositor that scales the window scales the picture too
  *
+ * The multiplexer (CTIL_WIN_N > 1, docs/window.md "Several screens"): each window is a toplevel of its own on the one
+ * connection, with its own surface, pictures, viewport, configure and presentation stamps; the pump, the feedback
+ * ring and the globals are shared. A client cannot place a toplevel ([XDGSHELL]): the compositor places them, and
+ * win_place is not used. The direct paths are a one-window build's (WL_DIRECT): a multiplexer's windows have pictures
+ * in memory only, said. A one-window build pays nothing for the multiplexer: every loop over the windows is of the
+ * constant 1.
+ *
  * Nothing of the compositor's own is changed: no global is bound that changes another client (no layer shell, no
  * output management, no screen capture); the window is a toplevel as any client's.
  */
@@ -58,6 +65,9 @@ static uint32_t clock_monotonic = 1;  /* wp_presentation.clock_id is CLOCK_MONOT
 static uint32_t sync_cb, sync_done;   /* the round trip's wl_callback */
 static int connected, opened, failed;
 static uint32_t said;                 /* the refusals said once, a bit each */
+/* The direct paths (a dma-buf of the GPU's, scanout): a build of one window only (a constant of the build). A
+ * multiplexer's windows (CTIL_WIN_N > 1) show through pictures in memory, and the build has none of it. */
+#define WL_DIRECT (CTIL_WIN_N == 1)
 enum { SAID_FIFO = 1, SAID_CURSOR = 2, SAID_SCALE = 4, SAID_DMABUF = 8, SAID_BUSY = 16 };
 
 /* a window */
@@ -648,8 +658,12 @@ static int no_dmabuf(void)
 {
 	if (!(said & SAID_DMABUF)) {
 		said |= SAID_DMABUF;
-		fprintf(stderr, "window: wayland_raw shows no dma-buf yet (no zwp_linux_dmabuf_v1): a picture in memory "
-			"only\n");
+		if (WL_DIRECT)
+			fprintf(stderr, "window: wayland_raw shows no dma-buf yet (no zwp_linux_dmabuf_v1): a picture in "
+				"memory only\n");
+		else
+			fprintf(stderr, "window: wayland_raw shows a multiplexer's %u windows through pictures in memory: "
+				"no dma-buf or direct scanout for them yet\n", (unsigned)CTIL_WIN_N);
 	}
 	return -1;
 }

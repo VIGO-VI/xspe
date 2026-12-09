@@ -21,6 +21,9 @@
  *   title       the title given to set_title
  *   close       the server's xdg_toplevel.close -> CLOSE, with its stamp
  *   refusals    a server with no xdg_wm_base: no window (win_available 0, said); a dma-buf refused, said
+ *   two windows (CTIL_WIN_N 2, window_wayland_raw_mux) two toplevels on the one connection: each its size,
+ *               FOCUS, pictures (window 1's pattern apart), presentation stamps and title; window 1's close sets
+ *               CLOSE on it alone; window 0 shown again after window 1 is gone; a dma-buf refused
  * Exit 0 when the back end's checks and the server's pass.
  */
 #ifndef _DEFAULT_SOURCE
@@ -80,10 +83,15 @@ static uint32_t buf_pool[OBJS], buf_off[OBJS], buf_w[OBJS], buf_h[OBJS], buf_str
 
 static int sfd, s_fail, s_fds[64], s_nfds;
 static int with_wm = 1;
-static uint32_t s_serial = 100, s_conf_serial, s_acked, s_ping = 0, s_pong;
-static uint32_t s_toplevel, s_xsurface, s_surface, s_attached, s_shown, s_feedback, s_commits, s_pictures;
-static uint32_t s_dest_w, s_dest_h, s_fullscreen_asked, s_unfullscreen_asked;
-static char s_title[64];
+static int s_mux;                       /* the case: the multiplexer's (two windows), else one window's */
+/* the windows, in the order of their surfaces: SW at most */
+enum { SW = 2 };
+static uint32_t s_nwin;
+static uint32_t s_serial = 100, s_conf_serial[SW], s_acked[SW], s_ping = 0, s_pong;
+static uint32_t s_toplevel[SW], s_xsurface[SW], s_surface[SW], s_viewport[SW], s_attached[SW], s_shown[SW];
+static uint32_t s_feedback[SW], s_commits, s_pictures[SW];
+static uint32_t s_dest_w[SW], s_dest_h[SW], s_fullscreen_asked, s_unfullscreen_asked;
+static char s_title[SW][64];
 static uint8_t s_out[65536];
 static uint32_t s_out_n;
 
@@ -121,6 +129,16 @@ static void s_flush(void)
 	s_out_n = 0;
 }
 
+/* the window of object ID (its surface, xdg_surface, toplevel or viewport), or SW */
+static uint32_t win_of(uint32_t id)
+{
+	uint32_t k;
+	for (k = 0; k < s_nwin; k++)
+		if (id && (id == s_surface[k] || id == s_xsurface[k] || id == s_toplevel[k] || id == s_viewport[k]))
+			return k;
+	return SW;
+}
+
 static void global(uint32_t reg, uint32_t name, const char *iface, uint32_t ver)
 {
 	uint32_t *q = ev(reg, 0, 1 + str_words(iface) + 1);
@@ -129,20 +147,20 @@ static void global(uint32_t reg, uint32_t name, const char *iface, uint32_t ver)
 	q[0] = ver;
 }
 
-/* the toplevel's configure: W x H, the states (a bit each), then the xdg_surface's with a new serial */
-static void configure(uint32_t w, uint32_t h, uint32_t states)
+/* window I's toplevel configure: W x H, the states (a bit each), then its xdg_surface's with a new serial */
+static void configure(uint32_t i, uint32_t w, uint32_t h, uint32_t states)
 {
 	uint32_t n = 0, k, *q, st[8];
 	for (k = 0; k < 32; k++)
 		if (states & 1u << k)
 			st[n++] = k;
-	q = ev(s_toplevel, 0, 3 + n);
+	q = ev(s_toplevel[i], 0, 3 + n);
 	q[0] = w;
 	q[1] = h;
 	q[2] = 4 * n;
 	memcpy(q + 3, st, 4 * n);
-	s_conf_serial = ++s_serial;
-	ev(s_xsurface, 0, 1)[0] = s_conf_serial;
+	s_conf_serial[i] = ++s_serial;
+	ev(s_xsurface[i], 0, 1)[0] = s_conf_serial[i];
 }
 
 static void s_new(uint32_t id, uint8_t t)
@@ -154,7 +172,8 @@ static void s_new(uint32_t id, uint8_t t)
 	type[id] = t;
 }
 
-static void check_picture(uint32_t b)
+/* a picture of window I: the pattern of its count, window 1's apart from window 0's (16 on) */
+static void check_picture(uint32_t i, uint32_t b)
 {
 	uint32_t p = buf_pool[b], x, y, bad = 0;
 	const uint8_t *m;
@@ -165,15 +184,16 @@ static void check_picture(uint32_t b)
 	m = (const uint8_t *)pool_mem[p] + buf_off[b];
 	for (y = 0; y < buf_h[b]; y++)
 		for (x = 0; x < buf_w[b]; x++) {
-			uint32_t c = pattern(x, y, s_pictures), got;
+			uint32_t c = pattern(x, y, s_pictures[i] + 16 * i), got;
 			memcpy(&got, m + (size_t)y * buf_stride[b] + 4 * x, 4);
 			/* XRGB8888 in the host's order: B G R X bytes; X ignored */
 			if ((got & 0xFFFFFF) != ((c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF)))
 				bad++;
 		}
 	if (bad)
-		SFAIL("picture %u (%ux%u): %u pixels not the pattern", s_pictures, buf_w[b], buf_h[b], bad);
-	s_pictures++;
+		SFAIL("window %u, picture %u (%ux%u): %u pixels not the pattern", i, s_pictures[i], buf_w[b], buf_h[b],
+		      bad);
+	s_pictures[i]++;
 }
 
 static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
@@ -227,7 +247,10 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 	case T_COMPOSITOR:
 		if (op == 0) {
 			s_new(p[0], T_SURFACE);
-			s_surface = p[0];
+			if (s_nwin == SW)
+				SFAIL("a surface beyond %u", SW);
+			else
+				s_surface[s_nwin++] = p[0];
 		}
 		break;
 	case T_SHM:
@@ -269,9 +292,12 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 			type[id] = 0;
 		break;
 	case T_WM:
-		if (op == 2) {                                  /* get_xdg_surface */
+		if (op == 2) {                                  /* get_xdg_surface: id, surface */
 			s_new(p[0], T_XSURFACE);
-			s_xsurface = p[0];
+			if (win_of(p[1]) == SW)
+				SFAIL("get_xdg_surface of %u, not a surface", p[1]);
+			else
+				s_xsurface[win_of(p[1])] = p[0];
 		} else if (op == 3) {
 			s_pong = p[0];
 		}
@@ -279,90 +305,103 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 	case T_XSURFACE:
 		if (op == 1) {
 			s_new(p[0], T_TOPLEVEL);
-			s_toplevel = p[0];
+			s_toplevel[win_of(id)] = p[0];
 		} else if (op == 4) {
-			s_acked = p[0];
+			s_acked[win_of(id)] = p[0];
 		} else if (op == 0) {
 			type[id] = 0;
 		}
 		break;
-	case T_TOPLEVEL:
+	case T_TOPLEVEL: {
+		uint32_t i = win_of(id);
 		if (op == 2) {
-			snprintf(s_title, sizeof s_title, "%s", (const char *)(p + 1));
-			if (!strcmp(s_title, "bye"))
-				ev(s_toplevel, 1, 0);           /* close */
+			snprintf(s_title[i], sizeof s_title[i], "%s", (const char *)(p + 1));
+			if (!strcmp(s_title[i], "bye"))
+				ev(id, 1, 0);                   /* close */
 		} else if (op == 11) {
 			s_fullscreen_asked++;
-			configure(1920, 1080, 1u << 2 | 1u << 4);
+			configure(i, 1920, 1080, 1u << 2 | 1u << 4);
 		} else if (op == 12) {
 			s_unfullscreen_asked++;
-			configure(0, 0, 1u << 4);
+			configure(i, 0, 0, 1u << 4);
 		} else if (op == 0) {
 			type[id] = 0;
 		}
 		break;
+	}
 	case T_PRESENTATION:
-		if (op == 1) {
+		if (op == 1) {                                  /* feedback: surface, id */
 			s_new(p[1], T_FEEDBACK);
-			s_feedback = p[1];
+			if (win_of(p[0]) < SW)
+				s_feedback[win_of(p[0])] = p[1];
 		}
 		break;
 	case T_VIEWPORTER:
-		if (op == 1)
+		if (op == 1) {                                  /* get_viewport: id, surface */
 			s_new(p[0], T_VIEWPORT);
+			if (win_of(p[1]) < SW)
+				s_viewport[win_of(p[1])] = p[0];
+		}
 		break;
 	case T_VIEWPORT:
 		if (op == 2) {
-			s_dest_w = p[0];
-			s_dest_h = p[1];
+			s_dest_w[win_of(id)] = p[0];
+			s_dest_h[win_of(id)] = p[1];
 		} else if (op == 0) {
 			type[id] = 0;
 		}
 		break;
-	case T_SURFACE:
+	case T_SURFACE: {
+		uint32_t i = win_of(id);
+		if (i == SW) {
+			SFAIL("surface %u of no window", id);
+			break;
+		}
 		if (op == 1) {
-			s_attached = p[0];
+			s_attached[i] = p[0];
 		} else if (op == 6) {                           /* commit */
 			s_commits++;
-			if (!s_conf_serial) {
-				/* the first commit, with no buffer: the first configure, then a ping */
-				if (s_attached)
-					SFAIL("a buffer attached before the first configure");
-				configure(0, 0, 1u << 4);
-				s_ping = ++s_serial;            /* sent after this read's requests (server) */
+			if (!s_conf_serial[i]) {
+				/* the first commit, with no buffer: the first configure; the first window's, then a ping */
+				if (s_attached[i])
+					SFAIL("window %u: a buffer attached before the first configure", i);
+				configure(i, 0, 0, 1u << 4);
+				if (i == 0)
+					s_ping = ++s_serial;    /* sent after this read's requests (server) */
 				break;
 			}
-			if (s_attached) {
-				if (s_acked != s_conf_serial)
-					SFAIL("a buffer committed with configure %u not acknowledged (%u)", s_conf_serial,
-					      s_acked);
-				if (type[s_attached] != T_BUFFER)
-					SFAIL("attach of %u, not a buffer", s_attached);
+			if (s_attached[i]) {
+				if (s_acked[i] != s_conf_serial[i])
+					SFAIL("window %u: a buffer committed with configure %u not acknowledged (%u)", i,
+					      s_conf_serial[i], s_acked[i]);
+				if (type[s_attached[i]] != T_BUFFER)
+					SFAIL("attach of %u, not a buffer", s_attached[i]);
 				else
-					check_picture(s_attached);
+					check_picture(i, s_attached[i]);
 				/* the one shown before is free now (the new one replaces it) */
-				if (s_shown && s_shown != s_attached && type[s_shown] == T_BUFFER)
-					ev(s_shown, 0, 0);
-				s_shown = s_attached;
-				s_attached = 0;
-				if (s_feedback) {
+				if (s_shown[i] && s_shown[i] != s_attached[i] && type[s_shown[i]] == T_BUFFER)
+					ev(s_shown[i], 0, 0);
+				s_shown[i] = s_attached[i];
+				s_attached[i] = 0;
+				if (s_feedback[i]) {
 					uint64_t t = now_ns();
-					uint32_t *q = ev(s_feedback, 1, 7);
+					uint32_t *q = ev(s_feedback[i], 1, 7);
 					q[0] = (uint32_t)(t / 1000000000u >> 32);
 					q[1] = (uint32_t)(t / 1000000000u);
 					q[2] = (uint32_t)(t % 1000000000u);
 					q[3] = 16666666;
 					q[4] = 0;
-					q[5] = 1000 + s_pictures;
-					type[s_feedback] = 0;
-					ev(1, 1, 1)[0] = s_feedback;
-					s_feedback = 0;
+					q[5] = 1000 + s_pictures[i];   /* each window's own sequence, as an output's */
+					type[s_feedback[i]] = 0;
+					ev(1, 1, 1)[0] = s_feedback[i];
+					s_feedback[i] = 0;
 				}
 			}
 		} else if (op == 0) {
 			type[id] = 0;
 		}
 		break;
+	}
 	default:
 		SFAIL("request %u on object %u, not one there", op, id);
 	}
@@ -425,20 +464,37 @@ static int server(int fd)
 		s_flush();
 	}
 	if (with_wm) {
+		uint32_t k;
 		if (s_pong != s_ping || !s_ping)
 			SFAIL("ping %u answered by pong %u", s_ping, s_pong);
-		if (s_pictures < 3)
-			SFAIL("%u pictures read, 3 or more wanted", s_pictures);
-		if (s_dest_w != 1920 || s_dest_h != 1080)
-			SFAIL("the last viewport destination %ux%u, the full screen's 1920x1080 wanted", s_dest_w, s_dest_h);
-		if (!s_fullscreen_asked || !s_unfullscreen_asked)
-			SFAIL("set_fullscreen %u, unset_fullscreen %u", s_fullscreen_asked, s_unfullscreen_asked);
-		if (strcmp(s_title, "bye"))
-			SFAIL("the title \"%s\", \"bye\" wanted", s_title);
-		if (type[s_toplevel] || type[s_xsurface] || type[s_surface])
-			SFAIL("the window's objects not destroyed at the close");
-		printf("server: %u commits, %u pictures read back, ping answered, %s\n", s_commits, s_pictures,
-		       s_fail ? "FAILED" : "all as a compositor wants");
+		for (k = 0; k < s_nwin; k++)
+			if (type[s_toplevel[k]] || type[s_xsurface[k]] || type[s_surface[k]] ||
+			    (s_viewport[k] && type[s_viewport[k]]))
+				SFAIL("window %u: its objects not destroyed at the close", k);
+		if (!s_mux) {
+			if (s_nwin != 1)
+				SFAIL("%u windows, 1 wanted", s_nwin);
+			if (s_pictures[0] < 3)
+				SFAIL("%u pictures read, 3 or more wanted", s_pictures[0]);
+			if (s_dest_w[0] != 1920 || s_dest_h[0] != 1080)
+				SFAIL("the last viewport destination %ux%u, the full screen's 1920x1080 wanted", s_dest_w[0],
+				      s_dest_h[0]);
+			if (!s_fullscreen_asked || !s_unfullscreen_asked)
+				SFAIL("set_fullscreen %u, unset_fullscreen %u", s_fullscreen_asked, s_unfullscreen_asked);
+			if (strcmp(s_title[0], "bye"))
+				SFAIL("the title \"%s\", \"bye\" wanted", s_title[0]);
+		} else {
+			/* two windows: window 0 three pictures (one after window 1 closed), window 1 two */
+			if (s_nwin != 2 || s_pictures[0] != 3 || s_pictures[1] != 2)
+				SFAIL("%u windows, pictures %u and %u: 2 windows, 3 and 2 wanted", s_nwin, s_pictures[0],
+				      s_pictures[1]);
+			if (strcmp(s_title[0], "top") || strcmp(s_title[1], "bye"))
+				SFAIL("the titles \"%s\" and \"%s\", \"top\" and \"bye\" wanted", s_title[0], s_title[1]);
+		}
+		printf("server: %u windows, %u commits, pictures read back %u", s_nwin, s_commits, s_pictures[0]);
+		for (k = 1; k < s_nwin; k++)
+			printf(" + %u", s_pictures[k]);
+		printf(", ping answered, %s\n", s_fail ? "FAILED" : "all as a compositor wants");
 	}
 	fflush(stdout);   /* the child ends with _exit */
 	return s_fail ? 1 : 0;
@@ -446,7 +502,7 @@ static int server(int fd)
 
 /* ======================================== the client ======================================== */
 
-static pid_t start_server(int wm)
+static pid_t start_server(int wm, int mux)
 {
 	int sv[2];
 	char v[16];
@@ -456,6 +512,7 @@ static pid_t start_server(int wm)
 		exit(1);
 	}
 	with_wm = wm;
+	s_mux = mux;
 	pid = fork();
 	if (pid == 0) {
 		close(sv[0]);
@@ -477,36 +534,41 @@ static int server_status(pid_t pid)
 	return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
-static int pump_until(uint32_t what, uint32_t mask, uint32_t value)
+static int pump_until_of(uint32_t w, uint32_t what, uint32_t mask, uint32_t value)
 {
 	int k;
 	for (k = 0; k < 400; k++) {
 		CTIL_N(host_win_pump)();
-		if ((CTIL_N(host_win_get)(0, what) & mask) == value)
+		if ((CTIL_N(host_win_get)(w, what) & mask) == value)
 			return 1;
 		sleep_ms(5);
 	}
 	return 0;
 }
 
-static void show(uint32_t w, uint32_t h, uint32_t k)
+#define pump_until(what, mask, value) pump_until_of(0, what, mask, value)
+
+/* picture K of window WIN: the pattern of K, window 1's 16 on */
+static void show_of(uint32_t win, uint32_t w, uint32_t h, uint32_t k)
 {
-	uint32_t *p = CTIL_N(win_pic_begin)(0, w, h), x, y;
+	uint32_t *p = CTIL_N(win_pic_begin)(win, w, h), x, y;
 	CHECK(p != NULL, "no picture of %ux%u", w, h);
 	if (!p)
 		return;
 	for (y = 0; y < h; y++)
 		for (x = 0; x < w; x++)
-			p[y * w + x] = CTIL_WIN_PIC(pattern(x, y, k));
-	CHECK(CTIL_N(win_pic_show)(0, w, h) == 0, "picture %u not shown", k);
+			p[y * w + x] = CTIL_WIN_PIC(pattern(x, y, k + 16 * win));
+	CHECK(CTIL_N(win_pic_show)(win, w, h) == 0, "window %u: picture %u not shown", win, k);
 }
+#define show(w, h, k) show_of(0, w, h, k)
 
-static void title(const char *t)
+static void title_of(uint32_t win, const char *t)
 {
 	for (; *t; t++)
-		CTIL_N(host_win_title)(0, (uint8_t)*t);
-	CTIL_N(host_win_title)(0, 0);
+		CTIL_N(host_win_title)(win, (uint8_t)*t);
+	CTIL_N(host_win_title)(win, 0);
 }
+#define title(t) title_of(0, t)
 
 int main(void)
 {
@@ -518,7 +580,7 @@ int main(void)
 	pid = fork();
 	if (pid == 0) {
 		/* a server with no xdg_wm_base: refused, said; the connection closed, so the server ends */
-		pid_t srv = start_server(0);
+		pid_t srv = start_server(0, 0);
 		CHECK(CTIL_N(win_available)() == 0, "a server with no xdg_wm_base taken");
 		CHECK(CTIL_N(win_open)(0, 320, 240, 0) == -1, "a window opened with no xdg_wm_base");
 		st = server_status(srv);
@@ -531,7 +593,7 @@ int main(void)
 	CHECK(st == 0, "the refusal's run: exit %d", st);
 	pid = fork();
 	if (pid == 0) {
-		pid_t srv = start_server(1);
+		pid_t srv = start_server(1, 0);
 		uint64_t t0;
 		int r;
 		failed = 0;
@@ -592,6 +654,58 @@ int main(void)
 	}
 	st = server_status(pid);
 	CHECK(st == 0, "the window's run: exit %d", st);
+#if CTIL_WIN_N > 1
+	pid = fork();
+	if (pid == 0) {
+		/* the multiplexer: two windows on the one connection, each its own surface, pictures, stamps and
+		   events; window 1's close is its own (the run's to end: window-events), window 0 goes on */
+		pid_t srv = start_server(1, 1);
+		int r;
+		failed = 0;
+		CHECK(CTIL_N(win_open)(0, 320, 240, 0) == 0, "no window 0");
+		CHECK(CTIL_N(win_open)(1, 256, 192, 0) == 0, "no window 1");
+		CHECK(CTIL_N(host_win_get)(1, CTIL_WIN_GET_FLAGS) & CTIL_WIN_OPEN, "window 1: OPEN not set");
+		CHECK(CTIL_N(host_win_get)(0, CTIL_WIN_GET_PIXELS) == (320u | 240u << 16) &&
+		      CTIL_N(host_win_get)(1, CTIL_WIN_GET_PIXELS) == (256u | 192u << 16), "sizes %08x %08x",
+		      CTIL_N(host_win_get)(0, CTIL_WIN_GET_PIXELS), CTIL_N(host_win_get)(1, CTIL_WIN_GET_PIXELS));
+		CHECK(pump_until_of(1, CTIL_WIN_GET_FLAGS, CTIL_WIN_FOCUS, CTIL_WIN_FOCUS), "window 1: FOCUS not set");
+		for (r = 0; r < 2; r++) {
+			show_of(0, 320, 240, (uint32_t)r);
+			show_of(1, 256, 192, (uint32_t)r);
+			CTIL_N(host_win_pump)();
+		}
+		for (r = 0; r < 100 && (CTIL_N(win).vsync_msc[0] < 1002 || CTIL_N(win).vsync_msc[1] < 1002); r++) {
+			CTIL_N(host_win_pump)();
+			sleep_ms(5);
+		}
+		CHECK(CTIL_N(win).vsync_msc[0] == 1002 && CTIL_N(win).vsync_msc[1] == 1002, "MSC %llu and %llu, 1002 each",
+		      (unsigned long long)CTIL_N(win).vsync_msc[0], (unsigned long long)CTIL_N(win).vsync_msc[1]);
+		title_of(0, "top");
+		title_of(1, "bye");
+		CHECK(pump_until_of(1, CTIL_WIN_GET_FLAGS, CTIL_WIN_CLOSE, CTIL_WIN_CLOSE), "window 1: CLOSE not set");
+		CHECK(!(CTIL_N(host_win_get)(0, CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE), "window 0 closed by window 1's");
+		CTIL_N(win_close)(1);
+		/* window 0 alone: still shown, on the same connection */
+		show_of(0, 320, 240, 2);
+		CTIL_N(host_win_pump)();
+		for (r = 0; r < 100 && CTIL_N(win).vsync_msc[0] < 1003; r++) {
+			CTIL_N(host_win_pump)();
+			sleep_ms(5);
+		}
+		CHECK(CTIL_N(win).vsync_msc[0] == 1003, "window 0 after window 1's close: MSC %llu, 1003 wanted",
+		      (unsigned long long)CTIL_N(win).vsync_msc[0]);
+		/* the direct paths: not for a multiplexer's windows yet, said */
+		CHECK(CTIL_N(win_dmabuf_import)(0, 0, -1, 64, 64, 256, 0, 0x34325258u, 0) == -1, "a dma-buf taken");
+		CTIL_N(win_close)(0);
+		st = server_status(srv);
+		CHECK(st == 0, "the server: exit %d", st);
+		printf("client: %s\n", failed ? "FAILED" : "two windows: open, pictures, vsync each, titles, one closed");
+		fflush(stdout);
+		_exit(failed ? 1 : 0);
+	}
+	st = server_status(pid);
+	CHECK(st == 0, "the multiplexer's run: exit %d", st);
+#endif
 	printf("%s\n", failed ? "FAILED" : "PASS");
 	return failed ? 1 : 0;
 }

@@ -62,6 +62,10 @@ if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw)
     add_test(NAME window_wayland_raw
         COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -P ${window_t}/wayland.cmake)
+    # the multiplexer's two windows on the one connection (CTIL_WIN_N 2)
+    add_test(NAME window_wayland_raw_mux
+        COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWINS=2 -P ${window_t}/wayland.cmake)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
         set(window_wlxml /usr/share/wayland/wayland.xml

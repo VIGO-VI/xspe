@@ -253,6 +253,13 @@ wlraw.c speaks the Wayland protocol [WAYLAND] on the socket, and winwlraw.c is t
 - **Stamps**: wp_presentation_feedback.presented gives the vblank's time (CLOCK_MONOTONIC, from clock_id) and its
   sequence, as Present's CompleteNotify does on X11.
 - **Round trips**: the globals, and a window's first configure at its open. None in a frame.
+- **Several screens** (the multiplexer, `CTIL_WIN_N` > 1): each window is a toplevel of its own on the one
+  connection. It has its own surface, pictures, viewport, configures and presentation stamps. The pump, the
+  feedback ring and the globals are shared. A client cannot place a toplevel [XDGSHELL], so the compositor places
+  them, and `win_place` is not used. A window's close sets CLOSE on that window only (window-events ends the run).
+  The direct paths (a dma-buf of the GPU, scanout) are for a build of one window only (`WL_DIRECT`, a constant of
+  the build). A multiplexer's windows show through pictures in memory, and the build says so one time. A build of
+  one window pays nothing for the multiplexer: each loop over the windows has the constant 1.
 
 It does not interfere with the session: it binds nothing that changes another client (no layer shell, no output
 management, no screen capture), and its window is a toplevel as any client's.
@@ -368,6 +375,10 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
   each request as a compositor does (no buffer before the configure is acknowledged), reads the pictures back from
   the pool's memfd, answers each commit with a release and a presentation feedback, and sends a ping, the full
   screen's configure and a close. A second server with no xdg_wm_base must be refused.
+- `window_wayland_raw_mux`: the same with `CTIL_WIN_N` 2, then a case of two windows on one connection. Each has
+  its size, FOCUS, pictures (the server tells window 1's pattern apart), presentation stamps (MSC 1002 each) and
+  title. The close of window 1 sets CLOSE on it only, window 0 shows again after it (MSC 1003), and a dma-buf is
+  refused. With the feedback ring's window forced to 0, this test fails and window_wayland_raw passes.
 - `window_wayland_proto`: each opcode and value of wlraw.c against the protocol XML files of the system
   (tests/window/wlproto.py; skipped without them).
 - `window_x11_xcb_{1,2}`:

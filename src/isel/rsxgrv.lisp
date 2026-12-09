@@ -40,6 +40,10 @@
 ;;;; Refused (*RSXGRV-WHY*, *RSXGRV-REASONS*): CAL, the bump-mapped samples, operations with no cover,
 ;;;; structures that are not nested, more than 8 nested IFEs, a structure that changes more values than
 ;;;; a region's results hold, and a graph past grv's capacity.
+;;;;
+;;;; Vertex programs (RSXGRV-VP-GRAPH, below): both slots' operations covered the same way (DEFINE-RSXGRV-PLANS
+;;;; on rsx-vpv and rsx-vps), the flow VP-RUN's per lane as predication (on, pend, steps), loops θs, calls
+;;;; inlined down to VP-RUN's stack; docs/shade.md, "Vertex programs".
 
 (in-package :isel)
 

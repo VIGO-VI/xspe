@@ -10,6 +10,7 @@
   * [The stage interface](#the-stage-interface)
   * [Keys and caches](#keys-and-caches)
 * [Translation to grv (`rsxgrv.lisp`)](#translation-to-grv-rsxgrvlisp)
+  * [Vertex programs (`rsxgrv-vp-graph`)](#vertex-programs-rsxgrv-vp-graph)
 * [The PS Vita's programs (`ISA.USSE`, `ussespv*.lisp`)](#the-ps-vitas-programs-isausse-ussespvlisp)
 * [The Switch's programs (`ISA.SM53`, `spvxl.lisp`)](#the-switchs-programs-isasm53-spvxllisp)
 * [Tests](#tests)
@@ -276,6 +277,87 @@ have none: a loop's turns are its counts (at most 255 a loop, 4 loops
 nested), so a graph always ends. A program that reaches the limit in FP-RUN
 (more than 65536 instructions run) gives other outputs than its graph.
 
+### Vertex programs (`rsxgrv-vp-graph`)
+
+`(rsxgrv-vp-graph program start limit)` makes the vertex program of the
+544 slots in `program`, run from `start` with VP-RUN's `limit` of
+instructions, into a graph that gives VP-RUN's outputs bit for bit.
+
+At build time the operations of both slots are covered as the FP's are.
+The same `define-rsxgrv-plans` runs on `rsx-vpv` and `rsx-vps`: `VP-SRC`
+and `VP-SRCX` are the leaves, and `VP-VEC-WRITE` and `VP-SCA-WRITE` the
+writes. That covers 21 vector and 11 scalar operations, with vp.lisp's own
+precision: RCC's clamp, EXP and LOG as NV_vertex_program defines them, and
+LIT's power with its clamped exponent. A source's swizzle, absolute value
+and negation are `VP-OPERAND-VALUE`'s lane, taken from its `DEFVEC`. The
+cover reads `COND` as the IFs it is. Written by hand, and why:
+
+| What | Why |
+|---|---|
+| ARL | an integer in the address registers. `fcvt-to-int :rdn` saturated at ±2^62 and wrapped to 32 bits: below 2^31 in magnitude `f2i` of `ffloor` (exact there); above, the value is whole and its low 32 bits are the significand shifted left by the exponent less 150, negated for a negative value; from 2^55, an infinity or a NaN (exponent 255), 0. Checked on the conversion's edges |
+| TXL | a sample: unit 16 + n, 2D, the level the coordinates' w |
+| the writeback | where a value goes: saturation, the mask, the conditional lanes (`SHADE-COND-LANE`), the temporary, the output or the condition register as `VP-WRITE-VEC` and `VP-WRITE-SCA` choose |
+| the flow | below |
+
+At run time the state is VP-RUN's registers as nodes: R0..R63's words,
+o[0..15] (`SHADE-RESET`'s (0 0 0 1) at first), the two condition registers
+and the two address registers. Each lane also has three values:
+
+* on: the lane runs this slot;
+* pend: where a lane that is not on goes on. This is a slot, `+RV-RET+`
+  when it returned from its frame, or `+RV-NONE+` when it is done;
+* steps: the instructions it has run.
+
+| RSX | grv |
+|---|---|
+| a source | a temporary's node, `input` (4 i + c), `cbank` bank 0 at dword 4 c + k. Through an address register the index is a node, `(a + csrc) mod 512` (a call out on the CPU: `grvx64.lisp`); a direct index past 467 reads 0 |
+| an instruction | the vector operation, then the scalar one, which reads what the vector one wrote. Neither runs when its condition test can never hold (cct with condition 0) |
+| a write | `select` on the write's condition and on |
+| BRI, BRB | the lanes that take the branch are no longer on, and their pend is the target (past slot 543: done). At a branch's target, the lanes whose pend it is are on again. BRB reads the transform branch bits as parameter word 0, a uniform value |
+| a backward branch | a loop from its target (the head) to the last slot that branches back to it: a θ. It carries the values its code (and the code it calls) may write, and on, pend and steps. It goes on for the lanes that branched back to the head. Loops must nest |
+| CAL, CLI, CLB | the callee's frame, inlined at the call: its slots reachable from the target, translated with the calling lanes on. The lanes that return go on after the call. VP-RUN's stack of 16 bounds the inlining: a deeper call ends the lane, as VP-RUN does. A call with the end bit ends the lane before the callee runs |
+| RET | in a callee: returned; in the program's own frame: done |
+| the end bit, slot 544 | done |
+| VP-RUN's limit | where the instructions translated so far may reach the limit (in and after a loop), each slot first ends the lanes whose count has reached it |
+| the outputs | o[k].c at 4 k + c, all 64 |
+
+Calls are inlined, not made a region, for three reasons:
+
+* A call can return from any slot its code reaches. A frame is a set of
+  slots, not a range, so it does not fit a γ.
+* A call's lanes differ from its caller's. Inlined, the callee runs under
+  its own on value and its graph folds with the caller's constants.
+* VP-RUN's stack makes a recursion bounded, so the inlining is exact: at
+  most 16 frames deep.
+
+Branches are predication, not γs. A VP's branches go to any slot, so
+they do not nest as IFE does. One on value and one pend value per lane
+express any forward branch exactly, and loops become θs.
+
+Refused (`*RSXGRV-WHY*`), with VP-RUN as the fallback:
+
+* BRA, which branches to the address register's value: a computed slot
+  per lane;
+* loops that overlap without nesting;
+* loops and calls nested deeper than 31;
+* a graph past grv's capacity, or more than 32768 slots translated with
+  the calls inlined;
+* more values changed than a θ holds;
+* an operation with no cover. There is none today: PSH and POP are VP-RUN's
+  no-ops.
+
+`(rsxgrv-vp-hash program start limit)` hashes the 544 slots, the start
+and the limit. `(rsxgrv-vp-constants constants banks)` writes c[0..467]
+into bank 0 and c[468..511] as 0.
+
+The software presenter (`presentswgrv.lisp`) compiles a draw's vertex
+program the way it compiles its fragment program: once per hash, in a
+table that empties with the code region. The rasterizer shades eight
+vertices a call (`PRESENT-SW-VERTEX-LANES`), one frame of lanes. Below
+AVX2 the build's class runs that frame as two groups of four. Each lane's
+inputs are staged as `PRESENT-SW-VERTEX` stages VP-RUN's. A refused
+program runs on VP-RUN, one vertex at a time.
+
 ## The PS Vita's programs (`ISA.USSE`, `ussespv*.lisp`)
 
 The SGX543's USSE programs (src/isa/usse/README.md) are 64-bit words over
@@ -349,6 +431,9 @@ The translator is generated from SM53's description (`define-spv-translator`,
 | `lower_rsxspv` | the translator lowered to C on BLES02219's programs |
 | `isel_rsxspv_gpu` | 52 random and structured programs, the interpreters against the device (compute harness, `tests/isel/gpurun.c`) |
 | `present_gpu`, `present_texgpu` | frames drawn with translated programs on the device |
+| `isel_rsxgrv` | fragment programs as graphs against FP-RUN, and vertex programs against VP-RUN: each operation, ARL's edges, random dual-issue programs, loops, calls, recursion past the stack, an entry inside a loop, the limit, random flow; on grvrun's eight lanes, bit for bit |
+| `isel_rsxgrv_vp` | the same kinds of vertex program compiled by `grvx64.lisp` at the build's x86-64 level and run eight lanes a call, against VP-RUN word for word |
+| `present_swgpu_grv`, `present_swgpu_grv_reset` | the software rasterizer's frame with both programs compiled, byte for byte the interpreters'; the reset compiles them again |
 | `lower_recurse`, `lower_condmod` | the ctil fixes the translator needed |
 | `lower_sm53spv`, `isel_sm53spv_val` | SM53's translator: stage programs with their interfaces (`SM53IO`: ALD, AST, IPA, the colour from registers, a dual vertex program, an unmapped word; TEXS, TEX with two units, TLDS and TLD4S), through `spirv-val` |
 | `present_mxdrawt`, `present_mxdraw` | the Switch's first draws: translated, cached, a dual vertex program, a branch refused, a textured draw (TEXS by a bound handle), a handle with no header refused |
@@ -359,4 +444,4 @@ The translator is generated from SM53's description (`define-spv-translator`,
 Fixed-function fog in the fragment epilogue; `SET_TEX_COORD_CONTROL`'s 2D
 mask and centroid; the pixel centre of `SET_SHADER_WINDOW`; point sprites;
 denormals (the GT 1030 cannot preserve them); VP PSH/POP; FP TEXBEM and
-friends.
+friends; VP BRA in grv (a computed target per lane).

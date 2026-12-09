@@ -8,6 +8,7 @@ in the commit that does it.
 * [The bus](#the-bus)
 * [Hexagon](#hexagon)
 * [Windows and present](#windows-and-present)
+* [PS5](#ps5)
 * [Media](#media)
 * [Android](#android)
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
@@ -70,6 +71,26 @@ map's window inline in every access.
 4. **Banked VBE 1.2** (for example the GD5430). Proposal: leave it out; a run on such a card says once that the
    picture is not shown.
 5. **Gamepads on Windows.** Proposal: XInput, not raw HID reports.
+
+## PS5
+
+The Unity game (CRYMELIGHT) loads 2381 files and runs 1500 frames, all black. File reads stop near frame 270
+while the main loop keeps flipping; the game prints "Error initializing UnityScriptLoader :
+System.NullReferenceException".
+
+1. **HLE for the init calls that return 0 without filling their outputs.** sceAudioOut2Initialize and
+   ContextQueryMemory, sceNpEntitlementAccess, sceUserServiceGet*, then sceNpCheckCallback, sceNpGetState and
+   AccountId, sceVideoOutGetOutputStatus and ConfigureOutput, sceImeKeyboardGetInfo, sceSslInit, sceHttp2Init,
+   sceNpWebApi2Initialize, sce::Json (42 unknown NIDs). Proposed next, then rerun to find what the loader waits for.
+2. **Storage images in compute** are refused; one dispatch the game makes needs them. Proposal: next after 1.
+3. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
+   as Mesa does.
+4. **One direct memory mapped at two addresses** is not modelled (logged at --log 1; not seen). Proposal: wait
+   for a game that needs it.
+5. **PCMPESTRI/M with VEX.W1 read RAX and RDX like REX.W:** unverified on hardware. Proposal: keep until a
+   hardware check.
+6. **Failing tests not caused by this work:** ps4_draw ("fmt 110592"), x86_enc and x86_semall fail on main too.
+   The kernel's direct-memory change has no test (sys.orbis has no kernel tests).
 
 ## Media
 

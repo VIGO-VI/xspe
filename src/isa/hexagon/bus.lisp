@@ -12,7 +12,8 @@
 ;;;;   (hex-bus-read8 pa) .. (hex-bus-read64 pa)     -> the value, little-endian
 ;;;;   (hex-bus-write8 pa v) .. (hex-bus-write64 pa v)
 ;;;;
-;;;; and a packet's words are 32-bit reads. The definitions here are the flat
+;;;; and a packet's words are read from memory, not the bus (state.lisp
+;;;; HEX-FETCH32: no device holds code). The definitions here are the flat
 ;;;; memory (what a build without the bus has, so the ISA's tests print the
 ;;;; same with it).
 ;;;;

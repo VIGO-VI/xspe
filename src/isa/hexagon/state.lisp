@@ -267,3 +267,9 @@
 ;;; [QEMUHEX] MO_ALIGN in its loads and stores).
 
 (defmem hexagon :order :le :addr-width 32)
+
+;; a packet's word at the physical address PA: memory, never a machine's device, also in a build
+;; with the bus (bus.lisp): no device of a machine here holds code, and the fetch, a few words a
+;; packet, then pays no bus call. QEMU executes from an I/O region by reading it; a program that
+;; jumps into a device's registers runs what memory holds there instead (*unverified*: none known)
+(defmacro hex-fetch32 (pa) `(mem-read 32 (host-ea ,pa) :le))

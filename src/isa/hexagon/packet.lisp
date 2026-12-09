@@ -153,7 +153,7 @@
     (loop
       (when (or (= done 1) (>= words 4)) (return))
       (let* ((pa (mcall xlate (wrap 32 (+ pc (* 4 words))) 2))
-             (w (if (= (hex-exc cpu) 0) (mem 32 pa) (return-from hex-sem 0)))
+             (w (if (= (hex-exc cpu) 0) (hex-fetch32 pa) (return-from hex-sem 0)))
              (parse (ldb (byte 2 14) w)))
         (when (= words 0) (setq p0 parse))
         (when (= words 1) (setq p1 parse))

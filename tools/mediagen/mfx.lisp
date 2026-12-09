@@ -92,8 +92,12 @@
       (dolist (v (getf plist :values))
         (format t "#define ~A_~A ~Du~%" id (mx-id (first v)) (second v))))))
 
+(defun mx-outside-p (it)
+  "a field genxml places past its command's length (gen/cmds.lisp's :outside): not the command's"
+  (and (not (eq (first it) :group)) (getf (cddddr it) :outside)))
+
 (defun mx-items (prefix cname items)
-  (dolist (it items)
+  (dolist (it (remove-if #'mx-outside-p items))
     (if (eq (first it) :group)
         (destructuring-bind (start count size &rest rest) (rest it)
           (let ((fields (remove-if #'keywordp (remove-if-not #'consp rest))))
@@ -104,7 +108,7 @@
 (defun mx-addresses (spec)
   "every address field of command SPEC as (lo hi shift), groups expanded"
   (let ((out nil))
-    (dolist (it (cddr spec) (nreverse out))
+    (dolist (it (remove-if #'mx-outside-p (cddr spec)) (nreverse out))
       (if (eq (first it) :group)
           (destructuring-bind (start count size &rest rest) (rest it)
             (dolist (f (remove-if-not #'consp rest))

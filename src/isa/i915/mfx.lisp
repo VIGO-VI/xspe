@@ -51,7 +51,8 @@
   ("Surface Pitch" (- pic.pitch 1))
   ("Interleave Chroma" 1)
   ("Surface Format" "PLANAR_420_8")
-  ("Y Offset for U(Cb)" pic.cb-rows))
+  ("Y Offset for U(Cb)" pic.cb-rows)
+  ("Y Offset for V(Cr)" pic.cb-rows))
 
 ;; the picture's state from the SPS and PPS ([H264] 7.4.2.1.1, 7.4.2.2); frames only (frame_mbs_only_flag: the
 ;; back end refuses field pictures and MBAFF)
@@ -119,4 +120,9 @@
   ("Inline Data" "First MB Bit Offset" (logand sl.first-bit 7))
   ("Inline Data" "Last Slice" sl.last)
   ("Inline Data" "Fix Prev MB Skipped" 1)
+  ;; a damaged macroblock concealed as Mesa's anv does it ([MESAINTEL] genX_cmd_video.c): no effect on a whole
+  ;; stream
+  ("Inline Data" "Intra Prediction Error Control" 1)
+  ("Inline Data" "Intra 8x8/4x4 Prediction Error Concealment Control" 1)
+  ("Inline Data" "I Slice Concealment Mode" "Intra Concealment")
   ("Inline Data" "First MB Byte Offset of Slice Data or Slice Header" (ash sl.first-bit -3)))

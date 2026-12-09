@@ -17,13 +17,14 @@
 ;;;; each routable to inputs 20-23, periodic only timer 0.
 ;;;;
 ;;;; The counter is the machine's time: HPET-ADVANCE takes NOW in 100 MHz
-;;;; ticks. FSB (MSI) delivery is refused by name.
+;;;; ticks. A timer in 32-bit mode (bit 8, as Linux sets it) matches the
+;;;; counter's low 32 bits: its comparator is kept as the counter value of
+;;;; the next match. FSB (MSI) delivery is refused by name.
 
 (in-package :dev.hpet)
 
 (defconstant +hpet-hz+ 100000000)
 (defconstant +rf-fsb+ 0)
-(defconstant +rf-32+ 1)
 (defconstant +route-cap+ #x00F00000)
 
 (defstruct (hpet (:include dev) (:conc-name hpet-))
@@ -52,6 +53,14 @@
 (defun counter (h)
   (declare (type hpet h))
   (if (running-p h) (wrap 64 (+ (hpet-base h) (- (hpet-now h) (hpet-start h)))) (hpet-base h)))
+
+(defun due32 (h v)
+  "a 32-bit timer's comparator V as the counter value it next matches: the low 32 bits equal V, at the counter
+   or after"
+  (declare (type hpet h) (type u64 v))
+  (let* ((c (counter h)) (d (+ (- c (wrap 32 c)) (wrap 32 v))))
+    (declare (type u64 c d))
+    (if (< d c) (+ d #x100000000) d)))
 
 (defun hpet-route (h n)
   "timer N's I/O APIC input"
@@ -113,7 +122,7 @@
            (declare (type u32 n k))
            (case k
              (0 (aref (hpet-tconf h) n))
-             (8 (aref (hpet-cmp h) n))
+             (8 (if (logbitp 8 (aref (hpet-tconf h) n)) (wrap 32 (aref (hpet-cmp h) n)) (aref (hpet-cmp h) n)))
              (otherwise 0))))
         (t 0)))
 
@@ -138,16 +147,21 @@
            (declare (type u32 n k))
            (case k
              (0 (when (logbitp 14 v) (dev-refuse h +rf-fsb+ "hpet: FSB (MSI) delivery of timer " (udec n) " is not described"))
-                (when (logbitp 8 v) (dev-refuse h +rf-32+ "hpet: the 32-bit mode of timer " (udec n) " is counted as 64 bits"))
-                (setf (aref (hpet-tconf h) n)
-                      (logior (logand (aref (hpet-tconf h) n) (lognot #x3F4E)) (logand v (if (= n 0) #x3F4E #x3F46)))))
-             (8 (let ((tc (aref (hpet-tconf h) n)))
-                  (declare (type u64 tc))
+                (let ((was32 (logbitp 8 (aref (hpet-tconf h) n))))
+                  (setf (aref (hpet-tconf h) n)
+                        (logior (logand (aref (hpet-tconf h) n) (lognot #x3F4E)) (logand v (if (= n 0) #x3F4E #x3F46))))
+                  ;; into 32-bit mode: the comparator and the period lose their high halves
+                  (when (and (not was32) (logbitp 8 v))
+                    (setf (aref (hpet-cmp h) n) (due32 h (aref (hpet-cmp h) n))
+                          (aref (hpet-period h) n) (wrap 32 (aref (hpet-period h) n))))))
+             (8 (let* ((tc (aref (hpet-tconf h) n)) (v (if (logbitp 8 tc) (wrap 32 v) v)))
+                  (declare (type u64 tc v))
                   ;; periodic: the value is the period, and the comparator too when bit 6 says so or the timer
                   ;; was not running; one-shot: the comparator
                   (if (and (logbitp 3 tc) (not (logbitp 6 tc)) (= (aref (hpet-armed h) n) 1))
                       (setf (aref (hpet-period h) n) v)
-                      (setf (aref (hpet-cmp h) n) v (aref (hpet-period h) n) (if (logbitp 3 tc) v 0)))
+                      (setf (aref (hpet-cmp h) n) (if (logbitp 8 tc) (due32 h v) v)
+                            (aref (hpet-period h) n) (if (logbitp 3 tc) v 0)))
                   (setf (aref (hpet-armed h) n) 1
                         (aref (hpet-tconf h) n) (logand (aref (hpet-tconf h) n) (lognot #x40)))))
              (otherwise nil))))

@@ -1,0 +1,13 @@
+ok 32-bit configuration: 0000013C
+ok 32-bit comparator: 000F4240
+ok comparator high half: 00000000
+ok not yet: 00000000
+ok fired: 00000001
+ok next period: 001E8480
+ok ticks to it: 000F4240
+ok 64-bit comparator: FFFFFFFF
+ok one-shot fired: 00000001
+ok one-shot once: 00000000
+ok ticks to the wrap: 00000110
+failures: 0
+[exit 0]

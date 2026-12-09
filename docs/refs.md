@@ -554,6 +554,14 @@ they belong to.
   binding tiers (`src/isa/dx12/model/fl12_{0,1,2}.lisp`,
   `src/isa/dx12/gen/limits.lisp`, `src/isa/dx12/format.lisp`).
 
+- **[D3D11FS]** Microsoft Corporation. *Direct3D 11.3 Functional
+  Specification*, version 1.17 (6/20/2025),
+  https://microsoft.github.io/DirectX-Specs/d3d/archive/D3D11_3_FunctionalSpec.htm
+  (read 2026-12-09), section 3.2.3.6 "FLOAT -> UNORM": a NaN is 0, the
+  value clamped to [0, 1] (+INF 1, -INF 0), times 2^n - 1, plus 0.5, the
+  fraction dropped; 0.6 ULP of tolerance. For the clear colour of
+  src/isel/dx12rdna.lisp (DX12RDNA-UNORM).
+
 ### Host: DirectX Bytecode (src/isa/dxbc)
 
 - **[DXBCSPEC]** Microsoft Corporation. *Shader Model 5.0 / 5.1 Assembly* and

@@ -16,7 +16,7 @@
     #:present-show-drawn #:present-pair-summary #:present-show-guest
     #:present-shot
     ;; the GPU: a fill of guest memory, run on the device (amframe.lisp)
-    #:present-am-gpu #:present-am-fill-guest #:present-am-submit #:present-am-status
+    #:present-am-gpu #:present-am-fill-guest #:present-am-submit #:present-am-status #:present-am-compute
     ;; the platform's screen (vdhosts.lisp)
     #:host-scr-open #:host-scr-begin #:host-scr-put #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close
     #:host-scr-guest #:host-scr-guest-held

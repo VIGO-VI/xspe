@@ -62,6 +62,8 @@
 ;;;;   (present-open w h mode)          -> 0, or negative (the screen's); the GPU opened, or said why not
 ;;;;   (present-am-fill-guest ea pitch w h value)  W x H pixels (4 bytes) of value VALUE (the bytes of
 ;;;;                                    guest memory, little-endian) at EA, rows PITCH apart -> 1, or 0
+;;;;   (present-am-compute code n vgprs mode in nin ea)  a guest's compute kernel (dxilrdna.lisp's ABI) run
+;;;;                                    as one job, after the frame's clears; its result to guest memory at EA
 ;;;;   (present-picture w h) (present-picture-put i rgba) (present-show) (present-shot path)
 
 (in-package :present)
@@ -304,6 +306,44 @@
   (setq *am-fills* (+ *am-fills* 1) *am-pixels* (+ *am-pixels* (* width height)))
   1)
 
+(defconstant +am-user-at+ 1024 "a guest's compute kernel's offset in buffer 1 (dx12rdna.lisp), 3072 bytes at most")
+(defconstant +am-user-words+ 768 "its dwords at most")
+(defconstant +am-io-at+ 3584 "its io words' offset in buffer 2: its inputs, then its result")
+(declaim (type u64 *am-computes*))
+(defparameter *am-computes* 0 "a guest's compute kernels run")
+
+(defun present-am-compute (code n vgprs float-mode inputs nin out-ea)
+  "a guest's compute kernel (N dwords of CODE, VGPRS of them, made at build time: dxilrdna.lisp's ABI) run as
+   one job of one lane, with FLOAT-MODE (COMPUTE_PGM_RSRC1's: the mode it was proved under): its io words the
+   NIN words of INPUTS, then its result, which goes to guest memory at OUT-EA (4 bytes). The frame's clears
+   recorded before it are submitted first, so the guest's order is kept -> 1, or 0 (no GPU, a kernel larger
+   than its room or more than 8 inputs, or a failure)"
+  (declare (type (simple-array u32 (768)) code) (type (simple-array u32 (8)) inputs)
+           (type u32 n vgprs float-mode nin out-ea))
+  (when (or (= *am-gpu* 0) (> n +am-user-words+) (> nin 8))
+    (return-from present-am-compute 0))
+  (when (= (am-submit) 0)
+    (return-from present-am-compute 0))
+  (let* ((g *am*) (ib *am-ib*) (k (aref (amdgpu-bo-map g) 1)) (io (aref (amdgpu-bo-map g) 2)))
+    (declare (type u32 k io))
+    (dotimes (i n)
+      (host-amdgpu-map-write32 k (+ +am-user-at+ (* i 4)) (aref code i)))
+    (dotimes (i 9)
+      (host-amdgpu-map-write32 io (+ +am-io-at+ (* i 4)) (if (< i nin) (aref inputs i) 0)))
+    (rdna-ib-reset ib (aref (amdgpu-bo-map g) 0))
+    (rdna-ib-dispatch-w32-mode ib (+ (aref (amdgpu-bo-va g) 1) +am-user-at+) (+ (aref (amdgpu-bo-va g) 2) +am-io-at+)
+                               vgprs 1 1 float-mode)
+    (rdna-ib-pad ib (amdgpu-ib-size-align g))
+    (setq *am-jobs* (+ *am-jobs* 1))
+    (unless (and (= (amdgpu-submit g (amdgpu-const "AMDGPU_HW_IP_COMPUTE") 0 0 (rdna-ib-pos ib)
+                                   (amdgpu-const "AMDGPU_IB_FLAG_EMIT_MEM_SYNC"))
+                    1)
+                 (= (amdgpu-wait-cs g (amdgpu-const "AMDGPU_HW_IP_COMPUTE") 0 1000) 1))
+      (return-from present-am-compute (am-gpu-failed)))
+    (host-amdgpu-map-to-guest io (+ +am-io-at+ (* nin 4)) out-ea 4)
+    (setq *am-computes* (+ *am-computes* 1) *am-copied* (+ *am-copied* 4))
+    1))
+
 (defun present-am-status ()
   "the GPU's counts, a line"
   (host-write-string "present: amdgpu: ")
@@ -314,6 +354,8 @@
   (host-write-string ", pixels ") (host-write-udec *am-pixels*)
   (host-write-string ", bytes copied by the GPU to the readback ") (host-write-udec *am-gpu-copied*)
   (host-write-string ", by the CPU to guest memory ") (host-write-udec *am-copied*)
+  (when (> *am-computes* 0)
+    (host-write-string ", a guest's compute kernels run ") (host-write-udec *am-computes*))
   (host-write-string ", failed ") (host-write-udec *am-failed*)
   (host-write-string ", frames shown ") (host-write-udec *am-frames*)
   (host-write-string " (in place ") (host-write-udec *am-in-place*) (host-write-string ")")

@@ -757,6 +757,49 @@ add_test(NAME isel_spvdxil_val
         -DEXPECTED=${XSPE_GOLDEN_DIR}/isel_spvdxil_val.dxo
         -DACCEPT=${XSPE_ACCEPT} -P ${CMAKE_CURRENT_LIST_DIR}/spvdxilval.cmake)
 set_tests_properties(isel_spvdxil_val PROPERTIES LABELS golden)
+# DXIL -> RDNA 2 (src/isel/dxilrdna.lisp): each DXIL guest operation covered by RDNA's lane tiles and proved by
+# SAT, the gaps named, and kernels decoded back
+set(xspe_dxilrdna_lisp ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_RDNA_GFX1030} ${XSPE_ISEL_CORE}
+    ${XSPE_ISEL_DXIL} ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/dxilrdna.lisp)
+xspe_eval_test(isel_dxilrdna ${xspe_dxilrdna_lisp} ${CMAKE_CURRENT_LIST_DIR}/dxilrdna.lisp)
+# the same kernels read back by llvm-mc (gfx1030): another assembler's text, not our decoder's
+find_program(XSPE_LLVM_MC NAMES llvm-mc llvm-mc19)
+add_test(NAME isel_dxilrdna_llvm
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DLLVM_MC=${XSPE_LLVM_MC} -DMCPU=gfx1030
+        "-DINPUT=${xspe_dxilrdna_lisp};${CMAKE_CURRENT_LIST_DIR}/dxilrdnallvm.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/isel_dxilrdna_llvm ${xspe_golden_args}
+        -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/isel_dxilrdna_llvm.out
+        -P ${CMAKE_CURRENT_LIST_DIR}/dxilrdnallvm.cmake)
+set_tests_properties(isel_dxilrdna_llvm PROPERTIES LABELS golden SKIP_REGULAR_EXPRESSION "SKIP: ")
+# Direct3D 12 -> RDNA 2 on the raw amdgpu host (src/isel/dx12rdna.lisp) against the reference kmd: the clears'
+# packing and fills, a DXIL dispatch's IB, the draws refused
+xspe_eval_test(dx12rdna_trace ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_DX12} ${XSPE_RDNA_GFX1036} ${XSPE_ISEL_CORE}
+    ${XSPE_ISEL_DXIL} ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/dxilrdna.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/dx12rdna.lisp ${CMAKE_CURRENT_LIST_DIR}/dx12rdna.lisp)
+# the same on the device (not a ctest): build the target dx12rdna_dev, run build/tests/dx12rdna_dev
+# (src/isa/rdna/README.md, "Direct3D 12 on the raw AMD host")
+set(xspe_dx12rdna_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
+set(xspe_dx12rdna_dev_lisp ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_DX12} ${XSPE_RDNA_GFX1036} ${XSPE_ISEL_CORE}
+    ${XSPE_ISEL_DXIL} ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp ${PROJECT_SOURCE_DIR}/src/isel/rdna.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/dxilrdna.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/dx12rdna.lisp ${CMAKE_CURRENT_LIST_DIR}/dx12rdnadev.lisp)
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/dx12rdna_dev.c
+    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/dx12rdna_dev.c --prefix ${XSPE_PREFIX} -R unix,amdgpu,screen
+        ${xspe_dx12rdna_dev_lisp}
+    DEPENDS ctil ${xspe_dx12rdna_dev_lisp}
+    COMMENT "the D3D12 -> RDNA device run's C")
+add_executable(dx12rdna_dev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/dx12rdna_dev.c
+    ${xspe_dx12rdna_rt}/unix/unix.c ${xspe_dx12rdna_rt}/unix/media.c ${xspe_dx12rdna_rt}/unix/oss.c
+    ${xspe_dx12rdna_rt}/amdgpu/amdgpu.c ${xspe_dx12rdna_rt}/screen/screen.c)
+target_include_directories(dx12rdna_dev PRIVATE ${xspe_dx12rdna_rt}/common ${xspe_dx12rdna_rt}/unix
+    ${xspe_dx12rdna_rt}/amdgpu ${xspe_dx12rdna_rt}/screen)
+target_compile_definitions(dx12rdna_dev PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_SDL3_NO_VULKAN _POSIX_C_SOURCE=200809L)
+target_compile_options(dx12rdna_dev PRIVATE -w)
+target_link_libraries(dx12rdna_dev PRIVATE m pthread)
 add_test(NAME isel_dxilspv_val
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DVAL=${XSPE_SPIRV_VAL}
         "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_DXIL};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_DXIL};${XSPE_ISEL_SPVDXIL};${XSPE_ISEL_DXILSPV};${CMAKE_CURRENT_LIST_DIR}/dxilspv.lisp"

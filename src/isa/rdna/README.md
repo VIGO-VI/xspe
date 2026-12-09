@@ -346,6 +346,49 @@ read back):
 cmake --build build --target rdna_filldev && build/tests/rdna_filldev
 ```
 
+### Direct3D 12 on the raw AMD host
+
+`src/isel/dx12rdna.lisp` runs a guest's D3D12 commands here, compute
+only (the maintainer chose this order: draws come with the graphics
+ring):
+
+- `ClearRenderTargetView`: the colour is packed by the target's DXGI
+  format with D3D's FLOAT -> UNORM rule ([D3D11FS] 3.2.3.6). The packers
+  are made at build time from the formats' fields in core:texfmt: every
+  4-byte format of UNORM channels. Then the presenter's fill runs. A clear
+  of another format (sRGB, float, integer, depth) is refused, said once
+  and counted.
+- `Dispatch`: a DXIL kernel that `src/isel/dxilrdna.lisp` translated at
+  build time. Each DXIL operation is covered by the RDNA lane tiles
+  (`src/isel/rdna.lisp`), and PROVE-SAME proves the plan; the encoder
+  writes the dwords. `present-am-compute` runs the kernel as one job,
+  after the frame's clears. The kernel is dispatched with FLOAT_MODE F0h
+  (`rdna-ib-dispatch-w32-mode`: no denormal flushed, [LLVMAMDGPU]),
+  because the proofs use DXIL's float environment (f32 denormals
+  preserved). The fill kernel keeps C0h.
+- `DrawInstanced`: refused, said once and counted.
+
+The gaps of the cover, named by `isel_dxilrdna`: integer division and
+remainder, the shifts (DXIL's shift amount below 32 against the tiles'
+5-bit mask: no declared identity yet), the bit-field operations and bit
+counts, the boolean `and`, `or` and `xor` (the lane masks' SALU
+operations have no tiles), `fmin` and `fmax` (`v_min_f32` has no body),
+the unordered compares, `isnan` and `isinf`, and the transcendentals and
+roundings that the prover does not support. A float result is proved
+where the guest's result is no NaN.
+
+Tests: `isel_dxilrdna` (the tilings, the proofs, the kernels read back by
+the decoder), `isel_dxilrdna_llvm` (the same kernels read back by
+llvm-mc), `dx12rdna_trace` (the clears' packing and fills, a dispatch's
+dwords, io words and IB, the refusals, on the reference kernel);
+`dx12rdna_dev` (target, not a ctest: a clear and a dispatch on the device,
+each pixel and the result read back and compared with the description's
+values: the packer's pixel, the DXIL semantics' result):
+
+```sh
+cmake --build build --target dx12rdna_dev && build/tests/dx12rdna_dev
+```
+
 ## Samsung Xclipse
 
 Samsung's Xclipse GPUs (Exynos 2200 and later) are AMD RDNA in an

@@ -45,4 +45,4 @@
     ;; the encoder (encode.lisp): a kernel of our own written at build time (src/present/amframe.lisp)
     #:rdna-encode #:rdna-encode-vop3 #:rdna-inline-operand #:rdna-vgpr-operand
     #:rdna-ib #:make-rdna-ib #:rdna-ib-pos #:rdna-ib-reset #:rdna-ib-emit #:rdna-ib-write-data32
-    #:rdna-ib-cs-flush #:rdna-ib-release-ts #:rdna-ib-pad #:rdna-ib-dispatch-w32))
+    #:rdna-ib-cs-flush #:rdna-ib-release-ts #:rdna-ib-pad #:rdna-ib-dispatch-w32 #:rdna-ib-dispatch-w32-mode))

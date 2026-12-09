@@ -140,11 +140,18 @@
 
 (defun rdna-ib-dispatch-w32 (ib shader-va kernarg-va vgprs workgroups local-x)
   "emit GFX10 wave32 compute shader state + PKT3_DISPATCH_DIRECT matching rdnaxl.lisp's ABI
-   (s[0:1] = KERNARG-VA, s2 = workgroup_id_x, v0 = thread_id_x, LOCAL-X threads per workgroup)"
+   (s[0:1] = KERNARG-VA, s2 = workgroup_id_x, v0 = thread_id_x, LOCAL-X threads per workgroup), FLOAT_MODE
+   C0h (f32 denormals flushed: elf.lisp's)"
   (declare (type rdna-ib ib) (type u64 shader-va kernarg-va) (type u32 vgprs workgroups local-x))
+  (rdna-ib-dispatch-w32-mode ib shader-va kernarg-va vgprs workgroups local-x #xC0))
+
+(defun rdna-ib-dispatch-w32-mode (ib shader-va kernarg-va vgprs workgroups local-x float-mode)
+  "RDNA-IB-DISPATCH-W32 with the kernel's FLOAT_MODE (COMPUTE_PGM_RSRC1 [19:12]: the round modes [3:0], the
+   denormal modes [7:4], f32's [5:4] [LLVMAMDGPU]): the mode its code was proved under"
+  (declare (type rdna-ib ib) (type u64 shader-va kernarg-va) (type u32 vgprs workgroups local-x float-mode))
   (let* ((gran (if (> vgprs 0) (floor (- vgprs 1) 8) 0))
-         ;; COMPUTE_PGM_RSRC1 (elf.lisp): FLOAT_MODE C0h, DX10_CLAMP, IEEE_MODE, WGP_MODE, MEM_ORDERED, FWD_PROGRESS
-         (rsrc1 (logior #xE0AC0000 (ldb (byte 6 0) gran)))
+         ;; COMPUTE_PGM_RSRC1 (elf.lisp): FLOAT_MODE, DX10_CLAMP, IEEE_MODE, WGP_MODE, MEM_ORDERED, FWD_PROGRESS
+         (rsrc1 (logior #xE0A00000 (ash (ldb (byte 8 0) float-mode) 12) (ldb (byte 6 0) gran)))
          ;; COMPUTE_PGM_RSRC2: USER_SGPR_COUNT=2 (bits 5:1), ENABLE_SGPR_WORKGROUP_ID_X (bit 7)
          (rsrc2 #x00000084))
     (declare (type u32 gran rsrc1 rsrc2))

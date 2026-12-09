@@ -47,7 +47,11 @@
 ;;;;   4-5: 2 or 1), the channels R G B A not masked (bits 0-3 set: masked), the binding table indices 253
 ;;;;   and 255 (stateless: A32 offsets from the general state's base); typed surface read (5) and write
 ;;;;   (13), SIMD8 of slot group 1 or 2, one channel, no header, to the binding table's surfaces
-;;;;   (*EU-SURF-BASE* ...: linear 2D R32_UINT, set by the reference kernel's walk), bounds-checked
+;;;;   (*EU-SURF-BASE* ...: linear 2D R32_UINT, set by the reference kernel's walk), bounds-checked;
+;;;;   untyped atomic (2) of the operation add (control bits 0-3: 7, gen_enums.h's GEN_AOP_ADD), SIMD16
+;;;;   (bit 4: 0) or SIMD8, the old values returned (bit 5), no header, to 253 or 255: the lanes in order
+;;;;   data port 0 (SFID 10), the memory fence (type 7) with a header, commit (control bit 5: the reply
+;;;;   register, written 0 *(unverified)*); the guest's memory is in order, so it orders nothing more
 ;;;; Each lane's dword goes to the data port's memory: map *EU-DP-MAP* (host-dev-map: the reference kernel's
 ;;;; buffer, or a device's), the general state's base at its byte *EU-DP-BASE*, *EU-DP-SIZE* bytes from it.
 ;;;; An access past them is counted (*EU-FAULTS*) and not made.
@@ -359,7 +363,21 @@
          (dst (* 32 (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR")))) (comps 0))
     (declare (type u32 type ctl bti simd n regs header mlen rlen src dst comps))
     (dotimes (k 4) (when (= (bit-field ctl k 1) 0) (setq comps (+ comps 1))))
-    (cond ((or (= type 5) (= type 13))
+    (cond ((= type 2)
+           ;; untyped atomic add: SIMD16 (control bit 4 0) or SIMD8, the address then the operand, a lane's
+           ;; old value back when bit 5 is set
+           (let* ((r8 (bit-field ctl 4 1)) (an (if (= r8 1) 8 16)) (ar (if (= r8 1) 1 2)) (ret (bit-field ctl 5 1)))
+             (declare (type u32 r8 an ar ret))
+             (if (or (/= (bit-field ctl 0 4) 7) (= header 1) (and (/= bti 253) (/= bti 255)) (/= mlen (* 2 ar))
+                     (/= rlen (* ret ar)))
+                 (eu-refuse +eu-why-send+)
+                 (dotimes (i an)
+                   (when (= (bit-field on i 1) 1)
+                     (let* ((a (eu-grf-get (+ src (* 4 i)) 4)) (old (eu-dp-read a)))
+                       (declare (type u32 a old))
+                       (eu-dp-write a (wrap 32 (+ old (eu-grf-get (+ src (* 32 ar) (* 4 i)) 4))))
+                       (when (= ret 1) (eu-grf-set (+ dst (* 4 i)) 4 old))))))))
+          ((or (= type 5) (= type 13))
            ;; typed: SIMD8 of slot group 1 or 2 (control bits 4-5), u and v then the data, a register each;
            ;; outside the surface a read gives 0 and a write is dropped
            (if (or (= simd 0) (= simd 3) (>= bti *eu-nsurf*) (/= comps 1) (= header 1)
@@ -413,6 +431,15 @@
           ((= sfid +eu-sfid-dc1+)
            (eu-send-dc1 w0 w1 on desc)
            (when (= (eu-f ("SEND_MSG" "SEND_EOT")) 1) (setq *eu-state* 1)))
+          ((= sfid +eu-sfid-dc0+)
+           ;; the memory fence: a header (r0), its reply (commit) a register
+           (let ((rlen (bit-field desc 20 5)))
+             (declare (type u32 rlen))
+             (if (or (/= (bit-field desc 14 5) 7) (/= (bit-field desc 19 1) 1) (/= (bit-field desc 25 4) 1)
+                     (/= rlen (bit-field desc 13 1)) (= (eu-f ("SEND_MSG" "SEND_EOT")) 1))
+                 (eu-refuse +eu-why-send+)
+                 (when (= rlen 1)
+                   (dotimes (k 8) (eu-grf-set (+ (* 32 (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR"))) (* 4 k)) 4 0))))))
           (t (eu-refuse +eu-why-send+))))
   nil)
 

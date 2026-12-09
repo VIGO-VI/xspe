@@ -27,6 +27,8 @@
 ;;;;   (sxg-store binding addr v)         V to it
 ;;;;   (sxg-image-load b u v)             texel (U, V) of image B (binding table index B: a surface)
 ;;;;   (sxg-image-store b u v x)          X to it
+;;;;   (sxg-barrier)                      the work group's barrier: every binding's state after it
+;;;;   (sxg-atomic-add binding addr v)    V added to the dword at byte ADDR of BINDING -> its old value
 ;;;;   (sxg-when-begin c) ... (sxg-when-end tok)   what is built between, done where C holds
 ;;;;   (sxg-end)                          the graph closed: the bindings' last states its roots
 ;;;;
@@ -124,6 +126,30 @@
   (sxg-join binding)
   (setf (aref *sxg-state* binding) (isel::grv-image-store binding (aref *sxg-state* binding) u v value))
   nil)
+
+(defun sxg-every (x first)
+  "each binding's state := output FIRST + b of the tuple X"
+  (declare (type u32 x first))
+  (dotimes (b +sxg-bindings+)
+    (setf (aref *sxg-state* b) (isel::grv-out x (+ first b) isel::+grv-state+)))
+  nil)
+
+(defun sxg-barrier ()
+  "the work group's barrier, on every binding's state (each joined with its loads)"
+  (sxg-joins)
+  (dotimes (b +sxg-bindings+) (isel::grv-stage b (aref *sxg-state* b)))
+  (sxg-every (isel::grv-barrier +sxg-bindings+) 0)
+  nil)
+
+(defun sxg-atomic-add (binding addr v)
+  "V added to the dword at byte ADDR of BINDING, on every binding's state -> the dword's old value"
+  (declare (type u32 binding addr v))
+  (sxg-joins)
+  (dotimes (b +sxg-bindings+) (isel::grv-stage b (aref *sxg-state* b)))
+  (let ((x (isel::grv-atomic-add binding +sxg-bindings+ addr v)))
+    (declare (type u32 x))
+    (sxg-every x 1)
+    (isel::grv-out x 0 isel::+grv-u32+)))
 
 (defun sxg-param (k)
   "word K (a node) of the parameter block"

@@ -33,6 +33,13 @@
 ;;;; image's texels are typed surface messages to its binding table entry (gpgpu.lisp's RENDER_SURFACE_STATE),
 ;;;; SIMD8 halves.
 ;;;;
+;;;; A work group is one SIMD16 thread, so a barrier needs no gateway message (Mesa's brw_from_nir.cpp,
+;;;; nir_intrinsic_barrier: "The whole workgroup fits in a single HW thread ... just emit a scheduling
+;;;; fence"); its memory side is data port 0's memory fence with commit, as Mesa writes it on gen 9
+;;;; (brw_lower_logical_sends.cpp's lower of SHADER_OPCODE_MEMORY_FENCE: r0 the header, mlen 1, rlen 1).
+;;;; atomic-add is an untyped atomic add (GEN_AOP_ADD) of SIMD16, stateless, the old values returned
+;;;; (brw_eu.h's brw_dp_untyped_atomic_desc): its value (OUT 0) is the node's register.
+;;;;
 ;;;; The thread: r0 its header (r0.1 the group's x), r1 the CURBE (8 dwords: parameter words), r127 the
 ;;;; scratch of the lanes' ids and of the end of thread.
 ;;;;
@@ -227,6 +234,10 @@
           (setq *grv-cur* cur))))
     (dotimes (x *grv-n*)
       (when (>= x n) (setf (aref *be-alias* x) x))
+      ;; an atomic's old values are its own register
+      (when (and (= (aref *grv-kind* x) (be-k "out")) (= (aref *grv-kind* (grv-arg-of x 0)) (be-k "atomic-add"))
+                 (= (grv-imm-of x) 0))
+        (setf (aref *be-alias* x) (grv-arg-of x 0)))
       (when (= (aref *grv-kind* x) (be-k "arg"))
         (let* ((r (logand (ash (aref *grv-imm* x) -16) #xFFFF)) (th (aref *grv-rg-owner* r)))
           (declare (type u32 r th))
@@ -284,6 +295,7 @@
         (declare (type u32 k u))
         (setf (aref *be-class* x)
               (cond ((be-direct-p x) +be-direct+)
+                    ((= k (be-k "atomic-add")) +be-vector+)     ; its old values (OUT 0, its alias)
                     ((or (= (aref *grv-type* x) +grv-state+) (= (aref *grv-type* x) +grv-tuple+)) +be-none+)
                     ((or (= k (be-k "local-id")) (= k (be-k "load")) (= k (be-k "image-load"))) +be-vector+)
                     ((= k (be-k "arg")) +be-none+)
@@ -575,6 +587,8 @@
 
 (defconstant +be-read16+ #x04205EFD "untyped surface read, SIMD16, R, mlen 2, rlen 2, BTI 253")
 (defconstant +be-write16+ #x08025EFD "untyped surface write, SIMD16, R, mlen 4")
+(defconstant +be-atomic-add16+ #x0820A7FD "untyped atomic add, SIMD16, the old values back: mlen 4, rlen 2, BTI 253")
+(defconstant +be-fence+ #x0219E000 "data port 0's memory fence, commit: a header, mlen 1, rlen 1")
 
 (defun be-send-dst (slot)
   "a send's destination: horizontal stride code 0 (bit 61 is also SEND_EX_DESC_IS_REG)"
@@ -590,6 +604,36 @@
                            (if (= eot 1) isa.i915::+eu-sfid-ts+ isa.i915::+eu-sfid-dc1+) dst
                            (be-send-dst payload) desc))
     (setq *be-pc* (+ *be-pc* 1)))
+  nil)
+
+(defun be-send-x (exec ctl sfid dst payload desc)
+  "a send to SFID of execution size 2^EXEC (not the end of the thread)"
+  (declare (type u32 exec ctl sfid payload desc) (type u64 dst))
+  (when (= *be-mode* 1)
+    (if (>= *be-pc* +be-max-instr+)
+        (be-refuse 3)
+        (isa.i915::eu-send *be-pc* exec ctl sfid dst (be-send-dst payload) desc)))
+  (setq *be-pc* (+ *be-pc* 1))
+  nil)
+
+(defun be-barrier ()
+  "the work group's barrier: a memory fence (the group one thread: no gateway barrier), its reply a GRF"
+  (let ((t0 (be-temp 1)))
+    (declare (type u32 t0))
+    (be-send-x 0 (isa.i915::eu-ctl 0 0 1 0 0 0 0) isa.i915::+eu-sfid-dc0+ (be-send-dst t0) 0 +be-fence+)
+    (be-temp-free t0 1))
+  nil)
+
+(defun be-atomic (x)
+  "X := each lane's old dword at its address, V added there: the payload the address's two GRFs, then V's"
+  (declare (type u32 x))
+  (let ((t0 (be-temp-4)) (n (- (aref *grv-nargs* x) 2)))
+    (declare (type u32 t0 n))
+    (be-mov-to t0 1 (grv-arg-of x n) 0)
+    (be-mov-to (+ t0 16) 1 (grv-arg-of x (+ n 1)) 0)
+    (be-send (be-send-dst (aref *be-reg* x)) t0 +be-atomic-add16+ 0)
+    (be-temp-free t0 1)
+    (be-temp-free (+ t0 16) 1))
   nil)
 
 (defun be-load (x)
@@ -909,7 +953,14 @@
            (be-use (grv-arg-of x 1)) (be-use (grv-arg-of x 2)) (be-use (grv-arg-of x 3)) (be-image x 1))
           ((= k (be-k "gamma")) (be-gamma x))
           ((= k (be-k "theta")) (be-theta x))
-          ((or (= k (be-k "barrier")) (= k (be-k "atomic-add"))) (be-refuse 5))
+          ((= k (be-k "barrier")) (be-barrier))
+          ((= k (be-k "atomic-add"))
+           (let ((n (- (aref *grv-nargs* x) 2)))
+             (declare (type u32 n))
+             (be-use (grv-arg-of x n))
+             (be-use (grv-arg-of x (+ n 1)))
+             (be-def x)
+             (be-atomic x)))
           (t
            (be-uses-of x)
            (be-def x)

@@ -56,6 +56,7 @@
 (defconstant +eu-grf+ 1)
 (defconstant +eu-imm+ 3)
 (defconstant +eu-sfid-ts+ 7 "the thread spawner (end of thread)")
+(defconstant +eu-sfid-dc0+ 10 "the data cache, data port 0 (its memory fence)")
 (defconstant +eu-sfid-dc1+ 12 "the data cache, data port 1 (untyped surface and A64 messages)")
 (defconstant +eu-code-words+ 8192 "a kernel's 128-bit instructions at most")
 

@@ -204,8 +204,8 @@ CopyArea / Composite into the window, and a GetInputFocus reply is the free sign
 
 ## Build-time X11 facts
 
-With the window build model native (for now `XSPE_X11_PROBE=ON`, the default; later `XSPE_WINDOW_MODEL=native`
-from cmake/buildmodel.cmake on branch dynbuild), configure probes the target X server and the kit bakes what it
+With the window build model native (`XSPE_WINDOW_MODEL=native`, the default of `XSPE_BUILD_MODEL=native`;
+docs/build-models.md), configure probes the target X server and the kit bakes what it
 finds:
 - **The target**: `XSPE_X11_DISPLAY`, else `DISPLAY`.
 - **The probe**: tools/x11probe, xraw.c's own code. It opens no window: it connects, asks and disconnects.
@@ -225,7 +225,7 @@ The C sees `KIT_MODEL_WINDOW_DYNAMIC` 0 (native) or 1 (dynamic). xfacts.h has on
 
 The ON/OFF paths share every field name, so the struct can move into the shared build-model mechanism.
 
-| | native (`XSPE_X11_PROBE=ON`) | dynamic (`OFF`: CI, a build for another machine) |
+| | native (`XSPE_WINDOW_MODEL=native`) | dynamic (`XSPE_WINDOW_MODEL=dynamic`: CI, a build for another machine) |
 |---|---|---|
 | x11_raw at start | the setup, the atoms: 1 round trip after the setup | the setup, then 2 (the atoms ride with the first) |
 | the check | folded into the setup reply read anyway: the vendor, the release, the root visual and depth must be the probed ones, else the connection is refused and the message says how to rebuild. The version requests a connection needs anyway (XIQueryVersion, XFixesQueryVersion, BigReqEnable) are issued with the baked opcodes and never waited for. Their replies are compared when they come, and an error against a baked opcode refuses the connection too | every fact asked, every extension's code compiled and tested by its presence |

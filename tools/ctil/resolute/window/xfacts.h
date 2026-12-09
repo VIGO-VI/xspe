@@ -1,8 +1,8 @@
 /* xfacts.h - the X server's facts a build of an X11 window back end bakes or asks (xraw.c, winx11.c).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * One struct, the same fields either way: with the window build model native (KIT_MODEL_WINDOW_DYNAMIC 0; for now
- * XSPE_X11_PROBE=ON) a const initialised from x11facts.h, which tools/x11probe writes at configure from the target
+ * One struct, the same fields either way: with the window build model native (XSPE_WINDOW_MODEL=native,
+ * KIT_MODEL_WINDOW_DYNAMIC 0) a const initialised from x11facts.h, which tools/x11probe writes at configure from the target
  * server (XSPE_X11_DISPLAY, else DISPLAY), with XRAW_BAKED_<EXT> 0 or 1 for each extension so that the code of an
  * absent one is not compiled (XRAW_CAN); dynamic (KIT_MODEL_WINDOW_DYNAMIC 1), a variable filled at run time.
  */

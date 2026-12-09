@@ -22,8 +22,8 @@
  *   xr_req       only when the ring is full and the server takes nothing: then it polls for POLLOUT (the
  *                server's pace, :on :queue)
  *
- * The extension facts (struct xraw_facts): with the window build model native (XSPE_WINDOW_MODEL=native, for now
- * XSPE_X11_PROBE=ON; KIT_MODEL_WINDOW_DYNAMIC 0) they are the configure probe's constants (x11facts.h, made by
+ * The extension facts (struct xraw_facts): with the window build model native (XSPE_WINDOW_MODEL=native,
+ * KIT_MODEL_WINDOW_DYNAMIC 0) they are the configure probe's constants (x11facts.h, made by
  * tools/x11probe against the target server): no QueryExtension and no version round trip at start, and the code of
  * an absent extension is not compiled (XRAW_CAN). The one check is folded into the setup reply read anyway: the
  * vendor, the release, the root visual and depth must be the probed server's, else the connection is refused,
@@ -614,8 +614,8 @@ static int xr_refused;   /* the native build's check failed: the server is not t
 static inline void xr_refuse(const char *what)
 {
 	if (!xr_refused)
-		fprintf(stderr, "window: this X server is not the one the build probed (XSPE_X11_PROBE / "
-			"XSPE_WINDOW_MODEL=native): %s. Rebuild against it, or with XSPE_X11_PROBE=OFF (queried at run "
+		fprintf(stderr, "window: this X server is not the one the build probed ("
+			"XSPE_WINDOW_MODEL=native): %s. Rebuild against it, or with XSPE_WINDOW_MODEL=dynamic (queried at run "
 			"time)\n", what);
 	xr_refused = 1;
 }

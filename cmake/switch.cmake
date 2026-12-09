@@ -769,24 +769,14 @@ xspe_switch(window-none VAR XSPE_WINDOW_NONE DOC "the build has no window system
 # server is probed now (tools/x11probe: XSPE_X11_DISPLAY, else DISPLAY) and its facts baked into the kit
 # (<build>/gen/x11facts.h: each extension's presence, opcode, events, errors and version, the root visual and depth,
 # RandR's refresh, RENDER's format), so the back end asks nothing of them at start and leaves out an absent
-# extension's code; dynamic, every fact is asked at run time. XSPE_WINDOW_MODEL (cmake/buildmodel.cmake, branch
-# dynbuild) decides when it is there; until then XSPE_X11_PROBE ON (the default) is native, OFF dynamic (CI, or a
-# build for another machine's server). The C sees KIT_MODEL_WINDOW_DYNAMIC 0 or 1.
+# extension's code; dynamic, every fact is asked at run time (CI, or a build for another machine's server). The
+# family's key is XSPE_WINDOW_MODEL (cmake/buildmodel.cmake, docs/build-models.md); the C sees
+# KIT_MODEL_WINDOW_DYNAMIC 0 or 1 (cmake/window.cmake).
 if(XSPE_WINDOW_HOST_IS MATCHES "^x11_")
-    option(XSPE_X11_PROBE "the X server's facts probed at configure and baked (native), else asked at run time" ON)
-    set(XSPE_X11_DISPLAY "" CACHE STRING "the X server to probe (XSPE_X11_PROBE): a DISPLAY; empty: DISPLAY's")
-    if(DEFINED XSPE_WINDOW_MODEL)
-        if(XSPE_WINDOW_MODEL STREQUAL "dynamic")
-            set(xspe_x11_native OFF)
-        else()
-            set(xspe_x11_native ON)
-        endif()
-    else()
-        set(xspe_x11_native ${XSPE_X11_PROBE})
-    endif()
+    set(XSPE_X11_DISPLAY "" CACHE STRING "the X server to probe (XSPE_WINDOW_MODEL=native): a DISPLAY; empty: DISPLAY's")
     set(XSPE_X11_FACTS_BAKED OFF)
     set(XSPE_X11_HAS_XI2 ON)
-    if(xspe_x11_native)
+    if(XSPE_WINDOW_MODEL STREQUAL "native")
         include(${CMAKE_CURRENT_LIST_DIR}/x11probe.cmake)
         xspe_x11_probe()
     endif()

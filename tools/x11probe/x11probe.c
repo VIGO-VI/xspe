@@ -1,4 +1,4 @@
-/* x11probe.c - the configure-time probe of the target X server (XSPE_X11_PROBE=ON, the window build model native):
+/* x11probe.c - the configure-time probe of the target X server (XSPE_WINDOW_MODEL=native):
  * its facts written as x11facts.h, the constants an X11 window back end bakes (tools/ctil/resolute/window/xfacts.h).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *

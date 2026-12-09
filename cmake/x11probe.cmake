@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The X server probed at configure (cmake/switch.cmake: an X11 window host with the window build model native,
-# XSPE_X11_PROBE=ON for now): tools/x11probe compiled and run against XSPE_X11_DISPLAY (else DISPLAY), its facts
+# XSPE_WINDOW_MODEL=native): tools/x11probe compiled and run against XSPE_X11_DISPLAY (else DISPLAY), its facts
 # written to <build>/gen/x11facts.h for the window back end to bake (tools/ctil/resolute/window/xfacts.h). Probed
 # again when the display, the probe or xraw.c changes, or the file is gone (delete it to probe again). The probe
 # opens no window: it connects, asks, and disconnects. A server that cannot be reached is an error that says the
-# way out (XSPE_X11_PROBE=OFF: every fact asked at run time), never a quiet build without the facts.
+# way out (XSPE_WINDOW_MODEL=dynamic: every fact asked at run time), never a quiet build without the facts.
 # Sets XSPE_X11_FACTS_BAKED, XSPE_X11_FACTS_DIR, XSPE_X11_PROBED, XSPE_X11_HAS_XI2.
 macro(xspe_x11_probe)
     set(xspe_xp_dir ${CMAKE_BINARY_DIR}/gen)
@@ -14,8 +14,8 @@ macro(xspe_x11_probe)
         set(xspe_xp_display "$ENV{DISPLAY}")
     endif()
     if(NOT xspe_xp_display)
-        message(FATAL_ERROR "XSPE_X11_PROBE=ON (the window build model native) and no X server to probe: give "
-            "-DXSPE_X11_DISPLAY=:n (the server the kit will run on), or -DXSPE_X11_PROBE=OFF (every fact asked at "
+        message(FATAL_ERROR "XSPE_WINDOW_MODEL=native and no X server to probe: give "
+            "-DXSPE_X11_DISPLAY=:n (the server the kit will run on), or -DXSPE_WINDOW_MODEL=dynamic (every fact asked at "
             "run time)")
     endif()
     file(SHA256 ${xspe_xp_src} xspe_xp_h1)
@@ -33,8 +33,8 @@ macro(xspe_x11_probe)
             OUTPUT_FILE ${xspe_xp_dir}/x11facts.h.new ERROR_VARIABLE xspe_xp_err RESULT_VARIABLE xspe_xp_rc TIMEOUT 30)
         if(NOT xspe_xp_rc EQUAL 0)
             file(REMOVE ${xspe_xp_dir}/x11facts.h.new)
-            message(FATAL_ERROR "XSPE_X11_PROBE=ON: the X server ${xspe_xp_display} cannot be probed (${xspe_xp_err}): "
-                "-DXSPE_X11_DISPLAY=:n for the server the kit will run on, or -DXSPE_X11_PROBE=OFF (every fact asked "
+            message(FATAL_ERROR "XSPE_WINDOW_MODEL=native: the X server ${xspe_xp_display} cannot be probed (${xspe_xp_err}): "
+                "-DXSPE_X11_DISPLAY=:n for the server the kit will run on, or -DXSPE_WINDOW_MODEL=dynamic (every fact asked "
                 "at run time)")
         endif()
         file(RENAME ${xspe_xp_dir}/x11facts.h.new ${xspe_xp_dir}/x11facts.h)

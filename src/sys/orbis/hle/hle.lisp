@@ -24,7 +24,7 @@
 (in-package :sys.orbis)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defstruct (hle-def (:conc-name hd-)) lib name nid index sym todo)
+  (defstruct (hle-def (:conc-name hd-)) lib name nid index sym todo size init)
   (defvar *hle-defs* nil "the HLE functions, newest first")
   (defparameter *hle-arg-regs* '(7 6 2 1 8 9))   ; rdi rsi rdx rcx r8 r9
 
@@ -88,10 +88,23 @@
   (dolist (n names) (register-hle lib n t))
   nil)
 
+;; (defhle-object "libkernel" "__stack_chk_guard" 8 (addr) body...): a variable the library exports
+;; (shadPS4's LIB_OBJ [SHADPS4]): SIZE bytes of the kernel's range, zeroed, made when the first import
+;; of it is bound; BODY then fills it, ADDR its address. An import of it is its address, not a thunk
+(defmacro defhle-object (lib name size (addr) &body body)
+  (let ((d (register-hle lib name nil)))
+    (setf (hd-size d) size (hd-init d) t)
+    `(defun ,(hd-sym d) (,addr)
+       (declare (type u64 ,addr) (ignorable ,addr))
+       ,@body
+       nil)))
+
 ;;; ---- the dispatch, generated once every defhle is loaded -------------------------------------
 
 (declaim (type (simple-array u64 (4096)) *hle-calls*))
 (defparameter *hle-calls* (make-array 4096 :element-type 'u64 :initial-element 0))
+(declaim (type (simple-array u64 (4096)) *hle-obj-addr*))
+(defparameter *hle-obj-addr* (make-array 4096 :element-type 'u64 :initial-element 0))
 (declaim (type u8 *hle-log*))
 (defparameter *hle-log* 0)       ; 1: every HLE call
 
@@ -111,6 +124,23 @@
          (case index
            ,@(mapcar (lambda (d) `(,(hd-index d) t)) (remove-if-not #'hd-todo defs))
            (otherwise nil)))
+       (defun hle-objects-reset ()
+         (dotimes (i 4096) (setf (aref *hle-obj-addr* i) 0))
+         nil)
+       (defun hle-object-addr (index)
+         (declare (type u32 index))
+         (case index
+           ,@(mapcar (lambda (d)
+                       `(,(hd-index d)
+                         (when (= (aref *hle-obj-addr* ,(hd-index d)) 0)
+                           (let ((a (kmem-alloc ,(max 16 (hd-size d)) 16)))
+                             (declare (type u64 a))
+                             (dotimes (i ,(max 16 (hd-size d))) (mem-write 8 (+ a i) 0))
+                             (setf (aref *hle-obj-addr* ,(hd-index d)) a)
+                             (,(hd-sym d) a)))
+                         (aref *hle-obj-addr* ,(hd-index d))))
+                     (remove-if-not #'hd-init defs))
+           (otherwise 0)))
        (defun hle-name (index)
          (declare (type u32 index))
          (case index
@@ -140,12 +170,13 @@
            (case index
              ,@(mapcar (lambda (d)
                          `(,(hd-index d)
-                           ,(if (hd-todo d)
+                           ,(cond ((hd-init d) `(say 1 ,(format nil "hle: ~A::~A is data, called" (hd-lib d) (hd-name d))))
+                                  (t (if (hd-todo d)
                                 `(progn (setq *hle-todo-calls* (+ *hle-todo-calls* 1))
                                         (when (= (aref *hle-calls* ,(hd-index d)) 1)
                                           (say 1 ,(format nil "hle: TODO ~A::~A" (hd-lib d) (hd-name d))))
                                         (setf (aref (isa.x86:x86-gprs cpu) 0) 0))
-                                `(,(hd-sym d) cpu))))
+                                `(,(hd-sym d) cpu))))))
                        defs)
              (otherwise nil))
            (thread-call-done seq th))

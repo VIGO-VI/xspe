@@ -913,3 +913,22 @@
         (progn (say 1 "kernel: dlsym found nothing for " (text (wrap 32 sym) (cstr-len (wrap 32 sym) 240)))
                #x80020002)
         (progn (mem-write 64 out r :le) 0))))
+
+;;; ---- the kernel's variables (FreeBSD's libc names; shadPS4's src/core/libraries/kernel/kernel.cpp
+;;; exports them as LIB_OBJ [SHADPS4]) -------------------------------------------------------------
+
+;; the stack protector's canary, a constant (shadPS4 has 0xDEADBEEF54321ABC: any value the program
+;; does not change works; a real one is random per process)
+(defhle-object "libkernel" "__stack_chk_guard" 8 (a)
+  (mem-write 64 a #xDEADBEEF54321ABC :le))
+
+;; const char *__progname: a pointer to the program's name, "eboot.bin", which follows it
+(defhle-object "libkernel" "__progname" 32 (a)
+  (put-literal (+ a 8) "eboot.bin")
+  (mem-write 64 a (+ a 8) :le))
+
+;; the canary found changed: the program's stack is broken; stop it as the kernel does (abort)
+(defhle "libkernel" "__stack_chk_fail" ()
+  (say 0 "kernel: __stack_chk_fail: stack smashing detected")
+  (setq *cpu-stopped* 1 *exit-code* 134)
+  0)

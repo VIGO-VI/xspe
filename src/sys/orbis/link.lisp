@@ -53,11 +53,18 @@
   "is HLE function INDEX one known to have no body (defhle-todo)"
   (declare (type u32 index) (ignorable index))
   nil)
+(declaim (notinline hle-object-addr hle-objects-reset))
+(defun hle-object-addr (index)
+  "the address of HLE data object INDEX (defhle-object), made on first use; 0 when INDEX is a function"
+  (declare (type u32 index) (ignorable index))
+  0)
+(defun hle-objects-reset () "forget the HLE data objects' addresses (a new boot)" nil)
 
 (defun link-reset ()
   (dotimes (i +exp-slots+) (setf (aref *exp-nid* i) 0 (aref *exp-lib* i) 0 (aref *exp-addr* i) 0))
   (setq *exp-count* 0 *unk-count* 0 *link-lle* 0 *link-hle* 0 *link-unknown* 0
-        *tls-static-size* 0 *tls-static-align* 16))
+        *tls-static-size* 0 *tls-static-align* 16)
+  (hle-objects-reset))
 
 (defun exp-slot (lib nid)
   (declare (type u64 lib nid))
@@ -163,7 +170,11 @@
                            (export-find (lib-hash "libc") *sym-nid*)
                            a)))
                (cond ((/= b 0) (setq *link-lle* (+ *link-lle* 1)) b)
-                     ((>= h 0) (setq *link-hle* (+ *link-hle* 1)) (+ +thunk-base+ (* 16 h)))
+                     ;; an HLE data object (a variable the library exports) is its address, a function its thunk
+                     ((>= h 0) (setq *link-hle* (+ *link-hle* 1))
+                      (let ((o (hle-object-addr (wrap 32 h))))
+                        (declare (type u64 o))
+                        (if (/= o 0) o (+ +thunk-base+ (* 16 h)))))
                      (t (setq *link-unknown* (+ *link-unknown* 1))
                         (bind-unknown m lib *sym-nid* name))))))))
 

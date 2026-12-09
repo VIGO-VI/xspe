@@ -7,6 +7,7 @@ in the commit that does it.
 
 * [The bus](#the-bus)
 * [Hexagon](#hexagon)
+* [Input paths](#input-paths)
 * [Windows and present](#windows-and-present)
 * [PS5](#ps5)
 * [Media](#media)
@@ -54,6 +55,22 @@ map's window inline in every access.
    hardware says otherwise.
 4. **The extension bits are 0 at reset.** QEMU's reset value cannot be seen, because a write always sets the bits
    before a read. Proposal: keep it.
+
+## Input paths
+
+[docs/hid.md](hid.md), section "Paths".
+
+1. **The per-key clock stamp on dos** (hid_clock_ns: 64-bit divisions and an INT 80h) is about 65% of today's
+   keyboard event cost on the i486. Proposal: stamp in PIT ticks, convert only when a stamp is read.
+2. **The :ops prices are measured on a FreeBSD/i386 build** of the path code (tools/hidgen/i486ops), not inside
+   the DOS loader; 86Box confirms the ranking. Proposal: keep it, and rerun i486ops after a path changes.
+3. **Direct paths for pads from raw HID or evdev reports.** No back end delivers a raw pad stream today.
+   Proposal: wait until one delivers raw reports as a :stream row.
+4. **Q35's XSPE_I386_MODELS also sets the host's -march,** so a q35 DOS build makes an i486 guest. Proposal:
+   split the host's -march from the guest's CPU models.
+5. **The NES keys from the keyboard** (L=A, K=B, Backspace=Select, Enter=Start, arrows) come from the
+   keyboard-as-pad solver. Proposal: keep it; change keys in hidkeys if wanted.
+6. **Guests still on the shim:** listed in docs/hid.md; port each as it is touched.
 
 ## Windows and present
 

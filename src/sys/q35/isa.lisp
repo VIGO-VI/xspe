@@ -83,6 +83,10 @@
 (define-q35-reset snd)
 (define-q35-timer snd)
 
+(defun snd-rule ()
+  "the cards' resampling rule: the host's, else HOLD (the audio state's default)"
+  (aout-rule (aud-code aud-interp hold)))
+
 (defun snd-reset ()
   "the cards at power-on and at each reset: the output opened once, at the first"
   (let ((v (sb-version-opt)))
@@ -92,16 +96,16 @@
       (when (= (aout-start 0) 1) (setq *snd-rate* (aout-rate))))
     (setq *snd-out* (aud-clock-sample *ticks* +cpu-hz+ *snd-rate*))
     (when (> v 0)
-      (sb-reset *sb* v +cpu-hz+ *snd-rate* (aout-interp))
+      (sb-reset *sb* v +cpu-hz+ *snd-rate* (snd-rule))
       (let ((c (sb-card *sb*)))
         (setf (isa-card-present c) 1 (isa-card-iobase c) *opt-sb-iobase* (isa-card-irq c) *opt-sb-irq*
               (isa-card-dma c) *opt-sb-dma* (isa-card-dma16 c) (if (= v +sb-16+) *opt-sb-dma16* *opt-sb-dma*))
       (say 2 "q35: Sound Blaster (DSP model " (udec v) ") at " (hex *opt-sb-iobase* 3) "h, IRQ " (udec *opt-sb-irq*)
            ", DMA " (udec *opt-sb-dma*) ", 16-bit DMA " (udec (isa-card-dma16 c)))))
     (when (= *opt-adlib* 1)
-      (opl-reset *adlib* 2 *snd-rate* (aout-interp)))
+      (opl-reset *adlib* 2 *snd-rate* (snd-rule)))
     (when (= *opt-gus* 1)
-      (gus-reset *gus* +cpu-hz+ *snd-rate* (aout-interp) (* 1024 *opt-gus-ram*))
+      (gus-reset *gus* +cpu-hz+ *snd-rate* (snd-rule) (* 1024 *opt-gus-ram*))
       (let ((c (gus-card *gus*)))
         (setf (isa-card-present c) 1 (isa-card-iobase c) *opt-gus-iobase* (isa-card-irq c) *opt-gus-irq*
               (isa-card-dma c) *opt-gus-dma*))))

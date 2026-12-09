@@ -6,6 +6,7 @@
   * [The binary's name](#the-binarys-name)
   * [The kit's compiler](#the-kits-compiler)
   * [The tools' compiler](#the-tools-compiler)
+  * [The GPU a run opens](#the-gpu-a-run-opens)
 * [Usage](#usage)
 * [Mode, time and guest threads](#mode-time-and-guest-threads)
 * [Options of every machine](#options-of-every-machine)
@@ -136,8 +137,9 @@ specific to the building system"): the C is compiled with
 `XSPE_NATIVE_CFLAGS` (default `-march=native -mtune=native`), and the
 Vulkan limits are build-time constants (`XSPE_VK_LIMITS=device|spec`,
 `<build>/gen/vklimits.{lisp,h}`). In a `device` build the binary opens
-the GPU the limits were taken from (`XSPE_VK_GPU`); `KIT_VK_DEVICE` still
-overrides it. Copy a binary only to a system with the same CPU and GPU.
+the GPU the limits were taken from, by its identity ([The GPU a run
+opens](#the-gpu-a-run-opens)); `KIT_VK_DEVICE` still overrides it. Copy a
+binary only to a system with the same CPU and GPU.
 
 ### The kit's compiler
 
@@ -211,6 +213,53 @@ XSPE_PLATFORM=unix` (`tools_cc_*` in `tests/xcc/kitcc.cmake`).
 ```sh
 cmake -S . -B build-tools-xcc -G Ninja -DXSPE_BUILD_XCC=ON -DXSPE_TOOLS_CC=xcc && cmake --build build-tools-xcc
 ```
+
+### The GPU a run opens
+
+A `device` build (`XSPE_VK_LIMITS=device`, the default where `vulkaninfo`
+runs) takes its facts from one GPU: the Vulkan limits, formats and driver
+bans (`<build>/gen/vklimits.*`) and the GPU cost model (`cmake/hostgpu.cmake`).
+The run must open that GPU, and the tests must see no other. What decides it:
+
+* `XSPE_VK_ICD`, a cache variable: the ICD manifest (JSON) of the build's
+  GPU's driver. When it is set, every `vulkaninfo` the configure and the
+  build run (`cmake/vklimits.cmake`, `cmake/vkdevice.cmake`, the target
+  `vk_limits`) runs with `VK_DRIVER_FILES` and `VK_ICD_FILENAMES` naming it
+  alone, and every test ctest runs has them in its `ENVIRONMENT` (a test that
+  names `VK_DRIVER_FILES` itself, as `present_swgpu` and the window tests do,
+  keeps its own): the loader cannot load another driver, so no probe and no
+  test touches another GPU. It is pinned at the first configure
+  (`cmake/vkgpuid.cmake`): from `VK_DRIVER_FILES` (or `VK_ICD_FILENAMES`) when
+  that names one file; else, in a device build, by finding GPU `XSPE_VK_GPU`
+  of all drivers in one of the manifests the loader reads (each asked with
+  `vulkaninfo --summary`), with `XSPE_VK_GPU` renumbered among that driver's
+  GPUs. Only a first configure with neither enumerates every driver; give
+  `-DXSPE_VK_ICD=<manifest>` (or export `VK_DRIVER_FILES`) to keep even that
+  one from another GPU. On fbsd-srv lavapipe's is
+  `/usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json`.
+* `XSPE_VK_GPU`: the GPU's index in `vulkaninfo`'s enumeration, among
+  `XSPE_VK_ICD`'s GPUs when that is set (default 0).
+* `<build>/gen/vkgpu.h`, written by the configure from `vulkaninfo --summary`
+  of that GPU: its name, vendorID, deviceID, driverID and deviceUUID. The
+  presenter (`tools/ctil/resolute/vulkan/gpupick.h`) and the GPU test runners
+  open the GPU with that vendorID, deviceID and driverID, wherever the loader
+  enumerates it (among equal GPUs, the one with its UUID, else its index at
+  configure; the UUID alone does not decide, as a driver update changes it for
+  some drivers). When no GPU of the system has that identity, the run refuses
+  to open one: its facts are of a GPU the system does not have.
+* `KIT_VK_DEVICE=<n>` opens device `n` of the run's enumeration instead (a
+  value that is no device is said and not used).
+* A build with no device (`XSPE_VK_LIMITS=spec`, `profile` or `dynamic`, as a
+  `-DXSPE_GPU_MODEL=dynamic` build): `KIT_VK_DEVICE`, else the first discrete
+  GPU, else device 0. `XSPE_VK_ICD`, when given, still keeps the tests on its
+  driver.
+
+At start the presenter says what it opened and why, on stderr:
+`present: Vulkan device 0 of 1, llvmpipe (LLVM 19.1.7, 256 bits) (the build's
+device)`; the window's title names the device too. The test `present_gpu`
+fails when the device it opened is not the build's, `present_gpupick` checks
+the choice against stand-in devices, and `hostgpu_vkgpuid` the pin against a
+stand-in `vulkaninfo` with two drivers.
 
 ## Usage
 
@@ -547,7 +596,7 @@ page ("Each machine's page").
 | `KIT_VIDEO_OUT` | `--video-out` | the video modes the console offers the game (default auto) |
 | `KIT_NET` | `--net` | the network the console has (default loop) |
 | `KIT_FS_ROOT` | `--fs-root` | the guest file systems' root (default `./kit-fs`; with `--deterministic`, a fresh, empty one) |
-| `KIT_VK_DEVICE` |  | the Vulkan physical device by index (default: the build's `XSPE_VK_GPU` in a device build, else the first discrete GPU) |
+| `KIT_VK_DEVICE` |  | the Vulkan physical device by index (default: the build's GPU by its identity in a device build, else the first discrete GPU; [The GPU a run opens](#the-gpu-a-run-opens)) |
 | `KIT_VK_OFF` |  | keys turned off as the driver table (`tools/ctil/resolute/vulkan/bans.h`) turns them off, a comma list: an extension (`VK_KHR_push_descriptor`, `VK_KHR_dynamic_rendering_local_read`, `VK_EXT_depth_clip_control`, ...) or a command (`vkCmdPushDescriptorSet`); the planner takes another plan (a test of it; default: none) |
 | `KIT_VK_UPLOAD_CHUNK` |  | the upload buffer in allocations of at most this many MB (a test of the split; default: the driver's maximum allocation) |
 | `KIT_VK_PIPELINE_RECORDS` |  | a folder that receives each graphics pipeline's state (`pipeline.txt`, `device.txt`, and `.spv` shaders) before driver creation, kept on driver error or crash for standalone replay (default: none) |

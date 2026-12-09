@@ -93,6 +93,23 @@ generator, and run its regen target.
 | `isel_rsxspv_val`, `spirv_module_val` | `spirv-val` | compare only |
 | `mips_gtediff`, `mips_cpudiff`, `psxgpu_rastdiff` | `XSPE_XPS1EMU_DIR` (an xps1emu source folder) | not added |
 
+## The GPU the tests use
+
+The GPU tests open the build's GPU and no other (docs/run.md, "The GPU a run opens"). The configure pins that
+GPU's driver in `XSPE_VK_ICD`, an ICD manifest, and every test that ctest runs gets `VK_DRIVER_FILES` and
+`VK_ICD_FILENAMES` naming it. The presenter then opens the GPU by the identity in `<build>/gen/vkgpu.h`, not by
+its index. It says `present: Vulkan device N of M, NAME (the build's device)` on stderr. `present_gpu` fails when
+NAME is not the build's GPU.
+
+- On a host whose desktop runs on a GPU (fbsd-srv: GPU 0 is the Intel iGPU of the XFCE desktop), configure a new
+  build with `VK_DRIVER_FILES` and `VK_ICD_FILENAMES` exported to lavapipe
+  (`/usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json`), or pass `-DXSPE_VK_ICD=<that file>`. Then no probe sees
+  the iGPU. Check that `cmake` says `Build GPU: Vulkan GPU 0 of .../lvp_icd.x86_64.json, llvmpipe`.
+- Check `ctest -R present_gpu -V | grep 'present: Vulkan device'` names llvmpipe before you run more GPU tests.
+- `KIT_VK_DEVICE=<n>` in your environment changes the device. `present_gpu` then fails, as it should.
+- A build of spec, profile or dynamic limits has no GPU of its own. It takes the first discrete GPU, else device 0.
+  Give it `-DXSPE_VK_ICD` so that its tests stay on lavapipe.
+
 A skip is not a pass. Name in the PR each test that skipped and why. A test that CMake did not add does not
 show at all. Count the tests with `ctest -N` when the number looks low.
 

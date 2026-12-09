@@ -37,13 +37,22 @@
 (defparameter *apr-size* 0)
 
 (declaim (type (simple-array u64 (4096)) *ac-cb* *ac-dst* *ac-len* *ac-off*)
-         (type (simple-array u32 (4096)) *ac-id* *ac-at*) (type u32 *ac-count*))
+         (type (simple-array u32 (4096)) *ac-id* *ac-at* *ac-kind*) (type u32 *ac-count*))
 (defparameter *ac-cb* (make-array 4096 :element-type 'u64 :initial-element 0))
 (defparameter *ac-dst* (make-array 4096 :element-type 'u64 :initial-element 0))
 (defparameter *ac-len* (make-array 4096 :element-type 'u64 :initial-element 0))
 (defparameter *ac-off* (make-array 4096 :element-type 'u64 :initial-element 0))
 (defparameter *ac-id* (make-array 4096 :element-type 'u32 :initial-element 0))
 (defparameter *ac-at* (make-array 4096 :element-type 'u32 :initial-element 0))
+;; a command's kind: a read (its file, destination, length, offset), a write of LEN to the address DST,
+;; a kernel event (queue DST, id ID, data LEN), a wait on an address (not waited: a submission runs
+;; when nothing else does)
+(defconstant +ac-read+ 0)
+(defconstant +ac-write+ 1)
+(defconstant +ac-event+ 2)
+(defconstant +ac-wait+ 3)
+(defconstant +evfilt-ampr+ #xFFE7)                     ; EVFILT_AMPR, -25 ([KYTYPS5] eventQueue.h)
+(defparameter *ac-kind* (make-array 4096 :element-type 'u32 :initial-element 0))
 (defparameter *ac-count* 0)
 
 (defun apr-forget (cb)
@@ -54,7 +63,8 @@
     (dotimes (i *ac-count*)
       (when (/= (aref *ac-cb* i) cb)
         (setf (aref *ac-cb* k) (aref *ac-cb* i) (aref *ac-dst* k) (aref *ac-dst* i) (aref *ac-len* k) (aref *ac-len* i)
-              (aref *ac-off* k) (aref *ac-off* i) (aref *ac-id* k) (aref *ac-id* i) (aref *ac-at* k) (aref *ac-at* i))
+              (aref *ac-off* k) (aref *ac-off* i) (aref *ac-id* k) (aref *ac-id* i) (aref *ac-at* k) (aref *ac-at* i)
+              (aref *ac-kind* k) (aref *ac-kind* i))
         (setq k (+ k 1))))
     (setq *ac-count* k)))
 
@@ -117,9 +127,100 @@
                    (let ((k *ac-count*))
                      (mem-write 8 (+ (mem-read 64 (+ cb #x10) :le) at) #x17)
                      (setf (aref *ac-cb* k) cb (aref *ac-id* k) (wrap 32 id) (aref *ac-dst* k) dst
-                           (aref *ac-len* k) size (aref *ac-off* k) off (aref *ac-at* k) (wrap 32 at))
+                           (aref *ac-len* k) size (aref *ac-off* k) off (aref *ac-at* k) (wrap 32 at)
+                           (aref *ac-kind* k) +ac-read+)
                      (setq *ac-count* (+ k 1))
                      0)))))))
+
+;; The rest of the command set, as [KYTYPS5] src/libs/libAmpr.cpp has it (its record sizes; the
+;; records' bytes zero but for a kernel event's: type 2, the queue at 8, the id at #x10, the data at
+;; #x18). Errors as a kernel call's (EINVAL #x80020016). The _04_00 names are the NIDs CRI's
+;; middleware imports.
+(defun apr-add (cb size kind dst len id)
+  "a command of KIND in a record of SIZE bytes -> 0, or the error"
+  (declare (type u64 cb size kind dst len id))
+  (cond ((= cb 0) #x80020016)
+        ((>= *ac-count* +apr-cmds+) #x80020010)
+        (t (let ((at (apr-record cb size)))
+             (if (>= at #x80000000)
+                 at
+                 (let ((k *ac-count*))
+                   (setf (aref *ac-cb* k) cb (aref *ac-id* k) (wrap 32 id) (aref *ac-dst* k) dst
+                         (aref *ac-len* k) len (aref *ac-off* k) 0 (aref *ac-at* k) (wrap 32 at)
+                         (aref *ac-kind* k) (wrap 32 kind))
+                   (setq *ac-count* (+ k 1))
+                   0))))))
+
+(defun apr-write-size (v)
+  (declare (type u64 v))
+  (cond ((<= v 3) 8) ((< v #x400000000) 12) (t 16)))
+(defun apr-wait-size (addr v cmp flush)
+  (declare (type u64 addr v cmp flush))
+  (cond ((or (= addr 0) (/= (logand addr 7) 0) (> (logand cmp #xFF) 6) (> (logand flush #xFF) 1)) #x80020016)
+        ((= v 0) 8)
+        ((<= v #xFFFFFFFF) 12)
+        (t 16)))
+
+(defun apr-skip (cb size)
+  "SIZE bytes of CB's buffer taken by a command with nothing to run -> 0, or the error"
+  (declare (type u64 cb size))
+  (if (= cb 0)
+      #x80020016
+      (let ((at (apr-record cb size))) (if (>= at #x80000000) at 0))))
+(defun apr-marker-size (msg head)
+  "a marker's record: HEAD bytes and its C string, to 4 bytes"
+  (declare (type u64 msg head))
+  (logand (+ head (if (= msg 0) 0 (+ (cstr-len (wrap 32 msg) 1023) 1)) 3) (lognot 3)))
+
+;; (_, destination, size, file offset) -> the read's record size
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFile" (x dst size off)
+  (if (or (= size 0) (> size #x100000000) (>= off #x10000000000)) #x80020016 (if (= (ash off -32) 0) #x14 #x18)))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddress_04_00" (addr v) (apr-write-size v))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteKernelEventQueue_04_00" (eq id data) #x20)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWaitOnAddress_04_00" (addr v cmp flush) (apr-wait-size addr v cmp flush))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeNop" (n) (if (= (logand n #xFFFFFFFF) 0) 4 (* 4 (logand n #xFFFFFFFF))))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeNopWithData" (n data) (* 4 (+ (logand n #xFFFFFFFF) 1)))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizePopMarker" () 4)
+
+;; (cb, u64 *address, value, _): VALUE written to the address when the submission reaches it
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddress_04_00" (cb addr v)
+  (apr-add cb (apr-write-size v) +ac-write+ addr v 0))
+;; (cb, queue, id, data, _, _): the queue's AMPR event ID triggered with DATA
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteKernelEventQueue_04_00" (cb eq id data)
+  (let ((r (apr-add cb #x20 +ac-event+ eq data id)))
+    (when (= r 0)
+      (let ((p (+ (mem-read 64 (+ cb #x10) :le) (aref *ac-at* (- *ac-count* 1)))))
+        (mem-write 32 p 2 :le) (mem-write 64 (+ p 8) eq :le) (mem-write 32 (+ p #x10) id :le)
+        (mem-write 64 (+ p #x18) data :le)))
+    r))
+;; (cb, u64 *address, value, compare, flush)
+(defhle "libSceAmpr" "sceAmprCommandBufferWaitOnAddress_04_00" (cb addr v cmp flush)
+  (let ((n (apr-wait-size addr v cmp flush)))
+    (if (>= n #x80000000) n (apr-add cb n +ac-wait+ addr v cmp))))
+;; NOPs and markers: their room only
+(defhle "libSceAmpr" "sceAmprCommandBufferNop" (cb n)
+  (if (or (= (logand n #xFFFFFFFF) 0) (> (logand n #xFFFFFFFF) 16)) #x80020016 (apr-skip cb (* 4 (logand n #xFFFFFFFF)))))
+(defhle "libSceAmpr" "sceAmprCommandBufferNopWithData" (cb n data)
+  (if (> (logand n #xFFFFFFFF) 15) #x80020016 (apr-skip cb (* 4 (+ (logand n #xFFFFFFFF) 1)))))
+(defhle "libSceAmpr" "sceAmprCommandBufferSetMarker" (cb msg) (apr-skip cb (apr-marker-size msg 4)))
+(defhle "libSceAmpr" "sceAmprCommandBufferPushMarker" (cb msg) (apr-skip cb (apr-marker-size msg 4)))
+(defhle "libSceAmpr" "sceAmprCommandBufferPopMarker" (cb) (apr-skip cb 4))
+
+;; the object's fields
+(defhle "libSceAmpr" "sceAmprCommandBufferGetType" (cb) (if (= cb 0) 0 (mem-read 32 cb :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetSize" (cb) (if (= cb 0) 0 (mem-read 32 (+ cb #xC) :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetCurrentOffset" (cb) (if (= cb 0) 0 (mem-read 32 (+ cb 4) :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetNumCommands" (cb) (if (= cb 0) 0 (mem-read 32 (+ cb 8) :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetBufferBaseAddress" (cb) (if (= cb 0) 0 (mem-read 64 (+ cb #x10) :le)))
+;; the buffer taken back: none set, the commands dropped -> the old buffer
+(defhle "libSceAmpr" "sceAmprCommandBufferClearBuffer" (cb)
+  (if (= cb 0)
+      0
+      (let ((b (mem-read 64 (+ cb #x10) :le)))
+        (mem-write 64 (+ cb #x10) 0 :le) (mem-write 32 (+ cb #xC) 0 :le)
+        (mem-write 32 (+ cb 4) 0 :le) (mem-write 32 (+ cb 8) 0 :le)
+        (apr-forget cb)
+        b)))
 
 ;;; ---- libkernel: the files' ids, the submissions -----------------------------------------------
 
@@ -195,7 +296,12 @@
       (let ((err 0) (at 0) (end (mem-read 32 (+ cb 4) :le)) (top *stage-top*) (p (stage-alloc (+ +apr-path-max+ 1))))
         (declare (type u32 err at))
         (dotimes (k *ac-count*)
-          (when (and (= (aref *ac-cb* k) cb) (< (aref *ac-at* k) end) (= err 0))
+          (when (and (= (aref *ac-cb* k) cb) (< (aref *ac-at* k) end) (= err 0) (/= (aref *ac-kind* k) +ac-read+))
+            (case (aref *ac-kind* k)
+              (1 (mem-write 64 (aref *ac-dst* k) (aref *ac-len* k) :le))
+              (2 (equeue-trigger (aref *ac-id* k) +evfilt-ampr+ (aref *ac-len* k)))
+              (otherwise nil)))
+          (when (and (= (aref *ac-cb* k) cb) (< (aref *ac-at* k) end) (= err 0) (= (aref *ac-kind* k) +ac-read+))
             (let ((id (aref *ac-id* k)))
               (if (or (= id 0) (> id *apr-count*))
                   (setq err #x80020002 at (aref *ac-at* k))
@@ -222,5 +328,7 @@
   (if (> prio 6) (kerr -22) (apr-run cb 0 0)))
 (defposix ("sceKernelAprSubmitCommandBufferAndGetId") (cb prio out-id)
   (if (or (> prio 6) (= out-id 0)) (kerr -22) (apr-run cb 0 out-id)))
+;; (queue, id, udata): the AMPR event ID (filter -25) a command buffer's WriteKernelEventQueue triggers
+(defhle "libkernel" "sceKernelAddAmprEvent" (eq id udata) (equeue-add eq id +evfilt-ampr+ #x21 udata))
 ;; the submission is done when it returns
 (defposix ("sceKernelAprWaitCommandBuffer") (id) 0)

@@ -15,3 +15,18 @@ sceKernelAprWaitCommandBuffer 0
   read '456789ab0123' result 0 submission 1
 sceAmprCommandBufferReset 0
   offset 0 commands 0
+sceAmprMeasureCommandSizeReadFile 18
+sceAmprMeasureCommandSizeWriteAddress_04_00 C
+sceAmprMeasureCommandSizeWriteKernelEventQueue_04_00 20
+sceAmprMeasureCommandSizeWaitOnAddress_04_00 misaligned 80020016
+sceKernelCreateEqueue 0
+sceKernelAddAmprEvent 5 0
+sceAmprAprCommandBufferReadFile 4 at 12 0
+sceAmprCommandBufferWriteAddress_04_00 7 0
+sceAmprCommandBufferPushMarker 0
+sceAmprCommandBufferWriteKernelEventQueue_04_00 5 0
+sceAmprCommandBufferNop 2 0
+  offset 54 commands 5 size 100
+sceKernelAprSubmitCommandBuffer 0
+  read 'cdef' label 7 event triggered 1
+sceAmprCommandBufferClearBuffer 60000700

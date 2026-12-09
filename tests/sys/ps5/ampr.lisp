@@ -4,7 +4,8 @@
 ;;;; The game's directory is the first argument: a folder the test's CMake makes, holding
 ;;;; Media/data.bin, "0123456789abcdef". Its id and size resolved (and again: the same id), a missing
 ;;;; file's error; a command buffer made, two reads written (8 bytes at 4, 4 bytes at 0), submitted
-;;;; and waited for; the bytes read, the result buffer. Each line: the call and RAX.
+;;;; and waited for; the bytes read, the result buffer; the commands CRI's middleware adds (sizes,
+;;;; a write to an address, a marker, a kernel event, a NOP) run in order. Each line: the call and RAX.
 
 (in-package :sys.orbis)
 
@@ -55,6 +56,32 @@
     (say 0 "  read '" (text (wrap 32 dst) 12) "' result " (hex (mem-read 32 res :le) 1)
          " submission " (udec (mem-read 32 sid :le)))
     (t-call "sceAmprCommandBufferReset" hle/sceamprcommandbufferreset cb 0 0 0)
-    (say 0 "  offset " (hex (mem-read 32 (+ cb 4) :le) 1) " commands " (udec (mem-read 32 (+ cb 8) :le))))
+    (say 0 "  offset " (hex (mem-read 32 (+ cb 4) :le) 1) " commands " (udec (mem-read 32 (+ cb 8) :le)))
+    ;; CRI's commands: the sizes measured; a read, a write of 7 to a label, a marker, a kernel event on
+    ;; a queue that added the AMPR event 5, a NOP; submitted: the label, the event triggered
+    (t-call "sceAmprMeasureCommandSizeReadFile" hle/sceamprmeasurecommandsizereadfile 0 0 #xFFFFFFFF #xFFFFFFFFFF)
+    (t-call "sceAmprMeasureCommandSizeWriteAddress_04_00" hle/sceamprmeasurecommandsizewriteaddress_04_00 8 #x1234567 0 0)
+    (t-call "sceAmprMeasureCommandSizeWriteKernelEventQueue_04_00"
+            hle/sceamprmeasurecommandsizewritekerneleventqueue_04_00 0 0 0 0)
+    (t-call "sceAmprMeasureCommandSizeWaitOnAddress_04_00 misaligned"
+            hle/sceamprmeasurecommandsizewaitonaddress_04_00 4 0 0 0)
+    (let ((label (+ m #x600)) (eqp (+ m #x610)))
+      (mem-write 64 label 0 :le)
+      (t-call "sceKernelCreateEqueue" hle/scekernelcreateequeue eqp 0 0 0)
+      (t-call "sceKernelAddAmprEvent 5" hle/scekerneladdamprevent (mem-read 32 eqp :le) 5 #x77 0)
+      (t-call "sceAmprAprCommandBufferReadFile 4 at 12" hle/sceampraprcommandbufferreadfile
+              cb (+ cb #x18) (+ cb #x20) 1 dst 4 12)
+      (t-call "sceAmprCommandBufferWriteAddress_04_00 7" hle/sceamprcommandbufferwriteaddress_04_00 cb label 7 0)
+      (put-literal (+ m #x620) "load") (mem-write 8 (+ m #x624) 0)
+      (t-call "sceAmprCommandBufferPushMarker" hle/sceamprcommandbufferpushmarker cb (+ m #x620) 0 0)
+      (t-call "sceAmprCommandBufferWriteKernelEventQueue_04_00 5"
+              hle/sceamprcommandbufferwritekerneleventqueue_04_00 cb (mem-read 32 eqp :le) 5 #xABC)
+      (t-call "sceAmprCommandBufferNop 2" hle/sceamprcommandbuffernop cb 2 0 0)
+      (say 0 "  offset " (hex (mem-read 32 (+ cb 4) :le) 1) " commands " (udec (mem-read 32 (+ cb 8) :le))
+           " size " (hex (mem-read 32 (+ cb #xC) :le) 1))
+      (t-call "sceKernelAprSubmitCommandBuffer" hle/scekernelaprsubmitcommandbuffer cb 0 0 0)
+      (say 0 "  read '" (text (wrap 32 dst) 4) "' label " (udec (mem-read 64 label :le))
+           " event triggered " (udec (aref *ev-triggered* (eq-find (eq-index (mem-read 32 eqp :le)) 5 #xFFE7))))
+      (t-call "sceAmprCommandBufferClearBuffer" hle/sceamprcommandbufferclearbuffer cb 0 0 0)))
   nil)
 #-ctil (main)

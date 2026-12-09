@@ -1,4 +1,0 @@
-model g52: Valhall decoder absent
-ctil: <src>/src/isa/mali/defva.lisp:<line>: the model g52 is v7: its shader ISA is Bifrost's, which src/isa/mali does not describe yet (Mesa's bifrost/ISA.xml: clauses of tuples, not one word per instruction): (ERROR "the model ~(~A~) is v~D: its shader ISA is Bifrost's, which src/isa/mali does not describe yet (Mesa's ~
-                bifrost/ISA.xml: clauses of tuples, not one word per instruction)" (MALI-MODEL) A)
-[exit 1]

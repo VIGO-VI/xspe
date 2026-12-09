@@ -1,7 +1,7 @@
 ;;;; valhall.lisp - the Valhall decoder and encoder for the model's architecture, made from gen/valhall.lisp (load after it).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; On a Bifrost model (v7) none of these exist: VA-ARCH refuses it, naming why.
+;;;; On a Bifrost model (v7) none of these exist (bifrost.lisp has its decoder): VA-ARCH refuses it, naming why.
 ;;;;
 ;;;;   (va-decode word)               the instruction (its index in (va-instructions)) whose fixed bits the
 ;;;;                                  64-bit WORD has (an instruction is 8 little-endian bytes), -1 when none
@@ -32,7 +32,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun va-model-p ()
-    "does the model have the Valhall ISA (v9 on)? A Bifrost model (v7) gets no decoder: VA-ARCH says why"
+    "does the model have the Valhall ISA (v9 on)? A Bifrost model (v7) gets bifrost.lisp's decoder instead"
     (>= (mali-arch) 9)))
 
 (defmacro define-va-decoder ()

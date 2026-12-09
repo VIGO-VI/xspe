@@ -8,7 +8,8 @@ set(mali_src ${PROJECT_SOURCE_DIR}/src/isa/mali)
 foreach(m g615 g57 g52)
     string(TOUPPER ${m} M)
     set(XSPE_MALI_${M} ${mali_src}/package.lisp ${mali_src}/model/${m}.lisp ${mali_src}/defxml.lisp
-        ${mali_src}/gen/genxml.lisp ${mali_src}/defva.lisp ${mali_src}/gen/valhall.lisp ${mali_src}/valhall.lisp ${mali_src}/cs.lisp
+        ${mali_src}/gen/genxml.lisp ${mali_src}/defva.lisp ${mali_src}/gen/valhall.lisp ${mali_src}/valhall.lisp
+        ${mali_src}/defbi.lisp ${mali_src}/gen/bifrost.lisp ${mali_src}/bifrost.lisp ${mali_src}/cs.lisp
         ${mali_src}/kmd.lisp ${mali_src}/drm.lisp)
     xspe_eval_test(mali_tables_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/tables.lisp)
     xspe_eval_test(mali_cs_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/cs.lisp)
@@ -27,8 +28,13 @@ endforeach()
 set(mali_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/mali)
 xspe_lower_run(lower_mali_kmd mali_kmd NO_ECL ${XSPE_CORE} ${XSPE_MALI_G615} ${mali_t}/lowerkmd.lisp
     ${mali_rt}/mali.h ${mali_rt}/mali.c)
-# a Bifrost model has no Valhall decoder: refused, naming why
-xspe_eval_test(mali_refuse_bifrost ${XSPE_CORE} ${XSPE_MALI_G52} ${mali_t}/refuse-bifrost.lisp)
+# the Bifrost decoder and encoder (v7): Mesa's disassembler's text for 3912 words, the encoder, the clause
+xspe_eval_test(mali_bifrost_g52 ${XSPE_CORE} ${XSPE_MALI_G52} ${mali_t}/bifrost-mesa.lisp ${mali_t}/bifrost.lisp)
+# a model's other shader ISA is refused, naming why: Valhall's on the G52, Bifrost's on the G57
+foreach(m g52 g57)
+    string(TOUPPER ${m} M)
+    xspe_eval_test(mali_refuse_isa_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/refuse-isa.lisp)
+endforeach()
 if(XSPE_REGEN AND TARGET maligen)
     # kmd.lisp's panthor, panfrost and drm.h structs, numbers and constants against Mesa's headers, on this host's OS
     add_test(NAME mali_kmd_layout

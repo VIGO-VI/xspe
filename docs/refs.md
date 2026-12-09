@@ -765,6 +765,35 @@ they belong to.
   (`b7b6943fcc96175e9fde553a5fc340b6abd383cb678e7fe8a76013f8ae02a9d3`), the
   words of Mesa's Valhall assembler and disassembler with their text
   (tests/isa/mali/mesa.lisp).
+- **[MESABI]** The Mesa project. *Mesa 26.3.1*, the same release tarball as
+  [MESAPAN] (SHA-512 `9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272`,
+  cpmfile.json's `mesa`, fetched only with XSPE_REGEN), its Bifrost compiler
+  under `src/panfrost/compiler/bifrost/`, MIT. Read by tools/maligen into
+  src/isa/mali/gen/bifrost.lisp: `bifrost/ISA.xml` (Copyright 2020 Collabora
+  Ltd.; SHA-256 `86b191823bd163c38a10052f0577300fae5a3b761e538a01264002ce44b0a4a9`),
+  the Bifrost ISA (v6, v7: the Mali-G52) as Mesa describes it. Read for
+  facts: `bifrost_isa.py` (`33ce7ea8a8398b13f13ccab4c4325a4c5768725db4eba1661d07ed23ed282fac`:
+  parse_cond, parse_derived, parse_modifiers, parse_copy, expand_states:
+  maligen's normalization), `gen_disasm.py`
+  (`0423fc0ca9afa2c0fdd65ce757f3a2ac0539836102487c7ea45cc87d3d449053`: the
+  decode order, the reserved deriveds, the lookup tables and the text:
+  src/isa/mali/defbi.lisp), `bi_packer.c.py`
+  (`9d6b294b589e730ba2d7dc329130784a0198ad43967e8c7060674694fac68f5f`: the
+  encoder: swaps, "ordering", :alias), `bifrost.h`
+  (`0d35e698e8d60b1d83dc3df55a5066ca6456b3ea0ad9cc0d45207a8c835e5d3c`: the
+  clause header, the register block, bi_clause_formats, the FMTC tags),
+  `bifrost/bi_pack.c` (`f0581fed0d2b94f2a671f7ba76da141168f78baf07b118ad728c1501f8249676`:
+  the tuple's 78 bits, bi_pack_format, bi_pack_constants, bi_pack_clause),
+  `bifrost/disassemble.c` (`e6fdd8828a325adc4afe69d261fe4f01f0f7e351edb408afb38e4f5240c2bbf4`,
+  Copyright 2019 Connor Abbott, Lyude Paul, Ryan Houdek: dump_clause, the
+  M-bit tables) and `bi_layout.c`
+  (`74047ddcf35b981d961a91cd3790a2bfaae0e2931883e69eeddb201cc599cb29`:
+  bi_ec0_packed): src/isa/mali/bifrost.lisp. The tests take the words of
+  `test/test-packing.cpp` (`aa19d1cb9783d2bb234085ce69634915b4dba21403f8f333abdbe6f6a29db0fe`)
+  and `test/test-pack-formats.cpp` (`ffa19ab190056b4cf2df647dc5872b716177a98a67d2c2f4fe83a3c695501045`),
+  and the text of Mesa's own disassembler (gen_disasm.py's output with
+  disassemble.c, built by tools/maligen/oracle/bifrost-oracle.sh) for 3912
+  words: tests/isa/mali/bifrost-mesa.lisp.
 - **[MALISX2]** ARMSX2 and bmdhacks. *malisx2*, a Vulkan-less driver of
   kbase (Arm's Mali kernel driver) for both its frontends, MIT ("Copyright
   2026 ARMSX2 and bmdhacks"), https://github.com/bmdhacks/malisx2, commit

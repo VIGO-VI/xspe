@@ -2,8 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A Bifrost GPU: genxml's v7.xml (descriptors, job headers) and the job manager. Its shader ISA is
-;;;; Bifrost's (clauses of instruction tuples, Mesa's src/panfrost/compiler/bifrost/bifrost/ISA.xml), which
-;;;; this area does not describe yet: the Valhall decoder refuses the model (valhall.lisp). Mesa's model table
+;;;; Bifrost's (clauses of instruction tuples, Mesa's src/panfrost/compiler/bifrost/bifrost/ISA.xml:
+;;;; defbi.lisp, bifrost.lisp); the Valhall decoder refuses the model (valhall.lisp). Mesa's model table
 ;;;; ([MESAPAN] pan_model.c): BIFROST_MODEL(PAN_PROD_ID(7, 2, 2), "G52") and the "G52 r1" at
 ;;;; PAN_PROD_ID(7, 4, 2), a tile buffer of 16384 bytes for colour and 8192 for depth (8192 and 8192 on the
 ;;;; r1), pixels 2, texels 2 and FMA 24 per core and cycle. kbase reports 7002h for both (TGOX,

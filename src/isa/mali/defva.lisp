@@ -18,7 +18,8 @@
 ;;;; :expr (its value computed from other fields: kept as data, not evaluated here). Enumerations exist per
 ;;;; architecture range: a name resolves through the form of the model's architecture.
 ;;;;
-;;;; At compile time, on the model's architecture (VA-ARCH; a model before v9 has Bifrost's ISA, refused):
+;;;; At compile time, on the model's architecture (VA-ARCH; a model before v9 is refused: the G52's ISA is
+;;;; Bifrost's, defbi.lisp):
 ;;;;   (va-instructions)              the instructions, aliases aside, in the file's order: the numbering
 ;;;;                                  VA-DECODE returns
 ;;;;   (va-aliases)                   the aliases
@@ -57,8 +58,8 @@
     "the model's architecture, when it has the Valhall ISA (v9 on)"
     (let ((a (mali-arch)))
       (when (< a 9)
-        (error "the model ~(~A~) is v~D: its shader ISA is Bifrost's, which src/isa/mali does not describe yet (Mesa's ~
-                bifrost/ISA.xml: clauses of tuples, not one word per instruction)" (mali-model) a))
+        (error "the model ~(~A~) is v~D: its shader ISA is ~:[Midgard's, which src/isa/mali does not describe~;Bifrost's ~
+                (clauses of tuples, not one word per instruction: defbi.lisp), not Valhall's~]" (mali-model) a (>= a 6)))
       a))
 
   (defun va-prop (ins key) (getf (cddr ins) key))

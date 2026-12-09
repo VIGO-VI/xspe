@@ -2,7 +2,7 @@
 
 Package `ISA.MALI`. Arm's Mali GPUs, described below their API: the descriptors (textures, samplers,
 buffers, render targets), the job headers of the job-manager frontend, the command stream instructions
-of the CSF frontend (v10 on), and the Valhall shader ISA's encodings. The goal is the same as for
+of the CSF frontend (v10 on), and the Valhall and Bifrost shader ISAs' encodings. The goal is the same as for
 src/isa/adreno and src/isa/i915: a GPU host that writes the GPU's own words and hands them to the kernel's
 driver (kbase, the driver Arm ships with Android and most ARM boards) with no Mesa in between.
 
@@ -15,12 +15,12 @@ driver (kbase, the driver Arm ships with Android and most ARM boards) with no Me
 |---|---|---|---|---|---|
 | `g615` | Mali-G615 | 11 | :csf | B003 | Valhall (described) |
 | `g57` | Mali-G57 | 9 | :jm | 9001 | Valhall (described) |
-| `g52` | Mali-G52 | 7 | :jm | 7002 | Bifrost (not described) |
+| `g52` | Mali-G52 | 7 | :jm | 7002 | Bifrost (described) |
 
 ## Generating the tables
 
 Nothing here is typed from a manual. `tools/maligen` (C99, built only with `-DXSPE_REGEN=ON`, target
-`mali-regen`) reads two descriptions from Mesa's 26.3.1 tarball and writes `gen/`:
+`mali-regen`) reads three descriptions from Mesa's 26.3.1 tarball and writes `gen/`:
 
 - `gen/genxml.lisp`: panfrost's genxml (`common.xml`, `v4.xml` to `v14.xml`), each enum, struct and
   aggregate once, with the architectures it has that form on (`:archs`). maligen refuses an element or an
@@ -30,12 +30,52 @@ Nothing here is typed from a manual. `tools/maligen` (C99, built only with `-DXS
   `:until`). maligen checks that each instruction's fields and reserved bits cover the 64 bits exactly,
   that each exact value names a value of its enumeration on each architecture, and counts the
   instructions two of which share their fixed bits: none, on every architecture.
+- `gen/bifrost.lisp`: Mesa's own XML of the Bifrost ISA (`bifrost/bifrost/ISA.xml`, Collabora, MIT;
+  [MESABI]), read as Mesa's `bifrost_isa.py` reads it for its disassembler: 304 instructions (11 of them
+  marked unused; the 61 pseudo ones, and pseudo sources, modifiers and immediates, left out), 388 states
+  (an instruction with one of its encodings): 121 FMA, 267 ADD. A modifier's options are padded with
+  "reserved" and given parse_modifiers' default; conditions are kept as data. maligen refuses an unknown
+  element or attribute, a field or derived outside its word, an exact bit outside the mask, a `<copy>` of
+  no modifier, an encoding whose first element is no condition, a name twice.
 
 `defxml.lisp` reads the genxml as `gen_pack.py` packs it: `mali-pack` and `mali-unpack` (compile time,
 named fields, enum names, the modifiers shr/minus/align/log2, padded, int, ulod/slod as their raw 8.8
 fixed-point number since ctil has no ratios), and `mali-word` / `mali-field` for run-time words.
 `defva.lisp` reads the Valhall tables; `valhall.lisp` makes the run-time decoder (core `decode-tree`:
 `va-decode` returns the instruction's index or -1), `va-say-op`, and the `va-encode` macro.
+
+## The Bifrost ISA: defbi.lisp, bifrost.lisp
+
+A Bifrost shader is clauses; a clause holds 1 to 8 tuples, and a tuple one FMA instruction (a 23-bit word)
+and one ADD instruction (20 bits) with a 35-bit register block that names the registers their 3-bit source
+fields read through (ports 0 to 2, the FAU, the other unit's last result). `defbi.lisp` gives meaning to the
+generated table as Mesa's `gen_disasm.py` and `bi_packer.c.py` do:
+
+- **Decoding is ordered.** A word is the first state of its unit, by mask from the largest number down
+  (equal masks in the file's order), whose exact bits it has and none of whose deriveds holds a reserved
+  value. `bi-states` numbers the states in that order. Words several states take exist: the order decides.
+- **Deriveds.** A modifier without bits of its own, and one an encoding's test names, is given by the
+  deriveds: each derived field holds the index of the first of its conditions that holds. The decoder
+  inverts that by trying every combination of the named modifiers' values (`bi-lut`). Some conditions
+  compare the two source fields ("ordering"), so a modifier can be told by the order of the sources.
+- **Aliases encode only.** A condition under `:alias` is the encoder's choice: IADD.u32 without saturation
+  is written as IADD.s32's word, and Mesa's disassembler names it so.
+- **Swaps.** The encoder may exchange two sources (with their numbered modifiers) and rewrite a modifier
+  (CSEL's `lt` becomes `gt` with the sources exchanged) before it picks the state.
+
+Compile time: `bi-decode-ct`, `bi-fields-ct`, `bi-encode-ct` and `bi-disasm-ct` (Mesa's text for a word).
+Run time (`bifrost.lisp`, on a Bifrost model): `bi-decode-fma` and `bi-decode-add` (a decision tree that
+keeps Mesa's order: shared bits are a CASE, and where candidates share none, the first one's next bit
+splits the rest, those without the bit going both ways), `bi-say-fma` / `bi-say-add`, the `bi-encode` macro
+(constant modifiers, run-time sources; a state chosen by "ordering" becomes a run-time choice) and
+`bi-mod` (a modifier's option, through the derived table when it has no bits).
+
+The clause, after `bifrost.h`, `bi_pack.c` and `disassemble.c` ([MESABI]), at compile time: `bi-tuple-ct`
+(the 78-bit tuple: register block, FMA at 35, ADD at 58), `bi-header-ct` / `bi-regs-ct` (the 45-bit header's
+and the register block's fields), `bi-pack-format-ct` (one 128-bit clause word after one of the 14 formats of
+`*bi-clause-formats*`), `bi-pack-clause-ct` (the formats a tuple count takes, the embedded constant, the
+constant words after them) and `bi-unpack-clause-ct` (dump_clause's reading). The clause packer is
+compile-time only for now: the code a Mali host's back end would run is not written yet.
 
 ## Command streams and job chains: cs.lisp
 
@@ -109,9 +149,6 @@ against Mesa's headers with the compiler.
 
 ## Not described, and why
 
-- Bifrost's shader ISA (v6, v7: the G52). Its words are clauses of tuples with shared constants, not one
-  64-bit word per instruction; Mesa's `bifrost/ISA.xml` describes it differently from Arm's Valhall
-  XML. `va-arch` refuses a Bifrost model, naming this.
 - Midgard (v4, v5). The genxml has its descriptors; its shader ISA is not taken.
 - A genxml default written as a name of Mesa's C (`MALI_LOCAL_STORAGE_NO_WORKGROUP_MEM`): `mali-pack`
   refuses it unless the field is given.
@@ -122,6 +159,8 @@ against Mesa's headers with the compiler.
 |---|---|---|
 | M-1 | Mesa's assembler case `08 69 80 00 18 00 00 32` (`ATOM1_RETURN.i32`) has sr_count 0; Arm's XML fixes ATOM1_RETURN's sr_count to `count1`, so no v9 instruction has the word. | tests/golden/mali_mesa_g57.out |
 | M-2 | Mesa's older ISA.xml and Arm's XML name four instructions apart: SHADDX/SHADD, FMA_RSCALE_LEFT/FMA_RSCALE, BRANCHZ/BRANCH, BRANCHZI/JUMP (same encodings). | tests/isa/mali/mesa.lisp `*renamed*` |
+| M-4 | bifrost.h's comment on BI_CLAUSE_SUBWORD_Z says 1 begins constants; bi_pack_clause sets Z when no constant word follows, and dump_clause stops there. The code is taken. | src/isa/mali/bifrost.lisp |
+| M-5 | gen_disasm.py's invert_lut asserts `param not in backwards`, a number in a list of tuples: it never fires. Two combinations on one derived index: the later stays, as in Mesa. | src/isa/mali/defbi.lisp `bi-lut` |
 | M-3 | assembler-cases.txt is v9's: on v11, 46 of its words (conversions such as S8_TO_F32, FROUND.v2f16, IADD_IMM.v4i8, v9 and v10 only in Arm's XML) decode to nothing. Expected. | tests/golden/mali_mesa_g615.out |
 
 ## Tests (`tests/isa/mali`)
@@ -142,6 +181,13 @@ Only `ctest -R mali`.
   and no render node of panthor or panfrost.
 - `mali_kmd_layout` (REGEN): panthor's, panfrost's and drm.h's structs, numbers and constants against
   Mesa's headers, compiled and run.
-- `mali_refuse_bifrost`: the G52 refused.
+- `mali_bifrost_g52`: Mesa's own disassembler's text (gen_disasm.py with disassemble.c, built by
+  `tools/maligen/oracle/bifrost-oracle.sh` into `bifrost-mesa.lisp`) for 3912 FMA and ADD words: all the
+  same; the run-time decoders against the ordered search on 43912 words; every state's words read and
+  written again (3025 the same, 39 written as the word of an `:alias`, as Mesa's packer writes them);
+  test-packing.cpp's sync bytes, upper bits and tuple bits; test-pack-formats.cpp's eight clauses packed and
+  read back; clauses of 1 to 8 tuples with constants packed and read back; the encoder macro with
+  run-time sources and `bi-mod`.
+- `mali_refuse_isa_{g52,g57}`: the other shader ISA refused (Valhall's on the G52, Bifrost's on the G57).
 - REGEN only: `mali_regen` (gen/ against a fresh maligen run) and `mali_mesa_{g57,g615}` (Mesa's
   assembler cases: 245 of 246 agree on v9).

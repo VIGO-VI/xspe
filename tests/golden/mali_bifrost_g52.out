@@ -1,0 +1,23 @@
+model g52, Bifrost v7: 121 FMA states, 267 ADD states
+Mesa's disassembler: 3912 words the same, 0 apart
+run-time decoders: 43912 words (12681 no instruction), 0 apart from the search
+read and written again: 3064 words, 3025 written back as they were, 0 as another word that reads the same, 39 as the word an :alias value names (another instruction's, as Mesa's packer writes it), 0 apart; 504 with a reserved value skipped
+states no random word of reaches: +BRANCH.i16 +BRANCH.i32 +BRANCH.s32 +BRANCH.u32
+sync: CF CC EC 2C 6C (Mesa: CF CC EC 2C 6C)
+Mesa's test-pack-formats: 8 clauses, 0 apart
+upper: 3 1 7 0 2 6 5 4 (Mesa: 3 1 7 0 2 6 5 4)
+tuple bits: 1234567 CA66666 4DEF (Mesa: 1234567 CA66666 4DEF)
+clause 1: {*NOP +LD_ATTR_IMM.0}
+clause 2: {*MOV.i32 +NOP} {*SHADDXL.u32 +LOAD.i32.0}
+clause 3: {*S8_TO_S32 +NOP} {*MKVEC.v4i8 +NOP} {*NOP +STORE.i32}
+clause 4: {*LSHIFT_AND.i32 +IADD.s32.0} {*LSHIFT_AND.i32 +IADD.s32.0} {*LSHIFT_AND.i32 +IADD.s32.0} {*NOP +STORE.i32}
+clause 5: {*F16_TO_F32 +NOP} {*FMA_RSCALE.f32 +F32_TO_S32.0} {*NOP +FEXP.f32} {*V2F32_TO_V2F16 +NOP} {*NOP +STORE.i16}
+clause 6: {*LSHIFT_AND.i32 +IADD.s32.0} {*LSHIFT_AND.i32 +IADD.s32.0} {*LSHIFT_AND.i32 +IADD.s32.0} {*LSHIFT_AND.i32 +IADD.s32.0} {*LSHIFT_AND.i32 +IADD.s32.0} {*LSHIFT_AND.i32 +IADD.s32.0}
+clause 7: {*FMA.f32 +NOP} {*FMA.f32 +NOP} {*FMA.f32 +NOP} {*FMA.f32 +NOP} {*FMA.f32 +NOP} {*FMA.f32 +NOP} {*NOP +ST_CVT}
+clause 8: {*FMA.f32 +LEA_ATTR_IMM.0} {*FMA.f32 +FMAX.f32} {*FMA.f32 +FMAX.f32} {*FMA.f32 +FRCP.f32} {*FADD.f32 +FMAX.f32} {*CSEL.f32 +FMAX.f32} {*FMA.f32 +FMAX.f32} {*CSEL.f32 +FADD.f32.0}
+clauses read back: 8, 0 apart
+clauses of 1 to 8 tuples with constants packed and read back: 0 apart
+the encoder macro with run-time sources: 0 apart
+*FADD.v2f16 sources 4 1, abs0, swz1 h10: 6C0C0C, abs0 1 abs1 0 swz1 1
+*FADD.v2f16
+[exit 0]

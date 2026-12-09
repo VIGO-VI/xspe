@@ -16,5 +16,12 @@
     #:va-ins-name #:va-ins-fixed #:va-ins-match #:va-ins-fields #:va-field-of #:va-enum-value-of #:va-enum-name-of
     #:va-encode-ct #:va-fields-ct #:va-decode-ct #:va-names-of #:va-restricted
     #:va-model-p #:va-decode #:va-say-op #:va-encode #:va-field
+    ;; the Bifrost ISA (defbi.lisp, gen/bifrost.lisp, bifrost.lisp)
+    #:defbi-ins #:*bi-all-ins* #:bi-model-p #:bi-arch #:bi-states #:bi-state #:bi-ins-states #:bi-state-p
+    #:bs-name #:bs-ins #:bs-unit #:bs-mask #:bs-exact #:bs-index #:bs-mods #:bs-srcs #:bs-imms #:bs-derived
+    #:bi-decode-ct #:bi-fields-ct #:bi-encode-ct #:bi-disasm-ct #:bi-decode-fma #:bi-decode-add #:bi-say-fma
+    #:bi-say-add #:bi-encode #:bi-mod #:*bi-clause-formats* #:bi-header-ct #:bi-header-fields-ct #:bi-regs-ct
+    #:bi-regs-fields-ct #:bi-tuple-ct #:bi-tuple-parts-ct #:bi-pack-sync-ct #:bi-pack-format-ct
+    #:bi-pack-constants-ct #:bi-pack-clause-ct #:bi-unpack-clause-ct
     #:mali-csf-p #:mali-cs-forms #:mali-cs-struct-of #:mali-cs-read #:mali-cs #:mali-cs-decode #:mali-cs-say
     #:mali-jm-chain #:mali-jm-header))

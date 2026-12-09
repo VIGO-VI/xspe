@@ -62,6 +62,8 @@
 (defconstant +xs-push-sreg+ 36)    ; A: the segment register, B: the size in bytes
 (defconstant +xs-pop-sreg+ 37)     ; A: the segment register, B: the size in bytes
 (defconstant +xs-lsl+ 38)          ; A: the selector -> the limit, or 2^32 when it has none (ZF 0)
+(defconstant +xs-ins+ 39)          ; A: the size in bytes: one INS (the port DX to [RDI])
+(defconstant +xs-outs+ 40)         ; A: the size in bytes: one OUTS ([RSI] to the port DX)
 
 (declaim (notinline x86-sys))
 (defun x86-sys (cpu op a b c)
@@ -194,6 +196,33 @@
                  (:asm ,(format nil "OUT DX, ~A" r)) (:page "OUT") (:opsize ,opsize)
                  (x86-sys cpu +xs-out+ dest ,w src))))))
 (define-x86-io)
+
+;;; ---- LOOP, LOOPE, LOOPNE ---------------------------------------------------------------------
+
+;; RCX less one, and the jump while it is not 0 (and ZF 1, 0): their SDM page has no operation the
+;; generator reads (gen/gp.lisp leaves them unread); 64-bit mode's count is RCX ([SDM] LOOP/LOOPcc;
+;; an address-size prefix's ECX is not described)
+(defx86 loop.rel8 "E2 cb" ((src :imm rel 8 :r)) (:asm "LOOP rel8") (:page "LOOP/LOOPcc") (:opsize 64)
+  (setq rcx (wrap 64 (- rcx 1)))
+  (when (/= rcx 0) (setq rip (wrap 64 (+ rip (sext 8 src))))))
+(defx86 loope.rel8 "E1 cb" ((src :imm rel 8 :r)) (:asm "LOOPE rel8") (:page "LOOP/LOOPcc") (:opsize 64)
+  (setq rcx (wrap 64 (- rcx 1)))
+  (when (and (/= rcx 0) (= zf 1)) (setq rip (wrap 64 (+ rip (sext 8 src))))))
+(defx86 loopne.rel8 "E0 cb" ((src :imm rel 8 :r)) (:asm "LOOPNE rel8") (:page "LOOP/LOOPcc") (:opsize 64)
+  (setq rcx (wrap 64 (- rcx 1)))
+  (when (and (/= rcx 0) (= zf 0)) (setq rip (wrap 64 (+ rip (sext 8 src))))))
+
+;;; ---- INS, OUTS --------------------------------------------------------------------------------
+
+;; one element each, RDI or RSI stepped by DF; a REP prefix repeats them (guest.lisp's string forms); the
+;; segment is ES's or DS's, whose base 64-bit mode ignores (a segment override and an address-size prefix
+;; are not described)
+(defx86 insb "6C" () (:asm "INSB") (:page "INS/INSB/INSW/INSD") (:opsize 32) (x86-sys cpu +xs-ins+ 1 0 0))
+(defx86 insw "6D" () (:asm "INSW") (:page "INS/INSB/INSW/INSD") (:opsize 16) (x86-sys cpu +xs-ins+ 2 0 0))
+(defx86 insd "6D" () (:asm "INSD") (:page "INS/INSB/INSW/INSD") (:opsize 32) (x86-sys cpu +xs-ins+ 4 0 0))
+(defx86 outsb "6E" () (:asm "OUTSB") (:page "OUTS/OUTSB/OUTSW/OUTSD") (:opsize 32) (x86-sys cpu +xs-outs+ 1 0 0))
+(defx86 outsw "6F" () (:asm "OUTSW") (:page "OUTS/OUTSB/OUTSW/OUTSD") (:opsize 16) (x86-sys cpu +xs-outs+ 2 0 0))
+(defx86 outsd "6F" () (:asm "OUTSD") (:page "OUTS/OUTSB/OUTSW/OUTSD") (:opsize 32) (x86-sys cpu +xs-outs+ 4 0 0))
 
 ;;; ---- interrupts and far transfers ----------------------------------------------------------
 

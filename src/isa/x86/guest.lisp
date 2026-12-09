@@ -370,8 +370,10 @@
 ;; string instructions (MOVS ... SCAS: opcodes A4-A7, AA-AF of the one-byte map), and those whose
 ;; repetition stops on ZF (CMPS A6 A7, SCAS AE AF)
 (defmacro x86-string-opc-p (e)
+  "MOVS, CMPS, STOS, LODS, SCAS, and INS, OUTS (6Ch-6Fh: a system level's, x86/sysforms.lisp)"
   `(and (= (x86e map ,e) 0) (or (and (>= (x86e opc ,e) #xA4) (<= (x86e opc ,e) #xA7))
-                               (and (>= (x86e opc ,e) #xAA) (<= (x86e opc ,e) #xAF)))))
+                               (and (>= (x86e opc ,e) #xAA) (<= (x86e opc ,e) #xAF))
+                               (and (>= (x86e opc ,e) #x6C) (<= (x86e opc ,e) #x6F)))))
 (defmacro x86-zf-string-p (e) `(or (= (x86e opc ,e) #xA6) (= (x86e opc ,e) #xA7) (= (x86e opc ,e) #xAE) (= (x86e opc ,e) #xAF)))
 
 (defun x86-step (cpu)

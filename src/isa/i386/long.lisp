@@ -603,6 +603,22 @@
       (isa.x86::+xs-jmpf+ (lm-far a (wrap 8 b) 0) 0)
       (isa.x86::+xs-callf+ (lm-far a (wrap 8 b) 1) 0)
       (isa.x86::+xs-lsl+ (lm-lsl a))
+      (isa.x86::+xs-ins+
+       (when (lm-iopl-p)
+         (let ((v (i386-port-in s (wrap 8 (* 8 a)) (wrap 32 (logand (xg 2) #xFFFF)))))
+           (declare (type u32 v))
+           (case a (1 (i386-lwrite s 8 (xg 7) v)) (2 (i386-lwrite s 16 (xg 7) v)) (otherwise (i386-lwrite s 32 (xg 7) v)))
+           (when (= (i386-fault s) 0)
+             (setf (xg 7) (wrap 64 (if (logbitp 10 (isa.x86::x86-rflags *lm-x86*)) (- (xg 7) a) (+ (xg 7) a)))))))
+       0)
+      (isa.x86::+xs-outs+
+       (when (lm-iopl-p)
+         (let ((v (case a (1 (i386-lread s 8 (xg 6))) (2 (i386-lread s 16 (xg 6))) (otherwise (i386-lread s 32 (xg 6))))))
+           (declare (type u32 v))
+           (when (= (i386-fault s) 0)
+             (i386-port-out s (wrap 8 (* 8 a)) (wrap 32 (logand (xg 2) #xFFFF)) v)
+             (setf (xg 6) (wrap 64 (if (logbitp 10 (isa.x86::x86-rflags *lm-x86*)) (- (xg 6) a) (+ (xg 6) a)))))))
+       0)
       (otherwise (setf (isa.x86::x86-fault *lm-x86*) (+ +v-ud+ 1)) 0))))
 
 ;; the x86 guest's hooks (src/isa/x86/state.lisp) on this system level

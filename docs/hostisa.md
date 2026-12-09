@@ -696,11 +696,18 @@ fbsd-srv loaded by other agents' builds (load 15-23). Latency in ms.
 | sw + x11_xcb | **table** | **1.74** | 1.72 | 2.50 | 0 | 26.8 ms | 8.9 s |
 | vk (lavapipe) + x11_xcb | before (display thread) | 14.95 | 16.63 | 55.1 | 0 | (on its thread) | 0 |
 | vk (lavapipe) + x11_xcb | **table** | **2.95** | 2.04 | 42.6 | 0 | | 6.5 s |
+| vk (lavapipe), after the window multiplexer | before | 16.64 | 16.64 | 16.98 | 0 | (on its thread) | 0 |
+| vk (lavapipe), after the window multiplexer | **table (HW_HELPER)** | **2.05** | 1.96 | 3.05 | 0 | (on its thread) | 8.8 s |
 
 The guest's frame (the NES interpreter's host time) measured 1.75-2.5 ms.
 "Before" is the frame spread over its 16.6 ms of virtual time by the
 pace; with the table the frame runs at once and waits after its present.
-Neither path has a vblank stamp here: winx11.c shows by CopyArea (no
+On the multiplexer's present.c the lavapipe-priced table's fake row picks
+`HA_COMPLETION` with a display thread (`HW_HELPER`): the present's p99
+makes a machine-thread present cost more than a handoff; the frame still
+starts at once after the wait. The machine-thread show is kept for one
+copied window; direct (MAILBOX, IMMEDIATE) presents acquire with no wait
+on the machine's thread already. Neither path has a vblank stamp here: winx11.c shows by CopyArea (no
 Present yet), and lavapipe has neither present_id nor present_wait, so
 both run on the virtual clock's due time (the HA_VBLANK row falls back
 with no grid). Vulkan's p99 is lavapipe's: its X11 software WSI does the

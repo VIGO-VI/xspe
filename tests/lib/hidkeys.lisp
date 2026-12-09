@@ -1,5 +1,5 @@
 ;; hidkeys.lisp - the keyboard as slot 0's pad, solved from the keys' places (src/lib/hidkeys.lisp), against the
-;; table the back ends have by hand (tools/ctil/resolute/hid/hid.h ctil_hid_keypad): every key that differs is shown.
+;; table the back ends had by hand before the solve was baked in (hid.h): every key that differs is shown.
 (in-package :lib)
 
 (defparameter *hand-keypad*

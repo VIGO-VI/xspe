@@ -231,11 +231,27 @@ events.
 ## The keyboard as a pad
 
 The sdl3 and dos back ends serve slot 0 from the keyboard with one table
-written by hand (hid.h `ctil_hid_keypad`: arrows the d-pad, X C Z V the face
-buttons, W A S D and I J K L the sticks). src/lib/hidkeys.lisp solves the same from the keys'
-places (an ANSI keyboard, the hands on F and J): the clusters take
-disjoint inverted-T blocks nearest their places, the rest by
-`hid-assign`; tools/hidgen/keypad.lisp writes it as a C table. It is not
-used yet: it agrees with the hand table on 6 of 24 controls (it puts the
-d-pad on W A S D and the face buttons on the arrows). `lib_hidkeys` shows
-the difference.
+(hid.h `ctil_hid_keypad`), solved from the keys' places by
+src/lib/hidkeys.lisp: an ANSI keyboard, the hands on F and J. The pad's
+four-control clusters take disjoint inverted-T blocks of keys, each
+costing the squared distance of its centre from the cluster's place,
+except two conventions that cost 0: the arrow keys the d-pad and W A S D
+the left stick (`*hid-key-conventions*`). The single controls take the
+remaining keys by `hid-assign`, a key's role first (Enter start,
+Backspace select). tools/hidgen/keypad.lisp writes the result as
+tools/ctil/resolute/hid/hidkeypad.h, which is committed;
+`lib_hidkeypad` solves again and requires the committed table to be
+exactly the solver's.
+
+| Controls | Keys |
+|---|---|
+| d-pad | arrows (convention) |
+| north west south east | I J K L (the block nearest the face buttons' place) |
+| left stick | W A S D (convention) |
+| right stick | T F G H |
+| L1 R1, L2 R2, L3 R3 | R U, 4 8, V N |
+| start, select | Enter, Backspace |
+
+Against the table written by hand before (arrows, X C Z V, Q E, 1 3,
+F H, W A S D, I J K L), 10 of 24 controls are on the same keys: the d-pad,
+the left stick, start and select. `lib_hidkeys` lists the rest.

@@ -86,15 +86,27 @@
       (lstick (-15 20) (ly- lx- ly+ lx+))
       (rstick (15 20) (ry- rx- ry+ rx+))))
 
+  ;; the conventions players expect of a keyboard pad: a cluster on its block costs 0, whatever the distance (the
+  ;; arrow keys the d-pad, W A S D the left stick); the other clusters take the blocks nearest their places
+  (defparameter *hid-key-conventions*
+    '((dpad (#x52 #x50 #x51 #x4F))
+      (lstick (#x1A #x04 #x16 #x07))))
+
   (defun hid-dist2 (a b) (+ (expt (- (first a) (first b)) 2) (expt (- (second a) (second b)) 2)))
 
   (defun hid-solve-key-clusters ()
     "-> ((cluster block) ...): disjoint blocks, the least sum of squared distances of their centres from their
-     clusters' targets"
+     clusters' targets, a cluster's conventional block (*HID-KEY-CONVENTIONS*) at 0"
     (let* ((blocks (hid-key-blocks))
            (cl (mapcar (lambda (c)
                          (let ((tg (hid-key-target (second c))))
-                           (cons c (sort (mapcar (lambda (b) (cons (hid-dist2 (cdr b) tg) b)) blocks)
+                           (cons c (sort (mapcar (lambda (b)
+                                                   (cons (if (equal (first b)
+                                                                    (second (assoc (first c) *hid-key-conventions*)))
+                                                             0
+                                                             (hid-dist2 (cdr b) tg))
+                                                         b))
+                                                 blocks)
                                          #'< :key #'car))))
                        *hid-key-clusters*))
            (best nil) (best-sum nil))

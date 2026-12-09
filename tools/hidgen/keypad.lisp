@@ -1,15 +1,17 @@
-;;;; keypad.lisp - the keyboard as slot 0's pad, solved (src/lib/hidkeys.lisp), written as a C table for a back end.
+;;;; keypad.lisp - the keyboard as slot 0's pad, solved (src/lib/hidkeys.lisp), written as the C table the back ends read.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Run by gen.cmake (ctil --eval, after CORE, LIB and hidkeys.lisp): the header
-;;;; <build>/gen/hidkeypad.h, for hid.h's ctil_hid_keypad once the solve replaces its table (not yet: docs/hid.md). Each row: a key's usage, what it
-;;;; serves (0 an abstract button, its bit; 1 a stick axis's minus side, 2 its plus side, the axis) and the index.
+;;;; Run by gen.cmake (ctil --eval after CORE, LIB and src/lib/hidkeys.lisp): tools/ctil/resolute/hid/hidkeypad.h,
+;;;; which hid.h's ctil_hid_keypad reads (the sdl3 and dos back ends). The header is committed, so a build needs no
+;;;; solve; the test lib_hidkeypad solves again and requires the committed table to be exactly what the solver
+;;;; makes. Each row: a key's usage, what it serves (0 an abstract button, the index its bit; 1 a stick axis's
+;;;; minus side, 2 its plus side, the index the axis) and the control's name.
 
 (in-package :lib)
 
 (format t "/* hidkeypad.h - the keyboard as slot 0's pad: made by tools/hidgen/keypad.lisp from src/lib/hidkeys.lisp's~%")
-(format t " * solve at build time. Do not edit. */~%")
-(format t "static const struct { unsigned short usage; unsigned char kind, index; } ctil_hid_keypad[] = {~%")
+(format t " * solve (lib_hidkeypad checks it). Do not edit. */~%")
+(format t "static const struct {~%	unsigned short usage;~%	unsigned char kind, index;~%} ctil_hid_keypad_keys[] = {~%")
 (dolist (p (hid-solve-keypad))
   (let ((a (hid-control (cdr p))))
     (multiple-value-bind (kind index)

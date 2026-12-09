@@ -626,13 +626,16 @@ the hyphen fits in 32 characters, for a title bar that cuts the rest. Pad 0 is t
 | PS3 | Keyboard | Gamepad |
 |---|---|---|
 | D-pad | arrow keys | D-pad |
-| cross, circle, square, triangle | X, C, Z, V | south, east, west, north |
-| L1, R1 | Q, E | shoulders |
-| L2, R2 | 1, 3 | triggers (past half) |
-| L3, R3 | F, H | stick buttons |
+| cross, circle, square, triangle | K, L, J, I | south, east, west, north |
+| L1, R1 | R, U | shoulders |
+| L2, R2 | 4, 8 | triggers (past half) |
+| L3, R3 | V, N | stick buttons |
 | start, select | Return, Backspace | start, back |
 | left stick | W A S D | left stick |
-| right stick | I J K L | right stick |
+| right stick | T F G H | right stick |
+
+The keys are solved from their places when xspe is built ([hid.md](hid.md),
+"The keyboard as a pad").
 
 In press mode (`cellPadSetPortSetting`) a pressed button reports full
 pressure. The audio is mixed to stereo and played through SDL

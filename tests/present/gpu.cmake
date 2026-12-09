@@ -12,6 +12,8 @@
 # Vulkan's float-to-UNORM conversion gives either of the two nearest codes (convertFloatToUint). UNORM_LINES
 # names the lines whose value is such a conversion of a float the test computes (a shader's output, a clear's
 # colour, and their copies); every other line must match exactly, a texel carried through included.
+# With -DKIT_ENV="NAME=value;..." the presenter runs with those settings (KIT_VK_OFF, ...); with
+# -DEXPECT_ERR=REGEX its error stream (what depends on the device) must match REGEX.
 # With -DCHECK_ONLY=ON -DGOT=<file> -DEXPECTED=<file>, only run that output check.
 # _xspe_gpu_compare: OK_VAR TRUE when GOT is WANT, or within UNORM_TOL on the UNORM_LINES lines; WHY_VAR the
 # first line that keeps it apart (its number, both texts and why), or, when it passes under the tolerance,
@@ -197,6 +199,9 @@ if(VALIDATE)
         message("NOTE: no Khronos validation layer (VkLayer_khronos_validation.json) in ${dirs}: run without it")
     endif()
 endif()
+if(KIT_ENV)
+    set(run ${CMAKE_COMMAND} -E env ${KIT_ENV} ${run})
+endif()
 execute_process(COMMAND ${run} WORKING_DIRECTORY ${OUT}
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 message("${out}${err}")
@@ -205,6 +210,9 @@ if(out MATCHES "SKIP: ")
 endif()
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "the presenter failed (${rc})")
+endif()
+if(EXPECT_ERR AND NOT err MATCHES "${EXPECT_ERR}")
+    message(FATAL_ERROR "the presenter's error stream does not match ${EXPECT_ERR}")
 endif()
 if(VALIDATE)
     string(REGEX MATCHALL "Validation (Error|Warning)" said "${out}${err}")

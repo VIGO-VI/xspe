@@ -175,6 +175,18 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND present_rsx)
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${t}_dyn -P ${present_t}/gpu.cmake)
         set_tests_properties(present_${t}_dyn PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     endforeach()
+    # the same textures with the device's BC formats and sampler anisotropy turned off as a driver table line
+    # does (KIT_VK_OFF): the DXT textures take the decode plan, the run's facts lose the feature (the driver
+    # table at run time, kit_vk_rt_bans); the pixels of present_texgpu_dyn
+    add_test(NAME present_texgpu_dynoff
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_DYN_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${present_lisp_dyn};${present_t}/texgpu.lisp"
+            -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_texgpu_dynoff.out
+            "-DKIT_ENV=KIT_VK_OFF=VK_FORMAT_BC1_RGBA_UNORM_BLOCK,VK_FORMAT_BC2_UNORM_BLOCK,VK_FORMAT_BC3_UNORM_BLOCK,samplerAnisotropy"
+            "-DEXPECT_ERR=samplerAnisotropy taken as absent.*BC1_RGBA_UNORM_BLOCK: not on the device"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/texgpu_dynoff -P ${present_t}/gpu.cmake)
+    set_tests_properties(present_texgpu_dynoff PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # the DXT formats with random interpolated blocks: the CPU decode under the pinned spec limits (texbc.lisp)
     add_test(NAME present_texbc
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}

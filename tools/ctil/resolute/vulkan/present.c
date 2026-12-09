@@ -885,6 +885,10 @@ static int make_device(void)
 		return -1;
 #endif
 	vk_bans_apply();
+#ifdef KIT_VK_DYNAMIC
+	/* the driver table's keys out of the run's facts, as a device build has them out at configure time */
+	kit_vk_rt_bans(key_off);
+#endif
 	P.next_on = 0;
 	/* the pipeline create info of src/isa/vk/emit.lisp chains these */
 	P.depth_clip = want_extension(ext, next_n, "VK_EXT_depth_clip_enable", names, &next);

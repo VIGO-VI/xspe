@@ -199,7 +199,7 @@ Every configure-time probe of `cmake/`, `tools/` and `CMakeLists.txt` (`execute_
 | `cmake/vklimits.cmake`, `cmake/vkdevice.cmake` (`vulkaninfo --json`) | Vulkan limits, features, extensions, formats | GPU |
 | `cmake/hostgpu.cmake`, `cmake/costauto.cmake` (from vkdevice's `vkgpu.cmake`) | the GPU's cost model | GPU |
 | `cmake/mtllimits.cmake`, `cmake/mtldevice.cmake` (`mtldevice.m`) | Metal limits and family | GPU (no dynamic form yet) |
-| `cmake/vkbans.cmake` (driver bans at configure time) | features, limits and formats a driver gets wrong | GPU: in a dynamic build there is no build driver; `vk_bans_apply()` in present.c already applies the bans at run time |
+| `cmake/vkbans.cmake` (driver bans at configure time) | features, limits and formats a driver gets wrong | GPU: in a dynamic build there is no build driver; `vk_bans_apply()` reads the table for the run's driver, and `kit_vk_rt_bans()` (cmake/vkdynamic.cmake) then takes a banned feature out of `kit_vk_rt`, gives a banned limit the spec's requirement and a banned extension 0, as a device build does at configure time; a banned optional format is not picked |
 | the X11 probe (branch x11) | the X server's answers | WINDOW |
 | `CMakeLists.txt` `sysctl -n hw.physmem` | the building machine's memory | none: it sizes the build's own search workers, not the kit |
 | `cmake/compilercheck.cmake` | the C compiler's known bugs | none: a fact of the build's tools |

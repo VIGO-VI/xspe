@@ -307,3 +307,80 @@ foreach(n ${features})
     endif()
 endforeach()
 string(APPEND h "\treturn bad ? -1 : 0;\n}\n")
+
+# ---- the driver table at run time ----
+# A device build drops a banned feature, gives a banned limit the spec's requirement and leaves a banned
+# extension out at configure time (vkdevice.cmake). A dynamic build does the same to the struct when the
+# presenter has read the driver table for the run's driver (vk_bans_apply, bans.h): OFF(key) is 1 for each
+# key turned off. A feature the spec requires stays: the plans count on it. Tables, one loop each.
+set(fl "")
+foreach(n ${limits})
+    if(NOT floor_applies_${n} OR "${floor_${n}}" STREQUAL "")
+        continue()
+    endif()
+    rt_field(f ${n})
+    set(vals)
+    foreach(e ${floor_${n}})
+        if(e STREQUAL "t")
+            set(e 1)
+        elseif(e STREQUAL "nil")
+            set(e 0)
+        endif()
+        list(APPEND vals ${e})
+    endforeach()
+    list(JOIN vals ", " vt)
+    if(count_${n} GREATER 1)
+        string(APPEND fl "\t.${f} = { ${vt} },\n")
+    else()
+        string(APPEND fl "\t.${f} = ${vt},\n")
+    endif()
+endforeach()
+string(APPEND h "
+/* the spec's requirement of each limit that has one: what a banned limit takes */
+static const struct ${rt}_s ${rt}_floor = {
+${fl}};
+/* limit I's Vulkan name and whether it has a requirement; feature I's name and whether the spec requires it */
+static const struct { const char *name; unsigned char floor; } ${rt}_limit_key[${nl}] = {
+")
+foreach(n ${limits})
+    set(has 1)
+    if(NOT floor_applies_${n} OR "${floor_${n}}" STREQUAL "")
+        set(has 0)
+    endif()
+    string(APPEND h "\t{ \"${member_${n}}\", ${has} },\n")
+endforeach()
+string(APPEND h "};\nstatic const struct { const char *name; unsigned char required; } ${rt}_feature_key[${nf}] = {\n")
+foreach(n ${features})
+    set(req 0)
+    if("${floor_${n}}" STREQUAL "t")
+        set(req 1)
+    endif()
+    string(APPEND h "\t{ \"${member_${n}}\", ${req} },\n")
+endforeach()
+string(APPEND h "};
+
+/* the keys the driver table (or KIT_VK_OFF) turns off on the run's driver, taken out of ${rt} as a device
+   build takes them out at configure time; each said on stderr */
+static void ${rt}_bans(int (*off)(const char *))
+{
+\tunsigned i;
+\tfor (i = 0; i < ${cpre}RT_NFEATURES; i++) {
+\t\tVkBool32 *b = (VkBool32 *)((char *)&${rt} + ${rt}_feature_off[i]);
+\t\tif (*b && !${rt}_feature_key[i].required && off(${rt}_feature_key[i].name)) {
+\t\t\t*b = VK_FALSE;
+\t\t\tfprintf(stderr, \"present: %s taken as absent (the driver table)\\n\", ${rt}_feature_key[i].name);
+\t\t}
+\t}
+\tfor (i = 0; i < ${cpre}RT_NLIMITS; i++)
+\t\tif (${rt}_limit_key[i].floor && off(${rt}_limit_key[i].name)) {
+\t\t\tmemcpy((char *)&${rt} + ${rt}_limit[i].off, (const char *)&${rt}_floor + ${rt}_limit[i].off,
+\t\t\t       (size_t)${rt}_limit[i].size * ${rt}_limit[i].count);
+\t\t\tfprintf(stderr, \"present: %s taken at the spec's requirement (the driver table)\\n\", ${rt}_limit_key[i].name);
+\t\t}
+")
+foreach(e ${rt_extensions})
+    string(REGEX REPLACE "^VK_" "" ce "${e}")
+    string(TOLOWER "${ce}" le)
+    string(APPEND h "\tif (${rt}.extension_${le} && off(\"${e}\"))\n\t\t${rt}.extension_${le} = VK_FALSE;\n")
+endforeach()
+string(APPEND h "}\n")

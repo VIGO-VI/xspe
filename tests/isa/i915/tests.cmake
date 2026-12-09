@@ -35,6 +35,8 @@ xspe_eval_test(i915_kmd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/kmd.lisp)
 xspe_eval_test(i915_drm ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp ${i915_t}/drm.lisp)
 # the same on the xe driver (the model lnl, Xe2): DEVICE_QUERY, a VM, a queue, binds, syncobj waits
 xspe_eval_test(i915_drm_xe ${XSPE_CORE} ${XSPE_I915_LNL} ${i915_t}/smoke.lisp ${i915_t}/drmxe.lisp)
+# the Pre_Xe encoder (src/isa/i915/euenc.lisp) against the words of Mesa's EU tests (skl)
+xspe_eval_test(i915_euenc ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_t}/euenc.lisp)
 # the batch check (src/isa/i915/bcheck.lisp): good batches pass, a bad one for each rule is refused and not submitted
 xspe_eval_test(i915_bcheck ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/bcheck.lisp)
 # the presenter's fill (src/present/i9frame.lisp) against the reference kernel: its batches checked and run

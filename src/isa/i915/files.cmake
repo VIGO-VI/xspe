@@ -24,3 +24,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/drm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bcheck.lisp)
+# the encoder of whole EU instructions: the Pre_Xe encoding as gen 9 reads it (gen 11 has other type numbers)
+if(XSPE_I915_MODEL STREQUAL "cfl")
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/euenc.lisp)
+endif()

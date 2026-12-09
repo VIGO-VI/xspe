@@ -1,0 +1,10 @@
+add (8) r5 r6 0x2a: ok
+(W) and (1) r7 r5<0> 0xf0: ok
+cmp (8) (lt)f0.0 null r6<0>:d 2:d: ok
+add (8) r4:f r5.6<0>:f r7.2<0>:f: ok
+(W) add (16) r6:uw r1.4<1;4,0>:uw 0x11001010:v: ok
+add (16) r4:f r1<0>:f -r1.4<0>:f: ok
+send.hdc1 (16) null r5 0x04008502: ok
+(f1.0) send.hdc1 (8) r125 r3 0x0210B501: ok
+send.ts (16) null r127 0x02000010 {EOT}: ok
+[exit 0]

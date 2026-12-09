@@ -49,6 +49,7 @@ compiler. `tools/i915gen` reads them and writes `gen/`.
 | `gen/mmio.lisp` | the MMIO registers (generated): 159 forms |
 | `defeu.lisp` | `defi915-encoding`, `defi915-op`, the lookups (`i915-encoding-spec`, `i915-eu-field-spec`, `i915-op-hw`, `i915-op-of-hw`), `i915-eu-put` / `i915-eu-get` (fields to and from the 128-bit word as two 64-bit halves); the run-time macros `i915-eu-word`, `i915-eu-opcode` |
 | `gen/eu.lisp` | the EU (generated): 12 encodings (elk's Gen4, Gen45, Gen5, Gen6, Gen7, Gen75, Gen8; Pre_Xe, Xe, Xe2, Xe3P, Xe3P_64bit) with their fields, sub-fields and compact fields, 92 opcodes with each encoding's number, format, sources and properties |
+| `euenc.lisp` | whole EU instructions of the Pre_Xe encoding as gen 9 reads it, written at run time: operands (file, register, subregister, type, region), the ALU forms of one and two sources, send; the sub-fields' places by path, as Mesa's encoder names them (`gen_encoding_pre_xe.cpp`). Loaded for `cfl` only |
 | `kmd.lisp` | the kernel's drivers, i915 and xe: 41 argument structs (drm.h's version and gem_close are core's), 32 request numbers (Linux and FreeBSD), the constants; over core's `defkmd-struct` and `kmd-ioc` (src/core/kmd.lisp) |
 | `bcheck.lisp` | the batch check: every batch I915-DRM-EXEC is given is first walked in Lisp (allowed commands only, lengths, address fields inside our buffers, no global-GTT write, MI_LOAD_REGISTER_IMM to allowed registers only, STATE_BASE_ADDRESS and the media loads inside our buffers, GPGPU_WALKER bounded, an MI_BATCH_BUFFER_END); a refused batch is not submitted |
 | `drm.lisp` | the freebsd-drm host: the driver's steps on i915 or xe, picked by its name (open the render node, check the device, a context or a VM and a queue, buffers mapped write-combined at addresses of their own, a batch, a wait of one second at most) over core's `host-dev-*` primitives (the unix resolute's open, ioctl, mmap and clock); FreeBSD's request numbers; a reference kernel for `ctil --eval` of either driver that runs MI_STORE_DATA_IMM |
@@ -138,6 +139,7 @@ Regenerate: `cmake -S . -B build -DXSPE_REGEN=ON && cmake --build build --target
 | `i915_eu_<model>` (14) | the model's encoding: its fields, its opcodes (each number names one opcode), every field written and read back (a field whose ranges share a bit named, not written) |
 | `i915_kmd` | every request number on Linux and FreeBSD, every struct's layout |
 | `i915_drm`, `i915_drm_xe` | the smoke program's steps against the reference kernel, on i915 (`cfl`) and on xe (`lnl`) |
+| `i915_euenc` | the encoder against nine instructions of Mesa's own EU tests (`src/intel/compiler/gen/tests`, the lines of `skl`): ALU forms with registers, regions, immediates (`:v` too), negation, the condition modifier, WE_all, a predicate, sends to the data port and the thread spawner with EOT |
 | `i915_bcheck` | the batch check: good batches pass, one bad batch for each rule is refused, and I915-DRM-EXEC does not submit it |
 | `i915_refuse_cmd`, `_field`, `_fit`, `_enum`, `_op` | the refusals: a command not on the generation, an unknown field, a value too wide, an unknown enum value, an opcode not in the encoding |
 | `i915_regen` (REGEN) | `gen/` regenerated is identical |
@@ -204,8 +206,8 @@ timeout 900 build-ps3i9/kit.ps3.cell.hle --shot --frames 120 --deterministic gam
 
 ## Not yet described
 
-* The EU's semantics, a decoder and an encoder over whole instructions (the sub-fields' places in a
-  word, the compaction tables).
+* The EU's semantics, a decoder, the compaction tables, and an encoder of whole instructions for the
+  encodings other than gen 9's Pre_Xe (euenc.lisp); its three-source, branch and split-send forms.
 * What Mesa does not describe as data: the MI commands of gens 4 to 5 (no MI_NOOP or
   MI_BATCH_BUFFER_END in `gen40.xml` to `gen50.xml`: crocus writes them as constants) and their MMIO
   registers (none before gen 6); elk's message descriptor (`elk_inst_send_desc`) and immediates, written

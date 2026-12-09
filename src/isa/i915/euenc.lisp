@@ -1,0 +1,178 @@
+;;;; euenc.lisp - whole EU instructions of the Pre_Xe encoding (gen 9) written at run time: operands, the ALU forms, send.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; gen/eu.lisp gives each field of an encoding and the sub-fields, whose bits are relative to the field
+;;;; they are a part of. Which part is not data in Mesa: its encoder (gen_encoding_pre_xe.cpp,
+;;;; [MESAINTEL] 26.3.1) names the path, (CONTROLS CONTROLS_A EXEC_SIZE), (SOURCES SRC0_OPERAND SRC_NR).
+;;;; EU-FIELD takes such a path and finds the bits at compile time: the first name a field, each next a
+;;;; sub-field from the low bit of the one before. The facts below are that encoder's; the test
+;;;; i915_euenc compares the words with the words of Mesa's own tests (src/intel/compiler/gen/tests,
+;;;; basic.txt and send.txt, the lines of "skl").
+;;;;
+;;;; An operand is a u64 made by EU-OPND:
+;;;;   bits 0-7 the register, 8-12 the subregister (bytes), 13-14 the file (EU-ARF 0, EU-GRF 1, EU-IMM 3),
+;;;;   15-18 the type (the encoding's number: EU-TYPE), 19-22 the vertical stride, 23-25 the width,
+;;;;   26-27 the horizontal stride (each as encoded: EU-STRIDE, EU-WIDTH), 28 negate, 29 abs,
+;;;;   32-63 an immediate's value.
+;;;; A control word (u32), made by EU-CTL: bits 0-3 the predicate control, 4 the predicate inverted, 5 no
+;;;; mask (WE_all), 6-9 the condition modifier, 10 the flag register, 11 the flag subregister, 12
+;;;; saturate, 13 end of thread (send), 14-15 the quarter control.
+;;;;
+;;;;   (eu-alu k op exec ctl dst s0 s1)   an instruction of one or two sources (S1 0 for one) in word pair K
+;;;;                                      of *EU-CODE*; OP the opcode's number (EU-OP), EXEC log2 of the
+;;;;                                      execution size
+;;;;   (eu-send k exec ctl sfid dst s0 desc)  a send (not split): SFID the shared function, DESC the
+;;;;                                      message descriptor (immediate)
+;;;;   (eu-code-lo k) (eu-code-hi k)      the halves of instruction K
+
+(in-package :isa.i915)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun eu-field (path &optional (encoding (i915-encoding)))
+    "(hi lo): the absolute bits of PATH, a field and its sub-fields (each one range)"
+    (let* ((r (i915-eu-field-spec (first path) :fields encoding)))
+      (when (cdr r) (error "the EU field ~A has more than one range" (first path)))
+      (let ((hi (first (first r))) (lo (second (first r))))
+        (dolist (s (rest path) (list hi lo))
+          (let ((sr (i915-eu-field-spec s :sub-fields encoding)))
+            (when (cdr sr) (error "the EU sub-field ~A has more than one range" s))
+            (setq hi (+ lo (first (first sr))) lo (+ lo (second (first sr)))))))))
+
+  (defparameter *eu-type-codes*
+    ;; gen_encoding_pre_xe.cpp's encode_type for ver 9 (not 11): a register's and an immediate's
+    '(("ud" 0 0) ("d" 1 1) ("uw" 2 2) ("w" 3 3) ("ub" 4 nil) ("b" 5 nil) ("df" 6 10) ("f" 7 7) ("uq" 8 8)
+      ("q" 9 9) ("hf" 10 11) ("uv" nil 4) ("vf" nil 5) ("v" nil 6))
+    "(name register immediate): the type's number in a register operand and in an immediate"))
+
+(defmacro eu-op (name) "the opcode's number in the model's encoding" (i915-op-hw name))
+
+(defmacro eu-type (name &optional imm)
+  "the number of type NAME (\"ud\" ...), of an immediate when IMM"
+  (let ((e (assoc name *eu-type-codes* :test #'string=)))
+    (or (and e (if imm (third e) (second e))) (error "no EU type ~A~:[~; for an immediate~]" name imm))))
+
+(defconstant +eu-arf+ 0)
+(defconstant +eu-grf+ 1)
+(defconstant +eu-imm+ 3)
+(defconstant +eu-sfid-ts+ 7 "the thread spawner (end of thread)")
+(defconstant +eu-sfid-dc1+ 12 "the data cache, data port 1 (untyped surface and A64 messages)")
+(defconstant +eu-code-words+ 8192 "a kernel's 128-bit instructions at most")
+
+(declaim (type (simple-array (unsigned-byte 64) (16384)) *eu-code*))
+(defvar *eu-code* (make-array 16384 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the kernel being written: instruction K in words 2K (bits 0-63) and 2K+1 (bits 64-127)")
+
+(defun eu-stride (n)
+  "a stride's code: 0 0, 1 1, 2 2, 4 3, 8 4, 16 5, 32 6"
+  (declare (type u32 n))
+  (if (= n 0) 0 (+ 1 (integer-length (ash n -1)))))
+
+(defun eu-width (n)
+  "a width's code: 1 0, 2 1, 4 2, 8 3, 16 4"
+  (declare (type u32 n))
+  (integer-length (ash n -1)))
+
+(defun eu-opnd (file nr sub type vs w hs)
+  "an operand: FILE, register NR, subregister SUB (bytes), TYPE (EU-TYPE), the region's codes VS W HS"
+  (declare (type u32 file nr sub type vs w hs))
+  (logior (logand nr #xFF) (ash (logand sub 31) 8) (ash (logand file 3) 13) (ash (logand type 15) 15)
+          (ash (logand vs 15) 19) (ash (logand w 7) 23) (ash (logand hs 3) 26)))
+
+(defun eu-imm (type value)
+  "an immediate operand of TYPE (EU-TYPE ... t) and VALUE's 32 bits"
+  (declare (type u32 type value))
+  (logior (ash +eu-imm+ 13) (ash (logand type 15) 15) (ash value 32)))
+
+(defun eu-neg (o) "operand O negated" (declare (type u64 o)) (logior o (ash 1 28)))
+(defun eu-abs (o) "the absolute value of operand O" (declare (type u64 o)) (logior o (ash 1 29)))
+
+(defun eu-ctl (pred inv nomask cmod flag sat eot)
+  "a control word: predicate control PRED (0 none, 1 normal), INV, NOMASK, the condition modifier CMOD,
+   the flag register FLAG (0 f0.0, 1 f1.0 ...: register 1 bit, subregister 1 bit), SAT, EOT"
+  (declare (type u32 pred inv nomask cmod flag sat eot))
+  (logior (logand pred 15) (ash (logand inv 1) 4) (ash (logand nomask 1) 5) (ash (logand cmod 15) 6)
+          (ash (logand (ash flag -1) 1) 10) (ash (logand flag 1) 11) (ash (logand sat 1) 12)
+          (ash (logand eot 1) 13)))
+
+(defmacro eu-put (path value)
+  "VALUE into the bits of PATH (EU-FIELD) of the locals W0 (bits 0-63) and W1 (64-127)"
+  (destructuring-bind (hi lo) (eu-field path)
+    (unless (= (floor hi 64) (floor lo 64)) (error "the EU field ~S crosses bit 64" path))
+    (let ((var (if (< hi 64) 'w0 'w1)) (n (1+ (- hi lo))) (at (mod lo 64)))
+      `(setq ,var (logior (logandc2 ,var ,(ash (1- (ash 1 n)) at)) (ash (ldb (byte ,n 0) ,value) ,at))))))
+
+(defmacro eu-put-src (path o)
+  "operand O (a register, align1, direct) into the sub-fields of the source operand at PATH"
+  `(progn (eu-put (,@path "SRC_A1_SUBNR") (ldb (byte 5 8) ,o))
+          (eu-put (,@path "SRC_NR") (ldb (byte 8 0) ,o))
+          (eu-put (,@path "SRC_A1_HSTRIDE") (ldb (byte 2 26) ,o))
+          (eu-put (,@path "SRC_A1_WIDTH") (ldb (byte 3 23) ,o))
+          (eu-put (,@path "SRC_VSTRIDE") (ldb (byte 4 19) ,o))))
+
+(defmacro eu-put-controls-a (path)
+  "the control word CTL and the execution size EXEC into CONTROLS_A at PATH"
+  `(progn (eu-put (,@path "QTR_CONTROL") (ldb (byte 2 14) ctl))
+          (eu-put (,@path "PRED_CONTROL") (ldb (byte 4 0) ctl))
+          (eu-put (,@path "PRED_INV") (ldb (byte 1 4) ctl))
+          (eu-put (,@path "EXEC_SIZE") exec)))
+
+(defmacro eu-put-operand-controls (dst-p)
+  "the flag, the mask, the destination DST (when DST-P) and source 0's file and type"
+  `(progn (eu-put ("OPERAND_CONTROLS" "FLAG_SUBNR") (ldb (byte 1 11) ctl))
+          (eu-put ("OPERAND_CONTROLS" "FLAG_NR") (ldb (byte 1 10) ctl))
+          (eu-put ("OPERAND_CONTROLS" "NO_MASK") (ldb (byte 1 5) ctl))
+          ,@(when dst-p
+              '((eu-put ("OPERAND_CONTROLS" "DST_FILE") (ldb (byte 2 13) dst))
+                (eu-put ("OPERAND_CONTROLS" "DST_TYPE") (ldb (byte 4 15) dst))
+                (eu-put ("OPERAND_CONTROLS" "DST_OPERAND" "DST_A1_SUBNR") (ldb (byte 5 8) dst))
+                (eu-put ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR") (ldb (byte 8 0) dst))
+                (eu-put ("OPERAND_CONTROLS" "DST_OPERAND" "DST_A1_HSTRIDE") (ldb (byte 2 26) dst))))
+          (eu-put ("OPERAND_CONTROLS" "SRC0_FILE") (ldb (byte 2 13) s0))
+          (eu-put ("OPERAND_CONTROLS" "SRC0_TYPE") (ldb (byte 4 15) s0))))
+
+(defun eu-alu (k op exec ctl dst s0 s1)
+  "instruction K: opcode OP of one source (S1 0) or two, execution size 2^EXEC, control CTL, destination DST"
+  (declare (type u32 k op exec ctl) (type u64 dst s0 s1))
+  (let ((w0 (logand op #x7F)) (w1 0))
+    (declare (type u64 w0 w1))
+    (eu-put-controls-a ("CONTROLS" "CONTROLS_A"))
+    (eu-put ("CONTROLS" "COND_MODIFIER") (ldb (byte 4 6) ctl))
+    (eu-put ("CONTROLS" "CONTROLS_B" "SATURATE") (ldb (byte 1 12) ctl))
+    (eu-put-operand-controls t)
+    (if (= (ldb (byte 2 13) s0) +eu-imm+)
+        ;; an immediate source 0 takes the dword of source 1, which is then the ARF of the same type
+        (progn (eu-put ("SOURCES" "IMM_32") (ldb (byte 32 32) s0))
+               (eu-put ("SOURCES" "SRC1_FILE") +eu-arf+)
+               (eu-put ("SOURCES" "SRC1_TYPE") (ldb (byte 4 15) s0)))
+        (progn (eu-put-src ("SOURCES" "SRC0_OPERAND") s0)
+               (eu-put ("SOURCES" "SRC0_OPERAND" "SRC_NEGATE") (ldb (byte 1 28) s0))
+               (eu-put ("SOURCES" "SRC0_OPERAND" "SRC_ABS") (ldb (byte 1 29) s0))))
+    (unless (= s1 0)
+      (eu-put ("SOURCES" "SRC1_FILE") (ldb (byte 2 13) s1))
+      (eu-put ("SOURCES" "SRC1_TYPE") (ldb (byte 4 15) s1))
+      (if (= (ldb (byte 2 13) s1) +eu-imm+)
+          (eu-put ("SOURCES" "IMM_32") (ldb (byte 32 32) s1))
+          (progn (eu-put-src ("SOURCES" "SRC1_OPERAND") s1)
+                 (eu-put ("SOURCES" "SRC1_OPERAND" "SRC_NEGATE") (ldb (byte 1 28) s1))
+                 (eu-put ("SOURCES" "SRC1_OPERAND" "SRC_ABS") (ldb (byte 1 29) s1)))))
+    (setf (aref *eu-code* (* 2 k)) w0 (aref *eu-code* (+ 1 (* 2 k))) w1)
+    nil))
+
+(defun eu-send (k exec ctl sfid dst s0 desc)
+  "instruction K: a send (not split) to shared function SFID of payload S0 (its registers in a row),
+   reply to DST, the message descriptor DESC (an immediate; its EOT from CTL)"
+  (declare (type u32 k exec ctl sfid desc) (type u64 dst s0))
+  (let ((w0 (eu-op "send")) (w1 0))
+    (declare (type u64 w0 w1))
+    (eu-put-controls-a ("SEND_CONTROLS_A"))
+    (eu-put ("SEND_SFID") sfid)
+    (eu-put-operand-controls t)
+    (eu-put-src ("SOURCES" "SRC0_OPERAND") s0)
+    (eu-put ("SOURCES" "SRC1_FILE") +eu-imm+)
+    (eu-put ("SEND_MSG" "SEND_DESC_IMM") (ldb (byte 31 0) desc))
+    (eu-put ("SEND_MSG" "SEND_EOT") (ldb (byte 1 13) ctl))
+    (setf (aref *eu-code* (* 2 k)) w0 (aref *eu-code* (+ 1 (* 2 k))) w1)
+    nil))
+
+(defun eu-code-lo (k) (declare (type u32 k)) (aref *eu-code* (* 2 k)))
+(defun eu-code-hi (k) (declare (type u32 k)) (aref *eu-code* (+ 1 (* 2 k))))

@@ -424,6 +424,8 @@ void CTIL_N(sdl3_close)(void)
 
 /* ---- audio ---- */
 
+#if !defined(CTIL_AUDIO_HOST) || defined(CTIL_AUDIO_SDL3) /* the device: only where SDL 3 is the audio host */
+
 /* The queue between the emulator's blocks and the device's reads is a cushion: too little and a block that
  * comes late leaves the device with nothing (a gap), too much and the sound trails the picture. Its target starts
  * at AUDIO_CUSHION_MIN ms. Each time the device asks for more than is queued, the target goes up by what was
@@ -506,6 +508,8 @@ int CTIL_N(sdl3_audio_open)(int adaptive)
 	return CTIL_N(sdl3_audio_open_rate)(adaptive, 48000, 0);
 }
 
+#endif
+
 /* a ring's sample format, a code of the audio state's AUD-FORMAT (src/core/audio.lisp): s16le, s16be, s8, u8 */
 static SDL_AudioFormat audio_format(uint32_t code, int *width)
 {
@@ -516,6 +520,7 @@ static SDL_AudioFormat audio_format(uint32_t code, int *width)
 	return f[code];
 }
 
+#if !defined(CTIL_AUDIO_HOST) || defined(CTIL_AUDIO_SDL3) /* the device: only where SDL 3 is the audio host */
 int CTIL_N(sdl3_audio_open_rate)(int adaptive, uint32_t rate, uint32_t format)
 {
 	int width;
@@ -628,6 +633,8 @@ int CTIL_N(sdl3_audio_push_ref)(const void *frames, uint32_t n, uint32_t max_ms)
 	return audio_put(frames, n, max_ms, 1);
 }
 
+#endif
+
 /* ---- a stream on its own: SDL's conversion with no device (KIT_AUDIO_MIX=os with KIT_AUDIO_OUT) ---- */
 
 static SDL_AudioStream *conv;
@@ -657,6 +664,7 @@ int CTIL_N(sdl3_audio_convert)(const void *frames, uint32_t n, void *out, uint32
 	return got < 0 ? 0 : got;
 }
 
+#if !defined(CTIL_AUDIO_HOST) || defined(CTIL_AUDIO_SDL3) /* the device: only where SDL 3 is the audio host */
 void CTIL_N(sdl3_audio_close)(void)
 {
 	if (audio) {
@@ -665,3 +673,4 @@ void CTIL_N(sdl3_audio_close)(void)
 		SDL_QuitSubSystem(SDL_INIT_AUDIO);
 	}
 }
+#endif

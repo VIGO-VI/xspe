@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""nes_oss_bits: the OSS host's frames are the reference host's, bit for bit (docs/audio.md, "Hosts").
+"""nes_pcm_bits: the build's device host's frames are the reference host's, bit for bit (docs/audio.md, "Hosts").
 
-ossbits.py KIT OUT DEV: OUT/tone.nes made here (its program sets the APU's pulse 1 to about 440 Hz at volume 1 of
-15, quiet, and stops), then two runs of 30 frames (half a second): the reference host writing KIT_AUDIO_OUT, and
-KIT_AUDIO=oss on DEV with KIT_AUDIO_OUT, which then holds each period read back from the device's buffer as the
-device took it. The two files must be the same, and not silence; the OSS run must say what the device granted and
-drop nothing. DEV empty, or a device that does not open: skipped (77)."""
+pcmbits.py KIT OUT HOST DEV: OUT/tone.nes made here (its program sets the APU's pulse 1 to about 440 Hz at volume 1
+of 15, quiet, and stops), then two runs of 30 frames (half a second): the reference host writing KIT_AUDIO_OUT, and
+KIT_AUDIO=HOST (the build's XSPE_AUDIO_HOST: oss, alsa, pulse, pipewire) on DEV with KIT_AUDIO_OUT, which then
+holds each period read back from the ring as the device took it. The two files must be the same, and not silence;
+the device run must say what the device granted and drop nothing. DEV "-" is the host's default; DEV empty, or a
+device that does not open: skipped (77)."""
 
 import os
 import shutil
@@ -47,13 +48,14 @@ def run(kit, rom, env):
 
 
 def main():
-    kit, out, dev = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ""
+    kit, out, host = sys.argv[1], sys.argv[2], sys.argv[3]
+    dev = sys.argv[4] if len(sys.argv) > 4 else ""
     if not dev:
-        print("no device: XSPE_TEST_OSS_DEV is not set: skipped")
+        print(f"no device for {host} (XSPE_TEST_OSS_DEV, XSPE_TEST_ALSA_DEV): skipped")
         return 77
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
-    rom, ref, tap = (os.path.join(out, n) for n in ("tone.nes", "ref.raw", "oss.raw"))
+    rom, ref, tap = (os.path.join(out, n) for n in ("tone.nes", "ref.raw", host + ".raw"))
     with open(rom, "wb") as f:
         f.write(image())
     rc, log = run(kit, rom, {"KIT_AUDIO_OUT": ref})
@@ -61,23 +63,26 @@ def main():
         print(log)
         print(f"FAIL: the reference run exited {rc}")
         return 1
-    rc, log = run(kit, rom, {"KIT_AUDIO": "oss", "KIT_AUDIO_DEV": dev, "KIT_AUDIO_OUT": tap})
+    env = {"KIT_AUDIO": host, "KIT_AUDIO_OUT": tap}
+    if dev != "-":
+        env["KIT_AUDIO_DEV"] = dev
+    rc, log = run(kit, rom, env)
     print(log.strip())
     if "the audio is not played" in log:
         print(f"{dev} did not open: skipped")
         return 77
     fails = 0
     if rc != 0:
-        print(f"FAIL: the OSS run exited {rc}")
+        print(f"FAIL: the device run exited {rc}")
         fails += 1
     if "granted" not in log:
-        print("FAIL: the OSS run did not say what the device granted")
+        print("FAIL: the device run did not say what the device granted")
         fails += 1
     if "ring was full" in log:
-        print("FAIL: the OSS run dropped frames: the device must pace the machine")
+        print("FAIL: the device run dropped frames: the device must pace the machine")
         fails += 1
     a, b = open(ref, "rb").read(), open(tap, "rb").read()
-    print(f"reference {len(a)} bytes, OSS {len(b)} bytes, mapped: {'not mapped' not in log}")
+    print(f"reference {len(a)} bytes, {host} {len(b)} bytes, in place: {'where it is (' not in log}")
     if not any(a):
         print("FAIL: the reference is silence: the program made no sound")
         fails += 1

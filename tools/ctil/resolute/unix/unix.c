@@ -46,7 +46,10 @@
 
 #include "ctilrt.h"
 #include "unix.h"
-#include "oss.h"
+#if !defined(CTIL_AUDIO_HOST) && defined(CTIL_HAVE_SDL3)
+#define CTIL_AUDIO_SDL3 1   /* a build that names no audio host (a test's): SDL 3's, as before the option */
+#endif
+#include "pcmhost.h"   /* the build's audio device host, if any (XSPE_AUDIO_HOST) */
 #ifdef CTIL_HAVE_SDL3
 #include "sdl3.h"
 #endif
@@ -1845,56 +1848,80 @@ int32_t CTIL_N(host_fs_ftruncate)(uint32_t h, uint64_t size)
 }
 
 /* -- audio: the ports' blocks are mixed to stereo 48 kHz s16le, then
- * written raw to $KIT_AUDIO_OUT when it is set; otherwise played through
- * SDL3 (built with CTIL_HAVE_SDL3, tools/ctil/resolute/sdl3), or dropped.
- * $KIT_AUDIO=none drops it even with SDL3. -- */
+ * written raw to $KIT_AUDIO_OUT when it is set; otherwise played by the
+ * build's audio host (XSPE_AUDIO_HOST: SDL 3, or a device host of
+ * pcmhost.h), or dropped. $KIT_AUDIO=none drops it. -- */
 
-#ifdef CTIL_HAVE_SDL3
+#ifdef CTIL_AUDIO_SDL3
 #define AUDIO_MAX_QUEUED_MS 200 /* the emulator may run ahead of real time */
 #endif
 
 static float audio_mix[256][2];
 static FILE *audio_out;
 static int audio_opened;
+#ifdef CTIL_AUDIO_SDL3
 static int audio_sdl;
-static int audio_oss;              /* KIT_AUDIO=oss: 1 asked, 2 open, -1 refused (said) */
-static struct oss_out audio_dev = { .fd = -1 };
+#endif
+#ifdef CTIL_AUDIO_DEVICE
+static int audio_pcm;              /* the device host: 0 not opened, 2 open, -1 refused (said) */
+static pcm_out audio_dev;
+#endif
 
-/* KIT_AUDIO: none, sdl (the default where SDL 3 is built) or oss (the OSS device KIT_AUDIO_DEV, /dev/dsp by
- * default: oss.c) -> 0 the default, 1 none, 2 oss */
+/* KIT_AUDIO: none (no sound), or the build's host by its name (XSPE_AUDIO_HOST: sdl, oss, alsa, pulse,
+ * pipewire), which plays even with KIT_AUDIO_OUT -> 0 the default (the host, unless KIT_AUDIO_OUT writes a file
+ * instead), 1 none, 2 the host asked by name. The host is the build's: another's name is said and the default
+ * taken */
 static int audio_host(void)
 {
 	static int said;
+#ifdef PCM_HOST
+	static const char host[] = PCM_HOST;
+#elif defined(CTIL_AUDIO_SDL3)
+	static const char host[] = "sdl";
+#else
+	static const char host[] = "none";
+#endif
 	const char *v = getenv(CTIL_ENV("AUDIO"));
-	if (!v || !*v || !strcmp(v, "sdl"))
+	if (!v || !*v)
 		return 0;
 	if (!strcmp(v, "none"))
 		return 1;
-	if (!strcmp(v, "oss"))
+	if (!strcmp(v, host) || (!strcmp(v, "sdl3") && !strcmp(host, "sdl")))
 		return 2;
 	if (!said) {
 		said = 1;
-		fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO=%s: none, sdl or oss is wanted: the default is "
-			"taken\n", v);
+		fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO=%s: this build's audio host is %s (XSPE_AUDIO_HOST): "
+			"none or %s is wanted: the default is taken\n", v, host, host);
 	}
 	return 0;
 }
 
-/* the OSS device, once: FMT (OSS_FMT_), RATE (0: the device's own), PERIOD frames x PERIODS -> 0, or -1 (said) */
-static int audio_oss_open(unsigned fmt, unsigned rate, unsigned period, unsigned periods)
+#ifdef CTIL_AUDIO_DEVICE
+/* the device host plays: KIT_AUDIO names it, or KIT_AUDIO_OUT is not set */
+static int audio_dev_wanted(void)
+{
+	const char *path = getenv(CTIL_ENV("AUDIO_OUT"));
+	int host = audio_host();
+	return host == 2 || (host == 0 && !(path && *path));
+}
+
+/* the device, once: FMT (a code of AUD-FORMAT), RATE (0: the device's own), PERIOD frames x PERIODS -> 0, or -1
+ * (said) */
+static int audio_pcm_open(unsigned fmt, unsigned rate, unsigned period, unsigned periods)
 {
 	const char *dev = getenv(CTIL_ENV("AUDIO_DEV"));
-	if (audio_oss)
-		return audio_oss == 2 ? 0 : -1;
-	if (oss_open(&audio_dev, dev, fmt, rate, period, periods) != 0) {
-		fprintf(stderr, CTIL_NAME ": audio: %s: %s: the audio is not played\n", dev && *dev ? dev : "/dev/dsp",
-			audio_dev.why);
-		audio_oss = -1;
+	if (audio_pcm)
+		return audio_pcm == 2 ? 0 : -1;
+	if (PCM(open)(&audio_dev, dev, fmt, rate, period, periods) != 0) {
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " %s: %s: the audio is not played\n",
+			dev && *dev ? dev : "(the default)", audio_dev.why);
+		audio_pcm = -1;
 		return -1;
 	}
-	audio_oss = 2;
+	audio_pcm = 2;
 	return 0;
 }
+#endif
 
 static void audio_open_rate(uint32_t rate, uint32_t format);
 
@@ -1903,28 +1930,30 @@ static void audio_open(void)
 	audio_open_rate(48000, 0);
 }
 
-/* the sink, once, for frames at RATE in FORMAT (a code of AUD-FORMAT; 0 s16le): the file, else SDL's device
- * stream */
+/* the sink, once, for frames at RATE in FORMAT (a code of AUD-FORMAT; 0 s16le): the device host, else the file,
+ * else SDL's device stream */
 static void audio_open_rate(uint32_t rate, uint32_t format)
 {
 	const char *path = getenv(CTIL_ENV("AUDIO_OUT"));
-	int host = audio_host(), none = host == 1;
+	int none = audio_host() == 1;
 	audio_opened = 1;
-	if (host == 2) {
+#ifdef CTIL_AUDIO_DEVICE
+	if (!none && audio_dev_wanted()) {
 		/* the blocks of the machines not on the audio state: written to the device at RATE */
-		if (audio_oss_open(format, rate, 256, 8) == 0 && audio_dev.rate != rate) {
-			fprintf(stderr, CTIL_NAME ": audio: the OSS device took %u Hz for %u: the audio is not played\n",
+		if (audio_pcm_open(format, rate, 256, 8) == 0 && audio_dev.rate != rate) {
+			fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " took %u Hz for %u: the audio is not played\n",
 				audio_dev.rate, (unsigned)rate);
-			oss_close(&audio_dev);
-			audio_oss = -1;
+			PCM(close)(&audio_dev);
+			audio_pcm = -1;
 		}
 		return;
 	}
+#endif
 	if (path && *path) {
 		audio_out = setting_file("AUDIO_OUT", path, "wb", "the audio is neither written nor played");
 		return;
 	}
-#ifdef CTIL_HAVE_SDL3
+#ifdef CTIL_AUDIO_SDL3
 	if (!none) {
 		static int said_queue;
 		int adaptive = setting_word(CTIL_ENV("AUDIO_QUEUE"), "adaptive", &said_queue,
@@ -1936,6 +1965,20 @@ static void audio_open_rate(uint32_t rate, uint32_t format)
 	(void)rate;
 	(void)format;
 #endif
+}
+
+/* a sink is open: the file, SDL's stream or the device */
+static int audio_sink(void)
+{
+#ifdef CTIL_AUDIO_SDL3
+	if (audio_sdl)
+		return 1;
+#endif
+#ifdef CTIL_AUDIO_DEVICE
+	if (audio_pcm == 2)
+		return 1;
+#endif
+	return audio_out != NULL;
 }
 
 static float audio_sample(uint32_t ea)
@@ -1953,7 +1996,7 @@ void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uin
 	(void)port;
 	if (!audio_opened)
 		audio_open();
-	if (!audio_out && !audio_sdl && audio_oss != 2)
+	if (!audio_sink())
 		return;
 	memcpy(&lv, &level, sizeof lv);
 	for (i = 0; i < 256; i++) {
@@ -1979,7 +2022,7 @@ void CTIL_N(host_audio_period)(uint64_t counter)
 	unsigned char out[256 * 4];
 	int i, c;
 	(void)counter;
-	if (!audio_out && !audio_sdl && audio_oss != 2)
+	if (!audio_sink())
 		return;
 	for (i = 0; i < 256; i++)
 		for (c = 0; c < 2; c++) {
@@ -1993,41 +2036,54 @@ void CTIL_N(host_audio_period)(uint64_t counter)
 		fwrite(out, 1, sizeof out, audio_out);
 		fflush(audio_out);
 	}
-	if (audio_oss == 2 && oss_write(&audio_dev, out, sizeof out) != 0) {
-		fprintf(stderr, CTIL_NAME ": audio: %s: the audio is no longer played\n", audio_dev.why);
-		oss_close(&audio_dev);
-		audio_oss = -1;
+#ifdef CTIL_AUDIO_DEVICE
+	if (audio_pcm == 2 && PCM(write)(&audio_dev, out, sizeof out) != 0) {
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST ": %s: the audio is no longer played\n", audio_dev.why);
+		PCM(close)(&audio_dev);
+		audio_pcm = -1;
 	}
-#ifdef CTIL_HAVE_SDL3
+#endif
+#ifdef CTIL_AUDIO_SDL3
 	if (audio_sdl)
 		CTIL_N(sdl3_audio_push)(out, sizeof out, AUDIO_MAX_QUEUED_MS);
 #endif
 }
 
-/* -- the audio state's output (src/lib/audout.lisp, docs/audio.md): the mixer writes stereo s16le frames in
- * place into a ring in guest memory, and commits it a period at a time. The file sink writes the period from the
- * ring itself (no copy of ours); SDL's queue takes it with SDL_PutAudioStreamData (one copy, SDL's: its API has no
- * buffer to write into), and SDL converts it to the device's format and rate. Settings: KIT_AUDIO_RATE (the ring's
- * rate, 8000 to 192000, default 48000), KIT_AUDIO_PERIOD (frames, 16 to 8192, default 256), KIT_AUDIO_PERIODS (2
- * to 64, default 8: the ring, and as much again at most queued in SDL), KIT_AUDIO_RESAMPLE (the rule from the
- * mixer's rate to the ring's: hold, nearest, linear, gauss-spu, sinc; default hold), KIT_AUDIO_MIX (ref, the
- * default: the reference resamples; os: the ring is at the mixer's own rate and SDL's stream resamples, to the
- * device or, with KIT_AUDIO_OUT, to KIT_AUDIO_RATE in the file), KIT_AUDIO_FORMAT (the ring's samples, and so the
- * file's: s16le, the default, s16be, s8, u8). Behind SDL's mixer the resolute does not pace the machine
- * (HOST-AUDIO-INFO 6 is 0): a period that finds the ring full is dropped. With KIT_AUDIO=oss (oss.c) the ring is
- * the OSS device's buffer, mapped, or written a period at a time where the map is refused; the device paces the
- * machine (6 is 1: the mixer waits in HOST-AUDIO-WAIT) and nothing is dropped. -- */
+/* -- the audio state's output (src/lib/audout.lisp, docs/audio.md): the mixer writes stereo frames in place into a
+ * ring in guest memory, in the host's format, and commits it a period at a time. The file sink writes the period
+ * from the ring itself (no copy of ours). The build's audio host (XSPE_AUDIO_HOST) plays it:
+ *
+ * - SDL 3 (CTIL_AUDIO_SDL3): SDL's queue takes each period by reference (SDL_PutAudioStreamDataNoCopy) until its
+ *   callback gives it back, and SDL converts it to the device's format and rate. Behind SDL's mixer the resolute
+ *   does not pace the machine (HOST-AUDIO-INFO 6 is 0): a period that finds the ring full is dropped.
+ * - a device host (pcmhost.h: OSS, ALSA, PulseAudio, PipeWire): the ring as the device granted it, played where
+ *   it is (OSS and ALSA's hw: the device's buffer mapped over it; ALSA's plugins and the servers: read in place
+ *   and copied once into the device's or the server's buffer); the device paces the machine (6 is 1: the mixer
+ *   waits in HOST-AUDIO-WAIT) and nothing is dropped.
+ *
+ * Settings: KIT_AUDIO_RATE (the ring's rate, 8000 to 192000, default 48000; a device host's own rate when
+ * unset), KIT_AUDIO_PERIOD (frames, 16 to 8192, default 256), KIT_AUDIO_PERIODS (2 to 64, default 8: the ring, or
+ * a device host's buffer), KIT_AUDIO_RESAMPLE (the rule from the mixer's rate to the ring's: hold, nearest, linear,
+ * gauss-spu, sinc; default hold), KIT_AUDIO_MIX (ref, the default: the reference resamples; os: the ring is at the
+ * mixer's own rate and the host's mixer resamples: SDL's stream, the kernel's feeder, ALSA's plug or the server;
+ * with KIT_AUDIO_OUT and SDL 3 in the build, SDL's conversion to KIT_AUDIO_RATE in the file), KIT_AUDIO_FORMAT
+ * (the ring's samples, and so the file's: s16le, the default, s16be, s8, u8), KIT_AUDIO_DEV (a device host's
+ * device: OSS's /dev/dsp, ALSA's PCM, PulseAudio's sink, PipeWire's target). -- */
 
 static uint32_t aout_rate = 48000, aout_period = 256, aout_periods = 8, aout_interp, aout_ring_rate;
 static uint32_t aout_format, aout_fbytes = 4;   /* the ring's sample format (AUD-FORMAT), its bytes a frame */
+#if defined(CTIL_AUDIO_SDL3) || defined(CTIL_AUDIO_DEVICE)
+static uint32_t aout_os;        /* KIT_AUDIO_MIX=os: the host's mixer resamples */
+#endif
 #ifdef CTIL_HAVE_SDL3
-static uint32_t aout_os;        /* KIT_AUDIO_MIX=os: the OS mixer, which is SDL's */
 static int aout_conv;           /* os with a file: SDL's conversion to KIT_AUDIO_RATE */
 #endif
 static int aout_read;
-static int aout_oss;            /* KIT_AUDIO=oss: the ring is the OSS device's (its buffer mapped, or written) */
-static uint64_t aout_committed; /* OSS: frames the mixer gave the device */
-static uint32_t aout_oss_ea;    /* OSS: the ring's guest address, where the device's buffer is mapped */
+#ifdef CTIL_AUDIO_DEVICE
+static int aout_pcm;            /* the ring is the device host's (played where it is, or written) */
+static uint64_t aout_committed; /* frames the mixer gave the device */
+static uint32_t aout_pcm_ea;    /* the ring's guest address */
+#endif
 
 static uint32_t aout_number(const char *setting, uint32_t lo, uint32_t hi, uint32_t dflt)
 {
@@ -2082,97 +2138,91 @@ static void aout_settings(void)
 	v = getenv(CTIL_ENV("AUDIO_MIX"));
 	if (v && *v) {
 		if (!strcmp(v, "os"))
-#ifdef CTIL_HAVE_SDL3
+#if defined(CTIL_AUDIO_SDL3) || defined(CTIL_AUDIO_DEVICE)
 			aout_os = 1;
 #else
-			fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO_MIX=os: the OS mixer is SDL 3's, which this build "
-				"lacks: ref is taken\n");
+			fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO_MIX=os: this build's audio host has no mixer: "
+				"ref is taken\n");
 #endif
 		else if (strcmp(v, "ref"))
 			fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO_MIX=%s: ref or os is wanted: ref is taken\n", v);
 	}
 	aout_ring_rate = aout_rate;
-	/* the OSS host: the ring as the device granted it. KIT_AUDIO_RATE asks a rate; without it, the device's own
-	   (FreeBSD: its vchans' rate, so the driver does not convert); a rate it does not take, it answers another,
-	   and the mixer resamples to that */
-	if (audio_host() == 2) {
+#ifdef CTIL_AUDIO_DEVICE
+	/* the device host: the ring as the device granted it. KIT_AUDIO_RATE asks a rate; without it, the device's
+	   own (FreeBSD's OSS: its vchans' rate, so the driver does not convert); a rate it does not take, it answers
+	   another, and the mixer resamples to that */
+	if (audio_host() != 1 && audio_dev_wanted()) {
 		const char *r = getenv(CTIL_ENV("AUDIO_RATE"));
-		/* the ring's format: KIT_AUDIO_FORMAT asked (the AUD-FORMAT codes are oss.h's), the device's answer taken */
-		if (audio_oss_open(aout_format, r && *r ? aout_rate : 0, aout_period, aout_periods) == 0) {
-			aout_oss = 1;
+		/* the ring's format: KIT_AUDIO_FORMAT asked (the AUD-FORMAT codes are the hosts'), the device's answer
+		   taken */
+		if (audio_pcm_open(aout_format, r && *r ? aout_rate : 0, aout_period, aout_periods) == 0) {
+			aout_pcm = 1;
 			aout_ring_rate = aout_rate = audio_dev.rate;
 			aout_period = audio_dev.frag / audio_dev.bpf;
 			aout_periods = audio_dev.frags;
 		}
 	}
+#endif
 }
 
+#ifdef CTIL_AUDIO_DEVICE
 /* at the exit: what the device did, said once */
-static void aout_oss_say(void)
+static void aout_pcm_say(void)
 {
-	int d = oss_driver_underruns(&audio_dev);
+	int d = PCM(driver_underruns)(&audio_dev);
 	if (audio_dev.underruns || d > 0)
-		fprintf(stderr, CTIL_NAME ": audio: the OSS device ran out of frames %llu times (the machine was slower "
-			"than the device; the driver counted %d)\n", (unsigned long long)audio_dev.underruns, d);
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " ran out of frames %llu times (the machine was slower "
+			"than the device; the host counted %d)\n", (unsigned long long)audio_dev.underruns, d);
 	if (audio_dev.stalled)
-		fprintf(stderr, CTIL_NAME ": audio: the OSS device stopped: %s\n", audio_dev.why);
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " stopped: %s\n", audio_dev.why);
 }
 
-/* the OSS ring at guest EA: the device's buffer mapped over it, else written a period at a time */
-static void aout_oss_open(uint32_t ea, uint32_t rate)
+/* the ring at guest EA: played where it is, else written a period at a time */
+static void aout_pcm_open(uint32_t ea, uint32_t rate)
 {
 	const char *path = getenv(CTIL_ENV("AUDIO_OUT"));
 	int changed = 0;
-#ifdef CTIL_HAVE_SDL3
 	if (aout_os && rate) {
-		/* KIT_AUDIO_MIX=os: the ring at the machine's own rate, and the driver's feeder converts it */
-		changed = oss_set_rate(&audio_dev, rate);
+		/* KIT_AUDIO_MIX=os: the ring at the machine's own rate, and the host's mixer converts it */
+		changed = PCM(set_rate)(&audio_dev, rate);
 		aout_ring_rate = audio_dev.rate;
 	}
-#else
-	(void)rate;
-#endif
 	if (changed != 0)
-		fprintf(stderr, CTIL_NAME ": audio: the OSS device's ring changed with the rate %u: whole periods are "
-			"written (one copy, into the kernel)\n", (unsigned)audio_dev.rate);
-	else if (aout_oss_ea = ea, oss_map(&audio_dev, CTIL_MEM_PTR(ea)) != 0)
-		fprintf(stderr, CTIL_NAME ": audio: the OSS device's buffer is not mapped (%s): whole periods are "
-			"written (one copy, into the kernel)\n", audio_dev.why);
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST "'s ring changed with the rate %u: whole periods are "
+			"written (one copy, into " PCM_WRITTEN_INTO ")\n", (unsigned)audio_dev.rate);
+	else if (aout_pcm_ea = ea, PCM(map)(&audio_dev, CTIL_MEM_PTR(ea)) != 0)
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " does not play the ring where it is (%s): whole periods "
+			"are written (one copy, into " PCM_WRITTEN_INTO ")\n", audio_dev.why);
 	{
-		char line[256];
-		oss_describe(&audio_dev, line, sizeof line);
-		fprintf(stderr, CTIL_NAME ": audio: OSS granted %s\n", line);
+		char line[320];
+		PCM(describe)(&audio_dev, line, sizeof line);
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " granted %s\n", line);
 	}
-	/* KIT_AUDIO_OUT with oss: each period as the device's buffer holds it, a copy for a check */
+	/* KIT_AUDIO_OUT with the device: each period as the ring holds it, a copy for a check */
 	if (path && *path)
 		audio_out = setting_file("AUDIO_OUT", path, "wb", "the frames are played, not written");
 	audio_opened = 1;
-	atexit(aout_oss_say);
-}
-
-/* a state load mapped guest memory again, over the device's buffer: mapped once more (the device's place and the
- * mixer's restored count meet again in oss_taken) */
-static void aout_oss_remap(void)
-{
-	if (!aout_oss || !audio_dev.mapped)
-		return;
-	if (mmap(CTIL_MEM_PTR(aout_oss_ea), audio_dev.bytes, PROT_WRITE, MAP_SHARED | MAP_FIXED, audio_dev.fd, 0) ==
-	    MAP_FAILED) {
-		fprintf(stderr, CTIL_NAME ": audio: the OSS device's buffer could not be mapped again after the state "
-			"load: the audio stops\n");
-		mmap(CTIL_MEM_PTR(aout_oss_ea), audio_dev.bytes, PROT_READ | PROT_WRITE,
-		     MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
-		audio_dev.mapped = 0;
-		audio_dev.buf = NULL;   /* guest memory's now: never unmapped by oss_close */
-		audio_dev.stalled = 1;
-	}
+	atexit(aout_pcm_say);
 }
 
 /* the wait's limit: the device takes nothing for this long, and it is called stopped */
-static unsigned aout_oss_timeout(void)
+static unsigned aout_pcm_timeout(void)
 {
 	unsigned ms = (unsigned)(4000ull * audio_dev.bytes / audio_dev.bpf / audio_dev.rate);
 	return ms < 1000 ? 1000 : ms;
+}
+#endif
+
+/* a state load mapped guest memory again, over the ring: the device host told (OSS, ALSA's hw: its buffer mapped
+ * there once more; the device's place and the mixer's restored count meet again in its taken) */
+static void aout_remap(void)
+{
+#ifdef CTIL_AUDIO_DEVICE
+	if (aout_pcm && audio_dev.mapped && PCM(remap)(&audio_dev, CTIL_MEM_PTR(aout_pcm_ea)) != 0)
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST ": %s after the state load: the audio stops\n",
+			audio_dev.why);
+#endif
 }
 
 uint32_t CTIL_N(host_audio_info)(uint32_t what)
@@ -2184,8 +2234,13 @@ uint32_t CTIL_N(host_audio_info)(uint32_t what)
 	case 2: return aout_period;
 	case 3: return 2;
 	case 4: return aout_interp;
-	case 5: return aout_oss ? audio_dev.fmt : aout_format;
-	case 6: return aout_oss ? 1 : 0;   /* the OSS device paces the machine: the mixer waits for it; SDL does not */
+#ifdef CTIL_AUDIO_DEVICE
+	case 5: return aout_pcm ? audio_dev.fmt : aout_format;
+	case 6: return aout_pcm ? 1 : 0;   /* the device paces the machine: the mixer waits for it; SDL does not */
+#else
+	case 5: return aout_format;
+	case 6: return 0;
+#endif
 	default: return 0;
 	}
 }
@@ -2193,12 +2248,18 @@ uint32_t CTIL_N(host_audio_info)(uint32_t what)
 uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 {
 	aout_settings();
-	if (aout_oss) {
-		aout_oss_open(ea, rate);
+#ifdef CTIL_AUDIO_DEVICE
+	if (aout_pcm) {
+		aout_pcm_open(ea, rate);
 		return ea;
 	}
-#ifdef CTIL_HAVE_SDL3
+#endif
+#ifdef CTIL_AUDIO_SDL3
 	/* the OS mixer: the ring at the mixer's own rate, SDL's stream resamples */
+	if (aout_os && rate)
+		aout_ring_rate = rate;
+#elif defined(CTIL_HAVE_SDL3) && defined(CTIL_AUDIO_DEVICE)
+	/* the device host not playing (a file): SDL's conversion stands for the host's mixer */
 	if (aout_os && rate)
 		aout_ring_rate = rate;
 #else
@@ -2206,26 +2267,28 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 #endif
 	if (!audio_opened)
 		audio_open_rate(aout_ring_rate, aout_format);
-	if (!audio_out && !audio_sdl)
+	if (!audio_sink())
 		return 0;
 #ifdef CTIL_HAVE_SDL3
-	if (audio_out && aout_os && aout_ring_rate != aout_rate)
+	if (audio_out && aout_ring_rate != aout_rate)
 		aout_conv = CTIL_N(sdl3_audio_convert_open)(aout_ring_rate, aout_rate, aout_format) == 0;
 #endif
 	return ea;
 }
 
 static uint64_t aout_played;     /* frames given back to the mixer: written, played or dropped */
-#ifdef CTIL_HAVE_SDL3
+#ifdef CTIL_AUDIO_SDL3
 static uint32_t aout_released;   /* sdl3_audio_released at the last look */
 #endif
 
 uint64_t CTIL_N(host_audio_played)(void)
 {
-	if (aout_oss)
+#ifdef CTIL_AUDIO_DEVICE
+	if (aout_pcm)
 		return audio_dev.mapped && !audio_dev.stalled
-		     ? oss_taken(&audio_dev, aout_committed * audio_dev.bpf) / audio_dev.bpf : aout_committed;
-#ifdef CTIL_HAVE_SDL3
+		     ? PCM(taken)(&audio_dev, aout_committed * audio_dev.bpf) / audio_dev.bpf : aout_committed;
+#endif
+#ifdef CTIL_AUDIO_SDL3
 	if (audio_sdl && !audio_out) {
 		uint32_t r = CTIL_N(sdl3_audio_released)();
 		aout_played += (uint32_t)(r - aout_released) / aout_fbytes;
@@ -2235,23 +2298,30 @@ uint64_t CTIL_N(host_audio_played)(void)
 	return aout_played;
 }
 
-/* a host that paces (HOST-AUDIO-INFO 6: the OSS device; SDL does not, so the mixer never asks it) is waited
- * for here until it has given back FRAMES frames in all -> the frames given back */
+/* a host that paces (HOST-AUDIO-INFO 6: a device host; SDL does not, so the mixer never asks it) is waited for
+ * here until it has given back FRAMES frames in all -> the frames given back */
 uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
 {
-	if (aout_oss && audio_dev.mapped && !audio_dev.stalled) {
-		uint64_t at = oss_wait(&audio_dev, frames * audio_dev.bpf, aout_committed * audio_dev.bpf,
-				       aout_oss_timeout()) / audio_dev.bpf;
+#ifdef CTIL_AUDIO_DEVICE
+	if (aout_pcm && audio_dev.mapped && !audio_dev.stalled) {
+		uint64_t at = PCM(wait)(&audio_dev, frames * audio_dev.bpf, aout_committed * audio_dev.bpf,
+				       aout_pcm_timeout()) / audio_dev.bpf;
 		return audio_dev.stalled ? aout_committed : at;
 	}
-	return aout_oss ? aout_committed : CTIL_N(host_audio_played)();
+	if (aout_pcm)
+		return aout_committed;
+#else
+	(void)frames;
+#endif
+	return CTIL_N(host_audio_played)();
 }
 
 uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 {
 	const uint8_t *p = CTIL_MEM_PTR(ea);
 	(void)end;
-	if (aout_oss) {
+#ifdef CTIL_AUDIO_DEVICE
+	if (aout_pcm) {
 		aout_committed = end;
 		if (audio_out)
 			fwrite(p, 1, (size_t)frames * audio_dev.bpf, audio_out);
@@ -2259,14 +2329,15 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 			return end;
 		if (!audio_dev.mapped) {
 			/* blocking: the device paces; a failure is said at the exit, and the frames given back */
-			oss_write(&audio_dev, p, (size_t)frames * audio_dev.bpf);
+			PCM(write)(&audio_dev, p, (size_t)frames * audio_dev.bpf);
 			return end;
 		}
 		/* the device starts when the ring is full */
-		if (!audio_dev.started && end * audio_dev.bpf >= audio_dev.bytes && oss_start(&audio_dev) != 0)
+		if (!audio_dev.started && end * audio_dev.bpf >= audio_dev.bytes && PCM(start)(&audio_dev) != 0)
 			audio_dev.stalled = 1;
 		return CTIL_N(host_audio_played)();
 	}
+#endif
 	if (audio_out) {
 #ifdef CTIL_HAVE_SDL3
 		if (aout_conv) {
@@ -2283,7 +2354,7 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 		aout_played += frames;
 		return aout_played;
 	}
-#ifdef CTIL_HAVE_SDL3
+#ifdef CTIL_AUDIO_SDL3
 	/* by reference: the period stays SDL's until its callback gives it back */
 	if (audio_sdl && CTIL_N(sdl3_audio_push_ref)(p, frames * aout_fbytes, aout_period * aout_periods * 1000 / aout_ring_rate))
 		return CTIL_N(host_audio_played)();
@@ -2641,7 +2712,7 @@ int32_t CTIL_N(host_state_load)(void)
 	if (mem_map(1) != 0)
 		CTIL_N(trap)("mmap of guest memory failed", "CTIL_N(host_state_load)");
 	fmem_forget();
-	aout_oss_remap();
+	aout_remap();
 	for (;;) {
 		/* the globals are in: a short file now leaves a machine that cannot go on */
 		if (state_get(f, &page, 4))

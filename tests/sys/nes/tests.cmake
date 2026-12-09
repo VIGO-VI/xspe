@@ -17,12 +17,20 @@ if(XSPE_MACHINE STREQUAL "nes")
     if(Python3_Interpreter_FOUND)
         add_test(NAME nes_saves COMMAND ${Python3_EXECUTABLE} ${nes_t}/saves.py $<TARGET_FILE:${XSPE_PREFIX}>
             ${CMAKE_CURRENT_BINARY_DIR}/nes-saves)
-        # nes_oss_bits: a quiet tone of half a second through the OSS host (KIT_AUDIO=oss on XSPE_TEST_OSS_DEV):
-        # the frames in the device's buffer are the reference host's file, bit for bit, none dropped (ossbits.py)
-        if(XSPE_HAVE_OSS)
-            add_test(NAME nes_oss_bits COMMAND ${Python3_EXECUTABLE} ${nes_t}/ossbits.py $<TARGET_FILE:${XSPE_PREFIX}>
-                ${CMAKE_CURRENT_BINARY_DIR}/nes-oss "${XSPE_TEST_OSS_DEV}")
-            set_tests_properties(nes_oss_bits PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
+        # nes_pcm_bits: a quiet tone of half a second through the build's device host (XSPE_AUDIO_HOST: oss on
+        # XSPE_TEST_OSS_DEV, alsa on XSPE_TEST_ALSA_DEV, pulse or pipewire on the server's default sink): the
+        # frames in the ring as the device took them are the reference host's file, bit for bit, none dropped
+        if(XSPE_AUDIO_HOST_IS MATCHES "^(oss|alsa|pulse|pipewire)$")
+            if(XSPE_AUDIO_HOST_IS STREQUAL "oss")
+                set(nes_dev "${XSPE_TEST_OSS_DEV}")
+            elseif(XSPE_AUDIO_HOST_IS STREQUAL "alsa")
+                set(nes_dev "${XSPE_TEST_ALSA_DEV}")
+            else()
+                set(nes_dev -)
+            endif()
+            add_test(NAME nes_pcm_bits COMMAND ${Python3_EXECUTABLE} ${nes_t}/pcmbits.py $<TARGET_FILE:${XSPE_PREFIX}>
+                ${CMAKE_CURRENT_BINARY_DIR}/nes-pcm ${XSPE_AUDIO_HOST_IS} "${nes_dev}")
+            set_tests_properties(nes_pcm_bits PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
         endif()
     endif()
 endif()

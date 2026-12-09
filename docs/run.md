@@ -512,15 +512,15 @@ page ("Each machine's page").
 | `KIT_AMDGPU_DEVICE` |  | a build with the amdgpu resolute: the amdgpu render node it opens (default: the first of `/dev/dri/renderD128` to `renderD191` whose driver is amdgpu); a node that does not open, or whose driver is not amdgpu, falls back to that search, and nothing says so yet |
 | `KIT_PAR_WORKERS` |  | the worker threads that run the description's independent loops ([docs/ctil.md](ctil.md#independent-loops): the software rasterizer's vertices and tiles, `XSPE_GPU=sw`); 1 runs them on the calling thread alone (default: the online CPUs, at most 32) |
 | `KIT_SHADE_DEBUG` |  | a number the machine's presenter reads for a debug view of its shaders (default 0: none) |
-| `KIT_AUDIO_OUT` |  | write the audio as raw stereo s16le (`KIT_AUDIO_FORMAT`'s samples) to this file instead of playing it, at `KIT_AUDIO_RATE` for a machine on the audio state, else at 48 kHz (default: played); with `KIT_AUDIO=oss`, played and also written, each period as the device's buffer holds it (a check: one copy) |
+| `KIT_AUDIO_OUT` |  | write the audio as raw stereo s16le (`KIT_AUDIO_FORMAT`'s samples) to this file instead of playing it, at `KIT_AUDIO_RATE` for a machine on the audio state, else at 48 kHz (default: played); with `KIT_AUDIO` naming the build's device host, played and also written, each period as the ring holds it (a check: one copy) |
 | `KIT_AUDIO_RATE` |  | the audio state's output rate, 8000 to 192000 ([audio.md](audio.md); default 48000) |
 | `KIT_AUDIO_PERIOD` |  | the audio state's ring period, 16 to 8192 frames (default 256) |
 | `KIT_AUDIO_PERIODS` |  | the periods in the audio state's ring, 2 to 64: the most the mixer runs ahead of the device (default 8) |
 | `KIT_AUDIO_RESAMPLE` |  | the audio state's resampling to the output rate: `hold`, `nearest`, `linear`, `gauss-spu` or `sinc` (default: the machine's own, as before the audio state: `hold`, the N64's `linear`) |
 | `KIT_AUDIO_FORMAT` |  | the audio state's ring and `KIT_AUDIO_OUT`'s samples: `s16le`, `s16be`, `s8` or `u8` (default `s16le`) |
-| `KIT_AUDIO_MIX` |  | `os`: the ring at the machine's own rate, SDL's stream resamples it (default `ref`: the reference resamples) |
-| `KIT_AUDIO` |  | `none`: no audio; `oss`: straight to the OSS device `KIT_AUDIO_DEV`, its buffer mapped as the audio state's ring, the machine paced by the device ([audio.md](audio.md), "Hosts"); `sdl`: through SDL 3 (the default) |
-| `KIT_AUDIO_DEV` |  | the OSS device of `KIT_AUDIO=oss` (default `/dev/dsp`, FreeBSD's default unit; `/dev/dspN` a unit) |
+| `KIT_AUDIO_MIX` |  | `os`: the ring at the machine's own rate, the host's mixer resamples it (SDL's stream, the kernel's feeder, ALSA's plug, the server) (default `ref`: the reference resamples) |
+| `KIT_AUDIO` |  | `none`: no audio; the build's host by name (`sdl`, `oss`, `alsa`, `pulse`, `pipewire`: `XSPE_AUDIO_HOST`, [audio.md](audio.md), "Hosts"): played even with `KIT_AUDIO_OUT` (default: played, unless `KIT_AUDIO_OUT` writes a file). The host is chosen when the kit is built, not here |
+| `KIT_AUDIO_DEV` |  | the device host's device: OSS's (default `/dev/dsp`, FreeBSD's default unit; `/dev/dspN` a unit), ALSA's PCM (default `default`; `hw:N` maps the device's buffer), PulseAudio's sink, PipeWire's target node (default: the server's default) |
 | `KIT_AUDIO_QUEUE` |  | `adaptive`: SDL's queue held at a target that the device's underruns raise, by the stream's rate (default: the queue as deep as it filled while the device opened, a block dropped over 200 ms) |
 | `KIT_INPUT` |  | `none`: no SDL input, pad 0 stays connected with nothing pressed (default: the keyboard and the first gamepad) |
 

@@ -52,6 +52,10 @@ int oss_set_rate(struct oss_out *o, unsigned rate);
  * whole pages), filled with silence -> 0 (O->buf, O->mapped), or -1 with O->why: the caller writes instead */
 int oss_map(struct oss_out *o, void *at);
 
+/* a state load mapped guest memory again over AT: the device's buffer mapped there once more -> 0; -1 (said in
+ * O->why; the pages are anonymous again, O->stalled set, the device no longer mapped) */
+int oss_remap(struct oss_out *o, void *at);
+
 /* mapped: the device started on its buffer, at the ring's start, (SETTRIGGER off, then on) -> 0, or -1 */
 int oss_start(struct oss_out *o);
 

@@ -239,6 +239,20 @@ int oss_map(struct oss_out *o, void *at)
 	return 0;
 }
 
+int oss_remap(struct oss_out *o, void *at)
+{
+	if (!o->mapped)
+		return 0;
+	if (mmap(at, o->bytes, PROT_WRITE, MAP_SHARED | MAP_FIXED, o->fd, 0) != MAP_FAILED)
+		return 0;
+	oss_fail(o, "mmap of the device's buffer again");
+	mmap(at, o->bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
+	o->mapped = 0;
+	o->buf = NULL;   /* guest memory's now: never unmapped by oss_close */
+	o->stalled = 1;
+	return -1;
+}
+
 static uint64_t oss_now_us(void)
 {
 	struct timespec ts;
@@ -414,6 +428,7 @@ int oss_open(struct oss_out *o, const char *dev, unsigned fmt, unsigned rate, un
 }
 int oss_set_rate(struct oss_out *o, unsigned rate) { (void)o, (void)rate; return -1; }
 int oss_map(struct oss_out *o, void *at) { (void)o, (void)at; return -1; }
+int oss_remap(struct oss_out *o, void *at) { (void)o, (void)at; return 0; }
 int oss_start(struct oss_out *o) { (void)o; return -1; }
 uint64_t oss_taken(struct oss_out *o, uint64_t committed) { (void)o; return committed; }
 uint64_t oss_wait(struct oss_out *o, uint64_t want, uint64_t committed, unsigned timeout_ms)

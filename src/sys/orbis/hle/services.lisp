@@ -115,6 +115,10 @@
 (defhle "libSceSystemService" "sceSystemServiceReceiveEvent" (event)
   (if (= event 0) #x80A10003 #x80A10004))   ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER, _NO_EVENT
 (defhle "libSceSystemService" "sceSystemServiceHideSplashScreen" () 0)
+;; (bool *skip): whether the game may skip its notice screen; KytyPS5 answers its configuration
+;; [KYTYPS5]; here true, the notice taken as seen (*unverified* as the console's default)
+(defhle "libSceSystemService" "sceSystemServiceGetNoticeScreenSkipFlag" (out)
+  (if (= out 0) #x80A10003 (progn (mem-write 8 out 1) 0)))
 
 ;; (device *request size blocking): a notification the system shows over the program, here said on
 ;; the log. The request's message is a C string at offset #x2D of the request (of #xC30 bytes) and the
@@ -251,6 +255,35 @@
   (mem-write 8 (+ out 8) 0) (mem-write 8 (+ out 9) 1) (mem-write 8 (+ out 10) 1)
   (mem-write 8 (+ out 11) 13) (mem-write 8 (+ out 12) 13)
   0)
+
+;; The PS5's device classes (KytyPS5's libPad.cpp [KYTYPS5]): the extended information (20 bytes) all
+;; zero, a standard pad; the class data (24 bytes) of a pad's data: class 0 (standard), valid when it
+;; is connected (76); a payload of its own (its length at 107, the bytes at 108) is class -1 with
+;; up to 12 of them (length at 8, bytes at 12)
+(defhle "libScePad" "scePadDeviceClassGetExtendedInformation" (handle info)
+  (if (= info 0)
+      #x80920001
+      (progn (dotimes (i 5) (mem-write 32 (+ info (* 4 i)) 0 :le)) 0)))
+(defhle "libScePad" "scePadDeviceClassParseData" (handle data cd)
+  (if (or (= data 0) (= cd 0))
+      #x80920001
+      (let ((n (min 12 (mem-read 8 (+ data 107)))))
+        (dotimes (i 3) (mem-write 64 (+ cd (* 8 i)) 0 :le))
+        (mem-write 8 (+ cd 4) (mem-read 8 (+ data 76)))
+        (when (> n 0)
+          (mem-write 32 cd #xFFFFFFFF :le) (mem-write 8 (+ cd 8) n)
+          (dotimes (i n) (mem-write 8 (+ cd 12 i) (mem-read 8 (+ data 108 i)))))
+        0)))
+
+;; the mouse (libSceMouse, KytyPS5's): one, never moved; a read gives no samples
+(defhle "libSceMouse" "sceMouseInit" () 0)
+(defhle "libSceMouse" "sceMouseOpen" (user type index param)
+  (if (or (/= (wrap 32 type) 0) (> (wrap 32 index) 1)) #x80DF0001 1))
+(defhle "libSceMouse" "sceMouseClose" (handle) (if (= (wrap 32 handle) 0) #x80DF0003 0))
+(defhle "libSceMouse" "sceMouseRead" (handle data num)
+  (cond ((or (= (wrap 32 handle) 0) (>= (wrap 32 handle) #x80000000)) #x80DF0003)
+        ((or (= data 0) (= (wrap 32 num) 0) (>= (wrap 32 num) #x80000000)) #x80DF0001)
+        (t 0)))
 
 ;; the motion controller (libSceMove): none attached
 (defhle "libSceMove" "sceMoveInit" () 0)

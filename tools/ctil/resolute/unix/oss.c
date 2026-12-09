@@ -382,6 +382,18 @@ int oss_delay(struct oss_out *o)
 	return o->fd >= 0 && ioctl(o->fd, SNDCTL_DSP_GETODELAY, &v) == 0 ? v : -1;
 }
 
+/* written: the device's descriptor, POLLOUT (room for a fragment: what write(2) blocks on); mapped: none, the wait
+   is a timer (oss_wait's nanosleep, GETOPTR after it) */
+int oss_wait_fds(struct oss_out *o, struct pollfd *p, int max)
+{
+	if (o->fd < 0 || o->mapped || o->stalled || max <= 0)
+		return 0;
+	p[0].fd = o->fd;
+	p[0].events = POLLOUT;
+	p[0].revents = 0;
+	return 1;
+}
+
 int oss_driver_underruns(struct oss_out *o)
 {
 #ifdef SNDCTL_DSP_GETERROR
@@ -438,6 +450,7 @@ uint64_t oss_wait(struct oss_out *o, uint64_t want, uint64_t committed, unsigned
 }
 int oss_write(struct oss_out *o, const void *p, size_t n) { (void)o, (void)p, (void)n; return -1; }
 int oss_delay(struct oss_out *o) { (void)o; return -1; }
+int oss_wait_fds(struct oss_out *o, struct pollfd *p, int max) { (void)o, (void)p, (void)max; return 0; }
 int oss_driver_underruns(struct oss_out *o) { (void)o; return -1; }
 void oss_describe(const struct oss_out *o, char *s, size_t n) { (void)o; snprintf(s, n, "no OSS"); }
 void oss_close(struct oss_out *o) { (void)o; }

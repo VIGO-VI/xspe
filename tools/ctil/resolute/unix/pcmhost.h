@@ -28,7 +28,13 @@
  *
  *   open(o, dev, fmt, rate, period, periods)    the device, configured; the ring granted
  *   set_rate(o, rate)                           the ring at another rate (KIT_AUDIO_MIX=os)
- *   start(o), taken(o, committed), wait(o, want, committed, timeout_ms)
+ *   start(o)
+ *   taken(o, committed)                         the position poll: the bytes given back, now (no wait)
+ *   wait(o, want, committed, timeout_ms)        blocks until WANT bytes are given back (docs/audio.md, "Which
+ *                                               calls block")
+ *   wait_fds(o, pollfd, max)                    the descriptors that wait blocks on (ALSA's poll descriptors, OSS's
+ *                                               when written), for one multiplexed wait of the frame loop; 0: a
+ *                                               timer (PulseAudio, PipeWire, OSS mapped)
  *   write(o, p, n)                              N bytes given, blocking (the device paces): one copy, for the
  *                                               machines not on the audio state and where no period is begun
  *   delay(o)                                    the bytes the device and its server still hold, -1

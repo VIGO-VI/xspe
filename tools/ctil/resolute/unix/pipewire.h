@@ -9,6 +9,7 @@
 #define XSPE_PIPEWIRE_H
 
 #include <stdatomic.h>
+#include <poll.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -46,6 +47,10 @@ uint64_t pwo_taken(struct pwo_out *o, uint64_t committed);
 uint64_t pwo_wait(struct pwo_out *o, uint64_t want, uint64_t committed, unsigned timeout_ms);
 int pwo_write(struct pwo_out *o, const void *p, size_t n);
 int pwo_delay(struct pwo_out *o);
+/* the descriptors HOST-AUDIO-WAIT's wait blocks on, at most MAX, with their poll events: a frame loop may wait on
+ * them with its other events (one kevent or poll, its own deadline), then ask taken() -> how many; 0: the wait is
+ * a timer (the frames still to go at the rate) */
+int pwo_wait_fds(struct pwo_out *o, struct pollfd *p, int max);
 int pwo_driver_underruns(struct pwo_out *o);
 void pwo_describe(const struct pwo_out *o, char *s, size_t n);
 void pwo_close(struct pwo_out *o);

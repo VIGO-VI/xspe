@@ -7,6 +7,7 @@
 #ifndef XSPE_OSS_H
 #define XSPE_OSS_H
 
+#include <poll.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -76,6 +77,10 @@ int oss_write(struct oss_out *o, const void *p, size_t n);
 int oss_delay(struct oss_out *o);
 
 /* the driver's play underruns (GETERROR), -1 when it does not say */
+/* the descriptors HOST-AUDIO-WAIT's wait blocks on, at most MAX, with their poll events: a frame loop may wait on
+ * them with its other events (one kevent or poll, its own deadline), then ask taken() -> how many; 0: the wait is
+ * a timer (the frames still to go at the rate) */
+int oss_wait_fds(struct oss_out *o, struct pollfd *p, int max);
 int oss_driver_underruns(struct oss_out *o);
 
 /* a line that says what was granted, into S */

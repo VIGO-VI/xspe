@@ -161,6 +161,38 @@ static int play(const char *dev, unsigned ms, unsigned period_frames, unsigned p
 			       (dev_n ? 1000.0 * dev_sum / dev_n / o.rate : 0));
 	}
 	{
+		/* the wait's descriptors: one multiplexed wait of a frame loop; with the device playing, ready within a
+		   ring's time */
+		struct pollfd pfd[8];
+		int nfd = PCM(wait_fds)(&o, pfd, 8);
+		if (nfd > 0) {
+			int r;
+			unsigned k;
+			/* the ring filled first (begin until no room), so the descriptors wait for the device */
+			for (k = 0; k <= o.frags; k++) {
+				struct pcm_put f;
+				unsigned i;
+				if (!(f.cur = PCM(begin)(&o, period)))
+					break;
+				f.fmt = o.fmt;
+				for (i = 0; i < period / o.bpf; i++)
+					pcm_put_store(&f, i, 0, 0);
+				PCM(commit)(&o, period);
+				committed += period;
+			}
+			nfd = PCM(wait_fds)(&o, pfd, 8);
+			r = poll(pfd, (nfds_t)nfd, (int)(1000u * (o.bytes / o.bpf) / o.rate) * 2 + 10);
+			printf("wait: %d descriptors, the ring full after %u more periods, %s\n", nfd, k,
+			       r > 0 ? "ready while it plays" : "NOT ready");
+			if (r <= 0) {
+				printf("FAIL: the wait's descriptors were not ready while the device played\n");
+				fails++;
+			}
+		} else {
+			printf("wait: a timer (no descriptor)\n");
+		}
+	}
+	{
 		/* an underrun on purpose: nothing given for twice the ring and the host's buffer */
 		int before = PCM(driver_underruns)(&o), d = PCM(delay)(&o);
 		double pause = 2.0 * ((double)(o.bytes / o.bpf) + (d > 0 ? d / (int)o.bpf : 0)) / o.rate + 0.1;

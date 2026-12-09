@@ -8,6 +8,7 @@
 #ifndef XSPE_ALSA_H
 #define XSPE_ALSA_H
 
+#include <poll.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -49,6 +50,10 @@ uint64_t alsa_taken(struct alsa_out *o, uint64_t committed);
 uint64_t alsa_wait(struct alsa_out *o, uint64_t want, uint64_t committed, unsigned timeout_ms);
 int alsa_write(struct alsa_out *o, const void *p, size_t n);
 int alsa_delay(struct alsa_out *o);
+/* the descriptors HOST-AUDIO-WAIT's wait blocks on, at most MAX, with their poll events: a frame loop may wait on
+ * them with its other events (one kevent or poll, its own deadline), then ask taken() -> how many; 0: the wait is
+ * a timer (the frames still to go at the rate) */
+int alsa_wait_fds(struct alsa_out *o, struct pollfd *p, int max);
 int alsa_driver_underruns(struct alsa_out *o);
 void alsa_describe(const struct alsa_out *o, char *s, size_t n);
 void alsa_close(struct alsa_out *o);

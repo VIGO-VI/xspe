@@ -384,6 +384,14 @@ int pwo_delay(struct pwo_out *o)
 	return frames < 0 ? 0 : (int)frames * (int)o->bpf;
 }
 
+/* none: a buffer comes back free on the graph's real-time thread, which signals nothing (a descriptor written there
+   would be a system call on it); the wait is a timer, the frames still to go at the rate */
+int pwo_wait_fds(struct pwo_out *o, struct pollfd *p, int max)
+{
+	(void)o, (void)p, (void)max;
+	return 0;
+}
+
 int pwo_driver_underruns(struct pwo_out *o)
 {
 	return (int)atomic_load(&o->underruns);

@@ -366,6 +366,14 @@ int pulse_delay(struct pulse_out *o)
 	return neg ? 0 : (int)(us * o->rate / 1000000u) * (int)o->bpf;
 }
 
+/* none: the threaded main loop's descriptors are its own thread's (libpulse gives the caller no descriptor that
+   becomes ready when the stream can take a request); the wait is a timer, a minimum request's time */
+int pulse_wait_fds(struct pulse_out *o, struct pollfd *p, int max)
+{
+	(void)o, (void)p, (void)max;
+	return 0;
+}
+
 int pulse_driver_underruns(struct pulse_out *o)
 {
 	return (int)o->underruns;

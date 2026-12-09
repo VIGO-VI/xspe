@@ -8,6 +8,7 @@
 #ifndef XSPE_PULSE_H
 #define XSPE_PULSE_H
 
+#include <poll.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -43,6 +44,10 @@ uint64_t pulse_taken(struct pulse_out *o, uint64_t committed);
 uint64_t pulse_wait(struct pulse_out *o, uint64_t want, uint64_t committed, unsigned timeout_ms);
 int pulse_write(struct pulse_out *o, const void *p, size_t n);
 int pulse_delay(struct pulse_out *o);
+/* the descriptors HOST-AUDIO-WAIT's wait blocks on, at most MAX, with their poll events: a frame loop may wait on
+ * them with its other events (one kevent or poll, its own deadline), then ask taken() -> how many; 0: the wait is
+ * a timer (the frames still to go at the rate) */
+int pulse_wait_fds(struct pulse_out *o, struct pollfd *p, int max);
 int pulse_driver_underruns(struct pulse_out *o);
 void pulse_describe(const struct pulse_out *o, char *s, size_t n);
 void pulse_close(struct pulse_out *o);

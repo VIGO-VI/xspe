@@ -459,6 +459,22 @@ listed apart.
 | SDL 3 | never called (SDL does not pace) | none | a store into guest memory | `SDL_PutAudioStreamDataNoCopy` (the stream's lock) | SDL's device thread: its one pass into the device's buffer |
 | Sound Blaster, GUS (DOS) | polls the 8237's DMA count (with `X_IRQ`, the card's IRQ as the period's end, IF set) | none | a store into the DMA buffer | none | none: the card's DMA |
 
+The position poll and the wait are separate calls of each device host
+(`pcmhost.h`): `taken` gives the frames given back now, with no wait;
+`wait` blocks until enough are; `wait_fds` gives the descriptors that
+`wait` blocks on, with their poll events, so a frame loop can put them in
+one multiplexed wait (a kevent or a poll with its own deadline) with its
+other events, then ask `taken`:
+
+| Host | `wait_fds` |
+|---|---|
+| ALSA | `snd_pcm_poll_descriptors` (what `snd_pcm_wait` polls; on a plugin PCM, `snd_pcm_poll_descriptors_revents` tells the real event). `audio_alsa_play_*` poll them with the ring full: ready while the device plays |
+| OSS, written | the device's descriptor, `POLLOUT` (room for a fragment) |
+| OSS, mapped | none: a timer (the frames still to go at the rate; `GETOPTR` after it) |
+| PulseAudio | none: the threaded main loop's descriptors belong to its thread, and libpulse gives no descriptor that is ready when the stream can take a request; a timer |
+| PipeWire | none: a buffer comes back free on the graph's real-time thread, which signals nothing (a write to a descriptor there would be a system call on it); a timer |
+| ASIO | no descriptor: a forced driver thread, its `bufferSwitch` sets a Windows event (a HANDLE for `WaitForMultipleObjects`) |
+
 A host that keeps the ring and finds no buffer at begin after the wait
 (it should not: the mixer's free count is the host's own room: ALSA's
 avail, PulseAudio's writable size, PipeWire's buffers less two) stores

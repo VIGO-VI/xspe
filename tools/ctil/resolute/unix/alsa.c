@@ -343,6 +343,17 @@ int alsa_delay(struct alsa_out *o)
 	return (int)(d < 0 ? 0 : d) * (int)o->bpf;
 }
 
+/* ALSA's own: snd_pcm_poll_descriptors (what snd_pcm_wait polls); after a poll, snd_pcm_poll_descriptors_revents
+   tells a plugin's real event, and taken() the room */
+int alsa_wait_fds(struct alsa_out *o, struct pollfd *p, int max)
+{
+	int n;
+	if (!o->pcm || o->stalled || max <= 0)
+		return 0;
+	n = snd_pcm_poll_descriptors(PCM_OF(o), p, (unsigned)max);
+	return n < 0 ? 0 : n;
+}
+
 int alsa_driver_underruns(struct alsa_out *o)
 {
 	return (int)o->underruns;

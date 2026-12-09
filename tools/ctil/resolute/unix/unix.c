@@ -1598,7 +1598,9 @@ static int aout_read;
 #ifdef CTIL_AUDIO_DEVICE
 static int aout_pcm;            /* the ring is the device host's (played where it is, or written) */
 static uint64_t aout_committed; /* frames the mixer gave the device */
+#ifndef PCM_STORE
 static uint32_t aout_pcm_ea;    /* the ring's guest address */
+#endif
 #endif
 #ifdef PCM_STORE
 struct pcm_put CTIL_N(pcm_put);  /* the period begun: HOST-AUDIO-STORE's place (unix.h) */

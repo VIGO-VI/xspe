@@ -208,7 +208,7 @@ stream is cut: start codes, sync words with the length their header gives, JPEG'
 | jpeg.lisp | the markers (which stand alone, which begin a segment), SOFn, SOS, DQT, DHT, DRI, JFIF's APP0 | [T81] B.1.1.3-B.1.1.5, B.2.2-B.2.4, Table B.1; [JFIF] |
 | mpa.lisp | MPEG audio's frame header, its bitrate and rate tables, the frame's length and samples, layer III's side information (MPEG-1, MPEG-2 LSF, MPEG 2.5) | [MPA1] 2.4.1.3, 2.4.1.7, 2.4.2.3, 2.4.3.1; [MPA2] |
 | aac.lisp | the ADTS fixed and variable headers, the sampling frequency table, AudioSpecificConfig with GASpecificConfig | [AAC2] 6.2; [AAC4] 1.6.2.1, 1.6.3.4, 1.A.2.2, 4.4.1 |
-| atrac.lisp | ATRAC9's configuration word and its tables; ATRAC3's WAVE extradata and sound unit start; ATRAC3plus's channel units | [FFMPEG] (no public specification) |
+| atrac.lisp | ATRAC9's configuration word and its tables; ATRAC3's WAVE extradata and sound unit start; ATRAC3plus's channel units; OpenMG's EA3 header (.oma, .aa3: codec, rate, channels, frame size) | [FFMPEG] (no public specification) |
 
 What is left for the derived decoders: H.264's slice header and macroblock layer (CAVLC, CABAC), JPEG's entropy
 coded segments, MP3's main data, AAC's raw data block, ATRAC's spectral units.
@@ -257,7 +257,8 @@ FFmpeg 9.0.2 (libavcodec 63.1.102), as cmake/ffmpeg.cmake builds it: `--enable-s
 | JPEG baseline 4:2:0, 320x240 | 162.7 µs | 166.7, 974.6 µs | 1.0 µs (skip) 0.2% | 58.2% | 35.2% | — | — | 6.4% | - |
 | MP3 layer III, 48 kHz stereo | 28.1 µs | 28.9, 37.2 µs | 0.5% | 22.0% | 74.5% (window 51%, IMDCT, DCT32) | — | — | 3.0% | - |
 | AAC LC, 48 kHz stereo | 7.5 µs | 7.7, 11.4 µs | 0.7% | 42.8% | 25.1% | — | — | 31.5% | - |
-| ATRAC3, ATRAC3plus, ATRAC9 | no stream in the repository | | | | | | | | - |
+| ATRAC3, ATRAC3plus | FATE's samples (`-DXSPE_MEDIA_SAMPLES=ON`, media_atrac); not benchmarked yet | | | | | | | | - |
+| ATRAC9 | no stream: FATE has none either | | | | | | | | - |
 
 H.264's top functions: `decode_cabac_residual_nondc_internal` 24%, `ff_h264_decode_mb_cabac` 12%; JPEG's:
 `mjpeg_decode_scan` 62% (its Huffman decoding inlined), `ff_simple_idct8_put_avx` 30%; MP3's:
@@ -379,6 +380,12 @@ no HLE calls yet.
 - `media_target`, `media_target_unsafe`: pictures into the guest's target without and with
   `CTIL_MEDIA_UNSAFE_DECODE`, bit-exact against libavcodec, the copies counted, the risk shown
   ([Decoding into guest memory](#decoding-into-guest-memory)).
+- `media_atrac` (with `-DXSPE_MEDIA_SAMPLES=ON`): FFmpeg's FATE samples, fetched at configure time into the
+  package cache and never committed (cmake/mediasamples.cmake, pinned in cpmfile.json by SHA-512): ATRAC3 in a
+  WAVE file (mc_sich_at3_132_small.wav: the derived WAVE extradata against the block align, 130 frames each
+  starting with a sound unit) and ATRAC3plus in an OpenMG file (at3p_sample1.oma: the derived EA3 header, 451
+  frames of 1488 bytes each starting with a channel unit), both decoded within 1 of FATE's PCM, FATE's own
+  "oneoff" comparison (266240 and 1847296 samples). FATE has no ATRAC9 sample.
 - `media_none`: every open unbuilt, a handle never made refused; linked without FFmpeg.
 - `media_fmt`: the derived parsers against libavcodec ([Format descriptions](#format-descriptions)).
 - `isel_hostisa_media`: the command table priced.

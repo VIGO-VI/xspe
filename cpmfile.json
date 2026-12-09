@@ -265,5 +265,29 @@
         "package": "opus-testvectors",
         "url": "https://www.ietf.org/proceedings/98/slides/materials-98-codec-opus-newvectors-00.tar.gz",
         "version": "ietf98-newvectors-00"
+    },
+    "fate-atrac3-wav": {
+        "hash": "a42eab8bbac446972b10d7a92c8cc46ebce47197447db2e1beae603a2ad31f17d665ca0909028a485b397bbe62978edb47d7de424ad3855217c420c24d83faff",
+        "package": "fate-atrac3-wav",
+        "url": "https://fate-suite.ffmpeg.org/atrac3/mc_sich_at3_132_small.wav",
+        "version": "fate-suite"
+    },
+    "fate-atrac3-pcm": {
+        "hash": "b15f21dd91d2a3411f4977a8846d2fb5e75de7f2b02fc22c7e781c4191260fae2dfdf7fc524153032bea6f99093a2acb6b59176e2ce326f30deb30cffe3684ab",
+        "package": "fate-atrac3-pcm",
+        "url": "https://fate-suite.ffmpeg.org/atrac3/mc_sich_at3_132_small.pcm",
+        "version": "fate-suite"
+    },
+    "fate-atrac3p-oma": {
+        "hash": "77f5bb2923be62779b6e373602cc1f7b617e762d4a77f01d15e98e75d9eda0385ce03c46ad274e7a4c6a97d04e9fc35e534cb60a964ee41d1e85c5914dd80e1b",
+        "package": "fate-atrac3p-oma",
+        "url": "https://fate-suite.ffmpeg.org/atrac3p/at3p_sample1.oma",
+        "version": "fate-suite"
+    },
+    "fate-atrac3p-pcm": {
+        "hash": "93e1a41f37515e34282731fe423406db889f68edf2aa356035cfeb7b0cdebea033f7204ccac230d29639ab957d56db9c99f92d1c87e968a60a812d32f346191b",
+        "package": "fate-atrac3p-pcm",
+        "url": "https://fate-suite.ffmpeg.org/atrac3p/at3p_sample1.pcm",
+        "version": "fate-suite"
     }
 }

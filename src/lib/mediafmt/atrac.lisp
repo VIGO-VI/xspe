@@ -74,3 +74,36 @@
     (:when (/= ch-unit-id 3) (:set units (+ units 1)))
     ;; the unit's body: the derived decoder's; the description stops at the first unit
     (:set unit-type 3)))
+
+;; OpenMG audio (.oma, .aa3), the container of ATRAC3 and ATRAC3plus files ([FFMPEG] libavformat/omadec.c
+;; oma_read_header, oma.c ff_oma_srate_tab, oma.h EA3_HEADER_SIZE): an optional ID3v2 tag ("ea3"), then the
+;; 96-byte EA3 header, then frames of the size its codec parameters give, back to back. Sample rates in 100 Hz
+(defmediatable oma-rate
+  :spec "[FFMPEG] libavformat/oma.c ff_oma_srate_tab"
+  :dims (8)
+  :values (320 441 480 882 960 0 0 0))
+
+;; ATRAC3plus channel ids 1 to 7 -> channels (mono, stereo, 3.0, 4.0, 5.1, 6.1, 7.1)
+(defmediatable oma-channels
+  :spec "[FFMPEG] libavformat/omadec.c oma_chid_to_native_layout"
+  :dims (8)
+  :values (0 1 2 3 4 6 7 8))
+
+(defmediasyntax oma-ea3 (:spec "[FFMPEG] libavformat/omadec.c oma_read_header" :root t :layer :bytes)
+  (magic (u 24) :equal #x454133 :doc "\"EA3\"")
+  (version (u 8))
+  (zero (u 8) :equal 0)
+  (header-bytes (u 8) :equal 96)
+  (encryption-id (u 16) :doc "#xFFFF or #xFF80: not encrypted (others: OpenMG's, not described)")
+  (:repeat (i 6 :max 6)
+    (reserved (u 32) :local t))
+  (codec-id (u 8) :doc "0 ATRAC3, 1 ATRAC3plus, 2 AAC, 3 MP3, 4 LPCM")
+  (codec-params (u 24))
+  (:let rate (* (:table oma-rate (logand (ash codec-params -13) 7)) 100) :keep t)
+  ;; ATRAC3: a frame (both channels) 8 bytes a unit, joint stereo flagged
+  (:let atrac3-frame-bytes (* (logand codec-params #x3FF) 8) :keep t)
+  (:let atrac3-joint (logand (ash codec-params -17) 1) :keep t)
+  ;; ATRAC3plus: the channel id, a frame one 8-byte unit more
+  (:let channel-id (logand (ash codec-params -10) 7) :keep t)
+  (:let atrac3p-channels (:table oma-channels channel-id) :keep t)
+  (:let atrac3p-frame-bytes (+ (* (logand codec-params #x3FF) 8) 8) :keep t))

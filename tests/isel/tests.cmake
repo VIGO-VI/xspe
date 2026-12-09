@@ -624,6 +624,11 @@ set_tests_properties(isel_workers PROPERTIES ENVIRONMENT CTIL_WORKERS=4)
 xspe_eval_test(isel_proofworkers ${XSPE_CORE} ${XSPE_SPU} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
     ${XSPE_ISEL_SPUX86} ${CMAKE_CURRENT_LIST_DIR}/proofworkers.lisp)
 set_tests_properties(isel_proofworkers PROPERTIES ENVIRONMENT CTIL_WORKERS=4 PROCESSORS 4)
+# SPIR-V -> gen 9 EU (XSPE_GPU=i915): SPIR-V's integer operations covered by the EU's forms, proved by SAT
+if(DEFINED XSPE_ISEL_SPVI915)
+    xspe_eval_test(isel_spvi915 ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_I915_CFL} ${PROJECT_SOURCE_DIR}/src/isa/i915/eusem.lisp
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_I915} ${XSPE_ISEL_SPVI915} ${CMAKE_CURRENT_LIST_DIR}/spvi915.lisp)
+endif()
 # SPIR-V <-> CUDA/PTX: SAT-matched instruction selection and PTX/SPIR-V module translation
 xspe_eval_test(isel_spvcuda ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_CUDA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
     ${XSPE_ISEL_CUDA} ${XSPE_ISEL_SPVCUDA} ${CMAKE_CURRENT_LIST_DIR}/spvcuda.lisp)

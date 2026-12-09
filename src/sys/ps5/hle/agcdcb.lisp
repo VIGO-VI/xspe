@@ -201,8 +201,8 @@
 
 ;;; ---- the GPU and the CPU in step ----------------------------------------------------------------
 
-;; Bound by NID with KytyPS5's names (src/libs/libAgcDriver.cpp's table [KYTYPS5]); the packets are
-;; agc.cpp's. The wait's tags in SQ_THREAD_TRACE_USERDATA_2: #xC8010000 (32 bits) or #xC8020000 (64)
+;; KytyPS5's names with the sce prefix give the NIDs a game imports (src/libs/libAgcDriver.cpp's table
+;; [KYTYPS5]; AgcGetDataPacketPayloadAddress's does not: bound by NID); the packets are agc.cpp's. The wait's tags in SQ_THREAD_TRACE_USERDATA_2: #xC8010000 (32 bits) or #xC8020000 (64)
 ;; with the address's bits 47:32 before it, #xC8000000 after (*unverified*, as the rest of the file).
 (defconstant +tag-wait-32+ #xC8010000)
 (defconstant +tag-wait-64+ #xC8020000)
@@ -210,7 +210,7 @@
 (defconstant +agc-error-invalid-packet+ #x8A6C000C)  ; AGC_ERROR_INVALID_PACKET (agc.cpp)
 
 ;; AgcCbNop (buffer, dwords): a NOP of that many dwords
-(defhle "libSceAgc" "#LtTouSCZjHM" (buf n)
+(defhle "libSceAgc" "sceAgcCbNop" (buf n)
   (if (or (= n 0) (> n #x4001))
       0
       (let ((p (agc-alloc buf n)))
@@ -221,7 +221,7 @@
 ;; write confirm): WRITE_DATA: control dst bit 0 at 30 and bits 4:1 at 11:8 (DST_SEL), increment at 16
 ;; (WR_ONE_ADDR), the confirm at 20 (none to a register, dst 0), the policy at 26:25; the address with
 ;; bits 1:0 clear; the data
-(defhle "libSceAgc" "#i1jyy49AjXU" (buf dst policy addr data n)
+(defhle "libSceAgc" "sceAgcDcbWriteData" (buf dst policy addr data n)
   (if (or (= buf 0) (= data 0) (> (+ n 2) #x3FFF))
       0
       (let ((p (agc-alloc buf (+ n 4))) (inc (logand (stack-arg 0) 1)) (confirm (logand (stack-arg 1) 1)))
@@ -237,7 +237,7 @@
 ;; cycles): the begin tag (4 dwords), WAIT_REG_MEM (size 0: 7 dwords) or WAIT_REG_MEM_64 (size 1: 9),
 ;; the end tag (3). Control: function 2:0, MEM_SPACE 4, the op's bits at 9:8 and 7:6 (32: op 1:0 and
 ;; 3:2; 64: op 0 and 2:1), the policy at 26:25; the poll cycles / 16 (at most #xFFFF)
-(defhle "libSceAgc" "#VmW0Tdpy420" (buf size f op policy addr)
+(defhle "libSceAgc" "sceAgcDcbWaitRegMem" (buf size f op policy addr)
   (if (> size 1)
       0
       (let* ((w32 (= size 0)) (wd (if w32 7 9)) (p (agc-alloc buf (+ 4 wd 3)))
@@ -271,13 +271,13 @@
   0)
 
 ;; AgcWriteDataPatchSetAddressOrOffset (WRITE_DATA packet, address or offset)
-(defhle "libSceAgc" "#fPSCdQxgpSw" (cmd addr)
+(defhle "libSceAgc" "sceAgcWriteDataPatchSetAddressOrOffset" (cmd addr)
   (if (= (ldb (byte 8 8) (mem-read 32 cmd :le)) #x37)
       (progn (mem-write 32 (+ cmd 8) (ldb (byte 32 0) addr) :le) (mem-write 32 (+ cmd 12) (ldb (byte 32 32) addr) :le) 0)
       +agc-error-invalid-packet+))
 
 ;; AgcWaitRegMemPatchAddress (the wait's packets, address): the begin tag's address and the wait's
-(defhle "libSceAgc" "#3KDcnM3lrcU" (cmd addr)
+(defhle "libSceAgc" "sceAgcWaitRegMemPatchAddress" (cmd addr)
   (let* ((h (mem-read 32 cmd :le)) (tag (logand (mem-read 32 (+ cmd 8) :le) #xFFFF0000))
          (w (+ cmd 16)) (wh (mem-read 32 w :le)) (op (ldb (byte 8 8) wh)) (len (+ 2 (ldb (byte 14 16) wh))))
     (if (and (= (ldb (byte 8 8) h) #x79) (= (+ 2 (ldb (byte 14 16) h)) 4) (= (mem-read 32 (+ cmd 4) :le) +userdata-2+)
@@ -293,7 +293,7 @@
 
 ;; AgcQueueEndOfPipeActionPatchAddress (RELEASE_MEM packet, label): its address, unless the interrupt
 ;; field (dword 2, 26:24) is 4 (an interrupt only)
-(defhle "libSceAgc" "#0fWWK5uG9rQ" (cmd addr)
+(defhle "libSceAgc" "sceAgcQueueEndOfPipeActionPatchAddress" (cmd addr)
   (if (/= (ldb (byte 8 8) (mem-read 32 cmd :le)) #x49)
       +agc-error-invalid-packet+
       (progn
@@ -329,7 +329,7 @@
 
 ;; AgcDriverSubmitAcb (queue, struct {u32 *addr; u32 dwords; u8 flags} *): an asynchronous compute
 ;; buffer, run at once as a submission is
-(defhle "libSceAgcDriver" "#gSRnr79F8tQ" (queue packet)
+(defhle "libSceAgcDriver" "sceAgcDriverSubmitAcb" (queue packet)
   (unless (= packet 0)
     (gpu-submit (mem-read 64 packet :le) (mem-read 32 (+ packet 8) :le))
     (agc-take-irqs))
@@ -337,7 +337,7 @@
 
 ;; AgcDriverGetEqContextId (const struct kevent *): the event's data (at 16) >> 16, the interrupt's
 ;; context
-(defhle "libSceAgcDriver" "#Zw7uUVPulbw" (ev) (ldb (byte 32 16) (mem-read 64 (+ ev 16) :le)))
+(defhle "libSceAgcDriver" "sceAgcDriverGetEqContextId" (ev) (ldb (byte 32 16) (mem-read 64 (+ ev 16) :le)))
 
 ;; (queue, id, udata): the graphics event ID (filter -14), its data the id
 (defhle "libSceAgcDriver" "sceAgcDriverAddEqEvent" (eq id udata)
@@ -374,7 +374,7 @@
 
 ;;; ---- primitive state ----------------------------------------------------------------------------
 
-;; KytyPS5's AgcCreatePrimState, NID D9sr1xGUriE [KYTYPS5] (its name's own NID not checked):
+;; KytyPS5's AgcCreatePrimState [KYTYPS5] (sceAgcCreatePrimState's NID is the D9sr1xGUriE games import):
 ;; (ShaderRegister cx[2], ShaderRegister uc[3], const Shader *hs, const Shader *gs, primitive type) -> 0.
 ;; A Shader's specials at #x28 (agc.lisp): ge_cntl at 0, vgt_shader_stages_en at 8,
 ;; vgt_gs_out_prim_type at #x20, ge_user_vgpr_en at #x28, each {offset, value}. cx: the GS's
@@ -388,7 +388,7 @@
   (mem-write 32 (+ dst 4) (mem-read 32 (+ src 4) :le) :le)
   nil)
 
-(defhle "libSceAgc" "#D9sr1xGUriE" (cx uc hs gs prim)
+(defhle "libSceAgc" "sceAgcCreatePrimState" (cx uc hs gs prim)
   (unless (= gs 0)
     (let ((gsp (mem-read 64 (+ gs #x28) :le)) (hsp (if (= hs 0) 0 (mem-read 64 (+ hs #x28) :le))))
       (unless (= cx 0)

@@ -20,7 +20,19 @@
   :clock :monotonic
   :resources ((conn :queue) (window :surface) (pic :slots 2))
   :sources ((server :kind :round-trip :fd t)
-            (vblank :kind :periodic :fd t :latch 9700000)))
+            ;; :latch Xvfb's fake CRTC's (measured, above); :latch-real a display's: the driver's vblank evasion,
+            ;; declared, not measured (the user's display is off limits): i915's intel_pipe_update_start evades
+            ;; the last 100 us before the vblank (VBLANK_EVASION_TIME_US, drivers/gpu/drm/i915/display/
+            ;; intel_vblank.c, Linux 6.x), the X server's Present then queues the flip for that MSC; 500 us
+            ;; with the server's own delay
+            (vblank :kind :periodic :fd t :latch 9700000 :latch-real 500000 :latch-real-verified nil))
+  ;; a picture in memory (XSPE_GPU=sw and the other screen-resolute hosts) is shown through this window;
+  ;; :scanout is Present's, the schedule aimed at the vblank. winx11.c (branch x11) shows by CopyArea and a
+  ;; GetInputFocus round trip until it has Present: the kit's frame uses that (:kit-scanout), a picture copied
+  ;; at once with no vblank to aim at
+  :shows-picture t
+  :scanout (:source vblank :complete wait-complete :poll poll-events :issue present-pixmap)
+  :kit-scanout (:issue copy-area :poll poll-events))
 
 (defhostcmd x11-xcb present-pixmap
   :kind :issue :operands ((pic :slot) (target-msc :u64)) :reads (pic) :writes (conn window)
@@ -36,5 +48,7 @@
   :cost (:cpu 480 :p99 500))                  ; xcb_poll_for_special_event + xcb_poll_for_event, none there
 
 (defhostcmd x11-xcb copy-area
-  :kind :issue :reads (pic) :writes (conn window) :gives reply :holds (pic :until reply)
+  :kind :sync :on :round-trip :reads (pic) :writes (conn window) :gives reply :holds (pic :until reply)
+  :cost (:cpu 95000 :p99 240000)               ; win_pic_show, CopyArea + GetInputFocus's reply: KIT_FRAME_STATS'
+                                               ; blocked time, NES 256 x 240 on Xvfb, fbsd-srv 2026-12-09
   :splits ((copy-area-issue pic) (get-input-focus :gives reply) (wait-reply reply)))   ; the window branch's show today

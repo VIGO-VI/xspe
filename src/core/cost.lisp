@@ -305,6 +305,52 @@
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (register-command-cost ',model ,command ,group ',gpu ',cpu)))
 
+;;; ---- host API calls as commands that wait: the shared vocabulary (docs/hostisa.md) --------------------
+;;;
+;;; A host API's call, wherever the API is described (an ISA of src/isa: vk's generated vkQueuePresentKHR, mtl's,
+;;; i915's DRM ioctls; or a host-only one of src/hostisa: XCB, kevent, ALSA), says how it blocks in one vocabulary,
+;;; read by the frame's solver (src/isel/hostisa.lisp):
+;;;   :kind      :issue (returns at once, may give an event), :wait (blocks until one), :poll (asks, never
+;;;              blocks), :sync (an issue and its wait in one call that cannot be split), :work (the kit's own CPU)
+;;;   :on        what a :wait or :sync blocks on: :vblank :fence :period :round-trip :kernel :queue :display
+;;;   :operands :reads :writes   its operands (names and kinds), the resources whose state it reads and writes
+;;;   :gives :takes              the event an issue gives, the event a wait or poll takes
+;;;   :holds                     (resource :until event): lent to the device until the event
+;;;   :fd                        its event's wait is a file descriptor (joins the deadline wait)
+;;;   :splits                    its finer calls, in order, a coarse call's meaning
+;;;   :on-mode                   per mode of a resource ((:fifo :may-wait :queue) ...)
+;;;   :cost (:cpu NS :p99 NS :per ((COUNT NS-A-THOUSAND) ...))   a host-only call's measured CPU
+;;;   :price (MODEL GROUP)       a call whose CPU is a cost model's measured fit (DEFVKCOST): COST-COMMAND-PRICE
+;;;   :p99 NS                    a :price's 99th percentile, or an event's (:after's)
+;;;   :after NS                  an event's arrival after its source's moment (a completion after its vblank)
+;;;   :late NS                   a deadline wait's lateness
+;;; DEFAPICALL API COMMAND PROPS: API a keyword (:vk, :x11-xcb, :unix), COMMAND a string (the API's own name: the
+;;; registry's "vkQueuePresentKHR", or the host table's "present-pixmap").
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *api-call-fields*
+    '(:kind :on :operands :reads :writes :gives :takes :holds :fd :splits :on-mode :cost :price :p99 :after :late :doc))
+  (defvar *api-calls* nil "(((api . command) . props) ...), the last first")
+
+  (defun register-api-call (api command props)
+    (loop for (k v) on props by #'cddr
+          do (unless (member k *api-call-fields*)
+               (error "~A's call ~A: ~S is not a field of a call's waits (*API-CALL-FIELDS*)" api command k))
+             (when (and (eq k :kind) (not (member v '(:issue :wait :poll :sync :work))))
+               (error "~A's call ~A: :kind ~S" api command v)))
+    (setq *api-calls* (cons (cons (cons api command) props)
+                            (remove-if (lambda (c) (and (eq (caar c) api) (string= (cdar c) command))) *api-calls*)))
+    command)
+
+  (defun api-call-props (api command)
+    "the waits' fields of API's COMMAND (a string), or nil when it has none"
+    (cdr (find-if (lambda (c) (and (eq (caar c) api) (string= (cdar c) command))) *api-calls*))))
+
+(defmacro defapicall (api command &rest props)
+  "how host API's COMMAND blocks and what it costs, in the shared vocabulary above"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (register-api-call ,api ,command ',props)))
+
 ;;; ---- configure-time driver bans ---------------------------------------------------------------
 ;;;
 ;;; Recorded in <build>/gen/vklimits.lisp by cmake/vkdevice.cmake from

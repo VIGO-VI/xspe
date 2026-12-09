@@ -32,7 +32,6 @@
 ;;; ---- the declarations
 
 (defvar *hostisas* nil "((name . plist) ...)")
-(defvar *hostcmds* nil "(((isa . name) . plist) ...)")
 (defvar *hostcpus* nil "((name . plist) ...)")
 (defvar *hostframes* nil "((name . plist) ...)")
 
@@ -46,18 +45,16 @@
     (concatenate 'string (string-downcase (symbol-name isa)) "." (string-downcase (symbol-name name)))))
 
 (defmacro defhostcmd (isa name &rest props)
-  "a command of ISA: :kind (:issue :wait :poll :sync :work), :reads, :writes, :gives, :takes, :on, :holds,
-   :fd, :cost (:cpu NS :p99 NS :per ((COUNT NS-A-THOUSAND) ...)), :after NS (an event's delay after its
-   source's moment), :late NS (a deadline wait's lateness), :splits.
-   The command is a grv node kind (grv.lisp's DEFGRV-KIND) of the kind set :ISA: an effectful node, its
-   operands the :operands' names, its result the state it gives, never folded nor found made again; its
-   times and the rest are the table beside the kinds (*HOSTCMDS*), keyed by the kind's name"
+  "a call of host-only API ISA (one with no src/isa/<api>: XCB, kevent, ALSA ...), its fields core's shared
+   vocabulary (DEFAPICALL, src/core/cost.lisp): the waits' fields of the call \"name\" of API :ISA. The call is
+   also a grv node kind (grv.lisp's DEFGRV-KIND) of the kind set :ISA: an effectful node, its operands the
+   :operands' names, its result the state it gives, never folded nor found made again; its times are the
+   shared table beside the kinds, keyed by the kind's name"
   (let ((kind (hostcmd-kind-name isa name)))
     `(progn
        (defgrv-kind ,kind ,(mapcar #'car (getf props :operands)) :state
          :effect t :fold nil :cse nil :set ,(intern (symbol-name isa) :keyword) 0)
-       (setq *hostcmds* (cons (cons (cons ',isa ',name) ',props)
-                              (remove-if (lambda (c) (and (eq (caar c) ',isa) (eq (cdar c) ',name))) *hostcmds*)))
+       (register-api-call (hostisa-api ',isa) ,(string-downcase (symbol-name name)) ',props)
        ',name)))
 
 (defun hostisa-set-kinds (isa)
@@ -79,11 +76,21 @@
   `(progn (setq *hostframes* (cons (cons ',name ',props) (remove ',name *hostframes* :key #'car))) ',name))
 
 (defun hostisa-prop (isa key) (getf (cdr (assoc isa *hostisas*)) key))
+
+;; An ISA's calls are core's API calls (DEFAPICALL): a host-only ISA's under its own name (DEFHOSTCMD), one of an
+;; API that src/isa describes under that API (:api :vk: the registry's command names, \"vkQueuePresentKHR\",
+;; annotated in src/isa/vk/wait.lisp). A call is named by a symbol (a host-only ISA's) or a string (the API's).
+(defun hostisa-api (isa) (or (hostisa-prop isa :api) (intern (symbol-name isa) :keyword)))
+(defun hostcmd-string (name) (if (stringp name) name (string-downcase (symbol-name name))))
 (defun hostcmd-props (isa name)
-  (let ((c (find-if (lambda (c) (and (eq (caar c) isa) (eq (cdar c) name))) *hostcmds*)))
-    (unless c (error "no host command ~A of ~A (defhostcmd)" name isa))
-    (cdr c)))
+  (or (api-call-props (hostisa-api isa) (hostcmd-string name))
+      (error "no host command ~A of ~A (defhostcmd, or DEFAPICALL in its src/isa)" name isa)))
 (defun hostcmd-prop (isa name key) (getf (hostcmd-props isa name) key))
+(defun hostisa-calls (isa)
+  "the calls of ISA's API: ((command-string . props) ...)"
+  (let ((api (hostisa-api isa)) (out nil))
+    (dolist (c *api-calls* out)
+      (when (eq (caar c) api) (push (cons (cdar c) (cdr c)) out)))))
 (defun hostsource-prop (isa source key) (getf (cdr (assoc source (hostisa-prop isa :sources))) key))
 
 ;; A present path's scanout: :scanout (:source S :complete WAIT :poll POLL) names its vblank's source and the
@@ -103,10 +110,26 @@
     (or (and (eq crtc :real) (hostsource-prop isa src :latch-real)) (hostsource-prop isa src :latch) 0)))
 
 (defun hostcmd-cpu (isa name &optional counts (which :cpu))
-  "the CPU ns of command NAME of ISA with COUNTS (a plist): its :cost's WHICH (:cpu or :p99) plus each :per term"
-  (let* ((cost (hostcmd-prop isa name :cost)) (ns (or (getf cost which) (getf cost :cpu) 0)))
-    (dolist (term (getf cost :per) ns)
-      (setq ns (+ ns (floor (* (second term) (or (getf counts (first term)) 0)) 1000))))))
+  "the CPU ns of command NAME of ISA with COUNTS (a plist): its :cost's WHICH (:cpu or :p99) plus each :per term;
+   a call priced by a cost model's fit (:price (MODEL GROUP), DEFVKCOST) that fit's CPU, its :p99 the call's; a
+   coarse call with no price of its own the sum of its :splits' parts"
+  (let* ((props (hostcmd-props isa name)) (cost (getf props :cost)) (price (getf props :price)))
+    (cond (cost
+           (let ((ns (or (getf cost which) (getf cost :cpu) 0)))
+             (dolist (term (getf cost :per) ns)
+               (setq ns (+ ns (floor (* (second term) (or (getf counts (first term)) 0)) 1000))))))
+          (price
+           (let ((med (floor (or (cost-command-price (first price) (hostcmd-string name) :group (second price)
+                                                     :counts counts :metric :cpu)
+                                 0))))
+             (if (eq which :p99) (or (getf props :p99) med) med)))
+          ((getf props :splits)
+           (let ((ns 0))
+             (dolist (part (getf props :splits) ns)
+               (let ((pp (api-call-props (hostisa-api isa) (hostcmd-string (first part)))))
+                 (when (and pp (not (eq (getf pp :kind) :wait)))
+                   (setq ns (+ ns (hostcmd-cpu isa (first part) counts which))))))))
+          (t 0))))
 
 ;;; ---- the solver: a frame's timeline under each choice
 

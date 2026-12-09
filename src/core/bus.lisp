@@ -44,9 +44,10 @@
 ;;;; Two ways for a guest's access to reach a device:
 ;;;;
 ;;;;   :call   every load and store is a call of the bus function, which
-;;;;           compares the address with the map's device ranges and calls
-;;;;           the device or the flat memory. Every access pays the call and
-;;;;           the compares, devices or not.
+;;;;           compares the address with the window of the map's devices,
+;;;;           then with each device's range, and calls the device or the
+;;;;           flat memory. Every access pays the call and the window's
+;;;;           compare, devices or not.
 ;;;;   :fault  the bus functions are the flat memory's, inline; the device
 ;;;;           pages are host memory mapped with no access (PROT_NONE), so
 ;;;;           an access to one faults on the host, and the fault handler
@@ -65,8 +66,7 @@
 ;;;; SHARE is the devices' accesses per million of the guest's memory
 ;;;; accesses (DEFBUSMAP's :share, summed; a machine's estimate from its
 ;;;; runs), CALL-UNITS the bus call's price on the host (a call, a return
-;;;; and two compares a device, from the build's cost model as
-;;;; src/rec/place.lisp prices an interpreter call), FAULT-UNITS the pair's
+;;;; and the window's compare: BUS-CALL-UNITS), FAULT-UNITS the pair's
 ;;;; measured fault round trip in the same units.
 ;;;;
 ;;;; No host of this tree can fault yet: no resolute installs a SIGSEGV or
@@ -141,9 +141,12 @@
     (getf (find-model 'build nil) :rec-host :x86))
 
   (defun bus-call-units (ndevices)
-    "a bus call's price in cost units (docs/cost.md: 1000 a cycle of throughput): a call and a
-     return, a cycle each, and a subtract, a compare and a branch a device, a cycle each"
-    (+ (* 2 1000) (* ndevices 3 1000)))
+    "a memory access's price through the bus in cost units (docs/cost.md: 1000 a cycle of
+     throughput): a call and a return, a cycle each, and the window's subtract, compare and
+     branch (DEFBUSMAP), a cycle each; NDEVICES is the map's, whose compares only device
+     accesses pay"
+    (declare (ignore ndevices))
+    (+ (* 2 1000) (* 3 1000)))
 
   (defun bus-mmio-mechanism (guest &key (host (bus-build-host)) (share 0) (ndevices 1))
     "the MMIO mechanism of GUEST's accesses on HOST: :fault when the pair can fault and the faults of
@@ -169,10 +172,15 @@
     (unless (eq mech :call)
       (error "DEFBUSMAP ~S: the ~S mechanism has no host side yet (src/core/bus.lisp)" prefix mech))
     (flet ((dispatch (a otherwise k)
-             ;; (wrap 32 (- a base)) < size: one subtract and an unsigned compare a device
-             `(cond ,@(loop for (nil base size . props) in devices
-                            collect `((< (wrap 32 (- ,a ,base)) ,size) ,(funcall k props `(wrap 32 (- ,a ,base)))))
-                    (t ,otherwise))))
+             ;; (wrap 32 (- a base)) < size: one subtract and an unsigned compare a device, inside
+             ;; one such compare of the window that holds them all (RAM's accesses pay that one)
+             (let ((lo (reduce #'min devices :key #'second))
+                   (hi (reduce #'max devices :key (lambda (d) (+ (second d) (third d))))))
+               `(if (< (wrap 32 (- ,a ,lo)) ,(- hi lo))
+                    (cond ,@(loop for (nil base size . props) in devices
+                                  collect `((< (wrap 32 (- ,a ,base)) ,size) ,(funcall k props `(wrap 32 (- ,a ,base)))))
+                          (t ,otherwise))
+                    ,otherwise))))
       `(progn
          (eval-when (:compile-toplevel :load-toplevel :execute)
            (setf (getf (gethash ',state *mems*) :busmap) '(:mechanism ,mech :devices ,devices)))

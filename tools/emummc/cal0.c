@@ -25,7 +25,11 @@
    - ConfigurationId1 (40h) "MP_00_01_00_00" *unverified*.
    - the WLAN country codes (80h: count, last index, 3-byte codes): one, "US" *unverified*.
    - WlanMacAddress (210h) 02:00:00:00:00:01 and BdAddress (220h) 02:00:00:00:00:02: locally administered, no
-     vendor's.
+     vendor's. Each is a block of 8 bytes, as the accelerometer's and gyroscope's 6-byte fields after them: its CRC-16
+     right after the address (216h, 226h), the rest of the 10h to the next field unused (zeros). Seen on xspe's
+     console 2026-12-09 (23.0.0): settings answers set:cal GetWirelessLanMacAddress and GetBluetoothBdAddress with
+     2105-0582 (CalibrationDataCrcError) when the CRC is only at 21Eh/22Eh (a block of 10h, as
+     [SWITCHBREW]'s "padded to 16 bytes" reads), and with the address when it is at 216h/226h.
    - the accelerometer's offset (230h) and the gyroscope's (240h) zeros; their scales (238h, 248h) 4000h and 343Bh on
      each axis *unverified*.
    - SerialNumber (250h) "XAW00000000000": Atmosphère's own blank serial number (14 characters, letters and digits
@@ -113,6 +117,8 @@ static uint16_t block_end(int i)
 {
     switch (crc_blocks[i]) {
     case 0x0040: return 0x0060; /* ConfigurationId1; 60h-7Fh reserved */
+    case 0x0210: return 0x0218; /* WlanMacAddress: 8 bytes (settings), 218h-21Fh unused */
+    case 0x0220: return 0x0228; /* BdAddress: the same, 228h-22Fh unused */
     case 0x0AD0: return 0x0AE0; /* then the SSL certificate, the random number (SHA-256) */
     case 0x2320: return 0x2440; /* then the game card certificate (SHA-256) */
     default: return crc_blocks[i + 1];

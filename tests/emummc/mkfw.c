@@ -557,7 +557,9 @@ static void check_cal0(const uint8_t *c)
         uint16_t off, size;
         const char *what;
     } crcb[] = {{0x0040, 0x20, "ConfigurationId1"}, {0x0080, 0x190, "WlanCountryCodes"},
-                {0x0210, 0x10, "WlanMacAddress"}, {0x0220, 0x10, "BdAddress"}, {0x0250, 0x20, "SerialNumber"},
+                {0x0210, 0x08, "WlanMacAddress"}, {0x0220, 0x08, "BdAddress"}, /* 8 bytes: settings' check */
+                {0x0230, 0x08, "AccelerometerOffset"}, {0x0238, 0x08, "AccelerometerScale"},
+                {0x0240, 0x08, "GyroscopeOffset"}, {0x0248, 0x08, "GyroscopeScale"}, {0x0250, 0x20, "SerialNumber"},
                 {0x0480, 0x190, "EccB233DeviceCertificate"}, {0x09B0, 0x120, "SslKey"},
                 {0x0AD0, 0x10, "SslCertificateSize"}, {0x2CE0, 0x20, "BatteryLot"},
                 {0x2D00, 0x810, "SpeakerCalibrationValue"}, {0x3510, 0x10, "RegionCode"},

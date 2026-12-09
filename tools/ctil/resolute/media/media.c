@@ -31,6 +31,7 @@ static void media_clear_output(uint32_t h)
 	for (p = 0; p < CTIL_MEDIA_PLANES; p++) {
 		s->plane[p][h] = NULL;
 		s->pitch[p][h] = 0;
+		s->out_ea[p][h] = 0;
 	}
 }
 
@@ -133,6 +134,7 @@ void CTIL_N(host_media_close)(uint32_t h)
 	CTIL_N(media).kind[h] = CTIL_MEDIA_KIND_NONE;
 	CTIL_N(media).in[h] = NULL;
 	CTIL_N(media).in_size[h] = 0;
+	CTIL_N(media).target_ea[h] = CTIL_N(media).target_bytes[h] = 0;
 }
 
 /* H's staging with room for N bytes -> its memory, or NULL. Asked of the back end at each write: the decoder
@@ -169,6 +171,38 @@ int32_t CTIL_N(host_media_input)(uint32_t h, uint32_t ea, uint32_t n)
 	return (int32_t)n;
 }
 
+/* A picture the decoder did not decode into the guest's target (the build or the codec would not let it, the
+ * target was too small, not one span, or held): its planes copied into the target as they are, each plane's
+ * rows its pitch apart, each plane from a 64-byte boundary after the one before (the layout a direct decode has,
+ * but the picture's own height) -> 0, or -1 when the target is too small */
+static int32_t media_to_target(uint32_t h)
+{
+	struct ctil_media_state *s = &CTIL_N(media);
+	const struct ctil_media_layout *l = &ctil_media_layouts[s->layout[h] < CTIL_ML_COUNT ? s->layout[h] : 0];
+	uint64_t at = 0, bytes = 0;
+	uint32_t p, y;
+	if (s->layout[h] == CTIL_ML_OTHER || !l->planes)
+		return -1;
+	for (p = 0; p < l->planes; p++) {
+		uint32_t rows = p == 0 || p == 3 ? s->height[h] : (s->height[h] + (1u << l->log2_sy) - 1) >> l->log2_sy;
+		uint32_t row_bytes = p == 0 || p == 3 ? s->width[h] * l->bytes
+				   : ((s->width[h] + (1u << l->log2_sx) - 1) >> l->log2_sx) * l->bytes * (s->layout[h] == CTIL_ML_NV12 ? 2u : 1u);
+		if (s->pitch[p][h] < 0 || (uint32_t)s->pitch[p][h] < row_bytes)
+			return -1;
+		at = (at + 63) & ~(uint64_t)63;
+		if (at + (uint64_t)s->pitch[p][h] * rows > s->target_bytes[h])
+			return -1;
+		for (y = 0; y < rows; y++)
+			CTIL_N(mem_copy_to)((uint32_t)(s->target_ea[h] + at + (uint64_t)y * (uint32_t)s->pitch[p][h]),
+					     s->plane[p][h] + (size_t)y * (uint32_t)s->pitch[p][h], row_bytes);
+		s->out_ea[p][h] = (uint32_t)(s->target_ea[h] + at);
+		at += (uint64_t)s->pitch[p][h] * rows;
+		bytes += (uint64_t)row_bytes * rows;
+	}
+	ctil_media_count(h, CTIL_MEDIA_COPY_PLANES, bytes);
+	return 0;
+}
+
 int32_t CTIL_N(host_media_decode)(uint32_t h, uint32_t n)
 {
 	int32_t r;
@@ -179,6 +213,9 @@ int32_t CTIL_N(host_media_decode)(uint32_t h, uint32_t n)
 	CTIL_N(media).packets[h]++;
 	if (r > 0)
 		CTIL_N(media).frames[h]++;
+	if (r > 0 && CTIL_N(media).kind[h] == CTIL_MEDIA_KIND_PICTURE && CTIL_N(media).target_ea[h] &&
+	    !CTIL_N(media).out_ea[0][h] && media_to_target(h) < 0)
+		return CTIL_MEDIA_INVALID;
 	return r;
 }
 
@@ -325,4 +362,29 @@ int32_t CTIL_N(host_media_image)(uint32_t h, uint32_t ea, uint32_t pitch, uint32
 		ctil_media_count(h, CTIL_MEDIA_COPY_BOUNCE, (uint64_t)row_bytes * hgt);
 	}
 	return 0;
+}
+
+/* The guest's target for H's pictures: BYTES at EA, where it wants them as planar Y'CbCr (docs/media.md,
+ * "Decoding into guest memory"); 0 bytes: none. The next decodes put each picture there, decoded into it where
+ * the build lets the codec (media.h, ctil_media_direct_ok), else decoded into a slot and its planes copied ->
+ * 0, or a CTIL_MEDIA_ answer */
+int32_t CTIL_N(host_media_target)(uint32_t h, uint32_t ea, uint32_t bytes)
+{
+	if (!media_live(h) || CTIL_N(media).kind[h] != CTIL_MEDIA_KIND_PICTURE || (bytes && (ea == 0 || bytes > ((uint64_t)1 << 32) - ea)))
+		return CTIL_MEDIA_INVALID;
+	CTIL_N(media).target_ea[h] = bytes ? ea : 0;
+	CTIL_N(media).target_bytes[h] = bytes;
+	return 0;
+}
+
+/* plane P of H's output picture: its guest address, 0 when it is not in guest memory (no target) */
+uint32_t CTIL_N(host_media_plane)(uint32_t h, uint32_t p)
+{
+	return media_live(h) && p < CTIL_MEDIA_PLANES ? CTIL_N(media).out_ea[p][h] : 0;
+}
+
+/* its rows' distance in bytes */
+uint32_t CTIL_N(host_media_pitch)(uint32_t h, uint32_t p)
+{
+	return media_live(h) && p < CTIL_MEDIA_PLANES && CTIL_N(media).pitch[p][h] > 0 ? (uint32_t)CTIL_N(media).pitch[p][h] : 0;
 }

@@ -47,6 +47,10 @@ static struct {
 	uint8_t *slot[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
 	size_t slot_size[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
 	uint8_t slot_busy[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
+	/* the guest's targets the decoder holds pictures in (host_media_target): where, how big, held */
+	uint32_t gbuf_ea[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
+	uint32_t gbuf_size[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
+	uint8_t gbuf_busy[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
 	/* the conversion: its context and what it was made for */
 	struct SwsContext *sws[CTIL_MEDIA_MAX];
 	int sws_key[CTIL_MEDIA_MAX][5];
@@ -100,6 +104,40 @@ static int medffm_get_buffer(AVCodecContext *ctx, AVFrame *f, int flags)
 		ctil_media_count(h, CTIL_MEDIA_COPY_FOREIGN, 0);
 		return avcodec_default_get_buffer2(ctx, f, flags);
 	}
+	/* the guest's target, when the build lets this codec decode into it (media.h, ctil_media_direct_ok), it is
+	 * one span on the host aligned as a slot is, big enough for the aligned picture, and no picture the decoder
+	 * holds is in it (a target given again while it holds a reference there: a slot and a copy instead) */
+	{
+		const struct ctil_media_state *st = &CTIL_N(media);
+		uint32_t ea = st->target_ea[h], g, free_g = CTIL_MEDIA_SLOTS;
+		uint8_t *p = NULL;
+		if (ea && ctil_media_direct_ok(st->codec[h]) && total <= st->target_bytes[h])
+			p = CTIL_N(mem_span)(ea, (uint32_t)total);
+		for (g = 0; p && g < CTIL_MEDIA_SLOTS; g++) {
+			if (!medffm.gbuf_busy[h][g]) {
+				free_g = free_g < CTIL_MEDIA_SLOTS ? free_g : g;
+				continue;
+			}
+			if (ea < medffm.gbuf_ea[h][g] + medffm.gbuf_size[h][g] && medffm.gbuf_ea[h][g] < ea + total)
+				p = NULL;
+		}
+		if (p && ((uintptr_t)p & 63) == 0 && free_g < CTIL_MEDIA_SLOTS) {
+			f->buf[0] = av_buffer_create(p, total, medffm_slot_free, &medffm.gbuf_busy[h][free_g], 0);
+			if (!f->buf[0])
+				return AVERROR(ENOMEM);
+			medffm.gbuf_busy[h][free_g] = 1;
+			medffm.gbuf_ea[h][free_g] = ea;
+			medffm.gbuf_size[h][free_g] = (uint32_t)total;
+			for (i = 0; i < 4; i++) {
+				f->data[i] = sizes[i] ? p : NULL;
+				f->linesize[i] = sizes[i] ? linesize[i] : 0;
+				p += FFALIGN(sizes[i], 64);
+			}
+			f->extended_data = f->data;
+			ctil_media_count(h, CTIL_MEDIA_COPY_DIRECT, 0);
+			return 0;
+		}
+	}
 	s = free_slot;
 	if (medffm.slot_size[h][s] < total) {
 		av_free(medffm.slot[h][s]);
@@ -139,6 +177,7 @@ static void medffm_free(uint32_t h)
 		medffm.slot[h][s] = NULL;
 		medffm.slot_size[h][s] = 0;
 		medffm.slot_busy[h][s] = 0;
+		medffm.gbuf_busy[h][s] = 0;
 	}
 }
 
@@ -284,6 +323,15 @@ static void medffm_describe(uint32_t h, const AVFrame *f)
 		for (p = 0; p < CTIL_MEDIA_PLANES; p++) {
 			s->plane[p][h] = p < 4 ? f->data[p] : NULL;
 			s->pitch[p][h] = p < 4 ? f->linesize[p] : 0;
+			s->out_ea[p][h] = 0;
+			/* a picture in a guest target of ours: its planes' guest addresses */
+			if (p < 4 && f->data[p] && f->buf[0]) {
+				uint32_t g;
+				for (g = 0; g < CTIL_MEDIA_SLOTS; g++)
+					if (f->buf[0]->data && medffm.gbuf_busy[h][g] &&
+					    f->buf[0]->data == CTIL_N(mem_span)(medffm.gbuf_ea[h][g], 1))
+						s->out_ea[p][h] = medffm.gbuf_ea[h][g] + (uint32_t)(f->data[p] - f->buf[0]->data);
+			}
 		}
 	}
 }
@@ -300,6 +348,8 @@ int32_t CTIL_N(mediab_decode)(uint32_t h, uint32_t n)
 	pkt->data = medffm.stage[h]->data;
 	pkt->size = (int)n;
 	pkt->pts = (int64_t)CTIL_N(media).packets[h];
+	/* the last output let go before the decode: an intra codec's picture then frees its target for this one */
+	av_frame_unref(f);
 	r = avcodec_send_packet(medffm.ctx[h], pkt);
 	av_packet_unref(pkt);
 	if (r < 0 && r != AVERROR(EAGAIN))

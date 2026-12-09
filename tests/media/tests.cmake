@@ -21,6 +21,19 @@ if(TARGET FFmpeg::avcodec)
     target_include_directories(media_fmt PRIVATE ${media_gen_dir} ${CMAKE_CURRENT_LIST_DIR})
     target_link_libraries(media_fmt PRIVATE FFmpeg::avcodec)
     add_test(NAME media_fmt COMMAND media_fmt ${CMAKE_CURRENT_LIST_DIR}/data)
+    # media_target, media_target_unsafe: pictures into the guest's target (target.c; docs/media.md, "Decoding
+    # into guest memory"), without and with CTIL_MEDIA_UNSAFE_DECODE (XSPE_MEDIA_UNSAFE_DECODE)
+    foreach(t media_target media_target_unsafe)
+        add_executable(${t} ${CMAKE_CURRENT_LIST_DIR}/target.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c
+            ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/oss.c)
+        add_dependencies(${t} media_mfmt)
+        target_compile_definitions(${t} PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_MEDIA_FFMPEG "CTIL_ENV_PREFIX=\"KIT_\"")
+        target_include_directories(${t} PRIVATE ${media_gen_dir} ${CMAKE_CURRENT_LIST_DIR}
+            ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
+        target_link_libraries(${t} PRIVATE FFmpeg::avcodec FFmpeg::swscale)
+        add_test(NAME ${t} COMMAND ${t} ${CMAKE_CURRENT_LIST_DIR}/data)
+    endforeach()
+    target_compile_definitions(media_target_unsafe PRIVATE CTIL_MEDIA_UNSAFE_DECODE=1)
     # media_bench: FFmpeg's decoders per codec and stage, and the derived header parsers against FFmpeg's own
     # (bench.c; docs/media.md, "The benchmark"). Label bench: not in the default runs (ctest -L bench)
     add_executable(media_bench ${CMAKE_CURRENT_LIST_DIR}/bench.c)

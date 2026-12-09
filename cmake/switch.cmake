@@ -484,6 +484,16 @@ foreach(xspe_mh ${XSPE_MEDIA_HOST_NAMES})
         set(XSPE_MEDIA_${xspe_mh_u} OFF)
     endif()
 endforeach()
+# pictures decoded straight into the guest's memory for every codec, references included (docs/media.md, "Decoding
+# into guest memory"): what an hle build trades for a copy; mle and lle keep intra codecs only. The default follows
+# XSPE_MODE when the cache is made
+if(XSPE_MODE STREQUAL "hle")
+    set(xspe_unsafe_default ON)
+else()
+    set(xspe_unsafe_default OFF)
+endif()
+option(XSPE_MEDIA_UNSAFE_DECODE "decode pictures into guest memory for every codec, H.264's references included: a guest that writes over its picture buffers corrupts the decode (the default: ON for hle, OFF for mle and lle)"
+    ${xspe_unsafe_default})
 # the host keeps the ring (the table's store), its own row's, after pcm is resolved
 if(DEFINED CACHE{XSPE_AUDIO_STORE})
     message(FATAL_ERROR "XSPE_AUDIO_STORE follows XSPE_AUDIO_HOST (its row in the table): give -DXSPE_AUDIO_HOST")

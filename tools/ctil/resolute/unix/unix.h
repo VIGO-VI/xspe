@@ -168,6 +168,9 @@ uint32_t CTIL_N(host_media_height)(uint32_t h);
 uint32_t CTIL_N(host_media_components)(uint32_t h);
 uint32_t CTIL_N(host_media_color)(uint32_t h);
 int32_t CTIL_N(host_media_image)(uint32_t h, uint32_t ea, uint32_t pitch, uint32_t format);
+int32_t CTIL_N(host_media_target)(uint32_t h, uint32_t ea, uint32_t bytes);
+uint32_t CTIL_N(host_media_plane)(uint32_t h, uint32_t p);
+uint32_t CTIL_N(host_media_pitch)(uint32_t h, uint32_t p);
 
 /* the recompiler's code cache (src/rec/hosts.lisp): an executable region,
  * written through a read-write view, run from a read-execute one */

@@ -14,6 +14,7 @@ are held to.
 * [Back ends](#back-ends)
 * [Copies](#copies)
 * [Presenting video](#presenting-video)
+* [Decoding into guest memory](#decoding-into-guest-memory)
 * [Which calls block](#which-calls-block)
 * [Priced as a command ISA](#priced-as-a-command-isa)
 * [Format descriptions](#format-descriptions)
@@ -83,11 +84,46 @@ for a JPEG.
 | guest memory not one span on the host | 2: converted into the bounce buffer (one, grown to the largest picture), then copied | `CONVERT` + `BOUNCE` |
 | audio samples (`host-media-sample`) | 1: each read from the decoder's plane, converted to 16 bits there, stored by the HLE | `SAMPLE` |
 
-Not built yet: decoding straight into guest memory. It is safe for an intra-only codec (JPEG) when the guest's
-buffer has the decoder's layout (planar Y'CbCr, the pitch `avcodec_align_dimensions2` asks, the rows past the
-picture's height and width writable); for a codec with references (H.264) never, since the guest may write over a
-picture the decoder still predicts from. No HLE asks a decoder's own layout today (cellJpgDec asks RGB), so it
-waits for one (a decision: [Decisions](#decisions)).
+| picture into the guest's target (`host_media_target`), decoded there | 0: the decoder writes into guest memory | `DIRECT` (0 bytes) |
+| picture into the guest's target, the decoder not let to | 1: decoded into a slot, its planes copied as they are | `PLANES` |
+
+## Decoding into guest memory
+
+An HLE that wants planar Y'CbCr where the guest asked (a console's video decoder writes its pictures into the
+game's buffers) gives the stream a target: `host_media_target(h, ea, bytes)`. Each picture then ends in it:
+`host_media_plane(h, p)` is a plane's guest address and `host_media_pitch(h, p)` its rows' distance; the
+planes follow each other from 64-byte boundaries. Where the build lets the codec, the decoder decodes straight
+into the target (its `get_buffer2` gives guest memory: one span on the host, 64-byte aligned, big enough for the
+aligned picture, no picture the decoder still holds in it): no copy at all. Else the picture is decoded into a
+slot and its planes copied into the target (`PLANES`). These are C functions of the media state; the Lisp
+`defhost`s come with the first HLE that asks (none does today: cellJpgDec asks RGB, sceAvcdec is a stub).
+
+`XSPE_MEDIA_UNSAFE_DECODE` (cmake/switch.cmake; `CTIL_MEDIA_UNSAFE_DECODE` in the kit) decides which codecs:
+
+| `XSPE_MEDIA_UNSAFE_DECODE` | default | decoded into the target |
+|---|---|---|
+| OFF | mle and lle builds | intra codecs only (JPEG): the decoder keeps no picture to predict from, so nothing the guest does to its buffer afterwards can reach a later picture |
+| ON | hle builds | every codec, H.264's references included |
+
+The default follows `XSPE_MODE` when the cache is made; `-DXSPE_MEDIA_UNSAFE_DECODE=ON|OFF` overrides it.
+
+**The risk.** With ON, a picture H.264 decodes into the guest's target stays the decoder's reference for the
+pictures after it (up to 16, and B-pictures come out later than they are decoded). The decoder reads it back
+from guest memory, so anything that changes the target before the decoder lets the picture go changes every
+picture predicted from it, until the next IDR:
+
+- a guest that reuses one picture buffer, as it may with the console's own decoder (which keeps its references
+  in memory of its own): the next picture lands where the decoder predicts from. A target still held is not
+  decoded into again (a slot and a copy instead), but that copy itself writes over the reference;
+- a guest that draws over, converts in place or frees its buffer while the stream goes on;
+- the guest memory itself moving (a soft-aliased page remapped): the decoder keeps the host pointer.
+
+The result is a wrong picture, not a crash (the target is checked to be guest memory of the size the decoder
+needs), and it persists to the next IDR. tests/media/target.c shows it: in media_target_unsafe one target
+reused gives 24 of 28 pictures unlike libavcodec's, and the IDR written over in guest memory gives 28 of 28; a
+target a packet gives all 28 bit-exact with no copy (30 pictures decoded in place). media_target (OFF) gives
+all 28 bit-exact in both cases, each picture copied once, and the same write changes nothing. Turn it off for
+an hle game whose video shows smearing or blocks that heal at scene cuts.
 
 ## Presenting video
 
@@ -329,6 +365,9 @@ no HLE calls yet.
 - `media_ffmpeg`: MP3 frames as FFmpeg's own decoder gives them; a JPEG in four pixel formats; the copies counted
   (staged once, decoded into the stream's slot, three conversions into guest memory, grey as the Y plane, nothing
   bounced or foreign).
+- `media_target`, `media_target_unsafe`: pictures into the guest's target without and with
+  `CTIL_MEDIA_UNSAFE_DECODE`, bit-exact against libavcodec, the copies counted, the risk shown
+  ([Decoding into guest memory](#decoding-into-guest-memory)).
 - `media_none`: every open unbuilt, a handle never made refused; linked without FFmpeg.
 - `media_fmt`: the derived parsers against libavcodec ([Format descriptions](#format-descriptions)).
 - `isel_hostisa_media`: the command table priced.

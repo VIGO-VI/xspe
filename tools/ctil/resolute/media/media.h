@@ -89,6 +89,9 @@ enum {
 	CTIL_MEDIA_COPY_GROW,      /* staging moved: it grew, or the decoder still held the old one */
 	CTIL_MEDIA_COPY_FOREIGN,   /* a picture in the library's own buffers (no slot of ours free): not a copy, but
 	                            * not ours to keep */
+	CTIL_MEDIA_COPY_PLANES,    /* a picture's planes copied as they are into the guest's target (host_media_target):
+	                            * the decoder could not decode into it */
+	CTIL_MEDIA_COPY_DIRECT,    /* a picture decoded straight into the guest's target: not a copy (0 bytes) */
 	CTIL_MEDIA_PATHS
 };
 
@@ -110,6 +113,10 @@ struct ctil_media_state {
 	uint32_t rate[CTIL_MEDIA_MAX];
 	const uint8_t *plane[CTIL_MEDIA_PLANES][CTIL_MEDIA_MAX]; /* by plane, then stream */
 	int32_t pitch[CTIL_MEDIA_PLANES][CTIL_MEDIA_MAX];
+	uint32_t out_ea[CTIL_MEDIA_PLANES][CTIL_MEDIA_MAX];     /* a plane's guest address, 0 when not in guest memory */
+	/* the guest's target for pictures (host_media_target): planar Y'CbCr where the guest wants it, 0 for none */
+	uint32_t target_ea[CTIL_MEDIA_MAX];
+	uint32_t target_bytes[CTIL_MEDIA_MAX];
 	int64_t pts[CTIL_MEDIA_MAX];            /* the output's packet number (decoders reorder: H.264's B frames) */
 	uint64_t packets[CTIL_MEDIA_MAX];       /* packets decoded */
 	uint64_t frames[CTIL_MEDIA_MAX];        /* outputs given */
@@ -126,6 +133,19 @@ static inline void ctil_media_count(uint32_t h, int path, uint64_t bytes)
 {
 	CTIL_N(media).copies[path][h]++;
 	CTIL_N(media).copied[path][h] += bytes;
+}
+
+/* Decoding straight into guest memory (docs/media.md, "Decoding into guest memory"). Without
+ * CTIL_MEDIA_UNSAFE_DECODE (XSPE_MEDIA_UNSAFE_DECODE: on in hle builds, off in mle and lle) only an intra codec
+ * decodes into the guest's target, where the decoder keeps no picture to predict from; with it every codec does,
+ * H.264's references included, which a guest that writes over its own picture buffers then corrupts. */
+#ifndef CTIL_MEDIA_UNSAFE_DECODE
+#define CTIL_MEDIA_UNSAFE_DECODE 0
+#endif
+
+static inline int ctil_media_direct_ok(uint32_t codec)
+{
+	return CTIL_MEDIA_UNSAFE_DECODE || codec == CTIL_MEDIA_JPEG;
 }
 
 /* ---- a back end's side (the none back end is media.c's own) ----

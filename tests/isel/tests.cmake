@@ -104,6 +104,9 @@ xspe_eval_test(isel_grvfm_exact ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/pack
     ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfmodel.lisp)
 xspe_eval_test(isel_grvfm_unsafe ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_FMODEL_UNSAFE}
     ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfmodel.lisp)
+# a graphics graph on eight lanes by its kinds' meanings (src/isel/grvrun.lisp), the CPU back end's reference
+xspe_eval_test(isel_grvrun ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvrun.lisp)
 # its cost a node, lowered (not a ctest): build the target grv_bench, run build/tests/grv_bench
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.c
     COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}

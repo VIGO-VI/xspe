@@ -1,0 +1,71 @@
+;;;; grvrun.lisp - a graphics graph on eight lanes by its kinds' meanings (src/isel/grvrun.lisp): a sum, a γ on a lane's comparison, a θ whose turns differ by lane, a kill, the quads' derivatives, a constant bank.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Lane l's input 0 is the float l, input 1 the float 10 - l. Outputs: 0 the sum (10 in every lane),
+;;;; 1 the larger of the two (a γ), 2 the turns of a loop that doubles 1 until it passes the lane's input 0
+;;;; (a θ: lane 0 stops after one turn, lane 7 after four), 3 ddx of input 0 * input 0 and 4 its ddy (the
+;;;; quads 2x2: lanes 0 1 above 2 3), 5 the constant bank 1's dword at the lane's integer input. Lanes 6
+;;;; and 7 are helpers (not covered): they write nothing, though their values give lanes 4 and 5 ddy.
+;;;; Lane 3 is killed (input 0 = 3).
+
+(in-package :isel)
+
+(declaim (type (simple-array u32 (8192)) *grt-frame*) (type (simple-array u32 (4096)) *grt-banks*))
+(defvar *grt-frame* (make-array 8192 :element-type 'u32 :initial-element 0))
+(defvar *grt-banks* (make-array 4096 :element-type 'u32 :initial-element 0))
+
+(defun grt-f (k) (declare (type u32 k)) (int-to-f :f32 :rne k))
+
+(defun grv-run-test ()
+  (grv-reset)
+  (let* ((s (grv "state0" :imm 0)) (a (grv "input" :imm 0)) (b (grv "input" :imm 1))
+         (sum (grv "fadd" a b))
+         (big (let ((then (grv-region-open)) (else 0))
+                (declare (type u32 then else))
+                (grv-stage 0 b)
+                (grv-region-close then 1)
+                (setq else (grv-region-open))
+                (grv-stage 0 a)
+                (grv-region-close else 1)
+                (grv-out (grv-gamma (grv "flt" a b) then else) 0 +grv-u32+)))
+         (loop-out (let* ((r (grv-theta-open 2)) (v (grv-arg r 0 +grv-u32+)) (n (grv-arg r 1 +grv-u32+))
+                          (v2 (grv "fmul" v (grv "const" :imm #x40000000))))
+                     (declare (type u32 r v n v2))
+                     (grv-stage 0 v2)
+                     (grv-stage 1 (grv "add" n (grv "const" :imm 1)))
+                     (grv-stage 2 (grv "fle" v2 a))
+                     (grv-region-close r 3)
+                     (grv-stage 0 (grv "const" :imm #x3F800000))
+                     (grv-stage 1 (grv "const" :imm 0))
+                     (grv-out (grv-theta r 2) 1 +grv-u32+)))
+         (sq (grv "fmul" a a))
+         (k (grv "kill" s (grv "feq" a (grv "const" :imm #x40400000))))
+         (o0 (grv "output" k sum :imm 0))
+         (o1 (grv "output" o0 big :imm 1))
+         (o2 (grv "output" o1 loop-out :imm 2))
+         (o3 (grv "output" o2 (grv "ddx" sq) :imm 3))
+         (o4 (grv "output" o3 (grv "ddy" sq) :imm 4))
+         (o5 (grv "output" o4 (grv "cbank" (grv "f2u" a) :imm 1) :imm 5)))
+    (declare (type u32 s a b sum big loop-out sq k o0 o1 o2 o3 o4 o5))
+    (grv-root o5)
+    (grv-dead)
+    (dotimes (l 8)
+      (setf (aref *grt-frame* (+ +gf-in+ l)) (grt-f l) (aref *grt-frame* (+ +gf-in+ 8 l)) (grt-f (- 10 l))))
+    (dotimes (i 8) (setf (aref *grt-banks* (+ +gf-bank+ i)) (* 100 i)))
+    (dotimes (i 48) (setf (aref *grt-frame* (+ +gf-out+ i)) #xDEAD))
+    (setf (aref *grt-frame* +gf-ctl+) 255 (aref *grt-frame* (+ +gf-ctl+ 1)) 63)
+    (host-write-string "run: ")
+    (host-write-udec (grvrun *grt-frame* *grt-banks*))
+    (host-write-string ", killed ")
+    (host-write-hex (aref *grt-frame* (+ +gf-ctl+ 2)) 2)
+    (host-newline)
+    (dotimes (o 6)
+      (host-write-string "output ")
+      (host-write-udec o)
+      (host-write-string ":")
+      (dotimes (l 8)
+        (host-write-string " ")
+        (host-write-hex (aref *grt-frame* (+ +gf-out+ (* 8 o) l)) 8))
+      (host-newline))))
+
+(grv-run-test)

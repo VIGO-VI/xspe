@@ -54,20 +54,28 @@
    :type (simple-array (unsigned-byte 16) (6)))
   ;; the control registers CR0, CR2, CR3, CR4 (Vol. 3A, 2.5); the descriptor-table registers GDTR, IDTR
   ;; (base and limit), LDTR and TR (selector, base, limit; TR's attributes) (Vol. 3A, 2.4)
+  ;; CR2, CR3 and the tables' bases are of 64 bits: IA-32e mode's linear and physical addresses (Vol. 3A,
+  ;; 2.4, 2.5); the legacy modes keep their high halves 0
   (cr0 #x00000011 :type u32)                       ; PE and ET: a flat program runs in protected mode
-  (cr2 0 :type u32)
-  (cr3 0 :type u32)
+  (cr2 0 :type u64)
+  (cr3 0 :type u64)
   (cr4 0 :type u32)
-  (gdtb 0 :type u32) (gdtl #xFFFF :type u32)
-  (idtb 0 :type u32) (idtl #x3FF :type u32)
-  (ldts 0 :type u16) (ldtb 0 :type u32) (ldtl #xFFFF :type u32)
-  (trs 0 :type u16) (trb 0 :type u32) (trl #xFFFF :type u32) (tra #x008B :type u16)
+  (gdtb 0 :type u64) (gdtl #xFFFF :type u32)
+  (idtb 0 :type u64) (idtl #x3FF :type u32)
+  (ldts 0 :type u16) (ldtb 0 :type u64) (ldtl #xFFFF :type u32)
+  (trs 0 :type u16) (trb 0 :type u64) (trl #xFFFF :type u32) (tra #x008B :type u16)
   ;; the debug registers DR0-DR7 (Vol. 3B, 20.2), kept and read back: no breakpoint is described
   (dr (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (8)))
   ;; the model-specific registers the system level keeps (sys.lisp, I386-RDMSR): IA32_EFER, the
   ;; SYSENTER MSRs, IA32_PAT, IA32_APIC_BASE, the time-stamp counter's offset from the machine's clock
   (efer 0 :type u64)
+  ;; IA-32e mode's (long.lisp, a model with :lm): the SYSCALL MSRs IA32_STAR, IA32_LSTAR, IA32_CSTAR,
+  ;; IA32_FMASK, the 64-bit FS and GS bases (IA32_FS_BASE, IA32_GS_BASE: a load of FS or GS sets them to
+  ;; the descriptor's base) and IA32_KERNEL_GS_BASE, which SWAPGS exchanges with GS's (Vol. 3A, 2.2.1,
+  ;; 5.8.8; Vol. 4, Table 2-2)
+  (star 0 :type u64) (lstar 0 :type u64) (cstar 0 :type u64) (fmask 0 :type u64)
+  (fsb64 0 :type u64) (gsb64 0 :type u64) (kgsbase 0 :type u64)
   (sysenter-cs 0 :type u32) (sysenter-esp 0 :type u32) (sysenter-eip 0 :type u32)
   (pat #x0007040600070406 :type u64)
   (apicbase #xFEE00900 :type u64)

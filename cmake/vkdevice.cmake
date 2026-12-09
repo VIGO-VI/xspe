@@ -11,7 +11,7 @@
 #         [-DPROFILE=<name> -DPROFILES=<dir>] -P vkdevice.cmake
 #
 # MODE=spec: the spec's requirements at core version API (the worst case).
-# MODE=profile: a Khronos Vulkan profile [VKPROFILES] (PROFILE, read from
+# MODE=profile: a Khronos Vulkan profile [VKPROF-BASE] (PROFILE, read from
 # PROFILES/<name>.json with the profiles it builds on), a baseline with no
 # probe (docs/build-models.md): its requirements where it has them, the
 # spec's elsewhere, its extensions; the spec's formats.

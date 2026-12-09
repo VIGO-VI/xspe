@@ -215,6 +215,24 @@ they belong to.
   `vulkan-sdk-1.4.363.0`. The spec's required limits and features in
   src/isa/vk/gen/limits.lisp (tools/vkgen/limits.cmake; cpmfile
   `vulkan-profiles`).
+- **[VKPROF-BASE]** The Khronos Group / Google. *Vulkan-Profiles*, tag
+  `vulkan-sdk-1.4.363.0` (the tag of [VKPROF]), `profiles/VP_KHR_roadmap_2022.json`
+  (VP_KHR_roadmap_2022, Vulkan 1.3.204), `profiles/VP_ANDROID_15_minimums.json`
+  (Vulkan 1.3.273) and `profiles/VP_ANDROID_baseline_2022.json` (Vulkan
+  1.1.106), Apache-2.0, copied unchanged into src/isa/vk/profiles (SHA-256
+  there): the GPU baselines vk-1.3-desktop and vk-1.3-mobile
+  (docs/build-models.md, cmake/vkdevice.cmake MODE=profile).
+- **[X86PSABI]** H.J. Lu, M. Matz, J. Hubicka, A. Jaeger, M. Mitchell (eds.).
+  *System V Application Binary Interface, AMD64 Architecture Processor
+  Supplement (With LP64 and ILP32 Programming Models)*, revision history to
+  1.0, https://gitlab.com/x86-psABIs/x86-64-ABI, commit
+  `e1ce098331da5dbd66e1ffc74162380bcc213236` (master, read 2026-12-09):
+  `x86-64-ABI/low-level-sys-info.tex`, chapter "Low Level System
+  Information", section "Machine Interface", table "Micro-Architecture
+  Levels" (the baseline, x86-64-v2, -v3, -v4 and their CPUID features,
+  cumulative). The levels of XSPE_CPU_MODEL (cmake/buildmodel.cmake,
+  docs/build-models.md). The editors' names are *(unverified)*: the commit's
+  `abi.tex` was read for the title only.
 - **[OPENGPUDOC]** NVIDIA. *open-gpu-doc*, the documentation NVIDIA
   publishes of its GPUs, https://github.com/NVIDIA/open-gpu-doc, commit
   `9fdf5c4062007929d9f4e6cbad9c9771fe61b880` (2026-06-10). MIT licence

@@ -17,7 +17,11 @@ class on one machine. The build loads one model per host ISA:
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
 | `XSPE_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4`; `generic` | `src/isa/x86/cost/<model>.lisp`; `src/core/cost/generic.lisp` |
-| `XSPE_COST_GPU` | `auto` | `gp108`, `gp107`, `sm75`, `ga104`, `ad102`, `raven`, `renoir`, `vangogh`, `navi22`, `g715`, `m5`; `generic` | `src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp`; `src/isa/spirv/cost/generic.lisp` |
+| `XSPE_COST_GPU` | `auto` | `gp108`, `gp107`, `sm75`, `ga104`, `ad102`, `raven`, `renoir`, `vangogh`, `navi22`, `g715`, `m5`; `generic`; `vkdesk`, `vkmobile`, `applegpu` | `src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp`; `src/isa/spirv/cost/generic.lisp`; `src/isa/spirv/cost/generic/<name>.lisp` |
+
+A build model ([build-models.md](build-models.md)) sets both defaults: `auto` for a native CPU or GPU, the level's
+model for a CPU baseline (`x86v2`..`x86v4`, `generic` for `x86-64-v1` and AArch64), the API family's generic
+model for a GPU baseline (below), `generic` for a dynamic GPU.
 
 ```sh
 cmake -S . -B build -G Ninja -DXSPE_COST_CPU=znver2 -DXSPE_COST_GPU=ad102
@@ -275,6 +279,30 @@ row). `ad102` takes the GT 1030's memory kinds, subgroup operations and
 signed divisions through `sm86`, so gp108's measurements count twice in
 those medians.
 
+**GPU, per API family** (`src/isa/spirv/cost/generic/<name>.lisp`, `tools/costmean/costmean.py`, test
+`cost_mean_regen`). A GPU baseline ([build-models.md](build-models.md)) is tuned for its kind of GPU, not for the
+median of every card:
+
+| Model | Baseline | Members (weight) |
+|---|---|---|
+| `vkdesk` | `vk-1.3-desktop` | `gp108` `gp107` (1/2 each, Pascal), `ga104` (1), `ad102` (1), `navi22` `vangogh` (1/2 each, RDNA2), `raven` `renoir` (1/2 each, GCN5) |
+| `vkmobile` | `vk-1.3-mobile` | `g715` (the only mobile GPU measured) |
+| `applegpu` | `apple-m1` | `m5` (the only Apple GPU measured) |
+
+Per class, the **weighted geometric mean** of the members' cost, and of their latency. Each microarchitecture
+family (a `<vendor>/<family>` directory) weighs 1, shared by its chips, so two cards of one design do not count
+twice; `sm75` is an estimate and stays out. Why the geometric mean: a price is a ratio, the class's issue cost
+over an fadd's on the same card. For weights w_i (sum 1), G(r) = prod r_i^w_i has G(r/s) = G(r)/G(s), so the mean
+of the prices over fadd is the mean cost over the mean fadd: the result does not depend on the class the unit is
+taken from. The arithmetic mean does not have this (A(1/r) differs from 1/A(r)), and the median moves by whole
+members. The geometric mean is also the m that makes sum w_i (log m - log r_i)^2 least, the error a ranking cares
+about (a factor of 2 too high is as wrong as a factor of 2 too low). A class only some members price is the mean of
+those that do (`:gmean-N`); a price of 0 (free on that card) has no logarithm, so the class is 0 when members of
+half the weight or more price it 0, else the mean of the others. Folds and fusions are those every member has.
+Samples (`spirv_costall`, units of 1/1000 fadd): `vkdesk` iadd 953, imul 2774, logic 1192, udiv 27338, load 7676,
+store 22576; `vkmobile` and `applegpu` equal `g715` and `m5`. The UHD 630 and an Adreno have no SPIR-V model yet, so
+they are not members.
+
 ## The build CPU
 
 Which forms exist is a different question from what they cost. The cost model
@@ -295,7 +323,10 @@ generated code tests nothing at run time.
 
 `XSPE_X86_FEATURES` is `native` by default; `all` (every feature), or a list
 of keywords (`sse2;sse4-1;avx;avx2;fma;bmi1;bmi2;movbe`), builds for another
-CPU.
+CPU. `XSPE_CPU_MODEL` sets it, with `-march` and the cost model, for an x86-64
+level of the psABI [X86PSABI] ([build-models.md](build-models.md), "CPU"):
+`x86-64-v2` is `sse sse2 sse3 ssse3 sse4-1 sse4-2 popcnt`, `-march=x86-64-v2`,
+`x86v2`.
 
 **Tests.** Golden tests that print plans or costs (`isel_*`, `rec_enc`,
 `x86_cost`, `spirv_cost` ...) pin `znver4`, `gp108` and a CPU with every

@@ -95,7 +95,7 @@ function(xspe_model_key var value doc)
             message(STATUS "Build model: ${var} follows its family, now ${value} (was ${from})")
         endif()
     elseif(NOT "$CACHE{${var}}" STREQUAL "${value}")
-        message(STATUS "Build model: ${var}=$CACHE{${var}} overrides ${value}, its family's value")
+        message(STATUS "Build model: ${var}=$CACHE{${var}}, set by hand (the default here: ${value})")
     endif()
     if(NOT DEFINED CACHE{XSPE_MODEL_FROM_${var}} AND NOT "$CACHE{${var}}" STREQUAL "${value}")
         # set before this mechanism (an old cache): an override from now on
@@ -190,7 +190,7 @@ xspe_model_key(XSPE_X86_FEATURES "${xspe_x86}"
 xspe_model_key(XSPE_COST_CPU ${xspe_ccost} "x86-64 cost model: src/isa/x86/cost/<model>.lisp, generic, or auto")
 
 # ---- the GPU family's keys ----
-# a profile baseline: Khronos's Vulkan Profiles [VKPROFILES], committed in src/isa/vk/profiles
+# a profile baseline: Khronos's Vulkan Profiles [VKPROF-BASE], committed in src/isa/vk/profiles
 set(xspe_gpu_profile_vk-1.3-desktop VP_KHR_roadmap_2022)
 set(xspe_gpu_profile_vk-1.3-mobile VP_ANDROID_15_minimums)
 # the generic cost model of each (src/isa/spirv/cost/generic/<name>.lisp, tools/costmean)
@@ -218,7 +218,7 @@ endif()
 xspe_model_key_or_probe(XSPE_VK_LIMITS "${xspe_vkl}"
     "where the Vulkan limits come from: device (vulkaninfo), spec, profile (XSPE_VK_PROFILE) or dynamic (run time)")
 # Metal (a build with the Metal host): a baseline or dynamic takes the spec tables of family apple7, the
-# M1's (MTLGPUFamilyApple7) [MTLFSET]; the AIR cost model of the only Apple GPU measured for apple-m1
+# M1's (MTLGPUFamilyApple7) [MTLFST]; the AIR cost model of the only Apple GPU measured for apple-m1
 set(xspe_mtl "")
 set(xspe_air generic)
 if(NOT XSPE_GPU_MODEL STREQUAL "native")

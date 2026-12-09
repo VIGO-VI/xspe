@@ -32,6 +32,7 @@ chosen guest/host pair, so every ISA can play guest or host.
 | [docs/meta.md](docs/meta.md) | The meta-recompiler: how ctil generates a recompiler from the descriptions; rules synthesised and proved (SAT) at build time, an RVSDG per region at run time, the plan |
 | [docs/rec.md](docs/rec.md) | The recompiler: x86-64 code from the isel plans, register map, trampolines, code cache |
 | [docs/cost.md](docs/cost.md) | Cost models of the host ISAs (from ucas), chosen at build time |
+| [docs/build-models.md](docs/build-models.md) | What a build knows of its host: native (probed), a baseline (x86-64-v2, vk-1.3-desktop ...) or dynamic (checked at run time), per family (`XSPE_BUILD_MODEL`, `XSPE_CPU_MODEL`, `XSPE_GPU_MODEL`, `XSPE_WINDOW_MODEL`) |
 | [docs/gfx.md](docs/gfx.md) | The abstract graphics state: one model of rasterization the RSX, the PS1 GPU, the GS and Vulkan write; combining, texels, formats and layouts, rasterization rules, exactness |
 | [docs/audio.md](docs/audio.md) | The abstract audio state: voices, buses, effects and streams machines write, the exact resampling to the host's rate, the host's ring written in place, the hosts (the reference, SDL 3's mixer, the Sound Blaster 16's design), copies and latency, the machines on it, cross-verification |
 | [docs/hid.md](docs/hid.md) | The abstract input state: player slots, buttons, axes, keys by HID usage, read in place; guest pads solved onto it at build time and proved; the input back ends (SDL 3, none) chosen at build time; the latency path and its measurement |

@@ -7,7 +7,7 @@ takes its limits, features and extensions from the profile, and the spec's requi
 none, with no probe of a device (`XSPE_VK_LIMITS=profile`, `cmake/vkdevice.cmake`).
 
 The files are copied unchanged from Khronos's Vulkan-Profiles, tag `vulkan-sdk-1.4.363.0` (the tag
-`cpmfile.json` pins, [VKPROFILES]), directory `profiles/`. Copyright The Khronos Group Inc., Apache-2.0.
+`cpmfile.json` pins, [VKPROF-BASE]), directory `profiles/`. Copyright The Khronos Group Inc., Apache-2.0.
 
 | File | Profile | Vulkan | Baseline | SHA-256 |
 | --- | --- | --- | --- | --- |

@@ -53,15 +53,16 @@ else()
     set(xspe_hc_features ${XSPE_X86_FEATURES})
 endif()
 
-# The core the C compiler resolves -march=native to (clang: -target-cpu of
-# -###; gcc: -march= of -Q --help=target), for the cost model.
+# The core the C compiler resolves the build's -march to (clang: -target-cpu of
+# -###; gcc: -march= of -Q --help=target), for the cost model: -march=native,
+# or the level XSPE_CPU_MODEL names (cmake/buildmodel.cmake).
 set(xspe_hc_march "")
-execute_process(COMMAND ${CMAKE_C_COMPILER} -march=native "-###" -x c -c /dev/null
+execute_process(COMMAND ${CMAKE_C_COMPILER} ${XSPE_NATIVE_CFLAGS} "-###" -x c -c /dev/null
     OUTPUT_VARIABLE o1 ERROR_VARIABLE o2 RESULT_VARIABLE rc)
 if("${o1}${o2}" MATCHES "\"-target-cpu\" \"([^\"]+)\"")
     set(xspe_hc_march ${CMAKE_MATCH_1})
 else()
-    execute_process(COMMAND ${CMAKE_C_COMPILER} -march=native -Q --help=target
+    execute_process(COMMAND ${CMAKE_C_COMPILER} ${XSPE_NATIVE_CFLAGS} -Q --help=target
         OUTPUT_VARIABLE o1 ERROR_QUIET RESULT_VARIABLE rc)
     if(o1 MATCHES "-march=[ \t]+([a-z0-9_.-]+)")
         set(xspe_hc_march ${CMAKE_MATCH_1})
@@ -113,5 +114,10 @@ foreach(pair "hostcpu.lisp;lisp" "hostcpu.h;h")
     endif()
 endforeach()
 list(LENGTH xspe_hc_features nfeat)
-message(STATUS "Build CPU: ${xspe_hc_vendor} family ${xspe_hc_family} model ${xspe_hc_model}, -march=native is "
-    "'${xspe_hc_march}', ${nfeat} x86 features (XSPE_X86_FEATURES=${XSPE_X86_FEATURES}), cost model ${XSPE_HOST_COST_CPU}")
+set(xspe_hc_cost ${XSPE_HOST_COST_CPU})
+if(DEFINED XSPE_COST_CPU AND NOT XSPE_COST_CPU STREQUAL "auto")
+    set(xspe_hc_cost "${XSPE_COST_CPU} (XSPE_COST_CPU)")
+endif()
+list(JOIN XSPE_NATIVE_CFLAGS " " xspe_hc_flags)
+message(STATUS "Build CPU: ${xspe_hc_vendor} family ${xspe_hc_family} model ${xspe_hc_model}, ${xspe_hc_flags} is "
+    "'${xspe_hc_march}', ${nfeat} x86 features (XSPE_X86_FEATURES=${XSPE_X86_FEATURES}), cost model ${xspe_hc_cost}")

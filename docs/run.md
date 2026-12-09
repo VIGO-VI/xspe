@@ -80,6 +80,12 @@ when that names a folder. `-DXSPE_MEDIA_HOST=none` leaves it out: every
 decoder then answers that the build has none (docs/media.md; the old
 `XSPE_WITH_FFMPEG` still works this cycle, with a deprecation message).
 
+A build is for the machine that builds it unless a build model says otherwise ([build-models.md](build-models.md)):
+`-DXSPE_BUILD_MODEL=dynamic` builds for any x86-64 CPU and any conforming Vulkan 1.3 GPU, checked at run time;
+`-DXSPE_CPU_MODEL=x86-64-v2 -DXSPE_GPU_MODEL=dynamic` (the preset `portable`) is tuned for an x86-64-v2 CPU and
+leaves the GPU to the run. A dynamic GPU build refuses, at start, a device below the Vulkan spec's floor, each
+shortfall named.
+
 The configure refuses Clang 22: LLVM 22's x86 code generator miscompiles
 vector shifts on AVX-512 targets at -O2 and above, which a build for an
 AVX-512 CPU is (`cmake/compilercheck.cmake` says how). Use Clang 23 or

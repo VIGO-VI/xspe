@@ -210,14 +210,21 @@
   (rsx-derive-scissor rsx))
 
 ;; at reset the scissor and the viewport clip are x 0, width 4096 on both axes (RPCS3's
-;; rsx_state::reset [RPCS3]): a game that sets only one of them draws within that one
+;; rsx_state::reset [RPCS3]): a game that sets only one of them draws within that one. The depth and
+;; stencil clear value is #xFFFFFF00 (depth 1, stencil 0; RPCS3's rsx_state::init [RPCS3]): a program that clears
+;; the depth buffer without setting it tests LESS against 1 (ps3autotests' rsx/primitives, whose console
+;; frame draws every primitive at z = -1)
 (defun rsx-reset-clip (rsx)
   (declare (type rsx rsx))
   ;; z clipped to [-w, w], as OpenGL's (RSX-DERIVE-VIEWPORT)
   (let ((gfx (rsx-gfx rsx)))
-    (setf (gs raster depth-negative-one) 1))
+    (setf (gs raster depth-negative-one) 1
+          ;; the depth mask on, as OpenGL's (RPCS3's rsx_state::init): a program that enables the
+          ;; test alone writes depth (rsx/primitives: its first primitive at a pixel stays on top)
+          (gs depth write) 1))
   (setf (mreg NV4097_SET_SCISSOR_HORIZONTAL) #x10000000 (mreg NV4097_SET_SCISSOR_VERTICAL) #x10000000
-        (mreg NV4097_SET_VIEWPORT_HORIZONTAL) #x10000000 (mreg NV4097_SET_VIEWPORT_VERTICAL) #x10000000)
+        (mreg NV4097_SET_VIEWPORT_HORIZONTAL) #x10000000 (mreg NV4097_SET_VIEWPORT_VERTICAL) #x10000000
+        (mreg NV4097_SET_ZSTENCIL_CLEAR_VALUE) #xFFFFFF00)
   (rsx-derive-scissor rsx))
 
 ;;; ---- depth and stencil -----------------------------------------------------------------------------

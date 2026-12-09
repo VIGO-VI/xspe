@@ -1118,6 +1118,33 @@
                                         (isa.spirv:spv-op m OpShiftLeftLogical (gx-tu x) :new v shift))))
   nil)
 
+(defun gx-load-sub (x at bits nfmt i)
+  "component I of BITS (8 or 16) of a format load of the data's byte AT (u32 id), as the VGPR holds it
+   ([AMDCI] 8.1.4: the components from the low bits on, at AT's byte in its dword): uint (4) or sint (5) its
+   bits extended; unorm (0) c / (2^bits - 1), snorm (1) max (c / (2^(bits-1) - 1), -1), float (7, 16 bits)
+   unpackHalf2x16. The normalized ones multiply by the reciprocal (its rounding, not a division's)"
+  (declare (type gcn-xl x) (type u32 at bits nfmt i))
+  (let* ((m (gx-m x))
+         (byte (isa.spirv:spv-op m OpIAdd (gx-tu x) :new at (gx-c x (* i (floor bits 8)))))
+         (word (gx-word x (isa.spirv:spv-op m OpShiftRightLogical (gx-tu x) :new byte (gx-c x 2))))
+         (shift (isa.spirv:spv-op m OpShiftLeftLogical (gx-tu x) :new
+                                  (isa.spirv:spv-op m OpBitwiseAnd (gx-tu x) :new byte (gx-c x 3)) (gx-c x 3)))
+         (c (if (or (= nfmt 1) (= nfmt 5))
+                (isa.spirv:spv-op m OpBitFieldSExtract (gx-tu x) :new word shift (gx-c x bits))
+                (isa.spirv:spv-op m OpBitFieldUExtract (gx-tu x) :new word shift (gx-c x bits)))))
+    (declare (type u32 byte word shift c))
+    (case nfmt
+      ((4 5) c)
+      (7 (gx-u-of-f x (isa.spirv:spv-op m OpCompositeExtract (gx-tf x) :new
+                                        (gx-ext x "UNPACKHALF2X16" (isa.spirv::sps-t-v2f32 (gx-sh x)) c) 0)))
+      (0 (gx-u-of-f x (isa.spirv:spv-op m OpFMul (gx-tf x) :new (isa.spirv:spv-op m OpConvertUToF (gx-tf x) :new c)
+                                        (gx-cf x (if (= bits 8) #x3B808081 #x37800080)))))   ; 1/255, 1/65535
+      (otherwise
+       (gx-u-of-f x (gx-ext x "FMAX" (gx-tf x)
+                            (isa.spirv:spv-op m OpFMul (gx-tf x) :new (isa.spirv:spv-op m OpConvertSToF (gx-tf x) :new c)
+                                              (gx-cf x (if (= bits 8) #x3C010204 #x38000100)))   ; 1/127, 1/32767
+                            (gx-cf x #xBF800000)))))))
+
 (defun gx-buffer-load (x w k slot)
   "MUBUF/MTBUF loads of the buffer at table SLOT (trace entry K): buffer_load_format_*,
    tbuffer_load_format_*, buffer_load_dword*; the stores (compute): buffer_store_dword*, and the
@@ -1182,20 +1209,9 @@
         (dotimes (i n)
           (let ((v (cond ((>= i comps) (if (= nfmt 7) (gx-c x (if (= i 3) #x3F800000 0)) (gx-c x (if (= i 3) 1 0))))
                          ((= bytes 4) (gx-word x (isa.spirv:spv-op m OpIAdd (gx-tu x) :new dword (gx-c x i))))
-                         ((and (= bytes 1) (= dfmt 10) (= nfmt 0))
-                          ;; 8_8_8_8 unorm
-                          (gx-u-of-f x (isa.spirv:spv-op m OpFMul (gx-tf x) :new
-                                               (isa.spirv:spv-op m OpConvertUToF (gx-tf x) :new
-                                                       (isa.spirv:spv-op m OpBitFieldUExtract (gx-tu x) :new (gx-word x dword)
-                                                               (gx-c x (* 8 i)) (gx-c x 8)))
-                                               (gx-cf x #x3B808081))))
-                         ((and (= bytes 2) (= nfmt 7))
-                          (gx-u-of-f x (isa.spirv:spv-op m OpCompositeExtract (gx-tf x) :new
-                                               (gx-ext x "UNPACKHALF2X16"
-                                                                    (isa.spirv::sps-t-v2f32 (gx-sh x))
-                                                                    (gx-word x (isa.spirv:spv-op m OpIAdd (gx-tu x) :new dword (gx-c x (floor i 2)))))
-                                               (logand i 1))))
-                         (t (return-from gx-buffer-load 0)))))
+                         ((and (< bytes 4) (case nfmt ((0 1 4 5) t) (7 (= bytes 2)) (otherwise nil)))
+                          (gx-load-sub x at (* 8 bytes) nfmt i))
+                         (t (setq *gx-buf-why* (logior #x80000000 fmt)) (return-from gx-buffer-load 0)))))
             (gx-write-vgpr x (+ d i) v)))))
     1))
 

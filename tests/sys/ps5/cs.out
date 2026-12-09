@@ -1,5 +1,5 @@
 submit 0
-dispatches 4
+dispatches 5
 wave32 2
 dispatch skips 0
 why 0
@@ -23,4 +23,9 @@ c 63 DEAD003F
 d 0 41014000
 d 1 43034202
 d 31 7F3F7E3E
+e 0 00000000
+e 1 00000001
+e 63 0000003F
+e 64 00000040
+e 127 0000007F
 label 0 600DF00D

@@ -13,7 +13,9 @@
 ;;;;      store v0 + 64 to buffer C's dword v0, the others leave it
 ;;;;   4. DISPATCH_DIRECT of 1 workgroup of 64: buffer_store_format_xy of (v0, v0 + 64) to buffer D, its V#
 ;;;;      8_8 UINT (FORMAT 18, [MESARSRC]'s GFX10_FORMAT) of stride 2: two lanes' halves in each dword
-;;;;   5. WRITE_DATA of a label (#x600DF00D) to memory: the CPU sees it with B, C and D written
+;;;;   5. DISPATCH_DIRECT of 1 workgroup of 64: buffer_load_format_xy of D as the same 8_8 UINT, the two
+;;;;      components stored to buffer E's dwords v0 and 64 + v0: a byte of another lane's dword each
+;;;;   6. WRITE_DATA of a label (#x600DF00D) to memory: the CPU sees it with B, C, D and E written
 ;;;; The programs are RDNA's encodings (src/isa/rdna/encode.lisp, from the opcode tables); the registers
 ;;;; COMPUTE_* by Mesa's gfx103.json [MESAREGS]; the V#'s words by gfx10-rsrc.json [MESARSRC] (BASE_ADDRESS
 ;;;; word 0, STRIDE word 1 [29:16], NUM_RECORDS word 2, DST_SEL word 3). Each buffer starts #xDEAD0000 + i.
@@ -27,6 +29,8 @@
 (defconstant +cs3+ #x10302000)
 (defconstant +d+ #x10500D00)            ; 32 dwords
 (defconstant +cs4+ #x10303000)
+(defconstant +e+ #x10501000)            ; 128 dwords
+(defconstant +cs5+ #x10304000)
 (defconstant +cs1+ #x10300000)
 (defconstant +cs2+ #x10301000)
 (defconstant +cb+ #x10200000)
@@ -87,6 +91,14 @@
   (rd buffer_store_format_xy :vdata 2 :vaddr 0 :srsrc 0 :idxen 1 :soffset isa.rdna::+src-null+)
   (rd s_endpgm))
 
+(defun cs-format-load ()
+  (setq *at* +cs5+)
+  (rd buffer_load_format_xy :vdata 2 :vaddr 0 :srsrc 0 :idxen 1 :soffset isa.rdna::+src-null+)
+  (rd v_add_nc_u32 :vdst 1 :src0 192 :vsrc1 0)                ; v1 = v0 + 64
+  (rd buffer_store_dword :vdata 2 :vaddr 0 :srsrc 1 :idxen 1 :soffset isa.rdna::+src-null+)
+  (rd buffer_store_dword :vdata 3 :vaddr 1 :srsrc 1 :idxen 1 :soffset isa.rdna::+src-null+)
+  (rd s_endpgm))
+
 (defun packets ()
   (setq *at* +cb+)
   ;; 1: wave32, 4 user SGPRs, TGID_X_EN
@@ -110,7 +122,12 @@
   (sh #x2E40 +d+) (sh #x2E41 (ash 2 16)) (sh #x2E42 64)
   (sh #x2E43 (logior 4 (ash 5 3) (ash 6 6) (ash 7 9) (ash 18 12)))
   (put (pm4-header #x15 4)) (put 1) (put 1) (put 1) (put #x41)
-  ;; 5: the label, WRITE_DATA to memory (DST_SEL 5)
+  ;; 5: D's V# as 4's, E's after it
+  (sh #x2E0C (ash +cs5+ -8))
+  (sh #x2E13 (ash 8 1))
+  (vsharp #x2E44 +e+)
+  (put (pm4-header #x15 4)) (put 1) (put 1) (put 1) (put #x41)
+  ;; 6: the label, WRITE_DATA to memory (DST_SEL 5)
   (put (pm4-header #x37 4)) (put (ash 5 8)) (put +label+) (put 0) (put #x600DF00D)
   (floor (- *at* +cb+) 4))
 
@@ -124,12 +141,13 @@
   (host-write-hex (mem-read 32 (+ base (* 4 i)) :le) 8) (host-newline))
 
 (define-entry main "main" ()
-  (cs-store) (cs-copy) (cs-cmpx) (cs-format)
+  (cs-store) (cs-copy) (cs-cmpx) (cs-format) (cs-format-load)
   (dotimes (i 128)
     (mem-write 32 (+ +a+ (* 4 i)) (logior #xDEAD0000 i) :le)
     (mem-write 32 (+ +b+ (* 4 i)) (logior #xDEAD0000 i) :le))
   (dotimes (i 64) (mem-write 32 (+ +c+ (* 4 i)) (logior #xDEAD0000 i) :le))
   (dotimes (i 32) (mem-write 32 (+ +d+ (* 4 i)) #xDEADDEAD :le))
+  (dotimes (i 128) (mem-write 32 (+ +e+ (* 4 i)) (logior #xDEAD0000 i) :le))
   (mem-write 32 +label+ 0 :le)
   (if (/= (present:present-open 64 64 2) 0)
       (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
@@ -147,5 +165,7 @@
         (show-dword "c" +c+ 0) (show-dword "c" +c+ 16) (show-dword "c" +c+ 17) (show-dword "c" +c+ 47)
         (show-dword "c" +c+ 48) (show-dword "c" +c+ 63)
         (show-dword "d" +d+ 0) (show-dword "d" +d+ 1) (show-dword "d" +d+ 31)
+        (show-dword "e" +e+ 0) (show-dword "e" +e+ 1) (show-dword "e" +e+ 63) (show-dword "e" +e+ 64)
+        (show-dword "e" +e+ 127)
         (show-dword "label" +label+ 0)
         (present:present-close))))

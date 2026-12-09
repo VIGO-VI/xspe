@@ -137,14 +137,8 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 - **Android:** support API level 1 and higher. Configure refuses a back end that needs a higher API level than
   `XSPE_ANDROID_API`. Below API 21 (Android 5.0), support only rooted configurations. With a raw GPU driver, never
   load the Vulkan loader.
-- **Safety on the shared machine:**
-  - Never open a window on the user's display `:0`. Never use the Intel iGPU, because it runs the user's desktop.
-    Use your own Xvfb (`tests/window/xvfb.sh`), lavapipe, or SDL's offscreen driver. Tests point the X11 probe to
-    their own Xvfb or use the `dynamic` model.
-  - `/tmp` is in RAM. Delete large logs and kits when you have read them. Keep data that must stay in `~/.cache`.
-  - Build a kit only through `~/.cache/xspe-kitgate.sh`, because RAM is small. Run only the tests of the area
-    that you changed, never the full suite.
-  - Never kill a process that is not yours.
+- **Tests do not use the user's display.** A window test uses its own Xvfb (`tests/window/xvfb.sh`), lavapipe or
+  SDL's offscreen driver. A test points the X11 probe to its own Xvfb, or uses the `dynamic` model.
 - **Firmware:** you can run firmware. Do not disassemble a firmware module.
 
 ## Environment

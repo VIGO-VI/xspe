@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "ctilrt.h"
+/* the abstract HID state and the pads on it (hid.c is unix.c's) */
+#include "../hid/hid.h"
 
 /* console (src/core/console.lisp) */
 void CTIL_N(host_write_string)(const char *s);
@@ -68,12 +70,7 @@ void CTIL_N(host_hle_log)(uint32_t what, const char *module, const char *name, u
 uint32_t CTIL_N(host_tty_write)(uint32_t ch, uint32_t ea, uint32_t len);
 uint64_t CTIL_N(host_time_usec)(uint32_t clock);
 void CTIL_N(host_process_exit)(int32_t status);
-uint64_t CTIL_N(host_pad_state)(uint32_t port);
-uint32_t CTIL_N(host_pad_axes)(uint32_t port);
-uint64_t CTIL_N(host_pointer)(uint32_t panel);
-uint32_t CTIL_N(host_key_event)(void);
 int32_t CTIL_N(host_file_dirent)(uint32_t path, uint32_t len, uint32_t index, uint32_t name, uint32_t max);
-void CTIL_N(host_pad_script_step)(uint64_t frame);
 uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec);
 uint32_t CTIL_N(host_control_read)(uint64_t frame);
 uint64_t CTIL_N(host_control_arg)(void);

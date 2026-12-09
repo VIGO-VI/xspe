@@ -54,20 +54,11 @@ void CTIL_N(sdl3_audio_close)(void);
  * give it to their window */
 struct SDL_Surface *CTIL_N(sdl3_icon)(void);
 
-/* Input (CTIL_HAVE_SDL3: the unix resolute's pads ask here, unless
- * <PREFIX>_INPUT=none): pad 0 is the first gamepad and, with a window, the
- * keyboard (docs/run.md). DIGITAL gets CellPadData's digital1 | digital2
- * << 8, AXES right x, right y, left x, left y from the top byte -> 0, or
- * -1 for no input on PORT */
-int CTIL_N(sdl3_pad)(uint32_t port, uint32_t *digital, uint32_t *axes);
-/* the window's keyboard, at the level of its keys: the next key event, oldest first, as host_key_event gives it
- * (the key's USB HID usage, which an SDL scancode is, in bits 0-15, bit 16 a press, the modifiers held after it in
- * bits 24-31, the HID boot report's byte) -> 0 with EVENT set, or -1 when none waits */
-int CTIL_N(sdl3_key)(uint32_t *event);
-/* the window's mouse as touch panel PANEL: its left button (PANEL 0) or its
- * right button (1) held over the window -> 0 with X and Y its place, 0..65535
- * across the window from the top left; -1 when not held, or no window */
-int CTIL_N(sdl3_pointer)(uint32_t panel, uint32_t *x, uint32_t *y);
+/* The window, NULL without one (the input back end, hidsdl.c, asks for its keyboard and mouse) */
+struct SDL_Window *CTIL_N(sdl3_window)(void);
+/* an event of the window's poll, to the input back end (XSPE_INPUT_HOST=sdl3: CTIL_INPUT_SDL3, hidsdl.c) */
+union SDL_Event;
+void CTIL_N(sdl3_hid_event)(const union SDL_Event *e);
 
 /* A picture in memory (the screen resolute, tools/ctil/resolute/screen: a build whose GPU host
  * is not Vulkan): a window of WIDTH x HEIGHT with a renderer -> 0, or -1; then each picture, R G B

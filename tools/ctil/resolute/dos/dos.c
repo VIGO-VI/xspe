@@ -1603,29 +1603,18 @@ void CTIL_N(host_process_exit)(int32_t status)
 	dos_flush();
 }
 
-/* ---- pads, the pad script, the control mode: none (no input on the DOS host yet) ---- */
+/* ---- the abstract HID state and its back end (tools/ctil/resolute/hid; XSPE_INPUT_HOST): no pad script on
+   this host (no files read for it), so neither the hand nor the route ---- */
 
-uint64_t CTIL_N(host_pad_state)(uint32_t port)
+/* the platform's monotonic clock for the abstract HID state (hid.h) */
+uint64_t CTIL_N(hid_clock_ns)(void)
 {
-	(void)port;
-	return 0;
+	return clock_hz ? usec_now() * 1000u : 0;
 }
-uint32_t CTIL_N(host_pad_axes)(uint32_t port)
-{
-	(void)port;
-	return 0x80808080u;
-}
-uint64_t CTIL_N(host_pointer)(uint32_t panel)
-{
-	(void)panel;
-	return 0;
-}
-/* the keyboard's keys: none read on this host yet */
-uint32_t CTIL_N(host_key_event)(void)
-{
-	return 0;
-}
-void CTIL_N(host_pad_script_step)(uint64_t frame) { (void)frame; }
+
+#include "../hid/hid.c"
+
+/* ---- the control mode: none ---- */
 uint32_t CTIL_N(host_control_read)(uint64_t frame)
 {
 	(void)frame;

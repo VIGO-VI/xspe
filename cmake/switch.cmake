@@ -302,6 +302,105 @@ xspe_switch(audio-pulse VAR XSPE_AUDIO_PULSE DOC "the audio host is a PulseAudio
 xspe_switch(audio-pipewire VAR XSPE_AUDIO_PIPEWIRE DOC "the audio host is a PipeWire stream (XSPE_AUDIO_HOST=pipewire)")
 xspe_switch(audio-asio VAR XSPE_AUDIO_ASIO DOC "the audio host is an ASIO driver, its buffers the ring (XSPE_AUDIO_HOST=asio, Windows)")
 xspe_switch(audio-none VAR XSPE_AUDIO_NONE DOC "the build has no audio host (XSPE_AUDIO_HOST=none)")
+# xspe_host_option(<VAR> <default> <doc> ROWS <row>...): a host option of the build (XSPE_INPUT_HOST, ...),
+# one value a build, chosen here and never at run time. Every *_HOST option can be declared so. A row is
+#   "<name>|<platforms>|<what it is>"          a concrete host: the platforms it builds on (XSPE_PLATFORM, or
+#                                              <platform>:<CMAKE_SYSTEM_NAME>), comma separated
+#   "<name>|=<cand>,<cand>...|<what it is>"   a generic name, an alias: the first candidate, in the order of
+#                                              preference, that builds here and is available
+# A concrete host is available unless the caller set XSPE_HOST_AVAIL_<VAR>_<name> OFF before (its library or
+# header missing, say). The result: <VAR>_IS, the concrete host built; <VAR>_NAMES, the names; configure says
+# what an alias resolved to. A host that cannot build here is refused, never swapped.
+function(xspe_host_option var default doc)
+    cmake_parse_arguments(ho "" "" "ROWS" ${ARGN})
+    set(names)
+    foreach(row ${ho_ROWS})
+        string(REPLACE "|" ";" row "${row}")
+        list(GET row 0 name)
+        list(GET row 1 plats)
+        list(APPEND names ${name})
+        set(kind_${name} concrete)
+        if(plats MATCHES "^=")
+            string(SUBSTRING "${plats}" 1 -1 plats)
+            set(kind_${name} alias)
+        endif()
+        string(REPLACE "," ";" list_${name} "${plats}")
+    endforeach()
+    string(REPLACE ";" ", " shown "${names}")
+    set(${var} ${default} CACHE STRING "${doc}: ${shown}")
+    set_property(CACHE ${var} PROPERTY STRINGS ${names})
+    set(want ${${var}})
+    if(NOT want IN_LIST names)
+        message(FATAL_ERROR "${var}=${want}: one of ${shown}")
+    endif()
+    # a concrete host builds here when a platform of its row is this one and nothing said it is missing
+    foreach(n ${names})
+        set(ok_${n} OFF)
+        if(kind_${n} STREQUAL "concrete")
+            foreach(p ${list_${n}})
+                if(p STREQUAL XSPE_PLATFORM OR p STREQUAL "${XSPE_PLATFORM}:${CMAKE_SYSTEM_NAME}")
+                    set(ok_${n} ON)
+                endif()
+            endforeach()
+            if(DEFINED XSPE_HOST_AVAIL_${var}_${n} AND NOT XSPE_HOST_AVAIL_${var}_${n})
+                set(ok_${n} OFF)
+            endif()
+        endif()
+    endforeach()
+    if(kind_${want} STREQUAL "alias")
+        set(is "")
+        foreach(c ${list_${want}})
+            if(NOT is AND ok_${c})
+                set(is ${c})
+            endif()
+        endforeach()
+        if(NOT is)
+            message(FATAL_ERROR "${var}=${want}: none of its hosts (${list_${want}}) builds here (${XSPE_PLATFORM}, "
+                "${CMAKE_SYSTEM_NAME})")
+        endif()
+        message(STATUS "${var}=${want} resolves to ${is}")
+    else()
+        if(NOT ok_${want})
+            message(FATAL_ERROR "${var}=${want} does not build here (${XSPE_PLATFORM}, ${CMAKE_SYSTEM_NAME}): its "
+                "platforms are ${list_${want}}, or what it needs is missing")
+        endif()
+        set(is ${want})
+    endif()
+    set(${var}_IS ${is} PARENT_SCOPE)
+    set(${var}_NAMES ${names} PARENT_SCOPE)
+endfunction()
+
+# The input host (docs/hid.md, "Back ends"): the back end that writes the abstract HID state (src/lib/hid.lisp);
+# only its file is compiled into the kit (cmake/kit.cmake), and the platform resolute's hid.c calls it with no
+# indirection. Adding a back end is one row here and its file in kit.cmake.
+find_path(XSPE_SDL3_INCLUDE SDL3/SDL.h)
+if(NOT XSPE_SDL3_INCLUDE OR (DEFINED XSPE_WITH_SDL3 AND NOT XSPE_WITH_SDL3))
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_sdl3 OFF)
+endif()
+if(XSPE_PLATFORM STREQUAL "unix" AND XSPE_SDL3_INCLUDE AND (NOT DEFINED XSPE_WITH_SDL3 OR XSPE_WITH_SDL3))
+    set(xspe_input_default sdl)
+else()
+    set(xspe_input_default none)
+endif()
+xspe_host_option(XSPE_INPUT_HOST ${xspe_input_default}
+    "the input host (the default: sdl where SDL 3 is, else none)"
+    ROWS
+    "sdl3|unix|SDL 3's gamepads, the window's keyboard (SDL's own key array, in place) and mouse (tools/ctil/resolute/sdl3/hidsdl.c)"
+    "sdl|=sdl3|SDL: the newest SDL there is"
+    "none|unix,dos|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
+foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
+    string(TOUPPER ${xspe_ih} xspe_ih_u)
+    if(DEFINED CACHE{XSPE_INPUT_${xspe_ih_u}})
+        message(FATAL_ERROR "XSPE_INPUT_${xspe_ih_u} follows XSPE_INPUT_HOST: give -DXSPE_INPUT_HOST=${xspe_ih}")
+    endif()
+    if(XSPE_INPUT_HOST_IS STREQUAL xspe_ih)
+        set(XSPE_INPUT_${xspe_ih_u} ON)
+    else()
+        set(XSPE_INPUT_${xspe_ih_u} OFF)
+    endif()
+endforeach()
+xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
+xspe_switch(input-none VAR XSPE_INPUT_NONE DOC "the build has no input device (XSPE_INPUT_HOST=none): the pad script alone")
 xspe_switch(a64-cas VAR XSPE_A64_CAS DEFAULT ${XSPE_THREADS_HOST}
     DOC "A64's store-exclusives are host compare-and-swaps and its LSE atomics host atomics (src/isa/a64/ldst.lisp, lse.lisp): on with threads-host")
 xspe_switch(ppc-cas VAR XSPE_PPC_CAS DEFAULT ${XSPE_THREADS_HOST}

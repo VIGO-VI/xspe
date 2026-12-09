@@ -429,6 +429,18 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/sdl3 ${XSPE_SDL3_INCLUDE})
         target_link_libraries(${XSPE_PREFIX} PRIVATE ${XSPE_SDL3_LIBRARY})
     endif()
+    # the input host (XSPE_INPUT_HOST, cmake/switch.cmake; docs/hid.md, "Back ends"): its file alone, and
+    # CTIL_INPUT_<HOST>; none has no file (the platform's hid.c has its functions). One that cannot be built here
+    # is refused, never swapped
+    string(TOUPPER ${XSPE_INPUT_HOST_IS} xspe_ih_u)
+    target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_${xspe_ih_u})
+    if(XSPE_INPUT_HOST_IS STREQUAL "sdl3")
+        if(NOT xspe_sdl3)
+            message(FATAL_ERROR "XSPE_INPUT_HOST=sdl3: this build has no SDL 3 (XSPE_WITH_SDL3, SDL3/SDL.h, a "
+                "display or not): -DXSPE_INPUT_HOST=none")
+        endif()
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/sdl3/hidsdl.c)
+    endif()
     # the audio host (XSPE_AUDIO_HOST, cmake/switch.cmake; docs/audio.md, "Hosts"): CTIL_AUDIO_HOST and its own
     # CTIL_AUDIO_<HOST>, its library linked; a host that cannot be built here is refused, never swapped
     string(TOUPPER ${XSPE_AUDIO_HOST_IS} xspe_ah_u)

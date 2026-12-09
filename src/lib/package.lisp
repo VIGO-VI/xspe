@@ -28,6 +28,13 @@
     ;; pads and the audio sink (hosts.lisp)
     #:host-pad-state #:pad-map #:audio-put #:host-pad-axes #:host-pointer #:host-key-event #:host-file-dirent #:host-audio-block #:host-audio-period
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
+    ;; the abstract HID state (hid.lisp)
+    #:hid-slots #:hid-axes #:hid-lx #:hid-ly #:hid-rx #:hid-ry #:hid-lt #:hid-rt
+    #:host-hid-sample #:host-hid-axis #:host-hid-key #:host-hid-stamp
+    #:*ref-hid-buttons* #:*ref-hid-connected* #:*ref-hid-axis* #:*ref-hid-keys* #:*ref-hid-samples*
+    #:ref-hid-reset #:ref-hid-set
+    #:*hid-controls* #:hid-control #:hid-cost #:hid-solve #:hid-assign
+    #:defhid-pad #:hid-pad-map #:hid-pad-buttons #:hid-pad-axis #:hid-pad-buttons-spec #:hid-pad-buttons-expr
     ;; the audio state's output: the host's ring, AUDIO-PUT's stream (audout.lisp)
     #:host-audio-info #:host-audio-open #:host-audio-commit #:host-audio-played #:host-audio-wait #:aout-start #:aout-pos #:aout-synth-chip #:aout-synth-notes #:syn-release #:*ref-synth-chip* #:*ref-synth-log* #:host-synth-open #:host-synth-write #:host-synth-pending #:aout-dropped #:aout-rate #:aout-interp #:aout-rule #:aout-frame
     #:*ref-aout-rate* #:*ref-aout-interp* #:*ref-aout-native* #:*ref-aout-frames* #:*ref-aout-commits*

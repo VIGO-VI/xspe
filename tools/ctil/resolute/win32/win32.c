@@ -2218,15 +2218,21 @@ void CTIL_N(host_rsx_dump_close)(void)
 	dump_file = NULL;
 }
 
+/* ---- the abstract HID state, its back end, a pad script over it (tools/ctil/resolute/hid) ---- */
+
+/* the platform's monotonic clock for the abstract HID state (hid.h) */
+uint64_t CTIL_N(hid_clock_ns)(void)
+{
+	return mono_ns();
+}
+
+#define CTIL_HID_SCRIPT
+#include "../hid/hid.c"
+
 /* ---- pad, control, audio, save state ---- */
 
 static uint64_t control_arg;
 static char control_path[4096];
-
-void CTIL_N(host_pad_script_step)(uint64_t frame)
-{
-	(void)frame;
-}
 
 uint32_t CTIL_N(host_control_wait)(uint64_t frame, uint32_t usec)
 {
@@ -2246,7 +2252,7 @@ uint8_t CTIL_N(host_hand_close)(void)
 uint32_t CTIL_N(host_control_read)(uint64_t frame)
 {
 	char line[512];
-	(void)frame;
+	pad_scripted = pad_scripted ? pad_scripted : 1;
 	if (!fgets(line, sizeof line, stdin))
 		return 0;
 	line[strcspn(line, "\r\n")] = 0;
@@ -2270,6 +2276,11 @@ uint32_t CTIL_N(host_control_read)(uint64_t frame)
 		snprintf(control_path, sizeof control_path, "%s", line + 5);
 		return line[0] == 's' ? 6 : 7;
 	}
+	/* a pad or key command onto the script's layer (hid.c), logged as unix.c logs it */
+	if (pad_command(line) == 0) {
+		pad_logged(frame, line);
+		return 2;
+	}
 	return 5;
 }
 
@@ -2278,56 +2289,6 @@ uint64_t CTIL_N(host_control_arg)(void)
 	return control_arg;
 }
 
-#ifdef CTIL_HAVE_SDL3
-static int input_none(void)
-{
-	static int said;
-	return setting_none(CTIL_ENV("INPUT"), &said, "the keyboard and the first gamepad are read");
-}
-#endif
-
-static int pad_read(uint32_t port, uint32_t *digital, uint32_t *axes)
-{
-#ifdef CTIL_HAVE_SDL3
-	if (!input_none() && CTIL_N(sdl3_pad)(port, digital, axes) == 0)
-		return 0;
-#endif
-	*digital = 0;
-	*axes = 0x80808080u;
-	return port == 0 ? 0 : -1;
-}
-
-uint64_t CTIL_N(host_pad_state)(uint32_t port)
-{
-	uint32_t d, a;
-	return pad_read(port, &d, &a) == 0 ? (uint64_t)1 << 32 | d : 0;
-}
-
-uint32_t CTIL_N(host_pad_axes)(uint32_t port)
-{
-	uint32_t d, a;
-	pad_read(port, &d, &a);
-	return a;
-}
-
-uint64_t CTIL_N(host_pointer)(uint32_t panel)
-{
-	if (panel > 1)
-		return 0;
-#ifdef CTIL_HAVE_SDL3
-	{
-		uint32_t x, y;
-		if (!input_none() && CTIL_N(sdl3_pointer)(panel, &x, &y) == 0)
-			return (uint64_t)1 << 32 | (uint64_t)x << 16 | y;
-	}
-#endif
-	return 0;
-}
-/* the keyboard's keys: none read on this host yet */
-uint32_t CTIL_N(host_key_event)(void)
-{
-	return 0;
-}
 
 #define AUDIO_MAX_QUEUED_MS 240u
 

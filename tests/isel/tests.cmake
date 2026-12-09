@@ -123,8 +123,12 @@ xspe_eval_test(isel_rsxgrv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISE
 # node by node against GRV-FOLD, and graphs with regions against grvrun.lisp; its plans proved as a kit's are
 # (cmake/grvx64.lisp), made by the target grvx64_plans
 if(XSPE_ISEL_X86 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
+    # the build's x86 files without the system level of 64-bit mode (x86-sys, the Q35 PC: src/isa/i386/long.lisp,
+    # i386's package): the plans and the test run flat code, and sysforms.lisp's X86-SYS of no system level stands
+    set(grvx64_x86 ${XSPE_X86_BUILD})
+    list(FILTER grvx64_x86 EXCLUDE REGEX "/i386/long\\.lisp$")
     set(grvx64_test_plans ${CMAKE_CURRENT_BINARY_DIR}/grvx64pl.lisp)
-    set(grvx64_test_plans_in ${XSPE_CORE} ${XSPE_X86_BUILD} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_GRV}
+    set(grvx64_test_plans_in ${XSPE_CORE} ${grvx64_x86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_GRV}
         ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/x86class.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/x86lanes.lisp)
     add_custom_command(OUTPUT ${grvx64_test_plans}
@@ -140,7 +144,7 @@ if(XSPE_ISEL_X86 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
     if(EXISTS ${XSPE_GOLDEN_DIR}/isel_grvx64.${XSPE_CPU_LEVEL}.out)
         set(grvx64_golden ${XSPE_GOLDEN_DIR}/isel_grvx64.${XSPE_CPU_LEVEL}.out)
     endif()
-    xspe_lower_run(isel_grvx64 isel_grvx64 GOLDEN ${grvx64_golden} ${XSPE_CORE} ${XSPE_X86_BUILD} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
+    xspe_lower_run(isel_grvx64 isel_grvx64 GOLDEN ${grvx64_golden} ${XSPE_CORE} ${grvx64_x86} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
         ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/x86class.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp ${grvx64_test_plans}
         ${CMAKE_CURRENT_LIST_DIR}/grvx64.lisp NO_ECL)

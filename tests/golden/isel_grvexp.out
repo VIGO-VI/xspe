@@ -1,4 +1,6 @@
 fmad: cases 1476, differ 0
+fmin2: cases 1476, differ 0
+fmax2: cases 1476, differ 0
 fne: cases 1476, differ 0
 ffract: cases 826, differ 0
 fquant16: cases 826, differ 0

@@ -379,6 +379,39 @@ of a model are not proved (they are no equalities: `grvrules.lisp` checks
 their kinds only); the rules of every build are proved by SAT, a nested
 pattern's too (the kinds' bodies put in).
 
+### Gen 9 (src/isel/grvi915.lisp)
+
+The EU's float forms ([KBLPRM7]) are eusem.lisp's forms, each body the
+kit's primitive: add, mul, mad (fused), sel.l / sel.ge (minNum, maxNum),
+rndd, rndz, cmp, the conversions (mov) of F, HF, D and UD. A form whose
+body equals a kind's meaning (its canonical form, or SAT) is its plan; MATH's
+forms are `:approx` (their bodies the meanings they approximate) and plan a
+kind only under unsafe. What the EU does differently is made exact around
+the forms:
+
+* a NaN result: the EU propagates a NaN operand's payload (quieted) where
+  the kit returns its default NaN, so every float result is followed by
+  `cmp.nz` of itself and a predicated `mov` of 7FC00000h (binary16:
+  7E00h), two instructions;
+* denormals: a float kernel starts with `or cr0.0 C80h` (F and HF denormals
+  kept, IEEE min/max: an sNaN operand gives a NaN as minNum's); float to
+  integer stays RTZ (bit 12 clear), the kit's `f2i`/`f2u`;
+* kinds of no single exact form are expanded when the graph is made
+  (src/isel/grvexp.lisp, the kinds the plans file lists): `fmad` as
+  `fmul` then `fadd`, `fne` as two ordered compares, `ffract`, `fquant16`,
+  `fmin2`/`fmax2` (a compare and a blend), `fdiv` and `frcp` by integer
+  long division (four `udiv` steps for 26 quotient bits and a sticky bit,
+  rounding to nearest even, subnormal and overflowing results, the special
+  operands), the unorm8 packings;
+* `fsqrt`, `frsq` and the transcendentals have no plan in an exact build:
+  a graph of them is refused (the core's `fex2 flg2 fsin fcos` are the
+  host libm's, not correctly rounded, so no EU sequence equals them).
+
+Tests: isel_grvexp (each expansion folded against GRV-FOLD on special and
+random operands), i915_grvf (every float kind on the EU guest, lanes of
+loaded and of uniform operands), the target i915_grvfdev (the same on the
+device).
+
 ## Tests
 
 * `core_float` (`tests/core/float.lisp`): each primitive on values IEEE

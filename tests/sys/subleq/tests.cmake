@@ -21,6 +21,11 @@ if(XSPE_MACHINE STREQUAL "subleq" AND TARGET ${XSPE_PREFIX})
     add_test(NAME subleq_cat_eof COMMAND ${sq_kit} ${sq_t}/cat.num)
     set_tests_properties(subleq_cat_eof PROPERTIES
         PASS_REGULAR_EXPRESSION "cells loaded\nrun: the program ended\nrun: instructions 3\n")
+    # numbers past the signed 64-bit range load, mod 2^64 then to the word
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/subleq_big.num "3 3 -1 18446744073709551615 -9223372036854775808\n")
+    add_test(NAME subleq_bignum COMMAND ${sq_kit} ${CMAKE_CURRENT_BINARY_DIR}/subleq_big.num)
+    set_tests_properties(subleq_bignum PROPERTIES
+        PASS_REGULAR_EXPRESSION "5 cells loaded\nrun: the program ended\nrun: instructions 1\n")
     add_test(NAME subleq_mul COMMAND ${sq_kit} ${sq_t}/mul.num)
     set_tests_properties(subleq_mul PROPERTIES
         PASS_REGULAR_EXPRESSION "run: the program ended\nrun: instructions 250000000\n")
@@ -38,4 +43,42 @@ if(XSPE_MACHINE STREQUAL "subleq" AND TARGET ${XSPE_PREFIX})
         set_tests_properties(subleq_hw3 subleq_si subleq_si_plain PROPERTIES
             PASS_REGULAR_EXPRESSION "cells loaded\nHello, World!\nrun: the program ended\n")
     endif()
+endif()
+
+# C on SUBLEQ (src/isel/cbcsq.lisp), where the machine's model is sq64 and xcc is built:
+# tests/isel/sq/hello.c (arithmetic, compares, shifts, bitwise, products, quotients, calls
+# through a table, a system call) and sqvm.c (a SUBLEQ interpreter in C running
+# [ESO-SUBLEQ]'s hello: SUBLEQ on SUBLEQ), each lowered by xcc to the bitcode and by
+# cbcsq to cells at build time, run by the machine and compared with the native build's
+# output (cc_sq_<name>); subleq_cbcsq_stats: the lowering's counts of hello.c.
+list(GET XSPE_SUBLEQ_MODELS 0 sq_model)
+if(XSPE_MACHINE STREQUAL "subleq" AND sq_model STREQUAL "sq64" AND TARGET ${XSPE_PREFIX}
+        AND XSPE_BUILD_XCC AND TARGET xcc)
+    set(sq_c ${PROJECT_SOURCE_DIR}/tests/isel/sq)
+    set(sq_lisp ${XSPE_CORE} ${XSPE_SUBLEQ} ${XSPE_CBC} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/sq.lisp ${PROJECT_SOURCE_DIR}/src/isel/cbcsq.lisp)
+    foreach(prog_arg hello:10 sqvm:100000)
+        string(REPLACE ":" ";" pa ${prog_arg})
+        list(GET pa 0 prog)
+        list(GET pa 1 arg)
+        set(img ${CMAKE_CURRENT_BINARY_DIR}/sq_${prog}.lisp)
+        set(argf ${CMAKE_CURRENT_BINARY_DIR}/sq_${prog}_arg.lisp)
+        set(num ${CMAKE_CURRENT_BINARY_DIR}/sq_${prog}.num)
+        file(WRITE ${argf} "(in-package :isel)\n(defparameter *sq-arg* ${arg})\n")
+        add_custom_command(OUTPUT ${img}
+            COMMAND xcc --lisp -o ${img} ${sq_c}/${prog}.c
+            DEPENDS xcc ${sq_c}/${prog}.c
+            COMMENT "xcc: tests/isel/sq/${prog}.c as bitcode" VERBATIM)
+        add_custom_command(OUTPUT ${num}
+            COMMAND ctil --eval ${sq_lisp} ${img} ${argf} ${sq_c}/gen.lisp > ${num}
+            DEPENDS ctil ${sq_lisp} ${img} ${argf} ${sq_c}/gen.lisp
+            COMMENT "cbcsq: tests/isel/sq/${prog}.c as SUBLEQ cells")
+        add_custom_target(sq_${prog}_num ALL DEPENDS ${num})
+        add_executable(sq_${prog}_native ${sq_c}/${prog}.c)
+        target_compile_definitions(sq_${prog}_native PRIVATE ARG=${arg})
+        add_test(NAME cc_sq_${prog}
+            COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DNUM=${num}
+                -DNATIVE=$<TARGET_FILE:sq_${prog}_native> -P ${sq_c}/same.cmake)
+    endforeach()
+    xspe_eval_test(subleq_cbcsq_stats ${sq_lisp} ${CMAKE_CURRENT_BINARY_DIR}/sq_hello.lisp ${sq_c}/stats.lisp)
 endif()

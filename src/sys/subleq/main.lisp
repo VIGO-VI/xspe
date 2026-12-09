@@ -3,7 +3,7 @@
 ;;;;
 ;;;; The machine of XSPE_MACHINE=subleq: kit [options] IMAGE [-- FILES...].
 ;;;; IMAGE and FILES are programs in [SQRUN]'s form, decimal numbers (a minus
-;;;; sign allowed) separated by anything else, loaded one after another from
+;;;; sign allowed; taken mod 2^64, then to the word) separated by anything else, loaded one after another from
 ;;;; cell 0, as "sqrun si hw3" loads the self-interpreter and then the program
 ;;;; it runs ([MZSQ]). The CPU is the build's first model of
 ;;;; XSPE_SUBLEQ_MODELS (src/isa/subleq/model.lisp), from pc 0, the cells not
@@ -26,13 +26,15 @@
 
 (in-package :sys.subleq.main)
 
-(declaim (type u32 *opt-more* *opt-input* *opt-no-idioms*))
+(declaim (type u32 *opt-more* *opt-input* *opt-no-idioms* *opt-cells*))
+(defparameter *opt-cells* arg-none)
 (defparameter *opt-more* arg-none)
 (defparameter *opt-input* arg-none)
 (defparameter *opt-no-idioms* 0)
 
 (define-machine-options "IMAGE: a program, numbers separated by spaces ([SQRUN]'s form)"
   (:flag "--no-idioms" *opt-no-idioms* "step every instruction: no idiom (src/isa/subleq/idiom.lisp) done in one go")
+  (:number "--cells" *opt-cells* "ADDR" "at the end: the 64 cells from ADDR, as signed numbers (default: none)")
   (:path "--input" *opt-input* "FILE" "the program's input: FILE's bytes, then the end of the input (default: none)")
   (:rest "--" *opt-more* "FILES" "more programs, loaded after IMAGE (\"kit si -- hw3\": the self-interpreter runs hw3)"))
 
@@ -112,7 +114,7 @@
                      (say 0 "subleq: argument " (udec i) " does not read whole (at most " (udec +text-room+) " bytes)")
                      fmt-e-io)
               (let ((v 0) (neg 0) (in 0) (bad 0))
-                (declare (type s64 v) (type u8 neg in bad))
+                (declare (type u64 v) (type u8 neg in bad))
                 (host-file-close h)
                 ;; one byte past the end closes the last number
                 (dotimes (k (+ size 1))
@@ -173,6 +175,12 @@
 
 (defun machine-summary (real-us)
   (declare (type u64 real-us) (ignorable real-us))
-  (say 1 "run: instructions " (udec *sq-insns*)))
+  (say 1 "run: instructions " (udec *sq-insns*))
+  (unless (= *opt-cells* arg-none)
+    (dotimes (i 64)
+      (let ((a (+ *opt-cells* i)))
+        (when (< a (mem-words))
+          (host-write-string "cell ") (host-write-udec a) (host-write-string " ")
+          (host-write-dec (sext (word-bits) (get-cell a))) (host-newline))))))
 
 (define-machine-entry)

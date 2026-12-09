@@ -427,7 +427,9 @@ src/dev/nvme      an NVM Express controller on the baseline device: its PCI Expr
                   src/dev/pci, the Admin command set, one namespace over src/dev/blk with Read, Write,
                   Flush and Write Zeroes; mapped by no machine yet, as src/dev/ehci
 src/present       the presenter: the abstract graphics state as Vulkan commands, shown
-src/isel          instruction selection: the generic matcher, pair front-ends
+src/isel          instruction selection: the generic matcher, pair front-ends; sq.lisp and
+                  cbcsq.lisp: the C bitcode lowered to SUBLEQ cells, each instruction's
+                  semantics compiled to [MK2011]'s sequences
 src/rec           the recompiler (x86-64 host): the core, pair glue
 src/run           around a machine in the emulator binary: the command line, settings,
                   pacing to real time; the machine's entry is src/sys/<machine>/main.lisp; the

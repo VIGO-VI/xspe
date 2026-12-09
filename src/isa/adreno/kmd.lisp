@@ -60,6 +60,13 @@
   (objsize :uint) (numobjs :uint) (synclist :u64) (syncsize :uint) (numsyncs :uint) (context_id :uint)
   (timestamp :uint))
 (defkmd-struct kgsl_device_waittimestamp_ctxtid (context_id :uint) (timestamp :uint) (timeout :uint))
+;; a dma-buf imported (a scanout buffer of the window: an AHardwareBuffer's, a KMS dumb buffer's), and a
+;; submission's timestamp as a sync file (the acquire fence of its show): turnip's tu_knl_kgsl.cc takes the same
+(defkmd-struct kgsl_timestamp_event (type :int) (timestamp :uint) (context_id :uint) (priv :ptr) (len :size))
+(defkmd-struct kgsl_timestamp_event_fence (fence_fd :int))
+(defkmd-struct kgsl_gpuobj_info (gpuaddr :u64) (flags :u64) (size :u64) (va_len :u64) (va_addr :u64) (id :uint))
+(defkmd-struct kgsl_gpuobj_import (priv :u64) (priv_len :u64) (flags :u64) (type :uint) (id :uint))
+(defkmd-struct kgsl_gpuobj_import_dma_buf (fd :int))
 
 ;;; ---- ioctl numbers ----------------------------------------------------------------------------------
 
@@ -81,7 +88,10 @@
       ("IOCTL_KGSL_DRAWCTXT_DESTROY" :w #x09 #x14 "kgsl_drawctxt_destroy")
       ("IOCTL_KGSL_GPUMEM_ALLOC_ID" :rw #x09 #x34 "kgsl_gpumem_alloc_id")
       ("IOCTL_KGSL_GPUMEM_FREE_ID" :rw #x09 #x35 "kgsl_gpumem_free_id")
-      ("IOCTL_KGSL_GPU_COMMAND" :rw #x09 #x4A "kgsl_gpu_command"))
+      ("IOCTL_KGSL_GPU_COMMAND" :rw #x09 #x4A "kgsl_gpu_command")
+      ("IOCTL_KGSL_TIMESTAMP_EVENT" :rw #x09 #x33 "kgsl_timestamp_event")
+      ("IOCTL_KGSL_GPUOBJ_INFO" :rw #x09 #x47 "kgsl_gpuobj_info")
+      ("IOCTL_KGSL_GPUOBJ_IMPORT" :rw #x09 #x48 "kgsl_gpuobj_import"))
     "the ioctls the steps take, as the headers define them")
 
   (defun kmd-ioctl-number (name)
@@ -96,7 +106,8 @@
       ;; msm_kgsl.h
       ("KGSL_PROP_DEVICE_INFO" #x1) ("KGSL_CONTEXT_SAVE_GMEM" #x1) ("KGSL_CONTEXT_NO_GMEM_ALLOC" #x2)
       ("KGSL_CONTEXT_PREAMBLE" #x10) ("KGSL_CACHEMODE_WRITECOMBINE" 0) ("KGSL_CACHEMODE_SHIFT" 26)
-      ("KGSL_CMDLIST_IB" #x1) ("KGSL_CMDBATCH_SUBMIT_IB_LIST" #x4))
+      ("KGSL_CMDLIST_IB" #x1) ("KGSL_CMDBATCH_SUBMIT_IB_LIST" #x4)
+      ("KGSL_TIMESTAMP_EVENT_FENCE" 2) ("KGSL_USER_MEM_TYPE_DMABUF" 3))
     "the constants the steps take, as the headers define them")
 
   (defun kmd-constant (name)
@@ -179,7 +190,15 @@
             ((string= name "IOCTL_KGSL_GPUMEM_ALLOC_ID")
              (let ((id (1+ (length *kmd-maps*))))
                (put "id" id) (put "mmapsize" (kmd-ref-get 8 8)) (put "gpuaddr" (+ #x100000000 (* #x100000 id)))))
-            ((string= name "IOCTL_KGSL_GPU_COMMAND") (put "timestamp" 5))))
+            ((string= name "IOCTL_KGSL_GPU_COMMAND") (put "timestamp" 5))
+            ((string= name "IOCTL_KGSL_GPUOBJ_IMPORT") (put "id" (+ 16 (length *kmd-maps*))))
+            ((string= name "IOCTL_KGSL_GPUOBJ_INFO")
+             (put "gpuaddr" (+ #x200000000 (* #x100000 (kmd-ref-get (first (kmd-field struct "id")) 4))))
+             (put "size" #x7E9000))
+            ((string= name "IOCTL_KGSL_TIMESTAMP_EVENT")
+             ;; the fence: a sync file's fd written through priv
+             (let ((at (- (kmd-ref-get (first (kmd-field struct "priv")) 8) +kmd-arg-base+)))
+               (kmd-ref-set at 4 9)))))
     0))
 
 (defhost host-adreno-open ((path string) (n s32)) s32
@@ -368,6 +387,62 @@
                     (progn (kmd-say-failed "its mapping" (host-adreno-errno)) -1)
                     (progn (setf (aref (kmd-bytes k) i) size (aref (kmd-map k) i) m (kmd-nbos k) (1+ i))
                            i))))))))
+
+;; The command ISA (docs/hostisa.md) of a raw GPU's present: the scanout buffer's dma-buf imported once (issue,
+;; no wait), the submission's timestamp turned into a sync file (issue, no wait), which the window's show takes
+;; as its acquire fence: no CPU wait between the GPU's last write and the display's read (docs/android.md).
+
+(defun kmd-import-dmabuf (k fd)
+  "a dma-buf FD as GPU memory (not mapped: the GPU writes it, the display reads it): its number (from 0), or -1 and
+why. KGSL only: msm's PRIME import is not described yet"
+  (declare (type kmd k) (type (signed-byte 32) fd))
+  (let ((i (kmd-nbos k)) (rc 0))
+    (declare (type (signed-byte 32) rc))
+    (cond ((>= i +kmd-bos+) (host-write-string "adreno: more than 8 buffers") (host-newline) -1)
+          ((/= (kmd-kind k) +kmd-kgsl+)
+           (host-write-string "adreno: a dma-buf's import is KGSL's only for now") (host-newline) -1)
+          (t
+           (host-adreno-arg-clear)
+           ;; the import's private block at 256: the dma-buf's fd
+           (kmd-put 256 "kgsl_gpuobj_import_dma_buf" "fd" fd)
+           (kmd-put 0 "kgsl_gpuobj_import" "priv" (host-adreno-arg-addr 256))
+           (kmd-put 0 "kgsl_gpuobj_import" "priv_len" (kmd-sizeof "kgsl_gpuobj_import_dma_buf"))
+           (kmd-put 0 "kgsl_gpuobj_import" "type" (kmd-const "KGSL_USER_MEM_TYPE_DMABUF"))
+           (kmd-put 0 "kgsl_gpuobj_import" "flags"
+                    (ash (kmd-const "KGSL_CACHEMODE_WRITECOMBINE") (kmd-const "KGSL_CACHEMODE_SHIFT")))
+           (setq rc (host-adreno-ioctl (kmd-fd k) (kmd-ioctl "IOCTL_KGSL_GPUOBJ_IMPORT")))
+           (when (= rc 0)
+             (setf (aref (kmd-handle k) i) (kmd-get 0 "kgsl_gpuobj_import" "id"))
+             (host-adreno-arg-clear)
+             (kmd-put 0 "kgsl_gpuobj_info" "id" (aref (kmd-handle k) i))
+             (setq rc (host-adreno-ioctl (kmd-fd k) (kmd-ioctl "IOCTL_KGSL_GPUOBJ_INFO"))))
+           (if (< rc 0)
+               (progn (kmd-say-failed "the dma-buf's import" (- rc)) -1)
+               (progn (setf (aref (kmd-iova k) i) (kmd-get 0 "kgsl_gpuobj_info" "gpuaddr")
+                            (aref (kmd-bytes k) i) (kmd-get 0 "kgsl_gpuobj_info" "size")
+                            (aref (kmd-map k) i) 0
+                            (kmd-nbos k) (1+ i))
+                      i))))))
+
+(defun kmd-fence-fd (k)
+  "the last submission's timestamp as a sync file (KGSL_TIMESTAMP_EVENT_FENCE): its fd, or -1 and why"
+  (declare (type kmd k))
+  (if (/= (kmd-kind k) +kmd-kgsl+)
+      (progn (host-write-string "adreno: a submission's sync file is KGSL's only for now") (host-newline) -1)
+      (let ((rc 0))
+        (declare (type (signed-byte 32) rc))
+        (host-adreno-arg-clear)
+        (kmd-put 256 "kgsl_timestamp_event_fence" "fence_fd" -1)
+        (kmd-put 0 "kgsl_timestamp_event" "type" (kmd-const "KGSL_TIMESTAMP_EVENT_FENCE"))
+        (kmd-put 0 "kgsl_timestamp_event" "timestamp" (kmd-fence k))
+        (kmd-put 0 "kgsl_timestamp_event" "context_id" (kmd-queue k))
+        (kmd-put 0 "kgsl_timestamp_event" "priv" (host-adreno-arg-addr 256))
+        (kmd-put 0 "kgsl_timestamp_event" "len" (kmd-sizeof "kgsl_timestamp_event_fence"))
+        (setq rc (host-adreno-ioctl (kmd-fd k) (kmd-ioctl "IOCTL_KGSL_TIMESTAMP_EVENT")))
+        (if (< rc 0)
+            (progn (kmd-say-failed "the submission's sync file" (- rc)) -1)
+            (let ((f (kmd-get 256 "kgsl_timestamp_event_fence" "fence_fd")))
+              (if (>= f #x80000000) -1 f))))))
 
 (defun kmd-submit (k bo dwords)
   "submit DWORDS of buffer BO as an indirect buffer: 1 (KMD-FENCE the fence or timestamp), or 0 and why"

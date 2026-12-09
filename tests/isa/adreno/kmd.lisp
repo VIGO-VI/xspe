@@ -6,7 +6,8 @@
 ;;;; 2. The steps against the reference bodies' kernels: none (no node: each refusal names what it
 ;;;;    tried), msm and KGSL (each ioctl printed with the struct it was given): open, the chip checked,
 ;;;;    a context, two buffers, a command stream that writes a value into the second (CP_MEM_WRITE)
-;;;;    written into the first, its submission and the wait.
+;;;;    written into the first, its submission and the wait; then a dma-buf's import and the submission's
+;;;;    sync file (KGSL; msm refuses both for now).
 
 (in-package :isa.adreno)
 
@@ -39,7 +40,11 @@
             (format t "stream:~{ ~8,'0X~}~%" (loop for i below n collect (host-adreno-map-read32 (aref (kmd-map k) 0) (* 4 i))))
             (when (= (kmd-submit k 0 n) 1)
               (format t "submitted: fence ~D~%" (kmd-fence k))
-              (format t "wait: ~D~%" (kmd-wait k 1000)))))))))
+              (format t "wait: ~D~%" (kmd-wait k 1000))
+              ;; a raw GPU's present (docs/android.md): a scanout buffer's dma-buf imported, the submission's
+              ;; timestamp as the show's acquire fence
+              (format t "dma-buf 7 imported: ~D~%" (kmd-import-dmabuf k 7))
+              (format t "sync file: ~D~%" (kmd-fence-fd k)))))))))
 
 (run-steps :none)
 (let ((k (make-kmd))) (format t "msm: ~D~%" (kmd-open-msm k)))

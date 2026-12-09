@@ -14,6 +14,9 @@ IOCTL_KGSL_DRAWCTXT_DESTROY: 40040914
 IOCTL_KGSL_GPUMEM_ALLOC_ID: C0300934
 IOCTL_KGSL_GPUMEM_FREE_ID: C0080935
 IOCTL_KGSL_GPU_COMMAND: C040094A
+IOCTL_KGSL_TIMESTAMP_EVENT: C0200933
+IOCTL_KGSL_GPUOBJ_INFO: C0300947
+IOCTL_KGSL_GPUOBJ_IMPORT: C0200948
 drm_version: 64 bytes version_major@0 version_minor@4 version_patchlevel@8 name_len@16 name@24 date_len@32 date@40 desc_len@48 desc@56
 drm_gem_close: 8 bytes handle@0 pad@4
 drm_msm_timespec: 16 bytes tv_sec@0 tv_nsec@8
@@ -34,6 +37,11 @@ kgsl_gpumem_free_id: 8 bytes id@0 __pad@4
 kgsl_command_object: 32 bytes offset@0 gpuaddr@8 size@16 flags@24 id@28
 kgsl_gpu_command: 64 bytes flags@0 cmdlist@8 cmdsize@16 numcmds@20 objlist@24 objsize@32 numobjs@36 synclist@40 syncsize@48 numsyncs@52 context_id@56 timestamp@60
 kgsl_device_waittimestamp_ctxtid: 12 bytes context_id@0 timestamp@4 timeout@8
+kgsl_timestamp_event: 32 bytes type@0 timestamp@4 context_id@8 priv@16 len@24
+kgsl_timestamp_event_fence: 4 bytes fence_fd@0
+kgsl_gpuobj_info: 48 bytes gpuaddr@0 flags@8 size@16 va_len@24 va_addr@32 id@40
+kgsl_gpuobj_import: 32 bytes priv@0 priv_len@8 flags@16 type@24 id@28
+kgsl_gpuobj_import_dma_buf: 4 bytes fd@0
 
 kernel none:
 adreno: /dev/kgsl-3d0: No such file or directory (errno 2)
@@ -56,6 +64,11 @@ ioctl IOCTL_KGSL_GPU_COMMAND (C040094A) on fd 3: flags=4 cmdlist=7F0000000100 cm
 submitted: fence 5
 ioctl IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID (400C0907) on fd 3: context_id=3 timestamp=5 timeout=3E8
 wait: 1
+ioctl IOCTL_KGSL_GPUOBJ_IMPORT (C0200948) on fd 3: priv=7F0000000100 priv_len=4 flags=0 type=3 id=0
+ioctl IOCTL_KGSL_GPUOBJ_INFO (C0300947) on fd 3: gpuaddr=0 flags=0 size=0 va_len=0 va_addr=0 id=12
+dma-buf 7 imported: 2
+ioctl IOCTL_KGSL_TIMESTAMP_EVENT (C0200933) on fd 3: type=2 timestamp=5 context_id=3 priv=7F0000000100 len=4
+sync file: 9
 
 kernel msm:
 ioctl DRM_IOCTL_VERSION (C0406400) on fd 4: version_major=0 version_minor=0 version_patchlevel=0 name_len=40 name=7F0000000100 date_len=0 date=0 desc_len=0 desc=0
@@ -79,4 +92,8 @@ ioctl DRM_IOCTL_MSM_GEM_SUBMIT (C0486446) on fd 4: flags=10 fence=0 nr_bos=1 nr_
 submitted: fence 7
 ioctl DRM_IOCTL_MSM_WAIT_FENCE (40206447) on fd 4: fence=7 flags=0 timeout=2 queueid=1
 wait: 1
+adreno: a dma-buf's import is KGSL's only for now
+dma-buf 7 imported: -1
+adreno: a submission's sync file is KGSL's only for now
+sync file: -1
 [exit 0]

@@ -6,31 +6,33 @@
 ;;;; (the host's workers), the edge functions of a row of a tile an independent leaf loop (the host's
 ;;;; SIMD lanes). Nothing here names a thread or a vector.
 ;;;;
-;;;; The rules are Vulkan 1.3's [VKSPEC], so that a frame can be compared with the Vulkan host's:
-;;;;   vertices   each vertex of the draw (its index, the vertex offset added) through the machine's
-;;;;              vertex program (swshade.lisp's hooks) once per draw position
-;;;;   assembly   23.3 (Vulkan 1.3 chapter "Drawing Commands", 21.1 "Primitive Topologies"): lists,
-;;;;              strips (odd triangles i+1 i i+2), fans (i+1 i+2 0), primitive restart; the state's
-;;;;              rewrites for the RSX's quads (0 1 2, 0 2 3), quad strips and polygons
-;;;;   clipping   27.4 "Primitive Clipping": against -w <= x, y <= w and 0 <= z <= w (-w <= z with
-;;;;              DEPTH-NEGATIVE-ONE; no z planes without DEPTH-CLIP), the attributes interpolated in
-;;;;              clip space; the polygon drawn as a fan
-;;;;   viewport   27.5 "Coordinate Transformations", 27.9 "Controlling the Viewport": xf = (px / 2) xd
-;;;;              + ox, yf = (py / 2) yd + oy, zf = pz zd + oz
-;;;;   coverage   28.7 "Polygons": the signed area a = -1/2 sum(xi yi+1 - xi+1 yi), front-facing for a
-;;;;              > 0 with counter-clockwise; culling. Sample at the pixel centre (28.4), the vertices on
-;;;;              a grid of 1/256 pixel (this device's subPixelPrecisionBits, 8); the edge functions
-;;;;              exact in integers, a centre on an edge covered for a top or a left edge only
-;;;;   interpolation  28.7.1 "Basic Polygon Rasterization": barycentrics a b c of the centre, depth
-;;;;              linear, the varyings perspective-correct (a fa/wa + ...) / (a/wa + ...), flat ones
-;;;;              from the provoking vertex, noperspective ones linear
-;;;;   tests      29 "Fragment Operations": scissor (29.2), the depth fixed-point compare after the
-;;;;              conversion to the attachment's format (29.8), the stencil test and its operations
-;;;;              (29.9), an alpha test the state asks for (the RSX's)
-;;;;   output     30 "The Framebuffer": blend factors and operations in float on the destination
-;;;;              converted to float (30.1), logic operations on unorm channels (30.2), the colour
-;;;;              write mask (30.3); a channel stored as its format's field (3.9 "Fixed-Point Data
-;;;;              Conversions": round(c (2^b - 1)))
+;;;; The rules are the Vulkan specification's [VKSPEC] (docs/refs.md: 1.4, Vulkan-Docs v1.4.367), by its
+;;;; chapters and sections, so that a frame can be compared with the Vulkan host's:
+;;;;   vertices   each draw position (its index, the vertex offset added) through the machine's vertex
+;;;;              program (swshade.lisp's hooks) once
+;;;;   assembly   "Drawing Commands", "Primitive Topologies": lists, strips (an odd triangle i+1 i i+2),
+;;;;              fans (i+1 i+2 0), primitive restart; the RSX's quads (0 1 2, 0 2 3), quad strips and
+;;;;              polygons as the state names them
+;;;;   clipping   "Fixed-Function Vertex Post-Processing", "Primitive Clipping": -w <= x, y <= w and
+;;;;              0 <= z <= w (-w <= z with DEPTH-NEGATIVE-ONE; no z planes without DEPTH-CLIP), the
+;;;;              attributes interpolated in clip space; the polygon drawn as a fan
+;;;;   viewport   "Coordinate Transformations", "Controlling the Viewport": xf = (px / 2) xd + ox,
+;;;;              yf = (py / 2) yd + oy, zf = pz zd + oz
+;;;;   coverage   "Rasterization", "Polygons", "Basic Polygon Rasterization": the signed area, front-facing
+;;;;              by FRONT-FACE, culling; one sample at the pixel centre ("Multisampling": the standard
+;;;;              location of 1 sample, 0.5 0.5); the vertices on a grid of 1/256 pixel (subPixelPrecisionBits
+;;;;              8, what lavapipe and most devices report); the edge functions exact in integers, a centre
+;;;;              on an edge inside for a top or a left edge only (the top-left rule the section requires)
+;;;;   interpolation  the same section: barycentrics a b c of the centre, depth linear, the varyings
+;;;;              perspective-correct (a fa/wa + ...) / (a/wa + ...), flat ones from the provoking vertex
+;;;;              ("Provoking Vertex"), noperspective ones linear
+;;;;   tests      "Fragment Operations": "Scissor Test", the alpha test the state asks for (the RSX's),
+;;;;              "Depth Test" (the fragment's depth converted to the attachment's format first, then
+;;;;              compared: "Depth Comparison"), "Stencil Test" with its operations
+;;;;   output     "The Framebuffer": "Blending" in float on the destination converted to float,
+;;;;              "Logical Operations" on unorm channels, "Color Write Mask"; a channel stored as its
+;;;;              format's field ("Fundamentals", "Conversion from Floating-Point to Normalized Fixed-Point":
+;;;;              round(c (2^b - 1)), where the spec lets a device take either neighbour)
 ;;;;
 ;;;; Targets are the host's own surfaces, as Vulkan's images are: one per guest address, size and
 ;;;; format, made on first use, in a surface memory of floats (each channel already the value its
@@ -272,7 +274,7 @@
       (setf (sw-v i k) (aref *sw-vs* (+ (* 68 w) k)))))
   nil)
 
-;;; ---- clipping (27.4) ----------------------------------------------------------------------------------
+;;; ---- clipping ("Primitive Clipping") ----------------------------------------------------------------------------------
 
 (declaim (type (simple-array u32 (32)) *sw-poly* *sw-poly2*) (type u32 *sw-npoly*))
 (defvar *sw-poly* (make-array 32 :element-type 'u32 :initial-element 0))
@@ -308,7 +310,7 @@
     (setq *sw-npoly* m))
   nil)
 
-;;; ---- set-up (27.5, 27.9, 28.7) --------------------------------------------------------------------
+;;; ---- set-up ("Coordinate Transformations", "Polygons") --------------------------------------------------------------------
 
 (defun sw-window (r k)
   "record R's window coordinate K (0 x, 1 y: fixed point, 1/256 pixel)"
@@ -357,9 +359,13 @@
   nil)
 
 (defun sw-depth-of (r)
-  "record R's framebuffer depth: zf = pz zd + oz"
+  "record R's framebuffer depth: zf = pz zd + oz; with DEPTH-NEGATIVE-ONE (zd in [-1, 1]) zf = (pz / 2) zd + (min + max) / 2"
   (declare (type u32 r))
-  (+ (* (- *sw-vf* *sw-vn*) (/ (sw-v r 2) (sw-v r 3))) *sw-vn*))
+  (let ((zd (/ (sw-v r 2) (sw-v r 3))))
+    (declare (type single-float zd))
+    (if (= *sw-z-neg* 1)
+        (+ (* (* 0.5 (- *sw-vf* *sw-vn*)) zd) (* 0.5 (+ *sw-vf* *sw-vn*)))
+        (+ (* (- *sw-vf* *sw-vn*) zd) *sw-vn*))))
 
 (defun sw-primitive (a b c provoking)
   "the triangle of records A B C clipped, then its pieces set up"
@@ -384,7 +390,7 @@
               (sw-triangle (aref *sw-poly* 0) (aref *sw-poly* (+ i 1)) (aref *sw-poly* (+ i 2)) provoking))))))
   nil)
 
-;;; ---- the tests and the output (29, 30) --------------------------------------------------------------
+;;; ---- the tests and the output ("Fragment Operations", "The Framebuffer") --------------------------------------------------------------
 
 (defun sw-compare (op a b)
   "A OP B for a compare-op code"
@@ -700,7 +706,7 @@
           (aref *sw-sface* (* 3 f)) (gs stencil-face f compare-mask) (aref *sw-sface* (+ (* 3 f) 1)) (gs stencil-face f write-mask)
           (aref *sw-sface* (+ (* 3 f) 2)) (gs stencil-face f reference)))
   (when (= (gs depth-bias enable) 1) (sw-refuse +sw-r-depth-bias+))
-  ;; the area drawn: the pass, the scissor (29.2)
+  ;; the area drawn: the pass, the scissor
   (let ((px0 (max 0 (gs pass x))) (py0 (max 0 (gs pass y))))
     (declare (type s32 px0 py0))
     (setq *sw-rx0* (max px0 (gs scissor 0 x)) *sw-ry0* (max py0 (gs scissor 0 y))
@@ -732,7 +738,7 @@
        (= (wrap 32 (- (aref *sw-index* i) (gs draw vertex-offset))) (gs primitive restart-index))))
 
 (defun sw-assemble (gfx count)
-  "the triangles of the draw's COUNT positions, by its topology (21.1), each clipped and set up"
+  "the triangles of the draw's COUNT positions, by its topology, each clipped and set up"
   (declare (type gfx gfx) (type u32 count))
   (let ((top (gs primitive topology)) (s 0) (k 0))
     (declare (type u8 top) (type u32 s k))

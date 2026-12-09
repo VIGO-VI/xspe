@@ -21,8 +21,8 @@
 ;;;; texture units, a snapshot of the state's TEXTURE and SAMPLER groups taken when the draw begins
 ;;;; (SW-TEXTURES-TAKE), so a worker reads no state that changes. A texel is read through its
 ;;;; format (core's TEXFMT-TEXEL: its canonical value), at its place in the layout (linear rows,
-;;;; morton); the filters, the address modes and the component swizzle as Vulkan 1.3 says them
-;;;; [VKSPEC] chapter 16 "Image Operations" (16.6 wrapping, 16.7 texel filtering).
+;;;; morton); the filters, the address modes and the component swizzle as [VKSPEC] (docs/refs.md) says them:
+;;;; "Image Operations", "Wrapping Operation" and "Texel Filtering".
 ;;;;
 ;;;; Named gaps (counted by SW-REFUSE, said once): mip levels other than the base (the level's place
 ;;;; is the guest ISA's), cube and 3D textures, the implicit level of detail (a quad's derivatives:
@@ -221,7 +221,7 @@
   (declare (type single-float f))
   (if (not (> f 0.0)) 0 (if (>= f 1.0) 255 (floor (+ (* f 255.0) 0.5)))))
 
-;;; ---- sampling ([VKSPEC] 16.6, 16.7) -------------------------------------------------------------------
+;;; ---- sampling ([VKSPEC] "Wrapping Operation", "Texel Filtering") -------------------------------------------------------------------
 
 (defun sw-wrap (i n mode)
   "texel coordinate I of a level N texels wide, through address MODE -> 0..N-1, or N for the border"

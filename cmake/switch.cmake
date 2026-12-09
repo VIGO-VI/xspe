@@ -559,7 +559,6 @@ xspe_switch(explore VAR XSPE_WITH_EXPLORE DEFAULT OFF
 # is compiled into the kit (cmake/window.cmake) and the GPU host's device layer calls it with no indirection.
 # Its rows are xspe_host_option's: concrete hosts and generic names (aliases) resolved here to the first candidate
 # that builds and whose library is found. Adding a back end is one row here and its file in cmake/window.cmake.
-include(${CMAKE_CURRENT_LIST_DIR}/hostopt.cmake)
 # what the rows need: SDL 3 (as cmake/kit.cmake finds it), XCB with MIT-SHM, Xlib with XShm (pkg-config)
 find_path(XSPE_SDL3_INCLUDE SDL3/SDL.h)
 find_library(XSPE_SDL3_LIBRARY SDL3)

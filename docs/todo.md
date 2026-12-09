@@ -77,10 +77,14 @@ map's window inline in every access.
 
 [docs/window.md](window.md). From the multiplexer, DOS VBE and win_raw work.
 
-1. **No copy under MAILBOX and IMMEDIATE is slower on lavapipe** (frame end to present return 21-46 ms, against
-   6-23 ms for FIFO's copy). Lavapipe likely copies to the X server inside vkQueuePresentKHR, so the direct path
-   moves that copy onto the frame thread. Options: (a) keep it and measure once on a real GPU (proposed), (b) keep
-   the copy on CPU devices as a build-time constant, (c) revert.
+1. **The direct present (no copy under MAILBOX and IMMEDIATE) is no faster on either driver.** Lavapipe on Xvfb:
+   21-46 ms frame end to present return, against 6-23 ms copied. ANV through a headless surface (no DRI3 on
+   Xvfb): MAILBOX direct 0.5-1.0 ms average and 36 skipped frames in 600 (the acquire with timeout 0 finds no
+   free image), FIFO copied 0.2-0.8 ms with none skipped; the headless surface offers no IMMEDIATE, so that run
+   fell back to FIFO. A real display with a compositor and scanout is not measured. Options: (a) the copy for
+   every mode, the direct path removed or behind a build constant off by default (the agent's choice);
+   (b) keep the direct path with an acquire that waits up to one refresh (not measured); (c) make copy against
+   direct a priced choice of the present command ISA per device, the measurements its first prices (proposed).
 2. **The display size on X11.** X11 reports it as unknown, so X11 runs pick the native layout, and winx11.c puts
    the second window right of the first. Proposal: set the display size from RandR and call `win_place`, as
    winsdl.c and winwin.c do.

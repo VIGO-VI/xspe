@@ -42,6 +42,8 @@ set(present_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK} $
 if(present_rsx)
     set(present_lisp_pinned ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+    set(present_lisp_dyn ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED_DYN} ${XSPE_PRESENT}
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
     xspe_eval_test(present_trace ${present_lisp_pinned} ${present_t}/frame.lisp ${present_t}/trace.lisp)
     # frame.lisp's arrays interleaved: each array to the upload buffer in one call (interleave.lisp)
     xspe_eval_test(present_interleave ${present_lisp_pinned} ${present_t}/interleave.lisp ${present_t}/trace.lisp)
@@ -139,6 +141,25 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND present_rsx)
             "-DINPUT=${present_lisp_pinned};${present_t}/texgpu.lisp" -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_texgpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/texgpu -P ${present_t}/gpu.cmake)
     set_tests_properties(present_texgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    # a dynamic build (XSPE_VK_LIMITS=dynamic, docs/build-models.md): the presenter fills vklimits.h's struct from
+    # the device and asks it at run time (the sampler's anisotropy, mirror clamp, custom border). The frame of
+    # present_gpu and the textures of present_texgpu: the pixels of the spec-pinned runs, as the plans are the
+    # spec's (present_texgpu_dyn.out differs from present_texgpu.out only in the no-format line's source)
+    foreach(t gpu texgpu)
+        if(t STREQUAL "gpu")
+            set(in ${present_t}/frame.lisp)
+            set(want ${present_t}/gpu.out)
+        else()
+            set(in ${present_t}/texgpu.lisp)
+            set(want ${PROJECT_SOURCE_DIR}/tests/golden/present_texgpu_dyn.out)
+        endif()
+        add_test(NAME present_${t}_dyn
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_DYN_CC_ARG}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+                "-DINPUT=${present_lisp_dyn};${in}" -DEXPECTED=${want}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/${t}_dyn -P ${present_t}/gpu.cmake)
+        set_tests_properties(present_${t}_dyn PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+    endforeach()
     # the DXT formats with random interpolated blocks: the CPU decode under the pinned spec limits (texbc.lisp)
     add_test(NAME present_texbc
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}

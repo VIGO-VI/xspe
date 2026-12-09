@@ -30,6 +30,23 @@
 ;;;;   no requirement, a :min limit is 0 (nil for a boolean) and any other nil;
 ;;;;   a feature is nil unless the version requires it; no extension is there.
 ;;;;
+;;;; * :device with a :profile - a Khronos Vulkan profile (XSPE_VK_LIMITS=profile,
+;;;;   src/isa/vk/profiles): a baseline, with no probe; the spec's value where
+;;;;   the profile has none.
+;;;; * :dynamic - (XSPE_VK_LIMITS=dynamic, docs/build-models.md): the constants
+;;;;   are the spec's, as for :spec, so every plan holds on any conforming
+;;;;   device; the run fills the C side's struct at device creation.
+;;;;
+;;;; The run-time forms ask the run's device in a dynamic build and are the
+;;;; constants above in any other (so they cost nothing there):
+;;;;
+;;;;   (vk-feature-rt sampler-anisotropy)          ; t or nil, or (= (host-vk-feature 41) 1)
+;;;;   (vk-extension-rt "VK_EXT_custom_border_color") ; t or nil, or (= (vk-on ...) 1)
+;;;;   (vk-limit-rt max-sampler-anisotropy)        ; the value, or (bits-f32 (host-vk-limit-f32 97 0))
+;;;;
+;;;; Use them in run-time bodies only: in a macro's own code they are forms,
+;;;; not values. A path a dynamic build may take must hold for the floor too.
+;;;;
 ;;;; Kinds: :min (the spec's value is a minimum, a device has at least it),
 ;;;; :max (a maximum: alignments, where the spec's value is the safe one),
 ;;;; :range (lo hi), :subset (a bitmask; the integer of its bits).
@@ -46,11 +63,12 @@
     (count 1)      ; elements of an array limit
     reqs           ; ("1.0" value "1.4" value ...): the spec's requirement from each version
     (device nil)   ; the device's value (vk-device)
-    (device-p nil))
+    (device-p nil)
+    (index 0))     ; its place among the limits, or among the features, of gen/limits.lisp
 
   (defvar *vk-limits* (make-hash-table :test 'eq) "name -> vk-limit-entry (limits and features)")
   (defvar *vk-limit-bits* nil "((\"VK_..._BIT\" . value) ...) of the :subset limits")
-  (defvar *vk-limits-source* :spec "where the values come from: :spec or :device")
+  (defvar *vk-limits-source* :spec "where the values come from: :spec, :device or :dynamic")
   (defvar *vk-limits-api* "1.3" "the core version the build targets (XSPE_VK_API)")
   (defvar *vk-limits-info* nil "the build's description (vk-limits-build)")
   (defvar *vk-device-extensions* nil "the device's extensions (:device builds)")
@@ -106,18 +124,35 @@
 
 ;; gen/limits.lisp
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vk-limit-next-index (name feature-p)
+    "NAME's place among the limits (FEATURE-P nil) or the features of gen/limits.lisp, in its order:
+     cmake/vkdynamic.cmake numbers them the same (the C side's offset tables)"
+    (let ((old (gethash name *vk-limits*)) (n 0))
+      (if old
+          (vkl-index old)
+          (progn
+            (maphash (lambda (k e)
+                       (declare (ignore k))
+                       (when (eq (eq (vkl-kind e) :feature) feature-p)
+                         (setq n (+ n 1))))
+                     *vk-limits*)
+            n)))))
+
 (defmacro defvklimit (name kind struct member type count reqs)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setf (gethash ',name *vk-limits*)
            (make-vk-limit-entry :name ',name :kind ',kind :struct ,struct :member ,member
-                                :type ,type :count ,count :reqs ',reqs))
+                                :type ,type :count ,count :reqs ',reqs
+                                :index (vk-limit-next-index ',name nil)))
      ',name))
 
 (defmacro defvkfeature (name struct member reqs)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (setf (gethash ',name *vk-limits*)
            (make-vk-limit-entry :name ',name :kind :feature :struct ,struct :member ,member
-                                :type "VkBool32" :reqs ',reqs))
+                                :type "VkBool32" :reqs ',reqs
+                                :index (vk-limit-next-index ',name t)))
      ',name))
 
 (defmacro defvkbits (flagbits &rest bits)
@@ -164,3 +199,33 @@
 (defmacro vk-extension (name)
   "t if the build's Vulkan device has extension NAME (\"VK_KHR_push_descriptor\"), a constant"
   (vk-extension-p name))
+
+;; the run-time forms (the header): a dynamic build asks the run's device, any other has the constant
+
+(defmacro vk-feature-rt (name)
+  "t if the device has feature NAME: in a dynamic build the run's device (host-vk-feature), else the build's constant"
+  (let ((e (vk-limit-find name)))
+    (unless (eq (vkl-kind e) :feature)
+      (error "~S is a Vulkan limit, not a feature (vk-limit-rt)" name))
+    (if (eq *vk-limits-source* :dynamic)
+        `(= (host-vk-feature ,(vkl-index e)) 1)
+        (and (vk-limit-value name) t))))
+
+(defmacro vk-extension-rt (name)
+  "t if the device was made with extension NAME: in a dynamic build the run's answer (vk-on), else the build's constant"
+  (if (eq *vk-limits-source* :dynamic)
+      (progn (vk-extension-p name) `(= (vk-on ,name) 1))     ; NAME checked
+      (vk-extension-p name)))
+
+(defmacro vk-limit-rt (name &optional (index 0 index-p))
+  "Vulkan limit NAME (element INDEX of an array limit): in a dynamic build the run's device's value
+   (host-vk-limit-f32 or -u64), else the build's constant"
+  (let ((e (vk-limit-find name)))
+    (when (eq (vkl-kind e) :feature)
+      (error "~S is a Vulkan feature, not a limit (vk-feature-rt)" name))
+    (cond ((not (eq *vk-limits-source* :dynamic))
+           (let ((v (vk-limit-value name (and index-p index)))) (if (consp v) `',v v)))
+          ((and (> (vkl-count e) 1) (not index-p))
+           (error "~S is an array limit: vk-limit-rt needs the element" name))
+          ((string= (vkl-type e) "float") `(bits-f32 (host-vk-limit-f32 ,(vkl-index e) ,index)))
+          (t `(host-vk-limit-u64 ,(vkl-index e) ,index)))))

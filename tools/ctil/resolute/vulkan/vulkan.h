@@ -69,6 +69,11 @@ void CTIL_N(host_vk_cmd_bind_descriptor_sets)(uint64_t command_buffer, uint32_t 
 	uint64_t layout, uint32_t first_set, uint32_t descriptor_set_count, uint64_t p_descriptor_sets,
 	uint32_t dynamic_offset_count, uint64_t p_dynamic_offsets);
 uint32_t CTIL_N(host_vk_on)(uint32_t key);
+/* a dynamic build's questions (XSPE_VK_LIMITS=dynamic; present.c, cmake/vkdynamic.cmake): feature or limit INDEX of
+   src/isa/vk/gen/limits.lisp on the run's device; defined only in a dynamic build, which alone calls them */
+uint32_t CTIL_N(host_vk_feature)(uint32_t index);
+uint64_t CTIL_N(host_vk_limit_u64)(uint32_t index, uint32_t element);
+uint32_t CTIL_N(host_vk_limit_f32)(uint32_t index, uint32_t element);
 
 /* the device layer (present.c, src/present/hosts.lisp) */
 int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode);

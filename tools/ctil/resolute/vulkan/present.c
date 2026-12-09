@@ -70,6 +70,25 @@
 #include "unix.h"
 #include "vklimits.h"       /* this build's Vulkan limits, features, extensions (<build>/gen) */
 
+/* The paths of optional extensions compiled in: in a baked build those vklimits.h's constants allow (the build's
+   device or profile has them), in a dynamic build (KIT_VK_DYNAMIC: vklimits.h's names read the run's device,
+   cmake/vkdynamic.cmake) every one the headers know, each behind the run's check (docs/build-models.md) */
+#if defined(KIT_VK_DYNAMIC)
+#define PRESENT_CUSTOM_BORDER 1
+#elif defined(KIT_VK_EXTENSION_EXT_CUSTOM_BORDER_COLOR) && KIT_VK_FEATURE_CUSTOM_BORDER_COLORS && \
+	KIT_VK_FEATURE_CUSTOM_BORDER_COLOR_WITHOUT_FORMAT
+#define PRESENT_CUSTOM_BORDER 1
+#else
+#define PRESENT_CUSTOM_BORDER 0
+#endif
+#if defined(VK_KHR_shader_fma) && defined(KIT_VK_DYNAMIC)
+#define PRESENT_FMA 1
+#elif defined(VK_KHR_shader_fma) && defined(KIT_VK_EXTENSION_KHR_SHADER_FMA) && KIT_VK_FEATURE_SHADER_FMA_FLOAT32
+#define PRESENT_FMA 1
+#else
+#define PRESENT_FMA 0
+#endif
+
 /* the build's window host (XSPE_WINDOW_HOST, docs/window.md): a window, unless it is none */
 #if defined(CTIL_WINDOW_SDL) || defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN)
 #define PRESENT_WINDOW 1
@@ -760,6 +779,49 @@ static const char *const known_extensions[] = {
 	"VK_KHR_dynamic_rendering_local_read", "VK_KHR_shader_fma",
 };
 
+#ifdef KIT_VK_DYNAMIC
+/* a dynamic build's questions of the description (VK-FEATURE-RT, VK-LIMIT-RT; src/isa/vk/host.lisp): feature or
+   limit INDEX of src/isa/vk/gen/limits.lisp, as kit_vk_rt_fill read it from the run's device */
+uint32_t CTIL_N(host_vk_feature)(uint32_t index)
+{
+	if (index >= KIT_VK_RT_NFEATURES)
+		return 0;
+	return *(const VkBool32 *)((const char *)&kit_vk_rt + kit_vk_rt_feature_off[index]) ? 1u : 0u;
+}
+
+static const char *rt_limit_at(uint32_t index, uint32_t element)
+{
+	if (index >= KIT_VK_RT_NLIMITS || element >= kit_vk_rt_limit[index].count)
+		return NULL;
+	return (const char *)&kit_vk_rt + kit_vk_rt_limit[index].off + element * kit_vk_rt_limit[index].size;
+}
+
+uint64_t CTIL_N(host_vk_limit_u64)(uint32_t index, uint32_t element)
+{
+	const char *p = rt_limit_at(index, element);
+	uint64_t v = 0;
+	if (!p || kit_vk_rt_limit[index].flt)
+		return 0;
+	if (kit_vk_rt_limit[index].size == 8)
+		memcpy(&v, p, 8);
+	else if (kit_vk_rt_limit[index].size == 4) {
+		uint32_t w;
+		memcpy(&w, p, 4);
+		v = w;
+	}
+	return v;
+}
+
+uint32_t CTIL_N(host_vk_limit_f32)(uint32_t index, uint32_t element)
+{
+	const char *p = rt_limit_at(index, element);
+	uint32_t bits = 0;
+	if (p && kit_vk_rt_limit[index].flt)
+		memcpy(&bits, p, 4);
+	return bits;
+}
+#endif
+
 uint32_t CTIL_N(host_vk_on)(uint32_t key)
 {
 	uint32_t i;
@@ -796,7 +858,7 @@ static int make_device(void)
 	VkPhysicalDeviceCustomBorderColorFeaturesEXT cb;
 	VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
 	VkPhysicalDeviceDepthClipControlFeaturesEXT dcc;
-#if defined(VK_KHR_shader_fma) && defined(KIT_VK_EXTENSION_KHR_SHADER_FMA) && KIT_VK_FEATURE_SHADER_FMA_FLOAT32
+#if PRESENT_FMA
 	VkPhysicalDeviceShaderFmaFeaturesKHR fma;
 #endif
 	VkPhysicalDeviceFeatures2 f2;
@@ -817,6 +879,11 @@ static int make_device(void)
 	if (P.family == nq)
 		return -1;
 	vkEnumerateDeviceExtensionProperties(P.pd, NULL, &next_n, ext);
+#ifdef KIT_VK_DYNAMIC
+	/* a dynamic build: the run's device, against the floor the build planned for */
+	if (kit_vk_rt_fill(P.pd, ext, next_n))
+		return -1;
+#endif
 	vk_bans_apply();
 	P.next_on = 0;
 	/* the pipeline create info of src/isa/vk/emit.lisp chains these */
@@ -831,14 +898,14 @@ static int make_device(void)
 	   (build-time: vklimits.h) */
 	P.push_descriptor = !key_off("vkCmdPushDescriptorSet") &&
 		want_extension(ext, next_n, "VK_KHR_push_descriptor", names, &next);
-#if defined(KIT_VK_EXTENSION_EXT_CUSTOM_BORDER_COLOR) && KIT_VK_FEATURE_CUSTOM_BORDER_COLORS && \
-	KIT_VK_FEATURE_CUSTOM_BORDER_COLOR_WITHOUT_FORMAT
-	P.custom_border = want_extension(ext, next_n, "VK_EXT_custom_border_color", names, &next);
+#if PRESENT_CUSTOM_BORDER
+	P.custom_border = KIT_VK_FEATURE_CUSTOM_BORDER_COLORS && KIT_VK_FEATURE_CUSTOM_BORDER_COLOR_WITHOUT_FORMAT &&
+		want_extension(ext, next_n, "VK_EXT_custom_border_color", names, &next);
 #endif
 	/* OpFmaKHR, where the build's translators write it (build-time: vklimits.h; src/sys/nx/gpuvk.lisp) */
 	P.fma = 0;
-#if defined(VK_KHR_shader_fma) && defined(KIT_VK_EXTENSION_KHR_SHADER_FMA) && KIT_VK_FEATURE_SHADER_FMA_FLOAT32
-	P.fma = want_extension(ext, next_n, "VK_KHR_shader_fma", names, &next);
+#if PRESENT_FMA
+	P.fma = KIT_VK_FEATURE_SHADER_FMA_FLOAT32 && want_extension(ext, next_n, "VK_KHR_shader_fma", names, &next);
 #endif
 	/* the depth transform in the viewport (src/isel/gxmvk.lisp's form 1): clip z in [-w, w], any depth range */
 	memset(&dcc, 0, sizeof dcc);
@@ -930,7 +997,7 @@ static int make_device(void)
 		dcc.pNext = f2.pNext;
 		f2.pNext = &dcc;
 	}
-#if defined(VK_KHR_shader_fma) && defined(KIT_VK_EXTENSION_KHR_SHADER_FMA) && KIT_VK_FEATURE_SHADER_FMA_FLOAT32
+#if PRESENT_FMA
 	if (P.fma) {
 		memset(&fma, 0, sizeof fma);
 		fma.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FMA_FEATURES_KHR;

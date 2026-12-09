@@ -6,6 +6,10 @@
 #   XSPE_VK_LIMITS  device: the values of `vulkaninfo --json` for GPU XSPE_VK_GPU,
 #                   checked against the spec (the default when vulkaninfo runs)
 #                   spec: the spec's requirements at XSPE_VK_API (any conforming GPU)
+#                   profile: the Vulkan profile XSPE_VK_PROFILE (src/isa/vk/profiles), a
+#                   baseline with no probe; dynamic: the spec's requirements for the plans,
+#                   the run's device in vklimits.h (docs/build-models.md, "GPU").
+#                   XSPE_GPU_MODEL (cmake/buildmodel.cmake) gives the default.
 #   XSPE_VK_API     the core version the build targets (1.3)
 #   XSPE_VK_GPU     vulkaninfo's GPU index (0)
 #   XSPE_VK_DRIVER  the driver the Vulkan driver bans (tools/ctil/resolute/vulkan/bans.h)
@@ -35,9 +39,20 @@ if(NOT DEFINED CACHE{XSPE_VK_LIMITS})
     set(XSPE_VK_LIMITS ${xspe_vk_default} CACHE STRING
         "where the Vulkan limits come from: device (vulkaninfo of XSPE_VK_GPU) or spec (the spec's minimums)")
 endif()
-set_property(CACHE XSPE_VK_LIMITS PROPERTY STRINGS device spec)
-if(NOT XSPE_VK_LIMITS MATCHES "^(device|spec)$")
-    message(FATAL_ERROR "XSPE_VK_LIMITS=${XSPE_VK_LIMITS}: device or spec")
+set_property(CACHE XSPE_VK_LIMITS PROPERTY STRINGS device spec profile dynamic)
+if(NOT XSPE_VK_LIMITS MATCHES "^(device|spec|profile|dynamic)$")
+    message(FATAL_ERROR "XSPE_VK_LIMITS=${XSPE_VK_LIMITS}: device, spec, profile or dynamic")
+endif()
+set(xspe_vk_profile_args)
+if(XSPE_VK_LIMITS STREQUAL "profile")
+    if(NOT XSPE_VK_PROFILE OR NOT EXISTS ${PROJECT_SOURCE_DIR}/src/isa/vk/profiles/${XSPE_VK_PROFILE}.json)
+        file(GLOB xspe_vk_profiles RELATIVE ${PROJECT_SOURCE_DIR}/src/isa/vk/profiles
+            ${PROJECT_SOURCE_DIR}/src/isa/vk/profiles/*.json)
+        list(TRANSFORM xspe_vk_profiles REPLACE "\\.json$" "")
+        message(FATAL_ERROR "XSPE_VK_LIMITS=profile: XSPE_VK_PROFILE=${XSPE_VK_PROFILE} is not one of "
+            "src/isa/vk/profiles (${xspe_vk_profiles})")
+    endif()
+    set(xspe_vk_profile_args -DPROFILE=${XSPE_VK_PROFILE} -DPROFILES=${PROJECT_SOURCE_DIR}/src/isa/vk/profiles)
 endif()
 if(XSPE_VK_LIMITS STREQUAL "device" AND NOT XSPE_VULKANINFO)
     message(FATAL_ERROR "XSPE_VK_LIMITS=device needs vulkaninfo (or -DXSPE_VK_LIMITS=spec)")
@@ -56,10 +71,13 @@ set_property(DIRECTORY ${PROJECT_SOURCE_DIR} APPEND PROPERTY CMAKE_CONFIGURE_DEP
 set(xspe_vkdevice_args -DMODE=${XSPE_VK_LIMITS} -DSPEC=${PROJECT_SOURCE_DIR}/src/isa/vk/gen/limits.lisp
     -DAPI=${XSPE_VK_API} -DPREFIX=${XSPE_PREFIX} -DOUT=${XSPE_GEN_DIR}
     -DVULKANINFO=${XSPE_VULKANINFO} -DGPU=${XSPE_VK_GPU} ${xspe_vk_bans_args} "-DDRIVER=${XSPE_VK_DRIVER}"
+    ${xspe_vk_profile_args}
     -P ${CMAKE_CURRENT_LIST_DIR}/vkdevice.cmake)
 set(xspe_vk_gpu_note "")
 if(XSPE_VK_LIMITS STREQUAL "device")
     set(xspe_vk_gpu_note ", GPU ${XSPE_VK_GPU}")
+elseif(XSPE_VK_LIMITS STREQUAL "profile")
+    set(xspe_vk_gpu_note ", profile ${XSPE_VK_PROFILE}")
 endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -DSAY=ON ${xspe_vkdevice_args} COMMAND_ERROR_IS_FATAL ANY)
 message(STATUS "Vulkan limits: ${XSPE_VK_LIMITS} (Vulkan ${XSPE_VK_API}${xspe_vk_gpu_note}), ${XSPE_VK_LIMITS_LISP}")
@@ -67,19 +85,20 @@ add_custom_target(vk_limits ALL COMMAND ${CMAKE_COMMAND} ${xspe_vkdevice_args}
     COMMENT "Vulkan limits (${XSPE_VK_LIMITS})" VERBATIM)
 
 # xspe_vk_pinned(VAR SOURCE): VAR is XSPE_VK with the build's limits replaced
-# by SOURCE's, `spec` or a device's `vulkaninfo --json` file. A test whose
+# by SOURCE's, `spec`, `dynamic` or a device's `vulkaninfo --json` file. A test whose
 # output depends on the limits (the format plans, the SPIR-V of the RSX's
 # programs) takes these, so it prints the same in every build; a test that
 # runs on the device keeps the build's. Made at configure time in
 # <build>/gen/pinned-<name of SOURCE>/.
 function(xspe_vk_pinned var source)
-    if(source STREQUAL "spec")
-        set(dir ${XSPE_GEN_DIR}/pinned-spec)
-        set(mode spec)
+    if(source STREQUAL "spec" OR source STREQUAL "dynamic")
+        # dynamic: the spec's values for the Lisp, the run's device in vklimits.h (cmake/vkdynamic.cmake)
+        set(dir ${XSPE_GEN_DIR}/pinned-${source})
+        set(mode ${source})
         set(json)
     else()
         if(NOT EXISTS ${source})
-            message(FATAL_ERROR "xspe_vk_pinned: ${source} is not spec and does not exist")
+            message(FATAL_ERROR "xspe_vk_pinned: ${source} is not spec or dynamic and does not exist")
         endif()
         get_filename_component(stem ${source} NAME_WE)
         set(dir ${XSPE_GEN_DIR}/pinned-${stem})

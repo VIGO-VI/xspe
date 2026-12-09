@@ -25,10 +25,12 @@
   vkAllocateDescriptorSets vkUpdateDescriptorSets vkCmdBindDescriptorSets)
 
 (defmacro vk-mirror-clamp ()
-  "mirror clamp to edge, or clamp to edge without the feature"
-  (if (vk-feature sampler-mirror-clamp-to-edge)
-      (vk-find-value "VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE")
-      (vk-find-value "VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE")))
+  "mirror clamp to edge, or clamp to edge without the feature (the run's device in a dynamic build, VK-FEATURE-RT)"
+  (let ((mirror (vk-find-value "VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE"))
+        (clamp (vk-find-value "VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE")))
+    (cond ((eq *vk-limits-source* :dynamic) `(if (vk-feature-rt sampler-mirror-clamp-to-edge) ,mirror ,clamp))
+          ((vk-feature sampler-mirror-clamp-to-edge) mirror)
+          (t clamp))))
 
 (defun vk-address-mode (mode)
   "the VkSamplerAddressMode of a canonical address-mode"
@@ -41,9 +43,13 @@
         (t (gfx->vk address-mode mode))))
 
 (defmacro vk-custom-border-p ()
-  "can a sampler have any border colour (VK_EXT_custom_border_color, without a format)?"
-  (and (vk-extension "VK_EXT_custom_border_color") (vk-feature custom-border-colors)
-       (vk-feature custom-border-color-without-format) t))
+  "can a sampler have any border colour (VK_EXT_custom_border_color, without a format)? A constant, or the run's
+   device in a dynamic build (VK-EXTENSION-RT, VK-FEATURE-RT)"
+  (if (eq *vk-limits-source* :dynamic)
+      '(and (vk-extension-rt "VK_EXT_custom_border_color") (vk-feature-rt custom-border-colors)
+            (vk-feature-rt custom-border-color-without-format))
+      (and (vk-extension "VK_EXT_custom_border_color") (vk-feature custom-border-colors)
+           (vk-feature custom-border-color-without-format) t)))
 
 (defun vk-border-color (gfx i)
   "the VkBorderColor of sampler I: custom, or the nearest of Vulkan's three without the extension"
@@ -72,7 +78,7 @@
          (custom (vk-alloc a VkSamplerCustomBorderColorCreateInfoEXT))
          (out (vk-alloc a VkSampler))
          (none (= (gs sampler i mipmap-mode) (gfx-code mipmap-mode none)))
-         (aniso (and (vk-feature sampler-anisotropy) (> (gs sampler i anisotropy) 1.0)
+         (aniso (and (vk-feature-rt sampler-anisotropy) (> (gs sampler i anisotropy) 1.0)
                      (/= (gs sampler i min-filter) (gfx-code filter nearest))))
          (border (vk-border-p gfx i)))
     (when (= (vka-overflow a) 1)
@@ -95,7 +101,7 @@
             :address-mode-w (vk-address-mode (gs sampler i address-w))
             :mip-lod-bias (gs sampler i lod-bias)
             :anisotropy-enable (if aniso 1 0)
-            :max-anisotropy (if aniso (min (gs sampler i anisotropy) (vk-limit max-sampler-anisotropy)) 1.0)
+            :max-anisotropy (if aniso (min (gs sampler i anisotropy) (vk-limit-rt max-sampler-anisotropy)) 1.0)
             :compare-enable (gs sampler i compare-enable)
             :compare-op (gfx->vk compare-op (gs sampler i compare))
             :min-lod (if none 0.0 (gs sampler i min-lod))

@@ -16,6 +16,9 @@ set(xspe_golden_args -DACCEPT=${XSPE_ACCEPT} -DSRC=${PROJECT_SOURCE_DIR} -DBIN=$
 # (cmake/vklimits.cmake).
 set(xspe_vk_test_limits spec)
 xspe_vk_pinned(XSPE_VK_PINNED ${xspe_vk_test_limits})
+# ... and a dynamic build's (docs/build-models.md, "GPU"): the spec's values for the Lisp, the run's device in
+# vklimits.h; the GPU tests that run it are the *_dyn ones (tests/present/tests.cmake)
+xspe_vk_pinned(XSPE_VK_PINNED_DYN dynamic)
 file(MAKE_DIRECTORY ${PROJECT_BINARY_DIR}/tests/golden)
 
 # The ECL oracle (off by default): every xspe_eval_test and xspe_lower_test

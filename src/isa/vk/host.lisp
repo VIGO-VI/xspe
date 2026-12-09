@@ -158,6 +158,35 @@
 
 ;;; ---- what the device takes -------------------------------------------------------------------------
 
+;; a dynamic build's questions (XSPE_VK_LIMITS=dynamic; VK-FEATURE-RT and VK-LIMIT-RT, limits.lisp): the run's
+;; device, as the presenter filled vklimits.h's struct at device creation (cmake/vkdynamic.cmake). INDEX is the
+;; place among the features, or the limits, of gen/limits.lisp. The reference answers with the spec's floor.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun vk-entry-at (index feature-p)
+    (let ((found nil))
+      (maphash (lambda (k e)
+                 (declare (ignore k))
+                 (when (and (eq (eq (vkl-kind e) :feature) feature-p) (= (vkl-index e) index))
+                   (setq found e)))
+               *vk-limits*)
+      (or found (error "no Vulkan ~:[limit~;feature~] at ~D (gen/limits.lisp)" feature-p index))))
+  (defun vk-floor-at (index element)
+    (let ((v (values (vk-spec-requirement (vk-entry-at index nil)))))
+      (cond ((consp v) (nth element v)) ((eq v t) 1) ((null v) 0) (t v)))))
+
+(defhost host-vk-feature ((index (unsigned-byte 32))) (unsigned-byte 32)
+  "1 when the run's device has feature INDEX (enabled at device creation where the presenter uses it)"
+  (if (values (vk-spec-requirement (vk-entry-at index t))) 1 0))
+
+(defhost host-vk-limit-u64 ((index (unsigned-byte 32)) (element (unsigned-byte 32))) (unsigned-byte 64)
+  "element ELEMENT of the run's device's integer limit INDEX"
+  (vk-floor-at index element))
+
+(defhost host-vk-limit-f32 ((index (unsigned-byte 32)) (element (unsigned-byte 32))) (unsigned-byte 32)
+  "element ELEMENT of the run's device's float limit INDEX, its IEEE single bits (VK-LIMIT-RT takes BITS-F32)"
+  (f32-bits (float (vk-floor-at index element) 1.0)))
+
 (defhost host-vk-on ((key (unsigned-byte 32))) (unsigned-byte 32)
   "1 when the device takes the key whose hash is KEY (VK-ON): an extension it was made with, or a command,
    a feature or a form that no line of the driver table and no KIT_VK_OFF turns off. The reference takes

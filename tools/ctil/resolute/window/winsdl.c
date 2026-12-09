@@ -20,11 +20,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef CTIL_SDL3_NO_VULKAN
+/* no Vulkan surface in a build whose GPU host is not Vulkan (either resolute's word for it) */
+#if defined(CTIL_SDL3_NO_VULKAN) && !defined(CTIL_WINDOW_NO_VULKAN)
+#define CTIL_WINDOW_NO_VULKAN 1
+#endif
+#ifndef CTIL_WINDOW_NO_VULKAN
 #include <vulkan/vulkan.h>
 #endif
 #include <SDL3/SDL.h>
-#ifndef CTIL_SDL3_NO_VULKAN
+#if defined(__APPLE__)
+#include <SDL3/SDL_metal.h>
+#endif
+#ifndef CTIL_WINDOW_NO_VULKAN
 #include <SDL3/SDL_vulkan.h>
 #endif
 
@@ -36,6 +43,9 @@ static SDL_Renderer *renderer[CTIL_WIN_N];
 static SDL_Texture *picture[CTIL_WIN_N];
 static uint32_t picture_w[CTIL_WIN_N], picture_h[CTIL_WIN_N];
 static int locked[CTIL_WIN_N], watching;
+#if defined(__APPLE__)
+static SDL_MetalView metal_view[CTIL_WIN_N];   /* a CAMetalLayer-backed view, with CTIL_WIN_OPEN_METAL [SDL3MTL] */
+#endif
 static uint32_t asked_mode[CTIL_WIN_N];   /* the full-screen mode last asked for: SDL says only full screen or not */
 
 uint64_t CTIL_N(win_now_ns)(void)
@@ -163,6 +173,18 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 		}
 	}
 #endif
+#if defined(__APPLE__)
+	if (flags & CTIL_WIN_OPEN_METAL) {
+		metal_view[i] = SDL_Metal_CreateView(window[i]);
+		if (!metal_view[i]) {
+			SDL_Log(CTIL_NAME ": SDL_Metal_CreateView: %s", SDL_GetError());
+			SDL_DestroyWindow(window[i]);
+			window[i] = NULL;
+			SDL_QuitSubSystem(SDL_INIT_VIDEO);
+			return -1;
+		}
+	}
+#endif
 	if (flags & CTIL_WIN_OPEN_PICTURE) {
 		renderer[i] = SDL_CreateRenderer(window[i], NULL);
 		if (!renderer[i]) {
@@ -204,6 +226,11 @@ void CTIL_N(win_close)(uint32_t w)
 	if (renderer[i])
 		SDL_DestroyRenderer(renderer[i]);
 	renderer[i] = NULL;
+#if defined(__APPLE__)
+	if (metal_view[i])
+		SDL_Metal_DestroyView(metal_view[i]);
+	metal_view[i] = NULL;
+#endif
 	SDL_DestroyWindow(window[i]);
 	window[i] = NULL;
 	CTIL_N(win_store32)(&CTIL_N(win).flags[i], CTIL_N(win).flags[i] & ~(uint32_t)CTIL_WIN_OPEN);
@@ -340,7 +367,7 @@ void *CTIL_N(win_native)(uint32_t w, uint32_t what)
 	return what == CTIL_WIN_NATIVE_SDL ? (void *)window[CTIL_WIN_I(w)] : NULL;
 }
 
-#ifndef CTIL_SDL3_NO_VULKAN
+#ifndef CTIL_WINDOW_NO_VULKAN
 const char *const *CTIL_N(win_vk_extensions)(uint32_t *count)
 {
 	Uint32 n = 0;
@@ -369,10 +396,16 @@ int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out)
 
 int CTIL_N(win_metal_layer)(uint32_t w, void **out)
 {
+#if defined(__APPLE__)
+	uint32_t i = CTIL_WIN_I(w);
+	*out = metal_view[i] ? SDL_Metal_GetLayer(metal_view[i]) : NULL;
+	return *out ? 0 : -1;
+#else
 	(void)w;
 	(void)out;
-	fprintf(stderr, "window: Metal's layer is still the sdl3 resolute's own (metal/present.m, sdl3_open_metal)\n");
+	fprintf(stderr, "window: a Metal layer is Apple's (SDL_Metal_CreateView)\n");
 	return -1;
+#endif
 }
 
 int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc)

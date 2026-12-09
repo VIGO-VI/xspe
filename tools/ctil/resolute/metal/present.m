@@ -16,8 +16,21 @@
 
 #import "metal_priv.h"
 
-#ifdef CTIL_HAVE_SDL3
-#include "sdl3.h"
+/* the window: the window state's (tools/ctil/resolute/window), its sdl3 back end's layer (XSPE_WINDOW_HOST=sdl;
+   cmake/switch.cmake refuses Metal with another) */
+#if defined(CTIL_WINDOW_SDL)
+#define PRESENT_WINDOW 1
+#include "../window/window.h"
+
+/* the window's size in pixels to WIDTH and HEIGHT, as its back end last noted it (left as they are before) */
+static void win_pixel_size(uint32_t *width, uint32_t *height)
+{
+	uint32_t p = CTIL_N(win).pixels[0];
+	if (p) {
+		*width = p & 0xFFFF;
+		*height = p >> 16;
+	}
+}
 #endif
 
 #if defined(__has_include)
@@ -213,9 +226,12 @@ int32_t CTIL_N(host_mtlp_open)(uint32_t width, uint32_t height, uint32_t mode)
 		return -1;
 	CTIL_N(mtl_log_validation_status)(P.dev);
 
-#ifdef CTIL_HAVE_SDL3
-	if (kind == 1 || (kind == 0 && CTIL_N(sdl3_available)())) {
-		if (CTIL_N(sdl3_open_metal)(width, height, (uint32_t)P.fullscreen) != 0) {
+#ifdef PRESENT_WINDOW
+	if (kind == 1 || (kind == 0 && CTIL_N(win_available)())) {
+		void *layer = NULL;
+		if (CTIL_N(win_open)(0, width, height, CTIL_WIN_OPEN_METAL | (P.fullscreen ? CTIL_WIN_OPEN_FULLSCREEN : 0)) != 0 ||
+		    CTIL_N(win_metal_layer)(0, &layer) != 0) {
+			CTIL_N(win_close)(0);
 			if (kind == 1) {
 				[P.dev release];
 				P.dev = nil;
@@ -223,14 +239,14 @@ int32_t CTIL_N(host_mtlp_open)(uint32_t width, uint32_t height, uint32_t mode)
 			}
 		} else {
 			P.window = 1;
-			P.metal_layer = (CAMetalLayer *)CTIL_N(sdl3_metal_layer)();
+			P.metal_layer = (CAMetalLayer *)layer;
 			if (P.metal_layer) {
 				uint32_t pw = width;
 				uint32_t ph = height;
 				P.metal_layer.device = P.dev;
 				P.metal_layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
 				P.metal_layer.framebufferOnly = YES;
-				CTIL_N(sdl3_pixel_size)(&pw, &ph);
+				win_pixel_size(&pw, &ph);
 				P.metal_layer.drawableSize = CGSizeMake((CGFloat)pw, (CGFloat)ph);
 				P.layer_w = pw;
 				P.layer_h = ph;
@@ -397,9 +413,9 @@ void CTIL_N(host_mtlp_close)(void)
 		[P.dev release];
 		P.dev = nil;
 	}
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window) {
-		CTIL_N(sdl3_close)();
+		CTIL_N(win_close)(0);
 		P.window = 0;
 	}
 #endif
@@ -428,9 +444,9 @@ uint64_t CTIL_N(host_mtlp_binary_archive)(void)
 
 int32_t CTIL_N(host_mtlp_poll)(void)
 {
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window)
-		return CTIL_N(sdl3_poll)();
+		return (CTIL_N(win_pump)(), (CTIL_N(host_win_get)(0, CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE) != 0);
 #endif
 	return 0;
 }
@@ -439,9 +455,13 @@ void CTIL_N(host_mtlp_title)(uint32_t c)
 {
 	if (c == 0) {
 		P.title_buf[P.title_len] = '\0';
-#ifdef CTIL_HAVE_SDL3
-		if (P.window)
-			CTIL_N(sdl3_title)(P.title_buf);
+#ifdef PRESENT_WINDOW
+		if (P.window) {
+			const char *t = P.title_buf;
+			for (; *t; t++)
+				CTIL_N(host_win_title)(0, (uint32_t)(unsigned char)*t);
+			CTIL_N(host_win_title)(0, 0);
+		}
 #endif
 		P.title_len = 0;
 	} else if (P.title_len + 1 < sizeof P.title_buf) {
@@ -464,19 +484,19 @@ void CTIL_N(host_mtlp_video_mode)(uint32_t width, uint32_t height)
 {
 	if (width == 0 || height == 0)
 		return;
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window && !P.fullscreen && P.follow)
-		CTIL_N(sdl3_fit)(width, height);
+		CTIL_N(host_win_want)(0, CTIL_WIN_WANT_FIT, (width & 0xFFFF) | (height & 0xFFFF) << 16);
 #endif
 }
 
 uint32_t CTIL_N(host_mtlp_surface_size)(void)
 {
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window) {
 		uint32_t w = P.width;
 		uint32_t h = P.height;
-		CTIL_N(sdl3_pixel_size)(&w, &h);
+		win_pixel_size(&w, &h);
 		return (w << 16) | (h & 0xFFFFu);
 	}
 #endif
@@ -735,10 +755,10 @@ int32_t CTIL_N(host_mtlp_frame_end)(uint32_t image)
 
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 	if (P.window && P.metal_layer) {
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 		uint32_t pw = P.layer_w;
 		uint32_t ph = P.layer_h;
-		CTIL_N(sdl3_pixel_size)(&pw, &ph);
+		win_pixel_size(&pw, &ph);
 		if (pw > 0 && ph > 0 && (pw != P.layer_w || ph != P.layer_h)) {
 			P.metal_layer.drawableSize = CGSizeMake((CGFloat)pw, (CGFloat)ph);
 			P.layer_w = pw;

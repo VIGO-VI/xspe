@@ -1,26 +1,22 @@
-/* sdl3.c - the sdl3 resolute on SDL 3.
+/* sdl3.c - the sdl3 resolute on SDL 3: its audio stream, the event queue drained for the input back end
+ * (hidsdl.c), the icon. The window is the window host's (tools/ctil/resolute/window/winsdl.c, XSPE_WINDOW_HOST=sdl).
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-/* CTIL_SDL3_NO_VULKAN: a build whose GPU host is not Vulkan (XSPE_GPU=voodoo): no surface */
-#ifndef CTIL_SDL3_NO_VULKAN
-#include <vulkan/vulkan.h>
-#endif
 #include <SDL3/SDL.h>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
-#include <SDL3/SDL_metal.h>
-#endif
-#ifndef CTIL_SDL3_NO_VULKAN
-#include <SDL3/SDL_vulkan.h>
 #endif
 
 #include "sdl3.h"
+#if defined(CTIL_WINDOW_SDL)
+/* the window is the window state's sdl3 back end's (tools/ctil/resolute/window/winsdl.c) */
+#include "../window/window.h"
+#endif
 
-static SDL_Window *window;
 static int quit;
 
 #ifdef CTIL_SDL3_ICON
@@ -33,22 +29,6 @@ SDL_Surface *CTIL_N(sdl3_icon)(void)
 	return io ? SDL_LoadPNG_IO(io, true) : NULL;
 }
 #endif
-
-/* the window's icon, in place of the desktop's default; a binary built without rsvg-convert has none
-   (cmake/window.cmake says so when it is configured) */
-static void set_icon(void)
-{
-#ifdef CTIL_SDL3_ICON
-	SDL_Surface *icon = CTIL_N(sdl3_icon)();
-	if (!icon) {
-		SDL_Log(CTIL_NAME ": the window's icon: %s", SDL_GetError());
-		return;
-	}
-	if (!SDL_SetWindowIcon(window, icon))
-		SDL_Log(CTIL_NAME ": SDL_SetWindowIcon: %s", SDL_GetError());
-	SDL_DestroySurface(icon);
-#endif
-}
 
 int CTIL_N(sdl3_available)(void)
 {
@@ -68,123 +48,14 @@ int CTIL_N(sdl3_available)(void)
 #endif
 }
 
-#if defined(__APPLE__)
-static SDL_MetalView metal_view;
-
-int CTIL_N(sdl3_open_metal)(uint32_t width, uint32_t height, uint32_t fullscreen)
-{
-	/* SIGTERM and SIGINT are the binary's (unix.c's stop_handlers), not an event to poll */
-	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
-	if (!SDL_Init(SDL_INIT_VIDEO)) {
-		SDL_Log(CTIL_NAME ": SDL_Init: %s", SDL_GetError());
-		return -1;
-	}
-	/* [SDL3MTL]: SDL_WINDOW_METAL attaches a CAMetalLayer-backed view via SDL_Metal_CreateView */
-	window = SDL_CreateWindow("", (int)width, (int)height,
-				  SDL_WINDOW_METAL | SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
-	if (!window) {
-		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
-		SDL_Quit();
-		return -1;
-	}
-	set_icon();
-	metal_view = SDL_Metal_CreateView(window);
-	if (!metal_view) {
-		SDL_Log(CTIL_NAME ": SDL_Metal_CreateView: %s", SDL_GetError());
-		SDL_DestroyWindow(window);
-		window = NULL;
-		SDL_Quit();
-		return -1;
-	}
-	quit = 0;
-	return 0;
-}
-
-void *CTIL_N(sdl3_metal_layer)(void)
-{
-	return metal_view ? SDL_Metal_GetLayer(metal_view) : NULL;
-}
-#endif
-
-int CTIL_N(sdl3_open)(uint32_t width, uint32_t height, uint32_t fullscreen)
-{
-	/* SIGTERM and SIGINT are the binary's (unix.c's stop_handlers), not an event to poll */
-	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
-	if (!SDL_Init(SDL_INIT_VIDEO)) {
-		SDL_Log(CTIL_NAME ": SDL_Init: %s", SDL_GetError());
-		return -1;
-	}
-	/* its title is the run's to write (sdl3_title), right after it opens; full screen is the desktop's mode,
-	   at the screen's resolution */
-	window = SDL_CreateWindow("", (int)width, (int)height,
-				  SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
-	if (!window) {
-		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
-		return -1;
-	}
-	set_icon();
-	quit = 0;
-	return 0;
-}
-
-void CTIL_N(sdl3_fit)(uint32_t width, uint32_t height)
-{
-	SDL_Rect r;
-	uint64_t w = width, h = height;
-	if (!window)
-		return;
-	/* the largest size of the mode's shape within the display's usable area */
-	if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &r) && r.w > 0 && r.h > 0 &&
-	    (w > (uint64_t)r.w || h > (uint64_t)r.h)) {
-		if (w * (uint64_t)r.h > h * (uint64_t)r.w) {
-			h = h * (uint64_t)r.w / w;
-			w = (uint64_t)r.w;
-		} else {
-			w = w * (uint64_t)r.h / h;
-			h = (uint64_t)r.h;
-		}
-	}
-	if (!SDL_SetWindowSize(window, (int)w, (int)h))
-		SDL_Log(CTIL_NAME ": SDL_SetWindowSize(%d, %d): %s", (int)w, (int)h, SDL_GetError());
-}
-
-void CTIL_N(sdl3_pixel_size)(uint32_t *width, uint32_t *height)
-{
-	int w = 0, h = 0;
-	if (window && SDL_GetWindowSizeInPixels(window, &w, &h) && w > 0 && h > 0) {
-		*width = (uint32_t)w;
-		*height = (uint32_t)h;
-	}
-}
-
-void CTIL_N(sdl3_title)(const char *text)
-{
-	if (window && !SDL_SetWindowTitle(window, text))
-		SDL_Log(CTIL_NAME ": SDL_SetWindowTitle(\"%s\"): %s", text, SDL_GetError());
-}
-
-#ifndef CTIL_SDL3_NO_VULKAN
-const char *const *CTIL_N(sdl3_instance_extensions)(uint32_t *count)
-{
-	Uint32 n = 0;
-	const char *const *e = SDL_Vulkan_GetInstanceExtensions(&n);
-	*count = n;
-	return e;
-}
-
-int CTIL_N(sdl3_surface)(VkInstance instance, VkSurfaceKHR *surface)
-{
-	if (!SDL_Vulkan_CreateSurface(window, instance, NULL, surface)) {
-		SDL_Log(CTIL_NAME ": SDL_Vulkan_CreateSurface: %s", SDL_GetError());
-		return -1;
-	}
-	return 0;
-}
-#endif
-
+/* the window the input reads its keyboard and mouse from: the window host's first, when it is SDL's */
 SDL_Window *CTIL_N(sdl3_window)(void)
 {
-	return window;
+#if defined(CTIL_WINDOW_SDL)
+	return CTIL_N(win_native)(0, CTIL_WIN_NATIVE_SDL);
+#else
+	return NULL;
+#endif
 }
 
 static void handle(const SDL_Event *e)
@@ -203,76 +74,6 @@ int CTIL_N(sdl3_poll)(void)
 	while (SDL_PollEvent(&e))
 		handle(&e);
 	return quit;
-}
-
-/* ---- a picture in memory shown in a window (the screen resolute: a GPU host with no Vulkan) ---- */
-
-static SDL_Renderer *renderer;
-static SDL_Texture *picture;
-static uint32_t picture_w, picture_h;
-
-int CTIL_N(sdl3_open_picture)(uint32_t width, uint32_t height)
-{
-	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
-	if (!SDL_Init(SDL_INIT_VIDEO)) {
-		SDL_Log(CTIL_NAME ": SDL_Init: %s", SDL_GetError());
-		return -1;
-	}
-	window = SDL_CreateWindow(CTIL_NAME, (int)width, (int)height, SDL_WINDOW_RESIZABLE);
-	if (!window) {
-		SDL_Log(CTIL_NAME ": SDL_CreateWindow: %s", SDL_GetError());
-		return -1;
-	}
-	set_icon();
-	renderer = SDL_CreateRenderer(window, NULL);
-	if (!renderer) {
-		SDL_Log(CTIL_NAME ": SDL_CreateRenderer: %s", SDL_GetError());
-		return -1;
-	}
-	quit = 0;
-	return 0;
-}
-
-int CTIL_N(sdl3_show_picture)(const uint32_t *rgba, uint32_t width, uint32_t height)
-{
-	if (!renderer || width == 0 || height == 0)
-		return -1;
-	if (!picture || picture_w != width || picture_h != height) {
-		if (picture)
-			SDL_DestroyTexture(picture);
-		/* R G B A bytes in memory: SDL's ABGR8888 on a little-endian host */
-		picture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
-					    (int)width, (int)height);
-		if (!picture)
-			return -1;
-		SDL_SetTextureScaleMode(picture, SDL_SCALEMODE_NEAREST);
-		picture_w = width;
-		picture_h = height;
-	}
-	SDL_UpdateTexture(picture, NULL, rgba, (int)(width * 4));
-	SDL_RenderClear(renderer);
-	SDL_RenderTexture(renderer, picture, NULL, NULL);
-	SDL_RenderPresent(renderer);
-	return 0;
-}
-
-void CTIL_N(sdl3_close)(void)
-{
-	if (picture)
-		SDL_DestroyTexture(picture);
-	picture = NULL;
-	if (renderer)
-		SDL_DestroyRenderer(renderer);
-	renderer = NULL;
-#if defined(__APPLE__)
-	if (metal_view)
-		SDL_Metal_DestroyView(metal_view);
-	metal_view = NULL;
-#endif
-	if (window)
-		SDL_DestroyWindow(window);
-	window = NULL;
-	SDL_Quit();
 }
 
 /* ---- audio ---- */

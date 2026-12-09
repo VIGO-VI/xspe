@@ -50,8 +50,8 @@ float CTIL_N(sdl3_audio_target)(void);
 void CTIL_N(sdl3_audio_close)(void);
 
 /* The window's icon (built with CTIL_SDL3_ICON: dist/mascot.svg drawn when the binary is built, cmake/icon.cmake)
- * as a new surface the caller destroys, or NULL with SDL_GetError() saying why; sdl3_open and sdl3_open_picture
- * give it to their window */
+ * as a new surface the caller destroys, or NULL with SDL_GetError() saying why; the window host's sdl3 back end
+ * (winsdl.c) gives it to its windows */
 struct SDL_Surface *CTIL_N(sdl3_icon)(void);
 
 /* The window, NULL without one (the input back end, hidsdl.c, asks for its keyboard and mouse) */
@@ -60,38 +60,10 @@ struct SDL_Window *CTIL_N(sdl3_window)(void);
 union SDL_Event;
 void CTIL_N(sdl3_hid_event)(const union SDL_Event *e);
 
-/* A picture in memory (the screen resolute, tools/ctil/resolute/screen: a build whose GPU host
- * is not Vulkan): a window of WIDTH x HEIGHT with a renderer -> 0, or -1; then each picture, R G B
- * A bytes, WIDTH x HEIGHT, rows packed, scaled to the window -> 0, or -1. sdl3_poll and sdl3_close
- * serve it too. */
-int CTIL_N(sdl3_open_picture)(uint32_t width, uint32_t height);
-int CTIL_N(sdl3_show_picture)(const uint32_t *rgba, uint32_t width, uint32_t height);
 /* 1 when a display can be opened (a window makes sense) */
 int CTIL_N(sdl3_available)(void);
-/* the window at WIDTH x HEIGHT, or the largest size of that shape its display's usable area takes */
-void CTIL_N(sdl3_fit)(uint32_t width, uint32_t height);
-/* the window's size in pixels to WIDTH and HEIGHT (left as they are without a window) */
-void CTIL_N(sdl3_pixel_size)(uint32_t *width, uint32_t *height);
-/* the window's title is TEXT from now on; a failure is said */
-void CTIL_N(sdl3_title)(const char *text);
-/* handle the window's events -> 1 once it was asked to close */
+/* SDL's queue drained, each event to the input back end (the window's own events are noted by the window host's
+   event watch, winsdl.c) -> 1 once a quit or a close was among them */
 int CTIL_N(sdl3_poll)(void);
-void CTIL_N(sdl3_close)(void);
-
-#if defined(__APPLE__) || defined(CTIL_SDL3_METAL)
-/* open a Metal window of WIDTH x HEIGHT, or full screen (FULLSCREEN 1) -> 0, or -1 */
-int CTIL_N(sdl3_open_metal)(uint32_t width, uint32_t height, uint32_t fullscreen);
-/* the backing CAMetalLayer pointer for the open Metal window, or NULL */
-void *CTIL_N(sdl3_metal_layer)(void);
-#endif
-
-#ifdef VK_VERSION_1_0
-/* open a window of WIDTH x HEIGHT, or full screen at the screen's resolution (FULLSCREEN 1) -> 0, or -1 */
-int CTIL_N(sdl3_open)(uint32_t width, uint32_t height, uint32_t fullscreen);
-/* the instance extensions a surface of the window needs */
-const char *const *CTIL_N(sdl3_instance_extensions)(uint32_t *count);
-/* the window's surface -> 0, or -1 */
-int CTIL_N(sdl3_surface)(VkInstance instance, VkSurfaceKHR *surface);
-#endif
 
 #endif

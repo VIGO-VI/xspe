@@ -8,8 +8,9 @@
 ;;;; from the general state's base), on data port 1; the thread ends with a send to the thread spawner
 ;;;; from r127 (a copy of r0), as Mesa's executor does ([MESAINTEL] executor_macros.c, gen 9).
 ;;;;
-;;;; The steps (CSFILL-STEPS): 15 words, 512 x 512, 1280 x 720; each run only when the one before held
-;;;; its value, each read back whole (and the word after it 0). Evaluated (the test i915_cs), the
+;;;; The steps: 15 words, 512 x 512, 1280 x 720, each run only when the one before held its value, each
+;;;; read back whole (and the word after it 0); then csflow.lisp's kernel of control flow (CSFLOW-STEP), its
+;;;; lanes against the EU guest's model. Evaluated (the test i915_cs), the
 ;;;; reference kernel checks and prints the batch and runs no EU code; lowered (the target i915_csdev),
 ;;;; the device runs it.
 
@@ -59,7 +60,7 @@
     (declare (type u32 bad))
     (dotimes (i (+ n 32)) (host-dev-map-write32 m (* 4 i) 0))
     (setf (aref *csfill-curbe* 0) 64 (aref *csfill-curbe* 1) value (aref *csfill-curbe* 2) n)
-    (when (= (i915-cs-run d 0 1 2 (csfill-kernel) (floor (+ n 7) 8) *csfill-curbe*) 0)
+    (when (= (i915-cs-run d 0 1 2 (csfill-kernel) (floor (+ n 7) 8) *csfill-curbe* 0 #xFF) 0)
       (return-from csfill-step 0))
     (dotimes (i n) (unless (= (host-dev-map-read32 m (+ 64 (* 4 i))) value) (setq bad (+ bad 1))))
     (host-write-string "i915: compute fill of ")
@@ -73,13 +74,40 @@
     (host-newline)
     (if (and (= bad 0) (= (host-dev-map-read32 m (+ 64 (* 4 n))) 0) (= (host-dev-map-read32 m 60) 0)) 1 0)))
 
+(defun csflow-step (d)
+  "csflow.lisp's kernel, one SIMD16 thread of lanes 0 to 14, run on the GPU -> 1 when each lane's word is
+   CSFLOW-WANT's and lane 15's 0"
+  (declare (type i915-drm d))
+  (let ((m (aref (drm-map d) 2)) (bad 0))
+    (declare (type u32 bad))
+    (dotimes (i 64) (host-dev-map-write32 m (* 4 i) 0))
+    (when (= (i915-cs-run d 0 1 2 (csflow-kernel) 1 *csfill-curbe* 1 #x7FFF) 0)
+      (return-from csflow-step 0))
+    (dotimes (l 16)
+      (let ((got (host-dev-map-read32 m (+ 64 (* 4 l)))) (want (if (= l 15) 0 (csflow-want l))))
+        (declare (type u32 got want))
+        (unless (= got want)
+          (setq bad (+ bad 1))
+          (host-write-string "i915: control flow, lane ")
+          (host-write-udec l)
+          (host-write-string ": ")
+          (host-write-hex got 8)
+          (host-write-string ", the EU guest's ")
+          (host-write-hex want 8)
+          (host-newline))))
+    (host-write-string "i915: control flow (if, else, while, break) in SIMD16: ")
+    (host-write-udec bad)
+    (host-write-string " lanes unlike the EU guest's")
+    (host-newline)
+    (if (= bad 0) 1 0)))
+
 (define-entry main "main" ()
   (let ((d *csd*))
     (when (and (= (i915-drm-open d) 1) (= (i915-drm-check-chip d) 1) (= (i915-drm-context d) 1)
                (= (i915-drm-alloc d #x10000) 0) (= (i915-drm-alloc d #x10000) 1)
                (= (i915-drm-alloc d #x1000000) 2))
       (host-write-string (if (and (= (csfill-step d 15 #xC0FFEE15) 1) (= (csfill-step d 262144 #x11223344) 1)
-                                  (= (csfill-step d 921600 #xFF00FF00) 1))
+                                  (= (csfill-step d 921600 #xFF00FF00) 1) (= (csflow-step d) 1))
                              "i915: compute PASS" "i915: compute FAIL"))
       (host-newline))
     (i915-drm-close d)))

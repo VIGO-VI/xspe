@@ -6,7 +6,7 @@
 ;;;; lanes (a flag bit: 0 or 1). The isel host layer (src/isel/i915.lisp) makes a tile of each, and the
 ;;;; pair spvi915.lisp covers SPIR-V's integer operations with them, each plan proved by SAT.
 ;;;;
-;;;;   (defi915-sem name (params) rkind (okinds) :cost n :emit (op cmod src1-negate src-type) body)
+;;;;   (defi915-sem name (params) rkind (okinds) :cost n :emit (op cmod src1-negate src-type) [:max-exec n] body)
 ;;;;
 ;;;; :emit says how euenc.lisp writes the form: the opcode, the condition modifier (0 none, 1 z, 2 nz,
 ;;;; 3 g, 4 ge, 5 l, 6 le: Mesa's gen_enums.h; for math, its function), the last source negated (an add
@@ -21,6 +21,11 @@
 ;;;; GFX8_FEATURES); the quotient is math INT DIV QUOTIENT (function 12; the remainder 13, gen_enums.h),
 ;;;; whose signed remainder takes the dividend's sign ("the sign table for INT DIV in the Ivy Bridge
 ;;;; PRM"). A division by 0 or INT_MIN / -1 is undefined here, as in SPIR-V.
+;;;;
+;;;; :max-exec is the widest execution size the hardware takes the form in (no limit when absent): integer
+;;;; division is SIMD8 only ([MESAINTEL] brw_lower_simd_width.cpp: "Integer division is limited to SIMD8 on
+;;;; all generations"; a SIMD16 one gave lanes 8 to 15 other lanes' quotients on the UHD 630). A code
+;;;; generator splits a wider one into SIMD8 halves; the EU guest refuses it (euexec.lisp).
 ;;;;
 ;;;; The price is the cycles the EU is busy issuing the instruction, from Mesa's model of gen 9
 ;;;; (brw_analysis_performance.cpp, instruction_desc for ver < 11, 32-bit types: db_1 + db_sx for one
@@ -37,10 +42,11 @@
     (or (find name *i915-sems* :key #'first :test #'string=) (error "no EU semantics ~A (eusem.lisp)" name))))
 
 (defmacro defi915-sem (name params rkind okinds &rest rest)
-  (let ((cost (getf rest :cost 2)) (emit (getf rest :emit)) (body (car (last rest))))
+  (let ((cost (getf rest :cost 2)) (emit (getf rest :emit)) (max-exec (getf rest :max-exec 32))
+        (body (car (last rest))))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
        (setq *i915-sems* (cons '(,name :params ,params :rkind ,rkind :okinds ,okinds :cost ,cost :emit ,emit
-                                       :body ,body)
+                                       :max-exec ,max-exec :body ,body)
                                (remove ,name *i915-sems* :key #'first :test #'string=)))
        ,name)))
 
@@ -64,14 +70,14 @@
 (defi915-sem "sel.ge.d" (a b) :u32 (:u32 :u32) :emit ("sel" 4 0 "d") (if (>= (sext 32 a) (sext 32 b)) a b))
 
 ;;; ---- division: math INT DIV
-(defi915-sem "math.quot.ud" (a b) :u32 (:u32 :u32) :cost 26 :emit ("math" 12 0 "ud")
+(defi915-sem "math.quot.ud" (a b) :u32 (:u32 :u32) :cost 26 :max-exec 8 :emit ("math" 12 0 "ud")
   (if (= b 0) (undefined-behavior) (floor a b)))
-(defi915-sem "math.rem.ud" (a b) :u32 (:u32 :u32) :cost 26 :emit ("math" 13 0 "ud")
+(defi915-sem "math.rem.ud" (a b) :u32 (:u32 :u32) :cost 26 :max-exec 8 :emit ("math" 13 0 "ud")
   (if (= b 0) (undefined-behavior) (mod a b)))
-(defi915-sem "math.quot.d" (a b) :u32 (:u32 :u32) :cost 26 :emit ("math" 12 0 "d")
+(defi915-sem "math.quot.d" (a b) :u32 (:u32 :u32) :cost 26 :max-exec 8 :emit ("math" 12 0 "d")
   (if (or (= b 0) (and (= a #x80000000) (= b #xFFFFFFFF))) (undefined-behavior)
       (wrap 32 (truncate (sext 32 a) (sext 32 b)))))
-(defi915-sem "math.rem.d" (a b) :u32 (:u32 :u32) :cost 26 :emit ("math" 13 0 "d")
+(defi915-sem "math.rem.d" (a b) :u32 (:u32 :u32) :cost 26 :max-exec 8 :emit ("math" 13 0 "d")
   (if (or (= b 0) (and (= a #x80000000) (= b #xFFFFFFFF))) (undefined-behavior)
       (wrap 32 (rem (sext 32 a) (sext 32 b)))))
 

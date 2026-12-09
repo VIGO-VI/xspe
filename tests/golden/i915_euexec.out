@@ -2,7 +2,7 @@
 csfill 15 words: ok
   fill of 64 words: 88 steps, faults 0
 csfill 64 words: ok
-  flow: state 1 (why 0 at 26), 55 steps, faults 0
+  flow: state 1 (why 0 at 27), 56 steps, faults 0
   lane 0 011D07D0
   lane 1 011E07D3
   lane 2 011E07D6

@@ -22,7 +22,8 @@
 ;;;; modifier on a form other than cmp, sel and math sets the flag from the result against 0. cmp writes
 ;;;; the flag and all ones (or 0) to its destination. The lanes are all computed before any is written.
 ;;;; Model choices (*(unverified)* on the device): math INT DIV by 0 gives quotient FFFFFFFFh and the
-;;;; dividend as the remainder; INT_MIN / -1 gives INT_MIN and 0; saturation on integers is refused.
+;;;; dividend as the remainder; INT_MIN / -1 gives INT_MIN and 0; saturation on integers is refused. A form
+;;;; wider than eusem.lisp's :max-exec for it (integer division beyond SIMD8) is refused.
 ;;;;
 ;;;; Channels. Channel C of an instruction of execution size N and quarter Q is lane I + 8Q (+ 4 for the
 ;;;; second nibble). It runs when the thread dispatched it, its own instruction pointer is this one, and
@@ -63,6 +64,7 @@
 (defconstant +eu-why-compact+ 5 "a compact instruction")
 (defconstant +eu-why-pred+ 6 "a predicate control, or SIMD32")
 (defconstant +eu-why-end+ 7 "past the program's end")
+(defconstant +eu-why-width+ 8 "a form wider than the hardware takes it (eusem.lisp's :max-exec)")
 
 (declaim (type (simple-array u8 (4096)) *eu-grf*)
          (type (simple-array u32 (2)) *eu-flag*)
@@ -246,6 +248,14 @@
                                     *i915-ops*)))
        1 0))
 
+(defmacro eu-sem-max-exec (op cmod)
+  "the widest execution size eusem.lisp gives the form of opcode OP and condition modifier (or function) CMOD"
+  `(cond ,@(loop for s in (i915-sem-list)
+                 for e = (getf (rest s) :emit)
+                 when (< (getf (rest s) :max-exec) 32)
+                   collect `((and (= ,op ,(i915-op-hw (first e))) (= ,cmod ,(second e))) ,(getf (rest s) :max-exec)))
+         (t 32)))
+
 (defun eu-cond (cmod x signed)
   "condition modifier CMOD of the 32-bit X against 0 (z 1, nz 2, g 3, ge 4, l 5, le 6) -> 1 or 0"
   (declare (type u32 cmod x signed))
@@ -391,6 +401,7 @@
          (wr 0))
     (declare (type u32 g cmod sgn dty dsize s0ty flag pc wr))
     (when (= (eu-f ("CONTROLS" "CONTROLS_B" "SATURATE")) 1) (eu-refuse +eu-why-type+))
+    (when (> n (eu-sem-max-exec op cmod)) (eu-refuse +eu-why-width+))
     ;; the integer types; a float only copied (mov f to f)
     (unless (or (<= dty 5) (and (= op (eu-op "mov")) (= dty 7) (= s0ty 7)
                                 (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+)))

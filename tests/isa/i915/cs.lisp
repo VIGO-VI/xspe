@@ -15,7 +15,7 @@
       (dotimes (k n)
         (format t "kernel ~2D: ~16,'0X ~16,'0X~%" k (eu-code-hi k) (eu-code-lo k)))
       (setf (aref *csfill-curbe* 0) 64 (aref *csfill-curbe* 1) #xC0FFEE15 (aref *csfill-curbe* 2) 15)
-      (format t "run: ~D~%" (i915-cs-run d 0 1 2 n 2 *csfill-curbe*))
+      (format t "run: ~D~%" (i915-cs-run d 0 1 2 n 2 *csfill-curbe* 0 #xFF))
       (let ((m (aref (drm-map d) 2)))
         (format t "data:~{ ~8,'0X~}~%" (loop for i below 34 collect (host-dev-map-read32 m (* 4 i)))))))
   (i915-drm-close d))

@@ -3,9 +3,8 @@
 ;;;;
 ;;;; The data port's memory is a map of the reference kernel (host-dev-map). The fill kernel runs one thread
 ;;;; a group, as GPGPU_WALKER dispatches it (r0.1 the group, r1 the CURBE). The control-flow kernel runs one
-;;;; SIMD16 thread whose lane 15 is not dispatched; each lane's word is compared with what Lisp computes:
-;;;;   y = l < 5 ? 3l : l + 100;  z = 0; do { z += 2; if (z >= l) break; } while (z < 40);
-;;;;   v = 1000z + y;  out = v ^ ((v / 7) << 16)
+;;;; SIMD16 thread whose lane 15 is not dispatched (csflow.lisp); each lane's word is compared with what
+;;;; Lisp computes.
 
 (in-package :isa.i915)
 
@@ -43,64 +42,11 @@
     (host-newline)
     ok))
 
-(defun euexec-flow-kernel ()
-  "the control-flow kernel into *EU-CODE* -> its instructions"
-  (let ((no (eu-ctl 0 0 0 0 0 0 0)) (we (eu-ctl 0 0 1 0 0 0 0)) (pr (eu-ctl 1 0 0 0 0 0 0))
-        (ud (eu-type "ud")) (uw (eu-type "uw")) (v8 (eu-stride 8)) (w8 (eu-width 8)) (h1 (eu-stride 1))
-        (u (eu-type "ud" t)))
-    (flet ((r (n) (eu-opnd +eu-grf+ n 0 ud v8 w8 h1))
-           (d (n) (eu-opnd +eu-grf+ n 0 ud 0 0 h1))
-           (null () (eu-opnd +eu-arf+ 0 0 ud 0 0 h1)))
-      ;; r10-r11 = the lane: r2:uw = 0..7, r2.8:uw = 8..15
-      (eu-alu 0 (eu-op "mov") 3 we (eu-opnd +eu-grf+ 2 0 uw 0 0 h1) (eu-imm (eu-type "v" t) #x76543210) 0)
-      (eu-alu 1 (eu-op "add") 3 we (eu-opnd +eu-grf+ 2 16 uw 0 0 h1) (eu-opnd +eu-grf+ 2 0 uw v8 w8 h1)
-              (eu-imm (eu-type "uw" t) 8))
-      (eu-alu 2 (eu-op "mov") 4 we (d 10) (eu-opnd +eu-grf+ 2 0 uw (eu-stride 16) (eu-width 16) h1) 0)
-      ;; y in r12-r13 (a SIMD16 dword value takes two registers)
-      (eu-alu 3 (eu-op "cmp") 4 (eu-ctl 0 0 0 5 0 0 0) (null) (r 10) (eu-imm u 5))
-      (eu-branch 4 (eu-op "if") 4 pr (* 16 3) (* 16 4))
-      (eu-alu 5 (eu-op "mul") 4 no (d 12) (r 10) (eu-imm u 3))
-      (eu-branch 6 (eu-op "else") 4 no (* 16 2) (* 16 2))
-      (eu-alu 7 (eu-op "add") 4 no (d 12) (r 10) (eu-imm u 100))
-      (eu-branch 8 (eu-op "endif") 4 no 16 0)
-      ;; z in r14-r15
-      (eu-alu 9 (eu-op "mov") 4 no (d 14) (eu-imm u 0) 0)
-      (eu-alu 10 (eu-op "add") 4 no (d 14) (r 14) (eu-imm u 2))
-      (eu-alu 11 (eu-op "cmp") 4 (eu-ctl 0 0 0 4 0 0 0) (null) (r 14) (r 10))
-      (eu-branch 12 (eu-op "break") 4 pr (* 16 2) (* 16 2))
-      (eu-alu 13 (eu-op "cmp") 4 (eu-ctl 0 0 0 5 0 0 0) (null) (r 14) (eu-imm u 40))
-      (eu-branch 14 (eu-op "while") 4 pr (* 16 -4) 0)
-      ;; v in r16, v / 7 in r18 (7 in r20)
-      (eu-alu 15 (eu-op "mul") 4 no (d 16) (r 14) (eu-imm u 1000))
-      (eu-alu 16 (eu-op "add") 4 no (d 16) (r 16) (r 12))
-      (eu-alu 17 (eu-op "mov") 4 no (d 20) (eu-imm u 7) 0)
-      (eu-alu 18 (eu-op "math") 4 (eu-ctl 0 0 0 12 0 0 0) (d 18) (r 16) (r 20))
-      (eu-alu 19 (eu-op "shl") 4 no (d 18) (r 18) (eu-imm u 16))
-      ;; the payload: r22-r23 the addresses (64 + 4 lane), r24-r25 the words
-      (eu-alu 20 (eu-op "xor") 4 no (d 24) (r 16) (r 18))
-      (eu-alu 21 (eu-op "shl") 4 no (d 22) (r 10) (eu-imm u 2))
-      (eu-alu 22 (eu-op "add") 4 no (d 22) (r 22) (eu-imm u 64))
-      ;; a send's destination has horizontal stride code 0: bit 61 is also SEND_EX_DESC_IS_REG
-      (eu-send 23 4 no +eu-sfid-dc1+ (eu-opnd +eu-arf+ 0 0 ud 0 0 0) (eu-opnd +eu-grf+ 22 0 ud 0 0 0) #x08025EFD)
-      (eu-alu 24 (eu-op "mov") 3 we (d 127) (r 0) 0)
-      (eu-send 25 3 (eu-ctl 0 0 1 0 0 0 1) +eu-sfid-ts+ (eu-opnd +eu-arf+ 0 0 ud 0 0 0) (eu-opnd +eu-grf+ 127 0 ud 0 0 0) #x02000010)
-      26)))
-
-(defun euexec-flow-want (l)
-  "lane L's word, computed in Lisp"
-  (declare (type u32 l))
-  (let ((y (if (< l 5) (* 3 l) (+ l 100))) (z 0))
-    (declare (type u32 y z))
-    (loop (setq z (+ z 2)) (when (or (>= z l) (>= z 40)) (return)))
-    (let ((v (+ (* 1000 z) y)))
-      (declare (type u32 v))
-      (wrap 32 (logxor v (ash (floor v 7) 16))))))
-
 (defun euexec-flow (map)
   "the control-flow kernel, lanes 0 to 14 -> 1 when each lane's word is Lisp's and lane 15's is untouched"
   (declare (type u32 map))
   (dotimes (i 64) (host-dev-map-write32 map (* 4 i) 0))
-  (eu-load-code (euexec-flow-kernel))
+  (eu-load-code (csflow-kernel))
   (eu-thread-start #x7FFF)
   (let ((ok (if (= (eu-run) 1) 1 0)))
     (declare (type u32 ok))
@@ -116,7 +62,7 @@
     (host-write-udec *eu-faults*)
     (host-newline)
     (dotimes (l 16)
-      (let ((got (host-dev-map-read32 map (+ 64 (* 4 l)))) (want (if (= l 15) 0 (euexec-flow-want l))))
+      (let ((got (host-dev-map-read32 map (+ 64 (* 4 l)))) (want (if (= l 15) 0 (csflow-want l))))
         (declare (type u32 got want))
         (host-write-string "  lane ")
         (host-write-udec l)

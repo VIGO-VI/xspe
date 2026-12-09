@@ -39,11 +39,11 @@ xspe_eval_test(i915_drm_xe ${XSPE_CORE} ${XSPE_I915_LNL} ${i915_t}/smoke.lisp ${
 xspe_eval_test(i915_euenc ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_t}/euenc.lisp)
 # a compute dispatch (src/isa/i915/gpgpu.lisp) of the fill kernel (csfill.lisp) against the reference kernel
 xspe_eval_test(i915_cs ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/eusem.lisp ${i915_src}/euexec.lisp
-    ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
+    ${i915_src}/gpgpu.lisp ${i915_t}/csflow.lisp ${i915_t}/csfill.lisp
     ${i915_t}/cs.lisp)
 # the EU as a guest (src/isa/i915/euexec.lisp): csfill.lisp's kernel and a SIMD16 kernel of control flow run and checked
 xspe_eval_test(i915_euexec ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/eusem.lisp
-    ${i915_src}/euexec.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp ${i915_t}/euexec.lisp)
+    ${i915_src}/euexec.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp ${i915_t}/csflow.lisp ${i915_t}/euexec.lisp)
 # the batch check (src/isa/i915/bcheck.lisp): good batches pass, a bad one for each rule is refused and not submitted
 xspe_eval_test(i915_bcheck ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/bcheck.lisp)
 # the presenter's fill (src/present/i9frame.lisp) against the reference kernel: its batches checked and run
@@ -105,11 +105,12 @@ if(XSPE_REGEN AND TARGET i915gen)
         endforeach()
     endif()
 endif()
-# the fill kernel on the device in steps (not a ctest): build the target i915_csdev, run build/tests/i915_csdev
+# the fill kernel on the device in steps, then the control-flow kernel (not a ctest): build the target i915_csdev, run build/tests/i915_csdev
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_csdev.c
     COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_csdev.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
-        ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
-    DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
+        ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csflow.lisp ${i915_t}/csfill.lisp
+    DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csflow.lisp
+        ${i915_t}/csfill.lisp
     COMMENT "the i915 compute fill's C")
 add_executable(i915_csdev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_csdev.c ${i915_rt}/unix/unix.c
     ${i915_rt}/unix/media.c ${i915_rt}/unix/oss.c)

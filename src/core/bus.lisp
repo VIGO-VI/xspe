@@ -56,6 +56,8 @@
 ;;;;   (defbusmap PREFIX STATE &key order sizes devices)
 ;;;;     DEVICES: ((NAME BASE SIZE :read RFN :write WFN [:share S]) ...)
 ;;;;     (RFN offset bytes) -> the value (up to 64 bits), (WFN offset bytes value) -> nil
+;;;;     and the RAM the map names among them, (NAME BASE SIZE :ram t): the
+;;;;     flat memory, no device call (the DSPs' VTCM)
 ;;;;
 ;;;; and the build decides how a device access reaches the device: the
 ;;;; MMIO mechanism (below), per guest/host pair.
@@ -138,10 +140,13 @@
 ;;;; flat load. So :fault pays when the devices take fewer than about 800
 ;;;; of a million accesses: a recompiler's pair whose devices are rare. In
 ;;;; the Hexagon interpreter (src/sys/adsp, 227 ns a packet) the bus with
-;;;; the DSPs' map costs 4% on a loop of loads and stores (about 7 ns an
-;;;; access, far more than the call alone: the C compiler's code around the
-;;;; call, not measured further), the devices' share is near 0, and the
-;;;; fault would win there too once a host can take it.
+;;;; the DSPs' map cost 3.9% on a loop of loads and stores with every
+;;;; access a call (about 7 ns an access, far more than the call alone: the
+;;;; C compiler's code around the call); with the window inline it costs
+;;;; nothing measurable (2.80 s with the bus and without it, 12 million
+;;;; packets, docs/bus.md "Measurements"). The devices' share is near 0, so
+;;;; the fault would win only by the window's compare once a host can take
+;;;; it.
 
 (in-package :core)
 
@@ -263,10 +268,16 @@
 
 (defmacro defbusmap (prefix state &key (order :be) (sizes '(8 16 32 64)) devices)
   "a machine's map, declared once: DEVICES ((name base size :read rfn :write wfn [:share s]) ...) over
-   the flat memory. The bus functions of PREFIX (DEFBUS) are defined again by the build's mechanism
+   the flat memory, and the RAM among them, (name base size :ram t): the flat memory, named. The bus
+   functions of PREFIX (DEFBUS) are defined again by the build's mechanism
    for STATE's ISA on its host (BUS-MMIO-MECHANISM): :call, a compare a device in every access"
+  (dolist (d devices)
+    (unless (if (bus-ram-p d)
+                (not (or (getf (cdddr d) :read) (getf (cdddr d) :write)))
+                (and (getf (cdddr d) :read) (getf (cdddr d) :write)))
+      (error "DEFBUSMAP ~S: ~S is a device with :read and :write, or RAM (:ram t) with neither" prefix d)))
   (let* ((share (reduce #'+ devices :key (lambda (d) (getf (cdddr d) :share 0))))
-         (mech (bus-mmio-mechanism state :share share :ndevices (length devices)))
+         (mech (bus-mmio-mechanism state :share share :ndevices (count-if-not #'bus-ram-p devices)))
          (flat (getf (find-mem state) :busflat)))
     (unless (eq mech :call)
       (error "DEFBUSMAP ~S: the ~S mechanism has no host side yet (src/core/bus.lisp)" prefix mech))

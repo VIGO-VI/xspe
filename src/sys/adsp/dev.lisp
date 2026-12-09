@@ -14,7 +14,8 @@
 ;;;;   0x099e0000  64 KiB  the fast L2VIC (cfgtable fastl2vic_base << 16): a write at 0
 ;;;;   0x09c00000   2 MiB  the VTCM, RAM (cfgtable vtcm_base 0x9c0 << 16, vtcm_size_kb 0x800;
 ;;;;                       hex-subsys.c maps it as RAM): HVX's gathers and scatters
-;;;;                       (src/isa/hexagon/vtcm.lisp); here the flat memory under it
+;;;;                       (src/isa/hexagon/vtcm.lisp); RAM in the map (:ram), the flat
+;;;;                       memory with no device call
 ;;;;   0x0a380000  64 KiB  ss-csr, QEMU's unimplemented device: reads 0, writes dropped
 ;;;;   0x0a390000   4 KiB  the L2VIC
 ;;;;   0x0a3a0000   4 KiB  the QTimer's access-control frame (csr_base)
@@ -350,27 +351,12 @@
 (defun dev-none-read (off bytes) (declare (type u32 off bytes) (ignore off bytes)) 0)
 (defun dev-none-write (off bytes v) (declare (type u32 off bytes) (type u64 v) (ignore off bytes v)) nil)
 
-;; the VTCM: RAM, the flat memory at its addresses (a device of the map, so that the map names it)
-(defconstant +vtcm-base+ #x09c00000)
-(defconstant +vtcm-size+ #x200000)
-(defun vtcm-read (off bytes)
-  (declare (type u32 off bytes))
-  (let ((a (+ +vtcm-base+ off)))
-    (case bytes (1 (mem-read 8 a :le)) (2 (mem-read 16 a :le)) (4 (mem-read 32 a :le)) (t (mem-read 64 a :le)))))
-(defun vtcm-write (off bytes v)
-  (declare (type u32 off bytes) (type u64 v))
-  (let ((a (+ +vtcm-base+ off)))
-    (case bytes
-      (1 (mem-write 8 a (wrap 8 v) :le)) (2 (mem-write 16 a (wrap 16 v) :le))
-      (4 (mem-write 32 a (wrap 32 v) :le)) (t (mem-write 64 a v :le))))
-  nil)
-
 ;; the physical map, declared once; the build chooses the mechanism (src/core/bus.lisp). :share is
 ;; the devices' accesses a million memory accesses, an estimate: a timer tick's handler's few
 ;; register accesses among a slice's loads and stores
 (defbusmap isa.hexagon::hex-bus hexagon :order :le :sizes (8 16 32 64)
   :devices ((fastl2vic #x099e0000 #x10000 :read fastl2vic-read :write fastl2vic-write)
-            (vtcm #x09c00000 #x200000 :read vtcm-read :write vtcm-write)
+            (vtcm #x09c00000 #x200000 :ram t)
             (ss-csr #x0a380000 #x10000 :read dev-none-read :write dev-none-write)
             (l2vic #x0a390000 #x1000 :read l2vic-read :write l2vic-write :share 10)
             (qtimer-ac #x0a3a0000 #x1000 :read qtimer-ac-read :write qtimer-ac-write)

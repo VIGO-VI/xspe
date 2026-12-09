@@ -1,0 +1,23 @@
+start: flags 00 size 0x0 pixels 0x0 scale 10000 dpi 96 mode 0 present 0 resizes 0 head 0
+shown: 3 events [1 01E00280 5000000000001] [3 00000001 5000000000002] [7 0000EA24 5000000000003]
+shown: flags 02 size 640x480 pixels 640x480 scale 10000 dpi 96 mode 0 present 0 resizes 1 head 3
+moved: 0 events
+moved: flags 02 size 640x480 pixels 640x480 scale 10000 dpi 96 mode 0 present 0 resizes 1 head 3
+full screen: 2 events [5 00000001 now] [1 04380780 now]
+full screen: flags 02 size 1920x1080 pixels 1920x1080 scale 10000 dpi 96 mode 1 present 0 resizes 2 head 5
+windowed: 2 events [5 00000000 now] [1 01E00280 now]
+windowed: flags 02 size 640x480 pixels 640x480 scale 10000 dpi 96 mode 0 present 0 resizes 3 head 7
+scale 2: 1 events [6 00020000 5000000000005]
+scale 2: flags 02 size 320x240 pixels 640x480 scale 20000 dpi 192 mode 0 present 0 resizes 3 head 8
+fit: 1 events [1 02580320 now]
+fit: flags 02 size 400x300 pixels 800x600 scale 20000 dpi 192 mode 0 present 0 resizes 4 head 9
+cursor captured, mailbox: 0 events
+cursor captured, mailbox: flags 62 size 400x300 pixels 800x600 scale 20000 dpi 192 mode 0 present 1 resizes 4 head 9
+the same wants: 0 events
+the same wants: flags 62 size 400x300 pixels 800x600 scale 20000 dpi 192 mode 0 present 1 resizes 4 head 9
+minimised: 2 events [4 00000001 5000000000006] [3 00000000 5000000000007]
+minimised: flags 64 size 400x300 pixels 800x600 scale 20000 dpi 192 mode 0 present 1 resizes 4 head 11
+read 11 lost 0
+closed: flags 6C size 119x50 pixels 238x100 scale 20000 dpi 192 mode 0 present 1 resizes 83 head 91
+read 91 lost 16 closed 1 at 7000000000000 stamp 7000000000000 last resize 8000000000038
+[exit 0]

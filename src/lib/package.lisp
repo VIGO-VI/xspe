@@ -136,4 +136,16 @@
     ;; XDVDFS, the Xbox's discs (xdvdfs.lisp)
     #:xdvd-sector #:xdvd-attr-dir #:*xdvd-handle* #:*xdvd-root-lba* #:*xdvd-root-size* #:*xdvd-file-lba*
     #:*xdvd-file-size* #:*xdvd-file-attr* #:*xdvd-name* #:*xdvd-name-len* #:xdvd-attach #:xdvd-find
-    #:xdvd-lookup #:xdvd-entry #:xdvd-read))
+    #:xdvd-lookup #:xdvd-entry #:xdvd-read
+    ;; the abstract window state (window.lisp)
+    #:win-ring #:win-flags #:win-size #:win-pixels #:win-scale #:win-dpi #:win-refresh #:win-mode #:win-present
+    #:win-resizes #:win-head #:win-host #:win-open #:win-focus #:win-minimised #:win-close #:win-offscreen
+    #:win-cursor-hidden #:win-cursor-captured #:win-windowed #:win-fullscreen #:win-borderless #:win-fifo
+    #:win-mailbox #:win-immediate #:win-ev-resize #:win-ev-close #:win-ev-focus #:win-ev-minimise #:win-ev-mode
+    #:win-ev-scale #:win-ev-refresh #:win-want-mode #:win-want-present #:win-want-cursor #:win-want-fit
+    #:win-stamp-close #:win-stamp-resize #:win-stamp-focus #:win-host-none #:win-host-sdl #:win-host-x11
+    #:win-host-win
+    #:host-win-pump #:host-win-inject #:host-win-get #:host-win-stamp #:host-win-ring-kind #:host-win-ring-arg
+    #:host-win-ring-ns #:host-win-want #:host-win-title
+    #:*ref-win* #:*ref-win-clock* #:*ref-win-title* #:ref-win-reset
+    #:*win-seen* #:*win-lost* #:*win-close-ns* #:*win-resize-ns* #:window-events))

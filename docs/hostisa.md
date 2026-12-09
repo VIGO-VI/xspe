@@ -371,11 +371,10 @@ not grv's run-time arena, for the scheduling.
 
 ## What each back end declares, and where
 
-One file a back end, beside its host row: `src/hostisa/<option>/<host>.lisp`
-(`window/x11_xcb.lisp`, `audio/alsa.lisp`, `gpu/vulkan.lisp`), loaded when
-`xspe_host_option` resolves that host (an interface addition to
-cmake/switch.cmake: the concrete host's file appended to the build's Lisp
-when it exists). It declares:
+One file a host-only back end, beside its host row: `src/hostisa/<option>/<host>.lisp`
+(`window/x11_xcb.lisp`, `gpu/vk.lisp`, `wait/kevent.lisp`), loaded by
+`cmake/hostisa.cmake` for each host `xspe_host_option` resolved; an API
+that src/isa describes adds only its waits there (below, "The boundary"). It declares:
 
 1. its `defhostisa`: the row, the clock, the resources, the event sources
    (and which are fds);
@@ -564,23 +563,239 @@ deadline wake. So the pipe never pays for pulse. PipeWire's RT thread gets
 no syscall in any case. **Recommended: no pipe.** ALSA's and OSS's wait fds
 join the deadline wait as they are.
 
+## The boundary: src/isa or src/hostisa
+
+**hostisa covers the things that could be in src/isa/ but we don't
+necessarily care to make guests for.** An API that src/isa already
+describes (its commands generated or declared there, its costs and
+meanings) is not declared again: only how its calls block is added, in
+that ISA's own `wait.lisp`, and the frame's table reads it through
+`defhostisa ... :api :<api>`. Everything else is a host-only API, one
+table a host in `src/hostisa/<option>/<host>.lisp`.
+
+| Host API | Where |
+|---|---|
+| Vulkan (the swapchain, fences, present_id/present_wait) | `src/isa/vk` (`gen/cmds.lisp` from vk.xml; `wait.lisp`); the present path's resources and scanout `src/hostisa/gpu/vk.lisp` |
+| Metal (`presentDrawable:atTime:`, `commit`) | `src/isa/mtl/wait.lisp`; CAMetalLayer's `nextDrawable` (QuartzCore) `src/hostisa/gpu/mtl.lisp` |
+| i915 submission (execbuffer2, GEM_WAIT, syncobj) | `src/isa/i915/wait.lisp` |
+| Adreno submission (KGSL, msm) | `src/isa/adreno/wait.lisp` |
+| Mali submission (panfrost, kbase) | `src/isa/mali/wait.lisp` |
+| DX12, CUDA, DXIL, SPIR-V, Voodoo | their src/isa dirs (no present waits annotated yet) |
+| DRM/KMS (atomic commit, page-flip event) | `src/hostisa/gpu/i915.lisp` |
+| X11 (XCB, Present, MIT-SHM) | `src/hostisa/window/x11_xcb.lisp` |
+| SDL 3's window, offscreen, Android's surface control | `src/hostisa/window/{sdl3,none,android}.lisp` |
+| the platforms' threads and waits (pthreads, fibers) | `src/hostisa/platform/{unix,dos}.lisp` (DOS: VBE and the retrace) |
+| kevent, epoll, io_uring, poll, select, event ports, /dev/poll, pollset | `src/hostisa/wait/<host>.lisp` |
+| input back ends | `src/hostisa/input/<host>.lisp` |
+| ALSA, OSS, PulseAudio, PipeWire, ASIO, FFmpeg, Win32 windowing | host-only, no table yet |
+
+**One vocabulary.** A call's waits are the same fields wherever it is
+described: `src/core/cost.lisp`'s `defapicall` (`*api-call-fields*`:
+`:kind :on :operands :reads :writes :gives :takes :holds :fd :splits
+:on-mode :cost :price :p99 :after :late`). `defhostcmd` is `defapicall`
+under the host ISA's API, plus a grv node kind (`defgrv-kind "isa.cmd"
+:set :isa :effect t`); a src/isa API's call says `:price (MODEL GROUP)`,
+its CPU a cost model's measured `defvkcost` fit (lavapipe's:
+`src/isa/spirv/cost/mesa/lavapipe.lisp`, loaded by the solver alone).
+`hostcmd-cpu` reads `:cost`, else `:price`, else the sum of `:splits`.
+
+## The kit's table (cmake/hostisa.cmake)
+
+Each host the build resolved (`XSPE_PLATFORM`, `XSPE_GPU`,
+`XSPE_WINDOW_HOST`, `XSPE_INPUT_HOST`, `XSPE_AUDIO_HOST`,
+`XSPE_WAIT_HOST`) loads `src/hostisa/<option>/<host>.lisp` where it
+exists; a Vulkan build also loads `src/isa/vk` and the lavapipe model.
+`cmake/hostisa-kit.lisp` makes the kit's frame: the guest's (its host time
+`XSPE_HOSTISA_GUEST_US`, 4 ms, until the run measures it), the GPU host's
+`:work` calls, and the present path's scanout calls in order (a GPU host
+with `:presents`, else the window's `:shows-picture`, else the
+platform's). The solver runs twice, with a fake CRTC's latch and a real
+one's, and `<gen>/hostisa_kit.h` gets both rows; the kit is compiled
+with `CTIL_HOSTISA_TABLE` and `CTIL_WAIT_<HOST>`. A back end whose
+resolute does not yet do its table's `:scanout` says what it does in
+`:kit-scanout` (x11_xcb: CopyArea until winx11.c has Present).
+
+## The run time: one deadline wait a frame
+
+`src/run/machine.lisp`'s `run-until`: with the table on
+(`host-frame-on`), a guest frame runs at once from its start to its end
+(the virtual clock may run `*frame-ahead*`, 100 ms, ahead within it), and
+the loop waits only between two frames, in `host-frame-wait`
+(`tools/ctil/resolute/unix/framewait.h`, included by unix.c):
+
+* the guest's frame just measured is fed back (up at once, down by 1/8);
+* the back ends' polls run (`frame_on_wake`: a pending Vulkan present,
+  the stamps);
+* the next start: `HA_VBLANK`, the vblank it aims at less the lead
+  (guest + the rest of the critical path + latch + margin), never two
+  frames on one vblank; with no grid yet (no stamps), or `HA_PACE`, the
+  virtual clock's due time (`pace-due`);
+* one kernel wait to that deadline with the back ends' fds
+  (`frame_watch_fd`); each timeout is asked 1/16 short and waited again,
+  because FreeBSD lets a timeout be late by 5 %
+  (`kern.timecounter.alloweddeviation`: 300 us of 4.7 ms).
+
+The grid: `frame_vblank(seq, ns, msc)` from a presenter's stamps (the
+period over the longest baseline, the phase the lower envelope of the
+last 32). The row: `frame_crtc(real)` from the window back end, or
+`KIT_FRAME_CRTC=fake|real`; until a back end says, row 0 (fake) is
+assumed and the statistics say "(assumed)". `KIT_FRAME_TABLE=0` keeps
+today's order (pace-wait, the display thread) to compare;
+`KIT_FRAME_STATS=1` (2: each Vulkan call too) says at the exit the
+latency from a frame's start to the vblank that showed it (its present's
+return where there is no stamp), late frames, the time blocked in an API
+and asleep by plan. Without the table, a frame's "start" is the last
+present's return (the machine goes on at once, paced).
+
+Vulkan (`present.c`, functions `show_present`, `show_try`, `show_drain`,
+`show_wake`, `stamp_thread`, `stamp_start`, `stamp_stop`, `show_run`,
+`show_stop`, `show_thread`'s body, `make_device`'s present_id/wait, and
+the window branch of `host_vkp_frame_end`): with the table and a way
+other than `:helper`, the frame's end copies into SHOW and shows it on
+the machine's thread: `vkAcquireNextImageKHR` with timeout 0 and the
+fence, `vkGetFenceStatus`, the copy, `vkQueuePresentKHR` with a present
+id; an image not free is retried at the wakes. Where the device has
+VK_KHR_present_id + present_wait, a stamp thread waits for each id and
+reads the clock; nothing but (frame, ns) pairs comes back. Without the
+table, the display thread as before. FIFO or MAILBOX stays the
+swapchain's property (the window state's present want).
+
+## Wait hosts (XSPE_WAIT_HOST)
+
+One a build (`cmake/switch.cmake`), `auto` the platform's best: Linux
+io_uring, epoll, poll; the BSDs and macOS kevent, poll; Solaris port,
+devpoll, poll; AIX pollset, poll; elsewhere poll, select. Windows keeps
+its waits and DOS its polling (`native`). Written: kevent, epoll, poll,
+select. Declared only (refused at build): io_uring (in the kit), port,
+devpoll, pollset. Each row's fds: any fd (the X connection, OSS's and
+ALSA's poll descriptors, a DRM fd, evdev); select below FD_SETSIZE.
+
+| Wait | Late median | p99 | Wake by an fd | Where |
+|---|---|---|---|---|
+| kevent (asked 1/16 short) | 3.6 us | 28 us | | fbsd-srv, load 20 |
+| kevent (plain) | 299 us | 423 us | | fbsd-srv |
+| poll (ms, the rest nanosleep) | 1.8 us | 1.19 ms | | fbsd-srv |
+| select (asked 1/16 short) | 3.1 us | 0.75-1.04 ms | | fbsd-srv |
+| io_uring (raw syscalls, absolute TIMEOUT) | 29 us | 108 us | 28 us | the Linux launchpad (6.12, idle) |
+| epoll_pwait2 | 77 us | 161 us | 26 us | the Linux launchpad |
+| poll | 64 us | 105 us | 24 us | the Linux launchpad |
+
+(`tests/hostisa/waitlate.c` on fbsd-srv; `waitlinux.c` on the Linux
+launchpad, 500 waits of 4.7 ms each. Linux's 50 us timer slack is fixed,
+not a share; FreeBSD's is 5 %.)
+
+## Measured in kits (tests/hostisa/kitrun.sh)
+
+The NES kit, an image that turns rendering on and spins, 600 frames on
+an Xvfb of its own; Vulkan on lavapipe alone (the log names `llvmpipe`);
+fbsd-srv loaded by other agents' builds (load 15-23). Latency in ms.
+
+| Kit | Order | Mean | p50 | p99 | Late | Blocked in the API | Asleep by plan |
+|---|---|---|---|---|---|---|---|
+| sw + x11_xcb | before (pace-wait) | 16.64 | 16.64 | 17.03 | 0 | 36.6 ms | 0 |
+| sw + x11_xcb | **table** | **1.74** | 1.72 | 2.50 | 0 | 26.8 ms | 8.9 s |
+| vk (lavapipe) + x11_xcb | before (display thread) | 14.95 | 16.63 | 55.1 | 0 | (on its thread) | 0 |
+| vk (lavapipe) + x11_xcb | **table** | **2.95** | 2.04 | 42.6 | 0 | | 6.5 s |
+
+The guest's frame (the NES interpreter's host time) measured 1.75-2.5 ms.
+"Before" is the frame spread over its 16.6 ms of virtual time by the
+pace; with the table the frame runs at once and waits after its present.
+Neither path has a vblank stamp here: winx11.c shows by CopyArea (no
+Present yet), and lavapipe has neither present_id nor present_wait, so
+both run on the virtual clock's due time (the HA_VBLANK row falls back
+with no grid). Vulkan's p99 is lavapipe's: its X11 software WSI does the
+copy inside `vkQueuePresentKHR` (median 189 us) and in FIFO blocks for
+the server now and then (p99 68 ms), on whichever thread presents.
+
+The present's calls on lavapipe (KIT_FRAME_STATS=2): acquire with timeout
+0 1.8 us (p99 5.6), the fence 0.22 us, the submit 0.57 us, the present
+189 us (p99 68 ms). x11_xcb's CopyArea + GetInputFocus 61 us (mean).
+
+## The back ends: measured, declared, missing
+
+| Back end | State |
+|---|---|
+| sw + x11_xcb | measured; table-driven; no vblank (CopyArea) until Present |
+| Vulkan | measured on lavapipe; table-driven; present_wait stamps written, not exercised (lavapipe lacks it) |
+| i915 raw (KMS) | declared (`gpu/i915.lisp`, `src/isa/i915/wait.lisp`); never driven here |
+| Adreno, Mali raw | declared (`src/isa/{adreno,mali}/wait.lisp`) |
+| Metal | declared (`src/isa/mtl/wait.lisp`, `gpu/mtl.lisp`); compiled nowhere here |
+| DOS VBE / retrace | declared (`platform/dos.lisp`); dos.c has no frame wait yet |
+| Android | declared (`window/android.lisp`) |
+| sdl3 window, none | declared (`window/{sdl3,none}.lisp`) |
+| input none, sdl3 | declared (`input/*.lisp`), costs estimates |
+
+### What the android branch must expose
+
+A window back end `android` (`XSPE_WINDOW_HOST=android`) with: the
+looper's fd for the deadline wait (`frame_watch_fd`), or its own wait
+that takes a deadline; `ASurfaceTransaction_setBuffer` with the frame's
+acquire fence, `setDesiredPresentTime` taking the schedule's target (a
+CLOCK_MONOTONIC ns), `apply`; the OnComplete's present fence or latch
+time as `frame_vblank`; `AChoreographer_postVsyncCallback`'s frame time
+and next expected vsyncs as the grid; `frame_crtc(1)`.
+
+### Input back ends as hostisas (proposal, for hidsolve)
+
+Each input back end a table in `src/hostisa/input/<host>.lisp`, its calls
+as commands (poll / issue / wait, cost, fd) and what it delivers, in a
+`:delivers` property of its `defhostisa`:
+
+    :delivers ((keyboard :form :stream :encoding :pc-set1 :by host-kbd-byte :cost (:ops 6))
+               (keyboard :form :events :encoding :usage :by hidb-pump)
+               (pad 0 :form :sample :encoding :abstract :by hidb-pump))
+
+(device, `:form` :stream / :events / :sample, `:encoding`, the call that
+reads it, its per-event cost), and `:thread :forced` where it is (rawinput's
+pump thread, SDL's event thread, the DOS keyboard IRQ). The solver then
+places the sample point(s) (before the vblank wait, before or after the
+guest's poll, once or more a frame) and each back end's way (inline,
+fiber, helper, polls). Not done yet: only `hidb-pump` is declared.
+
+## Resolutes as hostisas: a survey
+
+| Resolute | Lines | Describable | Would become | Stays hand-written |
+|---|---|---|---|---|
+| unix/oss.c | 458 | most: open, ioctls, mmap, GETOPTR polls | `src/hostisa/audio/oss.lisp` | the mmap'd ring's pointer arithmetic |
+| unix/alsa.c, pulse.c, pipewire.c | ~1500 | the call sequences, waits | `audio/<host>.lisp` | callbacks' bodies (pulse, pipewire) |
+| unix/unix.c | ~4300 | the waits, files, sockets' calls | `platform/unix.lisp`, `wait/*` | signals, the wide space's mmap, main |
+| unix/net.c, media.c | ~1200 | net's calls; media is FFmpeg | `net/unix.lisp`; `media/ffmpeg.lisp` | FFmpeg's frame conversions |
+| window/winx11.c, winsdl.c | ~1170 | requests, events, replies | `window/x11_xcb.lisp`, `sdl3.lisp` | event decoding into the state |
+| hid, sdl3/hidsdl.c | ~1050 | pumps, reads | `input/<host>.lisp` | usage maps |
+| vulkan/present.c, vulkan.c | ~7000 | the present, the swapchain, submission order | `src/isa/vk` (wait.lisp, emit) | pipeline caches, records |
+| dx12, metal | ~5900 | as Vulkan's | `src/isa/dx12`, `src/isa/mtl` | COM / Objective-C glue |
+| adreno, mali, amdgpu, hsa | ~1360 | ioctls' sequences | their `src/isa` | none much |
+| dos/*.c | ~4400 | port I/O (VGA, VBE, SB, GUS, OPL, 8042, gameport) | `platform/dos.lisp`, `audio/sb.lisp`... | IRQ handlers, the DPMI entry |
+| win32/*.c | ~4800 | Win32 calls, ASIO | `window/win_raw.lisp`, `audio/asio.lisp` | the pump thread, SEH |
+| screen, pica, voodoo, nogpu | ~1650 | small | `gpu/<host>.lisp` | the picture copies |
+
+Recommended order: the DOS port I/O (VBE, retrace, 8042, gameport: pure
+`in`/`out` sequences), then OSS, then the X11 requests, then the audio
+servers, then Vulkan's present into `src/isa/vk`'s emitter. The proof
+(one piece generated by ctil from its table, behaviour unchanged) is not
+done yet: it needs a ctil form that emits a call sequence from a table's
+commands.
+
 ## Open questions
 
 Decisions for the user:
 
-1. **The guest's frame time as a dynamic input:** measured above (2.3 ms,
-   11 % less latency, one or two late frames more in 600). Recommended:
-   yes, asymmetric.
-2. **Xvfb's latch vs a real CRTC's:** two tables and a γ at run time chosen
-   by whether Present runs on a fake CRTC. Recommended: yes; the real
-   CRTC's latch must be measured on a display (not here: never :0).
-3. **Present instead of CopyArea in x11_xcb** (the window agent): needed
-   for any vblank-aimed scanout on X11. Recommended: yes, CopyArea kept for
-   a server without Present.
-4. **The frame's one deadline wait (`ppoll`/`kevent` on every back end's
-   fds)** as the run loop's only idle point, in place of `pace-wait`'s
-   sleep and the display thread. Recommended: yes, with the run loop's
-   pace becoming "the next frame's start" from the table.
-5. **grv's declarations for host commands**: recommended to move the
-   commands to `defgrv-kind :set <host>` once a second back end's table is
-   written; the prototype keeps its own lists.
+1. **The real CRTC's latch** stays declared (`:latch-real`, unverified):
+   it needs a display that may be driven. Recommended: measure it on a
+   spare display or a VM with a real KMS driver before trusting row 1.
+2. **Who says the CRTC's kind**: the window back end (`frame_crtc`).
+   Recommended: winx11.c (branch x11) calls it from RandR's providers
+   (Xvfb has none) when it adds Present.
+3. **Present in x11_xcb**: needed for a stamp on X11 (sw kits).
+   Recommended: yes (branch x11), then its `:kit-scanout` goes.
+4. **lavapipe's blocking present**: its software WSI copies and blocks
+   inside `vkQueuePresentKHR` (p99 68 ms). Recommended: price a device's
+   present by its build-time facts (vklimits.h's extensions: no
+   present_wait means no vblank anchor) instead of one model.
+5. **io_uring in the kit**: measured in a harness (29 us late against
+   epoll's 77). Recommended: write framewait.h's branch from
+   tests/hostisa/waitlinux.c when a Linux kit can be tested.
+6. **The NES samples its pads at the frame's end** (before the wait):
+   with the table that adds the wait to input latency. Recommended: the
+   machine samples at its frame's start (after the wait), or the input
+   hostisas' sample point is placed there.

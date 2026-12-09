@@ -1,0 +1,30 @@
+ok 4Ch: running: 00000007
+ok peek 0: 000000AA
+ok peek 40000h: 00000055
+ok peek C0000h: 0000005A
+ok DMA: the byte at 1000h, its sign flipped: 00000080
+ok DMA: the byte at 10FFh: 0000007F
+ok DMA: 2x6h's terminal count: 00000080
+ok DMA: the IRQ line: 00000001
+ok 41h: the IRQ pending (bit 6): 00000040
+ok 41h's read cleared it: 00000000
+ok 0Eh: 14 voices: 000000CD
+ok the position after 44 frames (0Ah): 00000020
+ok the position after 44 frames (0Bh): 00005800
+ok the voice's last sample: byte 43 (2Bh, its sign flipped: ABh) as s16: 0000AB00
+ok no IRQ yet: 00000000
+ok the wave IRQ at the end: 00000020
+ok the voice stopped (80h bit 0) with its IRQ (bit 7): 00000081
+ok 8Fh: voice 3's wave: 00000063
+ok 8Fh's read cleared it: 00000000
+ok 8Fh: none: 000000E0
+ok the ramp: no IRQ after 59 frames: 00000000
+ok the ramp's IRQ: 00000040
+ok 8Fh: voice 5's ramp: 000000A5
+ok the ramp at its end: 0000FF00
+ok timer 1: not yet after 9 counts: 00000000
+ok timer 1: its IRQ at the 10th: 00000004
+ok 45h cleared: no IRQ: 00000000
+ok 32 voices: the rate: 00004B5D
+PASS
+[exit 0]

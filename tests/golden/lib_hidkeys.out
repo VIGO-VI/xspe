@@ -1,0 +1,25 @@
+10 blocks of four keys
+cluster dpad: keys 1A 04 16 07
+cluster face: keys 52 50 51 4F
+cluster lstick: keys 17 09 0A 0B
+cluster rstick: keys 0C 0D 0E 0F
+  up     solved 1A, by hand 52
+  left   solved 04, by hand 50
+  down   solved 16, by hand 51
+  right  solved 07, by hand 4F
+  north  solved 52, by hand 19
+  west   solved 50, by hand 1D
+  south  solved 51, by hand 1B
+  east   solved 4F, by hand 06
+  ly-    solved 17, by hand 1A
+  lx-    solved 09, by hand 04
+  ly+    solved 0A, by hand 16
+  lx+    solved 0B, by hand 07
+  l1     solved 15, by hand 14
+  r1     solved 18, by hand 08
+  l2     solved 21, by hand 1E
+  r2     solved 25, by hand 20
+  l3     solved 19, by hand 09
+  r3     solved 11, by hand 0B
+6 of 24 controls on the same key as by hand
+[exit 0]

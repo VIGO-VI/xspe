@@ -114,6 +114,9 @@ endif()
 # transforms proved by SAT (hidprove.lisp), the reference's sample through them
 xspe_eval_test(lib_hid ${XSPE_CORE} ${XSPE_LIB} ${XSPE_HID_PROVE}
     ${CMAKE_CURRENT_LIST_DIR}/hid.lisp)
+# the keyboard as a pad solved from the keys' places (src/lib/hidkeys.lisp), against the sdl3 back end's own table
+xspe_eval_test(lib_hidkeys ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/lib/hidkeys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hidkeys.lisp)
 # the synth host (src/lib/synth.lisp, synchip.lisp) on each chip a build may be for (XSPE_AUDIO_HOST): the
 # build model's switches from a small file before LIB
 foreach(chip opl2 opl3 spkr)

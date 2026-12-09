@@ -9,6 +9,7 @@
   * [Host: Metal (src/isa/mtl)](#host-metal-srcisamtl)
   * [Host: Metal IR (src/isa/air)](#host-metal-ir-srcisaair)
   * [Host: Direct3D 12 (src/isa/dx12)](#host-direct3d-12-srcisadx12)
+  * [Host: window systems (docs/window.md)](#host-window-systems-docswindowmd)
   * [Host: DirectX Bytecode (src/isa/dxbc)](#host-directx-bytecode-srcisadxbc)
   * [GPU: AMD GCN (src/isa/gcn)](#gpu-amd-gcn-srcisagcn)
   * [GPU: Qualcomm Adreno (src/isa/adreno)](#gpu-qualcomm-adreno-srcisaadreno)
@@ -4287,6 +4288,69 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   PRM). The manual covers
   the user level only: not system mode (SSR, the TLB, interrupts) nor
   HVX's vector length.
+
+### Host: window systems (docs/window.md)
+
+- **[XPROTO]** X Window System Protocol, X Version 11 (the core protocol:
+  CreateWindow, MapWindow, ConfigureNotify, FocusIn/FocusOut and their
+  NotifyGrab/NotifyUngrab modes, PropertyNotify, GetInputFocus, CopyArea,
+  GetImage), as libxcb 1.17.0 generates it, `include/xcb/xproto.h`
+  (SHA-256 `6f45223c52dc24621e7b307b26d39e4d7c884dc08900be619361e076fcac40ec`).
+  Requests on one connection are processed in order, which is why a
+  GetInputFocus reply after a CopyArea says the server has done the copy
+  (winx11.c's segments).
+- **[XCB]** libxcb 1.17.0, `include/xcb/xcb.h`
+  (SHA-256 `70218365dcfd8b2e9202b145e9bafbaba042872eae046888680bf58c38cf30e6`)
+  and `include/xcb/xcbext.h`
+  (SHA-256 `b101d53f1bed75e659e7469f0b7a3eb213bf1cf228f821580c7020b8e70be647`),
+  MIT licence: `xcb_poll_for_event` returns a queued event or NULL without
+  reading the socket's blocking path; `xcb_poll_for_reply` takes a reply by
+  sequence without waiting; requests return cookies, sent with no wait.
+  Compared with Xlib 1.8.14 (libX11), whose XNextEvent copies into the
+  caller's XEvent.
+- **[ICCCM]** Inter-Client Communication Conventions Manual, version 2.0,
+  X Consortium Standard: 4.2.8.1, WM_DELETE_WINDOW in WM_PROTOCOLS, the
+  ClientMessage a window manager sends to ask a window to close.
+- **[EWMH]** Extended Window Manager Hints, version 1.5 (freedesktop.org):
+  _NET_SUPPORTING_WM_CHECK (a compliant window manager is running),
+  _NET_WM_STATE with _NET_WM_STATE_FULLSCREEN and _NET_WM_STATE_HIDDEN, the
+  _NET_WM_STATE client message to the root (action 0 remove, 1 add; source
+  1 a normal application), _NET_WM_NAME in UTF8_STRING.
+- **[MIT-SHM]** The MIT Shared Memory extension, version 1.2, as
+  `include/xcb/shm.h` of libxcb 1.17.0 has it (SHA-256
+  `a95ebf5a7d7c84951678b5fe7f48e4b8e9343901190a375a19bd3db69599da7a`):
+  ShmAttach of a System V segment, ShmCreatePixmap (a pixmap whose pixels are
+  the segment's, read by the server in place).
+- **[RENDER]** The X Rendering Extension, version 0.11, `include/xcb/render.h`
+  of libxcb 1.17.0 (SHA-256
+  `e5f76a9183896af58921da80be3dbe6ac33ff549009f41e125fdadf57f418126`):
+  SetPictureTransform (a 3x3 16.16 matrix from the destination's
+  coordinates to the source's), SetPictureFilter "nearest", Composite with
+  PictOpSrc.
+- **[RANDR]** The X Resize, Rotate and Reflect Extension, version 1.6,
+  `include/xcb/randr.h` of libxcb 1.17.0 (SHA-256
+  `910646163feeb1695d6f2e0b5bc49fe9fe9d80f815064c2fb10059a56b6b6bfc`):
+  GetScreenResourcesCurrent's modes (refresh = dot clock / (htotal x
+  vtotal)), RRScreenChangeNotify.
+- **[VK-WSI]** Vulkan 1.4 specification, chapter "Window System Integration
+  (WSI)": VkSurfaceKHR, vkGetPhysicalDeviceSurfaceSupportKHR, the present
+  modes FIFO / MAILBOX / IMMEDIATE; VK_KHR_xcb_surface spec version 6
+  (`vulkan/vulkan_xcb.h` of Vulkan-Headers 1.4.360, SHA-256
+  `3d49f5eb52090e72e1cf7cde545088225ac524a2ff1d1f35737e7d944474c1b7`).
+- **[SDL3]** Simple DirectMedia Layer 3.4.16, zlib licence, as installed:
+  `SDL3/SDL_video.h` (SHA-256
+  `e4a25b506dfb5b0657edc264b7130cfea3bad0abc0265e280e046f9ec4dcaeaf`),
+  `SDL3/SDL_events.h` (SHA-256
+  `f7533694c727782eb41728e406745f5c7cf1daab7edbadbeb0b27ea7bddb844c`),
+  `SDL3/SDL_render.h` (SHA-256
+  `110376ab20590a303ea8430d2311d0a4f9dc18f8b59f0c5e520c4dcd624901bb`):
+  SDL_AddEventWatch (called as an event is queued, on the pumping thread),
+  SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED and the other window events with
+  their SDL_GetTicksNS timestamps, SDL_LockTexture of a streaming texture,
+  the offscreen video driver (SDL_VIDEODRIVER=offscreen).
+- **[XVFB]** Xvfb from xorg-vfbserver 21.1.26 (X.Org server 21.1.26), the
+  tests' X server: `-auth`, `-nolisten tcp`, `-screen 0 WxHxD`; no window
+  manager, so _NET_SUPPORTING_WM_CHECK is absent.
 
 ## Papers (methods)
 

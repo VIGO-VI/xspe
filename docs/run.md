@@ -586,8 +586,19 @@ decrypted already (BLES02219's) needs no key.
 
 ## Window, pad and audio
 
-With SDL 3 and a display (`DISPLAY` or `WAYLAND_DISPLAY`), the frames are
-shown in a window. Closing it ends the run. Its title says what runs, as
+The frames are shown in a window when a display is there. Which window
+system shows them is fixed when the binary is built: `XSPE_WINDOW_HOST`.
+- sdl (SDL 3), x11 (XCB, else Xlib) or win;
+- none: no window, offscreen only;
+- see docs/window.md.
+
+With SDL 3 the display is `DISPLAY`, `WAYLAND_DISPLAY` or a driver named by
+`SDL_VIDEODRIVER`. With x11 it is `DISPLAY`.
+
+Closing the window ends the run. At `--log 1` the run says how long after
+the close it stopped. A build that multiplexes a machine's screens
+(`XSPE_WINDOW_MUX`, on by default for the DS and the 3DS) opens one window
+per screen. Closing either ends the run. Its title says what runs, as
 `ps3-cell-hle (50 FPS) - NPXX00000 - paced, host threads, 954cab1, FreeBSD
 15.0 clang 22.1.8, <the Vulkan device>, gpu ga104, cpu znver4`: the machine,
 its main CPU's model where the machine names one, and the mode; the frames

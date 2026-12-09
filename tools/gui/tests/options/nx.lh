@@ -18,7 +18,7 @@ XSPE_ADRENO_MODEL:STRING
 XSPE_ALLOW_LLVM22:BOOL
 // alpha CPU models: src/isa/alpha/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_ALPHA_MODELS:STRING
-// the audio host: pcm, sb, gus, opl2, opl3, speaker, sdl3, oss, alsa, pulse, pipewire, asio, none
+// the audio host: pcm, android, sb, gus, opl2, opl3, speaker, sdl3, oss, alsa, pulse, pipewire, asio, aaudio, opensles, tinyalsa, none
 XSPE_AUDIO_HOST:STRING
 // device (the device paces the machine) or free (no wait in the build: the tests' kits; the default with XSPE_ENABLE_TESTING)
 XSPE_AUDIO_PACE:STRING
@@ -90,7 +90,7 @@ XSPE_IA64_MODEL:STRING
 XSPE_IA64_OUT_OF_FRAME_READ:STRING
 // IA-64 unaligned accesses: fault (all fault) or hardware (those the model's chip does are done)
 XSPE_IA64_UNALIGNED:STRING
-// the input host (the default: sdl where SDL 3 is, dos on MS-DOS, else none): sdl3, sdl, dos, none
+// the input host (the default: sdl where SDL 3 is, dos on MS-DOS, else none): sdl3, sdl, dos, ainput, evdev, android, none
 XSPE_INPUT_HOST:STRING
 // jvm CPU models: src/isa/jvm/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_JVM_MODELS:STRING
@@ -112,6 +112,10 @@ XSPE_MACHINE:STRING
 XSPE_MALI_MODEL:STRING
 // the media host (the default: ffmpeg where it builds, else none): ffmpeg, none
 XSPE_MEDIA_HOST:STRING
+// the most slice threads an H.264 stream with several slices a picture is decoded with, 1 for none (the default: the build host's physical cores)
+XSPE_MEDIA_SLICE_THREADS:STRING
+// decode pictures into guest memory for every codec, H.264's references included: a guest that writes over its picture buffers corrupts the decode (the default: ON for hle, OFF for mle and lle)
+XSPE_MEDIA_UNSAFE_DECODE:BOOL
 // mips CPU models: src/isa/mips/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_MIPS_MODELS:STRING
 // hle (hooks of a game's functions, commercial games only), mle (a traditional emulator: the system's services answered; homebrew supported) or lle (full system emulation: the hardware running the system's own firmware)
@@ -132,7 +136,7 @@ XSPE_NXDK_DIR:PATH
 XSPE_OPUS_VECTORS:BOOL
 // pdp11 CPU models: src/isa/pdp11/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_PDP11_MODELS:STRING
-// the platform: unix, or dos (MS-DOS, XSPE_HOST=i386; cmake/dosplat.cmake)
+// the platform: unix, dos (MS-DOS, XSPE_HOST=i386; cmake/dosplat.cmake) or android (cmake/android.cmake)
 XSPE_PLATFORM:STRING
 // the folder of Horizon's shared font stand-ins (NotoSans{JP,SC,TC,KR}-Subset.ttf, font_nintendo_extended.cpp); empty: <XSPE_SCARLETNX_DIR>/.cache/cpm
 XSPE_PL_FONT_DIR:PATH
@@ -194,7 +198,7 @@ XSPE_VULKANINFO:FILEPATH
 XSPE_VULKAN_INCLUDE:PATH
 // Path to a library.
 XSPE_VULKAN_LIB:FILEPATH
-// the window host (the default: sdl where SDL 3 is; else win on Windows, x11 where XCB or Xlib is, none): sdl3, x11_xcb, x11_xlib, win_raw, none, sdl, x11, win
+// the window host (the default: sdl where SDL 3 is; else win on Windows, x11 where XCB or Xlib is, android on Android, none): sdl3, x11_xcb, x11_xlib, win_raw, android_sc, android_ndk, android_kms, android_fbdev, none, sdl, x11, win, android
 XSPE_WINDOW_HOST:STRING
 // a window a screen for a machine with several (the default: on for them, the DS and the 3DS)
 XSPE_WINDOW_MUX:BOOL

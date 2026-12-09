@@ -30,15 +30,18 @@
 ;;;; described (a gap): the poll's X and Y (it is once a field), the
 ;;;; transfers' time, WR's copy of the output buffers on a vertical blank.
 ;;;;
-;;;; A standard controller is on each channel whose host pad is connected
-;;;; (host-pad-state, src/lib/hosts.lisp): its type #x0900 00, its origin
-;;;; (the sticks centred), its state as SI_DeviceGCController.cpp packs it
-;;;; (INBUFH: the buttons with PAD_USE_ORIGIN, then the stick's X and Y;
-;;;; INBUFL by the analog mode). The host pad's buttons map so: cross A,
-;;;; square B, circle X, triangle Y, start START, L2 L, R2 R, R1 Z, the
-;;;; d-pad the d-pad; its left stick the stick, its right stick the C
-;;;; stick, each Y up larger (256 - the host's, at most 255: the centre
-;;;; #x80 stays #x80). The mapping is ours, not the console's.
+;;;; A standard controller is on each channel whose HID slot is connected
+;;;; (src/lib/hid.lisp: slot n for channel n), sampled at the poll and at a
+;;;; transfer (HOST-HID-SAMPLE): its type #x0900 00, its origin (the sticks
+;;;; centred), its state as SI_DeviceGCController.cpp packs it (INBUFH: the
+;;;; buttons with PAD_USE_ORIGIN, then the stick's X and Y; INBUFL by the
+;;;; analog mode). Which abstract control serves each of its controls is the
+;;;; build's solve (GC-PAD below, DEFHID-PAD): A the south face button, B the
+;;;; west, X the east, Y the north, START start, L and R the triggers (their
+;;;; pressure the analog bytes), Z the right shoulder, the d-pad the d-pad, the
+;;;; stick the left stick and the C stick the right, each Y up larger (256 -
+;;;; the byte, at most 255: the centre #x80 stays #x80). The mapping is ours,
+;;;; not the console's.
 
 (in-package :sys.gc)
 
@@ -74,43 +77,41 @@
 
 ;;; the controller on channel n
 
-(defun pad-present-p (n)
-  (declare (type u32 n))
-  (logbitp 32 (host-pad-state n)))
+;; the standard controller's controls ([DOLPHIN] GCPadStatus.h's PAD_BUTTON_* and PAD_TRIGGER_* bits) at the
+;; places of the controls of a dual-stick pad that a player's thumbs take for them (the frame of
+;; *HID-CONTROLS*): A the large face button, B below and left of it, X to its right, Y above it
+;; (*unverified*: the distances are the shape of the body, not measured); Z on the right shoulder, L and R the
+;; analog triggers; the main stick the left stick, the C stick the right one
+(defhid-pad gc-pad
+  (left   :button  :place (-40 0)   :bit 0)
+  (right  :button  :place (-20 0)   :bit 1)
+  (down   :button  :place (-30 10)  :bit 2)
+  (up     :button  :place (-30 -10) :bit 3)
+  (z      :button  :place (30 -30)  :bit 4)
+  (r      :trigger :place (30 -40)  :bit 5 :form :u8)
+  (l      :trigger :place (-30 -40) :bit 6 :form :u8)
+  (a      :button  :place (30 2)    :bit 8)
+  (b      :button  :place (20 5)    :bit 9)
+  (x      :button  :place (39 -2)   :bit 10)
+  (y      :button  :place (28 -9)   :bit 11)
+  (start  :button  :place (0 -5)    :bit 12 :role :start)
+  (sx     :axis    :axis :x :place (-15 20) :form :u8)
+  (sy     :axis    :axis :y :place (-15 20) :form :u8-up)
+  (cx     :axis    :axis :x :place (15 20)  :form :u8)
+  (cy     :axis    :axis :y :place (15 20)  :form :u8-up))
 
-(defun pad-buttons (n)
-  "channel N's controller's buttons, PAD_BUTTON_* and PAD_TRIGGER_* bits"
-  (declare (type u32 n))
-  (let ((s (host-pad-state n)) (b 0))
-    (declare (type u64 s) (type u32 b))
-    (when (logbitp 14 s) (setq b (logior b #x0100)))        ; cross: A
-    (when (logbitp 15 s) (setq b (logior b #x0200)))        ; square: B
-    (when (logbitp 13 s) (setq b (logior b #x0400)))        ; circle: X
-    (when (logbitp 12 s) (setq b (logior b #x0800)))        ; triangle: Y
-    (when (logbitp 3 s) (setq b (logior b #x1000)))         ; start
-    (when (logbitp 4 s) (setq b (logior b #x0008)))         ; up
-    (when (logbitp 6 s) (setq b (logior b #x0004)))         ; down
-    (when (logbitp 7 s) (setq b (logior b #x0001)))         ; left
-    (when (logbitp 5 s) (setq b (logior b #x0002)))         ; right
-    (when (logbitp 8 s) (setq b (logior b #x0040)))         ; L2: L
-    (when (logbitp 9 s) (setq b (logior b #x0020)))         ; R2: R
-    (when (logbitp 11 s) (setq b (logior b #x0010)))        ; R1: Z
-    b))
+(defun pad-hi (n s)
+  "INBUFH from channel N's sample S: the buttons with PAD_USE_ORIGIN, the stick's X and Y (up larger)"
+  (declare (type u32 n) (type u64 s))
+  (logior (ash (logior (hid-pad-buttons gc-pad s n) #x80) 16) (ash (hid-pad-axis gc-pad sx n s) 8)
+          (hid-pad-axis gc-pad sy n s)))
 
-(defun pad-hi (n)
-  "INBUFH: the buttons with PAD_USE_ORIGIN, the stick's X and Y (up larger)"
-  (declare (type u32 n))
-  (let ((ax (host-pad-axes n)))
-    (declare (type u32 ax))
-    (logior (ash (logior (pad-buttons n) #x80) 16) (ash (logand (ash ax -8) #xFF) 8)
-            (min 255 (- 256 (logand ax #xFF))))))
-
-(defun pad-lo (n mode)
-  "INBUFL in analog MODE: the C stick, the triggers (L2 and R2 fully pressed or not), A and B's analog 0"
-  (declare (type u32 n mode))
-  (let* ((ax (host-pad-axes n)) (cx (logand (ash ax -24) #xFF)) (cy (min 255 (- 256 (logand (ash ax -16) #xFF))))
-         (s (host-pad-state n)) (tl (if (logbitp 8 s) 255 0)) (tr (if (logbitp 9 s) 255 0)))
-    (declare (type u32 ax cx cy tl tr) (type u64 s))
+(defun pad-lo (n s mode)
+  "INBUFL in analog MODE from channel N's sample S: the C stick, the triggers, A and B's analog 0"
+  (declare (type u32 n mode) (type u64 s))
+  (let ((cx (hid-pad-axis gc-pad cx n s)) (cy (hid-pad-axis gc-pad cy n s))
+        (tl (hid-pad-axis gc-pad l n s)) (tr (hid-pad-axis gc-pad r n s)))
+    (declare (type u32 cx cy tl tr))
     (case mode
       (1 (logior (ash tr 8) (ash tl 16) (ash (ash cy -4) 24) (ash (ash cx -4) 28)))
       (2 (logior (ash (ash tr -4) 16) (ash (ash tl -4) 20) (ash (ash cy -4) 24) (ash (ash cx -4) 28)))
@@ -122,7 +123,9 @@
   "the command in the buffer's first LEN bytes to channel N's device, its answer at the buffer's start
    -> the answer's length, or 0 for none and -1 when no device answers"
   (declare (type u32 n len) (ignore len))
-  (if (not (pad-present-p n))
+  (let ((s (host-hid-sample n)))
+   (declare (type u64 s))
+   (if (not (logbitp 32 s))
       -1
       (let ((cmd (aref *si-buffer* 0)))
         (cond ((or (= cmd #x00) (= cmd #xFF))
@@ -130,7 +133,7 @@
                (setf (aref *si-buffer* 0) #x09 (aref *si-buffer* 1) 0 (aref *si-buffer* 2) 0)
                3)
               ((= cmd #x40)
-               (let ((hi (pad-hi n)) (lo (pad-lo n (logand (aref *si-buffer* 1) 7))))
+               (let ((hi (pad-hi n s)) (lo (pad-lo n s (logand (aref *si-buffer* 1) 7))))
                  (declare (type u32 hi lo))
                  (dotimes (i 4)
                    (setf (aref *si-buffer* i) (ldb (byte 8 (- 24 (* 8 i))) hi)
@@ -146,7 +149,7 @@
               (t (when (= (logand *si-said* 1) 0)
                    (setq *si-said* (logior *si-said* 1))
                    (say 1 "si: the controller's command " (hex cmd 2) " is not described: no answer"))
-                 -1)))))
+                 -1))))))
 
 (defun si-transfer ()
   (let* ((ch (logand (ash *si-csr* -1) 3))
@@ -165,12 +168,15 @@
   "the poll at a field's end: each enabled channel's controller read"
   (dotimes (n 4)
     (when (logbitp (- 7 n) *si-poll*)
-      (if (pad-present-p n)
-          (setf (aref *si-chan* (+ 1 (* 3 n))) (pad-hi n)
-                (aref *si-chan* (+ 2 (* 3 n))) (pad-lo n (logand (ash (aref *si-chan* (* 3 n)) -8) 7))
-                *si-sr* (logior *si-sr* (si-sr-bit n 5)))
-          (setf (aref *si-chan* (+ 1 (* 3 n))) (logior (aref *si-chan* (+ 1 (* 3 n))) #xC0000000)
-                *si-sr* (logior *si-sr* (si-sr-bit n 3))))))
+      ;; the latest the console reads the controller: its slot sampled here
+      (let ((s (host-hid-sample n)))
+        (declare (type u64 s))
+        (if (logbitp 32 s)
+            (setf (aref *si-chan* (+ 1 (* 3 n))) (pad-hi n s)
+                  (aref *si-chan* (+ 2 (* 3 n))) (pad-lo n s (logand (ash (aref *si-chan* (* 3 n)) -8) 7))
+                  *si-sr* (logior *si-sr* (si-sr-bit n 5)))
+            (setf (aref *si-chan* (+ 1 (* 3 n))) (logior (aref *si-chan* (+ 1 (* 3 n))) #xC0000000)
+                  *si-sr* (logior *si-sr* (si-sr-bit n 3)))))))
   (si-update-interrupts)
   nil)
 

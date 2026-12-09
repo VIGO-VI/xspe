@@ -4,13 +4,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * ffmpeg (CTIL_MEDIA_FFMPEG): ../media/medffm.c, FFmpeg's libavcodec and libswscale. none: media.c's own,
- * every open answering HOST-MEDIA-UNBUILT, nothing of FFmpeg compiled or linked (the lowered tests too).
+ * i915 (CTIL_MEDIA_I915): ../media/medmfx.c, H.264 on the GPU's video engine (gen/mfxcmd.h, gen/mfmt.h), no
+ * library. none: media.c's own, every open answering HOST-MEDIA-UNBUILT, nothing of FFmpeg compiled or linked (the lowered tests too).
  */
 #include "unix.h"
 
 #include "../media/media.h"
 
+#if defined(CTIL_MEDIA_FFMPEG) && defined(CTIL_MEDIA_I915)
+#error one media back end a build (XSPE_MEDIA_HOST)
+#endif
 #ifdef CTIL_MEDIA_FFMPEG
 #include "../media/medffm.c"
+#endif
+#ifdef CTIL_MEDIA_I915
+#include "../media/medmfx.c"
 #endif
 #include "../media/media.c"

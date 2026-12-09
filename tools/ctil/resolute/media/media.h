@@ -4,7 +4,7 @@
  *
  * Not a resolute of its own name: unix/media.c, which every platform build and test compiles, includes media.c
  * and, in a build whose media host (XSPE_MEDIA_HOST, cmake/switch.cmake) is not none, the back end's one file
- * before it (CTIL_MEDIA_FFMPEG: medffm.c), so that media.c calls the back end with no indirection. The none back
+ * before it (CTIL_MEDIA_FFMPEG: medffm.c; CTIL_MEDIA_I915: medmfx.c), so that media.c calls the back end with no indirection. The none back
  * end is media.c's own: every open answers HOST-MEDIA-UNBUILT, and nothing of a codec library is compiled.
  *
  * The state is a structure of arrays, by handle (a stream: one decoder and what it gave last). The back end
@@ -92,6 +92,8 @@ enum {
 	CTIL_MEDIA_COPY_PLANES,    /* a picture's planes copied as they are into the guest's target (host_media_target):
 	                            * the decoder could not decode into it */
 	CTIL_MEDIA_COPY_DIRECT,    /* a picture decoded straight into the guest's target: not a copy (0 bytes) */
+	CTIL_MEDIA_COPY_DETILE,    /* a picture out of the video engine's tiled surface into linear planes (the i915
+	                            * back end, medmfx.c) */
 	CTIL_MEDIA_PATHS
 };
 

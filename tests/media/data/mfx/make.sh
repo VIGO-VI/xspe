@@ -12,7 +12,11 @@
 #   b_tempo   I, P and B, CAVLC, temporal direct, 2 B-frames, 176x144
 #   odd_98    98x70 (cropped from 112x80), I, P and B, CABAC
 #   odd_250   250x142 (cropped from 256x144), I, P and B, CAVLC
-#   cqm       x264's JVT scaling matrices (the SPS's lists, 4x4 and 8x8), I, P and B, CABAC, 176x144
+#   cqm       x264's JVT scaling matrices: the PPS's flag, no list (Table 7-2's rule A: the defaults), 4x4 and
+#             8x8, I, P and B, CABAC, 176x144
+#   cqm_own   lists of our own, each row and column apart (the engine's raster order against the stream's
+#             zig-zag), I, P and B, CABAC, 176x144
+#   slices    4 slices a picture, I, P and B, CABAC, weighted P, 320x240
 #   hd720     1280x720, I, P and B, CABAC, 10 pictures (the timing's)
 set -e
 x() {
@@ -32,4 +36,8 @@ x b_tempo 176x144 16 testsrc2 -profile:v main -x264-params keyint=16:cabac=0:bfr
 x odd_98 98x70 12 testsrc2 -profile:v high -x264-params keyint=12:cabac=1:bframes=2
 x odd_250 250x142 12 testsrc -profile:v main -x264-params keyint=12:cabac=0:bframes=2
 x cqm 176x144 12 testsrc2 -profile:v high -x264-params keyint=12:cabac=1:bframes=2:8x8dct=1:cqm=jvt
+# a list of 16 or 64 (N) rising across faster than down, from BASE
+cq() { awk -v n=$1 -v b=$2 'BEGIN { w = n == 16 ? 4 : 8; for (i = 0; i < n; i++) printf "%s%d", i ? "," : "", b + (i % w) * 3 + int(i / w) }'; }
+x cqm_own 176x144 12 testsrc2 -profile:v high -x264-params "keyint=12:cabac=1:bframes=2:8x8dct=1:cqm4i=$(cq 16 6):cqm4p=$(cq 16 9):cqm8i=$(cq 64 7):cqm8p=$(cq 64 10)"
+x slices 320x240 16 testsrc2 -profile:v high -x264-params keyint=16:cabac=1:bframes=2:slices=4:weightp=1:ref=2
 x hd720 1280x720 10 testsrc2 -profile:v high -x264-params keyint=10:cabac=1:bframes=2

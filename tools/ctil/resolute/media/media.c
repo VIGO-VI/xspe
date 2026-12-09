@@ -2,7 +2,7 @@
  * the state, the none back end.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Included by unix/media.c after the build's back end (XSPE_MEDIA_HOST: CTIL_MEDIA_FFMPEG medffm.c), whose
+ * Included by unix/media.c after the build's back end (XSPE_MEDIA_HOST: CTIL_MEDIA_FFMPEG medffm.c, CTIL_MEDIA_I915 medmfx.c), whose
  * mediab_ functions it calls directly; without one, the none back end below: every open answers
  * HOST-MEDIA-UNBUILT. The interface's platform part (guest memory: mem_span, mem_copy_from, mem_copy_to) is the
  * platform header's, included before.
@@ -35,7 +35,7 @@ static void media_clear_output(uint32_t h)
 	}
 }
 
-#ifndef CTIL_MEDIA_FFMPEG
+#if !defined(CTIL_MEDIA_FFMPEG) && !defined(CTIL_MEDIA_I915)
 /* ---- the none back end: no decoder is built (XSPE_MEDIA_HOST=none) */
 int32_t CTIL_N(mediab_open)(uint32_t h, uint32_t codec, const uint8_t *extra, uint32_t n, uint32_t align)
 {

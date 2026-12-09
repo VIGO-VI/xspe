@@ -150,3 +150,23 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rdna_igpurun.c
     DEPENDS ctil ${XSPE_RDNA_GFX1036} ${rdna_t}/deckrun.lisp
     COMMENT "the direct amdgpu DRM hardware test C for gfx1036")
 add_custom_target(rdna_igpurun DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/rdna_igpurun.c)
+# the amdgpu presenter's fill (src/present/amframe.lisp, XSPE_GPU=amdgpu) against the reference kernel: the node
+# of the model's family, the fill kernel's words, a job's indirect buffer, the jobs of whole rows, the copy back
+set(rdna_present ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp
+    ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp)
+xspe_eval_test(rdna_fill ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${rdna_present} ${rdna_t}/fill.lisp)
+# the same fill on the device, in growing steps (not a ctest): build the target rdna_filldev, run
+# build/tests/rdna_filldev (src/isa/rdna/README.md, "The raw AMD host")
+set(rdna_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rdna_filldev.c
+    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/rdna_filldev.c --prefix ${XSPE_PREFIX} -R unix,amdgpu,screen
+        ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${rdna_present} ${rdna_t}/filldev.lisp
+    DEPENDS ctil ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${rdna_present} ${rdna_t}/filldev.lisp
+    COMMENT "the amdgpu fill run's C")
+add_executable(rdna_filldev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/rdna_filldev.c ${rdna_rt}/unix/unix.c
+    ${rdna_rt}/unix/media.c ${rdna_rt}/unix/oss.c ${rdna_rt}/amdgpu/amdgpu.c ${rdna_rt}/screen/screen.c)
+target_include_directories(rdna_filldev PRIVATE ${rdna_rt}/common ${rdna_rt}/unix ${rdna_rt}/amdgpu ${rdna_rt}/screen)
+# screen.c reads the clock (clock_gettime): POSIX.1-2008 asked for, as -std=c99 gives none
+target_compile_definitions(rdna_filldev PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_SDL3_NO_VULKAN _POSIX_C_SOURCE=200809L)
+target_compile_options(rdna_filldev PRIVATE -w)
+target_link_libraries(rdna_filldev PRIVATE m pthread)

@@ -18,7 +18,11 @@ list(TRANSFORM xspe_rdna_models REPLACE "\\.lisp$" "")
 # As the ROCm host's ISA (XSPE_GPU=vk-rocm, rocm) of a machine that has no RDNA guest, the model is the host
 # GPU's: gfx1030 (RDNA 2). One model a build: a machine whose guest is RDNA (the PS5) cannot take the ROCm
 # host yet (src/files.cmake refuses it, naming both).
-if("rdna" IN_LIST XSPE_GPU_ISAS AND NOT "rdna" IN_LIST XSPE_GUESTS)
+# The raw AMD host (XSPE_GPU=amdgpu): gfx1036, Raphael and Granite Ridge's integrated GPU, which on a desktop
+# usually drives no screen (model/gfx1036.lisp; the render node is chosen by the model's family, kmd.lisp)
+if(XSPE_GPU STREQUAL "amdgpu")
+    set(xspe_rdna_default gfx1036)
+elseif("rdna" IN_LIST XSPE_GPU_ISAS AND NOT "rdna" IN_LIST XSPE_GUESTS)
     set(xspe_rdna_default gfx1030)
 else()
     set(xspe_rdna_default gfx1013)
@@ -76,7 +80,8 @@ list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost.lisp ${CMAKE_CURRENT_LIST_D
 # (sgpu.lisp, the Xclipse's kernel: amdgpu's interface)
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/rop.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp ${CMAKE_CURRENT_LIST_DIR}/sgpu.lisp ${CMAKE_CURRENT_LIST_DIR}/pm4.lisp)
-# where RDNA is the GPU host's: the HSA runtime's calls a kit dispatches with (host.lisp; resolute hsa)
-if("rdna" IN_LIST XSPE_GPU_ISAS)
+# where RDNA is the ROCm host's: the HSA runtime's calls a kit dispatches with (host.lisp; resolute hsa). The raw
+# host (XSPE_GPU=amdgpu) has kmd.lisp's steps and the amdgpu resolute instead
+if(XSPE_GPU STREQUAL "vk-rocm" OR XSPE_GPU STREQUAL "rocm")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/host.lisp)
 endif()

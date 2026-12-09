@@ -317,6 +317,27 @@ model's family refused); `rdna_deckrun` and `rdna_igpurun` (targets, not
 ctests: `deckrun.lisp` for gfx1033 and gfx1036, a PM4 write and a wave32
 kernel of 64 lanes checked bit by bit on the device).
 
+## The raw AMD host (`XSPE_GPU=amdgpu`)
+
+A GPU host of its own, beside i915's: the kit drives an AMD GPU through
+the steps above, with no Mesa, libdrm, ROCm or Vulkan in the binary
+(`cmake -S . -B build-amd -G Ninja -DXSPE_GPU=amdgpu`, Linux only). The
+model is gfx1036 by default (`XSPE_RDNA_MODEL`); the kit is built with
+the resolutes `unix,amdgpu,screen`, and the presenter is
+`src/present/amframe.lisp` (src/present/README.md, "On an AMD GPU"). A
+machine whose guest is RDNA (the PS5) is refused with it, as with the
+ROCm host: a build holds one RDNA model.
+
+Tests: `rdna_fill` (the presenter's fill on the reference kernel: the
+node, the kernel's words read back by the decoder, a job's indirect
+buffer, the jobs of whole rows, the copy back, the refusals);
+`rdna_filldev` (target, not a ctest: the fill on the device, every pixel
+read back):
+
+```sh
+cmake --build build --target rdna_filldev && build/tests/rdna_filldev
+```
+
 ## Samsung Xclipse
 
 Samsung's Xclipse GPUs (Exynos 2200 and later) are AMD RDNA in an

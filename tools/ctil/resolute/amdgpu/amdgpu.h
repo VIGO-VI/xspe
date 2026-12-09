@@ -37,6 +37,8 @@ void CTIL_N(host_amdgpu_map_write32)(uint32_t map, uint64_t off, uint32_t v);
 void CTIL_N(host_amdgpu_map_write64)(uint32_t map, uint64_t off, uint64_t v);
 uint32_t CTIL_N(host_amdgpu_map_read32)(uint32_t map, uint64_t off);
 uint64_t CTIL_N(host_amdgpu_map_read64)(uint32_t map, uint64_t off);
+/* N bytes of the map at OFF copied to guest memory at EA (a trap outside the map or past guest memory's top) */
+void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n);
 /* the last failure's errno, and an errno's text printed (strerror) */
 int32_t CTIL_N(host_amdgpu_errno)(void);
 void CTIL_N(host_amdgpu_say_errno)(int32_t e);

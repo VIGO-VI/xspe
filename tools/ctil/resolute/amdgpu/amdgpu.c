@@ -195,6 +195,22 @@ uint64_t CTIL_N(host_amdgpu_map_read64)(uint32_t map, uint64_t off)
     return *(volatile uint64_t *)map_at(map, off, 8);
 }
 
+void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n)
+{
+    if (n == 0)
+        return;
+    if (map < 1 || map > AMDGPU_MAPS || !maps[map - 1].p || off > maps[map - 1].size ||
+        maps[map - 1].size - off < n) {
+        CTIL_N(trap)("a map access outside its mapping", "amdgpu");
+        return;
+    }
+    if ((uint64_t)ea + n - 1 > (uint64_t)CTIL_MEM_TOP) {
+        CTIL_N(trap)("a copy to guest memory past its top", "amdgpu");
+        return;
+    }
+    memcpy(CTIL_MEM_PTR(ea), (unsigned char *)maps[map - 1].p + off, n);
+}
+
 uint64_t CTIL_N(host_amdgpu_now_ns)(void)
 {
     struct timespec ts;
@@ -258,6 +274,14 @@ uint64_t CTIL_N(host_amdgpu_map_read64)(uint32_t map, uint64_t off)
     (void)off;
     CTIL_N(trap)("no mapping here", "amdgpu");
     return 0;
+}
+void CTIL_N(host_amdgpu_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint32_t n)
+{
+    (void)map;
+    (void)off;
+    (void)ea;
+    (void)n;
+    CTIL_N(trap)("no mapping here", "amdgpu");
 }
 uint64_t CTIL_N(host_amdgpu_now_ns)(void) { return 0; }
 #endif

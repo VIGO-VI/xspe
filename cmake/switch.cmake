@@ -639,6 +639,13 @@ else()
 endif()
 xspe_switch(gpu-rocm-rop VAR XSPE_GPU_ROCM_ROP
     DOC "ROPs are emulated in compute on ROCm (XSPE_GPU=rocm, no Vulkan in the build)")
+if(XSPE_GPU STREQUAL "amdgpu")
+    set(XSPE_GPU_AMDGPU ON)
+else()
+    set(XSPE_GPU_AMDGPU OFF)
+endif()
+xspe_switch(gpu-amdgpu VAR XSPE_GPU_AMDGPU
+    DOC "the GPU host is an AMD GPU through Linux's amdgpu driver, no Mesa, libdrm or ROCm (XSPE_GPU=amdgpu): src/isa/rdna/kmd.lisp, tools/ctil/resolute/amdgpu")
 if(XSPE_GPU STREQUAL "d3dkmt_nv")
     set(XSPE_GPU_D3DKMT_NV ON)
 else()

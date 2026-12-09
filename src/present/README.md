@@ -334,6 +334,23 @@ no Vulkan; its pictures go to the screen resolute (a window, or offscreen for `-
   after the first, depth bias, the RSX's signed blend operations, MSAA; not in the abstract state,
   so drawn without: smooth points, lines and polygons, polygon stipple, point sprites.
 
+## On an AMD GPU (`-DXSPE_GPU=amdgpu`: `ampkg.lisp`, `amframe.lisp`)
+
+The raw AMD host: the GPU's render node through Linux's amdgpu driver (`src/isa/rdna/kmd.lisp`, the
+amdgpu resolute's system calls), with no Mesa, libdrm, ROCm or Vulkan. It has what the i915's
+presenter has: a machine's pair gives it fills of guest memory (a wave32 kernel of ours on the compute
+ring, its words written at build time by ISA.RDNA's encoder; the pixels copied back to guest memory,
+the bytes counted), and a flip's display buffer goes to the screen resolute as a picture (a window,
+or offscreen with `--headless`, `--shot` and `KIT_PRESENT_DUMP`). The PS3's pair is
+`src/sys/ps3/presentam.lisp`: a clear of colour target 0 on the GPU, flips shown, draws counted.
+
+It does not touch the desktop. The node is the build model's (gfx1036 by default: Raphael's and
+Granite Ridge's integrated GPU, which on a desktop usually drives no screen); a GPU of another family,
+such as the discrete GPU a Wayland compositor draws with, is closed as soon as its family is read.
+Nothing is shown through the GPU: no mode setting, no scanout buffer, no dma-buf to the compositor;
+with `--headless` the screen resolute opens no window and no connection to the display server. The
+context has the priority LOW, and every wait has a timeout of one second.
+
 ## Tests (`tests/present`)
 
 | Test | What |

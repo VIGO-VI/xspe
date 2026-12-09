@@ -18,6 +18,7 @@
 ;;;;   (host-amdgpu-arg-is off text) (host-amdgpu-say-arg off n)
 ;;;;   (host-amdgpu-map fd offset size) (host-amdgpu-unmap map)
 ;;;;   (host-amdgpu-map-write32/64 map off v) (host-amdgpu-map-read32/64 map off)
+;;;;   (host-amdgpu-map-to-guest map off ea n)   N bytes of the map at OFF to guest memory at EA
 ;;;;   (host-amdgpu-errno) (host-amdgpu-say-errno e) (host-amdgpu-now-ns)
 ;;;;
 ;;;; Sources: Linux kernel UAPI include/uapi/drm/drm.h and
@@ -380,6 +381,10 @@
 (defhost host-amdgpu-map-read64 ((map u32) (off u64)) u64
   (let ((m (cdr (assoc map *amdgpu-ref-maps*))) (v 0))
     (dotimes (i 8 v) (setq v (logior v (ash (aref m (+ off i)) (* 8 i)))))))
+(defhost host-amdgpu-map-to-guest ((map u32) (off u64) (ea u32) (n u32)) nil
+  (let ((m (cdr (assoc map *amdgpu-ref-maps*))))
+    (dotimes (i n) (mem-write 8 (wrap 32 (+ ea i)) (aref m (+ off i)))))
+  nil)
 (defhost host-amdgpu-errno () s32 *amdgpu-ref-errno*)
 (defhost host-amdgpu-say-errno ((e s32)) nil
   (host-write-string (if (= e 2) "No such file or directory" "an error")) nil)

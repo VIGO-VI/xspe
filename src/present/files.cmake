@@ -73,6 +73,12 @@ set(XSPE_PRESENT_I9
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i9frame.lisp)
+# on an AMD GPU (XSPE_GPU=amdgpu): the GPU's fills of guest memory by a wave32 kernel on the compute ring, through
+# Linux's amdgpu driver (amframe.lisp), pictures to the platform's screen (vdhosts.lisp's)
+set(XSPE_PRESENT_AM
+    ${CMAKE_CURRENT_LIST_DIR}/ampkg.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/amframe.lisp)
 # on the CPU (XSPE_GPU=sw): the software rasterizer over the abstract state (swraster.lisp), the machine's
 # programs on core's shading machine (swshade.lisp), block-compressed texels by core's decoders (bc.lisp), pictures
 # to the platform's screen (vdhosts.lisp's)
@@ -103,6 +109,8 @@ if(XSPE_GPU STREQUAL "voodoo")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_VD})
 elseif(XSPE_GPU STREQUAL "i915")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_I9})
+elseif(XSPE_GPU STREQUAL "amdgpu")
+    list(APPEND XSPE_LISP ${XSPE_PRESENT_AM})
 elseif(XSPE_GPU STREQUAL "sw")
     list(APPEND XSPE_LISP ${XSPE_PRESENT_SW})
 elseif(XSPE_GPU STREQUAL "sgx")

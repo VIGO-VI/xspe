@@ -9,6 +9,7 @@
 * [The output: the host's ring](#the-output-the-hosts-ring)
 * [Hosts](#hosts)
   * [Copies and latency](#copies-and-latency)
+  * [ASIO](#asio)
   * [The Sound Blaster 16](#the-sound-blaster-16)
   * [The Gravis UltraSound](#the-gravis-ultrasound)
   * [A real OPL](#a-real-opl)
@@ -151,11 +152,25 @@ s16le, said once. `lib_audout` checks every sample of each format.
 
 | Host function | What |
 |---|---|
-| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for (255: none, so the machine's own: `aout-rule`; `KIT_AUDIO_RESAMPLE` unset), 5 the ring's sample format (a code of `aud-format`), 6 1 when the host paces the machine |
+| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for (255: none, so the machine's own: `aout-rule`; `KIT_AUDIO_RESAMPLE` unset), 5 the ring's sample format (a code of `aud-format`), 6 1 when the host paces the machine, 7 1 when the host keeps the ring itself (below) |
 | `host-audio-open ea rate` | the mixer offers a ring at guest EA and says its own rate (0: none) -> the guest address of the ring it must write: EA, or the host's own buffer mapped into the guest's space; 0: no output (the audio off) |
 | `host-audio-commit ea frames end` | a period is written: from now it is the host's -> the frames the host has given back (played or dropped), in all |
 | `host-audio-played` | -> the same, asked again |
 | `host-audio-wait frames` | a host that paces: return when it has given back FRAMES frames in all -> the frames given back |
+| `host-audio-store i l r` | a host that keeps the ring: the stereo s16 frame L R into the ring's frame I, in the device's format and layout; inline in the resolute's header |
+
+A host whose device's buffers cannot be in guest memory (ASIO: the driver
+allocates them, a buffer a channel, and nothing maps them elsewhere) keeps
+the ring itself: `host-audio-info 7` is 1, the mixer allocates no ring,
+`host-audio-open` is offered EA 0 (and answers 1 for output), and each
+frame goes to `host-audio-store` by its place in the ring, which writes it
+in the device's sample format and layout (non-interleaved, planar)
+straight into the device's buffer: inline, so the mixer's write is a store,
+not a call, and nothing is copied. `host-audio-commit`'s EA is then the
+period's first frame in the ring; formats 5 and channels 3 are the host's
+own business. `lib_audout` runs the reference host that way (the frames
+those of the s16le ring, at once and paced), `lower_audstore` the lowered
+C with a test header's store.
 
 Ownership: the period being filled is the mixer's; a committed one is the
 host's until the frames it gave back pass it. The mixer starts a period
@@ -197,6 +212,7 @@ table says the platforms each value builds on.
 | `alsa` | Linux, FreeBSD, DragonFly | an ALSA PCM (`alsa.c`), mmap'd; a hw PCM's buffer the ring |
 | `pulse` | Linux, the BSDs | a PulseAudio stream (`pulse.c`), the asynchronous API |
 | `pipewire` | Linux, FreeBSD, DragonFly | a PipeWire stream (`pipewire.c`), its real-time process callback |
+| `asio` | Windows | an ASIO driver (the win32 resolute's `asio.c`), its double buffers the ring, kept by the host ([ASIO](#asio)) |
 | `sb`, `gus` | DOS | that card alone ([Synth hosts](#synth-hosts)) |
 | `opl2`, `opl3`, `speaker` | DOS | a sound chip playing the audio state as partials on its voices ([Synth hosts](#synth-hosts)) |
 | `none` | all | no device: `KIT_AUDIO_OUT`'s file alone |
@@ -204,7 +220,8 @@ table says the platforms each value builds on.
 Only the chosen host's file is compiled into the kit (`CTIL_AUDIO_<HOST>`),
 and the unix resolute calls its functions by name with no indirection
 (`tools/ctil/resolute/unix/pcmhost.h`: `PCM(open)` is `alsa_open` in an
-ALSA build); SDL 3's device code is left out of a build whose host is
+ALSA build; the win32 resolute's ASIO host is compiled in the same way,
+under its CTIL_AUDIO_ASIO); SDL 3's device code is left out of a build whose host is
 another (its window stays; its converter, which `KIT_AUDIO_MIX=os` with
 `KIT_AUDIO_OUT` uses, too). A host the platform or the build lacks (its
 library, its header) is refused when the build is configured, never
@@ -212,7 +229,7 @@ swapped for another. At run time `KIT_AUDIO=none` turns the sound off,
 `KIT_AUDIO_OUT` writes a file instead of playing, and `KIT_AUDIO` naming the
 build's host plays and writes the file both (a check); `KIT_AUDIO_DEV`
 names the host's device. The switches `audio-sdl3`, `audio-oss`,
-`audio-alsa`, `audio-pulse`, `audio-pipewire` and `audio-none` tell the
+`audio-alsa`, `audio-pulse`, `audio-pipewire`, `audio-asio` and `audio-none` tell the
 builds apart in `gen/build.lisp`.
 
 Every device host (OSS, ALSA, PulseAudio, PipeWire) paces the machine
@@ -361,7 +378,11 @@ same answers to the same calls, so the resolute's audio code is one.
   frames of s16 stereo: 21 ms) and the library's buffer order to follow the
   ring's. The one copy is into the memory the server reads, so it is the
   only pass between the mixer and the server, as SDL's own pass is.
-* win32 writes the ring to `KIT_AUDIO_OUT` (no device); dos with no
+* **ASIO** (Windows, `XSPE_AUDIO_HOST=asio`, the win32 resolute's
+  `asio.c`): the ring is the driver's double buffers, which the host keeps
+  (`host-audio-info` 7), and the machine is paced by the driver's buffer
+  switches. [ASIO](#asio), below.
+* win32 without ASIO writes the ring to `KIT_AUDIO_OUT` (no device); dos with no
   Sound Blaster (no BLASTER variable) has no output (`host-audio-open`
   answers 0).
 
@@ -383,6 +404,7 @@ the hardware's.
 | reference, ALSA, a plugin PCM | 1: the period into alsa-lib's buffer (`snd_pcm_mmap_begin`), then the plugin's own pass | the ring (2 periods) plus `snd_pcm_delay`. Measured through the OSS bridge on pcm2 (`audio_alsa_play_*`, silence, a second): 256 x 4 frames: 6.1 ms in the ring + 21.3 ms delay = 27.4 ms; 128 x 4: 2.1 + 21.3 = 23.5 ms (the bridge keeps 1024 frames in the OSS buffer at the least) |
 | reference, PulseAudio | 1: the period into the server's pool (`pa_stream_begin_write`) | the ring (2 periods) plus `pa_stream_get_latency` (the stream's buffer and the sink's). Measured on a null sink of a user server (`audio_pulse_play_*`): 256 x 4: 8.7 + 15.7 = 24.4 ms (the server granted a target of 768 frames for 1024); 128 x 4: 5.3 + 9.3 = 14.6 ms |
 | reference, PipeWire | 1: the ring's frames into the stream's buffer in the process callback | the ring plus the graph's (`pw_stream_get_time_n`'s delay: 0 on a null sink, which has no device; the graph's own quantum after it). Measured on a null sink (`audio_pipewire_play_*`): 256 x 4: 20.9 ms in the ring; 128 x 4: 10.5 ms; 64 x 4 (by hand): 5.3 ms, with underruns on a loaded machine (the waiting thread's sleeps run late) |
+| ASIO (win32) | 0: the mixer writes the driver's buffers, in the driver's format, one a channel (`host-audio-store`, inline) | two buffers: the period being filled and the one sounding (the driver's `getLatencies` output latency, said at the open: one buffer when it writes to its DMA buffer directly; the stub driver of the tests, 1024 frames: 21.3 ms at 48 kHz) |
 | win32, `KIT_AUDIO_OUT` | 1 (through `host_mem_read8`: the resolute has no pointer into guest memory) | none |
 | Sound Blaster (DOS) | 0: the mixer writes the DMA buffer (X_DMAMAP), in the card's format | the ring: 4096 frames (93 ms at 44100 Hz) |
 | GUS (DOS) | 0 by the CPU: the mixer writes the DMA buffer; the GF1's DMA copies each period to DRAM | the ring: 4096 frames (93 ms at 44100 Hz) |
@@ -401,6 +423,110 @@ latency and takes nothing for up to 2 s before it lowers it for the new
 stream: why a server has ten seconds before it is called stopped); SDL 3
 0.54 s, unpaced, periods dropped. ALSA's hw path (the device's buffer
 mapped over the ring) is Linux's: compiled here, never run.
+
+### ASIO
+
+`tools/ctil/resolute/win32/asio.c`, `asio.h` and `asioput.h`: ASIO 2
+([ASIO-SDK]) hosted in plain C, with no C++ and none of the SDK's host
+classes. Built with `XSPE_AUDIO_HOST=asio` (Windows only; its row of
+`cmake/switch.cmake`'s table, CTIL_AUDIO_ASIO), and then the only audio host compiled in; which driver
+is a run-time setting within it (`KIT_ASIO_DRIVER`).
+
+* The licence. Steinberg's SDK has been dual-licensed since 2.3.4
+  (2025-10-15): its proprietary licence, or the GPL version 3 ([ASIO-SDK]'s
+  `LICENSE.txt`, [ASIO-PR]). xspe is GPL-3.0-or-later, so the SDK's facts may
+  be used under the GPLv3. They are written here as our own declarations,
+  with the SDK cited, and no SDK file is copied into the tree: the SDK's
+  files are GPL-3.0 only, and one of them in the tree would make every
+  build with it GPL-3.0 only, where the tree is GPL-3.0-or-later; and the
+  host needs only facts (a vtable's order, structures, codes), which a few
+  lines of our own C hold. The ASIO name is used only to name the
+  interface; no logo.
+* The drivers are the keys of `HKEY_LOCAL_MACHINE\SOFTWARE\ASIO`, each
+  with its `CLSID` (a 32-bit build on 64-bit Windows reads the 32-bit view,
+  where 32-bit drivers register). After `CoInitialize`, the one chosen is
+  made by `CoCreateInstance` with its CLSID as both the class and the
+  interface (a driver answers its own CLSID as IASIO's IID), and called
+  through a struct of function pointers in IASIO's vtable order: IUnknown's
+  three, then `init` to `outputReady` (`asio.h`).
+* Calling conventions. On x86-64 Windows there is one. On 32-bit x86
+  IASIO's own methods are C++ virtual functions declared without
+  STDMETHODCALLTYPE, so `__thiscall` (this in ECX, callee pops), and
+  IUnknown's `__stdcall`; clang and gcc take `__attribute__((thiscall))` on
+  a function pointer type (`ASIO_THISCALL`), so no shim is needed with
+  them. MSVC's C has no thiscall pointer: an MSVC build would need a thunk
+  a method (a few instructions moving the first argument into ECX). The
+  callbacks (`ASIOCallbacks`) are plain C (cdecl).
+* The open: `init` (the desktop window as the system handle),
+  `getChannels`, the rate (`KIT_AUDIO_RATE` when `canSampleRate` and
+  `setSampleRate` take it, else the driver's own, else 48000 or 44100), the
+  buffer size (`KIT_AUDIO_PERIOD` within `getBufferSize`'s minimum,
+  maximum and granularity, -1 meaning powers of two; else the preferred),
+  `getChannelInfo` for the first two outputs' sample type, `createBuffers`
+  on those two (one, on a mono device: (L + R) / 2 floored, as the mixer's
+  mono ring), both halves made silence, `outputReady` once (ASE_OK: the
+  driver takes it, and it is called at each period's end), `getLatencies`.
+  What was granted is said: `audio: ASIO granted "<driver>" (<its name>,
+  version N): 2 of M outputs, Int32LSB, 48000 Hz, buffers of 512 frames (64
+  to 4096, preferred 256, granularity -1), output latency 512 frames (10.7
+  ms), outputReady`, as the OSS host says its own.
+* The sample types written: Int16LSB, Int24LSB (3 bytes), Int32LSB,
+  Float32LSB, Float64LSB and Int32LSB16/18/20/24 (`asioput.h`): the s16
+  sample at the top of the integer's width, the floats x / 32768 (exact).
+  The MSB types (big-endian; no Windows driver gives them) and DSD are
+  refused by name.
+* The ring. The driver allocates its buffers, and nothing maps them into
+  guest memory, where the mixer writes rings; so the host keeps the ring
+  itself (`host-audio-info` 7 is 1: [The output](#the-output-the-hosts-ring)),
+  and the mixer gives each frame to `host-audio-store`, inline in the kit
+  (`win32.h`, `asioput.h`): a switch on the channel's type and one store
+  into the driver's buffer. The mixer's ring is one period (the buffer
+  size). Its period k goes to the half of request k: request 0 is half B
+  (1), which the host fills before `start` as the SDK's scheme has it
+  (`start` is called when that period is committed), and request r is the
+  r-th buffer switch, whose half is (r - 1) & 1. The driver's thread only
+  counts its switches and wakes the writer (an event); the mixer may fill a
+  period when its request has come, and waits for the switch otherwise:
+  the switches pace the machine (`host-audio-info` 6 is 1), the latency is
+  the two halves.
+* A period committed after its half began to sound (the next switch came
+  first) is an underrun: counted, said at the exit, and the next period
+  goes to the latest request, so the writer is behind by no more than that
+  half. Under a non-real-time writer a period finished between the switch
+  and its callback is lost unseen: the count is a floor.
+* `asioMessage`: kAsioSelectorSupported says yes to the selectors below;
+  kAsioEngineVersion is 2; kAsioResetRequest (1) closes and opens the driver
+  again on the writer's thread, as before (a driver that comes back with
+  another size, rate or channels stops the audio, said: the ring's size is
+  the mixer's for the run); kAsioBufferSizeChange answers 0 (the SDK's way
+  to ask the driver for a reset instead); kAsioResyncRequest (1) moves the
+  next period to the latest request; kAsioLatenciesChanged (1) reads them
+  again and says them; kAsioSupportsTimeInfo is 1, `bufferSwitchTimeInfo`
+  being `bufferSwitch` here (the time is not read); kAsioOverload is
+  counted. `sampleRateDidChange` is said (the ring keeps its rate).
+* A driver that stops switching for 4 rings (1 s at least) is called
+  stopped, said, and not waited for again. At the exit the driver is
+  stopped, its buffers disposed and it is released.
+* The f32 blocks of the machines not on the audio state yet
+  (`host-audio-block`) are not played by this host (said once).
+* Tests (`tests/audio/tests.cmake`, no kit, on FreeBSD through [WINE]):
+  `tests/audio/asio.c` drives `asio.c` as the mixer does, and
+  `tests/audio/asiostub.c` is an ASIO driver of our own (a COM in-process
+  server: a class a sample type, registered by `regsvr32`; its timer
+  thread switches at the buffer's rate and plays each half that begins to
+  sound into a file). `audio_asio_play_<type>`: 300 periods of 1024 frames
+  of a signal of our own in Int16LSB, Int24LSB, Int32LSB, Float32LSB,
+  Int32LSB24 and Float64LSB, compared byte for byte with the signal in the
+  type, period by period, in order (under wine at most 1 in 20 may be lost
+  to a late writer; measured: none or a few in 300), and the time within
+  the periods' (100 %); `_mono`, `_noready`, `_reset` (the driver asks for
+  a reset at its 50th switch: opened again, the stream goes on), `_stall`.
+  Checked once by hand, not in the tests: Steinberg's own sample driver
+  (`driver/asiosample` of [ASIO-SDK], C++, built with wineg++ outside the
+  tree) hosted by `asio.c`, x86-64 and 32-bit x86 (thiscall), 200 periods
+  paced, so the vtable's order and the conventions are the SDK's and not
+  only our stub's; and the 32-bit host against the 32-bit stub. No real
+  device or vendor driver was tried.
 
 ### The Sound Blaster 16
 
@@ -781,5 +907,5 @@ Not yet, and what each needs:
 
 `KIT_AUDIO_RATE`, `KIT_AUDIO_PERIOD`, `KIT_AUDIO_PERIODS`,
 `KIT_AUDIO_RESAMPLE`, `KIT_AUDIO_FORMAT`, `KIT_AUDIO_MIX`, with `KIT_AUDIO_OUT`,
-`KIT_AUDIO` (`none`, or the build's host by name) and `KIT_AUDIO_DEV`: [run.md](run.md), "Settings".
+`KIT_AUDIO` (`none`, or the build's host by name) `KIT_AUDIO_DEV` and `KIT_ASIO_DRIVER`: [run.md](run.md), "Settings".
 The host itself is the build's: `XSPE_AUDIO_HOST` ([Hosts](#hosts)).

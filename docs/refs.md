@@ -3942,6 +3942,55 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   the bytes played. *(unverified: read from memory, not from a copy on this
   machine; FreeBSD's own behaviour, from [FBSD-SRC], is what oss.c follows
   where the two differ.)*
+- **[ASIO-SDK]** Steinberg Media Technologies GmbH, *ASIO SDK 2.3.4*,
+  `ASIO-SDK_2.3.4_2025-10-15.zip` (the download that
+  <https://www.steinberg.net/asiosdk> redirects to,
+  <https://download.steinberg.net/sdk_downloads/ASIO-SDK_2.3.4_2025-10-15.zip>,
+  fetched 2026-12-09; SHA-256
+  `d5ebf0c20dd2c5f43771fd0c1418f4b361bf52434ee670097cfa6b3a335e2eca`).
+  Licence: `LICENSE.txt` (SHA-256
+  `61e56814f24b32216884b2db0b4dcc317111a5ab354d54d19dd9fc13d71b1c7a`) and
+  `common/LICENSE.txt` say the SDK "is licensed under the terms of the
+  Steinberg ASIO License, or alternatively under the terms of the General
+  Public License (GPL) Version 3"; `changes.txt`: "Changes in ASIO 2.3.4 -
+  new DUAL licensing: Proprietary and GPVv3"; `README.md` (SHA-256
+  `50ca264d2f71c877732689a9613a104d9ce75147f9cf4313e4802d0e36922d5f`),
+  "Dual Licensing", and the trademark rule: the ASIO name and logo are
+  optional under GPLv3 and, if used, follow Steinberg's usage guidelines.
+  Read for the interface's facts, written as our own C in
+  tools/ctil/resolute/win32/asio.h and asioput.h (no SDK file in the tree):
+  `common/iasiodrv.h` (SHA-256
+  `86ad4788452c74823653cf57d4bd557c48bb6542d7e6eb7fff80102c705a066d`):
+  IASIO's methods after IUnknown's, in vtable order (init, getDriverName,
+  getDriverVersion, getErrorMessage, start, stop, getChannels,
+  getLatencies, getBufferSize, canSampleRate, getSampleRate,
+  setSampleRate, getClockSources, setClockSource, getSamplePosition,
+  getChannelInfo, createBuffers, disposeBuffers, controlPanel, future,
+  outputReady), declared without STDMETHODCALLTYPE (so thiscall on 32-bit
+  MSVC); `common/asio.h` (SHA-256
+  `93d2f80d49b4ac9c963514e7c1307ab5111d8104246192233745beb058534ea1`):
+  ASIOSampleType's codes, ASIOError's, ASIOChannelInfo, ASIOBufferInfo,
+  ASIOTime, ASIOCallbacks and its order, the asioMessage selectors, the
+  structures' 4-byte packing under MSVC, the double-buffer scheme (the host
+  fills buffer B, index 1, before ASIOStart; bufferSwitch(index) asks for
+  the half index to be filled while the other sounds), outputReady (ASE_OK
+  only where it lowers the latency; asked once before start), getLatencies'
+  output latency (from the switch to the next half sounding).
+  `driver/asiosample/` with `common/combase.cpp`, `dllentry.cpp` and
+  `register.cpp`: Steinberg's sample driver, built out of the tree with
+  wine's wineg++ to check asio.c against a driver that is not ours
+  (docs/audio.md, "ASIO"). docs/audio.md, "Hosts".
+- **[ASIO-PR]** Steinberg Media Technologies GmbH, press release "New ASIO
+  Open-Source License Paves Way for OBS Partnership", October 15, 2025,
+  <https://ocl-steinberg-live.steinberg.net/_storage/asset/808575/storage/master/Press%20Release%20-%202025-10-15%20-%20OBS%20Partnership-%20EN.pdf>
+  (read 2026-12-09): Steinberg "moved the licensing framework for its ASIO
+  ... technology ... from a sole proprietary license option to a dual
+  licensing model", "Steinberg's decision to provide GPLv3 licensing for its
+  ASIO technology", the occasion OBS Studio's sponsorship.
+- **[WINE]** Wine 11.18 (wine-devel-11.18_1,1, FreeBSD's package), its
+  `winegcc`/`wineg++` (clang 19.1.7 underneath) and its Windows headers and
+  import libraries: the ASIO host's tests build and run their Windows
+  binaries with it (tests/audio/tests.cmake).
 - **[SB16HW]** Creative Technology Ltd. *Sound Blaster Series Hardware
   Programming Guide*, document no. 4105-00, 1996 (the SB16's DSP commands
   41h set output rate, B6h 16-bit and C6h 8-bit auto-initialised output, the

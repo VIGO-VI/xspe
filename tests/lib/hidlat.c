@@ -28,6 +28,27 @@ uint64_t CTIL_N(hid_clock_ns)(void)
 	return SDL_GetTicksNS();
 }
 
+/* the window layer the kit links beside hidsdl.c (window.c, winsdl.c), for its mouse as a pointer: this test opens
+   no window, so there is none whose picture a click could fall in */
+void *CTIL_N(win_native)(uint32_t w, uint32_t what)
+{
+	(void)w;
+	(void)what;
+	return NULL;
+}
+
+int CTIL_N(win_point)(uint32_t w, uint32_t x, uint32_t y, uint32_t ww, uint32_t wh, uint32_t *nx, uint32_t *ny)
+{
+	(void)w;
+	(void)x;
+	(void)y;
+	(void)ww;
+	(void)wh;
+	(void)nx;
+	(void)ny;
+	return -1;
+}
+
 #include "../../tools/ctil/resolute/hid/hid.c"
 
 /* GC-PAD's button transform (tests/golden/gc_hidpad.out), from the sample's word */

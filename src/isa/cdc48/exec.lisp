@@ -1,0 +1,54 @@
+;;;; exec.lisp - the CDC 48-bit line as a guest: each model's decoder, executor, step and run.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; A step runs the instruction at P: the upper (bits 47-24) or the lower
+;;;; (23-0) half of the word at P's step. NPC is the next half (the half
+;;;; exit from the upper, the full exit from the lower); an instruction's
+;;;; exits and jumps change it (state.lisp). An unassigned code cannot
+;;;; occur: the 64 codes are the 62 instructions and the two fault stops.
+
+(in-package :isa.cdc48)
+
+(defun cdc48-illegal (cpu insn)
+  (declare (type cdc48 cpu) (ignore insn))
+  (setf (cdc48-stop cpu) +stop-fault+ (cdc48-npc cpu) (cdc48-pc cpu))
+  nil)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun cdc48-cpu-forms (m)
+    (let ((isa (cdc48-model-isa m)))
+      `((define-executor ,(cdc48-sym isa "EXECUTE") ,isa :illegal cdc48-illegal)
+        (define-decoder ,(cdc48-sym isa "DECODE") ,isa)
+        (defun ,(cdc48-sym isa "START") (cpu p)
+          "run from the upper instruction of step P"
+          (declare (type cdc48 cpu) (type (unsigned-byte 32) p))
+          (setf (cdc48-pc cpu) (ash (wrap 15 p) 1) (cdc48-npc cpu) (ash (wrap 15 p) 1)
+                (cdc48-stop cpu) +stop-run+ (cdc48-exc cpu) 0)
+          nil)
+        (defun ,(cdc48-sym isa "STEP") (cpu)
+          (declare (type cdc48 cpu))
+          (with-isa (,isa)
+            (when (= (cdc48-stop cpu) +stop-run+)
+              (let* ((w (word (p-step)))
+                     (insn (if (lower-p) (ldb (byte 24 0) w) (ldb (byte 24 24) w))))
+                (setf (cdc48-npc cpu) (wrap 16 (+ (insn-pc) 1)))
+                (,(cdc48-sym isa "EXECUTE") cpu insn)
+                (when (= (cdc48-exc cpu) 0)
+                  (step-end)))))
+          nil)
+        (defun ,(cdc48-sym isa "RUN") (cpu stop max)
+          "steps until P's step is STOP, a stop, a refusal or MAX steps -> the steps"
+          (declare (type cdc48 cpu) (type (unsigned-byte 32) stop max))
+          (let ((n 0))
+            (declare (type (unsigned-byte 32) n))
+            (loop
+              (when (or (= (ash (cdc48-pc cpu) -1) stop) (/= (cdc48-exc cpu) 0)
+                        (/= (cdc48-stop cpu) +stop-run+) (>= n max))
+                (return n))
+              (,(cdc48-sym isa "STEP") cpu)
+              (setq n (+ n 1)))))))))
+
+(defmacro define-cdc48-cpus ()
+  `(progn ,@(loop for m in (cdc48-models) append (cdc48-cpu-forms m))))
+
+(define-cdc48-cpus)

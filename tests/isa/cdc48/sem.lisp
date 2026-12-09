@@ -1,0 +1,123 @@
+;;;; sem.lisp - the CDC 48-bit semantics on hand-worked cases from [C1604RM] chapter 2, in every model.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+
+(in-package :isa.cdc48)
+
+(defconstant +m48+ (1- (ash 1 48)))
+(defun neg (v) (logxor v +m48+))
+
+(dolist (m (cdc48-models))
+  ;; loads, complements, stores; the upper then the lower instruction of a step
+  (with-case (m ((lda 0 #o200) (lac 0 #o200) (ldq 0 #o201) (lqc 0 #o201) (sta 0 #o202) (stq 0 #o203)) :steps 6)
+      ((set-st #o200 5) (set-st #o201 7))
+    (want m "lac: A the complement" (ra cpu) (neg 5))
+    (want m "lqc: Q the complement" (rq cpu) (neg 7))
+    (want m "sta at 202" (st #o202) (neg 5))
+    (want m "after 6 halves: P at step 103 upper" (cdc48-pc cpu) (ash #o103 1)))
+  ;; index modification by the one's complement adder; indirect through a word
+  (with-case (m ((eni 2 3) (lda 2 #o200)) :steps 2) ((set-st #o203 #o4444))
+    (want m "lda 2 200, B2 = 3: the word at 203" (ra cpu) #o4444))
+  (with-case (m ((lda 7 #o210)) :steps 1) ((set-st #o210 (logior (ash 1 15) #o200)) (set-rb cpu 1 4) (set-st #o204 #o55))
+    (want m "lda 7 210 -> b 1, m 200, B1 = 4: 204" (ra cpu) #o55))
+  (with-case (m ((eni 1 #o77776) (lda 1 #o205)) :steps 2) ((set-st #o204 #o66))
+    (want m "B1 = -1 (77776): 205 + -1 = 204" (ra cpu) #o66))
+  ;; ENA, ENQ, INA: 15 bits extended
+  (with-case (m ((ena 0 #o40000)) :steps 1) ()
+    (want m "ena 40000: bit 14 extended" (ra cpu) (- +m48+ #o37777)))
+  (with-case (m ((ena 0 #o40000) (enq 0 #o77777) (ina 0 3) (:upper)) :steps 3) ()
+    (want m "enq 77777: -0" (rq cpu) +m48+)
+    (want m "ina 3 to -37777: -37774" (ra cpu) (neg #o37774)))
+  ;; the adder: -0 + -0 = -0, -0 - +0 = -0, 5 - 5 = +0
+  (with-case (m ((lda 0 #o200) (add 0 #o200) (lda 0 #o200) (sub 0 #o201) (lda 0 #o202) (sub 0 #o202)) :steps 6)
+      ((set-st #o200 +m48+) (set-st #o201 0) (set-st #o202 5))
+    (want m "5 - 5" (ra cpu) 0))
+  (with-case (m ((lda 0 #o200) (add 0 #o200)) :steps 2) ((set-st #o200 +m48+))
+    (want m "-0 + -0" (ra cpu) +m48+))
+  (with-case (m ((lda 0 #o200) (sub 0 #o201)) :steps 2) ((set-st #o200 +m48+) (set-st #o201 0))
+    (want m "-0 - +0" (ra cpu) +m48+))
+  (with-case (m ((lda 0 #o200) (add 0 #o200)) :steps 2) ((set-st #o200 (ash 1 46)))
+    (want m "2^46 + 2^46: overflow fault" (cdc48-fault cpu) +fault-overflow+))
+  ;; shifts
+  (with-case (m ((ars 0 3) (als 0 4)) :steps 2) ((set-ra cpu (neg #o100)))
+    (want m "ars 3 of -100 then als 4 (circular)" (ra cpu) (wrap 48 (logior (ash (neg #o10) 4) (ash (neg #o10) -44)))))
+  (with-case (m ((lrs 0 2)) :steps 1) ((set-ra cpu 1) (set-rq cpu 0))
+    (want m "lrs 2: A's 1 to Q's bit 46" (rq cpu) (ash 1 46)))
+  (with-case (m ((lls 0 48)) :steps 1) ((set-ra cpu (ash 1 47)) (set-rq cpu 0))
+    (want m "lls 48: A's top to Q's top" (rq cpu) (ash 1 47)))
+  (with-case (m ((ars 0 200)) :steps 1) ((set-ra cpu 5))
+    (want m "a shift count past 127: shift fault" (cdc48-fault cpu) +fault-shift+))
+  ;; multiply and divide
+  (with-case (m ((mui 0 #o200)) :steps 1) ((set-ra cpu 6) (set-st #o200 (neg 7)))
+    (want m "mui 6 * -7: A low" (ra cpu) (neg 42))
+    (want m "mui: Q the sign" (rq cpu) +m48+))
+  (with-case (m ((dvi 0 #o200)) :steps 1) ((set-ra cpu 43) (set-rq cpu 0) (set-st #o200 5))
+    (want m "dvi 43 / 5: A 8" (ra cpu) 8)
+    (want m "dvi: Q the remainder 3" (rq cpu) 3))
+  (with-case (m ((dvi 0 #o200)) :steps 1) ((set-ra cpu (neg 43)) (set-rq cpu +m48+) (set-st #o200 5))
+    (want m "dvi -43 / 5: A -8" (ra cpu) (neg 8))
+    (want m "dvi: the remainder -3 (the dividend's sign)" (rq cpu) (neg 3)))
+  (with-case (m ((dvi 0 #o200)) :steps 1) ((set-ra cpu 1) (set-rq cpu 1) (set-st #o200 1))
+    (want m "dvi 2^48+1 / 1: divide fault" (cdc48-fault cpu) +fault-divide+))
+  ;; jumps: AJP's conditions, -0 as zero and as minus; a return jump
+  (with-case (m ((ajp 0 #o120)) :steps 1) ((set-ra cpu +m48+))
+    (want m "ajp 0 (zero) on -0: jumps" (cdc48-pc cpu) (ash #o120 1)))
+  (with-case (m ((ajp 2 #o120)) :steps 1) ((set-ra cpu +m48+))
+    (want m "ajp 2 (plus) on -0: the next" (cdc48-pc cpu) (1+ (ash #o100 1))))
+  (with-case (m ((qjp 3 #o120)) :steps 1) ((set-rq cpu (neg 2)))
+    (want m "qjp 3 (minus) on -2: jumps" (cdc48-pc cpu) (ash #o120 1)))
+  (with-case (m ((slj 4 #o130)) :steps 1) ()
+    (want m "slj 4: the return address in 130's upper address" (st #o130) (ash #o101 24))
+    (want m "slj 4: on at 131" (cdc48-pc cpu) (ash #o131 1)))
+  (with-case (m ((slj 1 #o130)) :steps 1) ()
+    (want m "slj 1, jump key 1 up: no jump" (cdc48-pc cpu) (1+ (ash #o100 1))))
+  ;; index skip and index jump
+  (with-case (m ((isk 3 5)) :steps 1) ((set-rb cpu 3 5))
+    (want m "isk equal: B3 cleared" (rb cpu 3) 0)
+    (want m "isk equal: full exit" (cdc48-pc cpu) (ash #o101 1)))
+  (with-case (m ((isk 3 5)) :steps 1) ((set-rb cpu 3 2))
+    (want m "isk unequal: B3 + 1" (rb cpu 3) 3)
+    (want m "isk unequal: half exit" (cdc48-pc cpu) (1+ (ash #o100 1))))
+  (with-case (m (top (ijp 4 top)) :steps 3) ((set-rb cpu 4 2))
+    (want m "ijp: twice to itself, then on" (rb cpu 4) 0))
+  ;; storage test
+  (with-case (m ((ssh 0 #o200)) :steps 1) ((set-st #o200 (logior (ash 1 47) 1)))
+    (want m "ssh: shifted left circular" (st #o200) 3)
+    (want m "ssh: negative, a full exit" (cdc48-pc cpu) (ash #o101 1)))
+  ;; logical
+  (with-case (m ((sst 0 #o200) (scl 0 #o201) (scm 0 #o202) (ssu 0 #o203) (ldl 0 #o204) (stl 0 #o205)) :steps 4)
+      ((set-ra cpu #o1100) (set-rq cpu #o7070) (set-st #o200 #o0011) (set-st #o201 #o1000) (set-st #o202 #o0110)
+       (set-st #o203 #o5555))
+    (want m "sst, scl, scm, ssu" (ra cpu) (logior (logand #o0001 (neg #o7070)) (logand #o5555 #o7070))))
+  (with-case (m ((ldl 0 #o200) (stl 0 #o201)) :steps 2) ((set-rq cpu #o7070) (set-st #o200 #o1234))
+    (want m "ldl: Q and M" (ra cpu) #o1030)
+    (want m "stl: Q and A" (st #o201) #o1030))
+  ;; search: the last first, B the index found
+  (with-case (m ((eqs 2 #o200)) :steps 1) ((set-rb cpu 2 4) (set-ra cpu 0) (set-st #o200 1) (set-st #o201 +m48+) (set-st #o202 2) (set-st #o203 9))
+    (want m "eqs: -0 at 201 equals +0" (rb cpu 2) 1)
+    (want m "eqs: found, full exit" (cdc48-pc cpu) (ash #o101 1)))
+  (with-case (m ((ths 2 #o200)) :steps 1) ((set-rb cpu 2 3) (set-ra cpu +m48+))
+    (want m "ths: +0 at 202 greater than -0" (rb cpu 2) 2))
+  ;; replace
+  (with-case (m ((rao 0 #o200) (rso 0 #o201)) :steps 2) ((set-st #o200 5) (set-st #o201 0))
+    (want m "rao" (st #o200) 6)
+    (want m "rso 0 - 1: -1" (st #o201) (neg 1)))
+  ;; address substitution, index loads and stores
+  (with-case (m ((sau 0 #o200) (sal 0 #o200) (liu 5 #o200) (sil 5 #o201)) :steps 4) ((set-ra cpu #o12345))
+    (want m "sau, sal" (st #o200) (logior (ash #o12345 24) #o12345))
+    (want m "liu, sil" (st #o201) #o12345))
+  ;; scaling
+  (with-case (m ((sca 3 50)) :steps 1) ((set-ra cpu 1))
+    (want m "sca: 1 scaled, 46 shifts" (rb cpu 3) 46))
+  ;; EXF: the faults sensed, cleared
+  (with-case (m ((exf 7 #o130) (:upper) (exf 0 #o70) (exf 7 #o131)) :steps 1) ((setf (cdc48-fault cpu) +fault-overflow+))
+    (want m "exf 7 130 on overflow: full exit" (cdc48-pc cpu) (ash #o101 1))
+    (steps m cpu 2)
+    (want m "exf 0 70 clears; exf 7 131: full exit" (cdc48-pc cpu) (ash #o102 1)))
+  ;; the fault codes stop
+  (with-case (m ((:word 0)) :steps 1) ()
+    (want m "00: a fault stop" (cdc48-stop cpu) +stop-fault+))
+  ;; floating point: refused
+  (with-case (m ((fad 0 #o200)) :steps 1) ()
+    (want m "fad: refused (not described yet)" (cdc48-refused cpu) +refused-float+)))
+
+(summary)

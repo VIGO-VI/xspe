@@ -2845,6 +2845,23 @@ were read as images.
   relative jumps, CRD/CRM/CWD/CWM, the channel instructions and bit 5 of d
   as no-hang, EXN/MXN/MAN), the index adder (table 4-9) and the PP times
   in minor cycles of 100 ns (table 4-11).
+- **[C1604RM]** Control Data Corporation. *1604-C Computer Reference
+  Manual*, publication 60016700, revision F, 1967-11. The 48-bit line of
+  src/isa/cdc48: the instruction word (f 6, b 3, m 15, two to a word) and
+  address modification with indirect words (2-2, 2-3), the order of
+  instructions and their average times (2-7 to 2-10), every instruction
+  (2-11 to 2-41), the internal select and sense codes (3-13, 3-14). Its
+  floating point pages are not read yet: FAD, FSB, FMU and FDV are
+  refused; the MUF/DVF scaling and the AJP -0 cases are marked
+  *(unverified)* in sem.lisp.
+- **[C3600RM]** Control Data Corporation. *3600 Computer System Reference
+  Manual*, publication 60021300, revision K, 1966-10. No text layer; not
+  read: the 3600 is a skeleton (src/sys/cdc3600), *(unverified)*.
+- **[C3300RM]** Control Data Corporation. *3300 Computer System Reference
+  Manual*, publication 60157000, revision K, 1970-03. Not read yet: the
+  24-bit 3200/3300 models are to come.
+- **[C3200RM]** Control Data Corporation. *3200 Computer System Reference
+  Manual*, publication 60043800, revision H, 1966-12. Not read yet.
 - **[C7600RM]** Control Data Corporation. *7600 Computer System Reference
   Manual*, publication 60258200, revision C, 1971-02
   (`pdf/cdc/cyber/cyber_70/7600/`). Not read yet: the 7600 model's

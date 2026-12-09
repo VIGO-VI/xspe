@@ -57,10 +57,6 @@
     (dotimes (i +sxg-cd-pool-words+) (host-dev-map-write32 m (+ +gtd-pool+ (* 4 i)) (aref *sxg-cd-pool-data* i)))
     (dotimes (i (* nblocks bwords)) (host-dev-map-write32 m (+ +gtd-block+ 64 (* 4 i)) (aref *td-blk* i)))
     (dotimes (i (* texels 2)) (host-dev-map-write32 m (+ +gtd-block+ 256 (* 4 i)) #xDEADBEEF))
-    (let ((words (list texels 16 64 w (floor (+ w (- bw 1)) bw) (+ 16 (* nblocks bwords) -1) (* 16 groups) flags
-                       bw bh +gtd-pool+ +gtd-scratch+)))
-      (declare (ignorable words))
-      nil)
     (gtd-put m 0 texels) (gtd-put m 1 16) (gtd-put m 2 64) (gtd-put m 3 w) (gtd-put m 4 (floor (+ w (- bw 1)) bw))
     (gtd-put m 5 (+ 16 (* nblocks bwords) -1)) (gtd-put m 6 (* 16 groups)) (gtd-put m 7 flags) (gtd-put m 8 bw)
     (gtd-put m 9 bh) (gtd-put m 10 +gtd-pool+) (gtd-put m 11 +gtd-scratch+)

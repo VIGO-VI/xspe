@@ -176,4 +176,16 @@ if(DEFINED XSPE_ISEL_I915)
         ${i915_t}/grvtdk.lisp)
     xspe_eval_test(i915_grvtd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_td}
         ${i915_t}/grvtde.lisp)
+    # on the device (not a ctest): build the target i915_grvtddev, run build/tests/i915_grvtddev
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_grvtddev.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_grvtddev.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
+            ${XSPE_I915_CFL} ${i915_grv} ${i915_td} ${i915_t}/grvtddev.lisp
+        DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_grv} ${i915_td} ${i915_t}/grvtddev.lisp
+        COMMENT "the i915 texture decoders' C")
+    add_executable(i915_grvtddev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_grvtddev.c ${i915_rt}/unix/unix.c
+        ${i915_rt}/unix/media.c ${i915_rt}/unix/oss.c)
+    target_include_directories(i915_grvtddev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
+    target_compile_definitions(i915_grvtddev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
+    target_compile_options(i915_grvtddev PRIVATE -w -O1)
+    target_link_libraries(i915_grvtddev PRIVATE m pthread)
 endif()

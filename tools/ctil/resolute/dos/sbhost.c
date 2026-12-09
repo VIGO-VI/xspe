@@ -54,6 +54,7 @@ static struct {
 	uint8_t *buf;
 	uint32_t phys, lastpos;
 	int mapped; /* X_DMAMAP: the ring is the DMA buffer */
+	int irqd; /* X_IRQ: the loader counts the card's IRQs */
 	uint64_t played, end, underruns;
 } sb;
 
@@ -104,6 +105,11 @@ static void sb_stop(void)
 	if (sb.state == 3) {
 		dsp_reset(); /* ends high-speed and auto-initialised DMA alike */
 		isa_dma_stop(sb.ch);
+		if (sb.irqd) {
+			if (dos_sys(DOS_X_IRQN, sb.irq, 0, 0, 0) == 0)
+				say("the card's IRQ never came: is BLASTER's I its IRQ?");
+			dos_sys(DOS_X_IRQ, sb.irq, 0xFFFFFFFFu, 0, 0), sb.irqd = 0;
+		}
 		sb.state = 1;
 	}
 }
@@ -177,7 +183,7 @@ static void pro_sync(void)
 static void sb_start(void)
 {
 	uint32_t bytes = SB_RING * frame_bytes(), block;
-	isa_irq_mask(sb.irq, 1);
+	isa_irq_mask(sb.irq, 1); /* (the sync byte's IRQ is not counted) */
 	if (sb.mode == 2) {
 		dsp_write(0xD1);
 		dsp_write(0x40), dsp_write((uint8_t)(256u - 1000000u / 44100u));
@@ -207,6 +213,12 @@ static void sb_start(void)
 	}
 	sb.lastpos = 0;
 	sb.state = 3;
+	/* the card's IRQ, at each period's end: the loader acknowledges it (2xF for 16-bit DMA, 2xE for 8-bit) */
+	sb.irqd = dos_sys(DOS_X_IRQ, sb.irq, (uint32_t)(sb.base + (sb.mode == 16 ? 0xF : 0xE)), 0, 0) == 0;
+	if (!sb.irqd) {
+		isa_irq_mask(sb.irq, 1);
+		say("the loader does not give the card's IRQ (X_IRQ, IRQ 3-7 only): the DMA count paces");
+	}
 }
 
 /* the frames the card has played, from its DMA channel's count */
@@ -223,6 +235,8 @@ static void sb_poll(void)
 		sb.played = sb.end;
 	}
 	/* the IRQ masked: its source acknowledged so the DSP's status stays clean */
+	if (sb.irqd)
+		return;
 	if (sb.mode == 16)
 		(void)isa_inb((uint16_t)(sb.base + 0xF));
 	(void)isa_inb((uint16_t)(sb.base + 0xE));
@@ -277,17 +291,45 @@ uint64_t CTIL_N(host_audio_played)(void)
 
 uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
 {
-	uint32_t still = 0;
-	uint64_t was;
+	uint32_t still = 0, n, seen, left, was, spins = 0;
+	uint64_t had;
+	unsigned long fl;
 	if (sb.state == 1)
 		sb_start();
-	/* wait until the card has played FRAMES. A card whose DMA stops moving (100000 reads of the same count) does
-	 * not hang the run: the clock is not used, as the loader's PIT clock may step */
+	/* wait until the card has played FRAMES: with X_IRQ, a period's end is the card's IRQ (counted by the loader,
+	 * with IF set while waiting); else, or as the stall guard, the DMA count. A card whose DMA count stops moving
+	 * (100000 reads of the same count) does not hang the run: the clock is not used, as the loader's PIT clock may
+	 * step */
 	sb_poll();
-	while (sb.state == 3 && sb.played < frames && still < 100000) {
-		was = sb.played;
+	if (sb.irqd) {
+		__asm__ volatile("pushf; pop %0; sti" : "=r"(fl) : : "memory");
+		seen = (uint32_t)dos_sys(DOS_X_IRQN, sb.irq, 0, 0, 0);
+		was = isa_dma_left(sb.ch);
+		while (sb.state == 3 && sb.played < frames && still < 100000) {
+			n = (uint32_t)dos_sys(DOS_X_IRQN, sb.irq, 0, 0, 0);
+			if (n != seen) {
+				seen = n, still = 0;
+				sb_poll();
+				continue;
+			}
+			if (++spins % 64)
+				continue;
+			/* no IRQ for 64 reads of the count: the DMA count, as the stall guard (and a card on another IRQ
+			 * than BLASTER's I still plays) */
+			left = isa_dma_left(sb.ch);
+			still = left == was ? still + 64 : 0;
+			was = left;
+			sb_poll();
+		}
+		if (!(fl & 0x200))
+			__asm__ volatile("cli" : : : "memory");
 		sb_poll();
-		still = sb.played == was ? still + 1 : 0;
+		return sb.state == 3 ? sb.played : frames;
+	}
+	while (sb.state == 3 && sb.played < frames && still < 100000) {
+		had = sb.played;
+		sb_poll();
+		still = sb.played == had ? still + 1 : 0;
 	}
 	return sb.state == 3 ? sb.played : frames;
 }

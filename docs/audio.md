@@ -292,6 +292,13 @@ variable's; its DSP version chooses the mode ([SB16HW], *unverified*):
   maps the DMA buffer's frames over the mixer's ring (X_DMAMAP, whole
   pages), so the mixer writes the card's samples into the DMA buffer: no
   copy. (A loader without X_DMAMAP: each period is copied in, and said.)
+* The card's IRQ paces: the loader's X_IRQ opens it (IRQ 3-7) and its stub
+  reads the card's acknowledge port (2xFh for 16-bit DMA, 2xEh for 8-bit),
+  counts and sends the EOI; `host-audio-wait` sets IF and waits for the
+  count to move (X_IRQN), then reads the DMA count for the frames played.
+  The DMA count is the stall guard (and paces when X_IRQ refuses: IRQ 2, 9
+  or 10 a card on the slave 8259, not opened yet). BLASTER's I must be the
+  card's IRQ (86Box's Pro v2 is on 7, the SB16 and 2.0 on 5).
 * The Pro's stereo: one byte of silence by single-cycle DMA (14h) before
   the stereo transfer, so the ring's first byte goes left (*unverified*
   until a real Pro is tested).

@@ -62,11 +62,15 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
         ${PROJECT_SOURCE_DIR}/src/lib/audout.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
         ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/sbout.lisp)
+    # BLASTER as 86Box's defaults for each card (snd_sb.c: the Pro v2 on IRQ 7, the others on 5)
+    set(blaster_sb16 "A220 I5 D1 H5 T6")
+    set(blaster_sbprov2 "A220 I7 D1 T4")
+    set(blaster_sb20 "A220 I5 D1 T3")
     foreach(card sb16 sbprov2 sb2.0)
         string(REPLACE "." "" tname ${card})
         add_test(NAME dos_sbout_${tname}
             COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbout -DSOUND=${card} -DREGIONS=0x41u
-                "-DENVS=BLASTER=A220 I5 D1 H5 T6" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_${tname}.out
+                "-DENVS=BLASTER=${blaster_${tname}}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_${tname}.out
                 -P ${xspe_tests}/doscmp.cmake)
         list(APPEND dos_sbout_tests dos_sbout_${tname})
     endforeach()

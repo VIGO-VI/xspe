@@ -50,6 +50,8 @@
 #define DOS_X_UNALIAS 0x6F360016u
 #define DOS_X_DOS 0x6F360017u
 #define DOS_X_DMAMAP 0x6F360018u
+#define DOS_X_IRQ 0x6F360019u
+#define DOS_X_IRQN 0x6F36001Au
 
 /* a system call: eax the result (edx the high word of X_CLOCK's) */
 int32_t dos_sys(uint32_t n, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);

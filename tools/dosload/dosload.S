@@ -64,6 +64,10 @@
  *   X_UNALIAS(to, len) -> 0: the pages at to their own again (what to's region gives)
  *   X_DMAMAP(to, len) -> 0: the pages at to show X_DMABUF's frames from its start (whole pages,
  *     len at most 64 KiB): a program writes the DMA buffer at its own addresses; -1: refused
+ *   X_IRQ(irq, port) -> 0: IRQ 3-7 of the master 8259 open: at each, the loader reads PORT (a
+ *     device's acknowledge; 0: none), counts it and sends the EOI; port 0xFFFFFFFF closes it
+ *     (masked again). -1: refused (another IRQ). The program gets IRQs only with IF set (sti)
+ *   X_IRQN(irq) -> the IRQs counted for IRQ 3-7 (a u32 that wraps), -1 for another
  *   X_DOS(ax | cx << 16, bx, buf, len) -> int 21h with those registers, DS:DX and DS:SI the
  *     first 128 bytes of buf, ES:DI the next 128, the DTA the bytes from 256 (len at most 512 bytes, copied
  *     in before and out after): ax (zero-extended), or -ax (the DOS error) when carry is set
@@ -120,6 +124,8 @@
 	.set X_ALIAS, 0x6F360015
 	.set X_UNALIAS, 0x6F360016
 	.set X_DMAMAP, 0x6F360018
+	.set X_IRQ, 0x6F360019
+	.set X_IRQN, 0x6F36001A
 	.set X_DOS, 0x6F360017
 
 	/* PTE bits the CPU leaves to software (AVL, bits 9 to 11) */
@@ -683,7 +689,7 @@ calibrate:
 	movl %eax, clock_hz
 	ret
 
-/* build_idt: exception stubs; #PF, the system call, IRQ0 / IRQ7 (at 0x20) */
+/* build_idt: exception stubs; #PF, the system call, IRQ0, IRQ3-7 (at 0x20: X_IRQ) */
 build_idt:
 	xorw %bx, %bx
 	movl $idt_stubs, %eax
@@ -697,9 +703,12 @@ build_idt:
 3:	cmpw $0x20, %bx
 	jne 4f
 	movl $irq0, %eax
-4:	cmpw $0x27, %bx
-	jne 5f
-	movl $irq_spur, %eax
+4:	cmpw $0x23, %bx
+	jb 5f
+	cmpw $0x27, %bx
+	ja 5f
+	movzwl %bx, %eax
+	leal irq_stubs - 0x23 * 8(,%eax,8), %eax
 5:	call 7f
 	cmpw $0x80, %bx			/* int $0x80 from ring 3 */
 	jne 6f
@@ -748,7 +757,10 @@ pic_pm:
 	cmpb $0, has_tsc
 	jne 1f
 	movb $0xFE, %bh
-1:	jmp pic_init
+1:	movb irq_open, %al		/* the IRQs X_IRQ opened */
+	notb %al
+	andb %al, %bh
+	jmp pic_init
 
 /* pic_rm: back to the BIOS: master at 0x08, the masks found at start */
 pic_rm:
@@ -883,7 +895,39 @@ irq0:
 	popl %eax
 	iretl
 
-irq_spur:
+/* IRQ 3-7: the stub pushes its IRQ. An IRQ 7 not in service is spurious: no count, no EOI */
+	.balign 8
+irq_stubs:
+	.irp n, 3, 4, 5, 6, 7
+	pushl $\n
+	jmp irq_dev
+	.balign 8, 0x90
+	.endr
+irq_dev:
+	pushl %eax
+	pushl %edx
+	pushl %ds
+	movw $SEL_D32, %ax
+	movw %ax, %ds
+	movl 12(%esp), %edx
+	cmpl $7, %edx
+	jne 1f
+	movb $0x0B, %al			/* ISR */
+	outb %al, $0x20
+	inb $0x20, %al
+	testb $0x80, %al
+	jz 9f
+1:	incl irq_cnt(,%edx,4)
+	movw irq_ack(,%edx,2), %dx	/* the device's acknowledge */
+	testw %dx, %dx
+	jz 2f
+	inb %dx, %al
+2:	movb $0x20, %al
+	outb %al, $0x20
+9:	popl %ds
+	popl %edx
+	popl %eax
+	addl $4, %esp
 	iretl
 
 /* ------------------------------------------------------------ paging (PM)
@@ -1611,6 +1655,10 @@ sys80:
 	je sys_unalias
 	cmpl $X_DMAMAP, %eax
 	je sys_dmamap
+	cmpl $X_IRQ, %eax
+	je sys_irq
+	cmpl $X_IRQN, %eax
+	je sys_irqn
 	cmpl $X_DOS, %eax
 	je sys_dos
 	movl %eax, r_sys
@@ -1924,6 +1972,47 @@ sys_dmamap:
 	jmp sys_ret
 8:	FLUSH_TLB			/* no frame for a page table: what is done stays */
 	jmp sys_fail
+
+/* sys_irq(irq, port): IRQ 3-7 open (port 0xFFFFFFFF: closed), its count from 0 */
+sys_irq:
+	movl sc_a0, %ecx
+	cmpl $3, %ecx
+	jb sys_fail
+	cmpl $7, %ecx
+	ja sys_fail
+	movl $1, %ebx
+	shll %cl, %ebx
+	cmpl $0xFFFFFFFF, sc_a1
+	je 1f
+	movl sc_a1, %eax
+	movw %ax, irq_ack(,%ecx,2)
+	movl $0, irq_cnt(,%ecx,4)
+	orb %bl, irq_open
+	inb $0x21, %al
+	notb %bl
+	andb %bl, %al
+	outb %al, $0x21
+	xorl %eax, %eax
+	jmp sys_ret
+1:	notb %bl
+	andb %bl, irq_open
+	notb %bl
+	inb $0x21, %al
+	orb %bl, %al
+	outb %al, $0x21
+	movw $0, irq_ack(,%ecx,2)
+	xorl %eax, %eax
+	jmp sys_ret
+
+/* sys_irqn(irq) -> its count */
+sys_irqn:
+	movl sc_a0, %ecx
+	cmpl $3, %ecx
+	jb sys_fail
+	cmpl $7, %ecx
+	ja sys_fail
+	movl irq_cnt(,%ecx,4), %eax
+	jmp sys_ret
 
 /* rg_add32(eax=start, edx=end) -> ebx = a new region (PM) */
 rg_add32:
@@ -2723,6 +2812,9 @@ con_col:	.space 4
 log_pos:	.space 4
 	.balign 8
 ticks:		.space 8
+irq_cnt:	.space 8 * 4		/* X_IRQ: the counts, by IRQ */
+irq_ack:	.space 8 * 2		/* X_IRQ: the acknowledge ports, by IRQ */
+irq_open:	.space 4		/* X_IRQ: the IRQs open (master bits) */
 cal0:		.space 8
 clk_go:		.space 8
 clk_end:	.space 8

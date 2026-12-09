@@ -173,6 +173,15 @@
             (aref (ia64-ar cpu) +ar-bsp+) (ia64-bsp cpu))
       0)))
 
+(defun ia64-gr-out-of-frame (cpu n nat)
+  "the stacked register GRn past the frame (n >= 32 + CFM.sof) as the option :out-of-frame-read :physical
+   reads it: the physical register BOF + n - 32 (no rotation past SOR), its value (NAT 0) or its NaT (NAT 1);
+   a register the RSE stored keeps the value it had, as the architecture's undefined result allows"
+  (declare (type ia64 cpu) (type (unsigned-byte 7) n) (type bit nat))
+  (with-isa (ia64)
+    (let ((p (mod (+ (ia64-bof cpu) (- n 32)) (model-value :stacked-regs))))
+      (if (= nat 1) (aref (ia64-stk-nat cpu) p) (aref (ia64-stk cpu) p)))))
+
 (defun ia64-flushrs (cpu)
   "flushrs: every dirty register stored, BSPSTORE = BSP (Vol. 3, flushrs); 0"
   (declare (type ia64 cpu))

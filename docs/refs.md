@@ -2609,13 +2609,31 @@ their volume and section in the files.
   4-74), each instruction's Operation pseudo-code (Vol. 3, 2.2) and the
   frcpa and frsqrta tables. FP_REG_EXP_HALF is not defined in the text:
   0xFFFE, the exponent of 0.5, is *(unverified)*.
+  Reads of a stacked register past the frame (src/isa/ia64/defia64.lisp,
+  GR): "Reading a stacked register outside the current frame will return
+  an undefined result. Writing a stacked register outside the current
+  frame will cause an Illegal Operation fault." (Vol. 1, 4.1.1); "Reading
+  a register outside of the defined general register stack frame
+  boundaries ... will return an undefined result. All processors will not
+  raise an interruption in this situation." (Vol. 1, 3.5); "Read of a
+  register outside the current frame. An undefined value is returned (no
+  fault)." (Vol. 3, Table 2-5); "out-of-frame reads are required to
+  propagate NaT bits" (Vol. 2, 6.1). Unaligned accesses (mem.lisp): with
+  PSR.ac 0 they "may or may not result in an Unaligned Data Reference
+  fault based on the implementation", but always do across a 4K boundary,
+  and semaphores, ld16 and st16 always do (Vol. 2, 4.5).
 - **[ITANIUM9300]** Intel. *Intel Itanium Processor 9300 Series
   Reference Manual for Software Development and Optimization*, document
   323602-001, March 2010 (sha256
   `343196f24e68a6ca8b1731d573330981569d518d5a6709fe2aea558a48d11731`):
   the CPUID families of the Itanium, Itanium 2, 9000/9100 and 9300 (2.1.1)
   and that the 9300 adds no instructions. The 9500's family and features
-  are *(unverified)*.
+  are *(unverified)*. Which unaligned accesses the 9300 does in hardware
+  (4.16, the events MISALIGNED_LOADS_RETIRED and
+  MISALIGNED_STORES_RETIRED): with PSR.ac 0, a load that does not cross
+  "the 0-7 or 8-15 byte boundary" and a store that does not cross "the
+  0-15 byte boundary of a WB page". The other models' are *(unverified)*
+  (src/isa/ia64/model/*.lisp).
 - **[BINUTILS]** (above) also gives `opcodes/ia64-opc-a.c`, `-i.c`,
   `-m.c`, `-b.c`, `-f.c`, `-x.c` (with `opcodes/ia64-opc.h`) and
   `bfd/cpu-ia64-opc.c` (GPL-3.0-or-later): every encoding in

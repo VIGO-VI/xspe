@@ -5,6 +5,11 @@
 ;;;; processors, the 9300 series introduces no new instructions"
 ;;;; [ITANIUM9300] 2.1.1, 2.1.3: the application architecture of the
 ;;;; montecito model. The revision and the archrev *(unverified)*.
+;;;;
+;;;; :unaligned-hardware: with PSR.ac 0, a load that does not cross "the 0-7
+;;;; or 8-15 byte boundary" and a store that does not cross "the 0-15 byte
+;;;; boundary of a WB page" do not fault [ITANIUM9300] 4.16,
+;;;; MISALIGNED_LOADS_RETIRED, MISALIGNED_STORES_RETIRED.
 
 (in-package :isa.ia64)
 
@@ -14,4 +19,5 @@
   :cpuid4 #xD
   :features (:lb :ao :ru)
   :stacked-regs 96
-  :alat-entries 32)
+  :alat-entries 32
+  :unaligned-hardware (:load 8 :store 16))

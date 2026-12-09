@@ -587,9 +587,9 @@
              (a (gr r3)) (tag (ia64-fr-tag cpu f1)))
          (declare (ignorable r2v r2n))
          ,(if spec nil `(when (= (gnat r3) 1) (raise :nat-consumption)))
-         (let ((defer ,(if spec `(if (or (= (gnat r3) 1) (/= (logand a ,(- align 1)) 0)) 1 0) 0)))
+         (let ((defer ,(if spec `(if (or (= (gnat r3) 1) (unaligned-p a ,(if pair (* 2 size) size) ,align :load)) 1 0) 0)))
            ,@(unless spec
-               `((when (/= (logand a ,(- (if (= size 10) 2 align) 1)) 0)
+               `((when (unaligned-p a ,(if pair (* 2 size) size) ,(if (= size 10) 2 align) :load)
                    (setf (ia64-ifa cpu) a)
                    (raise :alignment :access :load))))
            (if ,(if (or cclr cnc) `(/= (ia64-alat-find cpu tag) 64) nil)
@@ -620,7 +620,7 @@
        ,(if (has-o o :imm9a) `(check-gr-target r3) nil)
        (when (or (= (gnat r3) 1) ,(if spill nil `(= v +natval+)))
          (raise :nat-consumption))
-       (when (/= (logand a ,(- (if (= size 10) 2 size) 1)) 0)
+       (when (unaligned-p a ,size ,(if (= size 10) 2 size) :store)
          (setf (ia64-ifa cpu) a)
          (raise :alignment :access :store))
        ,(case size

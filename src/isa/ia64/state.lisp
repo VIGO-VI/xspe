@@ -102,6 +102,20 @@
 (defconstant +natval+ (ash #x1FFFE 64) "NaTVal: sign 0, exponent 0x1FFFE, significand 0 ([ITANIUM] Vol. 1, 5.1.3)")
 (defconstant +fr-one+ (logior (ash #xFFFF 64) (ash 1 63)) "FR1: +1.0")
 
+;;; The build's options (files.cmake writes them, <build>/gen/ia64-options.lisp, loaded after the model):
+;;;   :unaligned          :fault, every access not aligned to its size is an Unaligned Data Reference fault
+;;;                       (the architecture permits it); :hardware, the accesses that the model's
+;;;                       :unaligned-hardware says its chip does are done (mem.lisp)
+;;;   :out-of-frame-read  :frame, a stacked register past CFM.sof reads the value it last had in the
+;;;                       instructions' view (qemu-ia64's and nephrite-ia64's result); :physical, the physical
+;;;                       register that the name gives above the frame (frame.lisp)
+;;; Both are read when a body expands: each choice costs nothing at run time. The options file defines
+;;; *IA64-OPTIONS*, a plist; a key it leaves out has the default.
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ia64-option (key)
+    "the build's option KEY"
+    (getf *ia64-options* key (ecase key (:unaligned :fault) (:out-of-frame-read :frame)))))
+
 (defconstant +stk-max+ 256 "the most physical stacked registers a model may have (the arrays' size)")
 (defconstant +alat-max+ 64 "the most ALAT entries a model may have")
 

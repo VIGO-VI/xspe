@@ -21,8 +21,19 @@
 ;;;; round robin, so an entry can be dropped at any time as the
 ;;;; architecture allows.
 ;;;;
-;;;; An access not aligned to its size is an Unaligned Data Reference
-;;;; fault (a model choice: implementations may do some in hardware).
+;;;; An access not aligned to its size (Vol. 2, 4.5) is an Unaligned Data
+;;;; Reference fault with the option :unaligned :fault (state.lisp, the
+;;;; default): "When PSR.ac is 0, Itanium data memory references that are
+;;;; not aligned may or may not result in an Unaligned Data Reference fault
+;;;; based on the implementation" (Vol. 2, 4.5). With :unaligned :hardware
+;;;; the access is done when PSR.ac is 0 and the model's
+;;;; :unaligned-hardware says its chip does it: (:load N :store M), a load
+;;;; that lies within one N-byte aligned block, a store within one M-byte
+;;;; block (the 9300's: N 8, M 16 [ITANIUM9300] 4.16, MISALIGNED_LOADS_RETIRED
+;;;; and MISALIGNED_STORES_RETIRED), nil none. Every implementation faults
+;;;; on a datum across a 4K boundary, and on an unaligned semaphore, ld16 or
+;;;; st16 whatever PSR.ac (Vol. 2, 4.5): the blocks are smaller than a page,
+;;;; and SEM-CHECK always faults.
 
 (in-package :isa.ia64)
 
@@ -101,6 +112,16 @@
     (ecase m ((:cmpxchg1 :xchg1) 1) ((:cmpxchg2 :xchg2) 2) ((:cmpxchg4 :xchg4 :fetchadd4) 4)
       ((:cmpxchg8 :xchg8 :fetchadd8 :cmp8xchg16) 8))))
 
+;; does an access of SIZE bytes at A, its datum's alignment ALIGN, fault as
+;; unaligned? KIND :load or :store (the header)
+(defmacro unaligned-p (a size align kind &environment env)
+  (let ((blk (and (eq (ia64-option :unaligned) :hardware)
+                  (getf (static-value '(model-value :unaligned-hardware) env) kind))))
+    (if blk
+        `(and (/= (logand ,a ,(- align 1)) 0)
+              (or (= (reg-field psr ac) 1) (> (+ (logand ,a ,(- blk 1)) ,size) ,blk)))
+        `(/= (logand ,a ,(- align 1)) 0))))
+
 ;; an n-byte read, zero-extended (n 1-8)
 (defmacro mem-n (n a)
   `(mem ,(* 8 n) ,a))
@@ -131,9 +152,9 @@
              (a (gr r3)) (tag (ia64-gr-tag cpu r1)))
          (declare (ignorable r2v r2n))
          ,(if spec nil `(when (= (gnat r3) 1) (raise :nat-consumption)))
-         (let ((defer ,(if spec `(if (or (= (gnat r3) 1) (/= (logand a ,(- size 1)) 0)) 1 0) 0)))
+         (let ((defer ,(if spec `(if (or (= (gnat r3) 1) (unaligned-p a ,size ,size :load)) 1 0) 0)))
            ,@(unless spec
-               `((when (/= (logand a ,(- size 1)) 0)
+               `((when (unaligned-p a ,size ,size :load)
                    (setf (ia64-ifa cpu) a)
                    (raise :alignment :access :load))))
            (if ,(if (or cclr cnc) `(/= (ia64-alat-find cpu tag) 64) nil)
@@ -167,7 +188,7 @@
        ,(if (has-o o :imm9a) `(check-gr-target r3) nil)
        (when (or (= (gnat r3) 1) ,(if spill nil `(= (gnat r2) 1)))
          (raise :nat-consumption))
-       (when (/= (logand a ,(- size 1)) 0)
+       (when (unaligned-p a ,size ,size :store)
          (setf (ia64-ifa cpu) a)
          (raise :alignment :access :store))
        ,(cond ((= size 16) `(progn (set-mem 64 a (gr r2)) (set-mem 64 (wrap 64 (+ a 8)) (arr +ar-csd+))))

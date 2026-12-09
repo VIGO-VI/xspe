@@ -79,6 +79,38 @@ CPL 3 (`ia64-start`). What it leaves to a machine:
 - frcpa and frsqrta's Software Assist cases, which hardware leaves to a
   system handler, are computed as ordinary operands.
 
+## Options
+
+Two choices the architecture leaves to the implementation are build
+options (CMake cache variables, `cmake -LH` lists them). `files.cmake`
+writes them to `<build>/gen/ia64-options.lisp`, and the bodies read them
+when they expand, so a choice costs nothing at run time. There is no
+IA-64 machine yet, so there is no `--help` or run-time option.
+
+| Variable | Values | What |
+|---|---|---|
+| `XSPE_IA64_UNALIGNED` | `fault` (default), `hardware` | `fault`: every access that is not aligned to its size is an Unaligned Data Reference fault, which the architecture permits. `hardware`: with PSR.ac 0, the accesses that the model's chip does in hardware are done, and the others fault |
+| `XSPE_IA64_OUT_OF_FRAME_READ` | `frame` (default), `physical` | a read of a stacked register past CFM.sof. `frame`: the value that the register name last held, as qemu-ia64 and nephrite-ia64 give. `physical`: the physical register that the name gives above the frame. Its NaT comes with it in both |
+
+What each model's chip does in hardware (`:unaligned-hardware`). Semaphores,
+ld16 and st16, and any access across a 4K page always fault (Vol. 2, 4.5):
+
+| Model | Unaligned accesses done in hardware | Source |
+|---|---|---|
+| itanium | none | *(unverified)* |
+| itanium2 | as tukwila | *(unverified)* |
+| montecito | as tukwila | *(unverified)* |
+| tukwila | a load within an aligned 8-byte block, a store within an aligned 16-byte block | [ITANIUM9300] 4.16 |
+| poulson | as tukwila | *(unverified)* |
+
+The manual settles reads out of the frame: they do not fault. "Reading a
+stacked register outside the current frame will return an undefined
+result" (Vol. 1, 4.1.1). Vol. 1, 3.5 adds "All processors will not raise
+an interruption in this situation", and Vol. 3, Table 2-5 says "An
+undefined value is returned (no fault)". Vol. 2, 6.1 says "out-of-frame
+reads are required to propagate NaT bits". Only writes fault, through
+check_target_register.
+
 ## Tests
 
 `ctest -R ia64`:
@@ -87,8 +119,9 @@ CPL 3 (`ia64-start`). What it leaves to a machine:
 |---|---|
 | `ia64_sem` | the ALAT, the RSE with a NaT collection, the faults, the refused and absent encodings (tests/isa/ia64/sem.lisp) |
 | `ia64_poulson` | the 9500's instructions on the poulson model |
+| `ia64_options` | the options other than the defaults on the tukwila model: unaligned accesses in hardware, out-of-frame reads of the physical registers |
 | `ia64_enc` | one word per encoding with random fields, read back by binutils' objdump: every one by its own name |
-| `ia64_qemu`, `ia64_nephrite` | programs (tests/isa/ia64/qemu/*.s: rotation loops, calls deep enough to spill, speculation, the ALU, multimedia, FP) assembled by gas and run in qemu-ia64 or nephrite-ia64 and in xspe: the same registers, NaTs, predicates, LC, EC and FRs |
+| `ia64_qemu`, `ia64_nephrite` | programs (tests/isa/ia64/qemu/*.s: rotation loops, calls deep enough to spill, reads past the frame, speculation, the ALU, multimedia, FP) assembled by gas and run in qemu-ia64 or nephrite-ia64 and in xspe: the same registers, NaTs, predicates, LC, EC and FRs |
 | `ia64_regen` | with `XSPE_REGEN`: the generated table is the committed one |
 
 The reference tests are registered only when configure finds an IA-64

@@ -7,6 +7,9 @@
 ;;;; resource utilization counter ar.ruc (CPUID[4].ru) [ITANIUM] Vol. 1,
 ;;;; 3.1.11, Table 3-8 *(unverified: that the 9000 series is the first to
 ;;;; set them)*. The revision and the archrev *(unverified)*.
+;;;;
+;;;; :unaligned-hardware as the 9300's (tukwila.lisp) *(unverified for the
+;;;; 9000)*.
 
 (in-package :isa.ia64)
 
@@ -16,4 +19,5 @@
   :cpuid4 #xD
   :features (:lb :ao :ru)
   :stacked-regs 96
-  :alat-entries 32)
+  :alat-entries 32
+  :unaligned-hardware (:load 8 :store 16))

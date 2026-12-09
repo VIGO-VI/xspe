@@ -6,6 +6,10 @@ xspe_eval_test(ia64_sem ${XSPE_CORE} ${XSPE_LIB} ${XSPE_IA64} ${ia64_t}/run.lisp
 # the 9500's instructions on the poulson model
 xspe_ia64_files(ia64_poulson_l poulson)
 xspe_eval_test(ia64_poulson ${XSPE_CORE} ${XSPE_LIB} ${ia64_poulson_l} ${ia64_t}/run.lisp ${ia64_t}/poulson.lisp)
+# the options other than the defaults (src/isa/ia64/files.cmake) on the tukwila model
+xspe_ia64_options(${CMAKE_CURRENT_BINARY_DIR}/ia64_options.lisp hardware physical)
+xspe_ia64_files(ia64_options_l tukwila ${CMAKE_CURRENT_BINARY_DIR}/ia64_options.lisp)
+xspe_eval_test(ia64_options ${XSPE_CORE} ${XSPE_LIB} ${ia64_options_l} ${ia64_t}/run.lisp ${ia64_t}/options.lisp)
 # the regenerated table equals the committed one (tools/ia64gen)
 if(XSPE_REGEN AND TARGET ia64gen)
     add_test(NAME ia64_regen
@@ -35,7 +39,7 @@ else()
 endif()
 set(XSPE_IA64_REF_ABI ${ia64_abi} CACHE STRING "the IA-64 references' system calls: freebsd or linux")
 set_property(CACHE XSPE_IA64_REF_ABI PROPERTY STRINGS freebsd linux)
-set(ia64_bodies rot,call,spec,fp,alu,mm)
+set(ia64_bodies rot,call,spec,fp,alu,mm,oof)
 if(XSPE_IA64_AS AND XSPE_IA64_LD AND XSPE_IA64_OBJCOPY)
     set(ia64_qemu_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_IA64})
     string(REPLACE ";" "\;" ia64_qemu_lisp "${ia64_qemu_lisp}")

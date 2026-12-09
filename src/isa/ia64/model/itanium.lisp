@@ -5,6 +5,9 @@
 ;;;; branch: brl is an Illegal Operation fault whether it is taken or not
 ;;;; [ITANIUM] Vol. 3, brl; CPUID[4].lb is 0 [ITANIUM] Vol. 1, 3.1.11. The
 ;;;; revision, the archrev and the other bits of CPUID[4] *(unverified)*.
+;;;;
+;;;; :unaligned-hardware nil: every unaligned access faults *(unverified: no
+;;;; source at hand says which unaligned accesses Merced does)*.
 
 (in-package :isa.ia64)
 
@@ -14,4 +17,5 @@
   :cpuid4 #x0
   :features ()
   :stacked-regs 96
-  :alat-entries 32)
+  :alat-entries 32
+  :unaligned-hardware nil)

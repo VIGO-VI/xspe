@@ -192,9 +192,26 @@
          (set-reg pr (dpb ,v (byte 1 ,g) (reg pr))))
        nil)))
 
-;; GRn and its NaT
-(defmacro gr (n) `(reg gr ,n))
-(defmacro gnat (n) `(reg nat ,n))
+;; GRn and its NaT. A stacked register past the frame: "Reading a stacked
+;; register outside the current frame will return an undefined result"
+;; ([ITANIUM] Vol. 1, 4.1.1); "Read of a register outside the current frame.
+;; An undefined value is returned (no fault)." (Vol. 3, Table 2-5); "out-of-
+;; frame reads are required to propagate NaT bits" (Vol. 2, 6.1). No fault
+;; then, and the value the option :out-of-frame-read gives (state.lisp): by
+;; default the view's, else the physical register's (IA64-GR-OUT-OF-FRAME),
+;; its NaT with it.
+(defmacro gr (n)
+  (if (eq (ia64-option :out-of-frame-read) :physical)
+      (let ((g (gensym "N")))
+        `(let ((,g ,n))
+           (if (< ,g (+ 32 (reg-field cfm sof))) (reg gr ,g) (ia64-gr-out-of-frame cpu ,g 0))))
+      `(reg gr ,n)))
+(defmacro gnat (n)
+  (if (eq (ia64-option :out-of-frame-read) :physical)
+      (let ((g (gensym "N")))
+        `(let ((,g ,n))
+           (if (< ,g (+ 32 (reg-field cfm sof))) (reg nat ,g) (ia64-gr-out-of-frame cpu ,g 1))))
+      `(reg nat ,n)))
 
 ;; check_target_register (Vol. 3, 3:? pseudo-code functions): GR0 or a
 ;; stacked register past the frame (SOF) is an Illegal Operation fault

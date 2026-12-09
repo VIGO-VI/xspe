@@ -7,6 +7,9 @@
 ;;;; zx6000 and rx2600 *(unverified: those machines also shipped with
 ;;;; McKinley)*. It implements brl (CPUID[4].lb) [ITANIUM] Vol. 1, 3.1.11.
 ;;;; The revision, the archrev and CPUID[4]'s other bits *(unverified)*.
+;;;;
+;;;; :unaligned-hardware as the 9300's (tukwila.lisp) *(unverified: no source
+;;;; at hand says which unaligned accesses the Itanium 2 does)*.
 
 (in-package :isa.ia64)
 
@@ -16,4 +19,5 @@
   :cpuid4 #x1
   :features (:lb)
   :stacked-regs 96
-  :alat-entries 32)
+  :alat-entries 32
+  :unaligned-hardware (:load 8 :store 16))

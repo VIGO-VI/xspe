@@ -11,6 +11,9 @@
     #:hexagon #:make-hexagon #:hexagon-p #:copy-hexagon
     #:hex-r #:hex-p #:hex-c #:hex-g #:hex-s #:hex-pc #:hex-npc #:hex-exc #:hex-faddr #:hex-stop
     #:hex-refused #:hex-refused-insn #:hex-trapno #:hex-packets
+    ;; system mode (sys.lisp): a machine's view of a thread
+    #:hex-sysmode #:hex-semi #:hex-tlb #:hex-tlbn #:hex-startmask #:hex-resumemask #:hex-nmimask
+    #:+exc-trap0+
     ;; the encodings and semantics (defhex.lisp, gen/)
     #:defhexinsn #:hex-insn-info #:hex-insns
     ;; the guest role (packet.lisp, exec.lisp, asm.lisp), per model: v73-step, v73-run ...

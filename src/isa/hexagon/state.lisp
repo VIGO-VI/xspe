@@ -99,6 +99,7 @@
   ;; system mode (sys.lisp): 0 the user level alone (an exception stops
   ;; the run), 1 the whole thread (events delivered, the MMU, interrupts)
   (sysmode 0 :type (unsigned-byte 8))
+  (semi 0 :type (unsigned-byte 8))         ; 1: trap0(#0) stops (6) for the machine's semihosting first
   (fpop 0 :type (unsigned-byte 8))         ; the packet has a floating-point operation (fp.lisp)
   (snew (u32-array 128) :type (simple-array (unsigned-byte 32) (128)))
   (smask (make-array 2 :element-type '(unsigned-byte 64) :initial-element 0)

@@ -295,8 +295,8 @@ lists none of them until a source says so.
 `kmd.lisp` is Linux's amdgpu DRM interface with no Mesa, libdrm, ROCm or
 HSA between: the structs and request numbers ([LNXAMDGPU-UAPI], checked
 against the system's header by `rdna_kmd_layout`), and the steps (open a
-render node, query it, a context, buffers in GTT mapped and bound in the
-GPU's VM, a PM4 indirect buffer on the compute ring, a wait with a
+render node, query it, a context, buffers in GTT mapped or in VRAM, bound
+in the GPU's VM, a PM4 indirect buffer on the compute ring, a wait with a
 timeout) over the amdgpu resolute's system calls. `pm4.lisp` writes the
 compute ring's packets.
 
@@ -328,9 +328,17 @@ the resolutes `unix,amdgpu,screen`, and the presenter is
 machine whose guest is RDNA (the PS5) is refused with it, as with the
 ROCm host: a build holds one RDNA model.
 
+The render target is in VRAM, and the CPU never touches it. All the
+buffers are made when the GPU opens, and none in a frame. A frame's
+clears are one submission: each clear records its fill dispatch over a
+region of its own, and the flip finishes the job with one copy dispatch
+of all the regions to a readback in GTT, then one wait. The rows then go
+to guest memory (src/present/README.md, "On an AMD GPU").
+
 Tests: `rdna_fill` (the presenter's fill on the reference kernel: the
-node, the kernel's words read back by the decoder, a job's indirect
-buffer, the jobs of whole rows, the copy back, the refusals);
+node, the two kernels' words read back by the decoder, the buffers'
+domains, the frame's indirect buffer, one submission a frame and the
+early ones, the regions of whole rows, the copy back, the refusals);
 `rdna_filldev` (target, not a ctest: the fill on the device, every pixel
 read back):
 

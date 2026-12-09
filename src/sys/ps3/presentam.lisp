@@ -108,6 +108,8 @@
           ((= kind +rsx-event-draw+) (setq *am-draws* (wrap 32 (+ *am-draws* 1))))
           ((= kind +rsx-event-flip+)
            (setq *am-flips* (wrap 32 (+ *am-flips* 1)))
+           ;; the frame's end: its clears, one submission, in guest memory before the display buffer is read
+           (present:present-am-submit)
            (am-show-display rsx))))
   nil)
 

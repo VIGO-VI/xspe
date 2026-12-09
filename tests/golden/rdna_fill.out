@@ -6,10 +6,10 @@ ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 5: return_pointer=7F0000000100 retu
 ioctl DRM_IOCTL_AMDGPU_INFO (40206445) on fd 5: return_pointer=7F0000000100 return_size=28 query=2 arg0=1 arg1=0 arg2=0 arg3=0
 ioctl DRM_IOCTL_AMDGPU_CTX (C0106442) on fd 5: op=1 flags=0 ctx_id=0 priority=FFFFFE00
 ioctl DRM_IOCTL_SYNCOBJ_CREATE (C00864BF) on fd 5: handle=0 flags=0
-ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000 alignment=1000 domains=2 domain_flags=2001
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=10000 alignment=1000 domains=2 domain_flags=2001
 ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=1 _pad=0
-mmap at 10000, 4096 bytes
-ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=1 _pad=0 operation=1 flags=E va_address=10000000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+mmap at 10000, 65536 bytes
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=1 _pad=0 operation=1 flags=E va_address=10000000 offset_in_bo=0 map_size=10000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
 ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000 alignment=1000 domains=2 domain_flags=2001
 ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=2 _pad=0
 mmap at 20000, 4096 bytes
@@ -18,10 +18,14 @@ ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000 alignment=100
 ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=3 _pad=0
 mmap at 30000, 4096 bytes
 ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=3 _pad=0 operation=1 flags=E va_address=10020000 offset_in_bo=0 map_size=1000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
-ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000000 alignment=1000 domains=2 domain_flags=2001
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000000 alignment=1000 domains=4 domain_flags=0
 ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=4 _pad=0
 mmap at 40000, 16777216 bytes
-ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=4 _pad=0 operation=1 flags=E va_address=10030000 offset_in_bo=0 map_size=1000000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=4 _pad=0 operation=1 flags=6 va_address=10030000 offset_in_bo=0 map_size=1000000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
+ioctl DRM_IOCTL_AMDGPU_GEM_CREATE (C0206440) on fd 5: bo_size=1000000 alignment=1000 domains=2 domain_flags=2001
+ioctl DRM_IOCTL_AMDGPU_GEM_MMAP (C0086441) on fd 5: handle=5 _pad=0
+mmap at 50000, 16777216 bytes
+ioctl DRM_IOCTL_AMDGPU_GEM_VA (40406448) on fd 5: handle=5 _pad=0 operation=1 flags=E va_address=11030000 offset_in_bo=0 map_size=1000000 vm_timeline_point=0 vm_timeline_syncobj_out=0 num_syncobj_handles=0 input_fence_syncobj_handles=0
 present: on the amdgpu (its render node): device 13C0, family 149, 8 CUs; the RSX's clears filled by the GPU, its draws not yet
 gpu 1
   0: F4080100 FA000000  s_load_dwordx4
@@ -33,22 +37,39 @@ gpu 1
   7: DC708000 00040302  global_store_dword
   9: BF8C0000  s_waitcnt
  10: BF810000  s_endpgm
-5 x 3: 1
-the job's IB (40 dwords): C0027602 0000020C 00100100 00000000 C0027602 00000212 E0AC0000 00000084 C0017602 00000228 00000000 C0017602 00000215 00000000 C0017602 00000218 00000000 C0037602 00000204 00000000 00000000 00000000 C0037602 00000207 00000040 00000001 00000001 C0027602 00000240 10020000 00000000 C0031502 00000001 00000001 00000001 00008005 C0004602 00000407 FFFF1000 FFFF1000
-its arguments: target 10030000, value 44332211
-5 x 3 again: 1
+copy   0: F4080100 FA000000  s_load_dwordx4
+copy   2: 8F0A8602  s_lshl_b32
+copy   3: 4A02000A  v_add_nc_u32
+copy   4: 34040282  v_lshlrev_b32
+copy   5: BF8C0000  s_waitcnt
+copy   6: DC308000 03040002  global_load_dword
+copy   8: BF8C0000  s_waitcnt
+copy   9: DC708000 00060302  global_store_dword
+copy  11: BF8C0000  s_waitcnt
+copy  12: BF810000  s_endpgm
+5 x 3: 1, 3 x 2: 1, submissions 0
+the regions: 15 at 0, 6 at 64; the target's pixels taken 128
+the clears' arguments: 10030000 44332211, 10030100 55555555; the copy's: 10030000 -> 11030000
+the target: domains 4; the readback: domains 2
+the frame's end: 1, submissions 1
+the frame's IB (120 dwords): C0027602 0000020C 00100100 00000000 C0027602 00000212 E0AC0000 00000084 C0017602 00000228 00000000 C0017602 00000215 00000000 C0017602 00000218 00000000 C0037602 00000204 00000000 00000000 00000000 C0037602 00000207 00000040 00000001 00000001 C0027602 00000240 10020000 00000000 C0031502 00000001 00000001 00000001 00008005 C0004602 00000407 C0027602 0000020C 00100100 00000000 C0027602 00000212 E0AC0000 00000084 C0017602 00000228 00000000 C0017602 00000215 00000000 C0017602 00000218 00000000 C0037602 00000204 00000000 00000000 00000000 C0037602 00000207 00000040 00000001 00000001 C0027602 00000240 10020010 00000000 C0031502 00000001 00000001 00000001 00008005 C0004602 00000407 C0004602 00000407 C0027602 0000020C 00100101 00000000 C0027602 00000212 E0AC0000 00000084 C0017602 00000228 00000000 C0017602 00000215 00000000 C0017602 00000218 00000000 C0037602 00000204 00000000 00000000 00000000 C0037602 00000207 00000040 00000001 00000001 C0027602 00000240 10020C00 00000000 C0031502 00000002 00000001 00000001 00008005 C0004602 00000407 FFFF1000 FFFF1000 FFFF1000 FFFF1000
 1000: 00000000 44332211 44332211 44332211 44332211 44332211 00000000
 1020: 00000000 44332211 44332211 44332211 44332211 44332211 00000000
 1040: 00000000 44332211 44332211 44332211 44332211 44332211 00000000
 1060: 00000000 00000000 00000000 00000000 00000000 00000000 00000000
-7 x 5, 16 pixels a job: 1, jobs 3
-17 x 1, 16 pixels a job: 0, jobs 0
-present: amdgpu: on, fills 3, jobs 5, pixels 65, bytes copied to guest memory 260, failed 0, frames shown 0
-present: amdgpu: on, fills 3, jobs 5, pixels 65, bytes copied to guest memory 260, failed 0, frames shown 0
+1100: 00000000 55555555 55555555 55555555 00000000
+1120: 00000000 55555555 55555555 55555555 00000000
+1140: 00000000 00000000 00000000 00000000 00000000
+the frame's end again, nothing recorded: 1, submissions 0
+7 x 5, 16 pixels a region: 1, regions 3, the frame's end 1, submissions 1
+three clears, two a submission: submissions 2, early 1
+17 x 1, 16 pixels a region: 0, regions 0
+present: amdgpu: on, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0
+present: amdgpu: on, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0
 the pair's summary
 amdgpu: no render node of the amdgpu driver among /dev/dri/renderD128 to renderD191 is of the model's family 149
 present: no amdgpu device of the model: clears are not drawn
 gpu 0, fill 0
-present: amdgpu: off, fills 3, jobs 5, pixels 65, bytes copied to guest memory 260, failed 0, frames shown 0
+present: amdgpu: off, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0
 the pair's summary
 [exit 0]

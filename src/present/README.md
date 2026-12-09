@@ -344,6 +344,15 @@ the bytes counted), and a flip's display buffer goes to the screen resolute as a
 or offscreen with `--headless`, `--shot` and `KIT_PRESENT_DUMP`). The PS3's pair is
 `src/sys/ps3/presentam.lisp`: a clear of colour target 0 on the GPU, flips shown, draws counted.
 
+The render target is in VRAM. A frame is one submission: each clear records a fill dispatch over its own
+region of the target, and the flip (before its display buffer is read) adds one copy dispatch of all the
+regions to a readback in GTT, submits, and waits once. Then each clear's rows go to guest memory. Both
+copies are counted: the GPU's (the target to the readback) and the CPU's (the readback to guest memory).
+A frame whose clears do not fit (128 clears, the 64 KiB indirect buffer, the 16 MiB target) submits early,
+counted. Every buffer is made when the GPU opens. A clear lands in guest memory at its frame's end, so a
+guest that reads or writes the cleared pixels with its CPU before the flip sees the old pixels, or loses its
+writes. Nothing fences that yet (a question for the maintainer in the commit).
+
 It does not touch the desktop. The node is the build model's (gfx1036 by default: Raphael's and
 Granite Ridge's integrated GPU, which on a desktop usually drives no screen); a GPU of another family,
 such as the discrete GPU a Wayland compositor draws with, is closed as soon as its family is read.

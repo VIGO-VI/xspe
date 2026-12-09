@@ -4,14 +4,25 @@
 ;;;; The GPU is reached through Linux's amdgpu driver (src/isa/rdna/kmd.lisp, the amdgpu resolute's system
 ;;;; calls), with no Mesa, libdrm or ROCm: the render node of the build's model only (AMDGPU-OPEN: on a
 ;;;; desktop, the integrated GPU, not the discrete one the compositor draws with), no mode setting, no scanout
-;;;; buffer. Our context has the priority LOW. Four buffers in GTT, coherent and mapped: the indirect buffer
-;;;; (buffer 0), the fill kernel (1), its arguments (2) and the fill target (3, 16 MiB). Each is ours alone:
-;;;; the GPU writes no memory but these.
+;;;; buffer. Our context has the priority LOW. Five buffers, all made when the GPU opens (nothing is allocated
+;;;; in a frame): in GTT, coherent and mapped, the indirect buffer (buffer 0), the kernels (1: the fill kernel,
+;;;; the copy kernel 256 bytes in), their arguments (2) and the readback (4, 16 MiB); in VRAM, the render
+;;;; target (3, 16 MiB), which the CPU never touches. Each is ours alone: the GPU writes no memory but these.
 ;;;;
-;;;; A fill is one dispatch on the compute ring (pm4.lisp's RDNA-IB-DISPATCH-W32: wave32, 64 lanes a group)
-;;;; of the fill kernel below, which writes a value over the target's first pixels, one pixel a lane; then
-;;;; the job is waited for (one second at most) and the pixels are written back to guest memory row by row
-;;;; (one copy, counted: the target is not guest memory). A fill of more than *AM-JOB-PIXELS* (the target's
+;;;; One submission a frame, not one a clear. A clear records one dispatch of the fill kernel below into the
+;;;; frame's indirect buffer (pm4.lisp's RDNA-IB-DISPATCH-W32: wave32, 64 lanes a group), over a region of the
+;;;; target of its own: the regions follow one another from the target's start, each at a multiple of 64
+;;;; pixels, so a group's pixels past a fill's end fall in its own padding. At the frame's end (the flip,
+;;;; before its display buffer is read; the close) the job is finished and submitted: a CS partial flush, one
+;;;; dispatch of the copy kernel over all the regions to the readback in GTT (the GPU's copy, counted), one
+;;;; wait (one second at most); then each clear's rows go from the readback to guest memory (the CPU's copy,
+;;;; counted: neither buffer is guest memory). A frame whose clears do not fit (more than *AM-BATCH-MAX*
+;;;; clears, the indirect buffer, or the target's pixels) submits early, counted. A clear larger than the
+;;;; whole target is cut in whole rows, a submission each part.
+;;;;
+;;;; So a clear lands in guest memory at its frame's end. A guest that reads, or writes with its CPU, the
+;;;; pixels of a clear before that frame's flip sees the pixels before the clear, or loses its writes: the
+;;;; description has no fence for it yet (docs/design.md, the maintainer's question). A fill of more than *AM-JOB-PIXELS* (the target's
 ;;;; 4194304 pixels) is several dispatches of whole rows, each waited for; a row longer than that is refused. A submit or a wait that fails turns the GPU off for the run (said
 ;;;; once, counted): no job is submitted again.
 ;;;;
@@ -26,6 +37,19 @@
 ;;;;   s_waitcnt 0
 ;;;;   v_mov_b32 v3, s6
 ;;;;   global_store_dword v2, v3, s[4:5]
+;;;;   s_waitcnt 0
+;;;;   s_endpgm
+;;;;
+;;;; The copy kernel, in the same ABI (s[4:5] the source's address, s[6:7] the destination's):
+;;;;
+;;;;   s_load_dwordx4 s[4:7], s[0:1], 0
+;;;;   s_lshl_b32 s10, s2, 6
+;;;;   v_add_nc_u32 v1, s10, v0
+;;;;   v_lshlrev_b32 v2, 2, v1
+;;;;   s_waitcnt 0
+;;;;   global_load_dword v3, v2, s[4:5]
+;;;;   s_waitcnt 0
+;;;;   global_store_dword v2, v3, s[6:7]
 ;;;;   s_waitcnt 0
 ;;;;   s_endpgm
 ;;;;
@@ -46,8 +70,13 @@
 (defconstant +am-target-bytes+ #x1000000 "the fill target: 16 MiB")
 (defconstant +am-target-pixels+ #x400000 "its pixels, 4 bytes each: a multiple of a group's 64")
 (declaim (type u32 *am-job-pixels*))
-(defparameter *am-job-pixels* +am-target-pixels+ "a job's pixels at most: the target's (a test makes it smaller)")
-(defconstant +am-small-bytes+ 4096 "the indirect buffer, the kernel, its arguments")
+(defparameter *am-job-pixels* +am-target-pixels+ "a clear's region's pixels at most: the target's (a test makes it smaller); a larger clear is cut in whole rows")
+(defconstant +am-small-bytes+ 4096 "the kernels, their arguments")
+(defconstant +am-ib-bytes+ 65536 "the frame's indirect buffer")
+(defconstant +am-ib-reserve+ 1024 "the indirect buffer's bytes kept for the frame's end: the flush, the copy, the padding")
+(defconstant +am-batch-max+ 128 "a frame's clears in one submission at most: their arguments, 16 bytes each")
+(declaim (type u32 *am-batch-max*))
+(defparameter *am-batch-max* +am-batch-max+ "a submission's clears at most (a test makes it smaller)")
 (defconstant +am-group+ 64 "a group's lanes: two waves of 32")
 (defconstant +am-vgprs+ 4 "the fill kernel's VGPRs: v0 to v3")
 
@@ -66,16 +95,32 @@
      (am-enc 'v_mov_b32 :vdst 3 :src0 6)
      (am-enc 'global_store_dword :addr 2 :data 3 :saddr 4 :offset 0)
      (am-enc 's_waitcnt :simm16 0)
+     (am-enc 's_endpgm)))
+  (defun am-copy-kernel ()
+    "the copy kernel's dwords (the header above)"
+    (append
+     (am-enc 's_load_dwordx4 :sdata 4 :sbase 0 :offset 0 :soffset +src-null+)
+     (am-enc 's_lshl_b32 :sdst 10 :ssrc0 2 :ssrc1 (rdna-inline-operand 6))
+     (am-enc 'v_add_nc_u32 :vdst 1 :src0 10 :vsrc1 0)
+     (am-enc 'v_lshlrev_b32 :vdst 2 :src0 (rdna-inline-operand 2) :vsrc1 1)
+     (am-enc 's_waitcnt :simm16 0)
+     (am-enc 'global_load_dword :vdst 3 :addr 2 :saddr 4 :offset 0)
+     (am-enc 's_waitcnt :simm16 0)
+     (am-enc 'global_store_dword :addr 2 :data 3 :saddr 6 :offset 0)
+     (am-enc 's_waitcnt :simm16 0)
      (am-enc 's_endpgm))))
 
-(defmacro am-kernel-len () (length (am-fill-kernel)))
-(defmacro am-kernel-array ()
-  (let ((w (am-fill-kernel)))
-    `(make-array ,(length w) :element-type 'u32 :initial-contents ',w)))
-(defmacro am-kernel-declaim ()
-  `(declaim (type (simple-array u32 (,(length (am-fill-kernel)))) *am-kernel*)))
-(defparameter *am-kernel* (am-kernel-array))
-(am-kernel-declaim)
+;; a kernel's dwords as a typed array, made at build time: (am-kernel-def VAR LEN-MACRO BUILDER)
+(defmacro am-kernel-def (var len builder)
+  (let ((w (funcall builder)))
+    `(progn
+       (defmacro ,len () ,(length w))
+       (declaim (type (simple-array u32 (,(length w))) ,var))
+       (defparameter ,var (make-array ,(length w) :element-type 'u32 :initial-contents ',w)))))
+(am-kernel-def *am-kernel* am-kernel-len am-fill-kernel)
+(am-kernel-def *am-copy* am-copy-len am-copy-kernel)
+(defconstant +am-copy-at+ 256 "the copy kernel's offset in buffer 1")
+(defconstant +am-copy-args+ 3072 "the copy's arguments' offset in buffer 2 (the clears' are at 16 bytes each from 0)")
 
 (declaim (type u8 *am-open* *am-screen* *am-gpu*) (type u32 *am-pic-w* *am-pic-h* *am-shown-w* *am-shown-h*)
          (type u64 *am-frames* *am-fills* *am-jobs* *am-pixels* *am-copied* *am-failed*))
@@ -90,7 +135,18 @@
 (defparameter *am-fills* 0)
 (defparameter *am-jobs* 0)
 (defparameter *am-pixels* 0)
-(defparameter *am-copied* 0 "bytes copied from the target to guest memory")
+(defparameter *am-copied* 0 "bytes copied from the readback to guest memory")
+(declaim (type u64 *am-early* *am-gpu-copied*) (type u32 *am-batch-n* *am-batch-px*)
+         (type (simple-array u32 (128)) *am-b-ea* *am-b-pitch* *am-b-w* *am-b-h* *am-b-at*))
+(defparameter *am-early* 0 "submissions beyond one a frame: a frame's clears that did not fit")
+(defparameter *am-gpu-copied* 0 "bytes the GPU copied from the target to the readback")
+(defparameter *am-batch-n* 0 "the clears recorded in the frame's job")
+(defparameter *am-batch-px* 0 "the target's pixels the job's regions take")
+(defvar *am-b-ea* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *am-b-pitch* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *am-b-w* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *am-b-h* (make-array 128 :element-type 'u32 :initial-element 0))
+(defvar *am-b-at* (make-array 128 :element-type 'u32 :initial-element 0))
 (defparameter *am-failed* 0)
 
 (declaim (type (simple-array u32 (2073600)) *am-pic*))
@@ -108,16 +164,27 @@
                    (logior (amdgpu-const "AMDGPU_VM_PAGE_READABLE") (amdgpu-const "AMDGPU_VM_PAGE_WRITEABLE")
                            (amdgpu-const "AMDGPU_VM_PAGE_EXECUTABLE"))))
 
+(defun am-vram-bo (size)
+  "a render target in VRAM, the GPU's alone (no CPU access asked), bound in the GPU's VM -> its number, or -1"
+  (declare (type u64 size))
+  (amdgpu-bo-alloc *am* size (amdgpu-const "AMDGPU_GEM_DOMAIN_VRAM") 0
+                   (logior (amdgpu-const "AMDGPU_VM_PAGE_READABLE") (amdgpu-const "AMDGPU_VM_PAGE_WRITEABLE"))))
+
 (defun am-gpu-open ()
-  "the device, a context, a syncobj, the four buffers and the kernel in buffer 1 -> 1, or 0 (said why)"
+  "the device, a context, a syncobj, the five buffers and the kernels in buffer 1 -> 1, or 0 (said why)"
   (let ((g *am*))
     (if (and (= (amdgpu-open g) 1) (= (amdgpu-query-info g) 1) (= (amdgpu-ctx-create g) 1)
              (= (amdgpu-syncobj-create g) 1)
-             (= (am-bo +am-small-bytes+) 0) (= (am-bo +am-small-bytes+) 1) (= (am-bo +am-small-bytes+) 2)
-             (= (am-bo +am-target-bytes+) 3))
+             (= (am-bo +am-ib-bytes+) 0) (= (am-bo +am-small-bytes+) 1) (= (am-bo +am-small-bytes+) 2)
+             (= (am-vram-bo +am-target-bytes+) 3) (= (am-bo +am-target-bytes+) 4))
         (progn
           (dotimes (i (am-kernel-len))
             (host-amdgpu-map-write32 (aref (amdgpu-bo-map g) 1) (* i 4) (aref *am-kernel* i)))
+          (dotimes (i (am-copy-len))
+            (host-amdgpu-map-write32 (aref (amdgpu-bo-map g) 1) (+ +am-copy-at+ (* i 4)) (aref *am-copy* i)))
+          ;; the copy's arguments never change: the target, then the readback
+          (host-amdgpu-map-write64 (aref (amdgpu-bo-map g) 2) +am-copy-args+ (aref (amdgpu-bo-va g) 3))
+          (host-amdgpu-map-write64 (aref (amdgpu-bo-map g) 2) (+ +am-copy-args+ 8) (aref (amdgpu-bo-va g) 4))
           (host-write-string "present: on the amdgpu (its render node): device ")
           (host-write-hex (amdgpu-device-id g) 4)
           (host-write-string ", family ")
@@ -156,40 +223,82 @@
   (host-newline)
   0)
 
-(defun am-fill-job (n value)
-  "the fill kernel over the target's first N pixels (N > 0), submitted and waited for -> 1, or 0"
-  (declare (type u32 n value))
-  (let ((g *am*) (ib *am-ib*))
-    (host-amdgpu-map-write64 (aref (amdgpu-bo-map g) 2) 0 (aref (amdgpu-bo-va g) 3))
-    (host-amdgpu-map-write32 (aref (amdgpu-bo-map g) 2) 8 value)
-    (rdna-ib-reset ib (aref (amdgpu-bo-map g) 0))
-    (rdna-ib-dispatch-w32 ib (aref (amdgpu-bo-va g) 1) (aref (amdgpu-bo-va g) 2) +am-vgprs+
-                          (floor (+ n (- +am-group+ 1)) +am-group+) +am-group+)
+(defun am-groups (n) (declare (type u32 n)) (floor (+ n (- +am-group+ 1)) +am-group+))
+
+(defun am-submit ()
+  "the frame's job finished, submitted and waited for, its clears written to guest memory -> 1, or 0 (a failure:
+   the GPU off). Nothing recorded: nothing submitted"
+  (let ((g *am*) (ib *am-ib*) (n *am-batch-n*) (m (aref (amdgpu-bo-map *am*) 4)))
+    (declare (type u32 n m))
+    (when (= n 0)
+      (return-from am-submit 1))
+    (rdna-ib-cs-flush ib)
+    (rdna-ib-dispatch-w32 ib (+ (aref (amdgpu-bo-va g) 1) +am-copy-at+) (+ (aref (amdgpu-bo-va g) 2) +am-copy-args+)
+                          +am-vgprs+ (am-groups *am-batch-px*) +am-group+)
     (rdna-ib-pad ib (amdgpu-ib-size-align g))
-    (setq *am-jobs* (+ *am-jobs* 1))
-    (if (and (= (amdgpu-submit g (amdgpu-const "AMDGPU_HW_IP_COMPUTE") 0 0 (rdna-ib-pos ib)
-                               (amdgpu-const "AMDGPU_IB_FLAG_EMIT_MEM_SYNC"))
-                1)
-             (= (amdgpu-wait-cs g (amdgpu-const "AMDGPU_HW_IP_COMPUTE") 0 1000) 1))
-        1
-        0)))
+    (setq *am-jobs* (+ *am-jobs* 1) *am-batch-n* 0 *am-gpu-copied* (+ *am-gpu-copied* (* 4 *am-batch-px*))
+          *am-batch-px* 0)
+    (unless (and (= (amdgpu-submit g (amdgpu-const "AMDGPU_HW_IP_COMPUTE") 0 0 (rdna-ib-pos ib)
+                                   (amdgpu-const "AMDGPU_IB_FLAG_EMIT_MEM_SYNC"))
+                    1)
+                 (= (amdgpu-wait-cs g (amdgpu-const "AMDGPU_HW_IP_COMPUTE") 0 1000) 1))
+      (return-from am-submit (am-gpu-failed)))
+    (dotimes (c n)
+      (let ((w (aref *am-b-w* c)) (at (aref *am-b-at* c)))
+        (declare (type u32 w at))
+        (dotimes (k (aref *am-b-h* c))
+          (host-amdgpu-map-to-guest m (* (+ at (* k w)) 4)
+                                    (wrap 32 (+ (aref *am-b-ea* c) (* k (aref *am-b-pitch* c)))) (* w 4)))
+        (setq *am-copied* (+ *am-copied* (* 4 w (aref *am-b-h* c))))))
+    1))
+
+(defun am-record (ea pitch w h value)
+  "one clear's fill dispatch recorded in the frame's job, over a region of its own (the room checked) -> 1"
+  (declare (type u32 ea pitch w h value))
+  (let* ((g *am*) (ib *am-ib*) (c *am-batch-n*) (at *am-batch-px*) (n (* w h)) (args (* c 16)))
+    (declare (type u32 c at n args))
+    (when (= c 0)
+      (rdna-ib-reset ib (aref (amdgpu-bo-map g) 0)))
+    (host-amdgpu-map-write64 (aref (amdgpu-bo-map g) 2) args (+ (aref (amdgpu-bo-va g) 3) (* at 4)))
+    (host-amdgpu-map-write32 (aref (amdgpu-bo-map g) 2) (+ args 8) value)
+    (rdna-ib-dispatch-w32 ib (aref (amdgpu-bo-va g) 1) (+ (aref (amdgpu-bo-va g) 2) args) +am-vgprs+ (am-groups n)
+                          +am-group+)
+    (setf (aref *am-b-ea* c) ea (aref *am-b-pitch* c) pitch (aref *am-b-w* c) w (aref *am-b-h* c) h
+          (aref *am-b-at* c) at)
+    (setq *am-batch-n* (+ c 1) *am-batch-px* (+ at (* (am-groups n) +am-group+)))
+    1))
+
+(defun am-fits (n)
+  "1 when a clear of N pixels fits in the frame's job as it is"
+  (declare (type u32 n))
+  (if (and (< *am-batch-n* *am-batch-max*)
+           (<= (+ *am-batch-px* (* (am-groups n) +am-group+)) +am-target-pixels+)
+           (<= (+ (* 4 (rdna-ib-pos *am-ib*)) 256 +am-ib-reserve+) +am-ib-bytes+))
+      1 0))
+
+(defun present-am-submit ()
+  "the frame's end: its clears submitted as one job and written to guest memory -> 1, or 0 (a failure)"
+  (if (= *am-gpu* 0) 0 (am-submit)))
 
 (defun present-am-fill-guest (ea pitch width height value)
   "WIDTH x HEIGHT pixels of 4 bytes, VALUE each (little-endian: its low byte first in memory), at guest EA,
-   rows PITCH bytes apart, filled by the GPU and written back -> 1, or 0 (no GPU, or a failure)"
+   rows PITCH bytes apart: recorded in the frame's job, written to guest memory at the frame's end
+   (PRESENT-AM-SUBMIT) -> 1, or 0 (no GPU, a row longer than the target, or a failure)"
   (declare (type u32 ea pitch width height value))
   (when (or (= *am-gpu* 0) (= width 0) (= height 0) (> width *am-job-pixels*))
     (return-from present-am-fill-guest 0))
-  (let ((rows (floor *am-job-pixels* width)) (y 0) (m (aref (amdgpu-bo-map *am*) 3)))
-    (declare (type u32 rows y m))
+  (let ((rows (floor *am-job-pixels* width)) (y 0))
+    (declare (type u32 rows y))
     (loop while (< y height)
-          do (let* ((r (min rows (- height y))) (n (* r width)))
-               (declare (type u32 r n))
-               (when (= (am-fill-job n value) 0)
-                 (return-from present-am-fill-guest (am-gpu-failed)))
-               (dotimes (k r)
-                 (host-amdgpu-map-to-guest m (* k width 4) (wrap 32 (+ ea (* (+ y k) pitch))) (* width 4)))
-               (setq y (+ y r) *am-copied* (+ *am-copied* (* n 4))))))
+          do (let ((r (min rows (- height y))))
+               (declare (type u32 r))
+               (when (= (am-fits (* r width)) 0)
+                 ;; the frame's job is full: submitted now, early
+                 (setq *am-early* (+ *am-early* 1))
+                 (when (= (am-submit) 0)
+                   (return-from present-am-fill-guest 0)))
+               (am-record (wrap 32 (+ ea (* y pitch))) pitch width r value)
+               (setq y (+ y r)))))
   (setq *am-fills* (+ *am-fills* 1) *am-pixels* (+ *am-pixels* (* width height)))
   1)
 
@@ -198,9 +307,11 @@
   (host-write-string "present: amdgpu: ")
   (host-write-string (if (= *am-gpu* 1) "on" "off"))
   (host-write-string ", fills ") (host-write-udec *am-fills*)
-  (host-write-string ", jobs ") (host-write-udec *am-jobs*)
+  (host-write-string ", submissions ") (host-write-udec *am-jobs*)
+  (host-write-string " (early ") (host-write-udec *am-early*) (host-write-string ")")
   (host-write-string ", pixels ") (host-write-udec *am-pixels*)
-  (host-write-string ", bytes copied to guest memory ") (host-write-udec *am-copied*)
+  (host-write-string ", bytes copied by the GPU to the readback ") (host-write-udec *am-gpu-copied*)
+  (host-write-string ", by the CPU to guest memory ") (host-write-udec *am-copied*)
   (host-write-string ", failed ") (host-write-udec *am-failed*)
   (host-write-string ", frames shown ") (host-write-udec *am-frames*)
   (host-newline)
@@ -271,6 +382,7 @@
 (defun present-close ()
   "the summary; the GPU's buffers, context and node closed; the screen closed"
   (when (= *am-open* 1)
+    (present-am-submit)
     (present-am-status)
     (present-pair-summary)
     (amdgpu-close *am*)

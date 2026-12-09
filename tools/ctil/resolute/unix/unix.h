@@ -104,9 +104,25 @@ uint64_t CTIL_N(host_audio_wait)(uint64_t frames);
 uint32_t CTIL_N(host_synth_open)(uint32_t model);
 void CTIL_N(host_synth_write)(uint32_t reg, uint32_t val, uint64_t frame);
 uint32_t CTIL_N(host_synth_pending)(void);
-/* HOST-AUDIO-STORE: a host whose ring is its own (HOST-AUDIO-INFO 7; the win32 resolute's ASIO host) defines
- * CTIL_AUDIO_STORE and its own inline one (win32.h); the mixer calls none of the others' */
-#ifndef CTIL_AUDIO_STORE
+/* HOST-AUDIO-BEGIN and HOST-AUDIO-STORE (src/lib/audout.lisp): a build whose host keeps the ring (the switch
+ * audio-store): the unix resolute's ALSA, PulseAudio and PipeWire hosts (pcmput.h: the frame into the period's
+ * buffer the host began, inline), the win32 resolute's ASIO host (win32.h, which defines CTIL_AUDIO_STORE and its
+ * own). A build whose ring is in guest memory calls neither: the stubs below are never called */
+#if defined(CTIL_AUDIO_ALSA) || defined(CTIL_AUDIO_PULSE) || defined(CTIL_AUDIO_PIPEWIRE)
+#define CTIL_AUDIO_STORE 1
+#include "pcmput.h"
+extern struct pcm_put CTIL_N(pcm_put);
+void CTIL_N(host_audio_begin)(uint32_t at, uint32_t frames);
+static inline void CTIL_N(host_audio_store)(uint32_t i, int32_t l, int32_t r)
+{
+	pcm_put_store(&CTIL_N(pcm_put), i, l, r);
+}
+#elif !defined(CTIL_AUDIO_STORE)
+static inline void CTIL_N(host_audio_begin)(uint32_t at, uint32_t frames)
+{
+	(void)at;
+	(void)frames;
+}
 static inline void CTIL_N(host_audio_store)(uint32_t i, int32_t l, int32_t r)
 {
 	(void)i;

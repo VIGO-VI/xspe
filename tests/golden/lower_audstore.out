@@ -1,4 +1,5 @@
 frames stored: 1024
 out of their place in the ring: 0
+periods begun: 4
 frames committed: 1024, dropped: 0
 the bytes stored are the frames made

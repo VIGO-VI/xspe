@@ -6,17 +6,29 @@
  * Each host gives the same functions over its own structure, whose common fields are
  *
  *   rate, fmt (a PCM_FMT_), bpf (bytes a frame), frag (a period's bytes), frags (the ring's periods), bytes (the
- *   ring's), mapped (1: the host plays the ring where it is), started, stalled, underruns, why[]
+ *   ring's), started, stalled, underruns, why[]
  *
- * and the calls (oss.h says each one's contract; the others keep it):
+ * Two kinds, by where the mixer writes (the table of cmake/switch.cmake: ring or store):
+ *
+ * - The ring is in guest memory and the device's buffer is mapped over it (OSS: oss.h says each call's contract):
+ *     map(o, at), remap(o, at), and o->mapped.
+ * - The host keeps the ring (ALSA, PulseAudio, PipeWire: PCM_STORE; the switch audio-store), the device's buffers
+ *   handed out a period at a time where the library chooses:
+ *     begin(o, bytes, wait_ms)   the next period's buffer, BYTES (a period) of room, taken: snd_pcm_mmap_begin's
+ *                                area, pa_stream_begin_write's memory, a dequeued pw_buffer -> its memory, where the
+ *                                mixer stores the period (HOST-AUDIO-STORE, pcmput.h); NULL with no room in WAIT_MS
+ *                                (0: no wait), or when the host cannot hand one out (said in why)
+ *     commit(o, bytes)           that buffer handed to the device, no byte moved -> 0, or -1
+ *   The ring is the device's buffer in whole periods: the bytes given back are those committed less those the
+ *   device still holds.
+ *
+ * and the calls both have:
  *
  *   open(o, dev, fmt, rate, period, periods)    the device, configured; the ring granted
- *   set_rate(o, rate)                           the ring at another rate (KIT_AUDIO_MIX=os) before the map
- *   map(o, at)                                  the ring at AT is played where it is (OSS, ALSA's hw: the device's
- *                                               buffer mapped over it; the servers: read in place)
- *   remap(o, at)                                after a state load mapped guest memory again
+ *   set_rate(o, rate)                           the ring at another rate (KIT_AUDIO_MIX=os)
  *   start(o), taken(o, committed), wait(o, want, committed, timeout_ms)
- *   write(o, p, n)                              not mapped: N bytes given, blocking (the device paces)
+ *   write(o, p, n)                              N bytes given, blocking (the device paces): one copy, for the
+ *                                               machines not on the audio state and where no period is begun
  *   delay(o)                                    the bytes the device and its server still hold, -1
  *   driver_underruns(o), describe(o, s, n), close(o)
  *
@@ -36,18 +48,24 @@ typedef struct oss_out pcm_out;
 #define PCM(f) alsa_##f
 #define PCM_HOST "alsa"
 #define PCM_WRITTEN_INTO "ALSA's buffer"
+#define PCM_STORE 1
+#define PCM_DELAY_HOLDS_RING 1   /* snd_pcm_delay counts ALSA's buffer, the ring */
 typedef struct alsa_out pcm_out;
 #elif defined(CTIL_AUDIO_PULSE)
 #include "pulse.h"
 #define PCM(f) pulse_##f
 #define PCM_HOST "pulse"
 #define PCM_WRITTEN_INTO "the server's memory"
+#define PCM_STORE 1
+#define PCM_DELAY_HOLDS_RING 1   /* pa_stream_get_latency counts the stream's buffer, the ring */
 typedef struct pulse_out pcm_out;
 #elif defined(CTIL_AUDIO_PIPEWIRE)
 #include "pipewire.h"
 #define PCM(f) pwo_##f
 #define PCM_HOST "pipewire"
 #define PCM_WRITTEN_INTO "the stream's buffer"
+#define PCM_STORE 1
+#define PCM_DELAY_HOLDS_RING 0   /* the graph's delay, after the queued buffers */
 typedef struct pwo_out pcm_out;
 #endif
 

@@ -1,0 +1,4 @@
+no wait in the build: 2560 frames given at once, 0 dropped
+audio: the ring was full (the machine ran ahead of the device): a period's frames dropped
+no wait in the build, a card: 1024 frames given, 1536 dropped, 0 waits
+[exit 0]

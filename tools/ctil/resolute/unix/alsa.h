@@ -1,5 +1,6 @@
-/* alsa.h - the unix resolute's ALSA audio device (alsa.c): a PCM of alsa-lib, configured for a small period, the
- * ring played where it is, its play position tracked. The calls keep oss.h's contracts (pcmhost.h).
+/* alsa.h - the unix resolute's ALSA audio device (alsa.c): a PCM of alsa-lib, configured for a small period, each
+ * period of the ring stored by the mixer into the area snd_pcm_mmap_begin gives, its play position tracked. The calls
+ * keep pcmhost.h's contracts for a host that keeps the ring.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * No kit header here: tests/audio/pcm.c builds alsa.c alone.
@@ -24,29 +25,25 @@ struct alsa_out {
 	unsigned fmt;           /* granted: an ALSA_FMT_ */
 	unsigned bpf;           /* bytes a frame */
 	unsigned frag;          /* the ring's period: ALSA's period, bytes */
-	unsigned frags;         /* the ring's periods: ALSA's buffer's where the ring is that buffer, else 2 */
-	unsigned bytes;         /* frag * frags */
+	unsigned frags;         /* the ring's periods: ALSA's buffer's */
+	unsigned bytes;         /* frag * frags: ALSA's buffer */
 	unsigned long period;   /* ALSA's period, frames */
 	unsigned long buffer;   /* ALSA's buffer, frames */
 	int mmap_access;        /* 1: SND_PCM_ACCESS_MMAP_INTERLEAVED (mmap_begin/commit), 0: writei */
-	int can_alias;          /* a hw PCM with mmap whose buffer is the ring's size in whole pages */
-	int alias;              /* 1: the device's buffer is mapped over the ring: the mixer writes it, no copy */
-	int mapped;             /* 1: the ring is played where it is (map) */
 	int started;
 	int stalled;
-	const uint8_t *ring;    /* mapped: the ring */
-	uint8_t *own;           /* write(): a ring of our own */
-	uint64_t committed;     /* bytes the writer gave, in the host's count */
-	uint64_t moved;         /* bytes handed to ALSA (committed to its buffer) */
-	int64_t shift;          /* the writer's count less the host's: whole rings (a state load), bytes */
+	uint8_t *cur;           /* the period begun: its place in ALSA's buffer (snd_pcm_mmap_begin's area) */
+	unsigned long off;      /* its offset there, frames */
+	unsigned long pad;      /* frames of silence committed to bring ALSA's place back onto a period */
+	uint8_t *own;           /* write() with writei: a period of our own */
 	uint64_t underruns;     /* xruns recovered (snd_pcm_recover after -EPIPE) */
 	char why[160];
 };
 
 int alsa_open(struct alsa_out *o, const char *dev, unsigned fmt, unsigned rate, unsigned period, unsigned periods);
 int alsa_set_rate(struct alsa_out *o, unsigned rate);
-int alsa_map(struct alsa_out *o, void *at);
-int alsa_remap(struct alsa_out *o, void *at);
+void *alsa_begin(struct alsa_out *o, unsigned bytes, unsigned wait_ms);
+int alsa_commit(struct alsa_out *o, unsigned bytes);
 int alsa_start(struct alsa_out *o);
 uint64_t alsa_taken(struct alsa_out *o, uint64_t committed);
 uint64_t alsa_wait(struct alsa_out *o, uint64_t want, uint64_t committed, unsigned timeout_ms);

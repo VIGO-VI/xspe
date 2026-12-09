@@ -454,6 +454,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     # CTIL_AUDIO_<HOST>, its library linked; a host that cannot be built here is refused, never swapped
     string(TOUPPER ${XSPE_AUDIO_HOST_IS} xspe_ah_u)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_AUDIO_HOST="${XSPE_AUDIO_HOST_IS}" CTIL_AUDIO_${xspe_ah_u})
+    # XSPE_AUDIO_PACE=free (the switch audio-free): the resolute neither paces nor opens a device unasked
+    if(XSPE_AUDIO_FREE)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_AUDIO_PACE_FREE)
+    endif()
     if(XSPE_AUDIO_HOST_IS STREQUAL "sdl3" AND NOT xspe_sdl3 AND NOT WIN32)
         message(FATAL_ERROR "XSPE_AUDIO_HOST=sdl3: this build has no SDL 3 (XSPE_WITH_SDL3, SDL3/SDL.h): another host "
             "(oss, alsa, pulse, pipewire) or none")

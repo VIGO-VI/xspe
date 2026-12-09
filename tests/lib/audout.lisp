@@ -6,9 +6,13 @@
 ;;;; signal of our own (a ramp over the whole s16 range on the left, its negation on the right, saturated), and
 ;;;; checks each sample the host was given against the format's rule (core's AUD-S16-S8, AUD-S16-U8). Then a
 ;;;; host that paces the machine (a card, HOST-AUDIO-INFO 6): 10 periods into a ring of 4, nothing dropped, the
-;;;; mixer waits for the card, and the frames are those of the host that plays at once. Last a host that keeps the
-;;;; ring itself (HOST-AUDIO-INFO 7, ASIO's): each frame through HOST-AUDIO-STORE, nothing in guest memory, at once
-;;;; and paced: the frames those of the S16LE ring.
+;;;; mixer waits for the card, and the frames are those of the host that plays at once.
+;;;;
+;;;; The same file in two other builds (a build model first, tests/lib/tests.cmake): lib_audout_store, a host that
+;;;; keeps the ring itself (audio-store: ALSA's, the servers', ASIO's): each period begun (HOST-AUDIO-BEGIN), each
+;;;; frame through HOST-AUDIO-STORE at its place in the period, nothing in guest memory, at once and paced: the
+;;;; bytes those of an s16le ring of the signal, hashed here. lib_audout_free, a build with no wait
+;;;; (XSPE_AUDIO_PACE=free: audio-free): the card is never waited for, and what does not fit is dropped.
 
 (in-package :lib)
 
@@ -37,26 +41,41 @@
         (unless (= (aref kept i) (ao-want fmt x)) (setq bad (+ bad 1)))))
     (values (length kept) bad *ref-aout-hash*)))
 
-(dolist (f '((0 "s16le") (1 "s16be") (2 "s8") (3 "u8")))
-  (multiple-value-bind (n bad h) (ao-run (first f) nil 2000)
-    (format t "~A: ~D samples given, ~D not as the rule, bytes a sample ~D, FNV-1a ~8,'0X~%"
-            (second f) n bad *aout-width* h)))
+;; the signal's bytes as an s16le ring holds them, FNV-1a: what a host that keeps the ring must be given
+(defun ao-hash (n)
+  (let ((h 2166136261))
+    (dotimes (i n)
+      (dolist (x (list (ao-l i) (ao-r i)))
+        (dolist (b (list (ldb (byte 8 0) x) (ldb (byte 8 8) x)))
+          (setq h (ldb (byte 32 0) (* (logxor h b) 16777619))))))
+    h))
 
-;; the rules by hand: -32768, -1, 0, 32767 to s8 -128 -1 0 127, to u8 0 127 128 255 (as an 8-bit card's silence)
-(format t "s8 ~{~D~^ ~}, u8 ~{~D~^ ~}~%" (mapcar (lambda (x) (aud-s16-s8 x)) '(-32768 -1 0 32767))
-        (mapcar (lambda (x) (aud-s16-u8 x)) '(-32768 -1 0 32767)))
-
-(let ((h0 (nth-value 2 (ao-run 0 nil 2560))))
-  (ao-run 0 t 2560)
-  (format t "a card that paces: ~D frames given, ~D dropped, ~D waits; the frames ~A~%"
-          *ref-aout-frames* (aout-dropped) *ref-aout-waits*
-          (if (= h0 *ref-aout-hash*) "as the host that plays at once" "DIFFERENT")))
-
-(let ((h0 (nth-value 2 (ao-run 0 nil 2560))))
-  (setq *ref-aout-store* t)
+(build-case
+ (:audio-store
   (dolist (card '(nil t))
+    (setq *ref-aout-begins* 0)
     (multiple-value-bind (n bad h) (ao-run 0 card 2560)
-      (format t "the host's own ring~A: ~D samples stored, ~D not as the rule, ~D dropped, ring at ~D; the frames ~A~%"
-              (if card ", paced" "") n bad (aout-dropped) *aout-ea*
-              (if (= h0 h) "as the s16le ring's" "DIFFERENT"))))
-  (setq *ref-aout-store* nil))
+      (format t "the host's own ring~A: ~D samples stored, ~D not as the rule, ~D dropped, ~D periods begun, ring at ~D; the frames ~A~%"
+              (if card ", paced" "") n bad (aout-dropped) *ref-aout-begins* *aout-ea*
+              (if (= h (ao-hash 2560)) "as the s16le ring's" "DIFFERENT")))))
+ (:audio-free
+  (ao-run 0 nil 2560)
+  (format t "no wait in the build: ~D frames given at once, ~D dropped~%" *ref-aout-frames* (aout-dropped))
+  (ao-run 0 t 2560)
+  (format t "no wait in the build, a card: ~D frames given, ~D dropped, ~D waits~%"
+          *ref-aout-frames* (aout-dropped) *ref-aout-waits*))
+ (t
+  (dolist (f '((0 "s16le") (1 "s16be") (2 "s8") (3 "u8")))
+    (multiple-value-bind (n bad h) (ao-run (first f) nil 2000)
+      (format t "~A: ~D samples given, ~D not as the rule, bytes a sample ~D, FNV-1a ~8,'0X~%"
+              (second f) n bad *aout-width* h)))
+
+  ;; the rules by hand: -32768, -1, 0, 32767 to s8 -128 -1 0 127, to u8 0 127 128 255 (as an 8-bit card's silence)
+  (format t "s8 ~{~D~^ ~}, u8 ~{~D~^ ~}~%" (mapcar (lambda (x) (aud-s16-s8 x)) '(-32768 -1 0 32767))
+          (mapcar (lambda (x) (aud-s16-u8 x)) '(-32768 -1 0 32767)))
+
+  (let ((h0 (nth-value 2 (ao-run 0 nil 2560))))
+    (ao-run 0 t 2560)
+    (format t "a card that paces: ~D frames given, ~D dropped, ~D waits; the frames ~A~%"
+            *ref-aout-frames* (aout-dropped) *ref-aout-waits*
+            (if (= h0 *ref-aout-hash*) "as the host that plays at once" "DIFFERENT")))))

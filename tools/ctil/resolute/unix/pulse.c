@@ -1,5 +1,5 @@
-/* pulse.c - the unix resolute's PulseAudio audio device: the audio state's ring read where it is into the server's
- * memory, by libpulse's asynchronous API [PA-API] (docs/audio.md, "Hosts").
+/* pulse.c - the unix resolute's PulseAudio audio device: the audio state's ring kept by the host, each period stored
+ * by the mixer into the server's memory, by libpulse's asynchronous API [PA-API] (docs/audio.md, "Hosts").
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * A threaded main loop and a context connected to the default server (PULSE_SERVER, the user's runtime dir; never
@@ -9,12 +9,18 @@
  * PA_STREAM_ADJUST_LATENCY, so that the target is the whole latency (the server sizes the sink's own buffer to
  * it); the prebuffer is the default, the target, so the stream starts with it full.
  *
- * The frames: the ring stays in guest memory, two periods. A committed period goes to the server as soon as the
- * stream can take it: pa_stream_begin_write gives memory of the server's pool (shared memory, the memfd the
- * server reads), the period is copied there once, and pa_stream_write hands it over, no copy after. The frames
- * given back are those written; the stream's own buffer (the target length) is the pacing: with it full, the
- * ring fills and the mixer waits here, a period's time at most between looks, and nothing is dropped. The
- * server's underflows are counted (pa_stream_set_underflow_callback).
+ * The frames: the host keeps the ring (the switch audio-store; src/lib/audout.lisp), the stream's buffer in
+ * whole periods. At each period's start, once the stream can take it (pa_stream_writable_size), the mixer has the
+ * host begin it: pa_stream_begin_write gives a block of the server's pool (the shared memory the server reads), and
+ * the mixer stores each frame there (HOST-AUDIO-STORE, inline: pcmput.h); at its end pa_stream_write hands that
+ * block over by reference (the pointer begin_write gave: no copy [PA-API]). The frames given back are those
+ * committed less those the stream's buffer still holds (the target less what is writable); with it full the mixer
+ * waits here, a request's time at most between looks, and nothing is dropped. The server's underflows are counted
+ * (pa_stream_set_underflow_callback).
+ *
+ * The block is ours from begin_write to write, also with the loop unlocked: only the mixer's thread writes the
+ * stream. Should the stream fail in between, its block goes back to the context's pool, which stays mapped until
+ * pulse_close: the stores into it are lost, never into memory that is gone.
  *
  * Built only with XSPE_AUDIO_HOST=pulse (CTIL_AUDIO_PULSE).
  */
@@ -122,7 +128,8 @@ static int pulse_stream(struct pulse_out *o, unsigned rate, unsigned period, uns
 	snprintf(o->sink, sizeof o->sink, "%s", sink ? sink : "?");
 	o->rate = pa_stream_get_sample_spec(st)->rate;
 	o->frag = period * o->bpf;
-	o->frags = 2;
+	/* the ring is the stream's buffer, whole periods of it; a period at least */
+	o->frags = o->tlength / o->frag ? o->tlength / o->frag : 1;
 	o->bytes = o->frag * o->frags;
 	return 0;
 }
@@ -188,102 +195,110 @@ int pulse_set_rate(struct pulse_out *o, unsigned rate)
 	o->st = NULL;
 	r = pulse_stream(o, rate, period, periods < 2 ? 2 : periods);
 	pa_threaded_mainloop_unlock(ML(o));
-	return r;   /* the ring is two periods of ours at any rate */
+	return r;   /* the ring's periods as the new stream's buffer holds them: the mixer's begin waits for room */
 }
 
-int pulse_map(struct pulse_out *o, void *at)
+/* the bytes the stream's buffer holds, not yet played (the loop locked) */
+static size_t pulse_held(struct pulse_out *o)
 {
-	if (!at) {
-		o->own = calloc(1, o->bytes);
-		if (!o->own) {
-			snprintf(o->why, sizeof o->why, "no memory for the ring");
-			return -1;
-		}
-		at = o->own;
-	}
-	o->ring = at;
-	o->mapped = 1;
+	size_t w = pa_stream_writable_size(ST(o));
+	if (w == (size_t)-1)
+		return 0;
+	return w >= o->tlength ? 0 : o->tlength - w;
+}
+
+/* the stream still there (the loop locked) -> 1, else 0 (stalled, said) */
+static int pulse_alive(struct pulse_out *o)
+{
+	if (pa_stream_get_state(ST(o)) == PA_STREAM_READY)
+		return 1;
+	o->stalled = 1;
+	pulse_fail(o, "the stream ended");
 	return 0;
 }
 
-int pulse_remap(struct pulse_out *o, void *at)
+static void pulse_sleep_us(uint64_t us)
 {
-	(void)o, (void)at;   /* the ring is guest memory, read where it is */
-	return 0;
+	struct timespec ts;
+	if (us < 1000)
+		us = 1000;
+	ts.tv_sec = (time_t)(us / 1000000u);
+	ts.tv_nsec = (long)(us % 1000000u) * 1000;
+	nanosleep(&ts, NULL);
 }
 
-/* what is committed and not yet the server's, into the stream as far as it takes it */
-static void pulse_move(struct pulse_out *o)
+void *pulse_begin(struct pulse_out *o, unsigned bytes, unsigned wait_ms)
 {
-	size_t room;
-	if (o->stalled)
-		return;
+	uint64_t since = pulse_now_us();
+	size_t got;
+	void *d = NULL;
+	if (!o->st || o->stalled)
+		return NULL;
 	pa_threaded_mainloop_lock(ML(o));
-	if (pa_stream_get_state(ST(o)) != PA_STREAM_READY) {
-		o->stalled = 1;
-		pulse_fail(o, "the stream ended");
+	for (;;) {
+		size_t w;
+		if (!pulse_alive(o))
+			goto out;
+		w = pa_stream_writable_size(ST(o));
+		if (w != (size_t)-1 && w >= bytes)
+			break;
+		if (!wait_ms || (pulse_now_us() - since) / 1000u > wait_ms)
+			goto out;
 		pa_threaded_mainloop_unlock(ML(o));
-		return;
+		pulse_sleep_us((uint64_t)o->minreq / o->bpf * 1000000u / o->rate);
+		pa_threaded_mainloop_lock(ML(o));
 	}
-	room = pa_stream_writable_size(ST(o));
-	while (room >= o->bpf && o->committed > o->moved) {
-		size_t at = (size_t)(o->moved % o->bytes), n = (size_t)(o->committed - o->moved), got;
-		void *d;
-		if (n > o->bytes - at)
-			n = o->bytes - at;
-		if (n > room)
-			n = room;
-		n -= n % o->bpf;
-		got = n;
-		if (pa_stream_begin_write(ST(o), &d, &got) < 0 || !d) {
-			o->stalled = 1;
-			pulse_fail(o, "pa_stream_begin_write");
-			break;
-		}
-		if (got > n)
-			got = n;
-		got -= got % o->bpf;
-		if (!got) {
-			pa_stream_cancel_write(ST(o));
-			break;
-		}
-		memcpy(d, o->ring + at, got);
-		if (pa_stream_write(ST(o), d, got, NULL, 0, PA_SEEK_RELATIVE) < 0) {
-			o->stalled = 1;
-			pulse_fail(o, "pa_stream_write");
-			break;
-		}
-		o->moved += got;
-		room -= got;
+	got = bytes;
+	if (pa_stream_begin_write(ST(o), &d, &got) < 0 || !d) {
+		o->stalled = 1;
+		pulse_fail(o, "pa_stream_begin_write");
+		d = NULL;
+	} else if (got < bytes) {
+		/* the pool's blocks are smaller than a period: refused, said; the resolute writes instead */
+		pa_stream_cancel_write(ST(o));
+		snprintf(o->why, sizeof o->why, "the server's pool gives blocks of %zu bytes, less than a period of %u",
+			 got, bytes);
+		d = NULL;
+	}
+out:
+	pa_threaded_mainloop_unlock(ML(o));
+	o->cur = d;
+	return d;
+}
+
+int pulse_commit(struct pulse_out *o, unsigned bytes)
+{
+	int r = 0;
+	if (!o->cur)
+		return -1;
+	pa_threaded_mainloop_lock(ML(o));
+	/* the pointer pa_stream_begin_write gave: the block handed over, no copy */
+	if (pa_stream_write(ST(o), o->cur, bytes, NULL, 0, PA_SEEK_RELATIVE) < 0) {
+		o->stalled = 1;
+		r = pulse_fail(o, "pa_stream_write");
 	}
 	pa_threaded_mainloop_unlock(ML(o));
+	o->cur = NULL;
+	return r;
 }
 
 int pulse_start(struct pulse_out *o)
 {
 	/* the server starts the stream itself at its prebuffer (the target): no trigger, which would start it on
 	   fewer frames and underrun at once */
-	pulse_move(o);
 	o->started = 1;
 	return 0;
 }
 
 uint64_t pulse_taken(struct pulse_out *o, uint64_t committed)
 {
-	int64_t ring = (int64_t)o->bytes, w = (int64_t)committed, at;
-	if (!o->st)
+	uint64_t held;
+	if (!o->st || o->stalled)
 		return committed;
-	at = (int64_t)o->moved + o->shift;
-	if (at > w)
-		o->shift -= (at - w + ring - 1) / ring * ring;
-	else if (at < w - ring)
-		o->shift += (w - ring - at + ring - 1) / ring * ring;
-	o->committed = (uint64_t)(w - o->shift);
-	if (o->committed < o->moved)
-		o->moved = o->committed;
-	pulse_move(o);
-	at = (int64_t)o->moved + o->shift;
-	return at < 0 ? 0 : (uint64_t)at;
+	pa_threaded_mainloop_lock(ML(o));
+	held = pulse_alive(o) ? pulse_held(o) : 0;
+	pa_threaded_mainloop_unlock(ML(o));
+	return held > committed ? 0 : committed - held;
 }
 
 uint64_t pulse_wait(struct pulse_out *o, uint64_t want, uint64_t committed, unsigned timeout_ms)
@@ -298,15 +313,9 @@ uint64_t pulse_wait(struct pulse_out *o, uint64_t want, uint64_t committed, unsi
 	at = last = pulse_taken(o, committed);
 	while (at < want && !o->stalled) {
 		/* the server asks again at a minimum request free: asleep that long at most */
-		uint64_t us = (uint64_t)o->minreq / o->bpf * 1000000u / o->rate;
-		struct timespec ts;
 		if (!o->started)
 			pulse_start(o);
-		if (us < 1000)
-			us = 1000;
-		ts.tv_sec = (time_t)(us / 1000000u);
-		ts.tv_nsec = (long)(us % 1000000u) * 1000;
-		nanosleep(&ts, NULL);
+		pulse_sleep_us((uint64_t)o->minreq / o->bpf * 1000000u / o->rate);
 		at = pulse_taken(o, committed);
 		if (at != last) {
 			last = at;
@@ -322,23 +331,23 @@ uint64_t pulse_wait(struct pulse_out *o, uint64_t want, uint64_t committed, unsi
 int pulse_write(struct pulse_out *o, const void *p, size_t n)
 {
 	const uint8_t *b = p;
-	if (!o->ring && pulse_map(o, NULL) != 0)
-		return -1;
 	while (n > 0 && !o->stalled) {
-		size_t at = (size_t)(o->committed % o->bytes), c = o->bytes - (size_t)(o->committed - o->moved);
-		if (!c) {
-			pulse_wait(o, o->moved + o->bpf, o->committed, 4000);
-			continue;
+		size_t c = n < o->frag ? n : o->frag;
+		void *d;
+		c -= c % o->bpf;
+		if (!c)
+			break;
+		if (!(d = pulse_begin(o, (unsigned)c, 10000))) {
+			if (!o->stalled) {
+				o->stalled = 1;
+				snprintf(o->why, sizeof o->why, "the server took nothing for 10000 ms");
+			}
+			return -1;
 		}
-		if (c > o->bytes - at)
-			c = o->bytes - at;
-		if (c > n)
-			c = n;
-		memcpy(o->own + at, b, c);
-		o->committed += c;
+		memcpy(d, b, c);
+		pulse_commit(o, (unsigned)c);
 		b += c;
 		n -= c;
-		pulse_move(o);
 	}
 	return o->stalled ? -1 : 0;
 }
@@ -365,9 +374,10 @@ int pulse_driver_underruns(struct pulse_out *o)
 void pulse_describe(const struct pulse_out *o, char *s, size_t n)
 {
 	snprintf(s, n, "sink %s: %s stereo at %u Hz, a target of %u bytes (%u frames: %.1f ms), requests of %u, "
-		 "prebuffer %u, the ring copied into the server's memory (pa_stream_begin_write)",
+		 "prebuffer %u, the ring its %u periods, each stored by the mixer into the server's memory "
+		 "(pa_stream_begin_write)",
 		 o->sink, pulse_fmt_name[o->fmt], o->rate, o->tlength, o->tlength / o->bpf,
-		 1000.0 * (double)(o->tlength / o->bpf) / o->rate, o->minreq, o->prebuf);
+		 1000.0 * (double)(o->tlength / o->bpf) / o->rate, o->minreq, o->prebuf, o->frags);
 }
 
 void pulse_close(struct pulse_out *o)
@@ -387,8 +397,5 @@ void pulse_close(struct pulse_out *o)
 		pa_threaded_mainloop_free(ML(o));
 	}
 	o->ml = o->ctx = o->st = NULL;
-	free(o->own);
-	o->own = NULL;
-	o->ring = NULL;
-	o->mapped = 0;
+	o->cur = NULL;
 }

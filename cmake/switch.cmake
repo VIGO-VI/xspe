@@ -200,125 +200,32 @@ if(XSPE_NET_HOST AND XSPE_PLATFORM STREQUAL "dos")
     message(FATAL_ERROR "XSPE_NET_HOST=ON (${XSPE_SWITCH_FROM_net-host}): the host's network needs the unix or win32 "
         "resolute's sockets, and this is a DOS build: -DXSPE_NET_HOST=OFF")
 endif()
-# The audio host (docs/audio.md, "Hosts" and "Synth hosts"): one a build, chosen here and never at run time, as
-# the GPU host is; only its code is compiled into the kit (cmake/kit.cmake, cmake/dosplat.cmake), and the
-# resolute calls it with no indirection (tools/ctil/resolute/unix/pcmhost.h). The table: a value, the platforms
-# it builds on (XSPE_PLATFORM, or unix:<CMAKE_SYSTEM_NAME>), what it is. Adding a host is one row here and its
-# files in kit.cmake or dosprog.cmake's dos_audio.
-set(xspe_audio_hosts
-    "pcm|unix,dos|a ring of samples on the platform's PCM host: below (on DOS: the Sound Blaster or the Gravis UltraSound found)"
-    "sb|dos|a Sound Blaster alone (sbhost.c)"
-    "gus|dos|a Gravis UltraSound alone (gushost.c)"
-    "opl2|dos|an OPL2 at 388h playing the audio state as partials on its voices (src/lib/synth.lisp, synhost.c)"
-    "opl3|dos|an OPL3 at 388h, the same"
-    "speaker|dos|the PC speaker, the same"
-    "sdl3|unix|SDL 3's audio stream: SDL's queue and resampler, behind the OS mixer, not pacing the machine"
-    "oss|unix:FreeBSD,unix:DragonFly,unix:Linux,unix:NetBSD|an OSS device (sound(4)): its buffer mapped as the ring (tools/ctil/resolute/unix/oss.c)"
-    "alsa|unix:Linux,unix:FreeBSD,unix:DragonFly|an ALSA PCM (alsa-lib, on FreeBSD through alsa-plugins' OSS bridge): mmap'd, a hw PCM's buffer mapped as the ring (alsa.c)"
-    "pulse|unix:Linux,unix:FreeBSD,unix:DragonFly,unix:NetBSD,unix:OpenBSD|a PulseAudio stream (libpulse's asynchronous API) (pulse.c)"
-    "pipewire|unix:Linux,unix:FreeBSD,unix:DragonFly|a PipeWire stream (pw_stream, its real-time process callback) (pipewire.c)"
-    "asio|unix:Windows|an ASIO driver: its double buffers the ring, the mixer storing into them in the driver's format (tools/ctil/resolute/win32/asio.c)"
-    "none|unix,dos|no audio device: KIT_AUDIO_OUT's file alone")
-set(xspe_audio_names)
-foreach(row ${xspe_audio_hosts})
-    string(REPLACE "|" ";" row "${row}")
-    list(GET row 0 name)
-    list(GET row 1 plats)
-    list(APPEND xspe_audio_names ${name})
-    string(REPLACE "," ";" XSPE_AUDIO_PLATS_${name} "${plats}")
-endforeach()
-string(REPLACE ";" ", " xspe_audio_list "${xspe_audio_names}")
-set(XSPE_AUDIO_HOST pcm CACHE STRING "the audio host: ${xspe_audio_list} (pcm, the default: FreeBSD oss; Linux pipewire, pulse or alsa, the first found; DOS the card found; else sdl3)")
-set_property(CACHE XSPE_AUDIO_HOST PROPERTY STRINGS ${xspe_audio_names})
-if(NOT XSPE_AUDIO_HOST IN_LIST xspe_audio_names)
-    message(FATAL_ERROR "XSPE_AUDIO_HOST=${XSPE_AUDIO_HOST}: one of ${xspe_audio_list}")
-endif()
-# xspe_audio_builds(<host> <var>): <var> ON when the table's row for <host> names this platform
-function(xspe_audio_builds host var)
-    set(ok OFF)
-    foreach(p ${XSPE_AUDIO_PLATS_${host}})
-        if(p STREQUAL XSPE_PLATFORM OR p STREQUAL "${XSPE_PLATFORM}:${CMAKE_SYSTEM_NAME}")
-            set(ok ON)
-        endif()
-    endforeach()
-    set(${var} ${ok} PARENT_SCOPE)
-endfunction()
-xspe_audio_builds(${XSPE_AUDIO_HOST} xspe_audio_ok)
-if(NOT xspe_audio_ok)
-    message(FATAL_ERROR "XSPE_AUDIO_HOST=${XSPE_AUDIO_HOST} does not build on ${XSPE_PLATFORM} (${CMAKE_SYSTEM_NAME}): "
-        "its platforms are ${XSPE_AUDIO_PLATS_${XSPE_AUDIO_HOST}}")
-endif()
-# the libraries a host links (pkg-config), looked for once
-find_package(PkgConfig QUIET)
-if(PKG_CONFIG_FOUND AND XSPE_PLATFORM STREQUAL "unix")
-    foreach(m "ALSA;alsa" "PULSE;libpulse" "PIPEWIRE;libpipewire-0.3")
-        list(GET m 0 v)
-        list(GET m 1 mod)
-        if(NOT TARGET PkgConfig::XSPE_PC_${v})
-            pkg_check_modules(XSPE_PC_${v} QUIET IMPORTED_TARGET GLOBAL ${mod})
-        endif()
-    endforeach()
-endif()
-# pcm on unix: the platform's host, resolved here (XSPE_AUDIO_HOST_IS: the one built; on DOS pcm stays pcm)
-set(XSPE_AUDIO_HOST_IS ${XSPE_AUDIO_HOST})
-if(XSPE_AUDIO_HOST STREQUAL "pcm" AND XSPE_PLATFORM STREQUAL "unix")
-    if(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|DragonFly)$")
-        set(XSPE_AUDIO_HOST_IS oss)
-    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET PkgConfig::XSPE_PC_PIPEWIRE)
-        set(XSPE_AUDIO_HOST_IS pipewire)
-    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET PkgConfig::XSPE_PC_PULSE)
-        set(XSPE_AUDIO_HOST_IS pulse)
-    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET PkgConfig::XSPE_PC_ALSA)
-        set(XSPE_AUDIO_HOST_IS alsa)
-    else()
-        set(XSPE_AUDIO_HOST_IS sdl3)
-    endif()
-endif()
-foreach(xspe_ah opl2 opl3 speaker sdl3 oss alsa pulse pipewire asio none)
-    string(TOUPPER ${xspe_ah} xspe_ah_u)
-    if(DEFINED CACHE{XSPE_AUDIO_${xspe_ah_u}})
-        message(FATAL_ERROR "XSPE_AUDIO_${xspe_ah_u} follows XSPE_AUDIO_HOST: give -DXSPE_AUDIO_HOST=${xspe_ah}")
-    endif()
-    if(XSPE_AUDIO_HOST_IS STREQUAL xspe_ah)
-        set(XSPE_AUDIO_${xspe_ah_u} ON)
-    else()
-        set(XSPE_AUDIO_${xspe_ah_u} OFF)
-    endif()
-endforeach()
-if(XSPE_AUDIO_HOST MATCHES "^(opl2|opl3|speaker)$")
-    set(XSPE_AUDIO_SYNTH ON)
-else()
-    set(XSPE_AUDIO_SYNTH OFF)
-endif()
-xspe_switch(audio-synth VAR XSPE_AUDIO_SYNTH
-    DOC "the audio host is a sound chip (XSPE_AUDIO_HOST=opl2, opl3 or speaker): the audio state as partials on its voices (src/lib/synth.lisp)")
-xspe_switch(audio-opl2 VAR XSPE_AUDIO_OPL2 DOC "the audio host is an OPL2 at 388h (XSPE_AUDIO_HOST=opl2)")
-xspe_switch(audio-opl3 VAR XSPE_AUDIO_OPL3 DOC "the audio host is an OPL3 at 388h (XSPE_AUDIO_HOST=opl3)")
-xspe_switch(audio-speaker VAR XSPE_AUDIO_SPEAKER DOC "the audio host is the PC speaker (XSPE_AUDIO_HOST=speaker)")
-xspe_switch(audio-sdl3 VAR XSPE_AUDIO_SDL3 DOC "the audio host is SDL 3's stream (XSPE_AUDIO_HOST=sdl3)")
-xspe_switch(audio-oss VAR XSPE_AUDIO_OSS DOC "the audio host is an OSS device, its buffer the ring (XSPE_AUDIO_HOST=oss)")
-xspe_switch(audio-alsa VAR XSPE_AUDIO_ALSA DOC "the audio host is an ALSA PCM (XSPE_AUDIO_HOST=alsa)")
-xspe_switch(audio-pulse VAR XSPE_AUDIO_PULSE DOC "the audio host is a PulseAudio stream (XSPE_AUDIO_HOST=pulse)")
-xspe_switch(audio-pipewire VAR XSPE_AUDIO_PIPEWIRE DOC "the audio host is a PipeWire stream (XSPE_AUDIO_HOST=pipewire)")
-xspe_switch(audio-asio VAR XSPE_AUDIO_ASIO DOC "the audio host is an ASIO driver, its buffers the ring (XSPE_AUDIO_HOST=asio, Windows)")
-xspe_switch(audio-none VAR XSPE_AUDIO_NONE DOC "the build has no audio host (XSPE_AUDIO_HOST=none)")
-# xspe_host_option(<VAR> <default> <doc> ROWS <row>...): a host option of the build (XSPE_INPUT_HOST, ...),
-# one value a build, chosen here and never at run time. Every *_HOST option can be declared so. A row is
-#   "<name>|<platforms>|<what it is>"          a concrete host: the platforms it builds on (XSPE_PLATFORM, or
-#                                              <platform>:<CMAKE_SYSTEM_NAME>), comma separated
-#   "<name>|=<cand>,<cand>...|<what it is>"   a generic name, an alias: the first candidate, in the order of
-#                                              preference, that builds here and is available
+# xspe_host_option(<VAR> <default> <doc> [COLUMNS <col>...] ROWS <row>...): a host option of the build
+# (XSPE_INPUT_HOST, XSPE_AUDIO_HOST, ...), one value a build, chosen here and never at run time. Every *_HOST
+# option can be declared so. A row is
+#   "<name>|<platforms>|<cols>...|<what it is>"          a concrete host: the platforms it builds on (XSPE_PLATFORM,
+#                                                        or <platform>:<CMAKE_SYSTEM_NAME>), comma separated
+#   "<name>|=<cand>,<cand>...|<cols>...|<what it is>"   a generic name, an alias: the first candidate, in the order
+#                                                        of preference, that builds here and is available
+# with one field for each of COLUMNS (none when COLUMNS is not given): <VAR>_<COL>_<name> is the field of each
+# row, <VAR>_<COL> the field of the concrete host built.
 # A concrete host is available unless the caller set XSPE_HOST_AVAIL_<VAR>_<name> OFF before (its library or
 # header missing, say). The result: <VAR>_IS, the concrete host built; <VAR>_NAMES, the names; configure says
 # what an alias resolved to. A host that cannot build here is refused, never swapped.
 function(xspe_host_option var default doc)
-    cmake_parse_arguments(ho "" "" "ROWS" ${ARGN})
+    cmake_parse_arguments(ho "" "" "COLUMNS;ROWS" ${ARGN})
     set(names)
     foreach(row ${ho_ROWS})
         string(REPLACE "|" ";" row "${row}")
         list(GET row 0 name)
         list(GET row 1 plats)
         list(APPEND names ${name})
+        set(ci 2)
+        foreach(col ${ho_COLUMNS})
+            list(GET row ${ci} col_${col}_${name})
+            set(${var}_${col}_${name} ${col_${col}_${name}} PARENT_SCOPE)
+            math(EXPR ci "${ci} + 1")
+        endforeach()
         set(kind_${name} concrete)
         if(plats MATCHES "^=")
             string(SUBSTRING "${plats}" 1 -1 plats)
@@ -367,9 +274,90 @@ function(xspe_host_option var default doc)
         set(is ${want})
     endif()
     set(${var}_IS ${is} PARENT_SCOPE)
+    foreach(col ${ho_COLUMNS})
+        set(${var}_${col} ${col_${col}_${is}} PARENT_SCOPE)
+    endforeach()
     set(${var}_NAMES ${names} PARENT_SCOPE)
 endfunction()
-
+# The audio host (docs/audio.md, "Hosts" and "Synth hosts"): one a build, chosen here and never at run time, as
+# the GPU host is; only its code is compiled into the kit (cmake/kit.cmake, cmake/dosplat.cmake), and the
+# resolute calls it with no indirection (tools/ctil/resolute/unix/pcmhost.h). The table: a value, the platforms
+# it builds on (XSPE_PLATFORM, or unix:<CMAKE_SYSTEM_NAME>), how the mixer reaches the device's buffer (ring: the
+# ring in guest memory, the device's buffer mapped there or read from it; store: the host keeps the ring, its
+# buffers handed out a period at a time where the library or driver chooses, and the mixer stores each frame
+# into the period's buffer, inline: the switch audio-store; docs/audio.md, "Copies and latency"), what it is.
+# Adding a host is one row here and its files in kit.cmake or dosprog.cmake's dos_audio.
+# the libraries a host links (pkg-config), looked for once; a host whose library is not here is not available
+find_package(PkgConfig QUIET)
+if(PKG_CONFIG_FOUND AND XSPE_PLATFORM STREQUAL "unix")
+    foreach(m "ALSA;alsa" "PULSE;libpulse" "PIPEWIRE;libpipewire-0.3")
+        list(GET m 0 v)
+        list(GET m 1 mod)
+        if(NOT TARGET PkgConfig::XSPE_PC_${v})
+            pkg_check_modules(XSPE_PC_${v} QUIET IMPORTED_TARGET GLOBAL ${mod})
+        endif()
+    endforeach()
+endif()
+foreach(m "ALSA;alsa" "PULSE;pulse" "PIPEWIRE;pipewire")
+    list(GET m 0 v)
+    list(GET m 1 h)
+    if(NOT TARGET PkgConfig::XSPE_PC_${v})
+        set(XSPE_HOST_AVAIL_XSPE_AUDIO_HOST_${h} OFF)
+    endif()
+endforeach()
+# pcm: on unix an alias, the platform's hosts in its order of preference; on DOS a host of its own (the card is
+# found at run time: tools/dosload/dosprog.cmake dos_audio)
+if(XSPE_PLATFORM STREQUAL "dos")
+    set(xspe_pcm_plats dos)
+elseif(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|DragonFly)$")
+    set(xspe_pcm_plats =oss,sdl3)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(xspe_pcm_plats =pipewire,pulse,alsa,sdl3)
+else()
+    set(xspe_pcm_plats =sdl3)
+endif()
+xspe_host_option(XSPE_AUDIO_HOST pcm "the audio host" COLUMNS KEEPS ROWS
+    "pcm|${xspe_pcm_plats}|ring|the platform's PCM host (FreeBSD and DragonFly oss, Linux pipewire, pulse or alsa, the first found, else sdl3, on DOS the Sound Blaster or the Gravis UltraSound found)"
+    "sb|dos|ring|a Sound Blaster alone (sbhost.c)"
+    "gus|dos|ring|a Gravis UltraSound alone (gushost.c)"
+    "opl2|dos|ring|an OPL2 at 388h playing the audio state as partials on its voices (src/lib/synth.lisp, synhost.c)"
+    "opl3|dos|ring|an OPL3 at 388h, the same"
+    "speaker|dos|ring|the PC speaker, the same"
+    "sdl3|unix|ring|SDL 3's audio stream: SDL's queue and resampler, behind the OS mixer, not pacing the machine"
+    "oss|unix:FreeBSD,unix:DragonFly,unix:Linux,unix:NetBSD|ring|an OSS device (sound(4)): its buffer mapped as the ring (tools/ctil/resolute/unix/oss.c)"
+    "alsa|unix:Linux,unix:FreeBSD,unix:DragonFly|store|an ALSA PCM (alsa-lib, on FreeBSD through alsa-plugins' OSS bridge): mmap'd, each period stored into snd_pcm_mmap_begin's area (alsa.c)"
+    "pulse|unix:Linux,unix:FreeBSD,unix:DragonFly,unix:NetBSD,unix:OpenBSD|store|a PulseAudio stream (libpulse's asynchronous API): each period stored into pa_stream_begin_write's memory (pulse.c)"
+    "pipewire|unix:Linux,unix:FreeBSD,unix:DragonFly|store|a PipeWire stream (pw_stream): each period stored into a dequeued pw_buffer (pipewire.c)"
+    "asio|unix:Windows|store|an ASIO driver: its double buffers the ring, the mixer storing into them in the driver's format (tools/ctil/resolute/win32/asio.c)"
+    "none|unix,dos|ring|no audio device: KIT_AUDIO_OUT's file alone")
+foreach(xspe_ah opl2 opl3 speaker sdl3 oss alsa pulse pipewire asio none)
+    string(TOUPPER ${xspe_ah} xspe_ah_u)
+    if(DEFINED CACHE{XSPE_AUDIO_${xspe_ah_u}})
+        message(FATAL_ERROR "XSPE_AUDIO_${xspe_ah_u} follows XSPE_AUDIO_HOST: give -DXSPE_AUDIO_HOST=${xspe_ah}")
+    endif()
+    if(XSPE_AUDIO_HOST_IS STREQUAL xspe_ah)
+        set(XSPE_AUDIO_${xspe_ah_u} ON)
+    else()
+        set(XSPE_AUDIO_${xspe_ah_u} OFF)
+    endif()
+endforeach()
+if(XSPE_AUDIO_HOST MATCHES "^(opl2|opl3|speaker)$")
+    set(XSPE_AUDIO_SYNTH ON)
+else()
+    set(XSPE_AUDIO_SYNTH OFF)
+endif()
+xspe_switch(audio-synth VAR XSPE_AUDIO_SYNTH
+    DOC "the audio host is a sound chip (XSPE_AUDIO_HOST=opl2, opl3 or speaker): the audio state as partials on its voices (src/lib/synth.lisp)")
+xspe_switch(audio-opl2 VAR XSPE_AUDIO_OPL2 DOC "the audio host is an OPL2 at 388h (XSPE_AUDIO_HOST=opl2)")
+xspe_switch(audio-opl3 VAR XSPE_AUDIO_OPL3 DOC "the audio host is an OPL3 at 388h (XSPE_AUDIO_HOST=opl3)")
+xspe_switch(audio-speaker VAR XSPE_AUDIO_SPEAKER DOC "the audio host is the PC speaker (XSPE_AUDIO_HOST=speaker)")
+xspe_switch(audio-sdl3 VAR XSPE_AUDIO_SDL3 DOC "the audio host is SDL 3's stream (XSPE_AUDIO_HOST=sdl3)")
+xspe_switch(audio-oss VAR XSPE_AUDIO_OSS DOC "the audio host is an OSS device, its buffer the ring (XSPE_AUDIO_HOST=oss)")
+xspe_switch(audio-alsa VAR XSPE_AUDIO_ALSA DOC "the audio host is an ALSA PCM (XSPE_AUDIO_HOST=alsa)")
+xspe_switch(audio-pulse VAR XSPE_AUDIO_PULSE DOC "the audio host is a PulseAudio stream (XSPE_AUDIO_HOST=pulse)")
+xspe_switch(audio-pipewire VAR XSPE_AUDIO_PIPEWIRE DOC "the audio host is a PipeWire stream (XSPE_AUDIO_HOST=pipewire)")
+xspe_switch(audio-asio VAR XSPE_AUDIO_ASIO DOC "the audio host is an ASIO driver, its buffers the ring (XSPE_AUDIO_HOST=asio, Windows)")
+xspe_switch(audio-none VAR XSPE_AUDIO_NONE DOC "the build has no audio host (XSPE_AUDIO_HOST=none)")
 # The input host (docs/hid.md, "Back ends"): the back end that writes the abstract HID state (src/lib/hid.lisp);
 # only its file is compiled into the kit (cmake/kit.cmake), and the platform resolute's hid.c calls it with no
 # indirection. Adding a back end is one row here and its file in kit.cmake.
@@ -405,6 +393,42 @@ endforeach()
 xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
 xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")
 xspe_switch(input-none VAR XSPE_INPUT_NONE DOC "the build has no input device (XSPE_INPUT_HOST=none): the pad script alone")
+# the host keeps the ring (the table's store), its own row's, after pcm is resolved
+if(DEFINED CACHE{XSPE_AUDIO_STORE})
+    message(FATAL_ERROR "XSPE_AUDIO_STORE follows XSPE_AUDIO_HOST (its row in the table): give -DXSPE_AUDIO_HOST")
+endif()
+if(XSPE_AUDIO_HOST_KEEPS STREQUAL "store")
+    set(XSPE_AUDIO_STORE ON)
+else()
+    set(XSPE_AUDIO_STORE OFF)
+endif()
+xspe_switch(audio-store VAR XSPE_AUDIO_STORE
+    DOC "the audio host keeps the ring (XSPE_AUDIO_HOST=alsa, pulse, pipewire, asio): each period begun in the device's buffer and each frame stored there inline (src/lib/audout.lisp)")
+# The pace (docs/audio.md, "Pacing"): device, a host that paces (a card, OSS, ALSA, the servers, ASIO) is waited
+# for with the ring full; free, the build has no wait at all, a full ring drops the period, and a device host
+# plays only when KIT_AUDIO names it: the kits the tests run, which must not run at the device's speed nor play
+# on the default device. A tree with the tests (XSPE_ENABLE_TESTING) takes free by default, any other device.
+if(XSPE_ENABLE_TESTING)
+    set(xspe_pace_default free)
+else()
+    set(xspe_pace_default device)
+endif()
+set(XSPE_AUDIO_PACE ${xspe_pace_default} CACHE STRING
+    "device (the device paces the machine) or free (no wait in the build: the tests' kits; the default with XSPE_ENABLE_TESTING)")
+set_property(CACHE XSPE_AUDIO_PACE PROPERTY STRINGS device free)
+if(NOT XSPE_AUDIO_PACE MATCHES "^(device|free)$")
+    message(FATAL_ERROR "XSPE_AUDIO_PACE=${XSPE_AUDIO_PACE}: device or free")
+endif()
+if(DEFINED CACHE{XSPE_AUDIO_FREE})
+    message(FATAL_ERROR "XSPE_AUDIO_FREE follows XSPE_AUDIO_PACE: give -DXSPE_AUDIO_PACE=free")
+endif()
+if(XSPE_AUDIO_PACE STREQUAL "free")
+    set(XSPE_AUDIO_FREE ON)
+else()
+    set(XSPE_AUDIO_FREE OFF)
+endif()
+xspe_switch(audio-free VAR XSPE_AUDIO_FREE
+    DOC "no wait for the audio device in the build (XSPE_AUDIO_PACE=free): a full ring drops the period; a device host plays only when KIT_AUDIO names it")
 xspe_switch(a64-cas VAR XSPE_A64_CAS DEFAULT ${XSPE_THREADS_HOST}
     DOC "A64's store-exclusives are host compare-and-swaps and its LSE atomics host atomics (src/isa/a64/ldst.lisp, lse.lisp): on with threads-host")
 xspe_switch(ppc-cas VAR XSPE_PPC_CAS DEFAULT ${XSPE_THREADS_HOST}

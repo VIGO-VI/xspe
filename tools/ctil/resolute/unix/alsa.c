@@ -1,31 +1,24 @@
-/* alsa.c - the unix resolute's ALSA audio device: the audio state's ring played where it is, by alsa-lib's PCM
- * API [ALSA-PCM] (docs/audio.md, "Hosts").
+/* alsa.c - the unix resolute's ALSA audio device: the audio state's ring kept by the host, each period stored by the
+ * mixer into ALSA's own buffer, by alsa-lib's PCM API [ALSA-PCM] (docs/audio.md, "Hosts").
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The PCM (KIT_AUDIO_DEV, "default" when unset) is opened for playback and asked for the ring's format, 2
- * channels, the rate, mmap'd interleaved access (snd_pcm_mmap_begin and _commit: alsa-lib's own buffer is
- * written, no writei staging; plain writei where the PCM refuses mmap), a period of the ring's period and a
- * buffer of the ring's periods. The software parameters start the device when its buffer is full (the ring's
- * prebuffer, as OSS's trigger) and wake a wait at a period free.
+ * channels, the rate, mmap'd interleaved access (plain writei where the PCM refuses mmap), a period of the ring's
+ * period and a buffer of a whole number of them. The software parameters start the device when its buffer is full
+ * and wake a wait at a period free.
  *
- * Two ways to the device:
- *
- * - The ring IS the device's buffer (a hw PCM, Linux): the kernel's DMA buffer, which alsa-lib maps from the
- *   PCM's descriptor at offset 0 (SNDRV_PCM_MMAP_OFFSET_DATA, <sound/asound.h> [LINUX-ASOUND-H]), is mapped
- *   again over the ring's pages in guest memory (MAP_SHARED, MAP_FIXED), as the OSS host maps /dev/dsp: the
- *   mixer writes the device's buffer, and a period committed is only snd_pcm_mmap_commit, no byte moved. The
- *   map is checked by a byte written through it and read back through alsa-lib's areas; one that does not
- *   alias is undone and the second way is taken. The frames given back are those the device played (the
- *   buffer's fill taken off).
- * - Any other PCM (a plugin: plug, dmix, the OSS bridge on FreeBSD [ALSA-PLUGINS], pulse, pipewire): its buffer
- *   is alsa-lib's own memory, so each committed period is copied once from the ring into the areas
- *   snd_pcm_mmap_begin gives (the plugin's own pass then follows, as SDL's does). The ring is then two periods,
- *   the device's buffer the rest; the frames given back are those ALSA took.
+ * The frames: the host keeps the ring (the switch audio-store; src/lib/audout.lisp). At each period's start the
+ * mixer has the host begin it (alsa_begin): snd_pcm_mmap_begin gives the period's area in ALSA's buffer, and the
+ * mixer stores each frame there (HOST-AUDIO-STORE, inline: pcmput.h); at its end snd_pcm_mmap_commit hands it
+ * over, no byte moved by us. On a hw PCM (Linux, hw:N) that area is the kernel's DMA buffer, which alsa-lib maps
+ * from the PCM's descriptor; on any other PCM (plug, dmix, pulse, pipewire, and on FreeBSD alsa-plugins' OSS bridge
+ * oss:/dev/dspN [ALSA-PLUGINS]) it is the plugin's buffer, and the plugin's own pass follows (the bridge's
+ * write(2), as SDL's). The ring is ALSA's buffer: the frames given back are those committed less those ALSA still
+ * holds (its buffer less snd_pcm_avail).
  *
  * Pacing: a full ring waits in snd_pcm_wait for a period free, and drops nothing. An xrun (-EPIPE: the machine
- * was slower than the device) is recovered by snd_pcm_recover (prepare: the device starts again when its buffer
- * is full) and counted; with the ring as the device's buffer, ALSA's place is brought back to the ring's by
- * silence committed after it.
+ * was slower than the device) is recovered by snd_pcm_recover (prepare: the device starts again when its buffer is
+ * full) and counted; a place left off a period is brought back onto one by silence committed up to it.
  *
  * Built only with XSPE_AUDIO_HOST=alsa (CTIL_AUDIO_ALSA).
  */
@@ -38,11 +31,9 @@
 
 #include <alsa/asoundlib.h>
 #include <errno.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -80,7 +71,6 @@ static int alsa_params(struct alsa_out *o, unsigned fmt, unsigned rate, unsigned
 	snd_pcm_format_t got;
 	unsigned r = rate;
 	int err, dir = 0;
-	long page = sysconf(_SC_PAGESIZE);
 	snd_pcm_hw_params_alloca(&hw);
 	snd_pcm_sw_params_alloca(&sw);
 	if ((err = snd_pcm_hw_params_any(pcm, hw)) < 0)
@@ -98,6 +88,9 @@ static int alsa_params(struct alsa_out *o, unsigned fmt, unsigned rate, unsigned
 		return alsa_fail(o, "2 channels", err);
 	if ((err = snd_pcm_hw_params_set_rate_near(pcm, hw, &r, &dir)) < 0)
 		return alsa_fail(o, "the rate", err);
+	/* a buffer of whole periods: each period's area is one piece, never cut at the buffer's end */
+	if ((err = snd_pcm_hw_params_set_periods_integer(pcm, hw)) < 0)
+		return alsa_fail(o, "whole periods", err);
 	if ((err = snd_pcm_hw_params_set_period_size_near(pcm, hw, &ps, &dir)) < 0)
 		return alsa_fail(o, "the period", err);
 	if ((err = snd_pcm_hw_params_set_buffer_size_near(pcm, hw, &bs)) < 0)
@@ -126,11 +119,8 @@ static int alsa_params(struct alsa_out *o, unsigned fmt, unsigned rate, unsigned
 	o->period = ps;
 	o->buffer = bs;
 	o->frag = (unsigned)ps * o->bpf;
-	/* the ring is the device's buffer where it can be mapped over it: a hw PCM, mmap'd, whole periods, whole
-	   pages; else two periods of our own, copied in */
-	o->can_alias = snd_pcm_type(pcm) == SND_PCM_TYPE_HW && o->mmap_access && bs % ps == 0 &&
-		       ((uint64_t)bs * o->bpf) % (uint64_t)page == 0;
-	o->frags = o->can_alias ? (unsigned)(bs / ps) : 2;
+	/* the ring is ALSA's buffer */
+	o->frags = (unsigned)(bs / ps);
 	o->bytes = o->frag * o->frags;
 	/* the device starts with its buffer full, and a wait wakes at a period free */
 	start = bs - bs % ps;
@@ -177,73 +167,6 @@ int alsa_set_rate(struct alsa_out *o, unsigned rate)
 	return o->frag != frag || o->frags != frags || o->rate != was;
 }
 
-/* the device's buffer mapped over AT -> 1 when it aliases (checked), 0 when not (AT anonymous again) */
-static int alsa_alias(struct alsa_out *o, uint8_t *at)
-{
-	snd_pcm_t *pcm = PCM_OF(o);
-	const snd_pcm_channel_area_t *a;
-	snd_pcm_uframes_t off, n = 1;
-	struct pollfd pfd;
-	volatile uint8_t *dst;
-	int ok;
-	if (snd_pcm_poll_descriptors(pcm, &pfd, 1) != 1) {
-		snprintf(o->why, sizeof o->why, "the PCM has no descriptor to map");
-		return 0;
-	}
-	/* offset 0 of a hw PCM's descriptor is its data (SNDRV_PCM_MMAP_OFFSET_DATA) */
-	if (mmap(at, o->bytes, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, pfd.fd, 0) == MAP_FAILED) {
-		snprintf(o->why, sizeof o->why, "mmap of the device's buffer: %s", strerror(errno));
-		mmap(at, o->bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
-		return 0;
-	}
-	ok = snd_pcm_mmap_begin(pcm, &a, &off, &n) >= 0;
-	if (ok) {
-		dst = (volatile uint8_t *)a[0].addr + a[0].first / 8 + off * o->bpf;
-		at[off * o->bpf] = 0x5A;
-		ok = *dst == 0x5A;
-		at[off * o->bpf] = 0xA5;
-		ok = ok && *dst == 0xA5;
-		snd_pcm_mmap_commit(pcm, off, 0);
-	}
-	if (!ok) {
-		snprintf(o->why, sizeof o->why, "the map of the device's buffer is not alsa-lib's: copied instead");
-		mmap(at, o->bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
-		return 0;
-	}
-	return 1;
-}
-
-int alsa_map(struct alsa_out *o, void *at)
-{
-	long page = sysconf(_SC_PAGESIZE);
-	if (!at) {
-		size_t sz = ((size_t)o->bytes + (size_t)page - 1) / (size_t)page * (size_t)page;
-		void *m = NULL;
-		if (posix_memalign(&m, (size_t)page, sz) != 0)
-			m = NULL;
-		o->own = m;
-		if (!o->own) {
-			snprintf(o->why, sizeof o->why, "no memory for the ring");
-			return -1;
-		}
-		at = o->own;
-	}
-	o->alias = o->can_alias && !((uintptr_t)at & (uintptr_t)(page - 1)) && alsa_alias(o, at);
-	o->ring = at;
-	o->mapped = 1;
-	memset(at, alsa_silence(o), o->bytes);
-	return 0;
-}
-
-int alsa_remap(struct alsa_out *o, void *at)
-{
-	/* copied: the ring is guest memory, read where it is; aliased: the device's buffer mapped again, else the
-	   copy from then on (alsa-lib's own map of the buffer is still there) */
-	if (o->alias && !alsa_alias(o, at))
-		o->alias = 0;
-	return 0;
-}
-
 /* after an error of ERR: an xrun or a suspend recovered (counted) -> 0, or -1 (stalled, said) */
 static int alsa_recover(struct alsa_out *o, int err)
 {
@@ -257,87 +180,86 @@ static int alsa_recover(struct alsa_out *o, int err)
 	return 0;
 }
 
-/* what is committed and not yet ALSA's, into ALSA's buffer as far as it has room */
-static void alsa_move(struct alsa_out *o)
+/* the frames ALSA's buffer still holds (committed, not yet played) */
+static unsigned long alsa_held(struct alsa_out *o)
+{
+	snd_pcm_sframes_t av = snd_pcm_avail_update(PCM_OF(o));
+	if (av < 0) {
+		alsa_recover(o, (int)av);   /* an xrun: the buffer was played out; counted, prepared again */
+		return 0;
+	}
+	return (unsigned long)av >= o->buffer ? 0 : o->buffer - (unsigned long)av;
+}
+
+void *alsa_begin(struct alsa_out *o, unsigned bytes, unsigned wait_ms)
 {
 	snd_pcm_t *pcm = PCM_OF(o);
-	while (!o->stalled) {
+	snd_pcm_uframes_t want = bytes / o->bpf;
+	uint64_t since = alsa_now_ms();
+	int period_ms = (int)(o->period * 1000u / o->rate) + 1;
+	if (!o->pcm || o->stalled || !o->mmap_access || want > o->buffer)
+		return NULL;
+	for (;;) {
 		snd_pcm_sframes_t av = snd_pcm_avail_update(pcm);
-		snd_pcm_uframes_t off, n, so = (snd_pcm_uframes_t)(o->moved % o->bytes) / o->bpf;
 		const snd_pcm_channel_area_t *a;
-		uint64_t ready = (o->committed - o->moved) / o->bpf;
-		uint8_t *dst;
+		snd_pcm_uframes_t off, n;
+		uint8_t *at;
 		int err;
 		if (av < 0) {
 			if (alsa_recover(o, (int)av) != 0)
-				return;
+				return NULL;
 			continue;
 		}
-		if (!ready || !av)
-			return;
-		n = (snd_pcm_uframes_t)av < ready ? (snd_pcm_uframes_t)av : (snd_pcm_uframes_t)ready;
-		if (n > o->bytes / o->bpf - so)
-			n = o->bytes / o->bpf - so;   /* the ring's end: the rest next time round */
-		if (!o->mmap_access) {
-			snd_pcm_sframes_t w = snd_pcm_writei(pcm, o->ring + so * o->bpf, n);
-			if (w < 0) {
-				if (alsa_recover(o, (int)w) != 0)
-					return;
-				continue;
-			}
-			o->moved += (uint64_t)w * o->bpf;
+		if ((snd_pcm_uframes_t)av < want) {
+			if (!wait_ms || alsa_now_ms() - since > wait_ms)
+				return NULL;
+			if (snd_pcm_state(pcm) == SND_PCM_STATE_PREPARED)
+				alsa_start(o);   /* full, and the threshold did not start it */
+			if ((err = snd_pcm_wait(pcm, period_ms)) < 0 && alsa_recover(o, err) != 0)
+				return NULL;
 			continue;
 		}
+		n = want;
 		if ((err = snd_pcm_mmap_begin(pcm, &a, &off, &n)) < 0) {
 			if (alsa_recover(o, err) != 0)
-				return;
+				return NULL;
 			continue;
 		}
-		dst = (uint8_t *)a[0].addr + a[0].first / 8 + off * o->bpf;
-		if (o->alias && off != so) {
-			/* after a recover ALSA's place is not the ring's: silence up to it (the ring's played frames) */
-			snd_pcm_uframes_t d = (so + o->buffer - off) % o->buffer;
+		at = (uint8_t *)a[0].addr + a[0].first / 8 + off * o->bpf;
+		if (n < want || off % o->period) {
+			/* after a recover ALSA's place may be off a period: silence up to the next one */
+			snd_pcm_uframes_t d = o->period - off % o->period;
 			if (n > d)
 				n = d;
-			memset(dst, alsa_silence(o), n * o->bpf);
+			memset(at, alsa_silence(o), n * o->bpf);
+			o->pad += n;
 			if ((err = (int)snd_pcm_mmap_commit(pcm, off, n)) < 0 && alsa_recover(o, err) != 0)
-				return;
+				return NULL;
 			continue;
 		}
-		if (!o->alias)   /* aliased, the same pages under two addresses: nothing to move */
-			memcpy(dst, o->ring + so * o->bpf, n * o->bpf);
-		{
-			snd_pcm_sframes_t c = snd_pcm_mmap_commit(pcm, off, n);
-			if (c < 0) {
-				if (alsa_recover(o, (int)c) != 0)
-					return;
-				continue;
-			}
-			o->moved += (uint64_t)c * o->bpf;
-		}
+		o->off = off;
+		o->cur = at;
+		return at;
 	}
 }
 
-/* the bytes given back, in the host's count: ALSA's take (copied), or the device's play (aliased) */
-static uint64_t alsa_played(struct alsa_out *o)
+int alsa_commit(struct alsa_out *o, unsigned bytes)
 {
-	snd_pcm_sframes_t av;
-	uint64_t in;
-	if (!o->alias)
-		return o->moved;
-	av = snd_pcm_avail_update(PCM_OF(o));
-	if (av < 0)
-		return o->moved;   /* an xrun: the buffer was played out; recovered at the next move */
-	in = (uint64_t)(o->buffer - ((snd_pcm_uframes_t)av > o->buffer ? o->buffer : (snd_pcm_uframes_t)av)) * o->bpf;
-	return in > o->moved ? 0 : o->moved - in;
+	snd_pcm_sframes_t c;
+	if (!o->cur)
+		return -1;
+	c = snd_pcm_mmap_commit(PCM_OF(o), o->off, bytes / o->bpf);
+	o->cur = NULL;
+	if (c < 0)
+		return alsa_recover(o, (int)c);   /* the period is lost to the xrun, counted */
+	return 0;
 }
 
 int alsa_start(struct alsa_out *o)
 {
 	snd_pcm_t *pcm = PCM_OF(o);
 	int err;
-	alsa_move(o);
-	if (snd_pcm_state(pcm) == SND_PCM_STATE_PREPARED && o->moved && (err = snd_pcm_start(pcm)) < 0)
+	if (snd_pcm_state(pcm) == SND_PCM_STATE_PREPARED && alsa_held(o) && (err = snd_pcm_start(pcm)) < 0)
 		return alsa_fail(o, "snd_pcm_start", err);
 	o->started = 1;
 	return 0;
@@ -345,35 +267,24 @@ int alsa_start(struct alsa_out *o)
 
 uint64_t alsa_taken(struct alsa_out *o, uint64_t committed)
 {
-	int64_t ring = (int64_t)o->bytes, w = (int64_t)committed, at;
-	if (!o->pcm)
+	uint64_t held;
+	if (!o->pcm || o->stalled)
 		return committed;
-	at = (int64_t)alsa_played(o) + o->shift;
-	/* the writer's count moved without the host (a state load): whole rings, so the ring's places stay */
-	if (at > w)
-		o->shift -= (at - w + ring - 1) / ring * ring;
-	else if (at < w - ring)
-		o->shift += (w - ring - at + ring - 1) / ring * ring;
-	if (w - o->shift < (int64_t)o->moved)
-		o->moved = (uint64_t)(w - o->shift);
-	o->committed = (uint64_t)(w - o->shift);
-	alsa_move(o);
-	at = (int64_t)alsa_played(o) + o->shift;
-	return at < 0 ? 0 : (uint64_t)at;
+	held = (uint64_t)alsa_held(o) * o->bpf;
+	return held > committed ? 0 : committed - held;
 }
 
 uint64_t alsa_wait(struct alsa_out *o, uint64_t want, uint64_t committed, unsigned timeout_ms)
 {
 	snd_pcm_t *pcm = PCM_OF(o);
 	uint64_t at, last, since = alsa_now_ms();
-	unsigned period_ms = (unsigned)(o->period * 1000u / o->rate) + 1;
+	int period_ms = (int)(o->period * 1000u / o->rate) + 1;
 	at = last = alsa_taken(o, committed);
 	while (at < want && !o->stalled) {
 		int r;
-		snd_pcm_state_t st = snd_pcm_state(pcm);
-		if (st == SND_PCM_STATE_PREPARED && snd_pcm_avail_update(pcm) == 0)
+		if (snd_pcm_state(pcm) == SND_PCM_STATE_PREPARED && snd_pcm_avail_update(pcm) == 0)
 			alsa_start(o);   /* the buffer is full and the threshold did not start it */
-		r = snd_pcm_wait(pcm, (int)period_ms);
+		r = snd_pcm_wait(pcm, period_ms);
 		if (r < 0)
 			alsa_recover(o, r);
 		at = alsa_taken(o, committed);
@@ -391,29 +302,33 @@ uint64_t alsa_wait(struct alsa_out *o, uint64_t want, uint64_t committed, unsign
 int alsa_write(struct alsa_out *o, const void *p, size_t n)
 {
 	const uint8_t *b = p;
-	if (!o->ring && alsa_map(o, NULL) != 0)
-		return -1;
 	while (n > 0 && !o->stalled) {
-		uint64_t at = o->committed % o->bytes;
-		size_t c;
-		/* room in the ring: what ALSA has not taken yet stays */
-		alsa_move(o);
-		if (o->committed - alsa_played(o) >= o->bytes) {
-			int r = snd_pcm_wait(PCM_OF(o), (int)(o->period * 1000u / o->rate) + 1);
-			if (r < 0)
-				alsa_recover(o, r);
-			continue;
+		size_t c = n < o->frag ? n : o->frag;
+		void *d;
+		c -= c % o->bpf;
+		if (!c)
+			break;
+		if (!o->mmap_access) {
+			snd_pcm_sframes_t w = snd_pcm_writei(PCM_OF(o), b, c / o->bpf);
+			if (w < 0) {
+				if (alsa_recover(o, (int)w) != 0)
+					return -1;
+				continue;
+			}
+			c = (size_t)w * o->bpf;
+		} else {
+			if (!(d = alsa_begin(o, (unsigned)c, 4000))) {
+				if (!o->stalled) {
+					o->stalled = 1;
+					snprintf(o->why, sizeof o->why, "the device took nothing for 4000 ms");
+				}
+				return -1;
+			}
+			memcpy(d, b, c);
+			alsa_commit(o, (unsigned)c);
 		}
-		c = o->bytes - (size_t)(o->committed - alsa_played(o));
-		if (c > o->bytes - at)
-			c = (size_t)(o->bytes - at);
-		if (c > n)
-			c = n;
-		memcpy(o->own ? o->own + at : (uint8_t *)(uintptr_t)o->ring + at, b, c);
-		o->committed += c;
 		b += c;
 		n -= c;
-		alsa_move(o);
 	}
 	return o->stalled ? -1 : 0;
 }
@@ -433,24 +348,19 @@ int alsa_driver_underruns(struct alsa_out *o)
 
 void alsa_describe(const struct alsa_out *o, char *s, size_t n)
 {
-	snprintf(s, n, "%s (%s): %s stereo at %u Hz, periods of %lu frames, a buffer of %lu (%.1f ms), %s, the ring %s",
+	snprintf(s, n, "%s (%s): %s stereo at %u Hz, periods of %lu frames, a buffer of %lu (%.1f ms), %s",
 		 o->name, o->pcm ? snd_pcm_type_name(snd_pcm_type(PCM_OF(o))) : "closed", alsa_fmt_name[o->fmt],
 		 o->rate, o->period, o->buffer, 1000.0 * (double)o->buffer / o->rate,
-		 o->mmap_access ? "mmap" : "writei",
-		 o->alias ? "is the device's buffer (mapped)" : "copied into ALSA's buffer a period at a time");
+		 o->mmap_access ? "mmap: each period stored by the mixer into snd_pcm_mmap_begin's area"
+				: "writei: no mmap, each period written (one copy)");
 }
 
 void alsa_close(struct alsa_out *o)
 {
-	if (o->alias && o->ring)
-		mmap((void *)(uintptr_t)o->ring, o->bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | MAP_FIXED,
-		     -1, 0);
-	o->alias = 0;
 	if (o->pcm)
 		snd_pcm_close(PCM_OF(o));
 	o->pcm = NULL;
+	o->cur = NULL;
 	free(o->own);
 	o->own = NULL;
-	o->ring = NULL;
-	o->mapped = 0;
 }

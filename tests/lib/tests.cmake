@@ -94,6 +94,12 @@ include(${CMAKE_CURRENT_LIST_DIR}/acpi/tests.cmake)
 # The audio state's ring (src/lib/audout.lisp) in each sample format the host may choose (s16le, s16be, s8, u8),
 # each sample checked against its rule; a host that paces the machine (a card) waited for, nothing dropped
 xspe_eval_test(lib_audout ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/audout.lisp)
+# the same in a build whose host keeps the ring itself (audio-store: each frame by HOST-AUDIO-STORE into the period
+# HOST-AUDIO-BEGIN took), and in a build with no wait (audio-free, XSPE_AUDIO_PACE=free): the build model first
+foreach(b store free)
+    xspe_eval_test(lib_audout_${b} ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/aud${b}.lisp ${XSPE_LIB}
+        ${CMAKE_CURRENT_LIST_DIR}/audout.lisp)
+endforeach()
 # what a test of a guest pad's solve loads after the machine (tests/lib/hidprove.lisp: the prover, then
 # HID-CHECK-PAD); lib's tests come before every machine's
 set(XSPE_HID_PROVE ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/fexact.lisp

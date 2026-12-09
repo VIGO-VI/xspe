@@ -2432,7 +2432,7 @@ uint64_t CTIL_N(host_audio_wait)(uint64_t frames) { (void)frames; return audio_p
 #else /* CTIL_AUDIO_ASIO */
 
 /* The audio state's output on an ASIO driver (asio.c; docs/audio.md, "Hosts"): the ring is the driver's double
- * buffers, kept by the host (HOST-AUDIO-INFO 7): the mixer stores each frame into them (HOST-AUDIO-STORE, win32.h)
+ * buffers, kept by the host (the switch audio-store): the mixer stores each frame into them (HOST-AUDIO-STORE, win32.h)
  * in the driver's format, and the driver's buffer switches pace the machine (6). The mixer's ring is one period, the
  * buffer size; the driver is KIT_ASIO_DRIVER (default: the first registered), at KIT_AUDIO_RATE when it takes it
  * (else its own), with buffers of KIT_AUDIO_PERIOD frames (else its preferred). */
@@ -2523,7 +2523,6 @@ uint32_t CTIL_N(host_audio_info)(uint32_t what)
 	case 3: return 2;
 	case 4: return 255;
 	case 6: return 1;       /* the buffer switches pace the machine */
-	case 7: return 1;       /* the ring is the driver's: HOST-AUDIO-STORE */
 	default: return 0;
 	}
 }

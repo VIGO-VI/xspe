@@ -30,7 +30,12 @@ def main():
     inc = ["-I" + rt + "/common", "-I" + rt + "/unix"]
     uc, wc = out + "/asiokit_unix.c", out + "/asiokit_win32.c"
     run([ctil, "--emit", uc, "--prefix", "kit"] + lisp)
-    run([ctil, "--emit", wc, "-R", "win32", "--prefix", "kit"] + lisp)
+    # the win32 kit's build keeps the ring in the host (the switch audio-store, as XSPE_AUDIO_HOST=asio's): the build
+    # model, tests/lib/audstore.lisp, after the core's files, as the eval tests load one
+    store = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib", "audstore.lisp")
+    core = [f for f in lisp if "/src/core/" in f]
+    rest = [f for f in lisp if f not in core]
+    run([ctil, "--emit", wc, "-R", "win32", "--prefix", "kit"] + core + [store] + rest)
     run(cc.split(";") + ["-std=c99", "-ffp-contract=off", "-O2"] + pre + inc +
         [uc, rt + "/unix/unix.c", rt + "/unix/media.c", rt + "/unix/oss.c", "-lm", "-pthread", "-o", out + "/asiokit_unix"])
     # wine's <float.h> (its msvcrt's) has no FLT_EVAL_METHOD: the compiler's own is given

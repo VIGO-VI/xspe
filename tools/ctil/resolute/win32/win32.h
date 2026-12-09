@@ -7,7 +7,8 @@
  *
  * With the ASIO audio host (XSPE_AUDIO_HOST=asio: CTIL_AUDIO_ASIO; asio.c) the
  * audio state's ring is the driver's buffers, and HOST-AUDIO-STORE is the
- * mixer's write into them, inline (asioput.h: no Windows header in the kit).
+ * mixer's write into them, inline (asioput.h: no Windows header in the kit); HOST-AUDIO-BEGIN is nothing, the
+ * halves moved at each commit.
  */
 #ifndef CTIL_WIN32_H
 #define CTIL_WIN32_H
@@ -22,6 +23,12 @@
 #include "asioput.h"
 /* the halves of the driver's buffers the period being filled goes to (win32.c) */
 extern struct asio_ring CTIL_N(asio_ring);
+/* a period begun: its halves are those asio.c moved to at the last commit (or the open), nothing to take */
+static inline void CTIL_N(host_audio_begin)(uint32_t at, uint32_t frames)
+{
+	(void)at;
+	(void)frames;
+}
 static inline void CTIL_N(host_audio_store)(uint32_t i, int32_t l, int32_t r)
 {
 	asio_ring_store(&CTIL_N(asio_ring), i, l, r);

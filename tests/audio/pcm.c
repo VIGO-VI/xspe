@@ -5,8 +5,9 @@
  *   audio_<host> refuse DEV        DEV is no device of the host: the open is refused, with its reason
  *   audio_<host> probe DEV         what DEV grants (format, rate, period, buffer); no sound: never started
  *   audio_<host> play DEV MS PERIOD PERIODS
- *                                  MS milliseconds (at most 2000) of SILENCE through DEV, the ring read where it
- *                                  is, paced by the device as the kit is: the frames taken against the clock (the
+ *                                  MS milliseconds (at most 2000) of SILENCE through DEV, each period begun in
+ *                                  the host's own buffer and stored there as the mixer does (pcmput.h; never one
+ *                                  of ours: no copy), paced by the device as the kit is: the frames taken against the clock (the
  *                                  device paces: never faster than its rate), the latency measured (the ring's
  *                                  frames ahead of the host, and the host's own: its delay), then an underrun made
  *                                  on purpose (a pause past the ring and the device's buffer): it must be counted,
@@ -22,8 +23,9 @@
 #include <time.h>
 
 #include "pcmhost.h"
+#include "pcmput.h"
 
-#ifndef PCM_HOST
+#if !defined(PCM_HOST) || !defined(PCM_STORE)
 #error "pcm.c: CTIL_AUDIO_ALSA, CTIL_AUDIO_PULSE or CTIL_AUDIO_PIPEWIRE"
 #endif
 
@@ -67,16 +69,13 @@ static int play(const char *dev, unsigned ms, unsigned period_frames, unsigned p
 	unsigned period, n = 0, lat_min = ~0u, lat_max = 0;
 	double lat_sum = 0, dev_sum = 0, t0 = 0, t1;
 	int dev_max = -1, dev_n = 0, fails = 0;
+	unsigned begun = 0, refused = 0;
+	struct pcm_put put;
 	if (ms > 2000)
 		ms = 2000;
 	if (PCM(open)(&o, dev_of(dev), 0, 0, period_frames, periods) != 0) {
 		printf(PCM_HOST " %s: absent: %s: skipped\n", dev, o.why);
 		return 77;
-	}
-	if (PCM(map)(&o, NULL) != 0) {
-		printf("FAIL: the ring: %s\n", o.why);
-		PCM(close)(&o);
-		return 1;
 	}
 	PCM(describe)(&o, line, sizeof line);
 	printf(PCM_HOST " %s: granted %s; the ring %u x %u frames\n", dev, line, o.frags, o.frag / o.bpf);
@@ -88,7 +87,26 @@ static int play(const char *dev, unsigned ms, unsigned period_frames, unsigned p
 		/* the mixer's wait: its next period is free when the host gave one ring back */
 		if (committed + period > taken + o.bytes)
 			taken = PCM(wait)(&o, committed + period - o.bytes, committed, 3000);
-		memset((uint8_t *)(uintptr_t)o.ring + committed % o.bytes, 0, period);   /* the mixer's frames */
+		/* the mixer's period: begun in the host's buffer, each frame stored there (silence) */
+		put.cur = PCM(begin)(&o, period, 3000);
+		put.fmt = o.fmt;
+		if (!put.cur) {
+			printf("FAIL: no buffer for the period: %s\n", o.why);
+			refused++;
+			fails++;
+			break;
+		}
+		{
+			unsigned i;
+			for (i = 0; i < period / o.bpf; i++)
+				pcm_put_store(&put, i, 0, 0);
+		}
+		if (PCM(commit)(&o, period) != 0) {
+			printf("FAIL: commit: %s\n", o.why);
+			fails++;
+			break;
+		}
+		begun++;
 		committed += period;
 		if (!o.started && committed >= o.bytes && PCM(start)(&o) != 0) {
 			printf("FAIL: start: %s\n", o.why);
@@ -133,11 +151,14 @@ static int play(const char *dev, unsigned ms, unsigned period_frames, unsigned p
 			printf("FAIL: the host took frames faster than its rate\n");
 			fails++;
 		}
-		printf("latency: the ring's frames not yet the host's %u to %u, %.1f ms on average; the host's own "
+		/* the ring is the host's buffer: ALSA's snd_pcm_delay and PulseAudio's latency count it already
+		   (PCM_DELAY_HOLDS_RING), PipeWire's delay is the graph's after the queued buffers */
+		printf("latency: the ring's frames the host holds %u to %u, %.1f ms on average; the host's own "
 		       "delay %.0f frames on average (%d at most): %.1f ms; in all %.1f ms\n", lat_min, lat_max,
 		       1000.0 * lat_sum / (n - 8) / o.rate, dev_n ? dev_sum / dev_n : -1.0, dev_max,
 		       dev_n ? 1000.0 * dev_sum / dev_n / o.rate : -1.0,
-		       1000.0 * lat_sum / (n - 8) / o.rate + (dev_n ? 1000.0 * dev_sum / dev_n / o.rate : 0));
+		       (PCM_DELAY_HOLDS_RING && dev_n ? 0 : 1000.0 * lat_sum / (n - 8) / o.rate) +
+			       (dev_n ? 1000.0 * dev_sum / dev_n / o.rate : 0));
 	}
 	{
 		/* an underrun on purpose: nothing given for twice the ring and the host's buffer */
@@ -152,6 +173,7 @@ static int play(const char *dev, unsigned ms, unsigned period_frames, unsigned p
 			fails++;
 		}
 	}
+	printf("zero-copy: %u periods begun in the host's buffer and stored there, %u refused\n", begun, refused);
 	printf("underruns: %d\n", PCM(driver_underruns)(&o));
 	PCM(describe)(&o, line, sizeof line);
 	printf("at the end: %s\n", line);

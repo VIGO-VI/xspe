@@ -1405,12 +1405,17 @@ static int audio_host(void)
 }
 
 #ifdef CTIL_AUDIO_DEVICE
-/* the device host plays: KIT_AUDIO names it, or KIT_AUDIO_OUT is not set */
+/* the device host plays: KIT_AUDIO names it, or KIT_AUDIO_OUT is not set; in a build with no wait
+ * (XSPE_AUDIO_PACE=free: the tests' kits) only when KIT_AUDIO names it */
 static int audio_dev_wanted(void)
 {
-	const char *path = getenv(CTIL_ENV("AUDIO_OUT"));
 	int host = audio_host();
+#ifdef CTIL_AUDIO_PACE_FREE
+	return host == 2;
+#else
+	const char *path = getenv(CTIL_ENV("AUDIO_OUT"));
 	return host == 2 || (host == 0 && !(path && *path));
+#endif
 }
 
 /* the device, once: FMT (a code of AUD-FORMAT), RATE (0: the device's own), PERIOD frames x PERIODS -> 0, or -1
@@ -1564,10 +1569,13 @@ void CTIL_N(host_audio_period)(uint64_t counter)
  * - SDL 3 (CTIL_AUDIO_SDL3): SDL's queue takes each period by reference (SDL_PutAudioStreamDataNoCopy) until its
  *   callback gives it back, and SDL converts it to the device's format and rate. Behind SDL's mixer the resolute
  *   does not pace the machine (HOST-AUDIO-INFO 6 is 0): a period that finds the ring full is dropped.
- * - a device host (pcmhost.h: OSS, ALSA, PulseAudio, PipeWire): the ring as the device granted it, played where
- *   it is (OSS and ALSA's hw: the device's buffer mapped over it; ALSA's plugins and the servers: read in place
- *   and copied once into the device's or the server's buffer); the device paces the machine (6 is 1: the mixer
- *   waits in HOST-AUDIO-WAIT) and nothing is dropped.
+ * - a device host (pcmhost.h): the ring as the device granted it. OSS's is in guest memory, the device's buffer
+ *   mapped over it; ALSA's, PulseAudio's and PipeWire's is the host's own (PCM_STORE, the switch audio-store): at
+ *   each period's start HOST-AUDIO-BEGIN takes the device's buffer for it (snd_pcm_mmap_begin's area,
+ *   pa_stream_begin_write's memory, a dequeued pw_buffer), the mixer stores each frame there (HOST-AUDIO-STORE,
+ *   inline: pcmput.h), and HOST-AUDIO-COMMIT hands it over: no copy of ours on any of them. The device paces the
+ *   machine (6 is 1: the mixer waits in HOST-AUDIO-WAIT) and nothing is dropped; in a build with no wait
+ *   (XSPE_AUDIO_PACE=free, CTIL_AUDIO_PACE_FREE) 6 is 0, and the device plays only when KIT_AUDIO names it.
  *
  * Settings: KIT_AUDIO_RATE (the ring's rate, 8000 to 192000, default 48000; a device host's own rate when
  * unset), KIT_AUDIO_PERIOD (frames, 16 to 8192, default 256), KIT_AUDIO_PERIODS (2 to 64, default 8: the ring, or
@@ -1591,6 +1599,12 @@ static int aout_read;
 static int aout_pcm;            /* the ring is the device host's (played where it is, or written) */
 static uint64_t aout_committed; /* frames the mixer gave the device */
 static uint32_t aout_pcm_ea;    /* the ring's guest address */
+#endif
+#ifdef PCM_STORE
+struct pcm_put CTIL_N(pcm_put);  /* the period begun: HOST-AUDIO-STORE's place (unix.h) */
+static uint8_t *aout_own;        /* a period of the resolute's own: no device, or the device handed none */
+static int aout_cur_dev;         /* the period begun is the device's buffer */
+static uint64_t aout_host_dropped;  /* frames the device had no room for in a build with no wait */
 #endif
 
 static uint32_t aout_number(const char *setting, uint32_t lo, uint32_t hi, uint32_t dflt)
@@ -1684,6 +1698,11 @@ static void aout_pcm_say(void)
 			"than the device; the host counted %d)\n", (unsigned long long)audio_dev.underruns, d);
 	if (audio_dev.stalled)
 		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " stopped: %s\n", audio_dev.why);
+#ifdef PCM_STORE
+	if (aout_host_dropped)
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " had no room for %llu frames, dropped (the build does not "
+			"wait for the device: XSPE_AUDIO_PACE=free)\n", (unsigned long long)aout_host_dropped);
+#endif
 }
 
 /* the ring at guest EA: played where it is, else written a period at a time */
@@ -1696,12 +1715,30 @@ static void aout_pcm_open(uint32_t ea, uint32_t rate)
 		changed = PCM(set_rate)(&audio_dev, rate);
 		aout_ring_rate = audio_dev.rate;
 	}
+#ifdef PCM_STORE
+	/* the host keeps the ring: each period begun in the device's buffer; a period of our own for one it does not
+	   hand out */
+	(void)ea;
+	if (changed < 0) {
+		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " at the rate %u: %s: the audio stops\n", (unsigned)rate,
+			audio_dev.why);
+		audio_dev.stalled = 1;
+	}
+	CTIL_N(pcm_put).fmt = audio_dev.fmt;
+	aout_own = calloc(1, audio_dev.frag);
+	CTIL_N(pcm_put).cur = aout_own;
+	if (!aout_own) {
+		fprintf(stderr, CTIL_NAME ": audio: no memory for a period: the audio stops\n");
+		audio_dev.stalled = 1;
+	}
+#else
 	if (changed != 0)
 		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST "'s ring changed with the rate %u: whole periods are "
 			"written (one copy, into " PCM_WRITTEN_INTO ")\n", (unsigned)audio_dev.rate);
 	else if (aout_pcm_ea = ea, PCM(map)(&audio_dev, CTIL_MEM_PTR(ea)) != 0)
 		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " does not play the ring where it is (%s): whole periods "
 			"are written (one copy, into " PCM_WRITTEN_INTO ")\n", audio_dev.why);
+#endif
 	{
 		char line[320];
 		PCM(describe)(&audio_dev, line, sizeof line);
@@ -1726,7 +1763,7 @@ static unsigned aout_pcm_timeout(void)
  * there once more; the device's place and the mixer's restored count meet again in its taken) */
 static void aout_remap(void)
 {
-#ifdef CTIL_AUDIO_DEVICE
+#if defined(CTIL_AUDIO_DEVICE) && !defined(PCM_STORE)
 	if (aout_pcm && audio_dev.mapped && PCM(remap)(&audio_dev, CTIL_MEM_PTR(aout_pcm_ea)) != 0)
 		fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST ": %s after the state load: the audio stops\n",
 			audio_dev.why);
@@ -1742,7 +1779,10 @@ uint32_t CTIL_N(host_audio_info)(uint32_t what)
 	case 2: return aout_period;
 	case 3: return 2;
 	case 4: return aout_interp;
-#ifdef CTIL_AUDIO_DEVICE
+#if defined(CTIL_AUDIO_PACE_FREE)
+	case 5: return aout_format;
+	case 6: return 0;                  /* a build with no wait: nothing paces the machine */
+#elif defined(CTIL_AUDIO_DEVICE)
 	case 5: return aout_pcm ? audio_dev.fmt : aout_format;
 	case 6: return aout_pcm ? 1 : 0;   /* the device paces the machine: the mixer waits for it; SDL does not */
 #else
@@ -1759,7 +1799,11 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 #ifdef CTIL_AUDIO_DEVICE
 	if (aout_pcm) {
 		aout_pcm_open(ea, rate);
+#ifdef PCM_STORE
+		return 1;       /* the host keeps the ring: offered none, 1 for output */
+#else
 		return ea;
+#endif
 	}
 #endif
 #ifdef CTIL_AUDIO_SDL3
@@ -1781,10 +1825,29 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 	if (audio_out && aout_ring_rate != aout_rate)
 		aout_conv = CTIL_N(sdl3_audio_convert_open)(aout_ring_rate, aout_rate, aout_format) == 0;
 #endif
+#ifdef PCM_STORE
+	/* no device: the build's host keeps the ring, so the period is ours, written to the file from there */
+	CTIL_N(pcm_put).fmt = aout_format;
+	aout_own = calloc(aout_period, aout_fbytes);
+	CTIL_N(pcm_put).cur = aout_own;
+	return aout_own ? 1 : 0;
+#else
 	return ea;
+#endif
 }
 
 static uint64_t aout_played;     /* frames given back to the mixer: written, played or dropped */
+#ifdef CTIL_AUDIO_DEVICE
+/* the device plays the ring (OSS: mapped; a host that keeps the ring: begun and committed) and has not stopped */
+static int aout_dev_live(void)
+{
+#ifdef PCM_STORE
+	return !audio_dev.stalled;
+#else
+	return audio_dev.mapped && !audio_dev.stalled;
+#endif
+}
+#endif
 #ifdef CTIL_AUDIO_SDL3
 static uint32_t aout_released;   /* sdl3_audio_released at the last look */
 #endif
@@ -1793,8 +1856,8 @@ uint64_t CTIL_N(host_audio_played)(void)
 {
 #ifdef CTIL_AUDIO_DEVICE
 	if (aout_pcm)
-		return audio_dev.mapped && !audio_dev.stalled
-		     ? PCM(taken)(&audio_dev, aout_committed * audio_dev.bpf) / audio_dev.bpf : aout_committed;
+		return aout_dev_live() ? PCM(taken)(&audio_dev, aout_committed * audio_dev.bpf) / audio_dev.bpf
+				       : aout_committed;
 #endif
 #ifdef CTIL_AUDIO_SDL3
 	if (audio_sdl && !audio_out) {
@@ -1811,7 +1874,7 @@ uint64_t CTIL_N(host_audio_played)(void)
 uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
 {
 #ifdef CTIL_AUDIO_DEVICE
-	if (aout_pcm && audio_dev.mapped && !audio_dev.stalled) {
+	if (aout_pcm && aout_dev_live()) {
 		uint64_t at = PCM(wait)(&audio_dev, frames * audio_dev.bpf, aout_committed * audio_dev.bpf,
 				       aout_pcm_timeout()) / audio_dev.bpf;
 		return audio_dev.stalled ? aout_committed : at;
@@ -1824,9 +1887,39 @@ uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
 	return CTIL_N(host_audio_played)();
 }
 
+#ifdef PCM_STORE
+/* the period whose first frame in the ring is AT, FRAMES frames, starts: the device's buffer for it taken (waited
+ * for, a stall's time at most; not in a build with no wait), else a period of our own */
+void CTIL_N(host_audio_begin)(uint32_t at, uint32_t frames)
+{
+	uint8_t *p = NULL;
+	(void)at;
+	if (aout_pcm && !audio_dev.stalled) {
+#ifdef CTIL_AUDIO_PACE_FREE
+		p = PCM(begin)(&audio_dev, frames * audio_dev.bpf, 0);
+#else
+		static int said;
+		p = PCM(begin)(&audio_dev, frames * audio_dev.bpf, aout_pcm_timeout());
+		if (!p && !audio_dev.stalled && !said) {
+			said = 1;
+			fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " handed out no buffer for a period (%s): such a period "
+				"is written (one copy, into " PCM_WRITTEN_INTO ")\n", audio_dev.why);
+		}
+#endif
+	}
+	aout_cur_dev = p != NULL;
+	CTIL_N(pcm_put).cur = p ? p : aout_own;
+}
+#endif
+
 uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 {
+#ifdef PCM_STORE
+	const uint8_t *p = CTIL_N(pcm_put).cur;   /* the period begun: the device's buffer, or our own */
+	(void)ea;
+#else
 	const uint8_t *p = CTIL_MEM_PTR(ea);
+#endif
 	(void)end;
 #ifdef CTIL_AUDIO_DEVICE
 	if (aout_pcm) {
@@ -1835,6 +1928,23 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 			fwrite(p, 1, (size_t)frames * audio_dev.bpf, audio_out);
 		if (audio_dev.stalled)
 			return end;
+#ifdef PCM_STORE
+		if (aout_cur_dev) {
+			/* the device's buffer handed over: no byte moved */
+			aout_cur_dev = 0;
+			if (PCM(commit)(&audio_dev, frames * audio_dev.bpf) != 0 && audio_dev.stalled)
+				return end;
+		} else {
+#ifdef CTIL_AUDIO_PACE_FREE
+			aout_host_dropped += frames;   /* no room, and the build does not wait */
+#else
+			PCM(write)(&audio_dev, p, (size_t)frames * audio_dev.bpf);   /* blocking: one copy */
+#endif
+		}
+		if (!audio_dev.started && end * audio_dev.bpf >= audio_dev.bytes && PCM(start)(&audio_dev) != 0)
+			audio_dev.stalled = 1;
+		return CTIL_N(host_audio_played)();
+#else
 		if (!audio_dev.mapped) {
 			/* blocking: the device paces; a failure is said at the exit, and the frames given back */
 			PCM(write)(&audio_dev, p, (size_t)frames * audio_dev.bpf);
@@ -1844,6 +1954,7 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 		if (!audio_dev.started && end * audio_dev.bpf >= audio_dev.bytes && PCM(start)(&audio_dev) != 0)
 			audio_dev.stalled = 1;
 		return CTIL_N(host_audio_played)();
+#endif
 	}
 #endif
 	if (audio_out) {

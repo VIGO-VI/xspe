@@ -3,7 +3,7 @@
 """dos86.py: run an xspe DOS program (an i386 ELF for XSPE.COM) in 86Box, headless.
 
   dos86.py --out DIR --loader XSPE.COM --prog PROG.ELF [--data FILE]... [--machine 486|p5|p2]
-           [--mem KIB] [--voodoo] [--timeout S] [--env NAME=VALUE]... [--shots S] [--regs S] [-- ARGS...]
+           [--mem KIB] [--voodoo] [--sound CARD] [--timeout S] [--env NAME=VALUE]... [--shots S] [--regs S] [-- ARGS...]
 
 The disks, after [OPTN64] dos/mkdisks.sh and dos/run86.py (commit 75bdb30), made under
 $XSPE_DOS_CACHE (default ~/.cache/xspe-dos), never in the tree:
@@ -207,6 +207,7 @@ def main():
     ap.add_argument('--machine', default='486')
     ap.add_argument('--mem', type=int)
     ap.add_argument('--voodoo', action='store_true')
+    ap.add_argument('--sound', help="86Box's sound card (its internal name: sb16, sbprov2, sb2.0, gus), muted")
     ap.add_argument('--timeout', type=float, default=1800)
     ap.add_argument('--shots', type=float, default=0)
     ap.add_argument('--regs', type=float, default=0)
@@ -261,17 +262,18 @@ def main():
         sys.exit('dos86.py: --machine 486, p5 or p2')
     mem = a.mem or mem
     with open(os.path.join(vm, '86box.cfg'), 'w') as f:
-        f.write('[General]\nconfirm_exit = 0\nconfirm_reset = 0\nconfirm_save = 0\nvid_renderer = qt_software\n\n'
+        f.write('[General]\nconfirm_exit = 0\nconfirm_reset = 0\nconfirm_save = 0\nvid_renderer = qt_software\nsound_muted = 1\n\n'
                 '[Machine]\nmachine = %s\ncpu_family = %s\ncpu_speed = %d\ncpu_multi = %d\ncpu_use_dynarec = 1\n'
                 'fpu_type = internal\nfpu_softfloat = 1\nmem_size = %d\ntime_sync = disabled\n\n'
                 '[Video]\ngfxcard = %s\n%s\n'
                 '[Storage controllers]\nhdc = internal\n\n'
                 '[Hard disks]\nhdd_01_parameters = 63, 16, 65, 0, ide\nhdd_01_fn = %s\nhdd_01_ide_channel = 0:0\n'
                 'hdd_02_parameters = 63, 16, 1000, 0, ide\nhdd_02_fn = %s\nhdd_02_ide_channel = 0:1\n\n'
-                '%s%s'
+                '%s%s%s'
                 % (machine, family, speed, multi, mem, gfx, 'voodoo = 1\n' if a.voodoo else '', boot, data,
                    '[Floppy and CD-ROM drives]\nfdd_01_type = none\nfdd_02_type = none\n\n' if a.machine == 'p2' else '',
-                   '[3Dfx Voodoo Graphics]\ntype = voodoo_2\n' if a.voodoo else ''))
+                   '[3Dfx Voodoo Graphics]\ntype = voodoo_2\n' if a.voodoo else '',
+                   '\n[Sound]\nsndcard = %s\n' % a.sound if a.sound else ''))
     con = os.path.join(out, 'con.txt')
     if os.path.exists(con):
         os.unlink(con)

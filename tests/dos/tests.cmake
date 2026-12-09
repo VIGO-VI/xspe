@@ -5,9 +5,9 @@
 # port 0xEA), its ROM folder, and the FreeDOS 1.4 Lite USB zip (the boot disk is made from it, under
 # XSPE_DOS_CACHE; nothing of it goes into the tree).
 include(${xspe_tests}/input.cmake)
-xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard)
-xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard)
-xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard)
+xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20)
+xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20)
+xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20)
 set(XSPE_DOS_CACHE "$ENV{HOME}/.cache/xspe-dos" CACHE PATH "where the DOS tests keep their disks (not tmpfs: they are large)")
 find_program(XSPE_PYTHON3 python3)
 if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSPE_DOSLOAD AND XSPE_PYTHON3
@@ -55,8 +55,24 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
     add_test(NAME dos_vdcard
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${XSPE_VOODOO};${xspe_tests}/dos/vdcard.lisp"
             -DNAME=vdcard -DVOODOO=ON -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_vdcard.out -P ${xspe_tests}/doscmp.cmake)
+    # the audio state's ring on a Sound Blaster (tools/ctil/resolute/dos/sbhost.c), 86Box's card muted: the SB16
+    # (16-bit stereo), the Pro 2 (8-bit stereo), the 2.0 (8-bit mono); guest memory regions 0 and 6 (the
+    # staging area at 60000000h, where the ring is)
+    set(dos_sbout_in ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PROJECT_SOURCE_DIR}/src/lib/util.lisp
+        ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+        ${PROJECT_SOURCE_DIR}/src/lib/audout.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
+        ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/sbout.lisp)
+    foreach(card sb16 sbprov2 sb2.0)
+        string(REPLACE "." "" tname ${card})
+        add_test(NAME dos_sbout_${tname}
+            COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbout -DSOUND=${card} -DREGIONS=0x41u
+                "-DENVS=BLASTER=A220 I5 D1 H5 T6" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_${tname}.out
+                -P ${xspe_tests}/doscmp.cmake)
+        list(APPEND dos_sbout_tests dos_sbout_${tname})
+    endforeach()
     # one 86Box at a time: they share the data disk's lock and the machine is slow
     set_tests_properties(dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard
+        ${dos_sbout_tests}
     PROPERTIES
         LABELS "golden;dos" TIMEOUT 1200 RESOURCE_LOCK xspe_86box)
 endif()

@@ -32,7 +32,7 @@ the platform copied the frames three times on their way to SDL.
 |---|---|
 | `src/core/gfx.lisp`: the fields a draw sees, canonical enumerations | `src/core/audio.lisp`: voices, buses, effects, streams, the output stage, canonical enumerations |
 | a GPU's commands write the state (`gs`) | a sound chip's registers write its voices (`defaudbank`), a library's ports write streams |
-| hosts: Vulkan, Metal, DX12, Voodoo, SGX, PICA, i915 | hosts: the reference on the CPU, SDL 3's mixer, (designed) the Sound Blaster 16 |
+| hosts: Vulkan, Metal, DX12, Voodoo, SGX, PICA, i915 | hosts: the reference on the CPU, SDL 3's mixer, the Sound Blaster on DOS |
 | the reference rasterizer, the presenter checked against it (`raster.lisp`) | the reference's rules, SDL 3's resampler checked against them (`tests/audio`) |
 | `src/present` | `src/lib/audout.lisp` (the output), the rules in core |
 
@@ -250,11 +250,12 @@ N64, ...).
   hardware's buffer unchanged; at another rate the feeder's rate converter
   is added. `dev.pcm.N.bitperfect` (with the vchans off) would skip the
   feeders; the kit does not change it.
-* **The Sound Blaster 16** (designed, not built): below.
+* **The Sound Blaster** (DOS, `tools/ctil/resolute/dos/sbhost.c`): below.
 * Next: ALSA's mmap (`snd_pcm_mmap_begin` and `_commit`) is the same
   host on Linux; not built.
-* win32 writes the ring to `KIT_AUDIO_OUT` (no device); dos has no output
-  yet (`host-audio-open` answers 0).
+* win32 writes the ring to `KIT_AUDIO_OUT` (no device); dos with no
+  Sound Blaster (no BLASTER variable) has no output (`host-audio-open`
+  answers 0).
 
 ### Copies and latency
 
@@ -271,34 +272,38 @@ the hardware's.
 | reference, OSS mapped (`KIT_AUDIO=oss`) | 0: the mixer writes the device's buffer (the kernel's vchan mixer then reads it into the hardware's buffer: the driver's pass, as SDL's) | the ring, which the mixer keeps nearly full while it waits, plus the hardware's buffer. Measured on pcm2 (the NES kit, /dev/sndstat): 1792 + 512 frames, 48 ms, with the default ring; 768 + 512, 26.7 ms, with `KIT_AUDIO_PERIODS=4` |
 | reference, OSS written (the map refused; a ring smaller than a page) | 1: `write(2)` into the kernel's soft buffer | the same: GETODELAY 38 ms on average with the default ring (`audio_oss_play_write`); 470 + 512 frames, 20.5 ms, with 4 x 128 frames, where the driver counted an underrun under load |
 | win32, `KIT_AUDIO_OUT` | 1 (through `host_mem_read8`: the resolute has no pointer into guest memory) | none |
-| Sound Blaster 16 (designed) | 0: the mixer writes the DMA buffer | two halves: 2 x the period (with 2 x 256 at 22050 Hz, 23 ms) |
+| Sound Blaster (DOS) | 1: each period copied into the DMA buffer (the ring in the card's format) | the ring: 4096 frames (93 ms at 44100 Hz) |
 
 ### The Sound Blaster 16
 
-The host interface fits a card driven by DMA with no change to the
-state. A DOS resolute ([SB16HW], *unverified*):
+`tools/ctil/resolute/dos/sbhost.c`, over the host's ISA layer (`isa.c`:
+port I/O, the 8237 pair, the 8259s' masks). The card is the BLASTER
+variable's; its DSP version chooses the mode ([SB16HW], *unverified*):
 
-* `host-audio-info`: the ring is the DMA buffer, two halves (1: 2 x the
-  half, 2: the half); the rate the card plays (the DSP's 41h output rate,
-  5000 to 44100 Hz); 5: `s16le` for 16-bit DMA, `u8` for an 8-bit card;
-  6: 1, the card paces the machine.
-* `host-audio-open`: the buffer in conventional memory below 16 MiB that
-  does not cross a 64 KiB boundary (the 8237's page; channel 5 counts
-  words, so 128 KiB pages for 16-bit DMA), mapped into the guest's space
-  by the loader's `X_MAPPHYS` at an address in a region the guest has not
-  (docs/design.md, "The PS3 on a 32-bit host"); the DMA channel (5 for
-  16-bit, 1 for 8-bit) programmed in auto-initialise mode over the whole
-  buffer, then the DSP's 41h rate, B6h (16-bit, auto-initialised, FIFO on)
-  with mode 30h (stereo, signed) and the half's length - 1. It answers the
-  mapped address: the mixer writes the DMA buffer itself.
-* The IRQ at each half's end (the mixer register 82h says which DMA width;
-  2xFh acknowledges 16-bit) adds the half to the frames played.
-* `host-audio-commit`: nothing to move; it answers the frames played. The
-  mixer then never writes the half the card is reading: it starts a
-  period only where the IRQ gave it back. When the machine runs ahead it
-  waits there (`host-audio-wait`: `hlt` until the IRQ), so the card
-  paces the machine. The DOS resolute is the `vsnd` work's (the vintage
-  cards, guest and host).
+* 4.xx: 16-bit signed stereo at 44100 Hz on the 16-bit channel (41h, then
+  B6h with mode 30h); 3.xx (the Pro): 8-bit unsigned stereo, high-speed
+  auto-initialised (the mixer's 0Eh bit 1, time constant 234: 22727 Hz);
+  2.01 and up: 8-bit unsigned mono, high-speed (time constant 233: 43478
+  Hz); 1.xx is refused by name (no auto-initialised DMA).
+* `host-audio-info` 5 is the card's format: `s16le` on the SB16, `u8` on
+  the 8-bit cards, so the mixer writes the card's samples. The ring is 4096
+  frames of the loader's X_DMABUF in periods of 1024, played by
+  auto-initialised DMA. The mixer's ring is in guest memory and each
+  committed period is copied into the DMA buffer (on the mono 2.0, the two
+  sides' u8 mean, floored). Zero copies need the loader to show the DMA
+  buffer's frames at a guest address (X_ALIAS refuses the low 4 MiB's
+  alias today).
+* The card paces (`host-audio-info` 6 is 1): with the ring full the mixer
+  calls `host-audio-wait`, which waits until the card has played the
+  frames asked. The IRQ stays masked (the loader has no handler for it),
+  so the frames played are read from the DMA channel's count. No period is
+  dropped; the card starts at the first wait, so the latency is the ring.
+  A card that overtakes the mixer plays old frames again, counted as an
+  underrun.
+* `dos_sbout_sb16`, `_sbprov2`, `_sb20` (86Box, its card muted): 2 s of a
+  square wave, no frame dropped, the time taken within 10 % of the frames'
+  time at the card's rate. What the card plays is not compared (86Box gives
+  no recording here).
 
 ## A guest's buffer played in place
 

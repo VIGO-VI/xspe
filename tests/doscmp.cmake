@@ -7,8 +7,9 @@
 # cmake -DCTIL=... -DCC=... -DLLD=... -DLIBDIR=... -DRT=<resolute dir> -DLOADER=XSPE.COM
 #       -DDOS86=dos86.py -DPYTHON=... -DBOX=86Box -DROMS=<86Box roms> -DFREEDOS=<FD14-LiteUSB.zip>
 #       -DCACHE=<disk folder> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -DEXPECTED=<golden>
-#       [-DARGS="a;b"] [-DDATA="file;..."] [-DENVS="NAME=V;..."] [-DSTATUS=n] [-DTIMEOUT=s] [-DVOODOO=ON] -P doscmp.cmake
-# (VOODOO=ON: the machine has a Voodoo2)
+#       [-DARGS="a;b"] [-DDATA="file;..."] [-DENVS="NAME=V;..."] [-DSTATUS=n] [-DTIMEOUT=s] [-DVOODOO=ON] [-DSOUND=card] [-DREGIONS=mask] -P doscmp.cmake
+# (VOODOO=ON: the machine has a Voodoo2; SOUND: 86Box's sound card, muted; REGIONS: guest memory as 256 MiB
+# regions, CTIL_MEM_REGIONS, in place of the 1 GiB window)
 include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../tools/dosload/dosprog.cmake)
@@ -24,7 +25,12 @@ execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c -R dos ${ctil_prefix} ${
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")
 endif()
-dos_program(${OUT}/${NAME}.elf ${CC} ${LLD} ${RT} ${LIBDIR} ${cc_prefix} -DCTIL_MEM_WINDOW=0x40000000u
+if(REGIONS)
+    set(dos_mem -DCTIL_MEM_REGIONS=${REGIONS})
+else()
+    set(dos_mem -DCTIL_MEM_WINDOW=0x40000000u)
+endif()
+dos_program(${OUT}/${NAME}.elf ${CC} ${LLD} ${RT} ${LIBDIR} ${cc_prefix} ${dos_mem}
     -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label -Wno-unused-parameter -Wno-unused-function
     -Wno-unused-but-set-variable -- ${OUT}/${NAME}.c)
 set(run_args)
@@ -33,6 +39,9 @@ foreach(d ${DATA})
 endforeach()
 if(VOODOO)
     list(APPEND run_args --voodoo)
+endif()
+if(SOUND)
+    list(APPEND run_args --sound ${SOUND})
 endif()
 foreach(e ${ENVS})
     list(APPEND run_args --env ${e})

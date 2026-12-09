@@ -1659,16 +1659,7 @@ void CTIL_N(host_audio_block)(uint32_t port, uint32_t ea, uint32_t channels, uin
 	(void)port, (void)ea, (void)channels, (void)level;
 }
 void CTIL_N(host_audio_period)(uint64_t counter) { (void)counter; }
-/* the audio state's output (src/lib/audout.lisp): no device yet, so no ring (docs/audio.md, "The Sound Blaster 16":
- * the SB16 answers here with its DMA buffer mapped into the guest's space) */
-uint32_t CTIL_N(host_audio_info)(uint32_t what)
-{
-	return what == 0 ? 48000 : what == 1 ? 2048 : what == 2 ? 256 : what == 3 ? 2 : what == 4 ? 255 : 0;
-}
-uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate) { (void)ea, (void)rate; return 0; }
-uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end) { (void)ea, (void)frames; return end; }
-uint64_t CTIL_N(host_audio_played)(void) { return 0; }
-uint64_t CTIL_N(host_audio_wait)(uint64_t frames) { return frames; }
+/* the audio state's output (src/lib/audout.lisp): sbhost.c, on a Sound Blaster */
 
 int32_t CTIL_N(host_media_open)(uint32_t codec)
 {

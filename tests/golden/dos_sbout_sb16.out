@@ -1,0 +1,4 @@
+open 1
+rate 44100
+dropped 0
+paced 1

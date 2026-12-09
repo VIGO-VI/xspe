@@ -217,6 +217,7 @@ set(xspe_audio_hosts
     "alsa|unix:Linux,unix:FreeBSD,unix:DragonFly|an ALSA PCM (alsa-lib, on FreeBSD through alsa-plugins' OSS bridge): mmap'd, a hw PCM's buffer mapped as the ring (alsa.c)"
     "pulse|unix:Linux,unix:FreeBSD,unix:DragonFly,unix:NetBSD,unix:OpenBSD|a PulseAudio stream (libpulse's asynchronous API) (pulse.c)"
     "pipewire|unix:Linux,unix:FreeBSD,unix:DragonFly|a PipeWire stream (pw_stream, its real-time process callback) (pipewire.c)"
+    "asio|unix:Windows|an ASIO driver: its double buffers the ring, the mixer storing into them in the driver's format (tools/ctil/resolute/win32/asio.c)"
     "none|unix,dos|no audio device: KIT_AUDIO_OUT's file alone")
 set(xspe_audio_names)
 foreach(row ${xspe_audio_hosts})
@@ -273,7 +274,7 @@ if(XSPE_AUDIO_HOST STREQUAL "pcm" AND XSPE_PLATFORM STREQUAL "unix")
         set(XSPE_AUDIO_HOST_IS sdl3)
     endif()
 endif()
-foreach(xspe_ah opl2 opl3 speaker sdl3 oss alsa pulse pipewire none)
+foreach(xspe_ah opl2 opl3 speaker sdl3 oss alsa pulse pipewire asio none)
     string(TOUPPER ${xspe_ah} xspe_ah_u)
     if(DEFINED CACHE{XSPE_AUDIO_${xspe_ah_u}})
         message(FATAL_ERROR "XSPE_AUDIO_${xspe_ah_u} follows XSPE_AUDIO_HOST: give -DXSPE_AUDIO_HOST=${xspe_ah}")
@@ -299,6 +300,7 @@ xspe_switch(audio-oss VAR XSPE_AUDIO_OSS DOC "the audio host is an OSS device, i
 xspe_switch(audio-alsa VAR XSPE_AUDIO_ALSA DOC "the audio host is an ALSA PCM (XSPE_AUDIO_HOST=alsa)")
 xspe_switch(audio-pulse VAR XSPE_AUDIO_PULSE DOC "the audio host is a PulseAudio stream (XSPE_AUDIO_HOST=pulse)")
 xspe_switch(audio-pipewire VAR XSPE_AUDIO_PIPEWIRE DOC "the audio host is a PipeWire stream (XSPE_AUDIO_HOST=pipewire)")
+xspe_switch(audio-asio VAR XSPE_AUDIO_ASIO DOC "the audio host is an ASIO driver, its buffers the ring (XSPE_AUDIO_HOST=asio, Windows)")
 xspe_switch(audio-none VAR XSPE_AUDIO_NONE DOC "the build has no audio host (XSPE_AUDIO_HOST=none)")
 xspe_switch(a64-cas VAR XSPE_A64_CAS DEFAULT ${XSPE_THREADS_HOST}
     DOC "A64's store-exclusives are host compare-and-swaps and its LSE atomics host atomics (src/isa/a64/ldst.lisp, lse.lisp): on with threads-host")

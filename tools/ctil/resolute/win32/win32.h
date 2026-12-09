@@ -4,10 +4,28 @@
  * The interface is the one every resolute gives: the declarations and inline
  * memory accessors of ../unix/unix.h. win32.c implements the host functions
  * over the Win32 API (VirtualAlloc demand-paged guest memory, console, clocks).
+ *
+ * With the ASIO audio host (XSPE_AUDIO_HOST=asio: CTIL_AUDIO_ASIO; asio.c) the
+ * audio state's ring is the driver's buffers, and HOST-AUDIO-STORE is the
+ * mixer's write into them, inline (asioput.h: no Windows header in the kit).
  */
 #ifndef CTIL_WIN32_H
 #define CTIL_WIN32_H
 
+#ifdef CTIL_AUDIO_ASIO
+#define CTIL_AUDIO_STORE 1
+#endif
+
 #include "unix.h"
+
+#ifdef CTIL_AUDIO_ASIO
+#include "asioput.h"
+/* the halves of the driver's buffers the period being filled goes to (win32.c) */
+extern struct asio_ring CTIL_N(asio_ring);
+static inline void CTIL_N(host_audio_store)(uint32_t i, int32_t l, int32_t r)
+{
+	asio_ring_store(&CTIL_N(asio_ring), i, l, r);
+}
+#endif
 
 #endif

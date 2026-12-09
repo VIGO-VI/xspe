@@ -139,6 +139,7 @@
       (:env "AUDIO_MIX" "os" "os: the ring at the machine's own rate, SDL's stream resamples it (default ref: the reference resamples)")
       (:env "AUDIO" "HOST" "none: no audio; oss: straight to the OSS device KIT_AUDIO_DEV, its buffer mapped as the ring, the machine paced by it (docs/audio.md); sdl: through SDL 3 (the default)")
       (:env "AUDIO_DEV" "PATH" "the OSS device of KIT_AUDIO=oss (default /dev/dsp: FreeBSD's default unit; /dev/dspN a unit)")
+      (:env "ASIO_DRIVER" "NAME" "a build with the ASIO audio host (XSPE_AUDIO_HOST=asio, Windows): the driver, by its name under HKEY_LOCAL_MACHINE\\SOFTWARE\\ASIO (default: the first there); one not there is refused with the names there are")
       (:env "AUDIO_QUEUE" "adaptive" "adaptive: SDL's queue held at a target that the device's underruns raise, by the stream's rate (default: the queue as deep as it filled while the device opened, a block dropped over 200 ms)")
       (:env "INPUT" "none" "none: no SDL input, pad 0 connected with nothing pressed (default: the keyboard and the first gamepad)")
       (:env "PAD_LIVE" "FILE" "a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are (the tests' hand; default: none)"))

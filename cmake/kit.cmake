@@ -448,6 +448,11 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 "(alsa, libpulse, libpipewire-0.3)")
         endif()
         target_link_libraries(${XSPE_PREFIX} PRIVATE PkgConfig::XSPE_PC_${v})
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "asio")
+        # win32.c's ring functions the driver's, win32.h's HOST-AUDIO-STORE the mixer's write into its buffers;
+        # COM (CoCreateInstance, CLSIDFromString), the registry, GetDesktopWindow
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/asio.c)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE ole32 advapi32 user32)
     endif()
     if(xspe_icon)
         # the window's icon: dist/mascot.svg drawn when the binary is built (cmake/icon.cmake)

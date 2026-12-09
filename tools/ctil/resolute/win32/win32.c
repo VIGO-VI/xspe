@@ -30,6 +30,9 @@
 #ifdef CTIL_HAVE_SDL3
 #include "sdl3.h"
 #endif
+#ifdef CTIL_AUDIO_ASIO
+#include "asio.h"
+#endif
 
 uint8_t *CTIL_N(mem);
 uint8_t *CTIL_N(wmem);
@@ -2343,7 +2346,13 @@ static void audio_open(void)
 		audio_out = setting_file("AUDIO_OUT", path, "wb", "the audio is neither written nor played");
 		return;
 	}
-#ifdef CTIL_HAVE_SDL3
+#ifdef CTIL_AUDIO_ASIO
+	/* the build's audio host is ASIO's, which plays the audio state's ring; the f32 blocks of the machines not on
+	   the state yet are not sent to it */
+	if (!none)
+		fprintf(stderr, CTIL_NAME ": audio: this machine gives f32 blocks, which the ASIO host does not play (only "
+			"the audio state's ring): no audio\n");
+#elif defined(CTIL_HAVE_SDL3)
 	if (!none) {
 		static int said_queue;
 		int adaptive = setting_word(CTIL_ENV("AUDIO_QUEUE"), "adaptive", &said_queue,
@@ -2415,6 +2424,7 @@ void CTIL_N(host_audio_period)(uint64_t counter)
 #endif
 }
 
+#ifndef CTIL_AUDIO_ASIO
 /* the audio state's output (src/lib/audout.lisp): a ring at 48 kHz written to KIT_AUDIO_OUT a period at a time (a
  * copy through host_mem_read8: the resolute has no pointer into guest memory); no device */
 uint32_t CTIL_N(host_audio_info)(uint32_t what)
@@ -2457,6 +2467,144 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 uint64_t CTIL_N(host_audio_played)(void) { return audio_played; }
 /* no pacing (HOST-AUDIO-INFO 6 is 0): the mixer never asks */
 uint64_t CTIL_N(host_audio_wait)(uint64_t frames) { (void)frames; return audio_played; }
+
+#else /* CTIL_AUDIO_ASIO */
+
+/* The audio state's output on an ASIO driver (asio.c; docs/audio.md, "Hosts"): the ring is the driver's double
+ * buffers, kept by the host (HOST-AUDIO-INFO 7): the mixer stores each frame into them (HOST-AUDIO-STORE, win32.h)
+ * in the driver's format, and the driver's buffer switches pace the machine (6). The mixer's ring is one period, the
+ * buffer size; the driver is KIT_ASIO_DRIVER (default: the first registered), at KIT_AUDIO_RATE when it takes it
+ * (else its own), with buffers of KIT_AUDIO_PERIOD frames (else its preferred). */
+struct asio_ring CTIL_N(asio_ring);
+static struct asio_out aout_asio;
+static int aout_asio_state;     /* 0 not opened, 1 open, 2 no output */
+static uint64_t aout_asio_shift;        /* the mixer's count of frames less the host's (a state load moves it) */
+
+static unsigned aout_asio_number(const char *setting, unsigned lo, unsigned hi)
+{
+	const char *v = getenv(setting);
+	char *end;
+	unsigned long n;
+	if (!v || !*v)
+		return 0;
+	n = strtoul(v, &end, 10);
+	if (*end || n < lo || n > hi) {
+		fprintf(stderr, CTIL_NAME ": %s=%s: a number of %u to %u is wanted: the driver's own is taken\n", setting, v,
+			lo, hi);
+		return 0;
+	}
+	return (unsigned)n;
+}
+
+/* at the exit: what the driver did, said once; the driver stopped and released */
+static void aout_asio_say(void)
+{
+	if (aout_asio.underruns || aout_asio.overloads)
+		fprintf(stderr, CTIL_NAME ": audio: the ASIO driver's buffer sounded before its period was complete %llu "
+			"times (the machine was slower than the device); it said it was overloaded %ld times\n",
+			(unsigned long long)aout_asio.underruns, (long)aout_asio.overloads);
+	if (aout_asio.parity)
+		fprintf(stderr, CTIL_NAME ": audio: the ASIO driver switched to a half out of turn %ld times\n",
+			(long)aout_asio.parity);
+	if (aout_asio.stalled)
+		fprintf(stderr, CTIL_NAME ": audio: the ASIO driver stopped: %s\n", aout_asio.why);
+	asio_close(&aout_asio);
+}
+
+static void aout_asio_open(void)
+{
+	static int said;
+	const char *name = getenv(CTIL_ENV("ASIO_DRIVER")), *out = getenv(CTIL_ENV("AUDIO_OUT"));
+	char line[512];
+	const char *host = getenv(CTIL_ENV("AUDIO"));
+	if (aout_asio_state)
+		return;
+	aout_asio_state = 2;
+	/* KIT_AUDIO: none, or the build's host by its name */
+	if (host && !strcmp(host, "none"))
+		return;
+	if (host && *host && strcmp(host, "asio") && !said) {
+		said = 1;
+		fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO=%s: this build's audio host is asio "
+			"(XSPE_AUDIO_HOST): none or asio is wanted: the default is taken\n", host);
+	}
+	if (out && *out)
+		fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO_OUT: the ASIO host plays the audio state's ring and "
+			"writes no file\n");
+	aout_asio.ring = &CTIL_N(asio_ring);
+	if (asio_open(&aout_asio, name, aout_asio_number(CTIL_ENV("AUDIO_RATE"), 8000, 384000),
+		      aout_asio_number(CTIL_ENV("AUDIO_PERIOD"), 16, 8192)) != 0) {
+		fprintf(stderr, CTIL_NAME ": audio: ASIO: %s: no audio\n", aout_asio.why);
+		return;
+	}
+	asio_describe(&aout_asio, line, sizeof line);
+	fprintf(stderr, CTIL_NAME ": audio: ASIO granted %s\n", line);
+	aout_asio_state = 1;
+	atexit(aout_asio_say);
+}
+
+/* the driver's messages, taken on the mixer's thread */
+static void aout_asio_poll(void)
+{
+	char line[384];
+	asio_poll(&aout_asio, line, sizeof line);
+	if (line[0])
+		fprintf(stderr, CTIL_NAME ": audio: ASIO: %s\n", line);
+}
+
+uint32_t CTIL_N(host_audio_info)(uint32_t what)
+{
+	aout_asio_open();
+	switch (what) {
+	case 0: return aout_asio_state == 1 ? (uint32_t)aout_asio.rate : 48000;
+	case 1:
+	case 2: return aout_asio_state == 1 ? (uint32_t)aout_asio.size : 0;     /* 0: no output */
+	case 3: return 2;
+	case 4: return 255;
+	case 6: return 1;       /* the buffer switches pace the machine */
+	case 7: return 1;       /* the ring is the driver's: HOST-AUDIO-STORE */
+	default: return 0;
+	}
+}
+
+uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
+{
+	(void)ea;
+	(void)rate;     /* the driver's rate is the ring's; the mixer resamples to it */
+	aout_asio_open();
+	return aout_asio_state == 1;
+}
+
+static uint64_t aout_asio_given(void)
+{
+	return asio_given(&aout_asio) * (uint64_t)aout_asio.size + aout_asio_shift;
+}
+
+uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
+{
+	(void)ea;
+	(void)frames;   /* a period: the buffer size */
+	asio_commit(&aout_asio);
+	aout_asio_shift = end - aout_asio.commits * (uint64_t)aout_asio.size;
+	aout_asio_poll();
+	return aout_asio_given();
+}
+
+uint64_t CTIL_N(host_audio_played)(void)
+{
+	return aout_asio_given();
+}
+
+/* wait until the driver has asked for the period after FRAMES frames: its buffer switch */
+uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
+{
+	uint64_t size = (uint64_t)aout_asio.size, want = (frames - aout_asio_shift + size - 1) / size;
+	unsigned ms = (unsigned)(4000.0 * aout_asio.size / aout_asio.rate);
+	asio_wait(&aout_asio, want, ms < 1000 ? 1000 : ms);
+	aout_asio_poll();
+	return aout_asio_given();
+}
+#endif /* CTIL_AUDIO_ASIO */
 
 /* a real FM chip (src/lib/audout.lisp host-synth-*): none here, the OPL is the reference's */
 uint32_t CTIL_N(host_synth_open)(uint32_t model) { (void)model; return 0; }

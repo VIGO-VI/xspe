@@ -3255,6 +3255,15 @@ static cv lw_call(fctx *c, L fsym, L argforms, L form)
 				return CV("0", lt_k(LT_BOT));
 			}
 		}
+		if (s->ret && s->ret->k == LT_BOT && s->provisional) {
+			/* a callee left provisional (it called an outer spec in progress, mutual
+			 * recursion through it): its return is not known yet, nor this caller's,
+			 * which is lowered again with it */
+			if (c->sp)
+				c->sp->provisional = 1;
+			emit(c, "%s;", sb_take(&b));
+			return CV("0", lt_k(LT_BOT));
+		}
 		if (!s->ret || s->ret->k == LT_NONE || s->ret->k == LT_BOT || s->ret->k == LT_NIL) {
 			emit(c, "%s;", sb_take(&b));
 			if (s->ret && s->ret->k == LT_NIL)

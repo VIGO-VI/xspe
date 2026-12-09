@@ -10,6 +10,7 @@ in the commit that does it.
 * [Input paths](#input-paths)
 * [Windows and present](#windows-and-present)
 * [PS5](#ps5)
+* [grv on i915](#grv-on-i915)
 * [Media](#media)
 * [Android](#android)
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
@@ -108,6 +109,32 @@ System.NullReferenceException".
    hardware check.
 6. **Failing tests not caused by this work:** ps4_draw ("fmt 110592"), x86_enc and x86_semall fail on main too.
    The kernel's direct-memory change has no test (sys.orbis has no kernel tests).
+
+## grv on i915
+
+Every exact float kind passes on the UHD 630; BC1-7 and E5B9G9R9 decoders match. Open:
+
+1. **Register spilling, then ASTC.** The three ASTC decoders run out of registers. Proposed design: spill
+   everywhere (store after the definition, reload at each use), victims with the furthest last use, retry on each
+   refusal; θ/γ values that share registers excluded. **Target: open question for the user.** The user chose
+   linear scratch first, hardware scratch once measured; the linear frame lacks a per-thread index on 2-D
+   dispatch and needs new data-port messages, while Mesa's hardware scratch (MEDIA_VFE_STATE per-thread scratch,
+   scratch block messages) is simpler to emit. Proposal: ask whether to go straight to hardware scratch.
+2. **grv to SPIR-V and the reference test.** A full grv → SPIR-V back end (all kinds, γ/θ as structured
+   control flow, memory, images, atomics, barriers, codec-call frames), texdec.lisp moved into tests/ as the
+   reference, and the metrics test (exact diffs, max abs diff, PSNR, SSIM or ΔE) on lavapipe and i915. About
+   1.5-2.5k lines.
+3. **Transcendentals in exact builds** are refused, since core's fex2/flg2/fsin/fcos come from the host libm and
+   are not correctly rounded. Proposal: make core's versions correctly rounded (src/core/fwide.lisp is close),
+   then derive exact sequences.
+4. **fsqrt/frsq in exact builds** are refused. Proposal: an integer square-root expansion like fdiv's (about
+   100 instructions).
+5. **NaN canonicalization** costs 2 instructions per float op, also in unsafe builds. Proposal: let
+   XSPE_FLOAT_MODEL=unsafe drop it (any NaN payload), keep it in exact builds. The unsafe model is not yet
+   built or measured on the device.
+6. **`*grv-kind-expand*` is global per kit,** so i915's expansions also apply to other back ends' graphs in
+   the same kit (correct, maybe slower). Proposal: a per-back-end table later.
+7. **The plan for transcoding** (ASTC ↔ BC as a solver problem) is in docs/transcode.md, not started.
 
 ## Media
 

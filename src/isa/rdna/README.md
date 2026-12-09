@@ -279,6 +279,8 @@ it loads.
 | `gfx1013` (default) | the PS5's GPU as [ANYPS5] decodes it: RDNA 1 (gfx10.1) opcodes plus RDNA 2's BVH instructions (as LLVM's gfx1013) | `:rdna1`, add `:bvh` | `:bvh :mac-legacy :madmk` |
 | `gfx1030` | RDNA 2 (gfx10.3), [RDNA2ISA] | `:rdna2` | `:bvh :dot :image-msaa-load :global-addtid :atomic-csub :fma-legacy` |
 | `xbsx` | the Xbox Series X and S: RDNA 2 [XBSXHC] *(unverified)*, taken as gfx1030 (the maintainer chose) | `:rdna2` | as gfx1030 |
+| `gfx1033` | Van Gogh / Sephiroth (the Steam Deck): RDNA 2, `:amdgpu-family` 144 | `:rdna2` | as gfx1030 |
+| `gfx1036` | Raphael and Granite Ridge's integrated GPU (Radeon 610M): RDNA 2, `:amdgpu-family` 149 | `:rdna2` | as gfx1030 |
 | `gfx1100` | RDNA 3 (gfx11), [AMDMRISA]'s table alone (no semantics) | `:rdna3` | `:bvh :dot :wmma :vopd` |
 | `xclipse920`, `xclipse940`, `xclipse950` | Samsung's Xclipse (below): gfx11 shader core | `:rdna3` | `:bvh :dot :vopd` |
 
@@ -287,6 +289,33 @@ The features follow the guide's "Feature Changes in RDNA2 Devices" and
 removes (`V_MAC_F32`, `V_MADMK_F32`, `V_MADAK_F32`, the legacy ones).
 Which of RDNA 2's other additions gfx1013 has is not established; it
 lists none of them until a source says so.
+
+## The amdgpu kernel interface
+
+`kmd.lisp` is Linux's amdgpu DRM interface with no Mesa, libdrm, ROCm or
+HSA between: the structs and request numbers ([LNXAMDGPU-UAPI], checked
+against the system's header by `rdna_kmd_layout`), and the steps (open a
+render node, query it, a context, buffers in GTT mapped and bound in the
+GPU's VM, a PM4 indirect buffer on the compute ring, a wait with a
+timeout) over the amdgpu resolute's system calls. `pm4.lisp` writes the
+compute ring's packets.
+
+The render node is the model's: a model with `:amdgpu-family` (gfx1033:
+144, gfx1036: 149) takes the first of renderD128 to renderD191 whose
+DEV_INFO family is its own, and closes the others at once; a model with
+none takes the first amdgpu node. `KIT_AMDGPU_DEVICE` names a node,
+which must also be of the model's family. On a desktop with a discrete
+GPU and an integrated one, the compositor usually draws with the
+discrete GPU, renderD128; a kit of gfx1036 never opens it. The kit's
+context has the priority LOW, so the other contexts of the GPU go first.
+Only the render node is used: no mode setting, no scanout buffer, no
+register written but through the packets of our own buffers.
+
+Tests: `rdna_kmd` (the steps on the reference kernel, which answers for
+one or more nodes: the model's node behind another family's, none of the
+model's family refused); `rdna_deckrun` and `rdna_igpurun` (targets, not
+ctests: `deckrun.lisp` for gfx1033 and gfx1036, a PM4 write and a wave32
+kernel of 64 lanes checked bit by bit on the device).
 
 ## Samsung Xclipse
 

@@ -18,6 +18,9 @@ set(XSPE_RDNA_GFX1033 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1033.lisp ${
     ${rdna_src}/encode.lisp ${rdna_src}/elf.lisp ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna2.lisp ${rdna_src}/gen/unread-rdna2.lisp
     ${rdna_src}/cost.lisp ${rdna_src}/cost/amd/rdna2/navi22.lisp ${rdna_src}/rop.lisp
     ${rdna_src}/kmd.lisp ${rdna_src}/sgpu.lisp ${rdna_src}/pm4.lisp)
+# Raphael and Granite Ridge's integrated GPU (gfx1036): the raw AMD host's default model (XSPE_GPU=amdgpu)
+set(XSPE_RDNA_GFX1036 ${XSPE_RDNA_GFX1033})
+list(TRANSFORM XSPE_RDNA_GFX1036 REPLACE "/model/gfx1033\\.lisp$" "/model/gfx1036.lisp")
 # RDNA 3 (gfx11): the table and the decoder (no semantics are read for it yet)
 set(XSPE_RDNA_GFX1100 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1100.lisp ${rdna_src}/state.lisp
     ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna3.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna3.lisp
@@ -139,3 +142,11 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rdna_deckrun.c
     DEPENDS ctil ${XSPE_RDNA_GFX1033} ${rdna_t}/deckrun.lisp
     COMMENT "the direct amdgpu DRM hardware test C for gfx1033")
 add_custom_target(rdna_deckrun DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/rdna_deckrun.c)
+# the same program for gfx1036: AMDGPU-OPEN keeps the render node of family 149 (the integrated GPU), whatever
+# GPU renderD128 is
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/rdna_igpurun.c
+    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/rdna_igpurun.c --prefix ${XSPE_PREFIX} -R unix,amdgpu
+        ${XSPE_CORE} ${XSPE_RDNA_GFX1036} ${rdna_t}/deckrun.lisp
+    DEPENDS ctil ${XSPE_RDNA_GFX1036} ${rdna_t}/deckrun.lisp
+    COMMENT "the direct amdgpu DRM hardware test C for gfx1036")
+add_custom_target(rdna_igpurun DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/rdna_igpurun.c)

@@ -193,6 +193,7 @@
       ;; ctx ops
       ("AMDGPU_CTX_OP_ALLOC_CTX" 1)
       ("AMDGPU_CTX_OP_FREE_CTX" 2)
+      ("AMDGPU_CTX_PRIORITY_LOW" -512)
       ("AMDGPU_CTX_PRIORITY_NORMAL" 0)
       ;; BO list ops
       ("AMDGPU_BO_LIST_OP_CREATE" 0)
@@ -224,7 +225,9 @@
       ("DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL" #x1)
       ;; families
       ("AMDGPU_FAMILY_NV" 143)
-      ("AMDGPU_FAMILY_VGH" 144))
+      ("AMDGPU_FAMILY_VGH" 144)
+      ("AMDGPU_FAMILY_GC_10_3_6" 149)
+      ("AMDGPU_FAMILY_GC_12_0_0" 152))
     "the DRM and amdgpu constants")
 
   (defun amdgpu-constant (name)
@@ -257,6 +260,8 @@
 (defvar *amdgpu-ref-next-bo* 0)
 (defvar *amdgpu-ref-seq* 0)
 (defvar *amdgpu-ref-trace* t "print each reference ioctl")
+(defvar *amdgpu-ref-nodes* '((144 #x1435))
+  "the reference's amdgpu render nodes from renderD128 on, (family device-id) each; its fd is 4 + the node's number")
 (defparameter +amdgpu-ref-arg-base+ #x7f0000000000)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
@@ -295,11 +300,12 @@
                (q (amdgpu-ref-get (first (amdgpu-field struct "query")) 4)))
            (cond ((eq *amdgpu-ref-mode* :sgpu) (sgpu-ref-info q ptr #'put))
                  ((= q (amdgpu-const "AMDGPU_INFO_DEV_INFO"))
-                  ;; Van Gogh / Sephiroth (Steam Deck OLED, gfx1033) reference identity
-                  (put "drm_amdgpu_info_device" ptr "device_id" #x1435)
+                  ;; the node's identity (*amdgpu-ref-nodes*); the first by default: Van Gogh / Sephiroth
+                  ;; (Steam Deck OLED, gfx1033)
+                  (put "drm_amdgpu_info_device" ptr "device_id" (second (nth (- fd 4) *amdgpu-ref-nodes*)))
                   (put "drm_amdgpu_info_device" ptr "chip_rev" 0)
                   (put "drm_amdgpu_info_device" ptr "external_rev" #x28)
-                  (put "drm_amdgpu_info_device" ptr "family" 144)
+                  (put "drm_amdgpu_info_device" ptr "family" (first (nth (- fd 4) *amdgpu-ref-nodes*)))
                   (put "drm_amdgpu_info_device" ptr "gpu_counter_freq" 100000)
                   (put "drm_amdgpu_info_device" ptr "cu_active_number" 8)
                   (put "drm_amdgpu_info_device" ptr "virtual_address_offset" #x00200000)
@@ -334,8 +340,10 @@
     0))
 
 (defhost host-amdgpu-open ((path string) (n s32)) s32
-  (declare (ignore path n))
-  (if (member *amdgpu-ref-mode* '(:amdgpu :sgpu)) 4 -2))
+  (declare (ignore path))
+  (if (and (member *amdgpu-ref-mode* '(:amdgpu :sgpu)) (<= 128 n) (< (- n 128) (length *amdgpu-ref-nodes*)))
+      (+ 4 (- n 128))
+      -2))
 (defhost host-amdgpu-open-env () s32 -2)
 (defhost host-amdgpu-close ((fd s32)) nil (declare (ignore fd)) nil)
 (defhost host-amdgpu-ioctl ((fd s32) (request u64)) s32 (amdgpu-ref-ioctl fd request))
@@ -437,24 +445,56 @@
            (= (host-amdgpu-arg-is 256 "amdgpu") 1))
       1 0))
 
+(defconstant +amdgpu-model-family+ (getf (find-model (isa-model 'rdna)) :amdgpu-family 0)
+  "the build's model's AMDGPU_FAMILY_* (its :amdgpu-family), or 0: the model names none, any amdgpu node is taken")
+
+(defun amdgpu-node-family (fd)
+  "AMDGPU_INFO_DEV_INFO's family of the amdgpu node FD, or 0 when the query fails"
+  (declare (type (signed-byte 32) fd))
+  (host-amdgpu-arg-clear)
+  (amdgpu-put 0 "drm_amdgpu_info" "return_pointer" (host-amdgpu-arg-addr 256))
+  (amdgpu-put 0 "drm_amdgpu_info" "return_size" (amdgpu-sizeof "drm_amdgpu_info_device"))
+  (amdgpu-put 0 "drm_amdgpu_info" "query" (amdgpu-const "AMDGPU_INFO_DEV_INFO"))
+  (if (< (host-amdgpu-ioctl fd (amdgpu-ioctl "DRM_IOCTL_AMDGPU_INFO")) 0)
+      0
+      (amdgpu-get 256 "drm_amdgpu_info_device" "family")))
+
+(defun amdgpu-node-is-model (fd)
+  "1 when FD is an amdgpu node of the build's model's family (any amdgpu node when the model names none)"
+  (declare (type (signed-byte 32) fd))
+  (cond ((= (amdgpu-driver-is-amdgpu fd) 0) 0)
+        ((= +amdgpu-model-family+ 0) 1)
+        ((= (amdgpu-node-family fd) +amdgpu-model-family+) 1)
+        (t 0)))
+
 (defun amdgpu-open (g)
-  "open KIT_AMDGPU_DEVICE if set, else the first /dev/dri/renderD128..191 owned by amdgpu -> 1 or 0"
+  "open KIT_AMDGPU_DEVICE if set, else the first of /dev/dri/renderD128..191 owned by amdgpu whose family is the
+   model's (:amdgpu-family; any amdgpu node when the model names none) -> 1 or 0, with why. Only that node is
+   kept open: a GPU of another family (on a desktop, often the one the compositor draws with) is closed at once"
   (declare (type amdgpu g))
   (let ((fd (host-amdgpu-open-env)) (found 0))
     (declare (type (signed-byte 32) fd) (type u8 found))
     (when (>= fd 0)
-      (if (= (amdgpu-driver-is-amdgpu fd) 1)
+      (if (= (amdgpu-node-is-model fd) 1)
           (setf (amdgpu-fd g) fd found 1)
-          (host-amdgpu-close fd)))
+          (progn
+            (host-amdgpu-close fd)
+            (host-write-string "amdgpu: KIT_AMDGPU_DEVICE is not an amdgpu node of the model's family ")
+            (host-write-udec +amdgpu-model-family+)
+            (host-newline)
+            (return-from amdgpu-open 0))))
     (dotimes (i 64)
       (when (= found 0)
         (setq fd (host-amdgpu-open "/dev/dri/renderD" (+ 128 i)))
         (when (>= fd 0)
-          (if (= (amdgpu-driver-is-amdgpu fd) 1)
+          (if (= (amdgpu-node-is-model fd) 1)
               (setf (amdgpu-fd g) fd found 1)
               (host-amdgpu-close fd)))))
     (when (= found 0)
       (host-write-string "amdgpu: no render node of the amdgpu driver among /dev/dri/renderD128 to renderD191")
+      (when (/= +amdgpu-model-family+ 0)
+        (host-write-string " is of the model's family ")
+        (host-write-udec +amdgpu-model-family+))
       (host-newline))
     found))
 
@@ -504,11 +544,13 @@
                 1))))))
 
 (defun amdgpu-ctx-create (g)
-  "allocate an amdgpu DRM context (DRM_IOCTL_AMDGPU_CTX) -> 1 or 0"
+  "allocate an amdgpu DRM context (DRM_IOCTL_AMDGPU_CTX) -> 1 or 0. Its priority is LOW: the jobs of the other
+   contexts on the GPU (a compositor's) go first. An unprivileged process may ask for NORMAL or lower; a higher
+   priority needs CAP_SYS_NICE or DRM master (amdgpu_ctx_priority_permit, *(unverified)*)"
   (declare (type amdgpu g))
   (host-amdgpu-arg-clear)
   (amdgpu-put 0 "drm_amdgpu_ctx_in" "op" (amdgpu-const "AMDGPU_CTX_OP_ALLOC_CTX"))
-  (amdgpu-put 0 "drm_amdgpu_ctx_in" "priority" (amdgpu-const "AMDGPU_CTX_PRIORITY_NORMAL"))
+  (amdgpu-put 0 "drm_amdgpu_ctx_in" "priority" (wrap 32 (amdgpu-const "AMDGPU_CTX_PRIORITY_LOW")))
   (let ((rc (host-amdgpu-ioctl (amdgpu-fd g) (amdgpu-ioctl "DRM_IOCTL_AMDGPU_CTX"))))
     (declare (type (signed-byte 32) rc))
     (if (< rc 0)

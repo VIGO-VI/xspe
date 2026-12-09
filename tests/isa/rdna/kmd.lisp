@@ -48,3 +48,12 @@
 
 (run-ref :none)
 (run-ref :amdgpu)
+
+;; the render node of the model's family (gfx1033: 144), not the first amdgpu node: here renderD128 is a GPU of
+;; GC 12.0.0 (152, as a desktop's discrete GPU that runs the compositor), renderD129 the model's
+(setq *amdgpu-ref-nodes* '((152 #x7590) (144 #x1435)))
+(run-ref :amdgpu)
+;; no node of the model's family: refused, with the family named
+(setq *amdgpu-ref-nodes* '((152 #x7590)))
+(run-ref :amdgpu)
+(setq *amdgpu-ref-nodes* '((144 #x1435)))

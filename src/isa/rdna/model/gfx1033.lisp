@@ -4,7 +4,9 @@
 ;;;; Van Gogh / Sephiroth (Steam Deck APU, PCI device ID 1002:1435,
 ;;;; AMDGPU_FAMILY_VGH = 144, GC IP 10.3.1 [LNXAMDGPU] [MESADEV]): an RDNA 2
 ;;;; (gfx10.3) GPU with the same instruction set as gfx1030 (RDNA 2's opcode
-;;;; table and ATC probes) and 8 CUs (4 WGPs).
+;;;; table and ATC probes) and 8 CUs (4 WGPs). :amdgpu-family is the family the
+;;;; amdgpu driver reports for it, AMDGPU_FAMILY_VGH [LNXAMDGPU-UAPI]: the render
+;;;; node kmd.lisp's AMDGPU-OPEN keeps.
 
 (in-package :isa.rdna)
 
@@ -13,4 +15,5 @@
   :features (:bvh :dot :image-msaa-load :global-addtid :atomic-csub :fma-legacy)
   :opcodes :rdna2
   :opcodes-add (:atc)
-  :vgpr-granule-wave64 8)
+  :vgpr-granule-wave64 8
+  :amdgpu-family 144)

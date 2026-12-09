@@ -30,6 +30,13 @@
 ;;;;   (sxg-barrier)                      the work group's barrier: every binding's state after it
 ;;;;   (sxg-atomic-add binding addr v)    V added to the dword at byte ADDR of BINDING -> its old value
 ;;;;   (sxg-when-begin c) ... (sxg-when-end tok)   what is built between, done where C holds
+;;;;   (sxg-if-begin c) then (sxg-if-else tok n) else (sxg-if-end tok n)
+;;;;                                      a γ of values: each arm's N values staged in *SXG-VALS* (types
+;;;;                                      *SXG-VTYS*) before -ELSE and -END, the γ's in *SXG-VALS* after
+;;;;   (sxg-loop-begin n) body (sxg-loop-end lp n p)
+;;;;                                      a θ of N values (their initial ones staged), in *SXG-VALS* its
+;;;;                                      arguments after -BEGIN, its next values staged before -END, then its
+;;;;                                      last; P (a bool) once more. Each binding's state goes through both.
 ;;;;   (sxg-end)                          the graph closed: the bindings' last states its roots
 ;;;;
 ;;;; SX-CONST, SX-GID, SX-WHEN-BEGIN and SX-WHEN-END are the SXG- functions under sx.lisp's names, so that
@@ -59,7 +66,7 @@
   "an empty graph; each binding's state its first"
   (isel::grv-reset)
   (dotimes (b +sxg-bindings+) (setf (aref *sxg-state* b) (sxg-node "state0" :imm b) (aref *sxg-npend* b) 0))
-  (setq *sxg-depth* 0)
+  (setq *sxg-depth* 0 *sxg-nifs* 0 *sxg-nloops* 0)
   nil)
 
 (defun sxg-const (v) (declare (type u32 v)) (sxg-node "const" :imm v))
@@ -157,6 +164,102 @@
   (if (and (isel::grv-const-p k) (< (isel::grv-imm-of k) 7))
       (sxg-node "param" :imm (+ (isel::grv-imm-of k) 1))
       (sxg-load 1 (sxg-node "add" (sxg-node "param" :imm 0) (sxg-node "shl" k (sxg-const 2))))))
+
+(declaim (type (simple-array u32 (64)) *sxg-vals* *sxg-vtys*)
+         (type (simple-array u32 (512)) *sxg-ifs*)
+         (type (simple-array u32 (2560)) *sxg-loops*)
+         (type u32 *sxg-nifs* *sxg-nloops*))
+(defvar *sxg-vals* (make-array 64 :element-type 'u32 :initial-element 0) "the values a region carries")
+(defvar *sxg-vtys* (make-array 64 :element-type 'u32 :initial-element 0) "their types: isel::+GRV-U32+ or -BOOL+")
+(defvar *sxg-ifs* (make-array 512 :element-type 'u32 :initial-element 0)
+  "per open if: its predicate, its then region, its else region, the states at its start (8 words a level)")
+(defvar *sxg-loops* (make-array 2560 :element-type 'u32 :initial-element 0)
+  "per open loop: its region, the states at its start, its N initial values (40 words a level)")
+(defparameter *sxg-nifs* 0)
+(defparameter *sxg-nloops* 0)
+
+(defun sxg-bconst (b) "the bool B (0 or 1)" (declare (type u32 b)) (isel::grv-make (isel::grv-kind "const") isel::+grv-bool+ b 0 0 0 0))
+
+(defun sxg-stage-all (n)
+  "the region's results: each binding's state, then *SXG-VALS*'s first N"
+  (declare (type u32 n))
+  (sxg-joins)
+  (dotimes (b +sxg-bindings+) (isel::grv-stage b (aref *sxg-state* b)))
+  (dotimes (k n) (isel::grv-stage (+ +sxg-bindings+ k) (aref *sxg-vals* k)))
+  nil)
+
+(defun sxg-if-begin (c)
+  "a γ on the bool C, its then arm open -> its token"
+  (declare (type u32 c))
+  (sxg-joins)
+  (let ((at (* 8 *sxg-nifs*)))
+    (declare (type u32 at))
+    (setf (aref *sxg-ifs* at) c)
+    (dotimes (b +sxg-bindings+) (setf (aref *sxg-ifs* (+ at 3 b)) (aref *sxg-state* b)))
+    (setf (aref *sxg-ifs* (+ at 1)) (isel::grv-region-open))
+    (setq *sxg-nifs* (+ *sxg-nifs* 1))
+    *sxg-nifs*))
+
+(defun sxg-if-else (tok n)
+  "the then arm of TOK closed with its N values staged; the else arm open, the states the γ's start's"
+  (declare (type u32 tok n))
+  (let ((at (* 8 (- tok 1))))
+    (declare (type u32 at))
+    (sxg-stage-all n)
+    (isel::grv-region-close (aref *sxg-ifs* (+ at 1)) (+ +sxg-bindings+ n))
+    (dotimes (b +sxg-bindings+) (setf (aref *sxg-state* b) (aref *sxg-ifs* (+ at 3 b))))
+    (setf (aref *sxg-ifs* (+ at 2)) (isel::grv-region-open)))
+  nil)
+
+(defun sxg-if-end (tok n)
+  "the else arm of TOK closed with its N values staged; the γ made: the states and *SXG-VALS* its outputs"
+  (declare (type u32 tok n))
+  (let ((at (* 8 (- tok 1))))
+    (declare (type u32 at))
+    (sxg-stage-all n)
+    (isel::grv-region-close (aref *sxg-ifs* (+ at 2)) (+ +sxg-bindings+ n))
+    (setq *sxg-nifs* (- tok 1))
+    (let ((g (isel::grv-gamma (aref *sxg-ifs* at) (aref *sxg-ifs* (+ at 1)) (aref *sxg-ifs* (+ at 2)))))
+      (declare (type u32 g))
+      (sxg-every g 0)
+      (dotimes (k n) (setf (aref *sxg-vals* k) (isel::grv-out g (+ +sxg-bindings+ k) (aref *sxg-vtys* k))))))
+  nil)
+
+(defun sxg-loop-begin (n)
+  "a θ of the N values staged: its body open, the states and *SXG-VALS* its arguments -> its token"
+  (declare (type u32 n))
+  (sxg-joins)
+  (let ((at (* 40 *sxg-nloops*)))
+    (declare (type u32 at))
+    (dotimes (b +sxg-bindings+) (setf (aref *sxg-loops* (+ at 1 b)) (aref *sxg-state* b)))
+    (dotimes (k n) (setf (aref *sxg-loops* (+ at 5 k)) (aref *sxg-vals* k)))
+    (let ((r (isel::grv-theta-open (+ +sxg-bindings+ n))))
+      (declare (type u32 r))
+      (setf (aref *sxg-loops* at) r)
+      (dotimes (b +sxg-bindings+)
+        (setf (aref *sxg-state* b) (isel::grv-arg r b isel::+grv-state+) (aref *sxg-npend* b) 0))
+      (dotimes (k n) (setf (aref *sxg-vals* k) (isel::grv-arg r (+ +sxg-bindings+ k) (aref *sxg-vtys* k)))))
+    (setq *sxg-nloops* (+ *sxg-nloops* 1))
+    *sxg-nloops*))
+
+(defun sxg-loop-end (lp n p)
+  "the body of LP closed, its N next values staged, once more while the bool P; the θ made: the states
+   and *SXG-VALS* its last values"
+  (declare (type u32 lp n p))
+  (let ((at (* 40 (- lp 1))) (r 0))
+    (declare (type u32 at r))
+    (setq r (aref *sxg-loops* at))
+    (sxg-stage-all n)
+    (isel::grv-stage (+ +sxg-bindings+ n) p)
+    (isel::grv-region-close r (+ +sxg-bindings+ n 1))
+    (setq *sxg-nloops* (- lp 1))
+    (dotimes (b +sxg-bindings+) (isel::grv-stage b (aref *sxg-loops* (+ at 1 b))))
+    (dotimes (k n) (isel::grv-stage (+ +sxg-bindings+ k) (aref *sxg-loops* (+ at 5 k))))
+    (let ((th (isel::grv-theta r (+ +sxg-bindings+ n))))
+      (declare (type u32 th))
+      (sxg-every th 0)
+      (dotimes (k n) (setf (aref *sxg-vals* k) (isel::grv-out th (+ +sxg-bindings+ k) (aref *sxg-vtys* k))))))
+  nil)
 
 (defun sxg-when-begin (c)
   "what is built from here to SXG-WHEN-END is done where the bool C holds -> the token for the end"

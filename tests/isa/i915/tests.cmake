@@ -168,4 +168,12 @@ if(DEFINED XSPE_ISEL_I915)
     target_compile_definitions(i915_grvdetdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
     target_compile_options(i915_grvdetdev PRIVATE -w -O1)
     target_link_libraries(i915_grvdetdev PRIVATE m pthread)
+    # the texture decoders (src/present/texdecg.lisp from core's bc.lisp and astc.lisp) as grv: on the EU
+    # guest, each texel against core's; the cases are tests/present/texdecgpu.lisp's (Vulkan's)
+    set(i915_td ${PROJECT_SOURCE_DIR}/src/core/bc.lisp ${PROJECT_SOURCE_DIR}/src/core/astc.lisp
+        ${PROJECT_SOURCE_DIR}/src/present/sxcd.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgcd.lisp
+        ${PROJECT_SOURCE_DIR}/src/present/texdeck.lisp ${PROJECT_SOURCE_DIR}/src/present/texdecg.lisp
+        ${i915_t}/grvtdk.lisp)
+    xspe_eval_test(i915_grvtd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_td}
+        ${i915_t}/grvtde.lisp)
 endif()

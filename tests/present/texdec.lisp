@@ -1,10 +1,10 @@
 ;; GPU compute decode shaders (src/present/texdec.lisp): build SPIR-V modules
 ;; for BC1..BC7, E5B9G9R9, and ASTC via SX from core/bc.lisp and core/astc.lisp,
 ;; checking magic word, overflow-free word count, and writing .spv binaries
-;; when *TEXDEC-OUT* is bound for spirv-val (tests/present/texdec.cmake).
+;; when *TEXDEC-OUT* is bound for spirv-val: tests/present/texdec.cmake defines
+;; it, the only definition (a name has one: ctil refuses a second, 55b69c579),
+;; as tests/isa/spirv/module.lisp's *SPV-OUT*.
 (in-package :present)
-
-(defvar *texdec-out* nil)
 
 (dolist (entry (list (cons "BC1" +texdec-bc1+)
                      (cons "BC2" +texdec-bc2+)
@@ -21,8 +21,8 @@
   (let* ((n (texdec-build-module (cdr entry)))
          (ok (and (> n 5) (= (aref *present-spv-words* 0) #x07230203)
                   (= (isa.spirv::spvm-overflow *present-spv*) 0))))
-    (when (and ok *texdec-out*)
-      (let ((path (format nil "~A/texdec_~D.spv" *texdec-out* (cdr entry))))
+    (when (and ok (boundp '*texdec-out*))
+      (let ((path (format nil "~A/texdec_~D.spv" (symbol-value '*texdec-out*) (cdr entry))))
         (with-open-file (s path :direction :output :element-type '(unsigned-byte 8) :if-exists :supersede)
           (dotimes (i n)
             (let ((w (aref *present-spv-words* i)))

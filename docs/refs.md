@@ -3000,7 +3000,11 @@ were read as images.
   Manual*, publication 60157000, revision K, 1970-03. Not read yet: the
   24-bit 3200/3300 models are to come.
 - **[C3200RM]** Control Data Corporation. *3200 Computer System Reference
-  Manual*, publication 60043800, revision H, 1966-12. Not read yet.
+  Manual*, publication 60043800, revision H, 1966-12. Appendix B
+  ("Rounding", table B-2, pages B-11 and B-12) read for the 1604's
+  floating point rounding in src/isa/cdc48/sem.lisp: the 3200's 36-bit
+  coefficient rounds on the bit below it; the 1604's manual does not say,
+  so the rule is *unverified* there.
 - **[C180VS]** Control Data Corporation. *CYBER 170/180 Virtual State
   Hardware Reference*, volume 2, publication 60458890, revision G,
   1988-08. Not read yet: named by the src/sys/cy180 skeleton, whose facts

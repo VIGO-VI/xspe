@@ -134,6 +134,7 @@
       (:env "AUDIO_PERIOD" "FRAMES" "the audio state's ring period, 16 to 8192 frames (default 256)")
       (:env "AUDIO_PERIODS" "N" "the periods in the audio state's ring, 2 to 64: the most the mixer runs ahead of the device (default 8)")
       (:env "AUDIO_RESAMPLE" "RULE" "the audio state's resampling to the output rate: hold, nearest, linear, gauss-spu or sinc (default hold)")
+      (:env "AUDIO_FORMAT" "FORMAT" "the audio state's ring and KIT_AUDIO_OUT's samples: s16le, s16be, s8 or u8 (default s16le)")
       (:env "AUDIO_MIX" "os" "os: the ring at the machine's own rate, SDL's stream resamples it (default ref: the reference resamples)")
       (:env "AUDIO" "none" "none: no audio (default: played through SDL)")
       (:env "AUDIO_QUEUE" "adaptive" "adaptive: SDL's queue held at a target that the device's underruns raise, by the stream's rate (default: the queue as deep as it filled while the device opened, a block dropped over 200 ms)")

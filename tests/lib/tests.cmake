@@ -91,3 +91,6 @@ xspe_eval_test(lib_net_ref ${XSPE_CORE} ${CMAKE_CURRENT_LIST_DIR}/netbld.lisp ${
 include(${CMAKE_CURRENT_LIST_DIR}/fdt/tests.cmake)
 # ACPI tables and AML (src/lib/acpi), and the tools of tools/acpi
 include(${CMAKE_CURRENT_LIST_DIR}/acpi/tests.cmake)
+# The audio state's ring (src/lib/audout.lisp) in each sample format the host may choose (s16le, s16be, s8, u8),
+# each sample checked against its rule; a host that paces the machine (a card) waited for, nothing dropped
+xspe_eval_test(lib_audout ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/audout.lisp)

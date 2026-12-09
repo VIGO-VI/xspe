@@ -503,11 +503,22 @@ static void audio_report(void)
 
 int CTIL_N(sdl3_audio_open)(int adaptive)
 {
-	return CTIL_N(sdl3_audio_open_rate)(adaptive, 48000);
+	return CTIL_N(sdl3_audio_open_rate)(adaptive, 48000, 0);
 }
 
-int CTIL_N(sdl3_audio_open_rate)(int adaptive, uint32_t rate)
+/* a ring's sample format, a code of the audio state's AUD-FORMAT (src/core/audio.lisp): s16le, s16be, s8, u8 */
+static SDL_AudioFormat audio_format(uint32_t code, int *width)
 {
+	static const SDL_AudioFormat f[] = { SDL_AUDIO_S16LE, SDL_AUDIO_S16BE, SDL_AUDIO_S8, SDL_AUDIO_U8 };
+	if (code > 3)
+		code = 0;
+	*width = code >= 2 ? 1 : 2;
+	return f[code];
+}
+
+int CTIL_N(sdl3_audio_open_rate)(int adaptive, uint32_t rate, uint32_t format)
+{
+	int width;
 	static int reported;
 	SDL_AudioSpec spec;
 	if (audio)
@@ -516,10 +527,10 @@ int CTIL_N(sdl3_audio_open_rate)(int adaptive, uint32_t rate)
 		SDL_Log(CTIL_NAME ": SDL audio: %s", SDL_GetError());
 		return -1;
 	}
-	spec.format = SDL_AUDIO_S16LE;
+	spec.format = audio_format(format, &width);
 	spec.channels = 2;
 	spec.freq = (int)rate;
-	audio_bpms = (float)rate * 4.0f / 1000.0f;
+	audio_bpms = (float)rate * 2.0f * (float)width / 1000.0f;
 	/* adaptive, opened paused: sdl3_audio_push starts the device with the first block */
 	audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, adaptive ? audio_wanted : NULL, NULL);
 	if (!audio) {
@@ -621,10 +632,11 @@ int CTIL_N(sdl3_audio_push_ref)(const void *frames, uint32_t n, uint32_t max_ms)
 
 static SDL_AudioStream *conv;
 
-int CTIL_N(sdl3_audio_convert_open)(uint32_t in_rate, uint32_t out_rate)
+int CTIL_N(sdl3_audio_convert_open)(uint32_t in_rate, uint32_t out_rate, uint32_t format)
 {
 	SDL_AudioSpec src, dst;
-	src.format = dst.format = SDL_AUDIO_S16LE;
+	int width;
+	src.format = dst.format = audio_format(format, &width);
 	src.channels = dst.channels = 2;
 	src.freq = (int)in_rate;
 	dst.freq = (int)out_rate;

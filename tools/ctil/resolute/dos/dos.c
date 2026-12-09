@@ -1668,6 +1668,7 @@ uint32_t CTIL_N(host_audio_info)(uint32_t what)
 uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate) { (void)ea, (void)rate; return 0; }
 uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end) { (void)ea, (void)frames; return end; }
 uint64_t CTIL_N(host_audio_played)(void) { return 0; }
+uint64_t CTIL_N(host_audio_wait)(uint64_t frames) { return frames; }
 
 int32_t CTIL_N(host_media_open)(uint32_t codec)
 {

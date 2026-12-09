@@ -132,22 +132,42 @@ resampler of its own (SDL's, no delay) is compared after the same delay.
 ## The output: the host's ring
 
 `src/lib/audout.lisp`. The host chooses the output: its rate, its ring of
-stereo s16le frames and the ring's period. The mixer writes each frame
-straight into the ring where the host plays it from.
+stereo frames, their sample format and the ring's period. The mixer writes
+each frame straight into the ring where the host plays it from, in the
+host's format: no pass converts it after.
+
+The ring's formats: `s16le` (the default), `s16be`, `s8` and `u8` (an
+8-bit card's: a Sound Blaster's 8-bit DMA). The mixer makes s16; the 8-bit
+formats take its high byte, floored (`aud-s16-s8`: x >> 8; `aud-s16-u8`:
+(x >> 8) + 128, silence 128). A host that asks for another format gets
+s16le, said once. `lib_audout` checks every sample of each format.
 
 | Host function | What |
 |---|---|
-| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for |
+| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for, 5 the ring's sample format (a code of `aud-format`), 6 1 when the host paces the machine |
 | `host-audio-open ea rate` | the mixer offers a ring at guest EA and says its own rate (0: none) -> the guest address of the ring it must write: EA, or the host's own buffer mapped into the guest's space; 0: no output (the audio off) |
 | `host-audio-commit ea frames end` | a period is written: from now it is the host's -> the frames the host has given back (played or dropped), in all |
 | `host-audio-played` | -> the same, asked again |
+| `host-audio-wait frames` | a host that paces: return when it has given back FRAMES frames in all -> the frames given back |
 
 Ownership: the period being filled is the mixer's; a committed one is the
 host's until the frames it gave back pass it. The mixer starts a period
 only where the host gave it back. Else the ring is full (the machine ran
-ahead of the device), and that period's frames are dropped, counted and
-said once (`audio: the ring was full`). So the mixer runs at most the
-ring's frames ahead of the device.
+ahead of the device). Then:
+
+* **A host that is a real card paces the machine** (`host-audio-info 6`
+  is 1): the mixer waits (`host-audio-wait`) until the card gives the
+  period back, and drops nothing. The machine then runs at the card's
+  speed. This is the rule for every host whose device reads the ring
+  itself (a Sound Blaster's DMA, an OSS or ALSA buffer mapped into
+  memory). Most machines do not run faster than real time, so the wait
+  is short or never happens; when the machine is faster, the card is its
+  clock.
+* **A host behind an OS mixer does not pace** (0: the unix resolute with
+  SDL 3, win32): the machine keeps the run's own pace, and that period's
+  frames are dropped, counted and said once (`audio: the ring was full`).
+
+So the mixer runs at most the ring's frames ahead of the device.
 
 `audio-put` (one 48 kHz stereo f32 frame) is the simplest stream over the
 ring, for the machines not converted: its frames to s16 by `aud-f32-s16`,
@@ -214,9 +234,8 @@ state. A DOS resolute ([SB16HW], *unverified*):
 
 * `host-audio-info`: the ring is the DMA buffer, two halves (1: 2 x the
   half, 2: the half); the rate the card plays (the DSP's 41h output rate,
-  5000 to 44100 Hz). The card plays 16-bit signed stereo; an 8-bit card
-  would need the ring's format to be a host choice too (not yet: the ring
-  is s16le).
+  5000 to 44100 Hz); 5: `s16le` for 16-bit DMA, `u8` for an 8-bit card;
+  6: 1, the card paces the machine.
 * `host-audio-open`: the buffer in conventional memory below 16 MiB that
   does not cross a 64 KiB boundary (the 8237's page; channel 5 counts
   words, so 128 KiB pages for 16-bit DMA), mapped into the guest's space
@@ -231,8 +250,9 @@ state. A DOS resolute ([SB16HW], *unverified*):
 * `host-audio-commit`: nothing to move; it answers the frames played. The
   mixer then never writes the half the card is reading: it starts a
   period only where the IRQ gave it back. When the machine runs ahead it
-  waits there or drops (a choice for the resolute: waiting paces the
-  machine by the card).
+  waits there (`host-audio-wait`: `hlt` until the IRQ), so the card
+  paces the machine. The DOS resolute is the `vsnd` work's (the vintage
+  cards, guest and host).
 
 ## A guest's buffer played in place
 
@@ -318,5 +338,5 @@ Not yet, and what each needs:
 ## Settings
 
 `KIT_AUDIO_RATE`, `KIT_AUDIO_PERIOD`, `KIT_AUDIO_PERIODS`,
-`KIT_AUDIO_RESAMPLE`, `KIT_AUDIO_MIX`, with `KIT_AUDIO_OUT` and
+`KIT_AUDIO_RESAMPLE`, `KIT_AUDIO_FORMAT`, `KIT_AUDIO_MIX`, with `KIT_AUDIO_OUT` and
 `KIT_AUDIO`: [run.md](run.md), "Settings".

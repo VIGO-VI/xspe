@@ -2,8 +2,9 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The last stage of the audio state (src/core/audio.lisp; docs/audio.md).
-;;;; The host chooses the output: its rate, its ring of stereo s16le frames
-;;;; and the ring's period (HOST-AUDIO-INFO). The mixer writes each frame
+;;;; The host chooses the output: its rate, its ring of stereo frames, their
+;;;; sample format (s16le, s16be, s8 or u8: an 8-bit Sound Blaster's DMA
+;;;; buffer is u8) and the ring's period (HOST-AUDIO-INFO). The mixer writes each frame
 ;;;; straight into the ring, where the host plays it from: no staging block
 ;;;; and no copy on the kit's side. At each period's end the mixer gives the
 ;;;; period to the host (HOST-AUDIO-COMMIT), which answers how far the device
@@ -22,9 +23,18 @@
 ;;;; streams, KIT_AUDIO_MIX=os) answers the mixer's own rate, so the mixer does
 ;;;; not resample, and the host's stream does it on the way to the device.
 ;;;;
+;;;; Time: a host that is a real card (its DMA reads the ring: the Sound
+;;;; Blaster 16) paces the machine (HOST-AUDIO-INFO 6 is 1): with the ring
+;;;; full the mixer waits for the card (HOST-AUDIO-WAIT) and drops nothing. A
+;;;; host behind an OS mixer answers 0: the machine keeps its own pace (the
+;;;; run's), and a period that finds the ring full is dropped and counted.
+;;;;
 ;;;; Reference: a ring of 1024 frames in periods of 256 at *REF-AOUT-RATE*
 ;;;; (48000), each period hashed as it is committed (*REF-AOUT-HASH*, FNV-1a of
-;;;; its bytes; *REF-AOUT-FRAMES*), played at once.
+;;;; its bytes; *REF-AOUT-FRAMES*), played at once; in the format
+;;;; *REF-AOUT-FORMAT*. With *REF-AOUT-CARD* T it is a card that paces: a
+;;;; period is played only when the mixer waits (one a wait, counted in
+;;;; *REF-AOUT-WAITS*).
 
 (in-package :lib)
 
@@ -35,15 +45,21 @@
 (defvar *ref-aout-commits* 0 "Reference only: periods the host was given")
 (defvar *ref-aout-hash* 2166136261 "Reference only: FNV-1a (32 bits) of the frames' bytes, in order")
 (defvar *ref-aout-opened* 0 "Reference only: the rate the mixer opened at")
+(defvar *ref-aout-format* 0 "Reference only: the ring's sample format, a code of AUD-FORMAT (0 s16le)")
+(defvar *ref-aout-card* nil "Reference only: T plays as a card that paces the machine: a period a HOST-AUDIO-WAIT")
+(defvar *ref-aout-played* 0 "Reference only: with *REF-AOUT-CARD*, the frames played")
+(defvar *ref-aout-waits* 0 "Reference only: the mixer's waits")
 (defvar *ref-aout-keep* nil "Reference only: T keeps every s16 sample committed in *REF-AOUT-KEPT*")
 (defvar *ref-aout-kept* nil "Reference only: the samples kept, the last first")
 
 ;; WHAT: 0 the ring's rate (after HOST-AUDIO-OPEN), 1 the ring's frames, 2 a period's frames (the ring holds a
-;; whole number of them), 3 the channels (2), 4 the resampling rule (a code of AUD-INTERP)
+;; whole number of them), 3 the channels (2), 4 the resampling rule (a code of AUD-INTERP), 5 the ring's sample
+;; format (a code of AUD-FORMAT: S16LE, S16BE, S8 or U8), 6 1 when the host paces the machine (a real card: the
+;; mixer waits for it with the ring full), 0 when a period that finds the ring full is dropped
 (defhost host-audio-info ((what u32)) u32
   (case what
     (0 (if (and (= *ref-aout-native* 1) (> *ref-aout-opened* 0)) *ref-aout-opened* *ref-aout-rate*))
-    (1 1024) (2 256) (3 2) (4 *ref-aout-interp*) (t 0)))
+    (1 1024) (2 256) (3 2) (4 *ref-aout-interp*) (5 *ref-aout-format*) (6 (if *ref-aout-card* 1 0)) (t 0)))
 
 ;; the mixer offers its ring at guest EA (HOST-AUDIO-INFO 1's frames) and says its own RATE (0: none) -> the
 ;; guest address of the ring the mixer writes (EA, or the host's own), 0 for no output
@@ -55,33 +71,53 @@
 ;; included. From here the period is the host's (it plays it from the ring, or holds a reference to it) until the
 ;; host has played it -> the frames the host has given back (played, or dropped), in all
 (defhost host-audio-commit ((ea u32) (frames u32) (end u64)) u64
-  (setq *ref-aout-commits* (+ *ref-aout-commits* 1) *ref-aout-frames* (+ *ref-aout-frames* frames))
-  (dotimes (i (* 4 frames))
-    (setq *ref-aout-hash* (ldb (byte 32 0) (* (logxor *ref-aout-hash* (mem-read 8 (+ ea i))) 16777619))))
-  (when *ref-aout-keep*
-    (dotimes (i (* 2 frames))
-      (push (sext 16 (mem-read 16 (+ ea (* 2 i)) :le)) *ref-aout-kept*)))
-  end)
+  (let ((w (if (>= *ref-aout-format* 2) 1 2)))
+    (setq *ref-aout-commits* (+ *ref-aout-commits* 1) *ref-aout-frames* (+ *ref-aout-frames* frames))
+    (dotimes (i (* 2 w frames))
+      (setq *ref-aout-hash* (ldb (byte 32 0) (* (logxor *ref-aout-hash* (mem-read 8 (+ ea i))) 16777619))))
+    (when *ref-aout-keep*
+      (dotimes (i (* 2 frames))
+        (push (case *ref-aout-format*
+                (0 (sext 16 (mem-read 16 (+ ea (* 2 i)) :le)))
+                (1 (sext 16 (mem-read 16 (+ ea (* 2 i)) :be)))
+                (2 (sext 8 (mem-read 8 (+ ea i))))
+                (t (mem-read 8 (+ ea i))))
+              *ref-aout-kept*))))
+  (if *ref-aout-card* *ref-aout-played* end))
 
 ;; -> the frames the host has given back so far (the mixer asks when the ring looks full)
 (defhost host-audio-played () u64
-  *ref-aout-frames*)
+  (if *ref-aout-card* *ref-aout-played* *ref-aout-frames*))
+
+;; a host that paces the machine (HOST-AUDIO-INFO 6): wait until the host has given back FRAMES frames in all ->
+;; the frames given back. A card's resolute sleeps until its interrupt (the half the DMA finished); the reference
+;; card plays a period a wait
+(defhost host-audio-wait ((frames u64)) u64
+  (setq *ref-aout-waits* (+ *ref-aout-waits* 1))
+  (if *ref-aout-card*
+      (progn (when (< *ref-aout-played* frames) (setq *ref-aout-played* (+ *ref-aout-played* 256)))
+             *ref-aout-played*)
+      *ref-aout-frames*))
 
 ;;; ---- the ring ---------------------------------------------------------------------------------------
 
 ;; Ownership: the period being filled is the mixer's; a committed period is the host's until the frames it has
 ;; given back (HOST-AUDIO-COMMIT's answer, HOST-AUDIO-PLAYED) pass it. The mixer starts a period only where the
-;; host has given it back: else the ring is full (the machine runs ahead of the device), and that period's frames
+;; host has given it back: else the ring is full (the machine runs ahead of the device). A host that paces (a
+;; real card) is waited for (HOST-AUDIO-WAIT) until it gives the period back; with any other, that period's frames
 ;; are dropped, counted, and said once. So the mixer is at most the ring's frames ahead of the device: the latency,
 ;; in frames, is the ring's (HOST-AUDIO-INFO 1) plus the device's own buffer.
 (declaim (type u32 *aout-ea* *aout-frames* *aout-period* *aout-rate* *aout-at* *aout-fill* *aout-skip*)
-         (type u8 *aout-state* *aout-interp*) (type u64 *aout-committed* *aout-played* *aout-dropped*))
+         (type u8 *aout-state* *aout-interp* *aout-format* *aout-width* *aout-pace*) (type u64 *aout-committed* *aout-played* *aout-dropped*))
 (defparameter *aout-state* 0)           ; 0 not opened, 1 open, 2 no output
 (defparameter *aout-ea* 0)              ; the ring
 (defparameter *aout-frames* 0)
 (defparameter *aout-period* 0)
 (defparameter *aout-rate* 0)            ; the ring's rate
 (defparameter *aout-interp* 0)          ; the rule the host asks for
+(defparameter *aout-format* 0)          ; the ring's sample format: a code of AUD-FORMAT
+(defparameter *aout-width* 2)           ; its bytes a sample
+(defparameter *aout-pace* 0)            ; 1: the host paces the machine
 (defparameter *aout-at* 0)              ; the current period's first frame in the ring
 (defparameter *aout-fill* 0)            ; frames written into it
 (defparameter *aout-skip* 0)            ; frames still to drop: the ring was full when the period started
@@ -98,8 +134,15 @@
       (declare (type u32 frames period ea))
       (if (= ea 0)
           (setq *aout-state* 2)
-          (setq *aout-state* 1 *aout-ea* ea *aout-frames* frames *aout-period* period
-                *aout-rate* (host-audio-info 0) *aout-interp* (host-audio-info 4) *aout-at* 0 *aout-fill* 0))))
+          (let ((fmt (host-audio-info 5)))
+            (declare (type u32 fmt))
+            (when (> fmt (aud-code aud-format u8))
+              (say 0 "audio: the host asked for a ring format the mixer does not write: s16le is written")
+              (setq fmt 0))
+            (setq *aout-state* 1 *aout-ea* ea *aout-frames* frames *aout-period* period
+                  *aout-rate* (host-audio-info 0) *aout-interp* (host-audio-info 4) *aout-at* 0 *aout-fill* 0
+                  *aout-format* fmt *aout-width* (if (>= fmt (aud-code aud-format s8)) 1 2)
+                  *aout-pace* (if (= (host-audio-info 6) 1) 1 0))))))
   (if (= *aout-state* 1) 1 0))
 
 (defun aout-rate () "the ring's rate, once open" *aout-rate*)
@@ -113,24 +156,41 @@
       (progn (setq *aout-played* (host-audio-played))
              (if (<= (+ (- *aout-committed* *aout-played*) *aout-period*) *aout-frames*) 1 0))))
 
+(defun aout-wait ()
+  "a host that paces: wait for it until the period at *AOUT-AT* is the mixer's"
+  (loop while (> (+ (- *aout-committed* *aout-played*) *aout-period*) *aout-frames*)
+        do (setq *aout-played* (host-audio-wait (- (+ *aout-committed* *aout-period*) *aout-frames*)))))
+
+(defun aout-sample (ea x)
+  "the s16 sample X into the ring at EA, in the ring's format"
+  (declare (type u32 ea) (type s32 x))
+  (case *aout-format*
+    (0 (mem-write 16 ea (logand x #xFFFF) :le))
+    (1 (mem-write 16 ea (logand x #xFFFF) :be))
+    (2 (mem-write 8 ea (logand (aud-s16-s8 x) #xFF)))
+    (t (mem-write 8 ea (aud-s16-u8 x)))))
+
 (defun aout-frame (l r)
   "a stereo frame of s16 samples L R into the ring, in place; at a period's end, the period to the host"
   (declare (type s32 l r))
   (when (= *aout-state* 1)
-    (when (and (= *aout-fill* 0) (= *aout-skip* 0) (= (aout-free) 0))
+    (when (and (= *aout-fill* 0) (= *aout-skip* 0) (= (aout-free) 0) (= *aout-pace* 1))
+      (aout-wait))
+    (when (and (= *aout-fill* 0) (= *aout-skip* 0) (= *aout-pace* 0) (= (aout-free) 0))
       (when (= *aout-dropped* 0)
         (say 0 "audio: the ring was full (the machine ran ahead of the device): a period's frames dropped"))
       (setq *aout-skip* *aout-period*))
     (if (> *aout-skip* 0)
         (setq *aout-skip* (- *aout-skip* 1) *aout-dropped* (+ *aout-dropped* 1))
-        (let ((ea (+ *aout-ea* (* 4 (+ *aout-at* *aout-fill*)))))
+        (let ((ea (+ *aout-ea* (* 2 *aout-width* (+ *aout-at* *aout-fill*)))))
           (declare (type u32 ea))
-          (mem-write 16 ea (logand l #xFFFF) :le)
-          (mem-write 16 (+ ea 2) (logand r #xFFFF) :le)
+          (aout-sample ea l)
+          (aout-sample (+ ea *aout-width*) r)
           (setq *aout-fill* (+ *aout-fill* 1))
           (when (= *aout-fill* *aout-period*)
             (setq *aout-committed* (+ *aout-committed* *aout-period*))
-            (setq *aout-played* (host-audio-commit (+ *aout-ea* (* 4 *aout-at*)) *aout-period* *aout-committed*))
+            (setq *aout-played* (host-audio-commit (+ *aout-ea* (* 2 *aout-width* *aout-at*)) *aout-period*
+                                                   *aout-committed*))
             (setq *aout-fill* 0 *aout-at* (+ *aout-at* *aout-period*))
             (when (>= *aout-at* *aout-frames*) (setq *aout-at* 0))))))
   nil)

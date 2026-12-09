@@ -511,11 +511,12 @@ page ("Each machine's page").
 | `KIT_HSA_RUNTIME` |  | a build with the hsa resolute: ROCm's HSA runtime library (default: `libhsa-runtime64.so.1`) |
 | `KIT_AMDGPU_DEVICE` |  | a build with the amdgpu resolute: the amdgpu render node it opens (default: the first of `/dev/dri/renderD128` to `renderD191` whose driver is amdgpu); a node that does not open, or whose driver is not amdgpu, falls back to that search, and nothing says so yet |
 | `KIT_SHADE_DEBUG` |  | a number the machine's presenter reads for a debug view of its shaders (default 0: none) |
-| `KIT_AUDIO_OUT` |  | write the audio as raw stereo s16le to this file instead of playing it, at `KIT_AUDIO_RATE` for a machine on the audio state, else at 48 kHz (default: played) |
+| `KIT_AUDIO_OUT` |  | write the audio as raw stereo s16le (`KIT_AUDIO_FORMAT`'s samples) to this file instead of playing it, at `KIT_AUDIO_RATE` for a machine on the audio state, else at 48 kHz (default: played) |
 | `KIT_AUDIO_RATE` |  | the audio state's output rate, 8000 to 192000 ([audio.md](audio.md); default 48000) |
 | `KIT_AUDIO_PERIOD` |  | the audio state's ring period, 16 to 8192 frames (default 256) |
 | `KIT_AUDIO_PERIODS` |  | the periods in the audio state's ring, 2 to 64: the most the mixer runs ahead of the device (default 8) |
 | `KIT_AUDIO_RESAMPLE` |  | the audio state's resampling to the output rate: `hold`, `nearest`, `linear`, `gauss-spu` or `sinc` (default `hold`) |
+| `KIT_AUDIO_FORMAT` |  | the audio state's ring and `KIT_AUDIO_OUT`'s samples: `s16le`, `s16be`, `s8` or `u8` (default `s16le`) |
 | `KIT_AUDIO_MIX` |  | `os`: the ring at the machine's own rate, SDL's stream resamples it (default `ref`: the reference resamples) |
 | `KIT_AUDIO` |  | `none`: no audio (default: played through SDL) |
 | `KIT_AUDIO_QUEUE` |  | `adaptive`: SDL's queue held at a target that the device's underruns raise, by the stream's rate (default: the queue as deep as it filled while the device opened, a block dropped over 200 ms) |

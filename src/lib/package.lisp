@@ -29,9 +29,10 @@
     #:host-pad-state #:pad-map #:audio-put #:host-pad-axes #:host-pointer #:host-key-event #:host-file-dirent #:host-audio-block #:host-audio-period
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
     ;; the audio state's output: the host's ring, AUDIO-PUT's stream (audout.lisp)
-    #:host-audio-info #:host-audio-open #:host-audio-commit #:host-audio-played #:aout-start #:aout-dropped #:aout-rate #:aout-interp #:aout-frame
+    #:host-audio-info #:host-audio-open #:host-audio-commit #:host-audio-played #:host-audio-wait #:aout-start #:aout-dropped #:aout-rate #:aout-interp #:aout-frame
     #:*ref-aout-rate* #:*ref-aout-interp* #:*ref-aout-native* #:*ref-aout-frames* #:*ref-aout-commits*
     #:*ref-aout-hash* #:*ref-aout-opened* #:*ref-aout-keep* #:*ref-aout-kept*
+    #:*ref-aout-format* #:*ref-aout-card* #:*ref-aout-played* #:*ref-aout-waits*
     ;; AES (aes.lisp)
     #:*aes-iv* #:aes-set-key #:aes-set-key-table #:aes-set-iv #:aes-set-iv-table #:aes-set-iv-zero
     #:aes-set-iv-sector #:aes-ecb-encrypt #:aes-ecb-decrypt #:aes-cbc-encrypt #:aes-cbc-decrypt #:aes-ctr #:aes-xts

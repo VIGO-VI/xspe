@@ -1855,15 +1855,16 @@ static FILE *audio_out;
 static int audio_opened;
 static int audio_sdl;
 
-static void audio_open_rate(uint32_t rate);
+static void audio_open_rate(uint32_t rate, uint32_t format);
 
 static void audio_open(void)
 {
-	audio_open_rate(48000);
+	audio_open_rate(48000, 0);
 }
 
-/* the sink, once, for frames at RATE: the file, else SDL's device stream at RATE */
-static void audio_open_rate(uint32_t rate)
+/* the sink, once, for frames at RATE in FORMAT (a code of AUD-FORMAT; 0 s16le): the file, else SDL's device
+ * stream */
+static void audio_open_rate(uint32_t rate, uint32_t format)
 {
 	static int said;
 	const char *path = getenv(CTIL_ENV("AUDIO_OUT"));
@@ -1878,11 +1879,12 @@ static void audio_open_rate(uint32_t rate)
 		static int said_queue;
 		int adaptive = setting_word(CTIL_ENV("AUDIO_QUEUE"), "adaptive", &said_queue,
 		                            "the queue stays as deep as it filled while the device opened");
-		audio_sdl = CTIL_N(sdl3_audio_open_rate)(adaptive, rate) == 0;
+		audio_sdl = CTIL_N(sdl3_audio_open_rate)(adaptive, rate, format) == 0;
 	}
 #else
 	(void)none;
 	(void)rate;
+	(void)format;
 #endif
 }
 
@@ -1955,9 +1957,12 @@ void CTIL_N(host_audio_period)(uint64_t counter)
  * to 64, default 8: the ring, and as much again at most queued in SDL), KIT_AUDIO_RESAMPLE (the rule from the
  * mixer's rate to the ring's: hold, nearest, linear, gauss-spu, sinc; default hold), KIT_AUDIO_MIX (ref, the
  * default: the reference resamples; os: the ring is at the mixer's own rate and SDL's stream resamples, to the
- * device or, with KIT_AUDIO_OUT, to KIT_AUDIO_RATE in the file). -- */
+ * device or, with KIT_AUDIO_OUT, to KIT_AUDIO_RATE in the file), KIT_AUDIO_FORMAT (the ring's samples, and so the
+ * file's: s16le, the default, s16be, s8, u8). The resolute plays behind an OS mixer, so it does not pace the
+ * machine (HOST-AUDIO-INFO 6 is 0): a period that finds the ring full is dropped. -- */
 
 static uint32_t aout_rate = 48000, aout_period = 256, aout_periods = 8, aout_interp, aout_ring_rate;
+static uint32_t aout_format, aout_fbytes = 4;   /* the ring's sample format (AUD-FORMAT), its bytes a frame */
 #ifdef CTIL_HAVE_SDL3
 static uint32_t aout_os;        /* KIT_AUDIO_MIX=os: the OS mixer, which is SDL's */
 static int aout_conv;           /* os with a file: SDL's conversion to KIT_AUDIO_RATE */
@@ -2001,6 +2006,18 @@ static void aout_settings(void)
 			fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO_RESAMPLE=%s: hold, nearest, linear, gauss-spu or "
 				"sinc is wanted: hold is taken\n", v);
 	}
+	v = getenv(CTIL_ENV("AUDIO_FORMAT"));
+	if (v && *v) {
+		static const char *const formats[] = { "s16le", "s16be", "s8", "u8" };
+		for (i = 0; i < 4 && strcmp(v, formats[i]); i++)
+			;
+		if (i < 4)
+			aout_format = i;
+		else
+			fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO_FORMAT=%s: s16le, s16be, s8 or u8 is wanted: "
+				"s16le is taken\n", v);
+	}
+	aout_fbytes = aout_format >= 2 ? 2 : 4;
 	v = getenv(CTIL_ENV("AUDIO_MIX"));
 	if (v && *v) {
 		if (!strcmp(v, "os"))
@@ -2025,7 +2042,8 @@ uint32_t CTIL_N(host_audio_info)(uint32_t what)
 	case 2: return aout_period;
 	case 3: return 2;
 	case 4: return aout_interp;
-	default: return 0;
+	case 5: return aout_format;
+	default: return 0;     /* 6: no pacing */
 	}
 }
 
@@ -2040,12 +2058,12 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 	(void)rate; /* only the OS mixer runs the ring at the caller's rate */
 #endif
 	if (!audio_opened)
-		audio_open_rate(aout_ring_rate);
+		audio_open_rate(aout_ring_rate, aout_format);
 	if (!audio_out && !audio_sdl)
 		return 0;
 #ifdef CTIL_HAVE_SDL3
 	if (audio_out && aout_os && aout_ring_rate != aout_rate)
-		aout_conv = CTIL_N(sdl3_audio_convert_open)(aout_ring_rate, aout_rate) == 0;
+		aout_conv = CTIL_N(sdl3_audio_convert_open)(aout_ring_rate, aout_rate, aout_format) == 0;
 #endif
 	return ea;
 }
@@ -2060,11 +2078,18 @@ uint64_t CTIL_N(host_audio_played)(void)
 #ifdef CTIL_HAVE_SDL3
 	if (audio_sdl && !audio_out) {
 		uint32_t r = CTIL_N(sdl3_audio_released)();
-		aout_played += (uint32_t)(r - aout_released) / 4;
+		aout_played += (uint32_t)(r - aout_released) / aout_fbytes;
 		aout_released = r;
 	}
 #endif
 	return aout_played;
+}
+
+/* a host that paces waits here; this one does not pace (HOST-AUDIO-INFO 6 is 0), so the mixer never asks */
+uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
+{
+	(void)frames;
+	return CTIL_N(host_audio_played)();
 }
 
 uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
@@ -2075,21 +2100,21 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 #ifdef CTIL_HAVE_SDL3
 		if (aout_conv) {
 			static unsigned char buf[8192 * 4 * 8];
-			int n = CTIL_N(sdl3_audio_convert)(p, frames * 4, buf, sizeof buf);
+			int n = CTIL_N(sdl3_audio_convert)(p, frames * aout_fbytes, buf, sizeof buf);
 			if (n > 0)
 				fwrite(buf, 1, (size_t)n, audio_out);
 			aout_played += frames;
 			return aout_played;
 		}
 #endif
-		fwrite(p, 1, (size_t)frames * 4, audio_out);
+		fwrite(p, 1, (size_t)frames * aout_fbytes, audio_out);
 		fflush(audio_out);
 		aout_played += frames;
 		return aout_played;
 	}
 #ifdef CTIL_HAVE_SDL3
 	/* by reference: the period stays SDL's until its callback gives it back */
-	if (audio_sdl && CTIL_N(sdl3_audio_push_ref)(p, frames * 4, aout_period * aout_periods * 1000 / aout_ring_rate))
+	if (audio_sdl && CTIL_N(sdl3_audio_push_ref)(p, frames * aout_fbytes, aout_period * aout_periods * 1000 / aout_ring_rate))
 		return CTIL_N(host_audio_played)();
 #endif
 	aout_played += frames;

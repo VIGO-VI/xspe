@@ -113,6 +113,11 @@
           ((< y -32768.0) -32768)
           (t (truncate y)))))
 
+;; an s16 sample to the 8-bit formats a host's ring may have (an 8-bit Sound Blaster's u8): its high byte, floored
+;; (an arithmetic shift), and for u8 offset by 128 (unsigned, silence 128)
+(defmacro aud-s16-s8 (x) "an s16 sample to s8: x >> 8, floored" `(ash ,x -8))
+(defmacro aud-s16-u8 (x) "an s16 sample to u8: (x >> 8) + 128" `(+ (ash ,x -8) 128))
+
 (defun aud-clock-sample (cycles hz rate)
   "the voice clock's sample at the machine's time CYCLES of a clock of HZ, for a state at RATE"
   (declare (type u64 cycles) (type u32 hz rate))

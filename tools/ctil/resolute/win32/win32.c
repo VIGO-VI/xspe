@@ -1753,6 +1753,8 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 }
 
 uint64_t CTIL_N(host_audio_played)(void) { return audio_played; }
+/* no pacing (HOST-AUDIO-INFO 6 is 0): the mixer never asks */
+uint64_t CTIL_N(host_audio_wait)(uint64_t frames) { (void)frames; return audio_played; }
 
 static const char *state_path(void)
 {

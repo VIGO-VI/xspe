@@ -215,6 +215,8 @@ add_test(NAME lower_audfm
         -DNAME=audfm -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_audfm.out ${xspe_golden_args}
         -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_audfm PROPERTIES LABELS golden)
+# the wavetable voices (src/core/audwt.lisp): gains, pitch, loops, ramps, notes, each by its rule
+xspe_eval_test(core_audwt ${XSPE_CORE} ${xspe_tests}/core/audwt.lisp)
 if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     add_test(NAME core_bcn_scarletnx
         COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DSRC=${xspe_tests}/core/bcref.c
@@ -414,7 +416,7 @@ set(CMAKE_REQUIRED_LINK_OPTIONS -m32)
 check_c_source_runs("int main(void) { volatile double x = 1.0; return x * 3.0 == 3.0 ? 0 : 1; }" XSPE_HAVE_I486)
 unset(CMAKE_REQUIRED_FLAGS)
 unset(CMAKE_REQUIRED_LINK_OPTIONS)
-foreach(area lib audio ${xspe_test_areas} ${xspe_present_tests} ${xspe_ps3_tests} isel rec run ${xspe_ps3_late_tests} dev/rcnt dev/spu dev/spu2 dev/psg dev/ohci dev/ehci dev/xhci dev/ata dev/pci dev/nvme dev/ahci dev/vga dev/ps2 dev/isa dev/sb16 dev/gic dev/spi dev/bt dev/tegra sys/ps1 sys/ps2 sys/n64 sys/gc sys/a2600 sys/gb sys/gbc sys/nes sys/md sys/nx sys/ps4 sys/ps5 sys/horizon sys/ounce sys/vita sys/nds sys/gba sys/ctr sys/psp sys/xbox sys/q35 amberlith)
+foreach(area lib audio ${xspe_test_areas} ${xspe_present_tests} ${xspe_ps3_tests} isel rec run ${xspe_ps3_late_tests} dev/rcnt dev/spu dev/spu2 dev/psg dev/ohci dev/ehci dev/xhci dev/ata dev/pci dev/nvme dev/ahci dev/vga dev/ps2 dev/isa dev/sb16 dev/gus dev/gic dev/spi dev/bt dev/tegra sys/ps1 sys/ps2 sys/n64 sys/gc sys/a2600 sys/gb sys/gbc sys/nes sys/md sys/nx sys/ps4 sys/ps5 sys/horizon sys/ounce sys/vita sys/nds sys/gba sys/ctr sys/psp sys/xbox sys/q35 amberlith)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
         include(${CMAKE_CURRENT_SOURCE_DIR}/${area}/tests.cmake)
     endif()

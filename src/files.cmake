@@ -87,6 +87,7 @@ set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/audio.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/audfm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/audmix.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/audwt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/texfmt.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/shade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/cost.lisp

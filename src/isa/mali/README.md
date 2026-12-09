@@ -85,9 +85,27 @@ Adreno's:
 - **Completion is read().** Events come from read() on the fd (64-byte CSF notifications, 24-byte JM
   events), not from a fence ioctl.
 
-PanVK (Mesa's Vulkan driver for Mali) loads differently again: it uses the upstream DRM drivers, panthor
-(CSF) and panfrost (JM), on a render node, with GEM handles and VM_BIND like other DRM drivers. Those
-are not described yet; kbase is, because it is what Mali devices ship with.
+### The second path: panthor and panfrost (drm.lisp), as PanVK loads
+
+PanVK (Mesa's Vulkan driver for Mali) does not open kbase. It uses the upstream DRM drivers on a render
+node: panthor for CSF GPUs, panfrost for job-manager ones. `drm.lisp` takes the same path, with the
+structs and numbers of Mesa's `panthor_drm.h` and `panfrost_drm.h` in `kmd.lisp`:
+
+- **Driver by name.** The steps scan `/dev/dri/renderD128` to `renderD191` and ask each node's driver
+  for its name (DRM_IOCTL_VERSION), as i915/xe does. The model's frontend decides which name is taken.
+- **GPU id from a query.** panthor gives DEV_QUERY GPU_INFO, with the arch major in bits 28..31 of
+  gpu_id. panfrost gives GET_PARAM GPU_PROD_ID, which is kbase's product id.
+- **Memory is GEM.** A buffer is a handle. On panthor, user space picks the GPU address and binds the
+  buffer into its own VM (VM_CREATE, VM_BIND). On panfrost, the kernel answers the address
+  (CREATE_BO). The CPU map is at an offset an ioctl gives, not at a cookie.
+- **Work is an ioctl on both.** On panthor, GROUP_SUBMIT names a CS stream in GPU memory; the kernel
+  writes the call to it on the group's ring and rings the doorbell. User space has no ring and no
+  doorbell. On panfrost, SUBMIT names a job chain and every buffer it uses.
+- **Completion is a DRM syncobj** (SYNCOBJ_WAIT), not read().
+
+Neither driver exists on FreeBSD. `lower_mali_kmd` therefore also shows this path's refusal: the host's
+render nodes belong to another driver. `mali_kmd_layout` (REGEN) checks every struct, number and constant
+against Mesa's headers with the compiler.
 
 ## Not described, and why
 
@@ -117,10 +135,13 @@ Only `ctest -R mali`.
   macro as Mesa's words.
 - `mali_cs_{g615,g57,g52}`: every CS struct (16 random words each) decoded and read back, a short
   stream; on the job-manager models a three-job chain followed.
-- `mali_kmd_{g615,g57}`: kbase's numbers and sizes against [MALISX2]'s asserts; the steps on the reference
-  kernels: none, the model's frontend (a queue and a published word, or an atom and its event), the
-  other frontend (refused).
-- `lower_mali_kmd`: the steps lowered with the mali resolute on this host: the refusal of `/dev/mali0`.
+- `mali_kmd_{g615,g57}`: kbase's numbers and sizes against [MALISX2]'s asserts; both paths' steps on the
+  reference kernels: none, the model's frontend (kbase: a queue and a published word, or an atom and
+  its event; DRM: a buffer, a submit and its syncobj), the other frontend (refused).
+- `lower_mali_kmd`: both paths lowered with the mali resolute on this host: the refusal of `/dev/mali0`,
+  and no render node of panthor or panfrost.
+- `mali_kmd_layout` (REGEN): panthor's, panfrost's and drm.h's structs, numbers and constants against
+  Mesa's headers, compiled and run.
 - `mali_refuse_bifrost`: the G52 refused.
 - REGEN only: `mali_regen` (gen/ against a fresh maligen run) and `mali_mesa_{g57,g615}` (Mesa's
   assembler cases: 245 of 246 agree on v9).

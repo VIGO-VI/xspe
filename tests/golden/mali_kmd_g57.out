@@ -24,4 +24,26 @@ submitted; event 1
 model g57, the reference kernel csf:
 ioctl VERSION_CHECK
 mali: the kernel is a CSF kbase; the model's GPU has a job manager
+
+model g57, a render node of the reference none:
+mali: no render node of panthor or panfrost among /dev/dri/renderD128 to renderD191
+
+model g57, a render node of the reference panfrost:
+open /dev/dri/renderD128: fd 3
+ioctl DRM_IOCTL_VERSION
+ioctl DRM_IOCTL_PANFROST_GET_PARAM
+GPU 00009001
+ioctl DRM_IOCTL_SYNCOBJ_CREATE
+ioctl DRM_IOCTL_PANFROST_CREATE_BO
+ioctl DRM_IOCTL_PANFROST_MMAP_BO
+mmap at 500000, 4096 bytes, read-write
+ioctl DRM_IOCTL_PANFROST_SUBMIT
+  job chain at 5000000, 1 buffers, requirements 0
+ioctl DRM_IOCTL_SYNCOBJ_WAIT
+buffer 0 at 5000000, submitted and waited for
+
+model g57, a render node of the reference panthor:
+open /dev/dri/renderD128: fd 3
+ioctl DRM_IOCTL_VERSION
+mali: a render node of panthor, but the model's GPU has a job manager (panfrost)
 [exit 0]

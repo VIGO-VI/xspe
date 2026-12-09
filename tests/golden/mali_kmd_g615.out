@@ -30,4 +30,29 @@ model g615, the reference kernel jm:
 ioctl VERSION_CHECK
 ioctl JM_VERSION_CHECK
 mali: the kernel is a job-manager kbase; the model's GPU has the command-stream frontend
+
+model g615, a render node of the reference none:
+mali: no render node of panthor or panfrost among /dev/dri/renderD128 to renderD191
+
+model g615, a render node of the reference panthor:
+open /dev/dri/renderD128: fd 3
+ioctl DRM_IOCTL_VERSION
+ioctl DRM_IOCTL_PANTHOR_DEV_QUERY
+GPU B0030000
+ioctl DRM_IOCTL_PANTHOR_VM_CREATE
+ioctl DRM_IOCTL_PANTHOR_GROUP_CREATE
+ioctl DRM_IOCTL_SYNCOBJ_CREATE
+ioctl DRM_IOCTL_PANTHOR_BO_CREATE
+ioctl DRM_IOCTL_PANTHOR_BO_MMAP_OFFSET
+ioctl DRM_IOCTL_PANTHOR_VM_BIND
+mmap at 700000, 4096 bytes, read-write
+ioctl DRM_IOCTL_PANTHOR_GROUP_SUBMIT
+  stream at 1000000, 8 bytes
+ioctl DRM_IOCTL_SYNCOBJ_WAIT
+buffer 0 at 1000000, submitted and waited for
+
+model g615, a render node of the reference panfrost:
+open /dev/dri/renderD128: fd 3
+ioctl DRM_IOCTL_VERSION
+mali: a render node of panfrost, but the model's GPU has the command-stream frontend (panthor)
 [exit 0]

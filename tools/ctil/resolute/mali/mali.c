@@ -1,7 +1,8 @@
 /* mali.c - the mali resolute: kbase's open, ioctl, mmap and event read (mali.h).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * src/isa/mali/kmd.lisp says which ioctl and what its struct holds; this file makes the calls. It goes
+ * src/isa/mali/kmd.lisp and drm.lisp say which node, which ioctl and what its struct holds; this file
+ * makes the calls. It goes
  * with the unix resolute, whose argument block (host_dev_arg_*) the ioctls take. POSIX only: on a host
  * with no kbase (no /dev/mali0) the open answers ENOENT and the description says so. A bad map access
  * is a trap, never a write elsewhere.
@@ -10,6 +11,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
@@ -27,10 +29,15 @@ static struct {
 } maps[MALI_MAPS];
 static int last_errno;
 
-int32_t CTIL_N(host_mali_open)(const char *path)
+int32_t CTIL_N(host_mali_open)(const char *path, int32_t n)
 {
-    int fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    char name[256];
     struct stat st;
+    if (n >= 0)
+        snprintf(name, sizeof name, "%s%d", path, (int)n);
+    else
+        snprintf(name, sizeof name, "%s", path);
+    int fd = open(name, O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         last_errno = errno;
         return -errno;

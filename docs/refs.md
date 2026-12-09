@@ -754,6 +754,11 @@ they belong to.
   its header's mali-isa 9.0.12). Read for facts: `genxml/gen_pack.py` and
   `lib/pan_pack_helpers.h` (how a field packs: modifiers, padded, the 8
   fraction bits of ulod/slod; src/isa/mali/defxml.lisp),
+  `include/drm-uapi/panthor_drm.h`, `panfrost_drm.h` and `drm.h` (the DRM
+  drivers' interface, src/isa/mali/kmd.lisp; checked by
+  tests/isa/mali/kmdlayout.lisp), `lib/kmod/pan_kmod.c`, `panthor_kmod.c` and
+  `panfrost_kmod.c` (how PanVK picks the driver and the order of its steps:
+  src/isa/mali/drm.lisp),
   `model/pan_model.c` (the G615's, G57's and G52's product ids, tile
   buffer sizes and rates: src/isa/mali/model/). The tests run
   `compiler/bifrost/valhall/test/assembler-cases.txt`

@@ -9,7 +9,7 @@ foreach(m g615 g57 g52)
     string(TOUPPER ${m} M)
     set(XSPE_MALI_${M} ${mali_src}/package.lisp ${mali_src}/model/${m}.lisp ${mali_src}/defxml.lisp
         ${mali_src}/gen/genxml.lisp ${mali_src}/defva.lisp ${mali_src}/gen/valhall.lisp ${mali_src}/valhall.lisp ${mali_src}/cs.lisp
-        ${mali_src}/kmd.lisp)
+        ${mali_src}/kmd.lisp ${mali_src}/drm.lisp)
     xspe_eval_test(mali_tables_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/tables.lisp)
     xspe_eval_test(mali_cs_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/cs.lisp)
 endforeach()
@@ -30,6 +30,11 @@ xspe_lower_run(lower_mali_kmd mali_kmd NO_ECL ${XSPE_CORE} ${XSPE_MALI_G615} ${m
 # a Bifrost model has no Valhall decoder: refused, naming why
 xspe_eval_test(mali_refuse_bifrost ${XSPE_CORE} ${XSPE_MALI_G52} ${mali_t}/refuse-bifrost.lisp)
 if(XSPE_REGEN AND TARGET maligen)
+    # kmd.lisp's panthor, panfrost and drm.h structs, numbers and constants against Mesa's headers, on this host's OS
+    add_test(NAME mali_kmd_layout
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} -DDRMINC=${XSPE_MESA_DIR}/include/drm-uapi
+            "-DINPUT=${XSPE_CORE};${XSPE_MALI_G615};${mali_t}/kmdlayout.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mali_kmd_layout -P ${mali_t}/kmdlayout.cmake)
     add_test(NAME mali_regen
         COMMAND ${CMAKE_COMMAND} -DMALIGEN=$<TARGET_FILE:maligen> "-DARGS=${XSPE_MALIGEN_ARGS}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mali_regen -DREF=${mali_src}/gen -P ${mali_t}/regen.cmake)

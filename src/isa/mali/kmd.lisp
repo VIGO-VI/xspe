@@ -158,9 +158,96 @@
       (4 `(host-dev-arg-get32 (+ ,base ,off)))
       ((8 16) `(host-dev-arg-get64 (+ ,base ,off))))))
 
+;;; ---- the DRM drivers: panthor (CSF) and panfrost (JM), as PanVK reaches them ----------------------------
+;;;
+;;; Mesa's include/drm-uapi/panthor_drm.h and panfrost_drm.h ([MESAPAN], MIT); the steps are drm.lisp's. Each
+;;; struct is named as the header names it, so tests/isa/mali/kmdlayout.lisp checks it with the compiler. The
+;;; ioctls are DRM's (type 'd', the driver's from DRM_COMMAND_BASE 0x40). A union is its widest member.
+
+(defkmd-struct drm_panthor_obj_array (stride :u32) (count :u32) (array :u64))
+(defkmd-struct drm_panthor_sync_op (flags :u32) (handle :u32) (timeline_value :u64))
+(defkmd-struct drm_panthor_gpu_info (gpu_id :u32) (gpu_rev :u32) (csf_id :u32) (l2_features :u32)
+  (tiler_features :u32) (mem_features :u32) (mmu_features :u32) (thread_features :u32) (max_threads :u32)
+  (thread_max_workgroup_size :u32) (thread_max_barrier_size :u32) (coherency_features :u32)
+  (texture_features :u32 4) (as_present :u32) (selected_coherency :u32) (shader_present :u64) (l2_present :u64)
+  (tiler_present :u64) (core_features :u32) (pad :u32) (gpu_features :u64))
+(defkmd-struct drm_panthor_dev_query (type :u32) (size :u32) (pointer :u64))
+(defkmd-struct drm_panthor_vm_create (flags :u32) (id :u32) (user_va_range :u64))
+(defkmd-struct drm_panthor_vm_destroy (id :u32) (pad :u32))
+(defkmd-struct drm_panthor_vm_bind_op (flags :u32) (bo_handle :u32) (bo_offset :u64) (va :u64) (size :u64)
+  (syncs drm_panthor_obj_array))
+(defkmd-struct drm_panthor_vm_bind (vm_id :u32) (flags :u32) (ops drm_panthor_obj_array))
+(defkmd-struct drm_panthor_bo_create (size :u64) (flags :u32) (exclusive_vm_id :u32) (handle :u32) (pad :u32))
+(defkmd-struct drm_panthor_bo_mmap_offset (handle :u32) (pad :u32) (offset :u64))
+(defkmd-struct drm_panthor_queue_create (priority :u8) (pad :u8 3) (ringbuf_size :u32))
+(defkmd-struct drm_panthor_group_create (queues drm_panthor_obj_array) (max_compute_cores :u8)
+  (max_fragment_cores :u8) (max_tiler_cores :u8) (priority :u8) (pad :u32) (compute_core_mask :u64)
+  (fragment_core_mask :u64) (tiler_core_mask :u64) (vm_id :u32) (group_handle :u32))
+(defkmd-struct drm_panthor_group_destroy (group_handle :u32) (pad :u32))
+(defkmd-struct drm_panthor_queue_submit (queue_index :u32) (stream_size :u32) (stream_addr :u64)
+  (latest_flush :u32) (pad :u32) (syncs drm_panthor_obj_array))
+(defkmd-struct drm_panthor_group_submit (group_handle :u32) (pad :u32) (queue_submits drm_panthor_obj_array))
+(defkmd-struct drm_panthor_tiler_heap_create (vm_id :u32) (initial_chunk_count :u32) (chunk_size :u32)
+  (max_chunks :u32) (target_in_flight :u32) (handle :u32) (tiler_heap_ctx_gpu_va :u64)
+  (first_heap_chunk_gpu_va :u64))
+(defkmd-struct drm_panthor_tiler_heap_destroy (handle :u32) (pad :u32))
+(defkmd-struct drm_panfrost_submit (jc :u64) (in_syncs :u64) (in_sync_count :u32) (out_sync :u32)
+  (bo_handles :u64) (bo_handle_count :u32) (requirements :u32) (jm_ctx_handle :u32) (pad :u32))
+(defkmd-struct drm_panfrost_wait_bo (handle :u32) (pad :u32) (timeout_ns :s64))
+(defkmd-struct drm_panfrost_create_bo (size :u32) (flags :u32) (handle :u32) (pad :u32) (offset :u64))
+(defkmd-struct drm_panfrost_mmap_bo (handle :u32) (flags :u32) (offset :u64))
+(defkmd-struct drm_panfrost_get_param (param :u32) (pad :u32) (value :u64))
+;; drm.h's syncobjs (the same layout src/isa/i915/kmd.lisp declares: a declaration replaces an equal one)
+(defkmd-struct drm_syncobj_create (handle :u32) (flags :u32))
+(defkmd-struct drm_syncobj_wait (handles :u64) (timeout_nsec :s64) (count_handles :u32) (flags :u32)
+  (first_signaled :u32) (pad :u32) (deadline_nsec :u64))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *mali-drm-ioctls*
+    '(("DRM_IOCTL_VERSION" :rw #x00 "drm_version")
+      ("DRM_IOCTL_SYNCOBJ_CREATE" :rw #xBF "drm_syncobj_create")
+      ("DRM_IOCTL_SYNCOBJ_WAIT" :rw #xC3 "drm_syncobj_wait")
+      ("DRM_IOCTL_PANTHOR_DEV_QUERY" :rw #x40 "drm_panthor_dev_query")
+      ("DRM_IOCTL_PANTHOR_VM_CREATE" :rw #x41 "drm_panthor_vm_create")
+      ("DRM_IOCTL_PANTHOR_VM_DESTROY" :rw #x42 "drm_panthor_vm_destroy")
+      ("DRM_IOCTL_PANTHOR_VM_BIND" :rw #x43 "drm_panthor_vm_bind")
+      ("DRM_IOCTL_PANTHOR_BO_CREATE" :rw #x45 "drm_panthor_bo_create")
+      ("DRM_IOCTL_PANTHOR_BO_MMAP_OFFSET" :rw #x46 "drm_panthor_bo_mmap_offset")
+      ("DRM_IOCTL_PANTHOR_GROUP_CREATE" :rw #x47 "drm_panthor_group_create")
+      ("DRM_IOCTL_PANTHOR_GROUP_DESTROY" :rw #x48 "drm_panthor_group_destroy")
+      ("DRM_IOCTL_PANTHOR_GROUP_SUBMIT" :rw #x49 "drm_panthor_group_submit")
+      ("DRM_IOCTL_PANTHOR_TILER_HEAP_CREATE" :rw #x4B "drm_panthor_tiler_heap_create")
+      ("DRM_IOCTL_PANTHOR_TILER_HEAP_DESTROY" :rw #x4C "drm_panthor_tiler_heap_destroy")
+      ("DRM_IOCTL_PANFROST_SUBMIT" :w #x40 "drm_panfrost_submit")
+      ("DRM_IOCTL_PANFROST_WAIT_BO" :w #x41 "drm_panfrost_wait_bo")
+      ("DRM_IOCTL_PANFROST_CREATE_BO" :rw #x42 "drm_panfrost_create_bo")
+      ("DRM_IOCTL_PANFROST_MMAP_BO" :rw #x43 "drm_panfrost_mmap_bo")
+      ("DRM_IOCTL_PANFROST_GET_PARAM" :rw #x44 "drm_panfrost_get_param"))
+    "(name direction number struct): DRM's (type #x64) as panthor_drm.h, panfrost_drm.h and drm.h make them")
+
+  (defparameter *mali-drm-constants*
+    '(("DRM_PANTHOR_DEV_QUERY_GPU_INFO" 0) ("DRM_PANTHOR_VM_BIND_OP_TYPE_MAP" 0)
+      ("DRM_PANTHOR_SYNC_OP_SIGNAL" #x80000000 :u32) ("DRM_PANTHOR_SYNC_OP_HANDLE_TYPE_SYNCOBJ" 0)
+      ("DRM_PANFROST_PARAM_GPU_PROD_ID" 0) ("PANFROST_JD_REQ_FS" 1) ("DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL" 1))
+    "the headers' values drm.lisp uses (checked by kmdlayout.lisp; :u32: a flags word's 32 bits, the header's enum an int)")
+
+  (defun mali-drm-ioctl-number (name &optional (os :linux))
+    (let ((e (find name *mali-drm-ioctls* :key #'first :test #'string=)))
+      (unless e (error "no DRM ioctl ~A (*MALI-DRM-IOCTLS*)" name))
+      (kmd-ioc (second e) #x64 (third e) (fourth e) os)))
+
+  (defun mali-drm-constant (name)
+    (or (second (find name *mali-drm-constants* :key #'first :test #'string=))
+        (error "no constant ~A (*MALI-DRM-CONSTANTS*)" name))))
+
+(defmacro mali-drm-ioctl (name) (mali-drm-ioctl-number name))
+(defmacro mali-drm-const (name) (mali-drm-constant name))
+
 ;;; ---- the mali resolute's primitives, and the reference kbase that answers them evaluated ------------
 
-(defvar *kb-kernel* :none "the reference kernel: :none (no /dev/mali0), :csf (UK 1.20, a G615) or :jm (11.36)")
+(defvar *kb-kernel* :none
+  "the reference kernel: :none (no /dev/mali0, no render node), kbase's :csf (UK 1.20) or :jm (11.36), or a render
+   node of panthor (:panthor) or panfrost (:panfrost); its GPU is the model's")
 (defvar *kb-trace* t "the reference prints each ioctl")
 (defvar *kb-maps* nil "((number offset prot . bytes) ...)")
 (defvar *kb-errno* 0)
@@ -176,6 +263,10 @@
     (list (logior (ash 1 2) 2) pid (logior (ash 55 2) 3) (ash pid 16))))
 
 (defun kb-ref-ioctl (request)
+  (let ((d (find-if (lambda (e) (= (mali-drm-ioctl-number (first e)) request)) *mali-drm-ioctls*)))
+    (if d (mali-drm-ref-ioctl (first d)) (kb-ref-kbase-ioctl request))))
+
+(defun kb-ref-kbase-ioctl (request)
   (let* ((e (find-if (lambda (e) (= (kb-ioctl-number (first e)) request)) *kb-ioctls*))
          (name (if e (first e) (format nil "~8,'0X" request)))
          (csf (eq *kb-kernel* :csf)))
@@ -207,9 +298,12 @@
             ((string= name "JOB_SUBMIT") (setq *kb-ref-events* 1) 0)
             (t 0)))))
 
-(defhost host-mali-open ((path string)) s32
-  (declare (ignore path))
-  (if (eq *kb-kernel* :none) (progn (setq *kb-errno* 2) -2) 5))
+(defhost host-mali-open ((path string) (n s32)) s32
+  (cond ((and (member *kb-kernel* '(:csf :jm)) (string= path "/dev/mali0") (< n 0)) 5)
+        ((and (member *kb-kernel* '(:panthor :panfrost)) (string= path "/dev/dri/renderD") (= n 128))
+         (when *kb-trace* (format t "open ~A~D: fd 3~%" path n))
+         3)
+        (t (setq *kb-errno* 2) -2)))
 (defhost host-mali-close ((fd s32)) nil (declare (ignore fd)) nil)
 (defhost host-mali-ioctl ((fd s32) (request u64)) s32 (declare (ignore fd)) (kb-ref-ioctl request))
 (defhost host-mali-map ((fd s32) (offset u64) (size u64) (prot u32)) u32
@@ -278,7 +372,7 @@
 
 (defun kb-open (k path)
   (declare (type kb k))
-  (let ((fd (host-mali-open path)))
+  (let ((fd (host-mali-open path -1)))
     (if (< fd 0)
         (progn (kb-say path (- fd)) 0)
         (progn (setf (kb-fd k) fd) 1))))

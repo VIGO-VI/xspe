@@ -1,0 +1,7 @@
+plain 3
+constant 77777777777777777777
+quoted list (A 6 C)
+in a case key SEVEN
+suppressed (KEPT)
+evaluated once 1
+[exit 0]

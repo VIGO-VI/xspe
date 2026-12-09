@@ -365,6 +365,7 @@
                     (t x)))
             ll)))
 
+(defvar *read-eval* t "#. evaluates as it reads (the reader refuses it under nil)")
 (defvar *%declaims* nil)
 
 (defmacro declaim (&rest specs)

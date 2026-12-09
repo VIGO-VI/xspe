@@ -514,8 +514,20 @@ static int read_dispatch(reader *r, L *out, unsigned line)
 		return 1;
 	}
 	/* fallthrough not reached */
-	case '.':
-		rerr(r, "#. read-time evaluation is not supported");
+	case '.': {
+		/* read-time evaluation: the form evaluated in the null environment as it is read, so it
+		 * sees what the file defined before it (a constant, a function); refused when
+		 * *READ-EVAL* is nil */
+		L x = read_req(r, "missing object after #.");
+		if (r->suppress) {
+			*out = NIL;
+			return 1;
+		}
+		if ((SYM_FLAGS(intern("*READ-EVAL*")) & SF_BOUND) && SYM_VALUE(intern("*READ-EVAL*")) == NIL)
+			rerr(r, "#. with *read-eval* nil");
+		*out = eval(x, NIL, NIL);
+		return 1;
+	}
 	default:
 		rerr(r, "unknown # dispatch");
 	}

@@ -156,6 +156,36 @@
   (declare (type u32 w) (ignorable w))
   1)
 
+;; shaded in quads: a pair that runs its fragment program on eight lanes at once (two 2x2 quads, lanes 0..3 the
+;; first: (x, y) (x+1, y) (x, y+1) (x+1, y+1)) defines these again; the rasterizer then gives each worker's
+;; lanes their inputs here, helper lanes (not covered) too, so derivatives and implicit levels of detail are
+;; the quad's ([VKSPEC] "Derivative Operations", "Helper Invocations")
+(declaim (type (simple-array single-float (16384)) *sw-qi*) (type (simple-array single-float (1024)) *sw-qp*)
+         (type (simple-array single-float (4096)) *sw-qo*) (type (simple-array single-float (256)) *sw-qd*)
+         (type (simple-array u8 (256)) *sw-qf*))
+(defvar *sw-qi* (make-array 16384 :element-type 'single-float :initial-element 0.0))
+(defvar *sw-qp* (make-array 1024 :element-type 'single-float :initial-element 0.0))
+(defvar *sw-qo* (make-array 4096 :element-type 'single-float :initial-element 0.0))
+(defvar *sw-qd* (make-array 256 :element-type 'single-float :initial-element 0.0))
+(defvar *sw-qf* (make-array 256 :element-type 'u8 :initial-element 1))
+(defmacro sw-q-in (w l k c) `(aref *sw-qi* (+ (* 512 ,w) (* 64 ,l) (* 4 ,k) ,c)))
+(defmacro sw-q-pos (w l c) `(aref *sw-qp* (+ (* 32 ,w) (* 4 ,l) ,c)))  ; x y z 1/w
+(defmacro sw-q-facing (w l) `(aref *sw-qf* (+ (* 8 ,w) ,l)))
+(defmacro sw-q-out (w l tg c) `(aref *sw-qo* (+ (* 128 ,w) (* 16 ,l) (* 4 ,tg) ,c)))
+(defmacro sw-q-depth (w l) `(aref *sw-qd* (+ (* 8 ,w) ,l)))
+
+(declaim (notinline present-sw-quads-p present-sw-quads))
+
+(defun present-sw-quads-p ()
+  "1 when the draw's fragments are shaded in quads (PRESENT-SW-QUADS). Here: no"
+  0)
+
+(defun present-sw-quads (w run covered)
+  "worker W's eight lanes through the fragment program: the lanes of RUN run, those of COVERED write ->
+   the killed lanes, and 256 when the program wrote depth (each lane's SW-Q-DEPTH). Here: none run"
+  (declare (type u32 w run covered) (ignorable w run covered))
+  0)
+
 (defun sw-fetch-attrs (gfx sh v)
   "the enabled vertex attributes of vertex V into SH's inputs: attribute i (its location) to input i, its
    format's canonical value (core's TEXFMT-TEXEL; components the format lacks 0 0 0 1); FREQUENCY and MODULO

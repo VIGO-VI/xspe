@@ -358,4 +358,255 @@
 (dolist (p (list (list "cal" (rgt-a cal :end t)) (list "texbem" (rgt-a texbem :dst 0 :src0 (rgt-in 4) :attr 4 :end t))))
   (rgt-run (first p) (rgt-store (list (second p))) #x40))
 
+;;; ---- vertex programs (RSXGRV-VP-GRAPH) against VP-RUN
+;;;
+;;; Each program is assembled (vp-assemble) into the 544 slots, run by VP-RUN on a SHADE per lane and as a
+;;; graph by GRVRUN on eight lanes, with the same inputs (random and special values; input 15 small numbers
+;;; for the address registers: halves in -600 .. 600 and the edges of the conversion), constants (random,
+;;; c[468..511] 0) and transform branch bits; the outputs o[0..15] compared bit for bit.
+
+(defvar *vpt-program* (make-array 2176 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *vpt-consts* (make-array 1872 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *vpt-arl-edges*
+  '(#x4F000000 #xCF000000 #x4EFFFFFF #xCEFFFFFF #x4F000001 #xCF000001 #x4F800000 #x5A800001 #xDA800001
+    #x5B000000 #x5E800000 #xDE800000 #x7F800000 #xFF800000 #x7FC00000 #xBF000000 #x3F7FFFFF #x43E9FFFF
+    #xC3E9FFFF #x43FFC000 #x80000000 #x00000001 #x5F000000 #x5F7FFFFF))
+
+(defun vpt-load (insns at)
+  "INSNS (128-bit words) into the slots from AT"
+  (dotimes (k 2176) (setf (aref *vpt-program* k) 0))
+  (loop for i in insns for s from at
+        do (dotimes (k 4) (setf (aref *vpt-program* (+ (* 4 s) k)) (ldb (byte 32 (* 32 (- 3 k))) i)))))
+
+(defun vpt-small ()
+  (if (= (rgt-rand 4) 0)
+      (nth (rgt-rand (length *vpt-arl-edges*)) *vpt-arl-edges*)
+      (f32-bits (/ (float (- (rgt-rand 2401) 1200) 1.0) 2.0))))
+
+(defun vpt-run (name insns &key (at 0) (start at) (runs 3) (limit 4096) (bits nil) (fix nil))
+  "INSNS at slot AT, run from START through VP-RUN and the graph on RUNS sets of eight lanes -> (matches
+   mismatches), or nil refused; FIX ((c x y z w) ...) constants set"
+  (vpt-load insns at)
+  (when (= (rsxgrv-vp-graph *vpt-program* start limit) 0)
+    (format t "vp ~A: refused: " name) (rsxgrv-why-say *rsxgrv-why*) (terpri)
+    (return-from vpt-run nil))
+  (grv-dead)
+  (let ((match 0) (miss 0) (lines 0))
+    (dotimes (run runs)
+      (let ((branch (if bits bits (rgt-rand #x100000000))))
+        (dotimes (k 1872) (setf (aref *vpt-consts* k) (rgt-value)))
+        (loop for (c . xs) in fix do (loop for x in xs for k from 0 do (setf (aref *vpt-consts* (+ (* 4 c) k)) (f32-bits (float x 1.0)))))
+        (dotimes (i 4096) (setf (aref *rgt-banks* i) 0))
+        (rsxgrv-vp-constants *vpt-consts* *rgt-banks*)
+        (rgt-inputs)
+        (dotimes (l 8) (dotimes (c 4) (setf (aref *rgt-in* (+ (* 64 l) 60 c)) (vpt-small))))
+        (dotimes (i 8192) (setf (aref *rgt-frame* i) 0))
+        (dotimes (l 8)
+          (dotimes (k 64) (setf (aref *rgt-frame* (+ +gf-in+ (* 8 k) l)) (aref *rgt-in* (+ (* 64 l) k)))))
+        (setf (aref *rgt-frame* +gf-ctl+) 255 (aref *rgt-frame* (+ +gf-ctl+ 1)) 255
+              (aref *rgt-frame* +gf-param+) branch)
+        (let ((why (grvrun *rgt-frame* *rgt-banks*)))
+          (unless (= why 0) (format t "vp ~A: grvrun refused ~D~%" name why)))
+        (dotimes (l 8)
+          (let ((sh (make-shade)))
+            (shade-reset sh)
+            (dotimes (k 64) (setf (aref (sh-in sh) k) (aref *rgt-in* (+ (* 64 l) k))))
+            (dotimes (k 1872) (setf (aref (sh-const sh) k) (aref *vpt-consts* k)))
+            (setf (sh-branch-bits sh) branch)
+            (isa.rsx:vp-run sh *vpt-program* start limit)
+            (dotimes (k 64)
+              (let ((got (aref *rgt-frame* (+ +gf-out+ (* 8 k) l))) (exp (aref (sh-out sh) k)))
+                (if (= got exp)
+                    (incf match)
+                    (progn (incf miss)
+                           (when (and (< lines 6) (< *rgt-mismatch-lines* 60))
+                             (incf lines) (incf *rgt-mismatch-lines*)
+                             (format t "  vp ~A run ~D lane ~D o[~D].~C: VP-RUN ~8,'0X, the graph ~8,'0X~%"
+                                     name run l (floor k 4) (char "xyzw" (mod k 4)) exp got))))))))))
+    (format t "vp ~A: ~D nodes live, ~D match, ~D differ~%" name (grv-dead) match miss)
+    (when (> miss 0)
+      (loop for i in insns for s from at do (format t "    ~D: ~A~%" s (isa.rsx::vp-disassemble i))))
+    (list match miss)))
+
+(format t "covered: ~D VP vector operations:~{ ~(~A~)~}~%" (length *rsxgrv-vpv-planned*) *rsxgrv-vpv-planned*)
+(format t "covered: ~D VP scalar operations:~{ ~(~A~)~}~%" (length *rsxgrv-vps-planned*) *rsxgrv-vps-planned*)
+
+(defmacro vpa (&rest keys)
+  "a VP instruction: vp-assemble's keys, an operation's name read in isa.rsx"
+  `(isa.rsx::vp-assemble ,@(loop for (k v) on keys by #'cddr
+                                 append (list k (if (and (member k '(:vec :sca)) (symbolp v))
+                                                    `',(intern (symbol-name v) :isa.rsx)
+                                                    v)))))
+(defun vpt-t (i &rest keys) (apply #'isa.rsx::vp-src-bits :temp i keys))
+(defun vpt-v (&rest keys) (apply #'isa.rsx::vp-src-bits :input 0 keys))
+(defun vpt-c (&rest keys) (apply #'isa.rsx::vp-src-bits :const 0 keys))
+(defun vpt-swz () (coerce (loop repeat 4 collect (char "xyzw" (rgt-rand 4))) 'string))
+
+;; o[1..4] := R0..R3, o[5..8] := R4..R7: the temporaries compared too
+(defparameter *vpt-tail*
+  (loop for r below 8 collect (vpa :vec vmov :vres t :dst (+ r 1) :src0 (vpt-t r) :end (= r 7))))
+(defparameter *vpt-head*
+  ;; R0..R3 from inputs 0..3, R4 from input 15 (small), A0 and A1 from input 15
+  (append (loop for r below 4 collect (vpa :vec vmov :dtmp r :src0 (vpt-v) :isrc r))
+          (list (vpa :vec vmov :dtmp 4 :src0 (vpt-v) :isrc 15)
+                (vpa :vec varl :dtmp 0 :src0 (vpt-v) :isrc 15)
+                (vpa :vec varl :dtmp 1 :src0 (vpt-v :swz "wzyx") :isrc 15))))
+
+;; each operation alone: sources temporaries, an input, a constant (direct and through A0)
+(dolist (op *rsxgrv-vpv-planned*)
+  (rgt-add (vpt-run (format nil "~(~A~)" op)
+                    (append *vpt-head*
+                            (list (isa.rsx::vp-assemble :vec op :dtmp 0 :src0 (vpt-t 1) :src1 (vpt-t 2 :swz "yzwx")
+                                                        :src2 (vpt-t 3 :neg t))
+                                  (isa.rsx::vp-assemble :vec op :dtmp 1 :src0 (vpt-v :neg t) :isrc 5 :abs0 t
+                                                        :src1 (vpt-c :swz "wwxy") :csrc 7 :src2 (vpt-t 0))
+                                  (isa.rsx::vp-assemble :vec op :vres t :dst 0 :src0 (vpt-c) :csrc 3 :icst t :ars 0 :aswz 1
+                                                        :src1 (vpt-t 0) :src2 (vpt-v) :isrc 6 :sat t))
+                            *vpt-tail*))))
+(dolist (op *rsxgrv-vps-planned*)
+  (rgt-add (vpt-run (format nil "~(~A~)" op)
+                    (append *vpt-head*
+                            (list (isa.rsx::vp-assemble :sca op :stmp 0 :smask "xyzw" :src2 (vpt-t 1 :swz "zxyw"))
+                                  (isa.rsx::vp-assemble :sca op :stmp 1 :smask "xzw" :src2 (vpt-v :neg t) :isrc 5 :abs2 t)
+                                  (isa.rsx::vp-assemble :sca op :dst 0 :smask "xyzw" :src2 (vpt-c :swz "wzyx") :csrc 9
+                                                        :icst t :ars 1 :aswz 3 :sat t))
+                            *vpt-tail*))))
+(rgt-add (vpt-run "arl edges"
+                  (append *vpt-head*
+                          (list (vpa :vec varl :dtmp 0 :src0 (vpt-v :swz "yxwz") :isrc 15 :vmask "xz")
+                                (vpa :vec vmov :vres t :dst 9 :src0 (vpt-c) :csrc 467 :icst t :ars 0 :aswz 0)
+                                (vpa :vec vmov :vres t :dst 10 :src0 (vpt-c) :csrc 0 :icst t :ars 0 :aswz 1)
+                                (vpa :vec vmov :vres t :dst 11 :src0 (vpt-c) :csrc 100 :icst t :ars 1 :aswz 2)
+                                (vpa :vec vmov :vres t :dst 12 :src0 (vpt-c) :csrc 470)
+                                (vpa :vec varl :dtmp 1 :src0 (vpt-t 4 :swz "wwzz"))
+                                (vpa :vec vmov :vres t :dst 13 :src0 (vpt-c) :csrc 300 :icst t :ars 1 :aswz 3))
+                          *vpt-tail*)
+                  :runs 8))
+(rgt-add (vpt-run "vtxl" (append *vpt-head* (list (vpa :vec vtxl :dtmp 2 :src0 (vpt-t 1) :src1 (vpt-t 2) :vmask "xyw"))
+                                 *vpt-tail*)))
+
+;; random dual-issue programs: conditional writes, condition registers, masks, saturation, address
+;; registers, every covered operation in both slots
+(defparameter *vpt-vops* (append *rsxgrv-vpv-planned* '(isa.rsx::varl isa.rsx::vnop)))
+(defparameter *vpt-sops* (append *rsxgrv-vps-planned* '(isa.rsx::snop)))
+(defun vpt-src ()
+  (case (rgt-rand 4) (0 (vpt-v :swz (vpt-swz) :neg (= (rgt-rand 4) 0))) (1 (vpt-c :swz (vpt-swz) :neg (= (rgt-rand 4) 0)))
+        (t (vpt-t (rgt-rand 8) :swz (vpt-swz) :neg (= (rgt-rand 4) 0)))))
+(defun vpt-mask () (nth (rgt-rand 6) '("xyzw" "xyzw" "x" "yz" "xw" "yzw")))
+(defun vpt-random-insn ()
+  (let* ((vres (= (rgt-rand 4) 0)) (dtmp (if (= (rgt-rand 5) 0) 63 (rgt-rand 8)))
+         (stmp (if (= (rgt-rand 4) 0) 63 (rgt-rand 8))) (cct (= (rgt-rand 3) 0)))
+    (isa.rsx::vp-assemble :vec (nth (rgt-rand (length *vpt-vops*)) *vpt-vops*)
+                          :sca (nth (rgt-rand (length *vpt-sops*)) *vpt-sops*)
+                          :dtmp dtmp :stmp stmp :vres vres :dst (rgt-rand 17) :vmask (vpt-mask) :smask (vpt-mask)
+                          :src0 (vpt-src) :src1 (vpt-src) :src2 (vpt-src) :isrc (rgt-rand 16) :csrc (rgt-rand 480)
+                          :icst (= (rgt-rand 4) 0) :ars (rgt-rand 2) :aswz (rgt-rand 4) :sat (= (rgt-rand 5) 0)
+                          :abs0 (= (rgt-rand 5) 0) :abs1 (= (rgt-rand 5) 0) :abs2 (= (rgt-rand 5) 0)
+                          :cct cct :cond (if cct (1+ (rgt-rand 7)) 7) :ccs (rgt-rand 2) :csw (vpt-swz))))
+(dotimes (p 40)
+  (rgt-add (vpt-run (format nil "random ~D" p)
+                    (append *vpt-head* (loop repeat (+ 4 (rgt-rand 12)) collect (vpt-random-insn)) *vpt-tail*)
+                    :runs 2)))
+
+;;; flow: loops, forward branches, calls and returns, the stack, the branch bits, the limit
+
+;; a counted loop: R5 = c (3 2 1 0) count down by 1 while CC0.x > 0, R6 summing inputs through A0
+(defparameter *vpt-loop*
+  (list (vpa :vec vmov :dtmp 5 :src0 (vpt-v :swz "xxxx") :isrc 15)                                     ; 0
+        (vpa :vec vflr :dtmp 5 :src0 (vpt-t 5 :swz "xxxx") :abs0 t)                                     ; 1 R5 = floor |v14.x|
+        (vpa :vec vmov :dtmp 6 :src0 (vpt-v) :isrc 0)                                                   ; 2
+        (vpa :vec varl :dtmp 0 :src0 (vpt-t 5))                                                         ; 3 loop: A0 = R5
+        (vpa :vec vadd :dtmp 6 :src0 (vpt-t 6) :src2 (vpt-c) :csrc 20 :icst t :ars 0 :aswz 0)           ; 4 R6 += c[20 + A0.x]
+        (vpa :vec vadd :dtmp 5 :src0 (vpt-t 5) :src2 (vpt-c :neg t) :csrc 1)                            ; 5 R5 -= c[1]
+        (vpa :vec vmov :src0 (vpt-t 5) :sca sbri :target 3 :cond 4 :csw "xxxx")                         ; 6 CC0 = R5; BRI 3 if > 0
+        (vpa :vec vmov :vres t :dst 0 :src0 (vpt-t 6) :sca sbrb :target 9 :src2 (vpt-t 3))              ; 7 BRB 9 on bit 3 = 0
+        (vpa :vec vmul :vres t :dst 2 :src0 (vpt-t 6) :src1 (vpt-t 5))                                  ; 8
+        (vpa :vec vmov :vres t :dst 1 :src0 (vpt-t 5) :end t)))                                         ; 9
+(rgt-add (vpt-run "loop bri brb" *vpt-loop* :runs 4 :bits 8 :fix '((1 1 1 1 1))))
+(rgt-add (vpt-run "loop bri brb, bit clear" *vpt-loop* :runs 4 :bits 0 :fix '((1 1 1 1 1))))
+(rgt-add (vpt-run "loop to the limit" *vpt-loop* :runs 4 :limit 37 :bits 8 :fix '((1 1 1 1 1))))
+
+;; calls: a subroutine with a conditional return and a nested call, CLB, a call with the end bit
+(defparameter *vpt-calls*
+  (list (vpa :vec vmov :dtmp 0 :src0 (vpt-v) :isrc 1 :sca scal :target 8)                              ; 0 call 8
+        (vpa :vec vadd :dtmp 1 :src0 (vpt-t 0) :sca sclb :target 12 :src2 (vpt-t 33))  ; 1 CLB 12 on bit 1 = 1
+        (vpa :vec vmov :src0 (vpt-v) :isrc 2)                                                          ; 2 CC0 = v2
+        (vpa :vec vmov :dtmp 7 :src0 (vpt-t 1) :sca scal :target 8 :cond 1 :csw "yyyy")               ; 3 call 8 if CC0.y < 0
+        (vpa :vec vmov :vres t :dst 0 :src0 (vpt-t 0) :sca scal :target 14 :cond 2 :csw "zzzz" :end t) ; 4 call with end
+        (vpa :end t) (vpa :end t) (vpa :end t)                                                          ; 5..7
+        (vpa :vec vmul :dtmp 0 :src0 (vpt-t 0) :src1 (vpt-c) :csrc 2)                                   ; 8 sub: R0 *= c2
+        (vpa :vec vmov :src0 (vpt-t 0) :sca sret :cond 4 :csw "wwww")                                   ; 9 CC0 = R0; RET if w > 0
+        (vpa :vec vadd :dtmp 2 :src0 (vpt-t 2) :src2 (vpt-v) :isrc 3 :sca scal :target 12)             ; 10 call 12
+        (vpa :sca sret)                                                                                 ; 11
+        (vpa :vec vmad :dtmp 3 :src0 (vpt-t 3) :src1 (vpt-t 0) :src2 (vpt-c) :csrc 5 :sca sret)        ; 12 sub2
+        (vpa :end t)                                                                                    ; 13
+        (vpa :vec vmov :vres t :dst 3 :src0 (vpt-v) :isrc 4 :end t)))                                   ; 14 never reached
+(rgt-add (vpt-run "calls" *vpt-calls* :runs 4 :bits 2))
+(rgt-add (vpt-run "calls, bit clear" *vpt-calls* :runs 4 :bits 0))
+;; the same program where slot 4 has no end bit: o[1..] from the tail after the call returns
+(rgt-add (vpt-run "calls, tail"
+                  (append (subseq *vpt-calls* 0 4)
+                          (list (vpa :vec vmov :vres t :dst 0 :src0 (vpt-t 0) :sca sbri :target 15))
+                          (subseq *vpt-calls* 5) *vpt-tail*)
+                  :runs 4 :bits 2))
+
+;; recursion: each level calls itself while CC0.x > 0 (R0 counting down from |v0.x| floored): the stack of 16
+;; ends the deeper lanes; a RET in the program's frame ends it
+(rgt-add (vpt-run "recursion past the stack"
+                  (list (vpa :vec vflr :dtmp 0 :src0 (vpt-v :swz "xxxx") :isrc 15 :abs0 t)                ; 0
+                        (vpa :vec vmov :dtmp 1 :src0 (vpt-c) :csrc 0)                                    ; 1
+                        (vpa :sca scal :target 5)                                                        ; 2
+                        (vpa :vec vmov :vres t :dst 0 :src0 (vpt-t 1) :sca sret)                         ; 3 RET at the top: end
+                        (vpa :vec vmov :vres t :dst 1 :src0 (vpt-t 0) :end t)                            ; 4 never
+                        (vpa :vec vadd :dtmp 0 :src0 (vpt-t 0) :src2 (vpt-c :neg t) :csrc 1)            ; 5 sub: R0 -= 1
+                        (vpa :vec vadd :dtmp 1 :src0 (vpt-t 1) :src2 (vpt-t 0))                          ; 6 R1 += R0
+                        (vpa :vec vmov :src0 (vpt-t 0) :sca scal :target 5 :cond 4 :csw "xxxx")         ; 7 CC0 = R0; CAL 5 if > 0
+                        (vpa :vec vmov :vres t :dst 2 :src0 (vpt-t 1) :sca sret))                        ; 8
+                  :runs 6 :fix '((0 0 0 0 0) (1 1 1 1 1))))
+
+;; entry inside a loop, a start past slot 0, a branch to no slot, nested loops with an outer back edge
+(rgt-add (vpt-run "start inside a loop"
+                  (list (vpa :vec vadd :dtmp 0 :src0 (vpt-t 0) :src2 (vpt-c) :csrc 1)                      ; 20
+                        (vpa :vec vmov :src0 (vpt-v) :isrc 15)                                            ; 21 start
+                        (vpa :vec vadd :dtmp 1 :src0 (vpt-t 1) :src2 (vpt-t 0) :sca sbri :target 20 :cond 4 :csw "xxxx") ; 22
+                        (vpa :vec vmov :vres t :dst 0 :src0 (vpt-t 1) :sca sbri :target 600 :cond 1 :csw "yyyy") ; 23
+                        (vpa :vec vmov :vres t :dst 1 :src0 (vpt-t 0) :end t))                            ; 24
+                  :at 20 :start 21 :limit 300 :runs 4))
+(rgt-add (vpt-run "nested loops"
+                  (list (vpa :vec vmov :dtmp 0 :src0 (vpt-c) :csrc 3)                                      ; 0 R0 = c3
+                        (vpa :vec vmov :dtmp 1 :src0 (vpt-c) :csrc 4)                                      ; 1 outer: R1 = c4
+                        (vpa :vec vmad :dtmp 2 :src0 (vpt-t 2) :src1 (vpt-v) :isrc 7 :src2 (vpt-t 1))     ; 2 inner
+                        (vpa :vec vadd :dtmp 1 :src0 (vpt-t 1) :src2 (vpt-c :neg t) :csrc 1)              ; 3
+                        (vpa :vec vmov :src0 (vpt-t 1) :sca sbri :target 2 :cond 4 :csw "xxxx")           ; 4 inner back
+                        (vpa :vec vadd :dtmp 0 :src0 (vpt-t 0) :src2 (vpt-c :neg t) :csrc 1)              ; 5
+                        (vpa :vec vmov :src0 (vpt-t 0) :ccs 1 :sca sbri :target 1 :cond 4 :csw "xxxx") ; 6 outer back (CC1)
+                        (vpa :vec vmov :vres t :dst 0 :src0 (vpt-t 2) :end t))                            ; 7
+                  :runs 4 :limit 4096 :fix '((1 1 1 1 1) (3 3 3 3 3) (4 2 2 2 2))))
+
+;; random flow: random instructions, forward and backward branches, calls and returns under the condition
+;; registers, a small limit
+(defun vpt-random-flow (n)
+  (let ((insns (loop for s below n
+                     collect (if (= (rgt-rand 4) 0)
+                                 (let ((kind (nth (rgt-rand 5) '(sbri sbri scal sret sbrb))))
+                                   (isa.rsx::vp-assemble :vec (if (= (rgt-rand 2) 0) 'isa.rsx::vmov 'isa.rsx::vadd)
+                                                         :src0 (vpt-src) :src2 (vpt-src)
+                                                         :sca (intern (symbol-name kind) :isa.rsx)
+                                                         :target (rgt-rand (+ n 2)) :cond (1+ (rgt-rand 7))
+                                                         :ccs (rgt-rand 2) :csw (vpt-swz)))
+                                 (vpt-random-insn)))))
+    (append insns *vpt-tail*)))
+(let ((refused 0))
+  (dotimes (p 40)
+    (let ((r (vpt-run (format nil "random flow ~D" p) (vpt-random-flow (+ 6 (rgt-rand 10))) :limit (+ 40 (rgt-rand 200))
+                      :runs 2)))
+      (if r (rgt-add r) (incf refused))))
+  (format t "random flow: ~D refused~%" refused))
+
+;; refused
+(vpt-run "bra" (list (vpa :sca sbra :cond 7) (vpa :end t)))
+(vpt-run "overlapping loops"
+         (list (vpa :vec vmov :src0 (vpt-v)) (vpa :vec vmov :src0 (vpt-v))
+               (vpa :sca sbri :target 0 :cond 4) (vpa :sca sbri :target 1 :cond 4 :ccs 1) (vpa :end t)))
+
 (format t "total: ~D match, ~D differ~%" (first *rgt-total*) (second *rgt-total*))

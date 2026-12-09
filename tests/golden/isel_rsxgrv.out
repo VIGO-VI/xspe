@@ -136,5 +136,133 @@ ddx ddy differences: 67 nodes live, 1540 match, 0 differ
 samples: 102 nodes live, 770 match, 0 differ
 cal: refused: CAL: not done (the Cg compiler does not use it)
 texbem: refused: a bump-mapped sample (TEXBEM TXPBEM BEMLUM TIMESWTEX): not done
-total: 172627 match, 0 differ
+covered: 21 VP vector operations: vmov vmul vadd vmad vdp3 vdph vdp4 vdst vmin vmax vslt vsge vfrc vflr vseq vsfl vsgt vsle vsne vstr vssg
+covered: 11 VP scalar operations: smov srcp srcc srsq sexp slog slit slg2 sex2 ssin scos
+vp vmov: 148 nodes live, 1536 match, 0 differ
+vp vmul: 165 nodes live, 1536 match, 0 differ
+vp vadd: 168 nodes live, 1536 match, 0 differ
+vp vmad: 173 nodes live, 1536 match, 0 differ
+vp vdp3: 148 nodes live, 1536 match, 0 differ
+vp vdph: 153 nodes live, 1536 match, 0 differ
+vp vdp4: 162 nodes live, 1536 match, 0 differ
+vp vdst: 140 nodes live, 1536 match, 0 differ
+vp vmin: 165 nodes live, 1536 match, 0 differ
+vp vmax: 165 nodes live, 1536 match, 0 differ
+vp vslt: 177 nodes live, 1536 match, 0 differ
+vp vsge: 177 nodes live, 1536 match, 0 differ
+vp vfrc: 160 nodes live, 1536 match, 0 differ
+vp vflr: 160 nodes live, 1536 match, 0 differ
+vp vseq: 177 nodes live, 1536 match, 0 differ
+vp vsfl: 79 nodes live, 1536 match, 0 differ
+vp vsgt: 177 nodes live, 1536 match, 0 differ
+vp vsle: 177 nodes live, 1536 match, 0 differ
+vp vsne: 177 nodes live, 1536 match, 0 differ
+vp vstr: 79 nodes live, 1536 match, 0 differ
+vp vssg: 197 nodes live, 1536 match, 0 differ
+vp smov: 123 nodes live, 1536 match, 0 differ
+vp srcp: 126 nodes live, 1536 match, 0 differ
+vp srcc: 154 nodes live, 1536 match, 0 differ
+vp srsq: 129 nodes live, 1536 match, 0 differ
+vp sexp: 140 nodes live, 1536 match, 0 differ
+vp slog: 142 nodes live, 1536 match, 0 differ
+vp slit: 159 nodes live, 1536 match, 0 differ
+vp slg2: 126 nodes live, 1536 match, 0 differ
+vp sex2: 126 nodes live, 1536 match, 0 differ
+vp ssin: 126 nodes live, 1536 match, 0 differ
+vp scos: 126 nodes live, 1536 match, 0 differ
+vp arl edges: 177 nodes live, 4096 match, 0 differ
+vp vtxl: 88 nodes live, 1536 match, 0 differ
+vp random 0: 109 nodes live, 1024 match, 0 differ
+vp random 1: 127 nodes live, 1024 match, 0 differ
+vp random 2: 129 nodes live, 1024 match, 0 differ
+vp random 3: 164 nodes live, 1024 match, 0 differ
+vp random 4: 99 nodes live, 1024 match, 0 differ
+vp random 5: 167 nodes live, 1024 match, 0 differ
+vp random 6: 125 nodes live, 1024 match, 0 differ
+vp random 7: 154 nodes live, 1024 match, 0 differ
+vp random 8: 213 nodes live, 1024 match, 0 differ
+vp random 9: 231 nodes live, 1024 match, 0 differ
+vp random 10: 161 nodes live, 1024 match, 0 differ
+vp random 11: 108 nodes live, 1024 match, 0 differ
+vp random 12: 119 nodes live, 1024 match, 0 differ
+vp random 13: 128 nodes live, 1024 match, 0 differ
+vp random 14: 91 nodes live, 1024 match, 0 differ
+vp random 15: 159 nodes live, 1024 match, 0 differ
+vp random 16: 96 nodes live, 1024 match, 0 differ
+vp random 17: 250 nodes live, 1024 match, 0 differ
+vp random 18: 134 nodes live, 1024 match, 0 differ
+vp random 19: 171 nodes live, 1024 match, 0 differ
+vp random 20: 129 nodes live, 1024 match, 0 differ
+vp random 21: 85 nodes live, 1024 match, 0 differ
+vp random 22: 123 nodes live, 1024 match, 0 differ
+vp random 23: 210 nodes live, 1024 match, 0 differ
+vp random 24: 207 nodes live, 1024 match, 0 differ
+vp random 25: 123 nodes live, 1024 match, 0 differ
+vp random 26: 143 nodes live, 1024 match, 0 differ
+vp random 27: 149 nodes live, 1024 match, 0 differ
+vp random 28: 213 nodes live, 1024 match, 0 differ
+vp random 29: 153 nodes live, 1024 match, 0 differ
+vp random 30: 115 nodes live, 1024 match, 0 differ
+vp random 31: 212 nodes live, 1024 match, 0 differ
+vp random 32: 109 nodes live, 1024 match, 0 differ
+vp random 33: 164 nodes live, 1024 match, 0 differ
+vp random 34: 121 nodes live, 1024 match, 0 differ
+vp random 35: 233 nodes live, 1024 match, 0 differ
+vp random 36: 135 nodes live, 1024 match, 0 differ
+vp random 37: 125 nodes live, 1024 match, 0 differ
+vp random 38: 95 nodes live, 1024 match, 0 differ
+vp random 39: 156 nodes live, 1024 match, 0 differ
+vp loop bri brb: 329 nodes live, 2048 match, 0 differ
+vp loop bri brb, bit clear: 329 nodes live, 2048 match, 0 differ
+vp loop to the limit: 329 nodes live, 2048 match, 0 differ
+vp calls: 163 nodes live, 2048 match, 0 differ
+vp calls, bit clear: 163 nodes live, 2048 match, 0 differ
+vp calls, tail: 246 nodes live, 2048 match, 0 differ
+vp recursion past the stack: 645 nodes live, 3072 match, 0 differ
+vp start inside a loop: 196 nodes live, 2048 match, 0 differ
+vp nested loops: 291 nodes live, 2048 match, 0 differ
+vp random flow 0: 107 nodes live, 1024 match, 0 differ
+vp random flow 1: 99 nodes live, 1024 match, 0 differ
+vp random flow 2: refused: VP loops and calls nested deeper than 31
+vp random flow 3: 165 nodes live, 1024 match, 0 differ
+vp random flow 4: 223 nodes live, 1024 match, 0 differ
+vp random flow 5: 67 nodes live, 1024 match, 0 differ
+vp random flow 6: 3429 nodes live, 1024 match, 0 differ
+vp random flow 7: 420 nodes live, 1024 match, 0 differ
+vp random flow 8: 174 nodes live, 1024 match, 0 differ
+vp random flow 9: 7868 nodes live, 1024 match, 0 differ
+vp random flow 10: 640 nodes live, 1024 match, 0 differ
+vp random flow 11: refused: VP backward branches whose loops overlap without nesting
+vp random flow 12: 353 nodes live, 1024 match, 0 differ
+vp random flow 13: 273 nodes live, 1024 match, 0 differ
+vp random flow 14: 408 nodes live, 1024 match, 0 differ
+vp random flow 15: 70 nodes live, 1024 match, 0 differ
+vp random flow 16: 67 nodes live, 1024 match, 0 differ
+vp random flow 17: 68 nodes live, 1024 match, 0 differ
+vp random flow 18: 1681 nodes live, 1024 match, 0 differ
+vp random flow 19: 72 nodes live, 1024 match, 0 differ
+vp random flow 20: 1900 nodes live, 1024 match, 0 differ
+vp random flow 21: 218 nodes live, 1024 match, 0 differ
+vp random flow 22: 599 nodes live, 1024 match, 0 differ
+vp random flow 23: 286 nodes live, 1024 match, 0 differ
+vp random flow 24: 207 nodes live, 1024 match, 0 differ
+vp random flow 25: 143 nodes live, 1024 match, 0 differ
+vp random flow 26: 273 nodes live, 1024 match, 0 differ
+vp random flow 27: 86 nodes live, 1024 match, 0 differ
+vp random flow 28: 460 nodes live, 1024 match, 0 differ
+vp random flow 29: 135 nodes live, 1024 match, 0 differ
+vp random flow 30: 648 nodes live, 1024 match, 0 differ
+vp random flow 31: 3756 nodes live, 1024 match, 0 differ
+vp random flow 32: 2987 nodes live, 1024 match, 0 differ
+vp random flow 33: 150 nodes live, 1024 match, 0 differ
+vp random flow 34: 67 nodes live, 1024 match, 0 differ
+vp random flow 35: 116 nodes live, 1024 match, 0 differ
+vp random flow 36: 304 nodes live, 1024 match, 0 differ
+vp random flow 37: 67 nodes live, 1024 match, 0 differ
+vp random flow 38: 499 nodes live, 1024 match, 0 differ
+vp random flow 39: 234 nodes live, 1024 match, 0 differ
+random flow: 2 refused
+vp bra: refused: VP BRA: a branch to the address register's value, a slot each lane computes
+vp overlapping loops: refused: VP backward branches whose loops overlap without nesting
+total: 326739 match, 0 differ
 [exit 0]

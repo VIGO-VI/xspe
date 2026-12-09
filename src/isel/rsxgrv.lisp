@@ -44,7 +44,8 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(rsxgrv-fp-graph rsxgrv-fp-hash rsxgrv-fp-constants rsxgrv-vp-graph *rsxgrv-why* rsxgrv-why-say
+  (export '(rsxgrv-fp-graph rsxgrv-fp-hash rsxgrv-fp-constants rsxgrv-vp-graph rsxgrv-vp-hash rsxgrv-vp-constants
+            *rsxgrv-why* rsxgrv-why-say
             *rsxgrv-reasons* rsxgrv-tiles rsxgrv-cover rsxgrv-components *rsxgrv-rewrites*
             *rsxgrv-spellings*)))
 
@@ -149,6 +150,13 @@
                  s))))
           ((member (car x) '(let let*))
            (rsxgrv-scalar (car (last x)) (rsxgrv-bind x env)))
+          ;; COND as the IFs it is (vp.lisp's RCC); a clause of one form, the last T
+          ((eq (car x) 'cond)
+           (rsxgrv-scalar (reduce (lambda (clause rest)
+                                    (unless (= (length clause) 2) (rsxgrv-not "a COND clause not of one form" x))
+                                    (if (eq (first clause) t) (second clause) `(if ,(first clause) ,(second clause) ,rest)))
+                                  (rest x) :from-end t :initial-value 0)
+                          env))
           ((rsxgrv-vocab (car x))
            (destructuring-bind (name kind params body) (rsxgrv-vocab (car x))
              (declare (ignore name))
@@ -182,7 +190,8 @@
           ((member (car x) '(let let*)) (rsxgrv-vector-p (car (last x)) (rsxgrv-bind x env)))
           ((eq (car x) 'if) (rsxgrv-vector-p (third x) env))
           ((some (lambda (n) (rsxgrv-head-p x n))
-                 '("FP-SRC" "FP-SRCX" "FMAP" "VMAP" "VEC4-SPLAT" "VSPLAT" "VEC4-BITS" "VEC4-SWIZZLE")))
+                 '("FP-SRC" "FP-SRCX" "VP-SRC" "VP-SRCX" "FMAP" "VMAP" "VEC4-SPLAT" "VSPLAT" "VEC4-BITS"
+                   "VEC4-SWIZZLE")))
           ((let ((e (rsxgrv-vocab (car x)))) (and e (eq (second e) :vec-out))))
           (t nil)))
 
@@ -195,8 +204,8 @@
     (cond ((symbolp x) (let ((b (assoc x env)))
                          (if (and b (eq (second b) :vec)) (third b) (rsxgrv-not "no vec4" x))))
           ((atom x) (rsxgrv-not "no vec4" x))
-          ((rsxgrv-head-p x "FP-SRC") (nth (second x) *rsxgrv-src-leaves*))
-          ((rsxgrv-head-p x "FP-SRCX") (let ((s (first (nth (second x) *rsxgrv-src-leaves*)))) (list s s s s)))
+          ((or (rsxgrv-head-p x "FP-SRC") (rsxgrv-head-p x "VP-SRC")) (nth (second x) *rsxgrv-src-leaves*))
+          ((or (rsxgrv-head-p x "FP-SRCX") (rsxgrv-head-p x "VP-SRCX")) (let ((s (first (nth (second x) *rsxgrv-src-leaves*)))) (list s s s s)))
           ((member (car x) '(let let*)) (rsxgrv-vector (car (last x)) (rsxgrv-bind x env)))
           ((eq (car x) 'if)
            (let ((test (rsxgrv-scalar (second x) env)) (a (rsxgrv-vector (third x) env)) (b (rsxgrv-vector (fourth x) env)))
@@ -226,9 +235,9 @@
           (t (rsxgrv-not "no vec4 form" x))))
 
   (defun rsxgrv-find-write (body)
-    "the value of BODY's FP-WRITE, its LETs around it kept, or nil"
+    "the value of BODY's FP-WRITE (VP-VEC-WRITE, VP-SCA-WRITE), its LETs around it kept, or nil"
     (cond ((atom body) nil)
-          ((rsxgrv-head-p body "FP-WRITE") (second body))
+          ((some (lambda (h) (rsxgrv-head-p body h)) '("FP-WRITE" "VP-VEC-WRITE" "VP-SCA-WRITE")) (second body))
           ((member (car body) '(let let*))
            (let ((v (rsxgrv-find-write (car (last body)))))
              (and v (list (car body) (second body) v))))
@@ -363,8 +372,23 @@
                        (t (mapcar #'walk x)))))
         (list name (second entry) 1 kind (walk (third entry))))))
 
+  ;; a DEFVEC's lane map (its FMAP's lambda): the FMAP's variables the lanes, the vector function's other
+  ;; parameters its body reads the choices (vp.lisp's VP-OPERAND-VALUE: (x abs neg))
+  (defun rsxgrv-vec-lane (name kind)
+    (let* ((entry (or (assoc name *shade-vecs*) (error "rsxgrv: ~S is no vector function" name)))
+           (fm (labels ((find-fmap (x) (cond ((atom x) nil)
+                                             ((rsxgrv-head-p x "FMAP") x)
+                                             (t (some #'find-fmap x)))))
+                 (or (find-fmap (third entry)) (error "rsxgrv: ~S has no FMAP" name))))
+           (vars (second fm)) (body (third fm))
+           (choices (loop for p in (second entry)
+                          for n = (if (consp p) (first p) p)
+                          when (mentions-p body (list n)) collect n)))
+      (list name (append vars choices) (length vars) kind body)))
+
   (defparameter *rsxgrv-lanes*
     (list (rsxgrv-deflane 'isa.rsx::fp-operand-lane :u32)
+          (rsxgrv-vec-lane 'isa.rsx::vp-operand-value :u32)
           (rsxgrv-deflane 'isa.rsx::fp-scale-lane :u32)
           (rsxgrv-deflane 'isa.rsx::fp-half-if :u32)
           (rsxgrv-deflane 'isa.rsx::fp-result-precision :u32)
@@ -401,14 +425,16 @@
 
 (define-rsxgrv-lanes)
 
-;; (define-rsxgrv-fp-plans): (RSXGRV-FP-PLAN index k s) -> the node of component K of what FP instruction
-;; INDEX (its decoder's number) writes, its sources' components in S (source j's component c at 4j + c),
-;; or +GRV-NONE+ when it has no plan; (RSXGRV-FP-USES index) the sources it reads (bit j: source j)
+;; (define-rsxgrv-plans isa tag what): (RSXGRV-<TAG>-PLAN index k s) -> the node of component K of what
+;; instruction INDEX of ISA (its decoder's number) writes, its sources' components in S (source j's component
+;; c at 4j + c), or +GRV-NONE+ when it has no plan; (RSXGRV-<TAG>-USES index) the sources it reads (bit j:
+;; source j); *RSXGRV-<TAG>-PLANNED* the instructions covered. The FP's (tag FP), and the vertex program's two
+;; slots (VPV the vector operations, VPS the scalar ones: VP-VEC-WRITE and VP-SCA-WRITE are their writes)
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun rsxgrv-fp-plans ()
-    "((insn plans uses) ...): for each FP instruction whose written value is taken apart, its four
+  (defun rsxgrv-plans (isa)
+    "((insn plans uses) ...): for each instruction of ISA whose written value is taken apart, its four
      components' plans (nil where no cover), the sources they read"
-    (loop for insn in (isa-insn-list 'isa.rsx::rsx-fp)
+    (loop for insn in (isa-insn-list isa)
           for comps = (rsxgrv-components insn)
           when comps
             collect (let* ((leaves (reduce #'append *rsxgrv-src-leaves*))
@@ -420,12 +446,15 @@
                                        when (mentions-p comps (nth j *rsxgrv-src-leaves*)) sum (ash 1 j))))
                       (list insn plans uses)))))
 
-(defmacro define-rsxgrv-fp-plans ()
-  (let ((ps (rsxgrv-fp-plans))
-        (leafmap (loop for l in (reduce #'append *rsxgrv-src-leaves*) for i from 0 collect (cons l `(aref s ,i)))))
+(defmacro define-rsxgrv-plans (isa tag what)
+  (let ((ps (rsxgrv-plans isa))
+        (leafmap (loop for l in (reduce #'append *rsxgrv-src-leaves*) for i from 0 collect (cons l `(aref s ,i))))
+        (plan (intern (format nil "RSXGRV-~A-PLAN" tag) :isel)) (covered (intern (format nil "RSXGRV-~A-COVERED" tag) :isel))
+        (uses-fn (intern (format nil "RSXGRV-~A-USES" tag) :isel))
+        (planned (intern (format nil "*RSXGRV-~A-PLANNED*" tag) :isel)))
     `(progn
-       (defun rsxgrv-fp-plan (index k s)
-         "the node of component K of what FP instruction INDEX writes, on its sources' components S"
+       (defun ,plan (index k s)
+         ,(format nil "the node of component K of what ~A INDEX writes, on its sources' components S" what)
          (declare (type s32 index) (type u32 k) (type (simple-array u32 (12)) s) (ignorable s))
          (case index
            ,@(loop for (insn plans) in ps
@@ -435,21 +464,23 @@
                                                collect `(,c ,(rsxgrv-plan-form p :u32 leafmap)))
                                  (otherwise +grv-none+))))
            (otherwise +grv-none+)))
-       (defun rsxgrv-fp-covered (index)
-         "1 when FP instruction INDEX has a plan"
+       (defun ,covered (index)
+         ,(format nil "1 when ~A INDEX has a plan" what)
          (declare (type s32 index))
          (case index ,@(loop for (insn plans) in ps when (every #'identity plans) collect `(,(insn-index insn) 1))
            (otherwise 0)))
-       (defun rsxgrv-fp-uses (index)
-         "the sources FP instruction INDEX's plan reads (bit j: source j)"
+       (defun ,uses-fn (index)
+         ,(format nil "the sources ~A INDEX's plan reads (bit j: source j)" what)
          (declare (type s32 index))
          (case index ,@(loop for (insn plans uses) in ps when (every #'identity plans) collect `(,(insn-index insn) ,uses))
            (otherwise 0)))
-       (defparameter *rsxgrv-fp-planned* ',(loop for (insn plans) in ps when (every #'identity plans)
-                                                 collect (insn-name insn))
-         "the FP instructions covered (for the docs and the test)"))))
+       (defparameter ,planned ',(loop for (insn plans) in ps when (every #'identity plans)
+                                      collect (insn-name insn))
+         ,(format nil "the ~As covered (for the docs and the test)" what)))))
 
-(define-rsxgrv-fp-plans)
+(define-rsxgrv-plans isa.rsx::rsx-fp fp "FP instruction")
+(define-rsxgrv-plans isa.rsx::rsx-vpv vpv "VP vector operation")
+(define-rsxgrv-plans isa.rsx::rsx-vps vps "VP scalar operation")
 
 ;;; ---- run time: the reasons a program is refused
 
@@ -464,8 +495,10 @@
       (+rsxgrv-r-ifs+ "more than 8 IFEs nested")
       (+rsxgrv-r-values+ "a structure that changes more values than a region's results hold (252)")
       (+rsxgrv-r-full+ "a graph past grv's capacity")
-      (+rsxgrv-r-vp-flow+ "a vertex program that branches, calls or returns (BRA BRI BRB CAL CLI CLB RET)")
-      (+rsxgrv-r-vp-op+ "a vertex operation no grv kind covers"))
+      (+rsxgrv-r-vp-bra+ "VP BRA: a branch to the address register's value, a slot each lane computes")
+      (+rsxgrv-r-vp-op+ "a vertex operation no grv kind covers")
+      (+rsxgrv-r-vp-loops+ "VP backward branches whose loops overlap without nesting")
+      (+rsxgrv-r-vp-deep+ "VP loops and calls nested deeper than 31"))
     "(name text): why a program is not a graph; *RSXGRV-WHY* is a name's number + 1"))
 
 (defmacro define-rsxgrv-reasons ()
@@ -1021,4 +1054,549 @@
               (setf (aref banks (+ 2048 (* 4 slot) k))
                     (isa.rsx:fp-fetch-word (wrap 32 (+ address (* 16 (+ s 1)) (* 4 k))))))))
         (setq s (+ s 1 c)))))
+  nil)
+
+;;; ---- run time: vertex programs (RSXGRV-VP-GRAPH)
+;;;
+;;; A slot of the VP state: 0..255 R0..R63's words (component c of R n at 4n + c), 256..319 o[0..15],
+;;; 320..327 the condition registers, 328..335 the address registers (s32 lanes), 336 the lane's "on" (a
+;;; bool: it runs the slot being translated), 337 its "pend" (where a lane that is not on goes on: a slot, or
+;;; +RV-RET+ returned from its frame, or +RV-NONE+ done), 338 the instructions it has run (VP-RUN's steps).
+;;;
+;;; The program's flow is VP-RUN's on each lane, as predication over the slots in order (docs/shade.md):
+;;;   - a frame's code (the slots reachable from its entry: RV-SCAN) is translated once, in slot order; a lane
+;;;     runs a slot where it is on; a branch that a lane takes makes it not on, its pend the target; a slot that
+;;;     is a branch's target turns on the lanes whose pend it is;
+;;;   - a backward branch makes a loop of its target (the head) to the last slot that branches back to it: a θ
+;;;     that carries the values its code may change (with on, pend and steps) and goes on for the lanes that
+;;;     branched back to its head; loops nest (else refused);
+;;;   - CAL CLI CLB: the callee's frame inlined at the call, its lanes the ones that call, down to VP-RUN's
+;;;     stack of 16 (a call deeper makes the lane done, as VP-RUN does); RET in a callee returns (the caller's
+;;;     lanes go on after the call), in the program's own frame it ends the lane;
+;;;   - BRB CLB test the transform branch bits, parameter word 0 (uniform);
+;;;   - VP-RUN's limit of steps: where the instructions translated so far may reach it (in and after a loop),
+;;;     each slot tests the lane's count first.
+
+(defconstant +rv-out+ 256)
+(defconstant +rv-cc+ 320)
+(defconstant +rv-addr+ 328)
+(defconstant +rv-on+ 336)
+(defconstant +rv-pend+ 337)
+(defconstant +rv-steps+ 338)
+(defconstant +rv-slots+ 339)
+(defconstant +rv-none+ #xFFFFFFFF "pend: the lane is done")
+(defconstant +rv-ret+ #xFFFFFFFE "pend: the lane returned from its frame")
+(defconstant +rv-levels+ 32 "θs nested")
+(defconstant +rv-frames+ 17 "the program's frame and VP-RUN's stack of 16 calls")
+
+(declaim (type (simple-array u32 (339)) *rv-st*) (type (simple-array u8 (339)) *rv-mark*)
+         (type (simple-array u32 (10848)) *rv-save* *rv-list*)
+         (type (simple-array u8 (9248)) *rv-flags*) (type (simple-array u32 (9248)) *rv-lend*)
+         (type (simple-array u32 (17)) *rv-lo* *rv-hi*)
+         (type (simple-array u8 (544)) *rv-seen*) (type (simple-array u32 (1088)) *rv-work*)
+         (type (simple-array u32 (12)) *rv-s*) (type (simple-array u32 (4)) *rv-w*)
+         (type (simple-array u32 (2176)) *rv-program*)
+         (type u32 *rv-level* *rv-limit* *rv-smax* *rv-budget*))
+(defvar *rv-st* (make-array 339 :element-type 'u32 :initial-element 0))
+(defvar *rv-mark* (make-array 339 :element-type 'u8 :initial-element 0))
+(defvar *rv-save* (make-array 10848 :element-type 'u32 :initial-element 0) "a θ level's state saved")
+(defvar *rv-list* (make-array 10848 :element-type 'u32 :initial-element 0) "a θ level's slots carried")
+(defvar *rv-flags* (make-array 9248 :element-type 'u8 :initial-element 0)
+  "frame f's slot s at 544 f + s: bit 0 reachable, 1 a branch's target (or the entry), 2 a loop's head")
+(defvar *rv-lend* (make-array 9248 :element-type 'u32 :initial-element 0) "a loop head's last slot")
+(defvar *rv-lo* (make-array 17 :element-type 'u32 :initial-element 0) "a frame's first slot reachable")
+(defvar *rv-hi* (make-array 17 :element-type 'u32 :initial-element 0) "and its last")
+(defvar *rv-seen* (make-array 544 :element-type 'u8 :initial-element 0))
+(defvar *rv-work* (make-array 1088 :element-type 'u32 :initial-element 0))
+(defvar *rv-s* (make-array 12 :element-type 'u32 :initial-element 0) "the sources' components of an operation")
+(defvar *rv-w* (make-array 4 :element-type 'u32 :initial-element 0) "a write's lanes, a component each")
+(defvar *rv-program* (make-array 2176 :element-type 'u32 :initial-element 0))
+(defparameter *rv-level* 0)
+(defparameter *rv-limit* 0 "VP-RUN's limit of instructions")
+(defparameter *rv-smax* 0 "the most instructions a lane may have run here (at most *RV-LIMIT*)")
+(defparameter *rv-budget* 0 "slots translated (inlined calls each again): past 32768 the graph is too big")
+
+(defmacro rsxgrv-vpv-ix (name)
+  "the VP vector decoder's number of operation NAME"
+  (insn-index (find-insn 'isa.rsx::rsx-vpv (intern (symbol-name name) :isa.rsx))))
+(defmacro rsxgrv-vps-ix (name)
+  "the VP scalar decoder's number of operation NAME"
+  (insn-index (find-insn 'isa.rsx::rsx-vps (intern (symbol-name name) :isa.rsx))))
+
+(defun rv-word (s) (declare (type u32 s)) (isa.rsx:vp-word *rv-program* s))
+
+(defun rv-flow (insn)
+  "INSN's scalar operation as flow: 0 none, 1 BRI BRB (to VP-TARGET), 2 CAL CLI CLB, 3 RET, 4 BRA; +4 for
+   a static condition (BRB CLB: the transform branch bits)"
+  (declare (type (unsigned-byte 128) insn))
+  (let ((si (isa.rsx:vp-decode-sca insn)))
+    (declare (type s32 si))
+    (cond ((= si (rsxgrv-vps-ix sbri)) 1)
+          ((= si (rsxgrv-vps-ix sbrb)) 5)
+          ((or (= si (rsxgrv-vps-ix scal)) (= si (rsxgrv-vps-ix scli))) 2)
+          ((= si (rsxgrv-vps-ix sclb)) 6)
+          ((= si (rsxgrv-vps-ix sret)) 3)
+          ((= si (rsxgrv-vps-ix sbra)) 4)
+          (t 0))))
+
+(defun rv-may-take (insn)
+  "1 when INSN's flow may be taken: a static condition may, a lane's never with condition 0"
+  (declare (type (unsigned-byte 128) insn))
+  (if (or (> (rv-flow insn) 4) (/= (ldb (byte 3 106) insn) 0)) 1 0))
+
+(defun rv-may-fall (insn)
+  "1 when a lane may go on to the next slot after INSN: not past an end bit, an unconditional branch or
+   return (a call returns there)"
+  (declare (type (unsigned-byte 128) insn))
+  (let ((fl (rv-flow insn)))
+    (declare (type u32 fl))
+    (cond ((= (ldb (byte 1 0) insn) 1) 0)
+          ((and (or (= fl 1) (= fl 3) (= fl 4)) (= (ldb (byte 3 106) insn) 7)) 0)
+          (t 1))))
+
+(defun rv-push (f s n)
+  "slot S reachable in frame F: to the work list of N entries -> its new count"
+  (declare (type u32 f s n))
+  (if (logbitp 0 (aref *rv-flags* (+ (* 544 f) s)))
+      n
+      (progn (setf (aref *rv-flags* (+ (* 544 f) s)) (logior (aref *rv-flags* (+ (* 544 f) s)) 1)
+                   (aref *rv-work* n) s)
+             (+ n 1))))
+
+(defun rv-scan (entry f)
+  "frame F's code from slot ENTRY (below 544): the slots reachable, the branches' targets, the loops'
+   heads and ends, the first and last slot -> 1, or 0 refused (BRA, loops that do not nest)"
+  (declare (type u32 entry f))
+  (let ((base (* 544 f)) (n 0) (lo 543) (hi 0))
+    (declare (type u32 base n lo hi))
+    (dotimes (s 544) (setf (aref *rv-flags* (+ base s)) 0 (aref *rv-lend* (+ base s)) 0))
+    (setq n (rv-push f entry 0))
+    (setf (aref *rv-flags* (+ base entry)) (logior (aref *rv-flags* (+ base entry)) 2))
+    (loop
+      (when (= n 0) (return))
+      (setq n (- n 1))
+      (let* ((s (aref *rv-work* n)) (insn (rv-word s)) (fl (rv-flow insn)))
+        (declare (type u32 s fl))
+        (setq lo (min lo s) hi (max hi s))
+        (when (and (= fl 4) (= (rv-may-take insn) 1))
+          (rsxgrv-refuse +rsxgrv-r-vp-bra+)
+          (return-from rv-scan 0))
+        (when (and (or (= fl 1) (= fl 5)) (= (rv-may-take insn) 1) (= (ldb (byte 1 0) insn) 0))
+          (let ((tg (isa.rsx:vp-target insn)))
+            (declare (type u32 tg))
+            (when (< tg 544)
+              (setf (aref *rv-flags* (+ base tg)) (logior (aref *rv-flags* (+ base tg)) 2))
+              (setq n (rv-push f tg n))
+              (when (<= tg s)
+                (setf (aref *rv-flags* (+ base tg)) (logior (aref *rv-flags* (+ base tg)) 4)
+                      (aref *rv-lend* (+ base tg)) (max (aref *rv-lend* (+ base tg)) s))))))
+        (when (and (= (rv-may-fall insn) 1) (< (+ s 1) 544))
+          (setq n (rv-push f (+ s 1) n)))))
+    (setf (aref *rv-lo* f) lo (aref *rv-hi* f) hi)
+    ;; the loops nest: a head inside a loop ends inside it too (the ends open, a stack)
+    (let ((depth 0) (s lo))
+      (declare (type u32 depth s))
+      (loop
+        (when (> s hi) (return))
+        (loop (if (and (> depth 0) (< (aref *rv-work* (- depth 1)) s)) (setq depth (- depth 1)) (return)))
+        (when (logbitp 2 (aref *rv-flags* (+ base s)))
+          (when (and (> depth 0) (> (aref *rv-lend* (+ base s)) (aref *rv-work* (- depth 1))))
+            (rsxgrv-refuse +rsxgrv-r-vp-loops+)
+            (return-from rv-scan 0))
+          (setf (aref *rv-work* depth) (aref *rv-lend* (+ base s)))
+          (setq depth (+ depth 1)))
+        (setq s (+ s 1))))
+    1))
+
+;;; ---- sources, conditions, writes (VP-OPERAND, VP-MERGE, VP-WRITE-VEC, VP-WRITE-SCA)
+
+(defun rv-src (insn k)
+  "source K of INSN, its components to *RV-S* 4K .. 4K + 3 (VP-OPERAND): a temporary's node, an INPUT, a
+   constant (CBANK bank 0, its dword 4 i + c; through an address register a node's index, mod 512; a direct
+   index past 467 reads 0), swizzled, absolute, negated"
+  (declare (type (unsigned-byte 128) insn) (type u32 k))
+  (let* ((operand (ldb (byte 17 (case k (0 55) (1 38) (otherwise 21))) insn))
+         (abs (ldb (byte 1 (+ 117 k)) insn)) (neg (ldb (byte 1 16) operand)) (type (ldb (byte 2 0) operand))
+         (sel (isa.rsx:vp-swizzle-sel operand)) (base +grv-none+))
+    (declare (type u32 operand abs neg type sel base))
+    (when (= type 3)
+      (let ((csrc (ldb (byte 10 76) insn)))
+        (declare (type u32 csrc))
+        (if (= (ldb (byte 1 1) insn) 1)
+            (setq base (grv "shl" (grv "and" (grv "add" (aref *rv-st* (+ +rv-addr+ (* 4 (ldb (byte 1 120) insn))
+                                                                          (ldb (byte 2 96) insn)))
+                                                    (rsxgrv-c csrc))
+                                         (rsxgrv-c 511))
+                            (rsxgrv-c 2)))
+            (when (< csrc 468) (setq base (rsxgrv-c (* 4 csrc)))))))
+    (dotimes (c 4)
+      (let ((j (ldb (byte 2 (* 2 c)) sel)) (raw 0))
+        (declare (type u32 j raw))
+        (setq raw (cond ((= type 1) (aref *rv-st* (+ (* 4 (ldb (byte 6 2) operand)) j)))
+                        ((= type 2) (grv "input" :imm (+ (* 4 (ldb (byte 4 72) insn)) j)))
+                        ((and (= type 3) (/= base +grv-none+)) (grv "cbank" (grv "or" base (rsxgrv-c j)) :imm 0))
+                        (t (rsxgrv-c 0))))
+        (setf (aref *rv-s* (+ (* 4 k) c)) (rsxgrv-lane-vp-operand-value raw abs neg)))))
+  nil)
+
+(defun rv-cond-lane (insn c)
+  "component C of INSN's condition (VP-COND-LANES, SHADE-COND-MASK): a bool node"
+  (declare (type (unsigned-byte 128) insn) (type u32 c))
+  (let ((code (ldb (byte 3 106) insn)))
+    (declare (type u32 code))
+    (cond ((= code 7) (rsxgrv-b 1))
+          ((= code 0) (rsxgrv-b 0))
+          (t (rsxgrv-lane-shade-cond-lane
+              (aref *rv-st* (+ +rv-cc+ (* 4 (ldb (byte 1 121) insn)) (ldb (byte 2 (- 104 (* 2 c))) insn))) code)))))
+
+(defun rv-write-lanes (insn)
+  "the lanes each component of INSN's write takes (SHADE-WRITE-MERGE's condition; on), to *RV-W*"
+  (declare (type (unsigned-byte 128) insn))
+  (dotimes (c 4)
+    (setf (aref *rv-w* c) (if (= (ldb (byte 1 109) insn) 0)
+                              (aref *rv-st* +rv-on+)
+                              (grv "band" (rv-cond-lane insn c) (aref *rv-st* +rv-on+)))))
+  nil)
+
+(defun rv-merge (slot c v)
+  "SLOT := V where component C's write lanes hold"
+  (declare (type u32 slot c v))
+  (setf (aref *rv-st* slot) (grv "select" (aref *rv-w* c) v (aref *rv-st* slot)))
+  nil)
+
+(defun rv-write (insn sca)
+  "the result in *RV-S* 0..3 written (VP-WRITE-VEC, or VP-WRITE-SCA when SCA is 1): saturated, under the
+   mask, to the temporary, the output or the condition register"
+  (declare (type (unsigned-byte 128) insn) (type u32 sca))
+  (rv-write-lanes insn)
+  (let ((mask 0) (tmp (if (= sca 1) (ldb (byte 6 7) insn) (ldb (byte 6 111) insn)))
+        (dst (ldb (byte 5 2) insn)) (vres (ldb (byte 1 126) insn)) (ccs (ldb (byte 1 121) insn)))
+    (declare (type u32 mask tmp dst vres ccs))
+    (dotimes (c 4) (when (logbitp (- (if (= sca 1) 20 16) c) insn) (setq mask (logior mask (ash 1 c)))))
+    (dotimes (c 4)
+      (when (logbitp c mask)
+        (let ((v (aref *rv-s* c)))
+          (declare (type u32 v))
+          (when (= (ldb (byte 1 122) insn) 1) (setq v (rsxgrv-lane-rsxgrv-sat v)))
+          (if (= sca 0)
+              (progn
+                (unless (= tmp 63) (rv-merge (+ (* 4 tmp) c) c v))
+                (when (and (= vres 1) (< dst 16)) (rv-merge (+ +rv-out+ (* 4 dst) c) c v))
+                (when (and (= tmp 63) (= vres 0)) (rv-merge (+ +rv-cc+ (* 4 ccs) c) c v)))
+              (cond ((/= tmp 63) (rv-merge (+ (* 4 tmp) c) c v))
+                    ((= vres 0) (when (< dst 16) (rv-merge (+ +rv-out+ (* 4 dst) c) c v)))
+                    (t (rv-merge (+ +rv-cc+ (* 4 ccs) c) c v))))))))
+  nil)
+
+(defun rv-arl (x)
+  "VARL's lane: (wrap 32 (fcvt-to-int :f32 :rdn x -2^62 2^62)), written out. Below 2^31 in magnitude the
+   floor converted (F2I of FFLOOR, exact there); else X is whole and its integer is the significand (with
+   its hidden bit) shifted left by the exponent less 150 (8 to 31 for an exponent of 158 to 181), negated
+   for a negative X, its low 32 bits; from 2^55 on (and an infinity, saturated to 2^62) the low 32 bits
+   are 0, and a NaN (core's conversion of one: 0) too: its exponent is 255"
+  (declare (type u32 x))
+  (let* ((sh (grv "sub" (grv "and" (grv "shr" x (rsxgrv-c 23)) (rsxgrv-c 255)) (rsxgrv-c 150)))
+         (big (grv "select" (grv "ult" sh (rsxgrv-c 32))
+                   (grv "shl" (grv "or" (grv "and" x (rsxgrv-c #x7FFFFF)) (rsxgrv-c #x800000)) (grv "and" sh (rsxgrv-c 31)))
+                   (rsxgrv-c 0))))
+    (declare (type u32 sh big))
+    (grv "select" (grv "flt" (grv "and" x (rsxgrv-c #x7FFFFFFF)) (rsxgrv-c #x4F000000))
+         (grv "f2i" (grv "ffloor" x))
+         (grv "select" (grv "ult" x (rsxgrv-c #x80000000)) big (grv "sub" (rsxgrv-c 0) big)))))
+
+;;; ---- one slot
+
+(defun rv-vec (insn)
+  "INSN's vector operation"
+  (declare (type (unsigned-byte 128) insn))
+  (let ((vi (isa.rsx:vp-decode-vec insn)))
+    (declare (type s32 vi))
+    (cond ((< vi 0) (rsxgrv-refuse +rsxgrv-r-op+))
+          ((= vi (rsxgrv-vpv-ix vnop)) nil)
+          ((= vi (rsxgrv-vpv-ix varl))
+           ;; the address register of dtmp's bit 0, under the vector mask, unsaturated (VP-MERGE)
+           (rv-src insn 0)
+           (rv-write-lanes insn)
+           (let ((a (+ +rv-addr+ (* 4 (ldb (byte 1 111) insn)))))
+             (declare (type u32 a))
+             (dotimes (c 4)
+               (when (logbitp (- 16 c) insn) (rv-merge (+ a c) c (rv-arl (aref *rv-s* c)))))))
+          ((= vi (rsxgrv-vpv-ix vtxl))
+           ;; vertex texture unit 16 + source 1's bits 2..3 at source 0, its level the w (2D, explicit)
+           (rv-src insn 0)
+           (dotimes (k 4) (grv-stage k (aref *rv-s* k)))
+           (grv-stage 4 (aref *rv-s* 3))
+           (let ((smp (grv-sample (+ 16 (ldb (byte 2 40) insn)) (gfx-code shade-dim dim-2d) (gfx-code shade-lod explicit)
+                                  0 5)))
+             (declare (type u32 smp))
+             (dotimes (c 4) (setf (aref *rv-s* c) (grv-out smp c +grv-u32+))))
+           (rv-write insn 0))
+          ((= (rsxgrv-vpv-covered vi) 0) (rsxgrv-refuse +rsxgrv-r-vp-op+))
+          (t (let ((uses (rsxgrv-vpv-uses vi)))
+               (declare (type u32 uses))
+               (dotimes (k 3) (when (logbitp k uses) (rv-src insn k)))
+               (let ((v0 (rsxgrv-vpv-plan vi 0 *rv-s*)) (v1 (rsxgrv-vpv-plan vi 1 *rv-s*))
+                     (v2 (rsxgrv-vpv-plan vi 2 *rv-s*)) (v3 (rsxgrv-vpv-plan vi 3 *rv-s*)))
+                 (declare (type u32 v0 v1 v2 v3))
+                 (setf (aref *rv-s* 0) v0 (aref *rv-s* 1) v1 (aref *rv-s* 2) v2 (aref *rv-s* 3) v3))
+               (rv-write insn 0)))))
+  nil)
+
+(defun rv-taken (insn)
+  "the lanes that take INSN's flow: on, and its condition (VP-DYNAMIC-P: any component), or the transform
+   branch bit (VP-STATIC-P: parameter word 0) for BRB and CLB"
+  (declare (type (unsigned-byte 128) insn))
+  (let ((on (aref *rv-st* +rv-on+)))
+    (declare (type u32 on))
+    (if (> (rv-flow insn) 4)
+        (let ((src2 (ldb (byte 17 21) insn)))
+          (declare (type u32 src2))
+          (grv "band" on (grv "eq" (grv "and" (grv "shr" (grv "param" :imm 0) (rsxgrv-c (ldb (byte 5 2) src2))) (rsxgrv-c 1))
+                              (rsxgrv-c (ldb (byte 1 7) src2)))))
+        (grv "band" on (grv "bor" (grv "bor" (rv-cond-lane insn 0) (rv-cond-lane insn 1))
+                            (grv "bor" (rv-cond-lane insn 2) (rv-cond-lane insn 3)))))))
+
+(defun rv-leave (p to)
+  "the lanes of P are no longer on, their pend TO (a node)"
+  (declare (type u32 p to))
+  (setf (aref *rv-st* +rv-pend+) (grv "select" p to (aref *rv-st* +rv-pend+))
+        (aref *rv-st* +rv-on+) (grv "band" (aref *rv-st* +rv-on+) (grv "bnot" p)))
+  nil)
+
+(defun rv-call (tg p f)
+  "the lanes of P call slot TG from frame F: the callee's frame inlined; the lanes that return go on in F"
+  (declare (type u32 tg p f))
+  (let ((on0 (aref *rv-st* +rv-on+)) (pend0 (aref *rv-st* +rv-pend+)) (g (+ f 1)))
+    (declare (type u32 on0 pend0 g))
+    (when (= (rv-scan tg g) 0) (return-from rv-call nil))
+    (if (= (aref *rv-lo* g) tg)
+        (setf (aref *rv-st* +rv-on+) p (aref *rv-st* +rv-pend+) (rsxgrv-c +rv-none+))
+        (setf (aref *rv-st* +rv-on+) (rsxgrv-b 0) (aref *rv-st* +rv-pend+) (grv "select" p (rsxgrv-c tg) (rsxgrv-c +rv-none+))))
+    (rv-range (aref *rv-lo* g) (+ (aref *rv-hi* g) 1) g 0)
+    ;; a lane on past slot 543 is done (VP-RUN's end); a lane whose pend is RET returns
+    (let ((ret (grv "band" (grv "bnot" (aref *rv-st* +rv-on+)) (grv "eq" (aref *rv-st* +rv-pend+) (rsxgrv-c +rv-ret+)))))
+      (declare (type u32 ret))
+      (setf (aref *rv-st* +rv-on+) (grv "bor" (grv "band" on0 (grv "bnot" p)) ret)
+            (aref *rv-st* +rv-pend+) (grv "select" p (rsxgrv-c +rv-none+) pend0))))
+  nil)
+
+(defun rv-sca (insn f)
+  "INSN's scalar operation in frame F (after the vector one: it reads what that wrote)"
+  (declare (type (unsigned-byte 128) insn) (type u32 f))
+  (let ((si (isa.rsx:vp-decode-sca insn)) (fl (rv-flow insn)) (end (ldb (byte 1 0) insn)))
+    (declare (type s32 si) (type u32 fl end))
+    (cond ((< si 0) (rsxgrv-refuse +rsxgrv-r-op+))
+          ((or (= si (rsxgrv-vps-ix snop)) (= si (rsxgrv-vps-ix spsh)) (= si (rsxgrv-vps-ix spop))) nil)
+          ((= fl 4) (when (= (rv-may-take insn) 1) (rsxgrv-refuse +rsxgrv-r-vp-bra+)))
+          ((or (= fl 1) (= fl 5))
+           (let ((tg (isa.rsx:vp-target insn)))
+             (declare (type u32 tg))
+             (rv-leave (rv-taken insn) (rsxgrv-c (if (< tg 544) tg +rv-none+)))))
+          ((or (= fl 2) (= fl 6))
+           ;; with the end bit the lane ends before the callee runs (VP-RUN); a call past the stack, or to no
+           ;; slot, ends it too
+           (let ((tg (isa.rsx:vp-target insn)) (p (rv-taken insn)))
+             (declare (type u32 tg p))
+             (unless (or (= end 1) (rg-const-p p 0))
+               (if (or (>= f (- +rv-frames+ 1)) (>= tg 544))
+                   (rv-leave p (rsxgrv-c +rv-none+))
+                   (rv-call tg p f)))))
+          ((= fl 3) (rv-leave (rv-taken insn) (rsxgrv-c (if (= f 0) +rv-none+ +rv-ret+))))
+          ((= (rsxgrv-vps-covered si) 0) (rsxgrv-refuse +rsxgrv-r-vp-op+))
+          (t (when (logbitp 2 (rsxgrv-vps-uses si)) (rv-src insn 2))
+             (let ((v0 (rsxgrv-vps-plan si 0 *rv-s*)) (v1 (rsxgrv-vps-plan si 1 *rv-s*))
+                   (v2 (rsxgrv-vps-plan si 2 *rv-s*)) (v3 (rsxgrv-vps-plan si 3 *rv-s*)))
+               (declare (type u32 v0 v1 v2 v3))
+               (setf (aref *rv-s* 0) v0 (aref *rv-s* 1) v1 (aref *rv-s* 2) v2 (aref *rv-s* 3) v3))
+             (rv-write insn 1))))
+  nil)
+
+(defun rv-slot (s f)
+  "slot S of frame F (VP-RUN's turn: the limit, the vector then the scalar operation unless a condition test
+   that can never hold, the count, the end bit)"
+  (declare (type u32 s f))
+  (let ((insn (rv-word s)))
+    (when (logbitp 1 (aref *rv-flags* (+ (* 544 f) s)))
+      (setf (aref *rv-st* +rv-on+) (grv "bor" (aref *rv-st* +rv-on+) (grv "eq" (aref *rv-st* +rv-pend+) (rsxgrv-c s)))))
+    (when (>= *rv-smax* *rv-limit*)
+      (rv-leave (grv "band" (aref *rv-st* +rv-on+) (grv "bnot" (grv "ult" (aref *rv-st* +rv-steps+) (rsxgrv-c *rv-limit*))))
+                (rsxgrv-c +rv-none+)))
+    (let ((start (aref *rv-st* +rv-on+)))
+      (declare (type u32 start))
+      (setf (aref *rv-st* +rv-steps+)
+            (grv "select" start (grv "add" (aref *rv-st* +rv-steps+) (rsxgrv-c 1)) (aref *rv-st* +rv-steps+)))
+      (setq *rv-smax* (min *rv-limit* (+ *rv-smax* 1)))
+      (unless (or (rg-const-p start 0) (and (= (ldb (byte 1 109) insn) 1) (= (ldb (byte 3 106) insn) 0)))
+        (rv-vec insn)
+        (rv-sca insn f))
+      (when (= (ldb (byte 1 0) insn) 1)
+        (setf (aref *rv-st* +rv-pend+) (grv "select" start (rsxgrv-c +rv-none+) (aref *rv-st* +rv-pend+))
+              (aref *rv-st* +rv-on+) (grv "band" (aref *rv-st* +rv-on+) (grv "bnot" start))))))
+  nil)
+
+;;; ---- loops
+
+(defun rv-mark-dst (insn)
+  "mark the slots INSN's vector and scalar operations may write"
+  (declare (type (unsigned-byte 128) insn))
+  (let ((vi (isa.rsx:vp-decode-vec insn)) (si (isa.rsx:vp-decode-sca insn)) (dtmp (ldb (byte 6 111) insn))
+        (stmp (ldb (byte 6 7) insn)) (dst (ldb (byte 5 2) insn)) (vres (ldb (byte 1 126) insn))
+        (ccs (ldb (byte 1 121) insn)))
+    (declare (type s32 vi si) (type u32 dtmp stmp dst vres ccs))
+    (dotimes (c 4)
+      (when (logbitp (- 16 c) insn)
+        (cond ((= vi (rsxgrv-vpv-ix vnop)) nil)
+              ((= vi (rsxgrv-vpv-ix varl)) (setf (aref *rv-mark* (+ +rv-addr+ (* 4 (logand dtmp 1)) c)) 1))
+              (t (unless (= dtmp 63) (setf (aref *rv-mark* (+ (* 4 dtmp) c)) 1))
+                 (when (and (= vres 1) (< dst 16)) (setf (aref *rv-mark* (+ +rv-out+ (* 4 dst) c)) 1))
+                 (when (and (= dtmp 63) (= vres 0)) (setf (aref *rv-mark* (+ +rv-cc+ (* 4 ccs) c)) 1)))))
+      (when (and (logbitp (- 20 c) insn) (= (rv-flow insn) 0)
+                 (not (or (= si (rsxgrv-vps-ix snop)) (= si (rsxgrv-vps-ix spsh)) (= si (rsxgrv-vps-ix spop)))))
+        (cond ((/= stmp 63) (setf (aref *rv-mark* (+ (* 4 stmp) c)) 1))
+              ((= vres 0) (when (< dst 16) (setf (aref *rv-mark* (+ +rv-out+ (* 4 dst) c)) 1)))
+              (t (setf (aref *rv-mark* (+ +rv-cc+ (* 4 ccs) c)) 1))))))
+  nil)
+
+(defun rv-mark-range (from to level)
+  "the slots the code of slots FROM .. TO - 1 may change, and the code it calls (all it may reach), to
+   *RV-LIST* of LEVEL -> their count"
+  (declare (type u32 from to level))
+  (dotimes (k +rv-slots+) (setf (aref *rv-mark* k) 0))
+  (dotimes (s 544) (setf (aref *rv-seen* s) 0))
+  (setf (aref *rv-mark* +rv-on+) 1 (aref *rv-mark* +rv-pend+) 1 (aref *rv-mark* +rv-steps+) 1)
+  (let ((n 0))
+    (declare (type u32 n))
+    (let ((s from))
+      (declare (type u32 s))
+      (loop
+        (when (>= s to) (return))
+        (let* ((insn (rv-word s)) (fl (rv-flow insn)) (tg (isa.rsx:vp-target insn)))
+          (declare (type u32 fl tg))
+          (rv-mark-dst insn)
+          (when (and (or (= fl 2) (= fl 6)) (< tg 544) (= (aref *rv-seen* tg) 0))
+            (setf (aref *rv-seen* tg) 1 (aref *rv-work* n) tg)
+            (setq n (+ n 1))))
+        (setq s (+ s 1))))
+    ;; the code called: every slot reachable from the targets, through branches and calls
+    (loop
+      (when (= n 0) (return))
+      (setq n (- n 1))
+      (let* ((s (aref *rv-work* n)) (insn (rv-word s)) (fl (rv-flow insn)) (tg (isa.rsx:vp-target insn)))
+        (declare (type u32 s fl tg))
+        (rv-mark-dst insn)
+        (when (and (or (= fl 1) (= fl 2) (= fl 5) (= fl 6)) (< tg 544) (= (aref *rv-seen* tg) 0))
+          (setf (aref *rv-seen* tg) 1 (aref *rv-work* n) tg)
+          (setq n (+ n 1)))
+        (when (and (= (ldb (byte 1 0) insn) 0) (< (+ s 1) 544) (= (aref *rv-seen* (+ s 1)) 0))
+          (setf (aref *rv-seen* (+ s 1)) 1 (aref *rv-work* n) (+ s 1))
+          (setq n (+ n 1))))))
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (k +rv-slots+)
+      (when (= (aref *rv-mark* k) 1)
+        (setf (aref *rv-list* (+ (* level +rv-slots+) n)) k)
+        (setq n (+ n 1))))
+    n))
+
+(defun rv-slot-type (k) (declare (type u32 k)) (if (= k +rv-on+) +grv-bool+ +grv-u32+))
+
+(defun rv-loop (head end f)
+  "the loop of frame F from HEAD to END (its last slot) as a θ"
+  (declare (type u32 head end f))
+  (let ((level *rv-level*))
+    (declare (type u32 level))
+    (when (>= level (- +rv-levels+ 1)) (rsxgrv-refuse +rsxgrv-r-vp-deep+) (return-from rv-loop nil))
+    (let ((n (rv-mark-range head (+ end 1) level)))
+      (declare (type u32 n))
+      (when (> (+ n 1) 252) (rsxgrv-refuse +rsxgrv-r-values+) (return-from rv-loop nil))
+      (dotimes (k +rv-slots+) (setf (aref *rv-save* (+ (* level +rv-slots+) k)) (aref *rv-st* k)))
+      (setq *rv-level* (+ level 1))
+      (let ((r (grv-theta-open n)))
+        (declare (type u32 r))
+        (dotimes (k n)
+          (let ((slot (aref *rv-list* (+ (* level +rv-slots+) k))))
+            (declare (type u32 slot))
+            (setf (aref *rv-st* slot) (grv-arg r k (rv-slot-type slot)))))
+        ;; a turn may follow any other: the count is not known
+        (setq *rv-smax* *rv-limit*)
+        (rv-range head (+ end 1) f 1)
+        ;; the lanes that branched back to the head go on
+        (let ((go (grv "band" (grv "bnot" (aref *rv-st* +rv-on+)) (grv "eq" (aref *rv-st* +rv-pend+) (rsxgrv-c head)))))
+          (declare (type u32 go))
+          (dotimes (k n) (grv-stage k (aref *rv-st* (aref *rv-list* (+ (* level +rv-slots+) k)))))
+          (grv-stage n go)
+          (grv-region-close r (+ n 1)))
+        (dotimes (k +rv-slots+) (setf (aref *rv-st* k) (aref *rv-save* (+ (* level +rv-slots+) k))))
+        (dotimes (k n) (grv-stage k (aref *rv-st* (aref *rv-list* (+ (* level +rv-slots+) k)))))
+        (let ((x (grv-theta r n)))
+          (declare (type u32 x))
+          (dotimes (k n)
+            (let ((slot (aref *rv-list* (+ (* level +rv-slots+) k))))
+              (declare (type u32 slot))
+              (setf (aref *rv-st* slot) (grv-out x k (rv-slot-type slot))))))
+        (setq *rv-level* level))))
+  nil)
+
+(defun rv-range (from to f skip)
+  "translate frame F's slots FROM .. TO - 1: a loop's head opens its θ (but FROM itself when SKIP is 1: the
+   θ being translated), a slot no lane reaches is left out"
+  (declare (type u32 from to f skip))
+  (let ((s from))
+    (declare (type u32 s))
+    (loop
+      (when (or (>= s to) (/= *rsxgrv-why* 0)) (return))
+      (when (or (= *grv-full* 1) (>= *rv-budget* 32768)) (rsxgrv-refuse +rsxgrv-r-full+) (return))
+      (let ((fl (aref *rv-flags* (+ (* 544 f) s))))
+        (declare (type u32 fl))
+        (cond ((and (logbitp 2 fl) (not (and (= s from) (= skip 1))))
+               (rv-loop s (aref *rv-lend* (+ (* 544 f) s)) f)
+               (setq s (+ (aref *rv-lend* (+ (* 544 f) s)) 1)))
+              (t (when (logbitp 0 fl) (setq *rv-budget* (+ *rv-budget* 1)) (rv-slot s f))
+                 (setq s (+ s 1)))))))
+  nil)
+
+;;; ---- the program
+
+(defun rsxgrv-vp-graph (program start limit)
+  "the vertex program of PROGRAM (544 slots of 4 words, D0 first) from slot START, VP-RUN's LIMIT of
+   instructions, as a grv graph (GRV-RESET first; its roots given): inputs 4 i + c, constants bank 0
+   (RSXGRV-VP-CONSTANTS), the transform branch bits parameter word 0, outputs o[k] at 4 k + c -> 1, or 0
+   with *RSXGRV-WHY* the reason"
+  (declare (type (simple-array u32 (2176)) program) (type u32 start limit))
+  (grv-reset)
+  (setq *rsxgrv-why* 0 *rv-level* 0 *rv-limit* limit *rv-smax* 0 *rv-budget* 0)
+  (dotimes (k 2176) (setf (aref *rv-program* k) (aref program k)))
+  (let ((z (rsxgrv-c 0)))
+    (declare (type u32 z))
+    (dotimes (k +rv-slots+) (setf (aref *rv-st* k) z))
+    ;; SHADE-RESET's outputs: (0 0 0 1)
+    (dotimes (o 16) (setf (aref *rv-st* (+ +rv-out+ (* 4 o) 3)) (rsxgrv-c #x3F800000))))
+  (setf (aref *rv-st* +rv-on+) (rsxgrv-b 0) (aref *rv-st* +rv-pend+) (rsxgrv-c +rv-none+))
+  ;; VP-RUN from START: nothing below slot 544 runs nothing
+  (when (and (< start 544) (= (rv-scan start 0) 1))
+    (if (= (aref *rv-lo* 0) start)
+        (setf (aref *rv-st* +rv-on+) (rsxgrv-b 1))
+        (setf (aref *rv-st* +rv-pend+) (rsxgrv-c start)))
+    (rv-range (aref *rv-lo* 0) (+ (aref *rv-hi* 0) 1) 0 0))
+  (when (/= *rsxgrv-why* 0) (return-from rsxgrv-vp-graph 0))
+  (let ((s (grv "state0" :imm 0)))
+    (declare (type u32 s))
+    (dotimes (k 64) (setq s (grv "output" s (aref *rv-st* (+ +rv-out+ k)) :imm k)))
+    (grv-root s))
+  (when (= *grv-full* 1) (rsxgrv-refuse +rsxgrv-r-full+) (return-from rsxgrv-vp-graph 0))
+  1)
+
+(defun rsxgrv-vp-hash (program start limit)
+  "a hash of the vertex program's slots, START and LIMIT"
+  (declare (type (simple-array u32 (2176)) program) (type u32 start limit))
+  (let ((h #xCBF29CE484222325))
+    (declare (type u64 h))
+    (dotimes (k 2176) (setq h (rsxgrv-mix h (aref program k))))
+    (rsxgrv-mix (rsxgrv-mix h start) limit)))
+
+(defun rsxgrv-vp-constants (constants banks)
+  "the vertex program's constants c[0..467] (CONSTANTS, 4 words each) into bank 0 of BANKS, c[468..511] 0"
+  (declare (type (simple-array u32 (1872)) constants) (type (simple-array u32 (4096)) banks))
+  (dotimes (k 1872) (setf (aref banks k) (aref constants k)))
+  (dotimes (k 176) (setf (aref banks (+ 1872 k)) 0))
   nil)

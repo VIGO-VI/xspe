@@ -40,13 +40,32 @@
   "a back end's command ISA: :row (VAR HOST), :resources, :sources ((name :kind ... :latch ns ...) ...)"
   `(progn (setq *hostisas* (cons (cons ',name ',props) (remove ',name *hostisas* :key #'car))) ',name))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun hostcmd-kind-name (isa name)
+    "the grv node kind of command NAME of ISA: \"isa.name\", in the kind set :ISA"
+    (concatenate 'string (string-downcase (symbol-name isa)) "." (string-downcase (symbol-name name)))))
+
 (defmacro defhostcmd (isa name &rest props)
   "a command of ISA: :kind (:issue :wait :poll :sync :work), :reads, :writes, :gives, :takes, :on, :holds,
    :fd, :cost (:cpu NS :p99 NS :per ((COUNT NS-A-THOUSAND) ...)), :after NS (an event's delay after its
-   source's moment), :late NS (a deadline wait's lateness), :splits"
-  `(progn (setq *hostcmds* (cons (cons (cons ',isa ',name) ',props)
-                                 (remove-if (lambda (c) (and (eq (caar c) ',isa) (eq (cdar c) ',name))) *hostcmds*)))
-          ',name))
+   source's moment), :late NS (a deadline wait's lateness), :splits.
+   The command is a grv node kind (grv.lisp's DEFGRV-KIND) of the kind set :ISA: an effectful node, its
+   operands the :operands' names, its result the state it gives, never folded nor found made again; its
+   times and the rest are the table beside the kinds (*HOSTCMDS*), keyed by the kind's name"
+  (let ((kind (hostcmd-kind-name isa name)))
+    `(progn
+       (defgrv-kind ,kind ,(mapcar #'car (getf props :operands)) :state
+         :effect t :fold nil :cse nil :set ,(intern (symbol-name isa) :keyword) 0)
+       (setq *hostcmds* (cons (cons (cons ',isa ',name) ',props)
+                              (remove-if (lambda (c) (and (eq (caar c) ',isa) (eq (cdar c) ',name))) *hostcmds*)))
+       ',name)))
+
+(defun hostisa-set-kinds (isa)
+  "the grv kinds of ISA's set, in declaration order: (name number)"
+  (let ((set (intern (symbol-name isa) :keyword)) (out nil))
+    (dolist (k (grv-kind-list) (reverse out))
+      (when (eq (getf (cdr k) :set) set)
+        (push (list (first k) (grv-kind-number (first k))) out)))))
 
 (defmacro defhostcpu (name &rest props)
   "a host CPU for fiber switches: :model (a cost model), :mhz, :gpr (callee-saved), :vec (callee-saved vector
@@ -66,6 +85,22 @@
     (cdr c)))
 (defun hostcmd-prop (isa name key) (getf (hostcmd-props isa name) key))
 (defun hostsource-prop (isa source key) (getf (cdr (assoc source (hostisa-prop isa :sources))) key))
+
+;; A present path's scanout: :scanout (:source S :complete WAIT :poll POLL) names its vblank's source and the
+;; commands that wait for and poll the completion. A path with no vblank to aim at (a picture copied at once:
+;; x11_xcb's CopyArea, SDL's texture, offscreen) has no :source, and only the :pace anchor.
+;; A frame may give its own :scanout (a kit's, whose window back end shows by another command than the ISA's
+;; first: x11_xcb's CopyArea until it has Present).
+(defun hostisa-scanout (isa key &optional frame)
+  (getf (or (and frame (getf frame :scanout)) (hostisa-prop isa :scanout)
+            '(:source vblank :complete wait-complete :poll poll-events))
+        key))
+
+(defun hostisa-latch (isa crtc &optional frame)
+  "the latch of ISA's vblank: CRTC :fake (a server's timer: Xvfb's Present) its :latch, :real a display's
+   :latch-real (where the table has none, :latch: a path that is only ever real, DRM's)"
+  (let ((src (hostisa-scanout isa :source frame)))
+    (or (and (eq crtc :real) (hostsource-prop isa src :latch-real)) (hostsource-prop isa src :latch) 0)))
 
 (defun hostcmd-cpu (isa name &optional counts (which :cpu))
   "the CPU ns of command NAME of ISA with COUNTS (a plist): its :cost's WHICH (:cpu or :p99) plus each :per term"
@@ -88,15 +123,16 @@
           ((getf props :cmd) (hostcmd-cpu (first (getf props :cmd)) (second (getf props :cmd)) (getf props :counts) which))
           (t (error "host frame step ~A: neither :work nor :cmd (~A)" (car step) isa)))))
 
-(defun hostisa-price (frame anchor mix way)
-  "the steady frame of FRAME under one choice -> an HSCHED"
+(defun hostisa-price (frame anchor mix way &optional (crtc :fake))
+  "the steady frame of FRAME under one choice, its vblank's latch CRTC's (:fake or :real) -> an HSCHED"
   (let* ((isa (getf frame :isa)) (thr (getf frame :threads)) (steps (getf frame :steps))
          (refresh (getf frame :refresh))
-         (latch (hostsource-prop isa 'vblank :latch))
-         (after (hostcmd-prop isa 'wait-complete :after))
-         (after99 (hostcmd-prop isa 'wait-complete :p99))
+         (latch (hostisa-latch isa crtc frame))
+         (complete (hostisa-scanout isa :complete frame)) (pollcmd (hostisa-scanout isa :poll frame))
+         (after (if complete (or (hostcmd-prop isa complete :after) 0) 0))
+         (after99 (if complete (or (hostcmd-prop isa complete :p99) after) 0))
          (late (hostcmd-prop thr 'mux-wait :late)) (late99 (hostcmd-prop thr 'mux-wait :p99))
-         (poll (hostcmd-cpu isa 'poll-events))
+         (poll (if pollcmd (hostcmd-cpu isa pollcmd) 0))
          (handoff (+ (hostcmd-cpu thr 'helper-handoff) (hostcmd-cpu thr 'kernel-wait)))
          (fiber (hostisa-frame-fiber-ns frame))
          (movable 0) (fixed 0) (jitter 0) (var 0) (nsteps (length steps)))
@@ -130,8 +166,9 @@
            (setq lead (+ crit latch) repeats (- k 1) latency (- (* k refresh) start)
                  waste (max 0 (- (* k refresh) (+ crit (if (eq mix :after-present) movable 0)) start)))))
         (:pace
-         ;; a clock of its own: the vblank's phase is uniform, half a period on average
-         (setq lead (+ crit latch) latency (+ crit latch (floor refresh 2))
+         ;; a clock of its own: the vblank's phase is uniform, half a period on average; a path with no
+         ;; vblank (the picture copied at once) shows the frame at its issue
+         (setq lead (+ crit latch) latency (+ crit latch (if (hostisa-scanout isa :source frame) (floor refresh 2) 0))
                repeats 0 waste 0)
          (when (eq way :block) (setq waste (max 0 (- (+ after (floor refresh 2)) (if (eq mix :after-present) movable 0)))))))
       (make-hsched :anchor anchor :mix mix :way way :repeats repeats :latency latency :waste waste
@@ -144,13 +181,17 @@
              (cond ((< x y) (return t)) ((> x y) (return nil))))
         finally (return nil)))
 
-(defun hostisa-solve (name)
-  "every choice of host frame NAME, priced, the best first"
-  (let* ((frame (hostisa-frame name)) (out nil))
-    (dolist (anchor '(:vblank :completion :pace))
+(defun hostisa-solve (name &optional (crtc :fake))
+  "every choice of host frame NAME, priced with CRTC's latch (:fake or :real), the best first. A path with no
+   vblank source has the :pace anchor alone; one with no completion event, no :completion anchor"
+  (let* ((frame (hostisa-frame name)) (isa (getf frame :isa)) (out nil)
+         (anchors (append (when (hostisa-scanout isa :source frame) '(:vblank))
+                          (when (hostisa-scanout isa :complete frame) '(:completion))
+                          '(:pace))))
+    (dolist (anchor anchors)
       (dolist (mix (if (some (lambda (s) (getf (cdr s) :movable)) (getf frame :steps)) '(:in-frame :after-present) '(:in-frame)))
         (dolist (way '(:block :helper :fiber :poll :mux))
-          (push (hostisa-price frame anchor mix way) out))))
+          (push (hostisa-price frame anchor mix way crtc) out))))
     (sort out #'hostisa-better-p)))
 
 (defun hostisa-us (ns)
@@ -186,12 +227,49 @@
       (line "struct hostisa_step { unsigned char op, way; };")
       (line (format nil "#define HOSTISA_ANCHORED ~D" (if (eq (hs-anchor c) :vblank) 1 0)))
       (line (format nil "#define HOSTISA_LEAD_NS ~Dull" (hs-lead c)))
-      (line (format nil "#define HOSTISA_LATCH_NS ~Dull" (hostsource-prop isa 'vblank :latch)))
-      (line (format nil "#define HOSTISA_MARGIN_NS ~Dull" (- (hs-lead c) (hs-crit c) (hostsource-prop isa 'vblank :latch))))
+      (line (format nil "#define HOSTISA_LATCH_NS ~Dull" (hostisa-latch isa :fake)))
+      (line (format nil "#define HOSTISA_MARGIN_NS ~Dull" (- (hs-lead c) (hs-crit c) (hostisa-latch isa :fake))))
       (line (format nil "#define HOSTISA_NSTEPS ~D" (length order)))
       (line "static const struct hostisa_step hostisa_frame[] = {")
       (dolist (o order)
         (line (format nil "	{ HS_~A, HW_~A }," (string-upcase (symbol-name o)) (string-upcase (symbol-name (hs-way c))))))
+      (line "};"))))
+
+(defun hostisa-kit-row (frame c crtc)
+  "one row of the kit's table: FRAME's best choice C under CRTC"
+  (let* ((isa (getf frame :isa)) (latch (hostisa-latch isa crtc frame))
+         (guest (or (getf (cdr (assoc 'guest (getf frame :steps))) :work) 0)))
+    (format nil "	{ HA_~A, HW_~A, ~D, ~Dull, ~Dull, ~Dull, ~Dull }, /* ~A: latency ~A us, waste ~A us, cpu ~A us */"
+            (string-upcase (symbol-name (hs-anchor c))) (string-upcase (symbol-name (hs-way c)))
+            (if (eq (hs-mix c) :after-present) 1 0)
+            guest (- (hs-lead c) guest) latch (- (hs-lead c) (hs-crit c) latch)
+            (string-downcase (symbol-name crtc)) (hostisa-us (hs-latency c)) (hostisa-us (hs-waste c)) (hostisa-us (hs-cpu c)))))
+
+(defun hostisa-emit-kit (name)
+  "the kit's table of host frame NAME (cmake/hostisa.cmake): its best choice with a fake CRTC's latch (row 0)
+   and with a real one's (row 1), which the run time picks between by the display it finds (docs/hostisa.md,
+   \"What stays at run time\"). A row: the anchor, each wait's way, whether the movable work follows the present,
+   the build's estimate of the guest's frame (the run time's fed-back measure replaces it), the rest of the lead
+   (the lead less the guest's frame), the latch, the margin"
+  (let* ((frame (hostisa-frame name)) (isa (getf frame :isa))
+         (src (hostisa-scanout isa :source frame))
+         (fake (first (hostisa-solve name :fake))) (real (first (hostisa-solve name :real))))
+    (flet ((line (s) (host-write-string s) (host-newline)))
+      (line (format nil "/* hostisa: the kit's frame on ~A, made by src/isel/hostisa.lisp (cmake/hostisa.cmake): do not edit */"
+                    (string-downcase (symbol-name isa))))
+      (line "#define HOSTISA_KIT 1")
+      (line (format nil "#define HOSTISA_PRESENT \"~A\"" (string-downcase (symbol-name isa))))
+      (line (format nil "#define HOSTISA_VBLANK ~D" (if src 1 0)))
+      (line (format nil "#define HOSTISA_REFRESH_NS ~Dull" (getf frame :refresh)))
+      ;; the real CRTC's latch: measured, or a declared default the run has not checked (:latch-real-verified)
+      (line (format nil "#define HOSTISA_REAL_LATCH_VERIFIED ~D"
+                    (if (and src (hostsource-prop isa src :latch-real-verified)) 1 0)))
+      (line "enum { HA_VBLANK, HA_COMPLETION, HA_PACE };")
+      (line "enum { HW_BLOCK, HW_HELPER, HW_FIBER, HW_POLL, HW_MUX };")
+      (line "struct hostisa_row { unsigned char anchor, way, mix_after; unsigned long long guest_ns, rest_ns, latch_ns, margin_ns; };")
+      (line "static const struct hostisa_row hostisa_rows[2] = {")
+      (line (hostisa-kit-row frame fake :fake))
+      (line (hostisa-kit-row frame real :real))
       (line "};"))))
 
 ;;; ---- fibers: a switch priced from the two sides' footprints

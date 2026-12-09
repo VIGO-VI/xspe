@@ -64,7 +64,7 @@ if(DEFINED VKINC AND NOT VKINC STREQUAL "" AND DEFINED VKLIB AND NOT VKLIB STREQ
         set(live_bin ${OUT}/live/live.exe)
     else()
         set(plat_inc -I${RT}/unix)
-        set(plat_src ${RT}/unix/unix.c ${RT}/unix/media.c)
+        set(plat_src ${RT}/unix/unix.c ${RT}/unix/media.c ${RT}/unix/oss.c)
         set(plat_libs ${VKLIB} -lm -pthread)
         set(live_bin ${OUT}/live/live)
     endif()

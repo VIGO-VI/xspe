@@ -148,7 +148,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # main calls the image's kit_main, as a kit's C would be
     if(TARGET cbcaot)
         add_library(xcc_aot_resolute STATIC ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/unix.c
-            ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c)
+            ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/oss.c)
         target_compile_definitions(xcc_aot_resolute PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
             "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
         target_include_directories(xcc_aot_resolute PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common

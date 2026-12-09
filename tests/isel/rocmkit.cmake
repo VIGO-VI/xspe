@@ -25,7 +25,7 @@ if(NOT rc EQUAL 0)
 endif()
 execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werror -Wno-unused-variable
         -Wno-unused-label -Wno-unused-parameter -Wno-unused-function -Wno-unused-but-set-variable ${cc_prefix}
-        -I${RT}/common -I${RT}/unix -I${RT}/hsa -I${ROCM}/include ${OUT}/kit.c ${RT}/unix/unix.c ${RT}/unix/media.c
+        -I${RT}/common -I${RT}/unix -I${RT}/hsa -I${ROCM}/include ${OUT}/kit.c ${RT}/unix/unix.c ${RT}/unix/media.c ${RT}/unix/oss.c
         ${RT}/hsa/hsa.c -lm -pthread -ldl -o ${OUT}/kit
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

@@ -10,7 +10,7 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")
 endif()
 execute_process(COMMAND ${CC} -std=c99 -O2 -w ${cc_prefix} -I${RT}/common -I${RT}/unix ${OUT}/elffull.c
-        ${RT}/unix/unix.c ${RT}/unix/media.c -lm -pthread -o ${OUT}/elffull
+        ${RT}/unix/unix.c ${RT}/unix/media.c ${RT}/unix/oss.c -lm -pthread -o ${OUT}/elffull
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "compiling the generated C failed (${rc}): ${err}${out}")

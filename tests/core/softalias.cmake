@@ -23,7 +23,7 @@ include(${TESTS}/prefix.cmake)
 file(MAKE_DIRECTORY ${OUT}/softio-tmp)
 execute_process(COMMAND ${soft_cc} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werror
         ${cc_prefix} -I${RT}/common -I${RT}/unix
-        ${TESTS}/core/softio.c ${RT}/unix/unix.c ${RT}/unix/media.c -lm -pthread
+        ${TESTS}/core/softio.c ${RT}/unix/unix.c ${RT}/unix/media.c ${RT}/unix/oss.c -lm -pthread
         -o ${OUT}/softio
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

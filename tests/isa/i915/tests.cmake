@@ -54,7 +54,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_smoke.c
     COMMENT "the i915 smoke run's C")
 set(i915_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
 add_executable(i915_smoke EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_smoke.c ${i915_rt}/unix/unix.c
-    ${i915_rt}/unix/media.c)
+    ${i915_rt}/unix/media.c ${i915_rt}/unix/oss.c)
 target_include_directories(i915_smoke PRIVATE ${i915_rt}/common ${i915_rt}/unix)
 target_compile_definitions(i915_smoke PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
 target_compile_options(i915_smoke PRIVATE -w)
@@ -68,7 +68,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_filldev.c
     DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_present} ${i915_t}/filldev.lisp
     COMMENT "the i915 fill run's C")
 add_executable(i915_filldev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_filldev.c ${i915_rt}/unix/unix.c
-    ${i915_rt}/unix/media.c ${i915_rt}/screen/screen.c)
+    ${i915_rt}/unix/media.c ${i915_rt}/unix/oss.c ${i915_rt}/screen/screen.c)
 target_include_directories(i915_filldev PRIVATE ${i915_rt}/common ${i915_rt}/unix ${i915_rt}/screen ${i915_rt}/sdl3)
 target_compile_definitions(i915_filldev PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_SDL3_NO_VULKAN)
 target_compile_options(i915_filldev PRIVATE -w)
@@ -108,7 +108,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_csdev.c
     DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
     COMMENT "the i915 compute fill's C")
 add_executable(i915_csdev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_csdev.c ${i915_rt}/unix/unix.c
-    ${i915_rt}/unix/media.c)
+    ${i915_rt}/unix/media.c ${i915_rt}/unix/oss.c)
 target_include_directories(i915_csdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
 target_compile_definitions(i915_csdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
 target_compile_options(i915_csdev PRIVATE -w)

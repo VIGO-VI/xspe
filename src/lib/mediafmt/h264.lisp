@@ -35,15 +35,45 @@
   (:while (/= (mod (:bit-pos) 8) 0)
     (rbsp-alignment-zero-bit (u 1) :equal 0 :local t)))
 
-;; ScalingList4x4 and 8x8: delta-coded, read to the end or to a zero (7.3.2.1.1.1); kept by the decoder
-(defmediasyntax h264-scaling-list (:spec "[H264] 7.3.2.1.1.1" :params (size))
+;; ScalingList4x4 and 8x8: delta-coded, read to the end or to a zero (7.3.2.1.1.1). Read in its parameter set
+;; (:inline): the list's values kept as sl-scaling-list[i][j] in zig-zag order (7.4.2.1.1.1: the scan is
+;; 8.5.6's), sl-use-default[i] when the first delta gives 0 (useDefaultScalingMatrixFlag: Table 7-3's or 7-4's
+;; Default list). A list not present (its flag 0) follows Table 7-2's fall-back rules, the decoder's.
+(defmediasyntax h264-scaling-list (:spec "[H264] 7.3.2.1.1.1" :params (size) :inline sl)
   (:let last-scale 8)
   (:let next-scale 8)
+  (:let use-default 0 :keep t)
   (:repeat (j size :max 64)
     (:when (/= next-scale 0)
-      (delta-scale (se) :min -128 :max 127)
-      (:set next-scale (mod (+ last-scale delta-scale 256) 256)))
-    (:set last-scale (if (= next-scale 0) last-scale next-scale))))
+      (delta-scale (se) :min -128 :max 127 :local t)
+      (:set next-scale (mod (+ last-scale delta-scale 256) 256))
+      (:set use-default (and (= j 0) (= next-scale 0))))
+    (:let scaling-list (if (= next-scale 0) last-scale next-scale) :keep t)
+    (:set last-scale scaling-list)))
+
+;; Table 7-3 and 7-4: the Default scaling lists, in zig-zag order as the lists are coded (idx 0 to 15, 0 to 63)
+(defmediatable h264-default-4x4
+  :spec "[H264] Table 7-3" :dims (2 16)
+  :values (6 13 13 20 20 20 28 28 28 28 32 32 32 37 37 42      ; Default_4x4_Intra
+           10 14 14 20 20 20 24 24 24 24 27 27 27 30 30 34))  ; Default_4x4_Inter
+
+(defmediatable h264-default-8x8
+  :spec "[H264] Table 7-4" :dims (2 64)
+  :values (6 10 10 13 11 13 16 16 16 16 18 18 18 18 18 23 23 23 23 23 23 25 25 25 25 25 25 25 27 27 27 27
+           27 27 27 27 29 29 29 29 29 29 29 31 31 31 31 31 31 33 33 33 33 33 36 36 36 36 38 38 38 40 40 42 ; Intra
+           9 13 13 15 13 15 17 17 17 17 19 19 19 19 19 21 21 21 21 21 21 22 22 22 22 22 22 22 24 24 24 24
+           24 24 24 24 25 25 25 25 25 25 25 27 27 27 27 27 27 28 28 28 28 28 30 30 30 30 32 32 32 33 33 35)) ; Inter
+
+;; the zig-zag scans (8.5.6, Table 8-12 and 8-13, frame macroblocks): coded index idx -> raster position
+;; (4 * row + column, 8 * row + column)
+(defmediatable h264-zigzag-4x4
+  :spec "[H264] 8.5.6, Table 8-13" :dims (16)
+  :values (0 1 4 8 5 2 3 6 9 12 13 10 7 11 14 15))
+
+(defmediatable h264-zigzag-8x8
+  :spec "[H264] 8.5.7, Table 8-14" :dims (64)
+  :values (0 1 8 16 9 2 3 10 17 24 32 25 18 11 4 5 12 19 26 33 40 48 41 34 27 20 13 6 7 14 21 28
+           35 42 49 56 57 50 43 36 29 22 15 23 30 37 44 51 58 59 52 45 38 31 39 46 53 60 61 54 47 55 62 63))
 
 (defmediasyntax h264-hrd (:spec "[H264] E.1.2")
   (cpb-cnt-minus1 (ue) :max 31)
@@ -198,7 +228,10 @@
   (deblocking-filter-control-present-flag (u 1))
   (constrained-intra-pred-flag (u 1))
   (redundant-pic-cnt-present-flag (u 1))
-  (:when (:more-rbsp-data)
+  ;; the range extension's elements present (7.3.2.2): second_chroma_qp_index_offset is chroma_qp_index_offset
+  ;; when they are not (7.4.2.2)
+  (:let extension-present (:more-rbsp-data) :keep t)
+  (:when extension-present
     (transform-8x8-mode-flag (u 1))
     (pic-scaling-matrix-present-flag (u 1))
     (:when pic-scaling-matrix-present-flag
@@ -213,46 +246,63 @@
 ;; engine's slice state is made of (docs/media.md, "Raw video engines": MFX_AVC_SLICE_STATE, MFD_AVC_BSD_OBJECT's
 ;; first macroblock bit). The SPS's and PPS's fields it reads are its parameters. Slice groups whose map changes
 ;; (types 3 to 5: slice_group_change_cycle) and MVC's list modification (NAL types 20, 21) are refused.
-(defmediasyntax h264-ref-pic-list-modification (:spec "[H264] 7.3.3.1" :params (slice-type))
+;; Read in the slice header (:inline): rplm-modification-of-pic-nums-idc[l][k] and its operand, rplm-count[l] the
+;; operations of list L (its end, idc 3, not counted)
+(defmediasyntax h264-ref-pic-list-modification (:spec "[H264] 7.3.3.1" :params (slice-type) :inline rplm)
   (:repeat (l (if (= (mod slice-type 5) 1) 2 (if (or (= (mod slice-type 5) 2) (= (mod slice-type 5) 4)) 0 1)) :max 2)
-    (ref-pic-list-modification-flag (u 1) :local t)
+    (ref-pic-list-modification-flag (u 1))
     (:let idc (if ref-pic-list-modification-flag 0 3))
-    (:while (/= idc 3)
-      (modification-of-pic-nums-idc (ue) :max 5 :local t)
+    (:while (/= idc 3) :index k :max 33 :count count
+      (modification-of-pic-nums-idc (ue) :max 5)
       (:set idc modification-of-pic-nums-idc)
-      (:when (or (= idc 0) (= idc 1)) (abs-diff-pic-num-minus1 (ue) :local t))
-      (:when (= idc 2) (long-term-pic-num (ue) :local t)))))
+      (:when (or (= idc 0) (= idc 1)) (abs-diff-pic-num-minus1 (ue)))
+      (:when (= idc 2) (long-term-pic-num (ue))))))
 
-(defmediasyntax h264-pred-weight-table (:spec "[H264] 7.3.3.2" :params (slice-type chroma-array-type l0 l1))
+;; Read in the slice header (:inline): pwt-luma-weight[l][i], pwt-luma-offset[l][i], pwt-chroma-weight[l][i][j],
+;; pwt-chroma-offset[l][i][j], each with the value 7.4.3.2 infers when its flag is 0 (a weight of
+;; 2^denom, an offset of 0)
+(defmediasyntax h264-pred-weight-table (:spec "[H264] 7.3.3.2, 7.4.3.2" :params (slice-type chroma-array-type l0 l1)
+                                       :inline pwt)
   (luma-log2-weight-denom (ue) :max 7)
   (:when (/= chroma-array-type 0) (chroma-log2-weight-denom (ue) :max 7))
   (:repeat (l (if (= (mod slice-type 5) 1) 2 1) :max 2)
     (:repeat (i (+ (if (= l 0) l0 l1) 1) :max 32)
-      (luma-weight-flag (u 1) :local t)
+      (luma-weight-flag (u 1))
+      (:let luma-weight (ash 1 luma-log2-weight-denom) :keep t)
+      (:let luma-offset 0 :keep t)
       (:when luma-weight-flag
-        (luma-weight (se) :local t)
-        (luma-offset (se) :local t))
+        (luma-weight-value (se) :min -128 :max 127 :local t)
+        (:set luma-weight luma-weight-value)
+        (luma-offset-value (se) :min -128 :max 127 :local t)
+        (:set luma-offset luma-offset-value))
+      (:repeat (j 2 :max 2)
+        (:let chroma-weight (ash 1 chroma-log2-weight-denom) :keep t)
+        (:let chroma-offset 0 :keep t))
       (:when (/= chroma-array-type 0)
-        (chroma-weight-flag (u 1) :local t)
+        (chroma-weight-flag (u 1))
         (:when chroma-weight-flag
           (:repeat (j 2 :max 2)
-            (chroma-weight (se) :local t)
-            (chroma-offset (se) :local t)))))))
+            (chroma-weight-value (se) :min -128 :max 127 :local t)
+            (:set chroma-weight chroma-weight-value)
+            (chroma-offset-value (se) :min -128 :max 127 :local t)
+            (:set chroma-offset chroma-offset-value)))))))
 
-(defmediasyntax h264-dec-ref-pic-marking (:spec "[H264] 7.3.3.3" :params (idr))
+;; Read in the slice header (:inline): drpm-memory-management-control-operation[k] with its operands,
+;; drpm-count the operations (the end, 0, not counted)
+(defmediasyntax h264-dec-ref-pic-marking (:spec "[H264] 7.3.3.3" :params (idr) :inline drpm)
   (:when idr
-    (no-output-of-prior-pics-flag (u 1) :local t)
-    (long-term-reference-flag (u 1) :local t))
+    (no-output-of-prior-pics-flag (u 1))
+    (long-term-reference-flag (u 1)))
   (:when (not idr)
-    (adaptive-ref-pic-marking-mode-flag (u 1) :local t)
+    (adaptive-ref-pic-marking-mode-flag (u 1))
     (:let op (if adaptive-ref-pic-marking-mode-flag 1 0))
-    (:while (/= op 0)
-      (memory-management-control-operation (ue) :max 6 :local t)
+    (:while (/= op 0) :index k :max 66 :count count
+      (memory-management-control-operation (ue) :max 6)
       (:set op memory-management-control-operation)
-      (:when (or (= op 1) (= op 3)) (difference-of-pic-nums-minus1 (ue) :local t))
-      (:when (= op 2) (long-term-pic-num (ue) :local t))
-      (:when (or (= op 3) (= op 6)) (long-term-frame-idx (ue) :local t))
-      (:when (= op 4) (max-long-term-frame-idx-plus1 (ue) :local t)))))
+      (:when (or (= op 1) (= op 3)) (difference-of-pic-nums-minus1 (ue)))
+      (:when (= op 2) (long-term-pic-num (ue)))
+      (:when (or (= op 3) (= op 6)) (long-term-frame-idx (ue)))
+      (:when (= op 4) (max-long-term-frame-idx-plus1 (ue))))))
 
 (defmediasyntax h264-slice-header
     (:spec "[H264] 7.3.3, 7.4.3" :root t :layer :rbsp

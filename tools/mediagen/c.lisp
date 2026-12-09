@@ -18,7 +18,58 @@
 
 (defun mg-prop (item key) (getf (cddr item) key))
 
-;;; ---- what a syntax keeps: ((name kind ctype repvar max) ...), kind :scalar or :array
+;;; ---- inlined sub-syntaxes: a syntax with :inline PREFIX is read in its caller's body, its fields kept in
+;;; the caller's result, each name it defines (its parameters, fields, variables, loop indices) given PREFIX
+
+(defun mg-while-props (it)
+  "a :while's keywords after its condition (:index VAR :max M :count NAME), and its items"
+  (let ((rest (cddr it)) (props nil))
+    (loop while (and rest (keywordp (car rest)))
+          do (push (pop rest) props) (push (pop rest) props))
+    (values (nreverse props) rest)))
+
+(defun mg-defined (items)
+  "every name ITEMS define: fields, :let variables, :repeat and :while indices, :while counts"
+  (let ((out nil))
+    (dolist (it items out)
+      (cond ((mg-field-p it) (pushnew (car it) out))
+            ((member (car it) '(:let :set)) (pushnew (cadr it) out))
+            ((eq (car it) :when) (setq out (union out (mg-defined (cddr it)))))
+            ((eq (car it) :repeat) (pushnew (car (cadr it)) out) (setq out (union out (mg-defined (cddr it)))))
+            ((eq (car it) :while)
+             (multiple-value-bind (props body) (mg-while-props it)
+               (when (getf props :index) (pushnew (getf props :index) out))
+               (when (getf props :count) (pushnew (getf props :count) out))
+               (setq out (union out (mg-defined body)))))))))
+
+(defun mg-rename (tree map)
+  (cond ((and (symbolp tree) (not (keywordp tree))) (let ((m (assoc tree map))) (if m (cdr m) tree)))
+        ((consp tree) (cons (mg-rename (car tree) map) (mg-rename (cdr tree) map)))
+        (t tree)))
+
+(defun mg-expand (items)
+  "ITEMS with every :sub of an :inline syntax read in place (its parameters bound by :let), recursively"
+  (let ((out nil))
+    (dolist (it items (nreverse out))
+      (cond ((and (consp it) (eq (car it) :sub) (getf (second (media-syntax (cadr it))) :inline))
+             (let* ((s (media-syntax (cadr it))) (prefix (getf (second s) :inline))
+                    (params (getf (second s) :params))
+                    (map (mapcar (lambda (n) (cons n (intern (format nil "~A-~A" prefix (symbol-name n)) :lib)))
+                                 (union params (mg-defined (cddr s))))))
+               (loop for p in params for a in (cddr it)
+                     do (push (list :let (cdr (assoc p map)) a) out))
+               (dolist (x (mg-expand (mg-rename (cddr s) map))) (push x out))))
+            ((and (consp it) (eq (car it) :when))
+             (push (list* :when (cadr it) (mg-expand (cddr it))) out))
+            ((and (consp it) (eq (car it) :repeat))
+             (push (list* :repeat (cadr it) (mg-expand (cddr it))) out))
+            ((and (consp it) (eq (car it) :while))
+             (multiple-value-bind (props body) (mg-while-props it)
+               (push (append (list :while (cadr it)) props (mg-expand body)) out)))
+            (t (push it out))))))
+
+;;; ---- what a syntax keeps: ((name kind ctype dims nil default) ...), kind :scalar or :array, DIMS the loops
+;;; it is inside ((index max) ...), outermost first
 
 (defvar *mg-kept* nil)
 (defvar *mg-locals* nil "((name . default) ...)")
@@ -29,23 +80,35 @@
 
 (defun mg-ctype (type) (if (eq (car type) 'se) "int32_t" "uint32_t"))
 
-(defun mg-collect (items depth repvar rmax root)
+(defun mg-keep (name ctype dims default)
+  (let ((k (assoc name *mg-kept*)))
+    (cond ((null k)
+           (dolist (d dims)
+             (unless (second d) (error "mediagen: ~A is kept inside the loop of ~A, which has no :max" name (first d))))
+           (setq *mg-kept* (append *mg-kept* (list (list name (if dims :array :scalar) ctype dims nil default)))))
+          ((not (equal (fourth k) dims))
+           (error "mediagen: ~A is kept in two places of different loops" name)))))
+
+(defun mg-collect (items dims root)
   (dolist (it items)
     (cond ((mg-field-p it)
            (let ((name (car it)))
-             (cond ((or (not root) (mg-prop it :local) (> depth 1)) (mg-note-local name (or (mg-prop it :default) 0)))
-                   ((assoc name *mg-kept*))
-                   ((= depth 0) (setq *mg-kept* (append *mg-kept* (list (list name :scalar (mg-ctype (cadr it)) nil nil (mg-prop it :default))))))
-                   (t (setq *mg-kept* (append *mg-kept* (list (list name :array (mg-ctype (cadr it)) repvar rmax nil))))))))
-          ((member (car it) '(:when :while)) (mg-collect (cddr it) depth repvar rmax root))
+             (if (or (not root) (mg-prop it :local))
+                 (mg-note-local name (or (mg-prop it :default) 0))
+                 (mg-keep name (mg-ctype (cadr it)) dims (and (null dims) (mg-prop it :default))))))
+          ((eq (car it) :when) (mg-collect (cddr it) dims root))
+          ((eq (car it) :while)
+           (multiple-value-bind (props body) (mg-while-props it)
+             (let ((index (getf props :index)))
+               (when (getf props :count)
+                 (if root (mg-keep (getf props :count) "int64_t" dims nil) (mg-note-local (getf props :count) 0)))
+               (mg-collect body (if index (append dims (list (list index (getf props :max)))) dims) root))))
           ((eq (car it) :repeat)
            (let ((spec (cadr it)))
-             (mg-collect (cddr it) (+ depth 1) (if (= depth 0) (car spec) repvar)
-                         (if (= depth 0) (getf (cddr spec) :max) rmax) root)))
+             (mg-collect (cddr it) (append dims (list (list (car spec) (getf (cddr spec) :max)))) root)))
           ((eq (car it) :let)
            (if (and root (getf (cdddr it) :keep))
-               (unless (assoc (cadr it) *mg-kept*)
-                 (setq *mg-kept* (append *mg-kept* (list (list (cadr it) :scalar "int64_t" nil nil nil)))))
+               (mg-keep (cadr it) "int64_t" dims nil)
                (mg-note-local (cadr it) 0))))))
 
 ;;; ---- expressions
@@ -53,11 +116,20 @@
 (defvar *mg-params* nil)
 (defvar *mg-repvars* nil)
 
+(defun mg-index (k)
+  "the C subscripts of kept array K at the loops around the reference"
+  (format nil "~{[i_~a]~}"
+          (mapcar (lambda (d)
+                    (unless (member (first d) *mg-repvars*)
+                      (error "mediagen: ~A is read outside the loop of ~A" (first k) (first d)))
+                    (mg-c (first d)))
+                  (fourth k))))
+
 (defun mg-ref (sym)
   (let ((k (assoc sym *mg-kept*)))
     (cond ((member sym *mg-params*) (format nil "p_~a" (mg-c sym)))
           ((member sym *mg-repvars*) (format nil "(int64_t)i_~a" (mg-c sym)))
-          ((and k (eq (second k) :array)) (format nil "(int64_t)o->~a[i_~a]" (mg-c sym) (mg-c (fourth k))))
+          ((and k (eq (second k) :array)) (format nil "(int64_t)o->~a~a" (mg-c sym) (mg-index k)))
           (k (format nil "(int64_t)o->~a" (mg-c sym)))
           ((assoc sym *mg-locals*) (format nil "v_~a" (mg-c sym)))
           (t (error "mediagen: ~A is read before it is defined" sym)))))
@@ -131,7 +203,7 @@
 
 (defun mg-store (name)
   (let ((k (assoc name *mg-kept*)))
-    (cond ((and k (eq (second k) :array)) (format nil "o->~a[i_~a]" (mg-c name) (mg-c (fourth k))))
+    (cond ((and k (eq (second k) :array)) (format nil "o->~a~a" (mg-c name) (mg-index k)))
           (k (format nil "o->~a" (mg-c name)))
           (t (format nil "v_~a" (mg-c name))))))
 
@@ -160,9 +232,26 @@
            (mg-items (cddr it) (+ indent 1))
            (mg-line indent "}"))
           ((eq (car it) :while)
-           (mg-line indent "while (!b->err && ~a) {" (mg-expr (cadr it)))
-           (mg-items (cddr it) (+ indent 1))
-           (mg-line indent "}"))
+           (multiple-value-bind (props body) (mg-while-props it)
+             (let ((index (getf props :index)))
+               (if (null index)
+                   (progn (mg-line indent "while (!b->err && ~a) {" (mg-expr (cadr it)))
+                          (mg-items body (+ indent 1))
+                          (mg-line indent "}"))
+                   (let ((v (mg-c index)))
+                     ;; an indexed loop: its items kept by the iteration, at most :max of them, the count kept
+                     (mg-line indent "{")
+                     (mg-line (+ indent 1) "int64_t i_~a = 0;" v)
+                     (mg-line (+ indent 1) "while (!b->err && ~a) {" (mg-expr (cadr it)))
+                     (mg-line (+ indent 2) "if (i_~a >= ~d)" v (getf props :max))
+                     (mg-line (+ indent 3) "return mfmt_refuse(b, \"~a: count\");" v)
+                     (let ((*mg-repvars* (cons index *mg-repvars*)))
+                       (mg-items body (+ indent 2)))
+                     (mg-line (+ indent 2) "i_~a++;" v)
+                     (mg-line (+ indent 1) "}")
+                     (when (getf props :count)
+                       (mg-line (+ indent 1) "~a = i_~a;" (mg-store (getf props :count)) v))
+                     (mg-line indent "}"))))))
           ((eq (car it) :repeat)
            (let* ((spec (cadr it)) (v (mg-c (car spec))) (max (getf (cddr spec) :max)))
              (mg-line indent "{")
@@ -188,16 +277,16 @@
           (t (error "mediagen: no item ~A" it)))))
 
 (defun mg-syntax (s)
-  (let* ((name (first s)) (props (second s)) (items (cddr s)) (root (getf props :root))
+  (let* ((name (first s)) (props (second s)) (items (mg-expand (cddr s))) (root (getf props :root))
          (*mg-kept* nil) (*mg-locals* nil) (*mg-params* (getf props :params)) (*mg-repvars* nil)
          (c (mg-c name)))
-    (mg-collect items 0 nil nil root)
+    (mg-collect items nil root)
     (format t "~%/* ~a: ~a */~%" c (getf props :spec))
     (when root
       (format t "struct mfmt_~a {~%" c)
       (dolist (k *mg-kept*)
         (if (eq (second k) :array)
-            (format t "	~a ~a[~d];~%" (third k) (mg-c (first k)) (fifth k))
+            (format t "	~a ~a~{[~d]~};~%" (third k) (mg-c (first k)) (mapcar #'second (fourth k)))
             (format t "	~a ~a;~%" (third k) (mg-c (first k)))))
       (format t "};~%"))
     (format t "static MFMT_FN int mfmt_~a(struct mfmt_bits *b~a~a)~%{~%" c
@@ -221,7 +310,7 @@
 
 (defun mg-table (tab)
   (let ((name (car tab)) (vals (getf (cdr tab) :values)))
-    (format t "~%/* ~a */~%static const int64_t mfmt_tab_~a[~d] = {" (getf (cdr tab) :spec) (mg-c name) (length vals))
+    (format t "~%/* ~a */~%static MFMT_FN const int64_t mfmt_tab_~a[~d] = {" (getf (cdr tab) :spec) (mg-c name) (length vals))
     (let ((i 0))
       (dolist (v vals)
         (when (= (mod i 16) 0) (format t "~%	"))

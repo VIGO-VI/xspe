@@ -470,8 +470,16 @@ second): OSS and ALSA 4.94 to 5.09 s, PipeWire 4.97 s; PulseAudio 5.05 s on
 a fresh server, 6.9 s after its null sink went idle (it sleeps at a 2 s
 latency and takes nothing for up to 2 s before it lowers it for the new
 stream: why a server has ten seconds before it is called stopped); SDL 3
-0.54 s, unpaced, periods dropped. ALSA's hw path (the device's buffer
-mapped over the ring) is Linux's: compiled here, never run.
+0.54 s, unpaced, periods dropped. ALSA's hw path (the mixer storing into the
+device's DMA buffer) is Linux's: compiled here, never run. After the
+change to one store mechanism (the hosts that keep the ring), on
+2026-12-09: `nes_pcm_bits` passed again in a paced NES kit
+(`XSPE_AUDIO_PACE=device`) of each of `oss`, `alsa` (`oss:/dev/dsp2`),
+`pulse` and `pipewire` (95232 bytes each, the reference's); the
+`audio_*_play_*` latencies above were measured again; the 5 s pace of the
+kit was not measured again. ASIO: `audio_asio_build` and `lower_audstore`
+passed; its wine tests (`audio_asio_play_*`, `audio_asio_kit`) were not
+run (no wine prefix configured).
 
 ### ASIO
 

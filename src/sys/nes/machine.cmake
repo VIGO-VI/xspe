@@ -8,4 +8,6 @@ set(XSPE_MACHINE_MODES hle mle lle)
 set(XSPE_M6502_BUS ON)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)
 set(XSPE_MACHINE_CPU rp2a03)
+# its pictures through the presenter alone (src/lib/picture.lisp): Vulkan, or the software rasterizer's screen
+set(XSPE_MACHINE_GPUS vk sw)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

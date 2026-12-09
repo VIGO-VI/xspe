@@ -37,6 +37,10 @@ Nothing here is typed from a manual. `tools/maligen` (C99, built only with `-DXS
   "reserved" and given parse_modifiers' default; conditions are kept as data. maligen refuses an unknown
   element or attribute, a field or derived outside its word, an exact bit outside the mask, a `<copy>` of
   no modifier, an encoding whose first element is no condition, a name twice.
+- `gen/formats.lisp`: `lib/pan_format.c`'s two format tables per architecture and the defines they read,
+  and u_format.yaml's entries of the formats they name ([MESAPAN]; "Pixel formats" below). maligen
+  refuses a preprocessor line other than `#if`/`#elif` on PAN_ARCH, `#else`, `#endif`, an entry of another
+  macro, a Gallium format u_format.yaml lacks.
 
 `defxml.lisp` reads the genxml as `gen_pack.py` packs it: `mali-pack` and `mali-unpack` (compile time,
 named fields, enum names, the modifiers shr/minus/align/log2, padded, int, ulod/slod as their raw 8.8
@@ -76,6 +80,37 @@ and the register block's fields), `bi-pack-format-ct` (one 128-bit clause word a
 `*bi-clause-formats*`), `bi-pack-clause-ct` (the formats a tuple count takes, the embedded constant, the
 constant words after them) and `bi-unpack-clause-ct` (dump_clause's reading). The clause packer is
 compile-time only for now: the code a Mali host's back end would run is not written yet.
+
+## Pixel formats: defformats.lisp, formats.lisp
+
+maligen reads Mesa's `lib/pan_format.c` the way the C compiler sees it once per architecture (v5 to v14,
+`lib/meson.build`; v4 takes v5's): every `#if PAN_ARCH` is evaluated, and each entry of
+`pan_pipe_format` and `pan_blendable_formats` is written as its macro and arguments (`FMT`, `FMTC`,
+`FMT_YUV`, `BFMT`, `BFMT2`, `BFMT_SRGB`, `BFMT_FLOAT`) with the architectures it is on, with the
+defines those macros read (`MALI_BLEND_*`, `MALI_*_SWIZZLE`, `FLAGS_*`, `PAN_BIND_*`, `MALI_SRGB_*`,
+pan_format.h's `MALI_V6_*` and RGB_COMPONENT_ORDER aliases), and u_format.yaml's entry (little-endian)
+of every Gallium format the tables name: `gen/formats.lisp`. formats.lisp expands the macros over
+genxml's enums:
+
+- a pixel format is `order | Format<<12 | sRGB<<20`; the order is four `Channel` values at 3-bit steps
+  on v6 and before, an `RGB Component Order` from v7 (R001 and RG01 are RGB1, GBAR ARGB, GBA1 1RGB,
+  ABG1 1BGR). `FMTC` packs the texture-feature format before v9, the interchange one from v9 (the
+  plane descriptor names the compression). `FMT_YUV` (v7 on) is `YUV Swizzle | swap<<3 | Cr siting<<9 |
+  Format<<12`.
+- a blendable format is (internal, writeback, PU, AU): `Color Buffer Internal Format`, `Color Format`
+  (`Float Color Format` for BFMT_FLOAT), and the tile buffer's pixel formats `(Format<<12) | order`,
+  with bit 20 for sRGB; 0 0 on v5.
+
+Each Gallium format of the model's `pan_pipe_format` is a host texel format (`src/core/texfmt.lisp`)
+`MALI-<pipe>`, code `#x1C000` + its place in gen/formats.lisp, its words from u_format.yaml's channels
+(an array format one word per channel, else 32-bit words, fields most significant first), the
+compressed ones codecs named as vk/format.lisp names Vulkan's classes, usage from the bind flags.
+Left out, with why (`mali-formats-not-described`): 3D ASTC blocks (texfmt's blocks are 2D), HDR ASTC
+(the core's ASTC codecs are LDR), the four 16.16 fixed-point formats, and the subsampled and planar YUV
+layouts.
+
+`(mali-pixel-format "R8G8B8A8_UNORM")` and `(mali-format-code "R8G8B8A8_UNORM")` are constants;
+`mali-pixel-formats-ct` and `mali-blendable-formats-ct` give a whole table on any architecture.
 
 ## Command streams and job chains: cs.lisp
 
@@ -188,6 +223,11 @@ Only `ctest -R mali`.
   test-packing.cpp's sync bytes, upper bits and tuple bits; test-pack-formats.cpp's eight clauses packed and
   read back; clauses of 1 to 8 tuples with constants packed and read back; the encoder macro with
   run-time sources and `bi-mod`.
+- `mali_formats_{g615,g57,g52}`: pan_format.c's tables expanded here, for every architecture Mesa
+  compiles (v6, v7, v9 to v14), against Mesa's own compiled tables (`formats-mesa.lisp`, made by
+  `tools/maligen/oracle/formats-oracle.sh`): every pixel format, bind and blendable entry the same, none
+  missing on either side; the model's texel formats (242 to 244, 56 codecs) and the 58 left out by
+  reason.
 - `mali_refuse_isa_{g52,g57}`: the other shader ISA refused (Valhall's on the G52, Bifrost's on the G57).
 - REGEN only: `mali_regen` (gen/ against a fresh maligen run) and `mali_mesa_{g57,g615}` (Mesa's
   assembler cases: 245 of 246 agree on v9).

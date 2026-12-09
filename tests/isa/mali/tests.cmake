@@ -10,9 +10,12 @@ foreach(m g615 g57 g52)
     set(XSPE_MALI_${M} ${mali_src}/package.lisp ${mali_src}/model/${m}.lisp ${mali_src}/defxml.lisp
         ${mali_src}/gen/genxml.lisp ${mali_src}/defva.lisp ${mali_src}/gen/valhall.lisp ${mali_src}/valhall.lisp
         ${mali_src}/defbi.lisp ${mali_src}/gen/bifrost.lisp ${mali_src}/bifrost.lisp ${mali_src}/cs.lisp
-        ${mali_src}/kmd.lisp ${mali_src}/drm.lisp)
+        ${mali_src}/kmd.lisp ${mali_src}/drm.lisp ${mali_src}/defformats.lisp ${mali_src}/gen/formats.lisp
+        ${mali_src}/formats.lisp)
     xspe_eval_test(mali_tables_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/tables.lisp)
     xspe_eval_test(mali_cs_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/cs.lisp)
+    # pan_format.c's tables expanded here against Mesa's compiled ones (all architectures), the model's texel formats
+    xspe_eval_test(mali_formats_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/formats-mesa.lisp ${mali_t}/formats.lisp)
 endforeach()
 # the Valhall decoder and encoder (v9 on)
 foreach(m g615 g57)

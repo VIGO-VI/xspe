@@ -1,0 +1,30 @@
+v6: 291 pixel formats, 42 blendable, 333 entries as Mesa's
+v7: 301 pixel formats, 42 blendable, 343 entries as Mesa's
+v9: 302 pixel formats, 47 blendable, 349 entries as Mesa's
+v10: 302 pixel formats, 47 blendable, 349 entries as Mesa's
+v11: 303 pixel formats, 47 blendable, 350 entries as Mesa's
+v12: 303 pixel formats, 47 blendable, 350 entries as Mesa's
+v13: 303 pixel formats, 47 blendable, 350 entries as Mesa's
+v14: 298 pixel formats, 47 blendable, 345 entries as Mesa's
+model g57 v9: R8G8B8A8_UNORM BB000, B5G6R5_UNORM 40014
+243 texel formats (56 codecs), 58 left out
+  R8G8B8A8_SRGB 1C01B (:WORDS ((8 (R 8 SRGB)) (8 (G 8 SRGB)) (8 (B 8 SRGB)) (8 (A 8 UNORM))) (R G B A)) (:VERTEX :TEXTURE :COLOR :STORAGE :TEXEL-BUFFER)
+  B5G6R5_UNORM 1C01F (:WORDS ((16 (R 5 UNORM) (G 6 UNORM) (B 5 UNORM))) (R G B 1)) (:VERTEX :TEXTURE :COLOR :STORAGE :TEXEL-BUFFER)
+  Z24_UNORM_S8_UINT 1C113 (:WORDS ((32 (S 8 UINT) (D 24 UNORM))) (D S 0 1)) (:TEXTURE :DEPTH)
+  Z32_FLOAT_S8X24_UINT 1C116 (:WORDS ((32 (D 32 SFLOAT)) (32 (X 24 UNORM) (S 8 UINT))) (D S 0 1)) (:TEXTURE :DEPTH)
+  R11G11B10_FLOAT 1C0B2 (:WORDS ((32 (B 10 UFLOAT) (G 11 UFLOAT) (R 11 UFLOAT))) (R G B 1)) (:VERTEX :TEXTURE :COLOR :STORAGE :TEXEL-BUFFER)
+  A8_UNORM 1C01C (:WORDS ((8 (A 8 UNORM))) (0 0 0 A)) (:VERTEX :TEXTURE :COLOR)
+  L8A8_UNORM: none
+  R16G16B16A16_FLOAT 1C109 (:WORDS ((16 (R 16 SFLOAT)) (16 (G 16 SFLOAT)) (16 (B 16 SFLOAT)) (16 (A 16 SFLOAT))) (R G B A)) (:VERTEX :TEXTURE :COLOR :STORAGE :TEXEL-BUFFER)
+  DXT1_SRGB 1C039 (:CODEC "BC1_RGB" (4 4 8) (R G B 1)) (:TEXTURE)
+  ETC2_RG11_SNORM 1C034 (:CODEC "EAC_RG_SNORM" (4 4 16) (R G 0 1)) (:TEXTURE)
+  ASTC_6x5 1C04A (:CODEC "ASTC_6x5" (6 5 16) (R G B A)) (:TEXTURE)
+  left out 20: a 3D ASTC block: texfmt's blocks are 2D
+  left out 14: HDR ASTC: the core's ASTC codecs are LDR (vk/format.lisp)
+  left out 4: fixed point: texfmt has no fixed-point kind
+  left out 7: the layout subsampled (u_format.yaml): subsampled or in planes, no texel format
+  left out 9: the layout planar2 (u_format.yaml): subsampled or in planes, no texel format
+  left out 4: the layout planar3 (u_format.yaml): subsampled or in planes, no texel format
+code of MALI-R8G8B8A8-UNORM 1C01A, texfmt MALI-R8G8B8A8-UNORM
+ok
+[exit 0]

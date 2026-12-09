@@ -760,7 +760,21 @@ they belong to.
   `panfrost_kmod.c` (how PanVK picks the driver and the order of its steps:
   src/isa/mali/drm.lisp),
   `model/pan_model.c` (the G615's, G57's and G52's product ids, tile
-  buffer sizes and rates: src/isa/mali/model/). The tests run
+  buffer sizes and rates: src/isa/mali/model/). Into
+  src/isa/mali/gen/formats.lisp: `src/panfrost/lib/pan_format.c`
+  (`06bc2237fa6373f57d26a3ab529fca19e2aadb93d147fcd9539c0f5ae3d8fa76`;
+  pan_pipe_format and pan_blendable_formats, the macros FMT, FMTC, FMT_YUV,
+  BFMT*), `lib/pan_format.h`
+  (`1e19b77503bf49b0bf8fc1937d342f4c43a3e023c391a13bd30ad09415790478`;
+  MALI_PACK_FMT, PAN_V6_SWIZZLE, the RGB_COMPONENT_ORDER aliases, PAN_BIND_*)
+  and `src/util/format/u_format.yaml`
+  (`1d8589638f13c2cb02f07e023ec9b03009053c96a460e2762fb6db5d60a83bad`;
+  each Gallium format's layout, channels and swizzles); `lib/meson.build`
+  (`8a2cdaa472f35022e08623d693bccea273f6305367d21f019906c3c9abf407b5`)
+  compiles pan_format.c for v5 to v14 (pan_format.h: v4 takes v5's
+  tables). The test tables (tests/isa/mali/formats-mesa.lisp) are Mesa's own
+  pan_format.c compiled per architecture by
+  tools/maligen/oracle/formats-oracle.sh. The tests run
   `compiler/bifrost/valhall/test/assembler-cases.txt`
   (`b7b6943fcc96175e9fde553a5fc340b6abd383cb678e7fe8a76013f8ae02a9d3`), the
   words of Mesa's Valhall assembler and disassembler with their text

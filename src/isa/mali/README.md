@@ -48,6 +48,47 @@ opcode (v11's LOGIC_OP32: AND32, XOR32, MOVE_REG32 ...) an enum field's default 
 On a job-manager model the GPU follows a chain of job headers ("Job Header": Type, Index, two
 dependencies, Next). `mali-jm-header` packs one; `mali-jm-chain` follows Next through a memory image.
 
+## The kernel's driver: kmd.lisp and the mali resolute
+
+`kmd.lisp` describes kbase, Arm's Mali kernel driver (`/dev/mali0`, the driver of Android phones and most
+ARM boards), as [MALISX2] drives it: its ioctl structs (`defkmd-struct`, core's layer), its numbers
+(Linux's: kbase runs on Linux only), and the steps `kb-open`, `kb-handshake`, `kb-setup`, `kb-alloc`,
+`kb-queue`, `kb-put-word`, `kb-publish`, `kb-submit-jm`, `kb-wait`, `kb-close`. Each number and struct
+size is checked against the reference's own asserts (20 numbers, 26 sizes).
+
+The argument block is core's (`host-dev-arg-*`, the unix resolute). `tools/ctil/resolute/mali` adds what
+kbase takes beyond it: `host-mali-open` (non-blocking, and a char device or refused), `host-mali-ioctl`
+(its value kept), maps with a protection, 64-bit map access, a barrier (`dsb sy` on arm64) and the read of
+an event record with a timeout. It is POSIX: on this FreeBSD host the open answers ENOENT, and the lowered
+test `lower_mali_kmd` shows that refusal.
+
+### Why its loading differs from Adreno's (msm DRM, KGSL)
+
+On an Adreno, the kernel's driver is a node that gives buffers by handle and takes work by ioctl: msm's
+GEM_NEW and SUBMIT, KGSL's GPUMEM_ALLOC and the command submission ioctl. Each step is one ioctl with
+its struct; an mmap is only a way to see a buffer. kbase differs in these ways, so its steps are not
+Adreno's:
+
+- **A handshake before all else.** The first ioctl must be VERSION_CHECK and the second SET_FLAGS, which
+  makes the context; the kernel refuses anything else before them (EPERM or EINVAL). There are two
+  families with different numbers: the CSF one (ioctl 52, UK 1.x) and the job-manager one (ioctl 0,
+  UK 11.x). The steps try CSF and then JM, and the minor version chooses struct forms (GROUP_CREATE's
+  40 or 112 bytes, MEM_JIT_INIT with or without phys_pages, the atom's size).
+- **mmap makes things, not only shows them.** A SAME_VA allocation answers a cookie; the mmap at the
+  cookie makes the mapping, and the GPU address is the CPU address mmap gives. Fixed offsets are pages
+  with a role: the JM tracking page (handle 3, PROT_NONE), the CSF user register page (handle 47,
+  read-only), a queue's three user I/O pages (the offset CS_QUEUE_BIND answers).
+- **The JIT zone must exist first.** MEM_JIT_INIT makes the CUSTOM_VA zone that the tiler heap needs.
+- **Work is not an ioctl on CSF.** User space writes the ring, then INSERT in the input page, and rings
+  the doorbell page itself; CS_QUEUE_KICK is only for a queue the firmware does not run yet. Barriers
+  order these writes. On JM, JOB_SUBMIT takes atoms that point at job chains in GPU memory.
+- **Completion is read().** Events come from read() on the fd (64-byte CSF notifications, 24-byte JM
+  events), not from a fence ioctl.
+
+PanVK (Mesa's Vulkan driver for Mali) loads differently again: it uses the upstream DRM drivers, panthor
+(CSF) and panfrost (JM), on a render node, with GEM handles and VM_BIND like other DRM drivers. Those
+are not described yet; kbase is, because it is what Mali devices ship with.
+
 ## Not described, and why
 
 - Bifrost's shader ISA (v6, v7: the G52). Its words are clauses of tuples with shared constants, not one
@@ -76,6 +117,10 @@ Only `ctest -R mali`.
   macro as Mesa's words.
 - `mali_cs_{g615,g57,g52}`: every CS struct (16 random words each) decoded and read back, a short
   stream; on the job-manager models a three-job chain followed.
+- `mali_kmd_{g615,g57}`: kbase's numbers and sizes against [MALISX2]'s asserts; the steps on the reference
+  kernels: none, the model's frontend (a queue and a published word, or an atom and its event), the
+  other frontend (refused).
+- `lower_mali_kmd`: the steps lowered with the mali resolute on this host: the refusal of `/dev/mali0`.
 - `mali_refuse_bifrost`: the G52 refused.
 - REGEN only: `mali_regen` (gen/ against a fresh maligen run) and `mali_mesa_{g57,g615}` (Mesa's
   assembler cases: 245 of 246 agree on v9).

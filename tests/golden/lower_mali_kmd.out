@@ -1,0 +1,2 @@
+mali: /dev/mali0: No such file or directory (errno 2)
+mali open: 0

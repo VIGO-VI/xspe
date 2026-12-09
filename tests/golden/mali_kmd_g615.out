@@ -1,0 +1,33 @@
+20 ioctl numbers, 26 struct sizes against [MALISX2]'s asserts: 0 wrong
+kb_jm_atom: core_req at 52, renderpass_id at 56; kb_csf_notification's error at 16
+
+model g615, the reference kernel none:
+mali: /dev/mali0: No such file or directory (errno 2)
+
+model g615, the reference kernel csf:
+ioctl VERSION_CHECK
+UK minor 20
+ioctl SET_FLAGS
+ioctl GET_GPUPROPS
+ioctl GET_GPUPROPS
+ioctl CS_GET_GLB_IFACE
+ioctl CS_GET_GLB_IFACE
+mmap at 2F000, 4096 bytes, read
+ioctl MEM_EXEC_INIT
+ioctl MEM_JIT_INIT
+PRODUCT_ID B003
+ioctl CS_QUEUE_GROUP_CREATE
+ioctl MEM_ALLOC_EX
+mmap at 40000, 4096 bytes, read-write
+ioctl CS_QUEUE_REGISTER
+ioctl CS_QUEUE_BIND
+mmap at 30000, 12288 bytes, read-write
+ioctl CS_QUEUE_KICK
+read: an event of 64 bytes
+published 64 bytes; event 0
+
+model g615, the reference kernel jm:
+ioctl VERSION_CHECK
+ioctl JM_VERSION_CHECK
+mali: the kernel is a job-manager kbase; the model's GPU has the command-stream frontend
+[exit 0]

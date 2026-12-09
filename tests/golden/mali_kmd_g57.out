@@ -1,0 +1,27 @@
+20 ioctl numbers, 26 struct sizes against [MALISX2]'s asserts: 0 wrong
+kb_jm_atom: core_req at 52, renderpass_id at 56; kb_csf_notification's error at 16
+
+model g57, the reference kernel none:
+mali: /dev/mali0: No such file or directory (errno 2)
+
+model g57, the reference kernel jm:
+ioctl VERSION_CHECK
+ioctl JM_VERSION_CHECK
+UK minor 36
+ioctl SET_FLAGS
+mmap at 3000, 4096 bytes, none
+ioctl GET_GPUPROPS
+ioctl GET_GPUPROPS
+ioctl MEM_EXEC_INIT
+ioctl MEM_JIT_INIT
+PRODUCT_ID 9001
+ioctl MEM_ALLOC
+mmap at 40000, 4096 bytes, read-write
+ioctl JOB_SUBMIT
+read: an event of 24 bytes
+submitted; event 1
+
+model g57, the reference kernel csf:
+ioctl VERSION_CHECK
+mali: the kernel is a CSF kbase; the model's GPU has a job manager
+[exit 0]

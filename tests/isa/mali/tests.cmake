@@ -8,7 +8,8 @@ set(mali_src ${PROJECT_SOURCE_DIR}/src/isa/mali)
 foreach(m g615 g57 g52)
     string(TOUPPER ${m} M)
     set(XSPE_MALI_${M} ${mali_src}/package.lisp ${mali_src}/model/${m}.lisp ${mali_src}/defxml.lisp
-        ${mali_src}/gen/genxml.lisp ${mali_src}/defva.lisp ${mali_src}/gen/valhall.lisp ${mali_src}/valhall.lisp ${mali_src}/cs.lisp)
+        ${mali_src}/gen/genxml.lisp ${mali_src}/defva.lisp ${mali_src}/gen/valhall.lisp ${mali_src}/valhall.lisp ${mali_src}/cs.lisp
+        ${mali_src}/kmd.lisp)
     xspe_eval_test(mali_tables_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/tables.lisp)
     xspe_eval_test(mali_cs_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/cs.lisp)
 endforeach()
@@ -17,6 +18,15 @@ foreach(m g615 g57)
     string(TOUPPER ${m} M)
     xspe_eval_test(mali_valhall_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/valhall.lisp)
 endforeach()
+# kbase: the numbers and sizes against [MALISX2]'s asserts, the steps on the reference kernels
+foreach(m g615 g57)
+    string(TOUPPER ${m} M)
+    xspe_eval_test(mali_kmd_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/kmd.lisp)
+endforeach()
+# the steps lowered with the mali resolute and run on this host, which has no /dev/mali0: the refusal
+set(mali_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/mali)
+xspe_lower_run(lower_mali_kmd mali_kmd NO_ECL ${XSPE_CORE} ${XSPE_MALI_G615} ${mali_t}/lowerkmd.lisp
+    ${mali_rt}/mali.h ${mali_rt}/mali.c)
 # a Bifrost model has no Valhall decoder: refused, naming why
 xspe_eval_test(mali_refuse_bifrost ${XSPE_CORE} ${XSPE_MALI_G52} ${mali_t}/refuse-bifrost.lisp)
 if(XSPE_REGEN AND TARGET maligen)

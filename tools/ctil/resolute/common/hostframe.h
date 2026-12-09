@@ -13,6 +13,9 @@ void CTIL_N(frame_crtc)(int real);
 /* 1 when the build's table drives the run loop: a presenter then shows on the machine's thread, its waits in
    the run loop's deadline wait, unless frame_way says HW_HELPER (a display thread) */
 uint32_t CTIL_N(host_frame_on)(void);
+/* the run loop's wait between two frames (src/run/hosts.lisp's host-frame-wait): DUE_US the virtual clock's due
+   time; returns when the next frame starts */
+uint64_t CTIL_N(host_frame_wait)(uint64_t due_us);
 int CTIL_N(frame_driven)(void);
 int CTIL_N(frame_way)(void);
 #define CTIL_FRAME_WAY_HELPER 1   /* frame_way: a display thread waits (the table's HW_HELPER) */

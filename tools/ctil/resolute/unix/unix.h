@@ -13,6 +13,7 @@
 #include "ctilrt.h"
 /* the abstract HID state and the pads on it (hid.c is unix.c's) */
 #include "../hid/hid.h"
+#include "../common/hostframe.h"   /* host-frame-on, host-frame-wait: the frame's deadline wait (docs/hostisa.md) */
 
 /* console (src/core/console.lisp) */
 void CTIL_N(host_write_string)(const char *s);

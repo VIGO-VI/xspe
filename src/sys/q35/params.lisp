@@ -32,7 +32,8 @@
 
 ;; the CPU and the machine's time: *TICKS* counts +CPU-HZ+ ticks since power-on (an instruction run is one,
 ;; a halted CPU's wait is the ticks to the next event), *INSNS* the instructions run
-(declaim (type i386 *cpu*) (type u64 *ticks* *insns*))
-(defparameter *cpu* (make-i386))
+;; *CPU* is the one x86 system level's (ISA.I386::*CPU*, src/isa/i386/long.lisp, imported by package.lisp):
+;; a struct global is its own storage, so a second name for it would be a copy
+(declaim (type u64 *ticks* *insns*))
 (defparameter *ticks* 0)
 (defparameter *insns* 0)

@@ -3661,7 +3661,15 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   #PF (4.3-4.4, 4.7), the control and debug registers (2.5, 20.2), the MSRs
   (Vol. 4, *unverified* numbers IA32_TIME_STAMP_COUNTER 10h, IA32_APIC_BASE
   1Bh, IA32_SYSENTER_CS/ESP/EIP 174h-176h, IA32_PAT 277h), and SMM (34.3-34.5,
-  Table 34-1's IA-32 state save map, Table 34-4's entry state).
+  Table 34-1's IA-32 state save map, Table 34-4's entry state). IA-32e mode
+  (src/isa/i386/long.lisp, x86/sysforms.lisp, the 4-level part of
+  paging.lisp): IA32_EFER's SCE, LME, LMA, NXE (2.2.1), its activation
+  (10.8.5), 4-level paging and XD (5.5, 5.6.2), canonical addresses (Vol. 1,
+  3.3.7.1), the 64-bit IDT gates, IST and stack frame (7.14), the 16-byte LDT
+  and TSS descriptors (8.2.3), the MSRs (*unverified* numbers IA32_EFER
+  C0000080h, IA32_STAR-IA32_FMASK C0000081h-C0000084h, IA32_FS_BASE,
+  IA32_GS_BASE, IA32_KERNEL_GS_BASE C0000100h-C0000102h); SYSCALL, SYSRET,
+  SWAPGS, IRET are [SDM]'s pages. All section numbers *unverified*.
 - **[QEMU-SMM]** QEMU 11.1.2 (the FreeBSD package, `qemu-system-x86_64
   -machine q35`), its 32-bit SMM state save map as SeaBIOS rel-1.17.0 relies
   on it: the segment registers' hidden parts at 7F84h/7F90h/7F9Ch (ES, CS,
@@ -3682,6 +3690,17 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   map, ECAM at B0000000h, PAM and SMRAMC at MCH 90h-9Dh, the LPC's PMBASE
   (40h), ACPI_CNTL (44h), PIRQ routing (60h-6Bh), RCBA (F0h), the PM block at
   600h. *unverified* where `info` does not show a value.
+- **[QEMU-CPU]** QEMU 11.1.2 (the FreeBSD package), `qemu-system-x86_64 -machine
+  q35 -m 128` under TCG with its default CPU model, qemu64: CPUID read by a
+  boot sector at leaves 0, 1, 7, Dh, 80000000h-80000008h and 8000000Ah,
+  written to the debug console (2026-12-08). Leaf 0: EAX Dh,
+  "AuthenticAMD"; leaf 1: EAX 00060FB1h, EBX 800h, ECX 80002001h, EDX
+  078BFBFDh; 80000000h: EAX 8000000Ah; 80000001h: EAX 00060FB1h, ECX 5, EDX
+  2193FBFDh; 80000002h-80000004h "QEMU Virtual CPU version 2.5+"; 80000005h
+  01FF01FFh 01FF01FFh 40020140h 40020140h; 80000006h 0 42004200h 02008140h
+  00808140h; 80000008h EAX 3028h; leaves 7, Dh, 80000007h 0. The qemu64 model
+  of src/isa/i386/model/qemu64.lisp and sys.lisp's I386-CPUID (less the
+  features named there).
 - **[QEMU-FWCFG]** QEMU 11.1.2 `docs/specs/fw_cfg.rst`: the selector and data
   ports 510h/511h, the DMA address at 514h (big endian), the signature
   "QEMU", the ID bits, the file directory (big-endian count, 64-byte

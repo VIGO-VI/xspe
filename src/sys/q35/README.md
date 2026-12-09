@@ -2,8 +2,8 @@
 # src/sys/q35: Generic Q35 machine
 
 A PC as QEMU's `q35` machine type models it ([QEMU-Q35], QEMU 11.1.2): the Intel Q35 MCH and
-the ICH9 south bridge, one IA-32 CPU (`src/isa/i386` with its system level, the `i386-sys`
-switch), and a firmware image the user gives (SeaBIOS by default, OVMF later). It is a full
+the ICH9 south bridge, one x86-64 CPU (QEMU's default model `qemu64`: `src/isa/i386` with its
+system level, the `i386-sys` switch, and `src/isa/x86` for 64-bit mode, the `x86-sys` switch), and a firmware image the user gives (SeaBIOS by default, OVMF later). It is a full
 system: the only mode is `lle`. QEMU is a reference to run and compare with; no QEMU code is
 copied.
 
@@ -12,12 +12,15 @@ copied.
 Work in progress (branch `q35`). SeaBIOS rel-1.17.0 (QEMU 11.1.2's `bios-256k.bin`) runs POST:
 fw_cfg with DMA, PCI enumeration, PAM, SMM relocation and its 32-bit calls through SMM, the PM
 timer, the VGA BIOS (text mode, then VBE), the AHCI DVD and the PS/2 keyboard. It boots an ISO
-(`wattOS-R13.iso`: ISOLINUX sets VBE mode 112h). There are no ACPI tables yet (the shared ACPI
-library, branch `acpi`, will make `etc/acpi/tables` and `etc/table-loader`).
+(`wattOS-R13.iso`: ISOLINUX sets VBE mode 112h). The ACPI tables come from `acpi.lisp` (the shared
+library src/lib/acpi) through `etc/acpi/tables` and `etc/table-loader`. The wattOS kernel (Linux
+6.1, amd64) gets past its long-mode check, enters 64-bit mode and runs about 4.7 billion
+instructions, then stops on an early fault (the open item).
 
 | Part | Where | State |
 | --- | --- | --- |
-| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, gates, task switches (32-bit TSS), MSRs, CPUID, TSC, SMM | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | runs SeaBIOS and the Visopsys 0.92 kernel; long mode, VM86, 16-bit TSSes and call gates are refused by name |
+| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, gates, task switches (32-bit TSS), MSRs, CPUID, TSC, SMM | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | runs SeaBIOS and the Visopsys 0.92 kernel; VM86, 16-bit TSSes and call gates are refused by name |
+| IA-32e mode: EFER, 4-level paging, the 64-bit IDT and IST, SYSCALL/SYSRET, SWAPGS, FS/GS bases, compatibility mode, CR8, qemu64's CPUID ([QEMU-CPU]) | `src/isa/i386/long.lisp`, `src/isa/x86/sysforms.lisp`, `bus.lisp` | 64-bit mode runs on the x86 guest, the other modes on the i386 guest, the registers moved across at a change; no SYSCALL from compatibility mode, I/O bitmap, 1 GiB pages or LA57; SMM keeps the IA-32 save map, the 64-bit state aside |
 | RAM, the BIOS ROM, PAM shadowing, SMRAM, A20, the memory map | `mem.lisp` | done for SeaBIOS |
 | PCI host: CF8h/CFCh and ECAM at B0000000h; MCH 00:00.0, LPC 00:1F.0, SMBus 00:1F.3 | `board.lisp`, `chipset.lisp` | done for SeaBIOS |
 | Legacy devices: 8259 pair, 8254, RTC/CMOS, port 92h, CF9h reset, 16550 COM1, debugcon 402h, APM B2h/B3h, ACPI PM | `src/dev/*`, `legacy.lisp`, `apic.lisp` | done for SeaBIOS |

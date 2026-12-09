@@ -162,7 +162,7 @@
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
   (when (>= *fmt-verbose* 2) (say-cpu))
-  (say 1 "run: POST code " (hex sys.q35::*post* 2) ", exceptions " (udec *i386-exceptions*) ", resets "
+  (say 1 "run: POST code " (hex sys.q35::*post* 2) ", exceptions " (udec (+ *i386-exceptions* isa.i386::*lm-exceptions*)) ", resets "
        (udec sys.q35::*resets*) ", unassigned accesses " (udec sys.q35::*unassigned*)
        ", debugcon bytes " (udec sys.q35::*debugcon*) ", serial bytes " (udec (dev.uart:uart-chars sys.q35::*uart*)))
   (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", virtual "

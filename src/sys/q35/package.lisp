@@ -12,6 +12,8 @@
 (defpackage :sys.q35
   (:use :cl :core :lib :isa.i386 :dev :dev.pci :dev.i8259 :dev.i8254 :dev.rtc :dev.uart :dev.fwcfg :dev.ioapic
         :dev.lapic :dev.hpet :dev.acpipm :dev.isa :dev.opl :dev.sb16 :dev.gus)
+  ;; the CPU: the system level's one (long.lisp), shared by the i386 and x86 guests
+  (:import-from #:isa.i386 #:*cpu*)
   (:export
     ;; params.lisp
     #:+cpu-hz+ #:+ram-max-mib+ #:+bios-max+

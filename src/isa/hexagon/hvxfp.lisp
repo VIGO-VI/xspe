@@ -167,3 +167,74 @@
 (defcrw fp_mult_sf_bf_acc (a b c) `(float32_muladd (hex_bf16_to_f32 ,a) (hex_bf16_to_f32 ,b) ,c))
 (defcrw fp_min_bf (a b) `(f32_to_bf16 (float32_min (hex_bf16_to_f32 ,a) (hex_bf16_to_f32 ,b))))
 (defcrw fp_max_bf (a b) `(f32_to_bf16 (float32_max (hex_bf16_to_f32 ,a) (hex_bf16_to_f32 ,b))))
+
+;;; ---- FP8 (V79 and later) ---------------------------------------------------------------------
+;;;
+;;; The f8 element as QEMU defines it (hvx_ieee_fp.c, .h; the PRM was not read, *unverified*):
+;;; E4M3FNUZ, a sign, 4 exponent bits (bias 8), 3 fraction bits; no infinities, no negative zero, the
+;;; one NaN 0x80. Every f8 is exactly an hf: an operation widens its operands to hf (f8_to_f16, a NaN
+;;; the default one), works there (hvx-hf-op, hvx-hf-fma), and the min, max and vcvt narrow back to
+;;; nearest even (f16_to_f8): an infinity or a value beyond 0x7F gives 0x7F of its sign when SAT (vcvt:
+;;; USR.FPSAT; min, max: always), else the NaN. V81's conversions with qf16 read bias 7 (twice the value).
+
+;; GET_USR_FIELD(FIELD): USR's field (env->gpr, the packet's old value)
+(defcprim GET_USR_FIELD (field)
+  (let ((bit (cdr (assoc (symbol-name field) '(("USR_FPSAT" . 24) ("USR_FPDAZ" . 17)) :test #'string=))))
+    (unless bit (cfail "the USR field ~A is not described" field))
+    (values `(ldb (byte 1 ,bit) (aref (hex-c cpu) +c-usr+)) :u32)))
+
+;; f8_to_f16: (frac | 8, or frac of a subnormal) * 2^(exp - 11), the exponent of a subnormal 1
+(defhexfn hvx-f8-to-hf ((a (unsigned-byte 32)))
+  (let* ((x (logand a #xFF)) (e (ldb (byte 4 3) x)) (f (ldb (byte 3 0) x)))
+    (cond ((= x #x80) #x7FFF)
+          ((= x 0) 0)
+          (t (fround-parts :f16 :rne (ldb (byte 1 7) x) (- (if (= e 0) 1 e) 11) (if (= e 0) f (logior f 8)))))))
+
+;; f16_to_f8: four significant bits and three rounding bits (jammed), to nearest even
+(defhexfn hvx-hf-to-f8 ((a (unsigned-byte 32)) (sat (unsigned-byte 32)))
+  (let* ((h (wrap 16 a)) (s (if (logbitp 15 h) #x80 0)) (e (ldb (byte 5 10) h)) (f (ldb (byte 10 0) h)))
+    (cond
+      ((and (= e 31) (/= f 0)) #x80)
+      ((= e 31) (if (/= sat 0) (logior s #x7F) #x80))
+      ((and (= e 0) (= f 0)) 0)
+      (t
+       (let* ((n (if (= e 0) (clz 64 f) 0))
+              (frac (if (= e 0) (wrap 64 (ash f n)) (ash (logior f #x400) 53)))
+              (x (if (= e 0) (- 39 n) (- e 15)))
+              (c (- (+ 60 (if (< x -7) (- -7 x) 0)) 3))
+              (g (if (>= c 64)
+                     (if (= frac 0) 0 1)
+                     (logior (ash frac (- c)) (if (= (ldb (byte c 0) frac) 0) 0 1))))
+              (code (ash g -3)))
+         (declare (type (unsigned-byte 64) frac g) (type (signed-byte 32) x c code))
+         (when (or (> (logand g 7) 4) (and (= (logand g 7) 4) (logbitp 0 code))) (setq code (+ code 1)))
+         (when (>= x -7) (setq code (+ code (* (+ x 8) 8) -8)))
+         (cond ((or (> x 7) (> code #x7F)) (if (/= sat 0) (logior s #x7F) #x80))
+               ((= code 0) 0)
+               (t (logior s code))))))))
+
+;; f8_bias7_to_f16, f16_to_f8_bias7 (V81): times 2, halved (a NaN: the default one, 0x80)
+(defhexfn hvx-f8b7-to-hf ((a (unsigned-byte 32)))
+  (if (= (logand a #xFF) #x80) #x7FFF (fmul :f16 0 (mcall hvx-f8-to-hf a) #x4000)))
+(defhexfn hvx-hf-to-f8b7 ((a (unsigned-byte 32)))
+  (if (fnan-p :f16 (wrap 16 a)) #x80 (mcall hvx-hf-to-f8 (fmul :f16 0 (wrap 16 a) #x3800) 0)))
+
+(defhvxf f8_to_f16 hvx-f8-to-hf :u16 1)
+(defhvxf f16_to_f8 hvx-hf-to-f8 :u8 2)
+(defhvxf f8_bias7_to_f16 hvx-f8b7-to-hf :u16 1)
+(defhvxf f16_to_f8_bias7 hvx-hf-to-f8b7 :u8 1)
+(defcrw fp_add_hf_f8 (a b &rest st) (declare (ignore st)) `(float16_add (f8_to_f16 ,a) (f8_to_f16 ,b)))
+(defcrw fp_sub_hf_f8 (a b &rest st) (declare (ignore st)) `(float16_sub (f8_to_f16 ,a) (f8_to_f16 ,b)))
+(defcrw fp_mult_hf_f8 (a b &rest st) (declare (ignore st)) `(float16_mul (f8_to_f16 ,a) (f8_to_f16 ,b)))
+(defcrw fp_mult_hf_f8_acc (a b c &rest st) (declare (ignore st))
+  `(float16_muladd (f8_to_f16 ,a) (f8_to_f16 ,b) ,c))
+;; fp_neg_f8, fp_abs_f8: the sign flipped or cleared, 0 and the NaN kept
+(defcprim fp_neg_f8 (a)
+  (values `(let ((x (wrap 8 ,(cs-expr a)))) (if (or (= x 0) (= x #x80)) x (logxor x #x80))) :u8))
+(defcprim fp_abs_f8 (a)
+  (values `(let ((x (wrap 8 ,(cs-expr a)))) (if (= x #x80) x (logand x #x7F))) :u8))
+;; fp_min_f8, fp_max_f8: a NaN operand gives the NaN; else hf's minimum or maximum, narrowed saturating
+(defcrw fp_min_f8 (a b &rest st) (declare (ignore st))
+  `(:cond (:lor (:eq ,a 128) (:eq ,b 128)) 128 (f16_to_f8 (float16_min (f8_to_f16 ,a) (f8_to_f16 ,b)) 1)))
+(defcrw fp_max_f8 (a b &rest st) (declare (ignore st))
+  `(:cond (:lor (:eq ,a 128) (:eq ,b 128)) 128 (f16_to_f8 (float16_max (f8_to_f16 ,a) (f8_to_f16 ,b)) 1)))

@@ -302,7 +302,7 @@
   (defparameter *cs-vec-members*
     '(("W" 32 t) ("UW" 32 nil) ("H" 16 t) ("UH" 16 nil) ("B" 8 t) ("UB" 8 nil)
       ;; the floating-point elements, their bits (hvxfp.lisp)
-      ("SF" 32 nil) ("HF" 16 nil) ("BF" 16 nil)
+      ("SF" 32 nil) ("HF" 16 nil) ("BF" 16 nil) ("F8" 8 nil)
       ;; qfloat's elements, their bits (qfloat.lisp)
       ("QF32" 32 nil) ("QF16" 16 nil))
     "an element member: (name bits signed)")

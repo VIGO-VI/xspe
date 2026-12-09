@@ -384,8 +384,9 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             -P ${PROJECT_SOURCE_DIR}/cmake/commit.cmake
         BYPRODUCTS ${XSPE_GEN_DIR}/xspe_commit.h VERBATIM)
     add_dependencies(${XSPE_PREFIX} ${XSPE_PREFIX}_commit)
-    if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "sw" OR XSPE_GPU STREQUAL "mtl" OR XSPE_GPU STREQUAL "dx12")
-        # the window without a Vulkan surface (tools/ctil/resolute/sdl3/sdl3.c, tools/ctil/resolute/window)
+    if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "sw" OR XSPE_GPU STREQUAL "mtl" OR XSPE_GPU STREQUAL "dx12"
+            OR xspe_gpu_rt MATCHES "/nogpu/")
+        # the window without a Vulkan surface (also with no presenter at all: XSPE_WITH_VULKAN=OFF) (tools/ctil/resolute/sdl3/sdl3.c, tools/ctil/resolute/window)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_NO_VULKAN CTIL_WINDOW_NO_VULKAN)
         if(XSPE_GPU STREQUAL "mtl" AND XSPE_WITH_METAL)
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_METAL)

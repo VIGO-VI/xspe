@@ -6,6 +6,10 @@ in the commit that does it.
 ## Index
 
 * [The bus](#the-bus)
+* [Media](#media)
+* [Android](#android)
+* [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
+* [Older open questions](#older-open-questions)
 
 ## The bus
 
@@ -30,3 +34,37 @@ map's window inline in every access.
    the window, so the cause is not the VTCM's compare. Profile the memory write handler of a kit with the bus
    against one without it (`kit-ram` and `kit-nobus2` in the bench folder of that work) before more maps use
    the window.
+
+## Media
+
+[docs/media.md](media.md).
+
+1. **ATRAC3 and ATRAC3plus through the media state.** libavcodec needs the stream's channel count and sample
+   rate, and `host-media-open-config` does not pass them, so these two codecs cannot open yet. Add them with their
+   first HLE user (the PS3's cellAdec).
+2. **The first raw video engine: i915 MFX.** H.264 first, then JPEG, on the UHD 630. The H.264 slice header is
+   described as data, and the per-picture MFX command sequence is in docs/media.md. Start it when no other work
+   drives the same GPU, with the GPU rules (render node only, a timeout on each run, the kernel log checked after
+   each run).
+
+## Android
+
+[docs/android.md](android.md).
+
+1. **UBWC in the raw GPU writer (Adreno).** The android_sc buffers may be UBWC-compressed, and the raw writer
+   writes linear bytes. On such a device the picture is wrong and the device can crash. Do not run on a device
+   until this is fixed.
+2. **Runs on a device.** Everything on a device is compiled only. First the rooted kit through `adb push` and
+   `adb shell` (headless), then an APK (no manifest or packaging exists yet).
+3. **XSPE_ANDROID_CPU.** Set `-mcpu` when the target phone is known.
+
+## The CPU shader path (grvx64)
+
+1. **Mask fusions** (`grv-host-fusions` on `:x86-lanes`).
+2. **Polynomial transcendentals under the unsafe float model.** They are call-outs today.
+
+## Older open questions
+
+1. **The x86 EVEX tests.** Some x86 tests on main fail since the EVEX commits (`VMOVDQU32` unknown). Decide
+   whether to fix the encoder or the tests.
+2. **subleq.** The default variant (sq32), end of input as -1, and the stats golden file: confirm or change.

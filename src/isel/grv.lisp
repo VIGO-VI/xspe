@@ -185,6 +185,10 @@
 (defgrv-kind "ffloor" (a) :u32 :float t (fround-int :f32 :rdn a))
 (defgrv-kind "ftrunc" (a) :u32 :float t (fround-int :f32 :rtz a))
 (defgrv-kind "ffract" (a) :u32 :float t (fsub :f32 :rne a (fround-int :f32 :rdn a)))   ; A - floor(A)
+;; to the nearest whole number, ties to even (roundEven): F2I of it is a rounding to the nearest integer
+(defgrv-kind "fround" (a) :u32 :float t (fround-int :f32 :rne a))
+;; A^B by the host's function (shade.lisp's FPOW: the RSX's LIT and LIF, sRGB's curves)
+(defgrv-kind "fpow" (a b) :u32 :float t :approx-ok t (fpow :f32 a b))
 ;; the ordered comparisons: false where either is a NaN
 (defgrv-kind "flt" (a b) :bool :float t (flt :f32 a b))
 (defgrv-kind "fle" (a b) :bool :float t (fle :f32 a b))

@@ -96,6 +96,8 @@
      (list "ffloor" (grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 9))))
      (list "ftrunc" (grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 11))))
      (list "ffract" (grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 0 (isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 9)))))
+     ;; mode 0: to nearest even
+     (list "fround" (grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 8))))
      (list "flt" (grvx64-cmp 0 1 1))
      (list "fle" (grvx64-cmp 0 1 2))
      (list "feq" (grvx64-cmp 0 1 0))

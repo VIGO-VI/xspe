@@ -45,6 +45,8 @@ fcos ok (a call out)
 ffloor ok
 ftrunc ok
 ffract ok
+fround ok
+fpow ok (a call out)
 flt ok
 fle ok
 feq ok
@@ -61,4 +63,4 @@ funpack-unorm8 ok
 graph 0: the interpreter's
 graph 1: the interpreter's
 graph 2: the interpreter's
-lanes checked 122880, wrong 0
+lanes checked 126976, wrong 0

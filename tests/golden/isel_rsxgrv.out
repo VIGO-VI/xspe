@@ -12,7 +12,7 @@ rewrite rsxgrv-ldb16-16: proved
 rewrite rsxgrv-h2f-lo: proved
 rewrite rsxgrv-h2f-hi: proved
 rewrite rsxgrv-fne: proved
-covered: 39 FP operations: mov mul add mad dp3 dp4 dst fmin fmax slt sge sle sgt sne seq frc flr rcp rsq ex2 lg2 lrp str sfl fcos fsin pk2 up2 pow pkb upb up16 bem dp2a refl dp2 nrm div divsq
+covered: 41 FP operations: mov mul add mad dp3 dp4 dst fmin fmax slt sge sle sgt sne seq frc flr rcp rsq ex2 lg2 lit lrp str sfl fcos fsin pk2 up2 pow pkb upb up16 bem dp2a refl dp2 nrm div divsq lif
 mov: 63 nodes live, 2310 match, 0 differ
 mul: 67 nodes live, 2310 match, 0 differ
 add: 67 nodes live, 2310 match, 0 differ
@@ -34,6 +34,7 @@ rcp: 65 nodes live, 2310 match, 0 differ
 rsq: 66 nodes live, 2310 match, 0 differ
 ex2: 64 nodes live, 2310 match, 0 differ
 lg2: 64 nodes live, 2310 match, 0 differ
+lit: 73 nodes live, 2310 match, 0 differ
 lrp: 76 nodes live, 2310 match, 0 differ
 str: 64 nodes live, 2310 match, 0 differ
 sfl: 63 nodes live, 2310 match, 0 differ
@@ -52,77 +53,78 @@ dp2: 65 nodes live, 2310 match, 0 differ
 nrm: 75 nodes live, 2310 match, 0 differ
 div: 67 nodes live, 2310 match, 0 differ
 divsq: 82 nodes live, 2310 match, 0 differ
-random 0: 295 nodes live, 770 match, 0 differ
-random 1: 276 nodes live, 786 match, 0 differ
-random 2: 164 nodes live, 770 match, 0 differ
-random 3: 391 nodes live, 786 match, 0 differ
-random 4: 207 nodes live, 786 match, 0 differ
-random 5: 239 nodes live, 786 match, 0 differ
-random 6: 267 nodes live, 770 match, 0 differ
-random 7: 382 nodes live, 786 match, 0 differ
-random 8: 178 nodes live, 786 match, 0 differ
-random 9: 397 nodes live, 786 match, 0 differ
-random 10: 210 nodes live, 786 match, 0 differ
-random 11: 193 nodes live, 786 match, 0 differ
-random 12: 160 nodes live, 786 match, 0 differ
-random 13: 191 nodes live, 770 match, 0 differ
-random 14: 264 nodes live, 786 match, 0 differ
-random 15: 278 nodes live, 786 match, 0 differ
-random 16: 240 nodes live, 786 match, 0 differ
-random 17: 294 nodes live, 786 match, 0 differ
-random 18: 238 nodes live, 770 match, 0 differ
-random 19: 131 nodes live, 786 match, 0 differ
-random 20: 309 nodes live, 770 match, 0 differ
-random 21: 213 nodes live, 786 match, 0 differ
-random 22: 146 nodes live, 786 match, 0 differ
-random 23: 287 nodes live, 786 match, 0 differ
-random 24: 384 nodes live, 770 match, 0 differ
-random 25: 134 nodes live, 786 match, 0 differ
-random 26: 289 nodes live, 770 match, 0 differ
-random 27: 225 nodes live, 786 match, 0 differ
-random 28: 117 nodes live, 770 match, 0 differ
-random 29: 271 nodes live, 786 match, 0 differ
-random 30: 464 nodes live, 786 match, 0 differ
-random 31: 194 nodes live, 770 match, 0 differ
-random 32: 313 nodes live, 786 match, 0 differ
-random 33: 370 nodes live, 786 match, 0 differ
-random 34: 197 nodes live, 770 match, 0 differ
-random 35: 269 nodes live, 770 match, 0 differ
-random 36: 366 nodes live, 770 match, 0 differ
+lif: 73 nodes live, 2310 match, 0 differ
+random 0: 405 nodes live, 770 match, 0 differ
+random 1: 371 nodes live, 786 match, 0 differ
+random 2: 225 nodes live, 786 match, 0 differ
+random 3: 334 nodes live, 786 match, 0 differ
+random 4: 228 nodes live, 770 match, 0 differ
+random 5: 229 nodes live, 770 match, 0 differ
+random 6: 122 nodes live, 770 match, 0 differ
+random 7: 248 nodes live, 786 match, 0 differ
+random 8: 217 nodes live, 770 match, 0 differ
+random 9: 186 nodes live, 786 match, 0 differ
+random 10: 300 nodes live, 770 match, 0 differ
+random 11: 240 nodes live, 770 match, 0 differ
+random 12: 158 nodes live, 786 match, 0 differ
+random 13: 336 nodes live, 786 match, 0 differ
+random 14: 344 nodes live, 786 match, 0 differ
+random 15: 307 nodes live, 770 match, 0 differ
+random 16: 163 nodes live, 786 match, 0 differ
+random 17: 292 nodes live, 770 match, 0 differ
+random 18: 137 nodes live, 770 match, 0 differ
+random 19: 141 nodes live, 770 match, 0 differ
+random 20: 170 nodes live, 770 match, 0 differ
+random 21: 280 nodes live, 786 match, 0 differ
+random 22: 157 nodes live, 770 match, 0 differ
+random 23: 330 nodes live, 394 match, 0 differ
+random 24: 173 nodes live, 770 match, 0 differ
+random 25: 265 nodes live, 770 match, 0 differ
+random 26: 220 nodes live, 786 match, 0 differ
+random 27: 221 nodes live, 786 match, 0 differ
+random 28: 272 nodes live, 770 match, 0 differ
+random 29: 264 nodes live, 770 match, 0 differ
+random 30: 267 nodes live, 786 match, 0 differ
+random 31: 323 nodes live, 786 match, 0 differ
+random 32: 344 nodes live, 770 match, 0 differ
+random 33: 197 nodes live, 786 match, 0 differ
+random 34: 198 nodes live, 786 match, 0 differ
+random 35: 143 nodes live, 770 match, 0 differ
+random 36: 311 nodes live, 786 match, 0 differ
 random 37: 296 nodes live, 770 match, 0 differ
-random 38: 591 nodes live, 786 match, 0 differ
-random 39: 92 nodes live, 770 match, 0 differ
-random 40: 459 nodes live, 786 match, 0 differ
-random 41: 429 nodes live, 770 match, 0 differ
-random 42: 141 nodes live, 770 match, 0 differ
-random 43: 224 nodes live, 770 match, 0 differ
-random 44: 243 nodes live, 770 match, 0 differ
-random 45: 380 nodes live, 770 match, 0 differ
-random 46: 189 nodes live, 786 match, 0 differ
-random 47: 166 nodes live, 639 match, 0 differ
-random 48: 251 nodes live, 770 match, 0 differ
-random 49: 245 nodes live, 786 match, 0 differ
-random 50: 234 nodes live, 770 match, 0 differ
-random 51: 301 nodes live, 786 match, 0 differ
-random 52: 280 nodes live, 786 match, 0 differ
-random 53: 197 nodes live, 2 match, 0 differ
-random 54: 148 nodes live, 786 match, 0 differ
-random 55: 288 nodes live, 770 match, 0 differ
-random 56: 87 nodes live, 770 match, 0 differ
-random 57: 301 nodes live, 770 match, 0 differ
-random 58: 103 nodes live, 786 match, 0 differ
-random 59: 282 nodes live, 770 match, 0 differ
+random 38: 301 nodes live, 786 match, 0 differ
+random 39: 299 nodes live, 786 match, 0 differ
+random 40: 464 nodes live, 770 match, 0 differ
+random 41: 324 nodes live, 786 match, 0 differ
+random 42: 154 nodes live, 770 match, 0 differ
+random 43: 225 nodes live, 770 match, 0 differ
+random 44: 335 nodes live, 770 match, 0 differ
+random 45: 394 nodes live, 786 match, 0 differ
+random 46: 172 nodes live, 770 match, 0 differ
+random 47: 213 nodes live, 786 match, 0 differ
+random 48: 467 nodes live, 770 match, 0 differ
+random 49: 272 nodes live, 770 match, 0 differ
+random 50: 320 nodes live, 770 match, 0 differ
+random 51: 271 nodes live, 770 match, 0 differ
+random 52: 158 nodes live, 770 match, 0 differ
+random 53: 224 nodes live, 786 match, 0 differ
+random 54: 369 nodes live, 770 match, 0 differ
+random 55: 147 nodes live, 770 match, 0 differ
+random 56: 214 nodes live, 786 match, 0 differ
+random 57: 263 nodes live, 770 match, 0 differ
+random 58: 179 nodes live, 786 match, 0 differ
+random 59: 192 nodes live, 786 match, 0 differ
 ife nested: 165 nodes live, 3080 match, 0 differ
 ife half: 282 nodes live, 3080 match, 0 differ
 loop al brk: 162 nodes live, 2310 match, 0 differ
 loop al nested: 251 nodes live, 2310 match, 0 differ
-rep kil ret: 155 nodes live, 3080 match, 0 differ
-kil depth: 102 nodes live, 596 match, 0 differ
+rep kil ret: 155 nodes live, 3032 match, 0 differ
+kil depth: 102 nodes live, 890 match, 0 differ
 ddx ddy uniform quads: 67 nodes live, 1540 match, 0 differ
 ddx ddy differences: 67 nodes live, 1540 match, 0 differ
 samples: 102 nodes live, 770 match, 0 differ
 cal: refused: CAL: not done (the Cg compiler does not use it)
-lit: refused: an operation no grv kind covers (LIT LIF: a power; PKG UPG: sRGB; PK4 PK16: a rounding to an integer; UP4)
+lit: 64 nodes live, 1540 match, 0 differ
 texbem: refused: a bump-mapped sample (TEXBEM TXPBEM BEMLUM TIMESWTEX): not done
-total: 154209 match, 0 differ
+total: 159502 match, 0 differ
 [exit 0]

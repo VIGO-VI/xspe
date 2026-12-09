@@ -82,6 +82,71 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 - File names have 8 characters at most where possible. Each Lisp file starts with `;;;; name.lisp - one line` and
   the SPDX line. Each area has one package (`ISA.PPC`, `SYS.PS3.LV2`), named for what it is.
 
+## Host back ends, solvers and build models
+
+- **The build pays, the run does not.** Each decision that you can calculate before the run (rules, fusion
+  tables, costs, schedules, plans) is made at build time and goes into the kit as tables or constants. At run
+  time, use only linear passes that read tables. Use data-oriented design: structures of arrays, integer IDs,
+  arenas, and no allocation for each node, event or call.
+- **Choose each host back end at build time, one for each build.** This applies to the GPU, audio
+  (`XSPE_AUDIO_HOST`), input (`XSPE_INPUT_HOST`), window (`XSPE_WINDOW_HOST`), media (`XSPE_MEDIA_HOST`), the
+  wait mechanism and the Android API level. Never add a run-time switch between back ends. Declare each option
+  with `xspe_host_option` in `cmake/switch.cmake`.
+- **A generic host name is an alias that configure resolves.** Examples: window `x11` gives `x11_raw`,
+  `x11_xcb` or `x11_xlib`. Input `x11` gives `x11_raw`, `x11_xinput` or `x11_core`. `sdl` gives `sdl3`. `pcm`
+  gives the host of the OS. Configure refuses a pair of back ends that cannot work together, and a back end
+  that the target cannot build.
+- **Use zero copies and the lowest latency.** Write into the host's own buffer (audio, window pictures, scanout)
+  where the host allows it. Count and document each copy that stays. Never block on the dispatch of window
+  events.
+- **A host API is a command ISA.** Describe each call as data: its kind (issue, wait, poll, sync, or work), what
+  it reads and writes, its events, what a wait blocks on, its file descriptor, its cost, and its smaller steps.
+  The solver orders the calls, and chooses a block, a thread, a fiber or interleaved polls. It also places the
+  frame before vsync, so that no cycles are lost in a wait (`docs/hostisa.md`).
+  - `src/hostisa/` is for APIs that could be in `src/isa/` but that we do not want as guests: X11, ALSA, OSS,
+    PulseAudio, PipeWire, DRM and KMS, `kevent`, `epoll`, `io_uring`, threads and fibers, Win32, the Android NDK,
+    FFmpeg.
+  - Do not declare again an API that `src/isa/` has (`vk`, `mtl`, `dx12`, `cuda`, `i915`, `adreno`, `mali`).
+    Add its blocking and event data to the `src/isa/` description.
+  - A ctil resolute that is mostly a sequence of host calls can become a hostisa. Write by hand only what you
+    cannot describe.
+- **Use a dynamic value at run time only when a measurement shows that it makes the run better.** Example: the
+  guest's frame time that moves the start of the frame.
+- **Let the solver choose the mappings.** Examples: the voices of a synthesis chip, the keys of a keyboard as a
+  controller, MMIO by a bus call or by a host fault, the form of a fiber switch. Do not write a mapping for one
+  pair by hand.
+- **Do not write a codec by hand.** Describe each format as data (its bit layout and its rules). The solver makes
+  the decoder, and makes the encoder as a search with a cost. It makes only what the build needs. The codecs that
+  exist in Lisp are the oracles for the tests. The FFmpeg kernels are the benchmark for the solver.
+- **GPU back ends:**
+  - Only Vulkan uses SPIR-V. Each other GPU back end (i915, Adreno, Mali, Voodoo, CUDA, DXIL, DXBC) gets its own
+    RVSDG from the lowerer. All back ends use the one shared and extensible layer `grv`, for the GPU and for the
+    CPU.
+  - A build has one GPU host: a raw GPU or Vulkan, never the two.
+  - Each float kind has its exact core meaning. The build option for unsafe IEEE (off by default) lets the
+    functions that are not IEEE primitives (transcendentals, square root, reciprocal, division) use the fastest
+    native form. It also lets the solver contract `a*b+c` to a fused operation, or split one, with no ULP limit.
+- **Build models.** Each family of facts (the CPU, the GPU, the window, the OS level) is `native` (probe this
+  machine and bake the result in, the default), a named baseline (for example `x86-64-v2`, or a generic GPU priced
+  as an average of related GPUs), or `dynamic` (bake the floor and check at run time). A build can mix families.
+  A `native` build has no run-time checks. CI uses `dynamic`.
+- **Multiplexed windows** (2 or more windows) are on by default only for machines with 2 screens (NDS, 3DS).
+  Other machines must not pay for them. Each window has its own swapchain or present target. When the window
+  system cannot give 2 windows, put the screens in one picture, with a layout from the aspect ratio of the host
+  screen. When the user closes a window, the run stops.
+- **Android:** support API level 1 and higher. Configure refuses a back end that needs a higher API level than
+  `XSPE_ANDROID_API`. Below API 21 (Android 5.0), support only rooted configurations. With a raw GPU driver, never
+  load the Vulkan loader.
+- **Safety on the shared machine:**
+  - Never open a window on the user's display `:0`. Never use the Intel iGPU, because it runs the user's desktop.
+    Use your own Xvfb (`tests/window/xvfb.sh`), lavapipe, or SDL's offscreen driver. Tests point the X11 probe to
+    their own Xvfb or use the `dynamic` model.
+  - `/tmp` is in RAM. Delete large logs and kits when you have read them. Keep data that must stay in `~/.cache`.
+  - Build a kit only through `~/.cache/xspe-kitgate.sh`, because RAM is small. Run only the tests of the area
+    that you changed, never the full suite.
+  - Never kill a process that is not yours.
+- **Firmware:** you can run firmware. Do not disassemble a firmware module.
+
 ## Environment
 
 - The Bash tool runs zsh. The scripts in the repo are sh or bash.

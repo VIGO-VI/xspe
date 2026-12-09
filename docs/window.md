@@ -43,6 +43,7 @@ and no loop in the code.
 | `x11_raw` | X11, the wire protocol spoken by us (no Xlib, no XCB) | winxraw.c, xraw.c | none (no WSI): exported dma-bufs, DRI3 + Present | MIT-SHM pixmaps shown by Present |
 | `x11_xcb` | X11 via XCB | winx11.c | VK_KHR_xcb_surface | MIT-SHM pixmaps shown by Present (else CopyArea) |
 | `x11_xlib` | X11 on Xlib's connection, XCB's paths | winxlib.c (winx11.c) | VK_KHR_xlib_surface | as x11_xcb |
+| `wayland_raw` | a Wayland xdg_toplevel, the wire protocol spoken by us (no libwayland) | winwlraw.c, wlraw.c | none (no WSI); no dma-buf yet | 3 wl_shm buffers, scaled by wp_viewporter |
 | `win_raw` | Win32 on its own pump thread | winwin.c | VK_KHR_win32_surface | DIB section |
 | `android_sc` | an Android app's window with a child ASurfaceControl (API 29+) | winand.c | VK_KHR_android_surface | the window's buffer, locked; scanout: 3 AHardwareBuffers |
 | `android_ndk` | an Android app's ANativeWindow (API 21+) | winand.c | VK_KHR_android_surface | the window's buffer, locked |
@@ -51,6 +52,7 @@ and no loop in the code.
 | `none` | no window system | window.c | — | the platform's direct display, or the screen's own buffer |
 | `sdl` | alias: `sdl3` | | | |
 | `x11` | alias: `x11_raw`, then `x11_xcb`, then `x11_xlib` | | | |
+| `wayland` | alias: `wayland_raw` | | | |
 | `win` | alias: `win_raw` | | | |
 | `android` | alias: `android_sc`, `android_ndk` (app); `android_kms`, `android_fbdev` (rooted), by API level | | | |
 
@@ -232,6 +234,39 @@ presented. The target MSC follows the present mode:
 A segment is free again at the IdleNotify of the pixmap it was shown through. Without Present, the show is
 CopyArea / Composite into the window, and a GetInputFocus reply is the free signal, as x11_xcb did before Present.
 
+## wayland_raw: the wire protocol of our own
+
+wlraw.c speaks the Wayland protocol [WAYLAND] on the socket, and winwlraw.c is the window on it, an xdg_toplevel
+[XDGSHELL]. No library: a Unix socket with SCM_RIGHTS, and a memfd (else a POSIX shared memory object).
+
+- **The connection**: WAYLAND_SOCKET (an fd already connected; unset once taken), else WAYLAND_DISPLAY (an absolute
+  path, or a name in XDG_RUNTIME_DIR). One round trip for the globals (wl_display.sync) and one for their first
+  events. It binds wl_compositor 4, wl_shm, xdg_wm_base, the first wl_output (its current mode: the display's size
+  and the refresh), and wp_presentation and wp_viewporter where they are. A compositor without the first three is
+  refused, with a message.
+- **Sending**: a 64 KiB buffer; a request is written in place (`wl_req`), and `wl_flush` sends it with its fds.
+- **Receiving**: `wl_read` takes what the socket has without a wait, and hands each whole message on in place.
+- **Pictures**: three wl_shm buffers a window, XRGB8888 (B G R X in memory, as x11_raw's). A show is attach,
+  damage_buffer, a presentation feedback and commit. The viewport scales a picture to the window when the sizes
+  differ. A buffer is free again at its wl_buffer.release; when the compositor keeps all three for 1 s, the oldest
+  is destroyed and a new one made (said once).
+- **Stamps**: wp_presentation_feedback.presented gives the vblank's time (CLOCK_MONOTONIC, from clock_id) and its
+  sequence, as Present's CompleteNotify does on X11.
+- **Round trips**: the globals, and a window's first configure at its open. None in a frame.
+
+It does not interfere with the session: it binds nothing that changes another client (no layer shell, no output
+management, no screen capture), and its window is a toplevel as any client's.
+
+What it does not do yet, each refused and said once:
+- **dma-bufs**: no zwp_linux_dmabuf_v1, so win_dmabuf_* and win_scanout_* are refused. A raw GPU host (amdgpu,
+  i915, sw) shows through a picture in memory. Configure refuses wayland_raw with Vulkan, Metal or Direct3D 12.
+- **Vulkan**: no WSI. VK_KHR_wayland_surface takes libwayland-client's wl_display and wl_surface.
+- **FIFO**: a commit replaces the one not yet shown, so the present mode is mailbox. A FIFO show needs the frame
+  callback or commit-timing as a wait, a later step.
+- **Input**: no wl_seat. The input default is none with wayland_raw, and configure refuses an input host that
+  reads another window (only none and evdev are taken).
+- **The scale**: the buffer scale is 1.
+
 ## Build-time X11 facts
 
 With the window build model native (`XSPE_WINDOW_MODEL=native`, the default of `XSPE_BUILD_MODEL=native`;
@@ -328,6 +363,13 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
   and must be refused at connect, with the message.
 - `window_hid_*`: the input back ends with their windows (docs/hid.md).
 - `window_x11_raw_dmabuf`: Vulkan on x11_raw (above); compiled only here.
+- `window_wayland_raw`: wayland_raw against a server of the test's own (tests/window/wayland.c), a child process
+  on a socketpair given as WAYLAND_SOCKET: never the session's compositor, and no socket path. The server checks
+  each request as a compositor does (no buffer before the configure is acknowledged), reads the pictures back from
+  the pool's memfd, answers each commit with a release and a presentation feedback, and sends a ping, the full
+  screen's configure and a close. A second server with no xdg_wm_base must be refused.
+- `window_wayland_proto`: each opcode and value of wlraw.c against the protocol XML files of the system
+  (tests/window/wlproto.py; skipped without them).
 - `window_x11_xcb_{1,2}`:
   - runs on an Xvfb of its own (tests/window/xvfb.sh: the first free display from :90, a fresh cookie, TCP off,
     stopped after);

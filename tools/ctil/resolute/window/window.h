@@ -63,7 +63,7 @@ enum {
 
 	/* the back ends, host-win-get 10 */
 	CTIL_WIN_HOST_NONE = 0, CTIL_WIN_HOST_SDL = 1, CTIL_WIN_HOST_X11 = 2, CTIL_WIN_HOST_WIN = 3,
-	CTIL_WIN_HOST_ANDROID = 4
+	CTIL_WIN_HOST_ANDROID = 4, CTIL_WIN_HOST_WAYLAND = 5
 };
 
 /* the X11 family (CTIL_WINDOW_X11): x11_xcb (winx11.c, CTIL_WINDOW_X11_XCB), x11_xlib (winxlib.c, which is winx11.c on
@@ -76,11 +76,14 @@ enum {
 #define CTIL_WIN_HOST CTIL_WIN_HOST_WIN
 #elif defined(CTIL_WINDOW_ANDROID)
 #define CTIL_WIN_HOST CTIL_WIN_HOST_ANDROID
+#elif defined(CTIL_WINDOW_WAYLAND)
+#define CTIL_WIN_HOST CTIL_WIN_HOST_WAYLAND
 #else
 #define CTIL_WIN_HOST CTIL_WIN_HOST_NONE
 #endif
 /* 1 in a build with a window system, for the preprocessor (CTIL_WIN_HOST names an enumerator, which #if reads as 0) */
-#if defined(CTIL_WINDOW_SDL) || defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_ANDROID)
+#if defined(CTIL_WINDOW_SDL) || defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_ANDROID) || \
+    defined(CTIL_WINDOW_WAYLAND)
 #define CTIL_WIN_SYSTEM 1
 #else
 #define CTIL_WIN_SYSTEM 0
@@ -88,10 +91,10 @@ enum {
 
 /* A picture in memory (the screen resolute's, a GPU host with no window of its own: XSPE_GPU=sw ...) is stored in
  * the back end's own memory in the back end's pixel order, fixed at build time: B G R X bytes (X11's 24-bit
- * TrueColor and a Win32 DIB on a little-endian host) or R G B A (SDL's RGBA32 texture, the none back end's, read
+ * TrueColor, a Win32 DIB and Wayland's wl_shm XRGB8888 on a little-endian host) or R G B A (SDL's RGBA32 texture, the none back end's, read
  * back for a shot). CTIL_WIN_PIC_BGRX says which; CTIL_WIN_PIC(c) turns the description's R-low pixel into it,
  * one shuffle at the store, no pass of its own. */
-#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN)
+#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_WAYLAND)
 #define CTIL_WIN_PIC_BGRX 1
 #define CTIL_WIN_PIC(c) (((c) & 0xFF00FF00u) | ((c) & 0xFFu) << 16 | ((c) >> 16 & 0xFFu))
 #else
@@ -264,8 +267,8 @@ uint32_t CTIL_N(win_note_injected)(void);
 /* the usable area of the display a window opens on, w | h << 16 (0 unknown), noted in the state's DISPLAY too; it may
  * connect to the window system, and is asked before the first window opens (its layout: win_layout_pick). x11
  * keeps it in the state alone (the x11 back end's to note; until it does, 0: the native layout), and so do the Android
- * back ends */
-#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_ANDROID)
+ * back ends and wayland_raw (its output's current mode) */
+#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_ANDROID) || defined(CTIL_WINDOW_WAYLAND)
 static inline uint32_t CTIL_N(win_display_now)(void) { return CTIL_N(win).display; }
 #else
 uint32_t CTIL_N(win_display)(void);

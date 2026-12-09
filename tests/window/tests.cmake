@@ -56,6 +56,23 @@ foreach(host ${window_backends})
         endforeach()
     endif()
 endforeach()
+# wayland_raw against a server of the test's own (wayland.c: a child on a socketpair, never the session's
+# compositor), and its opcodes against the protocol's XML files of the system (wlproto.py; skipped without them)
+if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw)
+    add_test(NAME window_wayland_raw
+        COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -P ${window_t}/wayland.cmake)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_FOUND)
+        set(window_wlxml /usr/share/wayland/wayland.xml
+            /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
+            /usr/share/wayland-protocols/stable/presentation-time/presentation-time.xml
+            /usr/share/wayland-protocols/stable/viewporter/viewporter.xml)
+        add_test(NAME window_wayland_proto
+            COMMAND ${Python3_EXECUTABLE} ${window_t}/wlproto.py ${window_rt}/wlraw.c ${window_wlxml})
+        set_tests_properties(window_wayland_proto PROPERTIES SKIP_REGULAR_EXPRESSION "^skipped")
+    endif()
+endif()
 # the X11 input back ends with their window (input.c): XTEST's keys and buttons through the HID state, the focus,
 # and the latency from the request to the state; sdl3 on the same Xvfb (SDL's x11 driver) for the comparison
 set(window_inputs)

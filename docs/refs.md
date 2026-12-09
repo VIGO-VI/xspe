@@ -4753,6 +4753,47 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   the acquire's timeout (0: VK_NOT_READY when no image is free) are
   [VK-WSI]'s, Vulkan 1.4.360.
 
+- **[WAYLAND]** The Wayland protocol, wayland 1.26.0: `protocol/wayland.xml`
+  as installed (`/usr/share/wayland/wayland.xml`, SHA-256
+  `cc860987e54f8d85c940e97fa1270c69b6e4ad31fbcf5a7f00107ce1157f5e07`,
+  read 2026-12-09), and the book's "Wire Format" chapter of the same
+  release (MIT) *(unverified: from memory, not read for this; the
+  test's own server in tests/window/wayland.c shares the reading, so it
+  does not prove it)*: a message's header (the object id, then the size in
+  bytes in the high 16 bits and the opcode in the low 16), the argument
+  encodings (32-bit words in the host's order, a string's length with its
+  0 then its bytes padded to 32 bits, an array likewise, fixed 24.8), fds
+  out of band as SCM_RIGHTS, object 1 the wl_display, the client's ids
+  from 2; the interfaces wl_display, wl_registry, wl_callback,
+  wl_compositor, wl_shm (format xrgb8888 = 1), wl_shm_pool, wl_buffer,
+  wl_surface (damage_buffer from version 4), wl_output (mode's flag
+  current = 1). The opcodes are positions in the XML, checked by
+  `window_wayland_proto`. The environment (WAYLAND_SOCKET, then
+  WAYLAND_DISPLAY in XDG_RUNTIME_DIR, "wayland-0" by default) is
+  libwayland-client's `wl_display_connect` of the same release
+  *(unverified: from memory of its behaviour, not read for this)*.
+  Used by tools/ctil/resolute/window/wlraw.c and winwlraw.c.
+- **[XDGSHELL]** xdg-shell, stable, wayland-protocols 1.50:
+  `stable/xdg-shell/xdg-shell.xml` (SHA-256
+  `8cd3980d0783e1f55d12901ac51533204af71487cc4dc69ee00bb7096647d9de`, MIT,
+  read 2026-12-09): xdg_wm_base (get_xdg_surface, ping and pong),
+  xdg_surface (get_toplevel, configure and ack_configure; no buffer before
+  the first configure is acknowledged), xdg_toplevel (set_title,
+  set_app_id, set_fullscreen, unset_fullscreen, configure with its states
+  array: fullscreen 2, activated 4; a size of 0 the client's; close).
+- **[PRESTIME]** presentation-time, stable, wayland-protocols 1.50:
+  `stable/presentation-time/presentation-time.xml` (SHA-256
+  `0a9e4ee351aada90af9d165a540b86ad9d85f740ce87cf8c26490dd1ae701b5f`, MIT,
+  read 2026-12-09): wp_presentation (clock_id, feedback),
+  wp_presentation_feedback (sync_output, presented: tv_sec_hi, tv_sec_lo,
+  tv_nsec, refresh, seq_hi, seq_lo, flags; discarded; the object gone
+  after presented or discarded).
+- **[VIEWPORTER]** viewporter, stable, wayland-protocols 1.50:
+  `stable/viewporter/viewporter.xml` (SHA-256
+  `dcb12279a03746301fe490aaed4b38a403485a925abfce2ccfceb644e104fe71`, MIT,
+  read 2026-12-09): wp_viewporter.get_viewport, wp_viewport
+  set_destination (-1, -1 unsets it).
+
 ### Media: codecs and video engines (src/lib/mediafmt, docs/media.md)
 
 The syntax tables of src/lib/mediafmt are transcribed from these by clause; each description's fields are held

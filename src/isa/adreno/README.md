@@ -228,7 +228,7 @@ either (`adreno_refuse_cov`). A semantics is the instruction's, whatever chip ha
 the a610 (a6xx gen 1, low tier) no `sad`, `dp2acc` or `dp4acc`.
 
 **The judge is NIR's constant folding** (`adreno_alujudge_*`, REGEN mode with `-DXSPE_MESA_NIR_BUILD=`).
-`tests/isa/adreno/nirfold.c` links Mesa's own libnir and folds each of the 98 NIR operations `emit_alu` and
+`tests/isa/nirfold.c` (the judge mali shares: `tests/isa/nirjudge.cmake`, `tests/isa/alujudge.lisp`) links Mesa's own libnir and folds each of the 98 NIR operations (`nirops.txt`) `emit_alu` and
 `create_cov` take, at each width, on every pair of a fixed set of edge values and on random ones, as
 turnip's shaders are folded (32-bit denormals flushed, 16-bit ones as the model has them): 124460 folds.
 Each is computed through the instructions Mesa writes for the operation (`alumap.lisp`: `fsub` is `add.f`
@@ -280,6 +280,9 @@ meson setup $B mesa-26.3.1 --wrap-mode=nodownload -Dbuildtype=release -Dgallium-
 ninja -C $B src/compiler/nir/libnir.a src/util/libmesa_util.a src/util/blake3/libblake3.a \
   src/util/libmesa_util_simd.a src/compiler/libcompiler.a
 ```
+
+(FreeBSD: Mesa's util takes C11's threads from libstdthreads, which `tests/isa/nirjudge.cmake` links where it
+finds it.)
 
 ### Next: what isel needs beyond this PR
 

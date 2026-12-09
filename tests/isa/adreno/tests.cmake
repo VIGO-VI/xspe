@@ -87,41 +87,16 @@ if(XSPE_REGEN AND TARGET adrenogen)
         "Mesa's cffdump, built from the tarball cpmfile.json pins (src/isa/adreno/README.md), for adreno_plan_*")
     set(XSPE_MESA_IR3_DISASM "" CACHE FILEPATH
         "Mesa's ir3-disasm, built from the tarball cpmfile.json pins (src/isa/adreno/README.md), for adreno_disasm_*")
-    # ir3's ALU semantics judged by NIR's constant folding: nirfold.c linked with Mesa's own libnir, from a Meson
-    # build of the pinned tarball (src/isa/adreno/README.md, "The ALU")
-    set(XSPE_MESA_NIR_BUILD "" CACHE PATH
-        "a Meson build tree of the Mesa tarball cpmfile.json pins that has libnir.a (src/isa/adreno/README.md), for adreno_alujudge_*")
-    if(XSPE_MESA_NIR_BUILD)
-        foreach(lib src/compiler/nir/libnir.a src/compiler/libcompiler.a src/util/libmesa_util.a
-                src/util/libmesa_util_simd.a src/util/blake3/libblake3.a)
-            if(NOT EXISTS ${XSPE_MESA_NIR_BUILD}/${lib})
-                message(FATAL_ERROR "XSPE_MESA_NIR_BUILD=${XSPE_MESA_NIR_BUILD}: no ${lib} there")
-            endif()
-            list(APPEND adreno_nir_libs ${XSPE_MESA_NIR_BUILD}/${lib})
-        endforeach()
-        add_executable(adreno_nirfold ${adreno_t}/nirfold.c)
-        set_target_properties(adreno_nirfold PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
-        # Mesa's own configuration macros: without them nir_op_infos has another layout
-        target_compile_definitions(adreno_nirfold PRIVATE _GNU_SOURCE HAVE_ENDIAN_H HAVE_PTHREAD HAVE_STRUCT_TIMESPEC
-            HAVE_FUNC_ATTRIBUTE_PACKED)
-        target_include_directories(adreno_nirfold SYSTEM PRIVATE ${XSPE_MESA_DIR}/src/compiler/nir
-            ${XSPE_MESA_NIR_BUILD}/src/compiler/nir ${XSPE_MESA_DIR}/src/compiler ${XSPE_MESA_NIR_BUILD}/src/compiler
-            ${XSPE_MESA_DIR}/src ${XSPE_MESA_NIR_BUILD}/src ${XSPE_MESA_DIR}/include ${XSPE_MESA_DIR}/src/util
-            ${XSPE_MESA_NIR_BUILD}/src/util)
-        target_link_libraries(adreno_nirfold PRIVATE ${adreno_nir_libs} m pthread z)
-        # 16-bit denormals: flushed up to the a7xx, kept from the a8xx on (the models' :f16-denormals)
-        set(adreno_f16_flush_a610 1)
-        set(adreno_f16_flush_a830 0)
-        foreach(m a610 a830)
-            string(TOUPPER ${m} M)
-            set(folds ${CMAKE_CURRENT_BINARY_DIR}/adreno_nirfold_${m}.lisp)
-            add_custom_command(OUTPUT ${folds} COMMAND adreno_nirfold ${folds} ${adreno_f16_flush_${m}}
-                DEPENDS adreno_nirfold COMMENT "NIR's constant folding for adreno_alujudge_${m}")
-            add_custom_target(adreno_nirfold_${m}_data ALL DEPENDS ${folds})
-            xspe_eval_test(adreno_alujudge_${m} ${XSPE_CORE} ${XSPE_ADRENO_${M}} ${adreno_t}/alumap.lisp
-                ${adreno_t}/alujudge.lisp ${folds} ${adreno_t}/alujudge-end.lisp)
-        endforeach()
-    endif()
+    # ir3's ALU semantics judged by NIR's constant folding (tests/isa/nirjudge.cmake, XSPE_MESA_NIR_BUILD), as
+    # turnip runs shaders: 32-bit denormals flushed, 16-bit ones up to the a7xx (the models' :f16-denormals)
+    include(${adreno_t}/../nirjudge.cmake)
+    set(adreno_f16_flush_a610 1)
+    set(adreno_f16_flush_a830 0)
+    foreach(m a610 a830)
+        string(TOUPPER ${m} M)
+        xspe_nir_judge(adreno_alujudge_${m} ${adreno_t}/nirops.txt 1 ${adreno_f16_flush_${m}} ${XSPE_CORE}
+            ${XSPE_ADRENO_${M}} ${adreno_t}/alumap.lisp JUDGE ${adreno_t}/alujudge.lisp FOLDS ${adreno_t}/alujudge-end.lisp)
+    endforeach()
     set(adreno_chip_a610 0x06010000)
     set(adreno_chip_a830 0x44050001)
     foreach(m a610 a830)

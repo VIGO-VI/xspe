@@ -1,20 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* nirfold: NIR's constant folding of the ALU operations Mesa's ir3 compiler maps to ir3 instructions, as Lisp
-   forms for tests/isa/adreno/alu.lisp.
+/* nirfold: NIR's constant folding of the ALU operations a GPU's Mesa compiler maps to its instructions, as Lisp
+   forms for tests/isa/alujudge.lisp (the judge every GPU ISA's ALU semantics share: adreno's, mali's).
 
-     nirfold OUT.lisp FP16-FLUSH
+     nirfold OPS.txt OUT.lisp FP32-FLUSH FP16-FLUSH
 
    Linked with Mesa's libnir.a (src/compiler/nir: nir_eval_const_opcode, nir_op_infos), built from the tarball
-   cpmfile.json pins. For each operation of the table below and each width it is folded at, the inputs are a
-   fixed set of edge values of each operand's kind and pseudo-random ones (xorshift32 from a fixed seed), and
-   each is folded as turnip's shaders are: 32-bit denormals flushed (tu_device.cc: shaderDenormFlushToZeroFloat32),
-   16-bit ones too when FP16-FLUSH is 1 (the a6xx and a7xx; the a8xx keeps them). Writes
+   cpmfile.json pins. OPS.txt names the operations, one a line: NAME WIDTH... : KIND... (# begins a comment),
+   WIDTH each width the operation is folded at (the width its unsized operands have; 1 for a boolean's), KIND
+   each operand's (enum kind below). For each operation and width the inputs are a fixed set of edge values of
+   each operand's kind and pseudo-random ones (xorshift32 from a fixed seed, in the file's order: an ISA's
+   folds depend on its own file alone), folded with 32-bit and 16-bit denormals flushed where FP32-FLUSH and
+   FP16-FLUSH are 1, as the ISA's driver runs its shaders. Writes
 
-     (nir-fold-mode FP16-FLUSH)                  first: the mode the folds were made in
+     (nir-fold-mode FP32-FLUSH FP16-FLUSH)       first: the mode the folds were made in
      (nir-fold "op" WIDTH '(SRC ...) RESULT)     RESULT the folded bits (a boolean as 0 or 1)
      (nir-fold "op" WIDTH '(SRC ...) :poison)    NIR calls the result poison (no value)
 
-   WIDTH is the width the operation's unsized operands have (nir_eval_const_opcode's bit_size). */
+   in the package :nir-judge (tests/isa/alujudge.lisp). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,8 +25,10 @@
 #include "nir.h"
 #include "nir_constant_expressions.h"
 
-enum kind { F, I, SH, B, F16, I16, I32, F32 }; /* F/I: the op's width; SH: a shift amount (32-bit); B: a bool;
-						   F16, I16, F32, I32: a fixed width */
+enum kind { F, I, SH, B, F16, I16, I32, F32, SH8 }; /* F/I: the op's width; SH: a shift amount (32-bit); B: a bool;
+							F16, I16, F32, I32: a fixed width; SH8: an 8-bit shift
+							amount (panfrost's *shift_*_pan) */
+static const char *const kind_names[] = {"F", "I", "SH", "B", "F16", "I16", "I32", "F32", "SH8"};
 
 struct op {
 	const char *name;
@@ -32,44 +36,10 @@ struct op {
 	enum kind src[3];
 };
 
-/* the NIR operations ir3_compiler_nir.c's emit_alu and create_cov map to ir3 instructions, and the widths
-   they reach it at */
-static const struct op ops[] = {
-	{"fadd", {32, 16}, {F, F}}, {"fsub", {32, 16}, {F, F}}, {"fmul", {32, 16}, {F, F}},
-	{"fmin", {32, 16}, {F, F}}, {"fmax", {32, 16}, {F, F}}, {"fmad", {32, 16}, {F, F, F}},
-	{"flt", {32, 16}, {F, F}}, {"fge", {32, 16}, {F, F}}, {"feq", {32, 16}, {F, F}}, {"fneu", {32, 16}, {F, F}},
-	{"fneg", {32, 16}, {F}}, {"fabs", {32, 16}, {F}}, {"fsat", {32, 16}, {F}}, {"fceil", {32, 16}, {F}},
-	{"ffloor", {32, 16}, {F}}, {"ftrunc", {32, 16}, {F}}, {"fround_even", {32, 16}, {F}}, {"fsign", {32, 16}, {F}},
-	{"fsin", {32, 16}, {F}}, {"fcos", {32, 16}, {F}}, {"frsq", {32, 16}, {F}}, {"frcp", {32, 16}, {F}},
-	{"flog2", {32, 16}, {F}}, {"fexp2", {32, 16}, {F}}, {"fsqrt", {32, 16}, {F}},
-	{"iabs", {32, 16}, {I}}, {"ineg", {32, 16}, {I}}, {"inot", {32, 16}, {I}},
-	{"iadd", {32, 16}, {I, I}}, {"isub", {32, 16}, {I, I}}, {"iand", {32, 16}, {I, I}}, {"ior", {32, 16}, {I, I}},
-	{"ixor", {32, 16}, {I, I}}, {"imax", {32, 16}, {I, I}}, {"umax", {32, 16}, {I, I}}, {"imin", {32, 16}, {I, I}},
-	{"umin", {32, 16}, {I, I}}, {"ilt", {32, 16}, {I, I}}, {"ige", {32, 16}, {I, I}}, {"ieq", {32, 16}, {I, I}},
-	{"ine", {32, 16}, {I, I}}, {"ult", {32, 16}, {I, I}}, {"uge", {32, 16}, {I, I}},
-	{"uadd_sat", {32, 16}, {I, I}}, {"iadd_sat", {32, 16}, {I, I}}, {"usub_sat", {32, 16}, {I, I}},
-	{"isub_sat", {32, 16}, {I, I}}, {"ishl", {32, 16}, {I, SH}}, {"ishr", {32, 16}, {I, SH}},
-	{"ushr", {32, 16}, {I, SH}}, {"bitnz", {32, 16}, {I, SH}}, {"bitz", {32, 16}, {I, SH}},
-	{"umul_16x16", {32, 0}, {I32, I32}}, {"imul24", {32, 0}, {I32, I32}}, {"umul24", {32, 0}, {I32, I32}},
-	{"imul", {16, 0}, {I, I}}, {"bfm", {32, 0}, {I32, I32}},
-	{"bit_count", {32, 16}, {I}}, {"ufind_msb_rev", {32, 0}, {I}}, {"ifind_msb_rev", {32, 0}, {I32}},
-	{"find_lsb", {32, 0}, {I}}, {"bitfield_reverse", {32, 16}, {I}},
-	{"iadd3", {32, 16}, {I, I, I}}, {"imad24_ir3", {32, 0}, {I32, I32, I32}},
-	{"imadsh_mix16", {32, 0}, {I32, I32, I32}}, {"bcsel", {32, 16}, {B, I, I}}, {"icsel_eqz", {32, 16}, {I, I, I}},
-	{"shrm_ir3", {32, 16}, {I, SH, I}}, {"shlm_ir3", {32, 16}, {I, SH, I}}, {"shrg_ir3", {32, 16}, {I, SH, I}},
-	{"shlg_ir3", {32, 16}, {I, SH, I}}, {"andg_ir3", {32, 16}, {I, I, I}},
-	/* the 8-bit dot products (emit_alu_dot_4x8_as_dp4acc, _as_dp2acc) */
-	{"udot_4x8_uadd", {32, 0}, {I32, I32, I32}}, {"udot_4x8_uadd_sat", {32, 0}, {I32, I32, I32}},
-	{"sudot_4x8_iadd", {32, 0}, {I32, I32, I32}}, {"sudot_4x8_iadd_sat", {32, 0}, {I32, I32, I32}},
-	{"sdot_4x8_iadd", {32, 0}, {I32, I32, I32}}, {"sdot_4x8_iadd_sat", {32, 0}, {I32, I32, I32}},
-	/* conversions (create_cov): WIDTH is the source's */
-	{"f2f32", {16, 0}, {F}}, {"f2f16_rtne", {32, 0}, {F}}, {"f2f16_rtz", {32, 0}, {F}},
-	{"f2i32", {32, 16}, {F}}, {"f2u32", {32, 16}, {F}}, {"f2i16", {32, 16}, {F}}, {"f2u16", {32, 16}, {F}},
-	{"i2f32", {32, 16}, {I}}, {"u2f32", {32, 16}, {I}}, {"i2f16", {32, 16}, {I}}, {"u2f16", {32, 16}, {I}},
-	{"i2i32", {16, 0}, {I}}, {"u2u32", {16, 0}, {I}}, {"i2i16", {32, 0}, {I}}, {"u2u16", {32, 0}, {I}},
-	{"b2f32", {1, 0}, {B}}, {"b2f16", {1, 0}, {B}}, {"b2i32", {1, 0}, {B}}, {"b2i16", {1, 0}, {B}},
-	{"fquantize2f16", {32, 0}, {F}},
-};
+#define MAXOPS 256
+static struct op ops[MAXOPS];
+static char names[MAXOPS][64];
+static size_t nops;
 
 static const uint32_t edge_f32[] = {
 	0x00000000, 0x80000000, 0x3f800000, 0xbf800000, 0x3f000000, 0xbfc00000, 0x40000000, 0x40400000, 0xc0700000,
@@ -93,6 +63,7 @@ static const uint16_t edge_i16[] = {
 	0x1234, 0xfedc, 0x0f0f, 15, 16, 0x10,
 };
 static const uint32_t edge_sh[] = {0, 1, 2, 7, 8, 15, 16, 17, 31, 32, 33, 47, 63, 64, 255, 0xffffffff};
+static const uint8_t edge_sh8[] = {0, 1, 2, 7, 8, 15, 16, 17, 31, 32, 33, 47, 63, 64, 255};
 
 #define NEDGE(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -116,6 +87,7 @@ static unsigned edges(enum kind k, int w)
 	case I16: return NEDGE(edge_i16);
 	case I32: return NEDGE(edge_i32);
 	case SH: return NEDGE(edge_sh);
+	case SH8: return NEDGE(edge_sh8);
 	case B: return 2;
 	}
 	return 0;
@@ -131,6 +103,7 @@ static uint64_t edge(enum kind k, int w, unsigned i)
 	case I16: return edge_i16[i];
 	case I32: return edge_i32[i];
 	case SH: return edge_sh[i];
+	case SH8: return edge_sh8[i];
 	case B: return i;
 	}
 	return 0;
@@ -153,6 +126,7 @@ static uint64_t random_value(enum kind k, int w)
 	case I16: return r & 0xffff;
 	case I32: return r;
 	case SH: return (r & 1) ? (r >> 27) : (r >> 26);
+	case SH8: return (r & 1) ? (r >> 27) : (r >> 24);
 	case B: return r & 1;
 	}
 	return 0;
@@ -166,6 +140,7 @@ static int width_of(enum kind k, int w)
 	case F32:
 	case I32:
 	case SH: return 32;
+	case SH8: return 8;
 	case B: return 1;
 	default: return w;
 	}
@@ -192,6 +167,63 @@ static uint64_t get(const nir_const_value *v, int bits)
 	case 32: return v->u32;
 	default: return v->u64;
 	}
+}
+
+/* OPS.txt: NAME WIDTH... : KIND..., # to the line's end a comment */
+static int read_ops(const char *path)
+{
+	FILE *f = fopen(path, "r");
+	char line[512];
+	int n = 0;
+	if (!f) {
+		fprintf(stderr, "nirfold: %s: cannot open\n", path);
+		return -1;
+	}
+	while (fgets(line, sizeof line, f)) {
+		char *p = strchr(line, '#'), *tok, *save;
+		int colon = 0, nw = 0, nk = 0;
+		n++;
+		if (p)
+			*p = 0;
+		tok = strtok_r(line, " \t\r\n", &save);
+		if (!tok)
+			continue;
+		if (nops == MAXOPS || strlen(tok) >= sizeof names[0]) {
+			fprintf(stderr, "nirfold: %s:%d: too many operations or too long a name\n", path, n);
+			return -1;
+		}
+		strcpy(names[nops], tok);
+		ops[nops].name = names[nops];
+		while ((tok = strtok_r(NULL, " \t\r\n", &save))) {
+			if (!strcmp(tok, ":")) {
+				colon = 1;
+			} else if (!colon) {
+				int w = atoi(tok);
+				if (nw == 2 || (w != 1 && w != 8 && w != 16 && w != 32 && w != 64)) {
+					fprintf(stderr, "nirfold: %s:%d: width %s\n", path, n, tok);
+					return -1;
+				}
+				ops[nops].widths[nw++] = w;
+			} else {
+				unsigned k;
+				for (k = 0; k < sizeof kind_names / sizeof kind_names[0]; k++)
+					if (!strcmp(tok, kind_names[k]))
+						break;
+				if (nk == 3 || k == sizeof kind_names / sizeof kind_names[0]) {
+					fprintf(stderr, "nirfold: %s:%d: kind %s\n", path, n, tok);
+					return -1;
+				}
+				ops[nops].src[nk++] = (enum kind)k;
+			}
+		}
+		if (!nw || !nk) {
+			fprintf(stderr, "nirfold: %s:%d: NAME WIDTH... : KIND... expected\n", path, n);
+			return -1;
+		}
+		nops++;
+	}
+	fclose(f);
+	return 0;
 }
 
 static FILE *out;
@@ -224,18 +256,21 @@ static void fold(const nir_op_info *info, nir_op o, const struct op *op, int w, 
 
 int main(int argc, char **argv)
 {
-	if (argc != 3 || (strcmp(argv[2], "0") && strcmp(argv[2], "1"))) {
-		fprintf(stderr, "usage: nirfold OUT.lisp FP16-FLUSH (0 or 1)\n");
+	if (argc != 5 || (strcmp(argv[3], "0") && strcmp(argv[3], "1")) || (strcmp(argv[4], "0") && strcmp(argv[4], "1"))) {
+		fprintf(stderr, "usage: nirfold OPS.txt OUT.lisp FP32-FLUSH FP16-FLUSH (each 0 or 1)\n");
 		return 1;
 	}
-	mode = FLOAT_CONTROLS_DENORM_FLUSH_TO_ZERO_FP32 | (argv[2][0] == '1' ? FLOAT_CONTROLS_DENORM_FLUSH_TO_ZERO_FP16 : 0);
-	out = fopen(argv[1], "w");
+	if (read_ops(argv[1]))
+		return 1;
+	mode = (argv[3][0] == '1' ? FLOAT_CONTROLS_DENORM_FLUSH_TO_ZERO_FP32 : 0) |
+	       (argv[4][0] == '1' ? FLOAT_CONTROLS_DENORM_FLUSH_TO_ZERO_FP16 : 0);
+	out = fopen(argv[2], "w");
 	if (!out) {
-		fprintf(stderr, "nirfold: %s: cannot open\n", argv[1]);
+		fprintf(stderr, "nirfold: %s: cannot open\n", argv[2]);
 		return 1;
 	}
-	fprintf(out, "(in-package :isa.adreno)\n(nir-fold-mode %s)\n", argv[2]);
-	for (size_t n = 0; n < sizeof ops / sizeof ops[0]; n++) {
+	fprintf(out, "(in-package :nir-judge)\n(nir-fold-mode %s %s)\n", argv[3], argv[4]);
+	for (size_t n = 0; n < nops; n++) {
 		const struct op *op = &ops[n];
 		int found = -1;
 		for (unsigned o = 0; o < nir_num_opcodes; o++)
@@ -270,7 +305,7 @@ int main(int argc, char **argv)
 		}
 	}
 	if (fclose(out)) {
-		fprintf(stderr, "nirfold: %s: write failed\n", argv[1]);
+		fprintf(stderr, "nirfold: %s: write failed\n", argv[2]);
 		return 1;
 	}
 	fprintf(stderr, "nirfold: %ld folds\n", rows);

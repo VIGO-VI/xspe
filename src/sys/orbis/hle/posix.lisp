@@ -194,7 +194,8 @@
 ;; struct SceKernelModuleInfoForUnwind: st_size, name[256], eh_frame_hdr_addr at 264, eh_frame_addr,
 ;; eh_frame_size, seg0_addr, seg0_size. The eh_frame's address from the header's eh_frame_ptr (its
 ;; encoding DW_EH_PE_pcrel|sdata4, #x1B, as compilers write it: LSB 3.0, 10.6.2 [LSB-EH]).
-(defhle "libkernel" "sceKernelGetModuleInfoForUnwind" (addr flags info)
+(defun module-info-for-unwind (addr info)
+  (declare (type u64 addr info))
   (let ((m (module-of-addr addr)))
     (if (< m 0)
         #x80020003                                    ; ESRCH
@@ -210,6 +211,12 @@
           (mem-write 64 (+ info 288) (aref *mod-text* mm) :le)
           (mem-write 64 (+ info 296) (aref *mod-textsz* mm) :le)
           0))))
+;; libc's unwinder asks through libSceSysmodule too (KytyPS5's SysmoduleGetModuleInfoForUnwind passes it
+;; on [KYTYPS5])
+(defhle "libkernel" "sceKernelGetModuleInfoForUnwind" (addr flags info) (module-info-for-unwind addr info))
+(defhle "libSceSysmodule" "sceSysmoduleGetModuleInfoForUnwind" (addr flags info) (module-info-for-unwind addr info))
+;; (pc): whether PC is a signal handler's return trampoline, none here (KytyPS5's KernelIsSignalReturn)
+(defhle "libkernel" "_is_signal_return" (pc) 0)
 
 (defun debug-raise (code)
   (declare (type u64 code))

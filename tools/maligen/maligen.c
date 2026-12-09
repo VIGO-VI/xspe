@@ -1483,6 +1483,367 @@ static void read_bifrost(void)
 	close_out();
 }
 
+/* ---- pixel formats ------------------------------------------------------------------------------------- */
+
+/* lib/pan_format.c's two tables (pan_blendable_formats, pan_pipe_format), each entry kept as its macro and
+   arguments with the architectures it is on (Mesa compiles the file once per architecture, v5 to v14: its
+   #if PAN_ARCH lines are evaluated here for each), with the defines the macros read (MALI_BLEND_*, MALI_*_SWIZZLE,
+   FLAGS_*; pan_format.h's MALI_V6_* and the RGB_COMPONENT_ORDER aliases), and util/format/u_format.yaml's
+   entry of each Gallium format the tables name (little-endian). A preprocessor line other than #if/#elif on
+   PAN_ARCH, #else, #endif, #ifdef/#ifndef stops it. */
+#define FMT_C "src/panfrost/lib/pan_format.c"
+#define FMT_H "src/panfrost/lib/pan_format.h"
+#define UFMT "src/util/format/u_format.yaml"
+static const int fmt_archs[] = {5, 6, 7, 9, 10, 11, 12, 13, 14}; /* meson.build's pixel_format_versions; v4 takes v5's */
+#define NFA (sizeof fmt_archs / sizeof fmt_archs[0])
+
+typedef struct {
+	char *text; /* the Lisp form, without :archs */
+	int in[NFA];
+	char *pipe[2];
+} FEnt;
+static FEnt *fents;
+static size_t nfents;
+static char **pipes;
+static size_t npipes;
+
+static int arch_expr(const char *e, int a, int line, const char *file)
+{
+	/* PAN_ARCH op N, joined by || or && (no parentheses, && before ||) */
+	int any = 0, all = 1;
+	char op[3];
+	int n, k;
+	for (;;) {
+		while (*e == ' ')
+			e++;
+		if (sscanf(e, "PAN_ARCH %2[<>=!] %d%n", op, &n, &k) != 2)
+			die("%s line %d: #if %s: only PAN_ARCH comparisons are read", file, line, e);
+		e += k;
+		all = all && (!strcmp(op, "==") ? a == n : !strcmp(op, "<=") ? a <= n : !strcmp(op, ">=") ? a >= n :
+			      !strcmp(op, "<") ? a < n : !strcmp(op, ">") ? a > n : !strcmp(op, "!=") ? a != n :
+			      (die("%s line %d: operator %s", file, line, op), 0));
+		while (*e == ' ')
+			e++;
+		if (!strncmp(e, "&&", 2)) {
+			e += 2;
+			continue;
+		}
+		any = any || all;
+		all = 1;
+		if (!strncmp(e, "||", 2)) {
+			e += 2;
+			continue;
+		}
+		if (*e && *e != '\n' && strncmp(e, "/*", 2))
+			die("%s line %d: #if ... %s", file, line, e);
+		return any;
+	}
+}
+
+static void fent_add(const char *text, int ai, const char *p0, const char *p1)
+{
+	size_t i;
+	for (i = 0; i < nfents; i++)
+		if (!strcmp(fents[i].text, text)) {
+			fents[i].in[ai] = 1;
+			return;
+		}
+	fents = xrealloc(fents, (nfents + 1) * sizeof *fents);
+	memset(&fents[nfents], 0, sizeof *fents);
+	fents[nfents].text = cat3(text, "", "");
+	fents[nfents].in[ai] = 1;
+	fents[nfents].pipe[0] = p0 ? cat3(p0, "", "") : NULL;
+	fents[nfents].pipe[1] = p1 ? cat3(p1, "", "") : NULL;
+	nfents++;
+}
+
+static void need_pipe(const char *p)
+{
+	size_t i;
+	for (i = 0; i < npipes; i++)
+		if (!strcmp(pipes[i], p))
+			return;
+	pipes = xrealloc(pipes, (npipes + 1) * sizeof *pipes);
+	pipes[npipes++] = cat3(p, "", "");
+}
+
+static char *trim(char *s)
+{
+	char *e;
+	while (isspace((unsigned char)*s))
+		s++;
+	e = s + strlen(s);
+	while (e > s && isspace((unsigned char)e[-1]))
+		*--e = 0;
+	return s;
+}
+
+/* one architecture's pass over FILE: the table entries and the defines that hold on it */
+static void fmt_pass(const char *rel, int ai)
+{
+	size_t n, i;
+	char *text = read_file(cat3(mesa_dir, "/", rel), &n), *p = text, *nl;
+	int stack_on[16], stack_taken[16], depth = 0, on = 1, line = 0, table = 0, in_comment = 0;
+	Buf b = {0};
+	while (*p) {
+		char ln[512], *s;
+		nl = strchr(p, '\n');
+		n = nl ? (size_t)(nl - p) : strlen(p);
+		if (n >= sizeof ln)
+			die("%s line %d: too long", rel, line + 1);
+		memcpy(ln, p, n);
+		ln[n] = 0;
+		p += n + (nl != NULL);
+		line++;
+		s = trim(ln);
+		/* comments: a line inside one, or the part of a line after an unclosed one, is dropped */
+		if (in_comment) {
+			char *c = strstr(s, "*/");
+			if (!c)
+				continue;
+			in_comment = 0;
+			s = trim(c + 2);
+		}
+		{
+			char *c = strstr(s, "/*");
+			if (c && !strstr(c, "*/")) {
+				in_comment = 1;
+				*c = 0;
+				s = trim(s);
+			}
+		}
+		if (s[0] == '#') {
+			s = trim(s + 1);
+			if (!strncmp(s, "ifdef", 5) || !strncmp(s, "ifndef", 6) || (!strncmp(s, "if ", 3))) {
+				int v = strncmp(s, "if ", 3) ? 1 : arch_expr(s + 3, fmt_archs[ai], line, rel);
+				if (depth == 16)
+					die("%s line %d: #if nested too deep", rel, line);
+				stack_on[depth] = on;
+				stack_taken[depth++] = v;
+				on = on && v;
+			} else if (!strncmp(s, "elif ", 5)) {
+				int v = arch_expr(s + 5, fmt_archs[ai], line, rel);
+				if (!depth)
+					die("%s line %d: #elif outside #if", rel, line);
+				on = stack_on[depth - 1] && !stack_taken[depth - 1] && v;
+				stack_taken[depth - 1] = stack_taken[depth - 1] || v;
+			} else if (!strncmp(s, "else", 4)) {
+				if (!depth)
+					die("%s line %d: #else outside #if", rel, line);
+				on = stack_on[depth - 1] && !stack_taken[depth - 1];
+				stack_taken[depth - 1] = 1;
+			} else if (!strncmp(s, "endif", 5)) {
+				if (!depth)
+					die("%s line %d: #endif outside #if", rel, line);
+				on = stack_on[--depth];
+			} else if (on && !strncmp(s, "define ", 7)) {
+				char name[128], a[64], c[64], d[64], e[64], x[64];
+				int k = 0;
+				if (sscanf(s + 7, "MALI_BLEND_%127s (MALI_%63[A-Z0-9_] << 12) | MALI_%63[A-Z0-9]_SWIZZLE%n", name, a,
+					   c, &k) == 3 && k) {
+					b.n = 0;
+					bput(&b, "(defmali-format-define :blend \"%s\" (\"%s\" \"%s\"))", name, a, c);
+					fent_add(b.p, ai, NULL, NULL);
+				} else if (sscanf(s + 7, "MALI_%63[A-Z0-9]_SWIZZLE PAN_V6_SWIZZLE(%63[A-Z0-9], %63[A-Z0-9], %63[A-Z0-9], "
+							 "%63[A-Z0-9])", name, a, c, d, e) == 5 ||
+					   sscanf(s + 7, "MALI_V6_%63[A-Z0-9] PAN_V6_SWIZZLE(%63[A-Z0-9], %63[A-Z0-9], %63[A-Z0-9], "
+							 "%63[A-Z0-9])", name, a, c, d, e) == 5) {
+					b.n = 0;
+					bput(&b, "(defmali-format-define :%s \"%s\" (\"%s\" \"%s\" \"%s\" \"%s\"))",
+					     strncmp(s + 7, "MALI_V6_", 8) ? "swizzle-v6" : "v6", name, a, c, d, e);
+					fent_add(b.p, ai, NULL, NULL);
+				} else if (sscanf(s + 7, "MALI_%63[A-Z0-9]_SWIZZLE MALI_RGB_COMPONENT_ORDER_%63[A-Z0-9]", name, a) == 2 ||
+					   sscanf(s + 7, "MALI_RGB_COMPONENT_ORDER_%63[A-Z0-9] MALI_RGB_COMPONENT_ORDER_%63[A-Z0-9]", name,
+						  a) == 2) {
+					b.n = 0;
+					bput(&b, "(defmali-format-define :%s \"%s\" \"%s\")",
+					     strncmp(s + 7, "MALI_RGB_", 9) ? "swizzle" : "order-alias", name, a);
+					fent_add(b.p, ai, NULL, NULL);
+				} else if (sscanf(s + 7, "PAN_BIND_%63[A-Z_] BITFIELD_BIT(%63[0-9])", name, x) == 2) {
+					b.n = 0;
+					bput(&b, "(defmali-format-define :bind \"%s\" %s)", name, x);
+					fent_add(b.p, ai, NULL, NULL);
+				} else if (sscanf(s + 7, "_%1[A-Z] PAN_BIND_%63[A-Z_]", name, x) == 2) {
+					b.n = 0;
+					bput(&b, "(defmali-format-define :bind-letter \"_%s\" \"%s\")", name, x);
+					fent_add(b.p, ai, NULL, NULL);
+				} else if (sscanf(s + 7, "MALI_YUV_CR_SITING_%63[A-Z0-9_] (MALI_YUV_CR_SITING_%63[A-Z0-9_])", name, x) ==
+					   2) {
+					b.n = 0;
+					bput(&b, "(defmali-format-define :siting-alias \"%s\" \"%s\")", name, x);
+					fent_add(b.p, ai, NULL, NULL);
+				} else if (sscanf(s + 7, "YUV_%63[A-Z_] (%63[0-9])", name, x) == 2) {
+					b.n = 0;
+					bput(&b, "(defmali-format-define :yuv-swap \"%s\" %s)", name, x);
+					fent_add(b.p, ai, NULL, NULL);
+				} else if (sscanf(s + 7, "MALI_SRGB_%63[A-Z] (%63[0-9])", name, x) == 2) {
+					b.n = 0;
+					bput(&b, "(defmali-format-define :srgb \"%s\" %s)", name, x);
+					fent_add(b.p, ai, NULL, NULL);
+				} else if (sscanf(s + 7, "FLAGS_%63[A-Z_] (%63[^)])", name, x) == 2) {
+					char *t, *save = NULL;
+					b.n = 0;
+					bput(&b, "(defmali-format-define :flags \"%s\" (", name);
+					for (t = strtok_r(x, " |", &save), k = 0; t; t = strtok_r(NULL, " |", &save), k++)
+						bput(&b, "%s\"%s\"", k ? " " : "", t);
+					bput(&b, "))");
+					fent_add(b.p, ai, NULL, NULL);
+				}
+			} else if (on && strncmp(s, "define", 6) && strncmp(s, "include", 7) && strncmp(s, "undef", 5))
+				die("%s line %d: #%s is not read", rel, line, s);
+			continue;
+		}
+		if (!on)
+			continue;
+		if (!strcmp(rel, FMT_C) && (strstr(s, "GENX(pan_blendable_formats)") || strstr(s, "GENX(pan_pipe_format)"))) {
+			table = 1;
+			continue;
+		}
+		if (table && !strncmp(s, "};", 2)) {
+			table = 0;
+			continue;
+		}
+		if (table && (s[0] == 'F' || s[0] == 'B')) {
+			char mac[32], *args, *e2, *t, *f[8];
+			size_t nf = 0;
+			args = strchr(s, '(');
+			e2 = strrchr(s, ')');
+			if (!args || !e2 || (size_t)(args - s) >= sizeof mac)
+				die("%s line %d: an entry that is no MACRO(...): %s", rel, line, s);
+			memcpy(mac, s, (size_t)(args - s));
+			mac[args - s] = 0;
+			*e2 = 0;
+			for (t = strtok(args + 1, ","); t; t = strtok(NULL, ","))
+				if (nf < 8)
+					f[nf++] = trim(t);
+			if (strcmp(mac, "FMT") && strcmp(mac, "FMTC") && strcmp(mac, "FMT_YUV") && strcmp(mac, "BFMT") &&
+			    strcmp(mac, "BFMT2") && strcmp(mac, "BFMT_SRGB") && strcmp(mac, "BFMT_FLOAT"))
+				die("%s line %d: the macro %s is not read", rel, line, mac);
+			b.n = 0;
+			bput(&b, "(defmali-format \"%s\" (", mac);
+			for (i = 0; i < nf; i++)
+				bput(&b, "%s\"%s\"", i ? " " : "", f[i]);
+			bput(&b, "))");
+			if (!strcmp(mac, "BFMT_SRGB")) {
+				fent_add(b.p, ai, cat3(f[0], "_UNORM", ""), cat3(f[0], "_SRGB", ""));
+			} else
+				fent_add(b.p, ai, f[0], NULL);
+		} else if (table && *s && strncmp(s, "/*", 2))
+			die("%s line %d: %s in a table", rel, line, s);
+	}
+	if (depth)
+		die("%s: an #if without #endif", rel);
+}
+
+/* u_format.yaml: the entries of PIPES, little-endian: (defpipe-format name :layout :colorspace :block :channels
+   :swizzles [:alias-of]), :alias-of the entry's own name when NAME is its alias (u_format_gen.h's enum gives
+   the alias the entry's number) */
+static void write_ufmt(FILE *o)
+{
+	size_t n, i;
+	char *text = read_file(cat3(mesa_dir, "/", UFMT), &n), *p;
+	for (i = 0; i < npipes; i++) {
+		char key[160], *e, *ln;
+		char layout[32] = "", cs[32] = "", block[64] = "", ch[256] = "", sw[128] = "";
+		int in_be = 0;
+		char canon[128] = "";
+		snprintf(key, sizeof key, "\n- name: %s\n", pipes[i]);
+		p = strstr(text, key);
+		if (p)
+			p += strlen(key);
+		else {
+			/* a name given as another entry's alias: that entry */
+			snprintf(key, sizeof key, "\n  alias: %s\n", pipes[i]);
+			p = strstr(text, key);
+			if (!p)
+				die("%s: no format %s (pan_format.c names it)", UFMT, pipes[i]);
+			{
+				char *q = p;
+				while (q > text && strncmp(q, "\n- name: ", 9))
+					q--;
+				if (sscanf(q, "\n- name: %127s", canon) != 1)
+					die("%s: the entry %s is an alias of", UFMT, pipes[i]);
+			}
+		}
+		e = strstr(p, "\n- name: ");
+		if (!e)
+			e = p + strlen(p);
+		for (ln = p; ln < e;) {
+			char *end = memchr(ln, '\n', (size_t)(e - ln)), l[512];
+			size_t m = end ? (size_t)(end - ln) : (size_t)(e - ln);
+			if (m >= sizeof l)
+				m = sizeof l - 1;
+			memcpy(l, ln, m);
+			l[m] = 0;
+			ln += m + 1;
+			if (!strncmp(l, "  big_endian:", 13))
+				in_be = 1;
+			else if (!strncmp(l, "  little_endian:", 16) || (l[0] == ' ' && l[1] == ' ' && l[2] != ' '))
+				in_be = 0;
+			if (in_be)
+				continue;
+			sscanf(l, " layout: %31s", layout);
+			sscanf(l, " colorspace: %31s", cs);
+			sscanf(l, " block: {%63[^}]}", block);
+			sscanf(l, " channels: [%255[^]]]", ch);
+			sscanf(l, " swizzles: [%127[^]]]", sw);
+		}
+		if (!*layout || !*cs || !*block || !*sw)
+			die("%s: %s lacks a layout, colorspace, block or swizzles", UFMT, pipes[i]);
+		{
+			int w, h, d;
+			char *t;
+			int k = 0;
+			if (sscanf(block, "width: %d, height: %d, depth: %d", &w, &h, &d) != 3)
+				die("%s: %s's block {%s}", UFMT, pipes[i], block);
+			fprintf(o, "\n(defpipe-format \"%s\" :layout \"%s\" :colorspace \"%s\" :block (%d %d %d)\n  :channels (",
+				pipes[i], layout, cs, w, h, d);
+			for (t = strtok(ch, ", "); t; t = strtok(NULL, ", "))
+				fprintf(o, "%s\"%s\"", k++ ? " " : "", t);
+			fprintf(o, ") :swizzles (");
+			for (t = strtok(sw, ", "), k = 0; t; t = strtok(NULL, ", "))
+				fprintf(o, "%s\"%s\"", k++ ? " " : "", t);
+			if (*canon)
+				fprintf(o, ")\n  :alias-of \"%s\")\n", canon);
+			else
+				fprintf(o, "))\n");
+		}
+	}
+}
+
+static void read_formats(void)
+{
+	size_t ai, i, k;
+	for (ai = 0; ai < NFA; ai++) {
+		fmt_pass(FMT_H, (int)ai);
+		fmt_pass(FMT_C, (int)ai);
+	}
+	for (i = 0; i < nfents; i++)
+		for (k = 0; k < 2; k++)
+			if (fents[i].pipe[k])
+				need_pipe(fents[i].pipe[k]);
+	open_out("formats.lisp", "Mali pixel formats: Mesa's pan_format.c tables and u_format.yaml's layouts");
+	fprintf(out, ";;;; From Mesa %s ([MESAPAN]): %s's pan_blendable_formats and pan_pipe_format, each entry as its\n", version,
+		FMT_C);
+	fprintf(out, ";;;; macro and arguments with the architectures it is on (:archs; the file evaluated per architecture),\n");
+	fprintf(out, ";;;; the defines the macros read (%s's too), and %s's entry of each of\n", FMT_H, UFMT);
+	fprintf(out, ";;;; the %zu Gallium formats the tables name (little-endian). The release tarball's SHA-512 is\n;;;; %s.\n\n",
+		npipes, sha512);
+	fprintf(out, "(in-package :isa.mali)\n\n");
+	for (i = 0; i < nfents; i++) {
+		int first = 1;
+		fprintf(out, "%.*s :archs (", (int)strlen(fents[i].text) - 1, fents[i].text);
+		for (ai = 0; ai < NFA; ai++)
+			if (fents[i].in[ai]) {
+				fprintf(out, "%s%d", first ? "" : " ", fmt_archs[ai]);
+				first = 0;
+			}
+		fprintf(out, "))\n");
+	}
+	write_ufmt(out);
+	close_out();
+}
+
 int main(int argc, char **argv)
 {
 	int a;
@@ -1505,5 +1866,6 @@ int main(int argc, char **argv)
 	write_genxml();
 	read_isa();
 	read_bifrost();
+	read_formats();
 	return 0;
 }

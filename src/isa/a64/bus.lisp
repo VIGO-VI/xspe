@@ -10,9 +10,10 @@
 ;;;;   (a64-bus-write8 pa ns v) .. (a64-bus-write64 pa ns v)
 ;;;;
 ;;;; An access is aligned to its size (mmu.lisp splits an unaligned one into
-;;;; bytes, as the architecture's Mem[] does). The definitions here are the
-;;;; flat memory (the core's wide space, src/core/mem.lisp, the address cut
-;;;; to its 39 bits, NS not looked at): what a test of the CPU alone needs.
+;;;; bytes, as the architecture's Mem[] does). The definitions here (core's
+;;;; DEFBUS, src/core/bus.lisp) are the flat memory (the core's wide space,
+;;;; src/core/mem.lisp, the address cut to its 39 bits, NS not looked at):
+;;;; what a test of the CPU alone needs.
 ;;;; They are declared notinline, so a machine defines them again
 ;;;; (src/sys/nx: the T210's memory map, the GIC's banked views by NS, the
 ;;;; memory controller's TrustZone carve-outs), as src/sys/nx/bpmp/bpmp.lisp
@@ -27,21 +28,12 @@
 
 (when-a64-has (:mmu)
 
-(declaim (notinline a64-bus-read8 a64-bus-read16 a64-bus-read32 a64-bus-read64
-                    a64-bus-write8 a64-bus-write16 a64-bus-write32 a64-bus-write64 a64-excl-global))
+;; the flat memory: the wide space at the address's low 39 bits, NS not looked at (core's DEFBUS,
+;; src/core/bus.lisp); the memory (DEFMEM A64, state.lisp) is the translation's, which calls these
+(defbus a64-bus a64 :order :le :addr-width 64 :sizes (8 16 32 64) :space 39 :args ((ns u1)) :addr-arg pa
+  :defmem nil)
 
-(defun a64-bus-read8 (pa ns) (declare (type u64 pa) (type u1 ns) (ignore ns)) (wmem-read 8 (ldb (byte 39 0) pa) :le))
-(defun a64-bus-read16 (pa ns) (declare (type u64 pa) (type u1 ns) (ignore ns)) (wmem-read 16 (ldb (byte 39 0) pa) :le))
-(defun a64-bus-read32 (pa ns) (declare (type u64 pa) (type u1 ns) (ignore ns)) (wmem-read 32 (ldb (byte 39 0) pa) :le))
-(defun a64-bus-read64 (pa ns) (declare (type u64 pa) (type u1 ns) (ignore ns)) (wmem-read 64 (ldb (byte 39 0) pa) :le))
-(defun a64-bus-write8 (pa ns v)
-  (declare (type u64 pa) (type u1 ns) (type u8 v) (ignore ns)) (wmem-write 8 (ldb (byte 39 0) pa) v :le nil) nil)
-(defun a64-bus-write16 (pa ns v)
-  (declare (type u64 pa) (type u1 ns) (type u16 v) (ignore ns)) (wmem-write 16 (ldb (byte 39 0) pa) v :le nil) nil)
-(defun a64-bus-write32 (pa ns v)
-  (declare (type u64 pa) (type u1 ns) (type u32 v) (ignore ns)) (wmem-write 32 (ldb (byte 39 0) pa) v :le nil) nil)
-(defun a64-bus-write64 (pa ns v)
-  (declare (type u64 pa) (type u1 ns) (type u64 v) (ignore ns)) (wmem-write 64 (ldb (byte 39 0) pa) v :le nil) nil)
+(declaim (notinline a64-excl-global))
 
 (defun a64-excl-global (cpu pa ns size store)
   "the global exclusive monitor: a load-exclusive (STORE 0) marks PA (SIZE bytes, NS) for CPU;

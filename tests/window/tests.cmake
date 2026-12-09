@@ -66,12 +66,25 @@ if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw)
     add_test(NAME window_wayland_raw_mux
         COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWINS=2 -P ${window_t}/wayland.cmake)
+    # the ways as a build fixes them (the solver's constants): the floor's, and dma-buf pictures baked; and
+    # tools/wlprobe's facts of the test's server
+    foreach(ways floor baked probe)
+        add_test(NAME window_wayland_raw_${ways}
+            COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWAYS=${ways} -P ${window_t}/wayland.cmake)
+    endforeach()
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
         set(window_wlxml /usr/share/wayland/wayland.xml
             /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
             /usr/share/wayland-protocols/stable/presentation-time/presentation-time.xml
-            /usr/share/wayland-protocols/stable/viewporter/viewporter.xml)
+            /usr/share/wayland-protocols/stable/viewporter/viewporter.xml
+            /usr/share/wayland-protocols/stable/linux-dmabuf/linux-dmabuf-v1.xml
+            /usr/share/wayland-protocols/staging/tearing-control/tearing-control-v1.xml
+            /usr/share/wayland-protocols/staging/fifo/fifo-v1.xml
+            /usr/share/wayland-protocols/staging/commit-timing/commit-timing-v1.xml
+            /usr/share/wayland-protocols/staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml
+            /usr/share/wayland-protocols/staging/drm-lease/drm-lease-v1.xml)
         add_test(NAME window_wayland_proto
             COMMAND ${Python3_EXECUTABLE} ${window_t}/wlproto.py ${window_rt}/wlraw.c ${window_wlxml})
         set_tests_properties(window_wayland_proto PROPERTIES SKIP_REGULAR_EXPRESSION "^skipped")

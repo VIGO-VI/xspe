@@ -43,7 +43,7 @@ and no loop in the code.
 | `x11_raw` | X11, the wire protocol spoken by us (no Xlib, no XCB) | winxraw.c, xraw.c | none (no WSI): exported dma-bufs, DRI3 + Present | MIT-SHM pixmaps shown by Present |
 | `x11_xcb` | X11 via XCB | winx11.c | VK_KHR_xcb_surface | MIT-SHM pixmaps shown by Present (else CopyArea) |
 | `x11_xlib` | X11 on Xlib's connection, XCB's paths | winxlib.c (winx11.c) | VK_KHR_xlib_surface | as x11_xcb |
-| `wayland_raw` | a Wayland xdg_toplevel, the wire protocol spoken by us (no libwayland) | winwlraw.c, wlraw.c | none (no WSI); no dma-buf yet | 3 wl_shm buffers, scaled by wp_viewporter |
+| `wayland_raw` | a Wayland xdg_toplevel, the wire protocol spoken by us (no libwayland) | winwlraw.c, wlraw.c | none (no WSI); a GPU's dma-bufs (win_dmabuf_*) | 3 slots of one memfd: a udmabuf through linux-dmabuf (no copy), else wl_shm; scaled by wp_viewporter |
 | `win_raw` | Win32 on its own pump thread | winwin.c | VK_KHR_win32_surface | DIB section |
 | `android_sc` | an Android app's window with a child ASurfaceControl (API 29+) | winand.c | VK_KHR_android_surface | the window's buffer, locked; scanout: 3 AHardwareBuffers |
 | `android_ndk` | an Android app's ANativeWindow (API 21+) | winand.c | VK_KHR_android_surface | the window's buffer, locked |
@@ -242,17 +242,43 @@ wlraw.c speaks the Wayland protocol [WAYLAND] on the socket, and winwlraw.c is t
 - **The connection**: WAYLAND_SOCKET (an fd already connected; unset once taken), else WAYLAND_DISPLAY (an absolute
   path, or a name in XDG_RUNTIME_DIR). One round trip for the globals (wl_display.sync) and one for their first
   events. It binds wl_compositor 4, wl_shm, xdg_wm_base, the first wl_output (its current mode: the display's size
-  and the refresh), and wp_presentation and wp_viewporter where they are. A compositor without the first three is
-  refused, with a message.
+  and the refresh), and wp_presentation and wp_viewporter where they are. It also binds the globals of the ways that
+  the build compiled (below), and reads zwp_linux_dmabuf_v1's default feedback. A compositor without the first
+  three is refused, with a message.
 - **Sending**: a 64 KiB buffer; a request is written in place (`wl_req`), and `wl_flush` sends it with its fds.
 - **Receiving**: `wl_read` takes what the socket has without a wait, and hands each whole message on in place.
-- **Pictures**: three wl_shm buffers a window, XRGB8888 (B G R X in memory, as x11_raw's). A show is attach,
-  damage_buffer, a presentation feedback and commit. The viewport scales a picture to the window when the sizes
-  differ. A buffer is free again at its wl_buffer.release; when the compositor keeps all three for 1 s, the oldest
-  is destroyed and a new one made (said once).
+- **Pictures**: three slots a window in one memfd, made at the window's open at the display's size (3840 x 2160
+  when the output gives none). XRGB8888 (B G R X in memory, as x11_raw's). A size change makes only new wl_buffer
+  objects, no memory. A show is attach, damage_buffer, a presentation feedback and commit. The viewport scales a
+  picture to the window when the sizes differ. A slot is free again at its wl_buffer.release. When the compositor
+  holds all three, the picture is dropped and counted: never a wait. A picture larger than the window's memory is
+  refused and counted. The counts are said at the disconnect.
 - **Stamps**: wp_presentation_feedback.presented gives the vblank's time (CLOCK_MONOTONIC, from clock_id) and its
   sequence, as Present's CompleteNotify does on X11.
-- **Round trips**: the globals, and a window's first configure at its open. None in a frame.
+- **Round trips**: the globals, and a window's first configure at its open, with the dma-buf probe. None in a
+  frame.
+- **The ways** (src/hostisa/window/wayland_raw.lisp, `:choices`): each thing that the compositor or the kernel can
+  do in more than one way is a choice of the solver (src/isel/hostisa.lisp, `hostisa-choose`). The price is
+  lexicographic: (refuses, copies, degrades, polls, the declaration's order). Each choice has a floor that needs no
+  fact. With the window model native, tools/wlprobe gives the facts at configure (below) and the kit has only the
+  ways chosen (`HOSTISA_WAYLAND_RAW_<CHOICE>`, a constant). If the compositor of the run does not have a fact that
+  the build baked, the connect is refused, with the way out. With the model dynamic, every way is compiled and the
+  run takes the cheapest way whose facts it finds at the connect.
+  - picture: `dmabuf` (the window's memfd as a udmabuf, each slot a zwp_linux_dmabuf_v1 buffer, XR24 LINEAR: the
+    compositor samples our pages, no copy; CPU writes in DMA_BUF_IOCTL_SYNC brackets) or `shm` (one copy: the
+    compositor's upload). At the open, two `create` requests (rows of 260 and of 256 bytes) find the compositor's
+    pitch rule. A width that it refuses shows through wl_shm, said.
+  - latch, for a GPU's dma-buf with a fence: `syncobj` (an acquire point on a linux-drm-syncobj timeline of ours:
+    the sync file imported, then moved onto the point), `import` (the fence put into the dma-buf,
+    DMA_BUF_IOCTL_IMPORT_SYNC_FILE: the compositor's implicit sync waits) or `none` (such a show is refused). We
+    never wait for the fence.
+  - release, with the syncobj latch: `eventfd` (each release point signals an eventfd, DRM_IOCTL_SYNCOBJ_EVENTFD;
+    the eventfd and the connection are in one epoll fd, which `win_native` gives the frame loop, so a release wakes
+    the loop's one wait, the pump drains it, and win_dmabuf_idle reads a flag) or `query` (SYNCOBJ_QUERY at each
+    idle check: it polls).
+  - fifo: `barrier` (wp_fifo_v1: wait_barrier and set_barrier on each commit) or `mailbox` (FIFO is shown as
+    mailbox, said). tearing: `hint` (IMMEDIATE by the async hint) or `vsync`. timing: `timer`
+    (wp_commit_timer_v1: the commit not applied before the vblank that the frame aims at, `frame_aimed`) or `none`.
 - **Several screens** (the multiplexer, `CTIL_WIN_N` > 1): each window is a toplevel of its own on the one
   connection. It has its own surface, pictures, viewport, configures and presentation stamps. The pump, the
   feedback ring and the globals are shared. A client cannot place a toplevel [XDGSHELL], so the compositor places
@@ -265,14 +291,24 @@ It does not interfere with the session: it binds nothing that changes another cl
 management, no screen capture), and its window is a toplevel as any client's.
 
 What it does not do yet, each refused and said once:
-- **dma-bufs**: no zwp_linux_dmabuf_v1, so win_dmabuf_* and win_scanout_* are refused. A raw GPU host (amdgpu,
-  i915, sw) shows through a picture in memory. Configure refuses wayland_raw with Vulkan, Metal or Direct3D 12.
+- **Scanout**: win_scanout_show must give the release fence of the buffer before it, and the compositor does not
+  give it at the show. A GPU host's dma-bufs go through win_dmabuf_* (an idle check, no fence). win_dmabuf_present
+  is refused: win_dmabuf_import makes each buffer once. Configure refuses wayland_raw with Vulkan, Metal or
+  Direct3D 12.
 - **Vulkan**: no WSI. VK_KHR_wayland_surface takes libwayland-client's wl_display and wl_surface.
-- **FIFO**: a commit replaces the one not yet shown, so the present mode is mailbox. A FIFO show needs the frame
-  callback or commit-timing as a wait, a later step.
 - **Input**: no wl_seat. The input default is none with wayland_raw, and configure refuses an input host that
   reads another window (only none and evdev are taken).
 - **The scale**: the buffer scale is 1.
+
+## Build-time Wayland facts
+
+With the window build model native and the window host wayland_raw, configure probes the compositor
+(cmake/wlprobe.cmake, tools/wlprobe): `XSPE_WAYLAND_DISPLAY` (a name in XDG_RUNTIME_DIR or a path), else
+`WAYLAND_DISPLAY`. The probe binds globals, reads the dma-buf feedback and disconnects; it makes no surface. It
+also asks the kernel: /dev/udmabuf, the dma-buf sync file ioctls, and the timeline syncobjs and the syncobj eventfd
+of the feedback's main device. Its facts become `XSPE_WINDOW_FACTS`, from which the solver chooses the ways. With no
+compositor named, the facts are `:dynamic` and the configure says so. A compositor named that cannot be probed is an
+error that gives the way out. It is probed again when the display, wlprobe.c or wlraw.c changes.
 
 ## Build-time X11 facts
 
@@ -379,6 +415,20 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
   its size, FOCUS, pictures (the server tells window 1's pattern apart), presentation stamps (MSC 1002 each) and
   title. The close of window 1 sets CLOSE on it only, window 0 shows again after it (MSC 1003), and a dma-buf is
   refused. With the feedback ring's window forced to 0, this test fails and window_wayland_raw passes.
+- In `window_wayland_raw`, after those, two cases of the ways. First, a server with every protocol (linux-dmabuf
+  with the pitch rule of 256 bytes, tearing-control, fifo, commit-timing, and linux-drm-syncobj on a render node of
+  this machine): pictures by dma-buf, read back through the server's own map of the client's udmabuf (no copy), a
+  picture 720 wide by wl_shm, the probe's two answers, the barriers, the async hint, a commit timed 10 s on, and a
+  GPU dma-buf (a udmabuf with a signalled fence) shown on an acquire point and freed by its release point's
+  eventfd. Second, a server with linux-dmabuf only: the fence goes into the dma-buf, and FIFO is mailbox. Without
+  /dev/udmabuf or a render node, those parts are skipped and said. Each of these faults makes the test fail: no
+  transfer onto the acquire point, the probe ignored, no wait_barrier, no eventfd registered, no drain.
+- `window_wayland_raw_floor`: a build of the floor's ways on a server with every protocol: none of them is bound or
+  used, and a show with a fence is refused.
+- `window_wayland_raw_baked`: a build that baked dma-buf pictures: refused by a server without linux-dmabuf, with the
+  message; pictures by dma-buf on one with it.
+- `window_wayland_raw_probe`: tools/wlprobe against servers of the test's own: every fact, none, and fifo only. The
+  kernel's facts are this machine's.
 - `window_wayland_proto`: each opcode and value of wlraw.c against the protocol XML files of the system
   (tests/window/wlproto.py; skipped without them).
 - `window_x11_xcb_{1,2}`:

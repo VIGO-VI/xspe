@@ -41,11 +41,32 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <linux/dma-buf.h>
+#include <linux/udmabuf.h>
+#include <drm/drm.h>
+#define T_LINUX 1
+#else
+#define T_LINUX 0
+#endif
 
 #include "window.h"
+#include "hostframe.h"
+
+#ifndef WL_TEST_MODE
+/* 0 the run's ways; 1 a build of the floor's ways; 2 a build that baked dma-buf pictures; 3 tools/wlprobe */
+#define WL_TEST_MODE 0
+#endif
 
 /* the platform's clock (unix.c's): window.c's none back end reads it */
 uint64_t CTIL_N(host_real_usec)(void) { return 1; }
+/* the frame table's aim (framewait.h's): the test sets the vblank a commit is timed for */
+static uint64_t t_aimed;
+uint64_t CTIL_N(frame_aimed)(void) { return t_aimed; }
 
 static int failed;
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); \
@@ -73,7 +94,12 @@ static uint32_t pattern(uint32_t x, uint32_t y, uint32_t k)
 /* ======================================== the server ======================================== */
 
 enum { T_NONE, T_DISPLAY, T_REGISTRY, T_CALLBACK, T_COMPOSITOR, T_SHM, T_WM, T_OUTPUT, T_PRESENTATION,
-       T_VIEWPORTER, T_SURFACE, T_XSURFACE, T_TOPLEVEL, T_POOL, T_BUFFER, T_FEEDBACK, T_VIEWPORT };
+       T_VIEWPORTER, T_SURFACE, T_XSURFACE, T_TOPLEVEL, T_POOL, T_BUFFER, T_FEEDBACK, T_VIEWPORT,
+       T_DMABUF, T_PARAMS, T_DFEEDBACK, T_TEARMGR, T_TEAR, T_FIFOMGR, T_FIFO, T_TIMEMGR, T_TIMER, T_SYNCMGR,
+       T_SYNCSURF, T_TIMELINE };
+/* the globals a case's server gives beyond the core ones, and its rules */
+enum { H_DMA = 1, H_TEAR = 2, H_FIFO = 4, H_TIME = 8, H_SYNC = 16, H_PITCH256 = 32 };
+#define XR24 0x34325258u
 enum { OBJS = 4096 };
 static uint8_t type[OBJS];
 /* a pool's memory and size; a buffer's pool, offset, size, stride, format */
@@ -83,7 +109,24 @@ static uint32_t buf_pool[OBJS], buf_off[OBJS], buf_w[OBJS], buf_h[OBJS], buf_str
 
 static int sfd, s_fail, s_fds[64], s_nfds;
 static int with_wm = 1;
-static int s_mux;                       /* the case: the multiplexer's (two windows), else one window's */
+/* the case: 0 one window's, 1 the multiplexer's (two windows), 2 the direct ways (every protocol), 3 the implicit
+   latch (no syncobj), 4 a build of the floor's ways, 5 a build that baked dma-buf pictures */
+static int s_case, s_mux;
+static uint32_t s_bound;                /* the globals bound, a bit each (their names) */
+static int s_has;                       /* the case's globals and rules (H_*) */
+static int s_out_fd = -1;               /* an fd sent with the next flush (the format table) */
+static int s_rfd = -1;                  /* the server's render node, for the syncobj timeline (-1 none) */
+static uint64_t s_rdev;                 /* its dev_t: the feedback's main device */
+/* a dma-buf's params: the fd, the plane's offset and stride, the modifier; a dma-buf buffer: its pixels mapped */
+static int prm_fd[4096];
+static uint32_t prm_off[4096], prm_stride[4096], prm_mod_hi[4096], prm_mod_lo[4096];
+static const uint8_t *buf_base[4096];
+static uint8_t buf_dma[4096];
+static uint32_t s_dma_pics, s_shm_pics, s_gpu_pics, s_probe_created, s_probe_failed, s_srv_id = 0xFF000000u;
+static uint32_t s_hint, s_hints, s_set_barrier, s_wait_barrier, s_barrier_commits, s_stamped;
+static uint64_t s_stamp_ns;
+static uint32_t s_tl_handle, s_acq_set, s_latched, s_unlatched;
+static uint64_t s_acq, s_rel;
 /* the windows, in the order of their surfaces: SW at most */
 enum { SW = 2 };
 static uint32_t s_nwin;
@@ -121,12 +164,56 @@ static void s_flush(void)
 {
 	uint32_t at = 0;
 	while (at < s_out_n) {
-		ssize_t r = send(sfd, s_out + at, s_out_n - at, MSG_NOSIGNAL);
+		struct iovec v = { s_out + at, s_out_n - at };
+		struct msghdr m;
+		union {
+			char b[CMSG_SPACE(sizeof(int))];
+			struct cmsghdr align;
+		} c;
+		ssize_t r;
+		memset(&m, 0, sizeof m);
+		m.msg_iov = &v;
+		m.msg_iovlen = 1;
+		if (s_out_fd >= 0 && at == 0) {
+			struct cmsghdr *h;
+			memset(&c, 0, sizeof c);
+			m.msg_control = c.b;
+			m.msg_controllen = sizeof c.b;
+			h = CMSG_FIRSTHDR(&m);
+			h->cmsg_level = SOL_SOCKET;
+			h->cmsg_type = SCM_RIGHTS;
+			h->cmsg_len = CMSG_LEN(sizeof(int));
+			memcpy(CMSG_DATA(h), &s_out_fd, sizeof(int));
+		}
+		r = sendmsg(sfd, &m, MSG_NOSIGNAL);
 		if (r <= 0)
 			break;
+		if (at == 0 && s_out_fd >= 0) {
+			close(s_out_fd);
+			s_out_fd = -1;
+		}
 		at += (uint32_t)r;
 	}
 	s_out_n = 0;
+}
+
+/* the next fd the client sent (in order), or -1 */
+static int s_take_fd(void)
+{
+	int fd;
+	if (!s_nfds)
+		return -1;
+	fd = s_fds[0];
+	memmove(s_fds, s_fds + 1, sizeof(int) * (size_t)--s_nfds);
+	return fd;
+}
+
+/* an array argument of BYTES bytes at Q -> the words after it */
+static uint32_t *put_array(uint32_t *q, const void *b, uint32_t bytes)
+{
+	q[0] = bytes;
+	memcpy(q + 1, b, bytes);
+	return q + 1 + (bytes + 3) / 4;
 }
 
 /* the window of object ID (its surface, xdg_surface, toplevel or viewport), or SW */
@@ -177,11 +264,38 @@ static void check_picture(uint32_t i, uint32_t b)
 {
 	uint32_t p = buf_pool[b], x, y, bad = 0;
 	const uint8_t *m;
-	if (!pool_mem[p] || buf_off[b] + (uint64_t)buf_stride[b] * buf_h[b] > pool_size[p] || buf_fmt[b] != 1) {
-		SFAIL("buffer %u: out of its pool, or not XRGB8888 (%u)", b, buf_fmt[b]);
+	if (buf_dma[b]) {
+		/* a dma-buf: read through our own mapping of it, the client's pages (no copy of theirs) */
+		if (!buf_base[b] || buf_fmt[b] != XR24) {
+			SFAIL("dma-buf %u: not mapped, or not XR24 (%08x)", b, buf_fmt[b]);
+			return;
+		}
+		m = buf_base[b];
+	} else {
+		if (!pool_mem[p] || buf_off[b] + (uint64_t)buf_stride[b] * buf_h[b] > pool_size[p] || buf_fmt[b] != 1) {
+			SFAIL("buffer %u: out of its pool, or not XRGB8888 (%u)", b, buf_fmt[b]);
+			return;
+		}
+		m = (const uint8_t *)pool_mem[p] + buf_off[b];
+	}
+	if (buf_w[b] == 64 && buf_h[b] == 64) {
+		/* the GPU's buffer of the test (64 x 64): the pattern of 99, not a picture of the window's count */
+		for (y = 0; y < 64; y++)
+			for (x = 0; x < 64; x++) {
+				uint32_t c = pattern(x, y, 99), got;
+				memcpy(&got, m + (size_t)y * buf_stride[b] + 4 * x, 4);
+				if ((got & 0xFFFFFF) != ((c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF)))
+					bad++;
+			}
+		if (bad)
+			SFAIL("the GPU's dma-buf: %u pixels not its pattern", bad);
+		s_gpu_pics++;
 		return;
 	}
-	m = (const uint8_t *)pool_mem[p] + buf_off[b];
+	if (buf_dma[b])
+		s_dma_pics++;
+	else
+		s_shm_pics++;
 	for (y = 0; y < buf_h[b]; y++)
 		for (x = 0; x < buf_w[b]; x++) {
 			uint32_t c = pattern(x, y, s_pictures[i] + 16 * i), got;
@@ -196,9 +310,70 @@ static void check_picture(uint32_t i, uint32_t b)
 	s_pictures[i]++;
 }
 
+/* the default feedback: a format table of two entries (XR24 and AR24, LINEAR) as a memfd, the main device (the
+   server's render node, or 0), one tranche of both, scanout */
+static void feedback(uint32_t id)
+{
+	uint8_t tab[32];
+	uint32_t f[2] = { XR24, 0x34325241u }, k, *q;
+	uint16_t idx[2] = { 0, 1 };
+	uint64_t z = 0;
+	int fd = -1;
+	memset(tab, 0, sizeof tab);
+	for (k = 0; k < 2; k++)
+		memcpy(tab + 16 * k, &f[k], 4);
+#if T_LINUX && defined(SYS_memfd_create)
+	fd = (int)syscall(SYS_memfd_create, "fmt", 1u);
+#endif
+	if (fd < 0 || write(fd, tab, sizeof tab) != (ssize_t)sizeof tab) {
+		SFAIL("no format table");
+		return;
+	}
+	s_out_fd = fd;
+	ev(id, 1, 1)[0] = sizeof tab;                   /* format_table: the fd out of band, its size */
+	q = ev(id, 2, 3);                               /* main_device */
+	put_array(q, &s_rdev, 8);
+	q = ev(id, 4, 3);                               /* tranche_target_device */
+	put_array(q, s_rdev ? &s_rdev : &z, 8);
+	q = ev(id, 5, 2);                               /* tranche_formats: indices 0 and 1 */
+	put_array(q, idx, 4);
+	ev(id, 6, 1)[0] = 1;                            /* tranche_flags: scanout */
+	ev(id, 3, 0);                                   /* tranche_done */
+	ev(id, 0, 0);                                   /* done */
+}
+
+/* a commit with syncobj points: the acquire point signalled (no wait here), the release point signalled */
+static void sync_commit(void)
+{
+#if T_LINUX
+	struct drm_syncobj_timeline_array a;
+	uint64_t v = 0;
+	memset(&a, 0, sizeof a);
+	a.handles = (uint64_t)(uintptr_t)&s_tl_handle;
+	a.points = (uint64_t)(uintptr_t)&v;
+	a.count_handles = 1;
+	if (ioctl(s_rfd, DRM_IOCTL_SYNCOBJ_QUERY, &a) || v < s_acq) {
+		s_unlatched++;
+		SFAIL("a commit's acquire point %llu not signalled (the timeline at %llu)", (unsigned long long)s_acq,
+		      (unsigned long long)v);
+		return;
+	}
+	s_latched++;
+	a.points = (uint64_t)(uintptr_t)&s_rel;
+	if (ioctl(s_rfd, DRM_IOCTL_SYNCOBJ_TIMELINE_SIGNAL, &a))
+		SFAIL("the release point %llu not signalled", (unsigned long long)s_rel);
+#endif
+}
+
 static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 {
 	uint8_t t = id < OBJS ? type[id] : 0;
+	if (id >= 0xFF000000u) {
+		/* a buffer of the server's ids (params.create's): its destroy */
+		if (op != 0)
+			SFAIL("request %u on the server's buffer %u", op, id);
+		return;
+	}
 	switch (t) {
 	case T_DISPLAY:
 		if (op == 0) {                                  /* sync */
@@ -216,18 +391,31 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 			global(p[0], 5, "wp_presentation", 2);
 			global(p[0], 6, "wp_viewporter", 1);
 			global(p[0], 7, "wl_seat", 9);          /* not bound: no input */
+			if (s_has & H_DMA)
+				global(p[0], 8, "zwp_linux_dmabuf_v1", 5);
+			if (s_has & H_TEAR)
+				global(p[0], 9, "wp_tearing_control_manager_v1", 1);
+			if (s_has & H_FIFO)
+				global(p[0], 10, "wp_fifo_manager_v1", 1);
+			if (s_has & H_TIME)
+				global(p[0], 11, "wp_commit_timing_manager_v1", 1);
+			if ((s_has & H_SYNC) && s_rfd >= 0)
+				global(p[0], 12, "wp_linux_drm_syncobj_manager_v1", 1);
 		}
 		break;
 	case T_REGISTRY: {                                      /* bind: name, interface, version, id */
 		uint32_t name = p[0], n = (p[1] + 3) / 4, ver = p[2 + n], nid = p[3 + n];
-		static const uint8_t of[8] = { 0, T_COMPOSITOR, T_SHM, T_WM, T_OUTPUT, T_PRESENTATION, T_VIEWPORTER, 0 };
-		if (name < 1 || name > 6 || (name == 3 && !with_wm)) {
+		static const uint8_t of[13] = { 0, T_COMPOSITOR, T_SHM, T_WM, T_OUTPUT, T_PRESENTATION, T_VIEWPORTER, 0,
+						T_DMABUF, T_TEARMGR, T_FIFOMGR, T_TIMEMGR, T_SYNCMGR };
+		if (name < 1 || name > 12 || name == 7 || (name == 3 && !with_wm) ||
+		    (name >= 8 && !(s_has & (1 << (name - 8))))) {
 			SFAIL("bind of global %u", name);
 			break;
 		}
 		if (name == 1 && ver < 4)
 			SFAIL("wl_compositor bound at version %u, damage_buffer wants 4", ver);
 		s_new(nid, of[name]);
+		s_bound |= 1u << name;
 		if (name == 2) {
 			ev(nid, 0, 1)[0] = 0;                   /* format argb8888, xrgb8888 */
 			ev(nid, 0, 1)[0] = 1;
@@ -241,6 +429,8 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 				ev(nid, 2, 0);                  /* done */
 		} else if (name == 5) {
 			ev(nid, 0, 1)[0] = CLOCK_MONOTONIC;     /* clock_id */
+		} else if (name == 8 && ver != 4) {
+			SFAIL("zwp_linux_dmabuf_v1 bound at version %u, 4 wanted (the feedback)", ver);
 		}
 		break;
 	}
@@ -288,6 +478,140 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 		}
 		break;
 	case T_BUFFER:
+		if (op == 0)
+			type[id] = 0;
+		break;
+	case T_DMABUF:
+		if (op == 1) {                                  /* create_params */
+			s_new(p[0], T_PARAMS);
+			prm_fd[p[0]] = -1;
+		} else if (op == 2) {                           /* get_default_feedback */
+			s_new(p[0], T_DFEEDBACK);
+			feedback(p[0]);
+		}
+		break;
+	case T_DFEEDBACK:
+		if (op == 0)
+			type[id] = 0;
+		break;
+	case T_PARAMS:
+		if (op == 1) {                                  /* add: fd, plane, offset, stride, mod hi, lo */
+			if (prm_fd[id] >= 0)
+				SFAIL("params %u: a second plane 0", id);
+			prm_fd[id] = s_take_fd();
+			prm_off[id] = p[1];
+			prm_stride[id] = p[2];
+			prm_mod_hi[id] = p[3];
+			prm_mod_lo[id] = p[4];
+		} else if (op == 2 || op == 3) {                /* create: w, h, format, flags; create_immed: id first */
+			uint32_t nid = op == 3 ? p[0] : 0, w = p[op == 3], h = p[1 + (op == 3)], fmt = p[2 + (op == 3)];
+			int ok = prm_fd[id] >= 0 && fmt == XR24 && prm_mod_hi[id] == 0 && prm_mod_lo[id] == 0 &&
+				 prm_stride[id] >= 4 * w && (!(s_has & H_PITCH256) || prm_stride[id] % 256 == 0);
+			const uint8_t *base = NULL;
+			if (ok) {
+				size_t len = prm_off[id] + (size_t)prm_stride[id] * h;
+				void *mm = mmap(NULL, len, PROT_READ, MAP_SHARED, prm_fd[id], 0);
+				if (mm == MAP_FAILED)
+					ok = 0;
+				else
+					base = (const uint8_t *)mm + prm_off[id];
+			}
+			if (op == 2) {
+				if (ok) {
+					ev(id, 0, 1)[0] = s_srv_id++;   /* created: a buffer of the server's ids */
+					s_probe_created++;
+				} else {
+					ev(id, 1, 0);                   /* failed */
+					s_probe_failed++;
+				}
+			} else if (!ok) {
+				ev(id, 1, 0);
+			} else {
+				s_new(nid, T_BUFFER);
+				buf_dma[nid] = 1;
+				buf_base[nid] = base;
+				buf_w[nid] = w;
+				buf_h[nid] = h;
+				buf_stride[nid] = prm_stride[id];
+				buf_fmt[nid] = fmt;
+			}
+			if (prm_fd[id] >= 0)
+				close(prm_fd[id]);
+			prm_fd[id] = -1;
+		} else if (op == 0) {
+			type[id] = 0;
+		}
+		break;
+	case T_TEARMGR:
+		if (op == 1)
+			s_new(p[0], T_TEAR);
+		break;
+	case T_TEAR:
+		if (op == 0) {
+			s_hint = p[0];
+			s_hints++;
+		} else if (op == 1) {
+			type[id] = 0;
+		}
+		break;
+	case T_FIFOMGR:
+		if (op == 1)
+			s_new(p[0], T_FIFO);
+		break;
+	case T_FIFO:
+		if (op == 0)
+			s_set_barrier++;
+		else if (op == 1)
+			s_wait_barrier++;
+		else if (op == 2)
+			type[id] = 0;
+		break;
+	case T_TIMEMGR:
+		if (op == 1)
+			s_new(p[0], T_TIMER);
+		break;
+	case T_TIMER:
+		if (op == 0) {
+			s_stamp_ns = ((uint64_t)p[0] << 32 | p[1]) * 1000000000u + p[2];
+			s_stamped++;
+		} else if (op == 1) {
+			type[id] = 0;
+		}
+		break;
+	case T_SYNCMGR:
+		if (op == 1) {                                  /* get_surface: id, surface */
+			s_new(p[0], T_SYNCSURF);
+		} else if (op == 2) {                           /* import_timeline: id, fd */
+			int fd = s_take_fd();
+			s_new(p[0], T_TIMELINE);
+#if T_LINUX
+			{
+				struct drm_syncobj_handle hd;
+				memset(&hd, 0, sizeof hd);
+				hd.fd = fd;
+				if (fd < 0 || ioctl(s_rfd, DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE, &hd))
+					SFAIL("the timeline's fd is no syncobj");
+				s_tl_handle = hd.handle;
+			}
+#endif
+			if (fd >= 0)
+				close(fd);
+		}
+		break;
+	case T_SYNCSURF:
+		if (op == 1 || op == 2) {                       /* set_acquire_point, set_release_point: timeline, hi, lo */
+			uint64_t pt = (uint64_t)p[1] << 32 | p[2];
+			if (op == 1) {
+				s_acq = pt;
+				s_acq_set = 1;
+			} else {
+				s_rel = pt;
+			}
+		} else if (op == 0) {
+			type[id] = 0;
+		}
+		break;
+	case T_TIMELINE:
 		if (op == 0)
 			type[id] = 0;
 		break;
@@ -378,9 +702,17 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 					SFAIL("attach of %u, not a buffer", s_attached[i]);
 				else
 					check_picture(i, s_attached[i]);
-				/* the one shown before is free now (the new one replaces it) */
-				if (s_shown[i] && s_shown[i] != s_attached[i] && type[s_shown[i]] == T_BUFFER)
+				if (s_wait_barrier && s_wait_barrier == s_set_barrier)
+					s_barrier_commits = s_set_barrier;
+				if (s_acq_set) {
+					/* the acquire point must be signalled (the client never commits one that is not, here);
+					   the release point signalled at once: the buffer is read */
+					sync_commit();
+					s_acq_set = 0;
+				} else if (s_shown[i] && s_shown[i] != s_attached[i] && type[s_shown[i]] == T_BUFFER) {
+					/* the one shown before is free now (the new one replaces it) */
 					ev(s_shown[i], 0, 0);
+				}
 				s_shown[i] = s_attached[i];
 				s_attached[i] = 0;
 				if (s_feedback[i]) {
@@ -408,6 +740,78 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 	(void)words;
 }
 
+/* the first render node with timeline syncobjs: its fd and *DEV, or -1 (the server's timeline home and its
+   feedback's main device) */
+static int timeline_node(uint64_t *dev)
+{
+#if T_LINUX
+	int k;
+	for (k = 128; k < 192; k++) {
+		char path[32];
+		struct drm_get_cap cap;
+		struct stat st;
+		int fd;
+		snprintf(path, sizeof path, "/dev/dri/renderD%d", k);
+		fd = open(path, O_RDWR | O_CLOEXEC);
+		if (fd < 0)
+			continue;
+		memset(&cap, 0, sizeof cap);
+		cap.capability = DRM_CAP_SYNCOBJ_TIMELINE;
+		if (ioctl(fd, DRM_IOCTL_GET_CAP, &cap) == 0 && cap.value && fstat(fd, &st) == 0) {
+			*dev = (uint64_t)st.st_rdev;
+			return fd;
+		}
+		close(fd);
+	}
+#endif
+	(void)dev;
+	return -1;
+}
+
+/* the facts the test's machine has for the direct ways: /dev/udmabuf, and a render node (the server's) */
+static int t_udmabuf_ok(void) { return T_LINUX && access("/dev/udmabuf", R_OK | W_OK) == 0; }
+
+/* the checks of the cases of the ways (2 to 5) */
+static void ways_check(void)
+{
+	uint64_t now = now_ns();
+	int dma = t_udmabuf_ok(), gpu = dma && s_rfd >= 0;
+	if (s_case == 2) {
+		/* every protocol: pictures 0..3 by dma-buf (the 720-wide one by wl_shm: rows of 2880 bytes, the pitch rule
+		   of 256), the probe's 65 x 1 failed and 64 x 1 created; FIFO's barriers, the tearing hint async, one
+		   commit timed 10 s on; the GPU's buffer latched by the syncobj timeline */
+		if (dma && (s_dma_pics != 4 || s_shm_pics != 1 || s_probe_created != 1 || s_probe_failed != 1))
+			SFAIL("pictures by dma-buf %u, by wl_shm %u, probes created %u failed %u: 4, 1, 1, 1 wanted", s_dma_pics,
+			      s_shm_pics, s_probe_created, s_probe_failed);
+		if (!dma && (s_dma_pics || s_shm_pics != 5))
+			SFAIL("no udmabuf: pictures by dma-buf %u, by wl_shm %u: 0 and 5 wanted", s_dma_pics, s_shm_pics);
+		if (!s_barrier_commits || s_hint != 1 || s_stamped != 1 || s_stamp_ns < now + 5000000000ull ||
+		    s_stamp_ns > now + 15000000000ull)
+			SFAIL("barriers %u, the hint %u, commits timed %u (at %+lld ms): a barrier, async, one 10 s on wanted",
+			      s_barrier_commits, s_hint, s_stamped, (long long)(s_stamp_ns - now) / 1000000);
+		if (gpu && (s_gpu_pics != 1 || s_latched != 1))
+			SFAIL("the GPU's dma-bufs shown %u, latched %u: 1 and 1 wanted", s_gpu_pics, s_latched);
+	} else if (s_case == 3) {
+		/* no syncobj: the GPU's buffer shown with its fence in the dma-buf; FIFO asked, no barrier */
+		if (dma && (s_gpu_pics != 1 || s_latched || (s_bound & 1u << 12)))
+			SFAIL("the GPU's dma-bufs shown %u, latched by a timeline %u: 1 and 0 wanted", s_gpu_pics, s_latched);
+		if (s_set_barrier || s_wait_barrier)
+			SFAIL("a barrier with no wp_fifo_manager_v1");
+	} else if (s_case == 4) {
+		/* a build of the floor's ways, on a compositor with every protocol: none of them used */
+		if (s_dma_pics || !s_shm_pics || s_hints || s_set_barrier || s_stamped || s_latched ||
+		    (s_bound & (1u << 9 | 1u << 10 | 1u << 11 | 1u << 12)))
+			SFAIL("the floor's build used a way it did not choose: dma-buf pictures %u, hints %u, barriers %u, "
+			      "timed %u, latched %u, bound %03x", s_dma_pics, s_hints, s_set_barrier, s_stamped, s_latched,
+			      s_bound);
+	} else if (s_case == 5) {
+		/* a build that baked dma-buf pictures: refused by a compositor without linux-dmabuf, taken by one with it */
+		if (s_has & H_DMA ? dma && (s_dma_pics != 1 || s_shm_pics) : s_nwin != 0)
+			SFAIL("the baked build: windows %u, pictures by dma-buf %u, by wl_shm %u", s_nwin, s_dma_pics,
+			      s_shm_pics);
+	}
+}
+
 static int server(int fd)
 {
 	static uint8_t in[65536];
@@ -415,6 +819,8 @@ static int server(int fd)
 	int pinged = 0;
 	sfd = fd;
 	type[1] = T_DISPLAY;
+	if (s_has & H_SYNC)
+		s_rfd = timeline_node(&s_rdev);
 	for (;;) {
 		struct iovec v = { in + n, sizeof in - n };
 		union {
@@ -465,13 +871,15 @@ static int server(int fd)
 	}
 	if (with_wm) {
 		uint32_t k;
-		if (s_pong != s_ping || !s_ping)
+		if (s_nwin && (s_pong != s_ping || !s_ping))
 			SFAIL("ping %u answered by pong %u", s_ping, s_pong);
 		for (k = 0; k < s_nwin; k++)
 			if (type[s_toplevel[k]] || type[s_xsurface[k]] || type[s_surface[k]] ||
 			    (s_viewport[k] && type[s_viewport[k]]))
 				SFAIL("window %u: its objects not destroyed at the close", k);
-		if (!s_mux) {
+		if (s_case >= 2)
+			ways_check();
+		else if (!s_mux) {
 			if (s_nwin != 1)
 				SFAIL("%u windows, 1 wanted", s_nwin);
 			if (s_pictures[0] < 3)
@@ -502,7 +910,7 @@ static int server(int fd)
 
 /* ======================================== the client ======================================== */
 
-static pid_t start_server(int wm, int mux)
+static pid_t start_server(int wm, int cs, int has)
 {
 	int sv[2];
 	char v[16];
@@ -512,7 +920,9 @@ static pid_t start_server(int wm, int mux)
 		exit(1);
 	}
 	with_wm = wm;
-	s_mux = mux;
+	s_case = cs;
+	s_mux = cs == 1;
+	s_has = has;
 	pid = fork();
 	if (pid == 0) {
 		close(sv[0]);
@@ -562,6 +972,21 @@ static void show_of(uint32_t win, uint32_t w, uint32_t h, uint32_t k)
 }
 #define show(w, h, k) show_of(0, w, h, k)
 
+#if CTIL_WIN_N == 1 && WL_TEST_MODE < 3
+/* picture K shown, then the pump until its vsync stamp (with it the buffer before it released): the ways' cases
+   show one picture a vblank, as a frame loop does */
+static void shown(uint32_t w, uint32_t h, uint32_t k)
+{
+	uint64_t msc = CTIL_N(win).vsync_msc[0], until = now_ns() + 1000000000u;
+	show(w, h, k);
+	while (CTIL_N(win).vsync_msc[0] == msc && now_ns() < until) {
+		CTIL_N(host_win_pump)();
+		sleep_ms(1);
+	}
+	CHECK(CTIL_N(win).vsync_msc[0] != msc, "picture %u: no vsync stamp", k);
+}
+#endif
+
 static void title_of(uint32_t win, const char *t)
 {
 	for (; *t; t++)
@@ -570,17 +995,259 @@ static void title_of(uint32_t win, const char *t)
 }
 #define title(t) title_of(0, t)
 
-int main(void)
+
+#if CTIL_WIN_N == 1 && WL_TEST_MODE < 3
+/* ---- the GPU's stand-in: a dma-buf of ours (a udmabuf), and a signalled fence (a sync file) ---- */
+
+#if T_LINUX
+/* a dma-buf of 64 x 64 XR24, rows of 256 bytes, the pattern of 99 -> its fd, or -1 */
+static int gpu_dmabuf(void)
+{
+	struct udmabuf_create c;
+	size_t bytes = 64 * 256;
+	uint32_t x, y, *m;
+	int fd = (int)syscall(SYS_memfd_create, "gpu", 1u | 2u), u, d;
+	if (fd < 0 || ftruncate(fd, (off_t)bytes))
+		return -1;
+	m = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+	if (m == MAP_FAILED)
+		return -1;
+	for (y = 0; y < 64; y++)
+		for (x = 0; x < 64; x++)
+			m[y * 64 + x] = CTIL_WIN_PIC(pattern(x, y, 99));
+	munmap(m, bytes);
+	fcntl(fd, 1033 /* F_ADD_SEALS */, 2 /* F_SEAL_SHRINK */);
+	u = open("/dev/udmabuf", O_RDWR | O_CLOEXEC);
+	if (u < 0)
+		return -1;
+	memset(&c, 0, sizeof c);
+	c.memfd = (uint32_t)fd;
+	c.flags = UDMABUF_FLAGS_CLOEXEC;
+	c.size = bytes;
+	d = ioctl(u, UDMABUF_CREATE, &c);
+	close(u);
+	close(fd);
+	return d;
+}
+
+/* a sync file of a fence already signalled (a syncobj made signalled, exported), from a render node -> fd, or -1 */
+static int signalled_fence(void)
+{
+	int k, r = -1;
+	for (k = 128; k < 192 && r < 0; k++) {
+		char path[32];
+		struct drm_syncobj_create c;
+		struct drm_syncobj_handle h;
+		int fd;
+		snprintf(path, sizeof path, "/dev/dri/renderD%d", k);
+		fd = open(path, O_RDWR | O_CLOEXEC);
+		if (fd < 0)
+			continue;
+		memset(&c, 0, sizeof c);
+		memset(&h, 0, sizeof h);
+		c.flags = DRM_SYNCOBJ_CREATE_SIGNALED;
+		if (ioctl(fd, DRM_IOCTL_SYNCOBJ_CREATE, &c) == 0) {
+			h.handle = c.handle;
+			h.flags = DRM_SYNCOBJ_HANDLE_TO_FD_FLAGS_EXPORT_SYNC_FILE;
+			if (ioctl(fd, DRM_IOCTL_SYNCOBJ_HANDLE_TO_FD, &h) == 0)
+				r = h.fd;
+		}
+		close(fd);
+	}
+	return r;
+}
+#endif
+
+/* the GPU's dma-buf shown with a signalled fence, then free again (the release point, or wl_buffer.release after
+   ANOTHER picture) -> 1 shown and freed, 0 skipped (no udmabuf or no render node), -1 failed */
+static int gpu_show(int another)
+{
+#if T_LINUX
+	int d = gpu_dmabuf(), f, ok = -1, r;
+	if (d < 0)
+		return 0;
+	f = signalled_fence();
+	if (f < 0) {
+		close(d);
+		return 0;
+	}
+	CHECK(CTIL_N(win_dmabuf_import)(0, 0, d, 64, 64, 256, 0, 0x3231564Eu /* NV12 */, 0) == -1,
+	      "a format not in the feedback taken");
+	if (CTIL_N(win_dmabuf_import)(0, 0, d, 64, 64, 256, 0, XR24, 0) == 0 && CTIL_N(win_dmabuf_show)(0, 0, f) == 0) {
+		if (another)
+			show(320, 240, (uint32_t)another);
+		for (r = 0; r < 200 && !CTIL_N(win_dmabuf_idle)(0, 0); r++) {
+			CTIL_N(host_win_pump)();
+			sleep_ms(5);
+		}
+		ok = CTIL_N(win_dmabuf_idle)(0, 0) ? 1 : -1;
+	}
+	close(d);
+	return ok;
+#else
+	(void)another;
+	return 0;
+#endif
+}
+
+/* one case of the ways: a server of case CS with globals HAS, in a child -> the child's status */
+static int ways_case(int cs, int has)
+{
+	pid_t pid = fork();
+	int st;
+	if (pid == 0) {
+		pid_t srv = start_server(1, cs, has);
+		int g;
+		failed = 0;
+		if (cs == 5 && !(has & H_DMA)) {
+			CHECK(CTIL_N(win_available)() == 0, "a build that baked dma-buf pictures took a compositor without it");
+		} else if (CTIL_N(win_available)() && CTIL_N(win_open)(0, 320, 240, 0) == 0) {
+			shown(320, 240, 0);
+			if (cs == 2) {
+				shown(320, 240, 1);
+				CTIL_N(host_win_want)(0, CTIL_WIN_WANT_PRESENT, CTIL_WIN_FIFO);
+				CHECK(pump_until(CTIL_WIN_GET_PRESENT, ~0u, CTIL_WIN_FIFO), "FIFO not taken");
+				shown(320, 240, 2);
+				CTIL_N(host_win_want)(0, CTIL_WIN_WANT_PRESENT, CTIL_WIN_IMMEDIATE);
+				CHECK(pump_until(CTIL_WIN_GET_PRESENT, ~0u, CTIL_WIN_IMMEDIATE), "IMMEDIATE not taken");
+				t_aimed = now_ns() + 10000000000ull;
+				shown(320, 240, 3);
+				t_aimed = 0;
+				shown(720, 480, 4);
+				g = gpu_show(0);
+				CHECK(g >= 0, "the GPU's dma-buf not shown, or not freed by its release point");
+				printf("client: the GPU's dma-buf %s\n", g ? "shown and freed" : "skipped (no udmabuf or render node)");
+			} else if (cs == 3) {
+				CTIL_N(host_win_want)(0, CTIL_WIN_WANT_PRESENT, CTIL_WIN_FIFO);
+				CHECK(pump_until(CTIL_WIN_GET_PRESENT, ~0u, CTIL_WIN_MAILBOX), "FIFO with no wp_fifo_v1: not mailbox");
+				g = gpu_show(1);
+				CHECK(g >= 0, "the GPU's dma-buf not shown, or not freed by wl_buffer.release");
+				printf("client: the GPU's dma-buf %s\n", g ? "shown with its fence in it, and freed" : "skipped");
+			} else if (cs == 4) {
+				shown(320, 240, 1);
+				CTIL_N(host_win_want)(0, CTIL_WIN_WANT_PRESENT, CTIL_WIN_FIFO);
+				CHECK(pump_until(CTIL_WIN_GET_PRESENT, ~0u, CTIL_WIN_MAILBOX), "the floor's build took FIFO");
+				t_aimed = now_ns() + 10000000000ull;
+				shown(320, 240, 2);
+#if T_LINUX
+				{
+					int d = gpu_dmabuf(), f = signalled_fence();
+					if (d >= 0 && f >= 0) {
+						CHECK(CTIL_N(win_dmabuf_import)(0, 0, d, 64, 64, 256, 0, XR24, 0) == 0, "no import");
+						CHECK(CTIL_N(win_dmabuf_show)(0, 0, f) == -1, "the floor's build showed a fence");
+					} else if (f >= 0) {
+						close(f);
+					}
+					if (d >= 0)
+						close(d);
+				}
+#endif
+			}
+			CTIL_N(win_close)(0);
+		} else {
+			CHECK(0, "case %d: no window", cs);
+		}
+		st = server_status(srv);
+		CHECK(st == 0, "the server of case %d: exit %d", cs, st);
+		printf("client: case %d %s\n", cs, failed ? "FAILED" : "as wanted");
+		fflush(stdout);
+		_exit(failed ? 1 : 0);
+	}
+	return server_status(pid);
+}
+
+#endif
+
+#if WL_TEST_MODE == 3
+/* tools/wlprobe (PROBE) against a server of case 6 with globals HAS: its facts on stdout -> 0 as wanted */
+static int probe_case(const char *probe, int has)
+{
+	char out[512], want[512];
+	int pfd[2], st, n = 0, r, rfd;
+	uint64_t dev = 0;
+	pid_t srv, pid;
+	fflush(stdout);
+	srv = start_server(1, 6, has);
+	if (pipe(pfd))
+		return -1;
+	pid = fork();
+	if (pid == 0) {
+		dup2(pfd[1], 1);
+		close(pfd[0]);
+		execl(probe, probe, (char *)NULL);
+		_exit(127);
+	}
+	close(pfd[1]);
+	/* the probe has the socket now: ours closed, so the server ends with the probe */
+	close(atoi(getenv("WAYLAND_SOCKET")));
+	unsetenv("WAYLAND_SOCKET");
+	while (n < (int)sizeof out - 1 && (r = (int)read(pfd[0], out + n, sizeof out - 1 - (size_t)n)) > 0)
+		n += r;
+	out[n] = 0;
+	close(pfd[0]);
+	st = server_status(pid);
+	CHECK(st == 0, "wlprobe: exit %d", st);
+	st = server_status(srv);
+	CHECK(st == 0, "the probe's server: exit %d", st);
+	/* the facts wanted: the server's globals, and this machine's kernel facts (/dev/udmabuf, a render node) */
+	rfd = timeline_node(&dev);
+	if (rfd >= 0)
+		close(rfd);
+	snprintf(want, sizeof want, "%s%s%s%s%s%s%s%s", has & H_DMA ? " :wl-dmabuf :wl-dmabuf-xr24-linear" : "",
+		 t_udmabuf_ok() ? " :udmabuf" : "", t_udmabuf_ok() && strstr(out, ":dmabuf-import-sync-file")
+							? " :dmabuf-import-sync-file" : "",
+		 (has & H_SYNC) && (has & H_DMA) && rfd >= 0 ? " :wl-syncobj" : "", has & H_FIFO ? " :wl-fifo" : "",
+		 has & H_TEAR ? " :wl-tearing" : "", has & H_TIME ? " :wl-commit-timing" : "",
+		 (has & H_SYNC) && (has & H_DMA) && rfd >= 0 && strstr(out, ":drm-syncobj-eventfd") ? " :drm-syncobj-eventfd"
+												      : "");
+	{
+		char w2[520];
+		snprintf(w2, sizeof w2, "(%s)\n", want[0] ? want + 1 : "");
+		CHECK(!strcmp(out, w2), "wlprobe said %s, not %s", out, w2);
+	}
+	printf("client: wlprobe: %s", out);
+	return failed;
+}
+#endif
+
+int main(int argc, char **argv)
 {
 	pid_t pid;
 	uint32_t k;
 	int st;
+	(void)argc;
+	(void)argv;
 	signal(SIGPIPE, SIG_IGN);
+#if WL_TEST_MODE == 3
+	(void)k;
+	(void)pid;
+	(void)st;
+	CHECK(argc > 1, "wayland PROBE: the probe's path");
+	if (argc > 1) {
+		probe_case(argv[1], H_DMA | H_TEAR | H_FIFO | H_TIME | H_SYNC);
+		probe_case(argv[1], 0);
+		probe_case(argv[1], H_FIFO);
+	}
+	printf("%s\n", failed ? "FAILED" : "PASS");
+	return failed ? 1 : 0;
+#endif
+#if WL_TEST_MODE == 2
+	(void)k;
+	(void)pid;
+	st = ways_case(5, 0);
+	CHECK(st == 0, "the baked build without linux-dmabuf: exit %d", st);
+	if (t_udmabuf_ok()) {
+		st = ways_case(5, H_DMA);
+		CHECK(st == 0, "the baked build with linux-dmabuf: exit %d", st);
+	}
+	printf("%s\n", failed ? "FAILED" : "PASS");
+	return failed ? 1 : 0;
+#endif
 	/* each case in a child of its own, with a server of its own: the back end keeps a refusal for the run */
 	pid = fork();
 	if (pid == 0) {
 		/* a server with no xdg_wm_base: refused, said; the connection closed, so the server ends */
-		pid_t srv = start_server(0, 0);
+		pid_t srv = start_server(0, 0, 0);
 		CHECK(CTIL_N(win_available)() == 0, "a server with no xdg_wm_base taken");
 		CHECK(CTIL_N(win_open)(0, 320, 240, 0) == -1, "a window opened with no xdg_wm_base");
 		st = server_status(srv);
@@ -593,7 +1260,7 @@ int main(void)
 	CHECK(st == 0, "the refusal's run: exit %d", st);
 	pid = fork();
 	if (pid == 0) {
-		pid_t srv = start_server(1, 0);
+		pid_t srv = start_server(1, 0, 0);
 		uint64_t t0;
 		int r;
 		failed = 0;
@@ -659,7 +1326,7 @@ int main(void)
 	if (pid == 0) {
 		/* the multiplexer: two windows on the one connection, each its own surface, pictures, stamps and
 		   events; window 1's close is its own (the run's to end: window-events), window 0 goes on */
-		pid_t srv = start_server(1, 1);
+		pid_t srv = start_server(1, 1, 0);
 		int r;
 		failed = 0;
 		CHECK(CTIL_N(win_open)(0, 320, 240, 0) == 0, "no window 0");
@@ -705,6 +1372,15 @@ int main(void)
 	}
 	st = server_status(pid);
 	CHECK(st == 0, "the multiplexer's run: exit %d", st);
+#endif
+#if WL_TEST_MODE == 0 && CTIL_WIN_N == 1
+	st = ways_case(2, H_DMA | H_TEAR | H_FIFO | H_TIME | H_SYNC | H_PITCH256);
+	CHECK(st == 0, "the direct ways: exit %d", st);
+	st = ways_case(3, H_DMA);
+	CHECK(st == 0, "the implicit latch: exit %d", st);
+#elif WL_TEST_MODE == 1
+	st = ways_case(4, H_DMA | H_TEAR | H_FIFO | H_TIME | H_SYNC);
+	CHECK(st == 0, "the floor's build: exit %d", st);
 #endif
 	printf("%s\n", failed ? "FAILED" : "PASS");
 	return failed ? 1 : 0;

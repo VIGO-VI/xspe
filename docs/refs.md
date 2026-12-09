@@ -4793,6 +4793,90 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `dcb12279a03746301fe490aaed4b38a403485a925abfce2ccfceb644e104fe71`, MIT,
   read 2026-12-09): wp_viewporter.get_viewport, wp_viewport
   set_destination (-1, -1 unsets it).
+- **[LINUXDMABUF]** linux-dmabuf, stable, version 5 in the file,
+  wayland-protocols 1.50: `stable/linux-dmabuf/linux-dmabuf-v1.xml`
+  (SHA-256 `d4feffb8c0a3dbdecfff141f4d65d88d91ff2b022cb343c988b73e3c358d9a76`,
+  MIT, read 2026-12-09): zwp_linux_dmabuf_v1 (create_params,
+  get_default_feedback from version 4), zwp_linux_buffer_params_v1 (add:
+  fd, plane, offset, stride, modifier_hi, modifier_lo; create, answered by
+  created or failed with no protocol error; create_immed),
+  zwp_linux_dmabuf_feedback_v1 (format_table: an fd and its size, entries
+  of 16 bytes: format u32, 4 bytes of padding, modifier u64; main_device and
+  tranche_target_device: a dev_t in an array; tranche_formats: an array of
+  u16 indices into the table; tranche_flags, scanout = 1; tranche_done;
+  done).
+- **[TEARING]** tearing-control, staging, wayland-protocols 1.50:
+  `staging/tearing-control/tearing-control-v1.xml` (SHA-256
+  `846895b4a90ba1ddd75673cefc596480beef318f1694ec7dbca0fec54bb27043`, MIT,
+  read 2026-12-09): wp_tearing_control_manager_v1.get_tearing_control,
+  wp_tearing_control_v1.set_presentation_hint (vsync 0, async 1), a hint
+  that is double-buffered state of the surface.
+- **[WLFIFO]** fifo, staging, wayland-protocols 1.50:
+  `staging/fifo/fifo-v1.xml` (SHA-256
+  `0b6c31dfe6bca19b712745c9de7a4a398558cfa1087b1938e96fd3b10ffc1069`, MIT,
+  read 2026-12-09): wp_fifo_manager_v1.get_fifo, wp_fifo_v1 (set_barrier,
+  wait_barrier: a commit with wait_barrier is not applied before the
+  barrier that the commit before it set is cleared, at the next refresh).
+- **[COMMITTIMING]** commit-timing, staging, wayland-protocols 1.50:
+  `staging/commit-timing/commit-timing-v1.xml` (SHA-256
+  `ff3fcf31d13d44bad756a50fda663a43008bacbbd2bf8cba3a1bf5ffe7f54172`, MIT,
+  read 2026-12-09): wp_commit_timing_manager_v1.get_timer,
+  wp_commit_timer_v1.set_timestamp (tv_sec_hi, tv_sec_lo, tv_nsec, in the
+  clock of wp_presentation: the commit not applied before that time).
+- **[WLSYNCOBJ]** linux-drm-syncobj, staging, wayland-protocols 1.50:
+  `staging/linux-drm-syncobj/linux-drm-syncobj-v1.xml` (SHA-256
+  `5ede41a56eced6aa635caa7ab2996066bff9fd211620dbf9f73aafab740bec71`, MIT,
+  read 2026-12-09): wp_linux_drm_syncobj_manager_v1 (get_surface,
+  import_timeline: an fd of a DRM timeline syncobj),
+  wp_linux_drm_syncobj_surface_v1 (set_acquire_point, set_release_point:
+  timeline, point_hi, point_lo; a wl_shm buffer on such a surface with
+  points is a protocol error), wp_linux_drm_syncobj_timeline_v1.destroy.
+- **[DRMLEASE]** drm-lease, staging, wayland-protocols 1.50:
+  `staging/drm-lease/drm-lease-v1.xml` (SHA-256
+  `18f325e92285473eca0567ea1038abb16849b8638b36e458ff551f3ca68ef80c`, MIT,
+  read 2026-12-09): the opcodes of wp_drm_lease_device_v1 and its
+  connectors and requests, declared in wlraw.c for the lease host to come.
+- **[UDMABUF]** Linux 7.1 (`linux-api-headers 1:7.1-1`),
+  `include/uapi/linux/udmabuf.h` (SHA-256
+  `de136b289f9062c478853912b3ad409ef5e4bd4c62b6cda79a55e8bec5dcf602`,
+  GPL-2.0 WITH Linux-syscall-note, read 2026-12-09): UDMABUF_CREATE on
+  /dev/udmabuf, struct udmabuf_create (memfd, flags with
+  UDMABUF_FLAGS_CLOEXEC, offset, size), which gives a dma-buf fd of the
+  memfd's pages. The memfd must be sealed against shrinking (F_SEAL_SHRINK)
+  and offset and size must be page-aligned *(unverified: from memory of
+  drivers/dma-buf/udmabuf.c, not read for this)*.
+- **[DMABUFUAPI]** Linux 7.1 (`linux-api-headers 1:7.1-1`),
+  `include/uapi/linux/dma-buf.h` (SHA-256
+  `01b82c25b8b8b5d287422010374e6f84082795af8d0a53d760aabda938681dd3`,
+  GPL-2.0 WITH Linux-syscall-note, read 2026-12-09): DMA_BUF_IOCTL_SYNC
+  (struct dma_buf_sync: DMA_BUF_SYNC_START or END with READ, WRITE or RW),
+  DMA_BUF_IOCTL_IMPORT_SYNC_FILE (struct dma_buf_import_sync_file: flags,
+  fd: the fence added to the buffer's reservation, which implicit sync
+  waits for).
+- **[DRMSYNCOBJ]** Linux 7.1 (`linux-api-headers 1:7.1-1`),
+  `include/uapi/drm/drm.h` (SHA-256
+  `f9eadbfa0f9e1aeacc27f5c931ca3bd7b46974dbad817cd02fe601ccb5cdf08d`, MIT,
+  read 2026-12-09): DRM_CAP_SYNCOBJ_TIMELINE, DRM_IOCTL_SYNCOBJ_CREATE
+  (DRM_SYNCOBJ_CREATE_SIGNALED), _DESTROY, _HANDLE_TO_FD
+  (DRM_SYNCOBJ_HANDLE_TO_FD_FLAGS_EXPORT_SYNC_FILE), _FD_TO_HANDLE
+  (DRM_SYNCOBJ_FD_TO_HANDLE_FLAGS_IMPORT_SYNC_FILE), _TRANSFER (a binary
+  syncobj's fence onto a timeline's point), _QUERY (a timeline's last
+  signalled point), _TIMELINE_SIGNAL, _EVENTFD (struct drm_syncobj_eventfd:
+  handle, flags 0 to wait for the point to be signalled, point, an
+  existing eventfd).
+- **[DRMFOURCC]** Linux 7.1 (`linux-api-headers 1:7.1-1`),
+  `include/uapi/drm/drm_fourcc.h` (SHA-256
+  `0ef14e85492d033f1f603b084c4700ac10edee4142a1590e2ef5325d999e7d52`, MIT,
+  read 2026-12-09): DRM_FORMAT_XRGB8888 = fourcc 'X' 'R' '2' '4'
+  (0x34325258), x:R:G:B 8:8:8:8 little endian, so B G R X in memory;
+  DRM_FORMAT_MOD_LINEAR = 0.
+- **[LNXFCNTL]** Linux 7.1 (`linux-api-headers 1:7.1-1`),
+  `include/uapi/linux/fcntl.h` (SHA-256
+  `97a6f7544099b95d90b217acd59ec32301ef9f950d12532deed07eea50ab2356`,
+  GPL-2.0 WITH Linux-syscall-note, read 2026-12-09): F_ADD_SEALS =
+  F_LINUX_SPECIFIC_BASE + 9 (the base 1024 in
+  `include/uapi/asm-generic/fcntl.h`), F_SEAL_SHRINK = 2; and
+  `include/uapi/linux/memfd.h`: MFD_CLOEXEC 1, MFD_ALLOW_SEALING 2.
 
 ### Media: codecs and video engines (src/lib/mediafmt, docs/media.md)
 

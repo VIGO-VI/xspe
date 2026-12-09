@@ -17,11 +17,13 @@
  *
  * The output: one buffer, the requests' words appended (wl_req), with the fds to send beside; wl_flush sends them
  * (a blocking send: the messages are short and the socket's buffer large). The input: wl_read reads what the
- * socket has, never waiting, and hands each whole message to wl_on_event (the back end's); the fds that come are
- * closed (this back end binds nothing that sends one: no wl_seat, so no keymap).
+ * socket has, never waiting, and hands each whole message to wl_on_event (the back end's). The fds that come are
+ * queued in the order they came: the handler of an event with an fd argument takes it (wl_take_fd), so each such
+ * event of an object the back end binds must take its fd (a format table, a lease's DRM fd, a keymap).
  *
  * The opcodes this file and winwlraw.c use are the WL_* below, each its request's or event's position in its
- * interface in the protocol's XML ([WAYLAND] wayland.xml, [XDGSHELL], [PRESTIME], [VIEWPORTER]); the test
+ * interface in the protocol's XML ([WAYLAND] wayland.xml, [XDGSHELL], [PRESTIME], [VIEWPORTER], [LINUXDMABUF],
+ * [TEARING], [WLFIFO], [COMMITTIMING], [WLSYNCOBJ], [DRMLEASE]); the test
  * window_wayland_proto checks each against the XML files of the system.
  */
 #include <errno.h>
@@ -63,6 +65,36 @@
 #define WP_VIEWPORTER_GET_VIEWPORT 1
 #define WP_VIEWPORT_DESTROY 0
 #define WP_VIEWPORT_SET_DESTINATION 2
+#define ZWP_LINUX_DMABUF_V1_CREATE_PARAMS 1
+#define ZWP_LINUX_DMABUF_V1_GET_DEFAULT_FEEDBACK 2
+#define ZWP_LINUX_DMABUF_V1_GET_SURFACE_FEEDBACK 3
+#define ZWP_LINUX_BUFFER_PARAMS_V1_DESTROY 0
+#define ZWP_LINUX_BUFFER_PARAMS_V1_ADD 1
+#define ZWP_LINUX_BUFFER_PARAMS_V1_CREATE 2
+#define ZWP_LINUX_BUFFER_PARAMS_V1_CREATE_IMMED 3
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_DESTROY 0
+#define WP_TEARING_CONTROL_MANAGER_V1_GET_TEARING_CONTROL 1
+#define WP_TEARING_CONTROL_V1_SET_PRESENTATION_HINT 0
+#define WP_TEARING_CONTROL_V1_DESTROY 1
+#define WP_FIFO_MANAGER_V1_GET_FIFO 1
+#define WP_FIFO_V1_SET_BARRIER 0
+#define WP_FIFO_V1_WAIT_BARRIER 1
+#define WP_FIFO_V1_DESTROY 2
+#define WP_COMMIT_TIMING_MANAGER_V1_GET_TIMER 1
+#define WP_COMMIT_TIMER_V1_SET_TIMESTAMP 0
+#define WP_COMMIT_TIMER_V1_DESTROY 1
+#define WP_LINUX_DRM_SYNCOBJ_MANAGER_V1_GET_SURFACE 1
+#define WP_LINUX_DRM_SYNCOBJ_MANAGER_V1_IMPORT_TIMELINE 2
+#define WP_LINUX_DRM_SYNCOBJ_SURFACE_V1_DESTROY 0
+#define WP_LINUX_DRM_SYNCOBJ_SURFACE_V1_SET_ACQUIRE_POINT 1
+#define WP_LINUX_DRM_SYNCOBJ_SURFACE_V1_SET_RELEASE_POINT 2
+#define WP_LINUX_DRM_SYNCOBJ_TIMELINE_V1_DESTROY 0
+#define WP_DRM_LEASE_DEVICE_V1_CREATE_LEASE_REQUEST 0
+#define WP_DRM_LEASE_DEVICE_V1_RELEASE 1
+#define WP_DRM_LEASE_CONNECTOR_V1_DESTROY 0
+#define WP_DRM_LEASE_REQUEST_V1_REQUEST_CONNECTOR 0
+#define WP_DRM_LEASE_REQUEST_V1_SUBMIT 1
+#define WP_DRM_LEASE_V1_DESTROY 0
 /* ---- the opcodes: events (the server's) ---- */
 #define WL_DISPLAY_ERROR 0
 #define WL_DISPLAY_DELETE_ID 1
@@ -77,11 +109,34 @@
 #define WP_PRESENTATION_CLOCK_ID 0
 #define WP_PRESENTATION_FEEDBACK_PRESENTED 1
 #define WP_PRESENTATION_FEEDBACK_DISCARDED 2
+#define ZWP_LINUX_BUFFER_PARAMS_V1_CREATED 0
+#define ZWP_LINUX_BUFFER_PARAMS_V1_FAILED 1
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_DONE 0
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_FORMAT_TABLE 1
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_MAIN_DEVICE 2
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_DONE 3
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_TARGET_DEVICE 4
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_FORMATS 5
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_FLAGS 6
+#define WP_DRM_LEASE_DEVICE_V1_DRM_FD 0
+#define WP_DRM_LEASE_DEVICE_V1_CONNECTOR 1
+#define WP_DRM_LEASE_DEVICE_V1_DONE 2
+#define WP_DRM_LEASE_DEVICE_V1_RELEASED 3
+#define WP_DRM_LEASE_CONNECTOR_V1_NAME 0
+#define WP_DRM_LEASE_CONNECTOR_V1_DESCRIPTION 1
+#define WP_DRM_LEASE_CONNECTOR_V1_CONNECTOR_ID 2
+#define WP_DRM_LEASE_CONNECTOR_V1_DONE 3
+#define WP_DRM_LEASE_CONNECTOR_V1_WITHDRAWN 4
+#define WP_DRM_LEASE_V1_LEASE_FD 0
+#define WP_DRM_LEASE_V1_FINISHED 1
 /* ---- the enumerations used ---- */
 #define WL_SHM_FORMAT_XRGB8888 1          /* wl_shm.format: B G R X in memory on a little-endian host */
 #define WL_OUTPUT_MODE_CURRENT 0x1        /* wl_output.mode's flags */
 #define XDG_TOPLEVEL_STATE_FULLSCREEN 2   /* xdg_toplevel.state */
 #define XDG_TOPLEVEL_STATE_ACTIVATED 4
+#define ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_FLAGS_SCANOUT 1
+#define WP_TEARING_CONTROL_V1_PRESENTATION_HINT_VSYNC 0
+#define WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC 1
 
 enum { WL_OUT = 65536, WL_IN = 65536, WL_FDS = 28 };
 
@@ -92,6 +147,8 @@ struct wl_conn {
 	uint32_t in_n;                       /* bytes read and not handed out */
 	int nfds;                            /* fds to send with the next flush */
 	int fds[WL_FDS];
+	int nin;                             /* fds received and not yet taken */
+	int in_fds[WL_FDS];
 	uint8_t out[WL_OUT];
 	uint8_t in[WL_IN];
 };
@@ -123,7 +180,7 @@ static int wl_connect(void)
 	WL.lost = 0;
 	WL.next_id = 2;
 	WL.out_n = WL.in_n = 0;
-	WL.nfds = 0;
+	WL.nfds = WL.nin = 0;
 	if (s && *s) {
 		char *end;
 		long v = strtol(s, &end, 10);
@@ -156,8 +213,10 @@ static void wl_disconnect(void)
 		close(WL.fd);
 	for (k = 0; k < WL.nfds; k++)
 		close(WL.fds[k]);
+	for (k = 0; k < WL.nin; k++)
+		close(WL.in_fds[k]);
 	WL.fd = -1;
-	WL.nfds = 0;
+	WL.nfds = WL.nin = 0;
 	WL.out_n = WL.in_n = 0;
 }
 
@@ -246,6 +305,17 @@ static int wl_put_fd(int fd)
 	return 0;
 }
 
+/* the next fd received, for the event being handled that has one -> the fd (the caller's to close), or -1 */
+static int wl_take_fd(void)
+{
+	int fd;
+	if (!WL.nin)
+		return -1;
+	fd = WL.in_fds[0];
+	memmove(WL.in_fds, WL.in_fds + 1, sizeof(int) * (size_t)--WL.nin);
+	return fd;
+}
+
 /* a string argument of an event at P (WORDS left) -> its text (0-terminated in place), or "" */
 static const char *wl_get_str(const uint32_t *p, uint32_t words)
 {
@@ -298,7 +368,10 @@ static int wl_read(void)
 					n = WL_FDS;
 				memcpy(fds, CMSG_DATA(h), sizeof(int) * (size_t)n);
 				for (k = 0; k < n; k++)
-					close(fds[k]);
+					if (WL.nin < WL_FDS)
+						WL.in_fds[WL.nin++] = fds[k];
+					else
+						close(fds[k]);   /* more than the queue holds: the connection is broken */
 			}
 		WL.in_n += (uint32_t)r;
 		while (WL.in_n - at >= 8) {

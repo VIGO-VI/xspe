@@ -803,6 +803,19 @@ xspe_switch(window-none VAR XSPE_WINDOW_NONE DOC "the build has no window system
 # extension's code; dynamic, every fact is asked at run time (CI, or a build for another machine's server). The
 # family's key is XSPE_WINDOW_MODEL (cmake/buildmodel.cmake, docs/build-models.md); the C sees
 # KIT_MODEL_WINDOW_DYNAMIC 0 or 1 (cmake/window.cmake).
+# wayland_raw's ways (src/hostisa/window/wayland_raw.lisp's :choices) are the solver's, from the facts of a
+# compositor and of the kernel (cmake/wlprobe.cmake): native, the compositor XSPE_WAYLAND_DISPLAY (else
+# WAYLAND_DISPLAY) is probed now and the kit has only the ways chosen; dynamic, every way is compiled and the run
+# chooses at its connect (XSPE_WINDOW_FACTS :dynamic).
+if(XSPE_WINDOW_HOST_IS STREQUAL "wayland_raw")
+    set(XSPE_WAYLAND_DISPLAY "" CACHE STRING "the Wayland compositor to probe (XSPE_WINDOW_MODEL=native): a WAYLAND_DISPLAY; empty: WAYLAND_DISPLAY's")
+    if(XSPE_WINDOW_MODEL STREQUAL "native")
+        include(${CMAKE_CURRENT_LIST_DIR}/wlprobe.cmake)
+        xspe_wl_probe()
+    else()
+        set(XSPE_WINDOW_FACTS ":dynamic")
+    endif()
+endif()
 if(XSPE_WINDOW_HOST_IS MATCHES "^x11_")
     set(XSPE_X11_DISPLAY "" CACHE STRING "the X server to probe (XSPE_WINDOW_MODEL=native): a DISPLAY; empty: DISPLAY's")
     set(XSPE_X11_FACTS_BAKED OFF)

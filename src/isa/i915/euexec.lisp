@@ -45,7 +45,9 @@
 ;;;;   the thread spawner (SFID 7) with EOT    the thread ends
 ;;;;   data port 1 (SFID 12), untyped surface read (type 1) and write (9), SIMD8 or SIMD16 (control bits
 ;;;;   4-5: 2 or 1), the channels R G B A not masked (bits 0-3 set: masked), the binding table indices 253
-;;;;   and 255 (stateless: A32 offsets from the general state's base)
+;;;;   and 255 (stateless: A32 offsets from the general state's base); typed surface read (5) and write
+;;;;   (13), SIMD8 of slot group 1 or 2, one channel, no header, to the binding table's surfaces
+;;;;   (*EU-SURF-BASE* ...: linear 2D R32_UINT, set by the reference kernel's walk), bounds-checked
 ;;;; Each lane's dword goes to the data port's memory: map *EU-DP-MAP* (host-dev-map: the reference kernel's
 ;;;; buffer, or a device's), the general state's base at its byte *EU-DP-BASE*, *EU-DP-SIZE* bytes from it.
 ;;;; An access past them is counted (*EU-FAULTS*) and not made.
@@ -90,6 +92,16 @@
 (defparameter *eu-dp-size* 0)
 (defparameter *eu-steps* 0)
 (defparameter *eu-step-limit* 1000000)
+;; the surfaces of the binding table (typed messages): each a linear 2D R32_UINT surface in the data port's
+;; memory, its first byte an A32 offset there; the reference kernel's walk sets them from the interface
+;; descriptor's binding table and RENDER_SURFACE_STATEs
+(declaim (type (simple-array u32 (16)) *eu-surf-base* *eu-surf-w* *eu-surf-h* *eu-surf-pitch*)
+         (type u32 *eu-nsurf*))
+(defvar *eu-surf-base* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *eu-surf-w* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *eu-surf-h* (make-array 16 :element-type 'u32 :initial-element 0))
+(defvar *eu-surf-pitch* (make-array 16 :element-type 'u32 :initial-element 0))
+(defparameter *eu-nsurf* 0 "the binding table's entries")
 
 (defmacro eu-f (path)
   "field PATH (EU-FIELD) of the instruction's halves, the locals W0 (bits 0-63) and W1 (64-127)"
@@ -347,7 +359,24 @@
          (dst (* 32 (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR")))) (comps 0))
     (declare (type u32 type ctl bti simd n regs header mlen rlen src dst comps))
     (dotimes (k 4) (when (= (bit-field ctl k 1) 0) (setq comps (+ comps 1))))
-    (cond ((or (= simd 0) (= simd 3) (and (/= bti 253) (/= bti 255))) (eu-refuse +eu-why-send+))
+    (cond ((or (= type 5) (= type 13))
+           ;; typed: SIMD8 of slot group 1 or 2 (control bits 4-5), u and v then the data, a register each;
+           ;; outside the surface a read gives 0 and a write is dropped
+           (if (or (= simd 0) (= simd 3) (>= bti *eu-nsurf*) (/= comps 1) (= header 1)
+                   (/= mlen (if (= type 13) 3 2)) (/= rlen (if (= type 13) 0 1)))
+               (eu-refuse +eu-why-send+)
+               (dotimes (i 8)
+                 (when (= (bit-field on i 1) 1)
+                   (let ((u (eu-grf-get (+ src (* 4 i)) 4)) (v (eu-grf-get (+ src 32 (* 4 i)) 4)))
+                     (declare (type u32 u v))
+                     (if (and (< u (aref *eu-surf-w* bti)) (< v (aref *eu-surf-h* bti)))
+                         (let ((a (+ (aref *eu-surf-base* bti) (* v (aref *eu-surf-pitch* bti)) (* 4 u))))
+                           (declare (type u32 a))
+                           (if (= type 13)
+                               (eu-dp-write a (eu-grf-get (+ src 64 (* 4 i)) 4))
+                               (eu-grf-set (+ dst (* 4 i)) 4 (eu-dp-read a))))
+                         (when (= type 5) (eu-grf-set (+ dst (* 4 i)) 4 0))))))))
+          ((or (= simd 0) (= simd 3) (and (/= bti 253) (/= bti 255))) (eu-refuse +eu-why-send+))
           ((= type 9)
            (if (/= mlen (+ header (* regs (+ 1 comps))))
                (eu-refuse +eu-why-send+)
@@ -576,7 +605,24 @@
              (width (1+ (f :cmd "GPGPU_WALKER" walker "Thread Width Counter Maximum")))
              (right (logand (f :cmd "GPGPU_WALKER" walker "Right Execution Mask") (if (= simd 0) #xFF #xFFFF)))
              (go (drm-ref-object-at objects gsba))
+             (ssba (f :cmd "STATE_BASE_ADDRESS" sba "Surface State Base Address"))
+             (bt-count (f :struct "INTERFACE_DESCRIPTOR_DATA" idd "Binding Table Entry Count"))
+             (bt-at (+ ssba (f :struct "INTERFACE_DESCRIPTOR_DATA" idd "Binding Table Pointer")))
              (threads 0) (steps 0))
+        ;; the binding table's surfaces, each inside the general state's object
+        (setq *eu-nsurf* (min bt-count 16))
+        (dotimes (k *eu-nsurf*)
+          (let* ((bo (drm-ref-object-at objects bt-at))
+                 (ss-at (+ ssba (logand (drm-ref-u32 (cdr bo) (+ (- bt-at (car bo)) (* 4 k))) #xFFFFFFC0)))
+                 (so (drm-ref-object-at objects ss-at))
+                 (ss (loop for j below 16 collect (drm-ref-u32 (cdr so) (+ (- ss-at (car so)) (* 4 j)))))
+                 (sf (lambda (field) (drm-ref-field (i915-spec :struct "RENDER_SURFACE_STATE") ss field)))
+                 (base (funcall sf "Surface Base Address")))
+            (unless (and (= (funcall sf "Surface Type") 1) (= (funcall sf "Tile Mode") 0)
+                         (= (funcall sf "Surface Format") 215) (>= base gsba))
+              (error "binding table entry ~D: not a linear 2D R32_UINT surface in the general state" k))
+            (setf (aref *eu-surf-base* k) (- base gsba) (aref *eu-surf-w* k) (1+ (funcall sf "Width"))
+                  (aref *eu-surf-h* k) (1+ (funcall sf "Height")) (aref *eu-surf-pitch* k) (1+ (funcall sf "Surface Pitch")))))
         (when (> simd 1) (error "a GPGPU_WALKER of SIMD32"))
         (when (> (+ (* 32 read-off) (* 32 read-len)) (- (length (cdr co)) (- curbe-at (car co))))
           (error "the CURBE's registers past its buffer"))

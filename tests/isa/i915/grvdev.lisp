@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The same steps as the test i915_grv (the EU guest), on the GPU through the render node: kernel 1 (SX)
-;;;; and kernel 2 (grv's loops and a divergent if) over 37, 4096 and 1000000 lanes, each word against Lisp.
+;;;; and kernel 2 (grv's loops and a divergent if) over 37, 4096 and 1000000 lanes, kernel 3 (images through
+;;;; the binding table: typed messages) of 23 x 9 and 1280 x 720 texels, each word against Lisp.
 
 (in-package :present)
 
@@ -20,7 +21,9 @@
                         (= (grvk-step d 1 4096 7 #x1000 #x10000 #x20000) 1)
                         (= (grvk-step d 2 4096 5 #x1000 #x10000 #x20000) 1)
                         (= (grvk-step d 1 1000000 13 #x1000 #x10000 #x800000) 1)
-                        (= (grvk-step d 2 1000000 4 #x1000 #x10000 #x800000) 1))
+                        (= (grvk-step d 2 1000000 4 #x1000 #x10000 #x800000) 1)
+                        (= (grvk-step d 3 (* 23 9) 23 #x1000 #x10000 #x20000) 1)
+                        (= (grvk-step d 3 (* 1280 720) 1280 #x1000 #x400000 #x800000) 1))
                    1 0)))
     (host-write-string (if (= ok 1) "i915: grv PASS" "i915: grv FAIL"))
     (host-newline)

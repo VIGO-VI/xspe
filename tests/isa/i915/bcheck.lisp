@@ -11,6 +11,10 @@
 (declaim (type i915-drm *bc*))
 (declaim (type u32 *bc-at*))
 (defparameter *bc-at* 0)
+(declaim (type u32 *bc-map* *bc-cur*))
+(defparameter *bc-map* 0)
+(defparameter *bc-cur* 0)
+(defun bc-put1 (v) "V at the cursor of buffer 1" (declare (type u32 v)) (host-dev-map-write32 *bc-map* *bc-cur* v) (setq *bc-cur* (+ *bc-cur* 4)))
 
 (defun bc-put (v) (declare (type u32 v)) (host-dev-map-write32 (aref (drm-map *bc*) 0) (* 4 *bc-at*) v) (setq *bc-at* (+ *bc-at* 1)))
 (defun bc-sdi (a) (declare (type u64 a))
@@ -79,6 +83,25 @@
       (dotimes (i 14) (bc-put (cond ((= i 6) 1024) ((= i 9) 1024) ((= i 11) 2) (t 0))))
       (bc-end)
       (bc-check "GPGPU_WALKER of 2097152 groups")
+      ;; surfaces: an interface descriptor at 256 of buffer 1 (the dynamic and the surface state), its
+      ;; binding table at 400h, a RENDER_SURFACE_STATE at 440h: 4 rows of 64 bytes inside buffer 1, then
+      ;; 64 rows of 4 KiB from F000h (past it)
+      (dotimes (pass 2)
+        (setq *bc-map* (aref (drm-map d) 1) *bc-cur* 256)
+        (i915-emit bc-put1 :struct "INTERFACE_DESCRIPTOR_DATA" ("Binding Table Pointer" 32) ; 400h: a constant is the field's value, in 32-byte units
+                   ("Binding Table Entry Count" 1))
+        (host-dev-map-write32 *bc-map* #x400 #x440)
+        (setq *bc-cur* #x440)
+        (i915-emit bc-put1 :struct "RENDER_SURFACE_STATE" ("Surface Type" 1) ("Tile Mode" 0) ("Surface Format" 215)
+                   ("Width" 15) ("Height" (if (= pass 0) 3 63)) ("Surface Pitch" (if (= pass 0) 63 4095))
+                   ("Surface Base Address" (+ t0 (if (= pass 0) #x1000 #xF000))))
+        (i915-emit bc-put :cmd "STATE_BASE_ADDRESS" ("Dynamic State Base Address" t0)
+                   ("Dynamic State Base Address Modify Enable" 1) ("Dynamic State Buffer Size" 16)
+                   ("Dynamic State Buffer Size Modify Enable" 1) ("Surface State Base Address" t0)
+                   ("Surface State Base Address Modify Enable" 1))
+        (bc-put (i915-cmd-header "MEDIA_INTERFACE_DESCRIPTOR_LOAD")) (bc-put 0) (bc-put 32) (bc-put 256) (bc-end)
+        (bc-check (if (= pass 0) "a surface inside our buffer" "a surface's rows past our buffer")))
+      (dotimes (i 64) (host-dev-map-write32 (aref (drm-map d) 1) (+ 256 (* 4 i)) 0))
       ;; the driver is not given a refused batch
       (bc-sdi #x40000000) (bc-end)
       (host-write-string "exec of a bad batch: ")

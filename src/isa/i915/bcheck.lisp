@@ -15,6 +15,8 @@
 ;;;;   * MI_LOAD_REGISTER_IMM writes only the registers of *I915-LRI-ALLOWED*;
 ;;;;   * STATE_BASE_ADDRESS: each base given (its "Modify Enable" set) with its size, inside one buffer;
 ;;;;     MEDIA_CURBE_LOAD's and MEDIA_INTERFACE_DESCRIPTOR_LOAD's data inside the dynamic state;
+;;;;   * each interface descriptor's binding table and its RENDER_SURFACE_STATEs inside the surface state's
+;;;;     64 KiB, each surface linear 2D (or null) and its rows (pitch x height) inside one buffer;
 ;;;;   * GPGPU_WALKER: at most +I915-WALK-GROUPS+ thread groups (no long run);
 ;;;;   * an MI_BATCH_BUFFER_END, and after it MI_NOOP only.
 ;;;;
@@ -185,15 +187,69 @@
                               (setq ok (i915-check-say ,at w ,(format nil "STATE_BASE_ADDRESS's ~A (and its size) in no buffer of ours" base))))
                             ,@(when (string= base "Dynamic State") '((setq dyn-base a dyn-size n))))))
        (when (= ,(get "Surface State Base Address Modify Enable") 1)
-         (when (= (i915-check-in d ,(addr "Surface State Base Address") 65536) 0)
+         (setq ss-base ,(addr "Surface State Base Address"))
+         (when (= (i915-check-in d ss-base 65536) 0)
            (setq ok (i915-check-say ,at w "STATE_BASE_ADDRESS's Surface State (64 KiB) in no buffer of ours"))))
        ok)))
+
+(defun i915-check-bo-of (d a n)
+  "the buffer of D the N bytes at GPU address A are inside, or 255"
+  (declare (type i915-drm d) (type u64 a n))
+  (let ((r 255))
+    (declare (type u32 r))
+    (dotimes (i (drm-nbos d))
+      (when (and (>= a (aref (drm-gpu d) i)) (<= (+ a n) (+ (aref (drm-gpu d) i) (aref (drm-bytes d) i))))
+        (setq r i)))
+    r))
+
+(defmacro i915-check-struct (name field at)
+  "FIELD of struct NAME at dword AT of the map M (an address field as its byte address)"
+  (let ((spec (i915-struct-spec name)))
+    (if (member (fourth (i915-field-spec spec field)) '("address" "offset") :test #'string=)
+        (i915-check-address-read spec field at)
+        (i915-check-field-read spec field at))))
+
+(defun i915-check-surfaces (d at ss-base)
+  "the binding table of the interface descriptor at GPU address AT and its RENDER_SURFACE_STATEs: the table
+   and the states inside the surface state's 64 KiB, each surface linear 2D (or null) and its rows inside one
+   buffer of ours -> 1, or 0 said"
+  (declare (type i915-drm d) (type u64 at ss-base))
+  (let ((bo (i915-check-bo-of d at 32)) (ssbo (i915-check-bo-of d ss-base 65536)))
+    (declare (type u32 bo ssbo))
+    (when (= bo 255) (return-from i915-check-surfaces (i915-check-say 0 0 "an interface descriptor in no buffer of ours")))
+    (let* ((m (aref (drm-map d) bo)) (idd (floor (- at (aref (drm-gpu d) bo)) 4))
+           (count (i915-check-struct "INTERFACE_DESCRIPTOR_DATA" "Binding Table Entry Count" idd))
+           (bt (i915-check-struct "INTERFACE_DESCRIPTOR_DATA" "Binding Table Pointer" idd)))
+      (declare (type u32 m idd count) (type u64 bt))
+      (when (= count 0) (return-from i915-check-surfaces 1))
+      (when (or (= ssbo 255) (> (+ bt (* 4 count)) 65536))
+        (return-from i915-check-surfaces (i915-check-say idd count "a binding table outside the surface state")))
+      (let ((sm (aref (drm-map d) ssbo)) (base (- ss-base (aref (drm-gpu d) ssbo))))
+        (declare (type u32 sm) (type u64 base))
+        (dotimes (k count)
+          (let ((off (logand (host-dev-map-read32 sm (+ base bt (* 4 k))) #xFFFFFFC0)))
+            (declare (type u64 off))
+            (when (> (+ off 64) 65536)
+              (return-from i915-check-surfaces (i915-check-say k off "a surface state outside the surface state")))
+            (let* ((m sm) (ss (floor (+ base off) 4))
+                   (type (i915-check-struct "RENDER_SURFACE_STATE" "Surface Type" ss))
+                   (tile (i915-check-struct "RENDER_SURFACE_STATE" "Tile Mode" ss))
+                   (a (i915-check-struct "RENDER_SURFACE_STATE" "Surface Base Address" ss))
+                   (h (+ 1 (i915-check-struct "RENDER_SURFACE_STATE" "Height" ss)))
+                   (pitch (+ 1 (i915-check-struct "RENDER_SURFACE_STATE" "Surface Pitch" ss))))
+              (declare (type u32 m ss type tile) (type u64 a h pitch))
+              (unless (= type 7)
+                (when (or (/= type 1) (/= tile 0))
+                  (return-from i915-check-surfaces (i915-check-say k type "a surface not linear 2D")))
+                (when (= (i915-check-in d a (* h pitch)) 0)
+                  (return-from i915-check-surfaces (i915-check-say k (wrap 32 a) "a surface's rows in no buffer of ours"))))))))))
+  1)
 
 (defun i915-batch-check (d bo dwords)
   "the DWORDS of buffer BO of D checked as a batch -> 1, or 0 with the reason said"
   (declare (type i915-drm d) (type u8 bo) (type u32 dwords))
-  (let ((m (aref (drm-map d) bo)) (at 0) (ended 0) (dyn-base 0) (dyn-size 0))
-    (declare (type u32 m at) (type u8 ended) (type u64 dyn-base dyn-size))
+  (let ((m (aref (drm-map d) bo)) (at 0) (ended 0) (dyn-base 0) (dyn-size 0) (ss-base 0))
+    (declare (type u32 m at) (type u8 ended) (type u64 dyn-base dyn-size ss-base))
     (when (or (= dwords 0) (> (* 4 dwords) (aref (drm-bytes d) bo)))
       (return-from i915-batch-check (i915-check-say 0 dwords "a length of 0, or past the buffer")))
     (loop while (and (< at dwords) (= ended 0))
@@ -231,7 +287,12 @@
                           (declare (type u64 n off))
                           (when (or (= dyn-size 0) (> (+ off n) dyn-size))
                             (return-from i915-batch-check
-                              (i915-check-say at w "the media data is not inside the dynamic state")))))
+                              (i915-check-say at w "the media data is not inside the dynamic state")))
+                          ;; each interface descriptor's surfaces
+                          (when (= k (i915-check-number "MEDIA_INTERFACE_DESCRIPTOR_LOAD"))
+                            (dotimes (j (floor n 32))
+                              (when (= (i915-check-surfaces d (+ dyn-base off (* 32 j)) ss-base) 0)
+                                (return-from i915-batch-check 0))))))
                        ((= k (i915-check-number "GPGPU_WALKER"))
                         (let ((x (i915-check-get "GPGPU_WALKER" "Thread Group ID X Dimension" at))
                               (y (i915-check-get "GPGPU_WALKER" "Thread Group ID Y Dimension" at))

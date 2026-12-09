@@ -26,6 +26,10 @@
 
 (defconstant +cs-idd+ #x8000 "the interface descriptor's offset in the state buffer")
 (defconstant +cs-curbe+ #x8040 "the CURBE's offset in the state buffer")
+(defconstant +cs-ss+ #x9000 "the surface states' offset in the state buffer (64 bytes each, 16 at most)")
+(defconstant +cs-bt+ #x9400 "the binding table's: a dword a surface, its state's offset from the state buffer")
+(defconstant +cs-surfaces+ 16)
+(defconstant +cs-r32-uint+ 215 "SURFACE_FORMAT R32_UINT ([MESAINTEL] isl.h, ISL_FORMAT_R32_UINT)")
 (defconstant +cs-mocs+ 2 "MOCS index 1 (gen 9: LLC/eLLC, the PTE's cacheability, L3 write-back), isl's external")
 
 (defmacro cs-model (key) "a property of the model" (model-prop (i915-model) key))
@@ -33,6 +37,26 @@
 (declaim (type u32 *cs-map* *cs-at*))
 (defparameter *cs-map* 0 "the map being written")
 (defparameter *cs-at* 0 "its next byte")
+
+(declaim (type (simple-array u32 (16)) *cs-surf-off* *cs-surf-w* *cs-surf-h* *cs-surf-pitch*)
+         (type u32 *cs-nsurf*))
+(defvar *cs-surf-off* (make-array 16 :element-type 'u32 :initial-element 0) "a surface's offset in the data buffer")
+(defvar *cs-surf-w* (make-array 16 :element-type 'u32 :initial-element 0) "its width in texels")
+(defvar *cs-surf-h* (make-array 16 :element-type 'u32 :initial-element 0) "its rows")
+(defvar *cs-surf-pitch* (make-array 16 :element-type 'u32 :initial-element 0) "its bytes a row")
+(defparameter *cs-nsurf* 0 "the surfaces of the next dispatch: binding table indices 0 to n - 1")
+
+(defun i915-cs-surface (k off w h pitch)
+  "binding table index K of the next dispatch: a linear 2D R32_UINT surface of W x H texels at byte OFF of the
+   data buffer, PITCH bytes a row (a multiple of 4) -> 1, or 0 (no such index)"
+  (declare (type u32 k off w h pitch))
+  (when (or (>= k +cs-surfaces+) (= w 0) (= h 0) (> w 16384) (> h 16384) (< pitch (* 4 w)) (/= (logand pitch 3) 0))
+    (return-from i915-cs-surface 0))
+  (setf (aref *cs-surf-off* k) off (aref *cs-surf-w* k) w (aref *cs-surf-h* k) h (aref *cs-surf-pitch* k) pitch)
+  (setq *cs-nsurf* (max *cs-nsurf* (+ k 1)))
+  1)
+
+(defun i915-cs-no-surfaces () "the next dispatch has none" (setq *cs-nsurf* 0) nil)
 
 (defun cs-put (w)
   "dword W at the cursor"
@@ -59,7 +83,7 @@
 (defun i915-cs-state (d state data ninstr curbe)
   "the kernel, the interface descriptor and the CURBE into buffer STATE"
   (declare (type i915-drm d) (type u8 state data) (type u32 ninstr) (type (simple-array u32 (8)) curbe)
-           (ignore data))
+           )
   (let ((m (aref (drm-map d) state)))
     (dotimes (k ninstr)
       (host-dev-map-write32 m (* 16 k) (ldb (byte 32 0) (eu-code-lo k)))
@@ -69,7 +93,20 @@
     (setq *cs-map* m *cs-at* +cs-idd+)
     (i915-emit cs-put :struct "INTERFACE_DESCRIPTOR_DATA" ("Kernel Start Pointer" 0)
                ("Constant URB Entry Read Length" 1) ("Constant URB Entry Read Offset" 0)
-               ("Number of Threads in GPGPU Thread Group" 1))
+               ("Number of Threads in GPGPU Thread Group" 1)
+               ("Binding Table Pointer" (if (= *cs-nsurf* 0) 0 +cs-bt+)) ("Binding Table Entry Count" *cs-nsurf*))
+    ;; the surfaces: RENDER_SURFACE_STATE (isl_surface_fill_state's fields for a linear 2D surface: HALIGN_4,
+    ;; VALIGN_4, the channels selected as they are) and the binding table of their offsets
+    (dotimes (k *cs-nsurf*)
+      (setq *cs-at* (+ +cs-ss+ (* 64 k)))
+      (i915-emit cs-put :struct "RENDER_SURFACE_STATE" ("Surface Type" 1) ("Surface Format" +cs-r32-uint+)
+                 ("Tile Mode" 0) ("Surface Horizontal Alignment" 1) ("Surface Vertical Alignment" 1)
+                 ("MOCS" +cs-mocs+) ("Width" (- (aref *cs-surf-w* k) 1)) ("Height" (- (aref *cs-surf-h* k) 1))
+                 ("Surface Pitch" (- (aref *cs-surf-pitch* k) 1)) ("Depth" 0)
+                 ("Shader Channel Select Red" 4) ("Shader Channel Select Green" 5)
+                 ("Shader Channel Select Blue" 6) ("Shader Channel Select Alpha" 7)
+                 ("Surface Base Address" (+ (aref (drm-gpu d) data) (aref *cs-surf-off* k))))
+      (host-dev-map-write32 m (+ +cs-bt+ (* 4 k)) (+ +cs-ss+ (* 64 k))))
     (dotimes (i 8) (host-dev-map-write32 m (+ +cs-curbe+ (* 4 i)) (aref curbe i)))
     ;; the CURBE is read as 64 bytes (executor: one GRF a thread, aligned to 64)
     (dotimes (i 8) (host-dev-map-write32 m (+ +cs-curbe+ 32 (* 4 i)) 0))

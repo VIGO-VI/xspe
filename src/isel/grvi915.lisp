@@ -29,7 +29,9 @@
 ;;;; Integer division is SIMD8 only (eusem.lisp's :max-exec): a vector's is two halves, the second of
 ;;;; quarter 2. A send's destination has horizontal stride code 0 (bit 61 is also SEND_EX_DESC_IS_REG).
 ;;;; Memory: loads and stores are data port 1's untyped surface messages (SIMD16, stateless: an address
-;;;; is a byte offset from the general state's base); a binding is only an order of states here.
+;;;; is a byte offset from the general state's base); a binding is only an order of states here. An
+;;;; image's texels are typed surface messages to its binding table entry (gpgpu.lisp's RENDER_SURFACE_STATE),
+;;;; SIMD8 halves.
 ;;;;
 ;;;; The thread: r0 its header (r0.1 the group's x), r1 the CURBE (8 dwords: parameter words), r127 the
 ;;;; scratch of the lanes' ids and of the end of thread.
@@ -283,7 +285,7 @@
         (setf (aref *be-class* x)
               (cond ((be-direct-p x) +be-direct+)
                     ((or (= (aref *grv-type* x) +grv-state+) (= (aref *grv-type* x) +grv-tuple+)) +be-none+)
-                    ((or (= k (be-k "local-id")) (= k (be-k "load"))) +be-vector+)
+                    ((or (= k (be-k "local-id")) (= k (be-k "load")) (= k (be-k "image-load"))) +be-vector+)
                     ((= k (be-k "arg")) +be-none+)
                     ((= k (be-k "out"))
                      (let* ((g (grv-arg-of x 0)) (j (grv-imm-of x)))
@@ -631,6 +633,53 @@
       (when (<= r 2) (be-refuse 2) (return 16))
       (setq r (- r 1)))))
 
+;;; typed surface messages: SIMD8 only ([MESAINTEL] brw_eu.h's brw_dp_typed_surface_rw_desc), a SIMD16
+;;; value's in two halves of slot groups 1 and 2 (the second of quarter 2); the payload u, v, then the data
+
+(defun be-typed-desc (write half bti)
+  "the descriptor of a typed surface write (WRITE 1) or read of binding table index BTI, R only, half HALF"
+  (declare (type u32 write half bti))
+  (logior (logand bti #xFF) (ash (logior #xE (ash (+ half 1) 4)) 8) (ash (if (= write 1) 13 5) 14)
+          (ash (if (= write 1) 0 1) 20) (ash (if (= write 1) 3 2) 25)))
+
+(defun be-half-mov (slot ref half)
+  "the GRF at SLOT := half HALF of REF (a vector's GRF of it, a scalar or an immediate as it is), SIMD8"
+  (declare (type u32 slot half) (type u64 ref))
+  (let ((o (be-src ref 0)))
+    (declare (type u64 o))
+    (be-emit (isa.i915::eu-op "mov") 3 (logior (be-ctl 1 0 0) (ash half 14)) (be-dst-slot slot 1 0)
+             (if (= half 1) (be-src-hi o ref) o) 0)))
+
+(defun be-send8 (dst payload desc half)
+  "a SIMD8 send to data port 1 of quarter HALF"
+  (declare (type u64 dst) (type u32 payload desc half))
+  (when (= *be-mode* 1)
+    (if (>= *be-pc* +be-max-instr+)
+        (be-refuse 3)
+        (isa.i915::eu-send *be-pc* 3 (logior (isa.i915::eu-ctl 0 0 0 0 0 0 0) (ash half 14)) isa.i915::+eu-sfid-dc1+
+                           dst (be-send-dst payload) desc)))
+  (setq *be-pc* (+ *be-pc* 1))
+  nil)
+
+(defun be-image (x write)
+  "image-load X (WRITE 0: X := the texels) or image-store X (WRITE 1)"
+  (declare (type u32 x write))
+  ;; each half its own payload: no write to a payload a send before may still read
+  (let ((ta (be-temp-4)) (tb (be-temp-4)) (bti (grv-imm-of x)))
+    (declare (type u32 ta tb bti))
+    (dotimes (h 2)
+      (let ((t0 (if (= h 0) ta tb)))
+       (declare (type u32 t0))
+      (be-half-mov t0 (grv-arg-of x 1) h)
+      (be-half-mov (+ t0 8) (grv-arg-of x 2) h)
+      (if (= write 1)
+          (progn (be-half-mov (+ t0 16) (grv-arg-of x 3) h)
+                 (be-send8 (isa.i915::eu-opnd isa.i915::+eu-arf+ 0 0 (isa.i915::eu-type "ud") 0 0 0) t0
+                           (be-typed-desc 1 h bti) h))
+          (be-send8 (be-send-dst (+ (aref *be-reg* x) (* 8 h))) t0 (be-typed-desc 0 h bti) h))))
+    (dotimes (k 2) (be-temp-free (+ ta (* 16 k)) 1) (be-temp-free (+ tb (* 16 k)) 1)))
+  nil)
+
 (defun be-lane-ids (x)
   "X := the lanes' ids 0 .. 15 (r127 the words' scratch)"
   (declare (type u32 x))
@@ -854,6 +903,9 @@
           ((= k (be-k "local-id")) (be-def x) (be-lane-ids x))
           ((= k (be-k "load")) (be-use (grv-arg-of x 1)) (be-def x) (be-load x))
           ((= k (be-k "store")) (be-use (grv-arg-of x 1)) (be-use (grv-arg-of x 2)) (be-store x))
+          ((= k (be-k "image-load")) (be-use (grv-arg-of x 1)) (be-use (grv-arg-of x 2)) (be-def x) (be-image x 0))
+          ((= k (be-k "image-store"))
+           (be-use (grv-arg-of x 1)) (be-use (grv-arg-of x 2)) (be-use (grv-arg-of x 3)) (be-image x 1))
           ((= k (be-k "gamma")) (be-gamma x))
           ((= k (be-k "theta")) (be-theta x))
           ((or (= k (be-k "barrier")) (= k (be-k "atomic-add"))) (be-refuse 5))

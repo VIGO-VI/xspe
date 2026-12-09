@@ -24,6 +24,8 @@
 ;;;;   (sxg-gid k)                        component K of the invocation's global id (x: group * 16 + lane)
 ;;;;   (sxg-load binding addr)            the dword at byte ADDR of BINDING
 ;;;;   (sxg-store binding addr v)         V to it
+;;;;   (sxg-image-load b u v)             texel (U, V) of image B (binding table index B: a surface)
+;;;;   (sxg-image-store b u v x)          X to it
 ;;;;   (sxg-when-begin c) ... (sxg-when-end tok)   what is built between, done where C holds
 ;;;;   (sxg-end)                          the graph closed: the bindings' last states its roots
 
@@ -66,6 +68,17 @@
   (setf (aref *sxg-state* binding)
         (isel::grv-node (isel::grv-kind "store") (isel::grv-type-of "store") binding (aref *sxg-state* binding)
                         addr v 3))
+  nil)
+
+(defun sxg-image-load (binding u v)
+  "texel (U, V) of image BINDING (its binding table index)"
+  (declare (type u32 binding u v))
+  (isel::grv-node (isel::grv-kind "image-load") (isel::grv-type-of "image-load") binding (aref *sxg-state* binding)
+                  u v 3))
+
+(defun sxg-image-store (binding u v value)
+  (declare (type u32 binding u v value))
+  (setf (aref *sxg-state* binding) (isel::grv-image-store binding (aref *sxg-state* binding) u v value))
   nil)
 
 (defun sxg-param (k)

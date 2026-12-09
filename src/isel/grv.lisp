@@ -117,6 +117,9 @@
 (defgrv-kind "load" (s a) :u32 :fold nil 0)                         ; the dword at A of binding IMM
 (defgrv-kind "store" (s a v) :state :effect t :fold nil 0)          ; V to A of binding IMM: the next state
 (defgrv-kind "state0" () :state :uniform :always :fold nil :hoist t 0)        ; binding IMM's state at the start
+;; an image of binding IMM (a surface: on i915 a binding table entry, typed messages): texel (U, V)
+(defgrv-kind "image-load" (s u v) :u32 :fold nil 0)
+(defgrv-kind "image-store" () :state :effect t :fold nil :cse nil 0)     ; operands s u v value: the next state
 ;; the regions [RVSDG20]: a node of a region's kind owns its regions (GRV-REGION-OPEN ... -CLOSE)
 (defgrv-kind "gamma" () :tuple :uniform :region :fold nil :cse nil 0)    ; operand the predicate; IMM then | else << 16
 (defgrv-kind "theta" () :tuple :uniform :region :fold nil :cse nil 0)    ; operands the initial values; IMM the body
@@ -455,6 +458,15 @@
   "output K of the tuple X (a γ's, a θ's, a barrier's, an atomic's), of TYPE"
   (declare (type u32 x k type))
   (grv-make (grv-kind "out") type k x 0 0 1))
+
+(defun grv-image-store (binding s u v value)
+  "VALUE to texel (U, V) of image BINDING after its state S -> the next state"
+  (declare (type u32 binding s u v value))
+  (grv-stage 0 s)
+  (grv-stage 1 u)
+  (grv-stage 2 v)
+  (grv-stage 3 value)
+  (grv-make-n (grv-kind "image-store") +grv-state+ binding 4))
 
 (defun grv-barrier (n)
   "the work group's barrier on the N states staged (of bindings 0 .. N - 1) -> its node (out k: state k)"

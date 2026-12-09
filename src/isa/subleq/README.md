@@ -55,6 +55,9 @@ are 192 bits, and ctil's integers at run time stop at 128.
 - `sem.lisp`: the instruction, for each model.
 - `exec.lisp`: per model `M-fetch`, `M-execute`, `M-decode`, `M-step`,
   `M-run`.
+- `idiom.lisp`: the idioms (clear, add, move, jump, the product loop, the
+  count loop), each done in one go where it applies: `M-idiom`,
+  `M-run-idioms`, the same results and instruction counts as `M-run`.
 - `asm.lisp`: an assembler of forms, an assembler of Mazonka's text ([SQASM]
   syntax), the reader of [SQRUN]'s number files, and a disassembler.
 
@@ -67,6 +70,10 @@ are 192 bits, and ctil's integers at run time stop at 128.
   read back.
 - `subleq_prog`, `lower_subleq`: [ESO-SUBLEQ]'s "Hello, world!" and programs of
   ours on every model, evaluated and lowered to C.
+- `subleq_idiom`: the step rule from the definsn, by SAT (isel's symexec and
+  prover), for every A and B; each idiom derived from it over linear forms
+  mod 2^W, proved where it is claimed and refuted where it is not (the loops
+  and the jump under SUBNEG); runs with and without the idioms.
 
 ## Sources
 

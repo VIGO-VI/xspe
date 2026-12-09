@@ -13,7 +13,7 @@ function(xspe_subleq_files var models)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
     xspe_isa_model_files(model_files subleq ${d} "${models}")
     set(${var} ${d}/package.lisp ${d}/model.lisp ${model_files} ${d}/state.lisp ${d}/sem.lisp
-        ${d}/exec.lisp ${d}/asm.lisp PARENT_SCOPE)
+        ${d}/exec.lisp ${d}/idiom.lisp ${d}/asm.lisp PARENT_SCOPE)
 endfunction()
 xspe_subleq_files(xspe_subleq_l "${XSPE_SUBLEQ_MODELS}")
 list(APPEND XSPE_LISP ${xspe_subleq_l})

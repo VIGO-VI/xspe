@@ -1,0 +1,83 @@
+sq32   rule leq: npc (:PROVED)
+sq32   rule leq: Mem[B] (:PROVED)
+sq32   the other rule: npc :REFUTED
+sq8    rule leq: npc (:PROVED)
+sq8    rule leq: Mem[B] (:PROVED)
+sq8    the other rule: npc :REFUTED
+sq16   rule leq: npc (:PROVED)
+sq16   rule leq: Mem[B] (:PROVED)
+sq16   the other rule: npc :REFUTED
+sq64   rule leq: npc (:PROVED)
+sq64   rule leq: Mem[B] (:PROVED)
+sq64   the other rule: npc :REFUTED
+eso32  rule leq: npc (:PROVED)
+eso32  rule leq: Mem[B] (:PROVED)
+eso32  the other rule: npc :REFUTED
+sn32   rule lt: npc (:PROVED)
+sn32   rule lt: Mem[B] (:PROVED)
+sn32   the other rule: npc :REFUTED
+sq32   mul    claimed: PROVED
+sq32   count  claimed: PROVED
+sq32   move   claimed: PROVED
+sq32   add    claimed: PROVED
+sq32   jump   claimed: PROVED
+sq32   clear  claimed: PROVED
+sq8    mul    claimed: PROVED
+sq8    count  claimed: PROVED
+sq8    move   claimed: PROVED
+sq8    add    claimed: PROVED
+sq8    jump   claimed: PROVED
+sq8    clear  claimed: PROVED
+sq16   mul    claimed: PROVED
+sq16   count  claimed: PROVED
+sq16   move   claimed: PROVED
+sq16   add    claimed: PROVED
+sq16   jump   claimed: PROVED
+sq16   clear  claimed: PROVED
+sq64   mul    claimed: PROVED
+sq64   count  claimed: PROVED
+sq64   move   claimed: PROVED
+sq64   add    claimed: PROVED
+sq64   jump   claimed: PROVED
+sq64   clear  claimed: PROVED
+eso32  mul    claimed: PROVED
+eso32  count  claimed: PROVED
+eso32  move   claimed: PROVED
+eso32  add    claimed: PROVED
+eso32  jump   claimed: PROVED
+eso32  clear  claimed: PROVED
+sn32   mul    not claimed: the paths end at (:END :END)
+sn32   count  not claimed: the paths end at (:END :END)
+sn32   move   claimed: PROVED
+sn32   add    claimed: PROVED
+sn32   jump   not claimed: it ends at :END, not ISA.SUBLEQ::C
+sn32   clear  claimed: PROVED
+a move with no clear: the cells are ((Z) (B (A . 1) (B . 1)) (A (A . 1)))
+passes w 8 n 1: 1
+passes w 8 n 127: 127
+passes w 8 n 0: 1
+passes w 8 n 255: 1
+passes w 8 n 129: 1
+passes w 8 n 128: 128
+passes w 32 n 2147483648: 2147483648
+passes w 64 n 9223372036854775808: 9223372036854775808
+sq32   at most 20000, with the idioms: 6005 instructions, pc 4294967295, exception 1
+sq32   at most 777, with the idioms: 777 instructions, pc 21, exception 0
+sq32   at most 5800, with the idioms: 5800 instructions, pc 30, exception 0
+sq8    at most 20000, with the idioms: 12 instructions, pc 255, exception 1
+sq8    at most 777, with the idioms: 12 instructions, pc 255, exception 1
+sq8    at most 5800, with the idioms: 12 instructions, pc 255, exception 1
+sq16   at most 20000, with the idioms: 6005 instructions, pc 65535, exception 1
+sq16   at most 777, with the idioms: 777 instructions, pc 21, exception 0
+sq16   at most 5800, with the idioms: 5800 instructions, pc 30, exception 0
+sq64   at most 20000, with the idioms: 6005 instructions, pc 18446744073709551615, exception 1
+sq64   at most 777, with the idioms: 777 instructions, pc 21, exception 0
+sq64   at most 5800, with the idioms: 5800 instructions, pc 30, exception 0
+eso32  at most 20000, with the idioms: 6005 instructions, pc 4294967295, exception 1
+eso32  at most 777, with the idioms: 777 instructions, pc 21, exception 0
+eso32  at most 5800, with the idioms: 5800 instructions, pc 30, exception 0
+sn32   at most 20000, with the idioms: 20000 instructions, pc 60387, exception 0
+sn32   at most 777, with the idioms: 777 instructions, pc 2718, exception 0
+sn32   at most 5800, with the idioms: 5800 instructions, pc 17787, exception 0
+0 wrong
+[exit 0]

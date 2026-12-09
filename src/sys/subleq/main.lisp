@@ -16,17 +16,23 @@
 ;;;; exit status is 0. An address error stops it as a fault, said with the pc
 ;;;; and the address. A "frame" is a slice of +SLICE+ instructions, for the
 ;;;; watchdog and --frames. No display: it runs as with --no-gpu.
+;;;;
+;;;; The idioms of src/isa/subleq/idiom.lisp (an add, a move, a product
+;;;; loop ...) are done in one go where they apply, with the same results and
+;;;; the same instruction count; --no-idioms steps every instruction.
 
 (defpackage :sys.subleq.main
   (:use :cl :core :lib :isa.subleq :run))
 
 (in-package :sys.subleq.main)
 
-(declaim (type u32 *opt-more* *opt-input*))
+(declaim (type u32 *opt-more* *opt-input* *opt-no-idioms*))
 (defparameter *opt-more* arg-none)
 (defparameter *opt-input* arg-none)
+(defparameter *opt-no-idioms* 0)
 
 (define-machine-options "IMAGE: a program, numbers separated by spaces ([SQRUN]'s form)"
+  (:flag "--no-idioms" *opt-no-idioms* "step every instruction: no idiom (src/isa/subleq/idiom.lisp) done in one go")
   (:path "--input" *opt-input* "FILE" "the program's input: FILE's bytes, then the end of the input (default: none)")
   (:rest "--" *opt-more* "FILES" "more programs, loaded after IMAGE (\"kit si -- hw3\": the self-interpreter runs hw3)"))
 
@@ -41,7 +47,8 @@
   (defun model () (first (subleq-models)))
   (defun model-fn (suffix) (subleq-sym (model) suffix)))
 
-(defmacro cpu-run (cpu n) `(,(model-fn 'run) ,cpu ,n))
+(defmacro cpu-run (cpu n)
+  `(if (= *opt-no-idioms* 1) (,(model-fn 'run) ,cpu ,n) (,(model-fn 'run-idioms) ,cpu ,n)))
 (defmacro word-bits () (subleq-model-value (model) :word))
 (defmacro mem-words () (subleq-model-value (model) :mem-words))
 (defmacro set-cell (a v) `(subleq-set-word ,(subleq-model-value (model) :word) ,a (wrap (word-bits) ,v)))

@@ -8,3 +8,6 @@ xspe_eval_test(subleq_sem ${XSPE_CORE} ${XSPE_SUBLEQ} ${subleq_isa_t}/sem.lisp)
 xspe_eval_test(subleq_asm ${XSPE_CORE} ${XSPE_SUBLEQ} ${subleq_isa_t}/asm.lisp)
 xspe_eval_test(subleq_prog ${XSPE_CORE} ${XSPE_SUBLEQ} ${subleq_isa_t}/prog.lisp ${subleq_isa_t}/run.lisp)
 xspe_lower_test(subleq ${XSPE_CORE} ${XSPE_SUBLEQ} ${subleq_isa_t}/prog.lisp)
+# the idioms (src/isa/subleq/idiom.lisp): the step rule from the definsn by SAT (isel's
+# symexec and prover), each entry derived from it, and runs with and without them
+xspe_eval_test(subleq_idiom ${XSPE_CORE} ${XSPE_SUBLEQ} ${XSPE_ISEL_CORE} ${subleq_isa_t}/idiom.lisp)

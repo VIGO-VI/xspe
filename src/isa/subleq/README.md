@@ -61,6 +61,22 @@ are 192 bits, and ctil's integers at run time stop at 128.
 - `asm.lisp`: an assembler of forms, an assembler of Mazonka's text ([SQASM]
   syntax), the reader of [SQRUN]'s number files, and a disassembler.
 
+## No recompiler
+
+src/rec is not used: its guests fetch an instruction word of at most 64
+bits at the pc and translate blocks that stay valid until their memory is
+written. A SUBLEQ instruction is three cells (192 bits on sq64), and every
+instruction writes a cell that may be code: a program changes its own
+operands all the time (an indirect access is made that way, [MK2011] 4.2).
+The idioms (idiom.lisp) take the place of a translation where it pays: the
+loops, done in one go.
+
+## As a host
+
+src/isel/sq.lisp and src/isel/cbcsq.lisp lower the C bitcode (tools/xcc's
+output) to cells for sq64; src/sys/subleq runs them (tests/isel/sq,
+tests/sys/subleq/tests.cmake).
+
 ## Tests (tests/isa/subleq)
 
 - `subleq_sem`: the step of every model on sample states, the values worked

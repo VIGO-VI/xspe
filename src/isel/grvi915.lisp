@@ -62,7 +62,7 @@
      or ~0), 4 mad (three sources, Align16). A form of HF is SIMD8 (mixed float mode)"
     (let* ((s (rest (isa.i915::i915-sem form))) (e (getf s :emit))
            (ty (grvi915-type-class (fourth e)))
-           (dty (cond ((string= (first e) "cmp") 0) ((fifth e) (grvi915-type-class (fifth e))) (t ty))))
+           (dty (cond ((fifth e) (grvi915-type-class (fifth e))) (t ty))))
       (list (isa.i915::i915-op-hw (first e)) (second e) (third e) ty
             (if (or (= ty 3) (= dty 3)) (min 8 (getf s :max-exec)) (getf s :max-exec))
             (cond ((string= (first e) "cmp") 1)

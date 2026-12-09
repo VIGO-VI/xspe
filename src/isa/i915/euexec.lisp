@@ -501,6 +501,11 @@
     (unless (or (<= dty 5) (= dty 7) (= dty 10)) (eu-refuse +eu-why-type+))
     (when (and (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+) (> s0ty 5) (/= s0ty 7) (/= s0ty 10))
       (eu-refuse +eu-why-type+))
+    ;; cmp of floats into an integer destination: the device compares wrongly (gen 9, measured with
+    ;; tests/isa/i915/grvfk.lisp: flt(+0, 1.0) false); Mesa writes it as the sources' type. Refused
+    (when (and cmp (>= (eu-src0-class w0 w1) 2) (< (eu-type-class dty) 2)
+               (/= (eu-f ("OPERAND_CONTROLS" "DST_FILE")) +eu-arf+))
+      (eu-refuse +eu-why-type+))
     ;; a condition modifier on a float's result (not cmp, sel or math): not modelled
     (when (and fcmod (>= (eu-type-class dty) 2)) (eu-refuse +eu-why-type+))
     (dotimes (i n)

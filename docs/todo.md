@@ -318,7 +318,15 @@ Decisions for the user: (a) the A32/Thumb choice per block by price (the solver'
 9. **Then** finish `isel_rsxgrv_vp`: an empty golden `tests/golden/isel_rsxgrv_vp.out` written from the run
    (operations and random programs already match VP-RUN at native after the cbank fix), and run it with
    `present_swgpu_grv` and `isel_grvx64` in build-v1 and build-v3 (`~/.cache/xspe-kitgate.sh ninja -C <dir>`
-   first). Not yet done at v1 or v3 for any of the VP work.
+   first). Not yet done at v1 or v3 for any of the VP work. present_swgpu_grv(_reset) were not rerun after the
+   cbank fix and the loop guard; the reset golden's "compiled 2" may change if the scene's VP has a loop.
+10. **VP decisions, each with a proposal:** branches are predication; add γs that skip untaken regions only when
+    a profile shows it matters. Dynamic cbank (a0-relative c[]) is a call-out; a VPGATHERDD plan on AVX2. BRA
+    stays refused (Cg does not emit it). The cache key hashes all 2176 program words plus start and limit; keep
+    it unless the per-draw hash shows in a profile. BRB/CLB bits are run-time values, not in the key; keep (one
+    compile serves every pattern). The presenter zeroes sh-const 1872..2047 (FP-RUN's constants) so c[468..511]
+    read 0 as in VP-RUN: confirm. The step-limit check inside loops matches VP-RUN exactly; drop it only where
+    the trip bound proves the limit unreachable.
 
 ## Dynamic builds
 

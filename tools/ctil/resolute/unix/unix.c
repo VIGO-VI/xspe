@@ -2025,6 +2025,7 @@ static int aout_conv;           /* os with a file: SDL's conversion to KIT_AUDIO
 static int aout_read;
 static int aout_oss;            /* KIT_AUDIO=oss: the ring is the OSS device's (its buffer mapped, or written) */
 static uint64_t aout_committed; /* OSS: frames the mixer gave the device */
+static uint32_t aout_oss_ea;    /* OSS: the ring's guest address, where the device's buffer is mapped */
 
 static uint32_t aout_number(const char *setting, uint32_t lo, uint32_t hi, uint32_t dflt)
 {
@@ -2131,7 +2132,7 @@ static void aout_oss_open(uint32_t ea, uint32_t rate)
 	if (changed != 0)
 		fprintf(stderr, CTIL_NAME ": audio: the OSS device's ring changed with the rate %u: whole periods are "
 			"written (one copy, into the kernel)\n", (unsigned)audio_dev.rate);
-	else if (oss_map(&audio_dev, CTIL_MEM_PTR(ea)) != 0)
+	else if (aout_oss_ea = ea, oss_map(&audio_dev, CTIL_MEM_PTR(ea)) != 0)
 		fprintf(stderr, CTIL_NAME ": audio: the OSS device's buffer is not mapped (%s): whole periods are "
 			"written (one copy, into the kernel)\n", audio_dev.why);
 	{
@@ -2144,6 +2145,24 @@ static void aout_oss_open(uint32_t ea, uint32_t rate)
 		audio_out = setting_file("AUDIO_OUT", path, "wb", "the frames are played, not written");
 	audio_opened = 1;
 	atexit(aout_oss_say);
+}
+
+/* a state load mapped guest memory again, over the device's buffer: mapped once more (the device's place and the
+ * mixer's restored count meet again in oss_taken) */
+static void aout_oss_remap(void)
+{
+	if (!aout_oss || !audio_dev.mapped)
+		return;
+	if (mmap(CTIL_MEM_PTR(aout_oss_ea), audio_dev.bytes, PROT_WRITE, MAP_SHARED | MAP_FIXED, audio_dev.fd, 0) ==
+	    MAP_FAILED) {
+		fprintf(stderr, CTIL_NAME ": audio: the OSS device's buffer could not be mapped again after the state "
+			"load: the audio stops\n");
+		mmap(CTIL_MEM_PTR(aout_oss_ea), audio_dev.bytes, PROT_READ | PROT_WRITE,
+		     MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
+		audio_dev.mapped = 0;
+		audio_dev.buf = NULL;   /* guest memory's now: never unmapped by oss_close */
+		audio_dev.stalled = 1;
+	}
 }
 
 /* the wait's limit: the device takes nothing for this long, and it is called stopped */
@@ -2614,6 +2633,7 @@ int32_t CTIL_N(host_state_load)(void)
 	if (mem_map(1) != 0)
 		CTIL_N(trap)("mmap of guest memory failed", "CTIL_N(host_state_load)");
 	fmem_forget();
+	aout_oss_remap();
 	for (;;) {
 		/* the globals are in: a short file now leaves a machine that cannot go on */
 		if (state_get(f, &page, 4))

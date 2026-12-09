@@ -43,6 +43,11 @@
 #include <sys/types.h>
 #endif
 
+/* the older OSS 3 headers (Linux's <sys/soundcard.h>) name the map's capability DSP_CAP_MMAP and have no GETERROR */
+#ifndef PCM_CAP_MMAP
+#define PCM_CAP_MMAP DSP_CAP_MMAP
+#endif
+
 static const int oss_afmt[4] = { AFMT_S16_LE, AFMT_S16_BE, AFMT_S8, AFMT_U8 };
 static const char *const oss_fmt_name[4] = { "s16le", "s16be", "s8", "u8" };
 
@@ -275,25 +280,30 @@ static uint64_t oss_look(struct oss_out *o)
 
 uint64_t oss_taken(struct oss_out *o, uint64_t committed)
 {
-	uint64_t at = oss_look(o) - o->skew;
-	if (o->taken < o->skew)
-		return 0;
-	if (at > committed) {
-		uint64_t k = (at - committed + o->bytes - 1) / o->bytes, from, to;
+	int64_t ring = (int64_t)o->bytes, w = (int64_t)committed, at = (int64_t)oss_look(o) + o->shift;
+	uint8_t fill = o->fmt == OSS_FMT_U8 ? 0x80 : 0;
+	if (at < w - ring) {
+		/* the writer is more than a ring ahead of the device: its count moved on without it (a state load) */
+		o->shift += (w - ring - at + ring - 1) / ring * ring;
+		at = (int64_t)o->taken + o->shift;
+	}
+	if (at > w) {
+		/* an underrun: the device read past the writer */
+		int64_t from, to;
 		o->underruns++;
-		o->skew += k * o->bytes;
-		at -= k * o->bytes;
+		o->shift -= (at - w + ring - 1) / ring * ring;
+		at = (int64_t)o->taken + o->shift;
 		/* silence from where the device reads to the writer's next byte */
-		from = at % o->bytes;
-		to = committed % o->bytes;
+		from = at % ring;
+		to = w % ring;
 		if (from < to)
-			memset(o->buf + from, o->fmt == OSS_FMT_U8 ? 0x80 : 0, to - from);
-		else if (from > to || at < committed) {
-			memset(o->buf + from, o->fmt == OSS_FMT_U8 ? 0x80 : 0, o->bytes - from);
-			memset(o->buf, o->fmt == OSS_FMT_U8 ? 0x80 : 0, to);
+			memset(o->buf + from, fill, (size_t)(to - from));
+		else if (at < w) {
+			memset(o->buf + from, fill, (size_t)(ring - from));
+			memset(o->buf, fill, (size_t)to);
 		}
 	}
-	return at;
+	return at < 0 ? 0 : (uint64_t)at;
 }
 
 uint64_t oss_wait(struct oss_out *o, uint64_t want, uint64_t committed, unsigned timeout_ms)
@@ -348,13 +358,18 @@ int oss_write(struct oss_out *o, const void *p, size_t n)
 int oss_delay(struct oss_out *o)
 {
 	int v;
-	return ioctl(o->fd, SNDCTL_DSP_GETODELAY, &v) == 0 ? v : -1;
+	return o->fd >= 0 && ioctl(o->fd, SNDCTL_DSP_GETODELAY, &v) == 0 ? v : -1;
 }
 
 int oss_driver_underruns(struct oss_out *o)
 {
+#ifdef SNDCTL_DSP_GETERROR
 	audio_errinfo e;
-	return ioctl(o->fd, SNDCTL_DSP_GETERROR, &e) == 0 ? e.play_underruns : -1;
+	return o->fd >= 0 && ioctl(o->fd, SNDCTL_DSP_GETERROR, &e) == 0 ? e.play_underruns : -1;
+#else
+	(void)o;
+	return -1;
+#endif
 }
 
 void oss_describe(const struct oss_out *o, char *s, size_t n)

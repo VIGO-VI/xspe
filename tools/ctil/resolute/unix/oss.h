@@ -35,7 +35,7 @@ struct oss_out {
 	unsigned last_ptr;      /* GETOPTR's ptr at the last look */
 	uint64_t last_us;       /* the monotonic clock then */
 	uint64_t taken;         /* bytes the device took since the trigger */
-	uint64_t skew;          /* whole rings the device ran past the writer (underruns), in bytes */
+	int64_t shift;          /* the writer's count less the device's: whole rings (underruns, a state load), bytes */
 	uint64_t underruns;     /* times the device ran past the writer */
 	char why[160];          /* the reason the last call failed, or mmap was not taken */
 };
@@ -57,7 +57,8 @@ int oss_start(struct oss_out *o);
 
 /* mapped: the bytes the device took, in the writer's count: after an underrun (the device read past COMMITTED, the
  * bytes the writer gave it) the count skips whole rings and the bytes between it and COMMITTED are made silence,
- * so it never passes COMMITTED */
+ * so it never passes COMMITTED; a writer more than a ring ahead (its count restored by a state load) moves it on by
+ * whole rings too, so it is never more than a ring behind */
 uint64_t oss_taken(struct oss_out *o, uint64_t committed);
 
 /* mapped: wait until oss_taken reaches WANT (the device started first, when it is not) -> what it is; a device that takes nothing for TIMEOUT_MS sets

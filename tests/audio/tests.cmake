@@ -50,3 +50,49 @@ if(XSPE_HAVE_OSS)
         set_tests_properties(audio_oss_play_${how} PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON)
     endforeach()
 endif()
+# The other device hosts (tools/ctil/resolute/unix/alsa.c, pulse.c, pipewire.c; docs/audio.md, "Hosts"), each with
+# no kit (tests/audio/pcm.c built with the host's define), wherever its library is, whatever the build's own
+# XSPE_AUDIO_HOST: audio_<host>_refuse, a device that is not there refused with its reason; audio_<host>_probe,
+# what the default grants (never started: no sound); audio_<host>_play_<period>x<periods>, a second of SILENCE
+# through the device (ALSA: XSPE_TEST_ALSA_DEV; the servers: their default sink), paced by it: the pace against
+# the clock, the latency measured, an underrun made on purpose counted. No server, no device: skipped (77).
+set(XSPE_TEST_ALSA_DEV "" CACHE STRING "an ALSA PCM the audio tests may play SILENCE through, for a second (e.g. oss:/dev/dsp2 on FreeBSD, hw:1 on Linux); empty: those tests skip")
+foreach(h "alsa;ALSA;nosuchpcm;snd_pcm_open" "pulse;PULSE;xspe-no-such-sink;(the stream|pa_context_connect)"
+          "pipewire;PIPEWIRE;;")
+    list(GET h 0 name)
+    list(GET h 1 v)
+    list(GET h 2 bad)
+    list(GET h 3 why)
+    if(NOT TARGET PkgConfig::XSPE_PC_${v})
+        continue()
+    endif()
+    add_executable(audio_${name} ${audio_t}/pcm.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/${name}.c)
+    target_include_directories(audio_${name} PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
+    target_compile_definitions(audio_${name} PRIVATE CTIL_AUDIO_${v})
+    target_link_libraries(audio_${name} PRIVATE PkgConfig::XSPE_PC_${v})
+    if(bad)
+        # PipeWire has none: a target that is not there leaves the stream to the session manager's default
+        add_test(NAME audio_${name}_refuse COMMAND audio_${name} refuse ${bad})
+        set_tests_properties(audio_${name}_refuse PROPERTIES PASS_REGULAR_EXPRESSION "${bad}: refused: ${why}")
+    endif()
+    add_test(NAME audio_${name}_probe COMMAND audio_${name} probe -)
+    set_tests_properties(audio_${name}_probe PROPERTIES SKIP_RETURN_CODE 77 SKIP_REGULAR_EXPRESSION "skipped" PASS_REGULAR_EXPRESSION "granted")
+    if(name STREQUAL "alsa")
+        set(dev "${XSPE_TEST_ALSA_DEV}")
+    else()
+        set(dev -)
+    endif()
+    foreach(p "256;4" "128;4")
+        list(GET p 0 period)
+        list(GET p 1 periods)
+        if(dev)
+            add_test(NAME audio_${name}_play_${period}x${periods}
+                COMMAND audio_${name} play "${dev}" 1000 ${period} ${periods})
+        else()
+            add_test(NAME audio_${name}_play_${period}x${periods}
+                COMMAND ${CMAKE_COMMAND} -E echo "no device: XSPE_TEST_ALSA_DEV is not set: skipped")
+        endif()
+        set_tests_properties(audio_${name}_play_${period}x${periods} PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL ON SKIP_REGULAR_EXPRESSION "skipped"
+            PASS_REGULAR_EXPRESSION "pace: .*latency: .*underrun on purpose: [1-9]")
+    endforeach()
+endforeach()

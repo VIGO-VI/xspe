@@ -73,6 +73,13 @@ list(APPEND XSPE_LISP ${XSPE_ISEL_CORE})
 if(XSPE_GPU STREQUAL "i915" AND XSPE_I915_MODEL STREQUAL "cfl")
     list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvi915.lisp)
 endif()
+# the software presenter on an x86-64 host runs its shaders as grv graphs on the CPU's AVX2 lanes: grv.lisp,
+# its interpreter (grvrun.lisp, the reference and fallback) and the back end, whose plans come right after it
+# (cmake/kit.cmake, cmake/grvx64.lisp)
+if(XSPE_GPU STREQUAL "sw" AND XSPE_HOST STREQUAL "x86")
+    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvx64.lisp)
+    set(XSPE_GRVX64 ON)
+endif()
 
 set(xspe_isel_family_tails)
 function(xspe_pair_name isa out)

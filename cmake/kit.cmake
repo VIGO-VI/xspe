@@ -179,6 +179,25 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         math(EXPR at "${at} + 1")
         list(INSERT kit_lisp ${at} ${kit_grvplans})
     endif()
+    # grv's plans on AVX2's lanes (src/isel/x86lanes.lisp, cmake/grvx64.lisp), the same way, after grvx64.lisp
+    if(XSPE_GRVX64)
+        set(kit_grvx64plans ${XSPE_GEN_DIR}/grvx64pl.lisp)
+        set(kit_grvx64plans_in ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_GRV}
+            ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/x86lanes.lisp)
+        add_custom_command(OUTPUT ${kit_grvx64plans}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_grvx64plans_in}"
+                -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvx64.lisp -DOUT=${kit_grvx64plans}
+                ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            DEPENDS ctil ${kit_grvx64plans_in} ${PROJECT_SOURCE_DIR}/cmake/grvx64.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            COMMENT "isel: grv's plans on AVX2's lanes"
+            VERBATIM)
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp at)
+        if(at LESS 0)
+            message(FATAL_ERROR "kit.cmake: no src/isel/grvx64.lisp in XSPE_LISP")
+        endif()
+        math(EXPR at "${at} + 1")
+        list(INSERT kit_lisp ${at} ${kit_grvx64plans})
+    endif()
     # the PPU -> IA-32 plans (src/isel/ppci386.lisp), the same way: searched with what the kit
     # loads up to that file
     if("ppci386" IN_LIST xspe_isel_host_pairs)

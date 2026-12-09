@@ -24,4 +24,64 @@ nodes 23, found made 5, folded 2, live 14, uniform 15
 21 const #00000009 u
 22 const #00000001 u
 a full arena: 1
+regions: nodes 59, regions 10, live 56, uniform 35
+0 state0 #00000001 u l
+1 state0 #00000002 u l
+2 param u l
+3 param #00000001 u l
+4 local-id l
+5 const u l
+6 const #00000001 u l
+7 load #00000002 %1 %3 r1 u l
+8 add %7 %6 r1 u l
+9 store #00000001 %0 %2 %8 r1 u l
+10 const #00000009 u l
+11 ult %2 %10 u l
+12 gamma #00020001 %11 u l
+13 out %12 u l
+14 const #00000005 u l
+15 const #00000002 u l
+16 mul %4 %15 r3 l
+17 const #00000006 u l
+18 add %4 %2 r4 l
+19 const #00000004 u l
+20 ult %4 %19 l
+21 gamma #00040003 %20 l
+22 out %21 l
+23 out #00000001 %21 l
+24 xor %2 %3 r5 u
+25 eq %3 %5 u
+26 gamma #00060005 %25 u
+27 arg #00070000 r7 u l
+28 arg #00070001 r7 u l
+29 add %27 %6 r7 u l
+30 add %28 %27 r7 u l
+31 ult %29 %3 r7 u l
+32 theta #00000007 %5 %2 u l
+33 out #00000001 %32 u l
+34 arg #00080000 r8 u l
+35 arg #00080001 r8 l
+36 add %34 %6 r8 u l
+37 add %35 %4 r8 l
+38 ult %36 %3 r8 u l
+39 theta #00000008 %5 %5 u l
+40 out %39 u l
+41 out #00000001 %39 l
+42 arg #00090000 r9 l
+43 add %42 %6 r9 l
+44 ult %43 %4 r9 l
+45 theta #00000009 %5 l
+46 out %45 l
+47 add %22 %23 l
+48 add %41 %46 l
+49 add %40 %48 l
+50 add %33 %49 l
+51 add %47 %50 l
+52 barrier %13 %1 u l
+53 out %52 u l
+54 out #00000001 %52 u l
+55 atomic-add #00000001 %53 %54 %5 %51 l
+56 out %55 l
+57 out #00000001 %55 l
+58 store #00000001 %57 %6 %56 l
 [exit 0]

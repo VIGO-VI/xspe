@@ -2,7 +2,11 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; out[base + 4 * (8 * group + lane)] = in[...] + (2 + 3), with the global id built twice (one node),
-;;;; a division by 0 that is not folded, a product nothing reads (dead) and a uniform sum.
+;;;; a division by 0 that is not folded, a product nothing reads (dead) and a uniform sum. Then the regions:
+;;;; a γ on a uniform predicate that stores (kept though its outputs are not read), a γ on a lane's
+;;;; predicate (its outputs not uniform, though each arm's are), a γ nothing reads (dead), a uniform loop,
+;;;; a loop whose sum takes the lane (found not uniform on the second sweep while its counter stays), a
+;;;; loop whose test reads the lane (nothing it carries uniform), a barrier and an atomic on both states.
 
 (in-package :isel)
 
@@ -43,4 +47,71 @@
     (host-write-udec *grv-full*)
     (host-newline)))
 
+(defun grv-test-regions ()
+  (grv-reset)
+  (let* ((s1 (grv "state0" :imm 1)) (s2 (grv "state0" :imm 2)) (p0 (grv "param" :imm 0)) (p1 (grv "param" :imm 1))
+         (lane (grv "local-id" :imm 0)) (zero (grv "const" :imm 0)) (one (grv "const" :imm 1))
+         ;; if (p0 < 9) out1[p0] = in[p1] + 1: the state of binding 1 its output
+         (rt (grv-region-open))
+         (st (grv "store" s1 p0 (grv "add" (grv "load" s2 p1 :imm 2) one) :imm 1))
+         (rt-end (progn (grv-stage 0 st) (grv-region-close rt 1)))
+         (re (grv-region-open))
+         (re-end (progn (grv-stage 0 s1) (grv-region-close re 1)))
+         (g1 (grv-gamma (grv "ult" p0 (grv "const" :imm 9)) rt re))
+         (s1b (grv-out g1 0 +grv-state+))
+         ;; lane < 4 ? (5, lane * 2) : (6, lane + p0)
+         (at (grv-region-open))
+         (at-end (progn (grv-stage 0 (grv "const" :imm 5)) (grv-stage 1 (grv "mul" lane (grv "const" :imm 2)))
+                        (grv-region-close at 2)))
+         (ae (grv-region-open))
+         (ae-end (progn (grv-stage 0 (grv "const" :imm 6)) (grv-stage 1 (grv "add" lane p0)) (grv-region-close ae 2)))
+         (g2 (grv-gamma (grv "ult" lane (grv "const" :imm 4)) at ae))
+         (g2a (grv-out g2 0 +grv-u32+)) (g2b (grv-out g2 1 +grv-u32+))
+         ;; a γ nothing reads
+         (dt (grv-region-open)) (dt-end (progn (grv-stage 0 (grv "xor" p0 p1)) (grv-region-close dt 1)))
+         (de (grv-region-open)) (de-end (progn (grv-stage 0 p1) (grv-region-close de 1)))
+         (g3 (grv-gamma (grv "eq" p1 zero) dt de))
+         ;; i, acc = 0, p0; do { acc += i; i++ } while (i < p1)
+         (l1 (grv-theta-open 2))
+         (i1 (grv-arg l1 0 +grv-u32+)) (a1 (grv-arg l1 1 +grv-u32+)) (i1n (grv "add" i1 one))
+         (l1-end (progn (grv-stage 0 i1n) (grv-stage 1 (grv "add" a1 i1)) (grv-stage 2 (grv "ult" i1n p1))
+                        (grv-region-close l1 3)))
+         (t1 (progn (grv-stage 0 zero) (grv-stage 1 p0) (grv-theta l1 2)))
+         (t1a (grv-out t1 1 +grv-u32+))
+         ;; the same with acc += lane: acc is not uniform, i is
+         (l2 (grv-theta-open 2))
+         (i2 (grv-arg l2 0 +grv-u32+)) (a2 (grv-arg l2 1 +grv-u32+)) (i2n (grv "add" i2 one))
+         (l2-end (progn (grv-stage 0 i2n) (grv-stage 1 (grv "add" a2 lane)) (grv-stage 2 (grv "ult" i2n p1))
+                        (grv-region-close l2 3)))
+         (t2 (progn (grv-stage 0 zero) (grv-stage 1 zero) (grv-theta l2 2)))
+         (t2i (grv-out t2 0 +grv-u32+)) (t2a (grv-out t2 1 +grv-u32+))
+         ;; do { i++ } while (i < lane): i is not uniform
+         (l3 (grv-theta-open 1))
+         (i3n (grv "add" (grv-arg l3 0 +grv-u32+) one))
+         (l3-end (progn (grv-stage 0 i3n) (grv-stage 1 (grv "ult" i3n lane)) (grv-region-close l3 2)))
+         (t3 (progn (grv-stage 0 zero) (grv-theta l3 1)))
+         (t3i (grv-out t3 0 +grv-u32+))
+         (sum (grv "add" (grv "add" g2a g2b) (grv "add" t1a (grv "add" t2i (grv "add" t2a t3i)))))
+         ;; a barrier on both states, then an atomic
+         (b (progn (grv-stage 0 s1b) (grv-stage 1 s2) (grv-barrier 2)))
+         (at1 (progn (grv-stage 0 (grv-out b 0 +grv-state+)) (grv-stage 1 (grv-out b 1 +grv-state+))
+                     (grv-atomic-add 1 2 zero sum)))
+         (old (grv-out at1 0 +grv-u32+))
+         (s1c (grv "store" (grv-out at1 1 +grv-state+) one old :imm 1)))
+    (declare (type u32 s1 s2 p0 p1 lane zero one rt st re g1 s1b at ae g2 g2a g2b dt de g3 l1 i1 a1 i1n t1 t1a
+                   l2 i2 a2 i2n t2 t2i t2a l3 i3n t3 t3i sum b at1 old s1c)
+             (ignorable rt-end re-end at-end ae-end dt-end de-end l1-end l2-end l3-end g3))
+    (grv-root s1c)
+    (host-write-string "regions: nodes ")
+    (host-write-udec *grv-n*)
+    (host-write-string ", regions ")
+    (host-write-udec *grv-nregions*)
+    (host-write-string ", live ")
+    (host-write-udec (grv-dead))
+    (host-write-string ", uniform ")
+    (host-write-udec (grv-uniform))
+    (host-newline)
+    (dotimes (k *grv-n*) (grv-write-node k))))
+
 (grv-test)
+(grv-test-regions)

@@ -497,7 +497,15 @@ The nodes are arrays of one field each (kind, type, flags, immediate, first oper
 region), their ids integers, their operands one array, all an arena that `grv-reset` empties: nothing
 allocated a node. `grv_bench` (tests/isel/grvbench.lisp, lowered; 2000 graphs of 1295 nodes, half of
 the nodes found already made) measured 26 ns a node made for construction, dead nodes and uniformity on
-fbsd-srv's i5-9400 (2026-12-09), against the budget of 1 us a guest instruction below.
+fbsd-srv's i5-9400 (2026-12-09), against the budget of 1 us a guest instruction below; 29 ns with the
+regions' checks in the passes.
+
+The regions are γ and θ nodes that own their regions (a region is the run of nodes made between its
+opening and closing, so node order stays topological and a region is a range of it). A region's nodes
+read the values around it directly; memory is a state value per binding, and a barrier or an atomic
+takes and gives every state. Uniformity: a γ on a predicate that is not uniform has outputs that are not;
+a θ's carried value is uniform when its initial value, its next value and the loop's predicate are, found
+by sweeping the body again while a flag falls (at most one sweep more per carried value).
 
 ### Compile-time budget
 

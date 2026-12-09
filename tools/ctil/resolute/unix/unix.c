@@ -160,8 +160,9 @@ uint64_t CTIL_N(host_a32_counter)(void) { return CTIL_N(host_a64_counter)(192000
 
 /* ---- host files (src/lib/hosts.lisp) ---- */
 
-#define HOST_FILE_MAX 16
-static int host_fd[HOST_FILE_MAX] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+/* the files a guest holds open at once: a PS5 game (Unity's asset bundles) holds more than 16 */
+#define HOST_FILE_MAX 64
+static int host_fd[HOST_FILE_MAX]; /* each the host descriptor + 1, 0 when free */
 static int CTIL_N(argc);
 static char **CTIL_N(argv);
 static char last_opened[4096]; /* the host file opened last: the image a disc key is for */
@@ -184,19 +185,19 @@ int32_t CTIL_N(host_file_open)(uint32_t path, uint32_t len)
 	int h, fd;
 	if (!guest_string(path, len, name, sizeof name))
 		return -1;
-	for (h = 0; h < HOST_FILE_MAX && host_fd[h] >= 0; h++)
+	for (h = 0; h < HOST_FILE_MAX && host_fd[h] != 0; h++)
 		;
 	if (h == HOST_FILE_MAX)
 		return -6;
 	fd = open(name, O_RDONLY);
 	if (fd < 0)
 		return -1;
-	host_fd[h] = fd;
+	host_fd[h] = fd + 1;
 	snprintf(last_opened, sizeof last_opened, "%s", name);
 	return h;
 }
 
-static int host_file_fd(uint32_t h) { return h < HOST_FILE_MAX ? host_fd[h] : -1; }
+static int host_file_fd(uint32_t h) { return h < HOST_FILE_MAX ? host_fd[h] - 1 : -1; }
 
 /* the file named by the LEN bytes at PATH made, or emptied, and opened for reading and writing -> a handle, -1
  * when it cannot be, -6 with every handle taken */
@@ -206,14 +207,14 @@ int32_t CTIL_N(host_file_create)(uint32_t path, uint32_t len)
 	int h, fd;
 	if (!guest_string(path, len, name, sizeof name))
 		return -1;
-	for (h = 0; h < HOST_FILE_MAX && host_fd[h] >= 0; h++)
+	for (h = 0; h < HOST_FILE_MAX && host_fd[h] != 0; h++)
 		;
 	if (h == HOST_FILE_MAX)
 		return -6;
 	fd = open(name, O_RDWR | O_CREAT | O_TRUNC, 0666);
 	if (fd < 0)
 		return -1;
-	host_fd[h] = fd;
+	host_fd[h] = fd + 1;
 	return h;
 }
 
@@ -463,7 +464,7 @@ int32_t CTIL_N(host_file_close)(uint32_t h)
 	if (fd < 0)
 		return -4;
 	close(fd);
-	host_fd[h] = -1;
+	host_fd[h] = 0;
 	return 0;
 }
 

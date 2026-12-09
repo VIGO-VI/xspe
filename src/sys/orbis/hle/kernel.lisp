@@ -444,6 +444,7 @@
       (t
        (let* ((p (app-path path)) (h (host-file-open p *app-path-len*)))
          (say 2 "kernel: open " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024)) " -> " (dec h))
+         (when (= h -6) (setq r -24))                                ; the host's handles all taken: EMFILE
          (when (>= h 0)
            (setf (aref *fd-host* fd) (+ h 1) (aref *fd-pos* fd) 0
                  (aref *fd-size* fd) (max 0 (host-file-size h)) (aref *fd-kind* fd) +fd-app+)

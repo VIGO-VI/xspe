@@ -451,11 +451,14 @@ to wait); `tests/golden/isel_hostisa.out` lists them priced. For both:
 the completion's wait in the frame's one deadline wait (`:mux`)**. The
 lead is the critical path (guest + raster + issue) + the latch + the
 margin (the commands' p99 beyond their medians and the deadline wait's
-p99 lateness: 175 us). A fiber prices the same as `:mux` here (a 3 ns
+p99 lateness: 185 us). A fiber prices the same as `:mux` here (a 3 ns
 switch: the present's tail touches errno and two registers); a helper
-thread costs 6.7 us a frame; blocking costs 1.8 us and, with the 11 ms
-guest, 0.36 ms of wasted wait (the event comes after the next frame's
-start).
+thread costs 8.1 us a frame (two hand-offs and their kernel waits);
+blocking costs 1.8 us and, with the 11 ms guest, 0.18 ms of wasted wait
+(the event's p99 comes after the next frame's start). The leads: 15.9 ms
+(the 6 ms guest) and 20.9 ms (the 11 ms one); a measured latency a little
+under its lead is the fake timer's millisecond rounding (a copy can fire
+early).
 
 ### Measured (600 frames, the first 10 left out; ms)
 
@@ -472,7 +475,7 @@ start).
   so its issue (11.5 ms later) misses the latch and every frame is shown
   twice (30 fps on a 60 Hz display, 33 ms); today's paced order keeps 60
   but at a random phase plus the display thread's queue (31 ms); the
-  table starts the frame 20.4 ms before the vblank it aims at: 60 fps,
+  table starts the frame 20.9 ms before the vblank it aims at: 60 fps,
   20.7 ms, and 37 % less latency than today's.
 * **6 ms**: the latch (9.7 ms of Xvfb's) dominates; the table is 0.5 ms
   better than blocking and 10 ms better than today's. On a real CRTC

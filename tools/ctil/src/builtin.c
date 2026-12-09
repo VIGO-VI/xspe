@@ -2447,6 +2447,23 @@ static const char *fmt_run(L s, const char *f, const char *end, L *argsp, L all,
 					next_arg(argsp, form);
 			}
 			break;
+		case '?': {
+			/* recursive processing (CLHS 22.3.7.6): a control string, then a list of its arguments;
+			 * with @, the control string takes the outer arguments and consumes them */
+			L ctl = next_arg(argsp, form);
+			int st = 0;
+			if (!STRP(ctl))
+				type_err(ctl, "a format control string (~? takes no function)", form);
+			if (at)
+				fmt_run(s, STR_P(ctl), STR_P(ctl) + STR_N(ctl), argsp, *argsp, form, &st);
+			else {
+				L sub = next_arg(argsp, form);
+				if (sub != NIL && !CONSP(sub))
+					type_err(sub, "a list of format arguments", form);
+				fmt_run(s, STR_P(ctl), STR_P(ctl) + STR_N(ctl), &sub, sub, form, &st);
+			}
+			break;
+		}
 		case '^':
 			if (*argsp == NIL) {
 				*stop = 1;

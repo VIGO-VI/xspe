@@ -87,9 +87,6 @@ Open decisions (the current choice is the first option):
 
 Work not done:
 
-- **A ctil gap.** FORMAT's `~?` directive is refused (`(format t "a ~?~%" "x=~D" (list 5))`). asm.lisp's
-  `xt-asm-error` uses it, so an assembler error stops with this message and not with its own. Fix ctil, and add
-  the case to `tests/eval/`.
 - **The QEMU run as a test.** The program's registers were compared with qemu-xtensa and qemu-xtensaeb by hand. Add
   a `qemuref.py` and a committed reference, as Hexagon has.
 - **Not checked by an assembler:** SSA8B, L32AI and S32RI (llvm-mc-22 has none of them), and every big-endian

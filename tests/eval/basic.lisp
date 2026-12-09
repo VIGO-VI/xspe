@@ -121,3 +121,8 @@
         (typed-add -10 250)
         (the (unsigned-byte 5) 31)
         (multiple-value-list (the (values (signed-byte 32) u8) (values -5 200))))
+;; ~? (CLHS 22.3.7.6, its two examples): a control string and a list of its arguments; ~@? takes the
+;; arguments from the outer ones
+(format t "recursive ~? ~D~%" "<~A ~D>" '("Foo" 5) 7)
+(format t "recursive at ~@? ~D~%" "<~A ~D>" "Foo" 5 7)
+(format t "recursive rest ~? ~D~%" "~A" '(1 2) 3)

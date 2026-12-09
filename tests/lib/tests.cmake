@@ -98,6 +98,18 @@ xspe_eval_test(lib_audout ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/aud
 # HID-CHECK-PAD); lib's tests come before every machine's
 set(XSPE_HID_PROVE ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/fexact.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/prove.lisp ${CMAKE_CURRENT_LIST_DIR}/hidprove.lisp)
+# the sdl3 input back end's latency (hidlat.c, docs/hid.md "Latency"): a virtual gamepad of SDL's own, its button
+# changed 2000 times, each seen by the guest's first read after it; the times printed (label bench)
+if(XSPE_SDL3_INCLUDE AND XSPE_SDL3_LIBRARY)
+    set(hid_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
+    add_executable(hid_latency_sdl3 ${CMAKE_CURRENT_LIST_DIR}/hidlat.c ${hid_rt}/sdl3/hidsdl.c ${hid_rt}/sdl3/sdl3.c)
+    target_compile_definitions(hid_latency_sdl3 PRIVATE CTIL_INPUT_SDL3 CTIL_INPUT_EXTERN CTIL_SDL3_NO_VULKAN)
+    target_include_directories(hid_latency_sdl3 PRIVATE ${hid_rt}/common ${hid_rt}/sdl3 ${XSPE_SDL3_INCLUDE})
+    target_link_libraries(hid_latency_sdl3 PRIVATE ${XSPE_SDL3_LIBRARY})
+    add_test(NAME hid_latency_sdl3 COMMAND hid_latency_sdl3 2000)
+    set_tests_properties(hid_latency_sdl3 PROPERTIES LABELS bench ENVIRONMENT "SDL_VIDEODRIVER=dummy"
+        PASS_REGULAR_EXPRESSION "queued: 0 changes")
+endif()
 # the abstract HID state (src/lib/hid.lisp): the solver's assignment against brute force, pads solved, their
 # transforms proved by SAT (hidprove.lisp), the reference's sample through them
 xspe_eval_test(lib_hid ${XSPE_CORE} ${XSPE_LIB} ${XSPE_HID_PROVE}

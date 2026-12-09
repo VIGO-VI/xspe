@@ -1017,10 +1017,111 @@
              (gx-write-vgpr x d (gx-u-of-f x (gx-component x v chan)))))))
   nil)
 
+(declaim (type u32 *gx-buf-why*))
+(defparameter *gx-buf-why* 0)           ; #x80000000 + the walk's format (dfmt [3:0], nfmt [6:4], stride [21:8]) of
+                                        ; the last buffer instruction not translated
+
+(defun gx-store-packed-comps (fmt)
+  "the components of the buffer format FMT (the walk's: dfmt [3:0], nfmt [6:4]) a format store packs into
+   whole dwords: 2 (16_16) or 4 (16_16_16_16, 8_8_8_8) of nfmt float (7, 16-bit), unorm (0) or uint (4); 0
+   for another (a part of a dword, which lanes would share; snorm, sint, scaled: TODO)"
+  (declare (type u32 fmt))
+  (let ((dfmt (ldb (byte 4 0) fmt)) (nfmt (ldb (byte 3 4) fmt)))
+    (declare (type u32 dfmt nfmt))
+    (cond ((not (or (= nfmt 0) (= nfmt 4) (and (= nfmt 7) (/= dfmt 10)))) 0)
+          ((= dfmt 5) 2)
+          ((or (= dfmt 12) (= dfmt 10)) 4)
+          (t 0))))
+
+(defun gx-store-pack (x fmt n vals)
+  "the N component values VALS (u32 ids, as the VGPRs hold them) packed in place as FMT's dwords ([AMDCI]
+   8.1.4's formats: the components from bit 0 up) -> their count. float: GLSL's packHalf2x16 (round to
+   nearest even); unorm: packUnorm2x16 / packUnorm4x8 (clamped to [0, 1], rounded); uint: each component's
+   low bits"
+  (declare (type gcn-xl x) (type u32 fmt n) (type (simple-array u32 (4)) vals))
+  (let* ((m (gx-m x)) (sh (gx-sh x)) (dfmt (ldb (byte 4 0) fmt)) (nfmt (ldb (byte 3 4) fmt))
+         (bits (if (= dfmt 10) 8 16)) (per (floor 32 bits)) (words (floor n per)))
+    (declare (type u32 dfmt nfmt bits per words))
+    (dotimes (k words)
+      (let ((w 0))
+        (declare (type u32 w))
+        (cond ((= nfmt 4)
+               (dotimes (j per)
+                 (let ((c (isa.spirv:spv-op m OpShiftLeftLogical (gx-tu x) :new
+                                            (isa.spirv:spv-op m OpBitwiseAnd (gx-tu x) :new (aref vals (+ (* k per) j))
+                                                              (gx-c x (- (ash 1 bits) 1)))
+                                            (gx-c x (* j bits)))))
+                   (setq w (if (= j 0) c (isa.spirv:spv-op m OpBitwiseOr (gx-tu x) :new w c))))))
+              ((= bits 8)
+               (setq w (gx-ext x "PACKUNORM4X8" (gx-tu x)
+                               (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 sh) :new
+                                                 (gx-f-of-u x (aref vals 0)) (gx-f-of-u x (aref vals 1))
+                                                 (gx-f-of-u x (aref vals 2)) (gx-f-of-u x (aref vals 3))))))
+              (t
+               (let ((v2 (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v2f32 sh) :new
+                                           (gx-f-of-u x (aref vals (* 2 k))) (gx-f-of-u x (aref vals (+ (* 2 k) 1))))))
+                 (setq w (if (= nfmt 7) (gx-ext x "PACKHALF2X16" (gx-tu x) v2) (gx-ext x "PACKUNORM2X16" (gx-tu x) v2))))))
+        (setf (aref vals k) w)))
+    words))
+
+(defun gx-store-sub-bits (fmt n)
+  "the bits a format store of N components writes to FMT (dfmt [3:0], nfmt [6:4]) when they are a part of a
+   dword: 8 (8, uint or unorm), 16 (8_8 uint or unorm; 16 uint, unorm or float); 0 otherwise"
+  (declare (type u32 fmt n))
+  (let ((dfmt (ldb (byte 4 0) fmt)) (nfmt (ldb (byte 3 4) fmt)))
+    (declare (type u32 dfmt nfmt))
+    (cond ((and (= dfmt 1) (= n 1) (or (= nfmt 0) (= nfmt 4))) 8)
+          ((and (= dfmt 3) (= n 2) (or (= nfmt 0) (= nfmt 4))) 16)
+          ((and (= dfmt 2) (= n 1) (or (= nfmt 0) (= nfmt 4) (= nfmt 7))) 16)
+          (t 0))))
+
+(defun gx-store-sub-value (x fmt n vals)
+  "the N components VALS packed as FMT's part of a dword, in its low bits (as GX-STORE-PACK)"
+  (declare (type gcn-xl x) (type u32 fmt n) (type (simple-array u32 (4)) vals))
+  (let* ((m (gx-m x)) (sh (gx-sh x)) (dfmt (ldb (byte 4 0) fmt)) (nfmt (ldb (byte 3 4) fmt))
+         (bits (if (= dfmt 2) 16 8)))
+    (declare (type u32 dfmt nfmt bits))
+    (cond ((= nfmt 4)
+           (let ((w 0))
+             (declare (type u32 w))
+             (dotimes (j n)
+               (let ((c (isa.spirv:spv-op m OpShiftLeftLogical (gx-tu x) :new
+                                          (isa.spirv:spv-op m OpBitwiseAnd (gx-tu x) :new (aref vals j) (gx-c x (- (ash 1 bits) 1)))
+                                          (gx-c x (* j bits)))))
+                 (setq w (if (= j 0) c (isa.spirv:spv-op m OpBitwiseOr (gx-tu x) :new w c)))))
+             w))
+          ((= bits 8)
+           (gx-ext x "PACKUNORM4X8" (gx-tu x)
+                   (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v4f32 sh) :new
+                                     (gx-f-of-u x (aref vals 0)) (if (= n 2) (gx-f-of-u x (aref vals 1)) (gx-cf x 0))
+                                     (gx-cf x 0) (gx-cf x 0))))
+          (t
+           (let ((v2 (isa.spirv:spv-op m OpCompositeConstruct (isa.spirv::sps-t-v2f32 sh) :new
+                                       (gx-f-of-u x (aref vals 0)) (gx-cf x 0))))
+             (if (= nfmt 7) (gx-ext x "PACKHALF2X16" (gx-tu x) v2) (gx-ext x "PACKUNORM2X16" (gx-tu x) v2)))))))
+
+(defun gx-store-sub (x at bits v)
+  "the low BITS of V (u32 id) to the data's byte AT (u32 id): its dword's bits cleared then set, each by an
+   atomic operation (device scope, relaxed), so that lanes storing to the other parts of the dword keep theirs"
+  (declare (type gcn-xl x) (type u32 at bits v))
+  (let* ((m (gx-m x)) (data (gx-data x))
+         (ptr (isa.spirv:spv-op m OpAccessChain (gx-p-uni-u32 x) :new data (gx-c x 0)
+                                (isa.spirv:spv-op m OpShiftRightLogical (gx-tu x) :new at (gx-c x 2))))
+         (shift (isa.spirv:spv-op m OpShiftLeftLogical (gx-tu x) :new
+                                  (isa.spirv:spv-op m OpBitwiseAnd (gx-tu x) :new at (gx-c x 3)) (gx-c x 3)))
+         (mask (isa.spirv:spv-op m OpShiftLeftLogical (gx-tu x) :new (gx-c x (- (ash 1 bits) 1)) shift)))
+    (declare (type u32 ptr shift mask))
+    (isa.spirv:spv-op m OpAtomicAnd (gx-tu x) :new ptr (gx-c x 1) (gx-c x 0)
+                      (isa.spirv:spv-op m OpNot (gx-tu x) :new mask))
+    (isa.spirv:spv-op m OpAtomicOr (gx-tu x) :new ptr (gx-c x 1) (gx-c x 0)
+                      (isa.spirv:spv-op m OpBitwiseAnd (gx-tu x) :new mask
+                                        (isa.spirv:spv-op m OpShiftLeftLogical (gx-tu x) :new v shift))))
+  nil)
+
 (defun gx-buffer-load (x w k slot)
   "MUBUF/MTBUF loads of the buffer at table SLOT (trace entry K): buffer_load_format_*,
    tbuffer_load_format_*, buffer_load_dword*; the stores (compute): buffer_store_dword*, and the
-   format stores of 32-bit components"
+   format stores of 32-bit components, of packed whole dwords and of parts of a dword"
   (declare (type gcn-xl x) (type gcn-walk w) (type u32 k slot))
   (let* ((lo (gx-lo x)) (hi (gx-hi x)) (m (gx-m x)) (mt (= (gx-fmt x) (gfmt mtbuf)))
          (op (if mt (amd-isa-case (gx-isa x) (gcn-mtbuf-op lo hi) (rdna-mtbuf-op lo hi)) (ldb (byte 7 18) lo)))
@@ -1030,9 +1131,15 @@
           ((and (not mt) (<= op 3)) (setq n (+ op 1)))
           ((and (not mt) (>= op 12) (<= op 15)) (setq n (case op (12 1) (13 2) (14 4) (otherwise 3)) fmt (logior (logand fmt (lognot 255)) (+ 4 (* 7 16)))))
           ((and (>= op 4) (<= op 7) (case (ldb (byte 4 0) fmt) ((4 11 13 14) t) (otherwise nil))) (setq n (- op 3) store 1))
+          ;; the format stores of whole dwords of packed components: every component of 16_16, 16_16_16_16
+          ;; or 8_8_8_8, float (16-bit), unorm or uint
+          ((and (>= op 4) (<= op 7) (= (gx-store-packed-comps fmt) (- op 3))) (setq n (- op 3) store 2))
+          ;; a format store of a part of a dword (8, 8_8, 16): merged into its dword atomically, as lanes
+          ;; share it
+          ((and (>= op 4) (<= op 7) (/= (gx-store-sub-bits fmt (- op 3)) 0)) (setq n (- op 3) store 3))
           ((and (not mt) (>= op 28) (<= op 31)) (setq n (case op (28 1) (29 2) (30 4) (otherwise 3)) store 1))
-          (t (return-from gx-buffer-load 0)))
-    (when (= store 1)
+          (t (setq *gx-buf-why* (logior #x80000000 fmt)) (return-from gx-buffer-load 0)))
+    (when (/= store 0)
       ;; the dwords of VDATA on, where the lane is active
       (let* ((stride (ldb (byte 14 8) fmt)) (vaddr (ldb (byte 8 0) hi)) (idxen (ldb (byte 1 13) lo))
              (offen (ldb (byte 1 12) lo)) (soff (gx-operand x (ldb (byte 8 24) hi) 0))
@@ -1047,6 +1154,12 @@
               (vals *gx-c4*))
           (declare (type u32 dword d))
           (dotimes (i n) (setf (aref vals i) (gx-vgpr-get x (+ d i))))
+          (when (= store 2) (setq n (gx-store-pack x fmt n vals)))
+          (when (= store 3)
+            (let ((merge (gx-if-lane x)))
+              (gx-store-sub x at (gx-store-sub-bits fmt n) (gx-store-sub-value x fmt n vals))
+              (gx-end-if x merge))
+            (return-from gx-buffer-load 1))
           (let ((merge (gx-if-lane x)))
             (dotimes (i n)
               (gx-word-store x (isa.spirv:spv-op m OpIAdd (gx-tu x) :new dword (gx-c x i)) (aref vals i)))
@@ -1190,7 +1303,8 @@
               (gx-end-if x merge))))))
   1)
 
-(declaim (type (simple-array u32 (8)) *gx-lds-vals*))
+(declaim (type (simple-array u32 (8)) *gx-lds-vals*) (type u32 *gx-lds-why*))
+(defparameter *gx-lds-why* 0)           ; why the last DS instruction was not translated: 1 GDS, 2 no LDS, 3 its opcode
 (defparameter *gx-lds-vals* (make-array 8 :element-type 'u32 :initial-element 0))
 
 (defun gx-lds-at (x address)
@@ -1216,7 +1330,8 @@
          ;; read 0 / write 1, dwords an element, elements (2: offset0 and offset1 apart), their unit
          (write 0) (dw 1) (two 0) (unit 4))
     (declare (type u32 lo hi op off0 off1 addr d0 d1 vdst write dw two unit))
-    (when (or (= (ldb (byte 1 17) lo) 1) (= (gx-lds-dwords x) 0)) (return-from gx-lds 0))
+    (when (= (ldb (byte 1 17) lo) 1) (setq *gx-lds-why* 1) (return-from gx-lds 0))
+    (when (= (gx-lds-dwords x) 0) (setq *gx-lds-why* 2) (return-from gx-lds 0))
     (case op
       (13 (setq write 1)) (14 (setq write 1 two 1)) (15 (setq write 1 two 1 unit 256))
       (77 (setq write 1 dw 2)) (78 (setq write 1 dw 2 two 1 unit 8)) (79 (setq write 1 dw 2 two 1 unit 512))
@@ -1224,7 +1339,7 @@
       (54) (55 (setq two 1)) (56 (setq two 1 unit 256))
       (118 (setq dw 2)) (119 (setq dw 2 two 1 unit 8)) (120 (setq dw 2 two 1 unit 512))
       (254 (setq dw 3)) (255 (setq dw 4))
-      (otherwise (return-from gx-lds 0)))
+      (otherwise (setq *gx-lds-why* 3) (return-from gx-lds 0)))
     (let* ((a (gx-vgpr-get x addr)) (n (if (= two 1) 2 1)) (vals *gx-lds-vals*))
       (declare (type u32 a n) (type (simple-array u32 (8)) vals))
       (if (= write 1)

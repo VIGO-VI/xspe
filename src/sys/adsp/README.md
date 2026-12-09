@@ -48,6 +48,15 @@ Modes: `lle` (the only one: no firmware is answered, the image runs on the model
 - Thread 0 from reset in system mode (src/isa/hexagon/sys.lisp: Monitor,
   SSR.EX, pc the image's entry, a TLB of 128 entries), every address plain
   memory.
+- Six threads (params.lisp; *unverified* for the aDSP, the cDSP's count):
+  the others start at start() from their soft reset (SSR.EX, cause 0, pc
+  EVB, MODECTL.E), as QEMU's cpu_helper.c and cpu.c do. They run in turn,
+  100000 packets each; S0-S15 are each thread's, S16-S127 and the TLB the
+  core's (they go with the turn: sys.lisp hex-share-globals). A thread's
+  load-locked reservation ends with its turn. resume() takes waiting
+  threads out of wait; stop() clears MODECTL.E, and when no thread is on
+  the run ends with thread 0's R2 as its status (QEMU's
+  hexagon_stop_thread).
 - The image: each PT_LOAD segment at its physical address.
 - Semihosting by trap0(#0), as QEMU's sources answer it (hexswi.c, the
   ARM-compatible numbers): SYS_WRITEC, SYS_WRITE0, SYS_WRITE to 1 and 2,
@@ -55,9 +64,9 @@ Modes: `lle` (the only one: no firmware is answered, the image runs on the model
   run with that status. Then the trap is delivered (pc EVB + 0x20), as in
   QEMU. With SSR.EX set, a trap0 is a double exception and no call.
 
-Refused, said and stopped: other semihosting calls, start(), resume() and
-nmi() of another thread, an instruction the description refuses. A wait
-ends the run (no interrupt source yet), as do stop() and a jump to itself.
+Refused, said and stopped: other semihosting calls, nmi(), an
+instruction the description refuses. The run ends when every thread that
+is on waits or jumps to itself (no interrupt source yet).
 
 QEMU 11.2.0-rc1, built here ([QEMUHEX-RUN]), runs hello.s with `-M
 qcs6490-cdsp -kernel hello.elf` (no `-semihosting` needed): the same two
@@ -68,7 +77,6 @@ package).
 ## Next
 
 The L2VIC and the QTimer (QEMU's devices at the cDSP's addresses, as
-facts), the other threads with the global S registers shared, the
-interrupts they raise; then QuRT-shaped images.
+facts) and the interrupts they raise; then QuRT-shaped images.
 
 Tests: tests/sys/adsp/tests.cmake (`ctest -R adsp` in this build).

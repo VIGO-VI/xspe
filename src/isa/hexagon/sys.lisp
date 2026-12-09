@@ -591,3 +591,18 @@
                  (setf ,place ,(ct-conv :u32 pt '(reg g +g-gosp+)))
                  (mcall wg +g-gosp+ (wrap 32 tmp))))
             :void)))
+
+;;; ---- several threads ---------------------------------------------------------------------------------
+;;;
+;;; A machine runs each hardware thread as a state of its own, one after
+;;; another. S0-S15 are the thread's, S16-S127 the core's ([QEMUHEX]
+;;; hex_regs.h HEX_SREG_GLB_START, hw/hexagon/hexagon_globalreg.c), and so is
+;;; the TLB (hexagon_tlb.c): the machine copies them from the thread that ran
+;;; last to the one that runs next.
+
+(defun hex-share-globals (from to)
+  "the core's registers (S16-S127) and TLB of thread FROM -> thread TO"
+  (declare (type hexagon from to))
+  (dotimes (j 112) (setf (aref (hex-s to) (+ j 16)) (aref (hex-s from) (+ j 16))))
+  (dotimes (i 256) (setf (aref (hex-tlb to) i) (aref (hex-tlb from) i)))
+  0)

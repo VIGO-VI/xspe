@@ -21,11 +21,22 @@
 ;;;; Hexagon's EXCEPTION (0x18, the status in r2) end the run. As in QEMU,
 ;;;; the trap is delivered after the call (pc EVB + 0x20, SSR.CAUSE 0).
 ;;;;
-;;;; Refused, said and stopped as a fault: another semihosting call, start(),
-;;;; resume() or nmi() of another thread (one thread only), an instruction
-;;;; the description refuses (hex-refused). The run ends without a fault when
-;;;; the thread waits with nothing to wake it (no interrupt source yet),
-;;;; stops, or jumps to itself.
+;;;;
+;;;; Threads: +dsp-threads+ (params.lisp), each a state of its own; thread 0
+;;;; runs from reset, the others from start() ([QEMUHEX] cpu_helper.c
+;;;; hexagon_start_threads, cpu.c hexagon_cpu_soft_reset: SSR.EX with cause
+;;;; 0, pc EVB, MODECTL.E set). They run in turn, +slice+ packets each, the
+;;;; core's registers and TLB going with the turn (sys.lisp
+;;;; hex-share-globals); a thread's load-locked reservation ends with its
+;;;; turn (its store-conditional then fails, as one may). resume() takes
+;;;; waiting threads out of wait; stop() clears MODECTL.E, and when no
+;;;; thread is on the run ends with thread 0's R2 as its status (QEMU's
+;;;; hexagon_stop_thread).
+;;;;
+;;;; Refused, said and stopped as a fault: another semihosting call, nmi(),
+;;;; an instruction the description refuses (hex-refused). The run ends
+;;;; without a fault when every thread on is waiting with nothing to wake it
+;;;; (no interrupt source yet) or jumps to itself.
 
 (in-package :sys.qdsp.main)
 
@@ -47,7 +58,19 @@
   (defun model-fn (suffix) (isa.hexagon::hex-sym (first (hexagon-models)) suffix)))
 (defmacro hx (name &rest args) `(,(model-fn name) ,@args))
 
-(defvar *cpu* (make-hexagon))
+(defvar *cpu* (make-hexagon))             ; thread 0
+(defvar *t1* (make-hexagon))
+(defvar *t2* (make-hexagon))
+(defvar *t3* (make-hexagon))
+(defvar *t4* (make-hexagon))
+(defvar *t5* (make-hexagon))
+(defconstant +max-threads+ 6)
+(declaim (type u32 *dsp-owner*))
+(defparameter *dsp-owner* 0)              ; the thread whose state holds the core's registers now
+
+(defun dsp-thread (k)
+  (declare (type u32 k))
+  (case k (1 *t1*) (2 *t2*) (3 *t3*) (4 *t4*) (5 *t5*) (t *cpu*)))
 (declaim (type hexagon *cpu*) (type u64 *dsp-packets* *dsp-slices*) (type u32 *dsp-status*))
 (defparameter *dsp-packets* 0)
 (defparameter *dsp-slices* 0)
@@ -106,10 +129,15 @@
                 (host-file-close h)
                 (let ((r (load-elf (wrap 32 size))))
                   (when (= r fmt-ok)
-                    (let ((cpu *cpu*) (entry (le32 (+ +stage+ 24))))
-                      (hx reset-sys cpu 0 entry)
-                      (setf (hex-semi cpu) 1)
-                      (say 1 "dsp: thread 0 from " (hex entry 8))))
+                    (let ((entry (le32 (+ +stage+ 24))))
+                      ;; every thread from reset (HTID, EVB); thread 0 on, the others off until start()
+                      (dotimes (k +dsp-threads+)
+                        (let ((th (dsp-thread k)))
+                          (hx reset-sys th k entry)
+                          (setf (hex-semi th) 1)
+                          (unless (= k 0) (setf (hex-stop th) 5))))
+                      (setq *dsp-owner* 0)
+                      (say 1 "dsp: thread 0 from " (hex entry 8) ", " (udec +dsp-threads+) " threads")))
                   r)))))))
 
 ;;; ---- semihosting -------------------------------------------------------------------------
@@ -150,14 +178,54 @@
 
 ;;; ---- the run ------------------------------------------------------------------------------
 
-(defun machine-run (until)
-  (declare (type u64 until) (ignorable until))
-  (let* ((cpu *cpu*) (k (hx run cpu +slice+)) (st (hex-stop cpu)))
-    (setq *dsp-packets* (+ *dsp-packets* k) *dsp-slices* (+ *dsp-slices* 1))
+(defconstant +modectl+ 17)
+(declaim (type u32 *dsp-idle*))
+(defparameter *dsp-idle* 0)               ; the threads of this turn that wait or jump to themselves
+
+(defun switch-to (k)
+  "thread K gets the core's registers and TLB"
+  (declare (type u32 k))
+  (unless (= k *dsp-owner*)
+    (hex-share-globals (dsp-thread *dsp-owner*) (dsp-thread k))
+    (setq *dsp-owner* k))
+  0)
+
+(defun start-threads (self mask)
+  "start(): each thread of MASK but SELF from its soft reset"
+  (declare (type u32 self mask))
+  (dotimes (k +dsp-threads+)
+    (when (and (/= k self) (logbitp k mask))
+      (let ((th (dsp-thread k)) (me (dsp-thread self)))
+        (setf (aref (hex-s th) 6) (ash 1 17)                  ; SSR: EX, cause 0
+              (hex-pc th) (aref (hex-s me) 16)                     ; EVB (the core's: SELF holds it now)
+              (hex-stop th) 0 (hex-exc th) 0)
+        (setf (aref (hex-s me) +modectl+) (logior (aref (hex-s me) +modectl+) (ash 1 k))))))
+  0)
+
+(defun resume-threads (self mask)
+  "resume(): each waiting thread of MASK out of wait"
+  (declare (type u32 self mask))
+  (let ((me (dsp-thread self)))
+    (dotimes (k +dsp-threads+)
+      (when (and (logbitp k mask) (logbitp (+ 16 k) (aref (hex-s me) +modectl+)))
+        (setf (aref (hex-s me) +modectl+) (logandc2 (aref (hex-s me) +modectl+) (ash 1 (+ 16 k))))
+        (let ((th (dsp-thread k))) (when (= (hex-stop th) 4) (setf (hex-stop th) 0))))))
+  0)
+
+(defun run-thread (k)
+  "thread K's turn -> +run-go+, +run-exit+ or +run-fault+; *dsp-idle* counts a thread that did nothing"
+  (declare (type u32 k))
+  (switch-to k)
+  (let* ((cpu (dsp-thread k)) (n (hx run cpu +slice+)) (st (hex-stop cpu)))
+    (setq *dsp-packets* (+ *dsp-packets* n))
+    (setf (isa.hexagon::hex-resv-on cpu) 0)
+    (let ((sm (hex-startmask cpu)) (rm (hex-resumemask cpu)))
+      (setf (hex-startmask cpu) 0 (hex-resumemask cpu) 0)
+      (unless (= sm 0) (start-threads k sm))
+      (unless (= rm 0) (resume-threads k rm)))
     (cond
-      ((/= (logior (logandc2 (hex-startmask cpu) 1) (logandc2 (hex-resumemask cpu) 1) (hex-nmimask cpu)) 0)
-       (say 0 "dsp: start, resume or nmi of another thread (start " (hex (hex-startmask cpu) 2) " resume "
-            (hex (hex-resumemask cpu) 2) " nmi " (hex (hex-nmimask cpu) 2) "): one thread only yet")
+      ((/= (hex-nmimask cpu) 0)
+       (say 0 "dsp: thread " (udec k) " nmi " (hex (hex-nmimask cpu) 2) ": not described yet")
        +run-fault+)
       ((= st 0) +run-go+)
       ;; trap0 with SSR.EX set is a double exception: no call (QEMU's order)
@@ -172,14 +240,41 @@
            (setf (hex-exc cpu) +exc-trap0+ (hex-trapno cpu) 0 (hex-stop cpu) 0)
            (hx deliver cpu))
          r))
-      ((= st 1) (say 1 "dsp: thread 0 jumps to itself at " (hex (hex-pc cpu) 8)) +run-exit+)
-      ((= st 4) (say 1 "dsp: thread 0 waits, and no interrupt source is modelled yet") +run-exit+)
-      ((= st 5) (say 1 "dsp: thread 0 stopped") +run-exit+)
+      ((= st 1) (setq *dsp-idle* (+ *dsp-idle* 1)) +run-go+)
+      ((= st 4) (setq *dsp-idle* (+ *dsp-idle* 1)) +run-go+)
+      ((= st 5)
+       ;; stop(): MODECTL.E off; the run ends when no thread is on
+       (setf (aref (hex-s cpu) +modectl+) (logandc2 (aref (hex-s cpu) +modectl+) (ash 1 k)))
+       +run-go+)
       ((= st 3)
-       (say 0 "dsp: refused at pc " (hex (hex-pc cpu) 8) ": what " (udec (hex-refused cpu))
+       (say 0 "dsp: thread " (udec k) " refused at pc " (hex (hex-pc cpu) 8) ": what " (udec (hex-refused cpu))
             " (src/isa/hexagon/state.lisp, +refused-...+)")
        +run-fault+)
-      (t (say 0 "dsp: stop " (udec st) " exc " (hex (hex-exc cpu) 4) " at pc " (hex (hex-pc cpu) 8)) +run-fault+))))
+      (t (say 0 "dsp: thread " (udec k) " stop " (udec st) " exc " (hex (hex-exc cpu) 4) " at pc "
+              (hex (hex-pc cpu) 8))
+         +run-fault+))))
+
+(defun machine-run (until)
+  (declare (type u64 until) (ignorable until))
+  (setq *dsp-slices* (+ *dsp-slices* 1) *dsp-idle* 0)
+  (let ((r +run-go+) (on 0))
+    (declare (type u32 on))
+    (dotimes (k +dsp-threads+)
+      (when (= r +run-go+)
+        ;; a thread runs while MODECTL.E has it (the core's copy is the owner's)
+        (when (and (logbitp k (aref (hex-s (dsp-thread *dsp-owner*)) +modectl+))
+                   (/= (hex-stop (dsp-thread k)) 5))
+          (setq on (+ on 1))
+          (setq r (run-thread k)))))
+    (cond ((/= r +run-go+) r)
+          ((= (logand (aref (hex-s (dsp-thread *dsp-owner*)) +modectl+) #xFFFF) 0)
+           (setq *dsp-status* (aref (hex-r *cpu*) 2))
+           (say 1 "dsp: every thread stopped; status thread 0's R2")
+           +run-exit+)
+          ((and (> on 0) (>= *dsp-idle* on))
+           (say 1 "dsp: every thread waits or jumps to itself, and no interrupt source is modelled yet")
+           +run-exit+)
+          (t +run-go+))))
 
 (defun machine-exit-status () *dsp-status*)
 

@@ -10,6 +10,8 @@
 #    printed, then loads and stores in packets with .cur, .tmp and .new. hvx.out is what QEMU
 #    11.2.0-rc1's qcs6490-cdsp prints for it ([QEMUHEX-RUN]); a change of hvx.lisp, hvxskip.txt
 #    or hvxgen.py needs hvx.out made again by that QEMU (src/sys/cdsp/README.md).
+#  - cdsp_threads: threads.s, six threads: start, wait and resume, memw_locked on a shared
+#    counter, stop; threads.out and the status 5 (thread 0's R2 when all have stopped) are QEMU's.
 #    Without llvm-mc and ld.lld (any version, or the suffixed 23) the test is not made.
 if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
     find_program(XSPE_LLVM_MC NAMES llvm-mc llvm-mc23)
@@ -39,7 +41,15 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
                 -DIMAGE=${cdsp_d}/hvx.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hvx.out -DSTATUS=0
                 -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
         endif()
-        add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf ${cdsp_hvx_elf})
+        add_custom_command(OUTPUT ${cdsp_d}/threads.elf
+            COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -filetype=obj
+                -o ${cdsp_d}/threads.o ${CMAKE_CURRENT_LIST_DIR}/threads.s
+            COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/threads.o -o ${cdsp_d}/threads.elf
+            DEPENDS ${CMAKE_CURRENT_LIST_DIR}/threads.s)
+        add_test(NAME cdsp_threads COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DIMAGE=${cdsp_d}/threads.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/threads.out -DSTATUS=5
+            -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
+        add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf ${cdsp_d}/threads.elf ${cdsp_hvx_elf})
         add_test(NAME cdsp_hello COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DIMAGE=${cdsp_d}/hello.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hello.out -DSTATUS=3
             -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)

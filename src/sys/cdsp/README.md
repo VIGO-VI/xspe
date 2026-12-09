@@ -26,6 +26,11 @@ machine_cfg_qcs6490_cdsp.h.inc), which models this DSP:
 From Linux's device tree [DTS-QCS6490]: the cDSP's firmware region at
 0x88900000 (where tests/sys/cdsp links hello.s).
 
+Threads (src/sys/adsp/main.lisp): six, thread 0 from reset and the
+others from start(), in turn; `cdsp_threads` (threads.s: start, wait,
+resume, memw_locked on a shared counter, stop) prints what QEMU prints and
+ends with the same status, thread 0's R2 once every thread has stopped.
+
 QEMU is the reference here: tests/sys/cdsp/hello.out is what QEMU
 11.2.0-rc1's `-M qcs6490-cdsp -kernel hello.elf` prints ([QEMUHEX-RUN]),
 and `cdsp_hello` asks for the same bytes and exit status.
@@ -54,6 +59,5 @@ Modes: `lle` (the only one: no firmware is answered, the image runs on the model
 
 ## Not yet
 
-Only thread 0 runs (start() of another is refused); no L2VIC or QTimer
-yet; HVX's floating point, scatters and gathers are refused
+No L2VIC or QTimer yet; HVX's floating point, scatters and gathers are refused
 (src/isa/hexagon/README.md, Next).

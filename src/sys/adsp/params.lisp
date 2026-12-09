@@ -3,5 +3,5 @@
 
 (in-package :sys.qdsp.main)
 
-;; the hardware threads (unverified for the aDSP: one runs, the others wait for start())
-(defconstant +dsp-threads+ 1)
+;; the hardware threads: six, as the cDSP's V68 (QEMU's qcs6490-cdsp); *unverified* for the aDSP
+(defconstant +dsp-threads+ 6)

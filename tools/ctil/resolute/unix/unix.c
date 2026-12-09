@@ -2013,8 +2013,10 @@ void CTIL_N(host_audio_period)(uint64_t counter)
  * mixer's rate to the ring's: hold, nearest, linear, gauss-spu, sinc; default hold), KIT_AUDIO_MIX (ref, the
  * default: the reference resamples; os: the ring is at the mixer's own rate and SDL's stream resamples, to the
  * device or, with KIT_AUDIO_OUT, to KIT_AUDIO_RATE in the file), KIT_AUDIO_FORMAT (the ring's samples, and so the
- * file's: s16le, the default, s16be, s8, u8). The resolute plays behind an OS mixer, so it does not pace the
- * machine (HOST-AUDIO-INFO 6 is 0): a period that finds the ring full is dropped. -- */
+ * file's: s16le, the default, s16be, s8, u8). Behind SDL's mixer the resolute does not pace the machine
+ * (HOST-AUDIO-INFO 6 is 0): a period that finds the ring full is dropped. With KIT_AUDIO=oss (oss.c) the ring is
+ * the OSS device's buffer, mapped, or written a period at a time where the map is refused; the device paces the
+ * machine (6 is 1: the mixer waits in HOST-AUDIO-WAIT) and nothing is dropped. -- */
 
 static uint32_t aout_rate = 48000, aout_period = 256, aout_periods = 8, aout_interp, aout_ring_rate;
 static uint32_t aout_format, aout_fbytes = 4;   /* the ring's sample format (AUD-FORMAT), its bytes a frame */

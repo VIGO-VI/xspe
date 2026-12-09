@@ -349,8 +349,14 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 else()
     set(xspe_pcm_plats =sdl3)
 endif()
-xspe_host_option(XSPE_AUDIO_HOST pcm "the audio host" COLUMNS KEEPS ROWS
+if(XSPE_PLATFORM STREQUAL "android")
+    set(xspe_audio_default android)
+else()
+    set(xspe_audio_default pcm)
+endif()
+xspe_host_option(XSPE_AUDIO_HOST ${xspe_audio_default} "the audio host" COLUMNS KEEPS ROWS
     "pcm|${xspe_pcm_plats}|ring|the platform's PCM host (FreeBSD and DragonFly oss, Linux pipewire, pulse or alsa, the first found, else sdl3, on DOS the Sound Blaster or the Gravis UltraSound found, on Android aaudio, opensles or tinyalsa, the first that builds)"
+    "android|=aaudio,opensles,tinyalsa|ring|Android's audio: aaudio (an app, API 26+), opensles (an app, API 21 to 25) or tinyalsa (rooted), the first that builds for XSPE_ANDROID_API and XSPE_ANDROID_ROOTED"
     "sb|dos|ring|a Sound Blaster alone (sbhost.c)"
     "gus|dos|ring|a Gravis UltraSound alone (gushost.c)"
     "opl2|dos|ring|an OPL2 at 388h playing the audio state as partials on its voices (src/lib/synth.lisp, synhost.c)"
@@ -469,7 +475,7 @@ xspe_host_option(XSPE_MEDIA_HOST ${xspe_media_default}
     "the media host (the default: ffmpeg where it builds, else none)"
     ROWS
     "ffmpeg|unix|FFmpeg's libavcodec decoders and libswscale's conversions, built from cpmfile.json's release (media/medffm.c, cmake/ffmpeg.cmake)"
-    "none|unix,dos|no decoder: every open answers HOST-MEDIA-UNBUILT (media/media.c's own, or the dos resolute's)")
+    "none|unix,dos,android|no decoder: every open answers HOST-MEDIA-UNBUILT (media/media.c's own, or the dos resolute's)")
 foreach(xspe_mh ${XSPE_MEDIA_HOST_NAMES})
     string(TOUPPER ${xspe_mh} xspe_mh_u)
     if(XSPE_MEDIA_HOST_IS STREQUAL xspe_mh)

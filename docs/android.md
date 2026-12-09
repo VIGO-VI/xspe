@@ -99,7 +99,10 @@ is dropped entirely, because there are no apps below 21.
 
 A host row (cmake/switch.cmake) names its platforms with these tokens (cmake/hostrow.cmake):
 `android`, `android>=<api>`, `android+root`, `android+app`, and both (`android>=26+app`). The aliases resolve with
-both the API level and ROOTED.
+both the API level and ROOTED. Each kind of host has an `android` alias that takes the first row that builds:
+audio `android` is `aaudio`, `opensles` or `tinyalsa` (so an app at API 26 or more gets AAudio, an app at 21 to 25
+OpenSL ES, a rooted build tinyalsa); input `android` is `ainput` or `evdev`; window `android` is resolved the same
+way, by API and ROOTED.
 
 | Row | Minimum API | Rooted / app | Source of the number |
 |---|---|---|---|
@@ -145,10 +148,14 @@ them out with no GPU composition pass. When SurfaceFlinger composes them with th
 too many layers, an unsupported format), that is one more GPU read and write per frame, about one frame of latency.
 This cannot be seen from the app.
 
-UBWC: Qualcomm's gralloc lays out a GPU buffer UBWC-compressed when it can. Our raw GPU writer does not do UBWC
-yet, so the buffers also ask `AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN`, which makes gralloc give a linear layout.
-Linear buffers use more memory bandwidth for scanout, and some display pipes cannot overlay them, which then
-costs the GPU composition above *(unverified on a device)*.
+UBWC: Qualcomm's gralloc lays out a GPU buffer UBWC-compressed when it can. The buffers are UBWC: they do not
+ask `AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN`, so gralloc is free to compress them, and the display pipe can overlay
+them (the maintainer's choice).
+
+**Known open problem, do not run on a device until it is fixed:** our raw GPU writer does not do UBWC yet. On a
+device where gralloc chooses UBWC, the writer puts linear bytes into a compressed buffer. The picture is wrong, and
+the display or GPU can fault and crash the device. The fix is the UBWC layout in the raw writer (Adreno); another
+contributor owns it.
 
 android_kms: the first connected connector, its preferred mode, a CRTC its encoders can drive, the CRTC's primary
 plane. All through the DRM ioctls, no libdrm. A show is an atomic commit with `DRM_MODE_ATOMIC_NONBLOCK |
@@ -165,6 +172,12 @@ DRM_MODE_PAGE_FLIP_EVENT`, the plane's `IN_FENCE_FD` (the GPU's acquire fence) a
 
 tinyalsa does not set the mixer controls (the codec's routes). On most phones the speaker path must be enabled
 first (for example with tinymix from the vendor's mixer_paths.xml). This is a device-specific step.
+Each device's routes are documented in the table below, one row a device, as people test them. xspe adds no
+mixer path of its own.
+
+| Device | SoC | Mixer controls to set before a run | Tested by |
+|---|---|---|---|
+| (none yet) | | | |
 
 AAudio's public API gives no address of the MMAP buffer. So the one copy in the callback is the least there is.
 The mixer's store directly into the callback's period (the store mode, docs/audio.md) is a later step.

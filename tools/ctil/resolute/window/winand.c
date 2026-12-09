@@ -12,8 +12,9 @@
  * through AHardwareBuffer_sendHandleToUnixSocket and SCM_RIGHTS [AOSP-AHB-SOCKET]) that a raw GPU host imports.
  * A show is a transaction: setBuffer with the GPU's acquire fence, setDesiredPresentTime one vsync after the
  * last AChoreographer frame [NDK-CHOREO], apply. Its OnComplete gives the release fence of the buffer shown before.
- * The buffers ask the CPU's write usage as well: gralloc then lays them out linear, not UBWC-compressed, as long as
- * the GPU host's writer does not do UBWC (docs/android.md, "UBWC").
+ * The buffers do not ask the CPU's write usage, so gralloc may lay them out UBWC-compressed. The GPU host's raw
+ * writer does not do UBWC yet: on such a device it writes wrong bytes, which can crash the device (docs/android.md,
+ * "UBWC", a known open problem).
  *
  * The command ISA (docs/hostisa.md): issue = ASurfaceTransaction_apply (no wait: SurfaceFlinger latches it later),
  * wait = the OnComplete futex in win_scanout_show (the one blocking point, 100 ms at most), poll = the
@@ -438,10 +439,11 @@ int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t hei
 		d.height = height;
 		d.layers = 1;
 		d.format = wa_format(fourcc);
-		/* the composer's overlay where it can (no GPU composition pass); the CPU's write usage keeps gralloc
-		   from a UBWC layout the GPU host's writer does not do (docs/android.md, "UBWC") */
+		/* the composer's overlay where it can (no GPU composition pass). No CPU write usage: gralloc may choose
+		   UBWC, which the raw writer does not do yet; on such a device this writes wrong bytes and can crash it
+		   (docs/android.md, "UBWC", open) */
 		d.usage = AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
-			  AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+			  AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY;
 		if (AHardwareBuffer_allocate(&d, &wa.buf[i]) != 0) {
 			fprintf(stderr, "window: AHardwareBuffer_allocate %ux%u refused\n", width, height);
 			return -1;

@@ -48,7 +48,8 @@ endif()
 # C on SUBLEQ (src/isel/cbcsq.lisp), where the machine's model is sq64 and xcc is built:
 # tests/isel/sq/hello.c (arithmetic, compares, shifts, bitwise, products, quotients, calls
 # through a table, a system call) and sqvm.c (a SUBLEQ interpreter in C running
-# [ESO-SUBLEQ]'s hello: SUBLEQ on SUBLEQ), each lowered by xcc to the bitcode and by
+# [ESO-SUBLEQ]'s hello: SUBLEQ on SUBLEQ) and edge.c (the operations at their edges:
+# -2^63, compares across the sign, divisors past 2^63), each lowered by xcc to the bitcode and by
 # cbcsq to cells at build time, run by the machine and compared with the native build's
 # output (cc_sq_<name>); subleq_cbcsq_stats: the lowering's counts of hello.c.
 list(GET XSPE_SUBLEQ_MODELS 0 sq_model)
@@ -57,7 +58,7 @@ if(XSPE_MACHINE STREQUAL "subleq" AND sq_model STREQUAL "sq64" AND TARGET ${XSPE
     set(sq_c ${PROJECT_SOURCE_DIR}/tests/isel/sq)
     set(sq_lisp ${XSPE_CORE} ${XSPE_SUBLEQ} ${XSPE_CBC} ${XSPE_ISEL_CORE}
         ${PROJECT_SOURCE_DIR}/src/isel/sq.lisp ${PROJECT_SOURCE_DIR}/src/isel/cbcsq.lisp)
-    foreach(prog_arg hello:10 sqvm:100000)
+    foreach(prog_arg hello:10 sqvm:100000 edge:0)
         string(REPLACE ":" ";" pa ${prog_arg})
         list(GET pa 0 prog)
         list(GET pa 1 arg)

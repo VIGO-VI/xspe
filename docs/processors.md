@@ -11,6 +11,7 @@
   * [Sega, SNK, NEC, Atari, Commodore and others](#sega-snk-nec-atari-commodore-and-others)
   * [Phones](#phones)
 * [What Amberlith already runs on](#what-amberlith-already-runs-on)
+* [Machines to come](#machines-to-come)
 * [Sources](#sources)
 * [NPUs and the other engines](#npus-and-the-other-engines)
 
@@ -160,6 +161,14 @@ GameCube (the Gekko) and Android. Where it runs, its cases are the check of a pr
 data such as SingleStepTests; a new description starts from them. No processor this census lists as
 missing has Amberlith cases yet: the Wii, Wii U, Xbox, Xbox 360, Saturn and Dreamcast have no
 Amberlith build, and on the 3DS it runs on the ARM11, not the DSP.
+
+## Machines to come
+
+ISAs described ahead of a machine of `src/sys`, with the machines that would use them.
+
+| Machine | Processor | Kind | In xspe | Source if missing |
+|---|---|---|---|---|
+| HP zx6000, rx2600; SGI Altix; QEMU's ia64 machine; FreeBSD/ia64 | Itanium to Itanium 9500 | CPU | yes: `ia64`, models `itanium` `itanium2` `montecito` `tukwila` `poulson` (application level) | the system half: [ITANIUM] Vol. 2 (docs/refs.md) |
 
 ## Sources
 

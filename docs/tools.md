@@ -50,7 +50,7 @@ licence allows it, and writes Lisp forms the ISA's own macros read
 | `tools/pdp11gen` | GNU binutils' `opcodes/pdp11-opc.c` | `src/isa/pdp11/gen` | [src/isa/pdp11/README.md](../src/isa/pdp11/README.md) |
 | `tools/vaxgen` | GNU binutils' `include/opcode/vax.h` | `src/isa/vax/gen` | [src/isa/vax/README.md](../src/isa/vax/README.md) |
 | `tools/alphagen` | GNU binutils' `opcodes/alpha-opc.c` | `src/isa/alpha/gen` | [src/isa/alpha/README.md](../src/isa/alpha/README.md) |
-| `tools/ia64gen` | GNU binutils' `opcodes/ia64-opc-*.c` and `bfd/cpu-ia64-opc.c` | `src/isa/ia64/gen` | [tools/ia64gen/ia64gen.c](../tools/ia64gen/ia64gen.c) |
+| `tools/ia64gen` | GNU binutils' `opcodes/ia64-opc-*.c` and `bfd/cpu-ia64-opc.c` | `src/isa/ia64/gen` | [src/isa/ia64/README.md](../src/isa/ia64/README.md) |
 | `tools/gbsm83gen` | gbdev's gb-opcodes (`Opcodes.json`) | `src/isa/gbsm83/gen` | [src/isa/gbsm83/README.md](../src/isa/gbsm83/README.md) |
 | `tools/gcdspgen` | the LaTeX source of the GameCube DSP's user's manual, for its facts | `src/isa/gcdsp/gen` | [src/isa/gcdsp/README.md](../src/isa/gcdsp/README.md) |
 | `tools/spvgen` | SPIRV-Headers' JSON grammar | `src/isa/spirv/gen` | [src/isa/spirv/README.md](../src/isa/spirv/README.md) |

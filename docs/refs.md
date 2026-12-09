@@ -32,6 +32,7 @@
   * [The Nintendo DS's display (src/isa/ndsgx, src/isa/nds2d, src/sys/nds/gpu*.lisp)](#the-nintendo-dss-display-srcisandsgx-srcisands2d-srcsysndsgpulisp)
   * [DEC PDP-11 (src/isa/pdp11: the LSI-11, 11/34, 11/45, 11/70, J-11)](#dec-pdp-11-srcisapdp11-the-lsi-11-1134-1145-1170-j-11)
   * [DEC Alpha AXP (src/isa/alpha: the 21064 to the 21264)](#dec-alpha-axp-srcisaalpha-the-21064-to-the-21264)
+  * [Intel Itanium, IA-64 (src/isa/ia64: Itanium to the 9500)](#intel-itanium-ia-64-srcisaia64-itanium-to-the-9500)
   * [DEC VAX (src/isa/vax: the VAX-11/780, MicroVAX II, VAX 8600, NVAX)](#dec-vax-srcisavax-the-vax-11780-microvax-ii-vax-8600-nvax)
   * [The Java Virtual Machine (src/isa/jvm, src/lib/jclass.lisp)](#the-java-virtual-machine-srcisajvm-srclibjclasslisp)
   * [Flash (src/isa/avm1, src/isa/avm2, src/lib/swf.lisp, src/lib/abc.lisp)](#flash-srcisaavm1-srcisaavm2-srclibswflisp-srclibabclisp)
@@ -2495,6 +2496,48 @@ taken from them is marked *(unverified)* in the files, except where
   Manual*, EC-RJRZA-TE, July 1999: the 21264's (EV6, and EV67/EV68 in
   the later 21264A/B documents) latencies, the cycle counter's format.
   *(unverified: not at hand.)*
+
+### Intel Itanium, IA-64 (src/isa/ia64: Itanium to the 9500)
+
+The manuals were at hand (downloaded through the Internet Archive on
+2026-12-08, Intel's own links refusing); the facts taken from them carry
+their volume and section in the files.
+
+- **[ITANIUM]** Intel. *Intel Itanium Architecture Software Developer's
+  Manual*, Revision 2.3, May 2010. Volume 1, *Application Architecture*,
+  document 245317 (sha256 `8a6b8dafa6c2d1b52cdee89c7f89dd8f2d42b67f9c31bbbaac897f56f6e5492d`);
+  Volume 2, *System Architecture*, document 245318 (sha256
+  `cee89a7875e7cdeb90bd752d3b83a1c7ead8bf203a97fe0b5ea0a59e64e3da70`);
+  Volume 3, *Intel Itanium Instruction Set Reference*, document 323207
+  (sha256 `67cdd91b3d3781fc432fc1c2c1b31053d1f611ddc5064209431fc32029ffe6f2`).
+  The registers, the register stack and the RSE (Vol. 1, 4.1; Vol. 2,
+  6), rotation, speculation and the ALAT, the floating-point formats and
+  computation models (Vol. 1, 5, Tables 5-2 and 5-6), the bundle formats
+  and templates and the immediate formation (Vol. 3, 4, Tables 4-2 and
+  4-74), each instruction's Operation pseudo-code (Vol. 3, 2.2) and the
+  frcpa and frsqrta tables. FP_REG_EXP_HALF is not defined in the text:
+  0xFFFE, the exponent of 0.5, is *(unverified)*.
+- **[ITANIUM9300]** Intel. *Intel Itanium Processor 9300 Series
+  Reference Manual for Software Development and Optimization*, document
+  323602-001, March 2010 (sha256
+  `343196f24e68a6ca8b1731d573330981569d518d5a6709fe2aea558a48d11731`):
+  the CPUID families of the Itanium, Itanium 2, 9000/9100 and 9300 (2.1.1)
+  and that the 9300 adds no instructions. The 9500's family and features
+  are *(unverified)*.
+- **[BINUTILS]** (above) also gives `opcodes/ia64-opc-a.c`, `-i.c`,
+  `-m.c`, `-b.c`, `-f.c`, `-x.c` (with `opcodes/ia64-opc.h`) and
+  `bfd/cpu-ia64-opc.c` (GPL-3.0-or-later): every encoding in
+  src/isa/ia64/gen/opcodes.lisp (tools/ia64gen compiles the tables as
+  they are), the operand fields and kinds, the pseudo-op flags. The
+  decoding authority of the description. LLVM's IA-64 target in the
+  user's tree has no encodings of its own (its were derived from gas):
+  not a source.
+- **[IA64-REF]** The reference emulators of tests/isa/ia64/qemu, built in
+  the user's ~/ia64-ports: qemu-ia64 (bsd-user) 11.1.50 with an IA-64
+  target, at commit 11c56efc64 (2026-11-07), and nephrite-ia64 0.2.0
+  (v0.2.0-178-geeeedd95ee, based on QEMU 11.1.50); the toolchain GNU
+  binutils 2.41 (ia64-linux-gnu-as, -ld, -objcopy, -objdump). Run as
+  programs only, compared with, never read for the description.
 
 ### DEC VAX (src/isa/vax: the VAX-11/780, MicroVAX II, VAX 8600, NVAX)
 

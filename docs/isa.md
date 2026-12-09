@@ -912,6 +912,17 @@ decoder written apart from the generator's source: PCSX2's decode tables
 (`pcsx2.lisp`, `mips_eeenc`), against which every instruction with
 semantics is decoded.
 
+IA-64 (`tests/isa/ia64`) adds two checks against independent tools. Its
+table's every encoding, with random fields, is assembled as data by gas
+and read back by binutils' objdump (`ia64_enc`, `enc.cmake`). And small
+programs (`qemu/*.s`) are assembled by gas and run both in a reference
+user-mode emulator (qemu-ia64, nephrite-ia64) and in the interpreter:
+the record a common wrapper writes after the body returns (the GRs with
+their NaTs, the predicates, LC, EC, the FRs) must be the same
+(`ia64_qemu`, `ia64_nephrite`). What the architecture leaves to an
+implementation (an ALAT entry's lifetime, a NaT register's value) is kept
+out of the record.
+
 Golden files hold the default build selection's output. A build with another
 host or other models sets `-DXSPE_GOLDEN_DIR=<dir>` and accepts its own
 ([tests.md](tests.md)).

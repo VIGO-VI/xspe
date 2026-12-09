@@ -201,15 +201,15 @@ if(XSPE_NET_HOST AND XSPE_PLATFORM STREQUAL "dos")
         "resolute's sockets, and this is a DOS build: -DXSPE_NET_HOST=OFF")
 endif()
 # the audio host (docs/audio.md, "Synth hosts"): pcm (a ring of samples: the OS's mixer, or on DOS a Sound
-# Blaster or a Gravis UltraSound, the one found), a sound chip that plays voices (opl2, opl3, speaker: only that
+# Blaster or a Gravis UltraSound, the one found), sb or gus (DOS: that card alone), a sound chip that plays voices (opl2, opl3, speaker: only that
 # chip's tables, solver and writer are in the build, src/lib/synchip.lisp), or none. The chips are DOS's
-set(XSPE_AUDIO_HOST pcm CACHE STRING "the audio host: pcm, opl2, opl3, speaker (the PC speaker) or none")
-set_property(CACHE XSPE_AUDIO_HOST PROPERTY STRINGS pcm opl2 opl3 speaker none)
-if(NOT XSPE_AUDIO_HOST MATCHES "^(pcm|opl2|opl3|speaker|none)$")
-    message(FATAL_ERROR "XSPE_AUDIO_HOST=${XSPE_AUDIO_HOST}: pcm, opl2, opl3, speaker or none")
+set(XSPE_AUDIO_HOST pcm CACHE STRING "the audio host: pcm, sb (a Sound Blaster), gus (a Gravis UltraSound), opl2, opl3, speaker (the PC speaker) or none")
+set_property(CACHE XSPE_AUDIO_HOST PROPERTY STRINGS pcm sb gus opl2 opl3 speaker none)
+if(NOT XSPE_AUDIO_HOST MATCHES "^(pcm|sb|gus|opl2|opl3|speaker|none)$")
+    message(FATAL_ERROR "XSPE_AUDIO_HOST=${XSPE_AUDIO_HOST}: pcm, sb, gus, opl2, opl3, speaker or none")
 endif()
-if(XSPE_AUDIO_HOST MATCHES "^(opl2|opl3|speaker)$" AND NOT XSPE_PLATFORM STREQUAL "dos")
-    message(FATAL_ERROR "XSPE_AUDIO_HOST=${XSPE_AUDIO_HOST}: a sound chip is a DOS build's host (XSPE_PLATFORM=dos); "
+if(XSPE_AUDIO_HOST MATCHES "^(sb|gus|opl2|opl3|speaker)$" AND NOT XSPE_PLATFORM STREQUAL "dos")
+    message(FATAL_ERROR "XSPE_AUDIO_HOST=${XSPE_AUDIO_HOST}: a PC card or chip is a DOS build's host (XSPE_PLATFORM=dos); "
         "this platform's is pcm or none")
 endif()
 foreach(xspe_ah opl2 opl3 speaker none)

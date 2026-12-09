@@ -10,6 +10,9 @@
 * [Hosts](#hosts)
   * [Copies and latency](#copies-and-latency)
   * [The Sound Blaster 16](#the-sound-blaster-16)
+  * [The Gravis UltraSound](#the-gravis-ultrasound)
+  * [A real OPL](#a-real-opl)
+  * [Synth hosts](#synth-hosts)
 * [A guest's buffer played in place](#a-guests-buffer-played-in-place)
 * [FM voices](#fm-voices)
 * [Wavetable voices](#wavetable-voices)
@@ -359,6 +362,101 @@ sound together, both a ring late. With no card output, a write is made at
 once. The other hosts have no chip (`host-synth-open` is 0). `dos_fmout_sb16`
 and `_sb20`: the YMF262 and the YM3812 found, a note's writes kept until
 played. What the chip plays is not compared.
+
+### Synth hosts
+
+A synth host is a sound chip that plays voices, not samples: an OPL2, an
+OPL3 or the PC speaker. The build chooses the audio host, not the run:
+
+| `XSPE_AUDIO_HOST` | The host | Platforms |
+|---|---|---|
+| `pcm` (the default) | a ring of samples: the OS's mixer; on DOS a GUS or a Sound Blaster, the one found | all |
+| `sb` | a Sound Blaster (by `BLASTER`) alone | DOS |
+| `gus` | a Gravis UltraSound (by `ULTRASND`) alone | DOS |
+| `opl2` | an OPL2 (or an OPL3) at 388h | DOS |
+| `opl3` | an OPL3 at 388h | DOS |
+| `speaker` | the PC speaker (the 8254's channel 2) | DOS |
+| `none` | no output | all |
+
+`cmake/switch.cmake` makes the switches `audio-synth` (a chip) and
+`audio-opl2`, `audio-opl3`, `audio-speaker` or `audio-none`. Only the
+chosen chip's tables, solver and writer are in the kit: there is no
+dispatch over chips at run time, and `aout-synth-chip` is a constant. On
+DOS the build compiles only that host's files
+(`tools/dosload/dosprog.cmake` `dos_audio`). In a `pcm` build the GUS or
+the Sound Blaster is still chosen by detection: a test of one variable in
+each host call, nothing in the mixer's loop; an `sb` or `gus` build has
+that card's code alone. At start the host finds the
+chip and its ports. When it does not have the chip the build is for (an
+`opl3` build on an AdLib), the run says so and has no audio.
+
+**The chips as data.** `src/lib/synchip.lisp` describes each chip once
+(`defsynth`): its voices, the frequency of a pitch code (an OPL's block and
+F-number, f = fnum × 49716 / 2^(20 − block) [YMF262]; the speaker's
+divisor, 1193182 / divisor Hz [8254]), its level codes in dB, its patches,
+the cost of a write, the analysis's bin count and its register writes. At
+build time it gives:
+
+* a pitch table: for each 1/16 semitone of MIDI 0-127, the code nearest in
+  cents (bisection in each monotonic range), none beyond 50 cents;
+* a level table: for each quarter dB of attenuation, the nearest level code;
+* for the OPLs, a patch for each instrument class (sine, piano, organ,
+  strings, bass, brass, flute, pluck): an exhaustive search over the
+  modulator's multiple (1-8), the connection and the modulator's level,
+  for the 2-op spectrum (Bessel functions J_n(β), β = 25.06 rad at level 0
+  [NUKED-OPL3], 0.75 dB a step) nearest the class's harmonics; the
+  envelope rates nearest the class's times (the YM3812's rate times,
+  *unverified*).
+
+`tests/lib/synth.lisp` (`lib_synth_opl2`, `_opl3`, `_spkr`) checks each
+playable pitch's code against the law (within 50 cents, the frequency
+rising with the pitch, the levels rising with the attenuation).
+
+**The partials.** The solver's input is a set of partials: a pitch, an
+attenuation, a source and an instrument class. A machine's keynote voices
+(`src/core/audwt.lisp`) give them directly (`aout-synth-notes`: one partial
+a keyed voice, a key-on when its ADSR enters its attack). The mixed PCM
+gives them by analysis: in a synth build `aout-frame` writes no samples and
+gives each frame to the analysis: 16 frames summed (2756.25 Hz), Goertzel
+resonators on the semitones from A3 (32 by default, to E6) over blocks of
+128 (46 ms), in 32-bit arithmetic; a block's peaks within 12 dB of the
+loudest and above −40 dB, at most 4, are sine partials. A machine's own
+OPL on an OPL host is forwarded to the chip instead (`opl-use-host`), and
+the solver gives the chip up (`syn-release`).
+
+**The solve** (`syn-solve`, at each block and each `aout-synth-notes`) is
+greedy and table-driven: a new key-on first, then the partials the voices
+play, then the rest, each by loudness, as many as the chip has voices (the
+speaker: one, so the last note wins and keeps it). A voice keeps its
+source; the other partials take the free voices, then those keyed
+longest; a voice without a partial is keyed off. A register is written
+only when its value changes, at most the chip's budget a solve (2 ms of
+its writes). Each write goes to `host-synth-write` with its output frame,
+and the host makes it when its clock reaches that frame.
+
+**On DOS** (`tools/ctil/resolute/dos/synhost.c`) the ring has no card: the
+clock paces it, 44100 frames a second from the first wait, never ahead of
+the frames committed. The OPLs' writes go through `oplhost.c`; the
+speaker's are 43h B6h, 42h low and high (the divisor), and port 61h bits
+0-1 (on or off; off when the run ends).
+
+**The analysis's cost.** On 86Box's i486DX2-66 (the Intel Classic/PCI,
+dynarec), 1 s of frames through the analysis takes 114 ms of the CPU
+(`tests/dos/gcost.lisp`: 183 ms against 69 ms for the same loop without
+it), about 11%. The first version (64-bit products, 36 bins at 5512.5 Hz)
+took 91%. A chip's `:bins` sets its bin count; the cost is in proportion.
+To measure it, build `tests/dos/gcost.lisp` as `dos_synout_opl2` is built,
+with it in place of `synout.lisp` (`tests/doscmp.cmake -DACCEPT=ON`, the
+output to a file of one's own).
+
+Tests: `lib_synth_*` (the writes for a keynote sequence, a 440 Hz sine, a
+440 + 659 Hz chord and silence on each chip); `dos_synout_opl2` (an
+`opl2` build on an AdLib alone), `_opl3` (on the SB16's OPL3), `_opl3ad`
+(an `opl3` build refused on an AdLib), `_spkr` (a `speaker` build with no
+card), in 86Box: the writes kept until their frame, then made, and the
+clock's pacing; `doskit_opl2`, `_opl3`, `_speaker` (label `kit`): the N64's
+DOS kit built for each chip (`XSPE_KIT_GATE` the command that holds a
+build slot).
 
 ## A guest's buffer played in place
 

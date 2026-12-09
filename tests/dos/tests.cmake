@@ -5,9 +5,9 @@
 # port 0xEA), its ROM folder, and the FreeDOS 1.4 Lite USB zip (the boot disk is made from it, under
 # XSPE_DOS_CACHE; nothing of it goes into the tree).
 include(${xspe_tests}/input.cmake)
-xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr)
-xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr)
-xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr)
+xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none)
+xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none)
+xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none)
 set(XSPE_DOS_CACHE "$ENV{HOME}/.cache/xspe-dos" CACHE PATH "where the DOS tests keep their disks (not tmpfs: they are large)")
 find_program(XSPE_PYTHON3 python3)
 if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSPE_DOSLOAD AND XSPE_PYTHON3
@@ -99,6 +99,21 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbout -DSOUND=gus -DREGIONS=0x41u
             "-DENVS=ULTRASND=220,1,1,5,5" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_gusout.out -P ${xspe_tests}/doscmp.cmake)
     list(APPEND dos_sbout_tests dos_gusout)
+    # the same programs built for one card (XSPE_AUDIO_HOST=sb, gus: that card's file alone), and with no audio
+    # (none: the output does not open)
+    add_test(NAME dos_sbout_sbonly
+        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbonly -DAUDIO=sb -DSOUND=sb16
+            -DREGIONS=0x41u "-DENVS=BLASTER=${blaster_sb16}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_sb16.out
+            -P ${xspe_tests}/doscmp.cmake)
+    add_test(NAME dos_gusout_gusonly
+        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=gusonly -DAUDIO=gus -DSOUND=gus
+            -DREGIONS=0x41u "-DENVS=ULTRASND=220,1,1,5,5" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_gusout.out
+            -P ${xspe_tests}/doscmp.cmake)
+    add_test(NAME dos_sbout_none
+        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbnone -DAUDIO=none -DSOUND=sb16
+            -DREGIONS=0x41u "-DENVS=BLASTER=${blaster_sb16}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_none.out
+            -P ${xspe_tests}/doscmp.cmake)
+    list(APPEND dos_sbout_tests dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none)
     # a chip build's audio (XSPE_AUDIO_HOST, tools/ctil/resolute/dos/synhost.c): an opl2 build on an AdLib alone, an
     # opl3 build on the SB16's OPL3 and refused on an AdLib, a speaker build with no card
     foreach(t opl2:opl2:adlib opl3:opl3:sb16 opl3ad:opl3:adlib spkr:speaker:)
@@ -150,4 +165,19 @@ if(XSPE_PLATFORM STREQUAL "dos" AND XSPE_MACHINE STREQUAL "n64" AND TARGET ${XSP
             ${XSPE_PYTHON3} ${PROJECT_SOURCE_DIR}/tools/dosload/bench.py --loader ${XSPE_DOSLOAD}
             --mem ${xspe_n64_dos_kib} -o ${CMAKE_BINARY_DIR}/gamerun_n64_dos $<TARGET_FILE:${XSPE_PREFIX}> ${XSPE_TEST_N64_ROM} 60
         DEPENDS ${XSPE_PREFIX} dosload USES_TERMINAL VERBATIM)
+endif()
+
+# A DOS kit for each chip XSPE_AUDIO_HOST may name (tests/doskit.cmake: configured and built in its own folder,
+# the N64's interpreted hle build): it links with that chip's host alone. Long (a kit build each): label
+# kit. XSPE_KIT_GATE: a command that holds a build slot (a kit build takes GBs).
+set(XSPE_KIT_GATE "" CACHE STRING "a command (a list) the per-option kit builds run under, to limit how many run at once")
+find_program(XSPE_CLANG clang)
+find_program(XSPE_DOSKIT_LLD NAMES ld.lld ld.lld-19 ld.lld-18)
+if(XSPE_CLANG AND XSPE_DOSKIT_LLD AND EXISTS /usr/lib32/libcompiler_rt.a)
+    foreach(host opl2 opl3 speaker)
+        add_test(NAME doskit_${host}
+            COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/doskit/${host}
+                -DAUDIO=${host} -DCC=${XSPE_CLANG} "-DGATE=${XSPE_KIT_GATE}" -P ${xspe_tests}/doskit.cmake)
+        set_tests_properties(doskit_${host} PROPERTIES LABELS "kit;dos" TIMEOUT 7200)
+    endforeach()
 endif()

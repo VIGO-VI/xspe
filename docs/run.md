@@ -1385,8 +1385,22 @@ XSPE KIT.N64 --no-gpu D:\240P.Z64
 
 The N64 shows its pictures on a 3dfx Voodoo2 when there is one
 (src/sys/n64/showvd.lisp). Without one, it runs and does not show them.
-`--frame-hash` does not need the card. No audio, no pads, no save
-states on DOS. In 86Box (tools/dosload/dos86.py, bench.py), on the
+`--frame-hash` does not need the card. No pads and no save states on
+DOS.
+
+The audio host is a build option, `-DXSPE_AUDIO_HOST`: `pcm` (the
+default: a Gravis UltraSound by `ULTRASND`, else a Sound Blaster by
+`BLASTER`), `sb` or `gus` (that card alone), `opl2` or `opl3` (the chip at 388h plays the audio as voices),
+`speaker` (the PC speaker plays one voice) or `none`. The cards and chips are
+DOS builds only, and only the chosen one's code is in the binary. A run on a
+PC without the chip the build is for says so and has no audio
+(docs/audio.md, "Synth hosts").
+
+```sh
+cmake -S . -B build-dos-opl -G Ninja -DCMAKE_C_COMPILER=clang -DXSPE_PLATFORM=dos \
+    -DXSPE_HOST=i386 -DXSPE_I386_MODELS=i486 -DXSPE_MACHINE=n64 -DXSPE_MODE=hle -DXSPE_MACHINE_INTERP=ON \
+    -DXSPE_AUDIO_HOST=opl2
+``` In 86Box (tools/dosload/dos86.py, bench.py), on the
 Intel Classic/PCI with an i486DX2-66 and a Voodoo2, the interpreted hle
 build gives the same frame hashes as the FreeBSD build. In the 240p Test
 Suite it uses 9.4 MiB of a 16 MiB machine. Power on gives RDRAM and its

@@ -7,22 +7,33 @@
 #
 # dos_audio(<host> <rt> <srcs-var> <def-var>): the resolute's audio files and define for XSPE_AUDIO_HOST <host>
 # (cmake/switch.cmake): pcm (or empty) a Sound Blaster or a GUS, the one found (sbhost.c, gushost.c) and the real
-# OPL a machine's OPL may use (oplhost.c); opl2 and opl3 the clock-paced ring (synhost.c) and oplhost.c; speaker
-# synhost.c alone; none no card. The define XSPE_AUDIO_CHIP: 0 pcm or none, 1 the speaker, 2 an OPL2, 3 an OPL3.
+# OPL a machine's OPL may use (oplhost.c); sb or gus that card alone (XSPE_AUDIO_CARD 2, 1) and oplhost.c; opl2 and opl3 the clock-paced ring (synhost.c) and oplhost.c; speaker
+# synhost.c alone; none no audio file (XSPE_AUDIO_CARD 3: dosaud.c answers). The define XSPE_AUDIO_CHIP: 0 pcm,
+# sb, gus or none, 1 the speaker, 2 an OPL2, 3 an OPL3.
 function(dos_audio host rt srcs_var def_var)
     set(d ${rt}/dos)
+    set(chip 0)
+    set(card 0)
     if(host STREQUAL "opl2" OR host STREQUAL "opl3")
         set(srcs ${d}/synhost.c ${d}/oplhost.c)
         string(REPLACE "opl" "" chip ${host})
     elseif(host STREQUAL "speaker")
         set(srcs ${d}/synhost.c)
         set(chip 1)
+    elseif(host STREQUAL "sb")
+        set(srcs ${d}/sbhost.c ${d}/oplhost.c)
+        set(card 2)
+    elseif(host STREQUAL "gus")
+        set(srcs ${d}/gushost.c ${d}/oplhost.c)
+        set(card 1)
+    elseif(host STREQUAL "none")
+        set(srcs)
+        set(card 3)
     else()
         set(srcs ${d}/sbhost.c ${d}/gushost.c ${d}/oplhost.c)
-        set(chip 0)
     endif()
     set(${srcs_var} ${srcs} PARENT_SCOPE)
-    set(${def_var} XSPE_AUDIO_CHIP=${chip} PARENT_SCOPE)
+    set(${def_var} XSPE_AUDIO_CHIP=${chip} XSPE_AUDIO_CARD=${card} PARENT_SCOPE)
 endfunction()
 #
 # DOS_AUDIO (in the caller's scope): the program's XSPE_AUDIO_HOST, pcm when unset.
@@ -43,7 +54,9 @@ function(dos_program out cc lld rt libdir)
     endforeach()
     dos_audio("${DOS_AUDIO}" ${rt} audio_srcs audio_def)
     list(APPEND srcs ${rt}/dos/dos.c ${rt}/dos/dosrt.c ${rt}/dos/vdpci.c ${rt}/dos/isa.c ${rt}/dos/dosaud.c ${audio_srcs})
-    list(APPEND flags -D${audio_def})
+    foreach(d ${audio_def})
+        list(APPEND flags -D${d})
+    endforeach()
     get_filename_component(dir ${out} DIRECTORY)
     get_filename_component(name ${out} NAME_WE)
     set(objs)

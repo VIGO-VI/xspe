@@ -8,7 +8,7 @@
 #       -DDOS86=dos86.py -DPYTHON=... -DBOX=86Box -DROMS=<86Box roms> -DFREEDOS=<FD14-LiteUSB.zip>
 #       -DCACHE=<disk folder> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -DEXPECTED=<golden>
 #       [-DARGS="a;b"] [-DDATA="file;..."] [-DENVS="NAME=V;..."] [-DSTATUS=n] [-DTIMEOUT=s] [-DVOODOO=ON] [-DSOUND=card] [-DREGIONS=mask]
-#       [-DAUDIO=pcm|opl2|opl3|speaker|none] -P doscmp.cmake
+#       [-DAUDIO=pcm|sb|gus|opl2|opl3|speaker|none] -P doscmp.cmake
 # (AUDIO: the program's XSPE_AUDIO_HOST, its resolute's audio files: tools/dosload/dosprog.cmake dos_audio; VOODOO=ON: the machine has a Voodoo2; SOUND: 86Box's sound card, muted; REGIONS: guest memory as 256 MiB
 # regions, CTIL_MEM_REGIONS, in place of the 1 GiB window)
 include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)

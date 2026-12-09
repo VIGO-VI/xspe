@@ -16,6 +16,10 @@
 #    the L2VIC and the fast L2VIC, groups 0 and 2, a level interrupt's soft write ignored, the
 #    QTimer's constants, timer frame 0 waking a wait; each handler logs VID, VID1, ELR, the cause
 #    and the L2VIC's bitmaps, ciad ends it. irq.out and the status 7 are QEMU's.
+#  - cdsp_fplib: fplib.s, which fplibgen.py makes: the floating-point library instructions
+#    (sfrecipa, sfinvsqrta, sffixupn/d/r, sffma and sffms :lib, sffma :scale, dfmpyfix, dfmpyhh)
+#    on a table of special and ordinary values, each result and USR's flags printed. fplib.out is
+#    QEMU's; a change of fplibgen.py needs it made again.
 #    Without llvm-mc and ld.lld (any version, or the suffixed 23) the test is not made.
 if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
     find_program(XSPE_LLVM_MC NAMES llvm-mc llvm-mc23)
@@ -41,6 +45,16 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
                 DEPENDS ${CMAKE_CURRENT_LIST_DIR}/hvxgen.py ${CMAKE_CURRENT_LIST_DIR}/hvxskip.txt
                     ${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen/hvx.lisp)
             set(cdsp_hvx_elf ${cdsp_d}/hvx.elf)
+            add_custom_command(OUTPUT ${cdsp_d}/fplib.elf
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/fplibgen.py > ${cdsp_d}/fplib.s
+                COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -filetype=obj
+                    -o ${cdsp_d}/fplib.o ${cdsp_d}/fplib.s
+                COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/fplib.o -o ${cdsp_d}/fplib.elf
+                DEPENDS ${CMAKE_CURRENT_LIST_DIR}/fplibgen.py)
+            set(cdsp_fplib_elf ${cdsp_d}/fplib.elf)
+            add_test(NAME cdsp_fplib COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DIMAGE=${cdsp_d}/fplib.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/fplib.out -DSTATUS=0
+                -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
             add_test(NAME cdsp_hvx COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 -DIMAGE=${cdsp_d}/hvx.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hvx.out -DSTATUS=0
                 -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
@@ -62,7 +76,7 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
             -DIMAGE=${cdsp_d}/irq.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/irq.out -DSTATUS=7
             -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
         add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf ${cdsp_d}/threads.elf ${cdsp_d}/irq.elf
-            ${cdsp_hvx_elf})
+            ${cdsp_hvx_elf} ${cdsp_fplib_elf})
         add_test(NAME cdsp_hello COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DIMAGE=${cdsp_d}/hello.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hello.out -DSTATUS=3
             -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)

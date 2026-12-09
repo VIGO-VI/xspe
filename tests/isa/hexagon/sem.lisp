@@ -184,9 +184,9 @@
     (want m "allocframe(#16) below framelimit: exc 0x27" (hex-exc cpu) +exc-stack-limit+)
     (want m "  sp kept" (rr cpu 29) #x8000)
     (want m "  lr not stored" (peek32 #x7FFC) 0))
-  (with-case (m (((a2_tfrsi :d 1 :i 5) (f2_sffixupr :d 2 :s 3)))) ()
-    (want m "sffixupr: refused, stop 3" (hex-stop cpu) 3)
-    (want m "  what: floating point" (hex-refused cpu) +refused-float+)
+  (with-case (m (((a2_tfrsi :d 1 :i 5) (y2_dczeroa :s 3)))) ()
+    (want m "dczeroa: refused, stop 3" (hex-stop cpu) 3)
+    (want m "  what: semantics" (hex-refused cpu) +refused-semantics+)
     (want m "  r1 not written" (rr cpu 1) 0)))
 
 

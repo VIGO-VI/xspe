@@ -55,9 +55,7 @@ An instruction the description cannot run is refused with a reason
 `+exc-refused+` and the reason. In v73 (`hex-refusal-count`): 112 HVX
 (the HVX floating point and qfloat: the element types sf, hf, bf and
 their f-macros; the scatters and gathers, which need the VTCM;
-vextract's READ_EXT_VREG),
-10 floating point (sffma :scale and :lib, sfrecipa, sfinvsqrta,
-sffixupn/d/r, dfmpyfix, dfmpyhh), 6 other semantics (pause, unpause, trace, dczeroa,
+vextract's READ_EXT_VREG), 6 other semantics (pause, unpause, trace, dczeroa,
 break, cabacdecbin's index). At run time (sys.lisp) the system mode
 refuses: tlbpp, a second TLB match (QEMU's imprecise 0x44), setimask
 and setprio of another thread, an interrupt to the guest through the
@@ -96,6 +94,19 @@ follows the PRM (after the commit, a sticky flag with its enable):
 cause 0xBF, event 0xB, ELR the next packet. QEMU traps before the
 commit, only for a flag newly set: a QEMU idiosyncrasy, deviating from
 the PRM.
+
+The library instructions (PRM 11.10.4): sfrecipa, sfinvsqrta and their
+fixups sffixupn/d/r, sffma and sffms :lib (to nearest even, an overflow
+to the largest finite value, no flags; a true zero product leaves Rx,
+infinity minus infinity is +0), sffma :scale ((Rs*Rt+Rx)*2^Pu with one
+rounding: core's `ffma-scale`), dfmpyfix, dfmpyhh (the high words'
+product added to the dfmpyll/dfmpylh accumulator, one rounding). The PRM
+names recip_common, invsqrt_common and their 128-entry tables without
+giving them: those are QEMU's (arch.c), with its scalbn flags in USR's
+rounding. sfrecipa and sfinvsqrta write Pe 0 where the PRM assigns none,
+as QEMU (*unverified* on hardware). `cdsp_fplib` (tests/sys/cdsp) runs
+them on 400 single and 225 double precision cases against QEMU: the
+same results and flags.
 
 ## System mode (sys.lisp)
 
@@ -188,7 +199,5 @@ WORDS llvm-mc23`; `qemuref.py 23 qprog/*.s`.
 - HVX: the floating point and qfloat (QEMU's hvx_ieee_fp.c,
   hvx_qfloat.c), the scatters and gathers with the VTCM, vhist's tests,
   the 64-byte length of V60-V65 against a reference.
-- The floating-point library instructions (recip/invsqrt
-  approximations and fixups, sffma :lib and :scale, dfmpyfix, dfmpyhh).
 - An interrupt to the guest through the L2VIC's VID (CCR.VV1-3).
 - A recompiler after the interpreter.

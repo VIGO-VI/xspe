@@ -26,8 +26,14 @@
 ;;;; from the PRM. We follow the PRM: exception
 ;;;; +exc-fp+ (cause 0xBF, event 0xB, QEMU's numbers), ELR the next packet.
 ;;;;
-;;;; Not described yet, refused (+refused-float+): sffma with :scale and :lib,
-;;;; sfrecipa, sfinvsqrta, sffixupn/d/r, dfmpyfix, dfmpyhh.
+;;;; The library instructions (the PRM 11.10.4; recip_common, invsqrt_common
+;;;; and their tables, which the PRM names but does not give, from QEMU's
+;;;; arch.c; dfmpyhh's accumulator from its fma_emu.c internal_mpyhh):
+;;;; sfrecipa, sfinvsqrta, sffixupn/d/r, sffma and sffms :lib, sffma :scale,
+;;;; dfmpyfix, dfmpyhh. The PRM's sfrecipa and sfinvsqrta assign Pe only
+;;;; when the common part passes; as every destination predicate (defhex.lisp)
+;;;; it is written 0 otherwise, which is what QEMU writes too. What the
+;;;; hardware leaves there is *unverified*.
 
 (in-package :isa.hexagon)
 
@@ -65,6 +71,7 @@
 (deffp2 sf-sub :f32 fsub)
 (deffp2 sf-mul :f32 fmul)
 (deffp2 df-add :f64 fadd)
+(deffp2 df-mul :f64 fmul)
 (deffp2 df-sub :f64 fsub)
 
 ;; Rx + Rs * Rt with one rounding; sffms: Rx - Rs * Rt
@@ -167,6 +174,184 @@
 (deffptoint df-to-d :f64 64 t)
 (deffptoint df-to-ud :f64 64 nil)
 
+;;; ---- the library instructions --------------------------------------------------------------------------
+
+;; recip_lut and invsqrt_lut ([QEMUHEX] arch.c recip_lookup_table, invsqrt_lookup_table; the PRM names them)
+(declaim (type (simple-array (unsigned-byte 8) (128)) *sf-recip-lut* *sf-invsqrt-lut*))
+(defparameter *sf-recip-lut*
+  (make-array 128 :element-type '(unsigned-byte 8) :initial-contents
+              '(#xfe #xfa #xf6 #xf2 #xef #xeb #xe7 #xe4 #xe0 #xdd #xd9 #xd6 #xd2 #xcf #xcc #xc9
+                #xc6 #xc2 #xbf #xbc #xb9 #xb6 #xb3 #xb1 #xae #xab #xa8 #xa5 #xa3 #xa0 #x9d #x9b
+                #x98 #x96 #x93 #x91 #x8e #x8c #x8a #x87 #x85 #x83 #x80 #x7e #x7c #x7a #x78 #x75
+                #x73 #x71 #x6f #x6d #x6b #x69 #x67 #x65 #x63 #x61 #x5f #x5e #x5c #x5a #x58 #x56
+                #x54 #x53 #x51 #x4f #x4e #x4c #x4a #x49 #x47 #x45 #x44 #x42 #x40 #x3f #x3d #x3c
+                #x3a #x39 #x37 #x36 #x34 #x33 #x32 #x30 #x2f #x2d #x2c #x2b #x29 #x28 #x27 #x25
+                #x24 #x23 #x21 #x20 #x1f #x1e #x1c #x1b #x1a #x19 #x17 #x16 #x15 #x14 #x13 #x12
+                #x11 #x0f #x0e #x0d #x0c #x0b #x0a #x09 #x08 #x07 #x06 #x05 #x04 #x03 #x02 #x00)))
+(defparameter *sf-invsqrt-lut*
+  (make-array 128 :element-type '(unsigned-byte 8) :initial-contents
+              '(#x69 #x66 #x63 #x61 #x5e #x5b #x59 #x57 #x54 #x52 #x50 #x4d #x4b #x49 #x47 #x45
+                #x43 #x41 #x3f #x3d #x3b #x39 #x37 #x36 #x34 #x32 #x30 #x2f #x2d #x2c #x2a #x28
+                #x27 #x25 #x24 #x22 #x21 #x1f #x1e #x1d #x1b #x1a #x19 #x17 #x16 #x15 #x14 #x12
+                #x11 #x10 #x0f #x0d #x0c #x0b #x0a #x09 #x08 #x07 #x06 #x05 #x04 #x03 #x02 #x01
+                #xfe #xfa #xf6 #xf3 #xef #xeb #xe8 #xe4 #xe1 #xde #xdb #xd7 #xd4 #xd1 #xce #xcb
+                #xc9 #xc6 #xc3 #xc0 #xbe #xbb #xb8 #xb6 #xb3 #xb1 #xaf #xac #xaa #xa8 #xa5 #xa3
+                #xa1 #x9f #x9d #x9b #x99 #x97 #x95 #x93 #x91 #x8f #x8d #x8b #x89 #x87 #x86 #x84
+                #x82 #x80 #x7f #x7d #x7b #x7a #x78 #x77 #x75 #x74 #x72 #x71 #x6f #x6e #x6c #x6b)))
+
+(defconstant +sf-one+ #x3F800000)
+
+;; the exponent field of A, of a subnormal 1 (QEMU's float32_getexp; -1 for zero, infinity, NaN)
+(defmacro sf-getexp (a)
+  (let ((v (gensym "A")))
+    `(let ((,v ,a))
+       (cond ((or (fzero-p :f32 ,v) (finf-p :f32 ,v) (fnan-p :f32 ,v)) -1)
+             ((fsubnormal-p :f32 ,v) 1)
+             (t (ldb (byte 8 23) ,v))))))
+
+;; A (finite, not zero) * 2^N in USR's rounding, its flags in FL (a variable): float32_scalbn
+(defmacro sf-scalbn (a n fl)
+  (let ((v (gensym "A")) (rm (gensym "RM")))
+    `(let ((,v ,a) (,rm (mcall fp-rm)))
+       (setq ,fl (logior ,fl (fflags fround-parts :f32 ,rm (fsign :f32 ,v) (+ (funit-exp :f32 ,v) ,n) (fsig :f32 ,v)
+                                     :tiny :before)))
+       (fround-parts :f32 ,rm (fsign :f32 ,v) (+ (funit-exp :f32 ,v) ,n) (fsig :f32 ,v)))))
+
+;; the value of sign S, exponent field E and mantissa M (build_float32)
+(defmacro sf-build (s e m) `(logior (ash (logand ,s 1) 31) (ash (logand ,e #xFF) 23) (logand ,m #x7FFFFF)))
+
+;; recip_common (arch.c arch_sf_recip_common) on the numerator A and the
+;; denominator B, then WHAT: 0 sfrecipa -> Rd | adjust << 32 (adjust 0 when the
+;; common part fails); 1 sffixupn -> the numerator; 2 sffixupd -> the denominator
+(defhexfn (sf-recip (unsigned-byte 64)) ((a (unsigned-byte 32)) (b (unsigned-byte 32)) (what (unsigned-byte 8)))
+  (let ((fl 0) (pe 0) (rd 0) (ok 0) (rs a) (rt b))
+    (declare (type (unsigned-byte 8) fl pe ok) (type (unsigned-byte 32) rd rs rt))
+    (cond ((or (fnan-p :f32 a) (fnan-p :f32 b))
+           ;; a signaling NaN (quiet bit 0) raises invalid: both NaNs when both are (their AND's bit 22)
+           (when (= (ldb (byte 1 22) (cond ((and (fnan-p :f32 a) (fnan-p :f32 b)) (logand a b))
+                                          ((fnan-p :f32 a) a)
+                                          (t b)))
+                    0)
+             (setq fl +fflag-invalid+))
+           (setq rs #xFFFFFFFF rt #xFFFFFFFF rd #xFFFFFFFF))
+          ((or (and (finf-p :f32 a) (finf-p :f32 b)) (and (fzero-p :f32 a) (fzero-p :f32 b)))
+           (setq fl +fflag-invalid+ rs #xFFFFFFFF rt #xFFFFFFFF rd #xFFFFFFFF))
+          ((fzero-p :f32 b)
+           (unless (finf-p :f32 a) (setq fl +fflag-divzero+))
+           (setq rs (finfinity :f32 (logxor (fsign :f32 a) (fsign :f32 b))) rt +sf-one+ rd +sf-one+))
+          ((or (finf-p :f32 b) (fzero-p :f32 a))
+           (setq rs (logand #x80000000 (logxor a b)) rt +sf-one+ rd +sf-one+))
+          ((finf-p :f32 a)
+           (setq rs (finfinity :f32 (logxor (fsign :f32 a) (fsign :f32 b))) rt +sf-one+ rd +sf-one+))
+          (t
+           (let ((n (ldb (byte 8 23) a)) (d (ldb (byte 8 23) b)))
+             (cond ((<= (+ (- n d) 127) 23)
+                    ;; near the quotient's underflow
+                    (setq pe #x80 rt (sf-scalbn b -64 fl) rs (sf-scalbn a 64 fl)))
+                   ((> (+ (- n d) 127) (- 254 24))
+                    ;; near its overflow
+                    (setq pe #x40 rt (sf-scalbn b 32 fl) rs (sf-scalbn a -32 fl)))
+                   ((<= n 25) (setq rt (sf-scalbn b 64 fl) rs (sf-scalbn a 64 fl)))
+                   ((<= d 1) (setq rt (sf-scalbn b 32 fl) rs (sf-scalbn a 32 fl)))
+                   ((> d 252) (setq rt (sf-scalbn b -32 fl) rs (sf-scalbn a -32 fl))))
+             (setq rd 0 ok 1))))
+    (mcall fp-raise fl)
+    (cond ((= what 1) rs)
+          ((= what 2) rt)
+          ((= ok 0) rd)
+          (t (logior (sf-build (fsign :f32 rt) (- (- 127 (- (sf-getexp rt) 127)) 1)
+                               (logior (ash (aref *sf-recip-lut* (ldb (byte 7 16) rt)) 15) 1))
+                     (ash pe 32))))))
+
+;; invsqrt_common (arch.c arch_sf_invsqrt_common) on the radicand A, then
+;; WHAT: 0 sfinvsqrta -> Rd | adjust << 32 (adjust 0 when it fails); 1 sffixupr -> the radicand
+(defhexfn (sf-invsqrt (unsigned-byte 64)) ((a (unsigned-byte 32)) (what (unsigned-byte 8)))
+  (let ((fl 0) (pe 0) (rd 0) (ok 0) (rs a))
+    (declare (type (unsigned-byte 8) fl pe ok) (type (unsigned-byte 32) rd rs))
+    (cond ((fnan-p :f32 a)
+           (when (= (ldb (byte 1 22) a) 0) (setq fl +fflag-invalid+))
+           (setq rs #xFFFFFFFF rd #xFFFFFFFF))
+          ((and (= (fsign :f32 a) 1) (not (fzero-p :f32 a)))
+           ;; a negative value but -0: a NaN, invalid
+           (setq fl +fflag-invalid+ rs #xFFFFFFFF rd #xFFFFFFFF))
+          ((finf-p :f32 a)
+           ;; +infinity: QEMU's infinite_float32(1), -infinity, for both
+           (setq rs (finfinity :f32 1) rd (finfinity :f32 1)))
+          ((fzero-p :f32 a) (setq rd +sf-one+))
+          (t
+           (when (<= (sf-getexp a) 24) (setq rs (sf-scalbn a 64 fl) pe #xE0))
+           (setq rd 0 ok 1)))
+    (mcall fp-raise fl)
+    (cond ((= what 1) rs)
+          ((= ok 0) rd)
+          (t (logior (sf-build (fsign :f32 rs) (- (- 127 (ash (- (sf-getexp rs) 127) -1)) 1)
+                               (ash (aref *sf-invsqrt-lut* (ldb (byte 7 17) rs)) 15))
+                     (ash pe 32))))))
+
+;; sffma :lib, sffms :lib (NEG 1): to nearest even but an overflow to the largest finite value, a
+;; product that is a true zero leaves the accumulator, infinity minus infinity is +0, no flags and
+;; no trap (the PRM; QEMU's do_sffma_lib)
+(defhexfn sf-fma-lib ((x (unsigned-byte 32)) (a (unsigned-byte 32)) (b (unsigned-byte 32)) (neg (unsigned-byte 8)))
+  (let* ((a (if (= neg 1) (fneg :f32 a) a))
+         (sp (logxor (fsign :f32 a) (fsign :f32 b)))
+         (infp (or (finf-p :f32 a) (finf-p :f32 b))))
+    (cond ((or (fnan-p :f32 x) (fnan-p :f32 a) (fnan-p :f32 b)) #xFFFFFFFF)
+          ((and infp (finf-p :f32 x) (/= (fsign :f32 x) sp)
+                (not (or (fzero-p :f32 a) (fzero-p :f32 b))))
+           0)
+          ((and (or (fzero-p :f32 a) (fzero-p :f32 b)) (not infp)) x)
+          (t (let ((r (sf-dn (ffma :f32 0 a b x))))
+               ;; an infinity no operand was: the overflow, the largest finite value
+               (if (and (finf-p :f32 r) (not infp) (not (finf-p :f32 x))) (- r 1) r))))))
+
+;; sffma :scale: (Rs * Rt + Rx) * 2^Pu (Pu signed) with one rounding in USR's; a product that is a
+;; true zero leaves a zero accumulator (the PRM; QEMU's float32_muladd_scalbn with
+;; float_muladd_suppress_add_product_zero)
+(defhexfn sf-fma-scale ((x (unsigned-byte 32)) (a (unsigned-byte 32)) (b (unsigned-byte 32)) (u (unsigned-byte 8)))
+  (let ((rm (mcall fp-rm)) (n (sext 8 u)))
+    (if (and (fzero-p :f32 x) (or (fzero-p :f32 a) (fzero-p :f32 b))
+             (not (or (fnan-p :f32 a) (fnan-p :f32 b) (finf-p :f32 a) (finf-p :f32 b))))
+        (progn (mcall fp-raise 0) x)
+        (progn (mcall fp-raise (fflags ffma-scale :f32 rm a b x n :tiny :before))
+               (sf-dn (ffma-scale :f32 rm a b x n))))))
+
+;; dfmpyfix: a subnormal multiplicand of a large normal one is scaled by 2^52, a large normal one of
+;; a subnormal by 2^-52 (the PRM; df_exponent as QEMU's float64_getexp)
+(defhexfn (df-mpyfix (unsigned-byte 64)) ((a (unsigned-byte 64)) (b (unsigned-byte 64)))
+  (macrolet ((normal-p (v) `(not (or (fzero-p :f64 ,v) (fsubnormal-p :f64 ,v) (finf-p :f64 ,v) (fnan-p :f64 ,v)))))
+    (cond ((and (fsubnormal-p :f64 a) (normal-p b) (>= (ldb (byte 11 52) b) 512))
+           (mcall df-mul a #x4330000000000000))
+          ((and (fsubnormal-p :f64 b) (normal-p a) (>= (ldb (byte 11 52) a) 512))
+           (mcall df-mul a #x3CB0000000000000))
+          (t (mcall fp-raise 0) a))))
+
+;; dfmpyhh: the high words' product added to the partial products in X (dfmpyll, dfmpylh: the
+;; accumulator X >> 1, bit 0 a sticky bit) and rounded to a double ([QEMUHEX] fma_emu.c
+;; internal_mpyhh); a zero, infinite or NaN multiplicand: the plain product. A subnormal
+;; multiplicand crushes the result to an inexact zero (its exponent -4096)
+(defhexfn (df-mpyhh (unsigned-byte 64)) ((x (unsigned-byte 64)) (a (unsigned-byte 64)) (b (unsigned-byte 64)))
+  (if (or (fzero-p :f64 a) (fnan-p :f64 a) (finf-p :f64 a) (fzero-p :f64 b) (fnan-p :f64 b) (finf-p :f64 b))
+      (mcall df-mul a b)
+      (let* ((rm (mcall fp-rm))
+             (sign (logxor (fsign :f64 a) (fsign :f64 b)))
+             (crush (or (fsubnormal-p :f64 a) (fsubnormal-p :f64 b)))
+             ;; the significands' high words (bits 52-32 with the integer bit)
+             (ha (ldb (byte 32 32) (logior (ldb (byte 52 0) a) (if (fsubnormal-p :f64 a) 0 (ash 1 52)))))
+             (hb (ldb (byte 32 32) (logior (ldb (byte 52 0) b) (if (fsubnormal-p :f64 b) 0 (ash 1 52)))))
+             (ea (if (fsubnormal-p :f64 a) 1 (ldb (byte 11 52) a)))
+             (eb (if (fsubnormal-p :f64 b) 1 (ldb (byte 11 52) b)))
+             ;; the accumulator: (x >> 1) + ha * hb << 32, 77 bits at most
+             (m (+ (ash x -1) (ash (* ha hb) 32)))
+             (sticky (if crush 1 (logand x 1)))
+             ;; its value m * 2^(e - 1075), e = ea + eb - 1023 - 20 (or -4096); two more bits below
+             ;; for the sticky one, which stands for some bits below them all
+             (e (if crush -4096 (- (+ ea eb) 1043)))
+             (sig (logior (ash m 2) sticky))
+             (ex (- e 1077)))
+        (declare (type (unsigned-byte 128) m sig))
+        (mcall fp-raise (fflags fround-parts :f64 rm sign ex sig :tiny :before))
+        (fround-parts :f64 rm sign ex sig))))
+
 ;;; ---- the trap --------------------------------------------------------------------------------------------
 
 ;; after the commit of a packet with a floating-point operation: a sticky flag with its enable traps
@@ -235,6 +420,16 @@
 (deffpcprim fHEX_DF2UW_CHOP df-to-uw :u32 (64) 1)
 (deffpcprim fHEX_DF2D_CHOP df-to-d :u64 (64) 1)
 (deffpcprim fHEX_DF2UD_CHOP df-to-ud :u64 (64) 1)
+(deffpcprim fHEX_SFRECIPA sf-recip :u64 (32 32) 0)
+(deffpcprim fHEX_SFFIXUPN sf-recip :u32 (32 32) 1)
+(deffpcprim fHEX_SFFIXUPD sf-recip :u32 (32 32) 2)
+(deffpcprim fHEX_SFINVSQRTA sf-invsqrt :u64 (32) 0)
+(deffpcprim fHEX_SFFIXUPR sf-invsqrt :u32 (32) 1)
+(deffpcprim fHEX_SFFMA_LIB sf-fma-lib :u32 (32 32 32) 0)
+(deffpcprim fHEX_SFFMS_LIB sf-fma-lib :u32 (32 32 32) 1)
+(deffpcprim fHEX_SFFMA_SC sf-fma-scale :u32 (32 32 32 8))
+(deffpcprim fHEX_DFMPYFIX df-mpyfix :u64 (64 64))
+(deffpcprim fHEX_DFMPYHH df-mpyhh :u64 (64 64 64))
 
 (defhexsem F2_sfadd (progn (:= RdV (fHEX_SFADD RsV RtV))))
 (defhexsem F2_sfsub (progn (:= RdV (fHEX_SFSUB RsV RtV))))
@@ -249,6 +444,21 @@
 (defhexsem F2_sfcmpuo (progn (:= PdV (fHEX_SFCMPUO RsV RtV))))
 (defhexsem F2_sfclass (progn (:= PdV (fHEX_SFCLASS RsV uiV))))
 (defhexsem F2_dfadd (progn (:= RddV (fHEX_DFADD RssV RttV))))
+;; the library instructions
+(defhexsem F2_sfrecipa
+    (progn (:decl :u64 tmp) (:= tmp (fHEX_SFRECIPA RsV RtV)) (:= RdV (fGETUWORD 0 tmp))
+           (:= PeV (:and (:shr tmp 32) 255))))
+(defhexsem F2_sfinvsqrta
+    (progn (:decl :u64 tmp) (:= tmp (fHEX_SFINVSQRTA RsV)) (:= RdV (fGETUWORD 0 tmp))
+           (:= PeV (:and (:shr tmp 32) 255))))
+(defhexsem F2_sffixupn (progn (:= RdV (fHEX_SFFIXUPN RsV RtV))))
+(defhexsem F2_sffixupd (progn (:= RdV (fHEX_SFFIXUPD RsV RtV))))
+(defhexsem F2_sffixupr (progn (:= RdV (fHEX_SFFIXUPR RsV))))
+(defhexsem F2_sffma_lib (progn (:= RxV (fHEX_SFFMA_LIB RxV RsV RtV))))
+(defhexsem F2_sffms_lib (progn (:= RxV (fHEX_SFFMS_LIB RxV RsV RtV))))
+(defhexsem F2_sffma_sc (progn (:= RxV (fHEX_SFFMA_SC RxV RsV RtV PuV))))
+(defhexsem F2_dfmpyfix (progn (:= RddV (fHEX_DFMPYFIX RssV RttV))))
+(defhexsem F2_dfmpyhh (progn (:= RxxV (fHEX_DFMPYHH RxxV RssV RttV))))
 (defhexsem F2_dfsub (progn (:= RddV (fHEX_DFSUB RssV RttV))))
 (defhexsem F2_dfmax (progn (:= RddV (fHEX_DFMAX RssV RttV))))
 (defhexsem F2_dfmin (progn (:= RddV (fHEX_DFMIN RssV RttV))))

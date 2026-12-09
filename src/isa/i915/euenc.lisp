@@ -160,6 +160,60 @@
     (setf (aref *eu-code* (* 2 k)) w0 (aref *eu-code* (+ 1 (* 2 k))) w1)
     nil))
 
+(defun eu-3src-type (ty)
+  "a register type's number in an Align16 three-source instruction (encode_type_3src: F 0, D 1, UD 2)"
+  (declare (type u32 ty))
+  (cond ((= ty (eu-type "f")) 0) ((= ty (eu-type "d")) 1) (t 2)))
+
+(defmacro eu-put-3src (n o)
+  "source N's operand O (a GRF, Align16): <0;1,0> (vertical stride 0) a dword replicated, else the
+   region's dwords in order (swizzle xyzw)"
+  (let ((at (format nil "THREE_SRC~D_OPERAND" n)))
+    `(progn (if (= (ldb (byte 4 19) ,o) 0)
+                (eu-put (,at "THREE_SRC_REP_CTRL") 1)
+                (eu-put (,at "THREE_SRC_SWIZZLE") #xE4))
+            (eu-put (,at "THREE_SRC_SUBNR") (ldb (byte 3 10) ,o))
+            (eu-put (,at "THREE_SRC_NR") (ldb (byte 8 0) ,o))
+            (eu-put (,(format nil "THREE_SRC~D_NEGATE" n)) (ldb (byte 1 28) ,o))
+            (eu-put (,(format nil "THREE_SRC~D_ABS" n)) (ldb (byte 1 29) ,o)))))
+
+(defun eu-alu3 (k op exec ctl dst s0 s1 s2)
+  "instruction K: a three-source instruction (mad: DST = S0 + S1 * S2) in Align16, the sources GRFs of one
+   type ([MESAINTEL] gen/pre_xe.json's THREE_* fields; gen_encoding_pre_xe.cpp: the destination's
+   writemask xyzw, a subregister in dwords)"
+  (declare (type u32 k op exec ctl) (type u64 dst s0 s1 s2))
+  (let ((w0 (logand op #x7F)) (w1 0))
+    (declare (type u64 w0 w1))
+    (eu-put ("CONTROLS" "CONTROLS_A" "ACCESS_MODE") 1)
+    (eu-put-controls-a ("CONTROLS" "CONTROLS_A"))
+    (eu-put ("CONTROLS" "COND_MODIFIER") (ldb (byte 4 6) ctl))
+    (eu-put ("CONTROLS" "CONTROLS_B" "SATURATE") (ldb (byte 1 12) ctl))
+    (eu-put ("THREE_FLAG_NR") (ldb (byte 1 10) ctl))
+    (eu-put ("THREE_FLAG_SUBNR") (ldb (byte 1 11) ctl))
+    (eu-put ("THREE_NO_MASK") (ldb (byte 1 5) ctl))
+    (eu-put ("THREE_SRC_TYPE") (eu-3src-type (ldb (byte 4 15) s0)))
+    (eu-put ("THREE_DST_TYPE") (eu-3src-type (ldb (byte 4 15) dst)))
+    (eu-put ("THREE_DST_WRITEMASK") #xF)
+    (eu-put ("THREE_DST_SUBNR") (ldb (byte 3 10) dst))
+    (eu-put ("THREE_DST_NR") (ldb (byte 8 0) dst))
+    (eu-put-3src 0 s0)
+    (eu-put-3src 1 s1)
+    (eu-put-3src 2 s2)
+    (setf (aref *eu-code* (* 2 k)) w0 (aref *eu-code* (+ 1 (* 2 k))) w1)
+    nil))
+
+(defconstant +eu-cr0+ #x80 "cr0's number in the ARF")
+
+(defun eu-cr0-or (k bits nomask)
+  "instruction K: or (1) cr0 cr0<0> BITS {Switch} (NOMASK 1: (W)): the control register's bits set
+   ([MESAINTEL] brw_from_nir.cpp's SHADER_OPCODE_FLOAT_CONTROL_MODE; basic.txt's lines of cr0 carry
+   {Switch}, thread control 2)"
+  (declare (type u32 k bits nomask))
+  (eu-alu k (eu-op "or") 0 (eu-ctl 0 0 nomask 0 0 0 0) (eu-opnd +eu-arf+ +eu-cr0+ 0 (eu-type "ud") 0 0 1)
+          (eu-opnd +eu-arf+ +eu-cr0+ 0 (eu-type "ud") 0 0 0) (eu-imm (eu-type "ud" t) bits))
+  (setf (aref *eu-code* (* 2 k)) (logior (aref *eu-code* (* 2 k)) (ash 2 14)))
+  nil)
+
 (defun eu-send (k exec ctl sfid dst s0 desc)
   "instruction K: a send (not split) to shared function SFID of payload S0 (its registers in a row),
    reply to DST, the message descriptor DESC (an immediate; its EOT from CTL)"

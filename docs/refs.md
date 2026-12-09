@@ -651,6 +651,22 @@ they belong to.
 
 ### GPU: Intel i915 (src/isa/i915)
 
+- **[KBLPRM7]** Intel Corporation. *Intel® Open Source HD Graphics and Intel
+  Iris™ Plus Graphics Programmer's Reference Manual For the 2016-2017 Intel
+  Core™ Processors, Celeron™ Processors, and Pentium™ Processors based on the
+  "Kaby Lake" Platform, Volume 7: 3D-Media-GPGPU*, January 2017, Revision 1.0,
+  Doc Ref # IHD-OS-KBL-Vol 7-1.17,
+  <https://www.x.org/docs/intel/KBL/intel-gfx-prm-osrc-kbl-vol07-3d_media_gpgpu.pdf>
+  (SHA-256 `22aa547d0b634af217917d71642791f522ace6a9567aed74451c040fb99a7bee`).
+  Gen 9's EU float semantics, which Coffee Lake's (the kit's UHD 630) are:
+  cr0.0's control bits (pages 773-774: rounding, F/HF denormal modes, IEEE
+  min/max, float to integer rounding), the condition modifiers (page 811,
+  .u unordered), "Floating-Point NaN" and the IEEE mode's rules (pages
+  834-843: propagated quiet NaNs, quietized sNaNs, min/max, rounding
+  instructions, conversions' saturation), and MATH's functions and
+  precisions. Read by src/isa/i915/eusem.lisp's float forms, euexec.lisp's
+  float lanes and src/isel/grvi915.lisp's float kernels.
+
 - **[MESAINTEL]** The Mesa project. *Mesa 26.3.1*, the same release tarball
   as [MESAFD] (SHA-512 `9d56fe98a0b3199f671363c1e3c195eaf5a7465cff6b4fddf6663ca2272537f950b666c466468f5e94318d660f6ef503c4e523feda42c0d1ef89b31392a26272`,
   pinned in cpmfile.json as `mesa`, fetched only with XSPE_REGEN). Its

@@ -95,6 +95,7 @@
 (defparameter *eu-dp-base* 0)
 (defparameter *eu-dp-size* 0)
 (defparameter *eu-steps* 0)
+(defparameter *eu-cr0* 0 "cr0.0, the control register: the thread's dispatch clears it (IEEE mode, RTNE, denormals flushed)")
 (defparameter *eu-step-limit* 1000000)
 ;; the surfaces of the binding table (typed messages): each a linear 2D R32_UINT surface in the data port's
 ;; memory, its first byte an A32 offset there; the reference kernel's walk sets them from the interface
@@ -153,7 +154,12 @@
 (defun eu-type-size (ty)
   "the bytes of register type TY (euenc.lisp's numbers: ud 0, d 1, uw 2, w 3, ub 4, b 5, f 7)"
   (declare (type u32 ty))
-  (cond ((<= ty 1) 4) ((<= ty 3) 2) ((<= ty 5) 1) ((= ty 7) 4) (t 8)))
+  (cond ((<= ty 1) 4) ((<= ty 3) 2) ((<= ty 5) 1) ((= ty 7) 4) ((= ty 10) 2) (t 8)))
+
+(defun eu-type-class (ty)
+  "a register type's class for the forms: 0 unsigned, 1 signed integers, 2 F, 3 HF"
+  (declare (type u32 ty))
+  (cond ((= ty 7) 2) ((= ty 10) 3) ((= (eu-type-signed ty) 1) 1) (t 0)))
 
 (defun eu-type-signed (ty) (declare (type u32 ty)) (if (or (= ty 1) (= ty 3) (= ty 5)) 1 0))
 (defun eu-imm-signed (ty) "an immediate's type: d w v" (declare (type u32 ty)) (if (or (= ty 1) (= ty 3) (= ty 6)) 1 0))
@@ -203,12 +209,28 @@
                                       (eu-f (,@operand-path "SRC_VSTRIDE")) (eu-f (,@operand-path "SRC_A1_WIDTH"))
                                       (eu-f (,@operand-path "SRC_A1_HSTRIDE")) ,i)))
                   (declare (type u32 v))
-                  (when (and (= (eu-f (,@operand-path "SRC_ABS")) 1) (= (eu-type-signed ty) 1) (>= v #x80000000))
-                    (setq v (wrap 32 (- v))))
-                  (if (= (eu-f (,@operand-path "SRC_NEGATE")) 1) (wrap 32 (- v)) v))))
-           ;; the null register reads 0; any other ARF is refused
+                  (if (or (= ty 7) (= ty 10))
+                      (eu-float-modifiers ty v (eu-f (,@operand-path "SRC_ABS")) (eu-f (,@operand-path "SRC_NEGATE")))
+                      (progn
+                        (when (and (= (eu-f (,@operand-path "SRC_ABS")) 1) (= (eu-type-signed ty) 1) (>= v #x80000000))
+                          (setq v (wrap 32 (- v))))
+                        (if (= (eu-f (,@operand-path "SRC_NEGATE")) 1) (wrap 32 (- v)) v))))))
+           ;; the null register reads 0, cr0 the control register; any other ARF is refused
            ((and (= file +eu-arf+) (= (eu-f (,@operand-path "SRC_NR")) 0)) 0)
+           ((and (= file +eu-arf+) (= (eu-f (,@operand-path "SRC_NR")) +eu-cr0+)) *eu-cr0*)
            (t (eu-refuse +eu-why-operand+)))))
+
+(defun eu-float-modifiers (ty v abs neg)
+  "the F (TY 7) or HF (10) source V with ABS and NEG: the sign bit cleared, then flipped; not on a NaN
+   ([KBLPRM7] \"Source modifiers are not applied to NAN\")"
+  (declare (type u32 ty v abs neg))
+  (let ((sign (if (= ty 7) #x80000000 #x8000)))
+    (declare (type u32 sign))
+    (if (= (if (= ty 7) (fnan-p :f32 v) (fnan-p :f16 v)) 1)
+        v
+        (let ((x (if (= abs 1) (logand v (wrap 32 (lognot sign))) v)))
+          (declare (type u32 x))
+          (if (= neg 1) (logxor x sign) x)))))
 
 (defun eu-src0 (w0 w1 i)
   (declare (type u64 w0 w1) (type u32 i))
@@ -230,7 +252,8 @@
   (defun eu-sem-choices ()
     "((op-number cmod-or-nil signed-or-nil params body) ...): eusem.lisp's forms the executor takes"
     (let ((forms (remove-if (lambda (s) (let ((e (getf (rest s) :emit)))
-                                          (or (/= (third e) 0) (not (member (fourth e) '("ud" "d") :test #'string=)))))
+                                          (or (/= (third e) 0)
+                                              (not (member (fourth e) '("ud" "d" "f" "hf") :test #'string=)))))
                             (i915-sem-list))))
       (mapcar (lambda (s)
                 (let* ((e (getf (rest s) :emit)) (op (first e))
@@ -240,16 +263,30 @@
                                                                 (or (not by-cmod) (= (second f) (second e))))))
                                              forms)))
                   (list (i915-op-hw op) (and by-cmod (second e))
-                        (and (> (length twins) 1) (if (string= (fourth e) "d") 1 0))
+                        ;; the sources' class: F 2, HF 3; an integer form's signedness when it has a twin
+                        ;; of the other, else any integer (:int)
+                        (cond ((string= (fourth e) "f") 2) ((string= (fourth e) "hf") 3)
+                              ((> (length (remove-if (lambda (o) (member (fourth (getf (rest o) :emit)) '("f" "hf")
+                                                                         :test #'string=))
+                                                     twins))
+                                  1)
+                               (if (string= (fourth e) "d") 1 0))
+                              (t :int))
+                        ;; the destination's class: a conversion's (mov), or the sources'
+                        (let ((d (fifth e)))
+                          (cond ((null d) nil) ((string= d "f") 2) ((string= d "hf") 3) ((string= d "d") 1) (t 0)))
                         (getf (rest s) :params) (getf (rest s) :body))))
               forms))))
 
-(defmacro eu-sem-lane (op cmod sgn a b c)
-  "the lane of the eusem form for opcode OP, condition modifier (or function) CMOD and signedness SGN on
-   the lanes A B and the predicate bit C -> 2^32 + the result, or 0 when no form is that instruction"
+(defmacro eu-sem-lane (op cmod sgn dcls a b c)
+  "the lane of the eusem form for opcode OP, condition modifier (or function) CMOD, the sources' class
+   SGN (EU-TYPE-CLASS) and the destination's DCLS (a mov's conversion) on the lanes A B C (a predicate's
+   bit for sel) -> 2^32 + the result, or 0 when no form is that instruction"
   `(cond ,@(mapcar (lambda (ch)
-                     (destructuring-bind (hw cm sg params body) ch
-                       `((and (= ,op ,hw) ,@(and cm `((= ,cmod ,cm))) ,@(and sg `((= ,sgn ,sg))))
+                     (destructuring-bind (hw cm sg dc params body) ch
+                       `((and (= ,op ,hw) ,@(and cm `((= ,cmod ,cm)))
+                              ,(if (eq sg :int) `(< ,sgn 2) `(= ,sgn ,sg))
+                              ,@(and dc `((= ,dcls ,dc))))
                          (let (,@(mapcar #'list params (subseq (list a b c) 0 (length params))))
                            (declare (type u32 ,@params))
                            (logior #x100000000 (wrap 32 ,body))))))
@@ -285,16 +322,18 @@
           ((= cmod 6) (b2i (or (= neg 1) (= x 0))))
           (t 0))))
 
-(defun eu-lane (op cmod sgn a b c)
-  "one lane of the ALU instruction OP -> its result (eusem.lisp's form, mov, or the model's choice for a
-   division that eusem leaves undefined)"
-  (declare (type u32 op cmod sgn a b c))
-  (cond ((= op (eu-op "mov")) a)
+(defun eu-lane (op cmod sgn dcls a b c)
+  "one lane of the ALU instruction OP, its sources of class SGN and its destination of DCLS
+   (EU-TYPE-CLASS) -> its result (eusem.lisp's form, a mov's copy, a predicated sel's choice, or the
+   model's choice for a division that eusem leaves undefined)"
+  (declare (type u32 op cmod sgn dcls a b c))
+  (cond ((and (= op (eu-op "mov")) (or (= sgn dcls) (and (< sgn 2) (< dcls 2)))) a)
+        ((and (= op (eu-op "sel")) (= cmod 0)) (if (= c 1) a b))
         ((and (= op (eu-op "math")) (or (= cmod 12) (= cmod 13))
               (or (= b 0) (and (= sgn 1) (= a #x80000000) (= b #xFFFFFFFF))))
          (cond ((= b 0) (if (= cmod 12) #xFFFFFFFF a))
                (t (if (= cmod 12) #x80000000 0))))
-        (t (let ((r (eu-sem-lane op cmod sgn a b c)))
+        (t (let ((r (eu-sem-lane op cmod sgn dcls a b c)))
              (declare (type u64 r))
              (if (= (ash r -32) 1) (wrap 32 r) (eu-refuse +eu-why-op+))))))
 
@@ -458,11 +497,12 @@
     (declare (type u32 g cmod sgn dty dsize s0ty flag pc wr))
     (when (= (eu-f ("CONTROLS" "CONTROLS_B" "SATURATE")) 1) (eu-refuse +eu-why-type+))
     (when (> n (eu-sem-max-exec op cmod)) (eu-refuse +eu-why-width+))
-    ;; the integer types; a float only copied (mov f to f)
-    (unless (or (<= dty 5) (and (= op (eu-op "mov")) (= dty 7) (= s0ty 7)
-                                (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+)))
+    ;; the integer types, F and HF (an immediate's F is the register's number too)
+    (unless (or (<= dty 5) (= dty 7) (= dty 10)) (eu-refuse +eu-why-type+))
+    (when (and (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+) (> s0ty 5) (/= s0ty 7) (/= s0ty 10))
       (eu-refuse +eu-why-type+))
-    (when (and (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+) (> s0ty 5) (/= s0ty 7)) (eu-refuse +eu-why-type+))
+    ;; a condition modifier on a float's result (not cmp, sel or math): not modelled
+    (when (and fcmod (>= (eu-type-class dty) 2)) (eu-refuse +eu-why-type+))
     (dotimes (i n)
       (when (= (bit-field on i 1) 1)
         (let ((p (eu-pred w0 w1 (+ g i))))
@@ -473,7 +513,8 @@
                    (b (if (and (= (eu-two-sources-p op) 1) (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+))
                           (eu-src1 w0 w1 i)
                           0))
-                   (r (eu-lane op (if (and sel (/= pc 0)) 0 cmod) sgn a b p)))
+                   (r (eu-float-lane op (if (and sel (/= pc 0)) 0 cmod) (eu-src0-class w0 w1) (eu-type-class dty)
+                                     a b p)))
               (declare (type u32 a b r))
               (setq wr (logior wr (ash 1 i)))
               (setf (aref *eu-res* i) (if cmp (if (= r 1) #xFFFFFFFF 0) r))
@@ -492,8 +533,131 @@
                  (dotimes (i n)
                    (when (= (bit-field wr i 1) 1) (eu-grf-set (+ at (* i hs dsize)) dsize (aref *eu-res* i))))))
               ((and (= file +eu-arf+) (= (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR")) 0)) nil)
+              ;; cr0.0: the control register (one lane)
+              ((and (= file +eu-arf+) (= (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR")) +eu-cr0+)
+                    (= (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_A1_SUBNR")) 0) (= dsize 4))
+               (when (= (bit-field wr 0 1) 1) (setq *eu-cr0* (aref *eu-res* 0))))
               (t (eu-refuse +eu-why-operand+))))))
   nil)
+
+(defun eu-src0-class (w0 w1)
+  "source 0's class (EU-TYPE-CLASS); an immediate's by its immediate number (V signed, F 7)"
+  (declare (type u64 w0 w1))
+  (let ((ty (eu-f ("OPERAND_CONTROLS" "SRC0_TYPE"))))
+    (declare (type u32 ty))
+    (if (= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+)
+        (cond ((= ty 7) 2) ((= ty 11) 3) ((= (eu-imm-signed ty) 1) 1) (t 0))
+        (eu-type-class ty))))
+
+(defun eu-flush (cls v)
+  "the float V of class CLS (2 F, 3 HF) flushed to its signed zero when it is a denormal and cr0.0 keeps
+   none of its kind (bit 7 F, bit 10 HF: [KBLPRM7] cr0, \"Denorm flushing preserves sign\")"
+  (declare (type u32 cls v))
+  (cond ((and (= cls 2) (= (bit-field *eu-cr0* 7 1) 0) (= (fsubnormal-p :f32 v) 1)) (logand v #x80000000))
+        ((and (= cls 3) (= (bit-field *eu-cr0* 10 1) 0) (= (fsubnormal-p :f16 v) 1)) (logand v #x8000))
+        (t v)))
+
+(defun eu-float-lane (op cmod scls dcls a b c)
+  "EU-LANE with the floats' denormals: an F or HF source flushed (cr0.0), and a float result; math's
+   sources always (its tables: a denormal is a zero there); a copy or a predicated sel untouched"
+  (declare (type u32 op cmod scls dcls a b c))
+  (if (or (and (= op (eu-op "mov")) (= scls dcls)) (and (= op (eu-op "sel")) (= cmod 0)) (< (max scls dcls) 2))
+      (eu-lane op cmod scls dcls a b c)
+      (let* ((math (= op (eu-op "math")))
+             (fa (if (and math (= scls 2) (= (fsubnormal-p :f32 a) 1)) (logand a #x80000000) (eu-flush scls a)))
+             (fb (if (and math (= scls 2) (= (fsubnormal-p :f32 b) 1)) (logand b #x80000000) (eu-flush scls b)))
+             (r (eu-lane op cmod scls dcls fa fb c)))
+        (declare (type u32 fa fb r))
+        (cond ((= op (eu-op "cmp")) r)
+              ((and (/= op (eu-op "math")) (>= scls 2) (>= dcls 2) (= (eu-nan-p dcls r) 1))
+               (eu-nan-result scls dcls fa fb 0 2))
+              (t (eu-flush dcls r))))))
+
+(defun eu-nan-p (cls v)
+  "1 when V of float class CLS (2 F, 3 HF) is a NaN"
+  (declare (type u32 cls v))
+  (if (= cls 2) (fnan-p :f32 v) (fnan-p :f16 v)))
+
+(defun eu-nan-quiet (scls dcls v)
+  "the NaN V of class SCLS quieted, in class DCLS: its payload's high bits ([KBLPRM7] \"Floating-Point
+   NaN\": an sNaN quietized, a qNaN propagated)"
+  (declare (type u32 scls dcls v))
+  (let* ((s (if (= scls 2) (ash v -31) (bit-field v 15 1)))
+         (m (if (= scls 2) (logand v #x7FFFFF) (ash (logand v #x3FF) 13))))
+    (declare (type u32 s m))
+    (if (= dcls 2)
+        (logior (ash s 31) #x7FC00000 m)
+        (logior (ash s 15) #x7E00 (ash m -13)))))
+
+(defun eu-nan-result (scls dcls a b c n)
+  "the EU's NaN result of an operation of the sources A B (C) of class SCLS: the first NaN source of N
+   (src0 first) quieted, or the default NaN when none is (an invalid operation's: 7FC00000h; the device's
+   measurement decides, tests/isa/i915/grvf*.lisp). The kit's primitives return the default NaN for
+   every NaN result: the back end makes the EU's NaNs the kit's (grvi915.lisp, BE-NAN-SET)"
+  (declare (type u32 scls dcls a b c n))
+  (cond ((= (eu-nan-p scls a) 1) (eu-nan-quiet scls dcls a))
+        ((and (>= n 2) (= (eu-nan-p scls b) 1)) (eu-nan-quiet scls dcls b))
+        ((and (>= n 3) (= (eu-nan-p scls c) 1)) (eu-nan-quiet scls dcls c))
+        ((= dcls 2) #x7FC00000)
+        (t #x7E00)))
+
+;;; ---- three sources (mad), Align16
+
+(defmacro eu-src3-lane (n i)
+  "lane I of three-source operand N: a dword replicated (rep_ctrl) or the region's dwords in order (the
+   swizzle xyzw only), its abs and negate"
+  (let ((at (format nil "THREE_SRC~D_OPERAND" n)))
+    `(let* ((rep (eu-f (,at "THREE_SRC_REP_CTRL")))
+            (at (+ (* 32 (eu-f (,at "THREE_SRC_NR"))) (* 4 (eu-f (,at "THREE_SRC_SUBNR"))))))
+       (declare (type u32 rep at))
+       (when (and (= rep 0) (/= (eu-f (,at "THREE_SRC_SWIZZLE")) #xE4)) (eu-refuse +eu-why-operand+))
+       (eu-float-modifiers 7 (eu-grf-get (if (= rep 1) at (+ at (* 4 ,i))) 4)
+                           (eu-f (,(format nil "THREE_SRC~D_ABS" n))) (eu-f (,(format nil "THREE_SRC~D_NEGATE" n)))))))
+
+(defun eu-alu3-exec (w0 w1)
+  "mad (F only): DST = SRC0 + SRC1 * SRC2 in each running lane, fused (eusem.lisp's mad.f), denormals
+   by cr0.0, a NaN result the EU's (EU-NAN-RESULT)"
+  (declare (type u64 w0 w1))
+  (let* ((n (ash 1 (eu-f ("CONTROLS" "CONTROLS_A" "EXEC_SIZE"))))
+         (g (+ (* 8 (eu-f ("CONTROLS" "CONTROLS_A" "QTR_CONTROL"))) (* 4 (eu-f ("CONTROLS" "CONTROLS_A" "NIB_CONTROL")))))
+         (pc (eu-f ("CONTROLS" "CONTROLS_A" "PRED_CONTROL")))
+         (inv (eu-f ("CONTROLS" "CONTROLS_A" "PRED_INV")))
+         (flag (+ (* 2 (eu-f ("THREE_FLAG_NR"))) (eu-f ("THREE_FLAG_SUBNR"))))
+         (dst (+ (* 32 (eu-f ("THREE_DST_NR"))) (* 4 (eu-f ("THREE_DST_SUBNR")))))
+         (wr 0))
+    (declare (type u32 n g pc inv flag dst wr))
+    (when (or (/= (eu-f ("THREE_SRC_TYPE")) 0) (/= (eu-f ("THREE_DST_TYPE")) 0)
+              (/= (eu-f ("THREE_DST_WRITEMASK")) #xF) (/= (eu-f ("CONTROLS" "COND_MODIFIER")) 0)
+              (= (eu-f ("CONTROLS" "CONTROLS_B" "SATURATE")) 1) (> pc 1) (> n 16) (> (+ g n) 32))
+      (eu-refuse +eu-why-type+))
+    (dotimes (i n)
+      (let ((c (+ g i)))
+        (declare (type u32 c))
+        (when (and (= *eu-state* 0)
+                   (or (= (eu-f ("THREE_NO_MASK")) 1)
+                       (and (= (bit-field *eu-dispatch* c 1) 1) (= (aref *eu-cip* c) *eu-ip*)))
+                   (or (= pc 0) (= (logxor (eu-flag-bit flag c) inv) 1)))
+          (let ((a (eu-flush 2 (eu-src3-lane 0 i))) (b (eu-flush 2 (eu-src3-lane 1 i)))
+                (cc (eu-flush 2 (eu-src3-lane 2 i))))
+            (declare (type u32 a b cc))
+            (setf (aref *eu-res* i)
+                  (let ((r (eu-mad-lane b cc a)))
+                    (declare (type u32 r))
+                    (if (= (fnan-p :f32 r) 1) (eu-nan-result 2 2 a b cc 3) (eu-flush 2 r))))
+            (setq wr (logior wr (ash 1 i)))))))
+    (when (= *eu-state* 0)
+      (dotimes (i n)
+        (when (= (bit-field wr i 1) 1) (eu-grf-set (+ dst (* 4 i)) 4 (aref *eu-res* i))))))
+  nil)
+
+(defmacro eu-mad-lane-form (a b c)
+  "eusem.lisp's mad.f on A B C (A * B + C)"
+  (let ((s (rest (i915-sem "mad.f"))))
+    `(let (,@(mapcar #'list (getf s :params) (list a b c)))
+       (declare (type u32 ,@(getf s :params)))
+       (wrap 32 ,(getf s :body)))))
+
+(defun eu-mad-lane (a b c) (declare (type u32 a b c)) (eu-mad-lane-form a b c))
 
 ;;; ---- control flow
 
@@ -531,6 +695,12 @@
            (op (eu-f ("HW_OPCODE"))) (ec (eu-f ("CONTROLS" "CONTROLS_A" "EXEC_SIZE"))) (n (ash 1 ec)) (on 0))
       (declare (type u64 w0 w1) (type u32 op ec n on))
       (cond ((= (bit-field w0 29 1) 1) (eu-refuse +eu-why-compact+))
+            ;; mad: three sources, Align16 only on gen 9
+            ((= op (eu-op "mad"))
+             (eu-alu3-exec w0 w1)
+             (dotimes (c 32)
+               (when (= (aref *eu-cip* c) ip) (setf (aref *eu-cip* c) (+ ip 1))))
+             (setq *eu-ip* (+ ip 1)))
             ((= (eu-f ("CONTROLS" "CONTROLS_A" "ACCESS_MODE")) 1) (eu-refuse +eu-why-operand+))
             ((or (> ec 4) (> (+ (eu-group w0 w1) n) 32)) (eu-refuse +eu-why-pred+))
             (t
@@ -560,7 +730,7 @@
   (dotimes (k 4096) (setf (aref *eu-grf* k) 0))
   (setf (aref *eu-flag* 0) 0 (aref *eu-flag* 1) 0)
   (dotimes (c 32) (setf (aref *eu-cip* c) (if (= (bit-field dispatch c 1) 1) 0 #xFFFFFFFF)))
-  (setq *eu-dispatch* dispatch *eu-ip* 0 *eu-state* 0 *eu-why* 0 *eu-steps* 0)
+  (setq *eu-dispatch* dispatch *eu-ip* 0 *eu-state* 0 *eu-why* 0 *eu-steps* 0 *eu-cr0* 0)
   nil)
 
 (defun eu-run ()

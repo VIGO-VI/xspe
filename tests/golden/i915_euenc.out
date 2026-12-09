@@ -12,4 +12,7 @@ else (16) jip:0x20 uip:0x20: ok
 endif (8) 0x30: ok
 (~f0.0) while (8) 0xffffffe0: ok
 (f0.0) break (16) jip:0x10 uip:0x10: ok
+mad (16) r14:f r12:f r4:f r4:f: ok
+mad (8) r26:f r22:f r2.4<0;0>.r:f r5:f: ok
+or (1) cr0 cr0<0> 0x80 {Switch}: ok
 [exit 0]

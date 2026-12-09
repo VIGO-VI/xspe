@@ -71,6 +71,19 @@
     (euenc-check "(~f0.0) while (8) 0xffffffe0" 12 #x00000E0000710027 #xFFFFFFE008000000)
     ;; (f0.0) break (16) jip:0x10 uip:0x10       28 00 81 00 00 0e 00 00 10 00 00 00 10 00 00 00
     (eu-branch 13 (eu-op "break") 4 (eu-ctl 1 0 0 0 0 0 0) #x10 #x10)
-    (euenc-check "(f0.0) break (16) jip:0x10 uip:0x10" 13 #x00000E0000810028 #x0000001000000010)))
+    (euenc-check "(f0.0) break (16) jip:0x10 uip:0x10" 13 #x00000E0000810028 #x0000001000000010)
+    ;; mad (16) r14<0>:f r12<0;0>:f r4<0;0>:f r4<0>:f {Align16}   5b 01 80 00 00 00 1e 0e c8 c1 00 39 08 20 07 01
+    (eu-alu3 20 (eu-op "mad") 4 none (eu-opnd +eu-grf+ 14 0 (eu-type "f") 0 0 1)
+             (eu-opnd +eu-grf+ 12 0 (eu-type "f") 4 0 0) (eu-opnd +eu-grf+ 4 0 (eu-type "f") 4 0 0)
+             (eu-opnd +eu-grf+ 4 0 (eu-type "f") 4 0 0))
+    (euenc-check "mad (16) r14:f r12:f r4:f r4:f" 20 #x0E1E00000080015B #x010720083900C1C8)
+    ;; mad (8) r26<0>:f r22<0;0>:f r2.4<0;0>.r:f r5<0>:f {Align16}   5b 01 60 00 00 00 1e 1a c8 61 21 00 05 20 47 01
+    (eu-alu3 21 (eu-op "mad") 3 none (eu-opnd +eu-grf+ 26 0 (eu-type "f") 0 0 1)
+             (eu-opnd +eu-grf+ 22 0 (eu-type "f") 4 0 0) (eu-opnd +eu-grf+ 2 16 (eu-type "f") 0 0 0)
+             (eu-opnd +eu-grf+ 5 0 (eu-type "f") 4 0 0))
+    (euenc-check "mad (8) r26:f r22:f r2.4<0;0>.r:f r5:f" 21 #x1A1E00000060015B #x01472005002161C8)
+    ;; or (1) cr0 cr0<0> 0x00000080 {Switch}   06 80 00 00 00 00 00 30 00 10 00 06 80 00 00 00
+    (eu-cr0-or 22 #x80 0)
+    (euenc-check "or (1) cr0 cr0<0> 0x80 {Switch}" 22 #x3000000000008006 #x0000008006001000)))
 
 (main)

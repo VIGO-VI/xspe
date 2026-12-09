@@ -5,8 +5,8 @@
  * and hid.c from their C file, so that every build and every test that compiles a platform has it.
  *
  * The state is a structure of arrays, written in place by the build's input back end (XSPE_INPUT_HOST:
- * CTIL_INPUT_SDL3 the sdl3 resolute's hidsdl.c, CTIL_INPUT_DOS the dos resolute's hiddos.c, else none: no
- * file) and by the pad script's layer, at the guest's sample point (host_hid_sample). The description's
+ * CTIL_INPUT_SDL3 the sdl3 resolute's hidsdl.c, and so on, each with CTIL_INPUT_EXTERN; else none, hid.c's
+ * own) and by the pad script's layer, at the guest's sample point (host_hid_sample). The description's
  * reads of an axis, a key or a stamp are the loads below, inline.
  */
 #ifndef CTIL_HID_H

@@ -98,14 +98,15 @@
 ;;; stick's x or y; :dir, a stick's direction read as a button past a threshold), what it reads (the bit;
 ;;; the axis; for :dir the axis and its sign), its usage (page . id) [HID-UT], its place on a pad in tenths
 ;;; of a centimetre (x right, y down, the pad's centre 0 0; the layout of [W3CPAD]'s figure, *unverified*
-;;; in its distances), and its role (:start :select :home :misc: a button named for what it does).
+;;; in its distances), and its role (:start :select :home :misc: a button named for what it does; :press a
+;;; stick's press).
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *hid-controls*
     ;; name     kind      reads       usage         place      role
     '((select   :button   0           (9 . 9)       (-10 -5)   :select)
-      (l3       :button   1           (9 . 11)      (-15 20))
-      (r3       :button   2           (9 . 12)      (15 20))
+      (l3       :button   1           (9 . 11)      (-15 20)   :press)
+      (r3       :button   2           (9 . 12)      (15 20)    :press)
       (start    :button   3           (9 . 10)      (10 -5)    :start)
       (up       :button   4           (1 . #x90)    (-30 -10))
       (right    :button   5           (1 . #x92)    (-20 0))
@@ -151,7 +152,7 @@
   ;;; its own direction.
 
   (defparameter *hid-kind-cost*
-    '((:button :button . 0) (:button :trigger . 50) (:button :dir . 600)
+    '((:button :button . 0) (:button :trigger . 50) (:button :dir . 150)
       (:trigger :trigger . 0) (:trigger :button . 300)
       (:axis :axis . 0)))
 
@@ -227,7 +228,7 @@
 ;;; (defhid-pad NAME (CONTROL KIND &key place role bit low axis form) ...): the guest's controls.
 ;;;   KIND   :button, :trigger (an analog button) or :axis (a stick's, with :axis :x or :y)
 ;;;   PLACE  (x y) on the pad, in the frame of *HID-CONTROLS* (tenths of a centimetre, y down)
-;;;   ROLE   :start :select :home :misc
+;;;   ROLE   :start :select :home :misc :press
 ;;;   BIT    a button's bit in the guest's button word; LOW t when the guest's wire is active low
 ;;;   FORM   an axis's or a trigger's value: :u8 (a byte, centred at 80h for a stick: the high byte of
 ;;;          the s16 plus 80h), :u8-up (the same with y up: 256 - the byte, at most 255), :s16 (as the

@@ -59,8 +59,8 @@
 ;; the pad, in the frame of *HID-CONTROLS* (src/lib/hid.lisp), which is this pad's own shape
 (defhid-pad ps1-pad
   (select   :button :place (-10 -5)  :bit 0 :low t :role :select)
-  (l3       :button :place (-15 20)  :bit 1 :low t)
-  (r3       :button :place (15 20)   :bit 2 :low t)
+  (l3       :button :place (-15 20)  :bit 1 :role :press :low t)
+  (r3       :button :place (15 20)   :bit 2 :role :press :low t)
   (start    :button :place (10 -5)   :bit 3 :low t :role :start)
   (up       :button :place (-30 -10) :bit 4 :low t)
   (right    :button :place (-20 0)   :bit 5 :low t)

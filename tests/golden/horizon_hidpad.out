@@ -1,0 +1,25 @@
+nx-pad: 20 controls
+  a        button   -> east cost 0
+  b        button   -> south cost 0
+  x        button   -> north cost 0
+  y        button   -> west cost 0
+  stick-l  button   -> l3 cost 0
+  stick-r  button   -> r3 cost 0
+  l        button   -> l1 cost 0
+  r        button   -> r1 cost 0
+  zl       button   -> l2 cost 50
+  zr       button   -> r2 cost 50
+  plus     button   -> start cost 0
+  minus    button   -> select cost 0
+  left     button   -> left cost 0
+  up       button   -> up cost 0
+  right    button   -> right cost 0
+  down     button   -> down cost 0
+  lx       axis     -> lx cost 0
+  ly       axis     -> ly cost 0
+  rx       axis     -> rx cost 0
+  ry       axis     -> ry cost 0
+  transform: (logior (ash (logand b 24576) -13) (ash (logand b 32768) -12) (ash (logand b 4096) -10) (ash (logand b 3072) -4) (logand b 768) (ash (logand b 6) 3) (ash (logand b 128) 5) (ash (logand b 8) 7) (ash (logand b 112) 9) (ash (logand b 1) 11))
+  rule: proved
+  before: proved
+[exit 0]

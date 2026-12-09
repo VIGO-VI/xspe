@@ -1,0 +1,21 @@
+gc-pad: 16 controls
+  left     button   -> left cost 0
+  right    button   -> right cost 0
+  down     button   -> down cost 0
+  up       button   -> up cost 0
+  z        button   -> r1 cost 0
+  r        trigger  -> r2 cost 0
+  l        trigger  -> l2 cost 0
+  a        button   -> south cost 64
+  b        button   -> west cost 25
+  x        button   -> east cost 5
+  y        button   -> north cost 5
+  start    button   -> start cost 100
+  sx       axis     -> lx cost 0
+  sy       axis     -> ly cost 0
+  cx       axis     -> rx cost 0
+  cy       axis     -> ry cost 0
+  transform: (logior (ash (logand b 2176) -7) (ash (logand b 49152) -6) (ash (logand b 608) -4) (ash (logand b 8192) -3) (ash (logand b 256) -2) (ash (logand b 4112) -1) (ash (logand b 8) 9))
+  rule: proved
+  before: proved
+[exit 0]

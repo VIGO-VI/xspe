@@ -15,8 +15,10 @@
 struct ctil_hid_state CTIL_N(hid);
 struct ctil_hid_latency CTIL_N(hid_latency);
 
-#if !defined(CTIL_INPUT_SDL3) && !defined(CTIL_INPUT_DOS)
-/* ---- the none back end (XSPE_INPUT_HOST=none): no device; slot 0 is a pad with nothing pressed ---- */
+#ifndef CTIL_INPUT_EXTERN
+/* ---- the none back end (XSPE_INPUT_HOST=none, and a test's binary that names no back end): no device; slot 0
+   is a pad with nothing pressed. Every other back end is a file of its own, and the build defines
+   CTIL_INPUT_EXTERN with it (cmake/kit.cmake) ---- */
 void CTIL_N(hidb_pump)(void)
 {
 }

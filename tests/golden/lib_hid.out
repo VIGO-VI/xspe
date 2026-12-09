@@ -1,0 +1,52 @@
+---- assign
+200 matrices: 0 not least
+
+---- identity
+same-pad: 16 controls
+  select   button   -> select cost 0
+  l3       button   -> l3 cost 0
+  r3       button   -> r3 cost 0
+  start    button   -> start cost 0
+  up       button   -> up cost 0
+  right    button   -> right cost 0
+  down     button   -> down cost 0
+  left     button   -> left cost 0
+  l2       trigger  -> l2 cost 0
+  r2       trigger  -> r2 cost 0
+  l1       button   -> l1 cost 0
+  r1       button   -> r1 cost 0
+  north    button   -> north cost 0
+  east     button   -> east cost 0
+  south    button   -> south cost 0
+  west     button   -> west cost 0
+  transform: (logand b 65535)
+  rule: proved
+  before: proved
+  a wrong mapping: refuted
+
+---- kinds
+c-pad: 14 controls
+  a        button   -> south cost 0
+  b        button   -> west cost 0
+  z        button   -> l2 cost 50
+  start    button   -> start cost 100
+  up       button   -> up cost 0
+  down     button   -> down cost 0
+  left     button   -> left cost 0
+  right    button   -> right cost 0
+  l        button   -> l1 cost 0
+  r        button   -> r1 cost 0
+  c-up     button   -> ry- cost 150
+  c-down   button   -> ry+ cost 150
+  c-left   button   -> rx- cost 150
+  c-right  button   -> rx+ cost 150
+  transform: (logior (ash (logand b 2048) -7) (ash (logand b 1024) -5) (ash (logand b 32768) -1) (ash (logand b 16384) 1) (ash (logand b 128) 2) (ash (logand b 32) 3) (ash (logand b 64) 4) (ash (logand b 256) 5) (ash (logand b 16) 7) (ash (logand b 8) 9) (if (< (host-hid-axis 0 3) -16384) 8 0) (if (> (host-hid-axis 0 3) 16384) 4 0) (if (< (host-hid-axis 0 2) -16384) 2 0) (if (> (host-hid-axis 0 2) 16384) 1 0))
+t-pad: 2 controls
+  fire     button   -> south cost 0
+  gas      trigger  -> r2 cost 0
+
+---- sample
+sample 100004108: same-pad 4108, c-pad B000
+t-pad gas 0, gc-like sticks: x 0 y-up 1
+slot 1 not connected: 0
+[exit 0]

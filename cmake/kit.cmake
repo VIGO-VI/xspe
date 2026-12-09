@@ -434,6 +434,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     # is refused, never swapped
     string(TOUPPER ${XSPE_INPUT_HOST_IS} xspe_ih_u)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_${xspe_ih_u})
+    if(NOT XSPE_INPUT_HOST_IS STREQUAL "none")
+        # a back end in a file of its own: hid.c's none functions left out
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_EXTERN)
+    endif()
     if(XSPE_INPUT_HOST_IS STREQUAL "sdl3")
         if(NOT xspe_sdl3)
             message(FATAL_ERROR "XSPE_INPUT_HOST=sdl3: this build has no SDL 3 (XSPE_WITH_SDL3, SDL3/SDL.h, a "

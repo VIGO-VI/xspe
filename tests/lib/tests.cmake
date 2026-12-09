@@ -94,6 +94,14 @@ include(${CMAKE_CURRENT_LIST_DIR}/acpi/tests.cmake)
 # The audio state's ring (src/lib/audout.lisp) in each sample format the host may choose (s16le, s16be, s8, u8),
 # each sample checked against its rule; a host that paces the machine (a card) waited for, nothing dropped
 xspe_eval_test(lib_audout ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/audout.lisp)
+# what a test of a guest pad's solve loads after the machine (tests/lib/hidprove.lisp: the prover, then
+# HID-CHECK-PAD); lib's tests come before every machine's
+set(XSPE_HID_PROVE ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/fexact.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/prove.lisp ${CMAKE_CURRENT_LIST_DIR}/hidprove.lisp)
+# the abstract HID state (src/lib/hid.lisp): the solver's assignment against brute force, pads solved, their
+# transforms proved by SAT (hidprove.lisp), the reference's sample through them
+xspe_eval_test(lib_hid ${XSPE_CORE} ${XSPE_LIB} ${XSPE_HID_PROVE}
+    ${CMAKE_CURRENT_LIST_DIR}/hid.lisp)
 # the synth host (src/lib/synth.lisp, synchip.lisp) on each chip a build may be for (XSPE_AUDIO_HOST): the
 # build model's switches from a small file before LIB
 foreach(chip opl2 opl3 spkr)

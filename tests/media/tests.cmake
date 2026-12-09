@@ -21,4 +21,17 @@ if(TARGET FFmpeg::avcodec)
     target_include_directories(media_fmt PRIVATE ${media_gen_dir} ${CMAKE_CURRENT_LIST_DIR})
     target_link_libraries(media_fmt PRIVATE FFmpeg::avcodec)
     add_test(NAME media_fmt COMMAND media_fmt ${CMAKE_CURRENT_LIST_DIR}/data)
+    # media_bench: FFmpeg's decoders per codec and stage, and the derived header parsers against FFmpeg's own
+    # (bench.c; docs/media.md, "The benchmark"). Label bench: not in the default runs (ctest -L bench)
+    add_executable(media_bench ${CMAKE_CURRENT_LIST_DIR}/bench.c)
+    add_dependencies(media_bench media_mfmt)
+    # FFmpeg's own header parsers' declarations (libavcodec/adts_header.h, mpegaudiodecheader.h)
+    target_include_directories(media_bench PRIVATE ${media_gen_dir} ${CMAKE_CURRENT_LIST_DIR} ${FFmpeg_SOURCE_DIR})
+    target_link_libraries(media_bench PRIVATE FFmpeg::avcodec FFmpeg::swscale)
+    add_test(NAME media_bench COMMAND media_bench ${CMAKE_CURRENT_LIST_DIR}/data 1)
+    set_tests_properties(media_bench PROPERTIES LABELS bench TIMEOUT 300)
 endif()
+# the ffmpeg back end's command table (src/hostisa/media/ffmpeg.lisp) read back and priced: each codec's decode
+# from its splits, the conversion by its pixels
+xspe_eval_test(isel_hostisa_media ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_HOSTISA}
+    ${PROJECT_SOURCE_DIR}/src/hostisa/media/ffmpeg.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/media.lisp)

@@ -282,14 +282,21 @@ static inline int mfmt_refuse(struct mfmt_bits *b, const char *why)
 static inline int64_t mfmt_u(struct mfmt_bits *b, int64_t n)
 {
 	uint64_t v = 0;
-	int64_t k;
+	uint32_t i, first, last;
 	if (n < 0 || n > 32 || (int64_t)b->pos + n > (int64_t)b->bits) {
 		b->err = 1;
 		return 0;
 	}
-	for (k = 0; k < n; k++, b->pos++)
-		v = v << 1 | (uint64_t)(b->p[b->pos >> 3] >> (7 - (b->pos & 7)) & 1);
-	return (int64_t)v;
+	if (n == 0)
+		return 0;
+	/* the bytes the N bits are in, at most 5, then shifted and masked */
+	first = b->pos >> 3;
+	last = (b->pos + (uint32_t)n - 1) >> 3;
+	for (i = first; i <= last; i++)
+		v = v << 8 | b->p[i];
+	v >>= 7 - ((b->pos + (uint32_t)n - 1) & 7);
+	b->pos += (uint32_t)n;
+	return (int64_t)(v & ((UINT64_C(1) << n) - 1));
 }
 
 static inline int64_t mfmt_ul(struct mfmt_bits *b, int64_t n)

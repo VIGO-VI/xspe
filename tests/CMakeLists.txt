@@ -486,6 +486,8 @@ xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
 xspe_lower_test(gvec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gvec.lisp)
 # keywords as run-time values: compared, stored, specialised on (lower_keyword)
 xspe_lower_test(keyword ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/keyword.lisp)
+# FLET and LABELS lifted to functions of their own (lower_flet)
+xspe_lower_test(flet ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/flet.lisp)
 # a macro form shared under two sets of local macros expands once under each, so the
 # types of the function lowering it settle (lower_mexpand)
 xspe_lower_test(mexpand ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/mexpand.lisp)

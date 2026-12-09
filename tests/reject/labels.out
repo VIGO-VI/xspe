@@ -1,2 +1,0 @@
-ctil: <src>/tests/reject/labels.lisp:<line>: LABELS is not supported at run time: (LABELS ((CORE::F (CORE::N) (IF (= CORE::N 0) 0 (CORE::F (1- CORE::N))))) (CORE:HOST-WRITE-DEC (CORE::F 3)))
-[exit 1]

@@ -1,0 +1,38 @@
+;;;; flet.lisp - FLET and LABELS at run time, lowered: each local function lifted to one of its own
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;; A local function reads the variables of the function around it (passed as its first arguments),
+;; declares its own, returns from its own block; FLET's body sees the outer function of the same
+;; name, LABELS's its siblings and itself (recursion); a FLET in a local function; a variable of the
+;; same name bound inside the forms does not change what the local function reads.
+(in-package :core)
+(defun fl-out (x) (declare (type (unsigned-byte 8) x)) (+ x 100))
+(defun fl-sum (n k)
+  (declare (type (unsigned-byte 8) n k))
+  (flet ((sq (x) (declare (type (unsigned-byte 16) x)) (* x x k)))
+    (let ((s 0))
+      (dotimes (i n) (setq s (+ s (sq i))))
+      s)))
+(defun fl-fact (n)
+  (declare (type (unsigned-byte 8) n))
+  (labels ((f (m acc) (declare (type (unsigned-byte 8) m) (type (unsigned-byte 64) acc))
+             (if (= m 0) acc (f (1- m) (* acc m))))
+           (g (m) (f m 1)))
+    (g n)))
+(defun fl-shadow (k)
+  (declare (type (unsigned-byte 8) k))
+  (flet ((fl-out (x) (declare (type (unsigned-byte 8) x)) (+ (fl-out x) k))
+         (early (x) (declare (type (unsigned-byte 8) x)) (when (> x 3) (return-from early 0)) x))
+    (let ((k 50))
+      (+ (fl-out 1) k (early 2) (early 9)))))
+(defun fl-nest (a)
+  (declare (type (unsigned-byte 8) a))
+  (flet ((outer (b) (declare (type (unsigned-byte 8) b))
+           (flet ((inner (c) (declare (type (unsigned-byte 8) c)) (+ a b c)))
+             (inner 1))))
+    (outer 10)))
+(defvar *fl-n* 5)
+(define-entry main "main" ()
+  (host-write-dec (fl-sum *fl-n* 2)) (host-write-string " ")
+  (host-write-dec (fl-fact *fl-n*)) (host-write-string " ")
+  (host-write-dec (fl-shadow *fl-n*)) (host-write-string " ")
+  (host-write-dec (fl-nest *fl-n*)) (host-newline))

@@ -4780,6 +4780,127 @@ static L paged_scope_rewrite(fctx *c, L form)
 	return r;
 }
 
+/* ---- FLET and LABELS: lifted to functions of their own ------------------------------
+ *
+ * Each local function F becomes a fresh global function LF whose first parameters are the
+ * enclosing function's variables F's body may read (CAPS), then F's own. The forms see F as a
+ * local macro, (F a...) -> (LF g... a...), G the CAPS' values bound to fresh variables where the
+ * FLET starts: nothing inside can shadow them. A LABELS function sees its siblings the same way.
+ * Refused: a captured variable assigned in a body or in the forms (the lifted function has a copy),
+ * and #'F (a local function is no value). */
+
+static int tree_has_function_of(L x, L name)
+{
+	if (!CONSP(x))
+		return 0;
+	if (CAR(x) == S_QUOTE)
+		return 0;
+	if (CAR(x) == S_FUNCTION && car(CDR(x)) == name)
+		return 1;
+	for (; CONSP(x); x = CDR(x))
+		if (tree_has_function_of(CAR(x), name))
+			return 1;
+	return 0;
+}
+
+static int lift_count = 0;
+
+/* the local macros (NAME (&rest a) (list* 'LF 'g... a)) for the definitions DEFS lifted to LIFTED */
+static L lift_macros(L defs, L lifted, L gs)
+{
+	L out = NIL, d, l, a = make_symbol("ARGS");
+	for (d = defs, l = lifted; CONSP(d); d = CDR(d), l = CDR(l)) {
+		/* (list* 'LF (append 'gs a)) */
+		L body = list3(intern("LIST*"), list2(S_QUOTE, CAR(l)), list3(intern("APPEND"), list2(S_QUOTE, gs), a));
+		out = cons(list3(CAR(CAR(d)), list2(S_REST, a), body), out);
+	}
+	return nreverse(out);
+}
+
+static L flet_lift(fctx *c, L form, int labels)
+{
+	L defs = car(CDR(form)), forms = CDR(CDR(form)), d, caps = NIL, gs = NIL, lifted = NIL, binds = NIL, p;
+	var *v;
+	L r = memo_get(form, 11);
+	if (r != ABSENT)
+		return r;
+	for (d = defs; CONSP(d); d = CDR(d)) {
+		if (!CONSP(CAR(d)) || !SYMBOLP(CAR(CAR(d))))
+			ctil_error(form, "%s: a definition is (name lambda-list body...)", labels ? "LABELS" : "FLET");
+		if (tree_has_function_of(forms, CAR(CAR(d))) ||
+		    (labels && tree_has_function_of(defs, CAR(CAR(d)))))
+			ctil_error(form, "#'%s: a local function is no value at run time", SYM_NAME(CAR(CAR(d))));
+	}
+	/* the captured variables: what any body may read of the enclosing function's, its own
+	 * parameters aside (the innermost binding of a name only) */
+	for (v = c->vars; v; v = v->next) {
+		int shadowed = 0, used = 0;
+		var *w;
+		for (w = c->vars; w != v; w = w->next)
+			if (w->sym == v->sym)
+				shadowed = 1;
+		if (shadowed)
+			continue;
+		for (d = defs; CONSP(d) && !used; d = CDR(d)) {
+			L refs = lambda_refs(car(CDR(CAR(d))), CDR(CDR(CAR(d))), c->fenv);
+			L q;
+			for (q = refs; CONSP(q); q = CDR(q))
+				if (CAR(q) == v->sym)
+					used = 1;
+		}
+		if (!used)
+			continue;
+		for (d = defs; CONSP(d); d = CDR(d))
+			if (body_assigns(CDR(CDR(CAR(d))), v->sym))
+				ctil_error(form, "%s %s assigns %s of the function around it: a lifted function has a copy, not the variable",
+					   labels ? "LABELS function" : "FLET function", SYM_NAME(CAR(CAR(d))), SYM_NAME(v->sym));
+		if (body_assigns(forms, v->sym))
+			ctil_error(form, "%s: %s is assigned while its local functions may read it: a lifted function has a copy",
+				   labels ? "LABELS" : "FLET", SYM_NAME(v->sym));
+		caps = cons(v->sym, caps);
+	}
+	for (p = caps; CONSP(p); p = CDR(p)) {
+		L g = make_symbol(SYM_NAME(CAR(p)));
+		gs = cons(g, gs);
+		binds = cons(list2(g, CAR(p)), binds);
+	}
+	gs = nreverse(gs);
+	binds = nreverse(binds);
+	for (d = defs; CONSP(d); d = CDR(d))
+		lifted = cons(make_symbol(fmt("%s/%s%d", SYM_NAME(CAR(CAR(d))), labels ? "LABELS" : "FLET", ++lift_count)), lifted);
+	lifted = nreverse(lifted);
+	{
+		L l;
+		for (d = defs, l = lifted; CONSP(d); d = CDR(d), l = CDR(l)) {
+			L decls, body = parse_body(CDR(CDR(CAR(d))), &decls, NULL);
+			L inner = cons(cons(intern("BLOCK"), cons(CAR(CAR(d)), body)), NIL);
+			L params = append2(caps, car(CDR(CAR(d))));
+			L def;
+			if (labels) {
+				/* the siblings, through fresh variables bound to the captured parameters */
+				L igs = NIL, ibinds = NIL, q;
+				for (q = caps; CONSP(q); q = CDR(q)) {
+					L g = make_symbol(SYM_NAME(CAR(q)));
+					igs = cons(g, igs);
+					ibinds = cons(list2(g, CAR(q)), ibinds);
+				}
+				igs = nreverse(igs);
+				inner = list1(list3(intern("LET"), nreverse(ibinds),
+						    cons(intern("MACROLET"), cons(lift_macros(defs, lifted, igs), inner))));
+			}
+			def = cons(intern("%DEFUN"), cons(CAR(l), cons(params, append2(decls, inner))));
+			OBJ_FILE(def) = OBJ_FILE(form);
+			OBJ_LINE(def) = OBJ_LINE(form);
+			eval(def, NIL, c->fenv);
+		}
+	}
+	r = list3(intern("LET"), binds, cons(intern("MACROLET"), cons(lift_macros(defs, lifted, gs), forms)));
+	OBJ_FILE(r) = OBJ_FILE(form);
+	OBJ_LINE(r) = OBJ_LINE(form);
+	memo_put(form, 11, r);
+	return r;
+}
+
 static cv lw_prim(fctx *c, L form, int want, int *handled)
 {
 	L op = CAR(form), a = CDR(form);
@@ -4864,6 +4985,8 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			memo_put(form, 2, f2);
 			return lw(c, f2, want);
 		}
+		if (!strcmp(n, "FLET") || !strcmp(n, "LABELS"))
+			return lw(c, flet_lift(c, form, n[0] == 'L'), want);
 		ctil_error(form, "%s is not supported at run time", n);
 	}
 	if (SYM_FLAGS(op) & SF_MACRO) {

@@ -68,6 +68,9 @@ char *lt_str(const lt *t);           /* for messages */
  * entries instead (*CTIL-ENGINES*), with its table for the evaluator (engine.h) */
 void lower_program(FILE *out, const char *resolutes, const char *engine);
 
+/* eval.c: the symbols a lambda may reference (an over-approximation) */
+L lambda_refs(L params, L body, L fenv);
+
 /* eval.c: a function environment with macrolet's local macros added */
 L fenv_add_macrolet(L defs, L fenv);
 

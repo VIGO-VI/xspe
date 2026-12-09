@@ -537,6 +537,16 @@ static L fv_set(L key, L params, L body, L fenv, L shadows)
 	return v;
 }
 
+/* the symbols a lambda (PARAMS, BODY) may reference under the local macros of FENV, a list in no order
+ * (an over-approximation: bound ones too); the lowering lifts FLET and LABELS functions with it */
+L lambda_refs(L params, L body, L fenv);
+L lambda_refs(L params, L body, L fenv)
+{
+	L acc = NIL;
+	fv_lambda(params, body, fenv, &acc);
+	return acc;
+}
+
 static int fv_has(L set, L x)
 {
 	size_t lo = 0, hi = VEC_N(set);

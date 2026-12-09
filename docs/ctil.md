@@ -371,8 +371,16 @@ package `CORE` (or `CL-USER`).
   (`tests/lower/keyword.lisp`, `tests/reject/kwnil.lisp`).
 * `&optional`/`&key` are resolved at the call site. A function whose value
   is always `nil` becomes `void`.
-* Not yet: multiple values, closures as values, `flet`/`labels`, special
-  bindings, `catch`/`throw`/`unwind-protect`.
+* `flet` and `labels` lift each local function to a function of its own:
+  its first parameters are the variables of the function around it that
+  its body may read, then its own; the forms call it through a local macro
+  with those values, bound where the `flet` starts. A `labels` function
+  calls its siblings the same way. Refused: a captured variable assigned in
+  a local function or in the forms (the lifted function has a copy), and
+  `#'f` of a local function (`tests/lower/flet.lisp`,
+  `tests/reject/flet*.lisp`).
+* Not yet: multiple values, closures as values, special bindings,
+  `catch`/`throw`/`unwind-protect`.
 
 ### Weak sections
 

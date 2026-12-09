@@ -208,3 +208,110 @@
           (:sub h264-scaling-list (if (< i 6) 16 64)))))
     (second-chroma-qp-index-offset (se) :min -12 :max 12))
   (:sub h264-rbsp-trailing-bits))
+
+;; The slice header (7.3.3) and what it holds: what a decoder needs before the slice data, and what a video
+;; engine's slice state is made of (docs/media.md, "Raw video engines": MFX_AVC_SLICE_STATE, MFD_AVC_BSD_OBJECT's
+;; first macroblock bit). The SPS's and PPS's fields it reads are its parameters. Slice groups whose map changes
+;; (types 3 to 5: slice_group_change_cycle) and MVC's list modification (NAL types 20, 21) are refused.
+(defmediasyntax h264-ref-pic-list-modification (:spec "[H264] 7.3.3.1" :params (slice-type))
+  (:repeat (l (if (= (mod slice-type 5) 1) 2 (if (or (= (mod slice-type 5) 2) (= (mod slice-type 5) 4)) 0 1)) :max 2)
+    (ref-pic-list-modification-flag (u 1) :local t)
+    (:let idc (if ref-pic-list-modification-flag 0 3))
+    (:while (/= idc 3)
+      (modification-of-pic-nums-idc (ue) :max 5 :local t)
+      (:set idc modification-of-pic-nums-idc)
+      (:when (or (= idc 0) (= idc 1)) (abs-diff-pic-num-minus1 (ue) :local t))
+      (:when (= idc 2) (long-term-pic-num (ue) :local t)))))
+
+(defmediasyntax h264-pred-weight-table (:spec "[H264] 7.3.3.2" :params (slice-type chroma-array-type l0 l1))
+  (luma-log2-weight-denom (ue) :max 7)
+  (:when (/= chroma-array-type 0) (chroma-log2-weight-denom (ue) :max 7))
+  (:repeat (l (if (= (mod slice-type 5) 1) 2 1) :max 2)
+    (:repeat (i (+ (if (= l 0) l0 l1) 1) :max 32)
+      (luma-weight-flag (u 1) :local t)
+      (:when luma-weight-flag
+        (luma-weight (se) :local t)
+        (luma-offset (se) :local t))
+      (:when (/= chroma-array-type 0)
+        (chroma-weight-flag (u 1) :local t)
+        (:when chroma-weight-flag
+          (:repeat (j 2 :max 2)
+            (chroma-weight (se) :local t)
+            (chroma-offset (se) :local t)))))))
+
+(defmediasyntax h264-dec-ref-pic-marking (:spec "[H264] 7.3.3.3" :params (idr))
+  (:when idr
+    (no-output-of-prior-pics-flag (u 1) :local t)
+    (long-term-reference-flag (u 1) :local t))
+  (:when (not idr)
+    (adaptive-ref-pic-marking-mode-flag (u 1) :local t)
+    (:let op (if adaptive-ref-pic-marking-mode-flag 1 0))
+    (:while (/= op 0)
+      (memory-management-control-operation (ue) :max 6 :local t)
+      (:set op memory-management-control-operation)
+      (:when (or (= op 1) (= op 3)) (difference-of-pic-nums-minus1 (ue) :local t))
+      (:when (= op 2) (long-term-pic-num (ue) :local t))
+      (:when (or (= op 3) (= op 6)) (long-term-frame-idx (ue) :local t))
+      (:when (= op 4) (max-long-term-frame-idx-plus1 (ue) :local t)))))
+
+(defmediasyntax h264-slice-header
+    (:spec "[H264] 7.3.3, 7.4.3" :root t :layer :rbsp
+     :params (nal-unit-type nal-ref-idc chroma-format-idc separate-colour-plane-flag log2-max-frame-num-minus4
+              frame-mbs-only-flag pic-order-cnt-type log2-max-pic-order-cnt-lsb-minus4
+              delta-pic-order-always-zero-flag bottom-field-pic-order-in-frame-present-flag
+              redundant-pic-cnt-present-flag weighted-pred-flag weighted-bipred-idc entropy-coding-mode-flag
+              deblocking-filter-control-present-flag num-ref-idx-l0-default-active-minus1
+              num-ref-idx-l1-default-active-minus1 num-slice-groups-minus1 slice-group-map-type))
+  (:check (not (member nal-unit-type 20 21)) "MVC's ref_pic_list_mvc_modification (H.7.3.3.1.1)")
+  (:check (not (and (> num-slice-groups-minus1 0) (>= slice-group-map-type 3) (<= slice-group-map-type 5)))
+          "slice_group_change_cycle (slice group map types 3 to 5)")
+  (first-mb-in-slice (ue))
+  (slice-type (ue) :max 9 :doc "% 5: 0 P, 1 B, 2 I, 3 SP, 4 SI")
+  (pic-parameter-set-id (ue) :max 255)
+  (:when separate-colour-plane-flag (colour-plane-id (u 2)))
+  (frame-num (u (+ log2-max-frame-num-minus4 4)))
+  (:when (not frame-mbs-only-flag)
+    (field-pic-flag (u 1) :default 0)
+    (:when field-pic-flag (bottom-field-flag (u 1) :default 0)))
+  (:let idr (= nal-unit-type 5) :keep t)
+  (:when idr (idr-pic-id (ue) :max 65535))
+  (:when (= pic-order-cnt-type 0)
+    (pic-order-cnt-lsb (u (+ log2-max-pic-order-cnt-lsb-minus4 4)))
+    (:when (and bottom-field-pic-order-in-frame-present-flag (not field-pic-flag))
+      (delta-pic-order-cnt-bottom (se))))
+  (:when (and (= pic-order-cnt-type 1) (not delta-pic-order-always-zero-flag))
+    (delta-pic-order-cnt-0 (se))
+    (:when (and bottom-field-pic-order-in-frame-present-flag (not field-pic-flag))
+      (delta-pic-order-cnt-1 (se))))
+  (:when redundant-pic-cnt-present-flag (redundant-pic-cnt (ue) :max 127))
+  (:let kind (mod slice-type 5) :keep t)
+  (:when (= kind 1) (direct-spatial-mv-pred-flag (u 1)))
+  (:let l0 num-ref-idx-l0-default-active-minus1 :keep t)
+  (:let l1 num-ref-idx-l1-default-active-minus1 :keep t)
+  (:when (or (= kind 0) (= kind 1) (= kind 3))
+    (num-ref-idx-active-override-flag (u 1))
+    (:when num-ref-idx-active-override-flag
+      (num-ref-idx-l0-active-minus1 (ue) :max 31)
+      (:set l0 num-ref-idx-l0-active-minus1)
+      (:when (= kind 1)
+        (num-ref-idx-l1-active-minus1 (ue) :max 31)
+        (:set l1 num-ref-idx-l1-active-minus1))))
+  (:sub h264-ref-pic-list-modification slice-type)
+  (:when (or (and weighted-pred-flag (or (= kind 0) (= kind 3))) (and (= weighted-bipred-idc 1) (= kind 1)))
+    (:sub h264-pred-weight-table slice-type (if separate-colour-plane-flag 0 chroma-format-idc) l0 l1))
+  (:when (/= nal-ref-idc 0) (:sub h264-dec-ref-pic-marking idr))
+  (:when (and entropy-coding-mode-flag (/= kind 2) (/= kind 4)) (cabac-init-idc (ue) :max 2))
+  (slice-qp-delta (se))
+  (:when (or (= kind 3) (= kind 4))
+    (:when (= kind 3) (sp-for-switch-flag (u 1)))
+    (slice-qs-delta (se)))
+  (:when deblocking-filter-control-present-flag
+    (disable-deblocking-filter-idc (ue) :max 2)
+    (:when (/= disable-deblocking-filter-idc 1)
+      (slice-alpha-c0-offset-div2 (se))
+      (slice-beta-offset-div2 (se))))
+  ;; where slice_data() starts (7.3.4): CABAC's data from the next byte, its cabac_alignment_one_bits first
+  (:let header-bits (:bit-pos) :keep t)
+  (:when entropy-coding-mode-flag
+    (:while (/= (mod (:bit-pos) 8) 0)
+      (cabac-alignment-one-bit (u 1) :equal 1 :local t))))

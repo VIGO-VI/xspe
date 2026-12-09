@@ -357,11 +357,117 @@ static void atrac(void)
 	       "WAVE extradata\n", ok);
 }
 
+/* H.264's slice headers (7.3.3), derived, on every slice of FILE: each read to its slice data (CABAC's alignment
+ * bits all ones), SLICES a picture covering it from macroblock 0 up; each picture's slice type, IDR and POC held to
+ * libavcodec's decode of the same access units (its frames' picture type and key flag, their output order) */
+static void slice_headers(const char *dir, const char *file, int slices)
+{
+	struct medtest_file f = medtest_read(dir, file);
+	struct mfmt_h264_sps sps;
+	struct mfmt_h264_pps pps;
+	static struct medtest_pkt au[64];
+	int kind[64], idr[64], poc[64], n, i, have = 0, total = 0, out = 0, last_poc = -1, ok = 1;
+	uint8_t rbsp[256];
+	AVCodecContext *ctx;
+	AVPacket *pkt = av_packet_alloc();
+	AVFrame *fr = av_frame_alloc();
+	if (!f.p) {
+		printf("FAIL: no %s\n", file);
+		bad++;
+		return;
+	}
+	n = medtest_h264_units(&f, au, 64);
+	for (i = 0; i < n && ok; i++) {
+		uint32_t at = au[i].at, unit, len, end = au[i].at + au[i].n;
+		int count = 0, next_mb = 0;
+		while (ok && at < end && mfmt_h264_annexb_next(f.p, end, &at, &unit, &len)) {
+			struct mfmt_h264_nal_unit nal;
+			struct mfmt_bits b = {f.p + unit, 8, 0, 0, 0, NULL};
+			struct mfmt_bits r = {rbsp, 0, 0, 0, 0, NULL};
+			struct mfmt_h264_slice_header sh;
+			if (mfmt_h264_nal_unit(&b, &nal) < 0)
+				continue;
+			r.bits = mfmt_h264_nal_unit_unescape(f.p + unit + 1, len - 1 < sizeof rbsp ? len - 1 : sizeof rbsp, rbsp) * 8u;
+			if (nal.nal_unit_type == 7)
+				have |= mfmt_h264_sps(&r, &sps) == 0;
+			else if (nal.nal_unit_type == 8 && (have & 1))
+				have |= (mfmt_h264_pps(&r, (int64_t)sps.chroma_format_idc, &pps) == 0) << 1;
+			if ((nal.nal_unit_type != 1 && nal.nal_unit_type != 5) || have != 3)
+				continue;
+			if (mfmt_h264_slice_header(&r, nal.nal_unit_type, nal.nal_ref_idc, sps.chroma_format_idc,
+						   sps.separate_colour_plane_flag, sps.log2_max_frame_num_minus4,
+						   sps.frame_mbs_only_flag, sps.pic_order_cnt_type,
+						   sps.log2_max_pic_order_cnt_lsb_minus4, sps.delta_pic_order_always_zero_flag,
+						   pps.bottom_field_pic_order_in_frame_present_flag,
+						   pps.redundant_pic_cnt_present_flag, pps.weighted_pred_flag, pps.weighted_bipred_idc,
+						   pps.entropy_coding_mode_flag, pps.deblocking_filter_control_present_flag,
+						   pps.num_ref_idx_l0_default_active_minus1, pps.num_ref_idx_l1_default_active_minus1,
+						   pps.num_slice_groups_minus1, pps.slice_group_map_type, &sh) < 0 ||
+			    (count && (int)sh.first_mb_in_slice <= next_mb) || (!count && sh.first_mb_in_slice) ||
+			    (sh.idr && sh.frame_num)) {
+				printf("FAIL %s access unit %d slice %d: %s (first macroblock %u)\n", file, i, count,
+				       r.why ? r.why : "out of order", sh.first_mb_in_slice);
+				ok = 0;
+				break;
+			}
+			next_mb = (int)sh.first_mb_in_slice;
+			if (!count) {
+				kind[i] = (int)sh.kind;
+				idr[i] = (int)sh.idr;
+				poc[i] = (int)sh.pic_order_cnt_lsb;
+			}
+			count++;
+			total++;
+		}
+		if (ok && count != slices) {
+			printf("FAIL %s access unit %d: %d slices, want %d\n", file, i, count, slices);
+			ok = 0;
+		}
+	}
+	/* libavcodec's frames, in output order, each with the access unit it came from (its packet's pts) */
+	ctx = medtest_open("h264", NULL, 0, 0);
+	for (i = 0; ok && ctx && i <= n; i++) {
+		int got;
+		if (i < n)
+			pkt->pts = i;
+		got = medtest_decode(ctx, pkt, fr, NULL, i < n ? f.p + au[i].at : NULL, i < n ? au[i].n : 0);
+		while (got == 1) {
+			int a = (int)fr->pts, want = kind[a] == 2 ? AV_PICTURE_TYPE_I : kind[a] == 1 ? AV_PICTURE_TYPE_B
+						       : AV_PICTURE_TYPE_P;
+			if (a < 0 || a >= n || fr->pict_type != want || !!(fr->flags & AV_FRAME_FLAG_KEY) != idr[a] ||
+			    poc[a] <= last_poc) {
+				printf("FAIL %s output %d (access unit %d): type %d key %d, derived slice type %d IDR %d POC %d "
+				       "after %d\n", file, out, a, fr->pict_type, !!(fr->flags & AV_FRAME_FLAG_KEY), kind[a], idr[a],
+				       poc[a], last_poc);
+				ok = 0;
+				break;
+			}
+			last_poc = poc[a];
+			out++;
+			got = i < n ? 0 : medtest_decode(ctx, pkt, fr, NULL, NULL, 0);
+		}
+	}
+	if (ok && out != n) {
+		printf("FAIL %s: %d outputs of %d access units\n", file, out, n);
+		ok = 0;
+	}
+	if (!ok)
+		bad++;
+	else
+		printf("ok %s: %d slice headers read to their slice data, %d a picture from macroblock 0; each picture's "
+		       "type, IDR and POC order as libavcodec's %d frames\n", file, total, slices, out);
+	avcodec_free_context(&ctx);
+	av_frame_free(&fr);
+	av_packet_free(&pkt);
+}
+
 int main(int argc, char **argv)
 {
 	const char *dir = argc > 1 ? argv[1] : ".";
 	av_log_set_level(AV_LOG_FATAL);
 	h264(dir);
+	slice_headers(dir, "qcif.h264", 1);
+	slice_headers(dir, "slices.h264", 4);
 	jpeg(dir);
 	mp3(dir);
 	aac(dir);

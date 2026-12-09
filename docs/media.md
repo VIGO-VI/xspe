@@ -204,13 +204,13 @@ stream is cut: start codes, sync words with the length their header gives, JPEG'
 
 | File | Describes | From |
 |---|---|---|
-| h264.lisp | Annex B start codes; the NAL unit and its emulation prevention (00 00 03); the SPS with scaling lists, VUI and HRD; the PPS; the RBSP trailing bits; the cropped size derived | [H264] B.1.1, 7.3.1, 7.3.2.1.1, 7.3.2.1.1.1, 7.3.2.2, 7.3.2.11, E.1.1, E.1.2, 7.4.2.1.1, Table 6-1 |
+| h264.lisp | Annex B start codes; the NAL unit and its emulation prevention (00 00 03); the SPS with scaling lists, VUI and HRD; the PPS; the RBSP trailing bits; the cropped size derived; the slice header with its reference list modification, weight table and reference marking, to where the slice data starts | [H264] B.1.1, 7.3.1, 7.3.2.1.1, 7.3.2.1.1.1, 7.3.2.2, 7.3.2.11, 7.3.3, 7.3.3.1-7.3.3.3, E.1.1, E.1.2, 7.4.2.1.1, Table 6-1 |
 | jpeg.lisp | the markers (which stand alone, which begin a segment), SOFn, SOS, DQT, DHT, DRI, JFIF's APP0 | [T81] B.1.1.3-B.1.1.5, B.2.2-B.2.4, Table B.1; [JFIF] |
 | mpa.lisp | MPEG audio's frame header, its bitrate and rate tables, the frame's length and samples, layer III's side information (MPEG-1, MPEG-2 LSF, MPEG 2.5) | [MPA1] 2.4.1.3, 2.4.1.7, 2.4.2.3, 2.4.3.1; [MPA2] |
 | aac.lisp | the ADTS fixed and variable headers, the sampling frequency table, AudioSpecificConfig with GASpecificConfig | [AAC2] 6.2; [AAC4] 1.6.2.1, 1.6.3.4, 1.A.2.2, 4.4.1 |
 | atrac.lisp | ATRAC9's configuration word and its tables; ATRAC3's WAVE extradata and sound unit start; ATRAC3plus's channel units; OpenMG's EA3 header (.oma, .aa3: codec, rate, channels, frame size) | [FFMPEG] (no public specification) |
 
-What is left for the derived decoders: H.264's slice header and macroblock layer (CAVLC, CABAC), JPEG's entropy
+What is left for the derived decoders: H.264's macroblock layer (CAVLC, CABAC), JPEG's entropy
 coded segments, MP3's main data, AAC's raw data block, ATRAC's spectral units.
 
 **The proof of use.** tools/mediagen/c.lisp derives a C parser for each root syntax, a framing function for each
@@ -221,7 +221,10 @@ libavcodec reports to what the derived parser read: H.264's SPS (176x144 after c
 8x8 transforms), 30 access units cut by the derived Annex B framing; the JPEG frame header (size, components,
 sampling as the pixel format FFmpeg chose); every MP3 and ADTS frame found back to back to the file's end, each
 one's rate, channels, samples and bitrate as the decoder's; an AudioSpecificConfig derived from the ADTS fields,
-whose decoder decodes the raw frames to the same samples as the ADTS ones; 96 ATRAC9 configuration words (6 block
+whose decoder decodes the raw frames to the same samples as the ADTS ones; every slice header of qcif.h264 (one
+slice a picture) and slices.h264 (four), read to its slice data with CABAC's alignment bits all ones, the slices
+covering each picture from macroblock 0, each picture's slice type, IDR and POC order equal to libavcodec's
+frames' type, key flag and output order (P slices there carry a weight table); 96 ATRAC9 configuration words (6 block
 configurations by 16 rates) read as libavcodec reads them.
 
 ## The benchmark
@@ -304,8 +307,8 @@ VDBOX") give their semantics. An H.264 picture is, on the video ring (VCS, `I915
    header), `MFD_AVC_BSD_OBJECT` (the slice's data and where its first macroblock's bits start);
 5. `MI_FLUSH_DW` with a post-sync write: the completion, a fence the solver waits on (execbuffer2's sync file).
 
-Every value in steps 3 and 4 is a field of the descriptions (the SPS and PPS are here; the slice header is to be
-described), so the command stream is derived from them as the parsers are: the description says what the bits
+Every value in steps 3 and 4 is a field of the descriptions (the SPS, the PPS and the slice header, whose
+`header-bits` is MFD_AVC_BSD_OBJECT's first macroblock bit), so the command stream is derived from them as the parsers are: the description says what the bits
 mean, the engine's command tables what it wants, and the mapping between the two is the back end. JPEG is the
 same with `MFX_JPEG_PIC_STATE`, a `MFX_QM_STATE` per table (DQT), `MFX_JPEG_HUFF_TABLE_STATE` (DHT's counts and
 values: the description then keeps them) and a `MFD_JPEG_BSD_OBJECT` a scan. The output is an NV12 surface the
@@ -397,21 +400,24 @@ content): H.264 High 176x144 (x264), AAC LC in ADTS, MP3 (LAME), a baseline JPEG
 
 ## Decisions
 
-Open questions for the maintainer, each with a recommendation:
+The maintainer's answers (2026-12-09), and what was done:
 
-1. **Conversion on the CPU.** libswscale's accurate path costs 6.2 ns a pixel, more than H.264's decode at
-   QCIF. Recommended: hand Y'CbCr planes to the presenter (Vulkan's sampler YCbCr conversion) where an HLE shows
-   video, and keep libswscale for the images the guest reads back (cellJpgDec), with the fast flags measured
-   against the JPEG test's tolerance.
-2. **Decoding into guest memory** for intra codecs when the guest asks the decoder's own layout. Recommended:
-   build it when an HLE asks planar Y'CbCr (cellJpgDec's YCbCr output, the Vita's sceJpeg), not before.
-3. **Frame threads.** Recommended: never for the guest's decode (a frame of delay a thread); slice threads only for
-   streams with several slices; a decode off the guest's thread is the solver's choice, priced by the table.
-4. **ATRAC streams for the benchmark.** None in the repository and no open encoder. Recommended: fetch FFmpeg's
-   FATE samples (atrac3, atrac3p, atrac9) at configure time for the bench only, as the Opus vectors are
-   (`-DXSPE_OPUS_VECTORS`), never committed.
-5. **A Lisp switch for none.** The build model has no media-ffmpeg / media-none feature, so the Lisp cannot fold
-   `host-media-open` to HOST-MEDIA-UNBUILT at transpile time; it costs one call at a decoder's creation.
-   Recommended: add the switches when a machine wants its codec HLE left out of a none build.
-6. **The first raw engine.** Recommended: i915 MFX H.264 and JPEG on the UHD 630, after the slice header is
-   described (the MFX slice state needs it), behind a gate that never shares the XFCE session's iGPU context.
+1. **Video to the presenter, libswscale for read-back.** Done: `ctil_media_vk_ycbcr` gives the presenter's
+   sampler Y'CbCr conversion ([Presenting video](#presenting-video)); the presenter's side comes with the first
+   HLE that shows video. libswscale takes its SIMD path, measured against the tests' tolerances.
+2. **Decoding into guest memory.** Done, with `XSPE_MEDIA_UNSAFE_DECODE` (ON for hle, OFF for mle and lle) for
+   every codec; OFF keeps intra codecs ([Decoding into guest memory](#decoding-into-guest-memory), the risk).
+3. **No frame threads; slice threads for multi-slice streams.** Done ([Which calls block](#which-calls-block)).
+4. **ATRAC samples.** Done: FATE's ATRAC3 and ATRAC3plus samples at configure time (`-DXSPE_MEDIA_SAMPLES=ON`),
+   media_atrac. FATE has no ATRAC9 sample.
+5. **A Lisp switch for none.** Not added: the build model has no media-ffmpeg / media-none feature, so the Lisp
+   cannot fold `host-media-open` to HOST-MEDIA-UNBUILT at transpile time, which costs one call when a decoder is
+   created. The switches are added when a machine wants its codec HLE left out of a none build.
+6. **The first raw engine.** i915 MFX H.264 and JPEG on the UHD 630: the slice header is now described (its
+   fields are MFX_AVC_SLICE_STATE's); the engine's back end is next, under the GPU rules (the render node only,
+   never the XFCE session's display, a timeout on every device run, dmesg read after each, stop at any hang).
+7. **Benchmark re-run.** Skipped: FFmpeg is still the decoder, the baseline stays as measured.
+
+Open: ATRAC3 and ATRAC3plus open through the media state needs the stream's channel count and rate, which
+`host-media-open-config` does not carry (libavcodec refuses them without); it is added with their first HLE user
+(the PS3's cellAdec).

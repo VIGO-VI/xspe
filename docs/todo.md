@@ -300,6 +300,25 @@ Decisions for the user: (a) the A32/Thumb choice per block by price (the solver'
    FCVT-TO-INT. Proposal: add FCVT-TO-INT to the bit-blaster, so SAT proves it.
 6. **A dynamic CPU build uses the v1 class** (4 lanes) with no run-time dispatch. Proposal: keep it until a
    measurement shows a gain.
+7. **VP loops through grvx64 (θ).** Branch grvx64, test `tests/isel/rsxgrvx64.lisp` (`isel_rsxgrv_vp`, off
+   unless `-DXSPE_TEST_RSXGRV_VP=ON`). The VP graphs are right on grvrun (`isel_rsxgrv`: 0 differences, loops
+   included), but compiled by grvx64 a loop gives wrong outputs: test programs 63-65 (the counting loop with
+   BRB) leave o[0] at its reset value (0 0 0 1) in some lanes, and program 70 (entry inside a loop) never ends.
+   The fault is in `gx-theta` (`src/isel/grvx64.lisp`) or in how the VP graph's θ carries on/pend/steps (bools
+   and u32s). Until it is fixed the test skips graphs with a θ, and the presenter (`psv-theta-p`,
+   `src/sys/ps3/presentswgrv.lisp`) runs such programs on VP-RUN. Next: a small θ graph in grvx64.lisp's own
+   test (a bool and a counter carried, lanes leaving at different trips) against grvrun.
+8. **Random flow program 72 traps in RSXGRV-VP-GRAPH** (index out of bounds, reported at ctil
+   prelude.lisp:182, a SETF expansion) with `rsxgrvx64.lisp`'s generator; `isel_rsxgrv`'s generator never hit it.
+   This could crash the presenter. Reproduce: `cmake -DXSPE_TEST_RSXGRV_VP=ON build-sw`,
+   `~/.cache/xspe-kitgate.sh ctest -R '^isel_rsxgrv_vp$'` in build-sw, then run
+   `build-sw/tests/lower/isel_rsxgrv_vp` under lldb (`lldb --batch -o run -o bt`) for the C function; that run
+   was stopped before it finished. Likely an `*RV-...*` table indexed by a target past slot 543 or a level at
+   the limit (`rv-loop`, `rv-range`, `rv-mark-range`).
+9. **Then** finish `isel_rsxgrv_vp`: an empty golden `tests/golden/isel_rsxgrv_vp.out` written from the run
+   (operations and random programs already match VP-RUN at native after the cbank fix), and run it with
+   `present_swgpu_grv` and `isel_grvx64` in build-v1 and build-v3 (`~/.cache/xspe-kitgate.sh ninja -C <dir>`
+   first). Not yet done at v1 or v3 for any of the VP work.
 
 ## Dynamic builds
 

@@ -13,8 +13,9 @@
  * program's system calls are files (open, read, write, lseek, close) and its console, not
  * O64's message stream; a mapped file is any open file (X_MAPFILE), its clean pages evicted
  * when frames run out (a written page stays); the console goes to the text screen, to
- * LOG.TXT and, with XSPECON=1 in the environment, to port 0xE9. Left out: O64's ROM and
- * controller messages, the keyboard, VBE, DUMP.BIN.
+ * LOG.TXT and, with XSPECON=1 in the environment, to port 0xE9. VBE (X_VBE) is O64's vbe_set,
+ * changed: a linear framebuffer only, the smallest mode that holds the size, 32 bpp before 16 and
+ * 15. Left out: O64's ROM and controller messages, the keyboard, VBE's banked window, DUMP.BIN.
  *
  * The program is an i386 ELF (ELF32, EM_386) whose PT_LOAD segments start on page
  * boundaries in the program's area, 0x80400000 to 0x8FFFFFFF. It runs flat in ring 3 with
@@ -76,6 +77,11 @@
  *     copied to buf, oldest first, at most max: their number. The 8042 is emptied into the ring first, so
  *     it works with IRQ 1 closed too (polled), and takes the bytes that came while a real-mode call
  *     (X_DOS) kept IRQ 1 masked
+ *   X_VBE(w | h << 16, set, out) -> 0: the smallest VESA VBE 2.0+ mode [VBE3] of w x h or more with
+ *     a linear framebuffer, direct colour, 32 bpp (else 16, else 15), its six words to out: the
+ *     framebuffer's physical address (for X_MAPPHYS), bytes a row, width, height, bits a pixel,
+ *     the mode's number; with set 1 the mode set too (int 10h 4F02h, the linear framebuffer's
+ *     bit), text mode (03h) set again when the run ends. -1: no such mode (no VBE 2.0)
  *   X_DOS(ax | cx << 16, bx, buf, len) -> int 21h with those registers, DS:DX and DS:SI the
  *     first 128 bytes of buf, ES:DI the next 128, the DTA the bytes from 256 (len at most 512 bytes, copied
  *     in before and out after): ax (zero-extended), or -ax (the DOS error) when carry is set
@@ -137,6 +143,7 @@
 	.set X_KBREAD, 0x6F36001B
 	.set KB_RING, 256		/* X_KBREAD's ring: a power of 2 */
 	.set X_DOS, 0x6F360017
+	.set X_VBE, 0x6F360020		/* O64's video services' number (O64_VBESET) */
 
 	/* PTE bits the CPU leaves to software (AVL, bits 9 to 11) */
 	.set PTE_ALIAS, 0x200		/* the frame is another page's (X_ALIAS): never freed here */
@@ -1671,6 +1678,116 @@ rm_dos:
 4:	movl %eax, rmc_ret
 	ret
 
+/* rm_vbe: [VBE3] 4F00h (the controller's information, its mode list), 4F01h each mode (its
+ * information block at iobuf + 512: attributes +0, BytesPerScanLine +16, X and YResolution
+ * +18 and +20, BitsPerPixel +25, MemoryModel +27 (6: direct colour), PhysBasePtr +40,
+ * LinBytesPerScanLine +50 (VBE 3.0)); the smallest mode of rmc_off's width and height or more
+ * with a linear framebuffer (attribute bits 0, 4, 7) and 32, 16 or 15 bits a pixel, the most
+ * bits on a tie; vbe_out filled; with rmc_mode bit 0 the mode set (4F02h, bit 14: the linear
+ * framebuffer). rmc_ret 0, or -1 */
+rm_vbe:
+	movl $-1, rmc_ret
+	movw $0xFFFF, vbe_best
+	movl $0xFFFFFFFF, vbe_barea
+	movb $0, vbe_brank
+	movl $0x32454256, iobuf		/* "VBE2": the 2.0 fields wanted */
+	movw $iobuf, %di
+	movw $0x4F00, %ax
+	int $0x10
+	cmpw $0x004F, %ax
+	jne 9f
+	movw iobuf + 4, %ax
+	movw %ax, vbe_ver
+	cmpw $0x0200, %ax		/* a linear framebuffer: VBE 2.0 */
+	jb 9f
+	movw iobuf + 14, %si		/* the mode list (a far pointer) */
+	movw iobuf + 16, %ax
+	movw %ax, vbe_lseg
+1:	pushw %es
+	movw vbe_lseg, %es
+	movw %es:(%si), %cx
+	popw %es
+	cmpw $0xFFFF, %cx
+	je 5f
+	addw $2, %si
+	pushw %si
+	pushw %cx
+	movw $0x4F01, %ax
+	movw $iobuf + 512, %di
+	int $0x10
+	popw %cx
+	popw %si
+	cmpw $0x004F, %ax
+	jne 1b
+	movw iobuf + 512, %ax		/* supported, graphics, a linear framebuffer */
+	andw $0x0091, %ax
+	cmpw $0x0091, %ax
+	jne 1b
+	cmpb $6, iobuf + 512 + 27	/* direct colour */
+	jne 1b
+	cmpl $0, iobuf + 512 + 40
+	je 1b
+	movw iobuf + 512 + 18, %ax
+	cmpw rmc_off, %ax
+	jb 1b
+	movw iobuf + 512 + 20, %ax
+	cmpw rmc_off + 2, %ax
+	jb 1b
+	movb iobuf + 512 + 25, %al	/* 32 bpp rank 3, 16 rank 2, 15 rank 1 */
+	movb $3, %dl
+	cmpb $32, %al
+	je 2f
+	movb $2, %dl
+	cmpb $16, %al
+	je 2f
+	movb $1, %dl
+	cmpb $15, %al
+	jne 1b
+2:	movzwl iobuf + 512 + 18, %eax
+	movzwl iobuf + 512 + 20, %ebx
+	imull %ebx, %eax
+	cmpl vbe_barea, %eax
+	ja 1b
+	jb 3f
+	cmpb vbe_brank, %dl
+	jbe 1b
+3:	movl %eax, vbe_barea
+	movb %dl, vbe_brank
+	movw %cx, vbe_best
+	jmp 1b
+5:	movw vbe_best, %cx
+	cmpw $0xFFFF, %cx
+	je 9f
+	movw $0x4F01, %ax		/* its information again */
+	movw $iobuf + 512, %di
+	int $0x10
+	movl iobuf + 512 + 40, %eax
+	movl %eax, vbe_out
+	movzwl iobuf + 512 + 16, %eax
+	cmpw $0x0300, vbe_ver
+	jb 6f
+	movzwl iobuf + 512 + 50, %eax	/* VBE 3.0: the linear framebuffer's own */
+6:	movl %eax, vbe_out + 4
+	movzwl iobuf + 512 + 18, %eax
+	movl %eax, vbe_out + 8
+	movzwl iobuf + 512 + 20, %eax
+	movl %eax, vbe_out + 12
+	movzbl iobuf + 512 + 25, %eax
+	movl %eax, vbe_out + 16
+	movzwl vbe_best, %eax
+	movl %eax, vbe_out + 20
+	testb $1, rmc_mode
+	jz 8f
+	movw vbe_best, %bx
+	orw $0x4000, %bx
+	movw $0x4F02, %ax
+	int $0x10
+	cmpw $0x004F, %ax
+	jne 9f
+	movb $1, vbe_on
+8:	movl $0, rmc_ret
+9:	ret
+
 /* rm_dup: rmc_fh duplicated */
 rm_dup:
 	movw rmc_fh, %bx
@@ -1758,6 +1875,8 @@ sys80:
 	je sys_kbread
 	cmpl $X_DOS, %eax
 	je sys_dos
+	cmpl $X_VBE, %eax
+	je sys_vbe
 	movl %eax, r_sys
 	movl $R_SYS, r_reason
 	jmp finish
@@ -2233,6 +2352,24 @@ sys_dos:
 	movl rmc_ret, %eax
 	jmp sys_ret
 
+/* sys_vbe(w | h << 16, set, out): rm_vbe, its six words to out */
+sys_vbe:
+	movl sc_a0, %eax
+	movl %eax, rmc_off
+	movl sc_a1, %eax
+	movl %eax, rmc_mode
+	movl $rm_vbe, %eax
+	call rm_call
+	movl rmc_ret, %eax
+	testl %eax, %eax
+	jnz sys_ret
+	movl sc_a2, %edi
+	movl $vbe_out, %esi
+	movl $24, %ecx
+	rep movsb			/* (may page the program's buffer in) */
+	xorl %eax, %eax
+	jmp sys_ret
+
 /* sys_mkdir(path) */
 sys_mkdir:
 	call path_in
@@ -2522,7 +2659,11 @@ rm_back:
 	outb %al, $0x40
 	outb %al, $0x40
 1:	sti
-	movb $2, %ah			/* the BIOS cursor where the console left it */
+	cmpb $0, vbe_on			/* X_VBE set a mode: text mode again */
+	je 2f
+	movw $0x0003, %ax
+	int $0x10
+2:	movb $2, %ah			/* the BIOS cursor where the console left it */
 	xorb %bh, %bh
 	movb con_row, %dh
 	movb con_col, %dl
@@ -2968,6 +3109,13 @@ rmc_len:	.space 4
 rmc_mode:	.space 4
 rmc_ret:	.space 4
 rmc_t0:		.space 4
+vbe_out:	.space 24			/* X_VBE's six words */
+vbe_barea:	.space 4
+vbe_best:	.space 2
+vbe_lseg:	.space 2
+vbe_ver:	.space 2
+vbe_brank:	.space 1
+vbe_on:		.space 1
 pi_have:	.space 4
 pi_off:		.space 4
 pf_oom:		.space 4

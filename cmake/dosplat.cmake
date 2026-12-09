@@ -52,6 +52,12 @@ function(dos_kit_target kit_c)
     # CTIL_INPUT_NONE
     string(TOUPPER ${XSPE_INPUT_HOST_IS} xspe_ih_u)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_${xspe_ih_u})
+    # the CPU's pictures (XSPE_GPU=sw) straight into the VBE linear framebuffer (dosscr.c, docs/window.md "The direct
+    # display"), the machine's screens arranged in it (CTIL_SCREENS, CTIL_SCREEN_RECTS)
+    if(XSPE_GPU STREQUAL "sw")
+        xspe_screen_defs(xspe_dos_sdefs)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_DOS_VBE ${xspe_dos_sdefs})
+    endif()
     target_include_directories(${XSPE_PREFIX} PRIVATE ${rt}/dos ${rt}/unix ${rt}/common ${rt}/vulkan ${XSPE_GEN_DIR})
     target_link_options(${XSPE_PREFIX} PRIVATE -m32 -nostdlib -static -fuse-ld=lld --ld-path=${XSPE_LLD}
         -Wl,-e,_start -Wl,--image-base=0x80400000 -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,--no-dynamic-linker)

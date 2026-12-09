@@ -68,8 +68,14 @@ void CTIL_N(host_vd_write32)(uint32_t offset, uint32_t v);
 void CTIL_N(host_vd_write16)(uint32_t offset, uint32_t v);
 uint32_t CTIL_N(host_vd_read32)(uint32_t offset);
 
-/* the screen resolute's primitives (src/present/vdhosts.lisp; vdpci.c): on MS-DOS the card is the
- * display, so there is no picture of the reference to show; nothing kept, no shot */
+/* the screen resolute's primitives (src/present/vdhosts.lisp). A build whose GPU host has no card of its own
+ * (CTIL_DOS_VBE: XSPE_GPU=sw) shows its pictures in the VBE linear framebuffer, stored in place (dosscr.c; the screen
+ * resolute's header, its host-scr-put inline). Else (vdpci.c) the card is the display, so there is no picture of the
+ * reference to show; nothing kept, no shot */
+#if defined(CTIL_DOS_VBE)
+#include "../window/window.h"
+#include "../screen/screen.h"
+#else
 int32_t CTIL_N(host_scr_open)(uint32_t width, uint32_t height, uint32_t mode);
 void CTIL_N(host_scr_begin)(uint32_t width, uint32_t height);
 void CTIL_N(host_scr_put)(uint32_t i, uint32_t rgba);
@@ -78,6 +84,7 @@ int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height);
 int32_t CTIL_N(host_scr_poll)(void);
 int32_t CTIL_N(host_scr_dump)(const char *path);
 void CTIL_N(host_scr_close)(void);
+#endif
 
 /* where the loader's regions put what the resolute owns (dos.c) */
 #define DOS_MEM_BASE 0x40000000u  /* guest memory: CTIL_MEM_WINDOW bytes */

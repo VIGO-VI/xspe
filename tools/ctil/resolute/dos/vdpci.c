@@ -138,7 +138,8 @@ void CTIL_N(host_vd_write16)(uint32_t offset, uint32_t v)
 
 uint32_t CTIL_N(host_vd_read32)(uint32_t offset) { return window ? window[offset >> 2] : 0; }
 
-/* the screen resolute's primitives: the card drives the monitor (dos.h) */
+/* the screen resolute's primitives: the card drives the monitor (dos.h); with CTIL_DOS_VBE dosscr.c's */
+#if !defined(CTIL_DOS_VBE)
 int32_t
 CTIL_N(host_scr_open)(uint32_t width, uint32_t height, uint32_t mode)
 {
@@ -193,3 +194,4 @@ void
 CTIL_N(host_scr_close)(void)
 {
 }
+#endif

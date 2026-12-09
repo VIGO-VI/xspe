@@ -2139,3 +2139,8 @@ __asm__(".text\n"
 
 /* the abstract window state: its transitions and the none back end (the others in their own file) */
 #include "../window/window.c"
+
+#if defined(CTIL_DOS_VBE)
+/* the screen: the VBE linear framebuffer, the presenter's stores in place */
+#include "dosscr.c"
+#endif

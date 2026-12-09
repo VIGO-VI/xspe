@@ -4,7 +4,7 @@
 
   dos86.py --out DIR --loader XSPE.COM --prog PROG.ELF [--data FILE]... [--machine 486|p5|p2]
            [--mem KIB] [--voodoo] [--sound CARD] [--timeout S] [--env NAME=VALUE]... [--shots S] [--regs S]
-           [--keys-after TEXT --keys CODE,...] [-- ARGS...]
+           [--keys-after TEXT --keys CODE,...] [--gfx CARD] [--shot-after TEXT --shot PNG] [-- ARGS...]
 
 The disks, after [OPTN64] dos/mkdisks.sh and dos/run86.py (commit 75bdb30), made under
 $XSPE_DOS_CACHE (default ~/.cache/xspe-dos), never in the tree:
@@ -27,7 +27,10 @@ tests/lower/x87.lisp (a 64-bit FILD then a store to single) came out rounded twi
 --mem), p5 (Intel TC430HX, Pentium 200, the board's video; 64 MiB unless --mem), p2 (Intel SE440BX-2,
 i440BX, a Pentium II (Deschutes) 400: MMX, SYSENTER, FXSAVE, no SSE (86Box has no Pentium III), a
 Cirrus GD5446 PCI; 512 MiB unless --mem; the baseline of a PS3 build). --voodoo adds a
-3dfx Voodoo2 (86Box's voodoo_2) on PCI.
+3dfx Voodoo2 (86Box's voodoo_2) on PCI. --gfx puts another video card (86Box's internal name) in the machine's
+place: bochs_svga, the Bochs VBE (VGABIOS-lgpl's VBE 2.0, linear framebuffers, 32 bpp), for the VBE tests. With
+--shot-after, once DIR/con.txt has TEXT, 86Box writes its display as the PNG file --shot (its manager's
+"screenshot PATH"), once.
 """
 import argparse, hashlib, os, shutil, socket, subprocess, sys, tempfile, time
 
@@ -217,6 +220,9 @@ def main():
     ap.add_argument('--env', action='append', default=[])
     ap.add_argument('--keys-after', help='TEXT in the console after which --keys are typed')
     ap.add_argument('--keys', default='', help='86Box key codes, hex, apart by commas')
+    ap.add_argument('--gfx', help="86Box's video card in place of the machine's (its internal name: bochs_svga)")
+    ap.add_argument('--shot-after', help='TEXT in the console after which the display is written to --shot')
+    ap.add_argument('--shot', help='the PNG file --shot-after writes')
     ap.add_argument('--fs', help='a folder copied to C:\\RUN\\FS before the run, and back to OUT/fs after it '
                     '(a guest file system the program writes, such as the PS3\'s --fs-root FS); names that '
                     'are not upper-case 8.3 names go through aliases and XSPENAME.LST lists, both ways')
@@ -266,6 +272,8 @@ def main():
     else:
         sys.exit('dos86.py: --machine 486, p5 or p2')
     mem = a.mem or mem
+    if a.gfx:
+        gfx = a.gfx
     with open(os.path.join(vm, '86box.cfg'), 'w') as f:
         f.write('[General]\nconfirm_exit = 0\nconfirm_reset = 0\nconfirm_save = 0\nvid_renderer = qt_software\nsound_muted = 1\n\n'
                 '[Machine]\nmachine = %s\ncpu_family = %s\ncpu_speed = %d\ncpu_multi = %d\ncpu_use_dynarec = 1\n'
@@ -299,6 +307,7 @@ def main():
     keys = [t for t in range(4, 61, 4)]
     typed = [int(k, 16) for k in a.keys.split(',') if k] if a.keys_after else []
     next_typed = None
+    shot_due = bool(a.shot_after and a.shot)
     t0 = time.time()
     nshot = a.shots
     nregs = a.regs
@@ -322,6 +331,12 @@ def main():
                     keys.pop(0)
                     # the Award BIOS of the p2 board stops at its CMOS error for F1, the others for ESC
                     c.sendall(b'key 3b\n' if a.machine == 'p2' else b'key 01\n')
+                if c and shot_due and os.path.exists(con):
+                    with open(con, 'rb') as f:
+                        if a.shot_after.encode() in f.read():
+                            shot_due = False
+                            time.sleep(1)       # (a frame of 86Box's drawn after the stores)
+                            c.sendall(b'screenshot %s\n' % os.path.abspath(a.shot).encode())
                 if c and a.shots and now >= nshot:
                     c.sendall(b'screenshot\n')
                     nshot += a.shots

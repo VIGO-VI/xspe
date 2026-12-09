@@ -317,7 +317,7 @@
   (setf (hex-rmask cpu) 0 (hex-pmask cpu) 0 (hex-cmask cpu) 0 (hex-usrw cpu) 0
         (hex-usrnew cpu) (reg c +c-usr+) (hex-taken cpu) 0 (hex-target cpu) 0
         (aref (hex-ston cpu) 0) 0 (aref (hex-ston cpu) 1) 0
-        (aref (hex-smask cpu) 0) 0 (aref (hex-smask cpu) 1) 0 (hex-gmask cpu) 0
+        (aref (hex-smask cpu) 0) 0 (aref (hex-smask cpu) 1) 0 (hex-gmask cpu) 0 (hex-fpop cpu) 0
         (hex-pkt-pc cpu) (hex-pc cpu) (hex-pkt-bytes cpu) bytes)
   (dotimes (i 4) (setf (aref (hex-pnew cpu) i) (reg p i)))
   0)
@@ -386,6 +386,9 @@
     (if (= (hex-exc cpu) 0)
         (progn
           (mcall commit)
+          ;; a floating-point trap after the commit (fp.lisp)
+          (mcall fp-trap)
+          (when (/= (hex-exc cpu) 0) (mcall end-exc) (return-from hex-sem 0))
           (when (and (= (hex-taken cpu) 1) (= (hex-target cpu) (hex-pkt-pc cpu)) (= (hex-pk-n cpu) 1))
             (setf (hex-stop cpu) 1)))
         (mcall end-exc)))

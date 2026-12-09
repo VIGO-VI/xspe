@@ -81,7 +81,7 @@ v73    pc                                         00001006
 v73  allocframe(#16) below framelimit: exc 0x27   00000027
 v73    sp kept                                    00008000
 v73    lr not stored                              00000000
-v73  sfadd: refused, stop 3                       00000003
+v73  sffixupr: refused, stop 3                    00000003
 v73    what: floating point                       00000004
 v73    r1 not written                             00000000
 v73  monitor: sgp0=r2; r1=sgp0                    00001234
@@ -137,5 +137,47 @@ v73    MODECTL.W                                  00010001
 v73    interrupt 1: pc EVB + 0x44                 00002044
 v73    W cleared                                  00000001
 v73    running                                    00000000
-139 checks, 0 wrong
+v73  sfadd(1.5,2.25)                              40700000
+v73    no flag                                    00000000
+v73  sfadd(1,2^-24): to nearest even              3F800000
+v73    inexact                                    00000010
+v73    FPRND 3: upward                            3F800001
+v73    FPRND 1: toward zero                       3F800000
+v73  sfmpy(inf,0): the default NaN                FFFFFFFF
+v73    invalid                                    00000001
+v73  sfmpy overflow: inf                          7F800000
+v73    overflow, inexact                          00000014
+v73  sfmax(qNaN,2): 2                             40000000
+v73  sfmin(-0,+0): -0                             80000000
+v73  convert_sf2w(-2.5): -2 (even)                FFFFFFFE
+v73    inexact                                    00000010
+v73  convert_sf2w(-3.75):chop: -3                 FFFFFFFD
+v73  convert_sf2w(NaN): -1                        FFFFFFFF
+v73    invalid                                    00000001
+v73  convert_sf2w(2^31): saturated                7FFFFFFF
+v73    invalid                                    00000001
+v73  convert_sf2uw(-1): 0                         00000000
+v73    invalid                                    00000001
+v73  convert_w2sf(2^24+1)                         4B800000
+v73    inexact                                    00000010
+v73  sfcmp.gt(2,1)                                000000FF
+v73  sfcmp.eq(qNaN,qNaN): false                   00000000
+v73    quiet: no flag                             00000000
+v73  sfcmp.uo(sNaN,0)                             000000FF
+v73    invalid                                    00000001
+v73  sfclass(subnormal,#4)                        000000FF
+v73  sfclass(subnormal,#2): not normal            00000000
+v73  dfadd(1,2): low                              00000000
+v73    high                                       40080000
+v73  convert_sf2df(1.5): high                     3FF80000
+v73  convert_df2sf(1+2^-24): to even              3F800000
+v73    inexact                                    00000010
+v73  inexact enabled: stop 2                      00000002
+v73    exc 0xBF                                   000000BF
+v73    committed                                  3F800000
+v73    pc the next packet                         00001004
+v73    system mode: pc EVB + 0x2C                 0000202C
+v73    ELR the next packet                        00001004
+v73    cause 0xBF                                 000000BF
+181 checks, 0 wrong
 [exit 0]

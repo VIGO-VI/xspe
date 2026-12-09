@@ -94,6 +94,7 @@
 (defconstant +ev-tlbmiss-rw+ 6)
 (defconstant +ev-trap0+ 8)
 (defconstant +ev-trap1+ 9)
+(defconstant +ev-fptrap+ 11)
 (defconstant +ev-int0+ 16)
 
 ;; the modes (mode)
@@ -319,6 +320,7 @@
          (trap (or (= code +exc-trap0+) (= code +exc-trap1+)))
          (cause (if trap (logand (hex-trapno cpu) #xFF) (logand code #xFF)))
          (event (cond ((= code +exc-trap0+) +ev-trap0+) ((= code +exc-trap1+) +ev-trap1+)
+                      ((= code +exc-fp+) +ev-fptrap+)
                       ((or (= code +exc-tlbmiss-x+) (= code +exc-tlbmiss-x2+)) +ev-tlbmiss-x+)
                       ((or (= code +exc-tlbmiss-r+) (= code +exc-tlbmiss-w+)) +ev-tlbmiss-rw+)
                       (t +ev-precise+)))
@@ -347,6 +349,8 @@
       ;; to the guest
       ((and (/= (mcall mode) +mode-monitor+) (= event +ev-trap0+) (logbitp 25 (reg s +s-ccr+)))
        (mcall guest-entry cause (wrap 32 (+ pc 4)) (ash +ev-trap0+ 2) 0))
+      ((and (/= (mcall mode) +mode-monitor+) (= event +ev-fptrap+) (logbitp 26 (reg s +s-ccr+)))
+       (mcall guest-entry cause pc (ash +ev-fptrap+ 2) 0))
       ((and (/= (mcall mode) +mode-monitor+) (= event +ev-precise+) (logbitp 26 (reg s +s-ccr+))
             guest)
        (mcall guest-entry cause pc (ash +ev-precise+ 2) (if (>= code #x20) 1 0)))

@@ -3917,14 +3917,19 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   read-only), 3.3 (packet semantics, two writes of one register an
   exception, packets word-aligned), 5.1-5.6 (little-endian, dual stores
   slot 1 first, a slot 1 store before a slot 0 load), 7.3 (FRAMELIMIT and
-  exception 0x27, FRAMEKEY), 8.7 (dual jumps), 8.10 (Table 8-15, the cause
-  codes), 10.3-10.10 (duplex classes, parse and loop bits, extenders,
+  exception 0x27, FRAMEKEY), 4.3.4 (floating point: FPRND, the sticky
+  flags and trap enables, the trap after the commit), 11.10.4 (sfmax/sfmin
+  choose the number, conversions saturate with invalid), 8.7 (dual
+  jumps), 8.10 (Table 8-15, the cause codes), 10.3-10.10 (duplex classes, parse and loop bits, extenders,
   new-value distances). Where it contradicts [QEMUHEX]: USR bits 19-17
   are read-only (QEMU writes bit 17, its FPDAZ); allocframe checks
   FRAMELIMIT in User and Guest mode (QEMU's linux-user does not); a
   constant-extended GP-relative access ignores GP (Qualcomm's macros.def
   agrees; QEMU reads GP); a slot 1 store and a slot 0 load are ordered
-  store first (the description did the load first). The manual covers
+  store first (the description did the load first); a floating-point
+  trap comes after the packet commits, whenever a sticky flag and its
+  enable are set (QEMU traps before the commit, only for a flag newly
+  set). The manual covers
   the user level only: not system mode (SSR, the TLB, interrupts) nor
   HVX's vector length.
 

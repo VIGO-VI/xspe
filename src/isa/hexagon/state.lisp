@@ -99,6 +99,7 @@
   ;; system mode (sys.lisp): 0 the user level alone (an exception stops
   ;; the run), 1 the whole thread (events delivered, the MMU, interrupts)
   (sysmode 0 :type (unsigned-byte 8))
+  (fpop 0 :type (unsigned-byte 8))         ; the packet has a floating-point operation (fp.lisp)
   (snew (u32-array 128) :type (simple-array (unsigned-byte 32) (128)))
   (smask (make-array 2 :element-type '(unsigned-byte 64) :initial-element 0)
    :type (simple-array (unsigned-byte 64) (2)))
@@ -152,6 +153,7 @@
 (defconstant +exc-tlbmiss-x2+ #x61)       ; fetch of a packet's second page, no TLB entry
 (defconstant +exc-tlbmiss-r+ #x70)        ; read, no TLB entry
 (defconstant +exc-tlbmiss-w+ #x71)        ; write, no TLB entry
+(defconstant +exc-fp+ #xBF)               ; a floating-point trap (fp.lisp)
 
 ;;; what a refusal names (hex-refused), each a thing not described yet
 (defconstant +refused-semantics+ 1)       ; an instruction whose semantics the description cannot read yet

@@ -22,6 +22,7 @@
 (defconstant +chan-disk+ #o11)
 (defconstant +chan-clock+ #o14)
 (defconstant +scr+ 0 "no status and control register: the 6000 series has none")
+(defconstant +mt-ctl+ 669 "the tape controller of the 6000 series' time *(unverified)*: KRONOS 2.1's deadstart tape is on one in [DTCYBER] KRONOS2.1/cyber.ini")
 
 (defmacro pp-step (p) `(isa.cdc12::pp6000-step ,p))
 (defmacro cp-step (c) `(isa.cdc60::cdc6600-step ,c))

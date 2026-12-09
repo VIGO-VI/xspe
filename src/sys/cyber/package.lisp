@@ -12,14 +12,14 @@
   (:export
     ;; the model (the machine's model.lisp)
     #:+pp-count+ #:+cm-words-max+ #:+cm-words-default+ #:+cp-per-round+ #:+chan-console+ #:+chan-tape+
-    #:+chan-clock+ #:+chan-disk+ #:+scr+
+    #:+chan-clock+ #:+chan-disk+ #:+scr+ #:+mt-ctl+
     ;; the processors and the run (loop.lisp)
     #:*cp* #:*rounds* #:*pp-insns* #:*cp-insns* #:*usec* #:*cyber-stop* #:cyber-run #:cyber-power-on
-    #:pp-pc #:pp-a #:pp-word #:cm-word #:*cm-words*
+    #:pp-pc #:pp-a #:pp-word #:pp-state #:cm-word #:*cm-words*
     ;; the deadstart (dstart.lisp)
-    #:*panel* #:*panel-count* #:deadstart #:panel-set
-    ;; the equipment (chan.lisp, console.lisp, mt679.lisp, dd844.lisp)
+    #:*panel* #:*panel-count* #:deadstart #:panel-set #:panel-669
+    ;; the equipment (chan.lisp, console.lisp, mt679.lisp, mt669.lisp, dd844.lisp)
     #:*ch-eq* #:*ch-active* #:*ch-full* #:*ch-data* #:*ch-sel* #:*ch-fcode*
-    #:mt-attach #:mt-say #:dd-attach
+    #:mt-attach #:mt-say #:dd-attach #:*mt-pad* #:+eq-mt679+ #:+eq-mt669+
     #:dsp-text-dump #:dsp-frame-end #:*dsp-chars* #:*dsp-frames* #:+scr-w+ #:+scr-h+ #:*scr* #:*key-in*
     #:dsp-show))

@@ -20,7 +20,7 @@
 ;;;;    channel when none is connected.
 ;;;;
 ;;;; The equipment is one kind of unit set per channel (*CH-EQ*): the
-;;;; deadstart panel on channel 0, the console, the tapes, the disks, the
+;;;; deadstart panel on channel 0, the console, the tapes (679 or 669), the disks, the
 ;;;; status and control register (scr.lisp, always active), the
 ;;;; clock (always active and full: IAN reads the microsecond counter's low
 ;;;; 12 bits).
@@ -35,6 +35,7 @@
 (defconstant +eq-clock+ 4)
 (defconstant +eq-dd844+ 5)
 (defconstant +eq-scr+ 6)
+(defconstant +eq-mt669+ 7)
 
 (defconstant +fc-declined+ 0)
 (defconstant +fc-accepted+ 1)
@@ -50,6 +51,31 @@
 (defvar *ch-disc* (make-array 32 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *ch-data* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
 (defvar *ch-fcode* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
+;; a disconnect N rounds on, whether the PP takes the words or not ([DTCYBER]'s
+;; delayDisconnect: the 669's general status), and how many channels have one
+(declaim (type (simple-array (unsigned-byte 32) (32)) *ch-ddelay*) (type u32 *ch-delays*))
+(defvar *ch-ddelay* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *ch-delays* 0)
+
+(defun chan-delay-disc (ch n)
+  "channel CH inactive N rounds from now"
+  (declare (type u32 ch n))
+  (when (= (aref *ch-ddelay* ch) 0) (setq *ch-delays* (+ *ch-delays* 1)))
+  (setf (aref *ch-ddelay* ch) n)
+  nil)
+
+(defun chan-tick ()
+  "a round of the delayed disconnects"
+  (when (/= *ch-delays* 0)
+    (dotimes (ch +chan-count+)
+      (let ((d (aref *ch-ddelay* ch)))
+        (when (/= d 0)
+          (setf (aref *ch-ddelay* ch) (- d 1))
+          (when (= d 1)
+            (setq *ch-delays* (- *ch-delays* 1))
+            (setf (aref *ch-active* ch) 0 (aref *ch-disc* ch) 0 (aref *ch-sel* ch) 0
+                  (aref *ch-fcode* ch) 0))))))
+  nil)
 
 (declaim (type u64 *usec*))
 (defparameter *usec* 0 "the machine's time: rounds of the barrel, a microsecond each")
@@ -62,6 +88,7 @@
   (let ((k (aref *ch-eq* ch)))
     (the u32 (cond ((= k +eq-console+) (dsp-function ch code))
                    ((= k +eq-mt679+) (mt-function ch code))
+                   ((= k +eq-mt669+) (mt9-function ch code))
                    ((= k +eq-dd844+) (dd-function ch code))
                    ((= k +eq-scr+) +fc-accepted+)
                    (t +fc-declined+)))))
@@ -74,6 +101,7 @@
       (cond ((= k +eq-panel+) (panel-io ch))
             ((= k +eq-console+) (dsp-io ch))
             ((= k +eq-mt679+) (mt-io ch))
+            ((= k +eq-mt669+) (mt9-io ch))
             ((= k +eq-dd844+) (dd-io ch))
             ((= k +eq-scr+) (scr-io ch))
             (t nil))))
@@ -83,6 +111,7 @@
   (declare (type u32 ch))
   (let ((k (aref *ch-sel* ch)))
     (cond ((= k +eq-mt679+) (mt-disconnect ch))
+          ((= k +eq-mt669+) (mt9-disconnect ch))
           ((= k +eq-dd844+) (dd-disconnect ch))
           ((= k +eq-none+) (setf (aref *ch-full* ch) 0))
           (t nil)))
@@ -92,7 +121,8 @@
   "every channel inactive and empty, nothing connected"
   (dotimes (ch +chan-count+)
     (setf (aref *ch-active* ch) 0 (aref *ch-full* ch) 0 (aref *ch-sel* ch) 0
-          (aref *ch-disc* ch) 0 (aref *ch-data* ch) 0 (aref *ch-fcode* ch) 0))
+          (aref *ch-disc* ch) 0 (aref *ch-data* ch) 0 (aref *ch-fcode* ch) 0 (aref *ch-ddelay* ch) 0))
+  (setq *ch-delays* 0)
   nil)
 
 ;;; ---- the PP's side: src/isa/cdc12/io.lisp's functions ----------------------------------------
@@ -188,13 +218,29 @@
 (defun isa.cdc12::cdc12-cm-write (cpu a v)
   (declare (type isa.cdc12:cdc12 cpu) (type (unsigned-byte 32) a) (type (unsigned-byte 64) v) (ignore cpu))
   (let ((a (wrap 18 a)))
+    ;; --log 3: each word a PP writes, as DtCyber's cpuPpWriteMem log (a cross-check)
+    (say 3 "cmw " (udec a) " " (hex (wrap 60 v) 15))
     (when (< a *cm-words*) (mem-write 64 (* 8 a) (wrap 60 v) :be)))
+  nil)
+
+(declaim (type u32 *xj-said*))
+(defparameter *xj-said* 0)
+
+;; --log 2: the first 64 exchanges, the package's address and the state taken in
+(defun xj-say (a)
+  (declare (type u32 a))
+  (when (< *xj-said* 64)
+    (setq *xj-said* (+ *xj-said* 1))
+    (let ((cp *cp*))
+      (say 2 "cyber: exchange at " (hex a 6) " round " (udec *rounds*) ": p " (hex (ash (isa.cdc60:cdc60-pc cp) -2) 6)
+           " ra " (hex (isa.cdc60:cdc60-ra cp) 6) " fl " (hex (isa.cdc60:cdc60-fl cp) 6)
+           " em " (hex (isa.cdc60:cdc60-em cp) 6) " mf " (udec (isa.cdc60:cdc60-mf cp)))))
   nil)
 
 (defun isa.cdc12::cdc12-exchange (cpu a kind)
   (declare (type isa.cdc12:cdc12 cpu) (type (unsigned-byte 32) a kind) (ignore cpu))
   (let ((cp *cp*))
-    (cond ((= kind 0) (isa.cdc60:cdc60-exchange cp (wrap 18 a) 0) (the (unsigned-byte 32) 1))
+    (cond ((= kind 0) (isa.cdc60:cdc60-exchange cp (wrap 18 a) 0) (xj-say (wrap 18 a)) (the (unsigned-byte 32) 1))
           ((= (isa.cdc60:cdc60-mf cp) 1) (the (unsigned-byte 32) 0))
           (t (isa.cdc60:cdc60-exchange cp (if (= kind 2) (isa.cdc60:cdc60-ma cp) (wrap 18 a)) 1)
              (the (unsigned-byte 32) 1)))))

@@ -10,6 +10,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/chan.lisp
     ${CMAKE_CURRENT_LIST_DIR}/console.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mt679.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/mt669.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dd844.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dstart.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loop.lisp

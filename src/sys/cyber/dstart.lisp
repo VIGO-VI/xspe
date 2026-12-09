@@ -4,7 +4,9 @@
 ;;;; The deadstart ([C170HR] section 3, "Deadstart"; the sequence as
 ;;;; [DTCYBER] deadstart.c does it, facts, no code):
 ;;;;
-;;;;  - every channel active and empty (0-13, and 20-33 where there are);
+;;;;  - every channel active and empty (0-13, and 20-33 where there are:
+;;;;    with more than ten PPs; with ten, DtCyber has no channels past 17,
+;;;;    and a PP program finds 20 inactive);
 ;;;;  - each PP n in an IAM from its own channel (n, or 20 + n - 12 past the
 ;;;;    tenth) to location 0, A = 10000, location 0 (where P is kept during
 ;;;;    a block transfer, src/isa/cdc12/sem.lisp) 0, so that the PP starts
@@ -16,7 +18,12 @@
 ;;;; The panel's program reads the deadstart tape: the default is the
 ;;;; one of DtCyber's NOS 2.8.7 set (cyber.ini, deadstart.nos287): DCN 13,
 ;;;; FNC 0120 13 (the 679's warmstart of unit 0), ACN 13, IAM 13 to 7301,
-;;;; then the word 0001 (level 0, display, CMR deck 01).
+;;;; then the word 0001 (level 0, display, CMR deck 01). With the 669
+;;;; (mt669.lisp) it is the one of DtCyber's KRONOS 2.1 set (deadstart.kronos):
+;;;; DCN 13 at location 0 (P is location 0's word plus 1 after the block, so
+;;;; the PP runs up through the empty locations to it), AOD 15, SHN 14, PSN,
+;;;; PSN, FNC 0260 13 (the 669's connect, rewind and read of unit 0), ACN 13,
+;;;; IAM 13 to 6400, then 0001.
 
 (in-package :sys.cyber)
 
@@ -36,6 +43,18 @@
     (setq *panel-count* (max *panel-count* (+ i 1))))
   nil)
 
+(declaim (type (simple-array u32 (16)) *panel-669*))
+(defparameter *panel-669*
+  (make-array 16 :element-type 'u32 :initial-contents
+              '(#o7513 #o3615 #o1014 #o2400 #o2400 #o7713 #o0260 #o7413 #o7113
+                #o6400 #o0001 #o0000 #o0000 #o0000 #o0000 #o0000)))
+
+(defun panel-669 ()
+  "the panel's words for a deadstart tape on the 669"
+  (dotimes (i 16) (setf (aref *panel* i) (aref *panel-669* i)))
+  (setq *panel-count* 13)
+  nil)
+
 (defun panel-io (ch)
   (declare (type u32 ch))
   (when (= (aref *ch-full* ch) 0)
@@ -53,7 +72,7 @@
 (defun deadstart ()
   "the deadstart: the PPs to input, the panel on channel 0"
   (dotimes (ch +chan-count+)
-    (setf (aref *ch-active* ch) (if (or (<= ch #o13) (and (>= ch #o20) (<= ch #o33))) 1 0)
+    (setf (aref *ch-active* ch) (if (or (<= ch #o13) (and (> +pp-count+ 10) (>= ch #o20) (<= ch #o33))) 1 0)
           (aref *ch-full* ch) 0 (aref *ch-sel* ch) 0 (aref *ch-disc* ch) 0 (aref *ch-fcode* ch) 0))
   (do-pps (p k)
     (let ((ch (pp-channel k)))

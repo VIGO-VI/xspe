@@ -37,6 +37,12 @@
 
 (defun pp-pc (n) (declare (type u32 n)) (the u32 (isa.cdc12:cdc12-pc (pp-by-number n))))
 (defun pp-a (n) (declare (type u32 n)) (the u32 (aref (isa.cdc12:cdc12-r (pp-by-number n)) 0)))
+(defun pp-state (n)
+  "PP N's state as a number: stop 64 + wait 8 + 1 when in a block transfer"
+  (declare (type u32 n))
+  (let ((p (pp-by-number n)))
+    (the u32 (+ (* 64 (isa.cdc12:cdc12-stop p)) (* 8 (isa.cdc12:cdc12-wait p))
+                (if (= (isa.cdc12::cdc12-blk p) 0) 0 1)))))
 (defun pp-word (n a)
   "word A of PP N's memory"
   (declare (type u32 n a))
@@ -57,6 +63,7 @@
         (when (= (isa.cdc60:cdc60-stop cp) isa.cdc60:+stop-run+)
           (cp-step cp)
           (setq *cp-insns* (+ *cp-insns* 1))))))
+  (chan-tick)
   (setq *usec* (+ *usec* 1) *rounds* (+ *rounds* 1))
   nil)
 

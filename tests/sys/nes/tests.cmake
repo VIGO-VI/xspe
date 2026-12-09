@@ -19,8 +19,14 @@ if(XSPE_MACHINE STREQUAL "nes")
             ${CMAKE_CURRENT_BINARY_DIR}/nes-saves)
         # nes_pcm_bits: a quiet tone of half a second through the build's device host (XSPE_AUDIO_HOST: oss on
         # XSPE_TEST_OSS_DEV, alsa on XSPE_TEST_ALSA_DEV, pulse or pipewire on the server's default sink): the
-        # frames in the ring as the device took them are the reference host's file, bit for bit, none dropped
-        if(XSPE_AUDIO_HOST_IS MATCHES "^(oss|alsa|pulse|pipewire)$")
+        # frames in the ring as the device took them are the reference host's file, bit for bit, none dropped. It is
+        # a test of the device's pace (nothing dropped because the mixer waits for it): a build with no wait
+        # (XSPE_AUDIO_PACE=free, the default of a tree with the tests) skips it, said
+        if(XSPE_AUDIO_HOST_IS MATCHES "^(oss|alsa|pulse|pipewire)$" AND XSPE_AUDIO_FREE)
+            add_test(NAME nes_pcm_bits COMMAND ${CMAKE_COMMAND} -E echo
+                "the build does not wait for the device (XSPE_AUDIO_PACE=free): -DXSPE_AUDIO_PACE=device runs it: skipped")
+            set_tests_properties(nes_pcm_bits PROPERTIES SKIP_REGULAR_EXPRESSION "skipped")
+        elseif(XSPE_AUDIO_HOST_IS MATCHES "^(oss|alsa|pulse|pipewire)$")
             if(XSPE_AUDIO_HOST_IS STREQUAL "oss")
                 set(nes_dev "${XSPE_TEST_OSS_DEV}")
             elseif(XSPE_AUDIO_HOST_IS STREQUAL "alsa")

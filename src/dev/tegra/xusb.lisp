@@ -21,6 +21,9 @@
 ;;;;     LOCKDET_STATUS (15) follows ENABLE (3); a calibration is done as soon as it is asked: CTL_2's CAL_DONE
 ;;;;     (1) follows CAL_EN (0), CTL_8's RCAL_DONE (31) follows RCAL_EN (12). The driver's order (enable, wait
 ;;;;     for the bit, clear, wait for it clear) is [LINUXXUSBPHY]'s tegra210_pex_uphy_enable;
+;;;;   * the device controller's endpoint changes complete at once ([LINUXXUDC]'s ep_reload, ep_pause,
+;;;;     ep_halt: the order it waits in): EP_RELOAD (58h) reads 0, a bit of EP_HALT (50h) or EP_PAUSE (54h)
+;;;;     changed sets its EP_STCHG (5Ch) bit;
 ;;;;   * an IPFS's CONFIGURATION (180h, 22.16.8.32 and 22.16.13.32) reads idle: INITIATOR_READ_IDLE (18),
 ;;;;     INITIATOR_WRITE_IDLE (17), TARGET_READ_IDLE (11), TARGET_WRITE_IDLE (10) and MSI_VEC_EMPTY (9) 1:
 ;;;;     nothing is outstanding on a bus no transfer crosses here.
@@ -129,6 +132,14 @@
     (cond ((and (= b 2) (>= off #x800) (< off #xA00))
            (let ((a (txusb-csb-addr x off)))
              (txusb-csb-write x a (dev-merge (txusb-csb-read x a) v mask))))
+          ;; the device controller's endpoints: a reload (EP_RELOAD, 58h) done at once; a halt or a pause
+          ;; changed (EP_HALT 50h, EP_PAUSE 54h) sets the endpoint's EP_STCHG (5Ch) bit, which a 1 clears
+          ((and (= b 6) (= off #x58)) nil)
+          ((and (= b 6) (= off #x5C)) (dev-clear-bits d #x5C (logand v mask)))
+          ((and (= b 6) (or (= off #x50) (= off #x54)))
+           (let* ((old (dev-reg d off)) (new (dev-merge old v mask)))
+             (setf (dev-reg d off) new)
+             (dev-set-bits d #x5C (logxor old new))))
           (t
            (let ((wm (logand mask (aref (txusb-wm x) (+ (* b +dev-words+) (logand (ash off -2) (- +dev-words+ 1)))))))
              (setf (dev-reg d off) (dev-merge (dev-reg d off) v wm)))

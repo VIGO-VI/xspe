@@ -5440,6 +5440,13 @@ code is never translated or copied. Cite the file and the commit.
   CAL_EN and wait for CAL_DONE, RCAL_EN and wait for RCAL_DONE). Used by
   src/dev/tegra/xusb.lisp.
 
+- **[LINUXXUDC]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/usb/gadget/udc/tegra-xudc.c (SHA-256
+  4d16eff07beae6f3399d57f459355079162f9d824f0b5c532e399a2e21166143),
+  read 2026-12-09 for facts only: the device controller's EP_HALT (50h),
+  EP_PAUSE (54h), EP_RELOAD (58h), EP_STCHG (5Ch) and the waits on them
+  (ep_reload, ep_pause, ep_halt). Used by src/dev/tegra/xusb.lisp.
+
 - **[LINUXBTBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
   drivers/bluetooth/btbcm.c (SHA-256
   1f0dd857d78e68277576f066689c208f72e0ae4dee8e6d3eb89d2b7ecebb755a) and

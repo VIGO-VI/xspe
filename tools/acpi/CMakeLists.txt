@@ -17,7 +17,7 @@ foreach(t acpidis acpiasm acpichk)
             ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: ${t} to C"
         VERBATIM)
-    add_executable(${t} ${acpi_gen}/${t}.c ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c)
+    add_executable(${t} ${acpi_gen}/${t}.c ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/unix/oss.c)
     string(TOUPPER ${XSPE_PREFIX} env)
     target_compile_definitions(${t} PRIVATE CTIL_PREFIX=${XSPE_PREFIX} "CTIL_ENV_PREFIX=\"${env}_\"")
     target_include_directories(${t} PRIVATE ${xspe_rt}/common ${xspe_rt}/unix ${XSPE_GEN_DIR})

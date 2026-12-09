@@ -24,7 +24,7 @@ foreach(t xdtc xfdtdump xfdtget xfdtput)
         DEPENDS ctil ${lisp} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: ${t} to C"
         VERBATIM)
-    add_executable(${t} ${fdt_gen}/${t}.c ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c)
+    add_executable(${t} ${fdt_gen}/${t}.c ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/unix/oss.c)
     target_compile_definitions(${t} PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
     target_include_directories(${t} PRIVATE ${xspe_rt}/common ${xspe_rt}/unix ${XSPE_GEN_DIR})
     target_compile_options(${t} PRIVATE ${XSPE_HOST_C_FLAGS})

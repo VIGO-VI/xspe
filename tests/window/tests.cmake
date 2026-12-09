@@ -81,3 +81,12 @@ foreach(pair ${window_inputs})
             -DSDLLIB=${window_sdllib} -P ${window_t}/input.cmake)
     set_tests_properties(window_hid_${wh}_${ih} PROPERTIES SKIP_REGULAR_EXPRESSION "skipped" RUN_SERIAL TRUE)
 endforeach()
+# Vulkan on x11_raw with no WSI (dmabuf.c): exported images, DRI3, Present; compiled only where the device exports no
+# dma-buf (lavapipe) or the server has no DRI3 (Xvfb), which it says
+if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_raw AND XSPE_VULKAN_INCLUDE)
+    add_test(NAME window_x11_raw_dmabuf
+        COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            -DLVP=${window_lvp} -P ${window_t}/dmabuf.cmake)
+    set_tests_properties(window_x11_raw_dmabuf PROPERTIES SKIP_REGULAR_EXPRESSION "skipped" RUN_SERIAL TRUE)
+endif()

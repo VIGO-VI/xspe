@@ -3669,7 +3669,13 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   and TSS descriptors (8.2.3), the MSRs (*unverified* numbers IA32_EFER
   C0000080h, IA32_STAR-IA32_FMASK C0000081h-C0000084h, IA32_FS_BASE,
   IA32_GS_BASE, IA32_KERNEL_GS_BASE C0000100h-C0000102h); SYSCALL, SYSRET,
-  SWAPGS, IRET are [SDM]'s pages. All section numbers *unverified*.
+  SWAPGS, IRET are [SDM]'s pages. Call gates and their stack switch with
+  the parameters copied (6.8.4-6.8.6), the 16-bit TSS (9.6, Figure 9-11),
+  virtual-8086 mode without VME (Vol. 3B, 22.1-22.3: its entry by IRET and
+  by a task switch, IOPL-sensitive instructions, the exit through a DPL 0
+  handler with Figure 22-5's frame) and the I/O permission bit map (Vol. 1,
+  19.5.2); tests/sys/q35/pm86.asm's steps are checked against QEMU 11.1.2
+  -machine q35. All section numbers *unverified*.
 - **[QEMU-SMM]** QEMU 11.1.2 (the FreeBSD package, `qemu-system-x86_64
   -machine q35`), its 32-bit SMM state save map as SeaBIOS rel-1.17.0 relies
   on it: the segment registers' hidden parts at 7F84h/7F90h/7F9Ch (ES, CS,

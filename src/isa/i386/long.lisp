@@ -32,10 +32,12 @@
 ;;;;   bases of FS and GS (IA32_FS_BASE, IA32_GS_BASE), LGDT and LIDT of 64-bit
 ;;;;   bases, the 16-byte LDT and TSS descriptors of LLDT and LTR (8.2.3).
 ;;;; - The far RET, JMP and CALL of 64-bit mode to a code segment of the same
-;;;;   privilege (RET to an outer one too); call gates refused, as in sys.lisp.
+;;;;   privilege (RET to an outer one too); IA-32e mode's 16-byte call gates
+;;;;   are refused.
+;;;; - IN, OUT, INS, OUTS at CPL > IOPL: the TSS's I/O permission bit map
+;;;;   (sys.lisp's I386-IO-MAP-OK).
 ;;;;
-;;;; Named gaps: no compatibility-mode SYSCALL (CSTAR is kept, not used); the
-;;;; I/O permission bitmap is not read (IN, OUT at CPL > IOPL is #GP(0)); an
+;;;; Named gaps: no compatibility-mode SYSCALL (CSTAR is kept, not used); an
 ;;;; SMI in IA-32e mode saves the IA-32 map (sys.lisp) and keeps EFER, the
 ;;;; 64-bit halves and R8-R15 aside, where the processor has the AMD64 map
 ;;;; QEMU writes *(this description's)*.
@@ -287,7 +289,8 @@
          (ss (logand (lm-readn (+ sp (* 4 bytes)) bytes) #xFFFF)) (rpl (logand cs 3)))
     (declare (type u64 sp rip fl nsp) (type u32 cpl cs ss rpl))
     (cond ((/= (i386-fault s) 0) nil)
-          ((logbitp 14 (i386-eflags s)) (i386-refuse +rf-task+))
+          ;; NT in IA-32e mode: #GP(0) ([SDM] IRET: "IF EFLAGS.NT = 1 ... IA-32e mode ... #GP(0)")
+          ((logbitp 14 (i386-eflags s)) (lm-gp 0))
           ((< rpl cpl) (lm-gp (logand cs #xFFFC)))
           (t
            (let ((a (lm-code-check cs rpl 1)))
@@ -408,6 +411,14 @@
 (defun lm-iopl-p ()
   (if (<= (lm-cpl) (ldb (byte 2 12) (i386-eflags *cpu*))) t (progn (lm-gp 0) nil)))
 
+(defun lm-io-ok (w port)
+  "IN, OUT, INS, OUTS of W bits at PORT in 64-bit mode: CPL <= IOPL, or the TSS's I/O permission bit map
+   (I386-IO-MAP-OK); else #GP(0)"
+  (declare (type u8 w) (type u32 port))
+  (if (or (<= (lm-cpl) (ldb (byte 2 12) (i386-eflags *cpu*))) (i386-io-map-ok *cpu* w port))
+      t
+      (progn (lm-gp 0) nil)))
+
 (defun lm-sys-table (op a b)
   "LGDT, LIDT (B 0, 1) at A; SGDT, SIDT; LLDT and LTR of 16-byte descriptors"
   (declare (type u8 op) (type u64 a b))
@@ -518,9 +529,9 @@
            (setf (xg 4) (wrap 64 (+ (xg 4) a)))))
        0)
       (isa.x86::+xs-in+
-       (if (lm-iopl-p) (i386-port-in s (wrap 8 b) (wrap 32 a)) 0))
+       (if (lm-io-ok (wrap 8 b) (wrap 32 a)) (i386-port-in s (wrap 8 b) (wrap 32 a)) 0))
       (isa.x86::+xs-out+
-       (when (lm-iopl-p) (i386-port-out s (wrap 8 b) (wrap 32 a) (wrap 32 c)))
+       (when (lm-io-ok (wrap 8 b) (wrap 32 a)) (i386-port-out s (wrap 8 b) (wrap 32 a) (wrap 32 c)))
        0)
       (isa.x86::+xs-int+
        (lm-deliver (wrap 8 a) (isa.x86::x86-nrip *lm-x86*) (if (= b 0) 1 0) 0 0)
@@ -604,7 +615,7 @@
       (isa.x86::+xs-callf+ (lm-far a (wrap 8 b) 1) 0)
       (isa.x86::+xs-lsl+ (lm-lsl a))
       (isa.x86::+xs-ins+
-       (when (lm-iopl-p)
+       (when (lm-io-ok (wrap 8 (* 8 a)) (wrap 32 (logand (xg 2) #xFFFF)))
          (let ((v (i386-port-in s (wrap 8 (* 8 a)) (wrap 32 (logand (xg 2) #xFFFF)))))
            (declare (type u32 v))
            (case a (1 (i386-lwrite s 8 (xg 7) v)) (2 (i386-lwrite s 16 (xg 7) v)) (otherwise (i386-lwrite s 32 (xg 7) v)))
@@ -612,7 +623,7 @@
              (setf (xg 7) (wrap 64 (if (logbitp 10 (isa.x86::x86-rflags *lm-x86*)) (- (xg 7) a) (+ (xg 7) a)))))))
        0)
       (isa.x86::+xs-outs+
-       (when (lm-iopl-p)
+       (when (lm-io-ok (wrap 8 (* 8 a)) (wrap 32 (logand (xg 2) #xFFFF)))
          (let ((v (case a (1 (i386-lread s 8 (xg 6))) (2 (i386-lread s 16 (xg 6))) (otherwise (i386-lread s 32 (xg 6))))))
            (declare (type u32 v))
            (when (= (i386-fault s) 0)

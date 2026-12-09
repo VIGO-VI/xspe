@@ -26,9 +26,20 @@
 ;;;;   made, not refused (a named gap).
 ;;;; - Far transfers (JMP, CALL, RET, IRET): to a code segment of the same
 ;;;;   privilege, RET and IRET also to an outer one (Vol. 3A, 6.3.6 *the
-;;;;   rule for return to an outer level*); call gates, task gates, task
-;;;;   switches and virtual-8086 mode are refused by name
-;;;;   (*I386-SYS-REFUSED*, the stop +I386-REFUSED+ of guest.lisp).
+;;;;   rule for return to an outer level*); through 16- and 32-bit call
+;;;;   gates (6.8.4-6.8.6: CALL to a more privileged level on the TSS's
+;;;;   stack, the gate's parameters copied; RET imm16 releases them from
+;;;;   both stacks); task gates and task switches through 16- and 32-bit
+;;;;   TSSs (I386-TASK-SWITCH).
+;;;; - Virtual-8086 mode (Vol. 3B, chapter 22, no VME or PVI): entered by
+;;;;   IRETD at CPL 0 with VM in the EFLAGS image or by a task switch to a
+;;;;   TSS whose EFLAGS has VM; CPL 3, segments as real-address mode's
+;;;;   (limit FFFFh, 16 bits); PUSHF, POPF, INT n, INT3, INTO and IRET below
+;;;;   IOPL 3 #GP(0); IN, OUT, INS and OUTS through the TSS's I/O
+;;;;   permission bit map (also at CPL > IOPL in protected mode:
+;;;;   I386-IO-OK); an interrupt or exception leaves it through a
+;;;;   non-conforming DPL 0 handler on the TSS's ring 0 stack, GS, FS, DS
+;;;;   and ES pushed and nulled (22.3.1.1).
 ;;;; - Interrupts and exceptions (Vol. 3A, chapter 7): in real-address mode
 ;;;;   through the vector table at IDTR's base (Vol. 3B, 23.1.4: FLAGS, CS,
 ;;;;   IP pushed, IF, TF and AC cleared); in protected mode through 16- and
@@ -105,9 +116,7 @@
 
 ;; what the system level refuses, by name (*I386-SYS-REFUSED*: the reason's number; guest.lisp stops the
 ;; step with +I386-REFUSED+ and the machine says it with I386-SAY-REFUSAL)
-(defconstant +rf-gate+ 1)          ; a far JMP or CALL through a call gate
-(defconstant +rf-task+ 2)          ; a task switch: a task gate, a TSS as a far target, IRET with NT
-(defconstant +rf-vm86+ 3)          ; virtual-8086 mode
+(defconstant +rf-gate+ 1)          ; a far JMP or CALL through an IA-32e mode call gate (16 bytes)
 (defconstant +rf-cr+ 4)            ; a control register this description has not (CR1, CR5-CR7, CR8)
 (defconstant +rf-shutdown+ 5)      ; an exception in the delivery of a double fault: the processor shuts down
 
@@ -174,9 +183,58 @@
 (defmacro vm-p (cpu) `(logbitp 17 (i386-eflags ,cpu)))
 
 (defun i386-cpl (cpu)
-  "the current privilege level: 0 in real-address mode, CS's RPL in protected mode (Vol. 3A, 6.5)"
+  "the current privilege level: 0 in real-address mode, 3 in virtual-8086 mode (Vol. 3B, 22.2.1), CS's RPL
+   in protected mode (Vol. 3A, 6.5)"
   (declare (type i386 cpu))
-  (if (pe-p cpu) (logand (aref (i386-sel cpu) +cs+) 3) 0))
+  (cond ((not (pe-p cpu)) 0)
+        ((vm-p cpu) 3)
+        (t (logand (aref (i386-sel cpu) +cs+) 3))))
+
+(defun i386-vm86-seg (cpu n sel)
+  "segment register N in virtual-8086 mode: the base SEL times 16, the limit FFFFh, a 16-bit segment of
+   DPL 3 (Vol. 3B, 22.1.1: the processor forms addresses as in real-address mode)"
+  (declare (type i386 cpu) (type u8 n) (type u32 sel))
+  (i386-seg-set cpu n (logand sel #xFFFF) (ash (logand sel #xFFFF) 4) #xFFFF (if (= n +cs+) #xFB #xF3))
+  nil)
+
+(defun i386-vm86-iopl-p (cpu)
+  "PUSHF, POPF, INT n and IRET may run: not in virtual-8086 mode, or IOPL 3; else #GP(0) (Vol. 3B, 22.2.7,
+   with no VME)"
+  (declare (type i386 cpu))
+  (if (and (vm-p cpu) (< (ldb (byte 2 12) (i386-eflags cpu)) 3))
+      (progn (i386-raise cpu +v-gp+ 0) nil)
+      t))
+
+(defun i386-io-map-ok (cpu w port)
+  "the W bits at I/O port PORT clear in the TSS's I/O permission bit map: a 32-bit (or IA-32e mode's) TSS,
+   the map's offset at 66h, every bit's byte within the TSS's limit (Vol. 1, 19.5.2)"
+  (declare (type i386 cpu) (type u8 w) (type u32 port))
+  (let ((ok (and (>= (ldb (byte 4 0) (i386-tra cpu)) 9) (>= (i386-trl cpu) #x67))))
+    (when ok
+      (setf (i386-sysacc cpu) 1)
+      (let* ((base (i386-lread cpu 16 (wrap 64 (+ (i386-trb cpu) #x66))))
+             (at (+ base (ash (logand port #xFFFF) -3))))
+        (declare (type u32 base at))
+        (if (> (+ at 1) (i386-trl cpu))
+            (setq ok nil)
+            (let ((bits (i386-lread cpu 16 (wrap 64 (+ (i386-trb cpu) at))))
+                  (mask (ash (- (ash 1 (floor w 8)) 1) (logand port 7))))
+              (declare (type u32 bits mask))
+              (setq ok (= (logand bits mask) 0)))))
+      (setf (i386-sysacc cpu) 0))
+    ok))
+
+(defun i386-io-ok (cpu w port)
+  "an access of W bits at I/O port PORT may be made: real-address mode, CPL <= IOPL in protected mode,
+   else (virtual-8086 mode too) its bits clear in the TSS's I/O permission bit map; else #GP(0) ([SDM] IN,
+   OUT)"
+  (declare (type i386 cpu) (type u8 w) (type u32 port))
+  (if (or (not (pe-p cpu)) (and (not (vm-p cpu)) (<= (i386-cpl cpu) (ldb (byte 2 12) (i386-eflags cpu)))))
+      t
+      (let ((ok (i386-io-map-ok cpu w port)))
+        (unless (= (i386-fault cpu) 0) (setq ok nil))
+        (unless ok (i386-raise cpu +v-gp+ 0))
+        ok)))
 
 (defun i386-code32-p (cpu)
   "CS's D bit: 32-bit operands and addresses by default (Vol. 3A, 3.4.5)"
@@ -407,6 +465,91 @@
   (setf (i386-neip cpu) (if (= (i386-osize cpu) 16) (logand off #xFFFF) off) (i386-farx cpu) 1)
   nil)
 
+(defun i386-tss-stack (cpu dpl)
+  "the stack of privilege level DPL in the current TSS -> SS << 32 | ESP (Vol. 3A, 9.2.1: a 32-bit TSS holds
+   ESPn at 4 + 8n and SSn at 8 + 8n; a 16-bit one, type 1 or 3, SPn at 2 + 4n and SSn at 4 + 4n)"
+  (declare (type i386 cpu) (type u32 dpl))
+  (let ((t32 (>= (ldb (byte 4 0) (i386-tra cpu)) 9)))
+    (setf (i386-sysacc cpu) 1)
+    (let ((sp (if t32
+                  (i386-lread cpu 32 (wrap 32 (+ (i386-trb cpu) 4 (* 8 dpl))))
+                  (i386-lread cpu 16 (wrap 32 (+ (i386-trb cpu) 2 (* 4 dpl))))))
+          (ss (i386-lread cpu 16 (wrap 32 (+ (i386-trb cpu) (if t32 (+ 8 (* 8 dpl)) (+ 4 (* 4 dpl))))))))
+      (declare (type u32 sp ss))
+      (setf (i386-sysacc cpu) 0)
+      (logior sp (ash (logand ss #xFFFF) 32)))))
+
+(defun i386-call-gate (cpu gsel g kind ret)
+  "a far JMP or CALL (KIND +TASK-JMP+ or +TASK-CALL+) through the call gate G, selector GSEL ([SDM] CALL,
+   CALL-GATE; JMP, CALL-GATE; Vol. 3A, 6.8.4-6.8.5): the gate's DPL at least CPL and RPL; its code segment
+   one of DPL <= CPL (JMP: DPL = CPL unless conforming). A CALL to a more privileged non-conforming segment
+   takes the stack of that level from the TSS, pushes the old SS and ESP, copies the gate's parameter
+   count of words or doublewords from the old stack; then CS and the return address. A 16-bit gate (type 4)
+   pushes words and its offset is 16 bits"
+  (declare (type i386 cpu) (type u32 gsel kind ret) (type u64 g))
+  (let* ((gdpl (ldb (byte 2 45) g)) (cpl (i386-cpl cpu)) (b (if (logbitp 43 g) 4 2))
+         (sel (ldb (byte 16 16) g)) (count (ldb (byte 5 32) g))
+         (off (if (= b 4) (logior (ldb (byte 16 0) g) (ash (ldb (byte 16 48) g) 16)) (ldb (byte 16 0) g))))
+    (declare (type u32 gdpl cpl sel count off) (type u8 b))
+    (cond ((or (< gdpl cpl) (< gdpl (logand gsel 3))) (i386-raise cpu +v-gp+ (logand gsel #xFFFC)))
+          ((not (logbitp 47 g)) (i386-raise cpu +v-np+ (logand gsel #xFFFC)))
+          ((= (logand sel #xFFFC) 0) (i386-raise cpu +v-gp+ 0))
+          (t
+           (let ((a (i386-desc-addr cpu sel)))
+             (declare (type u64 a))
+             (when (/= (i386-fault cpu) 0) (return-from i386-call-gate nil))
+             (let* ((d (i386-desc-read cpu a)) (attr (desc-attr d)) (dpl (attr-dpl attr))
+                    (conf (logbitp 2 (attr-type attr))))
+               (declare (type u64 d) (type u32 attr dpl))
+               (cond ((or (not (attr-s-p attr)) (not (attr-code-p attr)) (> dpl cpl)
+                          (and (= kind +task-jmp+) (not conf) (/= dpl cpl)))
+                      (i386-raise cpu +v-gp+ (logand sel #xFFFC)))
+                     ((not (attr-present-p attr)) (i386-raise cpu +v-np+ (logand sel #xFFFC)))
+                     ((= kind +task-jmp+)
+                      (i386-load-cs cpu sel a cpl)
+                      (setf (i386-neip cpu) off (i386-farx cpu) 1))
+                     ((and (< dpl cpl) (not conf))
+                      ;; a more privileged level: its stack from the TSS, then the old one's SS, ESP and
+                      ;; parameters
+                      (let* ((st (i386-tss-stack cpu dpl)) (nsp (ldb (byte 32 0) st)) (nss (ldb (byte 16 32) st))
+                             (oss (aref (i386-sel cpu) +ss+)) (osp (gpr cpu 4)) (ocs (aref (i386-sel cpu) +cs+))
+                             (osbase (aref (i386-sbase cpu) +ss+)) (os32 (i386-stack32-p cpu))
+                             (ocbase (aref (i386-sbase cpu) +cs+)) (oclimit (aref (i386-slimit cpu) +cs+))
+                             (ocattr (aref (i386-sattr cpu) +cs+)) (ossl (aref (i386-slimit cpu) +ss+))
+                             (ossa (aref (i386-sattr cpu) +ss+)))
+                        (declare (type u64 st) (type u32 nsp nss oss osp ocs osbase ocbase oclimit ocattr ossl ossa))
+                        (when (/= (i386-fault cpu) 0) (return-from i386-call-gate nil))
+                        (i386-load-cs cpu sel a dpl)
+                        ;; an SS the TSS gives that does not load is #TS(SS)
+                        (unless (= (i386-load-seg cpu +ss+ nss) 1)
+                          (i386-seg-set cpu +cs+ ocs ocbase oclimit ocattr)
+                          (setf (i386-errcode cpu) (logand nss #xFFFC) (i386-fault cpu) (+ +v-ts+ 1))
+                          (return-from i386-call-gate nil))
+                        (setf (gpr cpu 4) nsp)
+                        (i386-push cpu b oss)
+                        (i386-push cpu b (if (= b 2) (logand osp #xFFFF) osp))
+                        ;; the parameters, the last pushed first: old stack + (count - 1 - k) * b
+                        (dotimes (k count)
+                          (let* ((at (wrap 32 (+ (if os32 osp (logand osp #xFFFF)) (* b (- count 1 k)))))
+                                 (v (i386-lread cpu (* 8 b) (wrap 32 (+ osbase (if os32 at (logand at #xFFFF)))))))
+                            (declare (type u32 at v))
+                            (i386-push cpu b v)))
+                        (i386-push cpu b ocs)
+                        (i386-push cpu b ret)
+                        (if (= (i386-fault cpu) 0)
+                            (setf (i386-neip cpu) off (i386-farx cpu) 1)
+                            ;; a fault on the new stack: the old CS, SS and ESP again
+                            (progn (i386-seg-set cpu +cs+ ocs ocbase oclimit ocattr)
+                                   (i386-seg-set cpu +ss+ oss osbase ossl ossa)
+                                   (setf (gpr cpu 4) osp)))))
+                     (t
+                      (i386-push cpu b (aref (i386-sel cpu) +cs+))
+                      (i386-push cpu b ret)
+                      (when (= (i386-fault cpu) 0)
+                        (i386-load-cs cpu sel a cpl)
+                        (setf (i386-neip cpu) off (i386-farx cpu) 1)))))))))
+  nil)
+
 (defun i386-code-desc (cpu sel kind ret)
   "the descriptor of code segment SEL for a far JMP or CALL (KIND: +TASK-JMP+ or +TASK-CALL+) at the same
    privilege -> its address, or 0 with the fault raised, a refusal (a call gate), or a task switched to (a
@@ -422,7 +565,7 @@
               (declare (type u64 d) (type u32 attr cpl dpl))
               (cond ((not (attr-s-p attr))
                      (case (attr-type attr)
-                       ((4 12) (i386-refuse +rf-gate+))
+                       ((4 12) (i386-call-gate cpu sel d kind ret))
                        ;; a TSS or a task gate: DPL >= CPL and >= RPL ([SDM] JMP, CALL: TASK-GATE, TASK-STATE-SEGMENT)
                        ((1 3 9 11 5)
                         (cond ((or (< dpl cpl) (< dpl (logand sel 3))) (i386-raise cpu +v-gp+ (logand sel #xFFFC)))
@@ -454,7 +597,7 @@
 ;;; selectors), the new TSS's state is loaded (CR3, EIP, EFLAGS, the registers, LDTR, the segments), TR
 ;;; names the new TSS and CR0.TS is set. CALL and the interrupt put the old TR in the new TSS's link field
 ;;; and set NT; JMP and IRET mark the old TSS available, JMP, CALL and the interrupt the new one busy.
-;;; Only the 32-bit TSS (type 9 and 11) is described: a 16-bit one (type 1 and 3) is refused. The checks
+;;; The 32-bit TSS (type 9 and 11) and the 16-bit one (type 1 and 3, Figure 9-11) are described. The checks
 ;;; of Table 9-1 that fault in the new task are those of the segment loads (I386-LOAD-SEG); the CS checks
 ;;; are its presence and its being code. The debug trap (T) and the I/O map are not read.
 
@@ -496,10 +639,8 @@
     (let* ((d (i386-desc-read cpu a)) (attr (desc-attr d)) (type (attr-type attr))
            (nb (desc-base d)) (nl (desc-limit d)) (ob (i386-trb cpu)) (old (i386-trs cpu)))
       (declare (type u64 d ob) (type u32 attr type nb nl old))
-      (cond ((or (attr-s-p attr) (not (or (= type 9) (= type 11))))
-             (if (or (= type 1) (= type 3))
-                 (i386-refuse +rf-task+)
-                 (i386-raise cpu +v-gp+ (logand sel #xFFFC)))
+      (cond ((or (attr-s-p attr) (not (or (= type 1) (= type 3) (= type 9) (= type 11))))
+             (i386-raise cpu +v-gp+ (logand sel #xFFFC))
              (return-from i386-task-switch 0))
             ;; IRET returns to a busy TSS; the others go to an available one
             ((/= (logand type 2) (if (= kind +task-iret+) 2 0))
@@ -508,32 +649,52 @@
             ((not (attr-present-p attr))
              (i386-raise cpu +v-np+ (logand sel #xFFFC))
              (return-from i386-task-switch 0))
-            ((< nl #x67)
+            ((< nl (if (>= type 9) #x67 #x2B))
              (i386-raise cpu +v-ts+ (logand sel #xFFFC))
              (return-from i386-task-switch 0)))
-      ;; the old task's state
+      ;; the old task's state, in its TSS's format
       (let ((fl (i386-eflags cpu)))
         (declare (type u32 fl))
         (when (= kind +task-iret+) (setq fl (logand fl (wrap 32 (lognot #x4000)))))
-        (tss-put cpu ob #x20 32 ret)
-        (tss-put cpu ob #x24 32 fl))
-      (dotimes (k 8) (tss-put cpu ob (+ #x28 (* 4 k)) 32 (gpr cpu k)))
-      (dotimes (n 6) (tss-put cpu ob (+ #x48 (* 4 n)) 16 (aref (i386-sel cpu) n)))
+        (if (>= (ldb (byte 4 0) (i386-tra cpu)) 9)
+            (progn
+              (tss-put cpu ob #x20 32 ret)
+              (tss-put cpu ob #x24 32 fl)
+              (dotimes (k 8) (tss-put cpu ob (+ #x28 (* 4 k)) 32 (gpr cpu k)))
+              (dotimes (n 6) (tss-put cpu ob (+ #x48 (* 4 n)) 16 (aref (i386-sel cpu) n))))
+            ;; a 16-bit TSS (Figure 9-11): IP, FLAGS, AX-DI, then ES, CS, SS, DS
+            (progn
+              (tss-put cpu ob #x0E 16 (logand ret #xFFFF))
+              (tss-put cpu ob #x10 16 (logand fl #xFFFF))
+              (dotimes (k 8) (tss-put cpu ob (+ #x12 (* 2 k)) 16 (logand (gpr cpu k) #xFFFF)))
+              (dotimes (n 4) (tss-put cpu ob (+ #x22 (* 2 n)) 16 (aref (i386-sel cpu) n))))))
       (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
       (when (or (= kind +task-jmp+) (= kind +task-iret+)) (tss-busy cpu old 0))
       (when (or (= kind +task-call+) (= kind +task-int+)) (tss-put cpu nb 0 16 old))
       (unless (= kind +task-iret+) (tss-busy cpu sel 1))
       (setf (i386-trs cpu) (logand sel #xFFFF) (i386-trb cpu) nb (i386-trl cpu) nl
             (i386-tra cpu) (logior attr 2))
-      ;; the new task's state
-      (let ((cr3 (tss-get cpu nb #x1C 32)) (eip (tss-get cpu nb #x20 32)) (fl (tss-get cpu nb #x24 32))
-            (ldt (logand (tss-get cpu nb #x60 16) #xFFFF)) (cs (logand (tss-get cpu nb #x4C 16) #xFFFF)))
+      ;; the new task's state; a 16-bit TSS has no CR3, FS or GS (they stay), and the upper halves of
+      ;; EFLAGS and the registers stay *unverified: [SDM3] 9.6 says a 16-bit task's state is only these
+      ;; fields*
+      (let* ((t32 (>= type 9))
+             (cr3 (if t32 (tss-get cpu nb #x1C 32) (i386-cr3 cpu)))
+             (eip (if t32 (tss-get cpu nb #x20 32) (logand (tss-get cpu nb #x0E 16) #xFFFF)))
+             (fl (if t32
+                     (tss-get cpu nb #x24 32)
+                     (logior (logand (i386-eflags cpu) #xFFFF0000) (logand (tss-get cpu nb #x10 16) #xFFFF))))
+             (ldt (logand (tss-get cpu nb (if t32 #x60 #x2A) 16) #xFFFF))
+             (cs (logand (tss-get cpu nb (if t32 #x4C #x24) 16) #xFFFF)))
         (declare (type u32 cr3 eip fl ldt cs))
-        (dotimes (k 8) (setf (gpr cpu k) (tss-get cpu nb (+ #x28 (* 4 k)) 32)))
+        (dotimes (k 8)
+          (setf (gpr cpu k) (if t32
+                                (tss-get cpu nb (+ #x28 (* 4 k)) 32)
+                                (logior (logand (gpr cpu k) #xFFFF0000)
+                                        (logand (tss-get cpu nb (+ #x12 (* 2 k)) 16) #xFFFF)))))
         (when (or (= kind +task-call+) (= kind +task-int+)) (setq fl (logior fl #x4000)))
         (setf (i386-eflags cpu) (logior 2 (logand fl #x3F7FD7))
               (i386-cr0 cpu) (logior (i386-cr0 cpu) 8))
-        (when (logbitp 31 (i386-cr0 cpu)) (setf (i386-cr3 cpu) cr3) (i386-tlb-flush cpu))
+        (when (and t32 (logbitp 31 (i386-cr0 cpu))) (setf (i386-cr3 cpu) cr3) (i386-tlb-flush cpu))
         ;; LDTR, then CS (its RPL the new CPL), then SS and the data segments
         (if (= (logand ldt #xFFFC) 0)
             (setf (i386-ldts cpu) ldt (i386-ldtb cpu) 0 (i386-ldtl cpu) 0)
@@ -546,6 +707,15 @@
                   (i386-raise cpu +v-ts+ (logand ldt #xFFFC))
                   (return-from i386-task-switch 0))
                 (setf (i386-ldts cpu) ldt (i386-ldtb cpu) (desc-base ld) (i386-ldtl cpu) (desc-limit ld)))))
+        ;; a 32-bit task with VM set: virtual-8086 mode, its segments as real-address mode's (Vol. 3B, 22.2.5)
+        (when (vm-p cpu)
+          (i386-vm86-seg cpu +cs+ cs) (i386-vm86-seg cpu +ss+ (tss-get cpu nb #x50 16))
+          (i386-vm86-seg cpu +ds+ (tss-get cpu nb #x54 16)) (i386-vm86-seg cpu +es+ (tss-get cpu nb #x48 16))
+          (i386-vm86-seg cpu +fs+ (tss-get cpu nb #x58 16)) (i386-vm86-seg cpu +gs+ (tss-get cpu nb #x5C 16))
+          (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
+          (setf (i386-neip cpu) (logand eip #xFFFF) (i386-eip cpu) (logand eip #xFFFF) (i386-farx cpu) 1)
+          (i386-cache-flush)
+          (return-from i386-task-switch 1))
         (let ((ca (if (= (logand cs #xFFFC) 0) 0 (i386-desc-addr cpu cs))))
           (declare (type u64 ca))
           (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
@@ -555,11 +725,11 @@
               (i386-raise cpu (if (and (/= ca 0) (not (attr-present-p cattr))) +v-np+ +v-ts+) (logand cs #xFFFC))
               (return-from i386-task-switch 0))
             (i386-load-cs cpu cs ca (logand cs 3))))
-        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +ss+ (logand (tss-get cpu nb #x50 16) #xFFFF)))
-        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +ds+ (logand (tss-get cpu nb #x54 16) #xFFFF)))
-        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +es+ (logand (tss-get cpu nb #x48 16) #xFFFF)))
-        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +fs+ (logand (tss-get cpu nb #x58 16) #xFFFF)))
-        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +gs+ (logand (tss-get cpu nb #x5C 16) #xFFFF)))
+        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +ss+ (logand (tss-get cpu nb (if t32 #x50 #x26) 16) #xFFFF)))
+        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +ds+ (logand (tss-get cpu nb (if t32 #x54 #x28) 16) #xFFFF)))
+        (when (= (i386-fault cpu) 0) (i386-load-seg cpu +es+ (logand (tss-get cpu nb (if t32 #x48 #x22) 16) #xFFFF)))
+        (when (and t32 (= (i386-fault cpu) 0)) (i386-load-seg cpu +fs+ (logand (tss-get cpu nb #x58 16) #xFFFF)))
+        (when (and t32 (= (i386-fault cpu) 0)) (i386-load-seg cpu +gs+ (logand (tss-get cpu nb #x5C 16) #xFFFF)))
         (unless (= (i386-fault cpu) 0) (return-from i386-task-switch 0))
         (setf (i386-neip cpu) eip (i386-eip cpu) eip (i386-farx cpu) 1)
         (i386-cache-flush)
@@ -636,7 +806,10 @@
                             (when (/= (i386-fault cpu) 0) (return-from i386-return-far 0))
                             (i386-load-cs cpu cs a rpl)
                             (unless (= (i386-load-seg cpu +ss+ nss) 1) (return-from i386-return-far 0))
-                            (setf (gpr cpu 4) (if (= bytes 2) (logior (logand (gpr cpu 4) #xFFFF0000) nsp) nsp))
+                            ;; RET imm16 releases its bytes from the outer stack too (the parameters a call
+                            ;; gate copied)
+                            (setq nsp (wrap 32 (+ nsp extra)))
+                            (setf (gpr cpu 4) (if (= bytes 2) (logior (logand (gpr cpu 4) #xFFFF0000) (logand nsp #xFFFF)) nsp))
                             (i386-null-outer cpu +es+ rpl) (i386-null-outer cpu +ds+ rpl)
                             (i386-null-outer cpu +fs+ rpl) (i386-null-outer cpu +gs+ rpl)
                             (i386-go cpu eip)
@@ -656,6 +829,21 @@
         (i386-return-far cpu eip cs b extra)))
   nil)
 
+(defun i386-iret-vm86 (cpu eip cs fl)
+  "IRETD at CPL 0 with VM set in the EFLAGS image: to virtual-8086 mode, ESP, SS, ES, DS, FS and GS popped
+   after EIP, CS and EFLAGS ([SDM] IRET, RETURN-TO-VIRTUAL-8086-MODE)"
+  (declare (type i386 cpu) (type u32 eip cs fl))
+  (let ((esp (i386-peek cpu 4 12)) (ss (i386-peek cpu 4 16)) (es (i386-peek cpu 4 20)) (ds (i386-peek cpu 4 24))
+        (fs (i386-peek cpu 4 28)) (gs (i386-peek cpu 4 32)))
+    (declare (type u32 esp ss es ds fs gs))
+    (unless (= (i386-fault cpu) 0) (return-from i386-iret-vm86 nil))
+    (setf (i386-eflags cpu) (logior 2 (logand fl #x3F7FD7)))
+    (i386-vm86-seg cpu +cs+ cs) (i386-vm86-seg cpu +ss+ ss) (i386-vm86-seg cpu +es+ es)
+    (i386-vm86-seg cpu +ds+ ds) (i386-vm86-seg cpu +fs+ fs) (i386-vm86-seg cpu +gs+ gs)
+    (setf (gpr cpu 4) esp (i386-neip cpu) (logand eip #xFFFF) (i386-farx cpu) 1)
+    (i386-cache-flush))
+  nil)
+
 (defun i386-iret (cpu)
   "IRET, IRETD ([SDM] IRET): real-address mode, or protected mode to the same or an outer level"
   (declare (type i386 cpu))
@@ -663,8 +851,18 @@
          (fl (i386-peek cpu b (* 2 b))))
     (declare (type u8 b) (type u32 eip cs fl))
     (unless (= (i386-fault cpu) 0) (return-from i386-iret nil))
-    (cond ((or (not (pe-p cpu)) (vm-p cpu))
-           (when (vm-p cpu) (i386-refuse +rf-vm86+) (return-from i386-iret nil))
+    (cond ((vm-p cpu)
+           ;; virtual-8086 mode: IOPL 3, as real-address mode's but IOPL kept (Vol. 3B, 22.2.7; IRET's
+           ;; VIRTUAL-8086-MODE); else #GP(0)
+           (when (i386-vm86-iopl-p cpu)
+             (i386-set-sp cpu (wrap 32 (+ (i386-sp cpu) (* 3 b))))
+             (i386-set-cs-real cpu cs)
+             (setf (i386-eflags cpu)
+                   (if (= b 2)
+                       (logior 2 (logand (i386-eflags cpu) #xFFFF3000) (logand fl #x4FD5))
+                       (logior 2 (logand (i386-eflags cpu) #x1A3000) (logand fl #x244FD5))))
+             (i386-go cpu eip)))
+          ((not (pe-p cpu))
            (i386-set-sp cpu (wrap 32 (+ (i386-sp cpu) (* 3 b))))
            (i386-set-cs-real cpu cs)
            ;; real-address mode: every flag but VM, VIF, VIP (IRET's REAL-ADDRESS-MODE: "EFLAGS AND 257FD5H")
@@ -676,7 +874,7 @@
           ;; NT: back to the task the current TSS's link names ([SDM] IRET, TASK-RETURN)
           ((logbitp 14 (i386-eflags cpu))
            (i386-task-switch cpu (logand (tss-get cpu (i386-trb cpu) 0 16) #xFFFF) +task-iret+ (i386-neip cpu)))
-          ((and (= b 4) (logbitp 17 fl) (= (i386-cpl cpu) 0)) (i386-refuse +rf-vm86+))
+          ((and (= b 4) (logbitp 17 fl) (= (i386-cpl cpu) 0)) (i386-iret-vm86 cpu eip cs fl))
           (t
            (let ((cpl (i386-cpl cpu)))
              (declare (type u32 cpl))
@@ -704,8 +902,9 @@
     (i386-lm-deliver cpu v ret soft errp code)
     (return-from i386-deliver nil))
   (cond
-    ((or (not (pe-p cpu)) (vm-p cpu))
-     (when (vm-p cpu) (i386-refuse +rf-vm86+) (return-from i386-deliver nil))
+    ;; INT n, INT3, INTO in virtual-8086 mode below IOPL 3: #GP(0) (Vol. 3B, 22.3.1.1, no VME)
+    ((and (= soft 1) (not (i386-vm86-iopl-p cpu))) nil)
+    ((not (pe-p cpu))
      ;; real-address mode (Vol. 3B, 23.1.4; INT n's REAL-ADDRESS-MODE): the vector's far pointer
      (if (> (+ (* 4 v) 3) (i386-idtl cpu))
          (i386-raise cpu +v-gp+ 0)
@@ -755,7 +954,9 @@
                 (oldbase (aref (i386-sbase cpu) +cs+)) (oldlimit (aref (i386-slimit cpu) +cs+))
                 (oldattr (aref (i386-sattr cpu) +cs+)))
            (declare (type u64 cd) (type u32 cattr cdpl oldfl oldcs oldss oldsp oldbase oldlimit oldattr))
-           (cond ((or (not (attr-s-p cattr)) (not (attr-code-p cattr)) (> cdpl cpl))
+           (cond ((or (not (attr-s-p cattr)) (not (attr-code-p cattr)) (> cdpl cpl)
+                      ;; from virtual-8086 mode: a non-conforming segment of DPL 0 only (Vol. 3B, 22.3.1.1)
+                      (and (vm-p cpu) (or (/= cdpl 0) (logbitp 2 (attr-type cattr)))))
                   (i386-raise cpu +v-gp+ (logand sel #xFFFC)) (return-from i386-deliver nil))
                  ((not (attr-present-p cattr))
                   (i386-raise cpu +v-np+ (logand sel #xFFFC)) (return-from i386-deliver nil)))
@@ -774,14 +975,24 @@
                  (declare (type u32 nsp nss) (type u8 sys) (ignorable sys))
                  (setf (i386-sysacc cpu) 0)
                  (when (/= (i386-fault cpu) 0) (return-from i386-deliver nil))
+                 ;; out of virtual-8086 mode: VM clear before the new SS is loaded as protected mode's
+                 (setf (i386-eflags cpu) (logand (i386-eflags cpu) (wrap 32 (lognot +fl-vm+))))
                  ;; the new SS is loaded at the handler's level
                  (i386-load-cs cpu sel ca cdpl)
                  ;; an SS the TSS gives that does not load is #TS(SS) (7.12.1)
                  (unless (= (i386-load-seg cpu +ss+ nss) 1)
                    (i386-seg-set cpu +cs+ oldcs oldbase oldlimit oldattr)
-                   (setf (i386-errcode cpu) (logand nss #xFFFC) (i386-fault cpu) (+ +v-ts+ 1))
+                   (setf (i386-errcode cpu) (logand nss #xFFFC) (i386-fault cpu) (+ +v-ts+ 1)
+                         (i386-eflags cpu) oldfl)
                    (return-from i386-deliver nil))
                  (setf (gpr cpu 4) nsp)
+                 ;; from virtual-8086 mode: GS, FS, DS and ES pushed, then loaded null (Vol. 3B, 22.3.1.1,
+                 ;; Figure 22-5)
+                 (when (logbitp 17 oldfl)
+                   (i386-push cpu b (aref (i386-sel cpu) +gs+)) (i386-push cpu b (aref (i386-sel cpu) +fs+))
+                   (i386-push cpu b (aref (i386-sel cpu) +ds+)) (i386-push cpu b (aref (i386-sel cpu) +es+))
+                   (i386-seg-set cpu +gs+ 0 0 0 0) (i386-seg-set cpu +fs+ 0 0 0 0)
+                   (i386-seg-set cpu +ds+ 0 0 0 0) (i386-seg-set cpu +es+ 0 0 0 0))
                  (i386-push cpu b oldss)
                  (i386-push cpu b oldsp))
                (i386-load-cs cpu sel ca cpl))
@@ -1064,9 +1275,7 @@
 ;; what *I386-SYS-REFUSED* names, said by the machine after the stop +I386-REFUSED+ (guest.lisp)
 (defun i386-say-refusal ()
   (case *i386-sys-refused*
-    (1 (host-write-string "a far JMP or CALL through a call gate, which the system level does not describe yet"))
-    (2 (host-write-string "a task switch (a task gate, a TSS as a far target, IRET with NT), which the system level does not describe yet"))
-    (3 (host-write-string "virtual-8086 mode, which the system level does not describe yet"))
+    (1 (host-write-string "a far JMP or CALL through an IA-32e mode call gate, which the system level does not describe yet"))
     (4 (host-write-string "a control register IA-32 has not (CR1, CR5-CR8)"))
     (5 (host-write-string "an exception in the delivery of a double fault: the processor shuts down (a triple fault)"))
     (otherwise (host-write-string "nothing")))

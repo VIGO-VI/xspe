@@ -164,8 +164,14 @@
   (declare (type i386 cpu) (type u8 w) (type u32 port v) (ignorable cpu v))
   (setq *i386-port-refused* (+ 1 port (ash w 16) (ash 1 24)))
   nil)
-(defmacro x86-port-in (cpu w port) `(i386-port-in ,cpu ,w ,port))
-(defmacro x86-port-out (cpu w port v) `(i386-port-out ,cpu ,w ,port ,v))
+;; the I/O permission check (sys.lisp defines it again: IOPL and the TSS's bit map); a refused access
+;; raises #GP(0) and is not made
+(declaim (notinline i386-io-ok))
+(defun i386-io-ok (cpu w port) (declare (type i386 cpu) (type u8 w) (type u32 port) (ignorable cpu w port)) t)
+(defmacro x86-port-in (cpu w port)
+  `(if (i386-io-ok ,cpu ,w ,port) (i386-port-in ,cpu ,w ,port) 0))
+(defmacro x86-port-out (cpu w port v)
+  `(when (i386-io-ok ,cpu ,w ,port) (i386-port-out ,cpu ,w ,port ,v)))
 
 (declaim (notinline x86-sreg x86-set-sreg))
 (defun x86-sreg (cpu n)

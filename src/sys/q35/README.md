@@ -19,7 +19,7 @@ instructions, then stops on an early fault (the open item).
 
 | Part | Where | State |
 | --- | --- | --- |
-| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, gates, task switches (32-bit TSS), MSRs, CPUID, TSC, SMM | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | runs SeaBIOS and the Visopsys 0.92 kernel; VM86, 16-bit TSSes and call gates are refused by name |
+| CPU system level: real-address and protected mode, segments, paging (32-bit, PAE, NX), IDT, call gates, task switches (16- and 32-bit TSS), virtual-8086 mode, the I/O permission bit map, MSRs, CPUID, TSC, SMM | `src/isa/i386/sys.lisp`, `paging.lisp`, `sysforms.lisp` | runs SeaBIOS and the Visopsys 0.92 kernel; q35_pm86 checks call gates, a 16-bit TSS and virtual-8086 mode against QEMU; no VME or PVI |
 | IA-32e mode: EFER, 4-level paging, the 64-bit IDT and IST, SYSCALL/SYSRET, SWAPGS, FS/GS bases, compatibility mode, CR8, qemu64's CPUID ([QEMU-CPU]) | `src/isa/i386/long.lisp`, `src/isa/x86/sysforms.lisp`, `bus.lisp` | 64-bit mode runs on the x86 guest, the other modes on the i386 guest, the registers moved across at a change; no SYSCALL from compatibility mode, I/O bitmap, 1 GiB pages or LA57; SMM keeps the IA-32 save map, the 64-bit state aside |
 | RAM, the BIOS ROM, PAM shadowing, SMRAM, A20, the memory map | `mem.lisp` | done for SeaBIOS |
 | PCI host: CF8h/CFCh and ECAM at B0000000h; MCH 00:00.0, LPC 00:1F.0, SMBus 00:1F.3 | `board.lisp`, `chipset.lisp` | done for SeaBIOS |

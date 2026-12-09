@@ -197,6 +197,8 @@ table says the platforms each value builds on.
 | `alsa` | Linux, FreeBSD, DragonFly | an ALSA PCM (`alsa.c`), mmap'd; a hw PCM's buffer the ring |
 | `pulse` | Linux, the BSDs | a PulseAudio stream (`pulse.c`), the asynchronous API |
 | `pipewire` | Linux, FreeBSD, DragonFly | a PipeWire stream (`pipewire.c`), its real-time process callback |
+| `sb`, `gus` | DOS | that card alone ([Synth hosts](#synth-hosts)) |
+| `opl2`, `opl3`, `speaker` | DOS | a sound chip playing the audio state as partials on its voices ([Synth hosts](#synth-hosts)) |
 | `none` | all | no device: `KIT_AUDIO_OUT`'s file alone |
 
 Only the chosen host's file is compiled into the kit (`CTIL_AUDIO_<HOST>`),

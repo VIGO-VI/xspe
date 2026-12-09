@@ -829,7 +829,10 @@
    its HLT) -> +I386-DELIVERED+ or +I386-SHUTDOWN+"
   (declare (type i386 cpu) (type u8 v))
   (setf (i386-fault cpu) 0)
-  (i386-deliver cpu v (if (lm-model-p) (i386-lm-ip cpu) (i386-eip cpu)) 0 0 0)
+  ;; IA-32e mode's return address is 64 bits: straight to its delivery
+  (if (and (lm-model-p) (lma-p cpu))
+      (i386-lm-deliver cpu v (i386-lm-ip cpu) 0 0 0)
+      (i386-deliver cpu v (i386-eip cpu) 0 0 0))
   (if (= (i386-fault cpu) 0) +i386-delivered+ (i386-exception cpu)))
 
 ;;; ---- control registers (MOV to and from CR's page; Vol. 3A, 2.5) -------------------------

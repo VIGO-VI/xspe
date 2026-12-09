@@ -7,3 +7,13 @@ set(hexagon_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(hexagon_sem ${XSPE_CORE} ${XSPE_HEXAGON} ${hexagon_t}/run.lisp ${hexagon_t}/sem.lisp)
 xspe_eval_test(hexagon_enc ${XSPE_CORE} ${XSPE_HEXAGON} ${hexagon_t}/run.lisp ${hexagon_t}/encref.lisp ${hexagon_t}/enc.lisp)
 xspe_eval_test(hexagon_qemu ${XSPE_CORE} ${XSPE_HEXAGON} ${hexagon_t}/run.lisp ${hexagon_t}/qemuref.lisp ${hexagon_t}/qemu.lisp)
+# which version has which instruction: v5, v66 and v79 (vers.lisp)
+xspe_hexagon_files(hexagon_vers_l "v5;v66;v79")
+xspe_eval_test(hexagon_vers ${XSPE_CORE} ${hexagon_vers_l} ${hexagon_t}/run.lisp ${hexagon_t}/vers.lisp)
+# the regenerated gen/ equals the committed one (tools/hexgen)
+if(XSPE_REGEN AND TARGET hexgen)
+    add_test(NAME hexagon_regen
+        COMMAND ${CMAKE_COMMAND} -DHEXGEN=$<TARGET_FILE:hexgen> "-DARGS=${XSPE_HEXGEN_ARGS}"
+            -DREF=${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen -DOUT=${CMAKE_CURRENT_BINARY_DIR}/hexagon_regen
+            -P ${hexagon_t}/regen.cmake)
+endif()

@@ -1,0 +1,17 @@
+v5   has J2_jumptpt                               00000000
+v5   has S2_pstorerit_pi_nt                       00000000
+v5   has V2_vallocframe_imm                       00000000
+v5   J2_jumptpt packet: exception                 00000001
+v5   USR after usr = #xFFFFFFFF: FPSAT            00000000
+v66  has J2_jumptpt                               00000001
+v66  has S2_pstorerit_pi_nt                       00000000
+v66  has V2_vallocframe_imm                       00000000
+v66  J2_jumptpt packet: exception                 00000000
+v66  USR after usr = #xFFFFFFFF: FPSAT            00000000
+v79  has J2_jumptpt                               00000001
+v79  has S2_pstorerit_pi_nt                       00000001
+v79  has V2_vallocframe_imm                       00000000
+v79  J2_jumptpt packet: exception                 00000000
+v79  USR after usr = #xFFFFFFFF: FPSAT            00000001
+15 checks, 0 wrong
+[exit 0]

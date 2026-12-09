@@ -76,6 +76,10 @@ trace, dczeroa, dcfetch multi, break, cabacdecbin's index).
   only in names LLVM gives some system and guest registers.
 - `hexagon_qemu`: the programs of `qprog/` against qemu-system-hexagon's
   final registers ([QEMUHEX-RUN], qemuref.py, qemuref.lisp).
+- `hexagon_vers`: v5, v66 and v79 loaded together: which has which
+  instruction, an illegal packet before V60, USR's FPSAT from V79.
+- `hexagon_regen` (with `-DXSPE_REGEN=ON`): a fresh hexgen run equals
+  `gen/`.
 
 The reference files are committed: the tests need neither LLVM nor QEMU.
 To make them again: encgen.lisp through `ctil --eval`, then `encref.py

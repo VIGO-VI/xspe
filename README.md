@@ -41,6 +41,7 @@ chosen guest/host pair, so every ISA can play guest or host.
 | [docs/media.md](docs/media.md) | The abstract media state: streams by handle, their output planes described as data, the copies counted; the media host (ffmpeg, none) chosen at build time and priced as a command ISA; the codecs' bitstreams described as data and parsers derived from them; FFmpeg benchmarked per stage as the derived decoders' baseline; raw video engines (i915 MFX, NVDEC, V4L2, VA-API) planned |
 | [docs/shade.md](docs/shade.md) | Shader programs: the abstract programmable pipeline, the RSX's vertex and fragment programs, their translation to SPIR-V |
 | [docs/texfmt.md](docs/texfmt.md) | Texture, vertex and surface formats: one vocabulary, derived host formats and conversions, layouts, the texture cache |
+| [docs/transcode.md](docs/transcode.md) | Plan: texture codecs and transcoders derived by the solver from formats as data (BC1 first), not written by hand |
 | [docs/tools.md](docs/tools.md) | Every tool of `tools/`: the transpilers, the generators and what each reads and writes, the cost and measurement tools, and the projects beside xspe (ucas, Amberlith, ScarletNX) |
 | [docs/tests.md](docs/tests.md) | Tests: golden files, accepting output, the ECL oracle, generated files, the documentation's check |
 | [docs/refs.md](docs/refs.md) | References: specifications, papers and projects the description relies on |

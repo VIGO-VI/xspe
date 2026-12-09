@@ -702,3 +702,26 @@ int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t heig
 	fprintf(stderr, "window: a dma-buf's present (DRI3 PixmapFromBuffers + Present) is not done yet\n");
 	return -1;
 }
+
+int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t height, uint32_t fourcc, int *fd,
+			    uint32_t *stride, uint32_t *offset)
+{
+	(void)w;
+	(void)i;
+	(void)width;
+	(void)height;
+	(void)fourcc;
+	(void)fd;
+	(void)stride;
+	(void)offset;
+	fprintf(stderr, "window: scanout buffers on X11 (DRI3 PixmapFromBuffers + Present) are not done yet\n");
+	return -1;
+}
+
+int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
+{
+	(void)w;
+	(void)i;
+	(void)acquire_fence_fd;
+	return -1;
+}

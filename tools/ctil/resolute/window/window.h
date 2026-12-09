@@ -60,7 +60,8 @@ enum {
 	CTIL_WIN_OPEN_FULLSCREEN = 1, CTIL_WIN_OPEN_VULKAN = 2, CTIL_WIN_OPEN_PICTURE = 4, CTIL_WIN_OPEN_METAL = 8,
 
 	/* the back ends, host-win-get 10 */
-	CTIL_WIN_HOST_NONE = 0, CTIL_WIN_HOST_SDL = 1, CTIL_WIN_HOST_X11 = 2, CTIL_WIN_HOST_WIN = 3
+	CTIL_WIN_HOST_NONE = 0, CTIL_WIN_HOST_SDL = 1, CTIL_WIN_HOST_X11 = 2, CTIL_WIN_HOST_WIN = 3,
+	CTIL_WIN_HOST_ANDROID = 4
 };
 
 #if defined(CTIL_WINDOW_SDL)
@@ -69,6 +70,8 @@ enum {
 #define CTIL_WIN_HOST CTIL_WIN_HOST_X11
 #elif defined(CTIL_WINDOW_WIN)
 #define CTIL_WIN_HOST CTIL_WIN_HOST_WIN
+#elif defined(CTIL_WINDOW_ANDROID)
+#define CTIL_WIN_HOST CTIL_WIN_HOST_ANDROID
 #else
 #define CTIL_WIN_HOST CTIL_WIN_HOST_NONE
 #endif
@@ -239,7 +242,8 @@ int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height);
    2 the XCB window, 3 the root window, 4 the HWND, 5 the HINSTANCE, 6 the SDL_Window -> the object, or NULL where
    the back end has none */
 enum { CTIL_WIN_NATIVE_XCB = 1, CTIL_WIN_NATIVE_XCB_WINDOW = 2, CTIL_WIN_NATIVE_XCB_ROOT = 3,
-       CTIL_WIN_NATIVE_HWND = 4, CTIL_WIN_NATIVE_HINSTANCE = 5, CTIL_WIN_NATIVE_SDL = 6 };
+       CTIL_WIN_NATIVE_HWND = 4, CTIL_WIN_NATIVE_HINSTANCE = 5, CTIL_WIN_NATIVE_SDL = 6,
+       CTIL_WIN_NATIVE_ANATIVEWINDOW = 7, CTIL_WIN_NATIVE_ASURFACECONTROL = 8, CTIL_WIN_NATIVE_AINPUTQUEUE = 9 };
 void *CTIL_N(win_native)(uint32_t w, uint32_t what);
 
 #ifdef VK_VERSION_1_0
@@ -255,5 +259,17 @@ int CTIL_N(win_vk_surface)(uint32_t w, VkInstance instance, VkSurfaceKHR *surfac
 int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out);
 int CTIL_N(win_metal_layer)(uint32_t w, void **out);
 int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc);
+
+/* Scanout buffers the back end owns (x11 through DRI3 PixmapFromBuffers + Present, i915, android_kms, the
+ * Android SurfaceControl): buffer I (0 .. 2) of window W, WIDTH x HEIGHT in FOURCC (DRM's), as a dma-buf, made at
+ * the first call (again when the size or format changes) -> 0 with its FD (the back end's: not closed by the
+ * caller), STRIDE and OFFSET, or -1 said (a back end without them refuses). A GPU host renders into it (imported:
+ * VK_EXT_external_memory_dma_buf) and shows it: buffer I shown once ACQUIRE_FENCE_FD (a sync file, -1 for none,
+ * the back end's to close) signals -> the release fence (a sync file) of the buffer shown before it, the caller's
+ * to wait on and close before writing that buffer again, or -1 (free now, or refused). No copy: the display
+ * scans the buffer out, or the compositor samples it. */
+int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t height, uint32_t fourcc, int *fd,
+			    uint32_t *stride, uint32_t *offset);
+int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd);
 
 #endif

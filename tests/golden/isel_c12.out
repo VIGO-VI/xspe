@@ -95,7 +95,7 @@ sti [30] (%1 sti (reg +ra+) d) verified 50/50
 stm [30] (%1 stm (reg +ra+) d m) verified 50/50
 pp6000: 27 instructions with one result, 27 covered
 not covered:
-37 others: no result to cover (P, a channel, the central memory, a loop, two places)
+39 others: no result to cover (P, a channel, the central memory, a loop, two places)
 pp170 -> pp170: 27 pp170 tiles (prices: the host's times)
 shn [10] (%1 shn (reg +ra+) d) verified 50/50
 lmn [10] (%1 lmn (reg +ra+) d) verified 50/50

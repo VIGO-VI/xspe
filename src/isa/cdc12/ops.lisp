@@ -181,9 +181,11 @@
          (ian #o70 d nil 20) (iam #o71 d m 30) (oan #o72 d nil 20) (oam #o73 d m 30)
          (acn #o74 d nil 20) (dcn #o75 d nil 20) (fan #o76 d nil 20) (fnc #o77 d m 20))
         (:pp6000 :pp170))
-;; the exchange jump: 26 on the 6000's PP; 260x, 261x, 262x on the Cyber 170's
-(c12op exn #o26 d nil (:pp6000) 10)
-(c12ops ((exn #o26 (0 x) nil 10) (mxn #o26 (1 x) nil 10) (man #o26 (2 x) nil 10)) (:pp170))
+;; the exchange jump: 260x, 261x, 262x (EXN, MXN, MAN). The 6000's PP has MXN and MAN with
+;; the CEJ/MEJ option, which the 6600 model's CP has (src/isa/cdc60/model/cdc6600.lisp):
+;; [DTCYBER] pp.c ppOp26 takes them on every model unless CEJ/MEJ is off, its default on
+;; (init.c "CEJ/MEJ") *(unverified against [C6000HR])*
+(c12ops ((exn #o26 (0 x) nil 10) (mxn #o26 (1 x) nil 10) (man #o26 (2 x) nil 10)) (:pp6000 :pp170))
 
 ;;; ---- DEFC12 ------------------------------------------------------------------------
 

@@ -4,7 +4,8 @@
 ;;;; [C6000HR] (not read: its scans have no text), [C170HR] for the PP
 ;;;; instructions the Cyber 170 keeps, [DTCYBER] for what the two differ in:
 ;;;; 4096 words, A of 18 bits, twelve channels (0-13), the exchange jump
-;;;; 26 with no monitor forms *(unverified against [C6000HR])*.
+;;;; 26 with the monitor forms MXN and MAN of the CEJ/MEJ option (ops.lisp)
+;;;; *(unverified against [C6000HR])*.
 
 (in-package :isa.cdc12)
 

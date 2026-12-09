@@ -18,6 +18,7 @@
 (defconstant +chan-tape+ #o13)
 (defconstant +chan-disk+ #o11)
 (defconstant +chan-clock+ #o14)
+(defconstant +scr+ 1 "the status and control register on channel 16 and 36 ([C170HR] 5-46)")
 
 (defmacro pp-step (p) `(isa.cdc12::pp170-step ,p))
 (defmacro cp-step (c) `(isa.cdc60::cyber175-step ,c))

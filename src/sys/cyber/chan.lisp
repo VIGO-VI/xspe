@@ -21,6 +21,7 @@
 ;;;;
 ;;;; The equipment is one kind of unit set per channel (*CH-EQ*): the
 ;;;; deadstart panel on channel 0, the console, the tapes, the disks, the
+;;;; status and control register (scr.lisp, always active), the
 ;;;; clock (always active and full: IAN reads the microsecond counter's low
 ;;;; 12 bits).
 
@@ -33,6 +34,7 @@
 (defconstant +eq-mt679+ 3)
 (defconstant +eq-clock+ 4)
 (defconstant +eq-dd844+ 5)
+(defconstant +eq-scr+ 6)
 
 (defconstant +fc-declined+ 0)
 (defconstant +fc-accepted+ 1)
@@ -61,6 +63,7 @@
     (the u32 (cond ((= k +eq-console+) (dsp-function ch code))
                    ((= k +eq-mt679+) (mt-function ch code))
                    ((= k +eq-dd844+) (dd-function ch code))
+                   ((= k +eq-scr+) +fc-accepted+)
                    (t +fc-declined+)))))
 
 (defun chan-io (ch)
@@ -72,6 +75,7 @@
             ((= k +eq-console+) (dsp-io ch))
             ((= k +eq-mt679+) (mt-io ch))
             ((= k +eq-dd844+) (dd-io ch))
+            ((= k +eq-scr+) (scr-io ch))
             (t nil))))
   nil)
 
@@ -112,7 +116,7 @@
 
 (defun isa.cdc12::cdc12-chan-disconnect (cpu ch)
   (declare (type isa.cdc12:cdc12 cpu) (type (unsigned-byte 32) ch) (ignore cpu))
-  (unless (= (aref *ch-eq* ch) +eq-clock+)
+  (unless (or (= (aref *ch-eq* ch) +eq-clock+) (= (aref *ch-eq* ch) +eq-scr+))
     (setf (aref *ch-active* ch) 0)
     (chan-disconnect-eq ch))
   nil)
@@ -136,6 +140,7 @@
             (the (unsigned-byte 32) #x10000)
             (let ((w (logand (aref *ch-data* ch) #o7777)))
               (setf (aref *ch-full* ch) 0)
+              (when (= (aref *ch-eq* ch) +eq-scr+) (scr-taken ch))
               (when (= (aref *ch-disc* ch) 1)
                 (setf (aref *ch-disc* ch) 0 (aref *ch-active* ch) 0 (aref *ch-sel* ch) 0))
               (the (unsigned-byte 32) w))))))

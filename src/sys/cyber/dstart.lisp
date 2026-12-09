@@ -69,4 +69,5 @@
   (setq *panel-at* 0)
   (setf (aref *ch-eq* 0) +eq-panel+ (aref *ch-sel* 0) +eq-panel+
         (aref *ch-active* 0) 1 (aref *ch-full* 0) 1 (aref *ch-data* 0) 0)
+  (scr-deadstart)
   nil)

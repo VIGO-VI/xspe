@@ -12,7 +12,7 @@
   (:export
     ;; the model (the machine's model.lisp)
     #:+pp-count+ #:+cm-words-max+ #:+cm-words-default+ #:+cp-per-round+ #:+chan-console+ #:+chan-tape+
-    #:+chan-clock+ #:+chan-disk+
+    #:+chan-clock+ #:+chan-disk+ #:+scr+
     ;; the processors and the run (loop.lisp)
     #:*cp* #:*rounds* #:*pp-insns* #:*cp-insns* #:*usec* #:*cyber-stop* #:cyber-run #:cyber-power-on
     #:pp-pc #:pp-a #:pp-word #:cm-word #:*cm-words*

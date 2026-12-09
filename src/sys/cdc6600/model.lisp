@@ -21,6 +21,7 @@
 (defconstant +chan-tape+ #o13)
 (defconstant +chan-disk+ #o11)
 (defconstant +chan-clock+ #o14)
+(defconstant +scr+ 0 "no status and control register: the 6000 series has none")
 
 (defmacro pp-step (p) `(isa.cdc12::pp6000-step ,p))
 (defmacro cp-step (c) `(isa.cdc60::cdc6600-step ,c))

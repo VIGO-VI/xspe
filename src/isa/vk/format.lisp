@@ -25,13 +25,14 @@
 ;;;; specification requires of every device (its "Required Format Support"
 ;;;; tables, the conservative subset: one depth format, no BC).
 ;;;;
-;;;; A dynamic build (XSPE_VK_LIMITS=dynamic) adds the block-compressed formats
+;;;; A build without its device's format table (XSPE_VK_LIMITS=spec, profile or
+;;;; dynamic) adds the block-compressed formats
 ;;;; (BC, ASTC LDR) as optional host formats: the device's native format is
 ;;;; always preferred. A codec guest format then has two plans, its native
 ;;;; one on an optional format and its decode plan, and the presenter picks
 ;;;; one when it opens, by the format features the run's device reports
 ;;;; (*VK-FORMAT-ON*, filled by present-pick-formats, src/present/frame.lisp).
-;;;; A baked build plans on what its device or the spec has, native first.
+;;;; A device build plans on what its device has, native first, and checks nothing.
 ;;;;
 ;;;; Left out: multi-planar and chroma-subsampled formats, shared-exponent
 ;;;; E5B9G9R9, and the codecs other than BC. Each format carries the build's
@@ -159,9 +160,10 @@
             (t nil))))
 
   (defun vk-optional-format-p (plist features)
-    "in a dynamic build, is a registry format (PLIST) with the build's FEATURES one the run's device may
-     have: a BC or ASTC LDR format the spec does not require"
-    (and (eq *vk-limits-source* :dynamic) (null features)
+    "in a build without its device's format table (spec, a profile, dynamic), is a registry format (PLIST)
+     with the build's FEATURES one the run's device may have: a BC or ASTC LDR format the spec does not
+     require"
+    (and (equal (gethash :model *vk-format-support*) "spec") (null features)
          (member (getf plist :compressed) '("BC" "ASTC LDR") :test #'equal)
          t))
 

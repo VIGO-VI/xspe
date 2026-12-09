@@ -380,11 +380,11 @@
 (defmacro present-format-limits ()
   "what this build's Vulkan formats are, for a message"
   (cond ((eq isa.vk::*vk-limits-source* :spec)
-         " has no Vulkan format under this build's limits (XSPE_VK_LIMITS=spec: what every device has, no BC)")
+         " has no Vulkan format on this device (XSPE_VK_LIMITS=spec: the device lacks it, or the driver table turns it off)")
         ((eq isa.vk::*vk-limits-source* :dynamic)
          " has no Vulkan format on this device (XSPE_VK_LIMITS=dynamic: the device lacks it, or the driver table turns it off)")
         ((getf isa.vk::*vk-limits-info* :profile)
-         " has no Vulkan format under this build's limits (XSPE_VK_LIMITS=profile: the spec's formats, no BC)")
+         " has no Vulkan format on this device (XSPE_VK_LIMITS=profile: the device lacks it, or the driver table turns it off)")
         (t " has no Vulkan format under this build's limits (XSPE_VK_LIMITS=device: this GPU's formats)")))
 
 (defun present-texture-no-format (c code use)

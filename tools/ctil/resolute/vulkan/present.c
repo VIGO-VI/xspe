@@ -1027,6 +1027,11 @@ static int make_device(void)
 	P.int64 = has.shaderInt64 == VK_TRUE;
 	f2.features.shaderFloat64 = has.shaderFloat64;
 	P.float64 = has.shaderFloat64 == VK_TRUE;
+#if defined(KIT_VK_FORMAT_PICK) && !defined(KIT_VK_DYNAMIC)
+	/* a spec or profile build samples the compressed formats the device has (present-pick-formats): enable them */
+	f2.features.textureCompressionBC = has.textureCompressionBC;
+	f2.features.textureCompressionASTC_LDR = has.textureCompressionASTC_LDR;
+#endif
 	if (!P.depth_clip)
 		f13.pNext = P.color_write ? (void *)&cw : NULL;
 	else if (!P.color_write)

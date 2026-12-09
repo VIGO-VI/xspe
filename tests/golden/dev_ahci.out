@@ -26,7 +26,7 @@ ok 3.3.12 PxSERR cleared, PxIS 0: 00
 ok 3.3.1 PxCLB 1 KiB aligned, 3.3.3 PxFB 256 bytes: 10001400
 ok 3.3.6 PxIE's writable bits: FDC000FF
 ok 3.3.7 FRE and ST set: FR, CR: C017
-ok 5.3.6 IDENTIFY PACKET DEVICE by PIO: PxIS.PSS, PxCI clear: 02
+ok 5.3.6 IDENTIFY PACKET DEVICE by PIO: PxIS.PSS and DHRS (QEMU's end FIS), PxCI clear: 03
 ok the data's word 0: ATAPI, CD-ROM, removable, 12-byte packets: 85C0
 ok 4.2.2 PRDBC: 512: 200
 ok the PIO Setup FIS: 5Fh, I and D, Status 48h (DRQ): 48605F
@@ -63,7 +63,7 @@ ok the sectors: 00
 ok PxTFD 50h: 50
 ok WRITE DMA LBA 9 (W): DHRS: 01
 ok READ DMA LBA 9: what was written: 00
-ok IDENTIFY DEVICE by PIO: PSS: 02
+ok IDENTIFY DEVICE by PIO: PSS and DHRS: 03
 ok its E_Status 50h: 50
 ok its words 61:60: 128 sectors: 80
 ok 10.4.1 SRST set, the header's R and C: done at once, no interrupt: 00

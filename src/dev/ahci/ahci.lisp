@@ -69,8 +69,8 @@
 ;;;;   PRDT (or sends ACMD's 12 bytes). A DMA phase moves the device's data
 ;;;;   through the PRDT. The end of a command with an interrupt is a D2H
 ;;;;   Register FIS (34h, I set) posted at PxFB + 40h, PxTFD from it,
-;;;;   PxIS.DHRS; a PIO data-in command ends with no FIS (its last PIO Setup
-;;;;   FIS's E_Status is PxTFD). A PRD's last byte with its I bit sets
+;;;;   PxIS.DHRS; a PIO data-in command, whose device sends no FIS at its
+;;;;   end, gets one too, as [QEMU-PC]'s ahci_cmd_done posts it. A PRD's last byte with its I bit sets
 ;;;;   PxIS.DPS. PRDBC counts the bytes moved.
 ;;;; - Errors (6.1, 6.2.2). A Status with ERR sets PxIS.TFES, a fatal error:
 ;;;;   the slot stays set in PxCI and the port runs nothing more (CR clear)
@@ -272,6 +272,7 @@
       (declare (type u32 up))
       (pci-irq-levels q up)
       (pci-cfg-int-status (ahci-cfg h) (pci-irq-status q))
+      (unless (= (dev-irq h) (pci-irq-line q)) (say 3 "ahci: INTx line " (udec (pci-irq-line q)) " IS " (hex is 2)))
       (setf (dev-irq h) (pci-irq-line q))))
   nil)
 
@@ -508,6 +509,9 @@
   (let ((c (ahci-port h p)) (going 1) (cmd (ldb (byte 8 16) (rd32 h fis))))
     (declare (type u32 going cmd))
     (load-tf h p fis)
+    (say 3 "ahci: port " (udec p) " command " (hex cmd 2) " packet " (hex (rd32 h (+ fis #x40)) 8) " "
+         (hex (rd32 h (+ fis #x44)) 8) " " (hex (rd32 h (+ fis #x48)) 8) " write " (udec write) " FIS " (hex (rd32 h fis) 8) " " (hex (rd32 h (+ fis 4)) 8) " " (hex (rd32 h (+ fis 8)) 8)
+         " " (hex (rd32 h (+ fis 12)) 8))
     (ata-write c 7 1 cmd)
     (loop while (and (= going 1) (= (ahci-fault h) 0)) do
       (let ((st (tf h p 8)))
@@ -523,7 +527,11 @@
                  (declare (type u32 s))
                  (post-d2h h p s (tf h p 1) 1))
                (setq going 0))
-              (t (setq going 0)))))                                  ; a PIO data-in end: no FIS
+              ;; a PIO data-in end: the device sends no FIS, but QEMU's HBA posts a D2H Register FIS with
+              ;; its I bit after each command (ahci_cmd_done); Visopsys 0.92 waits for its DHRS
+              (t (post-d2h h p (tf h p 8) (tf h p 1) 1) (setq going 0)))))
+    (say 3 "ahci: port " (udec p) " end: TFD " (hex (preg h p +ptfd+) 4) " IS " (hex (preg h p +pis+) 8) " fault "
+         (udec (ahci-fault h)))
     (if (or (= (ahci-fault h) 1) (logbitp 0 (preg h p +ptfd+))) 0 1)))
 
 (defun run-control (h p fis)

@@ -183,7 +183,7 @@
   (header +clb0+ 0 #x05 1 +ct0+)
   (h2d +ct0+ #xA1 0 0 0 0)
   (prd +ct0+ 0 +buf+ 512 0)
-  (chk "5.3.6 IDENTIFY PACKET DEVICE by PIO: PxIS.PSS, PxCI clear" (run 0 0) 2)
+  (chk "5.3.6 IDENTIFY PACKET DEVICE by PIO: PxIS.PSS and DHRS (QEMU's end FIS), PxCI clear" (run 0 0) 3)
   (chk "the data's word 0: ATAPI, CD-ROM, removable, 12-byte packets" (logand (m32 +buf+) #xFFFF) #x85C0)
   (chk "4.2.2 PRDBC: 512" (m32 (+ +clb0+ 4)) 512)
   (chk "the PIO Setup FIS: 5Fh, I and D, Status 48h (DRQ)" (m32 (+ +fb0+ #x20)) #x0048605F)
@@ -274,7 +274,7 @@
   (h2d +ct1+ #xEC 0 0 0 0)
   (prd +ct1+ 0 +buf+ 512 0)
   (ack 1)
-  (chk "IDENTIFY DEVICE by PIO: PSS" (run 1 2) 2)
+  (chk "IDENTIFY DEVICE by PIO: PSS and DHRS" (run 1 2) 3)
   (chk "its E_Status 50h" (m8 (+ +fb1+ #x2F)) #x50)
   (chk "its words 61:60: 128 sectors" (m32 (+ +buf+ 120)) 128))
 

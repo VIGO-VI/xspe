@@ -635,6 +635,18 @@
       (gx-lane-of x (gx-operand x (ldb (byte 9 18) (gx-hi x)) 0))
       (gx-lane x 106)))
 
+(defun gx-write-exec (x v half)
+  "EXEC's dword HALF := V (u32 id). A compare's (V_CMPX: GCN's EXEC = VCC, RDNA's EXEC[threadId] = the
+   compare) is this lane's bit ANDed with its EXEC bit: a lane that EXEC has off writes 0 there ([RDNA1ISA]
+   6.2.2: a thread writes a result only where its EXEC bit is set; GCN's VCC of the compare likewise), so it
+   stays off"
+  (declare (type gcn-xl x) (type u32 v half))
+  (if (and (= half 0) (gx-compare-p x))
+      (gx-write-sgpr x 126 (gx-u-of-b x (isa.spirv:spv-op (gx-m x) OpLogicalAnd (gx-tb x) :new (gx-b-of-u x v)
+                                                          (gx-lane x 126))))
+      (gx-write-sgpr x (+ 126 half) v))
+  nil)
+
 (defun gx-write-d (x v bool half)
   "the destination := V (u32 id, or a bool id when BOOL: a compare's lane bit)"
   (declare (type gcn-xl x) (type u32 v bool half))

@@ -296,6 +296,34 @@
   (rdna-d (logxor 1 (flt :f32 (rdna-s 0) (rdna-s 1)))))
 (defrdnasem v_cmp_tru_f32 32
   (rdna-d (fconst :f32 1.0)))
+(defrdnasem v_cmpx_f_f32 32
+  (rdna-set-exec (fconst :f32 0.0)))
+(defrdnasem v_cmpx_lt_f32 32
+  (rdna-set-exec (flt :f32 (rdna-s 0) (rdna-s 1))))
+(defrdnasem v_cmpx_eq_f32 32
+  (rdna-set-exec (feq :f32 (rdna-s 0) (rdna-s 1))))
+(defrdnasem v_cmpx_le_f32 32
+  (rdna-set-exec (fle :f32 (rdna-s 0) (rdna-s 1))))
+(defrdnasem v_cmpx_gt_f32 32
+  (rdna-set-exec (flt :f32 (rdna-s 1) (rdna-s 0))))
+(defrdnasem v_cmpx_lg_f32 32
+  (rdna-set-exec (logior (flt :f32 (rdna-s 0) (rdna-s 1)) (flt :f32 (rdna-s 1) (rdna-s 0)))))
+(defrdnasem v_cmpx_ge_f32 32
+  (rdna-set-exec (fle :f32 (rdna-s 1) (rdna-s 0))))
+(defrdnasem v_cmpx_nge_f32 32
+  (rdna-set-exec (logxor 1 (fle :f32 (rdna-s 1) (rdna-s 0)))))
+(defrdnasem v_cmpx_nlg_f32 32
+  (rdna-set-exec (logxor 1 (logior (flt :f32 (rdna-s 0) (rdna-s 1)) (flt :f32 (rdna-s 1) (rdna-s 0))))))
+(defrdnasem v_cmpx_ngt_f32 32
+  (rdna-set-exec (logxor 1 (flt :f32 (rdna-s 1) (rdna-s 0)))))
+(defrdnasem v_cmpx_nle_f32 32
+  (rdna-set-exec (logxor 1 (fle :f32 (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_neq_f32 32
+  (rdna-set-exec (logxor 1 (feq :f32 (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_nlt_f32 32
+  (rdna-set-exec (logxor 1 (flt :f32 (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_tru_f32 32
+  (rdna-set-exec (fconst :f32 1.0)))
 (defrdnasem v_cmp_f_i32 32
   (rdna-d 0))
 (defrdnasem v_cmp_lt_i32 32
@@ -312,6 +340,22 @@
   (rdna-d (b2i (>= (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
 (defrdnasem v_cmp_t_i32 32
   (rdna-d 1))
+(defrdnasem v_cmpx_f_i32 32
+  (rdna-set-exec 0))
+(defrdnasem v_cmpx_lt_i32 32
+  (rdna-set-exec (b2i (< (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
+(defrdnasem v_cmpx_eq_i32 32
+  (rdna-set-exec (b2i (= (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_le_i32 32
+  (rdna-set-exec (b2i (<= (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
+(defrdnasem v_cmpx_gt_i32 32
+  (rdna-set-exec (b2i (> (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
+(defrdnasem v_cmpx_ne_i32 32
+  (rdna-set-exec (b2i (/= (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_ge_i32 32
+  (rdna-set-exec (b2i (>= (sext 32 (rdna-s 0)) (sext 32 (rdna-s 1))))))
+(defrdnasem v_cmpx_t_i32 32
+  (rdna-set-exec 1))
 (defrdnasem v_cmp_f_u32 32
   (rdna-d 0))
 (defrdnasem v_cmp_lt_u32 32
@@ -328,6 +372,22 @@
   (rdna-d (b2i (>= (rdna-s 0) (rdna-s 1)))))
 (defrdnasem v_cmp_t_u32 32
   (rdna-d 1))
+(defrdnasem v_cmpx_f_u32 32
+  (rdna-set-exec 0))
+(defrdnasem v_cmpx_lt_u32 32
+  (rdna-set-exec (b2i (< (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_eq_u32 32
+  (rdna-set-exec (b2i (= (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_le_u32 32
+  (rdna-set-exec (b2i (<= (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_gt_u32 32
+  (rdna-set-exec (b2i (> (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_ne_u32 32
+  (rdna-set-exec (b2i (/= (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_ge_u32 32
+  (rdna-set-exec (b2i (>= (rdna-s 0) (rdna-s 1)))))
+(defrdnasem v_cmpx_t_u32 32
+  (rdna-set-exec 1))
 (defrdnasem v_mad_legacy_f32 32
   (rdna-d (fadd :f32 :rne (fmul :f32 :rne (rdna-s 0) (rdna-s 1)) (rdna-s 2))))
 (defrdnasem v_mad_f32 32
@@ -377,4 +437,4 @@
 (defrdnasem v_add_nc_i32 32
   (rdna-d (wrap 32 (+ (rdna-s 0) (rdna-s 1)))))
 
-;;; 183 opcodes' semantics read, 412 not (unread-rdna1.lisp)
+;;; 213 opcodes' semantics read, 382 not (unread-rdna1.lisp)

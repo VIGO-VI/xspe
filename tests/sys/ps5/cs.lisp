@@ -8,7 +8,10 @@
 ;;;;   2. DISPATCH_DIRECT of the same 2 x 64 in wave64: each loads A's dword i (buffer_load_dword, its V# in
 ;;;;      s[0:3]) and stores it + 1 to buffer B's dword i (the V# in s[4:7]): it sees what the first stored,
 ;;;;      so it runs after it, the first's stores in guest memory before it
-;;;;   3. WRITE_DATA of a label (#x600DF00D) to memory: the CPU sees it with B written
+;;;;   3. DISPATCH_DIRECT of 1 workgroup of 64 in wave32: v_cmpx_gt_u32 (48 > v0), then v_cmpx_lt_u32 (16 < v0)
+;;;;      write EXEC alone ([RDNA1ISA] 6.2.2), the second where the first left the lane on: lanes 17..47
+;;;;      store v0 + 64 to buffer C's dword v0, the others leave it
+;;;;   4. WRITE_DATA of a label (#x600DF00D) to memory: the CPU sees it with B and C written
 ;;;; The programs are RDNA's encodings (src/isa/rdna/encode.lisp, from the opcode tables); the registers
 ;;;; COMPUTE_* by Mesa's gfx103.json [MESAREGS]; the V#'s words by gfx10-rsrc.json [MESARSRC] (BASE_ADDRESS
 ;;;; word 0, STRIDE word 1 [29:16], NUM_RECORDS word 2, DST_SEL word 3). Each buffer starts #xDEAD0000 + i.
@@ -18,6 +21,8 @@
 (defconstant +a+ #x10500000)            ; 128 dwords
 (defconstant +b+ #x10500400)            ; 128 dwords
 (defconstant +label+ #x10500800)
+(defconstant +c+ #x10500C00)            ; 64 dwords
+(defconstant +cs3+ #x10302000)
 (defconstant +cs1+ #x10300000)
 (defconstant +cs2+ #x10301000)
 (defconstant +cb+ #x10200000)
@@ -63,6 +68,14 @@
   (rd buffer_store_dword :vdata 2 :vaddr 1 :srsrc 1 :idxen 1 :soffset isa.rdna::+src-null+)
   (rd s_endpgm))
 
+(defun cs-cmpx ()
+  (setq *at* +cs3+)
+  (rd v_cmpx_gt_u32 :src0 176 :vsrc1 0)                       ; EXEC = 48 > v0
+  (rd v_cmpx_lt_u32 :src0 144 :vsrc1 0)                       ; EXEC = 16 < v0, where it was on
+  (rd v_add_nc_u32 :vdst 2 :src0 192 :vsrc1 0)                ; v2 = v0 + 64
+  (rd buffer_store_dword :vdata 2 :vaddr 0 :srsrc 0 :idxen 1 :soffset isa.rdna::+src-null+)
+  (rd s_endpgm))
+
 (defun packets ()
   (setq *at* +cb+)
   ;; 1: wave32, 4 user SGPRs, TGID_X_EN
@@ -76,7 +89,12 @@
   (sh #x2E13 (logior (ash 8 1) (ash 1 7)))
   (vsharp #x2E40 +a+) (vsharp #x2E44 +b+)
   (put (pm4-header #x15 4)) (put 2) (put 1) (put 1) (put #x41)
-  ;; 3: the label, WRITE_DATA to memory (DST_SEL 5)
+  ;; 3: wave32, 4 user SGPRs, one workgroup
+  (sh #x2E0C (ash +cs3+ -8))
+  (sh #x2E13 (ash 4 1))
+  (vsharp #x2E40 +c+)
+  (put (pm4-header #x15 4)) (put 1) (put 1) (put 1) (put (logior #x8000 #x41))
+  ;; 4: the label, WRITE_DATA to memory (DST_SEL 5)
   (put (pm4-header #x37 4)) (put (ash 5 8)) (put +label+) (put 0) (put #x600DF00D)
   (floor (- *at* +cb+) 4))
 
@@ -90,10 +108,11 @@
   (host-write-hex (mem-read 32 (+ base (* 4 i)) :le) 8) (host-newline))
 
 (define-entry main "main" ()
-  (cs-store) (cs-copy)
+  (cs-store) (cs-copy) (cs-cmpx)
   (dotimes (i 128)
     (mem-write 32 (+ +a+ (* 4 i)) (logior #xDEAD0000 i) :le)
     (mem-write 32 (+ +b+ (* 4 i)) (logior #xDEAD0000 i) :le))
+  (dotimes (i 64) (mem-write 32 (+ +c+ (* 4 i)) (logior #xDEAD0000 i) :le))
   (mem-write 32 +label+ 0 :le)
   (if (/= (present:present-open 64 64 2) 0)
       (progn (host-write-string "SKIP: no Vulkan device") (host-newline))
@@ -108,5 +127,7 @@
         (show-dword "a" +a+ 127)
         (show-dword "b" +b+ 0) (show-dword "b" +b+ 1) (show-dword "b" +b+ 63) (show-dword "b" +b+ 64)
         (show-dword "b" +b+ 127)
+        (show-dword "c" +c+ 0) (show-dword "c" +c+ 16) (show-dword "c" +c+ 17) (show-dword "c" +c+ 47)
+        (show-dword "c" +c+ 48) (show-dword "c" +c+ 63)
         (show-dword "label" +label+ 0)
         (present:present-close))))

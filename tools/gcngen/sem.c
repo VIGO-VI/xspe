@@ -693,6 +693,32 @@ int sem_read(FILE* o, const char* name, const char* fmt, const char* desc_in) {
         emit_def(o, name, width);
         return 1;
     }
+    /* RDNA's V_CMPX rows: EXEC[threadId] = expr, this lane's bit of EXEC alone ([RDNA1ISA] 6.2.2: "All V_CMPX
+       instructions write the result of their comparison (one bit per thread) the EXEC mask"; 1.2's changes:
+       "V_CMPX writes only EXEC, not also an SGPR"). The compare's operands are the name's type */
+    if (rdna && !strncmp(src, "EXEC[threadId]", 14)) {
+        Node* e;
+        src += 14;
+        ws();
+        if (*src != '=' || src[1] == '=') {
+            snprintf(why_out, sizeof why_out, "no 'EXEC[threadId] = ' form");
+            return 0;
+        }
+        ++src;
+        e = expr();
+        ws();
+        while (*src == '.' || *src == ' ') ++src;
+        if (*src && !why) fail("a statement after the result");
+        put("(gcn-set-exec ");
+        lisp(e, nametype >= 0 ? nametype : T_U);
+        put(")");
+        if (why) {
+            snprintf(why_out, sizeof why_out, "%s", why);
+            return 0;
+        }
+        emit_def(o, name, width);
+        return 1;
+    }
     /* the destination: D.t, or D for a packed result */
     if (strncmp(src, "D", 1) || isalnum((unsigned char)src[1])) {
         snprintf(why_out, sizeof why_out, "prose, no 'D = ' form");

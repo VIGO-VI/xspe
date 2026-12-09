@@ -369,7 +369,7 @@
             ((string= n "GCN-SET-EXEC")
              (multiple-value-bind (code kind) (gx-compile (second form) :u)
                (list v (if (eq kind :b) `(gx-u-of-b x ,code) (gx-conv code kind :u))
-                     `(gx-write-sgpr x ,(+ 126 hi) ,v))))
+                     `(gx-write-exec x ,v ,hi))))
             (t (throw 'gx-fail (list :statement n))))))
 
   (defun gx-scc64 (form)

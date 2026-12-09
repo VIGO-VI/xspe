@@ -1,6 +1,6 @@
 submit 0
-dispatches 2
-wave32 1
+dispatches 3
+wave32 2
 dispatch skips 0
 why 0
 failed op 0
@@ -14,4 +14,10 @@ b 1 0000000B
 b 63 000000C5
 b 64 000000C8
 b 127 00000185
+c 0 DEAD0000
+c 16 DEAD0010
+c 17 00000051
+c 47 0000006F
+c 48 DEAD0030
+c 63 DEAD003F
 label 0 600DF00D

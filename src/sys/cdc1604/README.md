@@ -19,14 +19,13 @@ CPU status: the CPU is in xspe.
 
 ## What xspe has for it
 
-- `src/isa/cdc48`, model `cdc1604` (guest and host; floating point refused)
+- `src/isa/cdc48`, model `cdc1604` (guest and host; the floating point's rounding *unverified*)
 - `src/isa/cdc12`, model `cdc160` (the 160 satellite)
 
 ## What is missing, in order
 
-1. The floating point instructions (FAD, FSB, FMU, FDV) from [C1604RM]
-2. The buffer channels and the interrupt on their ends, the console typewriter and paper tape reader
-3. The 1607 tape units and a load from tape (a CO-OP monitor tape, local only)
+1. The buffer channels and the interrupt on their ends, the console typewriter and paper tape reader
+2. The 1607 tape units and a load from tape (a CO-OP monitor tape, local only)
 
 ## Quirks to keep in mind
 

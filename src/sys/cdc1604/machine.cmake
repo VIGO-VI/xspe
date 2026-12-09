@@ -4,5 +4,5 @@
 # this file with the machine's own when its first area exists (src/sys/cdc6600/machine.cmake
 # is the CDC one to follow). tests/sys/skeleton.cmake checks that it stops.
 message(FATAL_ERROR "XSPE_MACHINE=cdc1604 (CDC 1604 (1604-A, 1604-C)) is a skeleton, not buildable yet "
-    "(the CPU is in xspe). First missing: The floating point instructions (FAD, FSB, FMU, FDV) from [C1604RM]. "
+    "(the CPU is in xspe). First missing: The buffer channels and the interrupt on their ends, the console typewriter and paper tape reader. "
     "See src/sys/cdc1604/README.md.")

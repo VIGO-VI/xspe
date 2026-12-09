@@ -1987,6 +1987,8 @@ static void blit(VkCommandBuffer cb, struct target *src, VkImage dst, uint32_t d
 	barrier(cb, src->image, src->format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, src->layout);
 }
 
+/* the windows' shows (a build with a window: PRESENT_WINDOW) */
+#ifdef PRESENT_WINDOW
 #if CTIL_SCREENS > 1
 /* A machine of several screens (window.h, CTIL_SCREENS): SRC is its picture in the native layout; window W shows
    its screens as the layout has them (window.c win_layout_now): with the multiplexer screen W alone, without it
@@ -2056,6 +2058,7 @@ static void show_into(VkCommandBuffer cb, struct target *src, uint32_t w, VkImag
 	blit(cb, src, dst, dw, dh);
 #endif
 }
+#endif
 
 static void clear_black(VkCommandBuffer cb, VkImage dst)
 {

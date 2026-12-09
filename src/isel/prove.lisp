@@ -331,6 +331,30 @@
     (bv-make (bv-width (max (length a) (length b)) need)
              (lambda (i) (aig-mux s (bv-bit a i) (bv-bit b i)))))
 
+  (defun table-constant (x)
+    "X's vector of integers when X is a literal vector or a special bound to one; nil otherwise"
+    (let ((v (cond ((vectorp x) x)
+                   ((and (symbolp x) (boundp x) (vectorp (symbol-value x))) (symbol-value x))
+                   ((and (consp x) (eq (car x) 'quote) (vectorp (second x))) (second x)))))
+      (and v (not (stringp v)) (plusp (length v)) (every #'integerp v) v)))
+
+  (defun blast-table (table iv need form)
+    "TABLE's entry at the index vector IV: a mux tree on IV's low bits, the entries past the table's end 0;
+     an index that may pass 2^k (k the bits that span the table) is not proved"
+    (let* ((n (length table)) (k (max 1 (integer-length (1- n)))))
+      (loop for i from k below (length iv)
+            unless (eql (bv-bit iv i) 0) do (unprovable "a table index that may pass the table" form))
+      (labels ((tree (lo bit)
+                 ;; entries LO .. LO + 2^(bit+1) - 1, selected by the index's bits BIT .. 0
+                 (if (< bit 0)
+                     (bv-const (if (< lo n) (aref table lo) 0))
+                     (let ((half (ash 1 bit)))
+                       (if (>= (+ lo half) n)
+                           (if (>= lo n) (bv-const 0)
+                               (bv-mux (bv-bit iv bit) (bv-const 0) (tree lo (1- bit)) need))
+                           (bv-mux (bv-bit iv bit) (tree (+ lo half) (1- bit)) (tree lo (1- bit)) need))))))
+        (tree 0 (1- k)))))
+
   (defun bv-eq (a b)
     "the literal a = b"
     (let ((r 1))
@@ -698,6 +722,10 @@
         ((member op '(let let*))
          (multiple-value-bind (new names) (blast-bindings op (first args) env)
            (let ((*fexact-bindings* names)) (blast-body (cdr args) new need))))
+        ;; a read of a constant table (a literal vector, or a special whose value is a vector of integers, as
+        ;; the build solved it: src/lib/hidpath.lisp's composed tables): a mux tree over the index's bits
+        ((and (eq op 'aref) (= (length args) 2) (table-constant (first args)))
+         (blast-table (table-constant (first args)) (blast (second args) env nil) need x))
         ((and (member op '(fadd fsub fmul fdiv ffma fsqrt fneg fabs fsign flt fle feq funord int-to-f fcvt-to-int))
               (keywordp (first args)))
          (blast-float x env))

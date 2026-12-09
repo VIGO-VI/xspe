@@ -123,18 +123,10 @@ void CTIL_N(hidb_pump)(void)
 	CTIL_N(sdl3_poll)();
 }
 
-/* the abstract buttons (src/lib/hid.lisp *HID-CONTROLS*: CellPadData's digital1 | digital2 << 8) */
-enum { SELECT = 0x01, L3 = 0x02, R3 = 0x04, START = 0x08, UP = 0x10, RIGHT = 0x20, DOWN = 0x40, LEFT = 0x80,
-       L2 = 0x100, R2 = 0x200, L1 = 0x400, R1 = 0x800, TRIANGLE = 0x1000, CIRCLE = 0x2000, CROSS = 0x4000,
-       SQUARE = 0x8000, HOME = 0x10000, MISC1 = 0x20000 };
-
-/* the keyboard as slot 0's pad (docs/run.md, "Window, pad and audio") */
-static const struct { SDL_Scancode key; unsigned bit; } keys[] = {
-	{SDL_SCANCODE_UP, UP}, {SDL_SCANCODE_DOWN, DOWN}, {SDL_SCANCODE_LEFT, LEFT}, {SDL_SCANCODE_RIGHT, RIGHT},
-	{SDL_SCANCODE_X, CROSS}, {SDL_SCANCODE_C, CIRCLE}, {SDL_SCANCODE_Z, SQUARE}, {SDL_SCANCODE_V, TRIANGLE},
-	{SDL_SCANCODE_Q, L1}, {SDL_SCANCODE_E, R1}, {SDL_SCANCODE_1, L2}, {SDL_SCANCODE_3, R2},
-	{SDL_SCANCODE_F, L3}, {SDL_SCANCODE_H, R3}, {SDL_SCANCODE_RETURN, START}, {SDL_SCANCODE_BACKSPACE, SELECT},
-};
+enum { SELECT = CTIL_HID_SELECT, L3 = CTIL_HID_L3, R3 = CTIL_HID_R3, START = CTIL_HID_START, UP = CTIL_HID_UP,
+       RIGHT = CTIL_HID_RIGHT, DOWN = CTIL_HID_DOWN, LEFT = CTIL_HID_LEFT, L2 = CTIL_HID_L2, R2 = CTIL_HID_R2,
+       L1 = CTIL_HID_L1, R1 = CTIL_HID_R1, TRIANGLE = CTIL_HID_NORTH, CIRCLE = CTIL_HID_EAST, CROSS = CTIL_HID_SOUTH,
+       SQUARE = CTIL_HID_WEST, HOME = CTIL_HID_HOME, MISC1 = CTIL_HID_MISC1 };
 
 /* SDL's standard gamepad, by place [SDL3PAD] */
 static const struct { SDL_GamepadButton b; unsigned bit; } buttons[] = {
@@ -148,19 +140,9 @@ static const struct { SDL_GamepadButton b; unsigned bit; } buttons[] = {
 	{SDL_GAMEPAD_BUTTON_GUIDE, HOME}, {SDL_GAMEPAD_BUTTON_MISC1, MISC1},
 };
 
-/* one stick axis from two keys, when the gamepad's is centred */
-static int16_t key_axis(const bool *k, SDL_Scancode minus, SDL_Scancode plus, int16_t pad)
-{
-	if (k[minus] && !k[plus])
-		return -32768;
-	if (k[plus] && !k[minus])
-		return 32767;
-	return pad;
-}
-
 int CTIL_N(hidb_pad)(uint32_t slot, uint32_t *digital, int16_t axis[6])
 {
-	unsigned d = 0;
+	uint32_t d = 0;
 	SDL_Gamepad *g = slot < CTIL_HID_SLOTS ? pads[slot] : NULL;
 	SDL_Window *window = CTIL_N(sdl3_window)();
 	size_t i;
@@ -181,16 +163,8 @@ int CTIL_N(hidb_pad)(uint32_t slot, uint32_t *digital, int16_t axis[6])
 		if (axis[5] > 16384)
 			d |= R2;
 	}
-	if (slot == 0 && window) {
-		const bool *k = SDL_GetKeyboardState(NULL);
-		for (i = 0; i < sizeof keys / sizeof keys[0]; i++)
-			if (k[keys[i].key])
-				d |= keys[i].bit;
-		axis[0] = key_axis(k, SDL_SCANCODE_A, SDL_SCANCODE_D, axis[0]);
-		axis[1] = key_axis(k, SDL_SCANCODE_W, SDL_SCANCODE_S, axis[1]);
-		axis[2] = key_axis(k, SDL_SCANCODE_J, SDL_SCANCODE_L, axis[2]);
-		axis[3] = key_axis(k, SDL_SCANCODE_I, SDL_SCANCODE_K, axis[3]);
-	}
+	if (slot == 0 && window)
+		ctil_hid_keypad((const unsigned char *)SDL_GetKeyboardState(NULL), &d, axis);
 	*digital = d;
 	return slot == 0 || g ? 0 : -1;
 }

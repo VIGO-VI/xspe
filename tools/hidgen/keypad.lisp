@@ -1,8 +1,8 @@
 ;;;; keypad.lisp - the keyboard as slot 0's pad, solved (src/lib/hidkeys.lisp), written as a C table for a back end.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Run by keypad.cmake at build time (ctil --eval, after CORE, LIB and hidkeys.lisp): the header
-;;;; <build>/gen/hidkeypad.h, which tools/ctil/resolute/sdl3/hidsdl.c includes. Each row: a key's usage, what it
+;;;; Run by gen.cmake (ctil --eval, after CORE, LIB and hidkeys.lisp): the header
+;;;; <build>/gen/hidkeypad.h, for hid.h's ctil_hid_keypad once the solve replaces its table (not yet: docs/hid.md). Each row: a key's usage, what it
 ;;;; serves (0 an abstract button, its bit; 1 a stick axis's minus side, 2 its plus side, the axis) and the index.
 
 (in-package :lib)

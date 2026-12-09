@@ -82,4 +82,64 @@ struct ctil_hid_latency {
 };
 extern struct ctil_hid_latency CTIL_N(hid_latency);
 
+/* ---- what back ends share ---- */
+/* the abstract buttons (src/lib/hid.lisp *HID-CONTROLS*: CellPadData's digital1 | digital2 << 8) */
+enum {
+	CTIL_HID_SELECT = 0x01, CTIL_HID_L3 = 0x02, CTIL_HID_R3 = 0x04, CTIL_HID_START = 0x08, CTIL_HID_UP = 0x10,
+	CTIL_HID_RIGHT = 0x20, CTIL_HID_DOWN = 0x40, CTIL_HID_LEFT = 0x80, CTIL_HID_L2 = 0x100, CTIL_HID_R2 = 0x200,
+	CTIL_HID_L1 = 0x400, CTIL_HID_R1 = 0x800, CTIL_HID_NORTH = 0x1000, CTIL_HID_EAST = 0x2000,
+	CTIL_HID_SOUTH = 0x4000, CTIL_HID_WEST = 0x8000, CTIL_HID_HOME = 0x10000, CTIL_HID_MISC1 = 0x20000
+};
+
+/* one stick axis from two keys: a key alone its end, else PAD (the device's) */
+static inline int16_t ctil_hid_key_axis(const unsigned char *k, unsigned minus, unsigned plus, int16_t pad)
+{
+	if (k[minus] && !k[plus])
+		return -32768;
+	if (k[plus] && !k[minus])
+		return 32767;
+	return pad;
+}
+
+/* the keyboard as slot 0's pad (docs/hid.md, "The keyboard as a pad"; docs/run.md, "Window, pad and audio"):
+   K the keys down by usage ([HID-UT] page 07h); the buttons OR'd into *D, a stick's keys over AX's stick */
+static inline void ctil_hid_keypad(const unsigned char *k, uint32_t *d, int16_t ax[6])
+{
+	static const struct {
+		unsigned short usage;
+		unsigned bit;
+	} keys[] = {
+		{0x52, CTIL_HID_UP},    {0x51, CTIL_HID_DOWN},  {0x50, CTIL_HID_LEFT},  {0x4F, CTIL_HID_RIGHT},
+		{0x1B, CTIL_HID_SOUTH}, {0x06, CTIL_HID_EAST},  {0x1D, CTIL_HID_WEST},  {0x19, CTIL_HID_NORTH},
+		{0x14, CTIL_HID_L1},    {0x08, CTIL_HID_R1},    {0x1E, CTIL_HID_L2},    {0x20, CTIL_HID_R2},
+		{0x09, CTIL_HID_L3},    {0x0B, CTIL_HID_R3},    {0x28, CTIL_HID_START}, {0x2A, CTIL_HID_SELECT},
+	}; /* arrows, X C Z V, Q E 1 3, F H, Enter, Backspace */
+	unsigned i;
+	for (i = 0; i < sizeof keys / sizeof keys[0]; i++)
+		if (k[keys[i].usage])
+			*d |= keys[i].bit;
+	ax[0] = ctil_hid_key_axis(k, 0x04, 0x07, ax[0]); /* A D */
+	ax[1] = ctil_hid_key_axis(k, 0x1A, 0x16, ax[1]); /* W S */
+	ax[2] = ctil_hid_key_axis(k, 0x0D, 0x0F, ax[2]); /* J L */
+	ax[3] = ctil_hid_key_axis(k, 0x0C, 0x0E, ax[3]); /* I K */
+}
+
+/* a PC gameport's axis from its one-shot's time (src/lib/hid.lisp HID-GAMEPORT-AXIS, the same function):
+   RAW, LO, MID, HI in one unit -> -32768 at LO, 0 at MID, 32767 at HI, each half linear; 0 for RAW 0 */
+static inline int16_t ctil_hid_gameport_axis(uint64_t raw, uint64_t lo, uint64_t mid, uint64_t hi)
+{
+	uint64_t q;
+	if (raw == 0 || lo >= mid || hi <= mid)
+		return 0;
+	if (raw < mid) {
+		q = (mid - (raw > lo ? raw : lo)) * 32768u / (mid - lo);
+		return (int16_t)-(int32_t)(q < 32768u ? q : 32768u);
+	}
+	q = ((raw < hi ? raw : hi) - mid) * 32767u / (hi - mid);
+	return (int16_t)(q < 32767u ? q : 32767u);
+}
+/* the ends from the centre alone (HID-GAMEPORT-LO, -HI): the pot's model, 24.2 us and 1124.2 us about 574.2 */
+static inline uint64_t ctil_hid_gameport_lo(uint64_t mid) { return mid * 242u / 5742u; }
+static inline uint64_t ctil_hid_gameport_hi(uint64_t mid) { return mid * 11242u / 5742u; }
+
 #endif

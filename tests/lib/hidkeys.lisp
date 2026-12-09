@@ -1,9 +1,9 @@
 ;; hidkeys.lisp - the keyboard as slot 0's pad, solved from the keys' places (src/lib/hidkeys.lisp), against the
-;; table the sdl3 back end has by hand (tools/ctil/resolute/sdl3/hidsdl.c): every key that differs is shown.
+;; table the back ends have by hand (tools/ctil/resolute/hid/hid.h ctil_hid_keypad): every key that differs is shown.
 (in-package :lib)
 
 (defparameter *hand-keypad*
-  ;; hidsdl.c's table: arrows the d-pad, X C Z V cross circle square triangle, Q E 1 3 L1 R1 L2 R2, F H L3 R3,
+  ;; that table: arrows the d-pad, X C Z V cross circle square triangle, Q E 1 3 L1 R1 L2 R2, F H L3 R3,
   ;; Enter start, Backspace select, W A S D the left stick, I J K L the right
   '((#x52 . up) (#x51 . down) (#x50 . left) (#x4F . right) (#x1B . south) (#x06 . east) (#x1D . west)
     (#x19 . north) (#x14 . l1) (#x08 . r1) (#x1E . l2) (#x20 . r2) (#x09 . l3) (#x0B . r3) (#x28 . start)

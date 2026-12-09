@@ -225,8 +225,14 @@ At build time each ALU operation's lane function in `fp.lisp` is made
 scalar (the vectors of `shade.lisp` split into components) and covered by
 grv's kinds as tiles. The cover is the normal isel cover (`tile.lisp`); a
 small set of identities (`*RSXGRV-REWRITES*`: `ldb` and `wrap` as masks,
-`>=` and `>` as `<=`, the half conversions of a masked field, FNE's shape)
-lets it read the core's forms. The test proves each identity by SAT. The
+`>=` and `>` as `<=`, the half conversions of a masked field, FNE's shape,
+a rounding to the nearest integer as `f2i` of `fround`) lets it read the
+core's forms, and `*RSXGRV-SPELLINGS*` spell a signed byte as `shl` and
+`asr`. The test proves each identity by SAT; the rounding, which the
+bit-blaster does not take, is derived in `rsxgrv.lisp` and checked on
+IEEE's special values and random ones. LIT, LIF, PKG and UPG take the kind
+`fpow` (shade.lisp's FPOW, the host's power); PK4 and PK16 `fround` and
+`f2i`; UP4 the shifts. The
 result is one plan per operation and component, written as code that makes
 grv nodes.
 
@@ -252,8 +258,7 @@ constants) and the control. `(rsxgrv-fp-constants address banks)` writes
 the constants into bank 1.
 
 It refuses (`*RSXGRV-WHY*`, `rsxgrv-why-say`) CAL; TEXBEM, TXPBEM, BEMLUM
-and TIMESWTEX; LIT, LIF, PK4, UP4, PK16, PKG and UPG (no grv kind covers a
-power, a rounding to an integer or sRGB); a program with no end bit; IFE
+and TIMESWTEX; a program with no end bit; IFE
 and LOOP nesting deeper than FP-RUN keeps; more values than a region
 takes; a full grv arena.
 

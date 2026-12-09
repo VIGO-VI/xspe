@@ -18,9 +18,10 @@
 ;;;;   - the cover reads a few identities of core's vocabulary that the kinds do not spell
 ;;;;     (*RSXGRV-REWRITES*: an unsigned >= as a <= with its operands swapped, a narrow WRAP as a LOGAND,
 ;;;;     a float's "not equal" as FNE's meaning); each is proved by SAT in the test (isel_rsxgrv).
-;;;; An operation with no cover (LIT and LIF: their power is the host's EXPT, no kind; PKG and UPG:
-;;;; the same in sRGB; PK4, PK16: a conversion that rounds to nearest, no kind) is refused when a
-;;;; program has it: the presenter keeps the interpreter for that program.
+;;;; Every FP operation that writes a value is covered: LIT, LIF, PKG and UPG by the kind FPOW (the host's
+;;;; power, as shade.lisp's FPOW), PK4 and PK16 by FROUND and F2I (*RSXGRV-REWRITES*' RSXGRV-RNE-INT), UP4
+;;;; by shifts (*RSXGRV-SPELLINGS*). An operation with no cover would be refused when a program has it:
+;;;; the presenter keeps the interpreter for that program.
 ;;;;
 ;;;; Run time (RSXGRV-FP-GRAPH): one pass over the program's slots. The registers are node ids: R0..R63
 ;;;; as 32-bit words (H registers are their halves, packed exactly as FP-WRITE-H packs them: F2H, a
@@ -44,11 +45,23 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(rsxgrv-fp-graph rsxgrv-fp-hash rsxgrv-fp-constants rsxgrv-vp-graph *rsxgrv-why* rsxgrv-why-say
-            *rsxgrv-reasons* rsxgrv-tiles rsxgrv-cover rsxgrv-components *rsxgrv-rewrites*)))
+            *rsxgrv-reasons* rsxgrv-tiles rsxgrv-cover rsxgrv-components *rsxgrv-rewrites*
+            *rsxgrv-spellings*)))
 
 ;;; ---- build time: grv's kinds as tiles
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+
+  ;; a signed byte of a lane: shifted to the top, shifted down arithmetically (SHL, ASR); the cover
+  ;; reads this spelling where it does not read (sext 8 (ldb ...)) under a conversion (the simplifier drops
+  ;; the wraps a rewrite's result would keep). Proved in the test
+  (defun rsxgrv-sext8 (a p)
+    `(sext 32 (wrap 32 (ash (sext 32 ,(if (= p 24) a `(wrap 32 (ash ,a ,(- 24 p))))) -24))))
+
+  (defparameter *rsxgrv-spellings*
+    (loop for p in '(0 8 16 24)
+          collect (list (intern (format nil "RSXGRV-SEXT8-~D" p) :isel) '(a) `(sext 8 (ldb (byte 8 ,p) a)) (rsxgrv-sext8 'a p)))
+    "(name vars form spelling): the vocabulary's spellings of core's forms, each proved equal in the test")
 
   ;; the shading vocabulary's helpers (shade.lisp's DEFUNs, which a cover cannot read) written out as
   ;; their bodies are, on components: (name :sca params body) a scalar function; (name :vec-in (v) body)
@@ -59,7 +72,8 @@
       (fmax2 :sca (a b) (if (= (flt :f32 a b) 1) b a))
       (fmin2 :sca (a b) (if (= (flt :f32 b a) 1) b a))
       (fclamp :sca (x lo hi) (fmin2 (fmax2 x lo) hi))
-      (f32-round-even :sca (x) (fcvt-to-int :f32 :rne x -2147483648 2147483647))
+      ;; read as a lane's 32 bits (each use packs it into a u32: the same bits)
+      (f32-round-even :sca (x) (wrap 32 (fcvt-to-int :f32 :rne x -2147483648 2147483647)))
       (shade-unorm :sca (i d) (fdiv :f32 :rne (int-to-f :f32 :rne i) (fconst :f32 d)))
       (shade-pack-half :vec-in (v) (logior (fcvt :f16 :f32 :rne (%c v 0)) (wrap 32 (ash (fcvt :f16 :f32 :rne (%c v 1)) 16))))
       (shade-pack-unorm8 :vec-in (v)
@@ -67,6 +81,25 @@
                                (wrap 32 (ash (f32-round-even (fmul :f32 :rne (fsat (%c v 1)) ,(f32-bits 255.0))) 8)))
                        (wrap 32 (ash (f32-round-even (fmul :f32 :rne (fsat (%c v 2)) ,(f32-bits 255.0))) 16)))
                (wrap 32 (ash (f32-round-even (fmul :f32 :rne (fsat (%c v 3)) ,(f32-bits 255.0))) 24))))
+      ;; (fnan-p x) is (feq x x) false: a NaN is unordered with itself
+      (shade-pack-snorm8 :vec-in (v)
+       ,(let ((bytes (loop for k below 4
+                           collect `(wrap 32 (ash (wrap 8 (f32-round-even
+                                                           (fmul :f32 :rne (if (= (feq :f32 (%c v ,k) (%c v ,k)) 1)
+                                                                                (fclamp (%c v ,k) ,(f32-bits -1.0) ,(f32-bits 1.0))
+                                                                                0)
+                                                                 ,(f32-bits 127.0))))
+                                              ,(* 8 k))))))
+          `(logior (logior (logior ,(first bytes) ,(second bytes)) ,(third bytes)) ,(fourth bytes))))
+      (shade-srgb-encode :sca (x)
+       (if (= (fle :f32 (fsat x) (fconst :f32 0.0031308)) 1)
+           (fmul :f32 :rne (fsat x) (fconst :f32 12.92))
+           (fsub :f32 :rne (fmul :f32 :rne (fconst :f32 1.055) (fpow :f32 (fsat x) (fdiv :f32 :rne (fconst :f32 1.0) (fconst :f32 2.4))))
+                 (fconst :f32 0.055))))
+      (shade-srgb-decode :sca (x)
+       (if (= (fle :f32 x (fconst :f32 0.04045)) 1)
+           (fdiv :f32 :rne x (fconst :f32 12.92))
+           (fpow :f32 (fdiv :f32 :rne (fadd :f32 :rne x (fconst :f32 0.055)) (fconst :f32 1.055)) (fconst :f32 2.4))))
       (shade-pack-unorm16 :vec-in (v)
        (logior (f32-round-even (fmul :f32 :rne (fsat (%c v 0)) ,(f32-bits 65535.0)))
                (wrap 32 (ash (f32-round-even (fmul :f32 :rne (fsat (%c v 1)) ,(f32-bits 65535.0))) 16))))
@@ -79,9 +112,10 @@
       (shade-unpack-unorm16 :vec-out (u)
        ((shade-unorm (ldb (byte 16 0) u) 65535.0) (shade-unorm (ldb (byte 16 16) u) 65535.0)
         (shade-unorm (ldb (byte 16 0) u) 65535.0) (shade-unorm (ldb (byte 16 16) u) 65535.0)))
+      ;; a signed byte as *RSXGRV-SPELLINGS*' RSXGRV-SEXT8-<p> spells it (proved in the test)
       (shade-unpack-snorm8 :vec-out (u)
        ,(loop for k below 4
-              collect `(fmax2 (fdiv :f32 :rne (int-to-f :f32 :rne (sext 8 (ldb (byte 8 ,(* 8 k)) u))) ,(f32-bits 127.0))
+              collect `(fmax2 (fdiv :f32 :rne (int-to-f :f32 :rne ,(rsxgrv-sext8 'u (* 8 k))) ,(f32-bits 127.0))
                               ,(f32-bits -1.0))))))
 
   (defvar *rsxgrv-bad* nil "set when a form is not taken apart (RSXGRV-NOT)")
@@ -220,6 +254,14 @@
       ;; a half's field read by H2F, which masks its operand
       (rsxgrv-h2f-lo (a) (fcvt :f32 :f16 :rne (ldb (byte 16 0) a)) (fcvt :f32 :f16 :rne (logand a 65535)))
       (rsxgrv-h2f-hi (a) (fcvt :f32 :f16 :rne (ldb (byte 16 16) a)) (fcvt :f32 :f16 :rne (logand (ash a (- 16)) 65535)))
+      ;; a rounding to the nearest integer: the nearest whole number (FROUND), then F2I's. Derived (the
+      ;; bit-blaster has no FCVT-TO-INT): float.lisp's IEEE-TO-INT is the saturation of round_rm(value), and
+      ;; IEEE-ROUND-INT gives round_rm(value) exactly (|value| < 2^23: a whole number below 2^24, exact;
+      ;; else the value is whole already); toward zero a whole number is itself; an infinity stays itself
+      ;; and saturates either way; a NaN gives a NaN, whose conversion is 0 in every mode. The test checks
+      ;; it on IEEE's special values and random ones too
+      (rsxgrv-rne-int (a) (wrap 32 (fcvt-to-int :f32 :rne a -2147483648 2147483647))
+                      (wrap 32 (fcvt-to-int :f32 :rtz (fround-int :f32 :rne a) -2147483648 2147483647)))
       (rsxgrv-fne (a b) (- 1 (logior (funord :f32 a b) (feq :f32 a b)))
                   (if (or (= (funord :f32 a b) 1) (= (feq :f32 a b) 1)) 0 1)))
     "identities of core's vocabulary the cover reads (DEFREWRITE's form), proved in the test")
@@ -414,7 +456,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defparameter *rsxgrv-reasons*
     '((+rsxgrv-r-op+ "an operation the decoder does not know")
-      (+rsxgrv-r-cover+ "an operation no grv kind covers (LIT LIF: a power; PKG UPG: sRGB; PK4 PK16: a rounding to an integer; UP4)")
+      (+rsxgrv-r-cover+ "an operation no grv kind covers")
       (+rsxgrv-r-cal+ "CAL: not done (the Cg compiler does not use it)")
       (+rsxgrv-r-bem+ "a bump-mapped sample (TEXBEM TXPBEM BEMLUM TIMESWTEX): not done")
       (+rsxgrv-r-end+ "no end bit within 4096 slots")

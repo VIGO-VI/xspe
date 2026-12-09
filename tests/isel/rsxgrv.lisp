@@ -141,7 +141,19 @@
     (let ((res (if (and (eq (car pattern) 'fcvt) (equal (butlast pattern) (butlast replacement)))
                    (prove-same (car (last pattern)) (car (last replacement)) :fields (mapcar (lambda (v) (cons v 32)) vars))
                    (prove-same pattern replacement :fields (mapcar (lambda (v) (cons v 32)) vars)))))
-      (format t "rewrite ~(~A~): ~(~A~)~%" name (car res)))))
+      ;; a conversion to an integer (no bit-blasting of it): derived in rsxgrv.lisp, checked here
+      (if (and (eq (car res) :unsupported) (mentions-p pattern '(fcvt-to-int)))
+          (let ((f (eval `(lambda ,vars (list ,pattern ,replacement)))) (bad 0))
+            (dolist (x (append *rgt-specials* (loop repeat 20000 collect (rgt-value))
+                               (loop for e from 100 below 160 append (list (ash e 23) (+ (ash e 23) #x400000)
+                                                                           (+ (ash e 23) #x400001) (logior #x80000000 (ash e 23) #x400000)))))
+              (let ((v (funcall f x))) (unless (= (first v) (second v)) (incf bad))))
+            (format t "rewrite ~(~A~): derived, ~D values differ~%" name bad))
+          (format t "rewrite ~(~A~): ~(~A~)~%" name (car res))))))
+(dolist (r *rsxgrv-spellings*)
+  (destructuring-bind (name vars form spelling) r
+    (format t "spelling ~(~A~): ~(~A~)~%" name
+            (car (prove-same form spelling :fields (mapcar (lambda (v) (cons v 32)) vars))))))
 
 (format t "covered: ~D FP operations:~{ ~(~A~)~}~%" (length *rsxgrv-fp-planned*) *rsxgrv-fp-planned*)
 
@@ -324,8 +336,7 @@
                   #x40 :runs 2))
 
 ;; refused
-(dolist (p (list (list "cal" (rgt-a cal :end t)) (list "lit" (rgt-a lit :dst 0 :src0 (rgt-in 4) :attr 4 :end t))
-                 (list "texbem" (rgt-a texbem :dst 0 :src0 (rgt-in 4) :attr 4 :end t))))
+(dolist (p (list (list "cal" (rgt-a cal :end t)) (list "texbem" (rgt-a texbem :dst 0 :src0 (rgt-in 4) :attr 4 :end t))))
   (rgt-run (first p) (rgt-store (list (second p))) #x40))
 
 (format t "total: ~D match, ~D differ~%" (first *rgt-total*) (second *rgt-total*))

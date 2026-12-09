@@ -21,6 +21,17 @@ A build with `-DXSPE_MACHINE=subleq` runs SUBLEQ programs on the first model of
   pacing line go away (SUBLEQ has no timing; the clock is a nominal 1000
   instructions a microsecond).
 
+<!-- modes -->
+Modes: `lle` (the only one: the program runs on the modelled memory, nothing is answered).
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--input FILE` | none | the program's input: FILE's bytes, then the end of the input (-1) |
+| `--no-idioms` | off | step every instruction: no idiom (src/isa/subleq/idiom.lisp) done in one go |
+| `--cells ADDR` | none | at the end: the 64 cells from ADDR, as signed numbers |
+| `-- FILES` | none | more programs, loaded after IMAGE |
+
 Tests: tests/sys/subleq/tests.cmake (`ctest -R subleq` in this build).
 `tests/sys/subleq/fetch.sh` gets [MZSQ]'s programs to ~/.cache/subleq; they are
 not in git (no licence is given).

@@ -394,7 +394,7 @@
          (type (simple-array (unsigned-byte 32) (131072)) *grv-table*)
          (type (simple-array (unsigned-byte 32) (4096)) *grv-root*)
          (type (simple-array (unsigned-byte 8) (256)) *grv-uniform-rule* *grv-kind-effect* *grv-kind-folds*
-               *grv-kind-hoist* *grv-kind-cse* *grv-kind-weak*)
+               *grv-kind-hoist* *grv-kind-cse* *grv-kind-weak* *grv-kind-float*)
          (type (simple-array (unsigned-byte 16) (4096)) *grv-rg-parent* *grv-rg-nres*)
          (type (simple-array (unsigned-byte 32) (4096)) *grv-rg-owner* *grv-rg-first* *grv-rg-end* *grv-rg-res*
                *grv-rg-args*)

@@ -20,6 +20,7 @@ in the commit that does it.
 * [Android](#android)
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
 * [Dynamic builds](#dynamic-builds)
+* [a32 host](#a32-host)
 * [Older open questions](#older-open-questions)
 
 ## The bus
@@ -239,6 +240,52 @@ boots to the UEFI shell, q35_long64 and q35_pm86 pass.
 2. **Runs on a device.** Everything on a device is compiled only. First the rooted kit through `adb push` and
    `adb shell` (headless), then an APK (no manifest or packaging exists yet).
 3. **XSPE_ANDROID_CPU.** Set `-mcpu` when the target phone is known.
+
+## a32 host
+
+Branch `a32host` (worktree ~/lisp-ps3-a32host, scratch ~/.cache/a32host, build ~/.cache/a32host/build:
+subleq, `XSPE_ENABLE_TESTING=ON`). The aim: `XSPE_HOST=a32`, so that armeabi-v7a and armeabi build and run kits.
+The work stopped at the coordinator's order. Where it stopped:
+
+Done (WIP commit):
+- `src/isa/a32/model/v7a.lisp` (armeabi-v7a floor: ARMv7-A, Thumb-2, VFPv3-D16), `v7aneon.lisp` (with NEON,
+  D32), `v5te.lisp` (armeabi: ARMv5TE User, soft float, `:fetch-bytes 4`). Not in any build list yet.
+- `src/isel/guest-a32.lisp`: the host-neutral reading of the A32 semantics (the condition AL, the IT state,
+  the slots, `a32-canon`, `a32-writes`), moved out of `a32x86.lisp`. `isel_a32` and `isel_prove_a32` pass.
+- `src/isel/a32.lisp`: the host layer. The tiles of a host model, one table for each set (`:arm` A32,
+  `:thumb` T32+T16), the forms of an encoding (flag fields, LSL #0) as tiles `NAME/k` (`*a32-forms*`), flag
+  writes as `:clobbers (:cpsr)`, T16 `:low-regs`, the traps on Rd 13/15 removed (the map never gives them),
+  static values as register leaves (`a32-leaf-p`, `a32-leaf-cost`), `a32-pick-set` (A32 or Thumb by price).
+  On v7a: 178 A32 tiles, 240 Thumb tiles. Its last edit (trap pruning, leaf cost) is not run yet.
+- `src/isa/a32/cost.lisp`: the price of a form = max(its semantics under generic-cpu, its fetch, bytes /
+  `:fetch-bytes`); `a32-const-units`. Not in `files.cmake` yet.
+
+Next steps, in order:
+1. Run `a32.lisp` again (`sh ~/.cache/a32host/ev.sh v7a <guest-a32.lisp + a32.lisp> x2.lisp`; ev.sh loads
+   core, a32 with the given models, isel core) and fix what fails.
+2. `src/isa/a32/files.cmake`: the host role. When `XSPE_HOST=a32`, add `XSPE_A32_HOST_MODEL` to the model list
+   (after the guest models), load `cost.lisp`. Add `a32` to the `XSPE_HOST` strings in `src/files.cmake`.
+3. `src/isel/a32a32.lisp` (as `m68km68k.lisp`): guest model -> host model, for each set, `verify-insn-pair` and
+   `prove-insn-pair`; test `isel_a32host` in `tests/isel/tests.cmake`. Then a second guest, `sha32.lisp`
+   (SH-2/SH-4 -> a32, 32-bit registers, the cheapest pair; needs the static leaves for SH's immediates).
+4. Encoders in `src/isa/a32/enc.lisp` from `gen/enc.lisp` (as `src/isa/sh/enc.lisp`: insn-match | fields), T32
+   as two halfwords (the first the high one). A host test harness: emit a plan as words, run them in the a32
+   guest interpreter (the oracle), compare with the source guest's interpreter.
+5. `cmake/androidapi.cmake`: `xspe_android_host` gives a32 for armeabi-v7a and armeabi; a model from the ABI
+   and `XSPE_ANDROID_CPU` (armeabi v5te; armeabi-v7a v7a; a NEON core v7aneon and `-mfpu=neon`; an ARMv8 core
+   a57); `cmake/android.cmake` drops its refusal. Kits (machine subleq, interpreted, as arm64-v8a's) with
+   `~/.cache/xspe-kitgate.sh`: armeabi-v7a r30 and r23c, armeabi r14b and r10e, app and rooted rows.
+6. The recompiler for a32 (regmap with AAPCS r4-r11 callee-saved, emit, gen) does not exist: `src/rec` is
+   x86-only (docs/isa.md, "3. The recompiler"). The code region is host-neutral; the unix resolute calls
+   `__builtin___clear_cache` after a commit (check it on r10e's clang 3.6, which calls libgcc's
+   `__clear_cache`, and the `cacheflush` syscall as a fallback).
+7. A second oracle: `/usr/local/bin/qemu-arm` is bsd-user (FreeBSD/armv7 binaries only), so it cannot run an
+   Android (Linux) kit. It can run a freestanding FreeBSD/armv7 test binary with raw syscalls.
+8. Docs: docs/android.md's ABI table, docs/isa.md's hosts, docs/refs.md ([NDK-ABIS]: the NDK's ABI page with
+   its version; [ARMARM7], [ARMARM5] and [AAPCS32] are already there).
+
+Decisions for the user: (a) the A32/Thumb choice per block by price (the solver's choice) or per kit;
+(b) armeabi-v7a's default model v7a (no NEON) when `XSPE_ANDROID_CPU` is empty.
 
 ## The CPU shader path (grvx64)
 

@@ -1,5 +1,6 @@
 /* pcmhost.h - the unix resolute's audio device host, chosen when the kit is built (XSPE_AUDIO_HOST,
- * cmake/switch.cmake; docs/audio.md, "Hosts"): one of oss.c, alsa.c, pulse.c, pipewire.c is compiled, and
+ * cmake/switch.cmake; docs/audio.md, "Hosts"): one of oss.c, alsa.c, pulse.c, pipewire.c, tinyalsa.c or (Android)
+ * android/aaudio.c is compiled, and
  * PCM(name) is its function. No pointer to a function, no switch at run time: the build has one host.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
@@ -75,6 +76,24 @@ typedef struct pulse_out pcm_out;
 #define PCM_STORE 1
 #define PCM_DELAY_HOLDS_RING 0   /* the graph's delay, after the queued buffers */
 typedef struct pwo_out pcm_out;
+#elif defined(CTIL_AUDIO_TINYALSA)
+#include "tinyalsa.h"
+#define PCM(f) tna_##f
+#define PCM_HOST "tinyalsa"
+#define PCM_WRITTEN_INTO "the PCM's buffer"
+typedef struct tna_out pcm_out;
+#elif defined(CTIL_AUDIO_AAUDIO)
+#include "aaudio.h"     /* tools/ctil/resolute/android */
+#define PCM(f) aao_##f
+#define PCM_HOST "aaudio"
+#define PCM_WRITTEN_INTO "the stream's buffer"
+typedef struct aao_out pcm_out;
+#elif defined(CTIL_AUDIO_OPENSLES)
+#include "opensles.h"   /* tools/ctil/resolute/android */
+#define PCM(f) sles_##f
+#define PCM_HOST "opensles"
+#define PCM_WRITTEN_INTO "the ring itself (enqueued in place)"
+typedef struct sles_out pcm_out;
 #endif
 
 #ifdef PCM_HOST

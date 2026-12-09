@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "screen.h"
 
@@ -336,7 +337,18 @@ int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height)
 					p[i] = CTIL_WIN_PIC_BGRX ? CTIL_WIN_PIC(S.shown[i]) : S.shown[i];
 			}
 		}
-		return CTIL_N(win_pic_show)(0, width, height);
+		{
+			/* the window's show (x11_xcb: CopyArea and a reply's round trip) blocks: the frame's statistics */
+			struct timespec a, b;
+			int32_t r;
+			clock_gettime(CLOCK_MONOTONIC, &a);
+			r = CTIL_N(win_pic_show)(0, width, height);
+			clock_gettime(CLOCK_MONOTONIC, &b);
+			CTIL_N(frame_blocked)((uint64_t)(b.tv_sec - a.tv_sec) * 1000000000ull + (uint64_t)b.tv_nsec -
+					      (uint64_t)a.tv_nsec);
+			CTIL_N(frame_shown)();
+			return r;
+		}
 	}
 	{
 		const char *dir = getenv(CTIL_ENV("PRESENT_DUMP"));

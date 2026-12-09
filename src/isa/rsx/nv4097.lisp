@@ -162,8 +162,13 @@
   (NV4097_SET_VIEWPORT_VERTICAL #x0A04 "the viewport clip: y, height")
   (NV4097_SET_SCISSOR_HORIZONTAL #x08C0) (NV4097_SET_SCISSOR_VERTICAL #x08C4))
 
-;; window = ndc * scale + offset, exactly Vulkan's x_w = (w/2) x + (x + w/2)
-;; and z_w = (max - min) z + min (TODO: the window origin flips y)
+;; window = ndc * scale + offset, exactly Vulkan's x_w = (w/2) x + (x + w/2); z as OpenGL's, the clip
+;; volume -w <= z <= w (the RSX is OpenGL's hardware: the console's programs put z = -w at the near
+;; plane, and ps3autotests' rsx tests draw their quads at z = -1, drawn on the console), so the state's
+;; DEPTH-NEGATIVE-ONE (Vulkan's VK_EXT_depth_clip_control), z_w = ((max - min) / 2) z + (max + min) / 2
+;; with min = offset - scale, max = offset + scale: scale z + offset, as the console. RSX-RESET sets it
+;; (RSX-RESET-CLIP), once, so that a viewport's write changes no pipeline state; a machine made without a
+;; reset (the presenter's hand-built frames) keeps z in [0, w], min = offset (TODO: the window origin flips y)
 (defrsx-derive rsx-derive-viewport ()
   "viewport 0 from the scale and offset"
   (let ((sx (bits-f32 (mreg NV4097_SET_VIEWPORT_SCALE 0))) (ox (bits-f32 (mreg NV4097_SET_VIEWPORT_OFFSET 0)))
@@ -172,7 +177,8 @@
     (setf (gs viewport count) 1
           (gs viewport 0 x) (- ox sx) (gs viewport 0 width) (* 2.0 sx)
           (gs viewport 0 y) (- oy sy) (gs viewport 0 height) (* 2.0 sy)
-          (gs viewport 0 min-depth) oz (gs viewport 0 max-depth) (+ oz sz))))
+          (gs viewport 0 min-depth) (if (= (gs raster depth-negative-one) 1) (- oz sz) oz)
+          (gs viewport 0 max-depth) (+ oz sz))))
 
 (defmethods-rsx ((NV4097_SET_VIEWPORT_OFFSET (#x0A20 4 4)) (NV4097_SET_VIEWPORT_SCALE (#x0A30 4 4)))
     (value i)
@@ -207,6 +213,9 @@
 ;; rsx_state::reset [RPCS3]): a game that sets only one of them draws within that one
 (defun rsx-reset-clip (rsx)
   (declare (type rsx rsx))
+  ;; z clipped to [-w, w], as OpenGL's (RSX-DERIVE-VIEWPORT)
+  (let ((gfx (rsx-gfx rsx)))
+    (setf (gs raster depth-negative-one) 1))
   (setf (mreg NV4097_SET_SCISSOR_HORIZONTAL) #x10000000 (mreg NV4097_SET_SCISSOR_VERTICAL) #x10000000
         (mreg NV4097_SET_VIEWPORT_HORIZONTAL) #x10000000 (mreg NV4097_SET_VIEWPORT_VERTICAL) #x10000000)
   (rsx-derive-scissor rsx))

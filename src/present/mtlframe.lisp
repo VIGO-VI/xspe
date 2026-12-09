@@ -614,7 +614,12 @@
         (mtl-emit-viewport a enc
                            (gfx-ref g viewport 0 x) (gfx-ref g viewport 0 y)
                            (gfx-ref g viewport 0 width) (gfx-ref g viewport 0 height)
-                           (gfx-ref g viewport 0 min-depth) (gfx-ref g viewport 0 max-depth)))
+                           ;; Metal has no z in [-w, w] (DEPTH-NEGATIVE-ONE): z in [0, w] to the upper half of
+                           ;; the range, as that convention puts it; z below 0 is clipped
+                           (if (= (gfx-ref g raster depth-negative-one) 1)
+                               (* 0.5 (+ (gfx-ref g viewport 0 min-depth) (gfx-ref g viewport 0 max-depth)))
+                               (gfx-ref g viewport 0 min-depth))
+                           (gfx-ref g viewport 0 max-depth)))
       (when (> (gfx-ref g scissor count) 0)
         (mtl-emit-scissor a enc
                           (gfx-ref g scissor 0 x) (gfx-ref g scissor 0 y)

@@ -514,7 +514,12 @@
           (gfx-ref pg viewport 0 x) 0.0 (gfx-ref pg viewport 0 y) 0.0
           (gfx-ref pg viewport 0 width) (float (max 1 *rsxdx12-pass-width*) 1.0)
           (gfx-ref pg viewport 0 height) (float (max 1 *rsxdx12-pass-height*) 1.0)
-          (gfx-ref pg viewport 0 min-depth) (present-clamp-depth (gfx-ref g viewport 0 min-depth))
+          ;; Direct3D 12 has no z in [-w, w] (DEPTH-NEGATIVE-ONE, the RSX's): z in [0, w] to the upper half,
+          ;; scale z + offset as before; z below 0 is clipped (TODO: z remapped in the vertex shader)
+          (gfx-ref pg viewport 0 min-depth)
+          (present-clamp-depth (if (= (gfx-ref g raster depth-negative-one) 1)
+                                   (* 0.5 (+ (gfx-ref g viewport 0 min-depth) (gfx-ref g viewport 0 max-depth)))
+                                   (gfx-ref g viewport 0 min-depth)))
           (gfx-ref pg viewport 0 max-depth) (present-clamp-depth (gfx-ref g viewport 0 max-depth))
           (gfx-ref pg scissor count) 1)
     (let* ((x (min (max (gfx-ref g scissor 0 x) 0) *rsxdx12-pass-width*))

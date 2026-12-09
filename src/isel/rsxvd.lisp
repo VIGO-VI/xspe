@@ -651,8 +651,12 @@
   (let* ((at (* i +rd-out-words+)) (w (rd-of *rd-pa* at 3)) (rw (/ 1.0 w))
          (xw (+ (gs viewport 0 x) (* (+ 1.0 (* (rd-of *rd-pa* at 0) rw)) 0.5 (gs viewport 0 width))))
          (yw (+ (gs viewport 0 y) (* (+ 1.0 (* (rd-of *rd-pa* at 1) rw)) 0.5 (gs viewport 0 height))))
-         (zw (+ (gs viewport 0 min-depth) (* (rd-of *rd-pa* at 2) rw
-                                             (- (gs viewport 0 max-depth) (gs viewport 0 min-depth)))))
+         ;; zf = pz zd + oz, or with DEPTH-NEGATIVE-ONE (the RSX's z in [-w, w]) (pz / 2) zd + (min + max) / 2
+         (zw (if (= (gs raster depth-negative-one) 1)
+                 (+ (* 0.5 (+ (gs viewport 0 min-depth) (gs viewport 0 max-depth)))
+                    (* (rd-of *rd-pa* at 2) rw 0.5 (- (gs viewport 0 max-depth) (gs viewport 0 min-depth))))
+                 (+ (gs viewport 0 min-depth) (* (rd-of *rd-pa* at 2) rw
+                                                 (- (gs viewport 0 max-depth) (gs viewport 0 min-depth))))))
          (s (/ 1.0 (float *rd-step* 1.0))))
     (declare (type u32 at) (type f32 w rw xw yw zw s))
     (setf (rdp i 0) (* xw s) (rdp i 1) (* yw s) (rdp i 2) (* 65535.0 (min 1.0 (max 0.0 zw))) (rdp i 7) w

@@ -521,6 +521,11 @@ is a run-time setting within it (`KIT_ASIO_DRIVER`).
   to a late writer; measured: none or a few in 300), and the time within
   the periods' (100 %); `_mono`, `_noready`, `_reset` (the driver asks for
   a reset at its 50th switch: opened again, the stream goes on), `_stall`.
+  `audio_asio_kit`: the mixer itself, lowered by ctil with the win32
+  resolute and this host (`tests/audio/asiokit.lisp`, 2 s of
+  `audio-put`), built by winegcc and run on the stub in Int24LSB: each
+  period played is the unix resolute's ring's (`KIT_AUDIO_OUT`), in order
+  (measured: 187 of 187).
   Checked once by hand, not in the tests: Steinberg's own sample driver
   (`driver/asiosample` of [ASIO-SDK], C++, built with wineg++ outside the
   tree) hosted by `asio.c`, x86-64 and 32-bit x86 (thiscall), 200 periods

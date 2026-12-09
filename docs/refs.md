@@ -5414,6 +5414,19 @@ code is never translated or copied. Cite the file and the commit.
   rounded up to the block's (src/isa/rdna/tile.lisp, STD-TILE-OFFSET).
   The same bits as [KYTYPS5]'s `tile.cpp` (Gen5Standard4KBOffsetInBlock,
   Standard64KBTables), compared term by term.
+- **[MESARADV]** Mesa 26.3.1 (cpmfile `mesa`, the release tarball), MIT:
+  `src/amd/vulkan/radv_cmd_buffer.c` (SHA-256
+  `9b16b6a34da5de1d37515d2d18f52b1d503f5024b91b6e28d3a6af14d789065c`),
+  the compute dispatch's parameters (line 15289): RADV sets
+  COMPUTE_DISPATCH_INITIATOR.CS_W32_EN for a wave32 program, gfx10 and
+  later, and writes the initiator into DISPATCH_DIRECT's last dword;
+  `src/amd/vulkan/radv_shader_args.c` (SHA-256
+  `edc1841ebd68d9be172d5f69b4a62cf46370860a19c760d51765f07f6fce7f4a`), a
+  compute program's initial VGPRs (line 683): the local invocation ids x,
+  y, z in three VGPRs unless they are packed; `src/amd/common/ac_gpu_info.c`
+  (SHA-256 `26b7e8e8c314d9e87aac7b7a4949a385f37a804c242c9f83ed24fe1ca9fbcb32`),
+  line 350: packed only on gfx11 and later (and MI200 compute-only parts).
+  src/isel/rdnavk.lisp's compute dispatches, src/isa/pm4/packet.lisp.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,

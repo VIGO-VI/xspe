@@ -40,12 +40,15 @@
 ;;;;   state      the rest as isa.pm4's derive.lisp gives it (the blending, culling, the primitive type and the
 ;;;;              indices: registers that gfx10 keeps where gfx7 has them)
 ;;;;
-;;;; The machine calls PRESENT-PS5-DRAW from its pm4-event (src/sys/ps5/gpu.lisp).
+;;;; Compute dispatches: PRESENT-PS5-DISPATCH, at the end of this file.
+;;;;
+;;;; The machine calls PRESENT-PS5-DRAW and PRESENT-PS5-DISPATCH from its pm4-event (src/sys/ps5/gpu.lisp).
 
 (defpackage :rdnavk
   (:use :cl :core :isa.pm4 :isa.vk :present)
   (:export #:present-ps5-draw #:present-ps5-target-image #:*ps5-draws* #:*ps5-skips* #:*ps5-why*
-           #:*ps5-made* #:*ps5-failed-op*))
+           #:*ps5-made* #:*ps5-failed-op* #:present-ps5-dispatch #:*ps5-dispatches* #:*ps5-dispatch-skips*
+           #:*ps5-dispatch-why* #:*ps5-dispatch-w32*))
 
 (in-package :rdnavk)
 
@@ -80,6 +83,30 @@
 (defparameter *gs-walk* (isel:make-gcn-walk :stage 0 :isa isel:+amd-gfx10+))
 (defparameter *ps-walk* (isel:make-gcn-walk :stage 1 :isa isel:+amd-gfx10+))
 (defparameter *xl* (isel:make-gcn-xl))
+
+;; compute dispatches (the section at the end of this file)
+(defconstant +compute-dispatch-initiator+ #x2E00)
+(defconstant +compute-num-thread-x+ #x2E07)
+(defconstant +compute-pgm-lo+ #x2E0C)
+(defconstant +compute-pgm-rsrc2+ #x2E13)
+(defconstant +compute-user-data-0+ #x2E40)
+
+(defmacro ps5-cs-pipes () 32)
+
+(declaim (type (simple-array u64 (32)) *cs-key* *cs-pipe*) (type u32 *cs-count* *cs-next*)
+         (type u32 *ps5-dispatches* *ps5-dispatch-skips* *ps5-dispatch-why* *ps5-dispatch-w32*)
+         (type (simple-array u32 (32)) *cs-buf-off*))
+(defparameter *cs-key* (make-array 32 :element-type 'u64 :initial-element 0))
+(defparameter *cs-pipe* (make-array 32 :element-type 'u64 :initial-element 0))
+(defparameter *cs-count* 0)
+(defparameter *cs-next* 0)
+(defparameter *ps5-dispatches* 0)       ; dispatches run
+(defparameter *ps5-dispatch-skips* 0)
+(defparameter *ps5-dispatch-why* 0)     ; the last skip's reason: 1 walk, 2 translate, 3 data, 5 pipeline,
+                                        ; 6 LDS too large, 7 a storage image
+(defparameter *ps5-dispatch-w32* 0)     ; dispatches in wave32 (CS_W32_EN)
+(defparameter *cs-walk* (isel:make-gcn-walk :stage 2 :isa isel:+amd-gfx10+))
+(defparameter *cs-buf-off* (make-array 32 :element-type 'u32 :initial-element 0))
 
 ;;; ---- textures --------------------------------------------------------------------------------------
 
@@ -322,13 +349,15 @@
 (defun present-gpu-open (p)
   "the PS5's modules and textures start empty"
   (declare (type present p) (ignorable p))
-  (setq *mod-count* 0 *mod-next* 0 *tex-count* 0 *tex-next* 0 *dummy* 0 *dummy-view* 0 *smp-count* 0)
+  (setq *mod-count* 0 *mod-next* 0 *tex-count* 0 *tex-next* 0 *dummy* 0 *dummy-view* 0 *smp-count* 0
+        *cs-count* 0 *cs-next* 0)
   nil)
 
 (defun present-gpu-close (p)
   (declare (type present p))
   (dotimes (i *mod-count*) (host-vk-destroy-shader-module (pr-device p) (aref *mod-handle* i) 0))
-  (setq *mod-count* 0 *mod-next* 0)
+  (dotimes (i *cs-count*) (host-vk-destroy-pipeline (pr-device p) (aref *cs-pipe* i) 0))
+  (setq *mod-count* 0 *mod-next* 0 *cs-count* 0 *cs-next* 0)
   (ps5-textures-close p)
   nil)
 
@@ -370,13 +399,17 @@
               (setq *ps5-made* (+ *ps5-made* 1))))
           h)))))
 
-(defun ps5-walk (lvp w pgm user rsrc2 ngg)
-  "walk the program whose address register is PGM with its user data from register USER (as many as RSRC2
-   says, of 32), NGG 1 the vertex stage's start -> 1 or 0"
-  (declare (type lvp lvp) (type isel:gcn-walk w) (type u32 pgm user rsrc2 ngg))
-  (let ((address (wrap 32 (ash (logior (pm4-reg lvp pgm) (ash (ldb (byte 8 0) (pm4-reg lvp (+ pgm 1))) 32)) 8)))
-        (n (min 32 (logior (ldb (byte 5 1) (pm4-reg lvp rsrc2)) (ash (ldb (byte 1 27) (pm4-reg lvp rsrc2)) 5)))))
-    (declare (type u32 address n))
+(defun ps5-user-sgprs (lvp rsrc2)
+  "the user SGPRs a graphics stage's SPI_SHADER_PGM_RSRC2 register RSRC2 says: USER_SGPR [5:1] and USER_SGPR_MSB [27]"
+  (declare (type lvp lvp) (type u32 rsrc2))
+  (min 32 (logior (ldb (byte 5 1) (pm4-reg lvp rsrc2)) (ash (ldb (byte 1 27) (pm4-reg lvp rsrc2)) 5))))
+
+(defun ps5-walk (lvp w pgm user n ngg)
+  "walk the program whose address register is PGM with N user data from register USER (of 32), NGG 1 the
+   vertex stage's start -> 1 or 0"
+  (declare (type lvp lvp) (type isel:gcn-walk w) (type u32 pgm user n ngg))
+  (let ((address (wrap 32 (ash (logior (pm4-reg lvp pgm) (ash (ldb (byte 8 0) (pm4-reg lvp (+ pgm 1))) 32)) 8))))
+    (declare (type u32 address))
     (when (= address 0) (return-from ps5-walk 0))
     (dotimes (i 128) (setf (aref (isel:gw-sgpr w) i) 0))
     (dotimes (i 32)
@@ -481,8 +514,8 @@ as derive.lisp"
       (let ((vw (gfx-ref g viewport 0 width)) (vh (gfx-ref g viewport 0 height)))
         (unless (and (> (abs vw) 0.5) (> (abs vh) 0.5) (< (abs vw) 32768.0) (< (abs vh) 32768.0))
           (return-from present-ps5-draw (ps5-skip p 6))))
-      (when (or (= (ps5-walk lvp *gs-walk* +pgm-lo-es+ +user-data-gs+ +rsrc2-gs+ 1) 0)
-                (= (ps5-walk lvp *ps-walk* +pgm-lo-ps+ +user-data-ps+ +rsrc2-ps+ 0) 0))
+      (when (or (= (ps5-walk lvp *gs-walk* +pgm-lo-es+ +user-data-gs+ (ps5-user-sgprs lvp +rsrc2-gs+) 1) 0)
+                (= (ps5-walk lvp *ps-walk* +pgm-lo-ps+ +user-data-ps+ (ps5-user-sgprs lvp +rsrc2-ps+) 0) 0))
         (return-from present-ps5-draw (ps5-skip p 1)))
       (let* ((cntl (isel::gx-ps-cntl *xl*)) (h #xCBF29CE484222325))
         (declare (type u64 h))
@@ -543,6 +576,136 @@ as derive.lisp"
         (lib:say 3 "rdnavk: draw " (udec *ps5-draws*) " of " (udec count) " to " (hex (gfx-ref g attachment 0 address) 8)
                  " " (udec (gfx-ref g pass width)) "x" (udec (gfx-ref g pass height)))
         (setf (pr-draws p) (+ (pr-draws p) 1)))))
+  nil)
+
+;;; ---- compute dispatches ---------------------------------------------------------------------------
+;;; DISPATCH_DIRECT and DISPATCH_INDIRECT (src/isa/pm4/packet.lisp) run the program at COMPUTE_PGM_LO/HI
+;;; over DIM_X x DIM_Y x DIM_Z workgroups of COMPUTE_NUM_THREAD_X x Y x Z invocations, as the PS4's
+;;; (pm4vkwg.lisp), through the same translator (amdspvt.lisp's compute stage, GW-ISA +amd-gfx10+). The
+;;; registers by Mesa's gfx103.json [MESAREGS]: COMPUTE_DISPATCH_INITIATOR #x2E00 (CS_W32_EN [15]: the
+;;; packet's initiator dword, packet.lisp), COMPUTE_NUM_THREAD_X..Z #x2E07.. (NUM_THREAD_FULL [15:0]),
+;;; COMPUTE_PGM_LO/HI #x2E0C, #x2E0D, COMPUTE_PGM_RSRC2 #x2E13 (USER_SGPR [5:1], of COMPUTE_USER_DATA_0..15
+;;; #x2E40..; TGID_X/Y/Z_EN [9:7]; TIDIG_COMP_CNT [12:11]; LDS_SIZE [23:15] in 128 dwords: gfx7's places,
+;;; no USER_SGPR_MSB). gfx10's differences from the PS4's:
+;;;
+;;;   wave size  CS_W32_EN says wave32, which RADV sets for a wave32 program (radv_cmd_buffer.c,
+;;;              radv_compute_dispatch params [MESARADV]); libSceAgc's sceAgcCbDispatch keeps the caller's
+;;;              modifier bits #xA038, [15] among them, in the initiator ([KYTYPS5] agc.cpp, AgcCbDispatch;
+;;;              src/sys/ps5/hle/agcdcb.lisp). The translation does not read it: an invocation is
+;;;              one lane and keeps its bit of a lane mask in bit 0 (amdspv.lisp), the same in wave32 and
+;;;              wave64. Counted (*ps5-dispatch-w32*); what crosses lanes is not modelled in either
+;;;   initial    v0, v1, v2 the local invocation ids: gfx10.3 does not pack them, only gfx11 (Mesa's
+;;;   VGPRs      ac_gpu_info.c local_invocation_ids_packed, radv_shader_args.c [MESARADV]): gfx7's layout
+;;;   images     sampled images (image_sample*) as units 0.. of the fragment stage's textures above; a
+;;;              storage image (image_store*, image_load* of a T# the program writes) is refused (why 7,
+;;;              TODO)
+;;;
+;;; The data and the stores: the tables and buffers into the upload buffer, as a draw's; the buffers the
+;;; program stored to are copied back to guest memory once the frame is submitted and waited for. So a
+;;; dispatch runs where the command buffer has it, after the draws before it, and the packets after it (a
+;;; RELEASE_MEM's or a WRITE_DATA's label, an EOP) run once its stores are in guest memory: the GPU is
+;;; synchronous with the CPU (src/sys/ps5/gpu.lisp).
+
+(defun ps5-cs-skip (why)
+  (declare (type u32 why))
+  (setq *ps5-dispatch-skips* (+ *ps5-dispatch-skips* 1) *ps5-dispatch-why* why)
+  (lib:say 2 "rdnavk: dispatch skipped: why " (udec why))
+  nil)
+
+(defun ps5-cs-pipeline (key module)
+  "the compute pipeline of MODULE (cached by KEY, the module's) -> its handle, 0 on failure"
+  (declare (type u64 key module))
+  (dotimes (i *cs-count*)
+    (when (= (aref *cs-key* i) key) (return-from ps5-cs-pipeline (aref *cs-pipe* i))))
+  (let ((h (host-vkp-compute-pipeline module)))
+    (unless (= h 0)
+      ;; a pipeline replaced may still be in the frame being recorded: kept (a few are made)
+      (let ((slot (if (< *cs-count* (ps5-cs-pipes))
+                      (prog1 *cs-count* (setq *cs-count* (+ *cs-count* 1)))
+                      (prog1 *cs-next* (setq *cs-next* (mod (+ *cs-next* 1) (ps5-cs-pipes)))))))
+        (setf (aref *cs-key* slot) key (aref *cs-pipe* slot) h)))
+    h))
+
+(defun ps5-cs-data (p)
+  "the compute stage's table and its buffers into the upload buffer -> the data's offset + 1, 0 when there
+   is no room. *CS-BUF-OFF* gets each buffer's byte offset in the data"
+  (declare (type present p))
+  (let* ((w *cs-walk*) (at (logand (+ (pr-upload p) 255) (lognot 255))) (next (* 4 isel:+gcn-data-buffers+)))
+    (declare (type u32 at next))
+    (dotimes (b (isel:gw-nbuf w))
+      (let ((bytes (logand (+ (aref (isel:gw-buf-bytes w) b) 3) (lognot 3))))
+        (when (or (> (+ next bytes) (* 16 1024 1024)) (> (+ at next bytes) (pr-upload-size p)))
+          (return-from ps5-cs-data 0))
+        (host-vkp-put-guest (+ at next) (wrap 32 (aref (isel:gw-buf-addr w) b)) bytes 0)
+        (setf (aref (isel:gw-table w) (aref (isel:gw-buf-slot w) b)) next (aref *cs-buf-off* b) next)
+        (setq next (logand (+ next bytes 15) (lognot 15)))))
+    (when (> (+ at next) (pr-upload-size p)) (return-from ps5-cs-data 0))
+    (dotimes (i (isel:gw-tn w))
+      (host-vkp-put32 (+ at (* 4 i)) (aref (isel:gw-table w) i)))
+    (setf (pr-upload p) (+ at next))
+    (+ at 1)))
+
+(defun present-ps5-dispatch (lvp)
+  "the dispatch LVP's registers say, through the presenter; its buffer stores in guest memory on return"
+  (declare (type lvp lvp))
+  (let ((p *present*))
+    (when (= (pr-open p) 0) (return-from present-ps5-dispatch nil))
+    (present-frame p)
+    (let* ((g (lvp-gfx lvp)) (w *cs-walk*) (x *xl*)
+           (rsrc2 (pm4-reg lvp +compute-pgm-rsrc2+))
+           (w32 (ldb (byte 1 15) (pm4-reg lvp +compute-dispatch-initiator+)))
+           (tx (ldb (byte 16 0) (pm4-reg lvp +compute-num-thread-x+)))
+           (ty (ldb (byte 16 0) (pm4-reg lvp (+ +compute-num-thread-x+ 1))))
+           (tz (ldb (byte 16 0) (pm4-reg lvp (+ +compute-num-thread-x+ 2))))
+           (gx (lvp-dispatch-x lvp)) (gy (lvp-dispatch-y lvp)) (gz (lvp-dispatch-z lvp))
+           (lds (* 128 (ldb (byte 9 15) rsrc2))) (textures 0) (extra #xCBF29CE484222325))
+      (declare (type u32 rsrc2 w32 tx ty tz gx gy gz lds textures) (type u64 extra))
+      (when (or (= gx 0) (= gy 0) (= gz 0)) (return-from present-ps5-dispatch nil))
+      ;; the SGPRs after the user SGPRs (the workgroup ids) are not known to the walk
+      (setf (isel::gw-vary-from w) (min 16 (ldb (byte 5 1) rsrc2)))
+      (when (= (ps5-walk lvp w +compute-pgm-lo+ +compute-user-data-0+ (min 16 (ldb (byte 5 1) rsrc2)) 0) 0)
+        (return-from present-ps5-dispatch (ps5-cs-skip 1)))
+      (when (> (* 4 lds) (or (vk-limit isa.vk::max-compute-shared-memory-size) 16384))
+        (return-from present-ps5-dispatch (ps5-cs-skip 6)))
+      (unless (= (isel:gw-nsto w) 0) (return-from present-ps5-dispatch (ps5-cs-skip 7)))
+      ;; outside a rendering: images are uploaded, the layouts move
+      (present-end-pass p)
+      (dotimes (k 4) (setf (aref (isel::gx-sto-format x) k) 0))
+      (setq textures (ps5-prepare-textures p g w))
+      (setf (isel::gx-cs-rsrc2 x) rsrc2 (isel::gx-cs-x x) tx (isel::gx-cs-y x) ty (isel::gx-cs-z x) tz
+            (isel::gx-lds-dwords x) lds)
+      (setq extra (present-mix (present-mix extra rsrc2) (logior tx (ash ty 16) (ash tz 32))))
+      (let* ((module (ps5-module p w 0 extra)) (key (wrap 64 (logxor (isel:gw-hash w) extra))))
+        (when (= module 0) (return-from present-ps5-dispatch (ps5-cs-skip 2)))
+        (let ((pipe (ps5-cs-pipeline key module)) (data (ps5-cs-data p)))
+          (when (= pipe 0) (return-from present-ps5-dispatch (ps5-cs-skip 5)))
+          (when (= data 0) (return-from present-ps5-dispatch (ps5-cs-skip 3)))
+          (let ((m textures))
+            (declare (type u32 m))
+            (dotimes (u 16)
+              (when (or (= (aref *unit-view* u) 0) (= (aref *unit-sampler* u) 0))
+                (setq m (logand m (lognot (ash 1 u))))))
+            (host-vkp-compute-dispatch pipe (- data 1) (logcount m)
+                                       (if (= m 0) 0
+                                           (vk-texture-writes *present-arena* m *unit-view* *unit-sampler* *unit-layout* 0))
+                                       gx gy gz))
+          (vka-reset *present-arena*)
+          (setq *ps5-dispatches* (+ *ps5-dispatches* 1) *ps5-dispatch-w32* (+ *ps5-dispatch-w32* w32))
+          ;; what it stored to buffers, into guest memory
+          (let ((stored 0))
+            (declare (type u32 stored))
+            (dotimes (b (isel:gw-nbuf w)) (setq stored (logior stored (aref (isel:gw-buf-wr w) b))))
+            (unless (= stored 0)
+              (present-flush p)
+              (host-vkp-wait)
+              (dotimes (b (isel:gw-nbuf w))
+                (unless (= (aref (isel:gw-buf-wr w) b) 0)
+                  (pm4-meta-cleared lvp (aref (isel:gw-buf-addr w) b))
+                  (host-vkp-upload-to-guest (wrap 32 (aref (isel:gw-buf-addr w) b)) (+ (- data 1) (aref *cs-buf-off* b))
+                                            (aref (isel:gw-buf-bytes w) b))))))
+          (lib:say 3 "rdnavk: dispatch " (udec *ps5-dispatches*) " " (udec gx) "x" (udec gy) "x" (udec gz) " of "
+                   (udec tx) "x" (udec ty) "x" (udec tz) " wave32 " (udec w32) " buffers "
+                   (udec (isel:gw-nbuf w)) " images " (udec (isel:gw-nimg w)))))))
   nil)
 
 (defun present-ps5-target-image (address)

@@ -120,10 +120,12 @@
   (draw lvp (arg 2) 1 (arg 1)))
 ;; count, initiator
 (defpm4 draw-index-auto #x2D (draw lvp (arg 0) 0))
-;; x, y, z, initiator
+;; x, y, z, initiator. The initiator goes to COMPUTE_DISPATCH_INITIATOR (SH #x2E00: Mesa's gfx103.json
+;; [MESAREGS]; RADV writes the register's value into the packet, radv_cmd_buffer.c [MESARADV]), where gfx10's
+;; CS_W32_EN [15] is read (src/isel/rdnavk.lisp)
 (defpm4 dispatch-direct #x15
   (setf (lvp-dispatch-x lvp) (arg 0) (lvp-dispatch-y lvp) (arg 1) (lvp-dispatch-z lvp) (arg 2)
-        (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
+        (pm4-reg lvp #x2E00) (arg 3) (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
   (pm4-event lvp +pm4-event-dispatch+))
 ;; base index (1: the draw/dispatch indirect arguments), address lo, hi [SHADPS4] (pm4_cmds.h
 ;; PM4CmdSetBase, liverpool.cpp SetBase)
@@ -135,7 +137,8 @@
 (defpm4 dispatch-indirect #x16
   (let ((at (wrap 32 (+ (lvp-indirect-base lvp) (arg 0)))))
     (setf (lvp-dispatch-x lvp) (mem-read 32 at :le) (lvp-dispatch-y lvp) (mem-read 32 (+ at 4) :le)
-          (lvp-dispatch-z lvp) (mem-read 32 (+ at 8) :le) (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
+          (lvp-dispatch-z lvp) (mem-read 32 (+ at 8) :le) (pm4-reg lvp #x2E00) (arg 1)
+          (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
     (pm4-event lvp +pm4-event-dispatch+)))
 
 ;;; ---- memory and synchronisation -------------------------------------------------------------

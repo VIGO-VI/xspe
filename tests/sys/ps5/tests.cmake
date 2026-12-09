@@ -55,3 +55,16 @@ if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     xspe_lower_run(ps5_agc agc NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/agc.lisp
         ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan/vulkan.h ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/nogpu/nogpu.c)
 endif()
+# the GPU's compute dispatches on the device, in submission order, and a label after them (cs.lisp): the
+# RDNA/SPIR-V pair and the PS5's command processor without the rest of the machine (gpustub.lisp)
+find_library(XSPE_VULKAN_LIB vulkan)
+set(ps5_gpu_inputs "${XSPE_CORE};${XSPE_LIB};${XSPE_RDNA};${XSPE_PM4};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_RDNASPV};${XSPE_ISEL_RDNAVK};${CMAKE_CURRENT_LIST_DIR}/gpustub.lisp;${PROJECT_SOURCE_DIR}/src/sys/orbis/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps5/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps5/gpu.lisp")
+if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT AND XSPE_ISEL_RDNAVK)
+    add_test(NAME ps5_cs
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
+            "-DINPUT=${ps5_gpu_inputs};${CMAKE_CURRENT_LIST_DIR}/cs.lisp"
+            -DEXPECTED=${CMAKE_CURRENT_LIST_DIR}/cs.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cs -DVALIDATE=ON
+            -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
+    set_tests_properties(ps5_cs PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
+endif()

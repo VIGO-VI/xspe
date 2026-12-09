@@ -1,0 +1,17 @@
+submit 0
+dispatches 2
+wave32 1
+dispatch skips 0
+why 0
+failed op 0
+a 0 00000007
+a 1 0000000A
+a 63 000000C4
+a 64 000000C7
+a 127 00000184
+b 0 00000008
+b 1 0000000B
+b 63 000000C5
+b 64 000000C8
+b 127 00000185
+label 0 600DF00D

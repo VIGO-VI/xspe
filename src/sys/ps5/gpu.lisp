@@ -14,7 +14,9 @@
 ;;;; the end of pipe after it queues it on the display (src/sys/orbis/display.lisp).
 ;;;; Interrupts wait in *lvp* until the machine's libraries take them
 ;;;; (gpu-take-irq). A draw goes to the presenter (src/isel/rdnavk.lisp:
-;;;; the programs translated, the colour target an image). Nothing here
+;;;; the programs translated, the colour target an image), and so does a
+;;;; compute dispatch (its buffer stores back in guest memory before the
+;;;; next packet). Nothing here
 ;;;; depends on the HLE.
 
 (in-package :sys.ps5)
@@ -58,11 +60,11 @@
 (defparameter *gpu-said-n* 0)
 
 (defun gpu-say-program (what lo hi ud)
-  "the program of stage WHAT (0 GS, 1 PS) at PGM_LO/HI LO HI (its user data at register UD): its address, user data, and, the first
+  "the program of stage WHAT (0 GS, 1 PS, 2 CS) at PGM_LO/HI LO HI (its user data at register UD): its address, user data, and, the first
    time, its instructions to S_ENDPGM"
   (declare (type u32 what lo hi ud))
   (let ((a (wrap 32 (logior (ash lo 8) (ash (logand hi #xFF) 40)))) (g *lvp*))
-    (say-on 3 "gpu:   ") (if (= what 0) (say-on 3 "GS") (say-on 3 "PS"))
+    (say-on 3 "gpu:   ") (case what (0 (say-on 3 "GS")) (1 (say-on 3 "PS")) (otherwise (say-on 3 "CS")))
     (say 3 " at " (hex a 8) " user data " (hex (pm4-reg g ud) 8) " " (hex (pm4-reg g (+ ud 1)) 8)
          " " (hex (pm4-reg g (+ ud 2)) 8) " " (hex (pm4-reg g (+ ud 3)) 8))
     (unless (or (= a 0) (dotimes (i *gpu-said-n* nil) (when (= (aref *gpu-said* i) a) (return t))))
@@ -92,6 +94,18 @@
   (cond ((= kind +pm4-event-draw+)
          (when (>= *fmt-verbose* 3) (gpu-say-draw lvp))
          (rdnavk:present-ps5-draw lvp))
+        ;; a compute dispatch on the device (src/isel/rdnavk.lisp): its stores are in guest memory when it
+        ;; returns, before the packets after it (a label, an EOP)
+        ((= kind +pm4-event-dispatch+)
+         (let ((skips rdnavk:*ps5-dispatch-skips*))
+           (rdnavk:present-ps5-dispatch lvp)
+           (say 2 "gpu: dispatch " (udec (lvp-dispatches lvp)) " " (udec (lvp-dispatch-x lvp)) "x"
+                (udec (lvp-dispatch-y lvp)) "x" (udec (lvp-dispatch-z lvp)) " threads " (hex (pm4-reg lvp #x2E07) 1)
+                " " (hex (pm4-reg lvp #x2E08) 1) " " (hex (pm4-reg lvp #x2E09) 1) " rsrc2 " (hex (pm4-reg lvp #x2E13) 1)
+                " initiator " (hex (pm4-reg lvp #x2E00) 1) " skips " (udec (- rdnavk:*ps5-dispatch-skips* skips))
+                " why " (udec rdnavk:*ps5-dispatch-why*) " failed op " (hex rdnavk:*ps5-failed-op* 1))
+           (when (>= *fmt-verbose* 3)
+             (gpu-say-program 2 (pm4-reg lvp #x2E0C) (pm4-reg lvp #x2E0D) #x2E40))))
         ((= kind +pm4-event-userdata+)
          (let ((v (pm4-reg lvp +reg-userdata-2+)))
            (when (= (ldb (byte 8 24) v) +flip-tag+)

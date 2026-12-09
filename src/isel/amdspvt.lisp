@@ -114,6 +114,9 @@
   ;; vector instruction wrote), SCC likewise
   (vary (make-array 128 :element-type '(unsigned-byte 8) :initial-element 0) :type (simple-array (unsigned-byte 8) (128)))
   (scc-vary 0 :type u32)
+  ;; RDNA: the first SGPR (below VCC) the walk does not know at the start: a compute stage's after its user
+  ;; SGPRs (the workgroup ids, which differ between workgroups: gx-compute-start), 106 for none
+  (vary-from 106 :type u32)
   (sgpr (make-array 128 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (128)))
   (scc 0 :type u32)
   (n 0 :type u32)                       ; the trace: instructions run, in order
@@ -320,7 +323,7 @@
         (gw-why w) 0 (gw-scc w) 0 (gw-nopen w) 0 (gw-scc-vary w) 0
         (gw-hash w) #xCBF29CE484222325
         (aref (gw-sgpr w) 126) 1 (aref (gw-sgpr w) 127) 0 (aref (gw-sgpr w) 106) 0 (aref (gw-sgpr w) 107) 0)
-  (dotimes (i 128) (setf (aref (gw-vary w) i) 0))
+  (dotimes (i 128) (setf (aref (gw-vary w) i) (if (and (>= i (gw-vary-from w)) (< i 106)) 1 0)))
   (setf (aref (gw-vary w) 126) 1 (aref (gw-vary w) 127) 1)
   (gw-mix w (gw-stage w))
   (let ((pc address) (steps 0) (isa (gw-isa w)))

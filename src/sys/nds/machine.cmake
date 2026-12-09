@@ -37,6 +37,8 @@ set(XSPE_MACHINE_HLE_AREAS sys/nds/bios sys/nds/arm7)
 # the GPU hosts it is described for: Vulkan, and the Voodoo (its pictures and draws through
 # the presenter's planner, src/present/vd*.lisp)
 set(XSPE_MACHINE_GPUS vk mtl voodoo)
+# its two screens, the top and the bottom (the touch screen): a window each with XSPE_WINDOW_MUX (cmake/switch.cmake)
+set(XSPE_MACHINE_SCREENS 2)
 # the area the DS shares with the GBA (src/sys/gbads), before the machine's own files, with the DS's
 # parameters of it; its run interface's functions after the machine's entry
 set(XSPE_MACHINE_BASE sys/gbads)

@@ -555,67 +555,12 @@ xspe_switch(explore VAR XSPE_WITH_EXPLORE DEFAULT OFF
     DOC "the kit's --explore FILE: the main CPU's assembly (or its words) through the kit's recompiler, the host code written disassembled (docs/run.md, \"Explore\"); off: --explore is refused")
 
 # The window host (docs/window.md): the back end of the abstract window state (src/lib/window.lisp,
-# tools/ctil/resolute/window), one a build, chosen here and never at run time, as the audio host is; only its file
-# is compiled into the kit (cmake/kit.cmake) and the GPU host's device layer calls it with no indirection.
-# The table has two kinds of row. A concrete host: its name, the platforms it builds on (XSPE_PLATFORM, or
-# unix:<CMAKE_SYSTEM_NAME>; unix:!<name> leaves one out), the variable that says it is available here (its
-# library found; - for always), what it is. An alias (a generic name): its name, "alias:" and its candidates in the
-# order preferred, what it is; it resolves here to the first candidate that builds and is available, said at
-# configure time. A concrete name can always be given itself. Adding a back end is one row here and its file in
-# kit.cmake.
-set(xspe_window_hosts
-    "sdl3|unix|xspe_have_sdl3|SDL 3's window: its Vulkan surface, a streaming texture for a picture in memory (window/winsdl.c)"
-    "x11_xcb|unix:!Windows,unix:!Darwin|xspe_have_xcb|an X11 window through XCB: VK_KHR_xcb_surface, MIT-SHM for a picture in memory (window/winx11.c)"
-    "x11_xlib|unix:!Windows,unix:!Darwin|xspe_have_xlib|an X11 window through Xlib: VK_KHR_xlib_surface, XShm for a picture in memory, every event copied by Xlib (window/winxlib.c)"
-    "win_raw|unix:Windows|-|a Win32 window on a pump thread of its own: VK_KHR_win32_surface, a DIB section for a picture in memory (window/winwin.c)"
-    "none|unix,dos|-|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
-    "sdl|alias:sdl3|SDL's window"
-    "x11|alias:x11_xcb,x11_xlib|an X11 window: XCB where it is, else Xlib"
-    "win|alias:win_raw|a Win32 window")
-set(xspe_window_names)
-set(xspe_window_concrete)
-foreach(row ${xspe_window_hosts})
-    string(REPLACE "|" ";" row "${row}")
-    list(GET row 0 name)
-    list(GET row 1 plats)
-    list(APPEND xspe_window_names ${name})
-    if(plats MATCHES "^alias:(.*)$")
-        string(REPLACE "," ";" XSPE_WINDOW_ALIAS_${name} "${CMAKE_MATCH_1}")
-    else()
-        list(APPEND xspe_window_concrete ${name})
-        string(REPLACE "," ";" XSPE_WINDOW_PLATS_${name} "${plats}")
-        list(GET row 2 XSPE_WINDOW_CHECK_${name})
-    endif()
-endforeach()
-string(REPLACE ";" ", " xspe_window_list "${xspe_window_names}")
-# xspe_window_builds(<host> <var>): <var> ON when the table's row for the concrete <host> names this platform, does
-# not leave it out, and its availability variable is true
-function(xspe_window_builds host var)
-    set(ok OFF)
-    set(no OFF)
-    foreach(p ${XSPE_WINDOW_PLATS_${host}})
-        if(p MATCHES "^([a-z]+):!(.*)$")
-            if(CMAKE_MATCH_1 STREQUAL XSPE_PLATFORM)
-                set(ok ON)
-                if(CMAKE_MATCH_2 STREQUAL CMAKE_SYSTEM_NAME)
-                    set(no ON)
-                endif()
-            endif()
-        elseif(p STREQUAL XSPE_PLATFORM OR p STREQUAL "${XSPE_PLATFORM}:${CMAKE_SYSTEM_NAME}")
-            set(ok ON)
-        endif()
-    endforeach()
-    if(no)
-        set(ok OFF)
-    endif()
-    set(check ${XSPE_WINDOW_CHECK_${host}})
-    if(ok AND NOT check STREQUAL "-" AND NOT ${check})
-        set(ok OFF)
-    endif()
-    set(${var} ${ok} PARENT_SCOPE)
-endfunction()
-# what the rows' availability looks for: SDL 3 (as cmake/kit.cmake finds it), XCB with MIT-SHM, Xlib with XShm
-# (pkg-config)
+# tools/ctil/resolute/window), one a build, chosen here and never at run time, as the input host is; only its file
+# is compiled into the kit (cmake/window.cmake) and the GPU host's device layer calls it with no indirection.
+# Its rows are xspe_host_option's: concrete hosts and generic names (aliases) resolved here to the first candidate
+# that builds and whose library is found. Adding a back end is one row here and its file in cmake/window.cmake.
+include(${CMAKE_CURRENT_LIST_DIR}/hostopt.cmake)
+# what the rows need: SDL 3 (as cmake/kit.cmake finds it), XCB with MIT-SHM, Xlib with XShm (pkg-config)
 find_path(XSPE_SDL3_INCLUDE SDL3/SDL.h)
 find_library(XSPE_SDL3_LIBRARY SDL3)
 find_package(PkgConfig QUIET)
@@ -634,13 +579,16 @@ if(XSPE_SDL3_INCLUDE AND XSPE_SDL3_LIBRARY AND (NOT DEFINED XSPE_WITH_SDL3 OR XS
     set(xspe_have_sdl3 ON)
 endif()
 set(xspe_have_xcb OFF)
-if(TARGET PkgConfig::XSPE_PC_XCB AND TARGET PkgConfig::XSPE_PC_XCB_SHM)
+if(TARGET PkgConfig::XSPE_PC_XCB AND TARGET PkgConfig::XSPE_PC_XCB_SHM AND NOT WIN32 AND NOT APPLE)
     set(xspe_have_xcb ON)
 endif()
 set(xspe_have_xlib OFF)
-if(TARGET PkgConfig::XSPE_PC_X11 AND TARGET PkgConfig::XSPE_PC_XEXT)
+if(TARGET PkgConfig::XSPE_PC_X11 AND TARGET PkgConfig::XSPE_PC_XEXT AND NOT WIN32 AND NOT APPLE)
     set(xspe_have_xlib ON)
 endif()
+set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_sdl3 ${xspe_have_sdl3})
+set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xcb ${xspe_have_xcb})
+set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xlib ${xspe_have_xlib})
 # the default: sdl where SDL 3 is; else win on Windows; else x11; else none. MS-DOS: none
 if(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_window_default none)
@@ -648,52 +596,27 @@ elseif(xspe_have_sdl3)
     set(xspe_window_default sdl)
 elseif(WIN32)
     set(xspe_window_default win)
-elseif((xspe_have_xcb OR xspe_have_xlib) AND NOT APPLE)
+elseif(xspe_have_xcb OR xspe_have_xlib)
     set(xspe_window_default x11)
 else()
     set(xspe_window_default none)
 endif()
-set(XSPE_WINDOW_HOST ${xspe_window_default} CACHE STRING
-    "the window host: ${xspe_window_list} (the default: sdl where SDL 3 is; else win on Windows, x11 where XCB or Xlib is, none)")
-set_property(CACHE XSPE_WINDOW_HOST PROPERTY STRINGS ${xspe_window_names})
-if(NOT XSPE_WINDOW_HOST IN_LIST xspe_window_names)
-    message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST}: one of ${xspe_window_list}")
-endif()
-# XSPE_WINDOW_HOST_IS: the concrete host built, the alias resolved
-if(DEFINED XSPE_WINDOW_ALIAS_${XSPE_WINDOW_HOST})
-    set(XSPE_WINDOW_HOST_IS)
-    foreach(c ${XSPE_WINDOW_ALIAS_${XSPE_WINDOW_HOST}})
-        xspe_window_builds(${c} ok)
-        if(ok AND NOT XSPE_WINDOW_HOST_IS)
-            set(XSPE_WINDOW_HOST_IS ${c})
-        endif()
-    endforeach()
-    if(NOT XSPE_WINDOW_HOST_IS)
-        message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST}: none of ${XSPE_WINDOW_ALIAS_${XSPE_WINDOW_HOST}} "
-            "builds here (${XSPE_PLATFORM}, ${CMAKE_SYSTEM_NAME}; their libraries: SDL 3, xcb + xcb-shm, x11 + xext)")
-    endif()
-else()
-    set(XSPE_WINDOW_HOST_IS ${XSPE_WINDOW_HOST})
-    xspe_window_builds(${XSPE_WINDOW_HOST} ok)
-    if(NOT ok)
-        message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST} does not build here (${XSPE_PLATFORM}, ${CMAKE_SYSTEM_NAME}): "
-            "its platforms are ${XSPE_WINDOW_PLATS_${XSPE_WINDOW_HOST}}, its library ${XSPE_WINDOW_CHECK_${XSPE_WINDOW_HOST}}")
-    endif()
-endif()
-get_property(xspe_window_said GLOBAL PROPERTY XSPE_WINDOW_SAID)
-if(NOT xspe_window_said)
-    set_property(GLOBAL PROPERTY XSPE_WINDOW_SAID TRUE)
-    if(XSPE_WINDOW_HOST STREQUAL XSPE_WINDOW_HOST_IS)
-        message(STATUS "Window host: ${XSPE_WINDOW_HOST_IS}")
-    else()
-        message(STATUS "Window host: ${XSPE_WINDOW_HOST} is ${XSPE_WINDOW_HOST_IS} here")
-    endif()
-endif()
+xspe_host_option(XSPE_WINDOW_HOST ${xspe_window_default}
+    "the window host (the default: sdl where SDL 3 is; else win on Windows, x11 where XCB or Xlib is, none)"
+    ROWS
+    "sdl3|unix|SDL 3's window: its Vulkan surface, a streaming texture for a picture in memory (window/winsdl.c)"
+    "x11_xcb|unix|an X11 window through XCB: VK_KHR_xcb_surface, MIT-SHM for a picture in memory (window/winx11.c)"
+    "x11_xlib|unix|an X11 window through Xlib: VK_KHR_xlib_surface, XShm for a picture in memory, every event copied by Xlib (window/winxlib.c)"
+    "win_raw|unix:Windows|a Win32 window on a pump thread of its own: VK_KHR_win32_surface, a DIB section for a picture in memory (window/winwin.c)"
+    "none|unix,dos|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
+    "sdl|=sdl3|SDL's window: the newest SDL there is"
+    "x11|=x11_xcb,x11_xlib|an X11 window: XCB where it is, else Xlib"
+    "win|=win_raw|a Win32 window")
 if(XSPE_WINDOW_HOST_IS MATCHES "^(x11_|win_)" AND XSPE_GPU STREQUAL "mtl")
     message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST} with XSPE_GPU=mtl: Metal's layer comes from SDL 3's window "
         "(-DXSPE_WINDOW_HOST=sdl)")
 endif()
-foreach(xspe_wh ${xspe_window_concrete})
+foreach(xspe_wh ${XSPE_WINDOW_HOST_NAMES})
     string(TOUPPER ${xspe_wh} xspe_wh_u)
     if(DEFINED CACHE{XSPE_WINDOW_${xspe_wh_u}})
         message(FATAL_ERROR "XSPE_WINDOW_${xspe_wh_u} follows XSPE_WINDOW_HOST: give -DXSPE_WINDOW_HOST=${xspe_wh}")
@@ -704,11 +627,37 @@ foreach(xspe_wh ${xspe_window_concrete})
         set(XSPE_WINDOW_${xspe_wh_u} OFF)
     endif()
 endforeach()
+# The window multiplexer (docs/window.md, "Several screens"): a machine with more than one screen
+# (XSPE_MACHINE_SCREENS in its machine.cmake: the DS, the 3DS) shows each in a window of its own, a slot of the
+# window state each (CTIL_WIN_N windows), a present target each. Off, or with one screen, the build has one window
+# and nothing of the multiplexer: the screens stitched in it, as the machine lays them out. The none back end
+# stitches them always (one framebuffer) unless its direct display has more than one.
+if(NOT DEFINED XSPE_MACHINE_SCREENS)
+    set(XSPE_MACHINE_SCREENS 1)
+endif()
+if(XSPE_MACHINE_SCREENS GREATER 1)
+    set(xspe_mux_default ON)
+else()
+    set(xspe_mux_default OFF)
+endif()
+option(XSPE_WINDOW_MUX "a window a screen for a machine with several (the default: on for them, the DS and the 3DS)"
+    ${xspe_mux_default})
+if(XSPE_WINDOW_MUX AND XSPE_MACHINE_SCREENS GREATER 1 AND NOT XSPE_WINDOW_HOST_IS STREQUAL "none")
+    set(XSPE_WINDOW_COUNT ${XSPE_MACHINE_SCREENS})
+else()
+    set(XSPE_WINDOW_COUNT 1)
+endif()
 xspe_switch(window-sdl3 VAR XSPE_WINDOW_SDL3 DOC "the window host is SDL 3 (XSPE_WINDOW_HOST=sdl3, or sdl)")
 xspe_switch(window-x11-xcb VAR XSPE_WINDOW_X11_XCB DOC "the window host is X11 through XCB (XSPE_WINDOW_HOST=x11_xcb, or x11)")
 xspe_switch(window-x11-xlib VAR XSPE_WINDOW_X11_XLIB DOC "the window host is X11 through Xlib (XSPE_WINDOW_HOST=x11_xlib, or x11 without XCB)")
 xspe_switch(window-win-raw VAR XSPE_WINDOW_WIN_RAW DOC "the window host is raw Win32 (XSPE_WINDOW_HOST=win_raw, or win)")
 xspe_switch(window-none VAR XSPE_WINDOW_NONE DOC "the build has no window system (XSPE_WINDOW_HOST=none): offscreen, or the platform's direct display")
+if(XSPE_WINDOW_COUNT GREATER 1)
+    set(XSPE_WINDOW_MUXED ON)
+else()
+    set(XSPE_WINDOW_MUXED OFF)
+endif()
+xspe_switch(window-mux VAR XSPE_WINDOW_MUXED DOC "a window a screen (XSPE_WINDOW_MUX with a machine of several screens and a window system)")
 
 # ---- <build>/gen/build.lisp ----
 

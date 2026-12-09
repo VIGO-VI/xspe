@@ -30,6 +30,10 @@ function(xspe_window_target target rt rt_inc sdl3)
     # window.c is the platform resolute's (unix.c, win32.c and dos.c include it)
     set(srcs)
     set(defs CTIL_WINDOW_HOST="${XSPE_WINDOW_HOST_IS}" CTIL_WINDOW_${host_u})
+    # the multiplexer's windows (cmake/switch.cmake: XSPE_WINDOW_COUNT), 1 left to window.h's default
+    if(XSPE_WINDOW_COUNT GREATER 1)
+        list(APPEND defs CTIL_WIN_N=${XSPE_WINDOW_COUNT})
+    endif()
     if(XSPE_WINDOW_HOST_IS STREQUAL "sdl3")
         if(NOT sdl3)
             message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST}: this build has no SDL 3 (XSPE_WITH_SDL3, "

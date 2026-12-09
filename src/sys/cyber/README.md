@@ -5,6 +5,18 @@ share. A machine gives its model file (`XSPE_CYBER_MODEL`): its PP and CP
 models, the count of PPs, the central memory's size, the channels of its
 equipment.
 
+<!-- modes -->
+Modes: `hle` (the shared area: each machine on it, `cdc6600` and `cy175`, sets its own).
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--hda FILE` .. `--hdz FILE` | none | a disk unit on the disk channel: `--hda` the first (not described yet: opened and kept) |
+| `--cm WORDS` | the model's | the central memory's size in 60-bit words, at most the model's maximum |
+| `--ds-level N` | 0 | the deadstart level in the panel's word 10 (0 to 3) |
+| `--cmr-deck N` | 1 | the CMR deck number in the panel's word 10 (0 to 63; 1 is CMRD01) |
+| `--text-every N` | 0 (never) | every N frames, print the characters the console drew as text |
+
 ## What is described
 
 | Part | File | Status |

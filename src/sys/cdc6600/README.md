@@ -6,3 +6,8 @@ runs); `model.lisp` here is this model's counts and channels.
 
     cmake -S . -B build-cdc6600 -G Ninja -DXSPE_MACHINE=cdc6600
     ninja -C build-cdc6600 kit
+
+<!-- modes -->
+Modes: `hle`, `mle`, `lle` (one description: the PPs and the CP are modelled in each).
+
+The options are those of src/sys/cyber ([its README](../cyber/README.md)).

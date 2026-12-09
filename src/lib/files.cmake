@@ -8,6 +8,9 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gstruct.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hosts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hid.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hidkeys.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hidpc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/hidpath.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audout.lisp
     ${CMAKE_CURRENT_LIST_DIR}/synchip.lisp
     ${CMAKE_CURRENT_LIST_DIR}/synth.lisp

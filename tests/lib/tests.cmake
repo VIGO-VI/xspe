@@ -150,12 +150,11 @@ add_test(NAME lib_hidset1 COMMAND ${CMAKE_COMMAND}
 # the keyboard-as-pad table the back ends read (tools/ctil/resolute/hid/hidkeypad.h, committed) solved again
 # (tools/hidgen/keypad.lisp) and required to be the same: the baked table is the solver's
 add_test(NAME lib_hidkeypad COMMAND ${CMAKE_COMMAND}
-    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil>;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/src/lib/hidkeys.lisp|${PROJECT_SOURCE_DIR}/tools/hidgen/keypad.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/hidgen/gen.cmake"
+    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil>;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/tools/hidgen/keypad.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/hidgen/gen.cmake"
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/hidkeypad/hidkeypad.h -DREF=${PROJECT_SOURCE_DIR}/tools/ctil/resolute/hid/hidkeypad.h
     -P ${xspe_tests}/regenfile.cmake)
 # the keyboard as a pad solved from the keys' places (src/lib/hidkeys.lisp), against the table the back ends had by hand before
-xspe_eval_test(lib_hidkeys ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/lib/hidkeys.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/hidkeys.lisp)
+xspe_eval_test(lib_hidkeys ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/hidkeys.lisp)
 # the synth host (src/lib/synth.lisp, synchip.lisp) on each chip a build may be for (XSPE_AUDIO_HOST): the
 # build model's switches from a small file before LIB
 foreach(chip opl2 opl3 spkr)

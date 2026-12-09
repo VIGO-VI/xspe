@@ -63,6 +63,20 @@ uint64_t CTIL_N(hidb_stamp)(uint32_t slot)
 }
 #endif
 
+#ifndef CTIL_HID_KBD_RAW
+/* ---- the raw keyboard stream (src/lib/hidpath.lisp HOST-KBD-BYTE): only the dos back end has one (its :stream row);
+   elsewhere none waits, and the tests' injection is the pad script's ---- */
+uint32_t CTIL_N(host_kbd_byte)(void)
+{
+	return 0x100;
+}
+
+void CTIL_N(host_kbd_feed)(uint32_t b)
+{
+	(void)b;
+}
+#endif
+
 /* a stick's byte, centred at 0x80 (host_pad_axes', the script's), as the state's s16: the byte is its high byte
    less 0x80, so that the byte comes back exactly */
 static int16_t hid_s16_of_byte(uint32_t b)

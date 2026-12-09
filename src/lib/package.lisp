@@ -36,6 +36,11 @@
     #:ref-hid-reset #:ref-hid-set
     #:*hid-controls* #:hid-control #:hid-cost #:hid-solve #:hid-assign
     #:defhid-pad #:hid-pad-map #:hid-pad-buttons #:hid-pad-axis #:hid-pad-buttons-spec #:hid-pad-buttons-expr
+    ;; input paths (hidpath.lisp)
+    #:host-kbd-byte #:host-kbd-feed #:*ref-kbd-bytes* #:*hid-sources* #:hid-host-delivers #:hid-input-host
+    #:hid-script-layer-p #:hid-ops-price #:hid-ops-add #:hid-path-choose #:hid-path-report #:*hid-path-decisions*
+    #:hid-path-forced #:hid-build-prop #:*hid-set1* #:hid-set1-inverse #:*hid-set1-replies* #:hid-set1-step #:hid-pad-kbd-table
+    #:hid-pad-kbd-refusal #:hid-keypad-bits #:hid-pad-kbd-byte #:hid-pad-guest-bit
     ;; the audio state's output: the host's ring, AUDIO-PUT's stream (audout.lisp)
     #:host-audio-info #:host-audio-open #:host-audio-commit #:host-audio-played #:host-audio-wait #:aout-start #:aout-pos #:aout-synth-chip #:aout-synth-notes #:syn-release #:*ref-synth-chip* #:*ref-synth-log* #:host-synth-open #:host-synth-write #:host-synth-pending #:aout-dropped #:aout-rate #:aout-interp #:aout-rule #:aout-frame
     #:*ref-aout-rate* #:*ref-aout-interp* #:*ref-aout-native* #:*ref-aout-frames* #:*ref-aout-commits*

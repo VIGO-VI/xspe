@@ -56,6 +56,12 @@ uint64_t CTIL_N(host_pointer)(uint32_t panel);
 uint32_t CTIL_N(host_key_event)(void);
 void CTIL_N(host_pad_script_step)(uint64_t frame);
 
+/* the host keyboard's raw stream (src/lib/hidpath.lisp, docs/hid.md "Paths"): the next byte, 0x100 when none waits
+   (only the dos back end has one: the 8042's set-1 bytes); and a byte into the back end's own decoder, the tests'
+   injection (a no-op without one) */
+uint32_t CTIL_N(host_kbd_byte)(void);
+void CTIL_N(host_kbd_feed)(uint32_t b);
+
 /* ---- a back end's side (the none back end is hid.c's own) ----
  * pump: the host's input now (events read, their stamps kept); pad: SLOT's buttons and axes as the host has
  * them -> 0, or -1 when the slot has no device; keys: the keys down by usage (CTIL_HID_KEYS bytes, the

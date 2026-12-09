@@ -3,4 +3,5 @@
 # The machine lists dev/dev before it.
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/ps2.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/ps2.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/feed.lisp)

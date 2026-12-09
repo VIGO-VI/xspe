@@ -25,6 +25,8 @@
  */
 #include "hidset1.h"
 
+#define CTIL_HID_KBD_RAW /* host_kbd_byte and host_kbd_feed are this file's (hid.c leaves them out) */
+
 /* ---- the keyboard ---- */
 static unsigned char kb_down[CTIL_HID_KEYS];    /* the keys down by usage: the state's keys, in place */
 static uint32_t kb_queue[256];                  /* host_key_event's events, oldest first */
@@ -234,6 +236,36 @@ static void hid_dos_open(void)
 	joy_open();
 }
 
+/* ---- the raw stream (src/lib/hidpath.lisp HOST-KBD-BYTE: the :stream :pc-set1 row) ----
+   A build whose keyboard path is :direct or :decode (src/dev/ps2/feed.lisp) reads the 8042's bytes itself, raw. Its
+   first read claims the ring: from then on hidb_pump leaves the keyboard alone (no decode, kb_down stays empty, no
+   key events), so that one consumer sees every byte and the decoders' prefix states are never split. */
+static unsigned char kb_raw[64];
+static int32_t kb_raw_at, kb_raw_n;
+static int kb_raw_claimed;
+
+uint32_t CTIL_N(host_kbd_byte)(void)
+{
+	if (kb_raw_at == kb_raw_n) {
+		if (!hid_dos_opened)
+			hid_dos_open();
+		kb_raw_claimed = 1;
+		kb_raw_at = 0;
+		kb_raw_n = dos_sys(DOS_X_KBREAD, (uint32_t)(uintptr_t)kb_raw, sizeof kb_raw, 0, 0);
+		if (kb_raw_n <= 0) {
+			kb_raw_n = 0;
+			return 0x100;
+		}
+	}
+	return kb_raw[kb_raw_at++];
+}
+
+/* a byte into the decoder as if the 8042 had given it: the tests' injection (HOST-KBD-FEED) */
+void CTIL_N(host_kbd_feed)(uint32_t b)
+{
+	kb_byte((uint8_t)b);
+}
+
 /* ---- the back end (hid.h) ---- */
 void CTIL_N(hidb_pump)(void)
 {
@@ -241,11 +273,12 @@ void CTIL_N(hidb_pump)(void)
 	int32_t n, i;
 	if (!hid_dos_opened)
 		hid_dos_open();
-	do {
-		n = dos_sys(DOS_X_KBREAD, (uint32_t)(uintptr_t)buf, sizeof buf, 0, 0);
-		for (i = 0; i < n; i++)
-			kb_byte(buf[i]);
-	} while (n == (int32_t)sizeof buf);
+	if (!kb_raw_claimed)
+		do {
+			n = dos_sys(DOS_X_KBREAD, (uint32_t)(uintptr_t)buf, sizeof buf, 0, 0);
+			for (i = 0; i < n; i++)
+				kb_byte(buf[i]);
+		} while (n == (int32_t)sizeof buf);
 	joy_pump(CTIL_N(hid_clock_ns)());
 }
 

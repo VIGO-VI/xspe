@@ -1,0 +1,24 @@
+reference: 534 key events, 0 differ from KBC-HID
+proof t2: bytes (proved), modifiers (proved)
+proof u1: bytes (proved), modifiers (proved)
+proof t2, FAh passed: refuted
+ps2: the key with HID usage 6B has no code in set 2: dropped
+ps2: the key with HID usage 6B has no code in set 2: dropped
+run: 4072 bytes, 0 where the direct path and the reference differ
+table: 214 pass, 242 drop, 56 slow of 512
+keyboard ps2-kbd on dos: direct
+  event    1031 cycles
+  struct   2109 cycles
+  decode   445 cycles
+  direct   334 cycles
+keyboard ps2-kbd on sdl3: event
+  event    359 cycles
+  struct   2109 cycles
+  decode   -  (sdl3 delivers no stream pc-set1)
+  direct   -  (sdl3 delivers no stream pc-set1)
+keyboard ps2-kbd on none: event
+  event    359 cycles
+  struct   2109 cycles
+  decode   -  (none delivers no stream pc-set1)
+  direct   -  (none delivers no stream pc-set1)
+[exit 0]

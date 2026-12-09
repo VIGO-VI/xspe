@@ -4,9 +4,10 @@
 ;;;; Replaces the stub ps2.lisp (README.md, "Legacy I/O ports"). After each
 ;;;; access the controller's lines go to ISA IRQ 1 and 12, its output port's
 ;;;; A20 to the memory map, its reset request to the CPU. Once a frame
-;;;; (I8042-FRAME, from main.lisp) the host's keys feed the keyboard
-;;;; (src/lib's host-key-event, taken while the keyboard's queue has room
-;;;; for a key's codes) and its pointer the mouse, over the picture's size.
+;;;; (I8042-FRAME, from main.lisp) the host's keys feed the keyboard by
+;;;; the path the build solved (dev.ps2:kbc-host-keys, docs/hid.md "Paths":
+;;;; taken while the keyboard's queue has room for a key's codes) and its
+;;;; pointer the mouse, over the picture's size.
 
 (in-package :sys.q35)
 
@@ -49,14 +50,9 @@
   nil)
 
 (defun i8042-frame ()
-  "the host's keys to the keyboard (src/lib's host-key-event, while its queue has room) and its pointer to the
-   mouse"
-  (dotimes (k 64)
-    (unless (dev.ps2:kbc-key-room *kbc*) (return))
-    (let ((e (host-key-event)))
-      (declare (type u32 e))
-      (when (= e 0) (return))
-      (dev.ps2:kbc-hid *kbc* (logand e #xFFFF) (ldb (byte 1 16) e))))
+  "the host's keys to the keyboard (by the path the build solved, src/dev/ps2/feed.lisp: on the dos host the 8042's
+   own bytes, elsewhere the usage events; while its queue has room) and its pointer to the mouse"
+  (dev.ps2:kbc-host-keys *kbc*)
   (let ((s (q35-picture-size)))
     (declare (type u32 s))
     (dev.ps2:kbc-pad *kbc* 0 (host-pointer 0) (max 1 (logand s #xFFFF)) (max 1 (ash s -16))))

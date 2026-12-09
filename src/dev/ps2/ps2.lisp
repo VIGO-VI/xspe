@@ -118,6 +118,7 @@
   (kmods 0 :type u32)                     ; the modifiers held (QEMU's: 1 Ctrl, 2 Shift, 4 Alt, the right ones << 3)
   (khigh 0 :type u32)                     ; translating: an F0h was sent, the next byte takes bit 7
   (pad 0 :type u32)                       ; the pad's buttons last seen
+  (hst 0 :type u32)                       ; the host's set-1 stream (feed.lisp): bit 0 an E0h seen, bits 1-2 E1h bytes to come
   ;; the mouse
   (mr 0 :type u32) (mn 0 :type u32)
   (mcmd 0 :type u32)
@@ -295,10 +296,11 @@
            (t (kq-reply c 1 #xFE 0 0))))))
   nil)
 
-;;; the keys' codes: each HID usage's (0 to E7h) set-2 and set-1 make code, bit 8 the E0h prefix, 0 none. Made from
-;;; [KEYCODEMAPDB] data/keymaps.csv's columns "USB Keycodes", "AT set2 keycode" and "AT set1 keycode" (the first row
-;;; of each usage); Pause and Print Screen are sequences (KBC-HID)
-(declaim (type (simple-array u32 (232)) *hid-set2* *hid-set1*) (type (simple-array u8 (128)) *xlate*))
+;;; the keys' codes: each HID usage's (0 to E7h) set-2 make code, bit 8 the E0h prefix, 0 none. Made from
+;;; [KEYCODEMAPDB] data/keymaps.csv's columns "USB Keycodes" and "AT set2 keycode" (the first row of each usage);
+;;; Pause and Print Screen are sequences (KBC-HID). The set-1 codes are src/lib/hidpc.lisp's *HID-SET1*, which the
+;;; dos host's keyboard shares
+(declaim (type (simple-array u32 (232)) *hid-set2*) (type (simple-array u8 (128)) *xlate*))
 (defparameter *hid-set2* (make-array 232 :element-type 'u32 :initial-contents
   '(#x000 #x000 #x000 #x000 #x01C #x032 #x021 #x023 #x024 #x02B #x034 #x033
     #x043 #x03B #x042 #x04B #x03A #x031 #x044 #x04D #x015 #x02D #x01B #x02C
@@ -320,27 +322,6 @@
     #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
     #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x014 #x012 #x011 #x11F
     #x114 #x059 #x111 #x127)))
-(defparameter *hid-set1* (make-array 232 :element-type 'u32 :initial-contents
-  '(#x000 #x000 #x000 #x000 #x01E #x030 #x02E #x020 #x012 #x021 #x022 #x023
-    #x017 #x024 #x025 #x026 #x032 #x031 #x018 #x019 #x010 #x013 #x01F #x014
-    #x016 #x02F #x011 #x02D #x015 #x02C #x002 #x003 #x004 #x005 #x006 #x007
-    #x008 #x009 #x00A #x00B #x01C #x001 #x00E #x00F #x039 #x00C #x00D #x01A
-    #x01B #x02B #x02B #x027 #x028 #x029 #x033 #x034 #x035 #x03A #x03B #x03C
-    #x03D #x03E #x03F #x040 #x041 #x042 #x043 #x044 #x057 #x058 #x054 #x046
-    #x146 #x152 #x147 #x149 #x153 #x14F #x151 #x14D #x14B #x150 #x148 #x045
-    #x135 #x037 #x04A #x04E #x11C #x04F #x050 #x051 #x04B #x04C #x04D #x047
-    #x048 #x049 #x052 #x053 #x056 #x15D #x15E #x059 #x05D #x05E #x05F #x055
-    #x103 #x177 #x104 #x05A #x074 #x179 #x06D #x06F #x064 #x175 #x11E #x10C
-    #x168 #x105 #x107 #x13C #x178 #x065 #x141 #x120 #x130 #x12E #x000 #x000
-    #x000 #x07E #x000 #x073 #x070 #x07D #x079 #x07B #x05C #x000 #x000 #x000
-    #x072 #x071 #x078 #x077 #x076 #x000 #x000 #x000 #x000 #x000 #x000 #x000
-    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
-    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
-    #x000 #x000 #x176 #x17B #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
-    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
-    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000
-    #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x000 #x01D #x02A #x038 #x15B
-    #x11D #x036 #x138 #x15C)))
 ;;; [QEMU-PC] ps2.c translate_table's first half: a set-2 byte's set-1 one (the second half is the byte, but 83h 41h
 ;;; and 84h 54h)
 (defparameter *xlate* (make-array 128 :element-type 'u8 :initial-contents
@@ -601,7 +582,7 @@
         (kc-status c) (logior +st-cmd+ +st-unlocked+)
         (kc-outport c) #xCF                                                ; reset, A20, the ones
         (kc-pending c) 0 (kc-wcmd c) 0 (kc-cbdata c) 0 (kc-obdata c) 0 (kc-obsrc c) 0 (kc-reset-request c) 0
-        (kc-keys-sent c) 0 (kc-pad c) 0 (kc-kmods c) 0 (kc-khigh c) 0
+        (kc-keys-sent c) 0 (kc-pad c) 0 (kc-kmods c) 0 (kc-khigh c) 0 (kc-hst c) 0
         (kc-mr c) 0 (kc-mn c) 0 (kc-mcmd c) 0 (kc-mstatus c) 0 (kc-mres c) 2 (kc-mrate c) 100 (kc-mtype c) 0
         (kc-mdetect c) 0 (kc-mwrap c) 0 (kc-mdx c) 0 (kc-mdy c) 0 (kc-mbuttons c) 0 (kc-px c) #xFFFFFFFF (kc-py c) 0)
   (kbd-reset c)

@@ -17,3 +17,10 @@ add_test(NAME lower_dev_ps2
         -DNAME=dev_ps2 -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_dev_ps2.out ${xspe_golden_args}
         -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_dev_ps2 PROPERTIES LABELS golden)
+# the keyboard's input paths (src/dev/ps2/feed.lisp, docs/hid.md "Paths"): KBC-HID against the solver's reference,
+# the direct table proved by SAT in both identity modes, the direct path run against the reference on raw bytes,
+# and the path each input host gets, priced on intel486 (src/isa/i386/cost/i486.lisp)
+xspe_eval_test(dev_ps2_path ${XSPE_CORE} ${XSPE_LIB} ${xspe_ps2_files}
+    ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/fexact.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/prove.lisp ${CMAKE_CURRENT_LIST_DIR}/i386pkg.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/i486.lisp ${CMAKE_CURRENT_LIST_DIR}/path.lisp)

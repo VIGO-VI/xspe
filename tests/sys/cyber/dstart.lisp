@@ -38,5 +38,5 @@
   (dsp-text-dump)
   (say 0 "pp0 p " (hex (pp-pc 0) 4) " a " (hex (pp-a 0) 5) " loc 1 " (hex (pp-word 0 1) 4)
        " loc 17 " (hex (pp-word 0 #o17) 4))
-  (say 0 "pp1 p " (hex (pp-pc 1) 4) " a " (hex (pp-a 1) 5) " waits " (udec (isa.cdc12:cdc12-wait *pp1*)))
+  (say 0 "pp1 p " (hex (pp-pc 1) 4) " a " (hex (pp-a 1) 5) " waits " (udec (isa.cdc12:cdc12-wait (pp-by-number 1))))
   (say 0 "characters " (udec *dsp-chars*) " cp stop " (udec (isa.cdc60:cdc60-stop *cp*))))

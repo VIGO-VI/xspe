@@ -4,27 +4,21 @@
 ;;;; The PPs share one arithmetic section in turn (the barrel, [C6000HR]
 ;;;; section 1): here a round steps each PP once (an instruction, or one
 ;;;; word of a block transfer, or a wait on its channel) and then the CP
-;;;; +CP-PER-ROUND+ instructions, and counts a microsecond. A PP is a
-;;;; variable of its own (*PP0* ...), not an element of a vector: the run
-;;;; time has no vectors of structures, and the round is unrolled over them.
+;;;; +CP-PER-ROUND+ instructions, and counts a microsecond. The PPs are the
+;;;; elements of *PPS*, PP K at K.
 
 (in-package :sys.cyber)
 
-(defmacro pp-var (k) (intern (format nil "*PP~D*" k) :sys.cyber))
+(defvar *pps*
+  (let ((v (make-array +pp-count+)))
+    (dotimes (k +pp-count+ v) (setf (svref v k) (isa.cdc12:make-cdc12))))
+  "the PPs, PP K at K")
 
-(defmacro define-pps ()
-  `(progn ,@(loop for k below +pp-count+
-                  collect `(defvar ,(intern (format nil "*PP~D*" k) :sys.cyber) (isa.cdc12:make-cdc12))
-                  collect `(declaim (type isa.cdc12:cdc12 ,(intern (format nil "*PP~D*" k) :sys.cyber))))))
-(define-pps)
-
-;; BODY with P each PP and K its number, unrolled
+;; BODY with P each PP and K its number
 (defmacro do-pps ((p k) &body body)
-  `(progn ,@(loop for n below +pp-count+
-                  collect `(let ((,p (pp-var ,n)) (,k ,n))
-                             (declare (type isa.cdc12:cdc12 ,p) (type u32 ,k) (ignorable ,k))
-                             ,@body))
-          nil))
+  `(dotimes (,k +pp-count+ nil)
+     (let ((,p (svref *pps* ,k)))
+       ,@body)))
 
 (defvar *cp* (isa.cdc60:make-cdc60))
 (declaim (type isa.cdc60:cdc60 *cp*))
@@ -39,10 +33,7 @@
 (defun pp-by-number (n)
   "PP N"
   (declare (type u32 n))
-  (let ((r *pp0*))
-    (declare (type isa.cdc12:cdc12 r))
-    (do-pps (p k) (when (= k n) (setq r p)))
-    r))
+  (svref *pps* n))
 
 (defun pp-pc (n) (declare (type u32 n)) (the u32 (isa.cdc12:cdc12-pc (pp-by-number n))))
 (defun pp-a (n) (declare (type u32 n)) (the u32 (aref (isa.cdc12:cdc12-r (pp-by-number n)) 0)))

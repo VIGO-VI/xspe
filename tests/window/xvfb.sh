@@ -3,6 +3,7 @@
 # xvfb.sh DIR COMMAND...: COMMAND run against an Xvfb of its own (never the user's display): the first free display
 # number from 90, its authority file (a fresh cookie) in DIR, TCP off; Xvfb stopped after. Exit 77 (skipped) when
 # there is no Xvfb or xauth, else COMMAND's status.
+# XSPE_XVFB_SCREEN: its screen, WxHxD (default 1280x720x24).
 dir=$1
 shift
 xvfb=$(command -v Xvfb) || { echo "skipped: no Xvfb"; exit 77; }
@@ -17,7 +18,7 @@ done
 rm -f "$auth"
 : > "$auth"
 "$xauth" -q -f "$auth" add ":$n" . "$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" || exit 1
-"$xvfb" ":$n" -auth "$auth" -nolisten tcp -screen 0 1280x720x24 > "$dir/xvfb.log" 2>&1 &
+"$xvfb" ":$n" -auth "$auth" -nolisten tcp -screen 0 "${XSPE_XVFB_SCREEN:-1280x720x24}" > "$dir/xvfb.log" 2>&1 &
 pid=$!
 trap 'kill $pid 2> /dev/null; wait $pid 2> /dev/null' EXIT INT TERM
 k=0

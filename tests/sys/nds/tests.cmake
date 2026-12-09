@@ -70,5 +70,29 @@ if(XSPE_MACHINE STREQUAL "nds" AND TARGET ${XSPE_PREFIX})
                 -P ${PROJECT_SOURCE_DIR}/tests/sys/gba/same.cmake)
             set_tests_properties(nds_rec_same PROPERTIES FIXTURES_REQUIRED nds_card)
         endif()
+        # nds_screens: show.nds (show9.s: a gradient on the top screen, magenta on the bottom) headless, then in the
+        # build's windows on an Xvfb of its own (SDL's x11 driver, Vulkan on lavapipe only), each window's pixels
+        # read back (xwd) and compared with the headless picture at the places of the layout picked
+        # (tests/window/screens.py; docs/window.md, "Layout"): a multiplexing build's two windows and a build
+        # without it the same pixels per screen; _portrait on a 600x1000 screen (the native column), _small on
+        # 300x500
+        find_program(XSPE_XWD xwd)
+        find_program(XSPE_XWININFO xwininfo)
+        find_program(XSPE_PYTHON3 python3)
+        set(nds_lvp /usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json)
+        if(XSPE_XWD AND XSPE_XWININFO AND XSPE_PYTHON3 AND EXISTS ${nds_lvp} AND XSPE_WINDOW_HOST_IS STREQUAL "sdl3"
+                AND XSPE_GPU STREQUAL "vk")
+            foreach(s "landscape;1280x720x24" "portrait;600x1000x24" "small;300x500x24")
+                list(GET s 0 n)
+                list(GET s 1 scr)
+                add_test(NAME nds_screens_${n} COMMAND ${CMAKE_COMMAND} -E env VK_DRIVER_FILES=${nds_lvp}
+                    VK_ICD_FILENAMES=${nds_lvp} XSPE_XVFB_SCREEN=${scr} --unset=DISPLAY
+                    ${XSPE_PYTHON3} ${PROJECT_SOURCE_DIR}/tests/window/screens.py --kit $<TARGET_FILE:${XSPE_PREFIX}>
+                    --card ${nds_out}/show.nds --out ${nds_out}/screens_${n}
+                    --xvfb ${PROJECT_SOURCE_DIR}/tests/window/xvfb.sh)
+                set_tests_properties(nds_screens_${n} PROPERTIES FIXTURES_REQUIRED nds_card RUN_SERIAL TRUE
+                    TIMEOUT 300 SKIP_REGULAR_EXPRESSION "skipped" PASS_REGULAR_EXPRESSION "the same pixels")
+            endforeach()
+        endif()
     endif()
 endif()

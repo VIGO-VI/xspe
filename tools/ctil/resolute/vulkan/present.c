@@ -1488,7 +1488,16 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 		return -1;
 #ifdef PRESENT_WINDOW
 	if (P.window) {
+		const char *mode = getenv(CTIL_ENV("PRESENT_MODE"));
 		P.timing = getenv(CTIL_ENV("PRESENT_TIMING")) != NULL;
+		/* KIT_PRESENT_MODE=fifo|mailbox|immediate: the present mode wanted at the start, as host-win-want's (the
+		   description may want another later) */
+		if (mode) {
+			uint32_t m = !strcmp(mode, "mailbox") ? CTIL_WIN_MAILBOX : !strcmp(mode, "immediate") ? CTIL_WIN_IMMEDIATE
+				   : CTIL_WIN_FIFO, k;
+			for (k = 0; k < CTIL_WIN_N; k++)
+				CTIL_N(win).want[CTIL_WIN_WANT_PRESENT][k] = m;
+		}
 		if (make_swapchains() || show_start())
 			return -1;
 	} else

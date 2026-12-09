@@ -28,6 +28,13 @@
 
 #include "media.h"
 
+/* Slice threads (docs/media.md, "Which calls block"): an H.264 stream whose first picture has several slices is
+ * decoded with a thread a slice, up to this many (the build host's cores, cmake/switch.cmake); every other stream
+ * with one thread. Never frame threads: each adds a picture of delay. */
+#ifndef CTIL_MEDIA_SLICE_THREADS
+#define CTIL_MEDIA_SLICE_THREADS 1
+#endif
+
 /* libswscale's flags (docs/media.md, "Copies"): only the images a guest reads back are converted here (video is
  * for the presenter to sample as planes). Without SWS_ACCURATE_RND libswscale takes its x86 SIMD path, which
  * repeats subsampled chroma instead of interpolating it: 0.34 ns a pixel against 6.1 on fbsd-srv, within the
@@ -51,6 +58,7 @@ static struct {
 	uint32_t gbuf_ea[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
 	uint32_t gbuf_size[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
 	uint8_t gbuf_busy[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
+	uint8_t probed[CTIL_MEDIA_MAX];   /* an H.264 stream's slices counted (its first picture's) */
 	/* the conversion: its context and what it was made for */
 	struct SwsContext *sws[CTIL_MEDIA_MAX];
 	int sws_key[CTIL_MEDIA_MAX][5];
@@ -206,8 +214,12 @@ int32_t CTIL_N(mediab_open)(uint32_t h, uint32_t codec, const uint8_t *extra, ui
 	ctx->opaque = (void *)(uintptr_t)h;
 	if (c->type == AVMEDIA_TYPE_VIDEO && (c->capabilities & AV_CODEC_CAP_DR1))
 		ctx->get_buffer2 = medffm_get_buffer;
+	/* one thread (libavcodec's default, said here): the decode on the caller's thread, no frame delay */
+	ctx->thread_count = 1;
 	if (avcodec_open2(ctx, c, NULL) < 0)
 		goto fail;
+	medffm.probed[h] = 0;
+	CTIL_N(media).threads[h] = 1;
 	CTIL_N(media).kind[h] = c->type == AVMEDIA_TYPE_VIDEO ? CTIL_MEDIA_KIND_PICTURE : CTIL_MEDIA_KIND_AUDIO;
 	if (!CTIL_N(mediab_room)(h, 4096))
 		goto fail;
@@ -336,6 +348,52 @@ static void medffm_describe(uint32_t h, const AVFrame *f)
 	}
 }
 
+/* An H.264 stream's first packet with a slice: its slices counted ([H264] B.1.1's start codes, 7.4.1's
+ * nal_unit_type 1 and 5); several, and the decoder made again, nothing decoded yet, with a slice thread each
+ * (FF_THREAD_SLICE: libavcodec decodes a picture's slices on its threads inside send_packet, deblocking after
+ * them, bit-exact) -> 0, or -1 */
+static int medffm_slices(uint32_t h, uint32_t n)
+{
+	const uint8_t *p = medffm.stage[h]->data;
+	uint32_t i, slices = 0;
+	AVCodecContext *old = medffm.ctx[h], *ctx;
+	for (i = 0; i + 3 < n; i++)
+		if (p[i] == 0 && p[i + 1] == 0 && p[i + 2] == 1) {
+			uint32_t type = p[i + 3] & 31u;
+			slices += type == 1 || type == 5;
+			i += 2;
+		}
+	if (!slices)
+		return 0;
+	medffm.probed[h] = 1;
+	if (slices < 2)
+		return 0;
+	ctx = avcodec_alloc_context3(old->codec);
+	if (!ctx)
+		return -1;
+	ctx->opaque = old->opaque;
+	ctx->get_buffer2 = old->get_buffer2;
+	ctx->thread_type = FF_THREAD_SLICE;
+	ctx->thread_count = (int)(slices < CTIL_MEDIA_SLICE_THREADS ? slices : CTIL_MEDIA_SLICE_THREADS);
+	if (old->extradata_size) {
+		ctx->extradata = av_mallocz((size_t)old->extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
+		if (!ctx->extradata) {
+			avcodec_free_context(&ctx);
+			return -1;
+		}
+		memcpy(ctx->extradata, old->extradata, (size_t)old->extradata_size);
+		ctx->extradata_size = old->extradata_size;
+	}
+	if (avcodec_open2(ctx, old->codec, NULL) < 0) {
+		avcodec_free_context(&ctx);
+		return -1;
+	}
+	avcodec_free_context(&medffm.ctx[h]);
+	medffm.ctx[h] = ctx;
+	CTIL_N(media).threads[h] = (uint8_t)ctx->thread_count;
+	return 0;
+}
+
 int32_t CTIL_N(mediab_decode)(uint32_t h, uint32_t n)
 {
 	AVPacket *pkt = medffm.pkt[h];
@@ -348,6 +406,9 @@ int32_t CTIL_N(mediab_decode)(uint32_t h, uint32_t n)
 	pkt->data = medffm.stage[h]->data;
 	pkt->size = (int)n;
 	pkt->pts = (int64_t)CTIL_N(media).packets[h];
+	if (CTIL_MEDIA_SLICE_THREADS > 1 && !medffm.probed[h] && CTIL_N(media).codec[h] == CTIL_MEDIA_H264 &&
+	    medffm_slices(h, n) < 0)
+		return CTIL_MEDIA_INVALID;
 	/* the last output let go before the decode: an intra codec's picture then frees its target for this one */
 	av_frame_unref(f);
 	r = avcodec_send_packet(medffm.ctx[h], pkt);

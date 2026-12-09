@@ -28,6 +28,8 @@ enum {
 	MAXF = 64
 };
 
+static int threads; /* the last run's decoder threads */
+
 /* libavcodec's own pictures: each output's planes, packed (rows of the width) */
 static uint8_t *want[MAXF][3];
 static int want_w[3], want_h[3], nwant;
@@ -104,6 +106,7 @@ static int run(const char *what, uint32_t codec, const struct medtest_file *f, c
 		bad += differs;
 		k++;
 	}
+	threads = CTIL_N(media).threads[h];
 	*direct = (int)CTIL_N(media).copies[CTIL_MEDIA_COPY_DIRECT][h];
 	*copied = (int)CTIL_N(media).copies[CTIL_MEDIA_COPY_PLANES][h];
 	CTIL_N(host_media_close)((uint32_t)h);
@@ -184,5 +187,26 @@ int main(int argc, char **argv)
 	} else
 		printf("ok H.264: the guest's write over a target changes no later picture\n");
 #endif
+	/* four slices a picture: decoded on slice threads (CTIL_MEDIA_SLICE_THREADS 4 here), bit-exact with
+	 * libavcodec's one thread; one slice: one thread */
+	{
+		struct medtest_file sl = medtest_read(argv[1], "slices.h264");
+		n = medtest_h264_units(&sl, u, 256);
+		reference("h264", &sl, u, n);
+		r = run("H.264 slices", CTIL_MEDIA_H264, &sl, u, n, 1, 0, &direct, &copied);
+		if (r != 0 || threads != 4) {
+			printf("FAIL H.264, 4 slices a picture: %d pictures unlike libavcodec's, %d threads\n", r, threads);
+			bad++;
+		} else
+			printf("ok H.264, 4 slices a picture: %d pictures on %d slice threads, as libavcodec's on one\n", nwant,
+			       threads);
+		reference("h264", &h264, u, medtest_h264_units(&h264, u, 256));
+		r = run("H.264", CTIL_MEDIA_H264, &h264, u, medtest_h264_units(&h264, u, 256), 1, 0, &direct, &copied);
+		if (r != 0 || threads != 1) {
+			printf("FAIL H.264, a slice a picture: %d threads\n", threads);
+			bad++;
+		} else
+			printf("ok H.264, a slice a picture: one thread\n");
+	}
 	return bad != 0;
 }

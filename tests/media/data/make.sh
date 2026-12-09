@@ -16,3 +16,6 @@ ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:sample_ra
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x240 -frames:v 1 -pix_fmt yuvj420p -q:v 4 test.jpg
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=0.5" -ac 2 \
 	-c:a libmp3lame -b:a 128k -f mp3 -write_xing 0 -id3v2_version 0 tone.mp3
+# four slices a picture (x264's slices=4): the decoder's slice threads (docs/media.md, "Which calls block")
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i testsrc2=size=320x240:rate=30 -frames:v 10 -c:v libx264 \
+	-profile:v high -preset medium -bf 2 -g 30 -x264-params keyint=30:slices=4 -bsf:v h264_mp4toannexb -f h264 slices.h264

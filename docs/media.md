@@ -150,14 +150,25 @@ fast path's note that it has no SIMD for a format (yuv420p to ARGB) is not the g
 
 ## Which calls block
 
-The ffmpeg back end opens each decoder with one thread, libavcodec's default: the decode runs inside
-`avcodec_send_packet` on the calling thread (the HLE's), and `avcodec_receive_frame` only hands the frame over. So
-`host-media-decode` is synchronous CPU work and never waits on another thread. FFmpeg's frame threads would make
-`send_packet` an issue to a worker and `receive_frame` a wait on it (`ff_thread_receive_frame`'s condition
-variable), the frame coming THREADS - 1 packets later: latency the guest sees, not built. Slice threads split one
-picture across workers inside `send_packet` (still synchronous); x264's streams have one slice a picture, so they
-gain nothing. libswscale's `sws_scale` is synchronous on the caller. `avcodec_open2` is synchronous and builds the
-codec's tables: AAC's costs 254 µs, so a stream is opened once.
+The ffmpeg back end opens each decoder with one thread (said, not left to libavcodec's default): the decode runs
+inside `avcodec_send_packet` on the calling thread (the HLE's), and `avcodec_receive_frame` only hands the frame
+over. So `host-media-decode` is synchronous CPU work and never waits on another thread.
+
+- **Frame threads: never** for a guest's decode. They would make `send_packet` an issue to a worker and
+  `receive_frame` a wait on it (`ff_thread_receive_frame`'s condition variable), the frame coming THREADS - 1
+  packets later: latency the guest sees. src/hostisa/media/ffmpeg.lisp declares the mode, unbuilt.
+- **Slice threads for streams with several slices.** The first packet of an H.264 stream that holds a slice
+  has its slices counted (start codes, NAL types 1 and 5); with more than one, the decoder (nothing decoded yet)
+  is made again with `FF_THREAD_SLICE` and a thread a slice, up to `XSPE_MEDIA_SLICE_THREADS` (the build host's
+  physical cores by default; 1 turns it off). libavcodec then decodes a picture's slices on its threads inside
+  `send_packet`, still synchronous, and deblocks across slice edges after them (`postpone_filter`), so the
+  pictures are bit-exact with one thread: media_target holds tests/media/data/slices.h264 (320x240, four slices
+  a picture) to libavcodec's one-thread decode on 4 threads, and the one-slice stream stays on one thread. On
+  fbsd-srv while it was shared (load 15 on 6 cores) the slice threads gained nothing (640x360, four slices: 516
+  µs a picture on one thread, 525-530 on 2 to 6): they pay off only with idle cores. The other codecs (JPEG, the
+  audio ones) have no slice threads in libavcodec, and `state.threads` says what a stream got.
+- libswscale's `sws_scale` is synchronous on the caller. `avcodec_open2` is synchronous and builds the codec's
+  tables: AAC's costs 254 µs, so a stream is opened once.
 
 ## Priced as a command ISA
 

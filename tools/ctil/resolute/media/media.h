@@ -120,6 +120,7 @@ struct ctil_media_state {
 	int64_t pts[CTIL_MEDIA_MAX];            /* the output's packet number (decoders reorder: H.264's B frames) */
 	uint64_t packets[CTIL_MEDIA_MAX];       /* packets decoded */
 	uint64_t frames[CTIL_MEDIA_MAX];        /* outputs given */
+	uint8_t threads[CTIL_MEDIA_MAX];        /* the decoder's threads: 1, or its slice threads */
 	/* the staged input: the back end's memory, CTIL_MEDIA_PAD bytes past its size */
 	uint8_t *in[CTIL_MEDIA_MAX];
 	uint32_t in_size[CTIL_MEDIA_MAX];

@@ -432,6 +432,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         AddJsonPackage(NAME ffmpeg DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
         include(${PROJECT_SOURCE_DIR}/cmake/ffmpeg.cmake)
         target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_MEDIA_FFMPEG)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_MEDIA_SLICE_THREADS=${XSPE_MEDIA_SLICE_THREADS})
         if(XSPE_MEDIA_UNSAFE_DECODE)
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_MEDIA_UNSAFE_DECODE=1)
         endif()

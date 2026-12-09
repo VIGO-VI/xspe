@@ -27,7 +27,8 @@ if(TARGET FFmpeg::avcodec)
         add_executable(${t} ${CMAKE_CURRENT_LIST_DIR}/target.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c
             ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/oss.c)
         add_dependencies(${t} media_mfmt)
-        target_compile_definitions(${t} PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_MEDIA_FFMPEG "CTIL_ENV_PREFIX=\"KIT_\"")
+        target_compile_definitions(${t} PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_MEDIA_FFMPEG "CTIL_ENV_PREFIX=\"KIT_\""
+            CTIL_MEDIA_SLICE_THREADS=4)
         target_include_directories(${t} PRIVATE ${media_gen_dir} ${CMAKE_CURRENT_LIST_DIR}
             ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
         target_link_libraries(${t} PRIVATE FFmpeg::avcodec FFmpeg::swscale)

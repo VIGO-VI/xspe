@@ -494,6 +494,17 @@ else()
 endif()
 option(XSPE_MEDIA_UNSAFE_DECODE "decode pictures into guest memory for every codec, H.264's references included: a guest that writes over its picture buffers corrupts the decode (the default: ON for hle, OFF for mle and lle)"
     ${xspe_unsafe_default})
+# an H.264 stream with several slices a picture is decoded with a thread a slice, up to this many (docs/media.md,
+# "Which calls block"); never frame threads. The default: the build host's physical cores (build-specific)
+cmake_host_system_information(RESULT xspe_cores QUERY NUMBER_OF_PHYSICAL_CORES)
+if(NOT xspe_cores GREATER 0)
+    set(xspe_cores 1)
+endif()
+set(XSPE_MEDIA_SLICE_THREADS ${xspe_cores} CACHE STRING
+    "the most slice threads an H.264 stream with several slices a picture is decoded with, 1 for none (the default: the build host's physical cores)")
+if(NOT XSPE_MEDIA_SLICE_THREADS MATCHES "^[1-9][0-9]?$")
+    message(FATAL_ERROR "XSPE_MEDIA_SLICE_THREADS=${XSPE_MEDIA_SLICE_THREADS}: 1 to 99")
+endif()
 # the host keeps the ring (the table's store), its own row's, after pcm is resolved
 if(DEFINED CACHE{XSPE_AUDIO_STORE})
     message(FATAL_ERROR "XSPE_AUDIO_STORE follows XSPE_AUDIO_HOST (its row in the table): give -DXSPE_AUDIO_HOST")

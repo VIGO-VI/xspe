@@ -6,8 +6,8 @@
 ;;;; opens them so) the decode runs on the calling thread inside send-packet: a :sync command, whose cost is
 ;;;; the codec's, and receive-frame only hands the frame over. With FFmpeg's frame threads (not built: each
 ;;;; adds a frame of delay) send-packet is an :issue to a worker and receive-frame a :wait on it, the frame
-;;;; THREADS - 1 packets late; with slice threads the decode is split across workers inside send-packet and
-;;;; still :sync. Declarations only: the media state's calls are the HLE's, not a solver's table yet.
+;;;; THREADS - 1 packets late; with slice threads (built: an H.264 stream with several slices a picture, up to
+;;;; XSPE_MEDIA_SLICE_THREADS) the decode is split across workers inside send-packet and still :sync. Declarations only: the media state's calls are the HLE's, not a solver's table yet.
 ;;;;
 ;;;; Costs: tests/media/bench.c (media_bench, label bench), fbsd-srv (FreeBSD 15, i5-9400, 6 cores), FFmpeg
 ;;;; 9.0.2 as cmake/ffmpeg.cmake builds it (x86-64 assembly on), 2026-12-09, ns. The host was shared (load

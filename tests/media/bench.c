@@ -362,7 +362,7 @@ static void bench_codec(struct codec *c)
 		if (pic) {
 			enum AVPixelFormat from = pic->format == AV_PIX_FMT_YUVJ420P ? AV_PIX_FMT_YUV420P : pic->format;
 			struct SwsContext *sws = sws_getContext(pic->width, pic->height, from, pic->width, pic->height,
-							       AV_PIX_FMT_RGBA, SWS_BILINEAR | SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND,
+							       AV_PIX_FMT_RGBA, SWS_BILINEAR | SWS_FULL_CHR_H_INT,
 							       NULL, NULL, NULL);
 			uint8_t *dst = malloc((size_t)pic->width * 4 * (size_t)pic->height);
 			uint8_t *d[4] = {dst, NULL, NULL, NULL};

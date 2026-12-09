@@ -13,6 +13,7 @@ are held to.
 * [The state](#the-state)
 * [Back ends](#back-ends)
 * [Copies](#copies)
+* [Presenting video](#presenting-video)
 * [Which calls block](#which-calls-block)
 * [Priced as a command ISA](#priced-as-a-command-isa)
 * [Format descriptions](#format-descriptions)
@@ -77,7 +78,7 @@ for a JPEG.
 | a staging the decoder still holds (a packet it has not finished) | 1, into a new buffer | `GROW` |
 | decoder to the picture's planes | 0: `get_buffer2` decodes into the stream's own slots (24, reused while big enough); the presenter reads them in place | — |
 | no slot free | 0, but the picture is in libavcodec's buffers | `FOREIGN` |
-| picture to guest memory (`host-media-image`), a span on the host | 1: libswscale writes the pixel format asked straight into guest memory (6.2 ns a pixel) | `CONVERT` |
+| picture to guest memory (`host-media-image`), a span on the host | 1: libswscale writes the pixel format asked straight into guest memory (0.48 ns a pixel; for images the guest reads back, never for video: [Presenting video](#presenting-video)) | `CONVERT` |
 | grey asked of a full-range Y'CbCr picture (a JPEG) | 1: the Y plane's rows copied, no conversion | `PLAIN` |
 | guest memory not one span on the host | 2: converted into the bounce buffer (one, grown to the largest picture), then copied | `CONVERT` + `BOUNCE` |
 | audio samples (`host-media-sample`) | 1: each read from the decoder's plane, converted to 16 bits there, stored by the HLE | `SAMPLE` |
@@ -87,6 +88,29 @@ buffer has the decoder's layout (planar Y'CbCr, the pitch `avcodec_align_dimensi
 picture's height and width writable); for a codec with references (H.264) never, since the guest may write over a
 picture the decoder still predicts from. No HLE asks a decoder's own layout today (cellJpgDec asks RGB), so it
 waits for one (a decision: [Decisions](#decisions)).
+
+## Presenting video
+
+A video a guest shows is never converted on the CPU: the presenter samples the decoder's planes as they are,
+through Vulkan's sampler Y'CbCr conversion (`VkSamplerYcbcrConversion`, core since Vulkan 1.1).
+`ctil_media_vk_ycbcr` (media.h) gives the conversion from the state: the multi-planar format from the layout
+(4:2:0 `G8_B8_R8_3PLANE_420_UNORM`, NV12 `G8_B8R8_2PLANE_420_UNORM`, 4:2:2, 4:4:4; grey `R8_UNORM`), the model
+from the matrix (BT.601, BT.709, BT.2020; BT.601 when the stream says nothing), the range, and the chroma
+location from the siting ([H273]: left is cosited across and midpoint down, centre midpoint both ways, top-left
+cosited both ways). 4:4:0 and 4:1:1 have no Vulkan format: their planes would go through a shader of the
+presenter's. media_ffmpeg checks the JPEG's (4:4:4, BT.601, full range, midpoints). The planes stay in the
+stream's slot until its next decode, so the presenter uploads (or, with host-pointer import, maps) them with no
+copy of the media state's; the presenter's side is built with the first HLE that shows video (the Vita's
+sceAvcdec and SceAvPlayer are stubs today): none shows one yet.
+
+libswscale stays for the images a guest reads back (cellJpgDec's RGB and grey), on its SIMD path:
+`CTIL_MEDIA_SWS_FLAGS` = `SWS_BILINEAR | SWS_FULL_CHR_H_INT`, which repeats subsampled chroma where the accurate
+path (`SWS_ACCURATE_RND`) interpolates it as libjpeg does. Measured on tests/media/data/test.jpg (320x240,
+4:2:0) on fbsd-srv: 0.34 to 0.48 ns a pixel against 6.1 (13 to 18 times faster), up to 153 apart from the
+accurate path at a sharp chroma edge, 2.5 on average a channel. Both tests' tolerances hold: media_ffmpeg's
+(within 4 of the picture, tolerance 6) and lower_jpgdec's (Pillow's decode). A build that wants libjpeg's
+upsampling defines `CTIL_MEDIA_SWS_FLAGS` with `SWS_ACCURATE_RND`. libavcodec's log is set to errors: the
+fast path's note that it has no SIMD for a format (yuv420p to ARGB) is not the guest's business.
 
 ## Which calls block
 
@@ -111,15 +135,15 @@ thread, a conversion moved to the presenter). isel_hostisa_media prices each cod
 
 | Codec | stage | send-packet | receive-frame | decode (p99) | convert |
 |---|---|---|---|---|---|
-| H.264 176x144 | 60 | 92472 | 428 | 92960 (282353) | 155865 |
-| JPEG 320x240 | 776 | 166220 | 396 | 167392 (973851) | 472320 |
+| H.264 176x144 | 60 | 92472 | 428 | 92960 (282353) | 12165 |
+| JPEG 320x240 | 776 | 166220 | 396 | 167392 (973851) | 36864 |
 | MP3 frame | 31 | 28594 | 336 | 28961 (37564) | — |
 | AAC frame | 21 | 7339 | 331 | 7691 (11446) | — |
 
-(ns; fbsd-srv shared at load 21 on 6 cores: the p99s are the host's other work.) The conversion costs more than
-H.264's decode at this size: libswscale's accurate path (`SWS_ACCURATE_RND | SWS_FULL_CHR_H_INT`, which the
-JPEG test's tolerance was set with) is slow, and a presenter that samples the planes (a Vulkan YCbCr conversion,
-a shader) takes the copy and the conversion off the CPU. A raw engine's commands are declared the same way, with
+(ns; fbsd-srv shared at load 21 on 6 cores: the p99s are the host's other work.) The conversion is libswscale's SIMD
+path (`SWS_BILINEAR | SWS_FULL_CHR_H_INT`, `CTIL_MEDIA_SWS_FLAGS`); its accurate path (`SWS_ACCURATE_RND`)
+cost 6.2 ns a pixel, more than H.264's decode at QCIF. Video is not converted at all: the presenter samples its
+planes ([Presenting video](#presenting-video)). A raw engine's commands are declared the same way, with
 the engine's completion as an event source ([Raw video engines](#raw-video-engines-the-plan)).
 
 ## Format descriptions
@@ -190,7 +214,8 @@ FFmpeg 9.0.2 (libavcodec 63.1.102), as cmake/ffmpeg.cmake builds it: `--enable-s
 
 H.264's top functions: `decode_cabac_residual_nondc_internal` 24%, `ff_h264_decode_mb_cabac` 12%; JPEG's:
 `mjpeg_decode_scan` 62% (its Huffman decoding inlined), `ff_simple_idct8_put_avx` 30%; MP3's:
-`ff_mpadsp_apply_window_fixed` 51%. Conversion to RGBA: 6.2 ns a pixel (176x144: 158 µs; 320x240: 468 µs).
+`ff_mpadsp_apply_window_fixed` 51%. Conversion to RGBA: 6.2 ns a pixel on the accurate path the baseline was measured with (176x144: 158 µs;
+320x240: 468 µs); 0.48 on the SIMD path the media state now uses.
 `avcodec_open2`: H.264 6.3 µs, JPEG 12.5 µs, MP3 2.0 µs, AAC 254 µs.
 
 | Header | derived | FFmpeg's | FFmpeg's, measured as |

@@ -185,6 +185,17 @@ static int picture(const char *what, uint32_t codec, const uint8_t *data, uint32
 			printf("ok %s: staged once (%u bytes), decoded into the stream's own slot, 3 conversions into guest "
 			       "memory, grey as the Y plane, nothing bounced\n", what, n);
 	}
+	/* as a presenter samples it: 4:4:4 planes, BT.601 in full range, chroma sited at the centre (JPEG's) */
+	{
+		struct ctil_media_vk_ycbcr v;
+		if (ctil_media_vk_ycbcr(&CTIL_N(media), (uint32_t)h, &v) || v.format != 1000156006u || v.model != 3 ||
+		    v.range != 0 || v.x_chroma != 1 || v.y_chroma != 1) {
+			printf("FAIL %s: Vulkan Y'CbCr format %u model %u range %u chroma %u %u\n", what, v.format, v.model,
+			       v.range, v.x_chroma, v.y_chroma);
+			bad++;
+		} else
+			printf("ok %s: sampled as G8_B8_R8_3PLANE_444, YCBCR_601, ITU_FULL, chroma at the midpoints\n", what);
+	}
 	CTIL_N(host_media_close)((uint32_t)h);
 	if (!bad)
 		printf("ok %s: 16x8, 3 components, ARGB, RGBA, RGB and grey, each channel within %d of the picture's "

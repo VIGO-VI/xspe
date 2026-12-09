@@ -61,12 +61,13 @@
   :kind :sync :on :cpu
   :splits ((stage staging) (send-packet staging :gives decoded) (receive-frame decoded)))
 
-;; libswscale into guest memory (host_media_image): SWS_BILINEAR | FULL_CHR_H_INT | ACCURATE_RND to RGBA, its
-;; context kept a stream; 6.2 ns a pixel (176x144 and 320x240 alike). More than H.264's decode at QCIF: a GPU
-;; presenter's conversion, or a plane handed over as it is, is the cheaper way (docs/media.md, "Copies")
+;; libswscale into guest memory (host_media_image), for the images a guest reads back: SWS_BILINEAR |
+;; FULL_CHR_H_INT to RGBA, the SIMD path (subsampled chroma repeated), its context kept a stream; 0.48 ns a pixel
+;; (176x144 and 320x240 alike; the accurate path, SWS_ACCURATE_RND, 6.2). Video is not converted here: its planes
+;; are the presenter's to sample (docs/media.md, "Copies")
 (defhostcmd ffmpeg sws-scale
   :kind :sync :on :cpu :reads (picture sws) :writes ()
-  :cost (:cpu 0 :per ((pixels 6150))))
+  :cost (:cpu 0 :per ((pixels 480))))
 
 ;; grey from a full-range Y: the plane's rows copied, as stage's memcpy
 (defhostcmd ffmpeg plane-copy

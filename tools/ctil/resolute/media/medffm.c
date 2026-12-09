@@ -28,6 +28,16 @@
 
 #include "media.h"
 
+/* libswscale's flags (docs/media.md, "Copies"): only the images a guest reads back are converted here (video is
+ * for the presenter to sample as planes). Without SWS_ACCURATE_RND libswscale takes its x86 SIMD path, which
+ * repeats subsampled chroma instead of interpolating it: 0.34 ns a pixel against 6.1 on fbsd-srv, within the
+ * tests' tolerances (media_ffmpeg, lower_jpgdec against Pillow), up to 153 apart from the accurate path at a
+ * sharp chroma edge of a 4:2:0 picture (mean 2.5). A build that wants libjpeg's upsampling defines it with
+ * SWS_ACCURATE_RND. */
+#ifndef CTIL_MEDIA_SWS_FLAGS
+#define CTIL_MEDIA_SWS_FLAGS (SWS_BILINEAR | SWS_FULL_CHR_H_INT)
+#endif
+
 static struct {
 	AVCodecContext *ctx[CTIL_MEDIA_MAX];
 	AVPacket *pkt[CTIL_MEDIA_MAX];
@@ -138,6 +148,8 @@ int32_t CTIL_N(mediab_open)(uint32_t h, uint32_t codec, const uint8_t *extra, ui
 	AVCodecContext *ctx;
 	if (!c)
 		return CTIL_MEDIA_UNKNOWN;
+	/* errors only: libswscale's notes on paths it has no SIMD for are not the guest's business */
+	av_log_set_level(AV_LOG_ERROR);
 	ctx = medffm.ctx[h] = avcodec_alloc_context3(c);
 	medffm.pkt[h] = av_packet_alloc();
 	medffm.frame[h] = av_frame_alloc();
@@ -328,9 +340,8 @@ int32_t CTIL_N(mediab_convert)(uint32_t h, uint8_t *dst, uint32_t pitch, uint32_
 	if (!medffm.sws[h] || key[0] != f->width || key[1] != f->height || key[2] != from || key[3] != to ||
 	    key[4] != full) {
 		sws_freeContext(medffm.sws[h]);
-		/* subsampled chroma interpolated, as libjpeg's upsampling does, not repeated */
-		medffm.sws[h] = sws_getContext(f->width, f->height, from, f->width, f->height, to,
-					       SWS_BILINEAR | SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND, NULL, NULL, NULL);
+		medffm.sws[h] = sws_getContext(f->width, f->height, from, f->width, f->height, to, CTIL_MEDIA_SWS_FLAGS,
+					       NULL, NULL, NULL);
 		if (!medffm.sws[h])
 			return CTIL_MEDIA_INVALID;
 		if (full)

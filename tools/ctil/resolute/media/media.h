@@ -142,4 +142,35 @@ uint8_t *CTIL_N(mediab_room)(uint32_t h, uint32_t n);
 int32_t CTIL_N(mediab_decode)(uint32_t h, uint32_t n);
 int32_t CTIL_N(mediab_convert)(uint32_t h, uint8_t *dst, uint32_t pitch, uint32_t format);
 
+/* A picture as a presenter samples it (docs/media.md, "Presenting video"): Vulkan's sampler Y'CbCr conversion
+ * (VkSamplerYcbcrConversionCreateInfo) from the state's layout, matrix, range and siting, the planes uploaded or
+ * imported as they are: no conversion on the CPU. The values are Vulkan's own (src/isa/vk/gen/enums.lisp).
+ * -> 0, or -1 for a layout with no multi-planar format (grey is VK_FORMAT_R8_UNORM with RGB_IDENTITY). */
+struct ctil_media_vk_ycbcr {
+	uint32_t format, model, range, x_chroma, y_chroma;
+};
+
+static inline int ctil_media_vk_ycbcr(const struct ctil_media_state *s, uint32_t h, struct ctil_media_vk_ycbcr *v)
+{
+	uint32_t l = s->layout[h], m = s->matrix[h], sit = s->siting[h];
+	v->format = l == CTIL_ML_YUV420P ? 1000156002u   /* VK_FORMAT_G8_B8_R8_3PLANE_420_UNORM */
+		  : l == CTIL_ML_NV12 ? 1000156003u      /* VK_FORMAT_G8_B8R8_2PLANE_420_UNORM */
+		  : l == CTIL_ML_YUV422P ? 1000156004u   /* VK_FORMAT_G8_B8_R8_3PLANE_422_UNORM */
+		  : l == CTIL_ML_YUV444P ? 1000156006u   /* VK_FORMAT_G8_B8_R8_3PLANE_444_UNORM */
+		  : l == CTIL_ML_GRAY8 ? 9u : 0u;         /* VK_FORMAT_R8_UNORM */
+	if (!v->format)
+		return -1;   /* 4:4:0, 4:1:1: no Vulkan format; the planes go through a shader of the presenter's */
+	/* VK_SAMPLER_YCBCR_MODEL_CONVERSION_: RGB_IDENTITY 0, YCBCR_709 2, YCBCR_601 3, YCBCR_2020 4; a picture
+	 * that says nothing is BT.601's, as JPEG's and SD video's are */
+	v->model = l == CTIL_ML_GRAY8 || m == CTIL_MEDIA_MATRIX_RGB ? 0u : m == CTIL_MEDIA_MATRIX_BT709 ? 2u
+		 : m == CTIL_MEDIA_MATRIX_BT2020 ? 4u : 3u;
+	/* VK_SAMPLER_YCBCR_RANGE_ITU_FULL 0, ITU_NARROW 1 */
+	v->range = s->range[h] == CTIL_MEDIA_RANGE_FULL ? 0u : 1u;
+	/* VK_CHROMA_LOCATION_COSITED_EVEN 0, MIDPOINT 1: [H273]'s left is cosited across and between rows down;
+	 * centre (JPEG's) between both ways; top-left cosited both ways */
+	v->x_chroma = sit == CTIL_MEDIA_SITING_LEFT || sit == CTIL_MEDIA_SITING_TOPLEFT ? 0u : 1u;
+	v->y_chroma = sit == CTIL_MEDIA_SITING_TOPLEFT ? 0u : 1u;
+	return 0;
+}
+
 #endif

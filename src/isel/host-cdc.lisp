@@ -1,4 +1,4 @@
-;;;; host-cdc.lisp - what the CDC hosts share (src/isel/c12.lisp, c60.lisp): the one's complement axioms of the e-graph.
+;;;; host-cdc.lisp - what the CDC hosts share (src/isel/c12.lisp, c60.lisp, c48.lisp, c16.lisp): the one's complement axioms of the e-graph.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded before each CDC host layer (XSPE_ISEL_FAMILY_cdc12 and _cdc60

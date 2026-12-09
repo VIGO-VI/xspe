@@ -4,7 +4,7 @@ One description of the 1700's processor ([C1700RM]), instantiated for
 each model (`model/<name>.lisp`, `XSPE_CDC16_MODELS`) as an ISA of its own
 on the one state `CDC16`. It works as a guest (decoder, executor, step,
 run, interrupt, assembler) and as a host (encoders, the emitter, prices
-from the manual's times). The isel tiles (src/isel/c16.lisp) are to come.
+from the manual's times, isel tiles in src/isel/c16.lisp).
 
 ## Models
 
@@ -55,6 +55,9 @@ cases (3-20). The OVERFLOW indicator stays set until SOV.
 tests/isa/cdc16: `cdc16_sem` (the manual's addressing examples and
 hand-worked cases), `cdc16_enc` (every encoder against `isa-encode`,
 round trips, the emitter, prices), `cdc16_prog` and `lower_cdc16` (a
-program run evaluated and in C).
+program run evaluated and in C), and
+`isel_c16` (the 1700 on itself: 10 of 10 results covered, verified).
+STA and STQ are no tiles: the program protect check reads the switches
+and the protect bits.
 
 No emulator cross-check yet: the semantics follow [C1700RM] only.

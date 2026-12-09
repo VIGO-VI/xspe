@@ -75,6 +75,11 @@ xspe_eval_test(isel_c60 ${XSPE_CORE} ${isel_c60_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL
 xspe_cdc48_files(isel_c48_l "cdc1604" ON)
 xspe_eval_test(isel_c48 ${XSPE_CORE} ${isel_c48_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_C48} ${XSPE_ISEL_C48C48}
     ${CMAKE_CURRENT_LIST_DIR}/c48.lisp)
+# CDC 16-bit -> CDC 16-bit (src/isel/c16.lisp, c16c16.lisp): the 1700 on itself,
+# A, Q and store results in the storage mode
+xspe_cdc16_files(isel_c16_l "cdc1700" ON)
+xspe_eval_test(isel_c16 ${XSPE_CORE} ${isel_c16_l} ${XSPE_ISEL_CORE} ${XSPE_ISEL_C16} ${XSPE_ISEL_C16C16}
+    ${CMAKE_CURRENT_LIST_DIR}/c16.lisp)
 xspe_eval_test(isel_regnames ${XSPE_CORE} ${isel_m65_l} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/regnames.lisp)
 # RV64 -> RV64: one description as guest and host (src/isel/rv64.lisp,
 # rv64rv64.lisp), every covering against the guest instruction on random inputs

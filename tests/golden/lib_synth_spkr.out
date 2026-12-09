@@ -1,5 +1,5 @@
 chip 1 voices 1 budget 666
-pitches playable 1826, worst 9 cents (at most 50: 1), rising 1; levels rising 1
+pitches playable 1834, worst 49 cents (at most 50: 1), rising 1; levels rising 1
 level codes: 0 dB 1, 6 dB 1, 24 dB 1, 47 dB 1
 open 1
 start: 0 writes

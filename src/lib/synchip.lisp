@@ -9,6 +9,9 @@
 ;;;;   :voices        its voices
 ;;;;   :pitch-hz      the frequency of a pitch code (a lambda, build time only): the register fields packed
 ;;;;                  into one code; :segments the code ranges inside which it is monotonic
+;;;;   :key :key-hz   the same law for the proofs: KEY an integer expression of CODE, monotonic in the frequency
+;;;;                  over all the segments, KEY-HZ (a lambda) the frequency of a key
+;;;;   :level-q       a level code's attenuation in quarter dB, an integer expression of CODE (the proofs')
 ;;;;   :levels        its level codes and their attenuation in dB ((code dB) ...)
 ;;;;   :floor-q       the quietest partial it plays, in quarter dB below full scale
 ;;;;   :patches       a build-time form giving its patch bytes for each instrument class (or nil)
@@ -122,7 +125,8 @@
 
   (defun syn-chosen-p (feature) (and (member feature (core::build-features)) t)))
 
-(defmacro defsynth (name &key feature chip voices cost-us floor-q (bins 32) pitch-hz segments levels patches init voice patch)
+(defmacro defsynth (name &key feature chip voices cost-us floor-q (bins 32) pitch-hz key key-hz level-q segments levels patches
+                             init voice patch)
   "the chip NAME's description; it expands when the build's switch FEATURE is on (see the header)"
   (declare (ignore name))
   (when (syn-chosen-p feature)
@@ -143,6 +147,9 @@
          (defparameter *syn-pitch* (make-array 2048 :element-type '(unsigned-byte 16) :initial-contents ',pt))
          (defparameter *syn-level* (make-array 256 :element-type '(unsigned-byte 8) :initial-contents ',lt))
          (defparameter *syn-patch* (make-array 88 :element-type '(unsigned-byte 8) :initial-contents ',pb))
+         ;; the law as the proofs read it (tests/lib/synprove.lisp): a macro, so nothing of it is in the kit
+         (defmacro syn-desc () '',(list :key key :key-hz key-hz :level-q level-q :segments (eval segments)
+                                         :levels (mapcar #'first (eval levels))))
          (defun syn-chip-init () ,@init nil)
          (defun syn-chip-voice (c code key lvl)
            (declare (type u32 c code key lvl) (ignorable c code key lvl))
@@ -186,6 +193,7 @@
   :cost-us 27                                   ; 3.3 us after the address, 23 after the value ([ADLIBPG])
   :floor-q 189                                  ; TL 63: 47.25 dB
   :pitch-hz (lambda (code) (/ (* (logand code 1023) 49716d0) (expt 2d0 (- 20 (ash code -10)))))
+  :key (ash (logand code 1023) (ash code -10)) :key-hz (lambda (k) (/ (* k 49716d0) 1048576d0)) :level-q (* 3 code)
   :segments (syn-opl-segments) :levels (syn-opl-levels) :patches (syn-opl-patches)
   :init ((syn-w 1 #x20))                        ; WSE: the waveforms the patches name
   :voice (syn-opl-voice) :patch (syn-opl-patch 0))
@@ -194,6 +202,7 @@
   :cost-us 2
   :floor-q 189
   :pitch-hz (lambda (code) (/ (* (logand code 1023) 49716d0) (expt 2d0 (- 20 (ash code -10)))))
+  :key (ash (logand code 1023) (ash code -10)) :key-hz (lambda (k) (/ (* k 49716d0) 1048576d0)) :level-q (* 3 code)
   :segments (syn-opl-segments) :levels (syn-opl-levels) :patches (syn-opl-patches)
   :init ((syn-w #x105 1) (syn-w #x104 0))       ; NEW (the second bank), no 4-op pairs
   :voice (syn-opl-voice) :patch (syn-opl-patch #x30))
@@ -201,12 +210,14 @@
 ;;; ---- the PC speaker: the 8254's channel 2 as a square wave, gated by port 61h bits 0-1 -------------------
 
 ;; register 0 the divisor (1193182 / divisor Hz, 43h B6h then 42h low, high), 1 the gate (on or off): the host
-;; writes them (tools/ctil/resolute/dos/synhost.c). One level: on.
+;; writes them (tools/ctil/resolute/dos/synhost.c). One level: on. The divisors stop at 65534: 65535 is the
+;; pitch table's "none" (lib_synprove_spkr found the table giving it as a pitch's code).
 (defsynth speaker :feature :audio-speaker :chip 1 :voices 1
   :cost-us 3
   :floor-q 160                                  ; 40 dB: quieter is silence
   :pitch-hz (lambda (d) (/ 1193182d0 d))
-  :segments '((18 65535)) :levels '((1 0d0)) :patches nil
+  :key code :key-hz (lambda (d) (/ 1193182d0 d)) :level-q 0
+  :segments '((18 65534)) :levels '((1 0d0)) :patches nil
   :init nil
   :voice ((when (= key 1) (syn-w 0 code))
           (syn-w 1 (if (and (= key 1) (/= lvl 0)) 1 0)))

@@ -206,6 +206,15 @@ xspe_eval_test(core_astc ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/astc.lisp $
 xspe_eval_test(core_audio ${XSPE_CORE} ${xspe_tests}/core/audio.lisp)
 # the resampling rules evaluated and lowered (lower_audrs): the same frames' hashes
 xspe_eval_test(core_audrs ${XSPE_CORE} ${xspe_tests}/core/audrs.lisp ${xspe_tests}/core/run.lisp)
+# the FM voices (src/core/audfm.lisp): the OPL's ROMs and scripts of register writes, lowered (77000 samples), each
+# script's hash [NUKED-OPL3]'s
+add_test(NAME lower_audfm
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
+        "-DINPUT=${XSPE_CORE};${xspe_tests}/core/audfm.lisp"
+        -DNAME=audfm -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_audfm.out ${xspe_golden_args}
+        -P ${xspe_tests}/lowcmp.cmake)
+set_tests_properties(lower_audfm PROPERTIES LABELS golden)
 if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     add_test(NAME core_bcn_scarletnx
         COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DSRC=${xspe_tests}/core/bcref.c

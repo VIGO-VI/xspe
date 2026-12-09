@@ -1,0 +1,10 @@
+logsin: sum 65406, FNV-1a 75F5E74B
+exp: sum 377687, FNV-1a 856B596E
+script 1: 5600 samples, FNV-1a 91CEC21F
+script 2: 2700 samples, FNV-1a D2069F05
+script 3: 6100 samples, FNV-1a 72448BB3
+script 4: 5310 samples, FNV-1a 5B9627B3
+script 5: 27000 samples, FNV-1a D186D2BD
+script 6: 9750 samples, FNV-1a 65E77581
+script 7: 4300 samples, FNV-1a C125EE3E
+script 8: 11200 samples, FNV-1a ACD06C2E

@@ -50,6 +50,7 @@
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
   * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
+  * [Vintage PC sound (src/core/audfm.lisp, src/dev/isa, src/dev/opl, src/dev/sb16, src/dev/gus)](#vintage-pc-sound-srccoreaudfmlisp-srcdevisa-srcdevopl-srcdevsb16-srcdevgus)
   * [SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)](#subleq-srcisasubleq-srcsyssubleq-srciselsqlisp)
   * [Qualcomm Hexagon (src/isa/hexagon, tools/hexgen)](#qualcomm-hexagon-srcisahexagon-toolshexgen)
 * [Papers (methods)](#papers-methods)
@@ -3700,6 +3701,46 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   boundary, the auto-initialise mode). docs/audio.md, "The Sound Blaster 16":
   the host interface for a later resolute; nothing in the tree drives the
   card yet. *(unverified: read from memory.)*
+
+### Vintage PC sound (src/core/audfm.lisp, src/dev/isa, src/dev/opl, src/dev/sb16, src/dev/gus)
+
+- **[NUKED-OPL3]** Nuke.YKT, *Nuked OPL3* 1.8, https://github.com/nukeykt/Nuked-OPL3
+  commit `765ec962e473aeb767e4cba74ffdc8f588ffbfe8` (2026-08-24), LGPL-2.1+.
+  Facts only, no code copied: the YMF262's operator rules as its die shows
+  them (the envelope generator's rates, shifts and 36-bit counter, the phase
+  generator, the eight waveforms, the feedback, the 2-op and 4-op
+  connections, rhythm mode's phases and noise LFSR, the LFOs' steps, the
+  order of the operators and the right side's sample delay). Its two ROM
+  tables equal round(-log2(sin((2i+1)pi/1024)) x 256) and
+  round(2^((255-i)/256) x 1024) for every i (checked: lower_audfm prints
+  their sums and hashes). Every script of tests/core/audfm.lisp gives the
+  hash that this commit's `OPL3_Generate4Ch` with `OPL3_WriteReg` between
+  samples gives (run outside the tree, 2026-12-09).
+- **[NUKED-OPL2]** Nuke.YKT, *Nuked OPL2 Lite* 0.9 beta, as 86Box carries it
+  (`src/sound/snd_opl2_nuked.c` at 86Box commit
+  `3434f88d393f158cfb7026b5d301efdf0fdc3427`), GPL-2.0+: the YM3812 as its
+  die shows it. Facts only.
+- **[YMF262]** Yamaha. *YMF262 (OPL3) Application Manual* *unverified*
+  edition: the register map (the second bank at 100h-1FFh, NEW at 105h, the
+  4-op connections at 104h, the outputs A-D in C0h's bits 7:4), the timers
+  (80 and 320 microseconds) and the status register. *(unverified: read from
+  memory.)*
+- **[YM3812]** Yamaha. *YM3812 (OPL II) Application Manual* *unverified*
+  edition: the registers 01h-F5h, WSE (01h bit 5), the CSM bit (08h bit 7),
+  the status bits 7:5. *(unverified: read from memory.)*
+- **[86BOX]** 86Box, https://github.com/86Box/86Box commit
+  `3434f88d393f158cfb7026b5d301efdf0fdc3427` (2026-11-29), GPL-2.0+: the
+  behaviour reference for the cards (src/dma.c, src/sound/snd_sb.c,
+  snd_sb_dsp.c, snd_gus.c, snd_mpu401.c, snd_opl3_nuked.c: the OPL's timers
+  and status, an OPL2's status reading 06h in its low bits). Facts only, and
+  runs of DOS programs in it.
+- **[8237A]** Intel Corporation. *8237A High Performance Programmable DMA
+  Controller* data sheet *unverified* revision: the registers, the byte
+  pointer flip-flop, the modes, auto-initialisation, the terminal count.
+  [PCAT-TR] IBM *Personal Computer AT Technical Reference* (1984)
+  *unverified*: the second controller for words at C0h-DFh, the page
+  registers at 81h-8Fh, the 64 KiB and 128 KiB pages. src/dev/isa/dma.lisp.
+  *(unverified: read from memory; 86Box's src/dma.c agrees.)*
 
 ### SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)
 

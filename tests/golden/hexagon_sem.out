@@ -84,5 +84,58 @@ v73    lr not stored                              00000000
 v73  sfadd: refused, stop 3                       00000003
 v73    what: floating point                       00000004
 v73    r1 not written                             00000000
-86 checks, 0 wrong
+v73  monitor: sgp0=r2; r1=sgp0                    00001234
+v73  user: sgp0=r2: cause 0x1B                    0000001B
+v73    SSR.EX                                     00000001
+v73    ELR the packet                             00001000
+v73    pc EVB + 8 (precise)                       00002008
+v73    sgp0 not written                           00000000
+v73  user level alone: sgp0=r2: stop 2            00000002
+v73    exc 0x1B                                   0000001B
+v73  user: trap0(#7): pc EVB + 0x20               00002020
+v73    ELR the next packet                        00001004
+v73    cause 7, EX                                00020007
+v73  trap0 with SSR.EX: double, cause 3           00000003
+v73    DIAG the first cause                       00000007
+v73    ELR the packet                             00001000
+v73    pc EVB + 8                                 00002008
+v73  rte: pc ELR                                  00003000
+v73    SSR.EX cleared                             00010005
+v73  crswap(r1,sgp0): r1                          00000022
+v73    sgp0                                       00000011
+v73  evb=r2: bits 7-0 kept                        12345600
+v73  user: gelr=r2: cause 0x1A                    0000001A
+v73  guest: gelr=r2; r1=gelr                      00004321
+v73  user, CCR.GTE: trap0(#5): pc GEVB + 0x20     00003020
+v73    GELR the next packet                       00001004
+v73    GSR cause 5, UM                            80000005
+v73    SSR.GM, not EX                             00080000
+v73  MMU: r1=memw(#x40000010): from #x5010        0000CAFE
+v73  MMU: load, no entry: pc EVB + 0x18           00002018
+v73    cause 0x70                                 00000070
+v73    BADVA0                                     60000010
+v73    BADVA1 invalid                             BADABADA
+v73    SSR.V0                                     00000001
+v73  MMU: user load, page without U: cause 0x24   00000024
+v73    pc EVB + 8                                 00002008
+v73    r1 not written                             00000000
+v73  MMU: fetch, no entry: pc EVB + 0x10          00002010
+v73    cause 0x61 (a page's first word)           00000061
+v73  r1=tlbp(#x40000)                             00000005
+v73  r5:4=tlbr(r1): low                           7000000B
+v73    high                                       80040000
+v73  tlbp in ASID 0x12: not found                 80000000
+v73  tlbw(r1:0,#135): entry 7 of 128              8123456789ABCDEF
+v73  swi(#4), then interrupt 2: pc EVB + 0x48     00002048
+v73    ELR the next packet                        00001004
+v73    cause 0xC2                                 000000C2
+v73    IAD 2, IPEND clear                         00040000
+v73    masked by IMASK: pending, not taken        00000004
+v73    pc                                         00001008
+v73  wait: stop 4                                 00000004
+v73    MODECTL.W                                  00010001
+v73    interrupt 1: pc EVB + 0x44                 00002044
+v73    W cleared                                  00000001
+v73    running                                    00000000
+139 checks, 0 wrong
 [exit 0]

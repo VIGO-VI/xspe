@@ -96,6 +96,24 @@
   (pk-ext (u32-array 12) :type (simple-array (unsigned-byte 32) (12)))
   (pk-nreg (u8-array 12) :type (simple-array (unsigned-byte 8) (12)))
   (pk-part1 (u8-array 12) :type (simple-array (unsigned-byte 8) (12)))
+  ;; system mode (sys.lisp): 0 the user level alone (an exception stops
+  ;; the run), 1 the whole thread (events delivered, the MMU, interrupts)
+  (sysmode 0 :type (unsigned-byte 8))
+  (snew (u32-array 128) :type (simple-array (unsigned-byte 32) (128)))
+  (smask (make-array 2 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (2)))
+  (gnew (u32-array 32) :type (simple-array (unsigned-byte 32) (32)))
+  (gmask 0 :type (unsigned-byte 32))
+  (tlb (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0)
+   :type (simple-array (unsigned-byte 64) (256)))
+  (tlbn 128 :type (unsigned-byte 16))       ; the TLB's entries (the machine's)
+  (event 0 :type (unsigned-byte 8))         ; the event of a pending exception (sys.lisp)
+  (badva 0 :type (unsigned-byte 32))        ; its address, for BADVA
+  (badslot 0 :type (unsigned-byte 8))       ; its slot
+  ;; requests to the machine of a thread's instruction: start(), resume(), nmi()
+  (startmask 0 :type (unsigned-byte 32))
+  (resumemask 0 :type (unsigned-byte 32))
+  (nmimask 0 :type (unsigned-byte 32))
   ;; a load-locked's reservation (memw_locked, memd_locked)
   (resv-addr 0 :type (unsigned-byte 32))
   (resv-on 0 :type (unsigned-byte 8))
@@ -123,6 +141,17 @@
 (defconstant +exc-trap0+ #x108)           ; trap0(#u8) (the number in trapno); QEMU's event 8
 (defconstant +exc-trap1+ #x109)           ; trap1(#u8); QEMU's event 9
 (defconstant +exc-refused+ #x100)         ; not described yet: the step stops (hex-refused says what)
+(defconstant +exc-guest-privileged+ #x1A) ; a guest instruction in User mode
+(defconstant +exc-fetch-no-x+ #x11)       ; fetch from a page without X
+(defconstant +exc-fetch-no-u+ #x12)       ; User fetch from a page without U
+(defconstant +exc-no-read+ #x22)          ; read of a page without R
+(defconstant +exc-no-write+ #x23)         ; write of a page without W
+(defconstant +exc-no-uread+ #x24)         ; User read of a page without U
+(defconstant +exc-no-uwrite+ #x25)        ; User write of a page without U
+(defconstant +exc-tlbmiss-x+ #x60)        ; fetch, no TLB entry
+(defconstant +exc-tlbmiss-x2+ #x61)       ; fetch of a packet's second page, no TLB entry
+(defconstant +exc-tlbmiss-r+ #x70)        ; read, no TLB entry
+(defconstant +exc-tlbmiss-w+ #x71)        ; write, no TLB entry
 
 ;;; what a refusal names (hex-refused), each a thing not described yet
 (defconstant +refused-semantics+ 1)       ; an instruction whose semantics the description cannot read yet
@@ -186,6 +215,7 @@
   :kinds ((:illegal +exc-illegal+)
           (:alignment (:fetch +exc-pc-misaligned+) (:load +exc-misaligned-load+) (:store +exc-misaligned-store+))
           (:write-conflict +exc-write-conflict+) (:stack-limit +exc-stack-limit+)
+          (:guest-privileged +exc-guest-privileged+)
           (:syscall +exc-trap0+) (:trap +exc-trap1+) (:privileged +exc-privileged+)
           (:not-described +exc-refused+)))
 

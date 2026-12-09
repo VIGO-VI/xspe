@@ -68,8 +68,9 @@
     `(let ((,a (wrap 32 ,ea)))
        ,@(when (> bytes 1)
            `((unless (= (logand ,a ,(1- bytes)) 0) (raise :alignment :address ,a :access :store))))
-       (let ((s (logand (hex-slot cpu) 1)))
-         (setf (aref (hex-staddr cpu) s) ,a
+       (let ((s (logand (hex-slot cpu) 1)) (pa (mcall xlate ,a 1)))
+         (when (/= (hex-exc cpu) 0) (return-from hex-sem 0))
+         (setf (aref (hex-staddr cpu) s) pa
                (aref (hex-stsize cpu) s) ,bytes
                (aref (hex-stval cpu) s) (wrap 64 ,v)
                (aref (hex-ston cpu) s) 1))
@@ -83,7 +84,10 @@
            `((unless (= (logand ,a ,(1- (/ bits 8))) 0) (raise :alignment :address ,a :access :load))))
        ;; a slot 1 store before a slot 0 load: the store first, the load sees it [HEXV73PRM] 5.5
        (when (and (= (hex-slot cpu) 0) (= (aref (hex-ston cpu) 1) 1)) (hex-store-now 1))
-       (mem ,bits ,a))))
+       ;; translated (sys.lisp); a miss or a permission ends the instruction
+       (let ((pa (mcall xlate ,a 0)))
+         (when (/= (hex-exc cpu) 0) (return-from hex-sem 0))
+         (mem ,bits pa)))))
 
 ;; the store kept in slot S, done now (the commit, or a later load of the packet)
 (defmacro hex-store-now (s)

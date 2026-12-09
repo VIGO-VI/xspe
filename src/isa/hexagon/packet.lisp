@@ -152,7 +152,8 @@
       (return-from hex-sem 0))
     (loop
       (when (or (= done 1) (>= words 4)) (return))
-      (let* ((w (mem 32 (wrap 32 (+ pc (* 4 words)))))
+      (let* ((pa (mcall xlate (wrap 32 (+ pc (* 4 words))) 2))
+             (w (if (= (hex-exc cpu) 0) (mem 32 pa) (return-from hex-sem 0)))
              (parse (ldb (byte 2 14) w)))
         (when (= words 0) (setq p0 parse))
         (when (= words 1) (setq p1 parse))
@@ -316,6 +317,7 @@
   (setf (hex-rmask cpu) 0 (hex-pmask cpu) 0 (hex-cmask cpu) 0 (hex-usrw cpu) 0
         (hex-usrnew cpu) (reg c +c-usr+) (hex-taken cpu) 0 (hex-target cpu) 0
         (aref (hex-ston cpu) 0) 0 (aref (hex-ston cpu) 1) 0
+        (aref (hex-smask cpu) 0) 0 (aref (hex-smask cpu) 1) 0 (hex-gmask cpu) 0
         (hex-pkt-pc cpu) (hex-pc cpu) (hex-pkt-bytes cpu) bytes)
   (dotimes (i 4) (setf (aref (hex-pnew cpu) i) (reg p i)))
   0)
@@ -343,6 +345,7 @@
   (dotimes (i 32)
     (when (logbitp i (hex-cmask cpu)) (set-reg c i (aref (hex-cnew cpu) i))))
   (when (= (hex-usrw cpu) 1) (set-reg c +c-usr+ (hex-usrnew cpu)))
+  (mcall commit-sys)
   ;; the stores: slot 1, then slot 0
   (let ((s 1))
     (loop
@@ -353,36 +356,52 @@
   (setf (hex-packets cpu) (wrap 64 (+ (hex-packets cpu) 1)))
   0)
 
-;; one packet (the header)
+;; the packet's exception: a refusal stops (3); in system mode the event
+;; is delivered (sys.lisp), else the run stops (2)
+(defhexfn end-exc ()
+  (cond ((= (hex-exc cpu) +exc-refused+) (setf (hex-stop cpu) 3))
+        ((= (hex-sysmode cpu) 1) (mcall deliver))
+        (t (setf (hex-stop cpu) 2)))
+  0)
+
+;; one packet (the header). In system mode a waiting (stop 4) or idle (1)
+;; thread and every packet first take a pending interrupt (sys.lisp check-int)
 (defhexfn step ()
+  (when (and (= (hex-sysmode cpu) 1) (or (= (hex-stop cpu) 0) (= (hex-stop cpu) 1) (= (hex-stop cpu) 4)))
+    (when (= (mcall check-int) 1)
+      (setf (hex-stop cpu) 0)
+      (return-from hex-sem 0)))
   (when (/= (hex-stop cpu) 0) (return-from hex-sem 0))
   (setf (hex-exc cpu) 0)
   (let ((bytes (mcall decode-packet)))
-    (when (/= (hex-exc cpu) 0) (return-from hex-sem 0))
+    (when (/= (hex-exc cpu) 0) (mcall end-exc) (return-from hex-sem 0))
     (mcall assign-slots)
-    (when (/= (hex-exc cpu) 0) (return-from hex-sem 0))
+    (when (/= (hex-exc cpu) 0) (mcall end-exc) (return-from hex-sem 0))
     (mcall fill-newvalue)
-    (when (/= (hex-exc cpu) 0) (return-from hex-sem 0))
+    (when (/= (hex-exc cpu) 0) (mcall end-exc) (return-from hex-sem 0))
     (mcall shuffle)
-    (when (/= (hex-exc cpu) 0) (return-from hex-sem 0))
+    (when (/= (hex-exc cpu) 0) (mcall end-exc) (return-from hex-sem 0))
     (mcall begin-packet bytes)
     (mcall run-entries)
-    (let ((code (hex-exc cpu)))
-      (cond ((= code 0)
-             (mcall commit)
-             (when (and (= (hex-taken cpu) 1) (= (hex-target cpu) (hex-pkt-pc cpu)) (= (hex-pk-n cpu) 1))
-               (setf (hex-stop cpu) 1)))
-            ((= code +exc-refused+) (setf (hex-stop cpu) 3))
-            (t (setf (hex-stop cpu) 2)))))
+    (if (= (hex-exc cpu) 0)
+        (progn
+          (mcall commit)
+          (when (and (= (hex-taken cpu) 1) (= (hex-target cpu) (hex-pkt-pc cpu)) (= (hex-pk-n cpu) 1))
+            (setf (hex-stop cpu) 1)))
+        (mcall end-exc)))
   0)
 
 ;; up to N packets, until the CPU stops; -> the packets run
 (defhexfn run (n)
   (let ((k 0))
     (declare (type (unsigned-byte 32) k))
-    (loop (when (or (>= k n) (/= (hex-stop cpu) 0)) (return))
-          (mcall step)
-          (when (= (hex-stop cpu) 0) (setq k (+ k 1))))
+    (loop (when (>= k n) (return))
+          (let ((st (hex-stop cpu)))
+            ;; idle (1) or waiting (4) in system mode: only an interrupt goes on
+            (when (and (/= st 0) (not (and (= (hex-sysmode cpu) 1) (or (= st 1) (= st 4))))) (return))
+            (mcall step)
+            (when (and (/= st 0) (= (hex-stop cpu) st)) (return))
+            (when (= (hex-stop cpu) 0) (setq k (+ k 1)))))
     k))
 
 ;; a test's start: everything 0, pc PC, SP (R29) SP

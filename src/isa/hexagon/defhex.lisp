@@ -48,7 +48,10 @@
 ;;;; hex-refusal-count) and hex-refused at run time: an instruction whose
 ;;;; semantics csem.lisp cannot read yet (+refused-semantics+, or
 ;;;; +refused-float+ for the floating point), the privileged ones and those
-;;;; with guest or system registers (+refused-system+), HVX (+refused-hvx+).
+;;;; whose system-mode semantics are not described (+refused-system+), HVX
+;;;; (+refused-hvx+). A :priv instruction runs in Monitor mode, a :guest one
+;;;; in Guest or Monitor mode (sys.lisp's mode), else it raises; the
+;;;; semantics of sys.lisp's defhexsem replace gen/'s.
 ;;;;
 ;;;; Per ISA, the packet decoder's tables (DEFINE-HEX-TABLES), indexed by
 ;;;; the decoder's index: the attributes it reads (+a-...+), the slots an
@@ -196,7 +199,19 @@
                  (bind val :s32 `(sext 32 (reg c (+ ,+c-m0+ ,num)))))
                 (:n
                  (bind (c-sym letter id "N") :s32 `(sext 32 (aref (hex-rnew cpu) (logand (hex-nreg cpu) 31)))))
-                ((:g :s) (return-from hex-operands (values nil nil nil "a guest or system register")))
+                ((:g :s)
+                 ;; system and guest registers (sys.lisp): read-sreg/ws, read-greg/wg
+                 (let* ((rd (if (eq kind :s) 'read-sreg 'read-greg)) (wr (if (eq kind :s) 'ws 'wg))
+                        (m (if (eq kind :s) 127 31))
+                        (v (bind val (if pair :s64 :s32)
+                                 (cond ((not (hex-read-p id)) 0)
+                                       (pair `(sext 64 (logior (ash (mcall ,rd (logand (+ ,num 1) ,m)) 32) (mcall ,rd ,num))))
+                                       (t `(sext 32 (mcall ,rd ,num)))))))
+                   (when (hex-written-p id)
+                     (push (if pair
+                               `(progn (mcall ,wr ,num (wrap 32 ,v)) (mcall ,wr (logand (+ ,num 1) ,m) (wrap 32 (ash ,v -32))))
+                               `(mcall ,wr ,num (wrap 32 ,v)))
+                           writes))))
                 (t (return-from hex-operands (values nil nil nil (format nil "the operand kind ~S" kind)))))))))
       (values (nreverse binds) vars (nreverse writes) nil)))
 
@@ -257,11 +272,13 @@
     "the body of instruction I (cached): its semantics lowered, or a refusal"
     (or (gethash (car i) *hex-bodies*)
         (setf (gethash (car i) *hex-bodies*)
-              (let ((sem (hx i :sem)))
+              (let ((sem (or (gethash (string-upcase (symbol-name (car i))) *hex-sem-override*) (hx i :sem)))
+                    ;; the mode an instruction needs: Monitor (:priv) raises 0x1B elsewhere, Guest (:guest) 0x1A in User
+                    (check (cond ((hex-attr-p i :priv) '((unless (= (mcall mode) +mode-monitor+) (raise :privileged))))
+                                 ((hex-attr-p i :guest) '((when (= (mcall mode) +mode-user+) (raise :guest-privileged))))
+                                 (t nil))))
                 (cond
                   ((hex-hvx-p i) (hex-refused-body i '+refused-hvx+ "HVX is described later"))
-                  ((or (hex-attr-p i :priv) (hex-attr-p i :guest))
-                   (hex-refused-body i '+refused-system+ "privileged: the system mode is described later"))
                   ((and (consp sem) (eq (car sem) :unparsed))
                    (hex-refused-body i '+refused-semantics+ (format nil "hexgen could not read it: ~A" (third sem))))
                   (t
@@ -282,6 +299,7 @@
                                           (declare ,@(mapcar (lambda (b) `(type ,(ct-lisp-type (third b)) ,(first b))) all)
                                                    (type (unsigned-byte 32) ,ea)
                                                    (ignorable ,@(mapcar #'first all) ,ea))
+                                          ,@check
                                           (block hex-body ,body)
                                           ,@writes)
                                         0))))))))))))))

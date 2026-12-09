@@ -211,6 +211,7 @@
   "the S and G registers, the modes, events, rte, the TLB, interrupts, wait"
   (with-case (m (((y2_tfrsrcr :d 0 :s 2)) ((y2_tfrscrr :d 1 :s 0))) :n 2) ((sys-cpu cpu 0) (set-rr cpu 2 #x1234))
     (want m "monitor: sgp0=r2; r1=sgp0" (rr cpu 1) #x1234))
+  ;; 0x1B as QEMU's source raises it (the 11.1.2 binary runs it: a QEMU idiosyncrasy, qprog/sys.s)
   (with-case (m (((y2_tfrsrcr :d 0 :s 2)))) ((sys-cpu cpu +ssr-um-bit+) (set-rr cpu 2 #x1234))
     (want m "user: sgp0=r2: cause 0x1B" (logand (ss cpu +s-ssr+) #xFF) +exc-privileged+)
     (want m "  SSR.EX" (ldb (byte 1 +ssr-ex+) (ss cpu +s-ssr+)) 1)
@@ -277,7 +278,7 @@
       (want m "tlbp in ASID 0x12: not found" (rr cpu 1) #x80000000)))
   (with-case (m (((y2_tlbw :s 0 :t 2)))) ((sys-cpu cpu 0) (set-rr cpu 0 #x89ABCDEF) (set-rr cpu 1 #x81234567) (set-rr cpu 2 135))
     (want m "tlbw(r1:0,#135): entry 7 of 128" (aref (hex-tlb cpu) 7) #x8123456789ABCDEF))
-  ;; interrupts
+  ;; interrupts, as QEMU's source takes them (the 11.1.2 binary goes to EVB + 8: a QEMU idiosyncrasy)
   (with-case (m (((y2_swi :s 2)) ((a2_nop))) :n 2) ((sys-cpu cpu (ash 1 +ssr-ie+) :syscfg #x10) (set-rr cpu 2 4))
     (want m "swi(#4), then interrupt 2: pc EVB + 0x48" (hex-pc cpu) #x2048)
     (want m "  ELR the next packet" (ss cpu +s-elr+) #x1004)
@@ -367,7 +368,7 @@
   (with-case (m (((f2_conv_df2sf :d 1 :s 2)))) ((set-rr cpu 2 #x10000000) (set-rr cpu 3 #x3FF00000))
     (want m "convert_df2sf(1+2^-24): to even" (rr cpu 1) #x3F800000)
     (want m "  inexact" (usr-fl cpu) #x10))
-  ;; the trap after the commit
+  ;; the trap after the commit, as the PRM 4.3.4 says (QEMU traps before it, a QEMU idiosyncrasy)
   (with-case (m (((f2_sfadd :d 1 :s 2 :t 3)))) ((set-rr cpu 2 #x3F800000) (set-rr cpu 3 #x33800000)
                                                  (set-cc cpu +c-usr+ (ash 1 29)))
     (want m "inexact enabled: stop 2" (hex-stop cpu) 2)

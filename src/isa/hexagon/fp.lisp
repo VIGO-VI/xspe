@@ -22,7 +22,8 @@
 ;;;; The trap: the PRM 4.3.4 says a packet with a floating-point operation
 ;;;; traps after it commits when a sticky flag and its enable are both set.
 ;;;; QEMU traps when an operation sets a flag that was clear and is
-;;;; enabled, before the packet commits. We follow the PRM: exception
+;;;; enabled, before the packet commits: a QEMU idiosyncrasy, deviating
+;;;; from the PRM. We follow the PRM: exception
 ;;;; +exc-fp+ (cause 0xBF, event 0xB, QEMU's numbers), ELR the next packet.
 ;;;;
 ;;;; Not described yet, refused (+refused-float+): sffma with :scale and :lib,

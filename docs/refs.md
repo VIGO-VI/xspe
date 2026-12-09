@@ -4032,8 +4032,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   no exception 0x1B (the source's translate.c raises it); an interrupt
   taken after `swi` (interrupt 1) is logged as an exception 0x1E at pc 0
   with cause 0xFFFFFFFF, and the thread goes to EVB + 8 (the source:
-  event 0x11, pc EVB + 0x44, cause 0xC1). We follow the source;
-  these two are tested in hexagon_sem only.
+  event 0x11, pc EVB + 0x44, cause 0xC1). Both are **QEMU
+  idiosyncrasies** (this binary's, not the hardware's): we follow the
+  source, and test these two in hexagon_sem only.
 - **[LLVMMC-HEX]** LLVM 23.1.2 (FreeBSD package llvm23): `llvm-mc23
   -triple=hexagon -mcpu=hexagonv73 -mattr=+audio --disassemble` for the
   text of every encoding (tests/isa/hexagon/encref.py, encref.lisp), and
@@ -4070,7 +4071,8 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   store first (the description did the load first); a floating-point
   trap comes after the packet commits, whenever a sticky flag and its
   enable are set (QEMU traps before the commit, only for a flag newly
-  set). The manual covers
+  set: a **QEMU idiosyncrasy**, deviating from the PRM; we follow the
+  PRM). The manual covers
   the user level only: not system mode (SSR, the TLB, interrupts) nor
   HVX's vector length.
 

@@ -1,7 +1,8 @@
 // sys.s - system mode from reset (Monitor, SSR.EX): EVB, the TLB and a translated load,
 // tlbp, a TLB miss, rte to User, trap0. Each handler copies the S registers it checks into
-// R20-R24 (QEMU's log shows the GPRs). Not here, as qemu-system-hexagon 11.1.2 differs from
-// its source (src/isa/hexagon/README.md): a privileged instruction in User mode, interrupts.
+// R20-R24 (QEMU's log shows the GPRs). Not here, as qemu-system-hexagon 11.1.2 has QEMU
+// idiosyncrasies there (src/isa/hexagon/README.md): a privileged instruction in User mode
+// runs, an interrupt goes to EVB + 8.
 // SPDX-License-Identifier: GPL-3.0-or-later
 	.text
 	.globl _start

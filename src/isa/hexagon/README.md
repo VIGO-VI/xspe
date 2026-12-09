@@ -66,9 +66,10 @@ trap enables, min/max choose the number, conversions saturate with
 invalid. From QEMU, where the PRM is silent: the default NaN of all
 ones, tininess before rounding, a NaN to an integer gives all ones, a
 negative value to an unsigned integer gives 0 with invalid. The trap
-follows the PRM (after the commit, a sticky flag with its enable), not
-QEMU (before the commit, a flag newly set): cause 0xBF, event 0xB, ELR
-the next packet.
+follows the PRM (after the commit, a sticky flag with its enable):
+cause 0xBF, event 0xB, ELR the next packet. QEMU traps before the
+commit, only for a flag newly set: a QEMU idiosyncrasy, deviating from
+the PRM.
 
 ## System mode (sys.lisp)
 
@@ -133,9 +134,10 @@ the mode is User, an exception stops the run (stop 2). `sysmode` 1
   final registers ([QEMUHEX-RUN], qemuref.py, qemuref.lisp); 7 programs,
   45 registers each, all the same. `sys.s` runs from reset in system
   mode: EVB, tlbw, a translated load, tlbp, a TLB miss, rte to User,
-  trap0. qemu-system-hexagon 11.1.2 differs from its source in the
-  privilege check and interrupts ([QEMUHEX-RUN]): those are in
-  `hexagon_sem` only.
+  trap0. qemu-system-hexagon 11.1.2 has two QEMU idiosyncrasies, which
+  deviate from its own source: no privilege check in User mode, and an
+  interrupt sent to EVB + 8 ([QEMUHEX-RUN]). Those are in `hexagon_sem`
+  only.
 - `hexagon_vers`: v5, v66 and v79 loaded together: which has which
   instruction, an illegal packet before V60, USR's FPSAT from V79.
 - `hexagon_regen` (with `-DXSPE_REGEN=ON`): a fresh hexgen run equals

@@ -75,3 +75,11 @@
       (host-write-string (format nil "#define HOSTISA_INPUT_PLACE HI_~A" (funcall nm (hi-place c)))) (host-newline)
       (host-write-string (format nil "#define HOSTISA_INPUT_K ~D" (hi-k c))) (host-newline)
       (host-write-string (format nil "#define HOSTISA_INPUT_WAY HIW_~A" (funcall nm (hi-way c)))) (host-newline))))
+
+;; Each table's choices (src/isel/hostisa.lisp, HOSTISA-CHOOSE): the ways a back end has of one thing, chosen from
+;; its family's facts (*KIT-FACTS*: (VAR . facts), the facts a list of keywords, a probe's, or :dynamic for the run to
+;; choose; a family with no entry has the floor's facts, none)
+(dolist (row *kit-host-rows*)
+  (let ((isa (kit-isa (first row))))
+    (when (and isa (hostisa-prop isa :choices))
+      (hostisa-emit-choices isa (cdr (assoc (first row) *kit-facts* :test #'string=))))))

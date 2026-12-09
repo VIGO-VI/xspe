@@ -1,0 +1,28 @@
+;;;; choose.lisp - a back end's choices (src/isel/hostisa.lisp, HOSTISA-CHOOSE) on wayland_raw's table, for four builds' facts.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The facts are what tools/wlprobe prints. A compositor with every protocol and a kernel with udmabuf: each
+;;;; choice's first way. No fact (a compositor with the core protocol only): each floor (wl_shm, a GPU dma-buf
+;;;; with a fence refused, mailbox). A compositor with linux-dmabuf and fifo but no udmabuf in the kernel: wl_shm
+;;;; pictures, the latch by the dma-buf's implicit sync, FIFO by the barriers. Dynamic: every way, cheapest first.
+;;;; Then a way that polls (:polls 1) declared before one that wakes: the waking one where its fact holds. Last, a
+;;;; choice with no floor is refused: the error ends the run.
+
+(in-package :isel)
+
+(dolist (facts '((:udmabuf :dmabuf-import-sync-file :wl-dmabuf :wl-dmabuf-xr24-linear :wl-syncobj :wl-fifo
+                  :wl-tearing :wl-commit-timing :drm-syncobj-eventfd)
+                 nil
+                 (:dmabuf-import-sync-file :wl-dmabuf :wl-dmabuf-xr24-linear :wl-fifo)
+                 :dynamic))
+  (hostisa-emit-choices 'wayland-raw facts))
+
+;; :polls is a price: a way that polls, declared first, loses to one that wakes when its fact holds, and is the floor
+;; when it does not
+(defhostisa polls-order :choices ((wake (poll :polls 1) (event :needs (:ev)))))
+(hostisa-emit-choices 'polls-order '(:ev))
+(hostisa-emit-choices 'polls-order nil)
+
+;; the last: a choice with no floor is refused (the run ends with the error)
+(defhostisa no-floor :choices ((picture (dmabuf :needs (:udmabuf)))))
+(hostisa-choose 'no-floor nil)

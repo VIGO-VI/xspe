@@ -848,3 +848,7 @@ xspe_eval_test(isel_hostisa ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.
     ${PROJECT_SOURCE_DIR}/src/hostisa/platform/unix.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/sw.lisp
     ${PROJECT_SOURCE_DIR}/src/hostisa/window/x11_xcb.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/vk.lisp
     ${PROJECT_SOURCE_DIR}/tests/hostisa/x11.lisp)
+# a back end's choices between its ways (HOSTISA-CHOOSE) on wayland_raw's table, for four builds' facts
+xspe_eval_test(isel_hostisa_choose ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${XSPE_ISEL_HOSTISA} ${PROJECT_SOURCE_DIR}/src/hostisa/window/wayland_raw.lisp
+    ${PROJECT_SOURCE_DIR}/tests/hostisa/choose.lisp)

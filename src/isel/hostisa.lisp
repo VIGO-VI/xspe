@@ -428,3 +428,61 @@
         (push (hostisa-input-price isa thr place way guest rest refresh poll-at fiber-ns) out)))
     (sort out (lambda (a b) (or (< (hi-age a) (hi-age b))
                                 (and (= (hi-age a) (hi-age b)) (< (hi-cpu a) (hi-cpu b))))))))
+
+;;; ---- a back end's choices
+
+;;; A back end that can do one thing in more than one way declares the ways as a choice (:choices in DEFHOSTISA):
+;;;   :choices ((CHOICE (ALT :needs (FACT ...) :copies N :degrades D :refuses R) ...) ...)
+;;; FACT is a keyword of the build's facts of the host, a probe's (tools/wlprobe for a Wayland compositor and the
+;;; kernel's dma-buf devices). :copies is the frame's pictures copied a frame on that way (an upload, a blit), :degrades
+;;; 1 when it gives less than was asked (a present mode not honoured), :refuses 1 when it refuses the operation, said,
+;;; :polls 1 when the run learns of an event only by asking again (a syscall a check, and no wake of the frame loop's
+;;; wait). Each choice has a floor: an alternative that needs no fact. The solver takes, at build time, the cheapest
+;;; alternative whose needs the facts hold, by (refuses, copies, degrades, polls, the declaration's order); with the facts
+;;; :dynamic (the family's build model dynamic) it keeps every alternative, cheapest first, and the run takes the
+;;; first whose needs it finds. HOSTISA-EMIT-CHOICES writes the result as C constants.
+
+(defun hostisa-alt-price (alt index)
+  "the price of alternative ALT, the INDEXth declared: (refuses copies degrades polls index)"
+  (list (getf (cdr alt) :refuses 0) (getf (cdr alt) :copies 0) (getf (cdr alt) :degrades 0) (getf (cdr alt) :polls 0)
+        index))
+
+(defun hostisa-price-less (a b)
+  "lexicographic order of two prices"
+  (loop for x in a for y in b
+        do (cond ((< x y) (return t)) ((> x y) (return nil)))
+        finally (return nil)))
+
+(defun hostisa-choose (isa facts)
+  "each choice of ISA's table: (CHOICE ALT-NAME ...). FACTS a list of keywords: the one alternative, the cheapest
+   whose :needs FACTS holds. FACTS :dynamic: every alternative, cheapest first"
+  (loop for (choice . alts) in (hostisa-prop isa :choices)
+        collect (let* ((priced (sort (loop for a in alts for k from 0 collect (cons (hostisa-alt-price a k) a))
+                                     #'hostisa-price-less :key #'car))
+                       (held (if (eq facts :dynamic)
+                                 priced
+                                 (remove-if-not (lambda (p) (subsetp (getf (cddr p) :needs) facts)) priced))))
+                  (unless (find-if (lambda (a) (null (getf (cdr a) :needs))) alts)
+                    (error "hostisa ~A: the choice ~A has no floor (an alternative that needs no fact)" isa choice))
+                  (cons choice (mapcar #'cadr (if (eq facts :dynamic) held (list (first held))))))))
+
+(defun hostisa-c-name (&rest parts)
+  "PARTS (symbols) as one C name: upper case, - as _, joined by _"
+  (format nil "~{~A~^_~}" (mapcar (lambda (p) (substitute #\_ #\- (string-upcase (symbol-name p)))) parts)))
+
+(defun hostisa-emit-choices (isa facts)
+  "ISA's choices for FACTS as C: HC_<ISA>_<CHOICE>_<ALT> an alternative's number (its declaration's, from 1);
+   HOSTISA_<ISA>_<CHOICE> the one chosen, or 0 when the run chooses (FACTS :dynamic); then
+   HOSTISA_<ISA>_<CHOICE>_ORDER the alternatives the run tries, cheapest first"
+  (let ((chosen (hostisa-choose isa facts)))
+    (flet ((line (s) (host-write-string s) (host-newline)))
+      (line (format nil "/* hostisa choices of ~A, the facts ~(~S~) */" (string-downcase (symbol-name isa)) facts))
+      (loop for (choice . alts) in (hostisa-prop isa :choices)
+            for got = (cdr (assoc choice chosen))
+            do (loop for a in alts for k from 1
+                     do (line (format nil "#define HC_~A ~D" (hostisa-c-name isa choice (car a)) k)))
+               (line (format nil "#define HOSTISA_~A ~A" (hostisa-c-name isa choice)
+                             (if (eq facts :dynamic) "0" (format nil "HC_~A" (hostisa-c-name isa choice (first got))))))
+               (line (format nil "#define HOSTISA_~A_ORDER ~{HC_~A~^, ~}" (hostisa-c-name isa choice)
+                             (mapcar (lambda (g) (hostisa-c-name isa choice g)) got)))))
+    chosen))

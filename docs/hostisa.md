@@ -616,6 +616,26 @@ with `CTIL_HOSTISA_TABLE` and `CTIL_WAIT_<HOST>`. A back end whose
 resolute does not yet do its table's `:scanout` says what it does in
 `:kit-scanout` (x11_xcb: CopyArea until winx11.c has Present).
 
+### A back end's choices (`:choices`)
+
+A back end that can do one thing in more than one way declares the ways
+as a choice: `(CHOICE (ALT :needs (FACT ...) :copies N :degrades D
+:refuses R :polls P) ...)`. A FACT is a keyword of a probe of the host
+(tools/wlprobe for wayland_raw). The prices: `:copies`, the pictures
+copied a frame on that way; `:degrades` 1, less than was asked (a present
+mode not honoured); `:refuses` 1, the operation refused, said; `:polls`
+1, an event seen only when the run asks again (a syscall a check, and no
+wake of the frame loop's wait). `hostisa-choose` takes the cheapest
+alternative whose needs the facts hold, by (refuses, copies, degrades,
+polls, the declaration's order). Each choice must have a floor, an
+alternative that needs no fact, or the table is refused. The facts come
+from `XSPE_WINDOW_FACTS` (`*kit-facts*`): a list, the probe's (window model
+native), or `:dynamic` (every alternative compiled, cheapest first, and the
+run takes the first whose facts it finds). `hostisa_kit.h` gets
+`HC_<ISA>_<CHOICE>_<ALT>` (the alternative's number),
+`HOSTISA_<ISA>_<CHOICE>` (the one chosen, 0 for the run) and
+`HOSTISA_<ISA>_<CHOICE>_ORDER`. Test: `isel_hostisa_choose`.
+
 ## The run time: one deadline wait a frame
 
 `src/run/machine.lisp`'s `run-until`: with the table on

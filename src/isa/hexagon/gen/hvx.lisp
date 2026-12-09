@@ -11180,7 +11180,7 @@
   :regs ((:v d 32) (:v u 32))
   :imms ()
   :attribs (:cvi :cvi-vs :extension :hvx-flt)
-  :since 5
+  :since 81
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt
@@ -11877,7 +11877,7 @@
   :regs ((:v xx 32) (:v u 32) (:v v 32))
   :imms ()
   :attribs (:cvi :cvi-vx-dv :extension :hvx-ieee-fp :hvx-ieee-fp-out-16)
-  :since 5
+  :since 79
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt
@@ -12049,7 +12049,7 @@
   :regs ((:v x 32) (:v u 32) (:r t 32))
   :imms ()
   :attribs (:cvi :cvi-vx :extension :hvx-flt)
-  :since 5
+  :since 79
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt
@@ -12112,7 +12112,7 @@
   :regs ((:v d 32) (:v u 32))
   :imms ()
   :attribs (:cvi :cvi-vs :extension :hvx-flt)
-  :since 5
+  :since 79
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt
@@ -12130,7 +12130,7 @@
   :regs ((:v d 32) (:v u 32))
   :imms ()
   :attribs (:cvi :cvi-vs :extension :hvx-flt)
-  :since 5
+  :since 79
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt
@@ -12363,7 +12363,7 @@
   :regs ((:v d 32) (:v u 32))
   :imms ()
   :attribs (:cvi :cvi-vs :extension :hvx-flt)
-  :since 5
+  :since 79
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt
@@ -12380,7 +12380,7 @@
   :regs ((:v d 32) (:v u 32))
   :imms ()
   :attribs (:cvi :cvi-vs :extension :hvx-flt)
-  :since 5
+  :since 79
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt
@@ -12675,7 +12675,7 @@
   :regs ((:v d 32) (:v u 32))
   :imms ()
   :attribs (:cvi :cvi-vs :extension :hvx-flt)
-  :since 5
+  :since 79
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt
@@ -12693,7 +12693,7 @@
   :regs ((:v d 32) (:v u 32))
   :imms ()
   :attribs (:cvi :cvi-vs :extension :hvx-flt)
-  :since 5
+  :since 79
   :sem (progn
          (:decl :s32 i)
          (:macro-stmt

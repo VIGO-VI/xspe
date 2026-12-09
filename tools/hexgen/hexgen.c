@@ -245,10 +245,19 @@ static void read_versions(const char *dir)
 	snprintf(path, sizeof path, "%s/tag_rev_info.c.inc", dir);
 	f = fopen(path, "r");
 	if (!f) die("cannot read %s", path);
+	char ent[2048] = "";
 	while (fgets(line, sizeof line, f)) {
 		char tag[128], intro[64], rem[64];
-		if (sscanf(line, " [%127[^]]] = { .introduced = %63[^,], .removed = %63[^ }]", tag, intro, rem) != 3)
+		/* an entry may go on over lines: gather it up to its } */
+		if (!ent[0] && !strchr(line, '[')) continue;
+		if (strlen(ent) + strlen(line) >= sizeof ent) die("an entry of tag_rev_info.c.inc too long");
+		strcat(ent, line);
+		if (!strchr(ent, '}')) continue;
+		if (sscanf(ent, " [%127[^]]] = { .introduced = %63[^,], .removed = %63[^ }\n]", tag, intro, rem) != 3) {
+			ent[0] = 0;
 			continue;
+		}
+		ent[0] = 0;
 		for (int i = 0; i < ninsns; i++)
 			if (!strcmp(insns[i].tag, tag)) {
 				insns[i].since = version_of(intro);

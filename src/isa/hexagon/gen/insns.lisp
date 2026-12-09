@@ -295,7 +295,7 @@
   :regs ((:p u 4 :new) (:r s 32))
   :imms ()
   :attribs (:archv3 :cof :condexec :indirect :jump)
-  :since 5
+  :since 83
   :sem (progn
          (progn (fBRANCH_SPECULATE_STALL (fLSBNEW PuN) :none SPECULATE_TAKEN 12 0))
          (progn (:if (fLSBNEW PuN) (progn (fJUMPR RsN RsV COF_TYPE_JUMPR) (:nop))))))
@@ -305,7 +305,7 @@
   :regs ((:p u 4 :new) (:r s 32))
   :imms ()
   :attribs (:archv3 :cof :condexec :indirect :jump)
-  :since 5
+  :since 83
   :sem (progn
          (progn (fBRANCH_SPECULATE_STALL (fLSBNEWNOT PuN) :none SPECULATE_TAKEN 12 0))
          (progn (:if (fLSBNEWNOT PuN) (progn (fJUMPR RsN RsV COF_TYPE_JUMPR) (:nop))))))
@@ -6017,7 +6017,7 @@
   :regs ((:p v 4) (:r x 32) (:r t 32))
   :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :na-nt :scalar-store :store)
-  :since 5
+  :since 79
   :sem (progn
          (fEA_REG RxV)
          (:if
@@ -6030,7 +6030,7 @@
   :regs ((:p v 4) (:r x 32) (:r t 32))
   :imms ((:s 4 0 i))
   :attribs (:archv2 :condexec :memlike :memsize-1b :na-nt :scalar-store :store)
-  :since 5
+  :since 79
   :sem (progn
          (fEA_REG RxV)
          (:if
@@ -6043,7 +6043,7 @@
   :regs ((:p v 4) (:r x 32) (:r t 32))
   :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :na-nt :regwrsize-2b :scalar-store :store)
-  :since 5
+  :since 79
   :sem (progn
          (fEA_REG RxV)
          (:if
@@ -6056,7 +6056,7 @@
   :regs ((:p v 4) (:r x 32) (:r t 32))
   :imms ((:s 4 1 i))
   :attribs (:archv2 :condexec :memlike :memsize-2b :na-nt :regwrsize-2b :scalar-store :store)
-  :since 5
+  :since 79
   :sem (progn
          (fEA_REG RxV)
          (:if
@@ -6069,7 +6069,7 @@
   :regs ((:p v 4) (:r x 32) (:r t 32))
   :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :na-nt :regwrsize-4b :scalar-store :store)
-  :since 5
+  :since 79
   :sem (progn
          (fEA_REG RxV)
          (:if (fLSBOLD PvV) (progn (fPM_I RxV siV) (fSTORE 1 4 EA RtV)) (progn (STORE_CANCEL EA)))))
@@ -6079,7 +6079,7 @@
   :regs ((:p v 4) (:r x 32) (:r t 32))
   :imms ((:s 4 2 i))
   :attribs (:archv2 :condexec :memlike :memsize-4b :na-nt :regwrsize-4b :scalar-store :store)
-  :since 5
+  :since 79
   :sem (progn
          (fEA_REG RxV)
          (:if (fLSBOLDNOT PvV) (progn (fPM_I RxV siV) (fSTORE 1 4 EA RtV)) (progn (STORE_CANCEL EA)))))
@@ -6089,7 +6089,7 @@
   :regs ((:p v 4) (:r x 32) (:r tt 32))
   :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :na-nt :regwrsize-8b :scalar-store :store)
-  :since 5
+  :since 79
   :sem (progn
          (fEA_REG RxV)
          (:if (fLSBOLD PvV) (progn (fPM_I RxV siV) (fSTORE 1 8 EA RttV)) (progn (STORE_CANCEL EA)))))
@@ -6099,7 +6099,7 @@
   :regs ((:p v 4) (:r x 32) (:r tt 32))
   :imms ((:s 4 3 i))
   :attribs (:archv2 :condexec :memlike :memsize-8b :na-nt :regwrsize-8b :scalar-store :store)
-  :since 5
+  :since 79
   :sem (progn
          (fEA_REG RxV)
          (:if (fLSBOLDNOT PvV) (progn (fPM_I RxV siV) (fSTORE 1 8 EA RttV)) (progn (STORE_CANCEL EA)))))
@@ -14858,7 +14858,7 @@
   :regs ((:r xx 32) (:p e 4) (:r ss 32) (:r tt 32))
   :imms ()
   :attribs (:implicit-writes-usr)
-  :since 55
+  :since 5
   :sem (progn
          (:decl :s32 i)
          (:decl :s32 xv)
@@ -18239,7 +18239,7 @@
   :regs ()
   :imms ((:u 7 0 i))
   :attribs (:restrict-nopacket)
-  :since 5
+  :since 83
   :sem (progn (fVFRAMECHECK (:sub VSP (:shl uiV 11)) VSP)))
 
 (defhexinsn V2_vallocframe_reg "01100000100 s:5 --010-----------"
@@ -18247,7 +18247,7 @@
   :regs ((:r s 32))
   :imms ()
   :attribs (:restrict-nopacket)
-  :since 5
+  :since 83
   :sem (progn (fVFRAMECHECK (:sub VSP (:shl RsV 11)) VSP)))
 
 (defhexinsn V2_vdeallocframe_imm "01101010100-------001---- i:7"
@@ -18255,7 +18255,7 @@
   :regs ()
   :imms ((:u 7 0 i))
   :attribs (:restrict-nopacket)
-  :since 5
+  :since 83
   :sem (progn (:= VSP (:add VSP (:shl uiV 11)))))
 
 (defhexinsn V2_vdeallocframe_reg "01101001010 s:5 --010-----------"
@@ -18263,7 +18263,7 @@
   :regs ((:r s 32))
   :imms ()
   :attribs (:restrict-nopacket)
-  :since 5
+  :since 83
   :sem (progn (:= VSP (:add VSP (:shl RsV 11)))))
 
 (defhexinsn Y4_dcfetch_multi "10010100000 s:5 --001 t:5 ------"
@@ -18271,7 +18271,7 @@
   :regs ((:r s 32) (:r t 32))
   :imms ()
   :attribs (:dcfetch :memlike :restrict-noslot1-store :restrict-preferslot0)
-  :since 5
+  :since 85
   :sem (progn (fEA_REG RsV) (fDCFETCH_MULTI EA (fEXTRACTU_BITS RtV 10 0))))
 
 (defhexinsn Y2_dckill "10100010000---------------------"
@@ -18983,7 +18983,7 @@
   :regs ()
   :imms ((:u 5 3 i))
   :attribs (:implicit-reads-sp :implicit-writes-fp :implicit-writes-sp :memlike :memsize-8b :regwrsize-8b :restrict-slot0only :restrict-target :scalar-store :store :subinsn)
-  :since 5
+  :since 83
   :sem (progn
          (fEA_RI (fREAD_SP) (:neg 8))
          (fSTORE 1 8 EA (fFRAME_SCRAMBLE (:or (:shl (fCAST8_8u (fREAD_LR)) 32) (fCAST4_4u (fREAD_FP)))))

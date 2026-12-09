@@ -1,0 +1,5 @@
+cdc1700  58 codes; 1160 round trips, 0 wrong
+cdc1700-enc/ena 100: refused
+emit: positions 2 3 3 (refused), words C40003000A05
+cdc1700 (tenths of a microsecond): lda=22 ldq=22 sta=22 stq=22 spa=22 add=22 sub=22 adq=22 rao=33 mui=70 dvi=90 and=22 eor=22 jmp=11 rtj=22 sls=11 nop=11 inp=11 out=11 ina=11 inq=11 ena=11 enq=11 ein=11 iin=11 spb=22 cpb=22 exi=22 irn=11 irm=11 irq=11 irqm=11 ira=11 iram=11 iraq=11 iraqm=11 ars=11 qrs=11 lrs=11 als=11 qls=11 lls=11 saz=11 san=11 sap=11 sam=11 sqz=11 sqn=11 sqp=11 sqm=11 sws=11 swn=11 sov=11 sno=11 spe=11 snp=11 spf=11 snf=11
+[exit 0]

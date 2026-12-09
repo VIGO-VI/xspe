@@ -1,0 +1,62 @@
+cdc1700  c010: absolute 0010                          4321
+cdc1700  c110, (00ff) = 5: 0015                       1234
+cdc1700  c000 03e8: the constant                      03E8
+cdc1700  c000: next at P + 2                          0202
+cdc1700  c200 03e8, Q = 1: 03e9                       03E9
+cdc1700  c4fe: (00fe) = 0500                          1234
+cdc1700  c4fe, (00fe) = 8500: on to 1234              0077
+cdc1700  c400 8500: (1234)                            0066
+cdc1700  c805: P + 5                                  1234
+cdc1700  cb83 at 0100: 0084                           4321
+cdc1700  c800 0011 at 010e: 0120                      1234
+cdc1700  ccab at 0100: 8103                           8103
+cdc1700  ccab: next at 0101                           0101
+cdc1700  cc00 fffe at 0100: fffe                      FFFE
+cdc1700  lda 300, add 2, sta 301 + Q: 0302            002A
+cdc1700  ira 10000 is 0884                            0884
+cdc1700  0884: A = ffff                               FFFF
+cdc1700  ars 2 is 0f42                                0F42
+cdc1700  ars 2 of 8004: e001                          E001
+cdc1700  lls 20 of 12345678: Q                        6781
+cdc1700  lls 20 of 12345678: A                        2345
+cdc1700  aaq to A and Q: 5 + 7                        000C
+cdc1700  cap: the complement of A and Q               F0FF
+cdc1700  -0 + -0                                      FFFF
+cdc1700  -0 - +0                                      FFFF
+cdc1700  mui +0 x -3: -0 in Q                         FFFF
+cdc1700  mui +0 x -3: -0 in A                         FFFF
+cdc1700  mui 6 x -7: Q                                FFFF
+cdc1700  mui 6 x -7: A                                FFD5
+cdc1700  dvi +0 / -3: -0                              FFFF
+cdc1700  dvi +0 / -3: R -0                            FFFF
+cdc1700  dvi -0 / +3: -0                              FFFF
+cdc1700  dvi -0 / +3: R +0                            0000
+cdc1700  dvi 6 / -3: -2                               FFFD
+cdc1700  dvi 6 / -3: R -0                             FFFF
+cdc1700  dvi 10000 / 1: overflow                      0001
+cdc1700  4000 + 4000: overflow                        0001
+cdc1700  spa 3: stored                                0003
+cdc1700  spa 3: even, A = 1                           0001
+cdc1700  rao 7: 8                                     0008
+cdc1700  adq 8, inq -7f: -77                          FF88
+cdc1700  ena fe: -1                                   FFFE
+cdc1700  rtj 300: (300) = 202                         0202
+cdc1700  rtj 300: P = 301                             0301
+cdc1700  jmp, saz 2 with A = +0: P + 3                0205
+cdc1700  san 2 with A = -0: skips                     0203
+cdc1700  sov 1, sov 1: skips once, cleared            0203
+cdc1700  exi 4, (0104) = 8300: P                      0300
+cdc1700  exi 4: overflow from bit 15                  0001
+cdc1700  exi 4: the system active                     0001
+cdc1700  ein: not active after it                     0000
+cdc1700  ein: active after one more                   0001
+cdc1700  interrupt 1: (0104) = 8201                   8201
+cdc1700  interrupt 1: P = 0105                        0105
+cdc1700  interrupt 1: overflow cleared                0000
+cdc1700  inp 3, no equipment: P + 4                   0204
+cdc1700  sta to a protected word: not written         0000
+cdc1700  spf: skips on the fault                      0204
+cdc1700  ein unprotected: a selective stop            0002
+cdc1700  ein unprotected: the fault                   0001
+60 checks, 0 wrong
+[exit 0]

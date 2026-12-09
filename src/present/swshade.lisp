@@ -155,6 +155,24 @@
   "the fragment program on worker W's machine -> 1 kept, 0 killed. Here: kept"
   (declare (type u32 w) (ignorable w))
   1)
+;; shaded eight vertices at a time: a pair that runs its vertex program on eight lanes at once (a frame of
+;; lanes: grvrun.lisp) defines these again; the rasterizer then gives a worker up to eight draw positions in
+;; one call, each one's outputs (as SW-VS-OUT's: slot 0 the clip position, slot k + 1 varying k) to SW-VL-OUT
+(declaim (type (simple-array single-float (17408)) *sw-vls*))
+(defvar *sw-vls* (make-array 17408 :element-type 'single-float :initial-element 0.0))
+(defmacro sw-vl-out (w l slot c) `(aref *sw-vls* (+ (* 544 ,w) (* 68 ,l) (* 4 ,slot) ,c)))
+
+(declaim (notinline present-sw-vertex-lanes-p present-sw-vertex-lanes))
+
+(defun present-sw-vertex-lanes-p ()
+  "1 when the draw's vertices are shaded eight at a time (PRESENT-SW-VERTEX-LANES). Here: no"
+  0)
+
+(defun present-sw-vertex-lanes (gfx w i n)
+  "draw positions I .. I + N - 1 (N at most 8: lane l position I + l, its vertex *SW-INDEX*'s) through the
+   vertex program on worker W's lanes, each lane's outputs to SW-VL-OUT. Here: nothing"
+  (declare (type gfx gfx) (type u32 w i n) (ignorable gfx w i n))
+  nil)
 
 ;; shaded in quads: a pair that runs its fragment program on eight lanes at once (two 2x2 quads, lanes 0..3 the
 ;; first: (x, y) (x+1, y) (x, y+1) (x+1, y+1)) defines these again; the rasterizer then gives each worker's

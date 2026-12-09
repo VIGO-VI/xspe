@@ -3,6 +3,8 @@ hash FC1D4804
 commands after the reset 56
 frames 2
 programs compiled 2
+vertex programs compiled 2
+vertex programs refused 0
 hash FC1D4804
 present: sw: draws 14, skipped 0, clears 4, triangles 32, fragments 23536, flips 2, written back 2
 present: RSX on the CPU: flips 2, shown from guest memory 0

@@ -1,4 +1,4 @@
-;;;; presentswgrv.lisp - the RSX's fragment programs as AVX2 code on the software rasterizer's quads (XSPE_GPU=sw on x86-64): rsxgrv.lisp's graphs through grvx64.lisp.
+;;;; presentswgrv.lisp - the RSX's vertex and fragment programs as the CPU's vector code on the software rasterizer's lanes (XSPE_GPU=sw on x86-64): rsxgrv.lisp's graphs through grvx64.lisp.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; presentsw.lisp's pair runs each fragment through FP-RUN. Here, where the build has the CPU back end
@@ -9,6 +9,11 @@
 ;;;; swshade.lisp's PRESENT-SW-SAMPLE on each lane, its implicit level of detail the quad's gradients
 ;;;; ([VKSPEC] "Scale Factor Operation", as SW-GRADIENT-LOD). A program the translator refuses, or the back end,
 ;;;; runs on FP-RUN as before: the interpreter stays the reference (*PS3SW-COMPILED* 0: always).
+;;;;
+;;;; The vertex program the same way (RSXGRV-VP-GRAPH, cached by RSXGRV-VP-HASH of its slots, start and VP-RUN's
+;;;; limit): eight vertices a call (the rasterizer's PRESENT-SW-VERTEX-LANES), the frame's eight lanes run as the
+;;;; build's class takes them (four-lane classes in two groups: GRVX64-RUN), its constants bank 0
+;;;; (RSXGRV-VP-CONSTANTS), the transform branch bits parameter word 0; refused, VP-RUN a vertex as before.
 
 (in-package :sys.ps3.present)
 
@@ -29,15 +34,49 @@
 (defparameter *psg-compiled* 0 "programs compiled")
 (defparameter *psg-refused* 0 "programs refused (the translator's or the back end's reason): FP-RUN")
 (defparameter *psg-epoch* 0 "the code region's resets when the table was last good (HOST-CODE-EPOCH-GRV)")
+;; the vertex programs met (VP-RUN where the translator or the back end refuses)
+(declaim (type (simple-array u64 (1024)) *psv-hash*) (type (simple-array u32 (1024)) *psv-entry-of*)
+         (type u32 *psv-n* *psv-entry* *psv-compiled* *psv-refused*))
+(defvar *psv-hash* (make-array 1024 :element-type 'u64 :initial-element 0))
+(defvar *psv-entry-of* (make-array 1024 :element-type 'u32 :initial-element 0))
+(defparameter *psv-n* 0)
+(defparameter *psv-entry* #xFFFFFFFF "the draw's vertex code, or +GRV-NONE+: VP-RUN")
+(defparameter *psv-compiled* 0 "vertex programs compiled")
+(defparameter *psv-refused* 0 "vertex programs refused: VP-RUN")
+
+(defun psv-program-ready ()
+  "the draw's vertex program as code: found by its hash or made; the draw's constants in bank 0"
+  (setq *psv-entry* isel::+grv-none+)
+  (when (= *ps3sw-compiled* 0) (return-from psv-program-ready nil))
+  (let ((h (isel::rsxgrv-vp-hash *ps3sw-program* *ps3sw-vp-start* +ps3sw-vp-limit+)) (i 0) (found isel::+grv-none+))
+    (declare (type u64 h) (type u32 i found))
+    (loop
+      (when (>= i *psv-n*) (return))
+      (when (= (aref *psv-hash* i) h) (setq found (aref *psv-entry-of* i)) (return))
+      (setq i (+ i 1)))
+    (when (>= i *psv-n*)
+      (setq found (if (= (isel::rsxgrv-vp-graph *ps3sw-program* *ps3sw-vp-start* +ps3sw-vp-limit+) 1)
+                      (isel::grvx64-compile)
+                      isel::+grv-none+))
+      (if (= found isel::+grv-none+) (setq *psv-refused* (+ *psv-refused* 1)) (setq *psv-compiled* (+ *psv-compiled* 1)))
+      (when (>= *psv-n* 1024) (setq *psv-n* 0))
+      (setf (aref *psv-hash* *psv-n*) h (aref *psv-entry-of* *psv-n*) found)
+      (setq *psv-n* (+ *psv-n* 1)))
+    (setq *psv-entry* found)
+    (unless (= found isel::+grv-none+)
+      (isel::rsxgrv-vp-constants *ps3sw-constants* *psg-banks*)))
+  nil)
 
 (defun ps3sw-program-ready ()
-  "the draw's fragment program as code: found by its hash or made; the draw's constants in bank 1"
-  (setq *psg-entry* isel::+grv-none+)
-  (when (or (= *ps3sw-compiled* 0) (= *ps3sw-fp* 0)) (return-from ps3sw-program-ready nil))
-  ;; the recompiler's reset of the code region took every program's code with it: the table starts again
+  "the draw's programs as code: found by their hashes or made; the draw's constants in bank 0 (vertex) and
+   bank 1 (fragment)"
+  ;; the recompiler's reset of the code region took every program's code with it: the tables start again
   (let ((e (isel::host-code-epoch-grv)))
     (declare (type u32 e))
-    (unless (= e *psg-epoch*) (setq *psg-n* 0 *psg-epoch* e)))
+    (unless (= e *psg-epoch*) (setq *psg-n* 0 *psv-n* 0 *psg-epoch* e)))
+  (psv-program-ready)
+  (setq *psg-entry* isel::+grv-none+)
+  (when (or (= *ps3sw-compiled* 0) (= *ps3sw-fp* 0)) (return-from ps3sw-program-ready nil))
   (let ((h (isel::rsxgrv-fp-hash *ps3sw-fp* *ps3sw-control*)) (i 0) (found isel::+grv-none+))
     (declare (type u64 h) (type u32 i found))
     (loop
@@ -55,6 +94,26 @@
     (setq *psg-entry* found)
     (unless (= found isel::+grv-none+)
       (isel::rsxgrv-fp-constants *ps3sw-fp* *psg-banks*)))
+  nil)
+
+(defun present::present-sw-vertex-lanes-p ()
+  (if (= *psv-entry* isel::+grv-none+) 0 1))
+
+(defun present::present-sw-vertex-lanes (gfx w i n)
+  "draw positions I .. I + N - 1 through the draw's vertex code on worker W's eight lanes: each lane's inputs
+   as PRESENT-SW-VERTEX gives VP-RUN's (staged on the worker's machine), the branch bits parameter word 0"
+  (declare (type gfx gfx) (type u32 w i n))
+  (let ((f (psg-frame (aref *psg-lanes* w))) (sh (present:sw-shade w)) (m (- (ash 1 n) 1)))
+    (declare (type (simple-array u32 (8192)) f) (type u32 m))
+    (dotimes (k 512) (setf (aref f k) 0))
+    (dotimes (l n)
+      (ps3sw-vertex-inputs gfx sh (aref present::*sw-index* (+ i l)))
+      (dotimes (k 64) (setf (aref f (+ (* 8 k) l)) (aref (sh-in sh) k))))
+    (setf (aref f isel::+gf-ctl+) m (aref f (+ isel::+gf-ctl+ 1)) m (aref f isel::+gf-param+) *ps3sw-branch-bits*)
+    (isel::grvx64-run *psv-entry* f *psg-banks*)
+    (dotimes (l n)
+      (dotimes (k 64)
+        (setf (aref present::*sw-vls* (+ (* 544 w) (* 68 l) k)) (bits-f32 (aref f (+ isel::+gf-out+ (* 8 k) l)))))))
   nil)
 
 (defun present::present-sw-quads-p ()
@@ -112,6 +171,14 @@
             (declare (type single-float q))
             (unless (= q 0.0) (setq s (/ s q) tt (/ tt q)))))
         (setf (aref st (* 2 l)) s (aref st (+ (* 2 l) 1)) tt)))
+    ;; a vertex texture (units 16..19: VTXL's explicit level), as VP-RUN's SHADE-SAMPLE asks it: no gradients
+    (when (>= u 16)
+      (dotimes (l 8)
+        (when (logbitp l mask)
+          (let ((v (present::present-sw-sample u (aref st (* 2 l)) (aref st (+ (* 2 l) 1)) kind (aref frame (+ sa 32 l)) 0 0)))
+            (declare (type vec4 v))
+            (dotimes (c 4) (setf (aref frame (+ isel::+gf-sres+ (* 8 c) l)) (vec4-ref v c))))))
+      (return-from isel::grvrun-sample nil))
     (dotimes (l 8)
       (when (logbitp l mask)
         (let* ((s (aref st (* 2 l))) (tt (aref st (+ (* 2 l) 1)))

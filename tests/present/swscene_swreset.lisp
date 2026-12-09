@@ -40,5 +40,7 @@
         (count-line "frames" (present:pr-frames present:*present*))
         ;; each program twice: once a frame
         (count-line "programs compiled" sys.ps3.present::*psg-compiled*)
+        (count-line "vertex programs compiled" sys.ps3.present::*psv-compiled*)
+        (count-line "vertex programs refused" sys.ps3.present::*psv-refused*)
         (show "hash" (frame-hash))
         (present:present-close))))

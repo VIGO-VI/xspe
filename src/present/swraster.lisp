@@ -309,6 +309,17 @@
       (setf (sw-v i k) (aref *sw-vs* (+ (* 68 w) k)))))
   nil)
 
+(defun sw-shade-vertices (gfx i n)
+  "draw positions I .. I + N - 1 (N at most 8) through the machine's vertex program on a worker's lanes, into
+   records I .. I + N - 1"
+  (declare (type gfx gfx) (type u32 i n))
+  (let ((w (par-worker)))
+    (present-sw-vertex-lanes gfx w i n)
+    (dotimes (l n)
+      (dotimes (k +sw-vrec+)
+        (setf (sw-v (+ i l) k) (aref *sw-vls* (+ (* 544 w) (* 68 l) k))))))
+  nil)
+
 ;;; ---- clipping ("Primitive Clipping") ----------------------------------------------------------------------------------
 
 (declaim (type (simple-array u32 (32)) *sw-poly* *sw-poly2*) (type u32 *sw-npoly*))
@@ -1105,9 +1116,13 @@
       (setq count 32768))
     ;; the vertices: each position once, on the workers
     (dotimes (i count) (setf (aref *sw-index* i) (sw-index-of gfx i)))
-    (dotimes (i count)
-      (declare (independent))
-      (sw-shade-vertex gfx i))
+    (if (= (present-sw-vertex-lanes-p) 1)
+        (dotimes (b (floor (+ count 7) 8))
+          (declare (independent))
+          (sw-shade-vertices gfx (* 8 b) (min 8 (- count (* 8 b)))))
+        (dotimes (i count)
+          (declare (independent))
+          (sw-shade-vertex gfx i)))
     (setq *sw-nvert* count *sw-ntri* 0)
     (sw-assemble gfx count))
   ;; the pixels: the tiles of the area, on the workers

@@ -86,24 +86,36 @@
     (ps3sw-program-ready))
   1)
 
+(defconstant +ps3sw-vp-limit+ 4096 "VP-RUN's limit of instructions a vertex (the compiled path's too)")
+
+(defun ps3sw-vertex-inputs (gfx sh v)
+  "vertex V's inputs 0..15 into SH: an immediate draw's run, else each enabled attribute fetched and each
+   other one its register"
+  (declare (type gfx gfx) (type shade sh) (type u32 v))
+  (if (> *ps3sw-imm-count* 0)
+      ;; an immediate draw: vertex V of the run, every attribute
+      (dotimes (k 64) (setf (aref (sh-in sh) k) (aref *ps3sw-immediate* (+ (* 64 (min v 1023)) k))))
+      (progn
+        (dotimes (i 16)
+          (unless (= (gs vertex-attribute i enable) 1)
+            (dotimes (k 4) (setf (aref (sh-in sh) (+ (* 4 i) k)) (aref *ps3sw-defaults* (+ (* 4 i) k))))))
+        (present::sw-fetch-attrs gfx sh v)))
+  nil)
+
 (defun present:present-sw-vertex (gfx w v)
   "vertex V through the vertex program on worker W's machine"
   (declare (type gfx gfx) (type u32 w v))
   (let ((sh (present:sw-shade w)))
+    ;; the draw's constants; c[468..511] 0 (FP-RUN keeps a fragment program's constants in the machine's
+    ;; slots: an indexed read past c[467] would see a fragment's)
     (unless (= (aref *ps3sw-worker-gen* w) *ps3sw-gen*)
       (setf (aref *ps3sw-worker-gen* w) *ps3sw-gen*)
-      (dotimes (k 1872) (setf (aref (sh-const sh) k) (aref *ps3sw-constants* k))))
+      (dotimes (k 1872) (setf (aref (sh-const sh) k) (aref *ps3sw-constants* k)))
+      (dotimes (k 176) (setf (aref (sh-const sh) (+ 1872 k)) 0)))
     (shade-reset sh)
-    (if (> *ps3sw-imm-count* 0)
-        ;; an immediate draw: vertex V of the run, every attribute
-        (dotimes (k 64) (setf (aref (sh-in sh) k) (aref *ps3sw-immediate* (+ (* 64 (min v 1023)) k))))
-        (progn
-          (dotimes (i 16)
-            (unless (= (gs vertex-attribute i enable) 1)
-              (dotimes (k 4) (setf (aref (sh-in sh) (+ (* 4 i) k)) (aref *ps3sw-defaults* (+ (* 4 i) k))))))
-          (present::sw-fetch-attrs gfx sh v)))
+    (ps3sw-vertex-inputs gfx sh v)
     (setf (sh-branch-bits sh) *ps3sw-branch-bits*)
-    (vp-run sh *ps3sw-program* *ps3sw-vp-start* 4096)
+    (vp-run sh *ps3sw-program* *ps3sw-vp-start* +ps3sw-vp-limit+)
     (dotimes (slot 16)
       (dotimes (c 4)
         (setf (present:sw-vs-out w slot c) (bits-f32 (aref (sh-out sh) (+ (* 4 slot) c)))))))

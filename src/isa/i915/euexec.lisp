@@ -226,7 +226,7 @@
   (declare (type u32 ty v abs neg))
   (let ((sign (if (= ty 7) #x80000000 #x8000)))
     (declare (type u32 sign))
-    (if (= (if (= ty 7) (fnan-p :f32 v) (fnan-p :f16 v)) 1)
+    (if (if (= ty 7) (fnan-p :f32 v) (fnan-p :f16 v))
         v
         (let ((x (if (= abs 1) (logand v (wrap 32 (lognot sign))) v)))
           (declare (type u32 x))
@@ -553,8 +553,8 @@
   "the float V of class CLS (2 F, 3 HF) flushed to its signed zero when it is a denormal and cr0.0 keeps
    none of its kind (bit 7 F, bit 10 HF: [KBLPRM7] cr0, \"Denorm flushing preserves sign\")"
   (declare (type u32 cls v))
-  (cond ((and (= cls 2) (= (bit-field *eu-cr0* 7 1) 0) (= (fsubnormal-p :f32 v) 1)) (logand v #x80000000))
-        ((and (= cls 3) (= (bit-field *eu-cr0* 10 1) 0) (= (fsubnormal-p :f16 v) 1)) (logand v #x8000))
+  (cond ((and (= cls 2) (= (bit-field *eu-cr0* 7 1) 0) (fsubnormal-p :f32 v)) (logand v #x80000000))
+        ((and (= cls 3) (= (bit-field *eu-cr0* 10 1) 0) (fsubnormal-p :f16 v)) (logand v #x8000))
         (t v)))
 
 (defun eu-float-lane (op cmod scls dcls a b c)
@@ -564,8 +564,8 @@
   (if (or (and (= op (eu-op "mov")) (= scls dcls)) (and (= op (eu-op "sel")) (= cmod 0)) (< (max scls dcls) 2))
       (eu-lane op cmod scls dcls a b c)
       (let* ((math (= op (eu-op "math")))
-             (fa (if (and math (= scls 2) (= (fsubnormal-p :f32 a) 1)) (logand a #x80000000) (eu-flush scls a)))
-             (fb (if (and math (= scls 2) (= (fsubnormal-p :f32 b) 1)) (logand b #x80000000) (eu-flush scls b)))
+             (fa (if (and math (= scls 2) (fsubnormal-p :f32 a)) (logand a #x80000000) (eu-flush scls a)))
+             (fb (if (and math (= scls 2) (fsubnormal-p :f32 b)) (logand b #x80000000) (eu-flush scls b)))
              (r (eu-lane op cmod scls dcls fa fb c)))
         (declare (type u32 fa fb r))
         (cond ((= op (eu-op "cmp")) r)
@@ -576,7 +576,7 @@
 (defun eu-nan-p (cls v)
   "1 when V of float class CLS (2 F, 3 HF) is a NaN"
   (declare (type u32 cls v))
-  (if (= cls 2) (fnan-p :f32 v) (fnan-p :f16 v)))
+  (if (if (= cls 2) (fnan-p :f32 v) (fnan-p :f16 v)) 1 0))
 
 (defun eu-nan-quiet (scls dcls v)
   "the NaN V of class SCLS quieted, in class DCLS: its payload's high bits ([KBLPRM7] \"Floating-Point
@@ -643,7 +643,7 @@
             (setf (aref *eu-res* i)
                   (let ((r (eu-mad-lane b cc a)))
                     (declare (type u32 r))
-                    (if (= (fnan-p :f32 r) 1) (eu-nan-result 2 2 a b cc 3) (eu-flush 2 r))))
+                    (if (fnan-p :f32 r) (eu-nan-result 2 2 a b cc 3) (eu-flush 2 r))))
             (setq wr (logior wr (ash 1 i)))))))
     (when (= *eu-state* 0)
       (dotimes (i n)

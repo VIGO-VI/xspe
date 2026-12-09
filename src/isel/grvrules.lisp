@@ -108,11 +108,29 @@
     `(lambda ,(grv-kind-prop name :params) ,(grv-kind-prop name :body)))
 
   (defun grv-rule-kinds ()
-    "the kinds that have a meaning on their operands: the ones folded (not the f32 ones yet: the hosts'
-     float forms come with eusem's float semantics)"
+    "the kinds the fusions are searched among: the ones folded, not the floats (whose plans are proved
+     by their bodies' canonical forms only: no SAT of the IEEE primitives)"
     (loop for k in (grv-kind-list)
           when (and (getf (rest k) :fold) (getf (rest k) :params) (not (getf (rest k) :float)))
             collect (first k)))
+
+  (defun grv-plan-kinds ()
+    "the kinds that have a meaning on their operands, a plan each: the ones folded"
+    (loop for k in (grv-kind-list)
+          when (and (getf (rest k) :fold) (getf (rest k) :params))
+            collect (first k)))
+
+  (defun grv-plan-tile (plan tiles)
+    "the tile of form PLAN's name"
+    (find (first plan) tiles :key (lambda (tl) (getf tl :op)) :test #'equal))
+
+  (defun grv-plan-ok-p (name plan tiles)
+    "true when the written PLAN of kind NAME is one form (the back ends write one) of an exact tile, or of
+     an approximate one (:approx: gen 9's MATH) for a kind of :approx-ok under the unsafe float model"
+    (and (consp plan) (every (lambda (x) (or (not (consp x)) (eq (car x) :const))) (rest plan))
+         (let ((tl (grv-plan-tile plan tiles)))
+           (or (not (getf tl :approx))
+               (and (eq *grv-float-model* :unsafe) (grv-kind-prop name :approx-ok))))))
 
   (defun grv-kind-undefined-p (name)
     (labels ((has (f) (or (equal f '(undefined-behavior)) (and (consp f) (some #'has f)))))
@@ -142,22 +160,47 @@
           (values `(lambda ,params ,(if g `(if (not ,g) (undefined-behavior) ,def) def))
                   (mapcar (constantly :u32) okinds) :u32)))))
 
-  (defun grv-host-kind-plans (host)
+  (defun grv-host-kind-plan (name host floats)
+    "(cost plan) of kind NAME on HOST, or nil; with FLOATS (a back end of float forms: gen 9's) a plan the
+     back end writes (GRV-PLAN-OK-P: one form, an approximate one only where the float model allows)"
+    (multiple-value-bind (lam okinds rkind)
+        (if (getf host :bool-mask)
+            (grv-mask-lambda name)
+            (values (grv-kind-lambda name) (grv-kind-prop name :okinds) (grv-kind-prop name :type)))
+      (multiple-value-bind (c plan status)
+          (if (getf host :spellings)
+              (grv-host-cheapest name lam rkind okinds host)
+              (op-match-on lam rkind okinds host))
+        (when (eq status :proved)
+          (let ((w (grv-plan-written plan (grv-kind-prop name :params))))
+            (when (or (not floats) (grv-plan-ok-p name w (funcall (host-entry host :tiles))))
+              (list c w)))))))
+
+  (defvar *grv-host-expand* nil "GRV-HOST-KIND-PLANS's kinds of no plan that grvexp.lisp expands")
+  (defvar *grv-host-none* nil "GRV-HOST-KIND-PLANS's kinds of no plan and no expansion: the back end refuses them")
+
+  (defun grv-host-kind-plans (host &optional floats)
     "((kind cost plan) ...) of every kind with a meaning on HOST; a kind not matched is named in the error,
-     or, on a host table with :partial, has no plan (cost and plan nil: the back end refuses a graph of it)"
-    (let ((mask (getf host :bool-mask)) (partial (getf host :partial)))
-      (loop for name in (grv-rule-kinds)
-            collect (multiple-value-bind (lam okinds rkind)
-                        (if mask
-                            (grv-mask-lambda name)
-                            (values (grv-kind-lambda name) (grv-kind-prop name :okinds) (grv-kind-prop name :type)))
-                      (multiple-value-bind (c plan status)
-                          (if (getf host :spellings)
-                              (grv-host-cheapest name lam rkind okinds host)
-                              (op-match-on lam rkind okinds host))
-                        (cond ((eq status :proved) (list name c (grv-plan-written plan (grv-kind-prop name :params))))
-                              (partial (list name nil nil))
-                              (t (error "grvrules: the kind ~A has no plan on this host" name))))))))
+     or, on a host table with :partial, has no plan (cost and plan nil: the back end refuses a graph of it).
+     FLOATS (gen 9's back end): the float kinds too, a kind of no plan an expansion (*GRV-HOST-EXPAND*,
+     grvexp.lisp) or none (*GRV-HOST-NONE*: refused at run time); under the unsafe float model a kind of
+     :contract takes its sibling's plan when that is cheaper"
+    (setq *grv-host-expand* nil *grv-host-none* nil)
+    (let* ((partial (getf host :partial))
+           (found (loop for name in (if floats (grv-plan-kinds) (grv-rule-kinds))
+                        collect (cons name (grv-host-kind-plan name host floats))))
+           (out nil))
+      (dolist (e found (nreverse out))
+        (let* ((name (car e)) (p (cdr e))
+               (sib (and floats (eq *grv-float-model* :unsafe) (grv-kind-prop name :contract)
+                         (cdr (assoc (grv-kind-prop name :contract) found :test #'string=)))))
+          (when (and sib (or (null p) (< (first sib) (first p))))
+            (setq p sib))
+          (cond (p (push (cons name p) out))
+                ((and floats (member name (grv-expansion-kinds) :test #'string=)) (push name *grv-host-expand*))
+                ((and floats (grv-kind-prop name :float)) (push name *grv-host-none*))
+                (partial (push (list name nil nil) out))
+                (t (error "grvrules: the kind ~A has no plan on this host" name)))))))
 
   (defun grv-host-cheapest (name lam rkind okinds host)
     "the cheapest proved plan of kind NAME (its meaning LAM) on a host table with :spellings: the cover of
@@ -312,10 +355,20 @@
                             (rest p))))
 
   (defun grv-dump-host-plans (name host &optional (macro 'define-grv-host-plans))
-    "print (MACRO NAME KINDS FUSIONS) of HOST (MACRO: the back end's, DEFINE-GRV-HOST-PLANS gen 9's)"
-    (let* ((rules (grv-prove-rules)) (kinds (grv-host-kind-plans host)) (fusions (grv-host-fusions host kinds))
+    "print (MACRO NAME KINDS FUSIONS) of HOST (MACRO: the back end's); DEFINE-GRV-HOST-PLANS (gen 9's) has
+     the float kinds' plans too, then the kinds expanded"
+    (let* ((floats (eq macro 'define-grv-host-plans))
+           (rules (grv-prove-rules)) (kinds (grv-host-kind-plans host floats))
+           (fusions (grv-host-fusions host (remove-if (lambda (k) (grv-kind-prop (first k) :float)) kinds)))
            (*print-pretty* nil))
       (format t ";;;; the grv plans of ~(~S~), written by src/isel/grvrules.lisp when the kit is built~%" name)
-      (format t ";;;; grv.lisp's ~D rules proved~%" rules)
-      (format t "(in-package :isel)~%(~(~A~) ~S~%  (~{~S~^~%   ~})~%  (~{~S~^~%   ~}))~%"
-              macro name kinds fusions))))
+      (if floats
+          (progn
+            (format t ";;;; grv.lisp's ~D rules proved; the float model ~(~A~)~%" rules *grv-float-model*)
+            (format t ";;;; no plan, refused:~{ ~A~}~%" (reverse *grv-host-none*))
+            (format t "(in-package :isel)~%(~(~A~) ~S~%  (~{~S~^~%   ~})~%  (~{~S~^~%   ~})~%  (~{~S~^ ~}))~%"
+                    macro name kinds fusions (reverse *grv-host-expand*)))
+          (progn
+            (format t ";;;; grv.lisp's ~D rules proved~%" rules)
+            (format t "(in-package :isel)~%(~(~A~) ~S~%  (~{~S~^~%   ~})~%  (~{~S~^~%   ~}))~%"
+                    macro name kinds fusions))))))

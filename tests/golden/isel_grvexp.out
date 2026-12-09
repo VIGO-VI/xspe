@@ -1,0 +1,10 @@
+fmad: cases 1476, differ 0
+fne: cases 1476, differ 0
+ffract: cases 826, differ 0
+fquant16: cases 826, differ 0
+fdiv: cases 1476, differ 0
+frcp: cases 826, differ 0
+funpack-unorm8: cases 826, differ 0
+fpack-unorm8: cases 826, differ 0
+fdiv of every 64th 16-bit integer by 65535 and 32767: differ 0
+[exit 0]

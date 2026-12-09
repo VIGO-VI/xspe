@@ -98,12 +98,15 @@ xspe_eval_test(isel_synthnative ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/sy
 # the run-time RVSDG's store (src/isel/grv.lisp): hash-consing, folding, dead nodes, uniformity
 xspe_eval_test(isel_grv ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${CMAKE_CURRENT_LIST_DIR}/grv.lisp)
+# grv's expansions (src/isel/grvexp.lisp): each against its kind's fold, on special and random operands
+xspe_eval_test(isel_grvexp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
+    ${CMAKE_CURRENT_LIST_DIR}/grvexp.lisp)
 # the float model (src/isel/fmodel*.lisp, docs/float.md): FP contraction's rules in the unsafe build only, each
 # model whatever XSPE_FLOAT_MODEL the build takes
 xspe_eval_test(isel_grvfm_exact ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_FMODEL_EXACT}
-    ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfmodel.lisp)
+    ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvexp.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfmodel.lisp)
 xspe_eval_test(isel_grvfm_unsafe ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_FMODEL_UNSAFE}
-    ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfmodel.lisp)
+    ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvexp.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfmodel.lisp)
 # a graphics graph on eight lanes by its kinds' meanings (src/isel/grvrun.lisp), the CPU back end's reference
 xspe_eval_test(isel_grvrun ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvrun.lisp)

@@ -51,16 +51,26 @@
 ;;; ---- build time: the plans file's form
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun grvi915-type-class (name)
+    "a type's class: 0 ud, 1 d, 2 f, 3 hf"
+    (cond ((string= name "d") 1) ((string= name "f") 2) ((string= name "hf") 3) (t 0)))
+
   (defun grvi915-form-info (form)
-    "(op cmod neg ty max-exec shape) of eusem's FORM: SHAPE 0 an ALU form, 1 a comparison (a bool and the
-     flag), 2 a sel on a predicate (its last operand), 3 a bool's logic (on dwords of 0 or ~0)"
-    (let* ((s (rest (isa.i915::i915-sem form))) (e (getf s :emit)))
-      (list (isa.i915::i915-op-hw (first e)) (second e) (third e) (if (string= (fourth e) "d") 1 0)
-            (getf s :max-exec)
+    "(op cmod neg ty max-exec shape dty) of eusem's FORM: TY the sources' class (GRVI915-TYPE-CLASS), DTY
+     the destination's (a conversion's; a comparison's bool a dword); SHAPE 0 an ALU form, 1 a comparison
+     (a bool and the flag), 2 a sel on a predicate (its last operand), 3 a bool's logic (on dwords of 0
+     or ~0), 4 mad (three sources, Align16). A form of HF is SIMD8 (mixed float mode)"
+    (let* ((s (rest (isa.i915::i915-sem form))) (e (getf s :emit))
+           (ty (grvi915-type-class (fourth e)))
+           (dty (cond ((string= (first e) "cmp") 0) ((fifth e) (grvi915-type-class (fifth e))) (t ty))))
+      (list (isa.i915::i915-op-hw (first e)) (second e) (third e) ty
+            (if (or (= ty 3) (= dty 3)) (min 8 (getf s :max-exec)) (getf s :max-exec))
             (cond ((string= (first e) "cmp") 1)
+                  ((string= (first e) "mad") 4)
                   ((and (eq (getf s :rkind) :u32) (member :bool (getf s :okinds))) 2)
                   ((eq (getf s :rkind) :bool) 3)
-                  (t 0)))))
+                  (t 0))
+            dty)))
 
   (defun grvi915-ref-form (spec bind)
     "an operand of a plan: a leaf (BIND gives its node's form) or (:const n) -> the form of its ref"
@@ -69,9 +79,9 @@
           (t (error "grvi915: a plan of more than one form (~S): not written yet" spec))))
 
   (defun grvi915-emit-call (plan x bind)
-    (destructuring-bind (op cmod neg ty mx shape) (grvi915-form-info (first plan))
+    (destructuring-bind (op cmod neg ty mx shape dty) (grvi915-form-info (first plan))
       (let ((refs (mapcar (lambda (s) (grvi915-ref-form s bind)) (rest plan))))
-        `(grvi915-form ,op ,cmod ,neg ,ty ,mx ,shape ,x ,(or (first refs) 0) ,(or (second refs) 0)
+        `(grvi915-form ,op ,cmod ,neg ,(+ ty (* 4 dty)) ,mx ,shape ,x ,(or (first refs) 0) ,(or (second refs) 0)
                        ,(or (third refs) 0) ,(length refs)))))
 
   (defun grvi915-pattern-tests (p x)
@@ -96,10 +106,12 @@
       ;; in the pattern's order: an inner node's kind is tested before its operands are read
       (values (nreverse tests) leaves inner))))
 
-(defmacro define-grv-host-plans (host kinds fusions)
-  "the back end's switches from grvrules.lisp's plans (the file cmake/grvi915.lisp writes)"
+(defmacro define-grv-host-plans (host kinds fusions &optional expand)
+  "the back end's switches from grvrules.lisp's plans (the file cmake/grvi915.lisp writes); EXPAND the
+   kinds of no form that grvexp.lisp expands (*GRV-KIND-EXPAND*, set when the kit is built)"
   (declare (ignore host))
   `(progn
+     (defparameter *grvi915-expanded* (grv-expand-set ,@expand) "the kinds the back end has expanded")
      (defun grvi915-emit-kind (x)
        "node X by its kind's form -> 1, or 0: no form"
        (declare (type u32 x))
@@ -188,6 +200,11 @@
 (defparameter *be-why* 0 "0, or why the graph was not lowered: 1 a kind with no form, 2 registers, 3 the
   kernel's size, 4 the graph's capacity, 5 a node kind the back end does not take")
 (defparameter *be-lanes* +grv-none+ "the lanes' ids' node")
+(defparameter *be-float* 0 "1: the kernel has a float form (walk 0): it starts by setting cr0.0")
+(defconstant +be-cr0-float+ #xC80
+  "cr0.0's bits a float kernel sets ([KBLPRM7] cr0, page 773-774): 7 and 10 denormals kept (F, HF: the
+   kit's IEEE arithmetic has them), 11 IEEE min/max (an sNaN operand's result a NaN, as minNum's). Bit 12
+   stays clear: a float to integer conversion truncates (RTZ), as f2i and f2u do; bits 5:4 RTNE")
 (defparameter *grvi915-why* 0)
 (defparameter *grvi915-why-kind* 0 "why 1: the kind of node no EU form lowers")
 
@@ -297,6 +314,7 @@
         (setf (aref *be-class* x)
               (cond ((be-direct-p x) +be-direct+)
                     ((= k (be-k "atomic-add")) +be-vector+)     ; its old values (OUT 0, its alias)
+                    ((or (= k (be-k "ffma")) (= k (be-k "fmad"))) +be-vector+) ; mad: Align16, a whole register
                     ((or (= (aref *grv-type* x) +grv-state+) (= (aref *grv-type* x) +grv-tuple+)) +be-none+)
                     ((or (= k (be-k "local-id")) (= k (be-k "load")) (= k (be-k "image-load"))) +be-vector+)
                     ((= k (be-k "arg")) +be-none+)
@@ -425,8 +443,15 @@
 
 ;;; ---- operands and instructions
 
-(defmacro be-ty (ty) `(if (= ,ty 0) (isa.i915::eu-type "ud") (isa.i915::eu-type "d")))
-(defmacro be-ity (ty) `(if (= ,ty 0) (isa.i915::eu-type "ud" t) (isa.i915::eu-type "d" t)))
+(defun be-ty (ty)
+  "a register's type of class TY: 0 ud, 1 d, 2 f, 3 hf"
+  (declare (type u32 ty))
+  (case ty (0 (isa.i915::eu-type "ud")) (1 (isa.i915::eu-type "d")) (2 (isa.i915::eu-type "f"))
+    (t (isa.i915::eu-type "hf"))))
+(defun be-ity (ty)
+  "an immediate's type of class TY (an HF value's dword as UD)"
+  (declare (type u32 ty))
+  (case ty (1 (isa.i915::eu-type "d" t)) (2 (isa.i915::eu-type "f" t)) (t (isa.i915::eu-type "ud" t))))
 
 (defun be-imm-ref-p (ref)
   "1 when operand REF is an immediate: a constant node or a value (bit 32)"
@@ -526,44 +551,103 @@
 
 (defun be-flag-lost () (setq *be-flag* +grv-none+) nil)
 
-(defun grvi915-form (op cmod neg ty mx shape x r0 r1 r2 n)
+(defun be-src-as (ref ty)
+  "REF's source of class TY: an HF value's a dword's low half (a vector's <16;8,2>, a SIMD8 half's)"
+  (declare (type u64 ref) (type u32 ty))
+  (let ((o (be-operand ref ty)))
+    (declare (type u64 o))
+    (if (and (= ty 3) (< ref #x200000000) (= (be-src-vector-p ref) 1))
+        (isa.i915::eu-opnd isa.i915::+eu-grf+ (logand o #xFF) 0 (be-ty 3) (isa.i915::eu-stride 16)
+                           (isa.i915::eu-width 8) (isa.i915::eu-stride 2))
+        o)))
+
+(defun be-dst-as (x ty)
+  "node X's destination of class TY: an HF value the low half of each dword (horizontal stride 2)"
+  (declare (type u32 x ty))
+  (let ((d (be-dst x ty)))
+    (declare (type u64 d))
+    (if (= ty 3) (logior (logand d (lognot (ash 3 26))) (ash (isa.i915::eu-stride 2) 26)) d)))
+
+(defun be-nan-test (ref vector)
+  "f0.0 := REF (an F value) is a NaN: cmp.nz of it with itself ([KBLPRM7] cmp: .ne is true on a NaN)"
+  (declare (type u64 ref) (type u32 vector))
+  (be-emit (isa.i915::eu-op "cmp") (be-exec vector) (be-ctl vector 0 2) (be-null 2) (be-operand ref 2) (be-operand ref 2))
+  (be-flag-lost))
+
+(defun be-nan-set (x vector value)
+  "node X := VALUE where f0.0 holds (its NaNs the kit's quiet NaN: docs/float.md \"NaN results\"; the EU
+   propagates a NaN operand's payload, [KBLPRM7] \"Floating-Point NaN\")"
+  (declare (type u32 x vector value))
+  (be-emit (isa.i915::eu-op "mov") (be-exec vector) (be-ctl vector 1 0) (be-dst x 0)
+           (isa.i915::eu-imm (isa.i915::eu-type "ud" t) value) 0))
+
+(defun be-mad (x a b c)
+  "node X := A * B + C by mad (Align16: src0 C, src1 A, src2 B), fused; an immediate or a direct value
+   in a scalar temporary (three-source operands are registers), read replicated"
+  (declare (type u32 x) (type u64 a b c))
+  (let ((t0 +grv-none+) (t1 +grv-none+) (t2 +grv-none+) (aa a) (bb b) (cc c))
+    (declare (type u32 t0 t1 t2) (type u64 aa bb cc))
+    (when (= (be-imm-ref-p a) 1) (setq t0 (be-temp 0)) (be-mov-to t0 0 a 0) (setq aa (logior #x200000000 t0)))
+    (when (= (be-imm-ref-p b) 1) (setq t1 (be-temp 0)) (be-mov-to t1 0 b 0) (setq bb (logior #x200000000 t1)))
+    (when (= (be-imm-ref-p c) 1) (setq t2 (be-temp 0)) (be-mov-to t2 0 c 0) (setq cc (logior #x200000000 t2)))
+    (when (= *be-mode* 1)
+      (if (>= *be-pc* +be-max-instr+)
+          (be-refuse 3)
+          (isa.i915::eu-alu3 *be-pc* (isa.i915::eu-op "mad") 4 (be-ctl 1 0 0) (be-dst x 2)
+                             (be-operand cc 2) (be-operand aa 2) (be-operand bb 2))))
+    (when (= *be-mode* 1) (setq *be-pc* (+ *be-pc* 1)))
+    (unless (= t2 +grv-none+) (be-temp-free t2 0))
+    (unless (= t1 +grv-none+) (be-temp-free t1 0))
+    (unless (= t0 +grv-none+) (be-temp-free t0 0)))
+  nil)
+
+(defun grvi915-form (op cmod neg tys mx shape x r0 r1 r2 n)
   "node X by an EU form: opcode OP, its condition modifier (math: its function) CMOD, the last source
-   negated NEG, the sources' type TY, its widest execution MX, its SHAPE (grvi915-form-info), the operands
-   R0 R1 R2 (N of them)"
-  (declare (type u32 op cmod neg ty mx shape x n) (type u64 r0 r1 r2))
-  (let* ((vector (if (= (aref *be-class* x) +be-vector+) 1 0)) (math (if (= op (isa.i915::eu-op "math")) 1 0))
+   negated NEG, the sources' class and the destination's TYS (ty + 4 dty, GRVI915-TYPE-CLASS), its
+   widest execution MX, its SHAPE (grvi915-form-info), the operands R0 R1 R2 (N of them). A float result
+   has its NaNs made the kit's quiet NaN"
+  (declare (type u32 op cmod neg tys mx shape x n) (type u64 r0 r1 r2))
+  (let* ((ty (logand tys 3)) (dty (ash tys -2)) (ity (if (>= ty 2) 0 ty))
+         (vector (if (= (aref *be-class* x) +be-vector+) 1 0)) (math (if (= op (isa.i915::eu-op "math")) 1 0))
          (a r0) (b r1) (tmp +grv-none+) (pred 0) (ctl-cmod (if (= shape 2) 0 cmod)))
-    (declare (type u32 vector math tmp pred ctl-cmod) (type u64 a b))
+    (declare (type u32 ty dty ity vector math tmp pred ctl-cmod) (type u64 a b))
+    (when (= shape 4)
+      (be-mad x r0 r1 r2)
+      (be-nan-test x vector)
+      (be-nan-set x vector #x7FC00000)
+      (return-from grvi915-form nil))
     ;; a bool's logic on dwords of 0 or ~0: the constant 1 is ~0
     (when (= shape 3)
       (when (and (= (be-imm-ref-p a) 1) (= (be-imm-value a) 1)) (setq a (logior #x100000000 #xFFFFFFFF)))
       (when (and (= (be-imm-ref-p b) 1) (= (be-imm-value b) 1)) (setq b (logior #x100000000 #xFFFFFFFF))))
-    ;; a negated immediate is the immediate's negation
+    ;; a negated immediate is the immediate's negation (a float's: its sign bit)
     (when (= neg 1)
       (if (= n 1)
-          (when (= (be-imm-ref-p a) 1) (setq a (logior #x100000000 (wrap 32 (- (be-imm-value a))))))
-          (when (= (be-imm-ref-p b) 1) (setq b (logior #x100000000 (wrap 32 (- (be-imm-value b))))))))
+          (when (= (be-imm-ref-p a) 1) (setq a (logior #x100000000 (be-neg-imm (be-imm-value a) ty))))
+          (when (= (be-imm-ref-p b) 1) (setq b (logior #x100000000 (be-neg-imm (be-imm-value b) ty))))))
     ;; an immediate only as the last source (math: none): a commutative form's sources swapped, else the
     ;; immediate in a register
     (when (and (>= n 2) (= (be-imm-ref-p a) 1) (= math 0) (= (be-imm-ref-p b) 0) (= neg 0)
                (or (= op (isa.i915::eu-op "add")) (= op (isa.i915::eu-op "mul")) (= op (isa.i915::eu-op "and"))
                    (= op (isa.i915::eu-op "or")) (= op (isa.i915::eu-op "xor"))))
       (let ((s a)) (declare (type u64 s)) (setq a b b s)))
-    (when (and (= (be-imm-ref-p a) 1) (or (>= n 2) (= math 1)))
+    (when (and (= (be-imm-ref-p a) 1) (or (>= n 2) (= math 1) (/= ty dty)))
       (setq tmp (be-temp 0))
-      (be-mov-to tmp 0 a ty)
+      (be-mov-to tmp 0 a ity)
       (setq a (logior #x200000000 tmp)))
     (let ((tmp2 +grv-none+))
       (declare (type u32 tmp2))
       (when (and (= math 1) (>= n 2) (= (be-imm-ref-p b) 1))
         (setq tmp2 (be-temp 0))
-        (be-mov-to tmp2 0 b ty)
+        (be-mov-to tmp2 0 b ity)
         (setq b (logior #x200000000 tmp2)))
       ;; a sel on a predicate: f0.0 holds it
       (when (= shape 2)
         (be-flag-for (wrap 32 r2) vector)
         (setq pred 1))
-      (let* ((s0 (be-operand a ty)) (s1 (if (>= n 2) (be-operand b ty) 0)) (dst (be-dst x ty))
+      ;; binary16 from a float: its NaN found first (the source may be the destination's register)
+      (when (= dty 3) (be-nan-test a vector))
+      (let* ((s0 (be-src-as a ty)) (s1 (if (>= n 2) (be-src-as b ty) 0)) (dst (be-dst-as x dty))
              (ctl (be-ctl vector pred ctl-cmod)))
         (declare (type u64 s0 s1 dst) (type u32 ctl))
         (when (= neg 1) (if (= n 1) (setq s0 (be-neg-reg s0 a)) (setq s1 (be-neg-reg s1 b))))
@@ -572,7 +656,16 @@
             (progn
               (be-emit op 3 ctl dst s0 s1)
               (be-emit op 3 (logior ctl (ash 1 14)) (+ dst 1) (be-operand-hi s0 a) (if (>= n 2) (be-operand-hi s1 b) 0)))
-            (be-emit op (be-exec vector) ctl dst s0 s1)))
+            (be-emit op (be-exec vector) ctl dst s0 s1))
+        ;; binary16: the dword's high half cleared, a NaN the kit's quiet NaN (7E00h); a float: its NaN
+        ;; results the kit's
+        (cond ((= dty 3)
+               (be-emit (isa.i915::eu-op "and") (be-exec vector) (be-ctl vector 0 0) (be-dst x 0) (be-src x 0)
+                        (isa.i915::eu-imm (isa.i915::eu-type "ud" t) #xFFFF))
+               (be-nan-set x vector #x7E00))
+              ((and (= dty 2) (>= ty 2) (/= shape 1))
+               (be-nan-test x vector)
+               (be-nan-set x vector #x7FC00000))))
       (unless (= tmp2 +grv-none+) (be-temp-free tmp2 0)))
     (unless (= tmp +grv-none+) (be-temp-free tmp 0))
     ;; a comparison leaves its bool in f0.0; a sel with a condition modifier and others may change it
@@ -580,6 +673,11 @@
         (setq *be-flag* (aref *be-alias* x) *be-flag-wide* vector)
         (when (or (/= ctl-cmod 0) (= shape 1)) (be-flag-lost))))
   nil)
+
+(defun be-neg-imm (v ty)
+  "the immediate V negated, of class TY"
+  (declare (type u32 v ty))
+  (if (>= ty 2) (logxor v #x80000000) (wrap 32 (- v))))
 
 (defun be-operand (ref ty)
   "REF's source: bit 33 a temporary scalar's dword"
@@ -1018,13 +1116,18 @@
 (defun be-walk (mode)
   (setq *be-mode* mode *be-p* 0 *be-pc* 0 *be-nact* 0 *be-flag* +grv-none+ *be-flag-wide* 0)
   (dotimes (s 1024) (setf (aref *be-slot* s) (if (or (< s 16) (>= s (* 8 126))) 1 0)))
+  ;; a float kernel: cr0.0 first (Mesa's SHADER_OPCODE_FLOAT_CONTROL_MODE)
+  (when (and (= mode 1) (= *be-float* 1))
+    (isa.i915::eu-cr0-or *be-pc* +be-cr0-float+ 1)
+    (setq *be-pc* (+ *be-pc* 1)))
   (be-region 0 0 *grv-n*)
   nil)
 
 (defun grvi915-compile ()
   "the graph (its roots given) as a SIMD16 kernel in *EU-CODE* -> its instructions, or 0 (*GRVI915-WHY*)"
-  (setq *be-why* 0)
+  (setq *be-why* 0 *be-float* 0)
   (grv-dead)
+  (dotimes (x *grv-n*) (when (= (aref *grv-kind-float* (aref *grv-kind* x)) 1) (setq *be-float* 1)))
   (be-outs)
   (grv-uniform)
   (be-fuse)

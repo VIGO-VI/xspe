@@ -15,10 +15,11 @@
 
   (defun i915-tile (s)
     "the tile of S, a form of ISA.I915:*I915-SEMS*"
-    (destructuring-bind (name &key params rkind okinds body &allow-other-keys) s
-      ;; a condition as the cover reads a guest's (EXPLICIT-CONDITIONS: (if (= (b2i TEST) 1) a b))
+    (destructuring-bind (name &key params rkind okinds body approx &allow-other-keys) s
+      ;; a condition as the cover reads a guest's (EXPLICIT-CONDITIONS: (if (= (b2i TEST) 1) a b)); :approx a
+      ;; form whose body is the meaning it approximates (MATH: grvrules.lisp's GRV-PLAN-OK-P)
       (list :op name :rkind rkind :params params :okinds okinds :body (canon (let-inline (explicit-conditions body)))
-            :lanes 1)))
+            :lanes 1 :approx approx)))
 
   (defvar *i915-tiles* nil)
 

@@ -131,6 +131,8 @@ if(DEFINED XSPE_ISEL_I915)
         COMMENT "isel: grv's plans on gen 9's EU"
         VERBATIM)
     add_custom_target(i915_grvplans ALL DEPENDS ${i915_grvplans})
+    # the guest tests below read the plans file: registered once it exists (a build that made the target
+    # i915_grvplans, then cmake again), so a build of the kit alone has no test that cannot open it
     # the back end's files after the plans: the EU's, grv's, the SX sink's
     # (the run time needs isel's package, not its core: the plans are the build's)
     set(i915_grv ${i915_src}/euenc.lisp ${i915_src}/eusem.lisp ${i915_src}/gpgpu.lisp
@@ -138,7 +140,9 @@ if(DEFINED XSPE_ISEL_I915)
         ${i915_grvplans} ${PROJECT_SOURCE_DIR}/src/present/i9pkg.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
         ${i915_t}/grvk.lisp)
     # two kernels (SX and grv's regions) lowered to the EU, the batch checked, run on the EU guest
-    xspe_eval_test(i915_grv ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_t}/grv.lisp)
+    if(EXISTS ${i915_grvplans})
+        xspe_eval_test(i915_grv ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_t}/grv.lisp)
+    endif()
     # the same kernels on the device (not a ctest): build the target i915_grvdev, run build/tests/i915_grvdev
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_grvdev.c
         COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_grvdev.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
@@ -151,12 +155,31 @@ if(DEFINED XSPE_ISEL_I915)
     target_compile_definitions(i915_grvdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
     target_compile_options(i915_grvdev PRIVATE -w -O1)
     target_link_libraries(i915_grvdev PRIVATE m pthread)
+    # grv's float kinds (tests/isa/i915/grvfk.lisp) against GRV-FOLD: on the EU guest, and on the device
+    # (the target i915_grvfdev: build it, run build/tests/i915_grvfdev, "i915: grvf PASS")
+    if(EXISTS ${i915_grvplans})
+        xspe_eval_test(i915_grvf ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_t}/grvfk.lisp
+            ${i915_t}/grvfe.lisp)
+    endif()
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_grvfdev.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_grvfdev.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
+            ${XSPE_I915_CFL} ${i915_grv} ${i915_t}/grvfk.lisp ${i915_t}/grvfdev.lisp
+        DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_grv} ${i915_t}/grvfk.lisp ${i915_t}/grvfdev.lisp
+        COMMENT "the i915 grv float kernels' C")
+    add_executable(i915_grvfdev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_grvfdev.c ${i915_rt}/unix/unix.c
+        ${i915_rt}/unix/media.c ${i915_rt}/unix/oss.c)
+    target_include_directories(i915_grvfdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
+    target_compile_definitions(i915_grvfdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
+    target_compile_options(i915_grvfdev PRIVATE -w -O1)
+    target_link_libraries(i915_grvfdev PRIVATE m pthread)
     # the block linear detile shader (src/present/detilebody.lisp from gob.lisp's MX-BL-OFFSET) as grv: on the
     # EU guest, and on the device (i915_grvdetdev), whose lines must be present_mxdetile.out's (Vulkan's)
     set(i915_det ${XSPE_LIB} ${XSPE_MME} ${XSPE_SM53_GM20B} ${PROJECT_SOURCE_DIR}/src/present/detilebody.lisp
         ${PROJECT_SOURCE_DIR}/src/present/detilegrv.lisp ${i915_t}/grvdet.lisp)
-    xspe_eval_test(i915_grvdet ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_det}
-        ${i915_t}/grvdete.lisp)
+    if(EXISTS ${i915_grvplans})
+        xspe_eval_test(i915_grvdet ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_det}
+            ${i915_t}/grvdete.lisp)
+    endif()
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_grvdetdev.c
         COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_grvdetdev.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
             ${XSPE_I915_CFL} ${i915_grv} ${i915_det} ${i915_t}/grvdetdev.lisp
@@ -174,8 +197,10 @@ if(DEFINED XSPE_ISEL_I915)
         ${PROJECT_SOURCE_DIR}/src/present/sxcd.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgcd.lisp
         ${PROJECT_SOURCE_DIR}/src/present/texdeck.lisp ${PROJECT_SOURCE_DIR}/src/present/texdecg.lisp
         ${i915_t}/grvtdk.lisp)
-    xspe_eval_test(i915_grvtd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_td}
-        ${i915_t}/grvtde.lisp)
+    if(EXISTS ${i915_grvplans})
+        xspe_eval_test(i915_grvtd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_td}
+            ${i915_t}/grvtde.lisp)
+    endif()
     # on the device (not a ctest): build the target i915_grvtddev, run build/tests/i915_grvtddev
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_grvtddev.c
         COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_grvtddev.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}

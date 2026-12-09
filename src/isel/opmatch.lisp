@@ -34,11 +34,11 @@
                   (tile-defined-body tl)))))
 
   (defun op-prove-plan-eq (a b fields assume)
-    "A = B under ASSUME by SAT; a tree the bit-blaster does not take is equal when its canonical form is"
-    (let ((res (prove-same a b :fields fields :assume assume)))
-      (if (and (eq (car res) :unsupported) (equal (canon (let-inline a)) (canon (let-inline b))))
-          '(:proved)
-          res)))
+    "A = B under ASSUME: equal canonical forms are (reflexivity: the float forms included, whose free
+     functions the SAT model does not pair across the sides when a NaN result runs), else by SAT"
+    (if (equal (canon (let-inline a)) (canon (let-inline b)))
+        '(:proved)
+        (prove-same a b :fields fields :assume assume)))
 
   (defun op-operand-orders (params okinds t-okinds)
     "the orders of PARAMS whose kinds are T-OKINDS"

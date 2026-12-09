@@ -454,6 +454,11 @@
   "1: an equal node of the kind is found made")
 (defparameter *grv-kind-weak* (grv-kind-table (lambda (k) (if (getf (rest k) :weak) 1 0)))
   "1: only the kind's operand 0 is live through it; the others order (a join's loads)")
+(defparameter *grv-kind-float* (grv-kind-table (lambda (k) (if (getf (rest k) :float) 1 0)))
+  "1: the kind is a float operation")
+(declaim (type (simple-array (unsigned-byte 8) (256)) *grv-kind-expand*))
+(defvar *grv-kind-expand* (make-array 256 :element-type '(unsigned-byte 8) :initial-element 0)
+  "1: a node of the kind is made as its expansion (grvexp.lisp), set by the back end's plans at build time")
 
 (defmacro grv-fold-case (kind a b c)
   "the meaning of foldable KIND on the constants A B C -> 2^32 + the value, or 0 where it is undefined"
@@ -581,6 +586,9 @@
     (when (/= r 0)
       (setq *grv-ruled* (+ *grv-ruled* 1))
       (return-from grv-node (- r 1))))
+  ;; a kind the back end has no exact form of: its expansion (grvexp.lisp)
+  (when (= (aref *grv-kind-expand* kind) 1)
+    (return-from grv-node (grv-expand kind a b c)))
   (grv-make kind type imm a b c n))
 
 (defmacro grv (name &rest operands)

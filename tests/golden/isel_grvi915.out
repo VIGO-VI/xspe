@@ -1,5 +1,6 @@
 ;;;; the grv plans of :i915, written by src/isel/grvrules.lisp when the kit is built
-;;;; grv.lisp's 31 rules proved
+;;;; grv.lisp's 31 rules proved; the float model exact
+;;;; no plan, refused: fsqrt fex2 flg2 fsin fcos
 (in-package :isel)
 (define-grv-host-plans :I915
   (("add" 2 ("add" 0 1))
@@ -28,7 +29,24 @@
    ("band" 2 ("and.f" 0 1))
    ("bor" 2 ("or.f" 0 1))
    ("bxor" 2 ("xor.f" 0 1))
-   ("bnot" 2 ("xor.f" 0 (:CONST 1))))
+   ("bnot" 2 ("xor.f" 0 (:CONST 1)))
+   ("fadd" 2 ("add.f" 0 1))
+   ("fsub" 2 ("add.neg.f" 0 1))
+   ("fmul" 2 ("mul.f" 0 1))
+   ("ffma" 2 ("mad.f" 0 1 2))
+   ("fmin" 2 ("sel.l.f" 0 1))
+   ("fmax" 2 ("sel.ge.f" 0 1))
+   ("ffloor" 2 ("rndd.f" 0))
+   ("ftrunc" 2 ("rndz.f" 0))
+   ("flt" 2 ("cmp.l.f" 0 1))
+   ("fle" 2 ("cmp.le.f" 0 1))
+   ("feq" 2 ("cmp.z.f" 0 1))
+   ("f2i" 2 ("mov.d.f" 0))
+   ("f2u" 2 ("mov.ud.f" 0))
+   ("i2f" 2 ("mov.f.d" 0))
+   ("u2f" 2 ("mov.f.ud" 0))
+   ("f2h" 2 ("mov.hf.f" 0))
+   ("h2f" 2 ("mov.f.hf" 0)))
   ((("ult" 0 ("sub" 0 1)) 2 ("cmp.g.ud" 1 0))
    (("ult" (:CONST 0) ("sub" 0 1)) 2 ("cmp.nz" 0 1))
    (("ult" (:CONST 0) ("xor" 0 1)) 2 ("cmp.nz" 0 1))
@@ -48,5 +66,6 @@
    (("bnot" ("ult" 0 1)) 2 ("cmp.le.ud" 1 0))
    (("bnot" ("ule" 0 1)) 2 ("cmp.l.ud" 1 0))
    (("bnot" ("slt" 0 1)) 2 ("cmp.le.d" 1 0))
-   (("bnot" ("sle" 0 1)) 2 ("cmp.l.d" 1 0))))
+   (("bnot" ("sle" 0 1)) 2 ("cmp.l.d" 1 0)))
+  ("fmad" "fdiv" "frcp" "frsq" "ffract" "fne" "fquant16" "fpack-unorm8" "funpack-unorm8"))
 [exit 0]

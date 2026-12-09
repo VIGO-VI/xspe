@@ -4239,7 +4239,12 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (fp.lisp): `op_helper.c`, `arch.c`, `cpu.c` (the default NaN, tininess);
   for the aDSP and cDSP machines (src/sys/adsp, src/sys/cdsp):
   `hw/hexagon/qcs6490_cdsp.c`, `machine_cfg_qcs6490_cdsp.h.inc` and
-  `semihosting/arm-compat-semi.c` (the call numbers); for HVX (hvx.lisp):
+  `semihosting/arm-compat-semi.c` (the call numbers); for their devices
+  (src/sys/adsp/dev.lisp): `hw/intc/hex-l2vic.c` (the L2VIC and the fast
+  L2VIC), `hw/timer/qct-qtimer.c` (the QTimer), `hw/hexagon/hex-subsys.c`
+  (three timer frames on the L2VIC's inputs 2-4, VID group n on CPU
+  interrupt n + 2), `hw/hexagon/qcom_dsp.c` and `hexagon_globalreg.c`
+  (VID, VID1, TIMERLO, TIMERHI through the devices); for HVX (hvx.lisp):
   `mmvec/macros.h`, `mmvec/mmvec.h`, `mmvec/decode_ext_mmvec.c` (the
   .new producer, the order, the slots), `genptr.c` (vector loads and
   stores), `translate.c`/`translate.h` and `hex_common.py` (the future

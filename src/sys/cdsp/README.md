@@ -57,7 +57,15 @@ Modes: `lle` (the only one: no firmware is answered, the image runs on the model
 |---|---|---|
 | `--regs` | off | at the end: R0-R31, the pc, SSR and ELR, in decimal |
 
+The L2VIC and the QTimer are the aDSP machine's (src/sys/adsp/dev.lisp,
+README.md): `cdsp_irq` asks for QEMU's output of irq.s (irq.out, status
+7). To make irq.out again (QEMU writes the semihosting output to stderr;
+a pipe, not a file):
+
+    qemu-system-hexagon -M qcs6490-cdsp -display none -monitor none \
+        -serial none -kernel irq.elf 2>&1 | cat > tests/sys/cdsp/irq.out
+
 ## Not yet
 
-No L2VIC or QTimer yet; HVX's floating point, scatters and gathers are refused
+HVX's floating point, scatters and gathers are refused
 (src/isa/hexagon/README.md, Next).

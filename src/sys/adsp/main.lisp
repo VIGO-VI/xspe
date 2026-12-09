@@ -10,7 +10,8 @@
 ;;;; V68, six threads, a JTLB of 128 entries, the DDR from 0x80000000), not
 ;;;; its aDSP. Here: the build's first Hexagon model (v68), thread 0 in
 ;;;; system mode from reset (Monitor, SSR.EX; sys.lisp reset-sys), pc the
-;;;; image's entry, every address plain memory.
+;;;; image's entry, every address plain memory but the devices' (dev.lisp:
+;;;; the L2VIC and the QTimer, on the memory map).
 ;;;;
 ;;;; IMAGE is an ELF32 file for EM_QDSP6 (164), little-endian: each PT_LOAD
 ;;;; segment at its physical address (QEMU's -kernel does the same). A
@@ -33,10 +34,14 @@
 ;;;; thread is on the run ends with thread 0's R2 as its status (QEMU's
 ;;;; hexagon_stop_thread).
 ;;;;
+;;;; A round of turns advances the clock (dev.lisp) by the most packets a
+;;;; thread ran; a round ends at the QTimer's next deadline, where it fires.
+;;;;
 ;;;; Refused, said and stopped as a fault: another semihosting call, nmi(),
 ;;;; an instruction the description refuses (hex-refused). The run ends
-;;;; without a fault when every thread on is waiting with nothing to wake it
-;;;; (no interrupt source yet) or jumps to itself.
+;;;; without a fault when every thread on is waiting or jumps to itself and
+;;;; no timer is armed to wake one; with one armed, the clock goes to its
+;;;; deadline.
 
 (in-package :sys.qdsp.main)
 
@@ -75,6 +80,10 @@
 (defparameter *dsp-packets* 0)
 (defparameter *dsp-slices* 0)
 (defparameter *dsp-status* 0)             ; the exit status a semihosting exit gives
+(declaim (type u64 *dsp-time* *turn-p0*) (type u32 *turn-n*))
+(defparameter *dsp-time* 0)               ; the clock in ns (packets) at the start of the round (dev.lisp)
+(defparameter *turn-p0* 0)                ; the owner's hex-packets at the start of its turn
+(defparameter *turn-n* 0)                 ; the packets of the last turn
 
 (define-state :packages (:sys.qdsp.main))
 
@@ -212,12 +221,14 @@
         (let ((th (dsp-thread k))) (when (= (hex-stop th) 4) (setf (hex-stop th) 0))))))
   0)
 
-(defun run-thread (k)
-  "thread K's turn -> +run-go+, +run-exit+ or +run-fault+; *dsp-idle* counts a thread that did nothing"
-  (declare (type u32 k))
+(defun run-thread (k budget)
+  "thread K's turn of up to BUDGET packets -> +run-go+, +run-exit+ or +run-fault+; *dsp-idle* counts a
+   thread that did nothing"
+  (declare (type u32 k budget))
   (switch-to k)
-  (let* ((cpu (dsp-thread k)) (n (hx run cpu +slice+)) (st (hex-stop cpu)))
-    (setq *dsp-packets* (+ *dsp-packets* n))
+  (setq *turn-p0* (hex-packets (dsp-thread k)))
+  (let* ((cpu (dsp-thread k)) (n (hx run cpu budget)) (st (hex-stop cpu)))
+    (setq *dsp-packets* (+ *dsp-packets* n) *turn-n* n)
     (setf (isa.hexagon::hex-resv-on cpu) 0)
     (let ((sm (hex-startmask cpu)) (rm (hex-resumemask cpu)))
       (setf (hex-startmask cpu) 0 (hex-resumemask cpu) 0)
@@ -257,22 +268,31 @@
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))
   (setq *dsp-slices* (+ *dsp-slices* 1) *dsp-idle* 0)
-  (let ((r +run-go+) (on 0))
-    (declare (type u32 on))
+  ;; the timers due at the round's start fire (dev.lisp); the round ends at the next deadline
+  (dev-tick)
+  (let ((r +run-go+) (on 0) (most 0) (budget (dev-budget +slice+)))
+    (declare (type u32 on most budget))
     (dotimes (k +dsp-threads+)
       (when (= r +run-go+)
         ;; a thread runs while MODECTL.E has it (the core's copy is the owner's)
         (when (and (logbitp k (aref (hex-s (dsp-thread *dsp-owner*)) +modectl+))
                    (/= (hex-stop (dsp-thread k)) 5))
           (setq on (+ on 1))
-          (setq r (run-thread k)))))
+          (setq r (run-thread k budget))
+          (setq most (max most *turn-n*)))))
+    ;; the threads ran in parallel: the clock advances by the most packets one ran
+    (setq *dsp-time* (+ *dsp-time* most))
     (cond ((/= r +run-go+) r)
           ((= (logand (aref (hex-s (dsp-thread *dsp-owner*)) +modectl+) #xFFFF) 0)
            (setq *dsp-status* (aref (hex-r *cpu*) 2))
            (say 1 "dsp: every thread stopped; status thread 0's R2")
            +run-exit+)
+          ;; every thread waits or jumps to itself: the clock goes to the next deadline, if any
+          ((and (> on 0) (>= *dsp-idle* on) (/= (dev-deadline) 0))
+           (setq *dsp-time* (max *dsp-time* (dev-deadline)))
+           +run-go+)
           ((and (> on 0) (>= *dsp-idle* on))
-           (say 1 "dsp: every thread waits or jumps to itself, and no interrupt source is modelled yet")
+           (say 1 "dsp: every thread waits or jumps to itself, and no timer is armed")
            +run-exit+)
           (t +run-go+))))
 

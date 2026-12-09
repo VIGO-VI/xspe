@@ -2,7 +2,8 @@
 # A Snapdragon aDSP (README.md): the Hexagon core of the QCS6490's audio DSP, one hardware
 # thread in system mode from reset, the DDR as plain memory, an ELF32 image at its physical
 # addresses, ARM-compatible semihosting through trap0(#0) as QEMU's hexagon machines answer it.
-# No L2VIC, no QTimer, no other device yet. The interpreter runs it.
+# The L2VIC and the QTimer at the cDSP's addresses (dev.lisp, *unverified* for the aDSP). The
+# interpreter runs it.
 set(XSPE_GUESTS hexagon)
 # the core: V68 (QEMU's qcs6490-cdsp is a V68; the aDSP's own version is unverified), unless the
 # user's -DXSPE_HEXAGON_MODELS says otherwise
@@ -14,4 +15,4 @@ set(XSPE_MACHINE_MODES lle)
 set(XSPE_HEXAGON_BUS ON)
 # the DSP machines' package, this machine's facts, their shared main (src/sys/cdsp uses it too)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/pkg.lisp ${CMAKE_CURRENT_LIST_DIR}/params.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/main.lisp ${CMAKE_CURRENT_LIST_DIR}/dev.lisp)

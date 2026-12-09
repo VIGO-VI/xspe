@@ -5,6 +5,11 @@
 #    the device tree, 0x88900000): SYS_WRITE0, SYS_WRITE and Hexagon's EXCEPTION call. Its
 #    standard output must be hello.out, byte for byte, and its exit status 3: what QEMU
 #    11.2.0-rc1's qcs6490-cdsp gives for the same ELF ([QEMUHEX-RUN]).
+#  - cdsp_hvx: hvx.s, which hvxgen.py makes from gen/hvx.lisp: every HVX instruction of v68 the
+#    description does not refuse (hvxskip.txt lists those it does), each case's outputs hashed and
+#    printed, then loads and stores in packets with .cur, .tmp and .new. hvx.out is what QEMU
+#    11.2.0-rc1's qcs6490-cdsp prints for it ([QEMUHEX-RUN]); a change of hvx.lisp, hvxskip.txt
+#    or hvxgen.py needs hvx.out made again by that QEMU (src/sys/cdsp/README.md).
 #    Without llvm-mc and ld.lld (any version, or the suffixed 23) the test is not made.
 if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
     find_program(XSPE_LLVM_MC NAMES llvm-mc llvm-mc23)
@@ -17,7 +22,24 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
                 -o ${cdsp_d}/hello.o ${CMAKE_CURRENT_LIST_DIR}/hello.s
             COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/hello.o -o ${cdsp_d}/hello.elf
             DEPENDS ${CMAKE_CURRENT_LIST_DIR}/hello.s)
-        add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf)
+        # hvx.s: generated from gen/hvx.lisp (hvxgen.py), every HVX instruction of v68 not refused
+        find_package(Python3 COMPONENTS Interpreter)
+        if(Python3_FOUND)
+            add_custom_command(OUTPUT ${cdsp_d}/hvx.elf
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/hvxgen.py
+                    ${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen/hvx.lisp 68 ${CMAKE_CURRENT_LIST_DIR}/hvxskip.txt
+                    > ${cdsp_d}/hvx.s
+                COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -mhvx -filetype=obj
+                    -o ${cdsp_d}/hvx.o ${cdsp_d}/hvx.s
+                COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/hvx.o -o ${cdsp_d}/hvx.elf
+                DEPENDS ${CMAKE_CURRENT_LIST_DIR}/hvxgen.py ${CMAKE_CURRENT_LIST_DIR}/hvxskip.txt
+                    ${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen/hvx.lisp)
+            set(cdsp_hvx_elf ${cdsp_d}/hvx.elf)
+            add_test(NAME cdsp_hvx COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DIMAGE=${cdsp_d}/hvx.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hvx.out -DSTATUS=0
+                -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
+        endif()
+        add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf ${cdsp_hvx_elf})
         add_test(NAME cdsp_hello COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DIMAGE=${cdsp_d}/hello.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hello.out -DSTATUS=3
             -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)

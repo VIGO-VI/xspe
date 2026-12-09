@@ -30,6 +30,20 @@ QEMU is the reference here: tests/sys/cdsp/hello.out is what QEMU
 11.2.0-rc1's `-M qcs6490-cdsp -kernel hello.elf` prints ([QEMUHEX-RUN]),
 and `cdsp_hello` asks for the same bytes and exit status.
 
+HVX (src/isa/hexagon/hvx.lisp): `cdsp_hvx` runs hvxgen.py's program, a
+case for every HVX instruction of v68 the description does not refuse
+(hvxskip.txt lists those it does) and 24 cases of loads and stores in
+packets with `.cur`, `.tmp` and `.new`; each case prints a hash of its
+outputs. tests/sys/cdsp/hvx.out is QEMU's output for it. After a change
+of hvxgen.py, hvxskip.txt or gen/hvx.lisp, make it again:
+
+    python3 tests/sys/cdsp/hvxgen.py src/isa/hexagon/gen/hvx.lisp 68 \
+        tests/sys/cdsp/hvxskip.txt > hvx.s
+    llvm-mc23 -triple=hexagon -mcpu=hexagonv68 -mhvx -filetype=obj -o hvx.o hvx.s
+    ld.lld23 -m hexagonelf -N -Ttext=0x88900000 hvx.o -o hvx.elf
+    qemu-system-hexagon -M qcs6490-cdsp -display none -monitor none \
+        -serial none -kernel hvx.elf > tests/sys/cdsp/hvx.out
+
 <!-- modes -->
 Modes: `lle` (the only one: no firmware is answered, the image runs on the modelled core).
 
@@ -40,5 +54,6 @@ Modes: `lle` (the only one: no firmware is answered, the image runs on the model
 
 ## Not yet
 
-Only thread 0 runs (start() of another is refused); no L2VIC, QTimer or
-HVX yet (src/isa/hexagon/README.md, Next).
+Only thread 0 runs (start() of another is refused); no L2VIC or QTimer
+yet; HVX's floating point, scatters and gathers are refused
+(src/isa/hexagon/README.md, Next).

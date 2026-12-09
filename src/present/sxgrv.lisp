@@ -28,6 +28,9 @@
 ;;;;   (sxg-image-store b u v x)          X to it
 ;;;;   (sxg-when-begin c) ... (sxg-when-end tok)   what is built between, done where C holds
 ;;;;   (sxg-end)                          the graph closed: the bindings' last states its roots
+;;;;
+;;;; SX-CONST, SX-GID, SX-WHEN-BEGIN and SX-WHEN-END are the SXG- functions under sx.lisp's names, so that
+;;;; a body written for both sinks (detilebody.lisp) reads the same.
 
 (in-package :present)
 
@@ -58,6 +61,10 @@
   (if (= k 0)
       (sxg-node "add" (sxg-node "shl" (sxg-node "group-id" :imm 0) (sxg-const 4)) (sxg-node "local-id" :imm 0))
       (sxg-node "group-id" :imm k)))
+
+;; SX's own names (sx.lisp's), for the forms both sinks share (detilebody.lisp)
+(defun sx-const (v) (declare (type u32 v)) (sxg-const v))
+(defun sx-gid (k) (declare (type u32 k)) (sxg-gid k))
 
 (defun sxg-load (binding addr)
   (declare (type u32 binding addr))
@@ -115,6 +122,9 @@
         (declare (type u32 g))
         (dotimes (b +sxg-bindings+) (setf (aref *sxg-state* b) (isel::grv-out g b isel::+grv-state+))))))
   nil)
+
+(defun sx-when-begin (c) (declare (type u32 c)) (sxg-when-begin c))
+(defun sx-when-end (tok) (declare (type u32 tok)) (sxg-when-end tok))
 
 (defun sxg-end ()
   "the graph closed: each binding's last state a root"

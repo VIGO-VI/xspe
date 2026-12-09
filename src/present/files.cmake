@@ -25,6 +25,7 @@ set(XSPE_PRESENT_VK
     ${CMAKE_CURRENT_LIST_DIR}/progs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/input.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pdraw.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/detilebody.lisp
     ${CMAKE_CURRENT_LIST_DIR}/detile.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/bc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/../core/astc.lisp

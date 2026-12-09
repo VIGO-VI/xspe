@@ -762,13 +762,12 @@ they belong to.
   (tests/isa/mali/mesa.lisp).
 - **[MALISX2]** ARMSX2 and bmdhacks. *malisx2*, a Vulkan-less driver of
   kbase (Arm's Mali kernel driver) for both its frontends, MIT ("Copyright
-  2026 ARMSX2 and bmdhacks"), git commit
-  `655def5e5d92532b21de378b4d556b52a8136cd9` (2026-12-06), a local copy:
+  2026 ARMSX2 and bmdhacks"), https://github.com/bmdhacks/malisx2, commit
+  `655def5e5d92532b21de378b4d556b52a8136cd9` (2026-12-06, on its `main`):
   `src/kbase/uapi.h`, `uapi_jm.h` (the ioctl structs and numbers),
   `context.c`, `csf.c`, `jm.c`, `mem.c`, `device.c`, `props.c`, `kcpu.c`
   (the steps and their order, the version handshake): src/isa/mali's
-  models' kbase product ids, and kmd.lisp. *No public URL known to xspe:
-  unverified beyond the local copy.*
+  models' kbase product ids, and kmd.lisp.
 
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 

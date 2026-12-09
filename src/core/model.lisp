@@ -215,3 +215,34 @@
 (defmacro build-value (key &optional default)
   (let ((v (getf (find-model 'build nil) key default)))
     (if (or (consp v) (and (symbolp v) (not (keywordp v)) v (not (eq v t)))) `',v v)))
+;; ---- the build's models of its host (cmake/buildmodel.cmake, <build>/gen/buildmodel.lisp) ----
+;;
+;;   (defmodel host-facts :role :facts :build-model "portable" :cpu :x86-64-v2 :gpu :dynamic :window :dynamic)
+;;
+;; One value per family of host facts (docs/build-models.md): :native (probed at configure time and
+;; baked), a baseline's keyword (baked, no probe), or :dynamic (only the floor baked; the run checks
+;; the rest). Resolved when they expand, as BUILD-CASE is:
+;;
+;;   (host-model :gpu)                     :native, :dynamic or the baseline, a constant
+;;   (host-dynamic-p :gpu)                 t when the family is dynamic, a constant
+;;   (host-model-case :gpu (:dynamic form...) (t form...))
+;;
+;; Without the file (a test that loads core and one area) every family is :native.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun host-model-of (family)
+    "FAMILY's value (:cpu, :gpu, :window): :native, :dynamic or a baseline's keyword"
+    (unless (member family '(:cpu :gpu :window))
+      (error "no host fact family ~S (:cpu, :gpu or :window; cmake/buildmodel.cmake)" family))
+    (getf (find-model 'host-facts nil) family :native)))
+
+(defmacro host-model (family)
+  (host-model-of family))
+
+(defmacro host-dynamic-p (family)
+  (eq (host-model-of family) :dynamic))
+
+(defmacro host-model-case (family &rest clauses)
+  (let* ((v (host-model-of family))
+         (c (model-clause clauses (lambda (k) (eq k v)))))
+    (and c `(progn ,@(cdr c)))))

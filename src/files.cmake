@@ -165,7 +165,7 @@ endif()
 # the build's switches, decided now: each switch's variable ON or OFF, and
 # <build>/gen/build.lisp, the build as a model (docs/design.md, "Build switches")
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/switch.cmake)
-list(APPEND XSPE_LISP ${XSPE_BUILD_LISP})
+list(APPEND XSPE_LISP ${XSPE_BUILD_LISP} ${XSPE_BUILD_MODEL_LISP})
 # the voodoo switch: the Voodoo a GPU host beside Vulkan (its files, and the guests' pairs with it,
 # src/isel/rdpvd.lisp)
 if(XSPE_VOODOO_GPU)

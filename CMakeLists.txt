@@ -34,8 +34,12 @@ include(cmake/deps.cmake)
 # the Opus decoder's conformance inputs, with XSPE_OPUS_VECTORS (RFC 6716's text, RFC 8251's vectors)
 include(cmake/opus.cmake)
 
+# what the build knows of its host: native (probed here), a baseline or dynamic, per family
+# (XSPE_BUILD_MODEL, XSPE_CPU_MODEL, XSPE_GPU_MODEL, XSPE_WINDOW_MODEL; docs/build-models.md)
+include(cmake/buildmodel.cmake)
 # A build is made for the system that builds it (README, docs/design.md): every C target, and
-# the C the tests and scripts compile from generated code, use the host CPU's full ISA.
+# the C the tests and scripts compile from generated code, use the host CPU's full ISA (or the
+# level XSPE_CPU_MODEL names).
 set(XSPE_NATIVE_CFLAGS -march=native -mtune=native CACHE STRING "C flags for the building system's CPU")
 include(CheckCCompilerFlag)
 list(JOIN XSPE_NATIVE_CFLAGS " " xspe_native)
@@ -77,6 +81,8 @@ include(cmake/searchcache.cmake)
 include(cmake/ctilcache.cmake)
 # the Vulkan limits: <build>/gen/vklimits.{lisp,h} (XSPE_VK_LIMITS, XSPE_VK_API, XSPE_VK_GPU)
 include(cmake/vklimits.cmake)
+# <build>/gen/buildmodel.{h,lisp}: the families' values (cmake/buildmodel.cmake)
+xspe_model_write()
 # the Metal limits: <build>/gen/mtllimits.{lisp,h} (XSPE_MTL_LIMITS, XSPE_MTL_FAMILY, XSPE_MTL_GPU)
 include(cmake/mtllimits.cmake)
 # the building CPU's x86-64 features and cost model: <build>/gen/hostcpu.{lisp,h} (XSPE_X86_FEATURES)

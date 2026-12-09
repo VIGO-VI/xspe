@@ -13,6 +13,7 @@
 ;;;;   :floor-q       the quietest partial it plays, in quarter dB below full scale
 ;;;;   :patches       a build-time form giving its patch bytes for each instrument class (or nil)
 ;;;;   :cost-us       one register write's cost: the solver's budget a frame is counted in writes
+;;;;   :bins          the PCM analysis's semitones from A3 (32 at most, the default): its cost is in proportion
 ;;;;   :init :voice :patch   the register writes (SYN-W reg value): the chip's start, a voice's pitch code,
 ;;;;                  key and level (C CODE KEY LVL), a voice's patch for a class (C CLS)
 ;;;;
@@ -121,7 +122,7 @@
 
   (defun syn-chosen-p (feature) (and (member feature (core::build-features)) t)))
 
-(defmacro defsynth (name &key feature chip voices cost-us floor-q pitch-hz segments levels patches init voice patch)
+(defmacro defsynth (name &key feature chip voices cost-us floor-q (bins 32) pitch-hz segments levels patches init voice patch)
   "the chip NAME's description; it expands when the build's switch FEATURE is on (see the header)"
   (declare (ignore name))
   (when (syn-chosen-p feature)
@@ -135,6 +136,7 @@
          (defconstant +syn-voices+ ,voices)
          (defconstant +syn-budget+ ,(max 8 (floor 2000 cost-us)))   ; writes a solve: 2 ms of the chip's time
          (defconstant +syn-floor-q+ ,floor-q)
+         (defconstant +syn-bins+ ,(min 32 bins))
          (declaim (type (simple-array (unsigned-byte 16) (2048)) *syn-pitch*)
                   (type (simple-array (unsigned-byte 8) (256)) *syn-level*)
                   (type (simple-array (unsigned-byte 8) (88)) *syn-patch*))

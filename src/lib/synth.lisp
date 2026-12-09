@@ -9,14 +9,16 @@
 ;;;;   notes     a machine's keynote voices (core/audwt.lisp): AOUT-SYNTH-NOTES reads the bank, one partial a
 ;;;;             keyed voice (its step and its instrument's root as a pitch, its gain as the attenuation, its
 ;;;;             instrument as a class), a key-on seen as the voice's ADSR entering its attack
-;;;;   analysis  the mixed PCM (AOUT-FRAME): mono, 8 frames summed (5512.5 Hz at 44100), 36 Goertzel
-;;;;             resonators on the semitones A3 to G#6 over a block of 256 (46 ms); a block's local maxima
-;;;;             within 12 dB of the strongest and above 40 dB below full scale, the 4 strongest, are partials
-;;;;             of class 0 (a sine). Its cost: one add a frame, 36 multiply-adds every 8 frames, 36 powers a
-;;;;             block (docs/audio.md has it measured on the 486)
+;;;;   analysis  the mixed PCM (AOUT-FRAME): mono, 16 frames summed (2756.25 Hz at 44100), Goertzel
+;;;;             resonators on the semitones from A3 (the chip's :bins, 32 at most: to E6) over a block of 128
+;;;;             (46 ms), in 32-bit arithmetic; a block's local maxima within 12 dB of the strongest and above
+;;;;             40 dB below full scale, the 4 strongest, are partials of class 0 (a sine). Its cost: one add a
+;;;;             frame, a multiply-add a bin every 16 frames, a power a bin a block (docs/audio.md has it
+;;;;             measured on the 486)
 ;;;;
 ;;;; The solve (SYN-SOLVE), greedy and table-driven: the partials by loudness (a new key-on or a partial a voice
-;;;; plays first: the last note wins, and keeps its voice), as many as the chip has voices; a voice that plays a partial's
+;;;; plays first: the last note wins, and keeps its voice), as many as the chip has voices; a voice that plays a
+;;;; partial's
 ;;;; source keeps it (no new key-on), the others take the free voices, then those keyed longest; a voice
 ;;;; without a partial is keyed off. The pitch code and the level code come from the chip's tables, and a
 ;;;; register is written only when its value changes (SYN-W keeps the chip's registers), at most +SYN-BUDGET+
@@ -36,21 +38,21 @@
  (:audio-synth
 
   (defconstant +syn-parts+ 72)          ; notes 0-63, the analysis's 64-71
-  (defconstant +sya-bins+ 36)
-  (defconstant +sya-note0+ 57)          ; A3
-  (defconstant +sya-block+ 256)
+  (defconstant +sya-note0+ 57)          ; A3: the first bin; the chip's +SYN-BINS+ of them (32 at most)
+  (defconstant +sya-decim+ 16)          ; frames summed: 2756.25 Hz at 44100
+  (defconstant +sya-block+ 128)         ; 46 ms
 
   (eval-when (:compile-toplevel :load-toplevel :execute)
     (defun syn-log-table () (loop for i below 256 collect (round (* 256d0 (/ (log (+ 1d0 (/ i 256d0))) (log 2d0))))))
     (defun sya-coef-table ()
-      "2 cos(2 pi f / fs) in Q14 for each bin's semitone, fs 44100 / 8"
-      (loop for b below 36 collect
-        (round (* 16384d0 2d0 (cos (/ (* 2d0 3.141592653589793d0 440d0 (expt 2d0 (/ (- (+ 57 b) 69) 12d0))) 5512.5d0)))))))
+      "2 cos(2 pi f / fs) in Q12 for each bin's semitone, fs 44100 / 16"
+      (loop for b below 32 collect
+        (round (* 4096d0 2d0 (cos (/ (* 2d0 3.141592653589793d0 440d0 (expt 2d0 (/ (- (+ 57 b) 69) 12d0))) 2756.25d0)))))))
   (defmacro syn-log-literal () `(make-array 256 :element-type '(unsigned-byte 16) :initial-contents ',(syn-log-table)))
-  (defmacro sya-coef-literal () `(make-array 36 :element-type '(signed-byte 32) :initial-contents ',(sya-coef-table)))
+  (defmacro sya-coef-literal () `(make-array 32 :element-type '(signed-byte 32) :initial-contents ',(sya-coef-table)))
 
   (declaim (type (simple-array (unsigned-byte 16) (256)) *syn-log*)
-           (type (simple-array (signed-byte 32) (36)) *sya-coef*))
+           (type (simple-array (signed-byte 32) (32)) *sya-coef*))
   (defparameter *syn-log* (syn-log-literal))
   (defparameter *sya-coef* (sya-coef-literal))
 
@@ -78,9 +80,9 @@
   ;; the keynote voices' ADSR stage at the last read
   (defsyn-arr *syn-genv* (unsigned-byte 8) 64 0)
   ;; the analysis: the resonators' last two values
-  (defsyn-arr *sya-s1* (signed-byte 32) 36 0)
-  (defsyn-arr *sya-s2* (signed-byte 32) 36 0)
-  (defsyn-arr *sya-p* (signed-byte 64) 36 0)
+  (defsyn-arr *sya-s1* (signed-byte 32) 32 0)
+  (defsyn-arr *sya-s2* (signed-byte 32) 32 0)
+  (defsyn-arr *sya-p* (signed-byte 64) 32 0)
   (declaim (type u32 *syn-nn* *syn-an* *syn-tick* *syn-writes* *syn-on* *sya-k* *sya-n*) (type s32 *sya-acc*))
   (defparameter *syn-nn* 0)             ; the notes' partials
   (defparameter *syn-an* 0)             ; the analysis's
@@ -121,7 +123,7 @@
           (dotimes (c 18) (setf (aref *syv-src* c) #xFFFF (aref *syv-key* c) 0 (aref *syv-cls* c) 255
                                 (aref *syv-age* c) 0))
           (dotimes (v 64) (setf (aref *syn-genv* v) 0))
-          (dotimes (b +sya-bins+) (setf (aref *sya-s1* b) 0 (aref *sya-s2* b) 0))
+          (dotimes (b +syn-bins+) (setf (aref *sya-s1* b) 0 (aref *sya-s2* b) 0))
           (setq *syn-nn* 0 *syn-an* 0 *syn-tick* 0 *syn-on* 1 *sya-acc* 0 *sya-k* 0 *sya-n* 0)
           (syn-chip-init)
           1)))
@@ -209,20 +211,21 @@
     "a block's resonators: their powers, the peaks as the analysis's partials, a solve"
     (let ((qmin 255) (n 0))
       (declare (type u32 qmin n))
-      (dotimes (b +sya-bins+)
+      (dotimes (b +syn-bins+)
         (let* ((s1 (aref *sya-s1* b)) (s2 (aref *sya-s2* b))
-               (p (- (+ (* s1 s1) (* s2 s2)) (* (ash (* (aref *sya-coef* b) s1) -14) s2))))
+               (p (- (+ (* s1 s1) (* s2 s2)) (* (ash (* (aref *sya-coef* b) s1) -12) s2))))
           (declare (type s64 s1 s2 p))
           (setf (aref *sya-p* b) (max 0 p) (aref *sya-s1* b) 0 (aref *sya-s2* b) 0)))
-      ;; each power's attenuation: the amplitude 2 sqrt(P) / 256, log2 P / 2 + 1 - 8 octaves
-      (dotimes (b +sya-bins+)
+      ;; each power's attenuation: the amplitude 2 sqrt(P) / 128 of a full scale of 2^11 (SYN-FEED), log2 P / 2 +
+      ;; 1 - 7 - 11 octaves
+      (dotimes (b +syn-bins+)
         (let ((p (aref *sya-p* b)))
           (declare (type s64 p))
           (when (and (> p 0)
                      (or (= b 0) (> p (aref *sya-p* (- b 1))))
-                     (or (= b (- +sya-bins+ 1)) (>= p (aref *sya-p* (+ b 1)))))
-            (let* ((la (- (+ (ash (syn-log2 p) -1) 256) 2048))
-                   (q (min 255 (max 0 (ash (* (- (syn-log2 32767) la) 385) -12)))))
+                     (or (= b (- +syn-bins+ 1)) (>= p (aref *sya-p* (+ b 1)))))
+            (let* ((la (- (* 17 256) (ash (syn-log2 p) -1)))
+                   (q (min 255 (max 0 (ash (* la 385) -12)))))
               (declare (type s32 la q))
               (when (and (<= q 160) (< n 8))
                 (setf (aref *syp-pitch* (+ 64 n)) (* 16 (+ +sya-note0+ b)) (aref *syp-q* (+ 64 n)) q
@@ -252,14 +255,16 @@
     "a mixed frame into the analysis"
     (declare (type s32 l r))
     (setq *sya-acc* (+ *sya-acc* l r) *sya-k* (+ *sya-k* 1))
-    (when (= *sya-k* 8)
-      (let ((x (ash *sya-acc* -4)))
+    (when (= *sya-k* +sya-decim+)
+      ;; 16 frames of L + R: 32 samples, full scale 2^20; to 2^11, so that a resonator stays within 2^18 over a
+      ;; block and its product with a Q12 coefficient within 32 bits (a 486 has no 64-bit multiply)
+      (let ((x (ash *sya-acc* -9)))
         (declare (type s32 x))
         (setq *sya-acc* 0 *sya-k* 0)
-        (dotimes (b +sya-bins+)
+        (dotimes (b +syn-bins+)
           (let* ((s1 (aref *sya-s1* b))
-                 (s0 (- (+ x (ash (* (aref *sya-coef* b) s1) -14)) (aref *sya-s2* b))))
-            (declare (type s64 s1 s0))
+                 (s0 (- (+ x (ash (* (aref *sya-coef* b) s1) -12)) (aref *sya-s2* b))))
+            (declare (type s32 s1 s0))
             (setf (aref *sya-s2* b) s1 (aref *sya-s1* b) s0))))
       (setq *sya-n* (+ *sya-n* 1))
       (when (= *sya-n* +sya-block+)

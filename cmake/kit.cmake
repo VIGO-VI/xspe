@@ -49,7 +49,7 @@ if(NOT WIN32)
     check_include_file(sys/soundcard.h XSPE_HAVE_OSS)
 endif()
 # the media host (XSPE_MEDIA_HOST, cmake/switch.cmake; docs/media.md): ffmpeg, from the source cpmfile.json pins
-# (cmake/ffmpeg.cmake), or none
+# (cmake/ffmpeg.cmake), i915 (the GPU's video engine, no library), or none
 
 option(XSPE_WITH_VULKAN "the binary has the Vulkan presenter (OFF: tools/ctil/resolute/nogpu, runs with --no-gpu only)" ON)
 option(XSPE_WITH_METAL "the binary has the Metal presenter (OFF: tools/ctil/resolute/nogpu/nogpu_mtl.c, runs with --no-gpu only)" ON)
@@ -467,6 +467,16 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_MEDIA_UNSAFE_DECODE=1)
         endif()
         target_link_libraries(${XSPE_PREFIX} PRIVATE FFmpeg::avcodec FFmpeg::swscale)
+    endif()
+    if(XSPE_MEDIA_HOST_IS STREQUAL "i915")
+        # the media state's i915 back end (tools/ctil/resolute/media/medmfx.c, through unix/media.c): H.264 on
+        # the model's video engine, its headers made from the descriptions (tools/mediagen/mfxgen.cmake); no
+        # library
+        include(${PROJECT_SOURCE_DIR}/tools/mediagen/mfxgen.cmake)
+        xspe_mfxgen(${XSPE_GEN_DIR}/mfx kit_mfxgen)
+        add_dependencies(${XSPE_PREFIX} kit_mfxgen)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_MEDIA_I915)
+        target_include_directories(${XSPE_PREFIX} PRIVATE ${XSPE_GEN_DIR}/mfx)
     endif()
     xspe_window_check(xspe_sdl3 xspe_icon xspe_window_warnings "${XSPE_WITH_SDL3}" "${XSPE_SDL3_INCLUDE}"
         "${XSPE_SDL3_LIBRARY}" "${XSPE_RSVG_CONVERT}")

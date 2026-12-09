@@ -16,10 +16,10 @@
 ;;;; not if). The arguments: SPS, PPS and SH are the derived parser's structures (struct mfmt_h264_sps,
 ;;;; mfmt_h264_pps, mfmt_h264_slice_header); PIC and SL the decoding process's values that are no single field of
 ;;;; the stream (struct mfxd_pic, mfxd_slice in tools/ctil/resolute/media/medmfx.c): sizes in macroblocks, the
-;;;; surface's layout, where a slice's data is and where its next slice starts. The facts of which field means
-;;;; what are genxml's names ([MESAINTEL] gen90.xml) and the Kaby Lake PRM's MFX chapter ([INTELPRM]); the
-;;;; long-format field choices follow Intel's VA-API driver ([IVAAPI] gen8_mfd.c, gen9_mfd.c) and Mesa's anv
-;;;; ([MESAINTEL] genX_cmd_video.c, the gen 12 form of the same commands).
+;;;; surface's layout, where a slice's data is and where its next slice starts. Which field means what:
+;;;; genxml's names ([MESAINTEL] gen90.xml); the long-format choices follow Intel's VA-API driver ([IVAAPI]
+;;;; gen8_mfd.c, gen9_mfd.c, from memory) and Mesa's anv ([MESAANV] genX_cmd_video.c, the gen 12 form of the
+;;;; same commands); media_mfx holds each to libavcodec's decode, bit for bit.
 
 (in-package :isa.i915)
 
@@ -120,7 +120,7 @@
   ("Inline Data" "First MB Bit Offset" (logand sl.first-bit 7))
   ("Inline Data" "Last Slice" sl.last)
   ("Inline Data" "Fix Prev MB Skipped" 1)
-  ;; a damaged macroblock concealed as Mesa's anv does it ([MESAINTEL] genX_cmd_video.c): no effect on a whole
+  ;; a damaged macroblock concealed as Mesa's anv does it ([MESAANV] genX_cmd_video.c): no effect on a whole
   ;; stream
   ("Inline Data" "Intra Prediction Error Control" 1)
   ("Inline Data" "Intra 8x8/4x4 Prediction Error Concealment Control" 1)

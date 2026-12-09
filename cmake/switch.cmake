@@ -433,6 +433,7 @@ xspe_host_option(XSPE_MEDIA_HOST ${xspe_media_default}
     "the media host (the default: ffmpeg where it builds, else none)"
     ROWS
     "ffmpeg|unix|FFmpeg's libavcodec decoders and libswscale's conversions, built from cpmfile.json's release (media/medffm.c, cmake/ffmpeg.cmake)"
+    "i915|unix|H.264 on the Intel GPU's video engine (MFX), command streams of our own, no library, every other codec answering HOST-MEDIA-UNBUILT (media/medmfx.c, docs/media.md)"
     "none|unix,dos,android|no decoder: every open answers HOST-MEDIA-UNBUILT (media/media.c's own, or the dos resolute's)")
 foreach(xspe_mh ${XSPE_MEDIA_HOST_NAMES})
     string(TOUPPER ${xspe_mh} xspe_mh_u)

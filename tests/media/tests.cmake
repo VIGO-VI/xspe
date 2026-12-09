@@ -14,26 +14,16 @@ add_custom_command(OUTPUT ${media_gen_dir}/mfmt.h
     DEPENDS ctil ${media_gen_in} ${PROJECT_SOURCE_DIR}/tools/mediagen/gen.cmake
     COMMENT "tools/mediagen: the media formats' parsers (gen/mfmt.h)" VERBATIM)
 add_custom_target(media_mfmt DEPENDS ${media_gen_dir}/mfmt.h)
-# the i915 MFX back end's tables (tools/mediagen/mfx.lisp -> gen/mfxcmd.h): the commands of the model's genxml,
-# the batch check, the kernel's structures, the H.264 mappings of src/isa/i915/mfx.lisp
-set(i9 ${PROJECT_SOURCE_DIR}/src/isa/i915)
-set(mfx_gen_in ${XSPE_CORE} ${i9}/package.lisp ${i9}/model/${XSPE_I915_MODEL}.lisp ${i9}/genxml.lisp
-    ${i9}/gen/structs.lisp ${i9}/gen/cmds.lisp ${i9}/kmd.lisp ${i9}/mfx.lisp ${PROJECT_SOURCE_DIR}/tools/mediagen/mfx.lisp)
-list(JOIN mfx_gen_in "|" mfx_gen_list)
-add_custom_command(OUTPUT ${media_gen_dir}/mfxcmd.h
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${media_gen_dir}
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${mfx_gen_list}" -DOUT=${media_gen_dir}/mfxcmd.h
-        -P ${PROJECT_SOURCE_DIR}/tools/mediagen/gen.cmake
-    DEPENDS ctil ${mfx_gen_in} ${PROJECT_SOURCE_DIR}/tools/mediagen/gen.cmake
-    COMMENT "tools/mediagen: the MFX back end's tables (gen/mfxcmd.h)" VERBATIM)
-add_custom_target(media_mfxcmd DEPENDS ${media_gen_dir}/mfxcmd.h)
+# the i915 MFX back end's tables (tools/mediagen/mfxgen.cmake -> gen/mfxcmd.h; its mfmt.h is media_mfmt's own)
+include(${PROJECT_SOURCE_DIR}/tools/mediagen/mfxgen.cmake)
+xspe_mfxgen(${media_gen_dir}/mfx media_mfxcmd)
 # media_mfxcs: the MFX back end's command streams alone (no GPU, no FFmpeg), each picture's batch held to a
 # golden file (mfxcs.c)
 add_executable(media_mfxcs ${CMAKE_CURRENT_LIST_DIR}/mfxcs.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/oss.c)
-add_dependencies(media_mfxcs media_mfmt media_mfxcmd)
+add_dependencies(media_mfxcs media_mfxcmd)
 target_compile_definitions(media_mfxcs PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_MEDIA_I915 "CTIL_ENV_PREFIX=\"KIT_\"")
-target_include_directories(media_mfxcs PRIVATE ${media_gen_dir} ${CMAKE_CURRENT_LIST_DIR}
+target_include_directories(media_mfxcs PRIVATE ${media_gen_dir}/mfx ${CMAKE_CURRENT_LIST_DIR}
     ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
 add_test(NAME media_mfxcs COMMAND media_mfxcs ${CMAKE_CURRENT_LIST_DIR}/data/mfx)
 if(TARGET FFmpeg::avcodec)
@@ -61,9 +51,9 @@ if(TARGET FFmpeg::avcodec)
     # picture of each (mfx.c). It needs the model's GPU (its render node); without it, skipped
     add_executable(media_mfx ${CMAKE_CURRENT_LIST_DIR}/mfx.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c
         ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/oss.c)
-    add_dependencies(media_mfx media_mfmt media_mfxcmd)
+    add_dependencies(media_mfx media_mfxcmd)
     target_compile_definitions(media_mfx PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_MEDIA_I915 "CTIL_ENV_PREFIX=\"KIT_\"")
-    target_include_directories(media_mfx PRIVATE ${media_gen_dir} ${CMAKE_CURRENT_LIST_DIR}
+    target_include_directories(media_mfx PRIVATE ${media_gen_dir}/mfx ${CMAKE_CURRENT_LIST_DIR}
         ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
     target_link_libraries(media_mfx PRIVATE FFmpeg::avcodec)
     add_test(NAME media_mfx COMMAND media_mfx ${CMAKE_CURRENT_LIST_DIR}/data/mfx)
@@ -93,3 +83,7 @@ endif()
 # from its splits, the conversion by its pixels
 xspe_eval_test(isel_hostisa_media ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_HOSTISA}
     ${PROJECT_SOURCE_DIR}/src/hostisa/media/ffmpeg.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/media.lisp)
+# the i915 back end's command table (src/hostisa/media/i915.lisp) read back and priced: the CPU's part of a
+# picture apart from the engine's, and the submit's event the wait takes
+xspe_eval_test(isel_hostisa_mfx ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_HOSTISA}
+    ${PROJECT_SOURCE_DIR}/src/hostisa/media/i915.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/mfx.lisp)

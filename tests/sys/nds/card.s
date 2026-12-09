@@ -8,7 +8,11 @@ header:
         .ifdef  REC
         .ascii  "XSPERECBLOCK"          @ 000h the title: nds_rec's card
         .else
+        .ifdef  SHOW
+        .ascii  "XSPESCREENS "          @ 000h the title: the window tests' card (show9.s)
+        .else
         .ascii  "XSPEARM7TEST"          @ 000h the title
+        .endif
         .endif
         .ascii  "XSPE01"                @ 00Ch the game code, 010h the maker
         .org    0x20

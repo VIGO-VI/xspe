@@ -3,7 +3,8 @@
 # (ARMv5TE) and card7.s (ARMv4T), llvm-objcopy takes each text section as its program, and card.s puts them behind
 # a DS card header. The header's CRC-16 (the BIOS's, polynomial A001h reflected, from FFFFh) covers its first 15Eh
 # bytes: card.s is assembled once with CRC 0, the CRC worked out here, then again with it.
-# -DMC= -DOBJCOPY= -DSRC= -DOUT=: OUT/arm7.nds, and nds_rec's OUT/rec.nds (rec9.s, rec7.s) the same way.
+# -DMC= -DOBJCOPY= -DSRC= -DOUT=: OUT/arm7.nds, and nds_rec's OUT/rec.nds (rec9.s, rec7.s) and the window tests'
+# OUT/show.nds (show9.s, rec7.s) the same way.
 function(run)
     execute_process(COMMAND ${ARGN} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)
@@ -47,3 +48,5 @@ function(card_of name arm9 arm7 defs)
 endfunction()
 card_of(arm7 card9 card7 "")
 card_of(rec rec9 rec7 --defsym=REC=1)
+# the window tests' card (tests/window/screens.cmake): a picture on each screen, show9.s; rec7.s's ARM7 waits
+card_of(show show9 rec7 --defsym=SHOW=1)

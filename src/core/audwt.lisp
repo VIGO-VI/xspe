@@ -23,7 +23,8 @@
 ;;;;             voice stops there; an IRQ flag at the end if asked
 ;;;;   volume    a ramp of a level, in one of two scales: the GF1's 12-bit log
 ;;;;             (4-bit exponent e, 8-bit mantissa m: the Q15 gain (256 + m) x
-;;;;             2^e / 2^9, floored *unverified*) or a linear Q15 level. A ramp
+;;;;             2^e / 2^9, floored: the law of [GUS-SDK]'s VOL1.C table, full
+;;;;             scale 511/512) or a linear Q15 level. A ramp
 ;;;;             adds its increment every PERIOD frames (the GF1's 1, 8, 64,
 ;;;;             512) toward its end, loops or bounces as the wave does, sets
 ;;;;             its IRQ flag at the end if asked
@@ -148,7 +149,8 @@
 ;;; ---- the chip-level part ---------------------------------------------------------------------------------
 
 (defun aud-wt-log-gain (v)
-  "the Q15 gain of the GF1's 12-bit log volume V: (256 + mantissa) x 2^exponent / 2^9, floored"
+  "the Q15 gain of the GF1's 12-bit log volume V: (256 + mantissa) x 2^exponent / 2^9, floored ([GUS-SDK]
+   VOL1.C's table: the linear value (256 + m) x 2^e / 2^15, here times 64)"
   (declare (type s32 v))
   (let ((x (max 0 (min 4095 v))))
     (declare (type s32 x))

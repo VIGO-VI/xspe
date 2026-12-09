@@ -1,6 +1,8 @@
 ok log gain of 4095: 511 x 2^15 / 2^9: 32704
 ok log gain of 800h: 256 x 2^8 / 2^9: 128
 ok log gain of 0: 0
+ok log gain of 880h: 64 x 3: 192
+ok log gain of 940h: 64 x 5: 320
 ok bend +1200 cents: 131072
 ok bend -1200 cents: 32768
 ok bend +700 cents: 65536 x 1.498307 rounded: 98193

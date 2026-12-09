@@ -3807,14 +3807,20 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   ADPCM tables, the reference byte of 75h/77h/17h and the copyright string
   of E3h are [86BOX]'s (snd_sb_dsp.c, from DOSBox); the 4-bit ADPCM test's
   hash is a replay of 86Box's decode, not of a card.
-- **[GUS-SDK]** Advanced Gravis Computer Technology Ltd. *UltraSound
-  Software Development Kit* (version 2.22, 1993) *unverified* edition, its
-  *UltraSound Lowlevel ToolKit* and its hardware chapter: the GF1's ports
-  2x0h-2xFh and 3x0h-3x7h, the voice registers 00h-0Fh (80h-8Fh read), the
-  global ones 41h-4Ch, the 20.9 addresses, the 12-bit log volume and its
-  ramps, the IRQ source register 8Fh, the voice count's rate. src/dev/gus.
-  *(unverified: read from memory; the rate table 617400 / N and what a
-  program sees are [86BOX]'s snd_gus.c.)*
+- **[GUS-SDK]** Advanced Gravis, FORTE Technologies and Ingenuity Software,
+  *UltraSound Software Development Kit*, revision 2.22 (the user's copy,
+  ~/GUSDK222, never in the tree): ULTRAWRD.DOC (its sections 2.6.2, the
+  voice registers; 2.22, the volume ramps: the increment of bits 5:0 added
+  to the 12-bit volume every 1, 8, 64 or 512 updates at 1 / (1.6 us x the
+  voices), the 8Fh bits active low), INCS/GF1HWARE.H (the register numbers
+  and bits; 0Dh bit 2 the rollover), SOURCE/VOL1.C (`_gf1_volumes`, the
+  linear 0-511 to log 0-4095 table: log = exponent x 256 + mantissa with
+  the linear value (256 + mantissa) x 2^exponent / 2^15, so the gain law of
+  src/core/audwt.lisp), SOURCE/VOLRATE.C (`vol_rates`: an update's
+  microseconds by the voice count), SOURCE/VOL0RAMP.C (the start <= end
+  rule, the SDK's 64-4032 limits against the hardware's overshoot). The
+  pan law (0Ch) is not in it: *unverified*. What a program sees otherwise
+  is [86BOX]'s snd_gus.c (the rate table 617400 / N).
 
 ### SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)
 

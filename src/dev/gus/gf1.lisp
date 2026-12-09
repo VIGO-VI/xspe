@@ -1,8 +1,8 @@
 ;;;; gf1.lisp - the Gravis UltraSound (GF1): its ports, voice and global registers, DRAM, DMA, timers and IRQs.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The classic GUS ([GUS-SDK], Gravis's UltraSound Lowlevel ToolKit; what a
-;;;; program sees as [86BOX] snd_gus.c has it): a GF1 of 32 voices over up to
+;;;; The classic GUS ([GUS-SDK] revision 2.22: ULTRAWRD.DOC, GF1HWARE.H; what
+;;;; a program sees otherwise as [86BOX] snd_gus.c has it): a GF1 of 32 voices over up to
 ;;;; 1 MiB of DRAM, its voices core/audwt.lisp's bank (the GF1's 20.9
 ;;;; addresses its positions times 2^7, its 12-bit log volume the bank's
 ;;;; +WT-LOG12+ scale, its 16-bit addressing the bank's GF1-16 mode). Its
@@ -30,8 +30,12 @@
 ;;;; ramp's control (as 00h; bit 2 the rollover: refused once), 0Eh the
 ;;;; voices that run (14-32: the output rate is 617400 / N Hz floored, 44100
 ;;;; at 14, [86BOX]'s gusfreqs), 8Fh the IRQ source (the lowest voice with an
-;;;; IRQ: 60h|v a wave's, A0h|v a ramp's, 20h|v both, E0h none; the read
-;;;; clears it).
+;;;; IRQ: bit 7 clear its wave's, bit 6 clear its ramp's, bit 5 always set
+;;;; ([GUS-SDK] 2.6.2: 60h|v, A0h|v, 20h|v both, E0h none); the read clears it).
+;;;; The ramp's increment is added to the 12-bit volume every 1, 8, 64, 512
+;;;; frames ([GUS-SDK] 2.22); the hardware's overshoot past a limit with a
+;;;; large step (which the SDK avoids by its 64-4032 limits) is not described:
+;;;; the ramp stops at its end.
 ;;;; The global ones: 41h the DMA's control (bit 0 go, 1 DRAM to the host, 2
 ;;;; the 16-bit channel's addressing, 5 its IRQ, 6 read: the IRQ pending, 7
 ;;;; the sample's sign bit flipped), 42h its DRAM address / 16, 43h 44h the
@@ -131,7 +135,7 @@
 
 (defun irq-source (g)
   "the 8Fh value: the lowest voice with a wave or ramp IRQ, bit 7 clear for its wave's, bit 6 for its ramp's
-   ([GUS-SDK]; [86BOX] sets bit 7 when both are pending), E0h for none"
+   ([GUS-SDK] 2.6.2; [86BOX] sets bit 7 when both are pending), E0h for none"
   (declare (type gus g))
   (let ((w (gus-wt g)))
     (dotimes (c 32 #xE0)

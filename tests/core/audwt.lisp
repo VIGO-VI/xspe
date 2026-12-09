@@ -40,6 +40,9 @@
   (chk "log gain of 4095: 511 x 2^15 / 2^9" (aud-wt-log-gain 4095) 32704)
   (chk "log gain of 800h: 256 x 2^8 / 2^9" (aud-wt-log-gain #x800) 128)
   (chk "log gain of 0" (aud-wt-log-gain 0) 0)
+  ;; [GUS-SDK] VOL1.C's table: linear 3 is log 880h, 5 is 940h: the gain 64 x the linear value
+  (chk "log gain of 880h: 64 x 3" (aud-wt-log-gain #x880) 192)
+  (chk "log gain of 940h: 64 x 5" (aud-wt-log-gain #x940) 320)
   ;; pitch: 2^(c/1200)
   (chk "bend +1200 cents" (aud-wt-bend 65536 1200) 131072)
   (chk "bend -1200 cents" (aud-wt-bend 65536 -1200) 32768)

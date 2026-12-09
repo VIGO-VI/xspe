@@ -369,7 +369,7 @@ player or a MIDI synthesizer drives them by notes. Integers only:
 | fetch | 8-bit (signed, or unsigned) shifted left 8, 16-bit little-endian; the GF1's 16-bit addressing as a mode |
 | between | linear by the fraction's top 9 bits, floored; hold; or linear only below one sample a frame (the GF1's) |
 | ends | loop (the overshoot from the other end), bidirectional (reflected), or stop; an IRQ flag at the end |
-| volume | a ramp of a level in the GF1's 12-bit log scale ((256 + m) x 2^e / 2^9, floored, *unverified*) or linear Q15; its increment every 1, 8, 64 or 512 frames |
+| volume | a ramp of a level in the GF1's 12-bit log scale ((256 + m) x 2^e / 2^9, floored: [GUS-SDK]'s table) or linear Q15; its increment every 1, 8, 64 or 512 frames |
 | pan, mix | a Q15 gain a side; sample x volume x side by `aud-q15`, summed in s32, saturated once |
 | pitch | the sample's rate over the bank's, times 2^(cents/1200) (a Q16 table of 1200, rounded at transpile time; products floored) |
 | notes | an instrument (sample, loop, root, fine tune, rate, ADSR in linear Q15 a frame); key-on, key-off, bend, velocity |

@@ -2957,7 +2957,7 @@ effects, rules) and short quotes, never their text as a whole.
   with `XSPE_GBSM83_SST=ON`): 1000 cases of each of the GBSM83's 500 instructions, the state before and after
   and each M-cycle's bus access, which `tests/isa/gbsm83/sstdiff.lisp` compares with the description.
 
-### Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12, src/isa/cdc60)
+### Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12, src/isa/cdc60, src/isa/cdc48, src/isa/cdc16)
 
 The manuals are the bitsavers scans, read outside the repository
 (`pdf/cdc/` at the mirror bitsavers.trailing-edge.com; local copies in
@@ -2993,6 +2993,23 @@ were read as images.
   floating point pages are not read yet: FAD, FSB, FMU and FDV are
   refused; the MUF/DVF scaling and the AJP -0 cases are marked
   *(unverified)* in sem.lisp.
+- **[C1700RM]** Control Data Corporation. *1700 Computer System Reference
+  Manual*, publication 60153100, revision F, 1971-04-22 (bitsavers, `pdf/cdc/1700/`,
+  `60153100F_1700_Computer_System_Reference_Manual_Apr71.pdf`).
+  The 16-bit line of src/isa/cdc16: the instruction formats and the
+  address modes with table 3-2 and its examples (3-3 to 3-8), every
+  instruction (3-9 to 3-19), negative zero (3-20), the interrupt system
+  and table 4-1 (4-1 to 4-8), program protect, the A/Q channel's Reply
+  and Reject (section 5), the times (appendix A). The Reject for an
+  address nobody answers, DVI's remainder sign when it is not 0, and
+  SNO/SNF leaving the indicators are marked *(unverified)* in the source.
+- **[CY18HR]** Control Data Corporation. *Cyber 18 MOS Processor Macro
+  Level Hardware Reference Manual*, publication 96768300, revision B,
+  1977-09; and *Cyber 18 Processor with MOS Memory Macro Level Hardware
+  Reference Manual*, the same publication, revision D, 1981-07 (bitsavers,
+  `pdf/cdc/1700/cyber_18/`). The Cyber 18's enhanced instructions
+  (tables 4-8 to 4-12): not described yet; src/isa/cdc16 has the 1700's
+  basic set only.
 - **[C3600RM]** Control Data Corporation. *3600 Computer System Reference
   Manual*, publication 60021300, revision K, 1966-10. No text layer; not
   read: the 3600 is a skeleton (src/sys/cdc3600), *(unverified)*.

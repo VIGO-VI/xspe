@@ -20,7 +20,8 @@
 ;;;; and 13.1.17 PIRQx_ROUT *unverified*; QEMU's q35 runs): an ISA line N
 ;;;; goes to the 8259 pair's input N and the I/O APIC's input N (IRQ0 to
 ;;;; input 2); PIRQ A-H go to the I/O APIC's inputs 16-23 and, routed by
-;;;; LPC 60h-6Bh, to an 8259 input. Device D's pin P (1-4) is PIRQ
+;;;; LPC 60h-6Bh, to an 8259 input and the I/O APIC's input of the same
+;;;; number (QEMU's gsi_handler; Visopsys 0.92 takes its AHCI interrupt there). Device D's pin P (1-4) is PIRQ
 ;;;; (D + P - 1) mod 4 for D 0-24 and (P - 1) mod 4 for D 25-31 (SeaBIOS's
 ;;;; and QEMU's q35 swizzle, [QEMU-Q35] *unverified*). The 8259s reach the
 ;;;; CPU through the local APIC's LINT0 (lapic-extint-p); the I/O APIC's
@@ -31,6 +32,8 @@
 (declaim (type u32 *isa-lines* *pirq-lines* *cf8* *rst-cnt* *unassigned*))
 (defparameter *isa-lines* 0)      ; ISA IRQ 0-15 levels from the ISA devices, a bit each
 (defparameter *pirq-lines* 0)     ; PIRQ A-H levels, a bit each
+(declaim (type u32 *pirq-isa*))
+(defparameter *pirq-isa* 0)       ; the ISA IRQs the asserted PIRQs are routed to, a bit each
 (defparameter *cf8* 0)
 (defparameter *rst-cnt* 0)        ; CF9h, Reset Control
 (defparameter *unassigned* 0)     ; accesses no device answered
@@ -51,14 +54,22 @@
 ;;; ---- interrupt lines --------------------------------------------------------------------------------
 
 (defun pic-update ()
-  "the 8259 pair's inputs from the ISA lines and the routed PIRQs, the slave's INT on the master's IR2"
-  (let ((lines *isa-lines*))
-    (declare (type u32 lines))
+  "the 8259 pair's inputs from the ISA lines and the routed PIRQs, the slave's INT on the master's IR2; the
+   I/O APIC's inputs 0-15 the routed PIRQs too"
+  (let ((lines *isa-lines*) (routed 0))
+    (declare (type u32 lines routed))
     (dotimes (i 8)
       (when (logbitp i *pirq-lines*)
         (let ((irq (pirq-route i)))
           (declare (type u32 irq))
-          (when (< irq 16) (setq lines (logior lines (ash 1 irq)))))))
+          (when (< irq 16) (setq routed (logior routed (ash 1 irq)))))))
+    (setq lines (logior lines routed))
+    ;; QEMU's gsi_handler sends ISA IRQ N (a routed PIRQ's too) to the I/O APIC's input N as well
+    (unless (= routed *pirq-isa*)
+      (dotimes (n 16)
+        (unless (or (= n 0) (= (ldb (byte 1 n) routed) (ldb (byte 1 n) *pirq-isa*)))
+          (ioapic-set-line *ioapic* n (ldb (byte 1 n) lines))))
+      (setq *pirq-isa* routed))
     (dotimes (n 8)
       (i8259-set-line *pic-s* n (ldb (byte 1 (+ n 8)) lines)))
     (dotimes (n 8)
@@ -71,7 +82,7 @@
   (declare (type u32 n level))
   (setq *isa-lines* (if (= level 1) (logior *isa-lines* (ash 1 n)) (logand *isa-lines* (wrap 32 (lognot (ash 1 n))))))
   (pic-update)
-  (ioapic-set-line *ioapic* (if (= n 0) 2 n) level)
+  (ioapic-set-line *ioapic* (if (= n 0) 2 n) (if (= n 0) level (ldb (byte 1 n) (logior *isa-lines* *pirq-isa*))))
   (apic-deliver)
   nil)
 
@@ -99,7 +110,7 @@
       (apic-deliver)))
   nil)
 
-(defun pirq-update () "the PIRQ routing changed (LPC 60h-6Bh)" (pic-update) nil)
+(defun pirq-update () "the PIRQ routing changed (LPC 60h-6Bh)" (pic-update) (apic-deliver) nil)
 
 (defun pin-pirq (dev pin)
   "the PIRQ (0-3) of device DEV's interrupt pin PIN (1-4): INTA-INTD to PIRQA-D for 00:19.0-00:1F.0 (the ICH9's D25IR-D31IR at their defaults *unverified*), else rotated by the device number as the swizzle of [QEMU-Q35]"
@@ -420,7 +431,7 @@
 (defun q35-reset ()
   "the machine at power-on, or after a reset: the map, the devices, the CPU"
   (mem-reset)
-  (setq *isa-lines* 0 *pirq-lines* 0 *unassigned* 0)
+  (setq *isa-lines* 0 *pirq-lines* 0 *pirq-isa* 0 *unassigned* 0)
   (legacy-reset)
   (apic-reset)
   (devices-reset)

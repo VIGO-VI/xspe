@@ -8,7 +8,8 @@ GPU host". On Direct3D 12, `-DXSPE_GPU=dx12`, it is dx12pkg.lisp,
 dx12hosts.lisp, dx12shader.lisp and dx12frame.lisp. On Metal 4,
 `-DXSPE_GPU=mtl`, it is
 mtlpkg.lisp, mtlhosts.lisp, mtlshade.lisp, state.lisp, mtlstate.lisp, common.lisp
-and mtlframe.lisp.)
+and mtlframe.lisp. On the CPU, `-DXSPE_GPU=sw`, it is swpkg.lisp, vdhosts.lisp,
+swframe.lisp, swshade.lisp and swraster.lisp: "On the CPU" below.)
 
 The presenter draws what the abstract graphics state says
 (`src/core/gfx.lisp`, [docs/gfx.md](../../docs/gfx.md)), whatever GPU
@@ -285,12 +286,51 @@ share a word (the GS's 16-bit formats) are each written whole.
 `present-raster-module-pipeline` makes a compute pipeline of the module
 just built; `present-raster-dispatch` runs it.
 
+## On the CPU (`-DXSPE_GPU=sw`: `swpkg.lisp`, `swframe.lisp`, `swshade.lisp`, `swraster.lisp`)
+
+The software rasterizer is a GPU host whose GPU is the CPU, for cross-verification above all: the
+abstract state drawn by the rules of the Vulkan specification, so that a frame drawn on it and on a
+Vulkan device can be compared pixel by pixel (`tests/present/swgpu.cmake`). It opens no GPU and links
+no Vulkan; its pictures go to the screen resolute (a window, or offscreen for `--shot`,
+`--headless` and `KIT_PRESENT_DUMP`), as the SGX's and the i915's do.
+
+- **The algorithm, not its mapping.** `swraster.lisp` says what is computed: the draw's vertices,
+  then its triangles assembled, clipped and set up, then the tiles (32 x 32 pixels) of the area
+  drawn. The vertex loop and the tile loop are `(declare (independent))` loops, and so are a tile
+  row's edge functions and a clear's rows: ctil plans each onto the host ([docs/ctil.md](../../docs/ctil.md#independent-loops)),
+  the outer ones onto its worker threads (`KIT_PAR_WORKERS`), the leaf ones onto its SIMD lanes
+  (AVX2 where the build's ISA has it). Nothing here names a thread or a vector. A tile's
+  triangles are taken in the draw's order, and the tiles do not overlap, so a frame is the same on
+  any number of workers.
+- **The rules** (the file's header names the specification's sections): positions on a 1/256-pixel
+  grid, edge functions exact in 64-bit integers, one sample at the pixel centre with the top-left
+  rule, depth linear and varyings perspective-correct, depth converted to the attachment's format
+  before the compare, blending in float, logic ops on unorm channels, a channel stored as its
+  format's field (`TEXFMT` fields of the target's format, made at build time).
+- **Surfaces** are the host's own, one for each guest address, size and format, as Vulkan's images
+  are: a flip shows the surface at the display buffer's address. Nothing is written back to guest
+  memory yet (the Vulkan host writes frames back).
+- **Programs** (`swshade.lisp`): the machine's own, run on core's shading machine (`SHADE`) by the
+  machine's reference interpreter. The pair defines three hooks again: `present-sw-program-begin`,
+  `present-sw-vertex` and `present-sw-fragment`; each worker has its own `SHADE` and rows
+  (`(par-worker)`). The PS3's pair is `src/sys/ps3/presentsw.lisp` (the RSX's `VP-RUN` and `FP-RUN`).
+  Not SPIR-V on the CPU: the GPU hosts translate a machine's programs into their own language, and
+  the reference interpreters are what those translations are checked against already, so the CPU
+  runs the guest's semantics without a second translation of its own to trust.
+- **Textures** (`swshade.lisp`): core's `SHADE-SAMPLE` hook over a snapshot of the texture units,
+  texels through `TEXFMT-TEXEL`, linear and Z-order layouts, nearest and bilinear filters, every
+  address mode, the swizzle and the unit's sRGB and expand controls.
+- **Named gaps**, each said once and counted in the closing summary: mip levels other than the base,
+  the implicit level of detail, cube and 3D textures, block-compressed formats, other layouts,
+  points and lines, instances after the first, depth bias, the RSX's signed blend operations, MSAA.
+
 ## Tests (`tests/present`)
 
 | Test | What |
 |---|---|
 | `present_trace` | `frame.lisp` (a clear of colour and depth/stencil, a red triangle, a green quad, a flip) against the reference device and the reference Vulkan (the `defvk` model): every device call and Vulkan command with its structs (golden output) |
 | `present_gpu` | the same lowered with the unix and vulkan resolutes, run offscreen on the real device: the counts and six pixels of the shown frame against `gpu.out`; the frame is left in `build/tests/present/present.ppm`. Skipped without a device |
+| `present_swgpu` | `swscene.lisp`'s frame (depth, perspective, clipping, the top-left rule, blending, scissor, flat shading) on the software rasterizer: its output and frame hash against `tests/golden/present_swgpu.out`; then, with the ICD `XSPE_TEST_VK_ICD` names (lavapipe by default), the same frame on the Vulkan presenter, `ppmdiff.c` comparing them: no pixel more than 1 apart, the coverage the same |
 | `present_cleartrace` | `clearmask.lisp` (a clear, then a clear of green and alpha on the left half) against the reference device and model: the first clear is `vkCmdClearAttachments`, the second a draw of 6 vertices whose attachment 0 writes only green and alpha |
 | `present_cleargpu` | the same on the real device: the left half keeps the first clear's red and blue (`20338011` against `204080FF`). Skipped without a device |
 | `present_gxgpu` | `gxgpu.lisp`: GX's draws through the pair (src/isel/gxvk.lisp) with `--raster-check 1`: a rectangle, the TEV's add, lerp and sixteen stages, an I8 and a CMPR texture, each compared with the reference rasterizer's EFB (`raster check copy C: EFB equal`) and read by the CPU; then the CPU's writes of a colour and of a depth under a rectangle drawn with the depth test, on the GPU alone and with the reference beside it, read back; against `present_gxgpu.out`. In a build with GX and Vulkan; skipped without a device |

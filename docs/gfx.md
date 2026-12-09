@@ -290,6 +290,13 @@ the rest by name, counted. The CPU side of a machine whose reference
 rasterizer draws every primitive anyway (the PS1's) is the LFB upload of
 what it drew.
 
+The software rasterizer (`-DXSPE_GPU=sw`, src/present/sw*.lisp,
+src/present/README.md "On the CPU") draws the state on the CPU by the
+`vulkan` rules below, for cross-verification with a Vulkan device: the same
+frame on both, compared pixel by pixel (tests/present/swgpu.cmake). Its
+loops over vertices, tiles and a tile's rows are independent loops that
+ctil maps onto the host's workers and lanes (docs/ctil.md).
+
 ## Rasterization rules
 
 `raster rules` says how primitives cover pixels and attributes

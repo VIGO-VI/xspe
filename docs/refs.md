@@ -296,7 +296,16 @@ they belong to.
 - **[VKSPEC]** The Khronos Group. *Vulkan 1.4 specification*, Vulkan-Docs tag
   `v1.4.367` (the release of [VKXML]): "Precision and Operation of SPIR-V
   Instructions" (operation precisions in src/isa/spirv/flt.lisp, ext450.lisp)
-  and the shader interface rules (src/isa/spirv/shade.lisp).
+  and the shader interface rules (src/isa/spirv/shade.lisp). The software
+  rasterizer's rules (src/present/swraster.lisp, swshade.lisp): "Drawing
+  Commands" (Primitive Topologies), "Fixed-Function Vertex Post-Processing"
+  (Primitive Clipping, Coordinate Transformations, Controlling the Viewport),
+  "Rasterization" (Multisampling, Polygons, Basic Polygon Rasterization, the
+  top-left rule; Provoking Vertex), "Fragment Operations" (Scissor Test, Depth
+  Test, Stencil Test), "The Framebuffer" (Blending, Logical Operations, Color
+  Write Mask), "Image Operations" (Wrapping Operation, Texel Filtering) and
+  "Fundamentals" (Conversion from Floating-Point to Normalized Fixed-Point:
+  the tolerance of 1 in tests/present/swgpu.cmake).
 - **[KHDF13]** The Khronos Group. *Khronos Data Format Specification*, version
   1.3.1, 2020 (https://registry.khronos.org/DataFormat/specs/1.3/dataformat.1.3.html):
   "Shared Exponent" (`E5B9G9R9`), "S3TC Compressed Texture Image Formats"

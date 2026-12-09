@@ -7,7 +7,7 @@
 #   2. with VKINPUT and a Vulkan ICD named by VK_ICD (lavapipe's, or NVIDIA's: never another device, the
 #      loader sees only it), the frame drawn by the Vulkan presenter; ppmdiff compares the two frames: no
 #      pixel may differ by more than TOL (1: Vulkan's float-to-unorm conversion and its interpolation are
-#      not exact, [VKSPEC] 3.9.2 "Conversion from Floating-Point to Normalized Fixed-Point" and 28.7.1),
+#      not exact: [VKSPEC] "Conversion from Floating-Point to Normalized Fixed-Point", "Basic Polygon Rasterization"),
 #      and the coverage must be the same (a pixel one host draws and the other not differs by more)
 # Prints "SKIP: ..." for the second part without an ICD.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DSWINPUT="files" -DEXPECTED=swgpu.out -DOUT=dir -DT=tests/present

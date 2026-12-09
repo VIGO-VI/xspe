@@ -27,4 +27,7 @@ void CTIL_N(frame_on_wake)(void (*fn)(void));
 void CTIL_N(frame_blocked)(uint64_t ns);
 uint64_t CTIL_N(frame_shown)(void);
 void CTIL_N(frame_vblank)(uint64_t seq, uint64_t ns, uint64_t msc);
+/* the vblank the frame running now aims at (CLOCK_MONOTONIC ns; the table's HA_VBLANK row, one period after the
+   last aimed at least), or 0 when it aims at none: a window back end's commit target (wayland_raw's commit timer) */
+uint64_t CTIL_N(frame_aimed)(void);
 #endif

@@ -13,3 +13,4 @@ void CTIL_N(frame_on_wake)(void (*fn)(void)) { (void)fn; }
 void CTIL_N(frame_blocked)(uint64_t ns) { (void)ns; }
 uint64_t CTIL_N(frame_shown)(void) { return 0; }
 void CTIL_N(frame_vblank)(uint64_t seq, uint64_t ns, uint64_t msc) { (void)seq; (void)ns; (void)msc; }
+uint64_t CTIL_N(frame_aimed)(void) { return 0; }

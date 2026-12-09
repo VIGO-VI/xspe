@@ -166,6 +166,9 @@ uint64_t CTIL_N(frame_shown)(void)
 	return s;
 }
 
+/* the vblank this frame aims at, 0 none (hostframe.h) */
+uint64_t CTIL_N(frame_aimed)(void) { return HF.aimed; }
+
 /* frame SEQ was shown at the vblank of NS (CLOCK_MONOTONIC), its counter MSC (0 when the source has none) */
 void CTIL_N(frame_vblank)(uint64_t seq, uint64_t ns, uint64_t msc)
 {

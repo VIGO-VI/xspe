@@ -510,3 +510,94 @@
   (dotimes (k (* 2 n)) (setf (aref *eu-prog* k) (aref *eu-code* k)))
   (setq *eu-nprog* n)
   nil)
+
+;;; ---- the reference kernel's dispatch (ctil --eval)
+;;;
+;;; drm.lisp's reference kernel keeps the last STATE_BASE_ADDRESS, MEDIA_CURBE_LOAD and
+;;; MEDIA_INTERFACE_DESCRIPTOR_LOAD of a batch and gives GPGPU_WALKER here. Each thread of each group runs
+;;; on the guest above: the kernel from the instruction base plus the descriptor's Kernel Start Pointer,
+;;; r0.1, r0.6 and r0.7 the group's X, Y and Z (brw_from_nir.cpp's emit_work_group_id_setup), r1 on the
+;;; CURBE's registers from the descriptor's read offset; the channels SIMD8 or SIMD16 (the walker's SIMD
+;;; Size), the last thread of a group's row those of the Right Execution Mask. The data port is the buffer
+;;; the general state's base lies in, General State Buffer Size pages of it. A thread that does not end
+;;; with EOT stops the reference with its reason.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun drm-ref-field (spec words field)
+    "FIELD of the command or struct SPEC whose dwords are WORDS: an address or an offset whole (its bits in
+     place in the dword it starts in, the bits below 0), any other its value"
+    (destructuring-bind (name lo hi type &rest r) (i915-field-spec spec field)
+      (declare (ignore name r))
+      (let ((big (loop for w in words for k from 0 sum (ash w (* 32 k)))))
+        (if (member type '("address" "offset") :test #'string=)
+            (ash (ldb (byte (1+ (- hi lo)) lo) big) (- lo (* 32 (floor lo 32))))
+            (ldb (byte (1+ (- hi lo)) lo) big)))))
+
+  (defun drm-ref-object-at (objects addr)
+    "(gpu . bytes) of the buffer of OBJECTS that holds the GPU address ADDR"
+    (or (find-if (lambda (o) (and (>= addr (car o)) (< addr (+ (car o) (length (cdr o)))))) objects)
+        (error "the GPU address ~X is in no buffer given" addr)))
+
+  (defun drm-ref-u32 (bytes at)
+    (let ((v 0)) (dotimes (i 4 v) (setq v (logior v (ash (aref bytes (+ at i)) (* 8 i)))))))
+
+  (defun drm-ref-walk (state objects)
+    "GPGPU_WALKER (the first of STATE, ((name . dwords) ...)) run on the EU guest"
+    (flet ((cmd (name) (or (cdr (assoc name state :test #'string=)) (error "a dispatch with no ~A" name)))
+           (f (kind name words field) (drm-ref-field (i915-spec kind name) words field)))
+      (let* ((sba (cmd "STATE_BASE_ADDRESS")) (walker (cmd "GPGPU_WALKER"))
+             (gsba (f :cmd "STATE_BASE_ADDRESS" sba "General State Base Address"))
+             (dsba (f :cmd "STATE_BASE_ADDRESS" sba "Dynamic State Base Address"))
+             (isba (f :cmd "STATE_BASE_ADDRESS" sba "Instruction Base Address"))
+             (gsize (* 4096 (f :cmd "STATE_BASE_ADDRESS" sba "General State Buffer Size")))
+             (curbe (cmd "MEDIA_CURBE_LOAD")) (idl (cmd "MEDIA_INTERFACE_DESCRIPTOR_LOAD"))
+             (idd-at (+ dsba (f :cmd "MEDIA_INTERFACE_DESCRIPTOR_LOAD" idl "Interface Descriptor Data Start Address")
+                        (* 32 (f :cmd "GPGPU_WALKER" walker "Interface Descriptor Offset"))))
+             (ido (drm-ref-object-at objects idd-at))
+             (idd (loop for k below 8 collect (drm-ref-u32 (cdr ido) (+ (- idd-at (car ido)) (* 4 k)))))
+             (ksp (+ isba (f :struct "INTERFACE_DESCRIPTOR_DATA" idd "Kernel Start Pointer")))
+             (ko (drm-ref-object-at objects ksp))
+             (read-len (f :struct "INTERFACE_DESCRIPTOR_DATA" idd "Constant URB Entry Read Length"))
+             (read-off (f :struct "INTERFACE_DESCRIPTOR_DATA" idd "Constant URB Entry Read Offset"))
+             (curbe-at (+ dsba (f :cmd "MEDIA_CURBE_LOAD" curbe "CURBE Data Start Address")))
+             (co (drm-ref-object-at objects curbe-at))
+             (simd (f :cmd "GPGPU_WALKER" walker "SIMD Size"))
+             (width (1+ (f :cmd "GPGPU_WALKER" walker "Thread Width Counter Maximum")))
+             (right (logand (f :cmd "GPGPU_WALKER" walker "Right Execution Mask") (if (= simd 0) #xFF #xFFFF)))
+             (go (drm-ref-object-at objects gsba))
+             (threads 0) (steps 0))
+        (when (> simd 1) (error "a GPGPU_WALKER of SIMD32"))
+        (when (> (+ (* 32 read-off) (* 32 read-len)) (- (length (cdr co)) (- curbe-at (car co))))
+          (error "the CURBE's registers past its buffer"))
+        ;; the kernel: the instructions from its start to its buffer's end, 8192 at most
+        (let ((n (min 8192 (floor (- (length (cdr ko)) (- ksp (car ko))) 16))))
+          (dotimes (k n)
+            (let ((b (+ (- ksp (car ko)) (* 16 k))))
+              (setf (aref *eu-prog* (* 2 k)) (logior (drm-ref-u32 (cdr ko) b) (ash (drm-ref-u32 (cdr ko) (+ b 4)) 32))
+                    (aref *eu-prog* (+ 1 (* 2 k)))
+                    (logior (drm-ref-u32 (cdr ko) (+ b 8)) (ash (drm-ref-u32 (cdr ko) (+ b 12)) 32)))))
+          (setq *eu-nprog* n))
+        (setq *eu-dp-map* (first (find (cdr go) *dev-maps* :key #'cddr)) *eu-dp-base* (- gsba (car go))
+              *eu-dp-size* (min gsize (- (length (cdr go)) (- gsba (car go)))) *eu-faults* 0)
+        (loop for z from (f :cmd "GPGPU_WALKER" walker "Thread Group ID Starting/Resume Z")
+                below (f :cmd "GPGPU_WALKER" walker "Thread Group ID Z Dimension") do
+          (loop for y from (f :cmd "GPGPU_WALKER" walker "Thread Group ID Starting Y")
+                  below (f :cmd "GPGPU_WALKER" walker "Thread Group ID Y Dimension") do
+            (loop for x from (f :cmd "GPGPU_WALKER" walker "Thread Group ID Starting X")
+                    below (f :cmd "GPGPU_WALKER" walker "Thread Group ID X Dimension") do
+              (dotimes (tx width)
+                (eu-thread-start (if (= tx (- width 1)) right (if (= simd 0) #xFF #xFFFF)))
+                (eu-grf-set 4 4 x)
+                (eu-grf-set 24 4 y)
+                (eu-grf-set 28 4 z)
+                (dotimes (k (* 8 read-len))
+                  (eu-grf-set (+ 32 (* 4 k)) 4 (drm-ref-u32 (cdr co) (+ (- curbe-at (car co)) (* 32 read-off) (* 4 k)))))
+                (let ((st (eu-run)))
+                  (incf threads)
+                  (incf steps *eu-steps*)
+                  (unless (= st 1)
+                    (error "EU thread of group (~D ~D ~D): state ~D, reason ~D at instruction ~D" x y z st *eu-why*
+                           *eu-ip*)))))))
+        (when *drm-trace*
+          (format t "  the EU guest ran ~D threads, ~D instructions, ~D data port faults~%" threads steps
+                  *eu-faults*))))))

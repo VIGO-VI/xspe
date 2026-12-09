@@ -424,7 +424,8 @@
 ;;; "xe") on the model's device, the others absent; each ioctl is printed with its struct and answered with
 ;;; fixed handles; a buffer's mmap offset is its handle times 1 MiB; a batch runs MI_STORE_DATA_IMM (to a
 ;;; pinned or bound buffer) and ends at MI_BATCH_BUFFER_END; the commands of *DRM-REF-STATE* are printed and
-;;; read past (no EU code runs here); any other command refused. On xe a bind's PAT
+;;; kept, and GPGPU_WALKER's threads run on the EU guest where the model has one (euexec.lisp, gen 9); any
+;;; other command refused. On xe a bind's PAT
 ;;; index must be the model's, a wait's absolute timeout later than the clock.
 
 (defvar *drm-trace* t "print each reference ioctl")
@@ -433,7 +434,7 @@
 (defvar *drm-ref-binds* nil "xe: ((address . handle) ...), the VM's binds")
 (defvar *drm-ref-state* '("PIPE_CONTROL" "PIPELINE_SELECT" "STATE_BASE_ADDRESS" "MEDIA_VFE_STATE" "MEDIA_CURBE_LOAD"
                           "MEDIA_INTERFACE_DESCRIPTOR_LOAD" "GPGPU_WALKER" "MEDIA_STATE_FLUSH")
-  "the commands the reference reads past (printed, their length checked): state and dispatches")
+  "the commands the reference reads (printed, their length checked): state and dispatches")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun drm-ioctl-named (request)
@@ -447,7 +448,7 @@
     (or (find (* handle #x100000) *dev-maps* :key #'second) (error "buffer ~D is not mapped" handle)))
   (defun drm-ref-run (batch objects)
     "run BATCH's bytes as a batch buffer; OBJECTS ((gpu . bytes) ...) the pinned buffers"
-    (let ((at 0))
+    (let ((at 0) (state nil))
       (labels ((dw (n) (let ((v 0)) (dotimes (i 4 v) (setq v (logior v (ash (aref batch (+ at (* 4 n) i)) (* 8 i)))))))
                (store (addr v)
                  (let ((o (find-if (lambda (o) (and (>= addr (car o)) (< addr (+ (car o) (length (cdr o)))))) objects)))
@@ -482,6 +483,12 @@
                      (when *drm-trace*
                        (format t "  ~A (~D dwords)~:[~;~:*: ~{~8,'0X~^ ~}~]~%" name len
                                (and (string= name "GPGPU_WALKER") (loop for k from 1 below len collect (dw k)))))
+                     ;; the state a dispatch reads kept; a dispatch run by the EU guest where the model has one
+                     ;; (euexec.lisp's DRM-REF-WALK)
+                     (let ((words (loop for k below len collect (dw k))))
+                       (setq state (cons (cons name words) (remove name state :key #'car :test #'string=)))
+                       (when (and (string= name "GPGPU_WALKER") (fboundp 'drm-ref-walk))
+                         (funcall 'drm-ref-walk state objects)))
                      (incf at (* 4 len))))
                   (t (error "the reference runs no command ~8,'0X (~{~A~^ ~})" w names)))))))))
 

@@ -38,7 +38,8 @@ xspe_eval_test(i915_drm_xe ${XSPE_CORE} ${XSPE_I915_LNL} ${i915_t}/smoke.lisp ${
 # the Pre_Xe encoder (src/isa/i915/euenc.lisp) against the words of Mesa's EU tests (skl)
 xspe_eval_test(i915_euenc ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_t}/euenc.lisp)
 # a compute dispatch (src/isa/i915/gpgpu.lisp) of the fill kernel (csfill.lisp) against the reference kernel
-xspe_eval_test(i915_cs ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
+xspe_eval_test(i915_cs ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/eusem.lisp ${i915_src}/euexec.lisp
+    ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
     ${i915_t}/cs.lisp)
 # the EU as a guest (src/isa/i915/euexec.lisp): csfill.lisp's kernel and a SIMD16 kernel of control flow run and checked
 xspe_eval_test(i915_euexec ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/eusem.lisp

@@ -4283,7 +4283,29 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (pick_nan and default_nan's `g_assert_not_reached` with a zero
   float_status: QEMU aborts on a NaN operand, inf - inf, inf * 0, and
   legacy_round_n's asserts; qfloat.lisp refuses those), and
-  `mmvec/hvx_ieee_fp.c` (qf_max_sf ... qf_min_hf); for the gathers and
+  `mmvec/hvx_ieee_fp.c` (qf_max_sf ... qf_min_hf); for the extended
+  qfloat of V79 and later (qfloat.lisp, hvx.lisp): `mmvec/mmvec.h`
+  (MMVector.ext, a byte per word with 4 bits used; set_extended_bits,
+  get_extended_bits; V_EXTENDED_BYTEVAL 0x0a), `hex_common.py`
+  (gen_clear_ext, gen_clear_ext_pair: every written vector's bits set to
+  0x0a before the instruction, under a :condexec instruction's
+  predicate), `translate.c` (the future copies and the commit copy
+  sizeof(MMVector), the bits too), `gen_tcg_hvx.h` (vassign, vcombine
+  copy the vector's bytes only), `mmvec/macros.h` (fPARSEQF_EXT,
+  fQFADD, fQFMPY, fCONVERT_*, GET_VEXT, SET_VEXT, fGETQFEXT_BIT,
+  fSETQFEXT_BIT, fQF_VILOG2, fCONVERT_F8_TO_QF16), `mmvec/hvx_qfloat.c`
+  (qfloat_unpack_ext_parts, parse_extqf16/32, qfloat_round_ext_parts,
+  qfloat_pack_ext, qfloat_ext_overflow/underflow, negate_lreq,
+  handle_infinity_nan_add/mpy, conv_*_extqf*, conv_qf32_to_bf,
+  qfloat_apply_inexact, qf_vilog2, is_daz_mode), `mmvec/mmvec_qfloat.h`
+  (the extqf* patterns, E_MIN_EXTQF*, CVI_QFRND_MODE to nearest even),
+  `reg_fields_def.h.inc` (USR_FPDAZ 17, USR_FPSAT 24), and for FP8
+  (hvxfp.lisp) `mmvec/hvx_ieee_fp.c`/`.h` (E4M3FNUZ, bias 8, the NaN
+  0x80: f8_to_f16, f16_to_f8, f8_bias7_to_f16, f16_to_f8_bias7,
+  fp_*_f8, fp_*_hf_f8). The extended format, its bits' meaning and FP8
+  are QEMU's rules: Qualcomm's HVX PRM was not read *(the hardware's
+  unverified)*. `target/hexagon` and `fpu` of the tree read (~/qemu at
+  c883f55604) are byte-identical to the commit above; for the gathers and
   scatters (vtcm.lisp): `mmvec/macros.h` (fGATHER_INIT, fSCATTER_INIT,
   fVLOG_VTCM_*, fVALIGN, fVLASTBYTE, SCATTER_OP_WRITE_TO_MEM,
   fSTORERELEASE), `mmvec/system_ext_mmvec.c`, `op_helper.c`
@@ -4318,7 +4340,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   tests/sys/cdsp/hvxgen.py's program: tests/sys/cdsp/hvx.out, 406 lines,
   every HVX instruction of v68 the description runs and 24 load and store
   cases, the same in the cDSP machine; tests/sys/cdsp/qf.out (qfgen.py's
-  qfloat program, the pairs QEMU aborts on in qfabort.lisp), sg.out
+  qfloat program, the pairs QEMU aborts on in qfabort.lisp), qfx.out
+  (qfxgen.py's program of V79's extended qfloat, its bits and FP8, run
+  `-M qcs6490-cdsp -cpu v79`: 809 cases, no pair aborts), sg.out
   (sggen.py's gathers and scatters) and prio.out (three threads at
   priorities 1, 3, 2 take swi 2, 4, 8: threads 2, 3, 1). Before it, the
   FreeBSD package qemu-system-hexagon 11.1.2 was used (the same registers

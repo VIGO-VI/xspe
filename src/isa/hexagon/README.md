@@ -58,10 +58,11 @@ names them); `ctil --eval` of the description's files and a
 `(format t "~D" (hex-refusal-count))` prints it. In v68: 18, 13 HVX
 (vextract's WARN; vdeal and vshuff of a pair, the element type v; vhist,
 vhistq and the 8 vwhist, READ_EXT_VREG) and 5 other semantics (pause,
-trace, dczeroa, break, cabacdecbin's index). At run time qfloat.lisp
-refuses where QEMU aborts (a NaN operand, inf - inf, inf * 0, the
-asserts of legacy_round_n) and every qfloat instruction from V79 (the
-extended format, not described). At run time (sys.lisp) the system mode
+trace, dczeroa, break, cabacdecbin's index); in v73 19 and in v79 20, the
+same HVX ones (tests/golden/hexagon_refusals_v*.out). At run time
+qfloat.lisp refuses where QEMU's legacy qfloat (V68-V78) aborts (a NaN
+operand, inf - inf, inf * 0, the asserts of legacy_round_n); the
+extended format of V79 and later has no such case. At run time (sys.lisp) the system mode
 refuses: tlbpp, a second TLB match (QEMU's imprecise 0x44), setimask
 and setprio of another thread, an interrupt to the guest through the
 L2VIC (CCR.VV1-3), a tlblock or k0lock already held.
@@ -80,6 +81,13 @@ scalar stores, slot 0 then 1, under their byte mask. In system mode an
 HVX packet with SSR.XE clear raises 0x16. In the semantics a vector is
 its base in `vbuf` and an element (`VdV.w[i]`, the pair's `v[k]`) a place
 (`hex-velt`, csem.lisp); a vector local takes a scratch vector.
+
+From V79 each vector register has qfloat's extension bits beside it
+(`vext`, 4 bits a word: qfloat.lisp): a written vector's bits are set to
+#xA before its instruction runs (under a conditional instruction's
+predicate), as QEMU's hex_common.py gen_clear_ext does; the qfloat
+instructions, vsetqfext and vmerge then write their own; the copies of a
+vector (future, commit, a read-write operand) carry them.
 
 Two points of QEMU's C, as it compiles them: `fVSATW(A)` casts only A's
 leftmost operand to 64 bits (an unparenthesised macro argument), so
@@ -120,7 +128,11 @@ the default NaN 0x7FFFFFFF/0x7FFF. `cdsp_hvx` checks them against QEMU
 but the bf instructions and vconv (llvm-mc assembles them from v73 only)
 and vcvt between hf and the integers (QEMU 11.2.0-rc1 crashes on them:
 its ext.idef calls the _scalbn conversions without a float_status, a
-QEMU idiosyncrasy).
+QEMU idiosyncrasy). FP8 (V79): the f8 element as QEMU defines it
+(E4M3FNUZ, bias 8, no infinity, the one NaN 0x80; the PRM not read,
+*unverified*), widened exactly to hf for vadd, vsub, vmpy (and its
+accumulate), vfmin, vfmax, narrowed to nearest even by vcvt (USR.FPSAT
+saturates, else an overflow is the NaN); `cdsp_qfx` checks them.
 
 ## System mode (sys.lisp)
 
@@ -167,8 +179,8 @@ the mode is User, an exception stops the run (stop 2). `sysmode` 1
 | `macros.lisp` | the f-macros of the semantics (QEMU's macros.h as facts) |
 | `ctrl.lisp` | control register reads and writes by version |
 | `fp.lisp` | floating point: USR's rounding and flags, the trap, the F2 instructions |
-| `hvxfp.lisp` | HVX's IEEE floating point: the sf, hf and bf elements |
-| `qfloat.lisp` | HVX's qfloat: qf16 and qf32, QEMU's legacy path (V68-V73), add, multiply, convert, max/min |
+| `hvxfp.lisp` | HVX's IEEE floating point: the sf, hf, bf and f8 elements |
+| `qfloat.lisp` | HVX's qfloat: qf16 and qf32, QEMU's legacy path (V68-V78) and extended one (V79+, the extension bits), add, multiply, convert, vilog2, max/min |
 | `vtcm.lisp` | HVX's gathers and scatters, the scatter release |
 | `hvx.lisp` | HVX: vector elements, the operands' copies, vector loads and stores, the commit, the HVX f-macros |
 | `sys.lisp` | system mode: S and G registers, modes, events, the TLB, interrupts, the system instructions |
@@ -211,7 +223,10 @@ runs every HVX instruction of v68 the description does not refuse (382
 cases) and 24 load and store cases against QEMU's output; `cdsp_qf` the
 qfloat instructions of v68 on their types' edge values and random pairs
 (qfgen.py; the pairs QEMU aborts on are in qfabort.lisp, which
-`hexagon_qfabort` checks are refused); `cdsp_sg` the gathers and scatters
+`hexagon_qfabort` checks are refused); in a build whose model is v79,
+`cdsp_qfx` V79's extended qfloat, vgetqfext, vsetqfext, vmerge and the
+f8 instructions, each output vector with its extension bits (qfxgen.py,
+809 cases; QEMU with -cpu v79 aborts on none); `cdsp_sg` the gathers and scatters
 on the VTCM (sggen.py); `cdsp_prio` an interrupt's target thread by
 priority.
 
@@ -221,6 +236,6 @@ WORDS llvm-mc23`; `qemuref.py 23 qprog/*.s`.
 
 ## Next
 
-- HVX: the extended qfloat of V79+, vhist's tests, the 64-byte length of V60-V65 against a reference.
+- HVX: vhist's tests, the 64-byte length of V60-V65 against a reference; V81's qfloat (vconv_bf_qf32, the f8 and qf16 conversions, USR.FPDAZ) is described but not yet tested against QEMU.
 - An interrupt to the guest through the L2VIC's VID (CCR.VV1-3).
 - A recompiler after the interpreter.

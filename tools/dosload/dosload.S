@@ -68,7 +68,13 @@
  *     sel's bits 23:16 to its port, bits 15:0 (an index register; sel 0: none), reads PORT (a
  *     device's acknowledge; 0: none), counts it and sends the EOI; port 0xFFFFFFFF closes it
  *     (masked again). -1: refused (another IRQ). The program gets IRQs only with IF set (sti)
- *   X_IRQN(irq) -> the IRQs counted for IRQ 3-7 (a u32 that wraps), -1 for another
+ *     X_IRQ(1, 0x60, 0) opens the keyboard's IRQ 1 instead: at each, every byte the 8042 holds goes to
+ *     a ring of KB_RING bytes (the mouse's, status bit 5, dropped; the newest dropped when it is full)
+ *   X_IRQN(irq) -> the IRQs counted for IRQ 3-7 (a u32 that wraps), for IRQ 1 the bytes taken; -1 for another
+ *   X_KBREAD(buf, max) -> the keyboard's bytes (set 1 while the 8042 translates, as the BIOS leaves it)
+ *     copied to buf, oldest first, at most max: their number. The 8042 is emptied into the ring first, so
+ *     it works with IRQ 1 closed too (polled), and takes the bytes that came while a real-mode call
+ *     (X_DOS) kept IRQ 1 masked
  *   X_DOS(ax | cx << 16, bx, buf, len) -> int 21h with those registers, DS:DX and DS:SI the
  *     first 128 bytes of buf, ES:DI the next 128, the DTA the bytes from 256 (len at most 512 bytes, copied
  *     in before and out after): ax (zero-extended), or -ax (the DOS error) when carry is set
@@ -127,6 +133,8 @@
 	.set X_DMAMAP, 0x6F360018
 	.set X_IRQ, 0x6F360019
 	.set X_IRQN, 0x6F36001A
+	.set X_KBREAD, 0x6F36001B
+	.set KB_RING, 256		/* X_KBREAD's ring: a power of 2 */
 	.set X_DOS, 0x6F360017
 
 	/* PTE bits the CPU leaves to software (AVL, bits 9 to 11) */
@@ -690,7 +698,7 @@ calibrate:
 	movl %eax, clock_hz
 	ret
 
-/* build_idt: exception stubs; #PF, the system call, IRQ0, IRQ3-7 (at 0x20: X_IRQ) */
+/* build_idt: exception stubs; #PF, the system call, IRQ0, IRQ1 and IRQ3-7 (at 0x20: X_IRQ) */
 build_idt:
 	xorw %bx, %bx
 	movl $idt_stubs, %eax
@@ -704,7 +712,10 @@ build_idt:
 3:	cmpw $0x20, %bx
 	jne 4f
 	movl $irq0, %eax
-4:	cmpw $0x23, %bx
+4:	cmpw $0x21, %bx
+	jne 8f
+	movl $irq1, %eax
+8:	cmpw $0x23, %bx
 	jb 5f
 	cmpw $0x27, %bx
 	ja 5f
@@ -927,6 +938,47 @@ irq0:
 	popl %ds
 	popl %eax
 	iretl
+
+/* IRQ 1, the keyboard (X_IRQ 1): the 8042's bytes into kb_ring */
+irq1:
+	pushl %eax
+	pushl %ecx
+	pushl %edx
+	pushl %ds
+	movw $SEL_D32, %ax
+	movw %ax, %ds
+	call kb_drain
+	movb $0x20, %al
+	outb %al, $0x20
+	popl %ds
+	popl %edx
+	popl %ecx
+	popl %eax
+	iretl
+
+/* kb_drain: (DS the loader's data, interrupts off) every byte the 8042 holds, at most 32, into kb_ring and
+ * counted in irq_cnt[1]: a keyboard's byte when the status's bit 0 (output full) is set and bit 5 (the
+ * mouse's) clear; the mouse's read and dropped. eax, ecx, edx clobbered */
+kb_drain:
+	movl $32, %ecx
+1:	inb $0x64, %al
+	testb $1, %al
+	jz 9f
+	movb %al, %ah
+	inb $0x60, %al
+	testb $0x20, %ah
+	jnz 2f
+	movl kb_head, %edx
+	subl kb_tail, %edx
+	cmpl $KB_RING, %edx
+	jae 2f
+	movl kb_head, %edx
+	andl $KB_RING - 1, %edx
+	movb %al, kb_ring(%edx)
+	incl kb_head
+	incl irq_cnt + 4
+2:	loop 1b
+9:	ret
 
 /* IRQ 3-7: the stub pushes its IRQ. An IRQ 7 not in service is spurious: no count, no EOI */
 	.balign 8
@@ -1700,6 +1752,8 @@ sys80:
 	je sys_irq
 	cmpl $X_IRQN, %eax
 	je sys_irqn
+	cmpl $X_KBREAD, %eax
+	je sys_kbread
 	cmpl $X_DOS, %eax
 	je sys_dos
 	movl %eax, r_sys
@@ -2014,12 +2068,14 @@ sys_dmamap:
 8:	FLUSH_TLB			/* no frame for a page table: what is done stays */
 	jmp sys_fail
 
-/* sys_irq(irq, port): IRQ 3-7 open (port 0xFFFFFFFF: closed), its count from 0 */
+/* sys_irq(irq, port): IRQ 1 or 3-7 open (port 0xFFFFFFFF: closed), its count from 0 */
 sys_irq:
 	movl sc_a0, %ecx
+	cmpl $1, %ecx
+	je 2f
 	cmpl $3, %ecx
 	jb sys_fail
-	cmpl $7, %ecx
+2:	cmpl $7, %ecx
 	ja sys_fail
 	movl $1, %ebx
 	shll %cl, %ebx
@@ -2048,12 +2104,33 @@ sys_irq:
 	xorl %eax, %eax
 	jmp sys_ret
 
+/* sys_kbread(buf, max): the 8042 emptied into kb_ring, then the ring's bytes to buf, oldest first */
+sys_kbread:
+	call kb_drain
+	movl sc_a0, %edi
+	movl sc_a1, %ecx
+	xorl %eax, %eax
+1:	cmpl %ecx, %eax
+	jae 9f
+	movl kb_tail, %edx
+	cmpl kb_head, %edx
+	je 9f
+	andl $KB_RING - 1, %edx
+	movb kb_ring(%edx), %dl
+	movb %dl, %es:(%edi,%eax)
+	incl kb_tail
+	incl %eax
+	jmp 1b
+9:	jmp sys_ret
+
 /* sys_irqn(irq) -> its count */
 sys_irqn:
 	movl sc_a0, %ecx
+	cmpl $1, %ecx
+	je 2f
 	cmpl $3, %ecx
 	jb sys_fail
-	cmpl $7, %ecx
+2:	cmpl $7, %ecx
 	ja sys_fail
 	movl irq_cnt(,%ecx,4), %eax
 	jmp sys_ret
@@ -2871,6 +2948,9 @@ irq_cnt:	.space 8 * 4		/* X_IRQ: the counts, by IRQ */
 irq_ack:	.space 8 * 2		/* X_IRQ: the acknowledge ports, by IRQ */
 irq_sel:	.space 8 * 4		/* X_IRQ: an index register and its value, by IRQ */
 irq_open:	.space 4		/* X_IRQ: the IRQs open (master bits) */
+kb_head:	.space 4		/* X_KBREAD: the bytes put in kb_ring and taken (u32s that wrap) */
+kb_tail:	.space 4
+kb_ring:	.space KB_RING
 cal0:		.space 8
 clk_go:		.space 8
 clk_end:	.space 8

@@ -137,10 +137,11 @@ its code is compiled in:
 | Name | Platforms | What |
 |---|---|---|
 | `sdl3` | unix | SDL 3's gamepads (every one a slot), the keyboard (by scancode = usage, in place) and the keyboard as pad 0 when there is a window |
+| `dos` | dos | the PC keyboard through the 8042 and the loader's IRQ 1, set 1 to usages; the gameport at 201h (below) |
 | `none` | unix, dos | nothing connected but slot 0, nothing pressed: tests and headless runs; the pad script still drives slot 0 |
 | `sdl` | | an alias: `sdl3` |
 
-Default: `sdl` when SDL 3 is found, else `none`. Configure prints what a
+Default: `sdl` when SDL 3 is found, `dos` on MS-DOS, else `none`. Configure prints what a
 name resolves to. A row is added to `cmake/switch.cmake`'s
 `xspe_host_option(XSPE_INPUT_HOST ...)` table, as `name|platforms|doc` or,
 for an alias, `name|=candidate,candidate|doc`; a back end that cannot be
@@ -168,6 +169,55 @@ rawinput): `host_hid_sample` and its order (pump, pad, script merge, write,
 stamp), the `keys` array by usage read in place, and the script layer
 (below).
 
+### The dos back end
+
+tools/ctil/resolute/dos/hiddos.c, which dos.c includes unless the build
+names `none`.
+
+**Keyboard.** The loader opens IRQ 1 (`X_IRQ(1, 0x60, 0)`, tools/dosload):
+its stub moves every byte the 8042 holds (status bit 0 set, bit 5, the
+mouse's, clear: [QEMU-PC]'s pckbd.c) into a 256-byte ring. At the guest's
+poll `hidb_pump` takes them (`X_KBREAD`, which empties the 8042 first, so
+it also works polled and takes the bytes a real-mode call left there).
+The bytes are set 1, as the BIOS leaves the 8042 translating: each code's
+usage comes from `hidset1.h`, the inverse of src/dev/ps2's `*HID-SET1*`
+([KEYCODEMAPDB]), so the guest's keyboard and the host's use one table;
+it is made by tools/hidgen/set1.lisp and committed, and `lib_hidset1`
+requires it to be what the generator makes. E0h selects the second
+array; Pause (E1h 1Dh 45h, E1h 9Dh C5h) is usage 48h; Print Screen is
+E0h 37h with fake shifts E0h 2Ah / E0h AAh that have no usage. A usage
+goes straight into the state's `keys` array and the key event queue.
+At the end the loader gives IRQ 1 back to the BIOS.
+
+**Gameport** [IBMGCA]. An IN from 201h gives the buttons in bits 7-4 (0
+pressed) and the four one-shots in bits 3-0; an OUT fires the one-shots,
+each high for 24.2 us + 0.011 us per ohm of its 0-100 kOhm pot. The
+buttons are read before the fire (86Box reads them as released while a
+one-shot runs [86BOX]); the axes are timed on the loader's clock (the
+TSC, or the PIT), the loop bounded by 3 ms; an axis still high then, or
+low at the first read, has no pot. A measure costs up to 1.2 ms, so the
+axes are timed at most every `KIT_JOY_MS` ms (default 8) while the
+buttons are read at every poll. Calibration: the centre is averaged over
+four measures at start (the stick let go), the ends come from the pot's
+model (`hid-gameport-lo`, `-hi`: 24.2 and 1124.2 us about 574.2) and
+widen with what is seen; `KIT_JOY_CAL` gives all three. The conversion
+is `hid-gameport-axis` (src/lib/hid.lisp) and the same C in hid.h;
+`lib_hidgame` and `lib_hidgame_c` print the same cases from each against
+one golden. The forms are a table (`joy_layouts`): `2x2`, two joysticks
+(A slot 0, B slot 1; button 1 south, 2 east), and `4axis`, one stick of
+four axes (B's axes the right stick) and four buttons (south, east, west,
+north), as the CH Flightstick and ThrustMaster FCS; `KIT_JOY` picks one.
+Not decoded yet: the CH Flightstick Pro's hat (button combinations) and
+the ThrustMaster's hat on axis 3 (read as the right stick's y).
+
+**Mouse.** Not yet (`hidb_pointer` gives none): INT 33h, or the 8042's
+aux port whose bytes the IRQ 1 stub drops today.
+
+**Test.** `dos_hid` (tests/dos/hid.lisp) runs in 86Box: dos86.py types A,
+B, Up and Enter through 86Box's keyboard once the program says it is
+ready, and the program prints the 8 events (usages 04, 05, 52, 28, down and
+up), slot 1 (no stick) and slot 0 connected.
+
 ## The pad script
 
 `--pad-script`, the control mode's pad commands and `KIT_PAD_LIVE` (docs/run.md,
@@ -180,9 +230,9 @@ events.
 
 ## The keyboard as a pad
 
-The sdl3 back end serves slot 0 from the keyboard with a table written by
-hand (hidsdl.c: arrows the d-pad, X C Z V the face buttons, W A S D and
-I J K L the sticks). src/lib/hidkeys.lisp solves the same from the keys'
+The sdl3 and dos back ends serve slot 0 from the keyboard with one table
+written by hand (hid.h `ctil_hid_keypad`: arrows the d-pad, X C Z V the face
+buttons, W A S D and I J K L the sticks). src/lib/hidkeys.lisp solves the same from the keys'
 places (an ANSI keyboard, the hands on F and J): the clusters take
 disjoint inverted-T blocks nearest their places, the rest by
 `hid-assign`; tools/hidgen/keypad.lisp writes it as a C table. It is not

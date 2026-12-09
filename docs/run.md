@@ -495,6 +495,9 @@ page ("Each machine's page").
 | `KIT_PAD_SCRIPT` | `--pad-script` | a pad script ("Scripted input"; default: none) |
 | `KIT_PAD_ROUTE` | `--pad-route` | where a scripted run's input is written as a pad script ("Scripted input"; default: none written) |
 | `KIT_PAD_LIVE` |  | a pad script read as live input, merged over a scripted run's script as the keyboard and the gamepad are, its line `close` the window's close button: the tests' hand (default: none) |
+| `KIT_JOY` |  | MS-DOS, the dos input back end: the gameport's form, `2x2` (two joysticks, A pad 0 and B pad 1, two axes and two buttons each), `4axis` (one stick of four axes and four buttons, as the CH Flightstick and ThrustMaster FCS) or `none` (the port not read) (default `2x2`; no card or no stick: not read) ([hid.md](hid.md), "The dos back end") |
+| `KIT_JOY_MS` |  | MS-DOS: the axes are timed at most every this many milliseconds (a measure takes up to 1.2 ms; the buttons are read at every poll) (default 8) |
+| `KIT_JOY_CAL` |  | MS-DOS: each axis's ends and centre in microseconds, `lo:mid:hi`, A-X, A-Y, B-X, B-Y apart by commas (default: the centre measured at start, the stick let go, the ends from the pot's model and widened by what is seen) |
 | `KIT_CONTROL_LOG` | `--control-log` | a file the control mode's pad commands are logged to (default: none) |
 | `KIT_LOAD_STATE` | `--load-state` | a save state to start from (default: none) |
 | `KIT_VIDEO_OUT` | `--video-out` | the video modes the console offers the game (default auto) |
@@ -1359,9 +1362,10 @@ and with a ROM image (`XSPE_TEST_MD_GAME`) the game run `gamerun_md_game`
 
 The input back end is a build option, `-DXSPE_INPUT_HOST` (docs/hid.md):
 `sdl3` (SDL 3's gamepads, every one a player slot, and the keyboard, read
-in place), `none` (nothing connected but pad 0, nothing pressed: the tests'
+in place), `dos` (MS-DOS: the keyboard through the 8042 and the loader's
+IRQ 1, the gameport at 201h, `KIT_JOY`), `none` (nothing connected but pad 0, nothing pressed: the tests'
 and a headless run's; the pad script still drives pad 0) or the alias
-`sdl` (`sdl3`). Default: `sdl` where SDL 3 is found, else `none`; configure
+`sdl` (`sdl3`). Default: `sdl` where SDL 3 is found, `dos` on MS-DOS, else `none`; configure
 prints what the name resolves to. Only the chosen back end is compiled in;
 it replaces the `KIT_INPUT` setting of earlier kits. The guest reads the
 host's state at its own poll, with no queue between (docs/hid.md,

@@ -321,3 +321,21 @@
             ((eq (second a) :trigger) (shape `(host-hid-axis ,slot ,(cdr (third a))) nil))
             ;; a trigger served by a button: all or nothing
             (t (shape `(if (logbitp ,(third a) ,b) 32767 0) nil))))))
+
+;;; ---- a PC gameport's axis -------------------------------------------------------------------------
+;;; A gameport axis is a one-shot's time (docs/hid.md, "The dos back end"): a pot of 0 to 100 kΩ charges a
+;;; capacitor until the 558's threshold, 24.2 us + 0.011 us per ohm [IBMGCA]. RAW, LO, MID and HI are times in
+;;; the same unit: the axis now, at its two ends and at its centre (the centre measured when the back end
+;;; starts, the ends widened by what it sees). -> the abstract axis, -32768 at LO, 0 at MID, 32767 at HI,
+;;; each half linear. The dos back end's C (tools/ctil/resolute/hid/hid.c hid_gameport_axis) is this
+;;; function; tests/lib/hidgame.lisp and hidgame.c print the same cases from each.
+(defun hid-gameport-axis (raw lo mid hi)
+  (declare (type u64 raw lo mid hi))
+  (cond ((or (= raw 0) (>= lo mid) (<= hi mid)) 0)
+        ((< raw mid) (- (min 32768 (floor (* (- mid (max raw lo)) 32768) (- mid lo)))))
+        (t (min 32767 (floor (* (- (min raw hi) mid) 32767) (- hi mid))))))
+
+;;; the ends a back end starts with from the centre alone: the pot's model above, its ends 24.2 us and
+;;; 24.2 + 1100 us about a centre of 24.2 + 550 us: LO = MID * 242 / 5742, HI = MID * 11242 / 5742
+(defun hid-gameport-lo (mid) (declare (type u64 mid)) (floor (* mid 242) 5742))
+(defun hid-gameport-hi (mid) (declare (type u64 mid)) (floor (* mid 11242) 5742))

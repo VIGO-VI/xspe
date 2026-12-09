@@ -4079,8 +4079,21 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `3434f88d393f158cfb7026b5d301efdf0fdc3427` (2026-11-29), GPL-2.0+: the
   behaviour reference for the cards (src/dma.c, src/sound/snd_sb.c,
   snd_sb_dsp.c, snd_gus.c, snd_mpu401.c, snd_opl3_nuked.c: the OPL's timers
-  and status, an OPL2's status reading 06h in its low bits). Facts only, and
-  runs of DOS programs in it.
+  and status, an OPL2's status reading 06h in its low bits; src/game/gameport.c:
+  the buttons read as released while a one-shot runs, an axis with no
+  stick behind it low at once, the time 24 us + 11 us per 1000 of its
+  scaled value). Facts only, and runs of DOS programs in it.
+- **[IBMGCA]** IBM. *IBM Game Control Adapter* (Personal Computer Hardware
+  Reference Library, options and adapters), part 6361493, scan
+  https://www.minuszerodegrees.net/oa/OA%20-%20IBM%20Game%20Control%20Adapter.pdf
+  (SHA-256 `5038fe745f6514832cac4611c0d42042ffc3e4b6749b0c7286bc1275f8f82e19`):
+  "Programming Considerations" and "Interface": one port, 201h; an OUT
+  fires all four one-shots; an IN gives the buttons in bits 7-4 (1 open, 0
+  pressed, not debounced) and the one-shots in bits 3-0; each pot 0 to 100
+  kOhm, Time = 24.2 us + 0.011 (r) us; joystick A's X, Y in bits 0, 1 and
+  buttons in bits 4, 5, B's in bits 2, 3 and 6, 7. The dos input back end's
+  gameport (tools/ctil/resolute/dos/hiddos.c) and HID-GAMEPORT-AXIS's model
+  (src/lib/hid.lisp).
 - **[8237A]** Intel Corporation. *8237A High Performance Programmable DMA
   Controller* data sheet *unverified* revision: the registers, the byte
   pointer flip-flop, the modes, auto-initialisation, the terminal count.

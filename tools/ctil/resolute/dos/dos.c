@@ -1612,6 +1612,13 @@ uint64_t CTIL_N(hid_clock_ns)(void)
 	return clock_hz ? usec_now() * 1000u : 0;
 }
 
+/* the dos back end (hiddos.c) unless the build names none (XSPE_INPUT_HOST, cmake/kit.cmake) */
+#ifndef CTIL_INPUT_NONE
+#ifndef CTIL_INPUT_EXTERN
+#define CTIL_INPUT_EXTERN
+#endif
+#include "hiddos.c"
+#endif
 #include "../hid/hid.c"
 
 /* ---- the control mode: none ---- */

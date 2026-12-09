@@ -5,9 +5,9 @@
 # port 0xEA), its ROM folder, and the FreeDOS 1.4 Lite USB zip (the boot disk is made from it, under
 # XSPE_DOS_CACHE; nothing of it goes into the tree).
 include(${xspe_tests}/input.cmake)
-xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none)
-xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none)
-xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none)
+xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none dos_hid)
+xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none dos_hid)
+xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none dos_hid)
 set(XSPE_DOS_CACHE "$ENV{HOME}/.cache/xspe-dos" CACHE PATH "where the DOS tests keep their disks (not tmpfs: they are large)")
 find_program(XSPE_PYTHON3 python3)
 if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSPE_DOSLOAD AND XSPE_PYTHON3
@@ -36,6 +36,15 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
     add_test(NAME dos_clock
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_clock_in}" -DNAME=clock
             -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_clock.out -P ${xspe_tests}/doscmp.cmake)
+    # the dos input back end (hid.lisp, tools/ctil/resolute/dos/hiddos.c): keys typed into 86Box's keyboard come
+    # back as HID usages through the 8042, the loader's IRQ 1 and X_KBREAD; no gameport on the board
+    set(dos_hid_in ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PROJECT_SOURCE_DIR}/src/lib/util.lisp
+        ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+        ${PROJECT_SOURCE_DIR}/src/lib/hid.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
+        ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/hid.lisp)
+    add_test(NAME dos_hid
+        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_hid_in}" -DNAME=hid "-DKEYS_AFTER=hid: ready"
+            -DKEYS=1e,30,148,1c -DTIMEOUT=600 -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_hid.out -P ${xspe_tests}/doscmp.cmake)
     # the x87 cases (tests/lower/x87.lisp) on the i486 under DOS: the resolute sets the precision control
     add_test(NAME lower_x87_dos
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${xspe_tests}/lower/x87.lisp" -DNAME=x87
@@ -113,7 +122,7 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbnone -DAUDIO=none -DSOUND=sb16
             -DREGIONS=0x41u "-DENVS=BLASTER=${blaster_sb16}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_none.out
             -P ${xspe_tests}/doscmp.cmake)
-    list(APPEND dos_sbout_tests dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none)
+    list(APPEND dos_sbout_tests dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none dos_hid)
     # a chip build's audio (XSPE_AUDIO_HOST, tools/ctil/resolute/dos/synhost.c): an opl2 build on an AdLib alone, an
     # opl3 build on the SB16's OPL3 and refused on an AdLib, a speaker build with no card
     foreach(t opl2:opl2:adlib opl3:opl3:sb16 opl3ad:opl3:adlib spkr:speaker:)

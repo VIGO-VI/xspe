@@ -114,7 +114,22 @@ endif()
 # transforms proved by SAT (hidprove.lisp), the reference's sample through them
 xspe_eval_test(lib_hid ${XSPE_CORE} ${XSPE_LIB} ${XSPE_HID_PROVE}
     ${CMAKE_CURRENT_LIST_DIR}/hid.lisp)
-# the keyboard as a pad solved from the keys' places (src/lib/hidkeys.lisp), against the sdl3 back end's own table
+# a PC gameport's axis from its time (src/lib/hid.lisp HID-GAMEPORT-AXIS), and the same cases through the dos back
+# end's C (hid.h ctil_hid_gameport_axis): one golden for both
+xspe_eval_test(lib_hidgame ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/hidgame.lisp)
+add_executable(lib_hidgame_c ${CMAKE_CURRENT_LIST_DIR}/hidgame.c)
+target_include_directories(lib_hidgame_c PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common)
+add_test(NAME lib_hidgame_c COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:lib_hidgame_c> -DMODE= -DINPUT=
+    -DEXPECTED=${XSPE_GOLDEN_DIR}/lib_hidgame.out -DGOT=lib_hidgame_c -P ${xspe_tests}/golden.cmake)
+# the dos back end's set-1 table (tools/ctil/resolute/dos/hidset1.h, committed) made again from src/dev/ps2's
+# (tools/hidgen/set1.lisp) and required to be the same
+list(JOIN XSPE_CORE "|" hid_core)
+list(JOIN XSPE_LIB "|" hid_lib)
+add_test(NAME lib_hidset1 COMMAND ${CMAKE_COMMAND}
+    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil>;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/src/dev/dev/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/dev/dev.lisp|${PROJECT_SOURCE_DIR}/src/dev/ps2/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/ps2/ps2.lisp|${PROJECT_SOURCE_DIR}/tools/hidgen/set1.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/hidgen/gen.cmake"
+    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/hidset1/hidset1.h -DREF=${PROJECT_SOURCE_DIR}/tools/ctil/resolute/dos/hidset1.h
+    -P ${xspe_tests}/regenfile.cmake)
+# the keyboard as a pad solved from the keys' places (src/lib/hidkeys.lisp), against the back ends' table (hid.h)
 xspe_eval_test(lib_hidkeys ${XSPE_CORE} ${XSPE_LIB} ${PROJECT_SOURCE_DIR}/src/lib/hidkeys.lisp
     ${CMAKE_CURRENT_LIST_DIR}/hidkeys.lisp)
 # the synth host (src/lib/synth.lisp, synchip.lisp) on each chip a build may be for (XSPE_AUDIO_HOST): the

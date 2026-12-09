@@ -1,0 +1,12 @@
+hid: ready
+key 04 down
+key 04 up
+key 05 down
+key 05 up
+key 52 down
+key 52 up
+key 28 down
+key 28 up
+events 8
+slot 1 000000000
+slot 0 connected 1

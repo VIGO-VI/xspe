@@ -8,9 +8,11 @@
 #       -DDOS86=dos86.py -DPYTHON=... -DBOX=86Box -DROMS=<86Box roms> -DFREEDOS=<FD14-LiteUSB.zip>
 #       -DCACHE=<disk folder> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -DEXPECTED=<golden>
 #       [-DARGS="a;b"] [-DDATA="file;..."] [-DENVS="NAME=V;..."] [-DSTATUS=n] [-DTIMEOUT=s] [-DVOODOO=ON] [-DSOUND=card] [-DREGIONS=mask]
-#       [-DAUDIO=pcm|sb|gus|opl2|opl3|speaker|none] -P doscmp.cmake
+#       [-DAUDIO=pcm|sb|gus|opl2|opl3|speaker|none] [-DKEYS_AFTER=text -DKEYS=code,...] [-DINPUT_HOST=dos|none]
+#       -P doscmp.cmake
 # (AUDIO: the program's XSPE_AUDIO_HOST, its resolute's audio files: tools/dosload/dosprog.cmake dos_audio; VOODOO=ON: the machine has a Voodoo2; SOUND: 86Box's sound card, muted; REGIONS: guest memory as 256 MiB
-# regions, CTIL_MEM_REGIONS, in place of the 1 GiB window)
+# regions, CTIL_MEM_REGIONS, in place of the 1 GiB window; KEYS_AFTER and KEYS: keys typed once the console
+# has the text, dos86.py --keys-after; INPUT_HOST none: the program built with CTIL_INPUT_NONE)
 include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../tools/dosload/dosprog.cmake)
@@ -32,6 +34,9 @@ else()
     set(dos_mem -DCTIL_MEM_WINDOW=0x40000000u)
 endif()
 set(DOS_AUDIO "${AUDIO}")
+if(INPUT_HOST STREQUAL "none")
+    list(APPEND dos_mem -DCTIL_INPUT_NONE)
+endif()
 dos_program(${OUT}/${NAME}.elf ${CC} ${LLD} ${RT} ${LIBDIR} ${cc_prefix} ${dos_mem}
     -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label -Wno-unused-parameter -Wno-unused-function
     -Wno-unused-but-set-variable -- ${OUT}/${NAME}.c)
@@ -48,6 +53,9 @@ endif()
 foreach(e ${ENVS})
     list(APPEND run_args --env ${e})
 endforeach()
+if(KEYS_AFTER)
+    list(APPEND run_args --keys-after ${KEYS_AFTER} --keys ${KEYS})
+endif()
 execute_process(COMMAND ${CMAKE_COMMAND} -E env XSPE_86BOX=${BOX} XSPE_86BOX_ROMS=${ROMS} FREEDOS_ZIP=${FREEDOS}
         XSPE_DOS_CACHE=${CACHE}
         ${PYTHON} ${DOS86} --out ${OUT}/${NAME}.run --loader ${LOADER} --prog ${OUT}/${NAME}.elf

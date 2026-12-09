@@ -3,7 +3,8 @@
 """dos86.py: run an xspe DOS program (an i386 ELF for XSPE.COM) in 86Box, headless.
 
   dos86.py --out DIR --loader XSPE.COM --prog PROG.ELF [--data FILE]... [--machine 486|p5|p2]
-           [--mem KIB] [--voodoo] [--sound CARD] [--timeout S] [--env NAME=VALUE]... [--shots S] [--regs S] [-- ARGS...]
+           [--mem KIB] [--voodoo] [--sound CARD] [--timeout S] [--env NAME=VALUE]... [--shots S] [--regs S]
+           [--keys-after TEXT --keys CODE,...] [-- ARGS...]
 
 The disks, after [OPTN64] dos/mkdisks.sh and dos/run86.py (commit 75bdb30), made under
 $XSPE_DOS_CACHE (default ~/.cache/xspe-dos), never in the tree:
@@ -16,7 +17,9 @@ $XSPE_DOS_CACHE (default ~/.cache/xspe-dos), never in the tree:
 86Box (~/86Box/build/src/86Box with [OPTN64] dos/86box.patch, which this tree's 86Box has) runs
 offscreen as its manager socket's server: ESC (F1 on p2) every 4 s in the first minute (a fresh
 machine's BIOS stops at a CMOS prompt), no floppy drives on p2, a screenshot every --shots s, the CPU's registers into
-DIR/con.txt every --regs s. The guest's port 0xE9 goes to
+DIR/con.txt every --regs s. With --keys-after, once DIR/con.txt has TEXT the BIOS's ESC presses stop and
+each of --keys is pressed and released (86Box's manager command "key": a set-1 code, 100h for the E0h
+prefix, held 120 ms), 0.5 s apart. The guest's port 0xE9 goes to
 DIR/con.txt (XSPECON=1); the loader writes the program's exit code to port 0xEA (XSPEEXIT=1),
 which ends 86Box with that status. The exit status: the program's, 124 for a timeout.
 The x87 is 86Box's SoftFloat one (fpu_softfloat = 1): with its default x87, case 4 of
@@ -212,6 +215,8 @@ def main():
     ap.add_argument('--shots', type=float, default=0)
     ap.add_argument('--regs', type=float, default=0)
     ap.add_argument('--env', action='append', default=[])
+    ap.add_argument('--keys-after', help='TEXT in the console after which --keys are typed')
+    ap.add_argument('--keys', default='', help='86Box key codes, hex, apart by commas')
     ap.add_argument('--fs', help='a folder copied to C:\\RUN\\FS before the run, and back to OUT/fs after it '
                     '(a guest file system the program writes, such as the PS3\'s --fs-root FS); names that '
                     'are not upper-case 8.3 names go through aliases and XSPENAME.LST lists, both ways')
@@ -292,6 +297,8 @@ def main():
     except socket.timeout:
         c = None
     keys = [t for t in range(4, 61, 4)]
+    typed = [int(k, 16) for k in a.keys.split(',') if k] if a.keys_after else []
+    next_typed = None
     t0 = time.time()
     nshot = a.shots
     nregs = a.regs
@@ -303,6 +310,14 @@ def main():
                 break
             now = time.time() - t0
             try:
+                if c and typed and next_typed is None and os.path.exists(con):
+                    with open(con, 'rb') as f:
+                        if a.keys_after.encode() in f.read():
+                            keys = []
+                            next_typed = now + 0.5
+                if c and typed and next_typed is not None and now >= next_typed:
+                    c.sendall(b'key %x\n' % typed.pop(0))
+                    next_typed = now + 0.5
                 if c and keys and now >= keys[0]:
                     keys.pop(0)
                     # the Award BIOS of the p2 board stops at its CMOS error for F1, the others for ESC

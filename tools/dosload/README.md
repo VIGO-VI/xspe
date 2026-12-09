@@ -146,6 +146,14 @@ The dos resolute implements all of `unix.h`. These parts work:
   value (bits 23:16) to its port (bits 15:0) when sel is not 0, reads port
   (the card's acknowledge), counts the IRQ and sends the EOI; X_IRQN(irq)
   gives the count. sbhost.c and gushost.c wait on it with IF set.
+- The keyboard (`dos/hiddos.c`, the dos input back end, docs/hid.md):
+  X_IRQ(1, 0x60, 0) opens IRQ 1, whose stub puts every byte the 8042
+  holds (status bit 0 set, bit 5, the mouse's, clear) into a ring of
+  256; X_KBREAD(buf, max) empties the 8042 into the ring too, then
+  copies the ring's bytes out, oldest first, so that it also works with
+  IRQ 1 closed and takes what came while a real-mode call masked it.
+  X_IRQN(1) counts the bytes taken. At the end the BIOS's masks come back
+  and the BIOS's IRQ 1 handler has the keyboard again.
 - Host files (`host-file-*`): open, size, read. A read of 64 KiB or more
   on page boundaries maps the file (X_MAPFILE) and does not copy it.
 - The guest file system below `KIT_FS_ROOT` (default `KITFS`): open,

@@ -48,6 +48,10 @@ function(dos_kit_target kit_c)
         -fno-stack-protector -O2 -Wall -Wextra)
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"" ${xspe_dos_mem} CTIL_ONE_THREAD ${audio_def})
+    # the input host (XSPE_INPUT_HOST: dos, the default, or none; docs/hid.md): dos.c includes hiddos.c unless
+    # CTIL_INPUT_NONE
+    string(TOUPPER ${XSPE_INPUT_HOST_IS} xspe_ih_u)
+    target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_INPUT_${xspe_ih_u})
     target_include_directories(${XSPE_PREFIX} PRIVATE ${rt}/dos ${rt}/unix ${rt}/common ${rt}/vulkan ${XSPE_GEN_DIR})
     target_link_options(${XSPE_PREFIX} PRIVATE -m32 -nostdlib -static -fuse-ld=lld --ld-path=${XSPE_LLD}
         -Wl,-e,_start -Wl,--image-base=0x80400000 -Wl,-z,max-page-size=4096 -Wl,-z,norelro -Wl,--no-dynamic-linker)

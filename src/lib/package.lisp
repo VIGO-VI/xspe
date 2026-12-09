@@ -31,6 +31,7 @@
     ;; the abstract HID state (hid.lisp)
     #:hid-slots #:hid-axes #:hid-lx #:hid-ly #:hid-rx #:hid-ry #:hid-lt #:hid-rt
     #:host-hid-sample #:host-hid-axis #:host-hid-key #:host-hid-stamp
+    #:hid-gameport-axis #:hid-gameport-lo #:hid-gameport-hi
     #:*ref-hid-buttons* #:*ref-hid-connected* #:*ref-hid-axis* #:*ref-hid-keys* #:*ref-hid-samples*
     #:ref-hid-reset #:ref-hid-set
     #:*hid-controls* #:hid-control #:hid-cost #:hid-solve #:hid-assign

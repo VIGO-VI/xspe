@@ -379,14 +379,17 @@ if(NOT XSPE_SDL3_INCLUDE OR (DEFINED XSPE_WITH_SDL3 AND NOT XSPE_WITH_SDL3))
 endif()
 if(XSPE_PLATFORM STREQUAL "unix" AND XSPE_SDL3_INCLUDE AND (NOT DEFINED XSPE_WITH_SDL3 OR XSPE_WITH_SDL3))
     set(xspe_input_default sdl)
+elseif(XSPE_PLATFORM STREQUAL "dos")
+    set(xspe_input_default dos)
 else()
     set(xspe_input_default none)
 endif()
 xspe_host_option(XSPE_INPUT_HOST ${xspe_input_default}
-    "the input host (the default: sdl where SDL 3 is, else none)"
+    "the input host (the default: sdl where SDL 3 is, dos on MS-DOS, else none)"
     ROWS
     "sdl3|unix|SDL 3's gamepads, the window's keyboard (SDL's own key array, in place) and mouse (tools/ctil/resolute/sdl3/hidsdl.c)"
     "sdl|=sdl3|SDL: the newest SDL there is"
+    "dos|dos|the PC keyboard by the 8042 and the loader's IRQ 1 (set 1 to HID usages), the gameport at 201h (tools/ctil/resolute/dos/hiddos.c)"
     "none|unix,dos|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
 foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
     string(TOUPPER ${xspe_ih} xspe_ih_u)
@@ -400,6 +403,7 @@ foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
     endif()
 endforeach()
 xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
+xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")
 xspe_switch(input-none VAR XSPE_INPUT_NONE DOC "the build has no input device (XSPE_INPUT_HOST=none): the pad script alone")
 xspe_switch(a64-cas VAR XSPE_A64_CAS DEFAULT ${XSPE_THREADS_HOST}
     DOC "A64's store-exclusives are host compare-and-swaps and its LSE atomics host atomics (src/isa/a64/ldst.lisp, lse.lisp): on with threads-host")

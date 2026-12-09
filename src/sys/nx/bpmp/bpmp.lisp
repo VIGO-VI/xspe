@@ -14,7 +14,9 @@
 ;;;; ARM state, IRQ and FIQ masked) with the pc at the payload, 4001_0000h.
 ;;;;
 ;;;; The CCPLEX (sys/nx/ccplex) runs beside it: an instruction of each of its
-;;;; running cores for each of the BPMP's (CCPLEX-STEP).
+;;;; running cores for each of the BPMP's (CCPLEX-STEP); then one of the APE's
+;;;; ADSP, a Cortex-A9 (sys/nx/adsp, ADSP-STEP), when it runs. The a32 bus is
+;;;; the ADSP's (ADSP-READ-ANY, ADSP-WRITE-ANY) while *APE-MASTER* is 1.
 ;;;;
 ;;;; Time: the machine's microseconds (the TMR, the RTC, the display's
 ;;;; frames) follow the instructions run, +INSNS-PER-US+ to the microsecond:
@@ -42,21 +44,40 @@
 
 ;;; ---- the bus ---------------------------------------------------------------------------------------
 
-(defun arm-bus-read8 (a) (declare (type u32 a)) (soc-read a 1))
-(defun arm-bus-read16 (a) (declare (type u32 a)) (soc-read (logand a #xFFFFFFFE) 2))
-(defun arm-bus-read32 (a) (declare (type u32 a)) (soc-read (logand a #xFFFFFFFC) 4))
+(defun arm-bus-read8 (a)
+  (declare (type u32 a))
+  (if (= *ape-master* 1) (adsp-read-any a 1) (soc-read a 1)))
+(defun arm-bus-read16 (a)
+  (declare (type u32 a))
+  (if (= *ape-master* 1) (adsp-read-any a 2) (soc-read (logand a #xFFFFFFFE) 2)))
+(defun arm-bus-read32 (a)
+  (declare (type u32 a))
+  (if (= *ape-master* 1) (adsp-read-any a 4) (soc-read (logand a #xFFFFFFFC) 4)))
 (defun arm-bus-read64 (a)
   (declare (type u32 a))
-  (let ((w (logand a #xFFFFFFFC)))
-    (logior (soc-read w 4) (ash (soc-read (wrap 32 (+ w 4)) 4) 32))))
-(defun arm-bus-write8 (a v) (declare (type u32 a) (type u8 v)) (soc-write a 1 v) nil)
-(defun arm-bus-write16 (a v) (declare (type u32 a) (type u16 v)) (soc-write (logand a #xFFFFFFFE) 2 v) nil)
-(defun arm-bus-write32 (a v) (declare (type u32 a) (type u32 v)) (soc-write (logand a #xFFFFFFFC) 4 v) nil)
+  (if (= *ape-master* 1)
+      (logior (adsp-read-any a 4) (ash (adsp-read-any (wrap 32 (+ a 4)) 4) 32))
+      (let ((w (logand a #xFFFFFFFC)))
+        (logior (soc-read w 4) (ash (soc-read (wrap 32 (+ w 4)) 4) 32)))))
+(defun arm-bus-write8 (a v)
+  (declare (type u32 a) (type u8 v))
+  (if (= *ape-master* 1) (adsp-write-any a 1 v) (soc-write a 1 v))
+  nil)
+(defun arm-bus-write16 (a v)
+  (declare (type u32 a) (type u16 v))
+  (if (= *ape-master* 1) (adsp-write-any a 2 v) (soc-write (logand a #xFFFFFFFE) 2 v))
+  nil)
+(defun arm-bus-write32 (a v)
+  (declare (type u32 a) (type u32 v))
+  (if (= *ape-master* 1) (adsp-write-any a 4 v) (soc-write (logand a #xFFFFFFFC) 4 v))
+  nil)
 (defun arm-bus-write64 (a v)
   (declare (type u32 a) (type u64 v))
-  (let ((w (logand a #xFFFFFFFC)))
-    (soc-write w 4 (ldb (byte 32 0) v))
-    (soc-write (wrap 32 (+ w 4)) 4 (ldb (byte 32 32) v)))
+  (if (= *ape-master* 1)
+      (progn (adsp-write-any a 4 (ldb (byte 32 0) v)) (adsp-write-any (wrap 32 (+ a 4)) 4 (ldb (byte 32 32) v)))
+      (let ((w (logand a #xFFFFFFFC)))
+        (soc-write w 4 (ldb (byte 32 0) v))
+        (soc-write (wrap 32 (+ w 4)) 4 (ldb (byte 32 32) v))))
   nil)
 
 ;;; ---- reset and the run loop ------------------------------------------------------------------------
@@ -110,7 +131,7 @@
   (let ((c *bpmp*))
     (loop while (and (= *bpmp-stop* 0) (< *soc-us* *bpmp-next-frame*)) do
       (let ((from (arm-pc c)) (sp0 (aref (arm-r c) 13)))
-        (arm-step c)
+        (arm-step-of arm7tdmi c)
         ;; the stack pointer set outright (moved over 4 KiB): the last 8 places, for the reports below
         (let ((sp1 (aref (arm-r c) 13)))
           (when (> (if (> sp1 sp0) (- sp1 sp0) (- sp0 sp1)) #x1000)
@@ -145,6 +166,7 @@
           (bpmp-say-regs)
           (bpmp-say-words from)))
       (ccplex-step)
+      (adsp-step)
       (setq *bpmp-insns* (+ *bpmp-insns* 1) *bpmp-tick* (+ *bpmp-tick* 1))
       (when (>= *bpmp-tick* +insns-per-us+)
         (setq *bpmp-tick* 0)
@@ -197,4 +219,4 @@
   *bpmp-stop*)
 
 (defun nx-direct-insns () *bpmp-insns*)
-(defun nx-direct-summary () (bpmp-say-summary) (ccplex-say-summary))
+(defun nx-direct-summary () (bpmp-say-summary) (ccplex-say-summary) (adsp-say-summary))

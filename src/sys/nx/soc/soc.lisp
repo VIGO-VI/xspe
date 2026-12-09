@@ -158,6 +158,9 @@
 (defparameter *fuse* (make-dev))
 (defparameter *bpcache* (make-dev))     ; the BPMP's cache controller
 (defparameter *gic* (make-gic))
+;; the master of an access to the APE's window (ape.lisp): 0 the CCPLEX, 1 the ADSP (sys/nx/adsp sets it)
+(declaim (type u32 *ape-master*))
+(defparameter *ape-master* 0)
 (defparameter *flow* (make-dev))        ; the flow controller
 (defparameter *sb* (make-dev))          ; the secure boot block
 (defparameter *sysctr* (make-dev))      ; the system counter
@@ -208,6 +211,7 @@
   (tdc-frame-syncpt-done *dc*)
   (tdfll-reset *dfll*)
   (txusb-reset *xusb*)
+  (ape-reset)
   (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *soc-lines* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
@@ -726,6 +730,7 @@
           ((and (>= w #x7001F000) (< w #x70020000)) (temc-read *emc1* (logand w #xFFF)))
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-read w))
           ((soc-xusb-block-p w) (txusb-read *xusb* (soc-xusb-block w) (soc-xusb-offset w)))
+          ((and (>= w #x702C0000) (< w #x70300000)) (ape-read32-lines w))
           ((and (>= w #x70110000) (< w #x70110400)) (tdfll-read *dfll* (logand w #x3FF) *soc-us*))
           ;; the GM20B's BAR0 (dev/tegra/gm20b.lisp)
           ((and (>= w #x57000000) (< w #x58000000)) (tgm20b-read (logand w #xFFFFFF)))
@@ -785,6 +790,7 @@
           ((and (>= w #x7001F000) (< w #x70020000)) (temc-write *emc1* (logand w #xFFF) v mask))
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-write w v mask))
           ((soc-xusb-block-p w) (txusb-write *xusb* (soc-xusb-block w) (soc-xusb-offset w) v mask))
+          ((and (>= w #x702C0000) (< w #x70300000)) (ape-write32 w v mask))
           ((and (>= w #x70110000) (< w #x70110400)) (tdfll-write *dfll* (logand w #x3FF) v mask *soc-us*))
           ((and (>= w #x57000000) (< w #x58000000)) (tgm20b-write (logand w #xFFFFFF) v mask))
           ((and (>= w #x58000000) (< w #x59000000)) (tgm20b-bar1-write *mc* (logand w #xFFFFFF) v mask))

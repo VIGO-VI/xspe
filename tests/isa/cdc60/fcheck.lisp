@@ -58,9 +58,9 @@
       (show "M" a b (cdc60-fmul a b 1 0 *f175*) 0)
       (show "q" a b (cdc60-fdiv a b 0) 0)
       (show "Q" a b (cdc60-fdiv a b 1) 0)
-      (show "n" a b (cdc60-normalize a 0) (cdc60-norm-shift a 0))
-      (show "z" a b (cdc60-normalize a 1) (cdc60-norm-shift a 1))
-      (show "u" a b (cdc60-unpack-coef a) (cdc60-unpack-exp a))
+      (multiple-value-bind (r s) (cdc60-normalize a 0) (show "n" a b r s))
+      (multiple-value-bind (r s) (cdc60-normalize a 1) (show "z" a b r s))
+      (multiple-value-bind (r s) (cdc60-unpack a) (show "u" a b r s))
       (show "p" a (ldb (byte 18 0) b) (cdc60-pack a (ldb (byte 18 0) b)) 0))))
 
 (run-fcheck 300)

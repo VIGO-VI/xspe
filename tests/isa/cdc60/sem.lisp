@@ -113,15 +113,22 @@
     (want m "  the old P + 1 saved" (cdc60-cm #o200) (ash #o101 36)) (want m "  the old X5 saved" (cdc60-cm #o215) #o555)
     (want m "  the old FL saved" (cdc60-cm #o202) (ash #o10000 36))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun cmu-word (op len k1 c1 k2 c2)
+    "a direct CMU instruction word ([C170HR] 4-26): OP (465-467), the length LEN, the first
+     field K1 C1 and the second K2 C2 (word and character)"
+    (logior (ash op 51) (ash (ldb (byte 3 4) len) 48) (ash k1 30) (ash (ldb (byte 4 0) len) 26)
+            (ash c1 22) (ash c2 18) k2)))
+
 (defun sem-cmu ()
   (let ((m :cyber173))
     ;; DM: 12 characters from word 200 character 2 to word 210 character 5
-    (with-case (m ((:word #o46500002006045000210)))
+    (with-case (m ((:word #.(cmu-word #o465 12 #o200 2 #o210 5))))
         ((cdc60-set-cm #o200 #o01020304050607101112) (cdc60-set-cm #o201 #o13141516171307060504))
       (want m "dmv: the first word" (cdc60-cm #o210) #o00000000000304050607)
       (want m "dmv: the second" (cdc60-cm #o211) #o10111213141516000000)
       (want m "dmv: X0" (x cpu 0) 0) (want m "dmv: the next word" (pw cpu) #o101))
-    (with-case (m ((:word #o46700002002000000201)))
+    (with-case (m ((:word #.(cmu-word #o467 4 #o200 0 #o201 0))))
         ((cdc60-set-cm #o200 #o01020304000000000000) (cdc60-set-cm #o201 #o01020504000000000000))
       (want m "cu: the third lower, -(2 left + 1)" (x cpu 0) (logxor 2 +m60+)))))
 

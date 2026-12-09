@@ -11,7 +11,7 @@
 ;; 4-6: the program stop. A 6000 stops ([DTCYBER] cpOp00: IsSeries6x00); a
 ;; 170 makes an error exit (table 5-7), and stops in monitor mode
 (defc60 ps
-  (if (or (model-case ((:cdc6600) t) (t nil)) (= (cdc60-mf cpu) 1))
+  (if (or (eq (model-value :series) :s6000) (= (cdc60-mf cpu) 1))
       (progn (setf (cdc60-stop cpu) +stop-ps+) (branch-to (insn-pc)))
       (error-exit)))
 
@@ -136,7 +136,7 @@
 ;; 4-18: NXi Bj Xk normalize, ZXi round normalize: the shift count to Bj
 (defmacro normalize (round)
   `(let ((fl (float-flags (xr k))))
-     (let ((r (cdc60-normalize (xr k) ,round)) (n (cdc60-norm-shift (xr k) ,round)))
+     (multiple-value-bind (r n) (cdc60-normalize (xr k) ,round)
        (set-x i r)
        (set-b j n))
      (float-exit fl)))
@@ -145,7 +145,7 @@
 
 ;; 4-19: UXi Bj Xk unpack, PXi Bj Xk pack
 (defc60 ux
-  (let ((c (cdc60-unpack-coef (xr k))) (e (cdc60-unpack-exp (xr k))))
+  (multiple-value-bind (c e) (cdc60-unpack (xr k))
     (set-x i c)
     (set-b j e)))
 (defc60 px (set-x i (cdc60-pack (xr k) (br j))))

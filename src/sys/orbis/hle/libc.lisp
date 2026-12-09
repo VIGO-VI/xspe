@@ -250,6 +250,7 @@
 ;; the memory given is not used: when it is the kernel range's latest, it is given back (a Unity game
 ;; maps 2 GiB for its heap and 2 GiB of graphics memory, which together don't fit the 4 GiB)
 (defhle "libc" "sceLibcMspaceCreate" (name base size flag)
+  (kmem-forget base size)
   (cond ((= (+ base size) *kmem2-next*) (setq *kmem2-next* base))
         ((= (+ base size) *kmem-next*) (setq *kmem-next* base)))
   (say 2 "libc: mspace over " (hex base 8) " size " (hex size 8) " (the one heap)")

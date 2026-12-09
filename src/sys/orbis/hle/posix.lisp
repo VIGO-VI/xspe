@@ -137,14 +137,17 @@
 (defun do-mmap (addr len flags fd off)
   "the address mapped, or a kernel error"
   (declare (type u64 addr len flags fd off))
-  (let ((p (if (and (/= addr 0) (logbitp 4 flags)) addr (kmem-alloc (page-up len #x4000) #x4000))))
+  (let ((p (if (and (/= addr 0) (logbitp 4 flags))
+               (progn (kmem-claim addr len) addr)
+               (kmem-alloc (page-up len #x4000) #x4000))))
     (cond ((= p 0) (kerr -12))                                ; ENOMEM
           ((logbitp 12 flags) p)
           ((fd-ok fd) (file-read fd p len off) p)
           (t (kerr -9)))))
 
 (defposix ("mmap" "_mmap") (addr len prot flags fd off) (do-mmap addr len flags fd off))
-(defposix ("munmap" "_munmap" "msync" "_msync" "mprotect" "_mprotect" "madvise" "_madvise") (addr len) 0)
+(defposix ("munmap" "_munmap") (addr len) (kmem-unmap addr len))
+(defposix ("msync" "_msync" "mprotect" "_mprotect" "madvise" "_madvise") (addr len) 0)
 
 ;; (addr len prot flags fd off *result)
 (defhle "libkernel" "sceKernelMmap" (addr len prot flags fd off)

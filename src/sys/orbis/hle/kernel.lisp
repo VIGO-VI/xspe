@@ -2,9 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; What the kernel hands out lies in +kmem-base+..+kmem-end+ and
-;;;; +kmem2-base+..+kmem2-end+ (params.lisp): one bump allocator serves direct
-;;;; memory (an offset is its address less +kmem-base+, so mapping it is adding
-;;;; it back), flexible memory and the
+;;;; +kmem2-base+..+kmem2-end+ (params.lisp): one allocator serves direct
+;;;; memory (when it is mapped: DIRECT-MAP), flexible memory and the
 ;;;; C library's heap (libc.lisp). Time is the guest's own: instructions run
 ;;;; at 1.6 GHz (the Jaguar's clock), so a run is the same each time.
 ;;;; Files: "/app0/..." is the game's directory, read-only, by the host's
@@ -23,22 +22,138 @@
 (defconstant +max-fds+ 64)
 (defconstant +fd-first+ 3)
 
-(declaim (type u64 *kmem-next* *kmem2-next*))
+;;; The kernel's range: two bump cursors, and what the program gave back. Each allocation is kept (its
+;;; start, size and kind: 0 mapped, given back by munmap; 1 direct memory, by sceKernelReleaseDirectMemory);
+;;; a give-back of exactly one frees it, into a list of free blocks (adjacent ones merged; at a cursor's
+;;; end it lowers the cursor), which allocations take first (first fit), zeroed as fresh pages are. A
+;;; part of one, or an address none started at, frees nothing.
+(defconstant +kallocs+ 4096)
+(defconstant +kfrees+ 1024)
+(declaim (type u64 *kmem-next* *kmem2-next*) (type u32 *ka-count* *kf-count*)
+         (type (simple-array u64 (4096)) *ka-start* *ka-len*) (type (simple-array u8 (4096)) *ka-kind*)
+         (type (simple-array u64 (1024)) *kf-start* *kf-len*))
 (defparameter *kmem-next* +kmem-base+)
 (defparameter *kmem2-next* +kmem2-base+)
+(defparameter *ka-start* (make-array 4096 :element-type 'u64 :initial-element 0))
+(defparameter *ka-len* (make-array 4096 :element-type 'u64 :initial-element 0))
+(defparameter *ka-kind* (make-array 4096 :element-type 'u8 :initial-element 0))
+(defparameter *ka-count* 0)
+(defparameter *kf-start* (make-array 1024 :element-type 'u64 :initial-element 0))
+(defparameter *kf-len* (make-array 1024 :element-type 'u64 :initial-element 0))
+(defparameter *kf-count* 0)
+
+(defun kmem-zero (p n)
+  "N bytes at P zeroed, 8 at a time"
+  (declare (type u64 p n))
+  (let ((i 0))
+    (declare (type u64 i))
+    (loop while (<= (+ i 8) n) do (mem-write 64 (+ p i) 0 :le) (setq i (+ i 8)))
+    (loop while (< i n) do (mem-write 8 (+ p i) 0) (setq i (+ i 1)))))
+
+(defun kfree-add (p n)
+  "the block of N bytes at P free: merged with a free block it touches, or a cursor lowered"
+  (declare (type u64 p n))
+  (let ((merged 1))
+    (declare (type u32 merged))
+    ;; merge with the blocks it touches, as long as one does
+    (loop while (= merged 1) do
+      (setq merged 0)
+      (dotimes (i *kf-count*)
+        (when (= merged 0)
+          (let ((s (aref *kf-start* i)) (l (aref *kf-len* i)))
+            (when (or (= (+ s l) p) (= (+ p n) s))
+              (setq n (+ n l) p (min p s) merged 1 *kf-count* (- *kf-count* 1))
+              (setf (aref *kf-start* i) (aref *kf-start* *kf-count*) (aref *kf-len* i) (aref *kf-len* *kf-count*)))))))
+    (cond ((= (+ p n) *kmem-next*) (setq *kmem-next* p))
+          ((= (+ p n) *kmem2-next*) (setq *kmem2-next* p))
+          ((< *kf-count* +kfrees+)
+           (setf (aref *kf-start* *kf-count*) p (aref *kf-len* *kf-count*) n)
+           (setq *kf-count* (+ *kf-count* 1))))
+    nil))
+
+(defun kmem-free (p n kind)
+  "give back the allocation of N bytes at P of KIND -> 1, 0 when none is that"
+  (declare (type u64 p n kind))
+  (dotimes (i *ka-count* 0)
+    (when (and (= (aref *ka-start* i) p) (= (aref *ka-len* i) n) (= (aref *ka-kind* i) kind))
+      (setq *ka-count* (- *ka-count* 1))
+      (setf (aref *ka-start* i) (aref *ka-start* *ka-count*) (aref *ka-len* i) (aref *ka-len* *ka-count*)
+            (aref *ka-kind* i) (aref *ka-kind* *ka-count*))
+      (kfree-add p n)
+      (return-from kmem-free 1))))
+
+(defun kmem-forget (p n)
+  "the allocation at P of N bytes is no longer the program's to give back (it went elsewhere)"
+  (declare (type u64 p n))
+  (dotimes (i *ka-count*)
+    (when (and (= (aref *ka-start* i) p) (= (aref *ka-len* i) n))
+      (setq *ka-count* (- *ka-count* 1))
+      (setf (aref *ka-start* i) (aref *ka-start* *ka-count*) (aref *ka-len* i) (aref *ka-len* *ka-count*)
+            (aref *ka-kind* i) (aref *ka-kind* *ka-count*))
+      (return-from kmem-forget nil)))
+  nil)
+
+(defun kmem-from-free (size a)
+  "SIZE bytes, A-aligned, from the first free block they fit -> the address, zeroed; 0 when none"
+  (declare (type u64 size a))
+  (dotimes (i *kf-count* 0)
+    (let* ((s (aref *kf-start* i)) (l (aref *kf-len* i)) (p (logand (+ s (- a 1)) (lognot (- a 1)))))
+      (declare (type u64 s l p))
+      (when (<= (+ p size) (+ s l))
+        ;; the block less what is taken: its part before P, its part after
+        (setq *kf-count* (- *kf-count* 1))
+        (setf (aref *kf-start* i) (aref *kf-start* *kf-count*) (aref *kf-len* i) (aref *kf-len* *kf-count*))
+        (when (> p s) (kfree-add s (- p s)))
+        (when (< (+ p size) (+ s l)) (kfree-add (+ p size) (- (+ s l) (+ p size))))
+        (kmem-zero p size)
+        (return-from kmem-from-free p)))))
+
+(defun kmem-claim (p n)
+  "the N bytes at P taken by a fixed mapping: out of the free blocks"
+  (declare (type u64 p n))
+  (let ((i 0))
+    (declare (type u32 i))
+    (loop while (< i *kf-count*) do
+      (let ((s (aref *kf-start* i)) (l (aref *kf-len* i)))
+        (if (and (< s (+ p n)) (> (+ s l) p))
+            (progn
+              (setq *kf-count* (- *kf-count* 1))
+              (setf (aref *kf-start* i) (aref *kf-start* *kf-count*) (aref *kf-len* i) (aref *kf-len* *kf-count*))
+              (when (< s p) (kfree-add s (- p s)))
+              (when (> (+ s l) (+ p n)) (kfree-add (+ p n) (- (+ s l) (+ p n)))))
+            (setq i (+ i 1))))))
+  nil)
 
 (defun kmem-alloc (size align)
-  "SIZE bytes of the kernel's range, ALIGN-aligned (a power of two) -> the address, 0 when full: more
-   than 256 MiB from its second part, the rest from its first (each the other when it is full)"
+  "SIZE bytes of the kernel's range, ALIGN-aligned (a power of two) -> the address, 0 when full: a free
+   block first, else more than 256 MiB from its second part, the rest from its first (each the other when
+   it is full); kept, kind 0 (mapped)"
   (declare (type u64 size align))
   (let* ((a (max align 16))
+         (p0 (kmem-from-free size a))
          (p1 (logand (+ *kmem-next* (- a 1)) (lognot (- a 1))))
          (p2 (logand (+ *kmem2-next* (- a 1)) (lognot (- a 1))))
-         (fit1 (<= (+ p1 size) +kmem-end+)) (fit2 (<= (+ p2 size) +kmem2-end+)))
-    (declare (type u64 a p1 p2))
-    (cond ((and fit1 (or (<= size #x10000000) (not fit2))) (setq *kmem-next* (+ p1 size)) p1)
-          (fit2 (setq *kmem2-next* (+ p2 size)) p2)
-          (t (say 1 "kernel: no memory for " (hex size 8) " bytes") 0))))
+         (fit1 (<= (+ p1 size) +kmem-end+)) (fit2 (<= (+ p2 size) +kmem2-end+))
+         (p (cond ((/= p0 0) p0)
+                  ((and fit1 (or (<= size #x10000000) (not fit2))) (setq *kmem-next* (+ p1 size)) p1)
+                  (fit2 (setq *kmem2-next* (+ p2 size)) p2)
+                  (t 0))))
+    (declare (type u64 a p0 p1 p2 p))
+    (if (= p 0)
+        (let ((free 0))
+          (declare (type u64 free))
+          (dotimes (i *kf-count*) (setq free (+ free (aref *kf-len* i))))
+          (say 1 "kernel: no memory for " (hex size 8) " bytes: cursors " (hex *kmem-next* 8) " " (hex *kmem2-next* 8)
+               ", " (udec *kf-count*) " free blocks of " (hex free 8) " bytes, " (udec *ka-count*) " allocations")
+          ;; the allocations of 16 MiB or more: what holds the range
+          (dotimes (i *ka-count*)
+            (when (>= (aref *ka-len* i) #x1000000)
+              (say 1 "kernel:   " (hex (aref *ka-start* i) 8) " " (hex (aref *ka-len* i) 8)
+                   " kind " (udec (aref *ka-kind* i)) " (0 mapped, 1 direct)"))))
+        (when (< *ka-count* +kallocs+)
+          (setf (aref *ka-start* *ka-count*) p (aref *ka-len* *ka-count*) size (aref *ka-kind* *ka-count*) 0)
+          (setq *ka-count* (+ *ka-count* 1))))
+    p))
 
 (defun set-errno (e)
   (declare (type u64 e))
@@ -90,26 +205,43 @@
 ;;; The direct memory allocated, as sceKernelDirectMemoryQuery reports it: each block's offset,
 ;;; length and memory type. The query (offset flags *info size): the block holding the offset (flags
 ;;; 0) or that or the next one (1); info {start, end: offsets; memory type, s32} of 24 bytes; no
-;;; block, EACCES ([KYTYPS5] src/kernel/memory.cpp). Releasing does not remove one.
+;;; block, EACCES ([KYTYPS5] src/kernel/memory.cpp). Releasing removes one.
+;;; An allocation takes offsets only (a bump of its own, lowered when the last is released); a block
+;;; takes memory when it is first mapped: at the address MAP_FIXED (#x10) names (a range the program
+;;; reserved, as Unity does for each block), else of the kernel's range (its own, given back on
+;;; release). A block mapped again maps where it is (one memory has one address: two addresses of
+;;; the same memory are not modelled, and are told at --log 1).
 (defconstant +dblocks+ 512)
-(declaim (type (simple-array u64 (512)) *db-start* *db-len*) (type (simple-array u32 (512)) *db-type*)
-         (type u32 *db-count*))
+(declaim (type (simple-array u64 (512)) *db-start* *db-len* *db-addr*) (type (simple-array u32 (512)) *db-type*)
+         (type (simple-array u8 (512)) *db-own*) (type u32 *db-count*) (type u64 *dm-next*))
 (defparameter *db-start* (make-array 512 :element-type 'u64 :initial-element 0))
 (defparameter *db-len* (make-array 512 :element-type 'u64 :initial-element 0))
 (defparameter *db-type* (make-array 512 :element-type 'u32 :initial-element 0))
+(defparameter *db-addr* (make-array 512 :element-type 'u64 :initial-element 0))
+(defparameter *db-own* (make-array 512 :element-type 'u8 :initial-element 0))
 (defparameter *db-count* 0)
+(defparameter *dm-next* 0)
 
 (defun direct-alloc (len align type out)
   "LEN bytes of direct memory, ALIGN-aligned, of memory TYPE; their offset to *OUT -> 0 or EAGAIN"
   (declare (type u64 len align type out))
-  (let ((p (kmem-alloc len (if (= align 0) #x4000 align))))
-    (if (= p 0)
+  (let* ((a (max #x4000 align)) (off (logand (+ *dm-next* (- a 1)) (lognot (- a 1)))))
+    (declare (type u64 a off))
+    (if (>= *db-count* +dblocks+)
         #x80020009                       ; SCE_KERNEL_ERROR_EAGAIN
-        (let ((i (min *db-count* (- +dblocks+ 1))))
-          (setf (aref *db-start* i) (- p +kmem-base+) (aref *db-len* i) len (aref *db-type* i) (wrap 32 type))
-          (setq *db-count* (min +dblocks+ (+ i 1)))
-          (mem-write 64 out (- p +kmem-base+) :le)
+        (let ((i *db-count*))
+          (setf (aref *db-start* i) off (aref *db-len* i) len (aref *db-type* i) (wrap 32 type)
+                (aref *db-addr* i) 0 (aref *db-own* i) 0)
+          (setq *db-count* (+ i 1) *dm-next* (+ off len))
+          (mem-write 64 out off :le)
           0))))
+
+(defun direct-block (offset)
+  "the block holding OFFSET -> its index, or -1"
+  (declare (type u64 offset))
+  (dotimes (i *db-count* -1)
+    (when (and (<= (aref *db-start* i) offset) (< offset (+ (aref *db-start* i) (aref *db-len* i))))
+      (return-from direct-block i))))
 
 ;; (start end len align type *out): the range's offset (its address less +kmem-base+)
 (defhle "libkernel" "sceKernelAllocateDirectMemory" (start end len align type out)
@@ -133,7 +265,21 @@
              (mem-write 32 (+ info 16) (aref *db-type* r) :le)
              (mem-write 32 (+ info 20) 0 :le)
              0))))
-(defhle "libkernel" "sceKernelCheckedReleaseDirectMemory" (start len) 0)
+(defun direct-release (start len)
+  "the direct memory block at offset START given back (its memory, when it is the kernel range's own);
+   out of the query's blocks"
+  (declare (type u64 start len) (ignorable len))
+  (dotimes (i *db-count*)
+    (when (= (aref *db-start* i) start)
+      (when (= (aref *db-own* i) 1) (kmem-free (aref *db-addr* i) (aref *db-len* i) 1))
+      (when (= (+ start (aref *db-len* i)) *dm-next*) (setq *dm-next* start))
+      (setq *db-count* (- *db-count* 1))
+      (setf (aref *db-start* i) (aref *db-start* *db-count*) (aref *db-len* i) (aref *db-len* *db-count*)
+            (aref *db-type* i) (aref *db-type* *db-count*) (aref *db-addr* i) (aref *db-addr* *db-count*)
+            (aref *db-own* i) (aref *db-own* *db-count*))
+      (return-from direct-release 0)))
+  0)
+(defhle "libkernel" "sceKernelCheckedReleaseDirectMemory" (start len) (direct-release start len))
 ;; (*size): the flexible memory the process is given, the first part of the kernel's range
 (defhle "libkernel" "sceKernelConfiguredFlexibleMemorySize" (out)
   (mem-write 64 out (- +kmem-end+ +kmem-base+) :le)
@@ -152,7 +298,8 @@
 ;;; The ranges a program mapped or reserved, as sceKernelVirtualQuery reports them (a program walks
 ;;; them, asking each time for the range at or after an address). A range is its start and end, its
 ;;; direct memory offset, protection and kind; its name is the guest's string the call named (32
-;;; bytes at most), 0 when none. Unmapping does not remove one (nothing is freed: kmem-alloc).
+;;; bytes at most), 0 when none. Unmapping one at its start removes it (and gives its memory back when it
+;;; is one allocation: KMEM-FREE).
 ;;; struct SceKernelVirtualQueryInfo (72 bytes): start 0, end 8, offset 16, protection 24 (s32),
 ;;; memory type 28, the bits flexible 0, direct 1, stack 2, pooled 3, committed 4 at 32, the name at
 ;;; 36 (32 bytes); the flags 0 (the range holding the address) and 1 (that, or the next one); no
@@ -192,6 +339,21 @@
         (setq r i)))
     r))
 
+(defun kmem-unmap (addr len)
+  "munmap: the range at ADDR forgotten; the allocation of LEN bytes (or LEN to whole pages) there, mapped
+   memory, given back -> 0"
+  (declare (type u64 addr len))
+  (dotimes (i *vr-count*)
+    (when (= (aref *vr-start* i) addr)
+      (setq *vr-count* (- *vr-count* 1))
+      (setf (aref *vr-start* i) (aref *vr-start* *vr-count*) (aref *vr-end* i) (aref *vr-end* *vr-count*)
+            (aref *vr-offset* i) (aref *vr-offset* *vr-count*) (aref *vr-name* i) (aref *vr-name* *vr-count*)
+            (aref *vr-prot* i) (aref *vr-prot* *vr-count*) (aref *vr-kind* i) (aref *vr-kind* *vr-count*))
+      (return)))
+  (when (= (kmem-free addr len 0) 0)
+    (kmem-free addr (logand (+ len #x3FFF) (lognot #x3FFF)) 0))
+  0)
+
 (defhle "libkernel" "sceKernelVirtualQuery" (addr flags info size)
   (let ((i (if (or (= info 0) (/= size 72) (> flags 1)) -2 (vrange-find addr flags))))
     (cond ((= i -2) #x80020016)                                  ; EINVAL
@@ -211,7 +373,7 @@
 ;; takes *addr as it is
 (defhle "libkernel" "sceKernelReserveVirtualRange" (addr len flags align)
   (let ((p (if (and (logbitp 4 flags) (/= (mem-read 64 addr :le) 0))
-               (mem-read 64 addr :le)
+               (progn (kmem-claim (mem-read 64 addr :le) len) (mem-read 64 addr :le))
                (kmem-alloc len (if (= align 0) #x4000 align)))))
     (if (= p 0)
         #x8002000C
@@ -222,17 +384,45 @@
     (when (>= i 0) (setf (aref *vr-name* i) name))
     0))
 
-;; (*addr len prot flags offset align): mapped where it was allocated
+(defun direct-map (addr len prot flags offset align name)
+  "map LEN bytes of direct memory from OFFSET (MAP_FIXED: at *ADDR); the address to *ADDR -> 0, or
+   ENOMEM"
+  (declare (type u64 addr len prot flags offset align name))
+  (let* ((i (direct-block offset)) (want (mem-read 64 addr :le)) (fixed (and (logbitp 4 flags) (/= want 0)))
+         (p 0))
+    (declare (type (signed-byte 32) i) (type u64 want p))
+    (cond ((< i 0)
+           ;; no block of ours: memory of its own
+           (setq p (if fixed (progn (kmem-claim want len) want) (kmem-alloc len (max #x4000 align)))))
+          ((/= (aref *db-addr* i) 0)
+           (setq p (+ (aref *db-addr* i) (- offset (aref *db-start* i))))
+           (when (and fixed (/= p want))
+             (say 1 "kernel: direct memory at offset " (hex offset 8) " mapped again at " (hex want 8)
+                  ", it is at " (hex p 8) ": two addresses of one memory are not modelled")
+             (setq p want)))
+          (fixed
+           (kmem-claim want len)
+           (setq p want)
+           (setf (aref *db-addr* i) (- want (- offset (aref *db-start* i)))))
+          (t
+           (let ((base (kmem-alloc (aref *db-len* i) (max #x4000 align))))
+             (when (/= base 0)
+               (when (> *ka-count* 0) (setf (aref *ka-kind* (- *ka-count* 1)) 1))   ; given back by its release
+               (setf (aref *db-addr* i) base (aref *db-own* i) 1)
+               (setq p (+ base (- offset (aref *db-start* i))))))))
+    (say 2 "kernel: direct map offset " (hex offset 8) " len " (hex len 8) " flags " (hex flags 1)
+         " want " (hex want 8) " -> " (hex p 8))
+    (if (= p 0)
+        #x8002000C                                               ; ENOMEM
+        (progn (mem-write 64 addr p :le) (vrange-add p len offset prot +vr-direct+ name) 0))))
+
+;; (*addr len prot flags offset align): DIRECT-MAP
 (defhle "libkernel" "sceKernelMapDirectMemory" (addr len prot flags offset align)
-  (mem-write 64 addr (+ +kmem-base+ offset) :le)
-  (vrange-add (+ +kmem-base+ offset) len offset prot +vr-direct+ 0)
-  0)
+  (direct-map addr len prot flags offset align 0))
 (defhle "libkernel" "sceKernelMapNamedDirectMemory" (addr len prot flags offset align)
-  (mem-write 64 addr (+ +kmem-base+ offset) :le)
-  (vrange-add (+ +kmem-base+ offset) len offset prot +vr-direct+ (stack-arg 0))
-  0)
-(defhle "libkernel" "sceKernelReleaseDirectMemory" (start len) 0)
-(defhle "libkernel" "sceKernelMunmap" (addr len) 0)
+  (direct-map addr len prot flags offset align (stack-arg 0)))
+(defhle "libkernel" "sceKernelReleaseDirectMemory" (start len) (direct-release start len))
+(defhle "libkernel" "sceKernelMunmap" (addr len) (kmem-unmap addr len))
 
 ;; (*addr len prot flags): fresh pages
 (defhle "libkernel" "sceKernelMapFlexibleMemory" (addr len prot flags)

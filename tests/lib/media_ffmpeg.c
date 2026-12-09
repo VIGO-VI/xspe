@@ -17,6 +17,8 @@
 
 #include "unix.h"
 
+#include "../media/media.h"
+
 uint8_t *CTIL_N(mem); /* the guest memory the media layer reads pictures from and writes them to */
 #if CTIL_SOFT_ALIAS
 uint8_t **CTIL_N(fmem_soft);
@@ -164,6 +166,24 @@ static int picture(const char *what, uint32_t codec, const uint8_t *data, uint32
 						       want[c]);
 				}
 			}
+	}
+	/* the copies, as docs/media.md counts them: the packet staged once, decoded into a slot of ours (none in
+	 * the library's own buffers), three conversions straight into guest memory, grey as Y's plane */
+	{
+		const struct ctil_media_state *s = &CTIL_N(media);
+		if (s->copied[CTIL_MEDIA_COPY_STAGE][h] != n || s->copies[CTIL_MEDIA_COPY_CONVERT][h] != 3 ||
+		    s->copies[CTIL_MEDIA_COPY_PLAIN][h] != 1 || s->copies[CTIL_MEDIA_COPY_BOUNCE][h] != 0 ||
+		    s->copies[CTIL_MEDIA_COPY_FOREIGN][h] != 0 || s->layout[h] != CTIL_ML_YUV444P ||
+		    s->range[h] != CTIL_MEDIA_RANGE_FULL || s->matrix[h] != CTIL_MEDIA_MATRIX_BT601) {
+			printf("FAIL %s: staged %llu bytes, %u conversions, %u plain, %u bounced, %u foreign, layout %u range %u "
+			       "matrix %u\n", what, (unsigned long long)s->copied[CTIL_MEDIA_COPY_STAGE][h],
+			       s->copies[CTIL_MEDIA_COPY_CONVERT][h], s->copies[CTIL_MEDIA_COPY_PLAIN][h],
+			       s->copies[CTIL_MEDIA_COPY_BOUNCE][h], s->copies[CTIL_MEDIA_COPY_FOREIGN][h], s->layout[h],
+			       s->range[h], s->matrix[h]);
+			bad++;
+		} else
+			printf("ok %s: staged once (%u bytes), decoded into the stream's own slot, 3 conversions into guest "
+			       "memory, grey as the Y plane, nothing bounced\n", what, n);
 	}
 	CTIL_N(host_media_close)((uint32_t)h);
 	if (!bad)

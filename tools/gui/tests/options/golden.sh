@@ -12,7 +12,7 @@ set -e
 src=$(cd ../.. && pwd)
 tmp=${TMPDIR:-/tmp}/gui-golden.$$
 for m in ${*:-nx ps3 n64}; do
-	cmake -S "$src" -B "$tmp/$m" -G Ninja -DXSPE_MACHINE=$m -DXSPE_WITH_FFMPEG=OFF \
+	cmake -S "$src" -B "$tmp/$m" -G Ninja -DXSPE_MACHINE=$m -DXSPE_MEDIA_HOST=none \
 		-DXSPE_ENABLE_TESTING=OFF > /dev/null
 	cmake -LH -N "$tmp/$m" | sh tests/options/strip.sh > tests/options/$m.lh
 done

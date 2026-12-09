@@ -1,4 +1,4 @@
-;; cellJpgDec lowered to C with the media layer on FFmpeg (a build with XSPE_WITH_FFMPEG): the JPEGs of
+;; cellJpgDec lowered to C with the media layer on FFmpeg (a build with XSPE_MEDIA_HOST=ffmpeg): the JPEGs of
 ;; jpgdata.lisp (tests/lower/jpg-ref.py: baseline 4:4:4, 4:2:2 and 4:2:0, progressive, greyscale) decoded from
 ;; memory into RGBA, ARGB, RGB and grey and bottom to top, each compared byte for byte with FFmpeg's own decode of
 ;; the same bytes through the media layer (the alpha cellJpgDec puts in, the rows it reverses), and its RGB within

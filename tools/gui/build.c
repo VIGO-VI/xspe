@@ -11,8 +11,8 @@
       changed (the compiler's -MD list), the objects linked with the system's cc. The jobs run at once up to
       --jobs. Each command goes to stdout before it runs, and its output follows.
 
-   What CMake would do and the GUI does not: FFmpeg (XSPE_WITH_FFMPEG, built from cpmfile.json's pins by
-   cmake/ffmpeg.cmake through CPM) is off, so the kit has no media decoders; the tests are not configured. */
+   What CMake would do and the GUI does not: FFmpeg (XSPE_MEDIA_HOST=ffmpeg, built from cpmfile.json's pins by
+   cmake/ffmpeg.cmake through CPM) is left out (none), so the kit has no media decoders; the tests are not configured. */
 #include "port.h"
 #include "build.h"
 #include "cmk.h"
@@ -901,7 +901,7 @@ static const char *modules_dir(const char *src, char *buf, size_t n)
 static const struct {
 	const char *name, *value, *why;
 } fixed[] = {
-	{"XSPE_WITH_FFMPEG", "OFF",
+	{"XSPE_MEDIA_HOST", "none",
 	 "the GUI's build does not build FFmpeg (cmake/ffmpeg.cmake builds it from cpmfile.json's pins through CPM): "
 	 "the kit has no media decoders"},
 	{"XSPE_ENABLE_TESTING", "OFF", "the GUI's build makes the kit, not the tests (tests/*.cmake are not configured)"},
@@ -983,7 +983,7 @@ static Cmk *configure(const BuildOpts *o, char **ccp)
 		free(k);
 	}
 	printf("-- %s/CMakeLists.txt, read by the GUI (no cmake binary): XSPE_MACHINE=%s XSPE_MODE=%s XSPE_VK_LIMITS=%s "
-	       "XSPE_WITH_FFMPEG=OFF XSPE_WITH_EXPLORE=ON\n",
+	       "XSPE_MEDIA_HOST=none XSPE_WITH_EXPLORE=ON\n",
 	       o->src, o->machine, o->mode && *o->mode ? o->mode : "(the machine's first)",
 	       o->vk_limits && *o->vk_limits ? o->vk_limits : "(its default)");
 	fflush(stdout);

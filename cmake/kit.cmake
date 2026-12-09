@@ -48,7 +48,8 @@ if(NOT WIN32)
     include(CheckIncludeFile)
     check_include_file(sys/soundcard.h XSPE_HAVE_OSS)
 endif()
-option(XSPE_WITH_FFMPEG "the media layer decodes the consoles' audio and pictures with FFmpeg, built from the source cpmfile.json pins (cmake/ffmpeg.cmake)" ON)
+# the media host (XSPE_MEDIA_HOST, cmake/switch.cmake; docs/media.md): ffmpeg, from the source cpmfile.json pins
+# (cmake/ffmpeg.cmake), or none
 
 option(XSPE_WITH_VULKAN "the binary has the Vulkan presenter (OFF: tools/ctil/resolute/nogpu, runs with --no-gpu only)" ON)
 option(XSPE_WITH_METAL "the binary has the Metal presenter (OFF: tools/ctil/resolute/nogpu/nogpu_mtl.c, runs with --no-gpu only)" ON)
@@ -407,8 +408,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         target_link_libraries(${XSPE_PREFIX} PRIVATE ws2_32 iphlpapi)
     endif()
     target_link_libraries(${XSPE_PREFIX} PRIVATE m Threads::Threads)
-    if(XSPE_WITH_FFMPEG)
-        # the media layer's decoders (tools/ctil/resolute/unix/media.c)
+    if(XSPE_MEDIA_HOST_IS STREQUAL "ffmpeg")
+        # the media state's ffmpeg back end (tools/ctil/resolute/media/medffm.c, through unix/media.c)
         if(NOT DEFINED CPM_SOURCE_CACHE AND DEFINED ENV{CPM_SOURCE_CACHE})
             set(CPM_SOURCE_CACHE "$ENV{CPM_SOURCE_CACHE}" CACHE PATH "Directory to download CPM dependencies")
         endif()
@@ -416,7 +417,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         include(CPMUtil)
         AddJsonPackage(NAME ffmpeg DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
         include(${PROJECT_SOURCE_DIR}/cmake/ffmpeg.cmake)
-        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_HAVE_FFMPEG)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_MEDIA_FFMPEG)
         target_link_libraries(${XSPE_PREFIX} PRIVATE FFmpeg::avcodec FFmpeg::swscale)
     endif()
     xspe_window_check(xspe_sdl3 xspe_icon xspe_window_warnings "${XSPE_WITH_SDL3}" "${XSPE_SDL3_INCLUDE}"

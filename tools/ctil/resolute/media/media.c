@@ -1,0 +1,328 @@
+/* media.c - the abstract media state (media.h; src/lib/media.lisp, docs/media.md): the host-media- interface on
+ * the state, the none back end.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Included by unix/media.c after the build's back end (XSPE_MEDIA_HOST: CTIL_MEDIA_FFMPEG medffm.c), whose
+ * mediab_ functions it calls directly; without one, the none back end below: every open answers
+ * HOST-MEDIA-UNBUILT. The interface's platform part (guest memory: mem_span, mem_copy_from, mem_copy_to) is the
+ * platform header's, included before.
+ */
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "media.h"
+
+struct ctil_media_state CTIL_N(media);
+
+static int media_live(uint32_t h)
+{
+	return h < CTIL_MEDIA_MAX && CTIL_N(media).codec[h] != 0;
+}
+
+/* the last decode's description cleared: nothing given yet */
+static void media_clear_output(uint32_t h)
+{
+	struct ctil_media_state *s = &CTIL_N(media);
+	int p;
+	s->layout[h] = CTIL_ML_NONE;
+	s->color[h] = s->components[h] = s->siting[h] = s->range[h] = s->matrix[h] = 0;
+	s->width[h] = s->height[h] = s->samples[h] = s->channels[h] = s->rate[h] = 0;
+	for (p = 0; p < CTIL_MEDIA_PLANES; p++) {
+		s->plane[p][h] = NULL;
+		s->pitch[p][h] = 0;
+	}
+}
+
+#ifndef CTIL_MEDIA_FFMPEG
+/* ---- the none back end: no decoder is built (XSPE_MEDIA_HOST=none) */
+int32_t CTIL_N(mediab_open)(uint32_t h, uint32_t codec, const uint8_t *extra, uint32_t n, uint32_t align)
+{
+	(void)h;
+	(void)codec;
+	(void)extra;
+	(void)n;
+	(void)align;
+	return CTIL_MEDIA_UNBUILT;
+}
+
+void CTIL_N(mediab_close)(uint32_t h)
+{
+	(void)h;
+}
+
+uint8_t *CTIL_N(mediab_room)(uint32_t h, uint32_t n)
+{
+	(void)h;
+	(void)n;
+	return NULL;
+}
+
+int32_t CTIL_N(mediab_decode)(uint32_t h, uint32_t n)
+{
+	(void)h;
+	(void)n;
+	return CTIL_MEDIA_INVALID;
+}
+
+int32_t CTIL_N(mediab_convert)(uint32_t h, uint8_t *dst, uint32_t pitch, uint32_t format)
+{
+	(void)h;
+	(void)dst;
+	(void)pitch;
+	(void)format;
+	return CTIL_MEDIA_INVALID;
+}
+#endif
+
+/* a stream of CODEC; EXTRA (N bytes) its configuration, ALIGN its block size when not 0 */
+static int32_t media_open(uint32_t codec, const uint8_t *extra, uint32_t n, uint32_t align)
+{
+	uint32_t h;
+	int32_t r;
+	if (codec == 0 || codec >= CTIL_MEDIA_CODECS) {
+#ifdef CTIL_MEDIA_FFMPEG
+		return CTIL_MEDIA_UNKNOWN;
+#else
+		return CTIL_MEDIA_UNBUILT;
+#endif
+	}
+	for (h = 0; h < CTIL_MEDIA_MAX && CTIL_N(media).codec[h]; h++)
+		;
+	if (h == CTIL_MEDIA_MAX)
+		return CTIL_MEDIA_FULL;
+	media_clear_output(h);
+	r = CTIL_N(mediab_open)(h, codec, extra, n, align);
+	if (r < 0)
+		return r;
+	CTIL_N(media).codec[h] = (uint8_t)codec;
+	CTIL_N(media).pts[h] = -1;
+	CTIL_N(media).packets[h] = CTIL_N(media).frames[h] = 0;
+	/* the copies counted from the stream's open */
+	{
+		int p;
+		for (p = 0; p < CTIL_MEDIA_PATHS; p++) {
+			CTIL_N(media).copies[p][h] = 0;
+			CTIL_N(media).copied[p][h] = 0;
+		}
+	}
+	return (int32_t)h;
+}
+
+int32_t CTIL_N(host_media_open)(uint32_t codec)
+{
+	return media_open(codec, NULL, 0, 0);
+}
+
+int32_t CTIL_N(host_media_open_config)(uint32_t codec, uint32_t ea, uint32_t n, uint32_t align)
+{
+	uint8_t cfg[256];
+	if (n > 256 || n > ((uint64_t)1 << 32) - ea)
+		return CTIL_MEDIA_INVALID;
+	CTIL_N(mem_copy_from)(cfg, ea, n);
+	return media_open(codec, cfg, n, align);
+}
+
+void CTIL_N(host_media_close)(uint32_t h)
+{
+	if (!media_live(h))
+		return;
+	CTIL_N(mediab_close)(h);
+	media_clear_output(h);
+	CTIL_N(media).codec[h] = 0;
+	CTIL_N(media).kind[h] = CTIL_MEDIA_KIND_NONE;
+	CTIL_N(media).in[h] = NULL;
+	CTIL_N(media).in_size[h] = 0;
+}
+
+/* H's staging with room for N bytes -> its memory, or NULL. Asked of the back end at each write: the decoder
+ * may still hold the staging it was given (a packet it has not finished), which is then not written over */
+static uint8_t *media_room(uint32_t h, uint32_t n)
+{
+	if (n > CTIL_MEDIA_IN_MAX)
+		return NULL;
+	return CTIL_N(mediab_room)(h, n);
+}
+
+void CTIL_N(host_media_put)(uint32_t h, uint32_t i, uint32_t b)
+{
+	uint8_t *in;
+	if (!media_live(h) || i >= CTIL_MEDIA_IN_MAX)
+		return;
+	in = media_room(h, i + 1);
+	if (in) {
+		in[i] = (uint8_t)b;
+		ctil_media_count(h, CTIL_MEDIA_COPY_STAGE, 1);
+	}
+}
+
+int32_t CTIL_N(host_media_input)(uint32_t h, uint32_t ea, uint32_t n)
+{
+	uint8_t *in;
+	if (!media_live(h) || n > ((uint64_t)1 << 32) - ea)
+		return CTIL_MEDIA_INVALID;
+	in = media_room(h, n);
+	if (!in)
+		return CTIL_MEDIA_INVALID;
+	CTIL_N(mem_copy_from)(in, ea, n);
+	ctil_media_count(h, CTIL_MEDIA_COPY_STAGE, n);
+	return (int32_t)n;
+}
+
+int32_t CTIL_N(host_media_decode)(uint32_t h, uint32_t n)
+{
+	int32_t r;
+	if (!media_live(h) || n == 0 || n > CTIL_N(media).in_size[h])
+		return CTIL_MEDIA_INVALID;
+	memset(CTIL_N(media).in[h] + n, 0, CTIL_MEDIA_PAD);
+	r = CTIL_N(mediab_decode)(h, n);
+	CTIL_N(media).packets[h]++;
+	if (r > 0)
+		CTIL_N(media).frames[h]++;
+	return r;
+}
+
+uint32_t CTIL_N(host_media_channels)(uint32_t h)
+{
+	return media_live(h) && CTIL_N(media).kind[h] == CTIL_MEDIA_KIND_AUDIO && CTIL_N(media).samples[h]
+		? CTIL_N(media).channels[h] : 0;
+}
+
+static int32_t media_s16f(float f)
+{
+	float s = f * 32768.0f;
+	return s >= 32767.0f ? 32767 : s <= -32768.0f ? -32768 : (int32_t)s;
+}
+
+/* sample I of channel CH, read from the planes as the layout says */
+int32_t CTIL_N(host_media_sample)(uint32_t h, uint32_t ch, uint32_t i)
+{
+	const struct ctil_media_state *s = &CTIL_N(media);
+	const struct ctil_media_layout *l;
+	const uint8_t *p;
+	size_t at;
+	if (!media_live(h) || s->kind[h] != CTIL_MEDIA_KIND_AUDIO || i >= s->samples[h] || ch >= s->channels[h])
+		return 0;
+	l = &ctil_media_layouts[s->layout[h]];
+	if (l->planes) {
+		if (ch >= CTIL_MEDIA_PLANES)
+			return 0;
+		p = s->plane[ch][h];
+		at = i;
+	} else {
+		p = s->plane[0][h];
+		at = (size_t)i * s->channels[h] + ch;
+	}
+	if (!p)
+		return 0;
+	CTIL_N(media).copies[CTIL_MEDIA_COPY_SAMPLE][h]++;
+	CTIL_N(media).copied[CTIL_MEDIA_COPY_SAMPLE][h] += 2;
+	switch (s->layout[h]) {
+	case CTIL_ML_S16:
+	case CTIL_ML_S16P:
+		return ((const int16_t *)p)[at];
+	case CTIL_ML_S32:
+	case CTIL_ML_S32P:
+		return ((const int32_t *)p)[at] >> 16;
+	case CTIL_ML_FLT:
+	case CTIL_ML_FLTP:
+		return media_s16f(((const float *)p)[at]);
+	default:
+		return 0;
+	}
+}
+
+static int media_picture(uint32_t h)
+{
+	return media_live(h) && CTIL_N(media).kind[h] == CTIL_MEDIA_KIND_PICTURE && CTIL_N(media).width[h];
+}
+
+uint32_t CTIL_N(host_media_width)(uint32_t h)
+{
+	return media_picture(h) ? CTIL_N(media).width[h] : 0;
+}
+
+uint32_t CTIL_N(host_media_height)(uint32_t h)
+{
+	return media_picture(h) ? CTIL_N(media).height[h] : 0;
+}
+
+uint32_t CTIL_N(host_media_components)(uint32_t h)
+{
+	return media_picture(h) ? CTIL_N(media).components[h] : 0;
+}
+
+uint32_t CTIL_N(host_media_color)(uint32_t h)
+{
+	return media_picture(h) ? CTIL_N(media).color[h] : 0;
+}
+
+/* the picture as it is, where the format asked is a plane of it: grey (MEDIA-PIXEL-GREY) from a full-range Y
+ * (a JPEG's: its luma is BT.601's of the full-range colour) -> 1 when done so */
+static int media_plain(uint32_t h, uint8_t *dst, uint32_t pitch, uint32_t format)
+{
+	const struct ctil_media_state *s = &CTIL_N(media);
+	uint32_t y, w = s->width[h];
+	const uint8_t *src = s->plane[0][h];
+	uint8_t l = s->layout[h];
+	if (format != 4 || s->range[h] != CTIL_MEDIA_RANGE_FULL || !src ||
+	    !(l == CTIL_ML_GRAY8 || (l >= CTIL_ML_YUV420P && l <= CTIL_ML_YUV411P) || l == CTIL_ML_NV12))
+		return 0;
+	for (y = 0; y < s->height[h]; y++)
+		memcpy(dst + (size_t)y * pitch, src + (ptrdiff_t)y * s->pitch[0][h], w);
+	ctil_media_count(h, CTIL_MEDIA_COPY_PLAIN, (uint64_t)w * s->height[h]);
+	return 1;
+}
+
+/* the bounce buffer: a converted picture on its way to guest memory that is not one span on the host; one,
+ * grown to the largest picture, for every stream */
+static uint8_t *media_bounce;
+static size_t media_bounce_size;
+
+int32_t CTIL_N(host_media_image)(uint32_t h, uint32_t ea, uint32_t pitch, uint32_t format)
+{
+	uint32_t bytes = format == 3 ? 3u : format == 4 ? 1u : 4u; /* a pixel's */
+	uint32_t w, hgt, row_bytes;
+	uint64_t span;
+	uint8_t *p;
+	int32_t r;
+	if (!media_picture(h) || format < 1 || format > 4)
+		return CTIL_MEDIA_INVALID;
+	w = CTIL_N(media).width[h];
+	hgt = CTIL_N(media).height[h];
+	row_bytes = bytes * w;
+	span = (uint64_t)pitch * (uint64_t)(hgt - 1) + row_bytes;
+	if (pitch < row_bytes || (uint64_t)ea + span > ((uint64_t)1 << 32) || span > 0xFFFFFFFFull)
+		return CTIL_MEDIA_INVALID;
+	p = CTIL_N(mem_span)(ea, (uint32_t)span);
+	if (p) {
+		if (media_plain(h, p, pitch, format))
+			return 0;
+		r = CTIL_N(mediab_convert)(h, p, pitch, format);
+		if (r == 0)
+			ctil_media_count(h, CTIL_MEDIA_COPY_CONVERT, span);
+		return r;
+	}
+	if (span > SIZE_MAX)
+		return CTIL_MEDIA_INVALID;
+	if (media_bounce_size < span) {
+		uint8_t *b = realloc(media_bounce, (size_t)span);
+		if (!b)
+			return CTIL_MEDIA_INVALID;
+		media_bounce = b;
+		media_bounce_size = (size_t)span;
+	}
+	if (!media_plain(h, media_bounce, pitch, format)) {
+		r = CTIL_N(mediab_convert)(h, media_bounce, pitch, format);
+		if (r != 0)
+			return r;
+		ctil_media_count(h, CTIL_MEDIA_COPY_CONVERT, span);
+	}
+	{
+		uint32_t y;
+		for (y = 0; y < hgt; y++)
+			CTIL_N(mem_copy_to)((uint32_t)(ea + (uint64_t)y * pitch), media_bounce + (size_t)y * pitch, row_bytes);
+		ctil_media_count(h, CTIL_MEDIA_COPY_BOUNCE, (uint64_t)row_bytes * hgt);
+	}
+	return 0;
+}

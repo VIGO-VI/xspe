@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The media layer (src/lib/media.lisp, tools/ctil/resolute/unix/media.c) against FFmpeg's own decoder and a known
-# picture, in a build
-# with FFmpeg (XSPE_WITH_FFMPEG, cmake/ffmpeg.cmake).
+# The media layer (src/lib/media.lisp, tools/ctil/resolute/media, through unix/media.c) against FFmpeg's own decoder
+# and a known picture, the copies each path made counted, in a build with FFmpeg (XSPE_MEDIA_HOST=ffmpeg,
+# cmake/ffmpeg.cmake).
 if(TARGET FFmpeg::avcodec)
     add_executable(media_ffmpeg ${CMAKE_CURRENT_LIST_DIR}/media_ffmpeg.c
         ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/oss.c)
-    target_compile_definitions(media_ffmpeg PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_HAVE_FFMPEG
+    target_compile_definitions(media_ffmpeg PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_MEDIA_FFMPEG
         "CTIL_ENV_PREFIX=\"KIT_\"")
     target_include_directories(media_ffmpeg PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
         ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
     target_link_libraries(media_ffmpeg PRIVATE FFmpeg::avcodec FFmpeg::swscale)
     add_test(NAME media_ffmpeg COMMAND media_ffmpeg)
 endif()
+# the none back end (XSPE_MEDIA_HOST=none) in every build: each open unbuilt, linked without FFmpeg
+add_executable(media_none ${CMAKE_CURRENT_LIST_DIR}/media_none.c
+    ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/media.c)
+target_compile_definitions(media_none PRIVATE CTIL_PREFIX=${XSPE_PREFIX} "CTIL_ENV_PREFIX=\"KIT_\"")
+target_include_directories(media_none PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common
+    ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix)
+add_test(NAME media_none COMMAND media_none)
 # The loopback network (src/lib/loopnet.lisp): streams and datagrams on 127.0.0.1, the ring's limit, a close, a
 # shutdown, a full backlog and each refusal, evaluated and lowered (both print the same).
 set(lib_loopnet ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_LIST_DIR}/loopnet.lisp)

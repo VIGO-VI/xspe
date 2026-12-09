@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # FFmpeg's libavcodec, libswscale and libavutil as static libraries (targets FFmpeg::avcodec, FFmpeg::swscale and
-# FFmpeg::avutil) for the media layer (src/lib/media.lisp, tools/ctil/resolute/unix/media.c), built from the release
+# FFmpeg::avutil) for the media state's ffmpeg back end (XSPE_MEDIA_HOST=ffmpeg; tools/ctil/resolute/media/medffm.c), built from the release
 # cpmfile.json pins with FFmpeg's own configure and make, after ScarletNX's cmake/ffmpeg.cmake. Only the decoders the
 # consoles' libraries use are in: MP3 (the fixed-point decoder: 16-bit samples), ATRAC3 and ATRAC3plus for audio,
 # JPEG (mjpeg) for pictures, with libswscale for the pixel formats they are asked in. A decoder joins when a console's
@@ -11,21 +11,21 @@
 # a folder (cmake/deps_cache.cmake).
 include("${CMAKE_CURRENT_LIST_DIR}/deps_cache.cmake")
 if(CMAKE_CROSSCOMPILING)
-    message(FATAL_ERROR "XSPE_WITH_FFMPEG on a cross build: FFmpeg is only built for the machine the build runs on. "
-                        "Configure with -DXSPE_WITH_FFMPEG=OFF (the consoles' audio codecs then decode nothing).")
+    message(FATAL_ERROR "XSPE_MEDIA_HOST=ffmpeg on a cross build: FFmpeg is only built for the machine the build runs on. "
+                        "Configure with -DXSPE_MEDIA_HOST=none (the consoles' audio codecs then decode nothing).")
 endif()
 set(xspe_ffmpeg_src "${FFmpeg_SOURCE_DIR}")
 set(xspe_ffmpeg_prefix "${PROJECT_BINARY_DIR}/ffmpeg")
 # FFmpeg's configure stops on a source path with a space in it, which would only show at build time
 if(xspe_ffmpeg_src MATCHES "[ \t]")
     message(FATAL_ERROR "FFmpeg can't be built from a path with spaces in it (${xspe_ffmpeg_src}). Use a package "
-                        "cache (CPM_SOURCE_CACHE) whose path has none, or -DXSPE_WITH_FFMPEG=OFF.")
+                        "cache (CPM_SOURCE_CACHE) whose path has none, or -DXSPE_MEDIA_HOST=none.")
 endif()
 find_program(XSPE_FFMPEG_SH NAMES sh bash)
 find_program(XSPE_FFMPEG_MAKE NAMES gmake make)
 if(NOT XSPE_FFMPEG_SH OR NOT XSPE_FFMPEG_MAKE)
     message(FATAL_ERROR "Building FFmpeg needs a POSIX shell (sh) and GNU make (gmake on the BSDs) on the PATH, or "
-                        "-DXSPE_WITH_FFMPEG=OFF.")
+                        "-DXSPE_MEDIA_HOST=none.")
 endif()
 # the build's compiler launcher (ccache) wraps make's compiles only: configure's checks are one-off compiles
 list(JOIN CMAKE_C_COMPILER_LAUNCHER " " xspe_ffmpeg_launcher)

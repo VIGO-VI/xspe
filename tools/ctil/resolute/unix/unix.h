@@ -153,8 +153,8 @@ int32_t CTIL_N(host_net_resolve)(uint32_t ea, uint32_t n, uint32_t out, uint32_t
 int32_t CTIL_N(host_net_rname)(uint32_t a4, uint32_t out, uint32_t max);
 
 /* the media layer (src/lib/media.lisp; media.c): audio packets to 16-bit
- * PCM and pictures to pixels, through FFmpeg's libavcodec and libswscale
- * when the build has it (CTIL_HAVE_FFMPEG) */
+ * PCM and pictures to pixels, on the abstract media state (../media/media.h)
+ * and the build's media host (XSPE_MEDIA_HOST: CTIL_MEDIA_FFMPEG, or none) */
 int32_t CTIL_N(host_media_open)(uint32_t codec);
 int32_t CTIL_N(host_media_open_config)(uint32_t codec, uint32_t ea, uint32_t n, uint32_t align);
 void CTIL_N(host_media_close)(uint32_t h);

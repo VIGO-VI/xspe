@@ -76,8 +76,9 @@ console's HLE uses: MP3 (the fixed-point one, the same samples on every
 machine), ATRAC3, ATRAC3plus and JPEG, and libswscale for pixel formats; no `--enable-gpl` or `--enable-nonfree`, so
 LGPL-2.1+. It needs a POSIX shell, make and NASM; configure and build take
 about 20 s, and once built for a toolchain it is kept in `XSPE_DEPS_CACHE`
-when that names a folder. `-DXSPE_WITH_FFMPEG=OFF` leaves it out: every
-decoder then answers that the build has none.
+when that names a folder. `-DXSPE_MEDIA_HOST=none` leaves it out: every
+decoder then answers that the build has none (docs/media.md; the old
+`XSPE_WITH_FFMPEG` still works this cycle, with a deprecation message).
 
 The configure refuses Clang 22: LLVM 22's x86 code generator miscompiles
 vector shifts on AVX-512 targets at -O2 and above, which a build for an
@@ -1659,7 +1660,7 @@ library stops the run with the class's name. The machine has no display:
 it runs as with `--no-gpu`, so it needs neither Vulkan nor SDL3.
 
 ```sh
-cmake -S . -B build-jvm -DXSPE_MACHINE=jvm -DXSPE_WITH_FFMPEG=OFF -DXSPE_WITH_VULKAN=OFF -DXSPE_WITH_SDL3=OFF
+cmake -S . -B build-jvm -DXSPE_MACHINE=jvm -DXSPE_MEDIA_HOST=none -DXSPE_WITH_VULKAN=OFF -DXSPE_WITH_SDL3=OFF
 cmake --build build-jvm --target kit -j2
 build-jvm/kit.jvm.se21.hle [options] Hello.class
 ```
@@ -1680,7 +1681,7 @@ C it compiled itself. The machine has no display: it runs as with
 `--no-gpu`, so it needs neither Vulkan nor SDL3.
 
 ```sh
-cmake -S . -B build-cbc -DXSPE_MACHINE=cbc -DXSPE_BUILD_XCC=ON -DXSPE_WITH_FFMPEG=OFF -DXSPE_WITH_VULKAN=OFF -DXSPE_WITH_SDL3=OFF
+cmake -S . -B build-cbc -DXSPE_MACHINE=cbc -DXSPE_BUILD_XCC=ON -DXSPE_MEDIA_HOST=none -DXSPE_WITH_VULKAN=OFF -DXSPE_WITH_SDL3=OFF
 cmake --build build-cbc --target kit xcc -j2
 build-cbc/kit --deterministic --log 0 hello.exe -- one two
 ```

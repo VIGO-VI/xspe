@@ -24,7 +24,7 @@
 ;;;; decoder takes it whole); its frames' PCM is kept and given a frame a
 ;;;; call, the stream going on by the superframe at its first.
 ;;;;
-;;;; Without the media layer (-DXSPE_WITH_FFMPEG=OFF) a decoder can't be made
+;;;; Without the media layer (-DXSPE_MEDIA_HOST=none) a decoder can't be made
 ;;;; (SCE_AUDIODEC_ERROR_API_FAIL), said once.
 
 (in-package :sys.vita)

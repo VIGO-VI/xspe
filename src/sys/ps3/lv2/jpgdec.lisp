@@ -190,7 +190,7 @@
              (cond
                ((= ,h lib:host-media-unbuilt)
                 (jpgdec-fail cell_jpgdec_error_fatal ,fn "this build decodes no JPEG (FFmpeg left out, "
-                             "XSPE_WITH_FFMPEG off)"))
+                             "XSPE_MEDIA_HOST none)"))
                ((< ,h 0)
                 (jpgdec-fail cell_jpgdec_error_fatal ,fn "the media layer opens no JPEG decoder (" (dec ,h) ")"))
                (t

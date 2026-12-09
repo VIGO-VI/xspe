@@ -2,9 +2,15 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Any machine's HLE decodes the codecs its firmware carried through these
-;;;; host interfaces; the unix resolute's media.c decodes with FFmpeg's
-;;;; libavcodec, and converts pixels with its libswscale, when the build has
-;;;; it (XSPE_WITH_FFMPEG). A codec that needs its configuration (ATRAC9,
+;;;; host interfaces, on the platform's abstract media state
+;;;; (tools/ctil/resolute/media/media.h, docs/media.md): streams by handle,
+;;;; their staged input and their output described as data (layout, planes
+;;;; and pitches, colour model, chroma siting, range, matrix, timestamp). Its
+;;;; back end is the build's media host (XSPE_MEDIA_HOST, cmake/switch.cmake):
+;;;; ffmpeg (FFmpeg's libavcodec decodes, its libswscale converts pixels) or
+;;;; none (every open answers HOST-MEDIA-UNBUILT). The back ends' calls are
+;;;; priced as a command ISA (src/hostisa/media/), and the codecs' bitstreams
+;;;; are described as data (src/lib/mediafmt/). A codec that needs its configuration (ATRAC9,
 ;;;; AAC's raw frames) is opened with it (HOST-MEDIA-OPEN-CONFIG). A decoder is a handle (>= 0) that keeps its state
 ;;;; from packet to packet (MP3's layer III frames borrow bits from the
 ;;;; frames before them). Its input is staged a byte at a time

@@ -395,6 +395,45 @@ endforeach()
 xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
 xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")
 xspe_switch(input-none VAR XSPE_INPUT_NONE DOC "the build has no input device (XSPE_INPUT_HOST=none): the pad script alone")
+# The media host (docs/media.md, "Back ends"): the back end of the abstract media state (src/lib/media.lisp,
+# tools/ctil/resolute/media), the decoders of every codec the machines' HLE use. One a build, chosen here and
+# never at run time; only its file is compiled into the kit (unix/media.c includes it, CTIL_MEDIA_<HOST>) and its
+# libraries linked (cmake/kit.cmake). none: every open answers HOST-MEDIA-UNBUILT, nothing of a codec library is
+# built. Adding a back end (a raw video engine's command stream, VA-API, a solver's decoders) is one row here
+# and its file.
+# XSPE_WITH_FFMPEG, its name before: kept one cycle as a deprecated alias that sets XSPE_MEDIA_HOST
+if(DEFINED CACHE{XSPE_WITH_FFMPEG})
+    if(XSPE_WITH_FFMPEG)
+        set(xspe_media_from_old ffmpeg)
+    else()
+        set(xspe_media_from_old none)
+    endif()
+    message(DEPRECATION "XSPE_WITH_FFMPEG is deprecated: it is XSPE_MEDIA_HOST=${xspe_media_from_old} now "
+        "(-DXSPE_MEDIA_HOST=ffmpeg or none); the old name goes after this cycle")
+    set(XSPE_MEDIA_HOST ${xspe_media_from_old} CACHE STRING "the media host" FORCE)
+    unset(XSPE_WITH_FFMPEG CACHE)
+endif()
+# FFmpeg is built from source for the machine the build runs on (cmake/ffmpeg.cmake): not on a cross build, an
+# IA-32 host (no 32-bit FFmpeg there) or MS-DOS
+if(CMAKE_CROSSCOMPILING OR XSPE_HOST STREQUAL "i386" OR NOT XSPE_PLATFORM STREQUAL "unix")
+    set(XSPE_HOST_AVAIL_XSPE_MEDIA_HOST_ffmpeg OFF)
+    set(xspe_media_default none)
+else()
+    set(xspe_media_default ffmpeg)
+endif()
+xspe_host_option(XSPE_MEDIA_HOST ${xspe_media_default}
+    "the media host (the default: ffmpeg where it builds, else none)"
+    ROWS
+    "ffmpeg|unix|FFmpeg's libavcodec decoders and libswscale's conversions, built from cpmfile.json's release (media/medffm.c, cmake/ffmpeg.cmake)"
+    "none|unix,dos|no decoder: every open answers HOST-MEDIA-UNBUILT (media/media.c's own, or the dos resolute's)")
+foreach(xspe_mh ${XSPE_MEDIA_HOST_NAMES})
+    string(TOUPPER ${xspe_mh} xspe_mh_u)
+    if(XSPE_MEDIA_HOST_IS STREQUAL xspe_mh)
+        set(XSPE_MEDIA_${xspe_mh_u} ON)
+    else()
+        set(XSPE_MEDIA_${xspe_mh_u} OFF)
+    endif()
+endforeach()
 # the host keeps the ring (the table's store), its own row's, after pcm is resolved
 if(DEFINED CACHE{XSPE_AUDIO_STORE})
     message(FATAL_ERROR "XSPE_AUDIO_STORE follows XSPE_AUDIO_HOST (its row in the table): give -DXSPE_AUDIO_HOST")

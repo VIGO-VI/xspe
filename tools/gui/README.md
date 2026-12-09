@@ -99,8 +99,8 @@ Under it are three sub-tabs:
 
     Some entries are greyed with the reason in their tooltip. Console, Mode
     and Vulkan limits set `XSPE_MACHINE`, `XSPE_MODE` and `XSPE_VK_LIMITS`.
-    The GUI's build does not honour `XSPE_WITH_FFMPEG` and
-    `XSPE_ENABLE_TESTING`: it sets them OFF itself (`kit_unhonoured` in
+    The GUI's build does not honour `XSPE_MEDIA_HOST` and
+    `XSPE_ENABLE_TESTING`: it sets them (none, OFF) itself (`kit_unhonoured` in
     `build.c`), and the log says so at each build.
 
   On the small screen, Config is one list instead. Its first rows are Mode,
@@ -406,7 +406,7 @@ files and does not copy any of them.
    - `XSPE_MACHINE`
    - `XSPE_MODE`
    - `XSPE_VK_LIMITS` (`spec` by default)
-   - `XSPE_WITH_FFMPEG=OFF`
+   - `XSPE_MEDIA_HOST=none`
    - `XSPE_WITH_EXPLORE=ON` (the Explore tab runs `KIT --explore`)
    - `XSPE_ENABLE_TESTING=OFF`
 
@@ -452,7 +452,7 @@ plan searches and the icon.
 - **FFmpeg.** `cmake/ffmpeg.cmake` builds FFmpeg's decoders from
   `cpmfile.json`'s pins through CPM. That is a separate configure and build
   of another project, and the GUI leaves it out: it sets
-  `XSPE_WITH_FFMPEG=OFF`. A kit from the GUI has no MP3, ATRAC, AAC, H.264
+  `XSPE_MEDIA_HOST=none`. A kit from the GUI has no MP3, ATRAC, AAC, H.264
   or JPEG decoders. A game that needs one refuses that codec by name.
 - **The tests.** ctest and `XSPE_ENABLE_TESTING` are CMake's.
 - **The generators** (`-DXSPE_REGEN=ON`, the `*_gen` targets). The window

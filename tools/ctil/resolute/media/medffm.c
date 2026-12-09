@@ -1,0 +1,347 @@
+/* medffm.c - the media state's ffmpeg back end (XSPE_MEDIA_HOST=ffmpeg; media.h, docs/media.md): FFmpeg's
+ * libavcodec decodes, its libswscale converts pixels.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Included by unix/media.c before media.c, with CTIL_MEDIA_FFMPEG. What it does without copying
+ * (docs/media.md, "Copies"):
+ *   - the staging is a buffer of libavcodec's own (av_buffer_alloc), given to it by reference with each
+ *     packet: avcodec_send_packet takes the reference, not a copy. When the decoder still holds it after a
+ *     decode (a packet it has not finished), the next staging is a new buffer (COPY_GROW);
+ *   - a picture is decoded into the stream's own slots (get_buffer2): planes that stay where they are until
+ *     the decoder lets them go, which a presenter reads in place. With no slot free (or a decoder that will
+ *     not take them) libavcodec's own buffers are used (COPY_FOREIGN);
+ *   - libswscale writes the pixel format asked straight into guest memory; its context is kept for the
+ *     stream while the picture's size and formats stay the same.
+ * One thread a decoder (libavcodec's default): no frame threads, whose frames come N-1 packets late
+ * (src/hostisa/media/ffmpeg.lisp declares them, unbuilt).
+ */
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <libavcodec/avcodec.h>
+#include <libavutil/channel_layout.h>
+#include <libavutil/imgutils.h>
+#include <libavutil/pixdesc.h>
+#include <libavutil/samplefmt.h>
+#include <libswscale/swscale.h>
+
+#include "media.h"
+
+static struct {
+	AVCodecContext *ctx[CTIL_MEDIA_MAX];
+	AVPacket *pkt[CTIL_MEDIA_MAX];
+	AVFrame *frame[CTIL_MEDIA_MAX];
+	AVBufferRef *stage[CTIL_MEDIA_MAX];
+	/* the picture slots: a block a slot, its planes in it, reused while it is big enough */
+	uint8_t *slot[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
+	size_t slot_size[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
+	uint8_t slot_busy[CTIL_MEDIA_MAX][CTIL_MEDIA_SLOTS];
+	/* the conversion: its context and what it was made for */
+	struct SwsContext *sws[CTIL_MEDIA_MAX];
+	int sws_key[CTIL_MEDIA_MAX][5];
+} medffm;
+
+/* libavcodec's decoder of each MEDIA- codec (the fixed-point MP3 decoder: the 16-bit samples the consoles'
+ * codecs give) */
+static const char *const medffm_names[CTIL_MEDIA_CODECS] = {
+	NULL, "mp3", "atrac3", "atrac3p", "mjpeg", "atrac9", "aac", "h264"};
+
+static void medffm_slot_free(void *opaque, uint8_t *data)
+{
+	(void)data;
+	*(uint8_t *)opaque = 0;
+}
+
+/* a picture's planes in a slot of the stream's: as libavcodec's default (avcodec_default_get_buffer2) lays them
+ * out, its dimensions aligned as the decoder asks */
+static int medffm_get_buffer(AVCodecContext *ctx, AVFrame *f, int flags)
+{
+	uint32_t h = (uint32_t)(uintptr_t)ctx->opaque;
+	int w = f->width, hgt = f->height, align[AV_NUM_DATA_POINTERS], linesize[4], i, s, free_slot = -1;
+	ptrdiff_t ls[4];
+	size_t sizes[4], total = 0;
+	if (ctx->codec_type != AVMEDIA_TYPE_VIDEO || h >= CTIL_MEDIA_MAX)
+		return avcodec_default_get_buffer2(ctx, f, flags);
+	avcodec_align_dimensions2(ctx, &w, &hgt, align);
+	if (av_image_fill_linesizes(linesize, (enum AVPixelFormat)f->format, w) < 0)
+		return avcodec_default_get_buffer2(ctx, f, flags);
+	for (i = 0; i < 4; i++) {
+		/* each row on a 64-byte line: the widest SIMD the library's loads use */
+		linesize[i] = FFALIGN(linesize[i], 64);
+		ls[i] = linesize[i];
+	}
+	if (av_image_fill_plane_sizes(sizes, (enum AVPixelFormat)f->format, hgt, ls) < 0)
+		return avcodec_default_get_buffer2(ctx, f, flags);
+	for (i = 0; i < 4; i++)
+		total += FFALIGN(sizes[i], 64);
+	total += 64; /* a reader's overread past the last plane */
+	/* a free slot big enough, else the first free one, made bigger */
+	for (s = 0; s < CTIL_MEDIA_SLOTS; s++)
+		if (!medffm.slot_busy[h][s]) {
+			if (medffm.slot_size[h][s] >= total) {
+				free_slot = s;
+				break;
+			}
+			if (free_slot < 0)
+				free_slot = s;
+		}
+	if (free_slot < 0) {
+		ctil_media_count(h, CTIL_MEDIA_COPY_FOREIGN, 0);
+		return avcodec_default_get_buffer2(ctx, f, flags);
+	}
+	s = free_slot;
+	if (medffm.slot_size[h][s] < total) {
+		av_free(medffm.slot[h][s]);
+		medffm.slot[h][s] = av_malloc(total);
+		medffm.slot_size[h][s] = medffm.slot[h][s] ? total : 0;
+		if (!medffm.slot[h][s])
+			return avcodec_default_get_buffer2(ctx, f, flags);
+	}
+	f->buf[0] = av_buffer_create(medffm.slot[h][s], total, medffm_slot_free, &medffm.slot_busy[h][s], 0);
+	if (!f->buf[0])
+		return AVERROR(ENOMEM);
+	medffm.slot_busy[h][s] = 1;
+	{
+		uint8_t *p = medffm.slot[h][s];
+		for (i = 0; i < 4; i++) {
+			f->data[i] = sizes[i] ? p : NULL;
+			f->linesize[i] = sizes[i] ? linesize[i] : 0;
+			p += FFALIGN(sizes[i], 64);
+		}
+	}
+	f->extended_data = f->data;
+	return 0;
+}
+
+static void medffm_free(uint32_t h)
+{
+	int s;
+	avcodec_free_context(&medffm.ctx[h]);
+	av_packet_free(&medffm.pkt[h]);
+	av_frame_free(&medffm.frame[h]);
+	av_buffer_unref(&medffm.stage[h]);
+	sws_freeContext(medffm.sws[h]);
+	medffm.sws[h] = NULL;
+	/* every frame let go with the decoder: the slots are ours again */
+	for (s = 0; s < CTIL_MEDIA_SLOTS; s++) {
+		av_free(medffm.slot[h][s]);
+		medffm.slot[h][s] = NULL;
+		medffm.slot_size[h][s] = 0;
+		medffm.slot_busy[h][s] = 0;
+	}
+}
+
+int32_t CTIL_N(mediab_open)(uint32_t h, uint32_t codec, const uint8_t *extra, uint32_t n, uint32_t align)
+{
+	const AVCodec *c = medffm_names[codec] ? avcodec_find_decoder_by_name(medffm_names[codec]) : NULL;
+	AVCodecContext *ctx;
+	if (!c)
+		return CTIL_MEDIA_UNKNOWN;
+	ctx = medffm.ctx[h] = avcodec_alloc_context3(c);
+	medffm.pkt[h] = av_packet_alloc();
+	medffm.frame[h] = av_frame_alloc();
+	if (!ctx || !medffm.pkt[h] || !medffm.frame[h])
+		goto fail;
+	if (n) {
+		ctx->extradata = av_mallocz((size_t)n + AV_INPUT_BUFFER_PADDING_SIZE);
+		if (!ctx->extradata)
+			goto fail;
+		memcpy(ctx->extradata, extra, n);
+		ctx->extradata_size = (int)n;
+	}
+	if (align)
+		ctx->block_align = (int)align;
+	ctx->opaque = (void *)(uintptr_t)h;
+	if (c->type == AVMEDIA_TYPE_VIDEO && (c->capabilities & AV_CODEC_CAP_DR1))
+		ctx->get_buffer2 = medffm_get_buffer;
+	if (avcodec_open2(ctx, c, NULL) < 0)
+		goto fail;
+	CTIL_N(media).kind[h] = c->type == AVMEDIA_TYPE_VIDEO ? CTIL_MEDIA_KIND_PICTURE : CTIL_MEDIA_KIND_AUDIO;
+	if (!CTIL_N(mediab_room)(h, 4096))
+		goto fail;
+	return 0;
+fail:
+	medffm_free(h);
+	CTIL_N(media).in[h] = NULL;
+	CTIL_N(media).in_size[h] = 0;
+	return CTIL_MEDIA_UNKNOWN;
+}
+
+void CTIL_N(mediab_close)(uint32_t h)
+{
+	medffm_free(h);
+}
+
+uint8_t *CTIL_N(mediab_room)(uint32_t h, uint32_t n)
+{
+	AVBufferRef *old = medffm.stage[h], *b;
+	uint32_t size = 4096, keep;
+	/* the decoder let the staging go, and it is big enough: it is written in place */
+	if (old && av_buffer_is_writable(old) && n <= CTIL_N(media).in_size[h])
+		return old->data;
+	while (size < n)
+		size *= 2;
+	b = av_buffer_alloc((size_t)size + CTIL_MEDIA_PAD);
+	if (!b)
+		return NULL;
+	keep = old ? CTIL_N(media).in_size[h] : 0;
+	if (keep) {
+		memcpy(b->data, old->data, keep < size ? keep : size);
+		ctil_media_count(h, CTIL_MEDIA_COPY_GROW, keep);
+	}
+	av_buffer_unref(&medffm.stage[h]);
+	medffm.stage[h] = b;
+	CTIL_N(media).in[h] = b->data;
+	CTIL_N(media).in_size[h] = size;
+	return b->data;
+}
+
+static uint8_t medffm_layout(int fmt, int *full)
+{
+	*full = 0;
+	switch (fmt) {
+	case AV_PIX_FMT_YUVJ420P: *full = 1; /* fall through */
+	case AV_PIX_FMT_YUV420P: return CTIL_ML_YUV420P;
+	case AV_PIX_FMT_YUVJ422P: *full = 1; /* fall through */
+	case AV_PIX_FMT_YUV422P: return CTIL_ML_YUV422P;
+	case AV_PIX_FMT_YUVJ444P: *full = 1; /* fall through */
+	case AV_PIX_FMT_YUV444P: return CTIL_ML_YUV444P;
+	case AV_PIX_FMT_YUVJ440P: *full = 1; /* fall through */
+	case AV_PIX_FMT_YUV440P: return CTIL_ML_YUV440P;
+	case AV_PIX_FMT_YUVJ411P: *full = 1; /* fall through */
+	case AV_PIX_FMT_YUV411P: return CTIL_ML_YUV411P;
+	case AV_PIX_FMT_GRAY8: return CTIL_ML_GRAY8;
+	case AV_PIX_FMT_NV12: return CTIL_ML_NV12;
+	case AV_PIX_FMT_RGB24: return CTIL_ML_RGB24;
+	case AV_PIX_FMT_RGBA: return CTIL_ML_RGBA;
+	default: return CTIL_ML_OTHER;
+	}
+}
+
+static uint8_t medffm_audio_layout(int fmt)
+{
+	switch (fmt) {
+	case AV_SAMPLE_FMT_S16: return CTIL_ML_S16;
+	case AV_SAMPLE_FMT_S16P: return CTIL_ML_S16P;
+	case AV_SAMPLE_FMT_S32: return CTIL_ML_S32;
+	case AV_SAMPLE_FMT_S32P: return CTIL_ML_S32P;
+	case AV_SAMPLE_FMT_FLT: return CTIL_ML_FLT;
+	case AV_SAMPLE_FMT_FLTP: return CTIL_ML_FLTP;
+	default: return CTIL_ML_OTHER;
+	}
+}
+
+/* the frame's description into the state */
+static void medffm_describe(uint32_t h, const AVFrame *f)
+{
+	struct ctil_media_state *s = &CTIL_N(media);
+	int p;
+	s->pts[h] = f->pts;
+	if (s->kind[h] == CTIL_MEDIA_KIND_AUDIO) {
+		s->layout[h] = medffm_audio_layout(f->format);
+		s->samples[h] = (uint32_t)f->nb_samples;
+		s->channels[h] = (uint32_t)f->ch_layout.nb_channels;
+		s->rate[h] = (uint32_t)f->sample_rate;
+		for (p = 0; p < CTIL_MEDIA_PLANES; p++) {
+			s->plane[p][h] = p < f->ch_layout.nb_channels && (p == 0 || av_sample_fmt_is_planar(f->format))
+				? f->extended_data[p] : NULL;
+			s->pitch[p][h] = 0;
+		}
+		return;
+	}
+	{
+		const AVPixFmtDescriptor *d = av_pix_fmt_desc_get((enum AVPixelFormat)f->format);
+		int full, n;
+		s->layout[h] = medffm_layout(f->format, &full);
+		s->width[h] = (uint32_t)f->width;
+		s->height[h] = (uint32_t)f->height;
+		n = d ? d->nb_components - ((d->flags & AV_PIX_FMT_FLAG_ALPHA) ? 1 : 0) : 0;
+		s->components[h] = (uint8_t)n;
+		s->color[h] = !d ? 0 : (d->flags & AV_PIX_FMT_FLAG_RGB) ? (n == 3 ? 3 : 0) : n == 1 ? 1 : n == 3 ? 2 : 0;
+		s->range[h] = full || f->color_range == AVCOL_RANGE_JPEG ? CTIL_MEDIA_RANGE_FULL
+			    : f->color_range == AVCOL_RANGE_MPEG ? CTIL_MEDIA_RANGE_LIMITED : CTIL_MEDIA_RANGE_UNKNOWN;
+		s->matrix[h] = f->colorspace == AVCOL_SPC_BT709 ? CTIL_MEDIA_MATRIX_BT709
+			     : f->colorspace == AVCOL_SPC_BT470BG || f->colorspace == AVCOL_SPC_SMPTE170M ? CTIL_MEDIA_MATRIX_BT601
+			     : f->colorspace == AVCOL_SPC_BT2020_NCL ? CTIL_MEDIA_MATRIX_BT2020
+			     : f->colorspace == AVCOL_SPC_RGB ? CTIL_MEDIA_MATRIX_RGB
+			     : full ? CTIL_MEDIA_MATRIX_BT601 : CTIL_MEDIA_MATRIX_UNKNOWN; /* JFIF's is BT.601's */
+		s->siting[h] = f->chroma_location == AVCHROMA_LOC_LEFT ? CTIL_MEDIA_SITING_LEFT
+			     : f->chroma_location == AVCHROMA_LOC_CENTER ? CTIL_MEDIA_SITING_CENTER
+			     : f->chroma_location == AVCHROMA_LOC_TOPLEFT ? CTIL_MEDIA_SITING_TOPLEFT : CTIL_MEDIA_SITING_UNKNOWN;
+		for (p = 0; p < CTIL_MEDIA_PLANES; p++) {
+			s->plane[p][h] = p < 4 ? f->data[p] : NULL;
+			s->pitch[p][h] = p < 4 ? f->linesize[p] : 0;
+		}
+	}
+}
+
+int32_t CTIL_N(mediab_decode)(uint32_t h, uint32_t n)
+{
+	AVPacket *pkt = medffm.pkt[h];
+	AVFrame *f = medffm.frame[h];
+	int r;
+	/* the staging by reference: libavcodec takes it as it is */
+	pkt->buf = av_buffer_ref(medffm.stage[h]);
+	if (!pkt->buf)
+		return CTIL_MEDIA_INVALID;
+	pkt->data = medffm.stage[h]->data;
+	pkt->size = (int)n;
+	pkt->pts = (int64_t)CTIL_N(media).packets[h];
+	r = avcodec_send_packet(medffm.ctx[h], pkt);
+	av_packet_unref(pkt);
+	if (r < 0 && r != AVERROR(EAGAIN))
+		return CTIL_MEDIA_INVALID;
+	av_frame_unref(f);
+	r = avcodec_receive_frame(medffm.ctx[h], f);
+	if (r == AVERROR(EAGAIN)) {
+		/* nothing yet: the last output stays described, its planes let go */
+		struct ctil_media_state *s = &CTIL_N(media);
+		int p;
+		s->width[h] = s->height[h] = s->samples[h] = 0;
+		for (p = 0; p < CTIL_MEDIA_PLANES; p++)
+			s->plane[p][h] = NULL;
+		return 0;
+	}
+	if (r < 0)
+		return CTIL_MEDIA_INVALID;
+	medffm_describe(h, f);
+	return CTIL_N(media).kind[h] == CTIL_MEDIA_KIND_PICTURE ? 1 : f->nb_samples;
+}
+
+int32_t CTIL_N(mediab_convert)(uint32_t h, uint8_t *dst, uint32_t pitch, uint32_t format)
+{
+	AVFrame *f = medffm.frame[h];
+	enum AVPixelFormat to = format == 1 ? AV_PIX_FMT_ARGB : format == 2 ? AV_PIX_FMT_RGBA
+			      : format == 3 ? AV_PIX_FMT_RGB24 : format == 4 ? AV_PIX_FMT_GRAY8 : AV_PIX_FMT_NONE, from;
+	uint8_t *d[4] = {dst, NULL, NULL, NULL};
+	int dp[4] = {(int)pitch, 0, 0, 0}, full, *key = medffm.sws_key[h];
+	if (!f || !f->data[0] || to == AV_PIX_FMT_NONE)
+		return CTIL_MEDIA_INVALID;
+	/* a JPEG's full-range YUV is given as the plain format with its range, as libswscale wants it */
+	from = f->format == AV_PIX_FMT_YUVJ420P ? AV_PIX_FMT_YUV420P
+	     : f->format == AV_PIX_FMT_YUVJ422P ? AV_PIX_FMT_YUV422P
+	     : f->format == AV_PIX_FMT_YUVJ444P ? AV_PIX_FMT_YUV444P
+	     : f->format == AV_PIX_FMT_YUVJ440P ? AV_PIX_FMT_YUV440P
+	     : f->format == AV_PIX_FMT_YUVJ411P ? AV_PIX_FMT_YUV411P : (enum AVPixelFormat)f->format;
+	full = from != f->format || f->color_range == AVCOL_RANGE_JPEG;
+	if (!medffm.sws[h] || key[0] != f->width || key[1] != f->height || key[2] != from || key[3] != to ||
+	    key[4] != full) {
+		sws_freeContext(medffm.sws[h]);
+		/* subsampled chroma interpolated, as libjpeg's upsampling does, not repeated */
+		medffm.sws[h] = sws_getContext(f->width, f->height, from, f->width, f->height, to,
+					       SWS_BILINEAR | SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND, NULL, NULL, NULL);
+		if (!medffm.sws[h])
+			return CTIL_MEDIA_INVALID;
+		if (full)
+			sws_setColorspaceDetails(medffm.sws[h], sws_getCoefficients(SWS_CS_ITU601), 1,
+						 sws_getCoefficients(SWS_CS_ITU601), 1, 0, 1 << 16, 1 << 16);
+		key[0] = f->width;
+		key[1] = f->height;
+		key[2] = from;
+		key[3] = to;
+		key[4] = full;
+	}
+	return sws_scale(medffm.sws[h], (const uint8_t *const *)f->data, f->linesize, 0, f->height, d, dp) == f->height
+		? 0 : CTIL_MEDIA_INVALID;
+}

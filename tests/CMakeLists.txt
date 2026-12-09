@@ -943,7 +943,7 @@ set_tests_properties(lower_dump_host PROPERTIES TIMEOUT 300)
 xspe_lower_test(gcm ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gcm.lisp)
 # cellJpgDec over the media layer on FFmpeg, in a build that has it (cmake/ffmpeg.cmake)
 if(TARGET FFmpeg::avcodec)
-    set(xspe_lower_media -DCTIL_HAVE_FFMPEG "-I$<TARGET_PROPERTY:FFmpeg::avutil,INTERFACE_INCLUDE_DIRECTORIES>"
+    set(xspe_lower_media -DCTIL_MEDIA_FFMPEG "-I$<TARGET_PROPERTY:FFmpeg::avutil,INTERFACE_INCLUDE_DIRECTORIES>"
         $<TARGET_FILE:FFmpeg::avcodec> $<TARGET_FILE:FFmpeg::swscale> $<TARGET_FILE:FFmpeg::avutil> -lpthread)
     foreach(l ${CMAKE_DL_LIBS})
         list(APPEND xspe_lower_media -l${l})

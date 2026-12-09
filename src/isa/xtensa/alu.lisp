@@ -3,7 +3,7 @@
 ;;;;
 ;;;; Each instruction from its page in [XTISA] chapter 6 ("Operation"), its
 ;;;; encoding from the opcode tables of [XTISA] 7.3 (tests/isa/xtensa
-;;;; checks every word against llvm-mc [LLVMMC]). The fields keep the
+;;;; checks every word against llvm-mc [LLVMMC-XT]). The fields keep the
 ;;;; manual's names doubled (rr ss tt: r s t, as t is CL's constant).
 ;;;;
 ;;;; Undefined results [XTISA]: SLLI with its shift field 0 ("the result of

@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The program (from +org+, the entry of a qemu-xtensa ELF: the values
-;;;; were checked there, tests/isa/xtensa/README in src/isa/xtensa):
+;;;; were checked there [QEMUXT-RUN], src/isa/xtensa/README.md):
 ;;;;
 ;;;;   a2  = 3 * 10 by a zero-overhead loop (LOOP), or by BNEZ without the Loop Option
 ;;;;   a4  = #x12345681, an L32R literal below the code

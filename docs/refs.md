@@ -54,6 +54,7 @@
   * [Vintage PC sound (src/core/audfm.lisp, src/dev/isa, src/dev/opl, src/dev/sb16, src/dev/gus)](#vintage-pc-sound-srccoreaudfmlisp-srcdevisa-srcdevopl-srcdevsb16-srcdevgus)
   * [SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)](#subleq-srcisasubleq-srcsyssubleq-srciselsqlisp)
   * [Qualcomm Hexagon (src/isa/hexagon, tools/hexgen)](#qualcomm-hexagon-srcisahexagon-toolshexgen)
+  * [Cadence Tensilica Xtensa (src/isa/xtensa)](#cadence-tensilica-xtensa-srcisaxtensa)
   * [Host: window systems (docs/window.md)](#host-window-systems-docswindowmd)
   * [Media: codecs and video engines (src/lib/mediafmt, docs/media.md)](#media-codecs-and-video-engines-srclibmediafmt-docsmediamd)
 * [Papers (methods)](#papers-methods)
@@ -4497,6 +4498,55 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   PRM). The manual covers
   the user level only: not system mode (SSR, the TLB, interrupts) nor
   HVX's vector length.
+
+### Cadence Tensilica Xtensa (src/isa/xtensa)
+
+- **[XTISA]** Tensilica, Inc. *Xtensa Instruction Set Architecture (ISA)
+  Reference Manual, For All Xtensa Processor Cores*, Issue Date 4/2010,
+  RC-2010.1 Release, PD-09-0801-10-01 (PDF, 20444349 bytes, SHA-256
+  `52c28fa26c5287825953c12bb69e4cd7683f46f2f0efa0994d1a78e6318dbd46`,
+  from https://0x04.net/~mwk/doc/xtensa.pdf; not in git). Read as facts:
+  3.3 and 3.5 (the core's registers, msbFirst, the 16-bit instructions),
+  3.6 (the SAR shifts), 4.3 (the options: Loop 4.3.2 and its loop-back
+  4.3.2.4, MAC16 4.3.7, Miscellaneous Operations 4.3.8, Boolean 4.3.10,
+  Conditional Store 4.3.13), 4.4 (Exception, Interrupt and High-Priority
+  Interrupt Options, PS, CWOE, CRING, the causes), 4.7.1 (Windowed
+  Register Option, WindowCheck 4.7.1.3), 5.3 (the special registers and
+  their numbers), chapter 6 (each instruction's operation) and chapter 7
+  (the formats, 7.1 the byte order of the units, and the opcode tables
+  7-192 to 7-232). Cadence's newer *Xtensa ISA Summary* (RI-2021.8) was
+  fetched but its text could not be extracted; it was not used.
+- **[QEMUXT]** QEMU, https://gitlab.com/qemu-project/qemu, tag v10.0.0,
+  commit `7c949c53e936aa3a658d84ab53bae5cadaa5d59c`, `target/xtensa`.
+  `translate.c`, `op_helper.c`, `win_helper.c`, `exc_helper.c` and `cpu.h`
+  are BSD-3-Clause (Max Filippov, Open Source and Linux Lab); the
+  `core-*/core-isa.h` and `core-*/xtensa-modules.c.inc` files are MIT
+  (Tensilica). Read as facts, written again in Lisp: the special register
+  numbers and the PS fields (cpu.h), WSR.PS's mask (translate_wsr_ps), the
+  window overflow and underflow delivery (window_check,
+  test_underflow_retw), the general exception (exception_cause), the
+  interrupt levels (handle_interrupt), the illegal cases of ENTRY and RETW,
+  the privileged instructions, the instruction length (length_table), and
+  the configurations de233_fpu, test_kc705_be and lx106 (core-isa.h:
+  src/isa/xtensa/model). No code is ported.
+- **[QEMUXT-RUN]** qemu-xtensa and qemu-xtensaeb 10.0.13 (Debian 13
+  packages), linux-user, `-cpu de233_fpu`, `-cpu lx106` and `-cpu
+  test_kc705_be`, `-one-insn-per-tb -d cpu`: the final registers of
+  tests/isa/xtensa/prog.lisp's program (the golden xtensa_prog*.out and
+  lower_xtensa*.out are the same). The ELF was made by a script in
+  ~/.cache (not in git); the run is not a ctest yet.
+- **[LLVMMC-XT]** LLVM 22.1.8 (Debian 13 package llvm-22), `llvm-mc-22
+  --triple=xtensa -show-encoding` and `--filetype=obj` with
+  `llvm-objcopy-22 -O binary`, the de233 options as llvm-mc names them:
+  tests/isa/xtensa/encref.py writes encref.lisp (189 forms and a program of
+  143 bytes). llvm-mc-22 has no big-endian Xtensa and no SSA8B, L32AI or
+  S32RI.
+- **[BINUTILS-XT]** GNU binutils, `bfd/xtensa-modules.c` (GPL-3.0-or-later),
+  the opcode tables of the generic Xtensa configuration. *Not read for
+  this work*: the same tables are in [QEMUXT]'s xtensa-modules.c.inc
+  (MIT), and the encodings were checked with [LLVMMC-XT]. A generator
+  tools/xtgen from these tables is an open question (docs/todo.md,
+  "Xtensa").
 
 ### Host: window systems (docs/window.md)
 

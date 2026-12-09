@@ -2,9 +2,9 @@
 # Xtensa (src/isa/xtensa), in the build's configuration (XSPE_XTENSA_MODEL)
 # and in the two others (kc705be: big-endian; lx106: no windows, no loops):
 # the semantics on values worked from the manual [XTISA], the encodings
-# against llvm-mc [LLVMMC] (encref.lisp, written by encref.py), a program
+# against llvm-mc [LLVMMC-XT] (encref.lisp, written by encref.py), a program
 # evaluated and lowered to C (its registers were checked on qemu-xtensa
-# and qemu-xtensaeb [QEMUXT], src/isa/xtensa/README.md).
+# and qemu-xtensaeb [QEMUXT-RUN], src/isa/xtensa/README.md).
 set(xt_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(xtensa_sem ${XSPE_CORE} ${XSPE_XTENSA} ${xt_t}/run.lisp ${xt_t}/sem.lisp)
 xspe_eval_test(xtensa_enc ${XSPE_CORE} ${XSPE_XTENSA} ${xt_t}/run.lisp ${xt_t}/encref.lisp ${xt_t}/enc.lisp)

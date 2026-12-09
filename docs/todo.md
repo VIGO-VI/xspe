@@ -8,6 +8,7 @@ in the commit that does it.
 * [ctil](#ctil)
 * [The bus](#the-bus)
 * [Hexagon](#hexagon)
+* [Xtensa](#xtensa)
 * [Command ISAs and the frame](#command-isas-and-the-frame)
 * [Input paths](#input-paths)
 * [Windows and present](#windows-and-present)
@@ -64,6 +65,42 @@ map's window inline in every access.
    hardware says otherwise.
 4. **The extension bits are 0 at reset.** QEMU's reset value cannot be seen, because a write always sets the bits
    before a read. Proposal: keep it.
+
+## Xtensa
+
+[src/isa/xtensa/README.md](../src/isa/xtensa/README.md). The guest ISA is described and tested (the MVP). This is
+the work that is not done, and the decisions that the maintainer must make.
+
+Open decisions (the current choice is the first option):
+
+1. **The default configuration.** (a) `de233` (QEMU's de233_fpu, LX7, every option described here) (b) `kc705be`
+   (c) `lx106` (the ESP8266) (d) the configuration of the first machine that uses Xtensa.
+2. **The default byte order.** (a) little-endian (b) big-endian. `kc705be` is the big-endian test.
+3. **The form of the register window.** (a) a view of 16 registers and a copy at each rotation, as IA-64 and QEMU
+   do (b) a physical file indexed through WindowBase in each access (c) a core form `defregs :window` that the
+   matcher knows.
+4. **The encodings.** (a) written by hand in the manual's formats, checked by llvm-mc (b) a generator
+   `tools/xtgen` from a configuration's `xtensa-modules.c.inc` (MIT, in QEMU) or binutils' `xtensa-modules.c`,
+   with a `_regen` test.
+5. **The loop-back's `taken` flag.** (a) a scratch register of the state (b) a field of core's `defcontrol`.
+6. **ENTRY and RETW in the undefined cases.** (a) an illegal instruction exception, as QEMU does (b)
+   `undefined`.
+
+Work not done:
+
+- **A ctil gap.** FORMAT's `~?` directive is refused (`(format t "a ~?~%" "x=~D" (list 5))`). asm.lisp's
+  `xt-asm-error` uses it, so an assembler error stops with this message and not with its own. Fix ctil, and add
+  the case to `tests/eval/`.
+- **The QEMU run as a test.** The program's registers were compared with qemu-xtensa and qemu-xtensaeb by hand. Add
+  a `qemuref.py` and a committed reference, as Hexagon has.
+- **Not checked by an assembler:** SSA8B, L32AI and S32RI (llvm-mc-22 has none of them), and every big-endian
+  encoding (llvm-mc-22 has no big-endian Xtensa; the program agrees with qemu-xtensaeb).
+- **Options configured and refused:** FP and DFP, Debug, the MMU (TLB, rings without translation), caches, the
+  timer, PRID, THREADPTR, RER and WER, Extended L32R (LITBASE), coprocessors.
+- **Not described:** SIMCALL, FLIX, ATOMCTL, the MPU, the region protection.
+- **Not tested:** the interrupts (levels, NMI, WAITI), RFI, RFWO and RFWU in a window handler, MAC16's semantics,
+  the Boolean Option's semantics, double exceptions.
+- **SBCL and ECL** are not on the machine where the description was written: the ECL oracle has not run.
 
 ## Command ISAs and the frame
 

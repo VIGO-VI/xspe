@@ -24,7 +24,7 @@ set(failed "")
 function(control commands live)
     file(WRITE ${OUT}/commands.txt "${commands}")
     file(WRITE ${OUT}/live.pad "${live}")
-    execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_PAD_LIVE=${OUT}/live.pad KIT_INPUT=none
+    execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_PAD_LIVE=${OUT}/live.pad
             ${OUT}/control --no-gpu --deterministic --control image
         INPUT_FILE ${OUT}/commands.txt OUTPUT_VARIABLE o ERROR_VARIABLE e RESULT_VARIABLE r TIMEOUT 60)
     set(out "${o}" PARENT_SCOPE)

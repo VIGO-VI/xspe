@@ -24,7 +24,7 @@ file(WRITE ${OUT}/script.pad "5 press cross\n15 release cross\n25 stick L 1 0\n3
 # the hand: a press of its own, one of the button the script let go, a stick over the script's
 file(WRITE ${OUT}/live.pad "10 press circle\n12 release circle\n20 press cross\n22 release cross\n26 stick L -1 0\n28 stick L 0 0\n")
 file(REMOVE ${OUT}/route.pad)
-execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_PAD_LIVE=${OUT}/live.pad KIT_PAD_ROUTE=${OUT}/route.pad KIT_INPUT=none
+execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_PAD_LIVE=${OUT}/live.pad KIT_PAD_ROUTE=${OUT}/route.pad
         ${OUT}/padlive --no-gpu --deterministic --frames 40 --pad-script ${OUT}/script.pad image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 message("merged run: exit ${rc}\n${out}${err}")
@@ -74,7 +74,7 @@ if(NOT route STREQUAL want_route)
     message(FATAL_ERROR "the route written is\n${route}\nnot\n${want_route}")
 endif()
 # the route replayed alone gives the guest the same input, and nothing by hand
-execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_INPUT=none
+execute_process(COMMAND ${CMAKE_COMMAND} -E env
         ${OUT}/padlive --no-gpu --deterministic --frames 40 --pad-script ${OUT}/route.pad image
     OUTPUT_VARIABLE out2 ERROR_VARIABLE err2 RESULT_VARIABLE rc)
 string(REGEX MATCHALL "pad: frame [^\n]*" got2 "${out2}")

@@ -371,7 +371,7 @@ static void pad_script_apply(uint64_t frame)
 
 /* -- the live keyboard and pad over a script --
    A scripted run (a pad script, the control mode) still reads the keyboard and
-   the first gamepad, unless KIT_INPUT is none, and merges them over the script
+   the first gamepad, unless the back end is none, and merges them over the script
    each frame: a live press holds its button whatever the script says, a live
    stick off its centre wins for that stick. Each live press is said on the
    error stream ("pad: live press NAME at frame N") and counted, and the run

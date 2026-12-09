@@ -3216,13 +3216,28 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   each usage), src/dev/ps2's tables, the same table QEMU makes its own
   from; its Sun and ADB columns for the keyboards of those machines.
 - **[HID-UT]** USB Implementers Forum, *HID Usage Tables for Universal
-  Serial Bus (USB)*, page 07h (Keyboard/Keypad) and the boot report's
-  modifier byte *(version not pinned, unverified: the usages as
-  [KEYCODEMAPDB]'s "USB Keycodes" column and SDL 3.4.16's
-  `SDL_scancode.h`, SHA-256
-  `d5e3bb25b523b61ed354189919f2bcb058f0f2fa08e0529ce8e21480937c8ca5`, give
-  them: its scancodes are page 07h's usages)*: src/lib's host-key-event,
-  the key commands' names.
+  Serial Bus (USB)*, version 1.7 (dated 01/27/2026 on usb.org's document
+  library, which now serves 1.7 for the 1.5 page too), `hut1_7.pdf`, SHA-256
+  `65e85bd8cb146a7ee5c905bf5ab0a12a6d6925d1c866bad609a772fbdfeb8df5`.
+  Section 3 (usage page 01h Generic Desktop, 07h Keyboard/Keypad, 09h
+  Button); section 4.1 (Joystick 04h, Gamepad 05h; X 30h, Y 31h, Z 32h, Rx
+  33h, Ry 34h, Rz 35h); section 4.2 (X increases from left to right, Y from
+  far to near: a stick's y down positive); chapter 10 (page 07h: Keyboard a
+  and A 04h, Return 28h, DELETE (Backspace) 2Ah, the arrows 4Fh to 52h,
+  LeftControl E0h), and the boot report's modifier byte: src/lib's
+  host-key-event and the abstract HID state (src/lib/hid.lisp, hidkeys.lisp),
+  the key commands' names. SDL 3.4.16's `SDL_scancode.h` (SHA-256
+  `d5e3bb25b523b61ed354189919f2bcb058f0f2fa08e0529ce8e21480937c8ca5`) gives
+  the same numbers: its scancodes are page 07h's usages.
+- **[W3CPAD]** W3C, *Gamepad*, W3C Working Draft 19 November 2026,
+  https://www.w3.org/TR/2026/WD-gamepad-20261119/, "Remapping" (the Standard
+  Gamepad): buttons 0-3 the right cluster's bottom, right, left and top, 4-7
+  the front buttons (top left, top right, bottom left, bottom right), 8-9 the
+  centre cluster's left and right, 10-11 the sticks' presses, 12-15 the left
+  cluster's top, bottom, left and right, 16 the centre button; axes 0-3 the
+  sticks' x and y, negative left and up. The abstract controls'
+  arrangement (src/lib/hid.lisp *HID-CONTROLS*); their places in
+  centimetres are not from it *(unverified)*.
 - **[FBSDNVME]** The same FreeBSD, `/usr/include/dev/nvme/nvme.h`
   (SHA-256 `06f6ad1fdf9fa1e9b51fdab4e5b0fbc9d32212cc1e52730e75945867438528a3`),
   BSD-2-Clause: the controller registers' and the status field's bits, and
@@ -3840,6 +3855,23 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   longer needs it; SDL_CreateAudioStream converts with no device
   (tools/ctil/resolute/sdl3/sdl3.c, the audio state's ring and the OS mixer;
   docs/audio.md).
+- **[SDL3PAD]** Simple DirectMedia Layer 3.4.16, as installed on the build
+  host, zlib: `include/SDL3/SDL_gamepad.h` (SHA-256
+  `55350e07e9569d70a25643e578edb53bce60867aebb2a3550b00250033f60a8b`: the
+  gamepad's buttons by place, SOUTH EAST WEST NORTH, its axes -32768..32767
+  and triggers 0..32767), `SDL_events.h` (SHA-256
+  `f7533694c727782eb41728e406745f5c7cf1daab7edbadbeb0b27ea7bddb844c`: an event's timestamp, in nanoseconds of
+  SDL_GetTicksNS),
+  `SDL_joystick.h` (SHA-256
+  `de936f3314f39bb02aaf3afc758aa3af7cf5cd2152c2265369d7dc5abca1f1bb`:
+  SDL_AttachVirtualJoystick and SDL_SetJoystickVirtualButton, the latency
+  test's pad), `SDL_keyboard.h` (SHA-256
+  `b7664fb34abcf86f669edf4fd5fdef2d58fa025f49d91b4743888f192c519d8d`:
+  SDL_GetKeyboardState's array, by scancode, valid for the program's whole
+  life and updated by the event pump: read in place), `SDL_timer.h` (SHA-256
+  `60a809df30e0c549a91b986f517ff94515ab80a529db95d97655a2c417f0f927`:
+  SDL_GetTicksNS, the clock of the events' stamps). The sdl3 input back end
+  (tools/ctil/resolute/sdl3/hidsdl.c), tests/lib/hidlat.c; docs/hid.md.
 - **[FBSD-SOUND]** FreeBSD 15.1-RELEASE-p6 (userland; the kernel 15.1-RELEASE-p5,
   `uname -r`), the manual pages sound(4) and pcm(4), one file
   (`/usr/share/man/man4/sound.4.gz`, `.Dd` February 15, 2025, SHA-256
@@ -4245,6 +4277,16 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
 ## Papers (methods)
 
+- **[KUHN55]** H. W. Kuhn. The Hungarian method for the assignment problem.
+  *Naval Research Logistics Quarterly* 2(1-2):83-97, March 1955.
+  doi:10.1002/nav.3800020109 (checked at Crossref). The assignment of a
+  guest pad's controls to the abstract ones at build time (src/lib/hid.lisp
+  HID-ASSIGN), and of the keys to the single controls (hidkeys.lisp).
+- **[MUNKRES57]** J. Munkres. Algorithms for the Assignment and
+  Transportation Problems. *Journal of the Society for Industrial and
+  Applied Mathematics* 5(1):32-38, March 1957. doi:10.1137/0105003 (checked
+  at Crossref). The same method for a rectangular matrix, with potentials:
+  HID-ASSIGN.
 - **[SMITH-DSP]** S. W. Smith. *The Scientist and Engineer's Guide to Digital
   Signal Processing*, 2nd ed., California Technical Publishing, 1999,
   chapter 16, "Windowed-Sinc Filters" (the sinc kernel, the Blackman window

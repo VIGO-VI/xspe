@@ -122,7 +122,7 @@ endif()
 # key commands in a pad script: host-key-event's events in order, the usage, bit 16 a press, the modifiers held in
 # bits 24-31; type presses Shift where a US keyboard takes it
 file(WRITE ${OUT}/keys.pad "0 type aB!\n1 keydown lctrl\n1 key c\n1 keyup lctrl\n")
-execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_INPUT=none ${OUT}/options --no-gpu --frames 3 --pad-script ${OUT}/keys.pad image
+execute_process(COMMAND ${CMAKE_COMMAND} -E env ${OUT}/options --no-gpu --frames 3 --pad-script ${OUT}/keys.pad image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
 string(REGEX MATCHALL "key [0-9A-F]+" keys "${out}")
 string(REPLACE ";" " " keys "${keys}")

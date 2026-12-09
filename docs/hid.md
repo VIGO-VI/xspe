@@ -1,0 +1,191 @@
+# Input: the abstract HID state
+
+Every machine reads its controllers, keyboard, mouse and touch panel from one
+abstract state (src/lib/hid.lisp, tools/ctil/resolute/hid). The host's input
+API writes that state; the guest's pad is mapped onto it by tables solved at
+build time. Nothing about the host is in a machine and nothing about a guest
+is in a back end.
+
+```
+host device --(back end: sdl3, none, ...)--> ctil_hid_state --(guest pad's solved transform)--> guest's registers
+                           sampled at the guest's own poll: host_hid_sample
+```
+
+## The state
+
+`struct ctil_hid_state` (tools/ctil/resolute/hid/hid.h), a structure of
+arrays, integer ids only, nothing allocated per event:
+
+| Field | What |
+|---|---|
+| `buttons[8]` | each player slot's abstract buttons, a u32 (below) |
+| `axis[8][8]` | s16 axes by axis then slot: 0 lx, 1 ly, 2 rx, 3 ry (-32768..32767, x right, y down: [HID-UT] 4.2), 4 lt, 5 rt (0..32767) |
+| `connected[8]` | 1 when the slot has a device or the pad script drives it (none: slot 0 always) |
+| `stamp_ns[8]` | the host's newest input event for the slot, ns on the back end's clock |
+| `read_ns[8]` | the guest's last sample of the slot |
+| `keys` | the back end's own key array by usage ([HID-UT] page 07h), 512 bytes, read in place (sdl3: `SDL_GetKeyboardState`) |
+| `script_keys[512]` | the keys the pad script holds down |
+
+The abstract buttons, in the order of the DualShock's / CellPadData's
+switches so that the PS1, PS2 and PS3 are the identity:
+
+| Bit | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| | select | l3 | r3 | start | up | right | down | left | l2 | r2 | l1 | r1 | north | east | south | west | home | misc1 |
+
+Each abstract control is a row of `*HID-CONTROLS*`: its name, kind
+(`:button`, `:trigger`, `:axis`, or `:dir`, a stick's direction read as a
+button past 16384), what it reads, its HID usage, its place on a pad
+(tenths of a centimetre from the pad's centre, x right, y down: the
+arrangement of [W3CPAD]'s Standard Gamepad; the distances are
+*unverified*) and its role (`:start`, `:select`, `:home`, `:misc`, `:press`).
+
+The Lisp side reads the state through four host functions (src/lib/hid.lisp),
+each with a reference body for `ctil --eval`:
+
+| Host function | C | What |
+|---|---|---|
+| `(host-hid-sample slot)` | `host_hid_sample` | samples the slot now: buttons, bit 32 connected |
+| `(host-hid-axis slot axis)` | inline load | an axis as last sampled |
+| `(host-hid-key usage)` | inline load | 1 while the key is down (the back end's or the script's) |
+| `(host-hid-stamp slot)` | inline load | the slot's newest host event |
+
+The older interfaces of src/lib/hosts.lisp (`host-pad-state`,
+`host-pad-axes`, `host-pointer`, `host-key-event`) are shims over the same
+state, for the machines not yet ported.
+
+## Guest pads: solved at build time
+
+A machine describes its controller with `defhid-pad`: each control's kind,
+place, bit (and `:low t` for an active-low wire) and form. At macroexpansion
+the solver assigns each guest control to an abstract one, and the machine's
+reads expand into straight-line code:
+
+* **Cost.** The squared distance of the two places, plus a kind cost
+  (button←button 0, button←trigger 50, button←stick direction 150,
+  trigger←trigger 0, trigger←button 300, axis←axis 0 in the same direction
+  only), plus 400 when the roles differ. A pair over 2000 is left unmapped.
+* **Assignment.** The Hungarian method, O(n²m) with potentials
+  ([KUHN55], [MUNKRES57]: `hid-assign`); ties go to the lower column.
+* **Transform.** `(hid-pad-buttons NAME B SLOT)` groups the controls by
+  the distance their bits move and emits one `(ash (logand b mask) shift)` per
+  group, OR'd, then one XOR for the active-low bits. Directions become
+  compares of the axis. `(hid-pad-axis NAME CONTROL SLOT B)` reads an axis in
+  the control's form: `:s16`, `:u8` (a stick: `(ash (+ v 32768) -8)`; a
+  trigger: `(ash v -7)`) or `:u8-up` (y up). A trigger served by a button
+  is 32767 or 0.
+* **Proof.** The tests prove each emitted transform equal to its per-control
+  rule and to the machine's hand-written mapping before the port, by SAT
+  (src/isel/prove.lisp, tests/lib/hidprove.lisp `hid-check-pad`).
+
+The machines ported: the PS1's SIO pad (`ps1-pad`, src/sys/ps1/sio.lisp:
+identity, active low), the GameCube's SI controller (`gc-pad`,
+src/sys/gc/si.lisp), the Switch's hid service (`nx-pad`,
+src/sys/horizon/service/hid.lisp). Their tests: `ps1_hidpad`, `gc_hidpad`,
+`horizon_hidpad`, and the earlier `ps1_dev`, `gc_dev`, `gc_low`,
+`horizon_hid`, `horizon_amhid_run`, `horizon_hid_layout`, unchanged.
+
+To port another: write its `defhid-pad` from its controller's layout, read
+the sample once at the point where the guest's hardware latches the pad
+(below), use `hid-pad-buttons` and `hid-pad-axis`, and add a test that calls
+`hid-check-pad` with the old mapping as `before`. Still on the shims: PS2
+(IOP SIO2 / DS2), PS3 (lv2 cellPad), N64 (PIF), GBA, GB, NES, Mega Drive,
+Atari 2600, DS, 3DS (hid), Vita (input), PS4 (pad), Q35 (i8042 / PS/2),
+the Cyber console, the PS1 BIOS kernel's pad.
+
+## Latency
+
+The path, from a press to the guest's read:
+
+1. The device reports; the OS queues the event.
+2. The guest polls its pad (the PS1 at SIO's address byte, the GameCube at
+   SI's poll or command, the Switch at hid's sample). Only then does
+   `host_hid_sample` run: the back end pumps the OS's events (sdl3:
+   `SDL_PumpEvents`, the event's stamp kept per slot), reads its device
+   state in place, merges the pad script on slot 0, and writes the slot's
+   row of the arrays.
+3. The machine's transform (a few ALU ops) gives the guest's word.
+
+No queue is kept between the host and the guest: a state change is seen by
+the first sample after it. The only queue is the key events'
+(`host_key_event`), as a guest's keyboard controller is a FIFO itself.
+
+Each sample that finds a newer event than the slot's last sample adds the
+time from the event's stamp to the sample to `ctil_hid_latency` (count, sum,
+least, most).
+
+Measured (`hid_latency_sdl3`, tests/lib/hidlat.c, label `bench`: an SDL
+virtual gamepad, 2000 changes of a button, each read at once through the
+GameCube's transform; fbsd-srv, SDL 3.4.16, 2026-12-09):
+
+| | min | median | p99 | max | mean |
+|---|---|---|---|---|---|
+| change to the guest's word | 6.4 us | 6.4 us | 8.3 us | 28.5 us | 6.6 us |
+| event stamp to the read | 5.9 us | | | 28.0 us | 6.1 us |
+
+Every change was seen by the first read after it (`queued: 0`). The time
+is SDL's pump; the rest is a few loads. A real device adds its own report
+interval (USB polling, 1-8 ms) before step 1, which xspe cannot change;
+what xspe adds is at most the time to the guest's next poll, as the
+guest's own hardware would.
+
+## Back ends
+
+The back end is chosen when the kit is built, by `-DXSPE_INPUT_HOST`; only
+its code is compiled in:
+
+| Name | Platforms | What |
+|---|---|---|
+| `sdl3` | unix | SDL 3's gamepads (every one a slot), the keyboard (by scancode = usage, in place) and the keyboard as pad 0 when there is a window |
+| `none` | unix, dos | nothing connected but slot 0, nothing pressed: tests and headless runs; the pad script still drives slot 0 |
+| `sdl` | | an alias: `sdl3` |
+
+Default: `sdl` when SDL 3 is found, else `none`. Configure prints what a
+name resolves to. A row is added to `cmake/switch.cmake`'s
+`xspe_host_option(XSPE_INPUT_HOST ...)` table, as `name|platforms|doc` or,
+for an alias, `name|=candidate,candidate|doc`; a back end that cannot be
+built sets `XSPE_HOST_AVAIL_XSPE_INPUT_HOST_<name>` OFF. cmake/kit.cmake
+then defines `CTIL_INPUT_<NAME>` and, for every back end but none,
+`CTIL_INPUT_EXTERN`, and adds the back end's C file.
+
+### Writing a back end
+
+A back end is one C file that defines these (hid.h), with
+`CTIL_INPUT_EXTERN` set so that hid.c leaves out the none back end's:
+
+| Function | Contract |
+|---|---|
+| `hidb_pump()` | take the host's input now; keep each slot's newest event stamp. Called from `host_hid_sample`, so at the guest's poll |
+| `hidb_pad(slot, *buttons, axis[6])` | the slot's abstract buttons and axes lx ly rx ry lt rt as the device has them → 0, or -1 with no device |
+| `hidb_keys()` | the back end's own array of keys down, by usage, 512 bytes, valid for the whole run → read in place; or NULL |
+| `hidb_key_event(*event)` | the next key event, oldest first, `host_key_event`'s word → 0, or -1 |
+| `hidb_pointer(panel, *x, *y)` | the touch panel's point → 0, or -1 when not touched |
+| `hidb_now()` | the back end's monotonic clock, ns |
+| `hidb_stamp(slot)` | the newest event of the slot's device, on `hidb_now`'s clock |
+
+These stay stable for other back ends (the window work's xi2, x11 and
+rawinput): `host_hid_sample` and its order (pump, pad, script merge, write,
+stamp), the `keys` array by usage read in place, and the script layer
+(below).
+
+## The pad script
+
+`--pad-script`, the control mode's pad commands and `KIT_PAD_LIVE` (docs/run.md,
+"Scripted input") write slot 0 of the same state, in hid.c, whichever
+back end is built. A live press holds its button whatever the script says;
+a stick off its centre wins: the device's, then the hand's, then the
+script's. A script's stick byte b is the axis `b*256 - 32768`, so a guest
+reading 8 bits gets b back. Key commands set `script_keys` and queue key
+events.
+
+## The keyboard as a pad
+
+The sdl3 back end serves slot 0 from the keyboard with a table written by
+hand (hidsdl.c: arrows the d-pad, X C Z V the face buttons, W A S D and
+I J K L the sticks). src/lib/hidkeys.lisp solves the same from the keys'
+places (an ANSI keyboard, the hands on F and J): the clusters take
+disjoint inverted-T blocks nearest their places, the rest by
+`hid-assign`; tools/hidgen/keypad.lisp writes it as a C table. It is not
+used yet: it agrees with the hand table on 6 of 24 controls (it puts the
+d-pad on W A S D and the face buttons on the arrows). `lib_hidkeys` shows
+the difference.

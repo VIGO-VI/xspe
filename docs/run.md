@@ -33,6 +33,7 @@
 * [The GameCube](#the-gamecube)
 * [The Atari 2600](#the-atari-2600)
 * [The Mega Drive](#the-mega-drive)
+* [Input](#input)
 * [MS-DOS](#ms-dos)
   * [The PS3 on MS-DOS](#the-ps3-on-ms-dos)
 * [The Vita](#the-vita)
@@ -523,7 +524,6 @@ page ("Each machine's page").
 | `KIT_AUDIO_DEV` |  | the device host's device: OSS's (default `/dev/dsp`, FreeBSD's default unit; `/dev/dspN` a unit), ALSA's PCM (default `default`; `hw:N` maps the device's buffer), PulseAudio's sink, PipeWire's target node (default: the server's default) |
 | `KIT_ASIO_DRIVER` |  | a build with the ASIO audio host (`XSPE_AUDIO_HOST=asio`, Windows): the driver, by its name under `HKEY_LOCAL_MACHINE\SOFTWARE\ASIO` (default: the first there); one not there is refused, with the names there are ([audio.md](audio.md), "ASIO"). `KIT_AUDIO_RATE` asks the driver's rate (else its own) and `KIT_AUDIO_PERIOD` its buffer size (else its preferred) |
 | `KIT_AUDIO_QUEUE` |  | `adaptive`: SDL's queue held at a target that the device's underruns raise, by the stream's rate (default: the queue as deep as it filled while the device opened, a block dropped over 200 ms) |
-| `KIT_INPUT` |  | `none`: no SDL input, pad 0 stays connected with nothing pressed (default: the keyboard and the first gamepad) |
 
 A setting is declared where its option would be: `(:setting "--option"
 "NAME" ...)`, or `(:env "NAME" ...)` for one with no option, in
@@ -623,7 +623,8 @@ which an SDL scancode is), with the modifiers held, in the order typed
 (src/lib's `host-key-event`); a key held repeats at the host's rate. The
 machine's keyboard makes them its own codes (the PS/2 keyboard's set 2,
 or set 1 as the i8042 translates them: `src/dev/ps2`). Scripts type with
-key commands ("Scripted input"). `KIT_INPUT=none` reads no keys either.
+key commands ("Scripted input"). A kit built with `-DXSPE_INPUT_HOST=none`
+("Input") reads no keys either.
 
 ## Video out
 
@@ -698,8 +699,8 @@ On `lan` and `host`, each socket of the console is a host socket (`src/lib/netho
 ## Scripted input
 
 Pad 0 can be driven by text, in two ways that share one format. When either
-is used, the keyboard and the first gamepad still reach pad 0 (unless
-`KIT_INPUT` is `none`), merged over the script each frame: a live press holds
+is used, the keyboard and the first gamepad still reach pad 0 (unless the
+kit's input back end is `none`), merged over the script each frame: a live press holds
 its button whatever the script says, and a live stick off its centre wins for
 that stick. Each live press is said on the error stream (`pad: live press
 cross at frame 412`) and the run ends with `run: touched by hand: N presses`.
@@ -1353,6 +1354,18 @@ Its tests (in an md build): `md_dev` (the hardware on hand-made cases),
 and with a ROM image (`XSPE_TEST_MD_GAME`) the game run `gamerun_md_game`
 (1800 frames, frame hashes against `tests/golden/md_game.out`)
 (`tests/sys/md/tests.cmake`).
+
+## Input
+
+The input back end is a build option, `-DXSPE_INPUT_HOST` (docs/hid.md):
+`sdl3` (SDL 3's gamepads, every one a player slot, and the keyboard, read
+in place), `none` (nothing connected but pad 0, nothing pressed: the tests'
+and a headless run's; the pad script still drives pad 0) or the alias
+`sdl` (`sdl3`). Default: `sdl` where SDL 3 is found, else `none`; configure
+prints what the name resolves to. Only the chosen back end is compiled in;
+it replaces the `KIT_INPUT` setting of earlier kits. The guest reads the
+host's state at its own poll, with no queue between (docs/hid.md,
+"Latency").
 
 ## MS-DOS
 

@@ -34,6 +34,7 @@ chosen guest/host pair, so every ISA can play guest or host.
 | [docs/cost.md](docs/cost.md) | Cost models of the host ISAs (from ucas), chosen at build time |
 | [docs/gfx.md](docs/gfx.md) | The abstract graphics state: one model of rasterization the RSX, the PS1 GPU, the GS and Vulkan write; combining, texels, formats and layouts, rasterization rules, exactness |
 | [docs/audio.md](docs/audio.md) | The abstract audio state: voices, buses, effects and streams machines write, the exact resampling to the host's rate, the host's ring written in place, the hosts (the reference, SDL 3's mixer, the Sound Blaster 16's design), copies and latency, the machines on it, cross-verification |
+| [docs/hid.md](docs/hid.md) | The abstract input state: player slots, buttons, axes, keys by HID usage, read in place; guest pads solved onto it at build time and proved; the input back ends (SDL 3, none) chosen at build time; the latency path and its measurement |
 | [docs/shade.md](docs/shade.md) | Shader programs: the abstract programmable pipeline, the RSX's vertex and fragment programs, their translation to SPIR-V |
 | [docs/texfmt.md](docs/texfmt.md) | Texture, vertex and surface formats: one vocabulary, derived host formats and conversions, layouts, the texture cache |
 | [docs/tools.md](docs/tools.md) | Every tool of `tools/`: the transpilers, the generators and what each reads and writes, the cost and measurement tools, and the projects beside xspe (ucas, Amberlith, ScarletNX) |

@@ -332,11 +332,11 @@ int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 {
 	(void)w;
 	(void)i;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(CTIL_DOS_H)
 	if (acquire_fence_fd >= 0)
 		close(acquire_fence_fd);  /* the back end's to close, refused or not (window.h) */
 #else
-	(void)acquire_fence_fd;  /* no sync files there */
+	(void)acquire_fence_fd;  /* no sync files there (win32, dos: dos.c includes this file after dos.h) */
 #endif
 	return -1;
 }

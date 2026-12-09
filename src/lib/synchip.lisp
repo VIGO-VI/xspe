@@ -123,6 +123,53 @@
             (list (logior egt (first best)) (third best) e60 e80 0
                   (logior egt 1) 0 e60 e80 0 (second best)))))))
 
+  ;; ---- the pick rule: which partials get the voices when there are more than voices ----
+  ;; SYN-SOLVE ranks a partial by its attenuation plus an offset: 0 for a new key-on, WPLAY for one a voice plays,
+  ;; WREST for the rest (quarter dB). The offsets are the chip's: the argmin, over a grid, of a cost measured on
+  ;; a build-time scene (an LCG's notes: a new one each 3 solves on average, each held 6 on average, at random
+  ;; levels) solved as SYN-SOLVE solves: each solve, the amplitude of each partial not played; 3 times a new
+  ;; note's amplitude when it misses its onset (its attack lost); and each voice that changes source, its writes'
+  ;; time (3 writes x the chip's write cost, 1 per 0.1 ms, as an amplitude of 0.1 a solve). Few voices make the
+  ;; choice matter: on 1 voice (the speaker) it is the melody's rule, on 9 or 18 the cost is near 0 for any.
+  (defun syn-amp (q) (expt 10d0 (/ (- q) 80d0)))
+  (defun syn-scene ()
+    "the build-time scene: a list of solves, each a list of (id q new)"
+    (let ((seed 12345) (live nil) (id 0) (out nil))
+      (flet ((rnd (n) (setq seed (mod (+ (* seed 1103515245) 12345) 2147483648)) (mod (ash seed -8) n)))
+        (dotimes (step 400)
+          (setq live (remove-if (lambda (n) (declare (ignore n)) (= (rnd 6) 0)) live))
+          (dolist (n live) (setf (third n) 0))
+          (when (= (rnd 3) 0) (push (list (incf id) (* 4 (rnd 16)) 1) live))
+          (push (mapcar #'copy-list live) out)))
+      (reverse out)))
+  (defun syn-pick-cost (voices cost-us wplay wrest scene)
+    (let ((held (make-array voices :initial-element nil)) (cost 0d0))
+      (dolist (parts scene cost)
+        (flet ((rank (n) (+ (second n) (cond ((= (third n) 1) 0) ((find (first n) held) wplay) (t wrest)))))
+          (let* ((sorted (sort (copy-list parts) #'< :key #'rank))
+                 (play (subseq sorted 0 (min voices (length sorted))))
+                 (ids (mapcar #'first play)) (new-held (make-array voices :initial-element nil)))
+            (dolist (n parts)
+              (unless (member (first n) ids)
+                (setq cost (+ cost (* (syn-amp (second n)) (if (= (third n) 1) 4d0 1d0))))))
+            ;; the voices that keep their source, then the others into the free ones
+            (dotimes (v voices) (when (member (aref held v) ids) (setf (aref new-held v) (aref held v))))
+            (dolist (i ids)
+              (unless (find i new-held)
+                (let ((v (position nil new-held)))
+                  (setf (aref new-held v) i)
+                  (setq cost (+ cost (* 0.1d0 (/ (* 3 cost-us) 100d0)))))))
+            (setq held new-held))))))
+  (defun syn-pick-weights (voices cost-us)
+    "(WPLAY WREST): the grid's argmin of SYN-PICK-COST (the first of equal costs)"
+    (let ((scene (syn-scene)) (best nil) (err 1d30))
+      (dolist (wp '(-96 -48 0 24 48 96 192))
+        (dolist (wr '(0 24 48 96 192 384))
+          (when (<= wp wr)
+            (let ((c (syn-pick-cost voices cost-us wp wr scene)))
+              (when (< c err) (setq err c best (list wp wr)))))))
+      best))
+
   (defun syn-chosen-p (feature) (and (member feature (core::build-features)) t)))
 
 (defmacro defsynth (name &key feature chip voices cost-us floor-q (bins 32) pitch-hz key key-hz level-q segments levels patches
@@ -141,6 +188,9 @@
          (defconstant +syn-budget+ ,(max 8 (floor 2000 cost-us)))   ; writes a solve: 2 ms of the chip's time
          (defconstant +syn-floor-q+ ,floor-q)
          (defconstant +syn-bins+ ,(min 32 bins))
+         ;; the pick rule's offsets, chosen at build time (SYN-PICK-WEIGHTS), 400 added: never below 0
+         (defconstant +syn-w-play+ ,(+ 400 (first (syn-pick-weights voices cost-us))))
+         (defconstant +syn-w-rest+ ,(+ 400 (second (syn-pick-weights voices cost-us))))
          (declaim (type (simple-array (unsigned-byte 16) (2048)) *syn-pitch*)
                   (type (simple-array (unsigned-byte 8) (256)) *syn-level*)
                   (type (simple-array (unsigned-byte 8) (88)) *syn-patch*))

@@ -129,14 +129,14 @@
           1)))
 
   (defun syn-rank (k)
-    "partial K's place in the order: a new key-on first, then those the voices play, then the rest; by
-     attenuation within each (24 dB a step)"
+    "partial K's place in the order: its attenuation plus 400 for a new key-on, +SYN-W-PLAY+ for one a voice
+     plays, +SYN-W-REST+ for the rest (the chip's, chosen at build time: synchip.lisp SYN-PICK-WEIGHTS)"
     (declare (type u32 k))
     (let ((on 0))
       (declare (type u32 on))
       (dotimes (c +syn-voices+)
         (when (and (= (aref *syv-key* c) 1) (= (aref *syv-src* c) (aref *syp-src* k))) (setq on 1)))
-      (+ (aref *syp-q* k) (if (= (aref *syp-new* k) 1) 0 (if (= on 1) 96 192)))))
+      (+ (aref *syp-q* k) (if (= (aref *syp-new* k) 1) 400 (if (= on 1) +syn-w-play+ +syn-w-rest+)))))
 
   (defun syn-solve ()
     "the partials onto the chip's voices (see the header)"

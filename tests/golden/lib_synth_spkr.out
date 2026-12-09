@@ -11,8 +11,14 @@ E4 G4 on: 3 writes
   001=00 @0
   000=E24 @0
   001=01 @0
-held: 0 writes
-C4 off: 0 writes
+held: 3 writes
+  001=00 @0
+  000=11D1 @0
+  001=01 @0
+C4 off: 3 writes
+  001=00 @0
+  000=E24 @0
+  001=01 @0
 all off: 1 writes
   001=00 @0
 sine 440 Hz: 2 writes

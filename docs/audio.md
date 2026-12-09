@@ -531,9 +531,23 @@ build time it gives:
   envelope rates nearest the class's times (the YM3812's rate times,
   *unverified*).
 
-`tests/lib/synth.lisp` (`lib_synth_opl2`, `_opl3`, `_spkr`) checks each
-playable pitch's code against the law (within 50 cents, the frequency
-rising with the pitch, the levels rising with the attenuation).
+The patch search is exhaustive over its whole grid (8 multiples, 2
+connections, 8 levels: 128 candidates a class), so its choice is the
+optimum of its distance on that grid; no solver can do better on the same
+question, and a SAT or e-graph search would only find the same argmin.
+
+The tables are proved, not sampled (`tests/lib/synprove.lisp`,
+`lib_synprove_opl2`, `_opl3`, `_spkr`): each table becomes an expression
+of its index, the description gives its law as an integer expression
+(`:key`, in proportion to the frequency or its inverse; `:level-q`), and
+`src/isel/prove.lisp` (SAT) proves for every index and code that the
+pitch table rises, that each playable pitch's code is within 50 cents,
+that no code is within 50 cents of an unplayable pitch, that the level
+table rises and that each level code is the nearest. (The nearest pitch
+code is not proved: its distance in cents is a logarithm.) The
+completeness proof found that the speaker's divisor 65535 was the table's
+"none"; the divisors stop at 65534. `tests/lib/synth.lisp` (`lib_synth_*`)
+checks the same against the floating-point law.
 
 **The partials.** The solver's input is a set of partials: a pitch, an
 attenuation, a source and an instrument class. A machine's keynote voices
@@ -548,9 +562,16 @@ OPL on an OPL host is forwarded to the chip instead (`opl-use-host`), and
 the solver gives the chip up (`syn-release`).
 
 **The solve** (`syn-solve`, at each block and each `aout-synth-notes`) is
-greedy and table-driven: a new key-on first, then the partials the voices
-play, then the rest, each by loudness, as many as the chip has voices (the
-speaker: one, so the last note wins and keeps it). A voice keeps its
+greedy and table-driven: the partials ranked by attenuation plus an offset
+(a new key-on, a partial a voice plays, the rest), as many as the chip has
+voices. The offsets are the chip's, chosen at build time
+(`syn-pick-weights`): the argmin over a grid of a cost on a build-time
+scene of random notes, solved as the solve does (the amplitude of each
+partial not played, 4 times for a note that misses its onset, and the
+time of a voice's writes when it changes source). For the speaker (one
+voice) it gives a new note 12 dB of priority and no stickiness: the
+loudest note plays, a new one when it is within 12 dB. For 9 and 18 voices,
+a playing partial keeps its voice ahead of a new one. A voice keeps its
 source; the other partials take the free voices, then those keyed
 longest; a voice without a partial is keyed off. A register is written
 only when its value changes, at most the chip's budget a solve (2 ms of

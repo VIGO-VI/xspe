@@ -13,6 +13,7 @@ in the commit that does it.
 * [PS5](#ps5)
 * [grv on i915](#grv-on-i915)
 * [CDC](#cdc)
+* [Q35](#q35)
 * [Media](#media)
 * [Android](#android)
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
@@ -178,6 +179,24 @@ SYSTEM"; the Cyber 18 runs core images with its teletypewriter.
    hardware reference); the Cyber 18's Reject for an absent device, DVI's remainder sign, the LRG/SRG table order
    and overflow bit, ECC's status, and its basic-set times (the 1700's are used).
 6. **The KRONOS and NOS tests** (`cdc6600_kronos`, `cy175_nos`) need a tape path and have not run under ctest.
+
+## Q35
+
+[src/sys/q35/README.md](../src/sys/q35/README.md). SeaBIOS posts, OVMF (QEMU 11.1.2's edk2-x86_64-code.fd)
+boots to the UEFI shell, q35_long64 and q35_pm86 pass.
+
+1. **wattOS stops at Linux's `timer_irq_works`** (about 35G instructions, 50 minutes): a #GP with error 0182h,
+   because IDT gates 2Ch, 30h-32h, 34h and 36h-3Fh are zero on the IDT's physical page (08901000h) while all the
+   others are set. Likely an emulation bug in a 64-bit string op or bitop, or a write to the wrong page. Next:
+   watch writes to physical 08901300h.
+2. **Visopsys 0.92** stops at "Error -24 reading 1 sectors at 17, disk cd0": its READ(12) PIO packet puts the
+   byte count limit in the FIS's LBA-mid expansion byte, so the limit is 0 and the ATAPI device aborts it, as
+   QEMU's validate_bcl does (QEMU 11.1.2 itself does not boot this ISO). Proposal: keep the device as it is.
+3. **Not done:** compatibility-mode SYSCALL, 1G pages, LA57, VME/PVI, IA-32e mode's 16-byte call gates (refused);
+   SMM keeps the IA-32 state map; the OVMF vars flash is not written back to its file and pflash has no E8
+   command; LOOP/INS/OUTS in 64-bit mode ignore address-size and segment-override prefixes; RAM top 128 GiB.
+4. **Unverified:** the 16-bit TSS switch keeps the upper halves of EFLAGS and the general registers; the [SDM3]
+   sections used for call gates, VM86 and the I/O bit map.
 
 ## Media
 

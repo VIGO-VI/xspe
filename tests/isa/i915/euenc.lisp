@@ -56,6 +56,21 @@
     ;; send.ts (16) null r127 0x00000000 0x02000010 {EOT}   31 00 80 07 04 02 00 00 e0 0f 00 06 10 00 00 82
     (eu-send 8 4 (eu-ctl 0 0 1 0 0 0 1) +eu-sfid-ts+ (eu-opnd +eu-arf+ 0 0 (eu-type "ud") 0 0 0)
              (eu-opnd +eu-grf+ 127 0 (eu-type "ud") 0 0 0) #x02000010)
-    (euenc-check "send.ts (16) null r127 0x02000010 {EOT}" 8 #x0000020407800031 #x8200001006000FE0)))
+    (euenc-check "send.ts (16) null r127 0x02000010 {EOT}" 8 #x0000020407800031 #x8200001006000FE0)
+    ;; (f0.0) if (8) jip:0x20 uip:0x50          22 00 61 00 00 0e 00 00 50 00 00 00 20 00 00 00
+    (eu-branch 9 (eu-op "if") 3 (eu-ctl 1 0 0 0 0 0 0) #x20 #x50)
+    (euenc-check "(f0.0) if (8) jip:0x20 uip:0x50" 9 #x00000E0000610022 #x0000002000000050)
+    ;; else (16) jip:0x20 uip:0x20               24 00 80 00 00 0e 00 00 20 00 00 00 20 00 00 00
+    (eu-branch 10 (eu-op "else") 4 none #x20 #x20)
+    (euenc-check "else (16) jip:0x20 uip:0x20" 10 #x00000E0000800024 #x0000002000000020)
+    ;; endif (8) 0x30                            25 00 60 00 00 0e 00 00 00 00 00 08 30 00 00 00
+    (eu-branch 11 (eu-op "endif") 3 none #x30 0)
+    (euenc-check "endif (8) 0x30" 11 #x00000E0000600025 #x0000003008000000)
+    ;; (~f0.0) while (8) 0xffffffe0              27 00 71 00 00 0e 00 00 00 00 00 08 e0 ff ff ff
+    (eu-branch 12 (eu-op "while") 3 (eu-ctl 1 1 0 0 0 0 0) -32 0)
+    (euenc-check "(~f0.0) while (8) 0xffffffe0" 12 #x00000E0000710027 #xFFFFFFE008000000)
+    ;; (f0.0) break (16) jip:0x10 uip:0x10       28 00 81 00 00 0e 00 00 10 00 00 00 10 00 00 00
+    (eu-branch 13 (eu-op "break") 4 (eu-ctl 1 0 0 0 0 0 0) #x10 #x10)
+    (euenc-check "(f0.0) break (16) jip:0x10 uip:0x10" 13 #x00000E0000810028 #x0000001000000010)))
 
 (main)

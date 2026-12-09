@@ -7,4 +7,9 @@ add (16) r4:f r1<0>:f -r1.4<0>:f: ok
 send.hdc1 (16) null r5 0x04008502: ok
 (f1.0) send.hdc1 (8) r125 r3 0x0210B501: ok
 send.ts (16) null r127 0x02000010 {EOT}: ok
+(f0.0) if (8) jip:0x20 uip:0x50: ok
+else (16) jip:0x20 uip:0x20: ok
+endif (8) 0x30: ok
+(~f0.0) while (8) 0xffffffe0: ok
+(f0.0) break (16) jip:0x10 uip:0x10: ok
 [exit 0]

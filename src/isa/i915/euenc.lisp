@@ -23,6 +23,7 @@
 ;;;;                                      execution size
 ;;;;   (eu-send k exec ctl sfid dst s0 desc)  a send (not split): SFID the shared function, DESC the
 ;;;;                                      message descriptor (immediate)
+;;;;   (eu-branch k op exec ctl jip uip)  if, else, endif, while, break, continue: JIP and UIP in bytes from K
 ;;;;   (eu-code-lo k) (eu-code-hi k)      the halves of instruction K
 
 (in-package :isa.i915)
@@ -171,6 +172,26 @@
     (eu-put ("SOURCES" "SRC1_FILE") +eu-imm+)
     (eu-put ("SEND_MSG" "SEND_DESC_IMM") (ldb (byte 31 0) desc))
     (eu-put ("SEND_MSG" "SEND_EOT") (ldb (byte 1 13) ctl))
+    (setf (aref *eu-code* (* 2 k)) w0 (aref *eu-code* (+ 1 (* 2 k))) w1)
+    nil))
+
+(defun eu-branch (k op exec ctl jip uip)
+  "instruction K: a branch of opcode OP (if, else, endif, while, break, continue), JIP and UIP its byte offsets
+   from K (16 an instruction); UIP only for the forms of two (if, else, break, continue), else the unused
+   source 1 is the ARF of type D, as gen_encoding_pre_xe.cpp fills it ('Non-present Operands')"
+  (declare (type u32 k op exec ctl) (type s32 jip uip))
+  (let ((w0 (logand op #x7F)) (w1 0))
+    (declare (type u64 w0 w1))
+    (eu-put-controls-a ("CONTROLS" "CONTROLS_A"))
+    (eu-put ("OPERAND_CONTROLS" "FLAG_SUBNR") (ldb (byte 1 11) ctl))
+    (eu-put ("OPERAND_CONTROLS" "FLAG_NR") (ldb (byte 1 10) ctl))
+    (eu-put ("OPERAND_CONTROLS" "NO_MASK") (ldb (byte 1 5) ctl))
+    (eu-put ("OPERAND_CONTROLS" "SRC0_FILE") +eu-imm+)
+    (eu-put ("OPERAND_CONTROLS" "SRC0_TYPE") (eu-type "d" t))
+    (eu-put ("BRANCH_JIP") (wrap 32 jip))
+    (if (or (= op (eu-op "if")) (= op (eu-op "else")) (= op (eu-op "break")) (= op (eu-op "continue")))
+        (eu-put ("BRANCH_UIP") (wrap 32 uip))
+        (eu-put ("BRANCH_SRC1_TYPE") (eu-type "d")))
     (setf (aref *eu-code* (* 2 k)) w0 (aref *eu-code* (+ 1 (* 2 k))) w1)
     nil))
 

@@ -675,7 +675,8 @@
                (gx-load-slot r +gx-slot-ids+)
                (gx-op isa.x86::vpxor.ymm.ymm.ymm/m256 r r r)))
           ((= k (grv-kind "group-id")) (gx-op isa.x86::vpxor.ymm.ymm.ymm/m256 r r r))
-          ((= k (grv-kind "cbank"))
+          ;; a constant index only (GX-REMAT-P): a node's index is a call out's result, in its slot
+          ((and (= k (grv-kind "cbank")) (grv-const-p (grv-arg-of y 0)))
            (gx-bcast r +gx-rsi+ (* 4 (+ (* +gf-bank+ (logand imm 1)) (logand (grv-imm-of (grv-arg-of y 0)) (- +gf-bank+ 1))))))
           (t (gx-load-slot r (gx-home-of y)))))
   nil)

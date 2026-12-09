@@ -92,6 +92,15 @@ endif()
 file(WRITE ${XSPE_ANDROID_LAUNCHER}.new "#!/bin/sh
 # made by cmake/android.cmake: the NDK's clang in place of the build's C compiler (\$1)
 shift
+# bionic has the threads and the clocks in libc: -lpthread and -lrt (Threads::Threads, the build host's) dropped
+n=\$#
+i=0
+while [ \$i -lt \$n ]; do
+    a=\$1
+    shift
+    case \"\$a\" in -lpthread|-lrt) ;; *) set -- \"\$@\" \"\$a\" ;; esac
+    i=\$((i + 1))
+done
 exec env ${xspe_android_ccache}'${XSPE_ANDROID_CC}' ${xspe_android_flags_sh} \"\$@\"
 ")
 file(CHMOD ${XSPE_ANDROID_LAUNCHER}.new PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE

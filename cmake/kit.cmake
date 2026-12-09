@@ -339,6 +339,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     elseif(XSPE_PLATFORM STREQUAL "android" AND NOT XSPE_ANDROID_ROOTED)
         # an app: the kit is the activity's library (cmake/android.cmake), lib<name>.so in the APK
         add_library(${XSPE_PREFIX} SHARED ${kit_c} ${xspe_os_rt} ${xspe_gpu_rt})
+        target_link_libraries(${XSPE_PREFIX} PRIVATE android log)   # app.c: the activity, __android_log_print
     else()
         add_executable(${XSPE_PREFIX} ${kit_c} ${xspe_os_rt} ${xspe_gpu_rt})
     endif()

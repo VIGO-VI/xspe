@@ -423,6 +423,18 @@ int is_keyword(L x);
 int ctil_add_file(const char *path);
 const char *ctil_file_name(int id);
 
+/* A non-local exit saves and restores no signal mask: ctil changes none, and setjmp's mask is a
+ * sigprocmask system call on BSD (on FreeBSD a tenth of a kit's lowering went to it, each BLOCK, TAGBODY,
+ * CATCH and UNWIND-PROTECT entered). There _setjmp is the one without; elsewhere (glibc, musl, Win32,
+ * MS-DOS) setjmp already saves no mask. */
+#if defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || defined(__DragonFly__) || \
+    defined(__APPLE__)
+#define CTIL_SETJMP(b) _setjmp(b)
+#define CTIL_LONGJMP(b, v) _longjmp(b, v)
+#else
+#define CTIL_SETJMP(b) setjmp(b)
+#define CTIL_LONGJMP(b, v) longjmp(b, v)
+#endif
 extern jmp_buf *ctil_err_jmp;
 extern char ctil_err_msg[1024];
 /* raise an error with a position taken from form (may be NULL) */

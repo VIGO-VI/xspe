@@ -97,7 +97,7 @@ int main(int argc, char **argv)
 	lisp_init_symbols();
 	add_feature(":CTIL");
 	ctil_err_jmp = &top;
-	if (setjmp(top)) {
+	if (CTIL_SETJMP(top)) {
 		worker_fail(ctil_err_msg); /* in a worker: the message to ctil, and the worker ends */
 		fprintf(stderr, "ctil: %s\n", ctil_err_msg);
 		return 1;

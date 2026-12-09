@@ -192,14 +192,14 @@ static void throw_to(frame *f, L val)
 {
 	pending_target = f;
 	pending_val = val;
-	longjmp(top_frame->jb, 1);
+	CTIL_LONGJMP(top_frame->jb, 1);
 }
 
 static void continue_unwind(void)
 {
 	if (!top_frame)
 		ctil_error(ABSENT, "internal: non-local exit with no frame");
-	longjmp(top_frame->jb, 1);
+	CTIL_LONGJMP(top_frame->jb, 1);
 }
 
 /* A BLOCK's or a TAGBODY's exit entries: ((BLOCK-MARK . name) . live) and ((TAG-MARK . tag) . (live .
@@ -1561,7 +1561,7 @@ static L eval_block(L form, L env, L fenv)
 	fr.ents_end = env;
 	fr.ents = estk_cons(estk_cons(estk_cons(S_BLOCK_MARK, name), T), env);
 	top_frame = &fr;
-	if (setjmp(fr.jb)) {
+	if (CTIL_SETJMP(fr.jb)) {
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
 		exits_end(&fr);
@@ -1596,7 +1596,7 @@ static L eval_tagbody(L form, L env, L fenv)
 	fr.stk = estk_top;
 	start = body;
 	top_frame = &fr;
-	if (setjmp(fr.jb)) {
+	if (CTIL_SETJMP(fr.jb)) {
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
 		estk_release(fr.stk);
@@ -1629,7 +1629,7 @@ static L eval_catch(L form, L env, L fenv)
 	fr.tag = eval(car(CDR(form)), env, fenv);
 	fr.stk = estk_top;
 	top_frame = &fr;
-	if (setjmp(fr.jb)) {
+	if (CTIL_SETJMP(fr.jb)) {
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
 		estk_release(fr.stk);
@@ -1664,7 +1664,7 @@ static L eval_unwind_protect(L form, L env, L fenv)
 	fr.tag = NIL;
 	fr.ents = fr.ents_end = NIL;
 	top_frame = &fr;
-	if (setjmp(fr.jb)) {
+	if (CTIL_SETJMP(fr.jb)) {
 		frame *target = pending_target;
 		L val = pending_val;
 		int ms = mv_set;

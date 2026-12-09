@@ -572,7 +572,7 @@ void gc_collect(void)
 	__builtin_unwind_init();
 #else
 	jmp_buf regs; /* the callee-saved registers, onto the stack the scan reads */
-	(void)setjmp(regs);
+	(void)CTIL_SETJMP(regs);
 #endif
 	gc_collect_inner();
 }
@@ -1278,7 +1278,7 @@ void ctil_error(L form, const char *fmt, ...)
 		snprintf(ctil_err_msg + len, sizeof ctil_err_msg - len, ": %.300s", s);
 	}
 	if (ctil_err_jmp)
-		longjmp(*ctil_err_jmp, 1);
+		CTIL_LONGJMP(*ctil_err_jmp, 1);
 	fprintf(stderr, "ctil: %s\n", ctil_err_msg);
 	exit(1);
 }

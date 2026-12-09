@@ -58,5 +58,101 @@ cdc1700  sta to a protected word: not written         0000
 cdc1700  spf: skips on the fault                      0204
 cdc1700  ein unprotected: a selective stop            0002
 cdc1700  ein unprotected: the fault                   0001
-60 checks, 0 wrong
+cy18     c010: absolute 0010                          4321
+cy18     c110, (00ff) = 5: 0015                       1234
+cy18     c000 03e8: the constant                      03E8
+cy18     c000: next at P + 2                          0202
+cy18     c200 03e8, Q = 1: 03e9                       03E9
+cy18     c4fe: (00fe) = 0500                          1234
+cy18     c4fe, (00fe) = 8500: on to 1234              0077
+cy18     c400 8500: (1234)                            0066
+cy18     c805: P + 5                                  1234
+cy18     cb83 at 0100: 0084                           4321
+cy18     c800 0011 at 010e: 0120                      1234
+cy18     ccab at 0100: 8103                           8103
+cy18     ccab: next at 0101                           0101
+cy18     cc00 fffe at 0100: fffe                      FFFE
+cy18     lda 300, add 2, sta 301 + Q: 0302            002A
+cy18     ira 10000 is 0884                            0884
+cy18     0884: A = ffff                               FFFF
+cy18     ars 2 is 0f42                                0F42
+cy18     ars 2 of 8004: e001                          E001
+cy18     lls 20 of 12345678: Q                        6781
+cy18     lls 20 of 12345678: A                        2345
+cy18     aaq to A and Q: 5 + 7                        000C
+cy18     cap: the complement of A and Q               F0FF
+cy18     -0 + -0                                      FFFF
+cy18     -0 - +0                                      FFFF
+cy18     mui +0 x -3: -0 in Q                         FFFF
+cy18     mui +0 x -3: -0 in A                         FFFF
+cy18     mui 6 x -7: Q                                FFFF
+cy18     mui 6 x -7: A                                FFD5
+cy18     dvi +0 / -3: -0                              FFFF
+cy18     dvi +0 / -3: R -0                            FFFF
+cy18     dvi -0 / +3: -0                              FFFF
+cy18     dvi -0 / +3: R +0                            0000
+cy18     dvi 6 / -3: -2                               FFFD
+cy18     dvi 6 / -3: R -0                             FFFF
+cy18     dvi 10000 / 1: overflow                      0001
+cy18     4000 + 4000: overflow                        0001
+cy18     spa 3: stored                                0003
+cy18     spa 3: even, A = 1                           0001
+cy18     rao 7: 8                                     0008
+cy18     adq 8, inq -7f: -77                          FF88
+cy18     ena fe: -1                                   FFFE
+cy18     rtj 300: (300) = 202                         0202
+cy18     rtj 300: P = 301                             0301
+cy18     jmp, saz 2 with A = +0: P + 3                0205
+cy18     san 2 with A = -0: skips                     0203
+cy18     sov 1, sov 1: skips once, cleared            0203
+cy18     exi 4, (0104) = 8300: P                      0300
+cy18     exi 4: overflow from bit 15                  0001
+cy18     exi 4: the system active                     0001
+cy18     ein: not active after it                     0000
+cy18     ein: active after one more                   0001
+cy18     interrupt 1: (0104) = 8201                   8201
+cy18     interrupt 1: P = 0105                        0105
+cy18     interrupt 1: overflow cleared                0000
+cy18     inp 3, no equipment: P + 4                   0204
+cy18     sta to a protected word: not written         0000
+cy18     spf: skips on the fault                      0204
+cy18     ein unprotected: a selective stop            0002
+cy18     ein unprotected: the fault                   0001
+cy18     sja sub at 1000: A = 1002                    1002
+cy18     sja sub: P = 2000                            2000
+cy18     sje 1,a at 2020: P = 1003                    1003
+cy18     0400: ein, next at 201                       0201
+cy18     0400: the system active after one more       0001
+cy18     lr1, ar1 +q, sr1 300: 42                     002A
+cy18     three instructions: P = 0207                 0207
+cy18     lra constant 1234                            1234
+cy18     lrq relative 3 at 200: (0204)                0077
+cy18     am2: storage                                 F000
+cy18     am2: A the old word                          F0F0
+cy18     lca, r1 = 3: 0042                            0042
+cy18     sca, r2 = 2: 4242                            4242
+cy18     cae equal: skips one                         0203
+cy18     lfa 11/4: 0005                               0005
+cy18     sef 3/4: a5ff                                A5FF
+cy18     sfa 15/4 of 3c: c5f0                         C5F0
+cy18     sfz bit 0 clear: skips one                   0203
+cy18     s4z 2 with R4 = 0: P + 3                     0203
+cy18     s2m 1 with R2 = 8000: P + 2                  0202
+cy18     ina 1, drp r3 1 from R3 = 2: A = 3           0003
+cy18     drp: R3 = -1                                 FFFE
+cy18     xfr a to r4                                  1357
+cy18     asc 0300: a000... A                          6000
+cy18     asc 0300: R1 = 5                             0005
+cy18     asc -0: R1 = -0                              FFFF
+cy18     gpe 03: 03                                   0003
+cy18     gpo 03: 83                                   0083
+cy18     srg: X = 010a                                010A
+cy18     srg: A at 0110                               1111
+cy18     lrg: A back                                  1111
+cy18     lrg: Q back                                  2222
+cy18     lrg: overflow back                           0001
+cy18     lrg: X = 0100                                0100
+cy18     lrg: P = 0206                                0206
+cy18     wpr 0d23, rpr 0c00: 0123                     0123
+156 checks, 0 wrong
 [exit 0]

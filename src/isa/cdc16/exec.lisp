@@ -3,8 +3,10 @@
 ;;;;
 ;;;; A step runs the instruction at P: the words at P, P + 1 and P + 2 as
 ;;;; one 48-bit word (ops.lisp). NPC is P + 2 for a storage reference
-;;;; instruction with delta 0, else P + 1 (table 3-2); jumps and skips
-;;;; change it. After the step EIN's count (IENP) goes down, and the
+;;;; instruction with delta 0, else P + 1 (table 3-2); on the Cyber 18 an
+;;;; enhanced storage or field reference is two words, three with its
+;;;; delta 0, and LRG and SRG two ([CY18HR] table 4-8, 4-12: INSN-LENGTH,
+;;;; ops.lisp's CDC16-LENGTH at run time). Jumps and skips change it. After the step EIN's count (IENP) goes down, and the
 ;;;; interrupt system is active when it reaches 0. An unassigned code (a
 ;;;; shift of neither A nor Q) is the exception :illegal's place, a pass
 ;;;; here *(unverified: [C1700RM] does not say)*.
@@ -19,6 +21,15 @@
 ;;;; calls it between steps, when the system is active and M has the line.
 
 (in-package :isa.cdc16)
+
+;; the words of the instruction W1 W2 ..., ENH 1 for the enhanced set
+(defmacro insn-length (enh w1 w2)
+  `(let ((f (ldb (byte 4 12) ,w1)) (f1 (ldb (byte 4 8) ,w1)) (lo (ldb (byte 8 0) ,w1)))
+     (cond ((/= f 0) (if (= lo 0) 2 1))
+           ((= ,enh 0) 1)
+           ((and (or (= f1 4) (= f1 5)) (/= lo 0)) (if (= (ldb (byte 8 0) ,w2) 0) 3 2))
+           ((and (= f1 11) (or (= lo 2) (= lo 3))) 2)
+           (t 1))))
 
 (defun cdc16-pass (cpu insn)
   (declare (type cdc16 cpu) (ignore cpu insn))
@@ -41,12 +52,13 @@
             (when (= (cdc16-stop cpu) +stop-run+)
               (let* ((p (insn-pc))
                      (w1 (word p))
+                     (w2 (word (+ p 1)))
                      (insn (logior (ash (the (unsigned-byte 48) w1) 32)
-                                   (ash (the (unsigned-byte 48) (word (+ p 1))) 16)
+                                   (ash (the (unsigned-byte 48) w2) 16)
                                    (word (+ p 2)))))
                 (declare (type (unsigned-byte 48) insn))
                 (setf (cdc16-npc cpu)
-                      (wrap 15 (+ p (if (and (/= (ldb (byte 4 12) w1) 0) (= (ldb (byte 8 0) w1) 0)) 2 1))))
+                      (wrap 15 (+ p (insn-length ,(if (cdc16-model-prop m :enhanced nil) 1 0) w1 w2))))
                 (,(cdc16-sym isa "EXECUTE") cpu insn)
                 (when (= (cdc16-exc cpu) 0)
                   (step-end)

@@ -15,6 +15,9 @@
 ;;;;   (OP (:ind D) ...)   indirect through low-core word D, one word
 ;;;;   (OP (:via L) ...)   through the word at L: the storage mode with bit
 ;;;;                       15 of the second word set (another indirect level)
+;;;;   (OP :f v ...)       any instruction by its fields (the Cyber 18's
+;;;;                       enhanced ones: :rb 6 :ra 1 :d 3, :w ADDR ...), its
+;;;;                       words as the processor reads them (CDC16-LENGTH)
 ;;;;   (OP N)              a register reference, skip or shift: N its delta,
 ;;;;                       skip count or shift count; an interregister
 ;;;;                       instruction's N the bits LP XR A Q M (5 bits)
@@ -38,14 +41,25 @@
         (error "cdc16-assemble: ~(~A~) has no ~A" isa name)))
 
   (defun cdc16-asm-storage-p (insn)
-    (find 'w (insn-fields insn) :key #'first :test #'string= ))
+    (find 'wi (insn-fields insn) :key #'first :test #'string=))
 
-  ;; -> the instruction's words (1 or 2) at ADDR
+  ;; -> the instruction's words (1 to 3) at ADDR. A field form's :d is a
+  ;; number (its length depends on it): a label goes in :w
   (defun cdc16-asm-one (isa x addr labels)
     (let* ((i (cdc16-asm-insn isa (first x)))
            (name (insn-name i))
            (val (lambda (v w) (if labels (cdc16-asm-value v labels w) 0))))
-      (if (cdc16-asm-storage-p i)
+      (cond
+        ((keywordp (second x))
+         (let* ((args (loop for (k v) on (cdr x) by #'cddr
+                            for f = (find (symbol-name k) (insn-fields i) :key (lambda (f) (symbol-name (first f)))
+                                          :test #'string=)
+                            do (unless f (error "cdc16-assemble: ~(~A~) has no field ~S" name k))
+                            append (list k (funcall val v (third f)))))
+                (word (apply #'isa-encode isa name args))
+                (n (cdc16-length 1 (ldb (byte 16 32) word) (ldb (byte 16 16) word))))
+           (subseq (list (ldb (byte 16 32) word) (ldb (byte 16 16) word) (ldb (byte 16 0) word)) 0 n)))
+        ((cdc16-asm-storage-p i)
           (let* ((a (second x)) (flags (cddr x))
                  (q (if (member :q flags) 1 0)) (ix (if (member :i flags) 1 0))
                  (kind (if (consp a) (first a) :abs))
@@ -60,7 +74,8 @@
                 (:ind (list (enc 0 1 (funcall val arg 8) 0)))
                 (:rel (let ((delta (if labels (- (cdc16-asm-value arg labels 16) addr) 1)))
                         (unless (<= -127 delta 127) (error "cdc16-assemble: ~S is ~D words away" arg delta))
-                        (list (enc 1 0 (if (< delta 0) (logand #xFF (lognot (- delta))) delta) 0)))))))
+                        (list (enc 1 0 (if (< delta 0) (logand #xFF (lognot (- delta))) delta) 0))))))))
+        (t
           (let* ((fields (mapcar #'first (insn-fields i)))
                  (n (funcall val (or (second x) 0) 8))
                  (args (cond ((member 'k fields :test #'string=) (list :k n))
@@ -68,8 +83,9 @@
                              ((member 'lp fields :test #'string=)
                               (list :lp (ldb (byte 1 4) n) :xr (ldb (byte 1 3) n) :oa (ldb (byte 1 2) n)
                                     :oq (ldb (byte 1 1) n) :om (ldb (byte 1 0) n)))
-                             (t (list :d n)))))
-            (list (ash (apply #'isa-encode isa name args) -32))))))
+                             ((member 'd fields :test #'string=) (list :d n))
+                             (t nil))))
+            (list (ash (apply #'isa-encode isa name args) -32)))))))
 
   (defun cdc16-assemble (model program origin)
     "the 16-bit words of PROGRAM for MODEL (a keyword) at ORIGIN, and its labels"

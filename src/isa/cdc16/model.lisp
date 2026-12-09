@@ -4,7 +4,7 @@
 ;;;; One description of the 1700's instruction set ([C1700RM]), each model
 ;;;; its own ISA on the one state CDC16. The 1704 and the 1714 share the
 ;;;; basic set; the Cyber 18's processor ([CY18HR]) runs the same set and
-;;;; adds the enhanced instructions, the model still to come (README.md).
+;;;; adds the enhanced instructions (sem18.lisp), the model cy18.
 
 (in-package :isa.cdc16)
 

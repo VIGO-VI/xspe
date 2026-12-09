@@ -17,6 +17,11 @@
 ;;;;   prot    the program protect bit of each word, 8 to a byte
 ;;;;   stop    0 running; a selective stop (npc holds where the run goes on)
 ;;;;
+;;;; The Cyber 18 ([CY18HR]) adds the registers R1-R4 (x), the unprotected
+;;;; bounds (lub, llb), the page mode (pmode: 0 absolute, 1 page mode 0, 2
+;;;; page mode 1) and the 64 page registers (page), kept and not used for
+;;;; addressing: only the 32K mode is described.
+;;;;
 ;;;; Storage is the flat memory's 16-bit big-endian words at 2 times the
 ;;;; address, a model's :mwords of them. Index register 2 (I) is storage
 ;;;; location 00FF.
@@ -28,6 +33,13 @@
    :type (simple-array (unsigned-byte 32) (2)))
   (m (make-array 1 :element-type '(unsigned-byte 32) :initial-element 0)
    :type (simple-array (unsigned-byte 32) (1)))
+  (x (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (4)))
+  (lub 0 :type (unsigned-byte 32))
+  (llb 0 :type (unsigned-byte 32))
+  (pmode 0 :type (unsigned-byte 8))
+  (page (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (64)))
   (pc 0 :type (unsigned-byte 32))
   (npc 0 :type (unsigned-byte 32))
   (ovf 0 :type (unsigned-byte 8))
@@ -56,6 +68,10 @@
 
 (defconstant +exc-refused+ 1)
 (defconstant +refused-io+ 1)              ; not used: a missing device is a Reject
+(defconstant +refused-micro+ 2)           ; the Cyber 18's micro memory, ports and M05 devices
+
+(defmacro refuse (what)
+  `(progn (setf (cdc16-refused cpu) ,what) (raise :not-described)))
 
 (defexceptions cdc16 :place (cdc16-exc cpu)
   :exit (return-from c16-sem 0)
@@ -63,7 +79,8 @@
 
 (defregs cdc16
   (gpr :count 2 :width 16 :storage 32 :role :gpr :slot cdc16-r :doc "A, Q")
-  (mreg :count 1 :width 16 :storage 32 :slot cdc16-m :doc "the interrupt mask M"))
+  (mreg :count 1 :width 16 :storage 32 :slot cdc16-m :doc "the interrupt mask M")
+  (xreg :count 4 :width 16 :storage 32 :slot cdc16-x :doc "the Cyber 18's R1-R4"))
 
 (defcontrol cdc16 :pc (cdc16-pc cpu) :npc (cdc16-npc cpu) :addr-width 16 :insn-bytes :variable
   :rel-base :pc)
@@ -123,6 +140,20 @@
        (if (and (unprotected-p) (= (prot-bit ,x) 1))
            (setf (cdc16-pfault cpu) 1)
            (set-word-raw ,x ,v)))))
+
+;;; ---- the Cyber 18's register numbers ([CY18HR] 4-11) ------------------------------
+;;;
+;;; Ra and Rb: 0 none (the value 0), 1-4 R1-R4, 5 Q, 6 A, 7 I (the word 00FF).
+
+(defmacro reg-n (k)
+  (let ((n (gensym "K")))
+    `(let ((,n ,k))
+       (cond ((= ,n 0) 0) ((<= ,n 4) (reg xreg (- ,n 1))) ((= ,n 5) (qr)) ((= ,n 6) (ar)) (t (word #xFF))))))
+(defmacro set-reg-n (k v)
+  (let ((n (gensym "K")) (x (gensym "V")))
+    `(let ((,n ,k) (,x (wrap 16 ,v)))
+       (cond ((= ,n 0) nil) ((<= ,n 4) (set-reg xreg (- ,n 1) ,x)) ((= ,n 5) (set-qr ,x))
+             ((= ,n 6) (set-ar ,x)) (t (set-word #xFF ,x))))))
 
 ;;; ---- P ---------------------------------------------------------------------------
 

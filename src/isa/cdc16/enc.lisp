@@ -5,8 +5,8 @@
 ;;;; instruction word (the first word in bits 47-32, the second in 31-16),
 ;;;; or +ENC-REFUSED+ for a field too wide. (cdc16-emit code pos insn) puts
 ;;;; its words at word POS of CODE (16-bit words, big-endian, as the
-;;;; memory holds them): one, or two for a storage reference with delta 0
-;;;; -> the next position.
+;;;; memory holds them): one to three, as the Cyber 18 reads them
+;;;; (ops.lisp's CDC16-LENGTH) -> the next position.
 
 (in-package :isa.cdc16)
 
@@ -38,9 +38,11 @@
            (type (unsigned-byte 64) insn))
   (if (= insn +enc-refused+)
       pos
-      (let* ((w1 (ldb (byte 16 32) insn)) (w2 (ldb (byte 16 16) insn))
-             (n (if (and (/= (ldb (byte 4 12) w1) 0) (= (ldb (byte 8 0) w1) 0)) 2 1)))
+      (let* ((w1 (ldb (byte 16 32) insn)) (w2 (ldb (byte 16 16) insn)) (w3 (ldb (byte 16 0) insn))
+             (n (insn-length 1 w1 w2)))
         (setf (aref code (* 2 pos)) (ldb (byte 8 8) w1) (aref code (+ (* 2 pos) 1)) (ldb (byte 8 0) w1))
-        (when (= n 2)
+        (when (>= n 2)
           (setf (aref code (+ (* 2 pos) 2)) (ldb (byte 8 8) w2) (aref code (+ (* 2 pos) 3)) (ldb (byte 8 0) w2)))
+        (when (= n 3)
+          (setf (aref code (+ (* 2 pos) 4)) (ldb (byte 8 8) w3) (aref code (+ (* 2 pos) 5)) (ldb (byte 8 0) w3)))
         (+ pos n))))

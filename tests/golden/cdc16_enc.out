@@ -1,5 +1,7 @@
-cdc1700  58 codes; 1160 round trips, 0 wrong
+cdc1700  58 codes; 1160 round trips, 0 another's code, 0 wrong
+cy18     115 codes; 2275 round trips, 25 another's code, 0 wrong
 cdc1700-enc/ena 100: refused
-emit: positions 2 3 3 (refused), words C40003000A05
+emit: positions 2 3 3 (refused) 6, words C40003000A05040EC0001234
 cdc1700 (tenths of a microsecond): lda=22 ldq=22 sta=22 stq=22 spa=22 add=22 sub=22 adq=22 rao=33 mui=70 dvi=90 and=22 eor=22 jmp=11 rtj=22 sls=11 nop=11 inp=11 out=11 ina=11 inq=11 ena=11 enq=11 ein=11 iin=11 spb=22 cpb=22 exi=22 irn=11 irm=11 irq=11 irqm=11 ira=11 iram=11 iraq=11 iraqm=11 ars=11 qrs=11 lrs=11 als=11 qls=11 lls=11 saz=11 san=11 sap=11 sam=11 sqz=11 sqn=11 sqp=11 sqm=11 sws=11 swn=11 sov=11 sno=11 spe=11 snp=11 spf=11 snf=11
+cy18 (tenths of a microsecond): lda=22 ldq=22 sta=22 stq=22 spa=22 add=22 sub=22 adq=22 rao=33 mui=70 dvi=90 and=22 eor=22 jmp=11 rtj=22 sls=13 nop=12 inp=11 out=11 ina=11 inq=11 ena=11 enq=11 ein=14 iin=14 spb=17 cpb=17 exi=22 irn=11 irm=11 irq=11 irqm=11 ira=11 iram=11 iraq=11 iraqm=11 ars=11 qrs=11 lrs=11 als=11 qls=11 lls=11 saz=11 san=11 sap=11 sam=11 sqz=11 sqn=11 sqp=11 sqm=11 sws=11 swn=11 sov=11 sno=11 spe=11 snp=11 spf=11 snf=11 sje=45 sjr=47 arr=54 sbr=55 anr=54 orr=54 amr=57 omr=57 lrr=54 srr=54 lca=58 sca=58 cre=54 cce=61 sfz=59 sfn=59 lfa=62 sfa=72 clf=66 sef=66 s4z=12 s4n=12 s4p=12 s4m=12 s1z=12 s1n=12 s1p=12 s1m=12 s2z=12 s2n=12 s2p=12 s2m=12 s3z=12 s3n=12 s3p=12 s3m=12 drp=15 xfr=12 lrg=138 srg=138 lmm=24 cbp=22 sio=22 sps=39 dmi=22 ems=22 gpe=39 gpo=39 asc=29 apm=22 pm0=22 pm1=22 lub=22 llb=22 wpr=22 rpr=22 ecc=22
 [exit 0]

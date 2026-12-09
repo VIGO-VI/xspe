@@ -1,4 +1,4 @@
-# src/isa/cdc16 — CDC's 16-bit line: the 1700 (the Cyber 18 to come)
+# src/isa/cdc16 — CDC's 16-bit line: the 1700 and the Cyber 18
 
 One description of the 1700's processor ([C1700RM]), instantiated for
 each model (`model/<name>.lisp`, `XSPE_CDC16_MODELS`) as an ISA of its own
@@ -11,11 +11,16 @@ from the manual's times, isel tiles in src/isel/c16.lisp).
 | Model     | Machine              | Notes |
 |-----------|----------------------|-------|
 | `cdc1700` | CDC 1700 (1704, 1714) | the basic set, 32768 words |
+| `cy18`    | Cyber 18 (the 1700 enhanced processor) | the basic set and the enhanced set ([CY18HR]), the 32K mode |
 
-The Cyber 18's processor ([CY18HR]) runs the same set and adds the
-enhanced instructions (F 0, F1 4: storage reference by the registers
-R1-R4, field, enhanced skip and decrement-and-repeat instructions). They
-are the model `cy18`, still to come.
+The Cyber 18 gives meaning to register reference codes with a delta
+(ops.lisp, sem18.lisp): F1 0 the enhanced skips on R1-R4, 4 the enhanced
+storage reference (two words, three with delta 0; index by any of R1-R4,
+Q, A, I; register, memory and character forms), 5 the field reference,
+6 decrement and repeat, 7 the transfer XFr, B the miscellaneous
+instructions (LRG, SRG, ASC, GPE, GPO, page and bounds registers). Its
+SLS, EIN, IIN, SPB, CPB and NOP are those codes with delta 0; a code
+equal to EIN in its fixed bits is EIN, as the manual's cautions say.
 
 ## The state and the instruction word
 
@@ -49,6 +54,13 @@ cases (3-20). The OVERFLOW indicator stays set until SOV.
   overflow, SNO and SNF leaving the indicators, an unassigned code (a
   pass), a jump from unprotected into protected storage (no fault).
 - No parity errors: SPE never skips, SNP always does.
+- The Cyber 18: only the 32K mode (the 65K mode's 16-bit indirect
+  addresses and the page mapping are not described: APM, PM0, PM1, WPR,
+  LUB and LLB only keep their values). LMM and CBP have no effect; SIO,
+  SPS, DMI and EMS (ports, M05 devices, micro interrupts, micro
+  sequences) are refused (`+refused-micro+`). LRG and SRG's table order
+  and the overflow's bit, ECC's status (0), a reserved field (no effect),
+  and the basic set's times (the 1700's) are *unverified*.
 
 ## Tests
 
@@ -56,7 +68,9 @@ tests/isa/cdc16: `cdc16_sem` (the manual's addressing examples and
 hand-worked cases), `cdc16_enc` (every encoder against `isa-encode`,
 round trips, the emitter, prices), `cdc16_prog` and `lower_cdc16` (a
 program run evaluated and in C), and
-`isel_c16` (the 1700 on itself: 10 of 10 results covered, verified).
+`isel_c16` (the 1700 and the Cyber 18 on themselves: 10 of 10 results
+covered, verified; the enhanced instructions name their register by Rb,
+so none has one result for a tile yet).
 STA and STQ are no tiles: the program protect check reads the switches
 and the protect bits.
 

@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The addressing cases are the manual's own examples (3-4 to 3-7), the
-;;;; words given as it gives them; the rest are worked by hand.
+;;;; words given as it gives them; the rest are worked by hand. The Cyber
+;;;; 18's: its SJA / SJE example ([CY18HR] table 4-9) and hand-worked cases.
 
 (in-package :isa.cdc16)
 
@@ -127,5 +128,85 @@
   (with-case (m ((ein 0)) :steps 1) ((setf (cdc16-keys cpu) (logior +key-protect+ +key-stop+)))
     (want m "ein unprotected: a selective stop" (cdc16-stop cpu) +stop-sls+)
     (want m "ein unprotected: the fault" (cdc16-pfault cpu) 1)))
+
+;; the Cyber 18's enhanced set
+(let ((m :cy18))
+  ;; [CY18HR] 4-14: 1000 0446 5000 2000 (SJA SUB); 2020 0430 5001 (SJE 1,A): A = 1002, back at 1003
+  (with-case (m ((:word #x0446) (:word #x5000) (:word #x2000)) :steps 1 :p #x1000)
+      ((set-st #x2020 #x0430) (set-st #x2021 #x5001))
+    (want m "sja sub at 1000: A = 1002" (ra cpu) #x1002)
+    (want m "sja sub: P = 2000" (cdc16-pc cpu) #x2000)
+    (setf (cdc16-pc cpu) #x2020)
+    (steps m cpu 1)
+    (want m "sje 1,a at 2020: P = 1003" (cdc16-pc cpu) #x1003))
+  ;; 0400 then a word: EIN (the caution), one word
+  (with-case (m ((:word #x0400) (:word #x5000)) :steps 1) ()
+    (want m "0400: ein, next at 201" (cdc16-pc cpu) #x201)
+    (steps m cpu 1)
+    (want m "0400: the system active after one more" (cdc16-ien cpu) 1))
+  ;; LR1 (10), absolute: R1 = (0010); AR1 with index Q; SR1 16-bit storage
+  (with-case (m ((lrr :rb 1 :d #x10) (arr :rb 1 :ra 5 :d #x10) (srr :rb 1 :i 1 :w #x300)) :steps 3)
+      ((set-st #x10 40) (set-st #x12 2) (set-rq cpu 2))
+    (want m "lr1, ar1 +q, sr1 300: 42" (st #x300) 42)
+    (want m "three instructions: P = 0207" (cdc16-pc cpu) #x207))
+  ;; absolute constant: the third word is the operand
+  (with-case (m ((lrr :rb 6 :w #x1234)) :steps 1) ()
+    (want m "lra constant 1234" (ra cpu) #x1234))
+  ;; relative: P + 1 + delta
+  (with-case (m ((lrr :rb 5 :r 1 :d 3)) :steps 1) ((set-st #x204 #x77))
+    (want m "lrq relative 3 at 200: (0204)" (rq cpu) #x77))
+  ;; AMA: storage AND R2, A the old storage
+  (with-case (m ((amr :rb 2 :d #x10)) :steps 1) ((set-st #x10 #xF0F0) (setf (aref (cdc16-x cpu) 1) #xFF00))
+    (want m "am2: storage" (st #x10) #xF000)
+    (want m "am2: A the old word" (ra cpu) #xF0F0))
+  ;; characters: R1 = 3: the word EA + 1, the right character
+  (with-case (m ((lca :rb 1 :d #x10) (sca :rb 2 :d #x10)) :steps 2)
+      ((set-st #x11 #x4142) (setf (aref (cdc16-x cpu) 0) 3 (aref (cdc16-x cpu) 1) 2))
+    (want m "lca, r1 = 3: 0042" (ra cpu) #x42)
+    (want m "sca, r2 = 2: 4242" (st #x11) #x4242))
+  (with-case (m ((cre :rb 6 :d #x10) (nop) (nop)) :steps 1) ((set-st #x10 5) (set-ra cpu 5))
+    (want m "cae equal: skips one" (cdc16-pc cpu) #x203))
+  ;; fields: bits 11-8 of 0010 = A5F0
+  (with-case (m ((lfa :fs 11 :fl 3 :d #x10) (sef :fs 3 :fl 3 :d #x10)) :steps 2) ((set-st #x10 #xA5F0))
+    (want m "lfa 11/4: 0005" (ra cpu) 5)
+    (want m "sef 3/4: a5ff" (st #x10) #xA5FF))
+  (with-case (m ((sfa :fs 15 :fl 3 :d #x10)) :steps 1) ((set-st #x10 #xA5F0) (set-ra cpu #x3C))
+    (want m "sfa 15/4 of 3c: c5f0" (st #x10) #xC5F0))
+  (with-case (m ((sfz :fs 0 :fl 0 :d #x10) (nop) (nop)) :steps 1) ((set-st #x10 #xA5F0))
+    (want m "sfz bit 0 clear: skips one" (cdc16-pc cpu) #x203))
+  ;; enhanced skips, decrement and repeat, transfer
+  (with-case (m ((s4z 2)) :steps 1) ()
+    (want m "s4z 2 with R4 = 0: P + 3" (cdc16-pc cpu) #x203))
+  (with-case (m ((s2m 1)) :steps 1) ((setf (aref (cdc16-x cpu) 1) #x8000))
+    (want m "s2m 1 with R2 = 8000: P + 2" (cdc16-pc cpu) #x202))
+  (with-case (m ((ena 0) top (ina 1) (drp :ra 3 :sk 1)) :steps 7) ((setf (aref (cdc16-x cpu) 2) 2))
+    (want m "ina 1, drp r3 1 from R3 = 2: A = 3" (ra cpu) 3)
+    (want m "drp: R3 = -1" (aref (cdc16-x cpu) 2) #xFFFE))
+  (with-case (m ((xfr :ra 6 :rb 4)) :steps 1) ((set-ra cpu #x1357))
+    (want m "xfr a to r4" (aref (cdc16-x cpu) 3) #x1357))
+  ;; miscellaneous: ASC, GPE, GPO, SRG then LRG through X = 0050
+  (with-case (m ((asc)) :steps 1) ((set-ra cpu #x0300))
+    (want m "asc 0300: a000... A" (ra cpu) #x6000)
+    (want m "asc 0300: R1 = 5" (aref (cdc16-x cpu) 0) 5))
+  (with-case (m ((asc)) :steps 1) ((set-ra cpu #xFFFF))
+    (want m "asc -0: R1 = -0" (aref (cdc16-x cpu) 0) #xFFFF))
+  (with-case (m ((gpe) (gpo)) :steps 1) ((set-ra cpu #x0003))
+    (want m "gpe 03: 03" (ra cpu) #x03)
+    (steps m cpu 1)
+    (want m "gpo 03: 83" (ra cpu) #x83))
+  (with-case (m ((srg) (:word #x50) (ena 0) (enq 0) (lrg) (:word #x50)) :steps 1)
+      ((set-st #x50 #x100) (set-ra cpu #x1111) (set-rq cpu #x2222) (setf (aref (cdc16-x cpu) 3) #x4444)
+       (set-rm cpu #x8001) (setf (cdc16-ovf cpu) 1))
+    (want m "srg: X = 010a" (st #x50) #x10A)
+    (want m "srg: A at 0110" (st #x110) #x1111)
+    (steps m cpu 3)
+    (want m "lrg: A back" (ra cpu) #x1111)
+    (want m "lrg: Q back" (rq cpu) #x2222)
+    (want m "lrg: overflow back" (cdc16-ovf cpu) 1)
+    (want m "lrg: X = 0100" (st #x50) #x100)
+    (want m "lrg: P = 0206" (cdc16-pc cpu) #x206))
+  (with-case (m ((wpr :ra 1) (rpr :ra 2)) :steps 2)
+      ((setf (aref (cdc16-x cpu) 0) #x0D23 (aref (cdc16-x cpu) 1) #x0C00))
+    (want m "wpr 0d23, rpr 0c00: 0123" (ra cpu) #x123)))
 
 (summary)

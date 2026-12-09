@@ -726,7 +726,22 @@ they belong to.
   table index 253, descriptor 0x2026efd split; the lane numbers as the vector
   immediate 0x76543210) and `isl/isl.c`
   (`d089101243bb16974a441222e84a56acdffdf2faf29363eb0ab6384148e1197a`: gen
-  9's MOCS, external 1 << 1, internal 2 << 1).
+  9's MOCS, external 1 << 1, internal 2 << 1). For the typed messages and
+  surfaces (gpgpu.lisp, euexec.lisp, src/isel/grvi915.lisp):
+  `compiler/brw/brw_eu.h`
+  (`8b0cc9b0509dc80890afe96ab66c8a58e1b022d2d04c24692500bd465bdc0375`:
+  brw_dp_typed_surface_rw_desc, the message control of the channel mask in
+  bits 0 to 3 and the slot group (1 + exec group / 8 mod 2) in bits 4 and 5,
+  SIMD16 not taken), `compiler/brw/brw_lower_logical_sends.cpp`
+  (`fbad209669c05419bae8ccb1f309212d798defa7d7c13e7210d12718595ef191`: the
+  payload, an optional header then the coordinates then the data),
+  `compiler/gen/gen_enums.h`
+  (`7295117ddb9ab1303fdedbc5e12ec585feeda2c0809786f613bf672d52b8b1d8`:
+  GEN_DATAPORT_DC_PORT1_TYPED_SURFACE_READ 0x05 and _WRITE 0x0d), `isl/isl.h`
+  (`311a20d7e5d55961dcb085eb229bced2034000b4b28ce0da68857e4f19ef80e8`:
+  ISL_FORMAT_R32_UINT 215) and `isl/isl_surface_state.c`
+  (`5410da4c4a36311029afcd19670e8aa585f0c7a374930bed4e0b65a9b206d149`: a
+  linear 2D RENDER_SURFACE_STATE's fields, widths and pitches less 1).
 - **[LINUXIOC]** Linux 6.12, `include/uapi/asm-generic/ioctl.h` (tag `v6.12`,
   SHA-256 `5764a3378f017c826ab55382386c5e477c8c8d34ff026cc9e02cff10f2a23bdb`),
   GPL-2.0 WITH Linux-syscall-note, read for facts only: `_IOC_NRBITS` 8,

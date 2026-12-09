@@ -51,10 +51,10 @@ compiler. `tools/i915gen` reads them and writes `gen/`.
 | `gen/eu.lisp` | the EU (generated): 12 encodings (elk's Gen4, Gen45, Gen5, Gen6, Gen7, Gen75, Gen8; Pre_Xe, Xe, Xe2, Xe3P, Xe3P_64bit) with their fields, sub-fields and compact fields, 92 opcodes with each encoding's number, format, sources and properties |
 | `euenc.lisp` | whole EU instructions of the Pre_Xe encoding as gen 9 reads it, written at run time: operands (file, register, subregister, type, region), the ALU forms of one and two sources, send, the branches (if, else, endif, while, break, continue); the sub-fields' places by path, as Mesa's encoder names them (`gen_encoding_pre_xe.cpp`). Loaded for `cfl` only |
 | `eusem.lisp` | what gen 9's integer EU forms compute on one 32-bit lane (add, add with a negated source, mul, the logic, the shifts with their 5-bit count, sel with l and ge, math INT DIV, cmp to a flag, the flag logic, a predicated sel), each with how euenc.lisp writes it, its price (Mesa's gen 9 issue cycles) and its widest execution size (`:max-exec`: integer division SIMD8); the isel host layer `src/isel/i915.lisp` makes tiles of them, the pair `src/isel/spvi915.lisp` covers SPIR-V's integer operations with them (the test `isel_spvi915`: 34 of 34 proved by SAT), a cross-check of the forms, not a shader path |
-| `euexec.lisp` | gen 9's EU as a guest: the Pre_Xe decoder (gen/eu.lisp's fields by euenc's paths), a thread of SIMD8 and SIMD16 lanes on eusem's forms, flags, predication, per-channel control flow, untyped surface messages against a modelled data port, EOT; the reference kernel's GPGPU_WALKER run on it. Loaded for `cfl` only |
-| `gpgpu.lisp` | a compute dispatch on gen 9 (`cfl`): the kernel, the interface descriptor and the CURBE in a state buffer, a batch of PIPELINE_SELECT GPGPU, STATE_BASE_ADDRESS (the general state at the data buffer: stateless A32 offsets are the data buffer's), MEDIA_VFE_STATE, the media loads, GPGPU_WALKER of one SIMD8 or SIMD16 thread a group, the flushes |
+| `euexec.lisp` | gen 9's EU as a guest: the Pre_Xe decoder (gen/eu.lisp's fields by euenc's paths), a thread of SIMD8 and SIMD16 lanes on eusem's forms, flags, predication, per-channel control flow, untyped surface messages against a modelled data port, typed surface messages (SIMD8 halves) to the binding table's linear 2D R32_UINT surfaces, EOT; the reference kernel's GPGPU_WALKER run on it. Loaded for `cfl` only |
+| `gpgpu.lisp` | a compute dispatch on gen 9 (`cfl`): the kernel, the interface descriptor and the CURBE in a state buffer, a batch of PIPELINE_SELECT GPGPU, STATE_BASE_ADDRESS (the general state at the data buffer: stateless A32 offsets are the data buffer's), MEDIA_VFE_STATE, the media loads, GPGPU_WALKER of one SIMD8 or SIMD16 thread a group, the flushes; the surfaces of a dispatch (`i915-cs-surface`): a RENDER_SURFACE_STATE each (linear 2D R32_UINT) and the binding table the interface descriptor points at |
 | `kmd.lisp` | the kernel's drivers, i915 and xe: 41 argument structs (drm.h's version and gem_close are core's), 32 request numbers (Linux and FreeBSD), the constants; over core's `defkmd-struct` and `kmd-ioc` (src/core/kmd.lisp) |
-| `bcheck.lisp` | the batch check: every batch I915-DRM-EXEC is given is first walked in Lisp (allowed commands only, lengths, address fields inside our buffers, no global-GTT write, MI_LOAD_REGISTER_IMM to allowed registers only, STATE_BASE_ADDRESS and the media loads inside our buffers, GPGPU_WALKER bounded, an MI_BATCH_BUFFER_END); a refused batch is not submitted |
+| `bcheck.lisp` | the batch check: every batch I915-DRM-EXEC is given is first walked in Lisp (allowed commands only, lengths, address fields inside our buffers, no global-GTT write, MI_LOAD_REGISTER_IMM to allowed registers only, STATE_BASE_ADDRESS and the media loads inside our buffers, each interface descriptor's binding table and surface states inside the surface state, each surface linear 2D and its rows inside one buffer, GPGPU_WALKER bounded, an MI_BATCH_BUFFER_END); a refused batch is not submitted |
 | `drm.lisp` | the freebsd-drm host: the driver's steps on i915 or xe, picked by its name (open the render node, check the device, a context or a VM and a queue, buffers mapped write-combined at addresses of their own, a batch, a wait of one second at most) over core's `host-dev-*` primitives (the unix resolute's open, ioctl, mmap and clock); FreeBSD's request numbers; a reference kernel for `ctil --eval` of either driver that runs MI_STORE_DATA_IMM and, on gen 9, GPGPU_WALKER on the EU guest |
 
 Each generated form carries `:gens`, the generations on which it reads the same. The forms per generation:
@@ -146,6 +146,11 @@ Regenerate: `cmake -S . -B build -DXSPE_REGEN=ON && cmake --build build --target
 | `i915_euexec` | the EU guest (`euexec.lisp`): the fill kernel thread by thread, and the SIMD16 kernel of control flow (`tests/isa/i915/csflow.lisp`: if and else, a loop with break, integer division in SIMD8 halves, lane 15 not dispatched), each lane against Lisp; a refused instruction (Align16) |
 | `i915_cs` | the fill kernel (`tests/isa/i915/csfill.lisp`) and its dispatch against the reference kernel: the kernel's words, the batch checked, its commands, and the data buffer after the reference ran GPGPU_WALKER's threads on the EU guest |
 | `i915_csdev` (target, not a ctest) | on the device: the fill kernel (15 words, 512 x 512, 1280 x 720, each read back whole), then the control-flow kernel, its lanes against the EU guest's |
+| `i915_grv` | grv lowered by `src/isel/grvi915.lisp` (`tests/isa/i915/grvk.lisp`), run on the EU guest, each word against Lisp: kernel 1 (SX: division, remainder, min and max, loads, a parameter loaded at run time), kernel 2 (grv's θ, uniform and not, and a divergent γ with a store in it), kernel 3 (images: typed messages through the binding table, a texel past the edge read as 0) |
+| `i915_grvdev` (target, not a ctest) | the same on the device: kernels 1 and 2 over 37, 4096 and 1000000 lanes, kernel 3 of 23 x 9 and 1280 x 720 texels |
+| `i915_grvdet` | the block linear detile shader (`src/present/detilebody.lisp` from MX-BL-OFFSET) as grv, on the EU guest: `tests/present/mxdetile.lisp`'s two cases, whose digests must be the Vulkan device's (`present_mxdetile.out`) |
+| `i915_grvdetdev` (target, not a ctest) | the same on the device |
+| `isel_grvi915` | the i915 plans grv's kinds and fusions take, proved by SAT at build time (`src/isel/grvrules.lisp`) |
 | `i915_bcheck` | the batch check: good batches pass, one bad batch for each rule is refused, and I915-DRM-EXEC does not submit it |
 | `i915_refuse_cmd`, `_field`, `_fit`, `_enum`, `_op` | the refusals: a command not on the generation, an unknown field, a value too wide, an unknown enum value, an opcode not in the encoding |
 | `i915_regen` (REGEN) | `gen/` regenerated is identical |
@@ -238,16 +243,38 @@ cross-check of the forms (each plan proved by SAT), not a shader path. The shade
 RVSDG of the target's own nodes, in shared code (`src/isel`, for every GPU back end and, later, the
 CPU's P3 of docs/meta.md): the presenter's kernels (SX) and the guests' shaders build it; e-graph and
 peephole rules proved at build time, as tables, rewrite it; the i915 back end allocates GRFs, predicates
-or branches, and writes sends. The store is there (`src/isel/grv.lisp`: declared node kinds, an arena of
-SoA nodes, hash-consing, folding, dead nodes and uniformity, 26 ns a node in `grv_bench`); what the
-build decides (the kinds' tables and switches, the rules, the costs) and what the run time does (linear
-passes that look them up) is docs/meta.md's "Build time pays, run time does not". Not yet:
+or branches, and writes sends. What the build decides (the kinds' tables and switches, the rules, the
+costs) and what the run time does (linear passes that look them up) is docs/meta.md's "Build time pays,
+run time does not".
 
-* the RVSDG's regions (γ, θ), its rules from eusem's forms, SX building it, and the i915 back end: uniform values
-  in scalar regions, GRF allocation, SIMD16 with SIMD8 halves where `:max-exec` says, if/else/endif and
-  loops, sends; the presenter's images through binding tables, SURFACE_STATEs and typed messages (in
-  the reference kernel, the guest and the batch check too); then texdec and detile on the i915, their
-  output compared byte for byte with the Vulkan path's;
+### grv and its i915 back end
+
+* `src/isel/grv.lisp`: declared node kinds, an arena of SoA nodes, hash-consing (visible across enclosing
+  regions), folding, dead nodes and uniformity; γ and θ regions ([RVSDG20]), with a state edge for each
+  binding (a barrier or an atomic takes them all). A γ whose predicate is not uniform makes its outputs
+  non-uniform. `grv_bench` measures 29 ns a node.
+* `src/isel/grvrules.lisp` (build time): each kind's plan on the host's tiles and the fusions of two
+  kinds into one EU form (a compare into sel, a negated compare, `ult(a, a - b)` as `cmp.g`, compares
+  with 0 as `cmp.nz`/`cmp.z`), each proved by SAT (`src/isel/opmatch.lisp`, shared with spvi915.lisp).
+  They are printed as `define-grv-host-plans`, which expands to the back end's switches; generating them
+  takes about 17 s.
+* `src/present/sxgrv.lisp`: SX's sink where the GPU host is not Vulkan; the build picks it
+  (`XSPE_GPU=i915`).
+* `src/isel/grvi915.lisp`: the back end, in two linear walks.
+  * Uniform values go in scalar regions `<0;1,0>`; vectors take two GRFs.
+  * Linear-scan GRF allocation over a slot bitmap.
+  * SIMD16, split into SIMD8 halves (quarter control) where `:max-exec` says.
+  * A γ becomes a predicated `sel` when it is small and pure, or if/else/endif otherwise.
+  * A θ becomes a loop ending in `while`.
+  * Loads and stores are untyped SIMD16 sends. Images are typed SIMD8 sends, one per half, through the
+    binding table.
+
+Kernel sizes: grvk's kernels are 35, 45 and 41 instructions; the detile shader is 339.
+
+Not yet:
+
+* barrier and atomic-add are grv kinds the back end refuses; texdec needs floats, i64 and loops from
+  sxgrv (detile is done: byte for byte the Vulkan device's);
 * the float forms (eusem.lisp has integers only), the three-source forms of the encoder;
 * the 3D pipeline of gen 9 (VS and PS, vertex fetch, SF, clip, viewport, WM, render targets with
   tiling, depth, blend, samplers and surface states), and the present_ and ps4_ tests on it;

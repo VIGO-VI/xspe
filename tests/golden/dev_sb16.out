@@ -1,0 +1,59 @@
+ok 2xEh after a reset: a byte to read: 000000FF
+ok the reset's AAh: 000000AA
+ok 2xEh with nothing to read: 0000007F
+ok 2xCh: ready: 0000007F
+ok E1h: major 4: 00000004
+ok E1h: minor 5: 00000005
+ok E0h: the complement: 000000A5
+ok E4h E8h: the test register: 0000003C
+ok E3h: the copyright string and its 0, a hash: 070A0F95
+ok D8h after D3h: off: 00000000
+ok D8h after D1h: on: 000000FF
+ok 40h: the rate: 00002710
+ok 8-bit DMA: no IRQ after 15 bytes: 00000000
+ok the 15th byte is the output: 000000ED
+ok 8-bit DMA: the IRQ after the 16th: 00000001
+ok mixer 82h: the 8-bit source: 00000001
+ok 2xEh acknowledged it: 00000000
+ok the 8237's channel 1 at its terminal count: masked: 00000001
+ok 1Ch: the IRQ of the first block: 00000001
+ok 1Ch: the IRQ of the second block: 00000001
+ok DAh: the block's end ends it, its IRQ: 00000001
+ok DAh: no more blocks: 00000000
+ok 41h: 8000 Hz: 00001F40
+ok B6h: no IRQ before the block's end: 00000000
+ok sb-next: 1 us to the IRQ: 00000001
+ok B6h: the 16-bit IRQ: 00000002
+ok 2xEh does not acknowledge the 16-bit IRQ: 00000001
+ok 2xFh does: 00000000
+ok the last frame's left word: 00004322
+ok the last frame's right word: 0000E6CE
+ok B6h: the second block's IRQ: 00000002
+ok D5h: paused, no IRQ: 00000000
+ok D9h then D6h: the last block's IRQ: 00000001
+ok the DSP's frames made at 8000 Hz in 24 ms (paused too): 000000C0
+ok 75h: 62 samples of 4-bit ADPCM, FNV-1a: 8DE302FD
+ok 75h: the IRQ at the transfer's end: 00000001
+ok 80h: IRQ 5: 000000F2
+ok 81h: DMA 1 and 5: 00000022
+ok 22h's left nibble F is 30h's level 31: 000000F8
+ok 22h's right nibble 7 is 31h's level 15: 00000078
+ok the voice's gain at the defaults, left: 00001989
+ok 80h written 8: the card moves to IRQ 10: 0000000A
+ok MPU: the acknowledge waits (status bit 7 clear): 0000003F
+ok MPU: its source in 82h: 00000004
+ok MPU: FEh: 000000FE
+ok MPU: nothing more to read: 000000BF
+sb: MIDI out has no synthesizer yet: its bytes are counted
+ok MPU in UART mode: three MIDI bytes out: 00000003
+ok OPL: the status after the flags' reset: 00000000
+ok OPL: timer 1 overflowed after 80 us: 000000C0
+ok OPL3: the status's bits 2:1 clear: 00000000
+ok SB 2.0: E1h's major 2: 00000002
+ok SB 2.0: E1h's minor 1: 00000001
+ok SB 2.0: 2xCh ready reads 2Ah: 0000002A
+ok OPL2: the status's bits 2:1 set: 00000006
+sb: DSP command 41 is not in this model's DSP: refused
+ok SB 2.0: 41h refused, E1h taken next: 00000002
+PASS
+[exit 0]

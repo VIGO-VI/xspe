@@ -3741,6 +3741,17 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   *unverified*: the second controller for words at C0h-DFh, the page
   registers at 81h-8Fh, the 64 KiB and 128 KiB pages. src/dev/isa/dma.lisp.
   *(unverified: read from memory; 86Box's src/dma.c agrees.)*
+- **[SB16HW]** Creative Technology Ltd. *Sound Blaster Series Hardware
+  Programming Guide* (1996) *unverified* edition: the DSP's ports, its reset
+  and AAh, the commands of DSP versions 1.xx-4.xx (14h, 1Ch, 40h, 41h, 48h,
+  Bxh/Cxh and their mode byte, D0h-DAh, E1h), the IRQ acknowledge at 2xEh
+  (8-bit) and 2xFh (16-bit), the CT1345 and CT1745 mixers' registers (30h-47h,
+  80h-82h), the MPU-401 UART (3Fh, FEh). src/dev/sb16. *(unverified: read
+  from memory; where 86Box differs, the file says which it follows: 86Box's
+  2xEh read acknowledges both IRQs, src/dev/sb16 follows Creative.)* The
+  ADPCM tables, the reference byte of 75h/77h/17h and the copyright string
+  of E3h are [86BOX]'s (snd_sb_dsp.c, from DOSBox); the 4-bit ADPCM test's
+  hash is a replay of 86Box's decode, not of a card.
 
 ### SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)
 

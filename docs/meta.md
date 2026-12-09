@@ -13,7 +13,7 @@
 * [Run time: an RVSDG per region](#run-time-an-rvsdg-per-region)
   * [Base tokens and per-pair extensions](#base-tokens-and-per-pair-extensions)
   * [Passes](#passes)
-  * [Build time pays, run time does not](#build-time-pays-run-time-does-not-srciselgrvlisp)
+  * [Build time pays, run time does not (src/isel/grv.lisp)](#build-time-pays-run-time-does-not-srciselgrvlisp)
   * [Compile-time budget](#compile-time-budget)
 * [Lightening ctil and isel](#lightening-ctil-and-isel)
 * [Plan and measurements](#plan-and-measurements)

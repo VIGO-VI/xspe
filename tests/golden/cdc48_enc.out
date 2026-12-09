@@ -1,0 +1,5 @@
+cdc1604  64 codes; 1280 round trips, 0 wrong
+cdc1604-enc/lda 0 100000: refused
+emit: positions 1 2 2 (refused), word 0 = 1200020014100201
+cdc1604 (tenths of a microsecond): lda=72 lac=72 ldq=72 lqc=72 sta=72 stq=72 liu=72 lil=72 siu=72 sil=72 ars=28 qrs=28 lrs=28 als=28 qls=28 lls=28 enq=30 ena=30 ina=30 eni=30 ini=30 add=72 sub=72 mui=252 muf=252 dvi=652 dvf=652 fad=188 fsb=188 fmu=360 fdv=560 sca=28 scq=28 ajp=72 qjp=72 slj=72 sls=72 sau=72 sal=72 isk=56 ijp=44 ssk=88 ssh=128 sst=72 scl=72 scm=72 ssu=74 ldl=74 adl=74 sbl=74 stl=72 eqs=40 ths=40 meq=40 mth=40 rad=132 rsb=132 rao=132 rso=132 int=40 out=40 exf=40 fault0=0 fault77=0
+[exit 0]

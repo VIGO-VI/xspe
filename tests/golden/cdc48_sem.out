@@ -1,0 +1,55 @@
+cdc1604  lac: A the complement                        7777777777777772
+cdc1604  lqc: Q the complement                        7777777777777770
+cdc1604  sta at 202                                   7777777777777772
+cdc1604  after 6 halves: P at step 103 upper          0000000000000206
+cdc1604  lda 2 200, B2 = 3: the word at 203           0000000000004444
+cdc1604  lda 7 210 -> b 1, m 200, B1 = 4: 204         0000000000000055
+cdc1604  B1 = -1 (77776): 205 + -1 = 204              0000000000000066
+cdc1604  ena 40000: bit 14 extended                   7777777777740000
+cdc1604  enq 77777: -0                                7777777777777777
+cdc1604  ina 3 to -37777: -37774                      7777777777740003
+cdc1604  5 - 5                                        0000000000000000
+cdc1604  -0 + -0                                      7777777777777777
+cdc1604  -0 - +0                                      7777777777777777
+cdc1604  2^46 + 2^46: overflow fault                  0000000000000001
+cdc1604  ars 3 of -100 then als 4 (circular)          7777777777777577
+cdc1604  lrs 2: A's 1 to Q's bit 46                   2000000000000000
+cdc1604  lls 48: A's top to Q's top                   4000000000000000
+cdc1604  a shift count past 127: shift fault          0000000000000004
+cdc1604  mui 6 * -7: A low                            7777777777777725
+cdc1604  mui: Q the sign                              7777777777777777
+cdc1604  dvi 43 / 5: A 8                              0000000000000010
+cdc1604  dvi: Q the remainder 3                       0000000000000003
+cdc1604  dvi -43 / 5: A -8                            7777777777777767
+cdc1604  dvi: the remainder -3 (the dividend's sign)  7777777777777774
+cdc1604  dvi 2^48+1 / 1: divide fault                 0000000000000002
+cdc1604  ajp 0 (zero) on -0: jumps                    0000000000000240
+cdc1604  ajp 2 (plus) on -0: the next                 0000000000000201
+cdc1604  qjp 3 (minus) on -2: jumps                   0000000000000240
+cdc1604  slj 4: the return address in 130's upper address 0000010100000000
+cdc1604  slj 4: on at 131                             0000000000000262
+cdc1604  slj 1, jump key 1 up: no jump                0000000000000201
+cdc1604  isk equal: B3 cleared                        0000000000000000
+cdc1604  isk equal: full exit                         0000000000000202
+cdc1604  isk unequal: B3 + 1                          0000000000000003
+cdc1604  isk unequal: half exit                       0000000000000201
+cdc1604  ijp: twice to itself, then on                0000000000000000
+cdc1604  ssh: shifted left circular                   0000000000000003
+cdc1604  ssh: negative, a full exit                   0000000000000202
+cdc1604  sst, scl, scm, ssu                           0000000000005051
+cdc1604  ldl: Q and M                                 0000000000001030
+cdc1604  stl: Q and A                                 0000000000001030
+cdc1604  eqs: -0 at 201 equals +0                     0000000000000001
+cdc1604  eqs: found, full exit                        0000000000000202
+cdc1604  ths: +0 at 202 greater than -0               0000000000000002
+cdc1604  rao                                          0000000000000006
+cdc1604  rso 0 - 1: -1                                7777777777777776
+cdc1604  sau, sal                                     0001234500012345
+cdc1604  liu, sil                                     0000000000012345
+cdc1604  sca: 1 scaled, 46 shifts                     0000000000000056
+cdc1604  exf 7 130 on overflow: full exit             0000000000000202
+cdc1604  exf 0 70 clears; exf 7 131: full exit        0000000000000204
+cdc1604  00: a fault stop                             0000000000000001
+cdc1604  fad: refused (not described yet)             0000000000000001
+53 checks, 0 wrong
+[exit 0]

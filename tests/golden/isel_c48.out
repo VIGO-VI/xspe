@@ -1,0 +1,21 @@
+cdc1604 -> cdc1604: 16 cdc1604 tiles (prices: the manual's averages)
+lda [72] (%1 lda m) verified 50/50
+lac [72] (%1 lac m) verified 50/50
+ldq [72] (%1 ldq m) verified 50/50
+lqc [72] (%1 lqc m) verified 50/50
+sta [72] (%1 sta (reg 0) m) verified 50/50
+stq [72] (%1 stq (reg 1) m) verified 50/50
+enq [30] (%1 enq m) verified 50/50
+ena [30] (%1 ena m) verified 50/50
+sau [72] (%1 sau (reg 0) m) verified 50/50
+sal [72] (%1 sal (reg 0) m) verified 50/50
+sst [72] (%1 sst (reg 0) m) verified 50/50
+scl [72] (%1 scl (reg 0) m) verified 50/50
+scm [72] (%1 scm (reg 0) m) verified 50/50
+ssu [74] (%1 ssu (reg 0) (reg 1) m) verified 50/50
+ldl [74] (%1 ldl (reg 1) m) verified 50/50
+stl [72] (%1 stl (reg 0) (reg 1) m) verified 50/50
+cdc1604: 16 instructions with one result under b 0, 16 covered
+not covered:
+48 others: no one result (faults, index registers, P, two places)
+[exit 0]

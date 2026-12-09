@@ -37,6 +37,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Snapdragon cDSP, the QCS6490's as QEMU's qcs6490-cdsp (the aDSP's machine with its facts: a V68 of six threads, HVX of 128 bytes, its integer instructions as QEMU's) | `cdsp` | `src/sys/cdsp` |
 | CDC 6600 (ten PPs, the CP, the 6612 console, 679 tapes; the NOS 2.8.7 tape's loader needs a 170's PPs) | `cdc6600` | `src/sys/cdc6600`, `src/sys/cyber` |
 | CDC Cyber 175 (twenty PPs, the CP; deadstarts NOS 2.8.7's tape to CTI's menu on the console; no disks yet) | `cy175` | `src/sys/cy175`, `src/sys/cyber` |
+| CDC Cyber 18 (the 1700 line; a core image, the 1711/1713 teletypewriter; no MSOS: no disks yet) | `cy18` | `src/sys/cy18` |
 
 ## Skeletons
 
@@ -70,7 +71,6 @@ checks that it does). Replace both when the machine's first area is written.
 | CDC Cyber 170-865 and 875 (170 state) | `cy865` | CDC 60-bit, CDC 12-bit | the CPU is in xspe |
 | CDC Cyber 180 (the 800 series in virtual state) | `cy180` | CDC Cyber 180 (64-bit) | the ISA is not in xspe |
 | CDC Cyber 200 model 205 | `cy205` | CDC Cyber 200 (64-bit, vector) | the ISA is not in xspe |
-| CDC Cyber 18 (CDC 1700 line) | `cy18` | CDC 1700 (16-bit) | the ISA is not in xspe |
 
 ## Shared work across the skeletons
 

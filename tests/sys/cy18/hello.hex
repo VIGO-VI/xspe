@@ -1,0 +1,11 @@
+* SPDX-License-Identifier: GPL-3.0-or-later
+* hello.hex - the Cyber 18 types "HELLO, CYBER 18!" on the teletypewriter, from 0000.
+* The words of cdc16-assemble (src/isa/cdc16/asm.lisp) for the model cy18:
+E000 0090      * 0000  LDQ =0090        the teletypewriter's data address
+0441 C200 000D * 0002  LCA MSG,R1       a character: the word MSG + R1/2, R1's bit 0 the half
+0106           * 0005  SAZ 6            the 00 at the end: on to the stop
+0300           * 0006  OUT 0            type it
+0401 8000 0001 * 0007  AR1 =1           the next character
+1400 0002      * 000A  JMP 0002
+0000           * 000C  SLS              the end (the SELECTIVE STOP switch on)
+4845 4C4C 4F2C 2043 5942 4552 2031 3821 0A00   * 000D  MSG

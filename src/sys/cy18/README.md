@@ -1,45 +1,52 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# src/sys/cy18: CDC Cyber 18 (CDC 1700 line) (a skeleton)
+# src/sys/cy18: the CDC Cyber 18 (the 1700 line)
 
-**Future planning work.** Nothing of this machine is written yet. This README says what the
-machine is, what xspe already has for it and where work can start. A build with
-`-DXSPE_MACHINE=cy18` stops at configure time (`machine.cmake`) and names what is missing.
+`XSPE_MACHINE=cy18`: the Cyber 18's processor (src/isa/cdc16, the model `cy18`: the 1700's
+basic set and the enhanced set, [CY18HR]) runs a core image with the 1711/1713
+teletypewriter on the A/Q channel ([C1700RM] section 5). `-DXSPE_CDC16_MODELS=cdc1700` builds a
+1700 instead. The interpreter runs it; lle is the only mode; no display.
 
-The facts below are from general knowledge and the manuals' titles, and are not checked
-against a source yet; each becomes a cited entry in `docs/refs.md` when the area that uses it
-is written (`CLAUDE.md`). "To check" marks the ones most in doubt.
+    kit [options] IMAGE
 
-CPU status: the ISA is not in xspe.
+IMAGE is a core image: hexadecimal 16-bit words, anything else between them, `*` to the end
+of the line a comment.
+
+<!-- modes -->
+Modes: `lle` (the only one: the program runs on the modelled processor and teletypewriter).
+
+<!-- options -->
+| Option | Default | |
+|---|---|---|
+| `--org ADDR` | 0 | the address of the image's first word |
+| `--start ADDR` | `--org` | where the run starts |
+| `--keys N` | 1 | the console's switches: 1 SELECTIVE STOP, 2 SELECTIVE SKIP, 4 PROGRAM PROTECT |
+| `--input FILE` | none | the teletypewriter's keys: FILE's bytes |
+| `--dump ADDR` | none | at the end: the 16 words from ADDR |
+
+The run ends at a selective stop (an SLS with the switch on): the exit status is 0 and the
+registers are said. An instruction refused (the Cyber 18's micro memory, ports, M05
+devices: SIO, SPS, DMI, EMS) ends it as a fault with its P.
 
 ## The hardware
 
-- CPU: the 1700's 16-bit one's complement processor, its storage-reference and register instructions, 16 interrupt levels; the Cyber 18 adds a microprogrammed processor *(to check)*
-- Memory: up to 65536 words
-- I/O: the A/Q channel and direct storage access
+| Part | State | Source |
+|------|-------|--------|
+| Processor | the 1700's set and the Cyber 18's enhanced set, the 32K mode; interrupts taken by `<model>-interrupt` but no device asks for one yet | [C1700RM], [CY18HR] |
+| Storage | 32768 words, the program protect bits | [C1700RM] 4-6 |
+| Teletypewriter | equipment 1 (Q 0090 data, 0091 director): OUT types A's bits 6-0, INP reads `--input`'s next byte, the director status is Ready and Data (and Read mode when selected) | [C1700RM] 5-23 to 5-25 |
+| Other equipment | none: its addresses answer with a Reject *(unverified: [C1700RM] names the device's Reject; the one for an address nobody answers is taken as the same)* | [C1700RM] 5-2 |
 
-## What xspe has for it
+## Not done
 
-- Nothing yet; its one's complement adder is the same arithmetic as src/isel/host-cdc.lisp's axioms
+- The teletypewriter's times (100 ms a character) and interrupts; a program that waits on
+  the Data interrupt waits for ever. Read mode's Lost Data, EOT and Alarm.
+- The 65K mode, the page registers' mapping, the micro memory.
+- Disks, tapes, the 1728/1729 card reader, paper tape: MSOS needs a disk controller first
+  (the 1733/1738 and the Cyber 18's MOS-era disks), and an MSOS disk image (local only).
+- No OS image, manual or key goes into git; tests take them through `xspe_test_input`
+  (`tests/input.cmake`) or are left out (`docs/tests.md`).
 
-## What is missing, in order
+## Tests
 
-1. A reference manual for the 1700 (not in ~/.cache/cdc yet)
-2. A family `src/isa/cdc16`, guest and host, sharing the one's complement forms
-3. MSOS from a disk image (local only)
-
-## Quirks to keep in mind
-
-- Decision: a skeleton only for now. The 1700 is a separate 16-bit line, not a member of the 160 to 200 series the work covers
-
-## Inputs
-
-- MSOS disk images (local only)
-- No OS image, deadstart tape, manual or key goes into git; tests take them through
-  `xspe_test_input` (`tests/input.cmake`) or are left out (`docs/tests.md`).
-
-## Where to start
-
-- `src/sys/cyber`, `src/sys/cdc6600`: the CDC machines that run (deadstart, PPs, console)
-- `src/isa/cdc12`, `src/isa/cdc48`, `src/isa/cdc60`: the CDC ISAs, each a guest and a host
-- `docs/isa.md`: how an ISA is described, for a CPU xspe does not have yet
-- `docs/machines.md`: every machine and its state
+tests/sys/cy18 (a build with `XSPE_MACHINE=cy18`): `cy18_hello` (the enhanced set's LCA and
+AR1 type "HELLO, CYBER 18!"), `cy18_echo` (INP and OUT echo a file's keys), `cy18_dump`.

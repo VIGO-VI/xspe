@@ -1,0 +1,8 @@
+* SPDX-License-Identifier: GPL-3.0-or-later
+* echo.hex - the 1700's basic set: each key of the teletypewriter typed back, until
+* there are none (the processor's Reject), from 0000.
+E000 0090      * 0000  LDQ =0090
+0203           * 0002  INP 3            a key; with none, on to 0006
+0300           * 0003  OUT 0            type it
+1400 0002      * 0004  JMP 0002
+0000           * 0006  SLS

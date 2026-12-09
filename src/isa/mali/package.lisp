@@ -23,5 +23,9 @@
     #:bi-say-add #:bi-encode #:bi-mod #:*bi-clause-formats* #:bi-header-ct #:bi-header-fields-ct #:bi-regs-ct
     #:bi-regs-fields-ct #:bi-tuple-ct #:bi-tuple-parts-ct #:bi-pack-sync-ct #:bi-pack-format-ct
     #:bi-pack-constants-ct #:bi-pack-clause-ct #:bi-unpack-clause-ct
+    ;; the ALU semantics, Valhall's and Bifrost's (alu.lisp)
+    #:defmalisem #:mali-sem #:msem-name #:msem-lanes #:msem-srcs #:msem-mods #:msem-fact #:msem-body
+    #:find-mali-sem #:mali-sem-list #:mali-sem-form #:mali-alu-encoding #:mali-alu-on-model #:mali-alu-check
+    #:*mali-alu-encodings* #:mali-s #:mali-mod #:mali-ftz #:mali-w #:mali-fmt
     #:mali-csf-p #:mali-cs-forms #:mali-cs-struct-of #:mali-cs-read #:mali-cs #:mali-cs-decode #:mali-cs-say
     #:mali-jm-chain #:mali-jm-header))

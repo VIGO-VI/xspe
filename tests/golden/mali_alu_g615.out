@@ -1,0 +1,258 @@
+model g615, v11 (Valhall)
+  FADD.f32 (f32 f32; round clamp dest) as FADD.f32: fadd; fneg, fabs, fsat, fsat_signed, fclamp_pos as FADD.f32 x, -0 (bi_lower_opt_instruction_helper); f2f16 with a half destination (bi_f32_to_f16_to)
+  FADD.v2f16 (f16 f16; round clamp) as FADD.v2f16: fadd at 16 bits; fneg, fabs, fsat ... as FADD.v2f16 x, -0
+  FMA.f32 (f32 f32 f32; round clamp) as FMA.f32: ffma; fmul as FMA.f32 x, y, -0
+  FMA.v2f16 (f16 f16 f16; round clamp) as FMA.v2f16: ffma and fmul at 16 bits
+  FMIN.f32 (f32 f32; clamp) as FMIN.f32: fmin
+  FMIN.v2f16 (f16 f16; clamp) as FMIN.v2f16: fmin at 16 bits
+  FMAX.f32 (f32 f32; clamp) as FMAX.f32: fmax
+  FMAX.v2f16 (f16 f16; clamp) as FMAX.v2f16: fmax at 16 bits
+  FCMP.f32 (f32 f32; cmpf result-type) as none: feq_pan, fneu_pan, flt_pan, fge_pan (result type m1)
+  FCMP.v2f16 (f16 f16; cmpf result-type) as none: the compares at 16 bits
+  FCMP_OR.f32 (f32 f32 i32; cmpf result-type) as FCMP_OR.f32: the compares on Valhall (va_lower_isel)
+  FCMP_OR.v2f16 (f16 f16 i16; cmpf result-type) as FCMP_OR.v2f16: the compares at 16 bits on Valhall
+  FROUND.f32 (f32; round) as FROUND.f32: fround_even, ftrunc, fceil, ffloor
+  FROUND.v2f16 (f16; round) as none: the roundings at 16 bits (before v11)
+  FLUSH.f32 (f32; ftz) as FLUSH.f32: the flush before FROUND from v11 (bi_emit_alu)
+  IADD.s32 (s32 s32; saturate) as IADD.s32: iadd; iadd_sat saturated
+  IADD.u32 (u32 u32; saturate) as IADD.u32: uadd_sat saturated
+  IADD.v2s16 (s16 s16; saturate) as IADD.v2s16: iadd and iadd_sat at 16 bits
+  IADD.v2u16 (u16 u16; saturate) as IADD.v2u16: uadd_sat at 16 bits
+  ISUB.s32 (s32 s32; saturate) as ISUB.s32: isub; isub_sat saturated; ineg as ISUB.s32 0, x
+  ISUB.u32 (u32 u32; saturate) as ISUB.u32: usub_sat saturated
+  ISUB.v2s16 (s16 s16; saturate) as ISUB.v2s16: isub, isub_sat, ineg at 16 bits
+  ISUB.v2u16 (u16 u16; saturate) as ISUB.v2u16: usub_sat at 16 bits
+  IMUL.i32 (i32 i32) as IMUL.u32: imul
+  IMUL.v2i16 (i16 i16) as IMUL.v2u16: imul at 16 bits
+  IABS.s32 (s32) as IABS.s32: iabs
+  IABS.v2s16 (s16) as IABS.v2s16: iabs at 16 bits
+  MOV.i32 (i32) as MOV.i32: mov; i2i16 and u2u16 of 32 bits (the low half read)
+  CSEL.s32 (s32 s32 i32 i32; cmpf) as CSEL.s32: imin (lt), imax (gt)
+  CSEL.u32 (u32 u32 i32 i32; cmpf) as CSEL.u32: umin (lt), umax (gt); bcsel_pan as CSEL.u32 c, 0, b, a (eq)
+  CSEL.v2s16 (s16 s16 i16 i16; cmpf) as CSEL.v2s16: imin, imax at 16 bits
+  CSEL.v2u16 (u16 u16 i16 i16; cmpf) as CSEL.v2u16: umin, umax at 16 bits
+  ICMP.s32 (s32 s32; cmpf result-type) as none: ieq_pan, ine_pan, ilt_pan, ige_pan
+  ICMP.u32 (u32 u32; cmpf result-type) as none: ult_pan, uge_pan
+  ICMP.v2s16 (s16 s16; cmpf result-type) as none: the signed compares at 16 bits
+  ICMP.v2u16 (u16 u16; cmpf result-type) as none: the unsigned compares at 16 bits
+  ICMP_OR.s32 (s32 s32 i32; cmpf result-type) as ICMP_OR.s32: the signed compares on Valhall
+  ICMP_OR.u32 (u32 u32 i32; cmpf result-type) as ICMP_OR.u32: the unsigned compares on Valhall
+  ICMP_OR.v2s16 (s16 s16 i16; cmpf result-type) as ICMP_OR.v2s16: the signed compares at 16 bits on Valhall
+  ICMP_OR.v2u16 (u16 u16 i16; cmpf result-type) as ICMP_OR.v2u16: the unsigned compares at 16 bits on Valhall
+  MUX.i32 (i32 i32 i32; mux) as MUX.i32: bcsel_pan, b2i32
+  MUX.v2i16 (i16 i16 i16; mux) as MUX.v2i16: bcsel_pan, b2i16 at 16 bits
+  LSHIFT_OR.i32 (i32 i32 sh; not-result) as LSHIFT_OR.i32: ishl (B 0); ior (amount 0); inot (A 0, B not)
+  LSHIFT_AND.i32 (i32 i32 sh; not-result) as LSHIFT_AND.i32: iand (amount 0)
+  LSHIFT_XOR.i32 (i32 i32 sh; not-result) as LSHIFT_XOR.i32: ixor (amount 0)
+  LSHIFT_OR.v2i16 (i16 i16 sh; not-result) as LSHIFT_OR.v2i16: ior, inot at 16 bits
+  LSHIFT_AND.v2i16 (i16 i16 sh; not-result) as LSHIFT_AND.v2i16: iand at 16 bits
+  LSHIFT_XOR.v2i16 (i16 i16 sh; not-result) as LSHIFT_XOR.v2i16: ixor at 16 bits
+  RSHIFT_OR.i32 (i32 i32 sh; not-result) as RSHIFT_OR.i32: ushr (B 0)
+  ARSHIFT_OR.i32 (i32 i32 sh; not-result) as ARSHIFT_OR.i32: ishr from v9 (B 0)
+  ARSHIFT.i32 (i32 i32 sh) as none: ishr before v9 (the second source unused)
+  F32_TO_S32 (f32; round) as F32_TO_S32: f2i32 (rtz); f2i16 of 32 bits (the low half read)
+  F32_TO_U32 (f32; round) as F32_TO_U32: f2u32 (rtz); f2u16 of 32 bits
+  F16_TO_S32 (f32; round) as none: f2i32 of 16 bits (before v11), the half widened
+  F16_TO_U32 (f32; round) as none: f2u32 of 16 bits (before v11)
+  F16_TO_F32 (f32) as F16_TO_F32: f2f32: the half widened (exact), read under the 16-bit mode, written under the 32-bit one
+  S32_TO_F32 (s32; round) as S32_TO_F32: i2f32
+  U32_TO_F32 (u32; round) as U32_TO_F32: u2f32
+  S16_TO_S32 (s32) as S16_TO_S32: i2i32 of 16 bits, the half widened by its sign
+  U16_TO_U32 (u32) as U16_TO_U32: u2u32 of 16 bits, the half widened with zeros
+  V2F32_TO_V2F16 (f32 f32; round clamp) as none: f2f16_rtne, f2f16_rtz before v9 (the lanes from the two sources)
+61 semantics; none on this model: FCMP.f32 FCMP.v2f16 FROUND.v2f16 ICMP.s32 ICMP.u32 ICMP.v2s16 ICMP.v2u16 ARSHIFT.i32 F16_TO_S32 F16_TO_U32 V2F32_TO_V2F16
+0 problems of the table against the model's ISA
+flush-to-zero mode 0
+  fadd at 32 bits of 3F800000 C0000000 (as bi_emit_alu writes it, mode 0): BF800000
+  fadd at 16 bits of 3C00 C000 (as bi_emit_alu writes it, mode 0): BC00
+  fneg at 32 bits of 0 (as bi_emit_alu writes it, mode 0): 80000000
+  fneg at 32 bits of 1 (as bi_emit_alu writes it, mode 0): 80000001
+  fneg at 16 bits of 0 (as bi_emit_alu writes it, mode 0): 8000
+  fabs at 16 bits of 8001 (as bi_emit_alu writes it, mode 0): 1
+  fsat at 32 bits of 40400000 (as bi_emit_alu writes it, mode 0): 3F800000
+  fsat at 32 bits of 7FC00000 (as bi_emit_alu writes it, mode 0): 0
+  fsat at 32 bits of 80000000 (as bi_emit_alu writes it, mode 0): 0
+  fsat_signed at 32 bits of C0400000 (as bi_emit_alu writes it, mode 0): BF800000
+  fclamp_pos at 32 bits of C0400000 (as bi_emit_alu writes it, mode 0): 0
+  fmul at 32 bits of 80000000 3F800000 (as bi_emit_alu writes it, mode 0): 80000000
+  fmul at 32 bits of 80000000 80000000 (as bi_emit_alu writes it, mode 0): 0
+  ffma at 32 bits of 3F800001 3F7FFFFF BF800000 (as bi_emit_alu writes it, mode 0): 337FFFFE
+  fmin at 32 bits of 7FC00000 3F800000 (as bi_emit_alu writes it, mode 0): 3F800000
+  fmax at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 0): 0
+  flt_pan at 32 bits of 3F800000 7FC00000 (as bi_emit_alu writes it, mode 0): 0
+  fneu_pan at 32 bits of 3F800000 7FC00000 (as bi_emit_alu writes it, mode 0): FFFFFFFF
+  fge_pan at 16 bits of 4000 4000 (as bi_emit_alu writes it, mode 0): FFFF
+  ffloor at 32 bits of BFC00000 (as bi_emit_alu writes it, mode 0): C0000000
+  ffloor at 32 bits of 80000001 (as bi_emit_alu writes it, mode 0): BF800000
+  fceil at 16 bits of 3E00 (as bi_emit_alu writes it, mode 0): 4000
+  fround_even at 32 bits of 40200000 (as bi_emit_alu writes it, mode 0): 40000000
+  ftrunc at 32 bits of BFF00000 (as bi_emit_alu writes it, mode 0): BF800000
+  iadd at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 0): 0
+  iadd_sat at 32 bits of 7FFFFFFF 1 (as bi_emit_alu writes it, mode 0): 7FFFFFFF
+  uadd_sat at 16 bits of FFFF 1 (as bi_emit_alu writes it, mode 0): FFFF
+  isub_sat at 32 bits of 80000000 1 (as bi_emit_alu writes it, mode 0): 80000000
+  usub_sat at 32 bits of 0 1 (as bi_emit_alu writes it, mode 0): 0
+  ineg at 32 bits of 80000000 (as bi_emit_alu writes it, mode 0): 80000000
+  imul at 32 bits of FFFFFFFF 2 (as bi_emit_alu writes it, mode 0): FFFFFFFE
+  imul at 16 bits of FFFF FFFF (as bi_emit_alu writes it, mode 0): 1
+  iabs at 32 bits of 80000000 (as bi_emit_alu writes it, mode 0): 80000000
+  imin at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 0): FFFFFFFF
+  umin at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 0): 1
+  imax at 16 bits of 8000 7FFF (as bi_emit_alu writes it, mode 0): 7FFF
+  ilt_pan at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 0): FFFFFFFF
+  ult_pan at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 0): 0
+  bcsel_pan at 32 bits of FFFFFFFF 22 33 (as bi_emit_alu writes it, mode 0): 22
+  bcsel_pan at 32 bits of FFFFFFFF 22 33 (a MUX as a CSEL (va_lower_isel), mode 0): 22
+  bcsel_pan at 32 bits of 0 22 33 (as bi_emit_alu writes it, mode 0): 33
+  bcsel_pan at 32 bits of 0 22 33 (a MUX as a CSEL (va_lower_isel), mode 0): 33
+  inot at 32 bits of FFFF (as bi_emit_alu writes it, mode 0): FFFF0000
+  ixor at 16 bits of FF F0F (as bi_emit_alu writes it, mode 0): FF0
+  ishl at 32 bits of 1 1F (as bi_emit_alu writes it, mode 0): 80000000
+  ishl at 32 bits of 1 21 (as bi_emit_alu writes it, mode 0): 2
+  ishr at 32 bits of 80000000 1F (as bi_emit_alu writes it, mode 0): FFFFFFFF
+  ushr at 32 bits of 80000000 1F (as bi_emit_alu writes it, mode 0): 1
+  b2i32 at 1 bits of 1 (as bi_emit_alu writes it, mode 0): 1
+  f2f32 at 16 bits of 3C00 (as bi_emit_alu writes it, mode 0): 3F800000
+  f2f32 at 16 bits of 1 (as bi_emit_alu writes it, mode 0): 33800000
+  f2f16_rtne at 32 bits of 3F801000 (as bi_emit_alu writes it, mode 0): 3C00
+  f2f16_rtz at 32 bits of 7F7FFFFF (as bi_emit_alu writes it, mode 0): 7BFF
+  f2f16_rtne at 32 bits of 7F7FFFFF (as bi_emit_alu writes it, mode 0): 7C00
+  f2i32 at 32 bits of C0200000 (as bi_emit_alu writes it, mode 0): FFFFFFFE
+  f2i32 at 32 bits of 7FC00000 (as bi_emit_alu writes it, mode 0): 0 (undefined)
+  f2u32 at 32 bits of BF800000 (as bi_emit_alu writes it, mode 0): 0 (undefined)
+  f2i32 at 16 bits of C100 (as bi_emit_alu writes it, mode 0): FFFFFFFE
+  i2f32 at 32 bits of 1000001 (as bi_emit_alu writes it, mode 0): 4B800000
+  u2f32 at 32 bits of FFFFFFFF (as bi_emit_alu writes it, mode 0): 4F800000
+  i2i32 at 16 bits of 8000 (as bi_emit_alu writes it, mode 0): FFFF8000
+  u2u32 at 16 bits of 8000 (as bi_emit_alu writes it, mode 0): 8000
+  i2i16 at 32 bits of 12345678 (as bi_emit_alu writes it, mode 0): 5678
+flush-to-zero mode 1
+  fadd at 32 bits of 3F800000 C0000000 (as bi_emit_alu writes it, mode 1): BF800000
+  fadd at 16 bits of 3C00 C000 (as bi_emit_alu writes it, mode 1): BC00
+  fneg at 32 bits of 0 (as bi_emit_alu writes it, mode 1): 80000000
+  fneg at 32 bits of 1 (as bi_emit_alu writes it, mode 1): 80000000
+  fneg at 16 bits of 0 (as bi_emit_alu writes it, mode 1): 8000
+  fabs at 16 bits of 8001 (as bi_emit_alu writes it, mode 1): 1
+  fsat at 32 bits of 40400000 (as bi_emit_alu writes it, mode 1): 3F800000
+  fsat at 32 bits of 7FC00000 (as bi_emit_alu writes it, mode 1): 0
+  fsat at 32 bits of 80000000 (as bi_emit_alu writes it, mode 1): 0
+  fsat_signed at 32 bits of C0400000 (as bi_emit_alu writes it, mode 1): BF800000
+  fclamp_pos at 32 bits of C0400000 (as bi_emit_alu writes it, mode 1): 0
+  fmul at 32 bits of 80000000 3F800000 (as bi_emit_alu writes it, mode 1): 80000000
+  fmul at 32 bits of 80000000 80000000 (as bi_emit_alu writes it, mode 1): 0
+  ffma at 32 bits of 3F800001 3F7FFFFF BF800000 (as bi_emit_alu writes it, mode 1): 337FFFFE
+  fmin at 32 bits of 7FC00000 3F800000 (as bi_emit_alu writes it, mode 1): 3F800000
+  fmax at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 1): 0
+  flt_pan at 32 bits of 3F800000 7FC00000 (as bi_emit_alu writes it, mode 1): 0
+  fneu_pan at 32 bits of 3F800000 7FC00000 (as bi_emit_alu writes it, mode 1): FFFFFFFF
+  fge_pan at 16 bits of 4000 4000 (as bi_emit_alu writes it, mode 1): FFFF
+  ffloor at 32 bits of BFC00000 (as bi_emit_alu writes it, mode 1): C0000000
+  ffloor at 32 bits of 80000001 (as bi_emit_alu writes it, mode 1): 80000000
+  fceil at 16 bits of 3E00 (as bi_emit_alu writes it, mode 1): 4000
+  fround_even at 32 bits of 40200000 (as bi_emit_alu writes it, mode 1): 40000000
+  ftrunc at 32 bits of BFF00000 (as bi_emit_alu writes it, mode 1): BF800000
+  iadd at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 1): 0
+  iadd_sat at 32 bits of 7FFFFFFF 1 (as bi_emit_alu writes it, mode 1): 7FFFFFFF
+  uadd_sat at 16 bits of FFFF 1 (as bi_emit_alu writes it, mode 1): FFFF
+  isub_sat at 32 bits of 80000000 1 (as bi_emit_alu writes it, mode 1): 80000000
+  usub_sat at 32 bits of 0 1 (as bi_emit_alu writes it, mode 1): 0
+  ineg at 32 bits of 80000000 (as bi_emit_alu writes it, mode 1): 80000000
+  imul at 32 bits of FFFFFFFF 2 (as bi_emit_alu writes it, mode 1): FFFFFFFE
+  imul at 16 bits of FFFF FFFF (as bi_emit_alu writes it, mode 1): 1
+  iabs at 32 bits of 80000000 (as bi_emit_alu writes it, mode 1): 80000000
+  imin at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 1): FFFFFFFF
+  umin at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 1): 1
+  imax at 16 bits of 8000 7FFF (as bi_emit_alu writes it, mode 1): 7FFF
+  ilt_pan at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 1): FFFFFFFF
+  ult_pan at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 1): 0
+  bcsel_pan at 32 bits of FFFFFFFF 22 33 (as bi_emit_alu writes it, mode 1): 22
+  bcsel_pan at 32 bits of FFFFFFFF 22 33 (a MUX as a CSEL (va_lower_isel), mode 1): 22
+  bcsel_pan at 32 bits of 0 22 33 (as bi_emit_alu writes it, mode 1): 33
+  bcsel_pan at 32 bits of 0 22 33 (a MUX as a CSEL (va_lower_isel), mode 1): 33
+  inot at 32 bits of FFFF (as bi_emit_alu writes it, mode 1): FFFF0000
+  ixor at 16 bits of FF F0F (as bi_emit_alu writes it, mode 1): FF0
+  ishl at 32 bits of 1 1F (as bi_emit_alu writes it, mode 1): 80000000
+  ishl at 32 bits of 1 21 (as bi_emit_alu writes it, mode 1): 2
+  ishr at 32 bits of 80000000 1F (as bi_emit_alu writes it, mode 1): FFFFFFFF
+  ushr at 32 bits of 80000000 1F (as bi_emit_alu writes it, mode 1): 1
+  b2i32 at 1 bits of 1 (as bi_emit_alu writes it, mode 1): 1
+  f2f32 at 16 bits of 3C00 (as bi_emit_alu writes it, mode 1): 3F800000
+  f2f32 at 16 bits of 1 (as bi_emit_alu writes it, mode 1): 33800000
+  f2f16_rtne at 32 bits of 3F801000 (as bi_emit_alu writes it, mode 1): 3C00
+  f2f16_rtz at 32 bits of 7F7FFFFF (as bi_emit_alu writes it, mode 1): 7BFF
+  f2f16_rtne at 32 bits of 7F7FFFFF (as bi_emit_alu writes it, mode 1): 7C00
+  f2i32 at 32 bits of C0200000 (as bi_emit_alu writes it, mode 1): FFFFFFFE
+  f2i32 at 32 bits of 7FC00000 (as bi_emit_alu writes it, mode 1): 0 (undefined)
+  f2u32 at 32 bits of BF800000 (as bi_emit_alu writes it, mode 1): 0 (undefined)
+  f2i32 at 16 bits of C100 (as bi_emit_alu writes it, mode 1): FFFFFFFE
+  i2f32 at 32 bits of 1000001 (as bi_emit_alu writes it, mode 1): 4B800000
+  u2f32 at 32 bits of FFFFFFFF (as bi_emit_alu writes it, mode 1): 4F800000
+  i2i32 at 16 bits of 8000 (as bi_emit_alu writes it, mode 1): FFFF8000
+  u2u32 at 16 bits of 8000 (as bi_emit_alu writes it, mode 1): 8000
+  i2i16 at 32 bits of 12345678 (as bi_emit_alu writes it, mode 1): 5678
+flush-to-zero mode 2
+  fadd at 32 bits of 3F800000 C0000000 (as bi_emit_alu writes it, mode 2): BF800000
+  fadd at 16 bits of 3C00 C000 (as bi_emit_alu writes it, mode 2): BC00
+  fneg at 32 bits of 0 (as bi_emit_alu writes it, mode 2): 80000000
+  fneg at 32 bits of 1 (as bi_emit_alu writes it, mode 2): 80000000
+  fneg at 16 bits of 0 (as bi_emit_alu writes it, mode 2): 8000
+  fabs at 16 bits of 8001 (as bi_emit_alu writes it, mode 2): 0
+  fsat at 32 bits of 40400000 (as bi_emit_alu writes it, mode 2): 3F800000
+  fsat at 32 bits of 7FC00000 (as bi_emit_alu writes it, mode 2): 0
+  fsat at 32 bits of 80000000 (as bi_emit_alu writes it, mode 2): 0
+  fsat_signed at 32 bits of C0400000 (as bi_emit_alu writes it, mode 2): BF800000
+  fclamp_pos at 32 bits of C0400000 (as bi_emit_alu writes it, mode 2): 0
+  fmul at 32 bits of 80000000 3F800000 (as bi_emit_alu writes it, mode 2): 80000000
+  fmul at 32 bits of 80000000 80000000 (as bi_emit_alu writes it, mode 2): 0
+  ffma at 32 bits of 3F800001 3F7FFFFF BF800000 (as bi_emit_alu writes it, mode 2): 337FFFFE
+  fmin at 32 bits of 7FC00000 3F800000 (as bi_emit_alu writes it, mode 2): 3F800000
+  fmax at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 2): 0
+  flt_pan at 32 bits of 3F800000 7FC00000 (as bi_emit_alu writes it, mode 2): 0
+  fneu_pan at 32 bits of 3F800000 7FC00000 (as bi_emit_alu writes it, mode 2): FFFFFFFF
+  fge_pan at 16 bits of 4000 4000 (as bi_emit_alu writes it, mode 2): FFFF
+  ffloor at 32 bits of BFC00000 (as bi_emit_alu writes it, mode 2): C0000000
+  ffloor at 32 bits of 80000001 (as bi_emit_alu writes it, mode 2): 80000000
+  fceil at 16 bits of 3E00 (as bi_emit_alu writes it, mode 2): 4000
+  fround_even at 32 bits of 40200000 (as bi_emit_alu writes it, mode 2): 40000000
+  ftrunc at 32 bits of BFF00000 (as bi_emit_alu writes it, mode 2): BF800000
+  iadd at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 2): 0
+  iadd_sat at 32 bits of 7FFFFFFF 1 (as bi_emit_alu writes it, mode 2): 7FFFFFFF
+  uadd_sat at 16 bits of FFFF 1 (as bi_emit_alu writes it, mode 2): FFFF
+  isub_sat at 32 bits of 80000000 1 (as bi_emit_alu writes it, mode 2): 80000000
+  usub_sat at 32 bits of 0 1 (as bi_emit_alu writes it, mode 2): 0
+  ineg at 32 bits of 80000000 (as bi_emit_alu writes it, mode 2): 80000000
+  imul at 32 bits of FFFFFFFF 2 (as bi_emit_alu writes it, mode 2): FFFFFFFE
+  imul at 16 bits of FFFF FFFF (as bi_emit_alu writes it, mode 2): 1
+  iabs at 32 bits of 80000000 (as bi_emit_alu writes it, mode 2): 80000000
+  imin at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 2): FFFFFFFF
+  umin at 32 bits of FFFFFFFF 1 (as bi_emit_alu writes it, mode 2): 1
+  imax at 16 bits of 8000 7FFF (as bi_emit_alu writes it, mode 2): 7FFF
+  ilt_pan at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 2): FFFFFFFF
+  ult_pan at 32 bits of 80000000 0 (as bi_emit_alu writes it, mode 2): 0
+  bcsel_pan at 32 bits of FFFFFFFF 22 33 (as bi_emit_alu writes it, mode 2): 22
+  bcsel_pan at 32 bits of FFFFFFFF 22 33 (a MUX as a CSEL (va_lower_isel), mode 2): 22
+  bcsel_pan at 32 bits of 0 22 33 (as bi_emit_alu writes it, mode 2): 33
+  bcsel_pan at 32 bits of 0 22 33 (a MUX as a CSEL (va_lower_isel), mode 2): 33
+  inot at 32 bits of FFFF (as bi_emit_alu writes it, mode 2): FFFF0000
+  ixor at 16 bits of FF F0F (as bi_emit_alu writes it, mode 2): FF0
+  ishl at 32 bits of 1 1F (as bi_emit_alu writes it, mode 2): 80000000
+  ishl at 32 bits of 1 21 (as bi_emit_alu writes it, mode 2): 2
+  ishr at 32 bits of 80000000 1F (as bi_emit_alu writes it, mode 2): FFFFFFFF
+  ushr at 32 bits of 80000000 1F (as bi_emit_alu writes it, mode 2): 1
+  b2i32 at 1 bits of 1 (as bi_emit_alu writes it, mode 2): 1
+  f2f32 at 16 bits of 3C00 (as bi_emit_alu writes it, mode 2): 3F800000
+  f2f32 at 16 bits of 1 (as bi_emit_alu writes it, mode 2): 0
+  f2f16_rtne at 32 bits of 3F801000 (as bi_emit_alu writes it, mode 2): 3C00
+  f2f16_rtz at 32 bits of 7F7FFFFF (as bi_emit_alu writes it, mode 2): 7BFF
+  f2f16_rtne at 32 bits of 7F7FFFFF (as bi_emit_alu writes it, mode 2): 7C00
+  f2i32 at 32 bits of C0200000 (as bi_emit_alu writes it, mode 2): FFFFFFFE
+  f2i32 at 32 bits of 7FC00000 (as bi_emit_alu writes it, mode 2): 0 (undefined)
+  f2u32 at 32 bits of BF800000 (as bi_emit_alu writes it, mode 2): 0 (undefined)
+  f2i32 at 16 bits of C100 (as bi_emit_alu writes it, mode 2): FFFFFFFE
+  i2f32 at 32 bits of 1000001 (as bi_emit_alu writes it, mode 2): 4B800000
+  u2f32 at 32 bits of FFFFFFFF (as bi_emit_alu writes it, mode 2): 4F800000
+  i2i32 at 16 bits of 8000 (as bi_emit_alu writes it, mode 2): FFFF8000
+  u2u32 at 16 bits of 8000 (as bi_emit_alu writes it, mode 2): 8000
+  i2i16 at 32 bits of 12345678 (as bi_emit_alu writes it, mode 2): 5678
+0 values not as wanted
+[exit 0]

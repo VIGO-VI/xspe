@@ -112,6 +112,59 @@ layouts.
 `(mali-pixel-format "R8G8B8A8_UNORM")` and `(mali-format-code "R8G8B8A8_UNORM")` are constants;
 `mali-pixel-formats-ct` and `mali-blendable-formats-ct` give a whole table on any architecture.
 
+## The ALU: alu.lisp
+
+What the arithmetic, logic, compare, select and conversion instructions compute, on Valhall and Bifrost
+alike. An instruction is named as Mesa's compiler names it in its IR (bi_opcodes: `FADD.f32`, `FMA.v2f16`,
+`LSHIFT_OR.i32`, `F32_TO_S32` ...), the layer both ISAs share; `defmalisem` writes its value once in the core's
+vocabulary (the IEEE primitives on bit patterns), and `*mali-alu-encodings*` says which word it is on each
+ISA: Valhall's instruction in Arm's XML (Mesa's IMUL.i32 is Arm's IMUL.u32, the arithmetic RSHIFT_OR Arm's
+ARSHIFT_OR, FADD.f32 to a half from v11 Arm's alias F32_TO_F16), Bifrost's FMA (`*`) and ADD (`+`)
+instructions, and the modifiers Bifrost's word lacks (FMIN.v2f16 and FMAX.v2f16 have no clamp there).
+`mali-alu-check` holds the table against the model's generated tables: every name on its ISA, every
+modifier a semantics reads a field of the word. 61 semantics: 50 on the G615 (v11), 53 on the G57 (v9),
+53 on the G52 (Bifrost has FCMP, ICMP, ARSHIFT and V2F32_TO_V2F16 where Valhall writes FCMP_OR, ICMP_OR,
+ARSHIFT_OR and FADD to a half).
+
+A source is read through its modifiers by its kind: a float's abs and neg (abs first), widen h0/h1 (that
+half as an f16 made a float, exact) or a v2f16 lane's swizzle (h00 h10 h01 h11); an integer's not and widen
+(sign- or zero-extended by the type); a shift amount's byte (lanes). An instruction's modifiers are Mesa's
+IR ones: round (none is nearest even, rtp, rtn, rtz), clamp (0..inf, -1..1, 0..1), cmpf, result_type (i1,
+f1, m1), saturate, mux, not_result, a half destination (rounded once to f16: the sum taken in f64 and rounded
+to f16, innocuous by [FIGUEROA95]). A v2 instruction computes its two lanes from the same body. Modifiers
+are constants when the form is made: build time picks the code, run time runs only the arithmetic.
+
+The flush-to-zero mode is the shader's (genxml's "Flush to zero mode", Bifrost's clause header's
+flush_to_zero): PanVK programs preserve, DX11 (32 bits flushed) and always (`shader_ftz_mode`); Mesa leaves
+Bifrost's clause header at preserve. From v11 FROUND reads its operand unflushed (`bi_emit_alu` writes a FLUSH
+before it).
+
+Facts from Mesa ([MESABI]): which NIR operation becomes which instruction (`bi_emit_alu`), fneg, fabs, fsat,
+fsat_signed and fclamp_pos as `FADD x, -0` with the modifier (`bi_lower_opt_instruction_helper`), fmul as
+`FMA x, y, -0`, ffma as FMA (fused, as NIR's ffma), the compares as m1 results (`*_pan`), Valhall's `_OR`
+compares with a zero third source and a MUX as a CSEL (`va_lower_isel`), FMIN/FMAX's sem left at
+nan_suppress (NIR's fmin and fmax: a NaN gives the other), the conversions to an integer toward zero.
+*Unverified*, written as NIR folds and waiting for a device:
+
+* which NaN a NaN result is (the kit's quiet NaN here);
+* what a mode flushes (operands read as a zero of their sign, results written as one; the clamp after the
+  flush); abrupt (3), which Mesa never sets, is `(undefined w)`;
+* a float converted outside an integer's range, a NaN, a negative value to an unsigned integer: poison to
+  NIR, `(undefined 32)` here;
+* the third source of FCMP_OR and ICMP_OR ORed as a boolean (Mesa writes only zero), the muxes other than
+  int_zero, the widen of integer sources (no operation of the subset uses them);
+* `bi_negzero()` read by a v2f16 instruction: the map reads its high half in both lanes (-0), which fneg of
+  +0 at 16 bits needs.
+
+**The judge is NIR's constant folding**, the harness adreno's ALU has: `tests/isa/nirfold.c` folds the 58
+operations of `tests/isa/mali/nirops.txt` with Mesa's own libnir in each mode, `tests/isa/alujudge.lisp`
+computes each through the ways `tests/isa/mali/alumap.lisp` says Mesa writes it on the model
+(`mali_alujudge_<model>_<mode>`, REGEN mode with `XSPE_MESA_NIR_BUILD`).
+
+Not described yet: the transcendentals (FRCP, FRSQ, FEXP, FLOG and their tables), the 64-bit and 8-bit
+forms, the dot products (IDPADD), CLZ, POPCOUNT, BITREV, the HADD averages, LDEXP and FREXP, the
+subgroup and lane operations.
+
 ## Command streams and job chains: cs.lisp
 
 On a CSF model (v10 on) a queue's ring holds 64-bit instructions, genxml's "CS ..." structs. The opcode is
@@ -228,6 +281,11 @@ Only `ctest -R mali`.
   `tools/maligen/oracle/formats-oracle.sh`): every pixel format, bind and blendable entry the same, none
   missing on either side; the model's texel formats (242 to 244, 56 codecs) and the 58 left out by
   reason.
+- `mali_alu_{g615,g57,g52}`: every ALU semantics with the model's words for it, `mali-alu-check` (no
+  problem), and 61 values arithmetic fixes in each mode the model runs (modifiers, clamps, result types,
+  shift amounts, the flush, `(undefined 32)`), every way Mesa writes an operation giving the same.
+- `mali_alujudge_{g615,g57}_{preserve,dx11,always}`, `mali_alujudge_g52_preserve` (REGEN with
+  `XSPE_MESA_NIR_BUILD`): the semantics against NIR's constant folding.
 - `mali_refuse_isa_{g52,g57}`: the other shader ISA refused (Valhall's on the G52, Bifrost's on the G57).
 - REGEN only: `mali_regen` (gen/ against a fresh maligen run) and `mali_mesa_{g57,g615}` (Mesa's
   assembler cases: 245 of 246 agree on v9).

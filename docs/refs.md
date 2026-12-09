@@ -600,7 +600,7 @@ they belong to.
   `compiler/nir/nir_opcodes.py` (each operation's definition; its
   imadsh_mix16 is erratum M-6). The tests also link its libnir
   (`nir_eval_const_opcode`, NIR's constant folding, the judge of those
-  semantics: tests/isa/adreno/nirfold.c) and run its
+  semantics: tests/isa/nirfold.c, shared with [MESABI]'s) and run its
   `src/freedreno/tests/reference/*.log` (cffdump's decodes of streams
   recorded on an a630, an a640 and an a840) and its ir3-disasm and cffdump
   built from the tarball (Meson, `-Dtools=freedreno`).
@@ -831,7 +831,35 @@ they belong to.
   and `test/test-pack-formats.cpp` (`ffa19ab190056b4cf2df647dc5872b716177a98a67d2c2f4fe83a3c695501045`),
   and the text of Mesa's own disassembler (gen_disasm.py's output with
   disassemble.c, built by tools/maligen/oracle/bifrost-oracle.sh) for 3912
-  words: tests/isa/mali/bifrost-mesa.lisp.
+  words: tests/isa/mali/bifrost-mesa.lisp. Read for facts for the ALU
+  semantics of Valhall and Bifrost (src/isa/mali/alu.lisp, the map
+  tests/isa/mali/alumap.lisp): `bifrost_compile.c`
+  (`59beb9e34d64fb3cc32d2ce72d9dfe49d1d414154dfaab492f666dd513191ca0`:
+  bi_emit_alu, which NIR operation becomes which instruction and modifier;
+  bi_f32_to_f16_to; bi_nir_round; v11's FLUSH before FROUND),
+  `bi_opt_mod_props.c` (`90f93bbaedfdd43865d5d9720945a082f79647969481746777bef9911ac460a1`:
+  FABSNEG and FCLAMP as FADD x, -0), `valhall/va_lower_isel.c`
+  (`0db07c5b14f73b28ea91b57f59678ae0df66ffafc14a3bf5a3e98a6cbc6552c8`: the
+  _OR compares, a MUX as a CSEL), `valhall/va_pack.c`
+  (`c79978676694cf76ce0fdde8ec7a8e7fb00a745326b4260683900790d341f5be`: the
+  widens, swizzles, lanes, clamp and round as Valhall packs them),
+  `valhall/ISA.xml` (`6920bfb755b4a926a25a97d4e3e3de15850cae1451681da2babb194e9fbdd2df`:
+  Mesa's Valhall names, IMUL.i32 and RSHIFT_OR's signed bit; no sem on
+  FMIN), `compiler.h` (`7dd56b4e20c99f5fb8dd27966b7658d7cea8676c41abf3ec2602dd169bacd960`:
+  bi_round_mode), `bi_builder.h.py`
+  (`3ff101979100556c596c2a153fe0dc620a15ed8a3b93033e9efe5fd3ae9fb46e`: the
+  rtz conversions, the default rounding), `bifrost_nir_algebraic.py`
+  (`3ffbd5bc8f165ddfdf7121dcc58954d5d6b236d8f11a358f148a2a729b15f037`),
+  `../pan_compiler.c` (`0233849237f67c5d599bdd1e6c86be72e399f8047cc12c338faf678e79b74e76`:
+  ftz_fp16 and ftz_fp32, no "flush FP16, preserve FP32" on Valhall) and
+  `src/panfrost/vulkan/panvk_vX_shader.c`
+  (`20dfe15fec0997fd5561ab0954380546ea8d12b91374c17f2b618e5ccfabc0de`:
+  shader_ftz_mode, the three modes PanVK programs), with
+  `src/compiler/nir/nir_opcodes.py`
+  (`3befc2994c6ba737a1f5652aca06013f3025792bfadeb144b39bb70b4c5de8a8`: the
+  *_pan compares, bcsel_pan). The tests link its libnir
+  (`nir_eval_const_opcode`, NIR's constant folding, the judge:
+  tests/isa/nirfold.c with tests/isa/mali/nirops.txt).
 - **[MALISX2]** ARMSX2 and bmdhacks. *malisx2*, a Vulkan-less driver of
   kbase (Arm's Mali kernel driver) for both its frontends, MIT ("Copyright
   2026 ARMSX2 and bmdhacks"), https://github.com/bmdhacks/malisx2, commit

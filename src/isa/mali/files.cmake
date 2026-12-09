@@ -2,7 +2,7 @@
 # Arm's Mali GPUs (src/isa/mali/README.md): the descriptors, jobs and command stream instructions of Mesa's
 # panfrost genxml, the Valhall shader ISA of Arm's XML and the Bifrost one of Mesa's, generated (gen/, tools/maligen),
 # their lookups (defxml.lisp, defva.lisp, defbi.lisp), the Valhall and Bifrost decoders and encoders (valhall.lisp,
-# bifrost.lisp), the CS instructions and job chains
+# bifrost.lisp), their ALU semantics (alu.lisp), the CS instructions and job chains
 # both ways (cs.lisp), the pixel formats of Mesa's pan_format.c as texel formats (defformats.lisp, formats.lisp), kbase's ioctls and the steps that drive it (kmd.lisp), panthor and panfrost (drm.lisp), with
 # tools/ctil/resolute/mali.
 # XSPE_MALI_MODEL: the GPU the build describes (model/<name>.lisp, a core defmodel of role :gpu): g615 (v11,
@@ -25,6 +25,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defbi.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/bifrost.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bifrost.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/alu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/drm.lisp

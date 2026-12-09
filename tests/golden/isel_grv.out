@@ -1,0 +1,27 @@
+the global id twice, one node: 1
+nodes 23, found made 5, folded 2, live 14, uniform 15
+0 state0 #00000001 u l
+1 param u l
+2 local-id l
+3 group-id u l
+4 const #00000008 u l
+5 mul %3 %4 u l
+6 add %5 %2 l
+7 const #00000002 u l
+8 const #00000003 u
+9 const #00000005 u l
+10 const #00000001 u
+11 const u
+12 udiv %10 %11 u
+13 shl %6 %7 l
+14 add %1 %13 l
+15 load #00000001 %0 %14 l
+16 add %15 %9 l
+17 store #00000001 %0 %14 %16 l
+18 mul %6 %6
+19 const #00000007 u
+20 add %1 %19 u
+21 const #00000009 u
+22 const #00000001 u
+a full arena: 1
+[exit 0]

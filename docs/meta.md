@@ -13,6 +13,7 @@
 * [Run time: an RVSDG per region](#run-time-an-rvsdg-per-region)
   * [Base tokens and per-pair extensions](#base-tokens-and-per-pair-extensions)
   * [Passes](#passes)
+  * [Build time pays, run time does not](#build-time-pays-run-time-does-not-srciselgrvlisp)
   * [Compile-time budget](#compile-time-budget)
 * [Lightening ctil and isel](#lightening-ctil-and-isel)
 * [Plan and measurements](#plan-and-measurements)
@@ -478,6 +479,25 @@ Run-time passes, in order, all linear or near-linear in the region's size:
    of one: a flag-producing node and its consumer must be adjacent, or the
    flag is materialised (`SETcc`).
 6. **Emission** through the generated encoders (`x86-emit`, from the SDM).
+
+### Build time pays, run time does not (src/isel/grv.lisp)
+
+The run-time graph is `src/isel/grv.lisp`, one layer for every back end: the GPU's first (i915's EU,
+then Mali, Adreno, CUDA, DXIL, DXBC, each with its own node set instead of SPIR-V), the CPU's P3 later.
+Every decision that can be made when the kit is built is made then:
+
+| Build time (ctil writes it as tables and switches) | Run time (linear passes that look them up) |
+|---|---|
+| the node kinds of the build (`defgrv-kind`: operands, type, meaning in core's vocabulary, node set), each a number | construction: a node is a kind, a type, an immediate and up to three operands, found in an open-addressed hash table when an equal one exists (CSE) |
+| each kind's fold on constants (a `case` whose arms are the kinds' meanings) | folding when a node's operands are constants: one lookup |
+| each kind's uniformity rule, whether it has effects (a byte a kind) | dead nodes (one backward sweep), uniform values (one forward sweep) |
+| to come: the rewrite and fusion rules, proved by SAT; the cost, scheduling and register tables | to come: fusion by the rules' matcher, allocation, emission |
+
+The nodes are arrays of one field each (kind, type, flags, immediate, first operand, operand count,
+region), their ids integers, their operands one array, all an arena that `grv-reset` empties: nothing
+allocated a node. `grv_bench` (tests/isel/grvbench.lisp, lowered; 2000 graphs of 1295 nodes, half of
+the nodes found already made) measured 26 ns a node made for construction, dead nodes and uniformity on
+fbsd-srv's i5-9400 (2026-12-09), against the budget of 1 us a guest instruction below.
 
 ### Compile-time budget
 

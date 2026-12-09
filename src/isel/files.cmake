@@ -25,6 +25,9 @@
 # XSPE_ISEL_PPCX86, XSPE_ISEL_RV64RV64...), for tests that load one pair:
 # they are set for every host layer and pair in src/isel, whatever the build
 # selects. xspe_isel_host_pairs: the build's pairs onto its CPU host.
+# the run-time RVSDG (grv.lisp, docs/meta.md): loaded by the back ends that build it, after XSPE_ISEL_CORE's
+# package.lisp; no kit's yet
+set(XSPE_ISEL_GRV ${CMAKE_CURRENT_LIST_DIR}/grv.lisp)
 set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/egcore.lisp

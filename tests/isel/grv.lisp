@@ -1,0 +1,46 @@
+;;;; grv.lisp - the run-time RVSDG's store (src/isel/grv.lisp): hash-consing, folding, dead nodes, uniformity on a small kernel's graph.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; out[base + 4 * (8 * group + lane)] = in[...] + (2 + 3), with the global id built twice (one node),
+;;;; a division by 0 that is not folded, a product nothing reads (dead) and a uniform sum.
+
+(in-package :isel)
+
+(defun grv-test ()
+  (grv-reset)
+  (let* ((s0 (grv "state0" :imm 1)) (base (grv "param" :imm 0)) (lane (grv "local-id" :imm 0))
+         (group (grv "group-id" :imm 0))
+         (x (grv "add" (grv "mul" group (grv "const" :imm 8)) lane))
+         (x2 (grv "add" (grv "mul" group (grv "const" :imm 8)) lane))
+         (five (grv "add" (grv "const" :imm 2) (grv "const" :imm 3)))
+         (undef (grv "udiv" (grv "const" :imm 1) (grv "const" :imm 0)))
+         (addr (grv "add" base (grv "shl" x (grv "const" :imm 2))))
+         (v (grv "load" s0 addr :imm 1))
+         (s1 (grv "store" s0 addr (grv "add" v five) :imm 1))
+         (sq (grv "mul" x x))
+         (uni (grv "add" base (grv "const" :imm 7)))
+         (lt (grv "ult" (grv "const" :imm 3) (grv "const" :imm 9))))
+    (declare (type u32 s0 base lane group x x2 five undef addr v s1 sq uni lt))
+    (grv-root s1)
+    (host-write-string "the global id twice, one node: ")
+    (host-write-udec (if (= x x2) 1 0))
+    (host-newline)
+    (host-write-string "nodes ")
+    (host-write-udec *grv-n*)
+    (host-write-string ", found made ")
+    (host-write-udec *grv-cse*)
+    (host-write-string ", folded ")
+    (host-write-udec *grv-folded*)
+    (host-write-string ", live ")
+    (host-write-udec (grv-dead))
+    (host-write-string ", uniform ")
+    (host-write-udec (grv-uniform))
+    (host-newline)
+    (dotimes (k *grv-n*) (grv-write-node k))
+    (host-write-string "a full arena: ")
+    (grv-reset)
+    (dotimes (k 70000) (grv "const" :imm k))
+    (host-write-udec *grv-full*)
+    (host-newline)))
+
+(grv-test)

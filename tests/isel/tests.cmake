@@ -83,6 +83,24 @@ xspe_eval_test(isel_synth ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/synth.li
 # the evaluator's C SYNTH-ENUMERATE (ctil's src/synth.c) against the Lisp
 xspe_eval_test(isel_synthnative ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/synthnative.lisp)
 # the evaluator's C versions of the e-graph's functions (ctil's src/egraph.c) against the Lisp
+# the run-time RVSDG's store (src/isel/grv.lisp): hash-consing, folding, dead nodes, uniformity
+xspe_eval_test(isel_grv ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/grv.lisp)
+# its cost a node, lowered (not a ctest): build the target grv_bench, run build/tests/grv_bench
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.c
+    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/grvbench.lisp
+    DEPENDS ctil ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/grvbench.lisp
+    COMMENT "the grv bench's C")
+set(grv_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
+add_executable(grv_bench EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.c ${grv_rt}/unix/unix.c
+    ${grv_rt}/unix/media.c ${grv_rt}/unix/oss.c)
+target_include_directories(grv_bench PRIVATE ${grv_rt}/common ${grv_rt}/unix)
+target_compile_definitions(grv_bench PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
+target_compile_options(grv_bench PRIVATE -w -O2)
+target_link_libraries(grv_bench PRIVATE m pthread)
 xspe_eval_test(isel_egnative ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/egnative.lisp)
 # the store's failures named, each with its value: a width it cannot keep, a capacity reached
 add_test(NAME isel_egwidth COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_ISEL_CORE}

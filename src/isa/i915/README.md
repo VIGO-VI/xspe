@@ -238,10 +238,12 @@ cross-check of the forms (each plan proved by SAT), not a shader path. The shade
 RVSDG of the target's own nodes, in shared code (`src/isel`, for every GPU back end and, later, the
 CPU's P3 of docs/meta.md): the presenter's kernels (SX) and the guests' shaders build it; e-graph and
 peephole rules proved at build time, as tables, rewrite it; the i915 back end allocates GRFs, predicates
-or branches, and writes sends. What the build decides and what the run time does is to be written in
-docs/meta.md with it. Not yet:
+or branches, and writes sends. The store is there (`src/isel/grv.lisp`: declared node kinds, an arena of
+SoA nodes, hash-consing, folding, dead nodes and uniformity, 26 ns a node in `grv_bench`); what the
+build decides (the kinds' tables and switches, the rules, the costs) and what the run time does (linear
+passes that look them up) is docs/meta.md's "Build time pays, run time does not". Not yet:
 
-* that RVSDG layer, its rules from eusem's forms, SX building it, and the i915 back end: uniform values
+* the RVSDG's regions (γ, θ), its rules from eusem's forms, SX building it, and the i915 back end: uniform values
   in scalar regions, GRF allocation, SIMD16 with SIMD8 halves where `:max-exec` says, if/else/endif and
   loops, sends; the presenter's images through binding tables, SURFACE_STATEs and typed messages (in
   the reference kernel, the guest and the batch check too); then texdec and detile on the i915, their

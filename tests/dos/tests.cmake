@@ -5,9 +5,9 @@
 # port 0xEA), its ROM folder, and the FreeDOS 1.4 Lite USB zip (the boot disk is made from it, under
 # XSPE_DOS_CACHE; nothing of it goes into the tree).
 include(${xspe_tests}/input.cmake)
-xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20)
-xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20)
-xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20)
+xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr)
+xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr)
+xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20 dos_synout_opl2 dos_synout_opl3 dos_synout_opl3ad dos_synout_spkr)
 set(XSPE_DOS_CACHE "$ENV{HOME}/.cache/xspe-dos" CACHE PATH "where the DOS tests keep their disks (not tmpfs: they are large)")
 find_program(XSPE_PYTHON3 python3)
 if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSPE_DOSLOAD AND XSPE_PYTHON3
@@ -99,6 +99,29 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbout -DSOUND=gus -DREGIONS=0x41u
             "-DENVS=ULTRASND=220,1,1,5,5" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_gusout.out -P ${xspe_tests}/doscmp.cmake)
     list(APPEND dos_sbout_tests dos_gusout)
+    # a chip build's audio (XSPE_AUDIO_HOST, tools/ctil/resolute/dos/synhost.c): an opl2 build on an AdLib alone, an
+    # opl3 build on the SB16's OPL3 and refused on an AdLib, a speaker build with no card
+    foreach(t opl2:opl2:adlib opl3:opl3:sb16 opl3ad:opl3:adlib spkr:speaker:)
+        string(REPLACE ":" ";" t ${t})
+        list(GET t 0 tname)
+        list(GET t 1 host)
+        list(GET t 2 card)
+        string(REPLACE "speaker" "spkr" model ${host})
+        set(dos_synout_in ${XSPE_CORE} ${xspe_tests}/lib/aud${model}.lisp ${PROJECT_SOURCE_DIR}/src/lib/package.lisp
+            ${PROJECT_SOURCE_DIR}/src/lib/util.lisp ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp
+            ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp ${PROJECT_SOURCE_DIR}/src/lib/audout.lisp
+            ${PROJECT_SOURCE_DIR}/src/lib/synchip.lisp ${PROJECT_SOURCE_DIR}/src/lib/synth.lisp
+            ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/synout.lisp)
+        if(card)
+            set(sound -DSOUND=${card} "-DENVS=BLASTER=${blaster_sb16}")
+        else()
+            set(sound)
+        endif()
+        add_test(NAME dos_synout_${tname}
+            COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_synout_in}" -DNAME=so${tname} -DAUDIO=${host}
+                ${sound} -DREGIONS=0x41u -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_synout_${tname}.out -P ${xspe_tests}/doscmp.cmake)
+        list(APPEND dos_sbout_tests dos_synout_${tname})
+    endforeach()
     # one 86Box at a time: they share the data disk's lock and the machine is slow
     set_tests_properties(dos_hello dos_clock lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard
         ${dos_sbout_tests}

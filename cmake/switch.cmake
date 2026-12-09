@@ -200,6 +200,40 @@ if(XSPE_NET_HOST AND XSPE_PLATFORM STREQUAL "dos")
     message(FATAL_ERROR "XSPE_NET_HOST=ON (${XSPE_SWITCH_FROM_net-host}): the host's network needs the unix or win32 "
         "resolute's sockets, and this is a DOS build: -DXSPE_NET_HOST=OFF")
 endif()
+# the audio host (docs/audio.md, "Synth hosts"): pcm (a ring of samples: the OS's mixer, or on DOS a Sound
+# Blaster or a Gravis UltraSound, the one found), a sound chip that plays voices (opl2, opl3, speaker: only that
+# chip's tables, solver and writer are in the build, src/lib/synchip.lisp), or none. The chips are DOS's
+set(XSPE_AUDIO_HOST pcm CACHE STRING "the audio host: pcm, opl2, opl3, speaker (the PC speaker) or none")
+set_property(CACHE XSPE_AUDIO_HOST PROPERTY STRINGS pcm opl2 opl3 speaker none)
+if(NOT XSPE_AUDIO_HOST MATCHES "^(pcm|opl2|opl3|speaker|none)$")
+    message(FATAL_ERROR "XSPE_AUDIO_HOST=${XSPE_AUDIO_HOST}: pcm, opl2, opl3, speaker or none")
+endif()
+if(XSPE_AUDIO_HOST MATCHES "^(opl2|opl3|speaker)$" AND NOT XSPE_PLATFORM STREQUAL "dos")
+    message(FATAL_ERROR "XSPE_AUDIO_HOST=${XSPE_AUDIO_HOST}: a sound chip is a DOS build's host (XSPE_PLATFORM=dos); "
+        "this platform's is pcm or none")
+endif()
+foreach(xspe_ah opl2 opl3 speaker none)
+    string(TOUPPER ${xspe_ah} xspe_ah_u)
+    if(DEFINED CACHE{XSPE_AUDIO_${xspe_ah_u}})
+        message(FATAL_ERROR "XSPE_AUDIO_${xspe_ah_u} follows XSPE_AUDIO_HOST: give -DXSPE_AUDIO_HOST=${xspe_ah}")
+    endif()
+    if(XSPE_AUDIO_HOST STREQUAL xspe_ah)
+        set(XSPE_AUDIO_${xspe_ah_u} ON)
+    else()
+        set(XSPE_AUDIO_${xspe_ah_u} OFF)
+    endif()
+endforeach()
+if(XSPE_AUDIO_HOST MATCHES "^(opl2|opl3|speaker)$")
+    set(XSPE_AUDIO_SYNTH ON)
+else()
+    set(XSPE_AUDIO_SYNTH OFF)
+endif()
+xspe_switch(audio-synth VAR XSPE_AUDIO_SYNTH
+    DOC "the audio host is a sound chip (XSPE_AUDIO_HOST=opl2, opl3 or speaker): the audio state as partials on its voices (src/lib/synth.lisp)")
+xspe_switch(audio-opl2 VAR XSPE_AUDIO_OPL2 DOC "the audio host is an OPL2 at 388h (XSPE_AUDIO_HOST=opl2)")
+xspe_switch(audio-opl3 VAR XSPE_AUDIO_OPL3 DOC "the audio host is an OPL3 at 388h (XSPE_AUDIO_HOST=opl3)")
+xspe_switch(audio-speaker VAR XSPE_AUDIO_SPEAKER DOC "the audio host is the PC speaker (XSPE_AUDIO_HOST=speaker)")
+xspe_switch(audio-none VAR XSPE_AUDIO_NONE DOC "the build has no audio host (XSPE_AUDIO_HOST=none)")
 xspe_switch(a64-cas VAR XSPE_A64_CAS DEFAULT ${XSPE_THREADS_HOST}
     DOC "A64's store-exclusives are host compare-and-swaps and its LSE atomics host atomics (src/isa/a64/ldst.lisp, lse.lisp): on with threads-host")
 xspe_switch(ppc-cas VAR XSPE_PPC_CAS DEFAULT ${XSPE_THREADS_HOST}

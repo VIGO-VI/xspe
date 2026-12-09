@@ -19,7 +19,14 @@
  * for both. Without a playing output (none, or not started yet) a write whose frame is not played waits until
  * the output starts; with no output at all (dosaud.c: no card) each write is made at once. A full queue (4096
  * writes) makes its oldest at once.
+ *
+ * In a pcm build (XSPE_AUDIO_CHIP 0) it plays a machine's OPL (src/dev/opl OPL-USE-HOST); in an opl2 or opl3
+ * build also the synth's writes (src/lib/synth.lisp), on the chip the build is for: an opl3 build refuses an
+ * OPL2 (HOST-SYNTH-OPEN 0, and the run says so).
  */
+#ifndef XSPE_AUDIO_CHIP
+#define XSPE_AUDIO_CHIP 0
+#endif
 #include <stdint.h>
 
 #include "dos.h"
@@ -87,6 +94,8 @@ static void chip_reset(void)
 
 uint32_t CTIL_N(host_synth_open)(uint32_t model)
 {
+	if (XSPE_AUDIO_CHIP && model != XSPE_AUDIO_CHIP && !(model == 2 && XSPE_AUDIO_CHIP == 3))
+		return 0; /* a chip's build: the chip it is for (an OPL3 plays an OPL2's writes) */
 	if (fm.state == 0)
 		probe();
 	if (fm.state == 3 || (model == 3 && fm.state != 2) || (model != 2 && model != 3))

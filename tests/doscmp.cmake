@@ -7,8 +7,9 @@
 # cmake -DCTIL=... -DCC=... -DLLD=... -DLIBDIR=... -DRT=<resolute dir> -DLOADER=XSPE.COM
 #       -DDOS86=dos86.py -DPYTHON=... -DBOX=86Box -DROMS=<86Box roms> -DFREEDOS=<FD14-LiteUSB.zip>
 #       -DCACHE=<disk folder> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -DEXPECTED=<golden>
-#       [-DARGS="a;b"] [-DDATA="file;..."] [-DENVS="NAME=V;..."] [-DSTATUS=n] [-DTIMEOUT=s] [-DVOODOO=ON] [-DSOUND=card] [-DREGIONS=mask] -P doscmp.cmake
-# (VOODOO=ON: the machine has a Voodoo2; SOUND: 86Box's sound card, muted; REGIONS: guest memory as 256 MiB
+#       [-DARGS="a;b"] [-DDATA="file;..."] [-DENVS="NAME=V;..."] [-DSTATUS=n] [-DTIMEOUT=s] [-DVOODOO=ON] [-DSOUND=card] [-DREGIONS=mask]
+#       [-DAUDIO=pcm|opl2|opl3|speaker|none] -P doscmp.cmake
+# (AUDIO: the program's XSPE_AUDIO_HOST, its resolute's audio files: tools/dosload/dosprog.cmake dos_audio; VOODOO=ON: the machine has a Voodoo2; SOUND: 86Box's sound card, muted; REGIONS: guest memory as 256 MiB
 # regions, CTIL_MEM_REGIONS, in place of the 1 GiB window)
 include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
@@ -30,6 +31,7 @@ if(REGIONS)
 else()
     set(dos_mem -DCTIL_MEM_WINDOW=0x40000000u)
 endif()
+set(DOS_AUDIO "${AUDIO}")
 dos_program(${OUT}/${NAME}.elf ${CC} ${LLD} ${RT} ${LIBDIR} ${cc_prefix} ${dos_mem}
     -Wall -Wextra -Werror -Wno-unused-variable -Wno-unused-label -Wno-unused-parameter -Wno-unused-function
     -Wno-unused-but-set-variable -- ${OUT}/${NAME}.c)

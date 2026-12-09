@@ -1,0 +1,2 @@
+audio: the build plays on a chip (XSPE_AUDIO_HOST) that the host does not have: no audio
+open 0

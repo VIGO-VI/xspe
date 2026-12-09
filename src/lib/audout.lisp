@@ -158,7 +158,7 @@
   "the output opened, once, for a mixer whose own rate is RATE (0: none) -> 1 open, 0 no output"
   (when (= *aout-state* 0)
     (let* ((frames (host-audio-info 1)) (period (host-audio-info 2))
-           (ok (and (> period 0) (>= frames period) (= (mod frames period) 0)))
+           (ok (and (not (build-has :audio-none)) (> period 0) (>= frames period) (= (mod frames period) 0)))
            (ea (if ok (host-audio-open (stage-alloc-page (* 4 frames)) rate) 0)))
       (declare (type u32 frames period ea))
       (if (= ea 0)

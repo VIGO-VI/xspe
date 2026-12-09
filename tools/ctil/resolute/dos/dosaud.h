@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
  * dosaud.h - the DOS host's audio outputs (dosaud.c chooses one): the ISA helpers (isa.c) and each card's
- * host-audio-* (sbhost.c, gushost.c), as src/lib/audout.lisp's defhosts have them.
+ * host-audio-* (sbhost.c, gushost.c; synhost.c the clock-paced ring of a chip's build), as src/lib/audout.lisp's defhosts have them.
  */
 #ifndef DOSAUD_H
 #define DOSAUD_H
@@ -28,6 +28,12 @@ uint32_t gus_audio_open(uint32_t ea, uint32_t rate);
 uint64_t gus_audio_commit(uint32_t ea, uint32_t frames, uint64_t end);
 uint64_t gus_audio_played(void);
 uint64_t gus_audio_wait(uint64_t frames);
+
+uint32_t syn_audio_info(uint32_t what);
+uint32_t syn_audio_open(uint32_t ea, uint32_t rate);
+uint64_t syn_audio_commit(uint32_t ea, uint32_t frames, uint64_t end);
+uint64_t syn_audio_played(void);
+uint64_t syn_audio_wait(uint64_t frames);
 
 /* dosaud.c: 1 once a card's output is open; oplhost.c: the FM writes whose frame is played, made */
 int dosaud_output(void);

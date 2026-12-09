@@ -1,0 +1,420 @@
+/* framewait.h - the frame's one deadline wait, driven by the build's command-ISA table (docs/hostisa.md).
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Included once, by unix.c. The build solves the kit's frame (cmake/hostisa.cmake: the resolved hosts' tables in
+ * src/hostisa/<option>/<host>.lisp) and writes its choice as gen/hostisa_kit.h (CTIL_HOSTISA_TABLE): two rows,
+ * the best schedule with a fake CRTC's latch (a server's timer: Xvfb's Present) and with a real display's. The run
+ * loop (src/run/machine.lisp) then runs a guest frame at once from its start to its present, and waits between two
+ * frames in one kernel wait with a deadline (the build's wait host, XSPE_WAIT_HOST: kevent, epoll, poll's ppoll or
+ * select; one a build, never a run-time switch) that also watches the back ends' fds (the window's connection: its
+ * events pumped at once).
+ *
+ * The start of the next frame (the table's anchor):
+ *   HA_VBLANK      the vblank it aims at less the lead: the next vblank V(n) = phase + k period with
+ *                  V(n) - lead >= max(now, the virtual clock's due time), n after the last aimed;
+ *                  lead = the guest's frame (the build's estimate, replaced by the measured one: up at once,
+ *                  down by 1/8 a frame) + the rest of the critical path + the latch + the margin;
+ *   HA_COMPLETION  the last frame's completion (FIFO's order);
+ *   HA_PACE        the virtual clock's due time: no vblank to aim at (a picture copied at once).
+ * The vblank's period and phase come from the presenters' stamps (frame_vblank: X Present's CompleteNotify,
+ * VK_KHR_present_wait, a DRM page-flip event): the period the mean over the longest baseline, the phase the lower
+ * envelope of the last 32 stamps (a stamp is never early). Until there are two, the window state's refresh.
+ *
+ * KIT_FRAME_TABLE=0 turns the table off (today's order: pace-wait's sleep, the presenter's display thread), to
+ * compare; KIT_FRAME_STATS=1 says at the exit what the frames cost (latency from a frame's start to the vblank that
+ * showed it, or to its present's return where there is no vblank; late frames; time blocked in an API; asleep by
+ * plan). KIT_FRAME_CRTC=fake|real gives the display's kind where the back end cannot tell. */
+
+#include <errno.h>
+#include <poll.h>
+#include <sys/select.h>
+/* the wait host (XSPE_WAIT_HOST, cmake/switch.cmake): one a build; a binary with none (a test's) polls */
+#if defined(CTIL_WAIT_KEVENT)
+#include <sys/event.h>
+#define HF_KQUEUE 1
+#elif defined(CTIL_WAIT_EPOLL)
+#include <sys/epoll.h>
+#define HF_EPOLL 1
+#elif defined(CTIL_WAIT_SELECT)
+#define HF_SELECT 1
+#elif defined(CTIL_WAIT_IO_URING) || defined(CTIL_WAIT_PORT) || defined(CTIL_WAIT_DEVPOLL) || defined(CTIL_WAIT_POLLSET)
+#error "this wait host is declared (src/hostisa/wait), not written yet: XSPE_WAIT_HOST=poll"
+#endif
+
+#ifdef CTIL_HOSTISA_TABLE
+#include CTIL_HOSTISA_TABLE
+#else
+/* no table in this build (a test's binary): the run loop keeps pace-wait */
+#define HOSTISA_KIT 0
+#define HOSTISA_VBLANK 0
+#define HOSTISA_REFRESH_NS 16666667ull
+#define HOSTISA_REAL_LATCH_VERIFIED 0
+enum { HA_VBLANK, HA_COMPLETION, HA_PACE };
+enum { HW_BLOCK, HW_HELPER, HW_FIBER, HW_POLL, HW_MUX };
+struct hostisa_row { unsigned char anchor, way, mix_after; unsigned long long guest_ns, rest_ns, latch_ns, margin_ns; };
+static const struct hostisa_row hostisa_rows[2] = {
+	{ HA_PACE, HW_HELPER, 0, 0, 0, 0, 0 }, { HA_PACE, HW_HELPER, 0, 0, 0, 0, 0 } };
+#endif
+
+#define HF_FDS 8
+#define HF_STAMPS 32
+#define HF_RING 4096       /* frames kept for the latency's statistics */
+
+static struct {
+	int on;                /* the table drives the run loop */
+	int row;               /* hostisa_rows[row]: 0 a fake CRTC, 1 a real one */
+	int crtc_said;
+	int q;                 /* the kqueue or epoll fd, -1 none */
+	int fd[HF_FDS], nfd;
+	void (*wake[4])(void); /* the back ends' polls, at each wake (a presenter's pending present, a window's pump) */
+	int nwake;
+	/* the vblank's grid, CLOCK_MONOTONIC ns */
+	uint64_t stamp[HF_STAMPS];
+	uint32_t nstamp;
+	uint64_t first_stamp, first_msc, last_stamp, last_msc, period, phase;
+	/* the frame */
+	uint64_t start;        /* this frame's start */
+	uint64_t aimed;        /* the vblank this frame aims at, 0 none */
+	uint64_t guest_ns;     /* the guest's frame, fed back: up at once, down by 1/8 */
+	uint64_t seq;          /* frames shown */
+	uint64_t prev_issue;   /* without the table: the last present's issue, the next frame's start */
+	/* statistics (KIT_FRAME_STATS) */
+	int stats;
+	uint64_t f_start[HF_RING], f_aim[HF_RING], f_issue[HF_RING], f_shown[HF_RING];
+	uint64_t blocked_ns, asleep_ns, late, repeats, wakes;
+} HF = { .q = -1 };
+
+static uint64_t hf_now(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+/* ---- the presenters' side ---- */
+
+/* the display's kind: REAL 1 a display's CRTC, 0 a server's timer (Xvfb's Present); the row follows */
+void CTIL_N(frame_crtc)(int real)
+{
+	HF.row = real ? 1 : 0;
+	HF.crtc_said = 1;
+}
+
+/* the table row's way for WAIT (0 the completion's): HW_HELPER keeps a presenter's display thread */
+int CTIL_N(frame_way)(void)
+{
+	return HF.on ? hostisa_rows[HF.row].way : HW_HELPER;
+}
+
+/* 1 when the table drives the run loop (a presenter shows on the machine's thread) */
+int CTIL_N(frame_driven)(void) { return HF.on; }
+
+static void hf_add(int fd)
+{
+#if HF_KQUEUE
+	struct kevent ev;
+	EV_SET(&ev, fd, EVFILT_READ, EV_ADD, 0, 0, 0);
+	kevent(HF.q, &ev, 1, NULL, 0, NULL);
+#elif HF_EPOLL
+	struct epoll_event ev;
+	memset(&ev, 0, sizeof ev);
+	ev.events = EPOLLIN;
+	ev.data.fd = fd;
+	epoll_ctl(HF.q, EPOLL_CTL_ADD, fd, &ev);
+#else
+	(void)fd;
+#endif
+}
+
+/* FD joins the deadline wait: readable, the wait wakes and the back ends' polls run */
+void CTIL_N(frame_watch_fd)(int fd)
+{
+	int i;
+	if (fd < 0 || HF.nfd == HF_FDS)
+		return;
+	for (i = 0; i < HF.nfd; i++)
+		if (HF.fd[i] == fd)
+			return;
+	HF.fd[HF.nfd++] = fd;
+	if (HF.q >= 0)
+		hf_add(fd);
+}
+
+/* FN runs at each wake of the deadline wait (and once before it sleeps) */
+void CTIL_N(frame_on_wake)(void (*fn)(void))
+{
+	if (HF.nwake < 4)
+		HF.wake[HF.nwake++] = fn;
+}
+
+/* NS of the calling thread's time blocked in a host API (an acquire's wait, a reply's): the statistics' */
+void CTIL_N(frame_blocked)(uint64_t ns) { HF.blocked_ns += ns; }
+
+/* the frame's present was issued now -> its number, for frame_vblank */
+uint64_t CTIL_N(frame_shown)(void)
+{
+	uint64_t s = HF.seq++, i = s % HF_RING, now = hf_now();
+	/* without the table a guest frame starts when the last one's present returned: the machine goes on */
+	if (!HF.on) {
+		HF.f_start[i] = HF.prev_issue;
+		HF.prev_issue = now;
+	} else
+		HF.f_start[i] = HF.start;
+	HF.f_aim[i] = HF.aimed;
+	HF.f_issue[i] = now;
+	HF.f_shown[i] = 0;
+	return s;
+}
+
+/* frame SEQ was shown at the vblank of NS (CLOCK_MONOTONIC), its counter MSC (0 when the source has none) */
+void CTIL_N(frame_vblank)(uint64_t seq, uint64_t ns, uint64_t msc)
+{
+	uint32_t k;
+	if (seq < HF.seq && HF.seq - seq <= HF_RING && HF.f_shown[seq % HF_RING] == 0)
+		HF.f_shown[seq % HF_RING] = ns;
+	/* the grid: the period over the longest baseline (by the counter when there is one, else by the stamps'
+	   nearest multiple of the last period), the phase the lower envelope of the last stamps */
+	if (HF.nstamp == 0) {
+		HF.first_stamp = ns;
+		HF.first_msc = msc;
+	} else if (msc > HF.first_msc && msc != HF.last_msc) {
+		HF.period = (ns - HF.first_stamp) / (msc - HF.first_msc);
+	} else if (msc == 0 && ns > HF.last_stamp) {
+		uint64_t p = HF.period ? HF.period : HOSTISA_REFRESH_NS, d = ns - HF.first_stamp;
+		uint64_t n = (d + p / 2) / p;
+		if (n > 0)
+			HF.period = d / n;
+	}
+	HF.last_stamp = ns;
+	HF.last_msc = msc;
+	HF.stamp[HF.nstamp % HF_STAMPS] = ns;
+	HF.nstamp++;
+	if (HF.period) {
+		/* the phase: the earliest of the last stamps, each brought to the last one's period */
+		uint64_t best = ns, n = HF.nstamp < HF_STAMPS ? HF.nstamp : HF_STAMPS;
+		for (k = 0; k < n; k++) {
+			uint64_t s = HF.stamp[k];
+			uint64_t m = (ns - s + HF.period / 2) / HF.period;
+			uint64_t at = s + m * HF.period;
+			if (at < best)
+				best = at;
+		}
+		HF.phase = best;
+	}
+}
+
+/* ---- the run loop's side (src/run/hosts.lisp) ---- */
+
+static void hf_say(void);
+
+static void hf_open(void)
+{
+	const char *t = getenv(CTIL_ENV("FRAME_TABLE")), *c = getenv(CTIL_ENV("FRAME_CRTC")),
+		   *s = getenv(CTIL_ENV("FRAME_STATS"));
+	int i;
+	HF.stats = s && *s && *s != '0';
+	if (HF.stats)
+		atexit(hf_say);
+	HF.guest_ns = hostisa_rows[0].guest_ns;
+	if (!HOSTISA_KIT || (t && *t == '0'))
+		return;
+	if (c && !strcmp(c, "real"))
+		CTIL_N(frame_crtc)(1);
+	else if (c && !strcmp(c, "fake"))
+		CTIL_N(frame_crtc)(0);
+#if HF_KQUEUE
+	HF.q = kqueue();
+#elif HF_EPOLL
+	HF.q = epoll_create1(EPOLL_CLOEXEC);
+#endif
+	HF.on = 1;
+	/* the fds given before the queue was made */
+	for (i = 0; HF.q >= 0 && i < HF.nfd; i++)
+		hf_add(HF.fd[i]);
+}
+
+/* 1 when the build's table drives the run loop: called once, at the run's start (after the presenter opened) */
+uint32_t CTIL_N(host_frame_on)(void)
+{
+	static int opened;
+	if (!opened) {
+		opened = 1;
+		hf_open();
+	}
+	return HF.on ? 1u : 0u;
+}
+
+static void hf_wakes(void)
+{
+	int i;
+	for (i = 0; i < HF.nwake; i++)
+		HF.wake[i]();
+}
+
+/* one kernel wait until DEADLINE (ns), woken early by a watched fd: the back ends' polls run at each wake */
+static void hf_wait_until(uint64_t deadline)
+{
+	for (;;) {
+		uint64_t now = hf_now(), d;
+		int n;
+		if (now >= deadline)
+			return;
+		d = deadline - now;
+		/* the kernel may wake a timeout late by a share of it (FreeBSD's kern.timecounter.alloweddeviation, 5 %:
+		   300 us of a 4.7 ms wait, tests/hostisa/waitlate.c): ask for 1/16 less, and wait the rest again */
+		if (d > 200000ull)
+			d -= d / 16;
+#if HF_KQUEUE
+		{
+			struct kevent ev[HF_FDS];
+			struct timespec ts;
+			ts.tv_sec = (time_t)(d / 1000000000ull);
+			ts.tv_nsec = (long)(d % 1000000000ull);
+			n = HF.q >= 0 ? kevent(HF.q, NULL, 0, ev, HF_FDS, &ts) : (nanosleep(&ts, NULL), 0);
+		}
+#elif HF_EPOLL
+		{
+			struct epoll_event ev[HF_FDS];
+			/* epoll_wait's milliseconds are too coarse for a deadline: epoll_pwait2's timespec */
+			struct timespec ts;
+			ts.tv_sec = (time_t)(d / 1000000000ull);
+			ts.tv_nsec = (long)(d % 1000000000ull);
+			n = HF.q >= 0 ? epoll_pwait2(HF.q, ev, HF_FDS, &ts, NULL) : (nanosleep(&ts, NULL), 0);
+		}
+#elif HF_SELECT
+		{
+			fd_set rd;
+			struct timeval tv;
+			int i, top = -1;
+			FD_ZERO(&rd);
+			for (i = 0; i < HF.nfd; i++) {
+				FD_SET(HF.fd[i], &rd);
+				if (HF.fd[i] > top)
+					top = HF.fd[i];
+			}
+			tv.tv_sec = (time_t)(d / 1000000000ull);
+			tv.tv_usec = (suseconds_t)((d % 1000000000ull) / 1000u);
+			n = select(top + 1, &rd, NULL, NULL, &tv);
+		}
+#else
+		{
+			struct pollfd p[HF_FDS];
+			struct timespec ts;
+			int i;
+			for (i = 0; i < HF.nfd; i++) {
+				p[i].fd = HF.fd[i];
+				p[i].events = POLLIN;
+				p[i].revents = 0;
+			}
+			/* poll's milliseconds: the whole ones waited with the fds, the rest slept */
+			if (d >= 1000000ull)
+				n = poll(p, (nfds_t)HF.nfd, (int)(d / 1000000ull));
+			else {
+				ts.tv_sec = 0;
+				ts.tv_nsec = (long)d;
+				nanosleep(&ts, NULL);
+				n = 0;
+			}
+		}
+#endif
+		HF.wakes++;
+		if (n < 0 && errno != EINTR)
+			return;
+		if (n > 0)
+			hf_wakes();
+	}
+}
+
+/* the vblank at or after T on the grid (0: no grid yet) */
+static uint64_t hf_vblank_at(uint64_t t)
+{
+	uint64_t p = HF.period, k;
+	if (!p || !HF.phase)
+		return 0;
+	if (t <= HF.phase)
+		return HF.phase - ((HF.phase - t) / p) * p;
+	k = (t - HF.phase + p - 1) / p;
+	return HF.phase + k * p;
+}
+
+/* A guest frame ended (or the first is about to start): DUE_US is the real time (host_real_usec's clock) at which
+   the virtual clock's next frame is due. Measures the frame just ended (the guest's time, fed back), sleeps to the
+   next frame's start in the one deadline wait, and starts it -> the microseconds slept */
+uint64_t CTIL_N(host_frame_wait)(uint64_t due_us)
+{
+	const struct hostisa_row *r = &hostisa_rows[HF.row];
+	uint64_t now = hf_now(), t, start, lead, guest, due;
+	uint64_t real_us = CTIL_N(host_real_usec)();
+	if (!HF.on)
+		return 0;
+	fflush(stdout);
+	/* the guest's frame just measured: up at once, down by 1/8 a frame */
+	if (HF.start) {
+		guest = now - HF.start;
+		if (guest > HF.guest_ns)
+			HF.guest_ns = guest;
+		else
+			HF.guest_ns -= (HF.guest_ns - guest) / 8;
+	}
+	/* what the back ends have for us now (a pending present, the window's events) */
+	hf_wakes();
+	due = due_us > real_us ? now + (due_us - real_us) * 1000ull : now;
+	start = due;
+	HF.aimed = 0;
+	if (r->anchor == HA_VBLANK && HOSTISA_VBLANK) {
+		uint64_t v;
+		lead = HF.guest_ns + r->rest_ns;
+		t = (due > now ? due : now) + lead;
+		v = hf_vblank_at(t);
+		if (v) {
+			uint64_t last = HF.seq ? HF.f_aim[(HF.seq - 1) % HF_RING] : 0;
+			/* never two frames on one vblank: the one after the last aimed */
+			if (last && v <= last + HF.period / 2)
+				v = last + HF.period;
+			HF.aimed = v;
+			start = v - lead;
+		}
+	}
+	if (start > now) {
+		hf_wait_until(start);
+		HF.asleep_ns += hf_now() - now;
+	}
+	HF.start = hf_now();
+	return (HF.start - now) / 1000u;
+}
+
+static int hf_cmp(const void *a, const void *b)
+{
+	uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+	return x < y ? -1 : x > y;
+}
+
+/* KIT_FRAME_STATS: what the frames cost, at the exit (the first 10 left out) */
+static void hf_say(void)
+{
+	static uint64_t lat[HF_RING];
+	uint64_t n = 0, i, from = HF.seq > HF_RING ? HF.seq - HF_RING : 0, sum = 0, late = 0, shown_v = 0;
+	for (i = from + 10; i < HF.seq; i++) {
+		uint64_t k = i % HF_RING, end = HF.f_shown[k] ? HF.f_shown[k] : HF.f_issue[k];
+		if (!HF.f_start[k] || end < HF.f_start[k])
+			continue;
+		if (HF.f_shown[k])
+			shown_v++;
+		if (HF.f_aim[k] && HF.f_shown[k] && HF.f_shown[k] > HF.f_aim[k] + HF.period / 2)
+			late++;
+		lat[n++] = end - HF.f_start[k];
+		sum += end - HF.f_start[k];
+	}
+	if (!n) {
+		fprintf(stderr, "frame: no frames measured\n");
+		return;
+	}
+	qsort(lat, (size_t)n, sizeof lat[0], hf_cmp);
+	fprintf(stderr, "frame: %s, row %s%s, %llu frames (%llu with a vblank's stamp): latency mean %.2f p50 %.2f p99 %.2f ms; "
+		"late %llu; guest %.2f ms; period %.3f ms; blocked in the API %.1f ms; asleep by plan %.1f ms; wakes %llu\n",
+		HF.on ? "table" : "no table", HF.row ? "real" : "fake", HF.crtc_said ? "" : " (assumed)",
+		(unsigned long long)n, (unsigned long long)shown_v, (double)sum / (double)n / 1e6, (double)lat[n / 2] / 1e6,
+		(double)lat[(n * 99) / 100] / 1e6, (unsigned long long)late, (double)HF.guest_ns / 1e6,
+		(double)HF.period / 1e6, (double)HF.blocked_ns / 1e6, (double)HF.asleep_ns / 1e6,
+		(unsigned long long)HF.wakes);
+}

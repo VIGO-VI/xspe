@@ -17,6 +17,7 @@
 
 #include "ctilrt.h"
 #include "../window/window.h"
+#include "hostframe.h"      /* the frame's deadline wait: its stamps, the way it shows (docs/hostisa.md) */
 
 /* A machine of several screens (CTIL_SCREENS, window.h) puts one picture in its native layout (the DS: 256 x 384,
  * the top screen above). Where the window's memory is laid out otherwise, SPLIT is on and each screen K's pixels

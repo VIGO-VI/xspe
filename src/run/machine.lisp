@@ -572,16 +572,30 @@
           (setq *wd-fired* 1 *wd-fired-frame* frames *wd-fired-insns* (- insns *wd-insns*))
           t))))
 
+(defun run-until (table frames)
+  "the virtual time the next machine-run may run to. Deterministic, none; paced with the frame's table (TABLE 1),
+   a frame just ended (the machine's frames are not FRAMES) waits for the next one's start in the table's one
+   deadline wait (HOST-FRAME-WAIT), and a frame then runs at once to its end; a guest that shows no frame for
+   *FRAME-AHEAD* is paced; without the table, PACE-WAIT keeps the virtual clock to real time"
+  (declare (type u32 table) (type u64 frames))
+  (cond ((= *opt-deterministic* 1) #xFFFFFFFFFFFFFFFF)
+        ((= table 0) (pace-wait (machine-clock)) (pace-limit))
+        ((/= (machine-frames) frames) (host-frame-wait (pace-due (machine-clock))) (frame-limit))
+        (t (when (>= (machine-clock) (frame-limit))
+             (pace-wait (wrap 64 (- (machine-clock) *frame-ahead*))))
+           (frame-limit))))
+
 (defun run-loop ()
   "run until a limit or the end -> the last stop code"
   (pace-reset (machine-clock))
-  (loop
+  (let ((table (if (= *opt-deterministic* 1) 0 (host-frame-on))) (frames (machine-frames)))
+    (declare (type u32 table) (type u64 frames))
+   (loop
     (when (/= (host-stop-requested) 0) (return +run-stopped+))
     (when (limit-reached-p) (return +run-go+))
     (host-pad-script-step (machine-frames))
-    (let ((until (if (= *opt-deterministic* 1)
-                     #xFFFFFFFFFFFFFFFF
-                     (progn (pace-wait (machine-clock)) (pace-limit)))))
+    (let ((until (run-until table frames)))
+      (setq frames (machine-frames))
       (let* ((t0 (host-real-usec)) (stop (machine-run until)))
         (declare (type u64 t0))
         (when (watchdog-step (machine-frames) (machine-insns) (wrap 64 (- (host-real-usec) t0)))
@@ -591,7 +605,7 @@
             (say 0 "run: watchdog: the run goes on")))
         (title-step)
         (unless (= stop +run-go+)
-          (return stop))))))
+          (return stop)))))))
 
 (defconstant +state-refused+ -4)   ; machine-state-check refused the globals loaded: the machine cannot go on
 

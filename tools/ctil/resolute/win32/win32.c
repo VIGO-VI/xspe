@@ -3522,3 +3522,6 @@ int main(int argc, char **argv)
 
 /* the abstract window state: its transitions and the none back end (the others in their own file) */
 #include "../window/window.c"
+
+/* the frame's deadline wait: not yet on this platform (the table off) */
+#include "../common/framenone.h"

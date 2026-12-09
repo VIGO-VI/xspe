@@ -67,6 +67,19 @@
   (setq *ref-real-usec* (+ *ref-real-usec* us))
   nil)
 
+;; the frame's one deadline wait (docs/hostisa.md, "The run time"): 1 when the build's command-ISA table drives
+;; the run loop (asked once, after the presenter opened); the reference has none
+(defhost host-frame-on () u32
+  0)
+
+;; a guest frame ended: sleep to the next one's start by the table (the vblank it aims at less the lead, the
+;; window's events pumped meanwhile), DUE-US the real time at which the virtual clock's next frame is due ->
+;; the microseconds slept
+(defhost host-frame-wait ((due-us u64)) u64
+  (when (> due-us *ref-real-usec*)
+    (setq *ref-real-usec* due-us))
+  0)
+
 ;; the status the binary exits with once the entry returns
 (defhost host-exit-status ((status s32)) nil
   (setq *ref-exit-status* status)

@@ -4348,3 +4348,7 @@ uint32_t CTIL_N(host_par_worker)(void) { return par_self; }
 
 /* the abstract window state: its transitions and the none back end (the others in their own file) */
 #include "../window/window.c"
+
+/* the frame's one deadline wait, driven by the build's command-ISA table (docs/hostisa.md) */
+#include "hostframe.h"
+#include "framewait.h"

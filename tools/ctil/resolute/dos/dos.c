@@ -2144,3 +2144,6 @@ __asm__(".text\n"
 /* the screen: the VBE linear framebuffer, the presenter's stores in place */
 #include "dosscr.c"
 #endif
+
+/* the frame's deadline wait: not yet on this platform (the table off) */
+#include "../common/framenone.h"

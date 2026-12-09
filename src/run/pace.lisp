@@ -42,3 +42,24 @@
     (when (> due (+ real *pace-slack*))
       (host-sleep-usec (- due real)))
     nil))
+
+;;; The frame's table (docs/hostisa.md, "The run time"): in a build whose command-ISA table drives the run loop
+;;; (HOST-FRAME-ON), a guest frame runs at once from its start to its end, and the run loop waits between two
+;;; frames only, in the one deadline wait the table times (HOST-FRAME-WAIT: the vblank the next frame aims at
+;;; less its lead). Within a frame the virtual clock may run *FRAME-AHEAD* ahead of real time; a guest that
+;;; shows no frame for that long (booting) is paced as above.
+
+(declaim (type u64 *frame-ahead*))
+(defparameter *frame-ahead* 100000)   ; microseconds a frame may run ahead of real time
+
+(defun pace-due (v)
+  "the real time (HOST-REAL-USEC's) at which virtual time V is due, less the slack"
+  (declare (type u64 v))
+  (progn
+    (if (> v (+ *pace-virtual* *pace-slack*))
+        (wrap 64 (+ *pace-start* (- v *pace-virtual* *pace-slack*)))
+        *pace-start*)))
+
+(defun frame-limit ()
+  "the virtual time a frame may run to now, with the table"
+  (wrap 64 (+ (pace-limit) *frame-ahead*)))

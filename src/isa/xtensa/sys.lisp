@@ -33,7 +33,11 @@
          (or (<= l (xt-prop :nlevels)) (= l (xt-prop :nmi-level)))))
 
   (defun xt-sr-name (prefix name)
-    (intern (format nil "~A.~A" prefix (string-upcase name)) :isa.xtensa)))
+    (intern (format nil "~A.~A" prefix (string-upcase name)) :isa.xtensa))
+
+  (defun xt-indexed (prefix i)
+    "the symbol PREFIX followed by I: EPC2"
+    (intern (format nil "~A~D" prefix i) :isa.xtensa)))
 
 ;; the bits of the levels 2 to 7 the configuration has
 (defmacro levels-mask () (loop for l from 2 to 7 when (xt-level-p l) sum (ash 1 l)))
@@ -119,15 +123,15 @@
 (defmacro defsr-levels ()
   `(progn
      ,@(loop for l from 2 to 7 when (xt-level-p l)
-             append `((defsr ,(xt-sr-name "EPC" l) ,(+ 176 l) :read (reg epc ,l) :write (set-reg epc ,l v))
-                      (defsr ,(xt-sr-name "EPS" l) ,(+ 192 l) :read (reg eps ,l) :write (set-reg eps ,l v))
-                      (defsr ,(xt-sr-name "EXCSAVE" l) ,(+ 208 l) :read (reg excsave ,l)
+             append `((defsr ,(xt-indexed "EPC" l) ,(+ 176 l) :read (reg epc ,l) :write (set-reg epc ,l v))
+                      (defsr ,(xt-indexed "EPS" l) ,(+ 192 l) :read (reg eps ,l) :write (set-reg eps ,l v))
+                      (defsr ,(xt-indexed "EXCSAVE" l) ,(+ 208 l) :read (reg excsave ,l)
                         :write (set-reg excsave ,l v))))
      ,@(loop for i below (xt-prop :ntimers)
-             collect `(defsr ,(xt-sr-name "CCOMPARE" i) ,(+ 240 i) :undescribed :timer))
+             collect `(defsr ,(xt-indexed "CCOMPARE" i) ,(+ 240 i) :undescribed :timer))
      ,@(when (xt-model-has :misc-sr)
          (loop for i below (xt-prop :nmisc)
-               collect `(defsr ,(xt-sr-name "MISC" i) ,(+ 244 i) :read (reg misc ,i) :write (set-reg misc ,i v))))))
+               collect `(defsr ,(xt-indexed "MISC" i) ,(+ 244 i) :read (reg misc ,i) :write (set-reg misc ,i v))))))
 (defsr-levels)
 
 ;;; ---- synchronization and no-operations [XTISA] 6 ----------------------------------

@@ -19,4 +19,4 @@
     #:defxt #:xt-encoding
     ;; the guest role (exec.lisp, asm.lisp)
     #:xtensa-execute #:xtensa-decode #:xtensa-step #:xtensa-run #:xtensa-start #:xtensa-reset
-    #:xtensa-fetch #:xtensa-insn-length #:xtensa-rotate #:xtensa-assemble))
+    #:xtensa-fetch #:xtensa-insn-length #:xtensa-rotate #:xtensa-assemble #:xtensa-labels))

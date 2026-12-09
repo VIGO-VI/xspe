@@ -1,0 +1,151 @@
+add a3 = 7 + 5                                   0000000C
+add wraps                                        00000001
+addx2 (3 << 1) + 1                               00000007
+addx8 (3 << 3) + 1                               00000019
+sub 5 - 7                                        FFFFFFFE
+subx4 (2 << 2) - 1                               00000007
+and                                              0000F000
+or                                               0000FFF0
+xor                                              00000FF0
+neg 1                                            FFFFFFFF
+abs -5                                           00000005
+abs -2^31 is -2^31                               80000000
+addi -128                                        FFFFFF80
+addmi -32768                                     00008000
+movi -2048                                       FFFFF800
+movi 2047                                        000007FF
+add.n                                            0000000C
+addi.n -1                                        00000006
+addi.n 15                                        00000016
+mov.n                                            00001234
+movi.n -32                                       FFFFFFE0
+movi.n 95                                        0000005F
+extui a3, a4, 4, 8                               00000067
+extui a3, a4, 28, 4                              00000001
+slli 1                                           00000002
+slli 31                                          80000000
+srai 31 of -2                                    FFFFFFFF
+srai 4                                           F8000000
+srli 15                                          00010000
+nsa 0                                            0000001F
+nsa 1                                            0000001E
+nsa -1                                           0000001F
+nsau 0                                           00000020
+nsau 1                                           0000001F
+min -1 1                                         FFFFFFFF
+minu -1 1                                        00000001
+max -1 1                                         00000001
+maxu -1 1                                        FFFFFFFF
+sext 7 of #x80                                   FFFFFF80
+sext 22                                          FFC00000
+clamps 7 of 200                                  0000007F
+clamps 7 of -200                                 FFFFFF80
+clamps 7 of 5                                    00000005
+moveqz taken                                     00000009
+moveqz not                                       00000001
+movltz taken                                     00000009
+movgez not                                       00000001
+mul16u                                           FFFE0001
+mul16s -1 * -1                                   00000001
+mull                                             00020001
+quou                                             7FFFFFFF
+quos -7 / 2                                      FFFFFFFD
+quos -2^31 / -1                                  80000000
+remu                                             00000001
+rems -7 rem 2                                    FFFFFFFF
+ssl 4; sll                                       23456780
+ssr 4; srl                                       01234567
+ssr 4; sra                                       F8765432
+ssr 8; src                                       AB123456
+ssai 0; src                                      00000002
+ssa8l 3 then srl                                 00000012
+ssa8b 1 then src                                 BBCCDD11
+ssl 0; sll keeps                                 12345678
+quou by 0: EXCCAUSE 6                            00000006
+quou by 0: EPC1 the instruction                  00001000
+quou by 0: kernel or user vector                 00002340
+l32i                                             89ABCDEF
+l16ui at +2                                      0000CDEF
+l16si at +2                                      FFFFCDEF
+l8ui at +0                                       00000089
+l32i.n                                           89ABCDEF
+s32i                                             11223344
+s16i then s8i                                    33444400
+s32i.n                                           11223344
+l32r                                             CAFEF00D
+l32i unaligned: EXCCAUSE 9                       00000009
+l32i unaligned: EXCVADDR                         00002002
+s32c1i equal: at the old word                    00000005
+s32c1i equal: stored                             00000009
+s32c1i not equal: at the old word                00000009
+s32c1i not equal: not stored                     00000009
+beq taken                                        00001010
+beq not                                          00001003
+bne taken                                        00001010
+blt -1 < 1                                       00001010
+bltu -1 < 1 not                                  00001003
+bge                                              00001010
+bgeu                                             00001003
+bany                                             00001010
+bnone                                            00001010
+ball                                             00001010
+bnall                                            00001010
+bbc bit 1 of 5                                   00001010
+bbs bit 0 of 5                                   00001003
+bbsi 31                                          00001003
+bbci 0                                           00001003
+beqi -1                                          00001010
+bnei 256                                         00001003
+blti 1 of -1                                     00001010
+bgei 32                                          00001010
+bltui 32768                                      00001010
+bgeui 65536                                      00001003
+beqz                                             00001010
+bnez                                             00001003
+bltz                                             00001010
+bgez                                             00001003
+beqz.n                                           00001010
+bnez.n                                           00001010
+j                                                00001010
+beq backward                                     00001000
+call0: to f                                      00001008
+call0: a0 the next                               00001003
+ret: back                                        00001003
+callx0                                           00001234
+callx0: a0                                       00001003
+jx                                               00001238
+loop: 5 runs                                     00000005
+loop: LCOUNT 0                                   00000000
+loop: at the end                                 0000100C
+loopnez 0: skipped                               00001009
+loopgtz -1: skipped                              00001009
+call4: a4 = 01 || return                         40001006
+call4: PS.CALLINC 1                              00000001
+call4: at f                                      0000100C
+entry: WindowBase 1                              00000001
+entry: WindowStart bits 0 and 1                  00000003
+entry: the callee's a1 = sp - 32                 00007FE0
+entry: the callee's a2 is the caller's a6        0000004D
+retw: back after the call                        00001006
+retw: WindowBase 0                               00000000
+retw: WindowStart bit 0                          00000001
+retw: the caller's a6 is the callee's a2         0000004E
+retw: the caller's a1                            00008000
+retw with n 0: illegal                           00000000
+movi a8 over a live window: overflow, a8 not written 00000000
+movi a8 over a live window: EPC1                 00001000
+call8 over a live window: WindowBase moves to it 00000002
+call8 over a live window: EPC1 the CALL8         00001003
+call8 over a live window: PS.OWB 0               00000000
+call8 over a live window: PS.EXCM 1              00000001
+call8 over a live window: OF8                    00002080
+syscall: EXCCAUSE 1                              00000001
+syscall: EXCM                                    00000001
+ill: EXCCAUSE 0                                  00000000
+op0 15: illegal                                  00000000
+op0 15: EPC1                                     00001000
+wsr.sar keeps 6 bits                             0000003F
+xsr.misc0: MISC0                                 00000055
+xsr.misc0: a4 the old                            00000000
+149 checks, 0 wrong
+[exit 0]

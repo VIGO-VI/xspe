@@ -1,0 +1,103 @@
+add a3 = 7 + 5                                   0000000C
+add wraps                                        00000001
+addx2 (3 << 1) + 1                               00000007
+addx8 (3 << 3) + 1                               00000019
+sub 5 - 7                                        FFFFFFFE
+subx4 (2 << 2) - 1                               00000007
+and                                              0000F000
+or                                               0000FFF0
+xor                                              00000FF0
+neg 1                                            FFFFFFFF
+abs -5                                           00000005
+abs -2^31 is -2^31                               80000000
+addi -128                                        FFFFFF80
+addmi -32768                                     00008000
+movi -2048                                       FFFFF800
+movi 2047                                        000007FF
+add.n                                            0000000C
+addi.n -1                                        00000006
+addi.n 15                                        00000016
+mov.n                                            00001234
+movi.n -32                                       FFFFFFE0
+movi.n 95                                        0000005F
+extui a3, a4, 4, 8                               00000067
+extui a3, a4, 28, 4                              00000001
+slli 1                                           00000002
+slli 31                                          80000000
+srai 31 of -2                                    FFFFFFFF
+srai 4                                           F8000000
+srli 15                                          00010000
+nsa 0                                            0000001F
+nsa 1                                            0000001E
+nsa -1                                           0000001F
+nsau 0                                           00000020
+nsau 1                                           0000001F
+moveqz taken                                     00000009
+moveqz not                                       00000001
+movltz taken                                     00000009
+movgez not                                       00000001
+mul16u                                           FFFE0001
+mul16s -1 * -1                                   00000001
+mull                                             00020001
+ssl 4; sll                                       23456780
+ssr 4; srl                                       01234567
+ssr 4; sra                                       F8765432
+ssr 8; src                                       AB123456
+ssai 0; src                                      00000002
+ssa8l 3 then srl                                 00000012
+ssa8b 1 then src                                 BBCCDD11
+ssl 0; sll keeps                                 12345678
+l32i                                             89ABCDEF
+l16ui at +2                                      000089AB
+l16si at +2                                      FFFF89AB
+l8ui at +0                                       000000EF
+l32i.n                                           89ABCDEF
+s32i                                             11223344
+s16i then s8i                                    00443344
+s32i.n                                           11223344
+l32r                                             CAFEF00D
+l32i unaligned: EXCCAUSE 9                       00000009
+l32i unaligned: EXCVADDR                         00002002
+beq taken                                        00001010
+beq not                                          00001003
+bne taken                                        00001010
+blt -1 < 1                                       00001010
+bltu -1 < 1 not                                  00001003
+bge                                              00001010
+bgeu                                             00001003
+bany                                             00001010
+bnone                                            00001010
+ball                                             00001010
+bnall                                            00001010
+bbc bit 1 of 5                                   00001010
+bbs bit 0 of 5                                   00001010
+bbsi 31                                          00001010
+bbci 0                                           00001010
+beqi -1                                          00001010
+bnei 256                                         00001003
+blti 1 of -1                                     00001010
+bgei 32                                          00001010
+bltui 32768                                      00001010
+bgeui 65536                                      00001003
+beqz                                             00001010
+bnez                                             00001003
+bltz                                             00001010
+bgez                                             00001003
+beqz.n                                           00001010
+bnez.n                                           00001010
+j                                                00001010
+beq backward                                     00001000
+call0: to f                                      00001008
+call0: a0 the next                               00001003
+ret: back                                        00001003
+callx0                                           00001234
+callx0: a0                                       00001003
+jx                                               00001238
+syscall: EXCCAUSE 1                              00000001
+syscall: EXCM                                    00000001
+ill: EXCCAUSE 0                                  00000000
+op0 15: illegal                                  00000000
+op0 15: EPC1                                     00001000
+wsr.sar keeps 6 bits                             0000003F
+101 checks, 0 wrong
+[exit 0]

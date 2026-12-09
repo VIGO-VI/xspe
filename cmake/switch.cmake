@@ -403,48 +403,6 @@ xspe_switch(audio-aaudio VAR XSPE_AUDIO_AAUDIO DOC "the audio host is an AAudio 
 xspe_switch(audio-opensles VAR XSPE_AUDIO_OPENSLES DOC "the audio host is an OpenSL ES buffer queue (XSPE_AUDIO_HOST=opensles, Android 5.0 to 7.1 apps)")
 xspe_switch(audio-tinyalsa VAR XSPE_AUDIO_TINYALSA DOC "the audio host is an ALSA PCM on the kernel's ioctls (XSPE_AUDIO_HOST=tinyalsa: rooted Android, Linux)")
 xspe_switch(audio-none VAR XSPE_AUDIO_NONE DOC "the build has no audio host (XSPE_AUDIO_HOST=none)")
-# The input host (docs/hid.md, "Back ends"): the back end that writes the abstract HID state (src/lib/hid.lisp);
-# only its file is compiled into the kit (cmake/kit.cmake), and the platform resolute's hid.c calls it with no
-# indirection. Adding a back end is one row here and its file in kit.cmake.
-find_path(XSPE_SDL3_INCLUDE SDL3/SDL.h)
-if(NOT XSPE_SDL3_INCLUDE OR (DEFINED XSPE_WITH_SDL3 AND NOT XSPE_WITH_SDL3))
-    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_sdl3 OFF)
-endif()
-if(XSPE_PLATFORM STREQUAL "unix" AND XSPE_SDL3_INCLUDE AND (NOT DEFINED XSPE_WITH_SDL3 OR XSPE_WITH_SDL3))
-    set(xspe_input_default sdl)
-elseif(XSPE_PLATFORM STREQUAL "dos")
-    set(xspe_input_default dos)
-elseif(XSPE_PLATFORM STREQUAL "android")
-    set(xspe_input_default android)
-else()
-    set(xspe_input_default none)
-endif()
-xspe_host_option(XSPE_INPUT_HOST ${xspe_input_default}
-    "the input host (the default: sdl where SDL 3 is, dos on MS-DOS, else none)"
-    ROWS
-    "sdl3|unix|SDL 3's gamepads, the window's keyboard (SDL's own key array, in place) and mouse (tools/ctil/resolute/sdl3/hidsdl.c)"
-    "sdl|=sdl3|SDL: the newest SDL there is"
-    "dos|dos|the PC keyboard by the 8042 and the loader's IRQ 1 (set 1 to HID usages), the gameport at 201h (tools/ctil/resolute/dos/hiddos.c)"
-    "ainput|android+app|the app's AInputQueue, read without a wait on the pump, unbatched (View.requestUnbufferedDispatch) from API 30 (tools/ctil/resolute/android/ainput.c)"
-    "evdev|android+root,unix:Linux,unix:FreeBSD|the kernel's input devices, /dev/input/event*, read raw without a wait (tools/ctil/resolute/unix/evdev.c)"
-    "android|=ainput,evdev|Android's input: the app's queue, or evdev when rooted"
-    "none|unix,dos,android|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
-foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
-    string(TOUPPER ${xspe_ih} xspe_ih_u)
-    if(DEFINED CACHE{XSPE_INPUT_${xspe_ih_u}})
-        message(FATAL_ERROR "XSPE_INPUT_${xspe_ih_u} follows XSPE_INPUT_HOST: give -DXSPE_INPUT_HOST=${xspe_ih}")
-    endif()
-    if(XSPE_INPUT_HOST_IS STREQUAL xspe_ih)
-        set(XSPE_INPUT_${xspe_ih_u} ON)
-    else()
-        set(XSPE_INPUT_${xspe_ih_u} OFF)
-    endif()
-endforeach()
-xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
-xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")
-xspe_switch(input-ainput VAR XSPE_INPUT_AINPUT DOC "the input host is the Android app's AInputQueue (XSPE_INPUT_HOST=ainput, or android in an app)")
-xspe_switch(input-evdev VAR XSPE_INPUT_EVDEV DOC "the input host is evdev, /dev/input/event* (XSPE_INPUT_HOST=evdev, or android rooted)")
-xspe_switch(input-none VAR XSPE_INPUT_NONE DOC "the build has no input device (XSPE_INPUT_HOST=none): the pad script alone")
 # The media host (docs/media.md, "Back ends"): the back end of the abstract media state (src/lib/media.lisp,
 # tools/ctil/resolute/media), the decoders of every codec the machines' HLE use. One a build, chosen here and
 # never at run time; only its file is compiled into the kit (unix/media.c includes it, CTIL_MEDIA_<HOST>) and its
@@ -701,7 +659,7 @@ find_library(XSPE_SDL3_LIBRARY SDL3)
 find_package(PkgConfig QUIET)
 if(PKG_CONFIG_FOUND AND XSPE_PLATFORM STREQUAL "unix" AND NOT WIN32)
     foreach(m "XCB;xcb" "XCB_SHM;xcb-shm" "XCB_RANDR;xcb-randr" "XCB_RENDER;xcb-render" "XCB_XINPUT;xcb-xinput"
-            "X11;x11" "XEXT;xext" "XRANDR;xrandr" "XRENDER;xrender" "XI;xi")
+            "XCB_PRESENT;xcb-present" "X11;x11" "X11_XCB;x11-xcb" "XEXT;xext" "XRANDR;xrandr" "XRENDER;xrender" "XI;xi")
         list(GET m 0 v)
         list(GET m 1 mod)
         if(NOT TARGET PkgConfig::XSPE_PC_${v})
@@ -717,13 +675,20 @@ set(xspe_have_xcb OFF)
 if(TARGET PkgConfig::XSPE_PC_XCB AND TARGET PkgConfig::XSPE_PC_XCB_SHM AND NOT WIN32 AND NOT APPLE)
     set(xspe_have_xcb ON)
 endif()
+# x11_xlib is winx11.c on Xlib's own connection (XGetXCBConnection): Xlib, its XCB bridge and XCB's MIT-SHM
 set(xspe_have_xlib OFF)
-if(TARGET PkgConfig::XSPE_PC_X11 AND TARGET PkgConfig::XSPE_PC_XEXT AND NOT WIN32 AND NOT APPLE)
+if(TARGET PkgConfig::XSPE_PC_X11 AND TARGET PkgConfig::XSPE_PC_X11_XCB AND xspe_have_xcb)
     set(xspe_have_xlib ON)
+endif()
+# x11_raw needs no library: a socket, System V shared memory (MIT-SHM)
+set(xspe_have_xraw OFF)
+if(XSPE_PLATFORM STREQUAL "unix" AND NOT WIN32 AND NOT APPLE)
+    set(xspe_have_xraw ON)
 endif()
 set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_sdl3 ${xspe_have_sdl3})
 set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xcb ${xspe_have_xcb})
 set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xlib ${xspe_have_xlib})
+set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_raw ${xspe_have_xraw})
 # the default: sdl where SDL 3 is; else win on Windows; else x11; else none. MS-DOS: none
 if(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_window_default none)
@@ -733,17 +698,18 @@ elseif(xspe_have_sdl3)
     set(xspe_window_default sdl)
 elseif(WIN32)
     set(xspe_window_default win)
-elseif(xspe_have_xcb OR xspe_have_xlib)
+elseif(xspe_have_xraw OR xspe_have_xcb OR xspe_have_xlib)
     set(xspe_window_default x11)
 else()
     set(xspe_window_default none)
 endif()
 xspe_host_option(XSPE_WINDOW_HOST ${xspe_window_default}
-    "the window host (the default: sdl where SDL 3 is; else win on Windows, x11 where XCB or Xlib is, android on Android, none)"
+    "the window host (the default: sdl where SDL 3 is; else win on Windows, x11 on unix, android on Android, none)"
     ROWS
     "sdl3|unix|SDL 3's window: its Vulkan surface, a streaming texture for a picture in memory (window/winsdl.c)"
     "x11_xcb|unix|an X11 window through XCB: VK_KHR_xcb_surface, MIT-SHM for a picture in memory (window/winx11.c)"
-    "x11_xlib|unix|an X11 window through Xlib: VK_KHR_xlib_surface, XShm for a picture in memory, every event copied by Xlib (window/winxlib.c)"
+    "x11_xlib|unix|an X11 window on Xlib's connection, XCB's paths through XGetXCBConnection: VK_KHR_xlib_surface, MIT-SHM and Present as x11_xcb (window/winxlib.c)"
+    "x11_raw|unix|an X11 window, the wire protocol spoken by us (no Xlib, no XCB): our own request ring and receive buffer, MIT-SHM + Present, DRI3 for a GPU host's dma-bufs (no WSI) (window/winxraw.c)"
     "win_raw|unix:Windows|a Win32 window on a pump thread of its own: VK_KHR_win32_surface, a DIB section for a picture in memory (window/winwin.c)"
     "android_sc|android>=29+app|the app's window with a child ASurfaceControl: AHardwareBuffers as scanout buffers (a raw GPU's dma-bufs), each show a transaction paced by AChoreographer (window/winand.c)"
     "android_ndk|android+app|the app's ANativeWindow: a picture locked in the window's own buffer, VK_KHR_android_surface (window/winand.c)"
@@ -751,7 +717,7 @@ xspe_host_option(XSPE_WINDOW_HOST ${xspe_window_default}
     "android_fbdev|android+root|the display's framebuffer, /dev/graphics/fb0, mapped, two pages panned (window/winkms.c)"
     "none|unix,dos,android|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
     "sdl|=sdl3|SDL's window: the newest SDL there is"
-    "x11|=x11_xcb,x11_xlib|an X11 window: XCB where it is, else Xlib"
+    "x11|=x11_raw,x11_xcb,x11_xlib|an X11 window: our own wire protocol, else XCB, else Xlib"
     "win|=win_raw|a Win32 window"
     "android|=android_sc,android_ndk,android_kms,android_fbdev|Android's display: in an app its window (SurfaceControl from API 29), rooted the display itself (KMS, else the framebuffer)")
 if(XSPE_WINDOW_HOST_IS MATCHES "^(x11_|win_)" AND XSPE_GPU STREQUAL "mtl")
@@ -790,14 +756,128 @@ else()
     set(XSPE_WINDOW_COUNT 1)
 endif()
 xspe_switch(window-sdl3 VAR XSPE_WINDOW_SDL3 DOC "the window host is SDL 3 (XSPE_WINDOW_HOST=sdl3, or sdl)")
-xspe_switch(window-x11-xcb VAR XSPE_WINDOW_X11_XCB DOC "the window host is X11 through XCB (XSPE_WINDOW_HOST=x11_xcb, or x11)")
+xspe_switch(window-x11-xcb VAR XSPE_WINDOW_X11_XCB DOC "the window host is X11 through XCB (XSPE_WINDOW_HOST=x11_xcb, or x11 where x11_raw cannot build)")
 xspe_switch(window-x11-xlib VAR XSPE_WINDOW_X11_XLIB DOC "the window host is X11 through Xlib (XSPE_WINDOW_HOST=x11_xlib, or x11 without XCB)")
+xspe_switch(window-x11-raw VAR XSPE_WINDOW_X11_RAW DOC "the window host is X11's wire protocol, spoken by us (XSPE_WINDOW_HOST=x11_raw, or x11)")
 xspe_switch(window-win-raw VAR XSPE_WINDOW_WIN_RAW DOC "the window host is raw Win32 (XSPE_WINDOW_HOST=win_raw, or win)")
 xspe_switch(window-android-sc VAR XSPE_WINDOW_ANDROID_SC DOC "the window host is the app's window with an ASurfaceControl (XSPE_WINDOW_HOST=android_sc, or android in an app from API 29)")
 xspe_switch(window-android-ndk VAR XSPE_WINDOW_ANDROID_NDK DOC "the window host is the app's ANativeWindow (XSPE_WINDOW_HOST=android_ndk, or android in an app below API 29)")
 xspe_switch(window-android-kms VAR XSPE_WINDOW_ANDROID_KMS DOC "the window host is the display through atomic KMS (XSPE_WINDOW_HOST=android_kms, or android rooted)")
 xspe_switch(window-android-fbdev VAR XSPE_WINDOW_ANDROID_FBDEV DOC "the window host is the display's framebuffer (XSPE_WINDOW_HOST=android_fbdev, or android rooted below API 21)")
 xspe_switch(window-none VAR XSPE_WINDOW_NONE DOC "the build has no window system (XSPE_WINDOW_HOST=none): offscreen, or the platform's direct display")
+# The X server's facts (docs/window.md, "Build-time X11 facts"): with the window build model native, the target
+# server is probed now (tools/x11probe: XSPE_X11_DISPLAY, else DISPLAY) and its facts baked into the kit
+# (<build>/gen/x11facts.h: each extension's presence, opcode, events, errors and version, the root visual and depth,
+# RandR's refresh, RENDER's format), so the back end asks nothing of them at start and leaves out an absent
+# extension's code; dynamic, every fact is asked at run time. XSPE_WINDOW_MODEL (cmake/buildmodel.cmake, branch
+# dynbuild) decides when it is there; until then XSPE_X11_PROBE ON (the default) is native, OFF dynamic (CI, or a
+# build for another machine's server). The C sees KIT_MODEL_WINDOW_DYNAMIC 0 or 1.
+if(XSPE_WINDOW_HOST_IS MATCHES "^x11_")
+    option(XSPE_X11_PROBE "the X server's facts probed at configure and baked (native), else asked at run time" ON)
+    set(XSPE_X11_DISPLAY "" CACHE STRING "the X server to probe (XSPE_X11_PROBE): a DISPLAY; empty: DISPLAY's")
+    if(DEFINED XSPE_WINDOW_MODEL)
+        if(XSPE_WINDOW_MODEL STREQUAL "dynamic")
+            set(xspe_x11_native OFF)
+        else()
+            set(xspe_x11_native ON)
+        endif()
+    else()
+        set(xspe_x11_native ${XSPE_X11_PROBE})
+    endif()
+    set(XSPE_X11_FACTS_BAKED OFF)
+    set(XSPE_X11_HAS_XI2 ON)
+    if(xspe_x11_native)
+        include(${CMAKE_CURRENT_LIST_DIR}/x11probe.cmake)
+        xspe_x11_probe()
+    endif()
+endif()
+# The input host (docs/hid.md, "Back ends"): the back end that writes the abstract HID state (src/lib/hid.lisp);
+# only its file is compiled into the kit (cmake/kit.cmake), and the platform resolute's hid.c calls it with no
+# indirection. Adding a back end is one row here and its file in kit.cmake. It follows the window host: the X11
+# back ends read the window's own connection (x11_raw's one pump; XCB's for x11_xinput and x11_core, Xlib's through
+# XGetXCBConnection), so each is available only with its window back end, and the default is the window's family.
+find_path(XSPE_SDL3_INCLUDE SDL3/SDL.h)
+if(NOT XSPE_SDL3_INCLUDE OR (DEFINED XSPE_WITH_SDL3 AND NOT XSPE_WITH_SDL3))
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_sdl3 OFF)
+endif()
+set(xspe_x11raw_win OFF)
+set(xspe_x11xcb_win OFF)
+if(XSPE_WINDOW_HOST_IS STREQUAL "x11_raw")
+    set(xspe_x11raw_win ON)
+elseif(XSPE_WINDOW_HOST_IS STREQUAL "x11_xcb" OR XSPE_WINDOW_HOST_IS STREQUAL "x11_xlib")
+    set(xspe_x11xcb_win ON)
+endif()
+foreach(xspe_ih x11_raw x11_raw_xi2 x11_raw_core)
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_${xspe_ih} ${xspe_x11raw_win})
+endforeach()
+set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_core ${xspe_x11xcb_win})
+if(xspe_x11xcb_win AND TARGET PkgConfig::XSPE_PC_XCB_XINPUT)
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_xinput ON)
+else()
+    set(XSPE_HOST_AVAIL_XSPE_INPUT_HOST_x11_xinput OFF)
+endif()
+if(xspe_x11raw_win OR xspe_x11xcb_win)
+    set(xspe_input_default x11)
+elseif(XSPE_PLATFORM STREQUAL "unix" AND XSPE_SDL3_INCLUDE AND (NOT DEFINED XSPE_WITH_SDL3 OR XSPE_WITH_SDL3))
+    set(xspe_input_default sdl)
+elseif(XSPE_PLATFORM STREQUAL "dos")
+    set(xspe_input_default dos)
+elseif(XSPE_PLATFORM STREQUAL "android")
+    set(xspe_input_default android)
+else()
+    set(xspe_input_default none)
+endif()
+xspe_host_option(XSPE_INPUT_HOST ${xspe_input_default}
+    "the input host (the default: x11 with an X11 window, sdl where SDL 3 is, dos on MS-DOS, android on Android, else none)"
+    ROWS
+    "sdl3|unix|SDL 3's gamepads, the window's keyboard (SDL's own key array, in place) and mouse (tools/ctil/resolute/sdl3/hidsdl.c)"
+    "sdl|=sdl3|SDL: the newest SDL there is"
+    "dos|dos|the PC keyboard by the 8042 and the loader's IRQ 1 (set 1 to HID usages), the gameport at 201h (tools/ctil/resolute/dos/hiddos.c)"
+    "x11_raw|unix|the x11_raw window's connection: XI2's raw events where the server has XI 2.0, else the core events, both compiled in (tools/ctil/resolute/hid/hidxraw.c)"
+    "x11_raw_xi2|unix|the x11_raw window's connection, XI2's raw events alone: RawKeyPress/Release, RawButtonPress/Release, RawMotion (hid/hidxraw.c)"
+    "x11_raw_core|unix|the x11_raw window's connection, the core events alone: KeyPress/Release, ButtonPress/Release, MotionNotify (hid/hidxraw.c)"
+    "x11_xinput|unix|the x11_xcb or x11_xlib window's XCB connection, XI2's raw events through xcb-xinput (hid/hidxcb.c)"
+    "x11_core|unix|the x11_xcb or x11_xlib window's XCB connection, the core events (hid/hidxcb.c)"
+    "ainput|android+app|the app's AInputQueue, read without a wait on the pump, unbatched (View.requestUnbufferedDispatch) from API 30 (tools/ctil/resolute/android/ainput.c)"
+    "evdev|android+root,unix:Linux,unix:FreeBSD|the kernel's input devices, /dev/input/event*, read raw without a wait (tools/ctil/resolute/unix/evdev.c)"
+    "android|=ainput,evdev|Android's input: the app's queue, or evdev when rooted"
+    "x11|=x11_raw,x11_xinput,x11_core|the X11 window's own connection: x11_raw with the raw window, else XI2 through XCB, else XCB's core events"
+    "none|unix,dos,android|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
+foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
+    string(TOUPPER ${xspe_ih} xspe_ih_u)
+    if(DEFINED CACHE{XSPE_INPUT_${xspe_ih_u}})
+        message(FATAL_ERROR "XSPE_INPUT_${xspe_ih_u} follows XSPE_INPUT_HOST: give -DXSPE_INPUT_HOST=${xspe_ih}")
+    endif()
+    if(XSPE_INPUT_HOST_IS STREQUAL xspe_ih)
+        set(XSPE_INPUT_${xspe_ih_u} ON)
+    else()
+        set(XSPE_INPUT_${xspe_ih_u} OFF)
+    endif()
+endforeach()
+xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
+xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")
+xspe_switch(input-ainput VAR XSPE_INPUT_AINPUT DOC "the input host is the Android app's AInputQueue (XSPE_INPUT_HOST=ainput, or android in an app)")
+xspe_switch(input-evdev VAR XSPE_INPUT_EVDEV DOC "the input host is evdev, /dev/input/event* (XSPE_INPUT_HOST=evdev, or android rooted)")
+# one connection, one pump: the raw input reads the raw window's socket, XCB's input the XCB connection
+if(XSPE_INPUT_HOST_IS MATCHES "^x11_raw" AND NOT XSPE_WINDOW_HOST_IS STREQUAL "x11_raw")
+    message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} reads the x11_raw window's connection, and the window host is "
+        "${XSPE_WINDOW_HOST_IS}: -DXSPE_WINDOW_HOST=x11_raw, or -DXSPE_INPUT_HOST=x11 (the window's own)")
+endif()
+if(XSPE_INPUT_HOST_IS MATCHES "^x11_(xinput|core)$" AND NOT XSPE_WINDOW_HOST_IS MATCHES "^x11_(xcb|xlib)$")
+    message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} reads an XCB connection, x11_xcb's or x11_xlib's (through "
+        "XGetXCBConnection), and the window host is ${XSPE_WINDOW_HOST_IS}: -DXSPE_WINDOW_HOST=x11_xcb, or "
+        "-DXSPE_INPUT_HOST=x11 (the window's own)")
+endif()
+if(XSPE_INPUT_HOST_IS STREQUAL "x11_raw_xi2" AND XSPE_X11_FACTS_BAKED AND NOT XSPE_X11_HAS_XI2)
+    message(FATAL_ERROR "XSPE_INPUT_HOST=x11_raw_xi2: the X server probed (${XSPE_X11_PROBED}) has no XI 2.0: "
+        "-DXSPE_INPUT_HOST=x11_raw_core, or x11_raw")
+endif()
+xspe_switch(input-x11-raw VAR XSPE_INPUT_X11_RAW DOC "the input host is the x11_raw window's connection, XI2 or the core events (XSPE_INPUT_HOST=x11_raw)")
+xspe_switch(input-x11-raw-xi2 VAR XSPE_INPUT_X11_RAW_XI2 DOC "the input host is the x11_raw window's XI2 raw events (XSPE_INPUT_HOST=x11_raw_xi2)")
+xspe_switch(input-x11-raw-core VAR XSPE_INPUT_X11_RAW_CORE DOC "the input host is the x11_raw window's core events (XSPE_INPUT_HOST=x11_raw_core)")
+xspe_switch(input-x11-xinput VAR XSPE_INPUT_X11_XINPUT DOC "the input host is XI2 through xcb-xinput (XSPE_INPUT_HOST=x11_xinput)")
+xspe_switch(input-x11-core VAR XSPE_INPUT_X11_CORE DOC "the input host is XCB's core events (XSPE_INPUT_HOST=x11_core)")
+xspe_switch(input-none VAR XSPE_INPUT_NONE DOC "the build has no input device (XSPE_INPUT_HOST=none): the pad script alone")
 if(XSPE_WINDOW_COUNT GREATER 1)
     set(XSPE_WINDOW_MUXED ON)
 else()

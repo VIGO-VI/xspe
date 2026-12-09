@@ -1,20 +1,48 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # A window back end against a real window system (backend.c): compiled as a build with that window host compiles
-# it, then run; x11_xcb on an Xvfb of its own (xvfb.sh, never the user's display), sdl3 on SDL's offscreen driver.
-# Vulkan's surface is checked on lavapipe (LVP, its ICD) when VKINC is given. "skipped" when there is no display.
-# cmake -DCC=... -DRT=<resolute dir> -DT=<tests/window> -DOUT=dir -DHOST=x11_xcb|sdl3 -DN=1|2
-#       [-DVKINC=... -DVKLIB=... -DLVP=icd.json] [-DSDLINC=... -DSDLLIB=...] -P backend.cmake
-file(MAKE_DIRECTORY ${OUT})
+# it, then run; the X11 hosts (x11_xcb, x11_xlib, x11_raw) on an Xvfb of their own (xvfb.sh, never the user's
+# display), sdl3 on SDL's offscreen driver. Vulkan's surface is checked on lavapipe (LVP, its ICD) when VKINC is
+# given (not on x11_raw: no WSI there). "skipped" when there is no display.
+# PROBE (x11 hosts): OFF the facts asked at run time (the window build model dynamic); ON the server probed first by
+# tools/x11probe on an Xvfb of its own and baked (native: KIT_MODEL_WINDOW_DYNAMIC 0); MISMATCH baked with the
+# release changed, which the back end must refuse at connect, said.
+# cmake -DCC=... -DRT=<resolute dir> -DT=<tests/window> -DOUT=dir -DHOST=x11_xcb|x11_xlib|x11_raw|sdl3 -DN=1|2
+#       [-DPROBE=OFF|ON|MISMATCH] [-DVKINC=... -DVKLIB=... -DLVP=icd.json] [-DSDLINC=... -DSDLLIB=...] -P backend.cmake
+if(NOT PROBE)
+    set(PROBE OFF)
+endif()
+set(tag ${HOST}_${N})
+if(NOT PROBE STREQUAL "OFF")
+    set(tag ${HOST}_${N}_probe_${PROBE})
+endif()
+file(MAKE_DIRECTORY ${OUT}/${tag})
 set(defs -DCTIL_PREFIX=t_ "-DCTIL_WINDOW_HOST=\"${HOST}\"" -DCTIL_WIN_N=${N})
 set(inc -I${RT}/common -I${RT}/window)
 set(libs)
 set(env)
-if(HOST STREQUAL "x11_xcb")
-    list(APPEND defs -DCTIL_WINDOW_X11_XCB -DCTIL_WINDOW_X11 -DCTIL_HAVE_XCB_RANDR -DCTIL_HAVE_XCB_RENDER)
+set(vk ON)
+if(HOST STREQUAL "x11_xcb" OR HOST STREQUAL "x11_xlib")
+    list(APPEND defs -DCTIL_WINDOW_X11 -DCTIL_HAVE_XCB_RANDR -DCTIL_HAVE_XCB_RENDER -DCTIL_HAVE_XCB_PRESENT
+        -DCTIL_TEST_PRESENT)
     set(srcs ${RT}/window/winx11.c)
     list(APPEND inc -I/usr/local/include)
-    set(libs -L/usr/local/lib -lxcb -lxcb-shm -lxcb-randr -lxcb-render)
-    set(run sh ${T}/xvfb.sh ${OUT})
+    set(libs -L/usr/local/lib -lxcb -lxcb-shm -lxcb-randr -lxcb-render -lxcb-present)
+    if(HOST STREQUAL "x11_xlib")
+        list(APPEND defs -DCTIL_WINDOW_X11_XLIB)
+        set(srcs ${RT}/window/winxlib.c)
+        list(APPEND libs -lX11 -lX11-xcb)
+    else()
+        list(APPEND defs -DCTIL_WINDOW_X11_XCB)
+    endif()
+    set(run sh ${T}/xvfb.sh ${OUT}/${tag})
+elseif(HOST STREQUAL "x11_raw")
+    list(APPEND defs -DCTIL_WINDOW_X11 -DCTIL_WINDOW_X11_RAW -DCTIL_TEST_PRESENT)
+    set(srcs ${RT}/window/winxraw.c)
+    list(APPEND inc -I/usr/local/include)
+    # the test's own connection (readback, the close) is XCB's; the back end uses none
+    set(libs -L/usr/local/lib -lxcb)
+    set(vk OFF)
+    set(run sh ${T}/xvfb.sh ${OUT}/${tag})
 elseif(HOST STREQUAL "sdl3")
     list(APPEND defs -DCTIL_WINDOW_SDL3 -DCTIL_WINDOW_SDL -DCTIL_HAVE_SDL3)
     set(srcs ${RT}/window/winsdl.c ${RT}/sdl3/sdl3.c)
@@ -23,9 +51,36 @@ elseif(HOST STREQUAL "sdl3")
     # SDL's offscreen driver: windows with no display, Vulkan through VK_EXT_headless_surface
     set(run ${CMAKE_COMMAND} -E env SDL_VIDEODRIVER=offscreen)
 else()
-    message(FATAL_ERROR "backend.cmake: HOST=${HOST}: x11_xcb or sdl3")
+    message(FATAL_ERROR "backend.cmake: HOST=${HOST}: x11_xcb, x11_xlib, x11_raw or sdl3")
 endif()
-if(VKINC AND VKLIB AND LVP AND EXISTS ${LVP})
+if(NOT PROBE STREQUAL "OFF")
+    # the probe: its own Xvfb (the same server binary and arguments as the run's), its facts baked
+    execute_process(COMMAND ${CC} -std=c99 -O1 -Wall -Wextra -Werror ${RT}/../../x11probe/x11probe.c
+            -o ${OUT}/${tag}/x11probe ERROR_VARIABLE err RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "x11probe: ${err}")
+    endif()
+    execute_process(COMMAND sh ${T}/xvfb.sh ${OUT}/${tag}/probe ${OUT}/${tag}/x11probe
+        OUTPUT_FILE ${OUT}/${tag}/x11facts.h ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
+    message("${err}")
+    if(rc EQUAL 77)
+        message("skipped (${HOST}: no Xvfb to probe)")
+        return()
+    elseif(NOT rc EQUAL 0)
+        message(FATAL_ERROR "x11probe: exit ${rc}")
+    endif()
+    if(PROBE STREQUAL "MISMATCH")
+        file(READ ${OUT}/${tag}/x11facts.h f)
+        string(REGEX REPLACE "XRAW_FACTS_INIT { (\"[^\"]*\"), [0-9]+u" "XRAW_FACTS_INIT { \\1, 1u" f "${f}")
+        file(WRITE ${OUT}/${tag}/x11facts.h "${f}")
+    endif()
+    list(APPEND defs -DKIT_MODEL_WINDOW_DYNAMIC=0)
+    # -iquote: before every -I (the build's own gen/ may come with CC, its facts the configure's)
+    list(APPEND inc -iquote ${OUT}/${tag})
+else()
+    list(APPEND defs -DKIT_MODEL_WINDOW_DYNAMIC=1)
+endif()
+if(vk AND VKINC AND VKLIB AND LVP AND EXISTS ${LVP})
     list(APPEND defs -DCTIL_TEST_VK)
     list(APPEND inc -I${VKINC})
     list(APPEND libs ${VKLIB})
@@ -35,15 +90,20 @@ else()
     list(APPEND defs -DCTIL_WINDOW_NO_VULKAN -DCTIL_SDL3_NO_VULKAN)
 endif()
 execute_process(COMMAND ${CC} -std=c99 -O1 -Wall -Wextra -Werror ${defs} ${inc} ${T}/backend.c ${RT}/window/window.c
-        ${srcs} ${libs} -o ${OUT}/backend_${HOST}_${N}
+        ${srcs} ${libs} -o ${OUT}/${tag}/backend
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "backend.c on ${HOST}: ${err}")
 endif()
-execute_process(COMMAND ${run} ${OUT}/backend_${HOST}_${N}
+execute_process(COMMAND ${run} ${OUT}/${tag}/backend
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 120)
 message("${out}${err}")
-if(rc EQUAL 77 OR "${out}" MATCHES "^skipped")
+if(PROBE STREQUAL "MISMATCH")
+    if(NOT "${err}" MATCHES "not the one the build probed")
+        message(FATAL_ERROR "the ${HOST} back end took a server that is not the one it was built for")
+    endif()
+    message("refused, as it must be (${HOST})")
+elseif(rc EQUAL 77 OR "${out}" MATCHES "^skipped")
     message("skipped (${HOST})")
 elseif(NOT rc EQUAL 0)
     message(FATAL_ERROR "the ${HOST} back end, ${N} window(s): exit ${rc}")

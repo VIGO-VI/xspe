@@ -487,6 +487,24 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/evdev.c)
     elseif(XSPE_INPUT_HOST_IS STREQUAL "ainput")
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/android/ainput.c)
+    elseif(XSPE_INPUT_HOST_IS MATCHES "^x11_raw")
+        # the x11_raw window's connection (cmake/switch.cmake refuses another window host): the core events, XI2's
+        # raw events, or both
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/hid/hidxraw.c)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XRAW_INPUT)
+        if(NOT XSPE_INPUT_HOST_IS STREQUAL "x11_raw_core")
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XRAW_XI2)
+        endif()
+        if(XSPE_INPUT_HOST_IS STREQUAL "x11_raw_xi2")
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XRAW_XI2_ONLY)
+        endif()
+    elseif(XSPE_INPUT_HOST_IS STREQUAL "x11_xinput" OR XSPE_INPUT_HOST_IS STREQUAL "x11_core")
+        # the x11_xcb (or x11_xlib) window's XCB connection
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/hid/hidxcb.c)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XCB_INPUT)
+        if(XSPE_INPUT_HOST_IS STREQUAL "x11_xinput")
+            target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XCB_XI2)
+        endif()
     endif()
     # the window host (XSPE_WINDOW_HOST, cmake/switch.cmake; docs/window.md): window.c, and the back end's one file
     # with its CTIL_WINDOW_<HOST> and its family's (CTIL_WINDOW_SDL, _X11, _WIN), its libraries linked; a host that

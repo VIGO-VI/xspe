@@ -1,5 +1,7 @@
 /* backend.c - a window back end run against a real window system (tests/window/backend.cmake): the sdl3 back end
- * on SDL's offscreen driver, x11_xcb on Xvfb. Exit 77 (skipped) when the back end has no display.
+ * on SDL's offscreen driver, x11_xcb, x11_xlib and x11_raw on Xvfb. Exit 77 (skipped) when the back end has no
+ * display. The X11 checks (the readback, the close) go through a connection of the test's own (XCB), so that they
+ * see the server's side whichever back end made the window.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * What it checks, each window of the build (CTIL_WIN_N: 2 with the multiplexer):
@@ -11,6 +13,8 @@
  *   close       the window system's close (X11: a WM_DELETE_WINDOW message sent by another client) -> CLOSE,
  *               its stamp, the ring's event with its window
  *   Vulkan      (CTIL_TEST_VK, lavapipe through VK_DRIVER_FILES) the window's surface made and supported
+ *   Present     (CTIL_TEST_PRESENT: x11_raw, x11_xcb) the shows completed: the vsync stamp (UST) and MSC set,
+ *               the MSC rising; the connection's fd given (CTIL_WIN_NATIVE_FD)
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -20,12 +24,8 @@
 
 #ifdef CTIL_TEST_VK
 #include <vulkan/vulkan.h>
-#if defined(CTIL_WINDOW_X11_XCB)
-#include <xcb/xcb.h>
-#include <vulkan/vulkan_xcb.h>
 #endif
-#endif
-#if defined(CTIL_WINDOW_X11_XCB)
+#if defined(CTIL_WINDOW_X11)
 #include <xcb/xcb.h>
 #endif
 #include "window.h"
@@ -67,11 +67,20 @@ static uint32_t pattern(uint32_t x, uint32_t y, uint32_t w)
 	return ((x * 7 + w * 40) & 0xFF) | ((y * 5) & 0xFF) << 8 | ((x ^ y) & 0xFF) << 16 | 0xFF000000u;
 }
 
-#if defined(CTIL_WINDOW_X11_XCB)
+#if defined(CTIL_WINDOW_X11)
+/* the test's own connection */
+static xcb_connection_t *test_conn(void)
+{
+	static xcb_connection_t *c;
+	if (!c)
+		c = xcb_connect(NULL, NULL);
+	return c;
+}
+
 /* window W's pixel (x, y) as the server has it, the description's R-low order */
 static uint32_t read_pixel(uint32_t w, uint32_t x, uint32_t y)
 {
-	xcb_connection_t *c = CTIL_N(win_native)(w, CTIL_WIN_NATIVE_XCB);
+	xcb_connection_t *c = test_conn();
 	xcb_window_t win = (xcb_window_t)(uintptr_t)CTIL_N(win_native)(w, CTIL_WIN_NATIVE_XCB_WINDOW);
 	xcb_get_image_reply_t *r = xcb_get_image_reply(c, xcb_get_image(c, XCB_IMAGE_FORMAT_Z_PIXMAP, win,
 		(int16_t)x, (int16_t)y, 1, 1, ~0u), NULL);
@@ -86,7 +95,7 @@ static uint32_t read_pixel(uint32_t w, uint32_t x, uint32_t y)
 /* another client's close of window W: WM_DELETE_WINDOW, as a window manager sends it [ICCCM 4.2.8.1] */
 static void send_close(uint32_t w)
 {
-	xcb_connection_t *c = xcb_connect(NULL, NULL);
+	xcb_connection_t *c = test_conn();
 	xcb_window_t win = (xcb_window_t)(uintptr_t)CTIL_N(win_native)(w, CTIL_WIN_NATIVE_XCB_WINDOW);
 	xcb_intern_atom_reply_t *p = xcb_intern_atom_reply(c, xcb_intern_atom(c, 0, 12, "WM_PROTOCOLS"), NULL);
 	xcb_intern_atom_reply_t *d = xcb_intern_atom_reply(c, xcb_intern_atom(c, 0, 16, "WM_DELETE_WINDOW"), NULL);
@@ -102,7 +111,6 @@ static void send_close(uint32_t w)
 	xcb_flush(c);
 	free(p);
 	free(d);
-	xcb_disconnect(c);
 }
 #else
 static void send_close(uint32_t w)
@@ -178,12 +186,21 @@ int main(void)
 		show(w, 320, 240);
 		show(w, 320, 240);
 	}
-#if defined(CTIL_WINDOW_X11_XCB)
+#if defined(CTIL_WINDOW_X11)
+	/* the first pictures shown: pump until the server has done them (Present's show is at a vblank) */
+	for (w = 0; w < CTIL_WIN_N; w++)
+		CTIL_N(win_pic_begin)(w, 320, 240);
+	CTIL_N(host_win_pump)();
+	sleep_ms(50);
 	for (w = 0; w < CTIL_WIN_N; w++) {
 		CHECK(read_pixel(w, 13, 17) == (pattern(13, 17, w) & 0xFFFFFF), "window %u: pixel (13,17) %06x, stored %06x",
 		      w, read_pixel(w, 13, 17), pattern(13, 17, w) & 0xFFFFFF);
 		show(w, 160, 120);
 	}
+	for (w = 0; w < CTIL_WIN_N; w++)
+		CTIL_N(win_pic_begin)(w, 160, 120);
+	CTIL_N(host_win_pump)();
+	sleep_ms(100);   /* Present shows at the next vblank */
 	for (w = 0; w < CTIL_WIN_N; w++) {
 		CHECK(read_pixel(w, 2 * 13, 2 * 17) == (pattern(13, 17, w) & 0xFFFFFF),
 		      "window %u: scaled pixel (26,34) %06x, the picture's (13,17) %06x", w, read_pixel(w, 26, 34),
@@ -192,6 +209,38 @@ int main(void)
 		      "window %u: scaled pixel (27,35) %06x, the picture's (13,17) %06x", w, read_pixel(w, 27, 35),
 		      pattern(13, 17, w) & 0xFFFFFF);
 	}
+#endif
+#ifdef CTIL_TEST_PRESENT
+	/* Present: the completions' UST and MSC, the MSC rising with more shows; the connection's fd */
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		uint64_t msc0, msc1, ust;
+		int k;
+		for (k = 0; k < 400 && !CTIL_N(host_win_stamp)(w, CTIL_WIN_STAMP_VSYNC); k++) {
+			CTIL_N(host_win_pump)();
+			sleep_ms(5);
+		}
+		msc0 = CTIL_N(host_win_stamp)(w, CTIL_WIN_STAMP_MSC);
+		ust = CTIL_N(host_win_stamp)(w, CTIL_WIN_STAMP_VSYNC);
+		CHECK(ust != 0, "window %u: no Present completion (no vsync stamp)", w);
+		for (k = 0; k < 4; k++)
+			show(w, 160, 120);
+		for (k = 0; k < 400; k++) {
+			CTIL_N(host_win_pump)();
+			if (CTIL_N(host_win_stamp)(w, CTIL_WIN_STAMP_MSC) >= msc0 + 3)
+				break;
+			sleep_ms(5);
+		}
+		msc1 = CTIL_N(host_win_stamp)(w, CTIL_WIN_STAMP_MSC);
+		CHECK(msc1 >= msc0 + 3, "window %u: FIFO shows did not take a vblank each (MSC %llu -> %llu)", w,
+		      (unsigned long long)msc0, (unsigned long long)msc1);
+		printf("window %u: Present: MSC %llu -> %llu, vsync %llu us ago, refresh %u mHz\n", w,
+		       (unsigned long long)msc0, (unsigned long long)msc1,
+		       (unsigned long long)((CTIL_N(host_win_now)() - CTIL_N(host_win_stamp)(w, CTIL_WIN_STAMP_VSYNC)) / 1000),
+		       CTIL_N(host_win_get)(w, CTIL_WIN_GET_REFRESH));
+	}
+#endif
+#if defined(CTIL_WINDOW_X11)
+	CHECK(CTIL_N(win_native)(0, CTIL_WIN_NATIVE_FD) != NULL, "no connection fd (CTIL_WIN_NATIVE_FD)");
 #endif
 	/* fit, full screen, windowed */
 	for (w = 0; w < CTIL_WIN_N; w++) {

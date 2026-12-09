@@ -29,8 +29,21 @@
  * xcb_poll_for_reply) frees it; with both in flight, the older one's reply is waited for (the server's pace, the
  * FIFO a compositor gives). Copies: 0 on the CPU, 1 in the server (2 with a compositor's own).
  *
- * Vulkan: VK_KHR_xcb_surface on the window [VK-WSI]. The input back end (x11_xinput, x11_core) takes the window's
- * device events from this pump; until it is built they are dropped here.
+ * Present [PRESENT] (CTIL_HAVE_XCB_PRESENT, and the server has it): the picture's pixmap (or, scaled, a window-sized
+ * pixmap RENDER composited it into) shown by PresentPixmap at a target MSC, the window's CompleteNotify and
+ * IdleNotify on a special event queue of their own (xcb_register_for_special_xge, polled by the pump): the
+ * completion's UST and MSC the vsync stamp, the IdleNotify the segment's free signal in place of GetInputFocus.
+ *
+ * x11_xlib (winxlib.c includes this file with CTIL_WINDOW_X11_XLIB): the connection is Xlib's (XOpenDisplay), XCB's
+ * under it taken with XGetXCBConnection and its event queue given to XCB (XSetEventQueueOwner), so every path here
+ * is the same; Vulkan's surface is VK_KHR_xlib_surface on the Display.
+ *
+ * The facts (xfacts.h): with the window build model native (KIT_MODEL_WINDOW_DYNAMIC 0) RENDER's format of the root
+ * visual and RandR's refresh are the configure probe's, and their round trips at the first open are gone; XCB still
+ * asks QueryExtension itself, once, the first time an extension's request is made.
+ *
+ * Vulkan: VK_KHR_xcb_surface on the window [VK-WSI]. The input back end (hidxcb.c: x11_xinput, x11_core) takes the
+ * window's device events from this pump (CTIL_XCB_INPUT); without it they are dropped here.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
@@ -38,6 +51,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <poll.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
 
@@ -50,12 +64,33 @@
 #ifdef CTIL_HAVE_XCB_RENDER
 #include <xcb/render.h>
 #endif
+#ifdef CTIL_HAVE_XCB_PRESENT
+#include <xcb/present.h>
+#endif
+#if defined(CTIL_XCB_INPUT) && defined(CTIL_XCB_XI2)
+#include <xcb/xinput.h>
+#endif
+#ifdef CTIL_WINDOW_X11_XLIB
+#include <X11/Xlib.h>
+#include <X11/Xlib-xcb.h>
+#endif
 #ifndef CTIL_WINDOW_NO_VULKAN
 #include <vulkan/vulkan.h>
+#ifdef CTIL_WINDOW_X11_XLIB
+#include <vulkan/vulkan_xlib.h>
+#else
 #include <vulkan/vulkan_xcb.h>
+#endif
 #endif
 
 #include "window.h"
+#include "xfacts.h"
+
+#ifdef CTIL_XCB_INPUT
+/* the input back end's (hidxcb.c): a device event at NS; XI's major opcode, 0 without XI2 */
+void CTIL_N(xcb_input_event)(const xcb_generic_event_t *e, uint64_t ns);
+extern uint8_t CTIL_N(xcb_xi_opcode);
+#endif
 
 enum { A_PROTOCOLS, A_DELETE, A_STATE, A_FULLSCREEN, A_HIDDEN, A_NAME, A_UTF8, A_CHECK, A_ATOMS };
 static const char *const atom_names[A_ATOMS] = {
@@ -77,6 +112,15 @@ static int has_render;
 static xcb_render_pictformat_t window_format;
 #endif
 static xcb_cursor_t blank_cursor;
+#ifdef CTIL_WINDOW_X11_XLIB
+static Display *dpy;
+#endif
+#ifdef CTIL_HAVE_XCB_PRESENT
+static int has_present;
+static xcb_special_event_t *present_q[CTIL_WIN_N];
+static uint64_t last_target[CTIL_WIN_N], last_msc[CTIL_WIN_N], first_msc[CTIL_WIN_N], first_ust[CTIL_WIN_N];
+static uint32_t present_serial, refresh_now[CTIL_WIN_N];
+#endif
 
 /* a window: its id, the size the server last said, the mode asked for; its two pictures */
 static xcb_window_t window[CTIL_WIN_N];
@@ -94,6 +138,12 @@ struct pic {
 	xcb_render_picture_t src, dst;
 #endif
 	unsigned busy;                        /* the show's GetInputFocus: its reply frees the segment */
+	xcb_pixmap_t busy_pixmap;             /* Present holds this pixmap until its IdleNotify */
+	xcb_pixmap_t spix;                    /* the window-sized pixmap a scaled picture is composited into */
+#ifdef CTIL_HAVE_XCB_RENDER
+	xcb_render_picture_t spict;
+#endif
+	uint32_t sw, sh;
 };
 static struct pic pics[CTIL_WIN_N][PICS];
 static uint32_t pic_next[CTIL_WIN_N];
@@ -113,12 +163,22 @@ static int connect_once(void)
 	int n, i;
 	if (conn)
 		return 0;
+#ifdef CTIL_WINDOW_X11_XLIB
+	/* Xlib's connection, XCB's under it: the events read by XCB */
+	dpy = XOpenDisplay(NULL);
+	if (!dpy)
+		return -1;
+	conn = XGetXCBConnection(dpy);
+	XSetEventQueueOwner(dpy, XCBOwnsEventQueue);
+	n = DefaultScreen(dpy);
+#else
 	conn = xcb_connect(NULL, &n);
 	if (xcb_connection_has_error(conn)) {
 		xcb_disconnect(conn);
 		conn = NULL;
 		return -1;
 	}
+#endif
 	{
 		xcb_screen_iterator_t it = xcb_setup_roots_iterator(xcb_get_setup(conn));
 		for (; it.rem && n > 0; n--)
@@ -131,6 +191,9 @@ static int connect_once(void)
 #endif
 #ifdef CTIL_HAVE_XCB_RENDER
 	xcb_prefetch_extension_data(conn, &xcb_render_id);
+#endif
+#ifdef CTIL_HAVE_XCB_PRESENT
+	xcb_prefetch_extension_data(conn, &xcb_present_id);
 #endif
 	for (i = 0; i < A_ATOMS; i++)
 		ac[i] = xcb_intern_atom(conn, 0, (uint16_t)strlen(atom_names[i]), atom_names[i]);
@@ -158,7 +221,14 @@ static int connect_once(void)
 #ifdef CTIL_HAVE_XCB_RENDER
 	ext = xcb_get_extension_data(conn, &xcb_render_id);
 	has_render = ext && ext->present;
+#if !KIT_MODEL_WINDOW_DYNAMIC
+	/* the probe's: no round trip */
+	window_format = XF.render_format;
+	has_render = has_render && window_format != 0;
+	if (0) {
+#else
 	if (has_render) {
+#endif
 		/* the root visual's format: the windows', and the pixmaps' (the same depth and visual) */
 		xcb_render_query_pict_formats_reply_t *r = xcb_render_query_pict_formats_reply(conn,
 			xcb_render_query_pict_formats(conn), NULL);
@@ -177,6 +247,26 @@ static int connect_once(void)
 				}
 			}
 		free(r);
+	}
+#endif
+#ifdef CTIL_HAVE_XCB_PRESENT
+	ext = xcb_get_extension_data(conn, &xcb_present_id);
+	has_present = ext && ext->present;
+#endif
+#if defined(CTIL_XCB_INPUT) && defined(CTIL_XCB_XI2)
+	/* XI2's raw events on the root: the version announced (its reply not waited for), then the selection */
+	ext = xcb_get_extension_data(conn, &xcb_input_id);
+	if (ext && ext->present) {
+		struct {
+			xcb_input_event_mask_t head;
+			uint32_t mask;
+		} m = { { XCB_INPUT_DEVICE_ALL_MASTER, 1 },
+			XCB_INPUT_XI_EVENT_MASK_RAW_KEY_PRESS | XCB_INPUT_XI_EVENT_MASK_RAW_KEY_RELEASE |
+			XCB_INPUT_XI_EVENT_MASK_RAW_BUTTON_PRESS | XCB_INPUT_XI_EVENT_MASK_RAW_BUTTON_RELEASE |
+			XCB_INPUT_XI_EVENT_MASK_RAW_MOTION };
+		xcb_discard_reply(conn, xcb_input_xi_query_version(conn, 2, 2).sequence);
+		xcb_input_xi_select_events(conn, screen->root, 1, &m.head);
+		CTIL_N(xcb_xi_opcode) = ext->major_opcode;
 	}
 #endif
 	/* the hidden cursor: an empty 1x1 glyph */
@@ -205,8 +295,18 @@ static int index_of(xcb_window_t id)
 	return -1;
 }
 
+static uint32_t refresh_ask(uint32_t i);
 /* the refresh of the CRTC that shows most of window I, mHz; 0 unknown */
 static uint32_t refresh_mhz(uint32_t i)
+{
+#if !KIT_MODEL_WINDOW_DYNAMIC
+	(void)i;
+	return XF.refresh_mhz;   /* the probe's; a RandR change asks again (refresh_ask) */
+#endif
+	return refresh_ask(i);
+}
+
+static uint32_t refresh_ask(uint32_t i)
 {
 #ifdef CTIL_HAVE_XCB_RANDR
 	xcb_randr_get_screen_resources_current_reply_t *r;
@@ -314,6 +414,16 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 	if (has_randr && !opened)
 		xcb_randr_select_input(conn, screen->root, XCB_RANDR_NOTIFY_MASK_SCREEN_CHANGE);
 #endif
+#ifdef CTIL_HAVE_XCB_PRESENT
+	if (has_present) {
+		/* Present's CompleteNotify and IdleNotify on a queue of their own, polled by the pump [PRESENT] */
+		uint32_t eid = xcb_generate_id(conn);
+		xcb_present_select_input(conn, eid, window[i], XCB_PRESENT_EVENT_MASK_COMPLETE_NOTIFY |
+					 XCB_PRESENT_EVENT_MASK_IDLE_NOTIFY);
+		present_q[i] = xcb_register_for_special_xge(conn, &xcb_present_id, eid, NULL);
+		last_target[i] = last_msc[i] = first_msc[i] = first_ust[i] = 0;
+	}
+#endif
 	xcb_map_window(conn, window[i]);
 	CTIL_N(win_reset)(i);
 	ns = CTIL_N(win_now_ns)();
@@ -340,8 +450,14 @@ static void pic_free(uint32_t i, uint32_t k)
 		xcb_render_free_picture(conn, p->src);
 	if (p->dst)
 		xcb_render_free_picture(conn, p->dst);
-	p->src = p->dst = 0;
+	if (p->spict)
+		xcb_render_free_picture(conn, p->spict);
+	p->src = p->dst = p->spict = 0;
 #endif
+	if (p->spix)
+		xcb_free_pixmap(conn, p->spix);
+	p->spix = 0;
+	p->busy_pixmap = 0;
 	xcb_free_gc(conn, p->gc);
 	xcb_free_pixmap(conn, p->pixmap);
 	xcb_shm_detach(conn, p->seg);
@@ -360,11 +476,22 @@ void CTIL_N(win_close)(uint32_t w)
 		return;
 	for (k = 0; k < PICS; k++)
 		pic_free(i, k);
+#ifdef CTIL_HAVE_XCB_PRESENT
+	if (present_q[i]) {
+		xcb_unregister_for_special_event(conn, present_q[i]);
+		present_q[i] = NULL;
+	}
+#endif
 	xcb_destroy_window(conn, window[i]);
 	window[i] = 0;
 	CTIL_N(win_store32)(&CTIL_N(win).flags[i], CTIL_N(win).flags[i] & ~(uint32_t)CTIL_WIN_OPEN);
 	if (--opened == 0) {
+#ifdef CTIL_WINDOW_X11_XLIB
+		XCloseDisplay(dpy);
+		dpy = NULL;
+#else
 		xcb_disconnect(conn);
+#endif
 		conn = NULL;
 		screen = NULL;
 	} else {
@@ -435,13 +562,52 @@ static void event(xcb_generic_event_t *e, uint64_t ns)
 			uint32_t i;
 			for (i = 0; i < CTIL_WIN_N; i++)
 				if (window[i])
-					CTIL_N(win_note)(i, CTIL_WIN_EV_REFRESH, refresh_mhz(i), ns);
+					CTIL_N(win_note)(i, CTIL_WIN_EV_REFRESH, refresh_ask(i), ns);
 		}
+#endif
+#ifdef CTIL_XCB_INPUT
+		if (t == XCB_KEY_PRESS || t == XCB_KEY_RELEASE || t == XCB_BUTTON_PRESS || t == XCB_BUTTON_RELEASE ||
+		    t == XCB_MOTION_NOTIFY || t == XCB_GE_GENERIC)
+			CTIL_N(xcb_input_event)(e, ns);
 #endif
 		/* the device events: the input back end's, when it is built (x11_xinput, x11_core) */
 		break;
 	}
 }
+
+#ifdef CTIL_HAVE_XCB_PRESENT
+/* window I's Present events: a show completed at a vblank (the vsync stamp; the refresh measured where RandR gives
+   none), a pixmap idle (its segment free) */
+static void present_event(uint32_t i, const xcb_present_generic_event_t *e, uint64_t ns)
+{
+	uint32_t k;
+	if (e->evtype == XCB_PRESENT_EVENT_COMPLETE_NOTIFY) {
+		const xcb_present_complete_notify_event_t *c = (const xcb_present_complete_notify_event_t *)e;
+		if (c->kind != XCB_PRESENT_COMPLETE_KIND_PIXMAP)
+			return;
+		CTIL_N(win_vsync)(i, c->ust * 1000u, c->msc);
+		if (!first_msc[i]) {
+			first_msc[i] = c->msc;
+			first_ust[i] = c->ust;
+		} else if (!CTIL_N(win).refresh_mhz[i] || refresh_now[i]) {
+			if (c->msc > first_msc[i] + 2 && c->ust > first_ust[i]) {
+				uint32_t r = (uint32_t)((c->msc - first_msc[i]) * 1000000000ull / (c->ust - first_ust[i]));
+				uint32_t o = refresh_now[i];
+				if (!o || r > o + o / 100 || r + o / 100 < o) {
+					refresh_now[i] = r;
+					CTIL_N(win_note)(i, CTIL_WIN_EV_REFRESH, r, ns);
+				}
+			}
+		}
+		last_msc[i] = c->msc;
+	} else if (e->evtype == XCB_PRESENT_EVENT_IDLE_NOTIFY) {
+		const xcb_present_idle_notify_event_t *d = (const xcb_present_idle_notify_event_t *)e;
+		for (k = 0; k < PICS; k++)
+			if (pics[i][k].busy_pixmap == d->pixmap)
+				pics[i][k].busy_pixmap = 0;
+	}
+}
+#endif
 
 /* window I's wants; the server's (or the window manager's) answers come back as events */
 static void apply_wants(uint32_t i, uint64_t ns)
@@ -508,6 +674,13 @@ uint32_t CTIL_N(win_pump)(void)
 		event(e, ns);
 		free(e);
 	}
+#ifdef CTIL_HAVE_XCB_PRESENT
+	for (i = 0; i < CTIL_WIN_N; i++)
+		while (present_q[i] && (e = xcb_poll_for_special_event(conn, present_q[i]))) {
+			present_event(i, (const xcb_present_generic_event_t *)e, ns);
+			free(e);
+		}
+#endif
 	/* the server gone: every window closed */
 	if (xcb_connection_has_error(conn)) {
 		for (i = 0; i < CTIL_WIN_N; i++)
@@ -536,6 +709,31 @@ static int pic_ready(struct pic *p, int wait)
 {
 	void *r;
 	xcb_generic_error_t *err = NULL;
+#ifdef CTIL_HAVE_XCB_PRESENT
+	if (p->busy_pixmap) {
+		/* Present's IdleNotify: the pump takes it; WAIT polls the connection's fd for it (the server's pace) */
+		uint32_t i, k;
+		do {
+			xcb_generic_event_t *e;
+			for (i = 0; i < CTIL_WIN_N; i++)
+				for (k = 0; k < PICS; k++)
+					if (&pics[i][k] == p)
+						while (present_q[i] && (e = xcb_poll_for_special_event(conn, present_q[i]))) {
+							present_event(i, (const xcb_present_generic_event_t *)e,
+								      CTIL_N(win_now_ns)());
+							free(e);
+						}
+			if (p->busy_pixmap && wait) {
+				struct pollfd q = { xcb_get_file_descriptor(conn), POLLIN, 0 };
+				xcb_flush(conn);
+				if (poll(&q, 1, 1000) == 0)
+					p->busy_pixmap = 0;   /* never idle: reused (a torn picture, not a hang) */
+			}
+		} while (p->busy_pixmap && wait);
+		if (p->busy_pixmap)
+			return 0;
+	}
+#endif
 	if (!p->busy)
 		return 1;
 	if (wait) {
@@ -613,6 +811,51 @@ int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height)
 	struct pic *p = &pics[i][k];
 	if (!window[i] || !p->pix || p->w != width || p->h != height)
 		return -1;
+#ifdef CTIL_HAVE_XCB_PRESENT
+	if (has_present) {
+		xcb_pixmap_t shown = p->pixmap;
+		uint64_t target = 0;
+		uint32_t mode = CTIL_N(win).present[i];
+#ifdef CTIL_HAVE_XCB_RENDER
+		if (has_render && ww && wh && (ww != width || wh != height)) {
+			/* scaled into a window-sized pixmap of the picture's own, which Present shows */
+			xcb_render_transform_t m = {
+				(xcb_render_fixed_t)(((uint64_t)width << 16) / ww), 0, 0,
+				0, (xcb_render_fixed_t)(((uint64_t)height << 16) / wh), 0,
+				0, 0, 1 << 16
+			};
+			if (p->spix && (p->sw != ww || p->sh != wh)) {
+				xcb_render_free_picture(conn, p->spict);
+				xcb_free_pixmap(conn, p->spix);
+				p->spix = 0;
+			}
+			if (!p->spix) {
+				p->spix = xcb_generate_id(conn);
+				xcb_create_pixmap(conn, 24, p->spix, window[i], (uint16_t)ww, (uint16_t)wh);
+				p->spict = xcb_generate_id(conn);
+				xcb_render_create_picture(conn, p->spict, p->spix, window_format, 0, NULL);
+				p->sw = ww;
+				p->sh = wh;
+			}
+			xcb_render_set_picture_transform(conn, p->src, m);
+			xcb_render_composite(conn, XCB_RENDER_PICT_OP_SRC, p->src, XCB_NONE, p->spict, 0, 0, 0, 0, 0, 0,
+					     (uint16_t)ww, (uint16_t)wh);
+			shown = p->spix;
+		}
+#endif
+		if (mode == CTIL_WIN_FIFO) {
+			target = last_target[i] + 1 > last_msc[i] + 1 ? last_target[i] + 1 : last_msc[i] + 1;
+			last_target[i] = target;
+		}
+		xcb_present_pixmap(conn, window[i], shown, ++present_serial, XCB_NONE, XCB_NONE, 0, 0, XCB_NONE, XCB_NONE,
+				   XCB_NONE, mode == CTIL_WIN_IMMEDIATE ? XCB_PRESENT_OPTION_ASYNC : 0, target, 0, 0, 0,
+				   NULL);
+		p->busy_pixmap = shown;
+		pic_next[i] = k ^ 1;
+		xcb_flush(conn);
+		return 0;
+	}
+#endif
 #ifdef CTIL_HAVE_XCB_RENDER
 	if (has_render && ww && wh && (ww != width || wh != height)) {
 		/* the window's pixel (x, y) from the picture's (x * width / ww, ...): the transform maps the
@@ -643,11 +886,44 @@ void *CTIL_N(win_native)(uint32_t w, uint32_t what)
 	case CTIL_WIN_NATIVE_XCB: return conn;
 	case CTIL_WIN_NATIVE_XCB_WINDOW: return window[i] ? (void *)(uintptr_t)window[i] : NULL;
 	case CTIL_WIN_NATIVE_XCB_ROOT: return screen ? (void *)(uintptr_t)screen->root : NULL;
+	case CTIL_WIN_NATIVE_FD: return conn ? (void *)(intptr_t)(xcb_get_file_descriptor(conn) + 1) : NULL;
+#ifdef CTIL_WINDOW_X11_XLIB
+	case CTIL_WIN_NATIVE_XLIB_DISPLAY: return dpy;
+#endif
 	default: return NULL;
 	}
 }
 
 #ifndef CTIL_WINDOW_NO_VULKAN
+#ifdef CTIL_WINDOW_X11_XLIB
+const char *const *CTIL_N(win_vk_extensions)(uint32_t *count)
+{
+	static const char *const ext[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_XLIB_SURFACE_EXTENSION_NAME };
+	*count = 2;
+	return ext;
+}
+
+int CTIL_N(win_vk_surface)(uint32_t w, VkInstance instance, VkSurfaceKHR *surface)
+{
+	uint32_t i = CTIL_WIN_I(w);
+	VkXlibSurfaceCreateInfoKHR ci;
+	PFN_vkCreateXlibSurfaceKHR create =
+		(PFN_vkCreateXlibSurfaceKHR)vkGetInstanceProcAddr(instance, "vkCreateXlibSurfaceKHR");
+	VkResult r;
+	if (!window[i] || !create)
+		return -1;
+	memset(&ci, 0, sizeof ci);
+	ci.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
+	ci.dpy = dpy;
+	ci.window = window[i];
+	r = create(instance, &ci, NULL, surface);
+	if (r != VK_SUCCESS) {
+		fprintf(stderr, "window: vkCreateXlibSurfaceKHR: %d\n", (int)r);
+		return -1;
+	}
+	return 0;
+}
+#else
 const char *const *CTIL_N(win_vk_extensions)(uint32_t *count)
 {
 	static const char *const ext[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_XCB_SURFACE_EXTENSION_NAME };
@@ -675,6 +951,7 @@ int CTIL_N(win_vk_surface)(uint32_t w, VkInstance instance, VkSurfaceKHR *surfac
 	}
 	return 0;
 }
+#endif
 #endif
 
 int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out)
@@ -726,4 +1003,35 @@ int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 	(void)i;
 	(void)acquire_fence_fd;
 	return -1;
+}
+
+int CTIL_N(win_dmabuf_import)(uint32_t w, uint32_t i, int fd, uint32_t width, uint32_t height, uint32_t stride,
+			      uint32_t offset, uint32_t fourcc, uint64_t modifier)
+{
+	(void)w;
+	(void)i;
+	(void)fd;
+	(void)width;
+	(void)height;
+	(void)stride;
+	(void)offset;
+	(void)fourcc;
+	(void)modifier;
+	fprintf(stderr, "window: a GPU host's dma-bufs shown with no WSI are x11_raw's (DRI3 + Present)\n");
+	return -1;
+}
+
+int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
+{
+	(void)w;
+	(void)i;
+	(void)acquire_fence_fd;
+	return -1;
+}
+
+int CTIL_N(win_dmabuf_idle)(uint32_t w, uint32_t i)
+{
+	(void)w;
+	(void)i;
+	return 1;
 }

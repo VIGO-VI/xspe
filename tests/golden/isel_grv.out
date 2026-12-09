@@ -141,6 +141,13 @@ floats: trunc(-1.5) = -1 1
 floats: fract(-1.5) = 0.5 1
 floats: minNum(NaN, 2) = 2 1
 floats: maxNum(1, 2) = 2 1
+floats: max2(1, 2) = 2 1
+floats: max2(NaN, 2) = NaN 1
+floats: max2(2, NaN) = 2 1
+floats: max2(-0, +0) = -0 1
+floats: min2(2, 1) = 1 1
+floats: min2(2, NaN) = 2 1
+floats: min2(+0, -0) = +0 1
 floats: NaN < 1 false 1
 floats: -0 = +0 1
 floats: NaN /= 1 false (ordered) 1
@@ -175,8 +182,8 @@ graphics: the kill and the sample live: 1
 15 const #BFC00000 u
 16 const #C0000000 u
 17 const #BF800000 u
-18 const u
-19 const #80000000 u
+18 const #80000000 u
+19 const u
 20 const #00000001 u
 21 const #FFFFFFFF u
 22 const #4F800000 u

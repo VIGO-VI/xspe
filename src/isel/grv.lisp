@@ -171,6 +171,10 @@
 ;; minNum and maxNum (IEEE 754-2008): a quiet NaN gives the other operand, as GPUs' min and max
 (defgrv-kind "fmin" (a b) :u32 :float t (fminnum :f32 a b))
 (defgrv-kind "fmax" (a b) :u32 :float t (fmaxnum :f32 a b))
+;; C's a > b ? a : b (the RSX's MIN and MAX, CL's MIN and MAX on floats): shade.lisp's FMIN2 and FMAX2, written
+;; out. Not minNum: a NaN in either operand gives A, and of -0 and +0 the first
+(defgrv-kind "fmin2" (a b) :u32 :float t (if (= (flt :f32 b a) 1) b a))
+(defgrv-kind "fmax2" (a b) :u32 :float t (if (= (flt :f32 a b) 1) b a))
 (defgrv-kind "frcp" (a) :u32 :float t :approx-ok t (fdiv :f32 :rne #x3F800000 a))                 ; 1 / A, correctly rounded
 (defgrv-kind "frsq" (a) :u32 :float t :approx-ok t (fdiv :f32 :rne #x3F800000 (fsqrt :f32 :rne a))) ; 1 / sqrt(A), two roundings
 ;; shade.lisp's helpers: the host's function, exact at IEEE 754-2019 9.2's special values

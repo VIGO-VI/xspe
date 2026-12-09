@@ -94,14 +94,20 @@ xspe_eval_test(isel_synth ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/synth.li
 xspe_eval_test(isel_synthnative ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/synthnative.lisp)
 # the evaluator's C versions of the e-graph's functions (ctil's src/egraph.c) against the Lisp
 # the run-time RVSDG's store (src/isel/grv.lisp): hash-consing, folding, dead nodes, uniformity
-xspe_eval_test(isel_grv ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp
+xspe_eval_test(isel_grv ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${CMAKE_CURRENT_LIST_DIR}/grv.lisp)
+# the float model (src/isel/fmodel*.lisp, docs/float.md): FP contraction's rules in the unsafe build only, each
+# model whatever XSPE_FLOAT_MODEL the build takes
+xspe_eval_test(isel_grvfm_exact ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_FMODEL_EXACT}
+    ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfmodel.lisp)
+xspe_eval_test(isel_grvfm_unsafe ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_FMODEL_UNSAFE}
+    ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${CMAKE_CURRENT_LIST_DIR}/grvfmodel.lisp)
 # its cost a node, lowered (not a ctest): build the target grv_bench, run build/tests/grv_bench
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.c
     COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/grv_bench.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
-        ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
         ${CMAKE_CURRENT_LIST_DIR}/grvbench.lisp
-    DEPENDS ctil ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp
+    DEPENDS ctil ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
         ${CMAKE_CURRENT_LIST_DIR}/grvbench.lisp
     COMMENT "the grv bench's C")
 set(grv_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)

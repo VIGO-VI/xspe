@@ -1,0 +1,7 @@
+a * b + c: fadd fmul param
+c + a * b: fadd param fmul
+a * b - c: fsub fmul param
+c - a * b: fsub param fmul
+approx-ok: fdiv fsqrt frcp frsq fex2 flg2 fsin fcos
+contract: fmad>ffma ffma>fmad
+[exit 0]

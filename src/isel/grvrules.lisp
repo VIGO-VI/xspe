@@ -32,13 +32,21 @@
   (export '(grv-host-kind-plans grv-host-fusions grv-dump-host-plans grv-prove-rules))
 
   (defun grv-prove-rules ()
-    "every rule of grv.lisp proved -> their count; a rule that does not hold is named in the error"
+    "every rule of grv.lisp proved (a float model's checked) -> the count proved; a rule that does not hold is
+     named in the error"
     (let ((n 0))
       (dolist (r (grv-rule-list) n)
-        (destructuring-bind (kind pat res) r
-          (if (and (consp res) (eq (car res) :arm))
+        (destructuring-bind (kind pat res &optional model) r
+          (cond
+            ;; a rule of a float model is no equality (FP contraction): its kinds checked, not proved
+            (model (grv-rule-check-kinds r))
+            ;; a rule of nested patterns: the pattern's meaning and the result's, each kind's body put in
+            ((or (some #'consp pat) (and (consp res) (eq (car res) :node)))
+             (grv-prove-nested-rule r))
+            ((and (consp res) (eq (car res) :arm))
               (unless (and (string= kind "gamma") (member (first pat) '(0 1)) (= (second res) (- 1 (first pat))))
-                (error "grvrules: the rule ~S is not a γ's arm" r))
+                (error "grvrules: the rule ~S is not a γ's arm" r)))
+            (t
               (let* ((params (grv-kind-prop kind :params)) (okinds (grv-kind-prop kind :okinds))
                      (body (sublis (loop for v in pat for p in params when (integerp v) collect (cons p v))
                                    (grv-kind-prop kind :body)))
@@ -47,8 +55,53 @@
                      (want (if (integerp res) (nth res params) (second res))))
                 (multiple-value-bind (def assume) (op-strip-undef body)
                   (unless (eq (car (op-prove-plan-eq `(wrap 32 ,def) want fields assume)) :proved)
-                    (error "grvrules: the rule ~S does not hold" r)))))
-          (setq n (+ n 1))))))
+                    (error "grvrules: the rule ~S does not hold" r))))))
+          ;; a float model's rules are checked, not counted as proved
+          (unless model (setq n (+ n 1)))))))
+
+  (defun grv-rule-check-kinds (r)
+    "rule R's kinds each named once with their operands' count (a rule not proved: a float model's)"
+    (labels ((pat (p) (when (consp p)
+                        (unless (= (length (rest p)) (length (grv-kind-prop (first p) :params)))
+                          (error "grvrules: ~S in the rule ~S: the kind takes ~D operands" p r
+                                 (length (grv-kind-prop (first p) :params))))
+                        (mapc #'pat (rest p))))
+             (res (x) (when (and (consp x) (eq (car x) :node))
+                        (unless (= (length (cddr x)) (length (grv-kind-prop (second x) :params)))
+                          (error "grvrules: ~S in the rule ~S: the kind takes ~D operands" x r
+                                 (length (grv-kind-prop (second x) :params))))
+                        (mapc #'res (cddr x)))))
+      (pat (cons (first r) (second r)))
+      (res (third r))
+      t))
+
+  (defun grv-rule-meaning (p leaves)
+    "the meaning of a rule's pattern or result P: kinds' bodies with their operands put in; LEAVES the
+     symbols of the leaves"
+    (cond ((integerp p) p)
+          ((symbolp p) (if (member p leaves) p (error "grvrules: no leaf ~S" p)))
+          ((eq (car p) :const) (second p))
+          ((eq (car p) :node) (grv-rule-meaning (cons (second p) (cddr p)) leaves))
+          (t (sublis (mapcar #'cons (grv-kind-prop (first p) :params)
+                             (mapcar (lambda (x) (grv-rule-meaning x leaves)) (rest p)))
+                     (grv-kind-prop (first p) :body)))))
+
+  (defun grv-prove-nested-rule (r)
+    "rule R of nested patterns or a made result: proved equal (their leaves 32-bit values; _ none)"
+    (grv-rule-check-kinds r)
+    (destructuring-bind (kind pat res &optional model) r
+      (declare (ignore model))
+      (let* ((leaves nil))
+        (labels ((walk (p) (cond ((eq p '_) (error "grvrules: _ in a nested rule ~S" r))
+                                 ((symbolp p) (pushnew p leaves))
+                                 ((consp p) (mapc #'walk (rest p))))))
+          (mapc #'walk pat))
+        (let ((lhs (grv-rule-meaning (cons kind pat) leaves))
+              (rhs (if (integerp res) (grv-rule-meaning (nth res pat) leaves) (grv-rule-meaning res leaves))))
+          (unless (eq (car (op-prove-plan-eq `(wrap 32 ,lhs) `(wrap 32 ,rhs) (mapcar (lambda (l) (cons l 32)) leaves)
+                                             nil))
+                      :proved)
+            (error "grvrules: the rule ~S does not hold" r))))))
 
   (defun grv-kind-lambda (name)
     "kind NAME's meaning as (lambda params body)"

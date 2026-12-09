@@ -84,16 +84,20 @@
    :effect t (a store), :set (:base or a back end), :fold nil (not folded), :hoist t (no operands: made
    in region 0 wherever it is asked for), :cse nil (never found made: a region's node), :weak t (only
    operand 0 keeps its value live: the others only order), :float t (an f32 kind: no plan searched until
-   the hosts have float forms), and its meaning in core's vocabulary (the last form) on 32-bit lanes;
+   the hosts have float forms), :approx-ok t (a non-primitive IEEE function: under the unsafe float model
+   the host's fastest form, exact or not), :contract K (under the unsafe float model a plan of kind K
+   serves too: fmad and ffma), and its meaning in core's vocabulary (the last form) on 32-bit lanes;
    :okinds the operands' kinds (all :u32 when absent)"
   (let ((uniform (getf (butlast rest) :uniform :operands)) (effect (getf (butlast rest) :effect))
         (set (getf (butlast rest) :set :base)) (fold (getf (butlast rest) :fold t))
         (hoist (getf (butlast rest) :hoist)) (cse (getf (butlast rest) :cse t)) (weak (getf (butlast rest) :weak))
-        (float (getf (butlast rest) :float))
+        (float (getf (butlast rest) :float)) (approx-ok (getf (butlast rest) :approx-ok))
+        (contract (getf (butlast rest) :contract))
         (okinds (getf (butlast rest) :okinds (mapcar (constantly :u32) params))) (body (car (last rest))))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
        (setq *grv-kinds* (cons '(,name :params ,params :type ,type :uniform ,uniform :effect ,effect :set ,set
-                                       :fold ,fold :hoist ,hoist :cse ,cse :weak ,weak :float ,float :okinds ,okinds
+                                       :fold ,fold :hoist ,hoist :cse ,cse :weak ,weak :float ,float :approx-ok ,approx-ok
+                                       :contract ,contract :okinds ,okinds
                                        :body ,body)
                                (remove ,name *grv-kinds* :key #'first :test #'string=)))
        ,name)))
@@ -160,20 +164,20 @@
 (defgrv-kind "fadd" (a b) :u32 :float t (fadd :f32 :rne a b))
 (defgrv-kind "fsub" (a b) :u32 :float t (fsub :f32 :rne a b))
 (defgrv-kind "fmul" (a b) :u32 :float t (fmul :f32 :rne a b))
-(defgrv-kind "fmad" (a b c) :u32 :float t (fadd :f32 :rne (fmul :f32 :rne a b) c))   ; A * B + C, two roundings
-(defgrv-kind "ffma" (a b c) :u32 :float t (ffma :f32 :rne a b c))                    ; one rounding
-(defgrv-kind "fdiv" (a b) :u32 :float t (fdiv :f32 :rne a b))
-(defgrv-kind "fsqrt" (a) :u32 :float t (fsqrt :f32 :rne a))
+(defgrv-kind "fmad" (a b c) :u32 :float t :contract "ffma" (fadd :f32 :rne (fmul :f32 :rne a b) c))   ; A * B + C, two roundings
+(defgrv-kind "ffma" (a b c) :u32 :float t :contract "fmad" (ffma :f32 :rne a b c))                    ; one rounding
+(defgrv-kind "fdiv" (a b) :u32 :float t :approx-ok t (fdiv :f32 :rne a b))
+(defgrv-kind "fsqrt" (a) :u32 :float t :approx-ok t (fsqrt :f32 :rne a))
 ;; minNum and maxNum (IEEE 754-2008): a quiet NaN gives the other operand, as GPUs' min and max
 (defgrv-kind "fmin" (a b) :u32 :float t (fminnum :f32 a b))
 (defgrv-kind "fmax" (a b) :u32 :float t (fmaxnum :f32 a b))
-(defgrv-kind "frcp" (a) :u32 :float t (fdiv :f32 :rne #x3F800000 a))                 ; 1 / A, correctly rounded
-(defgrv-kind "frsq" (a) :u32 :float t (fdiv :f32 :rne #x3F800000 (fsqrt :f32 :rne a))) ; 1 / sqrt(A), two roundings
+(defgrv-kind "frcp" (a) :u32 :float t :approx-ok t (fdiv :f32 :rne #x3F800000 a))                 ; 1 / A, correctly rounded
+(defgrv-kind "frsq" (a) :u32 :float t :approx-ok t (fdiv :f32 :rne #x3F800000 (fsqrt :f32 :rne a))) ; 1 / sqrt(A), two roundings
 ;; shade.lisp's helpers: the host's function, exact at IEEE 754-2019 9.2's special values
-(defgrv-kind "fex2" (a) :u32 :float t (fexp2 :f32 a))
-(defgrv-kind "flg2" (a) :u32 :float t (flog2 :f32 a))
-(defgrv-kind "fsin" (a) :u32 :float t (fsin :f32 a))
-(defgrv-kind "fcos" (a) :u32 :float t (fcos :f32 a))
+(defgrv-kind "fex2" (a) :u32 :float t :approx-ok t (fexp2 :f32 a))
+(defgrv-kind "flg2" (a) :u32 :float t :approx-ok t (flog2 :f32 a))
+(defgrv-kind "fsin" (a) :u32 :float t :approx-ok t (fsin :f32 a))
+(defgrv-kind "fcos" (a) :u32 :float t :approx-ok t (fcos :f32 a))
 (defgrv-kind "ffloor" (a) :u32 :float t (fround-int :f32 :rdn a))
 (defgrv-kind "ftrunc" (a) :u32 :float t (fround-int :f32 :rtz a))
 (defgrv-kind "ffract" (a) :u32 :float t (fsub :f32 :rne a (fround-int :f32 :rdn a)))   ; A - floor(A)
@@ -233,15 +237,24 @@
 ;;; ---- build time: the rules
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *grv-rules* nil "((kind pattern result) ...), the last first")
-  (defun grv-rule-list () (reverse *grv-rules*)))
+  (defvar *grv-rules* nil "((kind pattern result model) ...), the last first")
+  ;; *GRV-FLOAT-MODEL*: the build's float model, set by fmodel<model>.lisp (XSPE_ISEL_GRV's first file)
+  (defun grv-rule-active-p (r)
+    "true when rule R is the build's: a rule of no model always, one of :unsafe in the unsafe float model only"
+    (or (null (fourth r)) (eq (fourth r) *grv-float-model*)))
+  (defun grv-rule-list () (reverse *grv-rules*))
+  (defun grv-active-rule-list () (remove-if-not #'grv-rule-active-p (grv-rule-list))))
 
-(defmacro defgrv-rule (kind pattern result)
-  "a node of KIND whose operands match PATTERN (each _ any value, or an integer: a constant of it) is RESULT:
-   k its operand k, (:const n) the constant n of the kind's type, (:arm k) a γ's arm k (0 then, 1 else)"
+(defmacro defgrv-rule (kind pattern result &key model)
+  "a node of KIND whose operands match PATTERN is RESULT. A pattern's operand: _ any value, an integer (a
+   constant of it), a symbol (a leaf: the same symbol twice the same node) or (kind operand ...) (a node of
+   that kind, its operands matched in turn). RESULT: k its operand k, (:const n) the constant n of the
+   kind's type, (:arm k) a γ's arm k (0 then, 1 else), or (:node kind x ...) a node made of the leaves,
+   (:const n) and (:node ...) in turn. MODEL :unsafe: only under the unsafe float model (*GRV-FLOAT-MODEL*:
+   a rewrite that is no equality, not proved, as FP contraction); none: every build's, proved"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (grv-kind-number ,kind)
-     (setq *grv-rules* (cons '(,kind ,pattern ,result)
+     (setq *grv-rules* (cons '(,kind ,pattern ,result ,model)
                              (remove-if (lambda (r) (and (string= (first r) ,kind) (equal (second r) ',pattern)))
                                         *grv-rules*)))
      ,kind))
@@ -279,39 +292,75 @@
 ;; a decision on a constant: its arm
 (defgrv-rule "gamma" (1) (:arm 0))
 (defgrv-rule "gamma" (0) (:arm 1))
+;; FP contraction, the unsafe float model's only (docs/float.md, "The float model"): a product feeding a
+;; sum or a difference is one fmad, whose plan is fmad's or ffma's, the cheaper (grv.lisp's :contract;
+;; grvrules.lisp). A difference's negated operand is its sign flipped (fneg: an xor of the sign bit)
+(defgrv-rule "fadd" (("fmul" a b) c) (:node "fmad" a b c) :model :unsafe)
+(defgrv-rule "fadd" (c ("fmul" a b)) (:node "fmad" a b c) :model :unsafe)
+(defgrv-rule "fsub" (("fmul" a b) c) (:node "fmad" a b (:node "xor" c (:const #x80000000))) :model :unsafe)
+(defgrv-rule "fsub" (c ("fmul" a b)) (:node "fmad" (:node "xor" a (:const #x80000000)) b c) :model :unsafe)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun grv-rule-match (pattern ops)
+    "the tests that the operand forms OPS match PATTERN, in an order that reads a node's operands only after
+     its kind is tested -> (values tests ((leaf . form) ...))"
+    (let ((tests nil) (leaves nil))
+      (labels ((walk (p o)
+                 (cond ((eq p '_) nil)
+                       ((integerp p) (push `(and (grv-const-p ,o) (= (grv-imm-of ,o) ,p)) tests))
+                       ((symbolp p) (let ((e (assoc p leaves)))
+                                      (if e (push `(= ,o ,(cdr e)) tests) (setq leaves (acons p o leaves)))))
+                       (t (push `(= (aref *grv-kind* ,o) ,(grv-kind-number (first p))) tests)
+                          (push `(= (aref *grv-nargs* ,o) ,(length (rest p))) tests)
+                          (loop for q in (rest p) for j from 0 do (walk q `(grv-arg-of ,o ,j)))))))
+        (loop for p in pattern for o in ops do (walk p o)))
+      (values (nreverse tests) leaves)))
+
   (defun grv-rule-tests (pattern ops)
     "the tests that the operands OPS match PATTERN"
-    (loop for v in pattern for o in ops
-          when (integerp v) collect `(and (grv-const-p ,o) (= (grv-imm-of ,o) ,v)))))
+    (nth-value 0 (grv-rule-match pattern ops)))
+
+  (defun grv-rule-build (res leaves type)
+    "the form that makes result RES ((:node ...) or (:const n)) of the leaves' forms LEAVES, of TYPE"
+    (cond ((symbolp res) (or (cdr (assoc res leaves)) (error "grv: a rule's result reads ~S, no leaf" res)))
+          ((eq (car res) :const) `(grv-make (grv-kind "const") ,type ,(second res) 0 0 0 0))
+          ((eq (car res) :node)
+           (let* ((kind (second res)) (args (cddr res))
+                  (forms (mapcar (lambda (a) (grv-rule-build a leaves (if (and (consp a) (eq (car a) :const))
+                                                                          (grv-type-number kind) type)))
+                                 args)))
+             `(grv-node ,(grv-kind-number kind) ,(grv-type-number kind) 0 ,(or (first forms) 0)
+                        ,(or (second forms) 0) ,(or (third forms) 0) ,(length forms))))
+          (t (error "grv: a rule's result ~S" res)))))
 
 (defmacro grv-rules-case (kind type a b c n)
-  "the node a rule makes of KIND on A B C (N operands) + 1, or 0: no rule"
+  "the node a rule makes of KIND on A B C (N operands) + 1, or 0: no rule (the build's float model's)"
   (let ((ops (list a b c)))
     `(case ,kind
-       ,@(loop for name in (remove-duplicates (mapcar #'first (grv-rule-list)) :test #'string= :from-end t)
+       ,@(loop for name in (remove-duplicates (mapcar #'first (grv-active-rule-list)) :test #'string= :from-end t)
                for rules = (remove-if-not (lambda (r) (and (string= (first r) name)
                                                            (not (and (consp (third r)) (eq (car (third r)) :arm)))))
-                                          (grv-rule-list))
+                                          (grv-active-rule-list))
                when rules
                  collect `(,(grv-kind-number name)
                            (cond ,@(loop for r in rules
                                          collect (let ((pat (second r)) (res (third r)))
-                                                   `((and (= ,n ,(length pat)) ,@(grv-rule-tests pat ops))
-                                                     ,(if (integerp res)
-                                                          `(+ ,(nth res ops) 1)
-                                                          `(+ (grv-make (grv-kind "const") ,type ,(second res) 0 0 0 0) 1)))))
+                                                   (multiple-value-bind (tests leaves) (grv-rule-match pat ops)
+                                                     `((and (= ,n ,(length pat)) ,@tests)
+                                                       ,(cond ((integerp res) `(+ ,(nth res ops) 1))
+                                                              ((eq (car res) :const)
+                                                               `(+ (grv-make (grv-kind "const") ,type ,(second res) 0 0 0 0) 1))
+                                                              (t `(+ ,(grv-rule-build res leaves type) 1)))))))
                                  (t 0))))
        (t 0))))
 
 (defmacro grv-arm-case (kind p)
   "the arm (+ 1) a rule takes of a node of region kind KIND on the predicate P, or 0"
   `(case ,kind
-     ,@(loop for name in (remove-duplicates (mapcar #'first (grv-rule-list)) :test #'string= :from-end t)
+     ,@(loop for name in (remove-duplicates (mapcar #'first (grv-active-rule-list)) :test #'string= :from-end t)
              for rules = (remove-if-not (lambda (r) (and (string= (first r) name) (consp (third r))
                                                          (eq (car (third r)) :arm)))
-                                        (grv-rule-list))
+                                        (grv-active-rule-list))
              when rules
                collect `(,(grv-kind-number name)
                          (cond ,@(loop for r in rules

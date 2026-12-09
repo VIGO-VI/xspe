@@ -25,9 +25,19 @@
 # XSPE_ISEL_PPCX86, XSPE_ISEL_RV64RV64...), for tests that load one pair:
 # they are set for every host layer and pair in src/isel, whatever the build
 # selects. xspe_isel_host_pairs: the build's pairs onto its CPU host.
+# the float model of every grv back end (docs/float.md, "The float model"): exact, each float kind its core
+# meaning; unsafe, the non-primitive kinds (:approx-ok) the host's fastest form and FP contraction free.
+# fmodel<model>.lisp, first of XSPE_ISEL_GRV: what grv.lisp and its back ends read (*GRV-FLOAT-MODEL*)
+set(XSPE_FLOAT_MODEL exact CACHE STRING "grv's float model: exact (each float kind its core meaning) or unsafe")
+set_property(CACHE XSPE_FLOAT_MODEL PROPERTY STRINGS exact unsafe)
+if(NOT XSPE_FLOAT_MODEL MATCHES "^(exact|unsafe)$")
+    message(FATAL_ERROR "XSPE_FLOAT_MODEL is exact or unsafe, not ${XSPE_FLOAT_MODEL}")
+endif()
+set(XSPE_ISEL_FMODEL_EXACT ${CMAKE_CURRENT_LIST_DIR}/fmodelexact.lisp)
+set(XSPE_ISEL_FMODEL_UNSAFE ${CMAKE_CURRENT_LIST_DIR}/fmodelunsafe.lisp)
 # the run-time RVSDG (grv.lisp, docs/meta.md): loaded by the back ends that build it, after XSPE_ISEL_CORE's
 # package.lisp: an i915 kit's (below)
-set(XSPE_ISEL_GRV ${CMAKE_CURRENT_LIST_DIR}/grv.lisp)
+set(XSPE_ISEL_GRV ${CMAKE_CURRENT_LIST_DIR}/fmodel${XSPE_FLOAT_MODEL}.lisp ${CMAKE_CURRENT_LIST_DIR}/grv.lisp)
 # host APIs as command ISAs (docs/hostisa.md): the declarations and the frame's solver, after XSPE_ISEL_CORE's
 # package.lisp; each back end's table is src/hostisa/<option>/<host>.lisp
 set(XSPE_ISEL_HOSTISA ${CMAKE_CURRENT_LIST_DIR}/hostisa.lisp)

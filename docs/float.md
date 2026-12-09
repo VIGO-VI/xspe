@@ -11,6 +11,7 @@
 * [Lowering (ctil)](#lowering-ctil)
 * [Exact cases for instruction selection](#exact-cases-for-instruction-selection)
 * [Elementary functions](#elementary-functions)
+* [The float model (grv)](#the-float-model-grv)
 * [Tests](#tests)
 * [The ISAs](#the-isas)
 * [Changes to the shared contract](#changes-to-the-shared-contract)
@@ -348,6 +349,35 @@ small operand is the operand less a little) keeps its sign when underflow
 loses it. The x87's FSIN ... FYL2XP1 are their users
 (`src/isa/x86/x87.lisp`); the reduction of the operand, the special
 operands and the flags are the ISA's.
+
+## The float model (grv)
+
+One build switch for every back end of grv (`src/isel/grv.lisp`: i915's
+EU, the x86-64 CPU's, SPIR-V's), `XSPE_FLOAT_MODEL` (CMake, default
+`exact`; `src/isel/files.cmake` loads `src/isel/fmodel<model>.lisp` right
+after isel's package, which sets `*GRV-FLOAT-MODEL*`, read when the kit is
+built):
+
+* **exact**: every float kind of grv is its core meaning, bit for bit. A
+  host whose native form differs (gen 9's MATH unit) gets an exact
+  sequence of its forms, or no plan; `fmad` (two roundings) and `ffma`
+  (one) stay two kinds. Tests compare each node with GRV-FOLD.
+* **unsafe**: the kinds marked `:approx-ok` (the IEEE functions that are
+  not primitives: `fdiv fsqrt frcp frsq fex2 flg2 fsin fcos`, and pow when
+  it comes) take the host's fastest native form, with no exactness asked
+  (gen 9's MATH as it is). FP contraction is free: grv's rules of
+  `:model :unsafe` make a product feeding a sum or a difference one `fmad`
+  (`(fadd (fmul a b) c)`, either order; `fsub`'s negated operand a sign
+  flip), and a kind of `:contract` (`fmad`, `ffma`) is planned as itself
+  or as its sibling, whichever the host's cost model prices lower, with no
+  regard for the rounding difference. Tests report the largest error in
+  ULPs instead of comparing with GRV-FOLD.
+
+The primitives (add, sub, mul, ffma, the comparisons, the conversions, min
+and max, floor, trunc, fract, binary16) are exact in both models. The rules
+of a model are not proved (they are no equalities: `grvrules.lisp` checks
+their kinds only); the rules of every build are proved by SAT, a nested
+pattern's too (the kinds' bodies put in).
 
 ## Tests
 

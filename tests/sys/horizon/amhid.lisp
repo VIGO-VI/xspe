@@ -6,11 +6,11 @@
 ;; GetServiceHandle("hid"), CreateAppletResource, GetSharedMemoryHandle,
 ;; svcMapSharedMemory, SetSupportedNpadStyleSet, SetSupportedNpadIdType,
 ;; then what Npad No1 holds in the mapped memory, the unmap and the closes.
-;; The host's pad is the test's own: connected, with its right face button
+;; The host's pad is the test's own (HID slot 0 of the reference state): connected, with its right face button
 ;; (A) held from the start, so the reset's two samples have it.
 (in-package :sys.horizon.ipc)
 
-(defun lib:host-pad-state (port) (if (= port 0) (logior (ash 1 32) (ash 1 13)) 0))
+(ref-hid-set 0 (ash 1 13))
 
 (defun show-word (what v)
   (format t "~44A ~8,'0X~%" what v))

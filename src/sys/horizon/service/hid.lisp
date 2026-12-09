@@ -19,16 +19,16 @@
 ;;;;     next entry, its stamp the sampling number times two plus one while
 ;;;;     it is written and times two once it is whole; then the header's
 ;;;;     buffer count (17), count (16 at most) and tail.
-;;;;   * One controller: the host's pad 0 (lib/hosts.lisp's HOST-PAD-STATE
-;;;;     and HOST-PAD-AXES, the input interface every machine's host has,
-;;;;     with no SDL here), on Npad No1 while it is connected, in the first
+;;;;   * One controller: HID slot 0 (src/lib/hid.lisp: HOST-HID-SAMPLE at
+;;;;     each sample, the abstract state every machine's host has, with no
+;;;;     SDL here), on Npad No1 while it is connected, in the first
 ;;;;     style of FullKey and JoyDual that the program supports (a generic
 ;;;;     pad, as ScarletNX takes an SDL gamepad), else JoyDual2 (bit 12) if
-;;;;     supported, else none. Its buttons by their place on the pad, as the
-;;;;     3DS's and the Vita's hid take them: the right face button A, the
-;;;;     bottom B, the top X, the left Y; L1, R1, L2, R2 as L, R, ZL, ZR;
-;;;;     Start and Select as Plus and Minus; L3 and R3 the sticks' presses;
-;;;;     the d-pad. Each stick, -32767 to 32767 with up positive, presses
+;;;;     supported, else none. Its buttons by their place on the pad (NX-PAD,
+;;;;     solved at build time onto the abstract controls), as the 3DS's and
+;;;;     the Vita's hid take them: the right face button A, the bottom B,
+;;;;     the top X, the left Y; L1, R1, L2, R2 as L, R, ZL, ZR; Start and
+;;;;     Select as Plus and Minus; L3 and R3 the sticks' presses; the d-pad. Each stick, -32767 to 32767 with up positive, presses
 ;;;;     its direction buttons past 0x4000. While *AM-DOCKED* is 0 (handheld
 ;;;;     mode), the handheld Npad carries the same controller too.
 ;;;;   * Each Npad's header (style, colours, device type, properties,
@@ -106,28 +106,41 @@
 
 ;;; ---- the controller ---------------------------------------------------------------------------------
 
-(defun hid-pad () (host-pad-state 0))
-(defun hid-connected-p () (logbitp 32 (hid-pad)))
+;; the controller's controls (nn::hid::NpadButton's bits) at their places on a Pro Controller, in the frame of
+;; *HID-CONTROLS* (src/lib/hid.lisp): the right face button A, the bottom B, the top X, the left Y; L and R the
+;; shoulders, ZL and ZR the triggers (digital), Plus and Minus the start and select of the middle, the sticks'
+;; presses, the d-pad. Its sticks are its own (HID-AXIS below), each from the abstract stick the solve gives
+(defhid-pad nx-pad
+  (a       :button :place (40 0)    :bit 0)
+  (b       :button :place (30 10)   :bit 1)
+  (x       :button :place (30 -10)  :bit 2)
+  (y       :button :place (20 0)    :bit 3)
+  (stick-l :button :place (-15 20)  :bit 4)
+  (stick-r :button :place (15 20)   :bit 5)
+  (l       :button :place (-30 -30) :bit 6)
+  (r       :button :place (30 -30)  :bit 7)
+  (zl      :button :place (-30 -40) :bit 8)
+  (zr      :button :place (30 -40)  :bit 9)
+  (plus    :button :place (10 -5)   :bit 10 :role :start)
+  (minus   :button :place (-10 -5)  :bit 11 :role :select)
+  (left    :button :place (-40 0)   :bit 12)
+  (up      :button :place (-30 -10) :bit 13)
+  (right   :button :place (-20 0)   :bit 14)
+  (down    :button :place (-30 10)  :bit 15)
+  (lx      :axis   :axis :x :place (-15 20) :form :u8)
+  (ly      :axis   :axis :y :place (-15 20) :form :u8)
+  (rx      :axis   :axis :x :place (15 20)  :form :u8)
+  (ry      :axis   :axis :y :place (15 20)  :form :u8))
+
+(declaim (type (unsigned-byte 64) *hid-in*))
+(defparameter *hid-in* 0)                          ; the controller's sample: HOST-HID-SAMPLE of slot 0
+
+(defun hid-connected-p () (logbitp 32 (host-hid-sample 0)))
 
 (defun hid-buttons (pad)
-  "nn::hid::NpadButton from the host pad's DualShock-order bits, by place"
+  "nn::hid::NpadButton from the controller's sample PAD, by the build's solve of NX-PAD"
   (declare (type (unsigned-byte 64) pad))
-  (logior (if (logbitp 13 pad) #x1 0)       ; the right face button: A
-          (if (logbitp 14 pad) #x2 0)       ; the bottom: B
-          (if (logbitp 12 pad) #x4 0)       ; the top: X
-          (if (logbitp 15 pad) #x8 0)       ; the left: Y
-          (if (logbitp 1 pad) #x10 0)       ; L3: StickL
-          (if (logbitp 2 pad) #x20 0)       ; R3: StickR
-          (if (logbitp 10 pad) #x40 0)      ; L1: L
-          (if (logbitp 11 pad) #x80 0)      ; R1: R
-          (if (logbitp 8 pad) #x100 0)      ; L2: ZL
-          (if (logbitp 9 pad) #x200 0)      ; R2: ZR
-          (if (logbitp 3 pad) #x400 0)      ; Start: Plus
-          (if (logbitp 0 pad) #x800 0)      ; Select: Minus
-          (if (logbitp 7 pad) #x1000 0)     ; Left
-          (if (logbitp 4 pad) #x2000 0)     ; Up
-          (if (logbitp 5 pad) #x4000 0)     ; Right
-          (if (logbitp 6 pad) #x8000 0)))   ; Down
+  (hid-pad-buttons nx-pad pad 0))
 
 (defun hid-axis (v)
   "a stick's byte (centred at #x80, from the top or the left) as -32767..32767"
@@ -249,10 +262,10 @@
   (declare (type (unsigned-byte 64) lifo) (type (unsigned-byte 32) style))
   (if (= style 0)
       (hid-push-empty lifo hs-npad-storage hs-npad-common)
-      (let* ((st (hid-lifo-begin lifo hs-npad-storage)) (pad (hid-pad)) (axes (host-pad-axes 0))
-             (lx (hid-axis (ash axes -8))) (ly (- (hid-axis axes)))
-             (rx (hid-axis (ash axes -24))) (ry (- (hid-axis (ash axes -16)))))
-        (declare (type (unsigned-byte 64) st pad) (type (unsigned-byte 32) axes) (type (signed-byte 32) lx ly rx ry))
+      (let* ((st (hid-lifo-begin lifo hs-npad-storage)) (pad *hid-in*)
+             (lx (hid-axis (hid-pad-axis nx-pad lx 0 pad))) (ly (- (hid-axis (hid-pad-axis nx-pad ly 0 pad))))
+             (rx (hid-axis (hid-pad-axis nx-pad rx 0 pad))) (ry (- (hid-axis (hid-pad-axis nx-pad ry 0 pad)))))
+        (declare (type (unsigned-byte 64) st pad) (type (signed-byte 32) lx ly rx ry))
         (ww64 (+ st ho-common-sampling) *hid-samp*)
         (ww64 (+ st ho-common-buttons)
               (logior (hid-buttons pad) (stick-buttons lx ly 16) (stick-buttons rx ry 20)))
@@ -268,7 +281,9 @@
   nil)
 
 (defun hid-sample ()
-  "a sample of every ring: the layout first, as a controller may have come or gone"
+  "a sample of every ring: the controller read once (the latest the console reads it), then the layout, as a
+   controller may have come or gone"
+  (setq *hid-in* (host-hid-sample 0))
   (hid-layout)
   (setq *hid-samp* (+ *hid-samp* 1) *hid-samples* (+ *hid-samples* 1))
   (dotimes (e hid-entries)

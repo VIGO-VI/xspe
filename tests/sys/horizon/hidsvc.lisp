@@ -4,16 +4,20 @@
 ;; rings and their stamps, the samples at the virtual clock's 60 Hz, the
 ;; buttons and sticks by their place, the supported styles and ids with
 ;; the style set update event, and the empty touch screen and keyboard.
-;; The host's pad is the test's own (host-pad-state and host-pad-axes
-;; defined again). Each "ok" line checks a value against the one
+;; The host's pad is the test's own: HID slot 0 of the reference state
+;; (src/lib/hid.lisp), set by SET-PAD from a button word and stick bytes. Each "ok" line checks a value against the one
 ;; ScarletNX's hid.c (at 6954af42) writes for a generic pad on No1 in TV
 ;; mode (docked=1, its default).
 (in-package :sys.horizon.ipc)
 
-(defparameter *pad* (ash 1 32))      ; connected, nothing pressed
-(defparameter *axes* #x80808080)
-(defun lib:host-pad-state (port) (if (= port 0) *pad* 0))
-(defun lib:host-pad-axes (port) (declare (ignore port)) *axes*)
+(defun set-pad (pad axes)
+  "slot 0: PAD (bit 32 connected, bits 0..15 the buttons), AXES the sticks' bytes (right x, right y, left x,
+   left y from the top)"
+  (flet ((s16 (k) (- (* 256 (ldb (byte 8 k) axes)) 32768)))
+    (if (logbitp 32 pad)
+        (ref-hid-set 0 (logand pad #xFFFF) (s16 8) (s16 0) (s16 24) (s16 16))
+        (setf (aref *ref-hid-connected* 0) 0 (aref *ref-hid-buttons* 0) 0))))
+(set-pad (ash 1 32) #x80808080)      ; connected, nothing pressed
 
 (defconstant +va+ #x30000000)        ; where the program maps the shared memory
 (defconstant +npad0+ (+ +va+ #x9a00))
@@ -79,8 +83,8 @@
 (format t "~%---- the samples~%")
 (services-tick (clock-now))
 (check "no sample before a 60th of a second" (wr64 (+ *fk* #x10)) 2)
-(setq *pad* (logior (ash 1 32) (ash 1 13) (ash 1 3) (ash 1 4)))   ; Circle, Start, Up
-(setq *axes* #xFF807F00)                                          ; right stick right; left stick up, a touch left
+(set-pad (logior (ash 1 32) (ash 1 13) (ash 1 3) (ash 1 4))       ; Circle, Start, Up
+         #xFF807F00)                                              ; right stick right; left stick up, a touch left
 (clock-skip 16667)
 (services-tick (clock-now))
 (check "a sample after a 60th: tail 3, count 3" (list (wr64 (+ *fk* #x10)) (wr64 (+ *fk* #x18))) '(3 3))
@@ -105,7 +109,7 @@
 (request 4 102 '(0 0) :pid t :x (list (list +buf+ 4 0)))
 (ask *hid* "SetSupportedNpadIdType No2" 0)
 (check "No1 not taken: no style" (wr32 +npad0+) 0)
-(setq *pad* 0)
+(set-pad 0 #x80808080)
 (ww32 +buf+ 0)
 (request 4 102 '(0 0) :pid t :x (list (list +buf+ 4 0)))
 (ask *hid* "SetSupportedNpadIdType No1, the pad gone" 0)

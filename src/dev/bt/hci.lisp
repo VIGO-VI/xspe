@@ -197,7 +197,12 @@
 (defun bt-ev-send (bt l)
   "the event built queued for the host: 04h, its code, its length, its parameters"
   (declare (type bt-hci bt) (type serial-link l))
-  (say 3 "bt: event " (hex (bt-evcode bt) 2) "h, " (udec (bt-evn bt)) " bytes")
+  ;; --log 2: the event's code, its parameter length and its first 8 parameter bytes (for a Command Complete:
+  ;; Num_HCI_Command_Packets, the opcode, the Status, the first return parameters)
+  (say 2 "bt: event " (hex (bt-evcode bt) 2) "h, " (udec (bt-evn bt)) " bytes: "
+       (hex (logior (aref (bt-ev bt) 0) (ash (aref (bt-ev bt) 1) 8) (ash (aref (bt-ev bt) 2) 16) (ash (aref (bt-ev bt) 3) 24)) 8) " "
+       (hex (logior (aref (bt-ev bt) 4) (ash (aref (bt-ev bt) 5) 8) (ash (aref (bt-ev bt) 6) 16) (ash (aref (bt-ev bt) 7) 24)) 8)
+       " (little-endian words)")
   (serial-dev-put l 4)
   (serial-dev-put l (bt-evcode bt))
   (serial-dev-put l (bt-evn bt))
@@ -459,7 +464,8 @@
   (declare (type bt-hci bt) (type serial-link l))
   (let ((op (logior (aref (bt-buf bt) 0) (ash (aref (bt-buf bt) 1) 8))))
     (setf (bt-commands bt) (+ (bt-commands bt) 1))
-    (say 2 "bt: command " (hex op 4) "h, " (udec (bt-plen bt)) " bytes")
+    (say 2 "bt: command " (hex op 4) "h, " (udec (bt-plen bt)) " bytes: " (hex (bt-p32 bt 0) 8) " " (hex (bt-p32 bt 4) 8)
+         " " (hex (bt-p32 bt 8) 8) " (little-endian words)")
     (when (= (bt-standard bt l op) 0)
       (when (or (/= (ldb (byte 6 10) op) #x3F) (= (bt-kind bt) +bt-generic+) (= (bcm-vendor bt l op) 0))
         (bt-unknown-command bt l op))))

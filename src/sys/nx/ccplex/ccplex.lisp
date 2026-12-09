@@ -214,6 +214,16 @@
              (hex (ccplex-user-word c (+ q 12)) 8)))))
   nil)
 
+(defun ccplex-say-bytes (c va n)
+  "--log 2: the N bytes (a multiple of 16) from user VA of core C, 16 to a line as 4 little-endian words"
+  (declare (type a64 c) (type u64 va n))
+  (let ((p (logand va #xFFFFFFFFFFFFFFFC)))
+    (dotimes (k (floor n 16))
+      (let ((q (+ p (* 16 k))))
+        (say 2 "nx ccplex:   " (hex q 10) ": " (hex (ccplex-user-word c q) 8) " " (hex (ccplex-user-word c (+ q 4)) 8) " "
+             (hex (ccplex-user-word c (+ q 8)) 8) " " (hex (ccplex-user-word c (+ q 12)) 8)))))
+  nil)
+
 (defun ccplex-user-word (c va)
   "the word at user VA of core C, read as its EL0 would (its fault state kept as it was)"
   (declare (type a64 c) (type u64 va))
@@ -389,6 +399,10 @@
                 " EL0 exception ESR " (hex (aref (a64-sr c) +sr-esr-el1+) 8) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
                 " FAR " (hex (aref (a64-sr c) +sr-far-el1+) 16)
                 " x0 " (hex (aref (a64-x c) 0) 16) " x27 " (hex (aref (a64-x c) 27) 16) " lr " (hex (aref (a64-x c) 30) 10))
+           ;; an FP/SIMD access trap (EC 07h) with x0 an address: the 64 bytes there (a message an abort builds,
+           ;; its text in the words' bytes)
+           (when (and (= (ash (aref (a64-sr c) +sr-esr-el1+) -26) #x07) (>= (aref (a64-x c) 0) #x10000))
+             (ccplex-say-bytes c (aref (a64-x c) 0) 64))
            ;; at --log 3, every register of the thread and its TLS (TPIDRRO_EL0)
            (when (>= *fmt-verbose* 3)
              (dotimes (i 31)

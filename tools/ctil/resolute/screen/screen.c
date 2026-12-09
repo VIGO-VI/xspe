@@ -27,7 +27,7 @@ int32_t CTIL_N(host_scr_open)(uint32_t width, uint32_t height, uint32_t mode)
 	memset(&CTIL_N(scr), 0, sizeof CTIL_N(scr));
 #if CTIL_WIN_HOST != CTIL_WIN_HOST_NONE
 	if (mode == 1 || (mode == 0 && CTIL_N(win_available)())) {
-		if (CTIL_N(win_open)(width, height, CTIL_WIN_OPEN_PICTURE))
+		if (CTIL_N(win_open)(0, width, height, CTIL_WIN_OPEN_PICTURE))
 			return -2;
 		S.window = 1;
 		if (getenv(CTIL_ENV("PRESENT_DUMP")))
@@ -86,7 +86,7 @@ void CTIL_N(host_scr_begin)(uint32_t width, uint32_t height)
 	if (!S.open || n == 0)
 		return;
 	if (S.window) {
-		uint32_t *p = CTIL_N(win_pic_begin)(width, height);
+		uint32_t *p = CTIL_N(win_pic_begin)(0, width, height);
 		if (p) {
 			CTIL_N(scr).pix = p;
 			CTIL_N(scr).cap = n;
@@ -147,13 +147,13 @@ int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height)
 	if (S.window) {
 		if (CTIL_N(scr).pix == S.own[S.at]) {
 			/* put in the screen's own memory (the window gave none): into the window's, once */
-			uint32_t *p = CTIL_N(win_pic_begin)(width, height), i;
+			uint32_t *p = CTIL_N(win_pic_begin)(0, width, height), i;
 			if (!p)
 				return -1;
 			for (i = 0; i < n; i++)
 				p[i] = CTIL_WIN_PIC_BGRX ? CTIL_WIN_PIC(S.shown[i]) : S.shown[i];
 		}
-		return CTIL_N(win_pic_show)(width, height);
+		return CTIL_N(win_pic_show)(0, width, height);
 	}
 	{
 		const char *dir = getenv(CTIL_ENV("PRESENT_DUMP"));
@@ -170,13 +170,13 @@ int32_t CTIL_N(host_scr_poll)(void)
 {
 	/* every back end's pump, none's too: a script's injected close (host-win-inject) ends a run offscreen */
 	CTIL_N(win_pump)();
-	return (CTIL_N(host_win_get)(CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE) != 0;
+	return (CTIL_N(host_win_get)(0, CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE) != 0;
 }
 
 void CTIL_N(host_scr_title)(uint32_t c)
 {
 	if (S.window)
-		CTIL_N(host_win_title)(c);
+		CTIL_N(host_win_title)(0, c);
 }
 
 int32_t CTIL_N(host_scr_dump)(const char *path)
@@ -187,7 +187,7 @@ int32_t CTIL_N(host_scr_dump)(const char *path)
 void CTIL_N(host_scr_close)(void)
 {
 	if (S.window)
-		CTIL_N(win_close)();
+		CTIL_N(win_close)(0);
 	free(S.own[0]);
 	free(S.own[1]);
 	memset(&S, 0, sizeof S);

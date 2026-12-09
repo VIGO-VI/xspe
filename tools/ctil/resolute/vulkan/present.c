@@ -78,7 +78,7 @@
 /* the window's size in pixels to W and H, as the state has it (left as they are before the window says one) */
 static void win_pixel_size(uint32_t *w, uint32_t *h)
 {
-	uint32_t p = CTIL_N(win).pixels;
+	uint32_t p = CTIL_N(win).pixels[0];
 	if ((p & 0xFFFF) && (p >> 16)) {
 		*w = p & 0xFFFF;
 		*h = p >> 16;
@@ -1000,12 +1000,12 @@ static int make_swapchain(void)
 		static const VkPresentModeKHR want[3] = { VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR,
 							  VK_PRESENT_MODE_IMMEDIATE_KHR };
 		VkPresentModeKHR modes[8];
-		uint32_t nm = 8, w = CTIL_N(win).want[CTIL_WIN_WANT_PRESENT];
+		uint32_t nm = 8, w = CTIL_N(win).want[CTIL_WIN_WANT_PRESENT][0];
 		if (w < 3 && vkGetPhysicalDeviceSurfacePresentModesKHR(P.pd, P.surface, &nm, modes) >= 0)
 			for (i = 0; i < nm; i++)
 				if (modes[i] == want[w])
 					si.presentMode = want[w];
-		CTIL_N(win).present = w < 3 && si.presentMode == want[w] ? w : CTIL_WIN_FIFO;
+		CTIL_N(win).present[0] = w < 3 && si.presentMode == want[w] ? w : CTIL_WIN_FIFO;
 	}
 	si.clipped = VK_TRUE;
 	si.oldSwapchain = old;
@@ -1266,7 +1266,7 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	if (kind == 1 || (kind == 0 && CTIL_N(win_available)())) {
 		uint32_t n = 0, i;
 		const char *const *se;
-		if (CTIL_N(win_open)(width, height, CTIL_WIN_OPEN_VULKAN | (P.fullscreen ? CTIL_WIN_OPEN_FULLSCREEN : 0)))
+		if (CTIL_N(win_open)(0, width, height, CTIL_WIN_OPEN_VULKAN | (P.fullscreen ? CTIL_WIN_OPEN_FULLSCREEN : 0)))
 			return -2;
 		se = CTIL_N(win_vk_extensions)(&n);
 		for (i = 0; i < n && next < 8; i++)
@@ -1303,7 +1303,7 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	if (pick_device())
 		return -1;
 #ifdef PRESENT_WINDOW
-	if (P.window && CTIL_N(win_vk_surface)(P.inst, &P.surface))
+	if (P.window && CTIL_N(win_vk_surface)(0, P.inst, &P.surface))
 		return -2;
 #endif
 	CTIL_N(vk_record_start)(getenv(CTIL_ENV("VK_PIPELINE_RECORDS")));
@@ -1450,7 +1450,7 @@ void CTIL_N(host_vkp_close)(void)
 #ifdef PRESENT_WINDOW
 	if (P.window) {
 		vkDestroySurfaceKHR(P.inst, P.surface, NULL);
-		CTIL_N(win_close)();
+		CTIL_N(win_close)(0);
 	}
 #endif
 	vkDestroyInstance(P.inst, NULL);
@@ -1471,7 +1471,7 @@ int32_t CTIL_N(host_vkp_poll)(void)
 {
 #ifdef PRESENT_WINDOW
 	if (P.window)
-		return (CTIL_N(win_pump)(), (CTIL_N(host_win_get)(CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE) != 0);
+		return (CTIL_N(win_pump)(), (CTIL_N(host_win_get)(0, CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE) != 0);
 #endif
 	return 0;
 }
@@ -1482,7 +1482,7 @@ void CTIL_N(host_vkp_title)(uint32_t c)
 {
 #ifdef PRESENT_WINDOW
 	if (P.window)
-		CTIL_N(host_win_title)(c);
+		CTIL_N(host_win_title)(0, c);
 #else
 	(void)c;
 #endif
@@ -1494,7 +1494,7 @@ void CTIL_N(host_vkp_video_mode)(uint32_t width, uint32_t height)
 {
 #ifdef PRESENT_WINDOW
 	if (P.window && P.follow && !P.fullscreen && width > 0 && height > 0)
-		CTIL_N(host_win_want)(CTIL_WIN_WANT_FIT, (width & 0xFFFF) | (height & 0xFFFF) << 16);
+		CTIL_N(host_win_want)(0, CTIL_WIN_WANT_FIT, (width & 0xFFFF) | (height & 0xFFFF) << 16);
 #else
 	(void)width;
 	(void)height;

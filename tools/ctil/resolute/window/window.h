@@ -31,7 +31,7 @@ enum {
 	/* host-win-get's WHAT (src/lib/window.lisp: win-flags ...) */
 	CTIL_WIN_GET_FLAGS = 0, CTIL_WIN_GET_SIZE = 1, CTIL_WIN_GET_PIXELS = 2, CTIL_WIN_GET_SCALE = 3,
 	CTIL_WIN_GET_DPI = 4, CTIL_WIN_GET_REFRESH = 5, CTIL_WIN_GET_MODE = 6, CTIL_WIN_GET_PRESENT = 7,
-	CTIL_WIN_GET_RESIZES = 8, CTIL_WIN_GET_HEAD = 9, CTIL_WIN_GET_HOST = 10,
+	CTIL_WIN_GET_RESIZES = 8, CTIL_WIN_GET_HEAD = 9, CTIL_WIN_GET_HOST = 10, CTIL_WIN_GET_WINDOWS = 11,
 
 	/* the flags */
 	CTIL_WIN_OPEN = 1, CTIL_WIN_FOCUS = 2, CTIL_WIN_MINIMISED = 4, CTIL_WIN_CLOSE = 8, CTIL_WIN_OFFSCREEN = 16,
@@ -86,20 +86,32 @@ enum {
 #define CTIL_WIN_PIC(c) (c)
 #endif
 
+/* The windows: CTIL_WIN_N, the machine's screens in a build with XSPE_WINDOW_MUX (cmake/kit.cmake: one window a
+ * screen, each with its own slot of the state), else 1. Every per-window field is an array of CTIL_WIN_N (a structure
+ * of arrays: a field of all the windows together); with 1, CTIL_WIN_I folds every index to 0 and nothing of the
+ * multiplexing is left in the code. The ring is the windows' one: an event's kind carries its window (bits 8-15). */
+#ifndef CTIL_WIN_N
+#define CTIL_WIN_N 1
+#endif
+#define CTIL_WIN_I(w) (CTIL_WIN_N == 1 ? 0u : (uint32_t)(w) < CTIL_WIN_N ? (uint32_t)(w) : 0u)
+
 struct ctil_window_state {
-	/* what the window is: the back end's (through win_note) */
-	uint32_t flags, mode, size, pixels, scale_q16, dpi, refresh_mhz, present, resizes;
-	uint64_t close_ns, resize_ns, focus_ns;
+	/* what each window is: the back end's (through win_note) */
+	uint32_t flags[CTIL_WIN_N], mode[CTIL_WIN_N], size[CTIL_WIN_N], pixels[CTIL_WIN_N], scale_q16[CTIL_WIN_N];
+	uint32_t dpi[CTIL_WIN_N], refresh_mhz[CTIL_WIN_N], present[CTIL_WIN_N], resizes[CTIL_WIN_N];
+	uint64_t close_ns[CTIL_WIN_N], resize_ns[CTIL_WIN_N], focus_ns[CTIL_WIN_N];
+	/* the ring: kind | window << 8, the argument, the stamp; HEAD the events noted ever */
 	uint32_t head;
-	uint8_t kind[CTIL_WIN_RING];
+	uint16_t kind[CTIL_WIN_RING];
 	uint32_t arg[CTIL_WIN_RING];
 	uint64_t ns[CTIL_WIN_RING];
-	/* what the run wants: the description's and the device layer's, applied at the next pump. WANT_SERIAL counts
-	   the stores, APPLIED the serial the pump last applied: one compare a pump when nothing changed */
-	uint32_t want[4];
+	/* what the run wants of each window: the description's and the device layer's, applied at the next pump.
+	   WANT_SERIAL counts the stores, APPLIED the serial the pump last applied: one compare a pump when nothing
+	   changed */
+	uint32_t want[4][CTIL_WIN_N];
 	uint32_t want_serial, applied;
-	char title[CTIL_WIN_TITLE];
-	uint32_t title_n, title_serial, title_applied;
+	char title[CTIL_WIN_N][CTIL_WIN_TITLE];
+	uint32_t title_n[CTIL_WIN_N], title_serial[CTIL_WIN_N], title_applied[CTIL_WIN_N];
 };
 extern struct ctil_window_state CTIL_N(win);
 
@@ -114,129 +126,134 @@ static inline uint32_t CTIL_N(win_load32)(const uint32_t *p)
 #endif
 }
 
-/* the state's WHAT (CTIL_WIN_GET_*) */
-static inline uint32_t CTIL_N(host_win_get)(uint32_t what)
+static inline void CTIL_N(win_store32)(uint32_t *p, uint32_t v)
+{
+#if defined(CTIL_WINDOW_WIN)
+	__atomic_store_n(p, v, __ATOMIC_RELEASE);
+#else
+	*p = v;
+#endif
+}
+
+/* window W's WHAT (CTIL_WIN_GET_*) */
+static inline uint32_t CTIL_N(host_win_get)(uint32_t w, uint32_t what)
 {
 	struct ctil_window_state *s = &CTIL_N(win);
+	uint32_t i = CTIL_WIN_I(w);
 	switch (what) {
-	case CTIL_WIN_GET_FLAGS: return CTIL_N(win_load32)(&s->flags);
-	case CTIL_WIN_GET_SIZE: return s->size;
-	case CTIL_WIN_GET_PIXELS: return s->pixels;
-	case CTIL_WIN_GET_SCALE: return s->scale_q16;
-	case CTIL_WIN_GET_DPI: return s->dpi;
-	case CTIL_WIN_GET_REFRESH: return s->refresh_mhz;
-	case CTIL_WIN_GET_MODE: return s->mode;
-	case CTIL_WIN_GET_PRESENT: return s->present;
-	case CTIL_WIN_GET_RESIZES: return CTIL_N(win_load32)(&s->resizes);
+	case CTIL_WIN_GET_FLAGS: return CTIL_N(win_load32)(&s->flags[i]);
+	case CTIL_WIN_GET_SIZE: return s->size[i];
+	case CTIL_WIN_GET_PIXELS: return s->pixels[i];
+	case CTIL_WIN_GET_SCALE: return s->scale_q16[i];
+	case CTIL_WIN_GET_DPI: return s->dpi[i];
+	case CTIL_WIN_GET_REFRESH: return s->refresh_mhz[i];
+	case CTIL_WIN_GET_MODE: return s->mode[i];
+	case CTIL_WIN_GET_PRESENT: return s->present[i];
+	case CTIL_WIN_GET_RESIZES: return CTIL_N(win_load32)(&s->resizes[i]);
 	case CTIL_WIN_GET_HEAD: return CTIL_N(win_load32)(&s->head);
 	case CTIL_WIN_GET_HOST: return CTIL_WIN_HOST;
+	case CTIL_WIN_GET_WINDOWS: return CTIL_WIN_N;
 	default: return 0;
 	}
 }
 
-/* the stamp of the last close, resize or focus change (CTIL_WIN_STAMP_*), 0 for none */
-static inline uint64_t CTIL_N(host_win_stamp)(uint32_t what)
+/* the stamp of window W's last close, resize or focus change (CTIL_WIN_STAMP_*), 0 for none */
+static inline uint64_t CTIL_N(host_win_stamp)(uint32_t w, uint32_t what)
 {
 	struct ctil_window_state *s = &CTIL_N(win);
-	return what == CTIL_WIN_STAMP_CLOSE ? s->close_ns : what == CTIL_WIN_STAMP_RESIZE ? s->resize_ns
-	     : what == CTIL_WIN_STAMP_FOCUS ? s->focus_ns : 0;
+	uint32_t i = CTIL_WIN_I(w);
+	return what == CTIL_WIN_STAMP_CLOSE ? s->close_ns[i] : what == CTIL_WIN_STAMP_RESIZE ? s->resize_ns[i]
+	     : what == CTIL_WIN_STAMP_FOCUS ? s->focus_ns[i] : 0;
 }
 
 /* the back end's monotonic clock now, nanoseconds (its stamps') */
 uint64_t CTIL_N(win_now_ns)(void);
 static inline uint64_t CTIL_N(host_win_now)(void) { return CTIL_N(win_now_ns)(); }
 
-/* the ring's event number I (counted from the first, its entry I mod CTIL_WIN_RING) */
+/* the ring's event number I (counted from the first, its entry I mod CTIL_WIN_RING): its kind | window << 8 */
 static inline uint32_t CTIL_N(host_win_ring_kind)(uint32_t i) { return CTIL_N(win).kind[i % CTIL_WIN_RING]; }
 static inline uint32_t CTIL_N(host_win_ring_arg)(uint32_t i) { return CTIL_N(win).arg[i % CTIL_WIN_RING]; }
 static inline uint64_t CTIL_N(host_win_ring_ns)(uint32_t i) { return CTIL_N(win).ns[i % CTIL_WIN_RING]; }
 
-/* WHAT (CTIL_WIN_WANT_*) is VALUE from the next pump on */
-static inline void CTIL_N(host_win_want)(uint32_t what, uint32_t value)
+/* window W's WHAT (CTIL_WIN_WANT_*) is VALUE from the next pump on */
+static inline void CTIL_N(host_win_want)(uint32_t w, uint32_t what, uint32_t value)
 {
 	struct ctil_window_state *s = &CTIL_N(win);
-	if (what < 4 && s->want[what] != value) {
-		s->want[what] = value;
-#if defined(CTIL_WINDOW_WIN)
-		__atomic_store_n(&s->want_serial, s->want_serial + 1, __ATOMIC_RELEASE);
-#else
-		s->want_serial++;
-#endif
+	uint32_t i = CTIL_WIN_I(w);
+	if (what < 4 && s->want[what][i] != value) {
+		s->want[what][i] = value;
+		CTIL_N(win_store32)(&s->want_serial, s->want_serial + 1);
 	}
 }
 
-/* the title, a character a call: 0 ends it, and the next pump gives it to the window */
-static inline void CTIL_N(host_win_title)(uint32_t c)
+/* window W's title, a character a call: 0 ends it, and the next pump gives it to the window */
+static inline void CTIL_N(host_win_title)(uint32_t w, uint32_t c)
 {
 	struct ctil_window_state *s = &CTIL_N(win);
+	uint32_t i = CTIL_WIN_I(w);
 	if (c) {
-		if (s->title_n + 1 < CTIL_WIN_TITLE)
-			s->title[s->title_n++] = (char)c;
+		if (s->title_n[i] + 1 < CTIL_WIN_TITLE)
+			s->title[i][s->title_n[i]++] = (char)c;
 		return;
 	}
-	s->title[s->title_n] = 0;
-	s->title_n = 0;
-#if defined(CTIL_WINDOW_WIN)
-	__atomic_store_n(&s->title_serial, s->title_serial + 1, __ATOMIC_RELEASE);
-#else
-	s->title_serial++;
-#endif
+	s->title[i][s->title_n[i]] = 0;
+	s->title_n[i] = 0;
+	CTIL_N(win_store32)(&s->title_serial[i], s->title_serial[i] + 1);
 }
 
 /* the window system's events now, without waiting -> the events noted (window.c, the back end) */
 uint32_t CTIL_N(host_win_pump)(void);
 
-/* a window system's event, as a test or a script makes one (the none back end's only events; every back end
-   takes them, noted at the next pump) */
+/* a window system's event of KIND | window << 8, as a test or a script makes one (the none back end's only
+   events; every back end takes them, noted at the next pump); NS 0: the pump's now */
 void CTIL_N(host_win_inject)(uint32_t kind, uint32_t arg, uint64_t ns);
 
 /* ---- the back end's side ---- */
 
 /* the transitions (window.c): the back end's events into the state, with their stamps; a change is a ring entry,
    an event that changes nothing (a ConfigureNotify of a move) none -> 1 when noted */
-int CTIL_N(win_note)(uint32_t kind, uint32_t arg, uint64_t ns);
-/* the state as a window just opened, before its first event: the window's part 0 (scale 1, 96 DPI), the ring
-   empty; the wants and the title kept (a run may say them before the window opens) */
-void CTIL_N(win_reset)(void);
+int CTIL_N(win_note)(uint32_t w, uint32_t kind, uint32_t arg, uint64_t ns);
+/* window W's slot as a window just opened, before its first event: 0, scale 1, 96 DPI; its wants and its title
+   kept (a run may say them before the window opens), the ring as it is */
+void CTIL_N(win_reset)(uint32_t w);
 /* the injected events (host_win_inject) noted, in order -> how many changed the state; each back end's pump
    calls it first */
 uint32_t CTIL_N(win_note_injected)(void);
-/* the back end's monotonic clock, nanoseconds: its stamps' and the input back end's (hidb_now) */
-uint64_t CTIL_N(win_now_ns)(void);
+/* (win_now_ns, above: the back end's monotonic clock, its stamps' and the input back end's, hidb_now) */
 
 /* 1 when a display is there (a window makes sense) */
 int CTIL_N(win_available)(void);
-/* a window of WIDTH x HEIGHT (logical), with FLAGS (CTIL_WIN_OPEN_*) -> 0, or -1 said */
-int CTIL_N(win_open)(uint32_t width, uint32_t height, uint32_t flags);
-void CTIL_N(win_close)(void);
+/* window W (0 .. CTIL_WIN_N - 1) of WIDTH x HEIGHT (logical), with FLAGS (CTIL_WIN_OPEN_*) -> 0, or -1 said */
+int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags);
+void CTIL_N(win_close)(uint32_t w);
 /* the window system's events, without waiting; the wants applied -> the events noted */
 uint32_t CTIL_N(win_pump)(void);
 
 /* a picture in memory: the back end's memory for the next picture of WIDTH x HEIGHT, rows packed, in its pixel
    order (CTIL_WIN_PIC) -> its pixels, or NULL (too large, no memory); then shown -> 0, or -1. A back end that
    cannot show one (no window) gives NULL; the screen resolute then keeps its own */
-uint32_t *CTIL_N(win_pic_begin)(uint32_t width, uint32_t height);
-int CTIL_N(win_pic_show)(uint32_t width, uint32_t height);
+uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height);
+int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height);
 
 /* the window's native objects for a device layer or an input back end that needs them: WHAT 1 the XCB connection,
    2 the XCB window, 3 the root window, 4 the HWND, 5 the HINSTANCE, 6 the SDL_Window -> the object, or NULL where
    the back end has none */
 enum { CTIL_WIN_NATIVE_XCB = 1, CTIL_WIN_NATIVE_XCB_WINDOW = 2, CTIL_WIN_NATIVE_XCB_ROOT = 3,
        CTIL_WIN_NATIVE_HWND = 4, CTIL_WIN_NATIVE_HINSTANCE = 5, CTIL_WIN_NATIVE_SDL = 6 };
-void *CTIL_N(win_native)(uint32_t what);
+void *CTIL_N(win_native)(uint32_t w, uint32_t what);
 
 #ifdef VK_VERSION_1_0
 /* the instance extensions a surface of the window needs (VK_KHR_surface and the platform's) */
 const char *const *CTIL_N(win_vk_extensions)(uint32_t *count);
 /* the window's surface -> 0, or -1 said */
-int CTIL_N(win_vk_surface)(VkInstance instance, VkSurfaceKHR *surface);
+int CTIL_N(win_vk_surface)(uint32_t w, VkInstance instance, VkSurfaceKHR *surface);
 #endif
 
 /* The other GPU hosts' hooks, declared for each back end, refused where not done (docs/window.md, "GPU hosts"):
  * a DXGI swapchain's window (dx12, XSPE_WINDOW_HOST=win), Metal's CAMetalLayer (sdl), a raw GPU's dma-buf scanned
  * out by the window system (i915) -> 0 with *OUT set, or -1 said */
-int CTIL_N(win_dxgi_hwnd)(void **out);
-int CTIL_N(win_metal_layer)(void **out);
-int CTIL_N(win_dmabuf_present)(int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc);
+int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out);
+int CTIL_N(win_metal_layer)(uint32_t w, void **out);
+int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc);
 
 #endif

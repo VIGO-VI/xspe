@@ -8,44 +8,42 @@
  */
 #include "window.h"
 
-struct ctil_window_state CTIL_N(win) = { .scale_q16 = 65536, .dpi = 96 };
+/* every window at scale 1 and 96 DPI until its back end says otherwise */
+#if CTIL_WIN_N == 1
+struct ctil_window_state CTIL_N(win) = { .scale_q16 = { 65536 }, .dpi = { 96 } };
+#elif CTIL_WIN_N == 2
+struct ctil_window_state CTIL_N(win) = { .scale_q16 = { 65536, 65536 }, .dpi = { 96, 96 } };
+#else
+#error "CTIL_WIN_N: one or two windows (a machine with more screens: add its initialiser here)"
+#endif
 
 /* the platform's clock (unix.c, win32.c, dos.c): microseconds from the start, 1 the first */
 uint64_t CTIL_N(host_real_usec)(void);
 
-void CTIL_N(win_reset)(void)
+void CTIL_N(win_reset)(uint32_t w)
 {
-	unsigned char *p = (unsigned char *)&CTIL_N(win);
-	uint32_t i;
-	for (i = 0; i < (uint32_t)((unsigned char *)CTIL_N(win).want - p); i++)
-		p[i] = 0;
-	CTIL_N(win).scale_q16 = 65536;
-	CTIL_N(win).dpi = 96;
+	struct ctil_window_state *s = &CTIL_N(win);
+	uint32_t i = CTIL_WIN_I(w);
+	s->flags[i] = s->mode[i] = s->size[i] = s->pixels[i] = s->refresh_mhz[i] = s->present[i] = s->resizes[i] = 0;
+	s->close_ns[i] = s->resize_ns[i] = s->focus_ns[i] = 0;
+	s->scale_q16[i] = 65536;
+	s->dpi[i] = 96;
 }
 
 static void ring_push(uint32_t kind, uint32_t arg, uint64_t ns)
 {
 	struct ctil_window_state *s = &CTIL_N(win);
 	uint32_t i = s->head % CTIL_WIN_RING;
-	s->kind[i] = (uint8_t)kind;
+	s->kind[i] = (uint16_t)kind;
 	s->arg[i] = arg;
 	s->ns[i] = ns;
-#if defined(CTIL_WINDOW_WIN)
-	__atomic_store_n(&s->head, s->head + 1, __ATOMIC_RELEASE);
-#else
-	s->head++;
-#endif
+	CTIL_N(win_store32)(&s->head, s->head + 1);
 }
 
-static void set_flag(uint32_t flag, int on)
+static void set_flag(uint32_t i, uint32_t flag, int on)
 {
 	struct ctil_window_state *s = &CTIL_N(win);
-	uint32_t f = on ? s->flags | flag : s->flags & ~flag;
-#if defined(CTIL_WINDOW_WIN)
-	__atomic_store_n(&s->flags, f, __ATOMIC_RELEASE);
-#else
-	s->flags = f;
-#endif
+	CTIL_N(win_store32)(&s->flags[i], on ? s->flags[i] | flag : s->flags[i] & ~flag);
 }
 
 /* the logical size of PIXELS at the scale Q16: rounded to the nearest */
@@ -59,60 +57,57 @@ static uint32_t logical_of(uint32_t pixels, uint32_t q16)
 	return (uint32_t)(w & 0xFFFF) | (uint32_t)(h & 0xFFFF) << 16;
 }
 
-int CTIL_N(win_note)(uint32_t kind, uint32_t arg, uint64_t ns)
+int CTIL_N(win_note)(uint32_t w, uint32_t kind, uint32_t arg, uint64_t ns)
 {
 	struct ctil_window_state *s = &CTIL_N(win);
+	uint32_t i = CTIL_WIN_I(w);
 	switch (kind) {
 	case CTIL_WIN_EV_RESIZE:
-		if (arg == s->pixels || (arg & 0xFFFF) == 0 || (arg >> 16) == 0)
+		if (arg == s->pixels[i] || (arg & 0xFFFF) == 0 || (arg >> 16) == 0)
 			return 0;
-		s->pixels = arg;
-		s->size = logical_of(arg, s->scale_q16);
-		s->resize_ns = ns;
-#if defined(CTIL_WINDOW_WIN)
-		__atomic_store_n(&s->resizes, s->resizes + 1, __ATOMIC_RELEASE);
-#else
-		s->resizes++;
-#endif
+		s->pixels[i] = arg;
+		s->size[i] = logical_of(arg, s->scale_q16[i]);
+		s->resize_ns[i] = ns;
+		CTIL_N(win_store32)(&s->resizes[i], s->resizes[i] + 1);
 		break;
 	case CTIL_WIN_EV_CLOSE:
-		if (s->flags & CTIL_WIN_CLOSE)
+		if (s->flags[i] & CTIL_WIN_CLOSE)
 			return 0;
-		s->close_ns = ns;
-		set_flag(CTIL_WIN_CLOSE, 1);
+		s->close_ns[i] = ns;
+		set_flag(i, CTIL_WIN_CLOSE, 1);
 		break;
 	case CTIL_WIN_EV_FOCUS:
-		if (!(s->flags & CTIL_WIN_FOCUS) == !arg)
+		if (!(s->flags[i] & CTIL_WIN_FOCUS) == !arg)
 			return 0;
-		s->focus_ns = ns;
-		set_flag(CTIL_WIN_FOCUS, arg != 0);
+		s->focus_ns[i] = ns;
+		set_flag(i, CTIL_WIN_FOCUS, arg != 0);
 		break;
 	case CTIL_WIN_EV_MINIMISE:
-		if (!(s->flags & CTIL_WIN_MINIMISED) == !arg)
+		if (!(s->flags[i] & CTIL_WIN_MINIMISED) == !arg)
 			return 0;
-		set_flag(CTIL_WIN_MINIMISED, arg != 0);
+		set_flag(i, CTIL_WIN_MINIMISED, arg != 0);
 		break;
 	case CTIL_WIN_EV_MODE:
-		if (arg == s->mode || arg > CTIL_WIN_BORDERLESS)
+		if (arg == s->mode[i] || arg > CTIL_WIN_BORDERLESS)
 			return 0;
-		s->mode = arg;
+		s->mode[i] = arg;
 		break;
 	case CTIL_WIN_EV_SCALE:
-		if (arg == s->scale_q16 || arg == 0)
+		if (arg == s->scale_q16[i] || arg == 0)
 			return 0;
-		s->scale_q16 = arg;
-		s->dpi = (uint32_t)(((uint64_t)arg * 96 + 32768) >> 16);
-		s->size = logical_of(s->pixels, arg);
+		s->scale_q16[i] = arg;
+		s->dpi[i] = (uint32_t)(((uint64_t)arg * 96 + 32768) >> 16);
+		s->size[i] = logical_of(s->pixels[i], arg);
 		break;
 	case CTIL_WIN_EV_REFRESH:
-		if (arg == s->refresh_mhz)
+		if (arg == s->refresh_mhz[i])
 			return 0;
-		s->refresh_mhz = arg;
+		s->refresh_mhz[i] = arg;
 		break;
 	default:
 		return 0;
 	}
-	ring_push(kind, arg, ns);
+	ring_push(kind | i << 8, arg, ns);
 	return 1;
 }
 
@@ -136,8 +131,8 @@ uint32_t CTIL_N(win_note_injected)(void)
 {
 	uint32_t i, n = 0;
 	for (i = 0; i < injected.n; i++)
-		n += (uint32_t)CTIL_N(win_note)(injected.kind[i], injected.arg[i], injected.ns[i] ? injected.ns[i]
-								       : CTIL_N(win_now_ns)());
+		n += (uint32_t)CTIL_N(win_note)(injected.kind[i] >> 8, injected.kind[i] & 0xFF, injected.arg[i],
+						injected.ns[i] ? injected.ns[i] : CTIL_N(win_now_ns)());
 	injected.n = 0;
 	return n;
 }
@@ -167,106 +162,117 @@ int CTIL_N(win_available)(void)
 
 /* the display a mode asks for, when it is not a window's: the reference's (src/lib/window.lisp) */
 enum { DISPLAY_W = 1920, DISPLAY_H = 1080 };
-static uint32_t windowed_pixels;
+static uint32_t windowed_pixels[CTIL_WIN_N];
 
-int CTIL_N(win_open)(uint32_t width, uint32_t height, uint32_t flags)
+int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags)
 {
+	(void)w;
 	(void)width;
 	(void)height;
 	(void)flags;
 	return -1;
 }
 
-void CTIL_N(win_close)(void)
+void CTIL_N(win_close)(uint32_t w)
 {
+	(void)w;
 }
 
-/* the wants applied as a window system that obeys at once would: a mode a MODE and a RESIZE (the display's
+/* window I's wants applied as a window system that obeys at once would: a mode a MODE and a RESIZE (the display's
  * size, or the windowed size again), a fit a RESIZE, the cursor's flags set, the present mode taken */
-static void apply_wants(uint64_t ns)
+static void apply_wants(uint32_t i, uint64_t ns)
 {
 	struct ctil_window_state *s = &CTIL_N(win);
-	uint32_t m = s->want[CTIL_WIN_WANT_MODE], fit = s->want[CTIL_WIN_WANT_FIT];
-	if (s->want_serial == s->applied)
-		return;
-	s->applied = s->want_serial;
-	if (m <= CTIL_WIN_BORDERLESS && m != s->mode) {
-		if (s->mode == CTIL_WIN_WINDOWED)
-			windowed_pixels = s->pixels;
-		CTIL_N(win_note)(CTIL_WIN_EV_MODE, m, ns);
-		CTIL_N(win_note)(CTIL_WIN_EV_RESIZE, m == CTIL_WIN_WINDOWED ? windowed_pixels
+	uint32_t m = s->want[CTIL_WIN_WANT_MODE][i], fit = s->want[CTIL_WIN_WANT_FIT][i];
+	if (m <= CTIL_WIN_BORDERLESS && m != s->mode[i]) {
+		if (s->mode[i] == CTIL_WIN_WINDOWED)
+			windowed_pixels[i] = s->pixels[i];
+		CTIL_N(win_note)(i, CTIL_WIN_EV_MODE, m, ns);
+		CTIL_N(win_note)(i, CTIL_WIN_EV_RESIZE, m == CTIL_WIN_WINDOWED ? windowed_pixels[i]
 					: (uint32_t)DISPLAY_W | (uint32_t)DISPLAY_H << 16, ns);
 	}
-	if (fit && s->mode == CTIL_WIN_WINDOWED) {
+	if (fit && s->mode[i] == CTIL_WIN_WINDOWED) {
 		/* a logical size: its pixels at the scale */
-		uint64_t w = ((uint64_t)(fit & 0xFFFF) * s->scale_q16 + 32768) >> 16;
-		uint64_t h = ((uint64_t)(fit >> 16) * s->scale_q16 + 32768) >> 16;
-		CTIL_N(win_note)(CTIL_WIN_EV_RESIZE, (uint32_t)(w & 0xFFFF) | (uint32_t)(h & 0xFFFF) << 16, ns);
-		s->want[CTIL_WIN_WANT_FIT] = 0;
+		uint64_t w = ((uint64_t)(fit & 0xFFFF) * s->scale_q16[i] + 32768) >> 16;
+		uint64_t h = ((uint64_t)(fit >> 16) * s->scale_q16[i] + 32768) >> 16;
+		CTIL_N(win_note)(i, CTIL_WIN_EV_RESIZE, (uint32_t)(w & 0xFFFF) | (uint32_t)(h & 0xFFFF) << 16, ns);
+		s->want[CTIL_WIN_WANT_FIT][i] = 0;
 	}
-	set_flag(CTIL_WIN_CURSOR_HIDDEN, s->want[CTIL_WIN_WANT_CURSOR] & 1);
-	set_flag(CTIL_WIN_CURSOR_CAPTURED, s->want[CTIL_WIN_WANT_CURSOR] & 2);
-	if (s->want[CTIL_WIN_WANT_PRESENT] <= CTIL_WIN_IMMEDIATE)
-		s->present = s->want[CTIL_WIN_WANT_PRESENT];
+	set_flag(i, CTIL_WIN_CURSOR_HIDDEN, s->want[CTIL_WIN_WANT_CURSOR][i] & 1);
+	set_flag(i, CTIL_WIN_CURSOR_CAPTURED, s->want[CTIL_WIN_WANT_CURSOR][i] & 2);
+	if (s->want[CTIL_WIN_WANT_PRESENT][i] <= CTIL_WIN_IMMEDIATE)
+		s->present[i] = s->want[CTIL_WIN_WANT_PRESENT][i];
 }
 
 uint32_t CTIL_N(win_pump)(void)
 {
-	uint32_t head = CTIL_N(win).head;
+	struct ctil_window_state *s = &CTIL_N(win);
+	uint32_t head = s->head, i;
 	CTIL_N(win_note_injected)();
-	apply_wants(CTIL_N(win_now_ns)());
-	if (CTIL_N(win).title_serial != CTIL_N(win).title_applied)
-		CTIL_N(win).title_applied = CTIL_N(win).title_serial;
-	return CTIL_N(win).head - head;
+	if (s->want_serial != s->applied) {
+		uint64_t ns = CTIL_N(win_now_ns)();
+		s->applied = s->want_serial;
+		for (i = 0; i < CTIL_WIN_N; i++)
+			apply_wants(i, ns);
+	}
+	for (i = 0; i < CTIL_WIN_N; i++)
+		s->title_applied[i] = s->title_serial[i];
+	return s->head - head;
 }
 
 #if defined(CTIL_WIN_DIRECT)
 /* the platform's direct display (window.h): the dos resolute's VBE linear framebuffer */
-uint32_t *CTIL_N(win_pic_begin)(uint32_t width, uint32_t height)
+uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
 {
-	return CTIL_N(win_direct_begin)(width, height);
+	return CTIL_N(win_direct_begin)(w, width, height);
 }
 
-int CTIL_N(win_pic_show)(uint32_t width, uint32_t height)
+int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height)
 {
-	return CTIL_N(win_direct_show)(width, height);
+	return CTIL_N(win_direct_show)(w, width, height);
 }
 #else
-uint32_t *CTIL_N(win_pic_begin)(uint32_t width, uint32_t height)
+uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
 {
+	(void)w;
 	(void)width;
 	(void)height;
 	return 0;
 }
 
-int CTIL_N(win_pic_show)(uint32_t width, uint32_t height)
+int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height)
 {
+	(void)w;
 	(void)width;
 	(void)height;
 	return -1;
 }
 #endif
 
-void *CTIL_N(win_native)(uint32_t what)
+void *CTIL_N(win_native)(uint32_t w, uint32_t what)
 {
+	(void)w;
 	(void)what;
 	return 0;
 }
 
-int CTIL_N(win_dxgi_hwnd)(void **out)
+int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out)
 {
+	(void)w;
 	(void)out;
 	return -1;
 }
 
-int CTIL_N(win_metal_layer)(void **out)
+int CTIL_N(win_metal_layer)(uint32_t w, void **out)
 {
+	(void)w;
 	(void)out;
 	return -1;
 }
 
-int CTIL_N(win_dmabuf_present)(int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc)
+int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc)
 {
+	(void)w;
 	(void)fd;
 	(void)width;
 	(void)height;

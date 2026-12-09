@@ -700,6 +700,8 @@ set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xlib ${xspe_have_xlib})
 # the default: sdl where SDL 3 is; else win on Windows; else x11; else none. MS-DOS: none
 if(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_window_default none)
+elseif(XSPE_PLATFORM STREQUAL "android")
+    set(xspe_window_default android)
 elseif(xspe_have_sdl3)
     set(xspe_window_default sdl)
 elseif(WIN32)
@@ -710,16 +712,21 @@ else()
     set(xspe_window_default none)
 endif()
 xspe_host_option(XSPE_WINDOW_HOST ${xspe_window_default}
-    "the window host (the default: sdl where SDL 3 is; else win on Windows, x11 where XCB or Xlib is, none)"
+    "the window host (the default: sdl where SDL 3 is; else win on Windows, x11 where XCB or Xlib is, android on Android, none)"
     ROWS
     "sdl3|unix|SDL 3's window: its Vulkan surface, a streaming texture for a picture in memory (window/winsdl.c)"
     "x11_xcb|unix|an X11 window through XCB: VK_KHR_xcb_surface, MIT-SHM for a picture in memory (window/winx11.c)"
     "x11_xlib|unix|an X11 window through Xlib: VK_KHR_xlib_surface, XShm for a picture in memory, every event copied by Xlib (window/winxlib.c)"
     "win_raw|unix:Windows|a Win32 window on a pump thread of its own: VK_KHR_win32_surface, a DIB section for a picture in memory (window/winwin.c)"
-    "none|unix,dos|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
+    "android_sc|android>=29+app|the app's window with a child ASurfaceControl: AHardwareBuffers as scanout buffers (a raw GPU's dma-bufs), each show a transaction paced by AChoreographer (window/winand.c)"
+    "android_ndk|android+app|the app's ANativeWindow: a picture locked in the window's own buffer, VK_KHR_android_surface (window/winand.c)"
+    "android_kms|android>=21+root|the display through atomic KMS, SurfaceFlinger stopped: dumb buffers as pictures and scanout buffers, non-blocking commits, the flip event read in the pump (window/winkms.c)"
+    "android_fbdev|android+root|the display's framebuffer, /dev/graphics/fb0, mapped, two pages panned (window/winkms.c)"
+    "none|unix,dos,android|no window system: offscreen (--headless, --shot, --dump-frames), or the platform's direct display (MS-DOS: VESA)"
     "sdl|=sdl3|SDL's window: the newest SDL there is"
     "x11|=x11_xcb,x11_xlib|an X11 window: XCB where it is, else Xlib"
-    "win|=win_raw|a Win32 window")
+    "win|=win_raw|a Win32 window"
+    "android|=android_sc,android_ndk,android_kms,android_fbdev|Android's display: in an app its window (SurfaceControl from API 29), rooted the display itself (KMS, else the framebuffer)")
 if(XSPE_WINDOW_HOST_IS MATCHES "^(x11_|win_)" AND XSPE_GPU STREQUAL "mtl")
     message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST} with XSPE_GPU=mtl: Metal's layer comes from SDL 3's window "
         "(-DXSPE_WINDOW_HOST=sdl)")
@@ -759,6 +766,10 @@ xspe_switch(window-sdl3 VAR XSPE_WINDOW_SDL3 DOC "the window host is SDL 3 (XSPE
 xspe_switch(window-x11-xcb VAR XSPE_WINDOW_X11_XCB DOC "the window host is X11 through XCB (XSPE_WINDOW_HOST=x11_xcb, or x11)")
 xspe_switch(window-x11-xlib VAR XSPE_WINDOW_X11_XLIB DOC "the window host is X11 through Xlib (XSPE_WINDOW_HOST=x11_xlib, or x11 without XCB)")
 xspe_switch(window-win-raw VAR XSPE_WINDOW_WIN_RAW DOC "the window host is raw Win32 (XSPE_WINDOW_HOST=win_raw, or win)")
+xspe_switch(window-android-sc VAR XSPE_WINDOW_ANDROID_SC DOC "the window host is the app's window with an ASurfaceControl (XSPE_WINDOW_HOST=android_sc, or android in an app from API 29)")
+xspe_switch(window-android-ndk VAR XSPE_WINDOW_ANDROID_NDK DOC "the window host is the app's ANativeWindow (XSPE_WINDOW_HOST=android_ndk, or android in an app below API 29)")
+xspe_switch(window-android-kms VAR XSPE_WINDOW_ANDROID_KMS DOC "the window host is the display through atomic KMS (XSPE_WINDOW_HOST=android_kms, or android rooted)")
+xspe_switch(window-android-fbdev VAR XSPE_WINDOW_ANDROID_FBDEV DOC "the window host is the display's framebuffer (XSPE_WINDOW_HOST=android_fbdev, or android rooted below API 21)")
 xspe_switch(window-none VAR XSPE_WINDOW_NONE DOC "the build has no window system (XSPE_WINDOW_HOST=none): offscreen, or the platform's direct display")
 if(XSPE_WINDOW_COUNT GREATER 1)
     set(XSPE_WINDOW_MUXED ON)

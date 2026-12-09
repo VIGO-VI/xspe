@@ -1,0 +1,519 @@
+/* winand.c - the window back ends of an Android app (XSPE_WINDOW_HOST=android_sc, android_ndk; docs/window.md,
+ * docs/android.md "Window"): the activity's ANativeWindow (tools/ctil/resolute/android/app.c) as window 0.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * android_ndk (API 21 and later in an app): a picture in memory is the window's own buffer, ANativeWindow_lock'd
+ * [NDK-NW]: the screen resolute writes its pixels where the compositor reads them, and unlockAndPost queues it (one
+ * copy only when the buffer's stride is not the picture's width). No scanout buffers: a GPU host draws through
+ * VK_KHR_android_surface, or not at all.
+ *
+ * android_sc (API 29 and later): a child ASurfaceControl of the window's surface [NDK-SC] and three
+ * AHardwareBuffers [NDK-AHB] as the scanout buffers of win_scanout_get, each a dma-buf (its handle's first fd,
+ * through AHardwareBuffer_sendHandleToUnixSocket and SCM_RIGHTS [AOSP-AHB-SOCKET]) that a raw GPU host imports.
+ * A show is a transaction: setBuffer with the GPU's acquire fence, setDesiredPresentTime one vsync after the
+ * last AChoreographer frame [NDK-CHOREO], apply. Its OnComplete gives the release fence of the buffer shown before.
+ * The buffers ask the CPU's write usage as well: gralloc then lays them out linear, not UBWC-compressed, as long as
+ * the GPU host's writer does not do UBWC (docs/android.md, "UBWC").
+ *
+ * The command ISA (docs/hostisa.md): issue = ASurfaceTransaction_apply (no wait: SurfaceFlinger latches it later),
+ * wait = the OnComplete futex in win_scanout_show (the one blocking point, 100 ms at most), poll = the
+ * choreographer's looper in the pump (ALooper_pollOnce with no timeout). Nothing else blocks.
+ *
+ * Built only with XSPE_WINDOW_HOST=android_sc or android_ndk (CTIL_WINDOW_ANDROID, and CTIL_WINDOW_ANDROID_SC or
+ * CTIL_WINDOW_ANDROID_NDK); links libandroid (and libnativewindow from API 26).
+ */
+#define _GNU_SOURCE
+#include "window.h"
+
+#if __ANDROID_API__ >= 24
+#include <android/choreographer.h>
+#define WA_CHOREO 1     /* AChoreographer: API 24 [NDK-CHOREO]; below it the pump measures no refresh */
+#endif
+#include <android/looper.h>
+#include <android/native_window.h>
+#include <errno.h>
+#include <linux/futex.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+#ifdef CTIL_WINDOW_ANDROID_SC
+#include <android/hardware_buffer.h>
+#include <android/surface_control.h>
+#endif
+
+#include "../android/app.h"
+
+#ifndef CTIL_WINDOW_NO_VULKAN
+#define VK_USE_PLATFORM_ANDROID_KHR 1
+#include <vulkan/vulkan.h>
+#endif
+
+static struct {
+	int opened;
+	uint32_t serial;              /* app.h's serial as last read */
+	ANativeWindow *window;        /* the window in use (acquired), NULL while there is none */
+	uint32_t width, height;
+	uint32_t focused;
+	/* the picture (android_ndk; android_sc's CPU path too): the locked buffer */
+	ANativeWindow_Buffer locked;
+	int is_locked;
+	uint32_t *own;                /* the picture when the buffer's stride is not its width */
+	uint32_t own_px;
+	/* the choreographer: its frame times, the last and the period measured */
+	ALooper *looper;
+#ifdef WA_CHOREO
+	AChoreographer *choreo;
+#endif
+	int64_t frame_ns, period_ns;
+	int posted;
+#ifdef CTIL_WINDOW_ANDROID_SC
+	ASurfaceControl *sc;
+	AHardwareBuffer *buf[3];
+	int fd[3];
+	uint32_t bw, bh, bfourcc, bstride;
+	_Atomic uint32_t done;        /* the futex word: OnComplete's count */
+	_Atomic int release_fd;       /* the previous buffer's release fence, from OnComplete */
+#endif
+} wa;
+
+uint64_t CTIL_N(win_now_ns)(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+}
+
+int CTIL_N(win_available)(void)
+{
+	return ctil_android_app.activity != NULL;
+}
+
+/* ---- the choreographer: the vsync source (its frame time the stamp), polled in the pump ---- */
+#ifdef WA_CHOREO
+static void wa_frame(int64_t ns, void *u);
+#if __ANDROID_API__ < 29
+/* API 24 to 28: the frame time as a long (32 bits on a 32-bit ABI: it wraps every 4.3 s, and the period's
+   measure skips the wrap: a gap of more than 100 ms is not taken) */
+static void wa_frame_long(long ns, void *u)
+{
+	wa_frame((int64_t)ns, u);
+}
+#endif
+
+static void wa_post(void)
+{
+	if (wa.choreo && !wa.posted) {
+#if __ANDROID_API__ >= 29
+		AChoreographer_postFrameCallback64(wa.choreo, wa_frame, NULL);
+#else
+		AChoreographer_postFrameCallback(wa.choreo, wa_frame_long, NULL);
+#endif
+		wa.posted = 1;
+	}
+}
+
+static void wa_frame(int64_t ns, void *u)
+{
+	(void)u;
+	if (wa.frame_ns && ns > wa.frame_ns && ns - wa.frame_ns < 100000000) {
+		int64_t d = ns - wa.frame_ns;
+		/* the period: the least gap seen recently (a missed frame is a double gap) */
+		wa.period_ns = !wa.period_ns || d < wa.period_ns ? d : wa.period_ns + (d - wa.period_ns) / 64;
+	}
+	wa.frame_ns = ns;
+	wa.posted = 0;
+	wa_post();
+}
+#else
+static void wa_post(void)
+{
+}
+#endif
+
+/* ---- the window's arrival and departure ---- */
+static void wa_release(void)
+{
+#ifdef CTIL_WINDOW_ANDROID_SC
+	int k;
+	for (k = 0; k < 3; k++) {
+		if (wa.fd[k] >= 0)
+			close(wa.fd[k]);
+		if (wa.buf[k])
+			AHardwareBuffer_release(wa.buf[k]);
+		wa.buf[k] = NULL;
+		wa.fd[k] = -1;
+	}
+	if (wa.sc) {
+		ASurfaceControl_release(wa.sc);
+		wa.sc = NULL;
+	}
+#endif
+	if (wa.is_locked) {
+		ANativeWindow_unlockAndPost(wa.window);
+		wa.is_locked = 0;
+	}
+	if (wa.window) {
+		ANativeWindow_release(wa.window);
+		wa.window = NULL;
+	}
+	ctil_android_app_window_released();
+}
+
+static void wa_take(ANativeWindow *w, uint64_t ns)
+{
+	ANativeWindow_acquire(w);
+	wa.window = w;
+	wa.width = (uint32_t)ANativeWindow_getWidth(w);
+	wa.height = (uint32_t)ANativeWindow_getHeight(w);
+#ifdef CTIL_WINDOW_ANDROID_SC
+	wa.sc = ASurfaceControl_createFromWindow(w, "xspe");
+	if (!wa.sc)
+		fprintf(stderr, "window: ASurfaceControl_createFromWindow refused the activity's window\n");
+#endif
+	CTIL_N(win_note)(0, CTIL_WIN_EV_RESIZE, (wa.width & 0xFFFF) | wa.height << 16, ns);
+	CTIL_N(win_note)(0, CTIL_WIN_EV_MINIMISE, 0, ns);
+}
+
+int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags)
+{
+	uint64_t ns = CTIL_N(win_now_ns)();
+	(void)width, (void)height, (void)flags;
+	if (CTIL_WIN_I(w) != 0) {
+		fprintf(stderr, "window: an Android app has one window\n");
+		return -1;
+	}
+	if (wa.opened)
+		return 0;
+	if (!CTIL_N(win_available)()) {
+		fprintf(stderr, "window: no activity (an app build run as an executable?)\n");
+		return -1;
+	}
+#ifdef CTIL_WINDOW_ANDROID_SC
+	wa.fd[0] = wa.fd[1] = wa.fd[2] = -1;
+	wa.release_fd = -1;
+#endif
+	atomic_store(&ctil_android_app.window_user, 1);
+	wa.looper = ALooper_prepare(0);
+#ifdef WA_CHOREO
+	wa.choreo = AChoreographer_getInstance();
+#endif
+	wa_post();
+	CTIL_N(win_reset)(0);
+	wa.opened = 1;
+	/* the size and the refresh come with the activity's window (the pump), the window is the activity's */
+	CTIL_N(win_note)(0, CTIL_WIN_EV_MINIMISE, 1, ns);
+	CTIL_N(win_store32)(&CTIL_N(win).flags[0], CTIL_N(win).flags[0] | CTIL_WIN_OPEN);
+	CTIL_N(win_pump)();
+	return 0;
+}
+
+void CTIL_N(win_close)(uint32_t w)
+{
+	(void)w;
+	if (!wa.opened)
+		return;
+	if (wa.window)
+		wa_release();
+	atomic_store(&ctil_android_app.window_user, 0);
+	free(wa.own);
+	wa.own = NULL;
+	wa.opened = 0;
+}
+
+uint32_t CTIL_N(win_pump)(void)
+{
+	struct ctil_window_state *s = &CTIL_N(win);
+	uint32_t head = s->head, serial;
+	uint64_t ns;
+	int fd, ev;
+	void *data;
+	CTIL_N(win_note_injected)();
+	if (!wa.opened)
+		return s->head - head;
+	/* the choreographer's callbacks: run here, never waited for */
+	while (wa.looper && ALooper_pollOnce(0, &fd, &ev, &data) >= ALOOPER_POLL_CALLBACK)
+		;
+	serial = atomic_load_explicit(&ctil_android_app.serial, memory_order_acquire);
+	if (serial == wa.serial)
+		return s->head - head;
+	wa.serial = serial;
+	ns = CTIL_N(win_now_ns)();
+	{
+		ANativeWindow *now = atomic_load_explicit(&ctil_android_app.window, memory_order_acquire);
+		uint32_t f = atomic_load(&ctil_android_app.focused);
+		if (now != wa.window) {
+			if (wa.window) {
+				wa_release();
+				CTIL_N(win_note)(0, CTIL_WIN_EV_MINIMISE, 1, ns);
+			}
+			if (now)
+				wa_take(now, ns);
+		} else if (now) {
+			uint32_t ww = (uint32_t)ANativeWindow_getWidth(now), wh = (uint32_t)ANativeWindow_getHeight(now);
+			if (ww != wa.width || wh != wa.height) {
+				wa.width = ww;
+				wa.height = wh;
+				CTIL_N(win_note)(0, CTIL_WIN_EV_RESIZE, (ww & 0xFFFF) | wh << 16, ns);
+			}
+		}
+		if (f != wa.focused) {
+			wa.focused = f;
+			CTIL_N(win_note)(0, CTIL_WIN_EV_FOCUS, f, ns);
+		}
+		if (atomic_load(&ctil_android_app.destroyed))
+			CTIL_N(win_note)(0, CTIL_WIN_EV_CLOSE, 0, ns);
+	}
+	if (wa.period_ns)
+		CTIL_N(win_note)(0, CTIL_WIN_EV_REFRESH, (uint32_t)(1000000000000000ull / (uint64_t)wa.period_ns / 1000u), ns);
+	return s->head - head;
+}
+
+/* ---- a picture in memory: the window's buffer, locked ---- */
+uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
+{
+	(void)w;
+	if (!wa.window || !width || !height)
+		return NULL;
+	if (wa.is_locked)
+		ANativeWindow_unlockAndPost(wa.window);
+	wa.is_locked = 0;
+	ANativeWindow_setBuffersGeometry(wa.window, (int32_t)width, (int32_t)height, WINDOW_FORMAT_RGBX_8888);
+	if (ANativeWindow_lock(wa.window, &wa.locked, NULL) != 0)
+		return NULL;
+	wa.is_locked = 1;
+	if ((uint32_t)wa.locked.stride == width && (uint32_t)wa.locked.width == width)
+		return wa.locked.bits;
+	/* the buffer's rows are longer than the picture's: the picture in our memory, copied at the show */
+	if (wa.own_px < width * height) {
+		free(wa.own);
+		wa.own = malloc((size_t)width * height * 4);
+		wa.own_px = wa.own ? width * height : 0;
+	}
+	return wa.own;
+}
+
+int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height)
+{
+	(void)w;
+	if (!wa.is_locked)
+		return -1;
+	if (wa.locked.bits != NULL && (uint32_t)wa.locked.stride != width && wa.own) {
+		uint32_t y, rows = height < (uint32_t)wa.locked.height ? height : (uint32_t)wa.locked.height;
+		uint32_t cols = width < (uint32_t)wa.locked.width ? width : (uint32_t)wa.locked.width;
+		for (y = 0; y < rows; y++)
+			memcpy((uint32_t *)wa.locked.bits + (size_t)y * (uint32_t)wa.locked.stride, wa.own + (size_t)y * width,
+			       (size_t)cols * 4);
+	}
+	wa.is_locked = 0;
+	return ANativeWindow_unlockAndPost(wa.window) == 0 ? 0 : -1;
+}
+
+void *CTIL_N(win_native)(uint32_t w, uint32_t what)
+{
+	(void)w;
+	switch (what) {
+	case CTIL_WIN_NATIVE_ANATIVEWINDOW: return wa.window;
+#ifdef CTIL_WINDOW_ANDROID_SC
+	case CTIL_WIN_NATIVE_ASURFACECONTROL: return wa.sc;
+#endif
+	case CTIL_WIN_NATIVE_AINPUTQUEUE: return atomic_load(&ctil_android_app.queue);
+	default: return NULL;
+	}
+}
+
+#ifndef CTIL_WINDOW_NO_VULKAN
+const char *const *CTIL_N(win_vk_extensions)(uint32_t *count)
+{
+	static const char *const ext[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
+	*count = 2;
+	return ext;
+}
+
+int CTIL_N(win_vk_surface)(uint32_t w, VkInstance instance, VkSurfaceKHR *surface)
+{
+	VkAndroidSurfaceCreateInfoKHR ci;
+	PFN_vkCreateAndroidSurfaceKHR create =
+		(PFN_vkCreateAndroidSurfaceKHR)vkGetInstanceProcAddr(instance, "vkCreateAndroidSurfaceKHR");
+	(void)w;
+	if (!wa.window || !create)
+		return -1;
+	memset(&ci, 0, sizeof ci);
+	ci.sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR;
+	ci.window = wa.window;
+	return create(instance, &ci, NULL, surface) == VK_SUCCESS ? 0 : -1;
+}
+#endif
+
+int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out)
+{
+	(void)w, (void)out;
+	fprintf(stderr, "window: a DXGI swapchain's window is the win_raw back end's (XSPE_WINDOW_HOST=win)\n");
+	return -1;
+}
+
+int CTIL_N(win_metal_layer)(uint32_t w, void **out)
+{
+	(void)w, (void)out;
+	fprintf(stderr, "window: Metal's layer is SDL 3's window's (XSPE_WINDOW_HOST=sdl)\n");
+	return -1;
+}
+
+int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc)
+{
+	(void)w, (void)fd, (void)width, (void)height, (void)stride, (void)fourcc;
+	fprintf(stderr, "window: on Android a raw GPU draws into the scanout buffers (win_scanout_get, android_sc)\n");
+	return -1;
+}
+
+#ifdef CTIL_WINDOW_ANDROID_SC
+/* DRM's fourcc as AHardwareBuffer's format: XB24/AB24 (R G B X/A bytes) and RG16 */
+static uint32_t wa_format(uint32_t fourcc)
+{
+	switch (fourcc) {
+	case 0x34324258: return AHARDWAREBUFFER_FORMAT_R8G8B8X8_UNORM;  /* XB24 */
+	case 0x34324241: return AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;  /* AB24 */
+	case 0x36314752: return AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM;    /* RG16 */
+	default: return 0;
+	}
+}
+
+/* the buffer's dma-buf: its native handle sent over a socket pair, the first fd received [AOSP-AHB-SOCKET] */
+static int wa_dmabuf(AHardwareBuffer *b)
+{
+	int sv[2], fd = -1;
+	char data[512];
+	union { struct cmsghdr h; char c[CMSG_SPACE(sizeof(int) * 8)]; } u;
+	struct iovec io = { data, sizeof data };
+	struct msghdr m;
+	if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0)
+		return -1;
+	if (AHardwareBuffer_sendHandleToUnixSocket(b, sv[0]) == 0) {
+		memset(&m, 0, sizeof m);
+		m.msg_iov = &io;
+		m.msg_iovlen = 1;
+		m.msg_control = u.c;
+		m.msg_controllen = sizeof u.c;
+		if (recvmsg(sv[1], &m, MSG_CMSG_CLOEXEC) >= 0) {
+			struct cmsghdr *c = CMSG_FIRSTHDR(&m);
+			if (c && c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+				int n = (int)((c->cmsg_len - CMSG_LEN(0)) / sizeof(int)), k, *fds = (int *)CMSG_DATA(c);
+				fd = n > 0 ? fds[0] : -1;
+				for (k = 1; k < n; k++)
+					close(fds[k]);  /* the handle's other fds (metadata): not ours to keep */
+			}
+		}
+	}
+	close(sv[0]);
+	close(sv[1]);
+	return fd;
+}
+
+int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t height, uint32_t fourcc, int *fd,
+			    uint32_t *stride, uint32_t *offset)
+{
+	AHardwareBuffer_Desc d;
+	uint32_t k;
+	(void)w;
+	if (!wa.sc || i > 2 || !wa_format(fourcc)) {
+		fprintf(stderr, "window: android_sc: buffer %u of %ux%u in %08x refused (no surface, or a format other than "
+			"XB24, AB24, RG16)\n", i, width, height, fourcc);
+		return -1;
+	}
+	if (wa.bw != width || wa.bh != height || wa.bfourcc != fourcc)
+		for (k = 0; k < 3; k++) {
+			if (wa.fd[k] >= 0)
+				close(wa.fd[k]);
+			if (wa.buf[k])
+				AHardwareBuffer_release(wa.buf[k]);
+			wa.buf[k] = NULL;
+			wa.fd[k] = -1;
+		}
+	if (!wa.buf[i]) {
+		memset(&d, 0, sizeof d);
+		d.width = width;
+		d.height = height;
+		d.layers = 1;
+		d.format = wa_format(fourcc);
+		/* the composer's overlay where it can (no GPU composition pass); the CPU's write usage keeps gralloc
+		   from a UBWC layout the GPU host's writer does not do (docs/android.md, "UBWC") */
+		d.usage = AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+			  AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+		if (AHardwareBuffer_allocate(&d, &wa.buf[i]) != 0) {
+			fprintf(stderr, "window: AHardwareBuffer_allocate %ux%u refused\n", width, height);
+			return -1;
+		}
+		AHardwareBuffer_describe(wa.buf[i], &d);
+		wa.fd[i] = wa_dmabuf(wa.buf[i]);
+		if (wa.fd[i] < 0) {
+			fprintf(stderr, "window: the buffer's dma-buf did not come through the socket\n");
+			return -1;
+		}
+		wa.bw = width;
+		wa.bh = height;
+		wa.bfourcc = fourcc;
+		wa.bstride = d.stride * (fourcc == 0x36314752 ? 2u : 4u);
+	}
+	*fd = wa.fd[i];
+	*stride = wa.bstride;
+	*offset = 0;
+	return 0;
+}
+
+static void wa_complete(void *u, ASurfaceTransactionStats *st)
+{
+	int f = ASurfaceTransactionStats_getPreviousReleaseFenceFd(st, wa.sc);
+	(void)u;
+	f = atomic_exchange(&wa.release_fd, f);
+	if (f >= 0)
+		close(f);
+	atomic_fetch_add_explicit(&wa.done, 1, memory_order_release);
+	syscall(__NR_futex, &wa.done, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0);
+}
+
+int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
+{
+	ASurfaceTransaction *t;
+	uint32_t seen;
+	struct timespec limit = { 0, 100000000 };
+	(void)w;
+	if (!wa.sc || i > 2 || !wa.buf[i]) {
+		if (acquire_fence_fd >= 0)
+			close(acquire_fence_fd);
+		return -1;
+	}
+	t = ASurfaceTransaction_create();
+	ASurfaceTransaction_setBuffer(t, wa.sc, wa.buf[i], acquire_fence_fd);
+	ASurfaceTransaction_setVisibility(t, wa.sc, ASURFACE_TRANSACTION_VISIBILITY_SHOW);
+	if (wa.frame_ns && wa.period_ns)
+		ASurfaceTransaction_setDesiredPresentTime(t, wa.frame_ns + wa.period_ns);
+	ASurfaceTransaction_setOnComplete(t, NULL, wa_complete);
+	seen = atomic_load_explicit(&wa.done, memory_order_acquire);
+	ASurfaceTransaction_apply(t);        /* issue: no wait */
+	ASurfaceTransaction_delete(t);
+	/* wait: this transaction's completion, which carries the release fence of the buffer shown before */
+	while (atomic_load_explicit(&wa.done, memory_order_acquire) == seen)
+		if (syscall(__NR_futex, &wa.done, FUTEX_WAIT_PRIVATE, seen, &limit, NULL, 0) != 0 && errno == ETIMEDOUT)
+			return -1;
+	return atomic_exchange(&wa.release_fd, -1);
+}
+#else
+int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t height, uint32_t fourcc, int *fd,
+			    uint32_t *stride, uint32_t *offset)
+{
+	(void)w, (void)i, (void)width, (void)height, (void)fourcc, (void)fd, (void)stride, (void)offset;
+	fprintf(stderr, "window: android_ndk has no scanout buffers (android_sc, API 29, has)\n");
+	return -1;
+}
+
+int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
+{
+	(void)w, (void)i;
+	if (acquire_fence_fd >= 0)
+		close(acquire_fence_fd);
+	return -1;
+}
+#endif

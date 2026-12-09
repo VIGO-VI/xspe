@@ -143,7 +143,7 @@ uint32_t CTIL_N(host_win_pump)(void)
 }
 
 /* ---- the none back end ---- */
-#if !defined(CTIL_WINDOW_SDL) && !defined(CTIL_WINDOW_X11) && !defined(CTIL_WINDOW_WIN)
+#if !defined(CTIL_WINDOW_SDL) && !defined(CTIL_WINDOW_X11) && !defined(CTIL_WINDOW_WIN) && !defined(CTIL_WINDOW_ANDROID)
 
 /* No window system: a window is never opened, the state is the "window" of a run with none, and the wants are
  * applied by the state alone, as a window system that does at once what it is asked would (the reference of

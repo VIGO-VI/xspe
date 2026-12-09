@@ -49,7 +49,11 @@
 ;;;; semantics csem.lisp cannot read yet (+refused-semantics+, or
 ;;;; +refused-float+ for the floating point), the privileged ones and those
 ;;;; whose system-mode semantics are not described (+refused-system+), HVX
-;;;; (+refused-hvx+). A :priv instruction runs in Monitor mode, a :guest one
+;;;; whose semantics csem.lisp cannot read yet (+refused-hvx+). HVX operands
+;;;; (hvx.lisp): a vector, pair or predicate is its base in vbuf, a source
+;;;; the copy its readers see (vsrc), a destination the packet's copy (vdst,
+;;;; qdst), a read-write one both (vrw); an Os8 .new operand the register
+;;;; decode found. A :priv instruction runs in Monitor mode, a :guest one
 ;;;; in Guest or Monitor mode (sys.lisp's mode), else it raises; the
 ;;;; semantics of sys.lisp's defhexsem replace gen/'s.
 ;;;;
@@ -199,6 +203,32 @@
                  (bind val :s32 `(sext 32 (reg c (+ ,+c-m0+ ,num)))))
                 (:n
                  (bind (c-sym letter id "N") :s32 `(sext 32 (aref (hex-rnew cpu) (logand (hex-nreg cpu) 31)))))
+                ((:v :q)
+                 ;; HVX (hvx.lisp): the base of the vector, pair or predicate; writes go to the packet's copies
+                 (let* ((tmp (or (hex-attr-p i :cvi-tmp) (hex-attr-p i :cvi-tmp-dst)))
+                        (vkind (cond (tmp 2) ((hex-attr-p i :cvi-new) 1) (t 0)))
+                        (rd (hex-read-p id)) (wr (hex-written-p id)))
+                   (bind (c-sym letter id "N") :s32 num)
+                   (cond
+                     ((eq kind :q)
+                      (when pair (return-from hex-operands (values nil nil nil "a predicate pair"))))
+                     (t nil))
+                   (let ((one (lambda (n)
+                                (cond ((eq kind :q) (if wr `(mcall qdst ,n) `(+ +qb-arch+ (* 4 (logand ,n 3)))))
+                                      ((and rd wr) `(mcall vrw ,n ,vkind))
+                                      (wr `(mcall vdst ,n ,vkind))
+                                      (t `(mcall vsrc ,n))))))
+                     (if pair
+                         (let ((v0 (cs-var-name (c-sym letter id "V0"))) (v1 (cs-var-name (c-sym letter id "V1"))))
+                           (push (list v0 (funcall one num) :s32) binds)
+                           (push (list v1 (funcall one `(logxor ,num 1)) :s32) binds)
+                           (push (list val (list v0 v1) :vpair) vars))
+                         (let ((v (cs-var-name val)))
+                           (push (list v (funcall one num) :s32) binds)
+                           (push (list val v (if (eq kind :q) :qreg :vec)) vars))))))
+                (:o
+                 ;; an HVX .new source: the register the packet's decode found (packet.lisp)
+                 (bind (c-sym letter id "N") :s32 '(hex-nreg cpu)))
                 ((:g :s)
                  ;; system and guest registers (sys.lisp): read-sreg/ws, read-greg/wg
                  (let* ((rd (if (eq kind :s) 'read-sreg 'read-greg)) (wr (if (eq kind :s) 'ws 'wg))
@@ -278,7 +308,6 @@
                                  ((hex-attr-p i :guest) '((when (= (mcall mode) +mode-user+) (raise :guest-privileged))))
                                  (t nil))))
                 (cond
-                  ((hex-hvx-p i) (hex-refused-body i '+refused-hvx+ "HVX is described later"))
                   ((and (consp sem) (eq (car sem) :unparsed))
                    (hex-refused-body i '+refused-semantics+ (format nil "hexgen could not read it: ~A" (third sem))))
                   (t
@@ -356,6 +385,8 @@
 (defconstant +a-extender+ 1024)
 (defconstant +a-cof+ 2048)          ; may change the flow (decode.c's decode_opcode_can_jump)
 (defconstant +a-hvx+ 4096)
+(defconstant +a-cvi-early+ 8192)    ; an HVX .cur or .tmp load: runs before the HVX instructions before it
+(defconstant +a-cvi-newst+ 16384)   ; an HVX .new store: runs last
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun hex-attr-bits (i)
@@ -378,12 +409,22 @@
                            (member name '("J2_TRAP0" "J2_TRAP1" "J2_TRAP2" "J2_RTE" "J2_PAUSE") :test #'string=))
                        (not (string= name "J4_HINTJUMPR")))
                   +a-cof+ 0)
-              (if (hex-hvx-p i) +a-hvx+ 0))))
+              (if (hex-hvx-p i) +a-hvx+ 0)
+              (if (and (hex-hvx-p i) (or (and (hex-attr-p i :load) (hex-attr-p i :cvi-new)) (hex-attr-p i :cvi-tmp)))
+                  +a-cvi-early+ 0)
+              (if (and (hex-hvx-p i) (hex-attr-p i :store) (hex-attr-p i :cvi-new) (not (hex-attr-p i :cvi-scatter-release)))
+                  +a-cvi-newst+ 0))))
 
   (defun hex-slot-mask (i)
     "the slots I may go in, a mask ([QEMUHEX] iclass.c find_iclass_slots)"
     (let ((name (symbol-name (car i))))
-      (cond ((hex-hvx-p i) #xF)
+      (cond ((hex-hvx-p i)
+             ;; [QEMUHEX] decode_ext_mmvec.c mmvec_ext_decode_find_iclass_slots
+             (cond ((hex-attr-p i :cvi-vm)
+                    (cond ((hex-attr-p i :restrict-slot0only) 1) ((hex-attr-p i :restrict-slot1only) 2) (t 3)))
+                   ((hex-attr-p i :restrict-slot2only) 4)
+                   ((or (hex-attr-p i :cvi-vx) (hex-attr-p i :cvi-vs-vx)) 12)
+                   (t #xF)))
             ((hex-attr-p i :icop) 4)
             ((hex-attr-p i :restrict-slot0only) 1)
             ((hex-attr-p i :restrict-slot1only) 2)
@@ -429,7 +470,7 @@
 
   (defun hex-nfield-code (i)
     "the N (.new) field of I: lsb | width << 5 | 1 << 11; 0 without one"
-    (let ((n (find :n (hx i :regs) :key #'first)))
+    (let ((n (or (find :n (hx i :regs) :key #'first) (find :o (hx i :regs) :key #'first))))
       (if (null n)
           0
           (let ((f (hex-field-at i (string-downcase (subseq (symbol-name (second n)) 0 1)))))

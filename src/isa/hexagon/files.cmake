@@ -11,7 +11,7 @@ function(xspe_hexagon_files var models)
     set(d ${CMAKE_CURRENT_FUNCTION_LIST_DIR})
     xspe_isa_model_files(model_files hexagon ${d} "${models}")
     set(l ${d}/package.lisp ${d}/model.lisp ${model_files})
-    list(APPEND l ${d}/state.lisp ${d}/csem.lisp ${d}/macros.lisp ${d}/ctrl.lisp ${d}/sys.lisp ${d}/fp.lisp ${d}/defhex.lisp
+    list(APPEND l ${d}/state.lisp ${d}/csem.lisp ${d}/macros.lisp ${d}/ctrl.lisp ${d}/sys.lisp ${d}/fp.lisp ${d}/hvx.lisp ${d}/defhex.lisp
         ${d}/gen/tables.lisp ${d}/gen/insns.lisp ${d}/gen/hvx.lisp ${d}/packet.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()

@@ -382,7 +382,7 @@
             (values
              `(let* ((,wv ,w) (,ov ,o) (,m (ash (1- (ash 1 ,wv)) ,ov)))
                 (unless (= ,wv 0)
-                  (setq ,place ,(ct-conv :u64 pt
+                  (setf ,place ,(ct-conv :u64 pt
                                           `(wrap 64 (logior (logandc2 (wrap 64 ,place) ,m)
                                                             (logand (ash (wrap 64 ,v) ,ov) ,m))))))
                 0)
@@ -397,7 +397,7 @@
              `(let* ((,lv ,l) (,wv (+ (- ,h ,lv) 1)))
                 (when (>= ,wv 0)
                   (let ((m (ash (1- (ash 1 ,wv)) ,lv)))
-                    (setq ,place ,(ct-conv :u64 pt `(wrap 64 (logior (logandc2 (wrap 64 ,place) m)
+                    (setf ,place ,(ct-conv :u64 pt `(wrap 64 (logior (logandc2 (wrap 64 ,place) m)
                                                                       (logand (ash (wrap 64 ,v) ,lv) m)))))))
                 0)
              :void)))))))
@@ -496,7 +496,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
 (defun cs-circ (reg off mval)
   (multiple-value-bind (place pt) (cs-place reg)
-    (values `(setq ,place ,(ct-conv :u32 pt `(hex-circadd (wrap 32 ,place) (sext 32 ,(cs-expr off))
+    (values `(setf ,place ,(ct-conv :u32 pt `(hex-circadd (wrap 32 ,place) (sext 32 ,(cs-expr off))
                                                             (wrap 32 ,(cs-expr mval)) ,(cs-cs-of))))
             :void))))
 (defcprim fPM_CIRI (reg imm mval) (cs-circ reg imm mval))
@@ -512,7 +512,7 @@
          (signed (string= (symbol-name sign) "S"))
          (ty (ct-make signed bits)))
     (multiple-value-bind (place pt) (cs-place dst)
-      (values `(setq ,place ,(ct-conv ty pt (if signed `(sext ,bits (hex-load ,bits ,(cs-expr ea))) `(hex-load ,bits ,(cs-expr ea)))))
+      (values `(setf ,place ,(ct-conv ty pt (if signed `(sext ,bits (hex-load ,bits ,(cs-expr ea))) `(hex-load ,bits ,(cs-expr ea)))))
               :void))))
 (defcprim fSTORE (num size ea src)
   (declare (ignore num))
@@ -529,8 +529,8 @@
     (multiple-value-bind (place pt) (cs-place pred)
       (values `(progn
                  (if (and (= (hex-resv-on cpu) 1) (= (hex-resv-addr cpu) (wrap 32 ,(cs-expr ea))))
-                     (progn (hex-store ,bytes ,(cs-expr ea) ,(cs-expr src)) (setq ,place ,(ct-conv :s32 pt 255)))
-                     (setq ,place ,(ct-conv :s32 pt 0)))
+                     (progn (hex-store ,bytes ,(cs-expr ea) ,(cs-expr src)) (setf ,place ,(ct-conv :s32 pt 255)))
+                     (setf ,place ,(ct-conv :s32 pt 0)))
                  (setf (hex-resv-on cpu) 0)
                  0)
               :void))))

@@ -4019,12 +4019,20 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `op_helper.c`, `gen_tcg_sys.h`, `sys_macros.h`, `hex_regs.h` and
   `hw/hexagon/hexagon_tlb.c`, `hexagon_globalreg.c`; for floating point
   (fp.lisp): `op_helper.c`, `arch.c`, `cpu.c` (the default NaN, tininess);
-  for the aDSP machine (src/sys/adsp): `hw/hexagon/qcs6490_cdsp.c`,
-  `machine_cfg_qcs6490_cdsp.h.inc` and `semihosting/arm-compat-semi.c`
-  (the call numbers).
+  for the aDSP and cDSP machines (src/sys/adsp, src/sys/cdsp):
+  `hw/hexagon/qcs6490_cdsp.c`, `machine_cfg_qcs6490_cdsp.h.inc` and
+  `semihosting/arm-compat-semi.c` (the call numbers); for HVX (hvx.lisp):
+  `mmvec/macros.h`, `mmvec/mmvec.h`, `mmvec/decode_ext_mmvec.c` (the
+  .new producer, the order, the slots), `genptr.c` (vector loads and
+  stores), `translate.c`/`translate.h` and `hex_common.py` (the future
+  and .tmp copies, the readers' choice, the coprocessor check),
+  `op_helper.c` (the vector stores' commit), `gen_tcg_hvx.h`, and every
+  board's `hvx_vec_log_length`.
 - **[QEMUHEX-RUN]** qemu-system-hexagon 11.1.91 (11.2.0-rc1), built
   here from [QEMUHEX]'s commit `08c9bbb825148dec9669f5184ecf18823bb6d631`
-  (out of tree in ~/.cache/qemu-hexagon, `configure
+  (a copy of the user's tree, whose six later bhyve commits do not link
+  qemu-system-hexagon, with those commits taken out; out of tree in
+  ~/.cache/qemu-hexagon, `configure
   --target-list=hexagon-softmmu --disable-docs --disable-werror`, FreeBSD
   15, the system cc), `-M V66G_1024`, run by tests/isa/hexagon/qemuref.py
   (QEMU_HEXAGON names the binary) with `-d cpu,nochain` and one
@@ -4034,7 +4042,10 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   0x1B for `r15 = sgp0` in User mode (SSR 0x3001B), sysswi.s takes
   interrupt 1 at EVB + 0x44 (SSR cause 0xC1, IPENDAD 0x20000). The same
   build's `-M qcs6490-cdsp` runs src/sys/adsp's hello.s with semihosting
-  (tests/sys/cdsp: the same output and exit status). Before it, the
+  (tests/sys/cdsp: the same output and exit status), and
+  tests/sys/cdsp/hvxgen.py's program: tests/sys/cdsp/hvx.out, 406 lines,
+  every HVX instruction of v68 the description runs and 24 load and store
+  cases, the same in the cDSP machine. Before it, the
   FreeBSD package qemu-system-hexagon 11.1.2 was used (the same registers
   for the other seven programs); it differs from the source in two points
   seen in its log: a privileged instruction (`r15 = sgp0`) in User mode runs, with

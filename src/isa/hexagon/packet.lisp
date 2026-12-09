@@ -241,7 +241,24 @@
 
 (defhexfn fill-newvalue ()
   (dotimes (i (hex-pk-n cpu))
-    (when (/= (logand (mcall pk-attr i) +a-dotnew+) 0)
+    (when (= (logand (mcall pk-attr i) (logior +a-dotnew+ +a-hvx+)) (logior +a-dotnew+ +a-hvx+))
+      ;; an HVX .new store ([QEMUHEX] decode_ext_mmvec.c check_new_value): its field counts back HVX
+      ;; instructions, its low bit the odd register of the producer's pair
+      (let* ((idx (aref (hex-pk-idx cpu) i)) (nf (mtab nfield nil idx)) (f (mcall pk-field i nf))
+             (off (ash f -1)) (d -1) (j (- i 1)))
+        (declare (type (signed-byte 8) d j))
+        (when (or (= nf 0) (= off 0)) (invalid-packet))
+        (loop (when (or (< j 0) (>= d 0)) (return))
+              (when (/= (logand (mcall pk-attr j) +a-hvx+) 0)
+                (setq off (- off 1))
+                (when (= off 0) (setq d j)))
+              (setq j (- j 1)))
+        (when (< d 0) (invalid-packet))
+        (let* ((dkind (aref (hex-pk-kind cpu) d)) (didx (aref (hex-pk-idx cpu) d))
+               (dc (if (= dkind 0) (mtab dest nil didx) 0)))
+          (when (= dc 0) (invalid-packet))
+          (setf (aref (hex-pk-nreg cpu) i) (logxor (mcall pk-field d dc) (logand f 1))))))
+    (when (= (logand (mcall pk-attr i) (logior +a-dotnew+ +a-hvx+)) +a-dotnew+)
       (when (= i 0) (invalid-packet))
       (let* ((kind (aref (hex-pk-kind cpu) i)) (idx (aref (hex-pk-idx cpu) i))
              (nf (if (= kind 0) (mtab nfield nil idx) (mtab nfield t idx)))
@@ -255,7 +272,38 @@
 
 ;;; ---- step 6: the execution order ------------------------------------------------------------------------
 
+;; the HVX order ([QEMUHEX] decode_ext_mmvec.c decode_shuffle_for_execution_vops): the HVX
+;; instructions before the first .cur or .tmp load go to the end (they may read what it loads), then
+;; the first HVX .new store goes to the end; an endloop stays last
+(defhexfn shuffle-hvx ()
+  (let ((n (hex-pk-n cpu)))
+    (let ((first -1))
+      (declare (type (signed-byte 8) first))
+      (dotimes (i n)
+        (when (and (< first 0) (/= (logand (mcall pk-attr i) +a-cvi-early+) 0)) (setq first i)))
+      (when (> first 0)
+        (let ((i 0) (max first))
+          (declare (type (signed-byte 8) i max))
+          (loop
+            (when (>= i max) (return))
+            (if (/= (logand (mcall pk-attr i) +a-hvx+) 0)
+                (let ((last (if (/= (logand (mcall pk-attr (- n 1)) +a-endloop+) 0) (- n 2) (- n 1))))
+                  (mcall send-to i last)
+                  (setq max (- max 1)))
+                (setq i (+ i 1)))))))
+    (let ((i 0))
+      (declare (type (signed-byte 8) i))
+      (loop
+        (when (>= i (- n 1)) (return))
+        (when (/= (logand (mcall pk-attr i) +a-cvi-newst+) 0)
+          (let ((last (if (/= (logand (mcall pk-attr (- n 1)) +a-endloop+) 0) (- n 2) (- n 1))))
+            (mcall send-to i last))
+          (return))
+        (setq i (+ i 1)))))
+  0)
+
 (defhexfn shuffle ()
+  (mcall shuffle-hvx)
   (let* ((n (hex-pk-n cpu))
          (last (if (/= (logand (mcall pk-attr (- n 1)) +a-endloop+) 0) (- n 2) (- n 1)))
          (changed 1) (rounds 0))
@@ -318,6 +366,8 @@
         (hex-usrnew cpu) (reg c +c-usr+) (hex-taken cpu) 0 (hex-target cpu) 0
         (aref (hex-ston cpu) 0) 0 (aref (hex-ston cpu) 1) 0
         (aref (hex-smask cpu) 0) 0 (aref (hex-smask cpu) 1) 0 (hex-gmask cpu) 0 (hex-fpop cpu) 0
+        (hex-vmask cpu) 0 (hex-vsel cpu) 0 (hex-vtmp cpu) 0 (hex-qmask cpu) 0
+        (aref (hex-vst-on cpu) 0) 0 (aref (hex-vst-on cpu) 1) 0
         (hex-pkt-pc cpu) (hex-pc cpu) (hex-pkt-bytes cpu) bytes)
   (dotimes (i 4) (setf (aref (hex-pnew cpu) i) (reg p i)))
   0)
@@ -352,6 +402,8 @@
       (when (= (aref (hex-ston cpu) s) 1) (hex-store-now s))
       (when (= s 0) (return))
       (setq s 0)))
+  ;; HVX: the vectors, the predicates, the vector stores (hvx.lisp)
+  (mcall commit-hvx)
   (setf (hex-pc cpu) (if (= (hex-taken cpu) 1) (hex-target cpu) (wrap 32 (+ (hex-pkt-pc cpu) (hex-pkt-bytes cpu)))))
   (setf (hex-packets cpu) (wrap 64 (+ (hex-packets cpu) 1)))
   0)
@@ -385,6 +437,13 @@
     (mcall shuffle)
     (when (/= (hex-exc cpu) 0) (mcall end-exc) (return-from hex-sem 0))
     (mcall begin-packet bytes)
+    ;; HVX in system mode needs SSR.XE (bit 31), else 0x16 ([QEMUHEX] translate.c, cpu.c)
+    (when (= (hex-sysmode cpu) 1)
+      (unless (logbitp 31 (reg s +s-ssr+))
+        (dotimes (i (hex-pk-n cpu))
+          (when (/= (logand (mcall pk-attr i) +a-hvx+) 0)
+            (setf (hex-exc cpu) +exc-no-coproc+))))
+      (when (/= (hex-exc cpu) 0) (mcall end-exc) (return-from hex-sem 0)))
     (mcall run-entries)
     (if (= (hex-exc cpu) 0)
         (progn

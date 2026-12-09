@@ -50,6 +50,27 @@
 
 (in-package :isa.hexagon)
 
+;;; HVX (hvx.lisp): every vector register, predicate and their packet copies
+;;; in one array of words, vbuf. A vector takes 32 words (128 bytes, the
+;;; longest length of a model), a predicate 4; a model with 64-byte vectors
+;;; uses the first 16 and 2. Bases (word indexes):
+;;;
+;;;   +vb-arch+     V0-V31 as committed
+;;;   +vb-future+   V0-V31 as the packet writes them (vmask: which)
+;;;   +vb-tmp+      V0-V31 as a .tmp load gives them (vtmp: which), never committed
+;;;   +vb-scratch+  the semantics' vector locals, then the two vector stores' data
+;;;   +qb-arch+ +qb-future+ +qb-scratch+   Q0-Q3 the same (qmask), then the stores' byte masks
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defconstant +vb-arch+ 0)
+  (defconstant +vb-future+ 1024)
+  (defconstant +vb-tmp+ 2048)
+  (defconstant +vb-scratch+ 3072)
+  (defconstant +vb-nscratch+ 6)           ; the locals; scratch 6 and 7 are the stores of slots 0 and 1
+  (defconstant +qb-arch+ 3328)
+  (defconstant +qb-future+ 3344)
+  (defconstant +qb-scratch+ 3360)         ; scratch 0 and 1: the stores' masks
+  (defconstant +vb-words+ 3376))
+
 (defmacro u32-array (n) `(make-array ,n :element-type '(unsigned-byte 32) :initial-element 0))
 (defmacro u8-array (n) `(make-array ,n :element-type '(unsigned-byte 8) :initial-element 0))
 
@@ -61,6 +82,17 @@
   (s (u32-array 128) :type (simple-array (unsigned-byte 32) (128)))
   (pc 0 :type (unsigned-byte 32))
   (npc 0 :type (unsigned-byte 32))
+  ;; HVX (hvx.lisp)
+  (vbuf (u32-array 3376) :type (simple-array (unsigned-byte 32) (3376)))
+  (vmask 0 :type (unsigned-byte 32))      ; the vectors the packet writes (in future)
+  (vsel 0 :type (unsigned-byte 32))       ; those a .cur load wrote: the packet's readers read future
+  (vtmp 0 :type (unsigned-byte 32))       ; those a .tmp load wrote: the packet's readers read tmp
+  (qmask 0 :type (unsigned-byte 8))
+  (vst-on (u8-array 2) :type (simple-array (unsigned-byte 8) (2)))   ; a vector store per slot
+  (vst-pa (u32-array 2) :type (simple-array (unsigned-byte 32) (2)))  ; its first byte's physical address
+  (vst-pa2 (u32-array 2) :type (simple-array (unsigned-byte 32) (2))) ; the address of byte vst-cut
+  (vst-cut (make-array 2 :element-type '(unsigned-byte 16) :initial-element 0)   ; its address's offset in its page
+   :type (simple-array (unsigned-byte 16) (2)))
   ;; the packet in flight
   (rnew (u32-array 32) :type (simple-array (unsigned-byte 32) (32)))
   (rmask 0 :type (unsigned-byte 32))
@@ -155,6 +187,7 @@
 (defconstant +exc-tlbmiss-r+ #x70)        ; read, no TLB entry
 (defconstant +exc-tlbmiss-w+ #x71)        ; write, no TLB entry
 (defconstant +exc-fp+ #xBF)               ; a floating-point trap (fp.lisp)
+(defconstant +exc-no-coproc+ #x16)        ; an HVX packet in system mode with SSR.XE clear (hvx.lisp)
 
 ;;; what a refusal names (hex-refused), each a thing not described yet
 (defconstant +refused-semantics+ 1)       ; an instruction whose semantics the description cannot read yet

@@ -22,8 +22,7 @@
 ;;;;
 ;;;;   :version    5 55 60 62 65 66 67 68 69 71 73 75 79 81 83 85
 ;;;;   :hvx        nil, or the HVX vector length in bytes of the model's
-;;;;               default mode (64 or 128); HVX is described later
-;;;;               (README.md, "Next")
+;;;;               default mode (64 or 128; hvx.lisp, README.md)
 ;;;;
 ;;;; Everything is chosen at transpile time: the generated C has one
 ;;;; function per model and instruction and tests no version at run time

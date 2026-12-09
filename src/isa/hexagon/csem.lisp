@@ -49,6 +49,7 @@
   (defvar *cs-continue* nil "the block a continue leaves")
   (defvar *cs-labels* 0 "a counter for the blocks of loops and switches")
   (defvar *cs-insn* nil "the instruction being lowered: its DEFHEXINSN plist (defhex.lisp)")
+  (defvar *cs-vscratch* 0 "the HVX scratch vectors the instruction's locals took (hvx.lisp)")
   (defvar *hex-crewrites* (make-hash-table :test 'equal) "an f-macro's name -> its rewrite (lambda (args...) tree)")
   (defvar *hex-cprims* (make-hash-table :test 'equal) "an f-macro's name -> its primitive (lambda (args...) (values form type))")
 
@@ -154,6 +155,8 @@
       ((not (keywordp (car x))) (cs-macro (cs-name (car x)) (cdr x)))
       (t
        (case (car x)
+         (:index (cs-element x))
+         (:member (cfail "the member ~S of ~S is not described" (third x) (second x)))
          (:lit (values (second x) (ecase (third x) (:int :s32) (:uint :u32) (:ll :s64) (:ull :u64))))
          (:= (cs-assign (second x) (third x)))
          ((:add :sub :mul :and :or :xor) (cs-arith (car x) (second x) (third x)))
@@ -236,28 +239,98 @@
           `(/= ,a 0))))
 
   (defun cs-place (x)
-    "the variable the lvalue X names: (values lisp-var type)"
-    (let ((v (and (symbolp x) (cs-lookup x))))
-      (unless v (cfail "the place ~S is not described" x))
-      (values (second v) (third v))))
+    "the lvalue X: (values place type), the place a variable or an HVX element (hvx.lisp's hex-velt,
+     which SETF writes)"
+    (cond ((and (consp x) (eq (car x) :index)) (cs-element x))
+          ((and (consp x) (symbolp (car x)) (not (keywordp (car x))))
+           ;; an f-macro that names an element (fVARRAY_ELEMENT_ACCESS)
+           (multiple-value-bind (f ft) (cs-macro (cs-name (car x)) (cdr x))
+             (unless (and (consp f) (member (car f) '(hex-velt hex-velts))) (cfail "the place ~S is not described" x))
+             (values f ft)))
+          (t (let ((v (and (symbolp x) (cs-lookup x))))
+               (unless v (cfail "the place ~S is not described" x))
+               (when (cs-vec-type-p (third v)) (cfail "the vector ~S as a scalar place" x))
+               (values (second v) (third v))))))
 
   (defun cs-assign (l r)
-    (multiple-value-bind (place pt) (cs-place l)
-      (multiple-value-bind (v vt) (cs-expr r)
-        (values `(progn (setq ,place ,(ct-conv vt pt v)) ,place) pt))))
+    (if (and (symbolp l) (cs-lookup l) (cs-vec-type-p (third (cs-lookup l))))
+        (values (cs-vec-assign l r) :void)
+        (multiple-value-bind (place pt) (cs-place l)
+          (multiple-value-bind (v vt) (cs-expr r)
+            (values `(progn (setf ,place ,(ct-conv vt pt v)) ,place) pt)))))
 
   (defun cs-set (l form type)
     "a statement: the lvalue L <- FORM (of TYPE)"
     (multiple-value-bind (place pt) (cs-place l)
-      `(setq ,place ,(ct-conv type pt form))))
+      `(setf ,place ,(ct-conv type pt form))))
 
   (defun cs-incdec (op l)
     (multiple-value-bind (place pt) (cs-place l)
       (let ((new (ct-norm pt `(,(if (member op '(:preinc :postinc)) '+ '-) ,place 1))))
         (if (member op '(:preinc :predec))
-            (values `(progn (setq ,place ,new) ,place) pt)
+            (values `(progn (setf ,place ,new) ,place) pt)
             (let ((old (gensym "OLD")))
-              (values `(let ((,old ,place)) (setq ,place ,new) ,old) pt))))))
+              (values `(let ((,old ,place)) (setf ,place ,new) ,old) pt))))))
+
+  ;; ---- HVX vectors (hvx.lisp) --------------------------------------------------------
+  ;;
+  ;; A vector operand or local is a variable of type :vec (one vector), :vpair
+  ;; (a pair: its form the list of its two vectors' forms) or :qreg (a
+  ;; predicate). A vector's form gives its base, the index of its first word
+  ;; in the state's vbuf; an element is (hex-velt base bits index mask) or,
+  ;; signed, hex-velts: a place.
+
+  (defun cs-vec-type-p (ty) (member ty '(:vec :vpair :qreg)))
+
+  (defparameter *cs-vec-members*
+    '(("W" 32 t) ("UW" 32 nil) ("H" 16 t) ("UH" 16 nil) ("B" 8 t) ("UB" 8 nil))
+    "an element member: (name bits signed)")
+
+  (defun cs-vector (a)
+    "the vector tree A: (values base-form type), type :vec, :qreg or :vpair"
+    (cond ((symbolp a)
+           (let ((v (cs-lookup a)))
+             (unless (and v (cs-vec-type-p (third v))) (cfail "~S is not a vector" a))
+             (values (second v) (third v))))
+          ;; PAIR.v[K]: one of a pair's vectors
+          ((and (consp a) (eq (car a) :index) (consp (second a)) (eq (car (second a)) :member)
+                (string= (symbol-name (third (second a))) "V"))
+           (multiple-value-bind (p pt) (cs-vector (second (second a)))
+             (unless (eq pt :vpair) (cfail "v[] of a ~S" pt))
+             (let ((k (third a)))
+               (if (integerp k)
+                   (values (nth (logand k 1) p) :vec)
+                   (multiple-value-bind (kf kt) (cs-expr k)
+                     (ct-check-int kt "a pair's index")
+                     (values `(if (= (logand ,kf 1) 0) ,(first p) ,(second p)) :vec))))))
+          (t (multiple-value-bind (f ft) (cs-expr a)
+               (unless (cs-vec-type-p ft) (cfail "~S is not a vector" a))
+               (values f ft)))))
+
+  (defun cs-element (x)
+    "(:index (:member A FIELD) I): an element of a vector or predicate, a place: (values form type)"
+    (let ((m (second x)))
+      (unless (and (consp m) (eq (car m) :member)) (cfail "the index of ~S is not described" m))
+      (let* ((field (symbol-name (third m)))
+             (e (assoc field *cs-vec-members* :test #'string=)))
+        (unless e (cfail "the vector element type ~A is not described yet" (string-downcase field)))
+        (multiple-value-bind (base bt) (cs-vector (second m))
+          (when (eq bt :vpair) (cfail "an element of a whole pair"))
+          (multiple-value-bind (i it) (cs-expr (third x))
+            (ct-check-int it "an element's index")
+            (values (list (if (third e) 'hex-velts 'hex-velt) base (second e) (ct-conv it :s32 i)
+                          (if (eq bt :qreg) 3 31))
+                    (ct-make (third e) (second e))))))))
+
+  (defun cs-vec-assign (l r)
+    "the vector L <- the vector R: a copy of its words"
+    (multiple-value-bind (d dt) (cs-vector l)
+      (multiple-value-bind (s st) (cs-vector r)
+        (unless (eq dt st) (cfail "a ~S assigned a ~S" dt st))
+        (case dt
+          (:vpair `(progn (hex-vcopy ,(first d) ,(first s) 32) (hex-vcopy ,(second d) ,(second s) 32)))
+          (:qreg `(hex-vcopy ,d ,s 4))
+          (t `(hex-vcopy ,d ,s 32))))))
 
   ;; ---- statements --------------------------------------------------------------
 
@@ -270,6 +343,14 @@
     "a list of statements, its declarations as LETs around what follows them"
     (cond
       ((null stmts) nil)
+      ((and (cs-decl-p (car stmts)) (eq (second (car stmts)) :hvx-vec))
+       ;; an HVX local: a scratch vector of vbuf (hvx.lisp)
+       (let ((name (third (car stmts))))
+         (when (fourth (car stmts)) (cfail "an initialised vector local"))
+         (when (>= *cs-vscratch* +vb-nscratch+) (cfail "more than ~D vector locals" +vb-nscratch+))
+         (let ((*cs-vars* (cons (list name (+ +vb-scratch+ (* 32 *cs-vscratch*)) :vec) *cs-vars*)))
+           (incf *cs-vscratch*)
+           (cs-block (cdr stmts)))))
       ((cs-decl-p (car stmts))
        (let* ((d (car stmts)) (ty (second d)) (name (third d)))
          (when (consp ty) (cfail "the array ~S is not described" name))
@@ -297,7 +378,10 @@
          (:nop nil)
          (:decl (cs-stmt `(progn ,s)))
          (:if `(if ,(cs-test (second s)) ,(or (cs-stmt (third s)) nil) ,(and (fourth s) (cs-stmt (fourth s)))))
-         (:for (let ((brk (cs-label "BREAK")) (cont (cs-label "NEXT")))
+         ;; for (int i = 0; ...): the declaration's scope is the loop (C99 6.8.5.3)
+         (:for (if (cs-decl-p (second s))
+                   (cs-stmt `(progn ,(second s) (:for nil ,@(cddr s))))
+               (let ((brk (cs-label "BREAK")) (cont (cs-label "NEXT")))
                  (let ((init (and (second s) (cs-stmt (second s))))
                        (test (cs-test (third s)))
                        (step (and (fourth s) (cs-stmt (fourth s))))
@@ -307,7 +391,7 @@
                              (loop
                                (unless ,test (return-from ,brk 0))
                                (block ,cont ,body)
-                               ,@(and step (list step))))))))
+                               ,@(and step (list step)))))))))
          (:while (let ((brk (cs-label "BREAK")) (cont (cs-label "NEXT")))
                    `(block ,brk
                       (loop
@@ -366,7 +450,7 @@
     (let ((reason nil) (body nil))
       (setq reason
             (catch 'hex-csem
-              (let ((*cs-vars* vars) (*cs-break* nil) (*cs-continue* nil))
+              (let ((*cs-vars* vars) (*cs-break* nil) (*cs-continue* nil) (*cs-vscratch* 0))
                 (setq body (cs-stmt sem)))
               nil))
       (if reason (values nil reason) (values body nil)))))

@@ -44,8 +44,9 @@ there was work to do.
 **Build time pays, run time does not** ([meta.md](meta.md)): the command
 descriptions, the costs and the choices are all build-time data, one back
 end a build (`xspe_host_option`, cmake/switch.cmake). The run time follows a
-table. Its only dynamic inputs are the display's measured refresh period
-and vsync phase (below, "What stays at run time").
+table. Its dynamic inputs are the display's measured refresh period and
+vsync phase, and (measured to pay, below) the guest's frame time fed back
+into the lead ("What stays at run time").
 
 A higher-level API (SDL's `SDL_RenderPresent`, GDI's `BitBlt` + `DwmFlush`,
 an old console SDK's "swap buffers") is a **strict primitive**: one command
@@ -233,6 +234,20 @@ the two sides' footprints:
   `ldmxcsr`), so the solver compares "a fiber with a thin switch" with "a
   helper thread" and "interleaved polls" in the same units.
 
+**The switch code's form** is a choice too, priced the same way: a pad a
+footprint pair (exactly thin, more code), a few shared pads (footprints
+rounded up to the nearest pad: less code, fatter switches), or the switch
+inlined at each site (no call and return, the saves merged with the code
+around). A save form that takes many registers (s390x STMG/LMG, ARM32
+PUSH/POP and LDM/STM, VPUSH/VPOP, AArch64 STP/LDP pairs, 32-bit PowerPC
+stmw/lmw) makes inlining and exact pads cheap; x86-64's one store a
+register makes them dear. The prices are the host cost model's (the
+stores', loads' and branches' classes; [cost.md](cost.md)), the forms the
+CPU's (`defhostcpu`), so the choice falls out per host ISA. Size counts
+twice: a switch run a few times a frame is cold code, each 64-byte line a
+miss from L2 a frame (in the CPU term), and bytes break ties after it.
+The prototype's numbers are in its section.
+
 In a frame program the fibers are few and their code is the kit's: the
 machine's loop (the guest's frame, the mixer) and the present's tail. A
 present's tail that touches only the X connection's state and errno
@@ -322,7 +337,8 @@ that large yet.
 |---|---|---|
 | the display's refresh period T | the display, its mode, a mode switch, VRR, a compositor; Xvfb's own | measured from the completion events' stamps (X Present's CompleteNotify UST/MSC; VK_KHR_present_wait or VK_GOOGLE_display_timing; DRM's page-flip event; Android's Choreographer; DXGI's frame statistics): the mean interval |
 | the vsync phase | when the display's blanks are, on the host's clock | the last completion's stamp: the next vblank is that plus k T |
-| (optional) the guest's frame's measured time | a game's frame costs what it costs, scene by scene | the schedule's C is the build's estimate; with feedback, an average of the last frames replaces the guest's term (a decision for the user, below) |
+| the guest's frame's measured time | a game's frame costs what it costs, scene by scene | the schedule's C is the build's estimate; fed back, the last frame's when it is more, else an average falling by 1/8 a frame, replaces the guest's term. Measured on the prototype: 11 % less latency than the worst case's table for one or two late frames more in 600 (below) |
+| the server's kind of CRTC (a fact, not a measure) | Xvfb's fake CRTC latches half a period early, a real one a few hundred microseconds | a γ between two tables the build made |
 
 Everything else (the order, each wait's way, the threads and fibers, the
 switches' footprints, the offsets as a function of T and C) is a table the

@@ -44,9 +44,9 @@
   (defparameter *gfk-kind-list*
   ;; the float kinds checked: (name operands bool)
   '(("fadd" 2 0) ("fsub" 2 0) ("fmul" 2 0) ("ffma" 3 0) ("fmad" 3 0) ("fmin" 2 0) ("fmax" 2 0) ("fmin2" 2 0) ("fmax2" 2 0)
-     ("ffloor" 1 0) ("ftrunc" 1 0) ("ffract" 1 0) ("flt" 2 1) ("fle" 2 1) ("feq" 2 1) ("fne" 2 1)
+     ("ffloor" 1 0) ("ftrunc" 1 0) ("fround" 1 0) ("ffract" 1 0) ("flt" 2 1) ("fle" 2 1) ("feq" 2 1) ("fne" 2 1)
      ("f2i" 1 0) ("f2u" 1 0) ("i2f" 1 0) ("u2f" 1 0) ("f2h" 1 0) ("h2f" 1 0) ("fquant16" 1 0)
-     ("fdiv" 2 0) ("frcp" 1 0) ("fsqrt" 1 0) ("frsq" 1 0) ("fex2" 1 0) ("flg2" 1 0) ("fsin" 1 0) ("fcos" 1 0)
+     ("fdiv" 2 0) ("frcp" 1 0) ("fsqrt" 1 0) ("frsq" 1 0) ("fex2" 1 0) ("flg2" 1 0) ("fsin" 1 0) ("fcos" 1 0) ("fpow" 2 0)
      ("fpack-unorm8" 1 0) ("funpack-unorm8" 1 0))))
 
 (defmacro gfk-apply (k a b c)
@@ -68,7 +68,7 @@
   (if (and (= (gfk-unsafe) 1)
            (or (= k (isel::grv-kind "fdiv")) (= k (isel::grv-kind "frcp")) (= k (isel::grv-kind "fsqrt"))
                (= k (isel::grv-kind "frsq")) (= k (isel::grv-kind "fex2")) (= k (isel::grv-kind "flg2"))
-               (= k (isel::grv-kind "fsin")) (= k (isel::grv-kind "fcos"))))
+               (= k (isel::grv-kind "fsin")) (= k (isel::grv-kind "fcos")) (= k (isel::grv-kind "fpow"))))
       1 0))
 
 (defun gfk-kernel (k uniform)

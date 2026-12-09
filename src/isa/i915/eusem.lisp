@@ -131,6 +131,7 @@
 (defi915-sem "sel.ge.f" (a b) :u32 (:u32 :u32) :emit ("sel" 4 0 "f") (fmaxnum :f32 a b))
 (defi915-sem "rndd.f" (a) :u32 (:u32) :emit ("rndd" 0 0 "f") (fround-int :f32 :rdn a))
 (defi915-sem "rndz.f" (a) :u32 (:u32) :emit ("rndz" 0 0 "f") (fround-int :f32 :rtz a))
+(defi915-sem "rnde.f" (a) :u32 (:u32) :emit ("rnde" 0 0 "f") (fround-int :f32 :rne a))
 (defi915-sem "cmp.l.f" (a b) :bool (:u32 :u32) :emit ("cmp" 5 0 "f") (flt :f32 a b))
 (defi915-sem "cmp.le.f" (a b) :bool (:u32 :u32) :emit ("cmp" 6 0 "f") (fle :f32 a b))
 (defi915-sem "cmp.z.f" (a b) :bool (:u32 :u32) :emit ("cmp" 1 0 "f") (feq :f32 a b))
@@ -158,3 +159,5 @@
 (defi915-sem "math.sin" (a) :u32 (:u32) :approx t :cost 8 :emit ("math" 6 0 "f") (fsin :f32 a))
 (defi915-sem "math.cos" (a) :u32 (:u32) :approx t :cost 8 :emit ("math" 7 0 "f") (fcos :f32 a))
 (defi915-sem "math.fdiv" (a b) :u32 (:u32 :u32) :approx t :cost 16 :emit ("math" 9 0 "f") (fdiv :f32 :rne a b))
+;; POW: [KBLPRM7] gives 8192 ULP; the kind's meaning is core's fpow
+(defi915-sem "math.pow" (a b) :u32 (:u32 :u32) :approx t :cost 16 :emit ("math" 10 0 "f") (fpow :f32 a b))

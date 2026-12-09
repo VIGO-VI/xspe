@@ -107,6 +107,16 @@ uint64_t CTIL_N(host_audio_wait)(uint64_t frames);
 uint32_t CTIL_N(host_synth_open)(uint32_t model);
 void CTIL_N(host_synth_write)(uint32_t reg, uint32_t val, uint64_t frame);
 uint32_t CTIL_N(host_synth_pending)(void);
+/* HOST-AUDIO-STORE: a host whose ring is its own (HOST-AUDIO-INFO 7; the win32 resolute's ASIO host) defines
+ * CTIL_AUDIO_STORE and its own inline one (win32.h); the mixer calls none of the others' */
+#ifndef CTIL_AUDIO_STORE
+static inline void CTIL_N(host_audio_store)(uint32_t i, int32_t l, int32_t r)
+{
+	(void)i;
+	(void)l;
+	(void)r;
+}
+#endif
 
 /* the host network (src/lib/nethost.lisp; net.c): the network state's sockets
  * on the host's, in Linux's numbering, a negative answer -errno */

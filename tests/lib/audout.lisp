@@ -6,7 +6,9 @@
 ;;;; signal of our own (a ramp over the whole s16 range on the left, its negation on the right, saturated), and
 ;;;; checks each sample the host was given against the format's rule (core's AUD-S16-S8, AUD-S16-U8). Then a
 ;;;; host that paces the machine (a card, HOST-AUDIO-INFO 6): 10 periods into a ring of 4, nothing dropped, the
-;;;; mixer waits for the card, and the frames are those of the host that plays at once.
+;;;; mixer waits for the card, and the frames are those of the host that plays at once. Last a host that keeps the
+;;;; ring itself (HOST-AUDIO-INFO 7, ASIO's): each frame through HOST-AUDIO-STORE, nothing in guest memory, at once
+;;;; and paced: the frames those of the S16LE ring.
 
 (in-package :lib)
 
@@ -49,3 +51,12 @@
   (format t "a card that paces: ~D frames given, ~D dropped, ~D waits; the frames ~A~%"
           *ref-aout-frames* (aout-dropped) *ref-aout-waits*
           (if (= h0 *ref-aout-hash*) "as the host that plays at once" "DIFFERENT")))
+
+(let ((h0 (nth-value 2 (ao-run 0 nil 2560))))
+  (setq *ref-aout-store* t)
+  (dolist (card '(nil t))
+    (multiple-value-bind (n bad h) (ao-run 0 card 2560)
+      (format t "the host's own ring~A: ~D samples stored, ~D not as the rule, ~D dropped, ring at ~D; the frames ~A~%"
+              (if card ", paced" "") n bad (aout-dropped) *aout-ea*
+              (if (= h0 h) "as the s16le ring's" "DIFFERENT"))))
+  (setq *ref-aout-store* nil))

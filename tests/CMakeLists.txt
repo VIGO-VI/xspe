@@ -802,6 +802,10 @@ xspe_lower_test(rotate ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/rotate.lis
 if(XSPE_MACHINE STREQUAL "ps3")
 xspe_lower_test(loader ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${XSPE_LOADER} ${CMAKE_CURRENT_SOURCE_DIR}/lower/loader.lisp)
 xspe_lower_test(png ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_SOURCE_DIR}/lower/png.lisp)
+# the audio state's mixer on a host that keeps the ring itself (HOST-AUDIO-INFO 7, the ASIO host's): each frame
+# through the host's inline HOST-AUDIO-STORE (lower/audstore.h in place of the resolute's), in its place, in order
+xspe_lower_test(audstore ${XSPE_CORE} ${XSPE_LIB} ${CMAKE_CURRENT_SOURCE_DIR}/lower/audstore.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/lower/audstore.lisp)
 # the HLE's host interfaces in the unix resolute: real files below a sandbox root
 xspe_lower_test(hle ${XSPE_CORE} ${XSPE_LIB} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_RSX} ${XSPE_LV2} ${CMAKE_CURRENT_SOURCE_DIR}/lower/hle.lisp)
 set_tests_properties(lower_hle PROPERTIES ENVIRONMENT "${XSPE_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/lower/hlefs")

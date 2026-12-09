@@ -62,6 +62,11 @@
         *ps3sw-two-side* (if (= (mreg NV4097_SET_TWO_SIDE_LIGHT_EN) 0) 0 1))
   nil)
 
+(declaim (notinline ps3sw-program-ready))
+(defun ps3sw-program-ready ()
+  "the draw's programs are known: presentswgrv.lisp compiles the fragment program here. Here: nothing"
+  nil)
+
 (defun present:present-sw-program-begin (gfx)
   "the draw's programs: the VP's start, the FP's address and control; which varyings and how"
   (declare (type gfx gfx))
@@ -77,7 +82,8 @@
     (let ((flat (= (gs raster shade-model) (gfx-code shade-model flat))))
       (dotimes (k 16)
         (setf (aref present:*sw-varying-interp* k)
-              (if (and flat (< k 4)) (gfx-code shade-interp flat) (gfx-code shade-interp smooth))))))
+              (if (and flat (< k 4)) (gfx-code shade-interp flat) (gfx-code shade-interp smooth)))))
+    (ps3sw-program-ready))
   1)
 
 (defun present:present-sw-vertex (gfx w v)

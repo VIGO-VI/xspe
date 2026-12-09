@@ -92,6 +92,21 @@ if(present_rsx)
             -DVK_ICD=${XSPE_TEST_VK_ICD} -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_swgpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/swgpu -P ${present_t}/swgpu.cmake)
     set_tests_properties(present_swgpu PROPERTIES RUN_SERIAL TRUE)
+    # the same frame with the fragment programs as AVX2 code on quads (src/sys/ps3/presentswgrv.lisp), where the
+    # build has the CPU back end: the interpreter's output, byte for byte (its plans: the kit's, target kit)
+    if(XSPE_GRVX64)
+        set(present_swgrv_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_X86_BUILD} ${XSPE_PRESENT_SW}
+            ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp
+            ${XSPE_GEN_DIR}/grvx64pl.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentsw.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentswgrv.lisp)
+        add_test(NAME present_swgpu_grv
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
+                "-DSWINPUT=${present_swgrv_lisp};${present_t}/swscene.lisp;${present_t}/swscene_sw.lisp"
+                -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_swgpu.out
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/swgrv -P ${present_t}/swgpu.cmake)
+        set_tests_properties(present_swgpu_grv PROPERTIES RUN_SERIAL TRUE)
+    endif()
 endif()
 
 if(WIN32)

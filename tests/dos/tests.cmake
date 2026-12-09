@@ -5,9 +5,9 @@
 # port 0xEA), its ROM folder, and the FreeDOS 1.4 Lite USB zip (the boot disk is made from it, under
 # XSPE_DOS_CACHE; nothing of it goes into the tree).
 include(${xspe_tests}/input.cmake)
-xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20)
-xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20)
-xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20)
+xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock)
+xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock)
+xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock)
 set(XSPE_DOS_CACHE "$ENV{HOME}/.cache/xspe-dos" CACHE PATH "where the DOS tests keep their disks (not tmpfs: they are large)")
 find_program(XSPE_PYTHON3 python3)
 if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSPE_DOSLOAD AND XSPE_PYTHON3
@@ -29,6 +29,13 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_hello_in}" -DNAME=hello
             "-DARGS=alpha;beta-gamma;@1" -DDATA=${dos_data} -DSTATUS=3
             -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_hello.out -P ${xspe_tests}/doscmp.cmake)
+    # the real clock read in a tight loop: never back (the loader's PIT clock, no TSC on the i486)
+    set(dos_clock_in ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PROJECT_SOURCE_DIR}/src/lib/util.lisp
+        ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+        ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/clock.lisp)
+    add_test(NAME dos_clock
+        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_clock_in}" -DNAME=clock
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_clock.out -P ${xspe_tests}/doscmp.cmake)
     # the x87 cases (tests/lower/x87.lisp) on the i486 under DOS: the resolute sets the precision control
     add_test(NAME lower_x87_dos
         COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${xspe_tests}/lower/x87.lisp" -DNAME=x87
@@ -75,7 +82,7 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         list(APPEND dos_sbout_tests dos_sbout_${tname})
     endforeach()
     # one 86Box at a time: they share the data disk's lock and the machine is slow
-    set_tests_properties(dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard
+    set_tests_properties(dos_hello dos_clock lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard
         ${dos_sbout_tests}
     PROPERTIES
         LABELS "golden;dos" TIMEOUT 1200 RESOURCE_LOCK xspe_86box)

@@ -180,7 +180,11 @@ The dos resolute implements all of `unix.h`. These parts work:
   directory entry at the close, and a run that stops with a file open (a
   timeout, a crash) keeps what was written, as on unix. A stat of an open
   file gives its handle's size.
-- The clock: the TSC (a Pentium) or the PIT (an i486: 1193182 Hz).
+- The clock: the TSC (a Pentium) or the PIT (an i486: 1193182 Hz). It
+  never goes back: the loader runs channel 0 in mode 2 (one count a
+  unit; mode 3 counts by two, twice a tick) and adds, at each read, the
+  IRQ0 ticks since the last read and the count's change; a wrap seen
+  before its IRQ0 is one tick, owed (dos_clock: 300000 reads, none back).
 - The exit status, the fatal-error path (exit 70), a trap.
 - The code cache of the recompiler: `host-code-commit` and `host-code-run`
   at 0xB0000000 (128 MiB, paged on use).

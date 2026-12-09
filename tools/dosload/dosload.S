@@ -46,7 +46,7 @@
  *   X_DMABUF() -> a 64 KiB ISA DMA buffer below 1 MiB: its virtual address, 0x80000000 + its
  *     physical one, which the card or DMA controller gets (0: none)
  *   X_TSCHZ() -> the TSC's Hz (0: no TSC)
- *   X_CLOCK() -> edx:eax the clock: the TSC, or PIT units (IRQ0 ticks * 65536 + channel 0)
+ *   X_CLOCK() -> edx:eax the clock, never going back: the TSC, or PIT units (1193182 Hz)
  *   X_CLOCKHZ() -> the clock's units a second (the TSC's Hz, or 1193182)
  *   X_MAPFILE(virt, fd, offset, len) -> 0: [virt, virt + len) reads as the file's bytes from
  *     offset (virt and offset on page boundaries), its own DOS handle; clean pages evictable
@@ -780,7 +780,14 @@ go:
 	inb $0xA1, %al
 	movb %al, pic2
 	movw %sp, rm_sp
-	call pic_pm
+	cmpb $0, has_tsc
+	jne 1f
+	movb $0x34, %al			/* no TSC: channel 0 in mode 2 (the same 18.2 Hz), the clock's */
+	outb %al, $0x43
+	xorb %al, %al
+	outb %al, $0x40
+	outb %al, $0x40
+1:	call pic_pm
 	call fill_gdt
 	lgdtl gdtr_lo
 	movl pd_phys, %ebx
@@ -843,14 +850,22 @@ pm32:
 
 /* ------------------------------------------------------------ clock (DS = loader data) */
 
-/* clock_read -> edx:eax: the TSC, or ticks * 65536 + the PIT's progress in this tick (an
- * IRQ0 pending on a just-wrapped counter counts) */
+/* clock_read -> edx:eax: the TSC, or PIT units that never go back. Without a TSC, channel 0
+ * runs in mode 2 (go: one count a unit, not mode 3's two) and the clock adds what passed since
+ * the last read: the IRQ0s counted since (ticks, with the BIOS's ticks over X_DOS calls) as
+ * whole ticks, plus the change of the latched count. A count that went back (its counter
+ * wrapped) with no IRQ0 counted yet is one tick, owed: the IRQ0 when it comes is not counted
+ * again. So each read adds 0 or more, and a wrap adds at least 1 (65536 - 65535). A tick whose
+ * IRQ0 was lost (an 8259 reset at a mode switch) stays owed: the next wrap pays it. Between
+ * reads more than a tick apart such a tick is lost from the clock, never added back */
 clock_read:
 	cmpb $0, has_tsc
 	je 1f
 	rdtsc
 	ret
-1:	pushl %ecx
+1:	pushl %ebx
+	pushl %ecx
+	pushl %esi
 	pushfl
 	cli
 	movb $0, %al			/* latch channel 0 */
@@ -861,25 +876,42 @@ clock_read:
 	xchgb %ah, %al
 	movzwl %ax, %ecx
 	negl %ecx
-	addl $0x10000, %ecx
 	andl $0xFFFF, %ecx		/* elapsed in this tick */
-	movb $0x0A, %al			/* IRR: IRQ0 pending? */
-	outb %al, $0x20
-	inb $0x20, %al
-	movl ticks, %eax
-	movl ticks + 4, %edx
-	testb $1, %al
-	jz 2f
-	cmpl $0x8000, %ecx		/* pending and the counter just wrapped */
+	movl ticks, %esi
+	movl %esi, %eax
+	subl clk_t, %esi		/* the IRQ0s since the last read */
+	movl %eax, clk_t
+	movl clk_owed, %eax		/* less the ticks owed: min(owed, new) */
+	cmpl %eax, %esi
 	jae 2f
-	addl $1, %eax
-	adcl $0, %edx
-2:	shldl $16, %eax, %edx
+	movl %esi, %eax
+2:	subl %eax, %esi
+	subl %eax, clk_owed
+	movl %ecx, %ebx
+	subl clk_e, %ebx		/* the count's change, signed */
+	movl %ecx, clk_e
+	testl %ebx, %ebx
+	jns 3f
+	testl %esi, %esi
+	jnz 3f
+	incl %esi			/* wrapped, its IRQ0 not yet counted: owed */
+	incl clk_owed
+3:	movl %esi, %eax			/* acc += ticks * 65536 + change */
+	movl %esi, %edx
 	shll $16, %eax
-	addl %ecx, %eax
-	adcl $0, %edx
+	shrl $16, %edx
+	movl %ebx, %ecx
+	sarl $31, %ecx
+	addl %ebx, %eax
+	adcl %ecx, %edx
+	addl clk_acc, %eax
+	adcl clk_acc + 4, %edx
+	movl %eax, clk_acc
+	movl %edx, clk_acc + 4
 	popfl
+	popl %esi
 	popl %ecx
+	popl %ebx
 	ret
 
 irq0:
@@ -2391,7 +2423,14 @@ rm_back:
 	movw %ax, %gs
 	lidtl rm_idtr
 	call pic_rm
-	sti
+	cmpb $0, has_tsc
+	jne 1f
+	movb $0x36, %al			/* channel 0 in mode 3 again, as the BIOS had it */
+	outb %al, $0x43
+	xorb %al, %al
+	outb %al, $0x40
+	outb %al, $0x40
+1:	sti
 	movb $2, %ah			/* the BIOS cursor where the console left it */
 	xorb %bh, %bh
 	movb con_row, %dh
@@ -2812,6 +2851,10 @@ con_col:	.space 4
 log_pos:	.space 4
 	.balign 8
 ticks:		.space 8
+clk_acc:	.space 8		/* the PIT clock (clock_read) */
+clk_t:		.space 4		/* ticks at its last read */
+clk_e:		.space 4		/* the count's progress at its last read */
+clk_owed:	.space 4		/* wraps counted before their IRQ0 */
 irq_cnt:	.space 8 * 4		/* X_IRQ: the counts, by IRQ */
 irq_ack:	.space 8 * 2		/* X_IRQ: the acknowledge ports, by IRQ */
 irq_open:	.space 4		/* X_IRQ: the IRQs open (master bits) */

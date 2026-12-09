@@ -1,0 +1,7 @@
+v73 alu: 45 registers, 45 the same
+v73 packet: 45 registers, 45 the same
+v73 loop: 45 registers, 45 the same
+v73 addr: 45 registers, 45 the same
+v73 ext: 45 registers, 45 the same
+5 programs, 5 with all registers as QEMU's
+[exit 0]

@@ -783,4 +783,5 @@ set_tests_properties(isel_dxbcspv_val PROPERTIES LABELS golden)
 # runs the table on Xvfb is tests/hostisa/run.sh (not a ctest: it measures)
 xspe_eval_test(isel_hostisa ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_HOSTISA}
     ${PROJECT_SOURCE_DIR}/src/hostisa/thread/unix.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/screen/sw.lisp
-    ${PROJECT_SOURCE_DIR}/src/hostisa/window/x11_xcb.lisp ${PROJECT_SOURCE_DIR}/tests/hostisa/x11.lisp)
+    ${PROJECT_SOURCE_DIR}/src/hostisa/window/x11_xcb.lisp ${PROJECT_SOURCE_DIR}/src/hostisa/gpu/vulkan.lisp
+    ${PROJECT_SOURCE_DIR}/tests/hostisa/x11.lisp)

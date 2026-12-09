@@ -25,7 +25,7 @@ foreach(m ${i915_models})
     string(TOUPPER ${m} M)
     set(XSPE_I915_${M} ${i915_src}/package.lisp ${i915_src}/model/${m}.lisp ${i915_src}/genxml.lisp
         ${i915_src}/gen/structs.lisp ${i915_src}/gen/cmds.lisp ${i915_src}/gen/mmio.lisp ${i915_src}/defeu.lisp
-        ${i915_src}/gen/eu.lisp ${i915_src}/kmd.lisp ${i915_src}/drm.lisp)
+        ${i915_src}/gen/eu.lisp ${i915_src}/kmd.lisp ${i915_src}/drm.lisp ${i915_src}/bcheck.lisp)
     xspe_eval_test(i915_tables_${m} ${XSPE_CORE} ${XSPE_I915_${M}} ${i915_t}/tables.lisp)
     xspe_eval_test(i915_eu_${m} ${XSPE_CORE} ${XSPE_I915_${M}} ${i915_t}/eu.lisp)
 endforeach()
@@ -35,6 +35,8 @@ xspe_eval_test(i915_kmd ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/kmd.lisp)
 xspe_eval_test(i915_drm ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp ${i915_t}/drm.lisp)
 # the same on the xe driver (the model lnl, Xe2): DEVICE_QUERY, a VM, a queue, binds, syncobj waits
 xspe_eval_test(i915_drm_xe ${XSPE_CORE} ${XSPE_I915_LNL} ${i915_t}/smoke.lisp ${i915_t}/drmxe.lisp)
+# the batch check (src/isa/i915/bcheck.lisp): good batches pass, a bad one for each rule is refused and not submitted
+xspe_eval_test(i915_bcheck ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/bcheck.lisp)
 # the presenter's fill (src/present/i9frame.lisp) against the reference kernel: its batches checked and run
 xspe_eval_test(i915_fill ${XSPE_CORE} ${XSPE_I915_CFL} ${PROJECT_SOURCE_DIR}/src/present/i9pkg.lisp
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/i9frame.lisp ${i915_t}/fill.lisp)

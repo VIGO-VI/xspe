@@ -1,0 +1,90 @@
+;;;; bcheck.lisp - the batch check (src/isa/i915/bcheck.lisp): good batches pass, one bad batch for each rule is refused.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Two buffers from the reference kernel (the batch at 16 MiB, a target at 32 MiB, 64 KiB each). Each case
+;;;; writes a batch, checks it and prints "ok" or the refusal; I915-DRM-EXEC is then given a bad batch and
+;;;; must not submit it (no EXECBUFFER2 in the trace).
+
+(in-package :isa.i915)
+
+(defvar *bc* (make-i915-drm))
+(declaim (type i915-drm *bc*))
+(declaim (type u32 *bc-at*))
+(defparameter *bc-at* 0)
+
+(defun bc-put (v) (declare (type u32 v)) (host-dev-map-write32 (aref (drm-map *bc*) 0) (* 4 *bc-at*) v) (setq *bc-at* (+ *bc-at* 1)))
+(defun bc-sdi (a) (declare (type u64 a))
+  (bc-put (i915-cmd-header "MI_STORE_DATA_IMM")) (bc-put (ldb (byte 32 0) a)) (bc-put (ldb (byte 32 32) a)) (bc-put 7))
+(defun bc-end () (bc-put (i915-cmd-header "MI_BATCH_BUFFER_END")))
+(defun bc-check (what)
+  (declare (type string what))
+  (host-write-string what)
+  (host-write-string ": ")
+  (when (= (i915-batch-check *bc* 0 *bc-at*) 1) (host-write-string "ok") (host-newline))
+  (setq *bc-at* 0))
+
+(defun bc-sba (dyn dyn-pages)
+  "STATE_BASE_ADDRESS with the dynamic state at DYN, DYN-PAGES pages, modified"
+  (declare (type u64 dyn) (type u32 dyn-pages))
+  (bc-put (i915-cmd-header "STATE_BASE_ADDRESS"))
+  (dotimes (i 5) (bc-put 0))
+  ;; dwords 6, 7: the dynamic state's base, modified (bits 204.. of the command: dword 6 bit 12)
+  (bc-put (logior 1 (logand (ldb (byte 32 0) dyn) #xFFFFF000)))
+  (bc-put (ldb (byte 32 32) dyn))
+  (dotimes (i 5) (bc-put 0))
+  ;; dword 13: the dynamic state's size in pages (bits 428..447: dword 13 bits 12..31)
+  (bc-put (ash dyn-pages 12))
+  (dotimes (i 5) (bc-put 0)))
+
+(define-entry main "main" ()
+  (let ((d *bc*) (t0 0))
+    (declare (type u64 t0))
+    (when (and (= (i915-drm-open d) 1) (= (i915-drm-context d) 1)
+               (= (i915-drm-alloc d 65536) 0) (= (i915-drm-alloc d 65536) 1))
+      (setq t0 (aref (drm-gpu d) 1))
+      ;; good: a store into the target, the end, a NOOP after it
+      (bc-sdi (+ t0 16)) (bc-end) (bc-put (i915-cmd-header "MI_NOOP"))
+      (bc-check "a store and the end")
+      (bc-put (i915-cmd-header "PIPE_CONTROL")) (dotimes (i 5) (bc-put 0)) (bc-end)
+      (bc-check "PIPE_CONTROL, no post-sync write")
+      (bc-put (i915-dword :cmd "MI_LOAD_REGISTER_IMM" 0)) (bc-put (i915-reg "GPGPU_DISPATCHDIMX")) (bc-put 4) (bc-end)
+      (bc-check "MI_LOAD_REGISTER_IMM to GPGPU_DISPATCHDIMX")
+      (bc-sba t0 16)
+      (bc-put (i915-cmd-header "MEDIA_INTERFACE_DESCRIPTOR_LOAD")) (bc-put 0) (bc-put 32) (bc-put 256) (bc-end)
+      (bc-check "STATE_BASE_ADDRESS and an interface descriptor inside it")
+      ;; bad, one rule each
+      (bc-end) (bc-sdi (+ t0 16))
+      (bc-check "a command after the end")
+      (bc-sdi (+ t0 16))
+      (bc-check "no end")
+      (bc-sdi #x40000000) (bc-end)
+      (bc-check "a store to an address of no buffer")
+      (bc-sdi (+ t0 65536)) (bc-end)
+      (bc-check "a store just past the target")
+      (bc-put (logior (i915-cmd-header "MI_STORE_DATA_IMM") (ash 1 22))) (bc-put (+ t0 16)) (bc-put 0) (bc-put 7) (bc-end)
+      (bc-check "a store through the global GTT")
+      (bc-put (i915-cmd-header "MI_BATCH_BUFFER_START")) (bc-put (ldb (byte 32 0) t0)) (bc-put 0) (bc-end)
+      (bc-check "a jump to another batch")
+      (bc-put (i915-dword :cmd "MI_LOAD_REGISTER_IMM" 0)) (bc-put #x2358) (bc-put 0) (bc-end)
+      (bc-check "MI_LOAD_REGISTER_IMM to a register not allowed")
+      (bc-put (i915-dword :cmd "MI_STORE_DATA_IMM" 0 ("DWord Length" 200))) (bc-put 0) (bc-end)
+      (bc-check "a length past the batch")
+      (bc-sba (+ t0 4096) 16)
+      (bc-check "a dynamic state past the target")
+      (bc-sba t0 16)
+      (bc-put (i915-cmd-header "MEDIA_CURBE_LOAD")) (bc-put 0) (bc-put 64) (bc-put 65504) (bc-end)
+      (bc-check "CURBE data past the dynamic state")
+      ;; genxml's gen 9 GPGPU_WALKER: X groups in dword 7, Y in 10, Z in 12
+      (bc-put (i915-cmd-header "GPGPU_WALKER"))
+      (dotimes (i 14) (bc-put (cond ((= i 6) 1024) ((= i 9) 1024) ((= i 11) 1) (t 0))))
+      (bc-end)
+      (bc-check "GPGPU_WALKER of 1048576 groups")
+      ;; the driver is not given a refused batch
+      (bc-sdi #x40000000) (bc-end)
+      (host-write-string "exec of a bad batch: ")
+      (host-write-udec (i915-drm-exec d 0 *bc-at* (i915-kmd-const "I915_EXEC_RENDER")))
+      (host-newline))
+    (i915-drm-close d)))
+
+(setq *drm-trace* nil)
+(main)

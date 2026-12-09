@@ -50,6 +50,7 @@ compiler. `tools/i915gen` reads them and writes `gen/`.
 | `defeu.lisp` | `defi915-encoding`, `defi915-op`, the lookups (`i915-encoding-spec`, `i915-eu-field-spec`, `i915-op-hw`, `i915-op-of-hw`), `i915-eu-put` / `i915-eu-get` (fields to and from the 128-bit word as two 64-bit halves); the run-time macros `i915-eu-word`, `i915-eu-opcode` |
 | `gen/eu.lisp` | the EU (generated): 12 encodings (elk's Gen4, Gen45, Gen5, Gen6, Gen7, Gen75, Gen8; Pre_Xe, Xe, Xe2, Xe3P, Xe3P_64bit) with their fields, sub-fields and compact fields, 92 opcodes with each encoding's number, format, sources and properties |
 | `kmd.lisp` | the kernel's drivers, i915 and xe: 41 argument structs (drm.h's version and gem_close are core's), 32 request numbers (Linux and FreeBSD), the constants; over core's `defkmd-struct` and `kmd-ioc` (src/core/kmd.lisp) |
+| `bcheck.lisp` | the batch check: every batch I915-DRM-EXEC is given is first walked in Lisp (allowed commands only, lengths, address fields inside our buffers, no global-GTT write, MI_LOAD_REGISTER_IMM to allowed registers only, STATE_BASE_ADDRESS and the media loads inside our buffers, GPGPU_WALKER bounded, an MI_BATCH_BUFFER_END); a refused batch is not submitted |
 | `drm.lisp` | the freebsd-drm host: the driver's steps on i915 or xe, picked by its name (open the render node, check the device, a context or a VM and a queue, buffers mapped write-combined at addresses of their own, a batch, a wait of one second at most) over core's `host-dev-*` primitives (the unix resolute's open, ioctl, mmap and clock); FreeBSD's request numbers; a reference kernel for `ctil --eval` of either driver that runs MI_STORE_DATA_IMM |
 
 Each generated form carries `:gens`, the generations on which it reads the same. The forms per generation:
@@ -137,6 +138,7 @@ Regenerate: `cmake -S . -B build -DXSPE_REGEN=ON && cmake --build build --target
 | `i915_eu_<model>` (14) | the model's encoding: its fields, its opcodes (each number names one opcode), every field written and read back (a field whose ranges share a bit named, not written) |
 | `i915_kmd` | every request number on Linux and FreeBSD, every struct's layout |
 | `i915_drm`, `i915_drm_xe` | the smoke program's steps against the reference kernel, on i915 (`cfl`) and on xe (`lnl`) |
+| `i915_bcheck` | the batch check: good batches pass, one bad batch for each rule is refused, and I915-DRM-EXEC does not submit it |
 | `i915_refuse_cmd`, `_field`, `_fit`, `_enum`, `_op` | the refusals: a command not on the generation, an unknown field, a value too wide, an unknown enum value, an opcode not in the encoding |
 | `i915_regen` (REGEN) | `gen/` regenerated is identical |
 | `i915_kmd_layout` (REGEN) | `kmd.lisp` against Mesa's `i915_drm.h`, `xe_drm.h` and `drm.h`: sizes, offsets, request numbers (the OS the test runs on), constants |
@@ -164,6 +166,11 @@ buffer) and MI_BATCH_BUFFER_END, runs it on the render engine and reads the valu
 ```sh
 cmake --build build --target i915_smoke && build/tests/i915_smoke    # "i915: PASS"
 ```
+
+The GPU also runs the desktop, so a batch of ours must not hang it or write outside our buffers. The
+context is made not recoverable and bannable (I915_CONTEXT_PARAM_RECOVERABLE 0, _BANNABLE 1): a hang
+resets this context only, and the driver then refuses it. Every batch is checked first (`bcheck.lisp`),
+and every wait has a timeout of one second.
 
 The render node (`/dev/dri/renderD128`) is `root:video 0660`: the user that runs it must be in the
 group `video`.

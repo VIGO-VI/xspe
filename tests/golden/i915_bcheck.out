@@ -1,0 +1,19 @@
+open /dev/dri/renderD128: fd 3
+a store and the end: ok
+PIPE_CONTROL, no post-sync write: ok
+MI_LOAD_REGISTER_IMM to GPGPU_DISPATCHDIMX: ok
+STATE_BASE_ADDRESS and an interface descriptor inside it: ok
+a command after the end: i915: the batch is refused: dword 1 (10000002): a command after MI_BATCH_BUFFER_END
+no end: i915: the batch is refused: dword 4 (00000000): no MI_BATCH_BUFFER_END
+a store to an address of no buffer: i915: the batch is refused: dword 0 (10000002): MI_STORE_DATA_IMM's Address is in no buffer of ours
+a store just past the target: i915: the batch is refused: dword 0 (10000002): MI_STORE_DATA_IMM's Address is in no buffer of ours
+a store through the global GTT: i915: the batch is refused: dword 0 (10400002): MI_STORE_DATA_IMM's Use Global GTT is set
+a jump to another batch: i915: the batch is refused: dword 0 (18800001): a command not allowed
+MI_LOAD_REGISTER_IMM to a register not allowed: i915: the batch is refused: dword 0 (11000001): MI_LOAD_REGISTER_IMM to a register not allowed
+a length past the batch: i915: the batch is refused: dword 0 (100000C8): the command goes past the batch's end
+a dynamic state past the target: i915: the batch is refused: dword 0 (61010011): STATE_BASE_ADDRESS's Dynamic State (and its size) in no buffer of ours
+CURBE data past the dynamic state: i915: the batch is refused: dword 19 (70010002): the media data is not inside the dynamic state
+GPGPU_WALKER of 1048576 groups: i915: the batch is refused: dword 0 (7105000D): GPGPU_WALKER of too many thread groups
+exec of a bad batch: i915: the batch is refused: dword 0 (10000002): MI_STORE_DATA_IMM's Address is in no buffer of ours
+0
+[exit 0]

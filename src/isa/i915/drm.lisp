@@ -14,13 +14,14 @@
 ;;;;                               1, or 0 (DRM-DRIVER: +DRM-I915+ or +DRM-XE+)
 ;;;;   (i915-drm-check-chip d)     the device id (i915: I915_PARAM_CHIPSET_ID; xe: DEVICE_QUERY's CONFIG) against
 ;;;;                               the model's :device-id: 1, or 0 with both named
-;;;;   (i915-drm-context d)        i915: a context (GEM_CONTEXT_CREATE_EXT, no extension); xe: a VM, the system
+;;;;   (i915-drm-context d)        i915: a context (GEM_CONTEXT_CREATE_EXT, no extension), not recoverable
+;;;;                               and bannable (CONTEXT_SETPARAM: a hang resets and bans it alone); xe: a VM, the system
 ;;;;                               memory's placement (DEVICE_QUERY's MEM_REGIONS), a queue on the render engine
 ;;;;                               (EXEC_QUEUE_CREATE) and a syncobj: 1, or 0
 ;;;;   (i915-drm-alloc d size)     a buffer (GEM_CREATE), mapped write-combined (GEM_MMAP_OFFSET, mmap), at a
 ;;;;                               GPU address of its own (xe: VM_BIND there, the model's :pat-wc, waited for):
 ;;;;                               its number from 0, or -1
-;;;;   (i915-drm-exec d bo dwords engine)  the DWORDS of buffer BO run as a batch on ENGINE (i915:
+;;;;   (i915-drm-exec d bo dwords engine)  the DWORDS of buffer BO, checked (bcheck.lisp), run as a batch on ENGINE (i915:
 ;;;;                               I915_EXEC_RENDER, _BLT; xe: the queue's, the render engine), every buffer
 ;;;;                               given to it (xe: all bound in the VM), written: 1, or 0
 ;;;;   (i915-drm-wait d bo)        i915: GEM_WAIT on BO; xe: SYNCOBJ_WAIT on the batch's syncobj; one second at
@@ -224,6 +225,17 @@
     (setf (drm-ctx d) (drm-queue d))
     (if (< rc 0) (progn (drm-say-failed "a syncobj" (- rc)) 0) 1)))
 
+(defun drm-ctx-param (d param value)
+  "i915: the context's PARAM set to VALUE (GEM_CONTEXT_SETPARAM): 1, or 0 and why"
+  (declare (type i915-drm d) (type (unsigned-byte 64) param value))
+  (host-dev-arg-clear)
+  (drm-put 0 "drm_i915_gem_context_param" "ctx_id" (drm-ctx d))
+  (drm-put 0 "drm_i915_gem_context_param" "param" param)
+  (drm-put 0 "drm_i915_gem_context_param" "value" value)
+  (let ((rc (host-dev-ioctl (drm-fd d) (drm-ioctl "DRM_IOCTL_I915_GEM_CONTEXT_SETPARAM"))))
+    (declare (type (signed-byte 32) rc))
+    (if (< rc 0) (progn (drm-say-failed "a context parameter" (- rc)) 0) 1)))
+
 (defun i915-drm-context (d)
   "a context of its own (xe: a VM and a queue): 1, or 0 and why"
   (declare (type i915-drm d))
@@ -234,7 +246,11 @@
         (let ((rc (host-dev-ioctl (drm-fd d) (drm-ioctl "DRM_IOCTL_I915_GEM_CONTEXT_CREATE_EXT"))))
           (declare (type (signed-byte 32) rc))
           (setf (drm-ctx d) (drm-get 0 "drm_i915_gem_context_create_ext" "ctx_id"))
-          (if (< rc 0) (progn (drm-say-failed "a context" (- rc)) 0) 1)))))
+          (cond ((< rc 0) (drm-say-failed "a context" (- rc)) 0)
+                ;; a hang of a batch of ours resets this context only, which is then banned and not run again
+                ((= (drm-ctx-param d (i915-kmd-const "I915_CONTEXT_PARAM_RECOVERABLE") 0) 0) 0)
+                ((= (drm-ctx-param d (i915-kmd-const "I915_CONTEXT_PARAM_BANNABLE") 1) 0) 0)
+                (t 1))))))
 
 (defun drm-xe-sync-wait (d what)
   "xe: SYNCOBJ_WAIT on the syncobj, one second at most from now: 1, or 0 and why (WHAT waited for)"
@@ -345,6 +361,9 @@
   "DWORDS of buffer BO run as a batch on ENGINE, every buffer pinned and written: 1, or 0 and why. The
    objects at 256 of the block (56 bytes each), BO first; execbuffer2 at 0. On xe, the queue's engine"
   (declare (type i915-drm d) (type (unsigned-byte 8) bo) (type (unsigned-byte 32) dwords engine))
+  ;; no batch reaches the driver unchecked (bcheck.lisp)
+  (when (= (i915-batch-check d bo dwords) 0)
+    (return-from i915-drm-exec 0))
   (when (= (drm-driver d) +drm-xe+)
     (return-from i915-drm-exec (drm-xe-exec d bo)))
   (host-dev-arg-clear)

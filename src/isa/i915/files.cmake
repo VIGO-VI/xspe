@@ -22,4 +22,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/defeu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/eu.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/drm.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/drm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/bcheck.lisp)

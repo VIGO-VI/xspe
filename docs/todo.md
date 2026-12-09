@@ -80,6 +80,15 @@ map's window inline in every access.
 
 1. **Mask fusions** (`grv-host-fusions` on `:x86-lanes`).
 2. **Polynomial transcendentals under the unsafe float model.** They are call-outs today.
+3. **AVX-512.** x86-64-v4 uses the AVX2 class with v4 prices. EVEX forms, 16 lanes and k masks need a 16-lane
+   frame, and the frame contract is 8 lanes. Proposal: keep 8 lanes, and add EVEX 256-bit tiles (for example
+   VPLZCNTD for clz) only when a v4 host can run the tests.
+4. **Legacy BLENDVPS** (SSE4.1, fixed XMM0) is not used; v2 uses the 3-operand xor blend. Proposal: keep it (one
+   back end, no fixed-register handling) unless a benchmark shows a gain.
+5. **The roundEven rewrite is proved by derivation and a sampled check,** because the bit-blaster has no
+   FCVT-TO-INT. Proposal: add FCVT-TO-INT to the bit-blaster, so SAT proves it.
+6. **A dynamic CPU build uses the v1 class** (4 lanes) with no run-time dispatch. Proposal: keep it until a
+   measurement shows a gain.
 
 ## Older open questions
 

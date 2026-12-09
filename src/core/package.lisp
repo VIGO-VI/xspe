@@ -14,6 +14,11 @@
     #:aud-evq #:make-aud-evq #:aud-evq-n #:aud-evq-refused #:aud-ev-post #:aud-ev-due
     #:aud-rs #:make-aud-rs #:aud-rs-set #:aud-rs-in #:aud-rs-out #:aud-rs-interp #:aud-rs-hold-ticks #:aud-rs-feed
     #:aud-rs-tap
+    ;; the FM voices (audfm.lisp) and the sources (audmix.lisp)
+    #:aud-fm #:make-aud-fm #:aud-fm-reset #:aud-fm-write #:aud-fm-sample #:aud-fm-outs #:aud-fm-newm #:aud-fm-reg-slot
+    #:aud-fm-key #:aud-fm-eg-rout #:aud-fm-chtype #:aud-fm-rhy #:aud-fm-wave #:aud-fm-exp #:*aud-fm-logsin* #:*aud-fm-exp*
+    #:aud-src #:make-aud-src #:aud-src-set #:aud-src-rate #:aud-src-frame #:aud-src-push #:aud-src-take #:aud-src-n
+    #:aud-src-made #:aud-src-under #:aud-src-over #:aud-src-rs
     ;; the abstract graphics state (gfx.lisp), shared by the RSX and Vulkan
     #:defgfxenum #:defgfxstate #:gfx-declare-combines #:*gfx-combines* #:gfx-combine-channel-form #:gfx #:make-gfx #:copy-gfx #:gs #:gfx-ref #:gfx-code #:gfx-draw #:gfx-flip
     #:defgpu #:defgfxop #:defgfxread #:find-gpu #:gpu-name #:gpu-state #:gpu-doc #:*gpus* #:*gfx-ops* #:gfx-op #:gop-name #:gop-fn

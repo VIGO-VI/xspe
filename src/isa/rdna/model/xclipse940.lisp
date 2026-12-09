@@ -14,7 +14,9 @@
 ;;;;
 ;;;; Against the 920: twice the CUs in two shader arrays, the TITAN register
 ;;;; map, the MGFX family number, Samsung's own uapi header sgpu_drm.h
-;;;; (sgpu.lisp). The lowest clock is not taken from a source here.
+;;;; (sgpu.lisp). The lowest clock is not taken from a source here. Samsung's
+;;;; Exynos 2500 page gives the 940 as 6 WGPs and 4 RBs too [EXY2500]. No WMMA in
+;;;; :features: no source read says an Xclipse has it *(unverified)*.
 
 (in-package :isa.rdna)
 

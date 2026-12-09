@@ -2141,6 +2141,32 @@ they belong to.
   model/xclipse950.lisp alone. *Not pinned (a public fork).* Not used:
   decompiled vendor drivers (no decompiled vendor code).
 
+- **[EXY2500]** Samsung Semiconductor, *Exynos 2500* product page,
+  https://semiconductor.samsung.com/processor/mobile-processor/exynos-2500/
+  (read 2026-12-09): the Xclipse 950 is RDNA 3-based, "a two-shader
+  engine structure", "upgraded from 6WGP/4RB to 8WGP/8RB", ray tracing
+  28% faster. For model/xclipse950.lisp (:se, :wgps, :rbs) and the 940's
+  6 WGPs and 4 RBs. *(unverified: a product page, not a technical
+  reference.)* *Not pinned.*
+
+- **[NBC-EXY2500-GB]** Notebookcheck, *Exynos 2500 Geekbench listing
+  highlights intriguing CPU configuration and lackluster GPU
+  performance*, 17 October 2024,
+  https://www.notebookcheck.net/Exynos-2500-Geekbench-listing-highlights-intriguing-CPU-configuration-and-lackluster-GPU-performance.902644.0.html
+  (read 2026-12-09): the s5e9955's pre-launch Geekbench OpenCL listing
+  (https://browser.geekbench.com/v6/compute/2950815), "a max clock of
+  1.3 GHz and 8 WGPs (16 CUs)". For model/xclipse950.lisp (:cus).
+  *(unverified)* *Not pinned.*
+
+- **[GB-XC950]** Primate Labs, Geekbench 6 Browser, OpenCL results of
+  the Samsung Xclipse 950 (s5e9955) on Galaxy Z Flip7s (SM-F766B), for
+  example https://browser.geekbench.com/v6/compute/4517531 (uploaded 26
+  July 2025): "Compute Units 8" (OpenCL counts WGPs) and "Maximum
+  Frequency 999 MHz", the same in the other retail reports. The pages
+  refuse automated fetches: the figures are from search excerpts of
+  2026-12-09, not the pages read. For model/xclipse950.lisp (:max-mhz).
+  *(unverified)* *Not pinned.*
+
 ### GPU: the 3dfx Voodoo (src/isa/voodoo)
 
 - **[SST1]** 3dfx Interactive. *SST-1 (a.k.a. Voodoo Graphics) High

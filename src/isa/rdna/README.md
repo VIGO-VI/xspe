@@ -303,7 +303,7 @@ command processor's generation apart (`:cp-gfx 103`).
 |---|---|---|---|---|
 | `xclipse920` | Exynos 2200 (s5e9925), VANGOGHLITE | family 144, chip_rev 0x00600201 | 1 SE, 1 SH, 6 CUs (3 WGPs), 3 RBs | 303-1306 MHz |
 | `xclipse940` | Exynos 2400 (s5e9945), MAGELLAN CARL | family 147, chip_rev 0x02600200 | 1 SE, 2 SHs, 12 CUs (6 WGPs), 4 RBs | to 1095 MHz |
-| `xclipse950` | Exynos 2500 (s5e9955), GALILEO | family 147, chip_rev 0x03600200 | *(unknown: no source read)* | *(unknown)* |
+| `xclipse950` | Exynos 2500 (s5e9955), GALILEO | family 147, chip_rev 0x03600200 | 2 SEs, 16 CUs (8 WGPs), 8 RBs *(unverified)* [EXY2500] | to 999 MHz *(unverified)* [GB-XC950] |
 
 What differs from AMD's parts:
 

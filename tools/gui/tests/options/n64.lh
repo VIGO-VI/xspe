@@ -18,6 +18,12 @@ XSPE_ADRENO_MODEL:STRING
 XSPE_ALLOW_LLVM22:BOOL
 // alpha CPU models: src/isa/alpha/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_ALPHA_MODELS:STRING
+// the audio host: pcm, sb, gus, opl2, opl3, speaker, sdl3, oss, alsa, pulse, pipewire, asio, none
+XSPE_AUDIO_HOST:STRING
+// device (the device paces the machine) or free (no wait in the build: the tests' kits; the default with XSPE_ENABLE_TESTING)
+XSPE_AUDIO_PACE:STRING
+// build tools/fdt, the devicetree tools lowered from src/lib/fdt
+XSPE_BUILD_FDT:BOOL
 // build tools/vkcost, the Vulkan command cost harness
 XSPE_BUILD_VKCOST:BOOL
 // build tools/xcc, the C compiler to the C bitcode of src/isa/cbc
@@ -28,6 +34,18 @@ XSPE_CCACHE:STRING
 XSPE_CCACHE_DIR:STRING
 // Path to a program.
 XSPE_CCACHE_PROGRAM:FILEPATH
+// src/isa/cdc12/io.lisp: no devices on the channels (a machine sets it OFF and defines them)
+XSPE_CDC12_IO:BOOL
+// cdc12 CPU models: src/isa/cdc12/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_CDC12_MODELS:STRING
+// src/isa/cdc48/io.lisp: no equipment (a machine sets it OFF and defines it)
+XSPE_CDC48_IO:BOOL
+// cdc48 CPU models: src/isa/cdc48/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_CDC48_MODELS:STRING
+// src/isa/cdc60/io.lisp: no extended memory (a machine sets it OFF and defines it)
+XSPE_CDC60_IO:BOOL
+// cdc60 CPU models: src/isa/cdc60/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_CDC60_MODELS:STRING
 // AIR GPU cost model: generic or apple-m5
 XSPE_COST_AIR:STRING
 // x86-64 cost model: src/isa/x86/cost/<model>.lisp, generic, or auto
@@ -42,10 +60,14 @@ XSPE_CTIL_CACHE_MAX:STRING
 XSPE_CTIL_WORKERS:STRING
 // Direct3D 12 feature level model: src/isa/dx12/model/<model>.lisp
 XSPE_DX12_MODEL:STRING
+// grv's float model: exact (each float kind its core meaning) or unsafe
+XSPE_FLOAT_MODEL:STRING
 // Fetch SingleStepTests/sm83 for the gbsm83_sst tests
 XSPE_GBSM83_SST:BOOL
-// the GPU host: vk (Vulkan + SPIR-V), vk-cuda (Vulkan + SPIR-V + CUDA), cuda (CUDA standalone, emulated ROPs), vk-cuda-rop (Vulkan + CUDA only, emulated ROPs), vk-rocm (Vulkan + SPIR-V + ROCm: RDNA code objects for compute, Vulkan's ROPs), rocm (ROCm standalone, emulated ROPs), voodoo (a 3dfx Voodoo), sgx (the Vita's SGX: SceGxm and USSE), pica (the 3DS's PICA200), dx12 (Direct3D 12 + DXIL) or i915 (an Intel GPU through the freebsd-drm host: src/isa/i915/drm.lisp)
+// the GPU host: vk (Vulkan + SPIR-V), mtl (Metal 4 + AIR), vk-cuda (Vulkan + SPIR-V + CUDA), cuda (CUDA standalone, emulated ROPs), vk-cuda-rop (Vulkan + CUDA only, emulated ROPs), vk-rocm (Vulkan + SPIR-V + ROCm: RDNA code objects for compute, Vulkan's ROPs), rocm (ROCm standalone, emulated ROPs), voodoo (a 3dfx Voodoo), sgx (the Vita's SGX: SceGxm and USSE), pica (the 3DS's PICA200), dx12 (Direct3D 12 + DXIL), i915 (an Intel GPU through the freebsd-drm host: src/isa/i915/drm.lisp) or sw (the CPU: the software rasterizer, src/present/swraster.lisp)
 XSPE_GPU:STRING
+// hexagon CPU models: src/isa/hexagon/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_HEXAGON_MODELS:STRING
 // the CPU host ISA: src/isa/<host>
 XSPE_HOST:STRING
 // the host map: flat, r4o28 or xor:<hex> (src/core/mem.lisp)
@@ -62,8 +84,18 @@ XSPE_I386_FEATURES:STRING
 XSPE_I386_MODELS:STRING
 // Intel GPU model: src/isa/i915/model/<model>.lisp
 XSPE_I915_MODEL:STRING
+// IA-64 CPU model: src/isa/ia64/model/<model>.lisp
+XSPE_IA64_MODEL:STRING
+// IA-64 reads of a stacked register past the frame: frame (its last value, qemu's) or physical
+XSPE_IA64_OUT_OF_FRAME_READ:STRING
+// IA-64 unaligned accesses: fault (all fault) or hardware (those the model's chip does are done)
+XSPE_IA64_UNALIGNED:STRING
+// the input host (the default: sdl where SDL 3 is, dos on MS-DOS, else none): sdl3, sdl, dos, none
+XSPE_INPUT_HOST:STRING
 // jvm CPU models: src/isa/jvm/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_JVM_MODELS:STRING
+// the compiler of the kit's C: cc (the build's C compiler) or xcc (tools/xcc and tools/cbcaot)
+XSPE_KIT_CC:STRING
 // Path to a library.
 XSPE_LIBM:FILEPATH
 // Path to a program.
@@ -76,6 +108,10 @@ XSPE_M6502_SST:BOOL
 XSPE_M68K_MODELS:STRING
 // the machine: src/sys/<machine>
 XSPE_MACHINE:STRING
+// Mali model: src/isa/mali/model/<model>.lisp
+XSPE_MALI_MODEL:STRING
+// the media host (the default: ffmpeg where it builds, else none): ffmpeg, none
+XSPE_MEDIA_HOST:STRING
 // mips CPU models: src/isa/mips/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_MIPS_MODELS:STRING
 // hle (hooks of a game's functions, commercial games only), mle (a traditional emulator: the system's services answered; homebrew supported) or lle (full system emulation: the hardware running the system's own firmware)
@@ -136,12 +172,16 @@ XSPE_SH_MODELS:STRING
 XSPE_SM53_MODEL:STRING
 // spu CPU models: src/isa/spu/model/<model>.lisp, a list, in load order (the first keeps the names)
 XSPE_SPU_MODELS:STRING
+// subleq CPU models: src/isa/subleq/model/<model>.lisp, a list, in load order (the first keeps the names)
+XSPE_SUBLEQ_MODELS:STRING
 // a ucas checkout, for tools/costgen and ucas differential tests
 XSPE_UCAS_DIR:PATH
 // VAX CPU models: src/isa/vax/model/<model>.lisp, a list
 XSPE_VAX_MODELS:STRING
 // the Vulkan core version the build targets (its spec requirements apply)
 XSPE_VK_API:STRING
+// the driver the Vulkan bans are matched against, "NAME VERSION" (nvidia 621.01); empty: the build's device's
+XSPE_VK_DRIVER:STRING
 // the GPU (vulkaninfo's index) a device build takes its limits from
 XSPE_VK_GPU:STRING
 // where the Vulkan limits come from: device (vulkaninfo of XSPE_VK_GPU) or spec (the spec's minimums)
@@ -154,8 +194,12 @@ XSPE_VULKANINFO:FILEPATH
 XSPE_VULKAN_INCLUDE:PATH
 // Path to a library.
 XSPE_VULKAN_LIB:FILEPATH
-// the media layer decodes the consoles' audio and pictures with FFmpeg, built from the source cpmfile.json pins (cmake/ffmpeg.cmake)
-XSPE_WITH_FFMPEG:BOOL
+// the window host (the default: sdl where SDL 3 is; else win on Windows, x11 where XCB or Xlib is, none): sdl3, x11_xcb, x11_xlib, win_raw, none, sdl, x11, win
+XSPE_WINDOW_HOST:STRING
+// a window a screen for a machine with several (the default: on for them, the DS and the 3DS)
+XSPE_WINDOW_MUX:BOOL
+// the binary has the Metal presenter (OFF: tools/ctil/resolute/nogpu/nogpu_mtl.c, runs with --no-gpu only)
+XSPE_WITH_METAL:BOOL
 // the binary opens a window, reads input and plays audio with SDL 3
 XSPE_WITH_SDL3:BOOL
 // the binary has the Vulkan presenter (OFF: tools/ctil/resolute/nogpu, runs with --no-gpu only)

@@ -69,7 +69,8 @@
  *     device's acknowledge; 0: none), counts it and sends the EOI; port 0xFFFFFFFF closes it
  *     (masked again). -1: refused (another IRQ). The program gets IRQs only with IF set (sti)
  *     X_IRQ(1, 0x60, 0) opens the keyboard's IRQ 1 instead: at each, every byte the 8042 holds goes to
- *     a ring of KB_RING bytes (the mouse's, status bit 5, dropped; the newest dropped when it is full)
+ *     a ring of KB_RING bytes (the mouse's, status bit 5, dropped; the newest dropped when it is full;
+ *     the status bits from QEMU, unverified)
  *   X_IRQN(irq) -> the IRQs counted for IRQ 3-7 (a u32 that wraps), for IRQ 1 the bytes taken; -1 for another
  *   X_KBREAD(buf, max) -> the keyboard's bytes (set 1 while the 8042 translates, as the BIOS leaves it)
  *     copied to buf, oldest first, at most max: their number. The 8042 is emptied into the ring first, so
@@ -958,7 +959,8 @@ irq1:
 
 /* kb_drain: (DS the loader's data, interrupts off) every byte the 8042 holds, at most 32, into kb_ring and
  * counted in irq_cnt[1]: a keyboard's byte when the status's bit 0 (output full) is set and bit 5 (the
- * mouse's) clear; the mouse's read and dropped. eax, ecx, edx clobbered */
+ * mouse's) clear; the mouse's read and dropped. eax, ecx, edx clobbered. The status bits are QEMU's pckbd.c
+ * ([QEMU-PC] in docs/refs.md), *unverified* against an IBM or Intel document */
 kb_drain:
 	movl $32, %ecx
 1:	inb $0x64, %al

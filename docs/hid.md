@@ -176,7 +176,8 @@ names `none`.
 
 **Keyboard.** The loader opens IRQ 1 (`X_IRQ(1, 0x60, 0)`, tools/dosload):
 its stub moves every byte the 8042 holds (status bit 0 set, bit 5, the
-mouse's, clear: [QEMU-PC]'s pckbd.c) into a 256-byte ring. At the guest's
+mouse's, clear: [QEMU-PC]'s pckbd.c, *unverified*: no IBM or Intel
+document read yet, and QEMU is not always right) into a 256-byte ring. At the guest's
 poll `hidb_pump` takes them (`X_KBREAD`, which empties the 8042 first, so
 it also works polled and takes the bytes a real-mode call left there).
 The bytes are set 1, as the BIOS leaves the 8042 translating: each code's
@@ -209,6 +210,21 @@ four axes (B's axes the right stick) and four buttons (south, east, west,
 north), as the CH Flightstick and ThrustMaster FCS; `KIT_JOY` picks one.
 Not decoded yet: the CH Flightstick Pro's hat (button combinations) and
 the ThrustMaster's hat on axis 3 (read as the right stick's y).
+
+**The gameport's cost.** A measure busy-waits until the slowest axis's
+one-shot ends, in wall time whatever the CPU: 24.2 + 0.011 us per ohm
+[IBMGCA], so about 0.57 ms with the sticks centred and 1.12 ms at an end
+(86Box's one-shot: 24 to 1133 us [86BOX]). At one measure every 8 ms that
+is about 7 % of the time with the sticks centred and up to 14 % at the
+ends, taken from the guest. This is computed from those timings, not
+measured: 86Box here has no host joystick behind its gameport, so its axes
+read as absent and `dos_hid` measures nothing. The i486 suffers most: the
+guest has no time to spare there, and with no TSC each step of the loop is
+a call to the loader's PIT clock. `KIT_JOY_MS` trades the axes' latency for
+that time. **The remedy, not done yet:** time the axes from an interrupt
+instead. The loader's IRQ 0 stub would fire the one-shots and read 201h
+at a raised PIT rate (or note the PIT count at each bit's fall), so that
+the back end only reads the last times, with no wait in the guest's poll.
 
 **Mouse.** Not yet (`hidb_pointer` gives none): INT 33h, or the 8042's
 aux port whose bytes the IRQ 1 stub drops today.

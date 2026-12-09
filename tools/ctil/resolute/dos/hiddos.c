@@ -5,7 +5,8 @@
  * Included by dos.c before hid.c, with CTIL_INPUT_EXTERN, so that hid.c calls these with no indirection.
  *
  * The keyboard: the loader takes the 8042's bytes at IRQ 1 into its ring (X_IRQ 1, tools/dosload/dosload.S),
- * and at the guest's poll hidb_pump reads them (X_KBREAD, which empties the 8042 first). The bytes are set 1
+ * and at the guest's poll hidb_pump reads them (X_KBREAD, which empties the 8042 first; the 8042's status bits,
+ * output full 0 and the mouse's 5, are QEMU's [QEMU-PC], *unverified*: QEMU is not always right). The bytes are set 1
  * (the 8042 translates, as the BIOS leaves it): a make code, the break code with bit 7, E0h before the extended
  * keys, E1h 1Dh 45h E1h 9Dh C5h for Pause; Print Screen's E0h 37h with E0h 2Ah / E0h AAh as fake shifts, which the
  * table has no usage for. hidset1.h (made from src/dev/ps2's table, [KEYCODEMAPDB]) gives each code's usage,

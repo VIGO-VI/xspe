@@ -3199,7 +3199,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   For src/dev/ps2: `hw/input/pckbd.c`
   (`422c143acf84e6221eac018a1ebf5b2bf602d947b542afca7d99bb6ad3a31c7a`: the i8042's
   status and command-byte bits, its commands, the output port, the
-  extended state's sources of the output buffer and their order) and
+  extended state's sources of the output buffer and their order; the
+  dos input back end's status bits 0 and 5, tools/dosload's IRQ 1 stub,
+  *unverified*: QEMU's reading, not IBM's or Intel's document) and
   `hw/input/ps2.c`
   (`41f9d064181e3b292c79f88eba16445b18813421c3c17813769b8bb81d7975b2`: the keyboard's
   and mouse's commands and replies, the command replies put before key

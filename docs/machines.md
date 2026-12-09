@@ -34,6 +34,7 @@ checks that it does). Replace both when the machine's first area is written.
 | Adobe Flash Player (AVM1 and AVM2) | `flash` | `src/sys/flash` |
 | SUBLEQ (number files, [SQRUN]'s form; the console's output, a file as input) | `subleq` | `src/sys/subleq` |
 | Snapdragon aDSP, the QCS6490's (one Hexagon thread in system mode, an ELF32 image, semihosting; no L2VIC or QTimer yet) | `adsp` | `src/sys/adsp` |
+| Snapdragon cDSP, the QCS6490's as QEMU's qcs6490-cdsp (the aDSP's machine with its facts: a V68 of six threads, HVX of 128 bytes; one thread runs yet) | `cdsp` | `src/sys/cdsp` |
 | CDC 6600 (ten PPs, the CP, the 6612 console, 679 tapes; the NOS 2.8.7 tape's loader needs a 170's PPs) | `cdc6600` | `src/sys/cdc6600`, `src/sys/cyber` |
 | CDC Cyber 175 (twenty PPs, the CP; deadstarts NOS 2.8.7's tape to CTI's menu on the console; no disks yet) | `cy175` | `src/sys/cy175`, `src/sys/cyber` |
 

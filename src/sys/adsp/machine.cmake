@@ -10,4 +10,6 @@ if(NOT DEFINED CACHE{XSPE_HEXAGON_MODELS})
     set(XSPE_HEXAGON_MODELS v68 CACHE STRING "Hexagon CPU models: src/isa/hexagon/model/<model>.lisp, a list (cmake/models.cmake)")
 endif()
 set(XSPE_MACHINE_MODES lle)
-set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the DSP machines' package, this machine's facts, their shared main (src/sys/cdsp uses it too)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/pkg.lisp ${CMAKE_CURRENT_LIST_DIR}/params.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

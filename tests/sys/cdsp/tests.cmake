@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The cDSP machine (src/sys/cdsp), in a build of it (XSPE_MACHINE=cdsp): the binary runs an
+# ELF32 program from reset, without a presenter.
+#  - cdsp_hello: hello.s (built here by LLVM's llvm-mc and ld.lld at the cDSP's region of
+#    the device tree, 0x88900000): SYS_WRITE0, SYS_WRITE and Hexagon's EXCEPTION call. Its
+#    standard output must be hello.out, byte for byte, and its exit status 3: what QEMU
+#    11.2.0-rc1's qcs6490-cdsp gives for the same ELF ([QEMUHEX-RUN]).
+#    Without llvm-mc and ld.lld (any version, or the suffixed 23) the test is not made.
+if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
+    find_program(XSPE_LLVM_MC NAMES llvm-mc llvm-mc23)
+    find_program(XSPE_LD_LLD NAMES ld.lld ld.lld23)
+    if(XSPE_LLVM_MC AND XSPE_LD_LLD)
+        set(cdsp_d ${CMAKE_CURRENT_BINARY_DIR}/cdsp)
+        file(MAKE_DIRECTORY ${cdsp_d})
+        add_custom_command(OUTPUT ${cdsp_d}/hello.elf
+            COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -filetype=obj
+                -o ${cdsp_d}/hello.o ${CMAKE_CURRENT_LIST_DIR}/hello.s
+            COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/hello.o -o ${cdsp_d}/hello.elf
+            DEPENDS ${CMAKE_CURRENT_LIST_DIR}/hello.s)
+        add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf)
+        add_test(NAME cdsp_hello COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DIMAGE=${cdsp_d}/hello.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hello.out -DSTATUS=3
+            -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
+    endif()
+endif()

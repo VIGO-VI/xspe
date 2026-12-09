@@ -7,6 +7,9 @@ audio DSP of a Snapdragon, the first machine of the Hexagon guest
 
     kit.adsp.v68.lle [options] IMAGE
 
+The cDSP machine (src/sys/cdsp) shares this machine's code: pkg.lisp (the
+package) and main.lisp, with each machine's params.lisp (its facts).
+
 ## The SoC
 
 The **QCS6490** (the SC7280 family, Qualcomm's RB3 Gen 2 board). It has

@@ -1,7 +1,9 @@
-;;;; main.lisp - a Snapdragon aDSP: one Hexagon thread from reset, an ELF32 image, semihosting.
+;;;; main.lisp - a Snapdragon DSP (aDSP or cDSP): Hexagon threads from reset, an ELF32 image, semihosting.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The machine of XSPE_MACHINE=adsp: kit [options] IMAGE. The SoC is the
+;;;; The machines XSPE_MACHINE=adsp and cdsp share this file; each one's
+;;;; params.lisp (loaded before it, after pkg.lisp) gives its facts.
+;;;; kit [options] IMAGE. The SoC is the
 ;;;; QCS6490 (README.md): Linux's device tree [DTS-QCS6490] places the aDSP's
 ;;;; firmware at 0x86100000 (40 MiB, qcs6490-rb3gen2.dts) and its control at
 ;;;; 0x03700000; QEMU [QEMUHEX] models the same SoC's cDSP (qcs6490-cdsp: a
@@ -25,10 +27,7 @@
 ;;;; the thread waits with nothing to wake it (no interrupt source yet),
 ;;;; stops, or jumps to itself.
 
-(defpackage :sys.adsp.main
-  (:use :cl :core :lib :isa.hexagon :run))
-
-(in-package :sys.adsp.main)
+(in-package :sys.qdsp.main)
 
 (declaim (type u32 *opt-regs*))
 (defparameter *opt-regs* 0)
@@ -54,7 +53,7 @@
 (defparameter *dsp-slices* 0)
 (defparameter *dsp-status* 0)             ; the exit status a semihosting exit gives
 
-(define-state :packages (:sys.adsp.main))
+(define-state :packages (:sys.qdsp.main))
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3) *opt-no-gpu* 1))
@@ -72,9 +71,9 @@
   "the ELF32 image of SIZE bytes at +stage+, its segments at their physical addresses -> a fmt- status"
   (declare (type u32 size))
   (cond
-    ((or (< size 52) (/= (le32 +stage+) #x464C457F)) (say 0 "adsp: the image is no ELF") fmt-e-format)
+    ((or (< size 52) (/= (le32 +stage+) #x464C457F)) (say 0 "dsp: the image is no ELF") fmt-e-format)
     ((or (/= (mem-read 8 (+ +stage+ 4)) 1) (/= (mem-read 8 (+ +stage+ 5)) 1) (/= (le16 (+ +stage+ 18)) +em-qdsp6+))
-     (say 0 "adsp: the image is not a little-endian ELF32 for Hexagon (EM_QDSP6)") fmt-e-unsupported)
+     (say 0 "dsp: the image is not a little-endian ELF32 for Hexagon (EM_QDSP6)") fmt-e-unsupported)
     (t
      (let ((phoff (le32 (+ +stage+ 28))) (phent (le16 (+ +stage+ 42))) (phnum (le16 (+ +stage+ 44))) (r fmt-ok))
        (declare (type u32 phoff phent phnum) (type s32 r))
@@ -85,12 +84,12 @@
                (declare (type u32 off pa filesz memsz))
                (if (or (> (+ off filesz) size) (> filesz memsz) (> (+ pa memsz) #x100000000)
                        (and (< pa (+ +stage+ +stage-room+)) (> (+ pa memsz) +stage+)))
-                   (progn (say 0 "adsp: segment " (udec i) " is outside the image or over its staging area")
+                   (progn (say 0 "dsp: segment " (udec i) " is outside the image or over its staging area")
                           (setq r fmt-e-format))
                    (progn
                      (guest-move pa (+ +stage+ off) filesz)
                      (guest-zero (+ pa filesz) (- memsz filesz))
-                     (say 1 "adsp: segment at " (hex pa 8) " size " (hex memsz 8))))))))
+                     (say 1 "dsp: segment at " (hex pa 8) " size " (hex memsz 8))))))))
        r))))
 
 (defun machine-boot ()
@@ -99,10 +98,10 @@
          (h (if (or (<= n 0) (>= n +path-room+)) -1 (host-file-open +path+ (wrap 32 n)))))
     (declare (type s32 h))
     (if (< h 0)
-        (progn (say 0 "adsp: the image does not open") fmt-e-io)
+        (progn (say 0 "dsp: the image does not open") fmt-e-io)
         (let ((size (host-file-size h)))
           (if (or (< size 0) (> size +stage-room+) (/= (host-file-read h 0 +stage+ (wrap 32 size)) size))
-              (progn (host-file-close h) (say 0 "adsp: the image does not read whole") fmt-e-io)
+              (progn (host-file-close h) (say 0 "dsp: the image does not read whole") fmt-e-io)
               (progn
                 (host-file-close h)
                 (let ((r (load-elf (wrap 32 size))))
@@ -110,7 +109,7 @@
                     (let ((cpu *cpu*) (entry (le32 (+ +stage+ 24))))
                       (hx reset-sys cpu 0 entry)
                       (setf (hex-semi cpu) 1)
-                      (say 1 "adsp: thread 0 from " (hex entry 8))))
+                      (say 1 "dsp: thread 0 from " (hex entry 8))))
                   r)))))))
 
 ;;; ---- semihosting -------------------------------------------------------------------------
@@ -144,10 +143,10 @@
              (progn (dotimes (i len) (host-write-char (va-byte cpu (wrap 32 (+ buf i)))))
                     (setf (aref (hex-r cpu) 0) 0)
                     +run-go+)
-             (progn (say 0 "adsp: SYS_WRITE to descriptor " (udec fd) ": only 1 and 2 are described") +run-fault+))))
+             (progn (say 0 "dsp: SYS_WRITE to descriptor " (udec fd) ": only 1 and 2 are described") +run-fault+))))
       ((= op #x18) (setq *dsp-status* (aref (hex-r cpu) 2)) +run-exit+)
       ((= op #x20) (setq *dsp-status* (va-word cpu (+ arg 4))) +run-exit+)
-      (t (say 0 "adsp: semihosting call " (hex op 8) " at pc " (hex (hex-pc cpu) 8) " is not described") +run-fault+))))
+      (t (say 0 "dsp: semihosting call " (hex op 8) " at pc " (hex (hex-pc cpu) 8) " is not described") +run-fault+))))
 
 ;;; ---- the run ------------------------------------------------------------------------------
 
@@ -157,7 +156,7 @@
     (setq *dsp-packets* (+ *dsp-packets* k) *dsp-slices* (+ *dsp-slices* 1))
     (cond
       ((/= (logior (logandc2 (hex-startmask cpu) 1) (logandc2 (hex-resumemask cpu) 1) (hex-nmimask cpu)) 0)
-       (say 0 "adsp: start, resume or nmi of another thread (start " (hex (hex-startmask cpu) 2) " resume "
+       (say 0 "dsp: start, resume or nmi of another thread (start " (hex (hex-startmask cpu) 2) " resume "
             (hex (hex-resumemask cpu) 2) " nmi " (hex (hex-nmimask cpu) 2) "): one thread only yet")
        +run-fault+)
       ((= st 0) +run-go+)
@@ -173,14 +172,14 @@
            (setf (hex-exc cpu) +exc-trap0+ (hex-trapno cpu) 0 (hex-stop cpu) 0)
            (hx deliver cpu))
          r))
-      ((= st 1) (say 1 "adsp: thread 0 jumps to itself at " (hex (hex-pc cpu) 8)) +run-exit+)
-      ((= st 4) (say 1 "adsp: thread 0 waits, and no interrupt source is modelled yet") +run-exit+)
-      ((= st 5) (say 1 "adsp: thread 0 stopped") +run-exit+)
+      ((= st 1) (say 1 "dsp: thread 0 jumps to itself at " (hex (hex-pc cpu) 8)) +run-exit+)
+      ((= st 4) (say 1 "dsp: thread 0 waits, and no interrupt source is modelled yet") +run-exit+)
+      ((= st 5) (say 1 "dsp: thread 0 stopped") +run-exit+)
       ((= st 3)
-       (say 0 "adsp: refused at pc " (hex (hex-pc cpu) 8) ": what " (udec (hex-refused cpu))
+       (say 0 "dsp: refused at pc " (hex (hex-pc cpu) 8) ": what " (udec (hex-refused cpu))
             " (src/isa/hexagon/state.lisp, +refused-...+)")
        +run-fault+)
-      (t (say 0 "adsp: stop " (udec st) " exc " (hex (hex-exc cpu) 4) " at pc " (hex (hex-pc cpu) 8)) +run-fault+))))
+      (t (say 0 "dsp: stop " (udec st) " exc " (hex (hex-exc cpu) 4) " at pc " (hex (hex-pc cpu) 8)) +run-fault+))))
 
 (defun machine-exit-status () *dsp-status*)
 

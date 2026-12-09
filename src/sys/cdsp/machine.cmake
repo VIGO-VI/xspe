@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A Snapdragon cDSP (README.md): the QCS6490's compute DSP as QEMU's qcs6490-cdsp board models it, a V68
+# with six threads and HVX of 128 bytes; the aDSP's machine (src/sys/adsp) with this machine's facts
+# (params.lisp). The interpreter runs it.
+set(XSPE_GUESTS hexagon)
+if(NOT DEFINED CACHE{XSPE_HEXAGON_MODELS})
+    set(XSPE_HEXAGON_MODELS v68 CACHE STRING "Hexagon CPU models: src/isa/hexagon/model/<model>.lisp, a list (cmake/models.cmake)")
+endif()
+set(XSPE_MACHINE_MODES lle)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/../adsp/pkg.lisp ${CMAKE_CURRENT_LIST_DIR}/params.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../adsp/main.lisp)

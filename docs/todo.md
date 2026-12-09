@@ -12,6 +12,7 @@ in the commit that does it.
 * [Windows and present](#windows-and-present)
 * [PS5](#ps5)
 * [grv on i915](#grv-on-i915)
+* [Switch lle](#switch-lle)
 * [CDC](#cdc)
 * [Q35](#q35)
 * [Media](#media)
@@ -256,3 +257,65 @@ boots to the UEFI shell, q35_long64 and q35_pm86 pass.
 1. **The x86 EVEX tests.** Some x86 tests on main fail since the EVEX commits (`VMOVDQU32` unknown). Decide
    whether to fix the encoder or the tests.
 2. **subleq.** The default variant (sq32), end of input as -1, and the stats golden file: confirm or change.
+
+## Switch lle
+
+Where the nx lle boot (Hekate -> Atmosphère -> Horizon's sysmodules on the
+modelled T210) stopped, branch `nxlle`, 2026-12-09.
+
+### Harness
+
+- Build the kit only through the gate (RAM is short):
+  `~/.cache/xspe-kitgate.sh ninja -C build-nxlle kit.nx.a57.lle`.
+  The build directory's `XSPE_A32_MODELS` is now `a9sys;arm7tdmi`
+  (src/sys/nx/machine.cmake replaces an old `arm7tdmi` cache entry).
+- Run: `T=7200 SD=$HOME/.cache/nxmle/sd-cal3.simg ~/.cache/nxlle-runs/run.sh NAME 20000 2`
+  (copies the kit first, `--no-gpu`, log in `~/.cache/nxlle-runs/NAME.log`; a
+  full run is about 70 minutes, usb's init about 10-25 minutes in).
+- Service map: `python3 ~/.cache/nxlle-runs/svcmap2.py NAME.log > NAME.map`,
+  then `diff fd98.map NAME.map` (fd98 is the reference before this work).
+  Delete the logs once read (they reach 200+ MB); keep the maps.
+- Useful greps: `nx soc: XUSB`, `i2c: 18h`, `nx soc: APE`, `APE mailbox`,
+  `nx adsp`, `asid 000E` (usb), `svc 26` (Break, its buffer follows).
+- Scoped tests: `ctest -R 'a32_(a9|v4t|v5|v6|two|vfp|sync|prog)$|nx_soc'`
+  in build-nxlle (pass). `dev_gic` fails on this branch without changes to
+  src/dev/gic (pre-existing).
+
+### usb (first blocker)
+
+- Done: XUSB padctl/IPFS/PCI config/xHCI/device windows from the TRM
+  (tools/t210gen -> src/dev/tegra/gen/xusb.lisp, src/dev/tegra/xusb.lisp):
+  the device's PCI ID read, the UPHY PLL polls and EP_RELOAD now pass. usb's
+  host side (7009_0000h) is never touched in these runs; the host Falcon's
+  start is HLE (USBSTS.CNR) and its mailbox is not answered.
+- Then usb probed the BM92T36 PD controller (I2C1 18h), got no acknowledge
+  and aborted (run xu3: map identical to fd98's, usb GETs fatal:u).
+- WIP, **only on branch `nxlle`** (commit d6595309b "WIP dev/i2c: the BM92T36", left out of main because it makes the boot worse than fd98): the part answers, but usb now
+  registers only usb:pd and usb:pd:c and loops reading the alert pad (gpio
+  session cmd 9, PK4) every 10 ms; hid, psc, fatal and the rest never
+  start (ad4.map, ad5.map: worse than fd98). With PK4 low (ad3) it read
+  ALERT_STATUS in a loop instead. The last change (a SYS_RESET reports a
+  pull, ALERT bit 3, PK4 low while ALERT_STATUS is non-zero) was built but
+  its run was stopped before usb's PD init: run it first.
+- Next: find what usb's PD init waits for, from the I2C traffic only (no
+  disassembly): which ALERT bits / STATUS1 bits after SYS_RESET (candidates:
+  PLUGPULL, VSAFE (STATUS1 bit 10), SPDSNK) using [L4TBM92]'s state machine
+  (bm92txx.c, around its alert handler) as the facts. If it cannot be
+  settled, revert the PK4 drive or the part to get back to fd98's map and
+  look at usb's fatal (result 265h) instead.
+
+### audio (second blocker: ADSP)
+
+- Done but never exercised (commit "WIP nx lle: the APE ... and the ADSP"):
+  a9sys CP15/VFP, src/sys/nx/soc/ape.lisp (AMISC mailboxes, AMC EVP+ARAM,
+  AGIC -> CCPLEX SPI 102/103), src/sys/nx/adsp (reset from CAR, bus, A9
+  private GIC/timers, PL310, SMMU client AB8h). No run since usb changed
+  reached audio's ADSP boot (ape1.audio.txt / fd98.audio.txt show the
+  sequence: EVP writes at 702E_F700h, reset vector 8050_0000h, SHRD_MBOX[0]
+  write, then a 5 s wait -> fatal 2153-1542).
+- Next, once audio gets there: check `nx adsp: out of reset`, its
+  exceptions (`nx adsp: exception`), `APE mailbox ... by the ADSP`. Expect
+  missing Thumb-2 privileged forms (CPS, SRS/RFE, SUBS pc, lr) and the A9's
+  MMU (only said once: short-descriptor walk needed if the firmware maps
+  non-identity). Firmware may be run, never disassembled.
+- Then the expected next blocker: acc:u1 for am.

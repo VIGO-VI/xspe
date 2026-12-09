@@ -1,0 +1,4 @@
+screen: VBE mode 320, 320 x 200, 32 bpp; the picture 200 x 150, layout 0
+screen 0: 0,0 200x150 at 60,25
+vbe: shown
+vbe: done

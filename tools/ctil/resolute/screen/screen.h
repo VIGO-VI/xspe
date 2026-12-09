@@ -67,10 +67,13 @@ static inline void CTIL_N(scr_store)(uint8_t *q, uint32_t rgba, uint32_t bgrx, u
 		*(uint16_t *)q = (uint16_t)((rgba >> 3 & 0x1Fu) << 10 | (rgba >> 11 & 0x1Fu) << 5 | (rgba >> 19 & 0x1Fu));
 		return;
 	}
+	/* 32 bpp direct colour: B G R X bytes (the VBE's usual field positions, blue at bit 0, red at 16 [VBE3]); no
+	   window back end's CTIL_WIN_PIC here */
+	*(uint32_t *)q = bgrx ? (rgba & 0xFF00FF00u) | (rgba & 0xFFu) << 16 | (rgba >> 16 & 0xFFu) : rgba;
 #else
 	(void)bpp;
-#endif
 	*(uint32_t *)q = bgrx ? CTIL_WIN_PIC(rgba) : rgba;
+#endif
 }
 #endif
 

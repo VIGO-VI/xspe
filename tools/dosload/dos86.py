@@ -29,8 +29,8 @@ i440BX, a Pentium II (Deschutes) 400: MMX, SYSENTER, FXSAVE, no SSE (86Box has n
 Cirrus GD5446 PCI; 512 MiB unless --mem; the baseline of a PS3 build). --voodoo adds a
 3dfx Voodoo2 (86Box's voodoo_2) on PCI. --gfx puts another video card (86Box's internal name) in the machine's
 place: bochs_svga, the Bochs VBE (VGABIOS-lgpl's VBE 2.0, linear framebuffers, 32 bpp), for the VBE tests. With
---shot-after, once DIR/con.txt has TEXT, 86Box writes its display as the PNG file --shot (its manager's
-"screenshot PATH"), once.
+--shot-after, once DIR/con.txt has TEXT, 86Box writes its display (its manager's "screenshot", into the VM's
+screenshots folder), copied to the PNG file --shot, once.
 """
 import argparse, hashlib, os, shutil, socket, subprocess, sys, tempfile, time
 
@@ -336,7 +336,17 @@ def main():
                         if a.shot_after.encode() in f.read():
                             shot_due = False
                             time.sleep(1)       # (a frame of 86Box's drawn after the stores)
-                            c.sendall(b'screenshot %s\n' % os.path.abspath(a.shot).encode())
+                            # the manager's "screenshot" takes no path: its PNG goes into VM/screenshots, then to --shot
+                            shots_dir = os.path.join(vm, 'screenshots')
+                            before = set(os.listdir(shots_dir)) if os.path.isdir(shots_dir) else set()
+                            c.sendall(b'screenshot\n')
+                            for _ in range(40):
+                                time.sleep(0.25)
+                                new = sorted(set(os.listdir(shots_dir)) - before) if os.path.isdir(shots_dir) else []
+                                if new:
+                                    time.sleep(0.5)     # (the file written whole)
+                                    shutil.copyfile(os.path.join(shots_dir, new[0]), a.shot)
+                                    break
                 if c and a.shots and now >= nshot:
                     c.sendall(b'screenshot\n')
                     nshot += a.shots

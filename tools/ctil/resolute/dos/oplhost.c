@@ -3,7 +3,7 @@
  * oplhost.c - the DOS host's real FM chip (src/lib/audout.lisp host-fm-*): one OPL of the machine played on
  * the card's own OPL at 388h (an AdLib, or a Sound Blaster's), in step with the audio ring.
  *
- * The chip is found as programs found it ([ADLIBPG], *unverified*; [86BOX] snd_opl3_nuked.c answers so): the
+ * The chip is found as programs found it ([ADLIBPG]; [86BOX] snd_opl3_nuked.c answers so): the
  * timers' flags reset (04h 60h, then 80h), timer 1 started from FFh (02h FFh, 04h 21h); after 80 us or more the
  * status reads C0h (its flag set) where it read 00h. Its bits 2:1 then tell the chips apart: 0 on a YMF262
  * (OPL3), set on a YM3812 (OPL2) (src/dev/opl, [86BOX]). A machine's YMF262 needs a YMF262; a YM3812 plays on

@@ -3892,11 +3892,13 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   edition: the registers 01h-F5h, WSE (01h bit 5), the CSM bit (08h bit 7),
   the status bits 7:5. *(unverified: read from memory.)*
 - **[ADLIBPG]** Jeffrey S. Lee, *Programming the AdLib/Sound Blaster FM
-  Music Chips*, version 2.0 (1992) *unverified*: the chip found by its
-  timer 1 (04h 60h, 80h; 02h FFh, 04h 21h; status 00h then C0h), the waits
-  after a write (6 status reads after the address, 35 after the value).
-  Used by tools/ctil/resolute/dos/oplhost.c. *(unverified: read from
-  memory; 86Box answers so.)*
+  Music Chips*, version 2.0 (24 Feb 1992), a public text file (read at
+  https://bochs.sourceforge.io/techspec/adlib_sb.txt, 2026-12-09): the
+  detection (04h 60h, then 80h as a separate write; status AND E0h 00h;
+  02h FFh, 04h 21h; 80 us or more; status AND E0h C0h; both timers reset
+  again), the waits (3.3 us after the address, 23 us after the data, by the
+  AdLib manual; or 6 reads of the status after the address and 35 after
+  the data). Used by tools/ctil/resolute/dos/oplhost.c.
 - **[86BOX]** 86Box, https://github.com/86Box/86Box commit
   `3434f88d393f158cfb7026b5d301efdf0fdc3427` (2026-11-29), GPL-2.0+: the
   behaviour reference for the cards (src/dma.c, src/sound/snd_sb.c,

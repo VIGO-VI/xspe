@@ -93,13 +93,14 @@
           ((> n (- +mt-stage-bytes+ 8))
            (setf (aref *mt-flags* u) (logior (aref *mt-flags* u) +mtf-alert+)))
           (t
-           (host-file-read (wrap 32 (aref *mt-h* u)) (+ pos 4) *mt-stage* n)
-           (mem-write 16 (+ *mt-stage* n) 0)
-           ;; the trailer, after a pad byte in an image that pads odd records
+           ;; the trailer, after a pad byte in an image that pads odd records;
+           ;; looked at first, as MT-U32-AT reads through the stage
            (let ((next (+ pos 8 n)))
              (when (and (/= (mt-u32-at u (+ pos 4 n)) n) (= (mt-u32-at u (+ pos 5 n)) n))
                (setq next (+ next 1)))
              (setf (aref *mt-pos* u) next))
+           (host-file-read (wrap 32 (aref *mt-h* u)) (+ pos 4) *mt-stage* n)
+           (mem-write 16 (+ *mt-stage* n) 0)
            ;; packed: three frames to two words
            (let ((w 0) (i 0))
              (declare (type u32 w i))

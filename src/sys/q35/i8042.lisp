@@ -35,8 +35,18 @@
   nil)
 
 (defun i8042-port-read (port size)
+  "a read; one of 60h takes the byte and lowers its line, which the next byte waiting raises again: an edge
+   the PIC sees, as QEMU's ps2_read_data lowers and raises its IRQ ([QEMU-PC])"
   (declare (type u32 port size) (ignorable size))
-  (prog1 (dev.ps2:kbc-read *kbc* port) (i8042-sync)))
+  (let ((was *kbc-lines*))
+    (declare (type u32 was))
+    (prog1 (dev.ps2:kbc-read *kbc* port)
+      (when (and (= port #x60) (/= was 0))
+        (let ((l (dev.ps2:kbc-lines *kbc*)))
+          (declare (type u32 l))
+          (unless (= (logand was l 1) 0) (q35-isa-irq 1 0) (setq *kbc-lines* (logand *kbc-lines* 2)))
+          (unless (= (logand was l 2) 0) (q35-isa-irq 12 0) (setq *kbc-lines* (logand *kbc-lines* 1)))))
+      (i8042-sync))))
 
 (defun i8042-port-write (port size v)
   (declare (type u32 port size v) (ignorable size))

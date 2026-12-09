@@ -87,6 +87,18 @@
 ;;;;      interrupt is seen at the next packet as with :call, as the
 ;;;;      handler returns before the guest's next instruction.
 ;;;; Until then every pair is :call (bus-mmio-mechanism).
+;;;;
+;;;; Measured on the build machine (an i5-9400, FreeBSD 15.1, clang 19, 2026-12-09):
+;;;; a load from a PROT_NONE page answered by a SIGSEGV handler that sets
+;;;; the register and steps rip, 1135 ns the round trip; a call of a bus
+;;;; function that compares the window and returns, 0.9 ns more than the
+;;;; flat load. So :fault pays when the devices take fewer than about 800
+;;;; of a million accesses: a recompiler's pair whose devices are rare. In
+;;;; the Hexagon interpreter (src/sys/adsp, 227 ns a packet) the bus with
+;;;; the DSPs' map costs 4% on a loop of loads and stores (about 7 ns an
+;;;; access, far more than the call alone: the C compiler's code around the
+;;;; call, not measured further), the devices' share is near 0, and the
+;;;; fault would win there too once a host can take it.
 
 (in-package :core)
 

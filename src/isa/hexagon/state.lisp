@@ -60,6 +60,8 @@
 ;;;   +vb-tmp+      V0-V31 as a .tmp load gives them (vtmp: which), never committed
 ;;;   +vb-scratch+  the semantics' vector locals, then the two vector stores' data
 ;;;   +qb-arch+ +qb-future+ +qb-scratch+   Q0-Q3 the same (qmask), then the stores' byte masks
+;;;   +vb-gtmp+     a gather's vtmp (vtcm.lisp)
+;;;   +qb-vtcm+ +vb-vtcm+   the gathers' and scatters' byte log: which bytes, the scatter's data
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defconstant +vb-arch+ 0)
   (defconstant +vb-future+ 1024)
@@ -69,7 +71,10 @@
   (defconstant +qb-arch+ 3328)
   (defconstant +qb-future+ 3344)
   (defconstant +qb-scratch+ 3360)         ; scratch 0 and 1: the stores' masks
-  (defconstant +vb-words+ 3376))
+  (defconstant +vb-gtmp+ 3376)
+  (defconstant +qb-vtcm+ 3408)
+  (defconstant +vb-vtcm+ 3412)
+  (defconstant +vb-words+ 3444))
 
 (defmacro u32-array (n) `(make-array ,n :element-type '(unsigned-byte 32) :initial-element 0))
 (defmacro u8-array (n) `(make-array ,n :element-type '(unsigned-byte 8) :initial-element 0))
@@ -83,7 +88,7 @@
   (pc 0 :type (unsigned-byte 32))
   (npc 0 :type (unsigned-byte 32))
   ;; HVX (hvx.lisp)
-  (vbuf (u32-array 3376) :type (simple-array (unsigned-byte 32) (3376)))
+  (vbuf (u32-array 3444) :type (simple-array (unsigned-byte 32) (3444)))
   (vmask 0 :type (unsigned-byte 32))      ; the vectors the packet writes (in future)
   (vsel 0 :type (unsigned-byte 32))       ; those a .cur load wrote: the packet's readers read future
   (vtmp 0 :type (unsigned-byte 32))       ; those a .tmp load wrote: the packet's readers read tmp
@@ -93,6 +98,9 @@
   (vst-pa2 (u32-array 2) :type (simple-array (unsigned-byte 32) (2))) ; the address of byte vst-cut
   (vst-cut (make-array 2 :element-type '(unsigned-byte 16) :initial-element 0)   ; its address's offset in its page
    :type (simple-array (unsigned-byte 16) (2)))
+  (vtcm-on 0 :type (unsigned-byte 8))     ; a scatter in the packet (vtcm.lisp): its log is written at the commit
+  (vtcm-op 0 :type (unsigned-byte 8))     ; 0 a scatter, 2 or 4 a scatter-add of halves or words
+  (vtcm-pa (u32-array 128) :type (simple-array (unsigned-byte 32) (128)))  ; the log's bytes' physical addresses
   ;; the packet in flight
   (rnew (u32-array 32) :type (simple-array (unsigned-byte 32) (32)))
   (rmask 0 :type (unsigned-byte 32))

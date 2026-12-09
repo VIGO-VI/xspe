@@ -19,6 +19,8 @@
 #  - cdsp_qf: qf.s, which qfgen.py makes: the qfloat instructions of V68-V73 (src/isa/hexagon/qfloat.lisp)
 #    on every pair of their types' edge values and random pairs, each case's output vector printed;
 #    the pairs QEMU aborts on (qfabort.lisp) left out. qf.out is QEMU's (qfgen.py ref makes both).
+#  - cdsp_sg: sg.s, which sggen.py makes: the gathers and scatters on the VTCM (src/isa/hexagon/vtcm.lisp),
+#    each case's VTCM, gathered buffer and offsets hashed. sg.out is QEMU's.
 #  - cdsp_prio: prio.s, SCHEDCFG.EN: three waiting threads of different priorities (STID.PRIO), three
 #    interrupts by swi, each taken by the waiting thread of the lowest priority (src/isa/hexagon/sys.lisp,
 #    QEMU's hex_interrupts.c is_lowest_prio). prio.out and the status 9 are QEMU's.
@@ -65,9 +67,18 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
                     -o ${cdsp_d}/qf.o ${cdsp_d}/qf.s
                 COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/qf.o -o ${cdsp_d}/qf.elf
                 DEPENDS ${CMAKE_CURRENT_LIST_DIR}/qfgen.py ${CMAKE_CURRENT_LIST_DIR}/qfabort.lisp)
-            set(cdsp_qf_elf ${cdsp_d}/qf.elf)
+            add_custom_command(OUTPUT ${cdsp_d}/sg.elf
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/sggen.py > ${cdsp_d}/sg.s
+                COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -mhvx -filetype=obj
+                    -o ${cdsp_d}/sg.o ${cdsp_d}/sg.s
+                COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/sg.o -o ${cdsp_d}/sg.elf
+                DEPENDS ${CMAKE_CURRENT_LIST_DIR}/sggen.py)
+            set(cdsp_qf_elf ${cdsp_d}/qf.elf ${cdsp_d}/sg.elf)
             add_test(NAME cdsp_qf COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 -DIMAGE=${cdsp_d}/qf.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/qf.out -DSTATUS=0
+                -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
+            add_test(NAME cdsp_sg COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DIMAGE=${cdsp_d}/sg.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/sg.out -DSTATUS=0
                 -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
             add_test(NAME cdsp_fplib COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 -DIMAGE=${cdsp_d}/fplib.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/fplib.out -DSTATUS=0

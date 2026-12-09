@@ -52,13 +52,16 @@ not give it.
 
 An instruction the description cannot run is refused with a reason
 (`refuse`, state.lisp): its execution stops with exception
-`+exc-refused+` and the reason. In v73 (`hex-refusal-count`): the
-scatters and gathers, which need the VTCM; vextract's READ_EXT_VREG and
-other HVX; 6 other semantics (pause, unpause, trace, dczeroa, break,
-cabacdecbin's index). At run time qfloat.lisp refuses where QEMU aborts
-(a NaN operand, inf - inf, inf * 0, the asserts of legacy_round_n) and
-every qfloat instruction from V79 (the extended format, not described).
-At run time (sys.lisp) the system mode
+`+exc-refused+` and the reason. `hex-refusal-count` counts them
+(`(hex-refusal-count '+refused-hvx+)` those of a kind; `*hex-refusals*`
+names them); `ctil --eval` of the description's files and a
+`(format t "~D" (hex-refusal-count))` prints it. In v68: 18, 13 HVX
+(vextract's WARN; vdeal and vshuff of a pair, the element type v; vhist,
+vhistq and the 8 vwhist, READ_EXT_VREG) and 5 other semantics (pause,
+trace, dczeroa, break, cabacdecbin's index). At run time qfloat.lisp
+refuses where QEMU aborts (a NaN operand, inf - inf, inf * 0, the
+asserts of legacy_round_n) and every qfloat instruction from V79 (the
+extended format, not described). At run time (sys.lisp) the system mode
 refuses: tlbpp, a second TLB match (QEMU's imprecise 0x44), setimask
 and setprio of another thread, an interrupt to the guest through the
 L2VIC (CCR.VV1-3), a tlblock or k0lock already held.
@@ -166,6 +169,7 @@ the mode is User, an exception stops the run (stop 2). `sysmode` 1
 | `fp.lisp` | floating point: USR's rounding and flags, the trap, the F2 instructions |
 | `hvxfp.lisp` | HVX's IEEE floating point: the sf, hf and bf elements |
 | `qfloat.lisp` | HVX's qfloat: qf16 and qf32, QEMU's legacy path (V68-V73), add, multiply, convert, max/min |
+| `vtcm.lisp` | HVX's gathers and scatters, the scatter release |
 | `hvx.lisp` | HVX: vector elements, the operands' copies, vector loads and stores, the commit, the HVX f-macros |
 | `sys.lisp` | system mode: S and G registers, modes, events, the TLB, interrupts, the system instructions |
 | `bus.lisp` | with `XSPE_HEXAGON_BUS`: the accesses through the machine's memory map (core's `defbus`, src/core/bus.lisp) |
@@ -207,7 +211,8 @@ runs every HVX instruction of v68 the description does not refuse (382
 cases) and 24 load and store cases against QEMU's output; `cdsp_qf` the
 qfloat instructions of v68 on their types' edge values and random pairs
 (qfgen.py; the pairs QEMU aborts on are in qfabort.lisp, which
-`hexagon_qfabort` checks are refused); `cdsp_prio` an interrupt's target thread by
+`hexagon_qfabort` checks are refused); `cdsp_sg` the gathers and scatters
+on the VTCM (sggen.py); `cdsp_prio` an interrupt's target thread by
 priority.
 
 The reference files are committed: the tests need neither LLVM nor QEMU.
@@ -216,6 +221,6 @@ WORDS llvm-mc23`; `qemuref.py 23 qprog/*.s`.
 
 ## Next
 
-- HVX: the extended qfloat of V79+, the scatters and gathers with the VTCM, vhist's tests, the 64-byte length of V60-V65 against a reference.
+- HVX: the extended qfloat of V79+, vhist's tests, the 64-byte length of V60-V65 against a reference.
 - An interrupt to the guest through the L2VIC's VID (CCR.VV1-3).
 - A recompiler after the interpreter.

@@ -333,9 +333,20 @@
                                           ,@writes)
                                         0))))))))))))))
 
-  (defun hex-refusal-count (&optional kind)
-    "the instructions refused (of KIND, a +refused-...+ symbol)"
-    (count-if (lambda (r) (or (null kind) (eq (second r) kind))) *hex-refusals*)))
+  (defun hex-refusal-count (&optional kind (print nil))
+    "the instructions refused (of KIND, a +refused-...+ symbol, or all); with PRINT the count printed
+too, then each by kind and name: refused N, then a line per instruction (name kind reason)"
+    (let* ((rs (remove-if-not (lambda (r) (or (null kind) (eq (second r) kind))) *hex-refusals*))
+           (n (length rs)))
+      (when print
+        (format t "refused ~D~%" n)
+        (dolist (r (sort (copy-list rs) (lambda (a b)
+                                          (let ((ka (symbol-name (second a))) (kb (symbol-name (second b))))
+                                            (or (string< ka kb)
+                                                (and (string= ka kb)
+                                                     (string< (symbol-name (first a)) (symbol-name (first b)))))))))
+          (format t "  ~A ~(~A~) ~A~%" (first r) (second r) (third r))))
+      n)))
 
 ;;; ---- per model -------------------------------------------------------------------------------------
 
@@ -387,6 +398,7 @@
 (defconstant +a-hvx+ 4096)
 (defconstant +a-cvi-early+ 8192)    ; an HVX .cur or .tmp load: runs before the HVX instructions before it
 (defconstant +a-cvi-newst+ 16384)   ; an HVX .new store: runs last
+(defconstant +a-cvi-gather+ 32768)  ; a gather: a .new store of its vtmp stores what it gathered
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun hex-attr-bits (i)
@@ -413,7 +425,8 @@
               (if (and (hex-hvx-p i) (or (and (hex-attr-p i :load) (hex-attr-p i :cvi-new)) (hex-attr-p i :cvi-tmp)))
                   +a-cvi-early+ 0)
               (if (and (hex-hvx-p i) (hex-attr-p i :store) (hex-attr-p i :cvi-new) (not (hex-attr-p i :cvi-scatter-release)))
-                  +a-cvi-newst+ 0))))
+                  +a-cvi-newst+ 0)
+              (if (hex-attr-p i :cvi-gather) +a-cvi-gather+ 0))))
 
   (defun hex-slot-mask (i)
     "the slots I may go in, a mask ([QEMUHEX] iclass.c find_iclass_slots)"

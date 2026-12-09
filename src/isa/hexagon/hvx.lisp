@@ -160,7 +160,8 @@
 ;; whose bits select the bytes (INVERT 1: those it does not select), or -1 for every byte. Kept in the
 ;; slot's store, written at the commit
 (defmacro hex-vstore (ea src aligned mask invert)
-  `(let* ((a (wrap 32 ,(if (eql aligned 1) `(logand ,ea (- #x100000000 (hex-vbytes))) ea)))
+  `(let* ((g (= ,src +vb-gtmp+))
+          (a (wrap 32 ,(if (eql aligned 1) `(if g ,ea (logand ,ea (- #x100000000 (hex-vbytes)))) ea)))
           (s (hex-slot cpu))
           (data (+ +vb-scratch+ (* 32 (+ +vb-nscratch+ (logand s 1)))))
           (qm (+ +qb-scratch+ (* 4 (logand s 1)))))
@@ -172,7 +173,8 @@
          (when (/= (hex-exc cpu) 0) (return-from hex-sem 0))
          (hex-vcopy data ,src 32)
          ,(if (eql mask -1)
-              `(dotimes (j 4) (setf (aref (hex-vbuf cpu) (+ qm j)) #xFFFFFFFF))
+              ;; a gather's vtmp: the bytes it gathered (vtcm.lisp)
+              `(dotimes (j 4) (setf (aref (hex-vbuf cpu) (+ qm j)) (if g (aref (hex-vbuf cpu) (+ +qb-vtcm+ j)) #xFFFFFFFF)))
               `(dotimes (j 4) (setf (aref (hex-vbuf cpu) (+ qm j))
                                     ,(if (eql invert 1)
                                          `(logxor #xFFFFFFFF (aref (hex-vbuf cpu) (+ ,mask j)))
@@ -205,6 +207,8 @@
               (set-mem 8 (if (< o 4096) (wrap 32 (+ pa j)) (wrap 32 (+ pa2 (- o 4096))))
                        (hex-velt data 8 j 31))))))
       (setf (aref (hex-vst-on cpu) s) 0)))
+  ;; then the packet's scatter (vtcm.lisp)
+  (when (= (hex-vtcm-on cpu) 1) (mcall commit-vtcm))
   0)
 
 ;;; ---- the f-macros of the semantics -----------------------------------------------------------
@@ -238,7 +242,9 @@
 (defcprim fSTOREMMVNQ (ea src mask)
   (values `(hex-vstore ,(cs-expr ea) ,(hex-vec-arg src "fSTOREMMVNQ") 1 ,(hex-vec-arg mask "fSTOREMMVNQ") 1) :void))
 ;; the future copy of the register a .new store names (decode resolved its number)
-(defcprim fNEWVREG (n) (values `(+ +vb-future+ (* 32 (logand ,(cs-expr n) 31))) :vec))
+;; (32: a gather's vtmp, vtcm.lisp)
+(defcprim fNEWVREG (n)
+  (values `(let ((n ,(cs-expr n))) (if (= n 32) +vb-gtmp+ (+ +vb-future+ (* 32 (logand n 31))))) :vec))
 
 ;; predicates: a bit per byte, read and written as words (REG.w[] is an int: the result too, as in C)
 (defcrw fGETQBITS (reg width mask bitno)
@@ -258,7 +264,13 @@
 (defcrw fCONDMASK8 (qreg idx yes no) `(:cond (fGETQBIT ,qreg ,idx) ,yes ,no))
 
 ;; addresses
-(defcrw fVALIGN (addr align) `(:= ,addr (:and ,addr (:not (:sub ,align 1)))))
+;; a scatter-add aligns its offsets, elements of its offset vector (Vv or Vvv), as it reads them: the
+;; register is not written (QEMU writes a single Vv's offsets back into it, as its helper gets a pointer
+;; to the register: a QEMU idiosyncrasy, vtcm.lisp)
+(defcrw fVALIGN (addr align)
+  (if (and (consp addr) (eq (first addr) :index))
+      `(:and ,addr (:not (:sub ,align 1)))
+      `(:= ,addr (:and ,addr (:not (:sub ,align 1))))))
 (defcrw fVLASTBYTE (addr align) `(:= ,addr (:or ,addr (:sub ,align 1))))
 
 ;; saturation, averages, rounding (QEMU's macros.h and mmvec/macros.h)

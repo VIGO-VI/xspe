@@ -4283,11 +4283,23 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (pick_nan and default_nan's `g_assert_not_reached` with a zero
   float_status: QEMU aborts on a NaN operand, inf - inf, inf * 0, and
   legacy_round_n's asserts; qfloat.lisp refuses those), and
-  `mmvec/hvx_ieee_fp.c` (qf_max_sf ... qf_min_hf); for the interrupts' target thread (sys.lisp,
+  `mmvec/hvx_ieee_fp.c` (qf_max_sf ... qf_min_hf); for the gathers and
+  scatters (vtcm.lisp): `mmvec/macros.h` (fGATHER_INIT, fSCATTER_INIT,
+  fVLOG_VTCM_*, fVALIGN, fVLASTBYTE, SCATTER_OP_WRITE_TO_MEM,
+  fSTORERELEASE), `mmvec/system_ext_mmvec.c`, `op_helper.c`
+  (HELPER(commit_hvx_stores): the scatter after the vector stores;
+  HELPER(gather_store)), `genptr.c` (gen_vreg_store: the gather store's
+  address not aligned), `translate.c` (the scatter release's barrier),
+  `mmvec/decode_ext_mmvec.c` (the gather as a .new producer); the VTCM of
+  `-M qcs6490-cdsp`: `machine_cfg_qcs6490_cdsp.h.inc` (vtcm_base 0x9c0,
+  mapped at `<< 16`, vtcm_size_kb 0x800) and `hw/hexagon/hex-subsys.c`
+  (mapped as RAM); for the interrupts' target thread (sys.lisp,
   src/sys/adsp/main.lisp): `hex_interrupts.c` (is_lowest_prio: with
   SCHEDCFG.EN, the qualified thread whose STID.PRIO is numerically the
   largest takes it) and `reg_fields_def.h.inc` (STID_PRIO bits 23:16,
-  SCHEDCFG_EN bit 8): QEMU's rule, the PRM's *unverified*.
+  SCHEDCFG_EN bit 8): QEMU's rule, the PRM's *unverified*. The ordering of gathers and scatters and the
+  scatter release follow QEMU: Qualcomm's HVX Programmer's Reference
+  Manual was not read *(the hardware's rules unverified)*.
 - **[QEMUHEX-RUN]** qemu-system-hexagon 11.1.91 (11.2.0-rc1), built
   here from [QEMUHEX]'s commit `08c9bbb825148dec9669f5184ecf18823bb6d631`
   (a copy of the user's tree, whose six later bhyve commits do not link
@@ -4306,9 +4318,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   tests/sys/cdsp/hvxgen.py's program: tests/sys/cdsp/hvx.out, 406 lines,
   every HVX instruction of v68 the description runs and 24 load and store
   cases, the same in the cDSP machine; tests/sys/cdsp/qf.out (qfgen.py's
-  qfloat program, the pairs QEMU aborts on in qfabort.lisp) and prio.out
-  (three threads at priorities 1, 3, 2 take swi 2, 4, 8: threads 2, 3,
-  1). Before it, the
+  qfloat program, the pairs QEMU aborts on in qfabort.lisp), sg.out
+  (sggen.py's gathers and scatters) and prio.out (three threads at
+  priorities 1, 3, 2 take swi 2, 4, 8: threads 2, 3, 1). Before it, the
   FreeBSD package qemu-system-hexagon 11.1.2 was used (the same registers
   for the other seven programs); it differs from the source in two points
   seen in its log: a privileged instruction (`r15 = sgp0`) in User mode runs, with

@@ -256,8 +256,12 @@
         (when (< d 0) (invalid-packet))
         (let* ((dkind (aref (hex-pk-kind cpu) d)) (didx (aref (hex-pk-idx cpu) d))
                (dc (if (= dkind 0) (mtab dest nil didx) 0)))
-          (when (= dc 0) (invalid-packet))
-          (setf (aref (hex-pk-nreg cpu) i) (logxor (mcall pk-field d dc) (logand f 1))))))
+          (cond
+            ;; a gather's vtmp (no register): the store writes what it gathered (vtcm.lisp)
+            ((and (= dc 0) (/= (logand (mcall pk-attr d) +a-cvi-gather+) 0))
+             (setf (aref (hex-pk-nreg cpu) i) 32))
+            ((= dc 0) (invalid-packet))
+            (t (setf (aref (hex-pk-nreg cpu) i) (logxor (mcall pk-field d dc) (logand f 1))))))))
     (when (= (logand (mcall pk-attr i) (logior +a-dotnew+ +a-hvx+)) +a-dotnew+)
       (when (= i 0) (invalid-packet))
       (let* ((kind (aref (hex-pk-kind cpu) i)) (idx (aref (hex-pk-idx cpu) i))
@@ -367,7 +371,7 @@
         (aref (hex-ston cpu) 0) 0 (aref (hex-ston cpu) 1) 0
         (aref (hex-smask cpu) 0) 0 (aref (hex-smask cpu) 1) 0 (hex-gmask cpu) 0 (hex-fpop cpu) 0
         (hex-vmask cpu) 0 (hex-vsel cpu) 0 (hex-vtmp cpu) 0 (hex-qmask cpu) 0
-        (aref (hex-vst-on cpu) 0) 0 (aref (hex-vst-on cpu) 1) 0
+        (aref (hex-vst-on cpu) 0) 0 (aref (hex-vst-on cpu) 1) 0 (hex-vtcm-on cpu) 0
         (hex-pkt-pc cpu) (hex-pc cpu) (hex-pkt-bytes cpu) bytes)
   (dotimes (i 4) (setf (aref (hex-pnew cpu) i) (reg p i)))
   0)

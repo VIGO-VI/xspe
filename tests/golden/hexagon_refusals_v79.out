@@ -1,0 +1,41 @@
+refused 38
+  V6_EXTRACTW +refused-hvx+ the f-macro WARN is not described yet
+  V6_GET_QFEXT +refused-hvx+ the f-macro FGETQFEXT_BIT is not described yet
+  V6_GET_QFEXT_ORACC +refused-hvx+ the f-macro FGETQFEXT_BIT is not described yet
+  V6_SET_QFEXT +refused-hvx+ the f-macro FSETQFEXT_BIT is not described yet
+  V6_VABS_F8 +refused-hvx+ the vector element type f8 is not described yet
+  V6_VADD_HF_F8 +refused-hvx+ the f-macro FP_ADD_HF_F8 is not described yet
+  V6_VCVT_F8_HF +refused-hvx+ the vector element type f8 is not described yet
+  V6_VCVT_HF_F8 +refused-hvx+ the f-macro F8_TO_F16 is not described yet
+  V6_VDEALVDD +refused-hvx+ the vector element type v is not described yet
+  V6_VFMAX_F8 +refused-hvx+ the vector element type f8 is not described yet
+  V6_VFMIN_F8 +refused-hvx+ the vector element type f8 is not described yet
+  V6_VFNEG_F8 +refused-hvx+ the vector element type f8 is not described yet
+  V6_VHIST +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VHISTQ +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VILOG2_HF +refused-hvx+ the f-macro FQF_VILOG2 is not described yet
+  V6_VILOG2_QF16 +refused-hvx+ the f-macro FQF_VILOG2 is not described yet
+  V6_VILOG2_QF32 +refused-hvx+ the f-macro FQF_VILOG2 is not described yet
+  V6_VILOG2_SF +refused-hvx+ the f-macro FQF_VILOG2 is not described yet
+  V6_VMERGE_QF +refused-hvx+ the f-macro SET_VEXT is not described yet
+  V6_VMPY_HF_F8 +refused-hvx+ the f-macro FP_MULT_HF_F8 is not described yet
+  V6_VMPY_HF_F8_ACC +refused-hvx+ the f-macro FP_MULT_HF_F8_ACC is not described yet
+  V6_VSHUFFVDD +refused-hvx+ the vector element type v is not described yet
+  V6_VSUB_HF_F8 +refused-hvx+ the f-macro FP_SUB_HF_F8 is not described yet
+  V6_VWHIST128 +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VWHIST128M +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VWHIST128Q +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VWHIST128QM +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VWHIST256 +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VWHIST256Q +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VWHIST256Q_SAT +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  V6_VWHIST256_SAT +refused-hvx+ the f-macro READ_EXT_VREG is not described yet
+  J2_PAUSE +refused-semantics+ the immediate UIV: its fields (("i_2" 2 16) ("i_1" 5 8) ("i_0" 3 2)) are not 8 bits
+  J2_UNPAUSE +refused-semantics+ the f-macro FUNPAUSE is not described yet
+  S2_CABACDECBIN +refused-semantics+ the index of (:INDEX RLPS_TABLE_64X4 STATE) is not described
+  Y2_BREAK +refused-semantics+ the f-macro FBREAK is not described yet
+  Y2_DCZEROA +refused-semantics+ the f-macro FDCZEROA is not described yet
+  Y2_DCZEROA_NT +refused-semantics+ the f-macro FDCZEROA is not described yet
+  Y4_TRACE +refused-semantics+ the f-macro FDO_TRACE is not described yet
+hvx 31
+[exit 0]

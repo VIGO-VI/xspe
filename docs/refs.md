@@ -5447,6 +5447,21 @@ code is never translated or copied. Cite the file and the commit.
   EP_PAUSE (54h), EP_RELOAD (58h), EP_STCHG (5Ch) and the waits on them
   (ep_reload, ep_pause, ep_halt). Used by src/dev/tegra/xusb.lisp.
 
+- **[L4TBM92]** The Switch's L4T kernel, CTCaer/switch-l4t-kernel-4.9
+  (branch linux-dev at 2d0059fd3167a8df756de2aa0489d4aa70a9fc15, GPL-2.0),
+  drivers/misc/bm92txx.c (SHA-256
+  8530a8f5ad640eb4690f219b23c326ec521231f7ce46e16ad039f1540e8fe146),
+  read 2026-12-09 for facts only: the BM92T's ALERT_STATUS bits
+  (ALERT_CMD_DONE, bit 2), STATUS1's LASTCMD field (6:4, 0 complete), the
+  command codes (SYS_RESET_CMD 0D0Dh) and the read that clears the alerts
+  (bm92t_system_reset_auto). Used by src/dev/i2c/parts.lisp.
+
+- **[L4TDTS]** The Switch's L4T device trees, CTCaer/switch-l4t-platform-t210-nx
+  (branch linux-dev at cf785c4c176499b301170d79fe57b77f365b73cd, GPL-2.0),
+  kernel-dts/nx-platforms/tegra210-odin-pmic.dtsi, read 2026-12-09 for
+  facts only: the BM92T's I2C address (18h) and its interrupt pad,
+  TEGRA_GPIO(K, 4). Used by src/sys/nx/soc/soc.lisp.
+
 - **[LINUXBTBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
   drivers/bluetooth/btbcm.c (SHA-256
   1f0dd857d78e68277576f066689c208f72e0ae4dee8e6d3eb89d2b7ecebb755a) and

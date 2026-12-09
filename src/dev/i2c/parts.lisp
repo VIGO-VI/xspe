@@ -106,3 +106,31 @@
   (declare (type i2c-bus bus) (type u32 i))
   (setf (i2c-reg8 bus i #x00) 30 (i2c-reg8 bus i #x01) 40)
   nil)
+;;; ---- BM92T36: the USB Power Delivery controller -------------------------------------------------
+;;; BM92T36 ([HEKATE] bdk/power/bm92t36.c, bm92t36_get_version): 16-bit registers, low byte first;
+;;; FW_TYPE (4Bh) reads 03h then 06h (version 36h), MAN_ID (4Dh) 04B5h (ROHM), DEV_ID (4Eh) 03B0h.
+;;; STATUS1 (03h) has INSERT (bit 7) clear: no cable is in the port, the model's choice of a handheld on
+;;; its battery. A command written to COMMAND (05h, the code twice: SYS_RESET 0D0Dh ...) completes at once:
+;;; ALERT_STATUS (02h) CMD_DONE (bit 2), STATUS1's LASTCMD (6:4) 0, complete; a read of ALERT_STATUS clears it
+;;; ([L4TBM92] bm92txx.c: ALERT_CMD_DONE, STATUS1_LASTCMD, bm92t_system_reset_auto's "Clear alerts" read).
+
+(defun bm92t36-reset (bus i)
+  (declare (type i2c-bus bus) (type u32 i))
+  (i2c-set-reg16 bus i #x4B #x0603)               ; FW_TYPE: version 36h
+  (i2c-set-reg16 bus i #x4D #x04B5)               ; MAN_ID: ROHM
+  (i2c-set-reg16 bus i #x4E #x03B0)               ; DEV_ID: BM92T
+  nil)
+
+(defun bm92t36-written (bus i reg)
+  (declare (type i2c-bus bus) (type u32 i reg))
+  (when (= reg #x05)
+    ;; SYS_RESET (0D0Dh): the part starts again and reports the port anew, a pull (PLUGPULL, bit 3) with
+    ;; STATUS1's INSERT clear *(unverified: the model's reading of a reset with no cable)*
+    (i2c-set-reg16 bus i #x02 (logior (i2c-reg16 bus i #x02) 4 (if (= (i2c-reg16 bus i #x05) #x0D0D) 8 0)))
+    (i2c-set-reg16 bus i #x03 (logand (i2c-reg16 bus i #x03) (lognot #x70))))
+  nil)
+
+(defun bm92t36-read (bus i reg)
+  (declare (type i2c-bus bus) (type u32 i reg))
+  (when (= reg #x02) (i2c-set-reg16 bus i #x02 0))
+  nil)

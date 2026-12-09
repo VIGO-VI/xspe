@@ -33,6 +33,7 @@
 (defconstant +bq24193+ 4)                ; BQ24193: the charger
 (defconstant +max17050+ 5)               ; MAX17050: the fuel gauge: 16-bit registers
 (defconstant +tmp451+ 6)                 ; TMP451: the temperature sensor
+(defconstant +bm92t36+ 7)                ; BM92T36: the USB-PD controller: 16-bit registers
 
 (defstruct (i2c-bus (:conc-name i2c-))
   (addr (make-array +i2c-slaves+ :element-type '(unsigned-byte 8) :initial-element 0)
@@ -79,7 +80,7 @@
 (defun i2c-wide-p (kind)
   "a part whose registers are 16 bits, low byte first on the bus"
   (declare (type u32 kind))
-  (= kind +max17050+))
+  (or (= kind +max17050+) (= kind +bm92t36+)))
 
 (defmacro i2c-reg8 (bus i reg)
   "8-bit register REG of slave I (a place)"
@@ -118,7 +119,8 @@
             ((= kind +max77621+) (max77621-reset bus r))
             ((= kind +bq24193+) (bq24193-reset bus r))
             ((= kind +max17050+) (max17050-reset bus r))
-            ((= kind +tmp451+) (tmp451-reset bus r))))
+            ((= kind +tmp451+) (tmp451-reset bus r))
+            ((= kind +bm92t36+) (bm92t36-reset bus r))))
     r))
 
 (defun i2c-start (bus addr read)
@@ -174,7 +176,9 @@
               (let ((b (aref (i2c-mem bus) (+ (* i 512) (* 2 reg) (aref (i2c-half bus) i)))))
                 (if (= (aref (i2c-half bus) i) 0)
                     (setf (aref (i2c-half bus) i) 1)
-                    (setf (aref (i2c-half bus) i) 0 (aref (i2c-ptr bus) i) (ldb (byte 8 0) (+ reg 1))))
+                    (progn
+                      (setf (aref (i2c-half bus) i) 0 (aref (i2c-ptr bus) i) (ldb (byte 8 0) (+ reg 1)))
+                      (i2c-slave-read bus i kind reg)))
                 b)
               (let ((b (i2c-reg8 bus i reg)))
                 (setf (aref (i2c-ptr bus) i) (ldb (byte 8 0) (+ reg 1)))
@@ -190,4 +194,11 @@
   "register REG of slave I, of KIND, was written: what the part does then"
   (declare (type i2c-bus bus) (type u32 i kind reg))
   (when (= kind +max77620-rtc+) (max77620-rtc-written bus i reg))
+  (when (= kind +bm92t36+) (bm92t36-written bus i reg))
+  nil)
+
+(defun i2c-slave-read (bus i kind reg)
+  "a wide part's register REG of slave I, of KIND, was read whole: what the part does then"
+  (declare (type i2c-bus bus) (type u32 i kind reg))
+  (when (= kind +bm92t36+) (bm92t36-read bus i reg))
   nil)

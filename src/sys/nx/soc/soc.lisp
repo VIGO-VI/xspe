@@ -38,7 +38,8 @@
 ;;;;
 ;;;; The board: SDMMC1 holds the SD card, whose slot drives GPIO PZ1 low
 ;;;; while a card is in it; I2C1 has the BQ24193 charger (6Bh), the MAX17050
-;;;; fuel gauge (36h) and the TMP451 sensor (4Ch); I2C5 has the MAX77620 PMIC
+;;;; fuel gauge (36h), the TMP451 sensor (4Ch) and the BM92T36 USB-PD
+;;;; controller (18h); I2C5 has the MAX77620 PMIC
 ;;;; (3Ch) with its RTC (68h) and the MAX77621 CPU and GPU regulators (1Bh,
 ;;;; 1Ch) ([HEKATE]'s bdk/power and bdk/thermal drivers address them so);
 ;;;; SPI4 has the LSM6DS3H six-axis sensor on its chip select 0 (the
@@ -192,6 +193,7 @@
 (defparameter *dram-size* #x100000000)    ; 4 GiB, the original Switch's
 
 (defconstant +port-h+ 7)
+(defconstant +port-k+ 10)
 (defconstant +port-x+ 23)
 (defconstant +port-y+ 24)
 (defconstant +port-z+ 25)
@@ -231,6 +233,7 @@
     (i2c-attach b1 #x6B +bq24193+)
     (i2c-attach b1 #x36 +max17050+)
     (i2c-attach b1 #x4C +tmp451+)
+    (i2c-attach b1 #x18 +bm92t36+)
     (i2c-attach b5 #x3C +max77620+)
     (i2c-attach b5 #x68 +max77620-rtc+)
     (i2c-attach b5 #x1B +max77621+)
@@ -243,6 +246,10 @@
   ;; level interrupt (its INT_LVL 0): idle *(the pad's use on the Switch unverified)*
   (tgpio-drive *gpio* +port-x+ #xE0 1)
   (tgpio-drive *gpio* +port-y+ 1 1)
+  ;; the BM92T36's alert, PK4 ([L4TDTS] tegra210-odin-pmic.dtsi, the bm92t node's interrupt): high while no
+  ;; alert is pending (SOC-PD-ALERT)
+  (tgpio-drive *gpio* +port-k+ #x10 1)
+  (setq *soc-pd-alert* 1)
   (soc-bt-reset-line)
   ;; PMC GPU_RG_CNTRL (2D4h): RAIL_CLAMP set at reset, the GPU rail clamped until pcv removes it ([T210TRM]
   ;; 12.6.178, 12.4.8)
@@ -321,7 +328,21 @@
        (setq *soc-lines* (logxor *soc-lines* ,(ash 1 bit)))
        (gic-spi *gic* ,(+ 32 spi) l))))
 
+(declaim (type u32 *soc-pd-alert*))
+(defparameter *soc-pd-alert* 1)
+
+(defun soc-pd-alert ()
+  "the BM92T36's ALERT pad (PK4): low while its ALERT_STATUS (02h) has a bit set *(active low: unverified; usb
+   reads the pad and, while it is low, ALERT_STATUS)*"
+  (let* ((b1 (ti2c-bus *i2c1*)) (i (i2c-find b1 #x18))
+         (v (if (or (= i #xFF) (= (i2c-reg16 b1 i #x02) 0)) 1 0)))
+    (unless (= v *soc-pd-alert*)
+      (setq *soc-pd-alert* v)
+      (tgpio-drive *gpio* +port-k+ #x10 v)))
+  nil)
+
 (defun soc-irqs ()
+  (soc-pd-alert)
   (soc-line 0 14 (dev-irq *sdmmc1*))
   (soc-line 1 15 (dev-irq *sdmmc2*))
   (soc-line 2 19 (dev-irq *sdmmc3*))

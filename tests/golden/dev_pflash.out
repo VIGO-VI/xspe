@@ -1,0 +1,14 @@
+ok array: 37363534
+ok status in the array's place: 00000080
+ok status twice in 32 bits: 00800080
+ok after 50h, the array: 00000010
+ok status after a program: 00000080
+ok programmed: 000000A5
+ok erased: FFFFFFFF
+ok erased to the block's end: FFFFFFFF
+ok the first block kept: FFFEFDFC
+ok writes: 00000002
+ok read-only status: 00000090
+ok read-only array: 00000000
+failures: 0
+[exit 0]

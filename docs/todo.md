@@ -11,6 +11,7 @@ in the commit that does it.
 * [Windows and present](#windows-and-present)
 * [PS5](#ps5)
 * [grv on i915](#grv-on-i915)
+* [CDC](#cdc)
 * [Media](#media)
 * [Android](#android)
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
@@ -139,6 +140,22 @@ Every exact float kind passes on the UHD 630; BC1-7 and E5B9G9R9 decoders match.
 6. **`*grv-kind-expand*` is global per kit,** so i915's expansions also apply to other back ends' graphs in
    the same kit (correct, maybe slower). Proposal: a per-back-end table later.
 7. **The plan for transcoding** (ASTC ↔ BC as a solver problem) is in docs/transcode.md, not started.
+
+## CDC
+
+The 6600 deadstarts KRONOS 2.1 to ENTER DATE / ENTER TIME; the Cyber 175 reaches "NOW LOADING THE NOS SOFTWARE
+SYSTEM"; the Cyber 18 runs core images with its teletypewriter.
+
+1. **The 885-42 and 844 disks** (DtCyber's dd8xx.c as the cross-check), so KRONOS and NOS load past their
+   prompts; then the Cyber 175's ESM.
+2. **MSOS on the Cyber 18** needs a disk controller first.
+3. **Cyber 18 host tiles:** the enhanced instructions name their register by Rb, so none is a tile yet;
+   tiles under an assumed Rb.
+4. **The Cyber 18's 65K mode and paging,** and SIO, SPS, DMI and EMS (refused today).
+5. **Unverified, marked in the source:** pp6000's EXN/MXN/MAN (CEJ/MEJ option, not checked against the 6000
+   hardware reference); the Cyber 18's Reject for an absent device, DVI's remainder sign, the LRG/SRG table order
+   and overflow bit, ECC's status, and its basic-set times (the 1700's are used).
+6. **The KRONOS and NOS tests** (`cdc6600_kronos`, `cy175_nos`) need a tape path and have not run under ctest.
 
 ## Media
 

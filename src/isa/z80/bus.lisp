@@ -8,16 +8,11 @@
 
 (in-package :isa.z80)
 
-(declaim (notinline z80-bus-read8 z80-bus-write8 z80-io-read8 z80-io-write8))
+;; the memory: the flat memory at the address's low 16 bits (core's DEFBUS, src/core/bus.lisp)
+(defbus z80-bus z80 :order :le :addr-width 16 :sizes (8) :addr-mask #xFFFF)
 
-(defun z80-bus-read8 (a)
-  (declare (type u32 a))
-  (mem-read 8 (logand a #xFFFF)))
-
-(defun z80-bus-write8 (a v)
-  (declare (type u32 a) (type u8 v))
-  (mem-write 8 (logand a #xFFFF) v)
-  nil)
+;; the I/O ports: none
+(declaim (notinline z80-io-read8 z80-io-write8))
 
 (defun z80-io-read8 (port)
   (declare (type u32 port) (ignore port))

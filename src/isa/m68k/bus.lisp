@@ -33,27 +33,21 @@
 ;;;;                              the acknowledge here (the Mega Drive's VDP
 ;;;;                              clears its pending interrupt)
 ;;;;
-;;;; Their definitions below are the flat memory and the state's vector,
-;;;; what a build without the bus has, so the ISA's tests print the same with
-;;;; it. They are declared notinline: the machine's own definitions, loaded
-;;;; later, are the ones ECL calls and ctil lowers (docs/lisp.md,
-;;;; "Packages"). A build without XSPE_M68K_BUS does not load this file.
+;;;; Their definitions are the flat memory (core's DEFBUS, src/core/bus.lisp)
+;;;; and the state's vector, what a build without the bus has, so the ISA's
+;;;; tests print the same with it. They are declared notinline: the
+;;;; machine's own definitions, loaded later, are the ones ECL calls and
+;;;; ctil lowers (docs/lisp.md, "Packages"). A build without XSPE_M68K_BUS
+;;;; does not load this file.
 
 (in-package :isa.m68k)
 
-(declaim (notinline m68k-bus-read8 m68k-bus-read16 m68k-bus-read32 m68k-bus-write8 m68k-bus-write16
-                    m68k-bus-write32 m68k-bus-peek16 m68k-bus-iack))
+;; the flat memory, big-endian, and the decoder's look-ahead (a peek); the memory again, through the
+;; bus: (mem 16 a) is (m68k-bus-read16 (wrap 32 a))
+(defbus m68k-bus m68k :order :be :addr-width 32 :sizes (8 16 32) :peek 16)
 
-(defun m68k-bus-read8 (a) (declare (type u32 a)) (mem-read 8 a :be))
-(defun m68k-bus-read16 (a) (declare (type u32 a)) (mem-read 16 a :be))
-(defun m68k-bus-read32 (a) (declare (type u32 a)) (mem-read 32 a :be))
-(defun m68k-bus-write8 (a v) (declare (type u32 a) (type u8 v)) (mem-write 8 a v :be) nil)
-(defun m68k-bus-write16 (a v) (declare (type u32 a) (type u16 v)) (mem-write 16 a v :be) nil)
-(defun m68k-bus-write32 (a v) (declare (type u32 a) (type u32 v)) (mem-write 32 a v :be) nil)
-(defun m68k-bus-peek16 (a) (declare (type u32 a)) (mem-read 16 a :be))
+(declaim (notinline m68k-bus-iack))
+
 (defun m68k-bus-iack (level ivec)
   (declare (type (unsigned-byte 8) level) (type (unsigned-byte 16) ivec) (ignore level))
   ivec)
-
-;; the memory again, through the bus: (mem 16 a) is (m68k-bus-read16 (wrap 32 a))
-(defmem m68k :order :be :addr-width 32 :bus m68k-bus)

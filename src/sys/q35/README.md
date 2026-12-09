@@ -14,8 +14,12 @@ fw_cfg with DMA, PCI enumeration, PAM, SMM relocation and its 32-bit calls throu
 timer, the VGA BIOS (text mode, then VBE), the AHCI DVD and the PS/2 keyboard. It boots an ISO
 (`wattOS-R13.iso`: ISOLINUX sets VBE mode 112h). The ACPI tables come from `acpi.lisp` (the shared
 library src/lib/acpi) through `etc/acpi/tables` and `etc/table-loader`. The wattOS kernel (Linux
-6.1, amd64) gets past its long-mode check, enters 64-bit mode and runs about 4.7 billion
-instructions, then stops on an early fault (the open item).
+6.1, amd64; serial console with a pad script) runs about 35 billion instructions in 64-bit mode
+through ACPI, the HPET and the I/O APIC set-up, then panics in its timer check: the IDT gate of
+vector 30h reads 0 (the open item; the kernel's interrupt gates are not in its IDT page).
+OVMF (QEMU 11.1.2's `edk2-x86_64-code.fd` and a vars copy, `--ovmf`) boots to the UEFI shell.
+Visopsys 0.92 finds its AHCI DVD and stops at a READ (12) whose byte count limit is 0 (it puts
+the limit in the FIS's expansion bytes; an ATAPI device aborts such a PIO command).
 
 | Part | Where | State |
 | --- | --- | --- |

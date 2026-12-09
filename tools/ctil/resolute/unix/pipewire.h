@@ -39,7 +39,7 @@ struct pwo_out {
 
 int pwo_open(struct pwo_out *o, const char *dev, unsigned fmt, unsigned rate, unsigned period, unsigned periods);
 int pwo_set_rate(struct pwo_out *o, unsigned rate);
-void *pwo_begin(struct pwo_out *o, unsigned bytes, unsigned wait_ms);
+void *pwo_begin(struct pwo_out *o, unsigned bytes);
 int pwo_commit(struct pwo_out *o, unsigned bytes);
 int pwo_start(struct pwo_out *o);
 uint64_t pwo_taken(struct pwo_out *o, uint64_t committed);

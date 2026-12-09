@@ -191,12 +191,11 @@ static unsigned long alsa_held(struct alsa_out *o)
 	return (unsigned long)av >= o->buffer ? 0 : o->buffer - (unsigned long)av;
 }
 
-void *alsa_begin(struct alsa_out *o, unsigned bytes, unsigned wait_ms)
+/* never blocks: the wait for room is alsa_wait's (snd_pcm_wait) */
+void *alsa_begin(struct alsa_out *o, unsigned bytes)
 {
 	snd_pcm_t *pcm = PCM_OF(o);
 	snd_pcm_uframes_t want = bytes / o->bpf;
-	uint64_t since = alsa_now_ms();
-	int period_ms = (int)(o->period * 1000u / o->rate) + 1;
 	if (!o->pcm || o->stalled || !o->mmap_access || want > o->buffer)
 		return NULL;
 	for (;;) {
@@ -211,13 +210,9 @@ void *alsa_begin(struct alsa_out *o, unsigned bytes, unsigned wait_ms)
 			continue;
 		}
 		if ((snd_pcm_uframes_t)av < want) {
-			if (!wait_ms || alsa_now_ms() - since > wait_ms)
-				return NULL;
 			if (snd_pcm_state(pcm) == SND_PCM_STATE_PREPARED)
 				alsa_start(o);   /* full, and the threshold did not start it */
-			if ((err = snd_pcm_wait(pcm, period_ms)) < 0 && alsa_recover(o, err) != 0)
-				return NULL;
-			continue;
+			return NULL;
 		}
 		n = want;
 		if ((err = snd_pcm_mmap_begin(pcm, &a, &off, &n)) < 0) {
@@ -317,12 +312,19 @@ int alsa_write(struct alsa_out *o, const void *p, size_t n)
 			}
 			c = (size_t)w * o->bpf;
 		} else {
-			if (!(d = alsa_begin(o, (unsigned)c, 4000))) {
-				if (!o->stalled) {
+			uint64_t since = alsa_now_ms();
+			/* blocks here, explicitly: snd_pcm_wait for a period of room, 4 s at most */
+			while (!(d = alsa_begin(o, (unsigned)c))) {
+				int r;
+				if (o->stalled)
+					return -1;
+				if (alsa_now_ms() - since > 4000) {
 					o->stalled = 1;
 					snprintf(o->why, sizeof o->why, "the device took nothing for 4000 ms");
+					return -1;
 				}
-				return -1;
+				if ((r = snd_pcm_wait(PCM_OF(o), (int)(o->period * 1000u / o->rate) + 1)) < 0)
+					alsa_recover(o, r);
 			}
 			memcpy(d, b, c);
 			alsa_commit(o, (unsigned)c);

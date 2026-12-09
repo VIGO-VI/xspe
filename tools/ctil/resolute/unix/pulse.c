@@ -227,26 +227,21 @@ static void pulse_sleep_us(uint64_t us)
 	nanosleep(&ts, NULL);
 }
 
-void *pulse_begin(struct pulse_out *o, unsigned bytes, unsigned wait_ms)
+/* never blocks (the loop's lock aside, held for a few calls): the wait for room is pulse_wait's */
+void *pulse_begin(struct pulse_out *o, unsigned bytes)
 {
-	uint64_t since = pulse_now_us();
 	size_t got;
 	void *d = NULL;
 	if (!o->st || o->stalled)
 		return NULL;
 	pa_threaded_mainloop_lock(ML(o));
-	for (;;) {
+	{
 		size_t w;
 		if (!pulse_alive(o))
 			goto out;
 		w = pa_stream_writable_size(ST(o));
-		if (w != (size_t)-1 && w >= bytes)
-			break;
-		if (!wait_ms || (pulse_now_us() - since) / 1000u > wait_ms)
+		if (w == (size_t)-1 || w < bytes)
 			goto out;
-		pa_threaded_mainloop_unlock(ML(o));
-		pulse_sleep_us((uint64_t)o->minreq / o->bpf * 1000000u / o->rate);
-		pa_threaded_mainloop_lock(ML(o));
 	}
 	got = bytes;
 	if (pa_stream_begin_write(ST(o), &d, &got) < 0 || !d) {
@@ -337,12 +332,17 @@ int pulse_write(struct pulse_out *o, const void *p, size_t n)
 		c -= c % o->bpf;
 		if (!c)
 			break;
-		if (!(d = pulse_begin(o, (unsigned)c, 10000))) {
-			if (!o->stalled) {
+		uint64_t since = pulse_now_us();
+		/* blocks here, explicitly: asleep a minimum request's time between tries, 10 s at most */
+		while (!(d = pulse_begin(o, (unsigned)c))) {
+			if (o->stalled)
+				return -1;
+			if ((pulse_now_us() - since) / 1000u > 10000) {
 				o->stalled = 1;
 				snprintf(o->why, sizeof o->why, "the server took nothing for 10000 ms");
+				return -1;
 			}
-			return -1;
+			pulse_sleep_us((uint64_t)o->minreq / o->bpf * 1000000u / o->rate);
 		}
 		memcpy(d, b, c);
 		pulse_commit(o, (unsigned)c);

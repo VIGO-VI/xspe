@@ -255,19 +255,15 @@ static int pwo_ended(struct pwo_out *o)
 	return 1;
 }
 
-void *pwo_begin(struct pwo_out *o, unsigned bytes, unsigned wait_ms)
+/* never blocks: the stream's queue of free buffers, lock-free; the wait for room is pwo_wait's */
+void *pwo_begin(struct pwo_out *o, unsigned bytes)
 {
-	uint64_t since = pwo_now_us(), period_us = (uint64_t)o->frag / o->bpf * 1000000u / o->rate;
 	struct pw_buffer *b;
 	struct spa_data *d;
-	if (!o->stream || o->stalled)
+	if (!o->stream || o->stalled || pwo_ended(o))
 		return NULL;
-	/* the mixer's thread: the stream's queue of free buffers, lock-free */
-	while (!(b = pw_stream_dequeue_buffer(STREAM(o)))) {
-		if (pwo_ended(o) || !wait_ms || (pwo_now_us() - since) / 1000u > wait_ms)
-			return NULL;
-		pwo_sleep_us(period_us / 4);
-	}
+	if (!(b = pw_stream_dequeue_buffer(STREAM(o))))
+		return NULL;
 	d = &b->buffer->datas[0];
 	if (!d->data || d->maxsize < bytes) {
 		snprintf(o->why, sizeof o->why, "the stream's buffer holds %u bytes, less than a period of %u",
@@ -354,12 +350,17 @@ int pwo_write(struct pwo_out *o, const void *p, size_t n)
 		c -= c % o->bpf;
 		if (!c)
 			break;
-		if (!(d = pwo_begin(o, (unsigned)c, 4000))) {
-			if (!o->stalled) {
+		uint64_t since = pwo_now_us(), period_us = (uint64_t)o->frag / o->bpf * 1000000u / o->rate;
+		/* blocks here, explicitly: asleep a quarter period between tries, 4 s at most */
+		while (!(d = pwo_begin(o, (unsigned)c))) {
+			if (o->stalled || pwo_ended(o))
+				return -1;
+			if ((pwo_now_us() - since) / 1000u > 4000) {
 				o->stalled = 1;
 				snprintf(o->why, sizeof o->why, "the graph took nothing for 4000 ms");
+				return -1;
 			}
-			return -1;
+			pwo_sleep_us(period_us / 4);
 		}
 		memcpy(d, b, c);
 		pwo_commit(o, (unsigned)c);

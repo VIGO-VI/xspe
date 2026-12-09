@@ -42,7 +42,7 @@ struct alsa_out {
 
 int alsa_open(struct alsa_out *o, const char *dev, unsigned fmt, unsigned rate, unsigned period, unsigned periods);
 int alsa_set_rate(struct alsa_out *o, unsigned rate);
-void *alsa_begin(struct alsa_out *o, unsigned bytes, unsigned wait_ms);
+void *alsa_begin(struct alsa_out *o, unsigned bytes);
 int alsa_commit(struct alsa_out *o, unsigned bytes);
 int alsa_start(struct alsa_out *o);
 uint64_t alsa_taken(struct alsa_out *o, uint64_t committed);

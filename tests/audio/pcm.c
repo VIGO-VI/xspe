@@ -88,7 +88,7 @@ static int play(const char *dev, unsigned ms, unsigned period_frames, unsigned p
 		if (committed + period > taken + o.bytes)
 			taken = PCM(wait)(&o, committed + period - o.bytes, committed, 3000);
 		/* the mixer's period: begun in the host's buffer, each frame stored there (silence) */
-		put.cur = PCM(begin)(&o, period, 3000);
+		put.cur = PCM(begin)(&o, period);   /* never blocks: the wait above was for room */
 		put.fmt = o.fmt;
 		if (!put.cur) {
 			printf("FAIL: no buffer for the period: %s\n", o.why);

@@ -14,10 +14,12 @@
  *     map(o, at), remap(o, at), and o->mapped.
  * - The host keeps the ring (ALSA, PulseAudio, PipeWire: PCM_STORE; the switch audio-store), the device's buffers
  *   handed out a period at a time where the library chooses:
- *     begin(o, bytes, wait_ms)   the next period's buffer, BYTES (a period) of room, taken: snd_pcm_mmap_begin's
+ *     begin(o, bytes)            the next period's buffer, BYTES (a period) of room, taken: snd_pcm_mmap_begin's
  *                                area, pa_stream_begin_write's memory, a dequeued pw_buffer -> its memory, where the
- *                                mixer stores the period (HOST-AUDIO-STORE, pcmput.h); NULL with no room in WAIT_MS
- *                                (0: no wait), or when the host cannot hand one out (said in why)
+ *                                mixer stores the period (HOST-AUDIO-STORE, pcmput.h); NULL with no room, or when the
+ *                                host cannot hand one out (said in why). It never blocks: the wait for room is
+ *                                wait()'s alone (HOST-AUDIO-WAIT), which the mixer calls before it (docs/audio.md,
+ *                                "Which calls block")
  *     commit(o, bytes)           that buffer handed to the device, no byte moved -> 0, or -1
  *   The ring is the device's buffer in whole periods: the bytes given back are those committed less those the
  *   device still holds.

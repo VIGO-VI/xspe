@@ -1895,15 +1895,15 @@ void CTIL_N(host_audio_begin)(uint32_t at, uint32_t frames)
 	uint8_t *p = NULL;
 	(void)at;
 	if (aout_pcm && !audio_dev.stalled) {
-#ifdef CTIL_AUDIO_PACE_FREE
-		p = PCM(begin)(&audio_dev, frames * audio_dev.bpf, 0);
-#else
+		/* never blocks: the wait for room was HOST-AUDIO-WAIT's (none in a build with no wait) */
+		p = PCM(begin)(&audio_dev, frames * audio_dev.bpf);
+#ifndef CTIL_AUDIO_PACE_FREE
 		static int said;
-		p = PCM(begin)(&audio_dev, frames * audio_dev.bpf, aout_pcm_timeout());
 		if (!p && !audio_dev.stalled && !said) {
 			said = 1;
-			fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " handed out no buffer for a period (%s): such a period "
-				"is written (one copy, into " PCM_WRITTEN_INTO ")\n", audio_dev.why);
+			fprintf(stderr, CTIL_NAME ": audio: " PCM_HOST " handed out no buffer for a period after the wait "
+				"(%s): such a period is written (one copy, into " PCM_WRITTEN_INTO ", blocking)\n",
+				audio_dev.why);
 		}
 #endif
 	}

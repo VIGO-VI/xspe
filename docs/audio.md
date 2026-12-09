@@ -8,6 +8,7 @@
 * [Resampling](#resampling)
 * [The output: the host's ring](#the-output-the-hosts-ring)
 * [Hosts](#hosts)
+  * [Which calls block](#which-calls-block)
   * [Copies and latency](#copies-and-latency)
   * [ASIO](#asio)
   * [The Sound Blaster 16](#the-sound-blaster-16)
@@ -154,7 +155,7 @@ s16le, said once. `lib_audout` checks every sample of each format.
 |---|---|
 | `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for (255: none, so the machine's own: `aout-rule`; `KIT_AUDIO_RESAMPLE` unset), 5 the ring's sample format (a code of `aud-format`), 6 1 when the host paces the machine |
 | `host-audio-open ea rate` | the mixer offers a ring at guest EA and says its own rate (0: none) -> the guest address of the ring it must write: EA, or the host's own buffer mapped into the guest's space; 0: no output (the audio off). A host that keeps the ring is offered 0 and answers 1 |
-| `host-audio-begin at frames` | a host that keeps the ring: the period whose first frame in the ring is AT starts; the host takes its buffer for it (the device's, waited for in a paced build) |
+| `host-audio-begin at frames` | a host that keeps the ring: the period whose first frame in the ring is AT starts; the host takes its buffer for it (the device's); it never waits: the wait for room is `host-audio-wait`'s |
 | `host-audio-commit ea frames end` | a period is written: from now it is the host's -> the frames the host has given back (played or dropped), in all |
 | `host-audio-played` | -> the same, asked again |
 | `host-audio-wait frames` | a host that paces: return when it has given back FRAMES frames in all -> the frames given back |
@@ -354,8 +355,8 @@ same answers to the same calls, so the resolute's audio code is one.
   `KIT_AUDIO_PERIODS` of them; the device starts when its buffer is full
   (the start threshold) and a wait wakes at a period free (`avail_min`).
   The host keeps the ring: ALSA's buffer is the ring. `host-audio-begin`
-  takes the area `snd_pcm_mmap_begin` gives for the next period (waiting
-  in `snd_pcm_wait` while the buffer is full), the mixer stores each frame
+  takes the area `snd_pcm_mmap_begin` gives for the next period (no wait:
+  `host-audio-wait` waited in `snd_pcm_wait` before), the mixer stores each frame
   there, and `host-audio-commit` is `snd_pcm_mmap_commit`: no byte moved
   by us, on every PCM. On a hw PCM (Linux, `hw:N`) that area is the
   kernel's DMA buffer; on a plugin PCM (`plug`, `dmix`, `pulse`,
@@ -378,8 +379,8 @@ same answers to the same calls, so the resolute's audio code is one.
   latency (the server sizes the sink's buffer to it); the prebuffer is the
   default, so the stream starts full. The host keeps the ring: the
   stream's buffer is the ring, of the target's periods (the granted
-  target over a period). `host-audio-begin` waits (in a paced build) until
-  the stream can take a period, then `pa_stream_begin_write` gives memory
+  target over a period). `host-audio-begin` (no wait: `host-audio-wait`
+  slept until the stream could take a period) is `pa_stream_begin_write`, which gives memory
   of the server's pool (the shared memory the server reads); the mixer
   stores the period there, and `host-audio-commit` is `pa_stream_write`
   with that same pointer, which hands the block over by reference: no copy
@@ -396,8 +397,8 @@ same answers to the same calls, so the resolute's audio code is one.
   `KIT_AUDIO_PERIODS` + 2 buffers of one period each; the ring is the
   buffers granted less 2 (3 at least are needed). The host keeps the
   ring, and the handoff is PipeWire's own queues: `host-audio-begin`, on
-  the machine's thread, is `pw_stream_dequeue_buffer` (in a paced build it
-  sleeps a quarter period between tries); the mixer stores the period in
+  the machine's thread, is `pw_stream_dequeue_buffer` (no wait:
+  `host-audio-wait` slept until a buffer was free); the mixer stores the period in
   that buffer's memory; `host-audio-commit` sets the chunk (offset 0, the
   period's bytes, the stride) and `pw_buffer.size` and calls
   `pw_stream_queue_buffer`. The stream's header allows this: "It is also
@@ -430,10 +431,41 @@ same answers to the same calls, so the resolute's audio code is one.
   `asio.c`): the ring is the driver's double buffers, which the host keeps
   (the switch `audio-store`; its `host-audio-begin` does nothing, as its
   ring is one period: the half the next switch plays), and the machine is
-  paced by the driver's buffer switches. [ASIO](#asio), below.
+  paced by the driver's buffer switches. [Which calls block](#which-calls-block)
+  lists each host's blocking calls. [ASIO](#asio), below.
 * win32 without ASIO writes the ring to `KIT_AUDIO_OUT` (no device); dos with no
   Sound Blaster (no BLASTER variable) has no output (`host-audio-open`
   answers 0).
+
+### Which calls block
+
+The wait and the write are separate calls. Only `host-audio-wait` waits
+for the device; `host-audio-begin`, `host-audio-store` and
+`host-audio-commit` never wait for room (a solver that orders host calls
+can put other work before the wait, and none after it in the same
+period). In a build with no wait (`XSPE_AUDIO_PACE=free`) the mixer never
+calls `host-audio-wait`. A device thread of the host's own (a server's
+loop, PipeWire's graph, ASIO's driver thread) is not the mixer's and is
+listed apart.
+
+| Host | `host-audio-wait` blocks on | begin | store | commit | The host's own thread |
+|---|---|---|---|---|---|
+| OSS (mapped) | `nanosleep` for the frames still to go (a fragment at most), then `SNDCTL_DSP_GETOPTR` | none (the ring is mapped) | a store into guest memory | none (the device starts by `SNDCTL_DSP_SETTRIGGER` when the ring is full) | none: the kernel's DMA |
+| OSS (written) | the same | none | a store into guest memory | `write(2)`: blocks while the kernel's buffer is full (the only blocking write) | none |
+| ALSA | `snd_pcm_wait` (poll on the PCM's descriptors), a period at most a call | `snd_pcm_avail_update` and `snd_pcm_mmap_begin`: no wait; NULL with no room | inline store into the area | `snd_pcm_mmap_commit`; on a plugin PCM the plugin's own transfer runs here (the OSS bridge: `write(2)` to the OSS device, which can block when its buffer is full) | the plugin's, if it has one |
+| PulseAudio | `nanosleep` a minimum request's time, then `pa_stream_writable_size` under the threaded main loop's lock | the loop's lock, `pa_stream_writable_size`, `pa_stream_begin_write`: no wait; NULL with no room | inline store into the pool's memory | the loop's lock and `pa_stream_write` (a reference to the block, sent by the loop thread) | libpulse's loop thread (the lock is the only contact) |
+| PipeWire | `nanosleep` for the frames still to go (a period at most), then `pw_stream_get_time_n` (no lock) | `pw_stream_dequeue_buffer`: lock-free, no wait; NULL with no buffer | inline store into the buffer | `pw_stream_queue_buffer`: lock-free | the graph's real-time thread: the process callback, called only with no buffer queued, adds 1 to an atomic counter; no lock, no system call |
+| ASIO | `WaitForSingleObject` on the event that the driver's `bufferSwitch` sets, 20 ms a call | none (the half the next switch plays) | inline store into the driver's buffers | `ASIOOutputReady` when the driver has it | the driver's: `bufferSwitch` counts the switch (an atomic store) and sets the event |
+| SDL 3 | never called (SDL does not pace) | none | a store into guest memory | `SDL_PutAudioStreamDataNoCopy` (the stream's lock) | SDL's device thread: its one pass into the device's buffer |
+| Sound Blaster, GUS (DOS) | polls the 8237's DMA count (with `X_IRQ`, the card's IRQ as the period's end, IF set) | none | a store into the DMA buffer | none | none: the card's DMA |
+
+A host that keeps the ring and finds no buffer at begin after the wait
+(it should not: the mixer's free count is the host's own room: ALSA's
+avail, PulseAudio's writable size, PipeWire's buffers less two) stores
+that period in a period of the resolute's own and writes it at commit,
+blocking (one copy), said once; in a build with no wait it drops it,
+counted. `audio_<host>_play_*` check that this does not happen ("0
+refused").
 
 ### Copies and latency
 

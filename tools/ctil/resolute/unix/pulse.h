@@ -36,7 +36,7 @@ struct pulse_out {
 
 int pulse_open(struct pulse_out *o, const char *dev, unsigned fmt, unsigned rate, unsigned period, unsigned periods);
 int pulse_set_rate(struct pulse_out *o, unsigned rate);
-void *pulse_begin(struct pulse_out *o, unsigned bytes, unsigned wait_ms);
+void *pulse_begin(struct pulse_out *o, unsigned bytes);
 int pulse_commit(struct pulse_out *o, unsigned bytes);
 int pulse_start(struct pulse_out *o);
 uint64_t pulse_taken(struct pulse_out *o, uint64_t committed);

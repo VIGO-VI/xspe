@@ -1,0 +1,223 @@
+;;;; sysforms.lisp - 64-bit mode's system instructions as forms whose bodies call the machine's system level (X86-SYS).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Loaded in a build with the x86-sys switch (XSPE_X86_SYSTEM: a machine
+;;;; whose x86-64 processor runs its own operating system, the Q35 PC), after
+;;;; the generated forms and before the tables, so that a form here is one of
+;;;; the decoder's: a form of a name sdmgen gave replaces it, the others are
+;;;; added. Each is a page of [SDM] Vol. 2 (325383-093US) whose Operation
+;;;; sdmgen does not read ("a system or segment operand is not modelled", "an
+;;;; I/O port", gen/unread.lisp) or reads for a program with no operating
+;;;; system (CLI and POPF as no-ops, RDTSC from 0): HLT, CLI, STI, PUSHF,
+;;;; POPF, IN, OUT, INT n, INT3, INT1, IRET, SYSCALL, SYSRET, SWAPGS, LGDT,
+;;;; LIDT, SGDT, SIDT, LLDT, LTR, SLDT, STR, LMSW, SMSW, CLTS, MOV to and from
+;;;; CR0-CR8 and DR0-DR7, INVLPG, INVD, WBINVD, RDMSR, WRMSR, RDTSC, the far
+;;;; JMP, CALL and RET, MOV Sreg, r/m16, PUSH and POP of FS and GS, LSL.
+;;;;
+;;;; The work is the system level's: a body names the operation and its
+;;;; operands to X86-SYS, which the machine defines again (src/isa/i386's
+;;;; long.lisp, the one system level of the i386 and x86 guests: segments,
+;;;; descriptor tables, the IDT, paging, the MSRs). Here X86-SYS is the
+;;;; processor of no system level: each operation #UD. A fault the system
+;;;; level raises is its own (i386's I386-FAULT with an error code), which the
+;;;; machine's step sees after the form.
+
+(in-package :isa.x86)
+
+;; the operations (X86-SYS's OP)
+(defconstant +xs-hlt+ 1)
+(defconstant +xs-cli+ 2)
+(defconstant +xs-sti+ 3)
+(defconstant +xs-pushf+ 4)         ; A: the size in bytes (2, 8)
+(defconstant +xs-popf+ 5)          ; A: the size in bytes
+(defconstant +xs-in+ 6)            ; A: the port, B: the width in bits -> the value
+(defconstant +xs-out+ 7)           ; A: the port, B: the width, C: the value
+(defconstant +xs-int+ 8)           ; A: the vector, B: 0 INT n, 1 INT3, 2 INT1
+(defconstant +xs-iret+ 9)          ; A: the operand size in bytes (2, 4, 8)
+(defconstant +xs-syscall+ 10)
+(defconstant +xs-sysret+ 11)       ; A: 4 (to compatibility mode) or 8 (to 64-bit mode)
+(defconstant +xs-swapgs+ 12)
+(defconstant +xs-load-sreg+ 13)    ; A: the segment register, B: the selector (MOV, POP)
+(defconstant +xs-dt-load+ 15)      ; A: the address, B: 0 GDTR, 1 IDTR
+(defconstant +xs-dt-store+ 16)     ; A: the address, B: 0 GDTR, 1 IDTR
+(defconstant +xs-lldt+ 17)         ; A: the selector
+(defconstant +xs-ltr+ 18)          ; A: the selector
+(defconstant +xs-sldt+ 19)         ; -> LDTR's selector
+(defconstant +xs-str+ 20)          ; -> TR's selector
+(defconstant +xs-lmsw+ 21)         ; A: the value
+(defconstant +xs-smsw+ 22)         ; -> CR0
+(defconstant +xs-clts+ 23)
+(defconstant +xs-cr+ 24)           ; A: the register -> its value
+(defconstant +xs-set-cr+ 25)       ; A: the register, B: the value
+(defconstant +xs-dr+ 26)           ; A: the register -> its value
+(defconstant +xs-set-dr+ 27)       ; A: the register, B: the value
+(defconstant +xs-invlpg+ 28)       ; A: the address
+(defconstant +xs-invd+ 29)
+(defconstant +xs-rdmsr+ 30)
+(defconstant +xs-wrmsr+ 31)
+(defconstant +xs-rdtsc+ 32)
+(defconstant +xs-retf+ 33)         ; A: the operand size in bytes, B: the bytes to release
+(defconstant +xs-jmpf+ 34)         ; A: the address of the far pointer, B: the offset's size in bytes
+(defconstant +xs-callf+ 35)        ; A: the address of the far pointer, B: the offset's size in bytes
+(defconstant +xs-push-sreg+ 36)    ; A: the segment register, B: the size in bytes
+(defconstant +xs-pop-sreg+ 37)     ; A: the segment register, B: the size in bytes
+(defconstant +xs-lsl+ 38)          ; A: the selector -> the limit, or 2^32 when it has none (ZF 0)
+
+(declaim (notinline x86-sys))
+(defun x86-sys (cpu op a b c)
+  "system operation OP with the operands A, B, C -> its value; a machine with a system level defines it again"
+  (declare (type x86 cpu) (type u8 op) (type u64 a b c) (ignorable cpu op a b c))
+  (setf (x86-fault cpu) 7)                        ; #UD (state.lisp's kinds: the vector + 1)
+  0)
+
+;;; ---- the processor's state ---------------------------------------------------------------
+
+(defx86 hlt "F4" () (:asm "HLT") (:page "HLT") (:opsize 32) (x86-sys cpu +xs-hlt+ 0 0 0))
+(defx86 cli "FA" () (:asm "CLI") (:page "CLI") (:opsize 32) (x86-sys cpu +xs-cli+ 0 0 0))
+(defx86 sti "FB" () (:asm "STI") (:page "STI") (:opsize 32) (x86-sys cpu +xs-sti+ 0 0 0))
+(defx86 pushf "9C" () (:asm "PUSHF") (:page "PUSHF/PUSHFD/PUSHFQ") (:opsize 16) (x86-sys cpu +xs-pushf+ 2 0 0))
+(defx86 pushfq "9C" () (:asm "PUSHFQ") (:page "PUSHF/PUSHFD/PUSHFQ") (:opsize 64) (x86-sys cpu +xs-pushf+ 8 0 0))
+(defx86 popf "9D" () (:asm "POPF") (:page "POPF/POPFD/POPFQ") (:opsize 16) (x86-sys cpu +xs-popf+ 2 0 0))
+(defx86 popfq "9D" () (:asm "POPFQ") (:page "POPF/POPFD/POPFQ") (:opsize 64) (x86-sys cpu +xs-popf+ 8 0 0))
+(defx86 rdtsc "0F 31" () (:asm "RDTSC") (:page "RDTSC") (:opsize 32) (x86-sys cpu +xs-rdtsc+ 0 0 0))
+(defx86 rdmsr "0F 32" () (:asm "RDMSR") (:page "RDMSR") (:opsize 32) (x86-sys cpu +xs-rdmsr+ 0 0 0))
+(defx86 wrmsr "0F 30" () (:asm "WRMSR") (:page "WRMSR") (:opsize 32) (x86-sys cpu +xs-wrmsr+ 0 0 0))
+(defx86 invd "0F 08" () (:asm "INVD") (:page "INVD") (:opsize 32) (x86-sys cpu +xs-invd+ 0 0 0))
+(defx86 wbinvd "0F 09" () (:asm "WBINVD") (:page "WBINVD") (:opsize 32) (x86-sys cpu +xs-invd+ 0 0 0))
+(defx86 clts "0F 06" () (:asm "CLTS") (:page "CLTS") (:opsize 32) (x86-sys cpu +xs-clts+ 0 0 0))
+(defx86 invlpg.m "0F 01 /7" ((src :rm mem 8 :r :mem 8)) (:asm "INVLPG m") (:page "INVLPG") (:opsize 32)
+  (x86-sys cpu +xs-invlpg+ src-ea 0 0))
+
+;; MOV to and from CRn and DRn: 64-bit operands whatever REX.W; the r/m a register whatever the mod
+;; ("the 2 bits in the mod field are ignored"; this decoder takes mod 11 only); REX.R names CR8
+(defx86 mov.r64.cr "0F 20 /r" ((dest :rm gpr 64 :w) (src :reg gpr 64 :r)) (:asm "MOV r64, CR0-CR8")
+  (:page "MOV-Move to/from Control Registers") (:opsize 64)
+  (setq dest (x86-sys cpu +xs-cr+ src-n 0 0)))
+(defx86 mov.cr.r64 "0F 22 /r" ((dest :reg gpr 64 :w) (src :rm gpr 64 :r)) (:asm "MOV CR0-CR8, r64")
+  (:page "MOV-Move to/from Control Registers") (:opsize 64)
+  (x86-sys cpu +xs-set-cr+ dest-n src 0))
+(defx86 mov.r64.dr "0F 21 /r" ((dest :rm gpr 64 :w) (src :reg gpr 64 :r)) (:asm "MOV r64, DR0-DR7")
+  (:page "MOV-Move to/from Debug Registers") (:opsize 64)
+  (setq dest (x86-sys cpu +xs-dr+ src-n 0 0)))
+(defx86 mov.dr.r64 "0F 23 /r" ((dest :reg gpr 64 :w) (src :rm gpr 64 :r)) (:asm "MOV DR0-DR7, r64")
+  (:page "MOV-Move to/from Debug Registers") (:opsize 64)
+  (x86-sys cpu +xs-set-dr+ dest-n src 0))
+
+(defx86 lmsw.r/m16 "0F 01 /6" ((src :rm gpr 16 :r :mem 16)) (:asm "LMSW r/m16") (:page "LMSW") (:opsize 32)
+  (x86-sys cpu +xs-lmsw+ src 0 0))
+(defx86 smsw.r/m16 "0F 01 /4" ((dest :rm gpr 16 :w :mem 16)) (:asm "SMSW r/m16") (:page "SMSW") (:opsize 16)
+  (setq dest (wrap 16 (x86-sys cpu +xs-smsw+ 0 0 0))))
+(defx86 smsw.r32/m16 "0F 01 /4" ((dest :rm gpr 32 :w :mem 16)) (:asm "SMSW r32/m16") (:page "SMSW") (:opsize 32)
+  (setq dest (wrap 32 (x86-sys cpu +xs-smsw+ 0 0 0))))
+(defx86 smsw.r64/m16 "REX.W + 0F 01 /4" ((dest :rm gpr 64 :w :mem 16)) (:asm "SMSW r64/m16") (:page "SMSW")
+  (:opsize 64)
+  (setq dest (x86-sys cpu +xs-smsw+ 0 0 0)))
+
+;;; ---- descriptor tables --------------------------------------------------------------------
+
+;; LGDT and LIDT m16&64: 64-bit mode's operand is a limit of 16 bits and a base of 64 whatever the
+;; operand size; SGDT and SIDT store them so ([SDM] LGDT/LIDT, SGDT, SIDT)
+(defx86 lgdt.m "0F 01 /2" ((src :rm mem 64 :r :mem 8)) (:asm "LGDT m16&64") (:page "LGDT/LIDT") (:opsize 32)
+  (x86-sys cpu +xs-dt-load+ src-ea 0 0))
+(defx86 lidt.m "0F 01 /3" ((src :rm mem 64 :r :mem 8)) (:asm "LIDT m16&64") (:page "LGDT/LIDT") (:opsize 32)
+  (x86-sys cpu +xs-dt-load+ src-ea 1 0))
+(defx86 sgdt.m "0F 01 /0" ((dest :rm mem 64 :w :mem 8)) (:asm "SGDT m") (:page "SGDT") (:opsize 32)
+  (x86-sys cpu +xs-dt-store+ dest-ea 0 0))
+(defx86 sidt.m "0F 01 /1" ((dest :rm mem 64 :w :mem 8)) (:asm "SIDT m") (:page "SIDT") (:opsize 32)
+  (x86-sys cpu +xs-dt-store+ dest-ea 1 0))
+(defx86 lldt.r/m16 "0F 00 /2" ((src :rm gpr 16 :r :mem 16)) (:asm "LLDT r/m16") (:page "LLDT") (:opsize 32)
+  (x86-sys cpu +xs-lldt+ src 0 0))
+(defx86 ltr.r/m16 "0F 00 /3" ((src :rm gpr 16 :r :mem 16)) (:asm "LTR r/m16") (:page "LTR") (:opsize 32)
+  (x86-sys cpu +xs-ltr+ src 0 0))
+(defx86 sldt.r/m16 "0F 00 /0" ((dest :rm gpr 16 :w :mem 16)) (:asm "SLDT r/m16") (:page "SLDT") (:opsize 16)
+  (setq dest (wrap 16 (x86-sys cpu +xs-sldt+ 0 0 0))))
+(defx86 str.r/m16 "0F 00 /1" ((dest :rm gpr 16 :w :mem 16)) (:asm "STR r/m16") (:page "STR") (:opsize 16)
+  (setq dest (wrap 16 (x86-sys cpu +xs-str+ 0 0 0))))
+;; LSL: the segment limit of a selector the CPL may see, ZF set; else ZF clear and the destination kept
+(defx86 lsl.r32.r32/m16 "0F 03 /r" ((dest :reg gpr 32 :rw) (src :rm gpr 32 :r :mem 16)) (:asm "LSL r32, r32/m16")
+  (:page "LSL") (:opsize 32)
+  (let ((l (x86-sys cpu +xs-lsl+ (wrap 16 src) 0 0)))
+    (if (logbitp 32 l)
+        (set-reg rflags (logand (reg rflags) (wrap 64 (lognot #x40))))
+        (progn (setq dest (wrap 32 l)) (set-reg rflags (logior (reg rflags) #x40))))))
+(defx86 lsl.r64.r32/m16 "REX.W + 0F 03 /r" ((dest :reg gpr 64 :rw) (src :rm gpr 32 :r :mem 16))
+  (:asm "LSL r64, r32/m16") (:page "LSL") (:opsize 64)
+  (let ((l (x86-sys cpu +xs-lsl+ (wrap 16 src) 0 0)))
+    (if (logbitp 32 l)
+        (set-reg rflags (logand (reg rflags) (wrap 64 (lognot #x40))))
+        (progn (setq dest (wrap 32 l)) (set-reg rflags (logior (reg rflags) #x40))))))
+
+;;; ---- segment registers --------------------------------------------------------------------
+
+(defx86 mov.sreg.r/m16 "8E /r" ((dest :reg sreg 16 :w) (src :rm gpr 16 :r :mem 16)) (:asm "MOV Sreg, r/m16")
+  (:page "MOV") (:opsize 32)
+  (x86-sys cpu +xs-load-sreg+ dest-n src 0))
+(defx86 mov.sreg.r/m64 "REX.W + 8E /r" ((dest :reg sreg 16 :w) (src :rm gpr 64 :r :mem 64)) (:asm "MOV Sreg, r/m64")
+  (:page "MOV") (:opsize 64)
+  (x86-sys cpu +xs-load-sreg+ dest-n (wrap 16 src) 0))
+;; the store without an operand-size prefix (gen's MOV r/m16, Sreg needs 66h): a register takes the selector
+;; zero-extended, memory 16 bits
+(defx86 mov.r32/m16.sreg "8C /r" ((dest :rm gpr 32 :w :mem 16) (src :reg sreg 16 :r)) (:asm "MOV r32/m16, Sreg")
+  (:page "MOV") (:opsize 32)
+  (setq dest src))
+(defx86 mov.r64/m16.sreg "REX.W + 8C /r" ((dest :rm gpr 64 :w :mem 16) (src :reg sreg 16 :r))
+  (:asm "MOV r64/m16, Sreg") (:page "MOV") (:opsize 64)
+  (setq dest src))
+(defx86 push.fs "0F A0" () (:asm "PUSH FS") (:page "PUSH") (:opsize 64) (x86-sys cpu +xs-push-sreg+ 4 8 0))
+(defx86 push.gs "0F A8" () (:asm "PUSH GS") (:page "PUSH") (:opsize 64) (x86-sys cpu +xs-push-sreg+ 5 8 0))
+(defx86 pop.fs "0F A1" () (:asm "POP FS") (:page "POP") (:opsize 64) (x86-sys cpu +xs-pop-sreg+ 4 8 0))
+(defx86 pop.gs "0F A9" () (:asm "POP GS") (:page "POP") (:opsize 64) (x86-sys cpu +xs-pop-sreg+ 5 8 0))
+(defx86 swapgs "0F 01 F8" () (:asm "SWAPGS") (:page "SWAPGS") (:opsize 32) (x86-sys cpu +xs-swapgs+ 0 0 0))
+
+;;; ---- I/O ports ----------------------------------------------------------------------------
+
+(defmacro define-x86-io ()
+  `(progn
+     ,@(loop for (w r) in '((8 "AL") (16 "AX") (32 "EAX"))
+             for lo = (string-downcase r)
+             for opsize = (if (= w 32) 32 w)
+             append
+             `((defx86 ,(intern (format nil "IN.~A.IMM8" r)) ,(if (= w 8) "E4 ib" "E5 ib")
+                 ((dest :fixed gpr ,w :w :fixed 0) (src :imm imm 8 :r))
+                 (:asm ,(format nil "IN ~A, imm8" r)) (:page "IN") (:opsize ,opsize)
+                 (setq dest (wrap ,w (x86-sys cpu +xs-in+ src ,w 0))))
+               (defx86 ,(intern (format nil "IN.~A.DX" r)) ,(if (= w 8) "EC" "ED")
+                 ((dest :fixed gpr ,w :w :fixed 0) (src :fixed gpr 16 :r :fixed 2))
+                 (:asm ,(format nil "IN ~A, DX" r)) (:page "IN") (:opsize ,opsize)
+                 (setq dest (wrap ,w (x86-sys cpu +xs-in+ src ,w 0))))
+               (defx86 ,(intern (format nil "OUT.IMM8.~A" r)) ,(if (= w 8) "E6 ib" "E7 ib")
+                 ((dest :imm imm 8 :r) (src :fixed gpr ,w :r :fixed 0))
+                 (:asm ,(format nil "OUT imm8, ~A" r)) (:page "OUT") (:opsize ,opsize)
+                 (x86-sys cpu +xs-out+ dest ,w src))
+               (defx86 ,(intern (format nil "OUT.DX.~A" r)) ,(if (= w 8) "EE" "EF")
+                 ((dest :fixed gpr 16 :r :fixed 2) (src :fixed gpr ,w :r :fixed 0))
+                 (:asm ,(format nil "OUT DX, ~A" r)) (:page "OUT") (:opsize ,opsize)
+                 (x86-sys cpu +xs-out+ dest ,w src))))))
+(define-x86-io)
+
+;;; ---- interrupts and far transfers ----------------------------------------------------------
+
+(defx86 int.imm8 "CD ib" ((src :imm imm 8 :r)) (:asm "INT imm8") (:page "INT n/INTO/INT3/INT1") (:opsize 32)
+  (x86-sys cpu +xs-int+ src 0 0))
+(defx86 int3 "CC" () (:asm "INT3") (:page "INT n/INTO/INT3/INT1") (:opsize 32) (x86-sys cpu +xs-int+ 3 1 0))
+(defx86 int1 "F1" () (:asm "INT1") (:page "INT n/INTO/INT3/INT1") (:opsize 32) (x86-sys cpu +xs-int+ 1 2 0))
+(defx86 iret "CF" () (:asm "IRET") (:page "IRET/IRETD/IRETQ") (:opsize 16) (x86-sys cpu +xs-iret+ 2 0 0))
+(defx86 iretd "CF" () (:asm "IRETD") (:page "IRET/IRETD/IRETQ") (:opsize 32) (x86-sys cpu +xs-iret+ 4 0 0))
+(defx86 iretq "REX.W + CF" () (:asm "IRETQ") (:page "IRET/IRETD/IRETQ") (:opsize 64) (x86-sys cpu +xs-iret+ 8 0 0))
+(defx86 syscall "0F 05" () (:asm "SYSCALL") (:page "SYSCALL") (:opsize 32) (x86-sys cpu +xs-syscall+ 0 0 0))
+(defx86 sysret "0F 07" () (:asm "SYSRET") (:page "SYSRET") (:opsize 32) (x86-sys cpu +xs-sysret+ 4 0 0))
+(defx86 sysret~2 "REX.W + 0F 07" () (:asm "SYSRET") (:page "SYSRET") (:opsize 64) (x86-sys cpu +xs-sysret+ 8 0 0))
+(defx86 ret~2 "CB" () (:asm "RET") (:page "RET") (:opsize 32) (x86-sys cpu +xs-retf+ 4 0 0))
+(defx86 retq.far "REX.W + CB" () (:asm "RET") (:page "RET") (:opsize 64) (x86-sys cpu +xs-retf+ 8 0 0))
+(defx86 ret.imm16~2 "CA iw" ((src :imm imm 16 :r)) (:asm "RET imm16") (:page "RET") (:opsize 32)
+  (x86-sys cpu +xs-retf+ 4 src 0))
+(defx86 retq.far.imm16 "REX.W + CA iw" ((src :imm imm 16 :r)) (:asm "RET imm16") (:page "RET") (:opsize 64)
+  (x86-sys cpu +xs-retf+ 8 src 0))
+(defx86 jmp.m16.32 "FF /5" ((src :rm mem 64 :r :mem 8)) (:asm "JMP m16:32") (:page "JMP") (:opsize 32)
+  (x86-sys cpu +xs-jmpf+ src-ea 4 0))
+(defx86 jmp.m16.64 "REX.W + FF /5" ((src :rm mem 64 :r :mem 8)) (:asm "JMP m16:64") (:page "JMP") (:opsize 64)
+  (x86-sys cpu +xs-jmpf+ src-ea 8 0))
+(defx86 call.m16.32 "FF /3" ((src :rm mem 64 :r :mem 8)) (:asm "CALL m16:32") (:page "CALL") (:opsize 32)
+  (x86-sys cpu +xs-callf+ src-ea 4 0))
+(defx86 call.m16.64 "REX.W + FF /3" ((src :rm mem 64 :r :mem 8)) (:asm "CALL m16:64") (:page "CALL") (:opsize 64)
+  (x86-sys cpu +xs-callf+ src-ea 8 0))

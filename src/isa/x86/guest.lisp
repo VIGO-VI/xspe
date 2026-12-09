@@ -95,7 +95,7 @@
 
 ;;; ---- decoding from guest memory ---------------------------------------------------------
 
-(defmacro x86-byte (a) `(mem-read 8 ,a))
+(defmacro x86-byte (a) `(with-isa (x86) (mem 8 ,a)))   ; through the machine's bus with the x86-bus switch
 
 (defun x86-read-le (a n)
   "the N bytes at guest address A, little-endian"
@@ -215,7 +215,7 @@
   (*xc-pc* u64 #xFFFFFFFFFFFFFFFF) (*xc-form* (signed-byte 32) -1) (*xc-reg* u8 0) (*xc-rm* u8 0)
   (*xc-vvvv* u8 0) (*xc-mem* u8 0) (*xc-base* u8 0) (*xc-index* u8 0) (*xc-scale* u8 1)
   (*xc-disp* (signed-byte 32) 0) (*xc-imm* u64 0) (*xc-len* u8 0) (*xc-seg* u8 0) (*xc-rep* u8 0)
-  (*xc-asize* u8 64) (*xc-hi* u8 0))
+  (*xc-asize* u8 64) (*xc-hi* u8 0) (*xc-ver* u64 0))
 
 (defun x86-cache-flush ()
   (dotimes (i +x86-cache+) (setf (aref *xc-pc* i) #xFFFFFFFFFFFFFFFF)))
@@ -271,15 +271,15 @@
       (setf (aref (x86-gprs cpu) src) (dpb b (byte 8 8) (aref (x86-gprs cpu) src)))))
   nil)
 
-(defun x86-fetch (pc)
-  "the cache slot holding the decoded instruction at PC (decoded now if it isn't there); its form < 0
-   when nothing decodes"
-  (declare (type u64 pc))
+(defun x86-fetch-ver (pc ver)
+  "the cache slot holding the decoded instruction at PC whose code's version is VER (a machine's count of its
+   page's writes and mappings: a slot of another version is decoded again); its form < 0 when nothing decodes"
+  (declare (type u64 pc ver))
   (let ((i (wrap 16 (logxor pc (ash pc -16)))))
     (declare (type u32 i))
-    (unless (= (aref *xc-pc* i) pc)
+    (unless (and (= (aref *xc-pc* i) pc) (= (aref *xc-ver* i) ver))
       (let* ((d *x86-dec*) (f (x86-decode-at pc d)))
-        (setf (aref *xc-pc* i) pc (aref *xc-form* i) f)
+        (setf (aref *xc-pc* i) pc (aref *xc-form* i) f (aref *xc-ver* i) ver)
         (when (>= f 0)
           (setf (aref *xc-reg* i) (x86d-reg d) (aref *xc-rm* i) (x86d-rm d) (aref *xc-vvvv* i) (x86d-vvvv d)
                 (aref *xc-mem* i) (x86d-mem d) (aref *xc-base* i) (x86d-base d) (aref *xc-index* i) (x86d-index d)
@@ -288,6 +288,12 @@
                 (aref *xc-asize* i) (x86d-asize d)
                 (aref *xc-hi* i) (x86-hireg f d)))))
     i))
+
+(defun x86-fetch (pc)
+  "the cache slot holding the decoded instruction at PC (decoded now if it isn't there); its form < 0
+   when nothing decodes"
+  (declare (type u64 pc))
+  (x86-fetch-ver pc 0))
 
 ;;; ---- the executor ------------------------------------------------------------------------
 

@@ -29,7 +29,12 @@ if(XSPE_HOST STREQUAL "x86")
 endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/state.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/state.lisp)
+# a machine's memory map under the loads, stores and fetches (bus.lisp), before any body expands
+if(XSPE_X86_BUS)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/bus.lisp)
+endif()
+list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/flags.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defx86.lisp
@@ -47,7 +52,16 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/x87.lisp
     ${CMAKE_CURRENT_LIST_DIR}/x87stack.lisp
     ${CMAKE_CURRENT_LIST_DIR}/x87forms.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/x87x64.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/x87x64.lisp)
+# the system level's forms of 64-bit mode (the x86-sys switch, the Q35 PC), after the generated ones
+if(XSPE_X86_SYSTEM)
+    if(NOT XSPE_X86_BUS OR NOT XSPE_I386_SYSTEM)
+        message(FATAL_ERROR "XSPE_X86_SYSTEM=ON needs XSPE_X86_BUS=ON and XSPE_I386_SYSTEM=ON: 64-bit mode runs on "
+            "the IA-32 system level (src/isa/i386/long.lisp) through the machine's memory map (src/isa/x86/bus.lisp)")
+    endif()
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/sysforms.lisp)
+endif()
+list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/encfit.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tables.lisp
@@ -64,4 +78,9 @@ endif()
 # the step (guest.lisp); only in that role (docs/isa.md, "Choices that belong to a role")
 if("x86" IN_LIST XSPE_GUESTS)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest.lisp)
+endif()
+# IA-32e mode on the one system level of the i386 and x86 guests (src/isa/i386/long.lisp): after both, as it
+# reads both states
+if(XSPE_X86_SYSTEM)
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/../i386/long.lisp)
 endif()

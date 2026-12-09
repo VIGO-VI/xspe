@@ -512,7 +512,8 @@ The resolutes, each described in the comment at the top of its header:
 | `nogpu` | the vulkan resolute's interfaces with no GPU: a binary that runs only with `--no-gpu` (`XSPE_WITH_VULKAN=OFF`) |
 | `metal` | Metal 4 commands and the presenter's device layer |
 | `dx12` | Direct3D 12 commands and the presenter's device layer |
-| `sdl3` | the window the presenter shows frames in, and audio out |
+| `sdl3` | SDL 3's audio out, its event queue drained for the input back end (hidsdl.c), the icon |
+| `window` | the abstract window state (docs/window.md) and its back end, XSPE_WINDOW_HOST's: included by the platform resolutes, not given to `-R` |
 | `screen` | a picture in memory shown on the platform: the output of a build whose GPU host has no window of its own |
 | `voodoo` | a 3dfx Voodoo's functions (`src/isa/voodoo/host.lisp`) on a unix build; the dos resolute has its own |
 | `adreno` | the system calls an Adreno's kernel driver takes (`src/isa/adreno/kmd.lisp`) |

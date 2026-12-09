@@ -61,7 +61,9 @@ puti(int64_t v)
 		putu((uint64_t)v);
 }
 
-static uint32_t
+/* noinline: xcc (bdac35c07) lowers this recursion in place into itself wrongly; the C bitcode's
+ * own interpreter faults on that image too (a store at r255 + 48 to a wrong address) */
+__attribute__((noinline)) static uint32_t
 fib(uint32_t x)
 {
 	return x < 2 ? x : fib(x - 1) + fib(x - 2);

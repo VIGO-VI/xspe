@@ -12,12 +12,15 @@
      src/panfrost/compiler/kraid/isa-v9-v14.xml (Arm's description of the Valhall and 5th-generation shader
        ISA, the one Mesa's kraid compiler is generated from): every enumeration and every instruction
        variant, flattened: its fields, its reserved bits, its syntax, the architectures it exists on
+     src/panfrost/compiler/bifrost/bifrost/ISA.xml (Mesa's description of the Bifrost ISA, v6 and v7): every
+       instruction, as bifrost_isa.py normalizes it for gen_disasm.py, one state per encoding
 
    and writes
 
      OUTDIR/genxml.lisp   DEFMALI-ENUM, DEFMALI-STRUCT, DEFMALI-AGGREGATE, each with the architectures where it
                           reads the same (:archs; 0 is common.xml)
      OUTDIR/valhall.lisp  DEFVA-ENUM and DEFVA-INS, an instruction with its fixed bits per architecture (:enc)
+     OUTDIR/bifrost.lisp  DEFBI-INS: sources, modifiers, immediates, swaps, states with their conditions as data
 
    Data only: names, numbers, bit positions, type names, the expressions as data. Every element and attribute
    the formats have is known here; one it does not know stops it with the file, the line and the name. It
@@ -1035,6 +1038,451 @@ static void read_isa(void)
 	close_out();
 }
 
+/* ---- Bifrost ------------------------------------------------------------------------------------------- */
+
+/* Mesa's own description of the Bifrost ISA (Collabora, MIT), read as bifrost_isa.py's parse_instructions reads
+   it for gen_disasm.py (include_unused = True, include_pseudo = False): a pseudo instruction, source, modifier or
+   immediate is left out; a modifier's options are padded with "reserved" to 1 << size and get the default
+   parse_modifiers gives; an instruction with <encoding>s is one state per encoding (expand_states), each with its
+   mask, exact bits, condition, deriveds and the modifier positions its <copy>s move. */
+#define BI_REL "src/panfrost/compiler/bifrost/bifrost/ISA.xml"
+
+static int flag(const X *x, const char *name)
+{
+	const char *v = attr(x, name);
+	if (!v)
+		return 0;
+	if (strcmp(v, "true"))
+		die("%s line %d: <%s> %s=\"%s\" (only \"true\" is read)", cur_file, x->line, x->tag, name, v);
+	return 1;
+}
+
+static int is_cond(const X *x)
+{
+	return x->tag && (!strcmp(x->tag, "or") || !strcmp(x->tag, "and") || !strcmp(x->tag, "eq") ||
+			  !strcmp(x->tag, "neq"));
+}
+
+/* parse_cond: nil for <reserved/>, (:alias C) for alias="true", (:eq "left" "right"), (:or C ...) */
+static void write_cond(Buf *b, const X *x, int aliased)
+{
+	static const char *const leaf_attrs[] = {"left", "right", "alias", NULL};
+	static const char *const node_attrs[] = {"alias", NULL};
+	static const char *const node_kids[] = {"or", "and", "eq", "neq", NULL};
+	static const char *const none[] = {NULL};
+	size_t i;
+	if (!strcmp(x->tag, "reserved")) {
+		known_attrs(x, none);
+		known_kids(x, none);
+		bput(b, "nil");
+		return;
+	}
+	if (!is_cond(x))
+		die("%s line %d: <%s> where a condition belongs", cur_file, x->line, x->tag);
+	if (flag(x, "alias") && !aliased) {
+		bput(b, "(:alias ");
+		write_cond(b, x, 1);
+		bput(b, ")");
+		return;
+	}
+	if (attr(x, "left")) {
+		known_attrs(x, leaf_attrs);
+		known_kids(x, none);
+		bput(b, "(:%s ", x->tag);
+		bstr(b, attr(x, "left"));
+		bput(b, " ");
+		bstr(b, need(x, "right"));
+		bput(b, ")");
+		return;
+	}
+	known_attrs(x, node_attrs);
+	known_kids(x, node_kids);
+	bput(b, "(:%s", x->tag);
+	for (i = 0; i < x->nkid; i++)
+		if (x->kid[i]->tag) {
+			bput(b, " ");
+			write_cond(b, x->kid[i], 0);
+		}
+	bput(b, ")");
+}
+
+/* parse_derived: (start size (C ...)), the conditions padded with nil (reserved) to 1 << size */
+static void write_derived(Buf *b, const X *d, unsigned long long word, int first)
+{
+	static const char *const d_attrs[] = {"start", "size", NULL};
+	static const char *const d_kids[] = {"or", "and", "eq", "neq", "reserved", NULL};
+	long long start, size, n = 0, k;
+	size_t i;
+	known_attrs(d, d_attrs);
+	known_kids(d, d_kids);
+	start = number(d, "start", need(d, "start"));
+	size = number(d, "size", need(d, "size"));
+	if (start < 0 || size < 1 || size > 8 || ((1ull << (start + size)) - 1) > word)
+		die("%s line %d: a derived of %lld bits at %lld leaves the word", cur_file, d->line, size, start);
+	bput(b, "%s(%lld %lld (", first ? "" : " ", start, size);
+	for (i = 0; i < d->nkid; i++)
+		if (d->kid[i]->tag) {
+			if (n++ >= (1ll << size))
+				die("%s line %d: more than %lld derived values", cur_file, d->line, 1ll << size);
+			if (n > 1)
+				bput(b, " ");
+			write_cond(b, d->kid[i], 0);
+		}
+	for (k = n; k < (1ll << size); k++)
+		bput(b, "%snil", k ? " " : "");
+	bput(b, "))");
+}
+
+typedef struct {
+	char *name; /* tagged: '*' FMA, '+' ADD */
+	int fma;
+	size_t nstates;
+} BiIns;
+
+static size_t bi_nins, bi_nstates, bi_unit_states[2];
+
+static void write_bi_ins(Buf *b, const X *x, BiIns *in)
+{
+	static const char *const ins_attrs[] = {"name", "unit", "mask", "exact", "staging", "dests", "message", "last",
+						"table", "unused", "pseudo", "variable_dests", "variable_srcs", NULL};
+	static const char *const ins_kids[] = {"src", "mod", "immediate", "encoding", "derived", "swap", NULL};
+	static const char *const src_attrs[] = {"start", "mask", "pseudo", NULL};
+	static const char *const mod_attrs[] = {"name", "start", "size", "default", "opt", "pseudo", NULL};
+	static const char *const mod_kids[] = {"opt", "reserved", NULL};
+	static const char *const opt_attrs[] = {"pseudo", NULL}; /* parse_modifiers reads the text only */
+	static const char *const imm_attrs[] = {"name", "start", "size", "pseudo", NULL};
+	static const char *const enc_attrs[] = {"mask", "exact", NULL};
+	static const char *const enc_kids[] = {"or", "and", "eq", "neq", "derived", "copy", NULL};
+	static const char *const copy_attrs[] = {"name", "start", NULL};
+	static const char *const swap_attrs[] = {"left", "right", NULL};
+	static const char *const swap_kids[] = {"or", "and", "eq", "neq", "rewrite", NULL};
+	static const char *const rw_attrs[] = {"name", NULL};
+	static const char *const rw_kids[] = {"map", NULL};
+	static const char *const map_attrs[] = {"from", "to", NULL};
+	static const char *const none[] = {NULL};
+	const char *unit = need(x, "unit"), *st = attr(x, "staging"), *msg = attr(x, "message"), *dests;
+	unsigned long long word;
+	char *mods[64];
+	size_t nmods = 0, i, j, k, nsrc = 0, nenc = 0;
+	known_attrs(x, ins_attrs);
+	known_kids(x, ins_kids);
+	if (strcmp(unit, "fma") && strcmp(unit, "add"))
+		die("%s line %d: unit=\"%s\"", cur_file, x->line, unit);
+	in->fma = !strcmp(unit, "fma");
+	in->name = cat3(in->fma ? "*" : "+", need(x, "name"), "");
+	word = in->fma ? 0x7fffff : 0xfffff;
+	bput(b, "\n(defbi-ins ");
+	bstr(b, in->name);
+	bput(b, " :unit %s", in->fma ? ":fma" : ":add");
+	if (flag(x, "unused"))
+		bput(b, " :unused t");
+	if (flag(x, "last"))
+		bput(b, " :last t");
+	if (flag(x, "table"))
+		bput(b, " :table t");
+	if (flag(x, "variable_dests"))
+		bput(b, " :variable-dests t");
+	if (flag(x, "variable_srcs"))
+		bput(b, " :variable-srcs t");
+	dests = attr(x, "dests");
+	if (dests && number(x, "dests", dests) != 1)
+		bput(b, " :dests %lld", number(x, "dests", dests));
+	if (st) {
+		const char *eq = strchr(st, '=');
+		if (!eq)
+			die("%s line %d: staging=\"%s\" has no '='", cur_file, x->line, st);
+		bput(b, " :staging \"%.*s\" :staging-count \"%s\"", (int)(eq - st), st, eq + 1);
+	}
+	if (msg && strcmp(msg, "none"))
+		bput(b, " :message \"%s\"", msg);
+	/* sources: (start mask), start 3 * the source's number when it has none */
+	bput(b, "\n  :srcs (");
+	for (i = 0; i < x->nkid; i++) {
+		const X *s = x->kid[i];
+		if (!s->tag || strcmp(s->tag, "src"))
+			continue;
+		known_attrs(s, src_attrs);
+		known_kids(s, none);
+		if (flag(s, "pseudo"))
+			continue;
+		bput(b, "%s(%lld #x%llX)", nsrc ? " " : "",
+		     attr(s, "start") ? number(s, "start", attr(s, "start")) : (long long)nsrc * 3,
+		     attr(s, "mask") ? (unsigned long long)number(s, "mask", attr(s, "mask")) : 0xffull);
+		nsrc++;
+	}
+	bput(b, ")");
+	/* modifiers: (name start size default (option ...)) */
+	bput(b, "\n  :mods (");
+	for (i = 0; i < x->nkid; i++) {
+		const X *m = x->kid[i];
+		long long size, n = 0, start = -1, nopt;
+		const char *def;
+		int has_none = 0;
+		if (!m->tag || strcmp(m->tag, "mod"))
+			continue;
+		known_attrs(m, mod_attrs);
+		known_kids(m, mod_kids);
+		if (flag(m, "pseudo"))
+			continue;
+		size = number(m, "size", need(m, "size"));
+		if (size < 1 || size > 8)
+			die("%s line %d: a modifier of %lld bits", cur_file, m->line, size);
+		if (attr(m, "start")) {
+			start = number(m, "start", attr(m, "start"));
+			if (((1ull << (start + size)) - 1) > word)
+				die("%s line %d: modifier %s leaves the word", cur_file, m->line, need(m, "name"));
+		}
+		if (nmods == 64)
+			die("%s line %d: too many modifiers", cur_file, m->line);
+		mods[nmods++] = (char *)need(m, "name");
+		for (j = 0; j < m->nkid; j++)
+			if (m->kid[j]->tag && !strcmp(m->kid[j]->tag, "opt") && m->kid[j]->nkid == 1 &&
+			    !m->kid[j]->kid[0]->tag && !strcmp(m->kid[j]->kid[0]->text, "none"))
+				has_none = 1;
+		for (j = 0; j < m->nkid; j++)
+			if (m->kid[j]->tag)
+				n++;
+		nopt = n;
+		if (!nopt && attr(m, "opt"))
+			has_none = 1;
+		def = attr(m, "default");
+		bput(b, "%s(", nmods > 1 ? "\n         " : "");
+		bstr(b, need(m, "name"));
+		if (start >= 0)
+			bput(b, " %lld", start);
+		else
+			bput(b, " nil");
+		bput(b, " %lld ", size);
+		if (def)
+			bstr(b, def);
+		else if (has_none)
+			bput(b, "\"none\"");
+		else
+			bput(b, "nil");
+		bput(b, " (");
+		n = 0;
+		if (!nopt && attr(m, "opt")) {
+			bput(b, "\"none\" ");
+			bstr(b, attr(m, "opt"));
+			n = 2;
+		}
+		for (j = 0; j < m->nkid; j++) {
+			const X *o = m->kid[j];
+			if (!o->tag)
+				continue;
+			if (n >= (1ll << size))
+				die("%s line %d: more than %lld options", cur_file, o->line, 1ll << size);
+			if (!strcmp(o->tag, "reserved")) {
+				known_attrs(o, none);
+				known_kids(o, none);
+				bput(b, "%s\"reserved\"", n ? " " : "");
+			} else {
+				known_attrs(o, opt_attrs);
+				if (o->nkid != 1 || o->kid[0]->tag)
+					die("%s line %d: an <opt> without its text", cur_file, o->line);
+				bput(b, "%s", n ? " " : "");
+				bstr(b, o->kid[0]->text);
+			}
+			n++;
+		}
+		for (; n < (1ll << size); n++)
+			bput(b, "%s\"reserved\"", n ? " " : "");
+		bput(b, "))");
+	}
+	bput(b, ")");
+	/* immediates: (name start size), start nil when a derived or the packer places it */
+	for (i = j = 0; i < x->nkid; i++) {
+		const X *m = x->kid[i];
+		if (!m->tag || strcmp(m->tag, "immediate"))
+			continue;
+		known_attrs(m, imm_attrs);
+		known_kids(m, none);
+		if (flag(m, "pseudo"))
+			continue;
+		bput(b, "%s", j++ ? " " : "\n  :imms (");
+		bput(b, "(");
+		bstr(b, need(m, "name"));
+		if (attr(m, "start"))
+			bput(b, " %lld", number(m, "start", attr(m, "start")));
+		else
+			bput(b, " nil");
+		bput(b, " %lld)", number(m, "size", need(m, "size")));
+	}
+	if (j)
+		bput(b, ")");
+	/* swaps: ((left right) condition ((modifier (from to) ...) ...)) */
+	for (i = j = 0; i < x->nkid; i++) {
+		const X *s = x->kid[i];
+		const X *c = NULL;
+		if (!s->tag || strcmp(s->tag, "swap"))
+			continue;
+		known_attrs(s, swap_attrs);
+		known_kids(s, swap_kids);
+		bput(b, "%s", j++ ? "\n          " : "\n  :swaps (");
+		bput(b, "((%lld %lld) ", number(s, "left", need(s, "left")), number(s, "right", need(s, "right")));
+		for (k = 0; k < s->nkid && !c; k++)
+			if (s->kid[k]->tag)
+				c = s->kid[k];
+		if (!c || !is_cond(c))
+			die("%s line %d: a <swap> whose first element is no condition", cur_file, s->line);
+		write_cond(b, c, 0);
+		bput(b, " (");
+		for (k = 0; k < s->nkid; k++) {
+			const X *r = s->kid[k];
+			size_t q;
+			if (!r->tag || strcmp(r->tag, "rewrite"))
+				continue;
+			known_attrs(r, rw_attrs);
+			known_kids(r, rw_kids);
+			bput(b, "(");
+			bstr(b, need(r, "name"));
+			for (q = 0; q < r->nkid; q++)
+				if (r->kid[q]->tag) {
+					known_attrs(r->kid[q], map_attrs);
+					known_kids(r->kid[q], none);
+					bput(b, " (");
+					bstr(b, need(r->kid[q], "from"));
+					bput(b, " ");
+					bstr(b, need(r->kid[q], "to"));
+					bput(b, ")");
+				}
+			bput(b, ")");
+		}
+		bput(b, "))");
+	}
+	if (j)
+		bput(b, ")");
+	/* states: (:mask m :exact e [:test C] [:derived (...)] [:copy ((modifier start) ...)]) */
+	bput(b, "\n  :states (");
+	for (i = 0; i < x->nkid; i++)
+		if (x->kid[i]->tag && !strcmp(x->kid[i]->tag, "encoding"))
+			nenc++;
+	if (!nenc) {
+		long long mask = number(x, "mask", need(x, "mask")), exact = number(x, "exact", need(x, "exact"));
+		if ((unsigned long long)mask > word || (exact & ~mask))
+			die("%s line %d: mask %llx, exact %llx", cur_file, x->line, mask, exact);
+		bput(b, "(:mask #x%llX :exact #x%llX", mask, exact);
+		for (j = k = 0; j < x->nkid; j++)
+			if (x->kid[j]->tag && !strcmp(x->kid[j]->tag, "derived")) {
+				bput(b, "%s", k ? "" : "\n           :derived (");
+				write_derived(b, x->kid[j], word, !k++);
+			}
+		bput(b, "%s)", k ? ")" : "");
+		in->nstates = 1;
+	} else {
+		if (attr(x, "mask") || attr(x, "exact"))
+			die("%s line %d: an instruction with <encoding>s and its own mask", cur_file, x->line);
+		for (i = 0; i < x->nkid; i++) {
+			const X *e = x->kid[i];
+			const X *c = NULL;
+			long long mask, exact;
+			if (!e->tag)
+				continue;
+			if (!strcmp(e->tag, "derived"))
+				die("%s line %d: a <derived> beside <encoding>s", cur_file, e->line);
+			if (strcmp(e->tag, "encoding"))
+				continue;
+			known_attrs(e, enc_attrs);
+			known_kids(e, enc_kids);
+			mask = number(e, "mask", need(e, "mask"));
+			exact = number(e, "exact", need(e, "exact"));
+			if ((unsigned long long)mask > word || (exact & ~mask))
+				die("%s line %d: mask %llx, exact %llx", cur_file, e->line, mask, exact);
+			for (k = 0; k < e->nkid && !c; k++)
+				if (e->kid[k]->tag)
+					c = e->kid[k];
+			if (!c || !is_cond(c))
+				die("%s line %d: an <encoding> whose first element is no condition", cur_file, e->line);
+			bput(b, "%s(:mask #x%llX :exact #x%llX\n           :test ", in->nstates ? "\n          " : "", mask,
+			     exact);
+			write_cond(b, c, 0);
+			for (j = k = 0; j < e->nkid; j++)
+				if (e->kid[j]->tag && !strcmp(e->kid[j]->tag, "derived")) {
+					bput(b, "%s", k ? "" : "\n           :derived (");
+					write_derived(b, e->kid[j], word, !k++);
+				}
+			if (k)
+				bput(b, ")");
+			for (j = k = 0; j < e->nkid; j++) {
+				const X *cp = e->kid[j];
+				size_t q;
+				if (!cp->tag || strcmp(cp->tag, "copy"))
+					continue;
+				known_attrs(cp, copy_attrs);
+				known_kids(cp, none);
+				for (q = 0; q < nmods; q++)
+					if (!strcmp(mods[q], need(cp, "name")))
+						break;
+				if (q == nmods)
+					die("%s line %d: <copy> of %s, which is no modifier", cur_file, cp->line, need(cp, "name"));
+				bput(b, "%s", k++ ? " " : "\n           :copy (");
+				bput(b, "(");
+				bstr(b, need(cp, "name"));
+				bput(b, " %lld)", number(cp, "start", need(cp, "start")));
+			}
+			if (k)
+				bput(b, ")");
+			bput(b, ")");
+			in->nstates++;
+		}
+	}
+	bput(b, "))\n");
+}
+
+static void read_bifrost(void)
+{
+	static const char *const root_kids[] = {"ins", NULL};
+	static const char *const none[] = {NULL};
+	const X *doc;
+	Buf insb = {0};
+	BiIns *ins;
+	size_t i, j, n = 0, nunused = 0, npseudo = 0;
+	cur_file = BI_REL;
+	doc = load(BI_REL);
+	if (!is(doc, "bifrost"))
+		die("%s: the document element is <%s>, not <bifrost>", BI_REL, doc->tag);
+	known_attrs(doc, none);
+	known_kids(doc, root_kids);
+	for (i = 0; i < doc->nkid; i++)
+		n += doc->kid[i]->tag != NULL;
+	ins = xmalloc(n * sizeof *ins);
+	for (i = 0; i < doc->nkid; i++) {
+		const X *x = doc->kid[i];
+		if (!x->tag)
+			continue;
+		if (flag(x, "pseudo")) {
+			npseudo++;
+			continue;
+		}
+		nunused += flag(x, "unused");
+		memset(&ins[bi_nins], 0, sizeof *ins);
+		write_bi_ins(&insb, x, &ins[bi_nins]);
+		for (j = 0; j < bi_nins; j++)
+			if (!strcmp(ins[j].name, ins[bi_nins].name))
+				die("%s line %d: %s twice", cur_file, x->line, ins[j].name);
+		bi_nstates += ins[bi_nins].nstates;
+		bi_unit_states[ins[bi_nins].fma] += ins[bi_nins].nstates;
+		bi_nins++;
+	}
+	open_out("bifrost.lisp", "the Bifrost shader ISA (Mali v6, v7), from Mesa's bifrost/ISA.xml");
+	fprintf(out, ";;;; From Mesa %s's %s ([MESABI]; Copyright Collabora Ltd., MIT), read as\n", version, BI_REL);
+	fprintf(out, ";;;; bifrost_isa.py's parse_instructions reads it for gen_disasm.py (unused instructions kept, pseudo ones,\n");
+	fprintf(out, ";;;; and pseudo sources, modifiers and immediates, left out). The release tarball's SHA-512 is\n");
+	fprintf(out, ";;;; %s.\n", sha512);
+	fprintf(out, ";;;; An instruction is named with its unit's tag (\"*\" FMA, a 23-bit word; \"+\" ADD, a 20-bit word). :srcs\n");
+	fprintf(out, ";;;; ((start allowed-mask) ...), 3-bit source fields; :mods ((name start size default (option ...)) ...),\n");
+	fprintf(out, ";;;; the options padded with \"reserved\" to 1 << size, start nil when the deriveds give it; :imms ((name\n");
+	fprintf(out, ";;;; start size) ...); :swaps (((left right) condition ((modifier (from to) ...) ...)) ...). :states is\n");
+	fprintf(out, ";;;; one per <encoding> (one when there is none): :mask, :exact, :test (a condition), :derived ((start\n");
+	fprintf(out, ";;;; size (condition ...)) ...) and :copy ((modifier start) ...). A condition is (:eq \"a\" \"#b\"), (:neq ...),\n");
+	fprintf(out, ";;;; (:and C ...), (:or C ...), (:alias C) (encodes, never decodes), nil (reserved).\n");
+	fprintf(out, ";;;; %zu instructions (%zu unused, %zu pseudo ones left out), %zu states: %zu FMA, %zu ADD.\n\n", bi_nins,
+		nunused, npseudo, bi_nstates, bi_unit_states[1], bi_unit_states[0]);
+	fprintf(out, "(in-package :isa.mali)\n");
+	fputs(insb.p, out);
+	close_out();
+}
+
 int main(int argc, char **argv)
 {
 	int a;
@@ -1056,5 +1504,6 @@ int main(int argc, char **argv)
 	read_genxml();
 	write_genxml();
 	read_isa();
+	read_bifrost();
 	return 0;
 }

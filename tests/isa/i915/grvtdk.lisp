@@ -3,7 +3,8 @@
 ;;;;
 ;;;; The cases of tests/present/texdecgpu.lisp (the Vulkan device's: tests/golden/present_texdecgpu.out),
 ;;;; the same blocks from the same generator, each line "NAME texels N differ D" as there. The float
-;;;; outputs (BC4 and BC5 to R32 SFLOAT) are not built as grv yet: their lines say "not built".
+;;;; outputs (BC4 and BC5 to R32 / R32G32 SFLOAT) are checked as there (its texels' words: 0, 1.0,
+;;;; -1.0) and every other texel too, against core's u2f(v) / 65535 and max(i2f(v) / 32767, -1).
 ;;;;
 ;;;; The data buffer (stateless): the parameter block at 100h (texdecg.lisp's words 0 to 11), the source
 ;;;; words at its word 16, the output at its word 64, the constant pool at 1000h, the scratch at 10000h
@@ -119,6 +120,40 @@
     (td-line name (* w h) differ)
     (if (= differ 0) 1 0)))
 
+(defun gtd-f32 (snorm v)
+  "core's float of the 16-bit channel V (texdec.lisp's SX-UNORM-TO-F32, SX-SNORM-TO-F32)"
+  (declare (type u32 snorm v))
+  (if (= snorm 1)
+      (fmaxnum :f32 (fdiv :f32 :rne (int-to-f :f32 :rne (sext 16 (logand v #xFFFF))) #x46FFFE00) #xBF800000)
+      (fdiv :f32 :rne (int-to-f :f32 :rne (logand v #xFFFF)) #x477FFF00)))
+
+(defun gtd-fcheck (d name kind w h flags bwords out-bpp vk-texels want0 want1)
+  "a float output (BC4: R32, BC5: R32G32) of one block: the words Vulkan's test checks (texel 0's WANT0
+   and the next word's WANT1; its line counts VK-TEXELS texels), and every texel against core -> 1 when
+   none differs"
+  (declare (type isa.i915::i915-drm d) (type string name) (type u32 kind w h flags bwords out-bpp vk-texels want0 want1))
+  (let ((at (gtd-run d name kind w h 4 4 flags 1 bwords out-bpp)) (m (aref (isa.i915:drm-map d) 2)) (differ 0))
+    (declare (type u32 at m differ))
+    (when (= at 0) (return-from gtd-fcheck 0))
+    (unless (and (= (gtd-get m at 4) want0) (= (gtd-get m (+ at 4) 4) want1)) (setq differ (+ differ 1)))
+    (dotimes (y h)
+      (dotimes (x w)
+        (let* ((w0 (aref *td-blk* 0)) (w1 (aref *td-blk* 1)) (w2 (aref *td-blk* 2)) (w3 (aref *td-blk* 3))
+               (off (+ at (* (+ x (* y w)) out-bpp))))
+          (declare (type u32 w0 w1 w2 w3 off))
+          (cond ((= kind +texdec-bc4-unorm+)
+                 (unless (= (gtd-get m off 4) (gtd-f32 0 (core::bc4-unorm-texel w0 w1 x y))) (setq differ (+ differ 1))))
+                ((= kind +texdec-bc4-snorm+)
+                 (unless (= (gtd-get m off 4) (gtd-f32 1 (core::bc4-snorm-texel w0 w1 x y))) (setq differ (+ differ 1))))
+                (t
+                 (let* ((sn (if (= kind +texdec-bc5-snorm+) 1 0))
+                        (rg (if (= sn 1) (core::bc5-snorm-texel w0 w1 w2 w3 x y) (core::bc5-unorm-texel w0 w1 w2 w3 x y))))
+                   (declare (type u32 sn rg))
+                   (unless (and (= (gtd-get m off 4) (gtd-f32 sn rg)) (= (gtd-get m (+ off 4) 4) (gtd-f32 sn (ash rg -16))))
+                     (setq differ (+ differ 1)))))))))
+    (td-line name vk-texels differ)
+    (if (= differ 0) 1 0)))
+
 (defun gtd-cases (d)
   "texdecgpu.lisp's cases, its generator's words in its order -> 1 when every one decoded built holds"
   (declare (type isa.i915::i915-drm d))
@@ -138,13 +173,18 @@
     (setf (aref *td-blk* 0) (logior #x80 (ash #x7F 8) (ash #x000555 16)) (aref *td-blk* 1) #x11223344
           (aref *td-blk* 2) (td-rnd) (aref *td-blk* 3) (td-rnd))
     (setq ok (logand ok (gtd-check d "BC4-SNORM-R16" +texdec-bc4-snorm+ 5 3 4 4 0 2 2 2 1)))
-    (gtd-run d "BC4-UNORM-F32" +texdec-bc4-unorm+ 4 4 4 4 2 1 2 4)
-    (gtd-run d "BC4-SNORM-F32" +texdec-bc4-snorm+ 4 4 4 4 2 1 2 4)
+    ;; texdecgpu.lisp's float blocks: endpoints 0 and 255 (-128 and 127), indices 0 and 1 first
+    (setf (aref *td-blk* 0) (logior 0 (ash 255 8) (ash #x08 16)) (aref *td-blk* 1) 0)
+    (setq ok (logand ok (gtd-fcheck d "BC4-UNORM-F32" +texdec-bc4-unorm+ 4 4 2 2 4 2 0 #x3F800000)))
+    (setf (aref *td-blk* 0) (logior #x80 (ash #x7F 8) (ash #x08 16)) (aref *td-blk* 1) 0)
+    (setq ok (logand ok (gtd-fcheck d "BC4-SNORM-F32" +texdec-bc4-snorm+ 4 4 2 2 4 2 #xBF800000 #x3F800000)))
     (dotimes (i 4) (setf (aref *td-blk* i) (td-rnd)))
     (setq ok (logand ok (gtd-check d "BC5-UNORM" +texdec-bc5-unorm+ 4 4 4 4 0 1 4 4 0)))
     (dotimes (i 4) (setf (aref *td-blk* i) (td-rnd)))
     (setq ok (logand ok (gtd-check d "BC5-SNORM" +texdec-bc5-snorm+ 4 4 4 4 0 1 4 4 0)))
-    (gtd-run d "BC5-UNORM-F32" +texdec-bc5-unorm+ 4 4 4 4 2 1 4 8)
+    (setf (aref *td-blk* 0) (logior 0 (ash 255 8)) (aref *td-blk* 1) 0
+          (aref *td-blk* 2) (logior 255 (ash 0 8)) (aref *td-blk* 3) 0)
+    (setq ok (logand ok (gtd-fcheck d "BC5-UNORM-F32" +texdec-bc5-unorm+ 4 4 2 4 8 1 0 #x3F800000)))
     (setf (aref *td-blk* 0) 3 (aref *td-blk* 1) (logior (ash #x3FF 3) (ash #x200 13))
           (aref *td-blk* 2) (ash 15 4) (aref *td-blk* 3) 0
           (aref *td-blk* 4) (logior (logand (td-rnd) #xFFFFFFE0) 6)

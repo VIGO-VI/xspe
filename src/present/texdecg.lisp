@@ -10,13 +10,26 @@
 ;;;;
 ;;;;   (texdecg-body kind float)   the graph of decoder KIND (SXG-BEGIN to SXG-END) -> 1
 ;;;;   (texdecg-frame kind)        the words of its frame
-;;;; Not yet: the float outputs (BC4 and BC5 with flag bit 1): refused, *TEXDECG-WHY* 1.
+;;;; The float outputs (BC4 and BC5 with flag bit 1: R32 / R32G32 SFLOAT) are texdec.lisp's
+;;;; SX-UNORM-TO-F32 and SX-SNORM-TO-F32 as grv's float kinds: u2f(v) / 65535, and max(i2f(v) / 32767, -1)
+;;;; (v the 16-bit channel, sign-extended for SNORM), each rounded to nearest even (fdiv exact: an
+;;;; expansion on gen 9, docs/float.md).
 
 (in-package :present)
 
 (define-sxg-codecs)
 
-(defparameter *texdecg-why* 0 "0, or why a body was not built: 1 a float output")
+(defparameter *texdecg-why* 0 "0, or why a body was not built (no reason is left: always 0)")
+
+(defun texdecg-f32 (snorm v)
+  "the 16-bit channel V (a node) as an R32 SFLOAT: UNORM u2f(v) / 65535, SNORM max(i2f(v) / 32767, -1)"
+  (declare (type u32 snorm v))
+  (if (= snorm 1)
+      (sxg-node "fmax"
+                (sxg-node "fdiv" (sxg-node "i2f" (sxg-node "asr" (sxg-node "shl" v (sxg-const 16)) (sxg-const 16)))
+                          (sxg-const #x46FFFE00))
+                (sxg-const #xBF800000))
+      (sxg-node "fdiv" (sxg-node "u2f" (sxg-node "and" v (sxg-const #xFFFF))) (sxg-const #x477FFF00))))
 
 (defun texdecg-src (off)
   "source word OFF (a node) of the block, clamped to the last (word 5)"
@@ -78,7 +91,6 @@
   "the graph of decoder KIND, its float output when FLOAT 1 -> 1, or 0 (*TEXDECG-WHY*)"
   (declare (type u32 kind float))
   (setq *texdecg-why* 0)
-  (when (= float 1) (setq *texdecg-why* 1) (return-from texdecg-body 0))
   (sxg-begin)
   (let* ((tidx (sx (+ (sxg-gid 0) (* (sxg-gid 1) (param 6))))) (texels (sxg-param (sxg-const 0))))
     (declare (type u32 tidx texels))
@@ -95,7 +107,7 @@
       (10 (sxg-codec-zero core::bc7-texel))
       (11 (sxg-codec-zero core::e5b9g9r9-texel-words))
       (12 (sxg-codec-zero core::astc-texel)))
-    (if (or (= kind +texdec-bc4-unorm+) (= kind +texdec-bc4-snorm+))
+    (if (and (= float 0) (or (= kind +texdec-bc4-unorm+) (= kind +texdec-bc4-snorm+)))
         ;; R16, two texels an invocation: 2i, and 2i + 1 when there is one
         (let* ((t0 (sxg-node "shl" tidx (sxg-const 1))) (m (sxg-when-begin (sxg-node "ult" t0 texels))))
           (declare (type u32 t0 m))
@@ -110,10 +122,15 @@
           (sxg-when-end m))
         (let ((m (sxg-when-begin (sxg-node "ult" tidx texels))))
           (declare (type u32 m))
-          (if (= kind +texdec-e5b9g9r9+)
-              (progn
-                (sxg-codec-call core::e5b9g9r9-texel-words (texdecg-src tidx))
-                (texdecg-px-store (sxg-node "shl" tidx (sxg-const 1))))
+          (if (or (= kind +texdec-e5b9g9r9+) (and (= float 1) (or (= kind +texdec-bc4-unorm+) (= kind +texdec-bc4-snorm+))))
+              (if (= kind +texdec-e5b9g9r9+)
+                  (progn
+                    (sxg-codec-call core::e5b9g9r9-texel-words (texdecg-src tidx))
+                    (texdecg-px-store (sxg-node "shl" tidx (sxg-const 1))))
+                  ;; BC4 to R32 SFLOAT: a texel an invocation
+                  (let ((sn (if (= kind +texdec-bc4-snorm+) 1 0)))
+                    (declare (type u32 sn))
+                    (texdecg-store tidx (texdecg-f32 sn (texdecg-bc4 sn tidx)))))
               (let* ((astc (if (= kind +texdec-astc+) 1 0))
                      (w (sxg-param (sxg-const 3)))
                      (bw (if (= astc 1) (sxg-param (sxg-const 8)) (sxg-const 4)))
@@ -133,8 +150,20 @@
                       (case kind
                         (2 (texdecg-store tidx (sxg-codec-call core::bc2-texel-words w0 w1 w2 w3 lx ly)))
                         (3 (texdecg-store tidx (sxg-codec-call core::bc3-texel-words w0 w1 w2 w3 lx ly)))
-                        (6 (texdecg-store tidx (sxg-codec-call core::bc5-unorm-texel w0 w1 w2 w3 lx ly)))
-                        (7 (texdecg-store tidx (sxg-codec-call core::bc5-snorm-texel w0 w1 w2 w3 lx ly)))
+                        ((6 7)
+                         (let ((rg (if (= kind +texdec-bc5-snorm+)
+                                       (sxg-codec-call core::bc5-snorm-texel w0 w1 w2 w3 lx ly)
+                                       (sxg-codec-call core::bc5-unorm-texel w0 w1 w2 w3 lx ly)))
+                               (sn (if (= kind +texdec-bc5-snorm+) 1 0)))
+                           (declare (type u32 rg sn))
+                           (if (= float 1)
+                               ;; R32G32 SFLOAT: two words a texel
+                               (let ((o (sxg-node "shl" tidx (sxg-const 1))))
+                                 (declare (type u32 o))
+                                 (texdecg-store o (texdecg-f32 sn rg))
+                                 (texdecg-store (sxg-node "add" o (sxg-const 1))
+                                                (texdecg-f32 sn (sxg-node "shr" rg (sxg-const 16)))))
+                               (texdecg-store tidx rg))))
                         ((8 9)
                          (sxg-codec-call core::bc6h-texel-words w0 w1 w2 w3 lx ly
                                          (sxg-const (if (= kind +texdec-bc6h-sf16+) 1 0)))

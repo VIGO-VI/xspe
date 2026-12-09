@@ -150,6 +150,39 @@
 (check "pcmpistri ranges steps" (step-bytes #x1550 #x66 #x0F #x3A #x63 #xCA #x04) +x86-ok+)
 (check "pcmpistri ranges: b at 2" (list (gpr 1) (flags)) (list 2 "C--ZS-"))
 
+;;; PCMPESTRI/M's lengths, the absolute value of the length register saturated to 16 (8) elements; EAX
+;;; and EDX, RAX and RDX with REX.W (the "Effective Operand Size" tables) or VEX.W1 (*unverified*).
+;;; "lo" (xmm1) in "hello" (xmm2), equal ordered (#x0C): at 3 for the lengths 2 and 5; xmm1's length 16
+;;; ("lo" and 14 zeros): none, ECX 16, SF clear
+(setf (aref (x86-xmm *cpu*) 1) #x6F6C (aref (x86-xmm *cpu*) 2) #x6F6C6C6568)
+(setf (aref (x86-gprs *cpu*) 0) #x100000002 (aref (x86-gprs *cpu*) 2) 5)
+(check "pcmpestri, RAX 2^32 + 2, no REX.W steps" (step-bytes #x1560 #x66 #x0F #x3A #x61 #xCA #x0C) +x86-ok+)
+(check "pcmpestri, RAX 2^32 + 2, no REX.W: EAX 2" (list (gpr 1) (flags)) (list 3 "C--ZS-"))
+(check "pcmpestri REX.W, RAX 2^32 + 2 steps" (step-bytes #x1570 #x66 #x48 #x0F #x3A #x61 #xCA #x0C) +x86-ok+)
+(check "pcmpestri REX.W, RAX 2^32 + 2: 16" (list (gpr 1) (flags)) (list 16 "---Z--"))
+(setf (aref (x86-gprs *cpu*) 0) #xFFFFFFFFFFFFFFFE (aref (x86-gprs *cpu*) 2) #xFFFFFFFFFFFFFFFB)
+(check "pcmpestri REX.W, RAX -2, RDX -5 steps" (step-bytes #x1580 #x66 #x48 #x0F #x3A #x61 #xCA #x0C) +x86-ok+)
+(check "pcmpestri REX.W, RAX -2, RDX -5: 2 and 5" (list (gpr 1) (flags)) (list 3 "C--ZS-"))
+(setf (aref (x86-gprs *cpu*) 0) #xFFFFFFFE (aref (x86-gprs *cpu*) 2) 5)
+(check "pcmpestri REX.W, RAX 2^32 - 2 steps" (step-bytes #x1590 #x66 #x48 #x0F #x3A #x61 #xCA #x0C) +x86-ok+)
+(check "pcmpestri REX.W, RAX 2^32 - 2 (not -2): 16" (list (gpr 1) (flags)) (list 16 "---Z--"))
+(setf (aref (x86-gprs *cpu*) 0) #x8000000000000000)
+(check "pcmpestri REX.W, RAX -2^63 steps" (step-bytes #x15A0 #x66 #x48 #x0F #x3A #x61 #xCA #x0C) +x86-ok+)
+(check "pcmpestri REX.W, RAX -2^63: 16" (list (gpr 1) (flags)) (list 16 "---Z--"))
+(setf (aref (x86-gprs *cpu*) 0) #x100000002)
+(check "vpcmpestri VEX.W1 steps" (step-bytes #x15B0 #xC4 #xE3 #xF9 #x61 #xCA #x0C) +x86-ok+)
+(check "vpcmpestri VEX.W1, RAX 2^32 + 2: 16" (list (gpr 1) (flags)) (list 16 "---Z--"))
+(check "vpcmpestri VEX.W0 steps" (step-bytes #x15C0 #xC4 #xE3 #x79 #x61 #xCA #x0C) +x86-ok+)
+(check "vpcmpestri VEX.W0, EAX 2" (list (gpr 1) (flags)) (list 3 "C--ZS-"))
+;;; unsigned words, equal each, the mask's bits (#x09): RAX -9 and RDX 2^63 - 1
+;;; saturate to 8, all equal
+(setf (aref (x86-xmm *cpu*) 1) #x00010002000300040005000600070008
+      (aref (x86-xmm *cpu*) 2) #x00010002000300040005000600070008
+      (aref (x86-gprs *cpu*) 0) #xFFFFFFFFFFFFFFF7 (aref (x86-gprs *cpu*) 2) #x7FFFFFFFFFFFFFFF)
+(check "pcmpestrm REX.W, words, RAX -9 steps" (step-bytes #x15D0 #x66 #x48 #x0F #x3A #x60 #xCA #x09) +x86-ok+)
+(check "pcmpestrm REX.W, words, RAX -9, RDX 2^63 - 1: 8 and 8" (list (aref (x86-xmm *cpu*) 0) (flags))
+       (list #xFF "C----O"))
+
 ;;; A byte register AH..BH and an operand of its stand-in's number (guest.lisp's X86-HI-CLASH-P): MOVZX EDI, BH
 ;;; (0F B6 FF) as a Unity game's, with R15 in BH's place and put back; MOVSX ESP, AH (0F BE E4)
 (fresh 0)

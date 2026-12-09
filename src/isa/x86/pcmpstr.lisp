@@ -21,11 +21,21 @@
 ;;;;   the bits, zero-extended; 1 each bit made its element's all ones).
 ;;;;
 ;;;; The lengths: implicit (I) the index of the first zero element, explicit
-;;;; (E) |EAX| and |EDX| at most the count. The flags: CF IntRes2 /= 0, ZF
-;;;; xmm2's length short of the count, SF xmm1's, OF IntRes2 bit 0, AF and PF
-;;;; 0. With REX.W / VEX.W1 the explicit forms read RAX and RDX: not done
-;;;; here (the lengths saturate the same unless EAX's or EDX's upper half is
-;;;; what tells them apart).
+;;;; (E) the absolute value of the length register, saturated to the count:
+;;;; "The input length register is EAX/RAX (for xmm1) or EDX/RDX (for
+;;;; xmm2/m128) ... The length of each input is interpreted as being the
+;;;; absolute-value of the value in the length register. The absolute-value
+;;;; computation saturates to 16 (for bytes) and 8 (for words) ... when the
+;;;; value in the length register is greater than 16 (8) or less than -16
+;;;; (-8)" (the PCMPESTRI and PCMPESTRM pages, Description; the page says
+;;;; "based on the value of imm8[bit3]", section 4.1.2 puts the element size
+;;;; in imm8 [0], which this follows). Their "Effective Operand Size" tables
+;;;; name the length registers EAX and EDX in 16, 32 and 64-bit modes, RAX and
+;;;; RDX in "64 bit + REX.W": the REX.W forms below (66 REX.W 0F 3A 61/60) read
+;;;; all 64 bits. The VEX forms' rows name no W; VEX.W1 is taken as REX.W
+;;;; there (*unverified*: the table names only REX.W). The flags: CF IntRes2
+;;;; /= 0, ZF xmm2's length short of the count, SF xmm1's, OF IntRes2 bit 0,
+;;;; AF and PF 0.
 
 (in-package :isa.x86)
 
@@ -47,11 +57,15 @@
         (setq len i more 0)))
     len))
 
-(defun x86-pcmpstr-explicit (r imm)
-  "|R| (R a signed 32-bit length), at most the element count"
-  (declare (type u64 r imm))
-  (let ((n (if (logbitp 0 imm) 8 16)) (s (sext 32 (wrap 32 r))))
-    (min n (if (< s 0) (- s) s))))
+(defun x86-pcmpstr-explicit (r imm wide)
+  "|R|, at most the element count: R a signed 32-bit length (EAX, EDX), or 64-bit with WIDE 1 (RAX, RDX)"
+  (declare (type u64 r imm wide))
+  (let ((n (if (logbitp 0 imm) 8 16)) (s (if (= wide 1) (sext 64 r) (sext 32 (wrap 32 r)))))
+    (declare (type s64 n s))
+    ;; saturated before the negation: -(-2^63) has no s64
+    (cond ((or (>= s n) (<= s (- n))) n)
+          ((< s 0) (- s))
+          (t s))))
 
 (defun x86-pcmpstr-bool (a b i j la lb imm)
   "BoolRes[I,J] of xmm1 A (length LA) and xmm2 B (length LB), forced past the lengths -> 0 or 1"
@@ -112,14 +126,14 @@
         m)))
 
 ;; the forms: I or E (the lengths), I or M (the result); A xmm1, B xmm2/m128, IMM the control byte
-(macrolet ((defpcmpstr (name opcode asm page cpuid explicit index)
+(macrolet ((defpcmpstr (name opcode asm page cpuid explicit index &optional (wide 0))
              `(defx86 ,name ,opcode
                 ((dest :reg vec 128 :r) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r)
                  ,@(unless index '((res :fixed vec 128 :w :fixed 0))))
                 (:asm ,asm) (:page ,page) (:vlen 128) (:cpuid ,@cpuid)
                 (let ((la 0) (lb 0) (r 0))
-                  (setq la ,(if explicit '(x86-pcmpstr-explicit rax src2) '(x86-pcmpstr-implicit dest src2))
-                        lb ,(if explicit '(x86-pcmpstr-explicit rdx src2) '(x86-pcmpstr-implicit src1 src2)))
+                  (setq la ,(if explicit (list 'x86-pcmpstr-explicit 'rax 'src2 wide) '(x86-pcmpstr-implicit dest src2))
+                        lb ,(if explicit (list 'x86-pcmpstr-explicit 'rdx 'src2 wide) '(x86-pcmpstr-implicit src1 src2)))
                   (setq r (x86-pcmpstr dest src1 la lb src2))
                   ,(if index
                        '(setq rcx (x86-pcmpstr-index r src2))
@@ -135,4 +149,9 @@
   (defpcmpstr vpcmpestri.xmm.xmm/m128.imm8 "VEX.128.66.0F3A 61 /r ib" "VPCMPESTRI xmm1, xmm2/m128, imm8" "PCMPESTRI" (:avx) t t)
   (defpcmpstr vpcmpestrm.xmm.xmm/m128.imm8 "VEX.128.66.0F3A 60 /r ib" "VPCMPESTRM xmm1, xmm2/m128, imm8" "PCMPESTRM" (:avx) t nil)
   (defpcmpstr vpcmpistri.xmm.xmm/m128.imm8 "VEX.128.66.0F3A.WIG 63 /r ib" "VPCMPISTRI xmm1, xmm2/m128, imm8" "PCMPISTRI" (:avx) nil t)
-  (defpcmpstr vpcmpistrm.xmm.xmm/m128.imm8 "VEX.128.66.0F3A.WIG 62 /r ib" "VPCMPISTRM xmm1, xmm2/m128, imm8" "PCMPISTRM" (:avx) nil nil))
+  (defpcmpstr vpcmpistrm.xmm.xmm/m128.imm8 "VEX.128.66.0F3A.WIG 62 /r ib" "VPCMPISTRM xmm1, xmm2/m128, imm8" "PCMPISTRM" (:avx) nil nil)
+  ;; "64 bit + REX.W": the lengths in RAX and RDX
+  (defpcmpstr pcmpestri.xmm.xmm/m128.imm8~2 "66 REX.W 0F 3A 61 /r ib" "PCMPESTRI xmm1, xmm2/m128, imm8" "PCMPESTRI" (:sse4-2) t t 1)
+  (defpcmpstr pcmpestrm.xmm.xmm/m128.imm8~2 "66 REX.W 0F 3A 60 /r ib" "PCMPESTRM xmm1, xmm2/m128, imm8" "PCMPESTRM" (:sse4-2) t nil 1)
+  (defpcmpstr vpcmpestri.xmm.xmm/m128.imm8~2 "VEX.128.66.0F3A.W1 61 /r ib" "VPCMPESTRI xmm1, xmm2/m128, imm8" "PCMPESTRI" (:avx) t t 1)
+  (defpcmpstr vpcmpestrm.xmm.xmm/m128.imm8~2 "VEX.128.66.0F3A.W1 60 /r ib" "VPCMPESTRM xmm1, xmm2/m128, imm8" "PCMPESTRM" (:avx) t nil 1))

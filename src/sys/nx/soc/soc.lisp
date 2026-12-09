@@ -618,6 +618,12 @@
       (unless (and (> *soc-ring-n* 0) (= (aref *soc-ring* last) (wrap 32 pa))
                    (= (aref *soc-ring* (+ last 1)) v) (= (aref *soc-ring* (+ last 2)) w))
         (let ((k (* 3 (logand *soc-ring-n* 63))))
+          ;; --log 2: an access to the APE's space (702C_0000h-702F_FFFFh, no device of it described), a
+          ;; run of the same access said once
+          (when (and (>= pa #x702C0000) (< pa #x70300000))
+            (if (= w 1)
+                (say 2 "nx soc: APE write " (hex pa 8) " " (hex v 8))
+                (say 2 "nx soc: APE read " (hex pa 8) " " (hex v 8))))
           (setf (aref *soc-ring* k) (wrap 32 pa) (aref *soc-ring* (+ k 1)) v (aref *soc-ring* (+ k 2)) w)
           (setq *soc-ring-n* (+ *soc-ring-n* 1))))))
   nil)

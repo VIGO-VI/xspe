@@ -26,7 +26,7 @@
 # they are set for every host layer and pair in src/isel, whatever the build
 # selects. xspe_isel_host_pairs: the build's pairs onto its CPU host.
 # the run-time RVSDG (grv.lisp, docs/meta.md): loaded by the back ends that build it, after XSPE_ISEL_CORE's
-# package.lisp; no kit's yet
+# package.lisp: an i915 kit's (below)
 set(XSPE_ISEL_GRV ${CMAKE_CURRENT_LIST_DIR}/grv.lisp)
 set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
@@ -55,6 +55,11 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/pair.lisp
     ${CMAKE_CURRENT_LIST_DIR}/front.lisp)
 list(APPEND XSPE_LISP ${XSPE_ISEL_CORE})
+# a raw GPU host builds its shaders as grv graphs (no SPIR-V): grv.lisp and the back end; its plans are the
+# build's (cmake/kit.cmake runs grvrules.lisp, cmake/grvi915.lisp) and come right after the back end
+if(XSPE_GPU STREQUAL "i915" AND XSPE_I915_MODEL STREQUAL "cfl")
+    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvi915.lisp)
+endif()
 
 set(xspe_isel_family_tails)
 function(xspe_pair_name isa out)

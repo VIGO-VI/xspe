@@ -157,6 +157,26 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
         list(INSERT kit_lisp ${at} ${kit_plans})
     endif()
+    # grv's plans on gen 9's EU (src/isel/grvrules.lisp, cmake/grvi915.lisp), proved once per change of what
+    # they depend on and loaded right after the back end that turns them into its switches
+    if(XSPE_GPU STREQUAL "i915" AND XSPE_I915_MODEL STREQUAL "cfl")
+        set(kit_grvplans ${XSPE_GEN_DIR}/grvi915pl.lisp)
+        set(kit_grvplans_in ${XSPE_CORE} ${XSPE_I915} ${XSPE_ISEL_CORE} ${XSPE_ISEL_I915} ${XSPE_ISEL_GRV}
+            ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp)
+        add_custom_command(OUTPUT ${kit_grvplans}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_grvplans_in}"
+                -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvi915.lisp -DOUT=${kit_grvplans}
+                ${xspe_isplans_cache} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            DEPENDS ctil ${kit_grvplans_in} ${PROJECT_SOURCE_DIR}/cmake/grvi915.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+            COMMENT "isel: grv's plans on gen 9's EU"
+            VERBATIM)
+        list(FIND kit_lisp ${PROJECT_SOURCE_DIR}/src/isel/grvi915.lisp at)
+        if(at LESS 0)
+            message(FATAL_ERROR "kit.cmake: no src/isel/grvi915.lisp in XSPE_LISP")
+        endif()
+        math(EXPR at "${at} + 1")
+        list(INSERT kit_lisp ${at} ${kit_grvplans})
+    endif()
     # the PPU -> IA-32 plans (src/isel/ppci386.lisp), the same way: searched with what the kit
     # loads up to that file
     if("ppci386" IN_LIST xspe_isel_host_pairs)

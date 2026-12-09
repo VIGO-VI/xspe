@@ -63,10 +63,12 @@ set(XSPE_PRESENT_DX12
     ${CMAKE_CURRENT_LIST_DIR}/texcache.lisp
     ${CMAKE_CURRENT_LIST_DIR}/progs.lisp)
 # on an Intel GPU (XSPE_GPU=i915): the GPU's fills of guest memory through the freebsd-drm host (i9frame.lisp),
-# pictures to the platform's screen (vdhosts.lisp's)
+# pictures to the platform's screen (vdhosts.lisp's); SX's forms built as grv graphs (sxgrv.lisp: the build's
+# choice of sink, SPIR-V's sx.lisp on Vulkan)
 set(XSPE_PRESENT_I9
     ${CMAKE_CURRENT_LIST_DIR}/i9pkg.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdhosts.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sxgrv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i9frame.lisp)
 # on the CPU (XSPE_GPU=sw): the software rasterizer over the abstract state (swraster.lisp), the machine's
 # programs on core's shading machine (swshade.lisp), pictures to the platform's screen (vdhosts.lisp's)

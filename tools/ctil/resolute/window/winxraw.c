@@ -228,13 +228,14 @@ static int connect_once(void)
 		return X.lost ? -1 : 0;
 	if (xr_connect(getenv("DISPLAY")))
 		return -1;
+	/* the atoms first: their replies come with the facts' (dynamic), or are the one wait (native) */
+	for (k = 0; k < A_ATOMS; k++)
+		rq_intern(k);
+	last = X.seq;
 	if (xr_start_facts()) {
 		xr_disconnect();
 		return -1;
 	}
-	for (k = 0; k < A_ATOMS; k++)
-		rq_intern(k);
-	last = X.seq;
 	/* the hidden cursor where XFIXES cannot hide it: an empty 1x1 glyph */
 	if (!(XRAW_HAS(XFIXES) && XRAW_VER(XFIXES, 4, 0))) {
 		uint32_t pm = rq_create_pixmap(1, X.root, 1, 1);

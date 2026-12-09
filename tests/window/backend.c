@@ -165,13 +165,21 @@ static void vulkan(uint32_t w)
 int main(void)
 {
 	uint32_t w, head0;
+	struct timespec t0, t1;
 	setvbuf(stdout, NULL, _IONBF, 0);
+	clock_gettime(CLOCK_MONOTONIC, &t0);
 	if (!CTIL_N(win_available)()) {
 		printf("skipped: the %s back end has no display here\n", CTIL_WINDOW_HOST);
 		return 77;
 	}
 	for (w = 0; w < CTIL_WIN_N; w++) {
 		CHECK(CTIL_N(win_open)(w, 320, 240, CTIL_WIN_OPEN_PICTURE | CTIL_WIN_OPEN_VULKAN) == 0, "window %u: open", w);
+		if (w == 0) {
+			/* the connection and the first window: the setup and the start's round trips */
+			clock_gettime(CLOCK_MONOTONIC, &t1);
+			printf("connect + open: %ld us\n", (long)((t1.tv_sec - t0.tv_sec) * 1000000L +
+								 (t1.tv_nsec - t0.tv_nsec) / 1000));
+		}
 		CHECK(CTIL_N(host_win_get)(w, CTIL_WIN_GET_FLAGS) & CTIL_WIN_OPEN, "window %u: not OPEN", w);
 		CHECK(pump_until(w, CTIL_WIN_GET_PIXELS, ~0u, 320 | 240 << 16), "window %u: pixels %08x, not 320x240", w,
 		      CTIL_N(host_win_get)(w, CTIL_WIN_GET_PIXELS));

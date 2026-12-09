@@ -138,13 +138,22 @@ its code is compiled in:
 |---|---|---|
 | `sdl3` | unix | SDL 3's gamepads (every one a slot), the keyboard (by scancode = usage, in place) and the keyboard as pad 0 when there is a window |
 | `dos` | dos | the PC keyboard through the 8042 and the loader's IRQ 1, set 1 to usages; the gameport at 201h (below) |
+| `x11_raw` | unix | the x11_raw window's own connection (one socket, one pump): XI2's raw events where the server has XI 2.0, else the core events; both compiled in (hid/hidxraw.c) |
+| `x11_raw_xi2` | unix | the same, XI2's raw events only: RawKeyPress/Release, RawButtonPress/Release, RawMotion |
+| `x11_raw_core` | unix | the same, the core events only: KeyPress/Release, ButtonPress/Release, MotionNotify |
+| `x11_xinput` | unix | the x11_xcb (or x11_xlib) window's XCB connection, XI2's raw events through xcb-xinput (hid/hidxcb.c) |
+| `x11_core` | unix | the x11_xcb (or x11_xlib) window's XCB connection, the core events |
 | `ainput` | Android app (API 21+) | the activity's AInputQueue drained in the pump; unbuffered dispatch from API 30 (`android/ainput.c`, [docs/android.md](android.md#input)) |
 | `evdev` | rooted Android, Linux, FreeBSD | `/dev/input/event*` (or `KIT_INPUT_DEV`), non-blocking reads, CLOCK_MONOTONIC stamps, `KIT_INPUT_GRAB=1` to grab (`unix/evdev.c`) |
 | `none` | unix, dos, android | nothing connected but slot 0, nothing pressed: tests and headless runs; the pad script still drives slot 0 |
 | `sdl` | | an alias: `sdl3` |
 | `android` | | an alias: `ainput` in an app, `evdev` rooted |
+| `x11` | | an alias: `x11_raw`, then `x11_xinput`, then `x11_core` (the first that pairs with the window) |
 
-Default: `sdl` when SDL 3 is found, `dos` on MS-DOS, `android` on Android, else `none`. Configure prints what a
+Default: `x11` with an X11 window host, `sdl` when SDL 3 is found, `dos` on MS-DOS, `android` on Android, else
+`none`. An X11 input back end reads its window's connection, so configure refuses a mismatched pair: the
+`x11_raw*` input needs the `x11_raw` window, and `x11_xinput` / `x11_core` need `x11_xcb` or `x11_xlib` (XCB's
+connection, through XGetXCBConnection for Xlib). Configure prints what a
 name resolves to. A row is added to `cmake/switch.cmake`'s
 `xspe_host_option(XSPE_INPUT_HOST ...)` table, as `name|platforms|doc` or,
 for an alias, `name|=candidate,candidate|doc`; a back end that cannot be
@@ -171,6 +180,45 @@ These stay stable for other back ends (the window work's xi2, x11 and
 rawinput): `host_hid_sample` and its order (pump, pad, script merge, write,
 stamp), the `keys` array by usage read in place, and the script layer
 (below).
+
+### The X11 back ends
+
+hid/hidx11.c is shared by hidxraw.c and hidxcb.c. Each back end's `hidb_pump` is the window's non-blocking pump
+(`host_win_pump`), which hands it the device events in place: x11_raw's from its own receive buffer, XCB's from
+`xcb_poll_for_event`'s buffer.
+- **Keys**: an X keycode is the evdev code + 8 on servers with the evdev keycodes (xkeyboard-config's
+  keycodes/evdev: Xorg with libinput or evdev, Xvfb, Xwayland [XKB-EVDEV]). A table takes the evdev code
+  ([EVDEV-CODES]) to its usage on page 07h ([HID-UT], the pairs as [KEYCODEMAPDB] has them). The keys down are an
+  array by usage, read in place (`hidb_keys`), and the key events are queued with the modifiers held after them.
+- **Focus**: XI2's raw events go to the root, whichever window has the focus [XI2PROTO]. So keys and buttons are
+  taken only while a window of ours has it, and every key is let go when the focus leaves.
+- **Mode**: with XI2 selected (x11_raw, x11_raw_xi2, x11_xinput), the keys and buttons come from the raw events.
+  The core events then only place the pointer, and XIKeyRepeat's repeats are dropped. RawMotion's valuators 0
+  and 1 are summed (relative motion, for a captured cursor).
+- **Pointer**: button 1 (touch panel 0) or button 3 (panel 1) held, at its place in window 0, 0..65535.
+- **Slot 0** is the keyboard as a pad (`ctil_hid_keypad`), as sdl3's.
+
+**Latency** (`window_hid_*`, tests/window/input.c: XTEST fakes A 300 times down and up on the tests' Xvfb, and
+each change is read by a loop of `host_hid_sample`; the clock is read before the XTEST request is encoded, so the
+server's handling is counted; fbsd-srv, xorg-vfbserver 21.1.26, 2026-12-09):
+
+| window / input | min | median | p99 | max |
+|---|---|---|---|---|
+| x11_raw / x11_raw (XI2 raw) | 6.7 us | 6.9 us | 7.7 us | 25.1 us |
+| x11_raw / x11_raw_xi2 | 6.8 us | 6.9 us | 8.0 us | 28.0 us |
+| x11_raw / x11_raw_core | 2.8 us | 5.1 us | 11.3 us | 1122.7 us |
+| x11_xcb / x11_xinput (XI2 raw) | 7.6 us | 7.8 us | 8.9 us | 29.3 us |
+| x11_xcb / x11_core | 6.5 us | 6.7 us | 7.7 us | 30.7 us |
+| x11_xlib / x11_xinput | 7.7 us | 8.0 us | 9.7 us | 48 ms (one) |
+| x11_xlib / x11_core | 6.9 us | 7.1 us | 7.9 us | 190 us |
+| sdl3 (SDL 3.4.16's x11 driver) / sdl3 | 12.7 us | 13.1 us | 20.2 us | 95 ms (one) |
+
+Most of each figure is the server's: XTEST's request, the event's delivery and its write.
+- **Raw against XCB**: on the same path, x11_raw reads 0.9 us sooner than XCB, a malloc and a lock less.
+- **Against SDL**: x11_raw is about half SDL's time, because SDL_PumpEvents does more per pump.
+- **XI2 raw against core**: the raw events cost the server more than the core ones (5.1 against 6.9 us
+  median on x11_raw), but they carry no autorepeat and come whichever window has the pointer.
+- **The single maxima**: Xvfb's first keymap work, once.
 
 ### The dos back end
 

@@ -4374,11 +4374,27 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
 ### Host: window systems (docs/window.md)
 
-- **[XPROTO]** X Window System Protocol, X Version 11 (the core protocol:
-  CreateWindow, MapWindow, ConfigureNotify, FocusIn/FocusOut and their
-  NotifyGrab/NotifyUngrab modes, PropertyNotify, GetInputFocus, CopyArea,
-  GetImage), as libxcb 1.17.0 generates it, `include/xcb/xproto.h`
+- **[XPROTO]** X Window System Protocol, X Consortium Standard, X Version 11,
+  Release 7.7, Version 1.0 (R. W. Scheifler), `x11protocol.txt` from
+  https://www.x.org/releases/X11R7.7/doc/xproto/ (SHA-256
+  `043224b4528ece6ad6e66fd9b52a9fdaf64d532783b3423103d082a5a8201278`, read
+  2026-12-09): the connection setup (the byte-order byte, the authorization
+  name and data, the setup reply's fields, formats, screens, depths and
+  visuals), the resource ids from base and mask, the requests' encodings
+  (CreateWindow, ChangeWindowAttributes, DestroyWindow, MapWindow,
+  ConfigureWindow, InternAtom, ChangeProperty, GetProperty, SendEvent,
+  GrabPointer, UngrabPointer, SetInputFocus, GetInputFocus, CreatePixmap,
+  FreePixmap, CreateGC, FreeGC, CopyArea, GetImage, CreateCursor,
+  QueryExtension), the 32-byte events, errors and replies with their 16-bit
+  sequence numbers, GenericEvent's length, the predefined atoms (ATOM 4,
+  STRING 31, WINDOW 33, WM_NAME 39) and the events' fields (KeyPress,
+  ButtonPress, MotionNotify, FocusIn/FocusOut and their NotifyGrab/NotifyUngrab
+  modes, ConfigureNotify, PropertyNotify, ClientMessage, Map/UnmapNotify):
+  xraw.c and winxraw.c. Also as libxcb 1.17.0 generates it, `include/xcb/xproto.h`
   (SHA-256 `6f45223c52dc24621e7b307b26d39e4d7c884dc08900be619361e076fcac40ec`).
+  The authority file's record layout (family, address, number, name, data,
+  each a 2-byte big-endian count) is libXau's, as xauth(1) writes it
+  *(unverified against a document: read from the file the tests' xauth writes)*.
   Requests on one connection are processed in order, which is why a
   GetInputFocus reply after a CopyArea says the server has done the copy
   (winx11.c's segments).
@@ -4399,7 +4415,74 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   _NET_WM_STATE with _NET_WM_STATE_FULLSCREEN and _NET_WM_STATE_HIDDEN, the
   _NET_WM_STATE client message to the root (action 0 remove, 1 add; source
   1 a normal application), _NET_WM_NAME in UTF8_STRING.
-- **[MIT-SHM]** The MIT Shared Memory extension, version 1.2, as
+- **[PRESENT]** The Present Extension, Version 1.4, xorgproto 2025.1
+  `presentproto.txt` (SHA-256
+  `fe0f731420b5458efc4339dbea782046f1ace6ea4bece8a6e4dde363c0bddf65`) and
+  `presentproto.h` / `presenttokens.h` (SHA-256 of presentproto.h
+  `2a96502bcd195831be9f625275f3c83c3f02ea318721b2f3e9a49fc87e22fd5e`):
+  PresentPixmap's 72-byte encoding (target-msc, divisor, remainder, options:
+  Async), the target-msc rule (greater than the current: at it; else the next
+  field), PresentSelectInput with an event id, CompleteNotify (kind, mode, UST,
+  MSC) and IdleNotify (the pixmap) as GenericEvents; libxcb 1.17.0's
+  `xcb/present.h` (SHA-256
+  `67c7909705a210cd04966ca751599e1e6645b92bc614e5e8b6ecd5a69b4caab6`) and
+  `xcb_register_for_special_xge` for x11_xcb. The tests' Xvfb has Present 1.2.
+- **[DRI3PROTO]** The DRI3 Extension, Version 1.4, xorgproto 2025.1
+  `dri3proto.txt` (SHA-256
+  `be877b06ceb8a9255260920718767da07037e3a2705e08d6f29d1e2245190893`) and
+  `dri3proto.h` (SHA-256
+  `9c30e8b62204677c4eb1c2babeb776fede9a6b35966f5750ef9d6f55f92ce66b`):
+  PixmapFromBuffers (opcode 7, DRI3 1.2: up to four planes' stride and
+  offset, depth, bpp, the DRM modifier, the fds passed with the request),
+  PixmapFromBuffer (opcode 2, 1.0), ImportSyncobj (1.4, not used yet).
+- **[XI2PROTO]** The X Input Extension 2.x, `specs/XI2proto.txt` of
+  xorgproto tag xorgproto-2025.1 (SHA-256
+  `8b5b82041cddfcf31c5e15823ef5a8c4f80c71e41b5dd35e7d47476a5ae92f4b`), and
+  `XI2proto.h` / `XI2.h` of xorgproto 2025.1 (SHA-256 of XI2proto.h
+  `b419ceee6265f5e1b31ae4f09ad611c27dfc350be7daee0b16d9eb3fc69b62a5`):
+  XIQueryVersion (47), XISelectEvents (46) with XIAllMasterDevices, the raw
+  events (RawKeyPress 13 to RawMotion 17: detail, flags with XIKeyRepeat, the
+  valuator mask and FP3232 values), "RawEvents are sent exclusively to all
+  root windows" and regardless of the grab state. That an XI2 request before
+  XIQueryVersion is refused (BadRequest) is the X server's behaviour
+  *(unverified: not stated in the text)*; xraw always sends the version first.
+- **[XFIXES]** The XFIXES Extension, Version 6.1, xorgproto 2025.1
+  `fixesproto.txt` (SHA-256
+  `3920d061a22f96b4a5733e4167a13104982964fe0ce3eee5cda0024a1254f1c4`): the
+  version negotiated before any request ("behavior of the server is
+  undefined otherwise"), HideCursor (29) and ShowCursor (30) of version 4.
+- **[BIGREQ]** Big Requests Extension, X Version 11, Release 7.7, Version 2.0,
+  `bigreq.txt` from https://www.x.org/releases/X11R7.7/doc/bigreqsproto/
+  (SHA-256 `7d138ce4774e8b9a182370e1ff78241b9ef93a323ebf79e2d3da6ebde43b7885`):
+  BigReqEnable, the maximum request length in its reply.
+- **[XLIB-XCB]** libX11 1.8.14 `X11/Xlib-xcb.h` (SHA-256
+  `8682b048aa73c7448845b90b92de2cda848c09348a9c9342b5fe7ea15d37152b`):
+  XGetXCBConnection, XSetEventQueueOwner(XCBOwnsEventQueue).
+- **[XKB-EVDEV]** xkeyboard-config 2.48, `keycodes/evdev` (SHA-256
+  `5f48b3c4c5f6d7db41699bc1e7c714743508ee22fe2948640d3660b2c438d4f9`): the X
+  keycodes of the evdev rules are the evdev codes + 8 (<ESC> 9, <LWIN> 133,
+  <FK13> 191).
+- **[EVDEV-CODES]** evdev-proto 5.8 (FreeBSD's copy of Linux's uapi),
+  `linux/input-event-codes.h` (SHA-256
+  `0fd497dfd9c6d2c20546dc6a9b1a1ac8ffa67d161a43b7f7c48504c83a5b7d46`): the
+  KEY_* codes of hid/hidx11.c's table (each taken to its usage by [HID-UT]'s
+  page 07h, the pairs as [KEYCODEMAPDB] lists them).
+- **[XTEST]** libxcb 1.17.0 `xcb/xtest.h` (SHA-256
+  `9864ef03fc9f77e5bcf737aefc98b446af1f1c27c540aedd8ef68cc49b9bfe3d`):
+  FakeInput, the tests' keys and buttons (tests/window/input.c).
+- **[VK-DMABUF]** Vulkan-Headers 1.4.360 `vulkan/vulkan_core.h` (SHA-256
+  `eb573394fb407be7111731dc431f000206113c9cf649266edd73d1794f79623d`) and the
+  Vulkan 1.4 specification's VK_KHR_external_memory_fd,
+  VK_EXT_external_memory_dma_buf, VK_EXT_image_drm_format_modifier (the
+  modifier list, VK_IMAGE_ASPECT_MEMORY_PLANE_0_BIT_EXT's layout,
+  vkGetImageDrmFormatModifierPropertiesEXT), VK_KHR_external_semaphore_fd
+  (SYNC_FD) and VK_QUEUE_FAMILY_FOREIGN_EXT: vulkan/vkdmabuf.c.
+- **[MIT-SHM]** The MIT Shared Memory extension, X Version 11, Release 7.7,
+  Version 1.0 of the document (protocol 1.2), `shm.txt` from
+  https://www.x.org/releases/X11R7.7/doc/xextproto/ (SHA-256
+  `b5d72ce0a69482c26071f8a0cd732e83ee71670779adfdf48668987d1361130e`):
+  ShmAttach, ShmDetach, ShmCreatePixmap (a pixmap needs a writable attach: the
+  server answers BadAccess on a read-only one, seen on Xvfb). Also as
   `include/xcb/shm.h` of libxcb 1.17.0 has it (SHA-256
   `a95ebf5a7d7c84951678b5fe7f48e4b8e9343901190a375a19bd3db69599da7a`):
   ShmAttach of a System V segment, ShmCreatePixmap (a pixmap whose pixels are

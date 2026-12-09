@@ -3893,6 +3893,14 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   V66G_1024`, run by tests/isa/hexagon/qemuref.py with `-d cpu,nochain`
   and one instruction per block: the final registers of the programs in
   tests/isa/hexagon/qprog (qemuref.lisp). The machine is a V66.
+  sys.s starts from QEMU's reset (Monitor, SSR.EX). This binary differs
+  from the source pinned in [QEMUHEX] (11.2.0-rc1) in two points seen in
+  its log: a privileged instruction (`r15 = sgp0`) in User mode runs, with
+  no exception 0x1B (the source's translate.c raises it); an interrupt
+  taken after `swi` (interrupt 1) is logged as an exception 0x1E at pc 0
+  with cause 0xFFFFFFFF, and the thread goes to EVB + 8 (the source:
+  event 0x11, pc EVB + 0x44, cause 0xC1). We follow the source;
+  these two are tested in hexagon_sem only.
 - **[LLVMMC-HEX]** LLVM 23.1.2 (FreeBSD package llvm23): `llvm-mc23
   -triple=hexagon -mcpu=hexagonv73 -mattr=+audio --disassemble` for the
   text of every encoding (tests/isa/hexagon/encref.py, encref.lisp), and

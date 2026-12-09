@@ -8,7 +8,9 @@
 ;;;; QEMU) until the interpreter stops on that jump; then each register
 ;;;; QEMU logged that we model (R0-R31 and the user control registers)
 ;;;; must be the same. Printed: per program the count, then each
-;;;; difference. BADVA (system mode) is not compared.
+;;;; difference. BADVA (system mode) is not compared. A sys* program
+;;;; starts in system mode as QEMU's reset (reset-sys: Monitor, SSR.EX)
+;;;; and copies the S registers it checks into GPRs.
 
 (in-package :isa.hexagon)
 
@@ -33,6 +35,9 @@
         (poke-words addr words)
         (let ((cpu (make-hexagon)) (n 0) (same 0) (diffs nil))
           (funcall (mfn m "START") cpu addr 0)
+          ;; a sys* program starts as QEMU's reset: system mode, Monitor with SSR.EX
+          (when (and (>= (length name) 3) (string= (subseq name 0 3) "sys"))
+            (funcall (mfn m "RESET-SYS") cpu 0 addr))
           (let ((k (funcall (mfn m "RUN") cpu 100000)))
             (unless (= (hex-stop cpu) 1)
               (push (format nil "no stop after ~D packets, exc ~D" k (hex-exc cpu)) diffs)))

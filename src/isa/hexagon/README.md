@@ -114,7 +114,12 @@ the mode is User, an exception stops the run (stop 2). `sysmode` 1
   encref.lisp): every packet decodes to its instruction and every text
   llvm-mc gives is ours (23 packets llvm-mc refuses).
 - `hexagon_qemu`: the programs of `qprog/` against qemu-system-hexagon's
-  final registers ([QEMUHEX-RUN], qemuref.py, qemuref.lisp).
+  final registers ([QEMUHEX-RUN], qemuref.py, qemuref.lisp); 6 programs,
+  45 registers each, all the same. `sys.s` runs from reset in system
+  mode: EVB, tlbw, a translated load, tlbp, a TLB miss, rte to User,
+  trap0. qemu-system-hexagon 11.1.2 differs from its source in the
+  privilege check and interrupts ([QEMUHEX-RUN]): those are in
+  `hexagon_sem` only.
 - `hexagon_vers`: v5, v66 and v79 loaded together: which has which
   instruction, an illegal packet before V60, USR's FPSAT from V79.
 - `hexagon_regen` (with `-DXSPE_REGEN=ON`): a fresh hexgen run equals

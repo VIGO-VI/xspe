@@ -238,6 +238,8 @@ xspe_eval_test(core_texstore ${XSPE_CORE} ${xspe_tests}/core/texstore.lisp)
 xspe_eval_test(core_texfmt_pad ${XSPE_CORE} ${xspe_tests}/core/texfmt_pad.lisp)
 # the build's switches as a model (cmake/switch.cmake, docs/design.md "Build switches")
 xspe_eval_test(core_build ${XSPE_CORE} ${xspe_tests}/core/build.lisp)
+# the build's models of its host (cmake/buildmodel.cmake, docs/build-models.md)
+xspe_eval_test(core_hostmodel ${XSPE_CORE} ${xspe_tests}/core/hmodel.lisp)
 # WORKER-MAP (src/core/worker.lisp) in 3 worker processes (tools/ctil/src/worker.c): the results in
 # item order with their sharing, the output, and a worker that fails
 ctil_golden(core_worker --eval ${XSPE_GOLDEN_DIR}/core_worker.out ${XSPE_CORE} ${xspe_tests}/core/worker.lisp)

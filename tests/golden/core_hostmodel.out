@@ -1,0 +1,8 @@
+cpu native gpu native window native
+dynamic cpu NIL gpu NIL
+case probed
+cpu x86-64-v2 gpu dynamic window native
+dynamic cpu NIL gpu T
+case run-time checks
+cpu case a level
+[exit 0]

@@ -5,4 +5,4 @@
   (:use :cl :core :lib :dev)
   (:export
     #:opl #:make-opl #:opl-reset #:opl-read #:opl-write #:opl-catch-up #:opl-fm #:opl-src #:opl-model #:opl-made
-    #:opl-status #:+opl-rate+ #:opl-writes #:opl-take-write))
+    #:opl-status #:+opl-rate+ #:opl-writes #:opl-take-write #:opl-use-host))

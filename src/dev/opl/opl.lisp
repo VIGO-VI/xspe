@@ -30,9 +30,12 @@
 ;;;; output on both sides) go into the chip's source (OPL-SRC), which the
 ;;;; machine mixes.
 ;;;;
-;;;; A host that drives a real OPL takes the writes the program made
-;;;; (OPL-TAKE-WRITE: a ring of the last 256 register writes with their
-;;;; sample, the DOS resolute's hosts/opl.c).
+;;;; A host that drives a real OPL (OPL-USE-HOST: the machine chooses the
+;;;; one OPL it plays) gets each register write as it is made, with the
+;;;; output's frame then (HOST-FM-WRITE, AOUT-POS; the DOS resolute's
+;;;; oplhost.c); the chip's samples are then silence here, its timers and
+;;;; status still this chip's. A ring keeps the last 256 writes with their
+;;;; sample too (OPL-TAKE-WRITE), for a host that takes them itself.
 ;;;;
 ;;;; Not described: the YM3812's own rules where they differ from the
 ;;;; YMF262's in its OPL2 mode ([NUKED-OPL2]: its envelope mute, its channels'
@@ -61,6 +64,7 @@
   (wreg (make-array 256 :element-type '(unsigned-byte 32) :initial-element 0) :type (simple-array (unsigned-byte 32) (256)))
   (wat (make-array 256 :element-type '(unsigned-byte 64) :initial-element 0) :type (simple-array (unsigned-byte 64) (256)))
   (whead 0 :type u32) (wn 0 :type u32)
+  (real 0 :type u8)                     ; 1: a host's real OPL plays the writes (OPL-USE-HOST)
   (refused 0 :type u32))
 
 (defun opl-refuse (o bit)
@@ -78,10 +82,16 @@
   (aud-fm-reset (opl-fm o))
   (aud-src-set (opl-src o) +opl-rate+ out interp)
   (setf (opl-model o) model (opl-addr o) 0 (opl-wse o) 0 (opl-ctl o) 0 (opl-flags o) 0 (opl-made o) 0
-        (opl-whead o) 0 (opl-wn o) 0)
+        (opl-whead o) 0 (opl-wn o) 0 (opl-real o) 0)
   (dotimes (k 18) (setf (aref (opl-wf o) k) 0))
   (dotimes (k 2) (setf (aref (opl-start o) k) 0 (aref (opl-count o) k) 0))
   nil)
+
+(defun opl-use-host (o)
+  "the host's real OPL plays this chip's writes from now, if it has one (after OPL-RESET): -> 1, else 0"
+  (declare (type opl o))
+  (setf (opl-real o) (if (= (host-fm-open (opl-model o)) 1) 1 0))
+  (opl-real o))
 
 (defun timer-tick (o k)
   "timer K's count a step: past FFh its flag, unless masked, and its start value again"
@@ -105,10 +115,11 @@
         (declare (type u64 m))
         (when (and (logbitp 0 (opl-ctl o)) (= (logand m 3) 3)) (timer-tick o 0))
         (when (and (logbitp 1 (opl-ctl o)) (= (logand m 15) 15)) (timer-tick o 1))
-        (aud-fm-sample fm n)
-        (if (= (opl-model o) 3)
-            (aud-src-frame (opl-src o) (aref (aud-fm-outs fm) 0) (aref (aud-fm-outs fm) 1))
-            (aud-src-frame (opl-src o) (aref (aud-fm-outs fm) 0) (aref (aud-fm-outs fm) 0)))
+        (cond ((= (opl-real o) 1) (aud-src-frame (opl-src o) 0 0))
+              (t (aud-fm-sample fm n)
+                 (if (= (opl-model o) 3)
+                     (aud-src-frame (opl-src o) (aref (aud-fm-outs fm) 0) (aref (aud-fm-outs fm) 1))
+                     (aud-src-frame (opl-src o) (aref (aud-fm-outs fm) 0) (aref (aud-fm-outs fm) 0)))))
         (setf (opl-made o) (+ m 1)))))
   nil)
 
@@ -124,6 +135,8 @@
 
 (defun keep-write (o reg v)
   (declare (type opl o) (type u32 reg v))
+  ;; (the timers' registers 2-4 stay this chip's: the real one's status is not read)
+  (when (and (= (opl-real o) 1) (or (< reg 2) (> reg 4))) (host-fm-write reg v (aout-pos)))
   (let ((i (logand (+ (opl-whead o) (opl-wn o)) 255)))
     (declare (type u32 i))
     (setf (aref (opl-wreg o) i) (logior (ash reg 8) v) (aref (opl-wat o) i) (opl-made o))

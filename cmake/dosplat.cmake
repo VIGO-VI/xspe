@@ -34,7 +34,7 @@ set(XSPE_DOS_LIBDIR /usr/lib32 CACHE PATH "the 32-bit libcompiler_rt.a a DOS bin
 function(dos_kit_target kit_c)
     set(rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)
     add_executable(${XSPE_PREFIX} ${kit_c} ${rt}/dos/dos.c ${rt}/dos/dosrt.c ${rt}/dos/vdpci.c ${rt}/dos/isa.c
-        ${rt}/dos/sbhost.c ${rt}/dos/gushost.c ${rt}/dos/dosaud.c ${rt}/nogpu/nogpu.c)
+        ${rt}/dos/sbhost.c ${rt}/dos/gushost.c ${rt}/dos/dosaud.c ${rt}/dos/oplhost.c ${rt}/nogpu/nogpu.c)
     # the same name as on unix, kit.n64.vr4300.hle (cmake/kit.cmake), with no .elf: DOS sees its 8.3 part
     set_target_properties(${XSPE_PREFIX} PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME})
     set_source_files_properties(${kit_c} PROPERTIES COMPILE_OPTIONS

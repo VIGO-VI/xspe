@@ -104,6 +104,10 @@
            ", DMA " (udec *opt-sb-dma*) ", 16-bit DMA " (udec (isa-card-dma16 c)))))
     (when (= *opt-adlib* 1)
       (opl-reset *adlib* 2 *snd-rate* (snd-rule)))
+    ;; one OPL on the host's real chip, if it has one (docs/audio.md, "A real OPL"): the AdLib's, else the
+    ;; Sound Blaster's
+    (when (= (if (= *opt-adlib* 1) (opl-use-host *adlib*) (if (> v 0) (opl-use-host (sb-opl *sb*)) 0)) 1)
+      (say 2 "q35: the OPL's writes go to the host's real chip"))
     (when (= *opt-gus* 1)
       (gus-reset *gus* +cpu-hz+ *snd-rate* (snd-rule) (* 1024 *opt-gus-ram*))
       (let ((c (gus-card *gus*)))

@@ -228,6 +228,7 @@ static void sb_poll(void)
 		sb.underruns++;
 		sb.played = sb.end;
 	}
+	fm_drain(sb.played);
 	/* the IRQ masked: its source acknowledged so the DSP's status stays clean */
 	if (sb.irqd)
 		return;

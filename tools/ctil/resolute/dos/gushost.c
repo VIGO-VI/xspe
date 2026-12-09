@@ -235,6 +235,7 @@ static void gus_poll(void)
 		g.underruns++;
 		g.played = g.end;
 	}
+	fm_drain(g.played);
 }
 
 static void gus_start(void)

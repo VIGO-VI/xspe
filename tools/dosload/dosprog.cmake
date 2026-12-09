@@ -2,7 +2,7 @@
 # dosprog.cmake: a program for the loader XSPE.COM (tools/dosload/README.md), included by the scripts
 # that make one (tests/doscmp.cmake). The program is a static i386 ELF for the i486, freestanding,
 # linked at 0x80400000 (the loader's program area, above its alias of the low 4 MiB: README.md), with the dos resolute
-# (tools/ctil/resolute/dos: dos.c, dosrt.c, vdpci.c, isa.c, sbhost.c, gushost.c, dosaud.c; dosrt.c has the math.h functions) and the 32-bit compiler-rt of the
+# (tools/ctil/resolute/dos: dos.c, dosrt.c, vdpci.c, isa.c, sbhost.c, gushost.c, dosaud.c, oplhost.c; dosrt.c has the math.h functions) and the 32-bit compiler-rt of the
 # building system for what the C needs beyond them.
 #
 # dos_program(OUT CC LLD RT LIBDIR CFLAGS... -- SOURCES...): RT is the resolute folder, LIBDIR where
@@ -20,7 +20,7 @@ function(dos_program out cc lld rt libdir)
             list(APPEND flags ${a})
         endif()
     endforeach()
-    list(APPEND srcs ${rt}/dos/dos.c ${rt}/dos/dosrt.c ${rt}/dos/vdpci.c ${rt}/dos/isa.c ${rt}/dos/sbhost.c ${rt}/dos/gushost.c ${rt}/dos/dosaud.c)
+    list(APPEND srcs ${rt}/dos/dos.c ${rt}/dos/dosrt.c ${rt}/dos/vdpci.c ${rt}/dos/isa.c ${rt}/dos/sbhost.c ${rt}/dos/gushost.c ${rt}/dos/dosaud.c ${rt}/dos/oplhost.c)
     get_filename_component(dir ${out} DIRECTORY)
     get_filename_component(name ${out} NAME_WE)
     set(objs)

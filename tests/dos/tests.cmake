@@ -5,9 +5,9 @@
 # port 0xEA), its ROM folder, and the FreeDOS 1.4 Lite USB zip (the boot disk is made from it, under
 # XSPE_DOS_CACHE; nothing of it goes into the tree).
 include(${xspe_tests}/input.cmake)
-xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout)
-xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout)
-xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout)
+xspe_test_input(XSPE_86BOX FILEPATH "an 86Box binary with tools/dosload's debug ports (86box.patch of [OPTN64])" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20)
+xspe_test_input(XSPE_86BOX_ROMS PATH "86Box's ROM folder" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20)
+xspe_test_input(XSPE_FREEDOS_ZIP FILEPATH "FreeDOS 1.4 Lite USB (FD14-LiteUSB.zip)" dos_hello lower_x87_dos lower_fltdiff_dos lower_hostmem_dos lower_fmalias_dos dos_vdcard dos_sbout_sb16 dos_sbout_sbprov2 dos_sbout_sb20 dos_clock dos_gusout dos_fmout_sb16 dos_fmout_sb20)
 set(XSPE_DOS_CACHE "$ENV{HOME}/.cache/xspe-dos" CACHE PATH "where the DOS tests keep their disks (not tmpfs: they are large)")
 find_program(XSPE_PYTHON3 python3)
 if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSPE_DOSLOAD AND XSPE_PYTHON3
@@ -80,6 +80,19 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
                 "-DENVS=BLASTER=${blaster_${tname}}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_${tname}.out
                 -P ${xspe_tests}/doscmp.cmake)
         list(APPEND dos_sbout_tests dos_sbout_${tname})
+    endforeach()
+    # the real OPL at 388h (oplhost.c): the SB16's YMF262, the 2.0's YM3812
+    set(dos_fmout_in ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PROJECT_SOURCE_DIR}/src/lib/util.lisp
+        ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
+        ${PROJECT_SOURCE_DIR}/src/lib/audout.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
+        ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/fmout.lisp)
+    foreach(card sb16 sb2.0)
+        string(REPLACE "." "" tname ${card})
+        add_test(NAME dos_fmout_${tname}
+            COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_fmout_in}" -DNAME=fmout -DSOUND=${card} -DREGIONS=0x41u
+                "-DENVS=BLASTER=${blaster_${tname}}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_fmout_${tname}.out
+                -P ${xspe_tests}/doscmp.cmake)
+        list(APPEND dos_sbout_tests dos_fmout_${tname})
     endforeach()
     # the same program on a classic GUS (tools/ctil/resolute/dos/gushost.c): 86Box's latches as ULTRASND sets them
     add_test(NAME dos_gusout

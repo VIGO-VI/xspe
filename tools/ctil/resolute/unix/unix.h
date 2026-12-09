@@ -104,6 +104,9 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate);
 uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end);
 uint64_t CTIL_N(host_audio_played)(void);
 uint64_t CTIL_N(host_audio_wait)(uint64_t frames);
+uint32_t CTIL_N(host_fm_open)(uint32_t model);
+void CTIL_N(host_fm_write)(uint32_t reg, uint32_t val, uint64_t frame);
+uint32_t CTIL_N(host_fm_pending)(void);
 
 /* the host network (src/lib/nethost.lisp; net.c): the network state's sockets
  * on the host's, in Linux's numbering, a negative answer -errno */

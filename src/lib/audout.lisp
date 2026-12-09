@@ -103,6 +103,22 @@
              *ref-aout-played*)
       *ref-aout-frames*))
 
+;;; ---- a real FM chip ----------------------------------------------------------------------------------
+
+;; A host with a real OPL (the DOS host: an AdLib or a Sound Blaster's OPL at 388h) plays one OPL's register
+;; writes on it, in step with the ring: each write carries the output frame it belongs to (AOUT-POS then), and
+;; the host makes it when the device plays that frame. The machine chooses the one OPL (src/dev/opl OPL-USE-HOST).
+(defhost host-fm-open ((model u32)) u32
+  "1 when the host has a real OPL that plays a chip of MODEL (2 the YM3812, 3 the YMF262), reset now; else 0"
+  0)
+(defhost host-fm-write ((reg u32) (val u32) (frame u64)) nil
+  "VAL into the real chip's register REG (bit 8 the second bank) when the device plays the output's frame FRAME"
+  nil)
+(defhost host-fm-pending () u32
+  "the writes the host keeps that the device has not reached yet"
+  0)
+(storeless-hosts host-fm-write host-fm-pending)
+
 ;;; ---- the ring ---------------------------------------------------------------------------------------
 
 ;; Ownership: the period being filled is the mixer's; a committed period is the host's until the frames it has
@@ -166,6 +182,10 @@
       1
       (progn (setq *aout-played* (host-audio-played))
              (if (<= (+ (- *aout-committed* *aout-played*) *aout-period*) *aout-frames*) 1 0))))
+
+(defun aout-pos ()
+  "the output's frames so far: those committed and those of the period being filled"
+  (+ *aout-committed* *aout-fill*))
 
 (defun aout-wait ()
   "a host that paces: wait for it until the period at *AOUT-AT* is the mixer's"

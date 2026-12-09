@@ -2292,6 +2292,11 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 	return CTIL_N(host_audio_played)();
 }
 
+/* a real FM chip (src/lib/audout.lisp host-fm-*): none here, the OPL is the reference's */
+uint32_t CTIL_N(host_fm_open)(uint32_t model) { (void)model; return 0; }
+void CTIL_N(host_fm_write)(uint32_t reg, uint32_t val, uint64_t frame) { (void)reg, (void)val, (void)frame; }
+uint32_t CTIL_N(host_fm_pending)(void) { return 0; }
+
 /* ---- save states (src/run/hosts.lisp; docs/run.md, "Save states") ----
  *
  * A state file holds the description's state globals (CTIL_N(state)[],

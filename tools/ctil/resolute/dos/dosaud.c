@@ -2,7 +2,8 @@
  *
  * dosaud.c - the DOS host's audio output (src/lib/audout.lisp's host-audio-*): a Gravis UltraSound when the
  * ULTRASND variable names one that answers (gushost.c), else a Sound Blaster by BLASTER (sbhost.c), else none
- * (sbhost.c says so). Chosen at the first call.
+ * (sbhost.c says so). Chosen at the first call. Each card's poll of the frames played also makes the real
+ * OPL's writes that are due (oplhost.c fm_drain).
  */
 #include <stdint.h>
 
@@ -10,6 +11,9 @@
 #include "dosaud.h"
 
 static int card; /* 0 not chosen, 1 the GUS, 2 the Sound Blaster */
+static int opened;
+
+int dosaud_output(void) { return opened; }
 
 static void choose(void)
 {
@@ -25,8 +29,11 @@ uint32_t CTIL_N(host_audio_info)(uint32_t what)
 
 uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 {
+	uint32_t r;
 	choose();
-	return card == 1 ? gus_audio_open(ea, rate) : sb_audio_open(ea, rate);
+	r = card == 1 ? gus_audio_open(ea, rate) : sb_audio_open(ea, rate);
+	opened = r != 0;
+	return r;
 }
 
 uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)

@@ -29,4 +29,8 @@ uint64_t gus_audio_commit(uint32_t ea, uint32_t frames, uint64_t end);
 uint64_t gus_audio_played(void);
 uint64_t gus_audio_wait(uint64_t frames);
 
+/* dosaud.c: 1 once a card's output is open; oplhost.c: the FM writes whose frame is played, made */
+int dosaud_output(void);
+void fm_drain(uint64_t played);
+
 #endif

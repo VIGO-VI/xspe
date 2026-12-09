@@ -1,17 +1,141 @@
-# Input: the abstract HID state
+# Input: described sources, guest devices, and the paths the build solves
 
-Every machine reads its controllers, keyboard, mouse and touch panel from one
-abstract state (src/lib/hid.lisp, tools/ctil/resolute/hid). The host's input
-API writes that state; the guest's pad is mapped onto it by tables solved at
-build time. Nothing about the host is in a machine and nothing about a guest
-is in a back end.
+Every machine reads its controllers, keyboard, mouse and touch panel through a path that the build
+solves for its host and guest (src/lib/hidpath.lisp). The abstract HID state (src/lib/hid.lisp,
+tools/ctil/resolute/hid) is one such path, not the only one. Nothing about the host is in a machine,
+and nothing about a guest is in a back end.
 
 ```
-host device --(back end: sdl3, none, ...)--> ctil_hid_state --(guest pad's solved transform)--> guest's registers
-                           sampled at the guest's own poll: host_hid_sample
+host device --(back end: sdl3, dos, ...)--> what it delivers --(the solved path)--> guest's device or memory
+   delivers:  a raw :stream (dos: the 8042's set-1 bytes), usage :events, the abstract :sample row
+   paths:     :struct (ctil_hid_state, then the guest pad's transform), :event (usage events into the device's
+              reference consumer), :decode (raw bytes decoded in the description), :direct (raw bytes into
+              the guest's device in its own encoding, through a table composed at build time)
 ```
 
-## The state
+## Paths
+
+**What is described where.**
+
+| Side | Where | What |
+|---|---|---|
+| Host | `*HID-SOURCES*` (src/lib/hidpath.lisp) | For each input host and device: the form (`:stream`, `:events`, `:sample`), the encoding (`:pc-set1`, `:usage`, `:abstract`), the host function that reads it, and its host-side work per event (`:ops`). These rows are data for the input hostisas (src/hostisa/input/<host>.lisp, docs/hostisa.md), which schedule the pump. |
+| Encodings | src/lib/hidpc.lisp | A PC keyboard's set 1 (`*HID-SET1*`, its inverse `HID-SET1-INVERSE`, the replies, `HID-SET1-STEP`'s prefix decode). The host and the guest read one table. |
+| Guest | the device's description | What it consumes and its candidate paths: dev.ps2's `*KBC-PATHS*` (feed.lisp), the NES's `*NES-PAD-PATHS*` (pad.lisp), and a pad's `DEFHID-PAD`. |
+| Build | `<build>/gen/build.lisp` | `:platform`, `:input-host` and `:hid-paths` (cmake/switch.cmake; `XSPE_HID_PATHS` forces a path, for example `keyboard=event`). |
+
+**The solver** (`HID-PATH-CHOOSE`, at the macroexpansion of the device's feed form: `KBC-HOST-KEYS`,
+`PAD-FEED`). A candidate is `(:path P :needs (form encoding) [:from device] :ops ... :mem bytes :hops n
+[:script-ok t] [:refused why])`. The solver drops a candidate in these cases: the host does not deliver
+what the candidate needs, a forced path excludes it, the platform has the pad script's layer and the
+candidate cannot take it, or the composition was refused. Then it prices each remaining candidate: the
+host row's `:ops` and the candidate's `:ops` (instructions for 10 key events, by class), summed and
+priced on the build's CPU cost model (`*COST-CPU*`: intel486 for an i486 DOS host). The classes that
+the models do not price are `*HID-EXTRA-CYCLES*`. It takes the cheapest; ties go to the least memory,
+then to the fewest queue hops. The choice is a constant of the build, and the code of the other paths
+is not generated. `HID-PATH-REPORT` prints the decisions.
+
+**The `:ops` data are measured, not estimated.** tools/hidgen/i486ops/i486ops.py lowers the paths
+(ops.lisp) with `-R dos` and compiles them for the i486 (clang -O2 -march=i486). It links them with the
+real hiddos.c and hid.c (the loader's calls are stubs) into a FreeBSD/i386 program, and single-steps
+the program (trace.c, ptrace PT_STEP). It gives each executed instruction a class from its disassembly
+(a branch is taken or not by the next EIP; ALU on memory counts as a load, plus a store when memory is
+the destination). It puts each instruction on the host's side or the guest's by its function. Run it
+again after a change to a path, and copy its `ops10` lines into the Lisp.
+
+**Proofs.** As for `DEFHID-PAD`, the proofs are in the tests, by SAT (src/isel/prove.lisp, which reads
+a constant table as a mux tree):
+- `dev_ps2_path`: for each identity mode, over E0h seen (1 bit), the host's byte (8 bits) and the
+  modifiers held (6 bits), where the table's class is not SLOW: the direct path's bytes (packed with
+  their count) and its modifiers equal the reference. The reference is the host's decode, then the
+  keyboard's encode (`*HID-SET2*` or `*HID-SET1*`, `*XLATE*`, F0h as the next byte's bit 7), written from
+  the tables alone. A table that passes FAh is refuted. The test also runs `KBC-HID` against the
+  solver's reference for each key (534 events) and runs `KBC-HOST-BYTE` against `KBC-SET1-BYTE` on raw
+  bytes in four modes (4072 cases).
+- `nes_hidpad`: the pad's transform equals its rule and the mapping before the port. Over E0h seen, the
+  byte and the eight buttons before, the table's step equals the composition through the abstract state:
+  the host's decode, `HID-KEYPAD-BITS` (the keyboard as a pad), and the pad's own transform on that one
+  button. A table with A's key on B's bit is refuted. The step is incremental, so it equals the
+  state-function reference only while each guest bit has at most one key: `HID-PAD-KBD-REFUSAL` checks
+  this and also refuses active-low bits and controls served by an axis.
+
+### The PS/2 keyboard (Q35's i8042, src/dev/ps2/feed.lisp)
+
+The keyboard consumes a byte stream whose encoding is its run-time mode. Its reference consumer is
+`KBC-HID`. For each `(E0h seen, byte)`, the direct table (`*KBC-DIRECT*`, 512 bytes) records one of
+three things:
+- **PASS**: the reference gives the host's own bytes in both identity modes (translated set 2, which
+  SeaBIOS, DOS and Linux leave, and untranslated set 1). The table also holds the modifier's bit.
+- **DROP**: the reference gives nothing (a reply, a code with no usage).
+- **SLOW**: anything else (Pause, Print Screen, Hangul, Hanja, a key with no code, which the reference
+  refuses and reports once). This byte goes through the reference.
+
+The counts are 214 PASS, 242 DROP and 56 SLOW. `KBC-HOST-BYTE` puts a PASS byte (and E0h before it) into
+the keyboard's queue. In other modes, while scanning is off, and inside a prefix, every byte goes
+through `KBC-SET1-BYTE` (the host decoder's rules, then `KBC-HID`).
+
+| Host | Choice | Prices (intel486, a key event, guest and host) |
+|---|---|---|
+| dos | `:direct` | direct 334, decode 445, event 1031, struct 2109 |
+| sdl3, x11, evdev, ainput, none | `:event` | event 359 (+ the host's), struct 2109; no raw stream |
+
+Of today's 1031 cycles, 669 are on the host's side: hiddos.c's decode, its queue, and the clock stamp
+of each key (`hid_clock_ns`: two 64-bit divisions, plus the loader's X_CLOCK interrupt, which the trace
+does not count). The guest's floor (the queue and the guest's reads at port 60h, which every path pays)
+is 196.
+
+**In 86Box** (`dos_kbdpath`, 486DX2-66, 12000 key events, the guest's reads included): direct 5.8 us,
+decode 7.6 us, event 30.2 us an event. The typed keys A, B, Up and Enter reach the guest's port 60h as
+1E 9E 30 B0 E0 48 E0 C8 1C 9C.
+
+### The NES controller from a PC keyboard (src/sys/nes/pad.lisp)
+
+`PAD-FEED`, once a frame:
+- `:struct` samples slots 0 and 1 and applies `NES-PAD`'s transform.
+- `:direct` (dos) first takes the raw bytes through `*PAD-KBD-TABLE*`. A make sets one of the eight
+  bits and a break clears it. The table is the keyboard-as-pad solve composed with the pad's solve:
+  L A, K B, Backspace Select, Enter Start, and the arrows. It then ORs in slot 0's row (on dos only the
+  gameport: the raw reads claim the keyboard).
+
+No usage decode and no abstract slot are used for the keys. Priced on intel486 (six events a frame, the
+frame's sample and the game's read included): direct 343, struct 814 cycles an event.
+
+### The pad (sdl3 + GameCube, PS1, Switch)
+
+sdl3 delivers a pad only as the abstract row (`hidb_pad`, SDL_GetGamepadButton for each button), and the
+pad script's layer merges in abstract space on slot 0. So a unix build keeps `:struct`, the defhid-pad
+transform. A direct pad path needs a back end that delivers a raw report (a HID report or evdev's
+events) as a `:stream` row.
+
+### Injection and scripts
+
+- `--pad-script`, the control mode and `KIT_PAD_LIVE` are hid.c's script layer (`CTIL_HID_SCRIPT`: unix
+  and win32). On those platforms the solver allows only paths that take the script's usage events or
+  its abstract slot 0 (`:script-ok`). The script forces `:event` or `:struct`, and the tests keep
+  working unchanged.
+- dos has no script layer. Its tests type keys into 86Box (dos86.py `--keys`), or call `host-kbd-feed`,
+  which puts a byte into the back end's own decoder.
+- `XSPE_HID_PATHS` forces a path for a test build.
+- The dos back end's first raw read claims its keyboard ring. After that, `hidb_pump` decodes no
+  keyboard bytes, so a byte never goes to two decoders.
+
+### Porting a shim guest
+
+1. Describe the device's input:
+   - A pad: `DEFHID-PAD` (place, kind, bit, form).
+   - A keyboard: its reference consumer (usage, down -> its codes).
+2. Write its feed macro. It lists the candidates and calls `HID-PATH-CHOOSE`:
+   - `:struct`: `HOST-HID-SAMPLE`, then `HID-PAD-BUTTONS`.
+   - `:direct`: for a pad fed by a PC keyboard, `HID-PAD-KBD-TABLE` and `HID-PAD-KBD-BYTE`. For a
+     keyboard, a composed table as in feed.lisp.
+3. Measure the candidates' `:ops` with i486ops.py.
+4. Add a test that proves the transform against the old mapping (`hid-check-pad`) and proves each
+   composed table by SAT. Use the NES's tests/sys/nes/hidpad.lisp as the example.
+
+Still on the shims: PS2 (IOP SIO2 / DS2), PS3 (lv2 cellPad), N64 (PIF), GBA, GB, Mega Drive, Atari 2600,
+DS, 3DS (hid), Vita (input), PS4 (pad), the Cyber console's keyboard, the PS1 BIOS kernel's pad.
+
+## The state (the :struct path)
 
 `struct ctil_hid_state` (tools/ctil/resolute/hid/hid.h), a structure of
 arrays, integer ids only, nothing allocated per event:
@@ -81,17 +205,11 @@ reads expand into straight-line code:
 The machines ported: the PS1's SIO pad (`ps1-pad`, src/sys/ps1/sio.lisp:
 identity, active low), the GameCube's SI controller (`gc-pad`,
 src/sys/gc/si.lisp), the Switch's hid service (`nx-pad`,
-src/sys/horizon/service/hid.lisp). Their tests: `ps1_hidpad`, `gc_hidpad`,
+src/sys/horizon/service/hid.lisp), the NES's controller (`nes-pad`, src/sys/nes/pad.lisp). Their tests: `ps1_hidpad`, `gc_hidpad`,
 `horizon_hidpad`, and the earlier `ps1_dev`, `gc_dev`, `gc_low`,
-`horizon_hid`, `horizon_amhid_run`, `horizon_hid_layout`, unchanged.
+`horizon_hid`, `horizon_amhid_run`, `horizon_hid_layout`, unchanged; `nes_hidpad`.
 
-To port another: write its `defhid-pad` from its controller's layout, read
-the sample once at the point where the guest's hardware latches the pad
-(below), use `hid-pad-buttons` and `hid-pad-axis`, and add a test that calls
-`hid-check-pad` with the old mapping as `before`. Still on the shims: PS2
-(IOP SIO2 / DS2), PS3 (lv2 cellPad), N64 (PIF), GBA, GB, NES, Mega Drive,
-Atari 2600, DS, 3DS (hid), Vita (input), PS4 (pad), Q35 (i8042 / PS/2),
-the Cyber console, the PS1 BIOS kernel's pad.
+To port another, see "Porting a shim guest" above.
 
 ## Latency
 

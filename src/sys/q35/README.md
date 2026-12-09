@@ -3,7 +3,7 @@
 
 A PC as QEMU's `q35` machine type models it ([QEMU-Q35], QEMU 11.1.2): the Intel Q35 MCH and
 the ICH9 south bridge, one x86-64 CPU (QEMU's default model `qemu64`: `src/isa/i386` with its
-system level, the `i386-sys` switch, and `src/isa/x86` for 64-bit mode, the `x86-sys` switch), and a firmware image the user gives (SeaBIOS by default, OVMF later). It is a full
+system level, the `i386-sys` switch, and `src/isa/x86` for 64-bit mode, the `x86-sys` switch), and a firmware image the user gives (SeaBIOS, or OVMF with `--ovmf`). It is a full
 system: the only mode is `lle`. QEMU is a reference to run and compare with; no QEMU code is
 copied.
 
@@ -27,7 +27,7 @@ instructions, then stops on an early fault (the open item).
 | I/O APIC, local APIC, HPET | `src/dev/ioapic`, `src/dev/lapic`, `src/dev/hpet`, `apic.lisp` | written; SeaBIOS uses the PIC |
 | fw_cfg (signature, ID, file directory, e820, boot order, DMA) | `src/dev/fwcfg`, `fwcfg.lisp` | done; no ACPI tables |
 | AHCI + ATAPI, std VGA, i8042 + PS/2 | `sata.lisp`, `stdvga.lisp`, `i8042.lisp`, `show.lisp` (the device agent's) | listed |
-| OVMF (CFI pflash) | | not started: `--ovmf` is refused |
+| OVMF's flash: the code as the BIOS image, the variable store a CFI flash below it ([QEMU-PFLASH]) | `src/dev/pflash`, `mem.lisp`, `main.lisp` | the flash's commands (program, block erase, status); its writes stay for the run, the file is not written; no write-to-buffer |
 
 ## Running
 
@@ -37,8 +37,8 @@ kit --no-gpu --bios FILE [-m SIZE] [IMAGE]
 
 - `--bios FILE`: the BIOS image (SeaBIOS `bios-256k.bin`). It is mapped at the top of 4 GiB, and
   its last 128 KiB below 1 MiB (E0000h-FFFFFh) through PAM.
-- `--ovmf CODE VARS`: OVMF's code and a writable copy of its variable store. Keep the copy out of
-  git. Its flash device is not described yet, so the option is refused for now.
+- `--ovmf CODE VARS`: OVMF's code and its variable store (QEMU's `edk2-x86_64-code.fd` and
+  `edk2-i386-vars.fd`, or a copy). Keep them out of git. The store's writes stay for the run.
 - The media are QEMU's shorthands (docs/run.md, "Shorthands"), on ICH9's AHCI (`sata.lisp`):
   `--hda` .. `--hdf` its ports 0-5, QEMU's drive indices 0-5 as its q35 places `-hda` .. `-hdd`;
   `--hdg` .. `--hdz` on four more ICH9 AHCIs at 00:04.0-00:07.0, each there only with a disk (QEMU
@@ -56,7 +56,7 @@ Modes: `lle` (`-DXSPE_MODE`).
 | Option | Default | |
 |---|---|---|
 | `--bios FILE` | none: refused | the BIOS image (SeaBIOS's `bios-256k.bin`), at the top of 4 GiB and its last 128 KiB below 1 MiB |
-| `--ovmf CODE VARS` | none | OVMF's code and a writable copy of its variable store (refused: its flash is not described yet) |
+| `--ovmf CODE VARS` | none | OVMF's code, at the top of 4 GiB as `--bios`, and its variable store, a flash below it |
 | `--hda FILE` .. `--hdz FILE` | none | a hard disk's image, raw or Android sparse, its writes in an overlay for the run |
 | `--cdrom FILE` | IMAGE, else none | the CD-ROM's image (an ISO): the ATAPI drive on AHCI port 2 |
 | `--vgabios FILE` | QEMU's `vgabios-stdvga.bin` | the std VGA's option ROM |

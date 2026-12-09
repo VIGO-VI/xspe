@@ -3701,6 +3701,15 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   00808140h; 80000008h EAX 3028h; leaves 7, Dh, 80000007h 0. The qemu64 model
   of src/isa/i386/model/qemu64.lisp and sys.lisp's I386-CPUID (less the
   features named there).
+- **[QEMU-PFLASH]** QEMU 11.1.91 sources (the tree of the Nephrite fork, read, not
+  copied): `hw/block/pflash_cfi01.c`, the Intel command set as QEMU models it
+  (read array FFh/00h, read status 70h, clear status 50h, program 10h/40h,
+  block erase 20h/28h with D0h confirm, lock 60h, ID 90h, CFI query 98h; the
+  status bits 7, 5, 4; the erase done at the command), and
+  `hw/i386/pc_sysfw.c`, the PC's flash: 4 KiB sectors, 8 bits wide, pflash0
+  (OVMF's code) ending at 4 GiB with pflash1 (the variable store) below it,
+  the last 128 KiB of pflash0 below 1 MiB. src/dev/pflash, src/sys/q35/mem.lisp.
+  *unverified* against 11.1.2's sources.
 - **[QEMU-FWCFG]** QEMU 11.1.2 `docs/specs/fw_cfg.rst`: the selector and data
   ports 510h/511h, the DMA address at 514h (big endian), the signature
   "QEMU", the ID bits, the file directory (big-endian count, 64-byte

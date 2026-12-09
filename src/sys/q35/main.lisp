@@ -31,7 +31,7 @@
   (:shorthand "--cdrom" sys.q35:*opt-cdrom* "FILE" "the CD-ROM's image (an ISO): the ATAPI drive on AHCI port 2")
   (:shorthand "--vgabios" sys.q35:*opt-vgabios* "FILE" "the std VGA's option ROM (default: QEMU's vgabios-stdvga.bin in /usr/local/share/qemu, else /usr/share/qemu)")
   (:paths "--ovmf" (sys.q35:*opt-ovmf-code* sys.q35:*opt-ovmf-vars*) "CODE VARS"
-          "OVMF's code and a writable copy of its variable store (its flash is not described yet: refused)")
+          "OVMF's code (as --bios) and its variable store, a flash below it whose writes stay for the run")
   (:shorthand "-m" sys.q35:*opt-mem* "SIZE" "the RAM (default 128 MiB): below 4 GiB to 2816 MiB, else 2 GiB there and the rest from 4 GiB, as QEMU's q35" :mib (16 129024))
   (:device "-device" "DRIVER[,PROP=VALUE]..." "an ISA card on the LPC's ISA side (isa.lisp); given again, its new values"
    (("sb16" sys.q35:*opt-sb16* "a Sound Blaster 16: DSP 4.05, the CT1745 mixer, an OPL3, an MPU-401 UART"
@@ -67,8 +67,8 @@
 (defun machine-image-optional-p () t)
 
 (defun machine-options-check ()
-  (cond ((/= sys.q35:*opt-ovmf-code* arg-none)
-         (option-error (host-write-string "--ovmf: OVMF's flash (CFI pflash) is not described yet; give --bios FILE (SeaBIOS)"))
+  (cond ((and (/= sys.q35:*opt-ovmf-code* arg-none) (/= sys.q35:*opt-bios* arg-none))
+         (option-error (host-write-string "--bios and --ovmf both name the firmware: give one"))
          -1)
         ((and (/= *opt-image* arg-none) (/= sys.q35:*opt-cdrom* arg-none))
          (option-error (host-write-string "IMAGE and --cdrom both name the CD-ROM's image: give one"))
@@ -79,8 +79,8 @@
          (cond ((sys.q35::sata-port2-clash-p)
                 (option-error (host-write-string "--hdc and --cdrom (or IMAGE) are both AHCI port 2, QEMU's drive index 2: give one"))
                 -1)
-               ((= sys.q35:*opt-bios* arg-none)
-                (option-error (host-write-string "no firmware: give --bios FILE (SeaBIOS's bios-256k.bin; QEMU installs one in share/qemu)"))
+               ((and (= sys.q35:*opt-bios* arg-none) (= sys.q35:*opt-ovmf-code* arg-none))
+                (option-error (host-write-string "no firmware: give --bios FILE (SeaBIOS's bios-256k.bin; QEMU installs one in share/qemu) or --ovmf CODE VARS"))
                 -1)
                (t 0)))))
 
@@ -96,25 +96,51 @@
                          :loaded ((apply-options) (isa.i386:i386-cache-flush)))
 (defun machine-peek (address) (declare (type u32 address)) (q35-phys-read address 4))
 
-(defun load-bios ()
-  "the --bios image into the staging area -> 0, or an error (said)"
-  (let* ((p (stage-alloc 4096)) (n (host-arg sys.q35:*opt-bios* p 4096)) (h (if (<= n 0) -1 (host-file-open p (wrap 32 n)))))
+(defmacro say-image (kind &rest items)
+  "ITEMS said after the name of image KIND (0 the BIOS image, 1 OVMF's code, 2 OVMF's variable store)"
+  `(cond ((= ,kind 0) (say 0 "q35: the BIOS image" ,@items))
+         ((= ,kind 1) (say 0 "q35: OVMF's code" ,@items))
+         (t (say 0 "q35: OVMF's variable store" ,@items))))
+
+(defun load-image (arg kind)
+  "the image ARG names into the staging area -> its address, its size in the high 32 bits; 0 when it cannot be
+   opened or is not a multiple of 4 KiB from 64 KiB to 4 MiB (said)"
+  (declare (type u32 arg) (type u8 kind))
+  (let* ((p (stage-alloc 4096)) (n (host-arg arg p 4096)) (h (if (<= n 0) -1 (host-file-open p (wrap 32 n)))))
     (declare (type (signed-byte 64) n) (type (signed-byte 32) h))
     (when (< h 0)
-      (say 0 "q35: the BIOS image cannot be opened")
-      (return-from load-bios fmt-e-io))
+      (say-image kind " cannot be opened")
+      (return-from load-image 0))
     (let ((size (host-file-size h)))
       (declare (type (signed-byte 64) size))
-      (when (or (< size #x10000) (> size +bios-max+) (/= (logand size (- size 1)) 0))
-        (say 0 "q35: the BIOS image is " (dec size) " bytes: a power of 2 from 64 KiB to 4 MiB is taken")
+      (when (or (< size #x10000) (> size +bios-max+) (/= (logand size #xFFF) 0))
+        (say-image kind " is " (dec size) " bytes: a multiple of 4 KiB from 64 KiB to 4 MiB is taken")
         (host-file-close h)
-        (return-from load-bios fmt-e-format))
+        (return-from load-image 0))
       (let ((ea (stage-alloc (wrap 32 size))))
         (declare (type u32 ea))
         (host-file-read h 0 ea (wrap 32 size))
         (host-file-close h)
-        (setq *bios-ea* ea *bios-size* (wrap 32 size))))
-    (say 1 "q35: BIOS " (udec (floor *bios-size* 1024)) " KiB at " (hex (- #x100000000 *bios-size*) 8)))
+        (logior ea (ash size 32))))))
+
+(defun load-bios ()
+  "the firmware into the staging area: --bios's image, or --ovmf's code at its place and its variable store as
+   a flash below -> 0, or an error (said)"
+  (let ((ovmf (/= sys.q35:*opt-ovmf-code* arg-none)))
+    (let ((c (load-image (if ovmf sys.q35:*opt-ovmf-code* sys.q35:*opt-bios*) (if ovmf 1 0))))
+      (declare (type u64 c))
+      (when (= c 0) (return-from load-bios fmt-e-io))
+      (setq *bios-ea* (wrap 32 c) *bios-size* (ash c -32)))
+    (when ovmf
+      (let ((v (load-image sys.q35:*opt-ovmf-vars* 2)))
+        (declare (type u64 v))
+        (when (= v 0) (return-from load-bios fmt-e-io))
+        (dev.pflash:pflash-attach sys.q35::*vars* (wrap 32 v) (ash v -32) 0)
+        (setq sys.q35::*vars-base* (- #x100000000 *bios-size* (ash v -32)))
+        (say 1 "q35: OVMF variable store " (udec (floor (ash v -32) 1024)) " KiB at " (hex sys.q35::*vars-base* 8)))))
+  (if (/= sys.q35:*opt-ovmf-code* arg-none)
+      (say 1 "q35: OVMF code " (udec (floor *bios-size* 1024)) " KiB at " (hex (- #x100000000 *bios-size*) 8))
+      (say 1 "q35: BIOS " (udec (floor *bios-size* 1024)) " KiB at " (hex (- #x100000000 *bios-size*) 8)))
   0)
 
 (defun machine-boot ()
@@ -162,7 +188,7 @@
 (defun machine-summary (real-us)
   (declare (type u64 real-us))
   (when (>= *fmt-verbose* 2) (say-cpu))
-  (say 1 "run: POST code " (hex sys.q35::*post* 2) ", exceptions " (udec (+ *i386-exceptions* isa.i386::*lm-exceptions*)) ", resets "
+  (say 1 "run: POST code " (hex sys.q35::*post* 2) ", exceptions " (udec (+ *i386-exceptions* isa.i386::*lm-exceptions*)) ", interrupts " (udec sys.q35::*intrs*) " (HPET " (udec sys.q35::*hpet-fires*) ")" ", resets "
        (udec sys.q35::*resets*) ", unassigned accesses " (udec sys.q35::*unassigned*)
        ", debugcon bytes " (udec sys.q35::*debugcon*) ", serial bytes " (udec (dev.uart:uart-chars sys.q35::*uart*)))
   (say 0 "run: instructions " (udec *insns*) ", frames " (udec *frames*) ", virtual "

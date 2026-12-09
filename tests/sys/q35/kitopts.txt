@@ -1,6 +1,6 @@
 # The machine's own refusals, for the test kit_options (tests/run/kitopts.cmake): the arguments, a space
 # between them, then | and the line the binary writes on stderr after "kit: " (exit status 2).
---no-gpu|no firmware: give --bios FILE (SeaBIOS's bios-256k.bin; QEMU installs one in share/qemu)
---no-gpu --ovmf code.fd vars.fd|--ovmf: OVMF's flash (CFI pflash) is not described yet; give --bios FILE (SeaBIOS)
+--no-gpu|no firmware: give --bios FILE (SeaBIOS's bios-256k.bin; QEMU installs one in share/qemu) or --ovmf CODE VARS
+--no-gpu --bios x --ovmf code.fd vars.fd|--bios and --ovmf both name the firmware: give one
 -m 8 --bios x no-such-image|-m takes 16 to 129024, and was given 8
 -m 3K --bios x no-such-image|-m needs a number, and was given '3K'

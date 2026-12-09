@@ -454,7 +454,9 @@ Tests: `lib_synth_*` (the writes for a keynote sequence, a 440 Hz sine, a
 `opl2` build on an AdLib alone), `_opl3` (on the SB16's OPL3), `_opl3ad`
 (an `opl3` build refused on an AdLib), `_spkr` (a `speaker` build with no
 card), in 86Box: the writes kept until their frame, then made, and the
-clock's pacing; `doskit_opl2`, `_opl3`, `_speaker` (label `kit`): the N64's
+clock's pacing; `dos_sbout_sbonly` and `dos_gusout_gusonly` (an `sb` and
+a `gus` build), `dos_sbout_none` (a `none` build: no output);
+`doskit_opl2`, `_opl3`, `_speaker` (label `kit`): the N64's
 DOS kit built for each chip (`XSPE_KIT_GATE` the command that holds a
 build slot).
 

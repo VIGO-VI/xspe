@@ -6,7 +6,7 @@ if(XSPE_MACHINE STREQUAL "nds")
     xspe_test_input(XSPE_TEST_NDS_GAME FILEPATH "a DS card image (.nds) for the game run gamerun_nds_game" gamerun_nds_game)
 endif()
 if(XSPE_MACHINE STREQUAL "nds" AND TARGET ${XSPE_PREFIX} AND XSPE_TEST_NDS_GAME_GIVEN
-        AND NOT XSPE_PLATFORM STREQUAL "dos")
+        AND XSPE_KIT_RUNS)
     add_custom_target(gamerun_nds_game
         COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DGAME=${XSPE_TEST_NDS_GAME}" -DFRAMES=60
             -P ${CMAKE_CURRENT_LIST_DIR}/game.cmake

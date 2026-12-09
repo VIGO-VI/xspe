@@ -78,7 +78,7 @@ endif()
 # its machine, mode, CPU, time and scheduler (kitopts.cmake); a machine's own refusals are its
 # tests/sys/<machine>/kitopts.txt, when it has one. The CPU's words, without and with --interp, from the
 # interp switch and the machine's recompiler pairs (cmake/switch.cmake), as docs/run.md has them.
-if(TARGET ${XSPE_PREFIX} AND NOT XSPE_PLATFORM STREQUAL "dos")
+if(TARGET ${XSPE_PREFIX} AND XSPE_KIT_RUNS)
     if(XSPE_MACHINE_REC_PAIRS AND NOT XSPE_MACHINE_INTERP)
         set(kit_cpu "cpu recompiled (--interp: interpreted)")
         set(kit_cpu_interp "cpu interpreted (--interp)")
@@ -100,7 +100,7 @@ endif()
 
 # A save state through the kit's control mode and --load-state (state.cmake): the JVM's, the one machine whose
 # image the tests make (JvmTest, tests/isa/jvm/jvmtest.lisp). The twin's (kit.c by xcc) is xcc_kit_state.
-if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "jvm" AND NOT XSPE_PLATFORM STREQUAL "dos")
+if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "jvm" AND XSPE_KIT_RUNS)
     xspe_jvm_files(kit_state_jvm "se21")
     find_program(XSPE_PYTHON3 python3)
     set(kit_state_input ${XSPE_CORE} ${kit_state_jvm} ${PROJECT_SOURCE_DIR}/tests/isa/jvm/jvmtest.lisp
@@ -124,4 +124,19 @@ if(TARGET ${XSPE_PREFIX} AND XSPE_WITH_EXPLORE AND EXISTS ${CMAKE_CURRENT_LIST_D
             -DEXPECTED=${XSPE_GOLDEN_DIR}/kit_explore_${XSPE_MACHINE}.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/kit_explore
             ${xspe_golden_args} -P ${CMAKE_CURRENT_LIST_DIR}/explore.cmake)
     set_tests_properties(kit_explore PROPERTIES TIMEOUT 300 LABELS golden)
+endif()
+
+# A raw GPU host loads no Vulkan loader (src/files.cmake XSPE_GPU_RAW; docs/android.md, "No Vulkan loader"): the
+# binary names no libvulkan in its NEEDED entries or in its strings (a dlopen), and where it runs here, no library of
+# its NEEDED closure (ldd) is libvulkan. An Android kit is checked the same, its closure being the NDK's stubs.
+if(TARGET ${XSPE_PREFIX} AND XSPE_GPU_RAW)
+    find_program(XSPE_READELF NAMES llvm-readelf readelf)
+    find_program(XSPE_LDD ldd)
+    set(novk_ldd "")
+    if(XSPE_KIT_RUNS AND XSPE_LDD)
+        set(novk_ldd ${XSPE_LDD})
+    endif()
+    add_test(NAME kit_no_vulkan_loader
+        COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DREADELF=${XSPE_READELF} -DLDD=${novk_ldd}
+            -P ${CMAKE_CURRENT_LIST_DIR}/novk.cmake)
 endif()

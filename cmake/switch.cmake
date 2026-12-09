@@ -169,12 +169,31 @@ xspe_switch(hexagon-bus VAR XSPE_HEXAGON_BUS
     DOC "Hexagon's loads, stores and fetches go through the machine's memory map (src/isa/hexagon/bus.lisp, core's defbus)")
 xspe_switch(ppc-bus VAR XSPE_PPC_BUS
     DOC "the PowerPC's loads, stores and fetches go through the machine's memory map (src/isa/ppc/bus.lisp)")
-# the platform the binary runs on: unix (a POSIX system) or dos (MS-DOS under the loader XSPE.COM,
-# tools/dosload; cmake/dosplat.cmake). DOS has no threads: a dos build carries the deterministic
-# scheduler alone, whatever the machine says.
-set(XSPE_PLATFORM unix CACHE STRING "the platform: unix, or dos (MS-DOS, XSPE_HOST=i386; cmake/dosplat.cmake)")
-set_property(CACHE XSPE_PLATFORM PROPERTY STRINGS unix dos)
-if(XSPE_PLATFORM STREQUAL "dos")
+include(${PROJECT_SOURCE_DIR}/cmake/hostrow.cmake)
+# the platform the binary runs on: unix (a POSIX system), dos (MS-DOS under the loader XSPE.COM,
+# tools/dosload; cmake/dosplat.cmake) or android (Android: the unix resolute and the android back
+# ends, the kit alone compiled by the NDK's clang; cmake/android.cmake, docs/android.md). DOS has no threads: a
+# dos build carries the deterministic scheduler alone, whatever the machine says.
+set(XSPE_PLATFORM unix CACHE STRING "the platform: unix, dos (MS-DOS, XSPE_HOST=i386; cmake/dosplat.cmake) or android (cmake/android.cmake)")
+set_property(CACHE XSPE_PLATFORM PROPERTY STRINGS unix dos android)
+# XSPE_KIT_RUNS: the kit is a binary of the building system, so the tests run it (not on dos or android: the
+# loader under 86Box, or a device)
+if(XSPE_PLATFORM STREQUAL "unix")
+    set(XSPE_KIT_RUNS ON)
+else()
+    set(XSPE_KIT_RUNS OFF)
+endif()
+if(XSPE_PLATFORM STREQUAL "android")
+    # the window, input and audio are the android back ends, never SDL 3's; FFmpeg is built for the building
+    # system (cmake/ffmpeg.cmake), not for the device
+    foreach(xspe_v XSPE_WITH_SDL3 XSPE_WITH_FFMPEG)
+        if(DEFINED CACHE{${xspe_v}} AND "$CACHE{${xspe_v}}")
+            message(FATAL_ERROR "XSPE_PLATFORM=android: ${xspe_v}=ON is not taken (docs/android.md): leave it out")
+        endif()
+        set(${xspe_v} OFF)
+    endforeach()
+    include(${PROJECT_SOURCE_DIR}/cmake/android.cmake)
+elseif(XSPE_PLATFORM STREQUAL "dos")
     if(NOT XSPE_HOST STREQUAL "i386")
         message(FATAL_ERROR "XSPE_PLATFORM=dos needs XSPE_HOST=i386 (and an XSPE_I386_MODELS of i486 or later), not ${XSPE_HOST}")
     endif()
@@ -182,8 +201,8 @@ if(XSPE_PLATFORM STREQUAL "dos")
         message(FATAL_ERROR "XSPE_PLATFORM=dos has no host threads: -DXSPE_THREADS_HOST=OFF or leave it out")
     endif()
     set(XSPE_THREADS_HOST OFF)
-elseif(NOT XSPE_PLATFORM STREQUAL "unix")
-    message(FATAL_ERROR "XSPE_PLATFORM=${XSPE_PLATFORM}: unix or dos")
+elseif(NOT XSPE_PLATFORM STREQUAL "unix" AND NOT XSPE_PLATFORM STREQUAL "android")
+    message(FATAL_ERROR "XSPE_PLATFORM=${XSPE_PLATFORM}: unix, dos or android")
 endif()
 xspe_switch(threads-host VAR XSPE_THREADS_HOST
     DOC "the kit carries host threads, one machine lock for the HLE (src/sched/host.lisp): a run uses them unless --deterministic")
@@ -209,6 +228,8 @@ endif()
 #                                                        or <platform>:<CMAKE_SYSTEM_NAME>), comma separated
 #   "<name>|=<cand>,<cand>...|<cols>...|<what it is>"   a generic name, an alias: the first candidate, in the order
 #                                                        of preference, that builds here and is available
+# The platform tokens (cmake/hostrow.cmake) also take android>=<API level>, android+root and android+app, joined
+# (android>=26+app); a refusal names what the row needs.
 # with one field for each of COLUMNS (none when COLUMNS is not given): <VAR>_<COL>_<name> is the field of each
 # row, <VAR>_<COL> the field of the concrete host built.
 # A concrete host is available unless the caller set XSPE_HOST_AVAIL_<VAR>_<name> OFF before (its library or
@@ -245,12 +266,11 @@ function(xspe_host_option var default doc)
     # a concrete host builds here when a platform of its row is this one and nothing said it is missing
     foreach(n ${names})
         set(ok_${n} OFF)
+        set(why_${n} "")
         if(kind_${n} STREQUAL "concrete")
-            foreach(p ${list_${n}})
-                if(p STREQUAL XSPE_PLATFORM OR p STREQUAL "${XSPE_PLATFORM}:${CMAKE_SYSTEM_NAME}")
-                    set(ok_${n} ON)
-                endif()
-            endforeach()
+            # the row's tokens (cmake/hostrow.cmake): a platform, a system, an Android API level, rooted or an app
+            xspe_host_row_ok("${list_${n}}" "${XSPE_PLATFORM}" "${CMAKE_SYSTEM_NAME}" "${XSPE_ANDROID_API}"
+                "${XSPE_ANDROID_ROOTED}" ok_${n} why_${n})
             if(DEFINED XSPE_HOST_AVAIL_${var}_${n} AND NOT XSPE_HOST_AVAIL_${var}_${n})
                 set(ok_${n} OFF)
             endif()
@@ -264,12 +284,21 @@ function(xspe_host_option var default doc)
             endif()
         endforeach()
         if(NOT is)
+            set(whys "")
+            foreach(c ${list_${want}})
+                if(NOT why_${c} STREQUAL "")
+                    list(APPEND whys "${c} needs ${why_${c}}")
+                endif()
+            endforeach()
+            string(REPLACE ";" ", " whys "${whys}")
             message(FATAL_ERROR "${var}=${want}: none of its hosts (${list_${want}}) builds here (${XSPE_PLATFORM}, "
-                "${CMAKE_SYSTEM_NAME})")
+                "${CMAKE_SYSTEM_NAME}) ${whys}")
         endif()
         message(STATUS "${var}=${want} resolves to ${is}")
     else()
-        if(NOT ok_${want})
+        if(NOT ok_${want} AND NOT why_${want} STREQUAL "")
+            message(FATAL_ERROR "${var}=${want} needs ${why_${want}}")
+        elseif(NOT ok_${want})
             message(FATAL_ERROR "${var}=${want} does not build here (${XSPE_PLATFORM}, ${CMAKE_SYSTEM_NAME}): its "
                 "platforms are ${list_${want}}, or what it needs is missing")
         endif()
@@ -311,6 +340,8 @@ endforeach()
 # found at run time: tools/dosload/dosprog.cmake dos_audio)
 if(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_pcm_plats dos)
+elseif(XSPE_PLATFORM STREQUAL "android")
+    set(xspe_pcm_plats =aaudio,opensles,tinyalsa)
 elseif(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|DragonFly)$")
     set(xspe_pcm_plats =oss,sdl3)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -319,7 +350,7 @@ else()
     set(xspe_pcm_plats =sdl3)
 endif()
 xspe_host_option(XSPE_AUDIO_HOST pcm "the audio host" COLUMNS KEEPS ROWS
-    "pcm|${xspe_pcm_plats}|ring|the platform's PCM host (FreeBSD and DragonFly oss, Linux pipewire, pulse or alsa, the first found, else sdl3, on DOS the Sound Blaster or the Gravis UltraSound found)"
+    "pcm|${xspe_pcm_plats}|ring|the platform's PCM host (FreeBSD and DragonFly oss, Linux pipewire, pulse or alsa, the first found, else sdl3, on DOS the Sound Blaster or the Gravis UltraSound found, on Android aaudio, opensles or tinyalsa, the first that builds)"
     "sb|dos|ring|a Sound Blaster alone (sbhost.c)"
     "gus|dos|ring|a Gravis UltraSound alone (gushost.c)"
     "opl2|dos|ring|an OPL2 at 388h playing the audio state as partials on its voices (src/lib/synth.lisp, synhost.c)"
@@ -331,8 +362,11 @@ xspe_host_option(XSPE_AUDIO_HOST pcm "the audio host" COLUMNS KEEPS ROWS
     "pulse|unix:Linux,unix:FreeBSD,unix:DragonFly,unix:NetBSD,unix:OpenBSD|store|a PulseAudio stream (libpulse's asynchronous API): each period stored into pa_stream_begin_write's memory (pulse.c)"
     "pipewire|unix:Linux,unix:FreeBSD,unix:DragonFly|store|a PipeWire stream (pw_stream): each period stored into a dequeued pw_buffer (pipewire.c)"
     "asio|unix:Windows|store|an ASIO driver: its double buffers the ring, the mixer storing into them in the driver's format (tools/ctil/resolute/win32/asio.c)"
-    "none|unix,dos|ring|no audio device: KIT_AUDIO_OUT's file alone")
-foreach(xspe_ah opl2 opl3 speaker sdl3 oss alsa pulse pipewire asio none)
+    "aaudio|android>=26+app|ring|an AAudio stream, low latency and exclusive (MMAP NOIRQ where the HAL has it, API 27): its data callback reads the ring's period into AAudio's buffer (tools/ctil/resolute/android/aaudio.c)"
+    "opensles|android+app|ring|an OpenSL ES buffer queue (Android 5.0 to 7.1 in an app, where AAudio is not): each period enqueued from the ring in place (android/opensles.c)"
+    "tinyalsa|android+root,unix:Linux|ring|an ALSA PCM through the kernel's ioctls alone, no alsa-lib (tinyalsa's way): the hw device's buffer mapped as the ring, its position read from the mapped status page (unix/tinyalsa.c)"
+    "none|unix,dos,android|ring|no audio device: KIT_AUDIO_OUT's file alone")
+foreach(xspe_ah opl2 opl3 speaker sdl3 oss alsa pulse pipewire asio aaudio opensles tinyalsa none)
     string(TOUPPER ${xspe_ah} xspe_ah_u)
     if(DEFINED CACHE{XSPE_AUDIO_${xspe_ah_u}})
         message(FATAL_ERROR "XSPE_AUDIO_${xspe_ah_u} follows XSPE_AUDIO_HOST: give -DXSPE_AUDIO_HOST=${xspe_ah}")
@@ -359,6 +393,9 @@ xspe_switch(audio-alsa VAR XSPE_AUDIO_ALSA DOC "the audio host is an ALSA PCM (X
 xspe_switch(audio-pulse VAR XSPE_AUDIO_PULSE DOC "the audio host is a PulseAudio stream (XSPE_AUDIO_HOST=pulse)")
 xspe_switch(audio-pipewire VAR XSPE_AUDIO_PIPEWIRE DOC "the audio host is a PipeWire stream (XSPE_AUDIO_HOST=pipewire)")
 xspe_switch(audio-asio VAR XSPE_AUDIO_ASIO DOC "the audio host is an ASIO driver, its buffers the ring (XSPE_AUDIO_HOST=asio, Windows)")
+xspe_switch(audio-aaudio VAR XSPE_AUDIO_AAUDIO DOC "the audio host is an AAudio stream (XSPE_AUDIO_HOST=aaudio, Android 8.0 apps)")
+xspe_switch(audio-opensles VAR XSPE_AUDIO_OPENSLES DOC "the audio host is an OpenSL ES buffer queue (XSPE_AUDIO_HOST=opensles, Android 5.0 to 7.1 apps)")
+xspe_switch(audio-tinyalsa VAR XSPE_AUDIO_TINYALSA DOC "the audio host is an ALSA PCM on the kernel's ioctls (XSPE_AUDIO_HOST=tinyalsa: rooted Android, Linux)")
 xspe_switch(audio-none VAR XSPE_AUDIO_NONE DOC "the build has no audio host (XSPE_AUDIO_HOST=none)")
 # The input host (docs/hid.md, "Back ends"): the back end that writes the abstract HID state (src/lib/hid.lisp);
 # only its file is compiled into the kit (cmake/kit.cmake), and the platform resolute's hid.c calls it with no
@@ -371,6 +408,8 @@ if(XSPE_PLATFORM STREQUAL "unix" AND XSPE_SDL3_INCLUDE AND (NOT DEFINED XSPE_WIT
     set(xspe_input_default sdl)
 elseif(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_input_default dos)
+elseif(XSPE_PLATFORM STREQUAL "android")
+    set(xspe_input_default android)
 else()
     set(xspe_input_default none)
 endif()
@@ -380,7 +419,10 @@ xspe_host_option(XSPE_INPUT_HOST ${xspe_input_default}
     "sdl3|unix|SDL 3's gamepads, the window's keyboard (SDL's own key array, in place) and mouse (tools/ctil/resolute/sdl3/hidsdl.c)"
     "sdl|=sdl3|SDL: the newest SDL there is"
     "dos|dos|the PC keyboard by the 8042 and the loader's IRQ 1 (set 1 to HID usages), the gameport at 201h (tools/ctil/resolute/dos/hiddos.c)"
-    "none|unix,dos|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
+    "ainput|android+app|the app's AInputQueue, read without a wait on the pump, unbatched (View.requestUnbufferedDispatch) from API 30 (tools/ctil/resolute/android/ainput.c)"
+    "evdev|android+root,unix:Linux,unix:FreeBSD|the kernel's input devices, /dev/input/event*, read raw without a wait (tools/ctil/resolute/unix/evdev.c)"
+    "android|=ainput,evdev|Android's input: the app's queue, or evdev when rooted"
+    "none|unix,dos,android|no device: slot 0 a pad with nothing pressed, the pad script still driving the state")
 foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
     string(TOUPPER ${xspe_ih} xspe_ih_u)
     if(DEFINED CACHE{XSPE_INPUT_${xspe_ih_u}})
@@ -394,6 +436,8 @@ foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
 endforeach()
 xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
 xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")
+xspe_switch(input-ainput VAR XSPE_INPUT_AINPUT DOC "the input host is the Android app's AInputQueue (XSPE_INPUT_HOST=ainput, or android in an app)")
+xspe_switch(input-evdev VAR XSPE_INPUT_EVDEV DOC "the input host is evdev, /dev/input/event* (XSPE_INPUT_HOST=evdev, or android rooted)")
 xspe_switch(input-none VAR XSPE_INPUT_NONE DOC "the build has no input device (XSPE_INPUT_HOST=none): the pad script alone")
 # The media host (docs/media.md, "Back ends"): the back end of the abstract media state (src/lib/media.lisp,
 # tools/ctil/resolute/media), the decoders of every codec the machines' HLE use. One a build, chosen here and

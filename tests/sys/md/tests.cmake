@@ -16,7 +16,7 @@ if(XSPE_MACHINE STREQUAL "md")
     xspe_test_input(XSPE_TEST_MD_GAME FILEPATH
         "a Mega Drive cartridge image for the game run gamerun_md_game (its hashes: Vectorman (USA, Europe), 1800 frames)"
         gamerun_md_game)
-    if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_MD_GAME_GIVEN AND NOT XSPE_PLATFORM STREQUAL "dos")
+    if(TARGET ${XSPE_PREFIX} AND XSPE_TEST_MD_GAME_GIVEN AND XSPE_KIT_RUNS)
         add_custom_target(gamerun_md_game
             COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> "-DROM=${XSPE_TEST_MD_GAME}"
                 -DEXPECTED=${XSPE_GOLDEN_DIR}/md_game.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/md_game

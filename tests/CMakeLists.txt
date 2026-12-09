@@ -699,6 +699,9 @@ endif()
 
 # Programs for MS-DOS, run in 86Box (tests/dos/tests.cmake): registered only when 86Box and FreeDOS are given
 include(${xspe_tests}/dos/tests.cmake)
+# Android (tests/android/tests.cmake): the level bands and host rows in script mode; the back ends built by the NDKs
+# of XSPE_TEST_ANDROID_NDKS
+include(${xspe_tests}/android/tests.cmake)
 
 # Guest memory on a 32-bit host (tools/ctil/resolute/unix/unix.h, XSPE_HOST_MEM): the window and the
 # regions layouts, built -m32 where the compiler can. The floats are SSE2's here (-msse2 -mfpmath=sse):
@@ -1029,7 +1032,7 @@ if(Python3_Interpreter_FOUND)
             message(STATUS "x86use_unread not registered: no objdump or llvm-objdump on the PATH (${XSPE_OBJDUMP})")
         endif()
     endif()
-    if(TARGET ${XSPE_PREFIX} AND NOT XSPE_PLATFORM STREQUAL "dos")
+    if(TARGET ${XSPE_PREFIX} AND XSPE_KIT_RUNS)
         add_test(NAME kit_help_docs COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check-docs.py
             --kit $<TARGET_FILE:${XSPE_PREFIX}> --machine ${XSPE_MACHINE})
     endif()

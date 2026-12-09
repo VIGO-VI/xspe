@@ -303,8 +303,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     else()
         set(xspe_os_rt ${xspe_rt}/unix/unix.c ${xspe_rt}/unix/media.c ${xspe_rt}/unix/net.c)
         # the audio host's one file (XSPE_AUDIO_HOST, cmake/switch.cmake): oss.c, alsa.c, pulse.c or pipewire.c
-        if(XSPE_AUDIO_HOST_IS MATCHES "^(oss|alsa|pulse|pipewire)$")
+        if(XSPE_AUDIO_HOST_IS MATCHES "^(oss|alsa|pulse|pipewire|tinyalsa)$")
             list(APPEND xspe_os_rt ${xspe_rt}/unix/${XSPE_AUDIO_HOST_IS}.c)
+        elseif(XSPE_AUDIO_HOST_IS MATCHES "^(aaudio|opensles)$")
+            list(APPEND xspe_os_rt ${xspe_rt}/android/${XSPE_AUDIO_HOST_IS}.c)
+        endif()
+        # an Android app: the activity's glue (ANativeActivity_onCreate, the kit's main on a thread of its own)
+        if(XSPE_PLATFORM STREQUAL "android" AND NOT XSPE_ANDROID_ROOTED)
+            list(APPEND xspe_os_rt ${xspe_rt}/android/app.c)
         endif()
     endif()
     # a cc build with tools/xcc, where tools/cbcaot builds: the kit's twin beside it, kit.c by xcc (below)
@@ -330,8 +336,14 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(XSPE_KIT_CC STREQUAL "xcc")
         add_executable(${XSPE_PREFIX} ${kit_aot} ${xspe_os_rt} ${xspe_gpu_rt})
         target_link_libraries(${XSPE_PREFIX} PRIVATE cbcaot_lib)
+    elseif(XSPE_PLATFORM STREQUAL "android" AND NOT XSPE_ANDROID_ROOTED)
+        # an app: the kit is the activity's library (cmake/android.cmake), lib<name>.so in the APK
+        add_library(${XSPE_PREFIX} SHARED ${kit_c} ${xspe_os_rt} ${xspe_gpu_rt})
     else()
         add_executable(${XSPE_PREFIX} ${kit_c} ${xspe_os_rt} ${xspe_gpu_rt})
+    endif()
+    if(XSPE_PLATFORM STREQUAL "android")
+        xspe_android_kit(${XSPE_PREFIX})
     endif()
     set_target_properties(${XSPE_PREFIX} PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME})
     # Through ccache (cmake/ccache.cmake), kit.c's compile names no path outside the build tree: the resolutes'
@@ -358,7 +370,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         "-Wno-unused-variable;-Wno-unused-label;-Wno-unused-parameter;-Wno-unused-function;-Wno-unused-but-set-variable")
     target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_PREFIX=${XSPE_PREFIX}
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
-    target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/win32
+    target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/android ${xspe_rt_inc}/win32
         ${xspe_rt_inc}/vulkan ${xspe_rt_inc}/dx12 ${xspe_rt_inc}/metal ${xspe_rt_inc}/voodoo ${xspe_rt_inc}/screen
         ${xspe_rt_inc}/pica ${xspe_rt_inc}/hsa ${xspe_rt_inc}/window ${XSPE_GEN_DIR})
     if(xspe_rocm_rt)
@@ -446,6 +458,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 "display or not): -DXSPE_INPUT_HOST=none")
         endif()
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/sdl3/hidsdl.c)
+    elseif(XSPE_INPUT_HOST_IS STREQUAL "evdev")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/unix/evdev.c)
+    elseif(XSPE_INPUT_HOST_IS STREQUAL "ainput")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/android/ainput.c)
     endif()
     # the window host (XSPE_WINDOW_HOST, cmake/switch.cmake; docs/window.md): window.c, and the back end's one file
     # with its CTIL_WINDOW_<HOST> and its family's (CTIL_WINDOW_SDL, _X11, _WIN), its libraries linked; a host that
@@ -474,6 +490,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
                 "(alsa, libpulse, libpipewire-0.3)")
         endif()
         target_link_libraries(${XSPE_PREFIX} PRIVATE PkgConfig::XSPE_PC_${v})
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "aaudio")
+        target_link_libraries(${XSPE_PREFIX} PRIVATE aaudio)
+    elseif(XSPE_AUDIO_HOST_IS STREQUAL "opensles")
+        target_link_libraries(${XSPE_PREFIX} PRIVATE OpenSLES)
     elseif(XSPE_AUDIO_HOST_IS STREQUAL "asio")
         # win32.c's ring functions the driver's, win32.h's HOST-AUDIO-STORE the mixer's write into its buffers;
         # COM (CoCreateInstance, CLSIDFromString), the registry, GetDesktopWindow

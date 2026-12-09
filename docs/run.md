@@ -562,6 +562,13 @@ deterministic`:
   least 98% of the real time it took, else `run: paced, fell behind real
   time: virtual 2.31 s in real 5.00 s, 0.46 of real speed`. The control mode
   (which waits for its commands in real time) has no such line.
+  A kit built with a frame table (`cmake/hostisa.cmake`, docs/hostisa.md,
+  "The run time") paces by frames instead: each guest frame runs at once,
+  up to `*frame-ahead*` (100 ms) of virtual time, and the loop waits once
+  between frames, to the table's start (the vblank it aims at less the
+  frame's lead, or the virtual clock's due time), watching the back ends'
+  fds. `KIT_FRAME_TABLE=0` keeps the 2 ms pace; `KIT_FRAME_STATS=1` says
+  the frames' latency at the exit. Win32 and DOS have no table yet.
 * **Deterministic** (`--deterministic`): the virtual clock alone, as fast
   as the host goes. The same image and options give the same instructions,
   flips and frames every time; the tests use it. The option also puts the

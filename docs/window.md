@@ -348,6 +348,16 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
 
 Vulkan in these tests is lavapipe only (`VK_DRIVER_FILES`), never the desktop's GPU.
 
+## The frame's deadline wait (docs/hostisa.md)
+
+With a kit's frame table the window back end shows on the machine's
+thread between frames (screen.c's `win_pic_show`, timed into the frame's
+statistics as blocked time), and the run loop's one deadline wait watches
+its connection's fd. A back end that learns the display's kind says it
+with `frame_crtc(real)` (row 1, a real CRTC's latch), and one that gets a
+vblank's stamp (X11 Present's CompleteNotify, once x11_xcb has it) gives
+it to `frame_vblank(seq, ns, msc)`; neither is called yet.
+
 [XPROTO] [XCB] [ICCCM] [EWMH] [MIT-SHM] [RENDER] [RANDR] [PRESENT] [DRI3PROTO] [XI2PROTO] [XFIXES] [BIGREQ]
 [XLIB-XCB] [VK-WSI] [VK-DMABUF] [SDL3] [XVFB] [VK-WIN32] [VBE3] [BOCHSVBE] [W32-MSG]
 [W32-SIZEMOVE] [W32-DIB] [W32-DWM] [W32-SPI] [W32-RAW]

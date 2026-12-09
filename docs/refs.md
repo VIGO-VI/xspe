@@ -3888,7 +3888,15 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (fcircadd, fbrev, the frame key), `arch.c` (conv_round), `cpu.c` and
   `reg_fields_def.h.inc` (USR's fields, the immutable masks). Where QEMU
   differs from Qualcomm's `macros.def` (fREAD_GP when extended) the file
-  says so.
+  says so. For system mode (src/isa/hexagon/sys.lisp): `cpu.c`,
+  `cpu_helper.c`, `hexswi.c` (event delivery, the guest entries, the
+  semihosting calls of trap0(#0)), `hex_interrupts.c`, `hex_mmu.c`,
+  `op_helper.c`, `gen_tcg_sys.h`, `sys_macros.h`, `hex_regs.h` and
+  `hw/hexagon/hexagon_tlb.c`, `hexagon_globalreg.c`; for floating point
+  (fp.lisp): `op_helper.c`, `arch.c`, `cpu.c` (the default NaN, tininess);
+  for the aDSP machine (src/sys/adsp): `hw/hexagon/qcs6490_cdsp.c`,
+  `machine_cfg_qcs6490_cdsp.h.inc` and `semihosting/arm-compat-semi.c`
+  (the call numbers).
 - **[QEMUHEX-RUN]** qemu-system-hexagon 11.1.2 (FreeBSD package), `-M
   V66G_1024`, run by tests/isa/hexagon/qemuref.py with `-d cpu,nochain`
   and one instruction per block: the final registers of the programs in
@@ -3905,6 +3913,14 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   -triple=hexagon -mcpu=hexagonv73 -mattr=+audio --disassemble` for the
   text of every encoding (tests/isa/hexagon/encref.py, encref.lisp), and
   `llvm-mc23`/`ld.lld23 -m hexagonelf` to build the qprog programs.
+- **[DTS-QCS6490]** Linux's device trees as FreeBSD 15.1-RELEASE-p6
+  carries them (`/usr/src/sys/contrib/device-tree`, "synced regularly
+  with mainline Linux"; the Linux release is not recorded there):
+  `src/arm64/qcom/qcs6490-rb3gen2.dts` (`adsp_mem` at 0x86100000, size
+  0x2800000; `cdsp_mem` at 0x88900000) and `src/arm64/qcom/sc7280.dtsi`
+  (`remoteproc_adsp` "qcom,sc7280-adsp-pas" at 0x03700000, its SMP2P and
+  IPCC (LPASS) interrupts; `adsp_mem` at 0x86700000 there).
+  src/sys/adsp/README.md.
 - **[HEXV67PRM]** Qualcomm. *Hexagon V67 Programmer's Reference Manual*,
   80-N2040-45 Rev. B. The packet rules, the control registers. *(unverified:
   not read for this work, the document number from memory; the facts so

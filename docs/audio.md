@@ -11,6 +11,10 @@
   * [Copies and latency](#copies-and-latency)
   * [The Sound Blaster 16](#the-sound-blaster-16)
 * [A guest's buffer played in place](#a-guests-buffer-played-in-place)
+* [FM voices](#fm-voices)
+* [Wavetable voices](#wavetable-voices)
+* [Sources at their own rates](#sources-at-their-own-rates)
+* [The PC's sound cards](#the-pcs-sound-cards)
 * [Machines](#machines)
 * [Cross-verification](#cross-verification)
 * [Settings](#settings)
@@ -279,6 +283,74 @@ Not built yet: the interface is a stream's open with its format and rate,
 and its put with a guest address and frames, and the machine's release
 point as the time the host must give it back by.
 
+## FM voices
+
+`src/core/audfm.lisp`: the YMF262's (OPL3's) 36 operators and 18
+channels as the state's FM voices, SoA, bit for bit as [NUKED-OPL3] (its
+slot order, its envelope's rate tables and timer, its log-sin and exp
+ROMs, made at transpile time from their formulas and checked by their
+sums, the 8 waveforms, feedback, the 2-op and 4-op connections, rhythm,
+tremolo and vibrato, the noise LFSR). `aud-fm-write` takes a register
+(bit 8 the second bank), `aud-fm-sample` one sample at 49716 Hz of the four
+outputs A-D; with 18 slots it is an OPL2's (the YM3812's own differences,
+[NUKED-OPL2]: its envelope's mute, its delayed channel parameters, its
+DAC, are not described yet: dev/opl says so once). The chip's ports,
+timers and status are `src/dev/opl`'s.
+
+## Wavetable voices
+
+`src/core/audwt.lisp`: up to 64 voices playing samples from a bank's
+memory, as a GUS's GF1 drives them register by register and as a sequence
+player or a MIDI synthesizer drives them by notes. Integers only:
+
+| Part | Rule |
+|---|---|
+| position | a sample index with 16 bits of fraction (the GF1's 20.9 times 2^7) |
+| fetch | 8-bit (signed, or unsigned) shifted left 8, 16-bit little-endian; the GF1's 16-bit addressing as a mode |
+| between | linear by the fraction's top 9 bits, floored; hold; or linear only below one sample a frame (the GF1's) |
+| ends | loop (the overshoot from the other end), bidirectional (reflected), or stop; an IRQ flag at the end |
+| volume | a ramp of a level in the GF1's 12-bit log scale ((256 + m) x 2^e / 2^9, floored, *unverified*) or linear Q15; its increment every 1, 8, 64 or 512 frames |
+| pan, mix | a Q15 gain a side; sample x volume x side by `aud-q15`, summed in s32, saturated once |
+| pitch | the sample's rate over the bank's, times 2^(cents/1200) (a Q16 table of 1200, rounded at transpile time; products floored) |
+| notes | an instrument (sample, loop, root, fine tune, rate, ADSR in linear Q15 a frame); key-on, key-off, bend, velocity |
+| LFO | a triangle a voice, on pitch (cents) and volume (level) |
+
+The N64's sequenced audio (libultra's sequence player over its
+synthesizer; *not yet described in xspe*) maps as: an ALWaveTable is a
+sample (its ADPCM decoded once into the bank's memory as 16-bit, its loop
+the loop), an ALSound an instrument (the keymap's keybase and detune the
+root and fine tune, its ALEnvelope the ADSR, its pan the pan), the
+player's note on and off `aud-wt-key-on` and `-key-off`, its pitch bend
+the bend, vibrato and tremolo the LFO. That is a high-level path: it
+renders the notes here instead of running the audio microcode, whose own
+resampler and envelope mixer the microcode HLE keeps.
+
+## Sources at their own rates
+
+`src/core/audmix.lisp`: a machine with several sources (a PC's DSP at the
+rate its program set, an OPL at 49716 Hz, a GUS at 617400 / voices Hz)
+gives each an `aud-src`: the source's frames through the state's
+resampler (the host's rule, hold by default) into a FIFO at the output's
+rate. Each output frame takes one frame of each source (`aud-src-take`)
+and sums them; a source behind gives its last frame (counted as an
+underrun).
+
+## The PC's sound cards
+
+The ISA side of the q35 board (`src/sys/q35/isa.lisp`), cards by QEMU's
+`-device`:
+
+| Card | Option | What is described |
+|---|---|---|
+| Sound Blaster 1.x, 2.0, Pro, Pro 2, 16 (`src/dev/sb16`) | `-device sb1`/`sb2`/`sbpro`/`sbpro2`/`sb16,iobase=,irq=,dma=,dma16=,mpu=` | the DSP (1.05 to 4.05): 8/16-bit single and auto-initialised DMA, high speed, ADPCM 2/2.6/4-bit, direct DAC, rates, pause, speaker, identification; the CT1345 and CT1745 mixers as gains; the OPL2 or OPL3; the SB16's MPU-401 UART (MIDI out counted: no synthesizer yet). The first Pro's right OPL2 is not described |
+| AdLib (`src/dev/opl`) | `-device adlib` | a YM3812 at 388h; without one a Sound Blaster answers 388h with its FM |
+| Gravis UltraSound (`src/dev/gus`) | `-device gus,iobase=,irq=,dma=,ram=` | the GF1: 32 voices over its DRAM (poke, DMA from the host), wave and ramp IRQs, timers 1 and 2, the voice count's rate. Not described: DMA to the host, sampling, the rollover bit |
+
+The 8237 pair (`src/dev/isa`) moves the cards' bytes: pages, 64 KiB and
+128 KiB boundaries, auto-initialisation, the terminal count. Each card is
+brought to the machine's time at each access and each slice; its next IRQ
+is an event of the board, so a halted CPU wakes for it.
+
 ## Machines
 
 On the audio state:
@@ -332,6 +404,13 @@ Not yet, and what each needs:
   and at 48 kHz by SINC. On the same run, `KIT_AUDIO_MIX=os` gives the
   frames of SDL converting the 44.1 kHz file at once, exactly, and they
   agree with the reference's SINC to 62.1 dB (largest difference 64).
+* `lower_audfm`: 8 scripts of OPL3 register writes (77000 samples), each
+  stream's FNV-1a equal to [NUKED-OPL3]'s (commit 765ec962, run outside the
+  tree), the log-sin and exp ROMs by their sums.
+* `dev_sb16`: DSP command sequences driven by the ports; the 4-bit ADPCM
+  stream equal to a replay of [86BOX]'s decode. `dev_gus`: DRAM, DMA, a
+  voice to its end and IRQ, a ramp, the timers. `core_audwt`: each
+  wavetable rule against values worked by hand. `dev_isa_dma`: the 8237s.
 * Never a game's sound in the tree: only hashes and counts
   ([tests.md](tests.md), "Game content").
 

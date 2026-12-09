@@ -3752,6 +3752,14 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   ADPCM tables, the reference byte of 75h/77h/17h and the copyright string
   of E3h are [86BOX]'s (snd_sb_dsp.c, from DOSBox); the 4-bit ADPCM test's
   hash is a replay of 86Box's decode, not of a card.
+- **[GUS-SDK]** Advanced Gravis Computer Technology Ltd. *UltraSound
+  Software Development Kit* (version 2.22, 1993) *unverified* edition, its
+  *UltraSound Lowlevel ToolKit* and its hardware chapter: the GF1's ports
+  2x0h-2xFh and 3x0h-3x7h, the voice registers 00h-0Fh (80h-8Fh read), the
+  global ones 41h-4Ch, the 20.9 addresses, the 12-bit log volume and its
+  ramps, the IRQ source register 8Fh, the voice count's rate. src/dev/gus.
+  *(unverified: read from memory; the rate table 617400 / N and what a
+  program sees are [86BOX]'s snd_gus.c.)*
 
 ### SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)
 

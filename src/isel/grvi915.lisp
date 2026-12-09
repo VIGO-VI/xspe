@@ -242,7 +242,7 @@
   (dotimes (x *grv-n*) (setf (aref *be-uses* x) 0 (aref *be-absorbed* x) 0 (aref *be-fuse* x) 0))
   (dotimes (x *grv-n*)
     (when (grv-live-p x)
-      (dotimes (k (aref *grv-nargs* x))
+      (dotimes (k (if (= (aref *grv-kind-weak* (aref *grv-kind* x)) 1) (min 1 (aref *grv-nargs* x)) (aref *grv-nargs* x)))
         (let ((o (grv-arg-of x k)))
           (setf (aref *be-uses* o) (min 65535 (+ (aref *be-uses* o) 1)))))))
   ;; a region's results and the roots are uses too
@@ -897,8 +897,9 @@
   (let ((k (aref *grv-kind* x)))
     (declare (type u32 k))
     (setq *be-p* (+ *be-p* 1))
+    ;; a join orders by node order alone: the loads it takes are written before it, the store after it
     (cond ((or (= k (be-k "const")) (= k (be-k "param")) (= k (be-k "group-id")) (= k (be-k "state0"))
-               (= k (be-k "out")) (= k (be-k "arg")))
+               (= k (be-k "out")) (= k (be-k "arg")) (= k (be-k "join")))
            nil)
           ((= k (be-k "local-id")) (be-def x) (be-lane-ids x))
           ((= k (be-k "load")) (be-use (grv-arg-of x 1)) (be-def x) (be-load x))

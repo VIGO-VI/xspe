@@ -7,6 +7,9 @@
 ;;;; predicate (its outputs not uniform, though each arm's are), a γ nothing reads (dead), a uniform loop,
 ;;;; a loop whose sum takes the lane (found not uniform on the second sweep while its counter stays), a
 ;;;; loop whose test reads the lane (nothing it carries uniform), a barrier and an atomic on both states.
+;;;; Then the order of one binding: in[a] + 1 to a, after the loads of a and b (b's nothing reads): the store
+;;;; takes their join (it comes after them), the load of b is dead though the join is live, and a load of a
+;;;; after the store is not the load before it.
 
 (in-package :isel)
 
@@ -113,5 +116,31 @@
     (host-newline)
     (dotimes (k *grv-n*) (grv-write-node k))))
 
+(defun grv-say (what v)
+  (declare (type string what) (type u32 v))
+  (host-write-string what)
+  (host-write-udec v)
+  (host-newline))
+
+(defun grv-test-order ()
+  (grv-reset)
+  (let* ((s0 (grv "state0" :imm 0)) (a (grv "param" :imm 1)) (b (grv "param" :imm 2))
+         (va (grv "load" s0 a :imm 0)) (vb (grv "load" s0 b :imm 0))
+         (j (progn (grv-stage 0 s0) (grv-stage 1 va) (grv-stage 2 vb) (grv-join 3)))
+         (st (grv "store" j a (grv "add" va (grv "const" :imm 1)) :imm 0))
+         (va2 (grv "load" st a :imm 0))
+         (st2 (grv "store" st b va2 :imm 0)))
+    (declare (type u32 s0 a b va vb j st va2 st2))
+    (grv-root st2)
+    (grv-say "order: the store's state the join: " (if (= (grv-arg-of st 0) j) 1 0))
+    (grv-say "order: the join after the loads of a and b: "
+             (if (and (= (grv-arg-of j 0) s0) (= (grv-arg-of j 1) va) (= (grv-arg-of j 2) vb)) 1 0))
+    (grv-say "order: a load of a after the store, a node of its own: " (if (/= va2 va) 1 0))
+    (grv-say "order: one join of no loads is the state: " (progn (grv-stage 0 s0) (if (= (grv-join 1) s0) 1 0)))
+    (grv-say "order: live " (grv-dead))
+    (grv-say "order: the load of a live, of b dead: " (if (and (grv-live-p va) (not (grv-live-p vb))) 1 0))
+    (dotimes (k *grv-n*) (grv-write-node k))))
+
 (grv-test)
 (grv-test-regions)
+(grv-test-order)

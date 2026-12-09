@@ -17,6 +17,8 @@
 ;;;; 2D R32_UINT of W x H with their own pitches), lane w < W H, x = w rem W, y = w / W:
 ;;;;   img1(x, y) = (img0(W - 1 - x, y) ^ (x << 8)) + img0(x + 1, y)    (x + 1 = W: outside, read as 0)
 ;;;; Block words for it: 0 W H, 3 W, 4 H.
+;;;; Kernel 4, the order of one binding (a load, a store to its word, a load again), lane w < n:
+;;;;   v = in[w], in[w] = v + w, out[w] = in[w] ^ v                    (= (v + w) ^ v: the store between)
 
 (in-package :present)
 
@@ -86,12 +88,26 @@
   (sxg-end)
   (isel::grvi915-compile))
 
+(defun grvk-kernel4 ()
+  "kernel 4 into *EU-CODE* -> its instructions, or 0"
+  (sxg-begin)
+  (let* ((w (sxg-gid 0)) (m (sxg-when-begin (sx (< w (param 0))))))
+    (declare (type u32 w m))
+    (let* ((a (sx (+ (param 1) (ash w 2)))) (v (sxg-load 0 a)))
+      (declare (type u32 a v))
+      (sxg-store 0 a (sx (+ v w)))
+      (sxg-store 0 (sx (+ (param 2) (ash w 2))) (sx (logxor (sxg-load 0 a) v))))
+    (sxg-when-end m))
+  (sxg-end)
+  (isel::grvi915-compile))
+
 (defun grvk-src (i) "source word I" (declare (type u32 i)) (wrap 32 (logxor (* i #x01010101) #x5A5A0000)))
 
 (defun grvk-want (kernel w d last key)
   "lane W's word of KERNEL (1: OUT; 2: OUT, 3: OUT2), in Lisp"
   (declare (type u32 kernel w d last key))
-  (cond ((= kernel 1)
+  (cond ((= kernel 4) (logxor (wrap 32 (+ (grvk-src w) w)) (grvk-src w)))
+        ((= kernel 1)
          (let* ((q (floor w d)) (r (mod w d)) (a (min (+ (* 4 q) r) last)))
            (declare (type u32 q r a))
            (wrap 32 (+ (logxor (grvk-src a) (wrap 32 (ash q 16))) (max r 2) key))))
@@ -118,13 +134,14 @@
    after them untouched"
   (declare (type isa.i915::i915-drm d) (type u32 kernel n d-div in out out2))
   (let* ((m (aref (isa.i915:drm-map d) 2)) (last 1000) (key #x00C0FFEE) (bad 0)
-         (ninstr (cond ((= kernel 1) (grvk-kernel1)) ((= kernel 2) (grvk-kernel2)) (t (grvk-kernel3)))))
+         (ninstr (cond ((= kernel 1) (grvk-kernel1)) ((= kernel 2) (grvk-kernel2)) ((= kernel 4) (grvk-kernel4))
+                       (t (grvk-kernel3)))))
     (declare (type u32 m last key bad ninstr))
     (when (= ninstr 0)
       (grvk-say "grv: the kernel was not lowered, why " isel::*grvi915-why*)
       (return-from grvk-step 0))
     (grvk-say "grv: kernel instructions " ninstr)
-    (dotimes (i (+ last 1)) (host-dev-map-write32 m (+ in (* 4 i)) (grvk-src i)))
+    (dotimes (i (if (= kernel 4) (max n (+ last 1)) (+ last 1))) (host-dev-map-write32 m (+ in (* 4 i)) (grvk-src i)))
     (dotimes (i (+ n 16))
       (host-dev-map-write32 m (+ out (* 4 i)) 0)
       (host-dev-map-write32 m (+ out2 (* 4 i)) 0))

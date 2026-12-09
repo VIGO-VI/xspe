@@ -17,8 +17,9 @@
 ;;;; The parameter block is binding 1: its byte offset is word 0 of the dispatch's constants (the CURBE),
 ;;;; and its words 0 to 6 are the CURBE's words 1 to 7 as well, so a constant K below 7 is a "param" node
 ;;;; (uniform, no load) and any other K a load of binding 1. Memory is ordered per binding (SXG-STATE):
-;;;; SXG-STORE gives a binding its next state; SXG-WHEN-BEGIN and -END make a γ whose results are every
-;;;; binding's state.
+;;;; SXG-STORE gives a binding its next state, after the loads of the state before (grv.lisp's GRV-JOIN of
+;;;; the loads SXG-PEND keeps since); SXG-WHEN-BEGIN and -END make a γ whose results are every binding's
+;;;; state (the loads before each end joined first: a store after the γ comes after them).
 ;;;;
 ;;;;   (sxg-begin)                        an empty graph, every binding at its first state
 ;;;;   (sxg-gid k)                        component K of the invocation's global id (x: group * 16 + lane)
@@ -36,10 +37,16 @@
 
 (defconstant +sxg-bindings+ 4 "the bindings a shader may use: 0 to 3")
 
-(declaim (type (simple-array u32 (4)) *sxg-state*)
+(defconstant +sxg-pend+ 31 "the loads of one state kept before they are joined (a join's operands - 1)")
+
+(declaim (type (simple-array u32 (4)) *sxg-state* *sxg-npend*)
+         (type (simple-array u32 (128)) *sxg-pend*)
          (type (simple-array u32 (256)) *sxg-saved*)
          (type u32 *sxg-depth*))
 (defvar *sxg-state* (make-array 4 :element-type 'u32 :initial-element 0) "each binding's current state")
+(defvar *sxg-pend* (make-array 128 :element-type 'u32 :initial-element 0)
+  "each binding's loads of its current state (32 a binding)")
+(defvar *sxg-npend* (make-array 4 :element-type 'u32 :initial-element 0))
 (defvar *sxg-saved* (make-array 256 :element-type 'u32 :initial-element 0)
   "per open when: its predicate, its then region, the states at its start (6 words a level)")
 (defparameter *sxg-depth* 0)
@@ -49,7 +56,7 @@
 (defun sxg-begin ()
   "an empty graph; each binding's state its first"
   (isel::grv-reset)
-  (dotimes (b +sxg-bindings+) (setf (aref *sxg-state* b) (sxg-node "state0" :imm b)))
+  (dotimes (b +sxg-bindings+) (setf (aref *sxg-state* b) (sxg-node "state0" :imm b) (aref *sxg-npend* b) 0))
   (setq *sxg-depth* 0)
   nil)
 
@@ -66,12 +73,40 @@
 (defun sx-const (v) (declare (type u32 v)) (sxg-const v))
 (defun sx-gid (k) (declare (type u32 k)) (sxg-gid k))
 
+(defun sxg-join (binding)
+  "BINDING's state := its join with the loads of it (none: unchanged)"
+  (declare (type u32 binding))
+  (let ((n (aref *sxg-npend* binding)))
+    (declare (type u32 n))
+    (when (> n 0)
+      (isel::grv-stage 0 (aref *sxg-state* binding))
+      (dotimes (k n) (isel::grv-stage (+ k 1) (aref *sxg-pend* (+ (* 32 binding) k))))
+      (setf (aref *sxg-state* binding) (isel::grv-join (+ n 1)) (aref *sxg-npend* binding) 0)))
+  nil)
+
+(defun sxg-joins () (dotimes (b +sxg-bindings+) (sxg-join b)) nil)
+
+(defun sxg-read (binding x)
+  "X, a load of BINDING's current state: kept for the join a store takes (once) -> X"
+  (declare (type u32 binding x))
+  (let ((n (aref *sxg-npend* binding)) (seen 0))
+    (declare (type u32 n seen))
+    (dotimes (k n) (when (= (aref *sxg-pend* (+ (* 32 binding) k)) x) (setq seen 1)))
+    (when (= seen 0)
+      (when (>= n +sxg-pend+) (sxg-join binding) (setq n 0))
+      ;; a load of the state before the join: still of it (the join is that state, after it)
+      (setf (aref *sxg-pend* (+ (* 32 binding) n)) x (aref *sxg-npend* binding) (+ n 1))))
+  x)
+
 (defun sxg-load (binding addr)
   (declare (type u32 binding addr))
-  (isel::grv-node (isel::grv-kind "load") (isel::grv-type-of "load") binding (aref *sxg-state* binding) addr 0 2))
+  (sxg-read binding
+            (isel::grv-node (isel::grv-kind "load") (isel::grv-type-of "load") binding (aref *sxg-state* binding)
+                            addr 0 2)))
 
 (defun sxg-store (binding addr v)
   (declare (type u32 binding addr v))
+  (sxg-join binding)
   (setf (aref *sxg-state* binding)
         (isel::grv-node (isel::grv-kind "store") (isel::grv-type-of "store") binding (aref *sxg-state* binding)
                         addr v 3))
@@ -80,11 +115,13 @@
 (defun sxg-image-load (binding u v)
   "texel (U, V) of image BINDING (its binding table index)"
   (declare (type u32 binding u v))
-  (isel::grv-node (isel::grv-kind "image-load") (isel::grv-type-of "image-load") binding (aref *sxg-state* binding)
-                  u v 3))
+  (sxg-read binding
+            (isel::grv-node (isel::grv-kind "image-load") (isel::grv-type-of "image-load") binding
+                            (aref *sxg-state* binding) u v 3)))
 
 (defun sxg-image-store (binding u v value)
   (declare (type u32 binding u v value))
+  (sxg-join binding)
   (setf (aref *sxg-state* binding) (isel::grv-image-store binding (aref *sxg-state* binding) u v value))
   nil)
 
@@ -100,6 +137,7 @@
   (declare (type u32 c))
   (let ((at (* 6 *sxg-depth*)))
     (declare (type u32 at))
+    (sxg-joins)
     (setf (aref *sxg-saved* at) c)
     (dotimes (b +sxg-bindings+) (setf (aref *sxg-saved* (+ at 2 b)) (aref *sxg-state* b)))
     (setf (aref *sxg-saved* (+ at 1)) (isel::grv-region-open))
@@ -112,6 +150,7 @@
   (let* ((at (* 6 (- tok 1))) (then (aref *sxg-saved* (+ at 1))))
     (declare (type u32 at then))
     (setq *sxg-depth* (- tok 1))
+    (sxg-joins)
     (dotimes (b +sxg-bindings+) (isel::grv-stage b (aref *sxg-state* b)))
     (isel::grv-region-close then +sxg-bindings+)
     (let ((else (isel::grv-region-open)))

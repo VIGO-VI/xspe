@@ -33,6 +33,10 @@
 ;;;;
 ;;;; Types: +GRV-U32+ (a 32-bit lane), +GRV-BOOL+ (a lane's bit), +GRV-STATE+ (a memory's state: a load
 ;;;; takes one, a store takes one and gives the next). A load's or store's immediate is its binding.
+;;;; A store comes after the loads that read the state it replaces: its state is a JOIN of that state and
+;;;; those loads (GRV-JOIN), so nothing that orders by the graph puts the store first. The loads of one
+;;;; state stay unordered among themselves (and equal ones one node). A join's loads are weak operands:
+;;;; a load nothing else reads is dead, though the join is live.
 ;;;;
 ;;;; Regions [RVSDG20]: γ (a decision between two arms) and θ (a loop whose test is at its end), each a
 ;;;; node that owns its regions; a region's nodes are made between its opening and its closing, before
@@ -64,15 +68,16 @@
    :bool :state; :tuple for a node read through OUT nodes, :any for one whose builder gives the type),
    then :uniform (:operands :always :never, or :region: GRV-UNIFORM's rule for the regions' nodes),
    :effect t (a store), :set (:base or a back end), :fold nil (not folded), :hoist t (no operands: made
-   in region 0 wherever it is asked for), :cse nil (never found made: a region's node), and its meaning
+   in region 0 wherever it is asked for), :cse nil (never found made: a region's node), :weak t (only
+   operand 0 keeps its value live: the others only order), and its meaning
    in core's vocabulary (the last form) on 32-bit lanes; :okinds the operands' kinds (all :u32 when absent)"
   (let ((uniform (getf (butlast rest) :uniform :operands)) (effect (getf (butlast rest) :effect))
         (set (getf (butlast rest) :set :base)) (fold (getf (butlast rest) :fold t))
-        (hoist (getf (butlast rest) :hoist)) (cse (getf (butlast rest) :cse t))
+        (hoist (getf (butlast rest) :hoist)) (cse (getf (butlast rest) :cse t)) (weak (getf (butlast rest) :weak))
         (okinds (getf (butlast rest) :okinds (mapcar (constantly :u32) params))) (body (car (last rest))))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
        (setq *grv-kinds* (cons '(,name :params ,params :type ,type :uniform ,uniform :effect ,effect :set ,set
-                                       :fold ,fold :hoist ,hoist :cse ,cse :okinds ,okinds :body ,body)
+                                       :fold ,fold :hoist ,hoist :cse ,cse :weak ,weak :okinds ,okinds :body ,body)
                                (remove ,name *grv-kinds* :key #'first :test #'string=)))
        ,name)))
 
@@ -117,6 +122,8 @@
 (defgrv-kind "load" (s a) :u32 :fold nil 0)                         ; the dword at A of binding IMM
 (defgrv-kind "store" (s a v) :state :effect t :fold nil 0)          ; V to A of binding IMM: the next state
 (defgrv-kind "state0" () :state :uniform :always :fold nil :hoist t 0)        ; binding IMM's state at the start
+;; operand 0 a state, the others loads that read it: the same state, after them (weak: GRV-DEAD)
+(defgrv-kind "join" () :state :fold nil :cse nil :weak t 0)
 ;; an image of binding IMM (a surface: on i915 a binding table entry, typed messages): texel (U, V)
 (defgrv-kind "image-load" (s u v) :u32 :fold nil 0)
 (defgrv-kind "image-store" () :state :effect t :fold nil :cse nil 0)     ; operands s u v value: the next state
@@ -164,7 +171,7 @@
          (type (simple-array (unsigned-byte 32) (131072)) *grv-table*)
          (type (simple-array (unsigned-byte 32) (4096)) *grv-root*)
          (type (simple-array (unsigned-byte 8) (256)) *grv-uniform-rule* *grv-kind-effect* *grv-kind-folds*
-               *grv-kind-hoist* *grv-kind-cse*)
+               *grv-kind-hoist* *grv-kind-cse* *grv-kind-weak*)
          (type (simple-array (unsigned-byte 16) (4096)) *grv-rg-parent* *grv-rg-nres*)
          (type (simple-array (unsigned-byte 32) (4096)) *grv-rg-owner* *grv-rg-first* *grv-rg-end* *grv-rg-res*
                *grv-rg-args*)
@@ -221,6 +228,8 @@
   "1: the kind is made in region 0")
 (defparameter *grv-kind-cse* (grv-kind-table (lambda (k) (if (getf (rest k) :cse) 1 0)))
   "1: an equal node of the kind is found made")
+(defparameter *grv-kind-weak* (grv-kind-table (lambda (k) (if (getf (rest k) :weak) 1 0)))
+  "1: only the kind's operand 0 is live through it; the others order (a join's loads)")
 
 (defmacro grv-fold-case (kind a b c)
   "the meaning of foldable KIND on the constants A B C -> 2^32 + the value, or 0 where it is undefined"
@@ -363,7 +372,8 @@
 ;;;      for k < n and (grv-stage n p) (1: once more), (grv-region-close r (+ n 1)); then the initial
 ;;;      values staged, (grv-theta r n), (grv-out t k type) the last turn's value k.
 ;;; Memory is ordered by a state value per binding: a load takes its binding's state, a store gives the
-;;; next; a region's results carry the states it changes. A barrier or an atomic takes every state.
+;;; next and takes the join of the state and the loads of it (GRV-JOIN); a region's results carry the
+;;; states it changes. A barrier or an atomic takes every state (each joined with its loads).
 
 (defun grv-stage (k x)
   "operand K of the next node of many (or result K of the region closed next) is X"
@@ -468,6 +478,14 @@
   (grv-stage 3 value)
   (grv-make-n (grv-kind "image-store") +grv-state+ binding 4))
 
+(defun grv-join (n)
+  "the state staged first, after the N - 1 loads staged next (each read it) -> the state a store takes;
+   N 1: that state"
+  (declare (type u32 n))
+  (if (< n 2)
+      (aref *grv-stage* 0)
+      (grv-make-n (grv-kind "join") +grv-state+ 0 n)))
+
 (defun grv-barrier (n)
   "the work group's barrier on the N states staged (of bindings 0 .. N - 1) -> its node (out k: state k)"
   (declare (type u32 n))
@@ -521,7 +539,8 @@
           (setq live (+ live 1))
           (let ((at (aref *grv-arg0* x)) (kind (aref *grv-kind* x)))
             (declare (type u32 at kind))
-            (dotimes (k (aref *grv-nargs* x)) (grv-live-mark (aref *grv-args* (+ at k))))
+            (dotimes (k (if (= (aref *grv-kind-weak* kind) 1) (min 1 (aref *grv-nargs* x)) (aref *grv-nargs* x)))
+              (grv-live-mark (aref *grv-args* (+ at k))))
             (cond ((= kind (grv-kind "gamma"))
                    (grv-live-results (logand (aref *grv-imm* x) #xFFFF))
                    (grv-live-results (logand (ash (aref *grv-imm* x) -16) #xFFFF)))

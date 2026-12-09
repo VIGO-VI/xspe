@@ -211,25 +211,37 @@ static void dma_wait(void)
 	uint32_t still = 0;
 	if (!g.dmalen)
 		return;
+	unsigned long fl;
 	while (isa_dma_left(g.ch) <= g.dmalen && still++ < 1000000)
 		;
+	fl = irqs_off(); /* (the IRQ stub writes the register select) */
 	(void)r8(0x41);
+	irqs_back(fl);
 	g.dmalen = 0;
 }
 
-/* the frames played, from voice 0's accumulator: its sample over 2 */
+/* the frames played, from voice 0's accumulator: its sample over 2. The accumulator moves between the reads of
+ * its two halves: when its high half changed after the low half was read, the low half is read again (else a
+ * carry into the high half between the reads reads 128 samples back, which the ring's difference counts as
+ * nearly a ring played: the machine then ran ahead of the card, the flake of dos_gusout's "paced 0"). A place
+ * behind the last (a read the card has not passed yet) counts as none played. */
 static void gus_poll(void)
 {
 	unsigned long fl;
-	uint32_t hi, lo, pos;
+	uint32_t hi, lo, hi2, pos, d;
 	if (g.state != 3)
 		return;
 	fl = irqs_off();
 	voice(0);
-	hi = r16(0x8A), lo = r16(0x8B);
+	hi = r16(0x8A), lo = r16(0x8B), hi2 = r16(0x8A);
+	if (hi2 != hi)
+		hi = hi2, lo = r16(0x8B);
 	irqs_back(fl);
 	pos = ((((hi & 0x1FFF) << 7) | ((lo >> 9) & 0x7F)) / 2) % GUS_RING;
-	g.played += (pos + GUS_RING - g.lastpos) % GUS_RING;
+	d = (pos + GUS_RING - g.lastpos) % GUS_RING;
+	if (d > GUS_RING - GUS_PERIOD / 4)
+		return; /* behind the last place: the card has not moved on */
+	g.played += d;
 	g.lastpos = pos;
 	if (g.played > g.end) {
 		g.underruns++;

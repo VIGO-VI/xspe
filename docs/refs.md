@@ -3875,6 +3875,65 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   each open). `fs/devfs/devfs_vnops.c` (`73f7d1c7aacc63c3a16290ac77a430512fcbf6acec567fb27209ec8307a46f09`): devfs_mmap_f
   refuses PROT_READ on a descriptor opened write-only (EACCES), so the
   buffer is mapped PROT_WRITE only.
+- **[ALSA-PCM]** alsa-lib 1.2.16.1 (FreeBSD's alsa-lib-1.2.16.1 package),
+  LGPL-2.1-or-later: the PCM interface's reference (alsa-project.org,
+  "alsa-lib: PCM Interface", the Doxygen of that release) and its header
+  `/usr/local/include/alsa/pcm.h` as installed (SHA-256
+  `a4f891349c788514b908c070d8d6c4185e1c83b04bb789862bffdc76111d20d9`):
+  snd_pcm_open, the hw parameters (access SND_PCM_ACCESS_MMAP_INTERLEAVED,
+  format, channels, rate_near, period_size_near, buffer_size_near), the sw
+  parameters (start_threshold: the device starts when that many frames are
+  in its buffer; avail_min: a wait wakes with that many free), the direct
+  access snd_pcm_mmap_begin (the areas and the offset to write, at most the
+  frames asked) and snd_pcm_mmap_commit, snd_pcm_avail_update, snd_pcm_wait,
+  snd_pcm_delay, snd_pcm_recover (an xrun is -EPIPE, a suspend -ESTRPIPE),
+  snd_pcm_type (SND_PCM_TYPE_HW), snd_pcm_poll_descriptors.
+  tools/ctil/resolute/unix/alsa.c.
+- **[ALSA-PLUGINS]** alsa-plugins 1.2.12 (FreeBSD's alsa-plugins-1.2.12_2),
+  LGPL-2.1-or-later: the `oss` PCM (`libasound_module_pcm_oss.so`, an ioplug
+  that writes the OSS device), its configuration
+  `/usr/local/share/alsa/alsa.conf.d/50-oss.conf` (`pcm.oss` with the
+  argument DEVICE, default `/dev/dsp`), and FreeBSD's
+  `/usr/local/etc/asound.conf`, whose `default` PCM is `plug:oss`. The
+  tests' ALSA device on this host (`oss:/dev/dsp2`).
+- **[LINUX-ASOUND-H]** Linux's `include/uapi/sound/asound.h`:
+  SNDRV_PCM_MMAP_OFFSET_DATA is 0x00000000 (the status and control pages at
+  0x80000000 and 0x81000000), the offset of a PCM's DMA buffer in its
+  descriptor's map, which alsa-lib's hw plugin maps. alsa.c maps a hw PCM's
+  buffer over the ring from it. *(unverified: from memory; no Linux kernel
+  headers on the FreeBSD host, and alsa.c checks the map aliases before it
+  uses it.)*
+- **[PA-API]** PulseAudio 17.0 (FreeBSD's pulseaudio-17.0_5), libpulse
+  LGPL-2.1-or-later: the client API's reference (freedesktop.org,
+  "PulseAudio 17.0 Doxygen": "Asynchronous API", "Threaded main loop",
+  "Audio streams", "Buffer attributes") and the headers as installed,
+  `/usr/local/include/pulse/stream.h` (SHA-256
+  `3422eda7e0b3b3948c0cbec43f12be877ed992baa4c523a535d4c303a447a1a8`),
+  `pulse/def.h` (`57241aeafcce72061367ba0b04fd96a254b64591ff191a5fa6cea11544b27481`),
+  `pulse/thread-mainloop.h` (`a02e3e2fa5a4ea9f2d3cb64e4eb647225811a31d6ae5ae4605926a55a2e24acc`):
+  pa_stream_begin_write gives a buffer of the server's memory pool to
+  write in place, which pa_stream_write then takes with no copy;
+  PA_STREAM_ADJUST_LATENCY makes tlength the whole latency, the server
+  sizing the sink's buffer to it; minreq, prebuf (the default: tlength);
+  pa_stream_writable_size, pa_stream_get_latency, the underflow callback;
+  PA_CONTEXT_NOAUTOSPAWN. tools/ctil/resolute/unix/pulse.c.
+- **[PW-STREAM]** PipeWire 1.6.9 (FreeBSD's pipewire-1.6.9), MIT: the
+  documentation's "Streams" page and the API of pw_stream and
+  pw_thread_loop (docs.pipewire.org, that release), and the headers as
+  installed, `/usr/local/include/pipewire-0.3/pipewire/stream.h` (SHA-256
+  `1ad58710f7487680195f5682f7482070306a8fdbe4621b8f63a4d80493eeb280`),
+  `pipewire/thread-loop.h` (`4d0a0be3c4a861ae0573e125bdd9029d69744aaa585d0642bc4738cfde6ea5a0`),
+  `spa-0.2/spa/param/audio/raw.h` (`e6973905e13df878567683ddaf37acc8bbef06355d6e9bde3eeb7abb5be8147e`):
+  PW_STREAM_FLAG_AUTOCONNECT, MAP_BUFFERS (the buffers' memory mapped for
+  the client), RT_PROCESS (process on the real-time data thread, which must
+  not block) and INACTIVE (pw_stream_set_active starts it);
+  pw_buffer.requested, the frames the graph asks for this cycle (0.3.49 and
+  later); PW_KEY_NODE_LATENCY as "frames/rate", the quantum the node asks
+  for; PW_KEY_TARGET_OBJECT; pw_stream_get_time_n (pw_time's delay in ticks
+  of its rate, buffered, queued). tools/ctil/resolute/unix/pipewire.c. The
+  tests' server: pipewire 1.6.9 and wireplumber 0.5.17 (its `policy`
+  profile), a support.null-audio-sink, run as a user with the runtime
+  directory under ~/.cache.
 - **[OSS4-PG]** 4Front Technologies, *Open Sound System Programmer's Guide*,
   OSS version 4.x (the online manual at opensound.com, "Audio programming"
   and the ioctl pages). SNDCTL_DSP_SETFRAGMENT is asked right after the

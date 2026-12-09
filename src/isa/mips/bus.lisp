@@ -34,8 +34,9 @@
 ;;;; device that latches every data line takes the whole word (the N64's
 ;;;; RCP, src/sys/n64/bus.lisp).
 ;;;;
-;;;; whose definitions below are the flat memory (what a build without a
-;;;; bus has, so the ISA's tests print the same with it). They are declared
+;;;; whose definitions (core's DEFBUS, src/core/bus.lisp, the layer every
+;;;; ISA's bus shares) are the flat memory (what a build without a bus has,
+;;;; so the ISA's tests print the same with it). They are declared
 ;;;; notinline: the machine's own definitions, loaded later, are the ones
 ;;;; ECL calls and ctil lowers (docs/lisp.md, "Packages"). The machine raises
 ;;;; a bus error by leaving +exc-ibe+ or +exc-dbe+ in mips-exc of the CPU
@@ -46,37 +47,16 @@
 
 (in-package :isa.mips)
 
-(declaim (notinline mips-bus-fetch32))
-(declaim (notinline mips-bus-read8 mips-bus-read16 mips-bus-read32 mips-bus-read64 mips-bus-read128
-                    mips-bus-write8 mips-bus-write16 mips-bus-write32 mips-bus-write64 mips-bus-write128))
-
-;; the flat memory in the byte order of the build's models (MIPS-ORDER:
-;; little for the PS1's and PS2's, big for the N64's)
-(defun mips-bus-read8 (a) (declare (type u32 a)) (mem-read 8 a))
-(defun mips-bus-read16 (a) (declare (type u32 a)) (with-isa (mips) (mem-read 16 a (mips-order))))
-(defun mips-bus-read32 (a) (declare (type u32 a)) (with-isa (mips) (mem-read 32 a (mips-order))))
-(defun mips-bus-read64 (a) (declare (type u32 a)) (with-isa (mips) (mem-read 64 a (mips-order))))
-(defun mips-bus-read128 (a) (declare (type u32 a)) (with-isa (mips) (mem-read 128 a (mips-order))))
-
-;; an instruction fetch: the 32-bit read, for a machine that does not tell them apart
-(defun mips-bus-fetch32 (a) (declare (type u32 a)) (mips-bus-read32 a))
-
-(defun mips-bus-write8 (a lines)
-  (declare (type u32 a lines))
-  (with-isa (mips) (mem-write 8 a (ldb (byte 8 (lane-shift 1 a)) lines)))
-  nil)
-(defun mips-bus-write16 (a lines)
-  (declare (type u32 a lines))
-  (with-isa (mips) (mem-write 16 a (ldb (byte 16 (lane-shift 2 a)) lines) (mips-order)))
-  nil)
-(defun mips-bus-write32 (a v) (declare (type u32 a) (type u32 v)) (with-isa (mips) (mem-write 32 a v (mips-order))) nil)
-(defun mips-bus-write64 (a v) (declare (type u32 a) (type u64 v)) (with-isa (mips) (mem-write 64 a v (mips-order))) nil)
-(defun mips-bus-write128 (a v) (declare (type u32 a) (type u128 v)) (with-isa (mips) (mem-write 128 a v (mips-order))) nil)
-
-;; the memory again, through the bus: core's mem and set-mem of an N-bit
-;; access are then (mips-bus-readN (wrap 32 a)) and (mips-bus-writeN (wrap 32
-;; a) (wrap N v)) (state.lisp MIPS-MEM-BUS: an LLE build's VR4300 through its
-;; data cache, whose lines are read and written here)
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (setq *mips-bus* 'mips-bus))
-(defmem mips :order (mips-order) :addr-width 32 :bus (mips-mem-bus))
+
+;; the flat memory in the byte order of the build's models (MIPS-ORDER:
+;; little for the PS1's and PS2's, big for the N64's); SB's and SH's data
+;; lines (LANE-SHIFT); an instruction fetch the 32-bit read, for a machine
+;; that does not tell them apart. The memory again, through the bus: core's
+;; mem and set-mem of an N-bit access are then (mips-bus-readN (wrap 32 a))
+;; and (mips-bus-writeN (wrap 32 a) (wrap N v)) (state.lisp MIPS-MEM-BUS: an
+;; LLE build's VR4300 through its data cache, whose lines are read and
+;; written here)
+(defbus mips-bus mips :order (mips-order) :addr-width 32 :sizes (8 16 32 64 128) :fetch 32
+  :lanes (:sizes (8 16) :shift lane-shift) :bus (mips-mem-bus))

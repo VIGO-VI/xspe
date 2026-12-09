@@ -523,7 +523,13 @@ an ISA has nothing of the wide space in its C. A machine
 whose devices sit in the address space routes the ISA's accesses through
 its bus: `(defmem mips :order :le :addr-width 32 :bus mips-bus)` makes
 `(mem 32 a)` the call `(mips-bus-read32 (wrap 32 a))` (functions that
-return values already in the ISA's order; MIPS's `bus.lisp`).
+return values already in the ISA's order; MIPS's `bus.lisp`). An ISA's
+`bus.lisp` is one form of core's `defbus` (`src/core/bus.lisp`, shared by
+every ISA): the functions with the flat memory as their default, and the
+`defmem` again. A machine defines them again by hand or declares its map
+once with `defbusmap`; how a device access reaches the device (a bus call
+an access, or a host fault on a protected page) is chosen at build time
+for the guest/host pair from its costs (`bus-mmio-mechanism`).
 
 A space of an ISA's own, held in its state, is `:space BITS :slot ACCESSOR`:
 `(defmem spu :order :be :addr-width 18 :space 18 :slot spu-ls :instances 8)`

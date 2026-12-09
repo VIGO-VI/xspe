@@ -404,10 +404,22 @@ static int on_params(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words
 	return 0;
 }
 
+#ifdef CTIL_WINDOW_WAYLAND_LEASE
+/* wayland_lease (winlease.c): the `display' way, a connector leased */
+#define WL_LEASE 1
+#include "wllease.c"
+#else
+#define WL_LEASE 0
+#endif
+
 static void wl_on_event(uint32_t id, uint32_t op, const uint32_t *p, uint32_t len)
 {
 	uint32_t words = len / 4, i, k;
 	uint64_t ns = CTIL_N(win_now_ns)();
+#if WL_LEASE
+	if (wle_event(id, op, p, words))
+		return;
+#endif
 	if (id == 1) {
 		if (op == WL_DISPLAY_ERROR && words >= 3) {
 			fprintf(stderr, "window: the compositor refused object %u: error %u: %s\n", p[0], p[1],
@@ -420,6 +432,9 @@ static void wl_on_event(uint32_t id, uint32_t op, const uint32_t *p, uint32_t le
 		const char *name = wl_get_str(p + 1, words - 1);
 		uint32_t ver = p[words - 1], want = 0, *slot = NULL;
 		uint32_t *q;
+#if WL_LEASE
+		wle_global(p, name);
+#endif
 		if (!strcmp(name, "wl_compositor") && ver >= 4) {
 			slot = &g_compositor;
 			want = 4;
@@ -655,6 +670,11 @@ static int way_holds(int choice, uint32_t alt)
 		/* the eventfd is the syncobj latch's: its release points */
 		return alt != HC_WAYLAND_RAW_RELEASE_EVENTFD ||
 		       (WL_EVENTFD && ev_ok && way_latch == HC_WAYLAND_RAW_LATCH_SYNCOBJ);
+#if WL_LEASE
+	case 7:
+		/* wayland_lease's: a connector offered for lease (KIT_WL_LEASE's, where it names one) */
+		return alt != HC_WAYLAND_LEASE_DISPLAY_LEASE || wle_offered(0) >= 0;
+#endif
 	default:
 		/* a display buffer of guest memory in place: a udmabuf of it (screen.c, unix.c), imported here */
 		return alt != HC_WAYLAND_RAW_GUEST_DMABUF ||
@@ -662,10 +682,12 @@ static int way_holds(int choice, uint32_t alt)
 	}
 }
 
-static const char *const way_choice[7] = { "picture", "latch", "fifo", "tearing", "timing", "release", "guest" };
-static const char *const way_name[7][3] = { { "dmabuf", "shm", "" }, { "syncobj", "import", "none" },
+static const char *const way_choice[8] = { "picture", "latch", "fifo", "tearing", "timing", "release", "guest",
+					   "display" };
+static const char *const way_name[8][3] = { { "dmabuf", "shm", "" }, { "syncobj", "import", "none" },
 					    { "barrier", "mailbox", "" }, { "hint", "vsync", "" },
-					    { "timer", "none", "" }, { "eventfd", "query", "" }, { "dmabuf", "copy", "" } };
+					    { "timer", "none", "" }, { "eventfd", "query", "" }, { "dmabuf", "copy", "" },
+					    { "lease", "toplevel", "" } };
 
 /* choice C's way: the build's (its facts must hold: a native build tests nothing else), or the first of ORDER that
    holds -> 0, or -1 said */
@@ -674,7 +696,11 @@ static int way_take(int c, uint32_t built, const uint32_t *order, uint32_t n, ui
 	uint32_t k;
 	if (built) {
 		if (!way_holds(c, built)) {
-			fprintf(stderr, "window: this build chose wayland_raw's %s %s from the facts of another compositor "
+#if WL_LEASE
+			if (c == 7)
+				wle_offered(1);   /* what the compositor offers */
+#endif
+			fprintf(stderr, "window: this build chose the window's way %s %s from the facts of another compositor "
 				"(XSPE_WINDOW_MODEL=native, tools/wlprobe), and this one has not what it needs: build "
 				"against this one, or -DXSPE_WINDOW_MODEL=dynamic\n", way_choice[c], way_name[c][built - 1]);
 			return -1;
@@ -708,6 +734,18 @@ static int ways_choose(void)
 	    way_take(5, HOSTISA_WAYLAND_RAW_RELEASE, o_rel, 2, &way_release) ||
 	    way_take(6, HOSTISA_WAYLAND_RAW_GUEST, o_guest, 2, &way_guest))
 		return -1;
+#if WL_LEASE
+	{
+		static const uint32_t o_disp[] = { HC_WAYLAND_LEASE_DISPLAY_LEASE, HC_WAYLAND_LEASE_DISPLAY_TOPLEVEL };
+		if (way_take(7, HOSTISA_WAYLAND_LEASE_DISPLAY, o_disp, 2, &way_display))
+			return -1;
+		if (!HOSTISA_WAYLAND_LEASE_DISPLAY && way_display == HC_WAYLAND_LEASE_DISPLAY_TOPLEVEL && WLE_CAN) {
+			wle_offered(1);   /* why no lease */
+			fprintf(stderr, "window: wayland_lease: no connector to lease: the picture goes to a window of the "
+				"compositor (the toplevel way)\n");
+		}
+	}
+#endif
 	fprintf(stderr, "window: wayland_raw: pictures by %s, a GPU's fence latched by %s, FIFO by %s, IMMEDIATE by %s, "
 		"commits timed by %s, releases seen by %s, display buffers of guest memory by %s (the %s)%s\n",
 		way_name[0][way_picture - 1], way_name[1][way_latch - 1], way_name[2][way_fifo - 1],
@@ -734,6 +772,9 @@ static int connect_once(void)
 	g_dmabuf = g_tearing = g_fifo = g_timing = g_syncobj = 0;
 	has_xr24 = scanout_xr24 = fbk_done = 0;
 	main_dev = 0;
+#if WL_LEASE
+	wle_reset();
+#endif
 	g_registry = wl_next_id();
 	wl_req(1, WL_DISPLAY_GET_REGISTRY, 1)[0] = g_registry;
 	/* the globals, then their binds' first events (the output's mode, the presentation's clock, the feedback) */

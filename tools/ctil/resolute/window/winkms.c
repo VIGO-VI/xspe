@@ -81,6 +81,8 @@ static struct {
 #endif
 } wk = { .fd = -1 };
 
+#if !WK_LEASE_ON
+/* (the lease's clock and its compositor are winwlraw.c's: winlease.c) */
 uint64_t CTIL_N(win_now_ns)(void)
 {
 	struct timespec ts;
@@ -88,7 +90,6 @@ uint64_t CTIL_N(win_now_ns)(void)
 	return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
 }
 
-#if !WK_LEASE_ON
 static const char *wk_dev(void)
 {
 	const char *d = getenv(CTIL_ENV(
@@ -107,17 +108,11 @@ static const char *wk_dev(void)
 #endif
 }
 
-#endif
-
 int CTIL_N(win_available)(void)
 {
-#if WK_LEASE_ON
-	/* a compositor to ask: its socket (the lease itself is asked at the open) */
-	return getenv("WAYLAND_SOCKET") || getenv("WAYLAND_DISPLAY") || getenv("XDG_RUNTIME_DIR");
-#else
 	return access(wk_dev(), R_OK | W_OK) == 0;
-#endif
 }
+#endif
 
 int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags)
 {

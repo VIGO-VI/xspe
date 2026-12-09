@@ -643,6 +643,14 @@ name: the screen shows display memory in place when
 guarded, so that more than one file of a build can include it. Test:
 `isel_hostisa_choose`.
 
+A table can extend another (`:extends PARENT`): wayland_lease is
+wayland_raw with one more choice, `display` (`lease` needs
+`:wl-drm-lease`; `toplevel` is the floor). It has the parent's calls,
+sources and other properties where it gives none, and its own `:row` and
+`:choices`. cmake/hostisa.cmake loads the parent's file first, and
+`hostisa_kit.h` gets the parent's choices under the parent's names, then
+the table's own.
+
 ## The run time: one deadline wait a frame
 
 `src/run/machine.lisp`'s `run-until`: with the table on

@@ -75,12 +75,24 @@
    the step that shows the frame says :scanout t"
   `(progn (setq *hostframes* (cons (cons ',name ',props) (remove ',name *hostframes* :key #'car))) ',name))
 
-(defun hostisa-prop (isa key) (getf (cdr (assoc isa *hostisas*)) key))
+;; An ISA that names :extends PARENT has PARENT's props where it gives none, but its own :row and :choices: the
+;; parent's choices stay the parent's (their C names are its), and the kit writes both (cmake/hostisa-kit.lisp)
+(defun hostisa-prop (isa key)
+  (let* ((props (cdr (assoc isa *hostisas*)))
+         (tail (loop for tl on props by #'cddr when (eq (car tl) key) return tl))
+         (parent (getf props :extends)))
+    (cond (tail (second tail))
+          ((and parent (not (member key '(:row :choices :extends)))) (hostisa-prop parent key))
+          (t nil))))
 
 ;; An ISA's calls are core's API calls (DEFAPICALL): a host-only ISA's under its own name (DEFHOSTCMD), one of an
 ;; API that src/isa describes under that API (:api :vk: the registry's command names, \"vkQueuePresentKHR\",
 ;; annotated in src/isa/vk/wait.lisp). A call is named by a symbol (a host-only ISA's) or a string (the API's).
-(defun hostisa-api (isa) (or (hostisa-prop isa :api) (intern (symbol-name isa) :keyword)))
+;; An ISA that extends another has its parent's calls (it declares no DEFHOSTCMD of its own).
+(defun hostisa-api (isa)
+  (cond ((hostisa-prop isa :api))
+        ((hostisa-prop isa :extends) (hostisa-api (hostisa-prop isa :extends)))
+        (t (intern (symbol-name isa) :keyword))))
 (defun hostcmd-string (name) (if (stringp name) name (string-downcase (symbol-name name))))
 (defun hostcmd-props (isa name)
   (or (api-call-props (hostisa-api isa) (hostcmd-string name))

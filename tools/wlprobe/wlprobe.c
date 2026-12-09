@@ -15,11 +15,13 @@
  *   :wl-fifo :wl-tearing :wl-commit-timing   their managers [WLFIFO] [TEARING] [COMMITTIMING]
  *   :drm-syncobj-eventfd     that render node has DRM_IOCTL_SYNCOBJ_EVENTFD (an eventfd signalled by a syncobj's
  *                            point: tried on a syncobj made signalled) [DRMSYNCOBJ]
+ *   :wl-drm-lease            a wp_drm_lease_device_v1 that offers a connector for lease (wayland_lease.lisp's
+ *                            :needs) [DRMLEASE]: each device bound, its drm_fd closed, its connectors counted
  * What it found is said on stderr, a line each, "wlprobe: ...".
  *
  * The compositor: argv[1] if given (a WAYLAND_DISPLAY: a name in XDG_RUNTIME_DIR, or a path), else the environment's
  * (wlraw.c's wl_connect). The probe binds globals and reads the default feedback, two round trips, then
- * disconnects: it makes no surface, and changes nothing of the compositor's. A compositor that cannot be reached
+ * disconnects: it makes no surface, asks for no lease, and changes nothing of the compositor's. A compositor that cannot be reached
  * is exit 1, said.
  *
  * wlprobe [WAYLAND_DISPLAY [FOURCC]]
@@ -52,6 +54,8 @@ static uint32_t disp_fourcc, tr_disp, disp;   /* the machine's display format (a
 static const uint8_t *ftab;
 static size_t ftab_bytes;
 static uint64_t main_dev;
+enum { LEASE_DEVS = 4 };
+static uint32_t lease_dev[LEASE_DEVS], n_lease_dev, n_lease_conn;   /* the lease devices bound, their connectors */
 
 static void wl_on_event(uint32_t id, uint32_t op, const uint32_t *p, uint32_t len)
 {
@@ -83,12 +87,34 @@ static void wl_on_event(uint32_t id, uint32_t op, const uint32_t *p, uint32_t le
 			has_tearing = 1;
 		} else if (!strcmp(name, "wp_commit_timing_manager_v1")) {
 			has_timing = 1;
+		} else if (!strcmp(name, "wp_drm_lease_device_v1") && n_lease_dev < LEASE_DEVS) {
+			/* its drm_fd, connectors and done come in the next round trip */
+			lease_dev[n_lease_dev] = wl_next_id();
+			q = wl_req(registry, WL_REGISTRY_BIND, 1 + wl_str_words(name) + 2);
+			q[0] = p[0];
+			q = wl_put_str(q + 1, name);
+			q[0] = 1;
+			q[1] = lease_dev[n_lease_dev++];
 		}
 		return;
 	}
 	if (id == sync_cb && op == WL_CALLBACK_DONE) {
 		sync_done = 1;
 		return;
+	}
+	{
+		uint32_t k;
+		for (k = 0; k < n_lease_dev; k++)
+			if (id == lease_dev[k]) {
+				if (op == WP_DRM_LEASE_DEVICE_V1_DRM_FD) {
+					int fd = wl_take_fd();
+					if (fd >= 0)
+						close(fd);
+				} else if (op == WP_DRM_LEASE_DEVICE_V1_CONNECTOR) {
+					n_lease_conn++;
+				}
+				return;
+			}
 	}
 	if (fbk && id == fbk) {
 		if (op == ZWP_LINUX_DMABUF_FEEDBACK_V1_FORMAT_TABLE) {
@@ -291,14 +317,16 @@ int main(int argc, char **argv)
 		ud >= 0 ? "yes" : "no", imp ? "yes" : "no");
 	if (disp_fourcc)
 		fprintf(stderr, "wlprobe: the machine's display format %s LINEAR %s\n", argv[2], disp ? "in a tranche" : "no");
+	fprintf(stderr, "wlprobe: drm-lease: %u devices, %u connectors offered for lease\n", n_lease_dev, n_lease_conn);
 	fprintf(stderr, "wlprobe: linux-drm-syncobj %s (the main device %u:%u: timelines %s); fifo %s, tearing-control "
 		"%s, commit-timing %s; the syncobj eventfd %s\n", has_syncobj_mgr ? "yes" : "no",
 		(unsigned)major((dev_t)main_dev), (unsigned)minor((dev_t)main_dev), tl ? "yes" : "no", has_fifo ? "yes" : "no", has_tearing ? "yes" : "no",
 		has_timing ? "yes" : "no", evfd ? "yes" : "no");
-	snprintf(facts, sizeof facts, "%s%s%s%s%s%s%s%s%s%s", dmabuf ? " :wl-dmabuf" : "",
+	snprintf(facts, sizeof facts, "%s%s%s%s%s%s%s%s%s%s%s", dmabuf ? " :wl-dmabuf" : "",
 		 xr24 ? " :wl-dmabuf-xr24-linear" : "", disp ? " :wl-dmabuf-display-linear" : "", ud >= 0 ? " :udmabuf" : "", imp ? " :dmabuf-import-sync-file" : "",
 		 tl ? " :wl-syncobj" : "", has_fifo ? " :wl-fifo" : "", has_tearing ? " :wl-tearing" : "",
-		 has_timing ? " :wl-commit-timing" : "", evfd ? " :drm-syncobj-eventfd" : "");
+		 has_timing ? " :wl-commit-timing" : "", evfd ? " :drm-syncobj-eventfd" : "",
+		 n_lease_conn ? " :wl-drm-lease" : "");
 	printf("(%s)\n", facts[0] ? facts + 1 : "");
 	return 0;
 }

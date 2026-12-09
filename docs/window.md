@@ -49,7 +49,7 @@ and no loop in the code.
 | `android_ndk` | an Android app's ANativeWindow (API 21+) | winand.c | VK_KHR_android_surface | the window's buffer, locked |
 | `android_kms` | rooted Android: the display through atomic KMS (API 21+) | winkms.c | — | dumb buffers, also the scanout buffers |
 | `android_fbdev` | rooted Android: the framebuffer (every level) | winkms.c | — | the framebuffer, two pages panned |
-| `wayland_lease` | a connector leased from the Wayland compositor (wp_drm_lease_device_v1), through atomic KMS (Linux) | winlease.c, winkms.c, kmsat.c, wlraw.c | — | dumb buffers on the lease's fd, also the scanout buffers |
+| `wayland_lease` | a connector leased from the Wayland compositor (wp_drm_lease_device_v1), through atomic KMS, else wayland_raw's window (Linux) | winlease.c, wllease.c, winkms.c, kmsat.c, winwlraw.c, wlraw.c | — | dumb buffers on the lease's fd, also the scanout buffers; the toplevel's, as wayland_raw |
 | `none` | no window system | window.c | — | the platform's direct display, or the screen's own buffer |
 | `sdl` | alias: `sdl3` | | | |
 | `x11` | alias: `x11_raw`, then `x11_xcb`, then `x11_xlib` | | | |
@@ -81,17 +81,26 @@ x11_core) the XCB connection of x11_xcb or x11_xlib. Configure refuses the other
 ## wayland_lease: a connector leased from the compositor
 
 `XSPE_WINDOW_HOST=wayland_lease` shows the picture full screen on a connector that the Wayland compositor leases
-to us [DRMLEASE]. It is never chosen by an alias: give it by name. The KMS part is android_kms's (winkms.c, on
-kmsat.c's core): atomic commits of dumb buffers, the flip event read in the pump, the vsync stamps from the flip
-and sequence events. Only the DRM fd comes from elsewhere: winlease.c asks the compositor for it.
+to us [DRMLEASE], and where it leases nothing, in a window of the compositor, as wayland_raw. It is never
+chosen by an alias: give it by name. The KMS part is android_kms's (winkms.c, on kmsat.c's core): atomic commits
+of dumb buffers, the flip event read in the pump, the vsync stamps from the flip and sequence events. Only the DRM
+fd comes from elsewhere: wllease.c asks the compositor for it, on wayland_raw's connection.
+
+- **A way of the solver's.** src/hostisa/window/wayland_lease.lisp extends wayland_raw.lisp with the choice
+  `display`: `lease` needs `:wl-drm-lease` (tools/wlprobe: a lease device that offers a connector), `toplevel`
+  is the floor. A native build bakes the probe's choice: `toplevel` compiles no KMS and binds no lease device,
+  and `lease` refuses a compositor that offers no connector, or a lease that fails. A dynamic build chooses at
+  the connect (the connector that `KIT_WL_LEASE` names must be offered), and takes the toplevel when the lease
+  fails at the open; each fallback is said once. winlease.c is one unit: winwlraw.c and winkms.c with their
+  window API renamed, and each call sent to the way's.
 
 - **The session is not touched.** We never open a card: the compositor stays the DRM master. A compositor offers
   for lease only connectors that it does not show its desktop on (a head-mounted display, or one that its
   configuration sets aside) *(unverified: wlroots's rule, from memory)*. The lease's fd sees only the leased
   connector, its CRTC and its planes: the kernel refuses an ioctl on any other object.
 - **The connector**: `KIT_WL_LEASE` names it (as the compositor names it, DP-2); else the first one offered. A
-  name not offered is refused, with the names offered. A compositor with no lease device, or no connector to
-  lease, is refused and said.
+  name not offered, a compositor with no lease device, or no connector to lease, is said, with the names
+  offered: then the toplevel, or a refusal where the build chose the lease.
 - **The lease**: create_lease_request, request_connector, submit, then lease_fd, waited for 2 s at most. finished
   (refused) is said. During the run, finished (the compositor took the connector back) closes the window, said
   once. At the close, the lease is destroyed: the connector goes back to the compositor.
@@ -99,7 +108,10 @@ and sequence events. Only the DRM fd comes from elsewhere: winlease.c asks the c
 
 `window_wayland_lease` runs it against servers of ours: the connector that `KIT_WL_LEASE` names is asked for,
 the lease fd is taken and given to KMS (which refuses /dev/null, as there is no device in the test), and the lease
-and the connectors are destroyed. A refused lease, a name not offered and no lease device are refused. The KMS
+and the connectors are destroyed. After that, a refused lease, a name not offered and no lease device, the run
+opens a toplevel and shows a picture in it. `window_wayland_leasebaked` (a build of `lease`) refuses each of the
+four cases, and `window_wayland_leasefloor` (a build of `toplevel`) binds no lease device and opens the toplevel.
+`window_wayland_probe` checks the probe's `:wl-drm-lease`. The KMS
 commits on a real lease are not tested: no test may lease a connector of this machine's compositor.
 
 ## Present paths, copies and latency

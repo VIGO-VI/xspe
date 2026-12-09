@@ -73,11 +73,18 @@ if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw)
             COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWAYS=${ways} -P ${window_t}/wayland.cmake)
     endforeach()
-    # wayland_lease: a connector leased from servers of ours (the KMS commits need a real lease: not here)
+    # wayland_lease: a connector leased from servers of ours (the KMS commits need a real lease: not here), and the
+    # toplevel where no lease works: the run's way, a build of the lease, a build of the toplevel
     if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_lease)
-        add_test(NAME window_wayland_lease
-            COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
-                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWAYS=lease -P ${window_t}/wayland.cmake)
+        foreach(ways lease leasebaked leasefloor)
+            set(name window_wayland_${ways})
+            if(ways STREQUAL "lease")
+                set(name window_wayland_lease)
+            endif()
+            add_test(NAME ${name}
+                COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+                    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWAYS=${ways} -P ${window_t}/wayland.cmake)
+        endforeach()
     endif()
     # display memory shown in place: a lowered program's display buffers sampled by the window, no copy
     add_test(NAME window_dispmem

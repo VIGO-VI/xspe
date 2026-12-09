@@ -5,9 +5,10 @@
 # WAYS: the ways of src/hostisa/window/wayland_raw.lisp: run (the run chooses, as a dynamic build), floor (a build
 # of the floor's ways, as the solver gives with no facts) or baked (a build that baked dma-buf pictures, as the
 # solver gives a native build on a compositor with linux-dmabuf and /dev/udmabuf), or probe (tools/wlprobe's facts of
-# the test's server, cmake/wlprobe.cmake's probe). lease: the wayland_lease back end (winlease.c) instead, against
-# servers with a lease device and none.
-# cmake -DCC=... -DRT=<resolute dir> -DT=<tests/window> -DOUT=dir [-DWINS=1|2] [-DWAYS=run|floor|baked|probe|lease] -P wayland.cmake
+# the test's server, cmake/wlprobe.cmake's probe). lease, leasebaked, leasefloor: the wayland_lease back end (winlease.c)
+# instead, against servers with a lease device and none: the run's `display' way, a build of `lease', a build of
+# `toplevel' (src/hostisa/window/wayland_lease.lisp).
+# cmake -DCC=... -DRT=<resolute dir> -DT=<tests/window> -DOUT=dir [-DWINS=1|2] [-DWAYS=run|floor|baked|probe|lease|leasebaked|leasefloor] -P wayland.cmake
 if(NOT WINS)
     set(WINS 1)
 endif()
@@ -24,12 +25,16 @@ elseif(WAYS STREQUAL "baked")
     set(ways -DWL_TEST_MODE=2 -DHOSTISA_WAYLAND_RAW_PICTURE=1)
 elseif(WAYS STREQUAL "lease")
     set(ways -DWL_TEST_MODE=5 -DCTIL_WINDOW_WAYLAND_LEASE)
+elseif(WAYS STREQUAL "leasebaked")
+    set(ways -DWL_TEST_MODE=5 -DCTIL_WINDOW_WAYLAND_LEASE -DHOSTISA_WAYLAND_LEASE_DISPLAY=1)
+elseif(WAYS STREQUAL "leasefloor")
+    set(ways -DWL_TEST_MODE=5 -DCTIL_WINDOW_WAYLAND_LEASE -DHOSTISA_WAYLAND_LEASE_DISPLAY=2)
 else()
     set(ways -DWL_TEST_MODE=0)
 endif()
 set(dir ${OUT}/wayland_raw_${WINS}_${WAYS})
 set(backend winwlraw.c)
-if(WAYS STREQUAL "lease")
+if(WAYS MATCHES "^lease")
     set(backend winlease.c)
 endif()
 file(MAKE_DIRECTORY ${dir})

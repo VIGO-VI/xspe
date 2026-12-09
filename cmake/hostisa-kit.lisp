@@ -86,7 +86,9 @@
 ;; (XSPE_WINDOW_HOST: HOSTISA_WINDOW_<CHOICE>, HC_WINDOW_<CHOICE>_<ALT>), for the code of another family that reads
 ;; it (the platform's: the window's `guest' choice decides whether display memory is shared) without naming the host
 (dolist (row *kit-host-rows*)
-  (let ((isa (kit-isa (first row))))
+  (dolist (isa (let ((isa (kit-isa (first row))))
+                 ;; an ISA that extends another: the parent's choices (under the parent's names), then its own
+                 (if (and isa (hostisa-prop isa :extends)) (list (hostisa-prop isa :extends) isa) (list isa))))
     (when (and isa (hostisa-prop isa :choices))
       (hostisa-emit-choices isa (cdr (assoc (first row) *kit-facts* :test #'string=)))
       (let* ((var (subseq (first row) 5))   ; XSPE_ gone

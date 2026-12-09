@@ -130,6 +130,9 @@ static uint64_t s_stamp_ns;
 static uint32_t s_tl_handle, s_acq_set, s_latched, s_unlatched;
 /* the lease device (cases 8 to 11): its two connectors (DP-8 and DP-9, ids 81 and 92), the connector the client
    asked for, the submits, the lease fds sent, the leases destroyed, the server's objects destroyed */
+#ifndef HOSTISA_WAYLAND_LEASE_DISPLAY
+#define HOSTISA_WAYLAND_LEASE_DISPLAY 0   /* the build's `display' way (wayland_lease.lisp): 0 the run's */
+#endif
 static uint32_t s_conn[2], s_lease_conn, s_lease_submits, s_lease_fds, s_lease_destroyed, s_srv_destroys;
 static uint32_t s_guest_k[4096], s_guest_pics, s_resampled;   /* display buffers of guest memory (case 7) */
 static uint64_t s_acq, s_rel;
@@ -986,16 +989,20 @@ static int server(int fd)
 	if (s_case >= 8 && s_case <= 11) {
 		/* 8: DP-9 (KIT_WL_LEASE) asked, its lease fd sent, then the lease and both connectors destroyed (the
 		   client's KMS refused the fd); 9: none named, so the first offered (DP-8) asked, the lease refused
-		   (finished), destroyed; 10: a connector not offered
-		   named, so nothing asked; 11: no lease device, nothing bound */
-		uint32_t want_sub = s_case <= 9, want_fds = s_case == 8, want_dest = s_case <= 9;
-		if (s_lease_submits != want_sub || s_lease_fds != want_fds || s_lease_destroyed != want_dest ||
-		    (s_case <= 9 && (s_lease_conn != s_conn[s_case == 8] || s_srv_destroys != 2)) || (s_case == 11 && s_bound))
+		   (finished), destroyed; 10: a connector not offered named, so nothing asked; 11: no lease device.
+		   A build of the toplevel way (2) binds no lease device and asks nothing. After a failed lease or none, a
+		   toplevel window, except in a build of the lease way (1), which refuses */
+		uint32_t tried = HOSTISA_WAYLAND_LEASE_DISPLAY != 2 && s_case <= 9;
+		uint32_t want_win = HOSTISA_WAYLAND_LEASE_DISPLAY != 1;
+		if (s_lease_submits != tried || s_lease_fds != (tried && s_case == 8) || s_lease_destroyed != tried ||
+		    (tried && (s_lease_conn != s_conn[s_case == 8] || s_srv_destroys != 2)) ||
+		    ((s_case == 11 || HOSTISA_WAYLAND_LEASE_DISPLAY == 2) && (s_bound & 1u << 13)) || s_nwin != want_win)
 			SFAIL("case %d: submits %u, lease fds %u, leases destroyed %u, the connector asked %08x (%s is %08x), "
-			      "connectors destroyed %u, bound %03x", s_case, s_lease_submits, s_lease_fds, s_lease_destroyed,
-			      s_lease_conn, s_case == 8 ? "DP-9" : "DP-8", s_conn[s_case == 8], s_srv_destroys, s_bound);
-		printf("server: lease case %d: submits %u, lease fds %u, leases destroyed %u, %s\n", s_case,
-		       s_lease_submits, s_lease_fds, s_lease_destroyed, s_fail ? "FAILED" : "as wanted");
+			      "connectors destroyed %u, bound %04x, windows %u (%u wanted)", s_case, s_lease_submits,
+			      s_lease_fds, s_lease_destroyed, s_lease_conn, s_case == 8 ? "DP-9" : "DP-8", s_conn[s_case == 8],
+			      s_srv_destroys, s_bound, s_nwin, want_win);
+		printf("server: lease case %d: submits %u, lease fds %u, leases destroyed %u, windows %u, %s\n", s_case,
+		       s_lease_submits, s_lease_fds, s_lease_destroyed, s_nwin, s_fail ? "FAILED" : "as wanted");
 	}
 	fflush(stdout);   /* the child ends with _exit */
 	return s_fail ? 1 : 0;
@@ -1065,7 +1072,7 @@ static void show_of(uint32_t win, uint32_t w, uint32_t h, uint32_t k)
 }
 #define show(w, h, k) show_of(0, w, h, k)
 
-#if CTIL_WIN_N == 1 && WL_TEST_MODE < 3
+#if CTIL_WIN_N == 1 && (WL_TEST_MODE < 3 || WL_TEST_MODE == 5)
 /* picture K shown, then the pump until its vsync stamp (with it the buffer before it released): the ways' cases
    show one picture a vblank, as a frame loop does */
 static void shown(uint32_t w, uint32_t h, uint32_t k)
@@ -1290,14 +1297,15 @@ static int probe_case(const char *probe, int has, const char *fc)
 	rfd = timeline_node(&dev);
 	if (rfd >= 0)
 		close(rfd);
-	snprintf(want, sizeof want, "%s%s%s%s%s%s%s%s%s", has & H_DMA ? " :wl-dmabuf :wl-dmabuf-xr24-linear" : "",
+	snprintf(want, sizeof want, "%s%s%s%s%s%s%s%s%s%s", has & H_DMA ? " :wl-dmabuf :wl-dmabuf-xr24-linear" : "",
 		 (has & H_DMA) && fc && !strcmp(fc, "BX24") ? " :wl-dmabuf-display-linear" : "",
 		 t_udmabuf_ok() ? " :udmabuf" : "", t_udmabuf_ok() && strstr(out, ":dmabuf-import-sync-file")
 							? " :dmabuf-import-sync-file" : "",
 		 (has & H_SYNC) && (has & H_DMA) && rfd >= 0 ? " :wl-syncobj" : "", has & H_FIFO ? " :wl-fifo" : "",
 		 has & H_TEAR ? " :wl-tearing" : "", has & H_TIME ? " :wl-commit-timing" : "",
 		 (has & H_SYNC) && (has & H_DMA) && rfd >= 0 && strstr(out, ":drm-syncobj-eventfd") ? " :drm-syncobj-eventfd"
-												      : "");
+												      : "",
+		 has & H_LEASE ? " :wl-drm-lease" : "");
 	{
 		char w2[520];
 		snprintf(w2, sizeof w2, "(%s)\n", want[0] ? want + 1 : "");
@@ -1342,19 +1350,38 @@ int main(int argc, char **argv)
 	return failed ? 1 : 0;
 #endif
 #if WL_TEST_MODE == 5
-	/* wayland_lease (winlease.c) against servers of ours: each open fails (no device here to drive), and the server
-	   checks what was asked of it */
+	/* wayland_lease (winlease.c) against servers of ours, a child each (the back end's state is a run's): no lease
+	   works here (no device to drive). The run's way (0) and the toplevel's build (2) then open a toplevel window
+	   and show a picture in it; the lease's build (1) refuses. The server checks what was asked of it */
 	{
 		static const struct { int cs, has; const char *want; } lc[4] = {
 			{ 8, H_LEASE, "DP-9" }, { 9, H_LEASE, "" }, { 10, H_LEASE, "HDMI-A-1" }, { 11, 0, "" } };
 		(void)k;
 		for (k = 0; k < 4; k++) {
 			fflush(stdout);
-			pid = start_server(0, lc[k].cs, lc[k].has);
-			setenv("KIT_WL_LEASE", lc[k].want, 1);
-			CHECK(CTIL_N(win_open)(0, 320, 240, 0) == -1, "lease case %d: a window opened with no device", lc[k].cs);
+			pid = fork();
+			if (pid == 0) {
+				pid_t srv = start_server(1, lc[k].cs, lc[k].has);
+				int got;
+				failed = 0;
+				setenv("KIT_WL_LEASE", lc[k].want, 1);
+				got = CTIL_N(win_open)(0, 320, 240, 0);
+				if (HOSTISA_WAYLAND_LEASE_DISPLAY == 1) {
+					CHECK(got == -1, "lease case %d: the lease's build opened a window", lc[k].cs);
+				} else {
+					CHECK(got == 0, "lease case %d: no toplevel after the lease failed", lc[k].cs);
+					if (got == 0) {
+						shown(320, 240, 0);
+						CTIL_N(win_close)(0);
+					}
+				}
+				st = server_status(srv);
+				CHECK(st == 0, "lease case %d: the server: exit %d", lc[k].cs, st);
+				fflush(stdout);
+				_exit(failed ? 1 : 0);
+			}
 			st = server_status(pid);
-			CHECK(st == 0, "lease case %d: the server: exit %d", lc[k].cs, st);
+			CHECK(st == 0, "lease case %d: exit %d", lc[k].cs, st);
 		}
 	}
 	printf("%s\n", failed ? "FAILED" : "PASS");
@@ -1369,6 +1396,8 @@ int main(int argc, char **argv)
 		probe_case(argv[1], H_DMA | H_TEAR | H_FIFO | H_TIME | H_SYNC, "BX24");
 		probe_case(argv[1], 0, "BX24");
 		probe_case(argv[1], H_FIFO, NULL);
+		/* a lease device that offers two connectors: :wl-drm-lease (no lease asked) */
+		probe_case(argv[1], H_FIFO | H_LEASE, NULL);
 		/* a display format the compositor does not take (AB24): no fact */
 		probe_case(argv[1], H_DMA, "AB24");
 	}

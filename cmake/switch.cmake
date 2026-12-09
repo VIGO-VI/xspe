@@ -819,8 +819,9 @@ xspe_switch(window-none VAR XSPE_WINDOW_NONE DOC "the build has no window system
 # wayland_raw's ways (src/hostisa/window/wayland_raw.lisp's :choices) are the solver's, from the facts of a
 # compositor and of the kernel (cmake/wlprobe.cmake): native, the compositor XSPE_WAYLAND_DISPLAY (else
 # WAYLAND_DISPLAY) is probed now and the kit has only the ways chosen; dynamic, every way is compiled and the run
-# chooses at its connect (XSPE_WINDOW_FACTS :dynamic).
-if(XSPE_WINDOW_HOST_IS STREQUAL "wayland_raw")
+# chooses at its connect (XSPE_WINDOW_FACTS :dynamic). wayland_lease has wayland_raw's ways, and its own `display'
+# (src/hostisa/window/wayland_lease.lisp): a connector leased (the probe's :wl-drm-lease), else the toplevel.
+if(XSPE_WINDOW_HOST_IS MATCHES "^wayland_(raw|lease)$")
     set(XSPE_WAYLAND_DISPLAY "" CACHE STRING "the Wayland compositor to probe (XSPE_WINDOW_MODEL=native): a WAYLAND_DISPLAY; empty: WAYLAND_DISPLAY's")
     if(XSPE_WINDOW_MODEL STREQUAL "native")
         include(${CMAKE_CURRENT_LIST_DIR}/wlprobe.cmake)

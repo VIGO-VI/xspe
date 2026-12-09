@@ -928,6 +928,9 @@
 ;;                                   as src/rec/hosts.lisp's host-code-commit, its lock taken) -> the
 ;;                                   entry, or FFFFFFFFh: the region is full
 ;;   (host-code-run-grv entry frame banks resume)   the kernel at ENTRY called
+;;   (host-code-epoch-grv)           the region's resets so far: a kernel's entry is good while it is the
+;;                                   same (the recompiler's reset, src/rec/block.lisp's REC-RESET, drops
+;;                                   every kernel with its blocks; a cache of kernels drops its entries)
 
 (defvar *gx-ref-used* 0 "reference only: the code region's bytes in use")
 
@@ -941,6 +944,9 @@
   (declare (ignore entry resume))
   (grvrun frame banks)
   0)
+
+;; the reference's region is never reset
+(defhost host-code-epoch-grv () u32 0)
 
 (defparameter *grvx64-why* 0)
 

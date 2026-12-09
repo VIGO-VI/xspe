@@ -18,7 +18,7 @@
 
 (declaim (type (simple-array psg-lanes (32)) *psg-lanes*) (type (simple-array u32 (4096)) *psg-banks*)
          (type (simple-array u64 (1024)) *psg-hash*) (type (simple-array u32 (1024)) *psg-entry-of*)
-         (type u32 *psg-n* *psg-entry* *ps3sw-compiled* *psg-compiled* *psg-refused*))
+         (type u32 *psg-n* *psg-entry* *ps3sw-compiled* *psg-compiled* *psg-refused* *psg-epoch*))
 (defparameter *psg-lanes* (let ((v (make-array 32))) (dotimes (i 32 v) (setf (aref v i) (make-psg-lanes)))))
 (defvar *psg-banks* (make-array 4096 :element-type 'u32 :initial-element 0))
 (defvar *psg-hash* (make-array 1024 :element-type 'u64 :initial-element 0) "the programs met: their hashes")
@@ -28,11 +28,16 @@
 (defparameter *ps3sw-compiled* 1 "1: a fragment program runs as AVX2 code where it can; 0: always on FP-RUN")
 (defparameter *psg-compiled* 0 "programs compiled")
 (defparameter *psg-refused* 0 "programs refused (the translator's or the back end's reason): FP-RUN")
+(defparameter *psg-epoch* 0 "the code region's resets when the table was last good (HOST-CODE-EPOCH-GRV)")
 
 (defun ps3sw-program-ready ()
   "the draw's fragment program as code: found by its hash or made; the draw's constants in bank 1"
   (setq *psg-entry* isel::+grv-none+)
   (when (or (= *ps3sw-compiled* 0) (= *ps3sw-fp* 0)) (return-from ps3sw-program-ready nil))
+  ;; the recompiler's reset of the code region took every program's code with it: the table starts again
+  (let ((e (isel::host-code-epoch-grv)))
+    (declare (type u32 e))
+    (unless (= e *psg-epoch*) (setq *psg-n* 0 *psg-epoch* e)))
   (let ((h (isel::rsxgrv-fp-hash *ps3sw-fp* *ps3sw-control*)) (i 0) (found isel::+grv-none+))
     (declare (type u64 h) (type u32 i found))
     (loop
@@ -42,7 +47,8 @@
     (when (>= i *psg-n*)
       (setq found (if (= (isel::rsxgrv-fp-graph *ps3sw-fp* *ps3sw-control*) 1) (isel::grvx64-compile) isel::+grv-none+))
       (if (= found isel::+grv-none+) (setq *psg-refused* (+ *psg-refused* 1)) (setq *psg-compiled* (+ *psg-compiled* 1)))
-      ;; a full table starts again (the code region keeps the old code: it is reset with the recompiler's)
+      ;; a full table starts again (the code region keeps the old code until the recompiler's next reset,
+      ;; which drops the table too: above)
       (when (>= *psg-n* 1024) (setq *psg-n* 0))
       (setf (aref *psg-hash* *psg-n*) h (aref *psg-entry-of* *psg-n*) found)
       (setq *psg-n* (+ *psg-n* 1)))

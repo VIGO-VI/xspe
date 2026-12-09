@@ -2383,6 +2383,7 @@ bad:
 static uint8_t *code_base; /* the region where code runs: read-execute */
 static uint8_t *code_view; /* the same memory, where blocks are written: read-write */
 static size_t code_used;
+static uint32_t code_resets; /* the resets so far: a cache of code in the region (grv's) drops its entries when it changes */
 
 /* a reset fills the code it drops with a trap (int3 on x86-64; zeros are an undefined instruction on
  * AArch64 and RISC-V): a host thread still running there, with no stop around the reset, faults at once
@@ -2398,6 +2399,7 @@ void CTIL_N(host_code_reset)(void)
 		__builtin___clear_cache((char *)code_base, (char *)(code_base + code_used));
 	}
 	code_used = 0;
+	__atomic_add_fetch(&code_resets, 1, __ATOMIC_RELEASE);
 }
 
 uint32_t CTIL_N(host_code_used)(void) { return (uint32_t)code_used; }
@@ -2606,6 +2608,9 @@ uint32_t CTIL_N(host_code_commit_grv)(const uint8_t *buf, uint32_t len)
 	pthread_mutex_unlock(&rec_lock);
 	return at;
 }
+
+/* the region's resets so far: grv's code in it is gone when this changes (src/sys/ps3/presentswgrv.lisp) */
+uint32_t CTIL_N(host_code_epoch_grv)(void) { return __atomic_load_n(&code_resets, __ATOMIC_ACQUIRE); }
 
 uint32_t CTIL_N(host_code_run_grv)(uint32_t entry, uint32_t *frame, const uint32_t *banks, uint32_t resume)
 {

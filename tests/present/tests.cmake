@@ -106,6 +106,14 @@ if(present_rsx)
                 -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_swgpu.out
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/swgrv -P ${present_t}/swgpu.cmake)
         set_tests_properties(present_swgpu_grv PROPERTIES RUN_SERIAL TRUE)
+        # the frame twice, the code region reset between (the recompiler's reset): the programs compiled again
+        add_test(NAME present_swgpu_grv_reset
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
+                -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
+                "-DSWINPUT=${present_swgrv_lisp};${present_t}/swscene.lisp;${present_t}/swscene_swreset.lisp"
+                -DEXPECTED=${PROJECT_SOURCE_DIR}/tests/golden/present_swgpu_grv_reset.out
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/swgrvreset -P ${present_t}/swgpu.cmake)
+        set_tests_properties(present_swgpu_grv_reset PROPERTIES RUN_SERIAL TRUE)
     endif()
 endif()
 

@@ -128,6 +128,9 @@
 
 ;;; ---- the timers ------------------------------------------------------------------------------------
 
+(declaim (type u32 *hpet-fires*))
+(defparameter *hpet-fires* 0)
+
 (defun pulse (n)
   "an edge on ISA IRQ N"
   (declare (type u32 n))
@@ -144,6 +147,7 @@
     (hpet-advance *hpet* (bus-now))
     (let ((fired (hpet-take-fired *hpet*)) (levels (hpet-levels *hpet*)))
       (declare (type u32 fired levels))
+      (unless (= fired 0) (setq *hpet-fires* (+ *hpet-fires* 1)))
       (dotimes (n 3)
         (cond ((and legacy (= n 0)) (when (logbitp 0 fired) (pulse 0)))
               ((and legacy (= n 1)) (when (logbitp 1 fired) (pulse 8)))

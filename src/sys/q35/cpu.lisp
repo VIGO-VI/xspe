@@ -19,7 +19,10 @@
 (defconstant +cpu-stop+ 1)     ; the CPU stopped on what is not described (said)
 (defconstant +cpu-off+ 2)      ; the machine powered off (ACPI S5)
 
-(declaim (type u32 *cpu-stopped* *cpu-faulted* *resets* *halts* *smis*))
+(declaim (type u32 *cpu-stopped* *cpu-faulted* *resets* *halts* *smis* *intrs* *intrs64*))
+;; the external interrupts taken, and those of 64-bit mode (--log 3 says the first 64)
+(defparameter *intrs* 0)
+(defparameter *intrs64* 0)
 (defparameter *cpu-stopped* 0)
 (defparameter *cpu-faulted* 0)
 (defparameter *resets* 0)
@@ -221,6 +224,10 @@
     (if (< v 0)
         0
         (progn
+          (setq *intrs* (+ *intrs* 1))
+          (when (= isa.i386::*i386-lm-current* 1) (setq *intrs64* (+ *intrs64* 1)))
+          (when (and (= isa.i386::*i386-lm-current* 1) (<= *intrs64* 64))
+            (say 3 "q35: interrupt " (hex v 2) " at " (hex (isa.x86::x86-rip isa.i386::*lm-x86*) 16)))
           (setf (i386-halted *cpu*) 0)
           (if (= (i386-intr *cpu* v) +i386-shutdown+) 1 0)))))
 

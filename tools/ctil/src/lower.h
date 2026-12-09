@@ -40,6 +40,7 @@ enum {
 	LT_ARRAY,  /* pointer to elem[n] */
 	LT_STR,    /* string literal (host calls only) */
 	LT_KW,     /* a keyword: its number (kw_id), never nil; isconst/cval when known */
+	LT_MV,     /* multiple values (two or more): a struct of NV members of types VS */
 	LT_NONE    /* no usable value (void, or incompatible join) */
 };
 
@@ -52,6 +53,8 @@ typedef struct lt {
 	long n;          /* LT_ARRAY */
 	int isconst;     /* LT_INT parameter: the specialisation's constant value */
 	iv cval;
+	int nv;          /* LT_MV */
+	struct lt **vs;  /* LT_MV */
 } lt;
 
 lt *lt_int(int sgn, int bits);

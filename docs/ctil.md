@@ -379,7 +379,16 @@ package `CORE` (or `CL-USER`).
   a local function or in the forms (the lifted function has a copy), and
   `#'f` of a local function (`tests/lower/flet.lisp`,
   `tests/reject/flet*.lisp`).
-* Not yet: multiple values, closures as values, special bindings,
+* Multiple values: `(values a b ...)` of two or more is a C struct whose
+  members are the values (an integer in its 64-bit class), defined once
+  per list of member types. They pass through the tail of the form that
+  gives them (`progn`, `if`, `let`, `block` and `return-from`, a macro's
+  expansion) and out of a function; `multiple-value-bind` and `nth-value`
+  take them, and anywhere else the first is taken. Under
+  `multiple-value-bind`, `floor` and `truncate` of two integers give the
+  quotient and the remainder. Values whose types do not join are refused
+  (`tests/lower/mvalues.lisp`, `tests/reject/mvmix.lisp`).
+* Not yet: closures as values, special bindings,
   `catch`/`throw`/`unwind-protect`.
 
 ### Weak sections

@@ -1,0 +1,42 @@
+;;;; mvalues.lisp - multiple values at run time, lowered: VALUES, MULTIPLE-VALUE-BIND, NTH-VALUE
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;; A function returns two or more values from IF branches, a BLOCK's RETURN-FROM, a LET's tail;
+;; MULTIPLE-VALUE-BIND takes them (NIL past the last, the rest dropped), FLOOR and TRUNCATE give the
+;; quotient and remainder; anywhere else the first value is taken; a recursive function's values
+;; settle in the fixpoint.
+(in-package :core)
+(defun mv-norm (x)
+  (declare (type (unsigned-byte 48) x))
+  (let ((n 0))
+    (declare (type (unsigned-byte 8) n))
+    (if (= x 0)
+        (values 0 48)
+        (progn (loop (when (logbitp 47 x) (return)) (setq x (ldb (byte 48 0) (ash x 1)) n (+ n 1)))
+               (values x n)))))
+(defun mv-sign (x) (declare (type (signed-byte 32) x)) (if (< x 0) (values (- x) t) (values x nil)))
+(defun mv-find (k)
+  (declare (type (unsigned-byte 8) k))
+  (block found
+    (dotimes (i 10) (when (= (* i i) k) (return-from found (values t i))))
+    (values nil 0)))
+(defun mv-divs (n d)
+  (declare (type (unsigned-byte 16) n d))
+  (if (< n d) (values 0 n) (multiple-value-bind (q r) (mv-divs (- n d) d) (values (+ q 1) r))))
+(defvar *mv-x* 5)
+(define-entry main "main" ()
+  (multiple-value-bind (c n) (mv-norm *mv-x*) (host-write-hex c 12) (host-write-string " ") (host-write-dec n))
+  (host-newline)
+  (multiple-value-bind (q r) (floor (- 0 *mv-x* 2) 2) (host-write-dec q) (host-write-string " ") (host-write-dec r))
+  (host-write-string " ")
+  (multiple-value-bind (q r) (truncate (- 0 *mv-x* 2) 2) (host-write-dec q) (host-write-string " ") (host-write-dec r))
+  (host-newline)
+  (multiple-value-bind (m neg extra) (mv-sign (- 0 *mv-x*)) (host-write-dec m) (host-write-dec (if neg 1 0)) (host-write-dec (if extra 1 0)))
+  (host-newline)
+  (host-write-dec (+ (mv-norm 1) 0)) (host-write-string " ") (host-write-dec (nth-value 1 (mv-norm 3)))
+  (host-newline)
+  (multiple-value-bind (ok i) (mv-find 49) (host-write-dec (if ok i 99)))
+  (host-write-string " ")
+  (multiple-value-bind (ok i) (mv-find 50) (host-write-dec (if ok i 99)))
+  (host-newline)
+  (multiple-value-bind (q r) (mv-divs 47 (+ *mv-x* 2)) (host-write-dec q) (host-write-string " ") (host-write-dec r))
+  (host-newline))

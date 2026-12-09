@@ -175,6 +175,15 @@ int lt_same(const lt *a, const lt *b)
 		return a->n == b->n && lt_same(a->elem, b->elem);
 	case LT_KW:
 		return a->isconst == b->isconst && (!a->isconst || iv_eq(a->cval, b->cval));
+	case LT_MV: {
+		int i;
+		if (a->nv != b->nv)
+			return 0;
+		for (i = 0; i < a->nv; i++)
+			if (!lt_same(a->vs[i], b->vs[i]))
+				return 0;
+		return 1;
+	}
 	default:
 		return 1;
 	}
@@ -218,6 +227,18 @@ lt *lt_join(lt *a, lt *b)
 		return lt_k(LT_BOOL);
 	if (a->k == LT_KW && b->k == LT_KW)
 		return lt_k(LT_KW); /* two keywords, not both the one constant */
+	if (a->k == LT_MV && b->k == LT_MV && a->nv == b->nv) {
+		lt *t = lt_new(LT_MV);
+		int i;
+		t->nv = a->nv;
+		t->vs = ctil_alloc(sizeof(lt *) * (size_t)t->nv);
+		for (i = 0; i < t->nv; i++) {
+			t->vs[i] = lt_join(a->vs[i], b->vs[i]);
+			if (t->vs[i]->k == LT_NONE)
+				return lt_k(LT_NONE);
+		}
+		return t;
+	}
 	if (a->k == LT_STRUCT && b->k == LT_STRUCT) {
 		if (struct_isa(a->sname, b->sname))
 			return b;
@@ -397,6 +418,15 @@ char *lt_str(const lt *t)
 		return fmt("(simple-array %s (%ld))", lt_str(t->elem), t->n);
 	case LT_KW:
 		return "keyword";
+	case LT_MV: {
+		sbuf b = {0, 0, 0};
+		int i;
+		sb_add(&b, "(values");
+		for (i = 0; i < t->nv; i++)
+			sb_printf(&b, " %s", lt_str(t->vs[i]));
+		sb_add(&b, ")");
+		return sb_take(&b);
+	}
 	case LT_STR:
 		return "string";
 	default:
@@ -467,6 +497,8 @@ static const char *int_ctype(int sgn, int bits)
 	return bits <= 8 ? "uint8_t" : bits <= 16 ? "uint16_t" : bits <= 32 ? "uint32_t" : "uint64_t";
 }
 
+static const char *mv_struct(const lt *t);
+
 const char *lt_ctype(const lt *t)
 {
 	switch (t->k) {
@@ -494,6 +526,8 @@ const char *lt_ctype(const lt *t)
 		return "const char *";
 	case LT_KW:
 		return "uint32_t";
+	case LT_MV:
+		return mv_struct(t);
 	default:
 		return "void";
 	}
@@ -639,6 +673,7 @@ typedef struct blk {
 	char *res;
 	L key;
 	int want;
+	int mv; /* its value may be multiple values */
 	struct blk *next;
 } blk;
 
@@ -658,6 +693,8 @@ typedef struct fctx {
 	int changed;
 	int tmp;
 	L fenv; /* macrolet environment for macroexpansion */
+	int mv_ok;   /* the next LW may give multiple values (its form's are wanted) */
+	int mv_here; /* the form being lowered may give multiple values: its tail forms may */
 } fctx;
 
 typedef struct {
@@ -921,6 +958,7 @@ static L mexpand(L form, L fenv)
 /* ---- forward declarations -------------------------------------------------- */
 
 static cv lw(fctx *c, L form, int want);
+static cv lw_tail(fctx *c, L form, int want);
 static char *lw_mod(fctx *c, L form, int n);
 static spec *get_spec(L sym, L fn, lt **plt, int n, L form);
 static void lower_spec(spec *s);
@@ -1114,6 +1152,31 @@ static char *conv(fctx *c, cv v, lt *t, L form)
 		if (v.t->k == LT_KW)
 			return v.e;
 		ctil_error(form, "keyword expected, got %s", lt_str(v.t));
+	case LT_MV:
+		if (v.t->k == LT_MV && v.t->nv == t->nv) {
+			/* member by member, from a temporary when V is no variable (emitted here: the caller
+			   takes the value after what it emitted, never inside an expression; see LW_IF) */
+			const char *tc = lt_ctype(t), *x = v.e;
+			const char *q;
+			sbuf b = {0, 0, 0};
+			int i;
+			if (!strcmp(lt_ctype(v.t), tc))
+				return v.e;
+			for (q = x; *q && (isalnum((unsigned char)*q) || *q == '_'); q++)
+				;
+			if (*q) {
+				char *tmp = newtmp(c, "mv");
+				emit(c, "%s %s = %s;", lt_ctype(v.t), tmp, v.e);
+				x = tmp;
+			}
+			sb_printf(&b, "((%s){", tc);
+			for (i = 0; i < t->nv; i++)
+				sb_printf(&b, "%s%s", i ? ", " : "",
+					  conv(c, CV(fmt("%s.v%d", x, i), v.t->vs[i]), t->vs[i], form));
+			sb_add(&b, "})");
+			return sb_take(&b);
+		}
+		ctil_error(form, "%s expected, got %s", lt_str(t), lt_str(v.t));
 	default:
 		ctil_error(form, "value of type %s cannot be stored", lt_str(t));
 	}
@@ -2475,7 +2538,7 @@ static cv lw_progn(fctx *c, L body, int want)
 		return want ? r : CV(NULL, lt_k(LT_NONE));
 	for (; CONSP(body); body = CDR(body)) {
 		int last = CDR(body) == NIL;
-		r = lw(c, CAR(body), last ? want : 0);
+		r = last ? lw_tail(c, CAR(body), want) : lw(c, CAR(body), 0);
 	}
 	return r;
 }
@@ -2695,22 +2758,22 @@ static cv lw_if(fctx *c, L form, int want)
 	int kb = const_bool(c, car(CDR(form)));
 	cv test;
 	if (kb >= 0) /* a test known at compile time: only the live branch */
-		return lw(c, kb ? thenf : elsef, want);
+		return lw_tail(c, kb ? thenf : elsef, want);
 	test = lw(c, car(CDR(form)), 1);
 	sbuf ba = {0, 0, 0}, bb = {0, 0, 0}, *save = c->out;
 	cv a, b;
 	int k = test_kind(test);
 	if (k >= 0) {
 		/* the test is constant; it was evaluated for its effects */
-		return lw(c, k ? thenf : elsef, want);
+		return lw_tail(c, k ? thenf : elsef, want);
 	}
 	c->out = &ba;
 	c->ind++;
-	a = lw(c, thenf, want);
+	a = lw_tail(c, thenf, want);
 	c->ind--;
 	c->out = &bb;
 	c->ind++;
-	b = lw(c, elsef, want);
+	b = lw_tail(c, elsef, want);
 	c->ind--;
 	c->out = save;
 	if (!want) {
@@ -2785,7 +2848,7 @@ static cv lw_if(fctx *c, L form, int want)
 		}
 		if (rt->k == LT_NIL)
 			rt = lt_k(LT_BOOL);
-		if (ba.n == 0 && bb.n == 0 && a.t->k != LT_BOT && b.t->k != LT_BOT) {
+		if (ba.n == 0 && bb.n == 0 && a.t->k != LT_BOT && b.t->k != LT_BOT && rt->k != LT_MV) {
 			/* A bit test can have unsigned C type even though a Lisp boolean is stored as int. */
 			const char *pattern = rt->k == LT_BOOL ? "(%s ? (int)(%s) : (int)(%s))" : "(%s ? %s : %s)";
 			char *t = fmt(pattern, test.e, conv(c, a, rt, form), conv(c, b, rt, form));
@@ -2970,6 +3033,7 @@ static cv lw_block(fctx *c, L form, int want)
 	bl.res = newtmp(c, "b");
 	bl.key = form;
 	bl.want = want;
+	bl.mv = c->mv_here;
 	bl.next = c->blks;
 	c->blks = &bl;
 	c->out = &inner;
@@ -3015,7 +3079,9 @@ static cv lw_return_from(fctx *c, L form)
 		ctil_error(form, "RETURN-FROM %s outside its block (at run time, blocks are lexical in one function)",
 			  SYMBOLP(name) ? SYM_NAME(name) : "?");
 	{
-		cv v = lw(c, car(CDR(CDR(form))), b->want);
+		cv v;
+		c->mv_ok = b->mv;
+		v = lw(c, car(CDR(CDR(form))), b->want);
 		if (b->want) {
 			lt *st;
 			if (v.e && v.t->k != LT_NONE)
@@ -3713,7 +3779,30 @@ static cv lw_ieee(fctx *c, L form, int *handled)
 
 static cv lw_prim(fctx *c, L form, int want, int *handled);
 
+static cv lw_one(fctx *c, L form, int want);
+
+/* FORM's value; multiple values only where C->MV_OK asked for them (LW_TAIL), else the first */
 static cv lw(fctx *c, L form, int want)
+{
+	int km = c->mv_ok, save_here = c->mv_here;
+	cv r;
+	c->mv_ok = 0;
+	c->mv_here = km;
+	r = lw_one(c, form, want);
+	c->mv_here = save_here;
+	if (!km && r.t && r.t->k == LT_MV)
+		r = r.e ? CV(fmt("(%s).v0", r.e), r.t->vs[0]) : CV(NULL, r.t->vs[0]);
+	return r;
+}
+
+/* FORM in the tail of the form being lowered: its multiple values are that form's */
+static cv lw_tail(fctx *c, L form, int want)
+{
+	c->mv_ok = c->mv_here;
+	return lw(c, form, want);
+}
+
+static cv lw_one(fctx *c, L form, int want)
 {
 	L save = ctil_cur_form;
 	cv r;
@@ -3748,7 +3837,7 @@ static cv lw(fctx *c, L form, int want)
 			L op = CAR(form);
 			L m = mexpand(form, c->fenv);
 			if (m != form)
-				r = lw(c, m, want);
+				r = lw_tail(c, m, want);
 			else if (SYMBOLP(op)) {
 				L h = host_entry(op);
 				if (h != ABSENT)
@@ -4312,7 +4401,7 @@ static cv lw_weak_section(fctx *c, L form, int want)
 	L weakened = sym_in("CORE", "LOCK-WEAKENED-P");
 	if (weakened == ABSENT ||
 	    eval(list3(weakened, list2(S_QUOTE, lock), list2(S_QUOTE, form)), NIL, NIL) == NIL)
-		return lw(c, car(CDR(CDR(CDR(form)))), want);
+		return lw_tail(c, car(CDR(CDR(CDR(form)))), want);
 	if (memo_get(form, 7) == ABSENT) {
 		wchain here;
 		here.fn = c->sp->sym;
@@ -4320,7 +4409,7 @@ static cv lw_weak_section(fctx *c, L form, int want)
 		weak_walk(lock, body, c->fenv, &here, 0);
 		memo_put(form, 7, T);
 	}
-	return lw(c, body, want);
+	return lw_tail(c, body, want);
 }
 
 /* ---- independent loops: workers and lanes (docs/ctil.md, "Independent loops") ---------------------------
@@ -4576,7 +4665,7 @@ static cv lw_independent(fctx *c, L form, int want)
 		emit(c, "}");
 	}
 	if (result != NIL)
-		return lw(c, result, want);
+		return lw_tail(c, result, want);
 	return CV("0", lt_k(LT_NIL));
 }
 
@@ -4901,6 +4990,155 @@ static L flet_lift(fctx *c, L form, int labels)
 	return r;
 }
 
+/* ---- multiple values: a struct of their storage types ---------------------------------------
+ *
+ * (values a b ...) of two or more is an LT_MV: a C struct whose members v0, v1, ... have the values'
+ * storage types (an integer its 64-bit class), named from them and defined once. Multiple values
+ * pass through the tails of the forms that give them (LW_TAIL: progn, if, let, block and return-from,
+ * a macro's expansion) and a function's result; anywhere else the first is taken (LW). */
+
+typedef struct mvname {
+	char *name;
+	struct mvname *next;
+} mvname;
+static mvname *mv_names; /* the structs defined */
+
+static const char *mv_struct(const lt *t)
+{
+	sbuf b = {0, 0, 0};
+	char *name;
+	mvname *p;
+	int i;
+	sb_add(&b, PFX "mv");
+	for (i = 0; i < t->nv; i++) {
+		const char *s = lt_ctype(t->vs[i]);
+		sb_add(&b, "_");
+		for (; *s; s++)
+			if (isalnum((unsigned char)*s))
+				sb_addn(&b, s, 1);
+			else if (*s == '*')
+				sb_add(&b, "p");
+	}
+	name = sb_take(&b);
+	for (p = mv_names; p; p = p->next)
+		if (!strcmp(p->name, name))
+			return fmt("struct %s", name);
+	p = ctil_alloc(sizeof *p);
+	p->name = name;
+	p->next = mv_names;
+	mv_names = p;
+	sb_printf(&structs_out, "struct %s {", name);
+	for (i = 0; i < t->nv; i++)
+		sb_printf(&structs_out, " %s v%d;", lt_ctype(t->vs[i]), i);
+	sb_add(&structs_out, " };\n\n");
+	return fmt("struct %s", name);
+}
+
+/* a value's type as a member of multiple values */
+static lt *mv_member(lt *t)
+{
+	if (t->k == LT_NIL)
+		return lt_k(LT_BOOL);
+	if (t->k == LT_INT && t->bits <= 64)
+		return lt_int(t->sgn, 64);
+	return lt_storage(lt_clamp(t));
+}
+
+static cv lw_values(fctx *c, L form)
+{
+	int n, i;
+	cv *v = lw_args(c, CDR(form), &n);
+	lt *t = lt_new(LT_MV);
+	sbuf b = {0, 0, 0};
+	t->nv = n;
+	t->vs = ctil_alloc(sizeof(lt *) * (size_t)n);
+	for (i = 0; i < n; i++) {
+		if (!v[i].t || v[i].t->k == LT_BOT)
+			return CV("0", lt_k(LT_BOT));
+		if (!v[i].e || v[i].t->k == LT_NONE || v[i].t->k == LT_STR || v[i].t->k == LT_MV)
+			ctil_error(form, "value %d of VALUES has no run-time value", i + 1);
+		t->vs[i] = mv_member(v[i].t);
+	}
+	sb_printf(&b, "((%s){", lt_ctype(t));
+	for (i = 0; i < n; i++)
+		sb_printf(&b, "%s%s", i ? ", " : "", conv(c, v[i], t->vs[i], form));
+	sb_add(&b, "})");
+	return CV(sb_take(&b), t);
+}
+
+/* (multiple-value-bind (v...) form body...): FORM's values in a temporary, each variable bound to
+ * one, NIL past the last. A FLOOR or TRUNCATE of two integers gives the quotient and the remainder. */
+static cv lw_mvb(fctx *c, L form, int want)
+{
+	L vars = car(CDR(form)), init = car(CDR(CDR(form))), body = CDR(CDR(CDR(form)));
+	L g, binds = NIL, p, f2, m;
+	cv v;
+	var *tv;
+	int i;
+	if (CONSP(init) && (sym_is(CAR(init), "FLOOR") || sym_is(CAR(init), "TRUNCATE")) &&
+	    SYM_HOME(CAR(init)) == pkg_cl && list_length(CDR(init)) == 2 && list_length(vars) > 1) {
+		L r = memo_get(init, 12);
+		if (r == ABSENT) {
+			L x = make_symbol("X"), y = make_symbol("Y");
+			r = list3(intern("LET"), list2(list2(x, car(CDR(init))), list2(y, car(CDR(CDR(init))))),
+				  list3(intern("VALUES"), list3(CAR(init), x, y),
+					list3(intern(sym_is(CAR(init), "FLOOR") ? "MOD" : "REM"), x, y)));
+			OBJ_FILE(r) = OBJ_FILE(init);
+			OBJ_LINE(r) = OBJ_LINE(init);
+			memo_put(init, 12, r);
+		}
+		init = r;
+	}
+	c->mv_ok = 1;
+	v = lw(c, init, 1);
+	m = memo_get(form, 2);
+	if (m == ABSENT) {
+		g = make_symbol("VALUES");
+		for (p = vars, i = 0; CONSP(p); p = CDR(p), i++)
+			binds = cons(list2(CAR(p), list3(intern("%MV-REF"), g, mk_int64(i))), binds);
+		f2 = cons(intern("LET"), cons(nreverse(binds), body));
+		OBJ_FILE(f2) = OBJ_FILE(form);
+		OBJ_LINE(f2) = OBJ_LINE(form);
+		m = cons(g, f2);
+		memo_put(form, 2, m);
+	}
+	g = CAR(m);
+	f2 = CDR(m);
+	var *saved = c->vars;
+	if (v.t->k == LT_BOT || !v.e || v.t->k == LT_NONE) {
+		/* not known yet (a callee's result in a fixpoint), or no value: the variables unknown */
+		tv = bind_local(c, g, lt_k(LT_BOT), 1, form);
+		tv->c = "0";
+	} else {
+		char *t = newtmp(c, "mv");
+		v = materialise(c, v);
+		emit(c, "%s %s = %s;", lt_ctype(v.t), t, v.e);
+		tv = bind_local(c, g, v.t, 1, form);
+		tv->c = t;
+	}
+	{
+		cv r = lw_tail(c, f2, want);
+		c->vars = saved;
+		return r;
+	}
+}
+
+/* (%mv-ref g k): value K of the multiple values LW_MVB keeps in G */
+static cv lw_mv_ref(fctx *c, L form)
+{
+	var *v = find_var(c, car(CDR(form)));
+	int k = (int)iv_to_i64(INT_IV(car(CDR(CDR(form)))));
+	if (!v)
+		ctil_error(form, "%%MV-REF outside its MULTIPLE-VALUE-BIND");
+	if (v->t->k == LT_BOT)
+		return CV("0", lt_k(LT_BOT));
+	if (v->t->k != LT_MV)
+		return k == 0 ? CV(v->c, v->t) : CV("0", lt_k(LT_NIL));
+	if (k >= v->t->nv)
+		return CV("0", lt_k(LT_NIL));
+	return CV(fmt("(%s).v%d", v->c, k), v->t->vs[k]);
+}
+
 static cv lw_prim(fctx *c, L form, int want, int *handled)
 {
 	L op = CAR(form), a = CDR(form);
@@ -4913,6 +5151,21 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 	n = SYM_NAME(op);
 	if (op == s_ieee_dir && s_ieee_dir != ABSENT)
 		return lw_ieee_dir(c, form);
+	if (sym_is(op, "%MV-REF"))
+		return lw_mv_ref(c, form);
+	if (sym_is(op, "NTH-VALUE") && CONSP(a) && CONSP(CDR(a))) {
+		int k;
+		cv v;
+		if (!const_small(c, car(a), &k) || k < 0)
+			ctil_error(form, "NTH-VALUE at run time needs a constant index");
+		c->mv_ok = 1;
+		v = lw(c, car(CDR(a)), 1);
+		if (v.t->k != LT_MV)
+			return k == 0 ? v : CV("0", lt_k(LT_NIL));
+		if (k >= v.t->nv)
+			return CV("0", lt_k(LT_NIL));
+		return v.e ? CV(fmt("(%s).v%d", v.e, k), v.t->vs[k]) : CV(NULL, v.t->vs[k]);
+	}
 	/* the number of the worker that runs an independent loop's iteration (lw_independent); 0 outside */
 	if (core_sym(op, "PAR-WORKER") && a == NIL)
 		return CV("CTIL_PAR_WORKER()", lt_int(0, 5));
@@ -4956,7 +5209,7 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			lt *t = lt_parse(car(a), form);
 			if (t && t->k == LT_INT)
 				return lw_the_int(c, t, car(CDR(a)));
-			return lw(c, car(CDR(a)), want);
+			return lw_tail(c, car(CDR(a)), want);
 		}
 		if (!strcmp(n, "LOAD-TIME-VALUE"))
 			return lw(c, eval(car(a), NIL, NIL), want);
@@ -4968,25 +5221,10 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			c->fenv = saved;
 			return r;
 		}
-		if (!strcmp(n, "MULTIPLE-VALUE-BIND")) {
-			/* single-valued forms only: the first variable gets the value */
-			L vars = car(a);
-			if (memo_get(form, 2) != ABSENT)
-				return lw(c, memo_get(form, 2), want);
-			L f2 = list3(intern("LET"), list1(list2(car(vars), car(CDR(a)))), NIL);
-			L rest = NIL, v;
-			for (v = cdr(vars); CONSP(v); v = CDR(v))
-				rest = cons(list2(CAR(v), NIL), rest);
-			if (rest != NIL)
-				ctil_error(form, "MULTIPLE-VALUE-BIND of more than one value is not supported at run time yet");
-			CDR(CDR(f2)) = CDR(CDR(a));
-			OBJ_FILE(f2) = OBJ_FILE(form);
-			OBJ_LINE(f2) = OBJ_LINE(form);
-			memo_put(form, 2, f2);
-			return lw(c, f2, want);
-		}
+		if (!strcmp(n, "MULTIPLE-VALUE-BIND"))
+			return lw_mvb(c, form, want);
 		if (!strcmp(n, "FLET") || !strcmp(n, "LABELS"))
-			return lw(c, flet_lift(c, form, n[0] == 'L'), want);
+			return lw_tail(c, flet_lift(c, form, n[0] == 'L'), want);
 		ctil_error(form, "%s is not supported at run time", n);
 	}
 	if (SYM_FLAGS(op) & SF_MACRO) {
@@ -5003,7 +5241,7 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 			if (r == ABSENT)
 				r = paged_scope_rewrite(c, form);
 			if (r != ABSENT)
-				return lw(c, r, want);
+				return lw_tail(c, r, want);
 		}
 		/* integer CASE becomes a C switch */
 		if (!strcmp(n, "CASE") && SYM_HOME(op) == pkg_cl && case_lowerable(form))
@@ -5646,8 +5884,8 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		if (a == NIL)
 			return CV("0", lt_k(LT_NIL));
 		if (CDR(a) != NIL)
-			ctil_error(form, "multiple values are not supported at run time yet");
-		return lw(c, car(a), want);
+			return lw_values(c, form);
+		return lw(c, car(a), want); /* (values x): one value, x's first */
 	}
 	if (!strcmp(n, "FUNCALL")) {
 		L f = car(a);
@@ -5832,6 +6070,7 @@ static void lower_spec(spec *s)
 			}
 		}
 		body = parse_body(FN_BODY(s->fn), NULL, NULL);
+		c.mv_here = 1; /* a function may return multiple values */
 		r = lw_progn(&c, body, 1);
 		ret = (r.e && r.t->k != LT_NONE) ? lt_clamp(r.t) : (r.t && r.t->k == LT_BOT ? lt_k(LT_BOT) : lt_k(LT_NONE));
 		if (r.e && r.t->k != LT_NONE && r.t->k != LT_BOT && ret->k != LT_NONE && ret->k != LT_NIL)

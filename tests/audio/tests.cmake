@@ -96,3 +96,72 @@ foreach(h "alsa;ALSA;nosuchpcm;snd_pcm_open" "pulse;PULSE;xspe-no-such-sink;(the
             PASS_REGULAR_EXPRESSION "pace: .*latency: .*underrun on purpose: [1-9]")
     endforeach()
 endforeach()
+# The ASIO host (tools/ctil/resolute/win32/asio.c; docs/audio.md, "ASIO"), with no kit, on a unix host through wine:
+# tests/audio/asio.c and an ASIO driver of our own, tests/audio/asiostub.c (a COM in-process server: one class a
+# sample type, its buffers played into a file on a timer), built as x86-64 Windows binaries by winegcc.
+# audio_asio_build builds them (the host compiled for Windows). With XSPE_TEST_ASIO_WINEPREFIX (a wine prefix of
+# its own: made by wine at the first run, about 600 MB, minutes): audio_asio_register registers the stub
+# (regsvr32), audio_asio_list finds its drivers in HKLM\SOFTWARE\ASIO, audio_asio_refuse names them when the one
+# asked is not there, audio_asio_play_<type> writes 300 periods of a signal into the driver's buffers in each sample
+# type, paced by the switches, and compares what the driver played; _mono on one output, _noready with no
+# outputReady, _reset with a kAsioResetRequest at the 50th switch, _stall with a driver that stops switching.
+find_program(XSPE_WINEGCC winegcc)
+find_program(XSPE_WINE wine)
+set(XSPE_TEST_ASIO_WINEPREFIX "" CACHE PATH "a wine prefix of its own that the ASIO host's tests register their stub driver in (e.g. ~/.cache/asio/prefix); empty: only audio_asio_build")
+if(XSPE_WINEGCC AND NOT WIN32)
+    set(asio_bin ${CMAKE_BINARY_DIR}/tests/audio-asio)
+    set(asio_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/win32)
+    set(asio_cflags -b x86_64-windows -std=c99 -Wall -Wextra -O2 -I${asio_rt})
+    add_custom_command(OUTPUT ${asio_bin}/asio.exe
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${asio_bin}
+        COMMAND ${XSPE_WINEGCC} ${asio_cflags} -o ${asio_bin}/asio.exe ${audio_t}/asio.c ${asio_rt}/asio.c
+            -lole32 -ladvapi32 -luser32
+        DEPENDS ${audio_t}/asio.c ${asio_rt}/asio.c ${asio_rt}/asio.h ${asio_rt}/asioput.h VERBATIM)
+    add_custom_command(OUTPUT ${asio_bin}/asiostub.dll
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${asio_bin}
+        COMMAND ${XSPE_WINEGCC} ${asio_cflags} -shared -o ${asio_bin}/asiostub.dll ${audio_t}/asiostub.c
+            ${audio_t}/asiostub.def -lole32 -ladvapi32 -luuid
+        DEPENDS ${audio_t}/asiostub.c ${audio_t}/asiostub.def ${asio_rt}/asio.h ${asio_rt}/asioput.h VERBATIM)
+    add_custom_target(audio_asio_win DEPENDS ${asio_bin}/asio.exe ${asio_bin}/asiostub.dll)
+    add_test(NAME audio_asio_build COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target audio_asio_win)
+    set_tests_properties(audio_asio_build PROPERTIES FIXTURES_SETUP audio_asio_bin)
+    if(XSPE_WINE AND XSPE_TEST_ASIO_WINEPREFIX)
+        set(asio_env WINEPREFIX=${XSPE_TEST_ASIO_WINEPREFIX} WINEDEBUG=-all "WINEDLLOVERRIDES=mscoree,mshtml="
+            DISPLAY= ASIOSTUB_OUT=Z:${asio_bin}/out.raw)
+        add_test(NAME audio_asio_register COMMAND ${CMAKE_COMMAND} -E env ${asio_env}
+            ${XSPE_WINE} regsvr32 /s ${asio_bin}/asiostub.dll)
+        set_tests_properties(audio_asio_register PROPERTIES FIXTURES_REQUIRED audio_asio_bin
+            FIXTURES_SETUP audio_asio RUN_SERIAL ON TIMEOUT 900)
+        add_test(NAME audio_asio_list COMMAND ${CMAKE_COMMAND} -E env ${asio_env} ${XSPE_WINE} ${asio_bin}/asio.exe list)
+        set_tests_properties(audio_asio_list PROPERTIES PASS_REGULAR_EXPRESSION "xspe stub Int32LSB\n")
+        add_test(NAME audio_asio_refuse COMMAND ${CMAKE_COMMAND} -E env ${asio_env}
+            ${XSPE_WINE} ${asio_bin}/asio.exe refuse "no such driver")
+        set_tests_properties(audio_asio_refuse PROPERTIES
+            PASS_REGULAR_EXPRESSION "refused: no ASIO driver named \"no such driver\"; there are: .*\"xspe stub Int16LSB\"")
+        set(asio_play ${asio_bin}/asio.exe play)
+        foreach(c "Int16LSB" "Int24LSB" "Int32LSB" "Float32LSB" "Int32LSB24" "Float64LSB"
+                  "Int32LSB;mono;ASIOSTUB_CHANNELS=1" "Int32LSB;noready;ASIOSTUB_READY=0"
+                  "Int32LSB;reset;ASIOSTUB_RESET=50" "Int32LSB;stall;ASIOSTUB_STALL=100")
+            list(GET c 0 type)
+            set(name ${type})
+            set(extra)
+            list(LENGTH c n)
+            if(n GREATER 1)
+                list(GET c 1 name)
+                list(GET c 2 extra)
+            endif()
+            add_test(NAME audio_asio_play_${name} COMMAND ${CMAKE_COMMAND} -E env ${asio_env} ${extra}
+                ${XSPE_WINE} ${asio_play} "xspe stub ${type}" 300 1024 Z:${asio_bin}/out.raw)
+            set_tests_properties(audio_asio_play_${name} PROPERTIES RUN_SERIAL ON TIMEOUT 120)
+        endforeach()
+        set_tests_properties(audio_asio_play_stall PROPERTIES
+            PASS_REGULAR_EXPRESSION "stalled: xspe stub Int32LSB: no buffer switch for 1000 ms")
+        set_tests_properties(audio_asio_play_reset PROPERTIES PASS_REGULAR_EXPRESSION "reset: opened again.*played [1-9]")
+        foreach(t audio_asio_list audio_asio_refuse)
+            set_tests_properties(${t} PROPERTIES FIXTURES_REQUIRED audio_asio)
+        endforeach()
+        foreach(t Int16LSB Int24LSB Int32LSB Float32LSB Int32LSB24 Float64LSB mono noready reset stall)
+            set_tests_properties(audio_asio_play_${t} PROPERTIES FIXTURES_REQUIRED audio_asio)
+        endforeach()
+    endif()
+endif()

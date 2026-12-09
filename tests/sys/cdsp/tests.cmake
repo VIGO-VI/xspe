@@ -28,6 +28,12 @@
 #    (sfrecipa, sfinvsqrta, sffixupn/d/r, sffma and sffms :lib, sffma :scale, dfmpyfix, dfmpyhh)
 #    on a table of special and ordinary values, each result and USR's flags printed. fplib.out is
 #    QEMU's; a change of fplibgen.py needs it made again.
+#  - cdsp_qfx (a build whose first Hexagon model is v79: -DXSPE_HEXAGON_MODELS=v79): qfx.s, which
+#    qfxgen.py makes: V79's extended qfloat (its extension bits beside each element), vgetqfext,
+#    vsetqfext, vmerge and the f8 instructions, on edge and random elements, each case's output vector
+#    and its extension bits printed. qfx.out is QEMU's with -cpu v79 (qfxgen.py ref makes it and
+#    qfxabort.lisp, the pairs QEMU aborts on: none). It needs llvm-mc23 (hexagonv79). cdsp_hvx, cdsp_qf,
+#    cdsp_sg and cdsp_fplib are v68's: not in a v79 build.
 #    Without llvm-mc and ld.lld (any version, or the suffixed 23) the test is not made.
 if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
     find_program(XSPE_LLVM_MC NAMES llvm-mc llvm-mc23)
@@ -42,7 +48,25 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
             DEPENDS ${CMAKE_CURRENT_LIST_DIR}/hello.s)
         # hvx.s: generated from gen/hvx.lisp (hvxgen.py), every HVX instruction of v68 not refused
         find_package(Python3 COMPONENTS Interpreter)
-        if(Python3_FOUND)
+        list(GET XSPE_HEXAGON_MODELS 0 cdsp_model)
+        # V79's instructions need an llvm-mc that knows hexagonv79 (LLVM 23 here; 19 crashes on it)
+        find_program(XSPE_LLVM_MC_HEXV79 NAMES llvm-mc23)
+        if(Python3_FOUND AND cdsp_model STREQUAL "v79" AND XSPE_LLVM_MC_HEXV79)
+            # V79's extended qfloat: qfx.s (qfxgen.py), the instructions as their encodings
+            add_custom_command(OUTPUT ${cdsp_d}/qfx.elf
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/qfxgen.py gen
+                    ${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen/hvx.lisp ${CMAKE_CURRENT_LIST_DIR}/qfxabort.lisp
+                    > ${cdsp_d}/qfx.s
+                COMMAND ${XSPE_LLVM_MC_HEXV79} -triple=hexagon -mcpu=hexagonv79 -mhvx -filetype=obj
+                    -o ${cdsp_d}/qfx.o ${cdsp_d}/qfx.s
+                COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/qfx.o -o ${cdsp_d}/qfx.elf
+                DEPENDS ${CMAKE_CURRENT_LIST_DIR}/qfxgen.py ${CMAKE_CURRENT_LIST_DIR}/qfgen.py
+                    ${CMAKE_CURRENT_LIST_DIR}/qfxabort.lisp ${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen/hvx.lisp)
+            set(cdsp_qf_elf ${cdsp_d}/qfx.elf)
+            add_test(NAME cdsp_qfx COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DIMAGE=${cdsp_d}/qfx.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/qfx.out -DSTATUS=0
+                -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
+        elseif(Python3_FOUND AND NOT cdsp_model STREQUAL "v79")
             add_custom_command(OUTPUT ${cdsp_d}/hvx.elf
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/hvxgen.py
                     ${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen/hvx.lisp 68 ${CMAKE_CURRENT_LIST_DIR}/hvxskip.txt

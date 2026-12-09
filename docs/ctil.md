@@ -362,6 +362,13 @@ package `CORE` (or `CL-USER`).
   struct, `(%entry-address 'name)` to the address of an entry's C function
   (entry prototypes come before every function); the evaluator gives 0. Use
   them through `slot-offset` and `entry-address` (`src/core/native.lisp`).
+* A keyword is a value at run time: a number (`uint32_t`, from 1 in the
+  order the lowering meets them) in variables, parameters, struct slots and
+  globals of type `keyword`. `eq`, `eql` and `case` compare them; a
+  constant keyword argument specialises its callee as an integer does, so
+  its tests fold. A keyword is never nil: a value that is a keyword or nil
+  has no run-time type, and comparing it is refused
+  (`tests/lower/keyword.lisp`, `tests/reject/kwnil.lisp`).
 * `&optional`/`&key` are resolved at the call site. A function whose value
   is always `nil` becomes `void`.
 * Not yet: multiple values, closures as values, `flet`/`labels`, special

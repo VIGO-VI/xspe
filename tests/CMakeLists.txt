@@ -484,6 +484,8 @@ xspe_lower_test(basic ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/basic.lisp)
 xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
 # simple-vector globals: the element type from the value, no declaim needed (lower_gvec)
 xspe_lower_test(gvec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gvec.lisp)
+# keywords as run-time values: compared, stored, specialised on (lower_keyword)
+xspe_lower_test(keyword ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/keyword.lisp)
 # a macro form shared under two sets of local macros expands once under each, so the
 # types of the function lowering it settle (lower_mexpand)
 xspe_lower_test(mexpand ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/mexpand.lisp)

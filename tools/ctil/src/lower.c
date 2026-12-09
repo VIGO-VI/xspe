@@ -173,6 +173,8 @@ int lt_same(const lt *a, const lt *b)
 		return a->sname == b->sname;
 	case LT_ARRAY:
 		return a->n == b->n && lt_same(a->elem, b->elem);
+	case LT_KW:
+		return a->isconst == b->isconst && (!a->isconst || iv_eq(a->cval, b->cval));
 	default:
 		return 1;
 	}
@@ -214,6 +216,8 @@ lt *lt_join(lt *a, lt *b)
 	}
 	if ((a->k == LT_BOOL || a->k == LT_NIL) && (b->k == LT_BOOL || b->k == LT_NIL))
 		return lt_k(LT_BOOL);
+	if (a->k == LT_KW && b->k == LT_KW)
+		return lt_k(LT_KW); /* two keywords, not both the one constant */
 	if (a->k == LT_STRUCT && b->k == LT_STRUCT) {
 		if (struct_isa(a->sname, b->sname))
 			return b;
@@ -239,6 +243,33 @@ static lt *lt_storage(lt *t)
 			: t->bits <= 128 ? 128 : 256;
 		return lt_int(t->sgn, b);
 	}
+	if (t && t->k == LT_KW && t->isconst)
+		return lt_k(LT_KW);
+	return t;
+}
+
+/* ---- keywords at run time: each its number, from 1 in the order the lowering meets them (nil is
+ * never a keyword's value: a keyword or nil has no type) ---------------------------------------- */
+
+static L kw_table = NIL; /* the keywords met, the last first */
+static int kw_count = 0;
+
+static int kw_id(L sym)
+{
+	L p;
+	int i = kw_count;
+	for (p = kw_table; CONSP(p); p = CDR(p), i--)
+		if (CAR(p) == sym)
+			return i;
+	kw_table = cons(sym, kw_table);
+	return ++kw_count;
+}
+
+static lt *lt_kw_const(int id)
+{
+	lt *t = lt_new(LT_KW);
+	t->isconst = 1;
+	t->cval = iv_from_i64(id);
 	return t;
 }
 
@@ -287,6 +318,8 @@ lt *lt_parse(L spec, L form)
 			return lt_k(LT_F64);
 		if (!strcmp(n, "STRING") || !strcmp(n, "SIMPLE-STRING"))
 			return lt_k(LT_STR);
+		if (!strcmp(n, "KEYWORD"))
+			return lt_k(LT_KW);
 		if (is_struct_name(spec)) {
 			lt *t = lt_new(LT_STRUCT);
 			t->sname = spec;
@@ -362,6 +395,8 @@ char *lt_str(const lt *t)
 		return fmt("%s", SYM_NAME(t->sname));
 	case LT_ARRAY:
 		return fmt("(simple-array %s (%ld))", lt_str(t->elem), t->n);
+	case LT_KW:
+		return "keyword";
 	case LT_STR:
 		return "string";
 	default:
@@ -457,6 +492,8 @@ const char *lt_ctype(const lt *t)
 							  : lt_ctype(t->elem));
 	case LT_STR:
 		return "const char *";
+	case LT_KW:
+		return "uint32_t";
 	default:
 		return "void";
 	}
@@ -1073,6 +1110,10 @@ static char *conv(fctx *c, cv v, lt *t, L form)
 		if (v.t->k == LT_STR)
 			return v.e;
 		ctil_error(form, "string literal expected");
+	case LT_KW:
+		if (v.t->k == LT_KW)
+			return v.e;
+		ctil_error(form, "keyword expected, got %s", lt_str(v.t));
 	default:
 		ctil_error(form, "value of type %s cannot be stored", lt_str(t));
 	}
@@ -1333,6 +1374,29 @@ static int const_int_d(fctx *c, L form, iv *out, int depth)
 
 static int const_int(fctx *c, L form, iv *out) { return const_int_d(c, form, out, 0); }
 
+/* a keyword known at compile time (a literal, quoted or not, or a variable bound to one): its number */
+static int const_kw(fctx *c, L form, iv *out)
+{
+	if (CONSP(form) && CAR(form) == S_QUOTE)
+		form = car(CDR(form));
+	if (SYMBOLP(form) && is_keyword(form)) {
+		*out = iv_from_i64(kw_id(form));
+		return 1;
+	}
+	if (SYMBOLP(form)) {
+		var *v;
+		for (v = c->vars; v; v = v->next)
+			if (v->sym == form) {
+				if (v->has_const && v->t && v->t->k == LT_KW) {
+					*out = v->cval;
+					return 1;
+				}
+				return 0;
+			}
+	}
+	return 0;
+}
+
 /* a test whose truth is known at compile time: 1 true, 0 false, -1 unknown */
 static int const_bool_d(fctx *c, L form, int depth)
 {
@@ -1357,6 +1421,11 @@ static int const_bool_d(fctx *c, L form, int depth)
 		if (t < 0)
 			return -1;
 		return const_bool_d(c, t ? car(CDR(CDR(form))) : car(CDR(CDR(CDR(form)))), depth + 1);
+	}
+	if ((sym_is(CAR(form), "EQ") || sym_is(CAR(form), "EQL")) && list_length(CDR(form)) == 2) {
+		iv x, y;
+		if (const_kw(c, car(CDR(form)), &x) && const_kw(c, car(CDR(CDR(form))), &y))
+			return iv_eq(x, y);
 	}
 	for (i = 0; cmps[i]; i++)
 		if (sym_is(CAR(form), cmps[i])) {
@@ -2181,8 +2250,10 @@ static cv lw_symbol(fctx *c, L sym, L form)
 		return CV("1", lt_k(LT_BOOL));
 	if (sym == NIL)
 		return CV("0", lt_k(LT_NIL));
-	if (is_keyword(sym))
-		ctil_error(sym, "keywords have no runtime representation");
+	if (is_keyword(sym)) {
+		int id = kw_id(sym);
+		return CV(fmt("((uint32_t)%d)", id), lt_kw_const(id));
+	}
 	v = find_var(c, sym);
 	if (v)
 		return CV(v->c, v->t);
@@ -2435,7 +2506,10 @@ static void note_const(fctx *c, var *v, L init, L key)
 {
 	iv k;
 	tstore *e;
-	if (!is_int(CV(NULL, v->t)) || !const_int(c, init, &k))
+	if (v->t && v->t->k == LT_KW) {
+		if (!const_kw(c, init, &k))
+			return;
+	} else if (!is_int(CV(NULL, v->t)) || !const_int(c, init, &k))
 		return;
 	e = store_entry(c, key, v->sym);
 	if (!e) {
@@ -3223,6 +3297,10 @@ static cv lw_call(fctx *c, L fsym, L argforms, L form)
 				ct->isconst = 1;
 				ct->cval = k;
 				plt[i] = ct;
+			} else if (plt[i] && plt[i]->k == LT_KW && nconst < 8 && const_kw(c, CAR(a2), &k) &&
+				   !body_assigns(FN_BODY(fn), CAR(p))) {
+				/* a constant keyword specialises as an integer does: its tests fold */
+				plt[i] = lt_kw_const((int)iv_to_i64(k));
 			}
 		}
 	}
@@ -4727,6 +4805,8 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 				return CV("0", lt_k(LT_NIL));
 			if (x == T)
 				return CV("1", lt_k(LT_BOOL));
+			if (is_keyword(x))
+				return lw(c, x, want);
 			ctil_error(form, "quoted %s has no runtime representation", print_to_string(x, 1));
 		}
 		if (!strcmp(n, "IF"))
@@ -5144,6 +5224,13 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 				return CV(fmt("(!(%s) == !(%s))", x.e, y.e), lt_k(LT_BOOL));
 			if (x.t->k == LT_STRUCT && y.t->k == LT_STRUCT)
 				return CV(fmt("((void *)(%s) == (void *)(%s))", x.e, y.e), lt_k(LT_BOOL));
+			if ((x.t->k == LT_KW && y.t->k == LT_NONE) || (x.t->k == LT_NONE && y.t->k == LT_KW))
+				ctil_error(form, "a keyword compared with a value of no run-time type (a keyword or nil has none: a keyword is never nil)");
+			if (x.t->k == LT_KW && y.t->k == LT_KW) {
+				if (x.t->isconst && y.t->isconst)
+					return CV(iv_eq(x.t->cval, y.t->cval) ? "1" : "0", lt_k(LT_BOOL));
+				return CV(fmt("(%s == %s)", x.e, y.e), lt_k(LT_BOOL));
+			}
 			if (is_int(x) && is_int(y))
 				return CV(cmp2(x, y, "==", form), lt_k(LT_BOOL));
 			if (x.t->k == y.t->k && is_flt(x))
@@ -5616,7 +5703,7 @@ static void lower_spec(spec *s)
 		for (i = 0, p = params; i < s->nargs; i++, p = CDR(p)) {
 			var *v = bind_local(&c, CAR(p), s->plt[i], 1, ABSENT);
 			v->c = param_name(CAR(p), i);
-			if (s->plt[i]->k == LT_INT && s->plt[i]->isconst) {
+			if ((s->plt[i]->k == LT_INT || s->plt[i]->k == LT_KW) && s->plt[i]->isconst) {
 				v->has_const = 1;
 				v->cval = s->plt[i]->cval;
 			}
@@ -5673,6 +5760,8 @@ static lt *type_of_value(L v, L form)
 		return lt_k(LT_BOOL);
 	if (INTP(v))
 		return iv_negp(INT_IV(v)) ? lt_int(1, 64) : lt_int(0, 64);
+	if (SYMBOLP(v) && is_keyword(v))
+		return lt_k(LT_KW);
 	if (KIND(v) == K_VEC && VEC_N(v) > 0) {
 		/* a simple-vector: its elements' one type (structs of one name, or integers, as wide as
 		 * every element needs; a struct element is stored in the array, as a struct slot is) */
@@ -5814,6 +5903,11 @@ static void emit_struct_init(sbuf *b, L v, L sname, L form)
 static void emit_init(sbuf *b, L v, lt *t, L form)
 {
 	switch (t->k) {
+	case LT_KW:
+		if (!SYMBOLP(v) || !is_keyword(v))
+			ctil_error(form, "keyword expected in initialiser, got %s", print_to_string(v, 1));
+		sb_printf(b, "%d", kw_id(v));
+		break;
 	case LT_INT:
 		if (!INTP(v))
 			ctil_error(form, "integer expected in initialiser, got %s", print_to_string(v, 1));

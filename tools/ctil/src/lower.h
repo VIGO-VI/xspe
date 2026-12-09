@@ -39,6 +39,7 @@ enum {
 	LT_STRUCT, /* pointer to struct sname */
 	LT_ARRAY,  /* pointer to elem[n] */
 	LT_STR,    /* string literal (host calls only) */
+	LT_KW,     /* a keyword: its number (kw_id), never nil; isconst/cval when known */
 	LT_NONE    /* no usable value (void, or incompatible join) */
 };
 

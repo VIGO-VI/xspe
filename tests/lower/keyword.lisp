@@ -1,0 +1,31 @@
+;;;; keyword.lisp - keywords as run-time values, lowered: numbers compared by EQ, folded when known
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;; A keyword is a value at run time: in a variable, a parameter, a struct slot, a global (declaimed
+;; KEYWORD or not), a function's result. EQ, EQL and CASE compare them; a keyword constant argument
+;; specialises its callee as an integer does, so its tests fold. A keyword is never nil.
+(in-package :core)
+(defstruct kw-dev (mode :idle :type keyword) (n 0 :type (unsigned-byte 8)))
+(defvar *kw-dev* (make-kw-dev))
+(defvar *kw-order* :be)
+(declaim (type keyword *kw-last*))
+(defvar *kw-last* :none)
+(defun kw-code (m)
+  (case m (:idle 0) (:read 1) ((:write :erase) 2) (t 9)))
+(defun kw-next (m)
+  (cond ((eq m :idle) :read) ((eq m :read) :write) ((eql m :write) :erase) (t :idle)))
+(defun kw-swap (v order)
+  (declare (type (unsigned-byte 16) v))
+  (if (eq order :be) (logior (ash (ldb (byte 8 0) v) 8) (ldb (byte 8 8) v)) v))
+(define-entry main "main" ()
+  (dotimes (i 5)
+    (host-write-dec (kw-code (kw-dev-mode *kw-dev*)))
+    (setf (kw-dev-mode *kw-dev*) (kw-next (kw-dev-mode *kw-dev*))))
+  (host-newline)
+  (host-write-hex (kw-swap #x1234 :be) 4) (host-write-string " ")
+  (host-write-hex (kw-swap #x1234 :le) 4) (host-write-string " ")
+  (host-write-hex (kw-swap #x1234 *kw-order*) 4) (host-newline)
+  (setq *kw-order* :le *kw-last* (kw-next :read))
+  (host-write-hex (kw-swap #x1234 *kw-order*) 4) (host-write-string " ")
+  (host-write-dec (kw-code *kw-last*)) (host-write-string " ")
+  (host-write-dec (if (eq *kw-last* :write) 1 0)) (host-write-string " ")
+  (host-write-dec (if (eql *kw-last* 2) 1 0)) (host-newline))

@@ -40,7 +40,7 @@
   * [The R700 family's shader ISA (src/isa/r700)](#the-r700-familys-shader-isa-srcisar700)
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [The GBSM83 (src/isa/gbsm83: the Game Boy's CPU)](#the-gbsm83-srcisagbsm83-the-game-boys-cpu)
-  * [Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12)](#control-data-the-160-the-6000-and-cyber-series-srcisacdc12)
+  * [Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12, src/isa/cdc60)](#control-data-the-160-the-6000-and-cyber-series-srcisacdc12-srcisacdc60)
   * [USB host controllers (src/dev/ehci, src/dev/xhci)](#usb-host-controllers-srcdevehci-srcdevxhci)
   * [PCI functions (src/dev/pci)](#pci-functions-srcdevpci)
   * [Storage controllers (src/dev/ata)](#storage-controllers-srcdevata)
@@ -2818,7 +2818,7 @@ effects, rules) and short quotes, never their text as a whole.
   with `XSPE_GBSM83_SST=ON`): 1000 cases of each of the GBSM83's 500 instructions, the state before and after
   and each M-cycle's bus access, which `tests/isa/gbsm83/sstdiff.lisp` compares with the description.
 
-### Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12)
+### Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12, src/isa/cdc60)
 
 The manuals are the bitsavers scans, read outside the repository
 (`pdf/cdc/` at the mirror bitsavers.trailing-edge.com; local copies in
@@ -2837,10 +2837,22 @@ were read as images.
   instructions and their examples (3-12 to 3-24), the times (appendix A).
 - **[C170HR]** Control Data Corporation. *CYBER 170 Computer Systems
   Hardware Reference Manual*, publication 60420000, revision J, 1978-01.
-  The peripheral processor instructions (pp. 4-65 to 4-74: SHN, the
+  The central processor (section 4, 4-6 to 4-27: every instruction; 4-18
+  and 4-19 the normalize, unpack and pack examples; section 5, 5-9 to
+  5-12, the floating point format and its special operands; table 5-7,
+  the error responses). The peripheral processor instructions (pp. 4-65
+  to 4-74: SHN, the
   relative jumps, CRD/CRM/CWD/CWM, the channel instructions and bit 5 of d
   as no-hang, EXN/MXN/MAN), the index adder (table 4-9) and the PP times
   in minor cycles of 100 ns (table 4-11).
+- **[C7600RM]** Control Data Corporation. *7600 Computer System Reference
+  Manual*, publication 60258200, revision C, 1971-02
+  (`pdf/cdc/cyber/cyber_70/7600/`). Not read yet: the 7600 model's
+  differences are marked *(unverified)*.
+- **[C170-800HR]** Control Data Corporation. *CYBER 170/180 Computer
+  Systems, CYBER 170 State Hardware Reference*, publication 60469290,
+  revision H, 1987-08. No text layer; not read yet: the 865's 800-series
+  behaviour is DtCyber's, marked *(unverified)*.
 - **[C6000HR]** Control Data Corporation. *6000 Series Computer Systems
   Hardware Reference Manual*, publication 60100000, revision AL, 1978-08
   (and revision D, 1967-02). No text layer; the 6000 PP facts the files
@@ -2849,7 +2861,11 @@ were read as images.
   emulator, `https://github.com/kej715/DtCyber`, commit
   `fe0ae6df52ed54152dbb674bcf6ffed369acf2ea` (2026-12-06), GPL-3.0. A
   cross-check only (facts, no code): pp.c's one's complement adders and
-  IndexLocation agree with [CDC160ARM] 2-1 and [C170HR] table 4-9.
+  IndexLocation agree with [CDC160ARM] 2-1 and [C170HR] table 4-9; cpu.c
+  gave the instruction lengths, the exchange package's layout, the error
+  exit's word and the cases the manual leaves open; float.c and shift.c,
+  linked into a harness outside the repository, gave the same results as
+  src/isa/cdc60/float.lisp on 7200 operand pairs (src/isa/cdc60/README.md).
 
 ### USB host controllers (src/dev/ehci, src/dev/xhci)
 

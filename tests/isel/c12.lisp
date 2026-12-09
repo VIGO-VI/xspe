@@ -1,7 +1,7 @@
 ;;;; c12.lisp - CDC 12-bit -> CDC 12-bit: each model on itself, the 160 on the 160-A and on the 6000's PP; every covering checked on random state.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 (in-package :isel)
-;; the one's complement axioms (c12.lisp), each instance proved
+;; the one's complement axioms (host-cdc.lisp), each instance proved
 (let ((*print-pretty* nil))
   (dolist (w '(12 18 60))
     (let ((m (1- (ash 1 w))))

@@ -6,7 +6,7 @@
 ;;;; semantics as an expression to cover (C12-INSN-RESULT: A or one word
 ;;;; stored), the host side (c12.lisp) the host model's semantics as
 ;;;; tiles, the tree cover and the e-graph (egraph.lisp, with the one's
-;;;; complement axioms of c12.lisp) cover the one with the other, and
+;;;; complement axioms of host-cdc.lisp) cover the one with the other, and
 ;;;; VERIFY-C12 runs the guest instruction (its interpreter function) and
 ;;;; the plan (the host tiles' bodies) on random state and compares what
 ;;;; they write. Both models' words are 12 bits in the same memory; a
@@ -42,7 +42,7 @@
   (defun c12-strategy (kind leaves)
     "the tree cover and the e-graph's (EG-TILE: the expression saturated
      with the axioms, egraph.lisp's and the one's complement ones of
-     c12.lisp, tiled over its classes), the cheaper; LEAVES ((field .
+     host-cdc.lisp, tiled over its classes), the cheaper; LEAVES ((field .
      width) ...) the free operands, and the e-graph's field widths"
     (lambda (tg x assume guards-fn)
       (declare (ignore tg assume guards-fn))

@@ -87,19 +87,6 @@
     "X, an expression of CDC 12-bit model ISA, with its accesses in the c12 memory forms"
     (host-memory-model x (list :memory *c12-memory*) isa))
 
-;; The one's complement rules, as axioms of the e-graph (egraph.lisp's
-  ;; DEFAXIOM): true for every integer, so any host's saturation may use
-  ;; them; tests/isel/c12.lisp proves each by PROVE-SAME at 12, 18 and 60
-  ;; bits. The complement of an n-bit word is its xor with n ones, the
-  ;; lognot under the wrap; the subtractive adder's A - B - borrow
-  ;; ([CDC160ARM] 2-1, src/isa/cdc12/state.lisp's OC-SUB) is A + not B +
-  ;; the carry out, the end-around adder's spelling, which a two's
-  ;; complement host's add-with-carry tiles cover.
-  (defaxiom oc-ones (w) (ones w) (- (ash 1 w) 1) :when w)
-  (defaxiom oc-xor-ones (w x m) (wrap w (logxor x m)) (wrap w (lognot x))
-    :when (and w m (= m (1- (ash 1 w)))) :both t)
-  (defaxiom oc-sub-borrow (a b) (- a b (b2i (< a b))) (+ a (lognot b) (- 1 (b2i (< a b)))) :both t)
-
   (defvar *c12-tiles* (make-hash-table :test 'eq) "a model's ISA -> its tiles")
 
   (defun c12-tiles (isa)

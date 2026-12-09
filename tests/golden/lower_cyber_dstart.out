@@ -1,0 +1,6 @@
+-- left screen
+        AB                                                      
+-- right screen
+pp0 p 000F a 00042 loc 1 0F48 loc 17 00C0
+pp1 p 0000 a 01000 waits 1
+characters 2 cp stop 1

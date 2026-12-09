@@ -1,0 +1,25 @@
+;;;; package.lisp - the SYS.CYBER package: the mainframe of the CDC 6000 and Cyber 170 series around its PPs and CP.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; What the 6600, the Cyber 175 and the 170-865 share (src/sys/cyber/README.md):
+;;;; central memory, the barrel of PPs (src/isa/cdc12), the central processor
+;;;; (src/isa/cdc60), the channels with their equipment, the deadstart. A
+;;;; machine (src/sys/cdc6600, src/sys/cy865) gives its model file
+;;;; (XSPE_CYBER_MODEL): the PP and CP models, the counts, the sizes.
+
+(defpackage :sys.cyber
+  (:use :cl :core :lib)
+  (:export
+    ;; the model (the machine's model.lisp)
+    #:+pp-count+ #:+cm-words-max+ #:+cm-words-default+ #:+cp-per-round+ #:+chan-console+ #:+chan-tape+
+    #:+chan-clock+ #:+chan-disk+
+    ;; the processors and the run (loop.lisp)
+    #:*cp* #:*rounds* #:*pp-insns* #:*cp-insns* #:*usec* #:*cyber-stop* #:cyber-run #:cyber-power-on
+    #:pp-pc #:pp-a #:pp-word #:cm-word #:*cm-words*
+    ;; the deadstart (dstart.lisp)
+    #:*panel* #:*panel-count* #:deadstart #:panel-set
+    ;; the equipment (chan.lisp, console.lisp, mt679.lisp, dd844.lisp)
+    #:*ch-eq* #:*ch-active* #:*ch-full* #:*ch-data* #:*ch-sel* #:*ch-fcode*
+    #:mt-attach #:mt-say #:dd-attach
+    #:dsp-text-dump #:dsp-frame-end #:*dsp-chars* #:*dsp-frames* #:+scr-w+ #:+scr-h+ #:*scr* #:*key-in*
+    #:dsp-show))

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The CDC Cyber 175 (src/sys/cyber/README.md): twenty PPs (src/isa/cdc12, pp170) and the
+# central processor (src/isa/cdc60, cyber175) around central memory, on the shared
+# mainframe of src/sys/cyber (XSPE_MACHINE_BASE) with the 175's model
+# (model.lisp). The PPs' channel functions are the machine's (XSPE_CDC12_IO OFF).
+# The machine has no firmware: the deadstart panel's words and the deadstart tape
+# are the program, and hle, mle and lle are the same machine. Both processors run
+# in their interpreters.
+set(XSPE_GUESTS cdc12 cdc60)
+set(XSPE_CDC12_MODELS pp170)
+set(XSPE_CDC60_MODELS cyber175)
+set(XSPE_CDC12_IO OFF)
+set(XSPE_MACHINE_MODES hle mle lle)
+set(XSPE_MACHINE_BASE sys/cyber)
+set(XSPE_CYBER_MODEL ${CMAKE_CURRENT_LIST_DIR}/model.lisp)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/../cyber/show.lisp ${CMAKE_CURRENT_LIST_DIR}/../cyber/main.lisp)

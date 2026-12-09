@@ -18,6 +18,9 @@
  */
 #include <stdint.h>
 #include <stdio.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <stdlib.h>
 
 /* no Vulkan surface in a build whose GPU host is not Vulkan (either resolute's word for it) */
@@ -463,7 +466,12 @@ int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 {
 	(void)w;
 	(void)i;
-	(void)acquire_fence_fd;
+#ifndef _WIN32
+	if (acquire_fence_fd >= 0)
+		close(acquire_fence_fd);  /* the back end's to close, refused or not (window.h) */
+#else
+	(void)acquire_fence_fd;  /* no sync files there */
+#endif
 	return -1;
 }
 

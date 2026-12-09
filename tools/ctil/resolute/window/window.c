@@ -6,6 +6,9 @@
  * transitions are src/lib/window.lisp's reference, kept equal by tests/window (the same script evaluated and
  * lowered against one golden). It includes nothing beyond window.h: the dos resolute compiles it freestanding.
  */
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include "window.h"
 
 /* every window at scale 1 and 96 DPI until its back end says otherwise */
@@ -329,7 +332,12 @@ int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 {
 	(void)w;
 	(void)i;
-	(void)acquire_fence_fd;
+#ifndef _WIN32
+	if (acquire_fence_fd >= 0)
+		close(acquire_fence_fd);  /* the back end's to close, refused or not (window.h) */
+#else
+	(void)acquire_fence_fd;  /* no sync files there */
+#endif
 	return -1;
 }
 

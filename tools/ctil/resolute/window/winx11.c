@@ -48,6 +48,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -1025,7 +1026,8 @@ int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 {
 	(void)w;
 	(void)i;
-	(void)acquire_fence_fd;
+	if (acquire_fence_fd >= 0)
+		close(acquire_fence_fd);  /* the back end's to close, refused or not (window.h) */
 	return -1;
 }
 

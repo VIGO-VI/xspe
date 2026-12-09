@@ -13,6 +13,8 @@
    ("asr" 2 ("asr" 0 1))
    ("udiv" 26 ("math.quot.ud" 0 1))
    ("urem" 26 ("math.rem.ud" 0 1))
+   ("sdiv" 26 ("math.quot.d" 0 1))
+   ("srem" 26 ("math.rem.d" 0 1))
    ("eq" 2 ("cmp.z" 0 1))
    ("ne" 2 ("cmp.nz" 0 1))
    ("ult" 2 ("cmp.l.ud" 0 1))

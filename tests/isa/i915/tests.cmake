@@ -118,3 +118,37 @@ target_include_directories(i915_csdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
 target_compile_definitions(i915_csdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
 target_compile_options(i915_csdev PRIVATE -w)
 target_link_libraries(i915_csdev PRIVATE m pthread)
+# grv's plans on gen 9's EU (src/isel/grvrules.lisp, proved by SAT), written once a build as the kit's
+# would be: the back end (src/isel/grvi915.lisp) loads them
+if(DEFINED XSPE_ISEL_I915)
+    set(i915_grvplans ${CMAKE_CURRENT_BINARY_DIR}/grvi915pl.lisp)
+    set(i915_grvplans_in ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/eusem.lisp ${XSPE_ISEL_CORE} ${XSPE_ISEL_I915}
+        ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp)
+    add_custom_command(OUTPUT ${i915_grvplans}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${i915_grvplans_in}"
+            -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvi915.lisp -DOUT=${i915_grvplans} -P ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        DEPENDS ctil ${i915_grvplans_in} ${PROJECT_SOURCE_DIR}/cmake/grvi915.lisp ${PROJECT_SOURCE_DIR}/cmake/isplans.cmake
+        COMMENT "isel: grv's plans on gen 9's EU"
+        VERBATIM)
+    add_custom_target(i915_grvplans ALL DEPENDS ${i915_grvplans})
+    # the back end's files after the plans: the EU's, grv's, the SX sink's
+    # (the run time needs isel's package, not its core: the plans are the build's)
+    set(i915_grv ${i915_src}/euenc.lisp ${i915_src}/eusem.lisp ${i915_src}/gpgpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvi915.lisp
+        ${i915_grvplans} ${PROJECT_SOURCE_DIR}/src/present/i9pkg.lisp ${PROJECT_SOURCE_DIR}/src/present/sxgrv.lisp
+        ${i915_t}/grvk.lisp)
+    # two kernels (SX and grv's regions) lowered to the EU, the batch checked, run on the EU guest
+    xspe_eval_test(i915_grv ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euexec.lisp ${i915_grv} ${i915_t}/grv.lisp)
+    # the same kernels on the device (not a ctest): build the target i915_grvdev, run build/tests/i915_grvdev
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_grvdev.c
+        COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_grvdev.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
+            ${XSPE_I915_CFL} ${i915_grv} ${i915_t}/grvdev.lisp
+        DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_grv} ${i915_t}/grvdev.lisp
+        COMMENT "the i915 grv kernels' C")
+    add_executable(i915_grvdev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_grvdev.c ${i915_rt}/unix/unix.c
+        ${i915_rt}/unix/media.c ${i915_rt}/unix/oss.c)
+    target_include_directories(i915_grvdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
+    target_compile_definitions(i915_grvdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
+    target_compile_options(i915_grvdev PRIVATE -w -O1)
+    target_link_libraries(i915_grvdev PRIVATE m pthread)
+endif()

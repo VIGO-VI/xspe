@@ -1,0 +1,151 @@
+;;;; grvk.lisp - two kernels through grv to the EU (src/isel/grvi915.lisp), run and checked word by word against Lisp.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The data buffer (stateless, from the general state's base): the parameter block at 100h (the CURBE
+;;;; has its offset, then its words 0 to 6), the source words at IN, the results at OUT and OUT2.
+;;;; Block words: 0 the invocations n, 1 IN, 2 OUT, 3 a divisor d, 4 the last source word, 5 OUT2, 7 a
+;;;; key (read by a load: past the CURBE's words).
+;;;;
+;;;; Kernel 1, written in SX (src/present/sxgrv.lisp), lane w < n:
+;;;;   q = w / d, r = w rem d (signed; integer division in SIMD8 halves), a = min(4q + r, last),
+;;;;   out[w] = (in[a] ^ (q << 16)) + max(r, 2) + key
+;;;; Kernel 2, built with grv's regions, lane w < n:
+;;;;   s = 0, i = 0: do { s += i * (w & 3); i++ } while (i < d)       (a uniform loop; s is not uniform)
+;;;;   j = 0: do { j++ } while (j < (w & 7))                            (a loop of the lane's own length)
+;;;;   out[w] = s + 16 j; when w is odd, out2[w] = s ^ j                 (an if on the lane: a store in it)
+
+(in-package :present)
+
+(defconstant +grvk-block+ #x100)
+
+(defun grvk-kernel1 ()
+  "kernel 1 into *EU-CODE* -> its instructions, or 0"
+  (sxg-begin)
+  (let* ((w (sxg-gid 0)) (m (sxg-when-begin (sx (< w (param 0))))))
+    (declare (type u32 w m))
+    (let* ((q (sx (truncate w (param 3)))) (r (sx (rem w (param 3))))
+           (a (sx (min (+ (ash q 2) r) (param 4))))
+           (v (sxg-load 0 (sx (+ (param 1) (ash a 2))))))
+      (declare (type u32 q r a v))
+      (sxg-store 0 (sx (+ (param 2) (ash w 2))) (sx (+ (+ (logxor v (ash q 16)) (max r 2)) (param 7)))))
+    (sxg-when-end m))
+  (sxg-end)
+  (isel::grvi915-compile))
+
+(defmacro grvk-g (name &rest ops) `(isel::grv ,name ,@ops))
+
+(defun grvk-kernel2 ()
+  "kernel 2 into *EU-CODE* -> its instructions, or 0"
+  (sxg-begin)
+  (let* ((w (sxg-gid 0)) (one (sxg-const 1)) (zero (sxg-const 0))
+         (m (sxg-when-begin (sx (< w (param 0)))))
+         (l1 (isel::grv-theta-open 2))
+         (i (isel::grv-arg l1 0 isel::+grv-u32+)) (s (isel::grv-arg l1 1 isel::+grv-u32+))
+         (in (grvk-g "add" i one)))
+    (declare (type u32 w one zero m l1 i s in))
+    (isel::grv-stage 0 in)
+    (isel::grv-stage 1 (grvk-g "add" s (grvk-g "mul" i (grvk-g "and" w (sxg-const 3)))))
+    (isel::grv-stage 2 (grvk-g "ult" in (sxg-param (sxg-const 3))))
+    (isel::grv-region-close l1 3)
+    (isel::grv-stage 0 zero)
+    (isel::grv-stage 1 zero)
+    (let* ((t1 (isel::grv-theta l1 2)) (sum (isel::grv-out t1 1 isel::+grv-u32+))
+           (l2 (isel::grv-theta-open 1))
+           (jn (grvk-g "add" (isel::grv-arg l2 0 isel::+grv-u32+) one)))
+      (declare (type u32 t1 sum l2 jn))
+      (isel::grv-stage 0 jn)
+      (isel::grv-stage 1 (grvk-g "ult" jn (grvk-g "and" w (sxg-const 7))))
+      (isel::grv-region-close l2 2)
+      (isel::grv-stage 0 zero)
+      (let* ((t2 (isel::grv-theta l2 1)) (j (isel::grv-out t2 0 isel::+grv-u32+)))
+        (declare (type u32 t2 j))
+        (sxg-store 0 (sx (+ (param 2) (ash w 2))) (sx (+ sum (ash j 4))))
+        (let ((odd (sxg-when-begin (grvk-g "ne" (grvk-g "and" w one) zero))))
+          (declare (type u32 odd))
+          (sxg-store 0 (sx (+ (param 5) (ash w 2))) (sx (logxor sum j)))
+          (sxg-when-end odd))))
+    (sxg-when-end m))
+  (sxg-end)
+  (isel::grvi915-compile))
+
+(defun grvk-src (i) "source word I" (declare (type u32 i)) (wrap 32 (logxor (* i #x01010101) #x5A5A0000)))
+
+(defun grvk-want (kernel w d last key)
+  "lane W's word of KERNEL (1: OUT; 2: OUT, 3: OUT2), in Lisp"
+  (declare (type u32 kernel w d last key))
+  (cond ((= kernel 1)
+         (let* ((q (floor w d)) (r (mod w d)) (a (min (+ (* 4 q) r) last)))
+           (declare (type u32 q r a))
+           (wrap 32 (+ (logxor (grvk-src a) (wrap 32 (ash q 16))) (max r 2) key))))
+        (t (let ((s 0) (j 0) (i 0))
+             (declare (type u32 s j i))
+             (loop (setq s (wrap 32 (+ s (* i (logand w 3)))) i (+ i 1)) (when (>= i d) (return)))
+             (loop (setq j (+ j 1)) (when (>= j (logand w 7)) (return)))
+             (if (= kernel 2) (wrap 32 (+ s (* 16 j))) (if (= (logand w 1) 1) (logxor s j) 0))))))
+
+(declaim (type (simple-array u32 (8)) *grvk-curbe*))
+(defvar *grvk-curbe* (make-array 8 :element-type 'u32 :initial-element 0))
+(declaim (type (simple-array u32 (8)) *grvk-blk*))
+(defvar *grvk-blk* (make-array 8 :element-type 'u32 :initial-element 0) "the parameter block's words")
+
+(defun grvk-say (what v)
+  (declare (type string what) (type u32 v))
+  (host-write-string what)
+  (host-write-udec v)
+  (host-newline))
+
+(defun grvk-step (d kernel n d-div in out out2)
+  "KERNEL (1 or 2) over N lanes, the divisor D-DIV, its words at IN, OUT and OUT2 of the data buffer, run
+   (the reference kernel's guest, or the device) and checked -> 1 when every word is Lisp's and the words
+   after them untouched"
+  (declare (type isa.i915::i915-drm d) (type u32 kernel n d-div in out out2))
+  (let* ((m (aref (isa.i915:drm-map d) 2)) (last 1000) (key #x00C0FFEE) (bad 0)
+         (ninstr (if (= kernel 1) (grvk-kernel1) (grvk-kernel2))))
+    (declare (type u32 m last key bad ninstr))
+    (when (= ninstr 0)
+      (grvk-say "grv: the kernel was not lowered, why " isel::*grvi915-why*)
+      (return-from grvk-step 0))
+    (grvk-say "grv: kernel instructions " ninstr)
+    (dotimes (i (+ last 1)) (host-dev-map-write32 m (+ in (* 4 i)) (grvk-src i)))
+    (dotimes (i (+ n 16))
+      (host-dev-map-write32 m (+ out (* 4 i)) 0)
+      (host-dev-map-write32 m (+ out2 (* 4 i)) 0))
+    (let ((blk *grvk-blk*))
+      (declare (type (simple-array u32 (8)) blk))
+      (dotimes (k 8) (setf (aref blk k) 0))
+      (setf (aref blk 0) n (aref blk 1) in (aref blk 2) out (aref blk 3) d-div (aref blk 4) last (aref blk 5) out2
+            (aref blk 7) key)
+      (dotimes (k 8) (host-dev-map-write32 m (+ +grvk-block+ (* 4 k)) (aref blk k)))
+      (setf (aref *grvk-curbe* 0) +grvk-block+)
+      (dotimes (k 7) (setf (aref *grvk-curbe* (+ k 1)) (aref blk k))))
+    (when (= (isa.i915::i915-cs-run d 0 1 2 ninstr (floor (+ n 15) 16) *grvk-curbe* 1 #xFFFF) 0)
+      (return-from grvk-step 0))
+    (dotimes (w (+ n 16))
+      (let ((got (host-dev-map-read32 m (+ out (* 4 w))))
+            (want (if (< w n) (grvk-want kernel w d-div last key) 0))
+            (got2 (host-dev-map-read32 m (+ out2 (* 4 w))))
+            (want2 (if (and (= kernel 2) (< w n)) (grvk-want 3 w d-div last key) 0)))
+        (declare (type u32 got want got2 want2))
+        (unless (and (= got want) (= got2 want2))
+          (when (< bad 8)
+            (host-write-string "grv: lane ")
+            (host-write-udec w)
+            (host-write-string " ")
+            (host-write-hex got 8)
+            (host-write-string " ")
+            (host-write-hex got2 8)
+            (host-write-string ", Lisp's ")
+            (host-write-hex want 8)
+            (host-write-string " ")
+            (host-write-hex want2 8)
+            (host-newline))
+          (setq bad (+ bad 1)))))
+    (host-write-string "grv: kernel ")
+    (host-write-udec kernel)
+    (host-write-string " over ")
+    (host-write-udec n)
+    (host-write-string " lanes: ")
+    (host-write-udec bad)
+    (host-write-string " words unlike Lisp's")
+    (host-newline)
+    (if (= bad 0) 1 0)))

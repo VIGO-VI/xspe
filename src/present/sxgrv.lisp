@@ -1,0 +1,184 @@
+;;;; sxgrv.lisp - integer shader expressions built as grv nodes: SX's sink where the GPU host is not Vulkan.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; SX (sx.lisp) writes the presenter's integer shader forms as SPIR-V for the Vulkan host. A build whose
+;;;; GPU host is a raw GPU (XSPE_GPU=i915) loads this file in its place: the same forms become nodes of
+;;;; grv, the run-time RVSDG of src/isel/grv.lisp, which the back end (src/isel/grvi915.lisp) lowers. The
+;;;; choice is the build's (src/present/files.cmake), never made at run time: no SPIR-V is in such a kit.
+;;;;
+;;;;   (sx form)  -> the node of FORM, at expansion time a nest of grv calls
+;;;;
+;;;; Forms, as sx.lisp's on 32-bit values: integers, symbols (nodes), + - * logand logior logxor lognot,
+;;;; (ash x k) of a literal K, (shl x n) (shr x n) (lsr x n) by a node (shr arithmetic), (truncate a b) and
+;;;; (rem a b) (signed), < <= > >= = /= (signed; a bool), and or not, (if c a b), min max (signed), (clamp
+;;;; x lo hi), let, (param k): word K of the parameter block. Not here (refused when the form is
+;;;; expanded): i64 and the floats, mem, up.
+;;;;
+;;;; The parameter block is binding 1: its byte offset is word 0 of the dispatch's constants (the CURBE),
+;;;; and its words 0 to 6 are the CURBE's words 1 to 7 as well, so a constant K below 7 is a "param" node
+;;;; (uniform, no load) and any other K a load of binding 1. Memory is ordered per binding (SXG-STATE):
+;;;; SXG-STORE gives a binding its next state; SXG-WHEN-BEGIN and -END make a γ whose results are every
+;;;; binding's state.
+;;;;
+;;;;   (sxg-begin)                        an empty graph, every binding at its first state
+;;;;   (sxg-gid k)                        component K of the invocation's global id (x: group * 16 + lane)
+;;;;   (sxg-load binding addr)            the dword at byte ADDR of BINDING
+;;;;   (sxg-store binding addr v)         V to it
+;;;;   (sxg-when-begin c) ... (sxg-when-end tok)   what is built between, done where C holds
+;;;;   (sxg-end)                          the graph closed: the bindings' last states its roots
+
+(in-package :present)
+
+(defconstant +sxg-bindings+ 4 "the bindings a shader may use: 0 to 3")
+
+(declaim (type (simple-array u32 (4)) *sxg-state*)
+         (type (simple-array u32 (256)) *sxg-saved*)
+         (type u32 *sxg-depth*))
+(defvar *sxg-state* (make-array 4 :element-type 'u32 :initial-element 0) "each binding's current state")
+(defvar *sxg-saved* (make-array 256 :element-type 'u32 :initial-element 0)
+  "per open when: its predicate, its then region, the states at its start (6 words a level)")
+(defparameter *sxg-depth* 0)
+
+(defmacro sxg-node (name &rest operands) `(isel::grv ,name ,@operands))
+
+(defun sxg-begin ()
+  "an empty graph; each binding's state its first"
+  (isel::grv-reset)
+  (dotimes (b +sxg-bindings+) (setf (aref *sxg-state* b) (sxg-node "state0" :imm b)))
+  (setq *sxg-depth* 0)
+  nil)
+
+(defun sxg-const (v) (declare (type u32 v)) (sxg-node "const" :imm v))
+
+(defun sxg-gid (k)
+  "component K of the invocation's global id: x the group's 16 lanes after the groups before, y the group's"
+  (declare (type u32 k))
+  (if (= k 0)
+      (sxg-node "add" (sxg-node "shl" (sxg-node "group-id" :imm 0) (sxg-const 4)) (sxg-node "local-id" :imm 0))
+      (sxg-node "group-id" :imm k)))
+
+(defun sxg-load (binding addr)
+  (declare (type u32 binding addr))
+  (isel::grv-node (isel::grv-kind "load") (isel::grv-type-of "load") binding (aref *sxg-state* binding) addr 0 2))
+
+(defun sxg-store (binding addr v)
+  (declare (type u32 binding addr v))
+  (setf (aref *sxg-state* binding)
+        (isel::grv-node (isel::grv-kind "store") (isel::grv-type-of "store") binding (aref *sxg-state* binding)
+                        addr v 3))
+  nil)
+
+(defun sxg-param (k)
+  "word K (a node) of the parameter block"
+  (declare (type u32 k))
+  (if (and (isel::grv-const-p k) (< (isel::grv-imm-of k) 7))
+      (sxg-node "param" :imm (+ (isel::grv-imm-of k) 1))
+      (sxg-load 1 (sxg-node "add" (sxg-node "param" :imm 0) (sxg-node "shl" k (sxg-const 2))))))
+
+(defun sxg-when-begin (c)
+  "what is built from here to SXG-WHEN-END is done where the bool C holds -> the token for the end"
+  (declare (type u32 c))
+  (let ((at (* 6 *sxg-depth*)))
+    (declare (type u32 at))
+    (setf (aref *sxg-saved* at) c)
+    (dotimes (b +sxg-bindings+) (setf (aref *sxg-saved* (+ at 2 b)) (aref *sxg-state* b)))
+    (setf (aref *sxg-saved* (+ at 1)) (isel::grv-region-open))
+    (setq *sxg-depth* (+ *sxg-depth* 1))
+    *sxg-depth*))
+
+(defun sxg-when-end (tok)
+  "the γ of the when TOK: its outputs every binding's state"
+  (declare (type u32 tok))
+  (let* ((at (* 6 (- tok 1))) (then (aref *sxg-saved* (+ at 1))))
+    (declare (type u32 at then))
+    (setq *sxg-depth* (- tok 1))
+    (dotimes (b +sxg-bindings+) (isel::grv-stage b (aref *sxg-state* b)))
+    (isel::grv-region-close then +sxg-bindings+)
+    (let ((else (isel::grv-region-open)))
+      (declare (type u32 else))
+      (dotimes (b +sxg-bindings+) (isel::grv-stage b (aref *sxg-saved* (+ at 2 b))))
+      (isel::grv-region-close else +sxg-bindings+)
+      (let ((g (isel::grv-gamma (aref *sxg-saved* at) then else)))
+        (declare (type u32 g))
+        (dotimes (b +sxg-bindings+) (setf (aref *sxg-state* b) (isel::grv-out g b isel::+grv-state+))))))
+  nil)
+
+(defun sxg-end ()
+  "the graph closed: each binding's last state a root"
+  (dotimes (b +sxg-bindings+) (isel::grv-root (aref *sxg-state* b)))
+  nil)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *sx-param-names* nil "((keyword . word index) ...): DEFINE-SX-PARAMS")
+  (defvar *sx-expanders* nil "((name lambda-list body) ...): DEFINE-SX")
+  (defparameter *sxg-binary*
+    '((+ . "add") (- . "sub") (* . "mul") (logand . "and") (logior . "or") (logxor . "xor")
+      (truncate . "sdiv") (rem . "srem")))
+  (defparameter *sxg-shift* '((shl . "shl") (shr . "asr") (lsr . "shr")))
+  ;; (op swapped-p kind): a > b is b < a
+  (defparameter *sxg-compare*
+    '((< nil "slt") (<= nil "sle") (> t "slt") (>= t "sle") (= nil "eq") (/= nil "ne")))
+
+  (defun sxg-compile (f)
+    (cond
+      ((integerp f) `(sxg-const ,(ldb (byte 32 0) f)))
+      ((symbolp f) f)
+      ((not (consp f)) (error "sx: ~S is not an expression" f))
+      (t
+       (let ((head (car f)) (args (cdr f)))
+         (cond
+           ((and (eq head '-) (null (cdr args))) `(sxg-node "sub" (sxg-const 0) ,(sxg-compile (car args))))
+           ((assoc head *sxg-binary*)
+            (let ((op (cdr (assoc head *sxg-binary*))))
+              (reduce (lambda (acc x) `(sxg-node ,op ,acc ,(sxg-compile x))) (cdr args)
+                      :initial-value (sxg-compile (car args)))))
+           ((assoc head *sxg-shift*)
+            `(sxg-node ,(cdr (assoc head *sxg-shift*)) ,(sxg-compile (first args)) ,(sxg-compile (second args))))
+           ((eq head 'lognot) `(sxg-node "not" ,(sxg-compile (car args))))
+           ((eq head 'ash)
+            (let ((k (second args)))
+              (unless (integerp k) (error "sx: (ash x k) wants a literal k, not ~S" k))
+              (cond ((= k 0) (sxg-compile (car args)))
+                    ((> k 0) `(sxg-node "shl" ,(sxg-compile (car args)) (sxg-const ,k)))
+                    (t `(sxg-node "asr" ,(sxg-compile (car args)) (sxg-const ,(- k)))))))
+           ((assoc head *sxg-compare*)
+            (destructuring-bind (swap kind) (cdr (assoc head *sxg-compare*))
+              (let ((a (sxg-compile (first args))) (b (sxg-compile (second args))))
+                (if swap `(sxg-node ,kind ,b ,a) `(sxg-node ,kind ,a ,b)))))
+           ((member head '(and or))
+            (let ((op (if (eq head 'and) "band" "bor")))
+              (reduce (lambda (acc x) `(sxg-node ,op ,acc ,(sxg-compile x))) (cdr args)
+                      :initial-value (sxg-compile (car args)))))
+           ((eq head 'not) `(sxg-node "bnot" ,(sxg-compile (car args))))
+           ((eq head 'if)
+            `(sxg-node "select" ,(sxg-compile (first args)) ,(sxg-compile (second args)) ,(sxg-compile (third args))))
+           ((member head '(min max))
+            (let ((x (gensym "X")) (y (gensym "Y")))
+              `(let ((,x ,(sxg-compile (first args))) (,y ,(sxg-compile (second args))))
+                 (declare (type u32 ,x ,y))
+                 (sxg-node "select" ,(if (eq head 'min) `(sxg-node "slt" ,x ,y) `(sxg-node "slt" ,y ,x)) ,x ,y))))
+           ((eq head 'clamp) (sxg-compile `(max (min ,(first args) ,(third args)) ,(second args))))
+           ((eq head 'let)
+            `(let* ,(mapcar (lambda (b) (list (first b) (sxg-compile (second b)))) (first args))
+               ,@(butlast (cdr args))
+               ,(sxg-compile (car (last (cdr args))))))
+           ((eq head 'param)
+            (if (keywordp (first args))
+                `(sxg-param (sxg-const ,(or (cdr (assoc (first args) *sx-param-names*))
+                                            (error "sx: no parameter ~S" (first args)))))
+                `(sxg-param ,(sxg-compile (first args)))))
+           ((member head '(i64 u64 i32 f32 f64 f+ f- f* f/ mem up bits-f32 fmax fabs ffloor floor-i32 floor-i64))
+            (error "sx: ~S is not built as grv yet (sxgrv.lisp)" head))
+           ((assoc head *sx-expanders*)
+            (destructuring-bind (params body) (cdr (assoc head *sx-expanders*))
+              (sxg-compile (sublis (mapcar #'cons params args) body))))
+           (t f)))))))
+
+(defmacro define-sx (name params form)
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (setq *sx-expanders* (cons '(,name ,params ,form) (remove ',name *sx-expanders* :key #'car)))
+     ',name))
+
+(defmacro sx (form)
+  "the grv node of the integer expression FORM (see the header)"
+  (sxg-compile form))

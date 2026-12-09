@@ -98,6 +98,10 @@
 (defgrv-kind "asr" (a b) :u32 (if (>= b 32) (undefined-behavior) (wrap 32 (ash (sext 32 a) (- b)))))
 (defgrv-kind "udiv" (a b) :u32 (if (= b 0) (undefined-behavior) (floor a b)))
 (defgrv-kind "urem" (a b) :u32 (if (= b 0) (undefined-behavior) (mod a b)))
+(defgrv-kind "sdiv" (a b) :u32 (if (or (= b 0) (and (= a #x80000000) (= b #xFFFFFFFF))) (undefined-behavior)
+                                   (wrap 32 (truncate (sext 32 a) (sext 32 b)))))
+(defgrv-kind "srem" (a b) :u32 (if (or (= b 0) (and (= a #x80000000) (= b #xFFFFFFFF))) (undefined-behavior)
+                                   (wrap 32 (rem (sext 32 a) (sext 32 b)))))
 (defgrv-kind "eq" (a b) :bool (b2i (= a b)))
 (defgrv-kind "ne" (a b) :bool (b2i (/= a b)))
 (defgrv-kind "ult" (a b) :bool (b2i (< a b)))
@@ -311,6 +315,8 @@
       x)))
 
 (defun grv-const-p (x) (declare (type u32 x)) (= (aref *grv-kind* x) (grv-kind "const")))
+(defun grv-imm-of (x) "node X's immediate's low 32 bits" (declare (type u32 x)) (wrap 32 (aref *grv-imm* x)))
+(defun grv-arg-of (x k) "operand K of node X" (declare (type u32 x k)) (aref *grv-args* (+ (aref *grv-arg0* x) k)))
 
 (defun grv-node (kind type imm a b c n)
   "GRV-MAKE, the node folded to a constant first when its kind folds and its operands are constants"

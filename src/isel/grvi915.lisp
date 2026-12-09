@@ -1,0 +1,896 @@
+;;;; grvi915.lisp - the i915 back end of grv: a graph of grv.lisp lowered to a gen 9 EU kernel (SIMD16), by the build's proved tables.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; What the kit's build decides (docs/meta.md, "Build time pays, run time does not"): grvrules.lisp
+;;;; proves each node kind's EU form and the two-node fusions (cmake/grvi915.lisp writes them), and
+;;;; DEFINE-GRV-HOST-PLANS turns that file into two switches, GRVI915-EMIT-KIND (a kind's form) and
+;;;; GRVI915-FUSE-MATCH / -FUSE-EMIT (a fusion's fixed tests: the root's kind, the inner node's kind, the
+;;;; leaves' equalities). What the run time does, in linear passes over the graph:
+;;;;
+;;;;   1. the structures' outputs made (an OUT node for each γ and θ value, found or made: hash-consing),
+;;;;      dead nodes, uniform values (grv.lisp);
+;;;;   2. fusion: each node tried against the fusions of its kind; an inner node only the fusion reads is
+;;;;      not emitted;
+;;;;   3. classes: a value is SCALAR (one dword, computed once in SIMD1 with NoMask, read as the region
+;;;;      <0;1,0>) when it is uniform and its operands are scalar or direct; DIRECT when it is a constant
+;;;;      (an immediate), a parameter word (r1.k) or the group's id (r0.1, r0.6, r0.7): no register; else
+;;;;      VECTOR (16 dwords, two GRFs, SIMD16 under the channels' mask). A θ's values to a fixed point;
+;;;;   4. positions and last uses (a walk in emission order; a value read in a loop lives to its end);
+;;;;   5. the same walk again: registers by linear scan (scalars a dword each, packed; vectors two GRFs from
+;;;;      the top), and the instructions written with euenc.lisp.
+;;;;
+;;;; Control flow: a γ is a predicated sel when its arms are a few nodes without effects and it carries
+;;;; no state, else if / else / endif; a θ is a loop whose while jumps back while its predicate holds
+;;;; in some channel. Its values live in one register each from before the loop to their last use; a
+;;;; γ's outputs in one register written at the end of each arm. A predicate is a flag (f0.0): a bool is
+;;;; a dword of 0 or ~0 (cmp writes both), and its flag is set again (cmp.nz) only when f0.0 holds
+;;;; something else.
+;;;;
+;;;; Integer division is SIMD8 only (eusem.lisp's :max-exec): a vector's is two halves, the second of
+;;;; quarter 2. A send's destination has horizontal stride code 0 (bit 61 is also SEND_EX_DESC_IS_REG).
+;;;; Memory: loads and stores are data port 1's untyped surface messages (SIMD16, stateless: an address
+;;;; is a byte offset from the general state's base); a binding is only an order of states here.
+;;;;
+;;;; The thread: r0 its header (r0.1 the group's x), r1 the CURBE (8 dwords: parameter words), r127 the
+;;;; scratch of the lanes' ids and of the end of thread.
+;;;;
+;;;;   (grvi915-compile)  the graph made (roots given) -> the kernel's instructions in *EU-CODE*, or 0
+;;;;                      (*GRVI915-WHY* says why)
+
+(in-package :isel)
+
+;;; ---- build time: the plans file's form
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun grvi915-form-info (form)
+    "(op cmod neg ty max-exec shape) of eusem's FORM: SHAPE 0 an ALU form, 1 a comparison (a bool and the
+     flag), 2 a sel on a predicate (its last operand), 3 a bool's logic (on dwords of 0 or ~0)"
+    (let* ((s (rest (isa.i915::i915-sem form))) (e (getf s :emit)))
+      (list (isa.i915::i915-op-hw (first e)) (second e) (third e) (if (string= (fourth e) "d") 1 0)
+            (getf s :max-exec)
+            (cond ((string= (first e) "cmp") 1)
+                  ((and (eq (getf s :rkind) :u32) (member :bool (getf s :okinds))) 2)
+                  ((eq (getf s :rkind) :bool) 3)
+                  (t 0)))))
+
+  (defun grvi915-ref-form (spec bind)
+    "an operand of a plan: a leaf (BIND gives its node's form) or (:const n) -> the form of its ref"
+    (cond ((integerp spec) (funcall bind spec))
+          ((and (consp spec) (eq (car spec) :const)) `(logior #x100000000 ,(second spec)))
+          (t (error "grvi915: a plan of more than one form (~S): not written yet" spec))))
+
+  (defun grvi915-emit-call (plan x bind)
+    (destructuring-bind (op cmod neg ty mx shape) (grvi915-form-info (first plan))
+      (let ((refs (mapcar (lambda (s) (grvi915-ref-form s bind)) (rest plan))))
+        `(grvi915-form ,op ,cmod ,neg ,ty ,mx ,shape ,x ,(or (first refs) 0) ,(or (second refs) 0)
+                       ,(or (third refs) 0) ,(length refs)))))
+
+  (defun grvi915-pattern-tests (p x)
+    "the tests of fusion pattern P on node X, and the leaves' forms -> (values tests leaves inner-form)"
+    (let ((tests nil) (leaves nil) (inner nil))
+      (loop for o in (rest p) for i from 0
+            do (let ((at `(grv-arg-of ,x ,i)))
+                 (cond ((consp o)
+                        (if (eq (car o) :const)
+                            (push `(and (grv-const-p ,at) (= (grv-imm-of ,at) ,(second o))) tests)
+                            (progn
+                              (setq inner at)
+                              (push `(= (aref *grv-kind* ,at) ,(grv-kind-number (first o))) tests)
+                              (loop for o2 in (rest o) for j from 0
+                                    do (let ((at2 `(grv-arg-of ,at ,j)))
+                                         (cond ((and (consp o2) (eq (car o2) :const))
+                                                (push `(and (grv-const-p ,at2) (= (grv-imm-of ,at2) ,(second o2))) tests))
+                                               ((assoc o2 leaves) (push `(= ,at2 ,(cdr (assoc o2 leaves))) tests))
+                                               (t (setq leaves (acons o2 at2 leaves)))))))))
+                       ((assoc o leaves) (push `(= ,at ,(cdr (assoc o leaves))) tests))
+                       (t (setq leaves (acons o at leaves))))))
+      ;; in the pattern's order: an inner node's kind is tested before its operands are read
+      (values (nreverse tests) leaves inner))))
+
+(defmacro define-grv-host-plans (host kinds fusions)
+  "the back end's switches from grvrules.lisp's plans (the file cmake/grvi915.lisp writes)"
+  (declare (ignore host))
+  `(progn
+     (defun grvi915-emit-kind (x)
+       "node X by its kind's form -> 1, or 0: no form"
+       (declare (type u32 x))
+       (let ((k (aref *grv-kind* x)))
+         (declare (type u32 k))
+         (cond ,@(loop for (name cost plan) in kinds
+                       collect `((= k ,(grv-kind-number name))
+                                 ,(grvi915-emit-call plan 'x (lambda (n) `(grv-arg-of x ,n)))
+                                 1))
+               (t 0))))
+     (defun grvi915-fuse-match (x)
+       "the fusion (its number + 1) whose pattern node X is the root of, or 0"
+       (declare (type u32 x))
+       (let ((k (aref *grv-kind* x)))
+         (declare (type u32 k))
+         (cond ,@(loop for (p cost plan) in fusions for i from 1
+                       collect `((and (= k ,(grv-kind-number (first p)))
+                                      ,@(nth-value 0 (grvi915-pattern-tests p 'x)))
+                                 ,i))
+               (t 0))))
+     (defun grvi915-fuse-inner (x n)
+       "the inner node of fusion N rooted at X"
+       (declare (type u32 x n))
+       (cond ,@(loop for (p cost plan) in fusions for i from 1
+                     collect `((= n ,i) ,(nth-value 2 (grvi915-pattern-tests p 'x))))
+             (t 0)))
+     (defun grvi915-fuse-emit (x n)
+       "fusion N rooted at X written"
+       (declare (type u32 x n))
+       (cond ,@(loop for (p cost plan) in fusions for i from 1
+                     collect (let ((leaves (nth-value 1 (grvi915-pattern-tests p 'x))))
+                               `((= n ,i) ,(grvi915-emit-call plan 'x (lambda (l) (cdr (assoc l leaves)))))))
+             (t nil))
+       nil)
+     (defun grvi915-fuse-leaf (x n k)
+       "leaf K of fusion N rooted at X, or +GRV-NONE+"
+       (declare (type u32 x n k))
+       (cond ,@(loop for (p cost plan) in fusions for i from 1
+                     collect (let ((leaves (nth-value 1 (grvi915-pattern-tests p 'x))))
+                               `((= n ,i) (cond ,@(loop for (l . f) in leaves collect `((= k ,l) ,f))
+                                                (t +grv-none+)))))
+             (t +grv-none+)))))
+
+;;; ---- the run time's state
+
+(defconstant +be-none+ 0)
+(defconstant +be-scalar+ 1)
+(defconstant +be-vector+ 2)
+(defconstant +be-direct+ 3)
+(defconstant +be-max-instr+ 2040 "gpgpu.lisp's kernel space: 32 KiB, the interface descriptor after it")
+
+(declaim (type (simple-array (unsigned-byte 8) (65536)) *be-class* *be-absorbed*)
+         (type (simple-array (unsigned-byte 16) (65536)) *be-fuse* *be-uses*)
+         (type (simple-array (unsigned-byte 32) (65536)) *be-reg* *be-pos* *be-end* *be-alias*)
+         (type (simple-array (unsigned-byte 8) (1024)) *be-slot*)
+         (type (simple-array (unsigned-byte 32) (1024)) *be-act*)
+         (type u32 *be-mode* *be-p* *be-pc* *be-nact* *be-flag* *be-flag-wide* *be-why* *be-lanes*))
+(defvar *be-class* (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0))
+(defvar *be-absorbed* (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0)
+  "1: a fusion's inner node, not emitted")
+(defvar *be-fuse* (make-array 65536 :element-type '(unsigned-byte 16) :initial-element 0) "fusion + 1, or 0")
+(defvar *be-uses* (make-array 65536 :element-type '(unsigned-byte 16) :initial-element 0))
+(defvar *be-reg* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0)
+  "a value's first dword: GRF * 8 + its dword")
+(defvar *be-pos* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0))
+(defvar *be-end* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0) "its last use")
+(defvar *be-alias* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0)
+  "the node whose register a value is: a θ's argument its output's; else itself")
+(declaim (type (simple-array (unsigned-byte 32) (65536)) *be-out-at* *be-outs-tab*)
+         (type (simple-array (unsigned-byte 32) (32)) *be-tmps*)
+         (type u32 *be-nouts*))
+(defvar *be-out-at* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0)
+  "a γ's or θ's outputs: where they start in *BE-OUTS-TAB*")
+(defvar *be-outs-tab* (make-array 65536 :element-type '(unsigned-byte 32) :initial-element 0))
+(defparameter *be-nouts* 0)
+(defvar *be-tmps* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+  "a θ's next values that are arguments, copied first")
+(defvar *be-slot* (make-array 1024 :element-type '(unsigned-byte 8) :initial-element 0) "1: the dword is taken")
+(defvar *be-act* (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0) "the values in registers")
+(defparameter *be-mode* 0 "0 the walk that numbers, 1 the walk that writes")
+(defparameter *be-p* 0 "the position")
+(defparameter *be-pc* 0 "the next instruction")
+(defparameter *be-nact* 0)
+(defparameter *be-flag* +grv-none+ "the bool f0.0 holds")
+(defparameter *be-flag-wide* 0 "1: in every channel the mask has, 0: in channel 0 only (SIMD1 NoMask)")
+(defparameter *be-why* 0 "0, or why the graph was not lowered: 1 a kind with no form, 2 registers, 3 the
+  kernel's size, 4 the graph's capacity, 5 a node kind the back end does not take")
+(defparameter *be-lanes* +grv-none+ "the lanes' ids' node")
+(defparameter *grvi915-why* 0)
+
+(defun be-refuse (why) (declare (type u32 why)) (when (= *be-why* 0) (setq *be-why* why)) nil)
+
+(defmacro be-k (name) `(grv-kind ,name))
+
+;;; ---- 1. the structures' outputs
+
+(defun be-out-type (g k)
+  "the type of output K of γ or θ node G"
+  (declare (type u32 g k))
+  (if (= (aref *grv-kind* g) (be-k "gamma"))
+      (aref *grv-type* (grv-result (logand (aref *grv-imm* g) #xFFFF) k))
+      (aref *grv-type* (grv-arg-of g k))))
+
+(defun be-out (g k)
+  "output K of γ or θ G (BE-OUTS made it)"
+  (declare (type u32 g k))
+  (aref *be-outs-tab* (+ (aref *be-out-at* g) k)))
+
+(defun be-outs ()
+  "every live γ's and θ's outputs as OUT nodes (found or made), live, in *BE-OUTS-TAB*; each θ argument's
+   alias its output"
+  (let ((n *grv-n*))
+    (declare (type u32 n))
+    (setq *be-nouts* 0)
+    (dotimes (x n) (setf (aref *be-alias* x) x))
+    (dotimes (g n)
+      (when (and (grv-live-p g) (or (= (aref *grv-kind* g) (be-k "gamma")) (= (aref *grv-kind* g) (be-k "theta"))))
+        (let ((nv (if (= (aref *grv-kind* g) (be-k "gamma"))
+                      (aref *grv-rg-nres* (logand (aref *grv-imm* g) #xFFFF))
+                      (aref *grv-nargs* g)))
+              (cur *grv-cur*))
+          (declare (type u32 nv cur))
+          (setq *grv-cur* (aref *grv-region* g))
+          (when (> (+ *be-nouts* nv) 65536) (be-refuse 4) (setq nv 0))
+          (setf (aref *be-out-at* g) *be-nouts*)
+          (dotimes (k nv)
+            (let ((o (grv-out g k (be-out-type g k))))
+              (declare (type u32 o))
+              (setf (aref *be-outs-tab* (+ *be-nouts* k)) o)
+              (setf (aref *grv-flags* o) (logior (aref *grv-flags* o) +grv-live+))))
+          (setq *be-nouts* (+ *be-nouts* nv))
+          (setq *grv-cur* cur))))
+    (dotimes (x *grv-n*)
+      (when (>= x n) (setf (aref *be-alias* x) x))
+      (when (= (aref *grv-kind* x) (be-k "arg"))
+        (let* ((r (logand (ash (aref *grv-imm* x) -16) #xFFFF)) (th (aref *grv-rg-owner* r)))
+          (declare (type u32 r th))
+          (unless (= th +grv-none+)
+            (setf (aref *be-alias* x) (be-out th (logand (aref *grv-imm* x) #xFFFF)))))))
+    (when (= *grv-full* 1) (be-refuse 4))
+    nil))
+
+;;; ---- 2. fusion
+
+(defun be-fuse ()
+  "each live node's fusion; an inner node only its fusion reads is absorbed"
+  (dotimes (x *grv-n*) (setf (aref *be-uses* x) 0 (aref *be-absorbed* x) 0 (aref *be-fuse* x) 0))
+  (dotimes (x *grv-n*)
+    (when (grv-live-p x)
+      (dotimes (k (aref *grv-nargs* x))
+        (let ((o (grv-arg-of x k)))
+          (setf (aref *be-uses* o) (min 65535 (+ (aref *be-uses* o) 1)))))))
+  ;; a region's results and the roots are uses too
+  (dotimes (r *grv-nregions*)
+    (dotimes (k (aref *grv-rg-nres* r))
+      (let ((o (grv-result r k))) (setf (aref *be-uses* o) (min 65535 (+ (aref *be-uses* o) 1))))))
+  (dotimes (x *grv-n*)
+    (when (grv-live-p x)
+      (let ((f (grvi915-fuse-match x)))
+        (declare (type u32 f))
+        (when (/= f 0)
+          (setf (aref *be-fuse* x) f)
+          (let ((in (grvi915-fuse-inner x f)))
+            (declare (type u32 in))
+            (when (and (= (aref *be-uses* in) 1) (= (aref *grv-region* in) (aref *grv-region* x)))
+              (setf (aref *be-absorbed* in) 1)))))))
+  nil)
+
+;;; ---- 3. classes
+
+(defun be-direct-p (x)
+  (declare (type u32 x))
+  (let ((k (aref *grv-kind* x)))
+    (or (= k (be-k "const")) (= k (be-k "param")) (= k (be-k "group-id")))))
+
+(defun be-sc (x)
+  "1 when value X is scalar or direct"
+  (declare (type u32 x))
+  (let ((c (aref *be-class* (aref *be-alias* x)))) (if (or (= c +be-scalar+) (= c +be-direct+)) 1 0)))
+
+(defun be-class-range (first end)
+  "the classes of nodes FIRST .. END - 1; a θ's values to their fixed point"
+  (declare (type u32 first end))
+  (let ((x first))
+    (declare (type u32 x))
+    (loop
+      (when (>= x end) (return))
+      (let ((k (aref *grv-kind* x)) (u (if (grv-uniform-p x) 1 0)))
+        (declare (type u32 k u))
+        (setf (aref *be-class* x)
+              (cond ((be-direct-p x) +be-direct+)
+                    ((or (= (aref *grv-type* x) +grv-state+) (= (aref *grv-type* x) +grv-tuple+)) +be-none+)
+                    ((or (= k (be-k "local-id")) (= k (be-k "load"))) +be-vector+)
+                    ((= k (be-k "arg")) +be-none+)
+                    ((= k (be-k "out"))
+                     (let* ((g (grv-arg-of x 0)) (j (grv-imm-of x)))
+                       (declare (type u32 g j))
+                       (cond ((= (aref *grv-kind* g) (be-k "gamma"))
+                              (if (and (= u 1) (= (be-sc (grv-result (logand (aref *grv-imm* g) #xFFFF) j)) 1)
+                                       (= (be-sc (grv-result (logand (ash (aref *grv-imm* g) -16) #xFFFF) j)) 1))
+                                  +be-scalar+ +be-vector+))
+                             ;; a θ's value: its class was set with the θ (below)
+                             (t (aref *be-class* x)))))
+                    ((= u 0) +be-vector+)
+                    (t (let ((all 1))
+                         (declare (type u32 all))
+                         (dotimes (j (aref *grv-nargs* x))
+                           (when (= (be-sc (grv-arg-of x j)) 0) (setq all 0)))
+                         (if (= all 1) +be-scalar+ +be-vector+)))))
+        (when (= k (be-k "theta"))
+          ;; values start scalar where uniform; one found vector (its initial or next value is) makes
+          ;; the body be swept again
+          (let ((r (wrap 32 (aref *grv-imm* x))) (again 1))
+            (declare (type u32 r again))
+            (loop
+              (when (= again 0) (return))
+              (setq again 0)
+              (dotimes (j (aref *grv-nargs* x))
+                (let ((o (be-out x j)))
+                  (declare (type u32 o))
+                  (when (= (aref *be-class* o) +be-scalar+)
+                    (when (or (not (grv-uniform-p o)) (= (be-sc (grv-arg-of x j)) 0) (= (be-sc (grv-result r j)) 0))
+                      (setf (aref *be-class* o) +be-vector+)
+                      (setq again 1)))))
+              (when (= again 1) (be-class-range (aref *grv-rg-first* r) (aref *grv-rg-end* r)))))))
+      (setq x (+ x 1))))
+  nil)
+
+(defun be-classes ()
+  ;; a θ's outputs: scalar where uniform, until the θ says otherwise (they come after it in node order)
+  (dotimes (x *grv-n*)
+    (setf (aref *be-class* x)
+          (if (and (= (aref *grv-kind* x) (be-k "out")) (= (aref *grv-kind* (grv-arg-of x 0)) (be-k "theta"))
+                   (/= (aref *grv-type* x) +grv-state+))
+              (if (grv-uniform-p x) +be-scalar+ +be-vector+)
+              +be-none+)))
+  (be-class-range 0 *grv-n*)
+  nil)
+
+;;; ---- registers
+
+(defun be-free-expired ()
+  "the values whose last use is before the position give their dwords back"
+  (let ((j 0))
+    (declare (type u32 j))
+    (dotimes (i *be-nact*)
+      (let ((x (aref *be-act* i)))
+        (declare (type u32 x))
+        (if (< (aref *be-end* x) *be-p*)
+            (let ((s (aref *be-reg* x)) (n (if (= (aref *be-class* x) +be-vector+) 16 1)))
+              (declare (type u32 s n))
+              (dotimes (d n) (setf (aref *be-slot* (+ s d)) 0)))
+            (progn (setf (aref *be-act* j) x) (setq j (+ j 1))))))
+    (setq *be-nact* j))
+  nil)
+
+(defun be-alloc-slots (vector)
+  "a free dword (VECTOR 0: the lowest, from r2) or two free GRFs (from r125 down) -> the first dword, or
+   +GRV-NONE+"
+  (declare (type u32 vector))
+  (if (= vector 0)
+      (let ((s 16))
+        (declare (type u32 s))
+        (loop
+          (when (>= s (* 8 126)) (return +grv-none+))
+          (when (= (aref *be-slot* s) 0) (setf (aref *be-slot* s) 1) (return s))
+          (setq s (+ s 1))))
+      (let ((r 124))
+        (declare (type u32 r))
+        (loop
+          (let ((free 1))
+            (declare (type u32 free))
+            (dotimes (d 16) (when (= (aref *be-slot* (+ (* 8 r) d)) 1) (setq free 0)))
+            (when (= free 1)
+              (dotimes (d 16) (setf (aref *be-slot* (+ (* 8 r) d)) 1))
+              (return (* 8 r))))
+          (when (<= r 2) (return +grv-none+))
+          (setq r (- r 1))))))
+
+(defun be-def (x)
+  "value X made here: its position (walk 0), its register (walk 1)"
+  (declare (type u32 x))
+  (if (= *be-mode* 0)
+      (setf (aref *be-pos* x) *be-p* (aref *be-end* x) (max (aref *be-end* x) *be-p*))
+      (let ((c (aref *be-class* x)))
+        (declare (type u32 c))
+        (when (or (= c +be-scalar+) (= c +be-vector+))
+          (be-free-expired)
+          (let ((s (be-alloc-slots (if (= c +be-vector+) 1 0))))
+            (declare (type u32 s))
+            (if (or (= s +grv-none+) (>= *be-nact* 1024))
+                (be-refuse 2)
+                (setf (aref *be-reg* x) s (aref *be-act* *be-nact*) x *be-nact* (+ *be-nact* 1)))))))
+  nil)
+
+(defun be-use (x)
+  "value X read here"
+  (declare (type u32 x))
+  (when (= *be-mode* 0)
+    (let ((a (aref *be-alias* x)))
+      (declare (type u32 a))
+      (setf (aref *be-end* a) (max (aref *be-end* a) *be-p*))))
+  nil)
+
+(defun be-temp (vector)
+  "a register for one instruction (freed by BE-TEMP-FREE) -> its first dword"
+  (declare (type u32 vector))
+  (let ((s (be-alloc-slots vector)))
+    (declare (type u32 s))
+    (when (= s +grv-none+) (be-refuse 2) (setq s (* 8 2)))
+    s))
+
+(defun be-temp-free (s vector)
+  (declare (type u32 s vector))
+  (dotimes (d (if (= vector 1) 16 1)) (setf (aref *be-slot* (+ s d)) 0))
+  nil)
+
+;;; ---- operands and instructions
+
+(defmacro be-ty (ty) `(if (= ,ty 0) (isa.i915::eu-type "ud") (isa.i915::eu-type "d")))
+(defmacro be-ity (ty) `(if (= ,ty 0) (isa.i915::eu-type "ud" t) (isa.i915::eu-type "d" t)))
+
+(defun be-imm-ref-p (ref)
+  "1 when operand REF is an immediate: a constant node or a value (bit 32)"
+  (declare (type u64 ref))
+  (cond ((>= ref #x200000000) 0)
+        ((or (>= ref #x100000000) (grv-const-p (wrap 32 ref))) 1)
+        (t 0)))
+
+(defun be-imm-value (ref)
+  (declare (type u64 ref))
+  (if (>= ref #x100000000) (wrap 32 ref) (grv-imm-of (wrap 32 ref))))
+
+(defun be-scalar-src (slot ty)
+  (declare (type u32 slot ty))
+  (isa.i915::eu-opnd isa.i915::+eu-grf+ (ash slot -3) (* 4 (logand slot 7)) (be-ty ty) 0 0 0))
+
+(defun be-src (ref ty)
+  "the source operand of REF (a node, or an immediate) read as TY (0 ud, 1 d)"
+  (declare (type u64 ref) (type u32 ty))
+  (if (= (be-imm-ref-p ref) 1)
+      (isa.i915::eu-imm (be-ity ty) (be-imm-value ref))
+      (let* ((x (aref *be-alias* (wrap 32 ref))) (k (aref *grv-kind* x)))
+        (declare (type u32 x k))
+        (cond ((= k (be-k "param")) (be-scalar-src (+ 8 (logand (grv-imm-of x) 7)) ty))
+              ((= k (be-k "group-id")) (be-scalar-src (if (= (grv-imm-of x) 0) 1 (+ 5 (grv-imm-of x))) ty))
+              ((= (aref *be-class* x) +be-scalar+) (be-scalar-src (aref *be-reg* x) ty))
+              (t (isa.i915::eu-opnd isa.i915::+eu-grf+ (ash (aref *be-reg* x) -3) 0 (be-ty ty)
+                                    (isa.i915::eu-stride 8) (isa.i915::eu-width 8) (isa.i915::eu-stride 1)))))))
+
+(defun be-src-vector-p (ref)
+  (declare (type u64 ref))
+  (if (and (= (be-imm-ref-p ref) 0) (= (aref *be-class* (aref *be-alias* (wrap 32 ref))) +be-vector+)) 1 0))
+
+(defun be-src-hi (o ref)
+  "operand O of REF for the second SIMD8 half: a vector's next GRF"
+  (declare (type u64 o ref))
+  (if (= (be-src-vector-p ref) 1) (+ o 1) o))
+
+(defun be-dst-slot (slot vector ty)
+  (declare (type u32 slot vector ty))
+  (if (= vector 1)
+      (isa.i915::eu-opnd isa.i915::+eu-grf+ (ash slot -3) 0 (be-ty ty) 0 0 (isa.i915::eu-stride 1))
+      (isa.i915::eu-opnd isa.i915::+eu-grf+ (ash slot -3) (* 4 (logand slot 7)) (be-ty ty) 0 0 (isa.i915::eu-stride 1))))
+
+(defun be-dst (x ty)
+  (declare (type u32 x ty))
+  (let ((a (aref *be-alias* x)))
+    (declare (type u32 a))
+    (be-dst-slot (aref *be-reg* a) (if (= (aref *be-class* a) +be-vector+) 1 0) ty)))
+
+(defun be-null (ty) (declare (type u32 ty)) (isa.i915::eu-opnd isa.i915::+eu-arf+ 0 0 (be-ty ty) 0 0 (isa.i915::eu-stride 1)))
+
+(defun be-emit (op exec ctl dst s0 s1)
+  "an ALU instruction at *BE-PC* (walk 1)"
+  (declare (type u32 op exec ctl) (type u64 dst s0 s1))
+  (when (= *be-mode* 1)
+    (if (>= *be-pc* +be-max-instr+)
+        (be-refuse 3)
+        (isa.i915::eu-alu *be-pc* op exec ctl dst s0 s1))
+    (setq *be-pc* (+ *be-pc* 1)))
+  nil)
+
+(defun be-ctl (vector pred cmod)
+  "the control word of a vector's instruction (the mask) or a scalar's (SIMD1, NoMask)"
+  (declare (type u32 vector pred cmod))
+  (isa.i915::eu-ctl pred 0 (if (= vector 1) 0 1) cmod 0 0 0))
+
+(defun be-exec (vector) (declare (type u32 vector)) (if (= vector 1) 4 0))
+
+(defun be-mov-to (slot vector ref ty)
+  "SLOT (a vector's or a scalar's) := REF"
+  (declare (type u32 slot vector ty) (type u64 ref))
+  (be-emit (isa.i915::eu-op "mov") (be-exec vector) (be-ctl vector 0 0) (be-dst-slot slot vector ty) (be-src ref ty) 0))
+
+(defun be-flag-for (c wide)
+  "f0.0 holds the bool C: in every channel of the mask (WIDE 1) or in channel 0 (a scalar's instruction)"
+  (declare (type u32 c wide))
+  (let ((a (aref *be-alias* c)))
+    (declare (type u32 a))
+    ;; a flag set under the mask need not be set in channel 0, nor one set in channel 0 elsewhere
+    (unless (and (= *be-flag* a) (= *be-flag-wide* wide))
+      (be-emit (isa.i915::eu-op "cmp") (be-exec wide) (be-ctl wide 0 2) (be-null 0) (be-src c 0)
+               (isa.i915::eu-imm (isa.i915::eu-type "ud" t) 0))
+      (setq *be-flag* a *be-flag-wide* wide)))
+  nil)
+
+(defun be-flag-lost () (setq *be-flag* +grv-none+) nil)
+
+(defun grvi915-form (op cmod neg ty mx shape x r0 r1 r2 n)
+  "node X by an EU form: opcode OP, its condition modifier (math: its function) CMOD, the last source
+   negated NEG, the sources' type TY, its widest execution MX, its SHAPE (grvi915-form-info), the operands
+   R0 R1 R2 (N of them)"
+  (declare (type u32 op cmod neg ty mx shape x n) (type u64 r0 r1 r2))
+  (let* ((vector (if (= (aref *be-class* x) +be-vector+) 1 0)) (math (if (= op (isa.i915::eu-op "math")) 1 0))
+         (a r0) (b r1) (tmp +grv-none+) (pred 0) (ctl-cmod (if (= shape 2) 0 cmod)))
+    (declare (type u32 vector math tmp pred ctl-cmod) (type u64 a b))
+    ;; a bool's logic on dwords of 0 or ~0: the constant 1 is ~0
+    (when (= shape 3)
+      (when (and (= (be-imm-ref-p a) 1) (= (be-imm-value a) 1)) (setq a (logior #x100000000 #xFFFFFFFF)))
+      (when (and (= (be-imm-ref-p b) 1) (= (be-imm-value b) 1)) (setq b (logior #x100000000 #xFFFFFFFF))))
+    ;; a negated immediate is the immediate's negation
+    (when (= neg 1)
+      (if (= n 1)
+          (when (= (be-imm-ref-p a) 1) (setq a (logior #x100000000 (wrap 32 (- (be-imm-value a))))))
+          (when (= (be-imm-ref-p b) 1) (setq b (logior #x100000000 (wrap 32 (- (be-imm-value b))))))))
+    ;; an immediate only as the last source (math: none): a commutative form's sources swapped, else the
+    ;; immediate in a register
+    (when (and (>= n 2) (= (be-imm-ref-p a) 1) (= math 0) (= (be-imm-ref-p b) 0) (= neg 0)
+               (or (= op (isa.i915::eu-op "add")) (= op (isa.i915::eu-op "mul")) (= op (isa.i915::eu-op "and"))
+                   (= op (isa.i915::eu-op "or")) (= op (isa.i915::eu-op "xor"))))
+      (let ((s a)) (declare (type u64 s)) (setq a b b s)))
+    (when (and (= (be-imm-ref-p a) 1) (or (>= n 2) (= math 1)))
+      (setq tmp (be-temp 0))
+      (be-mov-to tmp 0 a ty)
+      (setq a (logior #x200000000 tmp)))
+    (let ((tmp2 +grv-none+))
+      (declare (type u32 tmp2))
+      (when (and (= math 1) (>= n 2) (= (be-imm-ref-p b) 1))
+        (setq tmp2 (be-temp 0))
+        (be-mov-to tmp2 0 b ty)
+        (setq b (logior #x200000000 tmp2)))
+      ;; a sel on a predicate: f0.0 holds it
+      (when (= shape 2)
+        (be-flag-for (wrap 32 r2) vector)
+        (setq pred 1))
+      (let* ((s0 (be-operand a ty)) (s1 (if (>= n 2) (be-operand b ty) 0)) (dst (be-dst x ty))
+             (ctl (be-ctl vector pred ctl-cmod)))
+        (declare (type u64 s0 s1 dst) (type u32 ctl))
+        (when (= neg 1) (if (= n 1) (setq s0 (be-neg-reg s0 a)) (setq s1 (be-neg-reg s1 b))))
+        (if (and (= vector 1) (< mx 16))
+            ;; SIMD8 halves: the second of quarter 2, a vector's next GRF
+            (progn
+              (be-emit op 3 ctl dst s0 s1)
+              (be-emit op 3 (logior ctl (ash 1 14)) (+ dst 1) (be-operand-hi s0 a) (if (>= n 2) (be-operand-hi s1 b) 0)))
+            (be-emit op (be-exec vector) ctl dst s0 s1)))
+      (unless (= tmp2 +grv-none+) (be-temp-free tmp2 0)))
+    (unless (= tmp +grv-none+) (be-temp-free tmp 0))
+    ;; a comparison leaves its bool in f0.0; a sel with a condition modifier and others may change it
+    (if (= shape 1)
+        (setq *be-flag* (aref *be-alias* x) *be-flag-wide* vector)
+        (when (or (/= ctl-cmod 0) (= shape 1)) (be-flag-lost))))
+  nil)
+
+(defun be-operand (ref ty)
+  "REF's source: bit 33 a temporary scalar's dword"
+  (declare (type u64 ref) (type u32 ty))
+  (if (>= ref #x200000000) (be-scalar-src (wrap 32 ref) ty) (be-src ref ty)))
+
+(defun be-operand-hi (o ref)
+  (declare (type u64 o ref))
+  (if (or (>= ref #x200000000) (= (be-imm-ref-p ref) 1)) o (be-src-hi o ref)))
+
+(defun be-neg-reg (o ref)
+  "O negated, when it is a register (an immediate was negated already)"
+  (declare (type u64 o ref))
+  (if (and (< ref #x200000000) (= (be-imm-ref-p ref) 1)) o (isa.i915::eu-neg o)))
+
+;;; ---- sends: data port 1's untyped surface read and write, SIMD16, stateless
+
+(defconstant +be-read16+ #x04205EFD "untyped surface read, SIMD16, R, mlen 2, rlen 2, BTI 253")
+(defconstant +be-write16+ #x08025EFD "untyped surface write, SIMD16, R, mlen 4")
+
+(defun be-send-dst (slot)
+  "a send's destination: horizontal stride code 0 (bit 61 is also SEND_EX_DESC_IS_REG)"
+  (declare (type u32 slot))
+  (isa.i915::eu-opnd isa.i915::+eu-grf+ (ash slot -3) 0 (isa.i915::eu-type "ud") 0 0 0))
+
+(defun be-send (dst payload desc eot)
+  (declare (type u64 dst) (type u32 payload desc eot))
+  (when (= *be-mode* 1)
+    (if (>= *be-pc* +be-max-instr+)
+        (be-refuse 3)
+        (isa.i915::eu-send *be-pc* (if (= eot 1) 3 4) (isa.i915::eu-ctl 0 0 eot 0 0 0 eot)
+                           (if (= eot 1) isa.i915::+eu-sfid-ts+ isa.i915::+eu-sfid-dc1+) dst
+                           (be-send-dst payload) desc))
+    (setq *be-pc* (+ *be-pc* 1)))
+  nil)
+
+(defun be-load (x)
+  "X := the dwords at each lane's address"
+  (declare (type u32 x))
+  (let* ((a (grv-arg-of x 1)) (vec (be-src-vector-p a)))
+    (declare (type u32 a vec))
+    (if (= vec 1)
+        (be-send (be-send-dst (aref *be-reg* x)) (aref *be-reg* (aref *be-alias* a)) +be-read16+ 0)
+        (let ((t0 (be-temp 1)))
+          (declare (type u32 t0))
+          (be-mov-to t0 1 a 0)
+          (be-send (be-send-dst (aref *be-reg* x)) t0 +be-read16+ 0)
+          (be-temp-free t0 1))))
+  nil)
+
+(defun be-store (x)
+  "each lane's value to its address: the payload the address's two GRFs, then the value's"
+  (declare (type u32 x))
+  (let ((t0 (be-temp-4)))
+    (declare (type u32 t0))
+    (be-mov-to t0 1 (grv-arg-of x 1) 0)
+    (be-mov-to (+ t0 16) 1 (grv-arg-of x 2) 0)
+    ;; the null register, of horizontal stride code 0 as every send's destination
+    (be-send (isa.i915::eu-opnd isa.i915::+eu-arf+ 0 0 (isa.i915::eu-type "ud") 0 0 0) t0 +be-write16+ 0)
+    (be-temp-free t0 1)
+    (be-temp-free (+ t0 16) 1))
+  nil)
+
+(defun be-temp-4 ()
+  "four free GRFs in a row -> the first dword"
+  (let ((r 120))
+    (declare (type u32 r))
+    (loop
+      (let ((free 1))
+        (declare (type u32 free))
+        (dotimes (d 32) (when (= (aref *be-slot* (+ (* 8 r) d)) 1) (setq free 0)))
+        (when (= free 1)
+          (dotimes (d 32) (setf (aref *be-slot* (+ (* 8 r) d)) 1))
+          (return (* 8 r))))
+      (when (<= r 2) (be-refuse 2) (return 16))
+      (setq r (- r 1)))))
+
+(defun be-lane-ids (x)
+  "X := the lanes' ids 0 .. 15 (r127 the words' scratch)"
+  (declare (type u32 x))
+  (let ((uw (isa.i915::eu-type "uw")) (we (isa.i915::eu-ctl 0 0 1 0 0 0 0)) (h1 (isa.i915::eu-stride 1)))
+    (declare (type u32 uw we h1))
+    (be-emit (isa.i915::eu-op "mov") 3 we (isa.i915::eu-opnd isa.i915::+eu-grf+ 127 0 uw 0 0 h1)
+             (isa.i915::eu-imm (isa.i915::eu-type "v" t) #x76543210) 0)
+    (be-emit (isa.i915::eu-op "add") 3 we (isa.i915::eu-opnd isa.i915::+eu-grf+ 127 16 uw 0 0 h1)
+             (isa.i915::eu-opnd isa.i915::+eu-grf+ 127 0 uw (isa.i915::eu-stride 8) (isa.i915::eu-width 8) h1)
+             (isa.i915::eu-imm (isa.i915::eu-type "uw" t) 8))
+    (be-emit (isa.i915::eu-op "mov") 4 we (be-dst x 0)
+             (isa.i915::eu-opnd isa.i915::+eu-grf+ 127 0 uw (isa.i915::eu-stride 16) (isa.i915::eu-width 16) h1) 0))
+  nil)
+
+;;; ---- the walk
+
+(defun be-branch (op jip uip)
+  "a branch instruction at *BE-PC* -> its index (patched later by BE-PATCH)"
+  (declare (type u32 op) (type s32 jip uip))
+  (let ((k *be-pc*))
+    (declare (type u32 k))
+    (when (= *be-mode* 1)
+      (if (>= *be-pc* +be-max-instr+)
+          (be-refuse 3)
+          (isa.i915::eu-branch k op 4 (isa.i915::eu-ctl (if (or (= op (isa.i915::eu-op "if")) (= op (isa.i915::eu-op "while"))) 1 0)
+                                                         0 0 0 0 0 0)
+                               jip uip)))
+    (setq *be-pc* (+ *be-pc* 1))
+    (be-flag-lost)
+    k))
+
+(defun be-patch (k op jip uip)
+  "branch K rewritten with its offsets (instructions from K)"
+  (declare (type u32 k op) (type s32 jip uip))
+  (when (and (= *be-mode* 1) (< k +be-max-instr+))
+    (isa.i915::eu-branch k op 4 (isa.i915::eu-ctl (if (= op (isa.i915::eu-op "if")) 1 0) 0 0 0 0 0 0)
+                         (* 16 jip) (* 16 uip)))
+  nil)
+
+(defun be-uses-of (x)
+  "X's operands read here (a fusion's: its leaves, an absorbed inner node's)"
+  (declare (type u32 x))
+  (let ((f (aref *be-fuse* x)))
+    (declare (type u32 f))
+    (if (and (/= f 0) (= (aref *be-absorbed* (grvi915-fuse-inner x f)) 1))
+        (dotimes (k 3)
+          (let ((l (grvi915-fuse-leaf x f k)))
+            (declare (type u32 l))
+            (unless (= l +grv-none+) (be-use l))))
+        (dotimes (k (aref *grv-nargs* x)) (be-use (grv-arg-of x k)))))
+  nil)
+
+(defun be-gamma-sel-p (g)
+  "1 when γ G is a predicated sel: no state carried, its arms a few nodes of no effect, no loads, no regions"
+  (declare (type u32 g))
+  (let ((ok 1) (count 0))
+    (declare (type u32 ok count))
+    (dotimes (a 2)
+      (let ((r (logand (ash (aref *grv-imm* g) (if (= a 0) 0 -16)) #xFFFF)))
+        (declare (type u32 r))
+        (dotimes (k (aref *grv-rg-nres* r))
+          (when (= (aref *grv-type* (grv-result r k)) +grv-state+) (setq ok 0)))
+        (let ((x (aref *grv-rg-first* r)))
+          (declare (type u32 x))
+          (loop
+            (when (>= x (aref *grv-rg-end* r)) (return))
+            (when (grv-live-p x)
+              (setq count (+ count 1))
+              (let ((k (aref *grv-kind* x)))
+                (declare (type u32 k))
+                (when (or (= (aref *grv-kind-effect* k) 1) (= k (be-k "load")) (= k (be-k "gamma"))
+                          (= k (be-k "theta")) (/= (aref *grv-region* x) r))
+                  (setq ok 0))))
+            (setq x (+ x 1))))))
+    (if (and (= ok 1) (<= count 6)) 1 0)))
+
+(defun be-region (r first end)
+  "the live nodes of region R among FIRST .. END - 1, in order"
+  (declare (type u32 r first end))
+  (let ((x first))
+    (declare (type u32 x))
+    (loop
+      (when (>= x end) (return))
+      (when (and (= (aref *grv-region* x) r) (grv-live-p x) (= (aref *be-absorbed* x) 0))
+        (be-node x))
+      (setq x (+ x 1))))
+  nil)
+
+(defun be-arm (r)
+  (declare (type u32 r))
+  (be-region r (aref *grv-rg-first* r) (aref *grv-rg-end* r)))
+
+(defun be-outs-write (g r)
+  "γ G's outputs := region R's results"
+  (declare (type u32 g r))
+  (dotimes (k (aref *grv-rg-nres* r))
+    (let ((res (grv-result r k)))
+      (declare (type u32 res))
+      (unless (= (aref *grv-type* res) +grv-state+)
+        (let ((o (be-out g k)))
+          (declare (type u32 o))
+          (be-use res)
+          (be-mov-to (aref *be-reg* o) (if (= (aref *be-class* o) +be-vector+) 1 0) res 0)))))
+  nil)
+
+(defun be-gamma (g)
+  (declare (type u32 g))
+  (let* ((then (logand (aref *grv-imm* g) #xFFFF)) (else (logand (ash (aref *grv-imm* g) -16) #xFFFF))
+         (p (grv-arg-of g 0)) (nv (aref *grv-rg-nres* then)) (sel (be-gamma-sel-p g)))
+    (declare (type u32 then else p nv sel))
+    (be-use p)
+    (if (= sel 1)
+        (progn
+          (be-arm then)
+          (be-arm else)
+          (setq *be-p* (+ *be-p* 1))
+          (dotimes (k nv)
+            (let* ((a (grv-result then k)) (b (grv-result else k)) (o (be-out g k)))
+              (declare (type u32 a b o))
+              (be-use a)
+              (be-use b)
+              (be-def o)
+              (let ((vec (if (= (aref *be-class* o) +be-vector+) 1 0)))
+                (declare (type u32 vec))
+                (be-flag-for p vec)
+                (be-emit (isa.i915::eu-op "sel") (be-exec vec) (be-ctl vec 1 0) (be-dst o 0) (be-src a 0) (be-src b 0))))))
+        (let ((if-k 0) (else-k 0) (end-k 0))
+          (declare (type u32 if-k else-k end-k))
+          ;; the outputs' registers from here to their last use
+          (dotimes (k nv)
+            (unless (= (aref *grv-type* (grv-result then k)) +grv-state+)
+              (be-def (be-out g k))))
+          (be-flag-for p 1)
+          (setq if-k (be-branch (isa.i915::eu-op "if") 0 0))
+          (setq *be-p* (+ *be-p* 1))
+          (be-arm then)
+          (setq *be-p* (+ *be-p* 1))
+          (be-outs-write g then)
+          (setq else-k (be-branch (isa.i915::eu-op "else") 0 0))
+          (setq *be-p* (+ *be-p* 1))
+          (be-arm else)
+          (setq *be-p* (+ *be-p* 1))
+          (be-outs-write g else)
+          (setq end-k (be-branch (isa.i915::eu-op "endif") 16 0))
+          (be-patch if-k (isa.i915::eu-op "if") (+ (- else-k if-k) 1) (- end-k if-k))
+          (be-patch else-k (isa.i915::eu-op "else") (- end-k else-k) (- end-k else-k))
+          (be-patch end-k (isa.i915::eu-op "endif") 1 0))))
+  nil)
+
+(defun be-theta (th)
+  (declare (type u32 th))
+  (let* ((r (wrap 32 (aref *grv-imm* th))) (n (aref *grv-nargs* th)) (start 0) (top 0))
+    (declare (type u32 r n start top))
+    (setq *be-p* (+ *be-p* 1) start *be-p*)
+    ;; each value's register, its initial value in it
+    (dotimes (k n)
+      (let* ((init (grv-arg-of th k)) (o (be-out th k)))
+        (declare (type u32 init o))
+        (be-use init)
+        (be-def o)
+        (be-mov-to (aref *be-reg* o) (if (= (aref *be-class* o) +be-vector+) 1 0) init 0)))
+    (be-flag-lost)
+    (setq top *be-pc*)
+    (setq *be-p* (+ *be-p* 1))
+    (be-arm r)
+    (setq *be-p* (+ *be-p* 1))
+    ;; the next values: an argument among them first copied (they are read before any is written)
+    (let ((tmps *be-tmps*))
+      (declare (type (simple-array (unsigned-byte 32) (32)) tmps))
+      (dotimes (k 32) (setf (aref tmps k) +grv-none+))
+      (dotimes (k (min n 32))
+        (let ((nx (grv-result r k)))
+          (declare (type u32 nx))
+          (be-use nx)
+          (when (and (= *be-mode* 1) (= (aref *grv-kind* nx) (be-k "arg"))
+                     (/= (aref *be-alias* nx) (be-out th k)))
+            (let ((t0 (be-temp 1)))
+              (declare (type u32 t0))
+              (be-mov-to t0 1 nx 0)
+              (setf (aref tmps k) t0)))))
+      (dotimes (k (min n 32))
+        (let* ((nx (grv-result r k)) (o (be-out th k))
+               (vec (if (= (aref *be-class* o) +be-vector+) 1 0)))
+          (declare (type u32 nx o vec))
+          (if (/= (aref tmps k) +grv-none+)
+              (progn (be-emit (isa.i915::eu-op "mov") (be-exec vec) (be-ctl vec 0 0) (be-dst o 0)
+                              (if (= vec 1)
+                                  (isa.i915::eu-opnd isa.i915::+eu-grf+ (ash (aref tmps k) -3) 0 (isa.i915::eu-type "ud")
+                                                     (isa.i915::eu-stride 8) (isa.i915::eu-width 8) (isa.i915::eu-stride 1))
+                                  (be-scalar-src (aref tmps k) 0))
+                              0)
+                     (be-temp-free (aref tmps k) 1))
+              (unless (= (aref *be-alias* nx) o) ; a value passed on unchanged: nothing to copy
+                (be-mov-to (aref *be-reg* o) vec nx 0))))))
+    (when (> n 32) (be-refuse 5))
+    ;; while the predicate holds in some channel
+    (let ((p (grv-result r n)))
+      (declare (type u32 p))
+      (be-use p)
+      (be-flag-for p 1)
+      (be-branch (isa.i915::eu-op "while") (* 16 (- top *be-pc*)) 0))
+    ;; what lives across the loop, read in it, lives to its end
+    (when (= *be-mode* 0)
+      (dotimes (x *grv-n*)
+        (when (and (< (aref *be-pos* x) start) (>= (aref *be-end* x) start) (/= (aref *be-pos* x) +grv-none+))
+          (setf (aref *be-end* x) (max (aref *be-end* x) *be-p*))))
+      (dotimes (k n)
+        (let ((o (be-out th k)))
+          (setf (aref *be-end* o) (max (aref *be-end* o) *be-p*))))))
+  nil)
+
+(defun be-node (x)
+  "node X written (or numbered)"
+  (declare (type u32 x))
+  (let ((k (aref *grv-kind* x)))
+    (declare (type u32 k))
+    (setq *be-p* (+ *be-p* 1))
+    (cond ((or (= k (be-k "const")) (= k (be-k "param")) (= k (be-k "group-id")) (= k (be-k "state0"))
+               (= k (be-k "out")) (= k (be-k "arg")))
+           nil)
+          ((= k (be-k "local-id")) (be-def x) (be-lane-ids x))
+          ((= k (be-k "load")) (be-use (grv-arg-of x 1)) (be-def x) (be-load x))
+          ((= k (be-k "store")) (be-use (grv-arg-of x 1)) (be-use (grv-arg-of x 2)) (be-store x))
+          ((= k (be-k "gamma")) (be-gamma x))
+          ((= k (be-k "theta")) (be-theta x))
+          ((or (= k (be-k "barrier")) (= k (be-k "atomic-add"))) (be-refuse 5))
+          (t
+           (be-uses-of x)
+           (be-def x)
+           (when (= *be-mode* 1)
+             (let ((f (aref *be-fuse* x)))
+               (declare (type u32 f))
+               (if (and (/= f 0) (= (aref *be-absorbed* (grvi915-fuse-inner x f)) 1))
+                   (grvi915-fuse-emit x f)
+                   (when (= (grvi915-emit-kind x) 0) (be-refuse 1))))))))
+  nil)
+
+(defun be-walk (mode)
+  (setq *be-mode* mode *be-p* 0 *be-pc* 0 *be-nact* 0 *be-flag* +grv-none+ *be-flag-wide* 0)
+  (dotimes (s 1024) (setf (aref *be-slot* s) (if (or (< s 16) (>= s (* 8 126))) 1 0)))
+  (be-region 0 0 *grv-n*)
+  nil)
+
+(defun grvi915-compile ()
+  "the graph (its roots given) as a SIMD16 kernel in *EU-CODE* -> its instructions, or 0 (*GRVI915-WHY*)"
+  (setq *be-why* 0)
+  (grv-dead)
+  (be-outs)
+  (grv-uniform)
+  (be-fuse)
+  (be-classes)
+  (dotimes (x *grv-n*) (setf (aref *be-pos* x) +grv-none+ (aref *be-end* x) 0))
+  (be-walk 0)
+  (be-walk 1)
+  ;; the end of the thread: r0 to r127, to the thread spawner
+  (be-emit (isa.i915::eu-op "mov") 3 (isa.i915::eu-ctl 0 0 1 0 0 0 0)
+           (isa.i915::eu-opnd isa.i915::+eu-grf+ 127 0 (isa.i915::eu-type "ud") 0 0 (isa.i915::eu-stride 1))
+           (isa.i915::eu-opnd isa.i915::+eu-grf+ 0 0 (isa.i915::eu-type "ud") (isa.i915::eu-stride 8)
+                              (isa.i915::eu-width 8) (isa.i915::eu-stride 1))
+           0)
+  (be-send (isa.i915::eu-opnd isa.i915::+eu-arf+ 0 0 (isa.i915::eu-type "ud") 0 0 0) (* 8 127) #x02000010 1)
+  (setq *grvi915-why* *be-why*)
+  (if (= *be-why* 0) *be-pc* 0))

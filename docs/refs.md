@@ -4835,7 +4835,12 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `staging/drm-lease/drm-lease-v1.xml` (SHA-256
   `18f325e92285473eca0567ea1038abb16849b8638b36e458ff551f3ca68ef80c`, MIT,
   read 2026-12-09): the opcodes of wp_drm_lease_device_v1 and its
-  connectors and requests, declared in wlraw.c for the lease host to come.
+  connectors and requests, declared in wlraw.c; and what wayland_lease
+  (winlease.c) follows: the drm_fd event first (a non-master fd), then
+  each connector (name, description, connector_id, done) and the
+  device's done; create_lease_request, request_connector, submit (which
+  destroys the request); lease_fd, or finished when the lease is refused
+  or ends; destroying the lease gives the connector back.
 - **[UDMABUF]** Linux 7.1 (`linux-api-headers 1:7.1-1`),
   `include/uapi/linux/udmabuf.h` (SHA-256
   `de136b289f9062c478853912b3ad409ef5e4bd4c62b6cda79a55e8bec5dcf602`,

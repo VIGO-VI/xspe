@@ -1,4 +1,4 @@
-/* wayland.c - the wayland_raw window back end (winwlraw.c) against a Wayland server of the test's own
+/* wayland.c - the wayland_raw window back end (winwlraw.c), and wayland_lease (winlease.c), against a Wayland server of the test's own
  * (tests/window/wayland.cmake): never the session's compositor.
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
@@ -97,9 +97,9 @@ static uint32_t pattern(uint32_t x, uint32_t y, uint32_t k)
 enum { T_NONE, T_DISPLAY, T_REGISTRY, T_CALLBACK, T_COMPOSITOR, T_SHM, T_WM, T_OUTPUT, T_PRESENTATION,
        T_VIEWPORTER, T_SURFACE, T_XSURFACE, T_TOPLEVEL, T_POOL, T_BUFFER, T_FEEDBACK, T_VIEWPORT,
        T_DMABUF, T_PARAMS, T_DFEEDBACK, T_TEARMGR, T_TEAR, T_FIFOMGR, T_FIFO, T_TIMEMGR, T_TIMER, T_SYNCMGR,
-       T_SYNCSURF, T_TIMELINE };
+       T_SYNCSURF, T_TIMELINE, T_LEASEDEV, T_LREQ, T_LEASE };
 /* the globals a case's server gives beyond the core ones, and its rules */
-enum { H_DMA = 1, H_TEAR = 2, H_FIFO = 4, H_TIME = 8, H_SYNC = 16, H_PITCH256 = 32 };
+enum { H_DMA = 1, H_TEAR = 2, H_FIFO = 4, H_TIME = 8, H_SYNC = 16, H_PITCH256 = 32, H_LEASE = 64 };
 #define XR24 0x34325258u
 #define BX24 0x34325842u   /* DRM_FORMAT_BGRX8888: X R G B in memory, the PS3's X8R8G8B8 [DRMFOURCC] */
 enum { OBJS = 4096 };
@@ -128,6 +128,9 @@ static uint32_t s_dma_pics, s_shm_pics, s_gpu_pics, s_probe_created, s_probe_fai
 static uint32_t s_hint, s_hints, s_set_barrier, s_wait_barrier, s_barrier_commits, s_stamped;
 static uint64_t s_stamp_ns;
 static uint32_t s_tl_handle, s_acq_set, s_latched, s_unlatched;
+/* the lease device (cases 8 to 11): its two connectors (DP-8 and DP-9, ids 81 and 92), the connector the client
+   asked for, the submits, the lease fds sent, the leases destroyed, the server's objects destroyed */
+static uint32_t s_conn[2], s_lease_conn, s_lease_submits, s_lease_fds, s_lease_destroyed, s_srv_destroys;
 static uint32_t s_guest_k[4096], s_guest_pics, s_resampled;   /* display buffers of guest memory (case 7) */
 static uint64_t s_acq, s_rel;
 /* the windows, in the order of their surfaces: SW at most */
@@ -393,6 +396,7 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 		/* a buffer of the server's ids (params.create's): its destroy */
 		if (op != 0)
 			SFAIL("request %u on the server's buffer %u", op, id);
+		s_srv_destroys++;
 		return;
 	}
 	switch (t) {
@@ -422,14 +426,16 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 				global(p[0], 11, "wp_commit_timing_manager_v1", 1);
 			if ((s_has & H_SYNC) && s_rfd >= 0)
 				global(p[0], 12, "wp_linux_drm_syncobj_manager_v1", 1);
+			if (s_has & H_LEASE)
+				global(p[0], 13, "wp_drm_lease_device_v1", 1);
 		}
 		break;
 	case T_REGISTRY: {                                      /* bind: name, interface, version, id */
 		uint32_t name = p[0], n = (p[1] + 3) / 4, ver = p[2 + n], nid = p[3 + n];
-		static const uint8_t of[13] = { 0, T_COMPOSITOR, T_SHM, T_WM, T_OUTPUT, T_PRESENTATION, T_VIEWPORTER, 0,
-						T_DMABUF, T_TEARMGR, T_FIFOMGR, T_TIMEMGR, T_SYNCMGR };
-		if (name < 1 || name > 12 || name == 7 || (name == 3 && !with_wm) ||
-		    (name >= 8 && !(s_has & (1 << (name - 8))))) {
+		static const uint8_t of[14] = { 0, T_COMPOSITOR, T_SHM, T_WM, T_OUTPUT, T_PRESENTATION, T_VIEWPORTER, 0,
+						T_DMABUF, T_TEARMGR, T_FIFOMGR, T_TIMEMGR, T_SYNCMGR, T_LEASEDEV };
+		if (name < 1 || name > 13 || name == 7 || (name == 3 && !with_wm) ||
+		    (name >= 8 && name <= 12 && !(s_has & (1 << (name - 8)))) || (name == 13 && !(s_has & H_LEASE))) {
 			SFAIL("bind of global %u", name);
 			break;
 		}
@@ -452,9 +458,56 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 			ev(nid, 0, 1)[0] = CLOCK_MONOTONIC;     /* clock_id */
 		} else if (name == 8 && ver != 4) {
 			SFAIL("zwp_linux_dmabuf_v1 bound at version %u, 4 wanted (the feedback)", ver);
+		} else if (name == 13) {
+			/* drm_fd (a non-master fd of the device: here /dev/null, which the client must only close), two
+			   connectors, done [DRMLEASE] */
+			static const char *const names[2] = { "DP-8", "DP-9" };
+			uint32_t k;
+			s_out_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
+			ev(nid, 0, 0);
+			for (k = 0; k < 2; k++) {
+				uint32_t c = s_conn[k] = s_srv_id++;
+				ev(nid, 1, 1)[0] = c;                                 /* connector */
+				put_str(ev(c, 0, str_words(names[k])), names[k]);     /* name */
+				put_str(ev(c, 1, str_words("a test")), "a test");      /* description */
+				ev(c, 2, 1)[0] = k ? 92 : 81;                          /* connector_id */
+				ev(c, 3, 0);                                           /* done */
+			}
+			ev(nid, 2, 0);                                                 /* done */
 		}
 		break;
 	}
+	case T_LEASEDEV:
+		if (op == 0)                                    /* create_lease_request */
+			s_new(p[0], T_LREQ);
+		else
+			SFAIL("wp_drm_lease_device_v1 request %u", op);
+		break;
+	case T_LREQ:
+		if (op == 0) {                                  /* request_connector */
+			if (s_lease_conn)
+				SFAIL("a second connector asked");
+			s_lease_conn = p[0];
+		} else if (op == 1) {                           /* submit: the request destroyed, the lease made */
+			type[id] = 0;
+			s_new(p[0], T_LEASE);
+			s_lease_submits++;
+			if (s_case == 8 && s_out_fd < 0) {
+				/* the lease's fd: /dev/null again (no device here: the client's KMS must refuse it) */
+				s_out_fd = open("/dev/null", O_RDWR | O_CLOEXEC);
+				ev(p[0], 0, 0);
+				s_lease_fds++;
+			} else {
+				ev(p[0], 1, 0);                 /* finished: refused */
+			}
+		}
+		break;
+	case T_LEASE:
+		if (op == 0) {                                  /* destroy */
+			type[id] = 0;
+			s_lease_destroyed++;
+		}
+		break;
 	case T_COMPOSITOR:
 		if (op == 0) {
 			s_new(p[0], T_SURFACE);
@@ -930,6 +983,20 @@ static int server(int fd)
 			printf(" + %u", s_pictures[k]);
 		printf(", ping answered, %s\n", s_fail ? "FAILED" : "all as a compositor wants");
 	}
+	if (s_case >= 8 && s_case <= 11) {
+		/* 8: DP-9 (KIT_WL_LEASE) asked, its lease fd sent, then the lease and both connectors destroyed (the
+		   client's KMS refused the fd); 9: none named, so the first offered (DP-8) asked, the lease refused
+		   (finished), destroyed; 10: a connector not offered
+		   named, so nothing asked; 11: no lease device, nothing bound */
+		uint32_t want_sub = s_case <= 9, want_fds = s_case == 8, want_dest = s_case <= 9;
+		if (s_lease_submits != want_sub || s_lease_fds != want_fds || s_lease_destroyed != want_dest ||
+		    (s_case <= 9 && (s_lease_conn != s_conn[s_case == 8] || s_srv_destroys != 2)) || (s_case == 11 && s_bound))
+			SFAIL("case %d: submits %u, lease fds %u, leases destroyed %u, the connector asked %08x (%s is %08x), "
+			      "connectors destroyed %u, bound %03x", s_case, s_lease_submits, s_lease_fds, s_lease_destroyed,
+			      s_lease_conn, s_case == 8 ? "DP-9" : "DP-8", s_conn[s_case == 8], s_srv_destroys, s_bound);
+		printf("server: lease case %d: submits %u, lease fds %u, leases destroyed %u, %s\n", s_case,
+		       s_lease_submits, s_lease_fds, s_lease_destroyed, s_fail ? "FAILED" : "as wanted");
+	}
 	fflush(stdout);   /* the child ends with _exit */
 	return s_fail ? 1 : 0;
 }
@@ -1270,6 +1337,25 @@ int main(int argc, char **argv)
 		CHECK(st == 0, "the program: exit %d", st);
 		st = server_status(srv);
 		CHECK(st == 0, "its server: exit %d", st);
+	}
+	printf("%s\n", failed ? "FAILED" : "PASS");
+	return failed ? 1 : 0;
+#endif
+#if WL_TEST_MODE == 5
+	/* wayland_lease (winlease.c) against servers of ours: each open fails (no device here to drive), and the server
+	   checks what was asked of it */
+	{
+		static const struct { int cs, has; const char *want; } lc[4] = {
+			{ 8, H_LEASE, "DP-9" }, { 9, H_LEASE, "" }, { 10, H_LEASE, "HDMI-A-1" }, { 11, 0, "" } };
+		(void)k;
+		for (k = 0; k < 4; k++) {
+			fflush(stdout);
+			pid = start_server(0, lc[k].cs, lc[k].has);
+			setenv("KIT_WL_LEASE", lc[k].want, 1);
+			CHECK(CTIL_N(win_open)(0, 320, 240, 0) == -1, "lease case %d: a window opened with no device", lc[k].cs);
+			st = server_status(pid);
+			CHECK(st == 0, "lease case %d: the server: exit %d", lc[k].cs, st);
+		}
 	}
 	printf("%s\n", failed ? "FAILED" : "PASS");
 	return failed ? 1 : 0;

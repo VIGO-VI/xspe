@@ -5,8 +5,9 @@
 # WAYS: the ways of src/hostisa/window/wayland_raw.lisp: run (the run chooses, as a dynamic build), floor (a build
 # of the floor's ways, as the solver gives with no facts) or baked (a build that baked dma-buf pictures, as the
 # solver gives a native build on a compositor with linux-dmabuf and /dev/udmabuf), or probe (tools/wlprobe's facts of
-# the test's server, cmake/wlprobe.cmake's probe).
-# cmake -DCC=... -DRT=<resolute dir> -DT=<tests/window> -DOUT=dir [-DWINS=1|2] [-DWAYS=run|floor|baked|probe] -P wayland.cmake
+# the test's server, cmake/wlprobe.cmake's probe). lease: the wayland_lease back end (winlease.c) instead, against
+# servers with a lease device and none.
+# cmake -DCC=... -DRT=<resolute dir> -DT=<tests/window> -DOUT=dir [-DWINS=1|2] [-DWAYS=run|floor|baked|probe|lease] -P wayland.cmake
 if(NOT WINS)
     set(WINS 1)
 endif()
@@ -21,14 +22,20 @@ elseif(WAYS STREQUAL "probe")
     set(ways -DWL_TEST_MODE=3)
 elseif(WAYS STREQUAL "baked")
     set(ways -DWL_TEST_MODE=2 -DHOSTISA_WAYLAND_RAW_PICTURE=1)
+elseif(WAYS STREQUAL "lease")
+    set(ways -DWL_TEST_MODE=5 -DCTIL_WINDOW_WAYLAND_LEASE)
 else()
     set(ways -DWL_TEST_MODE=0)
 endif()
 set(dir ${OUT}/wayland_raw_${WINS}_${WAYS})
+set(backend winwlraw.c)
+if(WAYS STREQUAL "lease")
+    set(backend winlease.c)
+endif()
 file(MAKE_DIRECTORY ${dir})
 execute_process(COMMAND ${CC} -std=c99 -O1 -Wall -Wextra -Werror -DCTIL_PREFIX=t_ -DCTIL_WINDOW_WAYLAND -DCTIL_WIN_N=${WINS} ${ways}
         -DCTIL_WINDOW_NO_VULKAN -I${RT}/common -I${RT}/window ${T}/wayland.c ${RT}/window/window.c
-        ${RT}/window/winwlraw.c -o ${dir}/wayland
+        ${RT}/window/${backend} -o ${dir}/wayland
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "wayland.c: ${err}")

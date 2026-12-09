@@ -710,6 +710,12 @@ set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xlib ${xspe_have_xlib})
 set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_raw ${xspe_have_xraw})
 # wayland_raw needs no library either: a Unix socket with SCM_RIGHTS, a memfd (or a POSIX shared memory object)
 set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw ${xspe_have_xraw})
+# wayland_lease: the same socket, and the kernel's DRM ioctls for the leased connector (Linux's)
+if(xspe_have_xraw AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_lease ON)
+else()
+    set(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_lease OFF)
+endif()
 # the default: sdl where SDL 3 is; else win on Windows; else x11; else none. MS-DOS: none
 if(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_window_default none)
@@ -732,6 +738,7 @@ xspe_host_option(XSPE_WINDOW_HOST ${xspe_window_default}
     "x11_xlib|unix|an X11 window on Xlib's connection, XCB's paths through XGetXCBConnection: VK_KHR_xlib_surface, MIT-SHM and Present as x11_xcb (window/winxlib.c)"
     "x11_raw|unix|an X11 window, the wire protocol spoken by us (no Xlib, no XCB): our own request ring and receive buffer, MIT-SHM + Present, DRI3 for a GPU host's dma-bufs (no WSI) (window/winxraw.c)"
     "wayland_raw|unix|a Wayland xdg_toplevel, the wire protocol spoken by us (no libwayland): wl_shm buffers for a picture in memory, wp_viewporter to scale, wp_presentation's stamps, no dma-buf yet, no WSI (window/winwlraw.c)"
+    "wayland_lease|unix|a connector that the Wayland compositor leases to us (wp_drm_lease_device_v1: one it does not show its desktop on), full screen through atomic KMS on the lease's fd, as android_kms: dumb buffers as pictures and scanout buffers, the flip event read in the pump, never a card opened, nothing of the session's outputs touched (window/winlease.c)"
     "win_raw|unix:Windows|a Win32 window on a pump thread of its own: VK_KHR_win32_surface, a DIB section for a picture in memory (window/winwin.c)"
     "android_sc|android>=29+app|the app's window with a child ASurfaceControl: AHardwareBuffers as scanout buffers (a raw GPU's dma-bufs), each show a transaction paced by AChoreographer (window/winand.c)"
     "android_ndk|android+app|the app's ANativeWindow: a picture locked in the window's own buffer, VK_KHR_android_surface (window/winand.c)"
@@ -749,6 +756,11 @@ if(XSPE_WINDOW_HOST_IS MATCHES "^(x11_|win_)" AND XSPE_GPU STREQUAL "mtl")
 endif()
 # wayland_raw shows a picture in memory alone: no WSI (VK_KHR_wayland_surface wants libwayland-client's objects),
 # no linux-dmabuf yet (docs/window.md, "wayland_raw"). The raw GPU hosts and sw store their picture in its buffer
+# wayland_lease is a display of our own, as android_kms: a picture, or a raw GPU host's scanout buffers; no WSI
+if(XSPE_WINDOW_HOST_IS STREQUAL "wayland_lease" AND NOT XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|sw)$")
+    message(FATAL_ERROR "XSPE_WINDOW_HOST=wayland_lease with XSPE_GPU=${XSPE_GPU}: a leased connector has no Vulkan "
+        "surface (it is driven by atomic KMS): a raw GPU host (-DXSPE_GPU=amdgpu, i915, sw), or another window host")
+endif()
 if(XSPE_WINDOW_HOST_IS STREQUAL "wayland_raw" AND NOT XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|sw)$")
     message(FATAL_ERROR "XSPE_WINDOW_HOST=wayland_raw with XSPE_GPU=${XSPE_GPU}: wayland_raw has no Vulkan surface "
         "(no libwayland-client) and shows no dma-buf yet, only a picture in memory: a raw GPU host "
@@ -790,6 +802,7 @@ xspe_switch(window-x11-xcb VAR XSPE_WINDOW_X11_XCB DOC "the window host is X11 t
 xspe_switch(window-x11-xlib VAR XSPE_WINDOW_X11_XLIB DOC "the window host is X11 through Xlib (XSPE_WINDOW_HOST=x11_xlib, or x11 without XCB)")
 xspe_switch(window-x11-raw VAR XSPE_WINDOW_X11_RAW DOC "the window host is X11's wire protocol, spoken by us (XSPE_WINDOW_HOST=x11_raw, or x11)")
 xspe_switch(window-wayland-raw VAR XSPE_WINDOW_WAYLAND_RAW DOC "the window host is Wayland's wire protocol, spoken by us (XSPE_WINDOW_HOST=wayland_raw, or wayland)")
+xspe_switch(window-wayland-lease VAR XSPE_WINDOW_WAYLAND_LEASE DOC "the window host is a connector leased from the Wayland compositor, through atomic KMS (XSPE_WINDOW_HOST=wayland_lease)")
 xspe_switch(window-win-raw VAR XSPE_WINDOW_WIN_RAW DOC "the window host is raw Win32 (XSPE_WINDOW_HOST=win_raw, or win)")
 xspe_switch(window-android-sc VAR XSPE_WINDOW_ANDROID_SC DOC "the window host is the app's window with an ASurfaceControl (XSPE_WINDOW_HOST=android_sc, or android in an app from API 29)")
 xspe_switch(window-android-ndk VAR XSPE_WINDOW_ANDROID_NDK DOC "the window host is the app's ANativeWindow (XSPE_WINDOW_HOST=android_ndk, or android in an app below API 29)")
@@ -852,8 +865,8 @@ else()
 endif()
 if(xspe_x11raw_win OR xspe_x11xcb_win)
     set(xspe_input_default x11)
-elseif(XSPE_WINDOW_HOST_IS STREQUAL "wayland_raw")
-    # no wl_seat bound yet: the keys and the pointer of the Wayland window are a later step (docs/window.md)
+elseif(XSPE_WINDOW_HOST_IS MATCHES "^wayland_(raw|lease)$")
+    # no wl_seat bound yet (wayland_lease has no surface to take a seat's focus): the keys and the pointer of the Wayland window are a later step (docs/window.md)
     set(xspe_input_default none)
 elseif(XSPE_PLATFORM STREQUAL "unix" AND XSPE_SDL3_INCLUDE AND (NOT DEFINED XSPE_WITH_SDL3 OR XSPE_WITH_SDL3))
     set(xspe_input_default sdl)
@@ -899,9 +912,9 @@ if(XSPE_INPUT_HOST_IS STREQUAL "rawinput" AND NOT XSPE_WINDOW_HOST_IS STREQUAL "
     message(FATAL_ERROR "XSPE_INPUT_HOST=rawinput takes its messages from the win_raw window host, not "
         "${XSPE_WINDOW_HOST_IS}: -DXSPE_WINDOW_HOST=win, or another input host")
 endif()
-if(XSPE_WINDOW_HOST_IS STREQUAL "wayland_raw" AND NOT XSPE_INPUT_HOST_IS MATCHES "^(none|evdev)$")
-    message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} with XSPE_WINDOW_HOST=wayland_raw: the wayland_raw window "
-        "binds no wl_seat yet, and ${XSPE_INPUT_HOST_IS} reads another window's events: -DXSPE_INPUT_HOST=none")
+if(XSPE_WINDOW_HOST_IS MATCHES "^wayland_(raw|lease)$" AND NOT XSPE_INPUT_HOST_IS MATCHES "^(none|evdev)$")
+    message(FATAL_ERROR "XSPE_INPUT_HOST=${XSPE_INPUT_HOST} with XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST_IS}: it binds no "
+        "wl_seat, and ${XSPE_INPUT_HOST_IS} reads another window's events: -DXSPE_INPUT_HOST=none or evdev")
 endif()
 xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
 xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")

@@ -73,6 +73,12 @@ if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw)
             COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWAYS=${ways} -P ${window_t}/wayland.cmake)
     endforeach()
+    # wayland_lease: a connector leased from servers of ours (the KMS commits need a real lease: not here)
+    if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_lease)
+        add_test(NAME window_wayland_lease
+            COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWAYS=lease -P ${window_t}/wayland.cmake)
+    endif()
     # display memory shown in place: a lowered program's display buffers sampled by the window, no copy
     add_test(NAME window_dispmem
         COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX}

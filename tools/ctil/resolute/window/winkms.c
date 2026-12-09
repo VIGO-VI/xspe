@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * android_kms (API 21 and later, a kernel with atomic KMS): /dev/dri/card0 (KIT_DRM_DEV) through the DRM ioctls,
- * no libdrm [LINUX-KMS]. The first connected connector, its preferred mode, its CRTC and that CRTC's primary plane.
+ * no libdrm [LINUX-KMS], by kmsat.c's core (shared with wayland_lease's leased connector). The first connected connector, its preferred mode, its CRTC and that CRTC's primary plane.
  * Three dumb buffers in XB24 (R G B X bytes, the pictures' order: window.h's CTIL_WIN_PIC) are the pictures and the
  * scanout buffers both: win_scanout_get exports buffer I as a dma-buf (PRIME), which a raw GPU host imports; a show
  * is one atomic commit of the plane's FB_ID, DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT, with the GPU's
@@ -20,11 +20,29 @@
  * visible one where the driver gives it, the pictures then the two halves, shown by FBIOPAN_DISPLAY (which waits
  * for the vsync on most drivers: the blocking point); else one buffer written in place. No scanout buffers.
  *
+ * wayland_lease (winlease.c, which includes this file with WK_LEASE): the KMS path of android_kms on the fd of a
+ * connector leased from the Wayland compositor, not on a card that we open.
+ *
  * Built only with XSPE_WINDOW_HOST=android_kms or android_fbdev (CTIL_WINDOW_ANDROID, and CTIL_WINDOW_ANDROID_KMS
- * or CTIL_WINDOW_ANDROID_FBDEV).
+ * or CTIL_WINDOW_ANDROID_FBDEV), or wayland_lease.
  */
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "window.h"
+
+/* WK_KMS: the display through atomic KMS (android_kms, or a leased connector) */
+#if defined(CTIL_WINDOW_ANDROID_KMS) || defined(WK_LEASE)
+#define WK_KMS 1
+#define WK_WHO (WK_LEASE_ON ? "wayland_lease" : "android_kms")
+#else
+#define WK_KMS 0
+#endif
+#ifdef WK_LEASE
+#define WK_LEASE_ON 1
+#else
+#define WK_LEASE_ON 0
+#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -37,9 +55,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifdef CTIL_WINDOW_ANDROID_KMS
-#include <drm/drm.h>
-#include <drm/drm_mode.h>
+#if WK_KMS
+#include "kmsat.c"
 #else
 #include <linux/fb.h>
 #endif
@@ -56,12 +73,8 @@ static struct {
 	uint8_t *map[WK_BUFS];
 	size_t size[WK_BUFS];
 	uint32_t pitch, next;
-#ifdef CTIL_WINDOW_ANDROID_KMS
-	uint32_t conn, crtc, plane, mode_blob, handle[WK_BUFS], fb[WK_BUFS];
-	int prime[WK_BUFS];
-	uint32_t p_fb, p_crtc_id, p_in_fence, p_src[4], p_dst[4], c_mode, c_active, c_out_fence, k_crtc_id;
-	int pending, modeset;
-	struct drm_mode_modeinfo mode;
+#if WK_KMS
+	struct kmsat km;     /* the display (its fd is FD); the maps above are its buffers' */
 #else
 	struct fb_var_screeninfo var;
 	int pages;
@@ -75,10 +88,11 @@ uint64_t CTIL_N(win_now_ns)(void)
 	return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
 }
 
+#if !WK_LEASE_ON
 static const char *wk_dev(void)
 {
 	const char *d = getenv(CTIL_ENV(
-#ifdef CTIL_WINDOW_ANDROID_KMS
+#if WK_KMS
 		"DRM_DEV"
 #else
 		"FB_DEV"
@@ -86,281 +100,24 @@ static const char *wk_dev(void)
 		));
 	if (d && *d)
 		return d;
-#ifdef CTIL_WINDOW_ANDROID_KMS
+#if WK_KMS
 	return "/dev/dri/card0";
 #else
 	return access("/dev/graphics/fb0", F_OK) == 0 ? "/dev/graphics/fb0" : "/dev/fb0";
 #endif
 }
 
+#endif
+
 int CTIL_N(win_available)(void)
 {
+#if WK_LEASE_ON
+	/* a compositor to ask: its socket (the lease itself is asked at the open) */
+	return getenv("WAYLAND_SOCKET") || getenv("WAYLAND_DISPLAY") || getenv("XDG_RUNTIME_DIR");
+#else
 	return access(wk_dev(), R_OK | W_OK) == 0;
-}
-
-#ifdef CTIL_WINDOW_ANDROID_KMS
-/* ---- KMS: the ioctls, by name; properties found by name ---- */
-static int wk_io(unsigned long req, void *arg)
-{
-	int r;
-	do
-		r = ioctl(wk.fd, req, arg);
-	while (r < 0 && (errno == EINTR || errno == EAGAIN));
-	return r;
-}
-
-static uint32_t wk_prop(uint32_t obj, uint32_t type, const char *name, uint64_t *value)
-{
-	struct drm_mode_obj_get_properties gp;
-	uint32_t ids[64], k;
-	uint64_t vals[64];
-	memset(&gp, 0, sizeof gp);
-	gp.obj_id = obj;
-	gp.obj_type = type;
-	gp.props_ptr = (uint64_t)(uintptr_t)ids;
-	gp.prop_values_ptr = (uint64_t)(uintptr_t)vals;
-	gp.count_props = 64;
-	if (wk_io(DRM_IOCTL_MODE_OBJ_GETPROPERTIES, &gp) != 0)
-		return 0;
-	for (k = 0; k < gp.count_props && k < 64; k++) {
-		struct drm_mode_get_property p;
-		memset(&p, 0, sizeof p);
-		p.prop_id = ids[k];
-		if (wk_io(DRM_IOCTL_MODE_GETPROPERTY, &p) == 0 && !strcmp(p.name, name)) {
-			if (value)
-				*value = vals[k];
-			return ids[k];
-		}
-	}
-	return 0;
-}
-
-static int wk_fail(const char *what)
-{
-	fprintf(stderr, "window: android_kms: %s: %s\n", what, strerror(errno));
-	return -1;
-}
-
-/* the connector, its mode, its CRTC, the CRTC's primary plane, their properties */
-static int wk_find(void)
-{
-	struct drm_mode_card_res res;
-	uint32_t conns[32], crtcs[32], encs[32], planes[32], k, c;
-	struct drm_mode_get_plane_res pr;
-	struct drm_set_client_cap cap = { DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1 };
-	int crtc_index = -1;
-	if (wk_io(DRM_IOCTL_SET_CLIENT_CAP, &cap) != 0)
-		return wk_fail("universal planes");
-	cap.capability = DRM_CLIENT_CAP_ATOMIC;
-	if (wk_io(DRM_IOCTL_SET_CLIENT_CAP, &cap) != 0)
-		return wk_fail("atomic KMS (the kernel has it from 4.2)");
-	memset(&res, 0, sizeof res);
-	res.connector_id_ptr = (uint64_t)(uintptr_t)conns;
-	res.crtc_id_ptr = (uint64_t)(uintptr_t)crtcs;
-	res.encoder_id_ptr = (uint64_t)(uintptr_t)encs;
-	res.count_connectors = res.count_crtcs = res.count_encoders = 32;
-	if (wk_io(DRM_IOCTL_MODE_GETRESOURCES, &res) != 0)
-		return wk_fail("GETRESOURCES");
-	for (k = 0; k < res.count_connectors && k < 32 && !wk.conn; k++) {
-		struct drm_mode_get_connector gc;
-		struct drm_mode_modeinfo modes[32];
-		uint32_t cenc[8];
-		memset(&gc, 0, sizeof gc);
-		gc.connector_id = conns[k];
-		gc.modes_ptr = (uint64_t)(uintptr_t)modes;
-		gc.count_modes = 32;
-		gc.encoders_ptr = (uint64_t)(uintptr_t)cenc;
-		gc.count_encoders = 8;
-		if (wk_io(DRM_IOCTL_MODE_GETCONNECTOR, &gc) != 0 || gc.connection != 1 || !gc.count_modes)
-			continue;
-		wk.mode = modes[0];
-		for (c = 0; c < gc.count_modes && c < 32; c++)
-			if (modes[c].type & DRM_MODE_TYPE_PREFERRED) {
-				wk.mode = modes[c];
-				break;
-			}
-		/* a CRTC the connector's encoders can drive */
-		for (c = 0; c < gc.count_encoders && c < 8 && crtc_index < 0; c++) {
-			struct drm_mode_get_encoder ge;
-			uint32_t j;
-			memset(&ge, 0, sizeof ge);
-			ge.encoder_id = cenc[c];
-			if (wk_io(DRM_IOCTL_MODE_GETENCODER, &ge) != 0)
-				continue;
-			for (j = 0; j < res.count_crtcs && j < 32; j++)
-				if (ge.possible_crtcs & 1u << j) {
-					crtc_index = (int)j;
-					break;
-				}
-		}
-		if (crtc_index >= 0)
-			wk.conn = conns[k];
-	}
-	if (!wk.conn) {
-		fprintf(stderr, "window: android_kms: no connected connector with a CRTC\n");
-		return -1;
-	}
-	wk.crtc = crtcs[crtc_index];
-	memset(&pr, 0, sizeof pr);
-	pr.plane_id_ptr = (uint64_t)(uintptr_t)planes;
-	pr.count_planes = 32;
-	if (wk_io(DRM_IOCTL_MODE_GETPLANERESOURCES, &pr) != 0)
-		return wk_fail("GETPLANERESOURCES");
-	for (k = 0; k < pr.count_planes && k < 32 && !wk.plane; k++) {
-		struct drm_mode_get_plane gp;
-		uint64_t type = 0;
-		memset(&gp, 0, sizeof gp);
-		gp.plane_id = planes[k];
-		if (wk_io(DRM_IOCTL_MODE_GETPLANE, &gp) == 0 && (gp.possible_crtcs & 1u << crtc_index) &&
-		    wk_prop(planes[k], DRM_MODE_OBJECT_PLANE, "type", &type) && type == 1 /* primary */)
-			wk.plane = planes[k];
-	}
-	if (!wk.plane) {
-		fprintf(stderr, "window: android_kms: the CRTC has no primary plane\n");
-		return -1;
-	}
-	wk.p_fb = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "FB_ID", NULL);
-	wk.p_crtc_id = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "CRTC_ID", NULL);
-	wk.p_in_fence = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "IN_FENCE_FD", NULL);
-	wk.p_src[0] = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "SRC_X", NULL);
-	wk.p_src[1] = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "SRC_Y", NULL);
-	wk.p_src[2] = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "SRC_W", NULL);
-	wk.p_src[3] = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "SRC_H", NULL);
-	wk.p_dst[0] = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "CRTC_X", NULL);
-	wk.p_dst[1] = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "CRTC_Y", NULL);
-	wk.p_dst[2] = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "CRTC_W", NULL);
-	wk.p_dst[3] = wk_prop(wk.plane, DRM_MODE_OBJECT_PLANE, "CRTC_H", NULL);
-	wk.c_mode = wk_prop(wk.crtc, DRM_MODE_OBJECT_CRTC, "MODE_ID", NULL);
-	wk.c_active = wk_prop(wk.crtc, DRM_MODE_OBJECT_CRTC, "ACTIVE", NULL);
-	wk.c_out_fence = wk_prop(wk.crtc, DRM_MODE_OBJECT_CRTC, "OUT_FENCE_PTR", NULL);
-	wk.k_crtc_id = wk_prop(wk.conn, DRM_MODE_OBJECT_CONNECTOR, "CRTC_ID", NULL);
-	{
-		struct drm_mode_create_blob b = { (uint64_t)(uintptr_t)&wk.mode, sizeof wk.mode, 0 };
-		if (wk_io(DRM_IOCTL_MODE_CREATEPROPBLOB, &b) != 0)
-			return wk_fail("the mode's blob");
-		wk.mode_blob = b.blob_id;
-	}
-	wk.width = wk.mode.hdisplay;
-	wk.height = wk.mode.vdisplay;
-	wk.refresh_mhz = wk.mode.htotal && wk.mode.vtotal ?
-		(uint32_t)((uint64_t)wk.mode.clock * 1000000u / ((uint64_t)wk.mode.htotal * wk.mode.vtotal)) : 60000;
-	wk.modeset = 1;
-	return 0;
-}
-
-static int wk_buffers(void)
-{
-	uint32_t k;
-	for (k = 0; k < WK_BUFS; k++) {
-		struct drm_mode_create_dumb cd = { wk.height, wk.width, 32, 0, 0, 0, 0 };
-		struct drm_mode_fb_cmd2 fc;
-		struct drm_mode_map_dumb md;
-		if (wk_io(DRM_IOCTL_MODE_CREATE_DUMB, &cd) != 0)
-			return wk_fail("CREATE_DUMB");
-		wk.handle[k] = cd.handle;
-		wk.pitch = cd.pitch;
-		wk.size[k] = (size_t)cd.size;
-		memset(&fc, 0, sizeof fc);
-		fc.width = wk.width;
-		fc.height = wk.height;
-		fc.pixel_format = 0x34324258;   /* XB24: R G B X bytes */
-		fc.handles[0] = cd.handle;
-		fc.pitches[0] = cd.pitch;
-		if (wk_io(DRM_IOCTL_MODE_ADDFB2, &fc) != 0)
-			return wk_fail("ADDFB2 in XB24");
-		wk.fb[k] = fc.fb_id;
-		memset(&md, 0, sizeof md);
-		md.handle = cd.handle;
-		if (wk_io(DRM_IOCTL_MODE_MAP_DUMB, &md) != 0)
-			return wk_fail("MAP_DUMB");
-		wk.map[k] = mmap(NULL, wk.size[k], PROT_READ | PROT_WRITE, MAP_SHARED, wk.fd, (off_t)md.offset);
-		if (wk.map[k] == MAP_FAILED) {
-			wk.map[k] = NULL;
-			return wk_fail("the dumb buffer's map");
-		}
-		wk.prime[k] = -1;
-	}
-	return 0;
-}
-
-/* the flip events read, without a wait unless WAIT (a frame at most) -> the events read */
-static int wk_events(int wait)
-{
-	char buf[1024];
-	struct pollfd p = { wk.fd, POLLIN, 0 };
-	ssize_t n, at;
-	int got = 0;
-	if (poll(&p, 1, wait ? 50 : 0) <= 0)
-		return 0;
-	n = read(wk.fd, buf, sizeof buf);
-	for (at = 0; n > 0 && at + (ssize_t)sizeof(struct drm_event) <= n;) {
-		struct drm_event *e = (struct drm_event *)(buf + at);
-		if (e->type == DRM_EVENT_FLIP_COMPLETE) {
-			wk.pending = 0;
-			got++;
-		}
-		at += e->length;
-	}
-	return got;
-}
-
-/* one atomic commit showing buffer K, the acquire fence IN (-1 none) -> 0 with *OUT the release fence (or -1) */
-static int wk_commit(uint32_t k, int in, int *out)
-{
-	uint32_t objs[3], counts[3], props[20], n = 0, no = 0;
-	uint64_t vals[20];
-	int64_t fence = -1;
-	struct drm_mode_atomic a;
-#define WK_SET(p, v) do { if (p) { props[n] = (p); vals[n] = (uint64_t)(v); n++; counts[no - 1]++; } } while (0)
-	objs[no] = wk.plane, counts[no++] = 0;
-	WK_SET(wk.p_fb, wk.fb[k]);
-	WK_SET(wk.p_crtc_id, wk.crtc);
-	if (in >= 0)
-		WK_SET(wk.p_in_fence, in);
-	WK_SET(wk.p_src[0], 0);
-	WK_SET(wk.p_src[1], 0);
-	WK_SET(wk.p_src[2], (uint64_t)wk.width << 16);
-	WK_SET(wk.p_src[3], (uint64_t)wk.height << 16);
-	WK_SET(wk.p_dst[0], 0);
-	WK_SET(wk.p_dst[1], 0);
-	WK_SET(wk.p_dst[2], wk.width);
-	WK_SET(wk.p_dst[3], wk.height);
-	objs[no] = wk.crtc, counts[no++] = 0;
-	if (wk.modeset) {
-		WK_SET(wk.c_mode, wk.mode_blob);
-		WK_SET(wk.c_active, 1);
-	}
-	if (out)
-		WK_SET(wk.c_out_fence, (uintptr_t)&fence);
-	if (wk.modeset) {
-		objs[no] = wk.conn, counts[no++] = 0;
-		WK_SET(wk.k_crtc_id, wk.crtc);
-	}
-#undef WK_SET
-	memset(&a, 0, sizeof a);
-	a.flags = DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_NONBLOCK | (wk.modeset ? DRM_MODE_ATOMIC_ALLOW_MODESET : 0);
-	a.count_objs = no;
-	a.objs_ptr = (uint64_t)(uintptr_t)objs;
-	a.count_props_ptr = (uint64_t)(uintptr_t)counts;
-	a.props_ptr = (uint64_t)(uintptr_t)props;
-	a.prop_values_ptr = (uint64_t)(uintptr_t)vals;
-	/* a flip still pending: its event waited for (the one blocking point), then the commit again */
-	while (ioctl(wk.fd, DRM_IOCTL_MODE_ATOMIC, &a) != 0) {
-		if (errno != EBUSY || !wk.pending || !wk_events(1)) {
-			if (in >= 0)
-				close(in);
-			return wk_fail("the atomic commit");
-		}
-	}
-	if (in >= 0)
-		close(in);
-	wk.pending = 1;
-	wk.modeset = 0;
-	if (out)
-		*out = (int)fence;
-	return 0;
-}
 #endif
+}
 
 int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags)
 {
@@ -372,16 +129,51 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 	}
 	if (wk.opened)
 		return 0;
+#if WK_LEASE_ON
+	{
+		uint32_t conn = 0;
+		if ((wk.fd = wle_lease(&conn)) < 0) {
+			wle_end();
+			return -1;
+		}
+		memset(&wk.km, 0, sizeof wk.km);
+		wk.km.fd = wk.fd;
+		wk.km.who = WK_WHO;
+		if (kms_find(&wk.km, conn) != 0 || kms_buffers(&wk.km, WK_BUFS) != 0) {
+			kms_free(&wk.km);
+			wle_end();
+			wk.fd = -1;
+			return -1;
+		}
+		fprintf(stderr, "window: wayland_lease: connector %s leased (%ux%u, %u.%03u Hz)\n", wle.name, wk.km.width,
+			wk.km.height, wk.km.refresh_mhz / 1000, wk.km.refresh_mhz % 1000);
+	}
+#else
 	if ((wk.fd = open(wk_dev(), O_RDWR | O_CLOEXEC)) < 0) {
 		fprintf(stderr, "window: %s: %s (root, and SurfaceFlinger stopped: adb shell stop)\n", wk_dev(),
 			strerror(errno));
 		return -1;
 	}
-#ifdef CTIL_WINDOW_ANDROID_KMS
-	if (wk_find() != 0 || wk_buffers() != 0) {
-		close(wk.fd);
+#endif
+#if WK_KMS
+#if !WK_LEASE_ON
+	memset(&wk.km, 0, sizeof wk.km);
+	wk.km.fd = wk.fd;
+	wk.km.who = WK_WHO;
+	if (kms_find(&wk.km, 0) != 0 || kms_buffers(&wk.km, WK_BUFS) != 0) {
+		kms_free(&wk.km);
 		wk.fd = -1;
 		return -1;
+	}
+#endif
+	{
+		uint32_t k;
+		wk.width = wk.km.width;
+		wk.height = wk.km.height;
+		wk.refresh_mhz = wk.km.refresh_mhz;
+		wk.pitch = wk.km.pitch;
+		for (k = 0; k < WK_BUFS; k++)
+			wk.map[k] = wk.km.map[k];
 	}
 #else
 	{
@@ -447,21 +239,18 @@ void CTIL_N(win_close)(uint32_t w)
 	(void)w;
 	if (!wk.opened)
 		return;
+#if WK_KMS
+	(void)k;
+	kms_free(&wk.km);    /* the buffers, their maps, the fd */
+#if WK_LEASE_ON
+	wle_end();           /* the lease destroyed: the connector back to the compositor */
+#endif
+#else
 	for (k = 0; k < WK_BUFS; k++)
 		if (wk.map[k])
 			munmap(wk.map[k], wk.size[k]);
-#ifdef CTIL_WINDOW_ANDROID_KMS
-	for (k = 0; k < WK_BUFS; k++) {
-		struct drm_mode_destroy_dumb dd = { wk.handle[k] };
-		if (wk.prime[k] >= 0)
-			close(wk.prime[k]);
-		if (wk.fb[k])
-			ioctl(wk.fd, DRM_IOCTL_MODE_RMFB, &wk.fb[k]);
-		if (wk.handle[k])
-			ioctl(wk.fd, DRM_IOCTL_MODE_DESTROY_DUMB, &dd);
-	}
-#endif
 	close(wk.fd);
+#endif
 	memset(&wk, 0, sizeof wk);
 	wk.fd = -1;
 }
@@ -471,9 +260,20 @@ uint32_t CTIL_N(win_pump)(void)
 	struct ctil_window_state *s = &CTIL_N(win);
 	uint32_t head = s->head;
 	CTIL_N(win_note_injected)();
-#ifdef CTIL_WINDOW_ANDROID_KMS
-	if (wk.opened)
-		wk_events(0);   /* poll: the flip events, never waited for here */
+#if WK_KMS
+	if (wk.opened) {
+		uint64_t seen = wk.km.stamp_ns;
+		kms_events(&wk.km, 0);   /* poll: the flip and sequence events, never waited for here */
+		if (wk.km.stamp_ns != seen)
+			CTIL_N(win_vsync)(0, wk.km.stamp_ns, wk.km.stamp_seq);
+		/* no flip coming (a picture held): the next vblank's sequence event asked, so that the stamps go on */
+		if (!wk.km.pending)
+			kms_queue_vblank(&wk.km);
+	}
+#if WK_LEASE_ON
+	if (wk.opened && wle_pump())
+		CTIL_N(win_note)(0, CTIL_WIN_EV_CLOSE, 0, CTIL_N(win_now_ns)());
+#endif
 #endif
 	return s->head - head;
 }
@@ -484,7 +284,7 @@ uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
 	/* the pictures are the display's size: the screen resolute scales into them */
 	if (!wk.opened || width != wk.width || height != wk.height || wk.pitch != width * 4)
 		return NULL;
-#ifdef CTIL_WINDOW_ANDROID_KMS
+#if WK_KMS
 	return (uint32_t *)wk.map[wk.next];
 #else
 	return (uint32_t *)(wk.map[0] + (size_t)wk.pitch * wk.height * (wk.pages == 2 ? wk.next : 0));
@@ -497,8 +297,8 @@ int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height)
 	(void)w, (void)width, (void)height;
 	if (!wk.opened)
 		return -1;
-#ifdef CTIL_WINDOW_ANDROID_KMS
-	if (wk_commit(k, -1, NULL) != 0)
+#if WK_KMS
+	if (kms_commit(&wk.km, k, -1, NULL) != 0)
 		return -1;
 	wk.next = (k + 1) % WK_BUFS;
 	return 0;
@@ -558,19 +358,19 @@ int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t hei
 			    uint32_t *stride, uint32_t *offset)
 {
 	(void)w;
-#ifdef CTIL_WINDOW_ANDROID_KMS
-	if (!wk.opened || i >= WK_BUFS || width != wk.width || height != wk.height || fourcc != 0x34324258) {
-		fprintf(stderr, "window: android_kms: buffer %u is the display's size (%ux%u) in XB24 only\n", i, wk.width,
-			wk.height);
+#if WK_KMS
+	if (!wk.opened || i >= WK_BUFS || width != wk.width || height != wk.height || fourcc != KMS_FOURCC) {
+		fprintf(stderr, "window: %s: buffer %u is the display's size (%ux%u) in %s only\n", WK_WHO, i, wk.width,
+			wk.height, KMS_FOURCC == 0x34325258u ? "XR24" : "XB24");
 		return -1;
 	}
-	if (wk.prime[i] < 0) {
-		struct drm_prime_handle ph = { wk.handle[i], DRM_CLOEXEC | DRM_RDWR, -1 };
-		if (wk_io(DRM_IOCTL_PRIME_HANDLE_TO_FD, &ph) != 0)
-			return wk_fail("PRIME_HANDLE_TO_FD");
-		wk.prime[i] = ph.fd;
+	if (wk.km.prime[i] < 0) {
+		struct drm_prime_handle ph = { wk.km.handle[i], DRM_CLOEXEC | DRM_RDWR, -1 };
+		if (kms_io(&wk.km, DRM_IOCTL_PRIME_HANDLE_TO_FD, &ph) != 0)
+			return kms_fail(&wk.km, "PRIME_HANDLE_TO_FD");
+		wk.km.prime[i] = ph.fd;
 	}
-	*fd = wk.prime[i];
+	*fd = wk.km.prime[i];
 	*stride = wk.pitch;
 	*offset = 0;
 	return 0;
@@ -584,10 +384,10 @@ int CTIL_N(win_scanout_get)(uint32_t w, uint32_t i, uint32_t width, uint32_t hei
 int CTIL_N(win_scanout_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 {
 	(void)w;
-#ifdef CTIL_WINDOW_ANDROID_KMS
+#if WK_KMS
 	{
 		int release = -1;
-		if (!wk.opened || i >= WK_BUFS || wk_commit(i, acquire_fence_fd, wk.c_out_fence ? &release : NULL) != 0)
+		if (!wk.opened || i >= WK_BUFS || kms_commit(&wk.km, i, acquire_fence_fd, wk.km.c_out_fence ? &release : NULL) != 0)
 			return -1;
 		return release;
 	}

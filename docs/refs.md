@@ -54,6 +54,7 @@
   * [Vintage PC sound (src/core/audfm.lisp, src/dev/isa, src/dev/opl, src/dev/sb16, src/dev/gus)](#vintage-pc-sound-srccoreaudfmlisp-srcdevisa-srcdevopl-srcdevsb16-srcdevgus)
   * [SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)](#subleq-srcisasubleq-srcsyssubleq-srciselsqlisp)
   * [Qualcomm Hexagon (src/isa/hexagon, tools/hexgen)](#qualcomm-hexagon-srcisahexagon-toolshexgen)
+  * [Media: codecs and video engines (src/lib/mediafmt, docs/media.md)](#media-codecs-and-video-engines-srclibmediafmt-docsmediamd)
 * [Papers (methods)](#papers-methods)
 * [Projects read as facts references](#projects-read-as-facts-references)
 * [Measurements](#measurements)
@@ -4388,6 +4389,81 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   tests' X server: `-auth`, `-nolisten tcp`, `-screen 0 WxHxD`; no window
   manager, so _NET_SUPPORTING_WM_CHECK is absent.
 
+### Media: codecs and video engines (src/lib/mediafmt, docs/media.md)
+
+The syntax tables of src/lib/mediafmt are transcribed from these by clause; each description's fields are held
+to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a transcription error would show.
+
+- **[H264]** ITU-T. *H.264: Advanced video coding for generic audiovisual
+  services*, H.264 (06/2026), the edition in force on itu.int when checked
+  (2026-12-09; H.264 (08/2024) superseded) = ISO/IEC 14496-10. Cited by
+  clause: 7.3.1 (NAL unit), 7.4.1 (emulation prevention), 7.3.2.1.1 and
+  7.3.2.1.1.1 (SPS, scaling lists), 7.3.2.2 (PPS), 7.3.2.11 (RBSP trailing
+  bits), 7.4.2.1.1 and Table 6-1 (inferred values, cropping, SubWidthC and
+  SubHeightC), 9.1 and 9.1.1 (Exp-Golomb), Annex B.1.1 and B.2 (byte
+  stream), Annex E.1.1, E.1.2, E.2.1 (VUI, HRD), Table 7-1 (NAL unit types):
+  src/lib/mediafmt/h264.lisp. *(The clause text transcribed from memory of
+  the syntax tables, unchanged in these clauses since the 2005 editions; not
+  re-read against the 06/2026 text.)* The ISO/IEC 14496-10 edition is
+  *unverified* (iso.org refuses automated reads).
+- **[H273]** ITU-T. *H.273: Coding-independent code points for video signal
+  type identification*, H.273 (07/2024), in force (checked on itu.int
+  2026-12-09): the chroma sample locations, ranges and matrices the media
+  state names (tools/ctil/resolute/media/media.h).
+- **[T81]** ITU-T. *T.81: Information technology - Digital compression and
+  coding of continuous-tone still images - Requirements and guidelines*,
+  T.81 (09/92) = ISO/IEC 10918-1, with Corrigendum 1 (01/04) (checked on
+  itu.int 2026-12-09). Annex B: B.1.1.1-B.1.1.5 (markers, segments, fill
+  bytes, stuffing), Table B.1 (the marker codes), B.2.2 (frame header),
+  B.2.3 (scan header), B.2.4.1 (DQT), B.2.4.2 (DHT), B.2.4.4 (DRI); F.1.2,
+  F.1.4 (the entropy-coded data, not described yet):
+  src/lib/mediafmt/jpeg.lisp. *(Clause text from memory, not re-read.)*
+- **[JFIF]** Eric Hamilton, C-Cube Microsystems. *JPEG File Interchange
+  Format*, version 1.02, 1 September 1992 (later ITU-T T.871): the APP0
+  segment's fields. *(unverified: from memory)*
+- **[MPA1]** ISO/IEC 11172-3:1993, *Coding of moving pictures and associated
+  audio for digital storage media at up to about 1,5 Mbit/s - Part 3:
+  Audio*: 2.4.1.3 (header), 2.4.1.4 (error check), 2.4.1.7 (layer III side
+  information), 2.4.2.3 (the header's semantics and tables), 2.4.3.1 (the
+  frame's length in slots): src/lib/mediafmt/mpa.lisp. *(Edition and clause
+  text unverified: iso.org refuses automated reads; from memory.)*
+- **[MPA2]** ISO/IEC 13818-3, *Generic coding of moving pictures and
+  associated audio information - Part 3: Audio* (the lower sampling
+  frequencies, one granule a layer III frame). *(Edition unverified.)*
+- **[AAC2]** ISO/IEC 13818-7, *Generic coding of moving pictures and
+  associated audio information - Part 7: Advanced Audio Coding (AAC)*, 6.2
+  (ADTS: adts_fixed_header, adts_variable_header). *(Edition unverified.)*
+- **[AAC4]** ISO/IEC 14496-3, *Coding of audio-visual objects - Part 3:
+  Audio*, 1.6.2.1 (AudioSpecificConfig), 1.6.3.4 (Table 1.18,
+  samplingFrequencyIndex), 1.A.2.2 (ADTS), 4.4.1 (GASpecificConfig):
+  src/lib/mediafmt/aac.lisp. *(Edition unverified.)*
+- [FFMPEG] (above, the Vita's) for the ATRAC formats, which have no public
+  specification: `libavcodec/atrac3.c` (atrac3_decode_init's WAVE
+  extradata, decode_channel_sound_unit's id 28h), `atrac3plusdec.c` and
+  `atrac3plus.h` (the channel unit types), `atrac9dec.c` (the configuration
+  word) and `atrac9tab.h` (its rates, frame sizes, block layouts): facts
+  only, src/lib/mediafmt/atrac.lisp; `mpegaudiodecheader.c` for MPEG 2.5.
+  FFmpeg 9.0.2's decoders are also the benchmark's baseline ([MEDIABENCH]).
+- **[INTELPRM]** Intel Corporation. *Intel Open Source HD Graphics, Intel
+  Iris Graphics, and Intel Iris Pro Graphics Programmer's Reference
+  Manual* for Kaby Lake (and Coffee Lake, the same gen 9.5 media),
+  "Volume 2a: Command Reference: Instructions" and "Volume 8: Media VDBOX"
+  (IHD-OS-KBL-Vol 2a, IHD-OS-KBL-Vol 8): the MFX, MFD, HCP and VDENC
+  commands' semantics, for the planned i915_mfx back end (docs/media.md).
+  *(Titles and document numbers unverified: from memory.)* The commands'
+  layouts are [MESAINTEL]'s genxml (src/isa/i915/gen/cmds.lisp).
+- **[NVOGD]** NVIDIA. *open-gpu-doc* (github.com/NVIDIA/open-gpu-doc) and
+  *open-gpu-kernel-modules*: the video engines' class headers (NVDEC's
+  picture parameters), for the planned nvdec back end. *(Version
+  unverified; not read yet.)*
+- **[V4L2SL]** The Linux kernel. *Memory-to-Memory Stateless Video Decoder
+  Interface* (Documentation/userspace-api/media/v4l/dev-stateless-decoder.rst)
+  and the H.264 stateless controls (ext-ctrls-codec-stateless.rst): the
+  planned v4l2 back end. *(Kernel version unverified; not read yet.)*
+- **[VENUS]** The Linux kernel, drivers/media/platform/qcom/venus: Qualcomm's
+  video firmware interface (HFI) as Linux drives it. *(Version unverified;
+  not read yet.)*
+
 ## Papers (methods)
 
 - **[KUHN55]** H. W. Kuhn. The Hungarian method for the assignment problem.
@@ -5807,3 +5883,12 @@ code is never translated or copied. Cite the file and the commit.
   `shutdown(SHUT_WR)` too it is IN, OUT, RDHUP and HUP; after the other
   end's `close` it is IN, OUT and RDHUP. `src/lib/net.lisp` (`net-events`)
   gives these bits on the loop backend.
+- **[MEDIABENCH]** tests/media/bench.c on fbsd-srv (FreeBSD 15, Intel
+  Core i5-9400, 6 cores; the host shared, load average 21), 2026-12-09:
+  FFmpeg 9.0.2 (libavcodec 63.1.102) as cmake/ffmpeg.cmake builds it, one
+  thread a decoder, on tests/media/data's streams; 3 s a measure. A packet:
+  H.264 176x144 103.6 µs (send_packet median 92.5 µs, p99 281.4 µs), JPEG
+  320x240 162.7 µs, MP3 frame 28.1 µs, AAC frame 7.5 µs; libswscale to RGBA
+  6.2 ns a pixel; avcodec_open2 AAC 254 µs; memcpy 82 ns a thousand bytes.
+  The stage shares and the derived headers' times: docs/media.md, "The
+  baseline"; the costs in src/hostisa/media/ffmpeg.lisp.

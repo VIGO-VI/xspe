@@ -1,0 +1,335 @@
+# Media
+
+The abstract media state (src/lib/media.lisp, tools/ctil/resolute/media) is what a run knows of the codecs the
+machines' firmware carried: streams by handle, their staged input, the last decode's output described as data,
+and the copies each path made. One back end decodes, chosen when the build is configured (`XSPE_MEDIA_HOST`):
+FFmpeg today, raw video engines' command streams and the solver's own decoders later. The back end's calls are
+priced as a command ISA (docs/hostisa.md), and each covered codec's bitstream is described as data
+(src/lib/mediafmt), from which a build derives what it needs. FFmpeg's decoders are the benchmark the derived ones
+are held to.
+
+## Index
+
+* [The state](#the-state)
+* [Back ends](#back-ends)
+* [Copies](#copies)
+* [Which calls block](#which-calls-block)
+* [Priced as a command ISA](#priced-as-a-command-isa)
+* [Format descriptions](#format-descriptions)
+* [The benchmark](#the-benchmark)
+* [Raw video engines: the plan](#raw-video-engines-the-plan)
+* [Deriving codecs](#deriving-codecs)
+* [Users](#users)
+* [Tests](#tests)
+
+## The state
+
+`struct ctil_media_state` (media.h) is a structure of arrays by handle, `CTIL_MEDIA_MAX` (16) streams:
+
+- **The stream**: its codec (media.lisp's `MEDIA-`, 0 for a free handle) and kind (audio, picture).
+- **The output, as data**, written by the back end at each decode: the layout (`CTIL_ML_`: planar Y'CbCr 4:2:0,
+  4:2:2, 4:4:4, 4:4:0, 4:1:1, grey, NV12, RGB, RGBA; s16, s32, float, interleaved or a plane a channel), whose
+  planes and subsampling `ctil_media_layouts` says; plane pointers and pitches (`plane[p][h]`, `pitch[p][h]`, by
+  plane then stream); the picture's size, colour components and model; its chroma siting ([H273]'s chroma sample
+  location: left, centre, top-left), sample range (limited, full) and Y'CbCr matrix (BT.601, BT.709, BT.2020,
+  RGB); an audio frame's samples a channel, channels and rate; its timestamp (`pts`: the packet number it came
+  from: H.264's B-frames come out in another order than they go in); the packets and outputs counted.
+- **The input**: the staging, the back end's memory (`in[h]`, `in_size[h]`), with `CTIL_MEDIA_PAD` (64) zero bytes
+  after a packet for a bit reader's overread.
+- **The copies**: `copies[path][h]` and `copied[path][h]` (bytes) by path ([Copies](#copies)).
+
+media.c answers the host-media- interface from the state: `host-media-sample` reads a sample in place from the
+layout (an s32 or float sample converted to 16 bits there), the size, components and colour model are loads. A
+presenter may read the planes in place: they stay as they are until the stream's next decode or close.
+
+The guest's HLE is unchanged: the interface (open, open-config, put, input, decode, channels, sample, width,
+height, components, color, image) answers as before, and every test that covered it gives the same.
+
+## Back ends
+
+`XSPE_MEDIA_HOST` is an `xspe_host_option` (cmake/switch.cmake): one back end a build, never a run-time switch.
+unix/media.c, the one file every platform build and test compiles, includes media/media.c and the back end's file
+before it, so media.c calls `mediab_open`, `mediab_room`, `mediab_decode`, `mediab_convert`, `mediab_close` with
+no indirection.
+
+| `XSPE_MEDIA_HOST` | is | file | builds on |
+|---|---|---|---|
+| `ffmpeg` | FFmpeg 9.0.2's libavcodec decoders (mp3 fixed point, atrac3, atrac3p, atrac9, aac, mjpeg, h264) and libswscale, built from cpmfile.json's release (cmake/ffmpeg.cmake) | media/medffm.c | unix (not a cross build, not an IA-32 host) |
+| `none` | no decoder: every open answers HOST-MEDIA-UNBUILT, nothing of FFmpeg compiled or linked | media/media.c's own (the dos resolute has its own) | unix, dos |
+
+The default is ffmpeg where it builds, else none. `XSPE_WITH_FFMPEG`, the name before, is a deprecated alias for
+this cycle: configure says so and sets `XSPE_MEDIA_HOST` from it.
+
+Planned rows ([Raw video engines](#raw-video-engines-the-plan)): `i915_mfx` (the UHD 630's VDBOX by command
+streams), `nvdec` (a Tegra's or a discrete NVIDIA GPU's video engine), `vaapi` and `v4l2` (API back ends), and the
+solver's derived decoders (`derived`). A row is one line in switch.cmake and one file.
+
+## Copies
+
+Each path, with what the ffmpeg back end does. The counts are the state's; tests/lib/media_ffmpeg.c checks them
+for a JPEG.
+
+| Path | Copies | Counted as |
+|---|---|---|
+| guest memory to the staging (`host-media-input`) | 1, memcpy (82 ns a thousand bytes) | `STAGE` |
+| put's bytes (`host-media-put`, an SPU's local store) | 1, a byte a call | `STAGE` |
+| staging to libavcodec | 0: the staging is an AVBuffer given by reference (`send_packet` copied a packet that had none, before) | — |
+| a staging the decoder still holds (a packet it has not finished) | 1, into a new buffer | `GROW` |
+| decoder to the picture's planes | 0: `get_buffer2` decodes into the stream's own slots (24, reused while big enough); the presenter reads them in place | — |
+| no slot free | 0, but the picture is in libavcodec's buffers | `FOREIGN` |
+| picture to guest memory (`host-media-image`), a span on the host | 1: libswscale writes the pixel format asked straight into guest memory (6.2 ns a pixel) | `CONVERT` |
+| grey asked of a full-range Y'CbCr picture (a JPEG) | 1: the Y plane's rows copied, no conversion | `PLAIN` |
+| guest memory not one span on the host | 2: converted into the bounce buffer (one, grown to the largest picture), then copied | `CONVERT` + `BOUNCE` |
+| audio samples (`host-media-sample`) | 1: each read from the decoder's plane, converted to 16 bits there, stored by the HLE | `SAMPLE` |
+
+Not built yet: decoding straight into guest memory. It is safe for an intra-only codec (JPEG) when the guest's
+buffer has the decoder's layout (planar Y'CbCr, the pitch `avcodec_align_dimensions2` asks, the rows past the
+picture's height and width writable); for a codec with references (H.264) never, since the guest may write over a
+picture the decoder still predicts from. No HLE asks a decoder's own layout today (cellJpgDec asks RGB), so it
+waits for one (a decision: [Decisions](#decisions)).
+
+## Which calls block
+
+The ffmpeg back end opens each decoder with one thread, libavcodec's default: the decode runs inside
+`avcodec_send_packet` on the calling thread (the HLE's), and `avcodec_receive_frame` only hands the frame over. So
+`host-media-decode` is synchronous CPU work and never waits on another thread. FFmpeg's frame threads would make
+`send_packet` an issue to a worker and `receive_frame` a wait on it (`ff_thread_receive_frame`'s condition
+variable), the frame coming THREADS - 1 packets later: latency the guest sees, not built. Slice threads split one
+picture across workers inside `send_packet` (still synchronous); x264's streams have one slice a picture, so they
+gain nothing. libswscale's `sws_scale` is synchronous on the caller. `avcodec_open2` is synchronous and builds the
+codec's tables: AAC's costs 254 µs, so a stream is opened once.
+
+## Priced as a command ISA
+
+src/hostisa/media/ffmpeg.lisp declares the back end's calls (docs/hostisa.md): `open`, `stage` (by the byte),
+`send-packet` (`:sync` with one thread, `:issue` with frame threads), `receive-frame` (`:sync`, or `:wait` on the
+worker with frame threads), `decode` with its splits, `sws-scale` (by the pixel) and `plane-copy`, with the
+resources they hold (the staging until the decode, the picture slots) and their measured costs a codec
+(`:cost-by-codec`, from tests/media/bench.c). The media state's calls are the HLE's, made when the guest makes
+them; the table is what a solver prices when it schedules a decode against the frame (a decode off the guest's
+thread, a conversion moved to the presenter). isel_hostisa_media prices each codec's decode from the splits:
+
+| Codec | stage | send-packet | receive-frame | decode (p99) | convert |
+|---|---|---|---|---|---|
+| H.264 176x144 | 60 | 92472 | 428 | 92960 (282353) | 155865 |
+| JPEG 320x240 | 776 | 166220 | 396 | 167392 (973851) | 472320 |
+| MP3 frame | 31 | 28594 | 336 | 28961 (37564) | — |
+| AAC frame | 21 | 7339 | 331 | 7691 (11446) | — |
+
+(ns; fbsd-srv shared at load 21 on 6 cores: the p99s are the host's other work.) The conversion costs more than
+H.264's decode at this size: libswscale's accurate path (`SWS_ACCURATE_RND | SWS_FULL_CHR_H_INT`, which the
+JPEG test's tolerance was set with) is slow, and a presenter that samples the planes (a Vulkan YCbCr conversion,
+a shader) takes the copy and the conversion off the CPU. A raw engine's commands are declared the same way, with
+the engine's completion as an event source ([Raw video engines](#raw-video-engines-the-plan)).
+
+## Format descriptions
+
+src/lib/mediafmt describes each covered codec's bitstream as data, as the specifications write their syntax
+tables, at the level a derivation needs; no decoder is written by hand. The vocabulary (syntax.lisp):
+`defmediasyntax` (elements with their codings: `u(n)`, `ul(n)` little-endian bytes, `ue(v)` and `se(v)`
+Exp-Golomb [H264 9.1]; `:when`, `:repeat`, `:while`; values derived with `:let`; sub-syntaxes; checks; the values
+a spec infers for an absent element, `:default`), `defmediatable` (a spec's tables) and `defmediaframing` (how a
+stream is cut: start codes, sync words with the length their header gives, JPEG's markers and segments).
+
+| File | Describes | From |
+|---|---|---|
+| h264.lisp | Annex B start codes; the NAL unit and its emulation prevention (00 00 03); the SPS with scaling lists, VUI and HRD; the PPS; the RBSP trailing bits; the cropped size derived | [H264] B.1.1, 7.3.1, 7.3.2.1.1, 7.3.2.1.1.1, 7.3.2.2, 7.3.2.11, E.1.1, E.1.2, 7.4.2.1.1, Table 6-1 |
+| jpeg.lisp | the markers (which stand alone, which begin a segment), SOFn, SOS, DQT, DHT, DRI, JFIF's APP0 | [T81] B.1.1.3-B.1.1.5, B.2.2-B.2.4, Table B.1; [JFIF] |
+| mpa.lisp | MPEG audio's frame header, its bitrate and rate tables, the frame's length and samples, layer III's side information (MPEG-1, MPEG-2 LSF, MPEG 2.5) | [MPA1] 2.4.1.3, 2.4.1.7, 2.4.2.3, 2.4.3.1; [MPA2] |
+| aac.lisp | the ADTS fixed and variable headers, the sampling frequency table, AudioSpecificConfig with GASpecificConfig | [AAC2] 6.2; [AAC4] 1.6.2.1, 1.6.3.4, 1.A.2.2, 4.4.1 |
+| atrac.lisp | ATRAC9's configuration word and its tables; ATRAC3's WAVE extradata and sound unit start; ATRAC3plus's channel units | [FFMPEG] (no public specification) |
+
+What is left for the derived decoders: H.264's slice header and macroblock layer (CAVLC, CABAC), JPEG's entropy
+coded segments, MP3's main data, AAC's raw data block, ATRAC's spectral units.
+
+**The proof of use.** tools/mediagen/c.lisp derives a C parser for each root syntax, a framing function for each
+framing, and the NAL payload's unescaping, at build time (`media_mfmt`, the build's tests/media/gen/mfmt.h, never
+committed). tests/media/fmt.c (`media_fmt`) reads tests/media/data's streams with them and holds every field
+libavcodec reports to what the derived parser read: H.264's SPS (176x144 after cropping, profile 100, level 11,
+4 references, 2 reordered, 4:2:0 8-bit, the range and siting, 30 fps from the timing info) and PPS (CABAC,
+8x8 transforms), 30 access units cut by the derived Annex B framing; the JPEG frame header (size, components,
+sampling as the pixel format FFmpeg chose); every MP3 and ADTS frame found back to back to the file's end, each
+one's rate, channels, samples and bitrate as the decoder's; an AudioSpecificConfig derived from the ADTS fields,
+whose decoder decodes the raw frames to the same samples as the ADTS ones; 96 ATRAC9 configuration words (6 block
+configurations by 16 rates) read as libavcodec reads them.
+
+## The benchmark
+
+tests/media/bench.c (`media_bench`, ctest label `bench`: `ctest -L bench -R media_bench`; or
+`media_bench tests/media/data SECONDS`) times FFmpeg per codec and stage on the repository's streams. It is the
+baseline the solver's decoders are compared with, on the same streams, for speed and output (bit-exact for the
+decoders and the lossless parts, quality metrics for encoders).
+
+- **Calls**: `send_packet` and `receive_frame`, call by call, the whole stream again and again: median and p99.
+  Packets are given by reference (no copy in `send_packet`).
+- **Stages by subtraction**, where libavcodec can skip one: parse (`skip_frame = AVDISCARD_ALL`: NAL units,
+  parameter sets, slice headers, JPEG's markers and tables, no picture); H.264's loop filter
+  (`skip_loop_filter = AVDISCARD_ALL`). Per packet, the fastest pass (the least disturbed by the host's work).
+- **Stages by samples**: SIGPROF every 100 µs of CPU time (at most FreeBSD's profhz, 8128 Hz) attributed to libavcodec's functions by `nm`, each
+  function classed by name: parse, entropy (CABAC, CAVLC, Huffman, spectral decoding), transform (IDCT, IMDCT,
+  synthesis), prediction and MC, filter, other. A function the compiler inlined is counted as its caller's.
+- **Conversion**: libswscale to RGBA as the media state asks.
+- **Headers**: the derived parsers against FFmpeg's own on the same bytes.
+
+### The baseline
+
+FFmpeg 9.0.2 (libavcodec 63.1.102), as cmake/ffmpeg.cmake builds it: `--enable-static --disable-shared
+--enable-pic --disable-autodetect --disable-everything --disable-programs --disable-doc --disable-network
+--disable-avdevice --disable-avfilter --disable-avformat --disable-swresample --disable-iconv
+--enable-decoder=mp3,atrac3,atrac3p,mjpeg,atrac9,aac,h264 --extra-cflags=-w`, NASM's x86-64 assembly, FreeBSD
+15's clang. fbsd-srv (i5-9400, 6 cores), 2026-12-09, one thread a decoder, 3 s a measure; the host was shared
+(load average 21 on 6 cores), so the medians are upper bounds, the p99s mostly the host's. [MEDIABENCH]
+
+| Codec, stream | a packet (fastest pass) | send+receive median, p99 | parse | entropy | transform | pred+MC | filter | other | derived |
+|---|---|---|---|---|---|---|---|---|---|
+| H.264 High, 176x144, CABAC, 30 AUs | 103.6 µs | 93.0, 281.7 µs | 1.0 µs (skip) 0.4% | 54.3% | 2.9% | 10.2% | 17.6% (18.0 µs by skip) | 14.6% | - |
+| JPEG baseline 4:2:0, 320x240 | 162.7 µs | 166.7, 974.6 µs | 1.0 µs (skip) 0.2% | 58.2% | 35.2% | — | — | 6.4% | - |
+| MP3 layer III, 48 kHz stereo | 28.1 µs | 28.9, 37.2 µs | 0.5% | 22.0% | 74.5% (window 51%, IMDCT, DCT32) | — | — | 3.0% | - |
+| AAC LC, 48 kHz stereo | 7.5 µs | 7.7, 11.4 µs | 0.7% | 42.8% | 25.1% | — | — | 31.5% | - |
+| ATRAC3, ATRAC3plus, ATRAC9 | no stream in the repository | | | | | | | | - |
+
+H.264's top functions: `decode_cabac_residual_nondc_internal` 24%, `ff_h264_decode_mb_cabac` 12%; JPEG's:
+`mjpeg_decode_scan` 62% (its Huffman decoding inlined), `ff_simple_idct8_put_avx` 30%; MP3's:
+`ff_mpadsp_apply_window_fixed` 51%. Conversion to RGBA: 6.2 ns a pixel (176x144: 158 µs; 320x240: 468 µs).
+`avcodec_open2`: H.264 6.3 µs, JPEG 12.5 µs, MP3 2.0 µs, AAC 254 µs.
+
+| Header | derived | FFmpeg's | FFmpeg's, measured as |
+|---|---|---|---|
+| H.264 SPS + PPS (unescaped, parsed) | 1.3 µs | 35.1 µs | a packet of the two through the decoder (its packet path counted) |
+| JPEG, the markers to the scan | 2.3 µs | 3.4 µs | `skip_frame = AVDISCARD_ALL` (its Huffman tables built too) |
+| MP3 frame header | 128 ns | 28 ns | `avpriv_mpegaudio_decode_header` |
+| ADTS header | 115 ns | 72 ns | `ff_adts_header_parse_buf` |
+
+The derived parsers are the descriptions read element by element, with every check, every derived value and the
+structure cleared; FFmpeg's MP3 and ADTS parsers read one word and look up two tables. They are a proof that the
+descriptions are complete, not yet a fast path: the solver's specialisation (the fields a build reads, the checks
+its streams need, a word read once) is what the "derived" column will measure.
+
+## Raw video engines: the plan
+
+FFmpeg decodes on the CPU while the machines have video engines of their own, and so do the hosts. The plan is to
+submit the host engine's command streams where that is plausible, as the GPU back ends do: a back end of this
+state, priced as a command ISA, its commands described as data. Planned, not built; this task touches no iGPU.
+
+**i915 MFX on the UHD 630 (gen 9), first.** The VDBOX's MFX pipeline decodes H.264 and JPEG (and MPEG-2, VC-1,
+VP8); HCP does HEVC and VP9; VDENC encodes. Its commands are already in the tree as data: src/isa/i915/gen
+(cmds.lisp from Mesa's genxml, [MESAINTEL]) has gen 9's `MFX_PIPE_MODE_SELECT`, `MFX_SURFACE_STATE`,
+`MFX_PIPE_BUF_ADDR_STATE`, `MFX_IND_OBJ_BASE_ADDR_STATE`, `MFX_BSP_BUF_BASE_ADDR_STATE`, `MFX_QM_STATE`,
+`MFX_FQM_STATE`, `MFX_AVC_IMG_STATE`, `MFX_AVC_DIRECTMODE_STATE`, `MFX_AVC_REF_IDX_STATE`,
+`MFX_AVC_WEIGHTOFFSET_STATE`, `MFX_AVC_SLICE_STATE`, `MFD_AVC_PICID_STATE`, `MFD_AVC_DPB_STATE`,
+`MFD_AVC_BSD_OBJECT`, `MFX_JPEG_PIC_STATE`, `MFX_JPEG_HUFF_TABLE_STATE`, `MFD_JPEG_BSD_OBJECT` and HCP's and
+VDENC's. The PRM's media volumes ([INTELPRM], the Kaby Lake / Coffee Lake volumes "Command Reference" and "Media
+VDBOX") give their semantics. An H.264 picture is, on the video ring (VCS, `I915_EXEC_BSD`):
+
+1. `MFX_PIPE_MODE_SELECT` (decode, AVC, VLD in the long format: the driver gives the slice header's fields);
+2. `MFX_SURFACE_STATE` (the NV12 output), `MFX_PIPE_BUF_ADDR_STATE` (the output before and after the loop filter,
+   the references, the row stores), `MFX_IND_OBJ_BASE_ADDR_STATE` (the bitstream), `MFX_BSP_BUF_BASE_ADDR_STATE`;
+3. `MFD_AVC_PICID_STATE`, `MFX_AVC_IMG_STATE` (from the SPS and PPS: the picture's size in macroblocks,
+   chroma format, the entropy mode, the 8x8 transform, the QP offsets, weighted prediction), `MFX_QM_STATE` (the
+   scaling lists), `MFD_AVC_DPB_STATE`, `MFX_AVC_DIRECTMODE_STATE` (the references' POCs);
+4. for each slice: `MFX_AVC_REF_IDX_STATE`, `MFX_AVC_WEIGHTOFFSET_STATE`, `MFX_AVC_SLICE_STATE` (from the slice
+   header), `MFD_AVC_BSD_OBJECT` (the slice's data and where its first macroblock's bits start);
+5. `MI_FLUSH_DW` with a post-sync write: the completion, a fence the solver waits on (execbuffer2's sync file).
+
+Every value in steps 3 and 4 is a field of the descriptions (the SPS and PPS are here; the slice header is to be
+described), so the command stream is derived from them as the parsers are: the description says what the bits
+mean, the engine's command tables what it wants, and the mapping between the two is the back end. JPEG is the
+same with `MFX_JPEG_PIC_STATE`, a `MFX_QM_STATE` per table (DQT), `MFX_JPEG_HUFF_TABLE_STATE` (DHT's counts and
+values: the description then keeps them) and a `MFD_JPEG_BSD_OBJECT` a scan. The output is an NV12 surface the
+presenter samples (Vulkan's YCbCr conversion on the same GPU): zero copies from bitstream to the screen but the
+staging. Commands priced: the submission an `:issue`, the fence a `:wait` (or the DRM fd in the frame's one
+deadline wait), the engine's time a picture measured per codec and resolution. Facts from Intel's open drivers
+(intel-vaapi-driver's gen9_mfd.c, media-driver; MIT) as references only.
+
+**NVIDIA NVDEC.** On the Switch side the guest's own video goes to the T210's NVDEC through host1x
+(nvhost-nvdec, not modelled yet: src/sys/horizon/service/nvdrv.lisp) and VIC converts ([T210TRM]); an HLE of it
+lands on this state. As a host back end, a Tegra's or a desktop GPU's NVDEC takes picture parameters close to
+the SPS/PPS/slice fields (the class headers of NVIDIA's open-gpu-doc and open-gpu-kernel-modules, [NVOGD]);
+through nvhost on Linux for Tegra, through the CUDA video API (cuvid) on desktop: an API back end, priced the same.
+
+**Adreno / Venus, Mali video.** Qualcomm's video core (Venus, Iris) and Arm's Mali-V VPUs are driven by
+firmware through message queues; Linux exposes them as V4L2 memory-to-memory devices (stateful: the firmware
+parses; stateless: the driver gives the parsed parameters). A raw back end means their HFI messages ([VENUS]);
+the plausible first step is the V4L2 back end below on those boards.
+
+**VA-API and V4L2 as API back ends.** VA-API (libva: `vaCreateConfig`, `vaBeginPicture`, picture, slice and IQ
+matrix buffers, `vaEndPicture`, `vaSyncSurface`) and V4L2's stateless decoder interface (the H.264 controls:
+SPS, PPS, scaling matrix, decode parameters, slice parameters; [V4L2SL]) take the parsed fields the descriptions
+give, so their parameter buffers are derived the same way. They are rows of `XSPE_MEDIA_HOST`, never a run-time
+choice: `vaapi` on a desktop, `v4l2` on an ARM board.
+
+## Deriving codecs
+
+The solver derives what a build needs, only that ("if needed": a codec no machine of the build decodes is not
+derived), from the descriptions and the build-time context: the codec's profile and levels the machine's
+firmware used, the resolutions it shows (a console's video is a few fixed sizes), the host's CPU and GPU models
+(docs/cost.md).
+
+1. **Parsers** (done for the headers): each syntax becomes straight-line reads; what the build's streams never
+   carry (H.264's interlaced fields, slice groups, 4:4:4) becomes a refusal instead of code, the checks the
+   formats' semantics need stay.
+2. **Entropy decoders**: CAVLC's and Huffman's code tables, CABAC's context models and state transitions, MP3's
+   and AAC's Huffman codebooks are tables of the specifications, data in the descriptions; a decoder is a table
+   walk the solver lays out (a table a code length, a two-level lookup, a state machine) by the cost model.
+3. **Transforms and reconstruction**: the inverse transforms (H.264's integer 4x4 and 8x8, JPEG's IDCT, MDCT,
+   the polyphase synthesis) are defined exactly by the specs (H.264's bit-exactly); the solver selects host
+   instructions for them as isel does for guest code (src/isel), verified against the reference definition.
+4. **Encoders** (for a machine that encodes: the 3DS's camera, a console's video capture) are the same tables
+   inverted: the syntax written instead of read, the entropy coder from the same tables; their choices (mode
+   decision, rate control) are a search the solver prices, held to a quality metric.
+5. **Against FFmpeg**: each derived decoder runs on the benchmark's streams, its output equal to FFmpeg's
+   (bit-exact where the spec is: H.264, the lossless parts, the integer paths) and its time in the "derived"
+   column; a derived decoder replaces FFmpeg's in a build only where it is faster on that build's host.
+6. **Raw engines**: the same descriptions, mapped onto an engine's command tables instead of the CPU's
+   instructions ([Raw video engines](#raw-video-engines-the-plan)).
+
+## Users
+
+| Machine | HLE | Codecs | Through |
+|---|---|---|---|
+| PS3 | src/sys/ps3/lv2/codec.lisp | MP3 (the firmware's flashMP3.pic SPU codec, a frame a call) | open, put, decode, channels, sample |
+| PS3 | src/sys/ps3/lv2/jpgdec.lisp | JPEG (cellJpgDec) | open, input, decode, width, height, components, color, image |
+| PS Vita | src/sys/vita/hle/audiodec.lisp | MP3, AAC, ATRAC9 (sceAudiodec) | open, open-config, input, decode, channels, sample |
+| PS Vita | src/sys/vita/hle/movie.lisp | H.264, AAC (sceAvcdec, SceAvPlayer): stubs today, no decode yet | — |
+
+Not users (their own decoders or not built): the PS2's IPU (src/sys/ps2/ipu.lisp: MPEG-1/2 macroblocks in Lisp,
+the hardware modelled), the 3DS's Y2R (src/sys/ctr/y2r.lisp: a conversion engine, no codec), the PS3's PNG
+(src/sys/ps3/lv2/pngdec.lisp over src/lib/inflate.lisp), the Switch's NVDEC and VIC (nvhost-nvdec and nvhost-vic
+not opened yet), the PSP's and the PS4's codec libraries (not HLE'd yet), the PS3's cellAdec / cellVdec / cellPamf
+(not HLE'd yet). The ATRAC3 and ATRAC3plus decoders are in the FFmpeg build for the PS3's audio libraries, which
+no HLE calls yet.
+
+## Tests
+
+- `media_ffmpeg`: MP3 frames as FFmpeg's own decoder gives them; a JPEG in four pixel formats; the copies counted
+  (staged once, decoded into the stream's slot, three conversions into guest memory, grey as the Y plane, nothing
+  bounced or foreign).
+- `media_none`: every open unbuilt, a handle never made refused; linked without FFmpeg.
+- `media_fmt`: the derived parsers against libavcodec ([Format descriptions](#format-descriptions)).
+- `isel_hostisa_media`: the command table priced.
+- `media_bench` (label bench): [The benchmark](#the-benchmark).
+- The users': `hle_codec`, `hle_jpgdec`, `lower_jpgdec`; the Vita's `vita_sys` (audiodec, in a vita build).
+
+tests/media/data: synthetic streams made by tests/media/data/make.sh from FFmpeg's lavfi test sources (no game
+content): H.264 High 176x144 (x264), AAC LC in ADTS, MP3 (LAME), a baseline JPEG.
+
+## Decisions
+
+Open questions for the maintainer, each with a recommendation:
+
+1. **Conversion on the CPU.** libswscale's accurate path costs 6.2 ns a pixel, more than H.264's decode at
+   QCIF. Recommended: hand Y'CbCr planes to the presenter (Vulkan's sampler YCbCr conversion) where an HLE shows
+   video, and keep libswscale for the images the guest reads back (cellJpgDec), with the fast flags measured
+   against the JPEG test's tolerance.
+2. **Decoding into guest memory** for intra codecs when the guest asks the decoder's own layout. Recommended:
+   build it when an HLE asks planar Y'CbCr (cellJpgDec's YCbCr output, the Vita's sceJpeg), not before.
+3. **Frame threads.** Recommended: never for the guest's decode (a frame of delay a thread); slice threads only for
+   streams with several slices; a decode off the guest's thread is the solver's choice, priced by the table.
+4. **ATRAC streams for the benchmark.** None in the repository and no open encoder. Recommended: fetch FFmpeg's
+   FATE samples (atrac3, atrac3p, atrac9) at configure time for the bench only, as the Opus vectors are
+   (`-DXSPE_OPUS_VECTORS`), never committed.
+5. **A Lisp switch for none.** The build model has no media-ffmpeg / media-none feature, so the Lisp cannot fold
+   `host-media-open` to HOST-MEDIA-UNBUILT at transpile time; it costs one call at a decoder's creation.
+   Recommended: add the switches when a machine wants its codec HLE left out of a none build.
+6. **The first raw engine.** Recommended: i915 MFX H.264 and JPEG on the UHD 630, after the slice header is
+   described (the MFX slice state needs it), behind a gate that never shares the XFCE session's iGPU context.

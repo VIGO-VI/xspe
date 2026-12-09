@@ -1,0 +1,360 @@
+cdc6600   ax 30                                        00000000200476550002
+cdc6600   ax 77: all sign                              77777777777777777777
+cdc6600   lx 77: as 3                                  00000000000000000010
+cdc6600   lx 1: circular                               00000000000000000001
+cdc6600   lxb: left 12                                 75400000000000222464
+cdc6600   lxb: right 6                                 00132760000000333324
+cdc6600   lxb: right past 63, +0                       00000000000000000000
+cdc6600   axb: right 6                                 00132760000000333324
+cdc6600   axb: negative, left 12                       75400000000000222464
+cdc6600   nx                                           20264765000000226200
+cdc6600   nx: Bj                                       00000000000000000006
+cdc6600   nx: negative                                 57513012777777551577
+cdc6600   nx: Bj                                       00000000000000000006
+cdc6600   zx                                           20264765000000226240
+cdc6600   zx: negative                                 57513012777777551537
+cdc6600   nx: zero coefficient, +0                     00000000000000000000
+cdc6600   nx: Bj 48                                    00000000000000000060
+cdc6600   ux                                           00004500333320000077
+cdc6600   ux: Bj                                       00000000000000000034
+cdc6600   ux: Bj                                       00000000000000777743
+cdc6600   ux: negative                                 77773277444457777700
+cdc6600   ux: Bj                                       00000000000000000034
+cdc6600   ux: Bj                                       00000000000000777743
+cdc6600   px                                           20344500333320000077
+cdc6600   px: exponent -34                             17434500333320000077
+cdc6600   px: negative                                 57433277444457777700
+cdc6600   px: negative, exponent -34                   60343277444457777700
+cdc6600   bx-: Xj and not Xk                           00000000000000007070
+cdc6600   bx-: not 0                                   77777777777777777777
+cdc6600   mx 6                                         77000000000000000000
+cdc6600   mx 77: all                                   77777777777777777777
+cdc6600   cx                                           00000000000000000014
+cdc6600   ix: 1 + -1 = +0                              00000000000000000000
+cdc6600   ix: -0 + -0 = -0                             77777777777777777777
+cdc6600   ixs: 3 - 5 = -2                              77777777777777777775
+cdc6600   sx: B0 + -1, extended                        77777777777777777776
+cdc6600   sb: 0 + -0 = +0                              00000000000000000000
+cdc6600   sb: B0 - B0 = +0                             00000000000000000000
+cdc6600   sb0: B0 stays 0                              00000000000000000000
+cdc6600   sa1: A1                                      00000000000000000200
+cdc6600   sa1: X1 loaded                               00000000000000012345
+cdc6600   sa6: X6 stored                               00000000000000054321
+cdc6600   sa2 past FL: zeros                           00000000000000000000
+cdc6600     the address condition                      00000000000000000001
+cdc6600     no exit (mode off)                         00000000000000000000
+cdc6600   zr: -0 is zero                               00000000000000000200
+cdc6600   ng: -0 negative                              00000000000000000200
+cdc6600   ir: 4000 out                                 00000000000000000402
+cdc6600   id: 6000 indefinite                          00000000000000000200
+cdc6600   lt: -1 < 1                                   00000000000000000200
+cdc6600   lt: 3 < 5                                    00000000000000000200
+cdc6600   ge: +0 >= -0                                 00000000000000000200
+cdc6600   lt: -0 < +0                                  00000000000000000200
+cdc6600   eq: -0 is not +0                             00000000000000000402
+cdc6600   jp B1 + K                                    00000000000000000200
+cdc6600   parcels: the next word, parcel 0             00000000000000000404
+cdc6600     X1                                         00000000000000000011
+cdc6600     X4                                         00000000000000000007
+cdc6600   rj: the word at K                            04000001010000000000
+cdc6600   rj: P                                        00000000000000000201
+cdc6600   ps                                           00000000000000000001
+cdc6600   fx: infinite operand, exit                   00000000000000000002
+cdc6600     the word at RA                             00020001010000000000
+cdc6600     P cleared                                  00000000000000000000
+cdc6600     X1 written                                 37770000000000000000
+cdc7600   ax 30                                        00000000200476550002
+cdc7600   ax 77: all sign                              77777777777777777777
+cdc7600   lx 77: as 3                                  00000000000000000010
+cdc7600   lx 1: circular                               00000000000000000001
+cdc7600   lxb: left 12                                 75400000000000222464
+cdc7600   lxb: right 6                                 00132760000000333324
+cdc7600   lxb: right past 63, +0                       00000000000000000000
+cdc7600   axb: right 6                                 00132760000000333324
+cdc7600   axb: negative, left 12                       75400000000000222464
+cdc7600   nx                                           20264765000000226200
+cdc7600   nx: Bj                                       00000000000000000006
+cdc7600   nx: negative                                 57513012777777551577
+cdc7600   nx: Bj                                       00000000000000000006
+cdc7600   zx                                           20264765000000226240
+cdc7600   zx: negative                                 57513012777777551537
+cdc7600   nx: zero coefficient, +0                     00000000000000000000
+cdc7600   nx: Bj 48                                    00000000000000000060
+cdc7600   ux                                           00004500333320000077
+cdc7600   ux: Bj                                       00000000000000000034
+cdc7600   ux: Bj                                       00000000000000777743
+cdc7600   ux: negative                                 77773277444457777700
+cdc7600   ux: Bj                                       00000000000000000034
+cdc7600   ux: Bj                                       00000000000000777743
+cdc7600   px                                           20344500333320000077
+cdc7600   px: exponent -34                             17434500333320000077
+cdc7600   px: negative                                 57433277444457777700
+cdc7600   px: negative, exponent -34                   60343277444457777700
+cdc7600   bx-: Xj and not Xk                           00000000000000007070
+cdc7600   bx-: not 0                                   77777777777777777777
+cdc7600   mx 6                                         77000000000000000000
+cdc7600   mx 77: all                                   77777777777777777777
+cdc7600   cx                                           00000000000000000014
+cdc7600   ix: 1 + -1 = +0                              00000000000000000000
+cdc7600   ix: -0 + -0 = -0                             77777777777777777777
+cdc7600   ixs: 3 - 5 = -2                              77777777777777777775
+cdc7600   sx: B0 + -1, extended                        77777777777777777776
+cdc7600   sb: 0 + -0 = +0                              00000000000000000000
+cdc7600   sb: B0 - B0 = +0                             00000000000000000000
+cdc7600   sb0: B0 stays 0                              00000000000000000000
+cdc7600   sa1: A1                                      00000000000000000200
+cdc7600   sa1: X1 loaded                               00000000000000012345
+cdc7600   sa6: X6 stored                               00000000000000054321
+cdc7600   sa2 past FL: zeros                           00000000000000000000
+cdc7600     the address condition                      00000000000000000001
+cdc7600     no exit (mode off)                         00000000000000000000
+cdc7600   zr: -0 is zero                               00000000000000000200
+cdc7600   ng: -0 negative                              00000000000000000200
+cdc7600   ir: 4000 out                                 00000000000000000402
+cdc7600   id: 6000 indefinite                          00000000000000000200
+cdc7600   lt: -1 < 1                                   00000000000000000200
+cdc7600   lt: 3 < 5                                    00000000000000000200
+cdc7600   ge: +0 >= -0                                 00000000000000000200
+cdc7600   lt: -0 < +0                                  00000000000000000200
+cdc7600   eq: -0 is not +0                             00000000000000000402
+cdc7600   jp B1 + K                                    00000000000000000200
+cdc7600   parcels: the next word, parcel 0             00000000000000000404
+cdc7600     X1                                         00000000000000000011
+cdc7600     X4                                         00000000000000000007
+cdc7600   rj: the word at K                            04000001010000000000
+cdc7600   rj: P                                        00000000000000000201
+cdc7600   ps                                           00000000000000000002
+cdc7600   fx: infinite operand, exit                   00000000000000000002
+cdc7600     the word at RA                             00020001010000000000
+cdc7600     P cleared                                  00000000000000000000
+cdc7600     X1 written                                 37770000000000000000
+cyber173  ax 30                                        00000000200476550002
+cyber173  ax 77: all sign                              77777777777777777777
+cyber173  lx 77: as 3                                  00000000000000000010
+cyber173  lx 1: circular                               00000000000000000001
+cyber173  lxb: left 12                                 75400000000000222464
+cyber173  lxb: right 6                                 00132760000000333324
+cyber173  lxb: right past 63, +0                       00000000000000000000
+cyber173  axb: right 6                                 00132760000000333324
+cyber173  axb: negative, left 12                       75400000000000222464
+cyber173  nx                                           20264765000000226200
+cyber173  nx: Bj                                       00000000000000000006
+cyber173  nx: negative                                 57513012777777551577
+cyber173  nx: Bj                                       00000000000000000006
+cyber173  zx                                           20264765000000226240
+cyber173  zx: negative                                 57513012777777551537
+cyber173  nx: zero coefficient, +0                     00000000000000000000
+cyber173  nx: Bj 48                                    00000000000000000060
+cyber173  ux                                           00004500333320000077
+cyber173  ux: Bj                                       00000000000000000034
+cyber173  ux: Bj                                       00000000000000777743
+cyber173  ux: negative                                 77773277444457777700
+cyber173  ux: Bj                                       00000000000000000034
+cyber173  ux: Bj                                       00000000000000777743
+cyber173  px                                           20344500333320000077
+cyber173  px: exponent -34                             17434500333320000077
+cyber173  px: negative                                 57433277444457777700
+cyber173  px: negative, exponent -34                   60343277444457777700
+cyber173  bx-: Xj and not Xk                           00000000000000007070
+cyber173  bx-: not 0                                   77777777777777777777
+cyber173  mx 6                                         77000000000000000000
+cyber173  mx 77: all                                   77777777777777777777
+cyber173  cx                                           00000000000000000014
+cyber173  ix: 1 + -1 = +0                              00000000000000000000
+cyber173  ix: -0 + -0 = -0                             77777777777777777777
+cyber173  ixs: 3 - 5 = -2                              77777777777777777775
+cyber173  sx: B0 + -1, extended                        77777777777777777776
+cyber173  sb: 0 + -0 = +0                              00000000000000000000
+cyber173  sb: B0 - B0 = +0                             00000000000000000000
+cyber173  sb0: B0 stays 0                              00000000000000000000
+cyber173  sa1: A1                                      00000000000000000200
+cyber173  sa1: X1 loaded                               00000000000000012345
+cyber173  sa6: X6 stored                               00000000000000054321
+cyber173  sa2 past FL: zeros                           00000000000000000000
+cyber173    the address condition                      00000000000000000001
+cyber173    no exit (mode off)                         00000000000000000000
+cyber173  zr: -0 is zero                               00000000000000000200
+cyber173  ng: -0 negative                              00000000000000000200
+cyber173  ir: 4000 out                                 00000000000000000402
+cyber173  id: 6000 indefinite                          00000000000000000200
+cyber173  lt: -1 < 1                                   00000000000000000200
+cyber173  lt: 3 < 5                                    00000000000000000200
+cyber173  ge: +0 >= -0                                 00000000000000000200
+cyber173  lt: -0 < +0                                  00000000000000000200
+cyber173  eq: -0 is not +0                             00000000000000000402
+cyber173  jp B1 + K                                    00000000000000000200
+cyber173  parcels: the next word, parcel 0             00000000000000000404
+cyber173    X1                                         00000000000000000011
+cyber173    X4                                         00000000000000000007
+cyber173  rj: the word at K                            04000001010000000000
+cyber173  rj: P                                        00000000000000000201
+cyber173  ps                                           00000000000000000002
+cyber173  fx: infinite operand, exit                   00000000000000000002
+cyber173    the word at RA                             00020001010000000000
+cyber173    P cleared                                  00000000000000000000
+cyber173    X1 written                                 37770000000000000000
+cyber175  ax 30                                        00000000200476550002
+cyber175  ax 77: all sign                              77777777777777777777
+cyber175  lx 77: as 3                                  00000000000000000010
+cyber175  lx 1: circular                               00000000000000000001
+cyber175  lxb: left 12                                 75400000000000222464
+cyber175  lxb: right 6                                 00132760000000333324
+cyber175  lxb: right past 63, +0                       00000000000000000000
+cyber175  axb: right 6                                 00132760000000333324
+cyber175  axb: negative, left 12                       75400000000000222464
+cyber175  nx                                           20264765000000226200
+cyber175  nx: Bj                                       00000000000000000006
+cyber175  nx: negative                                 57513012777777551577
+cyber175  nx: Bj                                       00000000000000000006
+cyber175  zx                                           20264765000000226240
+cyber175  zx: negative                                 57513012777777551537
+cyber175  nx: zero coefficient, +0                     00000000000000000000
+cyber175  nx: Bj 48                                    00000000000000000060
+cyber175  ux                                           00004500333320000077
+cyber175  ux: Bj                                       00000000000000000034
+cyber175  ux: Bj                                       00000000000000777743
+cyber175  ux: negative                                 77773277444457777700
+cyber175  ux: Bj                                       00000000000000000034
+cyber175  ux: Bj                                       00000000000000777743
+cyber175  px                                           20344500333320000077
+cyber175  px: exponent -34                             17434500333320000077
+cyber175  px: negative                                 57433277444457777700
+cyber175  px: negative, exponent -34                   60343277444457777700
+cyber175  bx-: Xj and not Xk                           00000000000000007070
+cyber175  bx-: not 0                                   77777777777777777777
+cyber175  mx 6                                         77000000000000000000
+cyber175  mx 77: all                                   77777777777777777777
+cyber175  cx                                           00000000000000000014
+cyber175  ix: 1 + -1 = +0                              00000000000000000000
+cyber175  ix: -0 + -0 = -0                             77777777777777777777
+cyber175  ixs: 3 - 5 = -2                              77777777777777777775
+cyber175  sx: B0 + -1, extended                        77777777777777777776
+cyber175  sb: 0 + -0 = +0                              00000000000000000000
+cyber175  sb: B0 - B0 = +0                             00000000000000000000
+cyber175  sb0: B0 stays 0                              00000000000000000000
+cyber175  sa1: A1                                      00000000000000000200
+cyber175  sa1: X1 loaded                               00000000000000012345
+cyber175  sa6: X6 stored                               00000000000000054321
+cyber175  sa2 past FL: zeros                           00000000000000000000
+cyber175    the address condition                      00000000000000000001
+cyber175    no exit (mode off)                         00000000000000000000
+cyber175  zr: -0 is zero                               00000000000000000200
+cyber175  ng: -0 negative                              00000000000000000200
+cyber175  ir: 4000 out                                 00000000000000000402
+cyber175  id: 6000 indefinite                          00000000000000000200
+cyber175  lt: -1 < 1                                   00000000000000000200
+cyber175  lt: 3 < 5                                    00000000000000000200
+cyber175  ge: +0 >= -0                                 00000000000000000200
+cyber175  lt: -0 < +0                                  00000000000000000200
+cyber175  eq: -0 is not +0                             00000000000000000402
+cyber175  jp B1 + K                                    00000000000000000200
+cyber175  parcels: the next word, parcel 0             00000000000000000404
+cyber175    X1                                         00000000000000000011
+cyber175    X4                                         00000000000000000007
+cyber175  rj: the word at K                            04000001010000000000
+cyber175  rj: P                                        00000000000000000201
+cyber175  ps                                           00000000000000000002
+cyber175  fx: infinite operand, exit                   00000000000000000002
+cyber175    the word at RA                             00020001010000000000
+cyber175    P cleared                                  00000000000000000000
+cyber175    X1 written                                 37770000000000000000
+cyber865  ax 30                                        00000000200476550002
+cyber865  ax 77: all sign                              77777777777777777777
+cyber865  lx 77: as 3                                  00000000000000000010
+cyber865  lx 1: circular                               00000000000000000001
+cyber865  lxb: left 12                                 75400000000000222464
+cyber865  lxb: right 6                                 00132760000000333324
+cyber865  lxb: right past 63, +0                       00000000000000000000
+cyber865  axb: right 6                                 00132760000000333324
+cyber865  axb: negative, left 12                       75400000000000222464
+cyber865  nx                                           20264765000000226200
+cyber865  nx: Bj                                       00000000000000000006
+cyber865  nx: negative                                 57513012777777551577
+cyber865  nx: Bj                                       00000000000000000006
+cyber865  zx                                           20264765000000226240
+cyber865  zx: negative                                 57513012777777551537
+cyber865  nx: zero coefficient, +0                     00000000000000000000
+cyber865  nx: Bj 48                                    00000000000000000060
+cyber865  ux                                           00004500333320000077
+cyber865  ux: Bj                                       00000000000000000034
+cyber865  ux: Bj                                       00000000000000777743
+cyber865  ux: negative                                 77773277444457777700
+cyber865  ux: Bj                                       00000000000000000034
+cyber865  ux: Bj                                       00000000000000777743
+cyber865  px                                           20344500333320000077
+cyber865  px: exponent -34                             17434500333320000077
+cyber865  px: negative                                 57433277444457777700
+cyber865  px: negative, exponent -34                   60343277444457777700
+cyber865  bx-: Xj and not Xk                           00000000000000007070
+cyber865  bx-: not 0                                   77777777777777777777
+cyber865  mx 6                                         77000000000000000000
+cyber865  mx 77: all                                   77777777777777777777
+cyber865  cx                                           00000000000000000014
+cyber865  ix: 1 + -1 = +0                              00000000000000000000
+cyber865  ix: -0 + -0 = -0                             77777777777777777777
+cyber865  ixs: 3 - 5 = -2                              77777777777777777775
+cyber865  sx: B0 + -1, extended                        77777777777777777776
+cyber865  sb: 0 + -0 = +0                              00000000000000000000
+cyber865  sb: B0 - B0 = +0                             00000000000000000000
+cyber865  sb0: B0 stays 0                              00000000000000000000
+cyber865  sa1: A1                                      00000000000000000200
+cyber865  sa1: X1 loaded                               00000000000000012345
+cyber865  sa6: X6 stored                               00000000000000054321
+cyber865  sa2 past FL: zeros                           00000000000000000000
+cyber865    the address condition                      00000000000000000001
+cyber865    no exit (mode off)                         00000000000000000000
+cyber865  zr: -0 is zero                               00000000000000000200
+cyber865  ng: -0 negative                              00000000000000000200
+cyber865  ir: 4000 out                                 00000000000000000402
+cyber865  id: 6000 indefinite                          00000000000000000200
+cyber865  lt: -1 < 1                                   00000000000000000200
+cyber865  lt: 3 < 5                                    00000000000000000200
+cyber865  ge: +0 >= -0                                 00000000000000000200
+cyber865  lt: -0 < +0                                  00000000000000000200
+cyber865  eq: -0 is not +0                             00000000000000000402
+cyber865  jp B1 + K                                    00000000000000000200
+cyber865  parcels: the next word, parcel 0             00000000000000000404
+cyber865    X1                                         00000000000000000011
+cyber865    X4                                         00000000000000000007
+cyber865  rj: the word at K                            04000001010000000000
+cyber865  rj: P                                        00000000000000000201
+cyber865  ps                                           00000000000000000002
+cyber865  fx: infinite operand, exit                   00000000000000000002
+cyber865    the word at RA                             00020001010000000000
+cyber865    P cleared                                  00000000000000000000
+cyber865    X1 written                                 37770000000000000000
+cdc6600   xj: P from the package                       00000000000000003000
+cdc6600     FL                                         00000000000000004000
+cdc6600     X5                                         00000000000000000777
+cdc6600     out of monitor mode                        00000000000000000000
+cdc6600     the old P + 1 saved                        00000101000000000000
+cdc6600     the old X5 saved                           00000000000000000555
+cdc6600     the old FL saved                           00010000000000000000
+cyber173  xj: P from the package                       00000000000000003000
+cyber173    FL                                         00000000000000004000
+cyber173    X5                                         00000000000000000777
+cyber173    out of monitor mode                        00000000000000000000
+cyber173    the old P + 1 saved                        00000101000000000000
+cyber173    the old X5 saved                           00000000000000000555
+cyber173    the old FL saved                           00010000000000000000
+cyber175  xj: P from the package                       00000000000000003000
+cyber175    FL                                         00000000000000004000
+cyber175    X5                                         00000000000000000777
+cyber175    out of monitor mode                        00000000000000000000
+cyber175    the old P + 1 saved                        00000101000000000000
+cyber175    the old X5 saved                           00000000000000000555
+cyber175    the old FL saved                           00010000000000000000
+cyber865  xj: P from the package                       00000000000000003000
+cyber865    FL                                         00000000000000004000
+cyber865    X5                                         00000000000000000777
+cyber865    out of monitor mode                        00000000000000000000
+cyber865    the old P + 1 saved                        00000101000000000000
+cyber865    the old X5 saved                           00000000000000000555
+cyber865    the old FL saved                           00010000000000000000
+cyber173  dmv: the first word                          00000000000304050607
+cyber173  dmv: the second                              10111213141516000000
+cyber173  dmv: X0                                      00000000000000000000
+cyber173  dmv: the next word                           00000000000000000101
+cyber173  cu: the third lower, -(2 left + 1)           77777777777777777775
+358 checks, 0 wrong
+[exit 0]

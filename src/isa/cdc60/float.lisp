@@ -211,30 +211,43 @@
 
 ;;; ---- normalize, unpack, pack: 24 to 27 ---------------------------------------------
 
-(defun cdc60-normalize (v round)
-  "-> V normalized (ROUND 1: the round bit, the complement of the sign, enters with the first shift) and the shift count"
+(defun cdc60-norm-shift (v round)
+  "the shift count normalizing V takes (ROUND 1: round normalize): 0 for an infinite or indefinite V, 48 for a zero coefficient"
   (declare (type (unsigned-byte 64) v) (type (unsigned-byte 8) round))
   (let* ((s (f60-sign v)) (u (logxor v s))
          (c (logand u +m48+)) (e (ldb (byte 12 48) u)))
     (declare (type (unsigned-byte 64) s u c) (type (unsigned-byte 32) e))
-    (cond ((= (logand e #o1777) #o1777) (values v 0))
-          ((and (= round 0) (= c 0)) (values 0 48))
-          (t
-           (let ((n 0))
-             (declare (type (unsigned-byte 32) n))
-             (loop
-               (when (or (>= n 48) (logbitp 47 c)) (return))
-               (setq c (logior (ash c 1) (if (and (= n 0) (= round 1)) 1 0)) n (+ n 1)))
-             (let ((b (f60-bias (- (f60-unbias e) n))))
-               (declare (type (signed-byte 32) b))
-               (values (if (< b 0) 0 (logxor (logior (ash (logand b #o7777) 48) c) s)) n)))))))
+    (cond ((= (logand e #o1777) #o1777) 0)
+          ((= c 0) 48)
+          (t (- 47 (- (integer-length c) 1))))))
 
-(defun cdc60-unpack (v)
-  "-> V's coefficient sign-extended to 60 bits, and its exponent as an 18-bit one's complement quantity"
+(defun cdc60-normalize (v round)
+  "V normalized (ROUND 1: the round bit, the complement of the sign, enters with the first shift)"
+  (declare (type (unsigned-byte 64) v) (type (unsigned-byte 8) round))
+  (let* ((s (f60-sign v)) (u (logxor v s))
+         (c (logand u +m48+)) (e (ldb (byte 12 48) u))
+         (n (cdc60-norm-shift v round)))
+    (declare (type (unsigned-byte 64) s u c) (type (unsigned-byte 32) e n))
+    (cond ((= (logand e #o1777) #o1777) v)
+          ((and (= round 0) (= c 0)) 0)
+          (t
+           ;; the shift, the round bit entering first: a half below the
+           ;; coefficient, worth 2^(n-1) after n shifts
+           (let ((c (logand (logior (ash c n) (if (and (= round 1) (> n 0)) (ash 1 (- n 1)) 0)) +m48+))
+                 (b (f60-bias (- (f60-unbias e) n))))
+             (declare (type (unsigned-byte 64) c) (type (signed-byte 32) b))
+             (if (< b 0) 0 (logxor (logior (ash (logand b #o7777) 48) c) s)))))))
+
+(defun cdc60-unpack-coef (v)
+  "V's coefficient sign-extended to 60 bits (UX's Xi)"
   (declare (type (unsigned-byte 64) v))
-  (let* ((s (f60-sign v)) (u (logxor v s)))
-    (declare (type (unsigned-byte 64) s u))
-    (values (logxor (logand u +m48+) s) (wrap 18 (- (ldb (byte 12 48) u) #o2000)))))
+  (let ((s (f60-sign v)))
+    (logxor (logand (logxor v s) +m48+) s)))
+
+(defun cdc60-unpack-exp (v)
+  "V's exponent as an 18-bit one's complement quantity (UX's Bj)"
+  (declare (type (unsigned-byte 64) v))
+  (wrap 18 (- (ldb (byte 12 48) (logxor v (f60-sign v))) #o2000)))
 
 (defun cdc60-pack (c e)
   "the floating point word of coefficient C (60-bit signed) and exponent E (Bj's low 11 bits)"

@@ -16,7 +16,7 @@
     ;; the encodings (ops.lisp)
     #:cdc60-encodings #:cdc60-encoding #:cdc60-parcels #:cdc60-cycles
     ;; the floating point (float.lisp), the step's helpers
-    #:cdc60-fadd #:cdc60-fmul #:cdc60-fdiv #:cdc60-normalize #:cdc60-pack #:cdc60-unpack
+    #:cdc60-fadd #:cdc60-fmul #:cdc60-fdiv #:cdc60-normalize #:cdc60-norm-shift #:cdc60-pack #:cdc60-unpack-coef #:cdc60-unpack-exp
     ;; a machine's devices (io.lisp, XSPE_CDC60_IO)
     #:cdc60-ecs-block #:cdc60-ecs-word
     ;; the exchange jump (exec.lisp)

@@ -168,6 +168,9 @@
 ;;;   (:shorthand "--hda" VAR "FILE" "what" :through "--hdz")       a run of them: VAR a u32 array, one each
 ;;;   (:shorthand "-m" VAR "SIZE" "what" :mib (LO HI))              QEMU's -m: VAR the size in MiB (a M, G or T
 ;;;                                                                 suffix as QEMU's), LO to HI (HI nil: no top)
+;;;   (:device "-device" "DRIVER[,PROP=VALUE]..." "what" (DRIVER...))
+;;;                                                                 QEMU's -device: the cards the machine's bus
+;;;                                                                 takes, each with its properties (cli.lisp)
 ;;;
 ;;; and every other one is refused by name, with what it is and the ones the machine takes; a machine may give
 ;;; its own words for one with (:refuse "--NAME" "why"), and an option of its own of the same name (the PS1's
@@ -181,7 +184,8 @@
       (:qemu "--sd" nil "an SD card")
       (:qemu "--bios" nil "the firmware's ROM image")
       (:qemu "--vgabios" nil "the video card's option ROM image, QEMU's romfile=")
-      (:qemu "-m" nil "the RAM's size"))
+      (:qemu "-m" nil "the RAM's size")
+      (:qemu "-device" nil "a card on the machine's bus (DRIVER[,PROP=VALUE]...)"))
     "every shorthand: (:qemu FIRST LAST-OR-NIL \"what it stands for\")")
   (defun shorthand-names (first last) (if last (range-names first last) (list first)))
   (defun shorthand-of (o)

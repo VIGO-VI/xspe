@@ -34,7 +34,7 @@
 (in-package :sys.q35)
 
 (declaim (type i8259 *pic-m* *pic-s*) (type i8254 *pit*) (type rtc *rtc*) (type uart *uart*)
-         (type u32 *smi-pending* *rtc-index* *rtc-index2* *portb* *post* *apm-c* *apm-s* *debugcon* *reset-req* *dma-said*))
+         (type u32 *smi-pending* *rtc-index* *rtc-index2* *portb* *post* *apm-c* *apm-s* *debugcon* *reset-req*))
 (defparameter *pic-m* (make-i8259))
 (defparameter *pic-s* (make-i8259 :slave-p 1))
 (defparameter *pit* (make-i8254))
@@ -49,7 +49,6 @@
 (defparameter *apm-s* 0)
 (defparameter *debugcon* 0)          ; bytes written
 (defparameter *reset-req* 0)         ; 1: the program asked for a reset (CF9h, port 92h): the CPU loop resets
-(defparameter *dma-said* 0)
 
 (defun pit-now () (floor (* *ticks* +i8254-hz+) +cpu-hz+))
 (defun rtc-now () (floor (* *ticks* +rtc-hz+) +cpu-hz+))
@@ -201,19 +200,7 @@
 (defun fpuerr-port-read (port size) (declare (type u32 port size) (ignorable port size)) #xFF)
 (defun fpuerr-port-write (port size v) (declare (type u32 port size v) (ignorable port size v)) nil)
 
-;;; ---- the 8237s ------------------------------------------------------------------------------------
-
-(define-q35-ports dma (#x00 #x1F) (#x81 #x8F) (#xC0 #xDF))
-(defun dma-port-read (port size) (declare (type u32 port size) (ignorable port size)) 0)
-(defun dma-port-write (port size v)
-  (declare (type u32 port size v) (ignorable size))
-  ;; single mask registers (0Ah, D4h) with the mask bit clear: a channel would run
-  (when (and (or (= port #x0A) (= port #xD4)) (not (logbitp 2 v)) (= *dma-said* 0))
-    (setq *dma-said* 1)
-    (say 0 "q35: the 8237 DMA controller (a channel unmasked at port " (hex port 2) ") is not described: no transfer runs"))
-  nil)
-
-;;; ---- COM1 and debugcon ------------------------------------------------------------------------------
+;;; ---- the 8237s: isa.lisp ------------------------------------------------------------------------
 
 (define-q35-ports com1 (#x3F8 #x3FF))
 (defun com1-port-read (port size)

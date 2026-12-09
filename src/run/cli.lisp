@@ -41,6 +41,15 @@
 ;;;;                                            (--hda, --hdb .. --hdz): each sets
 ;;;;                                            its element of the u32 array VAR
 ;;;;                                            (--hda element 0) as :path does
+;;;;   (:device "-device" "X" "what" (DRIVER...))
+;;;;                                            QEMU's -device DRIVER[,PROP=VALUE]...:
+;;;;                                            DRIVER is ("name" var "what" (PROP...)),
+;;;;                                            VAR becomes 1 when it is named; PROP is
+;;;;                                            ("name" var "what" :one-of (A B ...)) or
+;;;;                                            :range (LO HI), VAR its number (decimal
+;;;;                                            or 0x hex); a PROP not given keeps its
+;;;;                                            VAR's own value (the default). Given
+;;;;                                            again, a driver takes its new values
 ;;;;   (:arg var "X" "what")                    VAR becomes the index of the one
 ;;;;                                            argument that is not an option (a
 ;;;;                                            second one is refused)
@@ -141,6 +150,99 @@
       (if (or (= digits 0) (/= (host-arg-byte i k) -1))
           arg-bad-number
           (* v scale)))))
+
+(defmacro arg-word-at (i k literal)
+  "T when command-line argument I has the string LITERAL at byte K"
+  (let ((v (gensym "I")) (s (gensym "K")))
+    `(let ((,v ,i) (,s ,k))
+       (declare (type u32 ,v ,s))
+       (and ,@(loop for c across literal for j from 0
+                    collect `(= (host-arg-byte ,v (+ ,s ,j)) ,(char-code c)))))))
+
+(declaim (type u32 *arg-end*))
+(defparameter *arg-end* 0 "ARG-NUMBER-FROM's end: the byte after the number")
+
+(defun arg-number-from (i k)
+  "the number (decimal, or hex after 0x or #x) at byte K of command-line argument I, ended by a comma or the
+   argument's end -> ARG-BAD-NUMBER when there is none or it is too large for 32 bits; *ARG-END* the byte after it"
+  (declare (type u32 i k))
+  (let ((at k) (base 10) (v 0) (digits 0))
+    (declare (type u32 at digits) (type u8 base) (type u64 v))
+    (when (and (or (= (host-arg-byte i at) 35) (= (host-arg-byte i at) 48)) (= (host-arg-byte i (+ at 1)) 120))
+      (setq at (+ at 2) base 16))
+    (loop
+      (let ((d (digit-value (host-arg-byte i at) base)))
+        (when (= d 255) (return))
+        (setq v (+ (* v base) d) at (+ at 1) digits (+ digits 1))
+        (when (> v #xFFFFFFFF) (return-from arg-number-from arg-bad-number))))
+    (setq *arg-end* at)
+    (let ((c (host-arg-byte i at)))
+      (if (or (= digits 0) (not (or (= c 44) (= c -1)))) arg-bad-number v))))
+
+(defun device-usage (o)
+  "the usage lines of a :device option, at build time"
+  (let ((s (usage-line (second o) (third o) (fourth o))))
+    (dolist (d (fifth o) s)
+      (setq s (concatenate 'string s (format nil "      ~A: ~A~%" (first d) (third d))))
+      (dolist (p (fourth d))
+        (setq s (concatenate 'string s (format nil "        ~A=N  ~A~%" (first p) (third p))))))))
+
+(defun device-parse (o i parse)
+  "the parse clause of a :device option, at build time: the driver's name, then each PROP=VALUE after a comma"
+  (let ((a (gensym "A")) (k (gensym "K")) (opt (second o)))
+    `((arg-is ,i ,opt)
+      (when (= (host-arg-byte (+ ,i 1) 0) -2)
+        (option-error (host-write-string ,(format nil "~A needs a driver (~A), and the command line ends after it" opt (third o))))
+        (return -1))
+      (let ((,a (+ ,i 1)) (,k 0))
+        (declare (type u32 ,a ,k))
+        (cond
+          ,@(loop for d in (fifth o)
+                  collect
+                  (let ((name (first d)))
+                    `((and (arg-word-at ,a 0 ,name)
+                           (or (= (host-arg-byte ,a ,(length name)) 44) (= (host-arg-byte ,a ,(length name)) -1)))
+                      (setq ,(second d) 1 ,k ,(length name))
+                      (loop while (= (host-arg-byte ,a ,k) 44) do
+                        (setq ,k (+ ,k 1))
+                        (cond
+                          ,@(loop for p in (fourth d)
+                                  collect
+                                  (let* ((pn (format nil "~A=" (first p)))
+                                         (one-of (getf (nthcdr 3 p) :one-of)) (range (getf (nthcdr 3 p) :range))
+                                         (values (cond (one-of (format nil "~{~A~^, ~}"
+                                                                     (mapcar (lambda (x) (if (> x 255) (format nil "0x~(~X~)" x) (format nil "~D" x)))
+                                                                             one-of)))
+                                                       (range (format nil "~D to ~D" (first range) (second range)))
+                                                       (t "a number"))))
+                                    `((arg-word-at ,a ,k ,pn)
+                                      (let ((n (arg-number-from ,a (+ ,k ,(length pn)))))
+                                        (declare (type u64 n))
+                                        (when (or (= n arg-bad-number)
+                                                  ,@(when one-of `((not (or ,@(mapcar (lambda (x) `(= n ,x)) one-of)))))
+                                                  ,@(when range `((< n ,(first range)) (> n ,(second range)))))
+                                          (option-error
+                                            (host-write-string ,(format nil "~A ~A: ~A takes ~A, in '" opt name (first p) values))
+                                            (say-arg ,a)
+                                            (host-write-string "'"))
+                                          (return-from ,parse -1))
+                                        (setq ,(second p) n ,k *arg-end*)))))
+                          (t (option-error
+                               (host-write-string ,(format nil "~A ~A takes the properties ~{~A~^, ~}, in '" opt name
+                                                           (mapcar #'first (fourth d))))
+                               (say-arg ,a)
+                               (host-write-string "'"))
+                             (return-from ,parse -1))))
+                      (unless (= (host-arg-byte ,a ,k) -1)
+                        (option-error (host-write-string ,(format nil "~A ~A: a property is PROP=VALUE after a comma, in '" opt name))
+                                      (say-arg ,a) (host-write-string "'"))
+                        (return-from ,parse -1)))))
+          (t (option-error
+               (host-write-string ,(format nil "~A takes the drivers ~{~A~^, ~}, and was given '" opt (mapcar #'first (fifth o))))
+               (say-arg ,a)
+               (host-write-string "'"))
+             (return-from ,parse -1))))
+      (setq ,i (+ ,i 2)))))
 
 (defun say-arg (i)
   "print command-line argument I"
@@ -266,6 +368,7 @@
                                 (:paths (usage-line (second o) (fourth o) (fifth o)))
                                 (:path-range (usage-line (format nil "~A..~A" (second o) (third o)) (fifth o) (sixth o)))
                                 (:rest (usage-line (second o) (fourth o) (fifth o)))
+                                (:device (device-usage o))
                                 ;; "IMAGE: what it is" in a declaration: the name is the line's start already
                                 (:arg (let* ((what (fourth o)) (name (format nil "~A: " (third o)))
                                              (at (mismatch name what)))
@@ -380,6 +483,7 @@
                               (unless (= (host-arg-byte ,i 0) -2)
                                 (setq ,(third o) ,i))
                               (loop (when (= (host-arg-byte ,i 0) -2) (return)) (setq ,i (+ ,i 1)))))
+                           (:device (device-parse o i parse))
                            (:refuse
                             `((arg-is ,i ,(second o))
                               (option-error (host-write-string ,(third o)))

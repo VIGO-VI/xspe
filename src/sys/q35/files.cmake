@@ -21,5 +21,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/sata.lisp
     ${CMAKE_CURRENT_LIST_DIR}/stdvga.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i8042.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/isa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/board.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp)

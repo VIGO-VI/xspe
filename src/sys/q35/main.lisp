@@ -32,7 +32,37 @@
   (:shorthand "--vgabios" sys.q35:*opt-vgabios* "FILE" "the std VGA's option ROM (default: QEMU's vgabios-stdvga.bin in /usr/local/share/qemu, else /usr/share/qemu)")
   (:paths "--ovmf" (sys.q35:*opt-ovmf-code* sys.q35:*opt-ovmf-vars*) "CODE VARS"
           "OVMF's code and a writable copy of its variable store (its flash is not described yet: refused)")
-  (:shorthand "-m" sys.q35:*opt-mem* "SIZE" "the RAM (default 128 MiB): below 4 GiB to 2816 MiB, else 2 GiB there and the rest from 4 GiB, as QEMU's q35" :mib (16 129024)))
+  (:shorthand "-m" sys.q35:*opt-mem* "SIZE" "the RAM (default 128 MiB): below 4 GiB to 2816 MiB, else 2 GiB there and the rest from 4 GiB, as QEMU's q35" :mib (16 129024))
+  (:device "-device" "DRIVER[,PROP=VALUE]..." "an ISA card on the LPC's ISA side (isa.lisp); given again, its new values"
+   (("sb16" sys.q35:*opt-sb16* "a Sound Blaster 16: DSP 4.05, the CT1745 mixer, an OPL3, an MPU-401 UART"
+     (("iobase" sys.q35:*opt-sb-iobase* "its base (default 0x220)" :one-of (#x220 #x240 #x260 #x280))
+      ("irq" sys.q35:*opt-sb-irq* "its IRQ (default 5)" :one-of (2 5 7 10))
+      ("dma" sys.q35:*opt-sb-dma* "its 8-bit DMA channel (default 1)" :one-of (0 1 3))
+      ("dma16" sys.q35:*opt-sb-dma16* "its 16-bit DMA channel (default 5)" :one-of (5 6 7))
+      ("mpu" sys.q35:*opt-sb-mpu* "its MPU-401's base (default 0x330)" :one-of (#x300 #x330))))
+    ("sbpro2" sys.q35:*opt-sbpro2* "a Sound Blaster Pro 2: DSP 3.02, the CT1345 mixer, an OPL3"
+     (("iobase" sys.q35:*opt-sb-iobase* "its base (default 0x220)" :one-of (#x220 #x240))
+      ("irq" sys.q35:*opt-sb-irq* "its IRQ (default 5)" :one-of (2 5 7 10))
+      ("dma" sys.q35:*opt-sb-dma* "its DMA channel (default 1)" :one-of (0 1 3))))
+    ("sbpro" sys.q35:*opt-sbpro* "a Sound Blaster Pro: DSP 3.00, the CT1345 mixer, its left OPL2"
+     (("iobase" sys.q35:*opt-sb-iobase* "its base (default 0x220)" :one-of (#x220 #x240))
+      ("irq" sys.q35:*opt-sb-irq* "its IRQ (default 5)" :one-of (2 5 7 10))
+      ("dma" sys.q35:*opt-sb-dma* "its DMA channel (default 1)" :one-of (0 1 3))))
+    ("sb2" sys.q35:*opt-sb2* "a Sound Blaster 2.0: DSP 2.01, an OPL2"
+     (("iobase" sys.q35:*opt-sb-iobase* "its base (default 0x220)" :one-of (#x220 #x240))
+      ("irq" sys.q35:*opt-sb-irq* "its IRQ (default 5)" :one-of (2 3 5 7))
+      ("dma" sys.q35:*opt-sb-dma* "its DMA channel (default 1)" :one-of (0 1 3))))
+    ("sb1" sys.q35:*opt-sb1* "a Sound Blaster 1.x: DSP 1.05, an OPL2"
+     (("iobase" sys.q35:*opt-sb-iobase* "its base (default 0x220)" :one-of (#x210 #x220 #x230 #x240 #x250 #x260))
+      ("irq" sys.q35:*opt-sb-irq* "its IRQ (default 5)" :one-of (2 3 5 7))
+      ("dma" sys.q35:*opt-sb-dma* "its DMA channel (default 1)" :one-of (1))))
+    ("gus" sys.q35:*opt-gus* "a Gravis UltraSound: the GF1's 32 voices over its DRAM"
+     (("iobase" sys.q35:*opt-gus-iobase* "its base (default 0x240)" :one-of (#x210 #x220 #x230 #x240 #x250 #x260))
+      ("irq" sys.q35:*opt-gus-irq* "its IRQ (default 11)" :one-of (2 3 5 7 11 12 15))
+      ("dma" sys.q35:*opt-gus-dma* "its DMA channel (default 1)" :one-of (1 3 5 6 7))
+      ("ram" sys.q35:*opt-gus-ram* "its DRAM in KiB (default 1024)" :one-of (256 512 768 1024))))
+    ("adlib" sys.q35:*opt-adlib* "an AdLib: a YM3812 (OPL2)"
+     (("iobase" sys.q35:*opt-adlib-iobase* "its base (default 0x388)" :one-of (#x388)))))))
 
 (defun machine-image-optional-p () t)
 

@@ -11,14 +11,14 @@
 
 (defpackage :sys.q35
   (:use :cl :core :lib :isa.i386 :dev :dev.pci :dev.i8259 :dev.i8254 :dev.rtc :dev.uart :dev.fwcfg :dev.ioapic
-        :dev.lapic :dev.hpet :dev.acpipm)
+        :dev.lapic :dev.hpet :dev.acpipm :dev.isa :dev.opl :dev.sb16 :dev.gus)
   (:export
     ;; params.lisp
     #:+cpu-hz+ #:+ram-max-mib+ #:+bios-max+
     ;; mem.lisp
     #:*ram-size* #:*ram-top* #:*ram-high* #:ram-split #:ram-end #:q35-ram-top #:q35-phys-read #:q35-phys-write #:*a20-mask*
     ;; attach.lisp
-    #:define-q35-pci #:define-q35-ports #:define-q35-mmio #:define-q35-reset
+    #:define-q35-pci #:define-q35-ports #:define-q35-mmio #:define-q35-reset #:define-q35-timer
     ;; board.lisp
     #:q35-isa-irq #:q35-gsi #:q35-reset #:*cpu* #:*ticks* #:*insns* #:*bios-ea* #:*bios-size*
     ;; cpu.lisp
@@ -26,4 +26,8 @@
     ;; the options the machine's devices read (main.lisp sets them)
     #:*opt-bios* #:*opt-ovmf-code* #:*opt-ovmf-vars* #:*opt-mem*
     ;; the shorthands' (sata.lisp, stdvga.lisp: main.lisp declares them)
-    #:*opt-hd* #:*opt-cdrom* #:*opt-vgabios*))
+    #:*opt-hd* #:*opt-cdrom* #:*opt-vgabios*
+    ;; the ISA cards (isa.lisp: main.lisp's -device)
+    #:*opt-sb16* #:*opt-sbpro2* #:*opt-sbpro* #:*opt-sb2* #:*opt-sb1* #:*opt-sb-iobase* #:*opt-sb-irq* #:*opt-sb-dma*
+    #:*opt-sb-dma16* #:*opt-sb-mpu* #:*opt-adlib* #:*opt-adlib-iobase* #:*opt-gus* #:*opt-gus-iobase* #:*opt-gus-irq*
+    #:*opt-gus-dma* #:*opt-gus-ram*))

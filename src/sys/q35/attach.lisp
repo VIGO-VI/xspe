@@ -19,6 +19,8 @@
   (defvar *q35-mmio* nil)
   ;; each: (name): NAME-RESET called at power-on and reset, in load order
   (defvar *q35-resets* nil)
+  ;; each: (name): NAME-SYNC and NAME-NEXT, a device with time of its own (timers-sync, next-event)
+  (defvar *q35-timers* nil)
 
   (defun q35-keep (var entry)
     "ENTRY into the list of symbol VAR, replacing one of the same name: the declarations in load order"
@@ -65,3 +67,10 @@
    MMIO device's state; a PCI function's NAME-RESET is called without this)"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (q35-keep '*q35-resets* '(,name))))
+
+(defmacro define-q35-timer (name)
+  "a device with time of its own: the board calls NAME-SYNC (no arguments) after each run slice, with *TICKS* the
+   machine's time, and NAME-NEXT -> the CPU ticks to its next event (#xFFFFFFFFFFFFFFFF: none), so a halted CPU
+   wakes for it"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (q35-keep '*q35-timers* '(,name))))

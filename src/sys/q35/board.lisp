@@ -155,6 +155,7 @@
     (let ((sci (acpipm-sci *pm*)) (irq (sci-irq)))
       (declare (type u32 sci irq))
       (if (< irq 16) (unless (= (ldb (byte 1 irq) *isa-lines*) sci) (isa-line irq sci)) (q35-gsi irq sci))))
+  (devices-sync)
   (apic-deliver)
   nil)
 
@@ -173,7 +174,7 @@
     (let ((r (rtc-next-event *rtc*)))
       (declare (type u64 r))
       (when (< r #xFFFFFFFF) (setq n (min n (ticks-of r +rtc-hz+)))))
-    (setq n (min n (max 1 (lapic-next-event *lapic*)) (max 1 (hpet-next-event *hpet*))))
+    (setq n (min n (max 1 (lapic-next-event *lapic*)) (max 1 (hpet-next-event *hpet*)) (max 1 (devices-next))))
     n))
 
 ;;; ---- the PCI host: CF8h-CFFh and CF9h's reset ---------------------------------------------------------
@@ -235,7 +236,7 @@
 ;;; ---- the decode, from the declarations ------------------------------------------------------------------
 
 (defmacro define-q35-board ()
-  (let ((pci *q35-pci*) (ports *q35-ports*) (mmio *q35-mmio*) (resets *q35-resets*))
+  (let ((pci *q35-pci*) (ports *q35-ports*) (mmio *q35-mmio*) (resets *q35-resets*) (timers *q35-timers*))
     (flet ((f (name suffix) (q35-fn name suffix))
            (devfn (e) (+ (* 8 (second e)) (third e))))
       (let ((vga (find-if #'eighth pci)))
@@ -391,6 +392,18 @@
              ,@(mapcar (lambda (e) `(,(f (first e) "TICK") cycles)) (remove-if-not #'sixth pci))
              ,@(when (some #'sixth pci) '((intx-sync)))
              nil)
+
+           (defun devices-sync ()
+             "every device with time of its own brought to *TICKS* (define-q35-timer)"
+             ,@(mapcar (lambda (e) `(,(f (first e) "SYNC"))) timers)
+             nil)
+
+           (defun devices-next ()
+             "the CPU ticks to the next event of a device with time of its own"
+             (let ((n #xFFFFFFFFFFFFFFFF))
+               (declare (type u64 n))
+               ,@(mapcar (lambda (e) `(setq n (min n (,(f (first e) "NEXT"))))) timers)
+               n))
 
            (defun say-devices ()
              "the board's devices, for the log"

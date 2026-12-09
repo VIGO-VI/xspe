@@ -196,6 +196,9 @@ foreach(f ${xspe_isa_dirs})
     string(TOUPPER ${isa} ISA)
     set(XSPE_${ISA} ${XSPE_LISP})
 endforeach()
+# the ISAs of the guests' programs (cmake/guests.cmake: Direct3D 12's DXIL), before their guests
+include(${PROJECT_SOURCE_DIR}/cmake/guests.cmake)
+xspe_guests_expand(XSPE_GUESTS ${XSPE_GUESTS})
 # XSPE_OPUS: the Opus decoder (src/lib/opus), which uses LIB. Not an area of every build: the machines and the
 # tests that decode Opus load it after XSPE_LIB.
 set(XSPE_LISP)

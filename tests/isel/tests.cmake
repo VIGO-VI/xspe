@@ -779,6 +779,9 @@ xspe_eval_test(dx12rdna_trace ${XSPE_CORE} ${XSPE_DXIL} ${XSPE_DX12} ${XSPE_RDNA
     ${PROJECT_SOURCE_DIR}/src/isel/dxilrdna.lisp ${PROJECT_SOURCE_DIR}/src/present/ampkg.lisp
     ${PROJECT_SOURCE_DIR}/src/present/vdhosts.lisp ${PROJECT_SOURCE_DIR}/src/present/amframe.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/dx12rdna.lisp ${CMAKE_CURRENT_LIST_DIR}/dx12rdna.lisp)
+# Direct3D 12 as a guest (cmake/guests.cmake): a machine that names dx12 (the Xbox Series, a Windows API layer)
+# gets DXIL before it, and on Vulkan and on amdgpu its two pairs
+add_test(NAME isel_dx12_guest COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_LIST_DIR}/dx12guest.cmake)
 # the same on the device (not a ctest): build the target dx12rdna_dev, run build/tests/dx12rdna_dev
 # (src/isa/rdna/README.md, "Direct3D 12 on the raw AMD host")
 set(xspe_dx12rdna_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute)

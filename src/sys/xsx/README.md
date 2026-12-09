@@ -22,12 +22,18 @@ CPU status: the CPU is in xspe.
 
 - `src/isa/x86` as a guest (the PS5's Zen 2: `src/sys/ps5`)
 - `src/isa/rdna`: RDNA's encodings (the PS5's, a stub)
+- Direct3D 12 as a guest (`src/isa/dx12/README.md`, "As a guest"): the machine will name `dx12`
+  in `XSPE_GUESTS` (with `x86`), and the build adds DXIL and the D3D12 pairs of its GPU host:
+  `dx12vk` and `dxilspv` on Vulkan, `dx12rdna` and `dxilrdna` on the raw amdgpu host. This holds
+  for the Series S too (the same RDNA 2 model, `xbsx`). The maintainer chose this: the machine uses
+  the `dx12*` pairs, as a future Windows API layer will. In `hle` and `mle` the GPU is reached
+  through D3D12, not through RDNA as a guest, so the amdgpu host's one RDNA model is the host's.
 
 ## What is missing, in order
 
 1. The Xbox One's OS work first (`src/sys/xone`, a skeleton)
 2. RDNA 2's shader semantics in `src/isa/rdna`
-3. Direct3D 12 for Xbox and DirectStorage as HLE
+3. Direct3D 12 for Xbox and DirectStorage as HLE: the calls into core:gfx are the `dx12*` pairs'
 
 ## Quirks to keep in mind
 

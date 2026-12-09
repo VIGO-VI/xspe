@@ -3,6 +3,19 @@
 This directory describes the Microsoft Direct3D 12 API as a host ISA
 acting on `src/core/gfx.lisp`, mirroring `src/isa/vk/` and `src/isa/mtl/`.
 
+
+## As a guest
+
+Direct3D 12 is also a guest API: the Xbox Series X and S (`src/sys/xsx`)
+and a future Windows API layer run a program's D3D12 calls. A machine
+names `dx12` in `XSPE_GUESTS`, and nothing else. `files.cmake` declares
+that D3D12's programs are DXIL (`XSPE_GUEST_PROGRAMS_dx12`), so the build
+puts `dxil` in the guests before `dx12` (`cmake/guests.cmake`). The pair
+glob of `src/isel/files.cmake` then gives each GPU host its two pairs,
+the program pair first: `dxilspv` and `dx12vk` on Vulkan, `dxilrdna` and
+`dx12rdna` on amdgpu. A new GPU host gets D3D12 with a `dxil<host>` and a
+`dx12<host>` file, and no machine changes. Test: `isel_dx12_guest`.
+
 ## Files
 
 - `package.lisp`, `files.cmake`: `ISA.DX12` package and build load order

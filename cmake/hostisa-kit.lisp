@@ -57,3 +57,21 @@
                  :fibers ((machine :gpr 6 :mxcsr t :errno t :canary t :thread 0)
                           (present-tail :gpr 2 :errno t :thread 0))))
         (hostisa-emit-kit 'kit))))
+
+;; The input host's sample point (src/hostisa/input/<host>.lisp): the guest reads its input at its frame's end
+;; (the NES; a machine that says otherwise a property of its own later), the platform's threads priced as above.
+(let ((in (kit-isa "XSPE_INPUT_HOST")) (plat (kit-isa "XSPE_PLATFORM")))
+  (when (and in plat)
+    (let* ((fiber (if (assoc 'kit *hostframes*) (hostisa-frame-fiber-ns (hostisa-frame 'kit)) 200))
+           (c (first (hostisa-input-solve in plat *kit-guest-ns* 0 16666667 *kit-guest-ns* fiber)))
+           (nm (lambda (k) (case k (:after-wait "AFTER_WAIT") (:before-wait "BEFORE_WAIT") (:guest-poll "GUEST_POLL")
+                                   (t (string-upcase (symbol-name k)))))))
+      (host-write-string (format nil "/* input ~A: sample ~A x~D, ~A; input age ~A us, cpu ~A us a frame */"
+                                 (string-downcase (symbol-name in)) (string-downcase (symbol-name (hi-place c))) (hi-k c)
+                                 (string-downcase (symbol-name (hi-way c))) (hostisa-us (hi-age c)) (hostisa-us (hi-cpu c))))
+      (host-newline)
+      (host-write-string "enum { HI_AFTER_WAIT, HI_BEFORE_WAIT, HI_GUEST_POLL };") (host-newline)
+      (host-write-string "enum { HIW_INLINE, HIW_FIBER, HIW_HELPER, HIW_POLL };") (host-newline)
+      (host-write-string (format nil "#define HOSTISA_INPUT_PLACE HI_~A" (funcall nm (hi-place c)))) (host-newline)
+      (host-write-string (format nil "#define HOSTISA_INPUT_K ~D" (hi-k c))) (host-newline)
+      (host-write-string (format nil "#define HOSTISA_INPUT_WAY HIW_~A" (funcall nm (hi-way c)))) (host-newline))))

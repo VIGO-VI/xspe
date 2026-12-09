@@ -735,22 +735,49 @@ CLOCK_MONOTONIC ns), `apply`; the OnComplete's present fence or latch
 time as `frame_vblank`; `AChoreographer_postVsyncCallback`'s frame time
 and next expected vsyncs as the grid; `frame_crtc(1)`.
 
-### Input back ends as hostisas (proposal, for hidsolve)
+### Input back ends as hostisas
 
-Each input back end a table in `src/hostisa/input/<host>.lisp`, its calls
-as commands (poll / issue / wait, cost, fd) and what it delivers, in a
-`:delivers` property of its `defhostisa`:
+Each input back end is a table in `src/hostisa/input/<host>.lisp`: its
+calls as commands (`:kind` poll / issue / wait, `:cost`, `:fd`), its pump
+(`:pump`), a call that blocks until input comes where there is one
+(`:blocking-read`: evdev's read), what it delivers, and what the platform
+forces:
 
-    :delivers ((keyboard :form :stream :encoding :pc-set1 :by host-kbd-byte :cost (:ops 6))
-               (keyboard :form :events :encoding :usage :by hidb-pump)
-               (pad 0 :form :sample :encoding :abstract :by hidb-pump))
+| Input host | Pump's calls | Delivers | Forced | Cost a pump |
+|---|---|---|---|---|
+| none | hidb-pump | pad :sample | | 40 ns (estimate) |
+| sdl3 | sdl-pump-events, pad-read | keyboard :events :usage, pointer, pad :sample | SDL's event thread where SDL has one (Android, web): `:thread (:forced nil)` on unix | 6.5 us (SDL_PumpEvents 6 us, the coordinator's figure) |
+| evdev | read-device a device (non-blocking; `:blocking-read` for a helper) | keyboard :events :linux-key, pointer, pad | | 2 us (estimate) |
+| x11_raw, x11_xinput, x11_core | the parse alone: the read is the window's (`:shares-read (:window win-pump)`) | keyboard :events :x-keycode, pointer | | 0.3 us (estimate) |
+| ainput | drain-queue (hasEvents, getEvent, preDispatch, finish) | keyboard :android-keycode, touch, pad :android-axis | | 4 us (estimate) |
+| rawinput (declared) | get-raw-input-buffer on the window's pump thread | keyboard :pc-set1, pointer, pad :stream :hid-report | `:thread (:forced :helper)` | 3 us (estimate) |
+| dos | kbd-ring-read, joy-buttons, joy-axes (the RC timing loop) | keyboard :stream :pc-set1, keyboard :events :usage, pad :sample | IRQ 1 fills the ring: `:producer (:irq 1 ...)` | 0.6 ms, the axes' loop (estimate) |
 
-(device, `:form` :stream / :events / :sample, `:encoding`, the call that
-reads it, its per-event cost), and `:thread :forced` where it is (rawinput's
-pump thread, SDL's event thread, the DOS keyboard IRQ). The solver then
-places the sample point(s) (before the vblank wait, before or after the
-guest's poll, once or more a frame) and each back end's way (inline,
-fiber, helper, polls). Not done yet: only `hidb-pump` is declared.
+`:delivers` (the shape proposed to hidsolve, which moves its
+`*HID-SOURCES*` rows here):
+
+    :delivers ((DEVICE :form :stream|:events|:sample :encoding ENC :by CALL :cost (:ops N)) ...)
+
+DEVICE keyboard, pointer, touch, pad; ENC :pc-set1, :usage, :abstract,
+:linux-key, :x-keycode, :android-keycode, :hid-report ...; CALL the
+command that reads it (so the schedule and the representation meet at a
+command); `:cost (:ops N)` hidsolve's per-event C cost. Nothing says
+where the data is written: hidsolve chooses that.
+
+The solver (`hostisa-input-solve`, src/isel/hostisa.lisp) places the
+sample (after the deadline wait, before it, or at the guest's own poll)
+and the way (inline, a fiber, a helper thread where there is a blocking
+read or it is forced), priced by an event's mean delay until the guest
+reads it (half a period, plus the read's distance from the newest
+sample, or the handoff for a helper), then the CPU. The kit's header gets
+`HOSTISA_INPUT_PLACE`, `HOSTISA_INPUT_WAY`. On every unix host it
+chooses **the guest's poll, inline**: a sample's age is then only the
+pump's own time, where after the wait it is the guest's whole frame (the
+NES reads at its frame's end). A helper thread (evdev) loses by its
+handoff (4 us against 2). Several samples a frame (polls interleaved)
+only help a guest that reads several times: not offered until a machine
+declares its polls. Not wired yet: hid.c's pump runs where the guest's
+poll runs today, which is what the solver chose; the header is not read.
 
 ## Resolutes as hostisas: a survey
 

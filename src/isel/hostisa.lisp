@@ -381,3 +381,50 @@
   "a switch between FRAME's machine fiber and its wait's fiber (:fibers, the first two) on its :cpu, ns"
   (let* ((cpu (getf frame :cpu)) (fibers (getf frame :fibers)))
     (hostisa-switch-ns cpu (first (hostisa-switch cpu (hostisa-union (cdr (first fibers)) (cdr (second fibers))))))))
+
+;;; Input back ends' sample points (docs/hostisa.md, "Input back ends"). An input host's table names its pump
+;;; (:pump, a :poll command), a call that blocks until input comes where there is one (:blocking-read: evdev's
+;;; read), what it delivers (:delivers, hidsolve's rows), and :thread (:forced WAY) where the platform runs it
+;;; (rawinput's pump thread, the DOS keyboard IRQ, SDL's event thread). The solver places the sample in the frame
+;;; (right after the deadline wait, before it, or at the guest's own poll) and the way it runs (inline, a fiber,
+;;; a helper thread applying events as they come, polls interleaved with the guest), priced by an event's mean
+;;; delay until the guest reads it, then the CPU a frame. The guest reads once a frame (POLL-AT ns into its
+;;; frame): an event waits on average half a period for that read, plus the read's distance from the newest
+;;; sample (K samples, polls interleaved with the guest, only help a guest that reads K times: K is the guest's
+;;; polls, 1 until a machine says, so :poll is not offered yet).
+;;; Static: nothing measured says a run-time choice would help.
+
+(defstruct (hinput (:conc-name hi-))
+  (place :after-wait) (k 1) (way :inline) (age 0) (cpu 0))
+
+(defun hostisa-input-price (isa thr place way guest rest refresh poll-at fiber-ns)
+  "the input host ISA's sample under one choice, PLACE and WAY; the guest GUEST ns long reads its input POLL-AT
+   ns into its frame; REST the frame's rest to the vblank, REFRESH the period -> an HINPUT"
+  (let* ((pump (or (hostisa-prop isa :pump) 'hidb-pump))
+         (one (hostcmd-cpu isa pump)) (events (or (hostisa-prop isa :events) 2))
+         (handoff (+ (hostcmd-cpu thr 'helper-handoff) (hostcmd-cpu thr 'kernel-wait)))
+         (wait (max 0 (- refresh guest rest)))
+         (stale (ecase way
+                  (:helper handoff)                 ; the state is current at the read, but for the handoff
+                  ((:inline :fiber :poll)
+                   (ecase place (:after-wait poll-at) (:before-wait (+ poll-at wait)) (:guest-poll one)))))
+         (cpu (ecase way
+                (:helper (* events (+ handoff one)))
+                (:inline one)
+                (:fiber (+ one (* 2 fiber-ns)))
+                (:poll one))))
+    ;; no device, no input to age: only the CPU tells the choices apart
+    (make-hinput :place place :k 1 :way way :age (if (= events 0) 0 (+ (floor refresh 2) stale)) :cpu cpu)))
+
+(defun hostisa-input-solve (isa thr guest rest refresh poll-at fiber-ns)
+  "every choice of input host ISA's sample, the best (youngest input, then least CPU) first; a forced way
+   (:thread (:forced WAY)) the only way"
+  (let ((forced (getf (hostisa-prop isa :thread) :forced)) (out nil))
+    ;; a helper thread needs a call that blocks until input comes (:blocking-read), unless forced
+    (dolist (way (cond (forced (list forced))
+                       ((hostisa-prop isa :blocking-read) '(:inline :fiber :helper))
+                       (t '(:inline :fiber))))
+      (dolist (place (if (eq way :helper) '(:after-wait) '(:guest-poll :after-wait :before-wait)))
+        (push (hostisa-input-price isa thr place way guest rest refresh poll-at fiber-ns) out)))
+    (sort out (lambda (a b) (or (< (hi-age a) (hi-age b))
+                                (and (= (hi-age a) (hi-age b)) (< (hi-cpu a) (hi-cpu b))))))))

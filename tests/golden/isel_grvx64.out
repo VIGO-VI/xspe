@@ -1,0 +1,64 @@
+add ok
+sub ok
+mul ok
+and ok
+or ok
+xor ok
+not ok
+shl ok
+shr ok
+asr ok
+udiv ok (a call out)
+urem ok (a call out)
+sdiv ok (a call out)
+srem ok (a call out)
+eq ok
+ne ok
+ult ok
+ule ok
+slt ok
+sle ok
+popcnt ok (a call out)
+clz ok (a call out)
+select ok
+band ok
+bor ok
+bxor ok
+bnot ok
+fadd ok
+fsub ok
+fmul ok
+fmad ok
+ffma ok
+fdiv ok
+fsqrt ok
+fmin ok
+fmax ok
+fmin2 ok
+fmax2 ok
+frcp ok
+frsq ok
+fex2 ok (a call out)
+flg2 ok (a call out)
+fsin ok (a call out)
+fcos ok (a call out)
+ffloor ok
+ftrunc ok
+ffract ok
+flt ok
+fle ok
+feq ok
+fne ok
+f2i ok
+f2u ok
+i2f ok
+u2f ok
+f2h ok
+h2f ok
+fquant16 ok
+fpack-unorm8 ok
+funpack-unorm8 ok
+graph 0: the interpreter's
+graph 1: the interpreter's
+graph 2: the interpreter's
+lanes checked 122880, wrong 0

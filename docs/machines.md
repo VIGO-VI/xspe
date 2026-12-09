@@ -63,6 +63,13 @@ checks that it does). Replace both when the machine's first area is written.
 | Commodore 64 | `c64` | 8-bit | the CPU is in xspe |
 | NEC TurboGrafx-16 / PC Engine | `pce` | 8-bit | the ISA is in xspe, this CPU's model is not |
 | NEC PC-FX | `pcfx` | V810 | the CPU's ISA is not in xspe |
+| CDC 1604 (1604-A, 1604-C) | `cdc1604` | CDC 48-bit | the CPU is in xspe |
+| CDC 3600 | `cdc3600` | CDC 48-bit | the ISA is in xspe, this CPU's model is not |
+| CDC 3300 (and the 3100, 3200, 3500 of the 3000 lower series) | `cdc3300` | CDC 24-bit | the ISA is not in xspe |
+| CDC Cyber 170-865 and 875 (170 state) | `cy865` | CDC 60-bit, CDC 12-bit | the CPU is in xspe |
+| CDC Cyber 180 (the 800 series in virtual state) | `cy180` | CDC Cyber 180 (64-bit) | the ISA is not in xspe |
+| CDC Cyber 200 model 205 | `cy205` | CDC Cyber 200 (64-bit, vector) | the ISA is not in xspe |
+| CDC Cyber 18 (CDC 1700 line) | `cy18` | CDC 1700 (16-bit) | the ISA is not in xspe |
 
 ## Shared work across the skeletons
 

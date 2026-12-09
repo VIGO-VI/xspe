@@ -2862,6 +2862,14 @@ were read as images.
   24-bit 3200/3300 models are to come.
 - **[C3200RM]** Control Data Corporation. *3200 Computer System Reference
   Manual*, publication 60043800, revision H, 1966-12. Not read yet.
+- **[C180VS]** Control Data Corporation. *CYBER 170/180 Virtual State
+  Hardware Reference*, volume 2, publication 60458890, revision G,
+  1988-08. Not read yet: named by the src/sys/cy180 skeleton, whose facts
+  are *(unverified)*.
+- **[C205HR]** Control Data Corporation. *CYBER 200 Model 205 Computer
+  System Hardware Reference Manual*, publication 60256020, revision C,
+  1983-11. Not read yet: named by the src/sys/cy205 skeleton, whose facts
+  are *(unverified)*.
 - **[C7600RM]** Control Data Corporation. *7600 Computer System Reference
   Manual*, publication 60258200, revision C, 1971-02
   (`pdf/cdc/cyber/cyber_70/7600/`). Not read yet: the 7600 model's

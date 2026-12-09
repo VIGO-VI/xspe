@@ -90,9 +90,13 @@
 ;; a privileged instruction at CPL 3
 (check "rsm" (ia64-exc (run1 (list (ia64-bundle :mii (ia64-slot rsm) (nopi) (nopi))))) +exc-privileged+)
 
-;; refused: the parallel FP, loadrs
-(let ((cpu (run1 (list (ia64-bundle :mfi (nopm) (ia64-slot fpma.s0 :f1 6 :f2 7 :f3 8 :f4 9) (nopi))))))
-  (check "fpma refused" (list (ia64-stop cpu) (ia64-refused cpu)) (list 3 +refused-undescribed+)))
+;; fpma: a pair of singles, 1.5 x 2 + 0.25 and -1 x 3 + 1; refused: loadrs
+(let ((cpu (setup (list (ia64-bundle :mfi (nopm) (ia64-slot fpma.s0 :f1 6 :f2 7 :f3 8 :f4 9) (nopi))))))
+  (setf (aref (ia64-fr cpu) 8) (fr-pair #x3FC00000 #xBF800000)
+        (aref (ia64-fr cpu) 9) (fr-pair #x40000000 #x40400000)
+        (aref (ia64-fr cpu) 7) (fr-pair #x3E800000 #x3F800000))
+  (steps cpu 1)
+  (check "fpma" (aref (ia64-fr cpu) 6) (fr-pair #x40500000 #xC0000000)))
 (let ((cpu (run1 (list (ia64-bundle :mii (ia64-slot loadrs) (nopi) (nopi))))))
   (check "loadrs refused" (list (ia64-stop cpu) (ia64-refused cpu)) (list 3 +refused-rse+)))
 

@@ -34,6 +34,7 @@ is an Illegal Operation fault in it.
 | `mm.lisp` | the multimedia instructions |
 | `mem.lisp` | loads and stores with their completers, control and data speculation, the ALAT, chk, the semaphores, lfetch, the fences |
 | `fp.lisp` | the 82-bit format on core's `:ext82` formats, the FPSR, the fma family, xma, fcmp, fclass, fmin/fmax, frcpa/frsqrta, fcvt, getf/setf, the FR loads and stores |
+| `fpp.lisp` | parallel FP: pairs of singles on core's `:f32`, fpma/fpms/fpnma, fpcmp, fpmin/fpmax/fpamin/fpamax, fpcvt, fprcpa/fprsqrta, fpmerge, fpack, fmix, fsxt, fswap |
 | `sys.lisp` | the privileged instructions (a fault at CPL 3), probe, the data access hints |
 | `branch.lisp` | branches of every type, the loop branches with rotation, alloc, cover, clrrrb, loadrs, the BR, AR, CPUID and user mask moves, nop, hint, break |
 | `exec.lisp` | templates, the bundle step, the executor and decoder, the illegal and refused encodings |
@@ -49,14 +50,12 @@ itanium2 model:
 | A (ALU, I or M unit) | 123 | 123 | 0 | 0 |
 | I | 102 | 99 | 3 (clz, mpy4, mpyshl4) | 0 |
 | M | 1387 | 1349 | 38 (ld16, st16, cmp8xchg16) | 0 |
-| F | 233 | 137 | 0 | 96 |
+| F | 233 | 233 | 0 | 0 |
 | B | 204 | 204 | 0 | 0 |
 | X (with the L slot) | 36 | 36 | 0 | 0 |
 
-The refused (`+refused-undescribed+`, the step stops with stop 3): the
-parallel FP instructions (fpma, fpms, fpnma, fpmax, fpmin, fpamax,
-fpamin, fpcmp, fpcvt, fpmerge, fprcpa, fprsqrta) and fpack, fmix, fsxt,
-fswap. Refused at run time: br.ia (IA-32), loadrs, epc, mov from pmd,
+Every encoding has semantics. Refused at run time (the step stops with
+stop 3): br.ia (IA-32), loadrs, epc, mov from pmd,
 flush to zero (an FPSR field's ftz), big-endian data (PSR.be, RSC.be),
 and the privileged instructions at CPL 0.
 
@@ -121,7 +120,7 @@ check_target_register.
 | `ia64_poulson` | the 9500's instructions on the poulson model |
 | `ia64_options` | the options other than the defaults on the tukwila model: unaligned accesses in hardware, out-of-frame reads of the physical registers |
 | `ia64_enc` | one word per encoding with random fields, read back by binutils' objdump: every one by its own name |
-| `ia64_qemu`, `ia64_nephrite` | programs (tests/isa/ia64/qemu/*.s: rotation loops, calls deep enough to spill, reads past the frame, speculation, the ALU, multimedia, FP) assembled by gas and run in qemu-ia64 or nephrite-ia64 and in xspe: the same registers, NaTs, predicates, LC, EC and FRs |
+| `ia64_qemu`, `ia64_nephrite` | programs (tests/isa/ia64/qemu/*.s: rotation loops, calls deep enough to spill, reads past the frame, speculation, the ALU, multimedia, FP, parallel FP with its flags and fprcpa/fprsqrta's limits) assembled by gas and run in qemu-ia64 or nephrite-ia64 and in xspe: the same registers, NaTs, predicates, LC, EC and FRs |
 | `ia64_regen` | with `XSPE_REGEN`: the generated table is the committed one |
 
 The reference tests are registered only when configure finds an IA-64

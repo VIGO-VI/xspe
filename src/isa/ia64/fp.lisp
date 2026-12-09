@@ -31,11 +31,11 @@
 ;;;; wre 1, pc 3-2, rc 5-4, td 6, the flags v d z o u i in 12-7. A flag is
 ;;;; set in the field the completer .s0-.s3 names. An enabled exception
 ;;;; (its trap bit 0 and the field's td 0) is a Floating-point Exception
-;;;; fault (v d z) or trap (o u i). Flush to zero (ftz 1) is refused, as are
-;;;; the parallel (pair of singles) instructions, fpack, fmix, fsxt and
-;;;; fswap, and the Software Assist cases of frcpa and frsqrta (operands at
-;;;; the ends of the range, which hardware leaves to a system handler):
-;;;; this model computes those as ordinary operands.
+;;;; fault (v d z) or trap (o u i). Flush to zero (ftz 1) is refused. The
+;;;; Software Assist cases of frcpa and frsqrta (operands at the ends of the
+;;;; range, which hardware leaves to a system handler) are computed as
+;;;; ordinary operands. The parallel instructions (pairs of singles) are
+;;;; fpp.lisp's.
 ;;;;
 ;;;; Underflow is detected after rounding *(unverified)*.
 
@@ -361,65 +361,70 @@
 ;; the table's approximation of 1/f3 with p2 = 1
 (defmacro frcpa-body (c)
   (let ((n (sf-of c)))
-    `(progn
-       (check-fr-target f1)
-       (let ((a (fr f2)) (b (fr f3)))
-         (if (or (= a +natval+) (= b +natval+))
-             (progn (set-fr f1 +natval+) (set-pred p2 0))
-             (let ((sp (ia64-fp-special b a 0))
-                   (d (if (or (ia64-fr-denormal-p a) (ia64-fr-denormal-p b)) 1 0))
-                   (x (ia64-fr-in a)) (y (ia64-fr-in b)))
-               (cond
-                 ((/= sp +fr-none+) (fp-finish ,n sp (ia64-fp-special-flags b a 0) 1 0) (set-pred p2 0))
-                 ;; inf/inf, 0/0: V; x/0: Z; inf/x, x/inf, 0/x: the exact result
-                 ((or (and (finf-p :ext82 x) (finf-p :ext82 y)) (and (fzero-p :ext82 x) (fzero-p :ext82 y)))
-                  (fp-finish ,n +fr-indefinite+ 1 1 d) (set-pred p2 0))
-                 ((fzero-p :ext82 y)
-                  (fp-finish ,n (fr-pack (logxor (fr-sign a) (fr-sign b)) #x1FFFF (ash 1 63)) 2 1 d)
-                  (set-pred p2 0))
-                 ((finf-p :ext82 x)
-                  (fp-finish ,n (fr-pack (logxor (fr-sign a) (fr-sign b)) #x1FFFF (ash 1 63)) 0 1 d)
-                  (set-pred p2 0))
-                 ((or (finf-p :ext82 y) (fzero-p :ext82 x))
-                  (fp-finish ,n (fr-pack (logxor (fr-sign a) (fr-sign b)) 0 0) 0 1 d)
-                  (set-pred p2 0))
-                 (t
-                  (multiple-value-bind (sg e s) (ia64-normalize y)
-                    (when (= (ia64-fp-flags cpu ,n 0 d) 1) (raise :float :access :fault))
-                    (set-fr f1 (fr-pack sg (wrap 17 (- #x1FFFF 2 e))
-                                        (logior (ash 1 63) (ash (aref *ia64-recip-table* (bit-field s 55 8)) 53))))
-                    (set-pred p2 1))))))))))
-(defia64 ("frcpa") (:f1 :p2 :f2 :f3) (frcpa-body %c))
+    `(if (= (pred qp) 0)
+         (set-pred p2 0)
+         (progn
+           (check-fr-target f1)
+           (let ((a (fr f2)) (b (fr f3)))
+             (if (or (= a +natval+) (= b +natval+))
+                 (progn (set-fr f1 +natval+) (set-pred p2 0))
+                 (let ((sp (ia64-fp-special b a 0))
+                       (d (if (or (ia64-fr-denormal-p a) (ia64-fr-denormal-p b)) 1 0))
+                       (x (ia64-fr-in a)) (y (ia64-fr-in b)))
+                   (cond
+                     ((/= sp +fr-none+) (fp-finish ,n sp (ia64-fp-special-flags b a 0) 1 0) (set-pred p2 0))
+                     ;; inf/inf, 0/0: V; x/0: Z; inf/x, x/inf, 0/x: the exact result
+                     ((or (and (finf-p :ext82 x) (finf-p :ext82 y)) (and (fzero-p :ext82 x) (fzero-p :ext82 y)))
+                      (fp-finish ,n +fr-indefinite+ 1 1 d) (set-pred p2 0))
+                     ((fzero-p :ext82 y)
+                      (fp-finish ,n (fr-pack (logxor (fr-sign a) (fr-sign b)) #x1FFFF (ash 1 63)) 2 1 d)
+                      (set-pred p2 0))
+                     ((finf-p :ext82 x)
+                      (fp-finish ,n (fr-pack (logxor (fr-sign a) (fr-sign b)) #x1FFFF (ash 1 63)) 0 1 d)
+                      (set-pred p2 0))
+                     ((or (finf-p :ext82 y) (fzero-p :ext82 x))
+                      (fp-finish ,n (fr-pack (logxor (fr-sign a) (fr-sign b)) 0 0) 0 1 d)
+                      (set-pred p2 0))
+                     (t
+                      (multiple-value-bind (sg e s) (ia64-normalize y)
+                        (when (= (ia64-fp-flags cpu ,n 0 d) 1) (raise :float :access :fault))
+                        (set-fr f1 (fr-pack sg (wrap 17 (- #x1FFFF 2 e))
+                                            (logior (ash 1 63) (ash (aref *ia64-recip-table* (bit-field s 55 8)) 53))))
+                        (set-pred p2 1)))))))))))
+;; a qp of 0 clears p2 (Vol. 3, frcpa: "If PR qp is 0, PR p2 is cleared")
+(defia64 ("frcpa") (:f1 :p2 :f2 :f3) (:qp :self) (frcpa-body %c))
 
 ;; frsqrta f1, p2 = f3: NaN, a negative operand (V), zero and +inf give
 ;; themselves (or the NaN) with p2 = 0, else the table's 1/sqrt(f3), p2 = 1.
 ;; FP_REG_EXP_HALF is 0xFFFE, the exponent of 0.5 *(unverified)*.
 (defmacro frsqrta-body (c)
   (let ((n (sf-of c)))
-    `(progn
-       (check-fr-target f1)
-       (let ((b (fr f3)))
-         (if (= b +natval+)
-             (progn (set-fr f1 +natval+) (set-pred p2 0))
-             (let ((sp (ia64-fp-special b 0 0))
-                   (d (if (ia64-fr-denormal-p b) 1 0))
-                   (y (ia64-fr-in b)))
-               (cond
-                 ((/= sp +fr-none+) (fp-finish ,n sp (ia64-fp-special-flags b 0 0) 1 0) (set-pred p2 0))
-                 ((fzero-p :ext82 y) (fp-finish ,n (fr-pack (fr-sign b) 0 0) 0 1 d) (set-pred p2 0))
-                 ((= (fr-sign b) 1) (fp-finish ,n +fr-indefinite+ 1 1 d) (set-pred p2 0))
-                 ((finf-p :ext82 y) (fp-finish ,n b 0 1 d) (set-pred p2 0))
-                 (t
-                  (multiple-value-bind (sg e s) (ia64-normalize y)
-                    (declare (ignore sg))
-                    (when (= (ia64-fp-flags cpu ,n 0 d) 1) (raise :float :access :fault))
-                    (set-fr f1 (fr-pack 0 (wrap 17 (- #xFFFE (ash (- e #xFFFF) -1)))
-                                        (logior (ash 1 63)
-                                                (ash (aref *ia64-recip-sqrt-table*
-                                                           (logior (ash (logand e 1) 7) (bit-field s 56 7)))
-                                                     53))))
-                    (set-pred p2 1))))))))))
-(defia64 ("frsqrta") (:f1 :p2 :f3) (frsqrta-body %c))
+    `(if (= (pred qp) 0)
+         (set-pred p2 0)
+         (progn
+           (check-fr-target f1)
+           (let ((b (fr f3)))
+             (if (= b +natval+)
+                 (progn (set-fr f1 +natval+) (set-pred p2 0))
+                 (let ((sp (ia64-fp-special b 0 0))
+                       (d (if (ia64-fr-denormal-p b) 1 0))
+                       (y (ia64-fr-in b)))
+                   (cond
+                     ((/= sp +fr-none+) (fp-finish ,n sp (ia64-fp-special-flags b 0 0) 1 0) (set-pred p2 0))
+                     ((fzero-p :ext82 y) (fp-finish ,n (fr-pack (fr-sign b) 0 0) 0 1 d) (set-pred p2 0))
+                     ((= (fr-sign b) 1) (fp-finish ,n +fr-indefinite+ 1 1 d) (set-pred p2 0))
+                     ((finf-p :ext82 y) (fp-finish ,n b 0 1 d) (set-pred p2 0))
+                     (t
+                      (multiple-value-bind (sg e s) (ia64-normalize y)
+                        (declare (ignore sg))
+                        (when (= (ia64-fp-flags cpu ,n 0 d) 1) (raise :float :access :fault))
+                        (set-fr f1 (fr-pack 0 (wrap 17 (- #xFFFE (ash (- e #xFFFF) -1)))
+                                            (logior (ash 1 63)
+                                                    (ash (aref *ia64-recip-sqrt-table*
+                                                               (logior (ash (logand e 1) 7) (bit-field s 56 7)))
+                                                         53))))
+                        (set-pred p2 1)))))))))))
+(defia64 ("frsqrta") (:f1 :p2 :f3) (:qp :self) (frsqrta-body %c))
 
 ;;; ---- conversions (F10, F11) ------------------------------------------------------------
 

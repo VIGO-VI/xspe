@@ -65,13 +65,14 @@
    then :uniform (:operands :always :never, or :region: GRV-UNIFORM's rule for the regions' nodes),
    :effect t (a store), :set (:base or a back end), :fold nil (not folded), :hoist t (no operands: made
    in region 0 wherever it is asked for), :cse nil (never found made: a region's node), and its meaning
-   in core's vocabulary (the last form) on 32-bit lanes"
+   in core's vocabulary (the last form) on 32-bit lanes; :okinds the operands' kinds (all :u32 when absent)"
   (let ((uniform (getf (butlast rest) :uniform :operands)) (effect (getf (butlast rest) :effect))
         (set (getf (butlast rest) :set :base)) (fold (getf (butlast rest) :fold t))
-        (hoist (getf (butlast rest) :hoist)) (cse (getf (butlast rest) :cse t)) (body (car (last rest))))
+        (hoist (getf (butlast rest) :hoist)) (cse (getf (butlast rest) :cse t))
+        (okinds (getf (butlast rest) :okinds (mapcar (constantly :u32) params))) (body (car (last rest))))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
        (setq *grv-kinds* (cons '(,name :params ,params :type ,type :uniform ,uniform :effect ,effect :set ,set
-                                       :fold ,fold :hoist ,hoist :cse ,cse :body ,body)
+                                       :fold ,fold :hoist ,hoist :cse ,cse :okinds ,okinds :body ,body)
                                (remove ,name *grv-kinds* :key #'first :test #'string=)))
        ,name)))
 
@@ -92,9 +93,9 @@
 (defgrv-kind "or" (a b) :u32 (logior a b))
 (defgrv-kind "xor" (a b) :u32 (logxor a b))
 (defgrv-kind "not" (a) :u32 (wrap 32 (lognot a)))
-(defgrv-kind "shl" (a b) :u32 (if (< b 32) (wrap 32 (ash a b)) (undefined-behavior)))
-(defgrv-kind "shr" (a b) :u32 (if (< b 32) (ash a (- b)) (undefined-behavior)))
-(defgrv-kind "asr" (a b) :u32 (if (< b 32) (wrap 32 (ash (sext 32 a) (- b))) (undefined-behavior)))
+(defgrv-kind "shl" (a b) :u32 (if (>= b 32) (undefined-behavior) (wrap 32 (ash a b))))
+(defgrv-kind "shr" (a b) :u32 (if (>= b 32) (undefined-behavior) (ash a (- b))))
+(defgrv-kind "asr" (a b) :u32 (if (>= b 32) (undefined-behavior) (wrap 32 (ash (sext 32 a) (- b)))))
 (defgrv-kind "udiv" (a b) :u32 (if (= b 0) (undefined-behavior) (floor a b)))
 (defgrv-kind "urem" (a b) :u32 (if (= b 0) (undefined-behavior) (mod a b)))
 (defgrv-kind "eq" (a b) :bool (b2i (= a b)))
@@ -103,7 +104,12 @@
 (defgrv-kind "ule" (a b) :bool (b2i (<= a b)))
 (defgrv-kind "slt" (a b) :bool (b2i (< (sext 32 a) (sext 32 b))))
 (defgrv-kind "sle" (a b) :bool (b2i (<= (sext 32 a) (sext 32 b))))
-(defgrv-kind "select" (c a b) :u32 (if (= c 1) a b))
+(defgrv-kind "select" (c a b) :u32 :okinds (:bool :u32 :u32) (if (= c 1) a b))
+;; a predicate's logic (bools: a flag's bit)
+(defgrv-kind "band" (a b) :bool :okinds (:bool :bool) (logand a b))
+(defgrv-kind "bor" (a b) :bool :okinds (:bool :bool) (logior a b))
+(defgrv-kind "bxor" (a b) :bool :okinds (:bool :bool) (logxor a b))
+(defgrv-kind "bnot" (a) :bool :okinds (:bool) (logxor a 1))
 (defgrv-kind "load" (s a) :u32 :fold nil 0)                         ; the dword at A of binding IMM
 (defgrv-kind "store" (s a v) :state :effect t :fold nil 0)          ; V to A of binding IMM: the next state
 (defgrv-kind "state0" () :state :uniform :always :fold nil :hoist t 0)        ; binding IMM's state at the start

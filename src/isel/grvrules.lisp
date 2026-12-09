@@ -1,0 +1,194 @@
+;;;; grvrules.lisp - build time: grv's node kinds and two-node fusions on a back end's forms, each plan proved by SAT, written as the back end's tables.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Run when the kit is built (cmake/grvplans.lisp through cmake/isplans.cmake), never at run time
+;;;; (docs/meta.md, "Build time pays, run time does not"). For a scalar host table (a GPU back end's
+;;;; forms as tiles: :i915-scalar, src/isel/i915.lisp from src/isa/i915/eusem.lisp):
+;;;;
+;;;;   - each base kind of grv.lisp that has a meaning: its plan, matched by opmatch.lisp's OP-MATCH-ON
+;;;;     (the cover, or the cheapest single form, proved equal by SAT);
+;;;;   - the fusions: every pattern of two base nodes (an outer kind, one operand an inner kind on distinct
+;;;;     values, the other operands leaves: two u32 values, two bools, the constant 0) that a form other
+;;;;     than the two kinds' own computes for less than the two plans: candidates first filtered by their values on fixed samples (grv-fold for the
+;;;;     pattern, the form's body for the form), then proved by SAT (OP-SAT-FIND-TILE). The kinds that are
+;;;;     undefined for some operands (shifts, division) are not fused, nor are the forms that are.
+;;;;
+;;;; GRV-DUMP-HOST-PLANS writes them as one form the back end loads, (define-grv-host-plans HOST KINDS
+;;;; FUSIONS):
+;;;;   KINDS    ((kind cost plan) ...), a plan a form (name operand ...), an operand the kind's operand
+;;;;            number, (:const n), or a plan in turn;
+;;;;   FUSIONS  ((pattern cost plan) ...), a pattern (kind operand ...) whose operands are a leaf's number
+;;;;            (in the order the leaves first appear), (:const n), or (kind leaf ...): one inner node.
+;;;; The back end turns them into its switch (DEFINE-GRV-HOST-PLANS, its own file): a node's kind picks
+;;;; its form; a fusion's root kind, its inner node's kind and its leaves' equalities are fixed tests.
+
+(in-package :isel)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (export '(grv-host-kind-plans grv-host-fusions grv-dump-host-plans))
+
+  (defun grv-kind-lambda (name)
+    "kind NAME's meaning as (lambda params body)"
+    `(lambda ,(grv-kind-prop name :params) ,(grv-kind-prop name :body)))
+
+  (defun grv-rule-kinds ()
+    "the kinds that have a meaning on their operands: the ones folded"
+    (loop for k in (grv-kind-list)
+          when (and (getf (rest k) :fold) (getf (rest k) :params)) collect (first k)))
+
+  (defun grv-kind-undefined-p (name)
+    (labels ((has (f) (or (equal f '(undefined-behavior)) (and (consp f) (some #'has f)))))
+      (has (grv-kind-prop name :body))))
+
+  (defun grv-plan-written (plan names)
+    "a plan of OP-MATCH-ON (:op form rkind okinds sub ...) with its leaves NAMES -> (form operand ...)"
+    (if (eq (car plan) :leaf)
+        (let ((p (position (second plan) names)))
+          (cond (p p) ((integerp (second plan)) (list :const (second plan)))
+                (t (error "grvrules: a leaf ~S of no operand" (second plan)))))
+        (cons (second plan) (mapcar (lambda (s) (grv-plan-written s names)) (cddddr plan)))))
+
+  (defun grv-host-kind-plans (host)
+    "((kind cost plan) ...) of every kind with a meaning on HOST; a kind not matched is named in the error"
+    (loop for name in (grv-rule-kinds)
+          collect (multiple-value-bind (c plan status)
+                      (op-match-on (grv-kind-lambda name) (grv-kind-prop name :type) (grv-kind-prop name :okinds) host)
+                    (unless (eq status :proved) (error "grvrules: the kind ~A has no plan on this host" name))
+                    (list name c (grv-plan-written plan (grv-kind-prop name :params))))))
+
+  ;; ---- the fusions
+
+  (defparameter *grv-fuse-leaves* '((:u32 a b 0) (:bool p q)) "the leaves an operand of each kind may be")
+
+  (defparameter *grv-fuse-samples*
+    (let ((vs '(0 1 2 3 7 31 32 #x7FFFFFFF #x80000000 #xFFFFFFFF #xFFFFFFFE #x12345678 #x9ABCDEF0 5 100 #x80000001)))
+      (loop for i below 48
+            collect (list (nth (mod i 16) vs) (nth (mod (+ (* i 7) 3) 16) vs) (mod i 2) (mod (floor i 2) 2))))
+    "(a b p q) values")
+
+  (defun grv-fuse-inner (kind)
+    "the inner nodes of result KIND: (name leaf ...) of the kinds fused, their leaves distinct values (an
+     inner node of a constant or of one value twice is simplified by the rewrites, not fused)"
+    (loop for name in (grv-rule-kinds)
+          when (and (eq (grv-kind-prop name :type) kind) (not (grv-kind-undefined-p name)))
+            append (remove-if-not (lambda (n) (and (notany #'integerp (rest n))
+                                                   (= (length (remove-duplicates (rest n))) (length (rest n)))))
+                                  (grv-leaf-tuples (grv-kind-prop name :okinds) (list name)))))
+
+  (defun grv-leaf-tuples (okinds prefix)
+    "PREFIX with each choice of leaves for OKINDS"
+    (if (null okinds)
+        (list prefix)
+        (loop for l in (rest (assoc (car okinds) *grv-fuse-leaves*))
+              append (grv-leaf-tuples (cdr okinds) (append prefix (list l))))))
+
+  (defun grv-fuse-patterns ()
+    "every pattern of an outer kind and one inner node, with at least one leaf that is not a constant"
+    (let ((out nil))
+      (dolist (name (grv-rule-kinds) (nreverse out))
+        (unless (grv-kind-undefined-p name)
+          (let ((oks (grv-kind-prop name :okinds)))
+            (dotimes (i (length oks))
+              (dolist (inner (grv-fuse-inner (nth i oks)))
+                (dolist (pat (grv-leaf-tuples (append (subseq oks 0 i) (nthcdr (1+ i) oks)) (list name)))
+                  (let ((p (append (subseq pat 0 (1+ i)) (list inner) (nthcdr (1+ i) pat))))
+                    (unless (every (lambda (x) (eql x 0)) (grv-pattern-leaves p))
+                      (push p out)))))))))))
+
+  (defun grv-pattern-leaves (p)
+    "P's leaves in order"
+    (loop for x in (rest p) append (if (consp x) (rest x) (list x))))
+
+  (defun grv-pattern-vars (p)
+    "P's leaves that are not constants, each once, in the order they first appear"
+    (let ((out nil))
+      (dolist (x (grv-pattern-leaves p) (nreverse out))
+        (when (and (symbolp x) (not (member x out))) (push x out)))))
+
+  (defun grv-pattern-body (p)
+    "P's meaning: the kinds' bodies with their operands put in"
+    (if (consp p)
+        (sublis (mapcar #'cons (grv-kind-prop (first p) :params) (mapcar #'grv-pattern-body (rest p)))
+                (grv-kind-prop (first p) :body))
+        p))
+
+  (defun grv-pattern-value (p sample)
+    "P's value on SAMPLE (a b p q) by grv-fold, or nil where undefined"
+    (labels ((v (x) (cond ((consp x)
+                           (let* ((ops (mapcar #'v (rest x))))
+                             (if (member nil ops)
+                                 nil
+                                 (let ((r (grv-fold (grv-kind-number (first x)) (or (first ops) 0) (or (second ops) 0)
+                                                    (or (third ops) 0))))
+                                   (if (= r 0) nil (logand r #xFFFFFFFF))))))
+                          ((integerp x) x)
+                          (t (nth (position x '(a b p q)) sample)))))
+      (v p)))
+
+  (defvar *grv-form-fns* nil "(form . its body as a function), made once a build")
+
+  (defun grv-form-fn (tl)
+    "the function of tile TL's form, from its body (a form defined everywhere)"
+    (let ((e (assoc (getf tl :op) *grv-form-fns* :test #'equal)))
+      (if e
+          (cdr e)
+          (let ((f (eval `(lambda ,(getf tl :params) (wrap 32 ,(getf tl :body))))))
+            (push (cons (getf tl :op) f) *grv-form-fns*)
+            f))))
+
+  (defun grv-plan-forms (plan)
+    "the forms a written plan uses"
+    (if (consp plan) (cons (first plan) (loop for x in (rest plan) when (consp x) append (grv-plan-forms x))) nil))
+
+  (defun grv-fuse-candidates (p tiles own)
+    "the tiles whose values agree with P's on every sample, for some order of P's leaves; not the forms
+     OWN (the two kinds' own: a pattern one of them computes alone is a rewrite, not a fusion)"
+    (let* ((vars (grv-pattern-vars p)) (rkind (grv-kind-prop (first p) :type))
+           (vals (mapcar (lambda (s) (grv-pattern-value p s)) *grv-fuse-samples*))
+           (oks (mapcar (lambda (x) (if (member x '(p q)) :bool :u32)) vars)))
+      (remove-if-not
+       (lambda (tl)
+         ;; a form undefined for some operands (division) is not a fusion's
+         (and (eq (getf tl :rkind) rkind) (= (length (getf tl :params)) (length vars))
+              (not (member (getf tl :op) own :test #'equal))
+              (null (nth-value 1 (tile-defined-body tl)))
+              (some (lambda (order)
+                      (let ((f (grv-form-fn tl)))
+                        (loop for s in *grv-fuse-samples* for pv in vals
+                              always (or (null pv)
+                                         (eql pv (apply f (mapcar (lambda (x) (nth (position x '(a b p q)) s)) order)))))))
+                    (op-operand-orders vars oks (getf tl :okinds)))))
+       tiles)))
+
+  (defun grv-host-fusions (host kind-plans)
+    "((pattern cost plan) ...): the two-node patterns one form of HOST computes for less than their kinds'
+     plans together, each proved"
+    (let ((tiles (funcall (host-entry host :tiles))) (cost (host-entry host :cost)) (out nil))
+      (dolist (p (grv-fuse-patterns) (nreverse out))
+        (let* ((inner (find-if #'consp (rest p)))
+               (po (assoc (first p) kind-plans :test #'string=)) (pi (assoc (first inner) kind-plans :test #'string=))
+               (cands (grv-fuse-candidates p tiles (append (grv-plan-forms (third po)) (grv-plan-forms (third pi))))))
+          (when cands
+            (let* ((vars (grv-pattern-vars p))
+                   (oks (mapcar (lambda (x) (if (member x '(p q)) :bool :u32)) vars))
+                   (sum (+ (second po) (second pi))))
+              (multiple-value-bind (c plan)
+                  (op-sat-find-tile (grv-pattern-body p) (grv-kind-prop (first p) :type) vars oks nil cands cost)
+                (let ((np (grv-pattern-numbered p vars)))
+                  ;; (ult a b) and (ult b a) are one pattern of leaves 0 and 1
+                  (when (and plan (< c sum) (not (member np out :key #'first :test #'equal)))
+                    (push (list np c (grv-plan-written plan vars)) out))))))))))
+
+  (defun grv-pattern-numbered (p vars)
+    "P with each leaf its number in VARS, a constant (:const n)"
+    (cons (first p) (mapcar (lambda (x) (cond ((consp x) (grv-pattern-numbered x vars))
+                                              ((integerp x) (list :const x))
+                                              (t (position x vars))))
+                            (rest p))))
+
+  (defun grv-dump-host-plans (name host)
+    "print (define-grv-host-plans NAME KINDS FUSIONS) of HOST"
+    (let* ((kinds (grv-host-kind-plans host)) (fusions (grv-host-fusions host kinds)) (*print-pretty* nil))
+      (format t ";;;; the grv plans of ~(~S~), written by src/isel/grvrules.lisp when the kit is built~%" name)
+      (format t "(in-package :isel)~%(define-grv-host-plans ~S~%  (~{~S~^~%   ~})~%  (~{~S~^~%   ~}))~%"
+              name kinds fusions))))

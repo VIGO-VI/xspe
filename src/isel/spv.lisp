@@ -538,83 +538,17 @@
   (dolist (h *spv-float-hosts*)
     (setq *isel-hosts* (cons h (remove (car h) *isel-hosts* :key #'car)))))
 
-;;; ---- SPIR-V's integer operations matched on a scalar host, each plan proved (one mechanism for the pairs)
+;;; ---- SPIR-V's integer operations matched on a scalar host, each plan proved (opmatch.lisp's OP-MATCH-ON)
 ;;;
-;;; What spvcuda.lisp does for CUDA, for any scalar host table: the BURS cover first, its plan proved
-;;; equal by SAT under the operation's definedness; else the cheapest single tile proved equal, its
-;;; operands in an order of the same kinds. spvi915.lisp uses it; spvcuda.lisp and spvdxil.lisp have
-;;; copies of their own still (a gap, src/isa/i915/README.md).
+;;; spvi915.lisp uses it; spvcuda.lisp and spvdxil.lisp have copies of their own still (a gap,
+;;; src/isa/i915/README.md).
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(spv-strip-undef spv-plan-expr spv-match-int-on))
-
-  (defun spv-strip-undef (body)
-    "BODY (if GUARD (undefined...) DEFINED) -> (values DEFINED (not GUARD)); any other BODY -> BODY, nil"
-    (if (and (consp body) (eq (car body) 'if) (= (length body) 4) (consp (third body))
-             (member (car (third body)) '(undefined undefined-behavior)))
-        (values (fourth body) `(not ,(second body)))
-        (values body nil)))
-
-  (defun spv-kind-width (k) (ecase k (:u32 32) (:f32 32) (:bool 1)))
-
-  (defun spv-plan-expr (plan tiles)
-    "PLAN as a core expression, each tile's defined body with its operands put in"
-    (if (eq (car plan) :leaf)
-        (second plan)
-        (let ((tl (find-if (lambda (x) (and (equal (getf x :op) (second plan)) (eq (getf x :rkind) (third plan))
-                                            (equal (getf x :okinds) (fourth plan))))
-                           tiles)))
-          (unless tl (error "SPV-PLAN-EXPR: no tile ~S ~S ~S" (second plan) (third plan) (fourth plan)))
-          (sublis (mapcar #'cons (getf tl :params) (mapcar (lambda (p) (spv-plan-expr p tiles)) (cddddr plan)))
-                  (tile-defined-body tl)))))
-
-  (defun spv-prove-plan-eq (a b fields assume)
-    "A = B under ASSUME by SAT; a tree the bit-blaster does not take is equal when its canonical form is"
-    (let ((res (prove-same a b :fields fields :assume assume)))
-      (if (and (eq (car res) :unsupported) (equal (canon (let-inline a)) (canon (let-inline b))))
-          '(:proved)
-          res)))
-
-  (defun spv-operand-orders (params okinds t-okinds)
-    "the orders of PARAMS whose kinds are T-OKINDS"
-    (let ((n (length params)) (out nil))
-      (labels ((perms (l) (if (null l) '(()) (loop for x in l append (mapcar (lambda (p) (cons x p)) (perms (remove x l)))))))
-        (dolist (idx (if (<= n 3) (perms (loop for i below n collect i)) (list (loop for i below n collect i))))
-          (when (equal (mapcar (lambda (i) (nth i okinds)) idx) t-okinds)
-            (push (mapcar (lambda (i) (nth i params)) idx) out))))
-      (nreverse out)))
-
-  (defun spv-sat-find-tile (def-body rkind params okinds assume tiles cost)
-    "the cheapest single tile of TILES proved equal to DEF-BODY under ASSUME -> (values cost plan)"
-    (let ((fields (mapcar (lambda (p k) (cons p (spv-kind-width k))) params okinds)) (best nil) (best-plan nil))
-      (dolist (tl tiles (values best best-plan))
-        (when (and (eq (getf tl :rkind) rkind) (= (length (getf tl :params)) (length params)))
-          (let ((c (funcall cost (getf tl :op) rkind)))
-            (when (or (null best) (< c best))
-              (dolist (args (spv-operand-orders params okinds (getf tl :okinds)))
-                (let* ((plan (list* :op (getf tl :op) rkind (getf tl :okinds) (mapcar (lambda (p) (list :leaf p)) args)))
-                       (guard (nth-value 1 (tile-defined-body tl)))
-                       (guard-ok (or (null guard)
-                                     (eq (car (prove-same `(b2i ,(sublis (mapcar #'cons (getf tl :params) args) guard)) 0
-                                                          :fields fields :assume assume))
-                                         :proved))))
-                  (when (and guard-ok
-                             (eq (car (spv-prove-plan-eq def-body (spv-plan-expr plan tiles) fields assume)) :proved))
-                    (setq best c best-plan plan)
-                    (return))))))))))
+  (export '(spv-match-int-on))
 
   (defun spv-match-int-on (op rkind okinds host)
     "SPIR-V integer or bool operation OP on HOST (a scalar host table: :tiles, :cost) -> (values cost plan
      :proved), or (values nil nil :unmatched)"
-    (let* ((lam (canon (let-inline (isa.spirv:spv-sem-lambda op (spv-lane-type rkind 1)
-                                                             :ops (mapcar (lambda (k) (spv-lane-type k 1)) okinds)))))
-           (params (second lam)) (body (car (last (cddr lam))))
-           (tiles (funcall (host-entry host :tiles))) (cost (host-entry host :cost))
-           (fields (mapcar (lambda (p k) (cons p (spv-kind-width k))) params okinds)))
-      (multiple-value-bind (def-body assume) (spv-strip-undef body)
-        (multiple-value-bind (c plan)
-            (with-isel-host (host) (cover (explicit-conditions def-body) rkind params (make-hash-table :test 'equal)))
-          (when (and plan (eq (car (spv-prove-plan-eq def-body (spv-plan-expr plan tiles) fields assume)) :proved))
-            (return-from spv-match-int-on (values c plan :proved))))
-        (multiple-value-bind (c plan) (spv-sat-find-tile def-body rkind params okinds assume tiles cost)
-          (if plan (values c plan :proved) (values nil nil :unmatched)))))))
+    (op-match-on (isa.spirv:spv-sem-lambda op (spv-lane-type rkind 1)
+                                           :ops (mapcar (lambda (k) (spv-lane-type k 1)) okinds))
+                 rkind okinds host)))

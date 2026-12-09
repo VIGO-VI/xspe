@@ -657,6 +657,13 @@ if(DEFINED XSPE_ISEL_SPVI915)
     xspe_eval_test(isel_spvi915 ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_I915_CFL} ${PROJECT_SOURCE_DIR}/src/isa/i915/eusem.lisp
         ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_I915} ${XSPE_ISEL_SPVI915} ${CMAKE_CURRENT_LIST_DIR}/spvi915.lisp)
 endif()
+# grv's node kinds and two-node fusions on gen 9's EU forms, each plan proved by SAT (src/isel/grvrules.lisp):
+# what the kit's build writes for the i915 back end (cmake/grvi915.lisp)
+if(DEFINED XSPE_ISEL_I915)
+    xspe_eval_test(isel_grvi915 ${XSPE_CORE} ${XSPE_I915_CFL} ${PROJECT_SOURCE_DIR}/src/isa/i915/eusem.lisp
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_I915} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp
+        ${PROJECT_SOURCE_DIR}/cmake/grvi915.lisp)
+endif()
 # SPIR-V <-> CUDA/PTX: SAT-matched instruction selection and PTX/SPIR-V module translation
 xspe_eval_test(isel_spvcuda ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_CUDA} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
     ${XSPE_ISEL_CUDA} ${XSPE_ISEL_SPVCUDA} ${CMAKE_CURRENT_LIST_DIR}/spvcuda.lisp)

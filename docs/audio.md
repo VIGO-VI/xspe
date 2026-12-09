@@ -241,7 +241,7 @@ table says the platforms each value builds on.
 
 | `XSPE_AUDIO_HOST` | Platforms | The host |
 |---|---|---|
-| `pcm` (the default) | all | the platform's: FreeBSD and DragonFly `oss`; Linux `pipewire`, `pulse` or `alsa`, the first whose library pkg-config finds; else `sdl3`; on DOS the Sound Blaster or the GUS found |
+| `pcm` (the default) | all | the platform's: FreeBSD and DragonFly `oss`; Linux `pipewire`, `pulse` or `alsa`, the first whose library pkg-config finds; else `sdl3`; on DOS the Sound Blaster or the GUS found; on Android `aaudio`, `opensles` or `tinyalsa`, the first that builds at the API level and ROOTED |
 | `sdl3` | unix | SDL 3's stream (`sdl3.c`): its queue, its resampler, behind the OS mixer; does not pace |
 | `oss` | FreeBSD, DragonFly, Linux, NetBSD | an OSS device (`oss.c`), its buffer the ring |
 | `alsa` | Linux, FreeBSD, DragonFly | an ALSA PCM (`alsa.c`), mmap'd; its buffer the ring, kept by the host |
@@ -250,6 +250,9 @@ table says the platforms each value builds on.
 | `asio` | Windows | an ASIO driver (the win32 resolute's `asio.c`), its double buffers the ring, kept by the host ([ASIO](#asio)) |
 | `sb`, `gus` | DOS | that card alone ([Synth hosts](#synth-hosts)) |
 | `opl2`, `opl3`, `speaker` | DOS | a sound chip playing the audio state as partials on its voices ([Synth hosts](#synth-hosts)) |
+| `aaudio` | Android 8.0 (API 26) and later, an app | an AAudio stream (`android/aaudio.c`), exclusive and low latency, MMAP NOIRQ where the HAL has it; its data callback reads the ring ([docs/android.md](android.md#audio)) |
+| `opensles` | Android API 21 to 25, an app | an OpenSL ES buffer queue (`android/opensles.c`) whose buffers are the ring's periods, enqueued in place |
+| `tinyalsa` | rooted Android (every level), Linux | an ALSA PCM on the kernel's ioctls alone (`unix/tinyalsa.c`), no alsa-lib; the PCM's buffer mapped as the ring |
 | `none` | all | no device: `KIT_AUDIO_OUT`'s file alone |
 
 Only the chosen host's file is compiled into the kit (`CTIL_AUDIO_<HOST>`),

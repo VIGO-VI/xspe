@@ -138,10 +138,13 @@ its code is compiled in:
 |---|---|---|
 | `sdl3` | unix | SDL 3's gamepads (every one a slot), the keyboard (by scancode = usage, in place) and the keyboard as pad 0 when there is a window |
 | `dos` | dos | the PC keyboard through the 8042 and the loader's IRQ 1, set 1 to usages; the gameport at 201h (below) |
-| `none` | unix, dos | nothing connected but slot 0, nothing pressed: tests and headless runs; the pad script still drives slot 0 |
+| `ainput` | Android app (API 21+) | the activity's AInputQueue drained in the pump; unbuffered dispatch from API 30 (`android/ainput.c`, [docs/android.md](android.md#input)) |
+| `evdev` | rooted Android, Linux, FreeBSD | `/dev/input/event*` (or `KIT_INPUT_DEV`), non-blocking reads, CLOCK_MONOTONIC stamps, `KIT_INPUT_GRAB=1` to grab (`unix/evdev.c`) |
+| `none` | unix, dos, android | nothing connected but slot 0, nothing pressed: tests and headless runs; the pad script still drives slot 0 |
 | `sdl` | | an alias: `sdl3` |
+| `android` | | an alias: `ainput` in an app, `evdev` rooted |
 
-Default: `sdl` when SDL 3 is found, `dos` on MS-DOS, else `none`. Configure prints what a
+Default: `sdl` when SDL 3 is found, `dos` on MS-DOS, `android` on Android, else `none`. Configure prints what a
 name resolves to. A row is added to `cmake/switch.cmake`'s
 `xspe_host_option(XSPE_INPUT_HOST ...)` table, as `name|platforms|doc` or,
 for an alias, `name|=candidate,candidate|doc`; a back end that cannot be

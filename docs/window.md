@@ -37,10 +37,15 @@ and no loop in the code.
 | `x11_xcb` | X11 via XCB | winx11.c | VK_KHR_xcb_surface | MIT-SHM pixmaps |
 | `x11_xlib` | X11 via Xlib | winxlib.c | VK_KHR_xlib_surface | XShm (not built yet) |
 | `win_raw` | Win32 on its own pump thread | winwin.c | VK_KHR_win32_surface | DIB section (not built yet) |
+| `android_sc` | an Android app's window with a child ASurfaceControl (API 29+) | winand.c | VK_KHR_android_surface | the window's buffer, locked; scanout: 3 AHardwareBuffers |
+| `android_ndk` | an Android app's ANativeWindow (API 21+) | winand.c | VK_KHR_android_surface | the window's buffer, locked |
+| `android_kms` | rooted Android: the display through atomic KMS (API 21+) | winkms.c | — | dumb buffers, also the scanout buffers |
+| `android_fbdev` | rooted Android: the framebuffer (every level) | winkms.c | — | the framebuffer, two pages panned |
 | `none` | no window system | window.c | — | the platform's direct display, or the screen's own buffer |
 | `sdl` | alias: `sdl3` | | | |
 | `x11` | alias: `x11_xcb`, then `x11_xlib` | | | |
 | `win` | alias: `win_raw` | | | |
+| `android` | alias: `android_sc`, `android_ndk` (app); `android_kms`, `android_fbdev` (rooted), by API level | | | |
 
 The rows are `xspe_host_option`'s (cmake/switch.cmake). An alias resolves at configure time to the first
 candidate that builds and whose library pkg-config finds, and configure prints the result
@@ -82,6 +87,7 @@ the calls later. The table lists every call that can wait and what it waits on. 
 | back end | call | waits on | when |
 |---|---|---|---|
 | all | `win_pump` | nothing (non-blocking drain) | each frame / poll |
+| android_* | see [docs/android.md](android.md#blocking-points) | the transaction's OnComplete (android_sc), a free buffer (android_ndk's lock), a pending flip (android_kms), the vblank (android_fbdev's pan) | per show |
 | x11_xcb | `xcb_connect`, the atoms, `_NET_SUPPORTING_WM_CHECK`, Render's formats | one round trip, sent together | the first `win_open` |
 | x11_xcb | RandR `get_screen_resources_current` | a round trip | open, and on RRScreenChangeNotify |
 | x11_xcb | `read_state` (`_NET_WM_STATE`) | a round trip | a PropertyNotify of that atom |

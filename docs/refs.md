@@ -5892,3 +5892,77 @@ code is never translated or copied. Cite the file and the commit.
   6.2 ns a pixel; avcodec_open2 AAC 254 µs; memcpy 82 ns a thousand bytes.
   The stage shares and the derived headers' times: docs/media.md, "The
   baseline"; the costs in src/hostisa/media/ffmpeg.lisp.
+
+## Android (docs/android.md)
+
+- [NDK-R30] Android NDK r30 (LTS), Pkg.Revision 30.0.16248370,
+  `https://dl.google.com/android/repository/android-ndk-r30-linux.zip`, 738633529 bytes, SHA-1
+  `5107f898313790e449e87eee2183d9a20602dee9` (as published on developer.android.com/ndk/downloads), SHA-256
+  `753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2`. clang 21.0.0, API levels 21 to 37. Its
+  sysroot's uapi headers are Linux 6.19.0's (LINUX_VERSION_CODE 398080); sound/asound.h is SNDRV_PCM_VERSION 2.0.18.
+  Used for API 21 and later; unpacked to ~/.cache/android/ndk-r30, given as XSPE_ANDROID_NDK.
+- [NDK-R23C] Android NDK r23c, Pkg.Revision 23.2.8568313,
+  `https://dl.google.com/android/repository/android-ndk-r23c-linux.zip`, SHA-1
+  `e5053c126a47e84726d9f7173a04686a71f9a67a` (as in dl.google.com/android/repository/repository2-3.xml), SHA-256
+  `6ce94604b77d28113ecd588d425363624a5228d9662450c48d2e4053f8039242`. API levels 16 to 31. Used for API 16 to 20.
+- [NDK-R14B] Android NDK r14b, Pkg.Revision 14.1.3816874,
+  `https://dl.google.com/android/repository/android-ndk-r14b-linux-x86_64.zip`, SHA-1
+  `becd161da6ed9a823e25be5c02955d9cbca1dbeb` (as in the NDK wiki's Unsupported-Downloads page,
+  github.com/android/ndk/wiki/Unsupported-Downloads), SHA-256
+  `0ecc2017802924cf81fffc0f51d342e3e69de6343da892ac9fa1cd79bc106024`. Platforms android-9 to 24, clang 3.8. Used
+  for API 9 to 15.
+- [NDK-R10E] Android NDK r10e (RELEASE.TXT "r10e-rc4 (64-bit)"),
+  `https://dl.google.com/android/repository/android-ndk-r10e-linux-x86_64.zip`, 1110915721 bytes, SHA-1
+  `f692681b007071103277f6edc6f91cb5c5494a32` *(unverified: no published value found on the official pages)*,
+  SHA-256 `ee5f405f3b57c4f5c3b3b8b5d495ae12b660e03d2112e4ed5c728d349f1e520c`. Platforms android-3, 4, 5, 8, 9,
+  12 to 19, 21; clang 3.6. Used for API 1 to 8 (1 and 2 with android-3's static libc).
+- [ANDROID-SDK] Android SDK pieces in ~/.cache/android/sdk, hashes as in
+  dl.google.com/android/repository/repository2-3.xml: cmdline-tools 24.0 (`commandlinetools-linux-17093898_latest.zip`,
+  SHA-1 `004febf4fc1c08a429c3a8bb9811ce5b48c69652`, SHA-256
+  `c71a5ad028f8cd0ed744b0876beb0007f93d082a7ba3e215685bb2b6420da9d3`); build-tools 37.0.0
+  (`build-tools_r37_linux.zip`, SHA-1 `70954e99f4c3d9d46ee70fa32624672fe7cd6ebe`, SHA-256
+  `01af179347cbcd9c208b7f8171f7b21f6dd1d2f85bcd15e88caa51d5d7b86060`; aapt2 2.20-15087165, apksigner 0.9 run as
+  `java -jar lib/apksigner.jar`); platform android-30 (`platform-30_r03.zip`, SHA-1
+  `e7c6280901dcfa511af098d67dd88c4dfcbc6ea2`, SHA-256
+  `f3f5b75744dbf6ee6ed3e8174a71e513bfee502d0bc3463ea97e517bff68d84e`). JDK: openjdk 26.0.2 (/usr/local/bin/java).
+- [NDK-CHANGES] The NDK's changelogs, github.com/android/ndk/wiki (Changelog-r10 to Changelog-r26), read 2026-12:
+  r11 (Froyo and older to be dropped), r15 (Gingerbread dropped, lowest level 14), r16 (armeabi deprecated), r17
+  (ARMv5 and MIPS removed), r18 (API 14 and 15 removed, lowest 16), r23 (16 to 18 to be dropped), r24 (lowest 19),
+  r25 (19 and 20 to be dropped), r26 (lowest 21). Saved in ~/.cache/android/wiki.
+- [BIONIC-PIE] bionic's dynamic linker and PIE: Android 4.1 (API 16) takes PIE executables, Android 5.0 (API 21)
+  refuses dynamic executables that are not PIE (android.googlesource.com/platform/bionic,
+  android-changes-for-ndk-developers.md, "PIE"). A static executable is not loaded by the linker.
+- [NDK-AAUDIO] AAudio, r30's `aaudio/AAudio.h`: every function `__INTRODUCED_IN(26)`.
+  [AAUDIO] developer.android.com/ndk/guides/audio/aaudio/aaudio (read 2026-12): EXCLUSIVE + LOW_LATENCY, the MMAP
+  path from Android 8.1 (API 27) where the HAL has it, the buffer of two bursts.
+- [NDK-SLES] OpenSL ES for Android, developer.android.com/ndk/guides/audio/opensl (read 2026-12): the Android simple
+  buffer queue, Enqueue keeping the caller's address, the fast track's conditions; r30's SLES/OpenSLES.h marks
+  slCreateEngine deprecated in API 30. libOpenSLES first in r10e's android-9.
+- [NDK-SC] r30's `android/surface_control.h`: ASurfaceControl_createFromWindow, ASurfaceTransaction_create, _apply,
+  _setBuffer, _setOnComplete, _setDesiredPresentTime, _setVisibility, ASurfaceTransactionStats_getPreviousReleaseFenceFd
+  `__INTRODUCED_IN(29)`; ASurfaceTransaction_setFrameRate 30; _setOnCommit 31.
+- [NDK-AHB] r30's `android/hardware_buffer.h`: AHardwareBuffer_allocate, _describe, _release,
+  _sendHandleToUnixSocket `__INTRODUCED_IN(26)`; the usage flags COMPOSER_OVERLAY, CPU_WRITE_OFTEN.
+- [AOSP-AHB-SOCKET] AOSP frameworks/native libs/nativewindow/AHardwareBuffer.cpp (branch main, read 2026-12):
+  sendHandleToUnixSocket writes the native handle's ints as data and its fds as one SCM_RIGHTS message.
+- [NDK-CHOREO] r30's `android/choreographer.h`: AChoreographer_getInstance and postFrameCallback 24 (a `long` frame
+  time), postFrameCallback64 29.
+- [NDK-NW] r30's `android/native_window.h`: ANativeWindow_lock, _unlockAndPost, _setBuffersGeometry (android-9's
+  libandroid in r10e); ANativeWindow_setBuffersTransform 26.
+- [NDK-NA] r30's `android/native_activity.h`: ANativeActivity_onCreate and its callbacks (android-9).
+- [NDK-INPUT] r30's `android/input.h`: AInputQueue_getEvent, _hasEvents, _preDispatchEvent, _finishEvent,
+  AKeyEvent_getKeyCode (android-9); AMotionEvent_getAxisValue (android-13); event times in CLOCK_MONOTONIC
+  nanoseconds. [NDK-KEYCODES] r30's `android/keycodes.h`.
+- [ANDROID-VIEW] platform-30's `data/api-versions.xml`: View.requestUnbufferedDispatch(int) since 30,
+  requestUnbufferedDispatch(MotionEvent) since 21.
+- [LINUX-ASOUND] Linux `include/uapi/sound/asound.h` as r30's sysroot has it (6.19.0, PCM protocol 2.0.18): the PCM
+  ioctls and the status/control mmap offsets. tnauapi.h is its pre-time64 subset for the NDKs before r16.
+- [LINUX-INPUT] Linux `include/uapi/linux/input.h` and `input-event-codes.h` as r30's sysroot has them; FreeBSD's
+  `dev/evdev/input.h` (FreeBSD 15). [LINUX-GAMEPAD] the kernel's Documentation/input/gamepad.rst (6.19): BTN_SOUTH
+  etc. by place. [HID-UT] USB HID Usage Tables 1.5, page 07h.
+- [LINUX-KMS] Linux `include/uapi/drm/drm.h` and `drm_mode.h` as r30's sysroot has them: the atomic ioctl,
+  DRM_MODE_ATOMIC_NONBLOCK, DRM_MODE_PAGE_FLIP_EVENT, the dumb buffers, PRIME; IN_FENCE_FD and OUT_FENCE_PTR from
+  Linux 4.10.
+- [QCKGSL-IMPORT] [QCKGSL] msm_kgsl.h as Mesa 26.3.1 keeps it (src/freedreno/vulkan/msm_kgsl.h):
+  IOCTL_KGSL_GPUOBJ_IMPORT (09h, 48h), IOCTL_KGSL_GPUOBJ_INFO (09h, 47h), IOCTL_KGSL_TIMESTAMP_EVENT (09h, 33h,
+  _IOWR), KGSL_USER_MEM_TYPE_DMABUF 3, KGSL_TIMESTAMP_EVENT_FENCE 2; turnip's tu_knl_kgsl.cc takes the same steps.

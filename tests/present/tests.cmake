@@ -96,7 +96,8 @@ if(present_rsx)
     # build has the CPU back end: the interpreter's output, byte for byte (its plans: the kit's, target kit)
     if(XSPE_GRVX64)
         set(present_swgrv_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_X86_BUILD} ${XSPE_PRESENT_SW}
-            ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp
+            ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/x86class.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp
             ${XSPE_GEN_DIR}/grvx64pl.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentsw.lisp
             ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${PROJECT_SOURCE_DIR}/src/sys/ps3/presentswgrv.lisp)
         add_test(NAME present_swgpu_grv

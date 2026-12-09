@@ -60,7 +60,10 @@ h2f ok
 fquant16 ok
 fpack-unorm8 ok
 funpack-unorm8 ok
+called out: select ok
+called out: eq ok
+called out: band ok
 graph 0: the interpreter's
 graph 1: the interpreter's
 graph 2: the interpreter's
-lanes checked 126976, wrong 0
+lanes checked 133120, wrong 0

@@ -77,7 +77,8 @@ endif()
 # its interpreter (grvrun.lisp, the reference and fallback) and the back end, whose plans come right after it
 # (cmake/kit.cmake, cmake/grvx64.lisp)
 if(XSPE_GPU STREQUAL "sw" AND XSPE_HOST STREQUAL "x86")
-    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvx64.lisp)
+    list(APPEND XSPE_LISP ${XSPE_ISEL_GRV} ${CMAKE_CURRENT_LIST_DIR}/grvrun.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/x86class.lisp ${CMAKE_CURRENT_LIST_DIR}/grvx64.lisp)
     set(XSPE_GRVX64 ON)
 endif()
 

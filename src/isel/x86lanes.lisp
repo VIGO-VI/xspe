@@ -1,7 +1,9 @@
-;;;; x86lanes.lisp - the dword lanes of AVX2's VEX.256 forms as an isel host (:x86-lanes), for grv's back end grvx64.lisp.
+;;;; x86lanes.lisp - the dword lanes of the build class's vector forms as an isel host (:x86-lanes), for grv's back end grvx64.lisp.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The host table :x86-lanes (below) is the dword lanes of the VEX.256 forms the build CPU runs: each tile
+;;;; The build's class (x86class.lisp) says which forms: AVX2's VEX.256 ones (below), or the 128-bit VEX or
+;;;; legacy SSE ones (each its own lane body; GRVX64-TILES-XMM). For AVX2:
+;;;; the host table :x86-lanes (below) is the dword lanes of the VEX.256 forms the build CPU runs: each tile
 ;;;; the lane body x86vec.lisp reads off the form's VEX.128 twin (the same SDM operation on each 128-bit
 ;;;; half: the ymm form's body is X86-VMAP256 of the twin's lane function, checked), priced by the ymm
 ;;;; form's cost (docs/cost.md). A bool is a mask on these lanes (:bool-mask: a compare gives 0 or ~0, a
@@ -62,11 +64,35 @@
 
   (defvar *grvx64-tiles* nil)
 
+  (defun grvx64-tiles-xmm ()
+    "the dword-lane tiles of the 128-bit integer forms of the build's class (x86class.lisp: :xmm-vex its
+     VEX.128 forms, :xmm-sse its legacy SSE forms, whose destination is also their first operand): each
+     form's own lane body (x86vec.lisp)"
+    (let ((out nil) (seen nil) (vex (eq (grvx64-class) :xmm-vex)))
+      (dolist (f (isa.x86:x86-form-list) (nreverse out))
+        (let* ((op (isa.x86:x86f-name f)) (n (symbol-name op)))
+          (when (and (eql (isa.x86:x86f-vlen f) 128) (null (isa.x86:x86f-unread f)) (isa.x86:x86f-body f)
+                     (eq vex (char= (char n 0) #\V)) (eq vex (and (member :avx (isa.x86::x86f-cpuid f)) t))
+                     (grvx64-usable-p op))
+            (multiple-value-bind (params body) (x86-lane-body f 32)
+              (when (and params (not (grvx64-float-body-p body)) (not (member body seen :test #'equal)))
+                (push body seen)
+                (let ((ops (isa.x86:x86f-operands f)))
+                  (push (list :op op :rkind :u32 :params params
+                              :okinds (mapcar (lambda (p) (if (x86-imm-operand-p (find p ops :key #'first))
+                                                              (list :imm 8 :zext) :u32))
+                                              params)
+                              :body (canon (let-inline (explicit-conditions body))) :lanes 4)
+                        out)))))))))
+
   (defun grvx64-tiles ()
-    "the dword-lane tiles of the VEX.256 integer forms the build CPU runs (:op the ymm form): a VEX.128 lane
-     tile whose ymm twin has the same lane map; a tile's lanes :u32, an immediate as it is"
+    "the dword-lane tiles of the build class's integer forms: for :ymm the VEX.256 forms the build CPU runs
+     (:op the ymm form), a VEX.128 lane tile whose ymm twin has the same lane map; a tile's lanes :u32, an
+     immediate as it is. For a 128-bit class GRVX64-TILES-XMM"
     (or *grvx64-tiles*
         (setq *grvx64-tiles*
+              (if (not (eq (grvx64-class) :ymm))
+                  (grvx64-tiles-xmm)
               (let ((out nil) (seen nil))
                 (dolist (f (isa.x86:x86-form-list) (nreverse out))
                   (let* ((op (isa.x86:x86f-name f)) (y (and (eql (isa.x86:x86f-vlen f) 128) (null (isa.x86:x86f-unread f))
@@ -92,12 +118,13 @@
                                                                         (list :imm 8 :zext) :u32))
                                                         params)
                                         :body (canon (let-inline (explicit-conditions body))) :lanes 8)
-                                  out)))))))))))
+                                  out))))))))))))
 
   ;; Other spellings of a kind on masks (what :bool-mask makes of it, GRV-MASK-LAMBDA), each proved equal to
   ;; it (GRV-HOST-KIND-PLANS): the cover takes a spelling whose shape its tiles have. They are identities of
   ;; the core vocabulary on 32-bit lanes: ~a is a ^ ~0, a /= b is not a = b, a < b unsigned is the signed
   ;; compare of both with the top bit flipped, a <= b is not b < a, select is a blend on the mask's top bit
+  ;; (or the bits of A where the mask is ~0, B's where it is 0)
   (defun grvx64-spellings (name)
     "the other spellings of kind NAME on masks: lambda bodies over its operands"
     (let ((ones #xFFFFFFFF))
@@ -106,12 +133,13 @@
             ((string= name "ult") `((if (> (sext 32 (logxor b #x80000000)) (sext 32 (logxor a #x80000000))) ,ones 0)))
             ((string= name "ule") `((logxor (if (> (sext 32 (logxor a #x80000000)) (sext 32 (logxor b #x80000000))) ,ones 0) ,ones)))
             ((string= name "sle") `((logxor (if (> (sext 32 a) (sext 32 b)) ,ones 0) ,ones)))
-            ((string= name "select") `((if (= (bit-field c 31 1) 0) b a)))
+            ;; or, as a mask is 0 or ~0, b ^ ((b ^ a) & c) (SSE2: no blend)
+            ((string= name "select") `((if (= (bit-field c 31 1) 0) b a) (logxor b (logand (logxor b a) c))))
             ((string= name "bnot") `((logxor a ,ones)))
             (t nil))))
 
   (defun grvx64-tile-cost (op kind)
-    "the ymm form's price in the build's cost model (docs/cost.md)"
+    "the form's price in the build's cost model (docs/cost.md)"
     (declare (ignore kind))
     (or (isa.x86::x86-form-cost-units op) 1000))
 

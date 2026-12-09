@@ -183,7 +183,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     if(XSPE_GRVX64)
         set(kit_grvx64plans ${XSPE_GEN_DIR}/grvx64pl.lisp)
         set(kit_grvx64plans_in ${XSPE_CORE} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86} ${XSPE_ISEL_GRV}
-            ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/x86lanes.lisp)
+            ${PROJECT_SOURCE_DIR}/src/isel/grvrules.lisp ${PROJECT_SOURCE_DIR}/src/isel/x86class.lisp
+            ${PROJECT_SOURCE_DIR}/src/isel/x86lanes.lisp)
         add_custom_command(OUTPUT ${kit_grvx64plans}
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> "-DINPUT=${kit_grvx64plans_in}"
                 -DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/grvx64.lisp -DOUT=${kit_grvx64plans}

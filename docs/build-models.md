@@ -118,6 +118,16 @@ dispatch**. The recompilers' x86 forms gated by AVX2 or AVX-512, and the C of th
 Dispatch (a form behind CPUID, or a kit compiled per level and picked at start) is left out until a measurement
 shows it makes the run better; see [Open questions](#open-questions).
 
+grv's CPU back end (`src/isel/grvx64.lisp`, the software presenter's shaders) follows the level with no back end
+per level: `src/isel/x86class.lisp` takes the class of vector forms the level runs at the lowest price a lane in
+the level's cost model (AVX2's VEX.256 forms, eight lanes, from `x86-64-v3`; the legacy SSE forms, four lanes,
+at `x86-64-v1` and `v2`; a VEX.128 class for AVX without AVX2), and maps the back end's forms to it. The integer
+kinds' plans are proved by SAT on that class's forms at build time (`cmake/grvx64.lisp`); a float kind takes the
+cheapest of its declared plans whose forms the class has, and a kind with none is answered by the driver (FMA
+and F16C below `v3`; the per-lane shifts below `v3`; the 32-bit multiply at `v1`). `x86-64-v4` takes the AVX2
+class with its own prices (AVX-512's EVEX forms and sixteen lanes are not read yet). `isel_grvx64` has a golden
+per level where the call outs differ (`tests/golden/isel_grvx64.<level>.out`).
+
 ## GPU
 
 **Vulkan** (`cmake/vklimits.cmake`, `cmake/vkdevice.cmake`, `src/isa/vk/limits.lisp`). `XSPE_VK_LIMITS`:

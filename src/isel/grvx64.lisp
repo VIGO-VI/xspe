@@ -1,4 +1,4 @@
-;;;; grvx64.lisp - the x86-64 back end of grv: a graph of grv.lisp lowered to AVX2 code, eight lanes a ymm register, by the build's proved tables.
+;;;; grvx64.lisp - the x86-64 back end of grv: a graph of grv.lisp lowered to the build CPU's vector code (SSE2 to AVX2), by the build's proved tables.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The CPU's back end of the run-time RVSDG (docs/meta.md, "Build time pays, run time does not"), made as
@@ -29,8 +29,15 @@
 ;;;; the point after it. The code is in the code region (host-code-commit-grv) and run by
 ;;;; host-code-run-grv (the unix resolute).
 ;;;;
-;;;; Not yet: SSE2 hosts (a decision for the build model, branch dynbuild); the unsafe float model's forms
-;;;; (XSPE_FLOAT_MODEL, branch i9gpu2); fusions (a fusion's patterns on masks).
+;;;; Every x86-64 level: the text above says AVX2's forms, the build's class (x86class.lisp) maps each to its
+;;;; own (four lanes a register below AVX2, the frame's eight run as two groups: GRVX64-RUN). A float kind's
+;;;; plan is the cheapest of its plans whose forms map ((:alt ...): SSE2 has no ROUNDPS and no blend:
+;;;; GRVX64-RESOLVE); a kind with none is a call out (ffma without FMA, the f16 kinds without F16C). The run
+;;;; time's own operations (a broadcast, a masked store, a test of the lanes, a blend) are the cheapest
+;;;; sequence the class has (GX-BCAST, GX-STORE-MASKED, GX-ANY, GX-BLEND-REGS).
+;;;;
+;;;; Not yet: the unsafe float model's forms (XSPE_FLOAT_MODEL, branch i9gpu2); fusions (a fusion's patterns
+;;;; on masks); AVX-512's EVEX forms and sixteen lanes (x86class.lisp).
 
 (in-package :isel)
 
@@ -47,31 +54,46 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun grvx64-canon (p)
-    `(:let ((r ,p)) (isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm r (:const #x7FC00000)
-                                                          (isa.x86::vcmpps.ymm.ymm.ymm/m256.imm8 r r (:imm 3)))))
+    `(:let ((r ,p)) (:blend r (:const #x7FC00000) (:cmp r r 3))))
 
   (defun grvx64-snan (x)
     "the lanes of X that hold a signalling NaN: unordered with itself, the quiet bit (22) clear"
     `(isa.x86::vpand.ymm.ymm.ymm/m256
       (isa.x86::vpcmpeqd.ymm.ymm.ymm/m256 (isa.x86::vpand.ymm.ymm.ymm/m256 ,x (:const #x00400000)) (:const 0))
-      (isa.x86::vcmpps.ymm.ymm.ymm/m256.imm8 ,x ,x (:imm 3))))
+      (:cmp ,x ,x 3)))
 
   (defun grvx64-minmax-num (form join)
     "IEEE 754-2008 minNum (FORM VMINPS, JOIN VORPS) or maxNum (VMAXPS, VANDPS): MINPS gives its second
      operand for a NaN or two zeros ([SDM] MINPS, 'Operation'), so both orders are joined (-0 below +0
      either way), a NaN operand gives the other, and two NaNs or a signalling one core's default NaN"
-    `(:let ((ua (isa.x86::vcmpps.ymm.ymm.ymm/m256.imm8 0 0 (:imm 3))) (ub (isa.x86::vcmpps.ymm.ymm.ymm/m256.imm8 1 1 (:imm 3))))
-       (isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm
-        (isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm
-         (isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm (,join (,form 0 1) (,form 1 0)) 1 ua)
+    `(:let ((ua (:cmp 0 0 3)) (ub (:cmp 1 1 3)))
+       (:blend
+        (:blend
+         (:blend (,join (,form 0 1) (,form 1 0)) 1 ua)
          0 ub)
         (:const #x7FC00000)
         (isa.x86::vpor.ymm.ymm.ymm/m256 (isa.x86::vpand.ymm.ymm.ymm/m256 ua ub)
                                         (isa.x86::vpor.ymm.ymm.ymm/m256 ,(grvx64-snan 0) ,(grvx64-snan 1))))))
 
-  (defun grvx64-cmp (a b pred) `(isa.x86::vcmpps.ymm.ymm.ymm/m256.imm8 ,a ,b (:imm ,pred)))
-  (defun grvx64-blend (else then mask) `(isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm ,else ,then ,mask))
+  (defun grvx64-cmp (a b pred) `(:cmp ,a ,b ,pred))
+  (defun grvx64-blend (else then mask) `(:blend ,else ,then ,mask))
   (defun grvx64-f (x) (f32-bits (float x 1.0)))
+
+  ;; SSE2's rounding to a whole number (no ROUNDPS): below 2^23 in magnitude a value converted to an integer
+  ;; and back (CVTTPS2DQ toward zero, CVTPS2DQ by MXCSR's mode, to nearest even: [SDM] CVTPS2DQ), its sign
+  ;; put back (a result of 0 keeps the operand's sign: -0.5 truncated is -0); from 2^23 every f32 is whole,
+  ;; and a NaN or an infinity stays the operand (the compare is false for them)
+  (defun grvx64-small (x) `(:cmp (isa.x86::vandps.ymm.ymm.ymm/m256 ,x (:const #x7FFFFFFF)) (:const ,(grvx64-f 8388608)) 1))
+  (defun grvx64-sign (x) `(isa.x86::vandps.ymm.ymm.ymm/m256 ,x (:const #x80000000)))
+  (defun grvx64-whole (x cvt)
+    `(:blend ,x (isa.x86::vorps.ymm.ymm.ymm/m256 (isa.x86::vcvtdq2ps.ymm.ymm/m256 (,cvt ,x)) ,(grvx64-sign x)) ,(grvx64-small x)))
+  (defun grvx64-floor-sse2 (x)
+    "the truncation less 1 where it is above X"
+    `(:let ((tr (isa.x86::vcvtdq2ps.ymm.ymm/m256 (isa.x86::vcvttps2dq.ymm.ymm/m256 ,x))))
+       (:blend ,x (isa.x86::vorps.ymm.ymm.ymm/m256
+                   (isa.x86::vsubps.ymm.ymm.ymm/m256 tr (isa.x86::vandps.ymm.ymm.ymm/m256 (:cmp ,x tr 1) (:const ,(grvx64-f 1))))
+                   ,(grvx64-sign x))
+               ,(grvx64-small x))))
 
   (defparameter *grvx64-float-plans*
     (list
@@ -93,11 +115,15 @@
      (list "fmax2" (grvx64-blend 0 1 (grvx64-cmp 0 1 1)))
      ;; ROUNDPS's immediate: bits 1:0 the mode (1 down, 3 toward zero), bit 2 0 (not MXCSR's), bit 3 the
      ;; precision exception suppressed ([SDM] ROUNDPS, its immediate's figure; the modes Table 4-21)
-     (list "ffloor" (grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 9))))
-     (list "ftrunc" (grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 11))))
-     (list "ffract" (grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 0 (isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 9)))))
+     ;; (:alt ...): SSE4.1's ROUNDPS, or SSE2's conversions (above)
+     (list "ffloor" `(:alt ,(grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 9))) ,(grvx64-canon (grvx64-floor-sse2 0))))
+     (list "ftrunc" `(:alt ,(grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 11)))
+                           ,(grvx64-canon (grvx64-whole 0 'isa.x86::vcvttps2dq.ymm.ymm/m256))))
+     (list "ffract" `(:alt ,(grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 0 (isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 9))))
+                           ,(grvx64-canon `(isa.x86::vsubps.ymm.ymm.ymm/m256 0 ,(grvx64-floor-sse2 0)))))
      ;; mode 0: to nearest even
-     (list "fround" (grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 8))))
+     (list "fround" `(:alt ,(grvx64-canon '(isa.x86::vroundps.ymm.ymm/m256.imm8 0 (:imm 8)))
+                           ,(grvx64-canon (grvx64-whole 0 'isa.x86::vcvtps2dq.ymm.ymm/m256))))
      (list "flt" (grvx64-cmp 0 1 1))
      (list "fle" (grvx64-cmp 0 1 2))
      (list "feq" (grvx64-cmp 0 1 0))
@@ -145,13 +171,18 @@
      (list "funpack-unorm8" `(isa.x86::vdivps.ymm.ymm.ymm/m256
                               (isa.x86::vcvtdq2ps.ymm.ymm/m256 (isa.x86::vpand.ymm.ymm.ymm/m256 0 (:const 255)))
                               (:const ,(grvx64-f 255))))
-     ;; the quad's fine differences (grvrun.lisp): VPERMILPS picks within each 128-bit half, one quad each
-     (list "ddx" (grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 (isa.x86::vpermilps.ymm.ymm/m256.imm8 0 (:imm #xF5))
-                                 (isa.x86::vpermilps.ymm.ymm/m256.imm8 0 (:imm #xA0)))))
-     (list "ddy" (grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 (isa.x86::vpermilps.ymm.ymm/m256.imm8 0 (:imm #xEE))
-                                 (isa.x86::vpermilps.ymm.ymm/m256.imm8 0 (:imm #x44))))))
+     ;; the quad's fine differences (grvrun.lisp): VPERMILPS (or PSHUFD, the same pick of dwords) picks within
+     ;; each 128-bit half, one quad each
+     (list "ddx" `(:alt ,(grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 (isa.x86::vpermilps.ymm.ymm/m256.imm8 0 (:imm #xF5))
+                                         (isa.x86::vpermilps.ymm.ymm/m256.imm8 0 (:imm #xA0))))
+                        ,(grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 (isa.x86::vpshufd.ymm.ymm/m256.imm8 0 (:imm #xF5))
+                                         (isa.x86::vpshufd.ymm.ymm/m256.imm8 0 (:imm #xA0))))))
+     (list "ddy" `(:alt ,(grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 (isa.x86::vpermilps.ymm.ymm/m256.imm8 0 (:imm #xEE))
+                                         (isa.x86::vpermilps.ymm.ymm/m256.imm8 0 (:imm #x44))))
+                        ,(grvx64-canon '(isa.x86::vsubps.ymm.ymm.ymm/m256 (isa.x86::vpshufd.ymm.ymm/m256.imm8 0 (:imm #xEE))
+                                         (isa.x86::vpshufd.ymm.ymm/m256.imm8 0 (:imm #x44)))))))
     "((kind plan) ...): the f32 kinds' and the derivatives' sequences, each exact (checked against GRV-FOLD by
-     tests/isel/grvx64.lisp)")
+     tests/isel/grvx64.lisp), written with the VEX.256 forms: GRVX64-RESOLVE makes them the build class's")
 
   ;; the unsafe float model (docs/float.md, "The float model (grv)"): a kind marked :approx-ok takes the
   ;; fastest form, its error not bounded here (RCPPS and RSQRTPS: |relative error| <= 1.5 * 2^-12, [SDM]
@@ -170,6 +201,59 @@
         (loop for (name plan) in *grvx64-float-plans*
               collect (list name (or (second (assoc name *grvx64-unsafe-plans* :test #'string=)) plan)))
         *grvx64-float-plans*))
+
+  ;; ---- a plan in the build class's forms (x86class.lisp)
+
+  (defvar *grvx64-let-n* 0)
+
+  (defun grvx64-resolve (plan)
+    "PLAN in the build class's forms -> (values plan price), or nil where a form does not map. Besides the
+     forms: (:alt plan ...) the cheapest of those that map; (:cmp a b pred) CMPPS (a legacy CMPPS has the
+     predicates 0-7 only: GE_OQ is LE_OS with the operands swapped, NGT_US NLT_US swapped, NEQ_OQ NEQ_UQ and
+     ORD_Q; [SDM] CMPPS, Table 3-8: the signalling and quiet ones differ in the flags, not the value);
+     (:blend else then mask) where MASK's lanes are 0 or ~0: VBLENDVPS, or ELSE ^ ((ELSE ^ THEN) & MASK)
+     (BLENDVPS reads XMM0: not taken)"
+    (cond ((or (integerp plan) (symbolp plan)) (values plan 0))
+          ((member (car plan) '(:const :imm)) (values plan (if (eq (car plan) :const) 1003 0)))
+          ((eq (car plan) :let)
+           (let ((sum 0) (binds nil))
+             (dolist (b (second plan))
+               (multiple-value-bind (p c) (grvx64-resolve (second b))
+                 (unless p (return-from grvx64-resolve nil))
+                 (push (list (first b) p) binds) (incf sum c)))
+             (multiple-value-bind (p c) (grvx64-resolve (third plan))
+               (and p (values (list :let (nreverse binds) p) (+ sum c))))))
+          ((eq (car plan) :alt)
+           (let ((best nil) (price nil))
+             (dolist (a (rest plan))
+               (multiple-value-bind (p c) (grvx64-resolve a)
+                 (when (and p (or (null price) (< c price))) (setq best p price c))))
+             (and best (values best price))))
+          ((eq (car plan) :cmp)
+           (destructuring-bind (a b pred) (rest plan)
+             (let ((f (grvx64-form 'isa.x86::vcmpps.ymm.ymm.ymm/m256.imm8)))
+               (cond ((null f) nil)
+                     ((or (< pred 8) (member :avx (isa.x86::x86f-cpuid (isa.x86::x86-form-named f))))
+                      (grvx64-resolve `(isa.x86::vcmpps.ymm.ymm.ymm/m256.imm8 ,a ,b (:imm ,pred))))
+                     ((= pred #x1D) (grvx64-resolve `(:cmp ,b ,a 2)))
+                     ((= pred #x0A) (grvx64-resolve `(:cmp ,b ,a 5)))
+                     ((= pred #x0C) (grvx64-resolve `(isa.x86::vandps.ymm.ymm.ymm/m256 (:cmp ,a ,b 4) (:cmp ,a ,b 7))))
+                     (t nil)))))
+          ((eq (car plan) :blend)
+           (destructuring-bind (e th m) (rest plan)
+             (let ((v (intern (format nil "BL~D" (incf *grvx64-let-n*)) :isel)))
+               (grvx64-resolve
+                `(:alt (isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm ,e ,th ,m)
+                       (:let ((,v ,e))
+                         (isa.x86::vpxor.ymm.ymm.ymm/m256
+                          ,v (isa.x86::vpand.ymm.ymm.ymm/m256 (isa.x86::vpxor.ymm.ymm.ymm/m256 ,v ,th) ,m))))))))
+          (t (let ((f (grvx64-form (car plan))) (sum 0) (args nil))
+               (unless f (return-from grvx64-resolve nil))
+               (dolist (a (rest plan))
+                 (multiple-value-bind (p c) (grvx64-resolve a)
+                   (unless p (return-from grvx64-resolve nil))
+                   (push p args) (incf sum c)))
+               (values (cons f (nreverse args)) (+ sum (grvx64-form-cost f)))))))
 
   ;; ---- a plan as the code that writes it
 
@@ -223,7 +307,10 @@
    above: GX-EMIT-KIND writes node X's kind's plan -> the register of its value, or +GRV-NONE+ (no plan:
    the node is a call out). FUSIONS: none are matched yet (a fusion's patterns on masks: to come)"
   (declare (ignore host fusions))
-  (let ((all (append (loop for (name cost plan) in kinds when plan collect (list name plan)) (grvx64-float-plans))))
+  (let ((all (loop for (name plan) in (append (loop for (name cost plan) in kinds when plan collect (list name plan))
+                                              (grvx64-float-plans))
+                   for r = (grvx64-resolve plan)
+                   when r collect (list name r))))
     `(progn
        (defun gx-has-plan (k)
          "1 when kind K has a plan here"
@@ -251,6 +338,95 @@
 (defconstant +gx-rdi+ 7)
 (defconstant +gx-rsi+ 6)
 (defconstant +gx-rip+ 16)
+(defconstant +gx-r8+ 8)
+(defconstant +gx-slot-ids+ 99 "the lanes' ids 0-7 (the driver writes them; the masks' slots end at 98)")
+(defconstant +gx-ctl-group+ 10 "+GF-CTL+'s word: a 128-bit class's group, the byte offset of its lanes in a word")
+(defconstant +gx-ctl-bools+ 11 "+GF-CTL+'s word: a call out's bool operands (bits 0-2) and bool result (bit 3)")
+
+;;; ---- the build class's forms (x86class.lisp), chosen when the code is made
+
+(defmacro gx-f (name)
+  "the form index of NAME's form in the build's class"
+  `(isa.x86:x86-form-index ,(or (grvx64-form name) (error "grvx64: no form for ~S in the class ~S" name (grvx64-class)))))
+
+(defmacro gx-op (name d &rest args)
+  "register D := the value of NAME's form (the class's) of ARGS (registers, or (:imm n)): a legacy form's
+   destination is its first operand, so D gets that operand first (D is it, or no other operand)"
+  (let ((f (or (grvx64-form name) (error "grvx64: no form for ~S in the class ~S" name (grvx64-class)))))
+    (destructuring-bind (reg rm vvvv is4 imm rw) (grvx64-form-roles f)
+      (flet ((sel (r) (cond ((eq r :dest) d) ((integerp r) (nth r args)) (t 0))))
+        `(progn
+           ,@(when rw `((gx-copy ,d ,(nth rw args))))
+           (gx-emit (isa.x86:x86-form-index ,f) ,(sel reg) ,(sel rm) ,(sel vvvv)
+                    ,(if is4 `(ash ,(sel is4) 4) (if imm (second (nth imm args)) 0))))))))
+
+(defmacro gx-vb ()
+  "the base register of the frame's vector words: rdi, or r8 (the group's lanes) in a 128-bit class"
+  (if (eq (grvx64-class) :ymm) '+gx-rdi+ '+gx-r8+))
+
+(defmacro gx-group-base ()
+  "a 128-bit class: r8 := rdi + the group's byte offset (+GX-CTL-GROUP+)"
+  (if (eq (grvx64-class) :ymm)
+      nil
+      `(progn (gx-mem (gx-f isa.x86::mov.r32.r/m32) +gx-r8+ +gx-rdi+ (gx-frame (+ +gf-ctl+ +gx-ctl-group+)) 0 0)
+              (gx-emit (gx-f isa.x86::add.r/m64.r64) +gx-rdi+ +gx-r8+ 0 0))))
+
+(defmacro gx-vzeroupper ()
+  "VZEROUPPER where the class has it (a VEX class: no SSE code runs after with the upper halves dirty)"
+  (if (and (not (eq (grvx64-class) :xmm-sse)) (grvx64-form 'isa.x86::vzeroupper)) `(gx-emit (gx-f isa.x86::vzeroupper) 0 0 0 0) nil))
+
+(defmacro gx-blend-regs (d e th m)
+  "register D := TH in the lanes where M is ~0, E where it is 0: VBLENDVPS, or E ^ ((E ^ TH) & M) through a
+   temporary, the cheaper the class has"
+  (let ((bl (grvx64-form 'isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm)))
+    (if (and bl (<= (grvx64-form-cost bl) (* 3 (grvx64-form-cost (grvx64-form 'isa.x86::vpxor.ymm.ymm.ymm/m256)))))
+        `(gx-op isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm ,d ,e ,th ,m)
+        `(let ((tq (gx-temp)))
+           (declare (type u32 tq))
+           (gx-op isa.x86::vpxor.ymm.ymm.ymm/m256 tq ,e ,th)
+           (gx-op isa.x86::vpand.ymm.ymm.ymm/m256 tq tq ,m)
+           (gx-op isa.x86::vpxor.ymm.ymm.ymm/m256 ,d ,e tq)
+           (gx-unpin-release tq)))))
+
+(defmacro gx-any (m)
+  "ZF := no lane of mask register M on: PTEST, or MOVMSKPS and TEST, the cheaper the class has"
+  (let ((pt (grvx64-form 'isa.x86::vptest.ymm.ymm/m256)) (mm (grvx64-form 'isa.x86::vmovmskps.reg.ymm)))
+    (if (and pt (<= (grvx64-form-cost pt) (+ (grvx64-form-cost mm) (grvx64-form-cost 'isa.x86::test.r/m32.r32))))
+        `(gx-emit (isa.x86:x86-form-index ,pt) ,m ,m 0 0)
+        `(progn (gx-emit (isa.x86:x86-form-index ,mm) 0 ,m 0 0)
+                (gx-emit (gx-f isa.x86::test.r/m32.r32) 0 0 0 0)))))
+
+(defmacro gx-bcast (r base disp &optional fix)
+  "register R := the dword [BASE + DISP] in every lane (FIX, a GX-FIX of a RIP-relative DISP, right after the
+   load): VPBROADCASTD, VBROADCASTSS, or (128-bit) MOVD and PSHUFD, the cheapest the class has"
+  (let* ((cands (remove nil
+                        (list (let ((f (grvx64-form 'isa.x86::vpbroadcastd.ymm.xmm/m32))) (and f (list (grvx64-form-cost f) f)))
+                              (let ((f (grvx64-form 'isa.x86::vbroadcastss.ymm.m32))) (and f (list (grvx64-form-cost f) f)))
+                              (let ((mv (or (grvx64-form 'isa.x86::vmovd.xmm.r32/m32) (grvx64-form 'isa.x86::movd.xmm.r/m32))) (sh (grvx64-form 'isa.x86::vpshufd.ymm.ymm/m256.imm8)))
+                                (and mv sh (not (eq (grvx64-class) :ymm))
+                                     (list (+ (grvx64-form-cost mv) (grvx64-form-cost sh)) mv sh))))))
+         (best (first (sort cands #'< :key #'first))))
+    (unless best (error "grvx64: no broadcast in the class ~S" (grvx64-class)))
+    `(progn (gx-mem (isa.x86:x86-form-index ,(second best)) ,r ,base ,disp 0 0)
+            ,fix
+            ,@(when (third best) `((gx-op ,(third best) ,r ,r (:imm 0)))))))
+
+(defmacro gx-store-masked (v m disp)
+  "the lanes of V where mask register M is ~0 to the frame's vector word at DISP: VPMASKMOVD, or the word
+   loaded, blended and stored, the cheaper the class has"
+  (let* ((mk (grvx64-form 'isa.x86::vpmaskmovd.m256.ymm.ymm))
+         (ld (grvx64-form 'isa.x86::vmovdqu.ymm.ymm/m256)) (st (grvx64-form 'isa.x86::vmovdqu.ymm/m256.ymm))
+         (bl (grvx64-form 'isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm))
+         (rmw (+ (grvx64-form-cost ld) (grvx64-form-cost st)
+                 (if bl (grvx64-form-cost bl) (* 3 (grvx64-form-cost (grvx64-form 'isa.x86::vpxor.ymm.ymm.ymm/m256)))))))
+    (if (and mk (<= (grvx64-form-cost mk) rmw))
+        `(gx-mem (isa.x86:x86-form-index ,mk) ,v (gx-vb) ,disp ,m 0)
+        `(let ((old (gx-temp)))
+           (declare (type u32 old))
+           (gx-mem (isa.x86:x86-form-index ,ld) old (gx-vb) ,disp 0 0)
+           (gx-blend-regs old old ,v ,m)
+           (gx-mem (isa.x86:x86-form-index ,st) old (gx-vb) ,disp 0 0)
+           (gx-unpin-release old)))))
 
 (declaim (type (simple-array u8 (16384)) *gx-code*)
          (type (simple-array u32 (65536)) *gx-pos* *gx-end* *gx-alias*)
@@ -292,6 +468,10 @@
 (defparameter *gx-exec* 0 "the slot of the mask the current region runs under")
 (defparameter *gx-depth* 0)
 
+(declaim (type u32 *grvx64-call-out*))
+(defparameter *grvx64-call-out* +grv-none+
+  "a kind called out though it has a plan (tests/isel/grvx64.lisp: the call outs of bool operands and results)")
+
 (defun gx-refuse (why) (declare (type u32 why)) (when (= *gx-why* 0) (setq *gx-why* why)) nil)
 
 ;;; ---- bytes
@@ -326,13 +506,13 @@
 (defun gx-pool-dword (v)
   "the pool's index of the dword V (one entry a value)"
   (declare (type u32 v))
-  (let ((i 8))
+  (let ((i 0))
     (declare (type u32 i))
     (loop
       (when (>= i *gx-npool*) (return))
       (when (= (aref *gx-pool* i) v) (return-from gx-pool-dword i))
       (setq i (+ i 1)))
-    (when (>= *gx-npool* 1024) (gx-refuse 3) (return-from gx-pool-dword 8))
+    (when (>= *gx-npool* 1024) (gx-refuse 3) (return-from gx-pool-dword 0))
     (setf (aref *gx-pool* *gx-npool*) v)
     (setq *gx-npool* (+ *gx-npool* 1))
     (- *gx-npool* 1)))
@@ -342,11 +522,11 @@
 
 (defun gx-load-slot (r s)
   (declare (type u32 r s))
-  (gx-mem (isa.x86:x86-form-index isa.x86::vmovdqu.ymm.ymm/m256) r +gx-rdi+ (gx-slot s) 0 0))
+  (gx-mem (gx-f isa.x86::vmovdqu.ymm.ymm/m256) r (gx-vb) (gx-slot s) 0 0))
 
 (defun gx-store-slot (r s)
   (declare (type u32 r s))
-  (gx-mem (isa.x86:x86-form-index isa.x86::vmovdqu.ymm/m256.ymm) r +gx-rdi+ (gx-slot s) 0 0))
+  (gx-mem (gx-f isa.x86::vmovdqu.ymm/m256.ymm) r (gx-vb) (gx-slot s) 0 0))
 
 (defun gx-jump (form)
   "a jump (je, jne, jmp rel32) -> the fix-up's index, its target set by GX-LABEL-AT"
@@ -457,7 +637,7 @@
 
 (defun gx-copy (d s)
   (declare (type u32 d s))
-  (unless (= d s) (gx-emit (isa.x86:x86-form-index isa.x86::vmovaps.ymm.ymm/m256) d s 0 0))
+  (unless (= d s) (gx-emit (gx-f isa.x86::vmovaps.ymm.ymm/m256) d s 0 0))
   nil)
 
 (defun gx-const (v)
@@ -468,8 +648,7 @@
     (when (= *gx-mode* 1)
       (let ((i (gx-pool-dword v)))
         (declare (type u32 i))
-        (gx-mem (isa.x86:x86-form-index isa.x86::vpbroadcastd.ymm.xmm/m32) r +gx-rip+ 0 0 0)
-        (gx-fix (logior #x80000000 i))))
+        (gx-bcast r +gx-rip+ 0 (gx-fix (logior #x80000000 i)))))
     r))
 
 (defun gx-use (y)
@@ -485,20 +664,19 @@
   (let ((k (aref *grv-kind* y)) (imm (grv-imm-of y)))
     (declare (type u32 k imm))
     (cond ((= k (grv-kind "const"))
-           (gx-mem (isa.x86:x86-form-index isa.x86::vpbroadcastd.ymm.xmm/m32) r +gx-rip+ 0 0 0)
-           (gx-fix (logior #x80000000 (gx-pool-dword (if (= (aref *grv-type* y) +grv-bool+) (if (= imm 0) 0 #xFFFFFFFF) imm)))))
+           (gx-bcast r +gx-rip+ 0
+                     (gx-fix (logior #x80000000 (gx-pool-dword (if (= (aref *grv-type* y) +grv-bool+) (if (= imm 0) 0 #xFFFFFFFF) imm))))))
           ((= k (grv-kind "input"))
-           (gx-mem (isa.x86:x86-form-index isa.x86::vmovdqu.ymm.ymm/m256) r +gx-rdi+ (gx-frame (+ +gf-in+ (* 8 (logand imm 63)))) 0 0))
+           (gx-mem (gx-f isa.x86::vmovdqu.ymm.ymm/m256) r (gx-vb) (gx-frame (+ +gf-in+ (* 8 (logand imm 63)))) 0 0))
           ((= k (grv-kind "param"))
-           (gx-mem (isa.x86:x86-form-index isa.x86::vpbroadcastd.ymm.xmm/m32) r +gx-rdi+ (gx-frame (+ +gf-param+ (logand imm 15))) 0 0))
+           (gx-bcast r +gx-rdi+ (gx-frame (+ +gf-param+ (logand imm 15)))))
           ((= k (grv-kind "local-id"))
            (if (= imm 0)
-               (progn (gx-mem (isa.x86:x86-form-index isa.x86::vmovdqu.ymm.ymm/m256) r +gx-rip+ 0 0 0) (gx-fix #x80000000))
-               (gx-emit (isa.x86:x86-form-index isa.x86::vpxor.ymm.ymm.ymm/m256) r r r 0)))
-          ((= k (grv-kind "group-id")) (gx-emit (isa.x86:x86-form-index isa.x86::vpxor.ymm.ymm.ymm/m256) r r r 0))
+               (gx-load-slot r +gx-slot-ids+)
+               (gx-op isa.x86::vpxor.ymm.ymm.ymm/m256 r r r)))
+          ((= k (grv-kind "group-id")) (gx-op isa.x86::vpxor.ymm.ymm.ymm/m256 r r r))
           ((= k (grv-kind "cbank"))
-           (gx-mem (isa.x86:x86-form-index isa.x86::vpbroadcastd.ymm.xmm/m32) r +gx-rsi+
-                   (* 4 (+ (* +gf-bank+ (logand imm 1)) (logand (grv-imm-of (grv-arg-of y 0)) (- +gf-bank+ 1)))) 0 0))
+           (gx-bcast r +gx-rsi+ (* 4 (+ (* +gf-bank+ (logand imm 1)) (logand (grv-imm-of (grv-arg-of y 0)) (- +gf-bank+ 1))))))
           (t (gx-load-slot r (gx-home-of y)))))
   nil)
 
@@ -577,26 +755,33 @@
   (dotimes (j (min n 12))
     (let ((r (gx-arg x j)))
       (declare (type u32 r))
-      (gx-mem (isa.x86:x86-form-index isa.x86::vmovdqu.ymm/m256.ymm) r +gx-rdi+ (gx-frame (+ +gf-sarg+ (* 8 j))) 0 0)
+      (gx-mem (gx-f isa.x86::vmovdqu.ymm/m256.ymm) r (gx-vb) (gx-frame (+ +gf-sarg+ (* 8 j))) 0 0)
       (gx-unpin-release r)))
   (when (> n 12) (gx-refuse 1))
   (when (>= *gx-ncall* +gx-calls-max+) (gx-refuse 6))
   (let ((m (gx-mask *gx-exec*)) (id (min *gx-ncall* (- +gx-calls-max+ 1))))
     (declare (type u32 m id))
     ;; eax := the lanes, then the call's facts
-    (gx-emit (isa.x86:x86-form-index isa.x86::vmovmskps.reg.ymm) 0 m 0 0)
+    (gx-emit (gx-f isa.x86::vmovmskps.reg.ymm) 0 m 0 0)
     (gx-unpin-release m)
-    (gx-mem (isa.x86:x86-form-index isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 5)) 0 0)
-    (gx-emit (isa.x86:x86-form-index isa.x86::mov.r32.imm32) 0 0 0 (aref *grv-kind* x))
-    (gx-mem (isa.x86:x86-form-index isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 3)) 0 0)
-    (gx-emit (isa.x86:x86-form-index isa.x86::mov.r32.imm32) 0 0 0 (wrap 32 (aref *grv-imm* x)))
-    (gx-mem (isa.x86:x86-form-index isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 7)) 0 0)
-    (gx-emit (isa.x86:x86-form-index isa.x86::mov.r32.imm32) 0 0 0 n)
-    (gx-mem (isa.x86:x86-form-index isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 4)) 0 0)
+    (gx-mem (gx-f isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 5)) 0 0)
+    (gx-emit (gx-f isa.x86::mov.r32.imm32) 0 0 0 (aref *grv-kind* x))
+    (gx-mem (gx-f isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 3)) 0 0)
+    (gx-emit (gx-f isa.x86::mov.r32.imm32) 0 0 0 (wrap 32 (aref *grv-imm* x)))
+    (gx-mem (gx-f isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 7)) 0 0)
+    (gx-emit (gx-f isa.x86::mov.r32.imm32) 0 0 0 n)
+    (gx-mem (gx-f isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 4)) 0 0)
+    ;; which operands are bools (bits 0-2) and a bool result (bit 3): masks here, 0 or 1 to GRV-FOLD
+    (let ((bits (if (= (aref *grv-type* x) +grv-bool+) 8 0)))
+      (declare (type u32 bits))
+      (dotimes (j (min n 3))
+        (when (= (aref *grv-type* (aref *gx-alias* (grv-arg-of x j))) +grv-bool+) (setq bits (logior bits (ash 1 j)))))
+      (gx-emit (gx-f isa.x86::mov.r32.imm32) 0 0 0 bits)
+      (gx-mem (gx-f isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ +gx-ctl-bools+)) 0 0))
     ;; what is read later to its slot: the boundary before the return
     (gx-boundary)
-    (gx-emit (isa.x86:x86-form-index isa.x86::mov.r32.imm32) 0 0 0 (+ id 1))
-    (let ((j (gx-jump (isa.x86:x86-form-index isa.x86::jmp.rel32))))
+    (gx-emit (gx-f isa.x86::mov.r32.imm32) 0 0 0 (+ id 1))
+    (let ((j (gx-jump (gx-f isa.x86::jmp.rel32))))
       (declare (type u32 j))
       ;; the exit's place is known at the end: a fix-up to code position 0 marks it
       (when (= *gx-mode* 1) (setf (aref *gx-fix-to* j) #xFFFFFFFF)))
@@ -606,7 +791,7 @@
     (if (= results 0)
         (let ((r (gx-temp)))
           (declare (type u32 r))
-          (gx-mem (isa.x86:x86-form-index isa.x86::vmovdqu.ymm.ymm/m256) r +gx-rdi+ (gx-frame +gf-sres+) 0 0)
+          (gx-mem (gx-f isa.x86::vmovdqu.ymm.ymm/m256) r (gx-vb) (gx-frame +gf-sres+) 0 0)
           (gx-def x r))
         (let ((o (aref *gr-next-out* x)))
           (declare (type u32 o))
@@ -615,19 +800,19 @@
             (when (grv-live-p o)
               (let ((r (gx-temp)))
                 (declare (type u32 r))
-                (gx-mem (isa.x86:x86-form-index isa.x86::vmovdqu.ymm.ymm/m256) r +gx-rdi+
+                (gx-mem (gx-f isa.x86::vmovdqu.ymm.ymm/m256) r (gx-vb)
                         (gx-frame (+ +gf-sres+ (* 8 (logand (grv-imm-of o) 3)))) 0 0)
                 (gx-def o r)))
             (setq o (aref *gr-next-out* o))))))
   nil)
 
 (defun gx-output (x)
-  "an output: its value to +GF-OUT+ in the lanes that run here and are covered (VPMASKMOVD)"
+  "an output: its value to +GF-OUT+ in the lanes that run here and are covered (GX-STORE-MASKED)"
   (declare (type u32 x))
   (let ((v (gx-arg x 1)) (m (gx-mask *gx-exec*)) (c (gx-mask +gx-slot-cover+)))
     (declare (type u32 v m c))
-    (gx-emit (isa.x86:x86-form-index isa.x86::vpand.ymm.ymm.ymm/m256) m m c 0)
-    (gx-mem (isa.x86:x86-form-index isa.x86::vpmaskmovd.m256.ymm.ymm) v +gx-rdi+ (gx-frame (+ +gf-out+ (* 8 (logand (grv-imm-of x) 63)))) m 0)
+    (gx-op isa.x86::vpand.ymm.ymm.ymm/m256 m m c)
+    (gx-store-masked v m (gx-frame (+ +gf-out+ (* 8 (logand (grv-imm-of x) 63)))))
     (gx-unpin-release v) (gx-unpin-release m) (gx-unpin-release c))
   nil)
 
@@ -636,8 +821,8 @@
   (declare (type u32 x))
   (let ((p (gx-arg x 1)) (m (gx-mask *gx-exec*)) (k (gx-mask +gx-slot-kill+)))
     (declare (type u32 p m k))
-    (gx-emit (isa.x86:x86-form-index isa.x86::vpand.ymm.ymm.ymm/m256) m m p 0)
-    (gx-emit (isa.x86:x86-form-index isa.x86::vpor.ymm.ymm.ymm/m256) k k m 0)
+    (gx-op isa.x86::vpand.ymm.ymm.ymm/m256 m m p)
+    (gx-op isa.x86::vpor.ymm.ymm.ymm/m256 k k m)
     (gx-store-slot k +gx-slot-kill+)
     (gx-unpin-release p) (gx-unpin-release m) (gx-unpin-release k))
   nil)
@@ -701,7 +886,7 @@
                 (let* ((k (grv-imm-of o)) (a (gx-value (grv-result else k))) (b (gx-value (grv-result then k)))
                        (p (gx-arg g 0)) (d (gx-temp)))
                   (declare (type u32 k a b p d))
-                  (gx-emit (isa.x86:x86-form-index isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm) d b a (ash p 4))
+                  (gx-blend-regs d a b p)
                   (gx-unpin-release a) (gx-unpin-release b) (gx-unpin-release p)
                   (gx-def o d)))
               (setq o (aref *gr-next-out* o)))))
@@ -714,9 +899,10 @@
             (loop (when (= o +grv-none+) (return)) (gx-def-pos o) (setq o (aref *gr-next-out* o))))
           (let ((p (gx-arg g 0)) (m (gx-mask e)) (t2 (gx-temp)))
             (declare (type u32 p m t2))
-            (gx-emit (isa.x86:x86-form-index isa.x86::vpand.ymm.ymm.ymm/m256) t2 p m 0)
+            (gx-op isa.x86::vpand.ymm.ymm.ymm/m256 t2 p m)
             (gx-store-slot t2 st)
-            (gx-emit (isa.x86:x86-form-index isa.x86::vpandn.ymm.ymm.ymm/m256) m m p 0)
+            ;; the else arm's lanes: those of M not in P & M
+            (gx-op isa.x86::vpxor.ymm.ymm.ymm/m256 m m t2)
             (gx-store-slot m (+ st 1))
             (gx-unpin-release p) (gx-unpin-release m) (gx-unpin-release t2))
           (setq *gx-depth* (+ *gx-depth* 1))
@@ -726,9 +912,9 @@
               (gx-boundary)
               (let ((m (gx-mask s)))
                 (declare (type u32 m))
-                (gx-emit (isa.x86:x86-form-index isa.x86::vptest.ymm.ymm/m256) m m 0 0)
+                (gx-any m)
                 (gx-unpin-release m))
-              (setq j (gx-jump (isa.x86:x86-form-index isa.x86::je.rel32)))
+              (setq j (gx-jump (gx-f isa.x86::je.rel32)))
               (setq *gx-exec* s)
               (gx-region r)
               (setq *gx-p* (+ *gx-p* 1))
@@ -745,7 +931,7 @@
                           (let ((old (gx-temp)) (mk (gx-mask s)))
                             (declare (type u32 old mk))
                             (gx-load-slot old (gx-home-of o))
-                            (gx-emit (isa.x86:x86-form-index isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm) old v old (ash mk 4))
+                            (gx-blend-regs old old v mk)
                             (gx-store-value old o)
                             (gx-unpin-release old) (gx-unpin-release mk)))
                       (gx-unpin-release v)))
@@ -801,18 +987,18 @@
               (declare (type u32 old nv m))
               (gx-load-slot old (gx-home-of o))
               (gx-load-slot nv (gx-theta-tmp k))
-              (gx-emit (isa.x86:x86-form-index isa.x86::vblendvps.ymm.ymm.ymm/m256.ymm) old nv old (ash m 4))
+              (gx-blend-regs old old nv m)
               (gx-store-value old o)
               (gx-unpin-release old) (gx-unpin-release nv) (gx-unpin-release m))))))
     ;; the lanes going on: those whose predicate holds
     (let ((p (gx-value (grv-result r n))) (m (gx-mask sa)))
       (declare (type u32 p m))
-      (gx-emit (isa.x86:x86-form-index isa.x86::vpand.ymm.ymm.ymm/m256) m m p 0)
+      (gx-op isa.x86::vpand.ymm.ymm.ymm/m256 m m p)
       (gx-store-slot m sa)
-      (gx-emit (isa.x86:x86-form-index isa.x86::vptest.ymm.ymm/m256) m m 0 0)
+      (gx-any m)
       (gx-unpin-release p) (gx-unpin-release m))
     (gx-boundary)
-    (gx-emit (isa.x86:x86-form-index isa.x86::jne.rel32) 0 0 0 0)
+    (gx-emit (gx-f isa.x86::jne.rel32) 0 0 0 0)
     (gx-fix top)
     (setq *gx-depth* (- *gx-depth* 1) *gx-exec* e)
     ;; what lives across the loop and is read in it lives to its end
@@ -849,6 +1035,7 @@
                (= k (grv-kind "barrier")) (= k (grv-kind "atomic-add")))
            (when (= *gx-why* 0) (setq *gx-why-kind* k))
            (gx-refuse 1))
+          ((and (= k *grvx64-call-out*) (= (aref *grv-kind-folds* k) 1)) (gx-callout x (aref *grv-nargs* x) 0))
           ((= (gx-has-plan k) 1)
            (let ((r (gx-emit-kind x)))
              (declare (type u32 r))
@@ -862,40 +1049,40 @@
 
 (defun gx-walk (mode)
   (setq *gx-mode* mode *gx-p* 0 *gx-pc* 0 *gx-ncall* 0 *gx-exec* +gx-slot-exec+ *gx-depth* 0 *gx-age* 0
-        *gx-npool* 8 *gx-nfix* 0)
+        *gx-npool* 0 *gx-nfix* 0)
   (dotimes (r 16) (setf (aref *gx-reg-state* r) 0 (aref *gx-reg-ref* r) 0))
   (dotimes (x *grv-n*) (setf (aref *gx-node-reg* x) 0 (aref *gx-home* x) 0))
   (dotimes (s +gx-slots+) (setf (aref *gx-slot-end* s) 0))
-  ;; the pool's first 32 bytes: the lanes' ids
-  (dotimes (l 8) (setf (aref *gx-pool* l) l))
+  ;; a 128-bit class: r8 the frame at the group's lanes (+GF-CTL+ 10, a byte offset)
+  (gx-group-base)
   ;; MXCSR saved, its reset value loaded; a call out's return goes on through the dispatch at the end
-  (gx-mem (isa.x86:x86-form-index isa.x86::vstmxcsr.m32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 8)) 0 0)
-  (gx-mem (isa.x86:x86-form-index isa.x86::vldmxcsr.m32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 9)) 0 0)
-  (gx-emit (isa.x86:x86-form-index isa.x86::cmp.r/m32.imm32) 0 2 0 0)
-  (let ((d (gx-jump (isa.x86:x86-form-index isa.x86::jne.rel32))))
+  (gx-mem (gx-f isa.x86::vstmxcsr.m32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 8)) 0 0)
+  (gx-mem (gx-f isa.x86::vldmxcsr.m32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 9)) 0 0)
+  (gx-emit (gx-f isa.x86::cmp.r/m32.imm32) 0 2 0 0)
+  (let ((d (gx-jump (gx-f isa.x86::jne.rel32))))
     (declare (type u32 d))
     (gx-region 0)
     (gx-boundary)
     ;; the killed lanes' bits, then the exit every return takes
     (let ((k (gx-mask +gx-slot-kill+)))
       (declare (type u32 k))
-      (gx-emit (isa.x86:x86-form-index isa.x86::vmovmskps.reg.ymm) 0 k 0 0)
+      (gx-emit (gx-f isa.x86::vmovmskps.reg.ymm) 0 k 0 0)
       (gx-unpin-release k))
-    (gx-mem (isa.x86:x86-form-index isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 2)) 0 0)
-    (gx-emit (isa.x86:x86-form-index isa.x86::mov.r32.imm32) 0 0 0 0)
+    (gx-mem (gx-f isa.x86::mov.r/m32.r32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 2)) 0 0)
+    (gx-emit (gx-f isa.x86::mov.r32.imm32) 0 0 0 0)
     (let ((exit *gx-pc*))
       (declare (type u32 exit))
-      (gx-mem (isa.x86:x86-form-index isa.x86::vldmxcsr.m32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 8)) 0 0)
-      (gx-emit (isa.x86:x86-form-index isa.x86::vzeroupper) 0 0 0 0)
-      (gx-emit (isa.x86:x86-form-index isa.x86::ret) 0 0 0 0)
+      (gx-mem (gx-f isa.x86::vldmxcsr.m32) 0 +gx-rdi+ (gx-frame (+ +gf-ctl+ 8)) 0 0)
+      (gx-vzeroupper)
+      (gx-emit (gx-f isa.x86::ret) 0 0 0 0)
       ;; the dispatch: edx k + 1 goes on after call out k
       (gx-land d)
       (dotimes (c *gx-ncall*)
-        (gx-emit (isa.x86:x86-form-index isa.x86::cmp.r/m32.imm32) 0 2 0 (+ c 1))
-        (gx-emit (isa.x86:x86-form-index isa.x86::je.rel32) 0 0 0 0)
+        (gx-emit (gx-f isa.x86::cmp.r/m32.imm32) 0 2 0 (+ c 1))
+        (gx-emit (gx-f isa.x86::je.rel32) 0 0 0 0)
         (gx-fix (aref *gx-resume* c)))
-      (gx-emit (isa.x86:x86-form-index isa.x86::mov.r32.imm32) 0 0 0 0)
-      (gx-emit (isa.x86:x86-form-index isa.x86::jmp.rel32) 0 0 0 0)
+      (gx-emit (gx-f isa.x86::mov.r32.imm32) 0 0 0 0)
+      (gx-emit (gx-f isa.x86::jmp.rel32) 0 0 0 0)
       (gx-fix exit)
       ;; the call outs' jumps to the exit
       (when (= mode 1)
@@ -987,33 +1174,51 @@
   (dotimes (l 8)
     (setf (aref frame (+ +gf-spill+ (* 8 +gx-slot-exec+) l)) (if (logbitp l (aref frame +gf-ctl+)) #xFFFFFFFF 0)
           (aref frame (+ +gf-spill+ (* 8 +gx-slot-cover+) l)) (if (logbitp l (aref frame (+ +gf-ctl+ 1))) #xFFFFFFFF 0)
-          (aref frame (+ +gf-spill+ (* 8 +gx-slot-kill+) l)) 0))
+          (aref frame (+ +gf-spill+ (* 8 +gx-slot-kill+) l)) 0
+          (aref frame (+ +gf-spill+ (* 8 +gx-slot-ids+) l)) l))
   (setf (aref frame (+ +gf-ctl+ 9)) #x1F80 (aref frame (+ +gf-ctl+ 2)) 0)
   nil)
+
+(defmacro gx-class-lanes () (grvx64-class-lanes))
 
 (defun grvx64-run (entry frame banks)
   "the code at ENTRY on FRAME's lanes, its call outs answered: a sample by GRVRUN-SAMPLE, another kind on
    each lane by GRV-FOLD (a constant bank's word from BANKS)"
   (declare (type u32 entry) (type (simple-array u32 (8192)) frame) (type (simple-array u32 (4096)) banks))
   (grvx64-masks frame)
-  (let ((resume 0))
-    (declare (type u32 resume))
-    (loop
-      (let ((r (host-code-run-grv entry frame banks resume)))
-        (declare (type u32 r))
-        (when (= r 0) (return))
-        (let ((k (aref frame (+ +gf-ctl+ 3))) (imm (aref frame (+ +gf-ctl+ 7))) (n (aref frame (+ +gf-ctl+ 4)))
-              (mask (aref frame (+ +gf-ctl+ 5))))
-          (declare (type u32 k imm n mask))
-          (if (= k (grv-kind "sample"))
-              (grvrun-sample frame imm n mask)
-              (dotimes (l 8)
-                (when (logbitp l mask)
-                  (let ((a (aref frame (+ +gf-sarg+ l))) (b (aref frame (+ +gf-sarg+ 8 l))) (c (aref frame (+ +gf-sarg+ 16 l))))
-                    (declare (type u32 a b c))
-                    (setf (aref frame (+ +gf-sres+ l))
-                          (if (= k (grv-kind "cbank"))
-                              (aref banks (+ (* +gf-bank+ (logand imm 1)) (logand a (- +gf-bank+ 1))))
-                              (wrap 32 (grv-fold k (if (> n 0) a 0) (if (> n 1) b 0) (if (> n 2) c 0)))))))))
-          (setq resume r)))))
+  ;; a 128-bit class runs the eight lanes as groups (the code's lanes at the group's byte offset): its
+  ;; call outs' lanes and its killed lanes are the group's
+  (let ((lanes (gx-class-lanes)) (killed 0))
+    (declare (type u32 lanes killed))
+    (dotimes (g (floor 8 lanes))
+      (setf (aref frame (+ +gf-ctl+ +gx-ctl-group+)) (* 4 lanes g))
+      (let ((resume 0))
+        (declare (type u32 resume))
+        (loop
+          (let ((r (host-code-run-grv entry frame banks resume)))
+            (declare (type u32 r))
+            (when (= r 0) (return))
+            (let ((k (aref frame (+ +gf-ctl+ 3))) (imm (aref frame (+ +gf-ctl+ 7))) (n (aref frame (+ +gf-ctl+ 4)))
+                  (mask (wrap 32 (ash (aref frame (+ +gf-ctl+ 5)) (* lanes g)))))
+              (declare (type u32 k imm n mask))
+              (if (= k (grv-kind "sample"))
+                  (grvrun-sample frame imm n mask)
+                  ;; a bool is a mask in the code, 0 or 1 to GRV-FOLD
+                  (let ((bools (aref frame (+ +gf-ctl+ +gx-ctl-bools+))))
+                    (declare (type u32 bools))
+                    (dotimes (l 8)
+                      (when (logbitp l mask)
+                        (let ((a (aref frame (+ +gf-sarg+ l))) (b (aref frame (+ +gf-sarg+ 8 l))) (c (aref frame (+ +gf-sarg+ 16 l))))
+                          (declare (type u32 a b c))
+                          (when (logbitp 0 bools) (setq a (logand a 1)))
+                          (when (logbitp 1 bools) (setq b (logand b 1)))
+                          (when (logbitp 2 bools) (setq c (logand c 1)))
+                          (let ((v (if (= k (grv-kind "cbank"))
+                                       (aref banks (+ (* +gf-bank+ (logand imm 1)) (logand a (- +gf-bank+ 1))))
+                                       (wrap 32 (grv-fold k (if (> n 0) a 0) (if (> n 1) b 0) (if (> n 2) c 0))))))
+                            (declare (type u32 v))
+                            (setf (aref frame (+ +gf-sres+ l)) (if (logbitp 3 bools) (wrap 32 (- 0 (logand v 1))) v))))))))
+              (setq resume r)))))
+      (setq killed (logior killed (wrap 32 (ash (aref frame (+ +gf-ctl+ 2)) (* lanes g))))))
+    (setf (aref frame (+ +gf-ctl+ 2)) killed))
   nil)

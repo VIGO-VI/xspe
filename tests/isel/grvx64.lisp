@@ -1,10 +1,11 @@
-;;;; grvx64.lisp - grv's AVX2 back end (src/isel/grvx64.lisp), lowered and run: each base kind node by node against GRV-FOLD on IEEE-special and random lanes, and graphs with regions, kills, derivatives and samples against the interpreter (grvrun.lisp).
+;;;; grvx64.lisp - grv's x86 back end (src/isel/grvx64.lisp, the build CPU's class: src/isel/x86class.lisp), lowered and run: each base kind node by node against GRV-FOLD on IEEE-special and random lanes, and graphs with regions, kills, derivatives and samples against the interpreter (grvrun.lisp).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A kind's graph: its operands inputs 0-2 (a bool operand the lanes of input K that are not 0), the node,
 ;;;; output 0 (a bool through SELECT: 1 or 0). Its lanes: every pair (and triple's first two) of the special
 ;;;; values below, then random words and random floats; each lane's output against GRV-FOLD's. A kind no
-;;;; form lowers is a call out (GRVX64-RUN answers it), checked the same way. Then the graphs: the code's
+;;;; form lowers is a call out (GRVX64-RUN answers it), checked the same way, and so are a few kinds of bool
+;;;; operands or results called out on purpose (*GRVX64-CALL-OUT*). Then the graphs: the code's
 ;;;; outputs, killed lanes and turns against GRVRUN's, word for word.
 
 (in-package :isel)
@@ -250,8 +251,20 @@
             (if (= bad 0) (host-write-string ": the interpreter's") (setq *gxt-bad* (+ *gxt-bad* 1))))))
     (host-newline)))
 
+(defun gxt-called-out (k n bools rbool)
+  "GXT-CHECK of kind K called out though it has a plan: a bool operand or result is a mask in the code and
+   0 or 1 to GRV-FOLD (GRVX64-RUN turns one into the other)"
+  (declare (type u32 k n bools rbool))
+  (host-write-string "called out: ")
+  (setq *grvx64-call-out* k)
+  (gxt-check k n bools rbool 0 0)
+  (setq *grvx64-call-out* +grv-none+))
+
 (define-entry main "main" ()
   (gxt-every-kind)
+  (gxt-called-out (grv-kind "select") 3 1 0)
+  (gxt-called-out (grv-kind "eq") 2 0 1)
+  (gxt-called-out (grv-kind "band") 2 3 1)
   (gxt-graphs)
   (host-write-string "lanes checked ")
   (host-write-udec *gxt-lanes*)

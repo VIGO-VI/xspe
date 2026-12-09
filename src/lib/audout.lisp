@@ -55,7 +55,8 @@
 (defvar *ref-aout-kept* nil "Reference only: the samples kept, the last first")
 
 ;; WHAT: 0 the ring's rate (after HOST-AUDIO-OPEN), 1 the ring's frames, 2 a period's frames (the ring holds a
-;; whole number of them), 3 the channels (2), 4 the resampling rule (a code of AUD-INTERP), 5 the ring's sample
+;; whole number of them), 3 the channels (2), 4 the resampling rule (a code of AUD-INTERP; 255: none asked, the
+;; machine's own default, AOUT-RULE), 5 the ring's sample
 ;; format (a code of AUD-FORMAT: S16LE, S16BE, S8 or U8), 6 1 when the host paces the machine (a real card: the
 ;; mixer waits for it with the ring full), 0 when a period that finds the ring full is dropped
 (defhost host-audio-info ((what u32)) u32
@@ -148,7 +149,12 @@
   (if (= *aout-state* 1) 1 0))
 
 (defun aout-rate () "the ring's rate, once open" *aout-rate*)
-(defun aout-interp () "the resampling rule the host asks for" *aout-interp*)
+(defun aout-interp () "the resampling rule the host asks for (255: none)" *aout-interp*)
+(defun aout-rule (default)
+  "the resampling rule to use: the host's, or the machine's DEFAULT when the host asks for none (HOLD for the
+   machines whose output was HOLD before the audio state, LINEAR for the N64's AI)"
+  (declare (type u8 default))
+  (if (> *aout-interp* (aud-code aud-interp sinc)) default *aout-interp*))
 (defun aout-dropped () "the frames dropped with the ring full" *aout-dropped*)
 
 (defun aout-free ()
@@ -205,7 +211,7 @@
 (defun audio-put (left right)
   (declare (type single-float left right))
   (when (= *aout-state* 0)
-    (when (= (aout-start 48000) 1) (aud-rs-set *put-rs* 48000 *aout-rate* *aout-interp*)))
+    (when (= (aout-start 48000) 1) (aud-rs-set *put-rs* 48000 *aout-rate* (aout-rule 0))))
   (when (= *aout-state* 1)
     (aud-rs-feed (*put-rs* (aud-f32-s16 left) (aud-f32-s16 right) l r)
       (aout-frame l r)))

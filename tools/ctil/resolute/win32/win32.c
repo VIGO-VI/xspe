@@ -1717,7 +1717,7 @@ void CTIL_N(host_audio_period)(uint64_t counter)
  * copy through host_mem_read8: the resolute has no pointer into guest memory); no device */
 uint32_t CTIL_N(host_audio_info)(uint32_t what)
 {
-	return what == 0 ? 48000 : what == 1 ? 2048 : what == 2 ? 256 : what == 3 ? 2 : 0;
+	return what == 0 ? 48000 : what == 1 ? 2048 : what == 2 ? 256 : what == 3 ? 2 : what == 4 ? 255 : 0;
 }
 
 uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)

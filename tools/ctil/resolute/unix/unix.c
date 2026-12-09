@@ -2053,6 +2053,7 @@ static void aout_settings(void)
 	if (aout_read)
 		return;
 	aout_read = 1;
+	aout_interp = 255;      /* none asked: the machine's own default (AOUT-RULE) */
 	aout_rate = aout_number(CTIL_ENV("AUDIO_RATE"), 8000, 192000, 48000);
 	aout_period = aout_number(CTIL_ENV("AUDIO_PERIOD"), 16, 8192, 256);
 	aout_periods = aout_number(CTIL_ENV("AUDIO_PERIODS"), 2, 64, 8);
@@ -2064,7 +2065,7 @@ static void aout_settings(void)
 			aout_interp = i;
 		else
 			fprintf(stderr, CTIL_NAME ": " CTIL_ENV_PREFIX "AUDIO_RESAMPLE=%s: hold, nearest, linear, gauss-spu or "
-				"sinc is wanted: hold is taken\n", v);
+				"sinc is wanted: the machine's own is taken\n", v);
 	}
 	v = getenv(CTIL_ENV("AUDIO_FORMAT"));
 	if (v && *v) {

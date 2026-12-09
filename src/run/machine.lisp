@@ -133,7 +133,7 @@
       (:env "AUDIO_RATE" "HZ" "the audio state's output rate, 8000 to 192000 (docs/audio.md; default 48000)")
       (:env "AUDIO_PERIOD" "FRAMES" "the audio state's ring period, 16 to 8192 frames (default 256)")
       (:env "AUDIO_PERIODS" "N" "the periods in the audio state's ring, 2 to 64: the most the mixer runs ahead of the device (default 8)")
-      (:env "AUDIO_RESAMPLE" "RULE" "the audio state's resampling to the output rate: hold, nearest, linear, gauss-spu or sinc (default hold)")
+      (:env "AUDIO_RESAMPLE" "RULE" "the audio state's resampling to the output rate: hold, nearest, linear, gauss-spu or sinc (default: the machine's own: hold, the N64's linear)")
       (:env "AUDIO_FORMAT" "FORMAT" "the audio state's ring and KIT_AUDIO_OUT's samples: s16le, s16be, s8 or u8 (default s16le)")
       (:env "AUDIO_MIX" "os" "os: the ring at the machine's own rate, SDL's stream resamples it (default ref: the reference resamples)")
       (:env "AUDIO" "HOST" "none: no audio; oss: straight to the OSS device KIT_AUDIO_DEV, its buffer mapped as the ring, the machine paced by it (docs/audio.md); sdl: through SDL 3 (the default)")

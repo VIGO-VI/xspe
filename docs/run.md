@@ -515,7 +515,7 @@ page ("Each machine's page").
 | `KIT_AUDIO_RATE` |  | the audio state's output rate, 8000 to 192000 ([audio.md](audio.md); default 48000) |
 | `KIT_AUDIO_PERIOD` |  | the audio state's ring period, 16 to 8192 frames (default 256) |
 | `KIT_AUDIO_PERIODS` |  | the periods in the audio state's ring, 2 to 64: the most the mixer runs ahead of the device (default 8) |
-| `KIT_AUDIO_RESAMPLE` |  | the audio state's resampling to the output rate: `hold`, `nearest`, `linear`, `gauss-spu` or `sinc` (default `hold`) |
+| `KIT_AUDIO_RESAMPLE` |  | the audio state's resampling to the output rate: `hold`, `nearest`, `linear`, `gauss-spu` or `sinc` (default: the machine's own, as before the audio state: `hold`, the N64's `linear`) |
 | `KIT_AUDIO_FORMAT` |  | the audio state's ring and `KIT_AUDIO_OUT`'s samples: `s16le`, `s16be`, `s8` or `u8` (default `s16le`) |
 | `KIT_AUDIO_MIX` |  | `os`: the ring at the machine's own rate, SDL's stream resamples it (default `ref`: the reference resamples) |
 | `KIT_AUDIO` |  | `none`: no audio; `oss`: straight to the OSS device `KIT_AUDIO_DEV`, its buffer mapped as the audio state's ring, the machine paced by the device ([audio.md](audio.md), "Hosts"); `sdl`: through SDL 3 (the default) |
@@ -1217,7 +1217,7 @@ cycle counts are not described); the RSP runs in step, 2/3 of them. Power
 on clears RDRAM; a reset keeps it, as the console's does. The pad is controller 1, with a Controller Pak: A is
 Cross, B Square, Z L2 or R2, L and R L1 and R1, the C buttons the right
 stick (and C-up Triangle, C-down Circle), the stick the left stick. The
-AI's samples go to SDL at 48 kHz, or raw to `KIT_AUDIO_OUT`.
+AI's samples go through the audio state ([audio.md](audio.md)) to SDL, or raw to `KIT_AUDIO_OUT` at `KIT_AUDIO_RATE`.
 
 The summary:
 

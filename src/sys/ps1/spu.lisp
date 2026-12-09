@@ -187,7 +187,7 @@
   (declare (type s32 l r))
   (when (= *spu-out* 0)
     (setq *spu-out* (if (and (= *audio-on* 1) (= (aout-start 44100) 1)) 1 2))
-    (when (= *spu-out* 1) (aud-rs-set *spu-rs* 44100 (aout-rate) (aout-interp))))
+    (when (= *spu-out* 1) (aud-rs-set *spu-rs* 44100 (aout-rate) (aout-rule 0))))
   (when (= *spu-out* 1)
     (aud-rs-feed (*spu-rs* l r ol or)
       (aout-frame ol or)))

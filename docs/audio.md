@@ -32,7 +32,7 @@ the platform copied the frames three times on their way to SDL.
 |---|---|
 | `src/core/gfx.lisp`: the fields a draw sees, canonical enumerations | `src/core/audio.lisp`: voices, buses, effects, streams, the output stage, canonical enumerations |
 | a GPU's commands write the state (`gs`) | a sound chip's registers write its voices (`defaudbank`), a library's ports write streams |
-| hosts: Vulkan, Metal, DX12, Voodoo, SGX, PICA, i915 | hosts: the reference on the CPU, SDL 3's mixer, the Sound Blaster on DOS |
+| hosts: Vulkan, Metal, DX12, Voodoo, SGX, PICA, i915 | hosts: the reference on the CPU, SDL 3's mixer, the Sound Blaster and the GUS on DOS |
 | the reference rasterizer, the presenter checked against it (`raster.lisp`) | the reference's rules, SDL 3's resampler checked against them (`tests/audio`) |
 | `src/present` | `src/lib/audout.lisp` (the output), the rules in core |
 
@@ -250,7 +250,8 @@ N64, ...).
   hardware's buffer unchanged; at another rate the feeder's rate converter
   is added. `dev.pcm.N.bitperfect` (with the vchans off) would skip the
   feeders; the kit does not change it.
-* **The Sound Blaster** (DOS, `tools/ctil/resolute/dos/sbhost.c`): below.
+* **The Sound Blaster** (DOS, `tools/ctil/resolute/dos/sbhost.c`) and **the
+  Gravis UltraSound** (`gushost.c`): below.
 * Next: ALSA's mmap (`snd_pcm_mmap_begin` and `_commit`) is the same
   host on Linux; not built.
 * win32 writes the ring to `KIT_AUDIO_OUT` (no device); dos with no
@@ -273,6 +274,7 @@ the hardware's.
 | reference, OSS written (the map refused; a ring smaller than a page) | 1: `write(2)` into the kernel's soft buffer | the same: GETODELAY 38 ms on average with the default ring (`audio_oss_play_write`); 470 + 512 frames, 20.5 ms, with 4 x 128 frames, where the driver counted an underrun under load |
 | win32, `KIT_AUDIO_OUT` | 1 (through `host_mem_read8`: the resolute has no pointer into guest memory) | none |
 | Sound Blaster (DOS) | 0: the mixer writes the DMA buffer (X_DMAMAP), in the card's format | the ring: 4096 frames (93 ms at 44100 Hz) |
+| GUS (DOS) | 0 by the CPU: the mixer writes the DMA buffer; the GF1's DMA copies each period to DRAM | the ring: 4096 frames (93 ms at 44100 Hz) |
 
 ### The Sound Blaster 16
 
@@ -304,8 +306,7 @@ variable's; its DSP version chooses the mode ([SB16HW], *unverified*):
   until a real Pro is tested).
 * The card paces (`host-audio-info` 6 is 1): with the ring full the mixer
   calls `host-audio-wait`, which waits until the card has played the
-  frames asked. The IRQ stays masked (the loader has no handler for it),
-  so the frames played are read from the DMA channel's count. No period is
+  frames asked (above: the IRQ, then the DMA count). No period is
   dropped; the card starts at the first wait, so the latency is the ring.
   A card that overtakes the mixer plays old frames again, counted as an
   underrun.
@@ -313,6 +314,31 @@ variable's; its DSP version chooses the mode ([SB16HW], *unverified*):
   square wave, no frame dropped, the time taken within 10 % of the frames'
   time at the card's rate. What the card plays is not compared (86Box gives
   no recording here).
+
+### The Gravis UltraSound
+
+`tools/ctil/resolute/dos/gushost.c`, for a classic GF1. `dosaud.c` takes
+it when the ULTRASND variable (base, play DMA, record DMA, GF1 IRQ, MIDI
+IRQ) names a card whose DRAM answers, else the Sound Blaster. The
+registers, the latches, the reset and the DRAM DMA are [GUS-SDK]'s.
+
+* 14 voices: 617400 / 14 = 44100 Hz. The ring (4096 frames, s16le
+  stereo, `host-audio-info` 5 `s16le`) is at DRAM 0. Voice 0 plays it from
+  sample 0 and voice 1 from sample 1, both looped at the frequency control
+  2.0, so each takes every other sample: its own channel's, panned 0 and
+  15. At an integer frequency control the samples are taken, not
+  interpolated ([86BOX] interpolates below 1.0 only; *unverified* on a real
+  GF1).
+* Each committed period goes into DRAM by the GF1's DMA from the 8237,
+  single-cycle, from the ISA DMA buffer, which the loader maps over the
+  mixer's ring (X_DMAMAP): the mixer writes it there, the card copies.
+* Voice 2, silent, loops over one period with its wave IRQ: the card's IRQ
+  at each period's end. X_IRQ's stub writes 8Fh to 3X3 and reads 3X5,
+  which clears it; `host-audio-wait` waits for the count, then reads voice
+  0's accumulator for the frames played (the stall guard as the Sound
+  Blaster's).
+* `dos_gusout` (86Box's GUS, muted, ULTRASND=220,1,1,5,5): the program of
+  `dos_sbout_*`; 40 IRQs in 2 s, no frame dropped, paced.
 
 ## A guest's buffer played in place
 

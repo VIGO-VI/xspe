@@ -142,9 +142,10 @@ The dos resolute implements all of `unix.h`. These parts work:
   maps the pages at to onto the frames of the X_DMABUF buffer (whole
   pages, at most 64 KiB), so the mixer writes its ring, the card's DMA
   buffer, at its own guest addresses: no copy.
-  X_IRQ(irq, port) opens IRQ 3-7: the loader's stub reads port (the
-  card's acknowledge), counts the IRQ and sends the EOI; X_IRQN(irq) gives
-  the count. sbhost.c waits on it with IF set.
+  X_IRQ(irq, port, sel) opens IRQ 3-7: the loader's stub writes sel's
+  value (bits 23:16) to its port (bits 15:0) when sel is not 0, reads port
+  (the card's acknowledge), counts the IRQ and sends the EOI; X_IRQN(irq)
+  gives the count. sbhost.c and gushost.c wait on it with IF set.
 - Host files (`host-file-*`): open, size, read. A read of 64 KiB or more
   on page boundaries maps the file (X_MAPFILE) and does not copy it.
 - The guest file system below `KIT_FS_ROOT` (default `KITFS`): open,

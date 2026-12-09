@@ -64,7 +64,8 @@
  *   X_UNALIAS(to, len) -> 0: the pages at to their own again (what to's region gives)
  *   X_DMAMAP(to, len) -> 0: the pages at to show X_DMABUF's frames from its start (whole pages,
  *     len at most 64 KiB): a program writes the DMA buffer at its own addresses; -1: refused
- *   X_IRQ(irq, port) -> 0: IRQ 3-7 of the master 8259 open: at each, the loader reads PORT (a
+ *   X_IRQ(irq, port, sel) -> 0: IRQ 3-7 of the master 8259 open: at each, the loader writes
+ *     sel's bits 23:16 to its port, bits 15:0 (an index register; sel 0: none), reads PORT (a
  *     device's acknowledge; 0: none), counts it and sends the EOI; port 0xFFFFFFFF closes it
  *     (masked again). -1: refused (another IRQ). The program gets IRQs only with IF set (sti)
  *   X_IRQN(irq) -> the IRQs counted for IRQ 3-7 (a u32 that wraps), -1 for another
@@ -950,7 +951,15 @@ irq_dev:
 	testb $0x80, %al
 	jz 9f
 1:	incl irq_cnt(,%edx,4)
-	movw irq_ack(,%edx,2), %dx	/* the device's acknowledge */
+	movl irq_sel(,%edx,4), %eax	/* the device's index register first */
+	testl %eax, %eax
+	jz 3f
+	pushl %edx
+	movw %ax, %dx
+	shrl $16, %eax
+	outb %al, %dx
+	popl %edx
+3:	movw irq_ack(,%edx,2), %dx	/* the device's acknowledge */
 	testw %dx, %dx
 	jz 2f
 	inb %dx, %al
@@ -2018,6 +2027,8 @@ sys_irq:
 	je 1f
 	movl sc_a1, %eax
 	movw %ax, irq_ack(,%ecx,2)
+	movl sc_a2, %eax
+	movl %eax, irq_sel(,%ecx,4)
 	movl $0, irq_cnt(,%ecx,4)
 	orb %bl, irq_open
 	inb $0x21, %al
@@ -2033,6 +2044,7 @@ sys_irq:
 	orb %bl, %al
 	outb %al, $0x21
 	movw $0, irq_ack(,%ecx,2)
+	movl $0, irq_sel(,%ecx,4)
 	xorl %eax, %eax
 	jmp sys_ret
 
@@ -2857,6 +2869,7 @@ clk_e:		.space 4		/* the count's progress at its last read */
 clk_owed:	.space 4		/* wraps counted before their IRQ0 */
 irq_cnt:	.space 8 * 4		/* X_IRQ: the counts, by IRQ */
 irq_ack:	.space 8 * 2		/* X_IRQ: the acknowledge ports, by IRQ */
+irq_sel:	.space 8 * 4		/* X_IRQ: an index register and its value, by IRQ */
 irq_open:	.space 4		/* X_IRQ: the IRQs open (master bits) */
 cal0:		.space 8
 clk_go:		.space 8

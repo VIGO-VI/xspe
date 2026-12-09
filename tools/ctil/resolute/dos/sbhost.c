@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
  * sbhost.c - the DOS host's audio output on a Sound Blaster: the audio state's ring (src/lib/audout.lisp)
- * played by the card's auto-initialised DMA (docs/audio.md, "The Sound Blaster 16").
+ * played by the card's auto-initialised DMA (docs/audio.md, "The Sound Blaster 16"). dosaud.c chooses it when
+ * no GUS answers.
  *
  * The card is the BLASTER variable's (A base, I IRQ, D 8-bit DMA, H 16-bit DMA; [SB16HW] in docs/refs.md); its
  * DSP's version (E1h) chooses the mode:
@@ -33,15 +34,8 @@
 #include <string.h>
 
 #include "dos.h"
+#include "dosaud.h"
 
-void isa_outb(uint16_t port, uint8_t v);
-uint8_t isa_inb(uint16_t port);
-void isa_udelay(uint32_t us);
-uint32_t isa_us_since(uint64_t t0);
-int isa_dma_start(unsigned ch, uint32_t phys, uint32_t bytes, int autoinit);
-void isa_dma_stop(unsigned ch);
-uint32_t isa_dma_left(unsigned ch);
-void isa_irq_mask(unsigned irq, int masked);
 
 #define SB_RING 4096u   /* frames: 16 KiB at s16 stereo */
 #define SB_PERIOD 1024u
@@ -242,7 +236,7 @@ static void sb_poll(void)
 	(void)isa_inb((uint16_t)(sb.base + 0xE));
 }
 
-uint32_t CTIL_N(host_audio_info)(uint32_t what)
+uint32_t sb_audio_info(uint32_t what)
 {
 	if (sb.state == 0)
 		sb_probe();
@@ -257,7 +251,7 @@ uint32_t CTIL_N(host_audio_info)(uint32_t what)
 	return what == 0 ? (sb.state == 2 ? 48000 : sb.rate) : what == 1 ? SB_RING : what == 2 ? SB_PERIOD : what == 3 ? 2 : 0;
 }
 
-uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
+uint32_t sb_audio_open(uint32_t ea, uint32_t rate)
 {
 	(void)rate;
 	if (sb.state == 0)
@@ -271,7 +265,7 @@ uint32_t CTIL_N(host_audio_open)(uint32_t ea, uint32_t rate)
 	return ea;
 }
 
-uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
+uint64_t sb_audio_commit(uint32_t ea, uint32_t frames, uint64_t end)
 {
 	uint32_t at = (uint32_t)((end - frames) % SB_RING);
 	if (sb.state != 1 && sb.state != 3)
@@ -283,13 +277,13 @@ uint64_t CTIL_N(host_audio_commit)(uint32_t ea, uint32_t frames, uint64_t end)
 	return sb.played;
 }
 
-uint64_t CTIL_N(host_audio_played)(void)
+uint64_t sb_audio_played(void)
 {
 	sb_poll();
 	return sb.played;
 }
 
-uint64_t CTIL_N(host_audio_wait)(uint64_t frames)
+uint64_t sb_audio_wait(uint64_t frames)
 {
 	uint32_t still = 0, n, seen, left, was, spins = 0;
 	uint64_t had;

@@ -3861,7 +3861,12 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   microseconds by the voice count), SOURCE/VOL0RAMP.C (the start <= end
   rule, the SDK's 64-4032 limits against the hardware's overshoot). The
   pan law (0Ch) is not in it: *unverified*. What a program sees otherwise
-  is [86BOX]'s snd_gus.c (the rate table 617400 / N).
+  is [86BOX]'s snd_gus.c (the rate table 617400 / N). The DOS host
+  (tools/ctil/resolute/dos/gushost.c) takes from it: INIT.C
+  (UltraSetInterface, the latch order), VARS.C (`_gf1_irq`, `_gf1_dma`: the
+  latch values), RESET.C (UltraReset), DMADRAM.C and DMA.C (the DRAM DMA:
+  42h the address / 16, 41h), ROCK.C (`convert_to_16bit`), GF1HWARE.H
+  (ADDR_HIGH, ADDR_LOW, the ports).
 
 ### SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)
 

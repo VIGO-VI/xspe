@@ -139,7 +139,10 @@ the mode is User, an exception stops the run (stop 2). `sysmode` 1
   or 6 (0x70, 0x71), a permission 0x11, 0x12, 0x22-0x25 with BADVA0/1;
 - interrupts: IPENDAD (V81: IPEND, IAD), IMASK, SYSCFG.GIE, SSR.IE;
   swi, cswi, ciad, siad, iassignw, iassignr, getimask, setimask,
-  setprio; taken before a packet (pc EVB + 4 * (16 + n)); a machine's
+  setprio; taken before a packet (pc EVB + 4 * (16 + n)); with
+  SCHEDCFG.EN only by the qualified thread of the lowest priority (the
+  numerically largest STID.PRIO: QEMU's is_lowest_prio, the machine's
+  `hex-int-lowest-p`); a machine's
   devices raise CPU interrupts in `*hex-irq-lines*`, and VID, VID1,
   TIMERLO, TIMERHI and ciad reach its devices (`hex-dev-sreg-read`,
   `hex-dev-sreg-write`, `hex-dev-ciad`, defined again by the machine:
@@ -198,7 +201,8 @@ the mode is User, an exception stops the run (stop 2). `sysmode` 1
 
 HVX is tested in the cDSP machine's build (src/sys/cdsp): `cdsp_hvx`
 runs every HVX instruction of v68 the description does not refuse (382
-cases) and 24 load and store cases against QEMU's output.
+cases) and 24 load and store cases against QEMU's output; `cdsp_prio` an
+interrupt's target thread by priority.
 
 The reference files are committed: the tests need neither LLVM nor QEMU.
 To make them again: encgen.lisp through `ctil --eval`, then `encref.py

@@ -13,7 +13,7 @@
     #:hex-refused #:hex-refused-insn #:hex-trapno #:hex-packets
     ;; system mode (sys.lisp): a machine's view of a thread
     #:hex-sysmode #:hex-semi #:hex-tlb #:hex-tlbn #:hex-startmask #:hex-resumemask #:hex-nmimask
-    #:hex-share-globals #:*hex-irq-lines* #:hex-dev-sreg-read #:hex-dev-sreg-write #:hex-dev-ciad
+    #:hex-share-globals #:*hex-irq-lines* #:hex-dev-sreg-read #:hex-dev-sreg-write #:hex-dev-ciad #:hex-int-lowest-p
     #:+exc-trap0+
     ;; the encodings and semantics (defhex.lisp, gen/)
     #:defhexinsn #:hex-insn-info #:hex-insns

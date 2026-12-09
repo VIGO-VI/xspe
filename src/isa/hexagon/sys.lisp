@@ -35,7 +35,11 @@
 ;;;;   ints     IPENDAD (V81: IPEND, IAD): an interrupt pending, not
 ;;;;            active (IAD), not masked (IMASK), with SYSCFG.GIE, SSR.IE and
 ;;;;            not SSR.EX is taken at the next packet: IAD set, SSR.EX,
-;;;;            cause 0xC0 + n, ELR pc, pc EVB + 4 * (16 + n).
+;;;;            cause 0xC0 + n, ELR pc, pc EVB + 4 * (16 + n). With
+;;;;            SCHEDCFG.EN (S25 bit 8) only by the thread of the lowest
+;;;;            priority among those that may take it: no other has a larger
+;;;;            STID.PRIO (bits 23-16; QEMU's is_lowest_prio, the PRM not
+;;;;            read: QEMU's rule; hex-int-lowest-p, the machine's).
 ;;;;   threads  MODECTL.E (bits 15-0) and .W (31-16) by HTID: wait() sets W
 ;;;;            and the thread stops (stop 4) until an interrupt; stop()
 ;;;;            clears E (stop 5). start(), resume() and nmi() of other
@@ -143,13 +147,17 @@
 (declaim (type (unsigned-byte 32) *hex-irq-lines*))
 (defparameter *hex-irq-lines* 0)
 
-(declaim (notinline hex-dev-sreg-read hex-dev-sreg-write hex-dev-ciad))
+(declaim (notinline hex-dev-sreg-read hex-dev-sreg-write hex-dev-ciad hex-int-lowest-p))
 ;; S register N (21 VID, 22 VID1, 56 TIMERLO, 57 TIMERHI) as read, V the register's own value
 (defun hex-dev-sreg-read (n v) (declare (type (unsigned-byte 8) n) (type (unsigned-byte 32) v) (ignore n)) v)
 ;; S register N (21 VID, 22 VID1) written V, at the commit
 (defun hex-dev-sreg-write (n v) (declare (type (unsigned-byte 8) n) (type (unsigned-byte 32) v) (ignore n v)) nil)
 ;; ciad: the IAD bits MASK it cleared that were set
 (defun hex-dev-ciad (mask) (declare (type (unsigned-byte 32) mask) (ignore mask)) nil)
+;; with SCHEDCFG.EN: t when no other thread that may take interrupt N has a priority (STID.PRIO) above
+;; PRIO, the running thread's (lower values are higher priorities: the lowest priority takes it;
+;; [QEMUHEX] hex_interrupts.c is_lowest_prio). Alone, a state is the only thread: t
+(defun hex-int-lowest-p (n prio) (declare (type (unsigned-byte 8) n prio) (ignore n prio)) t)
 
 ;;; ---- the mode, the S and G registers ----------------------------------------------------------------
 
@@ -419,7 +427,9 @@
     (declare (type (unsigned-byte 8) taken))
     (when (and (/= pend 0) (logbitp 4 (reg s +s-syscfg+)) (logbitp +ssr-ie+ ssr) (not (logbitp +ssr-ex+ ssr)))
       (dotimes (n 32)
-        (when (and (= taken 0) (logbitp n pend) (not (logbitp n (reg s +s-imask+))))
+        (when (and (= taken 0) (logbitp n pend) (not (logbitp n (reg s +s-imask+)))
+                   ;; SCHEDCFG.EN: only the thread of the lowest priority
+                   (or (not (logbitp 8 (reg s 25))) (hex-int-lowest-p n (ldb (byte 8 16) (reg s +s-stid+)))))
           (setq taken 1)
           (let ((ccr (reg s +s-ccr+)))
             (when (and (logbitp 24 ccr)

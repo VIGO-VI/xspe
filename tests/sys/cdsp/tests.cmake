@@ -16,6 +16,9 @@
 #    the L2VIC and the fast L2VIC, groups 0 and 2, a level interrupt's soft write ignored, the
 #    QTimer's constants, timer frame 0 waking a wait; each handler logs VID, VID1, ELR, the cause
 #    and the L2VIC's bitmaps, ciad ends it. irq.out and the status 7 are QEMU's.
+#  - cdsp_prio: prio.s, SCHEDCFG.EN: three waiting threads of different priorities (STID.PRIO), three
+#    interrupts by swi, each taken by the waiting thread of the lowest priority (src/isa/hexagon/sys.lisp,
+#    QEMU's hex_interrupts.c is_lowest_prio). prio.out and the status 9 are QEMU's.
 #  - cdsp_fplib: fplib.s, which fplibgen.py makes: the floating-point library instructions
 #    (sfrecipa, sfinvsqrta, sffixupn/d/r, sffma and sffms :lib, sffma :scale, dfmpyfix, dfmpyhh)
 #    on a table of special and ordinary values, each result and USR's flags printed. fplib.out is
@@ -75,7 +78,15 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
         add_test(NAME cdsp_irq COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DIMAGE=${cdsp_d}/irq.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/irq.out -DSTATUS=7
             -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
-        add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf ${cdsp_d}/threads.elf ${cdsp_d}/irq.elf
+        add_custom_command(OUTPUT ${cdsp_d}/prio.elf
+            COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -filetype=obj
+                -o ${cdsp_d}/prio.o ${CMAKE_CURRENT_LIST_DIR}/prio.s
+            COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/prio.o -o ${cdsp_d}/prio.elf
+            DEPENDS ${CMAKE_CURRENT_LIST_DIR}/prio.s)
+        add_test(NAME cdsp_prio COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DIMAGE=${cdsp_d}/prio.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/prio.out -DSTATUS=9
+            -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
+        add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf ${cdsp_d}/threads.elf ${cdsp_d}/irq.elf ${cdsp_d}/prio.elf
             ${cdsp_hvx_elf} ${cdsp_fplib_elf})
         add_test(NAME cdsp_hello COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DIMAGE=${cdsp_d}/hello.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hello.out -DSTATUS=3

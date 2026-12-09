@@ -199,6 +199,21 @@
     (setq *dsp-owner* k))
   0)
 
+;; SCHEDCFG.EN: the running thread (the owner) may take interrupt N at priority PRIO when no other
+;; thread that may take it has a larger STID.PRIO ([QEMUHEX] hex_interrupts.c is_lowest_prio over
+;; hex_is_qualified_for_int: GIE and IAD are the core's, the same for all; SSR.IE, not SSR.EX and
+;; IMASK are each thread's; QEMU's lock waits are refused here, sys.lisp)
+(defun isa.hexagon:hex-int-lowest-p (n prio)
+  (declare (type (unsigned-byte 8) n prio))
+  (let ((low t))
+    (dotimes (k +dsp-threads+)
+      (unless (= k *dsp-owner*)
+        (let* ((s (hex-s (dsp-thread k))) (ssr (aref s 6)))
+          (when (and (logbitp 18 ssr) (not (logbitp 17 ssr)) (not (logbitp n (aref s 10)))
+                     (< prio (ldb (byte 8 16) (aref s 2))))
+            (setq low nil)))))
+    low))
+
 (defun start-threads (self mask)
   "start(): each thread of MASK but SELF from its soft reset"
   (declare (type u32 self mask))

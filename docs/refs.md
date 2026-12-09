@@ -4274,7 +4274,11 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   internal_mpyhh); for HVX's floating point (hvxfp.lisp):
   `mmvec/hvx_ieee_fp.c`, `mmvec/hvx_ieee_fp.h`, `cpu.c` (hvx_fp_status's
   default NaN); `gen_tcg_hvx.h`, and every
-  board's `hvx_vec_log_length`.
+  board's `hvx_vec_log_length`; for the interrupts' target thread (sys.lisp,
+  src/sys/adsp/main.lisp): `hex_interrupts.c` (is_lowest_prio: with
+  SCHEDCFG.EN, the qualified thread whose STID.PRIO is numerically the
+  largest takes it) and `reg_fields_def.h.inc` (STID_PRIO bits 23:16,
+  SCHEDCFG_EN bit 8): QEMU's rule, the PRM's *unverified*.
 - **[QEMUHEX-RUN]** qemu-system-hexagon 11.1.91 (11.2.0-rc1), built
   here from [QEMUHEX]'s commit `08c9bbb825148dec9669f5184ecf18823bb6d631`
   (a copy of the user's tree, whose six later bhyve commits do not link
@@ -4292,7 +4296,8 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (tests/sys/cdsp: the same output and exit status), and
   tests/sys/cdsp/hvxgen.py's program: tests/sys/cdsp/hvx.out, 406 lines,
   every HVX instruction of v68 the description runs and 24 load and store
-  cases, the same in the cDSP machine. Before it, the
+  cases, the same in the cDSP machine; tests/sys/cdsp/prio.out (three threads at
+  priorities 1, 3, 2 take swi 2, 4, 8: threads 2, 3, 1). Before it, the
   FreeBSD package qemu-system-hexagon 11.1.2 was used (the same registers
   for the other seven programs); it differs from the source in two points
   seen in its log: a privileged instruction (`r15 = sgp0`) in User mode runs, with

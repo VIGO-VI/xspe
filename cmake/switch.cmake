@@ -884,6 +884,48 @@ else()
 endif()
 xspe_switch(window-mux VAR XSPE_WINDOW_MUXED DOC "a window a screen (XSPE_WINDOW_MUX with a machine of several screens and a window system)")
 
+# The wait host (docs/hostisa.md, "The deadline wait"): how the run loop's one deadline wait a frame waits, the
+# back ends' fds with it (the X connection, the audio device's poll descriptors, a DRM fd, evdev), one a build and
+# never a run-time switch; each row a command table src/hostisa/wait/<host>.lisp the frame's solver prices.
+# Implemented here: kevent, epoll, poll, select (tools/ctil/resolute/unix/framewait.h); the others are declared rows
+# (their tables), refused until written. Windows keeps its waits (win32.c), DOS its polling (dos.c).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(xspe_wait_auto =io_uring,epoll,poll)
+elseif(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|DragonFly|NetBSD|OpenBSD|Darwin)$")
+    set(xspe_wait_auto =kevent,poll)
+elseif(CMAKE_SYSTEM_NAME MATCHES "^(SunOS)$")
+    set(xspe_wait_auto =port,devpoll,poll)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "AIX")
+    set(xspe_wait_auto =pollset,poll)
+else()
+    set(xspe_wait_auto =poll,select)
+endif()
+# io_uring: written but not built here (no Linux host; the linuxulator has no io_uring); the declared rows refused
+foreach(h io_uring port devpoll pollset)
+    set(XSPE_HOST_AVAIL_XSPE_WAIT_HOST_${h} OFF)
+endforeach()
+if(XSPE_PLATFORM STREQUAL "dos" OR WIN32)
+    set(xspe_wait_default native)
+else()
+    set(xspe_wait_default auto)
+endif()
+xspe_host_option(XSPE_WAIT_HOST ${xspe_wait_default}
+    "the run loop's deadline wait (the default: auto, the platform's best)"
+    ROWS
+    "kevent|unix:FreeBSD,unix:DragonFly,unix:NetBSD,unix:OpenBSD,unix:Darwin|kqueue's kevent: the fds' EVFILT_READ changes and the wait in one call, the deadline its timeout"
+    "epoll|unix:Linux|epoll_pwait2 with a timespec deadline"
+    "io_uring|unix:Linux|io_uring: the fds' POLL_ADD and a TIMEOUT for the deadline in one io_uring_enter, completions from the CQ ring (declared)"
+    "poll|unix|poll(2) with a millisecond timeout, the last millisecond slept by clock_nanosleep: the portable floor"
+    "select|unix|select(2) with a timeval: the oldest floor"
+    "port|unix:SunOS|Solaris and illumos event ports: port_associate, port_getn with a timespec (declared)"
+    "devpoll|unix:SunOS|Solaris's /dev/poll: DP_POLL with a millisecond timeout (declared)"
+    "pollset|unix:AIX|AIX's pollset_poll (declared)"
+    "native|dos,unix:Windows|the platform's own: DOS polls the clock and the retrace, Windows its waitable timer and WaitForMultipleObjectsEx"
+    "auto|${xspe_wait_auto}|the platform's best that builds")
+if(XSPE_WAIT_HOST STREQUAL "auto" AND (XSPE_PLATFORM STREQUAL "dos" OR WIN32))
+    set(XSPE_WAIT_HOST_IS native)
+endif()
+
 # ---- <build>/gen/build.lisp ----
 
 # the host map: how a guest address becomes an offset in the flat 4 GiB (src/core/mem.lisp, HOST-EA):

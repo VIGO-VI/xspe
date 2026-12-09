@@ -154,7 +154,8 @@
          (complete (hostisa-scanout isa :complete frame)) (pollcmd (hostisa-scanout isa :poll frame))
          (after (if complete (or (hostcmd-prop isa complete :after) 0) 0))
          (after99 (if complete (or (hostcmd-prop isa complete :p99) after) 0))
-         (late (hostcmd-prop thr 'mux-wait :late)) (late99 (hostcmd-prop thr 'mux-wait :p99))
+         (wt (or (getf frame :wait) thr))            ; the wait host's table (src/hostisa/wait), else the platform's
+         (late (hostcmd-prop wt 'mux-wait :late)) (late99 (hostcmd-prop wt 'mux-wait :p99))
          (poll (if pollcmd (hostcmd-cpu isa pollcmd) 0))
          (handoff (+ (hostcmd-cpu thr 'helper-handoff) (hostcmd-cpu thr 'kernel-wait)))
          (fiber (hostisa-frame-fiber-ns frame))

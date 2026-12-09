@@ -2576,6 +2576,26 @@ uint32_t CTIL_N(host_code_run_rsp)(uint32_t entry, void *cpu)
 	return CTIL_N(host_code_run)(entry, cpu);
 }
 
+/* a grv graph's kernel (src/isel/grvx64.lisp): the code region is shared with the recompiler's blocks, so
+ * a commit takes the translation lock; the kernel is uint32_t kernel(uint32_t *frame, const uint32_t *banks,
+ * uint32_t resume), the System V ABI's (it keeps rbx, rbp, r12-r15 and writes no stack) */
+uint32_t CTIL_N(host_code_commit_grv)(const uint8_t *buf, uint32_t len)
+{
+	uint32_t at;
+	pthread_mutex_lock(&rec_lock);
+	at = CTIL_N(host_code_commit)(buf, len);
+	pthread_mutex_unlock(&rec_lock);
+	return at;
+}
+
+uint32_t CTIL_N(host_code_run_grv)(uint32_t entry, uint32_t *frame, const uint32_t *banks, uint32_t resume)
+{
+	uint32_t (*fn)(uint32_t *, const uint32_t *, uint32_t);
+	void *p = code_base + entry;
+	memcpy(&fn, &p, sizeof fn);
+	return fn(frame, banks, resume);
+}
+
 /* ---- links between blocks (src/rec/hosts.lisp): a block's normal exit jumps through its cell
  * straight to the next block's entry when the cell names it, the guest's pc is the cell's and
  * what is left of the budget covers the block; the chain record keeps the instructions run so

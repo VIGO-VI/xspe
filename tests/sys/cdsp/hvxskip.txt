@@ -3,6 +3,9 @@
 # whose syntax LLVM 23's llvm-mc does not assemble.
 # Also the bf instructions and vconv between sf/hf and w/h, which llvm-mc assembles from v73 only
 # (described: hvxfp.lisp).
+# The qfloat instructions (VADD_HF ... VSUB_SF, VCONV_*_QF*, VMPY_QF*, VMAX/VMIN_SF/HF): described
+# (qfloat.lisp), but QEMU aborts on some of their elements (a NaN among them), which this program's data
+# holds: qfgen.py tests them (cdsp_qf).
 # And vcvt between hf and the integers (ub b uh h): QEMU 11.2.0-rc1 crashes on them (its ext.idef calls
 # the softfloat _scalbn conversions without a float_status), a QEMU idiosyncrasy (described: hvxfp.lisp).
 V6_EXTRACTW

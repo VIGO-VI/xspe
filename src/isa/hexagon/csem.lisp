@@ -110,6 +110,7 @@
           (t (cfail "the conversion from ~S to ~S is not described" from to))))
 
   (defun ct-lisp-type (ty)
+    (if (eq ty :unfloat) (return-from ct-lisp-type '(unsigned-byte 128)))
     (if (ct-signed-p ty) `(signed-byte ,(ct-bits ty)) `(unsigned-byte ,(ct-bits ty))))
 
   ;; ---- variables ---------------------------------------------------------------
@@ -123,7 +124,19 @@
 
   (defun cs-type-key (x)
     "the type keyword X names (a keyword the reader gave)"
-    (if (and (keywordp x) (or (ct-int-p x) (ct-float-p x))) x (cfail "~S is not a type" x)))
+    (if (and (keywordp x) (or (ct-int-p x) (ct-float-p x) (eq x :unfloat))) x (cfail "~S is not a type" x)))
+
+  ;; QEMU's unfloat (mmvec_qfloat.h): a value of qfloat.lisp's packed form; its members sign, exp
+  ;; (places) and inf, nan, zero
+  (defun cs-unfloat-member (var field)
+    (let ((acc (cdr (assoc (symbol-name field) '(("SIGN" . qu-sign) ("EXP" . qu-exp) ("INF" . qu-inf)
+                                                  ("NAN" . qu-nan) ("ZERO" . qu-zero))
+                           :test #'string=))))
+      (unless acc (cfail "the unfloat member ~S is not described" field))
+      (values (list acc var) :s32)))
+  (defun cs-unfloat-var (x)
+    "the Lisp variable of X when X names an unfloat local"
+    (let ((v (and (symbolp x) (cs-lookup x)))) (and v (eq (third v) :unfloat) (second v))))
 
   ;; ---- expressions -------------------------------------------------------------
 
@@ -156,7 +169,9 @@
       (t
        (case (car x)
          (:index (cs-element x))
-         (:member (cfail "the member ~S of ~S is not described" (third x) (second x)))
+         (:member (let ((u (cs-unfloat-var (second x))))
+                    (if u (cs-unfloat-member u (third x))
+                        (cfail "the member ~S of ~S is not described" (third x) (second x)))))
          (:lit (values (second x) (ecase (third x) (:int :s32) (:uint :u32) (:ll :s64) (:ull :u64))))
          (:= (cs-assign (second x) (third x)))
          ((:add :sub :mul :and :or :xor) (cs-arith (car x) (second x) (third x)))
@@ -242,6 +257,8 @@
     "the lvalue X: (values place type), the place a variable or an HVX element (hvx.lisp's hex-velt,
      which SETF writes)"
     (cond ((and (consp x) (eq (car x) :index)) (cs-element x))
+          ((and (consp x) (eq (car x) :member) (cs-unfloat-var (second x)))
+           (cs-unfloat-member (cs-unfloat-var (second x)) (third x)))
           ((and (consp x) (symbolp (car x)) (not (keywordp (car x))))
            ;; an f-macro that names an element (fVARRAY_ELEMENT_ACCESS)
            (multiple-value-bind (f ft) (cs-macro (cs-name (car x)) (cdr x))
@@ -285,7 +302,9 @@
   (defparameter *cs-vec-members*
     '(("W" 32 t) ("UW" 32 nil) ("H" 16 t) ("UH" 16 nil) ("B" 8 t) ("UB" 8 nil)
       ;; the floating-point elements, their bits (hvxfp.lisp)
-      ("SF" 32 nil) ("HF" 16 nil) ("BF" 16 nil))
+      ("SF" 32 nil) ("HF" 16 nil) ("BF" 16 nil)
+      ;; qfloat's elements, their bits (qfloat.lisp)
+      ("QF32" 32 nil) ("QF16" 16 nil))
     "an element member: (name bits signed)")
 
   (defun cs-vector (a)
@@ -341,10 +360,17 @@
 
   (defun cs-decl-p (s) (and (consp s) (eq (car s) :decl)))
 
+  (defun cs-decl-rewrite (s)
+    "the declaration the rewrite S stands for (INIT_UNFLOAT(v)), or nil"
+    (and (consp s) (symbolp (car s)) (member (cs-name (car s)) '("INIT_UNFLOAT") :test #'string=)
+         (let ((rw (gethash (cs-name (car s)) *hex-crewrites*)))
+           (and rw (let ((tree (apply rw (cdr s)))) (and (cs-decl-p tree) tree))))))
+
   (defun cs-block (stmts)
     "a list of statements, its declarations as LETs around what follows them"
     (cond
       ((null stmts) nil)
+      ((cs-decl-rewrite (car stmts)) (cs-block (cons (cs-decl-rewrite (car stmts)) (cdr stmts))))
       ((and (cs-decl-p (car stmts)) (eq (second (car stmts)) :hvx-vec))
        ;; an HVX local: a scratch vector of vbuf (hvx.lisp)
        (let ((name (third (car stmts))))

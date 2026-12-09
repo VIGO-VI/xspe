@@ -16,6 +16,9 @@
 #    the L2VIC and the fast L2VIC, groups 0 and 2, a level interrupt's soft write ignored, the
 #    QTimer's constants, timer frame 0 waking a wait; each handler logs VID, VID1, ELR, the cause
 #    and the L2VIC's bitmaps, ciad ends it. irq.out and the status 7 are QEMU's.
+#  - cdsp_qf: qf.s, which qfgen.py makes: the qfloat instructions of V68-V73 (src/isa/hexagon/qfloat.lisp)
+#    on every pair of their types' edge values and random pairs, each case's output vector printed;
+#    the pairs QEMU aborts on (qfabort.lisp) left out. qf.out is QEMU's (qfgen.py ref makes both).
 #  - cdsp_prio: prio.s, SCHEDCFG.EN: three waiting threads of different priorities (STID.PRIO), three
 #    interrupts by swi, each taken by the waiting thread of the lowest priority (src/isa/hexagon/sys.lisp,
 #    QEMU's hex_interrupts.c is_lowest_prio). prio.out and the status 9 are QEMU's.
@@ -55,6 +58,17 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
                 COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/fplib.o -o ${cdsp_d}/fplib.elf
                 DEPENDS ${CMAKE_CURRENT_LIST_DIR}/fplibgen.py)
             set(cdsp_fplib_elf ${cdsp_d}/fplib.elf)
+            add_custom_command(OUTPUT ${cdsp_d}/qf.elf
+                COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/qfgen.py gen ${CMAKE_CURRENT_LIST_DIR}/qfabort.lisp
+                    > ${cdsp_d}/qf.s
+                COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -mhvx -filetype=obj
+                    -o ${cdsp_d}/qf.o ${cdsp_d}/qf.s
+                COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/qf.o -o ${cdsp_d}/qf.elf
+                DEPENDS ${CMAKE_CURRENT_LIST_DIR}/qfgen.py ${CMAKE_CURRENT_LIST_DIR}/qfabort.lisp)
+            set(cdsp_qf_elf ${cdsp_d}/qf.elf)
+            add_test(NAME cdsp_qf COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+                -DIMAGE=${cdsp_d}/qf.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/qf.out -DSTATUS=0
+                -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
             add_test(NAME cdsp_fplib COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 -DIMAGE=${cdsp_d}/fplib.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/fplib.out -DSTATUS=0
                 -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
@@ -87,7 +101,7 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
             -DIMAGE=${cdsp_d}/prio.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/prio.out -DSTATUS=9
             -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)
         add_custom_target(cdsp_progs ALL DEPENDS ${cdsp_d}/hello.elf ${cdsp_d}/threads.elf ${cdsp_d}/irq.elf ${cdsp_d}/prio.elf
-            ${cdsp_hvx_elf} ${cdsp_fplib_elf})
+            ${cdsp_hvx_elf} ${cdsp_fplib_elf} ${cdsp_qf_elf})
         add_test(NAME cdsp_hello COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
             -DIMAGE=${cdsp_d}/hello.elf -DEXPECT=${CMAKE_CURRENT_LIST_DIR}/hello.out -DSTATUS=3
             -P ${CMAKE_CURRENT_LIST_DIR}/outcmp.cmake)

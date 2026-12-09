@@ -4274,7 +4274,16 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   internal_mpyhh); for HVX's floating point (hvxfp.lisp):
   `mmvec/hvx_ieee_fp.c`, `mmvec/hvx_ieee_fp.h`, `cpu.c` (hvx_fp_status's
   default NaN); `gen_tcg_hvx.h`, and every
-  board's `hvx_vec_log_length`; for the interrupts' target thread (sys.lisp,
+  board's `hvx_vec_log_length`; for HVX's qfloat (qfloat.lisp):
+  `mmvec/hvx_qfloat.c` (the legacy path of V68-V73: legacy_parse_qf*,
+  legacy_qf_add/mpy, legacy_rnd_sat_qf, legacy_round_n, legacy_conv_*;
+  `qfloat_is_extended` from V79), `mmvec/mmvec_qfloat.h`, the softfloat
+  parts it runs, `fpu/softfloat-parts.c.inc`,
+  `fpu/softfloat-parts-addsub.c.inc` and `fpu/softfloat-specialize.c.inc`
+  (pick_nan and default_nan's `g_assert_not_reached` with a zero
+  float_status: QEMU aborts on a NaN operand, inf - inf, inf * 0, and
+  legacy_round_n's asserts; qfloat.lisp refuses those), and
+  `mmvec/hvx_ieee_fp.c` (qf_max_sf ... qf_min_hf); for the interrupts' target thread (sys.lisp,
   src/sys/adsp/main.lisp): `hex_interrupts.c` (is_lowest_prio: with
   SCHEDCFG.EN, the qualified thread whose STID.PRIO is numerically the
   largest takes it) and `reg_fields_def.h.inc` (STID_PRIO bits 23:16,
@@ -4296,8 +4305,10 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (tests/sys/cdsp: the same output and exit status), and
   tests/sys/cdsp/hvxgen.py's program: tests/sys/cdsp/hvx.out, 406 lines,
   every HVX instruction of v68 the description runs and 24 load and store
-  cases, the same in the cDSP machine; tests/sys/cdsp/prio.out (three threads at
-  priorities 1, 3, 2 take swi 2, 4, 8: threads 2, 3, 1). Before it, the
+  cases, the same in the cDSP machine; tests/sys/cdsp/qf.out (qfgen.py's
+  qfloat program, the pairs QEMU aborts on in qfabort.lisp) and prio.out
+  (three threads at priorities 1, 3, 2 take swi 2, 4, 8: threads 2, 3,
+  1). Before it, the
   FreeBSD package qemu-system-hexagon 11.1.2 was used (the same registers
   for the other seven programs); it differs from the source in two points
   seen in its log: a privileged instruction (`r15 = sgp0`) in User mode runs, with

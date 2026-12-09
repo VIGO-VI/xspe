@@ -17,6 +17,11 @@ CPU status: the CPU is in xspe.
 - GPU: Adreno 650; DSP: Hexagon 698
 - Memory: 12 GiB LPDDR5
 - The Snapdragon variant is the US, Chinese and Korean model (SM-G986U and others); the international S20+ uses an Exynos 990 (to check per model number)
+- GPU by variant: the Snapdragon 865's is an Adreno 650 (`src/isa/adreno` has the a6xx family, not
+  this model); the Exynos 990's is an Arm Mali-G77 (Valhall, job manager; `src/isa/mali` has the
+  Valhall tables but no G77 model and no kbase interface yet). Neither is an Xclipse: Samsung's
+  RDNA-based Xclipse starts with the Exynos 2200 (the S22's; `src/isa/rdna`, README.md "Samsung
+  Xclipse", models `xclipse920`, `xclipse940`, `xclipse950`)
 
 ## What xspe has for it
 

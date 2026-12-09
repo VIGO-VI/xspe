@@ -77,3 +77,10 @@ Work that more than one skeleton waits on, so it is worth doing once:
   HuC6280 is a model of `src/isa/m6502`, not a new ISA; Allegrex and its VFPU a model of `src/isa/mips`.
 - **OS HLE:** BREW (Zeebo), Symbian (N-Gage), bionic (Android), the 3DS's Horizon, IOS and Cafe OS,
   the Xbox 360's kernel (the Xbox's is in `src/sys/xbox/kernel`); the Vita's NID machinery (`src/sys/vita/hle`) is the pattern for the PSP.
+- **Phone GPUs by SoC** (`android`, `s20p`): a Snapdragon has an Adreno (`src/isa/adreno`: the S20+'s
+  Snapdragon 865 an Adreno 650, the 8 Elite an Adreno 830). An Exynos up to the 990 (the international
+  S20+) has an Arm Mali (the 990 a Mali-G77, Valhall, not yet a model of `src/isa/mali`); the Exynos 2200
+  and later have a Samsung Xclipse, which is AMD RDNA with a gfx11 shader core behind Samsung's sgpu
+  driver, amdgpu's interface (`src/isa/rdna`, models `xclipse920` for the 2200, `xclipse940` for the
+  2400, `xclipse950` for the 2500; README.md "Samsung Xclipse"). The mid-range Exynos 1480 and later
+  have smaller Xclipses (530, 540, 550), not modelled.

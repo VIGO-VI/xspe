@@ -423,13 +423,17 @@
 ;;; core's DEV-REF-OPEN and DEV-REF-IOCTL defined again: renderD128 is the node of *DRM-REF-DRIVER* ("i915" or
 ;;; "xe") on the model's device, the others absent; each ioctl is printed with its struct and answered with
 ;;; fixed handles; a buffer's mmap offset is its handle times 1 MiB; a batch runs MI_STORE_DATA_IMM (to a
-;;; pinned or bound buffer) and ends at MI_BATCH_BUFFER_END, any other command refused. On xe a bind's PAT
+;;; pinned or bound buffer) and ends at MI_BATCH_BUFFER_END; the commands of *DRM-REF-STATE* are printed and
+;;; read past (no EU code runs here); any other command refused. On xe a bind's PAT
 ;;; index must be the model's, a wait's absolute timeout later than the clock.
 
 (defvar *drm-trace* t "print each reference ioctl")
 (defvar *drm-ref-handles* 0)
 (defvar *drm-ref-driver* "i915" "the reference node's driver")
 (defvar *drm-ref-binds* nil "xe: ((address . handle) ...), the VM's binds")
+(defvar *drm-ref-state* '("PIPE_CONTROL" "PIPELINE_SELECT" "STATE_BASE_ADDRESS" "MEDIA_VFE_STATE" "MEDIA_CURBE_LOAD"
+                          "MEDIA_INTERFACE_DESCRIPTOR_LOAD" "GPGPU_WALKER" "MEDIA_STATE_FLUSH")
+  "the commands the reference reads past (printed, their length checked): state and dispatches")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun drm-ioctl-named (request)
@@ -467,6 +471,17 @@
                        (format t "  MI_STORE_DATA_IMM ~X <- ~8,'0X~:[~;~:* ~8,'0X~]~%" addr (dw 3) (and (= qword 1) (dw 4))))
                      (store addr (dw 3))
                      (when (= qword 1) (store (+ addr 4) (dw 4)))
+                     (incf at (* 4 len))))
+                  ((intersection names *drm-ref-state* :test #'string=)
+                   ;; a command of state or a dispatch: its length read, printed, not run (no EU here)
+                   (let* ((name (first (intersection names *drm-ref-state* :test #'string=)))
+                          (spec (i915-cmd-spec name))
+                          (f (find "DWord Length" (i915-spec-fields spec) :key #'first :test #'string=))
+                          (len (if f (+ (ldb (byte (1+ (- (third f) (second f))) (second f)) w) (getf (second spec) :bias))
+                                   (getf (second spec) :length))))
+                     (when *drm-trace*
+                       (format t "  ~A (~D dwords)~:[~;~:*: ~{~8,'0X~^ ~}~]~%" name len
+                               (and (string= name "GPGPU_WALKER") (loop for k from 1 below len collect (dw k)))))
                      (incf at (* 4 len))))
                   (t (error "the reference runs no command ~8,'0X (~{~A~^ ~})" w names)))))))))
 

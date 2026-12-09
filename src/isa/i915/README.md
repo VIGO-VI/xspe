@@ -43,13 +43,14 @@ compiler. `tools/i915gen` reads them and writes `gen/`.
 |---|---|
 | `package.lisp` | `ISA.I915` |
 | `model/<name>.lisp` | the models (core `defmodel`, role `:gpu`), one a generation: `:gen` (genxml's generation as Mesa's verx10: 40 to 350), `:eu-encoding`, the device ID, `:pat-wc` (gen 12 on) and, for `cfl` and `tgl`, Mesa's device properties |
-| `genxml.lisp` | `defi915-enum`, `-struct`, `-cmd`, `-reg`, their registries, the lookups on the model's generation (`i915-cmd-spec`, `i915-field-spec`, `i915-pack-dword`, `i915-cmd-opcode`, `i915-cmd-of` ...); the run-time macros `i915-cmd-header`, `i915-cmd-length`, `i915-dword`, `i915-reg`, `i915-field`, `i915-enum-value` |
+| `genxml.lisp` | `defi915-enum`, `-struct`, `-cmd`, `-reg`, their registries, the lookups on the model's generation (`i915-cmd-spec`, `i915-field-spec`, `i915-pack-dword`, `i915-cmd-opcode`, `i915-cmd-of` ...); the run-time macros `i915-emit` (every dword of a command or struct, run-time values of any width), `i915-cmd-header`, `i915-cmd-length`, `i915-dword`, `i915-reg`, `i915-field`, `i915-enum-value` |
 | `gen/structs.lisp` | the enums and structs (generated): 29 enum forms, 163 struct forms |
 | `gen/cmds.lisp` | the commands (generated): 774 forms |
 | `gen/mmio.lisp` | the MMIO registers (generated): 159 forms |
 | `defeu.lisp` | `defi915-encoding`, `defi915-op`, the lookups (`i915-encoding-spec`, `i915-eu-field-spec`, `i915-op-hw`, `i915-op-of-hw`), `i915-eu-put` / `i915-eu-get` (fields to and from the 128-bit word as two 64-bit halves); the run-time macros `i915-eu-word`, `i915-eu-opcode` |
 | `gen/eu.lisp` | the EU (generated): 12 encodings (elk's Gen4, Gen45, Gen5, Gen6, Gen7, Gen75, Gen8; Pre_Xe, Xe, Xe2, Xe3P, Xe3P_64bit) with their fields, sub-fields and compact fields, 92 opcodes with each encoding's number, format, sources and properties |
 | `euenc.lisp` | whole EU instructions of the Pre_Xe encoding as gen 9 reads it, written at run time: operands (file, register, subregister, type, region), the ALU forms of one and two sources, send; the sub-fields' places by path, as Mesa's encoder names them (`gen_encoding_pre_xe.cpp`). Loaded for `cfl` only |
+| `gpgpu.lisp` | a compute dispatch on gen 9 (`cfl`): the kernel, the interface descriptor and the CURBE in a state buffer, a batch of PIPELINE_SELECT GPGPU, STATE_BASE_ADDRESS (the general state at the data buffer: stateless A32 offsets are the data buffer's), MEDIA_VFE_STATE, the media loads, GPGPU_WALKER of one SIMD8 thread a group, the flushes |
 | `kmd.lisp` | the kernel's drivers, i915 and xe: 41 argument structs (drm.h's version and gem_close are core's), 32 request numbers (Linux and FreeBSD), the constants; over core's `defkmd-struct` and `kmd-ioc` (src/core/kmd.lisp) |
 | `bcheck.lisp` | the batch check: every batch I915-DRM-EXEC is given is first walked in Lisp (allowed commands only, lengths, address fields inside our buffers, no global-GTT write, MI_LOAD_REGISTER_IMM to allowed registers only, STATE_BASE_ADDRESS and the media loads inside our buffers, GPGPU_WALKER bounded, an MI_BATCH_BUFFER_END); a refused batch is not submitted |
 | `drm.lisp` | the freebsd-drm host: the driver's steps on i915 or xe, picked by its name (open the render node, check the device, a context or a VM and a queue, buffers mapped write-combined at addresses of their own, a batch, a wait of one second at most) over core's `host-dev-*` primitives (the unix resolute's open, ioctl, mmap and clock); FreeBSD's request numbers; a reference kernel for `ctil --eval` of either driver that runs MI_STORE_DATA_IMM |
@@ -140,6 +141,8 @@ Regenerate: `cmake -S . -B build -DXSPE_REGEN=ON && cmake --build build --target
 | `i915_kmd` | every request number on Linux and FreeBSD, every struct's layout |
 | `i915_drm`, `i915_drm_xe` | the smoke program's steps against the reference kernel, on i915 (`cfl`) and on xe (`lnl`) |
 | `i915_euenc` | the encoder against nine instructions of Mesa's own EU tests (`src/intel/compiler/gen/tests`, the lines of `skl`): ALU forms with registers, regions, immediates (`:v` too), negation, the condition modifier, WE_all, a predicate, sends to the data port and the thread spawner with EOT |
+| `i915_cs` | the fill kernel (`tests/isa/i915/csfill.lisp`) and its dispatch against the reference kernel: the kernel's words, the batch checked, its commands |
+| `i915_csdev` (target, not a ctest) | the fill kernel on the device: 15 words, 512 x 512, 1280 x 720, each read back whole |
 | `i915_bcheck` | the batch check: good batches pass, one bad batch for each rule is refused, and I915-DRM-EXEC does not submit it |
 | `i915_refuse_cmd`, `_field`, `_fit`, `_enum`, `_op` | the refusals: a command not on the generation, an unknown field, a value too wide, an unknown enum value, an opcode not in the encoding |
 | `i915_regen` (REGEN) | `gen/` regenerated is identical |
@@ -180,6 +183,18 @@ group `video`.
 The reference kernel refuses a command that the genxml tables do not name, an MI_STORE_DATA_IMM whose
 length does not agree with its "Store Qword" bit, and a qword store that is not 8-aligned. Every batch
 that the device is given is first run there.
+
+## Compute on gen 9
+
+The first EU kernel (`tests/isa/i915/csfill.lisp`) is written with `euenc.lisp` and dispatched by
+`gpgpu.lisp`: thread group g (one SIMD8 thread) writes a value to words 8g to 8g + 7 of a region of the
+data buffer, those below the count (a predicated untyped surface write, stateless), then ends. On
+fbsd-srv's UHD 630 (2026-12-09) it fills 15, 262144 and 921600 words, each read back whole with the
+words around it untouched; dmesg shows no GPU hang or reset:
+
+```sh
+cmake --build build --target i915_csdev && build/tests/i915_csdev    # "i915: compute PASS"
+```
 
 ## The PS3's RSX on the i915 (XSPE_GPU=i915)
 

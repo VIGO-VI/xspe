@@ -76,9 +76,9 @@
       (bc-check "CURBE data past the dynamic state")
       ;; genxml's gen 9 GPGPU_WALKER: X groups in dword 7, Y in 10, Z in 12
       (bc-put (i915-cmd-header "GPGPU_WALKER"))
-      (dotimes (i 14) (bc-put (cond ((= i 6) 1024) ((= i 9) 1024) ((= i 11) 1) (t 0))))
+      (dotimes (i 14) (bc-put (cond ((= i 6) 1024) ((= i 9) 1024) ((= i 11) 2) (t 0))))
       (bc-end)
-      (bc-check "GPGPU_WALKER of 1048576 groups")
+      (bc-check "GPGPU_WALKER of 2097152 groups")
       ;; the driver is not given a refused batch
       (bc-sdi #x40000000) (bc-end)
       (host-write-string "exec of a bad batch: ")

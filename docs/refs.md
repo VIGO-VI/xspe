@@ -690,7 +690,29 @@ they belong to.
   and `xe_drm.h` (`21478fad4b2465c2c6f208336adde8efdaa104763c41c7bcf1cd426e72c2e7b8`):
   the i915 and xe drivers' interfaces, src/isa/i915/kmd.lisp, against which
   tests/isa/i915/kmdlayout.lisp checks every size, offset, request number
-  and constant.
+  and constant (I915_CONTEXT_PARAM_BANNABLE 5, _RECOVERABLE 8). Read for
+  facts, MIT, for the GPU host of gen 9 (src/isa/i915/euenc.lisp,
+  gpgpu.lisp): `compiler/gen/gen_encoding_pre_xe.cpp`
+  (`62252b5d630905a75cb884c486e67609010eac35717855c248b0cd141207dd46`: the
+  path of each sub-field, the register files 0 ARF 1 GRF 3 IMM, gen 9's type
+  numbers, an immediate source 0 with source 1 the ARF of its type, a send's
+  SFID, descriptor and EOT), `compiler/gen/tests/basic.txt`
+  (`568a7a7dc4254318943367d9f653eeb404d7d135c12a6f7ec3b8038619128fbf`) and
+  `send.txt` (`b71aa6e7c75a8dfd855b9bef4c24501cd63d7b83f73b5c5c08fb896f7b592318`:
+  the words of nine `skl` lines, the judge of the test i915_euenc),
+  `executor/executor_genx.c`
+  (`33136465603193296424835e44798edd3abb64a15060d95123740a88804076ef`: gen
+  9's order of a compute dispatch, PIPELINE_SELECT's mask 3, MEDIA_VFE_STATE's
+  threads (max_cs_threads times the subslices, less 1), 2 URB entries, the
+  CURBE of one GRF a thread, 64-aligned, the walker's masks),
+  `executor/executor_macros.c`
+  (`9bd13573693188933d1a62d7da43d0d1b26a148158259681e24ffdc93b3e0381`: gen
+  9's end of a thread, a send to the thread spawner of r0's copy, descriptor
+  0x02000010 with EOT; the untyped surface write of one channel to binding
+  table index 253, descriptor 0x2026efd split; the lane numbers as the vector
+  immediate 0x76543210) and `isl/isl.c`
+  (`d089101243bb16974a441222e84a56acdffdf2faf29363eb0ab6384148e1197a`: gen
+  9's MOCS, external 1 << 1, internal 2 << 1).
 - **[LINUXIOC]** Linux 6.12, `include/uapi/asm-generic/ioctl.h` (tag `v6.12`,
   SHA-256 `5764a3378f017c826ab55382386c5e477c8c8d34ff026cc9e02cff10f2a23bdb`),
   GPL-2.0 WITH Linux-syscall-note, read for facts only: `_IOC_NRBITS` 8,

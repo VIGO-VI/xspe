@@ -37,6 +37,9 @@ xspe_eval_test(i915_drm ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/smoke.lisp ${i91
 xspe_eval_test(i915_drm_xe ${XSPE_CORE} ${XSPE_I915_LNL} ${i915_t}/smoke.lisp ${i915_t}/drmxe.lisp)
 # the Pre_Xe encoder (src/isa/i915/euenc.lisp) against the words of Mesa's EU tests (skl)
 xspe_eval_test(i915_euenc ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_t}/euenc.lisp)
+# a compute dispatch (src/isa/i915/gpgpu.lisp) of the fill kernel (csfill.lisp) against the reference kernel
+xspe_eval_test(i915_cs ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
+    ${i915_t}/cs.lisp)
 # the batch check (src/isa/i915/bcheck.lisp): good batches pass, a bad one for each rule is refused and not submitted
 xspe_eval_test(i915_bcheck ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_t}/bcheck.lisp)
 # the presenter's fill (src/present/i9frame.lisp) against the reference kernel: its batches checked and run
@@ -98,3 +101,15 @@ if(XSPE_REGEN AND TARGET i915gen)
         endforeach()
     endif()
 endif()
+# the fill kernel on the device in steps (not a ctest): build the target i915_csdev, run build/tests/i915_csdev
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_csdev.c
+    COMMAND ctil --emit ${CMAKE_CURRENT_BINARY_DIR}/i915_csdev.c --prefix ${XSPE_PREFIX} -R unix ${XSPE_CORE}
+        ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
+    DEPENDS ctil ${XSPE_CORE} ${XSPE_I915_CFL} ${i915_src}/euenc.lisp ${i915_src}/gpgpu.lisp ${i915_t}/csfill.lisp
+    COMMENT "the i915 compute fill's C")
+add_executable(i915_csdev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_csdev.c ${i915_rt}/unix/unix.c
+    ${i915_rt}/unix/media.c)
+target_include_directories(i915_csdev PRIVATE ${i915_rt}/common ${i915_rt}/unix)
+target_compile_definitions(i915_csdev PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
+target_compile_options(i915_csdev PRIVATE -w)
+target_link_libraries(i915_csdev PRIVATE m pthread)

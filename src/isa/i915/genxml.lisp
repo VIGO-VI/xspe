@@ -257,3 +257,37 @@
 
 (defmacro i915-enum-value (enum value)
   (i915-enum-value-of enum value))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun i915-emit-forms (spec values)
+    "one form a dword of form SPEC (its :length) with VALUES ((field value) ...): the constants packed now
+     with the defaults and the mbo bits, a run-time value put into each dword its field covers. An
+     address or an offset is given whole (its bits in place in the qword its field starts in, as Mesa's
+     __gen_address and __gen_offset), any other field its value"
+    (let* ((len (or (getf (second spec) :length) (error "~A has no length" (first spec))))
+           (consts (remove-if-not (lambda (v) (or (integerp (second v)) (stringp (second v)))) values))
+           (forms (remove-if (lambda (v) (or (integerp (second v)) (stringp (second v)))) values)))
+      (loop for d below len
+            collect (let ((word (i915-pack-dword spec d consts)) (terms nil))
+                      (dolist (v forms)
+                        (destructuring-bind (fname lo hi type &rest rest) (i915-field-spec spec (first v))
+                          (declare (ignore fname rest))
+                          (let ((from (max lo (* 32 d))) (to (min hi (+ 31 (* 32 d)))))
+                            (when (<= from to)
+                              (let ((n (1+ (- to from))))
+                                (setq word (logandc2 word (ash (1- (ash 1 n)) (- from (* 32 d)))))
+                                (push (if (member type '("address" "offset") :test #'string=)
+                                          ;; the value's bits FROM..TO of the qword (or dword) the field starts in
+                                          (let ((base (* 32 (floor lo 32))))
+                                            `(ash (ldb (byte ,n ,(- from base)) ,(second v)) ,(- from (* 32 d))))
+                                          `(ash (ldb (byte ,n ,(- from lo)) ,(second v)) ,(- from (* 32 d))))
+                                      terms))))))
+                      (cond ((null terms) word)
+                            ((= word 0) (if (cdr terms) `(logior ,@(reverse terms)) (first terms)))
+                            (t `(logior ,word ,@(reverse terms)))))))))
+
+(defmacro i915-emit (put kind name &rest values)
+  "every dword of KIND (:cmd :struct) NAME with VALUES ((field value) ...), each given to (PUT word) in
+   order: the constants packed at compile time, a run-time value of any width put into the dwords its
+   field covers"
+  `(progn ,@(mapcar (lambda (f) `(,put ,f)) (i915-emit-forms (i915-spec kind name) values)) nil))

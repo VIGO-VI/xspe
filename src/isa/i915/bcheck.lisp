@@ -37,7 +37,7 @@
   (defparameter *i915-lri-allowed* '("GPGPU_DISPATCHDIMX" "GPGPU_DISPATCHDIMY" "GPGPU_DISPATCHDIMZ")
     "the registers MI_LOAD_REGISTER_IMM may write (those the generation has): an indirect dispatch's size"))
 
-(defconstant +i915-walk-groups+ 65536 "GPGPU_WALKER's thread groups at most")
+(defconstant +i915-walk-groups+ 1048576 "GPGPU_WALKER's thread groups at most")
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun i915-check-names ()

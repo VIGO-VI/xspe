@@ -35,8 +35,9 @@
 ;;;;              as a presenter image (one per address); a flip of a buffer at
 ;;;;              that address shows the image (PRESENT-PS5-TARGET-IMAGE,
 ;;;;              src/sys/ps5/display.lisp). Targets 1..7 and depth: TODO
-;;;;   state      the rest as isa.pm4's derive.lisp gives it (the viewport, the
-;;;;              scissors, blending, culling, the primitive type and the
+;;;;   viewport   PA_CL_VPORT_* always, PA_CL_VTE_CNTL ignored (PS5-VIEWPORT,
+;;;;              as KytyPS5)
+;;;;   state      the rest as isa.pm4's derive.lisp gives it (the blending, culling, the primitive type and the
 ;;;;              indices: registers that gfx10 keeps where gfx7 has them)
 ;;;;
 ;;;; The machine calls PRESENT-PS5-DRAW from its pm4-event (src/sys/ps5/gpu.lisp).
@@ -59,6 +60,8 @@
 (defconstant +cb-color0-base+ #xA318)
 (defconstant +cb-color0-base-ext+ #xA390)
 (defconstant +cb-color0-attrib2+ #xA3B0)
+(defconstant +pa-cl-vport-xscale+ #xA10F)    ; 6: xscale xoffset yscale yoffset zscale zoffset
+(defconstant +pa-cl-clip-cntl+ #xA204)
 (defconstant +cb-target-mask+ #xA08E)
 
 (defmacro ps5-modules () 64)
@@ -444,6 +447,20 @@
           (gfx-ref g stencil test) 0))
   nil)
 
+(defun ps5-viewport (lvp g)
+  "viewport 0 from PA_CL_VPORT_XSCALE.. always: gfx10 as KytyPS5 runs it, PA_CL_VTE_CNTL's enables
+ignored (renderDraw.cpp, *unverified* on hardware [KYTYPS5]); PA_CL_CLIP_CNTL.DX_CLIP_SPACE_DEF [19]
+as derive.lisp"
+  (declare (type lvp lvp))
+  (macrolet ((f (i) `(bits-f32 (pm4-reg lvp (+ +pa-cl-vport-xscale+ ,i)))))
+    (let ((x (f 0)) (xo (f 1)) (y (f 2)) (yo (f 3)) (z (f 4)) (zo (f 5))
+          (dx (logbitp 19 (pm4-reg lvp +pa-cl-clip-cntl+))))
+      (setf (gfx-ref g viewport count) 1
+            (gfx-ref g viewport 0 x) (- xo x) (gfx-ref g viewport 0 width) (* 2.0 x)
+            (gfx-ref g viewport 0 y) (- yo y) (gfx-ref g viewport 0 height) (* 2.0 y)
+            (gfx-ref g viewport 0 min-depth) (if dx zo (- zo z)) (gfx-ref g viewport 0 max-depth) (+ zo z))))
+  nil)
+
 (defun present-ps5-draw (lvp)
   "the draw LVP's registers and derived state say, through the presenter"
   (declare (type lvp lvp))
@@ -455,6 +472,7 @@
       (declare (type u32 count ena textures) (type u64 cntl-hash))
       (when (= count 0) (return-from present-ps5-draw nil))
       (ps5-target lvp g)
+      (ps5-viewport lvp g)
       (lib:say 3 "rdnavk: PA_CL_VTE_CNTL " (hex (pm4-reg lvp #xA206) 8) " PA_CL_CLIP_CNTL " (hex (pm4-reg lvp #xA204) 8)
                " PA_CL_VPORT_0 " (hex (pm4-reg lvp #xA10F) 8) " " (hex (pm4-reg lvp #xA110) 8) " "
                (hex (pm4-reg lvp #xA111) 8) " " (hex (pm4-reg lvp #xA112) 8) " " (hex (pm4-reg lvp #xA113) 8) " "

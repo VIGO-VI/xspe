@@ -27,18 +27,12 @@
 (defparameter *gpu-flip-index* 0)
 (defparameter *gpu-flips* 0)
 
-(declaim (notinline gpu-power-on-state))
-(defun gpu-power-on-state (lvp)
-  "the registers the system's software sets before a program's first submission (the HLE defines it again)"
-  (declare (type lvp lvp) (ignorable lvp))
-  nil)
-
 (defun gpu-submit (addr dwords)
   "run the command buffer of DWORDS dwords at ADDR -> its status (+lvp-ok+, +lvp-error+)"
   (declare (type u64 addr dwords))
   (let ((g *lvp*))
     ;; the first submission finds the registers in their power-on state: the clear state
-    (when (= *gpu-submits* 0) (pm4-reset g) (gpu-power-on-state g))
+    (when (= *gpu-submits* 0) (pm4-reset g))
     (setf (lvp-clock g) (floor *cpu-insns* 2))
     (setq *gpu-submits* (+ *gpu-submits* 1))
     (let ((r (pm4-run g (wrap 32 addr) (wrap 32 dwords))))

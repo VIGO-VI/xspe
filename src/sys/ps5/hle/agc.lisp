@@ -84,26 +84,6 @@
             (setf (aref *agc-def-ea* slot) p)))))
     (aref *agc-def-ea* slot)))
 
-;; The GPU's registers before a program's first submission: the newest public table's context, SH and
-;; UCONFIG registers (tables 0, 1, 2). A program writes only what differs from them: CRYMELIGHT's
-;; context sets never write PA_CL_VTE_CNTL (#x43F here: the viewport's scale and offset on, W0 in the
-;; position) and its NGG GS exports clip-space positions. That the system's software (or the command
-;; processor's clear state) loads these tables is *unverified*: KytyPS5 does not model PA_CL_VTE_CNTL and
-;; applies the viewport always [KYTYPS5].
-(defconstant +agc-power-on-version+ 12)
-(defun gpu-power-on-state (lvp)
-  (declare (type lvp lvp))
-  (let* ((at (aref *agc-def-at* +agc-power-on-version+)) (src (+ at 9)))
-    (declare (type u32 at src))
-    (dotimes (k 3)
-      (let ((base (case k (0 +reg-context+) (1 +reg-sh+) (otherwise +reg-uconfig+))))
-        (declare (type u32 base))
-        (dotimes (i (aref *agc-defs* (+ at k)))
-          (let ((r (+ base (logand (aref *agc-defs* (+ src (* 2 i))) #xFFFF))))
-            (when (< r 65536) (setf (aref (lvp-regs lvp) r) (aref *agc-defs* (+ src (* 2 i) 1))))))
-        (setq src (+ src (* 2 (aref *agc-defs* (+ at k))))))))
-  nil)
-
 (defhle "libSceAgc" "sceAgcGetRegisterDefaults2" (ver) (agc-defaults (min ver 13)))
 (defhle "libSceAgc" "sceAgcGetRegisterDefaults2Internal" (ver) (agc-defaults (+ 14 (min ver 13))))
 

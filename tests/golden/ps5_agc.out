@@ -49,7 +49,6 @@ sceAgcDcbSetFlip 0, #x1234 600010C4
   dwords 113
 sceAgcDriverSubmitDcb 0
   draws 1 unknown 0 waits failed 0 flips 1 queued 1 label 0 1 event triggered 1
-  PA_CL_VTE_CNTL 0000043F PA_SC_MODE_CNTL_1 06020000
 dbOlWdppb4o 0
   SPI_PS_INPUT_CNTL_0 1 31
   00000191

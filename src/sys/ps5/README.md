@@ -34,7 +34,7 @@ PS5's, as an ELF and in SELFs with the PS4's and the PS5's magic (test
 | `package.lisp` | `SYS.PS5` |
 | `cpu.lisp` | CPUID and XGETBV as the guest's x86 reads them: AVX2, FMA, BMI1/2 set, F16C and AES clear; the vendor and signature *unverified* (test `ps5_kstate`) |
 | `display.lisp` | `display-show`, the shared display's hook: the PS5's pixel formats by their 64-bit codes (8-bit sRGB RGBA and BGRA, 10-10-10-2, 16-bit float), the buffer detiled, to the presenter |
-| `gpu.lisp` | the GPU in the machine: a submission run by the command processor (src/isa/pm4, gfx10's packets), the flip the driver tags in SQ_THREAD_TRACE_USERDATA_2 queued at its end of pipe, the interrupts; before the first submission the registers the HLE's `gpu-power-on-state` gives (libSceAgc's newest public register defaults, *unverified*) |
+| `gpu.lisp` | the GPU in the machine: a submission run by the command processor (src/isa/pm4, gfx10's packets), the flip the driver tags in SQ_THREAD_TRACE_USERDATA_2 queued at its end of pipe, the interrupts; the registers start from the clear state (src/isel/rdnavk.lisp applies viewport 0 always, PA_CL_VTE_CNTL ignored, as KytyPS5) |
 | `hle/videoout.lisp` | `sceVideoOutSetBufferAttribute2`, `sceVideoOutRegisterBuffers2` ([KYTYPS5]'s layouts and checks) |
 | `hle/ampr.lisp` | the file reads by command buffer: libSceAmpr's `sceAmprCommandBuffer*`, `sceAmprAprCommandBufferReadFile`, the kernel's `sceKernelApr*` (file ids, submissions run at once); the commands kept host-side as [KYTYPS5] keeps them (in `SYS.ORBIS`; test `ps5_ampr`) |
 | `hle/agc.lisp` | libSceAgc in the order a game calls it: init, the register defaults, command-buffer packets, shaders (test `ps5_agc`); `sceAgcInit` a TODO, `ORBIS_KERNEL_ERROR_ENOSYS` |

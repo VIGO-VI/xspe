@@ -116,10 +116,7 @@
            " waits failed " (udec (isa.pm4:lvp-waits-failed isa.pm4:*lvp*))
            " flips " (udec sys.ps5:*gpu-flips*) " queued " (udec *dsp-q-count*)
            " label 0 " (udec (mem-read 64 +display-labels+ :le))
-           " event triggered " (udec (aref *ev-triggered* 0)))
-      ;; the registers the first submission started from: libSceAgc's defaults (the viewport transform on)
-      (say 0 "  PA_CL_VTE_CNTL " (hex (isa.pm4:pm4-reg isa.pm4:*lvp* #xA206) 8)
-           " PA_SC_MODE_CNTL_1 " (hex (isa.pm4:pm4-reg isa.pm4:*lvp* #xA293) 8)))
+           " event triggered " (udec (aref *ev-triggered* 0))))
     ;; the interpolant mapping by the NID a game imports (KytyPS5's AgcCreateInterpolantMapping2): no
     ;; pixel shader, each input reads the parameter of its own number
     (let ((regs (+ m #x600)))

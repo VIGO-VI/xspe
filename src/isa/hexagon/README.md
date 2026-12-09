@@ -149,8 +149,13 @@ WORDS llvm-mc23`; `qemuref.py 23 qprog/*.s`.
 
 - HVX: the 664 instructions are in `gen/hvx.lisp` and refused; the
   vector registers, `.tmp`/`.cur` loads and the vector length per model.
+  The V73 PRM does not give the length. QEMU's machine configurations
+  (hw/hexagon/machine_cfg_*.h.inc) give `hvx_vec_log_length` 7 (128
+  bytes) for every board and simulator configuration, except V66G_1024's,
+  which holds 0x80: the bytes, not their log. The aDSP machine needs no
+  HVX (src/sys/adsp/README.md).
 - The floating-point library instructions (recip/invsqrt
   approximations and fixups, sffma :lib and :scale, dfmpyfix, dfmpyhh).
-- A machine of several threads sharing the global S registers, then
-  an aDSP.
+- Several threads sharing the global S registers, the L2VIC and the
+  QTimer, in the aDSP machine (src/sys/adsp).
 - A recompiler after the interpreter.

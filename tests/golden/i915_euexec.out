@@ -1,0 +1,24 @@
+  fill of 15 words: 22 steps, faults 0
+csfill 15 words: ok
+  fill of 64 words: 88 steps, faults 0
+csfill 64 words: ok
+  flow: state 1 (why 0 at 26), 55 steps, faults 0
+  lane 0 011D07D0
+  lane 1 011E07D3
+  lane 2 011E07D6
+  lane 3 023C0FA9
+  lane 4 023D0FAC
+  lane 5 036817D9
+  lane 6 036817DA
+  lane 7 04861FAB
+  lane 8 04861FAC
+  lane 9 05A4277D
+  lane 10 05A4277E
+  lane 11 06C22F4F
+  lane 12 06C22F50
+  lane 13 07E03721
+  lane 14 07E03722
+  lane 15 00000000
+SIMD16 if/else, loop with break, math: ok
+Align16: state 2, why 3
+[exit 0]

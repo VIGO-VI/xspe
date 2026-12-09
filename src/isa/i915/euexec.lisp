@@ -1,0 +1,512 @@
+;;;; euexec.lisp - gen 9's EU as a guest: a thread's registers, the Pre_Xe decoder, SIMD8 and SIMD16 lanes, flags, control flow, the data port.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; One hardware thread at a time, in the static subset (ctil lowers it): 128 GRFs of 32 bytes, the flag
+;;;; registers f0 and f1 (two 16-bit subregisters each), an instruction pointer, and a channel's own
+;;;; instruction pointer for each of 32 channels. The program is *EU-PROG*, instruction K in words 2K and
+;;;; 2K + 1 (as euenc.lisp writes *EU-CODE*).
+;;;;
+;;;; Decoding. Every field is read where gen/eu.lisp puts it, by the paths euenc.lisp writes with (EU-FIELD:
+;;;; a field, then sub-fields relative to it, as Mesa's gen_encoding_pre_xe.cpp names them, [MESAINTEL]
+;;;; 26.3.1). Taken: Align1, direct addressing, the register regions <vs;w,hs> of the GRF, immediates of
+;;;; the types ud d uw w v uv, the null register. Refused (*EU-WHY*, the thread stops): compact
+;;;; instructions, Align16, indirect addressing, the types other than ud d uw w ub b (and a mov of f to f,
+;;;; a copy), predicate controls other than none and normal, SIMD32, sends other than below.
+;;;;
+;;;; Semantics. What an ALU form computes on one lane is eusem.lisp's, the same bodies the isel pairs are
+;;;; proved with: EU-SEM-LANE is generated from them (each form of no negated source and of type ud or d;
+;;;; cmp, sel and math told apart by their condition modifier or function, the signed forms by the
+;;;; source's type). Around a form, as Mesa's encoder describes the operands: a source is read in its type
+;;;; and extended to 32 bits (signed for d w b v), then its abs and negate apply; the result is written in
+;;;; the destination's type (its low bytes). The signedness of an operation is source 0's. A condition
+;;;; modifier on a form other than cmp, sel and math sets the flag from the result against 0. cmp writes
+;;;; the flag and all ones (or 0) to its destination. The lanes are all computed before any is written.
+;;;; Model choices (*(unverified)* on the device): math INT DIV by 0 gives quotient FFFFFFFFh and the
+;;;; dividend as the remainder; INT_MIN / -1 gives INT_MIN and 0; saturation on integers is refused.
+;;;;
+;;;; Channels. Channel C of an instruction of execution size N and quarter Q is lane I + 8Q (+ 4 for the
+;;;; second nibble). It runs when the thread dispatched it, its own instruction pointer is this one, and
+;;;; (predicated) its flag bit holds; NoMask runs every lane of N. Control flow is the per-channel
+;;;; instruction pointer of the PRMs' model, with Mesa's JIP and UIP (gen_control_flow.cpp; byte offsets
+;;;; from the instruction, 16 an instruction):
+;;;;   if        the channels whose predicate fails wait at JIP (after the else, or the endif)
+;;;;   else      the running channels wait at UIP (the endif)
+;;;;   endif     the running channels go on
+;;;;   while     the running channels whose predicate holds go to JIP (the loop's start), the others on
+;;;;   break     ... wait past UIP (the while: after the loop); continue: at UIP (the while, which tests them)
+;;;; After an instruction the thread goes on to the next when a channel waits there; otherwise a while goes
+;;;; to JIP when a channel waits there, and any other branch jumps to its JIP (out of the scope that has no
+;;;; channel left). A plain instruction with no channel goes on. At most *EU-STEP-LIMIT* steps a thread.
+;;;;
+;;;; Sends ([MESAINTEL] brw_eu.h, gen_enums.h): the message descriptor is an immediate (bits 0-7 the binding
+;;;; table index, 8-13 the message control, 14-18 the type, 19 a header, 20-24 the reply's registers, 25-28
+;;;; the message's). Taken:
+;;;;   the thread spawner (SFID 7) with EOT    the thread ends
+;;;;   data port 1 (SFID 12), untyped surface read (type 1) and write (9), SIMD8 or SIMD16 (control bits
+;;;;   4-5: 2 or 1), the channels R G B A not masked (bits 0-3 set: masked), the binding table indices 253
+;;;;   and 255 (stateless: A32 offsets from the general state's base)
+;;;; Each lane's dword goes to the data port's memory: map *EU-DP-MAP* (host-dev-map: the reference kernel's
+;;;; buffer, or a device's), the general state's base at its byte *EU-DP-BASE*, *EU-DP-SIZE* bytes from it.
+;;;; An access past them is counted (*EU-FAULTS*) and not made.
+;;;;
+;;;;   (eu-thread-start dispatch)  the GRFs and flags cleared, every channel of DISPATCH (a mask) at 0
+;;;;   (eu-grf-set off size v) (eu-grf-get off size)   the payload in, results out
+;;;;   (eu-run)                    steps until EOT, a refusal or the limit -> *EU-STATE*: 1 ended, 2 refused
+;;;;                               (*EU-WHY*, at *EU-IP*), 3 the limit
+
+(in-package :isa.i915)
+
+(defconstant +eu-why-op+ 1 "an opcode the executor does not take")
+(defconstant +eu-why-type+ 2 "a type, or a saturation")
+(defconstant +eu-why-operand+ 3 "an operand: Align16, indirect, a register file, past the GRFs")
+(defconstant +eu-why-send+ 4 "a send: its function, message or binding table index")
+(defconstant +eu-why-compact+ 5 "a compact instruction")
+(defconstant +eu-why-pred+ 6 "a predicate control, or SIMD32")
+(defconstant +eu-why-end+ 7 "past the program's end")
+
+(declaim (type (simple-array u8 (4096)) *eu-grf*)
+         (type (simple-array u32 (2)) *eu-flag*)
+         (type (simple-array u32 (32)) *eu-cip* *eu-res*)
+         (type (simple-array u64 (16384)) *eu-prog*)
+         (type u32 *eu-ip* *eu-nprog* *eu-dispatch* *eu-state* *eu-why* *eu-faults* *eu-dp-map* *eu-step-limit*)
+         (type u64 *eu-dp-base* *eu-dp-size* *eu-steps*))
+(defvar *eu-grf* (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0) "r0 .. r127")
+(defvar *eu-flag* (make-array 2 :element-type '(unsigned-byte 32) :initial-element 0)
+  "f0 and f1: subregister 0 the low 16 bits, 1 the high")
+(defvar *eu-cip* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0)
+  "each channel's instruction pointer (an instruction's index); FFFFFFFFh not dispatched")
+(defvar *eu-res* (make-array 32 :element-type '(unsigned-byte 32) :initial-element 0) "an instruction's lanes")
+(defvar *eu-prog* (make-array 16384 :element-type '(unsigned-byte 64) :initial-element 0) "the program")
+(defparameter *eu-nprog* 0 "its instructions")
+(defparameter *eu-ip* 0)
+(defparameter *eu-dispatch* 0 "the channels dispatched")
+(defparameter *eu-state* 0 "0 running, 1 ended (EOT), 2 refused, 3 the step limit")
+(defparameter *eu-why* 0)
+(defparameter *eu-faults* 0 "data port accesses outside its memory, since the last EU-THREAD-START")
+(defparameter *eu-dp-map* 0)
+(defparameter *eu-dp-base* 0)
+(defparameter *eu-dp-size* 0)
+(defparameter *eu-steps* 0)
+(defparameter *eu-step-limit* 1000000)
+
+(defmacro eu-f (path)
+  "field PATH (EU-FIELD) of the instruction's halves, the locals W0 (bits 0-63) and W1 (64-127)"
+  (destructuring-bind (hi lo) (eu-field path)
+    (unless (= (floor hi 64) (floor lo 64)) (error "the EU field ~S crosses bit 64" path))
+    `(ldb (byte ,(1+ (- hi lo)) ,(mod lo 64)) ,(if (< hi 64) 'w0 'w1))))
+
+(defun eu-refuse (why)
+  (declare (type u32 why))
+  (when (= *eu-state* 0) (setq *eu-state* 2 *eu-why* why))
+  0)
+
+;;; ---- registers
+
+(defun eu-grf-get (off size)
+  "SIZE bytes (1 2 4) of the GRFs at byte OFF, little-endian"
+  (declare (type u32 off size))
+  (if (> (+ off size) 4096)
+      (eu-refuse +eu-why-operand+)
+      (let ((v 0))
+        (declare (type u32 v))
+        (dotimes (k size v) (setq v (logior v (ash (aref *eu-grf* (+ off k)) (* 8 k))))))))
+
+(defun eu-grf-set (off size v)
+  (declare (type u32 off size v))
+  (if (> (+ off size) 4096)
+      (eu-refuse +eu-why-operand+)
+      (dotimes (k size) (setf (aref *eu-grf* (+ off k)) (bit-field v (* 8 k) 8))))
+  nil)
+
+(defun eu-flag-bit (flag ch)
+  "channel CH's bit of flag subregister FLAG (0 f0.0, 1 f0.1, 2 f1.0, 3 f1.1)"
+  (declare (type u32 flag ch))
+  (bit-field (aref *eu-flag* (ash flag -1)) (+ (* 16 (logand flag 1)) ch) 1))
+
+(defun eu-flag-set (flag ch b)
+  (declare (type u32 flag ch b))
+  (let ((at (+ (* 16 (logand flag 1)) ch)) (r (ash flag -1)))
+    (declare (type u32 at r))
+    (setf (aref *eu-flag* r) (logior (logand (aref *eu-flag* r) (wrap 32 (lognot (ash 1 at)))) (ash (logand b 1) at))))
+  nil)
+
+;;; ---- types and operands
+
+(defun eu-type-size (ty)
+  "the bytes of register type TY (euenc.lisp's numbers: ud 0, d 1, uw 2, w 3, ub 4, b 5, f 7)"
+  (declare (type u32 ty))
+  (cond ((<= ty 1) 4) ((<= ty 3) 2) ((<= ty 5) 1) ((= ty 7) 4) (t 8)))
+
+(defun eu-type-signed (ty) (declare (type u32 ty)) (if (or (= ty 1) (= ty 3) (= ty 5)) 1 0))
+(defun eu-imm-signed (ty) "an immediate's type: d w v" (declare (type u32 ty)) (if (or (= ty 1) (= ty 3) (= ty 6)) 1 0))
+
+(defun eu-extend (v size signed)
+  "V of SIZE bytes as 32 bits"
+  (declare (type u32 v size signed))
+  (cond ((= size 4) v)
+        ((= signed 1) (wrap 32 (sext (* 8 size) (bit-field v 0 (* 8 size)))))
+        (t (bit-field v 0 (* 8 size)))))
+
+(defun eu-stride-of (code)
+  "a vertical or horizontal stride's code as elements: 0 0, n 2^(n-1)"
+  (declare (type u32 code))
+  (if (= code 0) 0 (ash 1 (- code 1))))
+
+(defun eu-imm-lane (ty imm i)
+  "lane I of an immediate of type TY (an immediate's number) and bits IMM, as 32 bits"
+  (declare (type u32 ty imm i))
+  (cond ((<= ty 1) imm)
+        ((= ty 2) (bit-field imm 0 16))
+        ((= ty 3) (wrap 32 (sext 16 (bit-field imm 0 16))))
+        ((= ty 6) (wrap 32 (sext 4 (bit-field imm (* 4 (logand i 7)) 4))))
+        ((= ty 4) (bit-field imm (* 4 (logand i 7)) 4))
+        ((= ty 7) imm)
+        (t (eu-refuse +eu-why-type+))))
+
+(defun eu-reg-lane (nr sub ty vsc wc hsc i)
+  "lane I of the GRF region rNR.SUB<vs;w,hs> (their codes) of type TY, as 32 bits"
+  (declare (type u32 nr sub ty vsc wc hsc i))
+  (if (or (= vsc 15) (> wc 4))
+      (eu-refuse +eu-why-operand+)
+      (let* ((w (ash 1 wc)) (size (eu-type-size ty))
+             (el (+ (* (floor i w) (eu-stride-of vsc)) (* (mod i w) (eu-stride-of hsc)))))
+        (declare (type u32 w size el))
+        (eu-extend (eu-grf-get (+ (* 32 nr) sub (* el size)) size) size (eu-type-signed ty)))))
+
+(defmacro eu-src-lane (file-path type-path operand-path i)
+  "lane I of a source: its file, its type and its operand's sub-fields at those paths; abs and negate applied"
+  `(let ((file (eu-f ,file-path)) (ty (eu-f ,type-path)))
+     (declare (type u32 file ty))
+     (cond ((= file +eu-imm+) (eu-imm-lane ty (eu-f ("SOURCES" "IMM_32")) ,i))
+           ((= file +eu-grf+)
+            (if (= (eu-f (,@operand-path "SRC_ADDRESS_MODE")) 1)
+                (eu-refuse +eu-why-operand+)
+                (let ((v (eu-reg-lane (eu-f (,@operand-path "SRC_NR")) (eu-f (,@operand-path "SRC_A1_SUBNR")) ty
+                                      (eu-f (,@operand-path "SRC_VSTRIDE")) (eu-f (,@operand-path "SRC_A1_WIDTH"))
+                                      (eu-f (,@operand-path "SRC_A1_HSTRIDE")) ,i)))
+                  (declare (type u32 v))
+                  (when (and (= (eu-f (,@operand-path "SRC_ABS")) 1) (= (eu-type-signed ty) 1) (>= v #x80000000))
+                    (setq v (wrap 32 (- v))))
+                  (if (= (eu-f (,@operand-path "SRC_NEGATE")) 1) (wrap 32 (- v)) v))))
+           ;; the null register reads 0; any other ARF is refused
+           ((and (= file +eu-arf+) (= (eu-f (,@operand-path "SRC_NR")) 0)) 0)
+           (t (eu-refuse +eu-why-operand+)))))
+
+(defun eu-src0 (w0 w1 i)
+  (declare (type u64 w0 w1) (type u32 i))
+  (eu-src-lane ("OPERAND_CONTROLS" "SRC0_FILE") ("OPERAND_CONTROLS" "SRC0_TYPE") ("SOURCES" "SRC0_OPERAND") i))
+
+(defun eu-src1 (w0 w1 i)
+  (declare (type u64 w0 w1) (type u32 i))
+  (eu-src-lane ("SOURCES" "SRC1_FILE") ("SOURCES" "SRC1_TYPE") ("SOURCES" "SRC1_OPERAND") i))
+
+(defun eu-src0-signed (w0 w1)
+  (declare (type u64 w0 w1))
+  (let ((ty (eu-f ("OPERAND_CONTROLS" "SRC0_TYPE"))))
+    (declare (type u32 ty))
+    (if (= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+) (eu-imm-signed ty) (eu-type-signed ty))))
+
+;;; ---- the forms of eusem.lisp, one lane
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun eu-sem-choices ()
+    "((op-number cmod-or-nil signed-or-nil params body) ...): eusem.lisp's forms the executor takes"
+    (let ((forms (remove-if (lambda (s) (let ((e (getf (rest s) :emit)))
+                                          (or (/= (third e) 0) (not (member (fourth e) '("ud" "d") :test #'string=)))))
+                            (i915-sem-list))))
+      (mapcar (lambda (s)
+                (let* ((e (getf (rest s) :emit)) (op (first e))
+                       (by-cmod (member op '("cmp" "sel" "math") :test #'string=))
+                       (twins (remove-if-not (lambda (o) (let ((f (getf (rest o) :emit)))
+                                                           (and (string= (first f) op)
+                                                                (or (not by-cmod) (= (second f) (second e))))))
+                                             forms)))
+                  (list (i915-op-hw op) (and by-cmod (second e))
+                        (and (> (length twins) 1) (if (string= (fourth e) "d") 1 0))
+                        (getf (rest s) :params) (getf (rest s) :body))))
+              forms))))
+
+(defmacro eu-sem-lane (op cmod sgn a b c)
+  "the lane of the eusem form for opcode OP, condition modifier (or function) CMOD and signedness SGN on
+   the lanes A B and the predicate bit C -> 2^32 + the result, or 0 when no form is that instruction"
+  `(cond ,@(mapcar (lambda (ch)
+                     (destructuring-bind (hw cm sg params body) ch
+                       `((and (= ,op ,hw) ,@(and cm `((= ,cmod ,cm))) ,@(and sg `((= ,sgn ,sg))))
+                         (let (,@(mapcar #'list params (subseq (list a b c) 0 (length params))))
+                           (declare (type u32 ,@params))
+                           (logior #x100000000 (wrap 32 ,body))))))
+                   (eu-sem-choices))
+         (t 0)))
+
+(defmacro eu-two-sources-p (op)
+  "1 when opcode OP reads source 1 (gen/eu.lisp's :srcs 2): the other's bits there are source 0's immediate"
+  `(if (or ,@(mapcar (lambda (o) `(= ,op ,(second (assoc (i915-encoding) (getf (rest o) :hw) :test #'string=))))
+                     (remove-if-not (lambda (o) (and (eql (getf (rest o) :srcs) 2)
+                                                     (assoc (i915-encoding) (getf (rest o) :hw) :test #'string=)))
+                                    *i915-ops*)))
+       1 0))
+
+(defun eu-cond (cmod x signed)
+  "condition modifier CMOD of the 32-bit X against 0 (z 1, nz 2, g 3, ge 4, l 5, le 6) -> 1 or 0"
+  (declare (type u32 cmod x signed))
+  (let ((neg (if (and (= signed 1) (>= x #x80000000)) 1 0)))
+    (declare (type u32 neg))
+    (cond ((= cmod 1) (b2i (= x 0)))
+          ((= cmod 2) (b2i (/= x 0)))
+          ((= cmod 3) (b2i (and (= neg 0) (/= x 0))))
+          ((= cmod 4) (b2i (= neg 0)))
+          ((= cmod 5) (b2i (= neg 1)))
+          ((= cmod 6) (b2i (or (= neg 1) (= x 0))))
+          (t 0))))
+
+(defun eu-lane (op cmod sgn a b c)
+  "one lane of the ALU instruction OP -> its result (eusem.lisp's form, mov, or the model's choice for a
+   division that eusem leaves undefined)"
+  (declare (type u32 op cmod sgn a b c))
+  (cond ((= op (eu-op "mov")) a)
+        ((and (= op (eu-op "math")) (or (= cmod 12) (= cmod 13))
+              (or (= b 0) (and (= sgn 1) (= a #x80000000) (= b #xFFFFFFFF))))
+         (cond ((= b 0) (if (= cmod 12) #xFFFFFFFF a))
+               (t (if (= cmod 12) #x80000000 0))))
+        (t (let ((r (eu-sem-lane op cmod sgn a b c)))
+             (declare (type u64 r))
+             (if (= (ash r -32) 1) (wrap 32 r) (eu-refuse +eu-why-op+))))))
+
+;;; ---- channels
+
+(defun eu-group (w0 w1)
+  "the instruction's first channel: 8 x the quarter, + 4 for the second nibble"
+  (declare (type u64 w0 w1))
+  (+ (* 8 (eu-f ("CONTROLS" "CONTROLS_A" "QTR_CONTROL"))) (* 4 (eu-f ("CONTROLS" "CONTROLS_A" "NIB_CONTROL")))))
+
+(defun eu-flag-of (w0 w1)
+  "the instruction's flag subregister (0 f0.0 .. 3 f1.1)"
+  (declare (type u64 w0 w1))
+  (+ (* 2 (eu-f ("OPERAND_CONTROLS" "FLAG_NR"))) (eu-f ("OPERAND_CONTROLS" "FLAG_SUBNR"))))
+
+(defun eu-pred (w0 w1 ch)
+  "channel CH's predicate: 1 with none"
+  (declare (type u64 w0 w1) (type u32 ch))
+  (let ((pc (eu-f ("CONTROLS" "CONTROLS_A" "PRED_CONTROL"))))
+    (declare (type u32 pc))
+    (cond ((= pc 0) 1)
+          ((= pc 1) (logxor (eu-flag-bit (eu-flag-of w0 w1) ch) (eu-f ("CONTROLS" "CONTROLS_A" "PRED_INV"))))
+          (t (eu-refuse +eu-why-pred+)))))
+
+(defun eu-running (w0 w1 n)
+  "the lanes (a mask of N) that run: dispatched and at this instruction, or every one under NoMask"
+  (declare (type u64 w0 w1) (type u32 n))
+  (let ((g (eu-group w0 w1)) (m 0))
+    (declare (type u32 g m))
+    (dotimes (i n m)
+      (when (or (= (eu-f ("OPERAND_CONTROLS" "NO_MASK")) 1)
+                (and (= (bit-field *eu-dispatch* (+ g i) 1) 1) (= (aref *eu-cip* (+ g i)) *eu-ip*)))
+        (setq m (logior m (ash 1 i)))))))
+
+(defun eu-waiting-at (ip)
+  "1 when a dispatched channel's instruction pointer is IP"
+  (declare (type u32 ip))
+  (let ((r 0))
+    (declare (type u32 r))
+    (dotimes (c 32 r)
+      (when (and (= (bit-field *eu-dispatch* c 1) 1) (= (aref *eu-cip* c) ip)) (setq r 1)))))
+
+;;; ---- the data port
+
+(defun eu-dp-read (a)
+  "the dword at A32 offset A of the general state"
+  (declare (type u32 a))
+  (if (> (+ a 4) *eu-dp-size*)
+      (progn (setq *eu-faults* (+ *eu-faults* 1)) 0)
+      (host-dev-map-read32 *eu-dp-map* (+ *eu-dp-base* a))))
+
+(defun eu-dp-write (a v)
+  (declare (type u32 a v))
+  (if (> (+ a 4) *eu-dp-size*)
+      (setq *eu-faults* (+ *eu-faults* 1))
+      (host-dev-map-write32 *eu-dp-map* (+ *eu-dp-base* a) v))
+  nil)
+
+(defun eu-send-dc1 (w0 w1 on desc)
+  "an untyped surface read or write of data port 1 for the lanes ON"
+  (declare (type u64 w0 w1) (type u32 on desc))
+  (let* ((type (bit-field desc 14 5)) (ctl (bit-field desc 8 6)) (bti (bit-field desc 0 8))
+         (simd (bit-field ctl 4 2)) (n (if (= simd 1) 16 8)) (regs (if (= simd 1) 2 1))
+         (header (bit-field desc 19 1)) (mlen (bit-field desc 25 4)) (rlen (bit-field desc 20 5))
+         (src (* 32 (+ (eu-f ("SOURCES" "SRC0_OPERAND" "SRC_NR")) header)))
+         (dst (* 32 (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR")))) (comps 0))
+    (declare (type u32 type ctl bti simd n regs header mlen rlen src dst comps))
+    (dotimes (k 4) (when (= (bit-field ctl k 1) 0) (setq comps (+ comps 1))))
+    (cond ((or (= simd 0) (= simd 3) (and (/= bti 253) (/= bti 255))) (eu-refuse +eu-why-send+))
+          ((= type 9)
+           (if (/= mlen (+ header (* regs (+ 1 comps))))
+               (eu-refuse +eu-why-send+)
+               (dotimes (i n)
+                 (when (= (bit-field on i 1) 1)
+                   (let ((a (eu-grf-get (+ src (* 4 i)) 4)) (j 0))
+                     (declare (type u32 a j))
+                     (dotimes (k 4)
+                       (when (= (bit-field ctl k 1) 0)
+                         (setq j (+ j 1))
+                         (eu-dp-write (wrap 32 (+ a (* 4 k))) (eu-grf-get (+ src (* 32 regs j) (* 4 i)) 4)))))))))
+          ((= type 1)
+           (if (or (/= mlen (+ header regs)) (/= rlen (* regs comps)))
+               (eu-refuse +eu-why-send+)
+               (dotimes (i n)
+                 (when (= (bit-field on i 1) 1)
+                   (let ((a (eu-grf-get (+ src (* 4 i)) 4)) (j 0))
+                     (declare (type u32 a j))
+                     (dotimes (k 4)
+                       (when (= (bit-field ctl k 1) 0)
+                         (eu-grf-set (+ dst (* 32 regs j) (* 4 i)) 4 (eu-dp-read (wrap 32 (+ a (* 4 k)))))
+                         (setq j (+ j 1)))))))))
+          (t (eu-refuse +eu-why-send+))))
+  nil)
+
+(defun eu-send-exec (w0 w1 on)
+  "a send of the lanes ON"
+  (declare (type u64 w0 w1) (type u32 on))
+  (let ((sfid (eu-f ("SEND_SFID"))) (desc (eu-f ("SEND_MSG" "SEND_DESC_IMM"))))
+    (declare (type u32 sfid desc))
+    (cond ((or (= (eu-f ("SEND_DESC_IS_REG")) 1) (= (eu-f ("SEND_EX_DESC_IS_REG")) 1)) (eu-refuse +eu-why-send+))
+          ((= sfid +eu-sfid-ts+)
+           (if (= (eu-f ("SEND_MSG" "SEND_EOT")) 1) (setq *eu-state* 1) (eu-refuse +eu-why-send+)))
+          ((= sfid +eu-sfid-dc1+)
+           (eu-send-dc1 w0 w1 on desc)
+           (when (= (eu-f ("SEND_MSG" "SEND_EOT")) 1) (setq *eu-state* 1)))
+          (t (eu-refuse +eu-why-send+))))
+  nil)
+
+;;; ---- an ALU instruction
+
+(defun eu-alu-exec (w0 w1 op n on)
+  "an ALU instruction of N lanes, ON those that run"
+  (declare (type u64 w0 w1) (type u32 op n on))
+  (let* ((g (eu-group w0 w1)) (cmod (eu-f ("CONTROLS" "COND_MODIFIER"))) (sgn (eu-src0-signed w0 w1))
+         (dty (eu-f ("OPERAND_CONTROLS" "DST_TYPE"))) (dsize (eu-type-size dty))
+         (s0ty (eu-f ("OPERAND_CONTROLS" "SRC0_TYPE"))) (flag (eu-flag-of w0 w1))
+         (pc (eu-f ("CONTROLS" "CONTROLS_A" "PRED_CONTROL")))
+         (sel (= op (eu-op "sel"))) (cmp (= op (eu-op "cmp")))
+         (fcmod (and (/= cmod 0) (not sel) (not cmp) (/= op (eu-op "math"))))
+         (wr 0))
+    (declare (type u32 g cmod sgn dty dsize s0ty flag pc wr))
+    (when (= (eu-f ("CONTROLS" "CONTROLS_B" "SATURATE")) 1) (eu-refuse +eu-why-type+))
+    ;; the integer types; a float only copied (mov f to f)
+    (unless (or (<= dty 5) (and (= op (eu-op "mov")) (= dty 7) (= s0ty 7)
+                                (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+)))
+      (eu-refuse +eu-why-type+))
+    (when (and (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+) (> s0ty 5) (/= s0ty 7)) (eu-refuse +eu-why-type+))
+    (dotimes (i n)
+      (when (= (bit-field on i 1) 1)
+        (let ((p (eu-pred w0 w1 (+ g i))))
+          (declare (type u32 p))
+          ;; a predicate disables its lane, but sel's chooses between the sources
+          (when (or sel (= p 1))
+            (let* ((a (eu-src0 w0 w1 i))
+                   (b (if (and (= (eu-two-sources-p op) 1) (/= (eu-f ("OPERAND_CONTROLS" "SRC0_FILE")) +eu-imm+))
+                          (eu-src1 w0 w1 i)
+                          0))
+                   (r (eu-lane op (if (and sel (/= pc 0)) 0 cmod) sgn a b p)))
+              (declare (type u32 a b r))
+              (setq wr (logior wr (ash 1 i)))
+              (setf (aref *eu-res* i) (if cmp (if (= r 1) #xFFFFFFFF 0) r))
+              (when cmp (eu-flag-set flag (+ g i) r))
+              (when fcmod (eu-flag-set flag (+ g i) (eu-cond cmod (eu-extend r dsize (eu-type-signed dty))
+                                                             (eu-type-signed dty)))))))))
+    (when (= *eu-state* 0)
+      (let ((file (eu-f ("OPERAND_CONTROLS" "DST_FILE"))))
+        (declare (type u32 file))
+        (cond ((= file +eu-grf+)
+               (when (= (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_ADDR_MODE")) 1) (eu-refuse +eu-why-operand+))
+               (let ((at (+ (* 32 (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR")))
+                            (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_A1_SUBNR"))))
+                     (hs (eu-stride-of (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_A1_HSTRIDE")))))
+                 (declare (type u32 at hs))
+                 (dotimes (i n)
+                   (when (= (bit-field wr i 1) 1) (eu-grf-set (+ at (* i hs dsize)) dsize (aref *eu-res* i))))))
+              ((and (= file +eu-arf+) (= (eu-f ("OPERAND_CONTROLS" "DST_OPERAND" "DST_NR")) 0)) nil)
+              (t (eu-refuse +eu-why-operand+))))))
+  nil)
+
+;;; ---- control flow
+
+(defun eu-branch-exec (w0 w1 op n on)
+  "if, else, endif, while, break, continue of N lanes, ON those that run -> the next instruction"
+  (declare (type u64 w0 w1) (type u32 op n on))
+  (let* ((g (eu-group w0 w1)) (ip *eu-ip*)
+         (jip (wrap 32 (+ ip (ash (sext 32 (eu-f ("BRANCH_JIP"))) -4))))
+         (uip (wrap 32 (+ ip (ash (sext 32 (eu-f ("BRANCH_UIP"))) -4)))))
+    (declare (type u32 g ip jip uip))
+    (dotimes (i n)
+      (when (= (bit-field on i 1) 1)
+        (let ((p (eu-pred w0 w1 (+ g i))) (c (+ g i)))
+          (declare (type u32 p c))
+          (setf (aref *eu-cip* c)
+                (cond ((= op (eu-op "if")) (if (= p 1) (+ ip 1) jip))
+                      ((= op (eu-op "else")) uip)
+                      ((= op (eu-op "while")) (if (= p 1) jip (+ ip 1)))
+                      ((= op (eu-op "break")) (if (= p 1) (+ uip 1) (+ ip 1)))
+                      ((= op (eu-op "continue")) (if (= p 1) uip (+ ip 1)))
+                      (t (+ ip 1)))))))
+    (cond ((= (eu-waiting-at (+ ip 1)) 1)
+           (if (and (= op (eu-op "while")) (= (eu-waiting-at jip) 1)) jip (+ ip 1)))
+          ((= op (eu-op "while")) (if (= (eu-waiting-at jip) 1) jip (+ ip 1)))
+          (t jip))))
+
+;;; ---- a step, a thread
+
+(defun eu-step ()
+  "the instruction at *EU-IP*"
+  (let ((ip *eu-ip*))
+    (declare (type u32 ip))
+    (when (>= ip *eu-nprog*) (return-from eu-step (eu-refuse +eu-why-end+)))
+    (let* ((w0 (aref *eu-prog* (* 2 ip))) (w1 (aref *eu-prog* (+ 1 (* 2 ip))))
+           (op (eu-f ("HW_OPCODE"))) (ec (eu-f ("CONTROLS" "CONTROLS_A" "EXEC_SIZE"))) (n (ash 1 ec)) (on 0))
+      (declare (type u64 w0 w1) (type u32 op ec n on))
+      (cond ((= (bit-field w0 29 1) 1) (eu-refuse +eu-why-compact+))
+            ((= (eu-f ("CONTROLS" "CONTROLS_A" "ACCESS_MODE")) 1) (eu-refuse +eu-why-operand+))
+            ((or (> ec 4) (> (+ (eu-group w0 w1) n) 32)) (eu-refuse +eu-why-pred+))
+            (t
+             (setq on (eu-running w0 w1 n))
+             (cond ((or (= op (eu-op "if")) (= op (eu-op "else")) (= op (eu-op "endif")) (= op (eu-op "while"))
+                        (= op (eu-op "break")) (= op (eu-op "continue")))
+                    (setq *eu-ip* (eu-branch-exec w0 w1 op n on)))
+                   (t
+                    (cond ((= op (eu-op "nop")) nil)
+                          ((or (= op (eu-op "send")) (= op (eu-op "sendc")))
+                           (let ((m 0) (g (eu-group w0 w1)))
+                             (declare (type u32 m g))
+                             (dotimes (i n) (when (and (= (bit-field on i 1) 1) (= (eu-pred w0 w1 (+ g i)) 1))
+                                              (setq m (logior m (ash 1 i)))))
+                             (eu-send-exec w0 w1 m)))
+                          (t (eu-alu-exec w0 w1 op n on)))
+                    ;; every channel at this instruction goes on, whatever lanes it had (a SIMD8 instruction
+                    ;; of a SIMD16 thread leaves no channel behind)
+                    (dotimes (c 32)
+                      (when (= (aref *eu-cip* c) ip) (setf (aref *eu-cip* c) (+ ip 1))))
+                    (setq *eu-ip* (+ ip 1))))))))
+  nil)
+
+(defun eu-thread-start (dispatch)
+  "a thread of the channels DISPATCH: the GRFs and flags 0, each channel at instruction 0"
+  (declare (type u32 dispatch))
+  (dotimes (k 4096) (setf (aref *eu-grf* k) 0))
+  (setf (aref *eu-flag* 0) 0 (aref *eu-flag* 1) 0)
+  (dotimes (c 32) (setf (aref *eu-cip* c) (if (= (bit-field dispatch c 1) 1) 0 #xFFFFFFFF)))
+  (setq *eu-dispatch* dispatch *eu-ip* 0 *eu-state* 0 *eu-why* 0 *eu-steps* 0)
+  nil)
+
+(defun eu-run ()
+  "steps until EOT, a refusal or the step limit -> *EU-STATE*"
+  (loop
+    (when (/= *eu-state* 0) (return *eu-state*))
+    (when (>= *eu-steps* *eu-step-limit*) (setq *eu-state* 3) (return 3))
+    (setq *eu-steps* (+ *eu-steps* 1))
+    (eu-step)))
+
+(defun eu-load-code (n)
+  "the N instructions of *EU-CODE* (euenc.lisp) as the program"
+  (declare (type u32 n))
+  (dotimes (k (* 2 n)) (setf (aref *eu-prog* k) (aref *eu-code* k)))
+  (setq *eu-nprog* n)
+  nil)

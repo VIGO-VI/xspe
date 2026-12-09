@@ -159,7 +159,8 @@ address; the registers are the machine's (Lisp variables).
   the CIC from the IPL3's checksum), the saves, the clock and events, the
   boot (HLE: the state IPL1/IPL2 leave, then the cartridge's IPL3 runs from
   DMEM), VI's picture through the presenter and frame hashes, audio out
-  through the platform, `main.lisp`.
+  (the AI's buffers a stream of the audio state, docs/audio.md),
+  `main.lisp`.
 - The RSP on a host thread of its own (`rspthr.lisp`, the `threads-host`
   switch, on except on MS-DOS): a unit of `src/sched`, given the PClocks
   the CPU ran at each edge (16384 PClocks apart) and running them while the

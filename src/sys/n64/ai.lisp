@@ -18,20 +18,22 @@
 ;;;; plays for its frames at the rate; a third buffer while two are held
 ;;;; is dropped. AI_LEN counts down in proportion to the time played.
 ;;;;
-;;;; The out: when a buffer starts, its samples go to the platform
-;;;; (host-audio-block, -period, src/lib/hosts.lisp), resampled from the
-;;;; AI's rate to the platform's 48 kHz by linear interpolation (the phase
-;;;; carried from buffer to buffer), 256 frames a block, unless audio is
-;;;; off (*AUDIO-ON* 0).
+;;;; The out: when a buffer starts, its frames (s16be stereo) are a stream
+;;;; of the audio state (src/lib/audout.lisp, docs/audio.md) at the AI's
+;;;; rate, resampled to the host's ring by the host's rule, LINEAR when the
+;;;; host asks for none (as before the audio state; its phase is now exact,
+;;;; where a 16.16 step truncated it), unless audio is off (*AUDIO-ON* 0).
+;;;; The ring has no rate of the AI's (AOUT-START 0): a game may change
+;;;; AI_DACRATE while it plays, and the resampler follows it (from silence).
 ;;;;
 ;;;; LLE only: nothing.
 
 (in-package :sys.n64)
 
-(declaim (type u32 *ai-dram* *ai-control* *ai-dacrate* *ai-bitrate* *ai-out-buf* *ai-out-n* *ai-last*)
+(declaim (type u32 *ai-dram* *ai-control* *ai-dacrate* *ai-bitrate* *ai-rs-rate*)
          (type (simple-array (unsigned-byte 32) (4)) *ai-fifo*)
          (type u8 *ai-count* *audio-on*)
-         (type u64 *ai-started* *ai-duration* *ai-pos* *ai-periods*))
+         (type u64 *ai-started* *ai-duration*))
 (defparameter *ai-dram* 0)
 (defparameter *ai-control* 0)
 (defparameter *ai-dacrate* 0)
@@ -41,15 +43,12 @@
 (defparameter *ai-started* 0)          ; the cycle the playing buffer started
 (defparameter *ai-duration* 0)         ; its length in PClocks
 (defparameter *audio-on* 1)
-(defparameter *ai-out-buf* 0)          ; staging: a block of 256 frames, f32 stereo
-(defparameter *ai-out-n* 0)
-(defparameter *ai-pos* 0)              ; the resampler's place in the buffer, input frames in 16.16
-(defparameter *ai-last* 0)             ; the last input frame (L in the high half, R in the low)
-(defparameter *ai-periods* 0)
+(defvar *ai-rs* (make-aud-rs) "the AI's stream from its rate to the ring's")
+(defparameter *ai-rs-rate* 0)          ; the rate *AI-RS* was set for (0: not yet)
 
 (defun ai-reset ()
   (setq *ai-dram* 0 *ai-control* 0 *ai-dacrate* 0 *ai-bitrate* 0 *ai-count* 0 *ai-started* 0 *ai-duration* 0
-        *ai-pos* 0 *ai-last* 0 *ai-out-n* 0)
+        *ai-rs-rate* 0)
   (dotimes (i 4) (setf (aref *ai-fifo* i) 0))
   nil)
 
@@ -57,38 +56,20 @@
   "the sample rate, Hz"
   (max 1 (floor (vi-clock-hz) (+ *ai-dacrate* 1))))
 
-(defun ai-out-frame (l r)
-  "a 48 kHz stereo frame to the platform's block"
-  (declare (type (signed-byte 32) l r))
-  (let ((ea (+ *ai-out-buf* (* 8 *ai-out-n*))))
-    (mem-write 32 ea (f32-bits (/ (float l 1.0) 32768.0)))
-    (mem-write 32 (+ ea 4) (f32-bits (/ (float r 1.0) 32768.0))))
-  (setq *ai-out-n* (+ *ai-out-n* 1))
-  (when (>= *ai-out-n* 256)
-    (host-audio-block 0 *ai-out-buf* 2 #x3F800000)
-    (host-audio-period *ai-periods*)
-    (setq *ai-periods* (+ *ai-periods* 1) *ai-out-n* 0))
-  nil)
-
 (defun ai-deliver (addr len)
-  "the buffer's samples, resampled to 48 kHz, to the platform"
+  "the buffer's frames into the audio state's stream, resampled to the host's ring"
   (declare (type u32 addr len))
-  (when (and (= *audio-on* 1) (> len 0) (<= (+ addr len) *rdram-size*))
-    (when (= *ai-out-buf* 0) (setq *ai-out-buf* (stage-alloc 2048)))
-    (let* ((frames (ash len -2)) (step (floor (* (ai-rate) 65536) 48000)))
-      (declare (type u64 frames step))
-      (loop while (< (ash *ai-pos* -16) frames) do
-        (let* ((i (ash *ai-pos* -16)) (f (logand *ai-pos* #xFFFF))
-               (prev (if (= i 0) *ai-last* (mem-read 32 (+ addr (* 4 (- i 1))))))
-               (cur (mem-read 32 (+ addr (* 4 i))))
-               (l0 (sext 16 (ash prev -16))) (r0 (sext 16 (logand prev #xFFFF)))
-               (l1 (sext 16 (ash cur -16))) (r1 (sext 16 (logand cur #xFFFF))))
-          (declare (type u64 i) (type u32 prev cur) (type (signed-byte 32) f l0 r0 l1 r1))
-          ;; between the frame before I and frame I
-          (ai-out-frame (+ l0 (ash (* (- l1 l0) f) -16)) (+ r0 (ash (* (- r1 r0) f) -16)))
-          (setq *ai-pos* (+ *ai-pos* step))))
-      (setq *ai-pos* (- *ai-pos* (ash frames 16))
-            *ai-last* (mem-read 32 (+ addr (* 4 (- frames 1)))))))
+  (when (and (= *audio-on* 1) (> len 0) (<= (+ addr len) *rdram-size*) (= (aout-start 0) 1))
+    (let ((rate (ai-rate)))
+      (declare (type u32 rate))
+      (unless (= rate *ai-rs-rate*)
+        (aud-rs-set *ai-rs* rate (aout-rate) (aout-rule (aud-code aud-interp linear)))
+        (setq *ai-rs-rate* rate)))
+    (dotimes (i (ash len -2))
+      (let ((w (mem-read 32 (+ addr (* 4 i)))))
+        (declare (type u32 w))
+        (aud-rs-feed (*ai-rs* (sext 16 (ash w -16)) (sext 16 (logand w #xFFFF)) l r)
+          (aout-frame l r)))))
   nil)
 
 (defun ai-start ()

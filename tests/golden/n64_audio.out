@@ -1,0 +1,4 @@
+AI at 32006 Hz: 3 buffers of 1024 frames, 4608 frames at 48000 Hz in 18 periods, FNV-1a F7483F7C
+as the AI's interpolation with the exact phase: 0 samples differ
+as today's (the 16.16 phase, the f32 step): 9112 samples of 9216 differ, by at most 3578: its step 43698 for 2097545216 / 48000, so its phase falls behind by 41216 / (48000 x 65536) of an input frame each output frame
+[exit 0]

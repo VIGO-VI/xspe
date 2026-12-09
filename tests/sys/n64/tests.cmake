@@ -15,6 +15,9 @@ if(XSPE_MACHINE STREQUAL "n64")
     else()
         xspe_eval_test(n64_dev ${n64_lisp} ${n64_t}/dev.lisp)
     endif()
+    # the AI's buffers as a stream of the audio state to the reference host's ring (n64_audio): the frames
+    # against the AI's interpolation before it
+    xspe_eval_test(n64_audio ${n64_lisp} ${n64_t}/audio.lisp)
     xspe_eval_test(n64_low ${n64_lisp} ${n64_t}/low.lisp ${n64_t}/run.lisp)
     xspe_lower_test(n64_low ${n64_lisp} ${n64_t}/low.lisp)
     if(NOT XSPE_MODE STREQUAL "lle")

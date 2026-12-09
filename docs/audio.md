@@ -148,7 +148,7 @@ s16le, said once. `lib_audout` checks every sample of each format.
 
 | Host function | What |
 |---|---|
-| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for, 5 the ring's sample format (a code of `aud-format`), 6 1 when the host paces the machine |
+| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for (255: none, so the machine's own: `aout-rule`; `KIT_AUDIO_RESAMPLE` unset), 5 the ring's sample format (a code of `aud-format`), 6 1 when the host paces the machine |
 | `host-audio-open ea rate` | the mixer offers a ring at guest EA and says its own rate (0: none) -> the guest address of the ring it must write: EA, or the host's own buffer mapped into the guest's space; 0: no output (the audio off) |
 | `host-audio-commit ea frames end` | a period is written: from now it is the host's -> the frames the host has given back (played or dropped), in all |
 | `host-audio-played` | -> the same, asked again |
@@ -321,9 +321,20 @@ rate the AI's). The conditions:
 * no effect of the state applies to it after the stream (else the ring's
   pass makes it).
 
-Not built yet: the interface is a stream's open with its format and rate,
-and its put with a guest address and frames, and the machine's release
-point as the time the host must give it back by.
+Not built, and why. The N64's AI raises its interrupt when a buffer
+starts; the game may then write any buffer that is not playing or
+queued, and libultra's audio keeps three in turn, so a buffer can be
+written again one buffer's time (about 16 ms) after it ended. SDL's queue
+and the device's buffer hold more than that, and the machine runs ahead
+of the device by up to the pace limit, so the host could read a buffer
+after the game wrote it. The AI is therefore a stream through the ring
+(below): its one pass reads the guest's buffer and writes the ring at the
+ring's rate, which is the resampling; there is no other copy. In place
+needs a host that plays a buffer within the AI's own time (a card that
+paces the machine, whose latency is the period), and then the interface
+is a stream's open with its format and rate, its put with a guest
+address and frames, and the machine's release point as the time the
+host must give it back by.
 
 ## FM voices
 
@@ -407,6 +418,13 @@ On the audio state:
   as a held level sampled by HOLD over the dot clock at the ring's rate,
   level x 8 into the ring. The stream is the same as before, its step to
   s16 aside (`gb_audio`).
+* **The N64** (`src/sys/n64/ai.lisp`): each buffer that starts is an
+  `s16be` stream at the AI's rate (AI_DACRATE; a change sets the
+  resampler again, from silence) into the ring by the host's rule, or
+  LINEAR when the host asks for none, as before. Before, the AI made its
+  own 16.16 phase (its step truncated, so its pitch was about 20 ppm low
+  and its phase fell behind) into f32 blocks. `n64_audio`: the new frames
+  are the AI's interpolation with the exact phase in every sample.
 * The machines on `audio-put`, as its stream: the NES, the Mega Drive,
   Horizon's audout and audren (the Switch).
 
@@ -419,7 +437,6 @@ Not yet, and what each needs:
 | Mega Drive (`sys/md/ym.lisp`) | `audio-put` | the YM2612's operators as voices (an FM law in core), the PSG as a held level |
 | Atari 2600 (`sys/a2600/audio.lisp`) | f32 blocks | the TIA's two channels as a held level |
 | PS2 (`sys/ps2/spu2io.lisp`, `dev/spu2`) | f32 blocks | the two cores' banks are dev/spu's already: the mix and its reverb as the PS1's (`spu-reverb-net` on the SPU2's registers) |
-| N64 (`sys/n64/ai.lisp`) | f32 blocks, linear to 48 kHz | the AI as an `s16be` stream at its DAC rate, played in place where the host allows |
 | DS (`sys/nds/spu.lisp`) | f32 blocks | 16 voices (PCM8, PCM16, IMA-ADPCM: a core format to add, PSG) with their capture units: read back, so the reference |
 | 3DS (`sys/ctr/audio`) | f32 blocks | the DSP's voices (its firmware's mixer) as voices, its effects as the state's |
 | PS3 (`sys/ps3/lv2/audio.lisp`) | ports as f32 blocks, mixed by the platform | each port an f32 stream: open-loop, so the OS mixer can take it whole |

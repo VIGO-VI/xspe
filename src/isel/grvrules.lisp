@@ -126,13 +126,58 @@
                 (t (error "grvrules: a leaf ~S of no operand" (second plan)))))
         (cons (second plan) (mapcar (lambda (s) (grv-plan-written s names)) (cddddr plan)))))
 
+  ;; A host whose lanes hold a bool as a mask (the host table's :bool-mask: x86's vector compares give 0 or
+  ;; ~0, and its blends read a lane's top bit) has no bool kind: a kind is matched as one on u32 lanes, each
+  ;; bool operand a mask (assumed 0 or ~0; read as its bit 0) and a bool result made one (-b).
+  (defun grv-mask-lambda (name)
+    "kind NAME's meaning on masks -> (values lambda okinds rkind)"
+    (let* ((params (grv-kind-prop name :params)) (okinds (grv-kind-prop name :okinds))
+           (bools (loop for p in params for k in okinds when (eq k :bool) collect p))
+           (body (sublis (mapcar (lambda (p) (cons p `(logand ,p 1))) bools) (grv-kind-prop name :body)))
+           (body (if (eq (grv-kind-prop name :type) :bool) `(wrap 32 (- 0 ,body)) body))
+           (guard (and bools `(and ,@(mapcar (lambda (p) `(or (= ,p 0) (= ,p #xFFFFFFFF))) bools)))))
+      (multiple-value-bind (def assume) (op-strip-undef body)
+        ;; a kind's own undefinedness and the masks' assumption, as one guard
+        (let ((g (cond ((and guard assume) `(and ,guard ,assume)) (guard guard) (assume assume) (t nil))))
+          (values `(lambda ,params ,(if g `(if (not ,g) (undefined-behavior) ,def) def))
+                  (mapcar (constantly :u32) okinds) :u32)))))
+
   (defun grv-host-kind-plans (host)
-    "((kind cost plan) ...) of every kind with a meaning on HOST; a kind not matched is named in the error"
-    (loop for name in (grv-rule-kinds)
-          collect (multiple-value-bind (c plan status)
-                      (op-match-on (grv-kind-lambda name) (grv-kind-prop name :type) (grv-kind-prop name :okinds) host)
-                    (unless (eq status :proved) (error "grvrules: the kind ~A has no plan on this host" name))
-                    (list name c (grv-plan-written plan (grv-kind-prop name :params))))))
+    "((kind cost plan) ...) of every kind with a meaning on HOST; a kind not matched is named in the error,
+     or, on a host table with :partial, has no plan (cost and plan nil: the back end refuses a graph of it)"
+    (let ((mask (getf host :bool-mask)) (partial (getf host :partial)))
+      (loop for name in (grv-rule-kinds)
+            collect (multiple-value-bind (lam okinds rkind)
+                        (if mask
+                            (grv-mask-lambda name)
+                            (values (grv-kind-lambda name) (grv-kind-prop name :okinds) (grv-kind-prop name :type)))
+                      (multiple-value-bind (c plan status)
+                          (if (getf host :spellings)
+                              (grv-host-cheapest name lam rkind okinds host)
+                              (op-match-on lam rkind okinds host))
+                        (cond ((eq status :proved) (list name c (grv-plan-written plan (grv-kind-prop name :params))))
+                              (partial (list name nil nil))
+                              (t (error "grvrules: the kind ~A has no plan on this host" name))))))))
+
+  (defun grv-host-cheapest (name lam rkind okinds host)
+    "the cheapest proved plan of kind NAME (its meaning LAM) on a host table with :spellings: the cover of
+     the meaning, of each other spelling the table gives (each proved equal to the meaning first, under the
+     meaning's definedness), and the cheapest single tile -> (values cost plan :proved), or nil"
+    (let* ((params (second lam)) (fields (mapcar (lambda (p k) (cons p (op-kind-width k))) params okinds))
+           (best nil) (best-plan nil))
+      (multiple-value-bind (def assume) (op-strip-undef (third lam))
+        (flet ((try (c plan) (when (and plan (or (null best) (< c best))) (setq best c best-plan plan))))
+          (multiple-value-bind (c plan status) (op-match-on lam rkind okinds host)
+            (when (eq status :proved) (try c plan)))
+          (dolist (sp (funcall (host-entry host :spellings) name))
+            (when (eq (car (op-prove-plan-eq def sp fields assume)) :proved)
+              (multiple-value-bind (c plan status)
+                  (op-match-on `(lambda ,params ,(if assume `(if (not ,assume) (undefined-behavior) ,sp) sp)) rkind okinds host)
+                (when (eq status :proved) (try c plan)))))
+          (multiple-value-bind (c plan)
+              (op-sat-find-tile def rkind params okinds assume (funcall (host-entry host :tiles)) (host-entry host :cost))
+            (try c plan))))
+      (if best-plan (values best best-plan :proved) (values nil nil :unmatched))))
 
   ;; ---- the fusions
 

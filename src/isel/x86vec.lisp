@@ -34,9 +34,13 @@
 
   ;; ---- the lane body of an xmm form ----------------------------------------------
 
+  (defvar *x86-vec-bits* 128
+    "the vector register whose lanes are read: 128 (xmm, the :v128 tiles), 256 (ymm: grvx64.lisp's lanes)")
+
   (defun x86-vec-operand-p (o)
-    "is operand O, (name role class width access . options), an xmm register (or its m128)"
-    (and (eq (third o) 'isa.x86::vec) (eql (fourth o) 128) (member (second o) '(:reg :rm :vvvv :is4))))
+    "is operand O, (name role class width access . options), a vector register of *X86-VEC-BITS* (or its
+     memory operand): an xmm one by default"
+    (and (eq (third o) 'isa.x86::vec) (eql (fourth o) *x86-vec-bits*) (member (second o) '(:reg :rm :vvvv :is4))))
 
   (defun x86-imm-operand-p (o)
     (and (eq (third o) 'isa.x86::imm) (<= (fourth o) 8)))
@@ -264,7 +268,7 @@
           (dolist (o ops)
             (unless (or (eq o dest) (eq (cdr (assoc (first o) env)) (first o))) (throw 'not-lanes nil)))
           (let ((e (cdr (assoc (first dest) env))) (body nil))
-            (dotimes (k (floor 128 w))
+            (dotimes (k (floor *x86-vec-bits* w))
               (let ((l (simp (search-shape (simp (x86-lane-rename (x86-lane-field e (* k w) w vecs imms) vecs k w))))))
                 (if (= k 0) (setq body l) (unless (equal l body) (throw 'not-lanes nil)))))
             (when (or (free-flags-p body) (mentions-name-p body "UNDEFINED")) (throw 'not-lanes nil))

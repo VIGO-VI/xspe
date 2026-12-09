@@ -4,9 +4,10 @@
 ;;;; AgcInit and AgcGetIsTrinityMode by their NIDs; RELEASE_MEM written into a command buffer and its
 ;;;; cursor moved, then a buffer with no room; a made-up shader header (relative pointers, a pixel
 ;;;; shader's program address registers) made into a shader at a code address, and one of a version
-;;;; it does not know; a frame's command buffer submitted, and the registers it started from; the
-;;;; interpolant mapping, the index size and the primitive state by the NIDs a game imports them by. Each line: the call and
-;;;; RAX, then what it wrote.
+;;;; it does not know; a frame's command buffer submitted; by the NIDs a game imports them by, the
+;;;; interpolant mapping, the index size, the GPU-to-CPU calls (NOP, WRITE_DATA, the waits, an ACB,
+;;;; the patches, the payload address, an event's context) and the primitive state. Each line: the
+;;;; call and RAX, then what it wrote.
 
 (in-package :sys.orbis)
 
@@ -122,6 +123,43 @@
     (let ((regs (+ m #x600)))
       (t-call "dbOlWdppb4o" hle/nid-75b3a559da696f8a regs 0 0)
       (say 0 "  SPI_PS_INPUT_CNTL_0 1 31") (t-dwords regs 4) (t-dwords (+ regs (* 8 31)) 2))
+    ;; the GPU-to-CPU calls by their NIDs (KytyPS5's names): a 3-dword NOP; WRITE_DATA of 2 dwords to
+    ;; memory (dst 5, policy 2, confirm); a 32-bit and a 64-bit wait; the buffer of the WRITE_DATA run
+    ;; as an ACB; the patches; the payload's address; an event's context
+    (let* ((c3 (+ m #xA00)) (b3 (+ m #xB00)) (lab (+ m #xC00)) (src (+ m #xC10)) (ev (+ m #xC80))
+           (pk (+ m #xCC0)) (wd 0) (w32 0))
+      (mem-write 64 c3 b3 :le) (mem-write 64 (+ c3 8) (+ b3 #x100) :le)
+      (mem-write 64 (+ c3 #x10) b3 :le) (mem-write 64 (+ c3 #x18) (+ b3 #x100) :le)
+      (mem-write 32 src #x11111111 :le) (mem-write 32 (+ src 4) #x22222222 :le)
+      (t-dwords (t-call "LtTouSCZjHM 3" hle/nid-2ed4e8b920998c73 c3 3 0) 1)
+      (mem-write 64 (+ sp 8) 0 :le) (mem-write 64 (+ sp 16) 1 :le)
+      (setq wd (t-call "i1jyy49AjXU dst 5, 2 dwords" hle/nid-8b58f2cb8f408d75 c3 5 2 lab src 2))
+      (t-dwords wd 6)
+      (mem-write 64 (+ sp 8) 7 :le) (mem-write 64 (+ sp 16) #xFFFFFFFF :le) (mem-write 64 (+ sp 24) 64 :le)
+      (setq w32 (t-call "VmW0Tdpy420 32-bit, equal" hle/nid-5665b44dda72e36d c3 0 3 0 0 lab))
+      (t-dwords w32 14)
+      (mem-write 64 (+ sp 8) #x100000002 :le) (mem-write 64 (+ sp 16) #xFFFFFFFFFFFFFFFF :le)
+      (mem-write 64 (+ sp 24) #x200000 :le)
+      (t-dwords (t-call "VmW0Tdpy420 64-bit, op 3" hle/nid-5665b44dda72e36d c3 1 3 3 1 lab) 16)
+      (t-call "VmW0Tdpy420 size 2" hle/nid-5665b44dda72e36d c3 2 3 0 0 lab)
+      (mem-write 64 pk wd :le) (mem-write 32 (+ pk 8) 6 :le)
+      (t-call "gSRnr79F8tQ" hle/nid-812467afbf45f2d4 0 pk 0)
+      (say 0 "  label") (t-dwords lab 2)
+      (t-call "3KDcnM3lrcU" hle/nid-dca0dc9ccde5adc5 w32 #x1234567890 0)
+      (t-dwords w32 8)
+      (t-call "3KDcnM3lrcU on the WRITE_DATA" hle/nid-dca0dc9ccde5adc5 wd #x1234567890 0)
+      (t-call "fPSCdQxgpSw" hle/nid-7cf482750c60a52c wd #x1122334455667788 0)
+      (t-dwords wd 4)
+      (t-call "fPSCdQxgpSw on the wait" hle/nid-7cf482750c60a52c w32 0 0)
+      (t-call "V++UgBtQhn0 type 0" hle/nid-57ef94801b50867d ev wd 0)
+      (say 0 "  + " (hex (- (mem-read 64 ev :le) wd) 1))
+      (t-call "V++UgBtQhn0 type 1" hle/nid-57ef94801b50867d ev wd 1)
+      (say 0 "  + " (hex (- (mem-read 64 ev :le) wd) 1))
+      (t-call "0fWWK5uG9rQ" hle/nid-d1f5962b9b86f6b4 buf #xABCD00000040 0)
+      (t-dwords buf 5)
+      (t-call "0fWWK5uG9rQ on the WRITE_DATA" hle/nid-d1f5962b9b86f6b4 wd 0 0)
+      (mem-write 64 (+ ev 16) #x12340000 :le)
+      (t-call "Zw7uUVPulbw" hle/nid-670eee5153ee95bc ev 0 0))
     ;; the primitive state by KytyPS5's AgcCreatePrimState NID: a made-up GS whose specials say
     ;; GE_CNTL #x25B = #x11, VGT_SHADER_STAGES_EN #x2D5 = #x80 (bit 5 clear: the output type from the
     ;; primitive type), GE_USER_VGPR_EN #x262 = 0; a triangle list (4), then a line strip (3)

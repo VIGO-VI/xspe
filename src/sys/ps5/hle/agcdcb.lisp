@@ -199,6 +199,109 @@
               (agc-w p 18 (agc-pm4 46 #x10))))
           p))))
 
+;;; ---- the GPU and the CPU in step ----------------------------------------------------------------
+
+;; Bound by NID with KytyPS5's names (src/libs/libAgcDriver.cpp's table [KYTYPS5]); the packets are
+;; agc.cpp's. The wait's tags in SQ_THREAD_TRACE_USERDATA_2: #xC8010000 (32 bits) or #xC8020000 (64)
+;; with the address's bits 47:32 before it, #xC8000000 after (*unverified*, as the rest of the file).
+(defconstant +tag-wait-32+ #xC8010000)
+(defconstant +tag-wait-64+ #xC8020000)
+(defconstant +tag-wait-end+ #xC8000000)
+(defconstant +agc-error-invalid-packet+ #x8A6C000C)  ; AGC_ERROR_INVALID_PACKET (agc.cpp)
+
+;; AgcCbNop (buffer, dwords): a NOP of that many dwords
+(defhle "libSceAgc" "#LtTouSCZjHM" (buf n)
+  (if (or (= n 0) (> n #x4001))
+      0
+      (let ((p (agc-alloc buf n)))
+        (unless (= p 0) (agc-w p 0 (agc-pm4 n #x10)))
+        p)))
+
+;; AgcDcbWriteData (buffer, dst, cache policy, address or offset, data, dwords | increment,
+;; write confirm): WRITE_DATA: control dst bit 0 at 30 and bits 4:1 at 11:8 (DST_SEL), increment at 16
+;; (WR_ONE_ADDR), the confirm at 20 (none to a register, dst 0), the policy at 26:25; the address with
+;; bits 1:0 clear; the data
+(defhle "libSceAgc" "#i1jyy49AjXU" (buf dst policy addr data n)
+  (if (or (= buf 0) (= data 0) (> (+ n 2) #x3FFF))
+      0
+      (let ((p (agc-alloc buf (+ n 4))) (inc (logand (stack-arg 0) 1)) (confirm (logand (stack-arg 1) 1)))
+        (unless (= p 0)
+          (agc-w p 0 (agc-pm4 (+ n 4) #x37))
+          (agc-w p 1 (logior (ash (logand dst 1) 30) (ash (logand dst #x1E) 7) (ash inc 16)
+                             (ash (if (= (logand dst #xFF) 0) 0 confirm) 20) (ash (logand policy 3) 25)))
+          (agc-w p 2 (logand addr #xFFFFFFFC)) (agc-w p 3 (ash addr -32))
+          (dotimes (i n) (mem-write 32 (+ p 16 (* 4 i)) (mem-read 32 (+ data (* 4 i)) :le) :le)))
+        p)))
+
+;; AgcDcbWaitRegMem (buffer, size, compare function, op, cache policy, address | reference, mask, poll
+;; cycles): the begin tag (4 dwords), WAIT_REG_MEM (size 0: 7 dwords) or WAIT_REG_MEM_64 (size 1: 9),
+;; the end tag (3). Control: function 2:0, MEM_SPACE 4, the op's bits at 9:8 and 7:6 (32: op 1:0 and
+;; 3:2; 64: op 0 and 2:1), the policy at 26:25; the poll cycles / 16 (at most #xFFFF)
+(defhle "libSceAgc" "#VmW0Tdpy420" (buf size f op policy addr)
+  (if (> size 1)
+      0
+      (let* ((w32 (= size 0)) (wd (if w32 7 9)) (p (agc-alloc buf (+ 4 wd 3)))
+             (ref (stack-arg 0)) (mask (stack-arg 1)) (poll (min (ash (logand (stack-arg 2) #xFFFFFFFF) -4) #xFFFF)))
+        (unless (= p 0)
+          (agc-w p 0 (agc-pm4 4 #x79 1)) (agc-w p 1 +userdata-2+)
+          (agc-w p 2 (logior (if w32 +tag-wait-32+ +tag-wait-64+) (ldb (byte 16 32) addr)))
+          (agc-w p 3 addr)
+          (let ((w (+ p 16)) (e (+ p 16 (* 4 wd))))
+            (agc-w w 0 (agc-pm4 wd (if w32 #x3C #x93)))
+            (agc-w w 1 (logior #x10 (logand f 7) (ash (logand policy 3) 25)
+                               (if w32
+                                   (logior (ash (logand op 3) 8) (ash (logand op #xC) 4))
+                                   (logior (ash (logand op 1) 8) (ash (logand op 6) 5)))))
+            (agc-w w 2 (logand addr (if w32 #xFFFFFFFC #xFFFFFFF8))) (agc-w w 3 (ldb (byte 18 32) addr))
+            (if w32
+                (progn (agc-w w 4 ref) (agc-w w 5 mask) (agc-w w 6 poll))
+                (progn (agc-w w 4 ref) (agc-w w 5 (ash ref -32)) (agc-w w 6 mask) (agc-w w 7 (ash mask -32))
+                       (agc-w w 8 poll)))
+            (agc-w e 0 (agc-pm4 3 #x79 1)) (agc-w e 1 +userdata-2+) (agc-w e 2 +tag-wait-end+)))
+        p)))
+
+;; AgcGetDataPacketPayloadAddress (u32 **addr, packet, type) -> 0: type /= 0, the packet + 8; else the
+;; packet + 4, or 0 when the header's count is all ones
+(defhle "libSceAgc" "#V++UgBtQhn0" (out cmd type)
+  (unless (= out 0)
+    (mem-write 64 out (cond ((/= (logand type #xFFFFFFFF) 0) (+ cmd 8))
+                            ((/= (logand (lognot (mem-read 32 cmd :le)) #x3FFF0000) 0) (+ cmd 4))
+                            (t 0))
+               :le))
+  0)
+
+;; AgcWriteDataPatchSetAddressOrOffset (WRITE_DATA packet, address or offset)
+(defhle "libSceAgc" "#fPSCdQxgpSw" (cmd addr)
+  (if (= (ldb (byte 8 8) (mem-read 32 cmd :le)) #x37)
+      (progn (mem-write 32 (+ cmd 8) (ldb (byte 32 0) addr) :le) (mem-write 32 (+ cmd 12) (ldb (byte 32 32) addr) :le) 0)
+      +agc-error-invalid-packet+))
+
+;; AgcWaitRegMemPatchAddress (the wait's packets, address): the begin tag's address and the wait's
+(defhle "libSceAgc" "#3KDcnM3lrcU" (cmd addr)
+  (let* ((h (mem-read 32 cmd :le)) (tag (logand (mem-read 32 (+ cmd 8) :le) #xFFFF0000))
+         (w (+ cmd 16)) (wh (mem-read 32 w :le)) (op (ldb (byte 8 8) wh)) (len (+ 2 (ldb (byte 14 16) wh))))
+    (if (and (= (ldb (byte 8 8) h) #x79) (= (+ 2 (ldb (byte 14 16) h)) 4) (= (mem-read 32 (+ cmd 4) :le) +userdata-2+)
+             (= (ldb (byte 6 2) wh) 0)
+             (or (and (= op #x3C) (= len 7) (= tag +tag-wait-32+)) (and (= op #x93) (= len 9) (= tag +tag-wait-64+))))
+        (let ((m (if (= op #x3C) 3 7)))
+          (mem-write 32 (+ cmd 8) (logior (logand (mem-read 32 (+ cmd 8) :le) #xFFFF0000) (ldb (byte 16 32) addr)) :le)
+          (mem-write 32 (+ cmd 12) (ldb (byte 32 0) addr) :le)
+          (mem-write 32 (+ w 8) (logior (logand (mem-read 32 (+ w 8) :le) m) (logand addr (logand (lognot m) #xFFFFFFFF))) :le)
+          (mem-write 32 (+ w 12) (logior (logand (mem-read 32 (+ w 12) :le) #xFFFC0000) (ldb (byte 18 32) addr)) :le)
+          0)
+        +agc-error-invalid-packet+)))
+
+;; AgcQueueEndOfPipeActionPatchAddress (RELEASE_MEM packet, label): its address, unless the interrupt
+;; field (dword 2, 26:24) is 4 (an interrupt only)
+(defhle "libSceAgc" "#0fWWK5uG9rQ" (cmd addr)
+  (if (/= (ldb (byte 8 8) (mem-read 32 cmd :le)) #x49)
+      +agc-error-invalid-packet+
+      (progn
+        (unless (= (ldb (byte 3 24) (mem-read 32 (+ cmd 8) :le)) 4)
+          (mem-write 32 (+ cmd 12) (logior (logand (mem-read 32 (+ cmd 12) :le) 3) (logand addr #xFFFFFFFC)) :le)
+          (mem-write 32 (+ cmd 16) (ldb (byte 32 32) addr) :le))
+        0)))
+
 ;;; ---- submission and events ----------------------------------------------------------------------
 
 (defun agc-take-irqs ()
@@ -223,6 +326,18 @@
              (gpu-submit (mem-read 64 (+ addrs (* 8 i)) :le) (mem-read 32 (+ sizes (* 4 i)) :le)))
            (agc-take-irqs)
            0)))
+
+;; AgcDriverSubmitAcb (queue, struct {u32 *addr; u32 dwords; u8 flags} *): an asynchronous compute
+;; buffer, run at once as a submission is
+(defhle "libSceAgcDriver" "#gSRnr79F8tQ" (queue packet)
+  (unless (= packet 0)
+    (gpu-submit (mem-read 64 packet :le) (mem-read 32 (+ packet 8) :le))
+    (agc-take-irqs))
+  0)
+
+;; AgcDriverGetEqContextId (const struct kevent *): the event's data (at 16) >> 16, the interrupt's
+;; context
+(defhle "libSceAgcDriver" "#Zw7uUVPulbw" (ev) (ldb (byte 32 16) (mem-read 64 (+ ev 16) :le)))
 
 ;; (queue, id, udata): the graphics event ID (filter -14), its data the id
 (defhle "libSceAgcDriver" "sceAgcDriverAddEqEvent" (eq id udata)

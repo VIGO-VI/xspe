@@ -265,6 +265,10 @@ uint64_t pwo_wait(struct pwo_out *o, uint64_t want, uint64_t committed, unsigned
 		return committed;
 	if (!o->started)
 		pwo_start(o);
+	/* a graph may take nothing for a while as it reconfigures for a new node (a quantum change, a suspended
+	   sink resumed): ten seconds at least before a stall, as pulse.c */
+	if (timeout_ms < 10000)
+		timeout_ms = 10000;
 	at = last = pwo_taken(o, committed);
 	while (at < want && !o->stalled) {
 		/* asleep for the bytes still to go, a period's time at most, 1 ms at least */

@@ -261,15 +261,9 @@ static void pulse_move(struct pulse_out *o)
 
 int pulse_start(struct pulse_out *o)
 {
-	/* the server starts the stream at its prebuffer; a ring smaller than it is triggered now */
+	/* the server starts the stream itself at its prebuffer (the target): no trigger, which would start it on
+	   fewer frames and underrun at once */
 	pulse_move(o);
-	if (!o->started && !o->stalled) {
-		pa_operation *op;
-		pa_threaded_mainloop_lock(ML(o));
-		if ((op = pa_stream_trigger(ST(o), NULL, NULL)))
-			pa_operation_unref(op);
-		pa_threaded_mainloop_unlock(ML(o));
-	}
 	o->started = 1;
 	return 0;
 }
@@ -297,6 +291,10 @@ uint64_t pulse_wait(struct pulse_out *o, uint64_t want, uint64_t committed, unsi
 	uint64_t at, last, since = pulse_now_us();
 	if (!o->st)
 		return committed;
+	/* a server's sink may take nothing for a second while it lowers its latency for a new stream (PulseAudio
+	   17's null sink, idle at 2 s, wakes at its old timer: measured): ten seconds at least before a stall */
+	if (timeout_ms < 10000)
+		timeout_ms = 10000;
 	at = last = pulse_taken(o, committed);
 	while (at < want && !o->stalled) {
 		/* the server asks again at a minimum request free: asleep that long at most */

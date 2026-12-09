@@ -41,7 +41,7 @@
   * [The R700 family's shader ISA (src/isa/r700)](#the-r700-familys-shader-isa-srcisar700)
   * [The GameCube DSP (src/isa/gcdsp)](#the-gamecube-dsp-srcisagcdsp)
   * [The GBSM83 (src/isa/gbsm83: the Game Boy's CPU)](#the-gbsm83-srcisagbsm83-the-game-boys-cpu)
-  * [Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12, src/isa/cdc60)](#control-data-the-160-the-6000-and-cyber-series-srcisacdc12-srcisacdc60)
+  * [Control Data: the 160, the 6000 and Cyber series (src/isa/cdc12, src/isa/cdc60, src/isa/cdc48, src/isa/cdc16)](#control-data-the-160-the-6000-and-cyber-series-srcisacdc12-srcisacdc60-srcisacdc48-srcisacdc16)
   * [USB host controllers (src/dev/ehci, src/dev/xhci)](#usb-host-controllers-srcdevehci-srcdevxhci)
   * [PCI functions (src/dev/pci)](#pci-functions-srcdevpci)
   * [Storage controllers (src/dev/ata)](#storage-controllers-srcdevata)

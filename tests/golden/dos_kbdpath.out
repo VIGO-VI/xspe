@@ -1,0 +1,16 @@
+path direct
+kbd: ready
+60h 1E
+60h 9E
+60h 30
+60h B0
+60h E0
+60h 48
+60h E0
+60h C8
+60h 1C
+60h 9C
+bytes 10
+direct hash 38727D00
+decode hash 38727D00
+event hash 38727D00

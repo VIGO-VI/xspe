@@ -1,0 +1,226 @@
+cdc160   ldn 43                                         0000043
+cdc160   adn: 5 + 6                                     0000013
+cdc160   adn: -0 + +0 = +0                              0000000
+cdc160   add: -0 + -0 = -0                              0007777
+cdc160   sbn: -0 - +0 = -0                              0007777
+cdc160   sbn: 3 - 5 = -2                                0007775
+cdc160   adn: 3777 + 1                                  0004000
+cdc160   adn: -1 + 1 = +0                               0000000
+cdc160   lcn 5                                          0007772
+cdc160   lpn 25                                         0000025
+cdc160   ldd                                            0001234
+cdc160   ldi                                            0004657
+cdc160   ldf                                            0007703
+cdc160   ldb: P - 3                                     0002525
+cdc160   std                                            0001234
+cdc160   srd: A                                         0000003
+cdc160   srd: the word                                  0000003
+cdc160   rad: A                                         0000005
+cdc160   rad: the word                                  0000005
+cdc160   aod: -1 + 1                                    0000000
+cdc160   aod: the word                                  0000000
+cdc160   zjf taken                                      0000105
+cdc160   zjf: -0 is not zero                            0000101
+cdc160   pjf: -0 is negative                            0000101
+cdc160   njf taken                                      0000105
+cdc160   zjb: P - 3                                     0000075
+cdc160   jpi                                            0003662
+cdc160   jfi                                            0000423
+cdc160   ls1                                            0000003
+cdc160   ls3                                            0001026
+cdc160   mut: 5 * 10                                    0000062
+cdc160   mut: -5 * 10                                   0007715
+cdc160   err stops                                      0000001
+cdc160   err: P + 1                                     0000101
+cdc160   hlt stops                                      0000002
+cdc160a  ldn 43                                         0000043
+cdc160a  adn: 5 + 6                                     0000013
+cdc160a  adn: -0 + +0 = +0                              0000000
+cdc160a  add: -0 + -0 = -0                              0007777
+cdc160a  sbn: -0 - +0 = -0                              0007777
+cdc160a  sbn: 3 - 5 = -2                                0007775
+cdc160a  adn: 3777 + 1                                  0004000
+cdc160a  adn: -1 + 1 = +0                               0000000
+cdc160a  lcn 5                                          0007772
+cdc160a  lpn 25                                         0000025
+cdc160a  ldd                                            0001234
+cdc160a  ldi                                            0004657
+cdc160a  ldf                                            0007703
+cdc160a  ldb: P - 3                                     0002525
+cdc160a  std                                            0001234
+cdc160a  srd: A                                         0000003
+cdc160a  srd: the word                                  0000003
+cdc160a  rad: A                                         0000005
+cdc160a  rad: the word                                  0000005
+cdc160a  aod: -1 + 1                                    0000000
+cdc160a  aod: the word                                  0000000
+cdc160a  zjf taken                                      0000105
+cdc160a  zjf: -0 is not zero                            0000101
+cdc160a  pjf: -0 is negative                            0000101
+cdc160a  njf taken                                      0000105
+cdc160a  zjb: P - 3                                     0000075
+cdc160a  jpi                                            0003662
+cdc160a  jfi                                            0000423
+cdc160a  ls1                                            0000003
+cdc160a  ls3                                            0001026
+cdc160a  mut: 5 * 10                                    0000062
+cdc160a  mut: -5 * 10                                   0007715
+cdc160a  err stops                                      0000001
+cdc160a  err: P + 1                                     0000101
+cdc160a  hlt stops                                      0000002
+cdc160   lsn: logical sum                               0000103
+cdc160   01 03 is no 160 code                           0000001
+cdc160     P stays                                      0000100
+cdc160   77 12 halts                                    0000002
+cdc160a  scn: selective complement                      0000102
+cdc160a  ldc                                            0007337
+cdc160a  ldc: P + 2                                     0000102
+cdc160a  stc: the second word                           0007337
+cdc160a  ldm                                            0006766
+cdc160a  lds: (0)7777                                   0004321
+cdc160a  ldm in the indirect bank 1                     0005555
+cdc160a  rs1: the sign extended                         0006000
+cdc160a  rs2                                            0000003
+cdc160a  ls6                                            0003412
+cdc160a  muh: 3 * 100                                   0000454
+cdc160a  pta: its own address                           0000100
+cdc160a  cta: b d i r                                   0004010
+cdc160a  drj: P                                         0002217
+cdc160a  drj: r                                         0000003
+cdc160a  drj: d                                         0000003
+cdc160a  drj: i kept                                    0000000
+cdc160a  stp: P at 0052                                 0000100
+cdc160a  jpr: the return                                0001175
+cdc160a  jpr: P                                         0002101
+cdc160a  hwi: the low 6 bits                            0007557
+cdc160a  hwi: A kept                                    0004657
+cdc160a  01 21 passes                                   0000000
+cdc160a    P + 1                                        0000101
+cdc160a  slj: jump switch 1                             0002000
+cdc160a  slj: switch 2 not set                          0000102
+cdc160a  sls: stop switch 4                             0000004
+cdc160a  7777 halts                                     0000002
+cdc160a  P: 7777 + 1 = 0001                             0000001
+cdc160a  P: 7776 + 1 = 0000                             0000000
+cdc160a  bls refused                                    0000002
+cdc160a    the buffer channel                           0000001
+cdc160a  exc: no equipment, SEL                         0000003
+cdc160a  ina: no word, waits                            0000001
+cdc160a    P stays                                      0000100
+pp6000   ldn                                            0000012
+pp6000   lcn: the upper 12 bits one                     0777765
+pp6000   adn: 5 + 6                                     0000013
+pp6000   sbn: 0 - 1                                     0777776
+pp6000   sbn: -0 - +0 = -0                              0777777
+pp6000   adn: -0 + +0 = +0                              0000000
+pp6000   ldc dm                                         0123456
+pp6000   ldc: P + 2                                     0000102
+pp6000   adc: 1 + -0                                    0000001
+pp6000   lpn: upper bits cleared                        0000007
+pp6000   scn: selective clear                           0777770
+pp6000   lmn                                            0100077
+pp6000   lmc                                            0000000
+pp6000   shn 6                                          0000100
+pp6000   shn 1: circular                                0000001
+pp6000   shn 22: full circle                            0123456
+pp6000   shn 71: right 6                                0001234
+pp6000   shn 40: right 31                               0000000
+pp6000   shn 77: no shift                               0123456
+pp6000   ldd: a positive 12 bits                        0007777
+pp6000   add: 1 + 7777                                  0010000
+pp6000   std: the lower 12 bits                         0003456
+pp6000   rad: -1 + 1                                    0000000
+pp6000   rad: the word                                  0000000
+pp6000   aod: 7777 + 1                                  0010000
+pp6000   aod: the word                                  0000000
+pp6000   sod: 0 - 1                                     0777776
+pp6000   sod: the word                                  0007776
+pp6000   ldi                                            0004321
+pp6000   ldm: m + (d)                                   0000005
+pp6000   ldm: d=0, m=7777 -> 0                          0001111
+pp6000   ldm: (d)=7777, m=7777 -> 7777                  0002222
+pp6000   ldm: (d)=7777, m=0 -> 0                        0003333
+pp6000   ldm: (d)=5, m=7777 -> (d)                      0004444
+pp6000   ujn forward                                    0000105
+pp6000   ujn 72: back 5                                 0000073
+pp6000   zjn: -0 is nonzero                             0000101
+pp6000   pjn: +0 is positive                            0000105
+pp6000   mjn: -0 is negative                            0000105
+pp6000   ljm                                            0001234
+pp6000   rjm: the return at m                           0000102
+pp6000   rjm: P = m + 1                                 0001001
+pp6000   crd: the first word                            0000123
+pp6000   crd: the fifth                                 0000123
+pp6000   crd: the second                                0004567
+pp6000   cwd                                            10002000300040005
+pp6000   crm: A advanced                                0000004
+pp6000   crm: (0) = P + 1                               0000101
+pp6000   crm: P = (0) + 1                               0000102
+pp6000   crm: the second word's first                   0007777
+pp6000   crm: the last                                  0001111
+pp6000   ian: inactive channel, hangs                   0000001
+pp6000     P stays                                      0000100
+pp6000   exn: no CP, refused                            0000002
+pp6000   24, 25, 00 pass                                0000103
+pp170    ldn                                            0000012
+pp170    lcn: the upper 12 bits one                     0777765
+pp170    adn: 5 + 6                                     0000013
+pp170    sbn: 0 - 1                                     0777776
+pp170    sbn: -0 - +0 = -0                              0777777
+pp170    adn: -0 + +0 = +0                              0000000
+pp170    ldc dm                                         0123456
+pp170    ldc: P + 2                                     0000102
+pp170    adc: 1 + -0                                    0000001
+pp170    lpn: upper bits cleared                        0000007
+pp170    scn: selective clear                           0777770
+pp170    lmn                                            0100077
+pp170    lmc                                            0000000
+pp170    shn 6                                          0000100
+pp170    shn 1: circular                                0000001
+pp170    shn 22: full circle                            0123456
+pp170    shn 71: right 6                                0001234
+pp170    shn 40: right 31                               0000000
+pp170    shn 77: no shift                               0123456
+pp170    ldd: a positive 12 bits                        0007777
+pp170    add: 1 + 7777                                  0010000
+pp170    std: the lower 12 bits                         0003456
+pp170    rad: -1 + 1                                    0000000
+pp170    rad: the word                                  0000000
+pp170    aod: 7777 + 1                                  0010000
+pp170    aod: the word                                  0000000
+pp170    sod: 0 - 1                                     0777776
+pp170    sod: the word                                  0007776
+pp170    ldi                                            0004321
+pp170    ldm: m + (d)                                   0000005
+pp170    ldm: d=0, m=7777 -> 0                          0001111
+pp170    ldm: (d)=7777, m=7777 -> 7777                  0002222
+pp170    ldm: (d)=7777, m=0 -> 0                        0003333
+pp170    ldm: (d)=5, m=7777 -> (d)                      0004444
+pp170    ujn forward                                    0000105
+pp170    ujn 72: back 5                                 0000073
+pp170    zjn: -0 is nonzero                             0000101
+pp170    pjn: +0 is positive                            0000105
+pp170    mjn: -0 is negative                            0000105
+pp170    ljm                                            0001234
+pp170    rjm: the return at m                           0000102
+pp170    rjm: P = m + 1                                 0001001
+pp170    crd: the first word                            0000123
+pp170    crd: the fifth                                 0000123
+pp170    crd: the second                                0004567
+pp170    cwd                                            10002000300040005
+pp170    crm: A advanced                                0000004
+pp170    crm: (0) = P + 1                               0000101
+pp170    crm: P = (0) + 1                               0000102
+pp170    crm: the second word's first                   0007777
+pp170    crm: the last                                  0001111
+pp170    ian: inactive channel, hangs                   0000001
+pp170      P stays                                      0000100
+pp170    exn: no CP, refused                            0000002
+pp170    24, 25, 00 pass                                0000103
+pp170    ian 43: no hang, A cleared                     0000000
+pp170      P + 1                                        0000101
+pp170    oan 43: no hang                                0000101
+pp170    2630 is no 170 PP code                         0000001
+pp170    mxn: no CP, refused                            0000002
+224 checks, 0 wrong
+[exit 0]

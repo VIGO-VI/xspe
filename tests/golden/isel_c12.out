@@ -1,0 +1,150 @@
+oc-ones at 12 bits: proved
+oc-xor-ones at 12 bits: proved
+oc-sub-borrow at 12 bits: proved
+oc-ones at 18 bits: proved
+oc-xor-ones at 18 bits: proved
+oc-sub-borrow at 18 bits: proved
+oc-ones at 60 bits: proved
+oc-xor-ones at 60 bits: proved
+oc-sub-borrow at 60 bits: proved
+cdc160 -> cdc160: 23 cdc160 tiles (prices: the host's times)
+lpn [1] (%1 lpn (reg +ra+) d) verified 50/50
+lpd [2] (%1 lpd (reg +ra+) d) verified 50/50
+lpi [3] (%1 lpi (reg +ra+) d) verified 50/50
+lsn [1] (%1 lsn (reg +ra+) d) verified 50/50
+lsd [2] (%1 lsd (reg +ra+) d) verified 50/50
+lsi [3] (%1 lsi (reg +ra+) d) verified 50/50
+ldn [1] (%1 ldn d) verified 50/50
+ldd [2] (%1 ldd d) verified 50/50
+ldi [3] (%1 ldi d) verified 50/50
+lcn [1] (%1 lcn d) verified 50/50
+lcd [2] (%1 lcd d) verified 50/50
+lci [3] (%1 lci d) verified 50/50
+adn [1] (%1 adn (reg +ra+) d) verified 50/50
+add [2] (%1 add (reg +ra+) d) verified 50/50
+adi [3] (%1 adi (reg +ra+) d) verified 50/50
+sbn [1] (%1 sbn (reg +ra+) d) verified 50/50
+sbd [2] (%1 sbd (reg +ra+) d) verified 50/50
+sbi [3] (%1 sbi (reg +ra+) d) verified 50/50
+std [3] (%1 std (reg +ra+) d) verified 50/50
+sti [4] (%1 sti (reg +ra+) d) verified 50/50
+ls1 [1] (%1 ls1 (reg +ra+)) verified 50/50
+ls3 [1] (%1 ls3 (reg +ra+)) verified 50/50
+mut [1] (%1 mut (reg +ra+)) verified 50/50
+cdc160: 23 instructions with one result, 23 covered
+not covered:
+43 others: no result to cover (P, a channel, the central memory, a loop, two places)
+cdc160a -> cdc160a: 27 cdc160a tiles (prices: the host's times)
+lpn [1] (%1 lpn (reg +ra+) d) verified 50/50
+lpc [2] (%1 lpc (reg +ra+) m) verified 50/50
+lps [2] (%1 lps (reg +ra+)) verified 50/50
+scn [1] (%1 scn (reg +ra+) d) verified 50/50
+scc [2] (%1 scc (reg +ra+) m) verified 50/50
+scs [2] (%1 scs (reg +ra+)) verified 50/50
+ldn [1] (%1 ldn d) verified 50/50
+ldc [2] (%1 ldc m) verified 50/50
+lds [2] (%1 lds) verified 50/50
+lcn [1] (%1 lcn d) verified 50/50
+lcc [2] (%1 lcc m) verified 50/50
+lcs [2] (%1 lcs) verified 50/50
+adn [1] (%1 adn (reg +ra+) d) verified 50/50
+adc [2] (%1 adc (reg +ra+) m) verified 50/50
+ads [2] (%1 ads (reg +ra+)) verified 50/50
+sbn [1] (%1 sbn (reg +ra+) d) verified 50/50
+sbc [2] (%1 sbc (reg +ra+) m) verified 50/50
+sbs [2] (%1 sbs (reg +ra+)) verified 50/50
+sts [3] (%1 sts (reg +ra+)) verified 50/50
+ls1 [1] (%1 ls1 (reg +ra+)) verified 50/50
+ls2 [1] (%1 ls2 (reg +ra+)) verified 50/50
+ls3 [1] (%1 ls3 (reg +ra+)) verified 50/50
+ls6 [1] (%1 ls6 (reg +ra+)) verified 50/50
+rs1 [1] (%1 rs1 (reg +ra+)) verified 50/50
+rs2 [1] (%1 rs2 (reg +ra+)) verified 50/50
+mut [1] (%1 mut (reg +ra+)) verified 50/50
+muh [1] (%1 muh (reg +ra+)) verified 50/50
+cdc160a: 27 instructions with one result, 27 covered
+not covered:
+103 others: no result to cover (P, a channel, the central memory, a loop, two places)
+pp6000 -> pp6000: 27 pp6000 tiles (prices: the host's times)
+shn [10] (%1 shn (reg +ra+) d) verified 50/50
+lmn [10] (%1 lmn (reg +ra+) d) verified 50/50
+lmc [20] (%1 lmc (reg +ra+) d m) verified 50/50
+lmd [20] (%1 lmd (reg +ra+) d) verified 50/50
+lmi [30] (%1 lmi (reg +ra+) d) verified 50/50
+lmm [30] (%1 lmm (reg +ra+) d m) verified 50/50
+lpn [10] (%1 lpn (reg +ra+) d) verified 50/50
+lpc [20] (%1 lpc (reg +ra+) d m) verified 50/50
+scn [10] (%1 scn (reg +ra+) d) verified 50/50
+ldn [10] (%1 ldn d) verified 50/50
+ldc [20] (%1 ldc d m) verified 50/50
+ldd [20] (%1 ldd d) verified 50/50
+ldi [30] (%1 ldi d) verified 50/50
+ldm [30] (%1 ldm d m) verified 50/50
+lcn [10] (%1 lcn d) verified 50/50
+adn [10] (%1 adn (reg +ra+) d) verified 50/50
+adc [20] (%1 adc (reg +ra+) d m) verified 50/50
+add [20] (%1 add (reg +ra+) d) verified 50/50
+adi [30] (%1 adi (reg +ra+) d) verified 50/50
+adm [30] (%1 adm (reg +ra+) d m) verified 50/50
+sbn [10] (%1 sbn (reg +ra+) d) verified 50/50
+sbd [20] (%1 sbd (reg +ra+) d) verified 50/50
+sbi [30] (%1 sbi (reg +ra+) d) verified 50/50
+sbm [30] (%1 sbm (reg +ra+) d m) verified 50/50
+std [20] (%1 std (reg +ra+) d) verified 50/50
+sti [30] (%1 sti (reg +ra+) d) verified 50/50
+stm [30] (%1 stm (reg +ra+) d m) verified 50/50
+pp6000: 27 instructions with one result, 27 covered
+not covered:
+37 others: no result to cover (P, a channel, the central memory, a loop, two places)
+pp170 -> pp170: 27 pp170 tiles (prices: the host's times)
+shn [10] (%1 shn (reg +ra+) d) verified 50/50
+lmn [10] (%1 lmn (reg +ra+) d) verified 50/50
+lmc [20] (%1 lmc (reg +ra+) d m) verified 50/50
+lmd [20] (%1 lmd (reg +ra+) d) verified 50/50
+lmi [30] (%1 lmi (reg +ra+) d) verified 50/50
+lmm [30] (%1 lmm (reg +ra+) d m) verified 50/50
+lpn [10] (%1 lpn (reg +ra+) d) verified 50/50
+lpc [20] (%1 lpc (reg +ra+) d m) verified 50/50
+scn [10] (%1 scn (reg +ra+) d) verified 50/50
+ldn [10] (%1 ldn d) verified 50/50
+ldc [20] (%1 ldc d m) verified 50/50
+ldd [20] (%1 ldd d) verified 50/50
+ldi [30] (%1 ldi d) verified 50/50
+ldm [30] (%1 ldm d m) verified 50/50
+lcn [10] (%1 lcn d) verified 50/50
+adn [10] (%1 adn (reg +ra+) d) verified 50/50
+adc [20] (%1 adc (reg +ra+) d m) verified 50/50
+add [20] (%1 add (reg +ra+) d) verified 50/50
+adi [30] (%1 adi (reg +ra+) d) verified 50/50
+adm [30] (%1 adm (reg +ra+) d m) verified 50/50
+sbn [10] (%1 sbn (reg +ra+) d) verified 50/50
+sbd [20] (%1 sbd (reg +ra+) d) verified 50/50
+sbi [30] (%1 sbi (reg +ra+) d) verified 50/50
+sbm [30] (%1 sbm (reg +ra+) d m) verified 50/50
+std [20] (%1 std (reg +ra+) d) verified 50/50
+sti [30] (%1 sti (reg +ra+) d) verified 50/50
+stm [30] (%1 stm (reg +ra+) d m) verified 50/50
+pp170: 27 instructions with one result, 27 covered
+not covered:
+39 others: no result to cover (P, a channel, the central memory, a loop, two places)
+cdc160 -> cdc160a: 27 cdc160a tiles (prices: the host's times)
+lpn [1] (%1 lpn (reg +ra+) d) verified 50/50
+ldn [1] (%1 ldn d) verified 50/50
+lcn [1] (%1 lcn d) verified 50/50
+adn [1] (%1 adn (reg +ra+) d) verified 50/50
+sbn [1] (%1 sbn (reg +ra+) d) verified 50/50
+ls1 [1] (%1 ls1 (reg +ra+)) verified 50/50
+ls3 [1] (%1 ls3 (reg +ra+)) verified 50/50
+mut [1] (%1 mut (reg +ra+)) verified 50/50
+cdc160: 23 instructions with one result, 8 covered
+not covered: lpd lpi lsn lsd lsi ldd ldi lcd lci add adi sbd sbi std sti
+43 others: no result to cover (P, a channel, the central memory, a loop, two places)
+cdc160 -> pp6000: 27 pp6000 tiles (prices: the host's times)
+ldd [20] (%1 ldd d) verified 50/50
+ldi [30] (%1 ldi d) verified 50/50
+std [20] (%1 std (reg +ra+) d) verified 50/50
+sti [30] (%1 sti (reg +ra+) d) verified 50/50
+cdc160: 23 instructions with one result, 4 covered
+not covered: lpn lpd lpi lsn lsd lsi ldn lcn lcd lci adn add adi sbn sbd sbi ls1 ls3 mut
+43 others: no result to cover (P, a channel, the central memory, a loop, two places)
+[exit 0]

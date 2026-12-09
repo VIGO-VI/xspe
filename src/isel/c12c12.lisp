@@ -5,7 +5,8 @@
 ;;;; and p11p11.lisp the PDP-11's: the guest side reads each instruction's
 ;;;; semantics as an expression to cover (C12-INSN-RESULT: A or one word
 ;;;; stored), the host side (c12.lisp) the host model's semantics as
-;;;; tiles, the generic matcher covers the one with the other, and
+;;;; tiles, the tree cover and the e-graph (egraph.lisp, with the one's
+;;;; complement axioms of c12.lisp) cover the one with the other, and
 ;;;; VERIFY-C12 runs the guest instruction (its interpreter function) and
 ;;;; the plan (the host tiles' bodies) on random state and compares what
 ;;;; they write. Both models' words are 12 bits in the same memory; a
@@ -35,10 +36,19 @@
                 (multiple-value-bind (cost plan)
                     (one-write-result insn
                                       (lambda (i) (list (list (guest-assumptions i) (list (cons target (simp (c12-memory-model e guest)))) nil)))
-                                      (lambda (tg x assume guards-fn)
-                                        (declare (ignore tg assume guards-fn))
-                                        (cover x kind leaves (make-hash-table :test 'equal))))
+                                      (c12-strategy kind leaves))
                   (push (list (insn-name insn) cost plan target) out)))))))))
+
+  (defun c12-strategy (kind leaves)
+    "the tree cover and the e-graph's (EG-TILE: the expression saturated
+     with the axioms, egraph.lisp's and the one's complement ones of
+     c12.lisp, tiled over its classes), the cheaper; LEAVES ((field .
+     width) ...) the free operands, and the e-graph's field widths"
+    (lambda (tg x assume guards-fn)
+      (declare (ignore tg assume guards-fn))
+      (multiple-value-bind (tc tp) (cover x kind leaves (make-hash-table :test 'equal))
+        (multiple-value-bind (ec ep) (let ((*field-widths* leaves)) (eg-tile (static-split x) kind))
+          (if (and ec (or (null tc) (< ec tc))) (values ec ep) (values tc tp))))))
 
   (defun verify-c12 (guest host name plan target samples)
     "how many of SAMPLES random runs of GUEST's instruction NAME agree with

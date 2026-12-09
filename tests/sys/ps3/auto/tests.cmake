@@ -62,7 +62,8 @@ endif()
 # frames against the console's (shot.cmake): rsx tests whose <name>.expected.png the console drew, on the build's GPU
 # host. rsx_fp_static_test1 only: its gradient is the frame of every program of the kind; tests 2..5 run their
 # fragment programs per pixel too slowly on the software rasterizer's interpreter for a test (docs: "On the CPU");
-# primitives draws nothing on either host yet: its depth is cleared to 0 and tested LESS at z = -1
+# primitives is not one: its smooth lines and polygons and its polygon stipple are not in the abstract state (on
+# the software rasterizer 10678 of its 345600 pixels more than 1 apart, 2026-12-09)
 if(TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQUAL "ps3" AND XSPE_AUTOTESTS_GIVEN)
     # a Vulkan build on the ICD the tests name (tests/present/tests.cmake), its first device: never the desktop's
     set(auto_shot_env "")

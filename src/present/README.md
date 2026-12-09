@@ -306,10 +306,15 @@ no Vulkan; its pictures go to the screen resolute (a window, or offscreen for `-
   grid, edge functions exact in 64-bit integers, one sample at the pixel centre with the top-left
   rule, depth linear and varyings perspective-correct, depth converted to the attachment's format
   before the compare, blending in float, logic ops on unorm channels, a channel stored as its
-  format's field (`TEXFMT` fields of the target's format, made at build time).
+  format's field (`TEXFMT` fields of the target's format, made at build time). Points are the
+  pixels whose centre is in the point's square; lines follow the Bresenham rule of
+  `VK_EXT_line_rasterization` (the GL-era rule the consoles' GPUs drew by), wide lines that many
+  pixels across, with the line stipple; the polygon modes line and point draw a polygon's own
+  edges or vertices.
 - **Surfaces** are the host's own, one for each guest address, size and format, as Vulkan's images
-  are: a flip shows the surface at the display buffer's address. Nothing is written back to guest
-  memory yet (the Vulkan host writes frames back).
+  are: a flip shows the surface at the display buffer's address. A colour surface drawn since it
+  was last written back is stored into guest memory when the machine asks (`present-sw-write-back`:
+  the PS3's at each flip and at a sync, as its Vulkan host), each pixel through `TEXFMT-STORE-FORM`.
 - **Programs** (`swshade.lisp`): the machine's own, run on core's shading machine (`SHADE`) by the
   machine's reference interpreter. The pair defines three hooks again: `present-sw-program-begin`,
   `present-sw-vertex` and `present-sw-fragment`; each worker has its own `SHADE` and rows
@@ -318,11 +323,16 @@ no Vulkan; its pictures go to the screen resolute (a window, or offscreen for `-
   the reference interpreters are what those translations are checked against already, so the CPU
   runs the guest's semantics without a second translation of its own to trust.
 - **Textures** (`swshade.lisp`): core's `SHADE-SAMPLE` hook over a snapshot of the texture units,
-  texels through `TEXFMT-TEXEL`, linear and Z-order layouts, nearest and bilinear filters, every
+  texels through `TEXFMT-TEXEL`, BC1, BC2 and BC3 blocks through core's decoders (`bc.lisp`), the
+  machine's layouts and levels (the hook `present-sw-texel-offset`: the PS3's from
+  `src/isa/rsx/texture.lisp`), the level of detail of the specification (explicit, gradients, the
+  biases, the sampler's clamp; mipmap modes nearest and linear), nearest and bilinear filters, every
   address mode, the swizzle and the unit's sRGB and expand controls.
-- **Named gaps**, each said once and counted in the closing summary: mip levels other than the base,
-  the implicit level of detail, cube and 3D textures, block-compressed formats, other layouts,
-  points and lines, instances after the first, depth bias, the RSX's signed blend operations, MSAA.
+- **Named gaps**, each said once and counted in the closing summary: the implicit level of detail
+  (a quad's derivatives: the interpreters run one fragment at a time; the compiled programs will
+  run quads in lanes), cube and 3D textures, BC4 to BC7 and other codecs, other layouts, instances
+  after the first, depth bias, the RSX's signed blend operations, MSAA; not in the abstract state,
+  so drawn without: smooth points, lines and polygons, polygon stipple, point sprites.
 
 ## Tests (`tests/present`)
 

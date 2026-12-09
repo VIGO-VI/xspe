@@ -301,9 +301,13 @@ they belong to.
   Commands" (Primitive Topologies), "Fixed-Function Vertex Post-Processing"
   (Primitive Clipping, Coordinate Transformations, Controlling the Viewport),
   "Rasterization" (Multisampling, Polygons, Basic Polygon Rasterization, the
-  top-left rule; Provoking Vertex), "Fragment Operations" (Scissor Test, Depth
-  Test, Stencil Test), "The Framebuffer" (Blending, Logical Operations, Color
-  Write Mask), "Image Operations" (Wrapping Operation, Texel Filtering) and
+  top-left rule, Polygon Mode; Provoking Vertex; Basic Point Rasterization;
+  Bresenham Line Segment Rasterization, Wide Lines and Line Stipple, the
+  rasterization mode of VK_EXT_line_rasterization, core since 1.4),
+  "Fragment Operations" (Scissor Test, Depth Test, Stencil Test), "The
+  Framebuffer" (Blending, Logical Operations, Color Write Mask), "Image
+  Operations" (Scale Factor Operation, Level-of-Detail Operation, Wrapping
+  Operation, Texel Filtering) and
   "Fundamentals" (Conversion from Floating-Point to Normalized Fixed-Point:
   the tolerance of 1 in tests/present/swgpu.cmake).
 - **[KHDF13]** The Khronos Group. *Khronos Data Format Specification*, version

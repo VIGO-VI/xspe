@@ -11,7 +11,7 @@ shown 1
 texel (0,0) at (4,2) 000000FF
 texel (5,3) at (84,26) 503000FF
 texel (12,2) at (196,20) BF2040FF
-texel (3,12) at (52,100) 30BF7FFF
+texel (3,12) at (52,100) 30BF80FF
 texel (15,15) at (250,126) EFEFBFFF
 buf 0 000000BD
 buf 1 000000BA

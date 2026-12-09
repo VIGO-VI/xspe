@@ -23,6 +23,6 @@ failed op 0
 shown 1
 if (64,32) FF0000FF
 else (192,32) 00FF00FF
-loops x=16 (16,96) 20BF7FFF
-loops x=80 (80,96) 60BF7FFF
-loops x=240 (240,96) FFBF7FFF
+loops x=16 (16,96) 20BF80FF
+loops x=80 (80,96) 60BF80FF
+loops x=240 (240,96) FFBF80FF

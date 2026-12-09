@@ -7,18 +7,18 @@ failed op 0
 shown 1
 outside (2,2) 000000FF
 r1 top left (33,17) 212300FF
-r1 bottom right, implied (126,62) 7E7C00FF
+r1 bottom right, implied (126,62) 7E7D00FF
 r1 middle (72,40) 485100FF
 r1 right of it (130,40) 000000FF
 r2 top left, implied (162,82) A2A400FF
 r2 bottom right (221,109) DDDA00FF
 r2 middle (192,96) C0C000FF
 r2 left of it (156,96) 000000FF
-r3 the clear (192,32) 407FFFFF
-r3 implied corner (222,46) 407FFFFF
+r3 the clear (192,32) 4080FFFF
+r3 implied corner (222,46) 4080FFFF
 r3 below it (192,52) 000000FF
 written back 1
 guest (2,2) FF000000
-guest (192,32) FFFF7F40
+guest (192,32) FFFF8040
 guest (72,40) FF005148
 guest (221,109) FF00DADD

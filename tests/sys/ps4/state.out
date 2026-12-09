@@ -55,5 +55,5 @@ why 0
 failed op 0
 shown 6
 depth 1 (60,30) FFFFFFFF
-depth 0.5 (60,100) 7F7F7FFF
-resinfo (0.5 0.25 1/64 1/16) (200,60) 7F400410
+depth 0.5 (60,100) 808080FF
+resinfo (0.5 0.25 1/64 1/16) (200,60) 80400410

@@ -263,6 +263,7 @@ its code is compiled in:
 | `x11_core` | unix | the x11_xcb (or x11_xlib) window's XCB connection, the core events |
 | `ainput` | Android app (API 21+) | the activity's AInputQueue drained in the pump; unbuffered dispatch from API 30 (`android/ainput.c`, [docs/android.md](android.md#input)) |
 | `evdev` | rooted Android, Linux, FreeBSD | `/dev/input/event*` (or `KIT_INPUT_DEV`), non-blocking reads, CLOCK_MONOTONIC stamps, `KIT_INPUT_GRAB=1` to grab (`unix/evdev.c`) |
+| `rawinput` | Windows | Win32's raw input with the win_raw window host: the keyboard (set 1 to usages), the keyboard as pad 0, the mouse as the touch panels (below) |
 | `none` | unix, dos, android | nothing connected but slot 0, nothing pressed: tests and headless runs; the pad script still drives slot 0 |
 | `sdl` | | an alias: `sdl3` |
 | `android` | | an alias: `ainput` in an app, `evdev` rooted |
@@ -402,6 +403,21 @@ aux port whose bytes the IRQ 1 stub drops today.
 B, Up and Enter through 86Box's keyboard once the program says it is
 ready, and the program prints the 8 events (usages 04, 05, 52, 28, down and
 up), slot 1 (no stick) and slot 0 connected.
+
+### The rawinput back end
+
+tools/ctil/resolute/win32/hidraw.c, `XSPE_INPUT_HOST=rawinput`, the default on Windows without SDL 3. It needs the
+win_raw window host (configure refuses another): WM_INPUT comes to winwin.c's window procedure, on its pump thread
+[W32-RAW].
+- **The devices**: the keyboard (usage page 01h, usage 06h) and the mouse (02h), registered for window 0 with
+  neither RIDEV_INPUTSINK nor RIDEV_NOLEGACY. The input is the run's only while one of its windows has the focus,
+  as SDL's is. The legacy messages stay, so the window menu, Alt+F4 and the cursor's place still work.
+- **The keyboard**: MakeCode is the set-1 code, with RI_KEY_E0, RI_KEY_E1 and RI_KEY_BREAK. The dos back end's
+  hidset1.h gives the usage. The pump thread writes the key array in place and queues the events (one writer, one
+  reader, release and acquire order); `hidb_pump` has nothing to do.
+- **The mouse**: the left button is panel 0, the right button panel 1. The place is the cursor's, through
+  window.c's `win_point` (the screen under the cursor, in any window).
+- **Not done: gamepads.** Their reports need the HID parser (HidP_GetUsages) or XInput.
 
 ## The pad script
 

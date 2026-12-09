@@ -43,7 +43,7 @@ and no loop in the code.
 | `x11_raw` | X11, the wire protocol spoken by us (no Xlib, no XCB) | winxraw.c, xraw.c | none (no WSI): exported dma-bufs, DRI3 + Present | MIT-SHM pixmaps shown by Present |
 | `x11_xcb` | X11 via XCB | winx11.c | VK_KHR_xcb_surface | MIT-SHM pixmaps shown by Present (else CopyArea) |
 | `x11_xlib` | X11 on Xlib's connection, XCB's paths | winxlib.c (winx11.c) | VK_KHR_xlib_surface | as x11_xcb |
-| `win_raw` | Win32 on its own pump thread | winwin.c | VK_KHR_win32_surface | DIB section (not built yet) |
+| `win_raw` | Win32 on its own pump thread | winwin.c | VK_KHR_win32_surface | DIB section |
 | `android_sc` | an Android app's window with a child ASurfaceControl (API 29+) | winand.c | VK_KHR_android_surface | the window's buffer, locked; scanout: 3 AHardwareBuffers |
 | `android_ndk` | an Android app's ANativeWindow (API 21+) | winand.c | VK_KHR_android_surface | the window's buffer, locked |
 | `android_kms` | rooted Android: the display through atomic KMS (API 21+) | winkms.c | — | dumb buffers, also the scanout buffers |
@@ -79,17 +79,22 @@ x11_core) the XCB connection of x11_xcb or x11_xlib. Configure refuses the other
 
 | path | CPU copies | GPU/server copies | waits |
 |---|---|---|---|
-| Vulkan, any windowed host | 0 | 2: the presenter's blit into its show image, then the show thread's copy into the swapchain image | the present mode's: FIFO a vblank, MAILBOX none, IMMEDIATE none |
+| Vulkan, FIFO ("copied") | 0 | 2: the presenter's blit into its show image, then the show thread's copy into the swapchain image | a vblank, on the show thread |
+| Vulkan, MAILBOX or IMMEDIATE ("direct") | 0 | 1: the presenter's blit straight into the acquired swapchain image | none: the acquire's timeout is 0, and a frame with no free image is not shown |
 | sdl3, picture | 0: the stores go into the locked texture | 1: the texture's upload (SDL or the driver), plus the scaling draw | SDL_RenderPresent with vsync: a vblank |
 | x11_raw, x11_xcb, x11_xlib, picture, Present | 0: the stores go into the SHM segment | 1: Present's copy at the vblank (the server's; a flip where it can), +1 for RENDER's Composite into a window-sized pixmap when scaled (+1 with a compositor) | none at the show; at the next begin, only when both segments are still held (no IdleNotify yet: the display's pace) |
 | x11_raw, x11_xcb, picture, no Present | 0 | 1: CopyArea, or Composite when scaled | at the next begin, only when both segments are in flight (GetInputFocus's reply) |
 | x11_raw, Vulkan (DRI3) | 0 | 0 past the frame's own: the GPU writes the exported image the server shows | the acquire sync file, before the PresentPixmap; a buffer's IdleNotify before it is written again |
 | none, offscreen (`--headless`, `--shot`) | 0: the screen's own buffer | — | none |
-| none, MS-DOS VBE | 0: the stores go into the LFB, or into an off-screen page flipped with 4F07 at vblank | — | the flip's vblank (planned) |
+| win_raw, picture | 0: the stores go into the DIB section | 1: StretchBlt to the window (the compositor's copy after it) | DwmFlush under FIFO, else none |
+| none, MS-DOS VBE | 0: the stores go into the linear framebuffer | — | none (no flip: the stores can tear) |
 
-The Vulkan path's second copy (show image to swapchain) can go: render or blit straight into the acquired image.
-That needs the presenter to acquire before the frame's last draw, which costs latency if the acquire blocks. It is
-listed as a decision.
+**The present copy.** Under FIFO the frame blits into a show image, and the show thread acquires, copies and
+presents, so the frame never waits for a vblank. Under MAILBOX or IMMEDIATE on every window (`P.direct`), the frame
+acquires each window's image with a timeout of 0, blits into it in the frame's command buffer, and presents all the
+windows with one vkQueuePresentKHR on the frame's thread. A window with no free image skips that frame (counted).
+`KIT_PRESENT_TIMING=1` prints, at the end, the time from the frame's end to the present's return, average and
+most, and the path ("direct" or "copied"). [VK-WSI]
 
 The sw rasterizer's flip stores each pixel through `host-scr-put`, an inline store into the back end's memory in
 its pixel order (`CTIL_WIN_PIC`: B G R X for X11 and Win32 DIBs, R G B A for SDL). The swizzle happens at the
@@ -122,8 +127,13 @@ The table lists every call that can wait and what it waits on. All other calls o
 | android_* | see [docs/android.md](android.md#blocking-points) | the transaction's OnComplete (android_sc), a free buffer (android_ndk's lock), a pending flip (android_kms), the vblank (android_fbdev's pan) | per show |
 | sdl3 | `SDL_RenderPresent` with vsync | the vblank | each picture shown |
 | sdl3 | SDL's own Win32 move/size loop | the user's drag (DefWindowProc's modal loop) | on Windows only |
-| Vulkan | `vkAcquireNextImageKHR`, `vkQueuePresentKHR` | the present mode | the show thread, not the run's |
-| win_raw (planned) | none on the run's thread: the window and its message loop run on a pump thread (GetMessage), so DefWindowProc's modal move/size loop (WM_ENTERSIZEMOVE) blocks only that thread | | |
+| Vulkan, copied (FIFO) | `vkAcquireNextImageKHR`, `vkQueuePresentKHR` | the present mode | the show thread, not the run's |
+| Vulkan, direct (MAILBOX, IMMEDIATE) | `vkAcquireNextImageKHR` (timeout 0) | nothing: VK_NOT_READY skips the frame | the frame's thread |
+| Vulkan, direct | `vkQueuePresentKHR` | the driver's queue submission (no vblank in these modes) | the frame's thread, once for all windows |
+| win_raw | `win_open`, `win_close` | the pump thread's answer (the window made or destroyed) | open and close only |
+| win_raw | the pump thread's `GetMessage` | the next message | the pump thread only: DefWindowProc's modal move/size loop (SC_MOVE, SC_SIZE) also blocks only that thread [W32-SIZEMOVE] |
+| win_raw | `win_pic_show` under FIFO | DwmFlush: the compositor's next frame [W32-DWM] | each picture shown |
+| MS-DOS VBE | X_VBE (the loader's real-mode int 10h 4F00/4F01/4F02) | the BIOS | the first picture, and a size change |
 
 **x11_raw as a command ISA.** Every request is an issue: `xr_req` encodes it into the ring and returns at once, and
 `X.seq` is the 32-bit sequence number its answer will carry. A request with a reply also calls `xr_expect(kind,
@@ -143,36 +153,56 @@ present.c. It is not fixed inside the back ends. Each step is its own entry poin
 
 ## Several screens: the multiplexer
 
-A machine declares its screens in its machine.cmake (`XSPE_MACHINE_SCREENS`: 2 for nds and ctr).
+A machine declares its screens in its machine.cmake: `XSPE_MACHINE_SCREENS` (2 for nds and ctr) and
+`XSPE_MACHINE_SCREEN_RECTS`, each screen's place in its native picture (nds `0,0,256,192;0,192,256,192`, ctr
+`0,0,400,240;40,240,320,240`). These give `CTIL_SCREENS` and `CTIL_SCREEN_RECTS` in every build of the machine.
 `XSPE_WINDOW_MUX` defaults to on for these machines and off for the rest. When it is on with a window system,
 `CTIL_WIN_N` is the screen count and the `window-mux` build switch is on. Each window has its own slot of the
 state. They share the one non-blocking pump, and the ring tells their events apart by the window bits.
-- **Closing either window ends the run**: `window-events` treats any window's close as the run's.
-- **x11 placement**: x11 places a multiplexer's windows side by side, the second to the right of the first. A
-  window manager may place them again.
-- **Present targets**: each window gets its own target (a Vulkan surface and swapchain each, an SHM pair each, a
-  texture each). The back ends and their tests already take two windows.
-- **With mux off, or on none**: the screens are stitched into one picture as the machine lays them out, exactly as
-  before.
+- **Closing any window ends the run** (the user's decision): `window-events` treats any window's close as the
+  run's.
+- **Present targets**: each window has its own target. present.c has a surface and a swapchain for each window,
+  with one acquire and one present for all of them. screen.c has a picture for each window (an SHM pair, a
+  texture, a DIB section); the stores go into each window's memory by spans (one per screen).
+- **With mux off, or on none**: one picture holds all the screens, arranged as the layout says (below).
+- **The mouse as a touch panel**: `win_point` turns a window's pixel into a place in the native picture, through
+  whichever window and layout shows that screen. hidsdl.c and hidraw.c use it.
 
-Not done yet: the presenters' side. present.c and screen.c drive window 0 only. Also not done: a machine's
-present split into per-screen targets, and the byte-identity tests (each window's image against its half of
-today's stitched shot).
+## Layout
+
+The arrangement of the screens is picked at run time from the display's usable area (`win_display`: SDL's usable
+bounds, Win32's work area, the loader's VBE modes on MS-DOS). X11 keeps 0 (unknown) until the x11 back end sets it,
+and winx11.c still puts a multiplexer's second window to the right of the first.
+- **The candidates**: native (the machine's own rectangles), row (side by side, centred vertically) and column
+  (stacked, centred horizontally).
+- **The pick**: the arrangement with the largest integer scale that fits on the display. When no arrangement fits
+  at scale 1, the largest fractional scale wins. On a tie, native wins. With the display unknown, native.
+- **Where it is used**: a multiplexer's windows are placed by it (`win_place`, centred on the display) when no
+  window manager places them. With one picture (mux off, or a host without windows: MS-DOS VBE, UEFI GOP later),
+  the screens are stitched into that picture by it. On MS-DOS each arrangement is tried against its smallest VBE
+  mode, and the largest fill wins.
+- **The presenters**: each screen is scaled by the arrangement's integer scale (NEAREST), or by its fraction
+  (LINEAR) when it is less than 1. The rest of the window is black.
+- **The run says it** on stderr, once: `window: 2 screens in N windows, layout K WxH (display DWxDH, scale S): ...`.
 
 ## The direct display (`none`)
 
-On a platform without a window system, a picture in memory is the platform's own framebuffer, through the
-`CTIL_WIN_DIRECT` hook: `win_direct_begin(w, width, height)` and `win_direct_show(w, width, height)`. The hook
-takes a window index, so a firmware with several framebuffers can give one to each screen. With one framebuffer,
-the screens are stitched into it in the machine's layout.
+On a platform without a window system, a picture in memory is the platform's own framebuffer.
 
-- **MS-DOS (planned)**: VESA VBE 2.0+, using int 10h 4F00/4F01/4F02 through the DOS loader.
-  - The mode is chosen at start for the guest's size: 32 bpp if available, else 16 or 15 bpp, packed at the
-    rasterizer's store.
-  - The stores go into the linear framebuffer, or into an off-screen page that 4F07 flips at vblank.
-  - VGA mode 13h is the fallback when there is no VBE.
-- **UEFI GOP (not built)**: one more filler of the same hook: base, pitch, format, size, and an optional flip.
-  Where the firmware exposes several GOP framebuffers, there is one per window; otherwise one, stitched.
+- **MS-DOS (done for XSPE_GPU=sw, `CTIL_DOS_VBE`)**: tools/ctil/resolute/dos/dosscr.c [VBE3].
+  - The loader's X_VBE (tools/dosload/dosload.S) takes a size, reads the VBE 2.0+ modes (4F00h, 4F01h), and keeps
+    the smallest linear-framebuffer mode of direct colour that holds it: 32 bpp before 16, 16 before 15. It sets
+    the mode (4F02h with bit 14) and gives back the physical base, the pitch, the size and the depth. At the end
+    the loader sets text mode 03h again.
+  - The resolute maps the framebuffer uncached (X_MAPPHYS), clears it, and places each screen per the layout
+    (centred). The rasterizer's stores go straight into it, packed to 565 or 555 at the store when the depth is
+    16 or 15. There is no intermediate picture.
+  - **Not done: the banked window** (VBE 1.2, 4F05h). Every store would need a bank check and a switch through
+    int 10h or the window function, which is a per-pixel cost. A card without a VBE 2.0 linear framebuffer (the
+    486 board's GD5430) shows no picture, and the run says so once.
+  - **Not done: the flip** (4F07h at the vertical retrace). The stores go into the shown page, so they can tear.
+- **UEFI GOP (not built)**: the same resolute with the GOP's base, pitch and format in place of X_VBE's. Where the
+  firmware has several GOP framebuffers, one per window; otherwise one, arranged by the layout.
 - **Headless and `--shot`** use the screen's malloc'd buffer on every back end.
 
 ## x11_raw: the wire protocol of our own
@@ -306,9 +336,18 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
   - a Vulkan surface on lavapipe;
   - a close sent by another client (WM_DELETE_WINDOW), checked in the state and the ring.
 - `window_sdl3_{1,2}`: the same on SDL's offscreen driver (no readback).
+- `window_win_raw_{1,2}`: the same for win_raw, built by winegcc and run by wine on an Xvfb of its own
+  (`XSPE_TEST_WIN_WINEPREFIX`; without it, compiled only). The GDI's pixels are read back (GetPixel), the close is a
+  WM_CLOSE from another thread, and 1000 pumps after an SC_MOVE must each return within 1 ms. No Vulkan check.
+- tests/window/screens.py: the DS card tests/sys/nds/show9.s (a gradient on the top screen, magenta on the bottom)
+  headless, then in windows on an Xvfb of its own. Each window's pixels (xwd) must equal the headless picture at the
+  places the layout gives, and black elsewhere: mux on and mux off show the same pixels for each screen.
+- `dos_vbe_one`, `dos_vbe_two`: tests/dos/vbe.lisp on 86Box's Bochs VBE card [BOCHSVBE], one screen and the DS's
+  two. 86Box's screenshot is compared with the picture at the places the resolute printed (tests/dos/vbeshot.py).
 - `present_sdl3`, `present_swgpu`, `run_*`: the presenters and the run loop on the state.
 
 Vulkan in these tests is lavapipe only (`VK_DRIVER_FILES`), never the desktop's GPU.
 
 [XPROTO] [XCB] [ICCCM] [EWMH] [MIT-SHM] [RENDER] [RANDR] [PRESENT] [DRI3PROTO] [XI2PROTO] [XFIXES] [BIGREQ]
-[XLIB-XCB] [VK-WSI] [VK-DMABUF] [SDL3] [XVFB]
+[XLIB-XCB] [VK-WSI] [VK-DMABUF] [SDL3] [XVFB] [VK-WIN32] [VBE3] [BOCHSVBE] [W32-MSG]
+[W32-SIZEMOVE] [W32-DIB] [W32-DWM] [W32-SPI] [W32-RAW]

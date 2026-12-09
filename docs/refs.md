@@ -4557,6 +4557,61 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 - **[XVFB]** Xvfb from xorg-vfbserver 21.1.26 (X.Org server 21.1.26), the
   tests' X server: `-auth`, `-nolisten tcp`, `-screen 0 WxHxD`; no window
   manager, so _NET_SUPPORTING_WM_CHECK is absent.
+- **[VBE3]** VESA. *VESA BIOS EXTENSION (VBE) Core Functions Standard*,
+  Version 3.0, 16 September 1998: function 4F00h (the controller's
+  information, VbeVersion, the mode list), 4F01h (ModeAttributes bit 0
+  supported, bit 4 graphics, bit 7 a linear framebuffer; MemoryModel 6
+  direct colour; BitsPerPixel; PhysBasePtr, VBE 2.0+; LinBytesPerScanLine,
+  VBE 3.0), 4F02h with bit 14 (the linear framebuffer) and bit 15 (memory
+  not cleared), 4F05h (the banked window, VBE 1.2), 4F07h (the display
+  start, with bit 7 at the vertical retrace). The DOS loader's X_VBE and
+  tools/ctil/resolute/dos/dosscr.c.
+- **[BOCHSVBE]** The LGPL VGABios ("Bochs VGABios (PCI)", (C) 2002-2026 the
+  LGPL VGABios developers Team, https://www.nongnu.org/vgabios), as 86Box's
+  `roms/video/bochs/VGABIOS-lgpl-latest.bin` (SHA-256
+  `157ee2e631c429114e48a8051c029ee79f1dc5adae59dd18178a6c6673c7cf37`),
+  with 86Box commit `3434f88d393f158cfb7026b5d301efdf0fdc3427`'s
+  `src/video/vid_bochs_vbe.c` (the `bochs_svga` card): VBE 2.0 with linear
+  framebuffer modes of 15, 16, 24 and 32 bpp. The dos_vbe tests' card.
+- **[W32-MSG]** Microsoft Learn, "About Messages and Message Queues" (Win32,
+  retrieved 2026-12-09): a window's messages go to the queue of the thread
+  that made it; GetMessage waits for one, PeekMessage does not, and a
+  thread's queue is made at its first call of a USER function;
+  PostThreadMessage posts to a thread's queue with no window. Checked
+  against wine 11.18's `include/wine/windows/winuser.h` (SHA-256
+  `d7aff226e63646dc83f1437241805a53836929b80658b2315ee5b40fc65424fd`).
+- **[W32-SIZEMOVE]** Microsoft Learn, "WM_ENTERSIZEMOVE message" and
+  "WM_SYSCOMMAND message" (Win32, retrieved 2026-12-09): DefWindowProc's
+  SC_MOVE and SC_SIZE run a modal loop of their own until the move or the
+  size ends (WM_EXITSIZEMOVE); the thread's own loop gets no message
+  meanwhile.
+- **[W32-DIB]** Microsoft Learn, "CreateDIBSection function (wingdi.h)" and
+  "GdiFlush function" (Win32, retrieved 2026-12-09): a DIB section's bits
+  are the program's to write; a negative biHeight is a top-down bitmap; a
+  32-bit BI_RGB pixel is B G R and an unused byte; rows are DWORD-aligned;
+  GdiFlush before the program touches bits the GDI may still draw into.
+  wine 11.18's `include/wine/windows/wingdi.h` (SHA-256
+  `7b2ef011171769457253034c9e209fa37445b3e19b5decb91e15ee564ddaa59c`).
+- **[W32-DWM]** Microsoft Learn, "DwmFlush function (dwmapi.h)" (Win32,
+  retrieved 2026-12-09): returns after the compositor's next present. wine
+  11.18's `include/wine/windows/dwmapi.h` (SHA-256
+  `784f50c098765f74fe0bf871ccd8edeb9bee84c0de67d1b6d0a7ade605010fa3`).
+- **[W32-SPI]** Microsoft Learn, "SystemParametersInfoW function" (Win32,
+  retrieved 2026-12-09): SPI_GETWORKAREA, the primary display's area less
+  the task bar.
+- **[W32-RAW]** Microsoft Learn, "Raw Input", "RAWINPUTDEVICE structure",
+  "RAWKEYBOARD structure", "RAWMOUSE structure" and "WM_INPUT message"
+  (Win32, retrieved 2026-12-09): RegisterRawInputDevices (usage page 01h,
+  usage 06h keyboard, 02h mouse; RIDEV_INPUTSINK: input when not in the
+  foreground; RIDEV_NOLEGACY: no legacy messages), GetRawInputData,
+  MakeCode a set-1 scan code with RI_KEY_E0 / RI_KEY_E1 / RI_KEY_BREAK,
+  usButtonFlags; DefWindowProc must see WM_INPUT to free its data.
+- **[VK-WIN32]** VK_KHR_win32_surface spec version 6, `vulkan/vulkan_win32.h`
+  of Vulkan-Headers 1.4.360 (SHA-256
+  `72f0b6de71287d3b04d12235e4f2fef8f343126f85be4963c516d31d5bb4c099`):
+  vkCreateWin32SurfaceKHR with the HINSTANCE and HWND. The present modes and
+  the acquire's timeout (0: VK_NOT_READY when no image is free) are
+  [VK-WSI]'s, Vulkan 1.4.360.
 
 ### Media: codecs and video engines (src/lib/mediafmt, docs/media.md)
 

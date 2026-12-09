@@ -4,7 +4,7 @@
 ;;;; The 2A03 steps (src/isa/m6502/exec.lisp: an instruction, an interrupt
 ;;;; sequence, the reset sequence or a jammed cycle) and its bus's cycles move
 ;;;; the PPU and the APU (mem.lisp): nothing runs ahead of it. A frame ends at
-;;;; VBlank's start (ppu.lisp); then the host's pads are read onto the
+;;;; VBlank's start (ppu.lisp); then the host's input is read onto the
 ;;;; controllers. A JAM opcode halts the CPU, as on the console, until a reset.
 
 (in-package :sys.nes)
@@ -31,8 +31,7 @@
         (return)))
     (when (/= *frame-done* 0)
       (setq *frame-done* 0)
-      (pad-set 0 (logand (host-pad-state 0) #xFFFF))
-      (pad-set 1 (logand (host-pad-state 1) #xFFFF))
+      (pad-feed)
       (cart-save))
     (when (and (/= *frame-limit* 0) (>= *frames* *frame-limit*))
       (setq *nes-stop* 1))

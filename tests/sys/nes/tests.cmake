@@ -8,6 +8,12 @@ if(XSPE_MACHINE STREQUAL "nes")
     set(nes_t ${CMAKE_CURRENT_LIST_DIR})
     set(nes_lisp ${XSPE_CORE} ${XSPE_BUILD_LISP} ${XSPE_LIB} ${XSPE_M6502} ${XSPE_NES})
     xspe_eval_test(nes_dev ${nes_lisp} ${nes_t}/dev.lisp)
+    # the controller's solve onto the abstract HID state, its transform proved, its direct path from a PC keyboard's
+    # bytes proved, and the path each input host gets (hidpad.lisp)
+    xspe_eval_test(nes_hidpad ${nes_lisp} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/fexact.lisp ${PROJECT_SOURCE_DIR}/src/isel/prove.lisp
+        ${PROJECT_SOURCE_DIR}/tests/lib/hidprove.lisp ${PROJECT_SOURCE_DIR}/tests/dev/ps2/i386pkg.lisp
+        ${PROJECT_SOURCE_DIR}/src/isa/i386/cost/i486.lisp ${nes_t}/hidpad.lisp)
     # nes_tv_other: --tv's refusal names the value given and the standards there are (no image is read)
     add_test(NAME nes_tv_other COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --no-gpu --deterministic --tv 3 none.nes)
     set_tests_properties(nes_tv_other PROPERTIES PASS_REGULAR_EXPRESSION

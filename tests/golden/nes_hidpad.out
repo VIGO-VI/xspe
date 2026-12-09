@@ -1,0 +1,34 @@
+nes-pad: 8 controls
+  a        button   -> east cost 0
+  b        button   -> south cost 0
+  select   button   -> select cost 0
+  start    button   -> start cost 0
+  up       button   -> up cost 0
+  down     button   -> down cost 0
+  left     button   -> left cost 0
+  right    button   -> right cost 0
+  transform: (logior (ash (logand b 24576) -13) (ash (logand b 192) -1) (logand b 24) (ash (logand b 33) 2))
+  rule: proved
+  before: proved
+keyboard: composed
+  table: 16 of 512 bytes press or release a button
+  0E -> bit 2
+  1C -> bit 3
+  25 -> bit 1
+  26 -> bit 0
+  E0 48 -> bit 4
+  E0 4B -> bit 6
+  E0 4D -> bit 7
+  E0 50 -> bit 5
+  proof: proved
+  proof, A's key on B: refuted
+pad nes-pad on dos: direct
+  struct   814 cycles
+  direct   343 cycles
+pad nes-pad on sdl3: struct
+  struct   814 cycles
+  direct   -  (sdl3 delivers no stream pc-set1)
+pad nes-pad on none: struct
+  struct   814 cycles
+  direct   -  (none delivers no stream pc-set1)
+[exit 0]

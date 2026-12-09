@@ -5673,6 +5673,40 @@ static lt *type_of_value(L v, L form)
 		return lt_k(LT_BOOL);
 	if (INTP(v))
 		return iv_negp(INT_IV(v)) ? lt_int(1, 64) : lt_int(0, 64);
+	if (KIND(v) == K_VEC && VEC_N(v) > 0) {
+		/* a simple-vector: its elements' one type (structs of one name, or integers, as wide as
+		 * every element needs; a struct element is stored in the array, as a struct slot is) */
+		lt *t = lt_new(LT_ARRAY), *e = NULL;
+		size_t i, j;
+		for (i = 0; i < VEC_N(v); i++) {
+			L x = VEC_P(v)[i];
+			lt *xt;
+			if (KIND(x) == K_STRUCT) {
+				/* stored in the array: one struct twice would become two */
+				for (j = 0; j < i; j++)
+					if (VEC_P(v)[j] == x)
+						ctil_error(form, "the vector of this global holds one struct at elements %zu and %zu: an array element is a struct's storage, not a reference", j, i);
+				xt = lt_new(LT_STRUCT);
+				xt->sname = STRUCT_TYPE(x);
+			} else if (INTP(x))
+				xt = iv_negp(INT_IV(x)) ? lt_int(1, len_of_iv(INT_IV(x)) + 1) : lt_int(0, len_of_iv(INT_IV(x)) ? len_of_iv(INT_IV(x)) : 1);
+			else
+				ctil_error(form, "declaim the type of this global: element %zu of its vector has no default runtime type", i);
+			if (!e)
+				e = xt;
+			else if (e->k == LT_STRUCT || xt->k == LT_STRUCT) {
+				if (e->k != xt->k || e->sname != xt->sname)
+					ctil_error(form, "declaim the type of this global: its vector's elements differ in type (%s, %s)",
+						   lt_str(e), lt_str(xt));
+			} else
+				e = lt_join(e, xt);
+		}
+		if (e->k == LT_INT)
+			e = e->sgn ? lt_int(1, 64) : lt_int(0, 64);
+		t->elem = e;
+		t->n = (long)VEC_N(v);
+		return t;
+	}
 	ctil_error(form, "declaim the type of this global: its value has no default runtime type");
 }
 
@@ -5689,7 +5723,13 @@ static gvar *get_gvar(L sym, L form)
 	g->sym = sym;
 	g->cname = mangle("g_", sym);
 	ty = getprop(sym, "%TYPE");
-	g->t = ty != NIL ? lt_parse(ty, form) : type_of_value(SYM_VALUE(sym), form);
+	/* a declared SIMPLE-VECTOR (its elements of type T) takes its element type from the value */
+	if (CONSP(ty) && sym_is(CAR(ty), "SIMPLE-VECTOR")) {
+		g->t = type_of_value(SYM_VALUE(sym), form);
+		if (g->t->k != LT_ARRAY || (CONSP(CDR(ty)) && INTP(CAR(CDR(ty))) && iv_to_i64(INT_IV(CAR(CDR(ty)))) != g->t->n))
+			ctil_error(form, "the value of this global is not a %s", print_to_string(ty, 1));
+	} else
+		g->t = ty != NIL ? lt_parse(ty, form) : type_of_value(SYM_VALUE(sym), form);
 	if (g->t->k == LT_STRUCT)
 		need_struct(g->t->sname);
 	if (g->t->k == LT_ARRAY && g->t->elem->k == LT_STRUCT)

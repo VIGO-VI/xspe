@@ -349,6 +349,12 @@ package `CORE` (or `CL-USER`).
   initialiser: it is zero storage, and a constructor stores those leaves,
   a run of 64 or more equal ones in an array as one loop. A table filled
   with one value is a loop, not one initialiser per element.
+* A global's type is its declaim, or else its value's: an integer 64 bits
+  (signed when negative), a float, a boolean, a struct, or a simple-vector
+  of structs of one name or of integers (64 bits). A declaimed
+  `(simple-vector N)` takes the element type from the value too. A struct
+  element is stored in the array: a vector that holds one struct twice is
+  refused (`tests/lower/gvec.lisp`, `tests/reject/svtwice.lisp`).
 * The types of `let` variables and `block` results grow to a fixpoint. A
   variable that keeps growing is widened to 64 (or 128) bits and frozen.
   Expansions are memoised per form, so each pass sees the same forms.

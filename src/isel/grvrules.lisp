@@ -13,6 +13,10 @@
 ;;;;     pattern, the form's body for the form), then proved by SAT (OP-SAT-FIND-TILE). The kinds that are
 ;;;;     undefined for some operands (shifts, division) are not fused, nor are the forms that are.
 ;;;;
+;;;; grv.lisp's rules (DEFGRV-RULE) are proved here too, once a build (GRV-PROVE-RULES): a rule's kind's
+;;;; meaning with the pattern's constants put in is its result where the meaning is defined; a γ's arm
+;;;; rules are its meaning (1 the then arm) and checked to name an arm of a constant 0 or 1.
+;;;;
 ;;;; GRV-DUMP-HOST-PLANS writes them as one form the back end loads, (define-grv-host-plans HOST KINDS
 ;;;; FUSIONS):
 ;;;;   KINDS    ((kind cost plan) ...), a plan a form (name operand ...), an operand the kind's operand
@@ -25,7 +29,26 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(grv-host-kind-plans grv-host-fusions grv-dump-host-plans))
+  (export '(grv-host-kind-plans grv-host-fusions grv-dump-host-plans grv-prove-rules))
+
+  (defun grv-prove-rules ()
+    "every rule of grv.lisp proved -> their count; a rule that does not hold is named in the error"
+    (let ((n 0))
+      (dolist (r (grv-rule-list) n)
+        (destructuring-bind (kind pat res) r
+          (if (and (consp res) (eq (car res) :arm))
+              (unless (and (string= kind "gamma") (member (first pat) '(0 1)) (= (second res) (- 1 (first pat))))
+                (error "grvrules: the rule ~S is not a γ's arm" r))
+              (let* ((params (grv-kind-prop kind :params)) (okinds (grv-kind-prop kind :okinds))
+                     (body (sublis (loop for v in pat for p in params when (integerp v) collect (cons p v))
+                                   (grv-kind-prop kind :body)))
+                     (fields (loop for v in pat for p in params for k in okinds
+                                   unless (integerp v) collect (cons p (op-kind-width k))))
+                     (want (if (integerp res) (nth res params) (second res))))
+                (multiple-value-bind (def assume) (op-strip-undef body)
+                  (unless (eq (car (op-prove-plan-eq `(wrap 32 ,def) want fields assume)) :proved)
+                    (error "grvrules: the rule ~S does not hold" r)))))
+          (setq n (+ n 1))))))
 
   (defun grv-kind-lambda (name)
     "kind NAME's meaning as (lambda params body)"
@@ -188,7 +211,9 @@
 
   (defun grv-dump-host-plans (name host)
     "print (define-grv-host-plans NAME KINDS FUSIONS) of HOST"
-    (let* ((kinds (grv-host-kind-plans host)) (fusions (grv-host-fusions host kinds)) (*print-pretty* nil))
+    (let* ((rules (grv-prove-rules)) (kinds (grv-host-kind-plans host)) (fusions (grv-host-fusions host kinds))
+           (*print-pretty* nil))
       (format t ";;;; the grv plans of ~(~S~), written by src/isel/grvrules.lisp when the kit is built~%" name)
+      (format t ";;;; grv.lisp's ~D rules proved~%" rules)
       (format t "(in-package :isel)~%(define-grv-host-plans ~S~%  (~{~S~^~%   ~})~%  (~{~S~^~%   ~}))~%"
               name kinds fusions))))

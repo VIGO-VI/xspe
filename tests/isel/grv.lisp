@@ -10,6 +10,9 @@
 ;;;; Then the order of one binding: in[a] + 1 to a, after the loads of a and b (b's nothing reads): the store
 ;;;; takes their join (it comes after them), the load of b is dead though the join is live, and a load of a
 ;;;; after the store is not the load before it.
+;;;; Then the rules: x + 0, x * 1, select(1, x, y) are x, x * 0 is 0; a γ on the constant 1 whose arms
+;;;; store (the then arm's store kept in the region around, the else arm's dropped and dead, its outputs
+;;;; the then arm's results), and a γ on a comparison of constants (folded first: its else arm).
 
 (in-package :isel)
 
@@ -141,6 +144,42 @@
     (grv-say "order: the load of a live, of b dead: " (if (and (grv-live-p va) (not (grv-live-p vb))) 1 0))
     (dotimes (k *grv-n*) (grv-write-node k))))
 
+(defun grv-test-rules ()
+  (grv-reset)
+  (let* ((s0 (grv "state0" :imm 0)) (x (grv "param" :imm 1)) (y (grv "param" :imm 2))
+         (zero (grv "const" :imm 0)) (one (grv "const" :imm 1))
+         (r1 (grv "add" x zero)) (r2 (grv "mul" one x)) (r3 (grv "select" (grv "ult" zero one) x y))
+         (r4 (grv "mul" x zero))
+         (rt (grv-region-open))
+         (st (grv "store" s0 x (grv "add" y one) :imm 0))
+         (rt-end (progn (grv-stage 0 st) (grv-stage 1 (grv "xor" x y)) (grv-region-close rt 2)))
+         (re (grv-region-open))
+         (se (grv "store" s0 y x :imm 0))
+         (re-end (progn (grv-stage 0 se) (grv-stage 1 y) (grv-region-close re 2)))
+         (g (grv-gamma (grv "bor" one (grv "eq" x y)) rt re))
+         (gs (grv-out g 0 +grv-state+)) (gv (grv-out g 1 +grv-u32+))
+         (rt2 (grv-region-open)) (rt2-end (progn (grv-stage 0 x) (grv-region-close rt2 1)))
+         (re2 (grv-region-open)) (re2-end (progn (grv-stage 0 (grv "not" y)) (grv-region-close re2 1)))
+         (g2 (grv-gamma (grv "ult" (grv "const" :imm 9) (grv "const" :imm 3)) rt2 re2))
+         (gv2 (grv-out g2 0 +grv-u32+))
+         (fin (grv "store" gs gv gv2 :imm 0)))
+    (declare (type u32 s0 x y zero one r1 r2 r3 r4 rt st re se g gs gv rt2 re2 g2 gv2 fin)
+             (ignorable rt-end re-end rt2-end re2-end))
+    (grv-root fin)
+    (grv-say "rules: x + 0, x * 1, select(1, x, y) are x: " (if (and (= r1 x) (= r2 x) (= r3 x)) 1 0))
+    (grv-say "rules: x * 0 is 0: " (if (= r4 zero) 1 0))
+    (grv-say "rules: the γ's outputs the then arm's results: " (if (and (= gs st) (= gv (grv-result rt 1))) 1 0))
+    (grv-say "rules: the γ of 9 < 3 its else arm's: " (if (= gv2 (grv-result re2 0)) 1 0))
+    (grv-say "rules: nodes ruled " *grv-ruled*)
+    (grv-say "rules: live " (grv-dead))
+    (grv-say "rules: the then store live, in region 0; the else store dead; the γs dead: "
+             (if (and (grv-live-p st) (= (aref *grv-region* st) 0) (not (grv-live-p se)) (not (grv-live-p g))
+                      (not (grv-live-p g2)))
+                 1 0))
+    (grv-uniform)
+    (dotimes (k *grv-n*) (grv-write-node k))))
+
 (grv-test)
 (grv-test-regions)
 (grv-test-order)
+(grv-test-rules)

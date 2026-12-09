@@ -101,4 +101,29 @@ order: the load of a live, of b dead: 1
 8 store %5 %1 %7 l
 9 load %8 %1 l
 10 store %8 %2 %9 l
+rules: x + 0, x * 1, select(1, x, y) are x: 1
+rules: x * 0 is 0: 1
+rules: the γ's outputs the then arm's results: 1
+rules: the γ of 9 < 3 its else arm's: 1
+rules: nodes ruled 7
+rules: live 9
+rules: the then store live, in region 0; the else store dead; the γs dead: 1
+0 state0 u l
+1 param #00000001 u l
+2 param #00000002 u l
+3 const u
+4 const #00000001 u l
+5 const #00000001 u
+6 add %2 %4 u l
+7 store %0 %1 %6 u l
+8 xor %1 %2 u l
+9 store %0 %2 %1 r2 u
+10 eq %1 %2 u
+11 gamma #00020001 %5 u
+12 not %2 u l
+13 const #00000009 u
+14 const #00000003 u
+15 const u
+16 gamma #00040003 %15 u
+17 store %7 %8 %12 u l
 [exit 0]

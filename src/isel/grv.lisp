@@ -46,7 +46,14 @@
 ;;;; a θ's values are uniform when their initial and next values and its predicate are (a fixed point,
 ;;;; flags only falling). An effect in a region keeps the γ or θ around it.
 ;;;;
-;;;; Not yet: γ on a constant predicate folded, 64-bit and float values, rewriting.
+;;;; The rules (DEFGRV-RULE): a kind whose operands match constants is one of its operands, a constant, or,
+;;;; for a γ, one of its arms. Declared here, each proved by SAT when the kit is built (grvrules.lisp's
+;;;; GRV-PROVE-RULES; a γ's from its meaning: 1 the then arm), and written as one CASE: GRV-NODE looks a
+;;;; node up in it after folding, GRV-GAMMA its predicate. A γ on a constant is no decision: the taken
+;;;; arm's nodes join the region around it, GRV-OUT gives that arm's results, the other arm is dropped
+;;;; (its effects are not kept).
+;;;;
+;;;; Not yet: 64-bit and float values, rewrites of more than one node.
 
 (in-package :isel)
 
@@ -153,6 +160,95 @@
 
 (defmacro grv-type-of (name) "the type of kind NAME's result" (grv-type-number name))
 
+;;; ---- build time: the rules
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *grv-rules* nil "((kind pattern result) ...), the last first")
+  (defun grv-rule-list () (reverse *grv-rules*)))
+
+(defmacro defgrv-rule (kind pattern result)
+  "a node of KIND whose operands match PATTERN (each _ any value, or an integer: a constant of it) is RESULT:
+   k its operand k, (:const n) the constant n of the kind's type, (:arm k) a γ's arm k (0 then, 1 else)"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (grv-kind-number ,kind)
+     (setq *grv-rules* (cons '(,kind ,pattern ,result)
+                             (remove-if (lambda (r) (and (string= (first r) ,kind) (equal (second r) ',pattern)))
+                                        *grv-rules*)))
+     ,kind))
+
+;; identities of one operand constant (proved: GRV-PROVE-RULES)
+(defgrv-rule "add" (_ 0) 0)
+(defgrv-rule "add" (0 _) 1)
+(defgrv-rule "sub" (_ 0) 0)
+(defgrv-rule "mul" (_ 1) 0)
+(defgrv-rule "mul" (1 _) 1)
+(defgrv-rule "mul" (_ 0) (:const 0))
+(defgrv-rule "mul" (0 _) (:const 0))
+(defgrv-rule "and" (_ 0) (:const 0))
+(defgrv-rule "and" (0 _) (:const 0))
+(defgrv-rule "and" (_ #xFFFFFFFF) 0)
+(defgrv-rule "and" (#xFFFFFFFF _) 1)
+(defgrv-rule "or" (_ 0) 0)
+(defgrv-rule "or" (0 _) 1)
+(defgrv-rule "xor" (_ 0) 0)
+(defgrv-rule "xor" (0 _) 1)
+(defgrv-rule "shl" (_ 0) 0)
+(defgrv-rule "shr" (_ 0) 0)
+(defgrv-rule "asr" (_ 0) 0)
+(defgrv-rule "udiv" (_ 1) 0)
+(defgrv-rule "select" (1 _ _) 1)
+(defgrv-rule "select" (0 _ _) 2)
+(defgrv-rule "band" (_ 1) 0)
+(defgrv-rule "band" (1 _) 1)
+(defgrv-rule "band" (_ 0) (:const 0))
+(defgrv-rule "band" (0 _) (:const 0))
+(defgrv-rule "bor" (_ 0) 0)
+(defgrv-rule "bor" (0 _) 1)
+(defgrv-rule "bor" (_ 1) (:const 1))
+(defgrv-rule "bor" (1 _) (:const 1))
+;; a decision on a constant: its arm
+(defgrv-rule "gamma" (1) (:arm 0))
+(defgrv-rule "gamma" (0) (:arm 1))
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun grv-rule-tests (pattern ops)
+    "the tests that the operands OPS match PATTERN"
+    (loop for v in pattern for o in ops
+          when (integerp v) collect `(and (grv-const-p ,o) (= (grv-imm-of ,o) ,v)))))
+
+(defmacro grv-rules-case (kind type a b c n)
+  "the node a rule makes of KIND on A B C (N operands) + 1, or 0: no rule"
+  (let ((ops (list a b c)))
+    `(case ,kind
+       ,@(loop for name in (remove-duplicates (mapcar #'first (grv-rule-list)) :test #'string= :from-end t)
+               for rules = (remove-if-not (lambda (r) (and (string= (first r) name)
+                                                           (not (and (consp (third r)) (eq (car (third r)) :arm)))))
+                                          (grv-rule-list))
+               when rules
+                 collect `(,(grv-kind-number name)
+                           (cond ,@(loop for r in rules
+                                         collect (let ((pat (second r)) (res (third r)))
+                                                   `((and (= ,n ,(length pat)) ,@(grv-rule-tests pat ops))
+                                                     ,(if (integerp res)
+                                                          `(+ ,(nth res ops) 1)
+                                                          `(+ (grv-make (grv-kind "const") ,type ,(second res) 0 0 0 0) 1)))))
+                                 (t 0))))
+       (t 0))))
+
+(defmacro grv-arm-case (kind p)
+  "the arm (+ 1) a rule takes of a node of region kind KIND on the predicate P, or 0"
+  `(case ,kind
+     ,@(loop for name in (remove-duplicates (mapcar #'first (grv-rule-list)) :test #'string= :from-end t)
+             for rules = (remove-if-not (lambda (r) (and (string= (first r) name) (consp (third r))
+                                                         (eq (car (third r)) :arm)))
+                                        (grv-rule-list))
+             when rules
+               collect `(,(grv-kind-number name)
+                         (cond ,@(loop for r in rules
+                                       collect `((and ,@(grv-rule-tests (second r) (list p))) ,(+ 1 (second (third r)))))
+                               (t 0))))
+     (t 0)))
+
 ;;; ---- the store
 
 (defconstant +grv-nodes+ 65536)
@@ -194,6 +290,7 @@
 (defparameter *grv-full* 0 "1 once a capacity was reached")
 (defparameter *grv-cse* 0 "nodes found already made")
 (defparameter *grv-folded* 0 "nodes folded to a constant")
+(defparameter *grv-ruled* 0 "nodes a rule made another (or a γ an arm)")
 
 ;; the regions: 0 the graph's own, then each γ arm and θ body in the order opened. A region's nodes are
 ;; the nodes made from its opening to its closing (FIRST .. END) whose region column is it: so node order
@@ -257,7 +354,7 @@
 (defun grv-reset ()
   "an empty graph: the arena and the table cleared"
   (dotimes (k +grv-table+) (setf (aref *grv-table* k) 0))
-  (setq *grv-n* 0 *grv-nargs-used* 0 *grv-nroots* 0 *grv-full* 0 *grv-cse* 0 *grv-folded* 0
+  (setq *grv-n* 0 *grv-nargs-used* 0 *grv-nroots* 0 *grv-full* 0 *grv-cse* 0 *grv-folded* 0 *grv-ruled* 0
         *grv-nregions* 1 *grv-cur* 0)
   (setf (aref *grv-rg-owner* 0) +grv-none+ (aref *grv-rg-first* 0) 0 (aref *grv-rg-nres* 0) 0)
   nil)
@@ -330,6 +427,16 @@
 (defun grv-imm-of (x) "node X's immediate's low 32 bits" (declare (type u32 x)) (wrap 32 (aref *grv-imm* x)))
 (defun grv-arg-of (x k) "operand K of node X" (declare (type u32 x k)) (aref *grv-args* (+ (aref *grv-arg0* x) k)))
 
+(defun grv-rule (kind type a b c n)
+  "the node a rule makes of KIND of TYPE on A B C (N operands) + 1, or 0 (GRV-RULES-CASE)"
+  (declare (type u32 kind type a b c n))
+  (grv-rules-case kind type a b c n))
+
+(defun grv-arm (kind p)
+  "the arm a rule takes of region kind KIND on the predicate P + 1 (1 then, 2 else), or 0"
+  (declare (type u32 kind p))
+  (grv-arm-case kind p))
+
 (defun grv-node (kind type imm a b c n)
   "GRV-MAKE, the node folded to a constant first when its kind folds and its operands are constants"
   (declare (type u32 kind type a b c n) (type u64 imm))
@@ -342,6 +449,11 @@
         (setq *grv-folded* (+ *grv-folded* 1))
         ;; the constant of the folded node's type: a comparison's is a bool
         (return-from grv-node (grv-make (grv-kind "const") type (wrap 32 v) 0 0 0 0)))))
+  (let ((r (grv-rule kind type a b c n)))
+    (declare (type u32 r))
+    (when (/= r 0)
+      (setq *grv-ruled* (+ *grv-ruled* 1))
+      (return-from grv-node (- r 1))))
   (grv-make kind type imm a b c n))
 
 (defmacro grv (name &rest operands)
@@ -425,13 +537,38 @@
   (declare (type u32 r k))
   (aref *grv-args* (+ (aref *grv-rg-res* r) k)))
 
+(defconstant +grv-dropped+ #xFFFFFFFE "a region's owner: none, the region is not run (a γ's arm not taken)")
+
+(defun grv-region-into (r to)
+  "region R's nodes and the regions in it are region TO's"
+  (declare (type u32 r to))
+  (let ((x (aref *grv-rg-first* r)))
+    (declare (type u32 x))
+    (loop
+      (when (>= x (aref *grv-rg-end* r)) (return))
+      (when (= (aref *grv-region* x) r) (setf (aref *grv-region* x) to))
+      (setq x (+ x 1))))
+  (let ((q (+ r 1)))
+    (declare (type u32 q))
+    (loop
+      (when (>= q *grv-nregions*) (return))
+      (when (= (aref *grv-rg-parent* q) r) (setf (aref *grv-rg-parent* q) to))
+      (setq q (+ q 1))))
+  nil)
+
 (defun grv-gamma (p then else)
-  "the decision on the bool P (1: THEN) between the closed regions THEN and ELSE -> its node"
+  "the decision on the bool P (1: THEN) between the closed regions THEN and ELSE -> its node; on a constant
+   P (GRV-ARM's rule) the taken arm's nodes are the current region's, the other arm dropped"
   (declare (type u32 p then else))
   (grv-stage 0 p)
-  (let ((g (grv-make-n (grv-kind "gamma") +grv-tuple+ (logior then (ash else 16)) 1)))
-    (declare (type u32 g))
+  (let ((g (grv-make-n (grv-kind "gamma") +grv-tuple+ (logior then (ash else 16)) 1))
+        (arm (grv-arm (grv-kind "gamma") p)))
+    (declare (type u32 g arm))
     (setf (aref *grv-rg-owner* then) g (aref *grv-rg-owner* else) g)
+    (when (/= arm 0)
+      (setq *grv-ruled* (+ *grv-ruled* 1))
+      (grv-region-into (if (= arm 1) then else) *grv-cur*)
+      (setf (aref *grv-rg-owner* (if (= arm 1) else then)) +grv-dropped+))
     g))
 
 (defun grv-theta-open (n)
@@ -465,8 +602,15 @@
     x))
 
 (defun grv-out (x k type)
-  "output K of the tuple X (a γ's, a θ's, a barrier's, an atomic's), of TYPE"
+  "output K of the tuple X (a γ's, a θ's, a barrier's, an atomic's), of TYPE; of a γ a rule decided, its
+   arm's result K"
   (declare (type u32 x k type))
+  (when (= (aref *grv-kind* x) (grv-kind "gamma"))
+    (let ((arm (grv-arm (grv-kind "gamma") (grv-arg-of x 0))))
+      (declare (type u32 arm))
+      (when (/= arm 0)
+        (return-from grv-out
+          (grv-result (logand (ash (aref *grv-imm* x) (if (= arm 1) 0 -16)) #xFFFF) k)))))
   (grv-make (grv-kind "out") type k x 0 0 1))
 
 (defun grv-image-store (binding s u v value)
@@ -512,6 +656,16 @@
   (dotimes (k (aref *grv-rg-nres* r)) (grv-live-mark (grv-result r k)))
   nil)
 
+(defun grv-dropped-p (r)
+  "1 when region R or one around it is not run"
+  (declare (type u32 r))
+  (let ((q r))
+    (declare (type u32 q))
+    (loop
+      (when (= q 0) (return 0))
+      (when (= (aref *grv-rg-owner* q) +grv-dropped+) (return 1))
+      (setq q (aref *grv-rg-parent* q)))))
+
 (defun grv-dead ()
   "the live flag of each node: a root's, an effect's (and the γ or θ nodes around it), and their operands'
    and regions' results -> the live nodes"
@@ -520,7 +674,7 @@
     (dotimes (x *grv-n*) (setf (aref *grv-flags* x) (logand (aref *grv-flags* x) #xFD)))
     ;; an effect is kept, and with it the regions' nodes it is in (their owners come after it)
     (dotimes (x *grv-n*)
-      (when (= (aref *grv-kind-effect* (aref *grv-kind* x)) 1)
+      (when (and (= (aref *grv-kind-effect* (aref *grv-kind* x)) 1) (= (grv-dropped-p (aref *grv-region* x)) 0))
         (grv-live-mark x)
         (let ((r (aref *grv-region* x)))
           (declare (type u32 r))

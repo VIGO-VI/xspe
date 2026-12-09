@@ -9,7 +9,7 @@ ioctl DRM_IOCTL_I915_GEM_CREATE (C010645B) on fd 3: size=10000 handle=0 pad=0
 ioctl DRM_IOCTL_I915_GEM_MMAP_OFFSET (C0206464) on fd 3: handle=2 pad=0 offset=0 flags=1 extensions=0
 ioctl DRM_IOCTL_I915_GEM_CREATE (C010645B) on fd 3: size=10000 handle=0 pad=0
 ioctl DRM_IOCTL_I915_GEM_MMAP_OFFSET (C0206464) on fd 3: handle=3 pad=0 offset=0 flags=1 extensions=0
-detile: kernel instructions 339
+detile: kernel instructions 336
 ioctl DRM_IOCTL_I915_GEM_EXECBUFFER2 (80406469) on fd 3: buffers_ptr=7F0000000100 buffer_count=3 batch_start_offset=0 batch_len=158 dr1=0 dr4=0 num_cliprects=0 cliprects_ptr=0 flags=40801 rsvd1=1 rsvd2=0
   object 0: handle=1 relocation_count=0 relocs_ptr=0 alignment=0 offset=1000000 flags=10 rsvd1=0 rsvd2=0
   object 1: handle=2 relocation_count=0 relocs_ptr=0 alignment=0 offset=2000000 flags=14 rsvd1=0 rsvd2=0
@@ -30,7 +30,7 @@ ioctl DRM_IOCTL_I915_GEM_EXECBUFFER2 (80406469) on fd 3: buffers_ptr=7F000000010
   MI_BATCH_BUFFER_END
 ioctl DRM_IOCTL_I915_GEM_WAIT (C010646C) on fd 3: bo_handle=1 flags=0 timeout_ns=3B9ACA00
 case A bytes 10240 differ 0 digest 88DCED12
-detile: kernel instructions 339
+detile: kernel instructions 336
 ioctl DRM_IOCTL_I915_GEM_EXECBUFFER2 (80406469) on fd 3: buffers_ptr=7F0000000100 buffer_count=3 batch_start_offset=0 batch_len=158 dr1=0 dr4=0 num_cliprects=0 cliprects_ptr=0 flags=40801 rsvd1=1 rsvd2=0
   object 0: handle=1 relocation_count=0 relocs_ptr=0 alignment=0 offset=1000000 flags=10 rsvd1=0 rsvd2=0
   object 1: handle=2 relocation_count=0 relocs_ptr=0 alignment=0 offset=2000000 flags=14 rsvd1=0 rsvd2=0
@@ -45,7 +45,7 @@ ioctl DRM_IOCTL_I915_GEM_EXECBUFFER2 (80406469) on fd 3: buffers_ptr=7F000000010
   MEDIA_CURBE_LOAD (4 dwords)
   MEDIA_INTERFACE_DESCRIPTOR_LOAD (4 dwords)
   GPGPU_WALKER (15 dwords): 00000000 00000000 00000000 40000000 00000000 00000000 0000002F 00000000 00000000 00000001 00000000 00000001 0000FFFF FFFFFFFF
-  the EU guest ran 47 threads, 12643 instructions, 0 data port faults
+  the EU guest ran 47 threads, 12502 instructions, 0 data port faults
   MEDIA_STATE_FLUSH (2 dwords)
   PIPE_CONTROL (6 dwords)
   MI_BATCH_BUFFER_END

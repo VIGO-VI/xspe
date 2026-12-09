@@ -23,23 +23,24 @@
 ;;;;   (m6502-bus-idle)         an internal cycle with no access (the
 ;;;;                            HuC6280's and 65C816's; the NMOS core has none)
 ;;;;
-;;;; Their definitions below are the flat memory, what a build without a bus
-;;;; has, so the ISA's tests print the same with it. The interrupt lines are
-;;;; the state's (irq, nmi, rst): a machine sets them, in a bus call too (an
-;;;; IRQ raised in a cycle is seen at the next cycle's poll, cycle.lisp TICK).
+;;;; Their definitions are the flat memory (core's DEFBUS, src/core/bus.lisp),
+;;;; what a build without a bus has, so the ISA's tests print the same with
+;;;; it. The interrupt lines are the state's (irq, nmi, rst): a machine
+;;;; sets them, in a bus call too (an IRQ raised in a cycle is seen at the
+;;;; next cycle's poll, cycle.lisp TICK).
 ;;;;
 ;;;; A build without XSPE_M6502_BUS does not load this file: the cycles are
 ;;;; then accesses of the flat memory, which is what isel's tiles match.
 
 (in-package :isa.m6502)
 
-(declaim (notinline m6502-bus-read8 m6502-bus-write8 m6502-bus-peek8 m6502-bus-idle))
-
-(defun m6502-bus-read8 (a) (declare (type (unsigned-byte 32) a)) (mem-read 8 a))
-(defun m6502-bus-write8 (a v) (declare (type (unsigned-byte 32) a) (type (unsigned-byte 8) v)) (mem-write 8 a v) nil)
-(defun m6502-bus-peek8 (a) (declare (type (unsigned-byte 32) a)) (mem-read 8 a))
-(defun m6502-bus-idle () nil)
-
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (setq *m6502-bus* 'm6502-bus))
-(defmem m6502 :order :le :addr-width 24 :bus m6502-bus)
+
+;; the flat memory and the step's look-ahead (a peek); the memory again, through the bus: (mem 8 a)
+;; is (m6502-bus-read8 (wrap 32 a))
+(defbus m6502-bus m6502 :order :le :addr-width 24 :sizes (8) :peek 8)
+
+(declaim (notinline m6502-bus-idle))
+
+(defun m6502-bus-idle () nil)

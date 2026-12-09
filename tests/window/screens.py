@@ -3,10 +3,10 @@
 """screens.py: a machine of two screens (the DS) in its windows against its headless picture, byte for byte.
 
   screens.py --kit KIT --card CARD --out DIR --xvfb tests/window/xvfb.sh [--frames N] [--driver x11]
-             [--env NAME=VALUE]...
+             [--rects x,y,w,h;...] [--env NAME=VALUE]...
 
 1. The kit runs headless (--headless --deterministic --frames N --shot): its picture in the native layout
-   (the DS's 256 x 384, the top screen above), OUT/kit-shot.ppm.
+   (--rects: the DS's 256 x 384, the top screen above, by default), OUT/kit-shot.ppm.
 2. It runs again in windows on an Xvfb of its own (xvfb.sh: never the user's display), SDL's x11 driver, Vulkan on
    lavapipe (the caller's VK_DRIVER_FILES): with the multiplexer (XSPE_WINDOW_MUX, CTIL_WIN_N 2) a window a screen,
    without it one window of the layout the window resolute picked for the display (window.c win_layout_pick, said
@@ -100,10 +100,8 @@ def compare(a):
         sys.exit('screens: the windowed run did not say its layout:\n' + log[-2000:])
     nscreens, nwin, kind, lw, lh = int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), int(m.group(5))
     at = [tuple(map(int, x)) for x in re.findall(r' (\d+) at (\d+),(\d+) (\d+)x(\d+)', m.group(9))]
-    # the screens in the native picture: the native layout's places (a column: the DS)
-    native = [(0, 0, 256, 192), (0, 192, 256, 192)] if (nw, nh) == (256, 384) else None
-    if native is None:
-        sys.exit('screens: a picture of %d x %d: only the DS (256 x 384) is known here' % (nw, nh))
+    # the screens in the native picture (the machine.cmake's XSPE_MACHINE_SCREEN_RECTS)
+    native = [tuple(map(int, r.split(','))) for r in a.rects.split(';')]
     files = sorted(f for f in os.listdir(a.out) if re.match(r'win\d+\.xwd$', f))
     if len(files) != nwin:
         sys.exit('screens: %d windows read back, the run said %d' % (len(files), nwin))
@@ -144,6 +142,8 @@ def main():
     ap.add_argument('--out', required=True)
     ap.add_argument('--xvfb')
     ap.add_argument('--frames', type=int, default=30)
+    ap.add_argument('--rects', default='0,0,256,192;0,192,256,192',
+                    help="the screens' places in the native picture, x,y,w,h;... (default the DS's)")
     ap.add_argument('--settle', type=float, default=6)
     ap.add_argument('--driver', default='x11')
     ap.add_argument('--env', action='append', default=[])

@@ -4,8 +4,8 @@
 ;;;; The manual's words are quoted where a case is not plain. Arithmetic is
 ;;;; one's complement: the 48-bit adder is subtractive (A + B is A minus the
 ;;;; complement of B), so -0 + -0 is -0 and -0 - +0 is -0 (2-18). The
-;;;; floating point instructions are refused (+refused-float+): their
-;;;; rounding and the format's edges are not read yet (README.md).
+;;;; floating point instructions follow the manual's steps (2-21 to 2-24,
+;;;; appendix I); what it does not say is marked *(unverified)* below.
 
 (in-package :isa.cdc48)
 
@@ -155,10 +155,94 @@
 
 ;;; ---- floating point and scaling (2-22 to 2-25) -------------------------------------
 
-(defc48 fad (refuse +refused-float+))
-(defc48 fsb (refuse +refused-float+))
-(defc48 fmu (refuse +refused-float+))
-(defc48 fdv (refuse +refused-float+))
+;;; The format ([C1604RM] appendix I, "Fixed point and floating point
+;;; numbers"): bit 47 the coefficient's sign, bits 36-46 the exponent, bits
+;;; 0-35 the coefficient, a fraction 1/2 <= F < 1 when normalized; a negative
+;;; number is the whole word complemented. The exponent is biased: 2000 + E
+;;; for E >= 0, 1777 + E for E < 0, so -0 is taken as +0. A word is taken
+;;; apart here into its sign, its coefficient's magnitude and its true
+;;; exponent; a result is the magnitude M with the coefficient in bits 48-83
+;;; (48 bits below it, as A's coefficient over Q in the flowcharts of
+;;; 2-22 to 2-24), normalized, rounded and packed (FLOAT-RESULT).
+;;;
+;;; The manual gives the steps (the flowcharts), not every bit:
+;;; *(unverified)* the rounding adds 1 to the coefficient's magnitude when
+;;; the first bit below it is 1 (as the 3200's appendix B, table B-2, does
+;;; for its 36-bit coefficient: [C3200RM]); Q is the 48 bits below the
+;;; coefficient (the manual: "the residue of the rounding operation"); a
+;;; result whose coefficient is 0 is +0; FMU with a zero coefficient in A
+;;; leaves A and Q (the flowchart's "Multiplicand = 0?"); FDV by a zero
+;;; coefficient sets the divide fault and leaves A and Q. An exponent past
+;;; 1777 either way sets the exponent fault ("2^10 - 1 in absolute value",
+;;; 2-21), and the word is packed with the exponent's low 11 bits.
+
+(defmacro f-neg (w) `(bit-at ,w 47))
+(defmacro f-coef (w) `(ldb (byte 36 0) (if (neg48-p ,w) (logxor ,w (ones 48)) ,w)))
+(defmacro f-exp (w)
+  `(let ((b (ldb (byte 11 36) (if (neg48-p ,w) (logxor ,w (ones 48)) ,w))))
+     (the (signed-byte 32) (if (>= b #o2000) (- b #o2000) (- b #o1777)))))
+
+;; M (the coefficient in bits 48-83, a carry in 84), its exponent E, its
+;; sign NEG -> A and Q
+(defmacro float-result (neg m e)
+  `(let ((m ,m) (e ,e) (neg ,neg))
+     (declare (type (unsigned-byte 128) m) (type (signed-byte 32) e) (type (unsigned-byte 8) neg))
+     (if (= m 0)
+         (progn (set-ar 0) (set-qr 0))
+         (progn
+           (loop (when (< m (ash (the (unsigned-byte 128) 1) 84)) (return))
+                 (setq m (ash m -1) e (+ e 1)))
+           (loop (when (= (ldb (byte 1 83) m) 1) (return))
+                 (setq m (ash m 1) e (- e 1)))
+           (let ((q (ldb (byte 48 0) m)))
+             (when (= (ldb (byte 1 47) m) 1)
+               (setq m (+ m (ash (the (unsigned-byte 128) 1) 48)))
+               (when (= (ldb (byte 1 84) m) 1) (setq m (ash m -1) e (+ e 1))))
+             (when (or (> e #o1777) (< e (- #o1777))) (fault +fault-exponent+))
+             (let ((w (logior (ash (the (unsigned-byte 64) (ldb (byte 11 0) (if (>= e 0) (+ e #o2000) (+ e #o1777)))) 36)
+                              (ldb (byte 36 48) m))))
+               (set-ar (if (= neg 1) (logxor w (ones 48)) w))
+               (set-qr (if (= neg 1) (logxor q (ones 48)) q))))))))
+
+;; FAD, FSB: the coefficient of the smaller exponent shifted right to the
+;; other's, the magnitudes added or subtracted by their signs
+(defmacro float-add (sub)
+  `(with-m (mm)
+     (let* ((x (word mm)) (a (ar))
+            (ea (f-exp a)) (ex (f-exp x))
+            (sa (f-neg a)) (sx (logxor (f-neg x) ,sub))
+            (ma (ash (the (unsigned-byte 128) (f-coef a)) 48))
+            (mx (ash (the (unsigned-byte 128) (f-coef x)) 48))
+            (e (max ea ex)))
+       (declare (type (signed-byte 32) ea ex e) (type (unsigned-byte 128) ma mx))
+       (setq ma (if (> (- e ea) 96) 0 (ash ma (- ea e)))
+             mx (if (> (- e ex) 96) 0 (ash mx (- ex e))))
+       (cond ((= sa sx) (float-result sa (+ ma mx) e))
+             ((>= ma mx) (float-result sa (- ma mx) e))
+             (t (float-result sx (- mx ma) e))))))
+
+(defc48 fad (float-add 0))
+(defc48 fsb (float-add 1))
+
+;; FMU: the 72-bit product of the coefficients, the exponents added
+(defc48 fmu
+  (with-m (mm)
+    (let* ((x (word mm)) (a (ar)) (ca (f-coef a)))
+      (unless (= ca 0)
+        (float-result (logxor (f-neg a) (f-neg x))
+                      (ash (* (the (unsigned-byte 128) ca) (f-coef x)) 12)
+                      (+ (f-exp a) (f-exp x)))))))
+
+;; FDV: A's coefficient over M's, to 84 bits below the point, the
+;; exponents subtracted
+(defc48 fdv
+  (with-m (mm)
+    (let* ((x (word mm)) (a (ar)) (cx (f-coef x)))
+      (if (= cx 0)
+          (fault +fault-divide+)
+          (float-result (logxor (f-neg a) (f-neg x))
+                        (floor (ash (the (unsigned-byte 128) (f-coef a)) 84) cx)
+                        (- (f-exp a) (f-exp x)))))))
 
 ;; SCA, SCQ: "Shifts A left circularly until the most significant digit is
 ;; to the right of the sign bit or until k = 0 ... Upon termination the

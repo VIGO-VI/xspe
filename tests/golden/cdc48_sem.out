@@ -50,6 +50,16 @@ cdc1604  sca: 1 scaled, 46 shifts                     0000000000000056
 cdc1604  exf 7 130 on overflow: full exit             0000000000000202
 cdc1604  exf 0 70 clears; exf 7 131: full exit        0000000000000204
 cdc1604  00: a fault stop                             0000000000000001
-cdc1604  fad: refused (not described yet)             0000000000000001
-53 checks, 0 wrong
+cdc1604  fad 4.0 + 4.0 = 8.0                          2004400000000000
+cdc1604  fsb 4.0 - 4.0 = +0                           0000000000000000
+cdc1604  fad 4.0 + -4.0 = +0                          0000000000000000
+cdc1604  fsb 4.0 - 0.04 (octal) = 3.74                2002770000000000
+cdc1604  fmu 4.0 * -4.0 = -16.0                       5772377777777777
+cdc1604  fdv 1.0 / 4.0 = 0.25                         1776400000000000
+cdc1604  fdv 1.0 / 3.0: rounded up                    1776525252525253
+cdc1604  fdv: no fault                                0000000000000000
+cdc1604  fmu past 2^1777: exponent fault              0000000000000010
+cdc1604  fdv by 0: divide fault                       0000000000000002
+cdc1604  fdv by 0: A kept                             2001400000000000
+63 checks, 0 wrong
 [exit 0]

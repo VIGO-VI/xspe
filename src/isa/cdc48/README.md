@@ -41,8 +41,11 @@ fault indicators; EXF 0 00070 clears them, EXF 7 001x0/001x1 senses them.
 
 ## Refused, and not verified
 
-- FAD, FSB, FMU, FDV: refused (`+refused-float+`) until the manual's
-  floating point pages are read.
+- FAD, FSB, FMU, FDV: the manual's steps (2-21 to 2-24, appendix I's
+  format). The rounding (1 added to the magnitude when the first bit
+  below the coefficient is 1), Q's residue, zero results, FMU with a zero
+  A and FDV by zero are *unverified* (sem.lisp says which source each
+  rule follows). `+refused-float+` is kept for no instruction.
 - External equipment: io.lisp has none (`+refused-io+` on INT, OUT and
   buffer starts); a machine sets `XSPE_CDC48_IO OFF` and defines it.
 - *Unverified*: the MUF and DVF scaling, -0 for AJP/QJP's plus and minus,

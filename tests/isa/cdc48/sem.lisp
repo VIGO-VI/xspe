@@ -116,8 +116,27 @@
   ;; the fault codes stop
   (with-case (m ((:word 0)) :steps 1) ()
     (want m "00: a fault stop" (cdc48-stop cpu) +stop-fault+))
-  ;; floating point: refused
-  (with-case (m ((fad 0 #o200)) :steps 1) ()
-    (want m "fad: refused (not described yet)" (cdc48-refused cpu) +refused-float+)))
+  ;; floating point: the appendix's words (4.0 = 2003 4000..., -4.0 its
+  ;; complement, 0.04 octal = 1774 4000...), worked by hand
+  (with-case (m ((fad 0 #o200)) :steps 1) ((set-ra cpu #o2003400000000000) (set-st #o200 #o2003400000000000))
+    (want m "fad 4.0 + 4.0 = 8.0" (ra cpu) #o2004400000000000))
+  (with-case (m ((fsb 0 #o200)) :steps 1) ((set-ra cpu #o2003400000000000) (set-st #o200 #o2003400000000000))
+    (want m "fsb 4.0 - 4.0 = +0" (ra cpu) 0))
+  (with-case (m ((fad 0 #o200)) :steps 1) ((set-ra cpu #o2003400000000000) (set-st #o200 #o5774377777777777))
+    (want m "fad 4.0 + -4.0 = +0" (ra cpu) 0))
+  (with-case (m ((fsb 0 #o200)) :steps 1) ((set-ra cpu #o2003400000000000) (set-st #o200 #o1774400000000000))
+    (want m "fsb 4.0 - 0.04 (octal) = 3.74" (ra cpu) #o2002770000000000))
+  (with-case (m ((fmu 0 #o200)) :steps 1) ((set-ra cpu #o2003400000000000) (set-st #o200 #o5774377777777777))
+    (want m "fmu 4.0 * -4.0 = -16.0" (ra cpu) #o5772377777777777))
+  (with-case (m ((fdv 0 #o200)) :steps 1) ((set-ra cpu #o2001400000000000) (set-st #o200 #o2003400000000000))
+    (want m "fdv 1.0 / 4.0 = 0.25" (ra cpu) #o1776400000000000))
+  (with-case (m ((fdv 0 #o200)) :steps 1) ((set-ra cpu #o2001400000000000) (set-st #o200 #o2002600000000000))
+    (want m "fdv 1.0 / 3.0: rounded up" (ra cpu) #o1776525252525253)
+    (want m "fdv: no fault" (cdc48-fault cpu) 0))
+  (with-case (m ((fmu 0 #o200)) :steps 1) ((set-ra cpu #o3777400000000000) (set-st #o200 #o2002400000000000))
+    (want m "fmu past 2^1777: exponent fault" (cdc48-fault cpu) +fault-exponent+))
+  (with-case (m ((fdv 0 #o200)) :steps 1) ((set-ra cpu #o2001400000000000))
+    (want m "fdv by 0: divide fault" (cdc48-fault cpu) +fault-divide+)
+    (want m "fdv by 0: A kept" (ra cpu) #o2001400000000000)))
 
 (summary)

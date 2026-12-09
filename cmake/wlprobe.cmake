@@ -23,7 +23,7 @@ macro(xspe_wl_probe)
     else()
         file(SHA256 ${xspe_wp_src} xspe_wp_h1)
         file(SHA256 ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/window/wlraw.c xspe_wp_h2)
-        set(xspe_wp_key "${xspe_wp_display} ${xspe_wp_h1} ${xspe_wp_h2}")
+        set(xspe_wp_key "${xspe_wp_display} ${xspe_wp_h1} ${xspe_wp_h2} ${XSPE_MACHINE_DISPLAY_FOURCC}")
         if(NOT DEFINED XSPE_WL_FACTS_PROBED OR NOT "${XSPE_WL_PROBE_KEY}" STREQUAL "${xspe_wp_key}")
             file(MAKE_DIRECTORY ${xspe_wp_dir})
             execute_process(COMMAND ${CMAKE_C_COMPILER} -std=c99 -O1
@@ -33,7 +33,7 @@ macro(xspe_wl_probe)
                 message(FATAL_ERROR "tools/wlprobe does not build: ${xspe_wp_err}")
             endif()
             execute_process(COMMAND ${CMAKE_COMMAND} -E env --unset=WAYLAND_SOCKET ${xspe_wp_dir}/wlprobe
-                    ${xspe_wp_display}
+                    ${xspe_wp_display} ${XSPE_MACHINE_DISPLAY_FOURCC}
                 OUTPUT_VARIABLE xspe_wp_out ERROR_VARIABLE xspe_wp_err RESULT_VARIABLE xspe_wp_rc TIMEOUT 30
                 OUTPUT_STRIP_TRAILING_WHITESPACE)
             if(NOT xspe_wp_rc EQUAL 0 OR NOT xspe_wp_out MATCHES "^\\(.*\\)$")

@@ -82,24 +82,37 @@
         (setf (aref (rsx-display-hash rsx) b) hash (aref (rsx-display-written rsx) b) 0
               (rsx-display-shown rsx) (logior (rsx-display-shown rsx) (ash 1 b)))))))
 
-(defun rsx-flip (rsx buffer)
-  "show display buffer BUFFER: the flip is done, label 1 (what cellGcmSetWaitFlip
-   waits on) is cleared, the flip handler is owed a call, the presenter is told"
-  (declare (type rsx rsx) (type u32 buffer))
-  (setf (rsx-flip-buffer rsx) (ldb (byte 3 0) buffer)
-        (rsx-flips rsx) (wrap 32 (+ (rsx-flips rsx) 1))
+(defun rsx-flip-done (rsx)
+  "the display took the last flip: the flip is done (cellGcmGetFlipStatus), label 1 (what cellGcmSetWaitFlip waits
+   on) is cleared, the flip handler is owed a call. From then the game may write the buffer shown before it"
+  (declare (type rsx rsx))
+  (setf (rsx-flip-latch rsx) 0
         (rsx-flip-status rsx) 0
         (rsx-flip-handlers rsx) (wrap 32 (+ (rsx-flip-handlers rsx) 1)))
+  (unless (= (rsx-label-base rsx) 0)
+    (dotimes (i 4)
+      (mem-write 32 (+ (rsx-label-base rsx) #x10 (* 4 i)) 0)))
+  nil)
+
+(defun rsx-flip (rsx buffer)
+  "show display buffer BUFFER: the presenter is told (the flip event), and the flip is done (RSX-FLIP-DONE) at
+   once, or, when the machine's display takes it later (the event set RSX-FLIP-LATCH), at the display's vblank that
+   takes it. A flip before the last one was taken completes the last one first"
+  (declare (type rsx rsx) (type u32 buffer))
+  (when (= (rsx-flip-latch rsx) 1)
+    (rsx-flip-done rsx))
+  (setf (rsx-flip-buffer rsx) (ldb (byte 3 0) buffer)
+        (rsx-flips rsx) (wrap 32 (+ (rsx-flips rsx) 1)))
   ;; the abstract state's flip: a display buffer is A8R8G8B8 (CELL_GCM_SURFACE_A8R8G8B8)
   (let ((b (ldb (byte 3 0) buffer)))
     (gfx-flip (rsx-gfx rsx) b (wrap 32 (+ (rsx-local-base rsx) (aref (rsx-display-offset rsx) b)))
               (aref (rsx-display-width rsx) b) (aref (rsx-display-height rsx) b) (aref (rsx-display-pitch rsx) b)
               (rsx-color-format-code 8)))
   (rsx-display-check rsx (rsx-flip-buffer rsx))
-  (unless (= (rsx-label-base rsx) 0)
-    (dotimes (i 4)
-      (mem-write 32 (+ (rsx-label-base rsx) #x10 (* 4 i)) 0)))
-  (rsx-event rsx +rsx-event-flip+))
+  (rsx-event rsx +rsx-event-flip+)
+  (when (= (rsx-flip-latch rsx) 0)
+    (rsx-flip-done rsx))
+  nil)
 
 ;; the driver info area: 8 heads of #x40 bytes from #x10B8, each with its
 ;; flip flags word at +8

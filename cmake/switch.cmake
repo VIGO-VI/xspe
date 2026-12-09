@@ -1029,6 +1029,21 @@ endif()
 if(NOT XSPE_MACHINE_NET_SOCKETS MATCHES "^[1-9][0-9]*$")
     message(FATAL_ERROR "XSPE_MACHINE_NET_SOCKETS=${XSPE_MACHINE_NET_SOCKETS}: a count of sockets")
 endif()
+# :display-fourcc, the machine's display buffers' DRM format (XSPE_MACHINE_DISPLAY_FOURCC, 4 characters, from its
+# machine.cmake) as the number DRM gives it, the first character the low byte; 0 for a machine that names none
+set(xspe_display_fourcc 0)
+if(XSPE_MACHINE_DISPLAY_FOURCC)
+    if(NOT XSPE_MACHINE_DISPLAY_FOURCC MATCHES "^[A-Za-z0-9 ][A-Za-z0-9 ][A-Za-z0-9 ][A-Za-z0-9 ]$")
+        message(FATAL_ERROR "XSPE_MACHINE_DISPLAY_FOURCC=${XSPE_MACHINE_DISPLAY_FOURCC}: a DRM fourcc of 4 characters")
+    endif()
+    file(WRITE ${CMAKE_BINARY_DIR}/gen/fourcc.txt "${XSPE_MACHINE_DISPLAY_FOURCC}")
+    file(READ ${CMAKE_BINARY_DIR}/gen/fourcc.txt xspe_fc_hex HEX)
+    string(SUBSTRING ${xspe_fc_hex} 0 2 b0)
+    string(SUBSTRING ${xspe_fc_hex} 2 2 b1)
+    string(SUBSTRING ${xspe_fc_hex} 4 2 b2)
+    string(SUBSTRING ${xspe_fc_hex} 6 2 b3)
+    set(xspe_display_fourcc "#x${b3}${b2}${b1}${b0}")
+endif()
 if(XSPE_HOST_MAP MATCHES "^(flat|r4o28)$")
     set(xspe_host_map_lisp ":${XSPE_HOST_MAP}")
 elseif(XSPE_HOST_MAP MATCHES "^xor:([0-9A-Fa-f]+)$")
@@ -1188,7 +1203,7 @@ string(CONCAT xspe_build_text
     "(defmodel build :family build :role :build :machine :${XSPE_MACHINE}${xspe_cpu_lisp} :mode :${XSPE_MODE} :modes (${xspe_modes_lisp})\n"
     "  :rec (${xspe_rec_lisp}) :rec-host :${XSPE_HOST}\n"
     "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
-    "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS}\n"
+    "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :display-fourcc ${xspe_display_fourcc}\n"
     "  :platform :${xspe_platform_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"
     "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}${xspe_pac_lisp}\n"
     "  :features (${xspe_on}))\n")

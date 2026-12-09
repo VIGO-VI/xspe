@@ -32,6 +32,19 @@
 (defvar *am-r-size* 0 "clears refused: a target or rectangle too large")
 (defvar *am-depth* 0 "depth clears not done")
 (defvar *am-r-gpu* 0 "clears not done: no GPU, or it failed")
+;; The display of a flip shown in place is the window: it takes the flip when it gives back the buffer shown before
+;; (until then it may read it, and the game must not write it). The flip is done then, at a vblank (RSX-FLIP-LATCH)
+(declaim (type u32 *am-placed* *am-latch-buf* *am-latch-vblanks* *am-latched* *am-latch-late* *am-latch-said*))
+(defvar *am-placed* 8 "the display buffer shown in place last, 8 for none")
+(defvar *am-latch-buf* 0 "the buffer the window holds while the last flip waits for it")
+(defvar *am-latch-vblanks* 0 "vblanks the last flip waited for the window")
+(defvar *am-latched* 0 "flips done when the window gave back the buffer before")
+(defvar *am-latch-late* 0 "flips done by the bound, the window still holding the buffer before")
+(defvar *am-latch-said* 0)
+;; The bound: a window may hold a buffer for as long as it wants (a hidden surface is not drawn). A flip waits at
+;; most this many vblanks, then it is done anyway: the game may then write the buffer that the window holds, and
+;; the screen copies that buffer's next show (counted there)
+(defconstant +am-latch-max+ 6)
 
 (defun am-byte (f)
   "a clear colour channel in 0..1 as a byte"
@@ -75,10 +88,9 @@
                    (setq *am-r-gpu* (wrap 32 (+ *am-r-gpu* 1)))))))))
   nil)
 
-;; The display buffers' pixels: video out's format 0, X8R8G8B8 (vidout.lisp), the bytes X R G B in memory, as the
-;; clears above write them. As a DRM format: DRM_FORMAT_BGRX8888, 'B' 'X' '2' '4', "[31:0] B:G:R:x little endian"
-;; [DRMFOURCC]
-(defconstant +display-fourcc+ #x34325842)
+;; The display buffers' pixels as a DRM format: the machine's (machine.cmake, XSPE_MACHINE_DISPLAY_FOURCC:
+;; DRM_FORMAT_BGRX8888, video out's X8R8G8B8, the bytes X R G B in memory, as the clears above write them)
+(defconstant +display-fourcc+ (build-value :display-fourcc 0))
 
 (defun am-show-display (rsx)
   "the display buffer of the last flip shown: in place where the screen can (the window samples RSX local memory,
@@ -93,9 +105,16 @@
     (when (or (= w 0) (= h 0) (>= b (max 1 (rsx-display-count rsx))))
       (return-from am-show-display nil))
     (when (= pitch 0) (setq pitch (* 4 w)))
-    (when (= (present:present-show-guest base w h pitch +display-fourcc+ b) 1)
-      (setq *am-shown* (wrap 32 (+ *am-shown* 1)))
+    (when (and (/= +display-fourcc+ 0) (= (present:present-show-guest base w h pitch +display-fourcc+ b) 1))
+      (let ((p *am-placed*))
+        (declare (type u32 p))
+        (setq *am-shown* (wrap 32 (+ *am-shown* 1)) *am-placed* b)
+        ;; the window holds the buffer before: the flip is done when it gives it back
+        (when (and (< p 8) (/= p b) (= (present:host-scr-guest-held p) 1))
+          (setf (rsx-flip-latch rsx) 1)
+          (setq *am-latch-buf* p *am-latch-vblanks* 0)))
       (return-from am-show-display nil))
+    (setq *am-placed* 8)
     (when (= (present:present-picture w h) 1)
       (dotimes (y h)
         (let ((row (wrap 32 (+ base (* y pitch)))) (i (* y w)))
@@ -110,12 +129,32 @@
       (setq *am-shown* (wrap 32 (+ *am-shown* 1)))))
   nil)
 
+(defun am-display-vblank (rsx)
+  "a vblank: the flip that waits for the window is done once the window gave back the buffer before, or at the
+   bound"
+  (declare (type rsx rsx))
+  (when (= (rsx-flip-latch rsx) 1)
+    (cond ((= (present:host-scr-guest-held *am-latch-buf*) 0)
+           (setq *am-latched* (wrap 32 (+ *am-latched* 1)))
+           (rsx-flip-done rsx))
+          ((>= (setq *am-latch-vblanks* (+ *am-latch-vblanks* 1)) +am-latch-max+)
+           (setq *am-latch-late* (wrap 32 (+ *am-latch-late* 1)))
+           (when (= *am-latch-said* 0)
+             (setq *am-latch-said* 1)
+             (host-write-string "present: the window held display buffer ")
+             (host-write-udec *am-latch-buf*)
+             (host-write-string " for 6 vblanks: the flip is done anyway, counted")
+             (host-newline))
+           (rsx-flip-done rsx))))
+  nil)
+
 (defun rsx-event (rsx kind)
   "the RSX's events while the presenter is open: clears to the GPU, draws counted, a flip's display buffer shown"
   (declare (type rsx rsx) (type u8 kind))
   (when (= (present:pr-open present:*present*) 1)
     (cond ((= kind +rsx-event-clear+) (am-clear rsx))
           ((= kind +rsx-event-draw+) (setq *am-draws* (wrap 32 (+ *am-draws* 1))))
+          ((= kind +rsx-event-vblank+) (am-display-vblank rsx))
           ((= kind +rsx-event-flip+)
            (setq *am-flips* (wrap 32 (+ *am-flips* 1)))
            ;; the frame's end: its clears, one submission, in guest memory before the display buffer is read
@@ -129,7 +168,8 @@
 
 (defun ps3-present-status ()
   "the presenter's part of the control mode's status line"
-  (say-on 0 " amdgpu flips " (udec *am-flips*) " shown " (udec *am-shown*) " clears " (udec *am-clears*)
+  (say-on 0 " amdgpu flips " (udec *am-flips*) " shown " (udec *am-shown*) " taken by the window "
+          (udec *am-latched*) " late " (udec *am-latch-late*) " clears " (udec *am-clears*)
           " draws " (udec *am-draws*)))
 
 (defun present:present-pair-summary ()

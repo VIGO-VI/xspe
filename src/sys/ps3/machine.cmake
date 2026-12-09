@@ -17,6 +17,10 @@ set(XSPE_MACHINE_AREAS sys/ps3/lv2 sys/ps3/loader)
 set(XSPE_MACHINE_MODES hle mle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the PPU's model
 set(XSPE_MACHINE_CPU ${XSPE_PPC_MODEL})
+# the display buffers' pixel format as a DRM fourcc (cmake/switch.cmake, :display-fourcc): video out's format 0,
+# X8R8G8B8 (lv2/vidout.lisp), the bytes X R G B in memory: DRM_FORMAT_BGRX8888, "[31:0] B:G:R:x little endian"
+# [DRMFOURCC]. A window shows display memory in place only where its compositor takes this format (tools/wlprobe)
+set(XSPE_MACHINE_DISPLAY_FOURCC BX24)
 # the network state's sockets (src/lib/net.lisp): sys_net's sockets, 64
 set(XSPE_MACHINE_NET_SOCKETS 64)
 # LV2's kernel and the libraries are one area in both modes: the mode decides which libraries xspe

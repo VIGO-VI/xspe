@@ -31,7 +31,8 @@
   ;; idle check reads a flag; else the idle check asks the timeline (SYNCOBJ_QUERY) each time: it polls. guest: a
   ;; display buffer of the machine's display memory (HOST-FMEM-DISPLAY) shown in place, its pages a udmabuf of the
   ;; shared memfd that backs that memory, through zwp_linux_dmabuf_v1 (no copy between the guest and the
-  ;; compositor's sampling); else copied into the window's picture.
+  ;; compositor's sampling), where the compositor takes the machine's display format LINEAR (XSPE_MACHINE_DISPLAY_FOURCC,
+  ;; probed); else copied into the window's picture.
   :choices ((picture (dmabuf :needs (:udmabuf :wl-dmabuf-xr24-linear))
                      (shm :copies 1))
             (latch (syncobj :needs (:wl-dmabuf :wl-syncobj))
@@ -45,7 +46,7 @@
                     (none :degrades 1))
             (release (eventfd :needs (:wl-syncobj :drm-syncobj-eventfd))
                      (query :polls 1))
-            (guest (dmabuf :needs (:udmabuf :wl-dmabuf))
+            (guest (dmabuf :needs (:udmabuf :wl-dmabuf-display-linear))
                    (copy :copies 1)))
   :scanout (:source presented :complete wait-presented :poll read-events :issue (attach-damage commit)))
 

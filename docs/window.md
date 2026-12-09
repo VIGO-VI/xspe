@@ -105,11 +105,19 @@ the build can show it in place, the unix resolute backs that range with a sealed
 F_SEAL_SHRINK [LNXFCNTL]) mapped shared, as `host-fmem-share` does. The presenter then shows a flipped buffer with
 `host-scr-guest`: the screen makes a udmabuf of the buffer's pages, page-aligned with the buffer's offset in it
 [UDMABUF], and the window imports it once (linux-dmabuf, the buffer's DRM format: the PS3's X8R8G8B8 is
-DRM_FORMAT_BGRX8888 [DRMFOURCC]). Each later flip of that buffer is a commit, with no copy. A buffer is imported
+DRM_FORMAT_BGRX8888 [DRMFOURCC], the machine's `XSPE_MACHINE_DISPLAY_FOURCC`, which the build gives the Lisp as
+`:display-fourcc`). Each later flip of that buffer is a commit, with no copy. A buffer is imported
 again only when it moves, or when guest memory is mapped again (`host-fmem-gen`). `host-scr-guest-held` tells the
 guest when the window gave a buffer back. A buffer that the window still holds is not shown in place: the caller
 copies that frame, counted and said once. The way is the window's `guest` choice (docs/hostisa.md): `dmabuf` needs
-the facts `:udmabuf` and `:wl-dmabuf`, `copy` is the floor. A dynamic build checks /dev/udmabuf when the machine
+the facts `:udmabuf` and `:wl-dmabuf-display-linear`, `copy` is the floor.
+
+The window is then the display, so the guest's flip is done when the window takes it: when it gives back the buffer
+shown before (until then it may read that buffer, and the game must not write it). The RSX's flip sets
+`rsx-flip-latch` (src/isa/rsx/nv406e.lisp), and the flip is done (`rsx-flip-done`: the flip status, label 1, the flip
+handler) at the first vblank after the release. A flip waits at most 6 vblanks: a window can hold a buffer as long
+as it wants (a hidden surface is not drawn). After that, the flip is done anyway, counted and said once. A flip
+before the last one was taken completes the last one first. Test: `rsx_latch`. A dynamic build checks /dev/udmabuf when the machine
 declares its display memory. Only a build of one window has this way. A multiplexer's windows show pictures.
 
 The sw rasterizer's flip stores each pixel through `host-scr-put`, an inline store into the back end's memory in
@@ -320,9 +328,12 @@ With the window build model native and the window host wayland_raw, configure pr
 (cmake/wlprobe.cmake, tools/wlprobe): `XSPE_WAYLAND_DISPLAY` (a name in XDG_RUNTIME_DIR or a path), else
 `WAYLAND_DISPLAY`. The probe binds globals, reads the dma-buf feedback and disconnects; it makes no surface. It
 also asks the kernel: /dev/udmabuf, the dma-buf sync file ioctls, and the timeline syncobjs and the syncobj eventfd
-of the feedback's main device. Its facts become `XSPE_WINDOW_FACTS`, from which the solver chooses the ways. With no
-compositor named, the facts are `:dynamic` and the configure says so. A compositor named that cannot be probed is an
-error that gives the way out. It is probed again when the display, wlprobe.c or wlraw.c changes.
+of the feedback's main device. The machine's display format (`XSPE_MACHINE_DISPLAY_FOURCC` in its machine.cmake,
+BX24 for the PS3) is given to the probe, which reports `:wl-dmabuf-display-linear` when that format with the
+modifier LINEAR is in a tranche of the feedback. The `guest` way needs that fact. Its facts become
+`XSPE_WINDOW_FACTS`, from which the solver chooses the ways. With no compositor named, the facts are `:dynamic` and
+the configure says so. A compositor named that cannot be probed is an error that gives the way out. It is probed
+again when the display, the display format, wlprobe.c or wlraw.c changes.
 
 ## Build-time X11 facts
 

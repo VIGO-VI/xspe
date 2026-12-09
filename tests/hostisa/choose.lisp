@@ -10,10 +10,12 @@
 
 (in-package :isel)
 
-(dolist (facts '((:udmabuf :dmabuf-import-sync-file :wl-dmabuf :wl-dmabuf-xr24-linear :wl-syncobj :wl-fifo
-                  :wl-tearing :wl-commit-timing :drm-syncobj-eventfd)
+(dolist (facts '((:udmabuf :dmabuf-import-sync-file :wl-dmabuf :wl-dmabuf-xr24-linear :wl-dmabuf-display-linear
+                  :wl-syncobj :wl-fifo :wl-tearing :wl-commit-timing :drm-syncobj-eventfd)
                  nil
                  (:dmabuf-import-sync-file :wl-dmabuf :wl-dmabuf-xr24-linear :wl-fifo)
+                 ;; udmabuf and XR24, not the machine's display format: pictures by dma-buf, display memory copied
+                 (:udmabuf :wl-dmabuf :wl-dmabuf-xr24-linear)
                  :dynamic))
   (hostisa-emit-choices 'wayland-raw facts))
 

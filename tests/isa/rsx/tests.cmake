@@ -7,6 +7,8 @@ xspe_eval_test(rsx_fifo ${XSPE_CORE} ${XSPE_RSX} ${rsx_t}/util.lisp ${rsx_t}/fif
 xspe_eval_test(rsx_frames ${XSPE_CORE} ${XSPE_RSX} ${rsx_t}/util.lisp ${rsx_t}/frames.lisp)
 # immediate vertex data: the SET_VERTEX_DATA*_M methods' current values and the vertices they make
 xspe_eval_test(rsx_immediate ${XSPE_CORE} ${XSPE_RSX} ${rsx_t}/util.lisp ${rsx_t}/immediate.lisp)
+# a flip done when the machine's display takes it: at once, or later (RSX-FLIP-LATCH, RSX-FLIP-DONE)
+xspe_eval_test(rsx_latch ${XSPE_CORE} ${XSPE_RSX} ${rsx_t}/util.lisp ${rsx_t}/latch.lisp)
 # occlusion queries: GET_REPORT's report, local and in main memory
 xspe_eval_test(rsx_report ${XSPE_CORE} ${XSPE_RSX} ${rsx_t}/util.lisp ${rsx_t}/report.lisp)
 # RSX -> Vulkan: the method table, format tables against the registry, plans

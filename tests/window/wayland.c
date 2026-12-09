@@ -1185,8 +1185,9 @@ static int ways_case(int cs, int has)
 #endif
 
 #if WL_TEST_MODE == 3
-/* tools/wlprobe (PROBE) against a server of case 6 with globals HAS: its facts on stdout -> 0 as wanted */
-static int probe_case(const char *probe, int has)
+/* tools/wlprobe (PROBE) against a server of case 6 with globals HAS, asked for the display format FC (NULL: none;
+   the server's feedback has BX24 LINEAR): its facts on stdout -> 0 as wanted */
+static int probe_case(const char *probe, int has, const char *fc)
 {
 	char out[512], want[512];
 	int pfd[2], st, n = 0, r, rfd;
@@ -1200,7 +1201,10 @@ static int probe_case(const char *probe, int has)
 	if (pid == 0) {
 		dup2(pfd[1], 1);
 		close(pfd[0]);
-		execl(probe, probe, (char *)NULL);
+		if (fc)
+			execl(probe, probe, "", fc, (char *)NULL);
+		else
+			execl(probe, probe, (char *)NULL);
 		_exit(127);
 	}
 	close(pfd[1]);
@@ -1219,7 +1223,8 @@ static int probe_case(const char *probe, int has)
 	rfd = timeline_node(&dev);
 	if (rfd >= 0)
 		close(rfd);
-	snprintf(want, sizeof want, "%s%s%s%s%s%s%s%s", has & H_DMA ? " :wl-dmabuf :wl-dmabuf-xr24-linear" : "",
+	snprintf(want, sizeof want, "%s%s%s%s%s%s%s%s%s", has & H_DMA ? " :wl-dmabuf :wl-dmabuf-xr24-linear" : "",
+		 (has & H_DMA) && fc && !strcmp(fc, "BX24") ? " :wl-dmabuf-display-linear" : "",
 		 t_udmabuf_ok() ? " :udmabuf" : "", t_udmabuf_ok() && strstr(out, ":dmabuf-import-sync-file")
 							? " :dmabuf-import-sync-file" : "",
 		 (has & H_SYNC) && (has & H_DMA) && rfd >= 0 ? " :wl-syncobj" : "", has & H_FIFO ? " :wl-fifo" : "",
@@ -1275,9 +1280,11 @@ int main(int argc, char **argv)
 	(void)st;
 	CHECK(argc > 1, "wayland PROBE: the probe's path");
 	if (argc > 1) {
-		probe_case(argv[1], H_DMA | H_TEAR | H_FIFO | H_TIME | H_SYNC);
-		probe_case(argv[1], 0);
-		probe_case(argv[1], H_FIFO);
+		probe_case(argv[1], H_DMA | H_TEAR | H_FIFO | H_TIME | H_SYNC, "BX24");
+		probe_case(argv[1], 0, "BX24");
+		probe_case(argv[1], H_FIFO, NULL);
+		/* a display format the compositor does not take (AB24): no fact */
+		probe_case(argv[1], H_DMA, "AB24");
 	}
 	printf("%s\n", failed ? "FAILED" : "PASS");
 	return failed ? 1 : 0;

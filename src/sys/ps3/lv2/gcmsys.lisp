@@ -264,6 +264,8 @@
   (declare (type (unsigned-byte 64) at))
   (setq *gcm-vblank-count* (wrap 32 (+ *gcm-vblank-count* 1))
         *gcm-last-vblank-time* at)
+  ;; the display's vblank: a flip it took is done here (its flip handler then owed below, in order)
+  (rsx-event *gcm-rsx* +rsx-event-vblank+)
   ;; one call per vblank, the late ones too: the system library's interrupt thread takes the RSX's events one
   ;; sys_event_queue_receive at a time and calls the handler for each event with the vblank bit [PS3GCMSYS]
   (unless (or (= *gcm-vblank-handler* 0) (= *gcm-vblank-frequency* cell_gcm_display_frequency_disable))
@@ -284,8 +286,8 @@
   nil)
 
 (defun gcm-flip-waits-p ()
-  "does a VSYNC flip (FIFO or immediate) wait for the next vblank?"
-  (or (= (rsx-flip-wait *gcm-rsx*) 1) (= *gcm-imm-flip-pending* 1)))
+  "does a VSYNC flip (FIFO or immediate) wait for the next vblank, or a flip for the display to take it?"
+  (or (= (rsx-flip-wait *gcm-rsx*) 1) (= *gcm-imm-flip-pending* 1) (= (rsx-flip-latch *gcm-rsx*) 1)))
 
 (defun gcm-next-handler ()
   "The next handler call the RSX owes the PPU -> the OPD of the handler (0

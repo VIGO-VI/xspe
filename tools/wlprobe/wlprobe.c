@@ -5,6 +5,8 @@
  * The facts are the keywords of src/hostisa/window/wayland_raw.lisp's :needs, printed on stdout as one Lisp list:
  *   :wl-dmabuf               zwp_linux_dmabuf_v1 at version 4 or later (the feedback) [LINUXDMABUF]
  *   :wl-dmabuf-xr24-linear   XR24 with the modifier LINEAR in a tranche of its default feedback [DRMFOURCC]
+ *   :wl-dmabuf-display-linear the machine's display format (argv[2], a DRM fourcc of 4 characters: the machine's
+ *                            XSPE_MACHINE_DISPLAY_FOURCC) with the modifier LINEAR in such a tranche [DRMFOURCC]
  *   :udmabuf                 /dev/udmabuf can be opened, and makes a dma-buf of a sealed memfd [UDMABUF]
  *   :dmabuf-import-sync-file the kernel has DMA_BUF_IOCTL_EXPORT_SYNC_FILE and IMPORT_SYNC_FILE (a udmabuf's fence
  *                            exported, then imported again) [DMABUFUAPI]
@@ -20,7 +22,7 @@
  * disconnects: it makes no surface, and changes nothing of the compositor's. A compositor that cannot be reached
  * is exit 1, said.
  *
- * wlprobe [WAYLAND_DISPLAY]
+ * wlprobe [WAYLAND_DISPLAY [FOURCC]]
  */
 #ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE 1
@@ -46,6 +48,7 @@
 
 static uint32_t registry, sync_cb, sync_done, dmabuf, fbk, fbk_done, lost;
 static uint32_t has_syncobj_mgr, has_fifo, has_tearing, has_timing, tr_xr24, xr24, xr24_scanout;
+static uint32_t disp_fourcc, tr_disp, disp;   /* the machine's display format (argv[2]), 0 for none */
 static const uint8_t *ftab;
 static size_t ftab_bytes;
 static uint64_t main_dev;
@@ -114,13 +117,16 @@ static void wl_on_event(uint32_t id, uint32_t op, const uint32_t *p, uint32_t le
 				memcpy(&m, ftab + 16 * (size_t)x + 8, 8);
 				if (f == XR24 && m == 0)
 					tr_xr24 = 1;
+				if (disp_fourcc && f == disp_fourcc && m == 0)
+					tr_disp = 1;
 			}
 		} else if (op == ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_FLAGS && words >= 1) {
 			if (tr_xr24 && (p[0] & ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_FLAGS_SCANOUT))
 				xr24_scanout = 1;
 		} else if (op == ZWP_LINUX_DMABUF_FEEDBACK_V1_TRANCHE_DONE) {
 			xr24 |= tr_xr24;
-			tr_xr24 = 0;
+			disp |= tr_disp;
+			tr_xr24 = tr_disp = 0;
 		} else if (op == ZWP_LINUX_DMABUF_FEEDBACK_V1_DONE) {
 			fbk_done = 1;
 		}
@@ -251,6 +257,14 @@ int main(int argc, char **argv)
 		unsetenv("WAYLAND_SOCKET");
 		setenv("WAYLAND_DISPLAY", argv[1], 1);
 	}
+	if (argc > 2 && argv[2][0]) {
+		const unsigned char *c = (const unsigned char *)argv[2];
+		if (strlen(argv[2]) != 4) {
+			fprintf(stderr, "wlprobe: the display format %s is no DRM fourcc of 4 characters\n", argv[2]);
+			return 1;
+		}
+		disp_fourcc = (uint32_t)c[0] | (uint32_t)c[1] << 8 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 24;
+	}
 	if (wl_connect()) {
 		fprintf(stderr, "wlprobe: no Wayland compositor at %s\n",
 			getenv("WAYLAND_DISPLAY") ? getenv("WAYLAND_DISPLAY") : "(WAYLAND_DISPLAY unset)");
@@ -275,12 +289,14 @@ int main(int argc, char **argv)
 	fprintf(stderr, "wlprobe: zwp_linux_dmabuf_v1 %s, XR24 LINEAR %s; /dev/udmabuf %s; the dma-buf sync file "
 		"ioctls %s\n", dmabuf ? "4" : "no", xr24 ? (xr24_scanout ? "in a scanout tranche" : "in a tranche") : "no",
 		ud >= 0 ? "yes" : "no", imp ? "yes" : "no");
+	if (disp_fourcc)
+		fprintf(stderr, "wlprobe: the machine's display format %s LINEAR %s\n", argv[2], disp ? "in a tranche" : "no");
 	fprintf(stderr, "wlprobe: linux-drm-syncobj %s (the main device %u:%u: timelines %s); fifo %s, tearing-control "
 		"%s, commit-timing %s; the syncobj eventfd %s\n", has_syncobj_mgr ? "yes" : "no",
 		(unsigned)major((dev_t)main_dev), (unsigned)minor((dev_t)main_dev), tl ? "yes" : "no", has_fifo ? "yes" : "no", has_tearing ? "yes" : "no",
 		has_timing ? "yes" : "no", evfd ? "yes" : "no");
-	snprintf(facts, sizeof facts, "%s%s%s%s%s%s%s%s%s", dmabuf ? " :wl-dmabuf" : "",
-		 xr24 ? " :wl-dmabuf-xr24-linear" : "", ud >= 0 ? " :udmabuf" : "", imp ? " :dmabuf-import-sync-file" : "",
+	snprintf(facts, sizeof facts, "%s%s%s%s%s%s%s%s%s%s", dmabuf ? " :wl-dmabuf" : "",
+		 xr24 ? " :wl-dmabuf-xr24-linear" : "", disp ? " :wl-dmabuf-display-linear" : "", ud >= 0 ? " :udmabuf" : "", imp ? " :dmabuf-import-sync-file" : "",
 		 tl ? " :wl-syncobj" : "", has_fifo ? " :wl-fifo" : "", has_tearing ? " :wl-tearing" : "",
 		 has_timing ? " :wl-commit-timing" : "", evfd ? " :drm-syncobj-eventfd" : "");
 	printf("(%s)\n", facts[0] ? facts + 1 : "");

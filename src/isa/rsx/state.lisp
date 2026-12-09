@@ -111,6 +111,9 @@
    :type (simple-array (unsigned-byte 32) (2)))
   (flip-sync 0 :type u1)                ; 1: a flip waits for the display's next vblank (the HLE's VSYNC mode)
   (flip-wait 0 :type u8)                ; 0 none; 1 the FIFO waits at a flip for the vblank; 2 the vblank came
+  ;; 1: the display takes the last flip later (the machine's display device latches it at a later vblank): the flip
+  ;; is done at RSX-FLIP-DONE, not at the flip
+  (flip-latch 0 :type u8)
   ;; user interrupts (GCM_SET_USER_COMMAND) owed to the PPU: their causes,
   ;; the oldest at USER-HEAD
   (user-causes (make-array 16 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -171,7 +174,7 @@
            (rsx-draw-count rsx) 0 (rsx-immediate-count rsx) 0 (rsx-immediate-lost rsx) 0
            (rsx-immediate-gaps rsx) 0 (rsx-inline-fill rsx) 0 (rsx-program-uploads rsx) 0 (rsx-io-mapped rsx) 0
            (rsx-display-count rsx) 0 (rsx-flips rsx) 0 (rsx-flip-buffer rsx) 0 (rsx-flip-status rsx) 0
-           (rsx-flip-handlers rsx) 0 (rsx-flip-sync rsx) 0 (rsx-flip-wait rsx) 0 (rsx-user-head rsx) 0 (rsx-user-count rsx) 0 (rsx-transfers rsx) 0
+           (rsx-flip-handlers rsx) 0 (rsx-flip-sync rsx) 0 (rsx-flip-wait rsx) 0 (rsx-flip-latch rsx) 0 (rsx-user-head rsx) 0 (rsx-user-count rsx) 0 (rsx-transfers rsx) 0
            (rsx-blits rsx) 0 (rsx-draws rsx) 0 (rsx-clears rsx) 0 (rsx-first-draw rsx) 0 (rsx-first-content rsx) 0
            (rsx-cpu-frames rsx) 0 (rsx-display-shown rsx) 0)
      (rsx-reset-clip rsx)
@@ -182,12 +185,13 @@
 (defconstant +rsx-event-draw+ 2)     ; (gs draw ...) holds the draw, the state is the draw's
 (defconstant +rsx-event-flip+ 3)     ; RSX-FLIP-BUFFER is shown
 (defconstant +rsx-event-sync+ 4)     ; BACK_END_WRITE_SEMAPHORE_RELEASE: active colour target visible to CPU/SPU
+(defconstant +rsx-event-vblank+ 5)   ; the display's vblank: a flip it took (RSX-FLIP-LATCH) is done there
 
 ;; a machine defines it again (src/sys/ps3/present.lisp): no direct calls
 (declaim (notinline rsx-event))
 
 (defun rsx-event (rsx kind)
-  "the RSX's event sink: called after each clear, draw and flip (KIND
+  "the RSX's event sink: called after each clear, draw, flip and vblank (KIND
    +RSX-EVENT-...+). Nothing here; a machine defines it again for its presenter."
   (declare (type rsx rsx) (type u8 kind) (ignorable rsx kind))
   nil)

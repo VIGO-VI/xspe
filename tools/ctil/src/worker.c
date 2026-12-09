@@ -27,7 +27,11 @@
  * An error in a worker comes to main.c's handler, which calls worker_fail: the item and the message go to
  * the pipe (the item's number, a newline, the message), not to the terminal, and the worker ends.
  */
-#define _POSIX_C_SOURCE 200809L /* fork, pipe, poll, kill: ctil is C99 */
+/* fork, pipe, poll, kill: ctil is C99. Not on FreeBSD: there _POSIX_C_SOURCE hides the BSD types (u_int) that
+   sys/procctl.h needs, and the default environment has all of POSIX 2008 */
+#if !defined(__FreeBSD__)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "lisp.h"
 
 #include <errno.h>

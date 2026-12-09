@@ -61,6 +61,9 @@
 ;; the requests waiting for their replies (--log 2): a thread's TLS and its ASID in each, 0 free
 (declaim (type (simple-array (unsigned-byte 64) (32)) *ccplex-waiting*))
 (defparameter *ccplex-waiting* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0))
+;; each waiting request's first receive buffer (its first B descriptor): the address and the size, 0 none
+(declaim (type (simple-array (unsigned-byte 64) (32)) *ccplex-waiting-buf*))
+(defparameter *ccplex-waiting-buf* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0))
 ;; --log 3: each thread in an SVC (TLS, ASID, the SVC's number + 1), its result said when it is back at EL0
 (declaim (type (simple-array (unsigned-byte 64) (96)) *ccplex-in-svc*))
 (defparameter *ccplex-in-svc* (make-array 96 :element-type '(unsigned-byte 64) :initial-element 0))
@@ -230,6 +233,34 @@
     (setq off (+ off (* 8 (ldb (byte 4 16) w0)) (* 12 (+ (ldb (byte 4 20) w0) (ldb (byte 4 24) w0) (ldb (byte 4 28) w0)))))
     (+ tls (logand (+ off 15) (lognot 15)))))
 
+(defun ccplex-ipc-recv-buf (c tls)
+  "the first receive buffer (B descriptor) of the HIPC message in the TLS at TLS of core C: its address in the
+   low 39 bits, its size above (bit 39 up); 0 when it has none"
+  (declare (type a64 c) (type u64 tls))
+  (let* ((w0 (ccplex-user-word c tls)) (w1 (ccplex-user-word c (+ tls 4))) (off 8))
+    (declare (type u64 off))
+    (when (logbitp 31 w1)
+      (let ((sp (ccplex-user-word c (+ tls 8))))
+        (setq off (+ 12 (if (logbitp 0 sp) 8 0) (* 4 (+ (ldb (byte 4 1) sp) (ldb (byte 4 5) sp)))))))
+    (if (= (ldb (byte 4 24) w0) 0)
+        0
+        (let* ((d (+ tls off (* 8 (ldb (byte 4 16) w0)) (* 12 (ldb (byte 4 20) w0))))
+               (size (ccplex-user-word c d)) (lo (ccplex-user-word c (+ d 4))) (w2 (ccplex-user-word c (+ d 8)))
+               (addr (logior lo (ash (ldb (byte 4 28) w2) 32) (ash (ldb (byte 3 2) w2) 36)))
+               (n (logior size (ash (ldb (byte 4 24) w2) 32))))
+          (logior addr (ash (logand n #xFFFFFF) 39))))))
+
+(defun ccplex-fnv (c a n)
+  "FNV-1a (32-bit) over the N / 4 little-endian words from user VA A of core C, a word as 4 octets"
+  (declare (type a64 c) (type u64 a n))
+  (let ((h #x811C9DC5))
+    (declare (type u32 h))
+    (dotimes (k (floor n 4))
+      (let ((w (ccplex-user-word c (+ a (* 4 k)))))
+        (dotimes (j 4)
+          (setq h (wrap 32 (* (logxor h (ldb (byte 8 (* 8 j)) w)) #x01000193))))))
+    h))
+
 (defun ccplex-asid (c)
   (declare (type a64 c))
   (ldb (byte 16 48) (aref (a64-sr c) +sr-ttbr0-el1+)))
@@ -250,7 +281,8 @@
       (when (and (= slot 16) (= (aref *ccplex-waiting* (* 2 i)) 0)) (setq slot i)))
     (when (= slot 16)
       (setq slot *ccplex-waiting-next* *ccplex-waiting-next* (logand (+ *ccplex-waiting-next* 1) 15)))
-    (setf (aref *ccplex-waiting* (* 2 slot)) tid (aref *ccplex-waiting* (+ (* 2 slot) 1)) asid))
+    (setf (aref *ccplex-waiting* (* 2 slot)) tid (aref *ccplex-waiting* (+ (* 2 slot) 1)) asid
+          (aref *ccplex-waiting-buf* slot) (ccplex-ipc-recv-buf c tid)))
   nil)
 
 (declaim (type u32 *ccplex-in-svc-next*))
@@ -295,7 +327,21 @@
              " " (hex (ccplex-user-word c (+ raw 8)) 8) " " (hex (ccplex-user-word c (+ raw 12)) 8)
              " " (hex (ccplex-user-word c (+ raw 16)) 8) " " (hex (ccplex-user-word c (+ raw 20)) 8)
              " " (hex (ccplex-user-word c (+ raw 24)) 8) " " (hex (ccplex-user-word c (+ raw 28)) 8)
-             " " (hex (ccplex-user-word c (+ raw 32)) 8) " " (hex (ccplex-user-word c (+ raw 36)) 8)))))
+             " " (hex (ccplex-user-word c (+ raw 32)) 8) " " (hex (ccplex-user-word c (+ raw 36)) 8))
+        ;; its receive buffer: the first 8 words, and the first 4 of its next page when it is unaligned and
+        ;; crosses one (an unaligned buffer's head is a page of the kernel's, copied back at the reply)
+        (let* ((b (aref *ccplex-waiting-buf* i)) (a (ldb (byte 39 0) b)) (sz (ash b -39)))
+          (when (> sz 0)
+            (say 2 "nx ipc: core " (udec n) " asid " (hex (ccplex-asid c) 4) " buffer " (hex a 10) " size " (hex sz 6)
+                 " " (hex (ccplex-user-word c a) 8) " " (hex (ccplex-user-word c (+ a 4)) 8)
+                 " " (hex (ccplex-user-word c (+ a 8)) 8) " " (hex (ccplex-user-word c (+ a 12)) 8)
+                 " " (hex (ccplex-user-word c (+ a 16)) 8) " " (hex (ccplex-user-word c (+ a 20)) 8)
+                 " " (hex (ccplex-user-word c (+ a 24)) 8) " " (hex (ccplex-user-word c (+ a 28)) 8))
+            (let ((p (logand (+ a #x1000) #x7FFFFFF000)))
+              (when (and (/= (logand a #xFFF) 0) (>= (+ a sz) (+ p 16)))
+                (say 2 "nx ipc:   its page " (hex p 10) " " (hex (ccplex-user-word c p) 8) " " (hex (ccplex-user-word c (+ p 4)) 8)
+                     " " (hex (ccplex-user-word c (+ p 8)) 8) " " (hex (ccplex-user-word c (+ p 12)) 8)
+                     " fnv " (hex (ccplex-fnv c a (- p a)) 8) " " (hex (ccplex-fnv c p (min (- (+ a sz) p) #x8000)) 8)))))))))
   nil)
 
 (defun ccplex-say-ipc (n c)

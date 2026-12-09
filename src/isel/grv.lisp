@@ -53,7 +53,14 @@
 ;;;; arm's nodes join the region around it, GRV-OUT gives that arm's results, the other arm is dropped
 ;;;; (its effects are not kept).
 ;;;;
-;;;; Not yet: 64-bit and float values, rewrites of more than one node.
+;;;; Floats (f32) are 32-bit lanes: an f32 value is a +GRV-U32+ of its bits, and each float kind's meaning
+;;;; is core's (float.lisp's IEEE primitives, shade.lisp's transcendental helpers and packing), so GRV-FOLD
+;;;; is exact and a back end can be checked node by node against it. Their plans are each host's float
+;;;; forms; until a host has them, a float kind is not searched for (:float t) and its back end refuses.
+;;;; The graphics stages' kinds (inputs, outputs, constant banks, kill, sample, ddx/ddy) are shared too:
+;;;; their meanings are shade.lisp's (the inputs' and outputs' slots, SHADE-SAMPLE, SHADE-DERIVATIVE).
+;;;;
+;;;; Not yet: 64-bit values, rewrites of more than one node.
 
 (in-package :isel)
 
@@ -76,15 +83,18 @@
    then :uniform (:operands :always :never, or :region: GRV-UNIFORM's rule for the regions' nodes),
    :effect t (a store), :set (:base or a back end), :fold nil (not folded), :hoist t (no operands: made
    in region 0 wherever it is asked for), :cse nil (never found made: a region's node), :weak t (only
-   operand 0 keeps its value live: the others only order), and its meaning
-   in core's vocabulary (the last form) on 32-bit lanes; :okinds the operands' kinds (all :u32 when absent)"
+   operand 0 keeps its value live: the others only order), :float t (an f32 kind: no plan searched until
+   the hosts have float forms), and its meaning in core's vocabulary (the last form) on 32-bit lanes;
+   :okinds the operands' kinds (all :u32 when absent)"
   (let ((uniform (getf (butlast rest) :uniform :operands)) (effect (getf (butlast rest) :effect))
         (set (getf (butlast rest) :set :base)) (fold (getf (butlast rest) :fold t))
         (hoist (getf (butlast rest) :hoist)) (cse (getf (butlast rest) :cse t)) (weak (getf (butlast rest) :weak))
+        (float (getf (butlast rest) :float))
         (okinds (getf (butlast rest) :okinds (mapcar (constantly :u32) params))) (body (car (last rest))))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
        (setq *grv-kinds* (cons '(,name :params ,params :type ,type :uniform ,uniform :effect ,effect :set ,set
-                                       :fold ,fold :hoist ,hoist :cse ,cse :weak ,weak :okinds ,okinds :body ,body)
+                                       :fold ,fold :hoist ,hoist :cse ,cse :weak ,weak :float ,float :okinds ,okinds
+                                       :body ,body)
                                (remove ,name *grv-kinds* :key #'first :test #'string=)))
        ,name)))
 
@@ -145,6 +155,64 @@
 ;; out k + 1: state k); operands the states of bindings 0 .. n - 1, then the atomic's address and value
 (defgrv-kind "barrier" () :tuple :effect t :fold nil :cse nil 0)
 (defgrv-kind "atomic-add" () :tuple :uniform :never :effect t :fold nil :cse nil 0) ; IMM the binding
+
+;;; f32 lanes: core's meanings, round to nearest even where the primitive rounds
+(defgrv-kind "fadd" (a b) :u32 :float t (fadd :f32 :rne a b))
+(defgrv-kind "fsub" (a b) :u32 :float t (fsub :f32 :rne a b))
+(defgrv-kind "fmul" (a b) :u32 :float t (fmul :f32 :rne a b))
+(defgrv-kind "fmad" (a b c) :u32 :float t (fadd :f32 :rne (fmul :f32 :rne a b) c))   ; A * B + C, two roundings
+(defgrv-kind "ffma" (a b c) :u32 :float t (ffma :f32 :rne a b c))                    ; one rounding
+(defgrv-kind "fdiv" (a b) :u32 :float t (fdiv :f32 :rne a b))
+(defgrv-kind "fsqrt" (a) :u32 :float t (fsqrt :f32 :rne a))
+;; minNum and maxNum (IEEE 754-2008): a quiet NaN gives the other operand, as GPUs' min and max
+(defgrv-kind "fmin" (a b) :u32 :float t (fminnum :f32 a b))
+(defgrv-kind "fmax" (a b) :u32 :float t (fmaxnum :f32 a b))
+(defgrv-kind "frcp" (a) :u32 :float t (fdiv :f32 :rne #x3F800000 a))                 ; 1 / A, correctly rounded
+(defgrv-kind "frsq" (a) :u32 :float t (fdiv :f32 :rne #x3F800000 (fsqrt :f32 :rne a))) ; 1 / sqrt(A), two roundings
+;; shade.lisp's helpers: the host's function, exact at IEEE 754-2019 9.2's special values
+(defgrv-kind "fex2" (a) :u32 :float t (fexp2 :f32 a))
+(defgrv-kind "flg2" (a) :u32 :float t (flog2 :f32 a))
+(defgrv-kind "fsin" (a) :u32 :float t (fsin :f32 a))
+(defgrv-kind "fcos" (a) :u32 :float t (fcos :f32 a))
+(defgrv-kind "ffloor" (a) :u32 :float t (fround-int :f32 :rdn a))
+(defgrv-kind "ftrunc" (a) :u32 :float t (fround-int :f32 :rtz a))
+(defgrv-kind "ffract" (a) :u32 :float t (fsub :f32 :rne a (fround-int :f32 :rdn a)))   ; A - floor(A)
+;; the ordered comparisons: false where either is a NaN
+(defgrv-kind "flt" (a b) :bool :float t (flt :f32 a b))
+(defgrv-kind "fle" (a b) :bool :float t (fle :f32 a b))
+(defgrv-kind "feq" (a b) :bool :float t (feq :f32 a b))
+(defgrv-kind "fne" (a b) :bool :float t (if (or (= (funord :f32 a b) 1) (= (feq :f32 a b) 1)) 0 1))
+;; conversions: to an integer toward zero, saturated, a NaN 0; from one to nearest even
+(defgrv-kind "f2i" (a) :u32 :float t (wrap 32 (fcvt-to-int :f32 :rtz a -2147483648 2147483647)))
+(defgrv-kind "f2u" (a) :u32 :float t (fcvt-to-int :f32 :rtz a 0 4294967295))
+(defgrv-kind "i2f" (a) :u32 :float t (int-to-f :f32 :rne (sext 32 a)))
+(defgrv-kind "u2f" (a) :u32 :float t (int-to-f :f32 :rne a))
+;; binary16: A's f16 bits (low 16), the f32 of A's low 16 bits, and A through f16 (the RSX's H registers);
+;; packHalf2x16 and its unpacking are these and integer shifts (shade.lisp's SHADE-PACK-HALF)
+(defgrv-kind "f2h" (a) :u32 :float t (fcvt :f16 :f32 :rne a))
+(defgrv-kind "h2f" (a) :u32 :float t (fcvt :f32 :f16 :rne (logand a #xFFFF)))
+(defgrv-kind "fquant16" (a) :u32 :float t (fcvt :f32 :f16 :rne (fcvt :f16 :f32 :rne a)))
+;; one channel of packUnorm4x8 and unpackUnorm4x8 (shade.lisp's): round(clamp(A, 0, 1) * 255), A's low
+;; byte / 255
+(defgrv-kind "fpack-unorm8" (a) :u32 :float t (core::f32-round-even (fmul :f32 :rne (core::fsat a) (fconst :f32 255.0))))
+(defgrv-kind "funpack-unorm8" (a) :u32 :float t (core::shade-unorm (logand a 255) 255.0))
+
+;;; the graphics stages (shade.lisp's vocabulary); no back end lowers them yet
+;; component IMM & 3 of the stage's input slot IMM >> 2 (each lane its own)
+(defgrv-kind "input" () :u32 :uniform :never :fold nil :hoist t 0)
+;; V to component IMM & 3 of the output slot IMM >> 2, after the state S (the outputs' binding): the next
+(defgrv-kind "output" (s v) :state :effect t :fold nil 0)
+;; dword I of constant bank IMM: a dynamic index (the vertex program's a0-relative c[]), uniform when I is
+(defgrv-kind "cbank" (i) :u32 :fold nil 0)
+;; the invocation ends where P holds (its outputs not written), after the state S: the next state
+(defgrv-kind "kill" (s p) :state :effect t :fold nil :okinds (:state :bool) 0)
+;; SHADE-SAMPLE: texture unit IMM & 255, dimensionality (IMM >> 8) & 15 (shade-dim), LOD kind (IMM >> 12)
+;; & 15 (shade-lod), flags IMM >> 16 (+shade-sample-...+); operands s t r q, then the bias or level (bias,
+;; explicit) or dx's s t r and dy's s t r (gradient), none (implicit): out k component k of the texel
+(defgrv-kind "sample" () :tuple :uniform :never :fold nil :cse nil 0)
+;; SHADE-DERIVATIVE along x and y: the 2x2 quad's difference (its helper lanes run to give it)
+(defgrv-kind "ddx" (a) :u32 :uniform :never :fold nil 0)
+(defgrv-kind "ddy" (a) :u32 :uniform :never :fold nil 0)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun grv-kind-prop (name key) (getf (rest (assoc name *grv-kinds* :test #'string=)) key))
@@ -640,6 +708,13 @@
   (if (< n 2)
       (aref *grv-stage* 0)
       (grv-make-n (grv-kind "join") +grv-state+ 0 n)))
+
+(defun grv-sample (unit dim lod-kind flags n)
+  "texture UNIT sampled (DIM shade-dim, LOD-KIND shade-lod, FLAGS) at the N operands staged (s t r q, then
+   the LOD's) -> its node (out k: component k)"
+  (declare (type u32 unit dim lod-kind flags n))
+  (grv-make-n (grv-kind "sample") +grv-tuple+
+              (logior (logand unit 255) (ash (logand dim 15) 8) (ash (logand lod-kind 15) 12) (ash flags 16)) n))
 
 (defun grv-barrier (n)
   "the work group's barrier on the N states staged (of bindings 0 .. N - 1) -> its node (out k: state k)"

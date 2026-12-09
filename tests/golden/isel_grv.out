@@ -126,4 +126,77 @@ rules: the then store live, in region 0; the else store dead; the γs dead: 1
 15 const u
 16 gamma #00040003 %15 u
 17 store %7 %8 %12 u l
+floats: 1 + 2 = 3 1
+floats: 1.5 * 2 = 3 1
+floats: mad of two roundings 0 1
+floats: fma of one rounding 2^-24 1
+floats: 1 / 4 = 0.25 1
+floats: 1 / sqrt(4) = 0.5 1
+floats: 2^3 = 8 1
+floats: 2^-inf = +0 1
+floats: log2(+0) = -inf 1
+floats: sin(+inf) a NaN 1
+floats: floor(-1.5) = -2 1
+floats: trunc(-1.5) = -1 1
+floats: fract(-1.5) = 0.5 1
+floats: minNum(NaN, 2) = 2 1
+floats: maxNum(1, 2) = 2 1
+floats: NaN < 1 false 1
+floats: -0 = +0 1
+floats: NaN /= 1 false (ordered) 1
+floats: 1 /= 2 1
+floats: int(-1.5) = -1 1
+floats: int(NaN) = 0 1
+floats: uint(-1.5) = 0 1
+floats: float(-1) = -1 1
+floats: float(2^32 - 1) = 2^32 1
+floats: f16 of 1 1
+floats: f32 of f16 1 1
+floats: 1/3 through f16 1
+floats: unorm8 of 0.5 = 128 (ties to even) 1
+floats: unorm8 255 = 1 1
+graphics: input, ddx, sample not uniform; cbank of a parameter uniform, of an input not: 1
+graphics: the kill and the sample live: 1
+0 const #3F800000 u
+1 const #40000000 u
+2 const #40400000 u
+3 const #3FC00000 u
+4 const #3F800800 u
+5 const #BF801000 u
+6 const u l
+7 const #33800000 u
+8 const #40800000 u
+9 const #3E800000 u
+10 const #3F000000 u
+11 const #41000000 u
+12 const #FF800000 u
+13 const #7F800000 u
+14 const #7FC00000 u
+15 const #BFC00000 u
+16 const #C0000000 u
+17 const #BF800000 u
+18 const u
+19 const #80000000 u
+20 const #00000001 u
+21 const #FFFFFFFF u
+22 const #4F800000 u
+23 const #00003C00 u
+24 const #3EAAAAAB u
+25 const #3EAAA000 u
+26 const #00000080 u
+27 const #000000FF u
+28 state0 u l
+29 input #00000005 l
+30 param #00000001 u l
+31 cbank %30 u l
+32 cbank %29 l
+33 ddx %29 l
+34 flt %29 %6 l
+35 kill %28 %34 l
+36 sample #00000103 %29 %29 l
+37 out %36 l
+38 fadd %37 %31 l
+39 output #00000008 %35 %38 l
+40 fmul %32 %33 l
+41 output #00000009 %39 %40 l
 [exit 0]

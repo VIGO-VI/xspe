@@ -55,9 +55,11 @@
     `(lambda ,(grv-kind-prop name :params) ,(grv-kind-prop name :body)))
 
   (defun grv-rule-kinds ()
-    "the kinds that have a meaning on their operands: the ones folded"
+    "the kinds that have a meaning on their operands: the ones folded (not the f32 ones yet: the hosts'
+     float forms come with eusem's float semantics)"
     (loop for k in (grv-kind-list)
-          when (and (getf (rest k) :fold) (getf (rest k) :params)) collect (first k)))
+          when (and (getf (rest k) :fold) (getf (rest k) :params) (not (getf (rest k) :float)))
+            collect (first k)))
 
   (defun grv-kind-undefined-p (name)
     (labels ((has (f) (or (equal f '(undefined-behavior)) (and (consp f) (some #'has f)))))

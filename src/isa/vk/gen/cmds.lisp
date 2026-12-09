@@ -1559,6 +1559,12 @@
   ("pInfo" "VkSamplerCaptureDescriptorDataInfoEXT" :const :ptr 1)
   ("pData" "void" :ptr 1))
 
+(vk-command "vkWaitForPresentKHR" "VkResult" (:in "VK_KHR_present_wait" :success "VK_SUCCESS,VK_TIMEOUT,VK_SUBOPTIMAL_KHR" :errors "VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_DATE_KHR,VK_ERROR_SURFACE_LOST_KHR,VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT,VK_ERROR_UNKNOWN,VK_ERROR_VALIDATION_FAILED")
+  ("device" "VkDevice")
+  ("swapchain" "VkSwapchainKHR" :sync)
+  ("presentId" "uint64_t")
+  ("timeout" "uint64_t"))
+
 (vk-command "vkCmdBeginRendering" "void" (:in "VK_GRAPHICS_VERSION_1_3" :queues "VK_QUEUE_GRAPHICS_BIT" :pass "outside" :levels "primary,secondary" :tasks "action,state")
   ("commandBuffer" "VkCommandBuffer" :sync)
   ("pRenderingInfo" "VkRenderingInfo" :const :ptr 1))

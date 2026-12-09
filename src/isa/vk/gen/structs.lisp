@@ -1396,6 +1396,22 @@
   ("pipelineLayout" "VkPipelineLayout")
   ("set" "uint32_t"))
 
+(vk-struct "VkPhysicalDevicePresentIdFeaturesKHR" (:stype "VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR" :extends ("VkPhysicalDeviceFeatures2" "VkDeviceCreateInfo") :in "VK_KHR_present_id")
+  ("sType" "VkStructureType")
+  ("pNext" "void" :ptr 1 :optional)
+  ("presentId" "VkBool32"))
+
+(vk-struct "VkPresentIdKHR" (:stype "VK_STRUCTURE_TYPE_PRESENT_ID_KHR" :extends ("VkPresentInfoKHR") :in "VK_KHR_present_id")
+  ("sType" "VkStructureType")
+  ("pNext" "void" :const :ptr 1 :optional)
+  ("swapchainCount" "uint32_t")
+  ("pPresentIds" "uint64_t" :const :ptr 1 :len "swapchainCount" :optional))
+
+(vk-struct "VkPhysicalDevicePresentWaitFeaturesKHR" (:stype "VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR" :extends ("VkPhysicalDeviceFeatures2" "VkDeviceCreateInfo") :in "VK_KHR_present_wait")
+  ("sType" "VkStructureType")
+  ("pNext" "void" :ptr 1 :optional)
+  ("presentWait" "VkBool32"))
+
 (vk-struct "VkInputAttachmentAspectReference" (:in "VK_GRAPHICS_VERSION_1_1")
   ("subpass" "uint32_t")
   ("inputAttachmentIndex" "uint32_t")

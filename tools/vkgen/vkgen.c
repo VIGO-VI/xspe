@@ -30,6 +30,8 @@
 static const char *const EXTENSIONS[] = {
 	"VK_KHR_surface",
 	"VK_KHR_swapchain",
+	"VK_KHR_present_id",     /* the frame schedule's stamp (docs/hostisa.md) */
+	"VK_KHR_present_wait",
 	"VK_KHR_dynamic_rendering",
 	"VK_KHR_synchronization2",
 	"VK_KHR_push_descriptor",

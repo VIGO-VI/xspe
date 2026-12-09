@@ -326,7 +326,91 @@
     "the bus prefix of the memory plist M in ENV: its :bus, a symbol or a
      model form that expands to one (or to nil, no bus)"
     (let ((b (getf m :bus)))
-      (if (consp b) (static-value b env) b))))
+      (if (consp b) (static-value b env) b)))
+
+  (defun bus-order-form (order n)
+    "the ORDER argument of an N-bit flat access: none for a byte"
+    (if (= n 8) nil (list order)))
+
+  (defun bus-flat-form (flat n a order &optional (v nil write-p))
+    "the flat memory's N-bit read (or, with V, write) at A in ORDER, as FLAT, a DEFBUS's flat path
+     (the memory's :busflat), says: the wide space at A's low :space bits, or the flat memory at A,
+     or at (logand A :addr-mask)"
+    (let ((space (getf flat :space)) (mask (getf flat :addr-mask)))
+      (cond ((and space write-p) `(wmem-write ,n (ldb (byte ,space 0) ,a) ,v ,order nil))
+            (space `(wmem-read ,n (ldb (byte ,space 0) ,a) ,order))
+            (t (let ((addr (if mask `(logand ,a ,mask) a)))
+                 (if write-p
+                     `(mem-write ,n ,addr ,v ,@(bus-order-form order n))
+                     `(mem-read ,n ,addr ,@(bus-order-form order n))))))))
+
+  ;; the inline window (src/core/bus.lisp, "The window inline"): an access through a bus whose
+  ;; machine declared its map (DEFBUSMAP) compares the map's window in place, RAM's path the flat
+  ;; access with no call
+  (defparameter *bus-inline-decode-max* 1
+    "the most devices whose decode an access inlines whole; a larger map inlines the window's compare
+     and calls the bus function inside it")
+
+  (defun bus-window (devices)
+    "the window of DEVICES ((name base size ...) ...): (values lo span), every device in [lo, lo+span)"
+    (let ((lo (reduce #'min devices :key #'second))
+          (hi (reduce #'max devices :key (lambda (d) (+ (second d) (third d))))))
+      (values lo (- hi lo))))
+
+  (defun bus-in-range-form (a base size)
+    "A (a 32-bit variable) in [BASE, BASE+SIZE): one subtract and an unsigned compare, or the compare
+     alone from 0"
+    (if (= base 0) `(< ,a ,size) `(< (wrap 32 (- ,a ,base)) ,size)))
+
+  (defun bus-dispatch-form (devices a n otherwise write-p &optional v)
+    "the decode of DEVICES for the N-bit access at A (a 32-bit variable): the window's compare, then
+     each device's, its RFN (offset bytes) -> the value or (WRITE-P) WFN (offset bytes V); OTHERWISE
+     outside them all"
+    (flet ((access (base props)
+             (let ((off `(wrap 32 (- ,a ,base))))
+               (if write-p
+                   `(,(getf props :write) ,off ,(floor n 8) (wrap 64 ,v))
+                   `(wrap ,n (,(getf props :read) ,off ,(floor n 8)))))))
+      (if (rest devices)
+          (multiple-value-bind (lo span) (bus-window devices)
+            `(if ,(bus-in-range-form a lo span)
+                 (cond ,@(loop for (nil base size . props) in devices
+                               collect `(,(bus-in-range-form a base size) ,(access base props)))
+                       (t ,otherwise))
+                 ,otherwise))
+          ;; one device: its range is the window
+          (destructuring-bind (name base size . props) (first devices)
+            (declare (ignore name))
+            `(if ,(bus-in-range-form a base size) ,(access base props) ,otherwise)))))
+
+  (defun bus-access-form (m env prefix n a &optional (v nil write-p))
+    "MEM's or (with V) SET-MEM's N-bit access at A through the bus PREFIX of memory M: the call of
+     PREFIX-readN or PREFIX-writeN, or, when the machine declared PREFIX's map (DEFBUSMAP, known
+     when the access expands), the map's window compared in place: the flat memory outside it with
+     no call, the devices' decode inside it (whole when it has at most *BUS-INLINE-DECODE-MAX*
+     devices, else the bus function's call)"
+    (let* ((aw (max 32 (getf m :addr-width)))
+           (map (getf m :busmap))
+           (devices (and map (eq (getf map :prefix) prefix) (getf map :devices))))
+      (if (not devices)
+          (if write-p
+              `(,(bus-fn prefix "WRITE" n) (wrap ,aw ,a) (wrap ,n ,v))
+              `(,(bus-fn prefix "READ" n) (wrap ,aw ,a)))
+          (let* ((g (gensym "A")) (gv (gensym "V"))
+                 (order (mem-order-key (getf m :order) env))
+                 (flat (if write-p
+                           `(progn ,(bus-flat-form (getf m :busflat) n g order gv) nil)
+                           (bus-flat-form (getf m :busflat) n g order)))
+                 (call (if write-p `(,(bus-fn prefix "WRITE" n) ,g ,gv) `(,(bus-fn prefix "READ" n) ,g))))
+            (unless (= aw 32)
+              (error "the bus ~S: a map (DEFBUSMAP) over a ~D-bit address" prefix aw))
+            (when (and write-p (member n (getf (getf m :busflat) :lanes)))
+              (error "the bus ~S: a map (DEFBUSMAP) under the ~D-bit writes' data lanes" prefix n))
+            `(let ((,g (wrap 32 ,a)) ,@(when write-p `((,gv (wrap ,n ,v)))))
+               ,(if (<= (length devices) *bus-inline-decode-max*)
+                    (bus-dispatch-form devices g n flat write-p gv)
+                    (multiple-value-bind (lo span) (bus-window devices)
+                      `(if ,(bus-in-range-form g lo span) ,call ,flat)))))))))
 
 (defmacro defmem (state &key (order :be) (addr-width 32) bus space slot instances write-hook write-filter host-map)
   "declare the memory of the ISA of state type STATE: its byte ORDER (a
@@ -345,7 +429,10 @@
                (list :order ',order :addr-width ,addr-width :bus ',bus :space ,space :slot ',slot
                      :instances ,instances :write-hook ',hook :write-filter ',write-filter
                      ;; a machine's DEFMEM-HOST-MAP may come first
-                     :host-map (or ',host-map (getf (gethash ',state *mems*) :host-map)))))
+                     :host-map (or ',host-map (getf (gethash ',state *mems*) :host-map))
+                     ;; and a machine's DEFBUSMAP (src/core/bus.lisp)
+                     :busmap (getf (gethash ',state *mems*) :busmap)
+                     :busflat (getf (gethash ',state *mems*) :busflat))))
        ,@(when hook
            (if slot
                `((defun ,hook (cpu addr nbytes)
@@ -437,7 +524,7 @@
 
 (defmacro mem (n a &environment env)
   (let* ((m (env-mem env `(mem ,n))) (bus (mem-bus m env)))
-    (cond (bus `(,(bus-fn bus "READ" n) (wrap ,(max 32 (getf m :addr-width)) ,a)))
+    (cond (bus (bus-access-form m env bus n a))
           ((and (getf m :space) (getf m :slot))
            `(smem-read ,(getf m :slot) ,(getf m :space) ,n (ldb (byte ,(getf m :space) 0) ,a)
                        ,(mem-order-key (getf m :order) env)))
@@ -447,7 +534,7 @@
 
 (defmacro set-mem (n a v &environment env)
   (let* ((m (env-mem env `(set-mem ,n))) (bus (mem-bus m env)))
-    (cond (bus `(,(bus-fn bus "WRITE" n) (wrap ,(max 32 (getf m :addr-width)) ,a) (wrap ,n ,v)))
+    (cond (bus (bus-access-form m env bus n a v))
           ((and (getf m :space) (getf m :slot) (getf m :write-filter))
            (let* ((f (getf m :write-filter)) (bits (getf m :space)) (sh (getf f :page-shift))
                   (k (floor n 8)) (ad (gensym "A")) (pg (gensym "PAGES")))

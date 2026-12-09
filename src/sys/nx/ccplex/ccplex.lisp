@@ -383,6 +383,9 @@
                   " svc " (hex imm 2) " at " (hex (aref (a64-sr c) +sr-elr-el1+) 10)
                   " x0 " (hex (aref (a64-x c) 0) 16) " x1 " (hex (aref (a64-x c) 1) 16)
                   " x2 " (hex (aref (a64-x c) 2) 16) " x3 " (hex (aref (a64-x c) 3) 16))
+             ;; Break: its argument buffer (x1, x2 bytes: an abort's reason and where), 64 bytes at most
+             (when (and (= imm #x26) (>= *fmt-verbose* 2) (> (aref (a64-x c) 2) 0) (>= (aref (a64-x c) 1) #x10000))
+               (ccplex-say-bytes c (aref (a64-x c) 1) 64))
              (when (and (= imm #x1F) (>= *fmt-verbose* 2))
                (say 2 "nx ccplex: the port's name " (hex (ccplex-user-word c (aref (a64-x c) 1)) 8)
                     (hex (ccplex-user-word c (+ (aref (a64-x c) 1) 4)) 8) " (little-endian words)"))

@@ -7,6 +7,7 @@ in the commit that does it.
 
 * [The bus](#the-bus)
 * [Hexagon](#hexagon)
+* [Windows and present](#windows-and-present)
 * [Media](#media)
 * [Android](#android)
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
@@ -52,6 +53,23 @@ map's window inline in every access.
    hardware says otherwise.
 4. **The extension bits are 0 at reset.** QEMU's reset value cannot be seen, because a write always sets the bits
    before a read. Proposal: keep it.
+
+## Windows and present
+
+[docs/window.md](window.md). From the multiplexer, DOS VBE and win_raw work.
+
+1. **No copy under MAILBOX and IMMEDIATE is slower on lavapipe** (frame end to present return 21-46 ms, against
+   6-23 ms for FIFO's copy). Lavapipe likely copies to the X server inside vkQueuePresentKHR, so the direct path
+   moves that copy onto the frame thread. Options: (a) keep it and measure once on a real GPU (proposed), (b) keep
+   the copy on CPU devices as a build-time constant, (c) revert.
+2. **The display size on X11.** X11 reports it as unknown, so X11 runs pick the native layout, and winx11.c puts
+   the second window right of the first. Proposal: set the display size from RandR and call `win_place`, as
+   winsdl.c and winwin.c do.
+3. **DOS VBE.** (a) The 4F07h flip at vertical retrace against tearing (needs a second page): when a game shows
+   tearing. (b) Read the mode's 15/16-bpp field positions instead of assuming them: small, do it now.
+4. **Banked VBE 1.2** (for example the GD5430). Proposal: leave it out; a run on such a card says once that the
+   picture is not shown.
+5. **Gamepads on Windows.** Proposal: XInput, not raw HID reports.
 
 ## Media
 

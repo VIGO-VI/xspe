@@ -18,7 +18,7 @@ function(xspe_hexagon_files var models)
     if(ARGC GREATER 2 AND ARGV2)
         list(APPEND l ${d}/bus.lisp)
     endif()
-    list(APPEND l ${d}/csem.lisp ${d}/macros.lisp ${d}/ctrl.lisp ${d}/sys.lisp ${d}/fp.lisp ${d}/hvx.lisp ${d}/defhex.lisp
+    list(APPEND l ${d}/csem.lisp ${d}/macros.lisp ${d}/ctrl.lisp ${d}/sys.lisp ${d}/fp.lisp ${d}/hvx.lisp ${d}/hvxfp.lisp ${d}/defhex.lisp
         ${d}/gen/tables.lisp ${d}/gen/insns.lisp ${d}/gen/hvx.lisp ${d}/packet.lisp ${d}/asm.lisp)
     set(${var} ${l} PARENT_SCOPE)
 endfunction()

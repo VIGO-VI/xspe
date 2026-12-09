@@ -39,7 +39,7 @@ if(XSPE_MACHINE STREQUAL "cdsp" AND TARGET ${XSPE_PREFIX})
                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/hvxgen.py
                     ${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen/hvx.lisp 68 ${CMAKE_CURRENT_LIST_DIR}/hvxskip.txt
                     > ${cdsp_d}/hvx.s
-                COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -mhvx -filetype=obj
+                COMMAND ${XSPE_LLVM_MC} -triple=hexagon -mcpu=hexagonv68 -mhvx -mattr=+hvx-ieee-fp -filetype=obj
                     -o ${cdsp_d}/hvx.o ${cdsp_d}/hvx.s
                 COMMAND ${XSPE_LD_LLD} -m hexagonelf -N -Ttext=0x88900000 ${cdsp_d}/hvx.o -o ${cdsp_d}/hvx.elf
                 DEPENDS ${CMAKE_CURRENT_LIST_DIR}/hvxgen.py ${CMAKE_CURRENT_LIST_DIR}/hvxskip.txt

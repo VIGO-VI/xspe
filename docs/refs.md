@@ -4249,7 +4249,12 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   .new producer, the order, the slots), `genptr.c` (vector loads and
   stores), `translate.c`/`translate.h` and `hex_common.py` (the future
   and .tmp copies, the readers' choice, the coprocessor check),
-  `op_helper.c` (the vector stores' commit), `gen_tcg_hvx.h`, and every
+  `op_helper.c` (the vector stores' commit, and the floating-point
+  library helpers sfrecipa ... dfmpyhh for fp.lisp, with `arch.c`'s
+  recip/invsqrt common parts and tables and `fma_emu.c`'s
+  internal_mpyhh); for HVX's floating point (hvxfp.lisp):
+  `mmvec/hvx_ieee_fp.c`, `mmvec/hvx_ieee_fp.h`, `cpu.c` (hvx_fp_status's
+  default NaN); `gen_tcg_hvx.h`, and every
   board's `hvx_vec_log_length`.
 - **[QEMUHEX-RUN]** qemu-system-hexagon 11.1.91 (11.2.0-rc1), built
   here from [QEMUHEX]'s commit `08c9bbb825148dec9669f5184ecf18823bb6d631`

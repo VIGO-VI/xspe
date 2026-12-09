@@ -52,9 +52,9 @@ not give it.
 
 An instruction the description cannot run is refused with a reason
 (`refuse`, state.lisp): its execution stops with exception
-`+exc-refused+` and the reason. In v73 (`hex-refusal-count`): 112 HVX
-(the HVX floating point and qfloat: the element types sf, hf, bf and
-their f-macros; the scatters and gathers, which need the VTCM;
+`+exc-refused+` and the reason. In v73 (`hex-refusal-count`): 58 HVX
+(qfloat: the element types qf16 and qf32 and their f-macros; the
+scatters and gathers, which need the VTCM;
 vextract's READ_EXT_VREG), 6 other semantics (pause, unpause, trace, dczeroa,
 break, cabacdecbin's index). At run time (sys.lisp) the system mode
 refuses: tlbpp, a second TLB match (QEMU's imprecise 0x44), setimask
@@ -108,6 +108,15 @@ as QEMU (*unverified* on hardware). `cdsp_fplib` (tests/sys/cdsp) runs
 them on 400 single and 225 double precision cases against QEMU: the
 same results and flags.
 
+HVX's IEEE floating point (hvxfp.lisp): the sf, hf and bf elements,
+their arithmetic, min/max, compares and conversions on core's
+primitives, as QEMU's hvx_ieee_fp.c: always to nearest even, no flags,
+the default NaN 0x7FFFFFFF/0x7FFF. `cdsp_hvx` checks them against QEMU
+but the bf instructions and vconv (llvm-mc assembles them from v73 only)
+and vcvt between hf and the integers (QEMU 11.2.0-rc1 crashes on them:
+its ext.idef calls the _scalbn conversions without a float_status, a
+QEMU idiosyncrasy).
+
 ## System mode (sys.lisp)
 
 A state is one hardware thread. `sysmode` 0 is the user level alone:
@@ -150,6 +159,7 @@ the mode is User, an exception stops the run (stop 2). `sysmode` 1
 | `macros.lisp` | the f-macros of the semantics (QEMU's macros.h as facts) |
 | `ctrl.lisp` | control register reads and writes by version |
 | `fp.lisp` | floating point: USR's rounding and flags, the trap, the F2 instructions |
+| `hvxfp.lisp` | HVX's IEEE floating point: the sf, hf and bf elements |
 | `hvx.lisp` | HVX: vector elements, the operands' copies, vector loads and stores, the commit, the HVX f-macros |
 | `sys.lisp` | system mode: S and G registers, modes, events, the TLB, interrupts, the system instructions |
 | `bus.lisp` | with `XSPE_HEXAGON_BUS`: the accesses through the machine's memory map (core's `defbus`, src/core/bus.lisp) |
@@ -196,8 +206,7 @@ WORDS llvm-mc23`; `qemuref.py 23 qprog/*.s`.
 
 ## Next
 
-- HVX: the floating point and qfloat (QEMU's hvx_ieee_fp.c,
-  hvx_qfloat.c), the scatters and gathers with the VTCM, vhist's tests,
+- HVX: qfloat (QEMU's hvx_qfloat.c), the scatters and gathers with the VTCM, vhist's tests,
   the 64-byte length of V60-V65 against a reference.
 - An interrupt to the guest through the L2VIC's VID (CCR.VV1-3).
 - A recompiler after the interpreter.

@@ -44,7 +44,8 @@ of hvxgen.py, hvxskip.txt or gen/hvx.lisp, make it again:
 
     python3 tests/sys/cdsp/hvxgen.py src/isa/hexagon/gen/hvx.lisp 68 \
         tests/sys/cdsp/hvxskip.txt > hvx.s
-    llvm-mc23 -triple=hexagon -mcpu=hexagonv68 -mhvx -filetype=obj -o hvx.o hvx.s
+    llvm-mc23 -triple=hexagon -mcpu=hexagonv68 -mhvx -mattr=+hvx-ieee-fp \
+        -filetype=obj -o hvx.o hvx.s
     ld.lld23 -m hexagonelf -N -Ttext=0x88900000 hvx.o -o hvx.elf
     qemu-system-hexagon -M qcs6490-cdsp -display none -monitor none \
         -serial none -kernel hvx.elf > tests/sys/cdsp/hvx.out

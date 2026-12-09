@@ -380,27 +380,58 @@ V6_v6mpyhubs10 a04607b1
 V6_vprefixqb a553ad44
 V6_vprefixqh d4f0014e
 V6_vprefixqw 4170dcf3
-vmem load 9dab033a
-vmemu load 7d582a1d
-vmem.cur then a reader 371533b8
-a reader then vmem.cur 371533b8
-vmem.tmp then a reader cbd628f5
-a reader then vmem.tmp 1c99d31f
-vmem.tmp, the pair's other half 522a989a
-vmem post-increment f4b50b58
-vmem post-increment M0 f5d90fd8
-vmemu post-increment 7e49ce9d
-if (p0) vmem fd484ad8
-if (p1) vmem 816a6989
-if (!p1) vmem.cur fd484ad8
-vmem store af148bec
-vmem store +1 2840c3fe
-vmemu store 3fc5f1dd
-vmem store post-increment bf981c6c
-if (q1) vmem store afa745e4
-if (!q1) vmem store 8e39ceb1
-if (p0) vmem store af148bec
-if (p1) vmem store a1222761
-vmem store .new f46e5703
-vmem store .new of a pair's odd half 258a3687
-vmem store and a load of the packet 2840c3fe
+V6_vmpy_sf_sf ddfdc673
+V6_vmpy_sf_hf 6243e939
+V6_vmpy_hf_hf 0cc379a1
+V6_vdmpy_sf_hf eb1be5b7
+V6_vmpy_sf_hf_acc a1d4b114
+V6_vmpy_hf_hf_acc 859b2102
+V6_vdmpy_sf_hf_acc 9514ddd6
+V6_vadd_sf_sf 4429992a
+V6_vsub_sf_sf 9a4383d3
+V6_vadd_hf_hf 1141fafa
+V6_vsub_hf_hf 0a723e0e
+V6_vadd_sf_hf 3ef43b25
+V6_vsub_sf_hf 0c2fab19
+V6_vfmin_hf 2c8af16b
+V6_vfmin_sf 1815100c
+V6_vfmax_hf a08e0cf2
+V6_vfmax_sf affcd2a6
+V6_vfneg_hf a4cac713
+V6_vfneg_sf c483c713
+V6_vabs_hf 0c63c713
+V6_vabs_sf c483c713
+V6_vcvt_sf_hf a85e7c14
+V6_vcvt_hf_sf 0e070627
+V6_vgtsf_and faba9a9e
+V6_vgtsf_xor 7ccdf351
+V6_vgtsf_or 550dec2e
+V6_vgtsf 89e21a67
+V6_vgthf_and 2e03c5c8
+V6_vgthf_xor dc89df2f
+V6_vgthf_or 40cd10ee
+V6_vgthf 02917719
+vmem load 5d39333a
+vmemu load 3c1cda1d
+vmem.cur then a reader 77ebc3b8
+a reader then vmem.cur 77ebc3b8
+vmem.tmp then a reader f317f8f5
+a reader then vmem.tmp d1c3431f
+vmem.tmp, the pair's other half 1154089a
+vmem post-increment 358b9b58
+vmem post-increment M0 36af9fd8
+vmemu post-increment 3d733e9d
+if (p0) vmem 3e1edad8
+if (p1) vmem 4093d989
+if (!p1) vmem.cur 3e1edad8
+vmem store 6e3dfbec
+vmem store +1 0d6a33fe
+vmemu store 8037c1dd
+vmem store post-increment 7ec18c6c
+if (q1) vmem store d6e915e4
+if (!q1) vmem store ceab9eb1
+if (p0) vmem store 6e3dfbec
+if (p1) vmem store c8c8b761
+vmem store .new 1c14e703
+vmem store .new of a pair's odd half 4d30c687
+vmem store and a load of the packet 0d6a33fe

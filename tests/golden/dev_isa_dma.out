@@ -1,0 +1,37 @@
+ok ch1 address: 00012340
+ok ch1 byte 0: 00000041
+ok ch1 byte 1: 00000042
+ok ch1 byte 2: 00000043
+ok ch1 byte 3 with TC: 00010044
+ok ch1 auto-initialised: the address again: 00012340
+ok ch1 auto-initialised: the count again: 00000003
+ok status: TC of channel 1: 00000002
+ok status: TC cleared by the read: 00000000
+ok ch1 again after the reload: 00000041
+ok ch1 current address low: 00000041
+ok ch1 current address high: 00000023
+ok ch1 current count low: 00000002
+ok ch1 current count high: 00000000
+ok ch3 at 1FFFEh: 000000FF
+ok ch3 at 1FFFFh: 00000000
+ok ch3 wrapped to 10000h, not 20000h: 00010000
+ok ch3 at 10000h: 00000001
+ok ch3's last, TC: 00010002
+ok ch3 without auto-initialise: masked: 00000001
+ok ch3 masked: no transfer: 80000000
+ok mask bits at 0Fh: 3 again, 0 and 2 since the master clear: 0000000D
+ok ch5 address: the page's bits 7:1 x 128 KiB + the address x 2: 0003FFFE
+ok ch5 word at 3FFFEh: 000000FF
+ok ch5 wrapped inside its 128 KiB page: 00020000
+ok ch5 word at 20000h, TC: 00010201
+ok controller 2's status: TC of channel 5: 00000002
+ok ch0 read on a write channel: none: 80000000
+ok ch0 write: 00000000
+ok ch0 write, TC: 00010000
+ok ch0's bytes in memory: 00005AA5
+ok ch1 with the cascade masked: none: 80000000
+ok ch1 with the cascade unmasked: 00000041
+ok ch1 with controller 1 disabled: none: 80000000
+ok scratch page register 84h: 0000005C
+PASS
+[exit 0]

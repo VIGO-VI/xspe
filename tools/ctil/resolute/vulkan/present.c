@@ -2380,8 +2380,14 @@ static void *show_thread(void *arg)
 		pi.pSwapchains = scs;
 		pi.pImageIndices = index;
 		pthread_mutex_lock(&queue_lock);
-		r = vkQueueSubmit(P.queue, 1, &si, P.show_fence);
-		q = r == VK_SUCCESS ? vkQueuePresentKHR(P.queue, &pi) : VK_SUCCESS;
+		{
+			uint64_t t0 = hf_ns(), t1;
+			r = vkQueueSubmit(P.queue, 1, &si, P.show_fence);
+			cs_add(CS_SUBMIT, t0);
+			t1 = hf_ns();
+			q = r == VK_SUCCESS ? vkQueuePresentKHR(P.queue, &pi) : VK_SUCCESS;
+			cs_add(CS_PRESENT, t1);
+		}
 		if (q == VK_ERROR_OUT_OF_DATE_KHR)
 			for (k = 0; k < n; k++)
 				P.win[ws[k]].stale = 1;  /* no failure: the frame's end makes the swapchain again */
@@ -2390,6 +2396,7 @@ static void *show_thread(void *arg)
 			fail("vkQueueSubmit of the shown frame", r);
 			continue;
 		}
+		CTIL_N(frame_shown)();  /* the frame's statistics (KIT_FRAME_STATS): its present's return */
 		if (P.timing && t_end)
 			timing_note(t_end);
 		if (q < 0 && q != said_present && q != VK_ERROR_OUT_OF_DATE_KHR)
@@ -2577,25 +2584,32 @@ static int show_run(void)
 {
 	static int hooked, locks;
 	uint32_t w;
-	if (P.direct)
-		return 0;
-	for (w = 0; w < CTIL_WIN_N; w++)
-		if (show_picture(w))
-			return -1;
 	if (!locks) {
 		locks = 1;
 		pthread_mutex_init(&P.stamp_lock, NULL);
 		pthread_cond_init(&P.stamp_cond, NULL);
 		cs_open();
 	}
+	if (!hooked && CTIL_N(host_frame_on)()) {
+		/* the stamps drained (and a pending copied frame shown) at the deadline wait's wakes */
+		hooked = 1;
+		CTIL_N(frame_on_wake)(show_wake);
+	}
+	/* direct (MAILBOX, IMMEDIATE): the frame's end acquires with no wait and presents on the machine's thread
+	   already, table or not; only the stamps are added */
+	P.sched = 0;
+	if (P.direct) {
+		if (CTIL_WIN_N == 1)
+			stamp_start();
+		return 0;
+	}
+	for (w = 0; w < CTIL_WIN_N; w++)
+		if (show_picture(w))
+			return -1;
 	/* the build's table: one copied window shown on the machine's thread, unless the table says a display thread
 	   (HW_HELPER); several windows keep the display thread (one present of them all) */
 	P.sched = CTIL_WIN_N == 1 && CTIL_N(host_frame_on)() && CTIL_N(frame_way)() != CTIL_FRAME_WAY_HELPER;
 	if (P.sched) {
-		if (!hooked) {
-			hooked = 1;
-			CTIL_N(frame_on_wake)(show_wake);
-		}
 		P.pending = P.acq_pending = 0;
 		stamp_start();
 		return 0;
@@ -2687,6 +2701,8 @@ static VkResult frame_present_direct(VkCommandBuffer cb, struct target *src, uin
 	VkSwapchainKHR scs[CTIL_WIN_N];
 	uint32_t index[CTIL_WIN_N], n = 0, w;
 	VkPresentInfoKHR pi;
+	VkPresentIdKHR pid;
+	uint64_t id = 0;
 	VkResult r, q = VK_SUCCESS;
 	for (w = 0; w < CTIL_WIN_N; w++) {
 		struct swin *sw = &P.win[w];
@@ -2694,7 +2710,11 @@ static VkResult frame_present_direct(VkCommandBuffer cb, struct target *src, uin
 		if (!sw->swapchain)
 			continue;
 		/* no wait: a window whose images are all queued skips this frame (the newest one wins anyway) */
-		r = vkAcquireNextImageKHR(P.dev, sw->swapchain, 0, sw->acquired_sem[s], VK_NULL_HANDLE, &i);
+		{
+			uint64_t t0 = hf_ns();
+			r = vkAcquireNextImageKHR(P.dev, sw->swapchain, 0, sw->acquired_sem[s], VK_NULL_HANDLE, &i);
+			cs_add(CS_ACQUIRE, t0);
+		}
 		if (r == VK_ERROR_OUT_OF_DATE_KHR)
 			sw->stale = 1;
 		if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
@@ -2717,7 +2737,11 @@ static VkResult frame_present_direct(VkCommandBuffer cb, struct target *src, uin
 	si->pWaitDstStageMask = stages;
 	si->signalSemaphoreCount = n;
 	si->pSignalSemaphores = sigs;
-	r = queue_submit(si, P.fence[s]);
+	{
+		uint64_t t0 = hf_ns();
+		r = queue_submit(si, P.fence[s]);
+		cs_add(CS_SUBMIT, t0);
+	}
 	if (r != VK_SUCCESS || n == 0)
 		return r;
 	memset(&pi, 0, sizeof pi);
@@ -2727,14 +2751,38 @@ static VkResult frame_present_direct(VkCommandBuffer cb, struct target *src, uin
 	pi.swapchainCount = n;
 	pi.pSwapchains = scs;
 	pi.pImageIndices = index;
+	/* one window with VK_KHR_present_wait: the present's id, for the stamp thread (docs/hostisa.md) */
+	if (P.present_wait && n == 1 && P.stamper_on) {
+		memset(&pid, 0, sizeof pid);
+		pid.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
+		pid.swapchainCount = 1;
+		pthread_mutex_lock(&P.stamp_lock);
+		id = ++P.pid;
+		pthread_mutex_unlock(&P.stamp_lock);
+		pid.pPresentIds = &id;
+		pi.pNext = &pid;
+	}
 	pthread_mutex_lock(&queue_lock);
-	q = vkQueuePresentKHR(P.queue, &pi);
+	{
+		uint64_t t0 = hf_ns();
+		q = vkQueuePresentKHR(P.queue, &pi);
+		cs_add(CS_PRESENT, t0);
+	}
 	pthread_mutex_unlock(&queue_lock);
 	if (q == VK_ERROR_OUT_OF_DATE_KHR)
 		for (w = 0; w < CTIL_WIN_N; w++)
 			P.win[w].stale = 1;
 	else if (q < 0)
 		fail("vkQueuePresentKHR", q);
+	{
+		uint64_t seq = CTIL_N(frame_shown)();
+		if (id) {
+			pthread_mutex_lock(&P.stamp_lock);
+			P.pid_seq[id % 64] = seq;
+			pthread_cond_signal(&P.stamp_cond);
+			pthread_mutex_unlock(&P.stamp_lock);
+		}
+	}
 	if (P.timing)
 		timing_note(t_end);
 	return r;

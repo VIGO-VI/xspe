@@ -3,7 +3,7 @@
 The abstract media state (src/lib/media.lisp, tools/ctil/resolute/media) is what a run knows of the codecs the
 machines' firmware carried: streams by handle, their staged input, the last decode's output described as data,
 and the copies each path made. One back end decodes, chosen when the build is configured (`XSPE_MEDIA_HOST`):
-FFmpeg today, raw video engines' command streams and the solver's own decoders later. The back end's calls are
+FFmpeg, or the Intel GPU's video engine by command streams of our own (H.264), the solver's own decoders later. The back end's calls are
 priced as a command ISA (docs/hostisa.md), and each covered codec's bitstream is described as data
 (src/lib/mediafmt), from which a build derives what it needs. FFmpeg's decoders are the benchmark the derived ones
 are held to.
@@ -19,6 +19,7 @@ are held to.
 * [Priced as a command ISA](#priced-as-a-command-isa)
 * [Format descriptions](#format-descriptions)
 * [The benchmark](#the-benchmark)
+* [The i915 MFX back end](#the-i915-mfx-back-end)
 * [Raw video engines: the plan](#raw-video-engines-the-plan)
 * [Deriving codecs](#deriving-codecs)
 * [Users](#users)
@@ -57,13 +58,13 @@ no indirection.
 | `XSPE_MEDIA_HOST` | is | file | builds on |
 |---|---|---|---|
 | `ffmpeg` | FFmpeg 9.0.2's libavcodec decoders (mp3 fixed point, atrac3, atrac3p, atrac9, aac, mjpeg, h264) and libswscale, built from cpmfile.json's release (cmake/ffmpeg.cmake) | media/medffm.c | unix (not a cross build, not an IA-32 host) |
+| `i915` | H.264 on the Intel GPU's video engine (MFX, gen 9: the UHD 630), command streams of our own, no library; every other codec answers HOST-MEDIA-UNBUILT ([The i915 MFX back end](#the-i915-mfx-back-end)) | media/medmfx.c | unix (FreeBSD, Linux: the i915 render node) |
 | `none` | no decoder: every open answers HOST-MEDIA-UNBUILT, nothing of FFmpeg compiled or linked | media/media.c's own (the dos resolute has its own) | unix, dos |
 
 The default is ffmpeg where it builds, else none. `XSPE_WITH_FFMPEG`, the name before, is a deprecated alias for
 this cycle: configure says so and sets `XSPE_MEDIA_HOST` from it.
 
-Planned rows ([Raw video engines](#raw-video-engines-the-plan)): `i915_mfx` (the UHD 630's VDBOX by command
-streams), `nvdec` (a Tegra's or a discrete NVIDIA GPU's video engine), `vaapi` and `v4l2` (API back ends), and the
+Planned rows ([Raw video engines](#raw-video-engines-the-plan)): `nvdec` (a Tegra's or a discrete NVIDIA GPU's video engine), `vaapi` and `v4l2` (API back ends), and the
 solver's derived decoders (`derived`). A row is one line in switch.cmake and one file.
 
 ## Copies
@@ -281,11 +282,95 @@ structure cleared; FFmpeg's MP3 and ADTS parsers read one word and look up two t
 descriptions are complete, not yet a fast path: the solver's specialisation (the fields a build reads, the checks
 its streams need, a word read once) is what the "derived" column will measure.
 
+## The i915 MFX back end
+
+`XSPE_MEDIA_HOST=i915` (tools/ctil/resolute/media/medmfx.c, `CTIL_MEDIA_I915`) decodes H.264 on the video
+engine of the build's i915 model (src/isa/i915, `XSPE_I915_MODEL`: cfl, the UHD 630, device 3E98) with command
+streams of its own: no VA-API, no codec library. Every other codec answers HOST-MEDIA-UNBUILT: no other back end
+is linked beside it.
+
+What is derived, and from what:
+
+| part | from | made by |
+|---|---|---|
+| the NAL units, SPS, PPS and slice header | the H.264 description (src/lib/mediafmt/h264.lisp: the reference list modifications, prediction weights, marking operations and scaling lists kept as arrays) | tools/mediagen/c.lisp -> gen/mfmt.h |
+| the commands, their fields and defaults, the batch check (each command allowed, its length, every address in a buffer of the stream), the kernel's structures and ioctls | the i915 description (genxml gen 9 in gen/cmds.lisp, kmd.lisp) | tools/mediagen/mfx.lisp -> gen/mfxcmd.h |
+| which H.264 field each command field takes (`MFX_PIPE_MODE_SELECT`, `MFX_SURFACE_STATE`, `MFX_AVC_IMG_STATE`, `MFX_AVC_SLICE_STATE`, `MFD_AVC_BSD_OBJECT`) | src/isa/i915/mfx.lisp: `defmfx-map`, data | tools/mediagen/mfx.lisp -> `mfxm_*` in gen/mfxcmd.h |
+
+tools/mediagen/mfxgen.cmake makes both headers at build time (never committed). Written in medmfx.c: H.264's
+decoding process that is no syntax ([H264] 8.2.1 picture order counts, 8.2.4 reference lists, 8.2.5 marking,
+C.4.5.3 output order, Table 7-2's scaling list fall-back), the buffers, and the commands whose fields are
+buffers or the decoding process's state (`MFX_PIPE_BUF_ADDR_STATE`, `MFX_IND_OBJ_BASE_ADDR_STATE`,
+`MFX_BSP_BUF_BASE_ADDR_STATE`, `MFX_QM_STATE`, `MFD_AVC_PICID_STATE`, `MFX_AVC_DIRECTMODE_STATE`,
+`MFX_AVC_REF_IDX_STATE`, `MFX_AVC_WEIGHTOFFSET_STATE`), with the setters of mfxcmd.h.
+
+A picture is one batch on the VCS ring (`I915_EXEC_BSD`): `MI_FLUSH_DW` (video pipeline cache invalidate),
+`MFX_PIPE_MODE_SELECT` (AVC decode, VLD, the long format: the slice header's fields given, not parsed by the
+engine), `MFX_SURFACE_STATE`, `MFX_PIPE_BUF_ADDR_STATE`, `MFX_IND_OBJ_BASE_ADDR_STATE`,
+`MFX_BSP_BUF_BASE_ADDR_STATE`, `MFX_QM_STATE` (4x4 intra and inter; 8x8 with the 8x8 transform),
+`MFD_AVC_PICID_STATE`, `MFX_AVC_IMG_STATE`, `MFX_AVC_DIRECTMODE_STATE`; then for each slice
+`MFX_AVC_REF_IDX_STATE` (a list each), `MFX_AVC_WEIGHTOFFSET_STATE` (explicit weights), `MFX_AVC_SLICE_STATE`,
+`MFD_AVC_BSD_OBJECT`; `MI_FLUSH_DW`, `MI_BATCH_BUFFER_END`. No register is written (no `MI_LOAD_REGISTER_IMM`:
+the check refuses every command outside its table).
+
+The facts the engine showed, each held by a test:
+
+- The output after the loop filter always (`Post Deblocking Output Enable`, as Mesa's anv): right with every
+  slice's `disable_deblocking_filter_idc`.
+- `MFX_QM_STATE` takes each scaling list in raster order; the stream gives it in zig-zag order. The other order
+  differs in every byte of cqm.h264 and cqm_own.h264.
+- A PPS's list not present falls back to the defaults (rule A) after an SPS without lists, to the SPS's (rule B)
+  after one with them (7.4.2.2): x264's JVT matrices are a PPS with the flag and no list.
+- `MFD_AVC_BSD_OBJECT` starts at the slice's NAL header byte; its first macroblock bit counts the header byte,
+  the header's bits ([H264] 7.3.3, `header_bits`), CABAC's alignment and the emulation prevention bytes among
+  them ([IVAAPI] avc_get_first_mb_bit_offset_with_epb).
+- A reference list entry is `long-term << 6 | 1 << 5 | frame store id << 1` ([IVAAPI]); the frame store ids are
+  the back end's, the lowest free one a new reference.
+- The direct-mode buffer of every picture is written (its own motion vectors), so a later B picture finds them;
+  its POCs are the references' top and bottom at twice their frame store id, the current picture's at 32 and 33.
+
+Buffers: each is a GEM buffer mapped write-back (the GPU writes through the LLC: coherent), softpinned at an
+address of the back end's from 4 GiB up, every buffer of the stream in each execbuffer. The surfaces are NV12,
+tiled Y-major (128 x 32 byte tiles), the chroma from a multiple of 32 rows. The staging the guest's bytes go to
+is the GPU buffer itself: the one copy is the stage. A picture given is detiled into linear NV12, a copy
+counted as `CTIL_MEDIA_COPY_DETILE`, its crop applied by the plane addresses. `mediab_convert` converts nothing:
+the planes are the presenter's to sample ([Presenting video](#presenting-video)); grey is media.c's own.
+
+Blocking: the submit returns before the engine starts. The back end waits (GEM_WAIT, 2 s at most, then the
+stream is given up) only on a picture it gives (before the detile) and on a staging buffer or batch before it
+uses it again, three of each in turn. src/hostisa/media/i915.lisp prices the steps; the times, fbsd-srv, means:
+
+| step | kind | 320x240 | 1280x720 |
+|---|---|---|---|
+| build (parse, batch, check) | CPU | 10 us | 19 us |
+| submit (execbuffer2) | issue | 35 us | 186 us |
+| engine (submit to the end of the batch, idle before) | GPU | 1.56 ms | 1.08 ms |
+| detile | CPU | 17 us | 200 us |
+
+With the engine kept fed a picture takes less than its idle start: media_mfx's whole decode a picture (staged,
+built, submitted, waited, detiled; the stream opened and closed in it) against libavcodec on one thread:
+
+| stream | size | MFX | libavcodec |
+|---|---|---|---|
+| hd720 | 1280x720, I/P/B, CABAC | 1.18 ms | 2.67 ms |
+| b_cabac | 320x240, I/P/B pyramid, CABAC | 0.14 ms | 0.23 ms |
+| p_cavlc | 176x144, I/P, CAVLC | 0.08 ms | 0.07 ms |
+
+Refused: field pictures and MBAFF, 4:0:0, 4:2:2 and 4:4:4, more than 8 bits, slice groups, SP and SI slices,
+redundant pictures (skipped: the primary is decoded), gaps in `frame_num`, a size change with pictures still to
+give, avcC configuration (Annex B only). A stream ends with `medmfx_flush`, which gives the pictures still held
+(the HLE's end of stream has no call of the state yet).
+
+The device: the first render node whose driver is i915 and whose `I915_PARAM_CHIPSET_ID` is the model's, with
+`I915_PARAM_HAS_BSD`; a context of its own that is not recoverable (a hang bans it, nothing replays).
+
 ## Raw video engines: the plan
 
 FFmpeg decodes on the CPU while the machines have video engines of their own, and so do the hosts. The plan is to
 submit the host engine's command streams where that is plausible, as the GPU back ends do: a back end of this
-state, priced as a command ISA, its commands described as data. Planned, not built; this task touches no iGPU.
+state, priced as a command ISA, its commands described as data. i915 MFX's H.264 is built ([The i915 MFX back
+end](#the-i915-mfx-back-end)); the rest of this section is the plan as it was written, JPEG and the other engines
+still to do.
 
 **i915 MFX on the UHD 630 (gen 9), first.** The VDBOX's MFX pipeline decodes H.264 and JPEG (and MPEG-2, VC-1,
 VP8); HCP does HEVC and VP9; VDENC encodes. Its commands are already in the tree as data: src/isa/i915/gen
@@ -392,11 +477,19 @@ no HLE calls yet.
 - `media_none`: every open unbuilt, a handle never made refused; linked without FFmpeg.
 - `media_fmt`: the derived parsers against libavcodec ([Format descriptions](#format-descriptions)).
 - `isel_hostisa_media`: the command table priced.
+- `media_mfx` (the model's GPU; skipped without its render node): the i915 back end against libavcodec on
+  tests/media/data/mfx, 0 differences in every picture of 12 streams: I-only CAVLC and CABAC, P (CAVLC,
+  CABAC with explicit weights), B (CABAC pyramid with implicit weights and spatial direct; CAVLC with temporal
+  direct), JVT and own scaling lists, 4 slices a picture, 98x70 and 250x142 (cropped), 1280x720.
+- `media_mfxcs` (no GPU, no FFmpeg): the i915 back end's batches alone, buffers in host memory at a device's
+  addresses, each picture's commands held to tests/media/data/mfx/cs.txt (a review's view of a change, no proof).
+- `isel_hostisa_mfx`: the i915 back end's command table priced.
 - `media_bench` (label bench): [The benchmark](#the-benchmark).
 - The users': `hle_codec`, `hle_jpgdec`, `lower_jpgdec`; the Vita's `vita_sys` (audiodec, in a vita build).
 
 tests/media/data: synthetic streams made by tests/media/data/make.sh from FFmpeg's lavfi test sources (no game
-content): H.264 High 176x144 (x264), AAC LC in ADTS, MP3 (LAME), a baseline JPEG.
+content): H.264 High 176x144 (x264), AAC LC in ADTS, MP3 (LAME), a baseline JPEG. tests/media/data/mfx: the
+H.264 streams of media_mfx, made by its make.sh (x264 through FFmpeg, lavfi's testsrc and testsrc2).
 
 ## Decisions
 
@@ -413,9 +506,10 @@ The maintainer's answers (2026-12-09), and what was done:
 5. **A Lisp switch for none.** Not added: the build model has no media-ffmpeg / media-none feature, so the Lisp
    cannot fold `host-media-open` to HOST-MEDIA-UNBUILT at transpile time, which costs one call when a decoder is
    created. The switches are added when a machine wants its codec HLE left out of a none build.
-6. **The first raw engine.** i915 MFX H.264 and JPEG on the UHD 630: the slice header is now described (its
-   fields are MFX_AVC_SLICE_STATE's); the engine's back end is next, under the GPU rules (the render node only,
-   never the XFCE session's display, a timeout on every device run, dmesg read after each, stop at any hang).
+6. **The first raw engine.** i915 MFX on the UHD 630: H.264 done (`XSPE_MEDIA_HOST=i915`, [The i915 MFX back
+   end](#the-i915-mfx-back-end)), bit-exact against libavcodec, run under the GPU rules (the render node only,
+   never the XFCE session's display, a timeout on every device run, dmesg read after each: no hang or reset).
+   JPEG is next.
 7. **Benchmark re-run.** Skipped: FFmpeg is still the decoder, the baseline stays as measured.
 
 Open: ATRAC3 and ATRAC3plus open through the media state needs the stream's channel count and rate, which

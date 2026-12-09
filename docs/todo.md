@@ -186,10 +186,11 @@ SYSTEM"; the Cyber 18 runs core images with its teletypewriter.
 1. **ATRAC3 and ATRAC3plus through the media state.** libavcodec needs the stream's channel count and sample
    rate, and `host-media-open-config` does not pass them, so these two codecs cannot open yet. Add them with their
    first HLE user (the PS3's cellAdec).
-2. **The first raw video engine: i915 MFX.** H.264 first, then JPEG, on the UHD 630. The H.264 slice header is
-   described as data, and the per-picture MFX command sequence is in docs/media.md. Start it when no other work
-   drives the same GPU, with the GPU rules (render node only, a timeout on each run, the kernel log checked after
-   each run).
+2. **JPEG on i915 MFX.** H.264 is done (`XSPE_MEDIA_HOST=i915`, docs/media.md "The i915 MFX back end"); JPEG
+   is the same back end's next codec: `MFX_JPEG_PIC_STATE`, a `MFX_QM_STATE` a DQT table,
+   `MFX_JPEG_HUFF_TABLE_STATE` (the DHT description then keeps its counts and values), a `MFD_JPEG_BSD_OBJECT` a
+   scan, the planar output of the JPEG's sampling. With the GPU rules (render node only, a timeout on each run,
+   the kernel log checked after each run).
 
 ## Android
 

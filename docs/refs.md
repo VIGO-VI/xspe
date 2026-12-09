@@ -4670,7 +4670,14 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   src/lib/mediafmt/h264.lisp. *(The clause text transcribed from memory of
   the syntax tables, unchanged in these clauses since the 2005 editions; not
   re-read against the 06/2026 text.)* The ISO/IEC 14496-10 edition is
-  *unverified* (iso.org refuses automated reads).
+  *unverified* (iso.org refuses automated reads). The i915 MFX back end
+  (tools/ctil/resolute/media/medmfx.c) cites 7.3.3, 7.3.3.1, 7.3.3.2, 7.3.3.3
+  (the slice header, the list modification, the weight table, the marking),
+  7.4.2.1.1 and 7.4.2.2 with Table 7-2 (the scaling list fall-back rules A and
+  B), Tables 7-3 and 7-4 (the default lists), 8.5.6 (the zig-zag scans), 8.2.1
+  (picture order counts), 8.2.4 (reference lists), 8.2.5 (reference marking)
+  and C.4.5.3 (output order) *(from memory, not re-read)*; media_mfx holds
+  what follows from them to libavcodec's decode.
 - **[H273]** ITU-T. *H.273: Coding-independent code points for video signal
   type identification*, H.273 (07/2024), in force (checked on itu.int
   2026-12-09): the chroma sample locations, ranges and matrices the media
@@ -4714,9 +4721,34 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   Manual* for Kaby Lake (and Coffee Lake, the same gen 9.5 media),
   "Volume 2a: Command Reference: Instructions" and "Volume 8: Media VDBOX"
   (IHD-OS-KBL-Vol 2a, IHD-OS-KBL-Vol 8): the MFX, MFD, HCP and VDENC
-  commands' semantics, for the planned i915_mfx back end (docs/media.md).
-  *(Titles and document numbers unverified: from memory.)* The commands'
-  layouts are [MESAINTEL]'s genxml (src/isa/i915/gen/cmds.lisp).
+  commands' semantics, for the i915 MFX back end (docs/media.md, "The i915
+  MFX back end"). *(Titles and document numbers unverified: from memory;
+  not read for the back end, whose facts are [MESAINTEL]'s and [IVAAPI]'s
+  and held by media_mfx.)* The commands' layouts are [MESAINTEL]'s genxml
+  (src/isa/i915/gen/cmds.lisp).
+- **[MESAANV]** The Mesa project, *Mesa 26.3.1* ([MESAINTEL]'s tarball): its
+  Vulkan driver's H.264 decode for gen 12, read for the same commands on gen
+  9 (src/isa/i915/mfx.lisp, tools/ctil/resolute/media/medmfx.c):
+  `src/intel/vulkan/genX_cmd_video.c` (SHA-256
+  `ca184b58afe3f8138b99a896deaf3b01f01f6c288ccc7529c7a4fe1db1cca314`;
+  `anv_h264_decode_video`: the output after the loop filter, the direct-mode
+  POC list at twice the slot and 32/33 for the current picture, the BSD
+  object's error concealment), `src/intel/vulkan/anv_video.c` (`c0199713d4ceacd01ec96b2f7c7c0ae905f865429209eafdf1f97a651da399f8`;
+  `get_h264_video_mem_size`: the row stores, 64, 256, 128 and 128 bytes a
+  macroblock column) and `src/intel/vulkan/anv_image.c`
+  (`1a30fefd1000e881361c6f63d2897a5e5140c7544e1b6ecb1668bfdf2bacf698`: the
+  direct-mode buffer, 128 bytes a macroblock). MIT.
+- **[IVAAPI]** Intel Corporation. *intel-vaapi-driver* (the i965 VA-API
+  driver), `src/gen8_mfd.c`, `src/gen9_mfd.c` and `src/i965_decoder_utils.c`:
+  the long-format fields of the AVC commands (the reference list entry
+  `get_ref_idx_state_1`, the weight table's layout, the first macroblock's
+  bit with the emulation prevention bytes, `avc_get_first_mb_bit_offset_with_epb`).
+  MIT. *(Version and file contents unverified: from memory, not read; each
+  fact used is held by media_mfx's bit-exact decode.)*
+- **[LIBDRM]** The DRI project. *libdrm 2.4.134* as FreeBSD's package
+  installs it (`/usr/local/include/libdrm/i915_drm.h`, SHA-256
+  `1eae436196e69c1653004519ec1bc20060959526cf1826f1b60647dc5134cbeb`):
+  `I915_PARAM_HAS_BSD` 10 (src/isa/i915/kmd.lisp). MIT.
 - **[NVOGD]** NVIDIA. *open-gpu-doc* (github.com/NVIDIA/open-gpu-doc) and
   *open-gpu-kernel-modules*: the video engines' class headers (NVDEC's
   picture parameters), for the planned nvdec back end. *(Version

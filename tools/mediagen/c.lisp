@@ -1,0 +1,373 @@
+;;;; c.lisp - C parsers derived from the media formats' descriptions (src/lib/mediafmt), for a build.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; docs/media.md, "Format descriptions". Run by gen.cmake (ctil --eval after core, src/lib/package.lisp and
+;;;; the descriptions) into the build's gen/mfmt.h, never committed: what a build uses comes from the
+;;;; descriptions, as a build-time step. For each syntax with :root t a structure of its kept elements and
+;;;; `int mfmt_<name>(struct mfmt_bits *b, [params,] struct mfmt_<name> *o)` (0, or -1 for a stream the syntax
+;;;; refuses: an element out of its range, a check, the bits run out); the other syntaxes as static functions
+;;;; their callers' :sub reach; each table as an array; each framing as a function that finds the next unit;
+;;;; the NAL unit's payload unescaped as its :payload says. tests/media/fmt.c holds the parsers to FFmpeg's
+;;;; reading of the same streams, and tests/media/bench.c times them against FFmpeg's own.
+
+(in-package :lib)
+
+(defun mg-c (sym) (substitute #\_ #\- (string-downcase (symbol-name sym))))
+
+(defun mg-field-p (item) (and (consp item) (symbolp (car item)) (not (keywordp (car item)))))
+
+(defun mg-prop (item key) (getf (cddr item) key))
+
+;;; ---- what a syntax keeps: ((name kind ctype repvar max) ...), kind :scalar or :array
+
+(defvar *mg-kept* nil)
+(defvar *mg-locals* nil "((name . default) ...)")
+
+(defun mg-note-local (name default)
+  (unless (or (assoc name *mg-locals*) (assoc name *mg-kept*))
+    (setq *mg-locals* (append *mg-locals* (list (cons name default))))))
+
+(defun mg-ctype (type) (if (eq (car type) 'se) "int32_t" "uint32_t"))
+
+(defun mg-collect (items depth repvar rmax root)
+  (dolist (it items)
+    (cond ((mg-field-p it)
+           (let ((name (car it)))
+             (cond ((or (not root) (mg-prop it :local) (> depth 1)) (mg-note-local name (or (mg-prop it :default) 0)))
+                   ((assoc name *mg-kept*))
+                   ((= depth 0) (setq *mg-kept* (append *mg-kept* (list (list name :scalar (mg-ctype (cadr it)) nil nil (mg-prop it :default))))))
+                   (t (setq *mg-kept* (append *mg-kept* (list (list name :array (mg-ctype (cadr it)) repvar rmax nil))))))))
+          ((member (car it) '(:when :while)) (mg-collect (cddr it) depth repvar rmax root))
+          ((eq (car it) :repeat)
+           (let ((spec (cadr it)))
+             (mg-collect (cddr it) (+ depth 1) (if (= depth 0) (car spec) repvar)
+                         (if (= depth 0) (getf (cddr spec) :max) rmax) root)))
+          ((eq (car it) :let)
+           (if (and root (getf (cdddr it) :keep))
+               (unless (assoc (cadr it) *mg-kept*)
+                 (setq *mg-kept* (append *mg-kept* (list (list (cadr it) :scalar "int64_t" nil nil nil)))))
+               (mg-note-local (cadr it) 0))))))
+
+;;; ---- expressions
+
+(defvar *mg-params* nil)
+(defvar *mg-repvars* nil)
+
+(defun mg-ref (sym)
+  (let ((k (assoc sym *mg-kept*)))
+    (cond ((member sym *mg-params*) (format nil "p_~a" (mg-c sym)))
+          ((member sym *mg-repvars*) (format nil "(int64_t)i_~a" (mg-c sym)))
+          ((and k (eq (second k) :array)) (format nil "(int64_t)o->~a[i_~a]" (mg-c sym) (mg-c (fourth k))))
+          (k (format nil "(int64_t)o->~a" (mg-c sym)))
+          ((assoc sym *mg-locals*) (format nil "v_~a" (mg-c sym)))
+          (t (error "mediagen: ~A is read before it is defined" sym)))))
+
+(defun mg-join (strings sep)
+  (let ((out ""))
+    (dolist (s strings out)
+      (setq out (if (string= out "") s (concatenate 'string out sep s))))))
+
+(defun mg-table-index (name idx)
+  (let* ((dims (getf (media-table name) :dims)) (terms nil) (stride 1))
+    (do ((d (reverse dims) (cdr d)) (i (reverse idx) (cdr i)))
+        ((null d))
+      (push (format nil "(~a) * ~d" (mg-expr (car i)) stride) terms)
+      (setq stride (* stride (car d))))
+    (format nil "mfmt_tab(mfmt_tab_~a, ~d, ~a)" (mg-c name) stride (mg-join terms " + "))))
+
+(defun mg-expr (e)
+  (cond ((integerp e) (format nil "INT64_C(~d)" e))
+        ((symbolp e) (mg-ref e))
+        (t (let* ((op (car e)) (args (if (eq op :table) nil (mapcar #'mg-expr (cdr e)))))
+             (case op
+               (+ (format nil "(~a)" (mg-join args " + ")))
+               (- (if (cdr args) (format nil "(~a)" (mg-join args " - ")) (format nil "(-~a)" (car args))))
+               (* (format nil "(~a)" (mg-join args " * ")))
+               (floor (format nil "mfmt_div(b, ~a, ~a)" (first args) (second args)))
+               (mod (format nil "mfmt_mod(b, ~a, ~a)" (first args) (second args)))
+               (logand (format nil "(~a)" (mg-join args " & ")))
+               (logior (format nil "(~a)" (mg-join args " | ")))
+               (ash (format nil "mfmt_ash(~a, ~a)" (first args) (second args)))
+               (= (format nil "(~a == ~a)" (first args) (second args)))
+               (/= (format nil "(~a != ~a)" (first args) (second args)))
+               (< (format nil "(~a < ~a)" (first args) (second args)))
+               (<= (format nil "(~a <= ~a)" (first args) (second args)))
+               (> (format nil "(~a > ~a)" (first args) (second args)))
+               (>= (format nil "(~a >= ~a)" (first args) (second args)))
+               (and (format nil "(~a)" (mg-join args " && ")))
+               (or (format nil "(~a)" (mg-join args " || ")))
+               (not (format nil "(!~a)" (car args)))
+               (if (format nil "(~a ? ~a : ~a)" (first args) (second args) (third args)))
+               (member (format nil "(~a)" (mg-join (mapcar (lambda (v) (format nil "~a == ~a" (car args) v)) (cdr args))
+                                                   " || ")))
+               (:table (mg-table-index (cadr e) (cddr e)))
+               (:ceil-log2 (format nil "mfmt_ceil_log2(~a)" (car args)))
+               (:bit-pos "(int64_t)b->pos")
+               (:bits-left "((int64_t)b->bits - (int64_t)b->pos)")
+               (:more-rbsp-data "(int64_t)mfmt_more_rbsp(b)")
+               (t (error "mediagen: no expression ~A" op)))))))
+
+;;; ---- statements
+
+(defun mg-line (indent fmt &rest args)
+  (dotimes (i indent) (format t "	"))
+  (apply #'format t fmt args)
+  (format t "~%"))
+
+(defun mg-store (name)
+  (let ((k (assoc name *mg-kept*)))
+    (cond ((and k (eq (second k) :array)) (format nil "o->~a[i_~a]" (mg-c name) (mg-c (fourth k))))
+          (k (format nil "o->~a" (mg-c name)))
+          (t (format nil "v_~a" (mg-c name))))))
+
+(defun mg-read (type)
+  (ecase (car type)
+    (u (format nil "mfmt_u(b, ~a)" (mg-expr (cadr type))))
+    (ul (format nil "mfmt_ul(b, ~a)" (mg-expr (cadr type))))
+    (ue "mfmt_ue(b)")
+    (se "mfmt_se(b)")))
+
+(defun mg-items (items indent)
+  (dolist (it items)
+    (cond ((mg-field-p it)
+           (let ((conds nil))
+             (when (mg-prop it :equal) (push (format nil "t != ~d" (mg-prop it :equal)) conds))
+             (when (mg-prop it :min) (push (format nil "t < ~d" (mg-prop it :min)) conds))
+             (when (mg-prop it :max) (push (format nil "t > ~d" (mg-prop it :max)) conds))
+             (mg-line indent "{")
+             (mg-line (+ indent 1) "int64_t t = ~a; /* ~a */" (mg-read (cadr it)) (string-downcase (symbol-name (car it))))
+             (when conds (mg-line (+ indent 1) "if (~a)" (mg-join (reverse conds) " || ")))
+             (when conds (mg-line (+ indent 2) "return mfmt_refuse(b, \"~a\");" (string-downcase (symbol-name (car it)))))
+             (mg-line (+ indent 1) "~a = t;" (mg-store (car it)))
+             (mg-line indent "}")))
+          ((eq (car it) :when)
+           (mg-line indent "if (~a) {" (mg-expr (cadr it)))
+           (mg-items (cddr it) (+ indent 1))
+           (mg-line indent "}"))
+          ((eq (car it) :while)
+           (mg-line indent "while (!b->err && ~a) {" (mg-expr (cadr it)))
+           (mg-items (cddr it) (+ indent 1))
+           (mg-line indent "}"))
+          ((eq (car it) :repeat)
+           (let* ((spec (cadr it)) (v (mg-c (car spec))) (max (getf (cddr spec) :max)))
+             (mg-line indent "{")
+             (mg-line (+ indent 1) "int64_t n_~a = ~a;" v (mg-expr (cadr spec)))
+             (mg-line (+ indent 1) "if (n_~a < 0~a)" v (if max (format nil " || n_~a > ~d" v max) ""))
+             (mg-line (+ indent 2) "return mfmt_refuse(b, \"~a: count\");" v)
+             (mg-line (+ indent 1) "for (int64_t i_~a = 0; i_~a < n_~a && !b->err; i_~a++) {" v v v v)
+             (let ((*mg-repvars* (cons (car spec) *mg-repvars*)))
+               (mg-items (cddr it) (+ indent 2)))
+             (mg-line (+ indent 1) "}")
+             (mg-line indent "}")))
+          ((member (car it) '(:let :set))
+           (mg-line indent "~a = ~a;" (mg-store (cadr it)) (mg-expr (caddr it))))
+          ((eq (car it) :sub)
+           (mg-line indent "if (mfmt_~a(b~a) < 0)" (mg-c (cadr it))
+                    (mg-join (mapcar (lambda (a) (concatenate 'string ", " (mg-expr a))) (cddr it)) ""))
+           (mg-line (+ indent 1) "return -1;"))
+          ((eq (car it) :align)
+           (mg-line indent "b->pos = (b->pos + 7) & ~~7u;"))
+          ((eq (car it) :check)
+           (mg-line indent "if (!~a)" (mg-expr (cadr it)))
+           (mg-line (+ indent 1) "return mfmt_refuse(b, \"check\");"))
+          (t (error "mediagen: no item ~A" it)))))
+
+(defun mg-syntax (s)
+  (let* ((name (first s)) (props (second s)) (items (cddr s)) (root (getf props :root))
+         (*mg-kept* nil) (*mg-locals* nil) (*mg-params* (getf props :params)) (*mg-repvars* nil)
+         (c (mg-c name)))
+    (mg-collect items 0 nil nil root)
+    (format t "~%/* ~a: ~a */~%" c (getf props :spec))
+    (when root
+      (format t "struct mfmt_~a {~%" c)
+      (dolist (k *mg-kept*)
+        (if (eq (second k) :array)
+            (format t "	~a ~a[~d];~%" (third k) (mg-c (first k)) (fifth k))
+            (format t "	~a ~a;~%" (third k) (mg-c (first k)))))
+      (format t "};~%"))
+    (format t "static MFMT_FN int mfmt_~a(struct mfmt_bits *b~a~a)~%{~%" c
+            (mg-join (mapcar (lambda (v) (concatenate 'string ", int64_t p_" (mg-c v))) *mg-params*) "")
+            (if root (concatenate 'string ", struct mfmt_" c " *o") ""))
+    (dolist (l *mg-locals*)
+      (format t "	int64_t v_~a = ~d;~%" (mg-c (car l)) (cdr l)))
+    (when root
+      (format t "	memset(o, 0, sizeof *o);~%")
+      (dolist (k *mg-kept*)
+        (when (sixth k) (format t "	o->~a = ~d;~%" (mg-c (first k)) (sixth k)))))
+    (dolist (l *mg-locals*) (format t "	(void)v_~a;~%" (mg-c (car l))))
+    (mg-items items 1)
+    (format t "	return b->err ? -1 : 0;~%}~%")
+    (when root
+      (format t "#ifdef MFMT_PRINT~%static MFMT_FN void mfmt_~a_print(FILE *f, const struct mfmt_~a *o)~%{~%" c c)
+      (dolist (k *mg-kept*)
+        (unless (eq (second k) :array)
+          (format t "	fprintf(f, \" ~a=%lld\", (long long)o->~a);~%" (mg-c (first k)) (mg-c (first k)))))
+      (format t "	fprintf(f, \"\\n\");~%}~%#endif~%"))))
+
+(defun mg-table (tab)
+  (let ((name (car tab)) (vals (getf (cdr tab) :values)))
+    (format t "~%/* ~a */~%static const int64_t mfmt_tab_~a[~d] = {" (getf (cdr tab) :spec) (mg-c name) (length vals))
+    (let ((i 0))
+      (dolist (v vals)
+        (when (= (mod i 16) 0) (format t "~%	"))
+        (format t "~d," v)
+        (setq i (+ i 1))))
+    (format t "~%};~%")))
+
+(defun mg-framing (fr)
+  (let* ((name (car fr)) (p (cdr fr)) (c (mg-c name)))
+    (format t "~%/* ~a: ~a */~%" c (getf p :spec))
+    (ecase (getf p :kind)
+      (:start-code
+       ;; the next NAL unit from *AT: after a start code prefix, to the next one or the end, its trailing zero
+       ;; bytes (B.2: the next prefix's zero_byte, trailing_zero_8bits) not counted
+       (format t "static MFMT_FN int mfmt_~a_next(const uint8_t *p, uint32_t n, uint32_t *at, uint32_t *unit, uint32_t *len)~%{~%" c)
+       (format t "	uint32_t i = *at, s, e;~%")
+       (format t "	while (i + 3 <= n && !(p[i] == 0 && p[i + 1] == 0 && p[i + 2] == ~d))~%		i++;~%" (logand (getf p :prefix) 255))
+       (format t "	if (i + 3 > n)~%		return 0;~%	s = i + ~d;~%	e = s;~%" (getf p :prefix-bytes))
+       (format t "	while (e + 3 <= n && !(p[e] == 0 && p[e + 1] == 0 && p[e + 2] == ~d))~%		e++;~%" (logand (getf p :prefix) 255))
+       (format t "	if (e + 3 > n)~%		e = n;~%	*at = e;~%")
+       (format t "	while (e > s && p[e - 1] == 0)~%		e--;~%	*unit = s;~%	*len = e - s;~%	return 1;~%}~%"))
+      (:markers
+       ;; the next marker from *AT -> its code (*SEG, *LEN the segment after it, its length field first), or -1
+       (format t "static MFMT_FN int mfmt_~a_next(const uint8_t *p, uint32_t n, uint32_t *at, uint32_t *seg, uint32_t *len)~%{~%" c)
+       (format t "	uint32_t i = *at;~%	int code;~%")
+       (format t "	while (i < n && p[i] != 0x~2,'0X)~%		i++;~%" (getf p :prefix))
+       (format t "	while (i < n && p[i] == 0x~2,'0X)~%		i++;~%	if (i >= n)~%		return -1;~%	code = p[i++];~%" (getf p :prefix))
+       (format t "	switch (code) {~%")
+       (dolist (s (getf p :standalone)) (format t "	case 0x~2,'0X:~%" s))
+       (format t "		*seg = i;~%		*len = 0;~%		*at = i;~%		return code;~%	default:~%")
+       (format t "		if (i + ~d > n)~%			return -1;~%		*seg = i;~%		*len = (uint32_t)p[i] << 8 | p[i + 1];~%" (getf p :length-bytes))
+       (format t "		if (*len < 2 || i + *len > n)~%			return -1;~%		*at = i + *len;~%		return code;~%	}~%}~%"))
+      (:sync
+       ;; the next frame from *AT: a sync word at a byte, its header parsed (the unit's syntax), its length taken
+       (let ((u (mg-c (getf p :unit))) (bits (getf p :sync-bits)))
+         (format t "static MFMT_FN int64_t mfmt_~a_next(const uint8_t *p, uint32_t n, uint32_t *at, struct mfmt_~a *o)~%{~%" c u)
+         (format t "	uint32_t i;~%	for (i = *at; i + 4 <= n; i++) {~%")
+         (format t "		struct mfmt_bits b = {p + i, (n - i) * 8u, 0, 0, 0, NULL};~%")
+         (format t "		if ((((uint32_t)p[i] << 8 | p[i + 1]) >> ~d) != 0x~X)~%			continue;~%" (- 16 bits) (getf p :sync))
+         (format t "		if (mfmt_~a(&b, o) < 0 || o->~a == 0 || i + o->~a > n)~%			continue;~%" u (mg-c (getf p :length)) (mg-c (getf p :length)))
+         (format t "		*at = i + (uint32_t)o->~a;~%		return i;~%	}~%	return -1;~%}~%" (mg-c (getf p :length))))))))
+
+(defun mg-unescape (s)
+  ;; a syntax's escaped payload (:payload (:escaped :zeros Z :byte B)): B after Z zero bytes dropped
+  (let ((pl (getf (second s) :payload)))
+    (when (and pl (eq (car pl) :escaped))
+      (format t "~%/* ~a's payload, unescaped (~a) */~%" (mg-c (first s)) (getf (second s) :spec))
+      (format t "static MFMT_FN uint32_t mfmt_~a_unescape(const uint8_t *in, uint32_t n, uint8_t *out)~%{~%" (mg-c (first s)))
+      (format t "	uint32_t i, o = 0, zeros = 0;~%	for (i = 0; i < n; i++) {~%")
+      (format t "		if (zeros >= ~d && in[i] == ~d) {~%			zeros = 0;~%			continue;~%		}~%" (getf (cdr pl) :zeros) (getf (cdr pl) :byte))
+      (format t "		zeros = in[i] == 0 ? zeros + 1 : 0;~%		out[o++] = in[i];~%	}~%	return o;~%}~%"))))
+
+(format t "/* mfmt.h - parsers derived from src/lib/mediafmt by tools/mediagen/c.lisp. Made at build time; do not edit. */~%")
+(format t "#ifndef MFMT_H~%#define MFMT_H~%#include <stdint.h>~%#include <string.h>~%#ifdef MFMT_PRINT~%#include <stdio.h>~%#endif~%#if defined(__GNUC__) || defined(__clang__)~%#define MFMT_FN __attribute__((unused))~%#else~%#define MFMT_FN~%#endif~%")
+(format t "
+/* a bit reader over BITS bits at P, most significant bit of each byte first; ERR set when a read runs past
+ * them (the read gives 0), WHY what refused the stream */
+struct mfmt_bits {
+	const uint8_t *p;
+	uint32_t bits, pos;
+	int err;
+	uint32_t rbsp_end; /* the RBSP's last 1 bit (its stop bit), found once: 0 not yet */
+	const char *why;
+};
+
+static inline int mfmt_refuse(struct mfmt_bits *b, const char *why)
+{
+	b->err = 1;
+	b->why = why;
+	return -1;
+}
+
+static inline int64_t mfmt_u(struct mfmt_bits *b, int64_t n)
+{
+	uint64_t v = 0;
+	int64_t k;
+	if (n < 0 || n > 32 || (int64_t)b->pos + n > (int64_t)b->bits) {
+		b->err = 1;
+		return 0;
+	}
+	for (k = 0; k < n; k++, b->pos++)
+		v = v << 1 | (uint64_t)(b->p[b->pos >> 3] >> (7 - (b->pos & 7)) & 1);
+	return (int64_t)v;
+}
+
+static inline int64_t mfmt_ul(struct mfmt_bits *b, int64_t n)
+{
+	uint64_t v = 0;
+	int64_t k;
+	if ((b->pos & 7) || (n & 7) || n > 32 || (int64_t)b->pos + n > (int64_t)b->bits) {
+		b->err = 1;
+		return 0;
+	}
+	for (k = 0; k < n; k += 8, b->pos += 8)
+		v |= (uint64_t)b->p[b->pos >> 3] << k;
+	return (int64_t)v;
+}
+
+/* [H264] 9.1: leading zero bits, a 1, as many bits */
+static inline int64_t mfmt_ue(struct mfmt_bits *b)
+{
+	int64_t z = 0;
+	while (!b->err && mfmt_u(b, 1) == 0)
+		if (++z > 31) {
+			b->err = 1;
+			return 0;
+		}
+	return ((INT64_C(1) << z) - 1) + mfmt_u(b, z);
+}
+
+static inline int64_t mfmt_se(struct mfmt_bits *b)
+{
+	int64_t k = mfmt_ue(b);
+	return (k & 1) ? (k + 1) / 2 : -(k / 2);
+}
+
+/* [H264] 7.2 more_rbsp_data(): bits before the RBSP's stop bit (its last 1) */
+static inline int mfmt_more_rbsp(struct mfmt_bits *b)
+{
+	if (!b->rbsp_end) {
+		uint32_t i = b->bits;
+		while (i > 0 && !(b->p[(i - 1) >> 3] >> (7 - ((i - 1) & 7)) & 1))
+			i--;
+		b->rbsp_end = i; /* one past the stop bit */
+	}
+	return b->rbsp_end > 0 && b->pos + 1 < b->rbsp_end;
+}
+
+static inline int64_t mfmt_div(struct mfmt_bits *b, int64_t x, int64_t y)
+{
+	if (y == 0) {
+		b->err = 1;
+		return 0;
+	}
+	return x / y - ((x % y != 0) && ((x < 0) != (y < 0)));
+}
+
+static inline int64_t mfmt_mod(struct mfmt_bits *b, int64_t x, int64_t y)
+{
+	return x - mfmt_div(b, x, y) * y;
+}
+
+static inline int64_t mfmt_ash(int64_t x, int64_t n)
+{
+	return n >= 0 ? (int64_t)((uint64_t)x << n) : x >> -n;
+}
+
+static inline int64_t mfmt_ceil_log2(int64_t x)
+{
+	int64_t n = 0;
+	while ((INT64_C(1) << n) < x)
+		n++;
+	return n;
+}
+
+static inline int64_t mfmt_tab(const int64_t *t, int64_t size, int64_t i)
+{
+	return i >= 0 && i < size ? t[i] : 0;
+}
+")
+(dolist (tab *media-tables*) (mg-table tab))
+(dolist (s *media-syntaxes*) (mg-syntax s) (mg-unescape s))
+(dolist (fr *media-framings*) (mg-framing fr))
+(format t "~%#endif~%")

@@ -425,6 +425,8 @@ endforeach()
 include(${CMAKE_CURRENT_SOURCE_DIR}/xcc/tests.cmake)
 # the abstract window state's (tests/window), on its own line too
 include(${CMAKE_CURRENT_SOURCE_DIR}/window/tests.cmake)
+# the media state's and the media formats' (tests/media), on its own line too
+include(${CMAKE_CURRENT_SOURCE_DIR}/media/tests.cmake)
 # tools/emummc's
 include(${CMAKE_CURRENT_SOURCE_DIR}/emummc/tests.cmake)
 # D3D12 resolute C99 test when src/isa/dx12 is not yet in XSPE_ISAS

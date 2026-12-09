@@ -25,7 +25,11 @@ xspe_cost_gpu_for(XSPE_HOST_COST_GPU XSPE_HOST_COST_GPU_WHY "${XSPE_VK_VENDOR_ID
     "${XSPE_VK_DEVICE_NAME}" ${PROJECT_SOURCE_DIR})
 
 if(XSPE_VK_DEVICE_NAME STREQUAL "")
-    message(STATUS "Build GPU: no Vulkan device (XSPE_VK_LIMITS=${XSPE_VK_LIMITS}), cost model ${XSPE_HOST_COST_GPU}")
+    set(xspe_hg_cost ${XSPE_HOST_COST_GPU})
+    if(DEFINED XSPE_COST_GPU AND NOT XSPE_COST_GPU STREQUAL "auto")
+        set(xspe_hg_cost "${XSPE_COST_GPU} (XSPE_COST_GPU)")
+    endif()
+    message(STATUS "Build GPU: no Vulkan device (XSPE_VK_LIMITS=${XSPE_VK_LIMITS}), cost model ${xspe_hg_cost}")
 else()
     message(STATUS "Build GPU: Vulkan GPU ${XSPE_VK_GPU}, ${XSPE_VK_DEVICE_NAME}, "
         "cost model ${XSPE_HOST_COST_GPU} (${XSPE_HOST_COST_GPU_WHY})")

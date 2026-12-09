@@ -144,6 +144,7 @@
   (defun dev-ref-map-bytes (map)
     (or (cddr (assoc map *dev-maps*)) (error "the reference has no map ~D" map))))
 
+(declaim (notinline dev-ref-open dev-ref-ioctl))
 (defun dev-ref-open (path n)
   "the reference kernel's open: an fd, or -errno (no driver's kernel: ENOENT)"
   (declare (ignore path n))

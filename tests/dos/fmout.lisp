@@ -1,4 +1,4 @@
-;;;; fmout.lisp - the DOS host's real OPL (host-fm-*): found, a note's writes kept until the ring plays them.
+;;;; fmout.lisp - the DOS host's real OPL (host-synth-*): found, a note's writes kept until the ring plays them.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; tests/dos/tests.cmake runs it in 86Box with a card (muted) and BLASTER set (dos_fmout_*): the host
@@ -15,25 +15,25 @@
     (declare (type u64 at))
     (if (= on 1)
         (progn
-          (host-fm-write #x01 #x20 at)
-          (host-fm-write #x20 #x01 at) (host-fm-write #x40 #x10 at) (host-fm-write #x60 #xF0 at) (host-fm-write #x80 #x77 at)
-          (host-fm-write #x23 #x01 at) (host-fm-write #x43 #x00 at) (host-fm-write #x63 #xF0 at) (host-fm-write #x83 #x77 at)
-          (host-fm-write #xA0 #x98 at) (host-fm-write #xB0 #x31 at))
-        (host-fm-write #xB0 #x11 at)))
+          (host-synth-write #x01 #x20 at)
+          (host-synth-write #x20 #x01 at) (host-synth-write #x40 #x10 at) (host-synth-write #x60 #xF0 at) (host-synth-write #x80 #x77 at)
+          (host-synth-write #x23 #x01 at) (host-synth-write #x43 #x00 at) (host-synth-write #x63 #xF0 at) (host-synth-write #x83 #x77 at)
+          (host-synth-write #xA0 #x98 at) (host-synth-write #xB0 #x31 at))
+        (host-synth-write #xB0 #x11 at)))
   nil)
 
 (define-entry main "main" ()
   (let ((ok (aout-start 44100)) (m 0))
     (declare (type u32 ok m))
-    (setq m (if (= (host-fm-open 3) 1) 3 (if (= (host-fm-open 2) 1) 2 0)))
+    (setq m (if (= (host-synth-open 3) 1) 3 (if (= (host-synth-open 2) 1) 2 0)))
     (host-write-string "fm ") (host-write-dec m) (host-newline)
     (when (and (= ok 1) (> m 0))
       (let ((rate (aout-rate)))
         (declare (type u32 rate))
         (note 1)
-        (host-write-string "kept ") (host-write-dec (host-fm-pending)) (host-newline)
+        (host-write-string "kept ") (host-write-dec (host-synth-pending)) (host-newline)
         (dotimes (k rate) (aout-frame 0 0))
         (note 0)
         (dotimes (k (+ (floor rate 2) 4096)) (aout-frame 0 0))
-        (host-write-string "kept after ") (host-write-dec (host-fm-pending)) (host-newline)))
+        (host-write-string "kept after ") (host-write-dec (host-synth-pending)) (host-newline)))
     0))

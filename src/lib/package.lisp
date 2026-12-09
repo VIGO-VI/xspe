@@ -29,7 +29,7 @@
     #:host-pad-state #:pad-map #:audio-put #:host-pad-axes #:host-pointer #:host-key-event #:host-file-dirent #:host-audio-block #:host-audio-period
     #:*ref-audio-blocks* #:*ref-audio-periods* #:*ref-audio-sum*
     ;; the audio state's output: the host's ring, AUDIO-PUT's stream (audout.lisp)
-    #:host-audio-info #:host-audio-open #:host-audio-commit #:host-audio-played #:host-audio-wait #:aout-start #:aout-pos #:host-fm-open #:host-fm-write #:host-fm-pending #:aout-dropped #:aout-rate #:aout-interp #:aout-rule #:aout-frame
+    #:host-audio-info #:host-audio-open #:host-audio-commit #:host-audio-played #:host-audio-wait #:aout-start #:aout-pos #:aout-synth-chip #:aout-synth-notes #:syn-release #:*ref-synth-chip* #:*ref-synth-log* #:host-synth-open #:host-synth-write #:host-synth-pending #:aout-dropped #:aout-rate #:aout-interp #:aout-rule #:aout-frame
     #:*ref-aout-rate* #:*ref-aout-interp* #:*ref-aout-native* #:*ref-aout-frames* #:*ref-aout-commits*
     #:*ref-aout-hash* #:*ref-aout-opened* #:*ref-aout-keep* #:*ref-aout-kept*
     #:*ref-aout-format* #:*ref-aout-card* #:*ref-aout-played* #:*ref-aout-waits*

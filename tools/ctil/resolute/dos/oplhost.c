@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  *
- * oplhost.c - the DOS host's real FM chip (src/lib/audout.lisp host-fm-*): one OPL of the machine played on
+ * oplhost.c - the DOS host's real FM chip (src/lib/audout.lisp host-synth-*): one OPL of the machine played on
  * the card's own OPL at 388h (an AdLib, or a Sound Blaster's), in step with the audio ring.
  *
  * The chip is found as programs found it ([ADLIBPG]; [86BOX] snd_opl3_nuked.c answers so): the
@@ -85,7 +85,7 @@ static void chip_reset(void)
 		chip_write(r, 0);
 }
 
-uint32_t CTIL_N(host_fm_open)(uint32_t model)
+uint32_t CTIL_N(host_synth_open)(uint32_t model)
 {
 	if (fm.state == 0)
 		probe();
@@ -106,7 +106,7 @@ void fm_drain(uint64_t played)
 	}
 }
 
-void CTIL_N(host_fm_write)(uint32_t reg, uint32_t val, uint64_t frame)
+void CTIL_N(host_synth_write)(uint32_t reg, uint32_t val, uint64_t frame)
 {
 	uint32_t i;
 	if (!fm.open)
@@ -124,4 +124,4 @@ void CTIL_N(host_fm_write)(uint32_t reg, uint32_t val, uint64_t frame)
 	fm.n++;
 }
 
-uint32_t CTIL_N(host_fm_pending)(void) { return fm.n; }
+uint32_t CTIL_N(host_synth_pending)(void) { return fm.n; }

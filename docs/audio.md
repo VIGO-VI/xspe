@@ -343,8 +343,8 @@ registers, the latches, the reset and the DRAM DMA are [GUS-SDK]'s.
 ### A real OPL
 
 A machine's OPL can play on the host's own chip instead of the reference:
-`host-fm-open` (1 when the host has a chip for the model, reset), then
-each register write the program makes goes to `host-fm-write` with the
+`host-synth-open` (1 when the host has a chip for the model, reset), then
+each register write the program makes goes to `host-synth-write` with the
 output frame it belongs to (`aout-pos`). The machine chooses the one OPL
 (`opl-use-host`: on the q35, the AdLib's, else the Sound Blaster's); that
 chip's samples are then silence in the mix, its timers and status still
@@ -356,7 +356,7 @@ found by its timer 1 and told apart by its status bits 2:1 ([ADLIBPG],
 is kept until the card plays its frame (each poll of the frames played
 makes those due), so the FM and the PCM made at the same machine time
 sound together, both a ring late. With no card output, a write is made at
-once. The other hosts have no chip (`host-fm-open` is 0). `dos_fmout_sb16`
+once. The other hosts have no chip (`host-synth-open` is 0). `dos_fmout_sb16`
 and `_sb20`: the YMF262 and the YM3812 found, a note's writes kept until
 played. What the chip plays is not compared.
 

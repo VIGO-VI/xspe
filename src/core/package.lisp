@@ -20,13 +20,13 @@
     #:aud-src #:make-aud-src #:aud-src-set #:aud-src-rate #:aud-src-frame #:aud-src-push #:aud-src-take #:aud-src-n
     #:aud-src-made #:aud-src-under #:aud-src-over #:aud-src-rs
     ;; the wavetable voices (audwt.lisp)
-    #:+wt-voices+ #:+wt-mem+ #:+wt-frac+ #:+wt-on+ #:+wt-16bit+ #:+wt-loop+ #:+wt-bidi+ #:+wt-back+ #:+wt-irq+ #:+wt-unsigned+
+    #:+wt-voices+ #:+wt-mem+ #:+wt-frac+ #:+wt-on+ #:+wt-16bit+ #:+wt-loop+ #:+wt-bidi+ #:+wt-back+ #:+wt-irq+ #:+wt-unsigned+ #:+wt-env-off+ #:+wt-env-attack+ #:+wt-env-decay+ #:+wt-env-sustain+ #:+wt-env-release+
     #:+wtr-on+ #:+wtr-loop+ #:+wtr-bidi+ #:+wtr-back+ #:+wtr-irq+ #:+wt-log12+ #:+wt-linear+
     #:aud-wt #:make-aud-wt #:aud-wt-mem #:aud-wt-mask #:aud-wt-gf1-16 #:aud-wt-interp #:aud-wt-scale #:aud-wt-rate
     #:aud-wt-voices #:aud-wt-mode #:aud-wt-pos #:aud-wt-step #:aud-wt-start #:aud-wt-end #:aud-wt-vmode #:aud-wt-vol
     #:aud-wt-vstart #:aud-wt-vend #:aud-wt-vinc #:aud-wt-vperiod #:aud-wt-vcount #:aud-wt-gl #:aud-wt-gr
     #:aud-wt-lphase #:aud-wt-lrate #:aud-wt-lpitch #:aud-wt-lvol #:aud-wt-irq-wave #:aud-wt-irq-vol #:aud-wt-last
-    #:aud-wt-env #:aud-wt-log-gain #:aud-wt-gain #:aud-wt-frame #:aud-wt-bend #:aud-wt-note-step #:aud-wt-key-on
+    #:aud-wt-env #:aud-wt-inst #:aud-wt-log-gain #:aud-wt-gain #:aud-wt-frame #:aud-wt-bend #:aud-wt-note-step #:aud-wt-key-on
     #:aud-wt-key-off #:aud-wt-notes-frame #:*aud-wt-cents*
     #:aud-wti #:make-aud-wti #:aud-wti-start #:aud-wti-lstart #:aud-wti-lend #:aud-wti-mode #:aud-wti-root
     #:aud-wti-fine #:aud-wti-rate #:aud-wti-attack #:aud-wti-decay #:aud-wti-sustain #:aud-wti-release

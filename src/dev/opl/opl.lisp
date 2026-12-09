@@ -90,7 +90,8 @@
 (defun opl-use-host (o)
   "the host's real OPL plays this chip's writes from now, if it has one (after OPL-RESET): -> 1, else 0"
   (declare (type opl o))
-  (setf (opl-real o) (if (= (host-fm-open (opl-model o)) 1) 1 0))
+  (setf (opl-real o) (if (= (host-synth-open (opl-model o)) 1) 1 0))
+  (when (= (opl-real o) 1) (syn-release))         ; (a synth build's solver gives the chip up)
   (opl-real o))
 
 (defun timer-tick (o k)
@@ -136,7 +137,7 @@
 (defun keep-write (o reg v)
   (declare (type opl o) (type u32 reg v))
   ;; (the timers' registers 2-4 stay this chip's: the real one's status is not read)
-  (when (and (= (opl-real o) 1) (or (< reg 2) (> reg 4))) (host-fm-write reg v (aout-pos)))
+  (when (and (= (opl-real o) 1) (or (< reg 2) (> reg 4))) (host-synth-write reg v (aout-pos)))
   (let ((i (logand (+ (opl-whead o) (opl-wn o)) 255)))
     (declare (type u32 i))
     (setf (aref (opl-wreg o) i) (logior (ash reg 8) v) (aref (opl-wat o) i) (opl-made o))

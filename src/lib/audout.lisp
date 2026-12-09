@@ -103,21 +103,29 @@
              *ref-aout-played*)
       *ref-aout-frames*))
 
-;;; ---- a real FM chip ----------------------------------------------------------------------------------
+;;; ---- a real sound chip -------------------------------------------------------------------------------
 
-;; A host with a real OPL (the DOS host: an AdLib or a Sound Blaster's OPL at 388h) plays one OPL's register
-;; writes on it, in step with the ring: each write carries the output frame it belongs to (AOUT-POS then), and
-;; the host makes it when the device plays that frame. The machine chooses the one OPL (src/dev/opl OPL-USE-HOST).
-(defhost host-fm-open ((model u32)) u32
-  "1 when the host has a real OPL that plays a chip of MODEL (2 the YM3812, 3 the YMF262), reset now; else 0"
-  0)
-(defhost host-fm-write ((reg u32) (val u32) (frame u64)) nil
-  "VAL into the real chip's register REG (bit 8 the second bank) when the device plays the output's frame FRAME"
+;; A host with a real chip that plays voices, not samples (an OPL at 388h, the PC speaker) takes register writes,
+;; in step with the ring: each write carries the output frame it belongs to (AOUT-POS then), and the host makes
+;; it when the device (or its clock) reaches that frame. Two users: a synth build's solver (synth.lisp, the
+;; chip the build is for), and a machine's own OPL forwarded to the host's (src/dev/opl OPL-USE-HOST).
+(defvar *ref-synth-chip* 0 "Reference only: the chip the reference host has (1 speaker, 2 OPL2, 3 OPL3; 0 none)")
+(defvar *ref-synth-log* nil "Reference only: the writes, the last first, as (reg val frame)")
+(defhost host-synth-open ((chip u32)) u32
+  "1 when the host has a chip that plays CHIP (1 the PC speaker, 2 the YM3812, 3 the YMF262; an OPL3 plays an
+   OPL2's writes too), its registers reset to 0 now; else 0"
+  (if (or (= chip *ref-synth-chip*) (and (= chip 2) (= *ref-synth-chip* 3)))
+      (progn (setq *ref-synth-log* nil) 1)
+      0))
+(defhost host-synth-write ((reg u32) (val u32) (frame u64)) nil
+  "VAL into the chip's register REG (an OPL's bit 8 the second bank; the speaker's 0 the divisor, 1 the gate)
+   when the device plays the output's frame FRAME"
+  (push (list reg val frame) *ref-synth-log*)
   nil)
-(defhost host-fm-pending () u32
+(defhost host-synth-pending () u32
   "the writes the host keeps that the device has not reached yet"
   0)
-(storeless-hosts host-fm-write host-fm-pending)
+(storeless-hosts host-synth-write host-synth-pending)
 
 ;;; ---- the ring ---------------------------------------------------------------------------------------
 
@@ -164,7 +172,13 @@
                   *aout-rate* (host-audio-info 0) *aout-interp* (host-audio-info 4) *aout-at* 0 *aout-fill* 0
                   *aout-format* fmt *aout-width* (if (>= fmt (aud-code aud-format s8)) 1 2)
                   *aout-chans* (if (= (host-audio-info 3) 1) 1 2)
-                  *aout-pace* (if (= (host-audio-info 6) 1) 1 0))))))
+                  *aout-pace* (if (= (host-audio-info 6) 1) 1 0))
+            ;; a synth build: the chip it is for, else no output
+            (build-case
+             (:audio-synth
+              (when (= (syn-start) 0)
+                (say 0 "audio: the build plays on a chip (XSPE_AUDIO_HOST) that the host does not have: no audio")
+                (setq *aout-state* 2))))))))
   (if (= *aout-state* 1) 1 0))
 
 (defun aout-rate () "the ring's rate, once open" *aout-rate*)
@@ -214,11 +228,14 @@
     (if (> *aout-skip* 0)
         (setq *aout-skip* (- *aout-skip* 1) *aout-dropped* (+ *aout-dropped* 1))
         (let ((ea (+ *aout-ea* (* *aout-chans* *aout-width* (+ *aout-at* *aout-fill*)))))
-          (declare (type u32 ea))
-          (if (= *aout-chans* 1)
-              (aout-sample ea (ash (+ l r) -1))
-              (progn (aout-sample ea l)
-                     (aout-sample (+ ea *aout-width*) r)))
+          (declare (type u32 ea) (ignorable ea))
+          ;; a synth build plays no samples: the frame goes to the analysis (synth.lisp), the ring paces only
+          (build-case
+           (:audio-synth (syn-feed l r))
+           (t (if (= *aout-chans* 1)
+                  (aout-sample ea (ash (+ l r) -1))
+                  (progn (aout-sample ea l)
+                         (aout-sample (+ ea *aout-width*) r)))))
           (setq *aout-fill* (+ *aout-fill* 1))
           (when (= *aout-fill* *aout-period*)
             (setq *aout-committed* (+ *aout-committed* *aout-period*))

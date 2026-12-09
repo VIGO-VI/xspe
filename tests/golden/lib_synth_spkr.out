@@ -1,0 +1,24 @@
+chip 1 voices 1 budget 666
+pitches playable 1826, worst 9 cents (at most 50: 1), rising 1; levels rising 1
+level codes: 0 dB 1, 6 dB 1, 24 dB 1, 47 dB 1
+open 1
+start: 0 writes
+notes 1
+C4 on: 2 writes
+  000=11D1 @0
+  001=01 @0
+E4 G4 on: 3 writes
+  001=00 @0
+  000=E24 @0
+  001=01 @0
+held: 0 writes
+C4 off: 0 writes
+all off: 1 writes
+  001=00 @0
+sine 440 Hz: 2 writes
+  000=A98 @2047
+  001=01 @2047
+chord 440 + 659.26 Hz: 0 writes
+silence: 1 writes
+  001=00 @18431
+[exit 0]

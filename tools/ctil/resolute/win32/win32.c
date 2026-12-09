@@ -2458,10 +2458,10 @@ uint64_t CTIL_N(host_audio_played)(void) { return audio_played; }
 /* no pacing (HOST-AUDIO-INFO 6 is 0): the mixer never asks */
 uint64_t CTIL_N(host_audio_wait)(uint64_t frames) { (void)frames; return audio_played; }
 
-/* a real FM chip (src/lib/audout.lisp host-fm-*): none here, the OPL is the reference's */
-uint32_t CTIL_N(host_fm_open)(uint32_t model) { (void)model; return 0; }
-void CTIL_N(host_fm_write)(uint32_t reg, uint32_t val, uint64_t frame) { (void)reg, (void)val, (void)frame; }
-uint32_t CTIL_N(host_fm_pending)(void) { return 0; }
+/* a real FM chip (src/lib/audout.lisp host-synth-*): none here, the OPL is the reference's */
+uint32_t CTIL_N(host_synth_open)(uint32_t model) { (void)model; return 0; }
+void CTIL_N(host_synth_write)(uint32_t reg, uint32_t val, uint64_t frame) { (void)reg, (void)val, (void)frame; }
+uint32_t CTIL_N(host_synth_pending)(void) { return 0; }
 
 #define STATE_PAGE 4096u
 

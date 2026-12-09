@@ -21,6 +21,7 @@ in the commit that does it.
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
 * [Dynamic builds](#dynamic-builds)
 * [a32 host](#a32-host)
+* [Xtensa](#xtensa)
 * [Older open questions](#older-open-questions)
 
 ## The bus
@@ -121,6 +122,9 @@ frame end to show 16.6 to 1.7 ms (sw) and 15.0 to 3.0 ms (vk).
 4. **Banked VBE 1.2** (for example the GD5430). Proposal: leave it out; a run on such a card says once that the
    picture is not shown.
 5. **Gamepads on Windows.** Proposal: XInput, not raw HID reports.
+6. **`KIT_VK_GPU`.** The user asked for it; the agent kept the documented `KIT_VK_DEVICE` (docs/run.md)
+   instead. Ask the user: (a) add `KIT_VK_GPU` as an alias of `KIT_VK_DEVICE`, (b) rename to `KIT_VK_GPU`,
+   (c) keep `KIT_VK_DEVICE` only.
 
 ## PS5
 
@@ -453,7 +457,12 @@ Next, biggest first:
 
 * Lowering's type store (`tstore`, `lower.c`): a linked list searched linearly at every `store_get`,
   `store_entry`, `store_join`; make it a per-spec SoA arena (u32 index, slot 0 none, a named bound)
-  with an open-addressing index on (key, var).
+  with an open-addressing index on (key, var). **In progress** on branch `ctil-dod-tstore` (rivulet):
+  one SoA arena for all specs (`CTIL_MAX_TYPE_ENTRIES`, 2^20), its index on (spec id, key, var) by
+  SplitMix64's mixer. The kit uses 246 303 entries. Warm `kit.c` (one worker) 98.2 s before, 77.0 s
+  after, `kit.c` byte-identical; peak RSS 1.287 to 1.312 GB. The reader, eval, reject and lower tests
+  are still to pass before the commit. Note: the search cache's digest holds ctil's own binary, so the
+  first run of a new ctil is cold; measure its second run.
 * `eval`'s hot path: the keyword test reads the symbol's name (`SYM_NAME(form)[0] == ':'`, 8 % of
   `eval`): a flag set when the symbol is made. `OBJ_LINE(form)` is 13 % of `eval`: a cons as one
   16-byte record {car, cdr, pos, xi}, `pos` a u32 index into a deduplicated (file, line) table
@@ -476,3 +485,36 @@ Harness in `~/.cache/ctildod` on fbsd-srv: `runkit.sh` (the kit step with any ct
 `bench.sh` (12 heavy tests one at a time), `ctil.base` (main's binary) and its profiles. Already failing
 on main, before any change: `reject_weakfrozen` (the `*WT-MODE*` name clash with `src/core/audwt.lisp`)
 and `isel_workers` (golden byte counts).
+
+## Xtensa
+
+A guest ISA in `src/isa/xtensa/`, WIP on branch `worktree-agent-aa0ecdc1bdb4c6d68` (commit 48f61f33,
+13 files, not on main). Nothing in it was loaded by SBCL, ECL or ctil yet. No machine uses it.
+
+* **Configure fails on the branch:** `src/isa/xtensa/files.cmake` names `asm.lisp`, which is not written,
+  and `src/files.cmake` includes every ISA's list. Write `asm.lisp` (or take it out of the list) first.
+* Done: the state, the register window, the encodings (RM 7.1), the semantics of the core and of Code
+  Density, Loop, Windowed Register, MUL16, MUL32 (and high), DIV32, MAC16, Sign Extend, NSA, MinMax,
+  CLAMPS, Boolean, S32C1I, L32AI/S32RI, the special registers, exceptions and interrupts; the models
+  `de233` (QEMU's de233_fpu, little-endian), `kc705be` (big-endian), `lx106` (ESP8266, no windows).
+* Refused by name (a model can configure them, the description does not run them): FP, Debug, the MMU's
+  TLB, caches, the timer, PRID, THREADPTR, RER/WER, LITBASE.
+* To do: `asm.lisp`, `README.md`, the tests in `tests/isa/xtensa` (semantics, encodings against
+  llvm-mc 22, programs, lowering), the entries in docs/refs.md, docs/design.md and docs/lisp.md.
+* Unverified: the `b4constu` table (from memory) and the MAC16 DA/AD encodings (the RM's text only);
+  llvm-mc must check both.
+* Sources: Xtensa ISA Reference Manual RC-2010.1 (PD-09-0801-10-01); QEMU v10.0.0 (7c949c53e936)
+  `target/xtensa`, the files used BSD-3-Clause (translate.c, the helpers, cpu.h) and MIT (core-*), the
+  headers not checked again by the coordinator.
+
+Decisions for the user (the current choice first):
+
+1. The default configuration: (a) de233, (b) kc705be, (c) lx106.
+2. The default byte order: (a) little, (b) big.
+3. The window: (a) a view and a copy, as IA-64 and QEMU do, (b) a physical file indexed through
+   WindowBase, (c) a form in core.
+4. The encodings: (a) by hand, checked by llvm-mc, (b) a generator `tools/xtgen` that reads binutils'
+   `xtensa-modules.c.inc`.
+5. The loop-back's `taken` slot: (a) a scratch register, (b) a field of core's `defcontrol`.
+6. ENTRY and RETW where the manual leaves the result undefined: (a) an illegal instruction exception,
+   as QEMU does, (b) `undefined`.

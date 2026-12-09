@@ -1,0 +1,32 @@
+1148 instructions and 322 VOP3 forms decoded, 0 wrong
+model xclipse950: Samsung Xclipse 950 (Exynos 2500, s5e9955): gfx10.3 CP, gfx11 shader core (from radv-xclipse only)
+  gfx 11 (#xB)
+  opcodes RDNA3
+  soc Exynos 2500
+  soc-id s5e9955
+  codename GALILEO
+  regmap TITAN
+  device-id 29600 (#x73A0)
+  kmd-family 147 (#x93)
+  chip-rev 56623616 (#x3600200)
+  external-rev 56623616 (#x3600200)
+  cp-gfx 103 (#x67)
+  se NIL
+  sh-per-se NIL
+  cu-per-sh NIL
+  cus NIL
+  wgps NIL
+  rbs NIL
+  tccs NIL
+  max-mhz NIL
+  chip by chip_rev: Xclipse 950
+NULL 124, M0 125
+VOPD C9100501 00020104: v_dual_add_f32 :: v_dual_mov_b32, 2 dwords
+sgpu: Xclipse 950 (chip_rev 0x03600200, family 147, 0 CUs, HW IP 10.0, shader ISA gfx11)
+sgpu-open: 1
+device 73A0 family 147 chip_rev 03600200 external_rev 3600200 CUs 0 HW IP 10.0 (discovery 0)
+sgpu: the device is an Xclipse 960, not this build's model (chip_rev 0x03600200)
+chip_rev 04600200: sgpu-check 0
+sgpu: an Xclipse of no known chip (chip_rev 0x05600100)
+chip_rev 05600100: sgpu-check 0
+[exit 0]

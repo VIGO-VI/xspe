@@ -11,13 +11,13 @@ set(XSPE_RDNA_GFX1030 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1030.lisp ${
     ${rdna_src}/add/atc.lisp ${rdna_src}/decode.lisp
     ${rdna_src}/encode.lisp ${rdna_src}/elf.lisp ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna2.lisp ${rdna_src}/gen/unread-rdna2.lisp
     ${rdna_src}/cost.lisp ${rdna_src}/cost/amd/rdna2/navi22.lisp ${rdna_src}/rop.lisp
-    ${rdna_src}/kmd.lisp ${rdna_src}/pm4.lisp)
+    ${rdna_src}/kmd.lisp ${rdna_src}/sgpu.lisp ${rdna_src}/pm4.lisp)
 set(XSPE_RDNA_GFX1033 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1033.lisp ${rdna_src}/state.lisp
     ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna2.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna2.lisp
     ${rdna_src}/add/atc.lisp ${rdna_src}/decode.lisp
     ${rdna_src}/encode.lisp ${rdna_src}/elf.lisp ${rdna_src}/sem.lisp ${rdna_src}/gen/sem-rdna2.lisp ${rdna_src}/gen/unread-rdna2.lisp
     ${rdna_src}/cost.lisp ${rdna_src}/cost/amd/rdna2/navi22.lisp ${rdna_src}/rop.lisp
-    ${rdna_src}/kmd.lisp ${rdna_src}/pm4.lisp)
+    ${rdna_src}/kmd.lisp ${rdna_src}/sgpu.lisp ${rdna_src}/pm4.lisp)
 # RDNA 3 (gfx11): the table and the decoder (no semantics are read for it yet)
 set(XSPE_RDNA_GFX1100 ${rdna_src}/package.lisp ${rdna_src}/model/gfx1100.lisp ${rdna_src}/state.lisp
     ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna3.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna3.lisp
@@ -113,6 +113,21 @@ set_tests_properties(rdna_elf_llvm PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: ")
 # the Linux amdgpu DRM kernel interface (kmd.lisp, pm4.lisp; resolute amdgpu): reference-kernel trace,
 # struct/ioctl layout verification against <drm/amdgpu_drm.h>, and C target for real hardware runs (deckrun.lisp)
 xspe_eval_test(rdna_kmd ${XSPE_CORE} ${XSPE_RDNA_GFX1033} ${rdna_t}/kmd.lisp)
+# Samsung's Xclipse (src/isa/rdna/sgpu.lisp, model/xclipse*.lisp): sgpu against amdgpu on a model that is not an
+# Xclipse; each Xclipse model with its table, on the reference kernel's :sgpu answers; the steps lowered with the
+# amdgpu resolute on a host with no Xclipse (not where an amdgpu GPU is: /dev/kfd)
+xspe_eval_test(rdna_sgpu ${XSPE_CORE} ${XSPE_RDNA_GFX1033} ${rdna_t}/sgpu.lisp)
+foreach(m 920 940 950)
+    set(XSPE_RDNA_XCLIPSE${m} ${rdna_src}/package.lisp ${rdna_src}/model/xclipse${m}.lisp ${rdna_src}/state.lisp
+        ${rdna_src}/defrdna.lisp ${rdna_src}/gen/fmt-rdna3.lisp ${rdna_src}/formats.lisp ${rdna_src}/gen/rdna3.lisp
+        ${rdna_src}/decode.lisp ${rdna_src}/encode.lisp ${rdna_src}/kmd.lisp ${rdna_src}/sgpu.lisp ${rdna_src}/pm4.lisp)
+    xspe_eval_test(rdna_xclipse${m} ${XSPE_CORE} ${XSPE_RDNA_XCLIPSE${m}} ${rdna_t}/dectable.lisp ${rdna_t}/xclipse.lisp)
+endforeach()
+if(NOT EXISTS /dev/kfd)
+    set(amdgpu_rt ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/amdgpu)
+    xspe_lower_run(lower_sgpu_kmd sgpu_kmd NO_ECL ${XSPE_CORE} ${XSPE_RDNA_XCLIPSE920} ${rdna_t}/lowsgpu.lisp
+        ${amdgpu_rt}/amdgpu.h ${amdgpu_rt}/amdgpu.c)
+endif()
 add_test(NAME rdna_kmd_layout
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG}
         "-DINPUT=${XSPE_CORE};${XSPE_RDNA_GFX1033};${rdna_t}/kmdlayout.lisp"

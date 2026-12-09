@@ -1,0 +1,32 @@
+1148 instructions and 322 VOP3 forms decoded, 0 wrong
+model xclipse920: Samsung Xclipse 920 (Exynos 2200, s5e9925): gfx10.3 CP, gfx11 shader core
+  gfx 11 (#xB)
+  opcodes RDNA3
+  soc Exynos 2200
+  soc-id s5e9925
+  codename VANGOGHLITE
+  regmap VANGOGH-LITE
+  device-id 29600 (#x73A0)
+  kmd-family 144 (#x90)
+  chip-rev 6291969 (#x600201)
+  external-rev 128 (#x80)
+  cp-gfx 103 (#x67)
+  se 1 (#x1)
+  sh-per-se 1 (#x1)
+  cu-per-sh 6 (#x6)
+  cus 6 (#x6)
+  wgps 3 (#x3)
+  rbs 3 (#x3)
+  tccs 4 (#x4)
+  max-mhz 1306 (#x51A)
+  chip by chip_rev: Xclipse 920
+NULL 124, M0 125
+VOPD C9100501 00020104: v_dual_add_f32 :: v_dual_mov_b32, 2 dwords
+sgpu: Xclipse 920 (chip_rev 0x00600201, family 144, 6 CUs, HW IP 10.0, shader ISA gfx11)
+sgpu-open: 1
+device 73A0 family 144 chip_rev 00600201 external_rev 80 CUs 6 HW IP 10.0 (discovery 0)
+sgpu: the device is an Xclipse 960, not this build's model (chip_rev 0x00600201)
+chip_rev 04600200: sgpu-check 0
+sgpu: an Xclipse of no known chip (chip_rev 0x05600100)
+chip_rev 05600100: sgpu-check 0
+[exit 0]

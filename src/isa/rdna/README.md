@@ -1,4 +1,4 @@
-# src/isa/rdna: AMD RDNA (gfx10), the shader ISA of the PS5's and the Xbox Series' GPUs
+# src/isa/rdna: AMD RDNA (gfx10, gfx11), the shader ISA of the PS5's, the Xbox Series' and Samsung Xclipse GPUs
 
 Package `ISA.RDNA`. The shader instruction set of AMD's gfx10 GPUs (RDNA 1
 and RDNA 2): the GPU of `src/sys/ps5`, and of the Xbox Series X and S
@@ -279,12 +279,84 @@ it loads.
 | `gfx1013` (default) | the PS5's GPU as [ANYPS5] decodes it: RDNA 1 (gfx10.1) opcodes plus RDNA 2's BVH instructions (as LLVM's gfx1013) | `:rdna1`, add `:bvh` | `:bvh :mac-legacy :madmk` |
 | `gfx1030` | RDNA 2 (gfx10.3), [RDNA2ISA] | `:rdna2` | `:bvh :dot :image-msaa-load :global-addtid :atomic-csub :fma-legacy` |
 | `xbsx` | the Xbox Series X and S: RDNA 2 [XBSXHC] *(unverified)*, taken as gfx1030 (the maintainer chose) | `:rdna2` | as gfx1030 |
+| `gfx1100` | RDNA 3 (gfx11), [AMDMRISA]'s table alone (no semantics) | `:rdna3` | `:bvh :dot :wmma :vopd` |
+| `xclipse920`, `xclipse940`, `xclipse950` | Samsung's Xclipse (below): gfx11 shader core | `:rdna3` | `:bvh :dot :vopd` |
 
 The features follow the guide's "Feature Changes in RDNA2 Devices" and
 "Instruction Changes": what RDNA 2 adds, and the RDNA 1 multiply-adds it
 removes (`V_MAC_F32`, `V_MADMK_F32`, `V_MADAK_F32`, the legacy ones).
 Which of RDNA 2's other additions gfx1013 has is not established; it
 lists none of them until a source says so.
+
+## Samsung Xclipse
+
+Samsung's Xclipse GPUs (Exynos 2200 and later) are AMD RDNA in an
+Exynos, driven by Samsung's own kernel driver sgpu [SGPU-S22]
+[SGPU-S24]. radv-xclipse [RADVXCLIPSE] calls them "GFX10_3 command
+processor and registers, GFX11 shader core", and the kernel agrees: its
+CWSR trap handler, loaded for every Xclipse, is gfx11 code (llvm-mc
+23.1.2 decodes all of it as gfx1100, 191 words not as gfx1030). So the
+models take RDNA 3's table (`:gfx 11 :opcodes :rdna3`) and keep the
+command processor's generation apart (`:cp-gfx 103`).
+
+| Model | SoC | sgpu's identity | Shape | Clock |
+|---|---|---|---|---|
+| `xclipse920` | Exynos 2200 (s5e9925), VANGOGHLITE | family 144, chip_rev 0x00600201 | 1 SE, 1 SH, 6 CUs (3 WGPs), 3 RBs | 303-1306 MHz |
+| `xclipse940` | Exynos 2400 (s5e9945), MAGELLAN CARL | family 147, chip_rev 0x02600200 | 1 SE, 2 SHs, 12 CUs (6 WGPs), 4 RBs | to 1095 MHz |
+| `xclipse950` | Exynos 2500 (s5e9955), GALILEO | family 147, chip_rev 0x03600200 | *(unknown: no source read)* | *(unknown)* |
+
+What differs from AMD's parts:
+
+* The identity: no PCI. DEV_INFO's device_id is 0x73A0 for every chip
+  (inside Navi 21's range), family 144 (VGH) for the 920 and 147 (MGFX)
+  after; chip_rev (GRBM_CHIP_REVISION) bits 31:16 name the chip.
+* The IP blocks: GFX and compute only (no SDMA, VCN, PSP, SMU); HW_IP_INFO
+  says GFX 10.0 whatever the shader core. The shader ISA comes from the
+  model, never from the HW IP version.
+* Register map: the 920's is VANGOGH_LITE's (gc_10_4_0), the 940's and
+  950's the TITAN one (gc_10_4_0 _m1/_m2). Nothing here writes those
+  registers yet (pm4.lisp is the ROCm host's, gfx10.3).
+* Formats and descriptors: gfx11's (radv-xclipse's desc_gfx_level GFX11);
+  no Xclipse-specific format, tiling or descriptor is modelled, so they
+  are AMD's gfx11 ones.
+
+### The kernel: sgpu against amdgpu
+
+sgpu is amdgpu's interface (`sgpu.lisp`): the DRM name "amdgpu", the node
+/dev/dri/renderD128, amdgpu's ioctl numbers, domains, VA ops, CS chunks
+and HW IP numbers. Its structs are shorter (drm_amdgpu_info_device ends
+at tcc_disabled_mask, 368 bytes against 448; info_hw_ip 32 against 40;
+gem_va 40 against 64), which the DRM core takes (drm_ioctl matches the
+number alone and copies in the caller's size), so kmd.lisp's steps run
+unchanged. Different: AMDGPU_GEM_CREATE_UNCACHED is 0x800 (amdgpu 0x4000);
+Samsung's ioctls (SGPU_GEM_CREATE 0x16, INSTANCE_DATA 0x5d, WGP_GATING
+0x5e, MEM_PROFILE_ADD 0x5f) and queries (0x100-0x103).
+
+So the loading is a **mode, not a resolute**: `sgpu-open` is
+`amdgpu-open` + `amdgpu-query-info` + `sgpu-check`, which refuses by name
+a device that is not an Xclipse, an Xclipse of no known chip, or another
+Xclipse than the build's model. The reference kernel has an `:sgpu` mode
+that answers with the model's values. A derivative resolute would have
+copied amdgpu's open/ioctl/mmap for no difference.
+
+Against the other phone GPUs: Adreno has two kernels with two
+interfaces, KGSL (/dev/kgsl-3d0, its own ioctls) and msm (a DRM render
+node), so src/isa/adreno has its own kmd.lisp and resolute (a derivative
+of unix); Mali has kbase (/dev/mali0, its own ioctls) and panthor (DRM),
+again a kernel interface of its own (not written yet). The Xclipse is
+the one phone GPU whose kernel speaks a desktop driver's interface.
+
+Tests: `rdna_xclipse920`, `rdna_xclipse940`, `rdna_xclipse950` (each
+model: its properties, its table against itself, a VOPD word, the steps
+on the reference kernel's `:sgpu`, the refusals of another chip);
+`rdna_sgpu` (the struct sizes and constants against amdgpu's, the
+Steam Deck's answers refused); `lower_sgpu_kmd` (the steps lowered with
+the amdgpu resolute on a host with no Xclipse: the refusals; not
+registered where /dev/kfd exists).
+
+Not done: a run on an Xclipse (a phone with Samsung's kernel), PM4 with
+the TITAN register map, gfx11 semantics, an Exynos 2200 or later machine
+(src/sys/s20p is the S20+, a Snapdragon 865 or an Exynos 990, neither an Xclipse).
 
 ## Not done
 

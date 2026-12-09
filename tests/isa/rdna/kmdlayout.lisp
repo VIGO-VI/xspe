@@ -14,6 +14,8 @@
 (dolist (s (reverse *amdgpu-structs*))
   (let ((name (first s)))
     (cond
+      ;; sgpu.lisp's layouts are Samsung's header's (sgpu_drm.h), not the system's
+      ((and (> (length name) 5) (string= name "sgpu_" :end1 5)))
       ((string= name "drm_amdgpu_ctx_out_alloc")
        (format t "	OFF(union drm_amdgpu_ctx_out, alloc.ctx_id, ~D);~%"
                (first (amdgpu-field name "ctx_id"))))

@@ -1,0 +1,32 @@
+1148 instructions and 322 VOP3 forms decoded, 0 wrong
+model xclipse940: Samsung Xclipse 940 (Exynos 2400, s5e9945): gfx10.3 CP, gfx11 shader core
+  gfx 11 (#xB)
+  opcodes RDNA3
+  soc Exynos 2400
+  soc-id s5e9945
+  codename MAGELLAN CARL
+  regmap TITAN
+  device-id 29600 (#x73A0)
+  kmd-family 147 (#x93)
+  chip-rev 39846400 (#x2600200)
+  external-rev 39846400 (#x2600200)
+  cp-gfx 103 (#x67)
+  se 1 (#x1)
+  sh-per-se 2 (#x2)
+  cu-per-sh 6 (#x6)
+  cus 12 (#xC)
+  wgps 6 (#x6)
+  rbs 4 (#x4)
+  tccs 4 (#x4)
+  max-mhz 1095 (#x447)
+  chip by chip_rev: Xclipse 940
+NULL 124, M0 125
+VOPD C9100501 00020104: v_dual_add_f32 :: v_dual_mov_b32, 2 dwords
+sgpu: Xclipse 940 (chip_rev 0x02600200, family 147, 12 CUs, HW IP 10.0, shader ISA gfx11)
+sgpu-open: 1
+device 73A0 family 147 chip_rev 02600200 external_rev 2600200 CUs 12 HW IP 10.0 (discovery 0)
+sgpu: the device is an Xclipse 960, not this build's model (chip_rev 0x02600200)
+chip_rev 04600200: sgpu-check 0
+sgpu: an Xclipse of no known chip (chip_rev 0x05600100)
+chip_rev 05600100: sgpu-check 0
+[exit 0]

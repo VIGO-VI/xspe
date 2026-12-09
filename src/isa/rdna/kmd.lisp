@@ -250,7 +250,7 @@
 
 ;;; ---- the resolute's primitives and the Lisp reference kernel ------------------------------------
 
-(defvar *amdgpu-ref-mode* :none "the reference kernel mode: :none or :amdgpu")
+(defvar *amdgpu-ref-mode* :none "the reference kernel mode: :none, :amdgpu or :sgpu (Samsung's, sgpu.lisp)")
 (defvar *amdgpu-ref-arg* (make-array 8192 :element-type '(unsigned-byte 8) :initial-element 0))
 (defvar *amdgpu-ref-errno* 0)
 (defvar *amdgpu-ref-maps* nil "((map-id . byte-array) ...)")
@@ -286,14 +286,15 @@
       (cond
         ((string= name "DRM_IOCTL_VERSION")
          (let ((at (- (amdgpu-ref-get (first (amdgpu-field struct "name")) 8) +amdgpu-ref-arg-base+))
-               (driver (if (eq *amdgpu-ref-mode* :amdgpu) "amdgpu" "i915")))
+               (driver (if (member *amdgpu-ref-mode* '(:amdgpu :sgpu)) "amdgpu" "i915")))
            (dotimes (k (length driver)) (setf (aref *amdgpu-ref-arg* (+ at k)) (char-code (char driver k))))
            (setf (aref *amdgpu-ref-arg* (+ at (length driver))) 0)
            (put struct 0 "name_len" (length driver))))
         ((string= name "DRM_IOCTL_AMDGPU_INFO")
          (let ((ptr (- (amdgpu-ref-get (first (amdgpu-field struct "return_pointer")) 8) +amdgpu-ref-arg-base+))
                (q (amdgpu-ref-get (first (amdgpu-field struct "query")) 4)))
-           (cond ((= q (amdgpu-const "AMDGPU_INFO_DEV_INFO"))
+           (cond ((eq *amdgpu-ref-mode* :sgpu) (sgpu-ref-info q ptr #'put))
+                 ((= q (amdgpu-const "AMDGPU_INFO_DEV_INFO"))
                   ;; Van Gogh / Sephiroth (Steam Deck OLED, gfx1033) reference identity
                   (put "drm_amdgpu_info_device" ptr "device_id" #x1435)
                   (put "drm_amdgpu_info_device" ptr "chip_rev" 0)
@@ -334,7 +335,7 @@
 
 (defhost host-amdgpu-open ((path string) (n s32)) s32
   (declare (ignore path n))
-  (if (eq *amdgpu-ref-mode* :amdgpu) 4 -2))
+  (if (member *amdgpu-ref-mode* '(:amdgpu :sgpu)) 4 -2))
 (defhost host-amdgpu-open-env () s32 -2)
 (defhost host-amdgpu-close ((fd s32)) nil (declare (ignore fd)) nil)
 (defhost host-amdgpu-ioctl ((fd s32) (request u64)) s32 (amdgpu-ref-ioctl fd request))

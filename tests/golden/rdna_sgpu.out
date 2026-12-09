@@ -1,0 +1,31 @@
+drm_amdgpu_info_device: amdgpu 448 bytes, sgpu 368
+drm_amdgpu_info_hw_ip: amdgpu 40 bytes, sgpu 32
+drm_amdgpu_gem_va: amdgpu 64 bytes, sgpu 40
+AMDGPU_GEM_CREATE_UNCACHED: amdgpu #x4000, sgpu #x800
+  SGPU_DEVICE_ID 73A0
+  AMDGPU_FAMILY_VGH 90
+  AMDGPU_FAMILY_MGFX 93
+  AMDGPU_GEM_CREATE_UNCACHED 800
+  AMDGPU_GEM_OP_CACHESYNC 7
+  AMDGPU_IDS_FLAGS_NON_IOCOHERENT 8
+  AMDGPU_CHUNK_ID_MEMTRACK_HTILE_WA A
+  AMDGPU_CHUNK_ID_TIME 10
+  SGPU_INFO_KMD_VERSION 100
+  SGPU_INFO_GPU_PAGE_FAULTS 101
+  DRM_SGPU_GEM_CREATE 16
+  DRM_SGPU_INSTANCE_DATA 5D
+  DRM_AMDGPU_WGP_GATING 5E
+  DRM_SGPU_MEM_PROFILE_ADD 5F
+sgpu: the amdgpu device is not an Xclipse (device id 0x1435, family 144; an Xclipse is 0x73A0, family 144 or 147)
+amdgpu: sgpu-open 0
+sgpu: Xclipse 920 (chip_rev 0x00600201, family 144, 6 CUs, HW IP 10.0, shader ISA gfx11)
+sgpu: sgpu-open 1
+chip_rev 0060....: Xclipse 920 (s5e9925)
+chip_rev 0130....: Xclipse 530 (s5e8845)
+chip_rev 0160....: Xclipse 0 (s5e9935)
+chip_rev 0260....: Xclipse 940 (s5e9945)
+chip_rev 0230....: Xclipse 540 (s5e8855)
+chip_rev 0360....: Xclipse 950 (s5e9955)
+chip_rev 0330....: Xclipse 550 (s5e8865)
+chip_rev 0460....: Xclipse 960 (s5e9965)
+[exit 0]

@@ -72,9 +72,10 @@ if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/cost/${XSPE_RDNA_COST}.lisp)
     message(FATAL_ERROR "XSPE_RDNA_COST=${XSPE_RDNA_COST}: no src/isa/rdna/cost/${XSPE_RDNA_COST}.lisp")
 endif()
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost.lisp ${CMAKE_CURRENT_LIST_DIR}/cost/${XSPE_RDNA_COST}.lisp)
-# the ROCm host's combinations (rop.lisp: XSPE_GPU=vk-rocm, rocm)
+# the ROCm host's combinations (rop.lisp: XSPE_GPU=vk-rocm, rocm); the amdgpu steps (kmd.lisp) and Samsung's sgpu
+# (sgpu.lisp, the Xclipse's kernel: amdgpu's interface)
 list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/rop.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp ${CMAKE_CURRENT_LIST_DIR}/pm4.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp ${CMAKE_CURRENT_LIST_DIR}/sgpu.lisp ${CMAKE_CURRENT_LIST_DIR}/pm4.lisp)
 # where RDNA is the GPU host's: the HSA runtime's calls a kit dispatches with (host.lisp; resolute hsa)
 if("rdna" IN_LIST XSPE_GPU_ISAS)
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/host.lisp)

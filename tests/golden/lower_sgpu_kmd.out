@@ -1,0 +1,3 @@
+amdgpu: no render node of the amdgpu driver among /dev/dri/renderD128 to renderD191
+sgpu: no Xclipse (sgpu's DRM name is amdgpu, and no amdgpu node opened)
+sgpu open: 0

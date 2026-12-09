@@ -24,6 +24,7 @@
   * [Nintendo DS (src/sys/nds)](#nintendo-ds-srcsysnds)
   * [Nintendo Game Boy Advance (src/sys/gba)](#nintendo-game-boy-advance-srcsysgba)
   * [PlayStation 5 (src/sys/ps5, src/isa/rdna)](#playstation-5-srcsysps5-srcisardna)
+  * [GPU: Samsung Xclipse (src/isa/rdna models xclipse*, sgpu.lisp)](#gpu-samsung-xclipse-srcisardna-models-xclipse-sgpulisp)
   * [GPU: the 3dfx Voodoo (src/isa/voodoo)](#gpu-the-3dfx-voodoo-srcisavoodoo)
   * [Nintendo 64 (src/sys/n64, src/isa/mips models vr4300 and rsp, src/isa/rdp)](#nintendo-64-srcsysn64-srcisamips-models-vr4300-and-rsp-srcisardp)
   * [Motorola 680x0 (src/isa/m68k: the 68000 to the 68060, the CPU32, the SCC68070)](#motorola-680x0-srcisam68k-the-68000-to-the-68060-the-cpu32-the-scc68070)
@@ -2099,6 +2100,46 @@ they belong to.
   src/sys/ps5/README.md: the Zen 2 cores and their clock, the GPU's
   compute units and clock, the memory, the SSD and its decompressor, the
   Tempest audio unit. *Not pinned (a video and a blog post).*
+
+### GPU: Samsung Xclipse (src/isa/rdna models xclipse*, sgpu.lisp)
+
+- **[SGPU-S22]** LineageOS, `android_kernel_samsung_s5e9925`, branch
+  `lineage-24.0`, commit `aa11d13a8f4c71ef3180e2fef819a9b5c09d8fed`
+  (Linux 5.10.260, Samsung's Exynos 2200 kernel; GPL-2.0, read for facts
+  only, nothing translated): `drivers/gpu/drm/samsung/sgpu` (the driver
+  name "amdgpu", the platform driver "sgpu", CHIP_VANGOGH_LITE, device id
+  0x73A0, AMDGPU_FAMILY_VGH for MGFX0, chip_rev = GRBM_CHIP_REVISION and
+  its fields, external_rev 0x80, the M0 gpu_info table, the IP blocks
+  nv_common, gmc_v10, ih, gfx_v10_0, KMS 3.40, the CWSR trap handler
+  cwsr_trap_m0_hex, disassembled with llvm-mc 23.1.2 to find its ISA and
+  not copied), `include/uapi/drm/amdgpu_drm.h` (the struct sizes),
+  `arch/arm64/boot/dts/exynos/s5e9925.dts` (max_freq 1306000, min_freq
+  303000 kHz). For src/isa/rdna/model/xclipse920.lisp and sgpu.lisp.
+
+- **[SGPU-S24]** dx4m, `android-kernel-samsung-e1s`, branch `main`,
+  commit `798a51bd0242c79f10d233746b2e0f3961832273` (Linux 6.1.162,
+  "from Samsung OSRC", the Galaxy S24's Exynos 2400 kernel; GPL-2.0,
+  facts only): `drivers/gpu/drm/samsung/gpu/sgpu` (AMDGPU_FAMILY_MGFX
+  147, the chip_rev of the s5e9935, s5e9945, s5e8845, s5e8865, s5e9965,
+  the M1, M1_MID and M2 gpu_info tables, KMS 3.42, gfx_v10_0's HW IP 10.0,
+  the gc_10_4_0 _m1/_m2 register headers), `include/uapi/drm/sgpu_drm.h`
+  (the shorter drm_amdgpu_info_device, drm_amdgpu_info_hw_ip and
+  drm_amdgpu_gem_va; UNCACHED bit 11; Samsung's ioctls 0x16, 0x5d-0x5f,
+  queries 0x100-0x103, chunks 0xA and 0x10), the `*sgpu*.dtsi`
+  devicetrees (the s5e9945 freq_table up to 1095000 kHz),
+  `drivers/gpu/drm/drm_ioctl.c` lines 851-892 (the ioctl number alone
+  selects the handler; the caller's size is copied in and zero-filled or
+  cut to the kernel's). For model/xclipse940.lisp and sgpu.lisp.
+
+- **[RADVXCLIPSE]** JimVulkan, `radv-xclipse` (a Mesa RADV fork for
+  Xclipse), commit `cc87fdf71267dd0acc3b470920a6566a1a46f0be`, MIT:
+  `src/amd/common/ac_gpu_info.c`: "GFX10_3 command processor and
+  registers, GFX11 shader core", desc_gfx_level GFX11, the chip table
+  (codenames VANGOGHLITE, TITAN, MAGELLAN CARL, ARIEL, GALILEO, JUNO,
+  TRITON; which use the TITAN register map; ray tracing), the chip_rev of
+  the s5e8855 and s5e9955 (no kernel source read). For the Xclipse models,
+  model/xclipse950.lisp alone. *Not pinned (a public fork).* Not used:
+  decompiled vendor drivers (no decompiled vendor code).
 
 ### GPU: the 3dfx Voodoo (src/isa/voodoo)
 

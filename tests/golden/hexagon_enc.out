@@ -1,8 +1,2 @@
-v73: 3452 packets, 3452 decoded to their instruction, 3423 texts as llvm-mc's, 23 refused by llvm-mc
-  Y4_CRSWAP10: ours crswap(r13:12,sgp1:0), llvm-mc crswap(r13:12,s1:0)
-  Y4_CRSWAP10: ours crswap(r29:28,sgp1:0), llvm-mc crswap(r29:28,s1:0)
-  Y2_TFRSRCR: ours s17=r8, llvm-mc modectl=r8
-  G4_TFRGCRR: ours r11=g26, llvm-mc r11=gpmucnt0
-  G4_TFRGRCR: ours g0=r25, llvm-mc gelr=r25
-  G4_TFRGRCR: ours g17=r16, llvm-mc gpmucnt5=r16
+v73: 3452 packets, 3452 decoded to their instruction, 3429 texts as llvm-mc's, 23 refused by llvm-mc
 [exit 0]

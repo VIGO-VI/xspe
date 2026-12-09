@@ -72,8 +72,8 @@ trace, dczeroa, dcfetch multi, break, cabacdecbin's index).
   circular and bit-reversed, USR overflow).
 - `hexagon_enc`: two packets for each scalar and duplex instruction of
   v73 (encgen.lisp) against llvm-mc's text ([LLVMMC-HEX], encref.py,
-  encref.lisp): every packet decodes to its instruction; texts differ
-  only in names LLVM gives some system and guest registers.
+  encref.lisp): every packet decodes to its instruction and every text
+  llvm-mc gives is ours (23 packets llvm-mc refuses).
 - `hexagon_qemu`: the programs of `qprog/` against qemu-system-hexagon's
   final registers ([QEMUHEX-RUN], qemuref.py, qemuref.lisp).
 - `hexagon_vers`: v5, v66 and v79 loaded together: which has which

@@ -148,8 +148,8 @@
 ;;; compares with llvm-mc's: lower case, no spaces and no #, each number
 ;;; as an unsigned decimal of 32 bits. A register is r<n>, a pair
 ;;; r<n+1>:<n>, P p<n>, M m<n>, a control register by LLVM's name
-;;; (*hex-ctrl-names*), a system or guest register s<n> / g<n> (LLVM's
-;;; names for some of them not known here); an immediate its value, a PC-relative one PC plus
+;;; (*hex-ctrl-names*), a system or guest register by LLVM's name
+;;; (*hex-sys-names*, *hex-guest-names*) or s<n> / g<n>; an immediate its value, a PC-relative one PC plus
 ;;; its value (EXT: the extender's, when the immediate is the extended
 ;;; one); an N field (.new) r<NREG>, the producer's register the packet
 ;;; decoder found. For a sub-instruction WORD is its 16-bit word.
@@ -160,6 +160,21 @@
       (9 . "pc") (10 . "ugp") (11 . "gp") (12 . "cs0") (13 . "cs1") (14 . "upcyclelo") (15 . "upcyclehi")
       (16 . "framelimit") (17 . "framekey") (18 . "pktcountlo") (19 . "pktcounthi") (30 . "utimerlo")
       (31 . "utimerhi")))
+
+  ;; the system (S) and guest (G) registers LLVM names (llvm-mc 23.1.2's
+  ;; disassembly of r0 = sN and r0 = gN, [LLVMMC-HEX]); the others are sN, gN
+  (defparameter *hex-sys-names*
+    '((0 . "sgp0") (1 . "sgp1") (2 . "stid") (3 . "elr") (4 . "badva0") (5 . "badva1") (6 . "ssr")
+      (7 . "ccr") (8 . "htid") (9 . "badva") (10 . "imask") (16 . "evb") (17 . "modectl") (18 . "syscfg")
+      (21 . "vid") (27 . "cfgbase") (28 . "diag") (29 . "rev") (30 . "pcyclelo") (31 . "pcyclehi")
+      (32 . "isdbst") (33 . "isdbcfg0") (34 . "isdbcfg1") (36 . "brkptpc0") (37 . "brkptcfg0")
+      (38 . "brkptpc1") (39 . "brkptcfg1") (40 . "isdbmbxin") (41 . "isdbmbxout") (42 . "isdben")
+      (43 . "isdbgpr") (48 . "pmucnt0") (49 . "pmucnt1") (50 . "pmucnt2") (51 . "pmucnt3")
+      (52 . "pmuevtcfg") (53 . "pmucfg")))
+  (defparameter *hex-guest-names*
+    '((0 . "gelr") (1 . "gsr") (2 . "gosp") (3 . "gbadva") (16 . "gpmucnt4") (17 . "gpmucnt5")
+      (18 . "gpmucnt6") (19 . "gpmucnt7") (24 . "gpcyclelo") (25 . "gpcyclehi") (26 . "gpmucnt0")
+      (27 . "gpmucnt1") (28 . "gpmucnt2") (29 . "gpmucnt3")))
 
   (defun hex-ctrl-name (n pair)
     (if pair
@@ -220,12 +235,17 @@
                      ((eq kind :m) (format out "m~D" v))
                      ((eq kind :n) (format out "r~D" (or nreg v)))
                      ((eq kind :c) (format out "~A" (hex-ctrl-name v (= (length id) 2))))
-                     ;; system and guest registers (system mode, not modelled): their numbers
+                     ;; system and guest registers: LLVM's name, else the number; a pair by numbers
                      ((member kind '(:s :g))
                       (if (= (length id) 2)
                           (format out "~(~A~)~D:~D" kind (1+ v) v)
-                          (format out "~(~A~)~D" kind v)))
+                          (format out "~A" (or (cdr (assoc v (if (eq kind :s) *hex-sys-names* *hex-guest-names*)))
+                                               (format nil "~(~A~)~D" kind v)))))
                      (t (format out "~(~A~A~)~D" c id v)))))
+            ;; the syntax's fixed pair SGP1:0 is S1:0
+            ((and (char-equal c #\s) (<= (+ k 6) n) (string-equal (subseq s k (+ k 6)) "sgp1:0"))
+             (write-string "s1:0" out)
+             (incf k 6))
             ;; an immediate: #s16, #u6:2, #r15:2, #U5
             ((and (char= c #\#) (< (1+ k) n) (alpha-char-p (char s (1+ k))))
              (let* ((field (if (upper-case-p (char s (1+ k))) "j" "i"))

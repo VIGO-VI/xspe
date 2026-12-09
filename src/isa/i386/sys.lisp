@@ -834,9 +834,9 @@
 
 ;;; ---- control registers (MOV to and from CR's page; Vol. 3A, 2.5) -------------------------
 
-;; the CR4 bits this description has (Vol. 3A, 2.5): TSD (2), DE (3), PSE (4), PAE (5), PGE (7), PCE (8),
-;; OSFXSR (9), OSXMMEXCPT (10); any other set is #GP(0)
-(defconstant +cr4-known+ #x7BC)
+;; the CR4 bits this description has (Vol. 3A, 2.5): TSD (2), DE (3), PSE (4), PAE (5), MCE (6: no machine
+;; check is ever raised), PGE (7), PCE (8), OSFXSR (9), OSXMMEXCPT (10); any other set is #GP(0)
+(defconstant +cr4-known+ #x7FC)
 
 
 ;; CR8, the task-priority register of 64-bit mode (Vol. 3A, 2.5; 13.8.6.5: TPR bits 7:4): kept here; a
@@ -996,16 +996,17 @@
 
 ;; the qemu64 model's leaves (model/qemu64.lisp): QEMU 11.1.2's, read by CPUID in its q35 machine under
 ;; TCG [QEMU-CPU], as (leaf EAX EBX ECX EDX), less what this description has not: in leaf 1's EDX (and
-;; the AMD copy in 80000001h's) MCE (7), MTRR (12), MCA (14), PSE-36 (17); in its ECX the hypervisor bit
+;; the AMD copy in 80000001h's) MTRR (12), MCA (14), PSE-36 (17) (MCE, 7, stays: OVMF sets CR4.MCE, and
+;; no machine check is raised); in its ECX the hypervisor bit
 ;; (31, no leaf 40000000h); in 80000001h's ECX SVM (2); the extended leaves end at 80000008h (QEMU's at
 ;; 8000000Ah, SVM's). Leaf 1: family 15, model 107, stepping 1; CLFLUSH's line 8 * 8 bytes; SSE3 and
 ;; CMPXCHG16B. 80000001h: LAHF/SAHF in 64-bit mode, SYSCALL (11), NX (20), LM (29). 80000002h-80000004h:
 ;; "QEMU Virtual CPU version 2.5+". 80000008h: 40 physical and 48 linear address bits.
 (defparameter *qemu64-cpuid*
   '((#x0 #xD #x68747541 #x444D4163 #x69746E65)                 ; "AuthenticAMD" in EBX, EDX, ECX
-    (#x1 #x60FB1 #x800 #x2001 #x0789AB7D)
+    (#x1 #x60FB1 #x800 #x2001 #x0789ABFD)
     (#x80000000 #x80000008 #x68747541 #x444D4163 #x69746E65)
-    (#x80000001 #x60FB1 #x0 #x1 #x2191AB7D)
+    (#x80000001 #x60FB1 #x0 #x1 #x2191ABFD)
     (#x80000002 #x554D4551 #x72695620 #x6C617574 #x55504320)
     (#x80000003 #x72657620 #x6E6F6973 #x352E3220 #x2B)
     (#x80000005 #x01FF01FF #x01FF01FF #x40020140 #x40020140)

@@ -98,6 +98,9 @@
   (check "Read_Local_Version_Information: the patch's build, 92 (005Ch)" (subseq (hci 1 1 #x10 0) 8 10) '(#x5C 0))
   (check "Update UART Baud Rate (FC18h) to 3 000 000" (list (hci 1 #x18 #xFC 6 0 0 #xC0 #xC6 #x2D 0) (dev.bt:bt-baud *bt*))
          '((4 #x0E 4 1 #x18 #xFC 0) 3000000))
+  (check "FD98h as Horizon 23.0.0's bt sends it: Command Complete, Status 0" (hci 1 #x98 #xFD 7 1 #xFD #xFF 0 0 0 2)
+         '(4 #x0E 4 1 #x98 #xFD 0))
+  (check "Write_Simple_Pairing_Debug_Mode 0 (1804h): Status 0" (hci 1 4 #x18 1 0) '(4 #x0E 4 1 4 #x18 0))
   (check "an undescribed vendor command (FCC2h): Unknown HCI Command (01h)" (hci 1 #xC2 #xFC 0) '(4 #x0E 4 1 #xC2 #xFC 1))
   (check "an undescribed command (Create_Connection, 0405h): Unknown HCI Command"
          (hci 1 5 4 13 1 2 3 4 5 6 #x18 #xCC 1 0 0 0 1) '(4 #x0E 4 1 5 4 1)))

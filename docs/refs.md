@@ -4883,6 +4883,13 @@ code is never translated or copied. Cite the file and the commit.
   2026-12-08 for facts only: the opcodes' and events' numbers, as a
   cross-check of [BTCORE54]. Used by src/dev/bt.
 
+- **[WSBTVENDOR]** Wireshark, tag v4.4.2 (GPL-2.0-or-later),
+  epan/dissectors/packet-bthci_vendor.c (SHA-256
+  f6e778ab76f6d2a4c973e927743dec57f6cf835611e21553688af898331cb746),
+  read 2026-12-09 for facts only: the Broadcom vendor opcodes it names
+  (BROADCOM_OPCODE_VALS); FD98h is not among them. Used by src/dev/bt
+  (bcm.lisp).
+
 - **[BTCORE54]** Bluetooth SIG. *Bluetooth Core Specification*, version
   5.4 (2023-01-31), PDF, SHA-256
   e1d3387a37f5ed580126642e7ca9c138f515a71bd94991928168ad888430a360, read

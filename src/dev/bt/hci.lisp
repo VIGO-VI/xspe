@@ -381,6 +381,9 @@
    (bt-rn bt (bt-acl-len bt) 2) (bt-r8 bt (bt-sco-len bt)) (bt-rn bt (bt-acl-num bt) 2) (bt-rn bt (bt-sco-num bt) 2)
    (bt-ev-send bt l))
   (#x1009 15 1 (bt-cc bt op 0) (bt-rn bt (bt-bdaddr bt) 6) (bt-ev-send bt l))
+  ;; Testing (OGF 6): HCI_Write_Simple_Pairing_Debug_Mode (7.6.4), Status its only return parameter; the
+  ;; debug keys are never used (no pairing happens) *(its Supported_Commands bit not set: unverified)*
+  (#x1804 nil nil (bt-ok bt l op))
   ;; LE Controller (OGF 8)
   (#x2001 25 0 (setf (bt-le-mask bt) (logior (bt-p32 bt 0) (ash (bt-p32 bt 4) 32))) (bt-ok bt l op))
   (#x2002 25 1 (bt-cc bt op 0) (bt-rn bt (bt-le-acl-len bt) 2) (bt-r8 bt (bt-le-acl-num bt)) (bt-ev-send bt l))

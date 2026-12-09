@@ -21,6 +21,8 @@ ok Launch RAM (FC4Eh)
 ok the patch's 8 bytes counted, launched
 ok Read_Local_Version_Information: the patch's build, 92 (005Ch)
 ok Update UART Baud Rate (FC18h) to 3 000 000
+ok FD98h as Horizon 23.0.0's bt sends it: Command Complete, Status 0
+ok Write_Simple_Pairing_Debug_Mode 0 (1804h): Status 0
 bt: command FCC2h (0 bytes) is not described: Unknown HCI Command
 ok an undescribed vendor command (FCC2h): Unknown HCI Command (01h)
 bt: command 0405h (13 bytes) is not described: Unknown HCI Command

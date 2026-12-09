@@ -48,7 +48,16 @@
 ;;;;         they are: the names of FC4Ch and FC4Eh are *unverified*, from
 ;;;;         memory). The patch is acknowledged and not run: its bytes are
 ;;;;         counted (BT-PATCH-BYTES) and Launch RAM marks it launched.
-;;;; Any other vendor command is not described: Unknown HCI Command.
+;;;;   FD98h (7 bytes; Horizon 23.0.0's bt sends 01 FD FF 00 00 00 02 after
+;;;;         its setup and EIR): no public document names it (not in
+;;;;         [LINUXBTBCM], [LINUXHCIH] or [WSBTVENDOR]'s Broadcom table). It
+;;;;         is acknowledged, Status 0 and no return parameter *(unverified:
+;;;;         what the chip returns)*: answered Unknown HCI Command, bt stops
+;;;;         at once with the message "getbuf: out of buffers" and asks for
+;;;;         fatal:u, so the real chip takes it.
+;;;; Any other vendor command is not described: Unknown HCI Command (the
+;;;; bt sysmodule goes on past FC16h, FC6Eh, FC79h, FCC3h, FCE9h, FD53h
+;;;; answered so).
 
 (in-package :dev.bt)
 
@@ -87,6 +96,8 @@
          (bt-cc bt op 0) (bt-rn bt (bt-pcm bt) 5) (bt-ev-send bt l) 1)
         ((= op #xFC4C)
          (setf (bt-patch-bytes bt) (+ (bt-patch-bytes bt) (max 4 (bt-plen bt)) -4))
+         (bt-ok bt l op) 1)
+        ((= op #xFD98)
          (bt-ok bt l op) 1)
         ((= op #xFC4E)
          (setf (bt-patched bt) 1 (bt-hci-rev bt) #x005C)

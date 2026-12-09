@@ -3,7 +3,8 @@
 # from its family in src/dev: I2C (src/dev/i2c's bus), SPI (src/dev/spi's
 # bus), the UART (on src/dev/serial's line), the APB DMA, GPIO (src/dev/gpio),
 # SDMMC (src/dev/sdhci), DC (src/dev/fb); MC, EMC, DSI, SE, TSEC, host1x and
-# the DFLL on the baseline device (src/dev/dev).
+# the DFLL on the baseline device (src/dev/dev); the XUSB complex's windows, their reset values generated from
+# the TRM (gen/xusb.lisp, tools/t210gen).
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/i2c.lisp
@@ -19,4 +20,6 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/tsec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/host1x.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dfll.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gm20b.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/gm20b.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gen/xusb.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/xusb.lisp)

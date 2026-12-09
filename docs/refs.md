@@ -5422,6 +5422,24 @@ code is never translated or copied. Cite the file and the commit.
   (get_current_xferred_count), IRQ_MASK_SET at 20h, ISE_EOC written back
   to clear it. Used by src/dev/tegra/apbdma.lisp.
 
+- **[LINUXXHCITEGRA]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/usb/host/xhci-tegra.c (SHA-256
+  e88bf58fe4d69e83b0f55a35c3366b9bbac23fc1c75ff19bafcf23e06e0446c4),
+  read 2026-12-09 for facts only: the CSB window of the host's PCI
+  config (ARU_C11_CSBRANGE 41Ch, the page at 800h), the Falcon's
+  registers (FALCON_CPUCTL 100h: STARTCPU, HALTED, STOPPED), the L2IMEM
+  load (MP_ILOAD_ATTR, BASE_LO/HI, L2IMEMOP_TRIG, its RESULT's VLD) and
+  the wait for USBSTS's CNR after the start
+  (tegra_xusb_load_firmware_rom). Used by src/dev/tegra/xusb.lisp.
+
+- **[LINUXXUSBPHY]** The Linux kernel, tag v6.12 (GPL-2.0),
+  drivers/phy/tegra/xusb-tegra210.c (SHA-256
+  3baceab155bada7c821eb75f4eb50e851d4f88271f320224fd95817099cc991b),
+  read 2026-12-09 for facts only: the order of a UPHY PLL's bring-up
+  (tegra210_pex_uphy_enable: enable and wait for LOCKDET_STATUS,
+  CAL_EN and wait for CAL_DONE, RCAL_EN and wait for RCAL_DONE). Used by
+  src/dev/tegra/xusb.lisp.
+
 - **[LINUXBTBCM]** The Linux kernel, tag v6.12 (GPL-2.0),
   drivers/bluetooth/btbcm.c (SHA-256
   1f0dd857d78e68277576f066689c208f72e0ae4dee8e6d3eb89d2b7ecebb755a) and

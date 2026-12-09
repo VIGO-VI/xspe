@@ -114,7 +114,7 @@
 
 (declaim (type tegra-mc *mc*) (type tegra-emc *emc0* *emc1*) (type tegra-dc *dc*) (type tegra-dsi *dsi*)
          (type tegra-se *se*) (type tegra-tsec *tsec*) (type tegra-gpio *gpio*) (type tegra-host1x *host1x*)
-         (type tegra-dfll *dfll*)
+         (type tegra-dfll *dfll*) (type tegra-xusb *xusb*)
          (type tegra-i2c *i2c1* *i2c2* *i2c3* *i2c4* *i2c5* *i2c6*)
          (type tegra-spi *spi1* *spi2* *spi3* *spi4*)
          (type tegra-sdmmc *sdmmc1* *sdmmc2* *sdmmc3* *sdmmc4*)
@@ -133,6 +133,7 @@
 (defparameter *tsec* (make-tegra-tsec))
 (defparameter *host1x* (make-tegra-host1x))
 (defparameter *dfll* (make-tegra-dfll))
+(defparameter *xusb* (make-tegra-xusb))
 (defparameter *gpio* (make-tegra-gpio))
 (defparameter *i2c1* (make-tegra-i2c))
 (defparameter *i2c2* (make-tegra-i2c))
@@ -206,6 +207,7 @@
   (th1x-reset *host1x*)
   (tdc-frame-syncpt-done *dc*)
   (tdfll-reset *dfll*)
+  (txusb-reset *xusb*)
   (setq *cpug-rst* #xFFFFFFFF *soc-cpu* 0 *soc-ns* 0 *ctr-base* 0 *ctr-us* 0 *soc-lines* 0)
   (tsdmmc-reset *sdmmc1*) (tsdmmc-reset *sdmmc2*) (tsdmmc-reset *sdmmc3*) (tsdmmc-reset *sdmmc4*)
   (sdhci-attach *sdmmc1*) (sdhci-attach *sdmmc2*) (sdhci-attach *sdmmc3*) (sdhci-attach *sdmmc4*)
@@ -624,6 +626,11 @@
             (if (= w 1)
                 (say 2 "nx soc: APE write " (hex pa 8) " " (hex v 8))
                 (say 2 "nx soc: APE read " (hex pa 8) " " (hex v 8))))
+          ;; and to XUSB's: the host (7009_0000h-7009_FFFFh, PADCTL at its F000h) and the device (700D_0000h-700D_9FFFh)
+          (when (or (and (>= pa #x70090000) (< pa #x700A0000)) (and (>= pa #x700D0000) (< pa #x700DA000)))
+            (if (= w 1)
+                (say 2 "nx soc: XUSB write " (hex pa 8) " " (hex v 8))
+                (say 2 "nx soc: XUSB read " (hex pa 8) " " (hex v 8))))
           (setf (aref *soc-ring* k) (wrap 32 pa) (aref *soc-ring* (+ k 1)) v (aref *soc-ring* (+ k 2)) w)
           (setq *soc-ring-n* (+ *soc-ring-n* 1))))))
   nil)
@@ -652,6 +659,25 @@
   (dotimes (i 8) (setf (aref (tse-keys *se*) (+ (* 16 14) i)) 0))
   (dotimes (i 4) (setf (aref (tse-keys *se*) (+ (* 16 14) i)) (aref *tsec-keys* (+ 8 i))))
   nil)
+
+;; The XUSB complex's windows ([T210TRM] 2.1, Table 1: XUSB_HOST 7009_0000h-7009_9FFFh, XUSB_PADCTL
+;; 7009_F000h, XUSB_DEV 700D_0000h-700D_9FFFh; the host's and the device's IPFS at their 9000h and PCI config at
+;; their 8000h, 22.16.8, 22.16.9, 22.16.13, 22.16.14): the blocks of dev/tegra/xusb.lisp
+(defun soc-xusb-block-p (w)
+  (declare (type u64 w))
+  (or (and (>= w #x70090000) (< w #x7009A000)) (and (>= w #x7009F000) (< w #x700A0000))
+      (and (>= w #x700D0000) (< w #x700DA000))))
+
+(defun soc-xusb-block (w)
+  (declare (type u64 w))
+  (cond ((>= w #x700D9000) 4) ((>= w #x700D8000) 5) ((>= w #x700D0000) 6)
+        ((>= w #x7009F000) 0) ((>= w #x70099000) 1) ((>= w #x70098000) 2) (t 3)))
+
+(defun soc-xusb-offset (w)
+  "the byte offset in its block: the xHCI's and the device controller's windows are 32 KiB (their registers in
+   the first 16), the others 4 KiB"
+  (declare (type u64 w))
+  (if (or (< w #x70098000) (and (>= w #x700D0000) (< w #x700D8000))) (logand w #x3FFF) (logand w #xFFF)))
 
 (defun soc-read32 (pa)
   "the aligned word at physical PA"
@@ -699,6 +725,7 @@
           ((and (>= w #x7001E000) (< w #x7001F000)) (temc-read *emc0* (logand w #xFFF)))
           ((and (>= w #x7001F000) (< w #x70020000)) (temc-read *emc1* (logand w #xFFF)))
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-read w))
+          ((soc-xusb-block-p w) (txusb-read *xusb* (soc-xusb-block w) (soc-xusb-offset w)))
           ((and (>= w #x70110000) (< w #x70110400)) (tdfll-read *dfll* (logand w #x3FF) *soc-us*))
           ;; the GM20B's BAR0 (dev/tegra/gm20b.lisp)
           ((and (>= w #x57000000) (< w #x58000000)) (tgm20b-read (logand w #xFFFFFF)))
@@ -757,6 +784,7 @@
           ((and (>= w #x7001E000) (< w #x7001F000)) (temc-write *emc0* (logand w #xFFF) v mask))
           ((and (>= w #x7001F000) (< w #x70020000)) (temc-write *emc1* (logand w #xFFF) v mask))
           ((and (>= w #x700B0000) (< w #x700B0800)) (soc-sdmmc-write w v mask))
+          ((soc-xusb-block-p w) (txusb-write *xusb* (soc-xusb-block w) (soc-xusb-offset w) v mask))
           ((and (>= w #x70110000) (< w #x70110400)) (tdfll-write *dfll* (logand w #x3FF) v mask *soc-us*))
           ((and (>= w #x57000000) (< w #x58000000)) (tgm20b-write (logand w #xFFFFFF) v mask))
           ((and (>= w #x58000000) (< w #x59000000)) (tgm20b-bar1-write *mc* (logand w #xFFFFFF) v mask))

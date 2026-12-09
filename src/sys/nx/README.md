@@ -182,7 +182,10 @@ and a `tsec_root_key_0N`, STARTCPU is answered as a keygen firmware
 succeeds: MAILBOX1 B0B0B0B0h, the Falcon halted, and the SE's key slots
 12 and 13 holding the two keys ([AMS]). The firmware is not run or
 checked. Whether the TSEC stays HLE, or its Falcon is described and its
-firmware run, is not decided. The SE does AES (ECB,
+firmware run, is not decided. The XUSB host's Falcon is HLE in the same way
+(src/dev/tegra/xusb.lisp): usb loads its firmware into the L2IMEM and starts
+it; the start is answered as the firmware comes up (the xHCI's USBSTS drops
+CNR, its capability registers set), and its mailbox is not answered yet. The SE does AES (ECB,
 CBC, OFB, CTR, key slots), SHA-256 and a random source of its own; RSA, the
 SRK and the context save are refused. SD writes go to an overlay in the
 wide space (sparse: memory only for the blocks written), for the run:

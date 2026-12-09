@@ -39,6 +39,7 @@ licence allows it, and writes Lisp forms the ISA's own macros read
 
 | Tool | Reads | Writes | Document |
 |---|---|---|---|
+| `tools/t210gen` | the Tegra X1 TRM as `pdftotext -layout` gives it (not in git) | a block's reset values and writable bits from its register chapters: `src/dev/tegra/gen/xusb.lisp` (`xusb`: 22.16.7-22.16.15) | [src/dev/tegra/xusb.lisp](../src/dev/tegra/xusb.lisp) |
 | `tools/sdmgen` | the Intel SDM, Volume 2, as `pdftotext -layout` gives it, with the overrides of `sdm/` and `sdm32/` | `src/isa/x86/gen` (64-bit mode), `src/isa/i386/gen` (`--mode 32`); each row it does not read goes to `unread.lisp` with why | [src/isa/x86/README.md](../src/isa/x86/README.md), [src/isa/i386/README.md](../src/isa/i386/README.md), [norm.md](norm.md) |
 | `tools/sailscaf` | the Sail of an ISA (ScarletNX's for A64 and the Switch's GPUs, sail-arm's for AArch32) and a decode file | the encodings (`gen/enc.lisp`) and the stubs a person writes the semantics from (`gen/stubs.lisp`, not loaded) of `src/isa/a64`, `a32`, `sm53` and `sm86` | [a64-from-sail.md](a64-from-sail.md), [a32-from-sail.md](a32-from-sail.md) |
 | `tools/rvgen` | riscv-opcodes | `src/isa/rv64/gen` | [isa.md](isa.md), [src/isa/rv64/README.md](../src/isa/rv64/README.md) |

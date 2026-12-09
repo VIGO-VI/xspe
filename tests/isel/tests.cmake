@@ -107,6 +107,10 @@ xspe_eval_test(isel_grvfm_unsafe ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/pac
 # a graphics graph on eight lanes by its kinds' meanings (src/isel/grvrun.lisp), the CPU back end's reference
 xspe_eval_test(isel_grvrun ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
     ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${CMAKE_CURRENT_LIST_DIR}/grvrun.lisp)
+# RSX fragment programs as grv graphs (src/isel/rsxgrv.lisp): FP-RUN against GRVRUN bit for bit, on random and
+# structured programs; the cover's identities proved
+xspe_eval_test(isel_rsxgrv ${XSPE_CORE} ${XSPE_RSX} ${XSPE_ISEL_CORE} ${XSPE_ISEL_GRV}
+    ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp ${PROJECT_SOURCE_DIR}/src/isel/rsxgrv.lisp ${CMAKE_CURRENT_LIST_DIR}/rsxgrv.lisp)
 # the CPU back end (src/isel/grvx64.lisp) lowered with the build's own x86 selection and run: its AVX2 code
 # node by node against GRV-FOLD, and graphs with regions against grvrun.lisp; its plans proved as a kit's are
 # (cmake/grvx64.lisp), made by the target grvx64_plans
@@ -123,7 +127,7 @@ if(XSPE_ISEL_X86 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")
         VERBATIM)
     add_custom_target(grvx64_plans ALL DEPENDS ${grvx64_test_plans})
     xspe_lower_run(isel_grvx64 isel_grvx64 ${XSPE_CORE} ${XSPE_X86_BUILD} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
-        ${PROJECT_SOURCE_DIR}/src/isel/grv.lisp ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
+        ${XSPE_ISEL_GRV} ${PROJECT_SOURCE_DIR}/src/isel/grvrun.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/grvx64.lisp ${grvx64_test_plans} ${CMAKE_CURRENT_LIST_DIR}/grvx64.lisp NO_ECL)
 endif()
 # its cost a node, lowered (not a ctest): build the target grv_bench, run build/tests/grv_bench

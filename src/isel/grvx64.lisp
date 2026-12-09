@@ -151,6 +151,24 @@
     "((kind plan) ...): the f32 kinds' and the derivatives' sequences, each exact (checked against GRV-FOLD by
      tests/isel/grvx64.lisp)")
 
+  ;; the unsafe float model (docs/float.md, "The float model (grv)"): a kind marked :approx-ok takes the
+  ;; fastest form, its error not bounded here (RCPPS and RSQRTPS: |relative error| <= 1.5 * 2^-12, [SDM]
+  ;; RCPPS, RSQRTPS). FDIV a reciprocal and a product; FSQRT stays VSQRTPS (A * RSQRTPS(A) is a NaN at 0);
+  ;; fex2, flg2, fsin and fcos stay call outs (no polynomial forms yet). Contraction is grv's rules' (:model
+  ;; :unsafe), not this table's
+  (defparameter *grvx64-unsafe-plans*
+    '(("frcp" (isa.x86::vrcpps.ymm.ymm/m256 0))
+      ("frsq" (isa.x86::vrsqrtps.ymm.ymm/m256 0))
+      ("fdiv" (isa.x86::vmulps.ymm.ymm.ymm/m256 0 (isa.x86::vrcpps.ymm.ymm/m256 1))))
+    "((kind plan) ...): what the unsafe model takes in place of the exact sequence")
+
+  (defun grvx64-float-plans ()
+    "the f32 kinds' sequences of the build's float model (*GRV-FLOAT-MODEL*)"
+    (if (eq *grv-float-model* :unsafe)
+        (loop for (name plan) in *grvx64-float-plans*
+              collect (list name (or (second (assoc name *grvx64-unsafe-plans* :test #'string=)) plan)))
+        *grvx64-float-plans*))
+
   ;; ---- a plan as the code that writes it
 
   (defun grvx64-form-roles (name)
@@ -203,7 +221,7 @@
    above: GX-EMIT-KIND writes node X's kind's plan -> the register of its value, or +GRV-NONE+ (no plan:
    the node is a call out). FUSIONS: none are matched yet (a fusion's patterns on masks: to come)"
   (declare (ignore host fusions))
-  (let ((all (append (loop for (name cost plan) in kinds when plan collect (list name plan)) *grvx64-float-plans*)))
+  (let ((all (append (loop for (name cost plan) in kinds when plan collect (list name plan)) (grvx64-float-plans))))
     `(progn
        (defun gx-has-plan (k)
          "1 when kind K has a plan here"

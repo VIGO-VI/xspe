@@ -47,11 +47,16 @@
           ((< i 1536) (gxt-random))
           (t (logior (logand (gxt-random) #x807FFFFF) (ash (+ 112 (logand (gxt-random) 31)) 23))))))
 
-(defun gxt-check (k n bools rbool ub)
+(defun gxt-ordered (x)
+  "the f32 X's place in the floats' order (a NaN past the infinities)"
+  (declare (type u32 x))
+  (if (logbitp 31 x) (- #x80000000 (logand x #x7FFFFFFF)) (+ #x80000000 x)))
+
+(defun gxt-check (k n bools rbool ub approx)
   "kind K of N operands (BOOLS: a bit an operand that is a bool; RBOOL 1: its value is a bool; UB 1: it is
    undefined from operand 1 = 32, a shift's count, which is then the lane's input 1 mod 32), lowered and run
-   on 256 batches of 8 lanes"
-  (declare (type u32 k n bools rbool ub))
+   on 256 batches of 8 lanes; APPROX 1: the unsafe float model's form, its largest error in ULP written"
+  (declare (type u32 k n bools rbool ub approx))
   (grv-reset)
   (let* ((s (grv "state0" :imm 0)) (z (grv "const" :imm 0)) (ops *gxt-ops*))
     (declare (type u32 s z))
@@ -66,8 +71,8 @@
            (o (grv "output" s v :imm 0)))
       (declare (type u32 x v o))
       (grv-root o)))
-  (let ((entry (grvx64-compile)) (bad 0))
-    (declare (type u32 entry bad))
+  (let ((entry (grvx64-compile)) (bad 0) (ulp 0))
+    (declare (type u32 entry bad ulp))
     (grv-write-kind k)
     (when (= entry +grv-none+)
       (host-write-string ": refused, why ")
@@ -90,6 +95,9 @@
                (got (aref *gxt-frame* (+ +gf-out+ l))))
           (declare (type u32 a b c fa fb fc want got))
           (setq *gxt-lanes* (+ *gxt-lanes* 1))
+          (when (and (= approx 1) (/= want got))
+            (setq ulp (max ulp (let ((d (- (gxt-ordered got) (gxt-ordered want)))) (if (< d 0) (- d) d))))
+            (setq got want))
           (unless (= want got)
             (when (< bad 3)
               (host-write-string " [")
@@ -97,6 +105,7 @@
               (host-write-hex c 8) (host-write-string ": ") (host-write-hex got 8) (host-write-string " not ")
               (host-write-hex want 8) (host-write-string "]"))
             (setq bad (+ bad 1))))))
+    (when (= approx 1) (host-write-string " (unsafe: at most ") (host-write-udec ulp) (host-write-string " ULP)"))
     (if (= bad 0)
         (host-write-string " ok")
         (progn (host-write-string " wrong in ") (host-write-udec bad) (host-write-string " lanes")
@@ -114,7 +123,8 @@
                collect `(gxt-check ,(grv-kind-number (first kd)) ,(length (getf p :params))
                                    ,(loop for o in (getf p :okinds) for i from 0 sum (if (eq o :bool) (ash 1 i) 0))
                                    ,(if (eq (getf p :type) :bool) 1 0)
-                                   ,(if (and (= (length (getf p :params)) 2) (search "UNDEFINED-BEHAVIOR" (format nil "~S" (getf p :body)))) 1 0)))))
+                                   ,(if (and (= (length (getf p :params)) 2) (search "UNDEFINED-BEHAVIOR" (format nil "~S" (getf p :body)))) 1 0)
+                                   ,(if (and (eq *grv-float-model* :unsafe) (getf p :approx-ok)) 1 0)))))
 
 ;;; ---- graphs, against the interpreter
 

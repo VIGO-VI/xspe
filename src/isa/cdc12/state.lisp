@@ -55,6 +55,11 @@
    :type (simple-array (unsigned-byte 8) (65536)))
   (stop 0 :type (unsigned-byte 8))
   (wait 0 :type (unsigned-byte 8))
+  ;; a PP's block transfer (IAM, OAM) in progress: its next address + 1
+  ;; (0: none), and its instruction, which STEP runs again in place of
+  ;; the words at P (the transfer may overwrite them)
+  (blk 0 :type (unsigned-byte 16))
+  (blkop 0 :type (unsigned-byte 32))
   (exc 0 :type (unsigned-byte 8))
   (refused 0 :type (unsigned-byte 8))
   (id 0 :type (unsigned-byte 8)))

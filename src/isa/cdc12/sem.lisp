@@ -399,26 +399,48 @@
 ;; completes when A equals zero or the data channel becomes inactive. If
 ;; the operation terminates by the channel becoming inactive, the next
 ;; storage location in PPM is set to zero"; on an inactive channel (the
-;; 170's note) the location m is set to zero
+;; 170's note) the location m is set to zero.
+;;
+;; A is tested after each word: a block of A = 0 runs until the channel
+;; goes inactive, 2^18 words at most ([DTCYBER] pp.c: the count is
+;; decremented, then tested; the 18-bit A wraps).
+;;
+;; A transfer waits word by word for its channel, and it is resumed where
+;; it stopped: BLOCK-START gives its address (m, or the saved one), a wait
+;; saves the next address in BLK and STEP runs the instruction it saved
+;; (BLKOP) again. During the transfer location 0 holds P (the address of
+;; the instruction's second word), and the transfer ends at that P plus 1
+;; ([DTCYBER] pp.c ppOpIAM, ppOpOAM; the deadstart relies on it: the
+;; panel's words overwrite location 0, and the PP starts at 1)
+(defmacro block-start ()
+  `(if (= (cdc12-blk cpu) 0)
+       (progn (wrw (waddr 0 0) (p-plus (insn-pc) 1)) m)
+       (- (cdc12-blk cpu) 1)))
+(defmacro block-wait (at) `(progn (setf (cdc12-blk cpu) (+ ,at 1)) (hang)))
+(defmacro block-end () `(progn (setf (cdc12-blk cpu) 0) (branch-to (p-plus (rdw (waddr 0 0)) 1))))
+
 (defc12 iam (:line :pp) (:doc "Input (A) words to m from channel d")
-  (let ((at m))
+  (let ((at (block-start)))
     (loop
-      (when (= (reg-a) 0) (return))
       (when (= (cdc12-chan-active cpu (chan)) 0)
         (wrw (waddr 0 at) 0)
         (return))
       (let ((w (cdc12-chan-in cpu (chan))))
-        (when (> w #o7777) (hang))
+        (when (> w #o7777) (block-wait at))
         (wrw (waddr 0 at) w))
       (setq at (wrap 12 (+ at 1)))
-      (set-a (- (reg-a) 1)))))
+      (set-a (- (reg-a) 1))
+      (when (= (reg-a) 0) (return)))
+    (block-end)))
 (defc12 oam (:line :pp) (:doc "Output (A) words from m on channel d")
-  (let ((at m))
+  (let ((at (block-start)))
     (loop
-      (when (or (= (reg-a) 0) (= (cdc12-chan-active cpu (chan)) 0)) (return))
-      (when (= (cdc12-chan-out cpu (chan) (rdw (waddr 0 at))) 0) (hang))
+      (when (= (cdc12-chan-active cpu (chan)) 0) (return))
+      (when (= (cdc12-chan-out cpu (chan) (rdw (waddr 0 at))) 0) (block-wait at))
       (setq at (wrap 12 (+ at 1)))
-      (set-a (- (reg-a) 1)))))
+      (set-a (- (reg-a) 1))
+      (when (= (reg-a) 0) (return)))
+    (block-end)))
 ;; ACN: "activating an already active channel causes the PP to wait until
 ;; the channel goes inactive"; DCN: "Deactivating an already inactive
 ;; channel causes the PP to hang until the channel becomes active"; FAN,

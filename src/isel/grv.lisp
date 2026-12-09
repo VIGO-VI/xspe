@@ -605,14 +605,23 @@
 
 (defun grv-out (x k type)
   "output K of the tuple X (a γ's, a θ's, a barrier's, an atomic's), of TYPE; of a γ a rule decided, its
-   arm's result K"
+   arm's result K; of a γ whose arms both give one value (made outside them), that value; of a θ whose
+   body passes value K on unchanged, its initial value"
   (declare (type u32 x k type))
   (when (= (aref *grv-kind* x) (grv-kind "gamma"))
-    (let ((arm (grv-arm (grv-kind "gamma") (grv-arg-of x 0))))
-      (declare (type u32 arm))
+    (let ((arm (grv-arm (grv-kind "gamma") (grv-arg-of x 0)))
+          (rt (logand (aref *grv-imm* x) #xFFFF)) (re (logand (ash (aref *grv-imm* x) -16) #xFFFF)))
+      (declare (type u32 arm rt re))
       (when (/= arm 0)
-        (return-from grv-out
-          (grv-result (logand (ash (aref *grv-imm* x) (if (= arm 1) 0 -16)) #xFFFF) k)))))
+        (return-from grv-out (grv-result (if (= arm 1) rt re) k)))
+      (when (= (grv-result rt k) (grv-result re k))
+        (return-from grv-out (grv-result rt k)))))
+  (when (= (aref *grv-kind* x) (grv-kind "theta"))
+    (let ((r (wrap 32 (aref *grv-imm* x))))
+      (declare (type u32 r))
+      (when (and (/= (aref *grv-rg-args* r) +grv-none+)
+                 (= (grv-result r k) (aref *grv-args* (+ (aref *grv-rg-args* r) k))))
+        (return-from grv-out (grv-arg-of x k)))))
   (grv-make (grv-kind "out") type k x 0 0 1))
 
 (defun grv-image-store (binding s u v value)

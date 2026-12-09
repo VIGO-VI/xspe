@@ -309,11 +309,11 @@
                                               (t (position x vars))))
                             (rest p))))
 
-  (defun grv-dump-host-plans (name host)
-    "print (define-grv-host-plans NAME KINDS FUSIONS) of HOST"
+  (defun grv-dump-host-plans (name host &optional (macro 'define-grv-host-plans))
+    "print (MACRO NAME KINDS FUSIONS) of HOST (MACRO: the back end's, DEFINE-GRV-HOST-PLANS gen 9's)"
     (let* ((rules (grv-prove-rules)) (kinds (grv-host-kind-plans host)) (fusions (grv-host-fusions host kinds))
            (*print-pretty* nil))
       (format t ";;;; the grv plans of ~(~S~), written by src/isel/grvrules.lisp when the kit is built~%" name)
       (format t ";;;; grv.lisp's ~D rules proved~%" rules)
-      (format t "(in-package :isel)~%(define-grv-host-plans ~S~%  (~{~S~^~%   ~})~%  (~{~S~^~%   ~}))~%"
-              name kinds fusions))))
+      (format t "(in-package :isel)~%(~(~A~) ~S~%  (~{~S~^~%   ~})~%  (~{~S~^~%   ~}))~%"
+              macro name kinds fusions))))

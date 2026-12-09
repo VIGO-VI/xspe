@@ -61,6 +61,20 @@ int CTIL_N(win_available)(void)
 	return CTIL_N(sdl3_available)();
 }
 
+uint32_t CTIL_N(win_display)(void)
+{
+	SDL_Rect r;
+	uint32_t d = 0;
+	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+	if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+		return CTIL_N(win).display;
+	if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &r) && r.w > 0 && r.h > 0)
+		d = (uint32_t)(r.w & 0xFFFF) | (uint32_t)(r.h & 0xFFFF) << 16;
+	SDL_QuitSubSystem(SDL_INIT_VIDEO);
+	CTIL_N(win).display = d;
+	return d;
+}
+
 /* window I's display's refresh, mHz; 0 unknown */
 static uint32_t refresh_mhz(uint32_t i)
 {
@@ -167,6 +181,19 @@ int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags
 		SDL_QuitSubSystem(SDL_INIT_VIDEO);
 		return -1;
 	}
+#if CTIL_WIN_N > 1 && CTIL_SCREENS > 1
+	/* a multiplexer's windows where the layout puts them (window.c win_place); a window manager may move them */
+	if (!(flags & CTIL_WIN_OPEN_FULLSCREEN)) {
+		int32_t x, y;
+		SDL_Rect r;
+		CTIL_N(win_place)(i, width, height, &x, &y);
+		if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &r)) {
+			x += r.x;
+			y += r.y;
+		}
+		SDL_SetWindowPosition(window[i], x, y);
+	}
+#endif
 #ifdef CTIL_SDL3_ICON
 	{
 		SDL_Surface *icon = CTIL_N(sdl3_icon)();

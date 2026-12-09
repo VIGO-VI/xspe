@@ -23,6 +23,32 @@ function(xspe_window_check sdl3_var icon_var warn_var with inc lib rsvg)
     set(${warn_var} "${warn}" PARENT_SCOPE)
 endfunction()
 
+# xspe_screen_defs(<var>): a machine's screens for the window resolute (window.h, "the screens"): CTIL_SCREENS and
+# CTIL_SCREEN_RECTS, each screen's place in the machine's picture (XSPE_MACHINE_SCREEN_RECTS: "x,y,w,h;..."), in
+# every build of a machine with several, multiplexed or not (one window stitches them in a layout of its own:
+# docs/window.md, "Layout"); nothing for a machine with one
+function(xspe_screen_defs var)
+    set(out)
+    if(XSPE_MACHINE_SCREENS GREATER 1)
+        list(LENGTH XSPE_MACHINE_SCREEN_RECTS n)
+        if(NOT n EQUAL XSPE_MACHINE_SCREENS)
+            message(FATAL_ERROR "XSPE_MACHINE_SCREENS=${XSPE_MACHINE_SCREENS} and XSPE_MACHINE_SCREEN_RECTS="
+                "\"${XSPE_MACHINE_SCREEN_RECTS}\" (${n} rectangles): src/sys/${XSPE_MACHINE}/machine.cmake gives one "
+                "x,y,w,h a screen")
+        endif()
+        set(rects)
+        foreach(r ${XSPE_MACHINE_SCREEN_RECTS})
+            if(NOT r MATCHES "^[0-9]+,[0-9]+,[1-9][0-9]*,[1-9][0-9]*$")
+                message(FATAL_ERROR "XSPE_MACHINE_SCREEN_RECTS: \"${r}\" is not x,y,w,h")
+            endif()
+            list(APPEND rects "{${r}}")
+        endforeach()
+        string(REPLACE ";" "," rects "${rects}")
+        list(APPEND out CTIL_SCREENS=${XSPE_MACHINE_SCREENS} "CTIL_SCREEN_RECTS=${rects}")
+    endif()
+    set(${var} ${out} PARENT_SCOPE)
+endfunction()
+
 # xspe_window_target(<target> <resolute dir> <its include dir> <sdl3 found>): the window resolute in <target>,
 # with the back end XSPE_WINDOW_HOST_IS (cmake/switch.cmake) and only its file
 function(xspe_window_target target rt rt_inc sdl3)
@@ -34,6 +60,8 @@ function(xspe_window_target target rt rt_inc sdl3)
     if(XSPE_WINDOW_COUNT GREATER 1)
         list(APPEND defs CTIL_WIN_N=${XSPE_WINDOW_COUNT})
     endif()
+    xspe_screen_defs(sdefs)
+    list(APPEND defs ${sdefs})
     if(XSPE_WINDOW_HOST_IS STREQUAL "sdl3")
         if(NOT sdl3)
             message(FATAL_ERROR "XSPE_WINDOW_HOST=${XSPE_WINDOW_HOST}: this build has no SDL 3 (XSPE_WITH_SDL3, "

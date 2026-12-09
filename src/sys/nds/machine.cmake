@@ -39,6 +39,9 @@ set(XSPE_MACHINE_HLE_AREAS sys/nds/bios sys/nds/arm7)
 set(XSPE_MACHINE_GPUS vk mtl voodoo)
 # its two screens, the top and the bottom (the touch screen): a window each with XSPE_WINDOW_MUX (cmake/switch.cmake)
 set(XSPE_MACHINE_SCREENS 2)
+# where they are in the machine's picture (gpushow.lisp: 256 x 384, the top screen above), x,y,w,h a screen: the
+# native layout, which the window host's layout keeps when it fits as well as any other (docs/window.md, "Layout")
+set(XSPE_MACHINE_SCREEN_RECTS "0,0,256,192;0,192,256,192")
 # the area the DS shares with the GBA (src/sys/gbads), before the machine's own files, with the DS's
 # parameters of it; its run interface's functions after the machine's entry
 set(XSPE_MACHINE_BASE sys/gbads)

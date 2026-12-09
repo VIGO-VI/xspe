@@ -79,6 +79,12 @@ enum {
 #else
 #define CTIL_WIN_HOST CTIL_WIN_HOST_NONE
 #endif
+/* 1 in a build with a window system, for the preprocessor (CTIL_WIN_HOST names an enumerator, which #if reads as 0) */
+#if defined(CTIL_WINDOW_SDL) || defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN) || defined(CTIL_WINDOW_ANDROID)
+#define CTIL_WIN_SYSTEM 1
+#else
+#define CTIL_WIN_SYSTEM 0
+#endif
 
 /* A picture in memory (the screen resolute's, a GPU host with no window of its own: XSPE_GPU=sw ...) is stored in
  * the back end's own memory in the back end's pixel order, fixed at build time: B G R X bytes (X11's 24-bit
@@ -102,7 +108,30 @@ enum {
 #endif
 #define CTIL_WIN_I(w) (CTIL_WIN_N == 1 ? 0u : (uint32_t)(w) < CTIL_WIN_N ? (uint32_t)(w) : 0u)
 
+/* The machine's screens (XSPE_MACHINE_SCREENS, XSPE_MACHINE_SCREEN_RECTS in its machine.cmake; cmake/window.cmake):
+ * CTIL_SCREENS, and each screen's place in the machine's picture (its native layout: the DS's top screen above the
+ * bottom one in 256 x 384), in every build of a machine with several, multiplexed or not. 1 and no table for the
+ * rest: nothing below is compiled for them. */
+#ifndef CTIL_SCREENS
+#define CTIL_SCREENS 1
+#endif
+struct ctil_win_rect {
+	uint32_t x, y, w, h;
+};
+
+/* A layout (docs/window.md, "Layout"): the screens arranged for one display, W x H unscaled, AT each screen's place
+ * in it; SCALE the largest whole scale it takes on the display (0: less than 1, or the display unknown). With the
+ * multiplexer the windows are placed so (when no window manager places them); without it, or where the window
+ * system honours none (one framebuffer: MS-DOS VBE), one picture stitches the screens so. */
+enum { CTIL_LAYOUT_NATIVE = 0, CTIL_LAYOUT_ROW = 1, CTIL_LAYOUT_COLUMN = 2 };
+struct ctil_win_layout {
+	uint32_t kind, w, h, scale;
+	struct ctil_win_rect at[CTIL_SCREENS];
+};
+
 struct ctil_window_state {
+	/* the display a window is on: its usable area, w | h << 16 (0 unknown: the native layout), the back end's */
+	uint32_t display;
 	/* what each window is: the back end's (through win_note) */
 	uint32_t flags[CTIL_WIN_N], mode[CTIL_WIN_N], size[CTIL_WIN_N], pixels[CTIL_WIN_N], scale_q16[CTIL_WIN_N];
 	uint32_t dpi[CTIL_WIN_N], refresh_mhz[CTIL_WIN_N], present[CTIL_WIN_N], resizes[CTIL_WIN_N];
@@ -231,6 +260,43 @@ void CTIL_N(win_reset)(uint32_t w);
    calls it first */
 uint32_t CTIL_N(win_note_injected)(void);
 /* (win_now_ns, above: the back end's monotonic clock, its stamps' and the input back end's, hidb_now) */
+
+/* the usable area of the display a window opens on, w | h << 16 (0 unknown), noted in the state's DISPLAY too; it may
+ * connect to the window system, and is asked before the first window opens (its layout: win_layout_pick). x11
+ * keeps it in the state alone (the x11 back end's to note; until it does, 0: the native layout) */
+#if defined(CTIL_WINDOW_X11)
+static inline uint32_t CTIL_N(win_display_now)(void) { return CTIL_N(win).display; }
+#else
+uint32_t CTIL_N(win_display)(void);
+static inline uint32_t CTIL_N(win_display_now)(void) { return CTIL_N(win_display)(); }
+#endif
+
+/* the machine's screens in its picture (CTIL_SCREEN_RECTS), and the picture's size: the rectangles' bound */
+extern const struct ctil_win_rect CTIL_N(win_screens)[CTIL_SCREENS];
+void CTIL_N(win_native_size)(uint32_t *w, uint32_t *h);
+/* the layout for a display of DW x DH (0: unknown): of the native one, a row and a column of the screens (each
+ * centred across the other axis), the one with the largest whole scale on the display, the native one on a tie;
+ * when none takes scale 1, the largest fraction; written to *OUT and kept as the run's (win_layout_now) */
+void CTIL_N(win_layout_pick)(uint32_t dw, uint32_t dh, struct ctil_win_layout *out);
+/* the layout of KIND (CTIL_LAYOUT_*) to *OUT, kept as the run's: a platform that picks its own (MS-DOS's VBE: the
+ * arrangement whose smallest mode it fills most) */
+void CTIL_N(win_layout_set)(uint32_t kind, struct ctil_win_layout *out);
+/* the layout picked last (the native one before any) */
+const struct ctil_win_layout *CTIL_N(win_layout_now)(void);
+/* window W's pixel (X, Y) of its WW x WH as a place in the machine's picture, 0..65535 across it each way (the
+ * description's host-pointer: the DS's touch screen is its lower half) -> 0, or -1 off every screen; the input back
+ * ends' mouse as a touch panel */
+int CTIL_N(win_point)(uint32_t w, uint32_t x, uint32_t y, uint32_t ww, uint32_t wh, uint32_t *nx, uint32_t *ny);
+/* the layout picked, said once on stderr (a window host's build): the screens' places, for the run's log and the
+ * window tests (tests/window/screens.py) */
+void CTIL_N(win_layout_say)(void);
+/* the size of window W for the machine's picture at WIDTH x HEIGHT (logical): with the multiplexer screen W's
+ * share of it, without it the layout picked last at the picture's scale */
+void CTIL_N(win_screen_size)(uint32_t w, uint32_t width, uint32_t height, uint32_t *ww, uint32_t *wh);
+/* where window W (screen W of a multiplexer) of WIDTH x HEIGHT pixels goes on the display, as the layout picked
+ * last places it: the arrangement at that window's scale, centred on the display (state's display); (0, 0) and
+ * beside one another when the display is unknown. Back ends call it for a window no window manager places. */
+void CTIL_N(win_place)(uint32_t w, uint32_t width, uint32_t height, int32_t *x, int32_t *y);
 
 /* 1 when a display is there (a window makes sense) */
 int CTIL_N(win_available)(void);

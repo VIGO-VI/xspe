@@ -19,6 +19,9 @@ set(XSPE_MACHINE_MODES hle lle)
 # its two screens, the top (stereoscopic, one eye shown) and the bottom (the touch screen): a window each with
 # XSPE_WINDOW_MUX (cmake/switch.cmake)
 set(XSPE_MACHINE_SCREENS 2)
+# where they are in the machine's picture (gpulcd.lisp: 400 x 480, the bottom screen centred below the top one),
+# x,y,w,h a screen: the native layout (docs/window.md, "Layout")
+set(XSPE_MACHINE_SCREEN_RECTS "0,0,400,240;40,240,320,240")
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake): the ARM11's model
 list(GET XSPE_A32_MODELS 0 XSPE_MACHINE_CPU)
 # the network state's sockets (src/lib/net.lisp): soc:U's descriptors, 1 to 32, 32

@@ -22,6 +22,7 @@
 
 #include "sdl3.h"
 #include "../hid/hid.h"
+#include "../window/window.h"
 
 static SDL_Gamepad *pads[CTIL_HID_SLOTS];
 static uint64_t pad_stamp[CTIL_HID_SLOTS];
@@ -189,26 +190,32 @@ int CTIL_N(hidb_key_event)(uint32_t *event)
 	return 0;
 }
 
-/* the window's mouse as touch panel PANEL: its left button (PANEL 0) or its right button (1) held over the
-   window -> 0 with X and Y its place, 0..65535 across the window from the top left */
+/* the window's mouse as touch panel PANEL: its left button (PANEL 0) or its right button (1) held over a window ->
+   0 with X and Y its place in the machine's picture, 0..65535 across it from the top left (window.c win_point: the
+   screen under the mouse, in whichever window the multiplexer or the layout put it) */
 int CTIL_N(hidb_pointer)(uint32_t panel, uint32_t *x, uint32_t *y)
 {
 	float fx = 0, fy = 0;
 	int w = 0, h = 0;
+	uint32_t k;
 	SDL_MouseButtonFlags b;
-	SDL_Window *window = CTIL_N(sdl3_window)();
-	if (!window || panel > 1)
+	SDL_Window *focus;
+	if (!CTIL_N(sdl3_window)() || panel > 1)
 		return -1;
 	SDL_PumpEvents();
 	b = SDL_GetMouseState(&fx, &fy);
-	if (!(b & (panel ? SDL_BUTTON_RMASK : SDL_BUTTON_LMASK)) || SDL_GetMouseFocus() != window ||
-	    !SDL_GetWindowSize(window, &w, &h) || w <= 0 || h <= 0)
+	focus = SDL_GetMouseFocus();
+	if (!(b & (panel ? SDL_BUTTON_RMASK : SDL_BUTTON_LMASK)) || !focus || !SDL_GetWindowSize(focus, &w, &h) ||
+	    w <= 0 || h <= 0)
 		return -1;
-	fx = fx < 0 ? 0 : fx > (float)w ? (float)w : fx;
-	fy = fy < 0 ? 0 : fy > (float)h ? (float)h : fy;
-	*x = (uint32_t)(fx / (float)w * 65535.0f + 0.5f);
-	*y = (uint32_t)(fy / (float)h * 65535.0f + 0.5f);
-	return 0;
+	for (k = 0; k < CTIL_WIN_N; k++)
+		if (CTIL_N(win_native)(k, CTIL_WIN_NATIVE_SDL) == (void *)focus)
+			break;
+	if (k == CTIL_WIN_N)
+		return -1;
+	fx = fx < 0 ? 0 : fx > (float)(w - 1) ? (float)(w - 1) : fx;
+	fy = fy < 0 ? 0 : fy > (float)(h - 1) ? (float)(h - 1) : fy;
+	return CTIL_N(win_point)(k, (uint32_t)fx, (uint32_t)fy, (uint32_t)w, (uint32_t)h, x, y);
 }
 
 uint64_t CTIL_N(hidb_now)(void)

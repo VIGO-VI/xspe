@@ -49,6 +49,7 @@
 
 (defhostcmd x11-xcb copy-area
   :kind :sync :on :round-trip :reads (pic) :writes (conn window) :gives reply :holds (pic :until reply)
-  :cost (:cpu 95000 :p99 240000)               ; win_pic_show, CopyArea + GetInputFocus's reply: KIT_FRAME_STATS'
-                                               ; blocked time, NES 256 x 240 on Xvfb, fbsd-srv 2026-12-09
+  :cost (:cpu 61000 :p99 122000)               ; win_pic_show, CopyArea + GetInputFocus's reply: KIT_FRAME_STATS'
+                                               ; blocked time, its mean, NES 256 x 240 on Xvfb, fbsd-srv
+                                               ; 2026-12-09 (600 frames); :p99 not taken: twice the mean
   :splits ((copy-area-issue pic) (get-input-focus :gives reply) (wait-reply reply)))   ; the window branch's show today

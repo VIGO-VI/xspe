@@ -22,20 +22,20 @@
 ;; that the image is the application's (the presentation engine may still read it until then)
 (defvkwait "vkAcquireNextImageKHR"
   :kind :issue :operands ((swapchain :surface) (timeout :u64) (fence :fence)) :writes (swapchain) :gives acquired
-  :price (lavapipe "timeout 0, a fence") :p99 31000)
+  :price (lavapipe "timeout 0, a fence") :p99 5586)
 (defvkwait "vkWaitForFences" :kind :wait :takes acquired :on :fence)
-(defvkwait "vkGetFenceStatus" :kind :poll :takes acquired :price (lavapipe "signalled") :p99 1200)
+(defvkwait "vkGetFenceStatus" :kind :poll :takes acquired :price (lavapipe "signalled") :p99 769)
 ;; the copy of the frame into the image, on the shared queue: its fence the event that the command buffer is free
 (defvkwait "vkQueueSubmit"
   :kind :issue :operands ((queue :queue) (cb :slot)) :reads (cb) :writes (queue image) :gives done
-  :price (lavapipe "one copy, 256 x 240") :p99 95000)
+  :price (lavapipe "one copy, 256 x 240") :p99 1307)
 ;; FIFO: the presentation engine's queue may make it wait (:on :queue); MAILBOX never waits and a frame may replace
 ;; the one queued; the image is the engine's until it is acquired again
 (defvkwait "vkQueuePresentKHR"
   :kind :issue :operands ((queue :queue) (image :slot) (present-id :u64)) :reads (image) :writes (queue swapchain)
   :gives shown :holds (image :until acquired)
   :on-mode ((:fifo :may-wait :queue) (:mailbox :never-waits t))
-  :price (lavapipe "FIFO, a present id") :p99 160000)
-;; VK_KHR_present_wait: the present id's vblank. Its :after, the return after the vblank (Mesa's WSI thread on the
-;; X server's CompleteNotify), measured with the stamps' lower envelope on Xvfb
-(defvkwait "vkWaitForPresentKHR" :kind :wait :takes shown :on :vblank :after 350000 :p99 900000)
+  :price (lavapipe "FIFO, X11 software WSI") :p99 67905301)   ; lavapipe: the WSI's copy, and FIFO's block
+;; VK_KHR_present_wait: the present id's vblank. Declared: lavapipe (the device measured) has neither present_id nor
+;; present_wait, so its :after is not measured; present.c's stamp thread waits for it where a device has it
+(defvkwait "vkWaitForPresentKHR" :kind :wait :takes shown :on :vblank)

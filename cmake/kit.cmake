@@ -367,6 +367,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         xspe_android_kit(${XSPE_PREFIX})
     endif()
     set_target_properties(${XSPE_PREFIX} PROPERTIES OUTPUT_NAME ${XSPE_KIT_NAME})
+    # the frame's schedule (docs/hostisa.md): the build's hosts' command tables solved, the table the run loop's
+    # deadline wait follows
+    include(${PROJECT_SOURCE_DIR}/cmake/hostisa.cmake)
+    xspe_hostisa_table(${XSPE_PREFIX})
     # Through ccache (cmake/ccache.cmake), kit.c's compile names no path outside the build tree: the resolutes'
     # headers by a link in the tree, so that the object is the same compilation in every tree whose kit.c
     # and headers hold the same bytes, and a tree takes the one another tree compiled

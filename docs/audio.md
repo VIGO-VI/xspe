@@ -272,7 +272,7 @@ the hardware's.
 | reference, OSS mapped (`KIT_AUDIO=oss`) | 0: the mixer writes the device's buffer (the kernel's vchan mixer then reads it into the hardware's buffer: the driver's pass, as SDL's) | the ring, which the mixer keeps nearly full while it waits, plus the hardware's buffer. Measured on pcm2 (the NES kit, /dev/sndstat): 1792 + 512 frames, 48 ms, with the default ring; 768 + 512, 26.7 ms, with `KIT_AUDIO_PERIODS=4` |
 | reference, OSS written (the map refused; a ring smaller than a page) | 1: `write(2)` into the kernel's soft buffer | the same: GETODELAY 38 ms on average with the default ring (`audio_oss_play_write`); 470 + 512 frames, 20.5 ms, with 4 x 128 frames, where the driver counted an underrun under load |
 | win32, `KIT_AUDIO_OUT` | 1 (through `host_mem_read8`: the resolute has no pointer into guest memory) | none |
-| Sound Blaster (DOS) | 1: each period copied into the DMA buffer (the ring in the card's format) | the ring: 4096 frames (93 ms at 44100 Hz) |
+| Sound Blaster (DOS) | 0: the mixer writes the DMA buffer (X_DMAMAP), in the card's format | the ring: 4096 frames (93 ms at 44100 Hz) |
 
 ### The Sound Blaster 16
 
@@ -286,13 +286,15 @@ variable's; its DSP version chooses the mode ([SB16HW], *unverified*):
   2.01 and up: 8-bit unsigned mono, high-speed (time constant 233: 43478
   Hz); 1.xx is refused by name (no auto-initialised DMA).
 * `host-audio-info` 5 is the card's format: `s16le` on the SB16, `u8` on
-  the 8-bit cards, so the mixer writes the card's samples. The ring is 4096
-  frames of the loader's X_DMABUF in periods of 1024, played by
-  auto-initialised DMA. The mixer's ring is in guest memory and each
-  committed period is copied into the DMA buffer (on the mono 2.0, the two
-  sides' u8 mean, floored). Zero copies need the loader to show the DMA
-  buffer's frames at a guest address (X_ALIAS refuses the low 4 MiB's
-  alias today).
+  the 8-bit cards; 3 is 1 on the mono 2.0 (the mixer then writes (L + R) /
+  2, floored). The ring is 4096 frames of the loader's X_DMABUF in periods
+  of 1024, played by auto-initialised DMA. At `host-audio-open` the loader
+  maps the DMA buffer's frames over the mixer's ring (X_DMAMAP, whole
+  pages), so the mixer writes the card's samples into the DMA buffer: no
+  copy. (A loader without X_DMAMAP: each period is copied in, and said.)
+* The Pro's stereo: one byte of silence by single-cycle DMA (14h) before
+  the stereo transfer, so the ring's first byte goes left (*unverified*
+  until a real Pro is tested).
 * The card paces (`host-audio-info` 6 is 1): with the ring full the mixer
   calls `host-audio-wait`, which waits until the card has played the
   frames asked. The IRQ stays masked (the loader has no handler for it),

@@ -55,7 +55,8 @@
 (defvar *ref-aout-kept* nil "Reference only: the samples kept, the last first")
 
 ;; WHAT: 0 the ring's rate (after HOST-AUDIO-OPEN), 1 the ring's frames, 2 a period's frames (the ring holds a
-;; whole number of them), 3 the channels (2), 4 the resampling rule (a code of AUD-INTERP; 255: none asked, the
+;; whole number of them), 3 the channels (2, or 1: a mono card's ring, each frame (L + R) / 2 floored), 4 the
+;; resampling rule (a code of AUD-INTERP; 255: none asked, the
 ;; machine's own default, AOUT-RULE), 5 the ring's sample
 ;; format (a code of AUD-FORMAT: S16LE, S16BE, S8 or U8), 6 1 when the host paces the machine (a real card: the
 ;; mixer waits for it with the ring full), 0 when a period that finds the ring full is dropped
@@ -111,7 +112,7 @@
 ;; are dropped, counted, and said once. So the mixer is at most the ring's frames ahead of the device: the latency,
 ;; in frames, is the ring's (HOST-AUDIO-INFO 1) plus the device's own buffer.
 (declaim (type u32 *aout-ea* *aout-frames* *aout-period* *aout-rate* *aout-at* *aout-fill* *aout-skip*)
-         (type u8 *aout-state* *aout-interp* *aout-format* *aout-width* *aout-pace*) (type u64 *aout-committed* *aout-played* *aout-dropped*))
+         (type u8 *aout-state* *aout-interp* *aout-format* *aout-width* *aout-pace* *aout-chans*) (type u64 *aout-committed* *aout-played* *aout-dropped*))
 (defparameter *aout-state* 0)           ; 0 not opened, 1 open, 2 no output
 (defparameter *aout-ea* 0)              ; the ring
 (defparameter *aout-frames* 0)
@@ -120,6 +121,7 @@
 (defparameter *aout-interp* 0)          ; the rule the host asks for
 (defparameter *aout-format* 0)          ; the ring's sample format: a code of AUD-FORMAT
 (defparameter *aout-width* 2)           ; its bytes a sample
+(defparameter *aout-chans* 2)           ; its samples a frame: 2, or 1 (a mono card)
 (defparameter *aout-pace* 0)            ; 1: the host paces the machine
 (defparameter *aout-at* 0)              ; the current period's first frame in the ring
 (defparameter *aout-fill* 0)            ; frames written into it
@@ -145,6 +147,7 @@
             (setq *aout-state* 1 *aout-ea* ea *aout-frames* frames *aout-period* period
                   *aout-rate* (host-audio-info 0) *aout-interp* (host-audio-info 4) *aout-at* 0 *aout-fill* 0
                   *aout-format* fmt *aout-width* (if (>= fmt (aud-code aud-format s8)) 1 2)
+                  *aout-chans* (if (= (host-audio-info 3) 1) 1 2)
                   *aout-pace* (if (= (host-audio-info 6) 1) 1 0))))))
   (if (= *aout-state* 1) 1 0))
 
@@ -190,14 +193,16 @@
       (setq *aout-skip* *aout-period*))
     (if (> *aout-skip* 0)
         (setq *aout-skip* (- *aout-skip* 1) *aout-dropped* (+ *aout-dropped* 1))
-        (let ((ea (+ *aout-ea* (* 2 *aout-width* (+ *aout-at* *aout-fill*)))))
+        (let ((ea (+ *aout-ea* (* *aout-chans* *aout-width* (+ *aout-at* *aout-fill*)))))
           (declare (type u32 ea))
-          (aout-sample ea l)
-          (aout-sample (+ ea *aout-width*) r)
+          (if (= *aout-chans* 1)
+              (aout-sample ea (ash (+ l r) -1))
+              (progn (aout-sample ea l)
+                     (aout-sample (+ ea *aout-width*) r)))
           (setq *aout-fill* (+ *aout-fill* 1))
           (when (= *aout-fill* *aout-period*)
             (setq *aout-committed* (+ *aout-committed* *aout-period*))
-            (setq *aout-played* (host-audio-commit (+ *aout-ea* (* 2 *aout-width* *aout-at*)) *aout-period*
+            (setq *aout-played* (host-audio-commit (+ *aout-ea* (* *aout-chans* *aout-width* *aout-at*)) *aout-period*
                                                    *aout-committed*))
             (setq *aout-fill* 0 *aout-at* (+ *aout-at* *aout-period*))
             (when (>= *aout-at* *aout-frames*) (setq *aout-at* 0))))))

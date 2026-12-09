@@ -62,10 +62,12 @@
  *   X_ALIAS(to, from, len) -> 0: the pages at to show the frames of the pages at from (whole
  *     pages, the ranges apart; from paged in, the program's); -1: refused
  *   X_UNALIAS(to, len) -> 0: the pages at to their own again (what to's region gives)
+ *   X_DMAMAP(to, len) -> 0: the pages at to show X_DMABUF's frames from its start (whole pages,
+ *     len at most 64 KiB): a program writes the DMA buffer at its own addresses; -1: refused
  *   X_DOS(ax | cx << 16, bx, buf, len) -> int 21h with those registers, DS:DX and DS:SI the
  *     first 128 bytes of buf, ES:DI the next 128, the DTA the bytes from 256 (len at most 512 bytes, copied
  *     in before and out after): ax (zero-extended), or -ax (the DOS error) when carry is set
- * X_MAPFILE, X_REGION, X_TRAP, X_DISCARD, X_ALIAS and X_UNALIAS refuse (-1) a range that meets
+ * X_MAPFILE, X_REGION, X_TRAP, X_DISCARD, X_ALIAS, X_UNALIAS and X_DMAMAP refuse (-1) a range that meets
  * the loader's places (the alias of the low 4 MiB, the log, 0xF0000000 and up).
  * Back in real mode: LOG.TXT (the console), the report (reason, code, the exception, the
  * paging counts) on the screen and port 0xE9, the DOS exit code (the program's, or 0x80 +
@@ -117,6 +119,7 @@
 	.set X_CLOCKHZ, 0x6F360014
 	.set X_ALIAS, 0x6F360015
 	.set X_UNALIAS, 0x6F360016
+	.set X_DMAMAP, 0x6F360018
 	.set X_DOS, 0x6F360017
 
 	/* PTE bits the CPU leaves to software (AVL, bits 9 to 11) */
@@ -1606,6 +1609,8 @@ sys80:
 	je sys_alias
 	cmpl $X_UNALIAS, %eax
 	je sys_unalias
+	cmpl $X_DMAMAP, %eax
+	je sys_dmamap
 	cmpl $X_DOS, %eax
 	je sys_dos
 	movl %eax, r_sys
@@ -1871,6 +1876,54 @@ sys_unalias:
 	call discard
 	xorl %eax, %eax
 	jmp sys_ret
+
+/* sys_dmamap(to, len): the pages at to show the frames of X_DMABUF's buffer from its start, from
+ * now on (whole pages, len at most 64 KiB, to not in the loader's places) -> 0, or -1 with to
+ * unchanged (but when a page table finds no frame: the pages done by then stay mapped). What was
+ * at to goes (discard); to's pages are PTE_ALIAS, so a discard there never frees the buffer's
+ * frames. The buffer is below 1 MiB, in frames the loader keeps for it */
+sys_dmamap:
+	movl sc_a0, %eax
+	orl sc_a1, %eax
+	testl $0xFFF, %eax
+	jnz sys_fail
+	cmpl $0, dma_phys
+	je sys_fail
+	cmpl $0x10000, sc_a1
+	ja sys_fail
+	cmpl $0, sc_a1
+	je 9f
+	movl sc_a0, %eax
+	movl %eax, %edx
+	addl sc_a1, %edx
+	jc sys_fail
+	call ld_check
+	jc sys_fail
+	movl sc_a0, %eax		/* what was at to goes */
+	movl %eax, %edx
+	addl sc_a1, %edx
+	call discard
+	movl sc_a0, %edi
+	movl dma_phys, %esi
+	movl sc_a1, %ecx
+	shrl $12, %ecx
+5:	movl %edi, %eax
+	call ensure_pt
+	jc 8f
+	movl %esi, %ebx
+	orl $7 | PTE_ALIAS, %ebx
+	movl %edi, %eax
+	PTE
+	movl %ebx, %es:(%edx)
+	addl $0x1000, %edi
+	addl $0x1000, %esi
+	decl %ecx
+	jnz 5b
+	FLUSH_TLB
+9:	xorl %eax, %eax
+	jmp sys_ret
+8:	FLUSH_TLB			/* no frame for a page table: what is done stays */
+	jmp sys_fail
 
 /* rg_add32(eax=start, edx=end) -> ebx = a new region (PM) */
 rg_add32:

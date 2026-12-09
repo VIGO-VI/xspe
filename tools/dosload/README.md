@@ -138,6 +138,10 @@ The dos resolute implements all of `unix.h`. These parts work:
   paged in and then never evicted or freed), X_UNALIAS(to, len) gives to
   pages of its own again. A zeroed range (X_DISCARD) reads zeros at both
   views. The wide space's aliases are refused (no DOS machine has one).
+- The audio ring on a Sound Blaster (`dos/sbhost.c`): X_DMAMAP(to, len)
+  maps the pages at to onto the frames of the X_DMABUF buffer (whole
+  pages, at most 64 KiB), so the mixer writes its ring, the card's DMA
+  buffer, at its own guest addresses: no copy.
 - Host files (`host-file-*`): open, size, read. A read of 64 KiB or more
   on page boundaries maps the file (X_MAPFILE) and does not copy it.
 - The guest file system below `KIT_FS_ROOT` (default `KITFS`): open,

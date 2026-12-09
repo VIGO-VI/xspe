@@ -24,16 +24,10 @@
 
 (in-package :isa.gbsm83)
 
-(declaim (notinline gbsm83-bus-read8 gbsm83-bus-write8 gbsm83-bus-idle gbsm83-irq-pending gbsm83-irq-ack gbsm83-stop))
+;; the bytes: the flat memory at the address's low 16 bits (core's DEFBUS, src/core/bus.lisp)
+(defbus gbsm83-bus gbsm83 :order :le :addr-width 16 :sizes (8) :addr-mask #xFFFF)
 
-(defun gbsm83-bus-read8 (a)
-  (declare (type u32 a))
-  (mem-read 8 (logand a #xFFFF)))
-
-(defun gbsm83-bus-write8 (a v)
-  (declare (type u32 a) (type (unsigned-byte 8) v))
-  (mem-write 8 (logand a #xFFFF) v)
-  nil)
+(declaim (notinline gbsm83-bus-idle gbsm83-irq-pending gbsm83-irq-ack gbsm83-stop))
 
 (defun gbsm83-bus-idle () nil)
 

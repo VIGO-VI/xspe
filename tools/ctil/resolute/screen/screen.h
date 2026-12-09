@@ -18,12 +18,61 @@
 #include "ctilrt.h"
 #include "../window/window.h"
 
+/* A machine of several screens (CTIL_SCREENS, window.h) puts one picture in its native layout (the DS: 256 x 384,
+ * the top screen above). Where the window's memory is laid out otherwise, SPLIT is on and each screen K's pixels
+ * go to SPAN[K]: its rectangle of the picture (X, Y, W, H) stored at DST, PITCH bytes a row (window K's memory with
+ * the multiplexer; its place in the layout's one picture without it). A pixel of no screen (the 3DS's black sides)
+ * is stored nowhere. The row of pixel I is (I * RECIP) >> 32 (RECIP = ceil(2^32 / WIDTH), exact for the pictures
+ * it is set for; 0: a division). The platform's direct display (CTIL_DOS_VBE: MS-DOS's VBE linear framebuffer,
+ * dos/dosscr.c) is split always, one screen or several: the framebuffer's rows are its own pitch apart, and its
+ * pixels BPP bits (32: B G R X; 16: R5 G6 B5; 15: X R5 G5 B5, packed at the store). A machine of one screen in a
+ * window has none of this. */
+#if CTIL_SCREENS > 1 || defined(CTIL_DOS_VBE)
+#define CTIL_SCR_SPLIT 1
+struct ctil_scr_span {
+	uint8_t *dst;
+	uint32_t x, y, w, h, pitch;
+};
+#else
+#define CTIL_SCR_SPLIT 0
+#endif
+
 /* where the picture being put goes: PIX, CAP pixels of it, BGRX 1 when it is in B G R X order (the window's) */
 struct ctil_screen {
 	uint32_t *pix;
 	uint32_t cap, bgrx;
+#if CTIL_SCR_SPLIT
+	uint32_t split, width, height, recip, bpp;
+	struct ctil_scr_span span[CTIL_SCREENS];
+#endif
 };
 extern struct ctil_screen CTIL_N(scr);
+
+#if CTIL_SCR_SPLIT
+/* the split memory's bytes a pixel */
+#if defined(CTIL_DOS_VBE)
+#define CTIL_SCR_BYTES(s) ((s)->bpp == 32 ? 4u : 2u)
+#else
+#define CTIL_SCR_BYTES(s) 4u
+#endif
+/* RGBA (R low) stored at Q in the split memory's pixel format */
+static inline void CTIL_N(scr_store)(uint8_t *q, uint32_t rgba, uint32_t bgrx, uint32_t bpp)
+{
+#if defined(CTIL_DOS_VBE)
+	if (bpp == 16) {
+		*(uint16_t *)q = (uint16_t)((rgba >> 3 & 0x1Fu) << 11 | (rgba >> 10 & 0x3Fu) << 5 | (rgba >> 19 & 0x1Fu));
+		return;
+	}
+	if (bpp == 15) {
+		*(uint16_t *)q = (uint16_t)((rgba >> 3 & 0x1Fu) << 10 | (rgba >> 11 & 0x1Fu) << 5 | (rgba >> 19 & 0x1Fu));
+		return;
+	}
+#else
+	(void)bpp;
+#endif
+	*(uint32_t *)q = bgrx ? CTIL_WIN_PIC(rgba) : rgba;
+}
+#endif
 
 /* MODE 0 a window when a display is there, else offscreen; 1 a window; 2 offscreen -> 0, -2 no
  * window could be opened, -5 a display is there and this build has no window (XSPE_WINDOW_HOST=none) */
@@ -36,6 +85,20 @@ void CTIL_N(scr_put_far)(uint32_t i, uint32_t rgba);
 static inline void CTIL_N(host_scr_put)(uint32_t i, uint32_t rgba)
 {
 	struct ctil_screen *s = &CTIL_N(scr);
+#if CTIL_SCR_SPLIT
+	if (s->split) {
+		uint32_t y = s->recip ? (uint32_t)(((uint64_t)i * s->recip) >> 32) : i / s->width, x = i - y * s->width, k;
+		for (k = 0; k < CTIL_SCREENS; k++) {
+			const struct ctil_scr_span *p = &s->span[k];
+			if (x - p->x < p->w && y - p->y < p->h) {
+				CTIL_N(scr_store)(p->dst + (y - p->y) * p->pitch + (x - p->x) * CTIL_SCR_BYTES(s),
+						  rgba, s->bgrx, s->bpp);
+				return;
+			}
+		}
+		return;
+	}
+#endif
 	if (i < s->cap)
 		s->pix[i] = s->bgrx ? CTIL_WIN_PIC(rgba) : rgba;
 	else

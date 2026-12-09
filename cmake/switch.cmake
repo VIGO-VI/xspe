@@ -812,16 +812,19 @@ elseif(XSPE_PLATFORM STREQUAL "unix" AND XSPE_SDL3_INCLUDE AND (NOT DEFINED XSPE
     set(xspe_input_default sdl)
 elseif(XSPE_PLATFORM STREQUAL "dos")
     set(xspe_input_default dos)
+elseif(WIN32)
+    set(xspe_input_default rawinput)
 elseif(XSPE_PLATFORM STREQUAL "android")
     set(xspe_input_default android)
 else()
     set(xspe_input_default none)
 endif()
 xspe_host_option(XSPE_INPUT_HOST ${xspe_input_default}
-    "the input host (the default: x11 with an X11 window, sdl where SDL 3 is, dos on MS-DOS, android on Android, else none)"
+    "the input host (the default: x11 with an X11 window, sdl where SDL 3 is, dos on MS-DOS, rawinput on Windows, android on Android, else none)"
     ROWS
     "sdl3|unix|SDL 3's gamepads, the window's keyboard (SDL's own key array, in place) and mouse (tools/ctil/resolute/sdl3/hidsdl.c)"
     "sdl|=sdl3|SDL: the newest SDL there is"
+    "rawinput|unix:Windows|Win32's raw input (WM_INPUT): the keyboard, the mouse as the touch panels, with the win_raw window host (tools/ctil/resolute/win32/hidraw.c)"
     "dos|dos|the PC keyboard by the 8042 and the loader's IRQ 1 (set 1 to HID usages), the gameport at 201h (tools/ctil/resolute/dos/hiddos.c)"
     "x11_raw|unix|the x11_raw window's connection: XI2's raw events where the server has XI 2.0, else the core events, both compiled in (tools/ctil/resolute/hid/hidxraw.c)"
     "x11_raw_xi2|unix|the x11_raw window's connection, XI2's raw events alone: RawKeyPress/Release, RawButtonPress/Release, RawMotion (hid/hidxraw.c)"
@@ -844,8 +847,14 @@ foreach(xspe_ih ${XSPE_INPUT_HOST_NAMES})
         set(XSPE_INPUT_${xspe_ih_u} OFF)
     endif()
 endforeach()
+# the raw input's messages come to win_raw's window procedure (docs/hid.md, "The rawinput back end")
+if(XSPE_INPUT_HOST_IS STREQUAL "rawinput" AND NOT XSPE_WINDOW_HOST_IS STREQUAL "win_raw")
+    message(FATAL_ERROR "XSPE_INPUT_HOST=rawinput takes its messages from the win_raw window host, not "
+        "${XSPE_WINDOW_HOST_IS}: -DXSPE_WINDOW_HOST=win, or another input host")
+endif()
 xspe_switch(input-sdl3 VAR XSPE_INPUT_SDL3 DOC "the input host is SDL 3 (XSPE_INPUT_HOST=sdl3)")
 xspe_switch(input-dos VAR XSPE_INPUT_DOS DOC "the input host is the PC's keyboard and gameport (XSPE_INPUT_HOST=dos)")
+xspe_switch(input-rawinput VAR XSPE_INPUT_RAWINPUT DOC "the input host is Win32's raw input (XSPE_INPUT_HOST=rawinput)")
 xspe_switch(input-ainput VAR XSPE_INPUT_AINPUT DOC "the input host is the Android app's AInputQueue (XSPE_INPUT_HOST=ainput, or android in an app)")
 xspe_switch(input-evdev VAR XSPE_INPUT_EVDEV DOC "the input host is evdev, /dev/input/event* (XSPE_INPUT_HOST=evdev, or android rooted)")
 # one connection, one pump: the raw input reads the raw window's socket, XCB's input the XCB connection

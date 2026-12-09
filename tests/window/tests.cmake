@@ -90,3 +90,19 @@ if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_raw AND XSPE_VULKAN_INCLUDE)
             -DLVP=${window_lvp} -P ${window_t}/dmabuf.cmake)
     set_tests_properties(window_x11_raw_dmabuf PROPERTIES SKIP_REGULAR_EXPRESSION "skipped" RUN_SERIAL TRUE)
 endif()
+# win_raw (winwin.c), built by winegcc as an x86-64 Windows program (tests/audio's XSPE_WINEGCC); run by wine on an
+# Xvfb of its own with XSPE_TEST_WIN_WINEPREFIX (a wine prefix of its own, made by wine at the first run: about
+# 600 MB, minutes), else compiled only
+find_program(XSPE_WINEGCC winegcc)
+find_program(XSPE_WINE wine)
+set(XSPE_TEST_WIN_WINEPREFIX "" CACHE PATH "a wine prefix of its own that the win_raw window tests run in (e.g. ~/.cache/xspe-wine/prefix); empty: they are compiled only")
+if(XSPE_WINEGCC AND NOT WIN32)
+    foreach(n 1 2)
+        add_test(NAME window_win_raw_${n}
+            COMMAND ${CMAKE_COMMAND} -DCC=${XSPE_WINEGCC} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DHOST=win_raw -DN=${n} -DWINE=${XSPE_WINE}
+                -DWINEPREFIX=${XSPE_TEST_WIN_WINEPREFIX} -P ${window_t}/backend.cmake)
+        set_tests_properties(window_win_raw_${n} PROPERTIES SKIP_REGULAR_EXPRESSION "skipped" RUN_SERIAL TRUE
+            TIMEOUT 900)
+    endforeach()
+endif()

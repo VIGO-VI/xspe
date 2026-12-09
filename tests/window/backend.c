@@ -1,5 +1,6 @@
 /* backend.c - a window back end run against a real window system (tests/window/backend.cmake): the sdl3 back end
- * on SDL's offscreen driver, x11_xcb, x11_xlib and x11_raw on Xvfb. Exit 77 (skipped) when the back end has no
+ * on SDL's offscreen driver, x11_xcb, x11_xlib and x11_raw on Xvfb, win_raw under wine (on an Xvfb of its own).
+ * Exit 77 (skipped) when the back end has no
  * display. The X11 checks (the readback, the close) go through a connection of the test's own (XCB), so that they
  * see the server's side whichever back end made the window.
  * SPDX-License-Identifier: GPL-3.0-or-later
@@ -28,6 +29,9 @@
 #if defined(CTIL_WINDOW_X11)
 #include <xcb/xcb.h>
 #endif
+#if defined(CTIL_WINDOW_WIN)
+#include <windows.h>
+#endif
 #include "window.h"
 
 /* the platform's clock (unix.c's): window.c's none back end reads it */
@@ -44,8 +48,12 @@ static int failed;
 
 static void sleep_ms(int ms)
 {
+#if defined(CTIL_WINDOW_WIN)
+	Sleep((DWORD)ms);
+#else
 	struct timespec t = { 0, ms * 1000000L };
 	nanosleep(&t, NULL);
+#endif
 }
 
 /* pump until window W's WHAT is VALUE, two seconds at most -> 1 when it is */
@@ -111,6 +119,22 @@ static void send_close(uint32_t w)
 	xcb_flush(c);
 	free(p);
 	free(d);
+}
+#elif defined(CTIL_WINDOW_WIN)
+/* window W's pixel (x, y) as the GDI has it: a COLORREF is R in the low byte, the description's order */
+static uint32_t read_pixel(uint32_t w, uint32_t x, uint32_t y)
+{
+	HWND h = CTIL_N(win_native)(w, CTIL_WIN_NATIVE_HWND);
+	HDC dc = GetDC(h);
+	COLORREF c = GetPixel(dc, (int)x, (int)y);
+	ReleaseDC(h, dc);
+	return (uint32_t)c & 0xFFFFFF;
+}
+
+/* another thread's close of window W: WM_CLOSE, as the system menu and Alt+F4 send it */
+static void send_close(uint32_t w)
+{
+	PostMessageW(CTIL_N(win_native)(w, CTIL_WIN_NATIVE_HWND), WM_CLOSE, 0, 0);
 }
 #else
 static void send_close(uint32_t w)
@@ -189,12 +213,35 @@ int main(void)
 		CTIL_N(host_win_title)(w, 0);
 	}
 	CTIL_N(host_win_pump)();
+#if defined(CTIL_WINDOW_WIN)
+	{
+		/* the pump only posts to the pump thread: a thousand of them, none waiting (a millisecond each at most), the
+		   pump thread meanwhile in the window system's own move loop (SC_MOVE: DefWindowProc's modal loop) */
+		uint64_t t0, t, most = 0;
+		int k;
+		PostMessageW(CTIL_N(win_native)(0, CTIL_WIN_NATIVE_HWND), WM_SYSCOMMAND, SC_MOVE, 0);
+		sleep_ms(50);
+		for (k = 0; k < 1000; k++) {
+			CTIL_N(host_win_want)(0, CTIL_WIN_WANT_CURSOR, (uint32_t)k & 1);
+			t0 = CTIL_N(win_now_ns)();
+			CTIL_N(host_win_pump)();
+			t = CTIL_N(win_now_ns)() - t0;
+			most = t > most ? t : most;
+		}
+		CHECK(most < 1000000, "a pump took %llu ns", (unsigned long long)most);
+		printf("pump: 1000 pumps during the move loop, %llu ns at most\n", (unsigned long long)most);
+		/* the move loop left (Escape), the cursor shown again */
+		PostMessageW(CTIL_N(win_native)(0, CTIL_WIN_NATIVE_HWND), WM_KEYDOWN, VK_ESCAPE, 0);
+		CTIL_N(host_win_want)(0, CTIL_WIN_WANT_CURSOR, 0);
+		CTIL_N(host_win_pump)();
+	}
+#endif
 	/* the pictures: the window's size, then half of it scaled up (the second of the two in flight) */
 	for (w = 0; w < CTIL_WIN_N; w++) {
 		show(w, 320, 240);
 		show(w, 320, 240);
 	}
-#if defined(CTIL_WINDOW_X11)
+#if defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN)
 	/* the first pictures shown: pump until the server has done them (Present's show is at a vblank) */
 	for (w = 0; w < CTIL_WIN_N; w++)
 		CTIL_N(win_pic_begin)(w, 320, 240);

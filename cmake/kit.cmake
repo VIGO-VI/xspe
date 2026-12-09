@@ -507,6 +507,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_XCB_XI2)
         endif()
     endif()
+    if(XSPE_INPUT_HOST_IS STREQUAL "rawinput")
+        target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/win32/hidraw.c)
+        target_link_libraries(${XSPE_PREFIX} PRIVATE user32)
+    endif()
     # the window host (XSPE_WINDOW_HOST, cmake/switch.cmake; docs/window.md): window.c, and the back end's one file
     # with its CTIL_WINDOW_<HOST> and its family's (CTIL_WINDOW_SDL, _X11, _WIN), its libraries linked; a host that
     # cannot be built here is refused, never swapped

@@ -16,6 +16,10 @@
 #define CTILRT_H
 
 #include <float.h>
+/* wine's msvcrt float.h (winegcc) has no FLT_EVAL_METHOD: the compiler's own word for it */
+#if !defined(FLT_EVAL_METHOD) && defined(__FLT_EVAL_METHOD__)
+#define FLT_EVAL_METHOD __FLT_EVAL_METHOD__
+#endif
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>

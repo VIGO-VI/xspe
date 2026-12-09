@@ -291,7 +291,9 @@
         (let* ((inner (find-if #'consp (rest p)))
                (po (assoc (first p) kind-plans :test #'string=)) (pi (assoc (first inner) kind-plans :test #'string=))
                (cands (grv-fuse-candidates p tiles (append (grv-plan-forms (third po)) (grv-plan-forms (third pi))))))
-          (when cands
+          ;; both kinds with a plan (a host without one for a kind, SSE2's lanes for a multiply-high, calls it
+          ;; out: no fusion of it)
+          (when (and cands (second po) (second pi))
             (let* ((vars (grv-pattern-vars p))
                    (oks (mapcar (lambda (x) (if (member x '(p q)) :bool :u32)) vars))
                    (sum (+ (second po) (second pi))))

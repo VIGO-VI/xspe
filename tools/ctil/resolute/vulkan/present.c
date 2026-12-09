@@ -60,6 +60,7 @@
 #include <string.h>
 
 #include <pthread.h>
+#include <time.h>
 #include <vulkan/vulkan.h>
 
 #include "vulkan.h"
@@ -99,6 +100,7 @@
 #if defined(CTIL_WINDOW_SDL) || defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN)
 #define PRESENT_WINDOW 1
 #include "../window/window.h"
+#include "hostframe.h"      /* the frame's deadline wait: its stamps, the way it shows (docs/hostisa.md) */
 
 /* window I's size in pixels to W and H, as the state has it (left as they are before the window says one) */
 static void win_pixel_size(uint32_t i, uint32_t *w, uint32_t *h)
@@ -139,6 +141,7 @@ static VkResult queue_submit(const VkSubmitInfo *si, VkFence fence);
 static void device_wait_idle(void);
 #ifdef PRESENT_WINDOW
 static int show_start(void);
+static uint64_t hf_ns(void);
 static void show_stop(void);
 static void show_mark_stale(uint32_t w);
 static int show_stale(void);
@@ -203,6 +206,23 @@ static struct {
 	   sum, the most), and the frames a direct window skipped (no image free) */
 	int timing;
 	uint64_t t_end, t_n, t_sum, t_max, skipped;
+	/* the frame's table (docs/hostisa.md), one copied window: SCHED, the frame's end shows SHOW on the machine's
+	   thread (show_try: acquire with timeout 0 and window 0's fence ACQUIRED polled, an image not free yet retried
+	   at the deadline wait's wakes); PENDING, SHOW holds a frame not shown yet; ACQ_PENDING, an image acquired
+	   whose fence is not signalled yet (ACQ_INDEX) */
+	int sched, pending, acq_pending, show_cb_busy;
+	uint64_t present_ns, presents;    /* show_try's time and count (KIT_FRAME_STATS) */
+	uint32_t acq_index;
+	/* VK_KHR_present_wait: each present's id (PID), and the stamp thread that waits for each and reads the clock:
+	   (seq, ns) pairs in STAMPS, drained into the frame's grid at the machine's wakes */
+	int present_wait, stamper_on, stamp_stop;
+	PFN_vkWaitForPresentKHR wait_present;
+	uint64_t pid, pid_waited, pid_seq[64];
+	pthread_t stamper;
+	pthread_mutex_t stamp_lock;
+	pthread_cond_t stamp_cond;
+	uint64_t stamps[64][2];
+	uint32_t nstamps;
 	/* headless: the shown image and its read-back copy */
 	struct target out;
 	VkBuffer read_buf;
@@ -869,7 +889,7 @@ static int make_device(void)
 	uint32_t nq = 16, i, next = 0;
 	VkExtensionProperties ext[512];
 	uint32_t next_n = 512;
-	const char *names[16];
+	const char *names[20];
 	float prio = 1.0f;
 	VkDeviceQueueCreateInfo qi;
 	VkDeviceCreateInfo di;
@@ -880,6 +900,10 @@ static int make_device(void)
 	VkPhysicalDeviceCustomBorderColorFeaturesEXT cb;
 	VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
 	VkPhysicalDeviceDepthClipControlFeaturesEXT dcc;
+#ifdef PRESENT_WINDOW
+	VkPhysicalDevicePresentIdFeaturesKHR pid_f;
+	VkPhysicalDevicePresentWaitFeaturesKHR pw_f;
+#endif
 #if PRESENT_FMA
 	VkPhysicalDeviceShaderFmaFeaturesKHR fma;
 #endif
@@ -1036,6 +1060,30 @@ static int make_device(void)
 		f2.pNext = &fma;
 	}
 #endif
+#ifdef PRESENT_WINDOW
+	/* VK_KHR_present_id and VK_KHR_present_wait, where the device has both: the vblank each frame was shown at,
+	   the frame schedule's stamp (docs/hostisa.md) */
+	P.present_wait = 0;
+	if (P.window && has_extension(ext, next_n, "VK_KHR_present_id") && has_extension(ext, next_n, "VK_KHR_present_wait")) {
+		VkPhysicalDeviceFeatures2 q2;
+		memset(&q2, 0, sizeof q2);
+		memset(&pid_f, 0, sizeof pid_f);
+		memset(&pw_f, 0, sizeof pw_f);
+		q2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		pid_f.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_ID_FEATURES_KHR;
+		pw_f.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR;
+		q2.pNext = &pid_f;
+		pid_f.pNext = &pw_f;
+		vkGetPhysicalDeviceFeatures2(P.pd, &q2);
+		if (pid_f.presentId && pw_f.presentWait && want_extension(ext, next_n, "VK_KHR_present_id", names, &next) &&
+		    want_extension(ext, next_n, "VK_KHR_present_wait", names, &next)) {
+			pid_f.pNext = &pw_f;
+			pw_f.pNext = f2.pNext;
+			f2.pNext = &pid_f;
+			P.present_wait = 1;
+		}
+	}
+#endif
 	di.queueCreateInfoCount = 1;
 	di.pQueueCreateInfos = &qi;
 	di.enabledExtensionCount = next;
@@ -1046,6 +1094,13 @@ static int make_device(void)
 		return -1;
 	}
 	CTIL_N(vk_record_device)(P.pd, &di);
+#ifdef PRESENT_WINDOW
+	if (P.present_wait) {
+		P.wait_present = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(P.dev, "vkWaitForPresentKHR");
+		if (!P.wait_present)
+			P.present_wait = 0;
+	}
+#endif
 	vkGetDeviceQueue(P.dev, P.family, 0, &P.queue);
 	CTIL_N(vk_device) = P.dev;
 	return 0;
@@ -2080,6 +2135,151 @@ static void clear_black(VkCommandBuffer cb, VkImage dst)
 /* ---- the windows' presentation ---------------------------------------------------------------- */
 
 #ifdef PRESENT_WINDOW
+/* KIT_FRAME_STATS=2: each present call's CPU time, its median and 99th percentile at the exit (the lavapipe cost
+   model's numbers, src/isa/spirv/cost/mesa/lavapipe.lisp) */
+enum { CS_ACQUIRE, CS_FENCE, CS_SUBMIT, CS_PRESENT, CS_N };
+static const char *const cs_name[CS_N] = { "vkAcquireNextImageKHR", "vkGetFenceStatus", "vkQueueSubmit",
+	"vkQueuePresentKHR" };
+static uint32_t cs_t[CS_N][8192], cs_n[CS_N];
+static int cs_on;
+
+static int cs_cmp(const void *a, const void *b)
+{
+	uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+	return x < y ? -1 : x > y;
+}
+
+static uint64_t cs_stamps, cs_stamp_err;
+static char cs_device[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE];
+static int cs_stamp_last;
+static void cs_say(void)
+{
+	int k;
+	fprintf(stderr, "present: device %s\n", cs_device);
+	fprintf(stderr, "present: VK_KHR_present_wait %s, %llu stamps, %llu waits failed (last %d)\n",
+		P.present_wait ? "on" : "off", (unsigned long long)cs_stamps, (unsigned long long)cs_stamp_err,
+		cs_stamp_last);
+	for (k = 0; k < CS_N; k++) {
+		uint32_t n = cs_n[k] < 8192 ? cs_n[k] : 8192;
+		if (!n)
+			continue;
+		qsort(cs_t[k], n, sizeof cs_t[k][0], cs_cmp);
+		fprintf(stderr, "present: %s: %u calls, median %u ns, p99 %u ns\n", cs_name[k], n, cs_t[k][n / 2],
+			cs_t[k][(n * 99) / 100]);
+	}
+}
+
+static void cs_open(void)
+{
+	const char *s = getenv(CTIL_ENV("FRAME_STATS"));
+	VkPhysicalDeviceProperties dp;
+	cs_on = s && *s == '2';
+	vkGetPhysicalDeviceProperties(P.pd, &dp);
+	memcpy(cs_device, dp.deviceName, sizeof cs_device);
+	if (cs_on)
+		atexit(cs_say);
+}
+
+static void cs_add(int k, uint64_t t0)
+{
+	if (cs_on)
+		cs_t[k][cs_n[k]++ % 8192] = (uint32_t)(hf_ns() - t0);
+}
+
+/* window 0's SHOW copied into its swapchain's image INDEX (acquired, its fence signalled) and presented, with the next present
+   id where VK_KHR_present_wait is on -> the present's failure said (SAID: the last said, said once) */
+static VkResult show_present(uint32_t index, VkResult said)
+{
+	struct swin *sw = &P.win[0];
+	VkCommandBufferBeginInfo bi;
+	VkImageCopy c;
+	VkSubmitInfo si;
+	VkPresentInfoKHR pi;
+	VkPresentIdKHR pid;
+	uint64_t id = 0, seq;
+	VkResult r, w;
+	/* the command buffer is free once the last frame's copy ran: long ago at a frame's pace */
+	if (P.show_cb_busy) {
+		if (vkGetFenceStatus(P.dev, P.show_fence) != VK_SUCCESS) {
+			uint64_t t0 = hf_ns();
+			vkWaitForFences(P.dev, 1, &P.show_fence, VK_TRUE, UINT64_MAX);
+			CTIL_N(frame_blocked)(hf_ns() - t0);
+		}
+		vkResetFences(P.dev, 1, &P.show_fence);
+		P.show_cb_busy = 0;
+	}
+	memset(&bi, 0, sizeof bi);
+	bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+	bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+	vkBeginCommandBuffer(P.show_cb, &bi);
+	barrier(P.show_cb, sw->images[index], sw->show.format, VK_IMAGE_LAYOUT_UNDEFINED,
+		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	memset(&c, 0, sizeof c);
+	c.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	c.srcSubresource.layerCount = 1;
+	c.dstSubresource = c.srcSubresource;
+	c.extent.width = sw->show.width < sw->extent.width ? sw->show.width : sw->extent.width;
+	c.extent.height = sw->show.height < sw->extent.height ? sw->show.height : sw->extent.height;
+	c.extent.depth = 1;
+	vkCmdCopyImage(P.show_cb, sw->show.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sw->images[index],
+		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+	barrier(P.show_cb, sw->images[index], sw->show.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+	vkEndCommandBuffer(P.show_cb);
+	memset(&si, 0, sizeof si);
+	si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	si.commandBufferCount = 1;
+	si.pCommandBuffers = &P.show_cb;
+	si.signalSemaphoreCount = 1;
+	si.pSignalSemaphores = &sw->rendered[index];
+	memset(&pi, 0, sizeof pi);
+	pi.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+	pi.waitSemaphoreCount = 1;
+	pi.pWaitSemaphores = &sw->rendered[index];
+	pi.swapchainCount = 1;
+	pi.pSwapchains = &sw->swapchain;
+	pi.pImageIndices = &index;
+	if (P.present_wait) {
+		memset(&pid, 0, sizeof pid);
+		pid.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR;
+		pid.swapchainCount = 1;
+		pthread_mutex_lock(&P.stamp_lock);
+		id = ++P.pid;
+		pthread_mutex_unlock(&P.stamp_lock);
+		pid.pPresentIds = &id;
+		pi.pNext = &pid;
+	}
+	pthread_mutex_lock(&queue_lock);
+	{
+		uint64_t t0 = hf_ns(), t1;
+		r = vkQueueSubmit(P.queue, 1, &si, P.show_fence);
+		cs_add(CS_SUBMIT, t0);
+		t1 = hf_ns();
+		w = r == VK_SUCCESS ? vkQueuePresentKHR(P.queue, &pi) : VK_SUCCESS;
+		cs_add(CS_PRESENT, t1);
+	}
+	if (w == VK_ERROR_OUT_OF_DATE_KHR)
+		sw->stale = 1;  /* no failure: the frame's end makes the swapchain again */
+	pthread_mutex_unlock(&queue_lock);
+	if (r != VK_SUCCESS) {
+		fail("vkQueueSubmit of the shown frame", r);
+		return VK_ERROR_DEVICE_LOST;
+	}
+	P.show_cb_busy = 1;
+	seq = CTIL_N(frame_shown)();
+	if (id) {
+		/* the stamp thread waits for this id */
+		pthread_mutex_lock(&P.stamp_lock);
+		P.pid_seq[id % 64] = seq;
+		pthread_cond_signal(&P.stamp_cond);
+		pthread_mutex_unlock(&P.stamp_lock);
+	}
+	if (w < 0 && w != said && w != VK_ERROR_OUT_OF_DATE_KHR)
+		fprintf(stderr, "present: vkQueuePresentKHR failed (%d): the window shows no new frame until it "
+			"presents again\n", (int)w);
+	return w < 0 ? w : VK_SUCCESS;
+}
+
 /* KIT_PRESENT_TIMING: a present returned, the frame ended at T_END (host_real_usec) */
 static void timing_note(uint64_t t_end)
 {
@@ -2203,6 +2403,138 @@ static void *show_thread(void *arg)
 	return NULL;
 }
 
+static uint64_t hf_ns(void)
+{
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+/* ---- the frame's table: SHOW shown on the machine's thread (docs/hostisa.md) ---- */
+
+/* the frame in SHOW to the swapchain, without waiting: an image acquired with timeout 0 and its fence polled; an
+   image not free yet (FIFO's queue full), or its fence not signalled, waits for the deadline wait's next wake */
+static void show_try(void)
+{
+	VkResult r;
+	uint64_t t0;
+	if (!P.pending || !P.sched || P.win[0].swapchain == VK_NULL_HANDLE)
+		return;
+	t0 = hf_ns();
+	if (!P.acq_pending) {
+		uint32_t index = 0;
+		r = vkAcquireNextImageKHR(P.dev, P.win[0].swapchain, 0, VK_NULL_HANDLE, P.win[0].acquired, &index);
+		cs_add(CS_ACQUIRE, t0);
+		if (r == VK_NOT_READY || r == VK_TIMEOUT)
+			return;
+		if (r == VK_ERROR_OUT_OF_DATE_KHR) {
+			show_mark_stale(0);  /* the frame's end makes the swapchain again */
+			return;
+		}
+		if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
+			fprintf(stderr, "present: vkAcquireNextImageKHR failed (%d): the frame is not shown\n", (int)r);
+			P.pending = 0;
+			return;
+		}
+		P.acq_pending = 1;
+		P.acq_index = index;
+	}
+	{
+		uint64_t t1 = hf_ns();
+		r = vkGetFenceStatus(P.dev, P.win[0].acquired);
+		cs_add(CS_FENCE, t1);
+		if (r != VK_SUCCESS)
+			return;
+	}
+	vkResetFences(P.dev, 1, &P.win[0].acquired);
+	P.acq_pending = 0;
+	P.pending = 0;
+	show_present(P.acq_index, VK_SUCCESS);
+	P.present_ns += hf_ns() - t0;
+	P.presents++;
+}
+
+/* the stamps the stamp thread read, into the frame's grid: on the machine's thread, at the deadline wait's wakes */
+static void show_drain(void)
+{
+	uint64_t st[64][2];
+	uint32_t n, i;
+	if (!P.present_wait)
+		return;
+	pthread_mutex_lock(&P.stamp_lock);
+	n = P.nstamps;
+	memcpy(st, P.stamps, n * sizeof st[0]);
+	P.nstamps = 0;
+	pthread_mutex_unlock(&P.stamp_lock);
+	for (i = 0; i < n; i++)
+		CTIL_N(frame_vblank)(st[i][0], st[i][1], 0);
+}
+
+static void show_wake(void)
+{
+	show_drain();
+	show_try();
+}
+
+/* VK_KHR_present_wait's stamps: wait for each present id in turn and read the clock when it is shown. Nothing is
+   handed back to the machine but the (frame, ns) pairs, drained at its wakes */
+static void *stamp_thread(void *arg)
+{
+	(void)arg;
+	pthread_mutex_lock(&P.stamp_lock);
+	while (!P.stamp_stop) {
+		uint64_t id = P.pid_waited + 1, seq;
+		VkResult r;
+		if (id > P.pid) {
+			pthread_cond_wait(&P.stamp_cond, &P.stamp_lock);
+			continue;
+		}
+		seq = P.pid_seq[id % 64];
+		pthread_mutex_unlock(&P.stamp_lock);
+		r = P.wait_present(P.dev, P.win[0].swapchain, id, 100000000ull);
+		pthread_mutex_lock(&P.stamp_lock);
+		if (r == VK_TIMEOUT)
+			continue;
+		if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
+			cs_stamp_err++;
+			cs_stamp_last = (int)r;
+		}
+		if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
+			cs_stamps++;
+			if (P.nstamps < 64) {
+				P.stamps[P.nstamps][0] = seq;
+				P.stamps[P.nstamps][1] = hf_ns();
+				P.nstamps++;
+			}
+		}
+		P.pid_waited = id;
+	}
+	pthread_mutex_unlock(&P.stamp_lock);
+	return NULL;
+}
+
+static void stamp_start(void)
+{
+	if (!P.present_wait || P.stamper_on)
+		return;
+	P.stamp_stop = 0;
+	P.pid_waited = P.pid;
+	if (pthread_create(&P.stamper, NULL, stamp_thread, NULL) == 0)
+		P.stamper_on = 1;
+}
+
+static void stamp_stop(void)
+{
+	if (!P.stamper_on)
+		return;
+	pthread_mutex_lock(&P.stamp_lock);
+	P.stamp_stop = 1;
+	pthread_cond_signal(&P.stamp_cond);
+	pthread_mutex_unlock(&P.stamp_lock);
+	pthread_join(P.stamper, NULL);
+	P.stamper_on = 0;
+}
+
 /* window W's swapchain out of date, for the frame's end to make again: the display's thread uses it and may not */
 static void show_mark_stale(uint32_t w)
 {
@@ -2243,12 +2575,31 @@ static int show_picture(uint32_t w)
 /* copied: the windows' SHOW pictures and the display's thread; direct: neither */
 static int show_run(void)
 {
+	static int hooked, locks;
 	uint32_t w;
 	if (P.direct)
 		return 0;
 	for (w = 0; w < CTIL_WIN_N; w++)
 		if (show_picture(w))
 			return -1;
+	if (!locks) {
+		locks = 1;
+		pthread_mutex_init(&P.stamp_lock, NULL);
+		pthread_cond_init(&P.stamp_cond, NULL);
+		cs_open();
+	}
+	/* the build's table: one copied window shown on the machine's thread, unless the table says a display thread
+	   (HW_HELPER); several windows keep the display thread (one present of them all) */
+	P.sched = CTIL_WIN_N == 1 && CTIL_N(host_frame_on)() && CTIL_N(frame_way)() != CTIL_FRAME_WAY_HELPER;
+	if (P.sched) {
+		if (!hooked) {
+			hooked = 1;
+			CTIL_N(frame_on_wake)(show_wake);
+		}
+		P.pending = P.acq_pending = 0;
+		stamp_start();
+		return 0;
+	}
 	handover_init(&P.hand);
 	if (pthread_create(&P.shower, NULL, show_thread, NULL) != 0) {
 		fprintf(stderr, "present: the display's thread did not start\n");
@@ -2288,6 +2639,13 @@ static int show_start(void)
 /* the display's thread ends: the frame it shows is its last */
 static void show_stop(void)
 {
+	stamp_stop();
+	if (P.sched && P.acq_pending) {
+		/* an image acquired and not presented: its fence before the swapchain goes */
+		vkWaitForFences(P.dev, 1, &P.win[0].acquired, VK_TRUE, 1000000000ull);
+		vkResetFences(P.dev, 1, &P.win[0].acquired);
+		P.acq_pending = 0;
+	}
 	if (!P.shower_on)
 		return;
 	handover_stop(&P.hand);
@@ -2446,6 +2804,10 @@ int32_t CTIL_N(host_vkp_frame_end)(uint32_t image)
 				if (r == VK_SUCCESS && P.shower_on) {
 					__atomic_store_n(&P.t_end, t_end, __ATOMIC_RELEASE);
 					handover_put(&P.hand);
+				} else if (r == VK_SUCCESS && P.sched) {
+					/* the frame's table: shown now if an image is free, else at the deadline wait's wakes */
+					P.pending = 1;
+					show_try();
 				}
 			}
 			P.recording = 0;

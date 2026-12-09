@@ -290,7 +290,7 @@ modelled T210) stopped, branch `nxlle`, 2026-12-09.
   start is HLE (USBSTS.CNR) and its mailbox is not answered.
 - Then usb probed the BM92T36 PD controller (I2C1 18h), got no acknowledge
   and aborted (run xu3: map identical to fd98's, usb GETs fatal:u).
-- WIP, **only on branch `nxlle`** (commit d6595309b "WIP dev/i2c: the BM92T36", left out of main because it makes the boot worse than fd98): the part answers, but usb now
+- WIP on main (commit "WIP dev/i2c: the BM92T36"). **Pending issue: with it the boot is worse than fd98** (usb stops after usb:pd/usb:pd:c and its dependants never start, see below); it is kept because power delivery must be modelled anyway, so resume from here: the part answers, but usb now
   registers only usb:pd and usb:pd:c and loops reading the alert pad (gpio
   session cmd 9, PK4) every 10 ms; hid, psc, fatal and the rest never
   start (ad4.map, ad5.map: worse than fd98). With PK4 low (ad3) it read

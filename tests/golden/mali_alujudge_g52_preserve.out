@@ -1,0 +1,4 @@
+model g52 (v7, flush-to-zero mode 0: preserve subnormals): 84839 folds of 58 NIR operations, 84839 values judged (as bi_emit_alu writes it 84839): 82912 the same bits, 1611 a NaN for a NaN, 0 values of functions the same or within two units in the last place, 316 poison and undefined here; 0 disagree
+folds of operations no way writes on the model: none
+operations of the map NIR's folds did not reach: none
+[exit 0]

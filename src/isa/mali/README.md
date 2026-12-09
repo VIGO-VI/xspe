@@ -159,7 +159,19 @@ nan_suppress (NIR's fmin and fmax: a NaN gives the other), the conversions to an
 **The judge is NIR's constant folding**, the harness adreno's ALU has: `tests/isa/nirfold.c` folds the 58
 operations of `tests/isa/mali/nirops.txt` with Mesa's own libnir in each mode, `tests/isa/alujudge.lisp`
 computes each through the ways `tests/isa/mali/alumap.lisp` says Mesa writes it on the model
-(`mali_alujudge_<model>_<mode>`, REGEN mode with `XSPE_MESA_NIR_BUILD`).
+(`mali_alujudge_<model>_<mode>`, REGEN mode with `XSPE_MESA_NIR_BUILD`): 84839 folds, every pair of a fixed
+set of edge values (denormals, NaNs, infinities, the integers' ends) and random ones.
+
+| | G615 (v11) | G57 (v9) | G52 (Bifrost) |
+|---|---|---|---|
+| preserve subnormals | 86852 values, none disagree | 86852, none disagree | 84839, none disagree |
+| DX11 (32 bits flushed) | 86852, none disagree | 86852, none disagree | (Mesa sets no flush on Bifrost) |
+| always | 86852, none disagree | 86852, none disagree | |
+
+On Valhall 2013 of the values are bcsel_pan's second way (a MUX as a CSEL); 1611 to 1675 are a NaN where NIR
+has one, 309 to 316 poison where the semantics say `(undefined 32)`. Four wrong semantics tried against it (an
+unfused FMA, a clamp whose NaN is not 0, DX11 flushing nothing, uadd_sat at 16 bits in the signed range) were
+each caught (26, 10, 825 and 421 values).
 
 Not described yet: the transcendentals (FRCP, FRSQ, FEXP, FLOG and their tables), the 64-bit and 8-bit
 forms, the dot products (IDPADD), CLZ, POPCOUNT, BITREV, the HADD averages, LDEXP and FREXP, the

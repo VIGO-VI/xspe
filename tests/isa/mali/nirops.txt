@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The NIR operations Mesa's panfrost compiler (bifrost_compile.c's bi_emit_alu, [MESABI]) writes as the ALU
+# instructions src/isa/mali/alu.lisp describes, for tests/isa/nirfold.c: NAME WIDTH... : KIND... (a
+# conversion's width is its source's; a boolean's 1). The compares and bcsel are panfrost's own *_pan forms
+# (pan_nir_lower_bool_to_bitsize: booleans as 0 and ~0 of the width).
+fadd 32 16 : F F
+fmul 32 16 : F F
+ffma 32 16 : F F F
+fneg 32 16 : F
+fabs 32 16 : F
+fsat 32 16 : F
+fsat_signed 32 16 : F
+fclamp_pos 32 16 : F
+fmin 32 16 : F F
+fmax 32 16 : F F
+feq_pan 32 16 : F F
+fneu_pan 32 16 : F F
+flt_pan 32 16 : F F
+fge_pan 32 16 : F F
+fround_even 32 16 : F
+fceil 32 16 : F
+ffloor 32 16 : F
+ftrunc 32 16 : F
+iadd 32 16 : I I
+iadd_sat 32 16 : I I
+uadd_sat 32 16 : I I
+isub 32 16 : I I
+isub_sat 32 16 : I I
+usub_sat 32 16 : I I
+ineg 32 16 : I
+imul 32 16 : I I
+iabs 32 16 : I
+imin 32 16 : I I
+imax 32 16 : I I
+umin 32 16 : I I
+umax 32 16 : I I
+ieq_pan 32 16 : I I
+ine_pan 32 16 : I I
+ilt_pan 32 16 : I I
+ige_pan 32 16 : I I
+ult_pan 32 16 : I I
+uge_pan 32 16 : I I
+bcsel_pan 32 16 : I I I
+iand 32 16 : I I
+ior 32 16 : I I
+ixor 32 16 : I I
+inot 32 16 : I
+ishl 32 : I SH
+ishr 32 : I SH
+ushr 32 : I SH
+mov 32 16 : I
+b2i32 1 : B
+# conversions: WIDTH is the source's
+f2f32 16 : F
+f2f16_rtne 32 : F
+f2f16_rtz 32 : F
+f2i32 32 16 : F
+f2u32 32 16 : F
+i2f32 32 : I
+u2f32 32 : I
+i2i32 16 : I
+u2u32 16 : I
+i2i16 32 : I
+u2u16 32 : I

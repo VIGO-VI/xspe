@@ -19,6 +19,21 @@ foreach(m g615 g57 g52)
     # the ALU semantics (alu.lisp): the table against the model's ISA, values arithmetic fixes in each mode
     xspe_eval_test(mali_alu_${m} ${XSPE_CORE} ${XSPE_MALI_${M}} ${mali_t}/alumap.lisp ${mali_t}/alu.lisp)
 endforeach()
+# the ALU semantics judged by NIR's constant folding (tests/isa/nirjudge.cmake: REGEN mode with
+# XSPE_MESA_NIR_BUILD), in each flush-to-zero mode Mesa programs: Valhall's preserve, DX11 (32-bit flushed) and
+# always; Bifrost's clause header, which Mesa leaves at preserve
+include(${mali_t}/../nirjudge.cmake)
+set(mali_ftz_preserve 0 0)
+set(mali_ftz_dx11 1 0)
+set(mali_ftz_always 1 1)
+foreach(mm g615:preserve g615:dx11 g615:always g57:preserve g57:dx11 g57:always g52:preserve)
+    string(REPLACE ":" ";" mm ${mm})
+    list(GET mm 0 m)
+    list(GET mm 1 mode)
+    string(TOUPPER ${m} M)
+    xspe_nir_judge(mali_alujudge_${m}_${mode} ${mali_t}/nirops.txt ${mali_ftz_${mode}} ${XSPE_CORE} ${XSPE_MALI_${M}}
+        ${mali_t}/alumap.lisp JUDGE ${mali_t}/alujudge.lisp FOLDS ${mali_t}/alujudge-end.lisp)
+endforeach()
 # the Valhall decoder and encoder (v9 on)
 foreach(m g615 g57)
     string(TOUPPER ${m} M)

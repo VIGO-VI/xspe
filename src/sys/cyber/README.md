@@ -16,6 +16,8 @@ Modes: `hle` (the shared area: each machine on it, `cdc6600` and `cy175`, sets i
 | `--ds-level N` | 0 | the deadstart level in the panel's word 10 (0 to 3) |
 | `--cmr-deck N` | 1 | the CMR deck number in the panel's word 10 (0 to 63; 1 is CMRD01) |
 | `--text-every N` | 0 (never) | every N frames, print the characters the console drew as text |
+| `--type TEXT` | none | type TEXT on the console's keyboard, a key every 5 frames (a `;` is the carriage return) |
+| `--type-at N` | 0 | the frame `--type` starts at |
 
 ## What is described
 

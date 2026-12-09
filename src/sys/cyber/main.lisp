@@ -14,6 +14,9 @@
 ;;;; --hda .. --hdz name the disk units on the disk channel, in order
 ;;;; (the nearest thing the machine has to QEMU's hard disks); the disks
 ;;;; are not described yet (dd844.lisp): they are opened and kept.
+;;;; --type TEXT types TEXT on the console's keyboard from frame --type-at
+;;;; on, a key every 5 frames when the console has taken the last (a `;` is
+;;;; the carriage return), for a run with no window or a script.
 ;;;; --cm sets the central memory's size in words. The panel's word 10 (level, display, CMR deck)
 ;;;; comes from --ds-level and --cmr-deck.
 
@@ -22,13 +25,20 @@
 
 (in-package :sys.cyber.main)
 
-(declaim (type u64 *opt-cm* *opt-text* *opt-level* *opt-deck* *frames*)
+(declaim (type u64 *opt-cm* *opt-text* *opt-level* *opt-deck* *frames* *opt-type-at*)
+         (type u32 *opt-type* *type-n* *type-at*)
+         (type (simple-array u8 (256)) *type-buf*)
          (type (simple-array u32 (26)) *opt-hd*))
 (defparameter *opt-cm* 0)
 (defparameter *opt-text* 0)
 (defparameter *opt-level* 0)
 (defparameter *opt-deck* 1)
 (defparameter *frames* 0)
+(defparameter *opt-type* arg-none)
+(defparameter *opt-type-at* 0)
+(defvar *type-buf* (make-array 256 :element-type 'u8 :initial-element 0) "--type's text")
+(defparameter *type-n* 0 "its length")
+(defparameter *type-at* 0 "the next character to type")
 (defvar *opt-hd* (make-array 26 :element-type 'u32 :initial-element arg-none))
 
 (defconstant +frame-rounds+ 20000)
@@ -38,7 +48,37 @@
   (:number "--cm" *opt-cm* "WORDS" "the central memory's size in 60-bit words (default: the model's; at most its maximum)")
   (:number "--ds-level" *opt-level* "N" "the deadstart level in the panel's word 10 (default 0)" :range (0 3))
   (:number "--cmr-deck" *opt-deck* "N" "the CMR deck number in the panel's word 10 (default 1: CMRD01)" :range (0 63))
-  (:number "--text-every" *opt-text* "N" "every N frames, print the characters the console drew as text (default 0: never)"))
+  (:number "--text-every" *opt-text* "N" "every N frames, print the characters the console drew as text (default 0: never)")
+  (:path "--type" *opt-type* "TEXT" "type TEXT on the console's keyboard (a ; is the carriage return)")
+  (:number "--type-at" *opt-type-at* "N" "the frame --type starts at (default 0)"))
+
+(defun ascii-to-console (c)
+  "the console keyboard's code of character C, 0 for none ([DTCYBER] console.c's key codes, *unverified* against [C6000HR])"
+  (declare (type u32 c))
+  (the u32 (cond ((and (>= c 65) (<= c 90)) (- c 64))
+                 ((and (>= c 97) (<= c 122)) (- c 96))
+                 ((= c 48) #o33)
+                 ((and (>= c 49) (<= c 57)) (+ #o34 (- c 49)))
+                 ((= c 59) #o60) ((= c 32) #o62)
+                 ((= c 43) #o45) ((= c 45) #o46) ((= c 42) #o47) ((= c 47) #o50)
+                 ((= c 40) #o51) ((= c 41) #o52) ((= c 61) #o54) ((= c 44) #o56) ((= c 46) #o57)
+                 (t 0))))
+
+(defun read-type-text ()
+  "--type's text into *TYPE-BUF*"
+  (unless (= *opt-type* arg-none)
+    (let* ((p (stage-alloc 256)) (n (host-arg *opt-type* p 255)))
+      (declare (type s32 n))
+      (when (> n 0)
+        (dotimes (i n) (setf (aref *type-buf* i) (mem-read 8 (+ p i))))
+        (setq *type-n* (wrap 32 n)))))
+  nil)
+
+(defun type-key ()
+  "the next character of --type to the keyboard, every 5 frames from --type-at, when the last is taken"
+  (when (and (< *type-at* *type-n*) (>= *frames* *opt-type-at*) (= (mod *frames* 5) 0) (= *key-in* 0))
+    (setq *key-in* (ascii-to-console (aref *type-buf* *type-at*)) *type-at* (+ *type-at* 1)))
+  nil)
 
 (define-state :packages (:sys.cyber :sys.cyber.main))
 
@@ -65,6 +105,7 @@
 
 (defun machine-boot ()
   (apply-options)
+  (read-type-text)
   (cyber-power-on)
   (setf (aref *ch-eq* +chan-console+) 2 (aref *ch-eq* +chan-tape+) 3 (aref *ch-eq* +chan-clock+) 4
         (aref *ch-eq* +chan-disk+) 5)
@@ -91,6 +132,7 @@
   (dsp-show)
   (dsp-frame-end)
   (sys.cyber::dsp-poll-keys)
+  (type-key)
   (when (and (/= *opt-text* 0) (= (mod *frames* *opt-text*) 0))
     (say 0 "frame " (udec *frames*) " console:")
     (dsp-text-dump))

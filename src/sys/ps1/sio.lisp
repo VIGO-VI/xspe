@@ -19,8 +19,10 @@
 ;;;; F3h and 9 bytes, where 44h sets the mode, 45h answers the type and the
 ;;;; LED, 46h 47h 48h 4Ch the constants psx-spx gives, 4Dh the rumble bytes
 ;;;; (the old ones answered, FFh after reset), and 43h with 00h leaves it.
-;;;; Buttons and sticks are the platform's (host-pad-state, active low on the
-;;;; wire, and host-pad-axes). Address 81h selects
+;;;; Buttons and sticks are HID slot 0's (src/lib/hid.lisp), sampled once a
+;;;; transfer, at its address byte (HOST-HID-SAMPLE: the latest the pad is
+;;;; read before its switches go out), and made the wire's by the build's
+;;;; solve of PS1-PAD (active low). Address 81h selects
 ;;;; the port's memory card when one is inserted (card.lisp); port 2 has no
 ;;;; pad; nothing there: no acknowledgement, FFh.
 
@@ -49,6 +51,40 @@
 (defparameter *pad-p3* 0)              ; the byte received with the reply's byte 3
 (defparameter *pad-rumble* (make-array 6 :element-type '(unsigned-byte 8) :initial-element #xFF))
 (defparameter *sio-ack-at* #xFFFFFFFFFFFFFFFF)
+(declaim (type u64 *pad-in*))
+(defparameter *pad-in* 0)              ; slot 0's sample at this transfer's address byte
+
+;; the analog pad's controls ([PSXSPX] "Controllers - Standard Digital/Analog Controllers": the switch halfword,
+;; bit 0 Select to bit 15 Square, active low; the sticks' bytes, 00h left or up, 80h centred) at their places on
+;; the pad, in the frame of *HID-CONTROLS* (src/lib/hid.lisp), which is this pad's own shape
+(defhid-pad ps1-pad
+  (select   :button :place (-10 -5)  :bit 0 :low t :role :select)
+  (l3       :button :place (-15 20)  :bit 1 :low t)
+  (r3       :button :place (15 20)   :bit 2 :low t)
+  (start    :button :place (10 -5)   :bit 3 :low t :role :start)
+  (up       :button :place (-30 -10) :bit 4 :low t)
+  (right    :button :place (-20 0)   :bit 5 :low t)
+  (down     :button :place (-30 10)  :bit 6 :low t)
+  (left     :button :place (-40 0)   :bit 7 :low t)
+  (l2       :button :place (-30 -40) :bit 8 :low t)
+  (r2       :button :place (30 -40)  :bit 9 :low t)
+  (l1       :button :place (-30 -30) :bit 10 :low t)
+  (r1       :button :place (30 -30)  :bit 11 :low t)
+  (triangle :button :place (30 -10)  :bit 12 :low t)
+  (circle   :button :place (40 0)    :bit 13 :low t)
+  (cross    :button :place (30 10)   :bit 14 :low t)
+  (square   :button :place (20 0)    :bit 15 :low t)
+  (rx       :axis   :axis :x :place (15 20)  :form :u8)
+  (ry       :axis   :axis :y :place (15 20)  :form :u8)
+  (lx       :axis   :axis :x :place (-15 20) :form :u8)
+  (ly       :axis   :axis :y :place (-15 20) :form :u8))
+
+(defun pad-axes ()
+  "the sticks' bytes of the transfer's sample: right x, right y, left x, left y from the top"
+  (let ((s *pad-in*))
+    (declare (type u64 s))
+    (logior (ash (hid-pad-axis ps1-pad rx 0 s) 24) (ash (hid-pad-axis ps1-pad ry 0 s) 16)
+            (ash (hid-pad-axis ps1-pad lx 0 s) 8) (hid-pad-axis ps1-pad ly 0 s))))
 
 (defun pad-reset ()
   (setq *pad-config* 0 *pad-analog* 0 *pad-cmd* 0 *pad-mode* #x41 *pad-p3* 0)
@@ -62,7 +98,7 @@
   (when (= step 1)
     (setq *pad-cmd* b *pad-mode* (cond ((= *pad-config* 1) #xF3) ((= *pad-analog* 1) #x73) (t #x41))))
   (when (= step 3) (setq *pad-p3* b))
-  (let* ((cmd *pad-cmd*) (last (if (= *pad-mode* #x41) 4 8)) (sw (pad-switches-wire)) (axes (host-pad-axes 0))
+  (let* ((cmd *pad-cmd*) (last (if (= *pad-mode* #x41) 4 8)) (sw (pad-switches-wire)) (axes (pad-axes))
          (data (or (/= *pad-mode* #xF3) (= cmd #x42)))
          (r (cond ((= step 1) *pad-mode*)
                   ((= step 2) #x5A)
@@ -97,9 +133,8 @@
   (sched-at ev-sio (min *sio-done-at* *sio-ack-at*)))
 
 (defun pad-switches-wire ()
-  "pad 1's switch halfword as sent: active low"
-  (let ((s (host-pad-state 0)))
-    (logand (lognot s) #xFFFF)))
+  "pad 1's switch halfword as sent, from the transfer's sample: active low"
+  (hid-pad-buttons ps1-pad *pad-in* 0))
 
 (defun sio-answer (b)
   "the device's answer to byte B -> the byte; *SIO-ACK* says whether it acknowledges"
@@ -107,7 +142,7 @@
   (let ((step *sio-step*) (port (if (logbitp 13 *sio-ctrl*) 1 0)))
     (setq *sio-step* (+ step 1) *sio-ack* 0)
     (if (= step 0)
-        (cond ((and (= b 1) (= port 0) (logbitp 32 (host-pad-state 0)))
+        (cond ((and (= b 1) (= port 0) (logbitp 32 (setq *pad-in* (host-hid-sample 0))))
                (setq *sio-dev* 1 *sio-ack* 1)
                #xFF)
               ((and (= b #x81) (= (aref *card-on* port) 1))

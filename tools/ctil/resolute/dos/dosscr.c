@@ -204,6 +204,25 @@ void CTIL_N(scr_put_far)(uint32_t i, uint32_t rgba)
 	(void)rgba;
 }
 
+/* no display buffer is shown in place here: the caller shows it as a picture */
+int32_t CTIL_N(host_scr_guest)(uint32_t ea, uint32_t width, uint32_t height, uint32_t pitch, uint32_t fourcc,
+			       uint32_t buf)
+{
+	(void)ea;
+	(void)width;
+	(void)height;
+	(void)pitch;
+	(void)fourcc;
+	(void)buf;
+	return 0;
+}
+
+int32_t CTIL_N(host_scr_guest_held)(uint32_t buf)
+{
+	(void)buf;
+	return 0;
+}
+
 int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height)
 {
 	(void)width;

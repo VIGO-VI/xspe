@@ -73,6 +73,12 @@ if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_wayland_raw)
             COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window -DWAYS=${ways} -P ${window_t}/wayland.cmake)
     endforeach()
+    # display memory shown in place: a lowered program's display buffers sampled by the window, no copy
+    add_test(NAME window_dispmem
+        COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window
+            "-DINPUT=${XSPE_CORE};${window_t}/dispmem.lisp" -P ${window_t}/dispmem.cmake)
+    set_tests_properties(window_dispmem PROPERTIES SKIP_REGULAR_EXPRESSION "skipped \\(")
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_FOUND)
         set(window_wlxml /usr/share/wayland/wayland.xml

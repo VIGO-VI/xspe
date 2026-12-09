@@ -14,6 +14,41 @@
 #include <time.h>
 
 #include "screen.h"
+/* the kit's table: the window's `guest' choice (a display buffer of guest memory shown in place) */
+#ifdef CTIL_HOSTISA_TABLE
+#include CTIL_HOSTISA_TABLE
+#endif
+
+/* a display buffer shown in place (host_scr_guest): a build of one window on Linux whose window host has the
+   `guest' choice, and chose its dmabuf way or leaves it to the run (0) */
+#if defined(__linux__) && CTIL_WIN_SYSTEM && CTIL_WIN_N == 1 && defined(HOSTISA_WINDOW_GUEST)
+#if HOSTISA_WINDOW_GUEST == 0 || HOSTISA_WINDOW_GUEST == HC_WINDOW_GUEST_DMABUF
+#define SCR_GUEST 1
+#endif
+#endif
+#ifndef SCR_GUEST
+#define SCR_GUEST 0
+#endif
+#if SCR_GUEST
+#include <unistd.h>
+#endif
+#define FOURCC_XR24 0x34325258u /* DRM_FORMAT_XRGB8888: B G R X in memory [DRMFOURCC] */
+#define FOURCC_BX24 0x34325842u /* DRM_FORMAT_BGRX8888: X R G B in memory (the PS3's X8R8G8B8) [DRMFOURCC] */
+
+/* a display buffer of guest memory as the window has it: imported once (until it moves or guest memory is mapped
+   again), its pixels in this process for a shot */
+enum { SCR_GUESTS = 8 };
+struct scr_guest {
+	uint32_t ea, w, h, pitch, fourcc, gen, tried, ok;
+	const uint8_t *host;
+};
+#if SCR_GUEST
+uint32_t CTIL_N(host_fmem_gen)(void);
+int CTIL_N(host_fmem_dmabuf)(uint32_t ea, uint32_t size, uint32_t *offset, uint8_t **host);
+static struct scr_guest G[SCR_GUESTS];
+static uint64_t n_inplace, n_held, n_unimported;
+static uint32_t g_said;
+#endif
 
 struct ctil_screen CTIL_N(scr);
 
@@ -22,6 +57,7 @@ static struct {
 	uint32_t *own[2];           /* offscreen: two pictures, the one shown last kept whole while the next is put */
 	uint32_t own_cap[2], at;    /* their pixels; the one being put */
 	const uint32_t *shown;      /* the last picture shown, in its order (shown_bgrx) */
+	const struct scr_guest *guest;  /* or the display buffer shown in place last */
 	uint32_t shown_bgrx, width, height;
 	uint32_t frames;
 #if CTIL_SCREENS > 1
@@ -255,6 +291,12 @@ static uint32_t shown_pixel(uint32_t i)
 			return c;
 	} else
 #endif
+	if (S.guest) {
+		/* a display buffer shown in place: its pixels where guest memory has them */
+		const uint8_t *p = S.guest->host + (size_t)(i / S.width) * S.guest->pitch + (size_t)(i % S.width) * 4;
+		return S.guest->fourcc == FOURCC_BX24 ? 0xFF000000u | p[1] | (uint32_t)p[2] << 8 | (uint32_t)p[3] << 16
+						      : 0xFF000000u | p[2] | (uint32_t)p[1] << 8 | (uint32_t)p[0] << 16;
+	} else
 		c = S.shown[i];
 	if (S.shown_bgrx)
 		c = CTIL_WIN_PIC(c);   /* the swap is its own inverse */
@@ -265,7 +307,7 @@ static int write_ppm(const char *path)
 {
 	FILE *f;
 	uint32_t i, n = S.width * S.height;
-	if (!S.shown || n == 0)
+	if ((!S.shown && !S.guest) || n == 0)
 		return -1;
 	f = fopen(path, "wb");
 	if (!f)
@@ -293,6 +335,7 @@ int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height)
 		int r = 0;
 		memcpy(S.shown_span, CTIL_N(scr).span, sizeof S.shown_span);
 		S.shown = CTIL_N(scr).pix;
+		S.guest = NULL;
 		S.shown_bgrx = CTIL_N(scr).bgrx;
 		S.width = width;
 		S.height = height;
@@ -305,6 +348,7 @@ int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height)
 	if (n > CTIL_N(scr).cap)
 		return -1;
 	S.shown = CTIL_N(scr).pix;
+	S.guest = NULL;
 	S.shown_bgrx = CTIL_N(scr).bgrx;
 	S.width = width;
 	S.height = height;
@@ -361,6 +405,97 @@ int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height)
 	return 0;
 }
 
+int32_t CTIL_N(host_scr_guest)(uint32_t ea, uint32_t width, uint32_t height, uint32_t pitch, uint32_t fourcc,
+			       uint32_t buf)
+{
+#if SCR_GUEST
+	struct scr_guest *g = &G[buf < SCR_GUESTS ? buf : 0];
+	uint32_t gen = CTIL_N(host_fmem_gen)();
+	struct timespec a, b;
+	int r;
+	if (!S.open || !S.window || buf >= SCR_GUESTS || !width || !height || pitch < width * 4 ||
+	    (fourcc != FOURCC_BX24 && fourcc != FOURCC_XR24))
+		return 0;
+	if (!g->tried || g->ea != ea || g->w != width || g->h != height || g->pitch != pitch || g->fourcc != fourcc ||
+	    g->gen != gen) {
+		/* the buffer's pages as a dma-buf, given to the window once: until it moves or memory is mapped again */
+		uint32_t off = 0;
+		uint8_t *host = NULL;
+		int fd = CTIL_N(host_fmem_dmabuf)(ea, pitch * (height - 1) + width * 4, &off, &host);
+		g->ea = ea;
+		g->w = width;
+		g->h = height;
+		g->pitch = pitch;
+		g->fourcc = fourcc;
+		g->gen = gen;
+		g->tried = 1;
+		g->host = host;
+		g->ok = fd >= 0 && CTIL_N(win_dmabuf_import)(0, buf, fd, width, height, pitch, off, fourcc, 0) == 0;
+		if (fd >= 0)
+			close(fd);
+		if (!g->ok) {
+			n_unimported++;
+			if (!(g_said & 1)) {
+				g_said |= 1;
+				fprintf(stderr, "screen: display buffer %u (%ux%u at %08x, rows of %u bytes) is not shown in place "
+					"(%s): it is copied\n", buf, width, height, ea, pitch,
+					fd < 0 ? "its memory is no dma-buf: display memory not shared, or no udmabuf"
+					       : "the window refused its dma-buf");
+			}
+		}
+	}
+	if (!g->ok)
+		return 0;
+	if (!CTIL_N(win_dmabuf_idle)(0, buf)) {
+		/* the window holds it still: the guest wrote it while the window could read it; this frame is copied */
+		n_held++;
+		if (!(g_said & 2)) {
+			g_said |= 2;
+			fprintf(stderr, "screen: the window held display buffer %u when it was shown again (the guest wrote it "
+				"while the window could read it): that frame is copied, counted\n", buf);
+		}
+		return 0;
+	}
+	clock_gettime(CLOCK_MONOTONIC, &a);
+	r = CTIL_N(win_dmabuf_show)(0, buf, -1);
+	clock_gettime(CLOCK_MONOTONIC, &b);
+	if (r) {
+		g->ok = 0;
+		return 0;
+	}
+	CTIL_N(frame_blocked)((uint64_t)(b.tv_sec - a.tv_sec) * 1000000000ull + (uint64_t)b.tv_nsec - (uint64_t)a.tv_nsec);
+	CTIL_N(frame_shown)();
+	n_inplace++;
+	S.shown = NULL;
+	S.guest = g;
+	S.width = width;
+	S.height = height;
+	S.frames++;
+	return 1;
+#else
+	(void)ea;
+	(void)width;
+	(void)height;
+	(void)pitch;
+	(void)fourcc;
+	(void)buf;
+	return 0;
+#endif
+}
+
+int32_t CTIL_N(host_scr_guest_held)(uint32_t buf)
+{
+#if SCR_GUEST
+	if (!S.open || !S.window || buf >= SCR_GUESTS || !G[buf].ok)
+		return 0;
+	CTIL_N(win_pump)();
+	return !CTIL_N(win_dmabuf_idle)(0, buf);
+#else
+	(void)buf;
+	return 0;
+#endif
+}
+
 int32_t CTIL_N(host_scr_poll)(void)
 {
 	uint32_t w, closed = 0;
@@ -388,6 +523,15 @@ int32_t CTIL_N(host_scr_dump)(const char *path)
 void CTIL_N(host_scr_close)(void)
 {
 	uint32_t w;
+#if SCR_GUEST
+	if (n_inplace + n_held + n_unimported)
+		fprintf(stderr, "screen: display buffers shown in place %llu (no copy), copied %llu (the window held them) "
+			"and %llu (not imported)\n", (unsigned long long)n_inplace, (unsigned long long)n_held,
+			(unsigned long long)n_unimported);
+	memset(G, 0, sizeof G);
+	n_inplace = n_held = n_unimported = 0;
+	g_said = 0;
+#endif
 	if (S.window)
 		for (w = 0; w < SCR_WINDOWS; w++)
 			CTIL_N(win_close)(w);

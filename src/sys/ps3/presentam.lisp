@@ -75,8 +75,15 @@
                    (setq *am-r-gpu* (wrap 32 (+ *am-r-gpu* 1)))))))))
   nil)
 
+;; The display buffers' pixels: video out's format 0, X8R8G8B8 (vidout.lisp), the bytes X R G B in memory, as the
+;; clears above write them. As a DRM format: DRM_FORMAT_BGRX8888, 'B' 'X' '2' '4', "[31:0] B:G:R:x little endian"
+;; [DRMFOURCC]
+(defconstant +display-fourcc+ #x34325842)
+
 (defun am-show-display (rsx)
-  "the display buffer of the last flip as the picture; nothing for a buffer not registered"
+  "the display buffer of the last flip shown: in place where the screen can (the window samples RSX local memory,
+   which the machine declares its display memory: no copy), else as a picture; nothing for a buffer not
+   registered"
   (declare (type rsx rsx))
   (let* ((b (ldb (byte 3 0) (rsx-flip-buffer rsx)))
          (w (aref (rsx-display-width rsx) b)) (h (aref (rsx-display-height rsx) b))
@@ -86,6 +93,9 @@
     (when (or (= w 0) (= h 0) (>= b (max 1 (rsx-display-count rsx))))
       (return-from am-show-display nil))
     (when (= pitch 0) (setq pitch (* 4 w)))
+    (when (= (present:present-show-guest base w h pitch +display-fourcc+ b) 1)
+      (setq *am-shown* (wrap 32 (+ *am-shown* 1)))
+      (return-from am-show-display nil))
     (when (= (present:present-picture w h) 1)
       (dotimes (y h)
         (let ((row (wrap 32 (+ base (* y pitch)))) (i (* y w)))

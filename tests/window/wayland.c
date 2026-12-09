@@ -58,7 +58,8 @@
 #include "hostframe.h"
 
 #ifndef WL_TEST_MODE
-/* 0 the run's ways; 1 a build of the floor's ways; 2 a build that baked dma-buf pictures; 3 tools/wlprobe */
+/* 0 the run's ways; 1 a build of the floor's ways; 2 a build that baked dma-buf pictures; 3 tools/wlprobe; 4 the
+   server of a program given (dispmem.lisp, lowered) */
 #define WL_TEST_MODE 0
 #endif
 
@@ -100,6 +101,7 @@ enum { T_NONE, T_DISPLAY, T_REGISTRY, T_CALLBACK, T_COMPOSITOR, T_SHM, T_WM, T_O
 /* the globals a case's server gives beyond the core ones, and its rules */
 enum { H_DMA = 1, H_TEAR = 2, H_FIFO = 4, H_TIME = 8, H_SYNC = 16, H_PITCH256 = 32 };
 #define XR24 0x34325258u
+#define BX24 0x34325842u   /* DRM_FORMAT_BGRX8888: X R G B in memory, the PS3's X8R8G8B8 [DRMFOURCC] */
 enum { OBJS = 4096 };
 static uint8_t type[OBJS];
 /* a pool's memory and size; a buffer's pool, offset, size, stride, format */
@@ -126,6 +128,7 @@ static uint32_t s_dma_pics, s_shm_pics, s_gpu_pics, s_probe_created, s_probe_fai
 static uint32_t s_hint, s_hints, s_set_barrier, s_wait_barrier, s_barrier_commits, s_stamped;
 static uint64_t s_stamp_ns;
 static uint32_t s_tl_handle, s_acq_set, s_latched, s_unlatched;
+static uint32_t s_guest_k[4096], s_guest_pics, s_resampled;   /* display buffers of guest memory (case 7) */
 static uint64_t s_acq, s_rel;
 /* the windows, in the order of their surfaces: SW at most */
 enum { SW = 2 };
@@ -266,7 +269,7 @@ static void check_picture(uint32_t i, uint32_t b)
 	const uint8_t *m;
 	if (buf_dma[b]) {
 		/* a dma-buf: read through our own mapping of it, the client's pages (no copy of theirs) */
-		if (!buf_base[b] || buf_fmt[b] != XR24) {
+		if (!buf_base[b] || (buf_fmt[b] != XR24 && buf_fmt[b] != BX24)) {
 			SFAIL("dma-buf %u: not mapped, or not XR24 (%08x)", b, buf_fmt[b]);
 			return;
 		}
@@ -277,6 +280,24 @@ static void check_picture(uint32_t i, uint32_t b)
 			return;
 		}
 		m = (const uint8_t *)pool_mem[p] + buf_off[b];
+	}
+	if (buf_fmt[b] == BX24) {
+		/* a display buffer of guest memory (dispmem.lisp): pixel (x, y) the bytes 0, x+K, y, x^y; K from pixel 0 */
+		uint32_t k0 = m[1];
+		for (y = 0; y < buf_h[b]; y++)
+			for (x = 0; x < buf_w[b]; x++) {
+				const uint8_t *q = m + (size_t)y * buf_stride[b] + 4 * x;
+				if (q[1] != ((x + k0) & 255) || q[2] != (y & 255) || q[3] != ((x ^ y) & 255))
+					bad++;
+			}
+		if (bad)
+			SFAIL("display buffer %u: %u pixels not its pattern", b, bad);
+		/* the same buffer with other pixels: the compositor's import samples the guest's pages */
+		if (s_guest_k[b] && s_guest_k[b] != k0 + 1)
+			s_resampled++;
+		s_guest_k[b] = k0 + 1;
+		s_guest_pics++;
+		return;
 	}
 	if (buf_w[b] == 64 && buf_h[b] == 64) {
 		/* the GPU's buffer of the test (64 x 64): the pattern of 99, not a picture of the window's count */
@@ -310,17 +331,17 @@ static void check_picture(uint32_t i, uint32_t b)
 	s_pictures[i]++;
 }
 
-/* the default feedback: a format table of two entries (XR24 and AR24, LINEAR) as a memfd, the main device (the
-   server's render node, or 0), one tranche of both, scanout */
+/* the default feedback: a format table of three entries (XR24, AR24 and BX24, LINEAR) as a memfd, the main device
+   (the server's render node, or 0), one tranche of all, scanout */
 static void feedback(uint32_t id)
 {
-	uint8_t tab[32];
-	uint32_t f[2] = { XR24, 0x34325241u }, k, *q;
-	uint16_t idx[2] = { 0, 1 };
+	uint8_t tab[48];
+	uint32_t f[3] = { XR24, 0x34325241u, BX24 }, k, *q;
+	uint16_t idx[3] = { 0, 1, 2 };
 	uint64_t z = 0;
 	int fd = -1;
 	memset(tab, 0, sizeof tab);
-	for (k = 0; k < 2; k++)
+	for (k = 0; k < 3; k++)
 		memcpy(tab + 16 * k, &f[k], 4);
 #if T_LINUX && defined(SYS_memfd_create)
 	fd = (int)syscall(SYS_memfd_create, "fmt", 1u);
@@ -335,8 +356,8 @@ static void feedback(uint32_t id)
 	put_array(q, &s_rdev, 8);
 	q = ev(id, 4, 3);                               /* tranche_target_device */
 	put_array(q, s_rdev ? &s_rdev : &z, 8);
-	q = ev(id, 5, 2);                               /* tranche_formats: indices 0 and 1 */
-	put_array(q, idx, 4);
+	q = ev(id, 5, 3);                               /* tranche_formats: indices 0, 1 and 2 */
+	put_array(q, idx, 6);
 	ev(id, 6, 1)[0] = 1;                            /* tranche_flags: scanout */
 	ev(id, 3, 0);                                   /* tranche_done */
 	ev(id, 0, 0);                                   /* done */
@@ -505,7 +526,7 @@ static void request(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words)
 			prm_mod_lo[id] = p[4];
 		} else if (op == 2 || op == 3) {                /* create: w, h, format, flags; create_immed: id first */
 			uint32_t nid = op == 3 ? p[0] : 0, w = p[op == 3], h = p[1 + (op == 3)], fmt = p[2 + (op == 3)];
-			int ok = prm_fd[id] >= 0 && fmt == XR24 && prm_mod_hi[id] == 0 && prm_mod_lo[id] == 0 &&
+			int ok = prm_fd[id] >= 0 && (fmt == XR24 || fmt == BX24) && prm_mod_hi[id] == 0 && prm_mod_lo[id] == 0 &&
 				 prm_stride[id] >= 4 * w && (!(s_has & H_PITCH256) || prm_stride[id] % 256 == 0);
 			const uint8_t *base = NULL;
 			if (ok) {
@@ -804,6 +825,11 @@ static void ways_check(void)
 			SFAIL("the floor's build used a way it did not choose: dma-buf pictures %u, hints %u, barriers %u, "
 			      "timed %u, latched %u, bound %03x", s_dma_pics, s_hints, s_set_barrier, s_stamped, s_latched,
 			      s_bound);
+	} else if (s_case == 7) {
+		/* display memory in place (dispmem.lisp): three shows by dma-buf, one buffer with new pixels, no wl_shm */
+		if (s_guest_pics != 3 || s_resampled != 1 || s_shm_pics || s_dma_pics)
+			SFAIL("display buffers by dma-buf %u, shown again with new pixels %u, pictures by wl_shm %u and dma-buf "
+			      "%u: 3, 1, 0, 0 wanted", s_guest_pics, s_resampled, s_shm_pics, s_dma_pics);
 	} else if (s_case == 5) {
 		/* a build that baked dma-buf pictures: refused by a compositor without linux-dmabuf, taken by one with it */
 		if (s_has & H_DMA ? dma && (s_dma_pics != 1 || s_shm_pics) : s_nwin != 0)
@@ -1218,6 +1244,31 @@ int main(int argc, char **argv)
 	(void)argc;
 	(void)argv;
 	signal(SIGPIPE, SIG_IGN);
+#if WL_TEST_MODE == 4
+	/* the server of the program argv[1] (display memory in place): it runs on our socket, its status its own */
+	(void)k;
+	if (argc < 2 || !t_udmabuf_ok()) {
+		printf("skipped (%s)\n", argc < 2 ? "no program" : "no /dev/udmabuf");
+		return 0;
+	}
+	{
+		pid_t srv;
+		fflush(stdout);
+		srv = start_server(1, 7, H_DMA);
+		pid = fork();
+		if (pid == 0) {
+			execv(argv[1], argv + 1);
+			_exit(127);
+		}
+		close(atoi(getenv("WAYLAND_SOCKET")));
+		st = server_status(pid);
+		CHECK(st == 0, "the program: exit %d", st);
+		st = server_status(srv);
+		CHECK(st == 0, "its server: exit %d", st);
+	}
+	printf("%s\n", failed ? "FAILED" : "PASS");
+	return failed ? 1 : 0;
+#endif
 #if WL_TEST_MODE == 3
 	(void)k;
 	(void)pid;

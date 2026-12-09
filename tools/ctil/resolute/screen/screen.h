@@ -110,6 +110,14 @@ static inline void CTIL_N(host_scr_put)(uint32_t i, uint32_t rgba)
 }
 /* the picture of WIDTH x HEIGHT pixels (rows packed) shown -> 0, or -1 */
 int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height);
+/* display buffer BUF (0..7) of guest memory, WIDTH x HEIGHT at EA, rows of PITCH bytes, its pixels a DRM FOURCC,
+   shown in place: a dma-buf of the display memory's pages, no copy (screen.c) -> 1 shown, 0 not (the caller
+   shows it as a picture: the build has no such way, the window refused it, or the window holds it still) */
+int32_t CTIL_N(host_scr_guest)(uint32_t ea, uint32_t width, uint32_t height, uint32_t pitch, uint32_t fourcc,
+			       uint32_t buf);
+/* 1 while the window holds display buffer BUF shown in place (it may read it still: the guest must not write it),
+   else 0; the window's events read first */
+int32_t CTIL_N(host_scr_guest_held)(uint32_t buf);
 /* the window's events -> 1 once it was asked to close */
 int32_t CTIL_N(host_scr_poll)(void);
 /* the window's title, a character a call, 0 ending it (the window state's) */

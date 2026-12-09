@@ -28,7 +28,10 @@
   ;; hint async, else mailbox. timing: a commit's target time (the vblank the frame aims at, framewait.h) by
   ;; wp_commit_timer_v1, else none. release: with the syncobj latch, a GPU buffer's release point signals an eventfd
   ;; (DRM_IOCTL_SYNCOBJ_EVENTFD) that is in the one fd the frame loop waits on, so the release wakes the loop and the
-  ;; idle check reads a flag; else the idle check asks the timeline (SYNCOBJ_QUERY) each time: it polls.
+  ;; idle check reads a flag; else the idle check asks the timeline (SYNCOBJ_QUERY) each time: it polls. guest: a
+  ;; display buffer of the machine's display memory (HOST-FMEM-DISPLAY) shown in place, its pages a udmabuf of the
+  ;; shared memfd that backs that memory, through zwp_linux_dmabuf_v1 (no copy between the guest and the
+  ;; compositor's sampling); else copied into the window's picture.
   :choices ((picture (dmabuf :needs (:udmabuf :wl-dmabuf-xr24-linear))
                      (shm :copies 1))
             (latch (syncobj :needs (:wl-dmabuf :wl-syncobj))
@@ -41,7 +44,9 @@
             (timing (timer :needs (:wl-commit-timing))
                     (none :degrades 1))
             (release (eventfd :needs (:wl-syncobj :drm-syncobj-eventfd))
-                     (query :polls 1)))
+                     (query :polls 1))
+            (guest (dmabuf :needs (:udmabuf :wl-dmabuf))
+                   (copy :copies 1)))
   :scanout (:source presented :complete wait-presented :poll read-events :issue (attach-damage commit)))
 
 (defhostcmd wayland-raw attach-damage

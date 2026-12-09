@@ -124,7 +124,7 @@
     #:host-ea #:host-ea-r4o28 #:host-mem-alias #:host-map-kind #:defmem-host-map
     ;; a machine's memory map under an ISA's accesses (bus.lisp)
     #:defbus #:defbusmap #:defbus-fault-host #:bus-mmio-mechanism
-    #:host-fmem-share #:host-fmem-alias #:host-fmem-unalias #:host-wmem-alias #:host-wmem-unalias #:host-wmem-zero
+    #:host-fmem-share #:host-fmem-display #:host-fmem-alias #:host-fmem-unalias #:host-wmem-alias #:host-wmem-unalias #:host-wmem-zero
     ;; CPU models (model.lisp): docs/norm.md, topic 9
     #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
     #:build-case #:build-has #:build-value

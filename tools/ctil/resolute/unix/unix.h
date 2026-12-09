@@ -590,6 +590,13 @@ void CTIL_N(host_mem_zero)(uint32_t ea, uint32_t bytes);
  * tracks aliased pages directly. A state load forgets them all: guest memory is mapped again */
 #define CTIL_FMEM_ALIASES 16
 void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size);
+/* display memory (HOST-FMEM-DISPLAY): shared where the window shows a display buffer in place (unix.c). Then
+ * host_fmem_dmabuf gives a dma-buf (a udmabuf, Linux) of the pages of SIZE bytes at EA: *OFFSET is EA's in it,
+ * *HOST its pixels in this process -> its fd, or -1 (not shared, no udmabuf). host_fmem_gen changes when guest
+ * memory is mapped again (a state load): a dma-buf made before shows the pages of before */
+void CTIL_N(host_fmem_display)(uint32_t from, uint32_t size);
+int CTIL_N(host_fmem_dmabuf)(uint32_t ea, uint32_t size, uint32_t *offset, uint8_t **host);
+uint32_t CTIL_N(host_fmem_gen)(void);
 void CTIL_N(host_fmem_alias)(uint32_t to, uint32_t from, uint32_t size);
 void CTIL_N(host_fmem_unalias)(uint32_t to, uint32_t size);
 

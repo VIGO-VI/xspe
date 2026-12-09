@@ -132,6 +132,8 @@
 (defparameter *am-shown-w* 640)
 (defparameter *am-shown-h* 480)
 (defparameter *am-frames* 0)
+(defvar *am-in-place* 0 "frames shown in place: a display buffer of guest memory, no copy (present-show-guest)")
+(declaim (type u64 *am-in-place*))
 (defparameter *am-fills* 0)
 (defparameter *am-jobs* 0)
 (defparameter *am-pixels* 0)
@@ -314,6 +316,7 @@
   (host-write-string ", by the CPU to guest memory ") (host-write-udec *am-copied*)
   (host-write-string ", failed ") (host-write-udec *am-failed*)
   (host-write-string ", frames shown ") (host-write-udec *am-frames*)
+  (host-write-string " (in place ") (host-write-udec *am-in-place*) (host-write-string ")")
   (host-newline)
   nil)
 
@@ -352,6 +355,18 @@
   (when (= *am-screen* 1)
     (host-scr-show w h))
   nil)
+
+(defun present-show-guest (ea width height pitch fourcc buf)
+  "display buffer BUF of guest memory, WIDTH x HEIGHT at EA, rows of PITCH bytes, its pixels the DRM format FOURCC,
+   shown in place by the screen (the window samples guest memory: no copy) -> 1, or 0: the caller shows it as a
+   picture"
+  (declare (type u32 ea width height pitch fourcc buf))
+  (if (and (= *am-open* 1) (= *am-screen* 1) (= (host-scr-guest ea width height pitch fourcc buf) 1))
+      (progn
+        (setq *am-shown-w* width *am-shown-h* height *am-frames* (+ *am-frames* 1) *am-in-place* (+ *am-in-place* 1))
+        (setf (pr-frames *present*) *am-frames*)
+        1)
+      0))
 
 (defun present-show ()
   "the picture to the screen"

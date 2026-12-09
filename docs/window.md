@@ -90,6 +90,7 @@ x11_core) the XCB connection of x11_xcb or x11_xlib. Configure refuses the other
 | none, offscreen (`--headless`, `--shot`) | 0: the screen's own buffer | — | none |
 | win_raw, picture | 0: the stores go into the DIB section | 1: StretchBlt to the window (the compositor's copy after it) | DwmFlush under FIFO, else none |
 | none, MS-DOS VBE | 0: the stores go into the linear framebuffer | — | none (no flip: the stores can tear) |
+| wayland_raw, display memory in place (`guest` `dmabuf`) | 0: the compositor samples the guest's display buffer, a udmabuf of guest memory's own pages | 0 past the compositor's own (a flip where it can scan the buffer out) | none: a buffer that the window holds still is not shown in place, and that frame is copied (counted, said once) |
 
 **The present copy.** Under FIFO the frame blits into a show image, and the show thread acquires, copies and
 presents, so the frame never waits for a vblank. Under MAILBOX or IMMEDIATE on every window (`P.direct`), the frame
@@ -97,6 +98,19 @@ acquires each window's image with a timeout of 0, blits into it in the frame's c
 windows with one vkQueuePresentKHR on the frame's thread. A window with no free image skips that frame (counted).
 `KIT_PRESENT_TIMING=1` prints, at the end, the time from the frame's end to the present's return, average and
 most, and the path ("direct" or "copied"). [VK-WSI]
+
+**Display memory in place.** A machine names the guest memory that holds its display buffers with
+`host-fmem-display` (src/core/mem.lisp: the PS3's RSX local memory, at boot and again after a state load). Where
+the build can show it in place, the unix resolute backs that range with a sealed memfd (MFD_ALLOW_SEALING,
+F_SEAL_SHRINK [LNXFCNTL]) mapped shared, as `host-fmem-share` does. The presenter then shows a flipped buffer with
+`host-scr-guest`: the screen makes a udmabuf of the buffer's pages, page-aligned with the buffer's offset in it
+[UDMABUF], and the window imports it once (linux-dmabuf, the buffer's DRM format: the PS3's X8R8G8B8 is
+DRM_FORMAT_BGRX8888 [DRMFOURCC]). Each later flip of that buffer is a commit, with no copy. A buffer is imported
+again only when it moves, or when guest memory is mapped again (`host-fmem-gen`). `host-scr-guest-held` tells the
+guest when the window gave a buffer back. A buffer that the window still holds is not shown in place: the caller
+copies that frame, counted and said once. The way is the window's `guest` choice (docs/hostisa.md): `dmabuf` needs
+the facts `:udmabuf` and `:wl-dmabuf`, `copy` is the floor. A dynamic build checks /dev/udmabuf when the machine
+declares its display memory. Only a build of one window has this way. A multiplexer's windows show pictures.
 
 The sw rasterizer's flip stores each pixel through `host-scr-put`, an inline store into the back end's memory in
 its pixel order (`CTIL_WIN_PIC`: B G R X for X11 and Win32 DIBs, R G B A for SDL). The swizzle happens at the
@@ -427,6 +441,13 @@ for now. x11_raw allocates no buffers (it has no GBM), so on X11 the GPU host ex
   used, and a show with a fence is refused.
 - `window_wayland_raw_baked`: a build that baked dma-buf pictures: refused by a server without linux-dmabuf, with the
   message; pictures by dma-buf on one with it.
+- `window_dispmem`: tests/window/dispmem.lisp, lowered and compiled with the unix and screen resolutes and
+  wayland_raw (the `guest` choice is left to the run), as the child of the test's own server. The program declares
+  its display memory, paints two buffers of 64 x 32 BX24, and shows each in place. It then waits until the window
+  gives buffer 0 back, paints it again with other pixels, and shows it again. The server checks each pixel, and
+  checks that the second show of buffer 0 has the new pixels through the first import: only the guest's own pages
+  can give that. A show of a buffer that the window holds must be refused and counted. Skipped with no
+  /dev/udmabuf. Guest memory mapped private, no display memory declared, or no held check: each fails the test.
 - `window_wayland_raw_probe`: tools/wlprobe against servers of the test's own: every fact, none, and fifo only. The
   kernel's facts are this machine's.
 - `window_wayland_proto`: each opcode and value of wlraw.c against the protocol XML files of the system

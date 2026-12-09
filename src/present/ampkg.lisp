@@ -13,11 +13,12 @@
     #:present-open #:present-close #:present-poll #:present-video-mode
     ;; pictures a machine makes itself
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
-    #:present-show-drawn #:present-pair-summary
+    #:present-show-drawn #:present-pair-summary #:present-show-guest
     #:present-shot
     ;; the GPU: a fill of guest memory, run on the device (amframe.lisp)
     #:present-am-gpu #:present-am-fill-guest #:present-am-submit #:present-am-status
     ;; the platform's screen (vdhosts.lisp)
     #:host-scr-open #:host-scr-begin #:host-scr-put #:host-scr-show #:host-scr-poll #:host-scr-dump #:host-scr-close
+    #:host-scr-guest #:host-scr-guest-held
     ;; what the run layer's title reads (vdhosts.lisp)
     #:host-vkp-title #:host-vkp-title-fact #:*present* #:pr-open #:pr-frames))

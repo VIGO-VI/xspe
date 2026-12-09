@@ -4869,7 +4869,8 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `0ef14e85492d033f1f603b084c4700ac10edee4142a1590e2ef5325d999e7d52`, MIT,
   read 2026-12-09): DRM_FORMAT_XRGB8888 = fourcc 'X' 'R' '2' '4'
   (0x34325258), x:R:G:B 8:8:8:8 little endian, so B G R X in memory;
-  DRM_FORMAT_MOD_LINEAR = 0.
+  DRM_FORMAT_BGRX8888 = fourcc 'B' 'X' '2' '4' (0x34325842), B:G:R:x
+  8:8:8:8 little endian, so X R G B in memory; DRM_FORMAT_MOD_LINEAR = 0.
 - **[LNXFCNTL]** Linux 7.1 (`linux-api-headers 1:7.1-1`),
   `include/uapi/linux/fcntl.h` (SHA-256
   `97a6f7544099b95d90b217acd59ec32301ef9f950d12532deed07eea50ab2356`,

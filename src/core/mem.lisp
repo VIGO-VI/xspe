@@ -141,6 +141,14 @@
 ;;;     CTIL_FMEM_ALIASES: one more stops the run, with a message).
 ;;;   * (host-fmem-unalias to size): the SIZE bytes at TO are pages of their
 ;;;     own again, zeroed. FROM keeps its bytes.
+;;;   * (host-fmem-display from size): the SIZE bytes at FROM are the
+;;;     machine's display memory: the display buffers that it scans out are
+;;;     in it (the PS3's RSX local memory). Where the build shows a display
+;;;     buffer in place (a window that takes a dma-buf of guest memory, the
+;;;     window host's `guest' choice), the host makes the range one shared
+;;;     memory now, as HOST-FMEM-SHARE does, so that the window can show its
+;;;     pages with no copy; elsewhere it does nothing. Their bytes stay. A
+;;;     machine says it at its boot and again after a state load.
 ;;;
 ;;; A state load gives guest memory with no alias: the machine makes its
 ;;; aliases again from its own tables (MACHINE-LOADED).
@@ -173,6 +181,8 @@
     nil))
 
 (defhost host-fmem-share ((from (unsigned-byte 32)) (size (unsigned-byte 32))) nil nil)
+
+(defhost host-fmem-display ((from (unsigned-byte 32)) (size (unsigned-byte 32))) nil nil)
 
 (defhost host-fmem-alias ((to (unsigned-byte 32)) (from (unsigned-byte 32)) (size (unsigned-byte 32))) nil
   (dotimes (i (ash size -12))

@@ -240,8 +240,13 @@
          -1)
         (t 0)))
 
+(defun display-memory ()
+  "RSX local memory is the display memory: the display buffers a flip shows are in it (gcmsys.lisp)"
+  (host-fmem-display sys.ps3.lv2::rsx-local-base sys.ps3.lv2::rsx-local-size))
+
 (defun machine-boot ()
   (apply-options)
+  (display-memory)
   (when (and (= (ps3-rec-built) 1) (= (ps3-spu-rec-on) 0) (= *opt-interp* 0))
     (say 1 "run: the SPUs interpreted, the PPU recompiled (--spu-interp)"))
   (unless (= (ps3-spu-lockstep-on) 0)
@@ -306,6 +311,8 @@
    the state's now"
   (ps3-rec-reset)
   (ps3-present-forget-uploads)
+  ;; guest memory was mapped again, with no shared range: the display memory said again
+  (display-memory)
   (setq *video-told* 0)
   (apply-options)
   (watch-begin)

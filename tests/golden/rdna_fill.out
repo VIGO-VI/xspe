@@ -64,12 +64,12 @@ the frame's end again, nothing recorded: 1, submissions 0
 7 x 5, 16 pixels a region: 1, regions 3, the frame's end 1, submissions 1
 three clears, two a submission: submissions 2, early 1
 17 x 1, 16 pixels a region: 0, regions 0
-present: amdgpu: on, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0
-present: amdgpu: on, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0
+present: amdgpu: on, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0 (in place 0)
+present: amdgpu: on, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0 (in place 0)
 the pair's summary
 amdgpu: no render node of the amdgpu driver among /dev/dri/renderD128 to renderD191 is of the model's family 149
 present: no amdgpu device of the model: clears are not drawn
 gpu 0, fill 0
-present: amdgpu: off, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0
+present: amdgpu: off, fills 6, submissions 4 (early 1), pixels 68, bytes copied by the GPU to the readback 2048, by the CPU to guest memory 272, failed 0, frames shown 0 (in place 0)
 the pair's summary
 [exit 0]

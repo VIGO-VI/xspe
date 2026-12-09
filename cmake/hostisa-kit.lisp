@@ -13,6 +13,10 @@
 
 (in-package :isel)
 
+;; the header once in a unit: the platform resolute reads the window's choices (unix.c), and framewait.h the frame's
+(host-write-string "#ifndef HOSTISA_KIT_H") (host-newline)
+(host-write-string "#define HOSTISA_KIT_H 1") (host-newline)
+
 (defun kit-isa (var)
   "the ISA of the build's host of option VAR (\"XSPE_GPU\" ...), or nil"
   (let ((row (find var *kit-host-rows* :key #'first :test #'string=)))
@@ -78,8 +82,24 @@
 
 ;; Each table's choices (src/isel/hostisa.lisp, HOSTISA-CHOOSE): the ways a back end has of one thing, chosen from
 ;; its family's facts (*KIT-FACTS*: (VAR . facts), the facts a list of keywords, a probe's, or :dynamic for the run to
-;; choose; a family with no entry has the floor's facts, none)
+;; choose; a family with no entry has the floor's facts, none). Each is also given by its family's name
+;; (XSPE_WINDOW_HOST: HOSTISA_WINDOW_<CHOICE>, HC_WINDOW_<CHOICE>_<ALT>), for the code of another family that reads
+;; it (the platform's: the window's `guest' choice decides whether display memory is shared) without naming the host
 (dolist (row *kit-host-rows*)
   (let ((isa (kit-isa (first row))))
     (when (and isa (hostisa-prop isa :choices))
-      (hostisa-emit-choices isa (cdr (assoc (first row) *kit-facts* :test #'string=))))))
+      (hostisa-emit-choices isa (cdr (assoc (first row) *kit-facts* :test #'string=)))
+      (let* ((var (subseq (first row) 5))   ; XSPE_ gone
+             (family (if (and (> (length var) 5) (string= "_HOST" (subseq var (- (length var) 5))))
+                         (subseq var 0 (- (length var) 5))
+                         var)))
+        (loop for (choice . alts) in (hostisa-prop isa :choices)
+              do (dolist (a alts)
+                   (host-write-string (format nil "#define HC_~A_~A HC_~A" family (hostisa-c-name choice (car a))
+                                              (hostisa-c-name isa choice (car a))))
+                   (host-newline))
+                 (host-write-string (format nil "#define HOSTISA_~A_~A HOSTISA_~A" family (hostisa-c-name choice)
+                                            (hostisa-c-name isa choice)))
+                 (host-newline))))))
+
+(host-write-string "#endif") (host-newline)

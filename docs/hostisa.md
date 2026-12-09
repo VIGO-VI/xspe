@@ -634,7 +634,14 @@ native), or `:dynamic` (every alternative compiled, cheapest first, and the
 run takes the first whose facts it finds). `hostisa_kit.h` gets
 `HC_<ISA>_<CHOICE>_<ALT>` (the alternative's number),
 `HOSTISA_<ISA>_<CHOICE>` (the one chosen, 0 for the run) and
-`HOSTISA_<ISA>_<CHOICE>_ORDER`. Test: `isel_hostisa_choose`.
+`HOSTISA_<ISA>_<CHOICE>_ORDER`. The ISA of the build's window host also
+gets aliases by its family, `HC_WINDOW_<CHOICE>_<ALT>` and
+`HOSTISA_WINDOW_<CHOICE>`, so that a resolute which serves every window
+host (the screen, the unix resolute) asks for a way without the host's
+name: the screen shows display memory in place when
+`HOSTISA_WINDOW_GUEST` is not `copy` (docs/window.md). The header is
+guarded, so that more than one file of a build can include it. Test:
+`isel_hostisa_choose`.
 
 ## The run time: one deadline wait a frame
 

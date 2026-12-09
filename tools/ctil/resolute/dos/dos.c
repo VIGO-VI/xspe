@@ -2026,6 +2026,13 @@ void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
 	fmem_check(from, size, "CTIL_N(host_fmem_share)");
 }
 
+/* display memory (src/core/mem.lisp, HOST-FMEM-DISPLAY): no window here shows a display buffer in place */
+void CTIL_N(host_fmem_display)(uint32_t from, uint32_t size)
+{
+	(void)from;
+	(void)size;
+}
+
 void CTIL_N(host_fmem_alias)(uint32_t to, uint32_t from, uint32_t size)
 {
 	if (size == 0)

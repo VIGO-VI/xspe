@@ -107,7 +107,7 @@
 #include "window.h"
 #include "hostframe.h"
 #ifdef CTIL_HOSTISA_TABLE
-#include "hostisa_kit.h"
+#include CTIL_HOSTISA_TABLE
 #endif
 
 /* ---- the ways (wayland_raw.lisp's :choices): the table's constants, or every way the run's (0) ---- */
@@ -126,6 +126,8 @@
 #define HC_WAYLAND_RAW_TIMING_NONE 2
 #define HC_WAYLAND_RAW_RELEASE_EVENTFD 1
 #define HC_WAYLAND_RAW_RELEASE_QUERY 2
+#define HC_WAYLAND_RAW_GUEST_DMABUF 1
+#define HC_WAYLAND_RAW_GUEST_COPY 2
 #endif
 #ifndef HOSTISA_WAYLAND_RAW_PICTURE
 #define HOSTISA_WAYLAND_RAW_PICTURE 0
@@ -145,6 +147,9 @@
 #ifndef HOSTISA_WAYLAND_RAW_RELEASE
 #define HOSTISA_WAYLAND_RAW_RELEASE 0
 #endif
+#ifndef HOSTISA_WAYLAND_RAW_GUEST
+#define HOSTISA_WAYLAND_RAW_GUEST 0
+#endif
 
 /* The direct paths (a dma-buf of the window's memory, a GPU's dma-buf, scanout): a build of one window only (a
  * constant of the build). A multiplexer's windows (CTIL_WIN_N > 1) show through wl_shm pictures, and the build has
@@ -162,7 +167,7 @@
 #define WL_EVENTFD (WL_SYNCOBJ && WL_CAN(RELEASE, EVENTFD))
 
 /* the run's ways (the build's constant, or chosen at the connect) */
-static uint32_t way_picture, way_latch, way_fifo, way_tearing, way_timing, way_release;
+static uint32_t way_picture, way_latch, way_fifo, way_tearing, way_timing, way_release, way_guest;
 
 #define DRM_XR24 0x34325258u        /* DRM_FORMAT_XRGB8888 [DRMFOURCC]: the same bytes as wl_shm's XRGB8888 */
 #ifndef F_ADD_SEALS
@@ -208,7 +213,7 @@ static uint32_t tear_obj[CTIL_WIN_N], fifo_obj[CTIL_WIN_N], timer_obj[CTIL_WIN_N
 
 /* the window's pictures: one memfd of PICS slots, made at the open; its udmabuf (-1 none); the wl_shm pool made
    the first time a slot is shown by wl_shm */
-enum { PICS = 3, FEEDBACKS = 8, PROBES = 2 };
+enum { PICS = 3, GBUFS = 8, FEEDBACKS = 8, PROBES = 2 };   /* GBUFS: a GPU's buffers, or a machine's display buffers */
 struct slot {
 	uint32_t buffer, params;          /* its wl_buffer (0 none), the params it was made from (0: wl_shm's) */
 	uint32_t w, h, dma;
@@ -233,7 +238,7 @@ struct gbuf {
 	int fd;                           /* our dup, for DMA_BUF_IOCTL_IMPORT_SYNC_FILE */
 	uint64_t rel;                     /* the release point (synced) */
 };
-static struct gbuf gbufs[CTIL_WIN_N][PICS];
+static struct gbuf gbufs[CTIL_WIN_N][GBUFS];
 /* the window's syncobj timeline: its handle on the render node, its protocol objects, the next point */
 static uint32_t tl_handle[CTIL_WIN_N], tl_obj[CTIL_WIN_N], sync_surf[CTIL_WIN_N];
 #if WL_SYNCOBJ
@@ -375,8 +380,8 @@ static int on_params(uint32_t id, uint32_t op, const uint32_t *p, uint32_t words
 	if (op != ZWP_LINUX_BUFFER_PARAMS_V1_FAILED)
 		return 0;
 	for (i = 0; i < CTIL_WIN_N; i++)
-		for (k = 0; k < PICS; k++) {
-			if (slots[i][k].params && slots[i][k].params == id) {
+		for (k = 0; k < GBUFS; k++) {
+			if (k < PICS && slots[i][k].params && slots[i][k].params == id) {
 				if (!(said & SAID_REFUSED)) {
 					said |= SAID_REFUSED;
 					fprintf(stderr, "window: the compositor refused the window's dma-buf (%ux%u): wl_shm "
@@ -505,8 +510,8 @@ static void wl_on_event(uint32_t id, uint32_t op, const uint32_t *p, uint32_t le
 		}
 	if (op == WL_BUFFER_RELEASE)
 		for (i = 0; i < CTIL_WIN_N; i++)
-			for (k = 0; k < PICS; k++) {
-				if (slots[i][k].buffer == id) {
+			for (k = 0; k < GBUFS; k++) {
+				if (k < PICS && slots[i][k].buffer == id) {
 					slots[i][k].busy = 0;
 					return;
 				}
@@ -646,17 +651,21 @@ static int way_holds(int choice, uint32_t alt)
 		return alt != HC_WAYLAND_RAW_TEARING_HINT || g_tearing;
 	case 4:
 		return alt != HC_WAYLAND_RAW_TIMING_TIMER || (g_timing && clock_monotonic);
-	default:
+	case 5:
 		/* the eventfd is the syncobj latch's: its release points */
 		return alt != HC_WAYLAND_RAW_RELEASE_EVENTFD ||
 		       (WL_EVENTFD && ev_ok && way_latch == HC_WAYLAND_RAW_LATCH_SYNCOBJ);
+	default:
+		/* a display buffer of guest memory in place: a udmabuf of it (screen.c, unix.c), imported here */
+		return alt != HC_WAYLAND_RAW_GUEST_DMABUF ||
+		       (WL_GPU && g_dmabuf && access("/dev/udmabuf", R_OK | W_OK) == 0);
 	}
 }
 
-static const char *const way_choice[6] = { "picture", "latch", "fifo", "tearing", "timing", "release" };
-static const char *const way_name[6][3] = { { "dmabuf", "shm", "" }, { "syncobj", "import", "none" },
+static const char *const way_choice[7] = { "picture", "latch", "fifo", "tearing", "timing", "release", "guest" };
+static const char *const way_name[7][3] = { { "dmabuf", "shm", "" }, { "syncobj", "import", "none" },
 					    { "barrier", "mailbox", "" }, { "hint", "vsync", "" },
-					    { "timer", "none", "" }, { "eventfd", "query", "" } };
+					    { "timer", "none", "" }, { "eventfd", "query", "" }, { "dmabuf", "copy", "" } };
 
 /* choice C's way: the build's (its facts must hold: a native build tests nothing else), or the first of ORDER that
    holds -> 0, or -1 said */
@@ -690,17 +699,20 @@ static int ways_choose(void)
 	static const uint32_t o_tear[] = { HC_WAYLAND_RAW_TEARING_HINT, HC_WAYLAND_RAW_TEARING_VSYNC };
 	static const uint32_t o_time[] = { HC_WAYLAND_RAW_TIMING_TIMER, HC_WAYLAND_RAW_TIMING_NONE };
 	static const uint32_t o_rel[] = { HC_WAYLAND_RAW_RELEASE_EVENTFD, HC_WAYLAND_RAW_RELEASE_QUERY };
+	static const uint32_t o_guest[] = { HC_WAYLAND_RAW_GUEST_DMABUF, HC_WAYLAND_RAW_GUEST_COPY };
 	if (way_take(0, HOSTISA_WAYLAND_RAW_PICTURE, o_pic, 2, &way_picture) ||
 	    way_take(1, HOSTISA_WAYLAND_RAW_LATCH, o_latch, 3, &way_latch) ||
 	    way_take(2, HOSTISA_WAYLAND_RAW_FIFO, o_fifo, 2, &way_fifo) ||
 	    way_take(3, HOSTISA_WAYLAND_RAW_TEARING, o_tear, 2, &way_tearing) ||
 	    way_take(4, HOSTISA_WAYLAND_RAW_TIMING, o_time, 2, &way_timing) ||
-	    way_take(5, HOSTISA_WAYLAND_RAW_RELEASE, o_rel, 2, &way_release))
+	    way_take(5, HOSTISA_WAYLAND_RAW_RELEASE, o_rel, 2, &way_release) ||
+	    way_take(6, HOSTISA_WAYLAND_RAW_GUEST, o_guest, 2, &way_guest))
 		return -1;
 	fprintf(stderr, "window: wayland_raw: pictures by %s, a GPU's fence latched by %s, FIFO by %s, IMMEDIATE by %s, "
-		"commits timed by %s, releases seen by %s (the %s)%s\n", way_name[0][way_picture - 1],
-		way_name[1][way_latch - 1], way_name[2][way_fifo - 1], way_name[3][way_tearing - 1],
-		way_name[4][way_timing - 1], way_name[5][way_release - 1],
+		"commits timed by %s, releases seen by %s, display buffers of guest memory by %s (the %s)%s\n",
+		way_name[0][way_picture - 1], way_name[1][way_latch - 1], way_name[2][way_fifo - 1],
+		way_name[3][way_tearing - 1], way_name[4][way_timing - 1], way_name[5][way_release - 1],
+		way_name[6][way_guest - 1],
 		HOSTISA_WAYLAND_RAW_PICTURE ? "build's choice" : "run's choice",
 		scanout_xr24 ? "; XR24 LINEAR in a scanout tranche" : "");
 	return 0;
@@ -750,7 +762,7 @@ static void disconnect(void)
 	if (n_dma + n_shm + n_dropped + n_gpu + n_gpu_refused + n_big)
 		fprintf(stderr, "window: wayland_raw: pictures shown by dma-buf %llu (no copy: the compositor samples "
 			"our pages), by wl_shm %llu (the compositor's upload: one copy each), dropped %llu (every buffer "
-			"held), refused %llu (larger than the window's memory); a GPU's dma-bufs shown %llu, refused "
+			"held), refused %llu (larger than the window's memory); dma-bufs imported (a GPU's, guest memory's) shown %llu, refused "
 			"%llu; commits timed %llu; the release eventfd woke the loop %llu\n", (unsigned long long)n_dma,
 			(unsigned long long)n_shm, (unsigned long long)n_dropped, (unsigned long long)n_big,
 			(unsigned long long)n_gpu, (unsigned long long)n_gpu_refused, (unsigned long long)n_timed,
@@ -1050,7 +1062,7 @@ void CTIL_N(win_close)(uint32_t w)
 	if (!toplevel[i])
 		return;
 	pics_free(i);
-	for (k = 0; k < PICS; k++) {
+	for (k = 0; k < GBUFS; k++) {
 		struct gbuf *g = &gbufs[i][k];
 		if (g->buffer)
 			wl_req(g->buffer, WL_BUFFER_DESTROY, 0);
@@ -1197,7 +1209,7 @@ static void rel_drain(void)
 		a.count_handles = 1;
 		if (ioctl(rfd, DRM_IOCTL_SYNCOBJ_QUERY, &a))
 			continue;
-		for (k = 0; k < PICS; k++)
+		for (k = 0; k < GBUFS; k++)
 			if (gbufs[i][k].synced && gbufs[i][k].ev && v >= gbufs[i][k].rel)
 				gbufs[i][k].synced = gbufs[i][k].busy = gbufs[i][k].ev = 0;
 	}
@@ -1519,7 +1531,7 @@ int CTIL_N(win_dmabuf_import)(uint32_t w, uint32_t i, int fd, uint32_t width, ui
 #if WL_GPU
 	uint32_t wi = CTIL_WIN_I(w), *q;
 	struct gbuf *g;
-	if (!toplevel[wi] || !g_dmabuf || i >= PICS || fd < 0)
+	if (!toplevel[wi] || !g_dmabuf || i >= GBUFS || fd < 0)
 		return no_dmabuf(!g_dmabuf ? "the compositor has no zwp_linux_dmabuf_v1 (version 4)" : "no window");
 	if (!format_taken(fourcc, modifier)) {
 		if (!(said & SAID_FMT)) {
@@ -1582,9 +1594,9 @@ int CTIL_N(win_dmabuf_show)(uint32_t w, uint32_t i, int acquire_fence_fd)
 {
 #if WL_GPU
 	uint32_t wi = CTIL_WIN_I(w);
-	struct gbuf *g = &gbufs[wi][i < PICS ? i : 0];
+	struct gbuf *g = &gbufs[wi][i < GBUFS ? i : 0];
 	int r = -1;
-	if (i >= PICS || !toplevel[wi] || !g->buffer || g->bad)
+	if (i >= GBUFS || !toplevel[wi] || !g->buffer || g->bad)
 		goto out;
 	wl_read();
 	if (!gbuf_idle(wi, g)) {
@@ -1705,7 +1717,7 @@ int CTIL_N(win_dmabuf_idle)(uint32_t w, uint32_t i)
 {
 #if WL_GPU
 	uint32_t wi = CTIL_WIN_I(w);
-	if (i >= PICS)
+	if (i >= GBUFS)
 		return 1;
 	wl_read();
 	return gbuf_idle(wi, &gbufs[wi][i]);

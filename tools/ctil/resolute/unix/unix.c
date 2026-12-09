@@ -54,6 +54,14 @@
 #ifdef CTIL_HAVE_SDL3
 #include "sdl3.h"
 #endif
+/* the kit's table (cmake/hostisa.cmake): the window's `guest' choice decides whether display memory is shared
+   (host_fmem_display); framewait.h reads its frame rows */
+#ifdef CTIL_HOSTISA_TABLE
+#include CTIL_HOSTISA_TABLE
+#endif
+#if defined(__linux__)
+#include <linux/udmabuf.h>
+#endif
 
 uint8_t *CTIL_N(mem);
 #if CTIL_SOFT_ALIAS
@@ -2526,7 +2534,8 @@ uint32_t CTIL_N(host_code_used)(void) { return (uint32_t)code_used; }
 static int anon_fd(const char *tag)
 {
 #if defined(__linux__)
-	return (int)syscall(SYS_memfd_create, tag, 1u /* MFD_CLOEXEC */);
+	/* sealable: a shared range of display memory is sealed against shrinking, which a udmabuf of it needs */
+	return (int)syscall(SYS_memfd_create, tag, 1u /* MFD_CLOEXEC */ | 2u /* MFD_ALLOW_SEALING */);
 #elif defined(__APPLE__)
 	const char *tmp = getenv("TMPDIR");
 	char path[512];
@@ -3591,6 +3600,10 @@ static int alias_share(struct alias_range *table, unsigned *n, unsigned max, uin
 	fd = anon_fd("xspe-alias");
 	if (fd < 0 || ftruncate(fd, (off_t)size) != 0)
 		CTIL_N(trap)("memfd_create of an alias failed", who);
+#if defined(__linux__)
+	/* its size is fixed: a udmabuf of display memory in it wants F_SEAL_SHRINK [UDMABUF] [LNXFCNTL] */
+	fcntl(fd, 1033 /* F_ADD_SEALS */, 2 /* F_SEAL_SHRINK */);
+#endif
 	/* the bytes at from now, then the memory in their place. A page of zeros is not copied: the memory has
 	   zeros there already, and a page the guest never touched gets no memory */
 	view = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
@@ -3753,6 +3766,67 @@ void CTIL_N(host_fmem_share)(uint32_t from, uint32_t size)
 			  "CTIL_N(host_fmem_share)");
 }
 
+/* Display memory (src/core/mem.lisp, HOST-FMEM-DISPLAY): shared where the window shows a display buffer in place,
+   the window host's `guest' choice (HOSTISA_WINDOW_GUEST): its dmabuf way, a constant of the build; or, where the run
+   chooses (0), when /dev/udmabuf can be opened. A window host with no such choice, or its copy way: nothing. */
+#if defined(__linux__) && defined(HOSTISA_WINDOW_GUEST)
+#define FMEM_DISPLAY 1
+#else
+#define FMEM_DISPLAY 0
+#endif
+/* guest memory's mapping: a new one at each state load, after which a window imports a display buffer again */
+static uint32_t fmem_gen = 1;
+
+void CTIL_N(host_fmem_display)(uint32_t from, uint32_t size)
+{
+#if FMEM_DISPLAY
+	if (HOSTISA_WINDOW_GUEST != HC_WINDOW_GUEST_DMABUF &&
+	    (HOSTISA_WINDOW_GUEST != 0 || access("/dev/udmabuf", R_OK | W_OK) != 0))
+		return;
+	CTIL_N(host_fmem_share)(from, size);
+#else
+	(void)from;
+	(void)size;
+#endif
+}
+
+int CTIL_N(host_fmem_dmabuf)(uint32_t ea, uint32_t size, uint32_t *offset, uint8_t **host)
+{
+#if FMEM_DISPLAY
+	uint64_t page = (uint64_t)sysconf(_SC_PAGESIZE), start = ea & ~(page - 1), end;
+	struct udmabuf_create c;
+	unsigned i;
+	int u, d;
+	end = ((uint64_t)ea + size + page - 1) & ~(page - 1);
+	for (i = 0; i < fmem_nshared; i++)
+		if (fmem_shared[i].from <= start && end <= fmem_shared[i].from + fmem_shared[i].size)
+			break;
+	if (size == 0 || i == fmem_nshared)
+		return -1;
+	u = open("/dev/udmabuf", O_RDWR | O_CLOEXEC);
+	if (u < 0)
+		return -1;
+	memset(&c, 0, sizeof c);
+	c.memfd = (uint32_t)fmem_shared[i].fd;
+	c.flags = UDMABUF_FLAGS_CLOEXEC;
+	c.offset = start - fmem_shared[i].from;
+	c.size = end - start;
+	d = ioctl(u, UDMABUF_CREATE, &c);
+	close(u);
+	*offset = (uint32_t)(ea - start);
+	*host = CTIL_N(mem_at)(ea);
+	return d;
+#else
+	(void)ea;
+	(void)size;
+	(void)offset;
+	(void)host;
+	return -1;
+#endif
+}
+
+uint32_t CTIL_N(host_fmem_gen)(void) { return fmem_gen; }
+
 void CTIL_N(host_fmem_alias)(uint32_t to, uint32_t from, uint32_t size)
 {
 	uint64_t off;
@@ -3808,6 +3882,7 @@ static void fmem_forget(void)
 	for (i = 0; i < fmem_nshared; i++)
 		close(fmem_shared[i].fd);
 	fmem_nshared = 0;
+	fmem_gen++;
 }
 
 /* the compare-and-swaps the host cannot do in one instruction (unix.h) */

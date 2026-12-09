@@ -23,6 +23,14 @@
 (storeless-hosts host-scr-put)
 ;; the picture of WIDTH x HEIGHT (rows packed) shown -> 0, or -1
 (defhost host-scr-show ((width u32) (height u32)) s32 0)
+;; display buffer BUF (0..7) of the machine's display memory (HOST-FMEM-DISPLAY), WIDTH x HEIGHT at EA, rows of
+;; PITCH bytes, its pixels the DRM format FOURCC, shown in place: the window samples guest memory's own pages (a
+;; dma-buf of them), no copy -> 1, or 0 when it is not (the build has no such way, the window refused it, or holds
+;; it still): the caller then shows it as a picture. The reference shows nothing in place
+(defhost host-scr-guest ((ea u32) (width u32) (height u32) (pitch u32) (fourcc u32) (buf u32)) s32 0)
+;; 1 while the window holds display buffer BUF shown in place (it may read it still: the guest must not write it),
+;; else 0. The reference holds nothing
+(defhost host-scr-guest-held ((buf u32)) s32 0)
 ;; 1 once the window was asked to close
 (defhost host-scr-poll () s32 0)
 ;; the last picture as a PPM file at PATH -> 0, or -1

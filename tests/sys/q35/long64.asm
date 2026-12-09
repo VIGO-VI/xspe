@@ -1,4 +1,4 @@
-; long64.asm - a boot sector for tests/sys/q35 (long64.cmake): IA-32e mode, a 64-bit IDT, the HPET's timer 0.
+; long64.asm - a boot sector for tests/sys/q35 (boot.cmake): IA-32e mode, a 64-bit IDT, the HPET's timer 0.
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ;
 ; From real-address mode to 64-bit mode (PAE, EFER.LME, CR0.PG; [SDM3] 10.8.5), 2 MiB pages: the first,

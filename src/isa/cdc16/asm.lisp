@@ -48,7 +48,7 @@
   (defun cdc16-asm-one (isa x addr labels)
     (let* ((i (cdc16-asm-insn isa (first x)))
            (name (insn-name i))
-           (val (lambda (v w) (if labels (cdc16-asm-value v labels w) 0))))
+           (val (lambda (v w) (cond (labels (cdc16-asm-value v labels w)) ((integerp v) v) (t 0)))))
       (cond
         ((keywordp (second x))
          (let* ((args (loop for (k v) on (cdr x) by #'cddr

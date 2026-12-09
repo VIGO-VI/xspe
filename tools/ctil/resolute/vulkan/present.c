@@ -94,10 +94,10 @@
 #define PRESENT_WINDOW 1
 #include "../window/window.h"
 
-/* the window's size in pixels to W and H, as the state has it (left as they are before the window says one) */
-static void win_pixel_size(uint32_t *w, uint32_t *h)
+/* window I's size in pixels to W and H, as the state has it (left as they are before the window says one) */
+static void win_pixel_size(uint32_t i, uint32_t *w, uint32_t *h)
 {
-	uint32_t p = CTIL_N(win).pixels[0];
+	uint32_t p = CTIL_N(win).pixels[CTIL_WIN_I(i)];
 	if ((p & 0xFFFF) && (p >> 16)) {
 		*w = p & 0xFFFF;
 		*h = p >> 16;
@@ -134,10 +134,27 @@ static void device_wait_idle(void);
 #ifdef PRESENT_WINDOW
 static int show_start(void);
 static void show_stop(void);
-static void show_mark_stale(void);
+static void show_mark_stale(uint32_t w);
 static int show_stale(void);
 static void show_remake(void);
 #endif
+
+/* a window's presentation (one a window: the multiplexer's windows, CTIL_WIN_N, each its own surface and swapchain;
+   docs/window.md, "Several screens") */
+struct swin {
+	VkSurfaceKHR surface;
+	VkSwapchainKHR swapchain;
+	VkImage images[8];
+	uint32_t count;
+	VkExtent2D extent;
+	uint32_t format;
+	uint32_t mode, asked;          /* the present mode in use (CTIL_WIN_FIFO ...), and the one asked for */
+	VkSemaphore rendered[8];       /* an image's commands done: its present waits for it */
+	VkSemaphore acquired_sem[FRAMES_IN_FLIGHT]; /* direct: the image acquired, the frame's commands wait for it */
+	VkFence acquired;              /* copied: the image acquired, the display's thread waits for it on the CPU */
+	struct target show;            /* copied: SHOW, the picture the display's thread copies to the image */
+	int stale;                     /* the display's thread found the swapchain out of date (under queue_lock) */
+};
 
 static struct {
 	int open, window;
@@ -156,29 +173,30 @@ static struct {
 	uint32_t show_x, show_y, show_w, show_h;
 	/* window: full screen, and whether its size follows the console's mode (not when the user gave one) */
 	int fullscreen, follow;
-	VkSurfaceKHR surface;
-	VkSwapchainKHR swapchain;
-	VkImage sc_images[8];
-	uint32_t sc_count;
-	VkExtent2D sc_extent;
-	uint32_t sc_format;
-	VkSemaphore rendered;
-	/* window: the frame's end only copies the picture into SHOW and says so (HAND); the display's thread
-	   (show_thread) waits for the swapchain's next image, a vertical blank away, and copies SHOW to it.
-	   So nobody who ends a frame waits for the display: its caller holds the machine lock (src/sched).
-	   SHOW rests in TRANSFER_SRC_OPTIMAL between the commands of either thread. */
-	struct target show;
+	/* the windows. Two ways to a swapchain's image (docs/window.md, "Present paths"):
+	   - copied (FIFO on a window, where an acquire waits for a vertical blank): the frame's end only blits the
+	     picture into each window's SHOW and says so (HAND); the display's thread (show_thread) waits for the
+	     swapchains' next images and copies SHOW to them. So nobody who ends a frame waits for the display: its
+	     caller holds the machine lock (src/sched). SHOW rests in TRANSFER_SRC_OPTIMAL between the commands of
+	     either thread. The image the swapchain gives is waited for on the CPU by the display's thread: a batch
+	     that waited on the GPU for it would hold every later batch of the shared queue, and the frame's thread
+	     waits for those (frame_begin), the machine lock held.
+	   - direct (DIRECT: MAILBOX or IMMEDIATE on every window, where an acquire does not wait for the display):
+	     the frame's end acquires each window's image without waiting (a window with none free skips the frame),
+	     blits the picture straight into it in the frame's own commands, and presents: no SHOW, no second copy,
+	     no thread. */
+	struct swin win[CTIL_WIN_N];
+	int direct;
 	struct handover hand;
 	pthread_t shower;
 	int shower_on;
-	int sc_stale;  /* the display's thread found the swapchain out of date (under queue_lock) */
 	VkCommandPool show_pool;
 	VkCommandBuffer show_cb;
 	VkFence show_fence;
-	/* the image the swapchain gives is waited for here, on the CPU, by the display's thread: a batch that
-	   waited on the GPU for it would hold every later batch of the shared queue, and the frame's thread
-	   waits for those (frame_begin), the machine lock held */
-	VkFence acquired;
+	/* KIT_PRESENT_TIMING: the frame's end to its present's return, microseconds (the frames presented, their
+	   sum, the most), and the frames a direct window skipped (no image free) */
+	int timing;
+	uint64_t t_end, t_n, t_sum, t_max, skipped;
 	/* headless: the shown image and its read-back copy */
 	struct target out;
 	VkBuffer read_buf;
@@ -869,8 +887,11 @@ static int make_device(void)
 	P.family = nq;
 	for (i = 0; i < nq; i++) {
 		VkBool32 ok = VK_TRUE;
-		if (P.surface)
-			vkGetPhysicalDeviceSurfaceSupportKHR(P.pd, i, P.surface, &ok);
+		uint32_t w;
+		/* a family that presents to every window's surface */
+		for (w = 0; w < CTIL_WIN_N && ok; w++)
+			if (P.win[w].surface)
+				vkGetPhysicalDeviceSurfaceSupportKHR(P.pd, i, P.win[w].surface, &ok);
 		if ((qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && ok) {
 			P.family = i;
 			break;
@@ -1027,22 +1048,23 @@ static int make_device(void)
 }
 
 #ifdef PRESENT_WINDOW
-/* the window's swapchain at the surface's size now; a second call (the window's size changed, or the swapchain is
+/* window W's swapchain at the surface's size now; a second call (the window's size changed, or the swapchain is
  * out of date) makes the new one from the old, which then goes */
-static int make_swapchain(void)
+static int make_swapchain(uint32_t w)
 {
+	struct swin *sw = &P.win[w];
 	VkSurfaceCapabilitiesKHR caps;
 	VkSurfaceFormatKHR formats[32];
 	uint32_t nf = 32, i;
 	VkSwapchainCreateInfoKHR si;
 	VkSemaphoreCreateInfo sem;
-	VkSwapchainKHR old = P.swapchain;
+	VkSwapchainKHR old = sw->swapchain;
 	VkResult r;
-	vkGetPhysicalDeviceSurfaceCapabilitiesKHR(P.pd, P.surface, &caps);
-	vkGetPhysicalDeviceSurfaceFormatsKHR(P.pd, P.surface, &nf, formats);
+	vkGetPhysicalDeviceSurfaceCapabilitiesKHR(P.pd, sw->surface, &caps);
+	vkGetPhysicalDeviceSurfaceFormatsKHR(P.pd, sw->surface, &nf, formats);
 	memset(&si, 0, sizeof si);
 	si.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-	si.surface = P.surface;
+	si.surface = sw->surface;
 	si.minImageCount = caps.minImageCount + 1;
 	if (caps.maxImageCount && si.minImageCount > caps.maxImageCount)
 		si.minImageCount = caps.maxImageCount;
@@ -1055,10 +1077,10 @@ static int make_swapchain(void)
 		}
 	si.imageExtent = caps.currentExtent;
 	if (si.imageExtent.width == 0xFFFFFFFFu) {
-		uint32_t w = P.width, h = P.height;
-		win_pixel_size(&w, &h);
-		si.imageExtent.width = w;
-		si.imageExtent.height = h;
+		uint32_t pw = P.width, ph = P.height;
+		win_pixel_size(w, &pw, &ph);
+		si.imageExtent.width = pw;
+		si.imageExtent.height = ph;
 	}
 	si.imageArrayLayers = 1;
 	si.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
@@ -1072,40 +1094,58 @@ static int make_swapchain(void)
 		static const VkPresentModeKHR want[3] = { VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR,
 							  VK_PRESENT_MODE_IMMEDIATE_KHR };
 		VkPresentModeKHR modes[8];
-		uint32_t nm = 8, w = CTIL_N(win).want[CTIL_WIN_WANT_PRESENT][0];
-		if (w < 3 && vkGetPhysicalDeviceSurfacePresentModesKHR(P.pd, P.surface, &nm, modes) >= 0)
+		uint32_t nm = 8, m = CTIL_N(win).want[CTIL_WIN_WANT_PRESENT][CTIL_WIN_I(w)];
+		if (m < 3 && vkGetPhysicalDeviceSurfacePresentModesKHR(P.pd, sw->surface, &nm, modes) >= 0)
 			for (i = 0; i < nm; i++)
-				if (modes[i] == want[w])
-					si.presentMode = want[w];
-		CTIL_N(win).present[0] = w < 3 && si.presentMode == want[w] ? w : CTIL_WIN_FIFO;
+				if (modes[i] == want[m])
+					si.presentMode = want[m];
+		sw->asked = m;
+		sw->mode = m < 3 && si.presentMode == want[m] ? m : CTIL_WIN_FIFO;
+		CTIL_N(win).present[CTIL_WIN_I(w)] = sw->mode;
 	}
 	si.clipped = VK_TRUE;
 	si.oldSwapchain = old;
-	r = vkCreateSwapchainKHR(P.dev, &si, NULL, &P.swapchain);
+	r = vkCreateSwapchainKHR(P.dev, &si, NULL, &sw->swapchain);
 	if (old != VK_NULL_HANDLE)
 		vkDestroySwapchainKHR(P.dev, old, NULL);
+	for (i = 0; i < 8; i++)
+		if (sw->rendered[i]) {
+			vkDestroySemaphore(P.dev, sw->rendered[i], NULL);
+			sw->rendered[i] = VK_NULL_HANDLE;
+		}
 	if (r != VK_SUCCESS) {
-		P.swapchain = VK_NULL_HANDLE;
+		sw->swapchain = VK_NULL_HANDLE;
+		sw->count = 0;
 		fail("vkCreateSwapchainKHR", r);
 		return -1;
 	}
-	P.sc_extent = si.imageExtent;
-	P.sc_format = (uint32_t)si.imageFormat;
-	P.sc_count = 8;
-	vkGetSwapchainImagesKHR(P.dev, P.swapchain, &P.sc_count, P.sc_images);
-	if (P.rendered == VK_NULL_HANDLE) {
-		memset(&sem, 0, sizeof sem);
-		sem.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-		vkCreateSemaphore(P.dev, &sem, NULL, &P.rendered);
-	}
+	sw->extent = si.imageExtent;
+	sw->format = (uint32_t)si.imageFormat;
+	sw->count = 8;
+	vkGetSwapchainImagesKHR(P.dev, sw->swapchain, &sw->count, sw->images);
+	memset(&sem, 0, sizeof sem);
+	sem.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+	/* one a swapchain image: a present still waiting on an image's semaphore never shares it with the next */
+	for (i = 0; i < sw->count; i++)
+		vkCreateSemaphore(P.dev, &sem, NULL, &sw->rendered[i]);
+	for (i = 0; i < FRAMES_IN_FLIGHT; i++)
+		if (sw->acquired_sem[i] == VK_NULL_HANDLE)
+			vkCreateSemaphore(P.dev, &sem, NULL, &sw->acquired_sem[i]);
 	return 0;
 }
 
-/* the swapchain again, once the GPU is done with the old one's images */
-static int remake_swapchain(void)
+/* every window's swapchain, and whether the frames go to them directly: MAILBOX or IMMEDIATE on all of them */
+static int make_swapchains(void)
 {
-	device_wait_idle();
-	return make_swapchain();
+	uint32_t w;
+	P.direct = 1;
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		if (make_swapchain(w))
+			return -1;
+		if (P.win[w].mode == CTIL_WIN_FIFO)
+			P.direct = 0;
+	}
+	return 0;
 }
 #endif
 
@@ -1336,10 +1376,29 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	P.follow = (mode & 8) == 0;
 #ifdef PRESENT_WINDOW
 	if (kind == 1 || (kind == 0 && CTIL_N(win_available)())) {
-		uint32_t n = 0, i;
+		uint32_t n = 0, i, w;
 		const char *const *se;
-		if (CTIL_N(win_open)(0, width, height, CTIL_WIN_OPEN_VULKAN | (P.fullscreen ? CTIL_WIN_OPEN_FULLSCREEN : 0)))
-			return -2;
+#if CTIL_SCREENS > 1
+		{
+			/* the screens' layout for the display (docs/window.md, "Layout"): the multiplexer's windows placed
+			   so, or the one window's picture arranged so */
+			uint32_t d = CTIL_N(win_display_now)();
+			struct ctil_win_layout l;
+			CTIL_N(win_layout_pick)(d & 0xFFFF, d >> 16, &l);
+			CTIL_N(win_layout_say)();
+		}
+#endif
+		for (w = 0; w < CTIL_WIN_N; w++) {
+			uint32_t ww = width, wh = height;
+#if CTIL_SCREENS > 1
+			CTIL_N(win_screen_size)(w, width, height, &ww, &wh);
+#endif
+			if (CTIL_N(win_open)(w, ww, wh, CTIL_WIN_OPEN_VULKAN | (P.fullscreen ? CTIL_WIN_OPEN_FULLSCREEN : 0))) {
+				while (w--)
+					CTIL_N(win_close)(w);
+				return -2;
+			}
+		}
 		se = CTIL_N(win_vk_extensions)(&n);
 		for (i = 0; i < n && next < 8; i++)
 			exts[next++] = se[i];
@@ -1375,8 +1434,12 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	if (pick_device())
 		return -1;
 #ifdef PRESENT_WINDOW
-	if (P.window && CTIL_N(win_vk_surface)(0, P.inst, &P.surface))
-		return -2;
+	if (P.window) {
+		uint32_t w;
+		for (w = 0; w < CTIL_WIN_N; w++)
+			if (CTIL_N(win_vk_surface)(w, P.inst, &P.win[w].surface))
+				return -2;
+	}
 #endif
 	CTIL_N(vk_record_start)(getenv(CTIL_ENV("VK_PIPELINE_RECORDS")));
 	if (make_device())
@@ -1425,7 +1488,8 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 		return -1;
 #ifdef PRESENT_WINDOW
 	if (P.window) {
-		if (make_swapchain() || show_start())
+		P.timing = getenv(CTIL_ENV("PRESENT_TIMING")) != NULL;
+		if (make_swapchains() || show_start())
 			return -1;
 	} else
 #endif
@@ -1505,15 +1569,31 @@ void CTIL_N(host_vkp_close)(void)
 	vkDestroyCommandPool(P.dev, P.pool, NULL);
 #ifdef PRESENT_WINDOW
 	if (P.window) {
-		destroy_image(&P.show);
+		uint32_t w, k;
+		if (P.timing && P.t_n)
+			fprintf(stderr, "present: %s: %llu frames presented, the frame's end to the present's return %llu us "
+				"on average, %llu us at most; %llu skipped (no image free)\n",
+				P.direct ? "direct" : "copied", (unsigned long long)P.t_n,
+				(unsigned long long)(P.t_sum / P.t_n), (unsigned long long)P.t_max,
+				(unsigned long long)P.skipped);
 		if (P.show_pool) {
 			vkDestroyFence(P.dev, P.show_fence, NULL);
-			vkDestroyFence(P.dev, P.acquired, NULL);
 			vkDestroyCommandPool(P.dev, P.show_pool, NULL);
 			P.show_pool = VK_NULL_HANDLE;
 		}
-		vkDestroySemaphore(P.dev, P.rendered, NULL);
-		vkDestroySwapchainKHR(P.dev, P.swapchain, NULL);
+		for (w = 0; w < CTIL_WIN_N; w++) {
+			struct swin *sw = &P.win[w];
+			destroy_image(&sw->show);
+			if (sw->acquired)
+				vkDestroyFence(P.dev, sw->acquired, NULL);
+			for (k = 0; k < 8; k++)
+				if (sw->rendered[k])
+					vkDestroySemaphore(P.dev, sw->rendered[k], NULL);
+			for (k = 0; k < FRAMES_IN_FLIGHT; k++)
+				if (sw->acquired_sem[k])
+					vkDestroySemaphore(P.dev, sw->acquired_sem[k], NULL);
+			vkDestroySwapchainKHR(P.dev, sw->swapchain, NULL);
+		}
 	}
 #endif
 	vkDestroyDevice(P.dev, NULL);
@@ -1521,8 +1601,11 @@ void CTIL_N(host_vkp_close)(void)
 	CTIL_N(vk_device) = VK_NULL_HANDLE;
 #ifdef PRESENT_WINDOW
 	if (P.window) {
-		vkDestroySurfaceKHR(P.inst, P.surface, NULL);
-		CTIL_N(win_close)(0);
+		uint32_t w;
+		for (w = 0; w < CTIL_WIN_N; w++) {
+			vkDestroySurfaceKHR(P.inst, P.win[w].surface, NULL);
+			CTIL_N(win_close)(w);
+		}
 	}
 #endif
 	vkDestroyInstance(P.inst, NULL);
@@ -1542,8 +1625,14 @@ uint64_t CTIL_N(host_vkp_pipeline_layout)(void)
 int32_t CTIL_N(host_vkp_poll)(void)
 {
 #ifdef PRESENT_WINDOW
-	if (P.window)
-		return (CTIL_N(win_pump)(), (CTIL_N(host_win_get)(0, CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE) != 0);
+	if (P.window) {
+		uint32_t w, closed = 0;
+		CTIL_N(win_pump)();
+		/* any window's close ends the run (docs/window.md, "Several screens") */
+		for (w = 0; w < CTIL_WIN_N; w++)
+			closed |= CTIL_N(host_win_get)(w, CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE;
+		return closed != 0;
+	}
 #endif
 	return 0;
 }
@@ -1553,8 +1642,11 @@ int32_t CTIL_N(host_vkp_poll)(void)
 void CTIL_N(host_vkp_title)(uint32_t c)
 {
 #ifdef PRESENT_WINDOW
-	if (P.window)
-		CTIL_N(host_win_title)(0, c);
+	if (P.window) {
+		uint32_t w;
+		for (w = 0; w < CTIL_WIN_N; w++)
+			CTIL_N(host_win_title)(w, c);
+	}
 #else
 	(void)c;
 #endif
@@ -1565,7 +1657,8 @@ void CTIL_N(host_vkp_title)(uint32_t c)
 void CTIL_N(host_vkp_video_mode)(uint32_t width, uint32_t height)
 {
 #ifdef PRESENT_WINDOW
-	if (P.window && P.follow && !P.fullscreen && width > 0 && height > 0)
+	/* a machine of several screens keeps its windows' layout: their sizes are the screens', not the mode's */
+	if (CTIL_SCREENS == 1 && P.window && P.follow && !P.fullscreen && width > 0 && height > 0)
 		CTIL_N(host_win_want)(0, CTIL_WIN_WANT_FIT, (width & 0xFFFF) | (height & 0xFFFF) << 16);
 #else
 	(void)width;
@@ -1579,7 +1672,7 @@ uint32_t CTIL_N(host_vkp_surface_size)(void)
 	uint32_t w = P.width, h = P.height;
 #ifdef PRESENT_WINDOW
 	if (P.window)
-		win_pixel_size(&w, &h);
+		win_pixel_size(0, &w, &h);
 #endif
 	return (w & 0xFFFF) | (h & 0xFFFF) << 16;
 }
@@ -1831,42 +1924,128 @@ void CTIL_N(host_vkp_pass_barrier)(void)
 
 static void clear_black(VkCommandBuffer cb, VkImage dst);
 
+/* the clear's writes before the blits', into the same image */
+static void transfer_barrier(VkCommandBuffer cb)
+{
+	VkMemoryBarrier mb;
+	memset(&mb, 0, sizeof mb);
+	mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+	mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+	mb.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+	vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, NULL, 0,
+			     NULL);
+}
+
+/* SRC's rectangle (SX, SY) SW x SH into DST's (DX, DY) DW x DH; SRC in TRANSFER_SRC_OPTIMAL, DST in
+   TRANSFER_DST_OPTIMAL */
+static void blit_rect(VkCommandBuffer cb, struct target *src, VkImage dst, int32_t sx, int32_t sy, int32_t sw,
+		      int32_t sh, int32_t dx, int32_t dy, int32_t dw, int32_t dh, VkFilter filter)
+{
+	VkImageBlit b;
+	memset(&b, 0, sizeof b);
+	b.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	b.srcSubresource.layerCount = 1;
+	b.srcOffsets[0].x = sx;
+	b.srcOffsets[0].y = sy;
+	b.srcOffsets[1].x = sx + sw;
+	b.srcOffsets[1].y = sy + sh;
+	b.srcOffsets[1].z = 1;
+	b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	b.dstSubresource.layerCount = 1;
+	b.dstOffsets[0].x = dx;
+	b.dstOffsets[0].y = dy;
+	b.dstOffsets[1].x = dx + dw;
+	b.dstOffsets[1].y = dy + dh;
+	b.dstOffsets[1].z = 1;
+	vkCmdBlitImage(cb, src->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		1, &b, filter);
+}
+
 /* SRC scaled into the picture's place (host_vkp_show_rect) of DST, DW x DH: the rest black */
 static void blit(VkCommandBuffer cb, struct target *src, VkImage dst, uint32_t dw, uint32_t dh)
 {
-	VkImageBlit b;
 	uint32_t x = 0, y = 0, w = dw, h = dh;
 	if (P.show_w != 0 && P.show_x + P.show_w <= dw && P.show_y + P.show_h <= dh) {
 		x = P.show_x, y = P.show_y, w = P.show_w, h = P.show_h;
 		if (w != dw || h != dh) {
-			VkMemoryBarrier mb;
 			clear_black(cb, dst);
-			/* the clear's writes before the blit's, into the same image */
-			memset(&mb, 0, sizeof mb);
-			mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-			mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			mb.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-			vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb,
-					     0, NULL, 0, NULL);
+			transfer_barrier(cb);
 		}
 	}
-	memset(&b, 0, sizeof b);
-	b.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	b.srcSubresource.layerCount = 1;
-	b.srcOffsets[1].x = (int32_t)src->width;
-	b.srcOffsets[1].y = (int32_t)src->height;
-	b.srcOffsets[1].z = 1;
-	b.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	b.dstSubresource.layerCount = 1;
-	b.dstOffsets[0].x = (int32_t)x;
-	b.dstOffsets[0].y = (int32_t)y;
-	b.dstOffsets[1].x = (int32_t)(x + w);
-	b.dstOffsets[1].y = (int32_t)(y + h);
-	b.dstOffsets[1].z = 1;
 	barrier(cb, src->image, src->format, src->layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-	vkCmdBlitImage(cb, src->image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		1, &b, VK_FILTER_LINEAR);
+	blit_rect(cb, src, dst, 0, 0, (int32_t)src->width, (int32_t)src->height, (int32_t)x, (int32_t)y, (int32_t)w,
+		  (int32_t)h, VK_FILTER_LINEAR);
 	barrier(cb, src->image, src->format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, src->layout);
+}
+
+#if CTIL_SCREENS > 1
+/* A machine of several screens (window.h, CTIL_SCREENS): SRC is its picture in the native layout; window W shows
+   its screens as the layout has them (window.c win_layout_now): with the multiplexer screen W alone, without it
+   every screen in the layout's place. The arrangement takes the largest whole scale of DW x DH (nearest: each
+   pixel a square of pixels), or the largest fraction when it is larger than DST (linear); centred, the rest black.
+   Each screen is one blit: no copy beside it. */
+static void show_screens(VkCommandBuffer cb, struct target *src, uint32_t w, VkImage dst, uint32_t dw, uint32_t dh)
+{
+	const struct ctil_win_layout *l = CTIL_N(win_layout_now)();
+	struct ctil_win_rect at[CTIL_SCREENS];
+	uint32_t nw, nh, lw, lh, tw, th, k, k0 = 0, k1 = CTIL_SCREENS;
+	VkFilter filter = VK_FILTER_NEAREST;
+	CTIL_N(win_native_size)(&nw, &nh);
+#if CTIL_WIN_N > 1
+	k0 = w < CTIL_SCREENS ? w : 0;
+	k1 = k0 + 1;
+	at[k0].x = at[k0].y = 0;
+	at[k0].w = lw = l->at[k0].w;
+	at[k0].h = lh = l->at[k0].h;
+#else
+	(void)w;
+	for (k = 0; k < CTIL_SCREENS; k++)
+		at[k] = l->at[k];
+	lw = l->w;
+	lh = l->h;
+#endif
+	if (dw >= lw && dh >= lh) {
+		uint32_t s = dw / lw < dh / lh ? dw / lw : dh / lh;
+		tw = lw * s;
+		th = lh * s;
+	} else {
+		filter = VK_FILTER_LINEAR;
+		if ((uint64_t)dw * lh <= (uint64_t)dh * lw) {
+			tw = dw;
+			th = (uint32_t)((uint64_t)lh * dw / lw);
+		} else {
+			th = dh;
+			tw = (uint32_t)((uint64_t)lw * dh / lh);
+		}
+	}
+	clear_black(cb, dst);
+	transfer_barrier(cb);
+	barrier(cb, src->image, src->format, src->layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	for (k = k0; k < k1; k++) {
+		const struct ctil_win_rect *r = &CTIL_N(win_screens)[k];
+		uint32_t ox = (dw - tw) / 2, oy = (dh - th) / 2;
+		blit_rect(cb, src, dst, (int32_t)((uint64_t)r->x * src->width / nw), (int32_t)((uint64_t)r->y * src->height / nh),
+			  (int32_t)((uint64_t)r->w * src->width / nw), (int32_t)((uint64_t)r->h * src->height / nh),
+			  (int32_t)(ox + (uint64_t)at[k].x * tw / lw), (int32_t)(oy + (uint64_t)at[k].y * th / lh),
+			  (int32_t)((uint64_t)at[k].w * tw / lw), (int32_t)((uint64_t)at[k].h * th / lh), filter);
+	}
+	barrier(cb, src->image, src->format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, src->layout);
+}
+#endif
+
+/* SRC as window W shows it into DST, DW x DH in TRANSFER_DST_OPTIMAL (black for no SRC) */
+static void show_into(VkCommandBuffer cb, struct target *src, uint32_t w, VkImage dst, uint32_t dw, uint32_t dh)
+{
+	if (!src) {
+		clear_black(cb, dst);
+		return;
+	}
+#if CTIL_SCREENS > 1
+	show_screens(cb, src, w, dst, dw, dh);
+#else
+	(void)w;
+	blit(cb, src, dst, dw, dh);
+#endif
 }
 
 static void clear_black(VkCommandBuffer cb, VkImage dst)
@@ -1882,12 +2061,23 @@ static void clear_black(VkCommandBuffer cb, VkImage dst)
 	vkCmdClearColorImage(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
 }
 
-/* ---- the window's display thread ------------------------------------------------------------- */
+/* ---- the windows' presentation ---------------------------------------------------------------- */
 
 #ifdef PRESENT_WINDOW
-/* Show the frames handed over (host_vkp_frame_end), each when the swapchain has an image for it: that wait
-   is the display's pace (FIFO), and here it holds nobody. Frames ended while one is shown are one to
-   show, the last. The swapchain, its fence and its semaphore are this thread's alone; the queue is shared. */
+/* KIT_PRESENT_TIMING: a present returned, the frame ended at T_END (host_real_usec) */
+static void timing_note(uint64_t t_end)
+{
+	uint64_t d = CTIL_N(host_real_usec)() - t_end;
+	P.t_n++;
+	P.t_sum += d;
+	if (d > P.t_max)
+		P.t_max = d;
+}
+
+/* Copied (FIFO): show the frames handed over (host_vkp_frame_end), each when every window's swapchain has an image
+   for it: that wait is the display's pace, and here it holds nobody. Frames ended while one is shown are one to
+   show, the last. The swapchains, their fences and semaphores are this thread's alone; the queue is shared. The
+   windows' images are copied in one batch and presented in one vkQueuePresentKHR. */
 static void *show_thread(void *arg)
 {
 	/* the last failure said of each call, so that a window stuck on one says it once */
@@ -1895,79 +2085,101 @@ static void *show_thread(void *arg)
 	(void)arg;
 	while (handover_take(&P.hand)) {
 		VkCommandBufferBeginInfo bi;
-		VkImageCopy c;
 		VkSubmitInfo si;
 		VkPresentInfoKHR pi;
-		uint32_t index = 0;
-		VkResult r, w;
-		/* in turns of a tenth of a second, so that a window that gives no image (minimized) still closes */
-		do
-			r = vkAcquireNextImageKHR(P.dev, P.swapchain, 100000000ull, VK_NULL_HANDLE, P.acquired, &index);
-		while ((r == VK_TIMEOUT || r == VK_NOT_READY) && !handover_stopped(&P.hand));
-		if (r == VK_ERROR_OUT_OF_DATE_KHR)
-			show_mark_stale();  /* no failure: the frame's end makes the swapchain again */
-		if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
-			if (r != said && r != VK_TIMEOUT && r != VK_NOT_READY && r != VK_ERROR_OUT_OF_DATE_KHR)
-				fprintf(stderr, "present: vkAcquireNextImageKHR failed (%d): the window shows no new frame "
-					"until the swapchain gives an image\n", (int)r);
-			said = r;
+		VkSwapchainKHR scs[CTIL_WIN_N];
+		VkSemaphore sems[CTIL_WIN_N];
+		uint32_t index[CTIL_WIN_N], ws[CTIL_WIN_N], n = 0, w, k;
+		uint64_t t_end = __atomic_load_n(&P.t_end, __ATOMIC_ACQUIRE);
+		VkResult r, q;
+		int stopped = 0;
+		for (w = 0; w < CTIL_WIN_N && !stopped; w++) {
+			struct swin *sw = &P.win[w];
+			uint32_t i = 0;
+			/* in turns of a tenth of a second, so that a window that gives no image (minimized) still closes */
+			do
+				r = vkAcquireNextImageKHR(P.dev, sw->swapchain, 100000000ull, VK_NULL_HANDLE, sw->acquired, &i);
+			while ((r == VK_TIMEOUT || r == VK_NOT_READY) && !(stopped = handover_stopped(&P.hand)));
+			if (r == VK_ERROR_OUT_OF_DATE_KHR)
+				show_mark_stale(w);  /* no failure: the frame's end makes the swapchain again */
+			if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
+				if (r != said && r != VK_TIMEOUT && r != VK_NOT_READY && r != VK_ERROR_OUT_OF_DATE_KHR)
+					fprintf(stderr, "present: vkAcquireNextImageKHR failed (%d): the window shows no new frame "
+						"until the swapchain gives an image\n", (int)r);
+				said = r;
+				continue;
+			}
+			said = VK_SUCCESS;
+			do
+				q = vkWaitForFences(P.dev, 1, &sw->acquired, VK_TRUE, 100000000ull);
+			while (q == VK_TIMEOUT && !(stopped = handover_stopped(&P.hand)));
+			if (q != VK_SUCCESS) {
+				if (q != VK_TIMEOUT)
+					fail("vkWaitForFences of the acquired image", q);
+				/* stopped with the image not given yet, or a lost device: the thread ends */
+				return NULL;
+			}
+			vkResetFences(P.dev, 1, &sw->acquired);
+			ws[n] = w;
+			index[n] = i;
+			scs[n] = sw->swapchain;
+			sems[n] = sw->rendered[i];
+			n++;
+		}
+		if (n == 0)
 			continue;
-		}
-		said = VK_SUCCESS;
-		do
-			w = vkWaitForFences(P.dev, 1, &P.acquired, VK_TRUE, 100000000ull);
-		while (w == VK_TIMEOUT && !handover_stopped(&P.hand));
-		if (w != VK_SUCCESS) {
-			if (w != VK_TIMEOUT)
-				fail("vkWaitForFences of the acquired image", w);
-			break;  /* stopped with the image not given yet, or a lost device: the thread ends */
-		}
-		vkResetFences(P.dev, 1, &P.acquired);
 		memset(&bi, 0, sizeof bi);
 		bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 		bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
 		vkBeginCommandBuffer(P.show_cb, &bi);
-		barrier(P.show_cb, P.sc_images[index], P.show.format, VK_IMAGE_LAYOUT_UNDEFINED,
-			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-		memset(&c, 0, sizeof c);
-		c.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		c.srcSubresource.layerCount = 1;
-		c.dstSubresource = c.srcSubresource;
-		c.extent.width = P.sc_extent.width;
-		c.extent.height = P.sc_extent.height;
-		c.extent.depth = 1;
-		vkCmdCopyImage(P.show_cb, P.show.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, P.sc_images[index],
-			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
-		barrier(P.show_cb, P.sc_images[index], P.show.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-			VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+		for (k = 0; k < n; k++) {
+			struct swin *sw = &P.win[ws[k]];
+			VkImageCopy c;
+			VkImage img = sw->images[index[k]];
+			barrier(P.show_cb, img, sw->show.format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+			memset(&c, 0, sizeof c);
+			c.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			c.srcSubresource.layerCount = 1;
+			c.dstSubresource = c.srcSubresource;
+			c.extent.width = sw->show.width < sw->extent.width ? sw->show.width : sw->extent.width;
+			c.extent.height = sw->show.height < sw->extent.height ? sw->show.height : sw->extent.height;
+			c.extent.depth = 1;
+			vkCmdCopyImage(P.show_cb, sw->show.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, img,
+				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+			barrier(P.show_cb, img, sw->show.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+				VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+		}
 		vkEndCommandBuffer(P.show_cb);
 		memset(&si, 0, sizeof si);
 		si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 		si.commandBufferCount = 1;
 		si.pCommandBuffers = &P.show_cb;
-		si.signalSemaphoreCount = 1;
-		si.pSignalSemaphores = &P.rendered;
+		si.signalSemaphoreCount = n;
+		si.pSignalSemaphores = sems;
 		memset(&pi, 0, sizeof pi);
 		pi.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-		pi.waitSemaphoreCount = 1;
-		pi.pWaitSemaphores = &P.rendered;
-		pi.swapchainCount = 1;
-		pi.pSwapchains = &P.swapchain;
-		pi.pImageIndices = &index;
+		pi.waitSemaphoreCount = n;
+		pi.pWaitSemaphores = sems;
+		pi.swapchainCount = n;
+		pi.pSwapchains = scs;
+		pi.pImageIndices = index;
 		pthread_mutex_lock(&queue_lock);
 		r = vkQueueSubmit(P.queue, 1, &si, P.show_fence);
-		w = r == VK_SUCCESS ? vkQueuePresentKHR(P.queue, &pi) : VK_SUCCESS;
-		if (w == VK_ERROR_OUT_OF_DATE_KHR)
-			P.sc_stale = 1;  /* no failure: the frame's end makes the swapchain again */
+		q = r == VK_SUCCESS ? vkQueuePresentKHR(P.queue, &pi) : VK_SUCCESS;
+		if (q == VK_ERROR_OUT_OF_DATE_KHR)
+			for (k = 0; k < n; k++)
+				P.win[ws[k]].stale = 1;  /* no failure: the frame's end makes the swapchain again */
 		pthread_mutex_unlock(&queue_lock);
 		if (r != VK_SUCCESS) {
 			fail("vkQueueSubmit of the shown frame", r);
 			continue;
 		}
-		if (w < 0 && w != said_present && w != VK_ERROR_OUT_OF_DATE_KHR)
+		if (P.timing && t_end)
+			timing_note(t_end);
+		if (q < 0 && q != said_present && q != VK_ERROR_OUT_OF_DATE_KHR)
 			fprintf(stderr, "present: vkQueuePresentKHR failed (%d): the window shows no new frame until it "
-				"presents again\n", (int)w);
-		said_present = w < 0 ? w : VK_SUCCESS;
+				"presents again\n", (int)q);
+		said_present = q < 0 ? q : VK_SUCCESS;
 		/* the command buffer is free for the next frame once this one ran */
 		vkWaitForFences(P.dev, 1, &P.show_fence, VK_TRUE, UINT64_MAX);
 		vkResetFences(P.dev, 1, &P.show_fence);
@@ -1975,42 +2187,52 @@ static void *show_thread(void *arg)
 	return NULL;
 }
 
-/* an out-of-date swapchain, for the frame's end to make again: this thread uses it and may not */
-static void show_mark_stale(void)
+/* window W's swapchain out of date, for the frame's end to make again: the display's thread uses it and may not */
+static void show_mark_stale(uint32_t w)
 {
 	pthread_mutex_lock(&queue_lock);
-	P.sc_stale = 1;
+	P.win[w].stale = 1;
 	pthread_mutex_unlock(&queue_lock);
 }
 
 static int show_stale(void)
 {
-	int stale;
+	int stale = 0;
+	uint32_t w;
 	pthread_mutex_lock(&queue_lock);
-	stale = P.sc_stale;
+	for (w = 0; w < CTIL_WIN_N; w++)
+		stale |= P.win[w].stale;
 	pthread_mutex_unlock(&queue_lock);
 	return stale;
 }
 
-/* SHOW, the picture the frames are shown from, at the swapchain's size and black */
-static int show_picture(void)
+/* window W's SHOW, the picture the frames are shown from, at its swapchain's size and black (copied only) */
+static int show_picture(uint32_t w)
 {
+	struct swin *sw = &P.win[w];
 	VkCommandBuffer cb;
-	if (make_image(&P.show, P.sc_extent.width, P.sc_extent.height, P.sc_format,
+	if (make_image(&sw->show, sw->extent.width, sw->extent.height, sw->format,
 		    VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
 		return -1;
 	cb = one_shot_begin();
-	barrier(cb, P.show.image, P.show.format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-	clear_black(cb, P.show.image);
-	barrier(cb, P.show.image, P.show.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+	barrier(cb, sw->show.image, sw->show.format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	clear_black(cb, sw->show.image);
+	barrier(cb, sw->show.image, sw->show.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	one_shot_end(cb);
-	P.show.layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+	sw->show.layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 	return 0;
 }
 
+/* copied: the windows' SHOW pictures and the display's thread; direct: neither */
 static int show_run(void)
 {
+	uint32_t w;
+	if (P.direct)
+		return 0;
+	for (w = 0; w < CTIL_WIN_N; w++)
+		if (show_picture(w))
+			return -1;
 	handover_init(&P.hand);
 	if (pthread_create(&P.shower, NULL, show_thread, NULL) != 0) {
 		fprintf(stderr, "present: the display's thread did not start\n");
@@ -2021,14 +2243,13 @@ static int show_run(void)
 	return 0;
 }
 
-/* the picture the frames are shown from, the display thread's own command buffer, and the thread */
+/* the display thread's own command buffer and fences, then show_run */
 static int show_start(void)
 {
 	VkCommandPoolCreateInfo pi;
 	VkCommandBufferAllocateInfo ai;
 	VkFenceCreateInfo fi;
-	if (show_picture())
-		return -1;
+	uint32_t w;
 	memset(&pi, 0, sizeof pi);
 	pi.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
 	pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -2043,7 +2264,8 @@ static int show_start(void)
 	memset(&fi, 0, sizeof fi);
 	fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 	vkCreateFence(P.dev, &fi, NULL, &P.show_fence);
-	vkCreateFence(P.dev, &fi, NULL, &P.acquired);
+	for (w = 0; w < CTIL_WIN_N; w++)
+		vkCreateFence(P.dev, &fi, NULL, &P.win[w].acquired);
 	return show_run();
 }
 
@@ -2058,23 +2280,90 @@ static void show_stop(void)
 	P.shower_on = 0;
 }
 
-/* the swapchain at the window's size, and SHOW with it, made while the display's thread, which uses both, is
-   stopped; a swapchain not made leaves no thread, and the window shows no new frame */
+/* the swapchains at the windows' sizes and present modes, and SHOW with them, made while the display's thread,
+   which uses both, is stopped; a swapchain not made leaves no thread, and the windows show no new frame */
 static void show_remake(void)
 {
 	VkFenceCreateInfo fi;
+	uint32_t w;
 	show_stop();
-	P.sc_stale = 0;
-	if (remake_swapchain())
-		return;
-	/* a thread stopped while it waited for an image left that image's fence to be signalled later: a new one */
-	vkDestroyFence(P.dev, P.acquired, NULL);
+	device_wait_idle();
 	memset(&fi, 0, sizeof fi);
 	fi.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-	vkCreateFence(P.dev, &fi, NULL, &P.acquired);
-	destroy_image(&P.show);
-	if (show_picture() == 0)
-		show_run();
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		struct swin *sw = &P.win[w];
+		sw->stale = 0;
+		/* a thread stopped while it waited for an image left that image's fence to be signalled later: a new one */
+		vkDestroyFence(P.dev, sw->acquired, NULL);
+		vkCreateFence(P.dev, &fi, NULL, &sw->acquired);
+		destroy_image(&sw->show);
+	}
+	if (make_swapchains())
+		return;
+	show_run();
+}
+
+/* direct (MAILBOX, IMMEDIATE): the frame's commands in CB end with the picture blitted into each window's acquired
+   image; they are submitted, and the images presented -> the submit's result */
+static VkResult frame_present_direct(VkCommandBuffer cb, struct target *src, uint32_t s, VkSubmitInfo *si,
+				     uint64_t t_end)
+{
+	VkSemaphore waits[CTIL_WIN_N], sigs[CTIL_WIN_N];
+	VkPipelineStageFlags stages[CTIL_WIN_N];
+	VkSwapchainKHR scs[CTIL_WIN_N];
+	uint32_t index[CTIL_WIN_N], n = 0, w;
+	VkPresentInfoKHR pi;
+	VkResult r, q = VK_SUCCESS;
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		struct swin *sw = &P.win[w];
+		uint32_t i = 0;
+		if (!sw->swapchain)
+			continue;
+		/* no wait: a window whose images are all queued skips this frame (the newest one wins anyway) */
+		r = vkAcquireNextImageKHR(P.dev, sw->swapchain, 0, sw->acquired_sem[s], VK_NULL_HANDLE, &i);
+		if (r == VK_ERROR_OUT_OF_DATE_KHR)
+			sw->stale = 1;
+		if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {
+			P.skipped++;
+			continue;
+		}
+		barrier(cb, sw->images[i], sw->format, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+		show_into(cb, src, w, sw->images[i], sw->extent.width, sw->extent.height);
+		barrier(cb, sw->images[i], sw->format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+		waits[n] = sw->acquired_sem[s];
+		stages[n] = VK_PIPELINE_STAGE_TRANSFER_BIT;
+		sigs[n] = sw->rendered[i];
+		scs[n] = sw->swapchain;
+		index[n] = i;
+		n++;
+	}
+	vkEndCommandBuffer(cb);
+	si->waitSemaphoreCount = n;
+	si->pWaitSemaphores = waits;
+	si->pWaitDstStageMask = stages;
+	si->signalSemaphoreCount = n;
+	si->pSignalSemaphores = sigs;
+	r = queue_submit(si, P.fence[s]);
+	if (r != VK_SUCCESS || n == 0)
+		return r;
+	memset(&pi, 0, sizeof pi);
+	pi.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+	pi.waitSemaphoreCount = n;
+	pi.pWaitSemaphores = sigs;
+	pi.swapchainCount = n;
+	pi.pSwapchains = scs;
+	pi.pImageIndices = index;
+	pthread_mutex_lock(&queue_lock);
+	q = vkQueuePresentKHR(P.queue, &pi);
+	pthread_mutex_unlock(&queue_lock);
+	if (q == VK_ERROR_OUT_OF_DATE_KHR)
+		for (w = 0; w < CTIL_WIN_N; w++)
+			P.win[w].stale = 1;
+	else if (q < 0)
+		fail("vkQueuePresentKHR", q);
+	if (P.timing)
+		timing_note(t_end);
+	return r;
 }
 #endif
 
@@ -2105,27 +2394,46 @@ int32_t CTIL_N(host_vkp_frame_end)(uint32_t image)
 		si.pCommandBuffers = &cb;
 #ifdef PRESENT_WINDOW
 		if (P.window) {
-			uint32_t pw = P.sc_extent.width, ph = P.sc_extent.height;
-			/* the window's size changed (the console's mode, the user, full screen), or the display's thread found
-			   the swapchain out of date: a swapchain of the window's size */
-			win_pixel_size(&pw, &ph);
-			if (((pw != P.sc_extent.width || ph != P.sc_extent.height) && pw > 0 && ph > 0) || show_stale())
+			uint64_t t_end = P.timing ? CTIL_N(host_real_usec)() : 0;
+			uint32_t w;
+			int remake = show_stale();
+			/* a window's size changed (the console's mode, the user, full screen), its present mode is not the one
+			   asked for, or a swapchain is out of date: swapchains of the windows' sizes and modes */
+			for (w = 0; w < CTIL_WIN_N; w++) {
+				struct swin *sw = &P.win[w];
+				uint32_t pw = sw->extent.width, ph = sw->extent.height;
+				uint32_t m = CTIL_N(win).want[CTIL_WIN_WANT_PRESENT][CTIL_WIN_I(w)];
+				win_pixel_size(w, &pw, &ph);
+				if ((pw != sw->extent.width || ph != sw->extent.height) && pw > 0 && ph > 0)
+					remake = 1;
+				if (m != sw->asked)
+					remake = 1;
+			}
+			if (remake)
 				show_remake();
-			/* the picture goes into SHOW, and the display's thread is told: it does the waiting */
-			barrier(cb, P.show.image, P.show.format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-			if (src)
-				blit(cb, src, P.show.image, P.sc_extent.width, P.sc_extent.height);
-			else
-				clear_black(cb, P.show.image);
-			barrier(cb, P.show.image, P.show.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-			vkEndCommandBuffer(cb);
-			r = queue_submit(&si, P.fence[s]);
+			if (P.direct) {
+				r = frame_present_direct(cb, src, s, &si, t_end);
+			} else {
+				/* the picture goes into each SHOW, and the display's thread is told: it does the waiting */
+				for (w = 0; w < CTIL_WIN_N; w++) {
+					struct swin *sw = &P.win[w];
+					if (!sw->show.image)
+						continue;
+					barrier(cb, sw->show.image, sw->show.format, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+					show_into(cb, src, w, sw->show.image, sw->show.width, sw->show.height);
+					barrier(cb, sw->show.image, sw->show.format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+						VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+				}
+				vkEndCommandBuffer(cb);
+				r = queue_submit(&si, P.fence[s]);
+				if (r == VK_SUCCESS && P.shower_on) {
+					__atomic_store_n(&P.t_end, t_end, __ATOMIC_RELEASE);
+					handover_put(&P.hand);
+				}
+			}
 			P.recording = 0;
 			P.submitted[s] = (r == VK_SUCCESS);
-			if (r == VK_SUCCESS && P.shower_on)
-				handover_put(&P.hand);
 			if (P.in_flight > 1u)
 				P.slot ^= 1u;
 			P.frames++;

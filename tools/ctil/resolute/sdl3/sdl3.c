@@ -44,7 +44,8 @@ int CTIL_N(sdl3_available)(void)
 #elif defined(_WIN32)
 	return 1;
 #else
-	return getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL;
+	/* a driver named (SDL_VIDEODRIVER=offscreen: windows with no display) is one */
+	return getenv("SDL_VIDEODRIVER") != NULL || getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL;
 #endif
 }
 

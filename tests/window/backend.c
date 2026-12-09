@@ -1,0 +1,235 @@
+/* backend.c - a window back end run against a real window system (tests/window/backend.cmake): the sdl3 back end
+ * on SDL's offscreen driver, x11_xcb on Xvfb. Exit 77 (skipped) when the back end has no display.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * What it checks, each window of the build (CTIL_WIN_N: 2 with the multiplexer):
+ *   open        OPEN set, a RESIZE to the size asked noted with a stamp, focus or not
+ *   picture     two pictures stored in place and shown; on X11 the window's pixels read back (GetImage): the
+ *               stores' pixels at the window's size, then scaled 2x by Render's nearest transform
+ *   fit         a logical 400x300 wanted -> the window at 400x300 pixels (scale 1)
+ *   full screen wanted -> the mode and the display's size; windowed -> the size before it again
+ *   close       the window system's close (X11: a WM_DELETE_WINDOW message sent by another client) -> CLOSE,
+ *               its stamp, the ring's event with its window
+ *   Vulkan      (CTIL_TEST_VK, lavapipe through VK_DRIVER_FILES) the window's surface made and supported
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#ifdef CTIL_TEST_VK
+#include <vulkan/vulkan.h>
+#if defined(CTIL_WINDOW_X11_XCB)
+#include <xcb/xcb.h>
+#include <vulkan/vulkan_xcb.h>
+#endif
+#endif
+#if defined(CTIL_WINDOW_X11_XCB)
+#include <xcb/xcb.h>
+#endif
+#include "window.h"
+
+/* the platform's clock (unix.c's): window.c's none back end reads it */
+uint64_t CTIL_N(host_real_usec)(void) { return 1; }
+#if defined(CTIL_WINDOW_SDL)
+/* the input back end's (hidsdl.c): none here */
+union SDL_Event;
+void CTIL_N(sdl3_hid_event)(const union SDL_Event *e) { (void)e; }
+#endif
+
+static int failed;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); \
+	printf("\n"); failed++; } } while (0)
+
+static void sleep_ms(int ms)
+{
+	struct timespec t = { 0, ms * 1000000L };
+	nanosleep(&t, NULL);
+}
+
+/* pump until window W's WHAT is VALUE, two seconds at most -> 1 when it is */
+static int pump_until(uint32_t w, uint32_t what, uint32_t mask, uint32_t value)
+{
+	int k;
+	for (k = 0; k < 400; k++) {
+		CTIL_N(host_win_pump)();
+		if ((CTIL_N(host_win_get)(w, what) & mask) == value)
+			return 1;
+		sleep_ms(5);
+	}
+	return 0;
+}
+
+static uint32_t pattern(uint32_t x, uint32_t y, uint32_t w)
+{
+	/* the description's R-low pixel */
+	return ((x * 7 + w * 40) & 0xFF) | ((y * 5) & 0xFF) << 8 | ((x ^ y) & 0xFF) << 16 | 0xFF000000u;
+}
+
+#if defined(CTIL_WINDOW_X11_XCB)
+/* window W's pixel (x, y) as the server has it, the description's R-low order */
+static uint32_t read_pixel(uint32_t w, uint32_t x, uint32_t y)
+{
+	xcb_connection_t *c = CTIL_N(win_native)(w, CTIL_WIN_NATIVE_XCB);
+	xcb_window_t win = (xcb_window_t)(uintptr_t)CTIL_N(win_native)(w, CTIL_WIN_NATIVE_XCB_WINDOW);
+	xcb_get_image_reply_t *r = xcb_get_image_reply(c, xcb_get_image(c, XCB_IMAGE_FORMAT_Z_PIXMAP, win,
+		(int16_t)x, (int16_t)y, 1, 1, ~0u), NULL);
+	uint32_t v = 0;
+	if (r && xcb_get_image_data_length(r) >= 4)
+		memcpy(&v, xcb_get_image_data(r), 4);
+	free(r);
+	/* B G R X in memory -> R G B */
+	return (v & 0xFF) << 16 | (v & 0xFF00) | (v >> 16 & 0xFF);
+}
+
+/* another client's close of window W: WM_DELETE_WINDOW, as a window manager sends it [ICCCM 4.2.8.1] */
+static void send_close(uint32_t w)
+{
+	xcb_connection_t *c = xcb_connect(NULL, NULL);
+	xcb_window_t win = (xcb_window_t)(uintptr_t)CTIL_N(win_native)(w, CTIL_WIN_NATIVE_XCB_WINDOW);
+	xcb_intern_atom_reply_t *p = xcb_intern_atom_reply(c, xcb_intern_atom(c, 0, 12, "WM_PROTOCOLS"), NULL);
+	xcb_intern_atom_reply_t *d = xcb_intern_atom_reply(c, xcb_intern_atom(c, 0, 16, "WM_DELETE_WINDOW"), NULL);
+	xcb_client_message_event_t e;
+	memset(&e, 0, sizeof e);
+	e.response_type = XCB_CLIENT_MESSAGE;
+	e.format = 32;
+	e.window = win;
+	e.type = p ? p->atom : 0;
+	e.data.data32[0] = d ? d->atom : 0;
+	e.data.data32[1] = XCB_CURRENT_TIME;
+	xcb_send_event(c, 0, win, XCB_EVENT_MASK_NO_EVENT, (const char *)&e);
+	xcb_flush(c);
+	free(p);
+	free(d);
+	xcb_disconnect(c);
+}
+#else
+static void send_close(uint32_t w)
+{
+	CTIL_N(host_win_inject)(CTIL_WIN_EV_CLOSE | w << 8, 0, 0);
+}
+#endif
+
+static void show(uint32_t w, uint32_t pw, uint32_t ph)
+{
+	uint32_t *p = CTIL_N(win_pic_begin)(w, pw, ph), x, y;
+	CHECK(p != NULL, "window %u: no picture memory for %ux%u", w, pw, ph);
+	if (!p)
+		return;
+	for (y = 0; y < ph; y++)
+		for (x = 0; x < pw; x++)
+			p[y * pw + x] = CTIL_WIN_PIC(pattern(x, y, w));
+	CHECK(CTIL_N(win_pic_show)(w, pw, ph) == 0, "window %u: the show failed", w);
+}
+
+#ifdef CTIL_TEST_VK
+static void vulkan(uint32_t w)
+{
+	uint32_t n = 0, k, nd = 8, ok = 0;
+	const char *const *ext = CTIL_N(win_vk_extensions)(&n);
+	VkInstanceCreateInfo ci;
+	VkInstance inst;
+	VkSurfaceKHR surface;
+	VkPhysicalDevice dev[8];
+	memset(&ci, 0, sizeof ci);
+	ci.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+	ci.enabledExtensionCount = n;
+	ci.ppEnabledExtensionNames = ext;
+	if (vkCreateInstance(&ci, NULL, &inst) != VK_SUCCESS) {
+		CHECK(0, "vkCreateInstance with the window's %u extensions", n);
+		return;
+	}
+	CHECK(CTIL_N(win_vk_surface)(w, inst, &surface) == 0, "window %u: no surface", w);
+	vkEnumeratePhysicalDevices(inst, &nd, dev);
+	for (k = 0; k < nd; k++) {
+		VkBool32 s = 0;
+		vkGetPhysicalDeviceSurfaceSupportKHR(dev[k], 0, surface, &s);
+		ok |= s;
+	}
+	CHECK(ok, "window %u: no device presents to its surface (%u devices)", w, nd);
+	vkDestroySurfaceKHR(inst, surface, NULL);
+	vkDestroyInstance(inst, NULL);
+	printf("window %u: Vulkan surface on %u device(s), presentable\n", w, nd);
+}
+#endif
+
+int main(void)
+{
+	uint32_t w, head0;
+	setvbuf(stdout, NULL, _IONBF, 0);
+	if (!CTIL_N(win_available)()) {
+		printf("skipped: the %s back end has no display here\n", CTIL_WINDOW_HOST);
+		return 77;
+	}
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		CHECK(CTIL_N(win_open)(w, 320, 240, CTIL_WIN_OPEN_PICTURE | CTIL_WIN_OPEN_VULKAN) == 0, "window %u: open", w);
+		CHECK(CTIL_N(host_win_get)(w, CTIL_WIN_GET_FLAGS) & CTIL_WIN_OPEN, "window %u: not OPEN", w);
+		CHECK(pump_until(w, CTIL_WIN_GET_PIXELS, ~0u, 320 | 240 << 16), "window %u: pixels %08x, not 320x240", w,
+		      CTIL_N(host_win_get)(w, CTIL_WIN_GET_PIXELS));
+		CHECK(CTIL_N(host_win_stamp)(w, CTIL_WIN_STAMP_RESIZE) != 0, "window %u: the resize has no stamp", w);
+		CTIL_N(host_win_title)(w, 'x');
+		CTIL_N(host_win_title)(w, '0' + w);
+		CTIL_N(host_win_title)(w, 0);
+	}
+	CTIL_N(host_win_pump)();
+	/* the pictures: the window's size, then half of it scaled up (the second of the two in flight) */
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		show(w, 320, 240);
+		show(w, 320, 240);
+	}
+#if defined(CTIL_WINDOW_X11_XCB)
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		CHECK(read_pixel(w, 13, 17) == (pattern(13, 17, w) & 0xFFFFFF), "window %u: pixel (13,17) %06x, stored %06x",
+		      w, read_pixel(w, 13, 17), pattern(13, 17, w) & 0xFFFFFF);
+		show(w, 160, 120);
+	}
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		CHECK(read_pixel(w, 2 * 13, 2 * 17) == (pattern(13, 17, w) & 0xFFFFFF),
+		      "window %u: scaled pixel (26,34) %06x, the picture's (13,17) %06x", w, read_pixel(w, 26, 34),
+		      pattern(13, 17, w) & 0xFFFFFF);
+		CHECK(read_pixel(w, 2 * 13 + 1, 2 * 17 + 1) == (pattern(13, 17, w) & 0xFFFFFF),
+		      "window %u: scaled pixel (27,35) %06x, the picture's (13,17) %06x", w, read_pixel(w, 27, 35),
+		      pattern(13, 17, w) & 0xFFFFFF);
+	}
+#endif
+	/* fit, full screen, windowed */
+	for (w = 0; w < CTIL_WIN_N; w++) {
+		CTIL_N(host_win_want)(w, CTIL_WIN_WANT_FIT, 400 | 300 << 16);
+		CHECK(pump_until(w, CTIL_WIN_GET_PIXELS, ~0u, 400 | 300 << 16), "window %u: fit: pixels %08x, not 400x300", w,
+		      CTIL_N(host_win_get)(w, CTIL_WIN_GET_PIXELS));
+		CTIL_N(host_win_want)(w, CTIL_WIN_WANT_MODE, CTIL_WIN_BORDERLESS);
+		CHECK(pump_until(w, CTIL_WIN_GET_MODE, ~0u, CTIL_WIN_BORDERLESS), "window %u: not full screen (mode %u)", w,
+		      CTIL_N(host_win_get)(w, CTIL_WIN_GET_MODE));
+		pump_until(w, CTIL_WIN_GET_PIXELS, ~0u, 0xFFFFFFFFu);   /* the display's size settles */
+		printf("window %u: full screen at %ux%u\n", w, CTIL_N(host_win_get)(w, CTIL_WIN_GET_PIXELS) & 0xFFFF,
+		       CTIL_N(host_win_get)(w, CTIL_WIN_GET_PIXELS) >> 16);
+		CTIL_N(host_win_want)(w, CTIL_WIN_WANT_MODE, CTIL_WIN_WINDOWED);
+		CHECK(pump_until(w, CTIL_WIN_GET_MODE, ~0u, CTIL_WIN_WINDOWED), "window %u: not windowed again", w);
+		CHECK(pump_until(w, CTIL_WIN_GET_PIXELS, ~0u, 400 | 300 << 16), "window %u: windowed at %08x, not 400x300",
+		      w, CTIL_N(host_win_get)(w, CTIL_WIN_GET_PIXELS));
+	}
+#ifdef CTIL_TEST_VK
+	for (w = 0; w < CTIL_WIN_N; w++)
+		vulkan(w);
+#endif
+	/* the close: the last window's, and only its */
+	w = CTIL_WIN_N - 1;
+	head0 = CTIL_N(host_win_get)(0, CTIL_WIN_GET_HEAD);
+	send_close(w);
+	CHECK(pump_until(w, CTIL_WIN_GET_FLAGS, CTIL_WIN_CLOSE, CTIL_WIN_CLOSE), "window %u: no CLOSE", w);
+	CHECK(CTIL_N(host_win_stamp)(w, CTIL_WIN_STAMP_CLOSE) != 0, "window %u: the close has no stamp", w);
+	{
+		uint32_t head = CTIL_N(host_win_get)(0, CTIL_WIN_GET_HEAD), i, seen = 0;
+		for (i = head0; i != head; i++)
+			if (CTIL_N(host_win_ring_kind)(i) == (CTIL_WIN_EV_CLOSE | w << 8))
+				seen++;
+		CHECK(seen == 1, "the ring has %u closes of window %u", seen, w);
+	}
+	if (CTIL_WIN_N > 1)
+		CHECK(!(CTIL_N(host_win_get)(0, CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE), "window 0 closed with window %u", w);
+	for (w = 0; w < CTIL_WIN_N; w++)
+		CTIL_N(win_close)(w);
+	printf("%s, %u window(s): %s\n", CTIL_WINDOW_HOST, (unsigned)CTIL_WIN_N, failed ? "FAILED" : "ok");
+	return failed != 0;
+}

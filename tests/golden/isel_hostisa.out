@@ -1,0 +1,108 @@
+== x11-6ms: 30 choices, the best first
+vblank after-present mux: repeats 0, latency 15921.7 us, waste 0.0 us, cpu 0.4 us, lead 15921.7 us
+vblank after-present fiber: repeats 0, latency 15921.7 us, waste 0.0 us, cpu 0.4 us, lead 15921.7 us
+vblank after-present block: repeats 0, latency 15921.7 us, waste 0.0 us, cpu 1.8 us, lead 15921.7 us
+vblank after-present poll: repeats 0, latency 15921.7 us, waste 0.0 us, cpu 1.9 us, lead 15921.7 us
+vblank after-present helper: repeats 0, latency 15921.7 us, waste 0.0 us, cpu 8.1 us, lead 15921.7 us
+vblank in-frame mux: repeats 0, latency 16421.7 us, waste 0.0 us, cpu 0.4 us, lead 16421.7 us
+vblank in-frame fiber: repeats 0, latency 16421.7 us, waste 0.0 us, cpu 0.4 us, lead 16421.7 us
+vblank in-frame poll: repeats 0, latency 16421.7 us, waste 0.0 us, cpu 1.9 us, lead 16421.7 us
+vblank in-frame helper: repeats 0, latency 16421.7 us, waste 0.0 us, cpu 8.1 us, lead 16421.7 us
+vblank in-frame block: repeats 0, latency 16421.7 us, waste 1.3 us, cpu 1.8 us, lead 16421.7 us
+completion after-present helper: repeats 0, latency 16481.5 us, waste 9945.0 us, cpu 8.1 us, lead 15736.5 us
+completion in-frame helper: repeats 0, latency 16481.5 us, waste 9945.0 us, cpu 8.1 us, lead 16236.5 us
+completion after-present mux: repeats 0, latency 16485.6 us, waste 9949.1 us, cpu 0.4 us, lead 15736.5 us
+completion in-frame mux: repeats 0, latency 16485.6 us, waste 9949.1 us, cpu 0.4 us, lead 16236.5 us
+completion after-present fiber: repeats 0, latency 16485.6 us, waste 9949.1 us, cpu 0.4 us, lead 15736.5 us
+completion in-frame fiber: repeats 0, latency 16485.6 us, waste 9949.1 us, cpu 0.4 us, lead 16236.5 us
+completion after-present block: repeats 0, latency 16485.6 us, waste 9949.1 us, cpu 1.8 us, lead 15736.5 us
+completion in-frame block: repeats 0, latency 16485.6 us, waste 9949.1 us, cpu 1.8 us, lead 16236.5 us
+completion after-present poll: repeats 0, latency 16485.6 us, waste 9949.1 us, cpu 1.9 us, lead 15736.5 us
+completion in-frame poll: repeats 0, latency 16485.6 us, waste 9949.1 us, cpu 1.9 us, lead 16236.5 us
+pace after-present mux: repeats 0, latency 24069.8 us, waste 0.0 us, cpu 0.4 us, lead 15736.5 us
+pace after-present fiber: repeats 0, latency 24069.8 us, waste 0.0 us, cpu 0.4 us, lead 15736.5 us
+pace after-present poll: repeats 0, latency 24069.8 us, waste 0.0 us, cpu 1.9 us, lead 15736.5 us
+pace after-present helper: repeats 0, latency 24069.8 us, waste 0.0 us, cpu 8.1 us, lead 15736.5 us
+pace after-present block: repeats 0, latency 24069.8 us, waste 8014.3 us, cpu 1.8 us, lead 15736.5 us
+pace in-frame mux: repeats 0, latency 24569.8 us, waste 0.0 us, cpu 0.4 us, lead 16236.5 us
+pace in-frame fiber: repeats 0, latency 24569.8 us, waste 0.0 us, cpu 0.4 us, lead 16236.5 us
+pace in-frame poll: repeats 0, latency 24569.8 us, waste 0.0 us, cpu 1.9 us, lead 16236.5 us
+pace in-frame helper: repeats 0, latency 24569.8 us, waste 0.0 us, cpu 8.1 us, lead 16236.5 us
+pace in-frame block: repeats 0, latency 24569.8 us, waste 8514.3 us, cpu 1.8 us, lead 16236.5 us
+--- C
+/* hostisa: frame x11-6ms on x11-xcb, made by src/isel/hostisa.lisp: do not edit */
+enum { HS_START, HS_GUEST, HS_MIX, HS_RASTER, HS_PRESENT, HS_WAIT };
+enum { HW_BLOCK, HW_HELPER, HW_FIBER, HW_POLL, HW_MUX };
+struct hostisa_step { unsigned char op, way; };
+#define HOSTISA_ANCHORED 1
+#define HOSTISA_LEAD_NS 15921770ull
+#define HOSTISA_LATCH_NS 9700000ull
+#define HOSTISA_MARGIN_NS 185216ull
+#define HOSTISA_NSTEPS 6
+static const struct hostisa_step hostisa_frame[] = {
+	{ HS_START, HW_MUX },
+	{ HS_GUEST, HW_MUX },
+	{ HS_RASTER, HW_MUX },
+	{ HS_PRESENT, HW_MUX },
+	{ HS_MIX, HW_MUX },
+	{ HS_WAIT, HW_MUX },
+};
+--- C
+== x11-11ms: 30 choices, the best first
+vblank after-present mux: repeats 0, latency 20921.7 us, waste 0.0 us, cpu 0.4 us, lead 20921.7 us
+vblank after-present fiber: repeats 0, latency 20921.7 us, waste 0.0 us, cpu 0.4 us, lead 20921.7 us
+vblank after-present poll: repeats 0, latency 20921.7 us, waste 0.0 us, cpu 1.9 us, lead 20921.7 us
+vblank after-present helper: repeats 0, latency 20921.7 us, waste 0.0 us, cpu 8.1 us, lead 20921.7 us
+vblank after-present block: repeats 0, latency 20921.7 us, waste 181.0 us, cpu 1.8 us, lead 20921.7 us
+vblank in-frame mux: repeats 0, latency 21421.7 us, waste 0.0 us, cpu 0.4 us, lead 21421.7 us
+vblank in-frame fiber: repeats 0, latency 21421.7 us, waste 0.0 us, cpu 0.4 us, lead 21421.7 us
+vblank in-frame poll: repeats 0, latency 21421.7 us, waste 0.0 us, cpu 1.9 us, lead 21421.7 us
+vblank in-frame helper: repeats 0, latency 21421.7 us, waste 0.0 us, cpu 8.1 us, lead 21421.7 us
+vblank in-frame block: repeats 0, latency 21421.7 us, waste 427.2 us, cpu 1.8 us, lead 21421.7 us
+pace after-present mux: repeats 0, latency 29069.8 us, waste 0.0 us, cpu 0.4 us, lead 20736.5 us
+pace after-present fiber: repeats 0, latency 29069.8 us, waste 0.0 us, cpu 0.4 us, lead 20736.5 us
+pace after-present poll: repeats 0, latency 29069.8 us, waste 0.0 us, cpu 1.9 us, lead 20736.5 us
+pace after-present helper: repeats 0, latency 29069.8 us, waste 0.0 us, cpu 8.1 us, lead 20736.5 us
+pace after-present block: repeats 0, latency 29069.8 us, waste 8014.3 us, cpu 1.8 us, lead 20736.5 us
+pace in-frame mux: repeats 0, latency 29569.8 us, waste 0.0 us, cpu 0.4 us, lead 21236.5 us
+pace in-frame fiber: repeats 0, latency 29569.8 us, waste 0.0 us, cpu 0.4 us, lead 21236.5 us
+pace in-frame poll: repeats 0, latency 29569.8 us, waste 0.0 us, cpu 1.9 us, lead 21236.5 us
+pace in-frame helper: repeats 0, latency 29569.8 us, waste 0.0 us, cpu 8.1 us, lead 21236.5 us
+pace in-frame block: repeats 0, latency 29569.8 us, waste 8514.3 us, cpu 1.8 us, lead 21236.5 us
+completion after-present helper: repeats 1, latency 33148.2 us, waste 21611.7 us, cpu 8.1 us, lead 20736.5 us
+completion in-frame helper: repeats 1, latency 33148.2 us, waste 21611.7 us, cpu 8.1 us, lead 21236.5 us
+completion after-present mux: repeats 1, latency 33152.3 us, waste 21615.7 us, cpu 0.4 us, lead 20736.5 us
+completion in-frame mux: repeats 1, latency 33152.3 us, waste 21615.7 us, cpu 0.4 us, lead 21236.5 us
+completion after-present fiber: repeats 1, latency 33152.3 us, waste 21615.7 us, cpu 0.4 us, lead 20736.5 us
+completion in-frame fiber: repeats 1, latency 33152.3 us, waste 21615.7 us, cpu 0.4 us, lead 21236.5 us
+completion after-present block: repeats 1, latency 33152.3 us, waste 21615.7 us, cpu 1.8 us, lead 20736.5 us
+completion in-frame block: repeats 1, latency 33152.3 us, waste 21615.7 us, cpu 1.8 us, lead 21236.5 us
+completion after-present poll: repeats 1, latency 33152.3 us, waste 21615.7 us, cpu 1.9 us, lead 20736.5 us
+completion in-frame poll: repeats 1, latency 33152.3 us, waste 21615.7 us, cpu 1.9 us, lead 21236.5 us
+--- C
+/* hostisa: frame x11-11ms on x11-xcb, made by src/isel/hostisa.lisp: do not edit */
+enum { HS_START, HS_GUEST, HS_MIX, HS_RASTER, HS_PRESENT, HS_WAIT };
+enum { HW_BLOCK, HW_HELPER, HW_FIBER, HW_POLL, HW_MUX };
+struct hostisa_step { unsigned char op, way; };
+#define HOSTISA_ANCHORED 1
+#define HOSTISA_LEAD_NS 20921770ull
+#define HOSTISA_LATCH_NS 9700000ull
+#define HOSTISA_MARGIN_NS 185216ull
+#define HOSTISA_NSTEPS 6
+static const struct hostisa_step hostisa_frame[] = {
+	{ HS_START, HW_MUX },
+	{ HS_GUEST, HW_MUX },
+	{ HS_RASTER, HW_MUX },
+	{ HS_PRESENT, HW_MUX },
+	{ HS_MIX, HW_MUX },
+	{ HS_WAIT, HW_MUX },
+};
+--- C
+== fiber switches: form, ns a frame, bytes (the best first)
+x86-64: shared 28 ns 150 B; pads 31 ns 225 B; inline 45 ns 550 B;
+arm64: shared 56 ns 128 B; pads 65 ns 204 B; inline 81 ns 488 B;
+s390x: shared 34 ns 204 B; pads 39 ns 342 B; inline 59 ns 804 B;
+arm32: pads 75 ns 116 B; shared 78 ns 80 B; inline 82 ns 256 B;
+ppc32: shared 145 ns 136 B; pads 151 ns 228 B; inline 191 ns 536 B;
+a present-tail switch on x86-64: 3 ns, a helper's hand-off 2714 ns
+[exit 0]

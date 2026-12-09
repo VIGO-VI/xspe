@@ -10,8 +10,10 @@
 //   256  AR.UNAT after them: bit k the NaT of GRk (the record is 512-aligned)
 //   264  the predicates, 272 AR.LC, 280 AR.EC
 //   288  FR2-FR31 as stf.spill stores them, 16 bytes each
-// SYS_WRITE and SYS_EXIT: the host's numbers (--defsym); a system call is
-// break 0x100000 with its number in r15 and its arguments in the frame.
+// SYS_WRITE and SYS_EXIT: the reference's numbers (--defsym, qemu.cmake); a
+// system call is break 0x100000 with its number in r15. FreeBSD reads the
+// arguments from the frame's r32 up, Linux from its outputs (r32 + SOL): a
+// frame of outputs only (SOL 0) suits both.
 
 	.text
 	.global _start
@@ -237,7 +239,7 @@ _start:
 	stf.spill [r32] = f31, 16
 	;;
 	// write(1, rec, 768), exit(0)
-	alloc r2 = ar.pfs, 0, 3, 0, 0
+	alloc r2 = ar.pfs, 0, 0, 3, 0
 	;;
 	mov r32 = 1
 	movl r33 = rec

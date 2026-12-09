@@ -2,9 +2,10 @@
 # IA-64 against a reference (docs/isa.md, "Tests"): each body (rot.s, call.s, spec.s ...) run in a reference
 # user-mode emulator (qemu-ia64 or nephrite-ia64: wrap.s around it, a static program with the host's system
 # calls) and in xspe's interpreter (qemu.lisp, ctil --eval) must leave the same record (wrap.s).
-# -DREF= -DAS= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;ia64 files" -DSRC= -DOUT= -DBODIES=rot,call,...
+# -DREF= -DABI= -DAS= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;ia64 files" -DSRC= -DOUT= -DBODIES=rot,call,...
+# ABI: the reference's system calls, freebsd (bsd-user) or linux (linux-user).
 # tests.cmake registers it only when the tools are found.
-foreach(v REF AS LD OBJCOPY CTIL LISP SRC OUT BODIES)
+foreach(v REF ABI AS LD OBJCOPY CTIL LISP SRC OUT BODIES)
     if(NOT ${v})
         message(FATAL_ERROR "qemu.cmake: no ${v}")
     endif()
@@ -17,12 +18,14 @@ function(run)
     endif()
 endfunction()
 file(MAKE_DIRECTORY ${OUT})
-# the reference's system calls: the host's (FreeBSD's bsd-user, or Linux's)
-if(CMAKE_HOST_SYSTEM_NAME STREQUAL "FreeBSD")
+# the reference's system calls: FreeBSD's sys/kern/syscalls.master (write 4, exit 1); Linux's
+# arch/ia64/kernel/syscalls/syscall.tbl, numbered from 1024 (exit 1025, write 1027) (docs/refs.md, [IA64-SYSCALLS])
+if(ABI STREQUAL "freebsd")
     set(sys --defsym SYS_WRITE=4 --defsym SYS_EXIT=1)
+elseif(ABI STREQUAL "linux")
+    set(sys --defsym SYS_WRITE=1027 --defsym SYS_EXIT=1025)
 else()
-    set(sys --defsym SYS_WRITE=1025 --defsym SYS_EXIT=1025)
-    message(FATAL_ERROR "qemu.cmake: only a FreeBSD host's system calls are written yet")
+    message(FATAL_ERROR "qemu.cmake: ABI=${ABI}: freebsd or linux")
 endif()
 run(${AS} -x ${sys} -o ${OUT}/wrap.o ${SRC}/wrap.s)
 string(REPLACE "\\;" ";" LISP "${LISP}")

@@ -2629,6 +2629,16 @@ their volume and section in the files.
   (v0.2.0-178-geeeedd95ee, based on QEMU 11.1.50); the toolchain GNU
   binutils 2.41 (ia64-linux-gnu-as, -ld, -objcopy, -objdump). Run as
   programs only, compared with, never read for the description.
+- **[IA64-SYSCALLS]** The system call numbers of tests/isa/ia64/qemu
+  (wrap.s, qemu.cmake): FreeBSD's sys/kern/syscalls.master (FreeBSD
+  16.0-CURRENT, the user's ~/ia64-ports/fbsd at commit c4c88389c660,
+  2026-11-07): exit 1, write 4; Linux's
+  arch/ia64/kernel/syscalls/syscall.tbl as the qemu tree of [IA64-REF]
+  carries it (linux-user/ia64/syscall.tbl), numbered from 1024: exit 1025,
+  write 1027. Where each reads its arguments: FreeBSD from the current
+  frame's r32 up, Linux from the frame's outputs (r32 + CFM.sol), as the
+  qemu tree's bsd-user/ia64 and target/ia64/user.c say *(unverified against
+  the kernels' own trap code)*. Facts only, no code taken.
 
 ### DEC VAX (src/isa/vax: the VAX-11/780, MicroVAX II, VAX 8600, NVAX)
 

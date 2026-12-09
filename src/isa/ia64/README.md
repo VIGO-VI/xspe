@@ -93,8 +93,14 @@ CPL 3 (`ia64-start`). What it leaves to a machine:
 
 The reference tests are registered only when configure finds an IA-64
 binutils (`XSPE_IA64_AS`, `_LD`, `_OBJCOPY`, `_OBJDUMP`) and a
-reference (`XSPE_IA64_QEMU`, `XSPE_IA64_NEPHRITE`); they run on a
-FreeBSD host (bsd-user's system calls).
+reference (`XSPE_IA64_QEMU`, `XSPE_IA64_NEPHRITE`). Configure looks for
+each in PATH (ia64-linux-gnu-as, ia64-unknown-linux-gnu-as,
+ia64-unknown-freebsd-as, ia64-freebsd-as; qemu-ia64; nephrite-ia64), or
+takes the path from the cache variable, for example
+`-DXSPE_IA64_QEMU=/opt/ia64/bin/qemu-ia64`. A missing tool removes only
+its tests, and configure says which. `XSPE_IA64_REF_ABI` gives the
+references' system calls: `freebsd` (bsd-user) or `linux` (linux-user),
+by default the host's.
 
 ## Sources
 

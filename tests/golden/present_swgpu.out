@@ -10,5 +10,5 @@ blended (70,80) 906040BF
 scissored (100,20) 20C060FF
 flat (110,84) FF0000FF
 hash FC1D4804
-present: sw: draws 7, skipped 0, clears 2, triangles 16, fragments 11768, flips 1
+present: sw: draws 7, skipped 0, clears 2, triangles 16, fragments 11768, flips 1, written back 1
 present: RSX on the CPU: flips 1, shown from guest memory 0

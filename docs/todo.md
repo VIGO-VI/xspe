@@ -6,6 +6,7 @@ in the commit that does it.
 ## Index
 
 * [The bus](#the-bus)
+* [Hexagon](#hexagon)
 * [Media](#media)
 * [Android](#android)
 * [The CPU shader path (grvx64)](#the-cpu-shader-path-grvx64)
@@ -34,6 +35,23 @@ map's window inline in every access.
    the window, so the cause is not the VTCM's compare. Profile the memory write handler of a kit with the bus
    against one without it (`kit-ram` and `kit-nobus2` in the bench folder of that work) before more maps use
    the window.
+
+## Hexagon
+
+[src/isa/hexagon/README.md](../src/isa/hexagon/README.md). Open decisions after V79's extended qfloat and FP8.
+
+1. **A standing v79 test build.** `cdsp_qfx` exists only in a build whose model is v79, and it needs llvm-mc 23.
+   Such a build was made with `-DXSPE_HEXAGON_MODELS=v79 -DXSPE_ENABLE_TESTING=ON -DXSPE_MEDIA_HOST=none`.
+   In it, `cdsp_hvx`, `cdsp_qf`, `cdsp_sg` and `cdsp_fplib` are left out. Proposal: keep it as the standing v79
+   test build.
+2. **V81: described, not tested.** vconv_bf_qf32, vconv_qf16_f8, vconv_f8_qf16 and the DAZ read of subnormals
+   come from QEMU. Proposal: add a v81 build and run qfxgen with `-cpu v81`; otherwise make them refuse at v81
+   until they are tested.
+3. **vilog2 on qf16.** QEMU passes the element sign-extended, so a negative NaN or infinity pattern gives an
+   exponent and not the code. xspe follows QEMU and marks it as QEMU's rule. Proposal: keep it until the PRM or
+   hardware says otherwise.
+4. **The extension bits are 0 at reset.** QEMU's reset value cannot be seen, because a write always sets the bits
+   before a read. Proposal: keep it.
 
 ## Media
 

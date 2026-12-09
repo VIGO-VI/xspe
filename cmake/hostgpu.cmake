@@ -24,6 +24,17 @@ endif()
 xspe_cost_gpu_for(XSPE_HOST_COST_GPU XSPE_HOST_COST_GPU_WHY "${XSPE_VK_VENDOR_ID}" "${XSPE_VK_DEVICE_ID}"
     "${XSPE_VK_DEVICE_NAME}" ${PROJECT_SOURCE_DIR})
 
+# the device's identity for the run to open it (<build>/gen/vkgpu.h, tools/ctil/resolute/vulkan/gpupick.h);
+# no device in a build of spec, profile or dynamic limits: the run's pick (docs/run.md)
+set(xspe_hg_gpu "")
+if(NOT XSPE_VK_DEVICE_NAME STREQUAL "")
+    set(xspe_hg_gpu ${XSPE_VK_GPU})
+endif()
+xspe_vk_gpu_header("${XSPE_VULKANINFO}" "${XSPE_VK_ICD}" "${xspe_hg_gpu}" ${XSPE_GEN_DIR}/vkgpu.h xspe_hg_name)
+if(NOT xspe_hg_gpu STREQUAL "" AND NOT xspe_hg_name STREQUAL XSPE_VK_DEVICE_NAME)
+    message(FATAL_ERROR "Vulkan GPU ${XSPE_VK_GPU}: the limits are of \"${XSPE_VK_DEVICE_NAME}\" and "
+        "`vulkaninfo --summary` says \"${xspe_hg_name}\" (cmake/vkgpuid.cmake)")
+endif()
 if(XSPE_VK_DEVICE_NAME STREQUAL "")
     set(xspe_hg_cost ${XSPE_HOST_COST_GPU})
     if(DEFINED XSPE_COST_GPU AND NOT XSPE_COST_GPU STREQUAL "auto")
@@ -31,7 +42,11 @@ if(XSPE_VK_DEVICE_NAME STREQUAL "")
     endif()
     message(STATUS "Build GPU: no Vulkan device (XSPE_VK_LIMITS=${XSPE_VK_LIMITS}), cost model ${xspe_hg_cost}")
 else()
-    message(STATUS "Build GPU: Vulkan GPU ${XSPE_VK_GPU}, ${XSPE_VK_DEVICE_NAME}, "
+    set(xspe_hg_icd "all drivers")
+    if(XSPE_VK_ICD)
+        set(xspe_hg_icd "${XSPE_VK_ICD}")
+    endif()
+    message(STATUS "Build GPU: Vulkan GPU ${XSPE_VK_GPU} of ${xspe_hg_icd}, ${XSPE_VK_DEVICE_NAME}, "
         "cost model ${XSPE_HOST_COST_GPU} (${XSPE_HOST_COST_GPU_WHY})")
 endif()
 set(XSPE_GPU_MODEL_LISP ${XSPE_GEN_DIR}/gpumodel.lisp)

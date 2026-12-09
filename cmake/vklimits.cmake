@@ -11,7 +11,9 @@
 #                   the run's device in vklimits.h (docs/build-models.md, "GPU").
 #                   XSPE_GPU_MODEL (cmake/buildmodel.cmake) gives the default.
 #   XSPE_VK_API     the core version the build targets (1.3)
-#   XSPE_VK_GPU     vulkaninfo's GPU index (0)
+#   XSPE_VK_GPU     vulkaninfo's GPU index (0), among XSPE_VK_ICD's GPUs when that is set
+#   XSPE_VK_ICD     the ICD manifest of the build's GPU: vulkaninfo, the build and the
+#                   tests see that driver alone (cmake/vkgpuid.cmake, which pins it)
 #   XSPE_VK_DRIVER  the driver the Vulkan driver bans (tools/ctil/resolute/vulkan/bans.h)
 #                   are matched against: empty (the default), the build's device's
 #                   driver as vulkaninfo reports it; or "NAME VERSION" (nvidia 621.01)
@@ -24,15 +26,36 @@
 # values do.
 include_guard(GLOBAL)
 set(XSPE_VK_API "1.3" CACHE STRING "the Vulkan core version the build targets (its spec requirements apply)")
-set(XSPE_VK_GPU 0 CACHE STRING "the GPU (vulkaninfo's index) a device build takes its limits from")
+set(xspe_vk_gpu_doc "the GPU (vulkaninfo's index) a device build takes its limits from: among XSPE_VK_ICD's devices when that is set")
+set(XSPE_VK_GPU 0 CACHE STRING "${xspe_vk_gpu_doc}")
 set(XSPE_VK_DRIVER "" CACHE STRING
     "the driver the Vulkan bans are matched against, \"NAME VERSION\" (nvidia 621.01); empty: the build's device's")
+# the driver of the build's GPU (cmake/vkgpuid.cmake): every probe, build step and test sees it alone
+set(xspe_vk_icd_doc "the Vulkan ICD manifest (JSON) of the build's GPU: probes and tests see this driver alone, XSPE_VK_GPU counts its devices")
+set(XSPE_VK_ICD "" CACHE FILEPATH "${xspe_vk_icd_doc}")
+include(${CMAKE_CURRENT_LIST_DIR}/vkgpuid.cmake)
+if(NOT XSPE_VK_ICD)
+    # the loader told to read one manifest at the first configure: that is the build's driver
+    set(xspe_vk_env_icd "$ENV{VK_DRIVER_FILES}")
+    if(xspe_vk_env_icd STREQUAL "")
+        set(xspe_vk_env_icd "$ENV{VK_ICD_FILENAMES}")
+    endif()
+    if(NOT xspe_vk_env_icd STREQUAL "" AND NOT xspe_vk_env_icd MATCHES "[:;]" AND NOT IS_DIRECTORY "${xspe_vk_env_icd}"
+            AND EXISTS "${xspe_vk_env_icd}")
+        set(XSPE_VK_ICD "${xspe_vk_env_icd}" CACHE FILEPATH "${xspe_vk_icd_doc}" FORCE)
+        message(STATUS "Vulkan GPU: XSPE_VK_ICD=${XSPE_VK_ICD}, the one driver VK_DRIVER_FILES names")
+    endif()
+endif()
+if(XSPE_VK_ICD AND NOT EXISTS "${XSPE_VK_ICD}")
+    message(FATAL_ERROR "XSPE_VK_ICD=${XSPE_VK_ICD} does not exist (an ICD manifest, such as "
+        "/usr/local/share/vulkan/icd.d/lvp_icd.x86_64.json)")
+endif()
 find_program(XSPE_VULKANINFO vulkaninfo)
 if(NOT DEFINED CACHE{XSPE_VK_LIMITS})
     set(xspe_vk_default spec)
     if(XSPE_VULKANINFO)
-        execute_process(COMMAND ${XSPE_VULKANINFO} --summary RESULT_VARIABLE rc OUTPUT_QUIET ERROR_QUIET)
-        if(rc EQUAL 0)
+        xspe_vk_summary(xspe_vk_probe ${XSPE_VULKANINFO} "${XSPE_VK_ICD}")
+        if(xspe_vk_probe_ok)
             set(xspe_vk_default device)
         endif()
     endif()
@@ -57,6 +80,21 @@ endif()
 if(XSPE_VK_LIMITS STREQUAL "device" AND NOT XSPE_VULKANINFO)
     message(FATAL_ERROR "XSPE_VK_LIMITS=device needs vulkaninfo (or -DXSPE_VK_LIMITS=spec)")
 endif()
+if(XSPE_VK_LIMITS STREQUAL "device" AND NOT XSPE_VK_ICD AND NOT WIN32 AND NOT APPLE)
+    # no driver pinned: GPU XSPE_VK_GPU of all the drivers, found in one manifest and pinned to it, so that this
+    # configure is the last to enumerate every driver's GPUs (the build's vk_limits and the tests see that one)
+    xspe_vk_icd_manifests(xspe_vk_manifests)
+    xspe_vk_pin_find(${XSPE_VULKANINFO} ${XSPE_VK_GPU} "${xspe_vk_manifests}" xspe_vk_pin xspe_vk_pin_index xspe_vk_pin_name)
+    if(xspe_vk_pin)
+        message(STATUS "Vulkan GPU: GPU ${XSPE_VK_GPU} of all drivers, ${xspe_vk_pin_name}, is GPU ${xspe_vk_pin_index} of "
+            "${xspe_vk_pin}: XSPE_VK_ICD and XSPE_VK_GPU pinned to it")
+        set(XSPE_VK_ICD "${xspe_vk_pin}" CACHE FILEPATH "${xspe_vk_icd_doc}" FORCE)
+        set(XSPE_VK_GPU ${xspe_vk_pin_index} CACHE STRING "${xspe_vk_gpu_doc}" FORCE)
+    else()
+        message(WARNING "Vulkan GPU: GPU ${XSPE_VK_GPU} (${xspe_vk_pin_name}) is in none of the ICD manifests "
+            "${xspe_vk_manifests}; the probes and the tests see every driver (-DXSPE_VK_ICD=<manifest> pins one)")
+    endif()
+endif()
 
 set(XSPE_GEN_DIR ${PROJECT_BINARY_DIR}/gen)
 set(XSPE_VK_LIMITS_LISP ${XSPE_GEN_DIR}/vklimits.lisp)
@@ -70,7 +108,7 @@ set_property(DIRECTORY ${PROJECT_SOURCE_DIR} APPEND PROPERTY CMAKE_CONFIGURE_DEP
     ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/vulkan/bans.h)
 set(xspe_vkdevice_args -DMODE=${XSPE_VK_LIMITS} -DSPEC=${PROJECT_SOURCE_DIR}/src/isa/vk/gen/limits.lisp
     -DAPI=${XSPE_VK_API} -DPREFIX=${XSPE_PREFIX} -DOUT=${XSPE_GEN_DIR}
-    -DVULKANINFO=${XSPE_VULKANINFO} -DGPU=${XSPE_VK_GPU} ${xspe_vk_bans_args} "-DDRIVER=${XSPE_VK_DRIVER}"
+    -DVULKANINFO=${XSPE_VULKANINFO} -DGPU=${XSPE_VK_GPU} "-DICD=${XSPE_VK_ICD}" ${xspe_vk_bans_args} "-DDRIVER=${XSPE_VK_DRIVER}"
     ${xspe_vk_profile_args}
     -P ${CMAKE_CURRENT_LIST_DIR}/vkdevice.cmake)
 set(xspe_vk_gpu_note "")

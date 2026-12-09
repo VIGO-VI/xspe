@@ -7,7 +7,7 @@
 # rewritten only when its contents change, so the build sees a new driver.
 #
 #   cmake -DMODE=device|spec|profile|dynamic -DSPEC=src/isa/vk/gen/limits.lisp -DAPI=1.3
-#         -DPREFIX=kit -DOUT=<dir> [-DVULKANINFO=... -DGPU=0 | -DJSON=<file>]
+#         -DPREFIX=kit -DOUT=<dir> [-DVULKANINFO=... -DGPU=0 [-DICD=<manifest>] | -DJSON=<file>]
 #         [-DPROFILE=<name> -DPROFILES=<dir>] -P vkdevice.cmake
 #
 # MODE=spec: the spec's requirements at core version API (the worst case).
@@ -213,6 +213,11 @@ elseif(MODE STREQUAL "device")
         set(tmp ${OUT}/vulkaninfo)
         file(MAKE_DIRECTORY ${tmp})
         file(REMOVE ${tmp}/vulkaninfo.json)
+        if(DEFINED ICD AND NOT ICD STREQUAL "")
+            # XSPE_VK_ICD: the loader shown the build's driver alone (cmake/vkgpuid.cmake)
+            set(ENV{VK_DRIVER_FILES} "${ICD}")
+            set(ENV{VK_ICD_FILENAMES} "${ICD}")
+        endif()
         execute_process(COMMAND ${VULKANINFO} --json=${GPU} -o vulkaninfo.json WORKING_DIRECTORY ${tmp}
             RESULT_VARIABLE rc OUTPUT_QUIET ERROR_VARIABLE err)
         if(NOT rc EQUAL 0 OR NOT EXISTS ${tmp}/vulkaninfo.json)

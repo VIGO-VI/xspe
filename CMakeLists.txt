@@ -177,3 +177,7 @@ endif()
 if(XSPE_ENABLE_TESTING)
     add_subdirectory(tests)
 endif()
+# the build's GPU's driver alone for every test (XSPE_VK_ICD, cmake/vkgpuid.cmake): no test reaches another GPU
+if(XSPE_ENABLE_TESTING AND XSPE_VK_ICD)
+    xspe_vk_icd_test_env(${PROJECT_SOURCE_DIR})
+endif()

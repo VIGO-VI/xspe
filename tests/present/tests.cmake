@@ -12,6 +12,12 @@ add_test(NAME present_swapcopy
 add_test(NAME present_bans
     COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/bans.cmake)
+# the build's GPU found among two drivers' and pinned to its own (cmake/vkgpuid.cmake), on a stand-in vulkaninfo
+if(NOT WIN32)
+    add_test(NAME hostgpu_vkgpuid
+        COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vkgpuid
+            -P ${present_t}/vkgpuid.cmake)
+endif()
 # configure-time bans checked at run time against stand-in devices (and present.c on a live GPU when Vulkan exists,
 # XSPE_VULKAN_INCLUDE and XSPE_VULKAN_LIB as cmake/kit.cmake found them)
 add_test(NAME present_bans_runtime

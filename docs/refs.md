@@ -4585,7 +4585,8 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
 - **[RVSDG20]** N. Reissmann, J. C. Meyer, H. Bahmann, M. Själander. RVSDG:
   an intermediate representation for optimizing compilers. *ACM Transactions
   on Embedded Computing Systems* 19(6):1–28, 2020. doi:10.1145/3391902. The
-  generated recompiler's region graph (docs/meta.md).
+  generated recompiler's region graph (docs/meta.md); the RSX fragment
+  programs' γ and θ regions in grv (src/isel/rsxgrv.lisp, docs/shade.md).
 - **[STOKE13]** E. Schkufza, R. Sharma, A. Aiken. Stochastic
   superoptimization. *Proc. 18th International Conference on Architectural
   Support for Programming Languages and Operating Systems (ASPLOS '13)*,

@@ -9,6 +9,7 @@
   * [Written by hand (`rsxspvt.lisp`), and why](#written-by-hand-rsxspvtlisp-and-why)
   * [The stage interface](#the-stage-interface)
   * [Keys and caches](#keys-and-caches)
+* [Translation to grv (`rsxgrv.lisp`)](#translation-to-grv-rsxgrvlisp)
 * [The PS Vita's programs (`ISA.USSE`, `ussespv*.lisp`)](#the-ps-vitas-programs-isausse-ussespvlisp)
 * [The Switch's programs (`ISA.SM53`, `spvxl.lisp`)](#the-switchs-programs-isasm53-spvxllisp)
 * [Tests](#tests)
@@ -213,6 +214,60 @@ origin (fragment). `src/isel/rsxvkpg.lisp` keeps 64 modules per stage by
 the hash of the program's code (fragment constants left out) and the key's.
 Per draw it uploads the vertex constants and parameters and the fragment
 program's constants (read from guest memory at their slots), and binds them.
+
+## Translation to grv (`rsxgrv.lisp`)
+
+`src/isel/rsxgrv.lisp` makes a fragment program into a graph of grv, the
+run-time RVSDG ([RVSDG20], `src/isel/grv.lisp`), for grv's back ends
+(`grvrun.lisp`, `grvx64.lisp`). It has two halves.
+
+At build time each ALU operation's lane function in `fp.lisp` is made
+scalar (the vectors of `shade.lisp` split into components) and covered by
+grv's kinds as tiles. The cover is the normal isel cover (`tile.lisp`); a
+small set of identities (`*RSXGRV-REWRITES*`: `ldb` and `wrap` as masks,
+`>=` and `>` as `<=`, the half conversions of a masked field, FNE's shape)
+lets it read the core's forms. The test proves each identity by SAT. The
+result is one plan per operation and component, written as code that makes
+grv nodes.
+
+At run time `(rsxgrv-fp-graph address control)` reads the program from
+guest memory and makes the graph. It keeps the value of each register word
+(R0..R63, the half registers' packing included), of the condition
+registers, and of the flags killed, done and broken, as grv nodes. Then:
+
+| RSX | grv |
+|---|---|
+| a source | `input` (index 4 i + c, i the FP-RUN input), `cbank` bank 1 (dword 2048 + 4 s + c, s the constant's slot), or a register's node; swizzle, negation, absolute value and precision as FP-OPERAND |
+| a write | `select` on the lane's condition and the program's "on" value; scale, saturation, precision and setcc as FP-WRITE-RESULT; the condition register gets the register's result |
+| H and R | a half write packs into its word (`f2h`, shifts, `or`); a half read of a value written as a half is `fquant16`, else `h2f` of the word |
+| IFE | γ over the words the two sides write (at most 252 values) |
+| LOOP, REP | θ over the words the body writes, its broken flag, the turn and aL; not unrolled, so the graph grows with the program and not with the count |
+| BRK, RET, KIL | the lane's broken, done or killed flag; later writes see "on" = not done and not broken |
+| TEX TXP TXB TXL TXD | `grv-sample` (2D; TXP projected; bias, level or the two gradients); BX2 after |
+| DDX, DDY | `ddx`, `ddy` |
+| outputs | R0 R2 R3 R4 (H0 H4 H6 H8 without control bit 6) at 4 t + c; depth R1.z at 16 when the control exports it; kill from the killed flag |
+
+`(rsxgrv-fp-hash address control)` hashes the instruction slots (not the
+constants) and the control. `(rsxgrv-fp-constants address banks)` writes
+the constants into bank 1.
+
+It refuses (`*RSXGRV-WHY*`, `rsxgrv-why-say`) CAL; TEXBEM, TXPBEM, BEMLUM
+and TIMESWTEX; LIT, LIF, PK4, UP4, PK16, PKG and UPG (no grv kind covers a
+power, a rounding to an integer or sRGB); a program with no end bit; IFE
+and LOOP nesting deeper than FP-RUN keeps; more values than a region
+takes; a full grv arena.
+
+`isel_rsxgrv` runs each program by FP-RUN on one SHADE per lane and as a
+graph by GRVRUN on eight lanes, with the same inputs (random values and
+IEEE's special values), and compares the presenter's outputs, R0..R5, the
+condition registers and the kill masks bit for bit: each operation alone,
+60 random programs, nested IFEs, LOOP and REP with BRK and aL, KIL, RET,
+derivatives against the quads' differences, and samples against the
+default hooks.
+
+Differences that stay: FP-RUN stops after 65536 steps, the graph does not;
+FP-RUN's BRK leaves the loop's IF entries on its stack (a fault in
+`fp.lisp`, seen only when an outer loop runs the inner one again).
 
 ## The PS Vita's programs (`ISA.USSE`, `ussespv*.lisp`)
 

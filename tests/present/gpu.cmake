@@ -14,6 +14,7 @@
 # colour, and their copies); every other line must match exactly, a texel carried through included.
 # With -DKIT_ENV="NAME=value;..." the presenter runs with those settings (KIT_VK_OFF, ...); with
 # -DEXPECT_ERR=REGEX its error stream (what depends on the device) must match REGEX.
+# With -DWANT_DEVICE=NAME the presenter must say it opened the build's device of that name (gpupick.h).
 # With -DCHECK_ONLY=ON -DGOT=<file> -DEXPECTED=<file>, only run that output check.
 # _xspe_gpu_compare: OK_VAR TRUE when GOT is WANT, or within UNORM_TOL on the UNORM_LINES lines; WHY_VAR the
 # first line that keeps it apart (its number, both texts and why), or, when it passes under the tolerance,
@@ -205,6 +206,15 @@ endif()
 execute_process(COMMAND ${run} WORKING_DIRECTORY ${OUT}
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 message("${out}${err}")
+# the device it opened: the build's (WANT_DEVICE, its name; empty in a build with no device), checked before a SKIP: a
+# device build whose device is gone fails
+if(NOT "${WANT_DEVICE}" STREQUAL "")
+    string(REGEX MATCH "present: Vulkan device [0-9]+ of [0-9]+, [^\n]*" opened "${err}")
+    string(FIND "${opened}" ", ${WANT_DEVICE} (the build's device)" at)
+    if(at LESS 0)
+        message(FATAL_ERROR "the presenter opened [${opened}], not the build's device ${WANT_DEVICE}")
+    endif()
+endif()
 if(out MATCHES "SKIP: ")
     return()
 endif()

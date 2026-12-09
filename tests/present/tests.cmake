@@ -12,6 +12,10 @@ add_test(NAME present_swapcopy
 add_test(NAME present_bans
     COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/bans.cmake)
+# the GPU a run opens (tools/ctil/resolute/vulkan/gpupick.h) among stand-in devices (no device needed)
+add_test(NAME present_gpupick
+    COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${present_t}
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpupick -P ${present_t}/gpupick.cmake)
 # the build's GPU found among two drivers' and pinned to its own (cmake/vkgpuid.cmake), on a stand-in vulkaninfo
 if(NOT WIN32)
     add_test(NAME hostgpu_vkgpuid
@@ -134,6 +138,8 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND present_rsx)
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
             "-DINPUT=${present_lisp_pinned};${present_t}/frame.lisp" -DEXPECTED=${present_t}/gpu.out
+            # the device opened is the build's (cmake/vkgpuid.cmake): its name, said by the presenter
+            "-DWANT_DEVICE=${XSPE_VK_DEVICE_NAME}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present -P ${present_t}/gpu.cmake)
     set_tests_properties(present_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
     # the same frame with its arrays interleaved: the same pixels (interleave.lisp)

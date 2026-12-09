@@ -41,6 +41,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#if defined(__has_include)
+#if __has_include("vkgpu.h")
+#include "vkgpu.h" /* the build's GPU by identity (<build>/gen, cmake/vkgpuid.cmake) */
+#endif
+#endif
+#include "../../tools/ctil/resolute/vulkan/gpupick.h"
 
 static VkInstance inst;
 static VkPhysicalDevice pd;
@@ -200,14 +206,23 @@ static int open_device(void)
 		return -1;
 	if (vkEnumeratePhysicalDevices(inst, &n, pds) < 0 || n == 0)
 		return -1;
-	pd = pds[0];
-	for (i = 0; i < n; i++) {
+	{
+		/* the presenter's choice (gpupick.h): KIT_VK_DEVICE, else the build's GPU, else the first discrete */
+		VkGpuId ids[8];
+		VkGpuWant want;
 		VkPhysicalDeviceProperties pp;
-		vkGetPhysicalDeviceProperties(pds[i], &pp);
-		if (pp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
-			pd = pds[i];
-			break;
+		int why, bad, pick, has_want = vkgpu_build_want(&want);
+		for (i = 0; i < n; i++)
+			vkgpu_id_of(pds[i], &ids[i]);
+		pick = vkgpu_choose(ids, n, getenv("KIT_VK_DEVICE"), has_want ? &want : NULL, &why, &bad);
+		if (pick < 0) {
+			fprintf(stderr, "gpurun: the build's Vulkan device, %s, is none of this system's %u\n", want.name,
+				(unsigned)n);
+			return -1;
 		}
+		pd = pds[pick];
+		vkGetPhysicalDeviceProperties(pd, &pp);
+		fprintf(stderr, "gpurun: Vulkan device %d of %u, %s\n", pick, (unsigned)n, pp.deviceName);
 	}
 	vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, qp);
 	for (family = 0; family < nq; family++)

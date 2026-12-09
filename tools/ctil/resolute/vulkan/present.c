@@ -49,7 +49,7 @@
  * per chunk.
  *
  * Environment: KIT_VK_DEVICE=<n> (CTIL_ENV) picks a physical device (default: the
- * first discrete GPU); KIT_VK_UPLOAD_CHUNK=<MB> splits the upload buffer into chunks of
+ * build's device by identity, gpupick.h; with none, the first discrete GPU); KIT_VK_UPLOAD_CHUNK=<MB> splits the upload buffer into chunks of
  * at most that size (a test of the split); KIT_VK_OFF=<key>,... turns keys off as the
  * driver table does (a test of the other plans); KIT_PRESENT_DUMP=<dir> writes every
  * headless frame as <dir>/frame-NNNNN.ppm.
@@ -69,6 +69,12 @@
 #include "swapcopy.h"       /* swap_copy: guest bytes to host bytes, every n reversed */
 #include "unix.h"
 #include "vklimits.h"       /* this build's Vulkan limits, features, extensions (<build>/gen) */
+#if defined(__has_include)
+#if __has_include("vkgpu.h")
+#include "vkgpu.h"          /* this build's GPU by identity (<build>/gen, cmake/vkgpuid.cmake) */
+#endif
+#endif
+#include "gpupick.h"
 
 /* The paths of optional extensions compiled in: in a baked build those vklimits.h's constants allow (the build's
    device or profile has them), in a dynamic build (KIT_VK_DYNAMIC: vklimits.h's names read the run's device,
@@ -605,39 +611,37 @@ static int has_extension(VkExtensionProperties *ext, uint32_t n, const char *nam
 	return 0;
 }
 
-#ifndef CTIL_VK_GPU
-#define CTIL_VK_GPU (-1) /* no build-time GPU: the first discrete one */
-#endif
-
+/* the device the run opens (gpupick.h): KIT_VK_DEVICE, else the build's device by identity (<build>/gen/vkgpu.h),
+   else the first discrete GPU; said on stderr ("present: Vulkan device ...") */
 static int pick_device(void)
 {
 	VkPhysicalDevice pds[16];
-	uint32_t n = 16, i, pick = 0;
+	VkGpuId ids[16];
+	VkGpuWant want;
+	uint32_t n = 16, i;
+	int has_want = vkgpu_build_want(&want), why, env_bad, pick;
 	const char *env = getenv(CTIL_ENV("VK_DEVICE"));
+	VkPhysicalDeviceProperties pp;
+	static const char *const said[] = {"", "chosen by " CTIL_ENV("VK_DEVICE"), "the build's device",
+		"the first discrete GPU: a build with no device", "device 0: no discrete GPU, a build with no device"};
 	if (vkEnumeratePhysicalDevices(P.inst, &n, pds) < 0 || n == 0)
 		return -1;
-	if (env) {
-		char *end;
-		unsigned long given = strtoul(env, &end, 10);
-		if (end == env || *end || given >= n)
-			fprintf(stderr, "present: " CTIL_ENV("VK_DEVICE") "=%s is not a device of this system (0 to %u): "
-				"device 0 is opened\n", env, (unsigned)(n - 1));
-		else
-			pick = (uint32_t)given;
-	} else if (CTIL_VK_GPU >= 0 && (uint32_t)CTIL_VK_GPU < n) {
-		/* a device build: the GPU its limits were taken from (XSPE_VK_GPU) */
-		pick = (uint32_t)CTIL_VK_GPU;
-	} else {
-		for (i = 0; i < n; i++) {
-			VkPhysicalDeviceProperties pp;
-			vkGetPhysicalDeviceProperties(pds[i], &pp);
-			if (pp.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
-				pick = i;
-				break;
-			}
-		}
+	for (i = 0; i < n; i++)
+		vkgpu_id_of(pds[i], &ids[i]);
+	pick = vkgpu_choose(ids, n, env, has_want ? &want : NULL, &why, &env_bad);
+	if (env_bad)
+		fprintf(stderr, "present: " CTIL_ENV("VK_DEVICE") "=%s is not a device of this system (0 to %u): not used\n",
+			env, (unsigned)(n - 1));
+	if (pick < 0) {
+		fprintf(stderr, "present: this build is for the Vulkan device %s (vendor %#x, device %#x, driver %u), "
+			"which is none of this system's %u; " CTIL_ENV("VK_DEVICE") "=<n> opens another, with facts that "
+			"are not its own (docs/run.md, \"The GPU a run opens\")\n", want.name, (unsigned)want.vendor,
+			(unsigned)want.device, (unsigned)want.driver, (unsigned)n);
+		return -1;
 	}
 	P.pd = pds[pick];
+	vkGetPhysicalDeviceProperties(P.pd, &pp);
+	fprintf(stderr, "present: Vulkan device %d of %u, %s (%s)\n", pick, (unsigned)n, pp.deviceName, said[why]);
 	return 0;
 }
 

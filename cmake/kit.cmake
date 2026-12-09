@@ -416,10 +416,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
     endif()
     # XSPE_NATIVE_CFLAGS come with add_compile_options (a build is for the system it is made on)
     target_compile_options(${XSPE_PREFIX} PRIVATE -O2 -Wall -Wextra)
-    if(XSPE_VK_LIMITS STREQUAL "device")
-        # the GPU the build's limits come from is the one the binary opens
-        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_VK_GPU=${XSPE_VK_GPU})
-    endif()
+    # the GPU the build's limits come from is the one the binary opens: by its identity in <build>/gen/vkgpu.h
+    # (cmake/hostgpu.cmake, tools/ctil/resolute/vulkan/gpupick.h)
     add_dependencies(${XSPE_PREFIX} ${xspe_gpu_limits_target})
     # the unix resolute's host threads (src/sched, XSPE_THREADS_HOST)
     find_package(Threads REQUIRED)

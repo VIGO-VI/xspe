@@ -135,6 +135,8 @@
     (ps3sw-in-from w sh 13 5)
     (let ((f (if (= back 1) #xBF800000 #x3F800000)))
       (dotimes (c 4) (setf (aref (sh-in sh) (+ 56 c)) f)))
+    ;; 65536 steps: the interpreter's own guard against a program that does not end. The compiled path
+    ;; (presentswgrv.lisp) has none: its loops run their counts (docs/shade.md, "Translation to grv")
     (fp-run sh *ps3sw-fp* 65536)
     (when (= (sh-killed sh) 1)
       (return-from present:present-sw-fragment 0))

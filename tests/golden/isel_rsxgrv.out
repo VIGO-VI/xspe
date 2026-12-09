@@ -128,12 +128,13 @@ ife nested: 165 nodes live, 3080 match, 0 differ
 ife half: 282 nodes live, 3080 match, 0 differ
 loop al brk: 162 nodes live, 2310 match, 0 differ
 loop al nested: 251 nodes live, 2310 match, 0 differ
+brk in ife, inner loop again: 182 nodes live, 2310 match, 0 differ
 rep kil ret: 155 nodes live, 3080 match, 0 differ
-kil depth: 102 nodes live, 841 match, 0 differ
+kil depth: 102 nodes live, 547 match, 0 differ
 ddx ddy uniform quads: 67 nodes live, 1540 match, 0 differ
 ddx ddy differences: 67 nodes live, 1540 match, 0 differ
 samples: 102 nodes live, 770 match, 0 differ
 cal: refused: CAL: not done (the Cg compiler does not use it)
 texbem: refused: a bump-mapped sample (TEXBEM TXPBEM BEMLUM TIMESWTEX): not done
-total: 170611 match, 0 differ
+total: 172627 match, 0 differ
 [exit 0]

@@ -450,9 +450,16 @@
     (fp-write (vec4-bits (fconst :f32 1.0) (fmax2 x 0) (if (= (flt :f32 0 x) 1) (fpow :f32 y w) 0) (fconst :f32 1.0)))))
 (deffp fenct #x3D "Fence (no effect here)")
 (deffp fencb #x3E "Fence (no effect here)")
+;; the IFEs entered in the loop's body end with it: an entry whose else slot is before the loop's end
+;; is the body's (an IFE around the loop has its else at the end or after it). Left on the stack, an
+;; outer loop's next turn would find it at that else slot and jump to its end
 (deffp brk #x40 "Leave the innermost loop when the condition holds"
   (when (and (fp-cond-any cpu insn) (> (sh-loops cpu) 0))
     (let ((l (- (sh-loops cpu) 1)))
+      (loop
+        (unless (and (> (sh-ifs cpu) 0) (< (aref (sh-if-else cpu) (- (sh-ifs cpu) 1)) (aref (sh-loop-end cpu) l)))
+          (return))
+        (setf (sh-ifs cpu) (- (sh-ifs cpu) 1)))
       (setf (sh-next cpu) (aref (sh-loop-end cpu) l) (sh-loops cpu) l))))
 (deffp cal #x41 "Call (not done: the Cg compiler does not use it)")
 (deffp ife #x42 "If: the next slots up to else run when the condition holds, else those from else to end"

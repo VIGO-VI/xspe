@@ -285,6 +285,25 @@
                                    (rgt-a mov :dst 2 :src0 (rgt-r 3) :end t)))                         ; 8
                   #x40 :runs 6))
 
+;; a BRK in an IFE's then arm, the inner loop run again by the outer one: R2's sign flips each outer turn,
+;; so a lane that broke out in one turn takes the else arm in the next (fp.lisp's BRK leaves no IFE of
+;; the body on the stack: before, that entry sent the next turn from the else slot to the end)
+(rgt-add (rgt-run "brk in ife, inner loop again"
+                  (rgt-store (list (rgt-a mov :dst 2 :src0 (rgt-in 4) :attr 4)                        ; 0
+                                   (rgt-a mov :dst 0 :src0 (rgt-c))                                   ; 1
+                                   (rgt-k 0.0 0.0 0.0 0.0)                                            ; 2
+                                   (rgt-a loop :count 3 :start 0 :step 1 :endo 12)                    ; 3
+                                   (rgt-a mul :dst 2 :src0 (rgt-r 2) :src1 (rgt-c) :setcc t)          ; 4 RC0 = R2 := -R2
+                                   (rgt-k -1.0 -1.0 -1.0 -1.0)                                        ; 5
+                                   (rgt-a rep :count 2 :endo 11)                                      ; 6
+                                   (rgt-a ife :cond "gt" :csw "xxxx" :else 9 :endo 11)                ; 7
+                                   (rgt-a brk :cond "gt" :csw "xxxx")                                 ; 8
+                                   (rgt-a add :dst 0 :src0 (rgt-r 0) :src1 (rgt-c))                   ; 9 else
+                                   (rgt-k 1.0 2.0 3.0 4.0)                                            ; 10
+                                   (rgt-a add :dst 3 :src0 (rgt-r 3) :src1 (rgt-r 0))                 ; 11
+                                   (rgt-a mov :dst 4 :src0 (rgt-r 3) :end t)))                        ; 12
+                  #x40 :runs 6))
+
 (rgt-add (rgt-run "rep kil ret"
                   (rgt-store (list (rgt-a mov :dst 1 :src0 (rgt-in 4) :attr 4 :setcc t)                  ; 0
                                    (rgt-a rep :count 4 :endo 8)                                         ; 1

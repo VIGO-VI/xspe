@@ -266,13 +266,15 @@ takes; a full grv arena.
 graph by GRVRUN on eight lanes, with the same inputs (random values and
 IEEE's special values), and compares the presenter's outputs, R0..R5, the
 condition registers and the kill masks bit for bit: each operation alone,
-60 random programs, nested IFEs, LOOP and REP with BRK and aL, KIL, RET,
-derivatives against the quads' differences, and samples against the
-default hooks.
+60 random programs, nested IFEs, LOOP and REP with BRK and aL, a BRK in an
+IFE of an inner loop that the outer loop runs again, KIL, RET, derivatives
+against the quads' differences, and samples against the default hooks.
 
-Differences that stay: FP-RUN stops after 65536 steps, the graph does not;
-FP-RUN's BRK leaves the loop's IF entries on its stack (a fault in
-`fp.lisp`, seen only when an outer loop runs the inner one again).
+FP-RUN's limit of 65536 steps (`presentsw.lisp`) is the interpreter's own
+guard against a program that does not end; the graph and its compiled code
+have none: a loop's turns are its counts (at most 255 a loop, 4 loops
+nested), so a graph always ends. A program that reaches the limit in FP-RUN
+(more than 65536 instructions run) gives other outputs than its graph.
 
 ## The PS Vita's programs (`ISA.USSE`, `ussespv*.lisp`)
 

@@ -63,6 +63,31 @@ a host format's is its own (a VkFormat value), a guest format's is
 size` for vertex arrays, `#x12000 + c` colour and `#x12100 + z + 4f` depth
 surfaces). The abstract state holds codes; a host lowers them.
 
+### Guest code bases
+
+`texfmt-register` refuses a code another format has, but only when both are loaded: two ISAs that never
+share a build can still collide unseen, and collide the day a machine takes both. Each ISA's formats begin at
+a base of its own; a new one takes the next free base and adds its row here.
+
+| Base | Codes in use | Owner | Where |
+|---|---|---|---|
+| `#x10000` | `#x10000`-`#x100FF` textures; `#x11000` + 16 type + size vertex arrays; `#x12000` + c colour, `#x12100` + z + 4f depth surfaces | RSX (PS3) | `src/isa/rsx/format.lisp` |
+| `#x14000` | `#x14000` + format | Voodoo (textureMode) | `src/isa/voodoo/format.lisp` |
+| `#x14000` | `#x14000` and up, one per data and number format pair | GCN (pm4, PS4) | `src/isa/pm4/format.lisp` |
+| `#x15000` | `#x15000` textures, `#x15200` depth, `#x15300` vertex attributes, `#x15400` colour surfaces | GXM (Vita) | `src/isa/gxm/format.lisp` |
+| `#x16000` | `#x16000` + format, where the core has none of the same bits | NDS GX | `src/isa/ndsgx/format.lisp` |
+| `#x17000` | `#x17000` textures, `#x17100` colour buffers, `#x17200` depth | PICA200 (3DS) | `src/isa/pica/format.lisp` |
+| `#x18000` | `#x18000` and up, in the order of `mx-gfx-formats` | Maxwell (sm53, Switch) | `src/isa/sm53/fmtgfx.lisp` |
+| `#x18100` | `#x18100` the EFB's colour, `#x18200` its depth | GX (GameCube) | `src/isa/gx/state.lisp` |
+| `#x19000` | `#x19000` textures, `#x19100` vertex arrays, `#x19200` colour, `#x19300` zeta surfaces | NV2A (Xbox) | `src/isa/nv2a/format.lisp` |
+| `#x1A000` | `#x1A000` + 1024 scaled + 256 swap + format (to `#x1A7FF`) | Adreno | `src/isa/adreno/format.lisp` |
+| `#x1C000` | `#x1C000` + the place in `gen/formats.lisp` (316 entries: to `#x1C13B`) | Mali | `src/isa/mali/formats.lisp` |
+
+Two rows share a base: the Voodoo's and GCN's formats are both `#x14000` and up (each machine loads one of
+them today), and Maxwell's run upward from `#x18000` into GX's `#x18100` should they pass 256. The free bases
+are `#x13000`, `#x1B000` and `#x1D000` on. Host formats (`vk`, `dx12`, `mtl`) take their API's own values,
+below `#x10000`.
+
 ## The match
 
 `(texfmt-plan guest host)` tries, in order:

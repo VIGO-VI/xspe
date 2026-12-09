@@ -12,6 +12,9 @@
  *                                underrun made on purpose (a pause of two rings): it must be counted, and the
  *                                device's place must stay behind the writer
  *
+ *   audio_oss watch UNIT PID MS  another process's channel on pcm UNIT for MS milliseconds: the frames in its soft
+ *                                buffer and in the hardware's (SDL's latency in the kernel, beside the kit's)
+ *
  * A device that is not there (or busy) answers 77: ctest's SKIP_RETURN_CODE. Nothing here plays a sound: every
  * frame is zero.
  */
@@ -24,6 +27,9 @@
 #include <unistd.h>
 
 #include "oss.h"
+
+static int watch_pid;     /* the process whose channel is looked at: 0 this one */
+static long watch_sw;     /* its soft buffer's frames ready, at the last look; -1 none */
 
 #if defined(__FreeBSD__) && defined(XSPE_HAVE_SNDSTAT)
 #include <sys/ioctl.h>
@@ -41,6 +47,7 @@ static long sndstat_hw(int unit, int print)
 	size_t ndsps, i;
 	long frames = -1;
 	int fd = open("/dev/sndstat", O_RDONLY);
+	watch_sw = -1;
 	if (fd < 0)
 		return -1;
 	if (ioctl(fd, SNDSTIOC_REFRESH_DEVS, NULL) != 0 || ioctl(fd, SNDSTIOC_GET_DEVS, &arg) != 0 || !arg.nbytes) {
@@ -78,8 +85,9 @@ static long sndstat_hw(int unit, int print)
 		ch = nvlist_get_nvlist_array(pi, SNDST_DSPS_SOUND4_CHAN_INFO, &nch);
 		for (j = 0; j < nch; j++) {
 			const char *parent;
-			if ((int)nvlist_get_number(ch[j], SNDST_DSPS_SOUND4_CHAN_PID) != (int)getpid())
+			if ((int)nvlist_get_number(ch[j], SNDST_DSPS_SOUND4_CHAN_PID) != (watch_pid ? watch_pid : (int)getpid()))
 				continue;
+			watch_sw = (long)nvlist_get_number(ch[j], SNDST_DSPS_SOUND4_CHAN_SWBUF_READY) / 4;
 			parent = nvlist_get_string(ch[j], SNDST_DSPS_SOUND4_CHAN_PARENTCHAN);
 			if (print)
 				printf("  our channel %s: soft buffer %d x %d bytes; feeder chain: %s\n",
@@ -243,6 +251,34 @@ static int play(const char *dev, unsigned ms, int force_write)
 	return fails ? 1 : 0;
 }
 
+/* another process's channel on UNIT, for MS: the frames queued in its soft buffer and in the hardware's (another
+   host's latency in the kernel: SDL's, beside the kit's own) */
+static int watch(int unit, int pid, unsigned ms)
+{
+	unsigned i, n = 0;
+	double sw = 0, hw = 0;
+	long sw_max = 0, hw_max = 0;
+	watch_pid = pid;
+	for (i = 0; i < ms / 5; i++) {
+		long h = sndstat_hw(unit, n == 0 && i > 20);
+		if (watch_sw >= 0 && h >= 0 && i > 20) {
+			sw += watch_sw;
+			hw += h;
+			sw_max = watch_sw > sw_max ? watch_sw : sw_max;
+			hw_max = h > hw_max ? h : hw_max;
+			n++;
+		}
+		sleep_us(5000);
+	}
+	if (!n) {
+		printf("pid %d has no channel on pcm%d\n", pid, unit);
+		return 1;
+	}
+	printf("pid %d on pcm%d: the soft buffer %.0f frames on average (%ld at most), the hardware's %.0f (%ld), "
+	       "%d samples\n", pid, unit, sw / n, sw_max, hw / n, hw_max, (int)n);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	struct oss_out o;
@@ -257,6 +293,8 @@ int main(int argc, char **argv)
 	}
 	if (argc >= 3 && !strcmp(argv[1], "probe"))
 		return probe(argv[2]);
+	if (argc >= 5 && !strcmp(argv[1], "watch"))
+		return watch(atoi(argv[2]), atoi(argv[3]), (unsigned)strtoul(argv[4], NULL, 10));
 	if (argc >= 4 && !strcmp(argv[1], "play") && !*argv[2]) {
 		printf("no device: XSPE_TEST_OSS_DEV is not set (an OSS device that may play silence): skipped\n");
 		return 77;

@@ -266,10 +266,10 @@ the hardware's.
 |---|---|---|
 | before: `audio-put` / `host-audio-block` to SDL | 4: the f32 staging block, the f32 mix, the s16 block, SDL's queue (then SDL's pass into the device buffer) | SDL's queue, up to 200 ms (9600 at 48 kHz), plus the device's buffer |
 | reference, `KIT_AUDIO_OUT` | 0 (`fwrite` from the ring) | none: a period is written when it ends |
-| reference, SDL 3 | 0 of ours; SDL's one pass from the ring into the device's buffer (its conversion, which a device owned by SDL needs) | the ring: `KIT_AUDIO_PERIOD` x `KIT_AUDIO_PERIODS` (2048, 42.7 ms at 48 kHz, by default), plus the device's buffer |
+| reference, SDL 3 | 0 of ours; SDL's one pass from the ring into the device's buffer (its conversion, which a device owned by SDL needs) | the ring: `KIT_AUDIO_PERIOD` x `KIT_AUDIO_PERIODS` (2048, 42.7 ms at 48 kHz, by default), plus the device's buffer. Measured on pcm2 with SDL's dsp driver: SDL's channel 2 x 4096 bytes, 1181 frames in it on average and 512 in the hardware's buffer (35 ms in the kernel), after what SDL queues (not measured: up to the ring) |
 | SDL 3's mixer (`os`) | the same: SDL resamples in its one pass | the same, at the machine's rate (2048 at 44.1 kHz: 46.4 ms) |
-| reference, OSS mapped (`KIT_AUDIO=oss`) | 0: the mixer writes the device's buffer (the kernel's vchan mixer then reads it into the hardware's buffer: the driver's pass, as SDL's) | the ring (2048 frames by default, 42.7 ms at 48 kHz; measured 36 to 38 ms on average, the mixer waiting with it full) plus the hardware's buffer (2 x 1024 bytes on pcm0 to pcm2: up to 10.7 ms) |
-| reference, OSS written (the map refused) | 1: `write(2)` into the kernel's soft buffer | the same: GETODELAY measured 38 ms on average, plus the hardware's buffer |
+| reference, OSS mapped (`KIT_AUDIO=oss`) | 0: the mixer writes the device's buffer (the kernel's vchan mixer then reads it into the hardware's buffer: the driver's pass, as SDL's) | the ring, which the mixer keeps nearly full while it waits, plus the hardware's buffer. Measured on pcm2 (the NES kit, /dev/sndstat): 1792 + 512 frames, 48 ms, with the default ring; 768 + 512, 26.7 ms, with `KIT_AUDIO_PERIODS=4` |
+| reference, OSS written (the map refused; a ring smaller than a page) | 1: `write(2)` into the kernel's soft buffer | the same: GETODELAY 38 ms on average with the default ring (`audio_oss_play_write`); 470 + 512 frames, 20.5 ms, with 4 x 128 frames, where the driver counted an underrun under load |
 | win32, `KIT_AUDIO_OUT` | 1 (through `host_mem_read8`: the resolute has no pointer into guest memory) | none |
 | Sound Blaster 16 (designed) | 0: the mixer writes the DMA buffer | two halves: 2 x the period (with 2 x 256 at 22050 Hz, 23 ms) |
 

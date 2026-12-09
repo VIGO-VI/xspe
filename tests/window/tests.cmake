@@ -56,3 +56,28 @@ foreach(host ${window_backends})
         endforeach()
     endif()
 endforeach()
+# the X11 input back ends with their window (input.c): XTEST's keys and buttons through the HID state, the focus,
+# and the latency from the request to the state; sdl3 on the same Xvfb (SDL's x11 driver) for the comparison
+set(window_inputs)
+if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_raw)
+    list(APPEND window_inputs x11_raw:x11_raw x11_raw:x11_raw_xi2 x11_raw:x11_raw_core)
+endif()
+if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xcb AND TARGET PkgConfig::XSPE_PC_XCB_XINPUT)
+    list(APPEND window_inputs x11_xcb:x11_xinput x11_xcb:x11_core)
+endif()
+if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_x11_xlib AND TARGET PkgConfig::XSPE_PC_XCB_XINPUT)
+    list(APPEND window_inputs x11_xlib:x11_xinput)
+endif()
+if(XSPE_HOST_AVAIL_XSPE_WINDOW_HOST_sdl3)
+    list(APPEND window_inputs sdl3:sdl3)
+endif()
+foreach(pair ${window_inputs})
+    string(REPLACE ":" ";" pair ${pair})
+    list(GET pair 0 wh)
+    list(GET pair 1 ih)
+    add_test(NAME window_hid_${wh}_${ih}
+        COMMAND ${CMAKE_COMMAND} ${XSPE_CC_ARG} -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DT=${window_t}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/window_hid -DHOST=${wh} -DINPUT=${ih} -DSDLINC=${XSPE_SDL3_INCLUDE}
+            -DSDLLIB=${window_sdllib} -P ${window_t}/input.cmake)
+    set_tests_properties(window_hid_${wh}_${ih} PROPERTIES SKIP_REGULAR_EXPRESSION "skipped" RUN_SERIAL TRUE)
+endforeach()

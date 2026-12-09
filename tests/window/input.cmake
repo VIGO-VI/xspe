@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# An X11 input back end with its window back end against an Xvfb of its own (input.c): the pair compiled as a kit
+# compiles it, then run; the keys, the keypad, the pointer, the focus, and the latency from XTEST's flush to the HID
+# state printed. sdl3 runs on the same Xvfb through SDL's x11 video driver, for the comparison.
+# cmake -DCC=... -DRT=<resolute dir> -DT=<tests/window> -DOUT=dir -DHOST=x11_raw|x11_xcb|x11_xlib|sdl3
+#       -DINPUT=x11_raw|x11_raw_xi2|x11_raw_core|x11_xinput|x11_core|sdl3 [-DSDLINC=... -DSDLLIB=...] -P input.cmake
+set(tag ${HOST}_${INPUT})
+file(MAKE_DIRECTORY ${OUT}/${tag})
+set(defs -DCTIL_PREFIX=t_ "-DCTIL_WINDOW_HOST=\"${HOST}\"" "-DCTIL_INPUT_NAME=\"${INPUT}\"" -DCTIL_INPUT_EXTERN
+    -DCTIL_WINDOW_NO_VULKAN -DCTIL_SDL3_NO_VULKAN -DKIT_MODEL_WINDOW_DYNAMIC=1)
+set(inc -I${RT}/common -I${RT}/window -I${RT}/hid -I/usr/local/include)
+set(libs -L/usr/local/lib -lxcb -lxcb-xtest)
+set(env)
+if(HOST STREQUAL "x11_raw")
+    list(APPEND defs -DCTIL_WINDOW_X11 -DCTIL_WINDOW_X11_RAW -DCTIL_XRAW_INPUT)
+    set(srcs ${RT}/window/winxraw.c ${RT}/hid/hidxraw.c)
+    if(NOT INPUT STREQUAL "x11_raw_core")
+        list(APPEND defs -DCTIL_XRAW_XI2)
+    endif()
+    if(INPUT STREQUAL "x11_raw_xi2")
+        list(APPEND defs -DCTIL_XRAW_XI2_ONLY)
+    endif()
+elseif(HOST STREQUAL "x11_xcb" OR HOST STREQUAL "x11_xlib")
+    list(APPEND defs -DCTIL_WINDOW_X11 -DCTIL_HAVE_XCB_RANDR -DCTIL_HAVE_XCB_RENDER -DCTIL_HAVE_XCB_PRESENT
+        -DCTIL_XCB_INPUT)
+    list(APPEND libs -lxcb-shm -lxcb-randr -lxcb-render -lxcb-present -lxcb-xinput)
+    if(INPUT STREQUAL "x11_xinput")
+        list(APPEND defs -DCTIL_XCB_XI2)
+    endif()
+    if(HOST STREQUAL "x11_xlib")
+        list(APPEND defs -DCTIL_WINDOW_X11_XLIB)
+        set(srcs ${RT}/window/winxlib.c ${RT}/hid/hidxcb.c)
+        list(APPEND libs -lX11 -lX11-xcb)
+    else()
+        list(APPEND defs -DCTIL_WINDOW_X11_XCB)
+        set(srcs ${RT}/window/winx11.c ${RT}/hid/hidxcb.c)
+    endif()
+elseif(HOST STREQUAL "sdl3")
+    list(APPEND defs -DCTIL_WINDOW_SDL3 -DCTIL_WINDOW_SDL -DCTIL_HAVE_SDL3)
+    set(srcs ${RT}/window/winsdl.c ${RT}/sdl3/sdl3.c ${RT}/sdl3/hidsdl.c)
+    list(APPEND inc -I${RT}/sdl3 -I${SDLINC})
+    list(APPEND libs -L${SDLLIB} -lSDL3 -Wl,-rpath,${SDLLIB} -lm -pthread)
+    set(env ${CMAKE_COMMAND} -E env SDL_VIDEODRIVER=x11)
+else()
+    message(FATAL_ERROR "input.cmake: HOST=${HOST}")
+endif()
+execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror ${defs} ${inc} ${T}/input.c ${RT}/window/window.c
+        ${srcs} ${libs} -o ${OUT}/${tag}/input
+    ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "input.c with ${HOST} / ${INPUT}: ${err}")
+endif()
+execute_process(COMMAND ${env} sh ${T}/xvfb.sh ${OUT}/${tag} ${OUT}/${tag}/input
+    OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 120)
+message("${out}${err}")
+if(rc EQUAL 77 OR "${out}" MATCHES "^skipped")
+    message("skipped (${HOST} / ${INPUT})")
+elseif(NOT rc EQUAL 0)
+    message(FATAL_ERROR "${HOST} / ${INPUT}: exit ${rc}")
+endif()

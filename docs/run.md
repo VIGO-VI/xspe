@@ -523,10 +523,18 @@ page ("Each machine's page").
 | `KIT_AUDIO_RESAMPLE` |  | the audio state's resampling to the output rate: `hold`, `nearest`, `linear`, `gauss-spu` or `sinc` (default: the machine's own, as before the audio state: `hold`, the N64's `linear`) |
 | `KIT_AUDIO_FORMAT` |  | the audio state's ring and `KIT_AUDIO_OUT`'s samples: `s16le`, `s16be`, `s8` or `u8` (default `s16le`) |
 | `KIT_AUDIO_MIX` |  | `os`: the ring at the machine's own rate, the host's mixer resamples it (SDL's stream, the kernel's feeder, ALSA's plug, the server) (default `ref`: the reference resamples) |
-| `KIT_AUDIO` |  | `none`: no audio; the build's host by name (`sdl`, `oss`, `alsa`, `pulse`, `pipewire`, `asio`: `XSPE_AUDIO_HOST`, [audio.md](audio.md), "Hosts"): played even with `KIT_AUDIO_OUT` (default: played, unless `KIT_AUDIO_OUT` writes a file). The host is chosen when the kit is built, not here |
-| `KIT_AUDIO_DEV` |  | the device host's device: OSS's (default `/dev/dsp`, FreeBSD's default unit; `/dev/dspN` a unit), ALSA's PCM (default `default`; `hw:N` maps the device's buffer), PulseAudio's sink, PipeWire's target node (default: the server's default) |
+| `KIT_AUDIO` |  | `none`: no audio; the build's host by name (`sdl`, `oss`, `alsa`, `pulse`, `pipewire`, `asio`: `XSPE_AUDIO_HOST`, [audio.md](audio.md), "Hosts"): played even with `KIT_AUDIO_OUT`; in a build with no wait (`XSPE_AUDIO_PACE=free`) the device plays only then (default: played, unless `KIT_AUDIO_OUT` writes a file). The host is chosen when the kit is built, not here |
+| `KIT_AUDIO_DEV` |  | the device host's device: OSS's (default `/dev/dsp`, FreeBSD's default unit; `/dev/dspN` a unit), ALSA's PCM (default `default`; `hw:N`: the mixer stores into the device's buffer), PulseAudio's sink, PipeWire's target node (default: the server's default) |
 | `KIT_ASIO_DRIVER` |  | a build with the ASIO audio host (`XSPE_AUDIO_HOST=asio`, Windows): the driver, by its name under `HKEY_LOCAL_MACHINE\SOFTWARE\ASIO` (default: the first there); one not there is refused, with the names there are ([audio.md](audio.md), "ASIO"). `KIT_AUDIO_RATE` asks the driver's rate (else its own) and `KIT_AUDIO_PERIOD` its buffer size (else its preferred) |
 | `KIT_AUDIO_QUEUE` |  | `adaptive`: SDL's queue held at a target that the device's underruns raise, by the stream's rate (default: the queue as deep as it filled while the device opened, a block dropped over 200 ms) |
+
+The wait for the audio device is a build option, `-DXSPE_AUDIO_PACE`:
+`device` (the machine waits when the device's ring is full; the default
+with `XSPE_ENABLE_TESTING` OFF) or `free` (no wait is compiled: a full ring
+drops the period, and a device host plays only when `KIT_AUDIO` names it;
+the default with `XSPE_ENABLE_TESTING` ON, so the tests' kits run at the
+machine's speed). `nes_pcm_bits` needs `device` and is skipped otherwise
+([audio.md](audio.md), "Pacing").
 
 A setting is declared where its option would be: `(:setting "--option"
 "NAME" ...)`, or `(:env "NAME" ...)` for one with no option, in

@@ -152,25 +152,33 @@ s16le, said once. `lib_audout` checks every sample of each format.
 
 | Host function | What |
 |---|---|
-| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for (255: none, so the machine's own: `aout-rule`; `KIT_AUDIO_RESAMPLE` unset), 5 the ring's sample format (a code of `aud-format`), 6 1 when the host paces the machine, 7 1 when the host keeps the ring itself (below) |
-| `host-audio-open ea rate` | the mixer offers a ring at guest EA and says its own rate (0: none) -> the guest address of the ring it must write: EA, or the host's own buffer mapped into the guest's space; 0: no output (the audio off) |
+| `host-audio-info what` | 0 the ring's rate (after the open), 1 the ring's frames, 2 a period's frames, 3 the channels (2), 4 the resampling rule the host asks for (255: none, so the machine's own: `aout-rule`; `KIT_AUDIO_RESAMPLE` unset), 5 the ring's sample format (a code of `aud-format`), 6 1 when the host paces the machine |
+| `host-audio-open ea rate` | the mixer offers a ring at guest EA and says its own rate (0: none) -> the guest address of the ring it must write: EA, or the host's own buffer mapped into the guest's space; 0: no output (the audio off). A host that keeps the ring is offered 0 and answers 1 |
+| `host-audio-begin at frames` | a host that keeps the ring: the period whose first frame in the ring is AT starts; the host takes its buffer for it (the device's, waited for in a paced build) |
 | `host-audio-commit ea frames end` | a period is written: from now it is the host's -> the frames the host has given back (played or dropped), in all |
 | `host-audio-played` | -> the same, asked again |
 | `host-audio-wait frames` | a host that paces: return when it has given back FRAMES frames in all -> the frames given back |
-| `host-audio-store i l r` | a host that keeps the ring: the stereo s16 frame L R into the ring's frame I, in the device's format and layout; inline in the resolute's header |
+| `host-audio-store i l r` | a host that keeps the ring: the stereo s16 frame L R into frame I of the period begun, in the device's format and layout; inline in the resolute's header |
 
-A host whose device's buffers cannot be in guest memory (ASIO: the driver
-allocates them, a buffer a channel, and nothing maps them elsewhere) keeps
-the ring itself: `host-audio-info 7` is 1, the mixer allocates no ring,
-`host-audio-open` is offered EA 0 (and answers 1 for output), and each
-frame goes to `host-audio-store` by its place in the ring, which writes it
-in the device's sample format and layout (non-interleaved, planar)
-straight into the device's buffer: inline, so the mixer's write is a store,
-not a call, and nothing is copied. `host-audio-commit`'s EA is then the
-period's first frame in the ring; formats 5 and channels 3 are the host's
-own business. `lib_audout` runs the reference host that way (the frames
-those of the s16le ring, at once and paced), `lower_audstore` the lowered
-C with a test header's store.
+A host whose device's buffers cannot be in guest memory keeps the ring
+itself. The device or the server gives its buffers, at addresses it
+chooses, a period at a time: ASIO's driver (a buffer a channel), ALSA's
+`snd_pcm_mmap_begin`, PulseAudio's `pa_stream_begin_write`, a dequeued
+PipeWire buffer. Such a host is "store" in the host table of
+`cmake/switch.cmake`, and the build has the switch `audio-store`: one
+mechanism for all of them, chosen when the kit is built (no run-time
+test). The mixer allocates no ring; `host-audio-open` is offered EA 0 and
+answers 1. At the start of each period (after the wait, and when the
+period is not dropped) the mixer calls `host-audio-begin`: the host takes
+its buffer for the period. Each frame goes to `host-audio-store` by its
+place in the period, which writes it in the device's sample format and
+layout straight into that buffer: inline (the resolute's header; the unix
+resolute's `pcmput.h`), so the mixer's write is a store, not a call, and
+nothing is copied. `host-audio-commit` gives the period to the host (its
+EA is the period's first frame in the ring). Formats 5 and channels 3 are
+the host's own business. `lib_audout_store` runs the reference host that
+way (the frames those of the s16le ring, at once and paced),
+`lower_audstore` the lowered C with a test header's begin and store.
 
 Ownership: the period being filled is the mixer's; a committed one is the
 host's until the frames it gave back pass it. The mixer starts a period
@@ -191,6 +199,32 @@ ahead of the device). Then:
 
 So the mixer runs at most the ring's frames ahead of the device.
 
+### Pacing
+
+The wait for the device is a build option, `XSPE_AUDIO_PACE`
+(`cmake/switch.cmake`):
+
+* `device`: as above. A host whose device paces makes the machine wait in
+  `host-audio-wait`. The default when `XSPE_ENABLE_TESTING` is OFF.
+* `free`: no wait is compiled (the switch `audio-free`: the mixer has no
+  call to `aout-wait`; the unix resolute's `CTIL_AUDIO_PACE_FREE`). A full
+  ring drops the period, as with an OS mixer; `host-audio-info` 6 is 0. A
+  device host opens its device only when `KIT_AUDIO` names it; else the
+  kit writes `KIT_AUDIO_OUT` alone. A host that keeps the ring and has no
+  room for a period stores it in a period of the resolute's own, drops
+  it, and says the count at the exit. The default when
+  `XSPE_ENABLE_TESTING` is ON: the tests' kits (the build folder's own
+  kit, which the `run_*` and `auto_*` tests use, and the DOS kits of
+  `tests/doskit.cmake`) run at the machine's speed and never wait for a
+  sound card.
+
+The tests about pacing need `device`: `nes_pcm_bits` (nothing dropped
+because the mixer waits) runs only in such a build, and says it is
+skipped in a free build. `lib_audout_free` runs the reference with no
+wait (a host that paces, and a card: the periods dropped, no wait). The
+DOS card tests (`dos_sbout_*`, `dos_gusout_*`) build their programs with
+ctil directly, not through a kit, so they are paced as before.
+
 `audio-put` (one 48 kHz stereo f32 frame) is the simplest stream over the
 ring, for the machines not converted: its frames to s16 by `aud-f32-s16`,
 then to the ring's rate by the host's rule. At 48 kHz their files are the
@@ -209,9 +243,9 @@ table says the platforms each value builds on.
 | `pcm` (the default) | all | the platform's: FreeBSD and DragonFly `oss`; Linux `pipewire`, `pulse` or `alsa`, the first whose library pkg-config finds; else `sdl3`; on DOS the Sound Blaster or the GUS found |
 | `sdl3` | unix | SDL 3's stream (`sdl3.c`): its queue, its resampler, behind the OS mixer; does not pace |
 | `oss` | FreeBSD, DragonFly, Linux, NetBSD | an OSS device (`oss.c`), its buffer the ring |
-| `alsa` | Linux, FreeBSD, DragonFly | an ALSA PCM (`alsa.c`), mmap'd; a hw PCM's buffer the ring |
-| `pulse` | Linux, the BSDs | a PulseAudio stream (`pulse.c`), the asynchronous API |
-| `pipewire` | Linux, FreeBSD, DragonFly | a PipeWire stream (`pipewire.c`), its real-time process callback |
+| `alsa` | Linux, FreeBSD, DragonFly | an ALSA PCM (`alsa.c`), mmap'd; its buffer the ring, kept by the host |
+| `pulse` | Linux, the BSDs | a PulseAudio stream (`pulse.c`), the asynchronous API; the stream's buffer the ring, kept by the host |
+| `pipewire` | Linux, FreeBSD, DragonFly | a PipeWire stream (`pipewire.c`); its queued buffers the ring, kept by the host |
 | `asio` | Windows | an ASIO driver (the win32 resolute's `asio.c`), its double buffers the ring, kept by the host ([ASIO](#asio)) |
 | `sb`, `gus` | DOS | that card alone ([Synth hosts](#synth-hosts)) |
 | `opl2`, `opl3`, `speaker` | DOS | a sound chip playing the audio state as partials on its voices ([Synth hosts](#synth-hosts)) |
@@ -230,10 +264,13 @@ swapped for another. At run time `KIT_AUDIO=none` turns the sound off,
 build's host plays and writes the file both (a check); `KIT_AUDIO_DEV`
 names the host's device. The switches `audio-sdl3`, `audio-oss`,
 `audio-alsa`, `audio-pulse`, `audio-pipewire`, `audio-asio` and `audio-none` tell the
-builds apart in `gen/build.lisp`.
+builds apart in `gen/build.lisp`; `audio-store` is on for the hosts that
+keep the ring (alsa, pulse, pipewire, asio), and `audio-free` in a build
+with no wait ([Pacing](#pacing)).
 
 Every device host (OSS, ALSA, PulseAudio, PipeWire) paces the machine
-(`host-audio-info` 6 is 1) and drops nothing; each says what it was
+(`host-audio-info` 6 is 1, in a build with `XSPE_AUDIO_PACE=device`) and
+drops nothing; each says what it was
 granted, counts its underruns and says them at the exit, and gives the
 same answers to the same calls, so the resolute's audio code is one.
 
@@ -312,30 +349,25 @@ same answers to the same calls, so the resolute's audio code is one.
   with mmap'd interleaved access (plain `snd_pcm_writei` where a PCM refuses
   it), the ring's format (a format the PCM refuses gives s16le), 2
   channels, the rate (`KIT_AUDIO_RATE`, else 48000), a period of
-  `KIT_AUDIO_PERIOD` and a buffer of `KIT_AUDIO_PERIODS` of them; the
-  device starts when its buffer is full (the start threshold) and a wait
-  wakes at a period free (`avail_min`). Two ways to the device:
-  * a **hw** PCM (Linux, `hw:N`): the kernel's DMA buffer, which alsa-lib
-    maps from the PCM's descriptor at offset 0 (`SNDRV_PCM_MMAP_OFFSET_DATA`
-    [LINUX-ASOUND-H]), is mapped again over the ring's pages in guest
-    memory, as the OSS host maps `/dev/dsp`: the ring IS the device's
-    buffer, the mixer writes it, and a committed period is only
-    `snd_pcm_mmap_commit` (no byte moved). The map is checked by a byte
-    written through it and read back through `snd_pcm_mmap_begin`'s areas;
-    one that does not alias is undone and the copy is taken. The frames
-    given back are those the device played.
-  * any other PCM (`plug`, `dmix`, `pulse`, `pipewire`, and on FreeBSD
-    alsa-plugins' OSS bridge `oss:/dev/dspN` [ALSA-PLUGINS], which the
-    `default` PCM is there): its buffer is alsa-lib's own memory, so the
-    ring is two periods in guest memory and each committed period is copied
-    once into the areas `snd_pcm_mmap_begin` gives, then committed. The
-    plugin's own pass follows (the OSS bridge's `write(2)`, as SDL's).
-
-  The mixer with the ring full waits in `snd_pcm_wait` (a period at most).
-  An xrun (`-EPIPE`: the machine slower than the device) is recovered by
-  `snd_pcm_recover` and counted; the device starts again when its buffer is
-  full. With the ring as the device's buffer, ALSA's place after a recover
-  is brought back to the ring's by silence committed up to it.
+  `KIT_AUDIO_PERIOD`, a whole number of periods
+  (`snd_pcm_hw_params_set_periods_integer`), and a buffer of
+  `KIT_AUDIO_PERIODS` of them; the device starts when its buffer is full
+  (the start threshold) and a wait wakes at a period free (`avail_min`).
+  The host keeps the ring: ALSA's buffer is the ring. `host-audio-begin`
+  takes the area `snd_pcm_mmap_begin` gives for the next period (waiting
+  in `snd_pcm_wait` while the buffer is full), the mixer stores each frame
+  there, and `host-audio-commit` is `snd_pcm_mmap_commit`: no byte moved
+  by us, on every PCM. On a hw PCM (Linux, `hw:N`) that area is the
+  kernel's DMA buffer; on a plugin PCM (`plug`, `dmix`, `pulse`,
+  `pipewire`, and on FreeBSD alsa-plugins' OSS bridge `oss:/dev/dspN`
+  [ALSA-PLUGINS], which the `default` PCM is there) it is alsa-lib's
+  buffer, and the plugin's own pass follows (the OSS bridge's `write(2)`,
+  as SDL's). An xrun (`-EPIPE`: the machine slower than the device) is
+  recovered by `snd_pcm_recover` and counted; the device starts again
+  when its buffer is full. After a recover the next begin pads with
+  silence until ALSA's place is on a period again. The frames given back
+  are those committed less those ALSA still holds (its buffer less
+  `snd_pcm_avail_update`).
 * **PulseAudio** (`XSPE_AUDIO_HOST=pulse`, `pulse.c`, libpulse's
   asynchronous API [PA-API], not `pa_simple`): a threaded main loop, a
   context on the user's server (never one spawned: `PA_CONTEXT_NOAUTOSPAWN`),
@@ -344,44 +376,61 @@ same answers to the same calls, so the resolute's audio code is one.
   of `KIT_AUDIO_PERIOD` x `KIT_AUDIO_PERIODS` frames and a minimum request
   of a period with `PA_STREAM_ADJUST_LATENCY`, so the target is the whole
   latency (the server sizes the sink's buffer to it); the prebuffer is the
-  default, so the stream starts full. The ring is two periods in guest
-  memory; a committed period goes to the server as soon as the stream takes
-  it: `pa_stream_begin_write` gives memory of the server's pool (the shared
-  memory the server reads), the period is copied there once, and
-  `pa_stream_write` hands it over with no copy after. The stream's buffer
-  paces: with it full the ring fills and the mixer waits. Underruns are the
-  server's (`pa_stream_set_underflow_callback`).
+  default, so the stream starts full. The host keeps the ring: the
+  stream's buffer is the ring, of the target's periods (the granted
+  target over a period). `host-audio-begin` waits (in a paced build) until
+  the stream can take a period, then `pa_stream_begin_write` gives memory
+  of the server's pool (the shared memory the server reads); the mixer
+  stores the period there, and `host-audio-commit` is `pa_stream_write`
+  with that same pointer, which hands the block over by reference: no copy
+  by us. A block smaller than a period is refused, said, and that period
+  written. The frames given back are those committed less those the
+  stream holds (the target less `pa_stream_writable_size`). Underruns are
+  the server's (`pa_stream_set_underflow_callback`).
 * **PipeWire** (`XSPE_AUDIO_HOST=pipewire`, `pipewire.c`, `pw_stream`
   [PW-STREAM]): a thread loop and a playback stream (media.role Game, its
   target `KIT_AUDIO_DEV` when set), connected with
-  `PW_STREAM_FLAG_AUTOCONNECT | MAP_BUFFERS | RT_PROCESS | INACTIVE`, in the
-  ring's format, its `node.latency` the period over the rate, so the graph's
-  quantum is the period. The ring is `KIT_AUDIO_PERIODS` periods in guest
-  memory. The process callback runs on the graph's real-time thread (no hop
-  to a loop, no lock, no system call): it dequeues the stream's buffer,
-  copies the frames the graph asks for (`pw_buffer.requested`) from the
-  ring's committed frames into it, once, and queues it; that buffer is what
-  the stream's converter reads. The callback and the mixer share two
-  counters (C11 atomics): bytes committed, bytes played. A cycle that finds
-  fewer frames than asked plays silence for the rest and is counted as an
-  underrun. The graph's clock (the device's, or a null sink's timer) paces
-  the machine. The stream starts (`pw_stream_set_active`) when the ring is
-  full.
-
-  Why the servers' paths copy once, where OSS and ALSA's hw copy nothing: the
-  mixer writes the ring at guest addresses, so a buffer it writes directly
-  must be mapped into guest memory at the ring's address. A kernel DMA
-  buffer can be (a descriptor's pages, mapped again with `MAP_FIXED`).
-  PulseAudio's pool blocks and PipeWire's buffers are the server's memory,
-  handed out a request or a cycle at a time at addresses the library
-  chooses; mapping them over the ring would need page-sized periods (1024
-  frames of s16 stereo: 21 ms) and the library's buffer order to follow the
-  ring's. The one copy is into the memory the server reads, so it is the
-  only pass between the mixer and the server, as SDL's own pass is.
+  `PW_STREAM_FLAG_AUTOCONNECT | MAP_BUFFERS | RT_PROCESS`, in the ring's
+  format, its `node.latency` the period over the rate, so the graph's
+  quantum is the period. Its `SPA_PARAM_Buffers` asks for
+  `KIT_AUDIO_PERIODS` + 2 buffers of one period each; the ring is the
+  buffers granted less 2 (3 at least are needed). The host keeps the
+  ring, and the handoff is PipeWire's own queues: `host-audio-begin`, on
+  the machine's thread, is `pw_stream_dequeue_buffer` (in a paced build it
+  sleeps a quarter period between tries); the mixer stores the period in
+  that buffer's memory; `host-audio-commit` sets the chunk (offset 0, the
+  period's bytes, the stride) and `pw_buffer.size` and calls
+  `pw_stream_queue_buffer`. The stream's header allows this: "It is also
+  possible to dequeue, process and queue a buffer from a helper thread"
+  [PW-STREAM]. In PipeWire 1.6.9 the two queues are single-producer
+  single-consumer rings (`spa_ringbuffer`, `queue_push` and `queue_pop` in
+  `src/pipewire/stream.c` [PW-SRC]), with no lock. The graph's thread takes
+  queued buffers itself; the process callback is called only when it has
+  none, and then it adds 1 to the underrun count (one C11 atomic): no
+  lock, no system call, nothing copied on the real-time thread. The stream
+  is not INACTIVE: PipeWire 1.6.9 gives the buffers only to a stream that
+  runs (measured: none while paused), and the first begin needs one, so
+  the graph plays silence until the first period is queued; underruns
+  count from the ring's first fill. `ASYNC` is not set. The frames given
+  back are those committed less those queued (`pw_stream_get_time_n`'s
+  `queued`). The graph's clock (the device's, or a null sink's timer)
+  paces the machine.
+* **SDL 3** cannot be given a buffer to write in: SDL 3.4.16's device
+  thread (`SDL_PlaybackAudioThreadIterate` in `src/audio/SDL_audio.c`
+  [SDL3-SRC]) takes the device's buffer from the back end
+  (`device->GetDeviceBuf`) and fills it itself, on its simple path by
+  `SDL_GetAudioStreamDataAdjustGain(stream, device_buffer, ...)` from the
+  stream, so the stream's data is always converted or copied once by SDL
+  into that buffer. The public API gives no pointer to the device's buffer
+  (`SDL_PutAudioStreamData` copies; a postmix callback sees the f32 mix
+  only on the mixing path). The kit hands each period by reference
+  (`SDL_PutAudioStreamDataNoCopy` [SDL3AUDIO]): no copy of ours, and SDL's
+  one pass is the least there can be.
 * **ASIO** (Windows, `XSPE_AUDIO_HOST=asio`, the win32 resolute's
   `asio.c`): the ring is the driver's double buffers, which the host keeps
-  (`host-audio-info` 7), and the machine is paced by the driver's buffer
-  switches. [ASIO](#asio), below.
+  (the switch `audio-store`; its `host-audio-begin` does nothing, as its
+  ring is one period: the half the next switch plays), and the machine is
+  paced by the driver's buffer switches. [ASIO](#asio), below.
 * win32 without ASIO writes the ring to `KIT_AUDIO_OUT` (no device); dos with no
   Sound Blaster (no BLASTER variable) has no output (`host-audio-open`
   answers 0).
@@ -396,14 +445,14 @@ the hardware's.
 |---|---|---|
 | before: `audio-put` / `host-audio-block` to SDL | 4: the f32 staging block, the f32 mix, the s16 block, SDL's queue (then SDL's pass into the device buffer) | SDL's queue, up to 200 ms (9600 at 48 kHz), plus the device's buffer |
 | reference, `KIT_AUDIO_OUT` | 0 (`fwrite` from the ring) | none: a period is written when it ends |
-| reference, SDL 3 | 0 of ours; SDL's one pass from the ring into the device's buffer (its conversion, which a device owned by SDL needs) | the ring: `KIT_AUDIO_PERIOD` x `KIT_AUDIO_PERIODS` (2048, 42.7 ms at 48 kHz, by default), plus the device's buffer. Measured on pcm2 with SDL's dsp driver: SDL's channel 2 x 4096 bytes, 1181 frames in it on average and 512 in the hardware's buffer (35 ms in the kernel), after what SDL queues (not measured: up to the ring) |
+| reference, SDL 3 | 0 of ours; SDL's one pass from the ring into the device's buffer (its conversion; SDL 3.4.16 gives no way to write the device's buffer: [Hosts](#hosts)) | the ring: `KIT_AUDIO_PERIOD` x `KIT_AUDIO_PERIODS` (2048, 42.7 ms at 48 kHz, by default), plus the device's buffer. Measured on pcm2 with SDL's dsp driver: SDL's channel 2 x 4096 bytes, 1181 frames in it on average and 512 in the hardware's buffer (35 ms in the kernel), after what SDL queues (not measured: up to the ring) |
 | SDL 3's mixer (`os`) | the same: SDL resamples in its one pass | the same, at the machine's rate (2048 at 44.1 kHz: 46.4 ms) |
 | reference, OSS mapped (`XSPE_AUDIO_HOST=oss`) | 0: the mixer writes the device's buffer (the kernel's vchan mixer then reads it into the hardware's buffer: the driver's pass, as SDL's) | the ring, which the mixer keeps nearly full while it waits, plus the hardware's buffer. Measured on pcm2 (the NES kit, /dev/sndstat): 1792 + 512 frames, 48 ms, with the default ring; 768 + 512, 26.7 ms, with `KIT_AUDIO_PERIODS=4` |
 | reference, OSS written (the map refused; a ring smaller than a page) | 1: `write(2)` into the kernel's soft buffer | the same: GETODELAY 38 ms on average with the default ring (`audio_oss_play_write`); 470 + 512 frames, 20.5 ms, with 4 x 128 frames, where the driver counted an underrun under load |
-| reference, ALSA, hw PCM (Linux) | 0: the mixer writes the device's DMA buffer, mapped over the ring | the ring (the device's buffer) plus the codec's FIFO; *not measured: no ALSA hardware on the FreeBSD host* |
-| reference, ALSA, a plugin PCM | 1: the period into alsa-lib's buffer (`snd_pcm_mmap_begin`), then the plugin's own pass | the ring (2 periods) plus `snd_pcm_delay`. Measured through the OSS bridge on pcm2 (`audio_alsa_play_*`, silence, a second): 256 x 4 frames: 6.1 ms in the ring + 21.3 ms delay = 27.4 ms; 128 x 4: 2.1 + 21.3 = 23.5 ms (the bridge keeps 1024 frames in the OSS buffer at the least) |
-| reference, PulseAudio | 1: the period into the server's pool (`pa_stream_begin_write`) | the ring (2 periods) plus `pa_stream_get_latency` (the stream's buffer and the sink's). Measured on a null sink of a user server (`audio_pulse_play_*`): 256 x 4: 8.7 + 15.7 = 24.4 ms (the server granted a target of 768 frames for 1024); 128 x 4: 5.3 + 9.3 = 14.6 ms |
-| reference, PipeWire | 1: the ring's frames into the stream's buffer in the process callback | the ring plus the graph's (`pw_stream_get_time_n`'s delay: 0 on a null sink, which has no device; the graph's own quantum after it). Measured on a null sink (`audio_pipewire_play_*`): 256 x 4: 20.9 ms in the ring; 128 x 4: 10.5 ms; 64 x 4 (by hand): 5.3 ms, with underruns on a loaded machine (the waiting thread's sleeps run late) |
+| reference, ALSA, hw PCM (Linux) | 0: the mixer stores into the device's DMA buffer (`snd_pcm_mmap_begin`'s area) | ALSA's buffer (the ring) plus the codec's FIFO; *not measured: no ALSA hardware on the FreeBSD host* |
+| reference, ALSA, a plugin PCM | 0 of ours: the mixer stores into alsa-lib's buffer (`snd_pcm_mmap_begin`'s area); then the plugin's own pass | `snd_pcm_delay`, which counts ALSA's buffer (the ring). Measured through the OSS bridge on pcm2 (`audio_alsa_play_*`, silence, a second): 256 x 4 frames: 16.7 to 21.3 ms; 128 x 4: 18.2 to 19.2 ms (the bridge keeps 1024 frames in the OSS buffer at the least). Before (a ring of 2 periods in guest memory, copied once): 27.4 and 23.5 ms |
+| reference, PulseAudio | 0: the mixer stores into the server's pool (`pa_stream_begin_write`), handed over by reference | `pa_stream_get_latency` (the stream's buffer, which is the ring, and the sink's). Measured on a null sink of a user server (`audio_pulse_play_*`): 256 x 4: 13.1 ms (the server granted a target of 768 frames for 1024); 128 x 4: 9.3 ms. Before (2 periods in guest memory, copied once): 24.4 and 14.6 ms |
+| reference, PipeWire | 0: the mixer stores into a dequeued buffer, queued as it is | the queued buffers (the ring) plus the graph's (`pw_stream_get_time_n`'s delay: 0 on a null sink, which has no device). Measured on a null sink (`audio_pipewire_play_*`): 256 x 4: 20.4 to 21.2 ms; 128 x 4: 10.3 to 10.7 ms; the same as before (a ring in guest memory copied in the process callback: 20.9 and 10.5 ms). Underruns on a loaded machine (load 8 to 10: the waiting thread's sleeps run late), as before |
 | ASIO (win32) | 0: the mixer writes the driver's buffers, in the driver's format, one a channel (`host-audio-store`, inline) | two buffers: the period being filled and the one sounding (the driver's `getLatencies` output latency, said at the open: one buffer when it writes to its DMA buffer directly; the stub driver of the tests, 1024 frames: 21.3 ms at 48 kHz) |
 | win32, `KIT_AUDIO_OUT` | 1 (through `host_mem_read8`: the resolute has no pointer into guest memory) | none |
 | Sound Blaster (DOS) | 0: the mixer writes the DMA buffer (X_DMAMAP), in the card's format | the ring: 4096 frames (93 ms at 44100 Hz) |

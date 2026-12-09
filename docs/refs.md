@@ -3967,7 +3967,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `spa-0.2/spa/param/audio/raw.h` (`e6973905e13df878567683ddaf37acc8bbef06355d6e9bde3eeb7abb5be8147e`):
   PW_STREAM_FLAG_AUTOCONNECT, MAP_BUFFERS (the buffers' memory mapped for
   the client), RT_PROCESS (process on the real-time data thread, which must
-  not block) and INACTIVE (pw_stream_set_active starts it);
+  not block) and INACTIVE (pw_stream_set_active starts it; pipewire.c
+  does not use it: [PW-SRC]); SPA_PARAM_Buffers (buffers, blocks, size,
+  stride); pw_stream_dequeue_buffer and pw_stream_queue_buffer;
   pw_buffer.requested, the frames the graph asks for this cycle (0.3.49 and
   later); PW_KEY_NODE_LATENCY as "frames/rate", the quantum the node asks
   for; PW_KEY_TARGET_OBJECT; pw_stream_get_time_n (pw_time's delay in ticks
@@ -3975,6 +3977,28 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   tests' server: pipewire 1.6.9 and wireplumber 0.5.17 (its `policy`
   profile), a support.null-audio-sink, run as a user with the runtime
   directory under ~/.cache.
+- **[PW-SRC]** PipeWire 1.6.9, MIT, `src/pipewire/stream.c` of the tag
+  1.6.9 (gitlab.freedesktop.org/pipewire/pipewire; SHA-256
+  `3699792e732ec7a212045c532289db9b677241500cb5d4653cce20e569b43b55`):
+  `queue_push` and `queue_pop` (lines 367 and 389) are a single-producer
+  single-consumer queue on `struct spa_ringbuffer` (no lock);
+  `pw_stream_dequeue_buffer` (line 2544) and `pw_stream_queue_buffer` (line
+  2585) use them. `stream.h` (the [PW-STREAM] copy, lines 141-144): "It is
+  also possible to dequeue, process and queue a buffer from a helper thread
+  after receiving the process event." Measured with pipewire 1.6.9 on
+  FreeBSD: a stream connected INACTIVE gets no buffers (`add_buffer` is not
+  called) until it is set active. tools/ctil/resolute/unix/pipewire.c.
+- **[SDL3-SRC]** Simple DirectMedia Layer 3.4.16, zlib, the tag
+  release-3.4.16 (github.com/libsdl-org/SDL): `src/audio/SDL_audio.c`
+  (SHA-256 `f53b727691e3eec7f74c05098fd7f8e74ac0324384fda23741dbe76f9da080b4`),
+  `src/audio/SDL_audiocvt.c`
+  (`4bfcf6cdab1af144dee9733770b1116a1859ba5d62294bbc4669278c468de9a4`),
+  `include/SDL3/SDL_audio.h` (the [SDL3AUDIO] file, the same SHA-256).
+  `SDL_PlaybackAudioThreadIterate` takes the device's buffer from
+  `device->GetDeviceBuf` (line 1200) and, on its simple path, fills it with
+  `SDL_GetAudioStreamDataAdjustGain(stream, device_buffer, ...)` (line
+  1218); else it mixes the streams in f32 and converts into it. The public
+  API gives no pointer to that buffer. docs/audio.md, "Hosts" (SDL 3).
 - **[OSS4-PG]** 4Front Technologies, *Open Sound System Programmer's Guide*,
   OSS version 4.x (the online manual at opensound.com, "Audio programming"
   and the ioctl pages). SNDCTL_DSP_SETFRAGMENT is asked right after the

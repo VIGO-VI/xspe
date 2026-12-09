@@ -197,6 +197,23 @@ words around it untouched; dmesg shows no GPU hang or reset:
 cmake --build build --target i915_csdev && build/tests/i915_csdev    # "i915: compute PASS"
 ```
 
+## The way to a GPU host of its own
+
+The goal is a host that replaces Vulkan (ANV) for xspe's work on fbsd-srv. Done: the safe submission
+(`bcheck.lisp`, a bannable context), the gen 9 encoder (`euenc.lisp`), a compute dispatch
+(`gpgpu.lisp`) that runs a kernel of ours on the device, and the selection of EU forms for SPIR-V's
+integer operations, proved (`eusem.lisp`, `src/isel/i915.lisp`, `src/isel/spvi915.lisp`). Not yet:
+
+* a run-time translator of the presenter's SPIR-V modules (sx.lisp: texdec, detile) to EU code with
+  the plans of spvi915: the module's walk, the storage buffer's loads and stores as untyped surface
+  messages, the invocation id from r0 and the CURBE, SX's `when` blocks as predicates or if/endif,
+  register allocation over the GRFs, SIMD16; then the presenter's upload space and dispatch
+  (`host-vkp-*`) on the i915; then their output compared byte for byte with the Vulkan path's;
+* the float forms (eusem.lisp has integers only), the three-source and branch forms of the encoder;
+* the 3D pipeline of gen 9 (VS and PS, vertex fetch, SF, clip, viewport, WM, render targets with
+  tiling, depth, blend, samplers and surface states), and the present_ and ps4_ tests on it;
+* COMPUTE_WALKER and the Xe encodings (gen 12 on), behind the model.
+
 ## The PS3's RSX on the i915 (XSPE_GPU=i915)
 
 With `-DXSPE_GPU=i915` a machine's presenter is `src/present/i9frame.lisp`. It opens the render node

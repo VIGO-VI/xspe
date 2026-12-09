@@ -7,6 +7,7 @@ in the commit that does it.
 
 * [The bus](#the-bus)
 * [Hexagon](#hexagon)
+* [Command ISAs and the frame](#command-isas-and-the-frame)
 * [Input paths](#input-paths)
 * [Windows and present](#windows-and-present)
 * [PS5](#ps5)
@@ -57,6 +58,27 @@ map's window inline in every access.
    hardware says otherwise.
 4. **The extension bits are 0 at reset.** QEMU's reset value cannot be seen, because a write always sets the bits
    before a read. Proposal: keep it.
+
+## Command ISAs and the frame
+
+[docs/hostisa.md](hostisa.md). The frame table drives the run loop on sw + x11_xcb and on Vulkan (lavapipe):
+frame end to show 16.6 to 1.7 ms (sw) and 15.0 to 3.0 ms (vk).
+
+1. **The real CRTC's latch** stays declared and unverified. Proposal: measure it on a display that may be
+   driven before trusting its row.
+2. **Who reports the CRTC's kind:** proposal: winx11 calls `frame_crtc` from RandR, which also gives the sw path
+   vblank stamps (with item 2 of "Windows and present").
+3. **A device without present_wait** (lavapipe) blocks inside vkQueuePresentKHR. Proposal: no vblank anchor for
+   it; price the present from the build's vklimits extensions.
+4. **io_uring in the kit:** 2.6 times less late than epoll on launchpad (Linux 6.12). framewait.h stops the
+   build on Linux today. Proposal: port tests/hostisa/waitlinux.c into framewait.h with a Linux kit test.
+   Also missing: event ports, /dev/poll, pollset; frame waits on win32 and dos (table off there).
+5. **The NES samples its pad at the frame's end, before the wait.** Proposal: wire HOSTISA_INPUT_PLACE /
+   HOSTISA_INPUT_WAY into hid.c (with the input paths' solver), or move the sample to the frame's start.
+6. **The resolute conversion proof** needs a ctil form that emits a call sequence from a table. Proposal:
+   that form first, then DOS port I/O (VBE, the retrace, the 8042, the gameport).
+7. **Declared, not measured:** i915 raw, Adreno, Mali, Metal, DOS VBE, Android, the sdl3 and none windows,
+   every input back end (estimates except SDL's 6 us).
 
 ## Input paths
 

@@ -15,7 +15,8 @@ v65, v66, v67, v68, v69, v71, v73, v75, v79, v81, v83, v85. A model has the
 instructions whose `:since`/`:removed` (tag_rev_info.c.inc) take it in,
 and its own control register masks (USR's FPSAT bit is writable from V79).
 The build's models are `xspe_isa_models(hexagon ...)` in `files.cmake`
-(v73). The HVX vector length of each model is *(unverified)*.
+(v73). The HVX vector length of each model is *(unverified)*: the V73
+PRM does not give it.
 
 ## What is modelled
 
@@ -26,7 +27,8 @@ The build's models are `xspe_isa_models(hexagon ...)` in `files.cmake`
 - Packet semantics: every read sees the state before the packet; writes
   are logged and committed at the end; `.new` registers (the producer
   found as QEMU's decoder finds it), `.new` predicates, `.new` stores;
-  predicate writes AND together; two stores in one packet (slot 1 first);
+  predicate writes AND together; two stores in one packet (slot 1 first),
+  a slot 1 store before a slot 0 load (the load sees it);
   compare-and-jump split; the first branch taken wins, a call writes LR
   only then; a store or load that is not aligned is an exception.
 - Registers: R0-R31 and pairs, P0-P3, the user control registers (SA0/1,
@@ -35,7 +37,10 @@ The build's models are `xspe_isa_models(hexagon ...)` in `files.cmake`
   UTIMER). The state has G and S register files for system mode later.
 - Addressing: offsets, post-increment, circular (M and CS), bit-reversed,
   register offsets, absolute-set, absolute; allocframe and deallocframe
-  with FRAMEKEY (FRAMELIMIT not checked, as QEMU's user mode).
+  with FRAMEKEY and the FRAMELIMIT check (exception 0x27).
+- Exceptions: the V73 PRM's cause codes (Table 8-15): invalid packet
+  0x15, two writes of one register 0x1D, a misaligned packet 0x1E, a
+  misaligned load or store 0x20/0x21, stack limit 0x27.
 - Classes: ALU32, ALU64, XTYPE (multiply, shift, permute, bit, complex,
   vector of halves and bytes), CR, J, JR, LD, ST, MEMOP, NV, the
   sub-instructions.
@@ -67,7 +72,7 @@ trace, dczeroa, dcfetch multi, break, cabacdecbin's index).
 
 `ctest -R hexagon`:
 
-- `hexagon_sem`: semantics and packet rules on hand-worked values (77
+- `hexagon_sem`: semantics and packet rules on hand-worked values (86
   checks: read before write, `.new`, two stores, endloop, immext,
   circular and bit-reversed, USR overflow).
 - `hexagon_enc`: two packets for each scalar and duplex instruction of

@@ -1,7 +1,7 @@
 ;;;; state.lisp - the Hexagon state: registers, the packet in flight, exceptions, memory.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; One state for every model [HEXV67PRM] 2, [QEMUHEX] hex_regs.h:
+;;;; One state for every model [HEXV73PRM] 2, [QEMUHEX] hex_regs.h:
 ;;;;
 ;;;;   r        R0-R31; R29 is SP, R30 FP, R31 LR. A pair Rdd is R(d+1):R(d)
 ;;;;   p        P0-P3, 8 bits each
@@ -17,8 +17,8 @@
 ;;;;
 ;;;; The packet in flight (packet.lisp). Every instruction of a packet reads
 ;;;; the registers as they were before the packet, and its writes wait
-;;;; until the whole packet has run [HEXV67PRM] 3.3 *(unverified: from
-;;;; memory)*, [QEMUHEX] (the register and predicate logs). So a write goes
+;;;; until the whole packet has run [HEXV73PRM] 3.3.1, [QEMUHEX] (the
+;;;; register and predicate logs). So a write goes
 ;;;; to a log, and the packet's commit applies the logs:
 ;;;;
 ;;;;   rnew rmask      the GPRs written and their new values (a .new operand
@@ -101,6 +101,7 @@
   (resv-on 0 :type (unsigned-byte 8))
   ;; exceptions and the run
   (exc 0 :type (unsigned-byte 16))
+  (rprev 0 :type (unsigned-byte 32))      ; the GPRs written before the running instruction
   (faddr 0 :type (unsigned-byte 32))
   (trapno 0 :type (unsigned-byte 32))
   (stop 0 :type (unsigned-byte 8))
@@ -108,15 +109,19 @@
   (refused-insn -1 :type (signed-byte 32))
   (packets 0 :type (unsigned-byte 64)))
 
-;;; pending exceptions (hex-exc): the description's own numbers. The
-;;; machine (system mode, later) maps them to its event numbers [QEMUHEX]
-;;; cpu_bits.h (HEX_EVENT_*, HEX_CAUSE_*).
-(defconstant +exc-illegal+ 1)             ; an invalid packet or encoding
-(defconstant +exc-misaligned-load+ 2)     ; a misaligned load
-(defconstant +exc-misaligned-store+ 3)    ; a misaligned store
-(defconstant +exc-trap0+ 4)               ; trap0(#u8) (the number in trapno)
-(defconstant +exc-trap1+ 5)               ; trap1(#u8)
-(defconstant +exc-privileged+ 6)          ; a system instruction in user mode
+;;; pending exceptions (hex-exc): the cause code of the V73 PRM's Table
+;;; 8-15 [HEXV73PRM] 8.10 (SSR[7:0] in system mode), or, for the traps and a
+;;; refusal, the description's own numbers above #xFF. The machine (system
+;;; mode) delivers them.
+(defconstant +exc-illegal+ #x15)          ; an invalid packet or encoding
+(defconstant +exc-privileged+ #x1B)       ; a supervisor instruction in User or Guest mode
+(defconstant +exc-write-conflict+ #x1D)   ; two writes of one general register in a packet (3.3.5)
+(defconstant +exc-pc-misaligned+ #x1E)    ; a packet at a pc not word-aligned (3.3.7)
+(defconstant +exc-misaligned-load+ #x20)  ; a misaligned load
+(defconstant +exc-misaligned-store+ #x21) ; a misaligned store
+(defconstant +exc-stack-limit+ #x27)      ; allocframe below FRAMELIMIT (7.3.1)
+(defconstant +exc-trap0+ #x108)           ; trap0(#u8) (the number in trapno); QEMU's event 8
+(defconstant +exc-trap1+ #x109)           ; trap1(#u8); QEMU's event 9
 (defconstant +exc-refused+ #x100)         ; not described yet: the step stops (hex-refused says what)
 
 ;;; what a refusal names (hex-refused), each a thing not described yet
@@ -179,7 +184,8 @@
   :record ((:address (hex-faddr cpu) 32))
   :exit (return-from hex-sem 0)
   :kinds ((:illegal +exc-illegal+)
-          (:alignment (:load +exc-misaligned-load+) (:store +exc-misaligned-store+))
+          (:alignment (:fetch +exc-pc-misaligned+) (:load +exc-misaligned-load+) (:store +exc-misaligned-store+))
+          (:write-conflict +exc-write-conflict+) (:stack-limit +exc-stack-limit+)
           (:syscall +exc-trap0+) (:trap +exc-trap1+) (:privileged +exc-privileged+)
           (:not-described +exc-refused+)))
 
@@ -190,8 +196,8 @@
 
 ;;; ---- memory ------------------------------------------------------------------------
 ;;;
-;;; docs/norm.md, topic 8: little-endian, 32-bit addresses [HEXV67PRM] 5.
-;;; A misaligned access raises [QEMUHEX] (MO_ALIGN in its loads and
-;;; stores).
+;;; docs/norm.md, topic 8: little-endian, 32-bit addresses [HEXV73PRM]
+;;; 5.1. A misaligned access raises 0x20 or 0x21 ([HEXV73PRM] 8.10,
+;;; [QEMUHEX] MO_ALIGN in its loads and stores).
 
 (defmem hexagon :order :le :addr-width 32)

@@ -3900,12 +3900,25 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 - **[HEXV67PRM]** Qualcomm. *Hexagon V67 Programmer's Reference Manual*,
   80-N2040-45 Rev. B. The packet rules, the control registers. *(unverified:
   not read for this work, the document number from memory; the facts so
-  cited are from [QEMUHEX] and are
-  marked unverified in the files.)*
-- **[HEXV73PRM]** Qualcomm. *Hexagon V73 Programmer's Reference Manual*,
-  80-N2040-53 Rev. AA. The control registers of V73 (UPCYCLE, FRAMELIMIT,
-  FRAMEKEY, PKTCOUNT, UTIMER), the HVX vector length. *(unverified: not
-  read for this work, the document number from memory, as [HEXV67PRM].)*
+  cited are from [QEMUHEX] and are marked unverified in the files.)*
+- **[HEXV73PRM]** Qualcomm. *Qualcomm Hexagon V73 Programmer's Reference
+  Manual*, 80-N2040-53 Rev. AB, January 29, 2024 (PDF, 3825809 bytes,
+  SHA-256 `44ebafd1119f725bd3c6ffb87499232520df9a0a6e3e3dc6ea329b15daed11a8`;
+  not in git). Read as facts: 2.2 (the control registers, their numbers,
+  USR's fields and which are read-only, GP's bits 5-0, PC and UTIMER
+  read-only), 3.3 (packet semantics, two writes of one register an
+  exception, packets word-aligned), 5.1-5.6 (little-endian, dual stores
+  slot 1 first, a slot 1 store before a slot 0 load), 7.3 (FRAMELIMIT and
+  exception 0x27, FRAMEKEY), 8.7 (dual jumps), 8.10 (Table 8-15, the cause
+  codes), 10.3-10.10 (duplex classes, parse and loop bits, extenders,
+  new-value distances). Where it contradicts [QEMUHEX]: USR bits 19-17
+  are read-only (QEMU writes bit 17, its FPDAZ); allocframe checks
+  FRAMELIMIT in User and Guest mode (QEMU's linux-user does not); a
+  constant-extended GP-relative access ignores GP (Qualcomm's macros.def
+  agrees; QEMU reads GP); a slot 1 store and a slot 0 load are ordered
+  store first (the description did the load first). The manual covers
+  the user level only: not system mode (SSR, the TLB, interrupts) nor
+  HVX's vector length.
 
 ## Papers (methods)
 

@@ -3,7 +3,7 @@
 ;;;;
 ;;;; A step runs one packet. The rules are QEMU's decode.c and translate.c
 ;;;; [QEMUHEX] (decode_packet and the functions it calls), which follow
-;;;; the Hexagon V73 PRM [HEXV73PRM] 10 *(unverified: the PRM not read)*:
+;;;; the Hexagon V73 PRM [HEXV73PRM] 3.3, 10.3-10.10:
 ;;;;
 ;;;; 1 Fetch. Words at pc, at most four. A word's parse bits (15-14) say
 ;;;;   the end: 11 the last word, 00 a duplex (the last word too), 10 or 01
@@ -146,6 +146,10 @@
   (let ((pc (hex-pc cpu)) (words 0) (done 0) (p0 0) (p1 0) (extp 0) (extval 0))
     (declare (type (unsigned-byte 32) pc extval) (type (unsigned-byte 8) words done p0 p1 extp))
     (setf (hex-pk-n cpu) 0)
+    ;; a packet must be word-aligned: exception 0x1E [HEXV73PRM] 3.3.7
+    (unless (= (logand pc 3) 0)
+      (setf (hex-exc cpu) +exc-pc-misaligned+ (hex-faddr cpu) pc (hex-stop cpu) 2)
+      (return-from hex-sem 0))
     (loop
       (when (or (= done 1) (>= words 4)) (return))
       (let* ((w (mem 32 (wrap 32 (+ pc (* 4 words)))))
@@ -319,7 +323,8 @@
 (defhexfn run-entries ()
   (dotimes (i (hex-pk-n cpu))
     (when (/= (hex-exc cpu) 0) (return))
-    (setf (hex-slot cpu) (aref (hex-pk-slot cpu) i) (hex-extv cpu) (aref (hex-pk-extv cpu) i)
+    (setf (hex-rprev cpu) (hex-rmask cpu)
+          (hex-slot cpu) (aref (hex-pk-slot cpu) i) (hex-extv cpu) (aref (hex-pk-extv cpu) i)
           (hex-ext cpu) (aref (hex-pk-ext cpu) i) (hex-nreg cpu) (aref (hex-pk-nreg cpu) i)
           (hex-part1 cpu) (aref (hex-pk-part1 cpu) i))
     (let ((kind (aref (hex-pk-kind cpu) i)) (w (aref (hex-pk-word cpu) i)))
@@ -341,12 +346,7 @@
   ;; the stores: slot 1, then slot 0
   (let ((s 1))
     (loop
-      (when (= (aref (hex-ston cpu) s) 1)
-        (let ((a (aref (hex-staddr cpu) s)) (v (aref (hex-stval cpu) s)) (size (aref (hex-stsize cpu) s)))
-          (cond ((= size 1) (set-mem 8 a v))
-                ((= size 2) (set-mem 16 a v))
-                ((= size 4) (set-mem 32 a v))
-                (t (set-mem 64 a v)))))
+      (when (= (aref (hex-ston cpu) s) 1) (hex-store-now s))
       (when (= s 0) (return))
       (setq s 0)))
   (setf (hex-pc cpu) (if (= (hex-taken cpu) 1) (hex-target cpu) (wrap 32 (+ (hex-pkt-pc cpu) (hex-pkt-bytes cpu)))))

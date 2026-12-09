@@ -2,7 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; [QEMUHEX] genptr.c (gen_read_ctrl_reg, gen_write_ctrl_reg,
-;;;; reg_immut_masks), hex_regs.h. A read gives the register before the
+;;;; reg_immut_masks), hex_regs.h; [HEXV73PRM] 2.2 (the numbers, Table
+;;;; 2-3; PC read-only, GP's bits 5-0, UTIMER read-only). A read gives the register before the
 ;;;; packet, except:
 ;;;;
 ;;;;   C4 (P3:0)   the four predicates, P0 in bits 7-0
@@ -13,7 +14,10 @@
 ;;;; included). The bits that a write leaves as they were:
 ;;;;
 ;;;;   USR (C8)    #xC13000C0: bits 31-30, 24 (FPSAT, which V79 and later
-;;;;               write), 21-20, 7-6
+;;;;               write), 21-20, 7-6 ([QEMUHEX]); in V73 and V75 also 19-17,
+;;;;               #xC13E00C0: the V73 PRM's Table 2-6 [HEXV73PRM] has every
+;;;;               one of these bits read-only (R), 17 too, which QEMU writes
+;;;;               (its FPDAZ). The masks of the other versions are QEMU's.
 ;;;;   PC (C9)     all
 ;;;;   GP (C11)    bits 5-0
 ;;;;   UPCYCLELO/HI (C14, C15), UTIMERLO/HI (C30, C31)   all
@@ -31,7 +35,9 @@
 
 ;; the bits of control register N a write leaves as they were
 (defhexfn (ctrl-keep (unsigned-byte 32)) ((n (unsigned-byte 8)))
-  (cond ((= n +c-usr+) (if (>= (hex-version) 79) #xC03000C0 #xC13000C0))
+  (cond ((= n +c-usr+) (cond ((>= (hex-version) 79) #xC03000C0)
+                             ((>= (hex-version) 73) #xC13E00C0)
+                             (t #xC13000C0)))
         ((= n +c-gp+) #x3F)
         ((or (= n +c-pc+) (= n +c-upcyclelo+) (= n +c-upcyclehi+) (= n +c-utimerlo+) (= n +c-utimerhi+))
          #xFFFFFFFF)

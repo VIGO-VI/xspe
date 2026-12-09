@@ -16,7 +16,7 @@ v73    the packet's 8 bytes                       00001008
 v73  r1=add(r2,r3):sat                            7FFFFFFF
 v73    usr.ovf, kept by the next packet           00000001
 v73    the next packet's add wraps                80000000
-v73  usr=r2: the bits kept                        3ECFFF3F
+v73  usr=r2: the bits kept                        3EC1FF3F
 v73  c4=r2: p0                                    00000001
 v73  c4=r2: p3                                    00000004
 v73  r1=pc                                        00001004
@@ -32,6 +32,7 @@ v73  {r1=add; memw(r4+#4)=r1.new}                 00000033
 v73  two stores to one word: slot 0's last        00000022
 v73  {r5=memw(r1); memw(r1)=r2}: the old word     00000099
 v73    the store                                  00000011
+v73  {memw(r1)=r2 (slot 1); r5=memw(r1) (slot 0)}: the new 00000011
 v73  memb(r1+#1)=r2                               00008000
 v73  r3=memb(r1+#1)                               FFFFFF80
 v73  memw(r1++#4)=r2                              00000077
@@ -66,14 +67,22 @@ v73    sa0                                        00001004
 v73    pc after the loop                          0000100C
 v73  jump .: idle, stop 1                         00000001
 v73  an extender alone: invalid, stop 2           00000002
-v73    exc illegal                                00000001
+v73    exc illegal                                00000015
 v73    pc stays                                   00001000
 v73  trap0(#7): stop 2                            00000002
-v73    exc trap0                                  00000004
+v73    exc trap0                                  00000108
 v73    trapno                                     00000007
 v73    r1 not written                             00000000
+v73  {r1=#5; r1=#6}: stop 2                       00000002
+v73    exc write conflict (0x1D)                  0000001D
+v73    r1 not written                             00000000
+v73  jumpr to 1006: exc pc misaligned (0x1E)      0000001E
+v73    pc                                         00001006
+v73  allocframe(#16) below framelimit: exc 0x27   00000027
+v73    sp kept                                    00008000
+v73    lr not stored                              00000000
 v73  sfadd: refused, stop 3                       00000003
 v73    what: floating point                       00000004
 v73    r1 not written                             00000000
-77 checks, 0 wrong
+86 checks, 0 wrong
 [exit 0]

@@ -39,6 +39,8 @@
 (defmacro hex-wr (n v)
   (let ((g (gensym "N")))
     `(let ((,g (logand ,n 31)))
+       ;; a second instruction writing it: an error exception [HEXV73PRM] 3.3.5, 6.1.5
+       (when (logbitp ,g (hex-rprev cpu)) (raise :write-conflict))
        (setf (aref (hex-rnew cpu) ,g) (wrap 32 ,v))
        (setf (hex-rmask cpu) (logior (hex-rmask cpu) (ash 1 ,g)))
        0)))
@@ -79,7 +81,19 @@
     `(let ((,a (wrap 32 ,ea)))
        ,@(when (> bits 8)
            `((unless (= (logand ,a ,(1- (/ bits 8))) 0) (raise :alignment :address ,a :access :load))))
+       ;; a slot 1 store before a slot 0 load: the store first, the load sees it [HEXV73PRM] 5.5
+       (when (and (= (hex-slot cpu) 0) (= (aref (hex-ston cpu) 1) 1)) (hex-store-now 1))
        (mem ,bits ,a))))
+
+;; the store kept in slot S, done now (the commit, or a later load of the packet)
+(defmacro hex-store-now (s)
+  `(let ((a (aref (hex-staddr cpu) ,s)) (v (aref (hex-stval cpu) ,s)) (size (aref (hex-stsize cpu) ,s)))
+     (cond ((= size 1) (set-mem 8 a v))
+           ((= size 2) (set-mem 16 a v))
+           ((= size 4) (set-mem 32 a v))
+           (t (set-mem 64 a v)))
+     (setf (aref (hex-ston cpu) ,s) 0)
+     0))
 
 ;; the address of a bit-reversed access: the low 16 bits of A reversed [QEMUHEX] op_helper.c (fbrev)
 (defmacro hex-brev (a)
@@ -451,7 +465,11 @@
 ;; the check of the new stack pointer against FRAMELIMIT: nothing yet, as
 ;; in QEMU's linux-user (macros.h); the system mode's stack-limit exception
 ;; is described with that mode (README.md, "Next")
-(defcprim fFRAMECHECK (addr ea) (declare (ignore addr ea)) (values 0 :void))
+;; allocframe's new SP below FRAMELIMIT: exception 0x27 in User and Guest
+;; mode [HEXV73PRM] 7.3.1 (QEMU's linux-user does not check: macros.h)
+(defcprim fFRAMECHECK (addr ea)
+  (declare (ignore ea))
+  (values `(when (< (wrap 32 ,(cs-expr addr)) (reg c +c-framelimit+)) (raise :stack-limit)) :void))
 (eval-when (:compile-toplevel :load-toplevel :execute)
 ;; the register M0 or M1 an access reads: its value (MVAL), CS0 or CS1 by the operand's number
 (defun cs-cs-of ()

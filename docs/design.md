@@ -164,7 +164,8 @@ run-time dispatch on it.
   `(build-case (:hle ...) (t ...))`, `(build-has :interp)` and
   `(build-value :mode default)` (`src/core/model.lisp`), with no ISA in scope.
   A test that loads core and one area has no build model: every switch is
-  off.
+  off. The `<isa>-bus` switches put the machine's memory map under the ISA
+  ([bus.md](bus.md)).
 
 | Switch | Variable | Set by | What it does |
 |---|---|---|---|
@@ -179,6 +180,7 @@ run-time dispatch on it.
 | `a32-bus` | `XSPE_A32_BUS` | the machine (Nintendo DS) | AArch32's loads, stores and fetches go through the machine's memory map (`src/isa/a32/bus.lisp`) |
 | `m68k-bus` | `XSPE_M68K_BUS` | the machine (Mega Drive) | the 680x0's reads, writes, fetches and interrupt acknowledges go through the machine's memory map (`src/isa/m68k/bus.lisp`) |
 | `ppc-bus` | `XSPE_PPC_BUS` | the machine (GameCube) | the PowerPC's loads, stores and fetches go through the machine's memory map, its address translation included (`src/isa/ppc/bus.lisp`) |
+| `i386-bus` | `XSPE_I386_BUS` | the machine (Xbox, Q35) | IA-32's loads, stores and fetches go through the machine's memory map (`src/isa/i386/bus.lisp`) |
 | `threads-host` | `XSPE_THREADS_HOST` | the machine (PS3, Switch, N64) | the kit carries both schedulers of the thread machinery (`src/sched`): a run puts the guest threads on host threads in parallel, one machine lock for the HLE, or with `--deterministic` runs them in turn on one host thread, the deterministic scheduler; off, the kit has the deterministic scheduler alone. The old `XSPE_THREADS=host` or `sched` (a tree's cache, or given) is read as `ON` or `OFF`, with a note once (`cmake/threads.cmake`) |
 | `a64-cas` | `XSPE_A64_CAS` | `threads-host` | A64's store-exclusives (STXR, STXP and their ordered forms) are host compare-and-swaps on the wide space (`src/isa/a64/ldst.lisp`, core's `cas-mem`), and its LSE atomics (CAS, CASP, LDADD .. LDUMIN, SWP and their ordered forms) host atomics (`src/isa/a64/lse.lisp`, core's `rmw-mem`), each in the stripe of its line (`line-locked`), so that guest threads on host threads keep their atomics. Without it, an LSE atomic is the plain read and write |
 | `ppc-cas` | `XSPE_PPC_CAS` | `threads-host` | the PowerPC's `stwcx.` and `stdcx.` are host compare-and-swaps (`src/isa/ppc/ldst.lisp`) |

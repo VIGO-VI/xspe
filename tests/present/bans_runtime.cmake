@@ -68,6 +68,10 @@ if(DEFINED VKINC AND NOT VKINC STREQUAL "" AND DEFINED VKLIB AND NOT VKLIB STREQ
         set(plat_libs ${VKLIB} -lm -pthread)
         set(live_bin ${OUT}/live/live)
     endif()
+    # the build's GPU by identity (cmake/vkgpuid.cmake): the live check opens it, as the kit does
+    if(EXISTS "${GEN}/vkgpu.h")
+        file(COPY_FILE "${GEN}/vkgpu.h" "${OUT}/live/vkgpu.h")
+    endif()
     set(cc_live ${CC})
     list(REMOVE_ITEM cc_live "-I${GEN}")
     execute_process(COMMAND ${cc_live} -std=c99 -ffp-contract=off -O2 -Wall -Wextra -Werror

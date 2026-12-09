@@ -1695,20 +1695,20 @@ rm_vbe:
 	movw $0x4F00, %ax
 	int $0x10
 	cmpw $0x004F, %ax
-	jne 9f
+	jne .Lvbe9
 	movw iobuf + 4, %ax
 	movw %ax, vbe_ver
 	cmpw $0x0200, %ax		/* a linear framebuffer: VBE 2.0 */
-	jb 9f
+	jb .Lvbe9
 	movw iobuf + 14, %si		/* the mode list (a far pointer) */
 	movw iobuf + 16, %ax
 	movw %ax, vbe_lseg
-1:	pushw %es
+.Lvbe1:	pushw %es
 	movw vbe_lseg, %es
 	movw %es:(%si), %cx
 	popw %es
 	cmpw $0xFFFF, %cx
-	je 5f
+	je .Lvbe5
 	addw $2, %si
 	pushw %si
 	pushw %cx
@@ -1718,46 +1718,46 @@ rm_vbe:
 	popw %cx
 	popw %si
 	cmpw $0x004F, %ax
-	jne 1b
+	jne .Lvbe1
 	movw iobuf + 512, %ax		/* supported, graphics, a linear framebuffer */
 	andw $0x0091, %ax
 	cmpw $0x0091, %ax
-	jne 1b
+	jne .Lvbe1
 	cmpb $6, iobuf + 512 + 27	/* direct colour */
-	jne 1b
+	jne .Lvbe1
 	cmpl $0, iobuf + 512 + 40
-	je 1b
+	je .Lvbe1
 	movw iobuf + 512 + 18, %ax
 	cmpw rmc_off, %ax
-	jb 1b
+	jb .Lvbe1
 	movw iobuf + 512 + 20, %ax
 	cmpw rmc_off + 2, %ax
-	jb 1b
+	jb .Lvbe1
 	movb iobuf + 512 + 25, %al	/* 32 bpp rank 3, 16 rank 2, 15 rank 1 */
 	movb $3, %dl
 	cmpb $32, %al
-	je 2f
+	je .Lvbe2
 	movb $2, %dl
 	cmpb $16, %al
-	je 2f
+	je .Lvbe2
 	movb $1, %dl
 	cmpb $15, %al
-	jne 1b
-2:	movzwl iobuf + 512 + 18, %eax
+	jne .Lvbe1
+.Lvbe2:	movzwl iobuf + 512 + 18, %eax
 	movzwl iobuf + 512 + 20, %ebx
 	imull %ebx, %eax
 	cmpl vbe_barea, %eax
-	ja 1b
-	jb 3f
+	ja .Lvbe1
+	jb .Lvbe3
 	cmpb vbe_brank, %dl
-	jbe 1b
-3:	movl %eax, vbe_barea
+	jbe .Lvbe1
+.Lvbe3:	movl %eax, vbe_barea
 	movb %dl, vbe_brank
 	movw %cx, vbe_best
-	jmp 1b
-5:	movw vbe_best, %cx
+	jmp .Lvbe1
+.Lvbe5:	movw vbe_best, %cx
 	cmpw $0xFFFF, %cx
-	je 9f
+	je .Lvbe9
 	movw $0x4F01, %ax		/* its information again */
 	movw $iobuf + 512, %di
 	int $0x10
@@ -1765,9 +1765,9 @@ rm_vbe:
 	movl %eax, vbe_out
 	movzwl iobuf + 512 + 16, %eax
 	cmpw $0x0300, vbe_ver
-	jb 6f
+	jb .Lvbe6
 	movzwl iobuf + 512 + 50, %eax	/* VBE 3.0: the linear framebuffer's own */
-6:	movl %eax, vbe_out + 4
+.Lvbe6:	movl %eax, vbe_out + 4
 	movzwl iobuf + 512 + 18, %eax
 	movl %eax, vbe_out + 8
 	movzwl iobuf + 512 + 20, %eax
@@ -1777,16 +1777,16 @@ rm_vbe:
 	movzwl vbe_best, %eax
 	movl %eax, vbe_out + 20
 	testb $1, rmc_mode
-	jz 8f
+	jz .Lvbe8
 	movw vbe_best, %bx
 	orw $0x4000, %bx
 	movw $0x4F02, %ax
 	int $0x10
 	cmpw $0x004F, %ax
-	jne 9f
+	jne .Lvbe9
 	movb $1, vbe_on
-8:	movl $0, rmc_ret
-9:	ret
+.Lvbe8:	movl $0, rmc_ret
+.Lvbe9:	ret
 
 /* rm_dup: rmc_fh duplicated */
 rm_dup:

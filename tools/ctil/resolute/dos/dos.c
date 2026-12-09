@@ -2124,3 +2124,6 @@ __asm__(".text\n"
 	"\tandl $-16, %esp\n"
 	"\tcall dos_start\n"
 	"\thlt\n");
+
+/* the abstract window state: its transitions and the none back end (the others in their own file) */
+#include "../window/window.c"

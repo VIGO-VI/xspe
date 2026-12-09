@@ -28,4 +28,7 @@ static inline void CTIL_N(host_audio_store)(uint32_t i, int32_t l, int32_t r)
 }
 #endif
 
+/* the abstract window state (tools/ctil/resolute/window; window.c is this resolute's C file's) */
+#include "../window/window.h"
+
 #endif

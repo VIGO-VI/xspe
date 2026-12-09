@@ -1145,4 +1145,7 @@ uint32_t CTIL_N(host_par_worker)(void);
 #define CTIL_PAR_FOR(fn, ctx, n) CTIL_N(host_par_for)((fn), (ctx), (n))
 #define CTIL_PAR_WORKER() CTIL_N(host_par_worker)()
 
+/* the abstract window state (tools/ctil/resolute/window; window.c is this resolute's C file's) */
+#include "../window/window.h"
+
 #endif

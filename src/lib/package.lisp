@@ -145,7 +145,7 @@
     #:win-ev-scale #:win-ev-refresh #:win-want-mode #:win-want-present #:win-want-cursor #:win-want-fit
     #:win-stamp-close #:win-stamp-resize #:win-stamp-focus #:win-host-none #:win-host-sdl #:win-host-x11
     #:win-host-win
-    #:host-win-pump #:host-win-inject #:host-win-get #:host-win-stamp #:host-win-ring-kind #:host-win-ring-arg
+    #:host-win-pump #:host-win-now #:host-win-inject #:host-win-get #:host-win-stamp #:host-win-ring-kind #:host-win-ring-arg
     #:host-win-ring-ns #:host-win-want #:host-win-title
     #:*ref-win* #:*ref-win-clock* #:*ref-win-title* #:ref-win-reset
     #:*win-seen* #:*win-lost* #:*win-close-ns* #:*win-resize-ns* #:window-events))

@@ -82,6 +82,7 @@
 (defun present-show ()
   "the picture to the screen"
   (when (= *sp-open* 1)
+    (host-scr-begin *sp-pic-w* *sp-pic-h*)
     (dotimes (i (* *sp-pic-w* *sp-pic-h*))
       (host-scr-put i (aref *sp-pic* i)))
     (sp-screen-show *sp-pic-w* *sp-pic-h*))
@@ -90,6 +91,7 @@
 (defun present-show-black ()
   "a black picture of the size shown last (a display turned off)"
   (when (= *sp-open* 1)
+    (host-scr-begin *sp-shown-w* *sp-shown-h*)
     (dotimes (i (* *sp-shown-w* *sp-shown-h*))
       (host-scr-put i #xFF000000))
     (sp-screen-show *sp-shown-w* *sp-shown-h*))

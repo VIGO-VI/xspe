@@ -110,6 +110,7 @@ if(XSPE_PLATFORM STREQUAL "dos" AND XSPE_WITH_EXPLORE)
     message(FATAL_ERROR "XSPE_WITH_EXPLORE=ON on MS-DOS: the dos resolute does not read --explore's FILE "
         "(host-arg-file-read, src/run/explore.lisp); -DXSPE_WITH_EXPLORE=OFF")
 endif()
+# (the abstract window state, tools/ctil/resolute/window, is every platform resolute's: their headers include it)
 if(XSPE_PLATFORM STREQUAL "dos")
     include(${PROJECT_SOURCE_DIR}/cmake/dosplat.cmake)
     set(xspe_resolutes dos${xspe_dos_gpu_resolutes})
@@ -358,7 +359,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         "CTIL_ENV_PREFIX=\"${xspe_env_prefix}_\"")
     target_include_directories(${XSPE_PREFIX} PRIVATE ${xspe_rt_inc}/common ${xspe_rt_inc}/unix ${xspe_rt_inc}/win32
         ${xspe_rt_inc}/vulkan ${xspe_rt_inc}/dx12 ${xspe_rt_inc}/metal ${xspe_rt_inc}/voodoo ${xspe_rt_inc}/screen
-        ${xspe_rt_inc}/pica ${xspe_rt_inc}/hsa ${XSPE_GEN_DIR})
+        ${xspe_rt_inc}/pica ${xspe_rt_inc}/hsa ${xspe_rt_inc}/window ${XSPE_GEN_DIR})
     if(xspe_rocm_rt)
         target_include_directories(${XSPE_PREFIX} PRIVATE ${XSPE_ROCM_DIR}/include)
         target_link_libraries(${XSPE_PREFIX} PRIVATE ${CMAKE_DL_LIBS})
@@ -370,8 +371,8 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         BYPRODUCTS ${XSPE_GEN_DIR}/xspe_commit.h VERBATIM)
     add_dependencies(${XSPE_PREFIX} ${XSPE_PREFIX}_commit)
     if(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUAL "pica" OR XSPE_GPU STREQUAL "i915" OR XSPE_GPU STREQUAL "sw" OR XSPE_GPU STREQUAL "mtl" OR XSPE_GPU STREQUAL "dx12")
-        # the window without a Vulkan surface (tools/ctil/resolute/sdl3/sdl3.c)
-        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_NO_VULKAN)
+        # the window without a Vulkan surface (tools/ctil/resolute/sdl3/sdl3.c, tools/ctil/resolute/window)
+        target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_NO_VULKAN CTIL_WINDOW_NO_VULKAN)
         if(XSPE_GPU STREQUAL "mtl" AND XSPE_WITH_METAL)
             target_compile_definitions(${XSPE_PREFIX} PRIVATE CTIL_SDL3_METAL)
         endif()
@@ -445,6 +446,10 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         endif()
         target_sources(${XSPE_PREFIX} PRIVATE ${xspe_rt}/sdl3/hidsdl.c)
     endif()
+    # the window host (XSPE_WINDOW_HOST, cmake/switch.cmake; docs/window.md): window.c, and the back end's one file
+    # with its CTIL_WINDOW_<HOST> and its family's (CTIL_WINDOW_SDL, _X11, _WIN), its libraries linked; a host that
+    # cannot be built here is refused, never swapped
+    xspe_window_target(${XSPE_PREFIX} ${xspe_rt} ${xspe_rt_inc} "${xspe_sdl3}")
     # the audio host (XSPE_AUDIO_HOST, cmake/switch.cmake; docs/audio.md, "Hosts"): CTIL_AUDIO_HOST and its own
     # CTIL_AUDIO_<HOST>, its library linked; a host that cannot be built here is refused, never swapped
     string(TOUPPER ${XSPE_AUDIO_HOST_IS} xspe_ah_u)

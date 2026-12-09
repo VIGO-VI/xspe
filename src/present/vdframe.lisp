@@ -138,6 +138,7 @@
   (when (= *vp-screen* 1)
     (when (= *vp-card* 1) (vd-idle))
     (vp-out "lfbMode" (vd-set-field lfbMode read-buffer 0 0))
+    (host-scr-begin *vp-shown-w* *vp-shown-h*)
     (let ((i 0))
       (declare (type u32 i))
       (dotimes (y *vp-shown-h*)

@@ -142,6 +142,10 @@ static inline uint64_t CTIL_N(host_win_stamp)(uint32_t what)
 	     : what == CTIL_WIN_STAMP_FOCUS ? s->focus_ns : 0;
 }
 
+/* the back end's monotonic clock now, nanoseconds (its stamps') */
+uint64_t CTIL_N(win_now_ns)(void);
+static inline uint64_t CTIL_N(host_win_now)(void) { return CTIL_N(win_now_ns)(); }
+
 /* the ring's event number I (counted from the first, its entry I mod CTIL_WIN_RING) */
 static inline uint32_t CTIL_N(host_win_ring_kind)(uint32_t i) { return CTIL_N(win).kind[i % CTIL_WIN_RING]; }
 static inline uint32_t CTIL_N(host_win_ring_arg)(uint32_t i) { return CTIL_N(win).arg[i % CTIL_WIN_RING]; }
@@ -191,8 +195,12 @@ void CTIL_N(host_win_inject)(uint32_t kind, uint32_t arg, uint64_t ns);
 /* the transitions (window.c): the back end's events into the state, with their stamps; a change is a ring entry,
    an event that changes nothing (a ConfigureNotify of a move) none -> 1 when noted */
 int CTIL_N(win_note)(uint32_t kind, uint32_t arg, uint64_t ns);
-/* the state as a closed window: everything 0, the ring empty, the wants none */
+/* the state as a window just opened, before its first event: the window's part 0 (scale 1, 96 DPI), the ring
+   empty; the wants and the title kept (a run may say them before the window opens) */
 void CTIL_N(win_reset)(void);
+/* the injected events (host_win_inject) noted, in order -> how many changed the state; each back end's pump
+   calls it first */
+uint32_t CTIL_N(win_note_injected)(void);
 /* the back end's monotonic clock, nanoseconds: its stamps' and the input back end's (hidb_now) */
 uint64_t CTIL_N(win_now_ns)(void);
 

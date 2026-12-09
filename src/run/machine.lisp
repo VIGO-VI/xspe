@@ -537,9 +537,9 @@
 ;;; ---- the run --------------------------------------------------------------------------------
 
 (defun window-closed-p ()
-  "T once the window was asked to close: by its close button (the presenter reads its events), or by the tests'
-   hand (the setting PAD_LIVE)"
-  (or (= (present:present-poll) 1) (= (host-hand-close) 1)))
+  "T once the window was asked to close: by its close button (the presenter pumps the window's events, and the
+   window state's ring has the close with its stamp: WINDOW-EVENTS), or by the tests' hand (the setting PAD_LIVE)"
+  (or (= (present:present-poll) 1) (= (window-events) 1) (/= *win-close-ns* 0) (= (host-hand-close) 1)))
 
 (defun limit-reached-p ()
   (or (and (/= *opt-frames* 0) (>= (machine-frames) *opt-frames*))
@@ -791,6 +791,10 @@
          (stop (if (= *opt-control* 1) (control-loop) (run-loop)))
          (real (wrap 64 (- (host-real-usec) t0))))
     (when (= stop +run-exit+) (say 1 "run: the program ended"))
+    ;; the window's close, from the window system's stamp of it to here: how long the run took to stop
+    (unless (= *win-close-ns* 0)
+      (say 1 "run: the window was closed, " (udec (floor (wrap 64 (- (host-win-now) *win-close-ns*)) 1000))
+           " us before the run stopped"))
     (when (= stop +run-stopped+) (say 0 "run: stopped by signal " (dec (host-stop-requested))))
     (machine-summary real)
     ;; the host's network: its calls, on `lan' and `host' (none on `loop' and `off': tests/run, net_quiet)

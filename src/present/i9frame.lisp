@@ -195,6 +195,7 @@
 (defun present-show ()
   "the picture to the screen"
   (when (= *i9-open* 1)
+    (host-scr-begin *i9-pic-w* *i9-pic-h*)
     (dotimes (i (* *i9-pic-w* *i9-pic-h*))
       (host-scr-put i (aref *i9-pic* i)))
     (i9-screen-show *i9-pic-w* *i9-pic-h*))
@@ -203,6 +204,7 @@
 (defun present-show-black ()
   "a black picture of the size shown last (a display turned off)"
   (when (= *i9-open* 1)
+    (host-scr-begin *i9-shown-w* *i9-shown-h*)
     (dotimes (i (* *i9-shown-w* *i9-shown-h*))
       (host-scr-put i #xFF000000))
     (i9-screen-show *i9-shown-w* *i9-shown-h*))

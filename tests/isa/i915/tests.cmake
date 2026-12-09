@@ -73,7 +73,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/i915_filldev.c
     COMMENT "the i915 fill run's C")
 add_executable(i915_filldev EXCLUDE_FROM_ALL ${CMAKE_CURRENT_BINARY_DIR}/i915_filldev.c ${i915_rt}/unix/unix.c
     ${i915_rt}/unix/media.c ${i915_rt}/unix/oss.c ${i915_rt}/screen/screen.c)
-target_include_directories(i915_filldev PRIVATE ${i915_rt}/common ${i915_rt}/unix ${i915_rt}/screen ${i915_rt}/sdl3)
+target_include_directories(i915_filldev PRIVATE ${i915_rt}/common ${i915_rt}/unix ${i915_rt}/screen)
 target_compile_definitions(i915_filldev PRIVATE CTIL_PREFIX=${XSPE_PREFIX} CTIL_SDL3_NO_VULKAN)
 target_compile_options(i915_filldev PRIVATE -w)
 target_link_libraries(i915_filldev PRIVATE m pthread)

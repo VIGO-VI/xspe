@@ -17,7 +17,7 @@ void CTIL_N(win_reset)(void)
 {
 	unsigned char *p = (unsigned char *)&CTIL_N(win);
 	uint32_t i;
-	for (i = 0; i < sizeof CTIL_N(win); i++)
+	for (i = 0; i < (uint32_t)((unsigned char *)CTIL_N(win).want - p); i++)
 		p[i] = 0;
 	CTIL_N(win).scale_q16 = 65536;
 	CTIL_N(win).dpi = 96;

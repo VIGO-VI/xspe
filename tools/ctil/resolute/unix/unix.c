@@ -4183,3 +4183,6 @@ void CTIL_N(host_par_for)(ctil_par_fn fn, void *ctx, uint32_t n)
 }
 
 uint32_t CTIL_N(host_par_worker)(void) { return par_self; }
+
+/* the abstract window state: its transitions and the none back end (the others in their own file) */
+#include "../window/window.c"

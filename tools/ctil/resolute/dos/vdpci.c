@@ -149,6 +149,19 @@ CTIL_N(host_scr_open)(uint32_t width, uint32_t height, uint32_t mode)
 }
 
 void
+CTIL_N(host_scr_begin)(uint32_t width, uint32_t height)
+{
+	(void)width;
+	(void)height;
+}
+
+void
+CTIL_N(host_scr_title)(uint32_t c)
+{
+	(void)c;
+}
+
+void
 CTIL_N(host_scr_put)(uint32_t i, uint32_t rgba)
 {
 	(void)i;

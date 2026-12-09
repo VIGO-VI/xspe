@@ -222,11 +222,14 @@
 (defhost host-win-stamp ((what u32)) u64
   (if (< what 3) (aref *ref-win-stamps* what) 0))
 
+;; the window host's monotonic clock now, nanoseconds: its stamps' clock
+(defhost host-win-now () u64 *ref-win-clock*)
+
 ;; the ring's event number I (counted from the first noted): its kind, its argument, its stamp
 (defhost host-win-ring-kind ((i u32)) u32 (aref *ref-win-kind* (mod i 64)))
 (defhost host-win-ring-arg ((i u32)) u32 (aref *ref-win-arg* (mod i 64)))
 (defhost host-win-ring-ns ((i u32)) u64 (aref *ref-win-ns* (mod i 64)))
-(storeless-hosts host-win-get host-win-stamp host-win-ring-kind host-win-ring-arg host-win-ring-ns)
+(storeless-hosts host-win-now host-win-get host-win-stamp host-win-ring-kind host-win-ring-arg host-win-ring-ns)
 
 ;; WHAT (WIN-WANT-*) is VALUE from the next pump on
 (defhost host-win-want ((what u32) (value u32)) nil

@@ -3510,3 +3510,6 @@ int main(int argc, char **argv)
 	fflush(stdout);
 	return exit_status;
 }
+
+/* the abstract window state: its transitions and the none back end (the others in their own file) */
+#include "../window/window.c"

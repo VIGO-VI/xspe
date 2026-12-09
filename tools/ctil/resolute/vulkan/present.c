@@ -4,8 +4,8 @@
  * What the presenter (src/present) cannot say in Vulkan commands alone:
  * the instance and the device, the images the RSX surfaces become, a
  * host-visible upload buffer, the frame's command buffer and its
- * submission, and showing an image: blitted to the SDL3 window's swapchain
- * (built with CTIL_HAVE_SDL3, tools/ctil/resolute/sdl3), or to an
+ * submission, and showing an image: blitted to the window's swapchain (the
+ * build's window host, tools/ctil/resolute/window: its surface), or to an
  * offscreen image that is read back (headless), whose pixels the
  * description can read and dump as a PPM.
  *
@@ -70,8 +70,20 @@
 #include "unix.h"
 #include "vklimits.h"       /* this build's Vulkan limits, features, extensions (<build>/gen) */
 
-#ifdef CTIL_HAVE_SDL3
-#include "sdl3.h"
+/* the build's window host (XSPE_WINDOW_HOST, docs/window.md): a window, unless it is none */
+#if defined(CTIL_WINDOW_SDL) || defined(CTIL_WINDOW_X11) || defined(CTIL_WINDOW_WIN)
+#define PRESENT_WINDOW 1
+#include "../window/window.h"
+
+/* the window's size in pixels to W and H, as the state has it (left as they are before the window says one) */
+static void win_pixel_size(uint32_t *w, uint32_t *h)
+{
+	uint32_t p = CTIL_N(win).pixels;
+	if ((p & 0xFFFF) && (p >> 16)) {
+		*w = p & 0xFFFF;
+		*h = p >> 16;
+	}
+}
 #endif
 
 extern VkDevice CTIL_N(vk_device);    /* vulkan.c: extension commands are looked up through it */
@@ -100,7 +112,7 @@ static pthread_mutex_t queue_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static VkResult queue_submit(const VkSubmitInfo *si, VkFence fence);
 static void device_wait_idle(void);
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 static int show_start(void);
 static void show_stop(void);
 static void show_mark_stale(void);
@@ -942,7 +954,7 @@ static int make_device(void)
 	return 0;
 }
 
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 /* the window's swapchain at the surface's size now; a second call (the window's size changed, or the swapchain is
  * out of date) makes the new one from the old, which then goes */
 static int make_swapchain(void)
@@ -972,7 +984,7 @@ static int make_swapchain(void)
 	si.imageExtent = caps.currentExtent;
 	if (si.imageExtent.width == 0xFFFFFFFFu) {
 		uint32_t w = P.width, h = P.height;
-		CTIL_N(sdl3_pixel_size)(&w, &h);
+		win_pixel_size(&w, &h);
 		si.imageExtent.width = w;
 		si.imageExtent.height = h;
 	}
@@ -981,7 +993,20 @@ static int make_swapchain(void)
 	si.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 	si.preTransform = caps.currentTransform;
 	si.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+	/* the present mode the run wants (the window state's, --present), where the surface has it; FIFO, which every
+	   surface has [VKSPEC] (VkPresentModeKHR), else. The one in use goes back into the state */
 	si.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+	{
+		static const VkPresentModeKHR want[3] = { VK_PRESENT_MODE_FIFO_KHR, VK_PRESENT_MODE_MAILBOX_KHR,
+							  VK_PRESENT_MODE_IMMEDIATE_KHR };
+		VkPresentModeKHR modes[8];
+		uint32_t nm = 8, w = CTIL_N(win).want[CTIL_WIN_WANT_PRESENT];
+		if (w < 3 && vkGetPhysicalDeviceSurfacePresentModesKHR(P.pd, P.surface, &nm, modes) >= 0)
+			for (i = 0; i < nm; i++)
+				if (modes[i] == want[w])
+					si.presentMode = want[w];
+		CTIL_N(win).present = w < 3 && si.presentMode == want[w] ? w : CTIL_WIN_FIFO;
+	}
 	si.clipped = VK_TRUE;
 	si.oldSwapchain = old;
 	r = vkCreateSwapchainKHR(P.dev, &si, NULL, &P.swapchain);
@@ -1237,13 +1262,13 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	P.height = height;
 	P.fullscreen = (mode & 4) != 0;
 	P.follow = (mode & 8) == 0;
-#ifdef CTIL_HAVE_SDL3
-	if (kind == 1 || (kind == 0 && CTIL_N(sdl3_available)())) {
+#ifdef PRESENT_WINDOW
+	if (kind == 1 || (kind == 0 && CTIL_N(win_available)())) {
 		uint32_t n = 0, i;
 		const char *const *se;
-		if (CTIL_N(sdl3_open)(width, height, (uint32_t)P.fullscreen))
+		if (CTIL_N(win_open)(width, height, CTIL_WIN_OPEN_VULKAN | (P.fullscreen ? CTIL_WIN_OPEN_FULLSCREEN : 0)))
 			return -2;
-		se = CTIL_N(sdl3_instance_extensions)(&n);
+		se = CTIL_N(win_vk_extensions)(&n);
 		for (i = 0; i < n && next < 8; i++)
 			exts[next++] = se[i];
 		P.window = 1;
@@ -1254,7 +1279,7 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	}
 #else
 	if (kind == 1) {
-		fprintf(stderr, "present: no window (built without SDL3)\n");
+		fprintf(stderr, "present: no window (built with no window host, XSPE_WINDOW_HOST=none)\n");
 		return -2;
 	}
 	/* a display is there and a window is what the run asks for: this build has none to give */
@@ -1277,8 +1302,8 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	}
 	if (pick_device())
 		return -1;
-#ifdef CTIL_HAVE_SDL3
-	if (P.window && CTIL_N(sdl3_surface)(P.inst, &P.surface))
+#ifdef PRESENT_WINDOW
+	if (P.window && CTIL_N(win_vk_surface)(P.inst, &P.surface))
 		return -2;
 #endif
 	CTIL_N(vk_record_start)(getenv(CTIL_ENV("VK_PIPELINE_RECORDS")));
@@ -1326,7 +1351,7 @@ int32_t CTIL_N(host_vkp_open)(uint32_t width, uint32_t height, uint32_t mode)
 	}
 	if (make_buffer(WRITEBACK_SIZE, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &P.wb_buf, &P.wb_mem, &P.wb_ptr))
 		return -1;
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window) {
 		if (make_swapchain() || show_start())
 			return -1;
@@ -1359,7 +1384,7 @@ void CTIL_N(host_vkp_close)(void)
 	if (P.no_format > 1)
 		fprintf(stderr, "present: %u render targets of format 0 asked for in all, none made\n",
 			(unsigned)P.no_format);
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	show_stop();
 #endif
 	device_wait_idle();
@@ -1406,7 +1431,7 @@ void CTIL_N(host_vkp_close)(void)
 		if (P.fence[i])
 			vkDestroyFence(P.dev, P.fence[i], NULL);
 	vkDestroyCommandPool(P.dev, P.pool, NULL);
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window) {
 		destroy_image(&P.show);
 		if (P.show_pool) {
@@ -1422,10 +1447,10 @@ void CTIL_N(host_vkp_close)(void)
 	vkDestroyDevice(P.dev, NULL);
 	CTIL_N(vk_record_stop)();
 	CTIL_N(vk_device) = VK_NULL_HANDLE;
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window) {
 		vkDestroySurfaceKHR(P.inst, P.surface, NULL);
-		CTIL_N(sdl3_close)();
+		CTIL_N(win_close)();
 	}
 #endif
 	vkDestroyInstance(P.inst, NULL);
@@ -1444,30 +1469,22 @@ uint64_t CTIL_N(host_vkp_pipeline_layout)(void)
 
 int32_t CTIL_N(host_vkp_poll)(void)
 {
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window)
-		return CTIL_N(sdl3_poll)();
+		return (CTIL_N(win_pump)(), (CTIL_N(host_win_get)(CTIL_WIN_GET_FLAGS) & CTIL_WIN_CLOSE) != 0);
 #endif
 	return 0;
 }
 
-/* the window's title, a character a call: 0 ends it and the window takes it; without a window it is dropped. A
- * title past the room here keeps its start */
-static char title_text[384];
-static size_t title_n;
-
+/* the window's title, a character a call: 0 ends it and the window takes it at its next pump (the window state's,
+ * host_win_title: in place, no copy here); without a window it is dropped */
 void CTIL_N(host_vkp_title)(uint32_t c)
 {
-	if (c) {
-		if (title_n + 1 < sizeof title_text)
-			title_text[title_n++] = (char)c;
-		return;
-	}
-	title_text[title_n] = 0;
-	title_n = 0;
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window)
-		CTIL_N(sdl3_title)(title_text);
+		CTIL_N(host_win_title)(c);
+#else
+	(void)c;
 #endif
 }
 
@@ -1475,9 +1492,9 @@ void CTIL_N(host_vkp_title)(uint32_t c)
  * screen) takes that size, or the largest of its shape that fits its display's usable area */
 void CTIL_N(host_vkp_video_mode)(uint32_t width, uint32_t height)
 {
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window && P.follow && !P.fullscreen && width > 0 && height > 0)
-		CTIL_N(sdl3_fit)(width, height);
+		CTIL_N(host_win_want)(CTIL_WIN_WANT_FIT, (width & 0xFFFF) | (height & 0xFFFF) << 16);
 #else
 	(void)width;
 	(void)height;
@@ -1488,9 +1505,9 @@ void CTIL_N(host_vkp_video_mode)(uint32_t width, uint32_t height)
 uint32_t CTIL_N(host_vkp_surface_size)(void)
 {
 	uint32_t w = P.width, h = P.height;
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 	if (P.window)
-		CTIL_N(sdl3_pixel_size)(&w, &h);
+		win_pixel_size(&w, &h);
 #endif
 	return (w & 0xFFFF) | (h & 0xFFFF) << 16;
 }
@@ -1789,7 +1806,7 @@ static void clear_black(VkCommandBuffer cb, VkImage dst)
 
 /* ---- the window's display thread ------------------------------------------------------------- */
 
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 /* Show the frames handed over (host_vkp_frame_end), each when the swapchain has an image for it: that wait
    is the display's pace (FIFO), and here it holds nobody. Frames ended while one is shown are one to
    show, the last. The swapchain, its fence and its semaphore are this thread's alone; the queue is shared. */
@@ -2008,12 +2025,12 @@ int32_t CTIL_N(host_vkp_frame_end)(uint32_t image)
 		si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 		si.commandBufferCount = 1;
 		si.pCommandBuffers = &cb;
-#ifdef CTIL_HAVE_SDL3
+#ifdef PRESENT_WINDOW
 		if (P.window) {
 			uint32_t pw = P.sc_extent.width, ph = P.sc_extent.height;
 			/* the window's size changed (the console's mode, the user, full screen), or the display's thread found
 			   the swapchain out of date: a swapchain of the window's size */
-			CTIL_N(sdl3_pixel_size)(&pw, &ph);
+			win_pixel_size(&pw, &ph);
 			if (((pw != P.sc_extent.width || ph != P.sc_extent.height) && pw > 0 && ph > 0) || show_stale())
 				show_remake();
 			/* the picture goes into SHOW, and the display's thread is told: it does the waiting */

@@ -20,7 +20,7 @@ execute_process(COMMAND ${CTIL} --emit ${OUT}/sw/sw.c -R unix,screen ${ctil_pref
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit (sw) failed: ${err}")
 endif()
-execute_process(COMMAND ${CC} ${flags} -DCTIL_SDL3_NO_VULKAN ${host_inc} -I${RT}/screen -I${RT}/sdl3
+execute_process(COMMAND ${CC} ${flags} -DCTIL_SDL3_NO_VULKAN ${host_inc} -I${RT}/screen
         ${OUT}/sw/sw.c ${host_src} ${RT}/screen/screen.c ${host_libs} -o ${OUT}/sw/sw${host_exe}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

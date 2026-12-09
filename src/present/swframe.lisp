@@ -24,8 +24,6 @@
 (defparameter *sw-shown-h* 480)
 (defparameter *sw-frames* 0)
 
-(declaim (type (simple-array u32 (4194304)) *sw-pic*))
-(defvar *sw-pic* (make-array 4194304 :element-type 'u32 :initial-element 0))
 
 (defun present-open (width height mode)
   "the platform's screen: MODE 0 a window if there is a display, 1 a window, 2 offscreen -> 0, or negative"
@@ -54,17 +52,22 @@
   (declare (type u32 width height))
   (if (or (= *sw-open* 0) (= width 0) (= height 0) (> width 2048) (> (* width height) +sw-pic-max+))
       0
-      (progn (setq *sw-pic-w* width *sw-pic-h* height) 1)))
+      (progn (setq *sw-pic-w* width *sw-pic-h* height)
+             ;; the screen's memory for it: the window's own (an X11 SHM segment, a DIB section, a texture), which
+             ;; the pixels are stored into in place (docs/window.md, "Present paths")
+             (host-scr-begin width height)
+             1)))
 
 (defmacro present-picture-put (i rgba)
-  "pixel I of the picture (rows packed): R in the low byte, alpha in the top"
-  `(setf (aref *sw-pic* ,i) (wrap 32 ,rgba)))
+  "pixel I of the picture (rows packed): R in the low byte, alpha in the top; stored in the screen's memory, in
+   place (the screen resolute's inline HOST-SCR-PUT)"
+  `(host-scr-put ,i (wrap 32 ,rgba)))
 
 (defun present-picture-guest (ea)
   "the picture's pixels from guest memory at EA, R G B A bytes, rows packed"
   (declare (type u32 ea))
   (dotimes (i (* *sw-pic-w* *sw-pic-h*))
-    (setf (aref *sw-pic* i) (mem-read 32 (wrap 32 (+ ea (* 4 i))) :le)))
+    (host-scr-put i (mem-read 32 (wrap 32 (+ ea (* 4 i))) :le)))
   nil)
 
 (defun sw-screen-show (w h)
@@ -76,16 +79,15 @@
   nil)
 
 (defun present-show ()
-  "the picture to the screen"
+  "the picture to the screen: its pixels are there already"
   (when (= *sw-open* 1)
-    (dotimes (i (* *sw-pic-w* *sw-pic-h*))
-      (host-scr-put i (aref *sw-pic* i)))
     (sw-screen-show *sw-pic-w* *sw-pic-h*))
   nil)
 
 (defun present-show-black ()
   "a black picture of the size shown last (a display turned off)"
   (when (= *sw-open* 1)
+    (host-scr-begin *sw-shown-w* *sw-shown-h*)
     (dotimes (i (* *sw-shown-w* *sw-shown-h*))
       (host-scr-put i #xFF000000))
     (sw-screen-show *sw-shown-w* *sw-shown-h*))

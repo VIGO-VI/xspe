@@ -71,7 +71,9 @@ uint32_t CTIL_N(host_vd_read32)(uint32_t offset);
 /* the screen resolute's primitives (src/present/vdhosts.lisp; vdpci.c): on MS-DOS the card is the
  * display, so there is no picture of the reference to show; nothing kept, no shot */
 int32_t CTIL_N(host_scr_open)(uint32_t width, uint32_t height, uint32_t mode);
+void CTIL_N(host_scr_begin)(uint32_t width, uint32_t height);
 void CTIL_N(host_scr_put)(uint32_t i, uint32_t rgba);
+void CTIL_N(host_scr_title)(uint32_t c);
 int32_t CTIL_N(host_scr_show)(uint32_t width, uint32_t height);
 int32_t CTIL_N(host_scr_poll)(void);
 int32_t CTIL_N(host_scr_dump)(const char *path);
@@ -105,5 +107,8 @@ __attribute__((noreturn))
 void dos_exit(int status);
 /* a setting: <PREFIX>_NAME from the command line's settings or the DOS environment */
 const char *dos_getenv(const char *name);
+
+/* the abstract window state (tools/ctil/resolute/window; window.c is this resolute's C file's) */
+#include "../window/window.h"
 
 #endif

@@ -20,6 +20,18 @@ foreach(src ${RT}/vulkan/present.c ${RT}/sdl3/sdl3.c ${host_src})
         message(FATAL_ERROR "${src} with SDL3: ${err}")
     endif()
 endforeach()
+# the device layer and the window state's sdl3 back end (tools/ctil/resolute/window/winsdl.c), as a build whose window
+# host is sdl3 compiles them
+foreach(src ${RT}/vulkan/present.c ${RT}/window/winsdl.c ${RT}/screen/screen.c)
+    get_filename_component(name ${src} NAME_WE)
+    execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -Wall -Wextra -Werror -DCTIL_HAVE_SDL3 -DCTIL_WINDOW_SDL3
+            -DCTIL_WINDOW_SDL ${cc_prefix} -c ${src} ${host_inc} -I${RT}/vulkan -I${RT}/sdl3 -I${RT}/window -I${VKINC}
+            -I${SDLINC} -o ${OUT}/${name}_winsdl.o
+        ERROR_VARIABLE err RESULT_VARIABLE rc)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "${src} with the sdl3 window host: ${err}")
+    endif()
+endforeach()
 execute_process(COMMAND ${CC} -std=c99 -ffp-contract=off -Wall -Wextra -Werror ${T}/sdlaudio.c ${OUT}/sdl3_sdl3.o ${cc_prefix}
         -I${RT}/common -I${RT}/sdl3 -I${VKINC} -I${SDLINC} ${sdl_link} -o ${OUT}/sdlaudio${host_exe}
     ERROR_VARIABLE err RESULT_VARIABLE rc)

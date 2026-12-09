@@ -15,8 +15,12 @@
 ;; MODE 0 a window when a display is there, else offscreen; 1 a window; 2 offscreen -> 0, -2 no
 ;; window, -5 a display is there and the build has no window
 (defhost host-scr-open ((width u32) (height u32) (mode u32)) s32 (if (= mode 1) -2 0))
-;; pixel I of the next picture: R in the low byte, alpha in the top
+;; the next picture is WIDTH x HEIGHT: the screen's memory for it (the window's own, in place) from here
+(defhost host-scr-begin ((width u32) (height u32)) nil nil)
+;; pixel I of the next picture: R in the low byte, alpha in the top; inline in the screen resolute's header, a
+;; store into the window's memory in its pixel order
 (defhost host-scr-put ((i u32) (rgba u32)) nil nil)
+(storeless-hosts host-scr-put)
 ;; the picture of WIDTH x HEIGHT (rows packed) shown -> 0, or -1
 (defhost host-scr-show ((width u32) (height u32)) s32 0)
 ;; 1 once the window was asked to close
@@ -25,9 +29,14 @@
 (defhost host-scr-dump ((path string)) s32 -1)
 (defhost host-scr-close () nil nil)
 
-;; the window's title, a character a call (the run layer's names, src/run/machine.lisp, as on Vulkan): the
-;; screen resolute sets no title yet (a gap, named here), so these take the characters and drop them
-(defun host-vkp-title (c) (declare (type u32 c) (ignore c)) nil)
+;; the window's title, a character a call: 0 ends it, and the window takes it (the window state's title,
+;; tools/ctil/resolute/window); offscreen it is dropped
+(defhost host-scr-title ((c u32)) nil nil)
+(storeless-hosts host-scr-title)
+
+;; the same as the run layer names it (src/run/machine.lisp, as on Vulkan); the facts a Vulkan device has (its
+;; name, the commit) are not the screen's to say
+(defun host-vkp-title (c) (declare (type u32 c)) (host-scr-title c))
 (defun host-vkp-title-fact (which) (declare (type u32 which) (ignore which)) nil)
 
 ;; what the run layer reads of the presenter for the title: open, and the frames shown (the frame files keep it)

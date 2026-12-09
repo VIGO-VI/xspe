@@ -84,6 +84,7 @@
       (return-from present-open -3))
     (setf (pr-open p) 1)
     (present-pick-depth)
+    (present-pick-formats)
     (present-gpu-open p)
     0))
 
@@ -293,6 +294,31 @@
                                         ,(format nil "present: the device attaches none of ~{~A~^, ~} (the spec's \"one of\"): a depth surface planned on them is not made" names))))))
        nil)))
 (define-present-depth-pick)
+
+(defmacro define-present-format-pick ()
+  "PRESENT-PICK-FORMATS: in a dynamic build, each optional host format (BC, ASTC LDR) a guest texture
+   format has a native plan on, 1 in *VK-FORMAT-ON* when the run's device samples it and copies into it
+   and no driver table line turns it off; then VK-FORMAT-OF takes the native plan, else the decode plan.
+   Nothing in a baked build"
+  (let ((used (remove-duplicates
+               (loop for g in (isa.vk::vk-guest-formats :texture)
+                     for o = (vk-optional-plan g :texture)
+                     when o collect (getf o :host))))
+        (hosts (vk-optional-hosts)))
+    `(defun present-pick-formats ()
+       "the optional formats the device has, in *VK-FORMAT-ON*, said on the error stream (the device's)"
+       ,@(loop for h in hosts for i from 0
+               when (member h used)
+                 collect `(progn
+                            (setf (aref *vk-format-on* ,i)
+                                  (if (and (= (logand (host-vkp-format-features ,(tf-code h)) 20) 20)
+                                           (= (host-vkp-key-off ,(string (tf-name h))) 0))
+                                      1 0))
+                            (host-vkp-say (if (= (aref *vk-format-on* ,i) 1)
+                                              ,(format nil "present: ~A: the device's, sampled natively" (tf-name h))
+                                              ,(format nil "present: ~A: not on the device, decoded on the GPU" (tf-name h))))))
+       nil)))
+(define-present-format-pick)
 
 (defun present-target (p address width height format)
   "the image of the surface at ADDRESS, of surface format FORMAT (a guest format code) -> its

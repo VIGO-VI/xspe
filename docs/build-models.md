@@ -159,8 +159,18 @@ dynamic one:
 Use them in run-time bodies only (in a macro's own code they are forms, not values); a path a dynamic build may
 take must hold at the floor too. The sampler (`src/isa/vk/sampler.lisp`: anisotropy, its maximum, mirror clamp,
 the custom border) uses them. `vk-limit`, `vk-feature` and `vk-extension` stay constants: the plans
-(`src/isel/rsxvkpg.lisp`'s uniform alignment, `src/isel/pm4vkwg.lisp`'s shared memory, the format plans) are made
-at build time for the floor.
+(`src/isel/rsxvkpg.lisp`'s uniform alignment, `src/isel/pm4vkwg.lisp`'s shared memory) are made at build time for
+the floor.
+
+**Formats: the device's native format first, in every build.** A baked build plans each guest texture format on
+the formats its device (or the spec, or the profile) has, a native BC or ASTC format before the decode on the GPU
+(checked: a device build on lavapipe plans DXT1/3/5 on `VK_FORMAT_BC1..3`, a spec build decodes them). A dynamic
+build compiles both plans of each block-compressed guest format: the native one on an optional BC or ASTC LDR
+format, and the decode. When the presenter opens, `present-pick-formats` (`src/present/frame.lisp`) asks the device
+for each optional format it can use (sampled and a copy destination, and no driver table line or `KIT_VK_OFF`
+turning it off) and sets `*vk-format-on*`; `vk-format-of`, `vk-texture-channel` and the upload read it. Each format
+is said on stderr ("sampled natively" or "decoded on the GPU"). ETC has no host plan in any build yet: its guests
+are decoded.
 
 **Cost models.** A baseline takes the generic model of its API family (`src/isa/spirv/cost/generic`,
 `docs/cost.md`, "The generic models"): `vkdesk` for `vk-1.3-desktop`, `vkmobile` for `vk-1.3-mobile`, `applegpu` for
@@ -220,7 +230,5 @@ load from the struct where the baked build has a constant. The tests `present_gp
 * **The CPU levels' cost models** are the worst of three cores per class (x86v2..x86v4, costgen). The GPU baselines
   use a weighted geometric mean. Making the CPU levels a mean of their cores too is a change to costgen and ucas's
   data.
-* **Run-time formats.** A dynamic build keeps the spec's format table: a BC texture is decoded on the GPU even where
-  the device has BC. Both plans and a run-time pick would fix it.
 * **Metal dynamic** and **mobile and Apple cost models** from more than one GPU each (vkmobile is the Mali-G715
   alone, applegpu the M5 alone; no Adreno model is measured).

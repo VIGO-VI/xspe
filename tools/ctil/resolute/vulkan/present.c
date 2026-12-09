@@ -965,6 +965,7 @@ static int make_device(void)
 	f2.features.logicOp = VK_TRUE;
 	f2.features.samplerAnisotropy = KIT_VK_FEATURE_SAMPLER_ANISOTROPY;
 	f2.features.textureCompressionBC = KIT_VK_FEATURE_TEXTURE_COMPRESSION_BC;
+	f2.features.textureCompressionASTC_LDR = KIT_VK_FEATURE_TEXTURE_COMPRESSION_ASTC_LDR;
 	f12.samplerMirrorClampToEdge = KIT_VK_FEATURE_SAMPLER_MIRROR_CLAMP_TO_EDGE;
 	f2.features.shaderClipDistance = KIT_VK_FEATURE_SHADER_CLIP_DISTANCE; /* translated vertex programs */
 	/* the GS's rasterizer (raster.lisp's 32-bit memory) needs it; asked of this device, not the build's */
@@ -1721,6 +1722,12 @@ uint32_t CTIL_N(host_vkp_format_features)(uint32_t format)
 		| ((f & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT) ? 8u : 0u)
 		| ((f & VK_FORMAT_FEATURE_TRANSFER_DST_BIT) ? 16u : 0u)
 		| ((f & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT) ? 32u : 0u);
+}
+
+/* 1 when KEY is off on this device (a driver table line, KIT_VK_OFF), else 0 */
+uint32_t CTIL_N(host_vkp_key_off)(const char *key)
+{
+	return key_off(key) ? 1u : 0u;
 }
 
 /* a line on stderr: what depends on the device (the GPU tests compare stdout) */

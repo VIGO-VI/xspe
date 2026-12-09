@@ -25,6 +25,14 @@
 ;;;; specification requires of every device (its "Required Format Support"
 ;;;; tables, the conservative subset: one depth format, no BC).
 ;;;;
+;;;; A dynamic build (XSPE_VK_LIMITS=dynamic) adds the block-compressed formats
+;;;; (BC, ASTC LDR) as optional host formats: the device's native format is
+;;;; always preferred. A codec guest format then has two plans, its native
+;;;; one on an optional format and its decode plan, and the presenter picks
+;;;; one when it opens, by the format features the run's device reports
+;;;; (*VK-FORMAT-ON*, filled by present-pick-formats, src/present/frame.lisp).
+;;;; A baked build plans on what its device or the spec has, native first.
+;;;;
 ;;;; Left out: multi-planar and chroma-subsampled formats, shared-exponent
 ;;;; E5B9G9R9, and the codecs other than BC. Each format carries the build's
 ;;;; GPU model's features (support/<model>.lisp, vk-format-feature-p).
@@ -150,6 +158,13 @@
              (mapcar (lambda (c) (list (second c) (funcall field c))) comps))
             (t nil))))
 
+  (defun vk-optional-format-p (plist features)
+    "in a dynamic build, is a registry format (PLIST) with the build's FEATURES one the run's device may
+     have: a BC or ASTC LDR format the spec does not require"
+    (and (eq *vk-limits-source* :dynamic) (null features)
+         (member (getf plist :compressed) '("BC" "ASTC LDR") :test #'equal)
+         t))
+
   (defun vk-register-formats ()
     "every usable registry format as a host texel format"
     (dolist (f *vk-formats*)
@@ -157,12 +172,16 @@
              (codec (vk-format-codec plist))
              (features (remove-if-not (lambda (k) (vk-format-feature-p name k))
                                       '(:sampled :filter :compare :color :blend :depth :transfer-dst
-                                        :transfer-src :vertex))))
+                                        :transfer-src :vertex)))
+             (optional (and codec (vk-optional-format-p plist features))))
         (when code
           (if codec
               (texfmt-register :name name :code code :host t :codec (first codec)
                                :block (second codec) :channels (third codec)
-                               :props (list :features features))
+                               :props (if optional
+                                          (list :features '(:sampled :filter :transfer-dst :transfer-src)
+                                                :optional t)
+                                          (list :features features)))
               (let ((words (vk-format-words name plist)))
                 (when words
                   (texfmt-register :name name :code code :host t :words words
@@ -178,6 +197,7 @@
     (remove-if-not (lambda (f)
                      (let ((nm (string (tf-name f))))
                        (and (tf-host f)
+                            (not (getf (tf-props f) :optional))
                             (>= (length nm) 10)
                             (string= nm "VK_FORMAT_" :end1 10)
                             (member feature (getf (tf-props f) :features)))))
@@ -231,6 +251,27 @@
           (let ((best (vk-plan-over guest use (vk-host-formats (cdr (assoc use *vk-use-features*))))))
             (setf (gethash key *vk-plans*) (or best :none))
             best))))
+
+  (defun vk-optional-hosts ()
+    "the optional host formats (a dynamic build's BC and ASTC LDR), in registry order: their index is
+     their place in *VK-FORMAT-ON*"
+    (remove-if-not (lambda (f) (and (tf-host f) (getf (tf-props f) :optional))) (reverse *texfmts*)))
+
+  (defun vk-optional-plan (guest use)
+    "a dynamic build's native plan of GUEST (a codec texfmt) for USE :texture on an optional host format,
+     when it has no plan the build can count on; nil otherwise. Taken at run time when the device has the
+     format (VK-FORMAT-OF), else the decode plan"
+    (when (and (eq use :texture) (null (vk-plan guest use)))
+      (let* ((key (cons (tf-code guest) :optional)) (p (gethash key *vk-plans*)))
+        (if p
+            (and (not (eq p :none)) p)
+            (let ((best (vk-plan-over guest use (vk-optional-hosts))))
+              (setf (gethash key *vk-plans*) (or best :none))
+              best)))))
+
+  (defun vk-optional-index (plan)
+    "the place in *VK-FORMAT-ON* of an optional plan's host format"
+    (position (getf plan :host) (vk-optional-hosts)))
 
   (defun vk-depth-alternatives (g)
     "guest depth format G's plans on the formats of the first \"one of\" group that has one:
@@ -428,12 +469,22 @@
   (texfmt-texel format address))
 
 (defmacro vk-plan-case (code use fn &optional (otherwise 0))
-  "a CASE over the guest codes of USE: (funcall FN guest plan) for each that has a host plan"
+  "a CASE over the guest codes of USE: (funcall FN guest plan) for each that has a host plan (in a
+   dynamic build also a native plan on an optional format: read only when VK-FORMAT-OF took it)"
   `(case ,code
      ,@(loop for g in (vk-guest-formats use)
-             for p = (vk-plan g use)
+             for p = (or (vk-plan g use) (vk-optional-plan g use))
              when p collect `(,(tf-code g) ,(funcall fn g p)))
      (otherwise ,otherwise)))
+
+;; a dynamic build's optional host formats (VK-OPTIONAL-HOSTS) the run's device has: 1 each, 0 until the
+;; presenter has looked (present-pick-formats) or when the device lacks it. Never read in a baked build
+(defmacro define-vk-format-on ()
+  (let ((n (max 1 (length (vk-optional-hosts)))))
+    `(progn
+       (declaim (type (simple-array (unsigned-byte 8) (,n)) *vk-format-on*))
+       (defparameter *vk-format-on* (make-array ,n :element-type '(unsigned-byte 8) :initial-element 0)))))
+(define-vk-format-on)
 
 ;; the format of each \"one of\" group (*VK-SPEC-ONE-OF*) the device has: its index, #xFF until
 ;; the presenter has picked (present-open) or when the device has none of them
@@ -447,6 +498,12 @@
      ,@(loop for g in (vk-guest-formats use)
              for p = (vk-plan g use)
              when p collect `(,(tf-code g) ,(tf-code (getf p :host))))
+     ;; a dynamic build: the device's native format when it has it, else 0 (the decode plan)
+     ,@(loop for g in (vk-guest-formats use)
+             for p = (vk-optional-plan g use)
+             when p collect `(,(tf-code g) (if (= (aref *vk-format-on* ,(vk-optional-index p)) 1)
+                                               ,(tf-code (getf p :host))
+                                               0)))
      ,@(when (eq use :depth)
          (loop for g in (vk-guest-formats :depth)
                for alt = (vk-depth-alternatives g)
@@ -496,12 +553,20 @@
 (defmacro vk-texture-channel (code c)
   "the canonical component swizzle of the host view that reads channel C (0..3 = r g b a) of
    texture format CODE, including fallback-decoded codecs"
-  `(case ,code
-     ,@(loop for g in (vk-guest-formats :texture)
-             for p = (or (vk-plan g :texture) (vk-decode-plan g :texture))
-             when p collect `(,(tf-code g) ,(let ((s (mapcar #'vk-swizzle-code (texfmt-swizzle g p))))
-                                              `(case ,c (0 ,(first s)) (1 ,(second s)) (2 ,(third s)) (otherwise ,(fourth s))))))
-     (otherwise 0)))
+  (flet ((swizzle-case (g p)
+           (let ((s (mapcar #'vk-swizzle-code (texfmt-swizzle g p))))
+             `(case ,c (0 ,(first s)) (1 ,(second s)) (2 ,(third s)) (otherwise ,(fourth s))))))
+    `(case ,code
+       ,@(loop for g in (vk-guest-formats :texture)
+               for p = (or (vk-plan g :texture) (vk-decode-plan g :texture))
+               for o = (vk-optional-plan g :texture)
+               when (and p o)
+                 collect `(,(tf-code g) (if (= (aref *vk-format-on* ,(vk-optional-index o)) 1)
+                                            ,(swizzle-case g o)
+                                            ,(swizzle-case g p)))
+               else when (or p o)
+                 collect `(,(tf-code g) ,(swizzle-case g (or p o))))
+       (otherwise 0))))
 
 (defmacro vk-repack (code use reader writer)
   "one block of guest format CODE converted for USE into its host format (repack plans only)"

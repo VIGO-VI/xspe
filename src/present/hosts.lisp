@@ -89,6 +89,10 @@
   (present-ref-trace "format-features" format)
   (if (member format *ref-missing-formats*) 0 #x1F))
 
+;; 1 when the presenter turned KEY off (a driver table line or KIT_VK_OFF, tools/ctil/resolute/vulkan/bans.h),
+;; else 0. The reference device turns nothing off
+(defhost host-vkp-key-off ((key string)) u32 0)
+
 ;; a line S on the error stream (here the output): what depends on the device
 (defhost host-vkp-say ((s string)) nil
   (write-string s) (terpri)

@@ -138,7 +138,7 @@
     #:find-model #:isa-model #:model-prop #:model-features #:model-has-all #:family-models #:*models*
     #:define-model-family #:with-family-models #:model-isa-of
     ;; the IEEE 754 primitives on bit patterns (float.lisp, docs/float.md)
-    #:fadd #:fsub #:fmul #:fdiv #:fsqrt #:ffma #:frem #:fround-int #:fmin #:fmax #:fminnum #:fmaxnum
+    #:fadd #:fsub #:fmul #:fdiv #:fsqrt #:ffma #:ffma-scale #:frem #:fround-int #:fmin #:fmax #:fminnum #:fmaxnum
     #:fcvt #:fcvt-to-int #:int-to-f #:feq #:flt #:fle #:funord #:fcmp-signals #:fneg #:fabs #:fcopysign
     #:fnan-p #:fsnan-p #:finf-p #:fzero-p #:fsubnormal-p #:fsign #:fquiet #:fdefault-nan #:fflags
     #:fdaz #:fftz #:+fflag-invalid+ #:+fflag-divzero+ #:+fflag-overflow+ #:+fflag-underflow+

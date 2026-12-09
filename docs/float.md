@@ -86,6 +86,7 @@ prover) compares their rules, and the primitive means the same everywhere.
 | `(fadd fmt rm a b)`, `fsub`, `fmul`, `fdiv` | the correctly rounded result |
 | `(fsqrt fmt rm a)` | the square root |
 | `(ffma fmt rm a b c)` | `a*b+c` with one rounding (fusedMultiplyAdd) |
+| `(ffma-scale fmt rm a b c n)` | `(a*b+c)*2^n` with one rounding: the exact sum scaled, then rounded (Hexagon's `sffma :scale`) |
 | `(frem fmt a b)` | the IEEE remainder `a - n*b`, `n` the integer nearest `a/b`, ties to even (exact) |
 | `(fround-int fmt rm a)` | roundToIntegral in `rm` (exact result) |
 | `(fmin fmt a b)`, `(fmax fmt a b)` | IEEE 754-2019 minimum/maximum: a NaN if either operand is one, -0 < +0 |

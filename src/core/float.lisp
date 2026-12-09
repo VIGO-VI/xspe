@@ -197,7 +197,7 @@
   (defparameter *ieee-family*
     '(ieee-nan-p ieee-snan-p ieee-inf-p ieee-zero-p ieee-subnormal-p ieee-dnan ieee-inf ieee-zero ieee-sig
       ieee-exp ieee-snan-flags ieee-canon ieee-tiny-after ieee-encode ieee-round ieee-add-parts ieee-add
-      ieee-sub ieee-mul ieee-div ieee-sqrt ieee-fma ieee-rem ieee-round-int ieee-cvt ieee-from-int ieee-to-int
+      ieee-sub ieee-mul ieee-div ieee-sqrt ieee-fma ieee-fma-scale ieee-rem ieee-round-int ieee-cvt ieee-from-int ieee-to-int
       ieee-order ieee-cmp ieee-minmax)
     "the reference functions DEFIEEE defines with a wide twin")
   (defun ieee-wide-name (name)
@@ -584,6 +584,25 @@
                              (* (ieee-sig f a) (ieee-sig f b))
                              (ieee-sign f c) (ieee-exp f c) (ieee-sig f c) out)))))
 
+(defieee ieee-fma-scale (f rm a b c n out)
+  "(A * B + C) * 2^N with one rounding: the exact sum scaled, then rounded (Hexagon's sffma :scale,
+   QEMU's float32_muladd_scalbn). The special values as IEEE-FMA's; an infinity is not scaled"
+  (let ((sp (logxor (ieee-sign f a) (ieee-sign f b))))
+    (cond ((or (ieee-nan-p f a) (ieee-nan-p f b) (ieee-nan-p f c))
+           (ieee-result f out (ieee-dnan f)
+                        (logior (ieee-snan-flags f a b) (ieee-snan-flags f c c))))
+          ((and (or (ieee-inf-p f a) (ieee-inf-p f b))
+                (or (ieee-zero-p f a) (ieee-zero-p f b)))
+           (ieee-result f out (ieee-dnan f) +fflag-invalid+))
+          ((or (ieee-inf-p f a) (ieee-inf-p f b))
+           (if (and (ieee-inf-p f c) (/= (ieee-sign f c) sp))
+               (ieee-result f out (ieee-dnan f) +fflag-invalid+)
+               (ieee-result f out (ieee-inf f sp) 0)))
+          ((ieee-inf-p f c) (ieee-result f out c 0))
+          (t (ieee-add-parts f rm sp (+ (ieee-exp f a) (ieee-exp f b) n)
+                             (* (ieee-sig f a) (ieee-sig f b))
+                             (ieee-sign f c) (+ (ieee-exp f c) n) (ieee-sig f c) out)))))
+
 (defieee ieee-rem (f a b out)
   "the IEEE remainder A - n*B, n the integer nearest A/B (ties to even): exact"
   (cond ((or (ieee-nan-p f a) (ieee-nan-p f b))
@@ -747,6 +766,11 @@
   `(,(ieee-ref (or (float-wide-p fmt) (> (second (float-format fmt)) 59)) 'ieee-fma) ,(float-desc fmt)
     ,(rounding-form rm) ,a ,b ,c 0))
 
+(defmacro ffma-scale (fmt rm a b c n)
+  "(A * B + C) * 2^N with one rounding (IEEE-FMA-SCALE)"
+  `(,(ieee-ref (or (float-wide-p fmt) (> (second (float-format fmt)) 59)) 'ieee-fma-scale) ,(float-desc fmt)
+    ,(rounding-form rm) ,a ,b ,c ,n 0))
+
 (defmacro fcvt (to-fmt from-fmt rm a)
   "A, a FROM-FMT value, converted to TO-FMT in RM"
   `(,(ieee-ref (or (float-wide-p to-fmt) (float-wide-p from-fmt)) 'ieee-cvt)
@@ -826,7 +850,7 @@
       ((feq flt fle funord)
        `(,(ieee-ref (float-wide-p (first args)) 'ieee-snan-flags) ,(float-desc (first args)) ,(second args)
          ,(third args)))
-      ((fmin fmax fminnum fmaxnum fadd fsub fmul fdiv fsqrt ffma frem fround-int fcvt int-to-f fcvt-to-int
+      ((fmin fmax fminnum fmaxnum fadd fsub fmul fdiv fsqrt ffma ffma-scale frem fround-int fcvt int-to-f fcvt-to-int
         fround-parts)
        (append (butlast form) (list out)))
       (t (error "~S raises no IEEE exceptions the kit models" op)))))

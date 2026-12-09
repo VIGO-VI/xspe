@@ -89,6 +89,9 @@
   (npc 0 :type (unsigned-byte 32))
   ;; HVX (hvx.lisp)
   (vbuf (u32-array 3444) :type (simple-array (unsigned-byte 32) (3444)))
+  ;; qfloat's extension bits from V79 (qfloat.lisp): 4 bits for each word of vbuf (its low 4 bits; a
+  ;; vector's 32 words hold 128 bits: a qf32 element's LREQ, or two qf16 elements' LR each)
+  (vext (u8-array 3444) :type (simple-array (unsigned-byte 8) (3444)))
   (vmask 0 :type (unsigned-byte 32))      ; the vectors the packet writes (in future)
   (vsel 0 :type (unsigned-byte 32))       ; those a .cur load wrote: the packet's readers read future
   (vtmp 0 :type (unsigned-byte 32))       ; those a .tmp load wrote: the packet's readers read tmp

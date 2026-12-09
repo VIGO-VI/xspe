@@ -83,12 +83,28 @@
             `(progn (hex-velt-put ,b ,bits ,k ,mask ,g) ,g)
             `(hex-velts ,b ,bits ,k ,mask))))
 
-;; WORDS words from base S to base D
-(defmacro hex-vcopy (d s words)
+;; does the model have qfloat's extension bits (V79 and later: QEMU's qfloat_is_extended, qfloat.lisp)?
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun hex-qfext-model-p (env) (>= (macroexpand '(hex-version) env) 79)))
+
+;; WORDS words from base S to base D; a vector's (32 words) with its extension bits, as C copies an
+;; MMVector (QEMU's future and commit copies, a read-write operand's first copy)
+(defmacro hex-vcopy (d s words &environment env)
   (let ((dv (gensym "D")) (sv (gensym "S")) (j (gensym "J")))
     `(let ((,dv ,d) (,sv ,s))
-       (dotimes (,j ,words) (setf (aref (hex-vbuf cpu) (+ ,dv ,j)) (aref (hex-vbuf cpu) (+ ,sv ,j))))
+       (dotimes (,j ,words)
+         (setf (aref (hex-vbuf cpu) (+ ,dv ,j)) (aref (hex-vbuf cpu) (+ ,sv ,j)))
+         ,@(when (and (eql words 32) (hex-qfext-model-p env))
+             `((setf (aref (hex-vext cpu) (+ ,dv ,j)) (aref (hex-vext cpu) (+ ,sv ,j))))))
        0)))
+
+;; a written vector's extension bits before the instruction runs: every 4 bits #xA (QEMU's
+;; V_EXTENDED_BYTEVAL, hex_common.py gen_clear_ext: an instruction that is not qfloat's leaves them so;
+;; the qfloat ones then write their elements' own). Nothing before V79
+(defmacro hex-vext-fill (base &environment env)
+  (when (hex-qfext-model-p env)
+    (let ((b (gensym "B")) (j (gensym "J")))
+      `(let ((,b ,base)) (dotimes (,j 32) (setf (aref (hex-vext cpu) (+ ,b ,j)) #xA)) 0))))
 
 ;;; ---- the operands ----------------------------------------------------------------------
 

@@ -157,9 +157,10 @@
   (defun hex-read-p (id) (find (char id 0) "stuvxy"))
 
   (defun hex-operands (i)
-    "(values bindings vars writes reason): the LET* bindings, csem's variables ((c-sym var type) ...), the
-     write-back forms, or a reason the operands are not described"
-    (let ((binds nil) (vars nil) (writes nil))
+    "(values bindings vars writes reason clears): the LET* bindings, csem's variables ((c-sym var type) ...),
+     the write-back forms, or a reason the operands are not described; CLEARS the forms that fill the written
+     vectors' qfloat extension bits before the semantics (hex-vext-fill)"
+    (let ((binds nil) (vars nil) (writes nil) (vouts nil))
       (flet ((bind (csym type init)
                (let ((v (cs-var-name csym)))
                  (push (list v init type) binds)
@@ -222,10 +223,12 @@
                          (let ((v0 (cs-var-name (c-sym letter id "V0"))) (v1 (cs-var-name (c-sym letter id "V1"))))
                            (push (list v0 (funcall one num) :s32) binds)
                            (push (list v1 (funcall one `(logxor ,num 1)) :s32) binds)
-                           (push (list val (list v0 v1) :vpair) vars))
+                           (push (list val (list v0 v1) :vpair) vars)
+                           (when (and wr (eq kind :v)) (push v0 vouts) (push v1 vouts)))
                          (let ((v (cs-var-name val)))
                            (push (list v (funcall one num) :s32) binds)
-                           (push (list val v (if (eq kind :q) :qreg :vec)) vars))))))
+                           (push (list val v (if (eq kind :q) :qreg :vec)) vars)
+                           (when (and wr (eq kind :v)) (push v vouts)))))))
                 (:o
                  ;; an HVX .new source: the register the packet's decode found (packet.lisp)
                  (bind (c-sym letter id "N") :s32 '(hex-nreg cpu)))
@@ -243,7 +246,23 @@
                                `(mcall ,wr ,num (wrap 32 ,v)))
                            writes))))
                 (t (return-from hex-operands (values nil nil nil (format nil "the operand kind ~S" kind)))))))))
-      (values (nreverse binds) vars (nreverse writes) nil)))
+      (values (nreverse binds) vars (nreverse writes) nil (hex-vext-clears i (nreverse vouts)))))
+
+  (defun hex-tree-has-p (tree name)
+    (cond ((symbolp tree) (and tree (string= (symbol-name tree) name)))
+          ((consp tree) (or (hex-tree-has-p (car tree) name) (hex-tree-has-p (cdr tree) name)))
+          (t nil)))
+
+  (defun hex-vext-clears (i bases)
+    "the fills of the written vectors' extension bits (BASES their variables): QEMU's gen_clear_ext, under
+     a :condexec instruction's predicate (its first P operand's bit 0: clear for fLSBOLDNOT, else set)"
+    (when bases
+      (let ((fills (mapcar (lambda (b) `(hex-vext-fill ,b)) bases))
+            (p (find :p (hx i :regs) :key #'first)))
+        (if (and (hex-attr-p i :condexec) p)
+            (let ((pv (cs-var-name (c-sym "P" (string-downcase (symbol-name (second p))) "V"))))
+              `((when (= (logand ,pv 1) ,(if (hex-tree-has-p (hx i :sem) "FLSBOLDNOT") 0 1)) ,@fills)))
+            fills))))
 
   (defun hex-extended-imm (sem)
     "the name of the immediate fIMMEXT or fMUST_IMMEXT names in SEM (\"SIV\"), or nil"
@@ -311,7 +330,7 @@
                   ((and (consp sem) (eq (car sem) :unparsed))
                    (hex-refused-body i '+refused-semantics+ (format nil "hexgen could not read it: ~A" (third sem))))
                   (t
-                   (multiple-value-bind (rbinds rvars writes rwhy) (hex-operands i)
+                   (multiple-value-bind (rbinds rvars writes rwhy clears) (hex-operands i)
                      (multiple-value-bind (ibinds ivars iwhy) (if rwhy (values nil nil nil) (hex-immediates i))
                        (let* ((why (or rwhy iwhy))
                               (ea (cs-var-name 'ea))
@@ -329,6 +348,7 @@
                                                    (type (unsigned-byte 32) ,ea)
                                                    (ignorable ,@(mapcar #'first all) ,ea))
                                           ,@check
+                                          ,@clears
                                           (block hex-body ,body)
                                           ,@writes)
                                         0))))))))))))))

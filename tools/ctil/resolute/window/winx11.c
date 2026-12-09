@@ -1,0 +1,704 @@
+/* winx11.c - the x11_xcb window back end (XSPE_WINDOW_HOST=x11_xcb, or x11): the abstract window state (window.h)
+ * on an X11 window through XCB.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Compiled only in a build whose window host is x11_xcb (cmake/window.cmake, CTIL_WINDOW_X11_XCB). [XPROTO] [XCB]
+ *
+ * The pump: xcb_poll_for_event until it gives none, never xcb_wait_for_event; XCB hands each event over in the
+ * buffer it read it into (no copy of ours). Requests are sent without waiting for a reply: the one round trip is
+ * at win_open (the atoms, the window manager's check). The events:
+ *   ConfigureNotify   RESIZE (a move, the same size, changes nothing: win_note drops it)
+ *   ClientMessage     WM_PROTOCOLS / WM_DELETE_WINDOW: CLOSE [ICCCM 4.2.8.1]
+ *   FocusIn/FocusOut  FOCUS (the grab's own NotifyGrab/NotifyUngrab left out)
+ *   PropertyNotify    _NET_WM_STATE: MODE (_NET_WM_STATE_FULLSCREEN) and MINIMISE (_NET_WM_STATE_HIDDEN) [EWMH]
+ *   UnmapNotify/Map   MINIMISE where no window manager says _NET_WM_STATE
+ *   RRScreenChangeNotify  REFRESH (the RandR CRTC's mode) [RANDR]
+ * A stamp is CLOCK_MONOTONIC when the pump takes the event: X's own timestamps are the server's milliseconds, on
+ * another clock, and not every event has one.
+ *
+ * Full screen: the EWMH request (a _NET_WM_STATE client message to the root) where a window manager says it
+ * supports it, its answer the PropertyNotify; with no window manager (Xvfb, a bare server) the window is
+ * configured over the screen itself and the MODE noted at once. Borderless and exclusive are the same here: X has
+ * no exclusive mode of its own (a RandR mode change would be one; not done).
+ *
+ * A picture in memory: MIT-SHM [MIT-SHM]. Each window has two System V segments, each a server pixmap
+ * (xcb_shm_create_pixmap), so the server reads the stores in place: the screen resolute's stores go into the
+ * segment, and the show is one server-side copy into the window (CopyArea, or Render's Composite with a scaling
+ * transform when the window's size is not the picture's [RENDER]). A segment is written again only after the
+ * server has done its show: the show's request is followed by a GetInputFocus, whose reply (taken without waiting,
+ * xcb_poll_for_reply) frees it; with both in flight, the older one's reply is waited for (the server's pace, the
+ * FIFO a compositor gives). Copies: 0 on the CPU, 1 in the server (2 with a compositor's own).
+ *
+ * Vulkan: VK_KHR_xcb_surface on the window [VK-WSI]. The input back end (x11_xinput, x11_core) takes the window's
+ * device events from this pump; until it is built they are dropped here.
+ */
+#define _POSIX_C_SOURCE 200809L
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <sys/ipc.h>
+#include <sys/shm.h>
+
+#include <xcb/xcb.h>
+#include <xcb/xcbext.h>   /* xcb_poll_for_reply */
+#include <xcb/shm.h>
+#ifdef CTIL_HAVE_XCB_RANDR
+#include <xcb/randr.h>
+#endif
+#ifdef CTIL_HAVE_XCB_RENDER
+#include <xcb/render.h>
+#endif
+#ifndef CTIL_WINDOW_NO_VULKAN
+#include <vulkan/vulkan.h>
+#include <vulkan/vulkan_xcb.h>
+#endif
+
+#include "window.h"
+
+enum { A_PROTOCOLS, A_DELETE, A_STATE, A_FULLSCREEN, A_HIDDEN, A_NAME, A_UTF8, A_CHECK, A_ATOMS };
+static const char *const atom_names[A_ATOMS] = {
+	"WM_PROTOCOLS", "WM_DELETE_WINDOW", "_NET_WM_STATE", "_NET_WM_STATE_FULLSCREEN", "_NET_WM_STATE_HIDDEN",
+	"_NET_WM_NAME", "UTF8_STRING", "_NET_SUPPORTING_WM_CHECK"
+};
+
+static xcb_connection_t *conn;
+static xcb_screen_t *screen;
+static xcb_atom_t atom[A_ATOMS];
+static int has_wm, has_shm, opened;
+static uint8_t shm_event;            /* the MIT-SHM extension's first event (none used: the replies free) */
+#ifdef CTIL_HAVE_XCB_RANDR
+static uint8_t randr_event;
+static int has_randr;
+#endif
+#ifdef CTIL_HAVE_XCB_RENDER
+static int has_render;
+static xcb_render_pictformat_t window_format;
+#endif
+static xcb_cursor_t blank_cursor;
+
+/* a window: its id, the size the server last said, the mode asked for; its two pictures */
+static xcb_window_t window[CTIL_WIN_N];
+static uint32_t windowed_geom[CTIL_WIN_N][2];   /* the windowed size, kept while full screen without a WM */
+static uint32_t asked_mode[CTIL_WIN_N];
+enum { PICS = 2 };
+struct pic {
+	uint32_t *pix;
+	uint32_t w, h;
+	int shmid;
+	xcb_shm_seg_t seg;
+	xcb_pixmap_t pixmap;
+	xcb_gcontext_t gc;
+#ifdef CTIL_HAVE_XCB_RENDER
+	xcb_render_picture_t src, dst;
+#endif
+	unsigned busy;                        /* the show's GetInputFocus: its reply frees the segment */
+};
+static struct pic pics[CTIL_WIN_N][PICS];
+static uint32_t pic_next[CTIL_WIN_N];
+
+uint64_t CTIL_N(win_now_ns)(void)
+{
+	struct timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
+}
+
+/* the connection, made once: the atoms and the extensions asked for together, one round trip for them all */
+static int connect_once(void)
+{
+	xcb_intern_atom_cookie_t ac[A_ATOMS];
+	const xcb_query_extension_reply_t *ext;
+	int n, i;
+	if (conn)
+		return 0;
+	conn = xcb_connect(NULL, &n);
+	if (xcb_connection_has_error(conn)) {
+		xcb_disconnect(conn);
+		conn = NULL;
+		return -1;
+	}
+	{
+		xcb_screen_iterator_t it = xcb_setup_roots_iterator(xcb_get_setup(conn));
+		for (; it.rem && n > 0; n--)
+			xcb_screen_next(&it);
+		screen = it.data;
+	}
+	xcb_prefetch_extension_data(conn, &xcb_shm_id);
+#ifdef CTIL_HAVE_XCB_RANDR
+	xcb_prefetch_extension_data(conn, &xcb_randr_id);
+#endif
+#ifdef CTIL_HAVE_XCB_RENDER
+	xcb_prefetch_extension_data(conn, &xcb_render_id);
+#endif
+	for (i = 0; i < A_ATOMS; i++)
+		ac[i] = xcb_intern_atom(conn, 0, (uint16_t)strlen(atom_names[i]), atom_names[i]);
+	for (i = 0; i < A_ATOMS; i++) {
+		xcb_intern_atom_reply_t *r = xcb_intern_atom_reply(conn, ac[i], NULL);
+		atom[i] = r ? r->atom : XCB_ATOM_NONE;
+		free(r);
+	}
+	/* a window manager: the root's _NET_SUPPORTING_WM_CHECK names a window [EWMH] */
+	{
+		xcb_get_property_reply_t *r = xcb_get_property_reply(conn,
+			xcb_get_property(conn, 0, screen->root, atom[A_CHECK], XCB_ATOM_WINDOW, 0, 1), NULL);
+		has_wm = r && xcb_get_property_value_length(r) == 4;
+		free(r);
+	}
+	ext = xcb_get_extension_data(conn, &xcb_shm_id);
+	has_shm = ext && ext->present;
+	shm_event = ext ? ext->first_event : 0;
+	(void)shm_event;
+#ifdef CTIL_HAVE_XCB_RANDR
+	ext = xcb_get_extension_data(conn, &xcb_randr_id);
+	has_randr = ext && ext->present;
+	randr_event = ext ? ext->first_event : 0;
+#endif
+#ifdef CTIL_HAVE_XCB_RENDER
+	ext = xcb_get_extension_data(conn, &xcb_render_id);
+	has_render = ext && ext->present;
+	if (has_render) {
+		/* the root visual's format: the windows', and the pixmaps' (the same depth and visual) */
+		xcb_render_query_pict_formats_reply_t *r = xcb_render_query_pict_formats_reply(conn,
+			xcb_render_query_pict_formats(conn), NULL);
+		xcb_render_pictscreen_iterator_t si;
+		has_render = 0;
+		if (r)
+			for (si = xcb_render_query_pict_formats_screens_iterator(r); si.rem; xcb_render_pictscreen_next(&si)) {
+				xcb_render_pictdepth_iterator_t di = xcb_render_pictscreen_depths_iterator(si.data);
+				for (; di.rem; xcb_render_pictdepth_next(&di)) {
+					xcb_render_pictvisual_iterator_t vi = xcb_render_pictdepth_visuals_iterator(di.data);
+					for (; vi.rem; xcb_render_pictvisual_next(&vi))
+						if (vi.data->visual == screen->root_visual) {
+							window_format = vi.data->format;
+							has_render = 1;
+						}
+				}
+			}
+		free(r);
+	}
+#endif
+	/* the hidden cursor: an empty 1x1 glyph */
+	{
+		xcb_pixmap_t p = xcb_generate_id(conn);
+		blank_cursor = xcb_generate_id(conn);
+		xcb_create_pixmap(conn, 1, p, screen->root, 1, 1);
+		xcb_create_cursor(conn, blank_cursor, p, p, 0, 0, 0, 0, 0, 0, 0, 0);
+		xcb_free_pixmap(conn, p);
+	}
+	return 0;
+}
+
+int CTIL_N(win_available)(void)
+{
+	const char *d = getenv("DISPLAY");
+	return d && *d && connect_once() == 0 && screen && screen->root_depth == 24;
+}
+
+static int index_of(xcb_window_t id)
+{
+	uint32_t i;
+	for (i = 0; i < CTIL_WIN_N; i++)
+		if (window[i] == id && id)
+			return (int)i;
+	return -1;
+}
+
+/* the refresh of the CRTC that shows most of window I, mHz; 0 unknown */
+static uint32_t refresh_mhz(uint32_t i)
+{
+#ifdef CTIL_HAVE_XCB_RANDR
+	xcb_randr_get_screen_resources_current_reply_t *r;
+	uint32_t best = 0;
+	(void)i;
+	if (!has_randr)
+		return 0;
+	r = xcb_randr_get_screen_resources_current_reply(conn,
+		xcb_randr_get_screen_resources_current(conn, screen->root), NULL);
+	if (r) {
+		xcb_randr_mode_info_t *m = xcb_randr_get_screen_resources_current_modes(r);
+		int n = xcb_randr_get_screen_resources_current_modes_length(r), k;
+		/* the first mode with a rate: one monitor's, which a window on Xvfb or a single display is on */
+		for (k = 0; k < n && !best; k++)
+			if (m[k].htotal && m[k].vtotal)
+				best = (uint32_t)((uint64_t)m[k].dot_clock * 1000u / ((uint64_t)m[k].htotal * m[k].vtotal));
+		free(r);
+	}
+	return best;
+#else
+	(void)i;
+	return 0;
+#endif
+}
+
+static void set_title(uint32_t i, const char *t)
+{
+	uint32_t n = (uint32_t)strlen(t);
+	xcb_change_property(conn, XCB_PROP_MODE_REPLACE, window[i], XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 8, n, t);
+	if (atom[A_NAME])
+		xcb_change_property(conn, XCB_PROP_MODE_REPLACE, window[i], atom[A_NAME], atom[A_UTF8], 8, n, t);
+}
+
+/* window I full screen or not: the window manager's (EWMH), or with none the window over the screen */
+static void set_fullscreen(uint32_t i, int on, uint64_t ns)
+{
+	if (has_wm) {
+		xcb_client_message_event_t e;
+		memset(&e, 0, sizeof e);
+		e.response_type = XCB_CLIENT_MESSAGE;
+		e.format = 32;
+		e.window = window[i];
+		e.type = atom[A_STATE];
+		e.data.data32[0] = on ? 1 : 0;   /* _NET_WM_STATE_ADD / _REMOVE */
+		e.data.data32[1] = atom[A_FULLSCREEN];
+		e.data.data32[3] = 1;            /* a normal application's */
+		xcb_send_event(conn, 0, screen->root, XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT |
+			       XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY, (const char *)&e);
+		return;
+	}
+	{
+		uint32_t v[4];
+		if (on) {
+			v[0] = 0;
+			v[1] = 0;
+			v[2] = screen->width_in_pixels;
+			v[3] = screen->height_in_pixels;
+		} else {
+			v[0] = 0;
+			v[1] = 0;
+			v[2] = windowed_geom[i][0];
+			v[3] = windowed_geom[i][1];
+		}
+		xcb_configure_window(conn, window[i], XCB_CONFIG_WINDOW_X | XCB_CONFIG_WINDOW_Y |
+				     XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, v);
+		CTIL_N(win_note)(i, CTIL_WIN_EV_MODE, on ? asked_mode[i] : CTIL_WIN_WINDOWED, ns);
+	}
+}
+
+int CTIL_N(win_open)(uint32_t w, uint32_t width, uint32_t height, uint32_t flags)
+{
+	uint32_t i = CTIL_WIN_I(w), mask, v[3];
+	uint64_t ns;
+	if (window[i])
+		return 0;
+	if (!CTIL_N(win_available)()) {
+		fprintf(stderr, "window: no X server with a 24-bit root (DISPLAY: %s)\n",
+			getenv("DISPLAY") ? getenv("DISPLAY") : "unset");
+		return -1;
+	}
+	if (width == 0 || height == 0 || width > 0xFFFF || height > 0xFFFF) {
+		width = 640;
+		height = 480;
+	}
+	window[i] = xcb_generate_id(conn);
+	mask = XCB_CW_BACK_PIXEL | XCB_CW_EVENT_MASK;
+	v[0] = screen->black_pixel;
+	v[1] = XCB_EVENT_MASK_STRUCTURE_NOTIFY | XCB_EVENT_MASK_FOCUS_CHANGE | XCB_EVENT_MASK_PROPERTY_CHANGE |
+	       XCB_EVENT_MASK_EXPOSURE | XCB_EVENT_MASK_KEY_PRESS | XCB_EVENT_MASK_KEY_RELEASE |
+	       XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION;
+	xcb_create_window(conn, XCB_COPY_FROM_PARENT, window[i], screen->root, 0, 0, (uint16_t)width, (uint16_t)height,
+			  0, XCB_WINDOW_CLASS_INPUT_OUTPUT, screen->root_visual, mask, v);
+	windowed_geom[i][0] = width;
+	windowed_geom[i][1] = height;
+	if (atom[A_PROTOCOLS] && atom[A_DELETE])
+		xcb_change_property(conn, XCB_PROP_MODE_REPLACE, window[i], atom[A_PROTOCOLS], XCB_ATOM_ATOM, 32, 1,
+				    &atom[A_DELETE]);
+	/* full screen from the start: the state said before the map, which a window manager honours [EWMH] */
+	if ((flags & CTIL_WIN_OPEN_FULLSCREEN) && has_wm)
+		xcb_change_property(conn, XCB_PROP_MODE_REPLACE, window[i], atom[A_STATE], XCB_ATOM_ATOM, 32, 1,
+				    &atom[A_FULLSCREEN]);
+#ifdef CTIL_HAVE_XCB_RANDR
+	if (has_randr && !opened)
+		xcb_randr_select_input(conn, screen->root, XCB_RANDR_NOTIFY_MASK_SCREEN_CHANGE);
+#endif
+	xcb_map_window(conn, window[i]);
+	CTIL_N(win_reset)(i);
+	ns = CTIL_N(win_now_ns)();
+	CTIL_N(win_note)(i, CTIL_WIN_EV_RESIZE, width | height << 16, ns);
+	CTIL_N(win_note)(i, CTIL_WIN_EV_REFRESH, refresh_mhz(i), ns);
+	if (flags & CTIL_WIN_OPEN_FULLSCREEN) {
+		asked_mode[i] = CTIL_WIN_BORDERLESS;
+		if (!has_wm)
+			set_fullscreen(i, 1, ns);
+	}
+	CTIL_N(win_store32)(&CTIL_N(win).flags[i], CTIL_N(win).flags[i] | CTIL_WIN_OPEN);
+	opened++;
+	xcb_flush(conn);
+	return 0;
+}
+
+static void pic_free(uint32_t i, uint32_t k)
+{
+	struct pic *p = &pics[i][k];
+	if (!p->pix)
+		return;
+#ifdef CTIL_HAVE_XCB_RENDER
+	if (p->src)
+		xcb_render_free_picture(conn, p->src);
+	if (p->dst)
+		xcb_render_free_picture(conn, p->dst);
+	p->src = p->dst = 0;
+#endif
+	xcb_free_gc(conn, p->gc);
+	xcb_free_pixmap(conn, p->pixmap);
+	xcb_shm_detach(conn, p->seg);
+	/* the server's last use of the segment done before it goes */
+	free(xcb_get_input_focus_reply(conn, xcb_get_input_focus(conn), NULL));
+	shmdt(p->pix);
+	p->pix = NULL;
+	p->busy = 0;
+	p->w = p->h = 0;
+}
+
+void CTIL_N(win_close)(uint32_t w)
+{
+	uint32_t i = CTIL_WIN_I(w), k;
+	if (!window[i])
+		return;
+	for (k = 0; k < PICS; k++)
+		pic_free(i, k);
+	xcb_destroy_window(conn, window[i]);
+	window[i] = 0;
+	CTIL_N(win_store32)(&CTIL_N(win).flags[i], CTIL_N(win).flags[i] & ~(uint32_t)CTIL_WIN_OPEN);
+	if (--opened == 0) {
+		xcb_disconnect(conn);
+		conn = NULL;
+		screen = NULL;
+	} else {
+		xcb_flush(conn);
+	}
+}
+
+/* window I's _NET_WM_STATE as the window manager set it: full screen, hidden */
+static void read_state(uint32_t i, uint64_t ns)
+{
+	xcb_get_property_reply_t *r = xcb_get_property_reply(conn,
+		xcb_get_property(conn, 0, window[i], atom[A_STATE], XCB_ATOM_ATOM, 0, 32), NULL);
+	int full = 0, hidden = 0;
+	if (r) {
+		xcb_atom_t *a = xcb_get_property_value(r);
+		int n = xcb_get_property_value_length(r) / 4, k;
+		for (k = 0; k < n; k++) {
+			full |= a[k] == atom[A_FULLSCREEN];
+			hidden |= a[k] == atom[A_HIDDEN];
+		}
+		free(r);
+	}
+	CTIL_N(win_note)(i, CTIL_WIN_EV_MODE, full ? (asked_mode[i] ? asked_mode[i] : CTIL_WIN_BORDERLESS)
+						    : CTIL_WIN_WINDOWED, ns);
+	CTIL_N(win_note)(i, CTIL_WIN_EV_MINIMISE, hidden, ns);
+}
+
+static void event(xcb_generic_event_t *e, uint64_t ns)
+{
+	uint8_t t = e->response_type & 0x7F;
+	int k;
+	switch (t) {
+	case XCB_CONFIGURE_NOTIFY: {
+		xcb_configure_notify_event_t *c = (xcb_configure_notify_event_t *)e;
+		if ((k = index_of(c->window)) >= 0)
+			CTIL_N(win_note)((uint32_t)k, CTIL_WIN_EV_RESIZE, (uint32_t)c->width | (uint32_t)c->height << 16, ns);
+		break;
+	}
+	case XCB_CLIENT_MESSAGE: {
+		xcb_client_message_event_t *c = (xcb_client_message_event_t *)e;
+		if ((k = index_of(c->window)) >= 0 && c->type == atom[A_PROTOCOLS] && c->data.data32[0] == atom[A_DELETE])
+			CTIL_N(win_note)((uint32_t)k, CTIL_WIN_EV_CLOSE, 0, ns);
+		break;
+	}
+	case XCB_FOCUS_IN:
+	case XCB_FOCUS_OUT: {
+		xcb_focus_in_event_t *f = (xcb_focus_in_event_t *)e;
+		if ((k = index_of(f->event)) >= 0 && f->mode != XCB_NOTIFY_MODE_GRAB && f->mode != XCB_NOTIFY_MODE_UNGRAB)
+			CTIL_N(win_note)((uint32_t)k, CTIL_WIN_EV_FOCUS, t == XCB_FOCUS_IN, ns);
+		break;
+	}
+	case XCB_PROPERTY_NOTIFY: {
+		xcb_property_notify_event_t *p = (xcb_property_notify_event_t *)e;
+		if ((k = index_of(p->window)) >= 0 && p->atom == atom[A_STATE])
+			read_state((uint32_t)k, ns);
+		break;
+	}
+	case XCB_UNMAP_NOTIFY:
+	case XCB_MAP_NOTIFY: {
+		xcb_map_notify_event_t *m = (xcb_map_notify_event_t *)e;
+		if ((k = index_of(m->window)) >= 0 && !has_wm)
+			CTIL_N(win_note)((uint32_t)k, CTIL_WIN_EV_MINIMISE, t == XCB_UNMAP_NOTIFY, ns);
+		break;
+	}
+	default:
+#ifdef CTIL_HAVE_XCB_RANDR
+		if (has_randr && t == randr_event + XCB_RANDR_SCREEN_CHANGE_NOTIFY) {
+			uint32_t i;
+			for (i = 0; i < CTIL_WIN_N; i++)
+				if (window[i])
+					CTIL_N(win_note)(i, CTIL_WIN_EV_REFRESH, refresh_mhz(i), ns);
+		}
+#endif
+		/* the device events: the input back end's, when it is built (x11_xinput, x11_core) */
+		break;
+	}
+}
+
+/* window I's wants; the server's (or the window manager's) answers come back as events */
+static void apply_wants(uint32_t i, uint64_t ns)
+{
+	struct ctil_window_state *s = &CTIL_N(win);
+	uint32_t m = s->want[CTIL_WIN_WANT_MODE][i], c = s->want[CTIL_WIN_WANT_CURSOR][i];
+	uint32_t f = s->want[CTIL_WIN_WANT_FIT][i], p = s->want[CTIL_WIN_WANT_PRESENT][i];
+	if (m <= CTIL_WIN_BORDERLESS && m != s->mode[i]) {
+		if (s->mode[i] == CTIL_WIN_WINDOWED) {
+			windowed_geom[i][0] = s->pixels[i] & 0xFFFF;
+			windowed_geom[i][1] = s->pixels[i] >> 16;
+		}
+		asked_mode[i] = m;
+		set_fullscreen(i, m != CTIL_WIN_WINDOWED, ns);
+	}
+	if (f && s->mode[i] == CTIL_WIN_WINDOWED) {
+		/* the logical size at the scale, no larger than the screen, its shape kept */
+		uint64_t w = ((uint64_t)(f & 0xFFFF) * s->scale_q16[i] + 32768) >> 16;
+		uint64_t h = ((uint64_t)(f >> 16) * s->scale_q16[i] + 32768) >> 16;
+		uint32_t v[2];
+		if (w > screen->width_in_pixels || h > screen->height_in_pixels) {
+			if (w * screen->height_in_pixels > h * screen->width_in_pixels) {
+				h = h * screen->width_in_pixels / w;
+				w = screen->width_in_pixels;
+			} else {
+				w = w * screen->height_in_pixels / h;
+				h = screen->height_in_pixels;
+			}
+		}
+		v[0] = w ? (uint32_t)w : 1;
+		v[1] = h ? (uint32_t)h : 1;
+		xcb_configure_window(conn, window[i], XCB_CONFIG_WINDOW_WIDTH | XCB_CONFIG_WINDOW_HEIGHT, v);
+		s->want[CTIL_WIN_WANT_FIT][i] = 0;
+	}
+	{
+		uint32_t cur = c & 1 ? blank_cursor : XCB_NONE;
+		xcb_change_window_attributes(conn, window[i], XCB_CW_CURSOR, &cur);
+		if (c & 2)
+			xcb_discard_reply(conn, xcb_grab_pointer(conn, 1, window[i], XCB_EVENT_MASK_POINTER_MOTION |
+				XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE, XCB_GRAB_MODE_ASYNC,
+				XCB_GRAB_MODE_ASYNC, window[i], XCB_NONE, XCB_CURRENT_TIME).sequence);
+		else
+			xcb_ungrab_pointer(conn, XCB_CURRENT_TIME);
+		CTIL_N(win_store32)(&s->flags[i], (s->flags[i] & ~(uint32_t)(CTIL_WIN_CURSOR_HIDDEN |
+				    CTIL_WIN_CURSOR_CAPTURED)) | (c & 1 ? CTIL_WIN_CURSOR_HIDDEN : 0) |
+				    (c & 2 ? CTIL_WIN_CURSOR_CAPTURED : 0));
+	}
+	/* a picture's present: the server's copy at once (immediate); the Vulkan presenter sets its own */
+	if (p <= CTIL_WIN_IMMEDIATE)
+		s->present[i] = p;
+}
+
+uint32_t CTIL_N(win_pump)(void)
+{
+	struct ctil_window_state *s = &CTIL_N(win);
+	uint32_t head = s->head, i;
+	xcb_generic_event_t *e;
+	uint64_t ns;
+	CTIL_N(win_note_injected)();
+	if (!conn || !opened)
+		return s->head - head;
+	ns = CTIL_N(win_now_ns)();
+	while ((e = xcb_poll_for_event(conn))) {
+		event(e, ns);
+		free(e);
+	}
+	/* the server gone: every window closed */
+	if (xcb_connection_has_error(conn)) {
+		for (i = 0; i < CTIL_WIN_N; i++)
+			if (window[i])
+				CTIL_N(win_note)(i, CTIL_WIN_EV_CLOSE, 0, ns);
+		return s->head - head;
+	}
+	if (s->want_serial != s->applied) {
+		s->applied = s->want_serial;
+		for (i = 0; i < CTIL_WIN_N; i++)
+			if (window[i])
+				apply_wants(i, ns);
+	}
+	for (i = 0; i < CTIL_WIN_N; i++)
+		if (window[i] && s->title_serial[i] != s->title_applied[i]) {
+			s->title_applied[i] = s->title_serial[i];
+			set_title(i, s->title[i]);
+		}
+	xcb_flush(conn);
+	return s->head - head;
+}
+
+/* picture K of window I free when the server has done its last show of it: the GetInputFocus reply, taken
+   without waiting unless WAIT */
+static int pic_ready(struct pic *p, int wait)
+{
+	void *r;
+	xcb_generic_error_t *err = NULL;
+	if (!p->busy)
+		return 1;
+	if (wait) {
+		r = xcb_get_input_focus_reply(conn, (xcb_get_input_focus_cookie_t){ p->busy }, &err);
+	} else if (!xcb_poll_for_reply(conn, p->busy, &r, &err)) {
+		return 0;
+	}
+	free(r);
+	free(err);
+	p->busy = 0;
+	return 1;
+}
+
+static int pic_make(uint32_t i, struct pic *p, uint32_t width, uint32_t height)
+{
+	size_t bytes = (size_t)width * height * 4;
+	p->shmid = shmget(IPC_PRIVATE, bytes, IPC_CREAT | 0600);
+	if (p->shmid < 0)
+		return -1;
+	p->pix = shmat(p->shmid, NULL, 0);
+	/* removed now: gone when both sides have detached, a crash leaving nothing behind */
+	shmctl(p->shmid, IPC_RMID, NULL);
+	if (p->pix == (void *)-1) {
+		p->pix = NULL;
+		return -1;
+	}
+	p->seg = xcb_generate_id(conn);
+	xcb_shm_attach(conn, p->seg, (uint32_t)p->shmid, 0);
+	p->pixmap = xcb_generate_id(conn);
+	xcb_shm_create_pixmap(conn, p->pixmap, window[i], (uint16_t)width, (uint16_t)height, 24, p->seg, 0);
+	p->gc = xcb_generate_id(conn);
+	xcb_create_gc(conn, p->gc, p->pixmap, 0, NULL);
+#ifdef CTIL_HAVE_XCB_RENDER
+	if (has_render) {
+		uint32_t nearest_repeat = XCB_RENDER_REPEAT_NONE;
+		p->src = xcb_generate_id(conn);
+		p->dst = xcb_generate_id(conn);
+		xcb_render_create_picture(conn, p->src, p->pixmap, window_format, XCB_RENDER_CP_REPEAT, &nearest_repeat);
+		xcb_render_create_picture(conn, p->dst, window[i], window_format, 0, NULL);
+		xcb_render_set_picture_filter(conn, p->src, 7, "nearest", 0, NULL);
+	}
+#endif
+	p->w = width;
+	p->h = height;
+	p->busy = 0;
+	return 0;
+}
+
+uint32_t *CTIL_N(win_pic_begin)(uint32_t w, uint32_t width, uint32_t height)
+{
+	uint32_t i = CTIL_WIN_I(w), k;
+	struct pic *p;
+	if (!window[i] || !has_shm || width == 0 || height == 0 || width > 0x7FFF || height > 0x7FFF)
+		return NULL;
+	/* the picture not in flight; both in flight, the older one's show waited for */
+	k = pic_next[i];
+	if (!pic_ready(&pics[i][k], 0) && pic_ready(&pics[i][k ^ 1], 0))
+		k ^= 1;
+	p = &pics[i][k];
+	pic_ready(p, 1);
+	pic_next[i] = k;
+	if (p->pix && (p->w != width || p->h != height))
+		pic_free(i, k);
+	if (!p->pix && pic_make(i, p, width, height)) {
+		fprintf(stderr, "window: no MIT-SHM segment of %ux%u\n", width, height);
+		return NULL;
+	}
+	return p->pix;
+}
+
+int CTIL_N(win_pic_show)(uint32_t w, uint32_t width, uint32_t height)
+{
+	uint32_t i = CTIL_WIN_I(w), k = pic_next[i];
+	uint32_t ww = CTIL_N(win).pixels[i] & 0xFFFF, wh = CTIL_N(win).pixels[i] >> 16;
+	struct pic *p = &pics[i][k];
+	if (!window[i] || !p->pix || p->w != width || p->h != height)
+		return -1;
+#ifdef CTIL_HAVE_XCB_RENDER
+	if (has_render && ww && wh && (ww != width || wh != height)) {
+		/* the window's pixel (x, y) from the picture's (x * width / ww, ...): the transform maps the
+		   destination to the source, 16.16 [RENDER] */
+		xcb_render_transform_t m = {
+			(xcb_render_fixed_t)(((uint64_t)width << 16) / ww), 0, 0,
+			0, (xcb_render_fixed_t)(((uint64_t)height << 16) / wh), 0,
+			0, 0, 1 << 16
+		};
+		xcb_render_set_picture_transform(conn, p->src, m);
+		xcb_render_composite(conn, XCB_RENDER_PICT_OP_SRC, p->src, XCB_NONE, p->dst, 0, 0, 0, 0, 0, 0,
+				     (uint16_t)ww, (uint16_t)wh);
+	} else
+#endif
+		xcb_copy_area(conn, p->pixmap, window[i], p->gc, 0, 0, 0, 0, (uint16_t)width, (uint16_t)height);
+	(void)ww;
+	(void)wh;
+	p->busy = xcb_get_input_focus(conn).sequence;
+	pic_next[i] = k ^ 1;
+	xcb_flush(conn);
+	return 0;
+}
+
+void *CTIL_N(win_native)(uint32_t w, uint32_t what)
+{
+	uint32_t i = CTIL_WIN_I(w);
+	switch (what) {
+	case CTIL_WIN_NATIVE_XCB: return conn;
+	case CTIL_WIN_NATIVE_XCB_WINDOW: return window[i] ? (void *)(uintptr_t)window[i] : NULL;
+	case CTIL_WIN_NATIVE_XCB_ROOT: return screen ? (void *)(uintptr_t)screen->root : NULL;
+	default: return NULL;
+	}
+}
+
+#ifndef CTIL_WINDOW_NO_VULKAN
+const char *const *CTIL_N(win_vk_extensions)(uint32_t *count)
+{
+	static const char *const ext[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_XCB_SURFACE_EXTENSION_NAME };
+	*count = 2;
+	return ext;
+}
+
+int CTIL_N(win_vk_surface)(uint32_t w, VkInstance instance, VkSurfaceKHR *surface)
+{
+	uint32_t i = CTIL_WIN_I(w);
+	VkXcbSurfaceCreateInfoKHR ci;
+	PFN_vkCreateXcbSurfaceKHR create =
+		(PFN_vkCreateXcbSurfaceKHR)vkGetInstanceProcAddr(instance, "vkCreateXcbSurfaceKHR");
+	VkResult r;
+	if (!window[i] || !create)
+		return -1;
+	memset(&ci, 0, sizeof ci);
+	ci.sType = VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR;
+	ci.connection = conn;
+	ci.window = window[i];
+	r = create(instance, &ci, NULL, surface);
+	if (r != VK_SUCCESS) {
+		fprintf(stderr, "window: vkCreateXcbSurfaceKHR: %d\n", (int)r);
+		return -1;
+	}
+	return 0;
+}
+#endif
+
+int CTIL_N(win_dxgi_hwnd)(uint32_t w, void **out)
+{
+	(void)w;
+	(void)out;
+	fprintf(stderr, "window: a DXGI swapchain's window is the win_raw back end's (XSPE_WINDOW_HOST=win)\n");
+	return -1;
+}
+
+int CTIL_N(win_metal_layer)(uint32_t w, void **out)
+{
+	(void)w;
+	(void)out;
+	fprintf(stderr, "window: Metal's layer is SDL 3's window's (XSPE_WINDOW_HOST=sdl)\n");
+	return -1;
+}
+
+int CTIL_N(win_dmabuf_present)(uint32_t w, int fd, uint32_t width, uint32_t height, uint32_t stride, uint32_t fourcc)
+{
+	(void)w;
+	(void)fd;
+	(void)width;
+	(void)height;
+	(void)stride;
+	(void)fourcc;
+	fprintf(stderr, "window: a dma-buf's present (DRI3 PixmapFromBuffers + Present) is not done yet\n");
+	return -1;
+}

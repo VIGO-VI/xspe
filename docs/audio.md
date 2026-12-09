@@ -212,7 +212,47 @@ N64, ...).
   streams, and an OS stream does both with no device memory to manage, on
   every platform SDL runs on. A GPU mix would add a round trip for a
   stage that is a few operations a frame.
+* **OSS** (`KIT_AUDIO=oss`, the unix resolute's `oss.c`, where
+  `<sys/soundcard.h>` is: FreeBSD's sound(4) [FBSD-SOUND]): the ring IS the
+  device's buffer. At the first `host-audio-info` the resolute opens
+  `KIT_AUDIO_DEV` (`/dev/dsp`) write-only and asks for fragments of
+  `KIT_AUDIO_PERIOD` frames, `KIT_AUDIO_PERIODS` of them
+  (SNDCTL_DSP_SETFRAGMENT), s16le, 2 channels, and the rate:
+  `KIT_AUDIO_RATE` when it is set, else the rate the unit's vchans mix at
+  (`dev.pcm.N.play.vchanrate`, read only), so the driver does not convert;
+  the ring's rate, period and size are then what the driver granted
+  (GETOSPACE), and a rate other than the one asked is resampled to by the
+  reference. At `host-audio-open` it maps the buffer (mmap, `PROT_WRITE`,
+  `MAP_SHARED`, `MAP_FIXED`) over the ring's pages in guest memory: the
+  mixer allocates the ring on a 16 KiB boundary (`stage-alloc-page`) for
+  this. The device starts (SETTRIGGER) when the ring is full and is
+  followed by GETOPTR's ptr. It paces the machine (`host-audio-info` 6 is
+  1): with the ring full the mixer waits in `host-audio-wait`, which sleeps
+  for the frames still to go (a fragment's time at most) and looks again,
+  and drops nothing. An underrun (the machine slower than the device, which
+  in a mapped buffer never stops and plays what is there) is counted and
+  said at the exit: the device's place skips whole rings to stay behind the
+  mixer, and the frames between are made silence. A device that takes
+  nothing for 4 rings (1 s at least) is called stopped, said, and not
+  waited for again. Where the map is refused, each period is written
+  (`write(2)`, blocking, which paces). With `KIT_AUDIO_OUT` each period is
+  also written to the file as the device's buffer holds it (a check:
+  `nes_oss_bits`). With `KIT_AUDIO_MIX=os` the ring is at the machine's rate
+  and the driver's feeder converts it.
+
+  What sound(4) does to the stream ([FBSD-SRC]): FreeBSD 15.1 maps a vchan
+  too (the soft buffer is the vchan's own), so mmap works on all four units
+  here. A vchan's chain is `feeder_root -> feeder_volume`, then the vchans'
+  `feeder_mixer` into the hardware's buffer; at the flat volume (0 dB, set
+  at each open) feeder_volume passes the samples through, and one stream
+  summed into silence is itself. At the vchans' format and rate (s16le,
+  48000 Hz on all four units, `bitperfect` 0) the frames reach the
+  hardware's buffer unchanged; at another rate the feeder's rate converter
+  is added. `dev.pcm.N.bitperfect` (with the vchans off) would skip the
+  feeders; the kit does not change it.
 * **The Sound Blaster 16** (designed, not built): below.
+* Next: ALSA's mmap (`snd_pcm_mmap_begin` and `_commit`) is the same
+  host on Linux; not built.
 * win32 writes the ring to `KIT_AUDIO_OUT` (no device); dos has no output
   yet (`host-audio-open` answers 0).
 
@@ -228,6 +268,8 @@ the hardware's.
 | reference, `KIT_AUDIO_OUT` | 0 (`fwrite` from the ring) | none: a period is written when it ends |
 | reference, SDL 3 | 0 of ours; SDL's one pass from the ring into the device's buffer (its conversion, which a device owned by SDL needs) | the ring: `KIT_AUDIO_PERIOD` x `KIT_AUDIO_PERIODS` (2048, 42.7 ms at 48 kHz, by default), plus the device's buffer |
 | SDL 3's mixer (`os`) | the same: SDL resamples in its one pass | the same, at the machine's rate (2048 at 44.1 kHz: 46.4 ms) |
+| reference, OSS mapped (`KIT_AUDIO=oss`) | 0: the mixer writes the device's buffer (the kernel's vchan mixer then reads it into the hardware's buffer: the driver's pass, as SDL's) | the ring (2048 frames by default, 42.7 ms at 48 kHz; measured 36 to 38 ms on average, the mixer waiting with it full) plus the hardware's buffer (2 x 1024 bytes on pcm0 to pcm2: up to 10.7 ms) |
+| reference, OSS written (the map refused) | 1: `write(2)` into the kernel's soft buffer | the same: GETODELAY measured 38 ms on average, plus the hardware's buffer |
 | win32, `KIT_AUDIO_OUT` | 1 (through `host_mem_read8`: the resolute has no pointer into guest memory) | none |
 | Sound Blaster 16 (designed) | 0: the mixer writes the DMA buffer | two halves: 2 x the period (with 2 x 256 at 22050 Hz, 23 ms) |
 
@@ -417,5 +459,5 @@ Not yet, and what each needs:
 ## Settings
 
 `KIT_AUDIO_RATE`, `KIT_AUDIO_PERIOD`, `KIT_AUDIO_PERIODS`,
-`KIT_AUDIO_RESAMPLE`, `KIT_AUDIO_FORMAT`, `KIT_AUDIO_MIX`, with `KIT_AUDIO_OUT` and
-`KIT_AUDIO`: [run.md](run.md), "Settings".
+`KIT_AUDIO_RESAMPLE`, `KIT_AUDIO_FORMAT`, `KIT_AUDIO_MIX`, with `KIT_AUDIO_OUT`,
+`KIT_AUDIO` (`none`, `sdl`, `oss`) and `KIT_AUDIO_DEV`: [run.md](run.md), "Settings".

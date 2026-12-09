@@ -11,7 +11,9 @@
 ;;;; has played. The ring is in memory the mixer addresses as guest memory: the
 ;;;; mixer offers one (HOST-AUDIO-OPEN), and a host whose device needs its own
 ;;;; (a DMA buffer below 16 MiB, the DOS resolute's Sound Blaster 16) answers
-;;;; the address where it mapped that one instead.
+;;;; the address where it mapped that one instead. The ring starts on a page
+;;;; (STAGE-ALLOC-PAGE), so a host can map its device's buffer over it in
+;;;; place (the OSS host).
 ;;;;
 ;;;; The order: the ring's size and period from HOST-AUDIO-INFO 1 and 2; the
 ;;;; ring allocated; HOST-AUDIO-OPEN with it and the mixer's own rate (the
@@ -130,7 +132,7 @@
   (when (= *aout-state* 0)
     (let* ((frames (host-audio-info 1)) (period (host-audio-info 2))
            (ok (and (> period 0) (>= frames period) (= (mod frames period) 0)))
-           (ea (if ok (host-audio-open (stage-alloc (* 4 frames)) rate) 0)))
+           (ea (if ok (host-audio-open (stage-alloc-page (* 4 frames)) rate) 0)))
       (declare (type u32 frames period ea))
       (if (= ea 0)
           (setq *aout-state* 2)

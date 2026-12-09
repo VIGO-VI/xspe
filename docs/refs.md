@@ -3692,6 +3692,57 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   longer needs it; SDL_CreateAudioStream converts with no device
   (tools/ctil/resolute/sdl3/sdl3.c, the audio state's ring and the OS mixer;
   docs/audio.md).
+- **[FBSD-SOUND]** FreeBSD 15.1-RELEASE-p6 (userland; the kernel 15.1-RELEASE-p5,
+  `uname -r`), the manual pages sound(4) and pcm(4), one file
+  (`/usr/share/man/man4/sound.4.gz`, `.Dd` February 15, 2025, SHA-256
+  `597422a1aa72ebfba376dbf207dbd3a691f994476b458e206c5e08d553f5d4f4`),
+  BSD-2-Clause. The vchans mix every stream at `dev.pcm.N.play.vchanrate`
+  and `vchanformat` (here 48000 Hz s16le on all four units), a stream at
+  another rate or format going through the feeder's converters first;
+  `dev.pcm.N.bitperfect` skips the feeders and takes the vchans' format and
+  rate as the target (off on all four units); `hw.snd.latency` and
+  `latency_profile` size the buffers of a program that asks for no
+  fragments. tools/ctil/resolute/unix/oss.c, docs/audio.md ("Hosts"). Read
+  only: the kit changes no setting.
+- **[FBSD-SOUNDCARD-H]** The same FreeBSD, `/usr/include/sys/soundcard.h`
+  (SHA-256 `28b43cc344fef9cc4d39de451dcb108aa9219b8326f46b39d8a027190645ed00`),
+  BSD-2-Clause: SNDCTL_DSP_SETFRAGMENT (the count in the high 16 bits, the
+  log2 of the size in the low 16), SETFMT, CHANNELS, SPEED, GETOSPACE
+  (audio_buf_info), GETCAPS and PCM_CAP_MMAP, SETTRIGGER and
+  PCM_ENABLE_OUTPUT, GETOPTR (count_info: bytes, blocks, ptr), GETODELAY,
+  GETERROR (audio_errinfo's play_underruns). oss.c.
+- **[FBSD-SNDSTAT]** The same FreeBSD, `/usr/include/sys/sndstat.h`
+  (SHA-256 `e395e029b6d36917bea92ea842d04dac1948bf4b406875832e55ba96fba53e70`),
+  BSD-2-Clause: SNDSTIOC_GET_DEVS gives a packed nvlist of each unit and each
+  of its channels (pid, parent channel, feeder chain, the soft and hardware
+  buffers' sizes and fill). tests/audio/oss.c reads it for the latency of
+  the device's own buffer and the feeder chain.
+- **[FBSD-SRC]** The same FreeBSD's sources, `/usr/src/sys`, BSD-2-Clause,
+  read for behaviour only (SHA-256 of each file):
+  `dev/sound/pcm/dsp.c` (`3afddbd840a363ea89a3804f888d020e16be73b6eb69494874d71bcc6eb20276`): dsp_mmap_single maps the
+  channel's soft buffer (the vchan's own when vchans are on: CHN_F_MMAP_INVALID
+  is never set, so a vchan maps); SETFRAGMENT ranges the size to 2^4..2^16;
+  GETOPTR's bytes and blocks are the soft buffer's total, GETODELAY its
+  ready bytes. `dev/sound/pcm/channel.c` (`4ba2101a3e6ba6496e884bd292d664d68e6a3247437b00f6827d0a8ed2fcab1f`) and
+  `dev/sound/pcm/feeder_mixer.c` (`69e560b364ec8a1e96450e28e2839dbc1e0e71564749b240b83ee8b94b01328a`): a mapped channel's
+  buffer is taken as full at each feed (sndbuf_acquire of all that is
+  free), so the bytes and blocks run a ring ahead of what was played, the
+  device never stops, and the driver counts no underrun.
+  `dev/sound/pcm/buffer.c` (`39ade99d0741b619fdcdfca4af043de133cab5fd52611f17941a2edde86f2edc`). `dev/sound/pcm/feeder_chain.c`
+  (`68b78cc33666a840cdf606e9fc132e881ab5d209b217d3a38fa06ac7e538b271`): a vchan's chain is feeder_root then feeder_volume,
+  and feeder_volume.c (`937947a5e3f0b7049ce522426cd16073f0be36b0254c85eca3c08ea877a31a19`) passes the samples through
+  unchanged at the flat volume (0 dB, what hw.snd.vpc_autoreset sets at
+  each open). `fs/devfs/devfs_vnops.c` (`73f7d1c7aacc63c3a16290ac77a430512fcbf6acec567fb27209ec8307a46f09`): devfs_mmap_f
+  refuses PROT_READ on a descriptor opened write-only (EACCES), so the
+  buffer is mapped PROT_WRITE only.
+- **[OSS4-PG]** 4Front Technologies, *Open Sound System Programmer's Guide*,
+  OSS version 4.x (the online manual at opensound.com, "Audio programming"
+  and the ioctl pages). SNDCTL_DSP_SETFRAGMENT is asked right after the
+  open, before the format and the rate; the mmap method maps the buffer,
+  starts it with SETTRIGGER and follows it with GETOPTR; GETOPTR's bytes are
+  the bytes played. *(unverified: read from memory, not from a copy on this
+  machine; FreeBSD's own behaviour, from [FBSD-SRC], is what oss.c follows
+  where the two differ.)*
 - **[SB16HW]** Creative Technology Ltd. *Sound Blaster Series Hardware
   Programming Guide*, document no. 4105-00, 1996 (the SB16's DSP commands
   41h set output rate, B6h 16-bit and C6h 8-bit auto-initialised output, the

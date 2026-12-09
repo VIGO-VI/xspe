@@ -96,6 +96,13 @@
         0
         (progn (setq *stage-top* end) ea))))
 
+(defun stage-alloc-page (n)
+  "-> the guest address of N fresh bytes at a 16 KiB boundary (a whole host page on the hosts there are: 4 KiB and
+16 KiB), or 0 when full: a host can map its own memory over them (the OSS host's device buffer, docs/audio.md)"
+  (declare (type u32 n))
+  (setq *stage-top* (logand (+ *stage-top* #x3FFF) #xFFFFC000))
+  (stage-alloc n))
+
 ;;; ---- guest bytes ------------------------------------------------------------------------
 
 (defun path-name-start (path len)

@@ -123,6 +123,33 @@
 (check "extrq xmm0, xmm1 steps" (step-bytes #x1470 #x66 #x0F #x79 #xC1) +x86-ok+)
 (check "extrq xmm0, xmm1: length 0 is 64" (aref (x86-xmm *cpu*) 0) #x123456789ABCDEF0)
 
+;;; SSE4.2's string compares (pcmpstr.lisp). libc's strnlen: vpcmpistri xmm2, xmm2, #x38 (C4 E3 79 63 D2
+;;; 38: unsigned bytes, equal each, masked negative) -> ECX the first zero byte's index; no zero: 16.
+;;; pcmpistri xmm1, xmm2, 0 (66 0F 3A 63 CA 00: equal any): the first byte of xmm2's "hello" in xmm1's
+;;; set "lo". pcmpestri xmm1, xmm2, #x0C (equal ordered) with EAX 2, EDX 5: "lo" found at 3.
+;;; pcmpistrm xmm1, xmm2, #x40 (equal any, the mask expanded) -> XMM0.
+;;; pcmpistri xmm1, xmm2, #x04 (ranges "az"): the first letter of "12b4" at 2
+(fresh 0)
+(setf (aref (x86-xmm *cpu*) 2) #x000000000000000000006F6C6C6568)             ; "hello"
+(check "vpcmpistri xmm2, xmm2, #x38 steps" (step-bytes #x1500 #xC4 #xE3 #x79 #x63 #xD2 #x38) +x86-ok+)
+(check "vpcmpistri xmm2, xmm2, #x38: strlen" (list (gpr 1) (flags)) (list 5 "C--ZS-"))
+(setf (aref (x86-xmm *cpu*) 2) #x41414141414141414141414141414141)
+(check "vpcmpistri, no zero byte steps" (step-bytes #x1510 #xC4 #xE3 #x79 #x63 #xD2 #x38) +x86-ok+)
+(check "vpcmpistri, no zero byte: 16" (list (gpr 1) (flags)) (list 16 "------"))
+(setf (aref (x86-xmm *cpu*) 1) #x6F6C                                       ; "lo"
+      (aref (x86-xmm *cpu*) 2) #x6F6C6C6568)                                ; "hello"
+(check "pcmpistri equal any steps" (step-bytes #x1520 #x66 #x0F #x3A #x63 #xCA #x00) +x86-ok+)
+(check "pcmpistri equal any: l at 2" (list (gpr 1) (flags)) (list 2 "C--ZS-"))
+(setf (aref (x86-gprs *cpu*) 0) 2 (aref (x86-gprs *cpu*) 2) 5)
+(check "pcmpestri equal ordered steps" (step-bytes #x1530 #x66 #x0F #x3A #x61 #xCA #x0C) +x86-ok+)
+(check "pcmpestri equal ordered: lo at 3" (list (gpr 1) (flags)) (list 3 "C--ZS-"))
+(check "pcmpistrm equal any, expanded steps" (step-bytes #x1540 #x66 #x0F #x3A #x62 #xCA #x40) +x86-ok+)
+(check "pcmpistrm equal any, expanded" (aref (x86-xmm *cpu*) 0) #xFFFFFF0000)
+(setf (aref (x86-xmm *cpu*) 1) #x7A61                                       ; "az"
+      (aref (x86-xmm *cpu*) 2) #x34623231)                                  ; "12b4"
+(check "pcmpistri ranges steps" (step-bytes #x1550 #x66 #x0F #x3A #x63 #xCA #x04) +x86-ok+)
+(check "pcmpistri ranges: b at 2" (list (gpr 1) (flags)) (list 2 "C--ZS-"))
+
 ;;; A byte register AH..BH and an operand of its stand-in's number (guest.lisp's X86-HI-CLASH-P): MOVZX EDI, BH
 ;;; (0F B6 FF) as a Unity game's, with R15 in BH's place and put back; MOVSX ESP, AH (0F BE E4)
 (fresh 0)

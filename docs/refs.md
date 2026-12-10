@@ -4051,6 +4051,10 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   HRESULT values and the XGameRuntime, XTaskQueue, XAsync and XMem structures, constants and
   results (xgameruntime_abi.h); the memory model (docs/XMEM_MAPPING.md: 4 KiB, 64 KiB, 2 MiB and
   4 MiB pages, 64 KiB physical frames, aliasing) (src/sys/xsx/hle).
+- **[MSTIMEAPI]** Microsoft. *timeGetTime function (timeapi.h)*, Microsoft Learn
+  (https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timegettime, read 2026-12-10; a
+  web page: no revision is pinned). Its requirements name Winmm.dll: the host DLL src/sys/xsx/pe.lisp
+  gives the API set api-ms-win-mm-time-l1-1-0 *(an inference: the page does not name the set)*.
 - **[WIN32MEM]** Microsoft. *VirtualAlloc function (memoryapi.h)*, *VirtualFree*, *VirtualQuery* and
   *MEMORY_BASIC_INFORMATION*, Microsoft Learn (https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/,
   a web page: no revision is pinned). MEM_COMMIT 1000h, MEM_RESERVE 2000h, MEM_DECOMMIT 4000h,

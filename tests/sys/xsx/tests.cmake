@@ -52,3 +52,29 @@ if(XSPE_MACHINE STREQUAL "xsx" AND TARGET ${XSPE_PREFIX})
             -P ${CMAKE_CURRENT_LIST_DIR}/load.cmake)
     set_tests_properties(xsx_taskqueue PROPERTIES TIMEOUT 120)
 endif()
+# A homebrew input, the user's: Tiramisu (a UWP Dev Mode app, a "Windows PE runtime", not a GDK title), its
+# package Tiramisu.msix named by XSPE_XSX_TIRAMISU and unpacked by the test into the build folder (nothing of
+# it in git; tiramisu.cmake):
+# - xsx_guest_hello: guest_hello.exe (it imports tiramisu_host.dll's TiramisuHostLogU32 and
+#   TiramisuHostQueryBuild, unknown imports: 0) run to its exit; the code it computes from them
+# - xsx_tiramisu_map: tiramisu.exe (13 MB, Win32 through API sets) mapped and bound (--insns 1), every API
+#   set's import table bound to a host DLL of pe.lisp's table
+if(XSPE_MACHINE STREQUAL "xsx")
+    include(${PROJECT_SOURCE_DIR}/tests/input.cmake)
+    xspe_test_input(XSPE_XSX_TIRAMISU FILEPATH "Tiramisu.msix, the user's Tiramisu package (a UWP Dev Mode app)"
+        xsx_guest_hello xsx_tiramisu_map)
+    if(TARGET ${XSPE_PREFIX} AND XSPE_XSX_TIRAMISU_GIVEN)
+        add_test(NAME xsx_guest_hello
+            COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DMSIX=${XSPE_XSX_TIRAMISU}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xsx_guest_hello -DNAME=guest_hello.exe -DRC=207
+                "-DWANT=imports: 0 from modules, 0 HLE, 2 unknown;hle: unknown tiramisu_host.dll!TiramisuHostLogU32;xsx: the program exited (3828113359);unknown calls 2"
+                -P ${CMAKE_CURRENT_LIST_DIR}/tiramisu.cmake)
+        set_tests_properties(xsx_guest_hello PROPERTIES TIMEOUT 180)
+        add_test(NAME xsx_tiramisu_map
+            COMMAND ${CMAKE_COMMAND} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}> -DMSIX=${XSPE_XSX_TIRAMISU}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xsx_tiramisu_map -DNAME=tiramisu.exe -DARGS=--insns\;1 -DRC=0
+                "-DWANT=pe: module 0 tiramisu.exe at 00400000-028C0000;API sets: 43 import tables resolved, 0 with no host DLL"
+                -P ${CMAKE_CURRENT_LIST_DIR}/tiramisu.cmake)
+        set_tests_properties(xsx_tiramisu_map PROPERTIES TIMEOUT 180)
+    endif()
+endif()

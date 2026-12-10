@@ -46,7 +46,9 @@
 
 (defun machine-run (until)
   (declare (type u64 until) (ignorable until))
-  (if (= (cpu-run 1000000) +cpu-go+)
+  ;; at most a million instructions, and no more than --insns leaves
+  (if (= (cpu-run (if (= *opt-insns* 0) 1000000 (max 1 (min 1000000 (- *opt-insns* (min *opt-insns* *cpu-insns*))))))
+         +cpu-go+)
       (progn (hle-slice) (if (= *cpu-stopped* 1) +run-exit+ +run-go+))
       +run-exit+))
 

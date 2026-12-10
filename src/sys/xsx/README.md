@@ -74,3 +74,9 @@ check passed.
 `xsx_hookdecl` (no kit) reads and expands every file of the machine with ctil and checks that each
 declaration tools/ipclist collects from the forms (`defxdll`, `defxhle`, `defxhle-todo`) is in
 ctil's table of hooks.
+
+With `XSPE_XSX_TIRAMISU` naming the user's Tiramisu.msix (a UWP Dev Mode app, a "Windows PE
+runtime", not a GDK title; nothing of it in git), `xsx_guest_hello` runs its guest_hello.exe to its
+exit (its two tiramisu_host.dll imports unknown: 0) and `xsx_tiramisu_map` maps and binds its
+tiramisu.exe (`--insns 1`), every API set's import table bound to a host DLL (`xsx: API sets:`).
+`--insns N` stops the run after N instructions.

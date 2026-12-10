@@ -50,14 +50,16 @@
 (defconstant +fnv-prime+ #x00000100000001B3)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  ;; the API-set prefixes and their host DLLs, in the order they are tried ([BLACKWALL] pe_mapper.cpp)
+  ;; the API-set prefixes and their host DLLs, in the order they are tried ([BLACKWALL] pe_mapper.cpp);
+  ;; api-ms-win-mm- (timeGetTime and the other time functions) is not Blackwall's: winmm.dll, the DLL that
+  ;; Microsoft's timeGetTime page names [MSTIMEAPI] *(an inference: no page we read names the set's host)*
   (defparameter *api-sets*
     '(("api-ms-win-crt-" "ucrtbase.dll") ("api-ms-win-core-com-" "combase.dll")
       ("api-ms-win-core-winrt-" "combase.dll") ("api-ms-win-security-" "advapi32.dll")
       ("api-ms-win-core-registry-" "advapi32.dll") ("api-ms-win-core-psm-appnotify-" "twinapi.appcore.dll")
       ("ext-ms-win-rtcore-ntuser-" "user32.dll") ("api-ms-win-core-rtlsupport-" "ntdll.dll")
       ("api-ms-win-core-synch-l1-2-" "kernelbase.dll") ("api-ms-win-core-" "kernel32.dll")
-      ("ext-ms-win-core-" "kernel32.dll")))
+      ("ext-ms-win-core-" "kernel32.dll") ("api-ms-win-mm-" "winmm.dll")))
 
   (defun fnv-of (h bytes)
     (dolist (b bytes h) (setq h (ldb (byte 64 0) (* (logxor h b) +fnv-prime+)))))
@@ -96,6 +98,15 @@
                 (dotimes (i len) (setq h (fnv-step h (lower-byte (+ ea i)))))
                 h)))))
 (define-dll-hash)
+
+(defmacro define-api-set-p ()
+  `(defun api-set-p (ea len)
+     "the DLL name of LEN bytes at EA: 0 not an API set's (api-ms-, ext-ms-), 1 one of the table's, 2 one it lacks"
+     (declare (type u32 ea len))
+     (cond ,@(mapcar (lambda (e) `((lower-prefix-p ea len ,(first e)) 1)) *api-sets*)
+           ((or (lower-prefix-p ea len "api-ms-") (lower-prefix-p ea len "ext-ms-")) 2)
+           (t 0))))
+(define-api-set-p)
 
 (defun name-hash (dllh ea len)
   "the key of the function named by the LEN bytes at EA in the DLL of key DLLH"
@@ -205,7 +216,7 @@
 ;; the unknown imports: each (DLL, function) once, its thunk +hle-max+ + its index
 (declaim (type (simple-array u64 (4096)) *unk-key* *unk-calls*)
          (type (simple-array u32 (4096)) *unk-dll* *unk-name* *unk-ordinal*)
-         (type u32 *unk-count* *link-hle* *link-module* *link-unknown*))
+         (type u32 *unk-count* *link-hle* *link-module* *link-unknown* *link-api-sets* *link-api-sets-lacking*))
 (defparameter *unk-key* (make-array 4096 :element-type 'u64 :initial-element 0))
 (defparameter *unk-calls* (make-array 4096 :element-type 'u64 :initial-element 0))
 (defparameter *unk-dll* (make-array 4096 :element-type 'u32 :initial-element 0))      ; its DLL's name (NUL-ended)
@@ -215,10 +226,12 @@
 (defparameter *link-hle* 0)
 (defparameter *link-module* 0)
 (defparameter *link-unknown* 0)
+(defparameter *link-api-sets* 0)            ; the import descriptors that name an API set of the table
+(defparameter *link-api-sets-lacking* 0)    ; that name one the table lacks
 
 (defun pe-reset ()
   (setq *mod-count* 0 *tls-count* 0 *mod-next* +image-base+ *unk-count* 0 *link-hle* 0 *link-module* 0
-        *link-unknown* 0 *hle-todo-calls* 0 *hle-unknown-calls* 0)
+        *link-unknown* 0 *link-api-sets* 0 *link-api-sets-lacking* 0 *hle-todo-calls* 0 *hle-unknown-calls* 0)
   (dotimes (m +max-modules+)
     (setf (aref *mod-tls-index* m) #xFFFFFFFF (aref *mod-entry* m) 0 (aref *mod-exc-size* m) 0))
   nil)
@@ -423,8 +436,11 @@
 (defun bind-table (m dll lookup iat)
   "bind the lookup table at LOOKUP of module M's DLL (its name at DLL) into its IAT at IAT"
   (declare (type u32 m dll) (type u64 lookup iat))
-  (let ((dllh (dll-hash dll (cstr-len dll 256))) (i 0))
+  (let ((dllh (dll-hash dll (cstr-len dll 256))) (i 0) (set (api-set-p dll (cstr-len dll 256))))
     (declare (type u32 i))
+    (cond ((= set 1) (setq *link-api-sets* (+ *link-api-sets* 1)))
+          ((= set 2) (setq *link-api-sets-lacking* (+ *link-api-sets-lacking* 1))
+           (say 1 "pe: the API set " (text dll (cstr-len dll 256)) " has no host DLL in the table: its own name")))
     (loop while (/= (mem-read 64 (+ lookup (* 8 i)) :le) 0)
           do (mem-write 64 (+ iat (* 8 i)) (bind-import m dll dllh (mem-read 64 (+ lookup (* 8 i)) :le)) :le)
              (setq i (+ i 1)))))

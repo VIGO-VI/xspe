@@ -68,6 +68,8 @@
           (dotimes (m *mod-count*) (pe-link m))
           (say 1 "xsx: " (udec *mod-count*) " modules; imports: " (udec *link-module*) " from modules, "
                (udec *link-hle*) " HLE, " (udec *link-unknown*) " unknown (" (udec *unk-count*) " functions)")
+          (say 1 "xsx: API sets: " (udec *link-api-sets*) " import tables resolved, " (udec *link-api-sets-lacking*)
+               " with no host DLL")
           fmt-ok))))
 
 (defun tls-block (m)

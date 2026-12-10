@@ -88,12 +88,13 @@ endfunction()
 # itself. ctil1 has none and lowers them into ctil2; ctil2 lowers them into ctil, the one every other step runs
 # (an unoptimised ctil is molasses to run, so ctil gives itself its own optimisations). Each engine: its
 # name, the C prefix of its lowered code and the Lisp files it is lowered from, in load order.
-set(ctil_engines egcore satcore fegcore fusecore regcore)
+set(ctil_engines egcore satcore fegcore fusecore regcore holecore)
 set(ctil_engine_prefix_egcore egc)
 set(ctil_engine_prefix_satcore satc)
 set(ctil_engine_prefix_fegcore fegc)
 set(ctil_engine_prefix_fusecore fusc)
 set(ctil_engine_prefix_regcore regc)
+set(ctil_engine_prefix_holecore hlc)
 set(ctil_engine_lisp_egcore
     ${PROJECT_SOURCE_DIR}/src/core/package.lisp
     ${PROJECT_SOURCE_DIR}/src/core/types.lisp
@@ -124,6 +125,12 @@ set(ctil_engine_lisp_regcore
     ${PROJECT_SOURCE_DIR}/src/core/host.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/regcore.lisp)
+set(ctil_engine_lisp_holecore
+    ${PROJECT_SOURCE_DIR}/src/core/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/types.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/host.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/holecore.lisp)
 add_library(ctil_engines1 OBJECT src/engines0.c)
 ctil_program(ctil1 ${CMAKE_CURRENT_SOURCE_DIR}/lisp ctil_engines1)
 set(ctil_engines_list "")

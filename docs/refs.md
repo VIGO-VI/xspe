@@ -5289,6 +5289,13 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   Support for Programming Languages and Operating Systems (ASPLOS '13)*,
   pp. 305–316, 2013. doi:10.1145/2451116.2451150. MCMC over host programs
   (docs/meta.md).
+- **[RULER21]** C. Nandi, M. Willsey, A. Zhu, Y. R. Wang, B. Saiki, A. Anderson,
+  A. Schulz, D. Grossman, Z. Tatlock. Rewrite rule inference using equality
+  saturation. *Proceedings of the ACM on Programming Languages* 5 (OOPSLA),
+  article 119, 2021. doi:10.1145/3485496. Terms enumerated by cost and
+  evaluated on fixed points; a dearer term whose values a cheaper term has
+  is a candidate rule (src/isel/holecore.lisp, rules.lisp). *(From memory,
+  unverified.)*
 - **[EGG21]** M. Willsey, C. Nandi, Y. R. Wang, O. Flatt, Z. Tatlock,
   P. Panchekha. egg: fast and extensible equality saturation. *Proceedings
   of the ACM on Programming Languages* 5(POPL):1–29, 2021.
@@ -6680,7 +6687,8 @@ code is never translated or copied. Cite the file and the commit.
   expressions into it from `src/nodesat.c` (src/isel/prove.lisp), CEGIS with
   holes from `src/cf_synth.c`, MCMC from `src/stoch.c`, saturation and
   extraction from `src/egraph.c` (src/isel/fegcore.lisp), fusion covering from `src/fuse.c`, float
-  circuits from `src/fpsat.c`, block costs from `src/x86mca.c`.
+  circuits from `src/fpsat.c`, block costs from `src/x86mca.c`, the term bank, the snippet DB and the
+  constant holes of `src/find.c` (src/isel/holecore.lisp).
 - **[PSDEVWIKI]** PS3 Developer Wiki, https://www.psdevwiki.com/ps3/. Community
   documentation of PS3 formats and system software. *Pages and dates not
   pinned yet; cite the page and its revision when used.*

@@ -49,6 +49,7 @@ set(XSPE_ISEL_CORE
     ${CMAKE_CURRENT_LIST_DIR}/fegcore.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fusecore.lisp
     ${CMAKE_CURRENT_LIST_DIR}/regcore.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/holecore.lisp
     ${CMAKE_CURRENT_LIST_DIR}/match.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mca.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tile.lisp

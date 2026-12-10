@@ -33,31 +33,34 @@
 
   (defun grv-prove-rules ()
     "every rule of grv.lisp proved (a float model's checked) -> the count proved; a rule that does not hold is
-     named in the error"
-    (let ((n 0))
-      (dolist (r (grv-rule-list) n)
-        (destructuring-bind (kind pat res &optional model) r
-          (cond
-            ;; a rule of a float model is no equality (FP contraction): its kinds checked, not proved
-            (model (grv-rule-check-kinds r))
-            ;; a rule of nested patterns: the pattern's meaning and the result's, each kind's body put in
-            ((or (some #'consp pat) (and (consp res) (eq (car res) :node)))
-             (grv-prove-nested-rule r))
-            ((and (consp res) (eq (car res) :arm))
-              (unless (and (string= kind "gamma") (member (first pat) '(0 1)) (= (second res) (- 1 (first pat))))
-                (error "grvrules: the rule ~S is not a γ's arm" r)))
-            (t
-              (let* ((params (grv-kind-prop kind :params)) (okinds (grv-kind-prop kind :okinds))
-                     (body (sublis (loop for v in pat for p in params when (integerp v) collect (cons p v))
-                                   (grv-kind-prop kind :body)))
-                     (fields (loop for v in pat for p in params for k in okinds
-                                   unless (integerp v) collect (cons p (op-kind-width k))))
-                     (want (if (integerp res) (nth res params) (second res))))
-                (multiple-value-bind (def assume) (op-strip-undef body)
-                  (unless (eq (car (op-prove-plan-eq `(wrap 32 ,def) want fields assume)) :proved)
-                    (error "grvrules: the rule ~S does not hold" r))))))
-          ;; a float model's rules are checked, not counted as proved
-          (unless model (setq n (+ n 1)))))))
+     named in the error. The rules are independent: each is proved in a worker (CTIL_WORKERS, docs/ctil.md)"
+    (count t (worker-map #'grv-prove-rule (grv-rule-list) :what "grv-prove-rules")))
+
+  (defun grv-prove-rule (r)
+    "rule R of grv.lisp proved, or a float model's checked -> t when proved, nil when checked; a rule that does
+     not hold is named in the error"
+    (destructuring-bind (kind pat res &optional model) r
+      (cond
+        ;; a rule of a float model is no equality (FP contraction): its kinds checked, not proved
+        (model (grv-rule-check-kinds r))
+        ;; a rule of nested patterns: the pattern's meaning and the result's, each kind's body put in
+        ((or (some #'consp pat) (and (consp res) (eq (car res) :node)))
+         (grv-prove-nested-rule r))
+        ((and (consp res) (eq (car res) :arm))
+          (unless (and (string= kind "gamma") (member (first pat) '(0 1)) (= (second res) (- 1 (first pat))))
+            (error "grvrules: the rule ~S is not a γ's arm" r)))
+        (t
+          (let* ((params (grv-kind-prop kind :params)) (okinds (grv-kind-prop kind :okinds))
+                 (body (sublis (loop for v in pat for p in params when (integerp v) collect (cons p v))
+                               (grv-kind-prop kind :body)))
+                 (fields (loop for v in pat for p in params for k in okinds
+                               unless (integerp v) collect (cons p (op-kind-width k))))
+                 (want (if (integerp res) (nth res params) (second res))))
+            (multiple-value-bind (def assume) (op-strip-undef body)
+              (unless (eq (car (op-prove-plan-eq `(wrap 32 ,def) want fields assume)) :proved)
+                (error "grvrules: the rule ~S does not hold" r))))))
+      ;; a float model's rules are checked, not counted as proved
+      (not model)))
 
   (defun grv-rule-check-kinds (r)
     "rule R's kinds each named once with their operands' count (a rule not proved: a float model's)"
@@ -191,8 +194,11 @@
      :contract takes its sibling's plan when that is cheaper"
     (setq *grv-host-expand* nil *grv-host-none* nil)
     (let* ((partial (getf host :partial))
-           (found (loop for name in (if floats (grv-plan-kinds) (grv-rule-kinds))
-                        collect (cons name (grv-host-kind-plan name host floats))))
+           (names (if floats (grv-plan-kinds) (grv-rule-kinds)))
+           ;; each kind's search is independent: one kind an item of the workers (CTIL_WORKERS, docs/ctil.md)
+           (found (mapcar #'cons names
+                          (worker-map (lambda (name) (grv-host-kind-plan name host floats)) names
+                                      :what "grv-host-kind-plans")))
            (out nil))
       (dolist (e found (nreverse out))
         (let* ((name (car e)) (p (cdr e))
@@ -336,23 +342,32 @@
   (defun grv-host-fusions (host kind-plans)
     "((pattern cost plan) ...): the two-node patterns one form of HOST computes for less than their kinds'
      plans together, each proved"
-    (let ((tiles (funcall (host-entry host :tiles))) (cost (host-entry host :cost)) (out nil))
-      (dolist (p (grv-fuse-patterns) (nreverse out))
-        (let* ((inner (find-if #'consp (rest p)))
-               (po (assoc (first p) kind-plans :test #'string=)) (pi (assoc (first inner) kind-plans :test #'string=))
-               (cands (grv-fuse-candidates p tiles (append (grv-plan-forms (third po)) (grv-plan-forms (third pi))))))
-          ;; both kinds with a plan (a host without one for a kind, SSE2's lanes for a multiply-high, calls it
-          ;; out: no fusion of it)
-          (when (and cands (second po) (second pi))
-            (let* ((vars (grv-pattern-vars p))
-                   (oks (mapcar (lambda (x) (if (member x '(p q)) :bool :u32)) vars))
-                   (sum (+ (second po) (second pi))))
-              (multiple-value-bind (c plan)
-                  (op-sat-find-tile (grv-pattern-body p) (grv-kind-prop (first p) :type) vars oks nil cands cost)
-                (let ((np (grv-pattern-numbered p vars)))
-                  ;; (ult a b) and (ult b a) are one pattern of leaves 0 and 1
-                  (when (and plan (< c sum) (not (member np out :key #'first :test #'equal)))
-                    (push (list np c (grv-plan-written plan vars)) out))))))))))
+    (let* ((tiles (funcall (host-entry host :tiles))) (cost (host-entry host :cost)) (out nil)
+           ;; each pattern's search is independent: one pattern an item of the workers (CTIL_WORKERS,
+           ;; docs/ctil.md); the results kept in the patterns' order
+           (found (worker-map (lambda (p) (grv-host-fusion p kind-plans tiles cost)) (grv-fuse-patterns)
+                              :what "grv-host-fusions")))
+      (dolist (f found (nreverse out))
+        ;; (ult a b) and (ult b a) are one pattern of leaves 0 and 1: the first kept
+        (when (and f (not (member (first f) out :key #'first :test #'equal)))
+          (push f out)))))
+
+  (defun grv-host-fusion (p kind-plans tiles cost)
+    "(pattern cost plan) of two-node pattern P when one form of TILES computes it for less than its kinds'
+     plans together, proved; else nil"
+    (let* ((inner (find-if #'consp (rest p)))
+           (po (assoc (first p) kind-plans :test #'string=)) (pi (assoc (first inner) kind-plans :test #'string=))
+           (cands (grv-fuse-candidates p tiles (append (grv-plan-forms (third po)) (grv-plan-forms (third pi))))))
+      ;; both kinds with a plan (a host without one for a kind, SSE2's lanes for a multiply-high, calls it
+      ;; out: no fusion of it)
+      (when (and cands (second po) (second pi))
+        (let* ((vars (grv-pattern-vars p))
+               (oks (mapcar (lambda (x) (if (member x '(p q)) :bool :u32)) vars))
+               (sum (+ (second po) (second pi))))
+          (multiple-value-bind (c plan)
+              (op-sat-find-tile (grv-pattern-body p) (grv-kind-prop (first p) :type) vars oks nil cands cost)
+            (when (and plan (< c sum))
+              (list (grv-pattern-numbered p vars) c (grv-plan-written plan vars))))))))
 
   (defun grv-pattern-numbered (p vars)
     "P with each leaf its number in VARS, a constant (:const n)"

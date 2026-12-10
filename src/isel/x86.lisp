@@ -274,7 +274,13 @@
   (defun x86-tiles ()
     (or *x86-tiles*
         (setq *x86-tiles* (append (x86-scalar-tiles)
-                                  (mapcan #'x86-tile (remove-if-not #'x86-vector-form-p (isa.x86:x86-form-list)))
+                                  ;; the vector forms' tiles, each form's in WORKER-COUNT workers at once
+                                  ;; (WORKER-MAP), as the flag pairs' are
+                                  (loop for ts in (worker-map #'x86-tile
+                                                              (remove-if-not #'x86-vector-form-p (isa.x86:x86-form-list))
+                                                              :what "the x86-64 vector forms' tiles"
+                                                              :name #'isa.x86:x86f-name)
+                                        append ts)
                                   ;; the float forms under MXCSR's reset value (x86vec.lisp)
                                   (x86-float-tiles)))))
 

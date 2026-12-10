@@ -3,7 +3,7 @@
 ;;;;
 ;;;; Loaded after a machine's HLE area, so that ctil has read and expanded each of its declarations (a
 ;;;; malformed prototype stops the load). One line for each declaration of ABI :sysv64 or :aapcs32 in
-;;;; core's table (src/core/hook.lisp): "ABI<TAB>NAME<TAB>RET<TAB>TYPES<TAB>VIA", sorted, as
+;;;; core's table (src/core/hook.lisp): "ABI<TAB>NAME<TAB>RET<TAB>TYPES<TAB>VIA<TAB>INSTALL", sorted, as
 ;;;; tools/ipclist/ipclist.py --hle prints the literal forms; hookdecl.cmake checks that each of the
 ;;;; collector's lines is here (the forms that macros make are only here).
 
@@ -18,9 +18,10 @@
             (setq types (if (string= types "")
                             (format nil ":~A" (string-downcase (symbol-name (second a))))
                             (format nil "~A,:~A" types (string-downcase (symbol-name (second a)))))))
-          (push (format nil ":~A	~A	:~A	~A	:~A" (string-downcase (symbol-name abi)) (first d)
+          (push (format nil ":~A	~A	:~A	~A	:~A	:~A" (string-downcase (symbol-name abi)) (first d)
                         (string-downcase (symbol-name (getf p :ret))) types
-                        (string-downcase (symbol-name (getf p :via))))
+                        (string-downcase (symbol-name (getf p :via)))
+                        (string-downcase (symbol-name (or (getf p :install) :thunk))))
                 lines))))
     `(progn ,@(mapcar (lambda (l) `(format t "~A~%" ,l)) (remove-duplicates (sort lines #'string<) :test #'string=)))))
 

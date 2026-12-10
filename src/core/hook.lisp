@@ -69,11 +69,16 @@
 ;;;; (:install) :thunk (the entry, or the callers' calls, sent to a stub that
 ;;;; enters the HLE: a trap or a jump), :inline (the HLE in place of the
 ;;;; function's code, or of a call to it), or :any (the platform's cost
-;;;; model chooses for each site, later). An :import site is a thunk by
-;;;; nature. Each platform names the ways it supports (HOOK-CHECK-INSTALL):
-;;;; the Switch, the Orbis libraries and the Vita only :thunk (the Switch's
-;;;; trap at the entry, the NID thunks), their default; the N64 (:thunk
-;;;; :inline), default :any.
+;;;; model chooses for each site, later). An :import site is a thunk until a
+;;;; recompiler takes its call sites over: :inline on an import is the HLE in
+;;;; place of the guest's call through the import, whose GOT slot is a
+;;;; read-only constant once bound (docs/relaxations.md); a form marks it
+;;;; where the function is one compilers expand in place themselves (memcpy,
+;;;; strcpy, sqrt), and until a recompiler does it the site stays a thunk.
+;;;; Each platform names the ways it supports (HOOK-CHECK-INSTALL): the
+;;;; Switch and the Vita only :thunk (the Switch's trap at the entry, the NID
+;;;; thunks), the Orbis libraries :thunk and :inline, their default :thunk;
+;;;; the N64 (:thunk :inline), default :any.
 ;;;;
 ;;;; Effects: a hook's effect is pessimistic by default (:effects :any, also
 ;;;; when the key is absent): the call may read and write any guest memory

@@ -27,20 +27,20 @@
 
 ;;; ---- exact functions ----------------------------------------------------------------------------
 
-(defhle "libc" "sqrt" :ret :f64 :args ((x :f64)) (fsqrt :f64 :rne x))
-(defhle "libc" "sqrtf" :ret :f32 :args ((x :f32)) (fsqrt :f32 :rne x))
-(defhle "libc" "fabs" :ret :f64 :args ((x :f64)) (fabs :f64 x))
-(defhle "libc" "fabsf" :ret :f32 :args ((x :f32)) (fabs :f32 x))
-(defhle "libc" "floor" :ret :f64 :args ((x :f64)) (fround-int :f64 :rdn x))
-(defhle "libc" "floorf" :ret :f32 :args ((x :f32)) (fround-int :f32 :rdn x))
-(defhle "libc" "ceil" :ret :f64 :args ((x :f64)) (fround-int :f64 :rup x))
-(defhle "libc" "ceilf" :ret :f32 :args ((x :f32)) (fround-int :f32 :rup x))
-(defhle "libc" "trunc" :ret :f64 :args ((x :f64)) (fround-int :f64 :rtz x))
-(defhle "libc" "truncf" :ret :f32 :args ((x :f32)) (fround-int :f32 :rtz x))
-(defhle "libc" "round" :ret :f64 :args ((x :f64)) (fround-int :f64 :rna x))
-(defhle "libc" "roundf" :ret :f32 :args ((x :f32)) (fround-int :f32 :rna x))
-(defhle "libc" "rint" :ret :f64 :args ((x :f64)) (fround-int :f64 :rne x))
-(defhle "libc" "rintf" :ret :f32 :args ((x :f32)) (fround-int :f32 :rne x))
+(defhle "libc" "sqrt" :ret :f64 :args ((x :f64)) :install :inline (fsqrt :f64 :rne x))
+(defhle "libc" "sqrtf" :ret :f32 :args ((x :f32)) :install :inline (fsqrt :f32 :rne x))
+(defhle "libc" "fabs" :ret :f64 :args ((x :f64)) :install :inline (fabs :f64 x))
+(defhle "libc" "fabsf" :ret :f32 :args ((x :f32)) :install :inline (fabs :f32 x))
+(defhle "libc" "floor" :ret :f64 :args ((x :f64)) :install :inline (fround-int :f64 :rdn x))
+(defhle "libc" "floorf" :ret :f32 :args ((x :f32)) :install :inline (fround-int :f32 :rdn x))
+(defhle "libc" "ceil" :ret :f64 :args ((x :f64)) :install :inline (fround-int :f64 :rup x))
+(defhle "libc" "ceilf" :ret :f32 :args ((x :f32)) :install :inline (fround-int :f32 :rup x))
+(defhle "libc" "trunc" :ret :f64 :args ((x :f64)) :install :inline (fround-int :f64 :rtz x))
+(defhle "libc" "truncf" :ret :f32 :args ((x :f32)) :install :inline (fround-int :f32 :rtz x))
+(defhle "libc" "round" :ret :f64 :args ((x :f64)) :install :inline (fround-int :f64 :rna x))
+(defhle "libc" "roundf" :ret :f32 :args ((x :f32)) :install :inline (fround-int :f32 :rna x))
+(defhle "libc" "rint" :ret :f64 :args ((x :f64)) :install :inline (fround-int :f64 :rne x))
+(defhle "libc" "rintf" :ret :f32 :args ((x :f32)) :install :inline (fround-int :f32 :rne x))
 
 ;; fmod(x, y) [C11] 7.12.10.1: x - n*y, n the quotient truncated, exact; the IEEE remainder r (n to
 ;; nearest) differs from it by y when r's sign isn't x's; a zero has x's sign; NaNs as frem's

@@ -22,7 +22,10 @@
 ;;;; The older form (defhle lib name (params) body...) binds PARAMS to the
 ;;;; integer registers as :u64 (the macros that make defhle forms use it).
 ;;;; The hooks are installed by :import (the NID thunks, link.lisp): the
-;;;; default; :via :none declares a function and defines no HLE.
+;;;; default; :via :none declares a function and defines no HLE. :install
+;;;; :inline marks a function compilers expand in place (memcpy, strcpy,
+;;;; sqrt): a recompiler may put its HLE in place of the guest's call
+;;;; (src/core/hook.lisp); until one does, it is a thunk like the others.
 ;;;;
 ;;;; (defhle-todo lib name ...) names functions known to have no HLE yet:
 ;;;; each logs and returns 0. A name followed by a prototype's plist,
@@ -95,7 +98,7 @@
     (let ((via (hook-check-via name plist *orbis-vias* :import)))
       (hook-declare name (list :abi :sysv64 :lib lib :ret (getf plist :ret) :args (getf plist :args)
                                :variadic (or (getf plist :variadic) 0) :effects (or (getf plist :effects) :any)
-                               :via via :install (hook-check-install name plist '(:thunk) :thunk)))
+                               :via via :install (hook-check-install name plist '(:thunk :inline) :thunk)))
       via)))
 
 (defmacro defhle (lib name &rest proto-and-body)

@@ -248,7 +248,8 @@ def collect(dirs):
             return
         hle.append({"abi": abi, "name": name, "ret": to_json(p.get("ret", default_ret)),
                     "types": [to_json(a[1]) for a in p["args"] or []],
-                    "via": to_json(p.get("via", default_via))})
+                    "via": to_json(p.get("via", default_via)),
+                    "install": to_json(p.get("install", Sym(":THUNK")))})
 
     for d in dirs:
         for root, _, files in sorted(os.walk(d)):
@@ -368,7 +369,8 @@ def main():
                        for h in hooks)
         sys.stdout.write("".join(l + "\n" for l in lines))
     elif mode == "--hle":
-        lines = sorted(set("%s\t%s\t%s\t%s\t%s" % (h["abi"], h["name"], h["ret"], ",".join(h["types"]), h["via"])
+        lines = sorted(set("%s\t%s\t%s\t%s\t%s\t%s" % (h["abi"], h["name"], h["ret"], ",".join(h["types"]), h["via"],
+                                                     h["install"])
                            for h in hle))
         sys.stdout.write("".join(l + "\n" for l in lines))
     elif mode == "--ctr-sizes":

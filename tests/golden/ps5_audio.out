@@ -9,6 +9,9 @@ sceAudioOut2ContextCreate 600 object ports 80268001
 sceAudioOut2ContextCreate 0
 sceAudioOut2PortCreate stereo s16 0
   port 4000
+sceAudioOut2PortGetState 0
+  output 1 channels 2 volume FFFF flags 0 reserved 0
+sceAudioOut2PortGetState, no state 8026800C
 sceAudioOut2PortSetAttributes PCM 0
 sceAudioOut2PortSetAttributes PCM twice 80268001
 sceAudioOut2PortSetAttributes a gain of 4 bytes 80268001
@@ -68,3 +71,31 @@ sceAudioInInput, the next grain 100
   waited 16000 us
 sceAudioInClose 0
 sceAudioInClose again 80260101
+sceAudioInAsyncOpen 256 80260102
+sceAudioInAsyncOpen 128 1
+sceAudioInClose 0
+sceAjmModuleRegister MP3 0
+sceAjmInstanceCreate MP3 0
+sceAjmBatchInitialize 0
+sceAjmBatchJobControl reset, gapless 500, format 0
+  result 0 gapless total 500 channels 2 mask 3 rate 48000
+sceAjmBatchJobRunSplit 1 in, 2 out 0
+  consumed 100 produced 2000 total 500 pcm 0 0 FFFFFFFFFFFFFFFF batch offset 128
+sceAjmStrError 10800000
+  'AJM'
+sceAudiodecCreateDecoder before its library 807F0002
+sceAudiodecInitLibrary ATRAC9 0
+sceAudiodecCreateDecoder 1
+  channels 2 rate 48000 frame samples 256
+sceAudiodecDecode 0
+  au 2048 pcm 1024 0 FFFFFFFFFFFFFFFF
+sceAudiodecDeleteDecoder 0
+sceAudiodecDecode, deleted 807F000F
+Videodec2 QueryDecoderMemoryInfo 1920x1080 0
+  cpu 1000000 frame buffer 331000 align 100
+Videodec2 CreateDecoder, no compute queue 811D0110
+Videodec2 CreateDecoder, no memory 811D0105
+Videodec2 CreateDecoder 0
+Videodec2 Decode 0
+  accepted 0 valid 0 codec 1 buffer size 400000
+Videodec2 Decode, no decoder 811D0103

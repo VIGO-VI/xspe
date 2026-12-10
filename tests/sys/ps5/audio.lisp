@@ -10,8 +10,12 @@
 ;;;; stereo, 256-byte frames, 4 frames a super frame; a gapless total of 1000 samples; its codec info;
 ;;;; two decodes of a super frame into 4096 bytes (the first gives the 1000 samples, the second none);
 ;;;; the batch started and waited for; a decode on no instance; a job into a full batch. AudioIn:
-;;;; the silent device, a grain of zeros, the next one a grain later. Each line: the call and RAX,
-;;;; then what it wrote.
+;;;; the silent device, a grain of zeros, the next one a grain later. The AudioOut2 port's state.
+;;;; Then (t-more): AudioIn's asynchronous port (128 samples only); Ajm's control job (a reset with
+;;;; the format and gapless sidebands), a split run over two output buffers, its error text;
+;;;; Audiodec's ATRAC9 decoder (refused before its library, made, a frame of silence); Videodec2's
+;;;; decoder memory for 1920x1080 AVC, a decoder made, a decode giving no picture. Each line: the
+;;;; call and RAX, then what it wrote.
 
 (in-package :sys.orbis)
 
@@ -55,6 +59,13 @@
       (mem-write 64 (+ pp 16) (mem-read 64 user :le) :le)
       (t-call "sceAudioOut2PortCreate stereo s16" hle/sceaudioout2portcreate ctx pp portp)
       (say 0 "  port " (hex (mem-read 64 portp :le) 1))
+      (let ((st (+ m #x5000)))
+        (dotimes (k 8) (mem-write 64 (+ st (* 8 k)) #xFFFFFFFFFFFFFFFF :le))
+        (t-call "sceAudioOut2PortGetState" hle/sceaudioout2portgetstate (mem-read 64 portp :le) st 0)
+        (say 0 "  output " (udec (mem-read 16 st :le)) " channels " (udec (mem-read 8 (+ st 2)))
+             " volume " (hex (mem-read 16 (+ st 4) :le) 1) " flags " (udec (mem-read 32 (+ st 8) :le))
+             " reserved " (hex (mem-read 64 (+ st 56) :le) 1))
+        (t-call "sceAudioOut2PortGetState, no state" hle/sceaudioout2portgetstate (mem-read 64 portp :le) 0 0))
       (let ((port (mem-read 64 portp :le)))
         (mem-write 64 pcm #x5000 :le)
         (mem-write 32 attrs 0 :le) (mem-write 64 (+ attrs 8) pcm :le) (mem-write 64 (+ attrs 16) 8 :le)
@@ -150,11 +161,92 @@
       (t-call "sceAudioInClose again" hle/sceaudioinclose h 0 0)))
   nil)
 
+;; (the Videodec2 functions are defined by NID: QueryDecoderMemoryInfo, CreateDecoder, Decode)
+(defun t-more (m)
+  (declare (type u64 m))
+  (let ((ctrl (+ m #x5100)) (prm (+ m #x5140)) (inf (+ m #x5160)) (au (+ m #x51A0)) (pi (+ m #x51C0))
+        (buf (+ m #x6000)) (pcm (+ m #x8000)))
+    ;; AudioIn's asynchronous port
+    (t-call "sceAudioInAsyncOpen 256" hle/sceaudioinasyncopen 1 0 0 256 48000 0)
+    (t-call "sceAudioInClose" hle/sceaudioinclose
+            (t-call "sceAudioInAsyncOpen 128" hle/sceaudioinasyncopen 1 0 0 128 48000 0) 0 0)
+    ;; Ajm: an MP3 instance (codec 0, 2 channels, s16)
+    (let ((info (+ m #x5800)) (inst (+ m #x57F0)) (sb (+ m #x5A00)) (gl (+ m #x5A80)) (bufs (+ m #x5B00)))
+      (t-call "sceAjmModuleRegister MP3" hle/sceajmmoduleregister 1 0 0)
+      (t-call "sceAjmInstanceCreate MP3" hle/sceajminstancecreate 1 0 2 inst)
+      (t-call "sceAjmBatchInitialize" hle/sceajmbatchinitialize buf #x400 info)
+      (mem-write 32 gl 500 :le) (mem-write 32 (+ gl 4) 0 :le)
+      ;; reset (13) | gapless (45) | format (46)
+      (t-call "sceAjmBatchJobControl reset, gapless 500, format" hle/sceajmbatchjobcontrol
+              info (mem-read 32 inst :le) (logior (ash 1 13) (ash 1 45) (ash 1 46)) gl 8 sb 64)
+      (say 0 "  result " (hex (mem-read 32 sb :le) 1) " gapless total " (udec (mem-read 32 (+ sb 8) :le))
+           " channels " (udec (mem-read 32 (+ sb 16) :le)) " mask " (hex (mem-read 32 (+ sb 20) :le) 1)
+           " rate " (udec (mem-read 32 (+ sb 24) :le)))
+      (mem-write 64 bufs au :le) (mem-write 64 (+ bufs 8) 100 :le)
+      (mem-write 64 (+ bufs 16) pcm :le) (mem-write 64 (+ bufs 24) 1024 :le)
+      (mem-write 64 (+ bufs 32) (+ pcm 1024) :le) (mem-write 64 (+ bufs 40) 4096 :le)
+      (dotimes (k 640) (mem-write 64 (+ pcm (* 8 k)) #xFFFFFFFFFFFFFFFF :le))
+      ;; stream (47): consumed, produced, total
+      (mem-write 64 (+ (gpr 4) 16) sb :le) (mem-write 64 (+ (gpr 4) 24) 64 :le)    ; the 8th and 9th
+      (t-call "sceAjmBatchJobRunSplit 1 in, 2 out" hle/sceajmbatchjobrunsplit
+              info (mem-read 32 inst :le) (ash 1 47) bufs 1 (+ bufs 16) 2)
+      (say 0 "  consumed " (udec (mem-read 32 (+ sb 8) :le)) " produced " (udec (mem-read 32 (+ sb 12) :le))
+           " total " (udec (mem-read 64 (+ sb 16) :le)) " pcm " (hex (mem-read 64 (+ pcm 1016) :le) 1)
+           " " (hex (mem-read 64 (+ pcm 1992) :le) 1) " " (hex (mem-read 64 (+ pcm 2000) :le) 1)
+           " batch offset " (udec (mem-read 64 (+ info 8) :le)))
+      (let ((t1 (t-call "sceAjmStrError" hle/sceajmstrerror #x80930005 0 0)))
+        (say 0 "  '" (text (wrap 32 t1) 3) "'")))
+    ;; Audiodec ATRAC9: ParamAt9 {12, word 1 (16 bits)}, At9Info {36}
+    (mem-write 64 ctrl prm :le) (mem-write 64 (+ ctrl 8) inf :le)
+    (mem-write 64 (+ ctrl 16) au :le) (mem-write 64 (+ ctrl 24) pi :le)
+    (mem-write 32 prm 12 :le) (mem-write 32 (+ prm 4) 1 :le)
+    (mem-write 32 inf 36 :le)
+    (mem-write 32 au 24 :le) (mem-write 64 (+ au 8) buf :le) (mem-write 32 (+ au 16) 5000 :le)
+    (mem-write 32 pi 24 :le) (mem-write 64 (+ pi 8) pcm :le) (mem-write 32 (+ pi 16) 4096 :le)
+    (t-call "sceAudiodecCreateDecoder before its library" hle/sceaudiodeccreatedecoder ctrl 1 0)
+    (t-call "sceAudiodecInitLibrary ATRAC9" hle/sceaudiodecinitlibrary 1 0 0)
+    (let ((h (t-call "sceAudiodecCreateDecoder" hle/sceaudiodeccreatedecoder ctrl 1 0)))
+      (say 0 "  channels " (udec (mem-read 32 (+ inf 4) :le)) " rate " (udec (mem-read 32 (+ inf 12) :le))
+           " frame samples " (udec (mem-read 32 (+ inf 28) :le)))
+      (dotimes (k 512) (mem-write 64 (+ pcm (* 8 k)) #xFFFFFFFFFFFFFFFF :le))
+      (t-call "sceAudiodecDecode" hle/sceaudiodecdecode h ctrl 0)
+      (say 0 "  au " (udec (mem-read 32 (+ au 16) :le)) " pcm " (udec (mem-read 32 (+ pi 16) :le))
+           " " (hex (mem-read 64 (+ pcm 1016) :le) 1) " " (hex (mem-read 64 (+ pcm 1024) :le) 1))
+      (t-call "sceAudiodecDeleteDecoder" hle/sceaudiodecdeletedecoder h 0 0)
+      (t-call "sceAudiodecDecode, deleted" hle/sceaudiodecdecode h ctrl 0))
+    ;; Videodec2: DecoderConfigInfo (72), DecoderMemoryInfo (72)
+    (let ((cfg (+ m #x5400)) (mem (+ m #x5480)) (dec (+ m #x54D0)) (in (+ m #x5500)) (fb (+ m #x5540))
+          (out (+ m #x5580)))
+      (dotimes (k 40) (mem-write 64 (+ cfg (* 8 k)) 0 :le))
+      (mem-write 64 cfg 72 :le) (mem-write 32 (+ cfg 8) 1 :le) (mem-write 32 (+ cfg 12) 1 :le)
+      (mem-write 32 (+ cfg #x18) 1920 :le) (mem-write 32 (+ cfg #x1C) 1080 :le)
+      (mem-write 32 (+ cfg #x20) #xFFFFFFFF :le) (mem-write 32 (+ cfg #x24) 1 :le)
+      (mem-write 64 mem 72 :le)
+      (t-call "Videodec2 QueryDecoderMemoryInfo 1920x1080" hle/nid-aaa302c2550b47e1 cfg mem 0)
+      (say 0 "  cpu " (hex (mem-read 64 (+ mem 8) :le) 1) " frame buffer " (hex (mem-read 64 (+ mem #x38) :le) 1)
+           " align " (hex (mem-read 32 (+ mem #x40) :le) 1))
+      (t-call "Videodec2 CreateDecoder, no compute queue" hle/nid-08d351a1161df172 cfg mem dec)
+      (mem-write 64 (+ cfg #x28) #x700000 :le)
+      (t-call "Videodec2 CreateDecoder, no memory" hle/nid-08d351a1161df172 cfg mem dec)
+      (mem-write 64 (+ mem #x10) #x1000000 :le) (mem-write 64 (+ mem #x20) #x2000000 :le)
+      (mem-write 64 (+ mem #x30) #x3000000 :le)
+      (t-call "Videodec2 CreateDecoder" hle/nid-08d351a1161df172 cfg mem dec)
+      (mem-write 64 in 48 :le) (mem-write 64 (+ in 8) buf :le) (mem-write 64 (+ in 16) 100 :le)
+      (mem-write 64 fb 32 :le) (mem-write 64 (+ fb 8) pcm :le) (mem-write 64 (+ fb 16) #x400000 :le)
+      (mem-write 8 (+ fb 24) 1)
+      (mem-write 64 out 56 :le) (mem-write 64 (+ out 8) #xFFFFFFFFFFFFFFFF :le)
+      (t-call "Videodec2 Decode" hle/nid-f39d85e7eabafa23 (mem-read 64 dec :le) in fb out)
+      (say 0 "  accepted " (udec (mem-read 8 (+ fb 24))) " valid " (udec (mem-read 8 (+ out 8)))
+           " codec " (udec (mem-read 32 (+ out 12) :le)) " buffer size " (hex (mem-read 64 (+ out #x28) :le) 1))
+      (t-call "Videodec2 Decode, no decoder" hle/nid-f39d85e7eabafa23 #x1234 in fb out)))
+  nil)
+
 (define-entry main "main" ()
   (stage-reset)
   (setf (gpr 4) (+ +t-mem+ #xF000))
   (t-audioout2 +t-mem+)
   (t-ajm +t-mem+)
   (t-audioin +t-mem+)
+  (t-more +t-mem+)
   nil)
 #-ctil (main)

@@ -5855,6 +5855,22 @@ code is never translated or copied. Cite the file and the commit.
   sceAudioOutGetPortState's null state, sceAudioOutSetMixLevelPadSpk), and
   `core/libs/prx/libSceAudioIn/Export.cpp` (the open's checks, a port without a device).
   The Orbis HLE of the PS4's and the PS5's
+  `core/libs/prx/libSceAudioIn/Export.cpp` (the open's checks, a port without a device;
+  sceAudioInAsyncOpen's 128 samples at 48 kHz). The libraries Unity's plugins import:
+  `core/libs/prx/libSceAcm/Export.cpp` and `core/libs/SceTypes.hpp` (the ACM's error codes,
+  context checks, ReverbInput's layout and its ring's update, the reverb's descriptor size)
+  (src/sys/ps5/hle/acm.lisp); `core/libs/prx/libSceGameUpdate/Export.cpp` (the request ids and
+  their limit, TOO_MANY_REQUESTS) (src/sys/ps5/hle/gameupd.lisp);
+  `core/libs/prx/libSceVideodec2/include/Api.hpp` (the functions' names, by NID)
+  (src/sys/orbis/hle/vdec2.lisp).
+  At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08), the idea and the look of
+  its progress map, looked at and not read as code: a treemap of tiles,
+  each split into small cells, green done and grey to do, a heading
+  "Title: P% (done/total)" a panel, a hover title a tile, badges, and a
+  history page of one point a day (its README, `progress.svg`,
+  `history.html`). tools/progress (docs/progress.md) has the idea, not its
+  code.
+  `tools/isa_profiles.py`). The Orbis HLE of the PS4's and the PS5's
   shared libraries (src/sys/orbis/hle): libSceNet's error codes, socket
   options, epoll, pool and resolver checks (`core/libs/prx/libSceNet/Export.cpp`);
   libSceRtc's RFC 3339 checks, errors and formatted form
@@ -5989,6 +6005,13 @@ code is never translated or copied. Cite the file and the commit.
   (`src/libs/audio.cpp`, `src/libs/audio_internal.h`, `src/libs/errno.h`); libSceAjm's batch,
   job and sideband layouts, flags and codes (`src/libs/ajm.cpp`, `src/libs/ajm/*.h`);
   libSceAvPlayer's structures, events, codes and per-call checks (`src/libs/avPlayer.cpp`).
+  The libraries Unity's plugins import (src/sys/ps5/hle/ampr.lisp, acm.lisp, gameupd.lisp,
+  src/sys/orbis/hle/audiodec.lisp, vdec2.lisp): libSceAmpr's gather/scatter state, map brackets,
+  counters, record sizes and limits (`src/libs/libAmpr.cpp`); libSceAudiodec's structures, sizes,
+  frames and codes (`src/libs/libAudio.cpp`, LibAudiodec); libSceVideodec2's structures, checks,
+  memory sizes and codes (`src/libs/libVideoDec2.cpp`, `src/libs/videoDec2Decoder.cpp`);
+  libSceAcm's contexts and batches (`src/libs/acm.cpp`, `src/libs/acm.h`); libSceGameUpdate's
+  structures and codes (`src/libs/libGameUpdate.cpp`).
   the libraries' functions (`src/libs/*.cpp`, LIB_FUNC). The Orbis HLE
   (src/sys/orbis/hle): libkernel's time-zone conversions
   (`src/kernel/pthread.cpp`) and sceKernelStopUnloadModule's arguments

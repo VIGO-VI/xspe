@@ -277,7 +277,7 @@ elseif(XSPE_GPU STREQUAL "voodoo" OR XSPE_GPU STREQUAL "sgx" OR XSPE_GPU STREQUA
         set(a32_shards 3)
         set(a32_plans)
         set(a32_plans_in ${XSPE_CORE} ${XSPE_A32} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_X86}
-            ${PROJECT_SOURCE_DIR}/src/isel/a32x86.lisp)
+            ${PROJECT_SOURCE_DIR}/src/isel/guest-a32.lisp ${PROJECT_SOURCE_DIR}/src/isel/a32x86.lisp)
         math(EXPR a32_last "${a32_shards} - 1")
         # the parts run at once: the workers shared among them
         math(EXPR a32_workers "(${XSPE_CTIL_WORKERS} + ${a32_shards} - 1) / ${a32_shards}")

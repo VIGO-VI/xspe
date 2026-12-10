@@ -1,0 +1,6 @@
+fusenative: 307 covers, 300 of them random (637 nodes absorbed, 36 with spills); the C and the Lisp agree
+fuse checks: 16 of 16; the C and the Lisp agree
+fixed covers: ((1060320051 (-1 -1 -1 4 -1)) (1060320051 (-1 -1 -1 4 -1)) (1066192077 (-1 -1 3 -1)) (1068708659 (-1 -1 -1 -1 -1)) (1073741824 (-1 -1 -1 -1 -1)) (1045220557 (-1 -1 -1)) (1079194420 (-1 -1 -1 -1 5 -1 -1 -1)))
+past the capacity: NIL
+<src>/src/isel/fuse.lisp:<line>: warning: fuse: 97 nodes, more than fusecore.lisp's 96: no cover
+[exit 0]

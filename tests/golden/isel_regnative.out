@@ -1,0 +1,4 @@
+regnative: 2700 random pairs (1370 disjoint, 266 overlap, 1064 unknown; 1003 deltas, 441 contains); the C and the Lisp agree
+region checks: 39 of 39; the C and the Lisp agree
+soundness: 8200 pairs: 3332 disjoint, 1671 overlap, 3197 unknown; 3157 deltas, 1681 contains; 0 unsound
+[exit 0]

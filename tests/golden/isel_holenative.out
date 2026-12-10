@@ -1,0 +1,9 @@
+holenative: 300 hole questions (312 fits), 256 and 45 candidate rules, 5 DBs, 200 lookups (61 exact, 745 hits); the C and the Lisp agree
+rules points: the same each time T, edges 0 and 1 T
+rules bank (2 inputs, 16 bits, cost 2): terms > 20 T, candidates > 10 T, all agree on the 32 points T, more than 10 agree on 256 random points T
+rules derived: (0 + a) -> a in 2 rounds T, (~a & b) -> andn(a, b) not T
+holes affine 37x+19 and 100-x, x*x not affine, xor, and, or, at 8 to 64 bits: T
+holes pext and pdep of 5 masks: T
+holes GF(2) map of 32 bits, bswap: T
+snipdb: blsr at cost 1 T; 37x+19 a hit T, right on 64 points T; pext(x, #x5555) a hit T, right on 64 points T; andn of 2 inputs at cost 1 T
+[exit 0]

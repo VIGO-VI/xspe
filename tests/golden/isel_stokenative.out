@@ -1,0 +1,11 @@
+stokenative: 40 searches (19 hits, 37239 proposals); the C and the Lisp agree
+stoke exp-neg: (0) all ones T, (22.0) 0 T, monotone and within 0.005 T
+stoke run: SAR 32 T, SHL by the width bad T, ANDN 16 T, BLSR T, BLSI T, BLSMSK T, LTS + SEL T
+stoke cost: a bad shift adds the width to the distance T
+stoke live: 5 slots to 2 T, in order T, temp 1 -> 0 T, the price of the live ones only T
+stoke metropolis: 600 proposals T, fewer than 540 accepted T, distance 0 kept T
+stoke synth blsr: cpu T, the same twice T, 1 slot T, on 16 more inputs T
+stoke synth andn 64: 1 slot T
+stoke compress 4 * x from 5 slots: 1 slot T
+stoke gpu: none T, a GPU request runs on the CPU T
+[exit 0]

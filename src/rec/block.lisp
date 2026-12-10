@@ -715,3 +715,47 @@
   (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
   (host-write-string " native")
   nil)
+
+;;; ---- dead fields: the backward pass over a block -------------------------------------------------------------
+;;; Fields of a state slot that emit.lisp follows (*REC-TRACK-OFF*, *REC-TRACK-MASK*: a guest's flags) are dead
+;;; after an instruction when every instruction after it in the block writes them before anything reads them; the
+;;; block's end reads them all. (rec-fields-backward N), after the first pass noted the block's N instructions,
+;;; goes from the last to the first and leaves in *REC-DEAD-FIELDS-AT* the fields dead after each -> the block's
+;;; instructions: one that the first pass took as native but that is interpreted under its own dead fields and
+;;; would end its block when interpreted ends it there (the fields after it are then all live). What it asks of
+;;; the guest's glue, by these hooks:
+;;;   (rec-field-mask)          the followed fields (from the description's flag fields: isel)
+;;;   (rec-field-probe i dead)  instruction I as the first pass read it, with the fields DEAD after it, its writes
+;;;                             and read of the slot noted (*REC-NOTED-WRITES*, *REC-NOTED-READ*) -> true when native
+;;;   (rec-writes-sure-p)       are the writes the probe noted made whatever the state (an instruction under a
+;;;                             condition that may fail writes nothing)?
+;;;   (rec-ends-interpreted-p i) would instruction I end its block, interpreted?
+;;; (define-rec-fields-backward) in that glue makes both.
+
+(defmacro define-rec-fields-backward ()
+  "*REC-DEAD-FIELDS-AT* and REC-FIELDS-BACKWARD (above), in the glue of a guest that gives the hooks"
+  `(progn
+     (declaim (type (simple-array u32 (,+rec-max-insns+)) *rec-dead-fields-at*))
+     (defparameter *rec-dead-fields-at* (make-array ,+rec-max-insns+ :element-type 'u32 :initial-element 0)
+       "the followed fields dead after each instruction of the block (REC-FIELDS-BACKWARD)")
+     (defun rec-fields-backward (n)
+       "the fields dead after each of the block's N instructions, from the last to the first (above) -> its end"
+       (declare (type u32 n))
+       (let ((live (rec-field-mask)) (end n) (i n))
+         (declare (type u32 live end i))
+         (setq *rec-counting* 0)
+         (loop
+           (when (= i 0) (return))
+           (setq i (- i 1))
+           (let* ((dead (logand (rec-field-mask) (lognot live)))
+                  (native (rec-field-probe i dead)))
+             (setf (aref *rec-dead-fields-at* i) dead)
+             (cond ((and (not native) (< (+ i 1) end) (rec-ends-interpreted-p i))
+                    ;; the block ends after it: the fields after it are live, and interpreted it reads them all
+                    (setq end (+ i 1) live (rec-field-mask))
+                    (setf (aref *rec-dead-fields-at* i) 0))
+                   ((and native (= *rec-noted-read* 0) (rec-writes-sure-p))
+                    (setq live (logand live (lognot *rec-noted-writes*))))
+                   (t (setq live (rec-field-mask))))))
+         (setq *rec-counting* 1)
+         end))))

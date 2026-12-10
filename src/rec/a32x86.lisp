@@ -433,16 +433,13 @@
   `(progn
      (declaim (type (simple-array u32 (,+rec-max-insns+)) *rec-word-at*)
               (type (simple-array u64 (,+rec-max-insns+)) *rec-insn-pcs*)
-              (type (simple-array u32 (,+rec-max-insns+)) *rec-it-at*)
-              (type (simple-array u32 (,+rec-max-insns+)) *rec-dead-at*))
+              (type (simple-array u32 (,+rec-max-insns+)) *rec-it-at*))
      (defparameter *rec-word-at* (make-array ,+rec-max-insns+ :element-type 'u32 :initial-element 0)
        "each instruction of the block, as the first pass read it")
      (defparameter *rec-insn-pcs* (make-array ,+rec-max-insns+ :element-type 'u64 :initial-element 0)
        "its address")
      (defparameter *rec-it-at* (make-array ,+rec-max-insns+ :element-type 'u32 :initial-element 0)
-       "ITSTATE before it")
-     (defparameter *rec-dead-at* (make-array ,+rec-max-insns+ :element-type 'u32 :initial-element 0)
-       "the flags dead after it (REC-BLOCK-COUNTED)")))
+       "ITSTATE before it")))
 (define-flag-notes)
 (declaim (type u32 *rec-count-i* *rec-block-n* *rec-insn-cond*))
 (defparameter *rec-count-i* 0 "the instructions the first pass read")
@@ -572,31 +569,24 @@
         *rec-writes-npc* 0 *rec-two-ways* 0 *rec-noted-writes* 0 *rec-noted-read* 0 *rec-dead-fields* dead)
   (rec-insn-plan (aref *rec-insn-pcs* i) (aref *rec-word-at* i) nil))
 
+;; the backward pass of the dead flags is block.lisp's (REC-FIELDS-BACKWARD), with these hooks
+(define-rec-fields-backward)
+(defun rec-field-mask () (rec-flag-mask))
+(defun rec-field-probe (i dead) (declare (type u32 i dead)) (rec-flag-probe i dead))
+(defun rec-writes-sure-p () (= *rec-insn-cond* 14))
+(defun rec-ends-interpreted-p (i)
+  (declare (type u32 i))
+  (setq *rec-last-native* 0)
+  (rec-ends-block-p (aref *rec-word-at* i)))
+
 (defun rec-block-counted (n)
-  "after the first pass read N instructions: the flags dead after each, from the last to the first; one the
-   first pass found native that is interpreted under its own and would end its block so ends it; then each
-   instruction counted under its dead flags -> the block's instructions"
+  "after the first pass read N instructions: the flags dead after each (block.lisp, REC-FIELDS-BACKWARD); then
+   each instruction counted under its dead flags -> the block's instructions"
   (declare (type u32 n))
-  (let ((live (rec-flag-mask)) (end n) (i n) (it-end *rec-it-now*))
-    (declare (type u32 live end i it-end))
-    (setq *rec-counting* 0)
-    (loop
-      (when (= i 0) (return))
-      (setq i (- i 1))
-      (let* ((dead (logand (rec-flag-mask) (lognot live)))
-             (native (rec-flag-probe i dead)))
-        (setf (aref *rec-dead-at* i) dead)
-        (cond ((and (not native) (< (+ i 1) end)
-                    (progn (setq *rec-last-native* 0) (rec-ends-block-p (aref *rec-word-at* i))))
-               ;; the block ends after it: the flags after it are live, and interpreted it reads them all
-               (setq end (+ i 1) live (rec-flag-mask))
-               (setf (aref *rec-dead-at* i) 0))
-              ((and native (= *rec-noted-read* 0) (= *rec-insn-cond* 14))
-               (setq live (logand live (lognot *rec-noted-writes*))))
-              (t (setq live (rec-flag-mask))))))
-    (setq *rec-counting* 1)
+  (let* ((it-end *rec-it-now*) (end (rec-fields-backward n)))
+    (declare (type u32 it-end end))
     (dotimes (k end)
-      (rec-flag-probe k (aref *rec-dead-at* k)))
+      (rec-flag-probe k (aref *rec-dead-fields-at* k)))
     (setq *rec-dead-fields* 0 *rec-it-now* it-end *rec-block-n* end)
     end))
 
@@ -609,14 +599,14 @@
   (host-write-string " of ") (host-write-udec *rec-block-n*)
   (host-write-string ", at ") (host-write-hex at 8)
   (host-write-string ", is interpreted and ends its block, but the block goes on past it") (host-newline)
-  (setf (aref *rec-dead-at* (+ +rec-max-insns+ i)) 0)
+  (setf (aref *rec-dead-fields-at* (+ +rec-max-insns+ i)) 0)
   nil)
 
 (defun rec-emit-one (at i insn)
   "INSN at AT, the block's I-th: native with the flags dead after it (REC-BLOCK-COUNTED: their commits left out,
    a variant made under their contract allowed), or through the interpreter -> true when native"
   (declare (type u64 at) (type u32 i insn))
-  (setq *rec-two-ways* 0 *rec-dead-fields* (if (< i +rec-max-insns+) (aref *rec-dead-at* i) 0))
+  (setq *rec-two-ways* 0 *rec-dead-fields* (if (< i +rec-max-insns+) (aref *rec-dead-fields-at* i) 0))
   (let ((native (rec-insn-plan at insn t)))
     (setq *rec-dead-fields* 0)
     (if native

@@ -39,6 +39,8 @@ adds, changes or drops a relaxation.
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
 | Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | cold-code facts for x86-64 in place, no AOT recompiler uses them yet (ehframe-leaf) |
 | Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in progress (sce-hooks) |
+| Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | in progress (ehframe-leaf) |
+| Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in place (`:effects :any`, src/core/hook.lisp); precise effects in progress (sce-hooks) |
 | Observable state at observable points | every recompiled guest | dead flags, fewer state writes | a fault or HLE reads exact state (guards) | in place (guards, dead fields) |
 
 ## Code is read and execute only
@@ -212,6 +214,11 @@ memory and state. Precise effects are declared per function, first `memcpy` and 
 knows (a constant small size) becomes the hook's specialised form in the host code (`rep movsb`), with no call.
 
 **If broken.** A wrong declared effect is a wrong result: effects are only declared from the function's definition.
+
+**Status.** The pessimistic default is in place: every hook declaration of the shared grammar (src/core/hook.lisp:
+the Switch's `defhook`, the Orbis libraries' `defhle`, the Vita's `defvhle`) has `:effects :any`, also when it gives
+none; `*hook-effects*` lists the effects a declaration may give, and has no narrower one yet. The Switch's `:pure 1`
+keeps its own meaning. Precise effects and call-site specialisation: in progress (sce-hooks).
 
 ## Observable state only at observable points
 

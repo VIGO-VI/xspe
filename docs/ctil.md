@@ -256,9 +256,11 @@ place of the Lisp. The engines are the e-graph's store
 and-inverter graph and CDCL solver (`src/isel/satcore.lisp`, which
 `src/isel/prove.lisp` uses), the flat e-graph of equality saturation
 (`src/isel/fegcore.lisp`, which `src/isel/feg.lisp` uses), the fusion cover (`src/isel/fusecore.lisp`,
-which `src/isel/fuse.lisp`'s `fuse-cover` uses) and the light tests of
+which `src/isel/fuse.lisp`'s `fuse-cover` uses), the light tests of
 disjoint regions (`src/isel/regcore.lisp`, which `src/isel/region.lisp`
-uses). An engine keeps its state in one store
+uses), and the term bank, the snippet DBs and the
+constant-hole solvers (`src/isel/holecore.lisp`, which `src/isel/rules.lisp`
+and `src/isel/holes.lisp` use). An engine keeps its state in one store
 (`defstore`, `src/core/host.lisp`): a struct of counters and fixed-size
 typed arrays, whose capacities the engine's file gives.
 

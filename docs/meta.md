@@ -590,7 +590,9 @@ Baselines (main 966f111 and the native branch 94f4458, i5-9400, `-O2`):
     `src/isel/fegcore.lisp`, which `src/isel/feg.lisp` uses);
   * `src/fuse.c`: fusion covering;
   * `src/fpsat.c`: float circuits;
-  * `src/x86mca.c`: block costs.
+  * `src/x86mca.c`: block costs;
+  * `src/find.c`: the term bank of rule inference [RULER21], the snippet DB
+    and the constant holes (the engine `src/isel/holecore.lisp`).
 
 ## Open problems
 

@@ -63,27 +63,7 @@
 ;;; address (REC-X86-MEM's operand), its bytes in the guest's order, which is
 ;;; the host's (little-endian). The read is zero-extended, as the value's
 ;;; plans take it (:reg +LOADED-REG+).
-(defun rec-mem-read (n)
-  "the N-bit load at the address in the kept register (REC-LOAD-ADDR's): out
-   to the interpreter's way (REC-OUT) unless it is RAM's and aligned; read
-   into the kept register"
-  (declare (type u32 n))
-  (let ((k0 (aref *rec-kept* 0)) (k1 (rec-temp)))
-    (declare (type u8 k0 k1))
-    (when (> n 8)
-      (rec-x86 (rec-form test.r/m32.imm32) 0 k0 0 (- (ash n -3) 1))
-      (rec-out (rec-form jne.rel32)))
-    (rec-x86 (rec-form mov.r32.r/m32) k1 k0 0 0)
-    (rec-x86 (rec-form and.r/m32.imm32) 0 k1 0 #x1FFFFFFF)
-    (rec-x86 (rec-form cmp.r/m32.imm32) 0 k1 0 sys.psp:+ram-base+)
-    (rec-out (rec-form jb.rel32))
-    (rec-x86 (rec-form cmp.r/m32.imm32) 0 k1 0 sys.psp:+ram-end+)
-    (rec-out (rec-form jae.rel32))
-    (case n
-      (8 (rec-x86-mem (rec-form movzx.r32.r/m8) k0 k1 0 0))
-      (16 (rec-x86-mem (rec-form movzx.r32.r/m16) k0 k1 0 0))
-      (t (rec-x86-mem (rec-form mov.r32.r/m32) k0 k1 0 0))))
-  nil)
+(define-rec-ram-read :align (:mask #x1FFFFFFF) (:in #x08000000 #x0A000000)) ; sys.psp:+ram-base+, +ram-end+
 
 ;;; ---- the step entry ----------------------------------------------------------------------------------
 

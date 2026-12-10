@@ -1127,6 +1127,49 @@
   (setq *rec-nouts* (+ *rec-nouts* 1))
   nil)
 
+;;; A machine's load from its RAM, from its memory map (DEFINE-REC-RAM-READ): REC-MEM-READ, the N-bit load at the
+;;; address in the kept register (REC-LOAD-ADDR's), out to the interpreter's way (REC-OUT) unless every step
+;;; holds, read into the kept register in the host's byte order (the guest's: the PS1's, the PS2's, the PSP's
+;;; RAM is little-endian). The steps, in order, are the map's facts:
+;;;   (:below V)      the address is below V (unsigned)
+;;;   (:clear M)      the address has no bit of M set (a segment, a mirror outside RAM)
+;;;   :align          the address is a multiple of the access's size
+;;;   (:mask M)       the offset in guest memory is the address AND M (RAM's mirrors folded)
+;;;   (:in LO HI)     that offset is in [LO, HI)
+(defmacro define-rec-ram-read (&rest steps)
+  `(defun rec-mem-read (n)
+     "the N-bit load at the address in the kept register: RAM's, by the memory map's steps (mips.lisp), else
+      the interpreter's way"
+     (declare (type u32 n))
+     (let ((k0 (aref *rec-kept* 0)) (k1 (rec-temp)))
+       (declare (type u8 k0 k1))
+       ,@(loop for st in steps
+               append (cond ((eq st :align)
+                             '((when (> n 8)
+                                 (rec-x86 (rec-form test.r/m32.imm32) 0 k0 0 (- (ash n -3) 1))
+                                 (rec-out (rec-form jne.rel32)))))
+                            ((eq (car st) :below)
+                             `((rec-x86 (rec-form cmp.r/m32.imm32) 0 k0 0 ,(second st))
+                               (rec-out (rec-form jae.rel32))))
+                            ((eq (car st) :clear)
+                             `((rec-x86 (rec-form test.r/m32.imm32) 0 k0 0 ,(second st))
+                               (rec-out (rec-form jne.rel32))))
+                            ((eq (car st) :mask)
+                             `((rec-x86 (rec-form mov.r32.r/m32) k1 k0 0 0)
+                               (rec-x86 (rec-form and.r/m32.imm32) 0 k1 0 ,(second st))))
+                            ((eq (car st) :in)
+                             `((rec-x86 (rec-form cmp.r/m32.imm32) 0 k1 0 ,(second st))
+                               (rec-out (rec-form jb.rel32))
+                               (rec-x86 (rec-form cmp.r/m32.imm32) 0 k1 0 ,(third st))
+                               (rec-out (rec-form jae.rel32))))
+                            (t (error "define-rec-ram-read: no step ~S" st))))
+       (case n
+         (8 (rec-x86-mem (rec-form movzx.r32.r/m8) k0 k1 0 0))
+         (16 (rec-x86-mem (rec-form movzx.r32.r/m16) k0 k1 0 0))
+         (32 (rec-x86-mem (rec-form mov.r32.r/m32) k0 k1 0 0))
+         (t (rec-x86-mem (rec-form mov.r64.r/m64) k0 k1 0 0))))
+     nil))
+
 (defun rec-emit-load (at i insn prev)
   "load INSN at AT, the block's I-th, PREV the GPR a value is in flight to
    (0 none): from the machine's memory natively, else through the interpreter"

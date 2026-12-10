@@ -117,7 +117,7 @@
     (declare (type u32 n))
     (if (and (/= n 0) (<= 48 (mem-read 8 n) 57) (= (mem-read 8 (+ n 1)) 58)) (- (mem-read 8 n) 48) -1)))
 
-(defvhle "sceIoOpen" (file flags mode)
+(defvhle "sceIoOpen" :ret :u32 :args ((file :addr) (flags :u32) (mode :u32))
   (let* ((top *stage-top*) (p (io-path file)) (fd (fd-new)) (r (io-error 2)) (tty (tty-device file)))
     (declare (type u64 r))
     (cond
@@ -146,7 +146,7 @@
 
 (defun fd-ok (fd) (declare (type u32 fd)) (and (< fd +max-fds+) (/= (aref *fd-kind* fd) +fd-free+)))
 
-(defvhle "sceIoClose" (fd)
+(defvhle "sceIoClose" :ret :u32 :args ((fd :u32))
   (if (not (fd-ok fd))
       (io-error 9)
       (progn
@@ -179,10 +179,10 @@
              (if (< r 0) (io-error (fs-errno r)) r))))
         (t (io-error 21))))
 
-(defvhle "sceIoRead" (fd buf size) (fd-read fd buf size #xFFFFFFFFFFFFFFFF))
-(defvhle "sceIoPread" (fd buf size offset) (fd-read fd buf size offset))
+(defvhle "sceIoRead" :ret :u32 :args ((fd :u32) (buf :addr) (size :u32)) (fd-read fd buf size #xFFFFFFFFFFFFFFFF))
+(defvhle "sceIoPread" :ret :u32 :args ((fd :u32) (buf :addr) (size :u32) (offset :i64)) (fd-read fd buf size offset))
 
-(defvhle "sceIoWrite" (fd buf size)
+(defvhle "sceIoWrite" :ret :u32 :args ((fd :u32) (buf :addr) (size :u32))
   (cond ((or (= fd 1) (= fd 2)) (host-write-bytes buf size) size)
         ((not (fd-ok fd)) (io-error 9))
         ((= (aref *fd-kind* fd) +fd-tty+) (host-write-bytes buf size) size)
@@ -201,10 +201,10 @@
          (let ((r (host-fs-seek (aref *fd-host* fd) (sext 64 off) whence))) (if (< r 0) (io-error (fs-errno r)) r)))
         (t (io-error 22))))
 
-(defvhle "sceIoLseek" (fd offset whence)
+(defvhle "sceIoLseek" :ret :u64 :args ((fd :u32) (offset :i64) (whence :i32))
   (let ((r (fd-seek fd offset whence))) (if (>= r #x80010000) (logior r #xFFFFFFFF00000000) r)))
-(defvhle "sceIoLseek32" (fd offset whence) (wrap 32 (fd-seek fd (wrap 64 (sext 32 offset)) whence)))
-(defvhle "sceIoSyncByFd" (fd) 0)
+(defvhle "sceIoLseek32" :ret :u32 :args ((fd :u32) (offset :i32) (whence :i32)) (wrap 32 (fd-seek fd (wrap 64 (sext 32 offset)) whence)))
+(defvhle "sceIoSyncByFd" :ret :u32 :args ((fd :u32)) 0)
 
 (defun stat-write (out mode size)
   "a SceIoStat at OUT: MODE and SIZE, the dates the RTC's"
@@ -220,7 +220,7 @@
 (defconstant +mode-dir+ #x11FF)    ; SCE_S_IFDIR and rwx for all
 (defconstant +mode-file+ #x21B6)   ; SCE_S_IFREG and rw for all
 
-(defvhle "sceIoGetstat" (file stat)
+(defvhle "sceIoGetstat" :ret :u32 :args ((file :addr) (stat :addr))
   (let* ((top *stage-top*) (p (io-path file)) (r (io-error 2)))
     (declare (type u64 r))
     (if (= *io-dev* 0)
@@ -234,20 +234,20 @@
     (say-path "stat" file r)
     r))
 
-(defvhle "sceIoGetstatByFd" (fd out)
+(defvhle "sceIoGetstatByFd" :ret :u32 :args ((fd :u32) (out :addr))
   (cond ((not (fd-ok fd)) (io-error 9))
         ((= (aref *fd-kind* fd) +fd-tty+) (stat-write out #x31B6 0) (mem-write 32 (+ out 4) #x36 :le) 0)
         ((= (aref *fd-kind* fd) +fd-app+) (stat-write out +mode-file+ (aref *fd-size* fd)) 0)
         ((= (aref *fd-kind* fd) +fd-fs+) (stat-write out +mode-file+ (max 0 (host-fs-size (aref *fd-host* fd)))) 0)
         (t (stat-write out +mode-dir+ 0) 0)))
 
-(defvhle "sceIoMkdir" (dir mode)
+(defvhle "sceIoMkdir" :ret :u32 :args ((dir :addr) (mode :u32))
   (let* ((top *stage-top*) (p (io-path dir))
          (r (if (= *io-dev* 0) (io-error 30) (progn (fs-mkdirs p *io-len*) (host-fs-mkdir p *io-len*)))))
     (setq *stage-top* top)
     (cond ((= *io-dev* 0) r) ((< r 0) (io-error (fs-errno r))) (t 0))))
 
-(defvhle "sceIoRemove" (file)
+(defvhle "sceIoRemove" :ret :u32 :args ((file :addr))
   (let* ((top *stage-top*) (p (io-path file)) (r (if (= *io-dev* 0) -7 (host-fs-unlink p *io-len*))))
     (setq *stage-top* top)
     (if (< r 0) (io-error (fs-errno r)) 0)))
@@ -271,7 +271,7 @@
     (setq *io-len* k)
     p))
 
-(defvhle "sceIoDopen" (dirname)
+(defvhle "sceIoDopen" :ret :u32 :args ((dirname :addr))
   (let* ((top *stage-top*) (p (io-path dirname)) (fd (fd-new)) (r (io-error 2)))
     (declare (type u64 r))
     (cond ((= fd 0) (setq r (io-error 24)))
@@ -317,7 +317,7 @@
     (setq *stage-top* top)
     got))
 
-(defvhle "sceIoDread" (fd out)
+(defvhle "sceIoDread" :ret :u32 :args ((fd :u32) (out :addr))
   (cond ((not (fd-ok fd)) (io-error 9))
         ((= (aref *fd-kind* fd) +fd-appdir+) (app-dread fd out))
         ((/= (aref *fd-kind* fd) +fd-dir+) (io-error 9))
@@ -331,7 +331,7 @@
                    (setf (aref *fd-pos* fd) (+ (aref *fd-pos* fd) 1))
                    1))))))
 
-(defvhle "sceIoDclose" (fd)
+(defvhle "sceIoDclose" :ret :u32 :args ((fd :u32))
   (if (or (not (fd-ok fd)) (and (/= (aref *fd-kind* fd) +fd-dir+) (/= (aref *fd-kind* fd) +fd-appdir+)))
       (io-error 9)
       (progn (setf (aref *fd-kind* fd) +fd-free+) 0)))

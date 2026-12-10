@@ -156,10 +156,10 @@
 
 ;;; ---- the system and its racks -------------------------------------------------------------------
 
-(defvhle "sceNgsSystemGetRequiredMemorySize" (params size)
+(defvhle "sceNgsSystemGetRequiredMemorySize" :ret :u32 :args ((params :u32) (size :addr))
   (if (= size 0) +ngs-err-param+ (progn (mem-write 32 size #x1000 :le) 0)))
 ;; sceNgsSystemInit(memory, size, SceNgsSystemInitParams* (racks, voices, granularity, rate), handle*)
-(defvhle "sceNgsSystemInit" (memory size params handle)
+(defvhle "sceNgsSystemInit" :ret :u32 :args ((memory :u32) (size :u32) (params :addr) (handle :addr))
   (if (or (= memory 0) (= handle 0) (= params 0))
       +ngs-err-param+
       (let ((g (mem-read 32 (+ params 8) :le)) (rate (mem-read 32 (+ params 12) :le)))
@@ -171,11 +171,11 @@
               (mem-write 32 handle memory :le)
               (say 2 "ngs: system at " (hex memory 8) ", " (udec g) " frames at " (udec rate) " Hz")
               0)))))
-(defvhle "sceNgsSystemRelease" ()
+(defvhle "sceNgsSystemRelease" :ret :u32 :args ()
   (if (= *ngs-updating* 1) +ngs-err+ (progn (setq *ngs-gran* 0) (dotimes (i +ngs-racks+) (setf (aref *rk-count* i) 0)) 0)))
-(defvhle "sceNgsSystemSetFlags" () 0)
+(defvhle "sceNgsSystemSetFlags" :ret :u32 :args () 0)
 
-(defvhle "sceNgsRackGetRequiredMemorySize" (system desc out)
+(defvhle "sceNgsRackGetRequiredMemorySize" :ret :u32 :args ((system :u32) (desc :addr) (out :addr))
   (if (or (= desc 0) (= out 0))
       +ngs-err-param+
       (let ((k (def-kind (mem-read 32 desc :le))) (n (mem-read 32 (+ desc 4) :le)))
@@ -185,7 +185,7 @@
 
 ;; sceNgsRackInit(system, SceNgsBufferInfo* (the memory, its size), SceNgsRackDescription* (the definition,
 ;; the voices, their channels, ...), rack*): its voices from the first free run of rows
-(defvhle "sceNgsRackInit" (system buffer desc out)
+(defvhle "sceNgsRackInit" :ret :u32 :args ((system :u32) (buffer :addr) (desc :addr) (out :addr))
   (if (or (= *ngs-gran* 0) (= buffer 0) (= desc 0) (= out 0))
       +ngs-err-param+
       (let* ((addr (mem-read 32 buffer :le)) (size (mem-read 32 (+ buffer 4) :le))
@@ -211,10 +211,10 @@
                  (mem-write 32 out addr :le)
                  0)))))
 
-(defvhle "sceNgsRackRelease" (rack)
+(defvhle "sceNgsRackRelease" :ret :u32 :args ((rack :u32))
   (dotimes (i +ngs-racks+) (when (and (/= (aref *rk-count* i) 0) (= (aref *rk-addr* i) rack)) (setf (aref *rk-count* i) 0)))
   0)
-(defvhle "sceNgsRackGetVoiceHandle" (rack index out)
+(defvhle "sceNgsRackGetVoiceHandle" :ret :u32 :args ((rack :u32) (index :u32) (out :addr))
   (let ((r +ngs-err-param+))
     (declare (type u32 r))
     (dotimes (i +ngs-racks+)
@@ -223,21 +223,21 @@
         (setq r 0)))
     r))
 
-(defvhle "sceNgsVoiceDefGetMasterBuss" () (+ +ngs-defs+ (* 4 +def-master+)))
-(defvhle "sceNgsVoiceDefGetSimpleVoice" () (+ +ngs-defs+ (* 4 +def-simple+)))
-(defvhle "sceNgsVoiceDefGetReverbBuss" () (+ +ngs-defs+ (* 4 +def-reverb+)))
-(defvhle "sceNgsVoiceDefGetTemplate1" () (+ +ngs-defs+ (* 4 +def-template1+)))
-(defvhle "sceNgsVoiceDefGetCompressorBuss" () (+ +ngs-defs+ (* 4 +def-compressor+)))
-(defvhle "sceNgsVoiceDefGetSasEmuVoice" () (+ +ngs-defs+ (* 4 +def-sas+)))
-(defvhle "sceNgsVoiceDefGetSimpleAtrac9Voice" () (+ +ngs-defs+ (* 4 +def-atrac9+)))
-(defvhle "sceNgsVoiceDefGetMixerBuss" () (+ +ngs-defs+ (* 4 +def-mixer+)))
-(defvhle "sceNgsVoiceDefGetEqBuss" () (+ +ngs-defs+ (* 4 +def-eq+)))
-(defvhle "sceNgsVoiceDefGetDistortionBuss" () (+ +ngs-defs+ (* 4 +def-distortion+)))
+(defvhle "sceNgsVoiceDefGetMasterBuss" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-master+)))
+(defvhle "sceNgsVoiceDefGetSimpleVoice" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-simple+)))
+(defvhle "sceNgsVoiceDefGetReverbBuss" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-reverb+)))
+(defvhle "sceNgsVoiceDefGetTemplate1" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-template1+)))
+(defvhle "sceNgsVoiceDefGetCompressorBuss" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-compressor+)))
+(defvhle "sceNgsVoiceDefGetSasEmuVoice" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-sas+)))
+(defvhle "sceNgsVoiceDefGetSimpleAtrac9Voice" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-atrac9+)))
+(defvhle "sceNgsVoiceDefGetMixerBuss" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-mixer+)))
+(defvhle "sceNgsVoiceDefGetEqBuss" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-eq+)))
+(defvhle "sceNgsVoiceDefGetDistortionBuss" :ret :u32 :args () (+ +ngs-defs+ (* 4 +def-distortion+)))
 
 ;;; ---- parameters --------------------------------------------------------------------------------
 
 ;; sceNgsVoiceLockParams(voice, module, struct ID, SceNgsBufferInfo*): the module's room
-(defvhle "sceNgsVoiceLockParams" (h m id out)
+(defvhle "sceNgsVoiceLockParams" :ret :u32 :args ((h :u32) (m :u32) (id :u32) (out :addr))
   (let ((v (voice-of h)))
     (if (or (= v +ngs-voices+) (= out 0) (>= m (modules-of (voice-kind v))))
         +ngs-err-param+
@@ -245,15 +245,15 @@
                (mem-write 32 out (module-params h m) :le)
                (mem-write 32 (+ out 4) +module-params+ :le)
                0))))
-(defvhle "sceNgsVoiceUnlockParams" () 0)
-(defvhle "sceNgsVoiceSetModuleCallback" (h m cb data)
+(defvhle "sceNgsVoiceUnlockParams" :ret :u32 :args () 0)
+(defvhle "sceNgsVoiceSetModuleCallback" :ret :u32 :args ((h :u32) (m :u32) (cb :addr) (data :u32))
   (let ((v (voice-of h)))
     (if (or (= v +ngs-voices+) (>= m (modules-of (voice-kind v))))
         +ngs-err-param+
         (progn (setf (aref *vo-cb* (+ (* v 10) m)) cb (aref *vo-cbdata* (+ (* v 10) m)) data) 0))))
 ;; sceNgsVoiceSetParamsBlock(voice, block, size, errors*): records of a SceNgsModuleParamHeader (the module,
 ;; the channel) and the module's parameters (their descriptor: an ID and their size), each into its room
-(defvhle "sceNgsVoiceSetParamsBlock" (h block size errs)
+(defvhle "sceNgsVoiceSetParamsBlock" :ret :u32 :args ((h :u32) (block :addr) (size :u32) (errs :addr))
   (let ((v (voice-of h)) (errors 0) (at 0))
     (declare (type u32 errors at))
     (if (or (= v +ngs-voices+) (= block 0))
@@ -270,11 +270,11 @@
                     (setq at (+ at 8 bytes))))))
           (unless (= errs 0) (mem-write 32 errs errors :le))
           (if (= errors 0) 0 +ngs-err+)))))
-(defvhle "sceNgsVoiceBypassModule" () 0)
+(defvhle "sceNgsVoiceBypassModule" :ret :u32 :args () 0)
 
 ;;; ---- voices ------------------------------------------------------------------------------------
 
-(defvhle "sceNgsVoicePlay" (h)
+(defvhle "sceNgsVoicePlay" :ret :u32 :args ((h :u32))
   (let ((v (voice-of h)))
     (cond ((= v +ngs-voices+) +ngs-err-param+)
           ((/= (aref *vo-state* v) 0) +ngs-err+)
@@ -287,17 +287,17 @@
                (dotimes (i 4) (setf (aref *vo-last* (+ (* v 4) i)) 0.0))
                (dotimes (i 8) (setf (aref *vo-hist* (+ (* v 8) i)) 0))
                0)))))
-(defvhle "sceNgsVoicePause" (h)
+(defvhle "sceNgsVoicePause" :ret :u32 :args ((h :u32))
   (let ((v (voice-of h)))
     (cond ((= v +ngs-voices+) +ngs-err-param+) ((= (aref *vo-paused* v) 1) +ngs-err-paused+)
           (t (setf (aref *vo-paused* v) 1) 0))))
-(defvhle "sceNgsVoiceResume" (h)
+(defvhle "sceNgsVoiceResume" :ret :u32 :args ((h :u32))
   (let ((v (voice-of h))) (if (= v +ngs-voices+) +ngs-err-param+ (progn (setf (aref *vo-paused* v) 0) 0))))
-(defvhle "sceNgsVoiceKill" (h)
+(defvhle "sceNgsVoiceKill" :ret :u32 :args ((h :u32))
   (let ((v (voice-of h)))
     (if (= v +ngs-voices+) +ngs-err-param+ (progn (setf (aref *vo-state* v) 0 (aref *vo-paused* v) 0) 0))))
 ;; SceNgsVoiceInfo: its state (| #x20 paused), modules, inputs, outputs, patches an output, updates
-(defvhle "sceNgsVoiceGetInfo" (h out)
+(defvhle "sceNgsVoiceGetInfo" :ret :u32 :args ((h :u32) (out :addr))
   (let ((v (voice-of h)))
     (if (or (= v +ngs-voices+) (= out 0))
         +ngs-err-param+
@@ -311,7 +311,7 @@
           0))))
 ;; sceNgsVoiceGetStateData(voice, module, memory, size): a player's SceNgsPlayerStates; a master buss's
 ;; output (module 1: the last granule, 16-bit stereo); zeros for the others
-(defvhle "sceNgsVoiceGetStateData" (h m mem size)
+(defvhle "sceNgsVoiceGetStateData" :ret :u32 :args ((h :u32) (m :u32) (mem :addr) (size :u32))
   (let ((v (voice-of h)))
     (if (or (= v +ngs-voices+) (= mem 0))
         +ngs-err-param+
@@ -329,7 +329,7 @@
 
 ;; sceNgsPatchCreateRouting(SceNgsPatchSetupInfo* (source, output, index (-1: the first free), destination,
 ;; its input), patch*): the volumes all zero
-(defvhle "sceNgsPatchCreateRouting" (info out)
+(defvhle "sceNgsPatchCreateRouting" :ret :u32 :args ((info :addr) (out :addr))
   (if (or (= info 0) (= out 0))
       +ngs-err-param+
       (let* ((src (mem-read 32 info :le)) (o (mem-read 32 (+ info 4) :le)) (idx (mem-read 32 (+ info 8) :le))
@@ -345,21 +345,21 @@
                        (dotimes (i 4) (setf (aref *pa-m* (+ (* q 4) i)) 0.0))
                        (mem-write 32 out (+ src (patch-at (voice-kind v)) (* 4 (+ (* o 4) idx))) :le)
                        0)))))))
-(defvhle "sceNgsVoiceGetOutputPatch" (h o idx out)
+(defvhle "sceNgsVoiceGetOutputPatch" :ret :u32 :args ((h :u32) (o :u32) (idx :u32) (out :addr))
   (let ((v (voice-of h)))
     (cond ((or (= v +ngs-voices+) (= out 0) (>= o (outputs-of (voice-kind v))) (>= idx 4)) +ngs-err-param+)
           ((= (aref *pa-used* (+ (* v 16) (* o 4) idx)) 0) (mem-write 32 out 0 :le) +ngs-err-patch+)
           (t (mem-write 32 out (+ h (patch-at (voice-kind v)) (* 4 (+ (* o 4) idx))) :le) 0))))
-(defvhle "sceNgsPatchRemoveRouting" (p)
+(defvhle "sceNgsPatchRemoveRouting" :ret :u32 :args ((p :u32))
   (let ((q (patch-of p))) (if (= q 8192) +ngs-err-param+ (progn (setf (aref *pa-used* q) 0) 0))))
 ;; sceNgsVoicePatchSetVolumesMatrix(patch, SceNgsVolumeMatrix*: [source channel][destination channel])
-(defvhle "sceNgsVoicePatchSetVolumesMatrix" (p m)
+(defvhle "sceNgsVoicePatchSetVolumesMatrix" :ret :u32 :args ((p :u32) (m :addr))
   (let ((q (patch-of p)))
     (if (or (= q 8192) (= m 0))
         +ngs-err-param+
         (progn (dotimes (i 4) (setf (aref *pa-m* (+ (* q 4) i)) (bits-f32 (mem-read 32 (+ m (* 4 i)) :le)))) 0))))
 ;; sceNgsPatchGetInfo(patch, SceNgsPatchAudioPropInfo*, SceNgsPatchDeliveryInfo*)
-(defvhle "sceNgsPatchGetInfo" (p props delivery)
+(defvhle "sceNgsPatchGetInfo" :ret :u32 :args ((p :u32) (props :addr) (delivery :addr))
   (let ((q (patch-of p)))
     (if (or (= q 8192) (= (aref *pa-used* q) 0) (= (voice-of (aref *pa-dest* q)) +ngs-voices+))
         +ngs-err-param+
@@ -649,7 +649,7 @@
              (ngs-continue))))
 
 ;; sceNgsSystemUpdate(system): a granule of every voice playing
-(defvhle "sceNgsSystemUpdate" (system)
+(defvhle "sceNgsSystemUpdate" :ret :u32 :args ((system :u32))
   (if (or (= *ngs-gran* 0) (= *ngs-updating* 1))
       +ngs-err-param+
       (progn

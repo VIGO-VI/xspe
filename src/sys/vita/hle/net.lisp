@@ -137,16 +137,16 @@
     (unless (= len-at 0) (mem-write 32 len-at 16 :le)))
   nil)
 
-(defvhle "sceNetInit" () 0)
-(defvhle "sceNetTerm" () 0)
-(defvhle "sceNetHtonl" (v) (logior (ash (ldb (byte 8 0) v) 24) (ash (ldb (byte 8 8) v) 16) (ash (ldb (byte 8 16) v) 8) (ldb (byte 8 24) v)))
-(defvhle "sceNetNtohl" (v) (logior (ash (ldb (byte 8 0) v) 24) (ash (ldb (byte 8 8) v) 16) (ash (ldb (byte 8 16) v) 8) (ldb (byte 8 24) v)))
-(defvhle "sceNetHtons" (v) (logior (ash (ldb (byte 8 0) v) 8) (ldb (byte 8 8) v)))
-(defvhle "sceNetNtohs" (v) (logior (ash (ldb (byte 8 0) v) 8) (ldb (byte 8 8) v)))
-(defvhle "sceNetErrnoLoc" () (+ +net-errno-base+ (* 4 *cur-thread*)))
+(defvhle "sceNetInit" :ret :u32 :args () 0)
+(defvhle "sceNetTerm" :ret :u32 :args () 0)
+(defvhle "sceNetHtonl" :ret :u32 :args ((v :u32)) (logior (ash (ldb (byte 8 0) v) 24) (ash (ldb (byte 8 8) v) 16) (ash (ldb (byte 8 16) v) 8) (ldb (byte 8 24) v)))
+(defvhle "sceNetNtohl" :ret :u32 :args ((v :u32)) (logior (ash (ldb (byte 8 0) v) 24) (ash (ldb (byte 8 8) v) 16) (ash (ldb (byte 8 16) v) 8) (ldb (byte 8 24) v)))
+(defvhle "sceNetHtons" :ret :u32 :args ((v :u32)) (logior (ash (ldb (byte 8 0) v) 8) (ldb (byte 8 8) v)))
+(defvhle "sceNetNtohs" :ret :u32 :args ((v :u32)) (logior (ash (ldb (byte 8 0) v) 8) (ldb (byte 8 8) v)))
+(defvhle "sceNetErrnoLoc" :ret :u32 :args () (+ +net-errno-base+ (* 4 *cur-thread*)))
 
 ;; sceNetInetPton(af, src, dst): an IPv4 dotted quad (AF_INET 2) -> 1, 0 when it is not one
-(defvhle "sceNetInetPton" (af src dst)
+(defvhle "sceNetInetPton" :ret :u32 :args ((af :u32) (src :u32) (dst :u32))
   (if (or (/= af 2) (= src 0) (= dst 0))
       (net-fail +net-einval+)
       (let ((v 0) (part 0) (parts 0) (digits 0) (ok 1) (i 0))
@@ -162,7 +162,7 @@
         (if (and (= ok 1) (= parts 4)) (progn (mem-write 32 dst v :be) 1) 0))))
 
 ;; sceNetInetNtop(af, src, dst, size): the dotted quad -> DST, or 0 (ENOSPC) when it does not fit
-(defvhle "sceNetInetNtop" (af src dst size)
+(defvhle "sceNetInetNtop" :ret :u32 :args ((af :u32) (src :u32) (dst :u32) (size :u32))
   (if (or (/= af 2) (= src 0) (= dst 0))
       (progn (net-fail +net-einval+) 0)
       (let* ((top *stage-top*) (b (stage-alloc 16)) (n 0))
@@ -185,7 +185,7 @@
 
 ;; sceNetSocket(name, domain, type, protocol): AF_INET (2); a P2P socket (6, 10) is the state's datagram or
 ;; stream socket, with its virtual port as the sub-port
-(defvhle "sceNetSocket" (name domain type protocol)
+(defvhle "sceNetSocket" :ret :u32 :args ((name :u32) (domain :u32) (type :u32) (protocol :u32))
   (let ((s (if (/= domain 2)
                (net-fail-state 97)
                (net-open +net-inet+ (cond ((= type 6) 2) ((= type 10) 1) (t type)) protocol))))
@@ -193,19 +193,19 @@
     (unless (= s +net-fail+) (setf (aref *sk-type* s) type))
     (if (= s +net-fail+) (vnet-answer s) (progn (vnet-woken) (+ s 1)))))
 
-(defvhle "sceNetSocketClose" (id)
+(defvhle "sceNetSocketClose" :ret :u32 :args ((id :u32))
   (let ((s (sock-of id))) (if (= s 32) (net-fail +net-ebadf+) (vnet-answer (net-close s)))))
 ;; the threads that wait ask again (and wait again while nothing changed)
-(defvhle "sceNetSocketAbort" (id)
+(defvhle "sceNetSocketAbort" :ret :u32 :args ((id :u32))
   (let ((s (sock-of id))) (if (= s 32) (net-fail +net-ebadf+) (progn (thread-wake +w-net+ 0) 0))))
 
-(defvhle "sceNetBind" (id at len)
+(defvhle "sceNetBind" :ret :u32 :args ((id :u32) (at :addr) (len :u32))
   (let ((s (sock-of id)))
     (cond ((= s 32) (net-fail +net-ebadf+))
           ((not (sa-in s at len)) (net-fail +net-einval+))
           (t (vnet-answer (net-bind s))))))
 
-(defvhle "sceNetGetsockname" (id at len-at)
+(defvhle "sceNetGetsockname" :ret :u32 :args ((id :u32) (at :u32) (len-at :u32))
   (let ((s (sock-of id)))
     (if (= s 32)
         (net-fail +net-ebadf+)
@@ -215,13 +215,13 @@
           (vnet-answer v)))))
 
 ;; SOL_SOCKET #xFFFF: SO_NBIO #x1100 kept; SO_TYPE #x1008 the game's type, SO_ERROR #x1007 (none) read
-(defvhle "sceNetSetsockopt" (id level option value)
+(defvhle "sceNetSetsockopt" :ret :u32 :args ((id :u32) (level :u32) (option :u32) (value :addr) (length :u32))
   (let ((s (sock-of id)))
     (cond ((= s 32) (net-fail +net-ebadf+))
           (t (when (and (= level #xFFFF) (= option #x1100) (/= value 0))
                (net-set-nonblock s (if (= (mem-read 32 value :le) 0) 0 1)))
              0))))
-(defvhle "sceNetGetsockopt" (id level option value len)
+(defvhle "sceNetGetsockopt" :ret :u32 :args ((id :u32) (level :u32) (option :u32) (value :addr) (len :addr))
   (let ((s (sock-of id)))
     (if (= s 32)
         (net-fail +net-ebadf+)
@@ -232,13 +232,13 @@
           (unless (= len 0) (mem-write 32 len 4 :le))
           0))))
 
-(defvhle "sceNetSendto" (id data size flags at len)
+(defvhle "sceNetSendto" :ret :u32 :args ((id :u32) (data :u32) (size :u32) (flags :u32) (at :addr) (len :u32))
   (let ((s (sock-of id)))
     (cond ((= s 32) (net-fail +net-ebadf+))
           ((= at 0) (vnet-wait (net-send s data size 0 0) s flags))
           ((not (sa-in s at len)) (net-fail +net-einval+))
           (t (vnet-wait (net-send s data size 0 1) s flags)))))
-(defvhle "sceNetSend" (id data size flags)
+(defvhle "sceNetSend" :ret :u32 :args ((id :u32) (data :u32) (size :u32) (flags :u32))
   (let ((s (sock-of id)))
     (if (= s 32) (net-fail +net-ebadf+) (vnet-wait (net-send s data size 0 0) s flags))))
 
@@ -253,19 +253,19 @@
           (declare (type u32 v))
           (unless (or (= v +net-fail+) (= at 0)) (sa-write at len-at))
           (vnet-wait v s flags)))))
-(defvhle "sceNetRecvfrom" (id data size flags at len-at) (receive id data size flags at len-at))
-(defvhle "sceNetRecv" (id data size flags) (receive id data size flags 0 0))
+(defvhle "sceNetRecvfrom" :ret :u32 :args ((id :u32) (data :u32) (size :u32) (flags :u32) (at :u32) (len-at :u32)) (receive id data size flags at len-at))
+(defvhle "sceNetRecv" :ret :u32 :args ((id :u32) (data :u32) (size :u32) (flags :u32)) (receive id data size flags 0 0))
 
-(defvhle "sceNetConnect" (id at len)
+(defvhle "sceNetConnect" :ret :u32 :args ((id :u32) (at :addr) (len :u32))
   (let ((s (sock-of id)))
     (cond ((= s 32) (net-fail +net-ebadf+))
           ((not (sa-in s at len)) (net-fail +net-einval+))
           ;; a connect on the host's network that is under way waits as a recv does
           (t (vnet-wait (net-connect s) s 0)))))
-(defvhle "sceNetListen" (id backlog)
+(defvhle "sceNetListen" :ret :u32 :args ((id :u32) (backlog :u32))
   (let ((s (sock-of id))) (if (= s 32) (net-fail +net-ebadf+) (vnet-answer (net-listen s backlog)))))
 ;; sceNetAccept(id, address, length): the new socket, the peer at ADDRESS; a blocking accept waits for one
-(defvhle "sceNetAccept" (id at len-at)
+(defvhle "sceNetAccept" :ret :u32 :args ((id :u32) (at :u32) (len-at :u32))
   (let ((s (sock-of id)))
     (if (= s 32)
         (net-fail +net-ebadf+)
@@ -288,18 +288,18 @@
 (defparameter *ep-d1* (make-array 256 :element-type 'u32 :initial-element 0))
 (defun ep-of (id) (declare (type u32 id)) (if (and (>= id 1) (<= id 8) (= (aref *ep-used* (- id 1)) 1)) (- id 1) 8))
 
-(defvhle "sceNetEpollCreate" ()
+(defvhle "sceNetEpollCreate" :ret :u32 :args ((name-arg :u32) (flags :u32))
   (let ((e 8))
     (declare (type u32 e))
     (dotimes (i 8) (when (and (= e 8) (= (aref *ep-used* i) 0)) (setq e i)))
     (if (= e 8)
         (net-fail +net-emfile+)
         (progn (setf (aref *ep-used* e) 1) (dotimes (w 32) (setf (aref *ep-sock* (+ (* e 32) w)) 0)) (+ e 1)))))
-(defvhle "sceNetEpollDestroy" (id)
+(defvhle "sceNetEpollDestroy" :ret :u32 :args ((id :u32))
   (let ((e (ep-of id))) (if (= e 8) (net-fail +net-ebadf+) (progn (setf (aref *ep-used* e) 0) 0))))
-(defvhle "sceNetEpollAbort" (id) (let ((e (ep-of id))) (if (= e 8) (net-fail +net-ebadf+) (progn (thread-wake +w-epoll+ 0) 0))))
+(defvhle "sceNetEpollAbort" :ret :u32 :args ((id :u32)) (let ((e (ep-of id))) (if (= e 8) (net-fail +net-ebadf+) (progn (thread-wake +w-epoll+ 0) 0))))
 ;; sceNetEpollControl(id, op (1 add, 2 modify, 3 delete), socket, SceNetEpollEvent*: events at 0, data at #x18)
-(defvhle "sceNetEpollControl" (id op sock event)
+(defvhle "sceNetEpollControl" :ret :u32 :args ((id :u32) (op :u32) (sock :u32) (event :addr))
   (let ((e (ep-of id)) (w 32) (free 32))
     (declare (type u32 w free))
     (cond ((= e 8) (net-fail +net-ebadf+))
@@ -331,7 +331,7 @@
 ;; sceNetEpollWait(id, events, count, timeout): the watched sockets with something to read (IN 1) or room to
 ;; send (OUT 2), an error (8) or a hang-up (#x10), as the state gives them; none: the thread waits TIMEOUT
 ;; microseconds (for ever when it is negative) for a change, then looks again
-(defvhle "sceNetEpollWait" (id events count timeout)
+(defvhle "sceNetEpollWait" :ret :u32 :args ((id :u32) (events :addr) (count :u32) (timeout :i32))
   (let ((e (ep-of id)) (ready 0))
     (declare (type u32 ready))
     (if (= e 8)
@@ -355,10 +355,10 @@
 ;; the resolver: a name never resolves (no network)
 (declaim (type u32 *resolvers*))
 (defparameter *resolvers* 0)
-(defvhle "sceNetResolverCreate" () (setq *resolvers* (+ *resolvers* 1)) *resolvers*)
-(defvhle "sceNetResolverDestroy" () 0)
-(defvhle "sceNetResolverStartNtoa" () (net-fail +net-enetdown+))
-(defvhle "sceNetResolverGetError" (rid out) (unless (= out 0) (mem-write 32 out +net-enetdown+ :le)) 0)
+(defvhle "sceNetResolverCreate" :ret :u32 :args () (setq *resolvers* (+ *resolvers* 1)) *resolvers*)
+(defvhle "sceNetResolverDestroy" :ret :u32 :args () 0)
+(defvhle "sceNetResolverStartNtoa" :ret :u32 :args () (net-fail +net-enetdown+))
+(defvhle "sceNetResolverGetError" :ret :u32 :args ((rid :u32) (out :u32)) (unless (= out 0) (mem-write 32 out +net-enetdown+ :le)) 0)
 
 ;;; ---- SceNetCtl: disconnected, in flight mode --------------------------------------------------------
 
@@ -367,14 +367,14 @@
 (defparameter *netctl-arg* (make-array 8 :element-type 'u32 :initial-element 0))
 (defparameter *netctl-told* 0)
 
-(defvhle "sceNetCtlInit" () 0)
-(defvhle "sceNetCtlTerm" () 0)
-(defvhle "sceNetCtlInetGetState" (out) (unless (= out 0) (mem-write 32 out 0 :le)) 0)    ; DISCONNECTED
-(defvhle "sceNetCtlInetGetResult" (event out)
+(defvhle "sceNetCtlInit" :ret :u32 :args () 0)
+(defvhle "sceNetCtlTerm" :ret :u32 :args () 0)
+(defvhle "sceNetCtlInetGetState" :ret :u32 :args ((out :addr)) (unless (= out 0) (mem-write 32 out 0 :le)) 0)    ; DISCONNECTED
+(defvhle "sceNetCtlInetGetResult" :ret :u32 :args ((event :u32) (out :addr))
   (if (= out 0) #x80412107 (progn (mem-write 32 out #x80412112 :le) 0)))                 ; FLIGHT_MODE_ENABLED
-(defvhle "sceNetCtlInetGetInfo" () +netctl-not-connected+)
-(defvhle "sceNetCtlGetNatInfo" () +netctl-not-connected+)
-(defvhle "sceNetCtlInetRegisterCallback" (cb arg out)
+(defvhle "sceNetCtlInetGetInfo" :ret :u32 :args () +netctl-not-connected+)
+(defvhle "sceNetCtlGetNatInfo" :ret :u32 :args () +netctl-not-connected+)
+(defvhle "sceNetCtlInetRegisterCallback" :ret :u32 :args ((cb :u32) (arg :u32) (out :addr))
   (if (or (= cb 0) (= out 0))
       #x80412107                                                                         ; INVALID_ADDR
       (let ((k 8))
@@ -383,7 +383,7 @@
         (if (= k 8)
             #x80412103                                                                   ; CALLBACK_MAX
             (progn (setf (aref *netctl-cb* k) cb (aref *netctl-arg* k) arg) (mem-write 32 out k :le) 0)))))
-(defvhle "sceNetCtlInetUnregisterCallback" (k) (when (< k 8) (setf (aref *netctl-cb* k) 0)) 0)
+(defvhle "sceNetCtlInetUnregisterCallback" :ret :u32 :args ((k :u32)) (when (< k 8) (setf (aref *netctl-cb* k) 0)) 0)
 
 (defun netctl-next (ret from)
   "tell the next callback from FROM that the network is disconnected (callback(1, argument)), its
@@ -396,7 +396,7 @@
       (hle-tail-call (aref *netctl-cb* k) ret +cont-netctl+ (+ k 1) 0 1 (aref *netctl-arg* k) 0 0))
     0))
 ;; the state changed once, from none to disconnected: the first check tells the callbacks then registered
-(defvhle "sceNetCtlCheckCallback" ()
+(defvhle "sceNetCtlCheckCallback" :ret :u32 :args ()
   (if (= *netctl-told* 1) 0 (progn (setq *netctl-told* 1) (netctl-next (gr 14) 0))))
 
 ;;; ---- SceHttp, SceSsl: no network ---------------------------------------------------------------------
@@ -424,22 +424,22 @@
   "sceNpWordFilterTerm" "sceNpLookupInit" "sceNpLookupTerm" "sceNpBasicInit" "sceNpBasicTerm"
   "sceNpBasicCheckCallback" "sceNpMessageInit" "sceNpMessageTerm" "sceNpActivityInit" "sceNpActivityTerm")
 ;; SCE_NP_SERVICE_STATE_SIGNED_OUT 1
-(defvhle "sceNpGetServiceState" (out) (unless (= out 0) (mem-write 32 out 1 :le)) 0)
-(defvhle "sceNpRegisterServiceStateCallback" (cb arg) (setq *np-cb* cb *np-arg* arg) 0)
-(defvhle "sceNpUnregisterServiceStateCallback" () (setq *np-cb* 0) 0)
+(defvhle "sceNpGetServiceState" :ret :u32 :args ((out :addr)) (unless (= out 0) (mem-write 32 out 1 :le)) 0)
+(defvhle "sceNpRegisterServiceStateCallback" :ret :u32 :args ((cb :u32) (arg :u32)) (setq *np-cb* cb *np-arg* arg) 0)
+(defvhle "sceNpUnregisterServiceStateCallback" :ret :u32 :args () (setq *np-cb* 0) 0)
 ;; each check tells the callback the state: callback(SIGNED_OUT, 0, argument); the check returns 0
-(defvhle "sceNpCheckCallback" ()
+(defvhle "sceNpCheckCallback" :ret :u32 :args ()
   (unless (= *np-cb* 0) (hle-tail-call *np-cb* (gr 14) +cont-netctl+ 8 0 1 0 *np-arg* 0))
   0)
 ;; SceNpId (#x24 bytes): the online ID (16 characters, a NUL, 3 bytes), 4 bytes, the platform ("psp2" at
 ;; #x18), valid (a byte at #x1C): the account's, named as the system names the user (sys.lisp: "xspe")
-(defvhle "sceNpManagerGetNpId" (out)
+(defvhle "sceNpManagerGetNpId" :ret :u32 :args ((out :addr))
   (if (= out 0)
       +np-err-state+
       (progn (guest-zero out #x24) (put-literal out "xspe") (put-literal (+ out #x18) "psp2") (mem-write 8 (+ out #x1C) 1) 0)))
 ;; sceNpCmpNpId(a, b): 0 for the same online ID, 4 bytes after it and platform (unless neither names one);
 ;; else SCE_NP_UTIL_ERROR_NOT_MATCH #x80550609; a null one INVALID_ARGUMENT #x80550601
-(defvhle "sceNpCmpNpId" (a b)
+(defvhle "sceNpCmpNpId" :ret :u32 :args ((a :addr) (b :addr))
   (cond ((or (= a 0) (= b 0)) #x80550601)
         ((or (/= (str-cmp a b 16 0) 0) (/= (mem-read 32 (+ a #x14) :le) (mem-read 32 (+ b #x14) :le))) #x80550609)
         ((and (or (/= (mem-read 8 (+ a #x18)) 0) (/= (mem-read 8 (+ b #x18)) 0))

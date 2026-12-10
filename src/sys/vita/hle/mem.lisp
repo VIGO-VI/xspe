@@ -175,16 +175,16 @@
                            " type " (hex type 8))
                       (obj-uid o)))))))))
 
-(defvhle "sceKernelAllocMemBlock" (name type size)
+(defvhle "sceKernelAllocMemBlock" :ret :u32 :args ((name :addr) (type :u32) (size :u32))
   (memblock-alloc name type size))
 
-(defvhle "sceKernelFreeMemBlock" (uid)
+(defvhle "sceKernelFreeMemBlock" :ret :u32 :args ((uid :u32))
   (let ((o (obj-of uid +obj-memblock+)))
     (if (= o +max-objects+)
         +kerr-unknown-uid+
         (progn (mem-free (aref *obj-a* o)) (obj-delete o) 0))))
 
-(defvhle "sceKernelGetMemBlockBase" (uid out)
+(defvhle "sceKernelGetMemBlockBase" :ret :u32 :args ((uid :u32) (out :addr))
   (let ((o (obj-of uid +obj-memblock+)))
     (if (= o +max-objects+)
         +kerr-unknown-uid+
@@ -201,11 +201,11 @@
         (setq r (obj-uid o))))
     r))
 
-(defvhle "sceKernelFindMemBlockByAddr" (addr)
+(defvhle "sceKernelFindMemBlockByAddr" :ret :u32 :args ((addr :u32))
   (let ((u (memblock-at addr))) (if (= u 0) +kerr-unknown-uid+ u)))
 
 ;; SceKernelFreeMemorySizeInfo: size, size_user, size_cdram, size_phycont
-(defvhle "sceKernelGetFreeMemorySize" (info)
+(defvhle "sceKernelGetFreeMemorySize" :ret :u32 :args ((info :addr))
   (let ((user (- (- +user-alloc-end+ (user-base)) *user-used*)) (cdram (- (- +cdram-end+ +cdram-base+) *cdram-used*)))
     (mem-write 32 (+ info 4) user :le)
     (mem-write 32 (+ info 8) cdram :le)

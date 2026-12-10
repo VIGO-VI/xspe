@@ -150,9 +150,9 @@
 
 ;;; ---- the calls -----------------------------------------------------------------------------------------
 
-(defvhle "sceNpTrophyInit" ()
+(defvhle "sceNpTrophyInit" :ret :u32 :args ((options :u32))
   (if (= *tro-init* 1) +tro-err-already-init+ (progn (setq *tro-init* 1) 0)))
-(defvhle "sceNpTrophyTerm" ()
+(defvhle "sceNpTrophyTerm" :ret :u32 :args ()
   (if (= *tro-init* 0)
       +tro-err-not-init+
       (progn (setq *tro-init* 0)
@@ -163,7 +163,7 @@
 (defun context-of (h) (declare (type u32 h)) (if (and (>= h 1) (<= h 4) (= (aref *tro-used* (- h 1)) 1)) (- h 1) 4))
 
 ;; sceNpTrophyCreateContext(context*, SceNpCommunicationId* (9 characters, a NUL, the number), sign, options)
-(defvhle "sceNpTrophyCreateContext" (out commid)
+(defvhle "sceNpTrophyCreateContext" :ret :u32 :args ((out :addr) (commid :addr))
   (cond ((= *tro-init* 0) +tro-err-not-init+)
         ((or (= out 0) (= commid 0)) +tro-err-arg+)
         ((or (> (mem-read 8 (+ commid 10)) 99) (/= (cstr-len commid 9) 9)) +tro-err-commid+)
@@ -193,10 +193,10 @@
              (setq *stage-top* top)
              r)))))
 
-(defvhle "sceNpTrophyDestroyContext" (h)
+(defvhle "sceNpTrophyDestroyContext" :ret :u32 :args ((h :u32))
   (let ((c (context-of h))) (if (= c 4) +tro-err-context+ (progn (setf (aref *tro-used* c) 0) 0))))
 
-(defvhle "sceNpTrophyCreateHandle" (out)
+(defvhle "sceNpTrophyCreateHandle" :ret :u32 :args ((out :addr))
   (cond ((= *tro-init* 0) +tro-err-not-init+)
         ((= out 0) +tro-err-arg+)
         (t (let ((h 16))
@@ -205,14 +205,14 @@
              (if (= h 16)
                  +tro-err-max+
                  (progn (setf (aref *tro-handle* h) 1) (mem-write 32 out (+ h 1) :le) 0))))))
-(defvhle "sceNpTrophyDestroyHandle" (h)
+(defvhle "sceNpTrophyDestroyHandle" :ret :u32 :args ((h :u32))
   (if (or (< h 1) (> h 16) (= (aref *tro-handle* (- h 1)) 0))
       +tro-err-handle+
       (progn (setf (aref *tro-handle* (- h 1)) 0) 0)))
-(defvhle "sceNpTrophyAbortHandle" (h) (if (or (< h 1) (> h 16)) +tro-err-handle+ 0))
+(defvhle "sceNpTrophyAbortHandle" :ret :u32 :args ((h :u32)) (if (or (< h 1) (> h 16)) +tro-err-handle+ 0))
 
 ;; sceNpTrophyGetTrophyUnlockState(context, handle, SceNpTrophyFlagArray* (128 bits), count*)
-(defvhle "sceNpTrophyGetTrophyUnlockState" (h handle flags count)
+(defvhle "sceNpTrophyGetTrophyUnlockState" :ret :u32 :args ((h :u32) (handle :u32) (flags :addr) (count :addr))
   (let ((c (context-of h)))
     (cond ((= *tro-init* 0) +tro-err-not-init+)
           ((or (= flags 0) (= count 0)) +tro-err-arg+)
@@ -222,7 +222,7 @@
              0))))
 
 ;; sceNpTrophyUnlockTrophy(context, handle, trophy, platinum*)
-(defvhle "sceNpTrophyUnlockTrophy" (h handle id out)
+(defvhle "sceNpTrophyUnlockTrophy" :ret :u32 :args ((h :u32) (handle :u32) (id :u32) (out :addr))
   (let ((c (context-of h)))
     (cond ((= *tro-init* 0) +tro-err-not-init+)
           ((>= id 128) +tro-err-id+)

@@ -83,7 +83,7 @@
   (or (= f 8000) (= f 11025) (= f 12000) (= f 16000) (= f 22050) (= f 24000) (= f 32000) (= f 44100) (= f 48000)))
 (defun port-of (id) (declare (type u32 id)) (if (and (>= id 1) (<= id 8) (= (aref *ao-open* (- id 1)) 1)) (- id 1) 8))
 
-(defvhle "sceAudioOutOpenPort" (type len freq mode)
+(defvhle "sceAudioOutOpenPort" :ret :u32 :args ((type :u32) (len :u32) (freq :u32) (mode :u32))
   (cond ((> type 2) +ao-err-invalid-type+)
         ((or (not (freq-ok freq)) (and (= type 0) (/= freq 48000))) +ao-err-invalid-freq+)
         ((> mode 1) +ao-err-invalid-format+)
@@ -101,7 +101,7 @@
                         " mode " (udec mode))
                    (+ p 1)))))))
 
-(defvhle "sceAudioOutReleasePort" (id)
+(defvhle "sceAudioOutReleasePort" :ret :u32 :args ((id :u32))
   (let ((p (port-of id))) (if (= p 8) +ao-err-invalid-port+ (progn (setf (aref *ao-open* p) 0) 0))))
 
 (defun port-mix (p buf start)
@@ -127,7 +127,7 @@
 
 ;; sceAudioOutOutput(port, buf): the buffer queued after the one before it; the call returns when that one
 ;; has played (its call made again then: phase 1). A null buffer waits for the queue to play out
-(defvhle "sceAudioOutOutput" (id buf)
+(defvhle "sceAudioOutOutput" :ret :u32 :args ((id :u32) (buf :addr))
   (let ((p (port-of id)))
     (cond ((= p 8) +ao-err-invalid-port+)
           ((= (thread-phase) 1) (set-thread-phase 0) (if (= buf 0) 0 (aref *ao-len* p)))
@@ -141,7 +141,7 @@
                    (progn (set-thread-phase 1) 0)
                    (if (= buf 0) 0 (aref *ao-len* p)))))))))
 
-(defvhle "sceAudioOutSetConfig" (id len freq mode)
+(defvhle "sceAudioOutSetConfig" :ret :u32 :args ((id :u32) (len :i32) (freq :i32) (mode :i32))
   (let ((p (port-of id)))
     (cond ((= p 8) +ao-err-invalid-port+)
           ((and (not (logbitp 31 len)) (or (= len 0) (> len 65472) (/= (logand len 63) 0))) +ao-err-invalid-size+)
@@ -152,7 +152,7 @@
              (unless (logbitp 31 freq) (setf (aref *ao-freq* p) freq))
              (unless (logbitp 31 mode) (setf (aref *ao-mode* p) mode))
              0))))
-(defvhle "sceAudioOutGetConfig" (id type)
+(defvhle "sceAudioOutGetConfig" :ret :u32 :args ((id :u32) (type :u32))
   (let ((p (port-of id)))
     (cond ((= p 8) +ao-err-invalid-port+)
           ((= type 0) (aref *ao-len* p))
@@ -160,32 +160,32 @@
           ((= type 2) (aref *ao-mode* p))
           (t +ao-err-invalid-conf+))))
 ;; sceAudioOutSetVolume(port, flag, vol[2]): the left (flag bit 0) and the right (bit 1), 0 to 32768
-(defvhle "sceAudioOutSetVolume" (id flag vols)
+(defvhle "sceAudioOutSetVolume" :ret :u32 :args ((id :u32) (flag :u32) (vols :addr))
   (let ((p (port-of id)))
     (cond ((= p 8) +ao-err-invalid-port+)
           ((= vols 0) +ao-err-invalid-pointer+)
           (t (when (logbitp 0 flag) (setf (aref *ao-vol-l* p) (min 32768 (mem-read 32 vols :le))))
              (when (logbitp 1 flag) (setf (aref *ao-vol-r* p) (min 32768 (mem-read 32 (+ vols 4) :le))))
              0))))
-(defvhle "sceAudioOutGetRestSample" (id)
+(defvhle "sceAudioOutGetRestSample" :ret :u32 :args ((id :u32))
   (let ((p (port-of id)))
     (if (= p 8)
         +ao-err-invalid-port+
         (let ((now (audio-frame)))
           (if (> (aref *ao-next* p) now) (wrap 32 (floor (* (- (aref *ao-next* p) now) (aref *ao-freq* p)) 48000)) 0)))))
 ;; every port type is there
-(defvhle "sceAudioOutGetAdopt" () 1)
+(defvhle "sceAudioOutGetAdopt" :ret :u32 :args ((type :u32)) 1)
 
 ;;; ---- SceAudioIn: silence --------------------------------------------------------------------------
 
-(defvhle "sceAudioInOpenPort" (type grain freq)
+(defvhle "sceAudioInOpenPort" :ret :u32 :args ((type :u32) (grain :u32) (freq :u32) (param :u32))
   (cond ((= *ai-open* 1) +ai-err-full+)
         ((or (= grain 0) (> grain 4096) (and (/= freq 16000) (/= freq 48000))) +ai-err-param+)
         (t (setq *ai-open* 1 *ai-grain* grain *ai-freq* freq *ai-next* 0) +ai-port+)))
-(defvhle "sceAudioInReleasePort" (id)
+(defvhle "sceAudioInReleasePort" :ret :u32 :args ((id :u32))
   (if (or (/= id +ai-port+) (= *ai-open* 0)) +ai-err-not-opened+ (progn (setq *ai-open* 0) 0)))
 ;; sceAudioInInput(port, dest): a grain of silence, once a grain's time after the one before
-(defvhle "sceAudioInInput" (id dest)
+(defvhle "sceAudioInInput" :ret :u32 :args ((id :u32) (dest :addr))
   (cond ((or (/= id +ai-port+) (= *ai-open* 0)) +ai-err-not-opened+)
         ((= dest 0) +ai-err-param+)
         ((= (thread-phase) 1) (set-thread-phase 0) 0)
@@ -193,8 +193,8 @@
            (let* ((now *cpu-insns*) (start (max now *ai-next*)))
              (setq *ai-next* (+ start (floor (* *ai-grain* +cpu-hz+) *ai-freq*)))
              (if (= (thread-block-until +w-sleep+ 0 *ai-next*) 1) (progn (set-thread-phase 1) 0) 0)))))
-(defvhle "sceAudioInGetStatus" () 0)
-(defvhle "sceAudioInGetAdopt" () 1)
+(defvhle "sceAudioInGetStatus" :ret :u32 :args ((select :u32)) 0)
+(defvhle "sceAudioInGetAdopt" :ret :u32 :args ((type :u32)) 1)
 
 (defun audio-say ()
   "--log 2: the frames the ports gave and the sink took"

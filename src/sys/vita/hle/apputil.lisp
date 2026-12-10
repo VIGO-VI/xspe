@@ -143,24 +143,24 @@
     (setq *stage-top* top)
     r))
 
-(defvhle "sceAppUtilSaveDataSlotCreate" (id param)
+(defvhle "sceAppUtilSaveDataSlotCreate" :ret :u32 :args ((id :u32) (param :addr) (point :u32))
   (cond ((or (>= id +save-slots+) (= param 0)) +au-err-param+)
         ((= (slot-exists-p id) 1) +au-err-slot-exists+)
         (t (let* ((top *stage-top*) (b (stage-alloc +slot-param-size+)))
              (guest-move b param +slot-param-size+)
              (let ((r (slot-write id b))) (setq *stage-top* top) (if (= r 1) 0 +au-err-no-space+))))))
 
-(defvhle "sceAppUtilSaveDataSlotDelete" (id)
+(defvhle "sceAppUtilSaveDataSlotDelete" :ret :u32 :args ((id :u32) (point :u32))
   (cond ((>= id +save-slots+) +au-err-param+)
         ((= (slot-exists-p id) 0) +au-err-slot-not-found+)
         (t (with-slot-path (id) (host-fs-unlink g *io-len*)) 0)))
 
-(defvhle "sceAppUtilSaveDataSlotGetParam" (id param)
+(defvhle "sceAppUtilSaveDataSlotGetParam" :ret :u32 :args ((id :u32) (param :addr) (point :u32))
   (cond ((or (>= id +save-slots+) (= param 0)) +au-err-param+)
         ((= (slot-read id param) 0) +au-err-slot-not-found+)
         (t (mem-write 32 param 0 :le) 0)))                  ; the status: the slot is fine
 
-(defvhle "sceAppUtilSaveDataSlotSetParam" (id param)
+(defvhle "sceAppUtilSaveDataSlotSetParam" :ret :u32 :args ((id :u32) (param :addr) (point :u32))
   (cond ((or (>= id +save-slots+) (= param 0)) +au-err-param+)
         ((= (slot-exists-p id) 0) +au-err-slot-not-found+)
         (t (let* ((top *stage-top*) (b (stage-alloc +slot-param-size+)))
@@ -187,7 +187,7 @@
                 ((= mode 2) (fs-mkdirs g *io-len*) (host-fs-mkdir g *io-len*) 1)
                 (t (fs-write-at g *io-len* buf (if (= buf 0) 0 size) off (if (= mode 1) 1 0))))))))
 
-(defvhle "sceAppUtilSaveDataDataSave" (slot files count point required)
+(defvhle "sceAppUtilSaveDataDataSave" :ret :u32 :args ((slot :addr) (files :addr) (count :u32) (point :u32) (required :addr))
   (let ((id (if (= slot 0) 0 (mem-read 32 slot :le))) (given (if (= slot 0) 0 (mem-read 32 (+ slot 4) :le)))
         (ok 1))
     (declare (type u32 ok))
@@ -204,7 +204,7 @@
                      (setq *stage-top* top)
                      (if (= r 1) 0 +au-err-no-space+))))))))
 
-(defvhle "sceAppUtilSaveDataDataRemove" (slot items count)
+(defvhle "sceAppUtilSaveDataDataRemove" :ret :u32 :args ((slot :addr) (items :addr) (count :u32) (point :u32))
   (if (or (and (/= slot 0) (>= (mem-read 32 slot :le) +save-slots+)) (> count 1024))
       +au-err-param+
       (progn
@@ -215,14 +215,14 @@
           (with-slot-path ((mem-read 32 slot :le)) (host-fs-unlink g *io-len*)))
         0)))
 
-(defvhle "sceAppUtilSaveDataGetQuota" (quota used)
+(defvhle "sceAppUtilSaveDataGetQuota" :ret :u32 :args ((quota :addr) (used :addr) (point :u32))
   (if (and (= quota 0) (= used 0))
       +au-err-param+
       (progn (unless (= quota 0) (mem-write 32 quota #x10000 :le))
              (unless (= used 0) (mem-write 32 used 0 :le))
              0)))
-(defvhle "sceAppUtilSaveDataMount" () 0)
-(defvhle "sceAppUtilSaveDataUmount" () 0)
+(defvhle "sceAppUtilSaveDataMount" :ret :u32 :args () 0)
+(defvhle "sceAppUtilSaveDataUmount" :ret :u32 :args () 0)
 
 (defun safemem (buf size off save)
   (declare (type u32 buf size save) (type u64 off))
@@ -233,8 +233,8 @@
           (if (= save 1)
               (if (= (fs-write-at g *io-len* buf size off 0) 1) size +au-err-no-space+)
               (progn (fs-read-at g *io-len* buf size off) size))))))
-(defvhle "sceAppUtilSaveSafeMemory" (buf size off) (safemem buf size off 1))
-(defvhle "sceAppUtilLoadSafeMemory" (buf size off) (safemem buf size off 0))
+(defvhle "sceAppUtilSaveSafeMemory" :ret :u32 :args ((buf :addr) (size :u32) (off :u64)) (safemem buf size off 1))
+(defvhle "sceAppUtilLoadSafeMemory" :ret :u32 :args ((buf :addr) (size :u32) (off :u64)) (safemem buf size off 0))
 
 ;;; ---- add-on content ------------------------------------------------------------------------------
 
@@ -252,34 +252,34 @@
             (with-guest-path (g) ("ux0:addcont/" (:guest +game-title+) "/" (:guest id))
               (let ((g (io-path g))) (if (= (host-fs-stat g *io-len*) +host-fs-isdir+) 1 0)))))))
 
-(defvhle "sceAppUtilDrmOpen" (id)
+(defvhle "sceAppUtilDrmOpen" :ret :u32 :args ((id :u32))
   (cond ((= id 0) +au-err-param+) ((= (addcont-p id) 1) 0) (t (io-error 2))))
-(defvhle "sceAppUtilDrmClose" (id)
+(defvhle "sceAppUtilDrmClose" :ret :u32 :args ((id :u32))
   (cond ((= id 0) +au-err-param+) ((= (addcont-p id) 1) 0) (t +au-err-not-mounted+)))
-(defvhle "sceAppUtilAddcontMount" (id)
+(defvhle "sceAppUtilAddcontMount" :ret :u32 :args ((id :u32))
   (cond ((= id 0) +au-err-param+) ((= (addcont-p id) 1) 0) (t (io-error 2))))
-(defvhle "sceAppUtilAddcontUmount" () 0)
+(defvhle "sceAppUtilAddcontUmount" :ret :u32 :args () 0)
 
 ;; no application event came (sceAppUtilReceiveAppEvent says none): there is nothing to parse
-(defvhle "sceAppUtilAppEventParseLiveArea" () +au-err-param+)
-(defvhle "sceAppUtilAppEventParseNpBasicJoinablePresence" () +au-err-param+)
-(defvhle "sceAppUtilAppEventParseNpAppDataMessage" () +au-err-param+)
-(defvhle "sceAppUtilAppEventParseNearGift" () +au-err-param+)
-(defvhle "sceAppUtilAppEventParseNpInviteMessage" () +au-err-param+)
-(defvhle "sceAppUtilAppEventParseSessionInvitation" () +au-err-param+)
-(defvhle "sceAppUtilAppEventParseGameCustomData" () +au-err-param+)
+(defvhle "sceAppUtilAppEventParseLiveArea" :ret :u32 :args () +au-err-param+)
+(defvhle "sceAppUtilAppEventParseNpBasicJoinablePresence" :ret :u32 :args () +au-err-param+)
+(defvhle "sceAppUtilAppEventParseNpAppDataMessage" :ret :u32 :args () +au-err-param+)
+(defvhle "sceAppUtilAppEventParseNearGift" :ret :u32 :args () +au-err-param+)
+(defvhle "sceAppUtilAppEventParseNpInviteMessage" :ret :u32 :args () +au-err-param+)
+(defvhle "sceAppUtilAppEventParseSessionInvitation" :ret :u32 :args () +au-err-param+)
+(defvhle "sceAppUtilAppEventParseGameCustomData" :ret :u32 :args () +au-err-param+)
 ;; the store and the web browser are the system's applications, which this console does not have
-(defvhle "sceAppUtilStoreBrowse" () +au-err-param+)
-(defvhle "sceAppUtilLaunchWebBrowser" () +au-err-param+)
+(defvhle "sceAppUtilStoreBrowse" :ret :u32 :args () +au-err-param+)
+(defvhle "sceAppUtilLaunchWebBrowser" :ret :u32 :args () +au-err-param+)
 ;; background downloads: none (SceAppUtilBgdlStatus zeroed)
-(defvhle "sceAppUtilBgdlGetStatus" (out) (unless (= out 0) (guest-zero out 16)) 0)
+(defvhle "sceAppUtilBgdlGetStatus" :ret :u32 :args ((out :u32)) (unless (= out 0) (guest-zero out 16)) 0)
 
 ;;; ---- SceRegMgr: every key reads as 0 or empty -------------------------------------------------------
 
-(defvhle "sceRegMgrGetKeyInt" (category name out) (unless (= out 0) (mem-write 32 out 0 :le)) 0)
-(defvhle "sceRegMgrGetKeyStr" (category name out size) (unless (or (= out 0) (= size 0)) (guest-zero out size)) 0)
-(defvhle "sceRegMgrGetKeyBin" (category name out size) (unless (or (= out 0) (= size 0)) (guest-zero out size)) 0)
-(defvhle "sceRegMgrSetKeyInt" () 0)
-(defvhle "sceRegMgrSetKeyStr" () 0)
-(defvhle "sceRegMgrSetKeyBin" () 0)
-(defvhle "sceRegMgrGetRegVersion" (out) (unless (= out 0) (guest-zero out 4)) 0)
+(defvhle "sceRegMgrGetKeyInt" :ret :u32 :args ((category :u32) (name :u32) (out :u32)) (unless (= out 0) (mem-write 32 out 0 :le)) 0)
+(defvhle "sceRegMgrGetKeyStr" :ret :u32 :args ((category :u32) (name :u32) (out :u32) (size :u32)) (unless (or (= out 0) (= size 0)) (guest-zero out size)) 0)
+(defvhle "sceRegMgrGetKeyBin" :ret :u32 :args ((category :u32) (name :u32) (out :u32) (size :u32)) (unless (or (= out 0) (= size 0)) (guest-zero out size)) 0)
+(defvhle "sceRegMgrSetKeyInt" :ret :u32 :args () 0)
+(defvhle "sceRegMgrSetKeyStr" :ret :u32 :args () 0)
+(defvhle "sceRegMgrSetKeyBin" :ret :u32 :args () 0)
+(defvhle "sceRegMgrGetRegVersion" :ret :u32 :args ((out :u32)) (unless (= out 0) (guest-zero out 4)) 0)

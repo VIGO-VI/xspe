@@ -1,23 +1,32 @@
 ;;;; hle.lisp - the HLE of the Vita's system libraries: functions by NID, their arguments where AAPCS32 puts them.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;;   (defvhle "sceKernelDelayThread" (usec) body...)
+;;;;   (defvhle "sceKernelDelayThread" :ret :i32 :args ((delay :u32)) body...)
 ;;;;
-;;;; defines the HLE of the system function of that name. Its NID, its
-;;;; arguments' types and places and its result's are the NID table's
-;;;; (nidtab.lisp, generated from ScarletNX's .hook specs): each parameter is
-;;;; bound to its argument, read where the procedure call standard put it
-;;;; [AAPCS32] (a core register, an even pair of them, the stack above SP, an
-;;;; S or D register), a 32-bit one as a u32 and a 64-bit one as a u64, and
-;;;; the body's value is the result, in R0 (R0 and R1 for 64 bits, S0 or D0 for
-;;;; a float). A body may name fewer parameters than the function has. CPU
-;;;; is the A32 state. A function the table does not have is declared with its
-;;;; NID and 32-bit arguments in the core registers and the stack:
+;;;; declares the system function of that name with its prototype in the
+;;;; shared grammar of hooks (src/core/hook.lisp; ABI :aapcs32), and defines
+;;;; its HLE. Its NID is the NID table's (nidtab.lisp, generated from
+;;;; ScarletNX's .hook specs); the prototypes were written into the forms by
+;;;; a script from the same table's types [SCARLETNX] (a function the table
+;;;; has only from vita-headers' names, nidmore.lisp, keeps its parameters
+;;;; as :u32 and a :u32 result). Each argument is read where the procedure
+;;;; call standard puts it [AAPCS32] (a core register, an even pair of them,
+;;;; the stack above SP, an S or D register: core's HOOK-LAYOUT), a 32-bit one
+;;;; as a u32 and a 64-bit one as a u64; a stack argument only when the body
+;;;; names it. The body's value is the result, in R0 (R0 and R1 for 64 bits,
+;;;; S0 or D0 for a float; a :void function's in R0 too). CPU is the A32
+;;;; state. The older form (defvhle "name" (params) body...) takes the
+;;;; types and places from the table, the body naming its first arguments. A
+;;;; function the table does not have is declared with its NID:
 ;;;;
-;;;;   (defvhle-nid #xC1727F59 "sceKernelGetStdin" () body...)
+;;;;   (defvhle-nid #xC1727F59 "sceKernelGetStdin" :ret :u32 :args () body...)
+;;;;
+;;;; The hooks are installed by :import (the NID imports): the default;
+;;;; :via :none declares a function and defines no HLE.
 ;;;;
 ;;;; (defvhle-todo "name" ...) names functions known to have no HLE yet: each
-;;;; logs its first call and returns 0. Every Vita NID names one function
+;;;; logs its first call and returns 0; a name followed by a prototype's
+;;;; plist declares it too. Every Vita NID names one function
 ;;;; wherever it is imported from, so a function is found by its NID alone.
 ;;;;
 ;;;; This area is detachable (machine.cmake: an HLE area): the loader and the
@@ -82,45 +91,93 @@
       (:s `(cpu-set-vfp-s cpu 0 (wrap 32 ,v)))
       (:d (progn type `(cpu-set-vfp-d cpu 0 (wrap 64 ,v)))))))
 
-(defmacro defvhle (name params &body body)
-  (let ((decl (vnid-decl-by-name name)))
-    (unless decl (error "defvhle: ~A is not in the NID table (defvhle-nid gives its NID)" name))
-    (destructuring-bind (nid fname family ret ret-place args variadic) decl
-      (declare (ignore fname family variadic))
-      ;; a spec that declares fewer arguments than the body names (ScarletNX's "f()" for a function it
-      ;; answers without them): the rest are 32-bit, after the declared ones in R0-R3 and on the stack
-      (when (> (length params) (length args))
-        (unless (loop for a in args for i from 0 always (equal (third a) (list :r i)))
-          (error "defvhle ~A: ~D parameters, the function has ~D" name (length params) (length args)))
-        (setq args (append args (loop for i from (length args) below (length params)
-                                      collect (list "a" :u32 (if (< i 4) (list :r i) (list :stack (* 4 (- i 4)))))))))
-      (let ((d (register-vhle name nid nil)))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *vita-vias* '(:import) "the ways the Vita installs a hook: its NID imports")
+
+  (defun vhle-names-p (sym form)
+    (cond ((eq form sym) t) ((consp form) (or (vhle-names-p sym (car form)) (vhle-names-p sym (cdr form)))) (t nil)))
+
+  (defun vhle-proto (name plist)
+    "PLIST's prototype checked and declared (*hook-decls*, ABI :aapcs32) -> its :via"
+    (hook-check-proto name plist)
+    (let ((via (hook-check-via name plist *vita-vias* :import)))
+      (hook-declare name (list :abi :aapcs32 :ret (getf plist :ret) :args (getf plist :args)
+                               :variadic (or (getf plist :variadic) 0) :effects (or (getf plist :effects) :any)
+                               :via via))
+      via))
+
+  (defun vhle-typed (name nid plist body)
+    "the DEFUN of a typed declaration: each argument read at its AAPCS32 place (a stack one only when the body
+     names it), the result written at its place"
+    (unless (eq (vhle-proto name plist) :none)
+      (let* ((args (getf plist :args)) (variadic (eql (getf plist :variadic) 1))
+             (ret (if (eq (getf plist :ret) :void) :u32 (getf plist :ret)))
+             (bound (loop for a in args for place in (hook-layout :aapcs32 args variadic)
+                          unless (and (eq (first place) :stack) (not (vhle-names-p (first a) body)))
+                            collect (list (first a) (place-read place (second a)))))
+             (d (register-vhle name nid nil)))
         `(defun ,(vd-sym d) (cpu)
            (declare (type arm cpu) (ignorable cpu))
-           (let ,(loop for p in params for a in args
-                       collect `(,p ,(place-read (third a) (second a))))
-             (declare (ignorable ,@params))
+           (let ,bound
+             (declare (ignorable ,@(mapcar #'first bound)))
              (let ((v (progn ,@body)))
                ;; a call that switched threads or blocked (thread.lisp) leaves the registers alone
-               (when (= *cpu-pc-set* 0) ,(result-write ret-place ret 'v))))
+               (when (= *cpu-pc-set* 0) ,(result-write (hook-ret-place :aapcs32 ret variadic) ret 'v))))
            nil)))))
 
-(defmacro defvhle-nid (nid name params &body body)
-  (let ((d (register-vhle name nid nil)))
-    `(defun ,(vd-sym d) (cpu)
-       (declare (type arm cpu) (ignorable cpu))
-       (let ,(loop for p in params for i from 0
-                   collect `(,p ,(if (< i 4) `(aref (arm-r cpu) ,i) `(mem-read 32 (wrap 32 (+ (aref (arm-r cpu) 13) ,(* 4 (- i 4)))) :le))))
-         (declare (ignorable ,@params))
-         (let ((v (progn ,@body)))
-           (when (= *cpu-pc-set* 0) (setf (aref (arm-r cpu) 0) (wrap 32 v)))))
-       nil)))
+(defmacro defvhle (name &rest proto-and-body)
+  (let ((decl (vnid-decl-by-name name)))
+    (unless decl (error "defvhle: ~A is not in the NID table (defvhle-nid gives its NID)" name))
+    (if (keywordp (first proto-and-body))
+        (multiple-value-bind (plist body) (hook-split proto-and-body)
+          (vhle-typed name (first decl) plist body))
+        (let ((params (first proto-and-body)) (body (rest proto-and-body)))
+          (destructuring-bind (nid fname family ret ret-place args variadic) decl
+            (declare (ignore fname family variadic))
+            ;; a spec that declares fewer arguments than the body names (ScarletNX's "f()" for a function it
+            ;; answers without them): the rest are 32-bit, after the declared ones in R0-R3 and on the stack
+            (when (> (length params) (length args))
+              (unless (loop for a in args for i from 0 always (equal (third a) (list :r i)))
+                (error "defvhle ~A: ~D parameters, the function has ~D" name (length params) (length args)))
+              (setq args (append args (loop for i from (length args) below (length params)
+                                            collect (list "a" :u32 (if (< i 4) (list :r i) (list :stack (* 4 (- i 4)))))))))
+            (vhle-proto name (list :ret ret :args (loop for p in params for a in args collect (list p (second a)))))
+            (let ((d (register-vhle name nid nil)))
+              `(defun ,(vd-sym d) (cpu)
+                 (declare (type arm cpu) (ignorable cpu))
+                 (let ,(loop for p in params for a in args
+                             collect `(,p ,(place-read (third a) (second a))))
+                   (declare (ignorable ,@params))
+                   (let ((v (progn ,@body)))
+                     ;; a call that switched threads or blocked (thread.lisp) leaves the registers alone
+                     (when (= *cpu-pc-set* 0) ,(result-write ret-place ret 'v))))
+                 nil)))))))
 
+(defmacro defvhle-nid (nid name &rest proto-and-body)
+  (if (keywordp (first proto-and-body))
+      (multiple-value-bind (plist body) (hook-split proto-and-body)
+        (vhle-typed name nid plist body))
+      (let* ((params (first proto-and-body)) (body (rest proto-and-body)) (d (register-vhle name nid nil)))
+        (vhle-proto name (list :ret :u32 :args (mapcar (lambda (p) (list p :u32)) params)))
+        `(defun ,(vd-sym d) (cpu)
+           (declare (type arm cpu) (ignorable cpu))
+           (let ,(loop for p in params for i from 0
+                       collect `(,p ,(if (< i 4) `(aref (arm-r cpu) ,i) `(mem-read 32 (wrap 32 (+ (aref (arm-r cpu) 13) ,(* 4 (- i 4)))) :le))))
+             (declare (ignorable ,@params))
+             (let ((v (progn ,@body)))
+               (when (= *cpu-pc-set* 0) (setf (aref (arm-r cpu) 0) (wrap 32 v)))))
+           nil))))
+
+;; each NAME of NAMES may be followed by the plist of its prototype
 (defmacro defvhle-todo (&rest names)
-  (dolist (n names)
-    (let ((decl (vnid-decl-by-name n)))
-      (unless decl (error "defvhle-todo: ~A is not in the NID table" n))
-      (register-vhle n (first decl) t)))
+  (loop while names
+        do (let ((n (pop names)) (plist nil))
+             (loop while (and names (keywordp (first names)))
+                   do (setq plist (append plist (list (pop names) (pop names)))))
+             (let ((decl (vnid-decl-by-name n)))
+               (unless decl (error "defvhle-todo: ~A is not in the NID table" n))
+               (unless (and plist (eq (vhle-proto n plist) :none))
+                 (register-vhle n (first decl) t)))))
   nil)
 
 ;;; ---- the dispatch, generated once every defvhle is loaded -------------------------------------------

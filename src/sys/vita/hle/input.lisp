@@ -61,9 +61,9 @@
   (declare (type u32 port data count))
   (or (> port 1) (= data 0) (< count 1) (> count 64)))
 
-(defvhle "sceTouchPeek" (port data count)
+(defvhle "sceTouchPeek" :ret :u32 :args ((port :u32) (data :addr) (count :u32))
   (if (touch-args-bad port data count) +touch-err-arg+ (touch-peek port data count)))
-(defvhle "sceTouchPeek2" (port data count)
+(defvhle "sceTouchPeek2" :ret :u32 :args ((port :u32) (data :u32) (count :u32))
   (if (touch-args-bad port data count) +touch-err-arg+ (touch-peek port data count)))
 ;; a read waits for the next sample, which the console takes at each vblank (sys.lisp's pad read)
 (defun touch-read (port data count)
@@ -72,17 +72,17 @@
         ((= (thread-phase) 1) (set-thread-phase 0) (touch-peek port data count))
         ((= (thread-block-until +w-vblank+ 0 *dsp-next-vblank*) 1) (set-thread-phase 1) 0)
         (t (touch-peek port data count))))
-(defvhle "sceTouchRead" (port data count) (touch-read port data count))
-(defvhle "sceTouchRead2" (port data count) (touch-read port data count))
+(defvhle "sceTouchRead" :ret :u32 :args ((port :u32) (data :addr) (count :u32)) (touch-read port data count))
+(defvhle "sceTouchRead2" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (touch-read port data count))
 
-(defvhle "sceTouchSetSamplingState" (port state)
+(defvhle "sceTouchSetSamplingState" :ret :u32 :args ((port :u32) (state :u32))
   (if (or (> port 1) (> state 1)) +touch-err-arg+ (progn (setf (aref *touch-sampling* port) state) 0)))
-(defvhle "sceTouchGetSamplingState" (port out)
+(defvhle "sceTouchGetSamplingState" :ret :u32 :args ((port :u32) (out :u32))
   (if (or (> port 1) (= out 0)) +touch-err-arg+ (progn (mem-write 32 out (aref *touch-sampling* port) :le) 0)))
 
 ;; SceTouchPanelInfo (#x30 bytes): the active area's and the display's corners (16 bits each), then the
 ;; force's minimum and maximum (a byte each)
-(defvhle "sceTouchGetPanelInfo" (port info)
+(defvhle "sceTouchGetPanelInfo" :ret :u32 :args ((port :u32) (info :addr))
   (if (or (> port 1) (= info 0))
       +touch-err-arg+
       (progn
@@ -94,9 +94,9 @@
         (mem-write 8 (+ info 16) 1)
         (mem-write 8 (+ info 17) 128)
         0)))
-(defvhle "sceTouchEnableTouchForce" (port) (if (> port 1) +touch-err-arg+ 0))
-(defvhle "sceTouchDisableTouchForce" (port) (if (> port 1) +touch-err-arg+ 0))
-(defvhle "sceTouchEnableIdleTimerCancelSetting" () 0)
+(defvhle "sceTouchEnableTouchForce" :ret :u32 :args ((port :u32)) (if (> port 1) +touch-err-arg+ 0))
+(defvhle "sceTouchDisableTouchForce" :ret :u32 :args ((port :u32)) (if (> port 1) +touch-err-arg+ 0))
+(defvhle "sceTouchEnableIdleTimerCancelSetting" :ret :u32 :args () 0)
 
 ;;; ---- the motion sensors --------------------------------------------------------------------------
 
@@ -110,7 +110,7 @@
 ;; SceMotionState (#xF8 bytes): the time stamp, the acceleration and angular velocity (3 floats each),
 ;; the orientation as a quaternion (#x28) and a rotation matrix (#x38), the NED matrix (#x78), the basic
 ;; orientation (#xBC), the host's time stamp (#xC8), the magnetic field's stability (#xF4: 2 stable)
-(defvhle "sceMotionGetState" (out)
+(defvhle "sceMotionGetState" :ret :u32 :args ((out :addr))
   (if (= out 0)
       #x80360200                                         ; SCE_MOTION_ERROR_DATA_INVALID
       (let ((us (process-usec)))
@@ -128,7 +128,7 @@
 
 ;; SceMotionSensorState (#x40 bytes): the accelerometer and the gyro (3 floats each), the time stamp (#x24),
 ;; the count of states asked (#x28), the host's time stamp (#x30); NUM records
-(defvhle "sceMotionGetSensorState" (out num)
+(defvhle "sceMotionGetSensorState" :ret :u32 :args ((out :u32) (num :u32))
   (if (or (= out 0) (= num 0) (> num 64))
       #x80360200
       (let ((us (process-usec)))
@@ -143,23 +143,23 @@
         0)))
 
 ;; the basic orientation: face up, (0 0 1)
-(defvhle "sceMotionGetBasicOrientation" (out)
+(defvhle "sceMotionGetBasicOrientation" :ret :u32 :args ((out :u32))
   (if (= out 0) #x80360200 (progn (guest-zero out 12) (mem-write 32 (+ out 8) +f32-one+ :le) 0)))
-(defvhle "sceMotionStartSampling" ()
+(defvhle "sceMotionStartSampling" :ret :u32 :args ()
   (if (= *motion-sampling* 1) #x80360207 (progn (setq *motion-sampling* 1) 0)))   ; ALREADY_SAMPLING
-(defvhle "sceMotionStopSampling" ()
+(defvhle "sceMotionStopSampling" :ret :u32 :args ()
   (if (= *motion-sampling* 0) #x80360206 (progn (setq *motion-sampling* 0) 0)))   ; NOT_SAMPLING
-(defvhle "sceMotionReset" () 0)
-(defvhle "sceMotionRotateYaw" () 0)
-(defvhle "sceMotionSetTiltCorrection" () 0)
-(defvhle "sceMotionGetTiltCorrection" () 0)
-(defvhle "sceMotionSetDeadband" () 0)
-(defvhle "sceMotionGetDeadband" () 0)
-(defvhle "sceMotionSetGyroBiasCorrection" () 0)
-(defvhle "sceMotionGetGyroBiasCorrection" () 0)
-(defvhle "sceMotionMagnetometerOn" () 0)
-(defvhle "sceMotionMagnetometerOff" () 0)
-(defvhle "sceMotionGetMagnetometerState" () 0)
+(defvhle "sceMotionReset" :ret :u32 :args () 0)
+(defvhle "sceMotionRotateYaw" :ret :u32 :args () 0)
+(defvhle "sceMotionSetTiltCorrection" :ret :u32 :args () 0)
+(defvhle "sceMotionGetTiltCorrection" :ret :u32 :args () 0)
+(defvhle "sceMotionSetDeadband" :ret :u32 :args () 0)
+(defvhle "sceMotionGetDeadband" :ret :u32 :args () 0)
+(defvhle "sceMotionSetGyroBiasCorrection" :ret :u32 :args () 0)
+(defvhle "sceMotionGetGyroBiasCorrection" :ret :u32 :args () 0)
+(defvhle "sceMotionMagnetometerOn" :ret :u32 :args () 0)
+(defvhle "sceMotionMagnetometerOff" :ret :u32 :args () 0)
+(defvhle "sceMotionGetMagnetometerState" :ret :u32 :args () 0)
 
 ;;; ---- SceCtrl's other calls ---------------------------------------------------------------------------
 
@@ -181,10 +181,10 @@
          ((> ,port 1) +ctrl-err-no-device+)
          (t ,@body)))
 
-(defvhle "sceCtrlPeekBufferPositiveExt" (port data count) (ctrl-port-checked (port data count) (ctrl-peek data count)))
-(defvhle "sceCtrlPeekBufferPositiveExt2" (port data count) (ctrl-port-checked (port data count) (ctrl-peek data count)))
-(defvhle "sceCtrlPeekBufferNegative" (port data count) (ctrl-port-checked (port data count) (ctrl-negative data count)))
-(defvhle "sceCtrlPeekBufferNegative2" (port data count) (ctrl-port-checked (port data count) (ctrl-negative data count)))
+(defvhle "sceCtrlPeekBufferPositiveExt" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-port-checked (port data count) (ctrl-peek data count)))
+(defvhle "sceCtrlPeekBufferPositiveExt2" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-port-checked (port data count) (ctrl-peek data count)))
+(defvhle "sceCtrlPeekBufferNegative" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-port-checked (port data count) (ctrl-negative data count)))
+(defvhle "sceCtrlPeekBufferNegative2" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-port-checked (port data count) (ctrl-negative data count)))
 
 (defun ctrl-read (port data count negative)
   "the read forms: the next sample's (at the next vblank)"
@@ -194,32 +194,32 @@
         ((= (thread-phase) 1) (set-thread-phase 0) (if (= negative 1) (ctrl-negative data count) (ctrl-peek data count)))
         ((= (thread-block-until +w-vblank+ 0 *dsp-next-vblank*) 1) (set-thread-phase 1) 0)
         (t (if (= negative 1) (ctrl-negative data count) (ctrl-peek data count)))))
-(defvhle "sceCtrlReadBufferPositive2" (port data count) (ctrl-read port data count 0))
-(defvhle "sceCtrlReadBufferPositiveExt" (port data count) (ctrl-read port data count 0))
-(defvhle "sceCtrlReadBufferPositiveExt2" (port data count) (ctrl-read port data count 0))
-(defvhle "sceCtrlReadBufferNegative" (port data count) (ctrl-read port data count 1))
-(defvhle "sceCtrlReadBufferNegative2" (port data count) (ctrl-read port data count 1))
+(defvhle "sceCtrlReadBufferPositive2" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-read port data count 0))
+(defvhle "sceCtrlReadBufferPositiveExt" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-read port data count 0))
+(defvhle "sceCtrlReadBufferPositiveExt2" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-read port data count 0))
+(defvhle "sceCtrlReadBufferNegative" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-read port data count 1))
+(defvhle "sceCtrlReadBufferNegative2" :ret :u32 :args ((port :u32) (data :u32) (count :u32)) (ctrl-read port data count 1))
 
-(defvhle "sceCtrlGetSamplingMode" (out)
+(defvhle "sceCtrlGetSamplingMode" :ret :u32 :args ((out :u32))
   (if (= out 0) +ctrl-err-arg+ (progn (mem-write 32 out *ctrl-mode* :le) 0)))
-(defvhle "sceCtrlSetSamplingModeExt" (mode)
+(defvhle "sceCtrlSetSamplingModeExt" :ret :u32 :args ((mode :u32))
   (if (> mode 2) +ctrl-err-arg+ (let ((old *ctrl-mode*)) (setq *ctrl-mode* mode) old)))
-(defvhle "sceCtrlGetSamplingModeExt" (out)
+(defvhle "sceCtrlGetSamplingModeExt" :ret :u32 :args ((out :u32))
   (if (= out 0) +ctrl-err-arg+ (progn (mem-write 32 out *ctrl-mode* :le) 0)))
 
 ;; SceCtrlPortInfo (16 bytes): each port's controller type: port 0 SCE_CTRL_TYPE_VIRT (2), the others
 ;; unpaired (0) (unverified: what a Vita, not a PS TV, gives)
-(defvhle "sceCtrlGetControllerPortInfo" (info)
+(defvhle "sceCtrlGetControllerPortInfo" :ret :u32 :args ((info :u32))
   (if (= info 0) +ctrl-err-arg+ (progn (guest-zero info 16) (mem-write 8 info 2) 0)))
-(defvhle "sceCtrlIsMultiControllerSupported" () 0)
-(defvhle "sceCtrlGetBatteryInfo" (port out) (if (= out 0) +ctrl-err-arg+ +ctrl-err-no-device+))
+(defvhle "sceCtrlIsMultiControllerSupported" :ret :u32 :args () 0)
+(defvhle "sceCtrlGetBatteryInfo" :ret :u32 :args ((port :u32) (out :u32)) (if (= out 0) +ctrl-err-arg+ +ctrl-err-no-device+))
 ;; no vibration, light bar or rapid fire on this console's own controls
-(defvhle "sceCtrlSetActuator" (port state) (if (= state 0) +ctrl-err-arg+ +ctrl-err-no-device+))
-(defvhle "sceCtrlSetLightBar" (port) +ctrl-err-no-device+)
-(defvhle "sceCtrlResetLightBar" (port) +ctrl-err-no-device+)
-(defvhle "sceCtrlSetRapidFire" () 0)
-(defvhle "sceCtrlClearRapidFire" () 0)
-(defvhle "sceCtrlSetButtonIntercept" () 0)
-(defvhle "sceCtrlGetButtonIntercept" (out) (unless (= out 0) (mem-write 32 out 0 :le)) 0)
-(defvhle "sceCtrlSetAnalogStickCheckMode" () 0)
-(defvhle "sceCtrlSetAnalogStickCheckTarget" () 0)
+(defvhle "sceCtrlSetActuator" :ret :u32 :args ((port :u32) (state :u32)) (if (= state 0) +ctrl-err-arg+ +ctrl-err-no-device+))
+(defvhle "sceCtrlSetLightBar" :ret :u32 :args ((port :u32)) +ctrl-err-no-device+)
+(defvhle "sceCtrlResetLightBar" :ret :u32 :args ((port :u32)) +ctrl-err-no-device+)
+(defvhle "sceCtrlSetRapidFire" :ret :u32 :args () 0)
+(defvhle "sceCtrlClearRapidFire" :ret :u32 :args () 0)
+(defvhle "sceCtrlSetButtonIntercept" :ret :u32 :args () 0)
+(defvhle "sceCtrlGetButtonIntercept" :ret :u32 :args ((out :u32)) (unless (= out 0) (mem-write 32 out 0 :le)) 0)
+(defvhle "sceCtrlSetAnalogStickCheckMode" :ret :u32 :args () 0)
+(defvhle "sceCtrlSetAnalogStickCheckTarget" :ret :u32 :args () 0)

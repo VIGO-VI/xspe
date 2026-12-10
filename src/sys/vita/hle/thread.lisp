@@ -374,19 +374,19 @@
 
 (defun thread-returned () (thread-exit-current (gr 0)) nil)
 
-(defvhle "sceKernelCreateThread" (name entry prio stack-size attr)
+(defvhle "sceKernelCreateThread" :ret :u32 :args ((name :addr) (entry :u32) (prio :u32) (stack-size :u32) (attr :u32))
   (thread-new name entry prio stack-size attr))
 
-(defvhle "sceKernelStartThread" (uid size block)
+(defvhle "sceKernelStartThread" :ret :u32 :args ((uid :u32) (size :u32) (block :addr))
   (let ((i (thread-of-uid uid)))
     (cond ((= i +max-threads+) +kerr-unknown-thread+)
           ((/= (aref *thr-state* i) +thr-dormant+) +kerr-not-dormant+)
           (t (thread-start i size block) 0))))
 
-(defvhle "sceKernelExitThread" (status) (thread-exit-current status))
-(defvhle "sceKernelExitDeleteThread" (status) (thread-exit-current status))
+(defvhle "sceKernelExitThread" :ret :u32 :args ((status :u32)) (thread-exit-current status))
+(defvhle "sceKernelExitDeleteThread" :ret :u32 :args ((status :i32)) (thread-exit-current status))
 
-(defvhle "sceKernelDeleteThread" (uid)
+(defvhle "sceKernelDeleteThread" :ret :u32 :args ((uid :u32))
   (let ((i (thread-of-uid uid)))
     (if (or (= i +max-threads+) (= i 0) (= (aref *thr-state* i) +thr-run+) (= (aref *thr-state* i) +thr-blocked+))
         +kerr-unknown-thread+
@@ -404,10 +404,10 @@
           ((timeout-now-p timeout) +kerr-wait-timeout+)
           (t (thread-block +w-join+ uid (timeout-usec timeout)) 0))))
 
-(defvhle "sceKernelWaitThreadEnd" (uid status timeout) (wait-thread-end uid status timeout))
-(defvhle "sceKernelWaitThreadEndCB" (uid status timeout) (wait-thread-end uid status timeout))
+(defvhle "sceKernelWaitThreadEnd" :ret :u32 :args ((uid :u32) (status :addr) (timeout :addr)) (wait-thread-end uid status timeout))
+(defvhle "sceKernelWaitThreadEndCB" :ret :u32 :args ((uid :u32) (status :addr) (timeout :addr)) (wait-thread-end uid status timeout))
 
-(defvhle "sceKernelGetThreadId" () (aref *thr-uid* *cur-thread*))
+(defvhle "sceKernelGetThreadId" :ret :u32 :args () (aref *thr-uid* *cur-thread*))
 
 (defun delay (usec)
   "the current thread sleeps USEC microseconds (its call made again once: phase 1)"
@@ -415,21 +415,21 @@
   (if (= (thread-phase) 1)
       (progn (set-thread-phase 0) 0)
       (progn (when (= (thread-block +w-sleep+ 0 (max 1 usec)) 1) (set-thread-phase 1)) 0)))
-(defvhle "sceKernelDelayThread" (usec) (delay usec))
-(defvhle "sceKernelDelayThreadCB" (usec) (delay usec))
+(defvhle "sceKernelDelayThread" :ret :u32 :args ((usec :u32)) (delay usec))
+(defvhle "sceKernelDelayThreadCB" :ret :u32 :args ((usec :u32)) (delay usec))
 
-(defvhle "sceKernelGetThreadCurrentPriority" () (aref *thr-prio* *cur-thread*))
-(defvhle "sceKernelChangeThreadPriority" (uid prio)
+(defvhle "sceKernelGetThreadCurrentPriority" :ret :u32 :args () (aref *thr-prio* *cur-thread*))
+(defvhle "sceKernelChangeThreadPriority" :ret :u32 :args ((uid :u32) (prio :u32))
   (let ((i (if (= uid 0) *cur-thread* (thread-of-uid uid))))
     (if (= i +max-threads+) +kerr-unknown-thread+ (progn (setf (aref *thr-prio* i) prio) 0))))
-(defvhle "sceKernelCheckThreadStack" () #x4000)
-(defvhle "sceKernelGetThreadCpuAffinityMask" (uid) #x70000)
-(defvhle "sceKernelChangeThreadCpuAffinityMask" (uid) 0)
-(defvhle "sceKernelChangeThreadVfpException" () 0)
+(defvhle "sceKernelCheckThreadStack" :ret :u32 :args () #x4000)
+(defvhle "sceKernelGetThreadCpuAffinityMask" :ret :u32 :args ((uid :u32)) #x70000)
+(defvhle "sceKernelChangeThreadCpuAffinityMask" :ret :u32 :args ((uid :u32)) 0)
+(defvhle "sceKernelChangeThreadVfpException" :ret :u32 :args () 0)
 
 ;; SceKernelThreadInfo: size 0, process 4, name 8 (32), attr #x28, status #x2C, entry #x30, stack #x34,
 ;; stack size #x38, initial priority #x3C, current priority #x40, ... exit status #x50
-(defvhle "sceKernelGetThreadInfo" (uid info)
+(defvhle "sceKernelGetThreadInfo" :ret :u32 :args ((uid :u32) (info :addr))
   (let ((i (if (= uid 0) *cur-thread* (thread-of-uid uid))))
     (if (= i +max-threads+)
         +kerr-unknown-thread+
@@ -451,12 +451,12 @@
           0))))
 
 ;; the TLS area's slots: key K's word at 4 K (the TPIDRURO points at its middle) [SCARLETNX kernel.c]
-(defvhle "sceKernelGetTLSAddr" (key)
+(defvhle "sceKernelGetTLSAddr" :ret :u32 :args ((key :u32))
   (if (>= key #x200) 0 (+ (aref *thr-tls* *cur-thread*) (* 4 key))))
 
 ;;; ---- semaphores: a its count, b its maximum, c its attributes -------------------------------------
 
-(defvhle "sceKernelCreateSema" (name attr count max)
+(defvhle "sceKernelCreateSema" :ret :u32 :args ((name :addr) (attr :u32) (count :i32) (max :i32))
   (let ((o (obj-new +obj-sema+ name)))
     (if (= o +max-objects+)
         +kerr-no-memory+
@@ -470,27 +470,27 @@
           ((= (thread-timed-out-p) 1) +kerr-wait-timeout+)
           ((timeout-now-p timeout) +kerr-wait-timeout+)
           (t (thread-block +w-sema+ uid (timeout-usec timeout)) 0))))
-(defvhle "sceKernelWaitSema" (uid need timeout) (sema-wait uid need timeout))
-(defvhle "sceKernelWaitSemaCB" (uid need timeout) (sema-wait uid need timeout))
+(defvhle "sceKernelWaitSema" :ret :u32 :args ((uid :u32) (need :i32) (timeout :addr)) (sema-wait uid need timeout))
+(defvhle "sceKernelWaitSemaCB" :ret :u32 :args ((uid :u32) (need :i32) (timeout :addr)) (sema-wait uid need timeout))
 
-(defvhle "sceKernelPollSema" (uid need)
+(defvhle "sceKernelPollSema" :ret :u32 :args ((uid :u32) (need :i32))
   (let ((o (obj-of uid +obj-sema+)))
     (cond ((= o +max-objects+) +kerr-unknown-uid+)
           ((>= (aref *obj-a* o) need) (setf (aref *obj-a* o) (- (aref *obj-a* o) need)) 0)
           (t +kerr-sema-zero+))))
 
-(defvhle "sceKernelSignalSema" (uid n)
+(defvhle "sceKernelSignalSema" :ret :u32 :args ((uid :u32) (n :i32))
   (let ((o (obj-of uid +obj-sema+)))
     (cond ((= o +max-objects+) +kerr-unknown-uid+)
           ((> (+ (aref *obj-a* o) n) (aref *obj-b* o)) +kerr-sema-ovf+)
           (t (setf (aref *obj-a* o) (+ (aref *obj-a* o) n)) (thread-wake +w-sema+ uid) 0))))
 
-(defvhle "sceKernelDeleteSema" (uid)
+(defvhle "sceKernelDeleteSema" :ret :u32 :args ((uid :u32))
   (let ((o (obj-of uid +obj-sema+)))
     (if (= o +max-objects+) +kerr-unknown-uid+ (progn (obj-delete o) (thread-wake +w-sema+ uid) 0))))
 
 ;; SceKernelSemaInfo: size 0, uid 4, name 8 (32), attr #x28, initial count #x2C, count #x30, max #x34, waiting #x38
-(defvhle "sceKernelGetSemaInfo" (uid info size)
+(defvhle "sceKernelGetSemaInfo" :ret :u32 :args ((uid :u32) (info :addr) (size :u32))
   (let ((o (obj-of uid +obj-sema+)))
     (if (= o +max-objects+)
         +kerr-unknown-uid+
@@ -523,7 +523,7 @@
              (thread-wake kind key))
            0)))
 
-(defvhle "sceKernelCreateMutex" (name attr count)
+(defvhle "sceKernelCreateMutex" :ret :u32 :args ((name :addr) (attr :u32) (count :i32))
   (let ((o (obj-new +obj-mutex+ name)))
     (if (= o +max-objects+)
         +kerr-no-memory+
@@ -533,19 +533,19 @@
 (defmacro with-mutex ((o uid) &body body)
   `(let ((,o (obj-of ,uid +obj-mutex+))) (if (= ,o +max-objects+) +kerr-unknown-uid+ (progn ,@body))))
 
-(defvhle "sceKernelLockMutex" (uid count timeout) (with-mutex (o uid) (mutex-lock o +w-mutex+ uid count timeout)))
-(defvhle "sceKernelLockMutexCB" (uid count timeout) (with-mutex (o uid) (mutex-lock o +w-mutex+ uid count timeout)))
-(defvhle "sceKernelTryLockMutex" (uid count)
+(defvhle "sceKernelLockMutex" :ret :u32 :args ((uid :u32) (count :i32) (timeout :addr)) (with-mutex (o uid) (mutex-lock o +w-mutex+ uid count timeout)))
+(defvhle "sceKernelLockMutexCB" :ret :u32 :args ((uid :u32) (count :i32) (timeout :addr)) (with-mutex (o uid) (mutex-lock o +w-mutex+ uid count timeout)))
+(defvhle "sceKernelTryLockMutex" :ret :u32 :args ((uid :u32) (count :i32))
   (with-mutex (o uid)
     (if (or (= (aref *obj-a* o) 0) (= (aref *obj-a* o) (+ *cur-thread* 1)))
         (mutex-lock o +w-mutex+ uid count 0)
         #x80028145)))                                        ; SCE_KERNEL_ERROR_MUTEX_FAILED_TO_OWN
-(defvhle "sceKernelUnlockMutex" (uid count) (with-mutex (o uid) (mutex-unlock o +w-mutex+ uid count)))
-(defvhle "sceKernelDeleteMutex" (uid) (with-mutex (o uid) (obj-delete o) (thread-wake +w-mutex+ uid) 0))
+(defvhle "sceKernelUnlockMutex" :ret :u32 :args ((uid :u32) (count :i32)) (with-mutex (o uid) (mutex-unlock o +w-mutex+ uid count)))
+(defvhle "sceKernelDeleteMutex" :ret :u32 :args ((uid :u32)) (with-mutex (o uid) (obj-delete o) (thread-wake +w-mutex+ uid) 0))
 
 ;;; ---- lightweight mutexes: a mutex whose UID is the first word of the guest's work area ------------------
 
-(defvhle "sceKernelCreateLwMutex" (work name attr count)
+(defvhle "sceKernelCreateLwMutex" :ret :u32 :args ((work :addr) (name :addr) (attr :u32) (count :i32))
   (let ((o (obj-new +obj-lwmutex+ name)))
     (if (= o +max-objects+)
         +kerr-no-memory+
@@ -559,18 +559,18 @@
   `(let ((,o (obj-of (mem-read 32 ,work :le) +obj-lwmutex+)))
      (if (= ,o +max-objects+) +kerr-unknown-uid+ (progn ,@body))))
 
-(defvhle "sceKernelLockLwMutex" (work count timeout)
+(defvhle "sceKernelLockLwMutex" :ret :u32 :args ((work :u32) (count :i32) (timeout :addr))
   (with-lwmutex (o work) (mutex-lock o +w-lwmutex+ work count timeout)))
-(defvhle "sceKernelLockLwMutexCB" (work count timeout)
+(defvhle "sceKernelLockLwMutexCB" :ret :u32 :args ((work :u32) (count :i32) (timeout :addr))
   (with-lwmutex (o work) (mutex-lock o +w-lwmutex+ work count timeout)))
-(defvhle "sceKernelTryLockLwMutex" (work count)
+(defvhle "sceKernelTryLockLwMutex" :ret :u32 :args ((work :u32) (count :i32))
   (with-lwmutex (o work)
     (if (or (= (aref *obj-a* o) 0) (= (aref *obj-a* o) (+ *cur-thread* 1)))
         (mutex-lock o +w-lwmutex+ work count 0)
         #x80028185)))                                        ; SCE_KERNEL_ERROR_LW_MUTEX_FAILED_TO_OWN
-(defvhle "sceKernelUnlockLwMutex" (work count) (with-lwmutex (o work) (mutex-unlock o +w-lwmutex+ work count)))
-(defvhle "sceKernelUnlockLwMutex2" (work count) (with-lwmutex (o work) (mutex-unlock o +w-lwmutex+ work count)))
-(defvhle "sceKernelDeleteLwMutex" (work)
+(defvhle "sceKernelUnlockLwMutex" :ret :u32 :args ((work :u32) (count :i32)) (with-lwmutex (o work) (mutex-unlock o +w-lwmutex+ work count)))
+(defvhle "sceKernelUnlockLwMutex2" :ret :u32 :args ((work :u32) (count :i32)) (with-lwmutex (o work) (mutex-unlock o +w-lwmutex+ work count)))
+(defvhle "sceKernelDeleteLwMutex" :ret :u32 :args ((work :addr))
   (with-lwmutex (o work) (obj-delete o) (mem-write 32 work 0 :le) (thread-wake +w-lwmutex+ work) 0))
 
 ;;; ---- event flags: a the pattern, b the attributes ---------------------------------------------------
@@ -588,7 +588,7 @@
           1)
         0)))
 
-(defvhle "sceKernelCreateEventFlag" (name attr pattern)
+(defvhle "sceKernelCreateEventFlag" :ret :u32 :args ((name :addr) (attr :u32) (pattern :u32))
   (let ((o (obj-new +obj-evf+ name)))
     (if (= o +max-objects+)
         +kerr-no-memory+
@@ -603,22 +603,22 @@
            (unless (= out 0) (mem-write 32 out (aref *obj-a* o) :le))
            +kerr-wait-timeout+)
           (t (thread-block +w-evf+ uid (timeout-usec timeout)) 0))))
-(defvhle "sceKernelWaitEventFlag" (uid bits mode out timeout) (evf-wait uid bits mode out timeout))
-(defvhle "sceKernelWaitEventFlagCB" (uid bits mode out timeout) (evf-wait uid bits mode out timeout))
-(defvhle "sceKernelPollEventFlag" (uid bits mode out)
+(defvhle "sceKernelWaitEventFlag" :ret :u32 :args ((uid :u32) (bits :u32) (mode :u32) (out :addr) (timeout :addr)) (evf-wait uid bits mode out timeout))
+(defvhle "sceKernelWaitEventFlagCB" :ret :u32 :args ((uid :u32) (bits :u32) (mode :u32) (out :addr) (timeout :addr)) (evf-wait uid bits mode out timeout))
+(defvhle "sceKernelPollEventFlag" :ret :u32 :args ((uid :u32) (bits :u32) (mode :u32) (out :u32))
   (let ((o (obj-of uid +obj-evf+)))
     (cond ((= o +max-objects+) +kerr-unknown-uid+)
           ((= (evf-match o bits mode out) 1) 0)
           (t +kerr-evf-cond+))))
-(defvhle "sceKernelSetEventFlag" (uid pattern)
+(defvhle "sceKernelSetEventFlag" :ret :u32 :args ((uid :u32) (pattern :u32))
   (let ((o (obj-of uid +obj-evf+)))
     (if (= o +max-objects+)
         +kerr-unknown-uid+
         (progn (setf (aref *obj-a* o) (logior (aref *obj-a* o) pattern)) (thread-wake +w-evf+ uid) 0))))
-(defvhle "sceKernelClearEventFlag" (uid pattern)
+(defvhle "sceKernelClearEventFlag" :ret :u32 :args ((uid :u32) (pattern :u32))
   (let ((o (obj-of uid +obj-evf+)))
     (if (= o +max-objects+) +kerr-unknown-uid+ (progn (setf (aref *obj-a* o) (logand (aref *obj-a* o) pattern)) 0))))
-(defvhle "sceKernelDeleteEventFlag" (uid)
+(defvhle "sceKernelDeleteEventFlag" :ret :u32 :args ((uid :u32))
   (let ((o (obj-of uid +obj-evf+)))
     (if (= o +max-objects+) +kerr-unknown-uid+ (progn (obj-delete o) (thread-wake +w-evf+ uid) 0))))
 
@@ -650,7 +650,7 @@
                   (aref *thr-result* i))
            (progn (thread-block mkind mkey 0) 0))))))
 
-(defvhle "sceKernelCreateCond" (name attr mutex)
+(defvhle "sceKernelCreateCond" :ret :u32 :args ((name :addr) (attr :u32) (mutex :u32))
   (let ((o (obj-new +obj-cond+ name)))
     (if (= o +max-objects+) +kerr-no-memory+ (progn (setf (aref *obj-a* o) mutex) (obj-uid o)))))
 (defun kcond-wait (uid timeout)
@@ -660,17 +660,17 @@
         +kerr-unknown-uid+
         (let ((m (obj-of (aref *obj-a* c) +obj-mutex+)))
           (if (= m +max-objects+) +kerr-unknown-uid+ (cond-wait +w-cond+ uid m +w-mutex+ (aref *obj-a* c) timeout))))))
-(defvhle "sceKernelWaitCond" (uid timeout) (kcond-wait uid timeout))
-(defvhle "sceKernelWaitCondCB" (uid timeout) (kcond-wait uid timeout))
-(defvhle "sceKernelSignalCond" (uid) (thread-wake-one +w-cond+ uid) 0)
-(defvhle "sceKernelSignalCondAll" (uid)
+(defvhle "sceKernelWaitCond" :ret :u32 :args ((uid :u32) (timeout :addr)) (kcond-wait uid timeout))
+(defvhle "sceKernelWaitCondCB" :ret :u32 :args ((uid :u32) (timeout :addr)) (kcond-wait uid timeout))
+(defvhle "sceKernelSignalCond" :ret :u32 :args ((uid :u32)) (thread-wake-one +w-cond+ uid) 0)
+(defvhle "sceKernelSignalCondAll" :ret :u32 :args ((uid :u32))
   (loop while (= (thread-wake-one +w-cond+ uid) 1))
   0)
-(defvhle "sceKernelDeleteCond" (uid)
+(defvhle "sceKernelDeleteCond" :ret :u32 :args ((uid :u32))
   (let ((o (obj-of uid +obj-cond+))) (if (= o +max-objects+) +kerr-unknown-uid+ (progn (obj-delete o) 0))))
 
 ;; lightweight conditions: the UID in the first word of the work area, a the lightweight mutex's work area
-(defvhle "sceKernelCreateLwCond" (work name attr mutex-work)
+(defvhle "sceKernelCreateLwCond" :ret :u32 :args ((work :addr) (name :addr) (attr :u32) (mutex-work :addr) (options :u32))
   (let ((o (obj-new +obj-lwcond+ name)))
     (if (= o +max-objects+)
         +kerr-no-memory+
@@ -685,19 +685,19 @@
         +kerr-unknown-uid+
         (let* ((mw (aref *obj-a* c)) (m (obj-of (mem-read 32 mw :le) +obj-lwmutex+)))
           (if (= m +max-objects+) +kerr-unknown-uid+ (cond-wait +w-lwcond+ work m +w-lwmutex+ mw timeout))))))
-(defvhle "sceKernelWaitLwCond" (work timeout) (lwcond-wait work timeout))
-(defvhle "sceKernelWaitLwCondCB" (work timeout) (lwcond-wait work timeout))
-(defvhle "sceKernelSignalLwCond" (work) (thread-wake-one +w-lwcond+ work) 0)
-(defvhle "sceKernelSignalLwCondAll" (work)
+(defvhle "sceKernelWaitLwCond" :ret :u32 :args ((work :u32) (timeout :addr)) (lwcond-wait work timeout))
+(defvhle "sceKernelWaitLwCondCB" :ret :u32 :args ((work :u32) (timeout :addr)) (lwcond-wait work timeout))
+(defvhle "sceKernelSignalLwCond" :ret :u32 :args ((work :u32)) (thread-wake-one +w-lwcond+ work) 0)
+(defvhle "sceKernelSignalLwCondAll" :ret :u32 :args ((work :u32))
   (loop while (= (thread-wake-one +w-lwcond+ work) 1))
   0)
-(defvhle "sceKernelSignalLwCondTo" (work uid)
+(defvhle "sceKernelSignalLwCondTo" :ret :u32 :args ((work :u32) (uid :u32))
   (let ((i (thread-of-uid uid)))
     (when (and (< i +max-threads+) (= (aref *thr-state* i) +thr-blocked+) (= (aref *thr-wait-kind* i) +w-lwcond+)
                (= (aref *thr-wait-obj* i) work))
       (setf (aref *thr-state* i) +thr-run+ (aref *thr-wake-at* i) 0 (aref *thr-signaled* i) 1))
     0))
-(defvhle "sceKernelDeleteLwCond" (work)
+(defvhle "sceKernelDeleteLwCond" :ret :u32 :args ((work :addr))
   (let ((o (obj-of (mem-read 32 work :le) +obj-lwcond+)))
     (if (= o +max-objects+) +kerr-unknown-uid+ (progn (obj-delete o) (mem-write 32 work 0 :le) 0))))
 
@@ -706,7 +706,7 @@
 (defconstant +w-rwlock+ 10)
 (defconstant +w-signal+ 11)
 
-(defvhle "sceKernelCreateRWLock" (name attr)
+(defvhle "sceKernelCreateRWLock" :ret :u32 :args ((name :addr) (attr :u32))
   (let ((o (obj-new +obj-rwlock+ name)))
     (if (= o +max-objects+) +kerr-no-memory+ (progn (setf (aref *obj-d* o) attr) (obj-uid o)))))
 
@@ -737,16 +737,16 @@
              (when (= (aref *obj-c* o) 0) (thread-wake +w-rwlock+ uid))
              0))))
 
-(defvhle "sceKernelLockReadRWLock" (uid timeout) (rwlock-lock uid 0 timeout))
-(defvhle "sceKernelLockReadRWLockCB" (uid timeout) (rwlock-lock uid 0 timeout))
-(defvhle "sceKernelLockWriteRWLock" (uid timeout) (rwlock-lock uid 1 timeout))
-(defvhle "sceKernelLockWriteRWLockCB" (uid timeout) (rwlock-lock uid 1 timeout))
-(defvhle "sceKernelUnlockReadRWLock" (uid) (rwlock-unlock uid 0))
-(defvhle "sceKernelUnlockWriteRWLock" (uid) (rwlock-unlock uid 1))
-(defvhle "sceKernelDeleteRWLock" (uid)
+(defvhle "sceKernelLockReadRWLock" :ret :u32 :args ((uid :u32) (timeout :addr)) (rwlock-lock uid 0 timeout))
+(defvhle "sceKernelLockReadRWLockCB" :ret :u32 :args ((uid :u32) (timeout :addr)) (rwlock-lock uid 0 timeout))
+(defvhle "sceKernelLockWriteRWLock" :ret :u32 :args ((uid :u32) (timeout :addr)) (rwlock-lock uid 1 timeout))
+(defvhle "sceKernelLockWriteRWLockCB" :ret :u32 :args ((uid :u32) (timeout :addr)) (rwlock-lock uid 1 timeout))
+(defvhle "sceKernelUnlockReadRWLock" :ret :u32 :args ((uid :u32)) (rwlock-unlock uid 0))
+(defvhle "sceKernelUnlockWriteRWLock" :ret :u32 :args ((uid :u32)) (rwlock-unlock uid 1))
+(defvhle "sceKernelDeleteRWLock" :ret :u32 :args ((uid :u32))
   (let ((o (obj-of uid +obj-rwlock+)))
     (if (= o +max-objects+) +kerr-unknown-uid+ (progn (obj-delete o) (thread-wake +w-rwlock+ uid) 0))))
-(defvhle "sceKernelCloseMutex" () 0)
+(defvhle "sceKernelCloseMutex" :ret :u32 :args () 0)
 
 ;;; ---- thread signals: sceKernelSendSignal sets the thread's flag; its next wait takes it ------------------
 
@@ -756,9 +756,9 @@
     (cond ((= (aref *thr-signaled* i) 2) (setf (aref *thr-signaled* i) 0) 0)
           ((or (= (thread-timed-out-p) 1) (timeout-now-p timeout)) +kerr-wait-timeout+)
           (t (thread-block +w-signal+ (aref *thr-uid* i) (timeout-usec timeout)) 0))))
-(defvhle "sceKernelWaitSignal" (a b timeout) (signal-wait timeout))
-(defvhle "sceKernelWaitSignalCB" (a b timeout) (signal-wait timeout))
-(defvhle "sceKernelSendSignal" (uid)
+(defvhle "sceKernelWaitSignal" :ret :u32 :args ((a :u32) (b :u32) (timeout :addr)) (signal-wait timeout))
+(defvhle "sceKernelWaitSignalCB" :ret :u32 :args ((a :u32) (b :u32) (timeout :addr)) (signal-wait timeout))
+(defvhle "sceKernelSendSignal" :ret :u32 :args ((uid :u32))
   (let ((i (thread-of-uid uid)))
     (if (= i +max-threads+)
         +kerr-unknown-thread+

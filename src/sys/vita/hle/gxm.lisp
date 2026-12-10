@@ -143,7 +143,7 @@
 
 ;; SceGxmInitializeParams: flags, the display queue's most pending entries, its callback, the size of an
 ;; entry's data, the parameter buffer's size
-(defvhle "sceGxmInitialize" (params)
+(defvhle "sceGxmInitialize" :ret :u32 :args ((params :addr))
   (cond ((= *gxm-on* 1) +gxm-already-initialized+)
         ((= params 0) +gxm-invalid-pointer+)
         (t
@@ -168,7 +168,7 @@
                        (setq *gxm-on* 1)
                        0))))))))
 
-(defvhle "sceGxmTerminate" () (setq *gxm-on* 0) 0)
+(defvhle "sceGxmTerminate" :ret :u32 :args () (setq *gxm-on* 0) 0)
 
 (defun gxm-dq-ready ()
   "1 when the oldest entry's scenes are done by the vertical blank the display thread waits for"
@@ -176,7 +176,7 @@
 
 ;; the display queue's thread (its own NID: no game imports it): the callback of the oldest entry at the
 ;; first vertical blank after the GPU has done its scenes, returning here, then the next entry
-(defvhle-nid #xF7A0D150 "_xspeGxmDisplayQueueLoop" ()
+(defvhle-nid #xF7A0D150 "_xspeGxmDisplayQueueLoop" :ret :u32 :args ()
   (gpu-tick)
   (when (= *gxm-dq-busy* 1)
     ;; the callback returned: the entry is shown
@@ -202,7 +202,7 @@
   0)
 
 ;; sceGxmDisplayQueueAddEntry(old, new, data): the data copied for the callback; a full queue waits
-(defvhle "sceGxmDisplayQueueAddEntry" (old-buffer new-buffer data)
+(defvhle "sceGxmDisplayQueueAddEntry" :ret :u32 :args ((old-buffer :u32) (new-buffer :u32) (data :addr))
   (cond ((= *gxm-on* 0) +gxm-uninitialized+)
         ((>= *gxm-dq-count* *gxm-dq-max*)
          (thread-block-until +w-gxm+ 1 0)
@@ -218,7 +218,7 @@
            (thread-wake +w-gxm+ 0)
            0))))
 
-(defvhle "sceGxmDisplayQueueFinish" ()
+(defvhle "sceGxmDisplayQueueFinish" :ret :u32 :args ()
   (if (and (= *gxm-on* 1) (> *gxm-dq-count* 0))
       (progn (thread-block-until +w-gxm+ 1 0) 0)
       0))
@@ -230,31 +230,31 @@
       (progn (thread-block-until +w-sleep+ 0 *gpu-done-at*) 0)
       0))
 
-(defvhle "sceGxmFinish" () (gxm-wait-gpu))
-(defvhle "sceGxmTransferFinish" () (gxm-wait-gpu))
-(defvhle "sceGxmPadHeartbeat" () 0)
-(defvhle "sceGxmPushUserMarker" () 0)
-(defvhle "sceGxmPopUserMarker" () 0)
+(defvhle "sceGxmFinish" :ret :u32 :args () (gxm-wait-gpu))
+(defvhle "sceGxmTransferFinish" :ret :u32 :args () (gxm-wait-gpu))
+(defvhle "sceGxmPadHeartbeat" :ret :u32 :args () 0)
+(defvhle "sceGxmPushUserMarker" :ret :u32 :args () 0)
+(defvhle "sceGxmPopUserMarker" :ret :u32 :args () 0)
 
-(defvhle "sceGxmMapMemory" (base size)
+(defvhle "sceGxmMapMemory" :ret :u32 :args ((base :addr) (size :u32))
   (cond ((= base 0) +gxm-invalid-pointer+)
         ((/= (logand (logior base size) #xFFF) 0) +gxm-invalid-alignment+)
         ((= size 0) +gxm-invalid-value+)
         (t (say 2 "gxm: mapped " (hex base 8) " " (hex size 1)) 0)))
-(defvhle "sceGxmUnmapMemory" (base) (if (= base 0) +gxm-invalid-value+ 0))
+(defvhle "sceGxmUnmapMemory" :ret :u32 :args ((base :u32)) (if (= base 0) +gxm-invalid-value+ 0))
 ;; the programs' code is read from the GXPs: the USSE offset is the address
-(defvhle "sceGxmMapVertexUsseMemory" (base size offset)
+(defvhle "sceGxmMapVertexUsseMemory" :ret :u32 :args ((base :u32) (size :u32) (offset :addr))
   (if (or (= base 0) (= offset 0)) +gxm-invalid-pointer+ (progn (mem-write 32 offset base :le) 0)))
-(defvhle "sceGxmMapFragmentUsseMemory" (base size offset)
+(defvhle "sceGxmMapFragmentUsseMemory" :ret :u32 :args ((base :u32) (size :u32) (offset :addr))
   (if (or (= base 0) (= offset 0)) +gxm-invalid-pointer+ (progn (mem-write 32 offset base :le) 0)))
-(defvhle "sceGxmUnmapVertexUsseMemory" () 0)
-(defvhle "sceGxmUnmapFragmentUsseMemory" () 0)
+(defvhle "sceGxmUnmapVertexUsseMemory" :ret :u32 :args () 0)
+(defvhle "sceGxmUnmapFragmentUsseMemory" :ret :u32 :args () 0)
 
 ;;; ---- contexts, targets, surfaces, sync objects -------------------------------------------------------------
 
 ;; SceGxmContextParams: host memory (the handle), its size, the VDM ring, the vertex ring (16, 20), the
 ;; fragment ring (24, 28), the fragment USSE ring
-(defvhle "sceGxmCreateContext" (params out)
+(defvhle "sceGxmCreateContext" :ret :u32 :args ((params :addr) (out :addr))
   (cond ((= *gxm-on* 0) +gxm-uninitialized+)
         ((or (= params 0) (= out 0)) +gxm-invalid-pointer+)
         ((/= *gxm-context* 0) +gxm-out-of-memory+)
@@ -266,11 +266,11 @@
            (mem-write 32 out *gxm-context* :le)
            0)))
 
-(defvhle "sceGxmDestroyContext" (context)
+(defvhle "sceGxmDestroyContext" :ret :u32 :args ((context :u32))
   (if (ctx-ok context) (progn (setq *gxm-context* 0) 0) +gxm-invalid-pointer+))
 
 ;; SceGxmRenderTargetParams: flags, width and height (16 bits each), scenes per frame and multisample mode
-(defvhle "sceGxmCreateRenderTarget" (params out)
+(defvhle "sceGxmCreateRenderTarget" :ret :u32 :args ((params :addr) (out :addr))
   (if (or (= params 0) (= out 0))
       +gxm-invalid-pointer+
       (let ((size (mem-read 32 (+ params 4) :le)) (slot +gxm-targets+))
@@ -288,14 +288,14 @@
   (let ((i (floor (- h +gxm-target-handle+) 16)))
     (if (and (>= h +gxm-target-handle+) (< i +gxm-targets+) (/= (aref *gxm-target-w* i) 0)) i +gxm-targets+)))
 
-(defvhle "sceGxmDestroyRenderTarget" (target)
+(defvhle "sceGxmDestroyRenderTarget" :ret :u32 :args ((target :u32))
   (let ((i (gxm-target-index target)))
     (if (= i +gxm-targets+) +gxm-invalid-pointer+ (progn (setf (aref *gxm-target-w* i) 0) 0))))
 ;; the driver memory a target takes, which the game allocates and maps (this driver leaves it unused)
-(defvhle "sceGxmGetRenderTargetMemSize" (params size) (unless (= size 0) (mem-write 32 size #x200000 :le)) 0)
-(defvhle "sceGxmRenderTargetGetDriverMemBlock" (target out) (unless (= out 0) (mem-write 32 out 0 :le)) 0)
+(defvhle "sceGxmGetRenderTargetMemSize" :ret :u32 :args ((params :u32) (size :addr)) (unless (= size 0) (mem-write 32 size #x200000 :le)) 0)
+(defvhle "sceGxmRenderTargetGetDriverMemBlock" :ret :u32 :args ((target :u32) (out :addr)) (unless (= out 0) (mem-write 32 out 0 :le)) 0)
 
-(defvhle "sceGxmColorSurfaceInit" (surface format type mode size width height stride data)
+(defvhle "sceGxmColorSurfaceInit" :ret :u32 :args ((surface :addr) (format :u32) (type :u32) (mode :u32) (size :u32) (width :u32) (height :u32) (stride :u32) (data :u32))
   (cond ((= surface 0) +gxm-invalid-pointer+)
         ((or (= width 0) (= height 0) (> width 4096) (> height 4096) (< stride width)) +gxm-invalid-value+)
         ((/= (logand data 3) 0) +gxm-invalid-alignment+)
@@ -306,12 +306,12 @@
            (mem-write 32 (+ surface 24) type :le) (mem-write 32 (+ surface 28) size :le)
            (mem-write 32 (+ surface 40) (logior (- width 1) (ash (- height 1) 16)) :le)
            0)))
-(defvhle "sceGxmColorSurfaceInitDisabled" (surface)
+(defvhle "sceGxmColorSurfaceInitDisabled" :ret :u32 :args ((surface :addr))
   (if (= surface 0) +gxm-invalid-pointer+ (progn (guest-zero surface 48) 0)))
-(defvhle "sceGxmColorSurfaceGetData" (i) (mem-read 32 (+ i 16) :le))
-(defvhle "sceGxmColorSurfaceGetStrideInPixels" (i) (mem-read 32 (+ i 12) :le))
+(defvhle "sceGxmColorSurfaceGetData" :ret :u32 :args ((i :addr)) (mem-read 32 (+ i 16) :le))
+(defvhle "sceGxmColorSurfaceGetStrideInPixels" :ret :u32 :args ((i :addr)) (mem-read 32 (+ i 12) :le))
 ;; (surface, xMin, yMin, xMax, yMax)
-(defvhle "sceGxmColorSurfaceSetClip" ()
+(defvhle "sceGxmColorSurfaceSetClip" :ret :u32 :args ()
   (let ((s (gr 0)))
     (if (= s 0)
         +gxm-invalid-pointer+
@@ -319,10 +319,10 @@
                (mem-write 32 (+ s 40) (logior (logand (gr 3) #xFFFF)
                                               (ash (logand (mem-read 32 (gr 13) :le) #xFFFF) 16)) :le)
                0))))
-(defvhle "sceGxmColorSurfaceSetGammaMode" ()
+(defvhle "sceGxmColorSurfaceSetGammaMode" :ret :u32 :args ()
   (if (= (gr 0) 0) +gxm-invalid-pointer+ (progn (mem-write 32 (+ (gr 0) 32) (gr 1) :le) 0)))
 
-(defvhle "sceGxmDepthStencilSurfaceInit" (surface format type stride data value)
+(defvhle "sceGxmDepthStencilSurfaceInit" :ret :u32 :args ((surface :addr) (format :u32) (type :u32) (stride :u32) (data :u32) (value :u32))
   (cond ((= surface 0) +gxm-invalid-pointer+)
         ((> stride #x7FFF) +gxm-invalid-value+)
         (t (mem-write 32 surface (logior (logand (ash format -12) #x3FFF) (ash stride 17)
@@ -337,21 +337,21 @@
       (let ((c (logand (mem-read 32 surface :le) (lognot bit))))
         (mem-write 32 surface (logior c (if (= enable 0) 0 bit)) :le)
         0)))
-(defvhle "sceGxmDepthStencilSurfaceSetForceLoadMode" (surface enable) (gxm-depth-force surface enable #x4000))
-(defvhle "sceGxmDepthStencilSurfaceSetForceStoreMode" (surface enable) (gxm-depth-force surface enable #x8000))
+(defvhle "sceGxmDepthStencilSurfaceSetForceLoadMode" :ret :u32 :args ((surface :addr) (enable :u32)) (gxm-depth-force surface enable #x4000))
+(defvhle "sceGxmDepthStencilSurfaceSetForceStoreMode" :ret :u32 :args ((surface :addr) (enable :u32)) (gxm-depth-force surface enable #x8000))
 
-(defvhle "sceGxmSyncObjectCreate" (out)
+(defvhle "sceGxmSyncObjectCreate" :ret :u32 :args ((out :addr))
   (if (= out 0) +gxm-invalid-pointer+ (progn (mem-write 32 out +gxm-sync-handle+ :le) 0)))
-(defvhle "sceGxmSyncObjectDestroy" () 0)
+(defvhle "sceGxmSyncObjectDestroy" :ret :u32 :args () 0)
 
 ;;; ---- the notifications ---------------------------------------------------------------------------------
 
-(defvhle "sceGxmGetNotificationRegion" ()
+(defvhle "sceGxmGetNotificationRegion" :ret :u32 :args ()
   (when (= *gxm-notes* 0) (setq *gxm-notes* (mem-alloc 0 #x1000 #x1000)))
   *gxm-notes*)
 
 ;; met once its address holds its value: the thread waits for the GPU to write it (made again when woken)
-(defvhle "sceGxmNotificationWait" (n)
+(defvhle "sceGxmNotificationWait" :ret :u32 :args ((n :addr))
   (if (= n 0)
       +gxm-invalid-pointer+
       (progn
@@ -362,7 +362,7 @@
 
 ;;; ---- scenes and draws --------------------------------------------------------------------------------------
 
-(defvhle "sceGxmBeginScene" (context flags target valid-region vertex-sync fragment-sync color depth)
+(defvhle "sceGxmBeginScene" :ret :u32 :args ((context :u32) (flags :u32) (target :u32) (valid-region :addr) (vertex-sync :u32) (fragment-sync :u32) (color :addr) (depth :addr))
   (let ((g *sgx*) (i (gxm-target-index target)))
     (declare (type u32 i))
     (cond ((not (ctx-ok context)) +gxm-invalid-pointer+)
@@ -401,7 +401,7 @@
              (gxm-event g +gxm-event-scene-begin+)
              0)))))
 
-(defvhle "sceGxmEndScene" (context vertex-notification fragment-notification)
+(defvhle "sceGxmEndScene" :ret :u32 :args ((context :u32) (vertex-notification :addr) (fragment-notification :addr))
   (let ((g *sgx*))
     (cond ((not (ctx-ok context)) +gxm-invalid-pointer+)
           ((= (sgx-in-scene g) 0) +gxm-not-within-scene+)
@@ -452,15 +452,15 @@
            (gxm-event g +gxm-event-draw+)
            0)))
 
-(defvhle "sceGxmDraw" (context type format indices count)
+(defvhle "sceGxmDraw" :ret :u32 :args ((context :u32) (type :u32) (format :u32) (indices :u32) (count :u32))
   (if (ctx-ok context) (hle-gxm-draw *sgx* type format indices count 1) +gxm-invalid-pointer+))
 
 ;;; ---- precomputed draws and fragment states: their words (program, extra data, then a draw's type, index
 ;;; format, indices, count) in the game's memory; the extra data holds a draw's 16 streams or a state's 14
 ;;; uniform buffers
 
-(defvhle "sceGxmGetPrecomputedDrawSize" () 64)
-(defvhle "sceGxmGetPrecomputedFragmentStateSize" () 56)
+(defvhle "sceGxmGetPrecomputedDrawSize" :ret :u32 :args () 64)
+(defvhle "sceGxmGetPrecomputedFragmentStateSize" :ret :u32 :args () 56)
 (defun gxm-precomputed-init (state program extra bytes)
   (declare (type u32 state program extra bytes))
   (cond ((or (= state 0) (= program 0) (= extra 0)) +gxm-invalid-pointer+)
@@ -468,26 +468,26 @@
         (t (guest-zero state 24) (guest-zero extra bytes)
            (mem-write 32 state program :le) (mem-write 32 (+ state 4) extra :le)
            0)))
-(defvhle "sceGxmPrecomputedDrawInit" (state program extra) (gxm-precomputed-init state program extra 64))
-(defvhle "sceGxmPrecomputedFragmentStateInit" (state program extra) (gxm-precomputed-init state program extra 56))
-(defvhle "sceGxmPrecomputedDrawSetVertexStream" (state index value)
+(defvhle "sceGxmPrecomputedDrawInit" :ret :u32 :args ((state :addr) (program :u32) (extra :addr)) (gxm-precomputed-init state program extra 64))
+(defvhle "sceGxmPrecomputedFragmentStateInit" :ret :u32 :args ((state :addr) (program :u32) (extra :addr)) (gxm-precomputed-init state program extra 56))
+(defvhle "sceGxmPrecomputedDrawSetVertexStream" :ret :u32 :args ((state :addr) (index :u32) (value :u32))
   (cond ((= state 0) +gxm-invalid-pointer+) ((>= index 16) +gxm-invalid-value+)
         (t (mem-write 32 (+ (mem-read 32 (+ state 4) :le) (* 4 index)) value :le) 0)))
-(defvhle "sceGxmPrecomputedDrawSetParams" (state type format indices count)
+(defvhle "sceGxmPrecomputedDrawSetParams" :ret :u32 :args ((state :addr) (type :u32) (format :u32) (indices :u32) (count :u32))
   (if (or (= state 0) (= indices 0))
       +gxm-invalid-pointer+
       (progn (mem-write 32 (+ state 8) type :le) (mem-write 32 (+ state 12) format :le)
              (mem-write 32 (+ state 16) indices :le) (mem-write 32 (+ state 20) count :le) 0)))
-(defvhle "sceGxmPrecomputedFragmentStateSetUniformBuffer" (state index value)
+(defvhle "sceGxmPrecomputedFragmentStateSetUniformBuffer" :ret :u32 :args ((state :addr) (index :u32) (value :u32))
   (cond ((= state 0) +gxm-invalid-pointer+) ((>= index 14) +gxm-invalid-value+)
         (t (mem-write 32 (+ (mem-read 32 (+ state 4) :le) (* 4 index)) value :le) 0)))
-(defvhle "sceGxmSetPrecomputedFragmentState" (context state)
+(defvhle "sceGxmSetPrecomputedFragmentState" :ret :u32 :args ((context :u32) (state :addr))
   (when (and (ctx-ok context) (/= state 0))
     (setq *gxm-fp* (mem-read 32 state :le))
     (let ((extra (mem-read 32 (+ state 4) :le)))
       (dotimes (i 14) (setf (aref (sgx-uniform *sgx*) (+ 16 i)) (mem-read 32 (+ extra (* 4 i)) :le)))))
   0)
-(defvhle "sceGxmDrawPrecomputed" (context d)
+(defvhle "sceGxmDrawPrecomputed" :ret :u32 :args ((context :u32) (d :addr))
   (if (or (not (ctx-ok context)) (= d 0))
       +gxm-invalid-pointer+
       (let ((extra (mem-read 32 (+ d 4) :le)))
@@ -500,10 +500,10 @@
 
 ;;; ---- the draw state -------------------------------------------------------------------------------------
 
-(defvhle "sceGxmSetVertexProgram" (context vertex-program) (when (ctx-ok context) (setq *gxm-vp* vertex-program)) 0)
-(defvhle "sceGxmSetFragmentProgram" (context fragment-program)
+(defvhle "sceGxmSetVertexProgram" :ret :u32 :args ((context :u32) (vertex-program :u32)) (when (ctx-ok context) (setq *gxm-vp* vertex-program)) 0)
+(defvhle "sceGxmSetFragmentProgram" :ret :u32 :args ((context :u32) (fragment-program :u32))
   (when (ctx-ok context) (setq *gxm-fp* fragment-program)) 0)
-(defvhle "sceGxmSetVertexStream" (context index data)
+(defvhle "sceGxmSetVertexStream" :ret :u32 :args ((context :u32) (index :u32) (data :u32))
   (cond ((not (ctx-ok context)) +gxm-invalid-pointer+) ((>= index 16) +gxm-invalid-value+)
         (t (setf (aref (sgx-stream-address *sgx*) index) data) 0)))
 
@@ -523,15 +523,15 @@
                    (isa.gxm::gxm-texture-name-say fmt)
                    (say 0 " (" (hex fmt 8) ") is not drawn: its format is not described"))))
              0))))
-(defvhle "sceGxmSetFragmentTexture" (context index texture)
+(defvhle "sceGxmSetFragmentTexture" :ret :u32 :args ((context :u32) (index :u32) (texture :addr))
   (if (>= index 16) +gxm-invalid-value+ (gxm-set-texture context index texture)))
-(defvhle "sceGxmSetVertexTexture" (context index texture)
+(defvhle "sceGxmSetVertexTexture" :ret :u32 :args ((context :u32) (index :u32) (texture :addr))
   (if (>= index 4) +gxm-invalid-value+ (gxm-set-texture context (+ 16 index) texture)))
 
-(defvhle "sceGxmSetVertexUniformBuffer" (context index buffer)
+(defvhle "sceGxmSetVertexUniformBuffer" :ret :u32 :args ((context :u32) (index :u32) (buffer :u32))
   (cond ((not (ctx-ok context)) +gxm-invalid-pointer+) ((>= index 14) +gxm-invalid-value+)
         (t (setf (aref (sgx-uniform *sgx*) index) buffer) 0)))
-(defvhle "sceGxmSetFragmentUniformBuffer" (context index buffer)
+(defvhle "sceGxmSetFragmentUniformBuffer" :ret :u32 :args ((context :u32) (index :u32) (buffer :u32))
   (cond ((not (ctx-ok context)) +gxm-invalid-pointer+) ((>= index 14) +gxm-invalid-value+)
         (t (setf (aref (sgx-uniform *sgx*) (+ 16 index)) buffer) 0)))
 
@@ -559,8 +559,8 @@
                        (mem-write 32 out (+ ring used) :le)
                        (if (= fragment 1) (setq *gxm-fring-used* (+ used size)) (setq *gxm-vring-used* (+ used size)))
                        0)))))))
-(defvhle "sceGxmReserveVertexDefaultUniformBuffer" (context out) (gxm-reserve context out 0))
-(defvhle "sceGxmReserveFragmentDefaultUniformBuffer" (context out) (gxm-reserve context out 1))
+(defvhle "sceGxmReserveVertexDefaultUniformBuffer" :ret :u32 :args ((context :u32) (out :addr)) (gxm-reserve context out 0))
+(defvhle "sceGxmReserveFragmentDefaultUniformBuffer" :ret :u32 :args ((context :u32) (out :addr)) (gxm-reserve context out 1))
 
 (defun gxm-float-int (f)
   "F toward zero as an integer (two's complement in 32 bits), out of range saturated"
@@ -588,7 +588,7 @@
 ;; sceGxmSetUniformDataF(buffer, parameter, componentOffset, componentCount, data): the components from the
 ;; parameter's resource index, each in its type: a scalar array or one vector packed (a scalar a word), an
 ;; array of vectors each element aligned to 8 bytes (floats) or 4
-(defvhle "sceGxmSetUniformDataF" (buffer parameter offset count data)
+(defvhle "sceGxmSetUniformDataF" :ret :u32 :args ((buffer :addr) (parameter :addr) (offset :u32) (count :u32) (data :addr))
   (if (or (= buffer 0) (= parameter 0) (= data 0))
       +gxm-invalid-pointer+
       (if (/= (gxp-param-category parameter) 1)
@@ -633,18 +633,18 @@
   ("sceGxmSetViewportEnable" gxm-set-viewport-enable))
 
 ;; (context, func, stencilFail, depthFail, depthPass, compareMask, writeMask)
-(defvhle "sceGxmSetFrontStencilFunc" (context func stencil-fail depth-fail depth-pass compare-mask write-mask)
+(defvhle "sceGxmSetFrontStencilFunc" :ret :u32 :args ((context :u32) (func :u32) (stencil-fail :u32) (depth-fail :u32) (depth-pass :u32) (compare-mask :u32) (write-mask :u32))
   (when (ctx-ok context)
     (gxm-set-front-stencil-func *sgx* func stencil-fail depth-fail depth-pass compare-mask write-mask))
   0)
 
-(defvhle "sceGxmSetRegionClip" (context mode x-min y-min x-max y-max)
+(defvhle "sceGxmSetRegionClip" :ret :u32 :args ((context :u32) (mode :u32) (x-min :u32) (y-min :u32) (x-max :u32) (y-max :u32))
   (if (ctx-ok context)
       (progn (gxm-set-region-clip *sgx* mode x-min y-min x-max y-max) 0)
       +gxm-invalid-pointer+))
 
 ;; the floats in S0..S5, as the hard-float ABI passes them
-(defvhle "sceGxmSetViewport" (context x-offset x-scale y-offset y-scale z-offset z-scale)
+(defvhle "sceGxmSetViewport" :ret :u32 :args ((context :u32) (x-offset :f32) (x-scale :f32) (y-offset :f32) (y-scale :f32) (z-offset :f32) (z-scale :f32))
   (if (ctx-ok context)
       (progn (gxm-set-viewport *sgx* (bits-f32 x-offset) (bits-f32 x-scale) (bits-f32 y-offset) (bits-f32 y-scale)
                                (bits-f32 z-offset) (bits-f32 z-scale))
@@ -652,7 +652,7 @@
       +gxm-invalid-pointer+))
 
 ;; with no occlusion query drawn, every primitive counts as visible: the buffer all ones for the 4 cores
-(defvhle "sceGxmSetVisibilityBuffer" (context base stride)
+(defvhle "sceGxmSetVisibilityBuffer" :ret :u32 :args ((context :u32) (base :addr) (stride :u32))
   (cond ((not (ctx-ok context)) +gxm-invalid-pointer+)
         (t (when (and (/= base 0) (/= stride 0) (<= stride #x100000))
              (dotimes (i (* stride 4)) (mem-write 8 (+ base i) #xFF)))
@@ -660,20 +660,20 @@
 
 ;;; ---- the shader patcher and programs -----------------------------------------------------------------------
 
-(defvhle "sceGxmShaderPatcherCreate" (params out)
+(defvhle "sceGxmShaderPatcherCreate" :ret :u32 :args ((params :u32) (out :addr))
   (if (or (= params 0) (= out 0)) +gxm-invalid-pointer+ (progn (mem-write 32 out +gxm-patcher-handle+ :le) 0)))
-(defvhle "sceGxmShaderPatcherDestroy" () 0)
+(defvhle "sceGxmShaderPatcherDestroy" :ret :u32 :args () 0)
 ;; a registered program's ID is its GXP's address
-(defvhle "sceGxmShaderPatcherRegisterProgram" (patcher program id)
+(defvhle "sceGxmShaderPatcherRegisterProgram" :ret :u32 :args ((patcher :u32) (program :addr) (id :addr))
   (cond ((or (= program 0) (= id 0)) +gxm-invalid-pointer+)
         ((= (gxp-p program) 0) +gxm-invalid-value+)
         (t (mem-write 32 id program :le) 0)))
-(defvhle "sceGxmShaderPatcherUnregisterProgram" () 0)
-(defvhle "sceGxmShaderPatcherGetProgramFromId" (id) id)
+(defvhle "sceGxmShaderPatcherUnregisterProgram" :ret :u32 :args () 0)
+(defvhle "sceGxmShaderPatcherGetProgramFromId" :ret :u32 :args ((id :u32)) id)
 
 ;; SceGxmVertexAttribute (8 bytes): stream, offset, format, components, register; SceGxmVertexStream (4):
 ;; stride, index source
-(defvhle "sceGxmShaderPatcherCreateVertexProgram" (patcher program attributes attribute-count streams stream-count out)
+(defvhle "sceGxmShaderPatcherCreateVertexProgram" :ret :u32 :args ((patcher :u32) (program :u32) (attributes :addr) (attribute-count :u32) (streams :addr) (stream-count :u32) (out :addr))
   (cond ((or (= program 0) (= out 0)) +gxm-invalid-pointer+)
         ((or (> attribute-count 16) (> stream-count 16)) +gxm-invalid-value+)
         (t
@@ -718,7 +718,7 @@
 
 ;; (patcher, id, output format, multisample mode, blend info (null: none, all channels written), vertex
 ;; program, *program)
-(defvhle "sceGxmShaderPatcherCreateFragmentProgram" (patcher program format mode blend vertex-program out)
+(defvhle "sceGxmShaderPatcherCreateFragmentProgram" :ret :u32 :args ((patcher :u32) (program :u32) (format :u32) (mode :u32) (blend :addr) (vertex-program :u32) (out :addr))
   (if (or (= program 0) (= out 0))
       +gxm-invalid-pointer+
       (let ((on (if (= blend 0) 0 1)) (info (if (= blend 0) #xF (mem-read 32 blend :le)))
@@ -743,21 +743,21 @@
                        (aref *fp-blend* free) info)
                  (mem-write 32 out (+ +gxm-fp-handle+ (* 16 free)) :le) 0)))))
 
-(defvhle "sceGxmShaderPatcherReleaseVertexProgram" (patcher handle)
+(defvhle "sceGxmShaderPatcherReleaseVertexProgram" :ret :u32 :args ((patcher :u32) (handle :u32))
   (let ((i (gxm-vp-index handle)))
     (if (= i +gxm-vps+) +gxm-invalid-pointer+ (progn (setf (aref *vp-refs* i) (- (aref *vp-refs* i) 1)) 0))))
-(defvhle "sceGxmShaderPatcherReleaseFragmentProgram" (patcher handle)
+(defvhle "sceGxmShaderPatcherReleaseFragmentProgram" :ret :u32 :args ((patcher :u32) (handle :u32))
   (let ((i (gxm-fp-index handle)))
     (if (= i +gxm-fps+) +gxm-invalid-pointer+ (progn (setf (aref *fp-refs* i) (- (aref *fp-refs* i) 1)) 0))))
-(defvhle "sceGxmShaderPatcherAddRefFragmentProgram" (patcher handle)
+(defvhle "sceGxmShaderPatcherAddRefFragmentProgram" :ret :u32 :args ((patcher :u32) (handle :u32))
   (let ((i (gxm-fp-index handle)))
     (if (= i +gxm-fps+) +gxm-invalid-pointer+ (progn (setf (aref *fp-refs* i) (+ (aref *fp-refs* i) 1)) 0))))
-(defvhle "sceGxmVertexProgramGetProgram" (handle)
+(defvhle "sceGxmVertexProgramGetProgram" :ret :u32 :args ((handle :u32))
   (let ((i (gxm-vp-index handle))) (if (= i +gxm-vps+) 0 (aref *vp-gxp* i))))
-(defvhle "sceGxmFragmentProgramGetProgram" (handle)
+(defvhle "sceGxmFragmentProgramGetProgram" :ret :u32 :args ((handle :u32))
   (let ((i (gxm-fp-index handle))) (if (= i +gxm-fps+) 0 (aref *fp-gxp* i))))
 ;; SceGxmPassType from what the program does: it writes its depth, discards, or blends
-(defvhle "sceGxmFragmentProgramGetPassType" (program)
+(defvhle "sceGxmFragmentProgramGetPassType" :ret :u32 :args ((program :u32))
   (let ((i (gxm-fp-index program)))
     (if (= i +gxm-fps+)
         0
@@ -767,14 +767,14 @@
 
 ;;; ---- a program's queries -----------------------------------------------------------------------------------
 
-(defvhle "sceGxmProgramCheck" (program)
+(defvhle "sceGxmProgramCheck" :ret :u32 :args ((program :addr))
   (cond ((= program 0) +gxm-invalid-pointer+) ((= (gxp-p program) 0) +gxm-invalid-value+) (t 0)))
-(defvhle "sceGxmProgramGetType" (a) (gxp-fragment-p a))
-(defvhle "sceGxmProgramGetParameterCount" (a) (gxp-param-count a))
-(defvhle "sceGxmProgramGetParameter" (program index)
+(defvhle "sceGxmProgramGetType" :ret :u32 :args ((a :addr)) (gxp-fragment-p a))
+(defvhle "sceGxmProgramGetParameterCount" :ret :u32 :args ((a :addr)) (gxp-param-count a))
+(defvhle "sceGxmProgramGetParameter" :ret :u32 :args ((program :addr) (index :u32))
   (if (>= index (gxp-param-count program)) 0 (gxp-param program index)))
-(defvhle "sceGxmProgramGetDefaultUniformBufferSize" (a) (* 4 (gxp-default-uniform-words a)))
-(defvhle "sceGxmProgramIsNativeColorUsed" (a) (if (logbitp 6 (gxp-flags a)) 1 0))
+(defvhle "sceGxmProgramGetDefaultUniformBufferSize" :ret :u32 :args ((a :addr)) (* 4 (gxp-default-uniform-words a)))
+(defvhle "sceGxmProgramIsNativeColorUsed" :ret :u32 :args ((a :addr)) (if (logbitp 6 (gxp-flags a)) 1 0))
 
 (defun gxm-name-equal (a b)
   "1 when the C strings at A and B are equal"
@@ -787,7 +787,7 @@
           (cond ((/= x y) (setq r 0)) ((= x 0) (setq r 1))))))
     (if (= r 1) 1 0)))
 
-(defvhle "sceGxmProgramFindParameterByName" (program address)
+(defvhle "sceGxmProgramFindParameterByName" :ret :u32 :args ((program :addr) (address :addr))
   (let ((r 0))
     (declare (type u32 r))
     (when (and (/= program 0) (/= address 0))
@@ -795,7 +795,7 @@
         (let ((q (gxp-param program i)))
           (when (and (= r 0) (= (gxm-name-equal (gxp-param-name q) address) 1)) (setq r q)))))
     r))
-(defvhle "_sceGxmProgramFindParameterBySemantic" (program semantic index)
+(defvhle "_sceGxmProgramFindParameterBySemantic" :ret :u32 :args ((program :addr) (semantic :u32) (index :u32))
   (let ((r 0))
     (declare (type u32 r))
     (dotimes (i (min 1024 (gxp-param-count program)))
@@ -804,14 +804,14 @@
                    (= (gxp-param-semantic-index q) index))
           (setq r q))))
     r))
-(defvhle "sceGxmProgramParameterGetName" (q) (if (= q 0) 0 (gxp-param-name q)))
-(defvhle "sceGxmProgramParameterGetCategory" (a) (gxp-param-category a))
-(defvhle "sceGxmProgramParameterGetType" (a) (gxp-param-type a))
-(defvhle "sceGxmProgramParameterGetComponentCount" (a) (gxp-param-components a))
-(defvhle "sceGxmProgramParameterGetContainerIndex" (a) (gxp-param-container a))
-(defvhle "sceGxmProgramParameterGetArraySize" (a) (gxp-param-array-size a))
-(defvhle "sceGxmProgramParameterGetResourceIndex" (parameter) (if (= parameter 0) 0 (gxp-param-resource parameter)))
-(defvhle "sceGxmProgramParameterGetIndex" (program parameter)
+(defvhle "sceGxmProgramParameterGetName" :ret :u32 :args ((q :addr)) (if (= q 0) 0 (gxp-param-name q)))
+(defvhle "sceGxmProgramParameterGetCategory" :ret :u32 :args ((a :addr)) (gxp-param-category a))
+(defvhle "sceGxmProgramParameterGetType" :ret :u32 :args ((a :addr)) (gxp-param-type a))
+(defvhle "sceGxmProgramParameterGetComponentCount" :ret :u32 :args ((a :addr)) (gxp-param-components a))
+(defvhle "sceGxmProgramParameterGetContainerIndex" :ret :u32 :args ((a :addr)) (gxp-param-container a))
+(defvhle "sceGxmProgramParameterGetArraySize" :ret :u32 :args ((a :addr)) (gxp-param-array-size a))
+(defvhle "sceGxmProgramParameterGetResourceIndex" :ret :u32 :args ((parameter :addr)) (if (= parameter 0) 0 (gxp-param-resource parameter)))
+(defvhle "sceGxmProgramParameterGetIndex" :ret :u32 :args ((program :addr) (parameter :u32))
   (let ((first (gxp-param program 0))) (if (>= parameter first) (floor (- parameter first) 16) 0)))
 
 ;;; ---- textures: their control words --------------------------------------------------------------------------
@@ -854,19 +854,19 @@
            (mem-write 32 (+ address 8) (logand data #xFFFFFFFC) :le) (mem-write 32 (+ address 12) w3 :le)
            0))))
 
-(defvhle "sceGxmTextureInitLinear" (address data format width height levels)
+(defvhle "sceGxmTextureInitLinear" :ret :u32 :args ((address :u32) (data :u32) (format :u32) (width :u32) (height :u32) (levels :u32))
   (gxm-texture-init address data format width height levels +tex-linear+))
-(defvhle "sceGxmTextureInitSwizzled" (address data format width height levels)
+(defvhle "sceGxmTextureInitSwizzled" :ret :u32 :args ((address :u32) (data :u32) (format :u32) (width :u32) (height :u32) (levels :u32))
   (gxm-texture-init address data format width height levels +tex-swizzled+))
-(defvhle "sceGxmTextureInitTiled" (address data format width height levels)
+(defvhle "sceGxmTextureInitTiled" :ret :u32 :args ((address :u32) (data :u32) (format :u32) (width :u32) (height :u32) (levels :u32))
   (gxm-texture-init address data format width height levels +tex-tiled+))
-(defvhle "sceGxmTextureInitCube" (address data format width height levels)
+(defvhle "sceGxmTextureInitCube" :ret :u32 :args ((address :u32) (data :u32) (format :u32) (width :u32) (height :u32) (levels :u32))
   (if (or (/= (logand width (- width 1)) 0) (/= (logand height (- height 1)) 0))
       +gxm-invalid-alignment+
       (gxm-texture-init address data format width height levels +tex-cube+)))
 ;; one level of rows STRIDE bytes apart: the stride in words less one where the mip filter, min filter,
 ;; level count and LOD bias are kept otherwise
-(defvhle "sceGxmTextureInitLinearStrided" (address data format width height stride)
+(defvhle "sceGxmTextureInitLinearStrided" :ret :u32 :args ((address :u32) (data :u32) (format :u32) (width :u32) (height :u32) (stride :u32))
   (cond ((/= (logand stride 3) 0) +gxm-invalid-alignment+)
         ((or (< stride 4) (> stride #x20000)) +gxm-invalid-value+)
         (t (let ((r (gxm-texture-init address data format width height 1 +tex-linear-strided+)))
@@ -918,24 +918,24 @@
          (t (setq w1 (logior (logand w1 (lognot #xFFF)) (- size 1))) 0))))
 
 ;; SceGxmTextureGammaMode (0, R #x08000000, GR #x18000000) kept in W0 bits 27..28
-(defvhle "sceGxmTextureSetGammaMode" ()
+(defvhle "sceGxmTextureSetGammaMode" :ret :u32 :args ()
   (let ((address (gr 0)) (mode (gr 1)))
     (with-texture (w0 w1 w2 w3) address
       (setq w0 (logior (logand w0 (lognot #x18000000)) (logand mode #x18000000)))
       0)))
-(defvhle "sceGxmTextureGetGammaMode" () (logand (mem-read 32 (gr 0) :le) #x18000000))
-(defvhle "sceGxmTextureGetData" (address) (tex-get address (gxm-tex-data w2)))
-(defvhle "sceGxmTextureGetFormat" (address) (tex-get address (gxm-tex-format w0 w1 w3)))
-(defvhle "sceGxmTextureGetWidth" (address) (tex-get address (gxm-tex-width w1)))
-(defvhle "sceGxmTextureGetHeight" (address) (tex-get address (gxm-tex-height w1)))
-(defvhle "sceGxmTextureGetType" (i) (logand (mem-read 32 (+ i 4) :le) #xE0000000))
-(defvhle "sceGxmTextureGetMipmapCount" (address) (tex-get address (gxm-tex-levels w0 w1)))
-(defvhle "sceGxmTextureGetStride" (address)
+(defvhle "sceGxmTextureGetGammaMode" :ret :u32 :args () (logand (mem-read 32 (gr 0) :le) #x18000000))
+(defvhle "sceGxmTextureGetData" :ret :u32 :args ((address :u32)) (tex-get address (gxm-tex-data w2)))
+(defvhle "sceGxmTextureGetFormat" :ret :u32 :args ((address :u32)) (tex-get address (gxm-tex-format w0 w1 w3)))
+(defvhle "sceGxmTextureGetWidth" :ret :u32 :args ((address :u32)) (tex-get address (gxm-tex-width w1)))
+(defvhle "sceGxmTextureGetHeight" :ret :u32 :args ((address :u32)) (tex-get address (gxm-tex-height w1)))
+(defvhle "sceGxmTextureGetType" :ret :u32 :args ((i :addr)) (logand (mem-read 32 (+ i 4) :le) #xE0000000))
+(defvhle "sceGxmTextureGetMipmapCount" :ret :u32 :args ((address :u32)) (tex-get address (gxm-tex-levels w0 w1)))
+(defvhle "sceGxmTextureGetStride" :ret :u32 :args ((address :u32))
   (tex-get address (if (= (gxm-tex-type w1) +tex-linear-strided+) (gxm-tex-stride w0) 0)))
-(defvhle "sceGxmTextureGetMinFilter" (address)
+(defvhle "sceGxmTextureGetMinFilter" :ret :u32 :args ((address :u32))
   (tex-get address (if (= (gxm-tex-type w1) +tex-linear-strided+) (gxm-tex-mag-filter w0) (gxm-tex-min-filter w0))))
-(defvhle "sceGxmTextureGetMagFilter" (address) (tex-get address (gxm-tex-mag-filter w0)))
-(defvhle "sceGxmTextureGetPalette" (address)
+(defvhle "sceGxmTextureGetMagFilter" :ret :u32 :args ((address :u32)) (tex-get address (gxm-tex-mag-filter w0)))
+(defvhle "sceGxmTextureGetPalette" :ret :u32 :args ((address :u32))
   (tex-get address (if (or (= (gxm-texture-class (gxm-tex-format w0 w1 w3)) +gxm-class-palette4+)
                            (= (gxm-texture-class (gxm-tex-format w0 w1 w3)) +gxm-class-palette8+))
                        (gxm-tex-palette w3) 0)))

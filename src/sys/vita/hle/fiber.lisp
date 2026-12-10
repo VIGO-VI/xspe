@@ -128,20 +128,20 @@
                  (mem-write 32 (+ addr 4) f :le)
                  0))))))
 
-(defvhle "_sceFiberInitializeImpl" (addr name entry arg ctx size params) (fiber-init addr name entry arg ctx size))
-(defvhle "_sceFiberInitializeWithInternalOptionImpl" (addr name entry arg ctx size) (fiber-init addr name entry arg ctx size))
+(defvhle "_sceFiberInitializeImpl" :ret :u32 :args ((addr :addr) (name :u32) (entry :u32) (arg :u32) (ctx :addr) (size :u32) (params :u32)) (fiber-init addr name entry arg ctx size))
+(defvhle "_sceFiberInitializeWithInternalOptionImpl" :ret :u32 :args ((addr :addr) (name :u32) (entry :u32) (arg :u32) (ctx :addr) (size :u32) (params :u32)) (fiber-init addr name entry arg ctx size))
 
-(defvhle "sceFiberFinalize" (addr)
+(defvhle "sceFiberFinalize" :ret :u32 :args ((addr :u32))
   (let ((f (fiber-of addr)))
     (cond ((= f +max-fibers+) (fiber-error addr))
           ((/= (aref *fib-running* f) 0) +fiber-err-state+)
           (t (guest-zero addr 8) (setf (aref *fib-addr* f) 0) 0))))
 
-(defvhle "sceFiberOptParamInitialize" (out)
+(defvhle "sceFiberOptParamInitialize" :ret :u32 :args ((out :addr))
   (if (= out 0) +fiber-err-null+ (progn (guest-zero out 128) 0)))
 
 ;; SceFiberInfo (#x170 bytes): entry, argOnInitialize, addrContext, sizeContext, name (32)
-(defvhle "sceFiberGetInfo" (addr out)
+(defvhle "sceFiberGetInfo" :ret :u32 :args ((addr :u32) (out :addr))
   (let ((f (fiber-of addr)))
     (cond ((= f +max-fibers+) (fiber-error addr))
           ((= out 0) +fiber-err-null+)
@@ -153,7 +153,7 @@
              (guest-move (+ out 16) (aref *fib-name* f) (cstr-len (aref *fib-name* f) 31))
              0))))
 
-(defvhle "sceFiberGetSelf" (out)
+(defvhle "sceFiberGetSelf" :ret :u32 :args ((out :addr))
   (let ((t1 (aref *thr-fiber* *cur-thread*)))
     (cond ((= out 0) +fiber-err-null+)
           ((= t1 0) +fiber-err-permission+)
@@ -190,7 +190,7 @@
                (setf (aref *own-r* (* i 16)) 0 (aref *thr-fiber-out* i) out)
                (fiber-enter f to sp))))))
 
-(defvhle "sceFiberRun" (addr to out) (fiber-run addr to out))
+(defvhle "sceFiberRun" :ret :u32 :args ((addr :u32) (to :u32) (out :u32)) (fiber-run addr to out))
 
 ;; _sceFiberAttachContextAndRun and ...AndSwitch: the context buffer given now, then run or switch. Their
 ;; arguments as vita-headers' SceFiber.yml names them, the order (fiber, addrContext, sizeContext,
@@ -201,7 +201,7 @@
     (when (and (< f +max-fibers+) (= (aref *fib-started* f) 0) (/= ctx 0) (>= size 512))
       (setf (aref *fib-ctx* f) (logand ctx #xFFFFFFF8) (aref *fib-ctx-size* f) (logand size #xFFFFFFF8)))
     nil))
-(defvhle "_sceFiberAttachContextAndRun" (addr ctx size to out) (fiber-attach addr ctx size) (fiber-run addr to out))
+(defvhle "_sceFiberAttachContextAndRun" :ret :u32 :args ((addr :u32) (ctx :u32) (size :u32) (to :u32) (out :u32)) (fiber-attach addr ctx size) (fiber-run addr to out))
 
 (defun fiber-leave (f lr)
   "the running fiber F's context kept, to go on at LR returning 0"
@@ -220,7 +220,7 @@
     (setq *cpu-pc-set* 1)
     0))
 
-(defvhle "sceFiberReturnToThread" (value out)
+(defvhle "sceFiberReturnToThread" :ret :u32 :args ((value :u32) (out :u32))
   (let ((t1 (aref *thr-fiber* *cur-thread*)))
     (if (= t1 0)
         +fiber-err-permission+
@@ -241,8 +241,8 @@
              ;; a context-less fiber runs on the thread's own stack, as at its sceFiberRun
              (fiber-enter f to (aref *own-r* (+ (* *cur-thread* 16) 13)))))))
 
-(defvhle "sceFiberSwitch" (addr to out) (fiber-switch addr to out))
-(defvhle "_sceFiberAttachContextAndSwitch" (addr ctx size to out) (fiber-attach addr ctx size) (fiber-switch addr to out))
+(defvhle "sceFiberSwitch" :ret :u32 :args ((addr :u32) (to :u32) (out :u32)) (fiber-switch addr to out))
+(defvhle "_sceFiberAttachContextAndSwitch" :ret :u32 :args ((addr :u32) (ctx :u32) (size :u32) (to :u32) (out :u32)) (fiber-attach addr ctx size) (fiber-switch addr to out))
 
 (defun fiber-ended ()
   "a fiber's entry returned (its kit thunk): it starts at its entry when run again, and its thread

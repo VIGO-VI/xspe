@@ -55,10 +55,10 @@
   (let ((h (if (= ctrl 0) 0 (mem-read 32 (+ ctrl 4) :le))))
     (if (and (>= h 1) (<= h +ad-max+) (= (aref *ad-used* (- h 1)) 1)) (- h 1) +ad-max+)))
 
-(defvhle "sceAudiodecInitLibrary" () 0)
-(defvhle "sceAudiodecTermLibrary" () 0)
-(defvhle "sceAudiodecGetInternalError" () 0)
-(defvhle "sceAudiodecGetContextSize" (ctrl type)
+(defvhle "sceAudiodecInitLibrary" :ret :u32 :args () 0)
+(defvhle "sceAudiodecTermLibrary" :ret :u32 :args () 0)
+(defvhle "sceAudiodecGetInternalError" :ret :u32 :args () 0)
+(defvhle "sceAudiodecGetContextSize" :ret :u32 :args ((ctrl :addr) (type :u32))
   (cond ((= ctrl 0) +ad-err-ptr+)
         ((/= (mem-read 32 ctrl :le) #x28) +ad-err-size+)
         ((= type +ad-aac+) #x18000)
@@ -138,19 +138,19 @@
                    (mem-write 32 (+ ctrl #x1C) most-pcm :le)
                    0)))))))
 
-(defvhle "sceAudiodecCreateDecoder" (ctrl type) (ad-create ctrl type))
-(defvhle "sceAudiodecCreateDecoderExternal" (ctrl type) (ad-create ctrl type))
+(defvhle "sceAudiodecCreateDecoder" :ret :u32 :args ((ctrl :addr) (type :u32)) (ad-create ctrl type))
+(defvhle "sceAudiodecCreateDecoderExternal" :ret :u32 :args ((ctrl :addr) (type :u32)) (ad-create ctrl type))
 (defun ad-delete (ctrl)
   (declare (type u32 ctrl))
   (let ((d (ad-of ctrl)))
     (if (= d +ad-max+)
         +ad-err-handle+
         (progn (host-media-close (aref *ad-media* d)) (setf (aref *ad-used* d) 0) (mem-write 32 (+ ctrl 4) 0 :le) 0))))
-(defvhle "sceAudiodecDeleteDecoder" (ctrl) (ad-delete ctrl))
-(defvhle "sceAudiodecDeleteDecoderExternal" (ctrl) (ad-delete ctrl))
+(defvhle "sceAudiodecDeleteDecoder" :ret :u32 :args ((ctrl :addr)) (ad-delete ctrl))
+(defvhle "sceAudiodecDeleteDecoderExternal" :ret :u32 :args ((ctrl :addr)) (ad-delete ctrl))
 ;; the decoder as new, before a seek: a new media decoder of the same configuration is not kept, so the
 ;; superframe starts again (the decoder's own state, a few frames of overlap, stays)
-(defvhle "sceAudiodecClearContext" (ctrl)
+(defvhle "sceAudiodecClearContext" :ret :u32 :args ((ctrl :addr))
   (let ((d (ad-of ctrl))) (if (= d +ad-max+) +ad-err-handle+ (progn (setf (aref *ad-index* d) 0) 0))))
 
 (defun ad-pcm (d out first count)
@@ -211,26 +211,26 @@
                (mem-write 32 (+ ctrl #xC) used :le)
                (mem-write 32 (+ ctrl #x18) given :le)
                r)))))
-(defvhle "sceAudiodecDecode" (ctrl) (ad-decode ctrl 1))
-(defvhle "sceAudiodecDecodeNFrames" (ctrl frames) (ad-decode ctrl frames))
+(defvhle "sceAudiodecDecode" :ret :u32 :args ((ctrl :addr)) (ad-decode ctrl 1))
+(defvhle "sceAudiodecDecodeNFrames" :ret :u32 :args ((ctrl :addr) (frames :u32)) (ad-decode ctrl frames))
 
 ;;; ---- SceCodecEngine: memory carved from blocks the caller allocated -------------------------------------
 
 (define-ad-table *ce-base* *ce-size* *ce-used*)
-(defvhle "sceCodecEngineOpenUnmapMemBlock" (base size)
+(defvhle "sceCodecEngineOpenUnmapMemBlock" :ret :u32 :args ((base :u32) (size :u32))
   (let ((b 16))
     (declare (type u32 b))
     (dotimes (i 16) (when (and (= b 16) (= (aref *ce-size* i) 0)) (setq b i)))
     (if (or (= b 16) (= size 0))
         #x80000000
         (progn (setf (aref *ce-base* b) base (aref *ce-size* b) size (aref *ce-used* b) 0) (+ b 1)))))
-(defvhle "sceCodecEngineAllocMemoryFromUnmapMemBlock" (id size align)
+(defvhle "sceCodecEngineAllocMemoryFromUnmapMemBlock" :ret :u32 :args ((id :u32) (size :u32) (align :u32))
   (if (or (< id 1) (> id 16) (= (aref *ce-size* (- id 1)) 0) (/= (logand align (- align 1)) 0))
       0
       (let* ((b (- id 1)) (al (max align 1)) (at (* al (ceiling (+ (aref *ce-base* b) (aref *ce-used* b)) al))))
         (if (> (+ at size) (+ (aref *ce-base* b) (aref *ce-size* b)))
             0
             (progn (setf (aref *ce-used* b) (wrap 32 (- (+ at size) (aref *ce-base* b)))) (wrap 32 at))))))
-(defvhle "sceCodecEngineFreeMemoryFromUnmapMemBlock" () 0)
-(defvhle "sceCodecEngineCloseUnmapMemBlock" (id)
+(defvhle "sceCodecEngineFreeMemoryFromUnmapMemBlock" :ret :u32 :args () 0)
+(defvhle "sceCodecEngineCloseUnmapMemBlock" :ret :u32 :args ((id :u32))
   (if (or (< id 1) (> id 16)) #x80000000 (progn (setf (aref *ce-size* (- id 1)) 0) 0)))

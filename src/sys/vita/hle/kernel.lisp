@@ -41,32 +41,32 @@
 
 ;;; ---- the process --------------------------------------------------------------------------------------
 
-(defvhle "sceKernelGetProcessParam" () (aref *mod-procparam* 0))
-(defvhle "sceKernelGetProcessId" () +process-id+)
-(defvhle "sceKernelExitProcess" (code)
+(defvhle "sceKernelGetProcessParam" :ret :u32 :args () (aref *mod-procparam* 0))
+(defvhle "sceKernelGetProcessId" :ret :u32 :args () +process-id+)
+(defvhle "sceKernelExitProcess" :ret :u32 :args ((code :i32))
   (say 1 "kernel: the process exits (" (hex code 8) ")")
   (setq *cpu-stopped* 1 *exit-code* code *cpu-pc-set* 1)
   0)
 
 ;; the standard streams' descriptors (io.lisp writes descriptors 1 and 2 to the host's)
 ;; NIDs as vita-headers' db.yml has them for SceProcessmgr (unsure: not in ScarletNX's table)
-(defvhle-nid #xC1727F59 "sceKernelGetStdin" () 0)
-(defvhle-nid #xE5AA625C "sceKernelGetStdout" () 1)
-(defvhle-nid #xFA5E3ADA "sceKernelGetStderr" () 2)
+(defvhle-nid #xC1727F59 "sceKernelGetStdin" :ret :u32 :args () 0)
+(defvhle-nid #xE5AA625C "sceKernelGetStdout" :ret :u32 :args () 1)
+(defvhle-nid #xFA5E3ADA "sceKernelGetStderr" :ret :u32 :args () 2)
 
 ;;; ---- time ---------------------------------------------------------------------------------------------
 
-(defvhle "sceKernelGetProcessTimeWide" () (process-usec))
-(defvhle "sceKernelGetProcessTimeLow" () (wrap 32 (process-usec)))
+(defvhle "sceKernelGetProcessTimeWide" :ret :u64 :args () (process-usec))
+(defvhle "sceKernelGetProcessTimeLow" :ret :u32 :args () (wrap 32 (process-usec)))
 ;; sceKernelGetProcessTime(SceKernelSysClock *): the time written there
-(defvhle "sceKernelGetProcessTime" ()
+(defvhle "sceKernelGetProcessTime" :ret :u64 :args ()
   (let ((p (gr 0)))
     (unless (= p 0) (mem-write 64 p (process-usec) :le))
     0))
-(defvhle "sceKernelGetSystemTimeWide" () (process-usec))
-(defvhle "sceKernelPowerTick" () 0)
+(defvhle "sceKernelGetSystemTimeWide" :ret :u64 :args () (process-usec))
+(defvhle "sceKernelPowerTick" :ret :u32 :args () 0)
 ;; gettimeofday: seconds and microseconds since 1970 (the epoch tick less 1970's)
-(defvhle "sceKernelLibcGettimeofday" (tv tz)
+(defvhle "sceKernelLibcGettimeofday" :ret :u32 :args ((tv :addr) (tz :addr))
   (let ((t70 (+ (- +rtc-epoch-tick+ (* 62135596800 1000000)) (process-usec))))
     (unless (= tv 0)
       (mem-write 32 tv (floor t70 1000000) :le)
@@ -75,10 +75,10 @@
 
 (defun rtc-tick () (+ +rtc-epoch-tick+ (process-usec)))
 
-(defvhle "sceRtcGetCurrentTick" (out) (mem-write 64 out (rtc-tick) :le) 0)
-(defvhle "sceRtcGetCurrentNetworkTick" (out) (mem-write 64 out (rtc-tick) :le) 0)
-(defvhle "sceRtcGetTickResolution" () 1000000)
-(defvhle "sceRtcGetAccumulativeTime" () (process-usec))
+(defvhle "sceRtcGetCurrentTick" :ret :u32 :args ((out :addr)) (mem-write 64 out (rtc-tick) :le) 0)
+(defvhle "sceRtcGetCurrentNetworkTick" :ret :u32 :args ((out :addr)) (mem-write 64 out (rtc-tick) :le) 0)
+(defvhle "sceRtcGetTickResolution" :ret :u32 :args () 1000000)
+(defvhle "sceRtcGetAccumulativeTime" :ret :u64 :args () (process-usec))
 
 (defun days-from-civil (y m d)
   "days since 0001-01-01 of the proleptic Gregorian date Y-M-D"
@@ -108,9 +108,9 @@
     (mem-write 32 (+ out 12) (mod us 1000000) :le)
     nil))
 
-(defvhle "sceRtcGetCurrentClockLocalTime" (out) (rtc-write-date out (rtc-tick)) 0)
-(defvhle "sceRtcSetTick" (out tick) (rtc-write-date out (mem-read 64 tick :le)) 0)
-(defvhle "sceRtcGetTick" (date out)
+(defvhle "sceRtcGetCurrentClockLocalTime" :ret :u32 :args ((out :addr)) (rtc-write-date out (rtc-tick)) 0)
+(defvhle "sceRtcSetTick" :ret :u32 :args ((out :u32) (tick :addr)) (rtc-write-date out (mem-read 64 tick :le)) 0)
+(defvhle "sceRtcGetTick" :ret :u32 :args ((date :addr) (out :addr))
   (let ((days (days-from-civil (mem-read 16 date :le) (mem-read 16 (+ date 2) :le) (mem-read 16 (+ date 4) :le))))
     (mem-write 64 out (+ (* days 86400000000) (* (mem-read 16 (+ date 6) :le) 3600000000)
                          (* (mem-read 16 (+ date 8) :le) 60000000) (* (mem-read 16 (+ date 10) :le) 1000000)
@@ -124,12 +124,12 @@
   (+ (* (days-from-civil (mem-read 16 date :le) (mem-read 16 (+ date 2) :le) (mem-read 16 (+ date 4) :le)) 86400000000)
      (* (mem-read 16 (+ date 6) :le) 3600000000) (* (mem-read 16 (+ date 8) :le) 60000000)
      (* (mem-read 16 (+ date 10) :le) 1000000) (mem-read 32 (+ date 12) :le)))
-(defvhle "sceRtcGetTime_t" (date out) (mem-write 32 out (floor (- (date-tick date) +ticks-1970+) 1000000) :le) 0)
-(defvhle "sceRtcGetTime64_t" (date out) (mem-write 64 out (floor (- (date-tick date) +ticks-1970+) 1000000) :le) 0)
-(defvhle "sceRtcSetTime_t" (out time) (rtc-write-date out (+ +ticks-1970+ (* time 1000000))) 0)
-(defvhle "sceRtcSetTime64_t" (out time) (rtc-write-date out (+ +ticks-1970+ (* time 1000000))) 0)
+(defvhle "sceRtcGetTime_t" :ret :u32 :args ((date :u32) (out :addr)) (mem-write 32 out (floor (- (date-tick date) +ticks-1970+) 1000000) :le) 0)
+(defvhle "sceRtcGetTime64_t" :ret :u32 :args ((date :u32) (out :addr)) (mem-write 64 out (floor (- (date-tick date) +ticks-1970+) 1000000) :le) 0)
+(defvhle "sceRtcSetTime_t" :ret :u32 :args ((out :addr) (time :i32)) (rtc-write-date out (+ +ticks-1970+ (* time 1000000))) 0)
+(defvhle "sceRtcSetTime64_t" :ret :u32 :args ((out :addr) (time :u64)) (rtc-write-date out (+ +ticks-1970+ (* time 1000000))) 0)
 
-(defvhle "sceRtcGetDayOfWeek" (y m d) (mod (+ (days-from-civil y m d) 1) 7))
+(defvhle "sceRtcGetDayOfWeek" :ret :u32 :args ((y :u32) (m :u32) (d :u32)) (mod (+ (days-from-civil y m d) 1) 7))
 
 ;;; ---- modules ------------------------------------------------------------------------------------------
 
@@ -152,19 +152,19 @@
 (defun sysmod-loaded (id)
   (declare (type u32 id))
   (if (= (aref *sysmod-loaded* (sysmod-row id)) 1) 0 #x805A1001))
-(defvhle "sceSysmoduleLoadModule" (id) (sysmod-load id))
-(defvhle "sceSysmoduleUnloadModule" (id) (sysmod-unload id))
-(defvhle "sceSysmoduleIsLoaded" (id) (sysmod-loaded id))
-(defvhle "sceSysmoduleLoadModuleInternal" (id) (sysmod-load id))
-(defvhle "sceSysmoduleLoadModuleInternalWithArg" (id) (sysmod-load id))
-(defvhle "sceSysmoduleUnloadModuleInternal" (id) (sysmod-unload id))
-(defvhle "sceSysmoduleUnloadModuleInternalWithArg" (id) (sysmod-unload id))
-(defvhle "sceSysmoduleIsLoadedInternal" (id) (sysmod-loaded id))
+(defvhle "sceSysmoduleLoadModule" :ret :u32 :args ((id :u32)) (sysmod-load id))
+(defvhle "sceSysmoduleUnloadModule" :ret :u32 :args ((id :u32)) (sysmod-unload id))
+(defvhle "sceSysmoduleIsLoaded" :ret :u32 :args ((id :u32)) (sysmod-loaded id))
+(defvhle "sceSysmoduleLoadModuleInternal" :ret :u32 :args ((id :u32)) (sysmod-load id))
+(defvhle "sceSysmoduleLoadModuleInternalWithArg" :ret :u32 :args ((id :u32)) (sysmod-load id))
+(defvhle "sceSysmoduleUnloadModuleInternal" :ret :u32 :args ((id :u32)) (sysmod-unload id))
+(defvhle "sceSysmoduleUnloadModuleInternalWithArg" :ret :u32 :args ((id :u32)) (sysmod-unload id))
+(defvhle "sceSysmoduleIsLoadedInternal" :ret :u32 :args ((id :u32)) (sysmod-loaded id))
 
 (defun module-uid (m) (declare (type u32 m)) (+ #x10001 (* 2 m)))
 
 ;; sceKernelGetModuleList(flags, SceUID *ids, SceSize *count): the loaded modules' UIDs
-(defvhle "sceKernelGetModuleList" (flags ids count)
+(defvhle "sceKernelGetModuleList" :ret :u32 :args ((flags :u32) (ids :addr) (count :addr))
   (let ((n (min *mod-count* (mem-read 32 count :le))))
     (dotimes (m n) (mem-write 32 (+ ids (* 4 m)) (module-uid m) :le))
     (mem-write 32 count n :le)
@@ -196,13 +196,13 @@
             (setq k (+ k 1)))))))
   0)
 
-(defvhle "sceKernelGetModuleInfo" (uid info)
+(defvhle "sceKernelGetModuleInfo" :ret :u32 :args ((uid :u32) (info :addr))
   (let ((m (floor (- uid #x10001) 2)))
     (if (or (< uid #x10001) (>= m *mod-count*)) +kerr-unknown-uid+ (module-info-write m info))))
 
 ;; sceKernelGetModuleInfoByAddr(addr, info): the module whose range holds ADDR (libc asks for the program's
 ;; at its start); the NID as vita-headers' db/360/SceLibKernel.yml names it (not in ScarletNX's table)
-(defvhle-nid #xD11A5103 "sceKernelGetModuleInfoByAddr" (addr info)
+(defvhle-nid #xD11A5103 "sceKernelGetModuleInfoByAddr" :ret :u32 :args ((addr :u32) (info :u32))
   (let ((r +kerr-unknown-uid+))
     (declare (type u32 r))
     (dotimes (m *mod-count*)
@@ -211,5 +211,5 @@
     r))
 
 ;; SceUlobjMgr: libult registers its protocol revision at its start (vita-headers: db/360/SceUlobjMgr.yml)
-(defvhle-nid #x50F2F2AA "_sceUlobjMgrRegisterLibultProtocolRevision" (rev) 0)
+(defvhle-nid #x50F2F2AA "_sceUlobjMgrRegisterLibultProtocolRevision" :ret :u32 :args ((rev :u32)) 0)
 

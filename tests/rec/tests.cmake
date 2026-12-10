@@ -214,6 +214,11 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
     set_tests_properties(rec_cbc_x86 PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 
+# devirtualisation (src/rec/devirt.lisp): the fold made from the A64 description over a block of virtual calls, the
+# RTTI reader of the aapcs64 object model over a hand-built Itanium image: direct, guarded and unknown calls
+xspe_eval_test(rec_devirt ${XSPE_CORE} ${XSPE_A64_EL0} ${XSPE_ISEL_CORE} ${PROJECT_SOURCE_DIR}/src/rec/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/rec/devirt.lisp ${CMAKE_CURRENT_LIST_DIR}/devirt.lisp)
+
 if(NOT "ppc" IN_LIST XSPE_GUESTS)
     return()
 endif()

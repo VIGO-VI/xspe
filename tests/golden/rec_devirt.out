@@ -1,0 +1,41 @@
+vtables: #x101210 #x101240 #x101270 #x1012A0 #x1012C0 #x1012F8 #x101318
+-- a constructor's store, then the call: proven
+  mov x8, #0x1240 (Derived's vtable)
+  movk x8, #16, lsl #16
+  str x8, [x0]
+  ldr x9, [x0]
+  ldr x10, [x9, #8]
+  blr x10: direct, target base-foo, why 1
+-- the object's register written: its vptr not known
+  add x0, x0, #8
+  ldr x9, [x0]
+  ldr x10, [x9, #16]
+  blr x10
+-- a slot of a vtable whose address is a constant
+  ldr x11, [x8, #8]
+  blr x11: direct, target base-foo, why 1
+-- an object at a known address: its vptr seen now (Leaf's), the call guarded
+  mov x1, #0x3800
+  movk x1, #16, lsl #16
+  ldr x2, [x1]
+  ldr x3, [x2, #16]
+  blr x3: guarded on the vptr #x101270, target leaf-bar, why 2
+-- an object not known: slot 3, which one vtable has
+  ldr x4, [x0]
+  ldr x5, [x4, #24]
+  blr x5: guarded on the vptr #x1012C0, target mix-extra, why 5
+-- slot 0, which every vtable has, all different
+  ldr x5, [x4]
+  blr x5
+-- a tail call through a constant vtable's slot
+  mov x6, #0x1240
+  movk x6, #16, lsl #16
+  ldr x7, [x6, #16]
+  br x7: direct, target der-bar, why 1
+-- the zero register as an address register: nothing known
+  mov x8, #0xffff
+  mov x8, xzr (orr x8, xzr, xzr)
+  ldr x11, [x8, #8]
+  blr x11
+branches through a slot 7: none 2, direct 3, guarded on the vptr 2, guarded on the slot 0
+[exit 0]

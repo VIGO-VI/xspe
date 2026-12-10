@@ -577,3 +577,51 @@
                  (setq slot (rec-slot p))
                  (progn (setq *ref-chain-last* cell)
                         (return *ref-chain-total*)))))))))
+
+;;; ---- code written over: the drop of the blocks of a written line ---------------------------------------------
+;;; (define-rec-code-check MACHINE STATE): REC-CODE-CHECK and *REC-DROPPED* for a guest whose machine declared
+;;; the memory it runs code from with core's DEFINE-CODE-WATCH in its package MACHINE (src/core/mem.lisp). From
+;;; that declaration (the memory's base, its lines, its views) and from STATE's DEFCONTROL :insn-bytes: a block
+;;; holds at most +REC-MAX-INSNS+ instructions, so the blocks that may hold a written line start up to that far
+;;; before it, through its end, at each view of the memory; all of them when the queue overflowed (the other
+;;; threads stopped, REC-STOP-WORLD, the translation lock held, as REC-ROOM drops them).
+
+(defmacro define-rec-code-check (machine state)
+  "REC-CODE-CHECK from MACHINE's code memory (above)"
+  (let* ((pkg (or (find-package machine) (error "define-rec-code-check: no package ~S" machine)))
+         (w (or (cdr (assoc (package-name pkg) *code-watches* :test #'string=))
+                (error "define-rec-code-check: ~S declares no code memory (DEFINE-CODE-WATCH)" machine)))
+         (ib (getf (find-control state) :insn-bytes))
+         (shift (getf w :line-shift))
+         (base (getf w :base))
+         (lines (ash (getf w :bytes) (- shift)))
+         (span (* ib +rec-max-insns+))
+         (sym (lambda (n) (or (find-symbol n pkg) (error "define-rec-code-check: ~S has no ~A" machine n))))
+         (lines* (funcall sym "*CODE-LINES*")) (dirty (funcall sym "*CODE-DIRTY*"))
+         (ndirty (funcall sym "*CODE-NDIRTY*")) (over (funcall sym "*CODE-OVERFLOW*")))
+    (unless (integerp ib)
+      (error "define-rec-code-check: ~S's instructions have no fixed size (DEFCONTROL :insn-bytes ~S)" state ib))
+    `(progn
+       (declaim (type u64 *rec-dropped*))
+       (defparameter *rec-dropped* 0 "code lines whose blocks were dropped (REC-CODE-CHECK)")
+       (defun rec-code-check ()
+         "drop the blocks whose code may have changed (the machine's written code lines, above)"
+         (when (/= ,over 0)
+           (rec-stop-world)
+           (rec-lock)
+           (rec-reset)
+           (host-rec-unlock)
+           (rec-resume-world)
+           (dotimes (i ,lines) (setf (aref ,lines* i) 0))
+           (setq ,over 0 ,ndirty 0 *rec-resets* (+ *rec-resets* 1)))
+         (dotimes (k ,ndirty)
+           (let* ((p (+ ,base (ash (aref ,dirty k) ,shift)))
+                  (from (if (> p ,span) (- p ,span) 0)))
+             (declare (type u32 p from))
+             (loop for a of-type u32 from from below (+ p ,(ash 1 shift)) by ,ib
+                   do ,@(loop for v in (getf w :views)
+                              collect (if (= v 0) '(rec-drop a) `(rec-drop (logior ,v a)))))
+             (setq *rec-dropped* (+ *rec-dropped* 1))))
+         (setq ,ndirty 0)
+         (rec-unlink-dropped)
+         nil))))

@@ -36,7 +36,7 @@
   (let ((p (rec-phys addr)))
     (if (= p #xFFFFFFFF)
         0
-        (progn (setf (aref sys.n64::*code-lines* (ash p -8)) 1)
+        (progn (sys.n64::code-mark p)
                ;; a libultra function taken over inline: its block is the HLE's call (REC-STEP)
                (if (= (sys.n64.libultra:ultra-inline-site (wrap 32 addr)) 1)
                    sys.n64.libultra:+ultra-word+
@@ -274,35 +274,11 @@
 
 (declaim (type u8 *rec-enabled*))
 (defparameter *rec-enabled* 1 "0: the machine interprets, as without src/rec")
-(declaim (type u64 *rec-idle* *rec-dropped*))
-(defparameter *rec-dropped* 0 "code lines whose blocks were dropped (REC-CODE-CHECK)")
+(declaim (type u64 *rec-idle*))
 (defparameter *rec-idle* 0 "instructions of self-loops run at once (REC-SELF-LOOP-P)")
 
-(defun rec-code-check ()
-  "drop the blocks whose code may have changed (sys.n64's *CODE-DIRTY*): a
-   block holds at most +REC-MAX-INSNS+ words, so those that start up to that
-   far before a written line, through its end, in KSEG0 and KSEG1; every
-   block when the queue overflowed"
-  (when (/= sys.n64::*code-overflow* 0)
-    ;; the RSP's thread out of its window (REC-STOP-WORLD, below)
-    (rec-stop-world)
-    (rec-lock)
-    (rec-reset)
-    (host-rec-unlock)
-    (rec-resume-world)
-    (dotimes (i 32768) (setf (aref sys.n64::*code-lines* i) 0))
-    (setq sys.n64::*code-overflow* 0 sys.n64::*code-ndirty* 0 *rec-resets* (+ *rec-resets* 1)))
-  (dotimes (k sys.n64::*code-ndirty*)
-    (let* ((p (ash (aref sys.n64::*code-dirty* k) 8))
-           (from (if (> p (* 4 +rec-max-insns+)) (- p (* 4 +rec-max-insns+)) 0)))
-      (declare (type u32 p from))
-      (loop for a of-type u32 from from below (+ p 256) by 4
-            do (rec-drop (logior #x80000000 a))
-               (rec-drop (logior #xA0000000 a)))
-      (setq *rec-dropped* (+ *rec-dropped* 1))))
-  (setq sys.n64::*code-ndirty* 0)
-  (rec-unlink-dropped)
-  nil)
+;; the drop of the blocks of a written code line, from the machine's DEFINE-CODE-WATCH (block.lisp)
+(define-rec-code-check :sys.n64 isa.mips::mips)
 
 ;; The self-loop: a branch or jump to its own address (B ., J to itself, or
 ;; a conditional branch with offset -1: a poll of a register, BEQ v0, r0, .)

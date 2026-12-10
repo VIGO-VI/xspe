@@ -168,26 +168,8 @@
 ;; A build whose CPU runs in its interpreter only (the interp switch) has
 ;; none of this.
 
-(defconstant +code-queue+ 64)
-(declaim (type (simple-array u8 (32768)) *code-lines*) (type (simple-array u32 (64)) *code-dirty*)
-         (type u8 *code-ndirty* *code-overflow*))
-(defparameter *code-lines* (make-array 32768 :element-type '(unsigned-byte 8) :initial-element 0)
-  "1 for each 256-byte line of RDRAM (8 MiB) a recompiled block holds code of")
-(defparameter *code-dirty* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
-  "the marked lines written since the recompiler last looked")
-(defparameter *code-ndirty* 0)
-(defparameter *code-overflow* 0 "1: more lines were written than *CODE-DIRTY* holds")
-
-(defun code-line-check (p)
-  (declare (type u32 p))
-  (let ((ln (ash p -8)))
-    (when (and (< ln 32768) (/= (aref *code-lines* ln) 0))
-      (setf (aref *code-lines* ln) 0)
-      (if (< *code-ndirty* +code-queue+)
-          (progn (setf (aref *code-dirty* *code-ndirty*) ln)
-                 (setq *code-ndirty* (+ *code-ndirty* 1)))
-          (setq *code-overflow* 1))))
-  nil)
+;; the lines, the queue, CODE-MARK, CODE-LINE-CHECK and CODE-RANGE-CHECK (core, DEFINE-CODE-WATCH)
+(define-code-watch :base 0 :bytes #x800000 :views (#x80000000 #xA0000000)) ; RDRAM (8 MiB): KSEG0, KSEG1
 
 (defmacro code-write (p)
   "RDRAM at physical P is written (header): the recompiler's code lines, and the Voodoo2 pair's

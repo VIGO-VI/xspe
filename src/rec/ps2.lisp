@@ -57,7 +57,7 @@
   "the instruction word at ADDR (a block's: RAM, REC-PHYS); its line marked"
   (declare (type u64 addr))
   (let ((p (logand addr #x1FFFFFC)))
-    (setf (aref sys.ps2::*code-lines* (ash p -8)) 1)
+    (sys.ps2::code-mark p)
     (bswap 32 (mem-read 32 p))))
 
 ;;; A load from RAM. The machine's map (src/sys/ps2/mem.lisp): an address of
@@ -135,30 +135,11 @@
 
 (declaim (type u8 *rec-enabled*))
 (defparameter *rec-enabled* 1 "0: the machine interprets, as without src/rec")
-(declaim (type u64 *rec-dropped* *rec-fit-steps*))
-(defparameter *rec-dropped* 0 "code lines whose blocks were dropped (REC-CODE-CHECK)")
+(declaim (type u64 *rec-fit-steps*))
 (defparameter *rec-fit-steps* 0 "steps run because a block did not fit in what was left of the slice")
 
-(defun rec-code-check ()
-  "drop the blocks whose code may have changed (sys.ps2's *CODE-DIRTY*): a
-   block holds at most +REC-MAX-INSNS+ words, so those that start up to that
-   far before a written line, through its end, at 00000000h and 80000000h;
-   every block when the queue overflowed"
-  (when (/= sys.ps2::*code-overflow* 0)
-    (rec-reset)
-    (dotimes (i 131072) (setf (aref sys.ps2::*code-lines* i) 0))
-    (setq sys.ps2::*code-overflow* 0 sys.ps2::*code-ndirty* 0 *rec-resets* (+ *rec-resets* 1)))
-  (dotimes (k sys.ps2::*code-ndirty*)
-    (let* ((p (ash (aref sys.ps2::*code-dirty* k) 8))
-           (from (if (> p (* 4 +rec-max-insns+)) (- p (* 4 +rec-max-insns+)) 0)))
-      (declare (type u32 p from))
-      (loop for a of-type u32 from from below (+ p 256) by 4
-            do (rec-drop a)
-               (rec-drop (logior #x80000000 a)))
-      (setq *rec-dropped* (+ *rec-dropped* 1))))
-  (setq sys.ps2::*code-ndirty* 0)
-  (rec-unlink-dropped)
-  nil)
+;; the drop of the blocks of a written code line, from the machine's DEFINE-CODE-WATCH (block.lisp)
+(define-rec-code-check :sys.ps2 isa.mips::mips)
 
 (defun rec-may-run-p (cpu)
   "may a block run at the pc (header)?"

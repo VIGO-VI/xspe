@@ -17,24 +17,8 @@
 (defparameter *insns* 0)
 (defparameter *budget* 1 "what N64-BUDGET gives: the instructions the test lets the CPU run")
 
-(defconstant +code-queue+ 64)
-(declaim (type (simple-array u8 (32768)) *code-lines*) (type (simple-array u32 (64)) *code-dirty*)
-         (type u8 *code-ndirty* *code-overflow*))
-(defparameter *code-lines* (make-array 32768 :element-type '(unsigned-byte 8) :initial-element 0))
-(defparameter *code-dirty* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0))
-(defparameter *code-ndirty* 0)
-(defparameter *code-overflow* 0)
-
-(defun code-line-check (p)
-  (declare (type u32 p))
-  (let ((ln (ash p -8)))
-    (when (and (< ln 32768) (/= (aref *code-lines* ln) 0))
-      (setf (aref *code-lines* ln) 0)
-      (if (< *code-ndirty* +code-queue+)
-          (progn (setf (aref *code-dirty* *code-ndirty*) ln)
-                 (setq *code-ndirty* (+ *code-ndirty* 1)))
-          (setq *code-overflow* 1))))
-  nil)
+;; the code lines, as src/sys/n64/rdram.lisp declares them
+(define-code-watch :base 0 :bytes #x800000 :views (#x80000000 #xA0000000))
 
 (defun n64-exception (cpu)
   (declare (type mips cpu))

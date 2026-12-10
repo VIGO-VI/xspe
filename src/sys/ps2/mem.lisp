@@ -38,38 +38,8 @@
 ;; shadow core's and lib's (package.lisp) and check the lines they write, so the EE's stores, the DMA channels, the
 ;; IPU, the SIF, the IOP's modules and the kernel's calls all count; a write elsewhere than the EE's RAM costs a
 ;; compare. A build whose CPU runs in its interpreter only (the interp switch) has none of this.
-(defconstant +code-queue+ 64)
-(declaim (type (simple-array (unsigned-byte 8) (131072)) *code-lines*)
-         (type (simple-array (unsigned-byte 32) (64)) *code-dirty*)
-         (type (unsigned-byte 8) *code-ndirty* *code-overflow*))
-(defparameter *code-lines* (make-array 131072 :element-type '(unsigned-byte 8) :initial-element 0)
-  "1 for each 256-byte line of the EE's RAM (32 MiB) a recompiled block holds code of")
-(defparameter *code-dirty* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
-  "the marked lines written since the recompiler last looked")
-(defparameter *code-ndirty* 0)
-(defparameter *code-overflow* 0 "1: more lines were written than *CODE-DIRTY* holds")
-
-(defun code-line-check (p)
-  "flat P was written: a marked line of the EE's RAM there is unmarked and queued"
-  (declare (type (unsigned-byte 32) p))
-  (when (< p #x2000000)
-    (let ((ln (ash p -8)))
-      (when (/= (aref *code-lines* ln) 0)
-        (setf (aref *code-lines* ln) 0)
-        (if (< *code-ndirty* +code-queue+)
-            (progn (setf (aref *code-dirty* *code-ndirty*) ln)
-                   (setq *code-ndirty* (+ *code-ndirty* 1)))
-            (setq *code-overflow* 1)))))
-  nil)
-
-(defun code-range-check (p n)
-  "the N bytes from flat P were written (CODE-LINE-CHECK for each line they touch)"
-  (declare (type (unsigned-byte 32) p) (type (unsigned-byte 64) n))
-  (when (and (> n 0) (< p #x2000000))
-    (let ((last (min (+ p n -1) #x1FFFFFF)))
-      (loop for a of-type (unsigned-byte 64) from (logandc2 p 255) to last by 256
-            do (code-line-check a))))
-  nil)
+;; the lines, the queue, CODE-MARK, CODE-LINE-CHECK and CODE-RANGE-CHECK (core, DEFINE-CODE-WATCH)
+(define-code-watch :base 0 :bytes #x2000000 :views (0 #x80000000)) ; the EE's RAM: 00000000h, kseg0
 
 (defmacro code-write (p)
   "flat P was written (above)"

@@ -24,28 +24,8 @@
 ;; (src/sys/ps1/sched.lisp). The HLE's stores count as the CPU's (HLE-WRITE): a message pipe copies what a program
 ;; gives it, and a new thread's stack may be where code ran. The loader writes its code before the CPU runs. A
 ;; build whose CPU runs in its interpreter only (the interp switch) has none of this.
-(defconstant +code-queue+ 64)
-(declaim (type (simple-array u8 (131072)) *code-lines*) (type (simple-array u32 (64)) *code-dirty*)
-         (type u8 *code-ndirty* *code-overflow*))
-(defparameter *code-lines* (make-array 131072 :element-type '(unsigned-byte 8) :initial-element 0)
-  "1 for each 256-byte line of RAM (32 MiB) a recompiled block holds code of")
-(defparameter *code-dirty* (make-array 64 :element-type '(unsigned-byte 32) :initial-element 0)
-  "the marked lines written since the recompiler last looked")
-(defparameter *code-ndirty* 0)
-(defparameter *code-overflow* 0 "1: more lines were written than *CODE-DIRTY* holds")
-
-(defun code-line-check (p)
-  "the CPU stored at physical P (RAM, VRAM or the scratchpad: only RAM holds blocks)"
-  (declare (type u32 p))
-  (when (and (>= p +ram-base+) (< p +ram-end+))
-    (let ((ln (ash (- p +ram-base+) -8)))
-      (when (/= (aref *code-lines* ln) 0)
-        (setf (aref *code-lines* ln) 0)
-        (if (< *code-ndirty* +code-queue+)
-            (progn (setf (aref *code-dirty* *code-ndirty*) ln)
-                   (setq *code-ndirty* (+ *code-ndirty* 1)))
-            (setq *code-overflow* 1)))))
-  nil)
+;; the lines, the queue, CODE-MARK, CODE-LINE-CHECK and CODE-RANGE-CHECK (core, DEFINE-CODE-WATCH)
+(define-code-watch :base #x08000000 :bytes #x2000000 :views (0 #x80000000)) ; RAM (+ram-base+ to +ram-end+): 00000000h, 80000000h
 
 (defmacro code-write (p)
   "the CPU stored at physical P (above)"

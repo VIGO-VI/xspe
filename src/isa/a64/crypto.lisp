@@ -16,7 +16,7 @@
 ;;;; AES: byte i of the state is bits 8i to 8i + 7 of the register (column
 ;;;; i / 4, row i mod 4: [FIPS197]'s order): AESE is SubBytes(ShiftRows(Vd
 ;;;; EOR Vn)), AESD the inverses, AESMC MixColumns(Vn), AESIMC its inverse,
-;;;; with the S-boxes and GF(2^8) products as tables made at transpile time.
+;;;; with the S-boxes and GF(2^8) products of src/core/aes.lisp.
 ;;;; SHA1C, SHA1P, SHA1M, SHA1H, SHA1SU0, SHA1SU1, SHA256H, SHA256H2,
 ;;;; SHA256SU0, SHA256SU1 follow the pseudocode's SHA1hash and SHA256hash
 ;;;; ([FIPS180]), word e of a register its bits 32e to 32e + 31. PMULL is
@@ -28,38 +28,14 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun crc-entry (i poly)
-    (let ((c i)) (dotimes (k 8 c) (setq c (if (oddp c) (logxor (ash c -1) poly) (ash c -1))))))
-  ;; GF(2^8) of AES (x^8 + x^4 + x^3 + x + 1)
-  (defun gf-mul (a b)
-    (let ((p 0))
-      (dotimes (k 8 p)
-        (when (oddp b) (setq p (logxor p a)))
-        (setq a (logand (logxor (ash a 1) (if (>= a 128) #x11B 0)) #xFF) b (ash b -1)))))
-  (defun gf-inv (a)
-    ;; a^254
-    (let ((r 1)) (dotimes (k 254 r) (setq r (gf-mul r a)))))
-  (defun aes-sbox-entry (i)
-    (let* ((b (if (= i 0) 0 (gf-inv i))) (s b))
-      (dotimes (k 4) (setq b (logand (logior (ash b 1) (ash b -7)) #xFF) s (logxor s b)))
-      (logxor s #x63))))
+    (let ((c i)) (dotimes (k 8 c) (setq c (if (oddp c) (logxor (ash c -1) poly) (ash c -1)))))))
 
-(declaim (type (simple-array (unsigned-byte 32) (256)) *crc32-table* *crc32c-table*)
-         (type (simple-array (unsigned-byte 8) (256)) *aes-sbox* *aes-inv-sbox*
-               *gf-mul2* *gf-mul3* *gf-mul9* *gf-mul11* *gf-mul13* *gf-mul14*))
+(declaim (type (simple-array (unsigned-byte 32) (256)) *crc32-table* *crc32c-table*))
 ;; (table-of type (i) expr): a 256-entry table of TYPE, entry I being EXPR, made at transpile time
 (defmacro table-of (type (i) expr)
   `(let ((v (make-array 256 :element-type ',type))) (dotimes (,i 256 v) (setf (aref v ,i) ,expr))))
 (defvar *crc32-table* (table-of (unsigned-byte 32) (i) (crc-entry i #xEDB88320)))
 (defvar *crc32c-table* (table-of (unsigned-byte 32) (i) (crc-entry i #x82F63B78)))
-(defvar *aes-sbox* (table-of (unsigned-byte 8) (i) (aes-sbox-entry i)))
-(defvar *aes-inv-sbox*
-  (let ((v (make-array 256 :element-type '(unsigned-byte 8)))) (dotimes (i 256 v) (setf (aref v (aes-sbox-entry i)) i))))
-(defvar *gf-mul2* (table-of (unsigned-byte 8) (i) (gf-mul i 2)))
-(defvar *gf-mul3* (table-of (unsigned-byte 8) (i) (gf-mul i 3)))
-(defvar *gf-mul9* (table-of (unsigned-byte 8) (i) (gf-mul i 9)))
-(defvar *gf-mul11* (table-of (unsigned-byte 8) (i) (gf-mul i 11)))
-(defvar *gf-mul13* (table-of (unsigned-byte 8) (i) (gf-mul i 13)))
-(defvar *gf-mul14* (table-of (unsigned-byte 8) (i) (gf-mul i 14)))
 
 ;;; ---- CRC32 ------------------------------------------------------------------------------
 ;; CRC32B/H/W/X, CRC32CB/H/W/X (C 1): Rm's low 8 << sz bits from Wn; sz 11
@@ -78,30 +54,18 @@
 (defa64 crc32c-64 (:doc "crc32cx") (crc32-body 1 1))
 
 ;;; ---- AES ----------------------------------------------------------------------------------
-;; the state's byte I after ShiftRows (DIR 1) or InvShiftRows (DIR -1): row
-;; r = I mod 4 of column I / 4 comes from column (I / 4 + DIR * r) mod 4
-(defmacro aes-shift (s i dir)
-  `(el 8 ,s (+ (* 4 (mod (+ (floor ,i 4) (* ,dir (mod ,i 4))) 4)) (mod ,i 4))))
-;; MixColumns' byte I: 2 a_r ^ 3 a_r+1 ^ a_r+2 ^ a_r+3 of its column (INV:
-;; 14 a_r ^ 11 a_r+1 ^ 13 a_r+2 ^ 9 a_r+3)
-(defmacro aes-mix (s i inv)
-  `(let* ((col (* 4 (floor ,i 4))) (row (mod ,i 4))
-          (a0 (el 8 ,s (+ col row))) (a1 (el 8 ,s (+ col (mod (+ row 1) 4))))
-          (a2 (el 8 ,s (+ col (mod (+ row 2) 4)))) (a3 (el 8 ,s (+ col (mod (+ row 3) 4)))))
-     ,(if inv
-          '(logxor (aref *gf-mul14* a0) (aref *gf-mul11* a1) (aref *gf-mul13* a2) (aref *gf-mul9* a3))
-          '(logxor (aref *gf-mul2* a0) (aref *gf-mul3* a1) a2 a3))))
-
+;; the S-boxes, the GF(2^8) products and one byte of ShiftRows (aes-shift-byte) or MixColumns
+;; (aes-mix-byte) are src/core/aes.lisp's
 (defa64 aese-advsimd (:doc "aese")
   (let ((s (logxor (vreg rd) (vreg rn))))
-    (set-reg vreg rd (vlanes-le 8 16 (i) (aref *aes-sbox* (aes-shift s i 1))))))
+    (set-reg vreg rd (vlanes-le 8 16 (i) (aref *aes-sbox* (aes-shift-byte s i 1))))))
 (defa64 aesd-advsimd (:doc "aesd")
   (let ((s (logxor (vreg rd) (vreg rn))))
-    (set-reg vreg rd (vlanes-le 8 16 (i) (aref *aes-inv-sbox* (aes-shift s i -1))))))
+    (set-reg vreg rd (vlanes-le 8 16 (i) (aref *aes-inv-sbox* (aes-shift-byte s i -1))))))
 (defa64 aesmc-advsimd (:doc "aesmc")
-  (let ((s (vreg rn))) (set-reg vreg rd (vlanes-le 8 16 (i) (aes-mix s i nil)))))
+  (let ((s (vreg rn))) (set-reg vreg rd (vlanes-le 8 16 (i) (aes-mix-byte s i nil)))))
 (defa64 aesimc-advsimd (:doc "aesimc")
-  (let ((s (vreg rn))) (set-reg vreg rd (vlanes-le 8 16 (i) (aes-mix s i t)))))
+  (let ((s (vreg rn))) (set-reg vreg rd (vlanes-le 8 16 (i) (aes-mix-byte s i t)))))
 
 ;;; ---- SHA-1, SHA-256 -------------------------------------------------------------------------
 ;; four words as a register's value

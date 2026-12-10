@@ -114,6 +114,11 @@
     #:set-reg-load #:end-block #:step-begin #:step-end
     ;; lanes (vec.lisp): docs/norm.md, topic 5; LSB-0 canonical, big-endian a view
     #:lane-le #:set-lane-le #:vlanes-le #:lane-be #:set-lane-be #:vlanes-be
+    ;; the AES tables and transformations of [FIPS197] (aes.lisp)
+    #:aes-gf-mul #:aes-sbox-entry #:aes-shift-index #:*aes-sbox* #:*aes-inv-sbox*
+    #:*aes-mul2* #:*aes-mul3* #:*aes-mul9* #:*aes-mul11* #:*aes-mul13* #:*aes-mul14*
+    #:aes-shift-byte #:aes-mix-byte #:aes-shift-rows #:aes-inv-shift-rows #:aes-sub-bytes #:aes-inv-sub-bytes
+    #:aes-mix-columns #:aes-inv-mix-columns #:aes-sub-word #:aes-rot-word
     ;; undefined values and a model's choices (undef.lisp): docs/norm.md, topic 6
     #:undefined #:undefined-behavior #:model-choice #:*undefined*
     ;; arithmetic helpers moved from the ISAs (bits.lisp): docs/norm.md, topic 7

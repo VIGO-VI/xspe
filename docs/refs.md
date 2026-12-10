@@ -3515,8 +3515,11 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   zip64's markers (4.4.8, 4.4.16, 4.4.22): a Vita VPK installed
   (src/sys/vita/loader/vpk.lisp), lib's CRC32 (src/lib/inflate.lisp).
 - **[FIPS197]** NIST. *Advanced Encryption Standard (AES)*. FIPS PUB 197.
-  SELF and disc sector decryption (src/lib/aes.lisp). The A64 AESE, AESD,
-  AESMC, AESIMC (src/isa/a64/crypto.lisp); the transformations x86's
+  The S-box and its inverse, the GF(2^8) products of MixColumns and
+  InvMixColumns and the transformations, one definition all the users below
+  share (src/core/aes.lisp). SELF and disc sector decryption (src/lib/aes.lisp). The A64 AESE, AESD,
+  AESMC, AESIMC (src/isa/a64/crypto.lisp) and their A32 forms
+  (src/isa/a32/crypto.lisp); the transformations x86's
   AES-NI pages name (src/isa/x86/aes.lisp, checked against the host CPU
   by x86_hostdiff); tests/isa/a64/vsem.lisp
   checks AESE and AESMC on Appendix B's first round (the input, the first

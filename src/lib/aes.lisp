@@ -14,58 +14,10 @@
 ;;;; ([IEEE1619]) takes its two keys itself (AES-XTS, below).
 ;;;;
 ;;;; The state is 16 bytes in FIPS-197 input order: byte 4c + r is row r of
-;;;; column c. The tables are computed at compile time from their
-;;;; definitions in GF(2^8).
+;;;; column c. The S-boxes and GF(2^8) products are src/core/aes.lisp's
+;;;; ([FIPS197]).
 
 (in-package :lib)
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-
-  (defun gf-mul (a b)
-    "the product of A and B in GF(2^8) modulo x^8 + x^4 + x^3 + x + 1"
-    (let ((p 0))
-      (dotimes (i 8 p)
-        (when (logbitp 0 b) (setq p (logxor p a)))
-        (setq a (logand #xFF (logxor (ash a 1) (if (logbitp 7 a) #x1B 0)))
-              b (ash b -1)))))
-
-  (defun gf-inverse-list ()
-    "the multiplicative inverses of 0..255 (0 for 0), through powers of the
-     generator 3"
-    (let ((exp (make-array 256)) (inv (make-array 256 :initial-element 0)) (x 1))
-      (dotimes (i 255) (setf (aref exp i) x) (setq x (gf-mul x 3)))
-      (dotimes (i 255) (setf (aref inv (aref exp i)) (aref exp (mod (- 255 i) 255))))
-      (coerce inv 'list)))
-
-  (defun rotl8 (b k) (logand #xFF (logior (ash b k) (ash b (- k 8)))))
-
-  (defun aes-sbox-list ()
-    "SubBytes: the inverse, then the affine map b + b<<<1 + b<<<2 + b<<<3 + b<<<4 + 0x63"
-    (mapcar (lambda (b) (logxor b (rotl8 b 1) (rotl8 b 2) (rotl8 b 3) (rotl8 b 4) #x63))
-            (gf-inverse-list)))
-
-  (defun aes-inv-sbox-list ()
-    (let ((s (aes-sbox-list)) (inv (make-array 256)))
-      (loop for y in s for x from 0 do (setf (aref inv y) x))
-      (coerce inv 'list)))
-
-  (defun gf-mul-list (k)
-    "the products k*x for x in 0..255"
-    (loop for x below 256 collect (gf-mul k x))))
-
-(defmacro u8-table (form)
-  `(make-array 256 :element-type '(unsigned-byte 8) :initial-contents ,form))
-
-(declaim (type (simple-array (unsigned-byte 8) (256))
-               *aes-sbox* *aes-inv-sbox* *gf2* *gf3* *gf9* *gf11* *gf13* *gf14*))
-(defparameter *aes-sbox* (u8-table (aes-sbox-list)))
-(defparameter *aes-inv-sbox* (u8-table (aes-inv-sbox-list)))
-(defparameter *gf2* (u8-table (gf-mul-list 2)))
-(defparameter *gf3* (u8-table (gf-mul-list 3)))
-(defparameter *gf9* (u8-table (gf-mul-list 9)))
-(defparameter *gf11* (u8-table (gf-mul-list 11)))
-(defparameter *gf13* (u8-table (gf-mul-list 13)))
-(defparameter *gf14* (u8-table (gf-mul-list 14)))
 
 ;;; ---- the context ---------------------------------------------------------------------
 
@@ -98,7 +50,7 @@
         (cond ((= (mod i nk) 0)            ; SubWord(RotWord(w)) + Rcon
                (let ((r0 t0))
                  (setq t0 (logxor (sbox t1) rcon) t1 (sbox t2) t2 (sbox t3) t3 (sbox r0))
-                 (setq rcon (aref *gf2* rcon))))
+                 (setq rcon (aref *aes-mul2* rcon))))
               ((and (= nk 8) (= (mod i nk) 4))
                (setq t0 (sbox t0) t1 (sbox t1) t2 (sbox t2) t3 (sbox t3))))
         (let ((q (* 4 (- i nk))) (d (* 4 i)))
@@ -166,7 +118,7 @@
 ;; whose first row is M0..M3 (each 1, 2, 3, 9, 11, 13 or 14)
 (defmacro mix-column (c coefs)
   (let ((a (loop for r below 4 collect (gensym "A"))) (base (gensym "B")))
-    (flet ((times (m x) (if (= m 1) x `(aref ,(intern (format nil "*GF~D*" m) :lib) ,x))))
+    (flet ((times (m x) (if (= m 1) x `(aref ,(intern (format nil "*AES-MUL~D*" m) :core) ,x))))
       `(let* ((,base (* 4 ,c))
               ,@(loop for v in a for r from 0 collect `(,v (aref *aes-state* (+ ,base ,r)))))
          ,@(loop for r below 4
@@ -175,17 +127,17 @@
                                                 collect (times (nth (mod (- k r) 4) coefs)
                                                                (nth k a))))))))))
 
-(defun aes-mix-columns ()
+(defun aes-mix-state ()
   (dotimes (c 4) (mix-column c (2 3 1 1))))
 
-(defun aes-inv-mix-columns ()
+(defun aes-inv-mix-state ()
   (dotimes (c 4) (mix-column c (14 11 13 9))))
 
 (defun aes-encrypt-state ()
   (aes-add-round-key 0)
   (loop for round from 1 below *aes-rounds* do
     (aes-sub-shift)
-    (aes-mix-columns)
+    (aes-mix-state)
     (aes-add-round-key round))
   (aes-sub-shift)
   (aes-add-round-key *aes-rounds*))
@@ -195,7 +147,7 @@
   (loop for round from (- *aes-rounds* 1) downto 1 do
     (aes-inv-sub-shift)
     (aes-add-round-key round)
-    (aes-inv-mix-columns))
+    (aes-inv-mix-state))
   (aes-inv-sub-shift)
   (aes-add-round-key 0))
 

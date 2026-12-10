@@ -10,7 +10,9 @@ Lisp (`src/`). At build time **ctil**, the Clisp TranspILer (`tools/ctil/`),
 lowers the descriptions to C99 and generates from them a recompiler for the
 chosen guest/host pair, so every ISA can play guest or host.
 [docs/why.md](docs/why.md) says why it is made this way, and
-[docs/machines.md](docs/machines.md) lists the machines.
+[docs/machines.md](docs/machines.md) lists the machines. The
+[progress map](https://scarletnx.github.io/manual/xspe-progress/), made by the site's build from this
+repository, shows how much of each ISA and machine is described.
 
 ## Contents
 

@@ -214,3 +214,15 @@
 ;; the ABIs with no object model: nothing to read, devirtualisation off
 (format t "no object model: ~{~(~A~)~^ ~}~%"
         (remove-if (lambda (a) (abi-object-model a)) '(none mips-o32 sysv-x86-64 sysv-i386 aapcs64 ppc64-elf aapcs32 win64)))
+
+;; a hook on a virtual method (src/core/hook.lisp, :via :vtable): its facts checked, its class by its name's hash,
+;; which the reader above finds (Derived of the sysv-x86-64 image: class 1)
+(hook-declare "Derived::bar" (hook-check-vtable "Derived::bar" '(:abi :sysv-x86-64 :ret :void :args ((this :addr))
+                                                                  :via :vtable :class "7Derived" :slot 2)
+                                                :sysv-x86-64))
+(format t "vtable hooks: ~{~{~A #x~X slot ~D~}~^, ~}; ri finds the hash's class: ~D~%"
+        (hook-vtable-decls :sysv-x86-64)
+        (progn (img-clear 0) (itanium-image 8 #'fn-addr) (ri-reset)
+               (ri-ranges #x100000 #x104000 #x101000 #x104000 #x100000 #x101000)
+               (ri-learn) (ri-scan) (ri-finish)
+               (ri-class-by-hash (second (first (hook-vtable-decls :sysv-x86-64))))))

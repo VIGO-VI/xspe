@@ -135,7 +135,7 @@
     #:defmodel #:with-model #:model-case #:feature-case #:model-value #:model-has
     #:build-case #:build-has #:build-value
     ;; calling conventions as data (abi.lisp)
-    #:defabi #:defabi-isa #:abi #:abi-reg-number #:abi-reg-dwarf #:abi-args #:abi-results #:abi-reserved
+    #:defabi #:defabi-isa #:abi #:abi-object-model #:abi-om #:define-rtti #:rtti-name-hash #:abi-reg-number #:abi-reg-dwarf #:abi-args #:abi-results #:abi-reserved
     #:abi-fixed-regs #:abi-of-build #:abi-of-host #:abi-number #:abi-dwarf
     #:host-model #:host-dynamic-p #:host-model-case #:host-model-of
     ;; the host locks and the sections that run without one (lock.lisp)
@@ -176,7 +176,7 @@
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
     ;; hooking shared by the HLE platforms: prototypes, formal types, ABIs (hook.lisp)
-    #:*hook-families* #:*hook-structs* #:*hook-decls* #:*hook-bodies* #:*hook-types* #:*hook-effects* #:*hook-vias* #:hook-check-via #:*hook-installs* #:hook-check-install #:hook-check-at #:hook-check-outcomes #:hook-syscalls #:hook-syscall-bind #:hook-syscall-entries #:hook-abi-gprs
+    #:*hook-families* #:*hook-structs* #:*hook-decls* #:*hook-bodies* #:*hook-types* #:*hook-effects* #:*hook-vias* #:hook-check-via #:*hook-installs* #:hook-check-install #:hook-check-at #:hook-check-vtable #:hook-vtable-decls #:hook-check-outcomes #:hook-syscalls #:hook-syscall-bind #:hook-syscall-entries #:hook-abi-gprs
     #:hook-type-p #:hook-int-bits #:hook-signed-p #:hook-float-p #:hook-wide-p #:hook-lisp-type #:hook-narrow
     #:hook-split #:hook-check-proto #:hook-declare #:hook-decls-of #:hook-struct-fields #:hook-subst-fields
     #:hook-layout #:hook-ret-place #:hook-clobbers #:hook-abi-caller-saved #:hook-clobbers-given #:hook-u64-arg

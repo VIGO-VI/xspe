@@ -315,6 +315,10 @@ xspe_eval_test(core_abi ${XSPE_CORE} ${xspe_tests}/core/abi.lisp)
 # the C++ object model readers (src/core/rtti.lisp) on hand-built Itanium, Arm, PS3 and MSVC images: classes, vtables,
 # hierarchy, devirtualisation, the slots a :via :vtable hook rewrites
 xspe_eval_test(core_rtti ${XSPE_CORE} ${xspe_tests}/core/rtti.lisp)
+add_test(NAME core_rtti_none
+    COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${xspe_tests}/core/rtti_none.lisp)
+set_tests_properties(core_rtti_none PROPERTIES
+    PASS_REGULAR_EXPRESSION "ps1-method: :via :vtable, and the ABI :MIPS-O32 gives no C\\+\\+ object model")
 # the old XSPE_THREADS in a tree's cache: read as XSPE_THREADS_HOST, a note once (cmake/threads.cmake)
 add_test(NAME cmake_threads_map COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/threadsmap -P ${xspe_tests}/core/threadsmap.cmake)

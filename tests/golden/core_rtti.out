@@ -72,4 +72,5 @@ win64: 2 vftables
   hook on A slot 0: class 0, 1 slot(s) rewritten: #x102408
 win64 (symbols): B's ??_7 gives 1 vftable of 2 slots
 no object model: none mips-o32
+vtable hooks: Derived::bar #xE0F8B38BCBFCC8BB slot 2; ri finds the hash's class: 1
 [exit 0]

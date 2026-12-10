@@ -74,7 +74,8 @@
 ;;;; ways it supports; :match finds the function by its code, its :pattern
 ;;;; (a list of the ISA's pattern words, src/core/sigmatch.lisp: a statically
 ;;;; linked library with no symbols, libultra in an N64 game); :address
-;;;; binds the hook to a guest address (below); :none declares
+;;;; binds the hook to a guest address (below); :vtable to a virtual method
+;;;; (below, "Virtual methods"); :none declares
 ;;;; the function and installs no hook. Each
 ;;;; platform names the ways it supports and its default (HOOK-CHECK-VIA): the
 ;;;; Switch (:patch :import), default :any (its SDK's exports patched, NVN's
@@ -117,6 +118,19 @@
 ;;;; A0h/B0h/C0h entries, the number in t1 ([PSXSPX] "BIOS Function
 ;;;; Summary"); the Switch's svc #imm; the PS3's sc (r11); the PS4's and
 ;;;; PS5's syscall (RAX).
+;;;;
+;;;; Virtual methods (:via :vtable): the hook is a C++ class's virtual
+;;;; method, :class NAME (the class's name in the type information as its
+;;;; ABI's object model writes it, src/core/abi.lisp's :names: Itanium's
+;;;; mangled name, "7Derived" or "N2nn2os5EventE"; MSVC's ".?AVDerived@@")
+;;;; and :slot N (its vtable slot, from 0 at the address point). The ABI must
+;;;; give an object model. It is installed by rewriting the slot in the
+;;;; class's vtable and in each vtable of a class derived from it that does
+;;;; not override it (docs/relaxations.md, "RTTI and vtables are intrusive"):
+;;;; the platform's RTTI reader (src/core/rtti.lisp, DEFINE-RTTI) finds the
+;;;; class by HOOK-VTABLE-DECLS's hash of the name and gives the slots
+;;;; (PREFIX-HOOK-SLOTS); a call the solver devirtualises to that slot's
+;;;; function goes to the hook as any other statically known call.
 ;;;;
 ;;;; Outcomes (:outcomes (O...)): what a hook's body may tell its platform's
 ;;;; dispatch besides returning, from the outcomes the platform names
@@ -173,7 +187,7 @@
 
   (defparameter *hook-effects* '(:any) "the effects a declaration may give: :any, the default, is pessimistic")
 
-  (defparameter *hook-vias* '(:any :none :import :patch :match :address) "the ways a hook's site may be found (:via)")
+  (defparameter *hook-vias* '(:any :none :import :patch :match :address :vtable) "the ways a hook's site may be found (:via)")
 
   (defparameter *hook-installs* '(:any :thunk :inline) "the ways a found site may be taken over (:install)")
 
@@ -302,6 +316,29 @@
       (when (and mask (not (and sel (integerp mask))))
         (error "~A: :selector-mask ~S without a :selector, or not an integer" where mask))
       plist))
+
+  (defun hook-check-vtable (where plist abi)
+    "the virtual method facts of a :via :vtable declaration PLIST of ABI, checked (header: Virtual methods): an
+     error naming WHERE for an ABI with no object model, a :class that is not a name the model's :names start, or
+     a :slot that is not a slot number -> PLIST"
+    (let ((cls (getf plist :class)) (slot (getf plist :slot)) (om (abi-object-model abi)))
+      (unless om
+        (error "~A: :via :vtable, and the ABI ~S gives no C++ object model (src/core/abi.lisp)" where abi))
+      (unless (and (stringp cls)
+                   (some (lambda (p) (and (> (length cls) (length p)) (string= p cls :end2 (length p))))
+                         (getf om :names)))
+        (error "~A: :class ~S is not a class's name as ~S's type information gives it (~{~S~^ ~}...)"
+               where cls abi (getf om :names)))
+      (unless (and (integerp slot) (>= slot 0) (< slot 4096))
+        (error "~A: :slot ~S is not a vtable slot number" where slot))
+      plist))
+
+  (defun hook-vtable-decls (abi)
+    "the :via :vtable declarations of ABI: ((NAME CLASS-HASH SLOT) ...), CLASS-HASH the class name's RTTI-NAME-HASH
+     (src/core/rtti.lisp), oldest first"
+    (loop for d in (hook-decls-of abi)
+          when (eq (getf (second d) :via) :vtable)
+            collect (list (first d) (rtti-name-hash (getf (second d) :class)) (getf (second d) :slot))))
 
   (defun hook-check-outcomes (where plist supported)
     "the :outcomes of PLIST, a subset of SUPPORTED (the platform's; its first the default, returning) -> the list

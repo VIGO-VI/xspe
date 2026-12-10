@@ -15,6 +15,7 @@ checks that it does). Replace both when the machine's first area is written.
 | PlayStation 3 | `ps3` | `src/sys/ps3` |
 | PlayStation 4 | `ps4` | `src/sys/ps4` |
 | PlayStation 5 (CPU-drawn programs; no GPU) | `ps5` | `src/sys/ps5` |
+| Microsoft Xbox Series X\|S (PE32+ titles load and run on the CPU; XMem and XGameRuntime's start; no GPU) | `xsx` | `src/sys/xsx` |
 | PlayStation Vita | `vita` | `src/sys/vita` |
 | PlayStation Portable (programs load and run their threads; files, the GE, the display and audio not described yet) | `psp` | `src/sys/psp` |
 | Nintendo Switch | `nx` | `src/sys/nx` |
@@ -54,7 +55,6 @@ checks that it does). Replace both when the machine's first area is written.
 | Fujitsu FM Towns Marty | `towns` | x86 | the ISA is in xspe, this CPU's model is not |
 | Generic Q35 machine | `q35` | x86 | the CPU is in xspe |
 | Microsoft Xbox One | `xone` | x86 | the CPU is in xspe |
-| Microsoft Xbox Series X | `xsx` | x86 | the CPU is in xspe |
 | Atari ST | `st` | 68k | the CPU is in xspe |
 | Commodore Amiga (500, OCS) | `amiga` | 68k | the CPU is in xspe |
 | Apple Macintosh Quadra 800 | `quadra800` | 68k | the CPU is in xspe |

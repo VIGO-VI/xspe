@@ -1,0 +1,58 @@
+;;;; main.lisp - the Xbox Series X|S as a program: load a title's executable and DLLs, run it.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The machine's part of the emulator binary of XSPE_MACHINE=xsx; the
+;;;; command line's shared options, the run loop and save states are the run
+;;;; interface's (src/run/machine.lisp). IMAGE is the title's executable (a
+;;;; PE32+ image); the DLLs it imports that the HLE does not provide are
+;;;; loaded from its directory. There is no GPU yet: the run ends when the
+;;;; program exits or faults.
+
+(defpackage :sys.xsx.main
+  (:use :cl :core :lib :sys.x64 :sys.xsx :run))
+
+(in-package :sys.xsx.main)
+
+(define-machine-options "IMAGE: an Xbox Series X|S title's executable (a PE32+ image)")
+
+;; the machine's state, for save states
+(define-state :packages (:sys.x64 :sys.xsx))
+
+(defun apply-options ()
+  (setq *fmt-verbose* (min *opt-log* 3)))
+
+;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
+
+(define-machine-counters :insns *cpu-insns* :loaded ((apply-options)))
+
+(defun machine-boot ()
+  (apply-options)
+  (stage-reset)
+  (let* ((p (stage-alloc 4096)) (n (host-arg *opt-image* p 4096)))
+    (if (<= n 0)
+        fmt-e-io
+        (let ((r (xsx-load-title p (wrap 32 n))))
+          (when (= r fmt-ok)
+            (say 0 "xsx: entry " (hex (aref *mod-entry* 0) 8) " of " (udec *mod-count*) " modules; imports: "
+                 (udec *link-module*) " from modules, " (udec *link-hle*) " HLE, " (udec *link-unknown*) " unknown")
+            (xsx-start))
+          r))))
+
+(defun machine-exit-status () "the title's exit code (its entry's result, or ExitProcess's)" (wrap 32 *exit-code*))
+
+(defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
+
+(defun machine-run (until)
+  (declare (type u64 until) (ignorable until))
+  (if (= (cpu-run 1000000) +cpu-go+) +run-go+ +run-exit+))
+
+(defun machine-summary (real-us)
+  (declare (type u64 real-us))
+  (when (>= *fmt-verbose* 2)
+    (say 0 "cpu: at " (hex (isa.x86:x86-rip *cpu*) 8))
+    (say-trail))
+  (say 0 "run: instructions " (udec *cpu-insns*) ", hle todo calls " (udec *hle-todo-calls*)
+       ", unknown calls " (udec *hle-unknown-calls*) ", exit " (udec *exit-code*)
+       ", real " (udec (floor real-us 1000)) " ms"))
+
+(define-machine-entry)

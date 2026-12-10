@@ -1,8 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Microsoft Xbox Series X: a skeleton (README.md), future planning work. Nothing of the machine
-# is written yet, so a build of it stops here and names what is missing first. Replace
-# this file with the machine's own when its first area exists (src/sys/ps5/machine.cmake
-# is a small one to follow). tests/sys/skeleton.cmake checks that it stops.
-message(FATAL_ERROR "XSPE_MACHINE=xsx (Microsoft Xbox Series X) is a skeleton, not buildable yet "
-    "(the CPU is in xspe). First missing: The Xbox One's OS work first (`src/sys/xone`, a skeleton). "
-    "See src/sys/xsx/README.md.")
+# The Xbox Series X|S (src/sys/xsx/README.md): a Gen9 (GDK) title is an
+# x86-64 PE32+ executable that imports the console's DLLs. Its CPU is
+# x86-64 (src/isa/x86 as a guest, interpreted), run by the shared x86-64
+# area (src/sys/x64, XSPE_MACHINE_BASE, with this machine's parameters:
+# the Windows x64 ABI, the thunks' range). The machine's own files: the
+# memory map, the PE32+ loader and the start (files.cmake). The console
+# DLLs' functions are an HLE area of their own (src/sys/xsx/hle): nothing
+# of the loader or the CPU depends on it. No GPU yet (D3D12 is planned as
+# the dx12 pairs: README.md).
+set(XSPE_GUESTS x86)
+set(XSPE_MACHINE_BASE sys/x64)
+set(XSPE_X64_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)
+set(XSPE_MACHINE_MODES hle)
+set(XSPE_MACHINE_AREAS sys/xsx/hle)
+set(XSPE_MACHINE_HLE_AREAS sys/xsx/hle)
+set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)

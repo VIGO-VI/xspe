@@ -4038,7 +4038,8 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   copied or translated. The console's DLLs and their exports (the shims' CMake targets and OUTPUT_NAME,
   the `.def` files of src/shims, the `BLACKWALL_*_API` declarations of include/blackwall/*/*_abi.h,
   the kernel32 and ucrtbase names of src/runtime/hle_api.cpp), read by tools/xgdkgen into
-  src/sys/xsx/gen/exports.lisp; the API-set names and their host DLLs (src/loader/api_set.cpp); the
+  src/sys/xsx/gen/exports.lisp (imported one time from this commit: Blackwall is not pinned, so no build
+  step or test reads its tree; a person runs the import again by hand); the API-set names and their host DLLs (src/loader/api_set.cpp); the
   HRESULT values and the XGameRuntime, XTaskQueue, XAsync and XMem structures, constants and
   results (xgameruntime_abi.h); the memory model (docs/XMEM_MAPPING.md: 4 KiB, 64 KiB, 2 MiB and
   4 MiB pages, 64 KiB physical frames, aliasing) (src/sys/xsx/hle).

@@ -328,7 +328,7 @@
 (%defun (setf symbol-function) (v sym) (%set-fdefinition sym v))
 (%defun (setf fdefinition) (v name) (%set-fdefinition name v))
 (%defun (setf elt) (v seq i)
-  (if (listp seq) (progn (rplaca (nthcdr i seq) v) v) (%set-svref seq i v)))
+  (if (listp seq) (progn (rplaca (nthcdr i seq) v) v) (%set-aref seq i v)))
 
 ;;; ---- definers: variables, constants, types ----------------------------------
 
@@ -947,6 +947,8 @@
 (%defun %list-as (proto list)
   (cond ((listp proto) list)
         ((stringp proto) (%chars-to-string list))
+        ((%packedp proto)
+         (make-array (length list) :element-type (array-element-type proto) :initial-contents list))
         (t (%list-to-vector list))))
 
 (%defun %subrange (seq start end)
@@ -1072,7 +1074,16 @@
     (cond ((null result-type) nil)
           ((member result-type '(list cons)) r)
           ((member result-type '(string simple-string)) (%chars-to-string r))
+          ;; (vector et), (simple-array et (n)): of that element type
+          ((consp (%expand-type result-type)) (coerce r result-type))
           (t (%list-to-vector r)))))
+
+(%defun map-into (result fn &rest seqs)
+  (let ((lists (mapcar #'%seq-list seqs)))
+    (dotimes (i (length result) result)
+      (when (%any-endp lists) (return result))
+      (setf (elt result i) (apply fn (%cars lists)))
+      (setq lists (%cdrs lists)))))
 
 (%defun concatenate (result-type &rest seqs)
   (cond ((member result-type '(string simple-string base-string))
@@ -1117,6 +1128,12 @@
              (when ie-p (fill s initial-element))
              (when initial-contents (replace s initial-contents))
              s))
+          ((%packed-type element-type)
+           ;; an integer type of 64 bits at most, or a float: packed (lisp.h, mk_pvec), zeroed by calloc unless
+           ;; the initial element is another value
+           (let ((v (%make-packed n (%packed-type element-type) ie-p initial-element)))
+             (when initial-contents (replace v initial-contents))
+             v))
           (t
            (let ((v (%make-vector n (cond (ie-p initial-element)
                                           ((and (consp element-type)
@@ -1132,9 +1149,41 @@
   (let ((e (%expand-type type)))
     (and (consp e) (member (car e) '(unsigned-byte signed-byte integer mod)))))
 
-(%defun aref (a &rest subs) (svref a (car subs)))
-(%defun (setf aref) (v a &rest subs) (%set-svref a (car subs) v))
-(%defun row-major-aref (a i) (svref a i))
+(%defun %packed-range (lo hi)
+  "the packed element type of the integers from LO to HI, or NIL: more than 64 bits"
+  (cond ((not (and (integerp lo) (integerp hi) (<= lo hi))) nil)
+        ((>= lo 0) (let ((n (max 1 (integer-length hi)))) (and (<= n 64) (list 'unsigned-byte n))))
+        (t (let ((n (1+ (max (integer-length lo) (integer-length hi))))) (and (<= n 64) (list 'signed-byte n))))))
+
+(%defun %packed-type (element-type)
+  "the element type of a packed array of ELEMENT-TYPE (%MAKE-PACKED): (unsigned-byte n) or (signed-byte n), n
+   from 1 to 64, single-float or double-float; NIL: the array is a simple-vector. As UPGRADED-ARRAY-ELEMENT-TYPE"
+  (let* ((e (%expand-type element-type))
+         (head (if (consp e) (car e) e))
+         (a (if (consp e) (if (cdr e) (cadr e) '*) '*)))
+    (case head
+      ((single-float short-float) 'single-float)
+      ((double-float long-float) 'double-float)
+      ((bit) '(unsigned-byte 1))
+      ((fixnum) '(signed-byte 63))
+      ((unsigned-byte) (and (integerp a) (<= 1 a 64) (list 'unsigned-byte a)))
+      ((signed-byte) (and (integerp a) (<= 1 a 64) (list 'signed-byte a)))
+      ((mod) (and (integerp a) (> a 0) (%packed-range 0 (1- a))))
+      ((integer)
+       (let ((hi (if (cddr e) (caddr e) '*)))
+         (%packed-range (if (consp a) (1+ (car a)) a) (if (consp hi) (1- (car hi)) hi))))
+      (t nil))))
+
+(%defun upgraded-array-element-type (type &optional env)
+  (declare (ignore env))
+  (cond ((member (%expand-type type) '(character base-char standard-char)) 'character)
+        ((%packed-type type))
+        (t t)))
+
+(%defun aref (a &rest subs) (%aref a (car subs)))
+(%defun (setf aref) (v a &rest subs) (%set-aref a (car subs) v))
+(%defun row-major-aref (a i) (%aref a i))
+(%defun array-element-type (a) (%array-element-type a))
 (%defun array-dimension (a n) (declare (ignore n)) (length a))
 (%defun array-dimensions (a) (list (length a)))
 (%defun array-total-size (a) (length a))
@@ -1267,7 +1316,12 @@
       ((string simple-string base-string) (stringp x))
       ((character base-char standard-char) (characterp x))
       ((function compiled-function) (functionp x))
-      ((vector simple-vector array simple-array) (vectorp x))
+      ((simple-vector) (and (vectorp x) (not (%packedp x))))
+      ;; an element type other than *: the array's, upgraded (a packed array's is its own)
+      ((vector array simple-array)
+       (and (vectorp x)
+            (or (null args) (eq (car args) '*)
+                (equal (array-element-type x) (upgraded-array-element-type (car args))))))
       ((sequence) (or (listp x) (vectorp x)))
       ((hash-table) (hash-table-p x))
       ((or) (some (lambda (ty) (typep x ty)) args))
@@ -1285,7 +1339,8 @@
   (case (%kind x)
     (:null 'null) (:cons 'cons) (:symbol (if (keywordp x) 'keyword 'symbol))
     (:integer 'integer) (:single-float 'single-float) (:double-float 'double-float)
-    (:string 'string) (:character 'character) (:function 'function) (:vector 'simple-vector)
+    (:string 'string) (:character 'character) (:function 'function)
+    (:vector (if (%packedp x) (list 'simple-array (array-element-type x) (list (length x))) 'simple-vector))
     (:hash-table 'hash-table) (:struct (%struct-type x)) (t t)))
 
 (%defun subtypep (a b) (values (equal (%expand-type a) (%expand-type b)) t))

@@ -177,6 +177,10 @@ xspe_eval_test(isel_egnative ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_
 xspe_eval_test(isel_satnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/satnative.lisp)
 # the flat e-graph (fegcore.lisp) as ctil runs its lowered C, against its Lisp
 xspe_eval_test(isel_fegnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fegnative.lisp)
+# the fusion cover (fusecore.lisp) and the light region tests (regcore.lisp) as ctil runs their lowered C, against
+# their Lisp; and the checks of each against what they must answer
+xspe_eval_test(isel_fusenative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fusenative.lisp)
+xspe_eval_test(isel_regnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/regnative.lisp)
 # the store's failures named, each with its value: a width it cannot keep, a capacity reached
 add_test(NAME isel_egwidth COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_ISEL_CORE}
     ${CMAKE_CURRENT_LIST_DIR}/egwidth.lisp)

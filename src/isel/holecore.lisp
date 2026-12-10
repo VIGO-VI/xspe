@@ -22,8 +22,8 @@
 ;;;; call for each node (HLC-E-...), as the FEG expressions (:add x y) ... that their callers get.
 ;;;;
 ;;;; When a capacity is full, the entry answers its "no answer" code and HLC-FAILED gives the cause
-;;;; (+HL-FULL-...+); the Lisp side then answers NIL, as the C did for no answer, and says so on
-;;;; stderr. A DB that fills a capacity while it is made is not kept.
+;;;; (+HL-FULL-...+); the Lisp side then answers NIL, as the C did for no answer, and says so with
+;;;; WARN. A DB that fills a capacity while it is made is not kept.
 
 (in-package :isel)
 

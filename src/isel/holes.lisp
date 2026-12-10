@@ -65,7 +65,7 @@
     (let* ((c (holes-column col)) (y (holes-column target)) (np (length c)))
       (cond ((or (/= np (length y)) (< np 1)) nil)
             ((> np +hl-np+)
-             (format *error-output* "holes-solve-const: holecore.lisp keeps ~D values of a column, not ~D: no answer~%"
+             (warn "holes-solve-const: holecore.lisp keeps ~D values of a column, not ~D: no answer"
                      +hl-np+ np)
              nil)
             (t (loop for i from 0 for a in c for b in y do (hlc-solve-in i a b))

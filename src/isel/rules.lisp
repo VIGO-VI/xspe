@@ -113,7 +113,7 @@
 
   (defun holecore-full (what)
     "say that holecore.lisp's store has no room for WHAT (one line), and answer NIL"
-    (format *error-output* "~A: holecore.lisp's store is full (+HL-FULL-...+ ~D): no answer~%"
+    (warn "~A: holecore.lisp's store is full (+HL-FULL-...+ ~D): no answer"
             what (hlc-failed))
     nil)
 

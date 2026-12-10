@@ -63,6 +63,9 @@
            (old (find nid *hle-defs* :key #'hd-nid))
            (sym (intern (if raw (format nil "HLE/NID-~16,'0X" nid) (format nil "HLE/~A" (string-upcase name)))
                         :sys.orbis)))
+      ;; two names that differ only in case ("CallBack", "Callback") would share a symbol: the second's NID's
+      (when (and (not old) (find sym *hle-defs* :key #'hd-sym))
+        (setq sym (intern (format nil "HLE/NID-~16,'0X" nid) :sys.orbis)))
       (if old
           (progn (unless todo (setf (hd-todo old) nil)) old)
           (let ((d (make-hle-def :lib lib :name name :nid nid :sym sym :todo todo :index (length *hle-defs*))))
@@ -161,6 +164,14 @@
                  (unless (eq (hle-proto lib n plist) :none) (register-hle lib n t))
                  (register-hle lib n t))))
   nil)
+
+;; (hle-as "target"), a body: run the HLE function of TARGET (defined before) on the arguments as they
+;; are -> its result. For a function whose body is another's: a C++ class's second constructor or
+;; destructor (C2 and C1, D2 and D1), a function exported under two names
+(defmacro hle-as (target)
+  (let ((base (find (compute-orbis-nid target) *hle-defs* :key #'hd-nid)))
+    (unless (and base (not (hd-todo base))) (error "hle-as: no HLE function ~A" target))
+    `(progn (,(hd-sym base) cpu) (aref (isa.x86:x86-gprs cpu) 0))))
 
 ;; (defhle-object "libkernel" "__stack_chk_guard" 8 (addr) body...): a variable the library exports
 ;; (shadPS4's LIB_OBJ [SHADPS4]): SIZE bytes of the kernel's range, zeroed, made when the first import

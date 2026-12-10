@@ -499,6 +499,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      zero says so and returns 0 (the console faults). ctime_s's local time is UTC. libSceAmpr's libc exports are
      libc's functions (one NID, one function). _new_setup keeps the game's primary and sized operators; its
      aligned ones are not used (said). sceLibcInternalBacktraceForGame says the heap's name, no backtrace.
+   - libSceJson2 (net round 2): the four global handlers (null access, type mismatch, special float, element
+     access failure) are kept and never called; Value::toString follows AnyPS5 ("array"/"object", appended;
+     KytyPS5 replaces the text and serializes); an Array iterator is KytyPS5's pointer into the items; a
+     String::substr past the end gives an empty String (the library throws); InitParameterRtti's allocator is
+     the library's own object, the game's AllocParamRtti never called.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

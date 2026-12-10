@@ -28,4 +28,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/http.lisp
     ${CMAKE_CURRENT_LIST_DIR}/np.lisp
     ${CMAKE_CURRENT_LIST_DIR}/npmisc.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/npent.lisp
     ${CMAKE_CURRENT_LIST_DIR}/videoout.lisp)

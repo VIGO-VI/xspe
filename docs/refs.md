@@ -3377,6 +3377,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   Specification version 3.3*. RFC 1950, 1996.
 - **[RFC1951]** P. Deutsch. *DEFLATE Compressed Data Format Specification
   version 1.3*. RFC 1951, 1996. Compressed SELF segments (src/lib/inflate.lisp).
+- **[RFC8259]** T. Bray, Ed. *The JavaScript Object Notation (JSON) Data
+  Interchange Format*. RFC 8259, December 2017: the grammar libSceJson2's
+  parser reads (src/sys/orbis/hle/json.lisp).
 - **[RFC8878]** Y. Collet, M. Kucherawy. *Zstandard Compression and the
   'application/zstd' Media Type*. RFC 8878, February 2021: the frame, the
   blocks, the literals (Huffman, 4.2), the sequences and FSE (4.1), the
@@ -5806,6 +5809,10 @@ code is never translated or copied. Cite the file and the commit.
   the PS5's libraries and their NIDs (`core/libs/prx`), and its view of
   the GPU's ISA as gfx1013 (`tools/gfx1013_isa_forms.txt`,
   `tools/isa_profiles.py`).
+  Read at commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08)
+  for src/sys/orbis/hle (json.lisp): sce::Json's classes, their sizes,
+  offsets and value types, getters' defaults, the parser's and
+  serializer's rules and error codes (`core/libs/prx/libSceJson2`).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -5877,6 +5884,8 @@ code is never translated or copied. Cite the file and the commit.
   (`src/graphics/guest_gpu/tile.cpp`, Gen5RenderTargetOffsetInBlock,
   LOG2_BLOCK_THIN_64KB; `gpu_defs.h`, kRenderTarget = #x1B); the NIDs of
   the libraries' functions (`src/libs/*.cpp`, LIB_FUNC).
+  For src/sys/orbis/hle (json.lisp): sce::Json's Value layout and value
+  types (`src/libs/libJson2.cpp`).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc

@@ -1,0 +1,39 @@
+parse -> 0, type 7
+serialize -> 0
+  text (218): {"a":[1,-2,3.500000,150,-0.250000,0.100000,[],{}],"b":true,"big":18446744073709551615,"f":false,"n":null,"neg":-9223372036854775808,"over":2147483647,"s":"tab\there \"q\" a\/b\\","u":"é😀\u0001","under":-2147483647}
+parse the text -> 0, type 7
+serialize again -> 0
+  text (218): {"a":[1,-2,3.500000,150,-0.250000,0.100000,[],{}],"b":true,"big":18446744073709551615,"f":false,"n":null,"neg":-9223372036854775808,"over":2147483647,"s":"tab\there \"q\" a\/b\\","u":"é😀\u0001","under":-2147483647}
+  the same text 1
+"u": type 5, 7 bytes
+  C3
+  A9
+  F0
+  9F
+  98
+  80
+  01
+"big": type 3 getInteger FFFFFFFFFFFFFFFF
+"neg": type 2 getInteger 8000000000000000
+"b": getBoolean 1 getReal (a default) 0
+"a": size 8, [2] getReal 400C000000000000, back's type 7, [8] type 0
+[0] of the object (its first key's): type 6
+"missing": type 0, getString's length 0, getObject's ["x"] type 0
+Value(Object) -> 0
+  text (30): {"alpha":"line\nend","zeta":5}
+json: _ZN3sce4Json5Value11referObjectEv of a value of type 6 refused
+array: size 4, referObject of it refused, the empty one given 1
+array -> 0
+  text (49): [true,1.500000,{"alpha":"line\nend","zeta":5},{}]
+the array assigned its [2] -> 0
+  text (30): {"alpha":"line\nend","zeta":5}
+parse [1,] -> 80848101, type 0
+parse {"a" 1} -> 80848101, type 0
+parse "\ud800x" -> 80848101, type 0
+parse tru -> 80848101, type 0
+parse - -> 80848101, type 0
+parse 1. -> 80848101, type 0
+parse "a<TAB>b" -> 80848101, type 0
+parse of 0 bytes -> 80848101
+parse 512 nested arrays -> 0, type 6
+parse 513 nested arrays -> 80848101, type 0

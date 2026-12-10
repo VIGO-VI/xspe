@@ -600,14 +600,17 @@
 (defconstant +ao2-spk-magic+ #x53504B41)
 (defun ao2-spk-p (h) (declare (type u64 h)) (and (/= h 0) (= (mem-read 32 h :le) +ao2-spk-magic+)))
 
-(defhle "libSceAudioOut2" "sceAudioOut2GetSpeakerArrayMemorySize" (n is3d ambi)
+(defun ao2-spk-size (n is3d ambi)
+  (declare (type u64 n is3d ambi))
   (let ((n (wrap 32 n)))
     (if (or (= n 0) (> n 32))
         +ao2-error-invalid-param+
         (+ #x400 (* n (if (/= (wrap 8 ambi) 0) #x100 #x40)) (if (/= (wrap 8 is3d) 0) #x200 0)))))
+(defhle "libSceAudioOut2" "sceAudioOut2GetSpeakerArrayMemorySize" (n is3d ambi) (ao2-spk-size n is3d ambi))
 ;; (*handle vbap ambisonics): VbapParams {f32[3] *positions, u32 speakers #x8, u8 3d #xC, void
 ;; *memory #x10, u64 size #x18}
-(defhle "libSceAudioOut2" "sceAudioOut2SpeakerArrayCreate" (out vbap ambi)
+(defun ao2-spk-create (out vbap)
+  (declare (type u64 out vbap))
   (if (or (= out 0) (= vbap 0))
       +ao2-error-invalid-param+
       (let ((pos (mem-read 64 vbap :le)) (n (mem-read 32 (+ vbap 8) :le)) (m (mem-read 64 (+ vbap 16) :le))
@@ -619,6 +622,7 @@
                    (dotimes (k (* 3 n)) (mem-write 32 (+ m 8 (* 4 k)) (mem-read 32 (+ pos (* 4 k)) :le) :le))
                    (mem-write 64 out m :le)
                    0)))))
+(defhle "libSceAudioOut2" "sceAudioOut2SpeakerArrayCreate" (out vbap ambi) (ao2-spk-create out vbap))
 (defhle "libSceAudioOut2" "sceAudioOut2SpeakerArrayDestroy" (h)
   (if (ao2-spk-p h) (progn (mem-write 32 h 0 :le) 0) +ao2-error-invalid-param+))
 ;; (handle, position and spread in XMM0..2, *coefficients, count, height-aware, radius in XMM3)
@@ -626,6 +630,14 @@
   (if (or (not (ao2-spk-p h)) (= coef 0) (/= (wrap 32 n) (mem-read 32 (+ h 4) :le)))
       +ao2-error-invalid-param+
       (progn (dotimes (k (wrap 32 n)) (mem-write 32 (+ coef (* 4 k)) (if (< k 2) #x3F800000 0) :le)) 0)))
+
+;; libSceAudio3d's speaker arrays are AudioOut2's ([ANYPS5] libSceAudio3d/Export.cpp: its parameters
+;; (32 bytes) as VbapParams, no ambisonics; the coefficients' arguments as AudioOut2's)
+(defhle "libSceAudio3d" "sceAudio3dCreateSpeakerArray" (out params) (ao2-spk-create out params))
+(defhle "libSceAudio3d" "sceAudio3dGetSpeakerArrayMemorySize" (n is3d) (ao2-spk-size n is3d 0))
+(defhle-as "libSceAudio3d" "sceAudio3dDeleteSpeakerArray" hle/sceaudioout2speakerarraydestroy)
+(defhle-as "libSceAudio3d" "sceAudio3dGetSpeakerArrayMixCoefficients" hle/sceaudioout2getspeakerarraycoefficients)
+(defhle-as "libSceAudio3d" "sceAudio3dGetSpeakerArrayMixCoefficients2" hle/sceaudioout2getspeakerarraycoefficients)
 
 (defun ao2-sn3d (acn x y z)
  "the SN3D real spherical harmonic of ACN channel ACN in the direction (X Y Z)"

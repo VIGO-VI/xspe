@@ -207,6 +207,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      Doppler pitch), the complex FFT (AnyPS5 copies the work) and the FFT's internal order taken as the
      natural one, *unverified*; ParseWaveformFile reads the file's first MiB; GetWaveformFrameInfo answers
      VAG with its 16-byte frames, *unverified*.
+   - Audio3d: one port (id 0) as AnyPS5; nothing is mixed (objects' attributes and beds are checked, not
+     applied); a push paces its grains on the guest clock like an AudioOut port; AudioOut ports through the
+     library have their grains dropped at the next push; report handlers are kept, never called; objects
+     beyond 512 are refused; PortCreate (a PS4 open) is refused as AnyPS5 does on a PS5.
    - AvPlayer's movie ends at once (stream sizes 1920x1080 30 fps, stereo 48 kHz chosen, *unverified*);
      Videodec2 gives no picture.
    - Network and PSN: offline, signed out. No DNS (names give RESOLVER_ENOHOST), Http2 sends give TIMEOUT,

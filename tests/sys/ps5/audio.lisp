@@ -20,7 +20,8 @@
 ;;;; line: the call and RAX, then what it wrote. Then (t-ngs2): Ngs2's system and sampler rack, a
 ;;;; voice set up, given a block of 1024 frames and played, rendered 4 grains of 256 (silence) until
 ;;;; it empties; (t-ngs2-more) a VAG block, a RIFF parsed, stereo panning, a real FFT and back, a
-;;;; listener and a source to its right.
+;;;; listener and a source to its right. (t-a3d) Audio3d's port: open, an object and its PCM, a
+;;;; bed, two grains advanced, a third refused, pushed (async keeps one), attributes, status.
 
 (in-package :sys.orbis)
 
@@ -498,6 +499,50 @@
       (t-f32s at 3)))
   nil)
 
+(defun t-a3d (m)
+  (declare (type u64 m))
+  (let* ((b (+ m #x16000)) (p b) (out (+ b #x40)) (at (+ b #x80)) (pcm (+ b #x100)) (lv (+ b #x140)))
+    (t-call "sceAudio3dPortOpen, not initialized" hle/sceaudio3dportopen #xFF p out)
+    (t-call "sceAudio3dInitialize" hle/sceaudio3dinitialize 0 0 0)
+    (t-call "sceAudio3dGetDefaultOpenParameters" hle/sceaudio3dgetdefaultopenparameters p 0 0)
+    (say 0 "  size " (hex (mem-read 64 p :le) 1) " grain " (udec (mem-read 32 (+ p 8) :le)) " objects " (udec (mem-read 32 (+ p 16) :le))
+         " depth " (udec (mem-read 32 (+ p 20) :le)) " mode " (udec (mem-read 32 (+ p 24) :le)))
+    (t-call "sceAudio3dPortOpen, user 1" hle/sceaudio3dportopen 1 p out)
+    (t-call "sceAudio3dPortOpen" hle/sceaudio3dportopen #xFF p out)
+    (t-call "sceAudio3dPortOpen again" hle/sceaudio3dportopen #xFF p out)
+    (t-call "sceAudio3dObjectReserve" hle/sceaudio3dobjectreserve 0 out 0)
+    (say 0 "  object " (hex (mem-read 32 out :le) 1))
+    ;; a PCM of no samples, then of 256
+    (mem-write 32 at 1 :le) (mem-write 32 (+ at 4) 0 :le) (mem-write 64 (+ at 8) pcm :le) (mem-write 64 (+ at 16) 24 :le)
+    (mem-write 32 pcm 0 :le) (mem-write 64 (+ pcm 8) (+ b #x400) :le) (mem-write 32 (+ pcm 16) 0 :le)
+    (t-call "sceAudio3dObjectSetAttributes, no samples" hle/sceaudio3dobjectsetattributes 0 1 1 at)
+    (mem-write 32 (+ pcm 16) 256 :le)
+    (t-call "sceAudio3dObjectSetAttributes, object 2" hle/sceaudio3dobjectsetattributes 0 2 1 at)
+    (t-call "sceAudio3dObjectSetAttributes" hle/sceaudio3dobjectsetattributes 0 1 1 at)
+    (t-call "sceAudio3dBedWrite 3 channels" hle/sceaudio3dbedwrite 0 3 0 (+ b #x400) 256)
+    (t-call "sceAudio3dBedWrite" hle/sceaudio3dbedwrite 0 2 0 (+ b #x400) 256)
+    (t-call "sceAudio3dPortAdvance" hle/sceaudio3dportadvance 0 0 0)
+    (t-call "sceAudio3dPortAdvance" hle/sceaudio3dportadvance 0 0 0)
+    (t-call "sceAudio3dPortAdvance, full" hle/sceaudio3dportadvance 0 0 0)
+    (t-call "sceAudio3dPortGetQueueLevel" hle/sceaudio3dportgetqueuelevel 0 lv (+ lv 4))
+    (say 0 "  level " (udec (mem-read 32 lv :le)) " available " (udec (mem-read 32 (+ lv 4) :le)))
+    (t-call "sceAudio3dPortPush async" hle/sceaudio3dportpush 0 0 0)
+    (setq *cpu-rip-set* 0)
+    (t-call "sceAudio3dPortPush async, again" hle/sceaudio3dportpush 0 0 0)
+    (t-call "sceAudio3dPortGetQueueLevel" hle/sceaudio3dportgetqueuelevel 0 lv 0)
+    (say 0 "  level " (udec (mem-read 32 lv :le)))
+    (mem-write 32 lv #x3F000000 :le)
+    (t-call "sceAudio3dPortSetAttribute late reverb 0.5" hle/sceaudio3dportsetattribute 0 #x10001 lv 4)
+    (t-call "sceAudio3dPortSetAttribute spread radius 0.5" hle/sceaudio3dportsetattribute 0 #x10002 lv 4)
+    (t-call "sceAudio3dPortGetStatus" hle/sceaudio3dportgetstatus 0 lv (+ b #x180) 8)
+    (say 0 "  status " (udec (mem-read 32 lv :le)) " text " (hex (mem-read 64 (+ b #x180) :le) 16))
+    (t-call "sceAudio3dObjectUnreserve" hle/sceaudio3dobjectunreserve 0 1 0)
+    (t-call "sceAudio3dObjectUnreserve again" hle/sceaudio3dobjectunreserve 0 1 0)
+    (t-call "sceAudio3dTerminate, port open" hle/sceaudio3dterminate 0 0 0)
+    (t-call "sceAudio3dPortClose" hle/sceaudio3dportclose 0 0 0)
+    (t-call "sceAudio3dTerminate" hle/sceaudio3dterminate 0 0 0))
+  nil)
+
 (define-entry main "main" ()
   (stage-reset)
   (setf (gpr 4) (+ +t-mem+ #xF000))
@@ -508,5 +553,6 @@
   (t-batch +t-mem+)
   (t-ngs2 +t-mem+)
   (t-ngs2-more +t-mem+)
+  (t-a3d +t-mem+)
   nil)
 #-ctil (main)

@@ -5934,6 +5934,11 @@ code is never translated or copied. Cite the file and the commit.
   infos, the VAG and RIFF parsers' fields and checks; `Export.cpp`: the module enumerations' guest
   layouts, the streams' option, size, query ids and command checks; `PendingExports.cpp`: the FFT
   work's header, size and twiddle table).
+  For libSceAudio3d (src/sys/orbis/hle/audio3d.lisp, its speaker arrays in
+  src/sys/ps5/hle/aout2.lisp): `core/libs/prx/libSceAudio3d/Export.cpp` (the error codes, the open
+  parameters' defaults, layout and checks, the one port and its queue, the beds', objects' and
+  attributes' checks, the port's attributes and status, the report handlers' codes, the errors'
+  texts, the AudioOut ports through the library).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08), the idea and the look of
   its progress map, looked at and not read as code: a treemap of tiles,
   each split into small cells, green done and grey to do, a heading
@@ -6136,6 +6141,8 @@ code is never translated or copied. Cite the file and the commit.
   For libSceNgs2 (src/sys/orbis/hle/ngs2.lisp): the waveform blocks' passes, the pan work and
   parameter, the default speaker angles and PanInit's checks, the geometry structures' layouts and
   defaults, the listener's axes (`src/libs/ngs2.cpp`).
+  For libSceAudio3d: ObjectSetAttribute as SetAttributes of one, the attribute's layout
+  (`src/libs/audio3d.cpp`).
   the libraries' functions (`src/libs/*.cpp`, LIB_FUNC). The Orbis HLE
   (src/sys/orbis/hle): libkernel's time-zone conversions
   (`src/kernel/pthread.cpp`) and sceKernelStopUnloadModule's arguments

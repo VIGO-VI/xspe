@@ -267,3 +267,35 @@ sceNgs2GeomApply 0
     0 3F800000
     1 240D3132
     2 3F000000
+sceAudio3dPortOpen, not initialized 80EA0007
+sceAudio3dInitialize 0
+sceAudio3dGetDefaultOpenParameters 0
+  size 20 grain 256 objects 512 depth 2 mode 2
+sceAudio3dPortOpen, user 1 80EA0004
+sceAudio3dPortOpen 0
+sceAudio3dPortOpen again 80EA0006
+sceAudio3dObjectReserve 0
+  object 1
+sceAudio3dObjectSetAttributes, no samples 80EA0004
+sceAudio3dObjectSetAttributes, object 2 80EA0003
+sceAudio3dObjectSetAttributes 0
+sceAudio3dBedWrite 3 channels 80EA0004
+sceAudio3dBedWrite 0
+sceAudio3dPortAdvance 0
+sceAudio3dPortAdvance 0
+sceAudio3dPortAdvance, full 80EA0007
+sceAudio3dPortGetQueueLevel 0
+  level 2 available 0
+sceAudio3dPortPush async 0
+sceAudio3dPortPush async, again 0
+sceAudio3dPortGetQueueLevel 0
+  level 1
+sceAudio3dPortSetAttribute late reverb 0.5 0
+sceAudio3dPortSetAttribute spread radius 0.5 0
+sceAudio3dPortGetStatus 0
+  status 1 text 0078696D6E776F44
+sceAudio3dObjectUnreserve 0
+sceAudio3dObjectUnreserve again 80EA0003
+sceAudio3dTerminate, port open 80EA0007
+sceAudio3dPortClose 0
+sceAudio3dTerminate 0

@@ -30,7 +30,9 @@ Use `#+ctil` / `#-ctil` only inside `src/core`.
 * Values: integers of a known width, `single-float` / `double-float`,
   booleans (`t` / `nil` as truth values), structs (`defstruct` with a
   `:type` on every slot) and fixed-size typed arrays
-  (`(simple-array u32 (128))`).
+  (`(simple-array u32 (128))`). The ctil evaluator keeps the elements of
+  such an array packed. A write of a value of another type is an error
+  ([ctil.md](ctil.md#memory)).
 * No conses, lists, strings, closures or symbols as runtime values. String
   literals are allowed only as arguments of host functions.
 * Integers keep their exact CL meaning. Wrap register-width results

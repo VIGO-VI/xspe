@@ -25,7 +25,7 @@ into C99. It is C99 itself (`tools/ctil/src`).
 
 | File | Role |
 |---|---|
-| `lisp.h` | Object model (conses, symbols, 512-bit integers, floats, strings, vectors, structs, hash tables, streams) and the GC interface |
+| `lisp.h` | Object model (conses, symbols, 512-bit integers, floats, strings, vectors, packed vectors, structs, hash tables, streams) and the GC interface |
 | `ival.c` | Exact 512-bit integer arithmetic for transpile-time constants |
 | `obj.c` | Cells, symbols, lists, errors, and the mark-and-sweep garbage collector |
 | `reader.c` | The standard CL reader: `#+`/`#-` (feature `:ctil`), radix integers, backquote, `#n=` and `#n#` (no circular object), `#.` (evaluated as read; refused under `*read-eval*` nil) |
@@ -49,6 +49,34 @@ stack and registers. Strings, vectors, struct slots and hash arrays are
 malloc'd and freed with their cell. The small integers -256..1023 are shared.
 The evaluator caches macro expansions per form, and the cache is cleared at
 each collection.
+
+`make-array` makes a packed vector (`K_PVEC`) for these element types,
+after their deftypes:
+
+* an integer type of 64 bits or less (`u8`, `u32`, `s64`, `bit`, `(mod n)`)
+* `single-float` and `double-float`
+
+A packed vector keeps each element at its own width: 1, 2, 4 or 8 bytes, or
+a C float or double. It does not keep a 4-byte handle for each element, and
+the collector does not scan the elements. When the initial element is 0 or
++0.0, or when there is no initial element, the memory comes from `calloc`.
+Thus a page that the Lisp does not write costs no memory. A store of 33M
+`(unsigned-byte 32)` elements costs nothing until the Lisp writes to it.
+
+* `aref` of a packed vector gives the same value as a simple-vector does: an
+  integer, or a float of the element type.
+* `(setf aref)`, `(setf elt)`, `fill`, `replace` and `:initial-contents`
+  signal an error when the value is not of the element type, as a safe CL
+  does.
+* `svref` takes only a simple-vector, as in CL: use `aref`.
+* `typep` reads the element type of `(simple-array et (n))`, `(vector et)`
+  and `(array et)`: it compares the array's element type with
+  `(upgraded-array-element-type et)`. `type-of` gives
+  `(simple-array et (n))`, and `array-element-type` gives the element type.
+* The printer writes a packed vector as `#(...)`, and the reader makes a
+  simple-vector from it.
+* `lower.c` writes a global's packed vector as the same C as a
+  simple-vector of the same values.
 
 The conses an evaluation needs only while it runs (a call's argument list,
 the bindings of a lambda list, LET and MULTIPLE-VALUE-BIND, the entries of
@@ -349,12 +377,16 @@ package `CORE` (or `CL-USER`).
   initialiser: it is zero storage, and a constructor stores those leaves,
   a run of 64 or more equal ones in an array as one loop. A table filled
   with one value is a loop, not one initialiser per element.
-* A global's type is its declaim, or else its value's: an integer 64 bits
-  (signed when negative), a float, a boolean, a struct, or a simple-vector
-  of structs of one name or of integers (64 bits). A declaimed
-  `(simple-vector N)` takes the element type from the value too. A struct
-  element is stored in the array: a vector that holds one struct twice is
-  refused (`tests/lower/gvec.lisp`, `tests/reject/svtwice.lisp`).
+* A global's type is its declaim. Without a declaim, its value gives the
+  type:
+  * an integer: 64 bits, signed when negative
+  * a float, a boolean or a struct
+  * a simple-vector of structs of one name or of integers (64 bits)
+  * a packed vector: its element type
+
+  A declaimed `(simple-vector N)` takes the element type from the value
+  too. A struct element is stored in the array: a vector that holds one
+  struct twice is refused (`tests/lower/gvec.lisp`, `tests/reject/svtwice.lisp`).
 * The types of `let` variables and `block` results grow to a fixpoint. A
   variable that keeps growing is widened to 64 (or 128) bits and frozen.
   Expansions are memoised per form, so each pass sees the same forms.

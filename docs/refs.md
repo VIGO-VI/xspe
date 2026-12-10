@@ -5866,6 +5866,11 @@ code is never translated or copied. Cite the file and the commit.
   libkernel's SceKernelModuleInfoEx, sceKernelGetModuleInfoFromAddr's
   flags, __elf_phdr_match_addr and the internal segment information
   (`core/libs/prx/libkernel/Module`).
+  At the same commit for the table of the Orbis libraries' functions
+  (src/sys/orbis/gen/nids.lisp, tools/onidgen): the names each library under
+  `core/libs/prx/<library>` declares in its `include` headers, and the NIDs of
+  its functions known by NID only (`*Unknown_<nid>_nid_no_patch`,
+  `*Inventory_<nid>_nid_no_patch`); names and library names only.
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -5992,6 +5997,10 @@ code is never translated or copied. Cite the file and the commit.
   errors, libSceNpManager's states and errors (`src/libs/network.cpp`);
   libSceNpWebApi2's errors and calls (`src/libs/libNpWebApi2.cpp`);
   libSceRandom, libSceRemoteplay and sceNetHtons (`src/libs/libNet.cpp`).
+  At the same commit for the table of the Orbis libraries' functions
+  (src/sys/orbis/gen/nids.lisp, tools/onidgen): the libraries (`LIB_NAME`) and
+  NIDs (`LIB_FUNC`) of `src/libs/*.cpp` that AnyPS5's headers do not give;
+  names and NIDs only.
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc

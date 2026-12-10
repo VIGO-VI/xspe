@@ -111,6 +111,8 @@ include(cmake/ctr.cmake)
 include(cmake/vita.cmake)
 # the Xbox's kernel exports, the same way
 include(cmake/xbox.cmake)
+# the Orbis libraries' functions by NID, the same way (made again only with XSPE_REGEN)
+include(cmake/orbis.cmake)
 # the PS3's firmware fonts' open stand-ins, fetched: <build>/gen/ps3font.lisp
 include(cmake/ps3.cmake)
 # Horizon's shared font stand-ins, from ScarletNX's files: <build>/gen/xspe_plfont.c (XSPE_PL_FONT_DIR)

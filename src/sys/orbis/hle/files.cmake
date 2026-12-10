@@ -21,4 +21,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/dialog.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rtc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/scenet.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/http.lisp
     ${CMAKE_CURRENT_LIST_DIR}/videoout.lisp)

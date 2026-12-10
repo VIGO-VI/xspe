@@ -1,0 +1,111 @@
+size https://user:pw@www.example.com:8443/a/b/../c/./d?x=1&y=2#top 0
+  require 58
+parse 0
+  opaque 0 port 8443
+  scheme "https"
+  username "user"
+  password "pw"
+  hostname "www.example.com"
+  path "/a/c/d"
+  query "?x=1&y=2"
+  fragment "#top"
+size http://example.com 0
+  require 22
+parse 0
+  opaque 0 port 80
+  scheme "http"
+  username ""
+  password ""
+  hostname "example.com"
+  path ""
+  query ""
+  fragment ""
+size HTTP://[::1]/index.html 0
+  require 27
+parse 0
+  opaque 0 port 80
+  scheme "HTTP"
+  username ""
+  password ""
+  hostname "[::1]"
+  path "/index.html"
+  query ""
+  fragment ""
+size mailto:someone@example.com 0
+  require 32
+parse 0
+  opaque 1 port 0
+  scheme "mailto"
+  username ""
+  password ""
+  hostname ""
+  path "someone@example.com"
+  query ""
+  fragment ""
+size http://a/b/c/./../../g 0
+  require 26
+parse 0
+  opaque 0 port 80
+  scheme "http"
+  username ""
+  password ""
+  hostname "a"
+  path "/g"
+  query ""
+  fragment ""
+size http://a/b/c/d;p?q/../x 0
+  require 27
+parse 0
+  opaque 0 port 80
+  scheme "http"
+  username ""
+  password ""
+  hostname "a"
+  path "/b/c/d;p"
+  query "?q/../x"
+  fragment ""
+size http://a/./b/../../c/. 0
+  require 26
+parse 0
+  opaque 0 port 80
+  scheme "http"
+  username ""
+  password ""
+  hostname "a"
+  path "/c/"
+  query ""
+  fragment ""
+size http://host:99999/ 80433060
+size http://host:80x/ 80433060
+size ://nothing 80433060
+parse null 80433060
+parse no output 804311FE
+parse pool too small 80431022
+escape size a b&c=d/~e_f.g-h% 0
+  require 28
+escape 0
+  a%20b%26c%3Dd%2F~e_f.g-h%25
+escape, a byte short 80431022
+escape size  0
+  require 1
+escape 0
+  
+escape, a byte short 80431022
+escape null 804311FE
+inet_pton 2 127.0.0.1 1
+  7F000001000000000000000000000000
+inet_pton 2 192.168.001.1 0
+inet_pton 2 256.1.1.1 0
+inet_pton 2 1.2.3 0
+inet_pton 28 ::1 1
+  00000000000000000000000000000001
+inet_pton 28 2001:db8::8:800:200c:417a 1
+  20010DB80000000000080800200C417A
+inet_pton 28 ::ffff:192.0.2.128 1
+  00000000000000000000FFFFC0000280
+inet_pton 28 1::2::3 0
+inet_pton 28 12345:: 0
+inet_pton 7 1.2.3.4 FFFFFFFFFFFFFFFF
+sceNetInetPton 7 8041012F
+sceNetErrnoLoc 10431004
+  net errno 47

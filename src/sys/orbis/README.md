@@ -41,6 +41,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/razor.lisp` | libSceRazorCpu, the profiler's CPU markers with no capture: markers, tags and signals accepted (0), the initialisation, the data-tag storage, a capture that cannot start ([KYTYPS5], [ANYPS5]) |
 | `hle/imgcod.lisp` | JpegDec, JpegEnc, PngDec, PngEnc: headers read as data, PNG decoded by src/lib/png.lisp and written with src/lib/deflate.lisp, JPEG decoded by the media host; no JPEG encoder (refused) |
 | `hle/tts.lisp` | TextToSpeech: no speech server (each call checks its id and refuses) |
+| `hle/vdecsw.lisp` | libSceVdecsw: compute queues and AVC decoders made and fed, no picture (DECODE_PENDING) |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
 ## Writing an HLE function

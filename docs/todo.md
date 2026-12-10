@@ -458,6 +458,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      Close and Terminate 0 with them (*unverified*; AnyPS5 EOPNOTSUPP); Speak and GetSystemStatus EOPNOTSUPP
      (AnyPS5), nothing spoken. libSceTextToSpeech: AnyPS5's answers of a console with no speech server (INVALID_ID /
      NOT_INITIALIZED); GetStatusImpl stays a todo (AnyPS5 has no body past its checks).
+   - libSceVdecsw (vdecsw.lisp): no decoding; an access unit gives an input result of 0 frames, TrySyncDecodeOutput
+     DECODE_PENDING, SyncDecodeOutput the same (AnyPS5 waits: here the wait would never end); at most 16 input
+     results wait (INPUT_QUEUE_FULL past, said once); a decoder's CPU memory is 256 bytes of this file's layout
+     (KytyPS5's is its own State's size); where AnyPS5 throws on a bad pointer ARGUMENT_POINTER is answered.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

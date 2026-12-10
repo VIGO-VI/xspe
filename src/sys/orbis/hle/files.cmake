@@ -24,6 +24,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/avplay.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audiodec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdec2.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vdecsw.lisp
     ${CMAKE_CURRENT_LIST_DIR}/imgcod.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tts.lisp
     ${CMAKE_CURRENT_LIST_DIR}/savedata.lisp

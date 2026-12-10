@@ -50,7 +50,6 @@ add_library(ctil_objs OBJECT
     src/feg.c
     src/fuse.c
     src/rules.c
-    src/poly.c
     src/region.c
     src/holes.c
     src/stoke.c

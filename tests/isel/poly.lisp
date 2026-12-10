@@ -1,6 +1,5 @@
-;; Prover extensions (tools/ctil/src/poly.c, src/isel/poly.lisp,
-;; tools/ctil/src/sat.c:%AIG-UDIVREM, src/isel/prove.lisp:BV-DIVREM):
-;; 1. C %POLY-IDENTITY-INFO vs Common Lisp reference on 60 polynomial pairs.
+;; Prover extensions (src/isel/poly.lisp, src/isel/prove.lisp:BV-DIVREM):
+;; 1. POLY-IDENTITY-INFO-OF on 60 polynomial pairs: how many it proves, and how.
 ;; 2. Wide 64-bit nonlinear identities proved via PROVE-SAME with *PROVE-BUDGET* = 1
 ;;    (algebraic fast path), plus falling-factorial proofs and UNDEFINED totality guard.
 ;; 3. Restoring division bit-blaster (TRUNCATE, REM, FLOOR, MOD): differential check
@@ -14,8 +13,8 @@
   (setq *p3-seed* (mod (+ (* *p3-seed* 1103515245) 12345) 2147483648))
   (mod (ash *p3-seed* -8) n))
 
-;; 1. Differential test: C %POLY-IDENTITY-INFO vs Common Lisp reference
-(let ((cases 0) (diffs 0))
+;; 1. POLY-IDENTITY-INFO-OF on known pairs and random pairs
+(let ((cases 0) (identical 0) (ff 0))
   (dolist (w '(8 16 32 64))
     (let* ((hi (ash 1 (1- w)))
            (pairs (list
@@ -40,10 +39,9 @@
                    (list '(:mul (:var 0) (:var 1)) '(:add (:var 0) (:var 1))))))
       (dolist (p pairs)
         (incf cases)
-        (let ((cr #+ctil (%poly-identity-info (first p) (second p) w)
-                  #-ctil (poly-lisp-identity-info (first p) (second p) w))
-              (lr (poly-lisp-identity-info (first p) (second p) w)))
-          (unless (equal cr lr) (incf diffs))))
+        (case (car (poly-identity-info-of (first p) (second p) w))
+          (:identical (incf identical))
+          (:falling-factorial (incf ff))))
       ;; 5 random pairs per width
       (dotimes (k 5)
         (declare (ignore k))
@@ -52,12 +50,11 @@
                (e1 `(:add (:mul ,c1 (:var 0)) (:mul ,c2 (:var 1))))
                (e2 (if (= (p3-rnd 2) 0)
                        `(:add (:mul ,c2 (:var 1)) (:mul ,c1 (:var 0)))
-                       `(:add (:mul ,(1+ c1) (:var 0)) (:mul ,c2 (:var 1)))))
-               (cr #+ctil (%poly-identity-info e1 e2 w)
-                   #-ctil (poly-lisp-identity-info e1 e2 w))
-               (lr (poly-lisp-identity-info e1 e2 w)))
-          (unless (equal cr lr) (incf diffs))))))
-  (format t "poly diff (C vs Lisp): ~D cases, ~D diffs~%" cases diffs))
+                       `(:add (:mul ,(1+ c1) (:var 0)) (:mul ,c2 (:var 1))))))
+          (case (car (poly-identity-info-of e1 e2 w))
+            (:identical (incf identical))
+            (:falling-factorial (incf ff)))))))
+  (format t "poly: ~D cases, ~D identical, ~D falling-factorial~%" cases identical ff))
 
 ;; 2. Wide 64-bit nonlinear identities via PROVE-SAME with *PROVE-BUDGET* = 1
 (setq *prove-poly-hits* 0)

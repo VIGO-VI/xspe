@@ -2,10 +2,6 @@
 ;;;; (port of ucas src/stoch.c: poly_identity, ff_zero).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; ISA-neutral interface to ctil's C engine (tools/ctil/src/poly.c:
-;;;; %POLY-IDENTITY, %POLY-IDENTITY-INFO), with an exact Common Lisp
-;;;; reference for ECL (#-ctil) and differential testing.
-;;;;
 ;;;; Expands two core-vocabulary expressions as multivariate polynomials mod
 ;;;; 2^w (1 <= w <= 64) over their inputs and total opaque subterms. Returns
 ;;;; T ONLY when the difference is provably 0 at every integer point mod 2^w
@@ -15,7 +11,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(poly-identity-p poly-identity-info poly-lisp-identity-info
+  (export '(poly-identity-p poly-identity-info poly-identity-info-of
             poly-encode-pair)))
 
   (defparameter *poly-total-ops*
@@ -191,7 +187,7 @@
           (setf (svref f j) (logand (* (svref f (1- j)) j) m64)))
         (setq *poly-stirling* s *poly-fact* f))))
 
-  (defun poly-lisp-norm (terms mask)
+  (defun poly-norm (terms mask)
     (let ((ht (make-hash-table :test 'equal))
           (out nil))
       (dolist (tm terms)
@@ -204,7 +200,7 @@
                ht)
       out))
 
-  (defun poly-lisp-mul (pa pb mask maxv maxe)
+  (defun poly-mul (pa pb mask maxv maxe)
     (let ((raw nil))
       (dolist (ta pa)
         (dolist (tb pb)
@@ -214,13 +210,13 @@
                 (loop for i below maxv
                       for ea in (car ta) for eb in (car tb)
                       for s = (+ ea eb) do
-                        (when (> s maxe) (return-from poly-lisp-mul :fail))
+                        (when (> s maxe) (return-from poly-mul :fail))
                         (setf (nth i ne) s))
                 (push (cons ne c) raw))))))
-      (let ((res (poly-lisp-norm raw mask)))
+      (let ((res (poly-norm raw mask)))
         (if (> (length res) 4096) :fail res))))
 
-  (defun poly-lisp-ff-zero (diff mask maxv)
+  (defun poly-ff-zero (diff mask maxv)
     (poly-ensure-stirling)
     (let ((ff-raw nil))
       (dolist (tm diff)
@@ -233,7 +229,7 @@
               (when (/= tc 0)
                 (push (cons (copy-list jv) tc) ff-raw)
                 (when (> (length ff-raw) (* 64 4096))
-                  (return-from poly-lisp-ff-zero nil))))
+                  (return-from poly-ff-zero nil))))
             (let ((advanced nil))
               (loop for k below maxv
                     for e in exps do
@@ -242,8 +238,8 @@
                             (progn (incf (nth k jv)) (setq advanced t) (return))
                             (setf (nth k jv) 1))))
               (unless advanced (return))))))
-      (let ((ff (poly-lisp-norm ff-raw mask)))
-        (when (> (length ff) 4096) (return-from poly-lisp-ff-zero nil))
+      (let ((ff (poly-norm ff-raw mask)))
+        (when (> (length ff) 4096) (return-from poly-ff-zero nil))
         (every (lambda (tm)
                  (let ((c (cdr tm)))
                    (dolist (j (car tm))
@@ -251,9 +247,10 @@
                    (= c 0)))
                ff))))
 
-  (defun poly-lisp-identity-info (pa pb width)
-    "Common Lisp reference for %POLY-IDENTITY-INFO (matches tools/ctil/src/poly.c)."
-    (when (or (< width 1) (> width 64)) (return-from poly-lisp-identity-info nil))
+  (defun poly-identity-info-of (pa pb width)
+    "POLY-IDENTITY-INFO of PA and PB, two expressions that POLY-ENCODE-PAIR
+     gave -> (:identical deg natoms), (:falling-factorial deg natoms), or NIL."
+    (when (or (< width 1) (> width 64)) (return-from poly-identity-info-of nil))
     (let* ((maxv 16) (maxe 63)
            (mask (1- (ash 1 width)))
            (zero-e (make-list maxv :initial-element 0))
@@ -262,7 +259,7 @@
                  (let ((pos (position id atoms)))
                    (or pos
                        (if (>= (length atoms) maxv)
-                           (return-from poly-lisp-identity-info nil)
+                           (return-from poly-identity-info-of nil)
                            (let ((idx (length atoms)))
                              (setq atoms (append atoms (list id)))
                              idx)))))
@@ -270,16 +267,16 @@
                  (let ((v (logand c mask)))
                    (if (= v 0) nil (list (cons zero-e v)))))
                (padd (x y s)
-                 (let ((res (poly-lisp-norm
+                 (let ((res (poly-norm
                              (append x (mapcar (lambda (tm) (cons (car tm) (logand (* (cdr tm) s) mask))) y))
                              mask)))
                    (if (> (length res) 4096)
-                       (return-from poly-lisp-identity-info nil)
+                       (return-from poly-identity-info-of nil)
                        res)))
                (exp-node (e)
                  (cond
                    ((integerp e) (pconst e))
-                   ((not (consp e)) (return-from poly-lisp-identity-info nil))
+                   ((not (consp e)) (return-from poly-identity-info-of nil))
                    ((eq (car e) :var)
                     (let* ((idx (intern-v (second e)))
                            (ev (copy-list zero-e)))
@@ -290,20 +287,20 @@
                    ((eq (car e) :add) (padd (exp-node (second e)) (exp-node (third e)) 1))
                    ((eq (car e) :sub) (padd (exp-node (second e)) (exp-node (third e)) mask))
                    ((eq (car e) :mul)
-                    (let ((r (poly-lisp-mul (exp-node (second e)) (exp-node (third e)) mask maxv maxe)))
-                      (if (eq r :fail) (return-from poly-lisp-identity-info nil) r)))
+                    (let ((r (poly-mul (exp-node (second e)) (exp-node (third e)) mask maxv maxe)))
+                      (if (eq r :fail) (return-from poly-identity-info-of nil) r)))
                    ((eq (car e) :shl)
                     (let ((k (third e)))
-                      (when (or (< k 0) (>= k 64)) (return-from poly-lisp-identity-info nil))
-                      (let ((r (poly-lisp-mul (exp-node (second e))
+                      (when (or (< k 0) (>= k 64)) (return-from poly-identity-info-of nil))
+                      (let ((r (poly-mul (exp-node (second e))
                                               (pconst (if (>= k width) 0 (ash 1 k)))
                                               mask maxv maxe)))
-                        (if (eq r :fail) (return-from poly-lisp-identity-info nil) r))))
+                        (if (eq r :fail) (return-from poly-identity-info-of nil) r))))
                    ((member (car e) '(:wrap :sext))
                     (if (>= (second e) width)
                         (exp-node (third e))
-                        (return-from poly-lisp-identity-info nil)))
-                   (t (return-from poly-lisp-identity-info nil))))
+                        (return-from poly-identity-info-of nil)))
+                   (t (return-from poly-identity-info-of nil))))
                (pdeg (p)
                  (let ((d 0))
                    (dolist (tm p d)
@@ -315,7 +312,7 @@
                (diff (padd ea eb mask)))
           (cond
             ((null diff) (list :identical deg (length atoms)))
-            ((poly-lisp-ff-zero diff mask maxv) (list :falling-factorial deg (length atoms)))
+            ((poly-ff-zero diff mask maxv) (list :falling-factorial deg (length atoms)))
             (t nil))))))
 
   (defun poly-identity-info (a b width)
@@ -323,13 +320,11 @@
      Returns (:identical deg natoms), (:falling-factorial deg natoms), or NIL."
     (multiple-value-bind (pa pb) (poly-encode-pair a b width)
       (when (and pa pb)
-        #+ctil (%poly-identity-info pa pb width)
-        #-ctil (poly-lisp-identity-info pa pb width))))
+        (poly-identity-info-of pa pb width))))
 
   (defun poly-identity-p (a b width)
     "Return T iff core expressions A and B are provably equal mod 2^WIDTH for
      every integer value of their variables and total subterms."
     (multiple-value-bind (pa pb) (poly-encode-pair a b width)
       (when (and pa pb)
-        #+ctil (%poly-identity pa pb width)
-        #-ctil (not (null (poly-lisp-identity-info pa pb width))))))
+        (not (null (poly-identity-info-of pa pb width))))))

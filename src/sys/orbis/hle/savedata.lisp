@@ -11,7 +11,9 @@
 ;;;; it with a create mode; kernel.lisp's "/savedataN" descriptors read and
 ;;;; write it in place. Blocks and free space are not counted (a mount never
 ;;;; runs out of room), the save data parameters (title, detail, icon) are
-;;;; kept nowhere, and nothing is ever corrupted or backed up.
+;;;; kept nowhere, and nothing is ever corrupted or backed up. Save data
+;;;; memory (the PS5's sceSaveData*SaveDataMemory2) is files in a directory
+;;;; there too (below).
 ;;;;
 ;;;; The dialog has no picture: it is answered at once. A list, message or
 ;;;; error dialog finishes at its first status update after it opens, with
@@ -162,6 +164,179 @@
 ;; the parameters and the icon are kept nowhere
 (defhle "libSceSaveData" "sceSaveDataSetParam" (mp type buf size) 0)
 (defhle "libSceSaveData" "sceSaveDataSaveIcon" (mp icon) 0)
+
+;;; ---- save data memory -----------------------------------------------------------------------------
+;;; A slot (0-3) of save data the library keeps for the game: memory of a size the game sets up, read
+;;; and written in pieces, with its parameters. Here a slot is the host directory sce_sdmemory (slot 0)
+;;; or sce_sdmemoryN below the title's save data, holding memory.dat (the memory) and param.bin (the
+;;; parameters, a SceSaveDataParam); the memory lives in the kernel's range while the game runs and is
+;;; written out whole at each set and sync. SceSaveDataParam (1328 bytes): title[128], subTitle[128],
+;;; detail[1024], userParam (u32) at 1280, mtime (s64, the guest clock's seconds) at 1288.
+;;; SceSaveDataMemoryData (64 bytes): buf* at 0, bufSize at 8, offset (s64) at 16.
+;;; SceSaveDataMemorySetup2: option (u32: 1 parameters kept, 2 double buffered) at 0, userId at 4,
+;;; memorySize at 8, iconMemorySize at 16, initParam* at 24, initIcon* at 32, slotId at 40;
+;;; SceSaveDataMemorySetupResult: existedMemorySize at 0. SceSaveDataMemoryGet2: userId at 0, data* at
+;;; 8, param* at 16, icon* at 24 (SceSaveDataIcon: its dataSize at 16, 0: no icon kept), slotId at 32.
+;;; SceSaveDataMemorySet2: as Get2, then dataNum (u32, at most 5 pieces) at 32, slotId at 36.
+;;; SceSaveDataMemorySync: userId at 0, slotId at 4, option at 8. Four slots of at most 32 MiB in all (a
+;;; double-buffered one counted twice). Only user 1 is logged in. Layouts, checks, limits and error
+;;; codes as [KYTYPS5] src/libs/libSaveData.cpp (SaveDataSetupSaveDataMemory2 and the next three); a
+;;; sync's completion event is not queued (sceSaveDataGetEventResult is not described)
+
+(defconstant +sd-error-internal+ #x809F000B)
+(defconstant +sd-error-broken+ #x809F000F)
+(defconstant +sd-error-invalid-login-user+ #x809F0011)
+(defconstant +sd-error-memory-not-ready+ #x809F0012)
+(defconstant +sd-error-limitation-over+ #x809F0017)
+(defconstant +sdm-max+ #x2000000)                 ; 32 MiB
+(defconstant +sdm-param-size+ 1328)
+
+;; per slot: the memory (0: not set up; its parameters right after it), its size, its option
+(declaim (type (simple-array u64 (4)) *sdm-mem* *sdm-size*) (type (simple-array u32 (4)) *sdm-option*))
+(defparameter *sdm-mem* (make-array 4 :element-type 'u64 :initial-element 0))
+(defparameter *sdm-size* (make-array 4 :element-type 'u64 :initial-element 0))
+(defparameter *sdm-option* (make-array 4 :element-type 'u32 :initial-element 0))
+
+(defun sdm-path (buf slot file)
+  "the host-fs path of SLOT's directory (made) at BUF, then FILE's name (0 memory.dat, 1 param.bin) ->
+   its length"
+  (declare (type u64 buf slot file))
+  (let ((n (sd-root buf)))
+    (setq n (+ n (put-literal (+ buf n) "/sce_sdmemory")))
+    (when (> slot 0) (mem-write 8 (+ buf n) (+ 48 slot)) (setq n (+ n 1)))
+    (host-fs-mkdir (wrap 32 buf) n)
+    (+ n (if (= file 0) (put-literal (+ buf n) "/memory.dat") (put-literal (+ buf n) "/param.bin")))))
+
+(defun sdm-load (slot ea n file)
+  "up to N bytes of SLOT's FILE at EA -> the file's size, 0 when there is none, -1 when it is not read"
+  (declare (type u64 slot ea n file))
+  (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sdm-path buf slot file))
+         (h (host-fs-open (wrap 32 buf) (wrap 32 len) 0)) (r 0))
+    (declare (type (signed-byte 64) r))
+    (when (>= h 0)
+      (setq r (host-fs-size (wrap 32 h)))
+      (when (and (> r 0) (<= r +sdm-max+) (< (host-fs-read (wrap 32 h) (wrap 32 ea) (min n r)) (min n r)))
+        (setq r -1))
+      (host-fs-close (wrap 32 h)))
+    (setq *stage-top* top)
+    r))
+
+(defun sdm-store (slot ea n file)
+  "the N bytes at EA as SLOT's FILE -> 0 or INTERNAL"
+  (declare (type u64 slot ea n file))
+  (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sdm-path buf slot file))
+         (h (host-fs-open (wrap 32 buf) (wrap 32 len) #o1101)) (r +sd-error-internal+))
+    (when (>= h 0)
+      (when (= (host-fs-write (wrap 32 h) (wrap 32 ea) n) n) (setq r 0))
+      (host-fs-close (wrap 32 h)))
+    (setq *stage-top* top)
+    r))
+
+(defun sdm-save (slot)
+  "SLOT's memory and parameters written out -> 0 or INTERNAL"
+  (declare (type u64 slot))
+  (let ((r (sdm-store slot (aref *sdm-mem* slot) (aref *sdm-size* slot) 0)))
+    (if (/= r 0)
+        r
+        (sdm-store slot (+ (aref *sdm-mem* slot) (aref *sdm-size* slot)) +sdm-param-size+ 1))))
+
+(defun sdm-check (user slot)
+  "a request's user and slot -> 0 or an error"
+  (declare (type u64 user slot))
+  (cond ((>= slot 4) +sd-error-parameter+)
+        ((/= (wrap 32 user) +user-id+) +sd-error-invalid-login-user+)
+        ((= (aref *sdm-mem* slot) 0) +sd-error-memory-not-ready+)
+        (t 0)))
+
+(defun sdm-range-p (d size)
+  "is SceSaveDataMemoryData D's piece (buf, bufSize, offset) inside memory of SIZE?"
+  (declare (type u64 d size))
+  (let ((n (mem-read 64 (+ d 8) :le)) (off (mem-read 64 (+ d 16) :le)))
+    (and (/= (mem-read 64 d :le) 0) (<= off size) (<= n (- size off)))))
+
+(defhle "libSceSaveData" "sceSaveDataSetupSaveDataMemory2" (setup result)
+  (let* ((option (if (= setup 0) 0 (mem-read 32 setup :le)))
+         (user (if (= setup 0) 0 (mem-read 32 (+ setup 4) :le)))
+         (size (if (= setup 0) 0 (mem-read 64 (+ setup 8) :le)))
+         (slot (if (= setup 0) 0 (mem-read 32 (+ setup 40) :le)))
+         (init (if (= setup 0) 0 (mem-read 64 (+ setup 24) :le)))
+         (total (* size (if (logbitp 1 option) 2 1))) (used 0))
+    (declare (type u64 used))
+    (dotimes (i 4) (unless (= (aref *sdm-mem* i) 0) (setq used (+ used 1)
+                                                         total (+ total (* (aref *sdm-size* i)
+                                                                           (if (logbitp 1 (aref *sdm-option* i)) 2 1))))))
+    (cond ((or (= setup 0) (>= slot 4) (= size 0) (> size +sdm-max+) (/= (logand option (lognot 3)) 0))
+           +sd-error-parameter+)
+          ((logbitp 31 user) +sd-error-invalid-login-user+)
+          ((/= user +user-id+) +sd-error-invalid-login-user+)
+          ((/= (aref *sdm-mem* slot) 0) +sd-error-busy+)
+          ((or (>= used 4) (> total +sdm-max+)) +sd-error-limitation-over+)
+          (t (let ((m (kmem-alloc (+ size +sdm-param-size+) #x1000)))
+               (if (= m 0)
+                   +sd-error-internal+
+                   (let ((p (+ m size)))
+                     (guest-zero (wrap 32 m) (+ size +sdm-param-size+))
+                     (put-literal p "Saved Data")
+                     (let ((existed (sdm-load slot m size 0)))
+                       (cond ((or (< existed 0) (> existed +sdm-max+)) (kmem-free m (+ size +sdm-param-size+) 0)
+                              +sd-error-broken+)
+                             (t (when (> existed 0) (sdm-load slot p +sdm-param-size+ 1))
+                                (when (and (= existed 0) (/= init 0) (logbitp 0 option))
+                                  (guest-move (wrap 32 p) (wrap 32 init) +sdm-param-size+)
+                                  (mem-write 64 (+ p 1288) 0 :le))
+                                (setf (aref *sdm-mem* slot) m (aref *sdm-size* slot) size
+                                      (aref *sdm-option* slot) option)
+                                (when (/= result 0)
+                                  (guest-zero (wrap 32 result) 24)
+                                  (mem-write 64 result existed :le))
+                                (say 2 "savedata: memory slot " (udec slot) ", " (udec size) " bytes, "
+                                     (udec existed) " existed")
+                                0))))))))))
+
+(defhle "libSceSaveData" "sceSaveDataGetSaveDataMemory2" (get)
+  (let* ((slot (if (= get 0) 4 (mem-read 32 (+ get 32) :le)))
+         (r (if (= get 0) +sd-error-parameter+ (sdm-check (mem-read 32 get :le) slot))))
+    (if (/= r 0)
+        r
+        (let ((d (mem-read 64 (+ get 8) :le)) (param (mem-read 64 (+ get 16) :le))
+              (icon (mem-read 64 (+ get 24) :le)) (m (aref *sdm-mem* slot)) (size (aref *sdm-size* slot)))
+          (cond ((and (/= param 0) (not (logbitp 0 (aref *sdm-option* slot)))) +sd-error-parameter+)
+                ((and (/= d 0) (not (sdm-range-p d size))) +sd-error-parameter+)
+                (t (when (/= d 0)
+                     (guest-move (wrap 32 (mem-read 64 d :le)) (wrap 32 (+ m (mem-read 64 (+ d 16) :le)))
+                                 (mem-read 64 (+ d 8) :le)))
+                   (when (/= param 0) (guest-move (wrap 32 param) (wrap 32 (+ m size)) +sdm-param-size+))
+                   (when (/= icon 0) (mem-write 64 (+ icon 16) 0 :le))
+                   0))))))
+
+(defhle "libSceSaveData" "sceSaveDataSetSaveDataMemory2" (set)
+  (let* ((slot (if (= set 0) 4 (mem-read 32 (+ set 36) :le)))
+         (d (if (= set 0) 0 (mem-read 64 (+ set 8) :le)))
+         (num (if (= set 0) 0 (mem-read 32 (+ set 32) :le)))
+         (r (cond ((or (= set 0) (> num 5) (and (= d 0) (/= num 0))) +sd-error-parameter+)
+                  (t (sdm-check (mem-read 32 set :le) slot)))))
+    (if (/= r 0)
+        r
+        (let ((param (mem-read 64 (+ set 16) :le)) (m (aref *sdm-mem* slot)) (size (aref *sdm-size* slot))
+              (n (if (and (/= d 0) (= num 0)) 1 num)) (bad 0))
+          (declare (type u32 bad))
+          (dotimes (i n) (unless (sdm-range-p (+ d (* 64 i)) size) (setq bad 1)))
+          (cond ((and (/= param 0) (not (logbitp 0 (aref *sdm-option* slot)))) +sd-error-parameter+)
+                ((= bad 1) +sd-error-parameter+)
+                ((and (= n 0) (= param 0)) 0)
+                (t (dotimes (i n)
+                     (let ((e (+ d (* 64 i))))
+                       (guest-move (wrap 32 (+ m (mem-read 64 (+ e 16) :le))) (wrap 32 (mem-read 64 e :le))
+                                   (mem-read 64 (+ e 8) :le))))
+                   (when (/= param 0) (guest-move (wrap 32 (+ m size)) (wrap 32 param) +sdm-param-size+))
+                   (mem-write 64 (+ m size 1288) (floor (guest-usec) 1000000) :le)
+                   (sdm-save slot)))))))
+
+(defhle "libSceSaveData" "sceSaveDataSyncSaveDataMemory" (sync)
+  (let ((r (if (= sync 0) +sd-error-parameter+ (sdm-check (mem-read 32 sync :le) (mem-read 32 (+ sync 4) :le)))))
+    (cond ((/= r 0) r)
+          ((> (mem-read 32 (+ sync 8) :le) 1) +sd-error-parameter+)
+          (t (sdm-save (mem-read 32 (+ sync 4) :le))))))
 
 ;;; ---- searching ------------------------------------------------------------------------------------
 ;;; The names (at most 64) of the title's save data directories, matched against the condition's

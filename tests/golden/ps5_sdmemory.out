@@ -1,0 +1,21 @@
+setup slot 0, 64 bytes, parameters kept 0
+  existed 0
+setup slot 0 again (busy) 809F0003
+setup slot 1 past 32 MiB in all 809F0017
+setup for user -1 809F0011
+setup slot 4 809F0000
+set 2 pieces 0
+set a piece past the end 809F0000
+set 6 pieces 809F0000
+set in slot 2, not set up 809F0012
+sync 0
+sync with option 2 809F0000
+get all 64 0
+  HELLO ... WORLD, byte 5 00
+setup slot 0 at the next run, 128 bytes 0
+  existed 40
+get with the parameters, not kept 809F0000
+get all 128 0
+  HELLO ... WORLD, byte 64 00
+  parameters: My save, user 7
+get for user 2 809F0011

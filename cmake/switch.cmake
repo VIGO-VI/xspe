@@ -1071,8 +1071,12 @@ if(XSPE_MACHINE_ABI)
 else()
     set(xspe_abi_lisp "nil")
 endif()
-# XSPE_DIRECT_STACK OFF drops the stack's RAM (the generic way everywhere: to measure what the direct stack saves)
-option(XSPE_DIRECT_STACK "address a well-behaved guest stack directly where the machine declares one" ON)
+# the direct stack (docs/relaxations.md, "The guest stack is always ours"): on in hle, which takes the programs'
+# conventions as given, off in mle and lle, which run the console's own system code on its terms; -DXSPE_DIRECT_STACK
+# ON or OFF overrides the mode's (OFF: the generic way everywhere, to measure what the direct stack saves). OFF drops
+# the stack's RAM
+xspe_switch(direct-stack VAR XSPE_DIRECT_STACK HLE ON MLE OFF LLE OFF
+    DOC "address a well-behaved guest stack directly where the machine declares one (XSPE_MACHINE_STACK_RAM)")
 set(xspe_stack_ram_lisp)
 if(NOT XSPE_DIRECT_STACK)
     set(XSPE_MACHINE_STACK_RAM)

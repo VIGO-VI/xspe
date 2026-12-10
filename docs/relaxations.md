@@ -92,8 +92,14 @@ recompiler tests for a console by name. The declaration is in two parts, in the 
   the argument, result, callee-saved and reserved registers). The build model's `:abi`.
 * `XSPE_MACHINE_STACK_RAM`, the RAM a stack lives in, mapped directly: `0xBASE+0xSIZE` ranges, SIZE a power of two
   and BASE a multiple of it, guest addresses BASE.. being guest memory's offsets `address AND (SIZE - 1)`. The build
-  model's `:stack-ram`. A machine that gives none keeps the generic way. `-DXSPE_DIRECT_STACK=OFF` drops it (to
-  measure).
+  model's `:stack-ram`. A machine that gives none keeps the generic way.
+
+Whether a build uses it follows the emulation mode (cmake/switch.cmake, the switch `direct-stack`): on in an `hle`
+build, which takes the programs' conventions as given, off in `mle` and `lle`, which run the console's own system
+code on its own terms. `-DXSPE_DIRECT_STACK=ON` or `OFF` overrides the mode's choice either way (`OFF` to measure what
+it saves; `ON` to measure it in an `lle` build). The PS1's only mode is `hle` (its `XSPE_MACHINE_MODES`; its BIOS runs
+as the machine's code, but the build is an hle one), so its default builds have the direct stack and the gain below is
+theirs.
 
 The host's side is the host's ABI, in the same file (System V AMD64, System V i386, AAPCS64). From the two, the
 recompiler's register map gives the guest's stack pointer a host register of its own (`src/rec/regmap.lisp`,

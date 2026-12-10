@@ -288,7 +288,8 @@ declared once in `src/core/abi.lisp` (`defabi`: System V AMD64, System V i386, A
 the same file, each machine naming its own in `XSPE_MACHINE_ABI`). `regmap.lisp` reads them: the callee-saved
 registers a block's trampolines save (`host-callee-saved`), the stack pointer no role may take, A64's reserved
 registers (X16 and X17, X18, the frame record's X29 and X30). Where a machine declares a well-behaved stack
-(`XSPE_MACHINE_STACK_RAM`, docs/relaxations.md "The guest stack is always ours"), the map's role `:stack-host` holds
+(`XSPE_MACHINE_STACK_RAM`, docs/relaxations.md "The guest stack is always ours"; on by default in an `hle` build
+only, `-DXSPE_DIRECT_STACK` overriding), the map's role `:stack-host` holds
 the host address of the guest's stack pointer, and `regmap-stack-host` picks its register from the two ABIs: the
 host's frame pointer, which the host ABI lets code omit and makes callee-saved (RBP on x86-64, then no longer a
 scratch register). Not the host's stack pointer: the blocks' calls of host code (the interpreter's step, a device)

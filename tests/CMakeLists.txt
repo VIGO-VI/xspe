@@ -314,6 +314,9 @@ add_test(NAME cmake_same_kit COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR
 # the weak-locks switch: on in hle with host threads, off in mle and lle, ON refused where it cannot be
 add_test(NAME cmake_weak_switch COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/weakswitch -P ${xspe_tests}/core/weakswitch.cmake)
+# the direct-stack switch: on in hle, off in mle and lle, -DXSPE_DIRECT_STACK overriding either way
+add_test(NAME cmake_stack_switch COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/stackswitch -P ${xspe_tests}/core/stackswitch.cmake)
 # default XSPE_HOST from CMAKE_SYSTEM_PROCESSOR (cmake/hostdefault.cmake)
 add_test(NAME cmake_host_default COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -P ${xspe_tests}/core/hostdefault.cmake)

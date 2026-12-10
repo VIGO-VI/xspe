@@ -99,3 +99,111 @@ Videodec2 CreateDecoder 0
 Videodec2 Decode 0
   accepted 0 valid 0 codec 1 buffer size 400000
 Videodec2 Decode, no decoder 811D0103
+sceAudioOut2GetAmbisonicsEncodeCoefficients ACN 1, +x 0
+    0 3F800000
+    1 BF800000
+    2 00000000
+    3 248D3132
+sceAudioOut2GetAmbisonicsEncodeCoefficients FuMa 1, +y 0
+    0 3F3504F3
+    1 00000000
+    2 00000000
+    3 3F800000
+sceAudioOut2GetAmbisonicsEncodeCoefficients ACN 2, +z 0
+    0 3F800000
+    1 80000000
+    2 00000000
+    3 3F800000
+    4 80000000
+    5 80000000
+    6 BF000000
+    7 00000000
+    8 3F5DB3D7
+sceAudioOut2GetAmbisonicsEncodeCoefficients FuMa 4 80268001
+sceAudioOut2LoContextQueryMemory 0
+  size 44E0
+sceAudioOut2LoContextQueryMemory 300 grains 8026800D
+sceAudioOut2LoContextQueryMemoryEx depth 32, 3 extra 0
+  size 6710
+sceAudioOut2GetSpeakerInfo 0
+  type 0 bits 3 angles 0000001E 0000FFE2 FE98FE98
+sceAudioOut2Set3DLatency user #xFF output 1 0
+sceAudioOut2Set3DLatency user 5 80268001
+sceAudioOut2MasteringTerm, none 80268203
+sceAudioOut2MasteringInit flags 1 80268201
+sceAudioOut2MasteringInit 0
+sceAudioOut2MasteringGetState id 2 0
+  01020001 272 01010003 112
+sceAudioOut2MasteringGetState id 3 80268204
+sceAudioOut2MasteringTerm 0
+sceAudioOut2GetSpeakerArrayMemorySize 4, 2D, ambisonics 800
+sceAudioOut2SpeakerArrayCreate 0
+sceAudioOut2GetSpeakerArrayAmbisonicsCoefficients ACN 1 0
+    0 3E3504F3
+    1 BE3504F3
+    2 3E3504F3
+    3 BE3504F3
+sceAudioOut2GetSpeakerArrayAmbisonicsCoefficients ACN 4 (order 2) 0
+    0 00000000
+    1 00000000
+    2 00000000
+    3 00000000
+sceAudioOut2SpeakerArrayDestroy 0
+sceAudioOut2SpeakerArrayDestroy again 80268001
+sceAudioOutExOpen mode 6 80260015
+sceAudioOutExOpen mode 3 1
+sceAudioOutGetLastOutputTime, none yet 0
+  time 0
+sceAudioOutOutputs one port (a grain's sleep: the call to be run again) DEAD
+  jumps 1
+sceAudioOutOutputs, run again 400
+sceAudioOutGetLastOutputTime 0
+  time set 1
+sceAudioOutSysClose, the Ex port 80260003
+sceAudioOutExClose 0
+sceAudioOutSysGetHdmiMonitorInfo size #x100 80260006
+sceAudioOutGetSystemState 0
+  loudness C28C0000
+sceAudioInHqOpen 256 samples 80260102
+sceAudioInHqOpen 1
+sceAudioInGetGain 0
+  gain 3F800000
+sceAudioInClose 0
+sceAudioInSetMicLevel 101 80260106
+sceAudioInSetDeviceMuteStatus type 5 8026010F
+sceAjmDecMp3ParseFrame 0
+  size 417 channels 2 samples 1152 bit rate 128000 rate 44100 frames 0
+sceAjmDecMp3ParseFrame, the tag 0
+  delay 2257 frames 10 total 9944 ofl 1
+sceAjmDecMp3ParseFrame, no sync 80930005
+sceAjmDecAt9ParseConfigData 0
+  channels 2 rate 48000 frame 256 super frame 1024 bytes 1024
+sceAjmDecWVorbisCreateHeaderPacket 0
+  size 68
+    00090010001E0000
+    6962726F76010003
+    BB80020000000073
+    F400000000000000
+    01B8000000000001
+    00736962726F7603
+    0100000000000000
+    09A6A5A4A3A2A1A0
+    E8032400ABAAA900
+sceAjmDecWVorbisCreateHeaderPacket, 60 bytes 8A6E0003
+sceAjmInstanceCreate MP3 stereo s16 0
+sceAjmBatchJobRunBufferRa 112040
+sceAjmBatchJobInlineBuffer 112050
+  job bytes 64 inline at 72 end 80
+    00000038FC0000C0
+    00000064FFFFFFE1
+    0000000000110100
+    00000000FC200004
+    00000040FFFFFFF1
+    0000000000111000
+sceAjmBatchStartBuffer 0
+  consumed 100 produced 64 output 0000000000000000 5555555555555555
+sceAjmBatchStartBuffer, a null input 80930011
+  error 80930016 job 0 offset 8
+sceAjmBatchStartBuffer, 12 bytes 80930011
+sceAjmInstanceCodecType 0
+sceAjmInstanceGetSize, flags #x2000 8093000C

@@ -5863,6 +5863,18 @@ code is never translated or copied. Cite the file and the commit.
   their limit, TOO_MANY_REQUESTS) (src/sys/ps5/hle/gameupd.lisp);
   `core/libs/prx/libSceVideodec2/include/Api.hpp` (the functions' names, by NID)
   (src/sys/orbis/hle/vdec2.lisp).
+  For the library batches (src/sys/ps5/hle/aout2.lisp, src/sys/orbis/hle/audio.lisp,
+  ajm.lisp): `core/libs/prx/libSceAudioOut/src` (AudioOut.cpp: the Ex and Sys ports' modes, rates
+  and checks, the monitor infos' sizes, the last output time, Outputs; AudioOut2System.cpp,
+  AudioOut2Low.cpp, AudioOut2Context.cpp, AudioOut2User.cpp: the low-latency context's limits and
+  memory, attributes' checks, speaker info, 3D latency, debug state, supported attributes;
+  AudioOut2Mastering.cpp: the mastering's codes and state layouts; AudioOut2SpeakerArray.cpp: the
+  speaker array's object, VBAP parameters, ambisonics orders and FuMa channel order and weights);
+  `core/libs/prx/libSceAudioIn/Export.cpp` (the HQ, Ex and device opens' checks, gain, mic level
+  and mute devices); `core/libs/prx/libSceAjm.native` (`src/Ajm.cpp`: the jobs' sidebands, the
+  resample ratio's check, the MP3 header's tables and Xing/LAME fields, the console batch's chunk
+  layout and refusals; `src/DriverQueries.cpp`: the queries' flag checks; `Export.cpp` and
+  `include/Api.hpp`: the Wwise Vorbis header packet's parameter, layout and codes).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08), the idea and the look of
   its progress map, looked at and not read as code: a treemap of tiles,
   each split into small cells, green done and grey to do, a heading
@@ -6024,6 +6036,11 @@ code is never translated or copied. Cite the file and the commit.
   memory sizes and codes (`src/libs/libVideoDec2.cpp`, `src/libs/videoDec2Decoder.cpp`);
   libSceAcm's contexts and batches (`src/libs/acm.cpp`, `src/libs/acm.h`); libSceGameUpdate's
   structures and codes (`src/libs/libGameUpdate.cpp`).
+  For the library batches (src/sys/ps5/hle/aout2.lisp, src/sys/orbis/hle/audio.lisp, ajm.lisp):
+  the loudness of silence and the speaker array's memory size (`src/libs/libAudio2.cpp`,
+  `src/libs/audioSpeakerArray.cpp`); the HQ open (`src/libs/audio.cpp`); libSceAjm's job sizes,
+  encode, resample and statistics jobs, the ATRAC9 config and MP3 frame infos' layouts
+  (`src/libs/ajm.cpp`, `src/libs/audio.h`).
   the libraries' functions (`src/libs/*.cpp`, LIB_FUNC). The Orbis HLE
   (src/sys/orbis/hle): libkernel's time-zone conversions
   (`src/kernel/pthread.cpp`) and sceKernelStopUnloadModule's arguments

@@ -375,27 +375,44 @@
                  (ajm-sideband s flags out outsize 0 0 0 (ajm-control s flags in insize)))
              (ajm-job info +ajm-control-job-size+)))))
 
-;; (info inst flags in-buffers in-count out-buffers out-count sideband-out out-size): the last three
-;; on the stack; a buffer (AjmBuffer) is its address and size, 16 bytes. A decode run over the
-;; buffers: all the input consumed, the outputs filled with silence in order
-(defhle "libSceAjm" "sceAjmBatchJobRunSplit" (info inst flags ins nin outs)
-  (let ((nout (stack-arg 0)) (sb (stack-arg 1)) (sbsize (stack-arg 2)) (s (ajm-find (wrap 32 inst))))
+;; a decode run over buffers (AjmBuffer: address, size; 16 bytes each) on instance S: all the input
+;; consumed, the outputs filled with silence in order; the sideband of FLAGS
+(defun ajm-split (s flags ins nin outs nout sb sbsize)
+  (declare (type u32 s) (type u64 flags ins nin outs nout sb sbsize))
+  (if (= s +ajm-instances+)
+      (ajm-result sb sbsize +ajm-result-invalid-parameter+)
+      (let ((total-in 0) (total-out 0) (fb (ajm-frame-bytes s)))
+        (declare (type u64 total-in total-out fb))
+        (when (/= ins 0) (dotimes (i nin) (setq total-in (+ total-in (mem-read 64 (+ ins (* 16 i) 8) :le)))))
+        (when (/= outs 0) (dotimes (i nout) (setq total-out (+ total-out (mem-read 64 (+ outs (* 16 i) 8) :le)))))
+        (let* ((n (ajm-samples s total-out)) (left (* n fb)))
+          (declare (type u64 n left))
+          (when (/= outs 0)
+            (dotimes (i nout)
+              (let* ((a (mem-read 64 (+ outs (* 16 i)) :le)) (k (min left (mem-read 64 (+ outs (* 16 i) 8) :le))))
+                (when (/= a 0) (ajm-zero a k))
+                (setq left (- left k)))))
+          (ajm-sideband s flags sb sbsize total-in (* n fb) (if (or (> total-in 0) (> n 0)) 1 0) 0))))
+  nil)
+(defun ajm-run (info inst flags in insize out outsize sb sbsize)
+  "a run job over one input and one output buffer"
+  (declare (type u64 info inst flags in insize out outsize sb sbsize))
+  (let ((s (ajm-find (wrap 32 inst))))
     (cond ((= info 0) +ajm-error-invalid-parameter+)
-          (t (if (= s +ajm-instances+)
-                 (ajm-result sb sbsize +ajm-result-invalid-parameter+)
-                 (let ((total-in 0) (total-out 0) (fb (ajm-frame-bytes s)))
-                   (declare (type u64 total-in total-out fb))
-                   (when (/= ins 0) (dotimes (i nin) (setq total-in (+ total-in (mem-read 64 (+ ins (* 16 i) 8) :le)))))
-                   (when (/= outs 0) (dotimes (i nout) (setq total-out (+ total-out (mem-read 64 (+ outs (* 16 i) 8) :le)))))
-                   (let* ((n (ajm-samples s total-out)) (left (* n fb)))
-                     (declare (type u64 n left))
-                     (when (/= outs 0)
-                       (dotimes (i nout)
-                         (let* ((a (mem-read 64 (+ outs (* 16 i)) :le)) (k (min left (mem-read 64 (+ outs (* 16 i) 8) :le))))
-                           (when (/= a 0) (ajm-zero a k))
-                           (setq left (- left k)))))
-                     (ajm-sideband s flags sb sbsize total-in (* n fb) (if (or (> total-in 0) (> n 0)) 1 0) 0))))
-             (ajm-job info (+ 32 (* 16 (+ nin nout))))))))
+          ((= s +ajm-instances+) (ajm-result sb sbsize +ajm-result-invalid-parameter+) (ajm-job info +ajm-run-job-size+))
+          (t (let* ((fb (ajm-frame-bytes s)) (n (if (= out 0) 0 (ajm-samples s outsize))))
+               (declare (type u64 fb n))
+               (when (> n 0) (ajm-zero out (* n fb)))
+               (ajm-sideband s flags sb sbsize insize (* n fb) (if (or (> insize 0) (> n 0)) 1 0) 0))
+             (ajm-job info +ajm-run-job-size+)))))
+
+;; (info inst flags in-buffers in-count out-buffers out-count sideband-out out-size): the last three
+;; on the stack
+(defhle "libSceAjm" "sceAjmBatchJobRunSplit" (info inst flags ins nin outs)
+  (if (= info 0)
+      +ajm-error-invalid-parameter+
+      (progn (ajm-split (ajm-find (wrap 32 inst)) flags ins nin outs (stack-arg 0) (stack-arg 1) (stack-arg 2))
+             (ajm-job info (+ 32 (* 16 (+ nin (stack-arg 0))))))))
 
 ;; the error's text: a string of the library's own (a block of the kernel's range, made once),
 ;; whatever the error, as [KYTYPS5] answers "AJM"
@@ -406,3 +423,403 @@
     (setq *ajm-strerror* (kmem-alloc 16 16))
     (mem-write 32 *ajm-strerror* #x004D4A41 :le))      ; "AJM"
   *ajm-strerror*)
+
+;;; ---- the other jobs ------------------------------------------------------------------------------
+;;; Facts from [KYTYPS5] src/libs/ajm.cpp and [ANYPS5] core/libs/prx/libSceAjm.native/src/Ajm.cpp:
+;;; the single and split decodes are runs with the stream sideband (24 bytes); the gapless, format
+;;; and resample-info queries runs with only that sideband; clear-context a control job resetting
+;;; the instance; the statistics' sideband (24 bytes) zeroed ([ANYPS5]; [KYTYPS5]'s job of 88
+;;; bytes); an encode ([KYTYPS5]) zeroes its output and reports all its input consumed and all its
+;;; output written; a resample ratio must be finite and above 0 (INVALID_PARAMETER) and its job is
+;;; 72 bytes ([KYTYPS5]).
+
+(defconstant +ajm-error-invalid-flags+ #x8093000C)
+(defconstant +ajm-error-malformed-batch+ #x80930011)
+(defconstant +ajm-error-invalid-address+ #x80930016)
+
+(defhle "libSceAjm" "sceAjmMemoryRegister" (ctx p pages) 0)
+(defhle "libSceAjm" "sceAjmMemoryUnregister" (ctx p) 0)
+(defhle "libSceAjm" "sceAjmInstanceCodecType" (inst) (ash (wrap 32 inst) -14))
+
+(defhle "libSceAjm" "sceAjmBatchJobClearContext" (info inst result)
+  (if (= info 0)
+      +ajm-error-invalid-parameter+
+      (let ((s (ajm-find (wrap 32 inst))))
+        (ajm-result result 8 (if (= s +ajm-instances+) +ajm-result-invalid-parameter+ (ajm-control s (ash 1 13) 0 0)))
+        (ajm-job info +ajm-control-job-size+))))
+;; (info inst input input-size output output-size result)
+(defhle "libSceAjm" "sceAjmBatchJobDecodeSingle" (info inst in insize out outsize)
+  (ajm-run info inst (ash 1 47) in insize out outsize (stack-arg 0) 24))
+;; (info inst flags input input-size output output-size sideband sideband-size)
+(defhle "libSceAjm" "sceAjmBatchJobRun" (info inst flags in insize out)
+  (ajm-run info inst flags in insize out (stack-arg 0) (stack-arg 1) (stack-arg 2)))
+;; (info inst in-buffers in-count out-buffers out-count result)
+(defhle "libSceAjm" "sceAjmBatchJobDecodeSplit" (info inst ins nin outs nout)
+  (if (= info 0)
+      +ajm-error-invalid-parameter+
+      (progn (ajm-split (ajm-find (wrap 32 inst)) (ash 1 47) ins nin outs nout (stack-arg 0) 24)
+             (ajm-job info (+ 32 (* 16 (+ nin nout)))))))
+(defhle "libSceAjm" "sceAjmBatchJobGetGaplessDecode" (info inst result)
+  (ajm-run info inst (ash 1 45) 0 0 0 0 result 16))
+(defhle "libSceAjm" "sceAjmBatchJobGetInfo" (info inst result)
+  (ajm-run info inst (ash 1 46) 0 0 0 0 result 32))
+(defhle "libSceAjm" "sceAjmBatchJobGetResampleInfo" (info inst result)
+  (ajm-run info inst (ash 1 44) 0 0 0 0 result 48))
+;; (info, the interval in XMM0, result)
+(defhle "libSceAjm" "sceAjmBatchJobGetStatistics" (info result)
+  (if (= info 0)
+      +ajm-error-invalid-parameter+
+      (progn (when (/= result 0) (ajm-zero result 24)) (ajm-job info 88))))
+;; (info inst pcm pcm-size out out-size result)
+(defhle "libSceAjm" "sceAjmBatchJobEncode" (info inst in insize out outsize)
+  (let ((result (stack-arg 0)) (s (ajm-find (wrap 32 inst))))
+    (cond ((= info 0) +ajm-error-invalid-parameter+)
+          (t (when (and (/= out 0) (/= outsize 0)) (ajm-zero out outsize))
+             (ajm-result result 32 (if (= s +ajm-instances+) +ajm-result-invalid-parameter+ 0))
+             (when (/= result 0)
+               (mem-write 32 (+ result 8) (min insize #x7FFFFFFF) :le)
+               (mem-write 32 (+ result 12) (min outsize #x7FFFFFFF) :le)
+               (mem-write 64 (+ result 16) outsize :le)
+               (mem-write 32 (+ result 24) (if (or (/= insize 0) (/= outsize 0)) 1 0) :le))
+             (ajm-job info +ajm-run-job-size+)))))
+
+(defun ajm-ratio-ok (r)
+  "an f32's bits R: finite and above 0"
+  (declare (type u64 r))
+  (and (/= (logand r #x7F800000) #x7F800000) (= (ldb (byte 1 31) r) 0) (/= (logand r #x7FFFFFFF) 0)))
+(defun ajm-resample-job (info inst result)
+  (declare (type u64 info inst result))
+  (let ((s (ajm-find (wrap 32 inst))))
+    (ajm-result result 8 (if (= s +ajm-instances+) +ajm-result-invalid-parameter+ 0))
+    (ajm-job info 72)))
+;; (info inst, the ratio in XMM0, flags, result)
+(defhle "libSceAjm" "sceAjmBatchJobSetResampleParameters" (info inst flags result)
+  (if (or (= info 0) (not (ajm-ratio-ok (ldb (byte 32 0) (hle-xmm 0)))))
+      +ajm-error-invalid-parameter+
+      (ajm-resample-job info inst result)))
+;; (info inst, the start ratio and its change a sample in XMM0 and XMM1, flags, result)
+(defhle "libSceAjm" "sceAjmBatchJobSetResampleParametersEx" (info inst flags result)
+  (if (or (= info 0) (not (ajm-ratio-ok (ldb (byte 32 0) (hle-xmm 0))))
+          (= (logand (ldb (byte 32 0) (hle-xmm 1)) #x7F800000) #x7F800000))
+      +ajm-error-invalid-parameter+
+      (ajm-resample-job info inst result)))
+
+;;; ---- parsers --------------------------------------------------------------------------------------
+
+;; (config *info): AjmDecAt9ConfigDataInfo {u32 channels, sample rate, frame samples, super frame
+;; samples, super frame size}; the channels by the configuration index 1, 2, 2, 6, 8, 4 (LibAtrac9's
+;; channel configurations as remembered, *unverified*, as the fields above)
+(defhle "libSceAjm" "sceAjmDecAt9ParseConfigData" (cfg info)
+  (if (or (= cfg 0) (= info 0))
+      +ajm-error-invalid-parameter+
+      (let* ((v (logior (ash (mem-read 8 (+ cfg 1)) 16) (ash (mem-read 8 (+ cfg 2)) 8) (mem-read 8 (+ cfg 3))))
+             (rate (ldb (byte 4 20) v)) (chcfg (ldb (byte 3 17) v)) (fbytes (+ 1 (ldb (byte 11 5) v)))
+             (sf (ldb (byte 2 3) v)) (pow (if (< (mod rate 8) 2) 6 (if (< (mod rate 8) 5) 7 8))))
+        (if (or (/= (mem-read 8 cfg) #xFE) (logbitp 16 v) (> chcfg 5))
+            +ajm-error-invalid-parameter+
+            (progn (mem-write 32 info (case chcfg (0 1) (3 6) (4 8) (5 4) (otherwise 2)) :le)
+                   (mem-write 32 (+ info 4) (ajm-at9-rate rate) :le)
+                   (mem-write 32 (+ info 8) (ash 1 pow) :le)
+                   (mem-write 32 (+ info 12) (ash 1 (+ pow sf)) :le)
+                   (mem-write 32 (+ info 16) (ash fbytes sf) :le)
+                   0)))))
+
+;; an MPEG audio version's (0 2.5, 2 v2, 3 v1) rate by index, and bit rate (kbit/s) by index, layer III
+(defun ajm-mp3-rate (ver i)
+  (declare (type u64 ver i))
+  (if (= i 3) 0 (case ver (3 (case i (0 44100) (1 48000) (t 32000))) (2 (case i (0 22050) (1 24000) (t 16000)))
+                  (0 (case i (0 11025) (1 12000) (t 8000))) (otherwise 0))))
+(defun ajm-mp3-kbps (ver i)
+  (declare (type u64 ver i))
+  (cond ((or (= i 0) (= i 15) (= ver 1)) 0)
+        ((= ver 3) (case i (1 32) (2 40) (3 48) (4 56) (5 64) (6 80) (7 96) (8 112) (9 128) (10 160) (11 192)
+                     (12 224) (13 256) (otherwise 320)))
+        ((= ver 0) (cond ((> i 9) 0) ((= i 9) 80) (t (* 8 i))))
+        (t (case i (9 80) (10 96) (11 112) (12 128) (13 144) (14 160) (otherwise (* 8 i))))))
+(defun ajm-be32 (p) (declare (type u64 p))
+  (logior (ash (mem-read 8 p) 24) (ash (mem-read 8 (+ p 1)) 16) (ash (mem-read 8 (+ p 2)) 8) (mem-read 8 (+ p 3))))
+
+;; (stream size parse-ofl *frame): AjmDecMp3ParseFrame {u64 frame size, u32 channels, samples a
+;; channel, bit rate, sample rate, encoder delay, frames, total samples, ofl type}: a layer III
+;; header ([ANYPS5]: the 2.5 rates, its kbit/s to 80); with PARSE-OFL a Xing/Info tag after the side
+;; information (frames, and a LAME tag's delay and padding: total samples, delay = samples + delay +
+;; 529, ofl type 1); VBRI and the others not read (ofl type 0)
+(defhle "libSceAjm" "sceAjmDecMp3ParseFrame" (st size ofl frame)
+  (if (or (= st 0) (< (wrap 32 size) 4) (= frame 0))
+      +ajm-error-invalid-parameter+
+      (let* ((h (ajm-be32 st)) (ver (ldb (byte 2 19) h)) (layer (ldb (byte 2 17) h))
+             (rate (ajm-mp3-rate ver (ldb (byte 2 10) h))) (br (* 1000 (ajm-mp3-kbps ver (ldb (byte 4 12) h)))))
+        (if (or (/= (ash h -21) #x7FF) (/= layer 1) (= rate 0) (= br 0))
+            +ajm-error-invalid-parameter+
+            (let* ((v1 (= ver 3)) (mono (= (ldb (byte 2 6) h) 3)) (spc (if v1 1152 576))
+                   (fsize (+ (floor (* (if v1 144 72) br) rate) (ldb (byte 1 9) h)))
+                   (end (min (wrap 32 size) fsize))
+                   (tag (+ (if (= (ldb (byte 1 16) h) 0) 6 4) (if v1 (if mono 17 32) (if mono 9 17)))))
+              (mem-write 64 frame fsize :le)
+              (mem-write 32 (+ frame 8) (if mono 1 2) :le)
+              (mem-write 32 (+ frame 12) spc :le)
+              (mem-write 32 (+ frame 16) br :le)
+              (mem-write 32 (+ frame 20) rate :le)
+              (dotimes (k 4) (mem-write 32 (+ frame 24 (* 4 k)) 0 :le))
+              (when (and (/= (wrap 32 ofl) 0) (<= (+ tag 8) end)
+                         (let ((w (ajm-be32 (+ st tag)))) (or (= w #x58696E67) (= w #x496E666F))))   ; Xing, Info
+                (let* ((fl (mem-read 8 (+ st tag 7))) (f (+ tag 8)) (frames 0) (ok 1))
+                  (when (logbitp 0 fl)
+                    (if (> (+ f 4) end) (setq ok 0) (progn (setq frames (ajm-be32 (+ st f))) (setq f (+ f 4)))))
+                  (when (= ok 1)
+                    (mem-write 32 (+ frame 28) frames :le)
+                    (when (logbitp 1 fl) (setq f (+ f 4)))
+                    (when (logbitp 2 fl) (setq f (+ f 100)))
+                    (when (logbitp 3 fl) (setq f (+ f 4)))
+                    (when (and (<= (+ f 24) end) (= (ajm-be32 (+ st f)) #x4C414D45))                  ; LAME
+                      (let* ((b1 (mem-read 8 (+ st f 21))) (b2 (mem-read 8 (+ st f 22))) (b3 (mem-read 8 (+ st f 23)))
+                             (delay (logior (ash b1 4) (ash b2 -4))) (pad (logior (ash (logand b2 15) 8) b3))
+                             (all (* frames spc)))
+                        (when (and (logbitp 0 fl) (> frames 0))
+                          (mem-write 32 (+ frame 32) (if (> all (+ delay pad)) (min #xFFFFFFFF (- all delay pad)) 0) :le))
+                        (mem-write 32 (+ frame 24) (+ spc delay 529) :le)
+                        (mem-write 32 (+ frame 36) 1 :le))))))
+              0)))))
+
+;;; ---- Wwise Vorbis: the header packet ------------------------------------------------------------
+;;; [ANYPS5] Export.cpp: the parameter (72 bytes): u64 size (72), s32 channels, u32 rate, s32 bytes
+;;; a second, s32 short and long block exponents, reserved, the setup packet and its size, the output,
+;;; its capacity, the size written (u64 at 64). The output: five u16 lengths (0, 30, 16, the setup's
+;;; first part (its u16 at 7), the rest), then Vorbis's identification header (30 bytes) and comment
+;;; header (16, empty), then the setup packet. Errors #x8A6E0001 parameter, 2 size, 3 output too
+;;; small, 4 setup.
+
+(defun ajm-copy (dst src n)
+  (declare (type u64 dst src n))
+  (dotimes (i (floor n 8)) (mem-write 64 (+ dst (* 8 i)) (mem-read 64 (+ src (* 8 i)) :le) :le))
+  (dotimes (i (mod n 8)) (let ((k (+ (* 8 (floor n 8)) i))) (mem-write 8 (+ dst k) (mem-read 8 (+ src k)))))
+  nil)
+(defun ajm-vorbis-start (p type)
+  "a Vorbis header's type byte and \"vorbis\" at P"
+  (declare (type u64 p type))
+  (mem-write 8 p type)
+  (mem-write 32 (+ p 1) #x62726F76 :le)    ; "vorb"
+  (mem-write 16 (+ p 5) #x7369 :le)        ; "is"
+  nil)
+(defhle "libSceAjm" "sceAjmDecWVorbisCreateHeaderPacket" (p)
+  (if (= p 0)
+      #x8A6E0001
+      (let* ((bps (sext 32 (mem-read 32 (+ p 16) :le))) (se (mem-read 32 (+ p 20) :le)) (le (mem-read 32 (+ p 24) :le))
+             (setup (mem-read 64 (+ p 32) :le)) (ssize (mem-read 64 (+ p 40) :le))
+             (out (mem-read 64 (+ p 48) :le)) (cap (mem-read 64 (+ p 56) :le)))
+        (cond ((/= (mem-read 64 p :le) 72) #x8A6E0002)
+              ((< bps 0) #x8A6E0001)
+              ((< (ash 1 (logand se 31)) 64) #x8A6E0001)
+              ((or (< (sext 32 le) (sext 32 se)) (> (ash 1 (logand le 31)) 8192)) #x8A6E0001)
+              ((= setup 0) #x8A6E0001)
+              ((or (< ssize 9) (> ssize #x1FFFE)) #x8A6E0004)
+              ((= out 0) #x8A6E0001)
+              ((or (< cap 56) (> ssize (- cap 56))) #x8A6E0003)
+              (t (let ((part1 (mem-read 16 (+ setup 7) :le)))
+                   (if (or (> part1 ssize) (> (- ssize part1) #xFFFF))
+                       #x8A6E0004
+                       (progn (mem-write 16 out 0 :le) (mem-write 16 (+ out 2) 30 :le) (mem-write 16 (+ out 4) 16 :le)
+                              (mem-write 16 (+ out 6) part1 :le) (mem-write 16 (+ out 8) (- ssize part1) :le)
+                              (ajm-vorbis-start (+ out 10) 1)
+                              (mem-write 32 (+ out 17) 0 :le)
+                              (mem-write 8 (+ out 21) (logand (mem-read 32 (+ p 8) :le) #xFF))
+                              (mem-write 32 (+ out 22) (mem-read 32 (+ p 12) :le) :le)
+                              (mem-write 32 (+ out 26) 0 :le)
+                              (mem-write 32 (+ out 30) (wrap 32 (* 8 bps)) :le)
+                              (mem-write 32 (+ out 34) 0 :le)
+                              (mem-write 8 (+ out 38) (logior (logand se 15) (ash (logand le 15) 4)))
+                              (mem-write 8 (+ out 39) 1)
+                              (ajm-vorbis-start (+ out 40) 3)
+                              (mem-write 64 (+ out 47) 0 :le)
+                              (mem-write 8 (+ out 55) 1)
+                              (ajm-copy (+ out 56) setup ssize)
+                              (mem-write 64 (+ p 64) (+ 56 ssize) :le)
+                              0))))))))
+;; the setup packet (56 bytes: u64 size, s32 channels, reserved, input, its size, output, capacity,
+;; size written): its checks; the rewrite of Wwise's setup into Vorbis's is not known (no source
+;; does it): nothing written, 0 bytes
+(defhle "libSceAjm" "sceAjmDecWVorbisCreateSetupPacket" (p)
+  (cond ((= p 0) #x8A6E0001)
+        ((/= (mem-read 64 p :le) 56) #x8A6E0002)
+        ((or (logbitp 31 (mem-read 32 (+ p 8) :le)) (= (mem-read 64 (+ p 16) :le) 0) (= (mem-read 64 (+ p 32) :le) 0)) #x8A6E0001)
+        (t (mem-write 64 (+ p 48) 0 :le) 0)))
+
+;;; ---- the driver's queries ([ANYPS5] DriverQueries.cpp): their checks; what the driver answers is
+;;; not known: 0 (no failed instance, an empty log; an instance size of 0)
+
+(defun ajm-flags-bad (f)
+  (declare (type u64 f))
+  (or (>= (logand f #x380) #x180) (= (logand f #x2400) #x2000) (/= (logand f #xF0000000FFFFC000) 0)))
+(defmacro defajm-query (name)
+  `(defhle "libSceAjm" ,name (ctx codec flags) (if (ajm-flags-bad flags) +ajm-error-invalid-flags+ 0)))
+(defajm-query "sceAjmInstanceAvailable")
+(defajm-query "sceAjmInstanceGetSize")
+(defajm-query "#L4o2CcMrej0")                   ; sceAjmInstanceGetSize, libSceAjm's
+(defajm-query "sceAjmInstanceExtend")
+(defajm-query "sceAjmInstanceSwitch")
+(defmacro defajm-out (name)
+  `(defhle "libSceAjm" ,name (ctx a out)
+     (if (= out 0) +ajm-error-invalid-parameter+ 0)))
+(defhle "libSceAjm" "sceAjmGetFailedInstance" (ctx failed) (if (= failed 0) +ajm-error-invalid-parameter+ 0))
+(defhle "libSceAjm" "#C9OkCmquEAw" (ctx failed) (if (= failed 0) +ajm-error-invalid-parameter+ 0))
+(defajm-out "sceAjmTelemetryGetLog")
+(defajm-out "#ZxKlYE345VA")                     ; sceAjmTelemetryGetLog, libSceAjm's
+(defhle "libSceAjm" "sceAjmBatchGetLog" (ctx size buf out)
+  (if (or (> (wrap 32 size) 5000) (= buf 0) (= out 0)) +ajm-error-invalid-parameter+ 0))
+
+;;; ---- the console's batch buffer --------------------------------------------------------------------
+;;; The batch a game builds inline (sceAjmBatchJob*BufferRa, sceAjmBatchJobInlineBuffer) and starts
+;;; with sceAjmBatchStartBuffer has the console's layout ([ANYPS5] Ajm.cpp's notes): chunks of two
+;;; words, the first holding the kind in bits 0..3 (with bit 4 an output buffer: #x11 run, #x12
+;;; control) and a payload in bits 6..25, the second a size; a buffer chunk then has its u64 address
+;;; (16 bytes). Kinds: 0 job (payload the instance, size the bytes of the job's chunks after it), 1 run
+;;; input, 2 control input, 3 control flags and 4 run flags (payload flags bits 32..51, second word
+;;; bits 0..31), 6 return address, 7 inline data (its size, 8-aligned, of bytes after it), 17 run
+;;; output, 18 control output. A builder keeps the first word's other bits as they were. A job's run
+;;; flags are masked by #x0000E00000001FFF, control flags by #x000060000000E7FF; instance #x80000
+;;; is the statistics. A start runs the jobs (as the jobs above: here, at the start); a refused
+;;; batch: MALFORMED_BATCH #x80930011, a buffer of a size with no address INVALID_ADDRESS
+;;; #x80930016, the error (code, job, offset in the job, return address) filled.
+
+(defun ajm-words (at keep low word)
+  "a chunk's two words at AT, the first's KEEP bits kept -> past them"
+  (declare (type u64 at keep low word))
+  (mem-write 32 at (logior (logand (mem-read 32 at :le) keep) low) :le)
+  (mem-write 32 (+ at 4) (wrap 32 word) :le)
+  (+ at 8))
+(defun ajm-chunk-buffer (at kind addr size)
+  (declare (type u64 at kind addr size))
+  (let ((at (ajm-words at #xFFFFFFE0 kind size))) (mem-write 64 at addr :le) (+ at 8)))
+(defun ajm-chunk-flags (at kind flags)
+  (declare (type u64 at kind flags))
+  (ajm-words at #xFC000000 (logior kind (ash (ldb (byte 20 32) flags) 6)) (ldb (byte 32 0) flags)))
+(defun ajm-chunk-begin (job ra)
+  (declare (type u64 job ra))
+  (if (= ra 0) (+ job 8) (ajm-chunk-buffer (+ job 8) 6 ra 0)))
+(defun ajm-chunk-end (job end inst)
+  (declare (type u64 job end inst))
+  (ajm-words job #xFC000000 (ash (logand inst #xFFFFF) 6) (- end job 8))
+  end)
+
+;; (position inst flags sideband-in its-size sideband-out its-size return-address)
+(defhle "libSceAjm" "sceAjmBatchJobControlBufferRa" (pos inst flags in insize out)
+  (let* ((at (ajm-chunk-begin pos (stack-arg 1)))
+         (at (ajm-chunk-buffer at 2 in insize))
+         (at (ajm-chunk-flags at 3 (logand flags #x000060000000E7FF)))
+         (at (ajm-chunk-buffer at 18 out (stack-arg 0))))
+    (ajm-chunk-end pos at inst)))
+(defun ajm-run-chunks (pos inst flags ins nin outs nout sb sbsize ra)
+  "a run job's chunks at POS over buffer lists -> past them"
+  (declare (type u64 pos inst flags ins nin outs nout sb sbsize ra))
+  (let ((at (ajm-chunk-begin pos ra)))
+    (declare (type u64 at))
+    (dotimes (i nin) (setq at (ajm-chunk-buffer at 1 (mem-read 64 (+ ins (* 16 i)) :le) (mem-read 64 (+ ins (* 16 i) 8) :le))))
+    (setq at (ajm-chunk-flags at 4 (logand flags #x0000E00000001FFF)))
+    (dotimes (i nout) (setq at (ajm-chunk-buffer at 17 (mem-read 64 (+ outs (* 16 i)) :le) (mem-read 64 (+ outs (* 16 i) 8) :le))))
+    (setq at (ajm-chunk-buffer at 18 sb sbsize))
+    (ajm-chunk-end pos at inst)))
+;; (position inst flags input its-size output its-size sideband its-size return-address)
+(defhle "libSceAjm" "sceAjmBatchJobRunBufferRa" (pos inst flags in insize out)
+  (let* ((at (ajm-chunk-begin pos (stack-arg 3)))
+         (at (ajm-chunk-buffer at 1 in insize))
+         (at (ajm-chunk-flags at 4 (logand flags #x0000E00000001FFF)))
+         (at (ajm-chunk-buffer at 17 out (stack-arg 0)))
+         (at (ajm-chunk-buffer at 18 (stack-arg 1) (stack-arg 2))))
+    (ajm-chunk-end pos at inst)))
+;; (position inst flags in-buffers in-count out-buffers out-count sideband its-size return-address)
+(defhle "libSceAjm" "sceAjmBatchJobRunSplitBufferRa" (pos inst flags ins nin outs)
+  (ajm-run-chunks pos inst flags ins nin outs (stack-arg 0) (stack-arg 1) (stack-arg 2) (stack-arg 3)))
+;; (position data size *address): the data inline -> past it
+(defhle "libSceAjm" "sceAjmBatchJobInlineBuffer" (pos data size outaddr)
+  (let ((n (logand (+ size 7) (lognot 7))))
+    (ajm-words pos #xFFFFFFE0 7 n)
+    (ajm-copy (+ pos 8) data size)
+    (when (/= outaddr 0) (mem-write 64 outaddr (+ pos 8) :le))
+    (+ pos 8 n)))
+
+;; one console job at JOB (chunks to END) checked -> 0, or the error with its offset in *ajm-refusal*;
+;; RUN 1: done
+(declaim (type u64 *ajm-refusal* *ajm-refusal-ra*))
+(defparameter *ajm-refusal* 0)
+(defparameter *ajm-refusal-ra* 0)
+(defun ajm-console-job (job end run)
+  (declare (type u64 job end run))
+  (let ((at (+ job 8)) (r 0) (fk 0) (flags 0) (cin 0) (cinsize 0) (sb 0) (sbsize 0)
+        (totin 0) (totout 0))
+    (declare (type u64 at r fk flags cin cinsize sb sbsize totin totout))
+    (setq *ajm-refusal-ra* 0)
+    (loop while (and (= r 0) (< at end))
+          do (setq *ajm-refusal* (- at job))
+             (if (< (- end at) 8)
+                 (setq r +ajm-error-malformed-batch+)
+                 (let* ((w (mem-read 32 at :le)) (k0 (logand w 15)) (k (if (or (= k0 1) (= k0 2)) (logior k0 (logand w 16)) k0))
+                        (size (mem-read 32 (+ at 4) :le)))
+                   (cond ((or (= k 3) (= k 4))
+                          (if (/= fk 0)
+                              (setq r +ajm-error-malformed-batch+)
+                              (setq fk k flags (logior (ash (ldb (byte 20 6) w) 32) size) at (+ at 8))))
+                         ((< (- end at) 16) (setq r +ajm-error-malformed-batch+))
+                         (t (let ((addr (mem-read 64 (+ at 8) :le)))
+                              (setq at (+ at 16))
+                              (cond ((= k 6) (setq *ajm-refusal-ra* addr))
+                                    ((= size 0) nil)
+                                    ((= addr 0) (setq r +ajm-error-invalid-address+))
+                                    ((= k 1) (setq totin (+ totin size)))
+                                    ((= k 17) (setq totout (+ totout size)))
+                                    ((= k 2) (setq cin addr cinsize size))
+                                    ((= k 18) (setq sb addr sbsize size))
+                                    (t nil))))))))
+    (when (and (= r 0) (= fk 0)) (setq *ajm-refusal* (- end job) r +ajm-error-malformed-batch+))
+    (when (and (= r 0) (= run 1))
+      (let* ((inst (ldb (byte 20 6) (mem-read 32 job :le))) (s (ajm-find inst)))
+        (cond ((= inst #x80000) (when (/= sb 0) (ajm-zero sb (min sbsize 24))))
+              ((= s +ajm-instances+) (ajm-result sb sbsize +ajm-result-invalid-parameter+))
+              ((= fk 3) (ajm-sideband s flags sb sbsize 0 0 0 (ajm-control s flags cin cinsize)))
+              (t ;; a run: the outputs (in order) silence, as ajm-split
+               (let* ((fb (ajm-frame-bytes s)) (n (ajm-samples s totout)) (left (* n fb)) (p (+ job 8)))
+                 (declare (type u64 fb n left p))
+                 (loop while (< p end)
+                       do (let* ((w (mem-read 32 p :le)) (k0 (logand w 15)) (k (if (or (= k0 1) (= k0 2)) (logior k0 (logand w 16)) k0)))
+                            (if (or (= k 3) (= k 4))
+                                (setq p (+ p 8))
+                                (let ((size (mem-read 32 (+ p 4) :le)) (addr (mem-read 64 (+ p 8) :le)))
+                                  (when (and (= k 17) (/= addr 0))
+                                    (let ((c (min left size))) (ajm-zero addr c) (setq left (- left c))))
+                                  (setq p (+ p 16))))))
+                 (ajm-sideband s flags sb sbsize totin (* n fb) (if (or (> totin 0) (> n 0)) 1 0) 0))))))
+    r))
+
+;; (ctx batch size priority *error *id): the batch checked, then run
+(defhle "libSceAjm" "sceAjmBatchStartBuffer" (ctx batch size prio err out)
+  (cond ((/= (wrap 32 ctx) 1) +ajm-error-invalid-context+)
+        ((or (= out 0) (= batch 0)) +ajm-error-invalid-parameter+)
+        (t (let ((r (if (= (mod (wrap 32 size) 8) 0) 0 +ajm-error-malformed-batch+)) (bad 0) (end (+ batch (wrap 32 size))))
+             (declare (type u64 r bad end))
+             (setq *ajm-refusal* 0 *ajm-refusal-ra* 0)
+             ;; checked, then run
+             (dotimes (run 2)
+               (let ((at batch))
+                 (declare (type u64 at))
+                 (loop while (and (= r 0) (< at end))
+                       do (if (< (- end at) 8)
+                              (setq r +ajm-error-malformed-batch+ bad at)
+                              (let* ((w (mem-read 32 at :le)) (n (mem-read 32 (+ at 4) :le)))
+                                (if (> n (- end at 8))
+                                    (setq r +ajm-error-malformed-batch+ bad at)
+                                    (progn (when (= (logand w 15) 0)
+                                             (setq r (ajm-console-job at (+ at 8 n) run))
+                                             (when (/= r 0) (setq bad at)))
+                                           (setq at (+ at 8 n)))))))))
+             (if (/= r 0)
+                 (progn (when (/= err 0)
+                          (mem-write 32 err r :le) (mem-write 64 (+ err 8) bad :le)
+                          (mem-write 32 (+ err 16) *ajm-refusal* :le) (mem-write 64 (+ err 24) *ajm-refusal-ra* :le))
+                        +ajm-error-malformed-batch+)
+                 (progn (when (/= err 0) (ajm-zero err 32))
+                        (setq *ajm-batch* (wrap 32 (+ *ajm-batch* 1)))
+                        (mem-write 32 out *ajm-batch* :le)
+                        0))))))
+
+;;; ---- libSceAjm: the functions with no known behaviour (no source implements them; names unknown)
+(defhle-todo "libSceAjm" "#IfQ-AhcmW9k" "#JAPya-QyJlU" "#MgTTRx1YSFw" "#POOw6Y5luA8" "#mKgie3ed4ao"
+  "#mwtwIZb60YM" "#qkuXdR4-Ihc")

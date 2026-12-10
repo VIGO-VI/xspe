@@ -14,8 +14,10 @@
 ;;;; Then (t-more): AudioIn's asynchronous port (128 samples only); Ajm's control job (a reset with
 ;;;; the format and gapless sidebands), a split run over two output buffers, its error text;
 ;;;; Audiodec's ATRAC9 decoder (refused before its library, made, a frame of silence); Videodec2's
-;;;; decoder memory for 1920x1080 AVC, a decoder made, a decode giving no picture. Each line: the
-;;;; call and RAX, then what it wrote.
+;;;; decoder memory for 1920x1080 AVC, a decoder made, a decode giving no picture. Then (t-batch):
+;;;; AudioOut2's ambisonics, low-latency memory, speakers, mastering and speaker arrays; AudioOut's Ex
+;;;; port; AudioIn's HQ port; Ajm's MP3 and ATRAC9 parsers, Wwise Vorbis header, console batch. Each
+;;;; line: the call and RAX, then what it wrote.
 
 (in-package :sys.orbis)
 
@@ -241,6 +243,155 @@
       (t-call "Videodec2 Decode, no decoder" hle/nid-f39d85e7eabafa23 #x1234 in fb out)))
   nil)
 
+;;; the batch round: AudioOut2's ambisonics, low-latency memory, speakers, mastering; AudioOut's Ex
+;;; port and its output time; AudioIn's HQ port and gain; Ajm's parsers, Wwise Vorbis header, the
+;;; console batch buffer
+(defun t-f32s (p n)
+  (declare (type u64 p n))
+  (dotimes (k n) (say 0 "    " (udec k) " " (hex (mem-read 32 (+ p (* 4 k)) :le) 8))))
+
+(defun t-batch (m)
+  (declare (type u64 m))
+  (let* ((a (+ m #x10000)) (b (+ m #x10100)) (cc (+ m #x10400)) (o (+ m #x11000)))
+    ;; ambisonics: a source on +x, order 1 ACN, then FuMa; a direction of 0, order 2
+    (mem-write 32 a 0 :le) (mem-write 32 (+ a 4) 1 :le)
+    (setf (aref (isa.x86:x86-xmm *cpu*) 0) #x3F800000) (setf (aref (isa.x86:x86-xmm *cpu*) 1) 0)
+    (t-call "sceAudioOut2GetAmbisonicsEncodeCoefficients ACN 1, +x" hle/sceaudioout2getambisonicsencodecoefficients a b 0)
+    (t-f32s b 4)
+    (mem-write 32 a 1 :le)
+    (setf (aref (isa.x86:x86-xmm *cpu*) 0) #x3F80000000000000) (setf (aref (isa.x86:x86-xmm *cpu*) 1) 0)                      ; +y
+    (t-call "sceAudioOut2GetAmbisonicsEncodeCoefficients FuMa 1, +y" hle/sceaudioout2getambisonicsencodecoefficients a b 0)
+    (t-f32s b 4)
+    (mem-write 32 a 0 :le) (mem-write 32 (+ a 4) 2 :le)
+    (setf (aref (isa.x86:x86-xmm *cpu*) 0) 0) (setf (aref (isa.x86:x86-xmm *cpu*) 1) #x3F800000)                              ; +z
+    (t-call "sceAudioOut2GetAmbisonicsEncodeCoefficients ACN 2, +z" hle/sceaudioout2getambisonicsencodecoefficients a b 0)
+    (t-f32s b 9)
+    (mem-write 32 a 1 :le) (mem-write 32 (+ a 4) 4 :le)
+    (t-call "sceAudioOut2GetAmbisonicsEncodeCoefficients FuMa 4" hle/sceaudioout2getambisonicsencodecoefficients a b 0)
+    ;; the low-latency context's memory: 2 ports, 4 object ports, depth 4, 256 grains
+    (dotimes (k 8) (mem-write 32 (+ a (* 4 k)) 0 :le))
+    (mem-write 32 a 2 :le) (mem-write 32 (+ a 4) 4 :le) (mem-write 32 (+ a 12) 4 :le) (mem-write 32 (+ a 16) 256 :le)
+    (t-call "sceAudioOut2LoContextQueryMemory" hle/sceaudioout2locontextquerymemory a b 0)
+    (say 0 "  size " (hex (mem-read 64 b :le) 1))
+    (mem-write 32 (+ a 16) 300 :le)
+    (t-call "sceAudioOut2LoContextQueryMemory 300 grains" hle/sceaudioout2locontextquerymemory a b 0)
+    (mem-write 32 (+ a 16) 256 :le) (mem-write 32 (+ a 12) 32 :le) (mem-write 32 cc 3 :le)
+    (t-call "sceAudioOut2LoContextQueryMemoryEx depth 32, 3 extra" hle/sceaudioout2locontextquerymemoryex a cc b)
+    (say 0 "  size " (hex (mem-read 64 b :le) 1))
+    ;; speakers, latency, mastering
+    (t-call "sceAudioOut2GetSpeakerInfo" hle/sceaudioout2getspeakerinfo b 0 0)
+    (say 0 "  type " (udec (mem-read 8 b)) " bits " (udec (mem-read 32 (+ b 4) :le)) " angles "
+         (hex (mem-read 32 (+ b 16) :le) 8) " " (hex (mem-read 32 (+ b 20) :le) 8) " " (hex (mem-read 32 (+ b 24) :le) 8))
+    (t-call "sceAudioOut2Set3DLatency user #xFF output 1" hle/sceaudioout2set3dlatency #xFF 1 0)
+    (t-call "sceAudioOut2Set3DLatency user 5" hle/sceaudioout2set3dlatency 5 1 0)
+    (t-call "sceAudioOut2MasteringTerm, none" hle/sceaudioout2masteringterm 0 0 0)
+    (t-call "sceAudioOut2MasteringInit flags 1" hle/sceaudioout2masteringinit 1 0 0)
+    (t-call "sceAudioOut2MasteringInit" hle/sceaudioout2masteringinit 0 0 0)
+    (mem-write 32 cc 2 :le)
+    (t-call "sceAudioOut2MasteringGetState id 2" hle/sceaudioout2masteringgetstate cc 0 0)
+    (say 0 "  " (hex (mem-read 32 (+ cc 16) :le) 8) " " (udec (mem-read 32 (+ cc 20) :le)) " "
+         (hex (mem-read 32 (+ cc 288) :le) 8) " " (udec (mem-read 32 (+ cc 292) :le)))
+    (mem-write 32 cc 3 :le)
+    (t-call "sceAudioOut2MasteringGetState id 3" hle/sceaudioout2masteringgetstate cc 0 0)
+    (t-call "sceAudioOut2MasteringTerm" hle/sceaudioout2masteringterm 0 0 0)
+    ;; a speaker array: 4 speakers (front left, right, back left, right)
+    (dotimes (k 12) (mem-write 32 (+ a (* 4 k)) 0 :le))
+    (mem-write 32 a #x3F3504F3 :le) (mem-write 32 (+ a 4) #x3F3504F3 :le)            ; ( .707,  .707, 0)
+    (mem-write 32 (+ a 12) #x3F3504F3 :le) (mem-write 32 (+ a 16) #xBF3504F3 :le)    ; ( .707, -.707, 0)
+    (mem-write 32 (+ a 24) #xBF3504F3 :le) (mem-write 32 (+ a 28) #x3F3504F3 :le)    ; (-.707,  .707, 0)
+    (mem-write 32 (+ a 36) #xBF3504F3 :le) (mem-write 32 (+ a 40) #xBF3504F3 :le)    ; (-.707, -.707, 0)
+    (mem-write 64 b a :le) (mem-write 32 (+ b 8) 4 :le) (mem-write 8 (+ b 12) 0)
+    (mem-write 64 (+ b 16) o :le) (mem-write 64 (+ b 24) 512 :le)
+    (t-call "sceAudioOut2GetSpeakerArrayMemorySize 4, 2D, ambisonics" hle/sceaudioout2getspeakerarraymemorysize 4 0 1)
+    (t-call "sceAudioOut2SpeakerArrayCreate" hle/sceaudioout2speakerarraycreate cc b 0)
+    (let ((h (mem-read 64 cc :le)))
+      (t-call "sceAudioOut2GetSpeakerArrayAmbisonicsCoefficients ACN 1" hle/sceaudioout2getspeakerarrayambisonicscoefficients h #x41 (+ cc 16) 4)
+      (t-f32s (+ cc 16) 4)
+      (t-call "sceAudioOut2GetSpeakerArrayAmbisonicsCoefficients ACN 4 (order 2)" hle/sceaudioout2getspeakerarrayambisonicscoefficients h #x44 (+ cc 16) 4)
+      (t-f32s (+ cc 16) 4)
+      (t-call "sceAudioOut2SpeakerArrayDestroy" hle/sceaudioout2speakerarraydestroy h 0 0)
+      (t-call "sceAudioOut2SpeakerArrayDestroy again" hle/sceaudioout2speakerarraydestroy h 0 0))
+    ;; AudioOut: an Ex port at 192 kHz; its output time; a monitor's info of the wrong size; Outputs
+    (t-call "sceAudioOutExOpen mode 6" hle/sceaudiooutexopen 1 6 0)
+    (let ((h (t-call "sceAudioOutExOpen mode 3" hle/sceaudiooutexopen 1 3 0)))
+      (t-call "sceAudioOutGetLastOutputTime, none yet" hle/sceaudiooutgetlastoutputtime h b 0)
+      (say 0 "  time " (udec (mem-read 64 b :le)))
+      (mem-write 64 cc h :le) (mem-write 64 (+ cc 8) o :le)
+      (t-call "sceAudioOutOutputs one port (a grain's sleep: the call to be run again)" hle/sceaudiooutoutputs cc 1 0)
+      (say 0 "  jumps " (udec *cpu-rip-set*))
+      (setq *cpu-rip-set* 0)
+      (t-call "sceAudioOutOutputs, run again" hle/sceaudiooutoutputs cc 1 0)
+      (t-call "sceAudioOutGetLastOutputTime" hle/sceaudiooutgetlastoutputtime h b 0)
+      (say 0 "  time set " (udec (if (/= (mem-read 64 b :le) 0) 1 0)))
+      (t-call "sceAudioOutSysClose, the Ex port" hle/sceaudiooutsysclose h 0 0)
+      (t-call "sceAudioOutExClose" hle/sceaudiooutexclose h 0 0))
+    (t-call "sceAudioOutSysGetHdmiMonitorInfo size #x100" hle/sceaudiooutsysgethdmimonitorinfo 1 b #x100)
+    (t-call "sceAudioOutGetSystemState" hle/sceaudiooutgetsystemstate b 0 0)
+    (say 0 "  loudness " (hex (mem-read 32 b :le) 8))
+    ;; AudioIn
+    (t-call "sceAudioInHqOpen 256 samples" hle/sceaudioinhqopen 1 1 0 256 48000 2)
+    (let ((h (t-call "sceAudioInHqOpen" hle/sceaudioinhqopen 1 1 0 128 48000 2)))
+      (t-call "sceAudioInGetGain" hle/sceaudioingetgain h b 0)
+      (say 0 "  gain " (hex (mem-read 32 b :le) 8))
+      (t-call "sceAudioInClose" hle/sceaudioinclose h 0 0))
+    (t-call "sceAudioInSetMicLevel 101" hle/sceaudioinsetmiclevel 1 0 101)
+    (t-call "sceAudioInSetDeviceMuteStatus type 5" hle/sceaudioinsetdevicemutestatus 5 0 1)
+    ;; Ajm: an MP3 frame (MPEG-1 layer III, 128 kbit/s, 44.1 kHz, joint stereo) with an Info and LAME tag
+    (dotimes (k 64) (mem-write 64 (+ o (* 8 k)) 0 :le))
+    (mem-write 32 o #x4490FBFF :le)                                    ; FF FB 90 44
+    (mem-write 32 (+ o 36) #x6F666E49 :le) (mem-write 8 (+ o 43) 1)    ; "Info", frames
+    (mem-write 32 (+ o 44) #x0A000000 :le)                             ; 10
+    (mem-write 32 (+ o 48) #x454D414C :le)                             ; "LAME"
+    (mem-write 8 (+ o 69) #x24) (mem-write 8 (+ o 70) #x03) (mem-write 8 (+ o 71) #xE8)   ; delay 576, padding 1000
+    (t-call "sceAjmDecMp3ParseFrame" hle/sceajmdecmp3parseframe o 417 0 b)
+    (say 0 "  size " (udec (mem-read 64 b :le)) " channels " (udec (mem-read 32 (+ b 8) :le)) " samples "
+         (udec (mem-read 32 (+ b 12) :le)) " bit rate " (udec (mem-read 32 (+ b 16) :le)) " rate "
+         (udec (mem-read 32 (+ b 20) :le)) " frames " (udec (mem-read 32 (+ b 28) :le)))
+    (t-call "sceAjmDecMp3ParseFrame, the tag" hle/sceajmdecmp3parseframe o 417 1 b)
+    (say 0 "  delay " (udec (mem-read 32 (+ b 24) :le)) " frames " (udec (mem-read 32 (+ b 28) :le)) " total "
+         (udec (mem-read 32 (+ b 32) :le)) " ofl " (udec (mem-read 32 (+ b 36) :le)))
+    (mem-write 32 o #x4490FBFE :le)
+    (t-call "sceAjmDecMp3ParseFrame, no sync" hle/sceajmdecmp3parseframe o 417 0 b)
+    (mem-write 32 a #xF01F74FE :le)                                    ; FE 74 1F F0
+    (t-call "sceAjmDecAt9ParseConfigData" hle/sceajmdecat9parseconfigdata a b 0)
+    (say 0 "  channels " (udec (mem-read 32 b :le)) " rate " (udec (mem-read 32 (+ b 4) :le)) " frame "
+         (udec (mem-read 32 (+ b 8) :le)) " super frame " (udec (mem-read 32 (+ b 12) :le)) " bytes "
+         (udec (mem-read 32 (+ b 16) :le)))
+    ;; Wwise Vorbis's header packet: 2 channels, 48 kHz, 16000 bytes/s, blocks 2^8 and 2^11, a setup
+    ;; of 12 bytes (its first part 9)
+    (dotimes (k 9) (mem-write 64 (+ cc (* 8 k)) 0 :le))
+    (mem-write 64 cc 72 :le) (mem-write 32 (+ cc 8) 2 :le) (mem-write 32 (+ cc 12) 48000 :le)
+    (mem-write 32 (+ cc 16) 16000 :le) (mem-write 32 (+ cc 20) 8 :le) (mem-write 32 (+ cc 24) 11 :le)
+    (mem-write 64 (+ cc 32) a :le) (mem-write 64 (+ cc 40) 12 :le) (mem-write 64 (+ cc 48) o :le) (mem-write 64 (+ cc 56) 100 :le)
+    (dotimes (k 12) (mem-write 8 (+ a k) (+ #xA0 k))) (mem-write 16 (+ a 7) 9 :le)
+    (t-call "sceAjmDecWVorbisCreateHeaderPacket" hle/sceajmdecwvorbiscreateheaderpacket cc 0 0)
+    (say 0 "  size " (udec (mem-read 64 (+ cc 64) :le)))
+    (dotimes (k 9) (say 0 "    " (hex (mem-read 64 (+ o (* 8 k)) :le) 16)))
+    (mem-write 64 (+ cc 56) 60 :le)
+    (t-call "sceAjmDecWVorbisCreateHeaderPacket, 60 bytes" hle/sceajmdecwvorbiscreateheaderpacket cc 0 0)
+    ;; the console batch: an MP3 instance's run (input 100 bytes, output 64, the stream sideband), an
+    ;; inline buffer, started; then a buffer of 8 bytes at address 0
+    (t-call "sceAjmInstanceCreate MP3 stereo s16" hle/sceajminstancecreate 1 0 2 a)
+    (let* ((inst (mem-read 32 a :le)) (batch (+ m #x12000)) (sb (+ m #x10300)))
+      (dotimes (k 16) (mem-write 64 (+ batch (* 8 k)) #xFFFFFFFFFFFFFFFF :le))
+      (dotimes (k 9) (mem-write 64 (+ o (* 8 k)) #x5555555555555555 :le))
+      (mem-write 64 (+ (gpr 4) 16) sb :le) (mem-write 64 (+ (gpr 4) 24) 32 :le) (mem-write 64 (+ (gpr 4) 32) 0 :le)
+      (let* ((end (t-call "sceAjmBatchJobRunBufferRa" hle/sceajmbatchjobrunbufferra batch inst (ash 1 47) b 100 o 64))
+             (end2 (t-call "sceAjmBatchJobInlineBuffer" hle/sceajmbatchjobinlinebuffer end a 5 cc)))
+        (say 0 "  job bytes " (udec (- end batch)) " inline at " (udec (- (mem-read 64 cc :le) batch)) " end " (udec (- end2 batch)))
+        (dotimes (k 6) (say 0 "    " (hex (mem-read 64 (+ batch (* 8 k)) :le) 16)))
+        (t-call "sceAjmBatchStartBuffer" hle/sceajmbatchstartbuffer 1 batch (- end2 batch) 50 cc b)
+        (say 0 "  consumed " (udec (mem-read 32 (+ sb 8) :le)) " produced " (udec (mem-read 32 (+ sb 12) :le))
+             " output " (hex (mem-read 64 o :le) 16) " " (hex (mem-read 64 (+ o 64) :le) 16))
+        (mem-write 64 (+ batch 16) 0 :le)                                ; the input's address
+        (t-call "sceAjmBatchStartBuffer, a null input" hle/sceajmbatchstartbuffer 1 batch (- end2 batch) 50 cc b)
+        (say 0 "  error " (hex (mem-read 32 cc :le) 1) " job " (udec (- (mem-read 64 (+ cc 8) :le) batch)) " offset "
+             (udec (mem-read 32 (+ cc 16) :le)))
+        (t-call "sceAjmBatchStartBuffer, 12 bytes" hle/sceajmbatchstartbuffer 1 batch 12 50 cc b))
+      (t-call "sceAjmInstanceCodecType" hle/sceajminstancecodectype inst 0 0)
+      (t-call "sceAjmInstanceGetSize, flags #x2000" hle/sceajminstancegetsize 1 0 #x2000)))
+  nil)
+
 (define-entry main "main" ()
   (stage-reset)
   (setf (gpr 4) (+ +t-mem+ #xF000))
@@ -248,5 +399,6 @@
   (t-ajm +t-mem+)
   (t-audioin +t-mem+)
   (t-more +t-mem+)
+  (t-batch +t-mem+)
   nil)
 #-ctil (main)

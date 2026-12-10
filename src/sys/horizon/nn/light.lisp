@@ -77,26 +77,44 @@
   (ww32 (+ e waiter) (if (= signaled 1) lw-signaled 0))
   nil)
 
-(defhook os-light-event-init (e signaled mode)
+(defhook os-light-event-init "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE"
+  :family os-light :ret :void :args ((e :addr) (signaled :bool) (mode :u32))
+  :key :sdk :lo #x0D0300 :hi #xFFFFFFFF :layouts ((nn-os-light-event-type 1))
   (light-event-init e (field nn-os-light-event-type waiter) (field nn-os-light-event-type auto-clear)
                     (field nn-os-light-event-type initialized) signaled mode))
 
-(defhook os-light-event-init-old (e signaled mode)
+(defhook os-light-event-init-old "_ZN2nn2os20InitializeLightEventEPNS0_14LightEventTypeEbNS0_14EventClearModeE"
+  :family os-light :ret :void :args ((e :addr) (signaled :bool) (mode :u32))
+  :key :sdk :lo #x060500 :hi #x0C0302 :layouts ((nn-os-light-event-type 0))
   (dotimes (i (struct-size nn-os-light-event-type)) (ww8 (+ e i) 0))
   (light-event-init e (field nn-os-light-event-type waiter) (field nn-os-light-event-type auto-clear)
                     (field nn-os-light-event-type initialized) signaled mode))
 
-(defhook os-light-event-signal (e)
+(defhook os-light-event-signal "_ZN2nn2os16SignalLightEventEPNS0_14LightEventTypeE"
+  :family os-light :ret :void :args ((e :addr))
+  :key :sdk :lo #x060500 :hi #x0C0302 :layouts ((nn-os-light-event-type 0))
   (lw-signal cpu (+ e (field nn-os-light-event-type waiter))
              (if (= (wr8 (+ e (field nn-os-light-event-type auto-clear))) 0) 1 0)))
 
-(defhook os-light-event-clear (e)
+(defhook os-light-event-signal "_ZN2nn2os16SignalLightEventEPNS0_14LightEventTypeE"
+  :family os-light :ret :void :args ((e :addr))
+  :key :sdk :lo #x0D0300 :hi #xFFFFFFFF :layouts ((nn-os-light-event-type 1)))
+
+(defhook os-light-event-clear "_ZN2nn2os15ClearLightEventEPNS0_14LightEventTypeE"
+  :family os-light :ret :void :args ((e :addr))
+  :key :sdk :lo #x060500 :hi #x0C0302 :layouts ((nn-os-light-event-type 0))
   (lw-clear (+ e (field nn-os-light-event-type waiter))))
+
+(defhook os-light-event-clear "_ZN2nn2os15ClearLightEventEPNS0_14LightEventTypeE"
+  :family os-light :ret :void :args ((e :addr))
+  :key :sdk :lo #x0D0300 :hi #xFFFFFFFF :layouts ((nn-os-light-event-type 1)))
 
 ;; a manual one: a wake, or the word found changed, ends it; an automatic
 ;; one takes the signal: the word's signaled state cleared, or the wake of
 ;; this thread, which SignalAndModifyByWaitingCountIfEqual handed it
-(defhook os-light-event-wait (e)
+(defhook os-light-event-wait "_ZN2nn2os14WaitLightEventEPNS0_14LightEventTypeE"
+  :family os-light :ret :void :args ((e :addr))
+  :key :sdk :lo #x060500 :hi #x0C0302 :layouts ((nn-os-light-event-type 0))
   (let ((a (+ e (field nn-os-light-event-type waiter))))
     (declare (type (unsigned-byte 64) a))
     (cond ((hook-resumed))
@@ -104,12 +122,22 @@
           (t (loop (when (word-cas a lw-signaled 0) (return))
                    (when (= (lw-wait cpu a) 1) (return)))))))
 
-(defhook os-light-event-try-wait (e)
+(defhook os-light-event-wait "_ZN2nn2os14WaitLightEventEPNS0_14LightEventTypeE"
+  :family os-light :ret :void :args ((e :addr))
+  :key :sdk :lo #x0D0300 :hi #xFFFFFFFF :layouts ((nn-os-light-event-type 1)))
+
+(defhook os-light-event-try-wait "_ZN2nn2os17TryWaitLightEventEPNS0_14LightEventTypeE"
+  :family os-light :ret :bool :args ((e :addr))
+  :key :sdk :lo #x060500 :hi #x0C0302 :layouts ((nn-os-light-event-type 0))
   (let ((a (+ e (field nn-os-light-event-type waiter))))
     (declare (type (unsigned-byte 64) a))
     (cond ((/= (wr8 (+ e (field nn-os-light-event-type auto-clear))) 0) (if (word-cas a lw-signaled 0) 1 0))
           ((= (wr32 a) lw-signaled) 1)
           (t 0))))
+
+(defhook os-light-event-try-wait "_ZN2nn2os17TryWaitLightEventEPNS0_14LightEventTypeE"
+  :family os-light :ret :bool :args ((e :addr))
+  :key :sdk :lo #x0D0300 :hi #xFFFFFFFF :layouts ((nn-os-light-event-type 1)))
 
 ;;; ---- LightSemaphoreType -------------------------------------------------------------------------------------------
 
@@ -127,7 +155,8 @@
         (ww32 (+ s #x10) 0)
         (if (> n 0) 1 0))))
 
-(defhook os-light-sem-acquire (s)
+(defhook os-light-sem-acquire "_ZN2nn2os21AcquireLightSemaphoreEPNS0_18LightSemaphoreTypeE"
+  :family os-light :ret :void :args ((s :addr))
   (let ((done nil))
     (loop until done
           do (let ((r (sem-take s 1)))
@@ -136,7 +165,8 @@
                      ((= r 2) (hook-retry cpu) (setq done t))
                      ((= (lw-wait cpu (+ s #x18)) 1) (setq done t)))))))
 
-(defhook os-light-sem-try-acquire (s)
+(defhook os-light-sem-try-acquire "_ZN2nn2os24TryAcquireLightSemaphoreEPNS0_18LightSemaphoreTypeE"
+  :family os-light :ret :bool :args ((s :addr))
   (let ((r (sem-take s 0)))
     (declare (type (unsigned-byte 32) r))
     (when (= r 2) (hook-retry cpu))
@@ -151,8 +181,12 @@
              (lw-signal cpu (+ s #x18) 1)))
   nil)
 
-(defhook os-light-sem-release (s) (sem-release cpu s 1))
-(defhook os-light-sem-release-n (s count) (sem-release cpu s count))
+(defhook os-light-sem-release "_ZN2nn2os21ReleaseLightSemaphoreEPNS0_18LightSemaphoreTypeE"
+  :family os-light :ret :void :args ((s :addr))
+  (sem-release cpu s 1))
+(defhook os-light-sem-release-n "_ZN2nn2os21ReleaseLightSemaphoreEPNS0_18LightSemaphoreTypeEi"
+  :family os-light :ret :void :args ((s :addr) (count :i32))
+  (sem-release cpu s count))
 
 ;;; ---- LightMessageQueueType ----------------------------------------------------------------------------------------
 
@@ -174,7 +208,8 @@
         (ww32 (+ q #x18) 0)
         (if (= n 0) 0 (progn (lw-signal cpu (+ q #x20) 1) 1)))))
 
-(defhook os-lmq-receive (out q)
+(defhook os-lmq-receive "_ZN2nn2os24ReceiveLightMessageQueueEPmPNS0_21LightMessageQueueTypeE"
+  :family os-light :ret :void :args ((out :addr) (q :addr))
   (let ((done nil))
     (loop until done
           do (let ((r (lmq-take cpu out q)))
@@ -183,13 +218,15 @@
                      ((= r 2) (hook-retry cpu) (setq done t))
                      ((= (lw-wait cpu (+ q #x28)) 1) (setq done t)))))))
 
-(defhook os-lmq-try-receive (out q)
+(defhook os-lmq-try-receive "_ZN2nn2os27TryReceiveLightMessageQueueEPmPNS0_21LightMessageQueueTypeE"
+  :family os-light :ret :bool :args ((out :addr) (q :addr))
   (let ((r (lmq-take cpu out q)))
     (declare (type (unsigned-byte 32) r))
     (when (= r 2) (hook-retry cpu))
     (if (= r 1) 1 0)))
 
-(defhook os-lmq-try-send (q msg)
+(defhook os-lmq-try-send "_ZN2nn2os24TrySendLightMessageQueueEPNS0_21LightMessageQueueTypeEm"
+  :family os-light :ret :bool :args ((q :addr) (msg :u64))
   (if (not (word-cas (+ q #x18) 0 1))
       (progn (hook-retry cpu) 0)
       (let* ((cap (wr32 (+ q 8))) (n (wr32 (+ q #xC))) (room (< (sext 32 n) (sext 32 cap))))

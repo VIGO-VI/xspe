@@ -43,41 +43,83 @@
 
 ;;; ---- the hooks ---------------------------------------------------------------------------------------------
 
-(defhook nvn-program-builder-set-defaults (b)
+(defhook nvn-program-builder-set-defaults "nvnProgramBuilderSetDefaults"
+  :family program :ret :void :args ((b :addr))
   (nvn-zero b +pgb-bytes+) (nw32 (+ b +pgb-max-callable+) 2) (nw32 (+ b +pgb-max-trace+) 2) 0)
-(defhook nvn-program-builder-set-device (b d) (nw64 (+ b +pgb-device+) d) 0)
-(defhook nvn-program-builder-get-device (b) (nr64 (+ b +pgb-device+)))
-(defhook nvn-program-builder-set-sample-shading (b mode) (nw32 (+ b +pgb-sample-shading+) (wrap 32 mode)) 0)
-(defhook nvn-program-builder-get-sample-shading (b) (nr32 (+ b +pgb-sample-shading+)))
-(defhook nvn-program-builder-set-shaders (b n sd)
+(defhook nvn-program-builder-set-device "nvnProgramBuilderSetDevice"
+  :family program :ret :void :args ((b :addr) (d :addr))
+  (nw64 (+ b +pgb-device+) d) 0)
+(defhook nvn-program-builder-get-device "nvnProgramBuilderGetDevice"
+  :family program :ret :addr :args ((b :addr))
+  (nr64 (+ b +pgb-device+)))
+(defhook nvn-program-builder-set-sample-shading "nvnProgramBuilderSetSampleShading"
+  :family program :ret :void :args ((b :addr) (mode :i32))
+  (nw32 (+ b +pgb-sample-shading+) (wrap 32 mode)) 0)
+(defhook nvn-program-builder-get-sample-shading "nvnProgramBuilderGetSampleShading"
+  :family program :ret :i32 :args ((b :addr))
+  (nr32 (+ b +pgb-sample-shading+)))
+(defhook nvn-program-builder-set-shaders "nvnProgramBuilderSetShaders"
+  :family program :ret :void :args ((b :addr) (n :i32) (sd :addr))
   (nw32 (+ b +pgb-shader-count+) (wrap 32 n)) (nw64 (+ b +pgb-shaders+) sd) 0)
-(defhook nvn-program-builder-get-shaders (b) (nr64 (+ b +pgb-shaders+)))
-(defhook nvn-program-builder-get-shader-count (b) (nr32 (+ b +pgb-shader-count+)))
+(defhook nvn-program-builder-get-shaders "nvnProgramBuilderGetShaders"
+  :family program :ret :addr :args ((b :addr))
+  (nr64 (+ b +pgb-shaders+)))
+(defhook nvn-program-builder-get-shader-count "nvnProgramBuilderGetShaderCount"
+  :family program :ret :i32 :args ((b :addr))
+  (nr32 (+ b +pgb-shader-count+)))
 ;; the debug data hashes are for NVIDIA's tools: the release driver keeps none
-(defhook nvn-program-builder-set-debug-data-hashes (b n hashes) 0)
-(defhook nvn-program-builder-get-debug-data-hashes (b) 0)
-(defhook nvn-program-builder-set-ray-tracing-modules (b n modules)
+(defhook nvn-program-builder-set-debug-data-hashes "nvnProgramBuilderSetDebugDataHashes"
+  :family program :ret :void :args ((b :addr) (n :i32) (hashes :addr))
+  0)
+(defhook nvn-program-builder-get-debug-data-hashes "nvnProgramBuilderGetDebugDataHashes"
+  :family program :ret :addr :args ((b :addr))
+  0)
+(defhook nvn-program-builder-set-ray-tracing-modules "nvnProgramBuilderSetRayTracingModules"
+  :family program :ret :void :args ((b :addr) (n :i32) (modules :addr))
   (nw32 (+ b +pgb-rt-modules+) (wrap 32 n)) (nw64 (+ b +pgb-rt-module-ptr+) modules) 0)
-(defhook nvn-program-builder-set-max-callable-recursion-depth (b depth)
+(defhook nvn-program-builder-set-max-callable-recursion-depth "nvnProgramBuilderSetMaxCallableRecursionDepth"
+  :family program :ret :void :args ((b :addr) (depth :i32))
   (nw32 (+ b +pgb-max-callable+) (wrap 32 depth)) 0)
-(defhook nvn-program-builder-get-max-callable-recursion-depth (b) (nr32 (+ b +pgb-max-callable+)))
-(defhook nvn-program-builder-set-max-trace-recursion-depth (b depth) (nw32 (+ b +pgb-max-trace+) (wrap 32 depth)) 0)
-(defhook nvn-program-builder-get-max-trace-recursion-depth (b) (nr32 (+ b +pgb-max-trace+)))
-(defhook nvn-program-builder-set-program-ray-tracing-flags (b flags) (nw32 (+ b +pgb-rt-flags+) (wrap 32 flags)) 0)
-(defhook nvn-program-builder-get-program-ray-tracing-flags (b) (nr32 (+ b +pgb-rt-flags+)))
+(defhook nvn-program-builder-get-max-callable-recursion-depth "nvnProgramBuilderGetMaxCallableRecursionDepth"
+  :family program :ret :i32 :args ((b :addr))
+  (nr32 (+ b +pgb-max-callable+)))
+(defhook nvn-program-builder-set-max-trace-recursion-depth "nvnProgramBuilderSetMaxTraceRecursionDepth"
+  :family program :ret :void :args ((b :addr) (depth :i32))
+  (nw32 (+ b +pgb-max-trace+) (wrap 32 depth)) 0)
+(defhook nvn-program-builder-get-max-trace-recursion-depth "nvnProgramBuilderGetMaxTraceRecursionDepth"
+  :family program :ret :i32 :args ((b :addr))
+  (nr32 (+ b +pgb-max-trace+)))
+(defhook nvn-program-builder-set-program-ray-tracing-flags "nvnProgramBuilderSetProgramRayTracingFlags"
+  :family program :ret :void :args ((b :addr) (flags :i32))
+  (nw32 (+ b +pgb-rt-flags+) (wrap 32 flags)) 0)
+(defhook nvn-program-builder-get-program-ray-tracing-flags "nvnProgramBuilderGetProgramRayTracingFlags"
+  :family program :ret :i32 :args ((b :addr))
+  (nr32 (+ b +pgb-rt-flags+)))
 ;; the builder's subroutine linkage: ScarletNX's builder keeps none either
-(defhook nvn-program-builder-set-subroutine-linkage (b n maps) 0)
-(defhook nvn-program-builder-get-subroutine-linkage (b) 0)
-(defhook nvn-program-builder-get-subroutine-linkage-count (b) 0)
+(defhook nvn-program-builder-set-subroutine-linkage "nvnProgramBuilderSetSubroutineLinkage"
+  :family program :ret :void :args ((b :addr) (n :i32) (maps :addr))
+  0)
+(defhook nvn-program-builder-get-subroutine-linkage "nvnProgramBuilderGetSubroutineLinkage"
+  :family program :ret :addr :args ((b :addr))
+  0)
+(defhook nvn-program-builder-get-subroutine-linkage-count "nvnProgramBuilderGetSubroutineLinkageCount"
+  :family program :ret :i32 :args ((b :addr))
+  0)
 
-(defhook nvn-program-initialize-from-builder (p b) (nvn-program-initialize-from-builder p b))
-(defhook nvn-program-set-shaders-ext (p n sd) (nvn-program-set-shaders-at p (wrap 32 n) sd #x18))
+(defhook nvn-program-initialize-from-builder "nvnProgramInitializeFromBuilder"
+  :family program :ret :bool :args ((p :addr) (b :addr))
+  (nvn-program-initialize-from-builder p b))
+(defhook nvn-program-set-shaders-ext "nvnProgramSetShadersExt"
+  :family program :ret :bool :args ((p :addr) (n :i32) (sd :addr))
+  (nvn-program-set-shaders-at p (wrap 32 n) sd #x18))
 ;; the mode of the program's draws (0 as the program says, 1 each sample, 2 not each sample), kept until the draws
 ;; take it
-(defhook nvn-program-set-sample-shading (p mode)
+(defhook nvn-program-set-sample-shading "nvnProgramSetSampleShading"
+  :family program :ret :void :args ((p :addr) (mode :i32))
   (nw16 (+ p +prg-sample-shading+) (logior (logand (nr16 (+ p +prg-sample-shading+)) #xFF00) (logand mode #x3F))) 0)
 ;; the linkage maps of the program's subroutines: refused (0) when no stage declares subroutines
-(defhook nvn-program-set-subroutine-linkage (p n maps)
+(defhook nvn-program-set-subroutine-linkage "nvnProgramSetSubroutineLinkage"
+  :family program :ret :bool :args ((p :addr) (n :i32) (maps :addr))
   (let ((sub-mask (if (and (/= p 0) (= (nr32 (+ p +prg-magic+)) +nvn-magic-prg+))
                       (nr8 (+ p +prg-sub-mask+))
                       0)))
@@ -104,36 +146,78 @@
                 1)
               0)))))
 ;; no ray tracing yet: a game sizes memory by the largest of these, and a size of 0 stops it; this one is made up
-(defhook nvn-program-get-scratch-bytes-per-warp (p)
+(defhook nvn-program-get-scratch-bytes-per-warp "nvnProgramGetScratchBytesPerWarp"
+  :family program :ret :u64 :args ((p :addr))
   (when (nvn-say-once 30) (say 0 "nvn: a program's scratch bytes asked for, and made up: no ray tracing yet"))
   #x1000)
-(defhook nvn-program-get-shader-group-handle (p)
+(defhook nvn-program-get-shader-group-handle "nvnProgramGetShaderGroupHandle"
+  :family program :ret :void :args ((p :addr))
   (when (nvn-say-once 31) (say 0 "nvn: a program's shader group handles asked for: no ray tracing yet"))
   0)
 ;; the driver's SetShaders sets the subtile size to 0, and nothing in the API sets it otherwise
-(defhook nvn-program-get-subtile-size (p) 0)
+(defhook nvn-program-get-subtile-size "nvnProgramGetSubtileSize"
+  :family program :ret :i32 :args ((p :addr))
+  0)
 
-(defhook nvn-queue-builder-get-device (b) (nr64 (+ b +qb-device+)))
-(defhook nvn-queue-builder-get-flags (b) (nr32 (+ b +qb-flags+)))
-(defhook nvn-queue-builder-get-memory (b) (nr64 (+ b +qb-memory+)))
-(defhook nvn-queue-builder-get-memory-size (b) (nr32 (+ b +qb-memory-size+)))
+(defhook nvn-queue-builder-get-device "nvnQueueBuilderGetDevice"
+  :family queue :ret :addr :args ((b :addr))
+  (nr64 (+ b +qb-device+)))
+(defhook nvn-queue-builder-get-flags "nvnQueueBuilderGetFlags"
+  :family queue :ret :i32 :args ((b :addr))
+  (nr32 (+ b +qb-flags+)))
+(defhook nvn-queue-builder-get-memory "nvnQueueBuilderGetMemory"
+  :family queue :ret :addr :args ((b :addr))
+  (nr64 (+ b +qb-memory+)))
+(defhook nvn-queue-builder-get-memory-size "nvnQueueBuilderGetMemorySize"
+  :family queue :ret :usize :args ((b :addr))
+  (nr32 (+ b +qb-memory-size+)))
 ;; the priority, kept for its getter: the queues' submissions run in order, as they come
-(defhook nvn-queue-builder-set-queue-priority (b priority) (nw16 (+ b +qb-priority+) (wrap 16 priority)) 0)
-(defhook nvn-queue-builder-get-queue-priority (b) (nr16 (+ b +qb-priority+)))
-(defhook nvn-queue-builder-get-command-memory-size (b size) (nvn-qb-size b 1 +qb-cmd-size+ size))
-(defhook nvn-queue-builder-get-compute-memory-size (b size) (nvn-qb-size b 2 +qb-compute-size+ size))
-(defhook nvn-queue-builder-get-control-memory-size (b size) (nvn-qb-size b 4 +qb-ctl-size+ size))
-(defhook nvn-queue-builder-get-command-flush-threshold (b size) (nvn-qb-size b 8 +qb-flush-thresh+ size))
+(defhook nvn-queue-builder-set-queue-priority "nvnQueueBuilderSetQueuePriority"
+  :family queue :ret :void :args ((b :addr) (priority :i32))
+  (nw16 (+ b +qb-priority+) (wrap 16 priority)) 0)
+(defhook nvn-queue-builder-get-queue-priority "nvnQueueBuilderGetQueuePriority"
+  :family queue :ret :i32 :args ((b :addr))
+  (nr16 (+ b +qb-priority+)))
+(defhook nvn-queue-builder-get-command-memory-size "nvnQueueBuilderGetCommandMemorySize"
+  :family queue :ret :bool :args ((b :addr) (size :addr))
+  (nvn-qb-size b 1 +qb-cmd-size+ size))
+(defhook nvn-queue-builder-get-compute-memory-size "nvnQueueBuilderGetComputeMemorySize"
+  :family queue :ret :bool :args ((b :addr) (size :addr))
+  (nvn-qb-size b 2 +qb-compute-size+ size))
+(defhook nvn-queue-builder-get-control-memory-size "nvnQueueBuilderGetControlMemorySize"
+  :family queue :ret :bool :args ((b :addr) (size :addr))
+  (nvn-qb-size b 4 +qb-ctl-size+ size))
+(defhook nvn-queue-builder-get-command-flush-threshold "nvnQueueBuilderGetCommandFlushThreshold"
+  :family queue :ret :bool :args ((b :addr) (size :addr))
+  (nvn-qb-size b 8 +qb-flush-thresh+ size))
 ;; the Ounce's primary queue of a secondary queue (API 231), kept as ScarletNX keeps it
-(defhook nvn-queue-builder-set-primary-queue (b primary) (nw64 (+ b +qb-primary+) primary) 0)
+(defhook nvn-queue-builder-set-primary-queue "nvnQueueBuilderSetPrimaryQueue"
+  :family queue :ret :void :args ((b :addr) (primary :addr))
+  (nw64 (+ b +qb-primary+) primary) 0)
 ;; no ray tracing yet: no ray tracing memory
-(defhook nvn-queue-builder-set-ray-tracing-memory-size (b size) 0)
-(defhook nvn-queue-builder-get-ray-tracing-memory-size (b) 0)
-(defhook nvn-queue-get-total-ray-tracing-memory-used (q) 0)
+(defhook nvn-queue-builder-set-ray-tracing-memory-size "nvnQueueBuilderSetRayTracingMemorySize"
+  :family queue :ret :void :args ((b :addr) (size :u64))
+  0)
+(defhook nvn-queue-builder-get-ray-tracing-memory-size "nvnQueueBuilderGetRayTracingMemorySize"
+  :family queue :ret :u64 :args ((b :addr))
+  0)
+(defhook nvn-queue-get-total-ray-tracing-memory-used "nvnQueueGetTotalRayTracingMemoryUsed"
+  :family queue :ret :u64 :args ((q :addr))
+  0)
 ;; the release driver's counts of memory used, which only its debug layer keeps
-(defhook nvn-queue-get-total-command-memory-used (q) 0)
-(defhook nvn-queue-get-total-control-memory-used (q) 0)
-(defhook nvn-queue-get-total-compute-memory-used (q) 0)
-(defhook nvn-queue-reset-memory-usage-counts (q) 0)
+(defhook nvn-queue-get-total-command-memory-used "nvnQueueGetTotalCommandMemoryUsed"
+  :family queue :ret :usize :args ((q :addr))
+  0)
+(defhook nvn-queue-get-total-control-memory-used "nvnQueueGetTotalControlMemoryUsed"
+  :family queue :ret :usize :args ((q :addr))
+  0)
+(defhook nvn-queue-get-total-compute-memory-used "nvnQueueGetTotalComputeMemoryUsed"
+  :family queue :ret :usize :args ((q :addr))
+  0)
+(defhook nvn-queue-reset-memory-usage-counts "nvnQueueResetMemoryUsageCounts"
+  :family queue :ret :void :args ((q :addr))
+  0)
 ;; GPU_NO_ERROR (0): nothing here can fault a channel of the GPU, and the error info is only for errors
-(defhook nvn-queue-get-error (q info) 0)
+(defhook nvn-queue-get-error "nvnQueueGetError"
+  :family queue :ret :i32 :args ((q :addr) (info :addr))
+  0)

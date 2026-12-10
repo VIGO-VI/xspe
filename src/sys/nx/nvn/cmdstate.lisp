@@ -230,61 +230,155 @@
 
 ;;; ---- the hooks ------------------------------------------------------------------------------------------------
 
-(defhook nvn-command-buffer-set-viewports (cb first n v) (nvn-cmd-set-viewports cb first n v))
-(defhook nvn-command-buffer-set-scissors (cb first n rects) (nvn-cmd-set-scissors cb first n rects))
-(defhook nvn-command-buffer-set-depth-ranges (cb first n ranges) (nvn-cmd-set-depth-ranges cb first n ranges))
-(defhook nvn-command-buffer-set-viewport-swizzles (cb first n sw) (nvn-cmd-set-viewport-swizzles cb first n sw))
-(defhook nvn-command-buffer-set-depth-bounds (cb on lo hi) (nvn-cmd-set-depth-bounds cb on lo hi))
-(defhook nvn-command-buffer-set-depth-clamp (cb on) (nvn-cmd-set-depth-clamp cb on))
-(defhook nvn-command-buffer-set-sample-mask (cb mask) (nvn-cmd-set-sample-mask cb (wrap 32 mask)))
-(defhook nvn-command-buffer-set-provoking-vertex-mode (cb mode)
+(defhook nvn-command-buffer-set-viewports "nvnCommandBufferSetViewports"
+  :family command-buffer :ret :void :args ((cb :addr) (first :i32) (n :i32) (v :addr))
+  (nvn-cmd-set-viewports cb first n v))
+(defhook nvn-command-buffer-set-scissors "nvnCommandBufferSetScissors"
+  :family command-buffer :ret :void :args ((cb :addr) (first :i32) (n :i32) (rects :addr))
+  (nvn-cmd-set-scissors cb first n rects))
+(defhook nvn-command-buffer-set-depth-ranges "nvnCommandBufferSetDepthRanges"
+  :family command-buffer :ret :void :args ((cb :addr) (first :i32) (n :i32) (ranges :addr))
+  (nvn-cmd-set-depth-ranges cb first n ranges))
+(defhook nvn-command-buffer-set-viewport-swizzles "nvnCommandBufferSetViewportSwizzles"
+  :family command-buffer :ret :void :args ((cb :addr) (first :i32) (n :i32) (sw :addr))
+  (nvn-cmd-set-viewport-swizzles cb first n sw))
+(defhook nvn-command-buffer-set-depth-bounds "nvnCommandBufferSetDepthBounds"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool) (lo :f32) (hi :f32))
+  (nvn-cmd-set-depth-bounds cb on lo hi))
+(defhook nvn-command-buffer-set-depth-clamp "nvnCommandBufferSetDepthClamp"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool))
+  (nvn-cmd-set-depth-clamp cb on))
+(defhook nvn-command-buffer-set-sample-mask "nvnCommandBufferSetSampleMask"
+  :family command-buffer :ret :void :args ((cb :addr) (mask :i32))
+  (nvn-cmd-set-sample-mask cb (wrap 32 mask)))
+(defhook nvn-command-buffer-set-provoking-vertex-mode "nvnCommandBufferSetProvokingVertexMode"
+  :family command-buffer :ret :void :args ((cb :addr) (mode :i32))
   (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-provoking-vertex) (logand (wrap 32 mode) 1)))
-(defhook nvn-command-buffer-set-patch-size (cb size) (nvn-cmd-set-patch-size cb size))
-(defhook nvn-command-buffer-set-inner-tessellation-levels (cb levels) (nvn-cmd-set-tess-levels cb levels 0))
-(defhook nvn-command-buffer-set-outer-tessellation-levels (cb levels) (nvn-cmd-set-tess-levels cb levels 1))
-(defhook nvn-command-buffer-set-render-enable (cb on)
+(defhook nvn-command-buffer-set-patch-size "nvnCommandBufferSetPatchSize"
+  :family command-buffer :ret :void :args ((cb :addr) (size :i32))
+  (nvn-cmd-set-patch-size cb size))
+(defhook nvn-command-buffer-set-inner-tessellation-levels "nvnCommandBufferSetInnerTessellationLevels"
+  :family command-buffer :ret :void :args ((cb :addr) (levels :addr))
+  (nvn-cmd-set-tess-levels cb levels 0))
+(defhook nvn-command-buffer-set-outer-tessellation-levels "nvnCommandBufferSetOuterTessellationLevels"
+  :family command-buffer :ret :void :args ((cb :addr) (levels :addr))
+  (nvn-cmd-set-tess-levels cb levels 1))
+(defhook nvn-command-buffer-set-render-enable "nvnCommandBufferSetRenderEnable"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool))
   (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-render-enable-c)
                 (if (= on 1) (mxv :3d set-render-enable-c mode true) (mxv :3d set-render-enable-c mode false))))
-(defhook nvn-command-buffer-set-render-enable-conditional (cb mode addr)
+(defhook nvn-command-buffer-set-render-enable-conditional "nvnCommandBufferSetRenderEnableConditional"
+  :family command-buffer :ret :void :args ((cb :addr) (mode :i32) (addr :u64))
   (nvn-cmd-set-render-enable-conditional cb (wrap 32 mode) addr))
-(defhook nvn-command-buffer-set-conservative-raster-enable (cb on)
+(defhook nvn-command-buffer-set-conservative-raster-enable "nvnCommandBufferSetConservativeRasterEnable"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool))
   (nvn-emit-imm cb +nvn-sub-3d+ (mxr :3d set-conservative-raster) on))
-(defhook nvn-command-buffer-set-conservative-raster-dilate (cb dilate) (nvn-cmd-no-method 48 0))
-(defhook nvn-command-buffer-set-subpixel-precision-bias (cb x y) (nvn-cmd-set-subpixel-precision-bias cb x y))
-(defhook nvn-command-buffer-bind-coverage-modulation-table (cb entries) (nvn-cmd-no-method 49 1))
-(defhook nvn-command-buffer-bind-shading-rate-image (cb tex view) (nvn-cmd-no-method 50 2))
-(defhook nvn-command-buffer-shading-rate-image-palette (cb vp n rates) (nvn-cmd-no-method 51 3))
-(defhook nvn-command-buffer-set-shading-rate-palette-mode (cb mode) (nvn-cmd-no-method 52 4))
-(defhook nvn-command-buffer-set-program-subroutines (cb prog stage first n values) (nvn-cmd-no-method 53 5))
-(defhook nvn-command-buffer-set-geometry-processing-mode (cb mode) (nvn-cmd-set-geometry-processing-mode mode))
+(defhook nvn-command-buffer-set-conservative-raster-dilate "nvnCommandBufferSetConservativeRasterDilate"
+  :family command-buffer :ret :void :args ((cb :addr) (dilate :f32))
+  (nvn-cmd-no-method 48 0))
+(defhook nvn-command-buffer-set-subpixel-precision-bias "nvnCommandBufferSetSubpixelPrecisionBias"
+  :family command-buffer :ret :void :args ((cb :addr) (x :i32) (y :i32))
+  (nvn-cmd-set-subpixel-precision-bias cb x y))
+(defhook nvn-command-buffer-bind-coverage-modulation-table "nvnCommandBufferBindCoverageModulationTable"
+  :family command-buffer :ret :void :args ((cb :addr) (entries :addr))
+  (nvn-cmd-no-method 49 1))
+(defhook nvn-command-buffer-bind-shading-rate-image "nvnCommandBufferBindShadingRateImage"
+  :family command-buffer :ret :void :args ((cb :addr) (tex :addr) (view :addr))
+  (nvn-cmd-no-method 50 2))
+(defhook nvn-command-buffer-shading-rate-image-palette "nvnCommandBufferShadingRateImagePalette"
+  :family command-buffer :ret :void :args ((cb :addr) (vp :i32) (n :i32) (rates :addr))
+  (nvn-cmd-no-method 51 3))
+(defhook nvn-command-buffer-set-shading-rate-palette-mode "nvnCommandBufferSetShadingRatePaletteMode"
+  :family command-buffer :ret :void :args ((cb :addr) (mode :i32))
+  (nvn-cmd-no-method 52 4))
+(defhook nvn-command-buffer-set-program-subroutines "nvnCommandBufferSetProgramSubroutines"
+  :family command-buffer :ret :void :args ((cb :addr) (prog :addr) (stage :i32) (first :i32) (n :i32) (values :addr))
+  (nvn-cmd-no-method 53 5))
+(defhook nvn-command-buffer-set-geometry-processing-mode "nvnCommandBufferSetGeometryProcessingMode"
+  :family command-buffer :ret :void :args ((cb :addr) (mode :i32))
+  (nvn-cmd-set-geometry-processing-mode mode))
 
 ;; the hints with nothing to write, as ScarletNX records nothing for them
-(defhook nvn-command-buffer-set-color-reduction-enable (cb on) 0)
-(defhook nvn-command-buffer-set-color-reduction-thresholds (cb fc cons aggr) 0)
-(defhook nvn-command-buffer-set-zcull-zf32-compression-enable (cb on) 0)
-(defhook nvn-command-buffer-override-subtile-size (cb on size) 0)
-(defhook nvn-command-buffer-resolve-depth-buffer (cb) 0)
-(defhook nvn-command-buffer-set-stencil-cull-criteria (cb fn ref mask) 0)
-(defhook nvn-command-buffer-save-zcull-data (cb addr sz) 0)
-(defhook nvn-command-buffer-restore-zcull-data (cb addr sz) 0)
-(defhook nvn-command-buffer-set-shader-scratch-memory (cb pool off sz) 0)
-(defhook nvn-command-buffer-set-compute-workload-priority (cb priority) 0)
-(defhook nvn-command-buffer-set-tiled-cache-action (cb action) 0)
-(defhook nvn-command-buffer-set-tiled-cache-tile-size (cb w h) 0)
-(defhook nvn-command-buffer-set-recording-mode (cb mode) 0)
-(defhook nvn-command-buffer-set-compute-overlap-mode (cb mode) 0)
-(defhook nvn-command-buffer-discard-color (cb index) 0)
-(defhook nvn-command-buffer-discard-depth-stencil (cb) 0)
+(defhook nvn-command-buffer-set-color-reduction-enable "nvnCommandBufferSetColorReductionEnable"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool))
+  0)
+(defhook nvn-command-buffer-set-color-reduction-thresholds "nvnCommandBufferSetColorReductionThresholds"
+  :family command-buffer :ret :void :args ((cb :addr) (fc :i32) (cons :i32) (aggr :i32))
+  0)
+(defhook nvn-command-buffer-set-zcull-zf32-compression-enable "nvnCommandBufferSetZCullZF32CompressionEnable"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool))
+  0)
+(defhook nvn-command-buffer-override-subtile-size "nvnCommandBufferOverrideSubtileSize"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool) (size :i32))
+  0)
+(defhook nvn-command-buffer-resolve-depth-buffer "nvnCommandBufferResolveDepthBuffer"
+  :family command-buffer :ret :void :args ((cb :addr))
+  0)
+(defhook nvn-command-buffer-set-stencil-cull-criteria "nvnCommandBufferSetStencilCullCriteria"
+  :family command-buffer :ret :void :args ((cb :addr) (fn :i32) (ref :i32) (mask :i32))
+  0)
+(defhook nvn-command-buffer-save-zcull-data "nvnCommandBufferSaveZCullData"
+  :family command-buffer :ret :void :args ((cb :addr) (addr :u64) (sz :usize))
+  0)
+(defhook nvn-command-buffer-restore-zcull-data "nvnCommandBufferRestoreZCullData"
+  :family command-buffer :ret :void :args ((cb :addr) (addr :u64) (sz :usize))
+  0)
+(defhook nvn-command-buffer-set-shader-scratch-memory "nvnCommandBufferSetShaderScratchMemory"
+  :family command-buffer :ret :void :args ((cb :addr) (pool :addr) (off :isize) (sz :usize))
+  0)
+(defhook nvn-command-buffer-set-compute-workload-priority "nvnCommandBufferSetComputeWorkloadPriority"
+  :family command-buffer :ret :void :args ((cb :addr) (priority :i32))
+  0)
+(defhook nvn-command-buffer-set-tiled-cache-action "nvnCommandBufferSetTiledCacheAction"
+  :family command-buffer :ret :void :args ((cb :addr) (action :i32))
+  0)
+(defhook nvn-command-buffer-set-tiled-cache-tile-size "nvnCommandBufferSetTiledCacheTileSize"
+  :family command-buffer :ret :void :args ((cb :addr) (w :i32) (h :i32))
+  0)
+(defhook nvn-command-buffer-set-recording-mode "nvnCommandBufferSetRecordingMode"
+  :family command-buffer :ret :void :args ((cb :addr) (mode :i32))
+  0)
+(defhook nvn-command-buffer-set-compute-overlap-mode "nvnCommandBufferSetComputeOverlapMode"
+  :family command-buffer :ret :void :args ((cb :addr) (mode :i32))
+  0)
+(defhook nvn-command-buffer-discard-color "nvnCommandBufferDiscardColor"
+  :family command-buffer :ret :void :args ((cb :addr) (index :i32))
+  0)
+(defhook nvn-command-buffer-discard-depth-stencil "nvnCommandBufferDiscardDepthStencil"
+  :family command-buffer :ret :void :args ((cb :addr))
+  0)
 
 ;; the command buffer's own fields
-(defhook nvn-command-buffer-is-recording (cb) (if (= (nr32 (+ cb +cb-recording+)) 0) 0 1))
-(defhook nvn-command-buffer-set-copy-row-stride (cb stride) (nw32 (+ cb +cb-row-stride+) (wrap 32 stride)))
-(defhook nvn-command-buffer-set-copy-image-stride (cb stride) (nw32 (+ cb +cb-image-stride+) (wrap 32 stride)))
-(defhook nvn-command-buffer-get-copy-row-stride (cb) (sext 32 (nr32 (+ cb +cb-row-stride+))))
-(defhook nvn-command-buffer-get-copy-image-stride (cb) (sext 32 (nr32 (+ cb +cb-image-stride+))))
-(defhook nvn-command-buffer-set-memory-callback (cb fn) (nw64 (+ cb +cb-callback+) fn))
-(defhook nvn-command-buffer-set-memory-callback-data (cb data) (nw64 (+ cb +cb-callback-data+) data))
-(defhook nvn-command-buffer-get-memory-callback (cb) (nr64 (+ cb +cb-callback+)))
-(defhook nvn-command-buffer-get-memory-callback-data (cb) (nr64 (+ cb +cb-callback-data+)))
-(defhook nvn-command-buffer-set-command-memory-callback-enabled (cb on) (nvn-cmd-set-callback-on cb 0 on))
-(defhook nvn-command-buffer-set-control-memory-callback-enabled (cb on) (nvn-cmd-set-callback-on cb 1 on))
+(defhook nvn-command-buffer-is-recording "nvnCommandBufferIsRecording"
+  :family command-buffer :ret :bool :args ((cb :addr))
+  (if (= (nr32 (+ cb +cb-recording+)) 0) 0 1))
+(defhook nvn-command-buffer-set-copy-row-stride "nvnCommandBufferSetCopyRowStride"
+  :family command-buffer :ret :void :args ((cb :addr) (stride :isize))
+  (nw32 (+ cb +cb-row-stride+) (wrap 32 stride)))
+(defhook nvn-command-buffer-set-copy-image-stride "nvnCommandBufferSetCopyImageStride"
+  :family command-buffer :ret :void :args ((cb :addr) (stride :isize))
+  (nw32 (+ cb +cb-image-stride+) (wrap 32 stride)))
+(defhook nvn-command-buffer-get-copy-row-stride "nvnCommandBufferGetCopyRowStride"
+  :family command-buffer :ret :isize :args ((cb :addr))
+  (sext 32 (nr32 (+ cb +cb-row-stride+))))
+(defhook nvn-command-buffer-get-copy-image-stride "nvnCommandBufferGetCopyImageStride"
+  :family command-buffer :ret :isize :args ((cb :addr))
+  (sext 32 (nr32 (+ cb +cb-image-stride+))))
+(defhook nvn-command-buffer-set-memory-callback "nvnCommandBufferSetMemoryCallback"
+  :family command-buffer :ret :void :args ((cb :addr) (fn :addr))
+  (nw64 (+ cb +cb-callback+) fn))
+(defhook nvn-command-buffer-set-memory-callback-data "nvnCommandBufferSetMemoryCallbackData"
+  :family command-buffer :ret :void :args ((cb :addr) (data :addr))
+  (nw64 (+ cb +cb-callback-data+) data))
+(defhook nvn-command-buffer-get-memory-callback "nvnCommandBufferGetMemoryCallback"
+  :family command-buffer :ret :addr :args ((cb :addr))
+  (nr64 (+ cb +cb-callback+)))
+(defhook nvn-command-buffer-get-memory-callback-data "nvnCommandBufferGetMemoryCallbackData"
+  :family command-buffer :ret :addr :args ((cb :addr))
+  (nr64 (+ cb +cb-callback-data+)))
+(defhook nvn-command-buffer-set-command-memory-callback-enabled "nvnCommandBufferSetCommandMemoryCallbackEnabled"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool))
+  (nvn-cmd-set-callback-on cb 0 on))
+(defhook nvn-command-buffer-set-control-memory-callback-enabled "nvnCommandBufferSetControlMemoryCallbackEnabled"
+  :family command-buffer :ret :void :args ((cb :addr) (on :bool))
+  (nvn-cmd-set-callback-on cb 1 on))

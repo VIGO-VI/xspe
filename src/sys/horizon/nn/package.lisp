@@ -4,15 +4,14 @@
 ;;;; A hook takes a function that a program's module exports (nn::os's
 ;;;; locks, the C library's, the allocators') at its entry, and does what
 ;;;; the function does, on the guest's own data, with the kernel's waits
-;;;; (src/sys/horizon/nn/README.md). The declarations come from ScarletNX's
-;;;; .hook files (gen/hooks.lisp, from tools/hookgen); the bodies are
-;;;; DEFHOOK forms.
+;;;; (src/sys/horizon/nn/README.md). Each function is a DEFHOOK form, its
+;;;; prototype and its body together.
 
 (defpackage :sys.horizon.nn
   (:use :cl :core :lib :isa.a64 :sys.horizon :sched :sys.horizon.kernel)
   (:export
-    ;; the forms (hook.lisp, gen/hooks.lisp)
-    #:defhook-family #:defhook-struct #:defhook-decl #:defhook #:field #:struct-size
+    ;; the forms (hook.lisp)
+    #:defhook-family #:defhook-struct #:defhook #:field #:struct-size
     ;; a body's helpers (hook.lisp)
     #:hook-tag #:hook-block #:hook-block-resume #:hook-resumed #:hook-woke #:hook-retry #:hook-original
     ;; the install, dynamic resolution and counts (dispatch.lisp)

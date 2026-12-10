@@ -68,45 +68,90 @@
 
 ;;; ---- the hooks ------------------------------------------------------------------------------------------------
 
-(defhook nvn-device-get-texel-fetch-handle (d id) (logior (wrap 64 id) (ash 1 32)))
-(defhook nvn-device-get-uniform-buffer-handle (d address size) (nvn-uniform-buffer-handle address size))
-(defhook nvn-device-get-timestamp-in-nanoseconds (d counter) (nvn-ns-of-ticks (nr64 (+ counter 8))))
-(defhook nvn-device-register-fast-clear-color (d color format) 1)
-(defhook nvn-device-register-fast-clear-colori (d color format) 1)
-(defhook nvn-device-register-fast-clear-colorui (d color format) 1)
-(defhook nvn-device-register-fast-clear-depth (d depth) 1)
-(defhook nvn-device-register-fast-clear-stencil (d stencil) 1)
-(defhook nvn-device-set-intermediate-shader-cache (d on) 0)
-(defhook nvn-device-finalize-command-handle (d handle) 0)
-(defhook nvn-device-calculate-acceleration-structure-memory-requirements (d info size scratch update)
+(defhook nvn-device-get-texel-fetch-handle "nvnDeviceGetTexelFetchHandle"
+  :family device :ret :u64 :args ((d :addr) (id :i32))
+  (logior (wrap 64 id) (ash 1 32)))
+(defhook nvn-device-get-uniform-buffer-handle "nvnDeviceGetUniformBufferHandle"
+  :family device :ret :u64 :args ((d :addr) (address :u64) (size :u64))
+  (nvn-uniform-buffer-handle address size))
+(defhook nvn-device-get-timestamp-in-nanoseconds "nvnDeviceGetTimestampInNanoseconds"
+  :family device :ret :u64 :args ((d :addr) (counter :addr))
+  (nvn-ns-of-ticks (nr64 (+ counter 8))))
+(defhook nvn-device-register-fast-clear-color "nvnDeviceRegisterFastClearColor"
+  :family device :ret :bool :args ((d :addr) (color :addr) (format :i32))
+  1)
+(defhook nvn-device-register-fast-clear-colori "nvnDeviceRegisterFastClearColori"
+  :family device :ret :bool :args ((d :addr) (color :addr) (format :i32))
+  1)
+(defhook nvn-device-register-fast-clear-colorui "nvnDeviceRegisterFastClearColorui"
+  :family device :ret :bool :args ((d :addr) (color :addr) (format :i32))
+  1)
+(defhook nvn-device-register-fast-clear-depth "nvnDeviceRegisterFastClearDepth"
+  :family device :ret :bool :args ((d :addr) (depth :f32))
+  1)
+(defhook nvn-device-register-fast-clear-stencil "nvnDeviceRegisterFastClearStencil"
+  :family device :ret :bool :args ((d :addr) (stencil :i32))
+  1)
+(defhook nvn-device-set-intermediate-shader-cache "nvnDeviceSetIntermediateShaderCache"
+  :family device :ret :void :args ((d :addr) (on :i32))
+  0)
+(defhook nvn-device-finalize-command-handle "nvnDeviceFinalizeCommandHandle"
+  :family device :ret :void :args ((d :addr) (handle :u64))
+  0)
+(defhook nvn-device-calculate-acceleration-structure-memory-requirements "nvnDeviceCalculateAccelerationStructureMemoryRequirements"
+  :family device :ret :void :args ((d :addr) (info :addr) (size :addr) (scratch :addr) (update :addr))
   (nvn-acceleration-sizes size scratch update))
 
-(defhook nvn-device-command-buffer-set-defaults (b) (nvn-keep-device b +dcb-bytes+ +dcb-device+))
-(defhook nvn-device-command-buffer-set-device (b d) (nw64 (+ b +dcb-device+) d) 0)
-(defhook nvn-device-command-buffer-set-storage (b pool offset size)
+(defhook nvn-device-command-buffer-set-defaults "nvnDeviceCommandBufferSetDefaults"
+  :family device :ret :void :args ((b :addr))
+  (nvn-keep-device b +dcb-bytes+ +dcb-device+))
+(defhook nvn-device-command-buffer-set-device "nvnDeviceCommandBufferSetDevice"
+  :family device :ret :void :args ((b :addr) (d :addr))
+  (nw64 (+ b +dcb-device+) d) 0)
+(defhook nvn-device-command-buffer-set-storage "nvnDeviceCommandBufferSetStorage"
+  :family device :ret :void :args ((b :addr) (pool :addr) (offset :i64) (size :u64))
   (nw64 (+ b +dcb-memory+) pool)
   (nw64 (+ b +dcb-offset+) (wrap 64 offset))
   (nw64 (+ b +dcb-size+) size)
   0)
-(defhook nvn-device-command-buffer-set-command-memory-size (b size) (nw64 (+ b +dcb-command-size+) size) 0)
-(defhook nvn-device-command-buffer-set-compute-memory-size (b size) (nw64 (+ b +dcb-compute-size+) size) 0)
+(defhook nvn-device-command-buffer-set-command-memory-size "nvnDeviceCommandBufferSetCommandMemorySize"
+  :family device :ret :void :args ((b :addr) (size :u64))
+  (nw64 (+ b +dcb-command-size+) size) 0)
+(defhook nvn-device-command-buffer-set-compute-memory-size "nvnDeviceCommandBufferSetComputeMemorySize"
+  :family device :ret :void :args ((b :addr) (size :u64))
+  (nw64 (+ b +dcb-compute-size+) size) 0)
 
-(defhook nvn-device-message-buffer-set-defaults (b) (nvn-keep-device b +dmb-bytes+ +dmb-device+))
-(defhook nvn-device-message-buffer-set-device (b d) (nw64 (+ b +dmb-device+) d) 0)
-(defhook nvn-device-message-buffer-set-storage (b pool offset size)
+(defhook nvn-device-message-buffer-set-defaults "nvnDeviceMessageBufferSetDefaults"
+  :family device :ret :void :args ((b :addr))
+  (nvn-keep-device b +dmb-bytes+ +dmb-device+))
+(defhook nvn-device-message-buffer-set-device "nvnDeviceMessageBufferSetDevice"
+  :family device :ret :void :args ((b :addr) (d :addr))
+  (nw64 (+ b +dmb-device+) d) 0)
+(defhook nvn-device-message-buffer-set-storage "nvnDeviceMessageBufferSetStorage"
+  :family device :ret :void :args ((b :addr) (pool :addr) (offset :i32) (size :i32))
   (nw64 (+ b +dmb-pool+) pool)
   (nw32 (+ b +dmb-offset+) (wrap 32 offset))
   (nw32 (+ b +dmb-size+) (wrap 32 size))
   0)
-(defhook nvn-device-message-buffer-end-messages (b)
+(defhook nvn-device-message-buffer-end-messages "nvnDeviceMessageBufferEndMessages"
+  :family device :ret :void :args ((b :addr))
   (nw64 (+ b +dmb-begin+) 0)
   (nw64 (+ b +dmb-end+) 0)
   0)
 
-(defhook nvn-event-builder-get-memory-pool (b) (nr64 (+ b +evtb-pool+)))
-(defhook nvn-event-builder-get-memory-offset (b) (nr64 (+ b +evtb-offset+)))
-(defhook nvn-event-builder-get-storage (b offset)
+(defhook nvn-event-builder-get-memory-pool "nvnEventBuilderGetMemoryPool"
+  :family event :ret :addr :args ((b :addr))
+  (nr64 (+ b +evtb-pool+)))
+(defhook nvn-event-builder-get-memory-offset "nvnEventBuilderGetMemoryOffset"
+  :family event :ret :isize :args ((b :addr))
+  (nr64 (+ b +evtb-offset+)))
+(defhook nvn-event-builder-get-storage "nvnEventBuilderGetStorage"
+  :family event :ret :addr :args ((b :addr) (offset :addr))
   (nw64 offset (nr64 (+ b +evtb-offset+)))
   (nr64 (+ b +evtb-pool+)))
-(defhook nvn-event-get-memory-pool (e) (nr64 (+ e +evt-pool+)))
-(defhook nvn-event-get-memory-offset (e) (nr64 (+ e +evt-offset+)))
+(defhook nvn-event-get-memory-pool "nvnEventGetMemoryPool"
+  :family event :ret :addr :args ((e :addr))
+  (nr64 (+ e +evt-pool+)))
+(defhook nvn-event-get-memory-offset "nvnEventGetMemoryOffset"
+  :family event :ret :isize :args ((e :addr))
+  (nr64 (+ e +evt-offset+)))

@@ -55,22 +55,49 @@
 
 (defmacro c-in (lo hi) `(and (>= c ,lo) (<= c ,hi)))
 
-(defhook libc-isdigit (ch) (ctype-class ch (c-in 48 57)))
-(defhook libc-isupper (ch) (ctype-class ch (c-in 65 90)))
-(defhook libc-islower (ch) (ctype-class ch (c-in 97 122)))
-(defhook libc-isalpha (ch) (ctype-class ch (or (c-in 65 90) (c-in 97 122))))
-(defhook libc-isalnum (ch) (ctype-class ch (or (c-in 48 57) (c-in 65 90) (c-in 97 122))))
-(defhook libc-isxdigit (ch) (ctype-class ch (or (c-in 48 57) (c-in 65 70) (c-in 97 102))))
-(defhook libc-isspace (ch) (ctype-class ch (or (= c 32) (c-in 9 13))))
-(defhook libc-isblank (ch) (ctype-class ch (or (= c 32) (= c 9))))
-(defhook libc-iscntrl (ch) (ctype-class ch (or (c-in 0 31) (= c 127))))
-(defhook libc-isprint (ch) (ctype-class ch (c-in 32 126)))
-(defhook libc-isgraph (ch) (ctype-class ch (c-in 33 126)))
-(defhook libc-ispunct (ch)
+(defhook libc-isdigit "isdigit"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (c-in 48 57)))
+(defhook libc-isupper "isupper"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (c-in 65 90)))
+(defhook libc-islower "islower"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (c-in 97 122)))
+(defhook libc-isalpha "isalpha"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (or (c-in 65 90) (c-in 97 122))))
+(defhook libc-isalnum "isalnum"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (or (c-in 48 57) (c-in 65 90) (c-in 97 122))))
+(defhook libc-isxdigit "isxdigit"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (or (c-in 48 57) (c-in 65 70) (c-in 97 102))))
+(defhook libc-isspace "isspace"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (or (= c 32) (c-in 9 13))))
+(defhook libc-isblank "isblank"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (or (= c 32) (= c 9))))
+(defhook libc-iscntrl "iscntrl"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (or (c-in 0 31) (= c 127))))
+(defhook libc-isprint "isprint"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (c-in 32 126)))
+(defhook libc-isgraph "isgraph"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (ctype-class ch (c-in 33 126)))
+(defhook libc-ispunct "ispunct"
+  :family libc-str :ret :i32 :args ((ch :i32))
   (ctype-class ch (and (c-in 33 126) (not (or (c-in 48 57) (c-in 65 90) (c-in 97 122))))))
 
-(defhook libc-tolower (ch) (if (and (>= ch 65) (<= ch 90)) (+ ch 32) ch))
-(defhook libc-toupper (ch) (if (and (>= ch 97) (<= ch 122)) (- ch 32) ch))
+(defhook libc-tolower "tolower"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (if (and (>= ch 65) (<= ch 90)) (+ ch 32) ch))
+(defhook libc-toupper "toupper"
+  :family libc-str :ret :i32 :args ((ch :i32))
+  (if (and (>= ch 97) (<= ch 122)) (- ch 32) ch))
 
 ;;; ---- numbers from text ----------------------------------------------------------------------------------------
 
@@ -106,9 +133,15 @@
       (declare (type (unsigned-byte 64) v))
       (if (= bits 32) (wrap 32 v) v))))
 
-(defhook libc-atoi (s) (num-ato s 32))
-(defhook libc-atol (s) (num-ato s 64))
-(defhook libc-atoll (s) (num-ato s 64))
+(defhook libc-atoi "atoi"
+  :family libc-str :ret :i32 :args ((s :addr))
+  (num-ato s 32))
+(defhook libc-atol "atol"
+  :family libc-str :ret :i64 :args ((s :addr))
+  (num-ato s 64))
+(defhook libc-atoll "atoll"
+  :family libc-str :ret :i64 :args ((s :addr))
+  (num-ato s 64))
 
 (defun num-scan (s base sgn)
   "strtol's (SGN 1) or strtoul's (SGN 0) value of the string S in BASE, as
@@ -149,47 +182,80 @@
         (progn (hook-original cpu) 0)
         (progn (when (/= end 0) (ww64 end *num-end*)) v))))
 
-(defhook libc-strtol (s end base) (num-strto cpu s end base 1))
-(defhook libc-strtoll (s end base) (num-strto cpu s end base 1))
-(defhook libc-strtoul (s end base) (num-strto cpu s end base 0))
-(defhook libc-strtoull (s end base) (num-strto cpu s end base 0))
+(defhook libc-strtol "strtol"
+  :family libc-str :ret :i64 :args ((s :addr) (end :addr) (base :i32))
+  (num-strto cpu s end base 1))
+(defhook libc-strtoll "strtoll"
+  :family libc-str :ret :i64 :args ((s :addr) (end :addr) (base :i32))
+  (num-strto cpu s end base 1))
+(defhook libc-strtoul "strtoul"
+  :family libc-str :ret :u64 :args ((s :addr) (end :addr) (base :i32))
+  (num-strto cpu s end base 0))
+(defhook libc-strtoull "strtoull"
+  :family libc-str :ret :u64 :args ((s :addr) (end :addr) (base :i32))
+  (num-strto cpu s end base 0))
 
 ;;; ---- integer arithmetic ---------------------------------------------------------------------------------------
 
-(defhook libc-abs (v) (if (< v 0) (wrap 32 (- 0 v)) v))
-(defhook libc-labs (v) (if (< v 0) (wrap 64 (- 0 v)) v))
-(defhook libc-llabs (v) (if (< v 0) (wrap 64 (- 0 v)) v))
+(defhook libc-abs "abs"
+  :family libc-str :ret :i32 :args ((v :i32))
+  (if (< v 0) (wrap 32 (- 0 v)) v))
+(defhook libc-labs "labs"
+  :family libc-str :ret :i64 :args ((v :i64))
+  (if (< v 0) (wrap 64 (- 0 v)) v))
+(defhook libc-llabs "llabs"
+  :family libc-str :ret :i64 :args ((v :i64))
+  (if (< v 0) (wrap 64 (- 0 v)) v))
 
-(defhook libc-div (n d)
+(defhook libc-div "div"
+  :family libc-str :ret :u64 :args ((n :i32) (d :i32))
   (let* ((q (if (= d 0) 0 (wrap 32 (truncate n d))))
          (r (wrap 32 (- n (* (sext 32 q) d)))))
     (declare (type (unsigned-byte 32) q r))
     (logior q (ash r 32))))
 
-(defhook libc-ldiv (n d)
+(defhook libc-ldiv "ldiv"
+  :family libc-str :ret :i64 :args ((n :i64) (d :i64))
   (let* ((q (if (= d 0) 0 (wrap 64 (truncate n d))))
          (r (wrap 64 (- n (* (sext 64 q) d)))))
     (declare (type (unsigned-byte 64) q r))
     (setf (aref (a64-x cpu) 1) r)
     q))
 
-(defhook libc-ffs (v) (if (= v 0) 0 (+ (ctz 32 v) 1)))
-(defhook libc-ffsl (v) (if (= v 0) 0 (+ (ctz 64 v) 1)))
+(defhook libc-ffs "ffs"
+  :family libc-str :ret :i32 :args ((v :i32))
+  (if (= v 0) 0 (+ (ctz 32 v) 1)))
+(defhook libc-ffsl "ffsl"
+  :family libc-str :ret :i32 :args ((v :i64))
+  (if (= v 0) 0 (+ (ctz 64 v) 1)))
 
-(defhook libc-htonl (v) (bswap 32 v))
-(defhook libc-htons (v) (bswap 16 (wrap 16 v)))
+(defhook libc-htonl "htonl"
+  :family libc-str :ret :u32 :args ((v :u32))
+  (bswap 32 v))
+
+(defhook libc-htonl "ntohl"
+  :family libc-str :ret :u32 :args ((v :u32)))
+(defhook libc-htons "htons"
+  :family libc-str :ret :u32 :args ((v :u32))
+  (bswap 16 (wrap 16 v)))
+
+(defhook libc-htons "ntohs"
+  :family libc-str :ret :u32 :args ((v :u32)))
 
 ;;; ---- pseudo-random numbers ----------------------------------------------------------------------------------
 
-(defhook libc-rand ()
+(defhook libc-rand "rand"
+  :family libc-str :ret :i32 :args ()
   (setq *libc-rand* (wrap 64 (+ (* *libc-rand* 6364136223846793005) 1)))
   (ash *libc-rand* -33))
 
-(defhook libc-srand (seed)
+(defhook libc-srand "srand"
+  :family libc-str :ret :void :args ((seed :u32))
   (setq *libc-rand* (wrap 32 (- seed 1)))
   nil)
 
-(defhook libc-rand-r (seed)
+(defhook libc-rand-r "rand_r"
+  :family libc-str :ret :i32 :args ((seed :addr))
   (let ((x (wrap 32 (+ (* (wr32 seed) 1103515245) 12345))))
     (declare (type (unsigned-byte 32) x))
     (ww32 seed x)

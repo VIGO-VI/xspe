@@ -53,23 +53,54 @@
 
 ;;; ---- the hooks ---------------------------------------------------------------------------------------------
 
-(defhook nvn-memory-pool-builder-get-device (b) (nr64 (+ b +mpb-device+)))
-(defhook nvn-memory-pool-builder-get-memory (b) (nr64 (+ b +mpb-memory+)))
-(defhook nvn-memory-pool-builder-get-size (b) (nr64 (+ b +mpb-size+)))
-(defhook nvn-memory-pool-builder-get-flags (b) (nr32 (+ b +mpb-flags+)))
+(defhook nvn-memory-pool-builder-get-device "nvnMemoryPoolBuilderGetDevice"
+  :family memory-pool :ret :addr :args ((b :addr))
+  (nr64 (+ b +mpb-device+)))
+(defhook nvn-memory-pool-builder-get-memory "nvnMemoryPoolBuilderGetMemory"
+  :family memory-pool :ret :addr :args ((b :addr))
+  (nr64 (+ b +mpb-memory+)))
+(defhook nvn-memory-pool-builder-get-size "nvnMemoryPoolBuilderGetSize"
+  :family memory-pool :ret :usize :args ((b :addr))
+  (nr64 (+ b +mpb-size+)))
+(defhook nvn-memory-pool-builder-get-flags "nvnMemoryPoolBuilderGetFlags"
+  :family memory-pool :ret :i32 :args ((b :addr))
+  (nr32 (+ b +mpb-flags+)))
 ;; a pool over an NvRm native image (the SDK's nvnNativeImageInitialize): the storage is none, as the driver
 ;; clears it (SetStorage clears the handle)
-(defhook nvn-memory-pool-builder-set-native-handle-nvx (b handle)
+(defhook nvn-memory-pool-builder-set-native-handle-nvx "nvnMemoryPoolBuilderSetNativeHandleNVX"
+  :family memory-pool :ret :void :args ((b :addr) (handle :i32))
   (nw64 (+ b +mpb-memory+) 0) (nw64 (+ b +mpb-size+) 0) (nw32 (+ b +mpb-native+) (wrap 32 handle)) 0)
-(defhook nvn-memory-pool-flush-mapped-range (p offset size) 0)
-(defhook nvn-memory-pool-invalidate-mapped-range (p offset size) 0)
-(defhook nvn-memory-pool-map-virtual (p n requests) (nvn-memory-pool-map-virtual p n requests))
+(defhook nvn-memory-pool-flush-mapped-range "nvnMemoryPoolFlushMappedRange"
+  :family memory-pool :ret :void :args ((p :addr) (offset :isize) (size :usize))
+  0)
+(defhook nvn-memory-pool-invalidate-mapped-range "nvnMemoryPoolInvalidateMappedRange"
+  :family memory-pool :ret :void :args ((p :addr) (offset :isize) (size :usize))
+  0)
+(defhook nvn-memory-pool-map-virtual "nvnMemoryPoolMapVirtual"
+  :family memory-pool :ret :bool :args ((p :addr) (n :i32) (requests :addr))
+  (nvn-memory-pool-map-virtual p n requests))
 
-(defhook nvn-buffer-builder-get-device (b) (nr64 (+ b +bufb-device+)))
-(defhook nvn-buffer-builder-get-memory-pool (b) (nr64 (+ b +bufb-pool+)))
-(defhook nvn-buffer-builder-get-memory-offset (b) (nr64 (+ b +bufb-offset+)))
-(defhook nvn-buffer-builder-get-size (b) (nr64 (+ b +bufb-size+)))
-(defhook nvn-buffer-get-memory-pool (buf) (nr64 (+ buf +buf-pool+)))
-(defhook nvn-buffer-get-memory-offset (buf) (nr64 (+ buf +buf-offset+)))
-(defhook nvn-buffer-flush-mapped-range (buf offset size) 0)
-(defhook nvn-buffer-invalidate-mapped-range (buf offset size) 0)
+(defhook nvn-buffer-builder-get-device "nvnBufferBuilderGetDevice"
+  :family buffer :ret :addr :args ((b :addr))
+  (nr64 (+ b +bufb-device+)))
+(defhook nvn-buffer-builder-get-memory-pool "nvnBufferBuilderGetMemoryPool"
+  :family buffer :ret :addr :args ((b :addr))
+  (nr64 (+ b +bufb-pool+)))
+(defhook nvn-buffer-builder-get-memory-offset "nvnBufferBuilderGetMemoryOffset"
+  :family buffer :ret :isize :args ((b :addr))
+  (nr64 (+ b +bufb-offset+)))
+(defhook nvn-buffer-builder-get-size "nvnBufferBuilderGetSize"
+  :family buffer :ret :usize :args ((b :addr))
+  (nr64 (+ b +bufb-size+)))
+(defhook nvn-buffer-get-memory-pool "nvnBufferGetMemoryPool"
+  :family buffer :ret :addr :args ((buf :addr))
+  (nr64 (+ buf +buf-pool+)))
+(defhook nvn-buffer-get-memory-offset "nvnBufferGetMemoryOffset"
+  :family buffer :ret :isize :args ((buf :addr))
+  (nr64 (+ buf +buf-offset+)))
+(defhook nvn-buffer-flush-mapped-range "nvnBufferFlushMappedRange"
+  :family buffer :ret :void :args ((buf :addr) (offset :isize) (size :usize))
+  0)
+(defhook nvn-buffer-invalidate-mapped-range "nvnBufferInvalidateMappedRange"
+  :family buffer :ret :void :args ((buf :addr) (offset :isize) (size :usize))
+  0)

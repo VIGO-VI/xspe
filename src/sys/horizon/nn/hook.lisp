@@ -4,21 +4,26 @@
 ;;;; After ScarletNX's src/nx/nn/hook.c, hook.h and version.c, and its
 ;;;; docs/platforms/nx/hooks.md ([SCARLETNX]).
 ;;;;
-;;;; The table (gen/hooks.lisp, from ScarletNX's .hook files through
-;;;; tools/hookgen) declares each hook: the function's symbol as the
-;;;; module's dynamic symbol table spells it, its arguments and result, its
-;;;; handler, the versions it holds for and the struct layouts it reads:
+;;;; Each hooked function is declared once, with its body if it has one:
+;;;; the function's symbol as the module's dynamic symbol table spells it,
+;;;; its arguments and result, its handler, the versions it holds for and
+;;;; the struct layouts it reads (README.md, "Declarations"):
 ;;;;
+;;;;   (defhook HANDLER "SYMBOL" :family F :ret TYPE :args ((NAME TYPE) ...)
+;;;;            [:key K :lo LO :hi HI] [:layouts ((STRUCT INDEX) ...)]
+;;;;            [:pure 1] [:pattern 1] [:a32 1] [:check NAME]
+;;;;     BODY...)
 ;;;;   (defhook-family NAME)
 ;;;;   (defhook-struct "nn::os::X" SYMBOL INDEX :key K :lo LO :hi HI :size N :fields ((NAME TYPE OFFSET) ...))
-;;;;   (defhook-decl "SYMBOL" :family F :handler H :ret TYPE :args ((NAME TYPE) ...) :key K :lo LO :hi HI
-;;;;                 :layouts ((STRUCT INDEX) ...) ...)
 ;;;;
-;;;; A body describes what the function does:
+;;;; :key is :any (the default, LO 0 and HI #xFFFFFFFF: every version),
+;;;; :sdk, :nvn or :movie. A handler's body is given once, by one of its
+;;;; forms; its other forms (other symbols, or other versions with other
+;;;; layouts) have none. A form with no body declares a function whose own
+;;;; code runs (stubs/, src/sys/nx/nvn/decls.lisp). The body describes
+;;;; what the function does:
 ;;;;
-;;;;   (defhook HANDLER (ARG ...) BODY...)
-;;;;
-;;;; Each argument is the declaration's, in its order, read from the
+;;;; Each argument is the :args of the form with the body, in its order, read from the
 ;;;; registers as AAPCS64 passes it ([AAPCS64]: an integer, a bool or an
 ;;;; address in the next of X0-X7): a uN zero-extended, an iN sign-extended,
 ;;;; a bool 0 or 1. The body's value is the result, in X0 (a 32-bit one
@@ -64,7 +69,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *hook-families* nil "the family symbols, in the table's order")
   (defvar *hook-structs* nil "((symbol index plist) ...): each declaration of a struct")
-  (defvar *hook-decls* nil "((\"SYMBOL\" plist) ...): the table's entries, newest first")
+  (defvar *hook-decls* nil "((\"SYMBOL\" plist) ...): the DEFHOOK forms, newest first")
   (defvar *hook-bodies* nil "((handler params body) ...): the DEFHOOK forms")
 
   (defun hook-fnv (name)
@@ -104,19 +109,25 @@
   (push (list sym index plist) *hook-structs*)
   nil)
 
-(defmacro defhook-decl (symbol &rest plist)
-  (let* ((pkg (find-package "SYS.HORIZON.NN"))
-         (copy (copy-list plist)))
-    (when (getf copy :handler)
-      (setf (getf copy :handler) (intern (symbol-name (getf copy :handler)) pkg)))
-    (when (getf copy :family)
-      (setf (getf copy :family) (intern (symbol-name (getf copy :family)) pkg)))
-    (push (list symbol copy) *hook-decls*))
-  nil)
-
-(defmacro defhook (handler params &body body)
-  (let ((h (intern (symbol-name handler) (find-package "SYS.HORIZON.NN"))))
-    (setq *hook-bodies* (cons (list h params body) (remove h *hook-bodies* :key #'first))))
+(defmacro defhook (handler symbol &rest plist-and-body)
+  "the function SYMBOL (as the module's dynamic symbol table spells it) and its hook: the keyword plist of its
+   prototype, then the body of HANDLER, if this form gives it (the header)"
+  (let ((plist nil) (body plist-and-body) (pkg (find-package "SYS.HORIZON.NN")))
+    (loop while (and body (keywordp (first body)))
+          do (setq plist (append plist (list (first body) (second body))) body (cddr body)))
+    (let ((h (intern (symbol-name handler) pkg)))
+      (push (list symbol
+                  (list :family (intern (symbol-name (getf plist :family)) pkg) :handler h
+                        :ret (getf plist :ret) :args (getf plist :args)
+                        :key (or (getf plist :key) :any) :lo (or (getf plist :lo) 0)
+                        :hi (or (getf plist :hi) #xFFFFFFFF) :layouts (getf plist :layouts)
+                        :pure (or (getf plist :pure) 0) :check (getf plist :check)
+                        :pattern (or (getf plist :pattern) 0) :a32 (or (getf plist :a32) 0)))
+            *hook-decls*)
+      (when body
+        (when (find h *hook-bodies* :key #'first)
+          (error "DEFHOOK: ~A has a body already" h))
+        (push (list h (mapcar #'first (getf plist :args)) body) *hook-bodies*))))
   nil)
 
 ;;; ---- the state of the sites and of the threads in a hook --------------------------------------------------

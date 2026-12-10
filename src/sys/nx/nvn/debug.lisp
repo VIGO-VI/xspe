@@ -23,46 +23,138 @@
 
 ;;; ---- the device and the debugger ------------------------------------------------------------------------------
 
-(defhook nvn-set-external-debugger-enabled-nvx (enabled) 0)
-(defhook nvn-device-apply-deferred-finalizes (d age) 0)
-(defhook nvn-device-generate-debug-domain-id (d name) (nvn-device-generate-debug-domain-id))
-(defhook nvn-device-install-debug-callback (d fn data enable) 0)
-(defhook nvn-device-is-external-debugger-attached (d) 0)
-(defhook nvn-device-walk-debug-database (d kind fn data) 0)
-(defhook nvn-device-set-automatic-checkpoints-by-debug-group (d on) 1)
-(defhook nvn-device-set-automatic-checkpoints-enable (d on) 1)
-(defhook nvn-device-set-automatic-checkpoints-mask (d mask) 1)
-(defhook nvn-device-set-automatic-checkpoints-sampling-interval (d interval) 1)
-(defhook nvn-device-set-checkpoint-call-stacks-enable (d on) 1)
-(defhook nvn-device-set-checkpoint-max-call-stacks-depth (d depth) 1)
+(defhook nvn-set-external-debugger-enabled-nvx "nvnSetExternalDebuggerEnabledNVX"
+  :family device :ret :void :args ((enabled :bool))
+  0)
+(defhook nvn-device-apply-deferred-finalizes "nvnDeviceApplyDeferredFinalizes"
+  :family device :ret :void :args ((d :addr) (age :i32))
+  0)
+(defhook nvn-device-generate-debug-domain-id "nvnDeviceGenerateDebugDomainId"
+  :family device :ret :i32 :args ((d :addr) (name :addr))
+  (nvn-device-generate-debug-domain-id))
+(defhook nvn-device-install-debug-callback "nvnDeviceInstallDebugCallback"
+  :family device :ret :void :args ((d :addr) (fn :addr) (data :addr) (enable :bool))
+  0)
+(defhook nvn-device-is-external-debugger-attached "nvnDeviceIsExternalDebuggerAttached"
+  :family device :ret :bool :args ((d :addr))
+  0)
+(defhook nvn-device-walk-debug-database "nvnDeviceWalkDebugDatabase"
+  :family device :ret :void :args ((d :addr) (kind :i32) (fn :addr) (data :addr))
+  0)
+(defhook nvn-device-set-automatic-checkpoints-by-debug-group "nvnDeviceSetAutomaticCheckpointsByDebugGroup"
+  :family device :ret :bool :args ((d :addr) (on :bool))
+  1)
+(defhook nvn-device-set-automatic-checkpoints-enable "nvnDeviceSetAutomaticCheckpointsEnable"
+  :family device :ret :bool :args ((d :addr) (on :bool))
+  1)
+(defhook nvn-device-set-automatic-checkpoints-mask "nvnDeviceSetAutomaticCheckpointsMask"
+  :family device :ret :bool :args ((d :addr) (mask :u32))
+  1)
+(defhook nvn-device-set-automatic-checkpoints-sampling-interval "nvnDeviceSetAutomaticCheckpointsSamplingInterval"
+  :family device :ret :bool :args ((d :addr) (interval :u32))
+  1)
+(defhook nvn-device-set-checkpoint-call-stacks-enable "nvnDeviceSetCheckpointCallStacksEnable"
+  :family device :ret :bool :args ((d :addr) (on :bool))
+  1)
+(defhook nvn-device-set-checkpoint-max-call-stacks-depth "nvnDeviceSetCheckpointMaxCallStacksDepth"
+  :family device :ret :bool :args ((d :addr) (depth :i32))
+  1)
 
 ;;; ---- the objects' labels and IDs ------------------------------------------------------------------------------
 
-(defhook nvn-device-set-debug-label (o label) 0)
-(defhook nvn-queue-set-debug-label (o label) 0)
-(defhook nvn-command-buffer-set-debug-label (o label) 0)
-(defhook nvn-memory-pool-set-debug-label (p label) 0)
-(defhook nvn-buffer-set-debug-label (buf label) 0)
-(defhook nvn-texture-set-debug-label (tex label) 0)
-(defhook nvn-sampler-set-debug-label (s label) 0)
-(defhook nvn-texture-pool-set-debug-label (o label) 0)
-(defhook nvn-sampler-pool-set-debug-label (o label) 0)
-(defhook nvn-program-set-debug-label (o label) 0)
-(defhook nvn-sync-set-debug-label (o label) 0)
-(defhook nvn-window-set-debug-label (o label) 0)
-(defhook nvn-buffer-get-debug-id (buf) 0)
-(defhook nvn-texture-get-debug-id (tex) 0)
-(defhook nvn-sampler-get-debug-id (s) 0)
+(defhook nvn-device-set-debug-label "nvnDeviceSetDebugLabel"
+  :family debug :ret :void :args ((o :addr) (label :addr))
+  0)
+(defhook nvn-queue-set-debug-label "nvnQueueSetDebugLabel"
+  :family debug :ret :void :args ((o :addr) (label :addr))
+  0)
+(defhook nvn-command-buffer-set-debug-label "nvnCommandBufferSetDebugLabel"
+  :family debug :ret :void :args ((o :addr) (label :addr))
+  0)
+(defhook nvn-memory-pool-set-debug-label "nvnMemoryPoolSetDebugLabel"
+  :family memory-pool :ret :void :args ((p :addr) (label :addr))
+  0)
+(defhook nvn-buffer-set-debug-label "nvnBufferSetDebugLabel"
+  :family buffer :ret :void :args ((buf :addr) (label :addr))
+  0)
+(defhook nvn-texture-set-debug-label "nvnTextureSetDebugLabel"
+  :family texture :ret :void :args ((tex :addr) (label :addr))
+  0)
+(defhook nvn-sampler-set-debug-label "nvnSamplerSetDebugLabel"
+  :family sampler :ret :void :args ((s :addr) (label :addr))
+  0)
+(defhook nvn-texture-pool-set-debug-label "nvnTexturePoolSetDebugLabel"
+  :family debug :ret :void :args ((o :addr) (label :addr))
+  0)
+(defhook nvn-sampler-pool-set-debug-label "nvnSamplerPoolSetDebugLabel"
+  :family debug :ret :void :args ((o :addr) (label :addr))
+  0)
+(defhook nvn-program-set-debug-label "nvnProgramSetDebugLabel"
+  :family debug :ret :void :args ((o :addr) (label :addr))
+  0)
+(defhook nvn-sync-set-debug-label "nvnSyncSetDebugLabel"
+  :family debug :ret :void :args ((o :addr) (label :addr))
+  0)
+(defhook nvn-window-set-debug-label "nvnWindowSetDebugLabel"
+  :family debug :ret :void :args ((o :addr) (label :addr))
+  0)
+(defhook nvn-buffer-get-debug-id "nvnBufferGetDebugID"
+  :family buffer :ret :u64 :args ((buf :addr))
+  0)
+(defhook nvn-texture-get-debug-id "nvnTextureGetDebugID"
+  :family texture :ret :u64 :args ((tex :addr))
+  0)
+(defhook nvn-sampler-get-debug-id "nvnSamplerGetDebugID"
+  :family sampler :ret :u64 :args ((s :addr))
+  0)
 
 ;;; ---- the command buffer's markers, groups and checkpoints -----------------------------------------------------
 
-(defhook nvn-command-buffer-insert-debug-marker (cb text) 0)
-(defhook nvn-command-buffer-insert-debug-marker-dynamic (cb domain text) 0)
-(defhook nvn-command-buffer-insert-debug-marker-static (cb domain text) 0)
-(defhook nvn-command-buffer-push-debug-group (cb domain text) 0)
-(defhook nvn-command-buffer-push-debug-group-dynamic (cb domain text) 0)
-(defhook nvn-command-buffer-push-debug-group-static (cb domain text) 0)
-(defhook nvn-command-buffer-pop-debug-group (cb) 0)
-(defhook nvn-command-buffer-pop-debug-group-id (cb domain) 0)
-(defhook nvn-command-buffer-insert-checkpoint-dynamic (cb label) 1)
-(defhook nvn-command-buffer-insert-checkpoint-static (cb label) 1)
+(defhook nvn-command-buffer-insert-debug-marker "nvnCommandBufferInsertDebugMarker"
+  :family command-buffer :ret :void :args ((cb :addr) (text :addr))
+  0)
+(defhook nvn-command-buffer-insert-debug-marker-dynamic "nvnCommandBufferInsertDebugMarkerCompute"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr))
+  0)
+
+(defhook nvn-command-buffer-insert-debug-marker-dynamic "nvnCommandBufferInsertDebugMarkerDynamic"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr)))
+
+(defhook nvn-command-buffer-insert-debug-marker-dynamic "nvnCommandBufferInsertDebugMarkerGraphics"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr)))
+(defhook nvn-command-buffer-insert-debug-marker-static "nvnCommandBufferInsertDebugMarkerStatic"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr))
+  0)
+(defhook nvn-command-buffer-push-debug-group "nvnCommandBufferPushDebugGroup"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr))
+  0)
+
+(defhook nvn-command-buffer-push-debug-group "nvnCommandBufferPushDebugGroupCompute"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr)))
+
+(defhook nvn-command-buffer-push-debug-group "nvnCommandBufferPushDebugGroupGraphics"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr)))
+(defhook nvn-command-buffer-push-debug-group-dynamic "nvnCommandBufferPushDebugGroupDynamic"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr))
+  0)
+(defhook nvn-command-buffer-push-debug-group-static "nvnCommandBufferPushDebugGroupStatic"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32) (text :addr))
+  0)
+(defhook nvn-command-buffer-pop-debug-group "nvnCommandBufferPopDebugGroup"
+  :family command-buffer :ret :void :args ((cb :addr))
+  0)
+(defhook nvn-command-buffer-pop-debug-group-id "nvnCommandBufferPopDebugGroupCompute"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32))
+  0)
+
+(defhook nvn-command-buffer-pop-debug-group-id "nvnCommandBufferPopDebugGroupGraphics"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32)))
+
+(defhook nvn-command-buffer-pop-debug-group-id "nvnCommandBufferPopDebugGroupId"
+  :family command-buffer :ret :void :args ((cb :addr) (domain :u32)))
+(defhook nvn-command-buffer-insert-checkpoint-dynamic "nvnCommandBufferInsertCheckpointDynamic"
+  :family command-buffer :ret :bool :args ((cb :addr) (label :addr))
+  1)
+(defhook nvn-command-buffer-insert-checkpoint-static "nvnCommandBufferInsertCheckpointStatic"
+  :family command-buffer :ret :bool :args ((cb :addr) (label :addr))
+  1)

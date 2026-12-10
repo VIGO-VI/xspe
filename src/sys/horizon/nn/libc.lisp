@@ -28,11 +28,19 @@
         (loop while (< i n) do (ww8 (+ dst i) (wr8 (+ src i))) (setq i (+ i 1)))))
   nil)
 
-(defhook hook-memmove (dst src size)
+(defhook hook-memmove "memcpy"
+  :family libc :ret :addr :args ((dst :addr) (src :addr) (size :u64))
+  :pure 1
   (mem-move dst src size)
   dst)
 
-(defhook hook-memset (dst value size)
+(defhook hook-memmove "memmove"
+  :family libc :ret :addr :args ((dst :addr) (src :addr) (size :u64))
+  :pure 1)
+
+(defhook hook-memset "memset"
+  :family libc :ret :addr :args ((dst :addr) (value :i32) (size :u64))
+  :pure 1
   (let ((b (logand value #xFF)) (i 0))
     (declare (type (unsigned-byte 8) b) (type (unsigned-byte 64) i))
     (loop while (< i size) do (ww8 (+ dst i) b) (setq i (+ i 1))))

@@ -213,73 +213,177 @@
 
 ;;; ---- the hooks ------------------------------------------------------------------------------------------------
 
-(defhook nvn-dlss-network-builder-set-defaults (b) (nvn-dlss-network-builder-set-defaults b))
-(defhook nvn-dlss-network-builder-set-device (b d) (nw64 (+ b +dnb-device+) d))
-(defhook nvn-dlss-network-builder-get-device (b) (nr64 (+ b +dnb-device+)))
-(defhook nvn-dlss-network-builder-set-flags (b flags) (nw32 (+ b +dnb-flags+) (wrap 32 flags)))
-(defhook nvn-dlss-network-builder-get-flags (b) (nr32 (+ b +dnb-flags+)))
-(defhook nvn-dlss-network-builder-set-method (b method) (nw32 (+ b +dnb-method+) (wrap 32 method)))
-(defhook nvn-dlss-network-builder-get-method (b) (nr32 (+ b +dnb-method+)))
-(defhook nvn-dlss-network-builder-set-preset (b preset) (nw32 (+ b +dnb-preset+) (wrap 32 preset)))
-(defhook nvn-dlss-network-builder-get-preset (b) (nr32 (+ b +dnb-preset+)))
-(defhook nvn-dlss-network-builder-set-output-resolution (b width height)
+(defhook nvn-dlss-network-builder-set-defaults "nvnDlssNetworkBuilderSetDefaults"
+  :family dlss :ret :void :args ((b :addr))
+  (nvn-dlss-network-builder-set-defaults b))
+(defhook nvn-dlss-network-builder-set-device "nvnDlssNetworkBuilderSetDevice"
+  :family dlss :ret :void :args ((b :addr) (d :addr))
+  (nw64 (+ b +dnb-device+) d))
+(defhook nvn-dlss-network-builder-get-device "nvnDlssNetworkBuilderGetDevice"
+  :family dlss :ret :addr :args ((b :addr))
+  (nr64 (+ b +dnb-device+)))
+(defhook nvn-dlss-network-builder-set-flags "nvnDlssNetworkBuilderSetFlags"
+  :family dlss :ret :void :args ((b :addr) (flags :i32))
+  (nw32 (+ b +dnb-flags+) (wrap 32 flags)))
+(defhook nvn-dlss-network-builder-get-flags "nvnDlssNetworkBuilderGetFlags"
+  :family dlss :ret :i32 :args ((b :addr))
+  (nr32 (+ b +dnb-flags+)))
+(defhook nvn-dlss-network-builder-set-method "nvnDlssNetworkBuilderSetMethod"
+  :family dlss :ret :void :args ((b :addr) (method :i32))
+  (nw32 (+ b +dnb-method+) (wrap 32 method)))
+(defhook nvn-dlss-network-builder-get-method "nvnDlssNetworkBuilderGetMethod"
+  :family dlss :ret :i32 :args ((b :addr))
+  (nr32 (+ b +dnb-method+)))
+(defhook nvn-dlss-network-builder-set-preset "nvnDlssNetworkBuilderSetPreset"
+  :family dlss :ret :void :args ((b :addr) (preset :i32))
+  (nw32 (+ b +dnb-preset+) (wrap 32 preset)))
+(defhook nvn-dlss-network-builder-get-preset "nvnDlssNetworkBuilderGetPreset"
+  :family dlss :ret :i32 :args ((b :addr))
+  (nr32 (+ b +dnb-preset+)))
+(defhook nvn-dlss-network-builder-set-output-resolution "nvnDlssNetworkBuilderSetOutputResolution"
+  :family dlss :ret :void :args ((b :addr) (width :i32) (height :i32))
   (nvn-pair-set (+ b +dnb-width+) (wrap 32 width) (wrap 32 height)))
-(defhook nvn-dlss-network-builder-get-output-resolution (b width height) (nvn-pair-get (+ b +dnb-width+) width height))
-(defhook nvn-dlss-network-builder-set-max-evaluation-entries (b n) (nw32 (+ b +dnb-max-entries+) (wrap 32 n)))
-(defhook nvn-dlss-network-builder-get-max-evaluation-entries (b) (nr32 (+ b +dnb-max-entries+)))
-(defhook nvn-dlss-network-builder-set-storage (b memory size)
+(defhook nvn-dlss-network-builder-get-output-resolution "nvnDlssNetworkBuilderGetOutputResolution"
+  :family dlss :ret :void :args ((b :addr) (width :addr) (height :addr))
+  (nvn-pair-get (+ b +dnb-width+) width height))
+(defhook nvn-dlss-network-builder-set-max-evaluation-entries "nvnDlssNetworkBuilderSetMaxEvaluationEntries"
+  :family dlss :ret :void :args ((b :addr) (n :i32))
+  (nw32 (+ b +dnb-max-entries+) (wrap 32 n)))
+(defhook nvn-dlss-network-builder-get-max-evaluation-entries "nvnDlssNetworkBuilderGetMaxEvaluationEntries"
+  :family dlss :ret :i32 :args ((b :addr))
+  (nr32 (+ b +dnb-max-entries+)))
+(defhook nvn-dlss-network-builder-set-storage "nvnDlssNetworkBuilderSetStorage"
+  :family dlss :ret :void :args ((b :addr) (memory :addr) (size :u64))
   (nw64 (+ b +dnb-memory+) memory)
   (nw64 (+ b +dnb-memory-size+) size))
-(defhook nvn-dlss-network-builder-get-memory (b) (nr64 (+ b +dnb-memory+)))
-(defhook nvn-dlss-network-builder-get-memory-size (b) (nr64 (+ b +dnb-memory-size+)))
-(defhook nvn-dlss-network-builder-set-texture-ids (b pool ids) (nvn-dlss-network-builder-set-texture-ids b pool ids))
-(defhook nvn-dlss-network-builder-get-texture-pool (b) (nr64 (+ b +dnb-pool+)))
-(defhook nvn-dlss-network-builder-get-texture-ids (b ids) (nvn-dlss-network-builder-get-texture-ids b ids))
-(defhook nvn-dlss-network-builder-get-optimal-settings (b width height min-width min-height max-width max-height)
+(defhook nvn-dlss-network-builder-get-memory "nvnDlssNetworkBuilderGetMemory"
+  :family dlss :ret :addr :args ((b :addr))
+  (nr64 (+ b +dnb-memory+)))
+(defhook nvn-dlss-network-builder-get-memory-size "nvnDlssNetworkBuilderGetMemorySize"
+  :family dlss :ret :u64 :args ((b :addr))
+  (nr64 (+ b +dnb-memory-size+)))
+(defhook nvn-dlss-network-builder-set-texture-ids "nvnDlssNetworkBuilderSetTextureIDs"
+  :family dlss :ret :void :args ((b :addr) (pool :addr) (ids :addr))
+  (nvn-dlss-network-builder-set-texture-ids b pool ids))
+(defhook nvn-dlss-network-builder-get-texture-pool "nvnDlssNetworkBuilderGetTexturePool"
+  :family dlss :ret :addr :args ((b :addr))
+  (nr64 (+ b +dnb-pool+)))
+(defhook nvn-dlss-network-builder-get-texture-ids "nvnDlssNetworkBuilderGetTextureIDs"
+  :family dlss :ret :void :args ((b :addr) (ids :addr))
+  (nvn-dlss-network-builder-get-texture-ids b ids))
+(defhook nvn-dlss-network-builder-get-optimal-settings "nvnDlssNetworkBuilderGetOptimalSettings"
+  :family dlss :ret :bool :args ((b :addr) (width :addr) (height :addr) (min-width :addr) (min-height :addr) (max-width :addr) (max-height :addr))
   (nvn-dlss-network-builder-get-optimal-settings b width height min-width min-height max-width max-height))
-(defhook nvn-dlss-network-builder-get-storage-size (b) (nvn-dlss-network-builder-get-storage-size b))
+(defhook nvn-dlss-network-builder-get-storage-size "nvnDlssNetworkBuilderGetStorageSize"
+  :family dlss :ret :u64 :args ((b :addr))
+  (nvn-dlss-network-builder-get-storage-size b))
 
-(defhook nvn-dlss-network-initialize (n b) (nvn-dlss-network-initialize n b))
-(defhook nvn-dlss-network-finalize (n) (nvn-zero n +dn-bytes+))
-(defhook nvn-dlss-network-resize (n width height) (nvn-dlss-network-resize n width height))
+(defhook nvn-dlss-network-initialize "nvnDlssNetworkInitialize"
+  :family dlss :ret :bool :args ((n :addr) (b :addr))
+  (nvn-dlss-network-initialize n b))
+(defhook nvn-dlss-network-finalize "nvnDlssNetworkFinalize"
+  :family dlss :ret :void :args ((n :addr))
+  (nvn-zero n +dn-bytes+))
+(defhook nvn-dlss-network-resize "nvnDlssNetworkResize"
+  :family dlss :ret :bool :args ((n :addr) (width :i32) (height :i32))
+  (nvn-dlss-network-resize n width height))
 
-(defhook nvn-dlss-parameters-set-defaults (p) (nvn-dlss-parameters-set-defaults p))
-(defhook nvn-dlss-parameters-set-input-color (p tex v) (nvn-dlss-parameters-set-texture p +dp-input+ tex v))
-(defhook nvn-dlss-parameters-set-output-color (p tex v) (nvn-dlss-parameters-set-texture p +dp-output+ tex v))
-(defhook nvn-dlss-parameters-set-motion-vectors (p tex v) (nvn-dlss-parameters-set-texture p +dp-motion+ tex v))
-(defhook nvn-dlss-parameters-set-depth (p tex v) (nvn-dlss-parameters-set-texture p +dp-depth+ tex v))
-(defhook nvn-dlss-parameters-set-bias-current-color-mask (p tex v) (nvn-dlss-parameters-set-texture p +dp-bias+ tex v))
-(defhook nvn-dlss-parameters-set-exposure-texture (p tex v) (nvn-dlss-parameters-set-texture p +dp-exposure+ tex v))
-(defhook nvn-dlss-parameters-set-jitter-offset (p x y) (nvn-pair-set (+ p +dp-jitter+) x y))
-(defhook nvn-dlss-parameters-get-jitter-offset (p x y) (nvn-pair-get (+ p +dp-jitter+) x y))
-(defhook nvn-dlss-parameters-set-motion-vector-scale (p x y) (nvn-pair-set (+ p +dp-motion-scale+) x y))
-(defhook nvn-dlss-parameters-get-motion-vector-scale (p x y) (nvn-pair-get (+ p +dp-motion-scale+) x y))
-(defhook nvn-dlss-parameters-set-pre-exposure (p v) (nw32 (+ p +dp-pre-exposure+) v))
-(defhook nvn-dlss-parameters-get-pre-exposure (p) (nr32 (+ p +dp-pre-exposure+)))
-(defhook nvn-dlss-parameters-set-history-reset (p reset) (nw8 (+ p +dp-history-reset+) reset))
-(defhook nvn-dlss-parameters-get-history-reset (p) (nr8 (+ p +dp-history-reset+)))
-(defhook nvn-dlss-parameters-set-evaluation-index (p index) (nw32 (+ p +dp-evaluation-index+) (wrap 32 index)))
-(defhook nvn-dlss-parameters-get-evaluation-index (p) (nr32 (+ p +dp-evaluation-index+)))
-(defhook nvn-dlss-parameters-set-input-subrectangle-size (p width height)
+(defhook nvn-dlss-parameters-set-defaults "nvnDlssParametersSetDefaults"
+  :family dlss :ret :void :args ((p :addr))
+  (nvn-dlss-parameters-set-defaults p))
+(defhook nvn-dlss-parameters-set-input-color "nvnDlssParametersSetInputColor"
+  :family dlss :ret :void :args ((p :addr) (tex :addr) (v :addr))
+  (nvn-dlss-parameters-set-texture p +dp-input+ tex v))
+(defhook nvn-dlss-parameters-set-output-color "nvnDlssParametersSetOutputColor"
+  :family dlss :ret :void :args ((p :addr) (tex :addr) (v :addr))
+  (nvn-dlss-parameters-set-texture p +dp-output+ tex v))
+(defhook nvn-dlss-parameters-set-motion-vectors "nvnDlssParametersSetMotionVectors"
+  :family dlss :ret :void :args ((p :addr) (tex :addr) (v :addr))
+  (nvn-dlss-parameters-set-texture p +dp-motion+ tex v))
+(defhook nvn-dlss-parameters-set-depth "nvnDlssParametersSetDepth"
+  :family dlss :ret :void :args ((p :addr) (tex :addr) (v :addr))
+  (nvn-dlss-parameters-set-texture p +dp-depth+ tex v))
+(defhook nvn-dlss-parameters-set-bias-current-color-mask "nvnDlssParametersSetBiasCurrentColorMask"
+  :family dlss :ret :void :args ((p :addr) (tex :addr) (v :addr))
+  (nvn-dlss-parameters-set-texture p +dp-bias+ tex v))
+(defhook nvn-dlss-parameters-set-exposure-texture "nvnDlssParametersSetExposureTexture"
+  :family dlss :ret :void :args ((p :addr) (tex :addr) (v :addr))
+  (nvn-dlss-parameters-set-texture p +dp-exposure+ tex v))
+(defhook nvn-dlss-parameters-set-jitter-offset "nvnDlssParametersSetJitterOffset"
+  :family dlss :ret :void :args ((p :addr) (x :f32) (y :f32))
+  (nvn-pair-set (+ p +dp-jitter+) x y))
+(defhook nvn-dlss-parameters-get-jitter-offset "nvnDlssParametersGetJitterOffset"
+  :family dlss :ret :void :args ((p :addr) (x :addr) (y :addr))
+  (nvn-pair-get (+ p +dp-jitter+) x y))
+(defhook nvn-dlss-parameters-set-motion-vector-scale "nvnDlssParametersSetMotionVectorScale"
+  :family dlss :ret :void :args ((p :addr) (x :f32) (y :f32))
+  (nvn-pair-set (+ p +dp-motion-scale+) x y))
+(defhook nvn-dlss-parameters-get-motion-vector-scale "nvnDlssParametersGetMotionVectorScale"
+  :family dlss :ret :void :args ((p :addr) (x :addr) (y :addr))
+  (nvn-pair-get (+ p +dp-motion-scale+) x y))
+(defhook nvn-dlss-parameters-set-pre-exposure "nvnDlssParametersSetPreExposure"
+  :family dlss :ret :void :args ((p :addr) (v :f32))
+  (nw32 (+ p +dp-pre-exposure+) v))
+(defhook nvn-dlss-parameters-get-pre-exposure "nvnDlssParametersGetPreExposure"
+  :family dlss :ret :f32 :args ((p :addr))
+  (nr32 (+ p +dp-pre-exposure+)))
+(defhook nvn-dlss-parameters-set-history-reset "nvnDlssParametersSetHistoryReset"
+  :family dlss :ret :void :args ((p :addr) (reset :bool))
+  (nw8 (+ p +dp-history-reset+) reset))
+(defhook nvn-dlss-parameters-get-history-reset "nvnDlssParametersGetHistoryReset"
+  :family dlss :ret :bool :args ((p :addr))
+  (nr8 (+ p +dp-history-reset+)))
+(defhook nvn-dlss-parameters-set-evaluation-index "nvnDlssParametersSetEvaluationIndex"
+  :family dlss :ret :void :args ((p :addr) (index :i32))
+  (nw32 (+ p +dp-evaluation-index+) (wrap 32 index)))
+(defhook nvn-dlss-parameters-get-evaluation-index "nvnDlssParametersGetEvaluationIndex"
+  :family dlss :ret :i32 :args ((p :addr))
+  (nr32 (+ p +dp-evaluation-index+)))
+(defhook nvn-dlss-parameters-set-input-subrectangle-size "nvnDlssParametersSetInputSubrectangleSize"
+  :family dlss :ret :void :args ((p :addr) (width :i32) (height :i32))
   (nvn-pair-set (+ p +dp-input-size+) (wrap 32 width) (wrap 32 height)))
-(defhook nvn-dlss-parameters-get-input-subrectangle-size (p width height)
+(defhook nvn-dlss-parameters-get-input-subrectangle-size "nvnDlssParametersGetInputSubrectangleSize"
+  :family dlss :ret :void :args ((p :addr) (width :addr) (height :addr))
   (nvn-pair-get (+ p +dp-input-size+) width height))
-(defhook nvn-dlss-parameters-set-input-color-subrectangle-base (p x y)
+(defhook nvn-dlss-parameters-set-input-color-subrectangle-base "nvnDlssParametersSetInputColorSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :i32) (y :i32))
   (nvn-pair-set (+ p +dp-base+) (wrap 32 x) (wrap 32 y)))
-(defhook nvn-dlss-parameters-get-input-color-subrectangle-base (p x y) (nvn-pair-get (+ p +dp-base+) x y))
-(defhook nvn-dlss-parameters-set-depth-subrectangle-base (p x y)
+(defhook nvn-dlss-parameters-get-input-color-subrectangle-base "nvnDlssParametersGetInputColorSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :addr) (y :addr))
+  (nvn-pair-get (+ p +dp-base+) x y))
+(defhook nvn-dlss-parameters-set-depth-subrectangle-base "nvnDlssParametersSetDepthSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :i32) (y :i32))
   (nvn-pair-set (+ p +dp-base+ 8) (wrap 32 x) (wrap 32 y)))
-(defhook nvn-dlss-parameters-get-depth-subrectangle-base (p x y) (nvn-pair-get (+ p +dp-base+ 8) x y))
-(defhook nvn-dlss-parameters-set-motion-vector-subrectangle-base (p x y)
+(defhook nvn-dlss-parameters-get-depth-subrectangle-base "nvnDlssParametersGetDepthSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :addr) (y :addr))
+  (nvn-pair-get (+ p +dp-base+ 8) x y))
+(defhook nvn-dlss-parameters-set-motion-vector-subrectangle-base "nvnDlssParametersSetMotionVectorSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :i32) (y :i32))
   (nvn-pair-set (+ p +dp-base+ 16) (wrap 32 x) (wrap 32 y)))
-(defhook nvn-dlss-parameters-get-motion-vector-subrectangle-base (p x y) (nvn-pair-get (+ p +dp-base+ 16) x y))
-(defhook nvn-dlss-parameters-set-bias-current-color-subrectangle-base (p x y)
+(defhook nvn-dlss-parameters-get-motion-vector-subrectangle-base "nvnDlssParametersGetMotionVectorSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :addr) (y :addr))
+  (nvn-pair-get (+ p +dp-base+ 16) x y))
+(defhook nvn-dlss-parameters-set-bias-current-color-subrectangle-base "nvnDlssParametersSetBiasCurrentColorSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :i32) (y :i32))
   (nvn-pair-set (+ p +dp-base+ 24) (wrap 32 x) (wrap 32 y)))
-(defhook nvn-dlss-parameters-get-bias-current-color-subrectangle-base (p x y) (nvn-pair-get (+ p +dp-base+ 24) x y))
-(defhook nvn-dlss-parameters-set-output-subrectangle-base (p x y)
+(defhook nvn-dlss-parameters-get-bias-current-color-subrectangle-base "nvnDlssParametersGetBiasCurrentColorSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :addr) (y :addr))
+  (nvn-pair-get (+ p +dp-base+ 24) x y))
+(defhook nvn-dlss-parameters-set-output-subrectangle-base "nvnDlssParametersSetOutputSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :i32) (y :i32))
   (nvn-pair-set (+ p +dp-base+ 32) (wrap 32 x) (wrap 32 y)))
-(defhook nvn-dlss-parameters-get-output-subrectangle-base (p x y) (nvn-pair-get (+ p +dp-base+ 32) x y))
-(defhook nvn-dlss-parameters-set-overlay-debug-layer (p on) (nw32 (+ p +dp-overlay+) (wrap 32 on)))
-(defhook nvn-dlss-parameters-set-overlay-full-screen (p on) (nw32 (+ p +dp-overlay+ 4) (wrap 32 on)))
-(defhook nvn-dlss-parameters-set-overlay-show-nans (p on) (nw32 (+ p +dp-overlay+ 8) (wrap 32 on)))
-(defhook nvn-dlss-parameters-set-overlay-jitter-debug (p on) (nw32 (+ p +dp-overlay+ 12) (wrap 32 on)))
+(defhook nvn-dlss-parameters-get-output-subrectangle-base "nvnDlssParametersGetOutputSubrectangleBase"
+  :family dlss :ret :void :args ((p :addr) (x :addr) (y :addr))
+  (nvn-pair-get (+ p +dp-base+ 32) x y))
+(defhook nvn-dlss-parameters-set-overlay-debug-layer "nvnDlssParametersSetOverlayDebugLayer"
+  :family dlss :ret :void :args ((p :addr) (on :i32))
+  (nw32 (+ p +dp-overlay+) (wrap 32 on)))
+(defhook nvn-dlss-parameters-set-overlay-full-screen "nvnDlssParametersSetOverlayFullScreen"
+  :family dlss :ret :void :args ((p :addr) (on :i32))
+  (nw32 (+ p +dp-overlay+ 4) (wrap 32 on)))
+(defhook nvn-dlss-parameters-set-overlay-show-nans "nvnDlssParametersSetOverlayShowNans"
+  :family dlss :ret :void :args ((p :addr) (on :i32))
+  (nw32 (+ p +dp-overlay+ 8) (wrap 32 on)))
+(defhook nvn-dlss-parameters-set-overlay-jitter-debug "nvnDlssParametersSetOverlayJitterDebug"
+  :family dlss :ret :void :args ((p :addr) (on :i32))
+  (nw32 (+ p +dp-overlay+ 12) (wrap 32 on)))

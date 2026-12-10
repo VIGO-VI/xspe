@@ -9,8 +9,10 @@
 
 (in-package :sys.horizon.nn)
 
-(defhook os-core-number ()
+(defhook os-core-number "_ZN2nn2os20GetCurrentCoreNumberEv"
+  :family os-core :ret :i32 :args ()
   (aref *thr-core* *thr-current*))
 
-(defhook os-core-number-impl (self)
+(defhook os-core-number-impl "_ZNK2nn2os6detail26ThreadManagerImplByHorizon20GetCurrentCoreNumberEv"
+  :family os-core :ret :i32 :args ((self :addr))
   (aref *thr-core* *thr-current*))

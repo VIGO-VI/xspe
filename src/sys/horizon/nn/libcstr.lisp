@@ -137,20 +137,23 @@
 
 ;;; ---- memory ------------------------------------------------------------------------------------------------------
 
-(defhook libc-memcmp (a b n)
+(defhook libc-memcmp "memcmp"
+  :family libc-str :ret :i32 :args ((a :addr) (b :addr) (n :u64))
   (let ((i 0))
     (declare (type (unsigned-byte 64) i))
     (loop while (and (< i n) (= (wr8 (+ a i)) (wr8 (+ b i)))) do (setq i (+ i 1)))
     (if (= i n) 0 (- (wr8 (+ a i)) (wr8 (+ b i))))))
 
-(defhook libc-memchr (s ch n)
+(defhook libc-memchr "memchr"
+  :family libc-str :ret :addr :args ((s :addr) (ch :i32) (n :u64))
   (let ((c (logand ch #xFF)) (i 0) (at 0))
     (declare (type (unsigned-byte 8) c) (type (unsigned-byte 64) i at))
     (loop while (and (= at 0) (< i n))
           do (when (= (wr8 (+ s i)) c) (setq at (+ s i))) (setq i (+ i 1)))
     at))
 
-(defhook libc-memset-s (dst size ch n)
+(defhook libc-memset-s "memset_s"
+  :family libc-str :ret :i32 :args ((dst :addr) (size :u64) (ch :i32) (n :u64))
   (if (= dst 0)
       +libc-einval+
       (let ((b (logand ch #xFF)) (i 0) (m (if (< n size) n size)))
@@ -160,29 +163,48 @@
 
 ;;; ---- lengths and comparisons ------------------------------------------------------------------------------------
 
-(defhook libc-strlen (s) (str-len s))
-(defhook libc-strnlen (s n) (str-nlen s n))
-(defhook libc-strcmp (a b) (str-cmp a b 0 0))
-(defhook libc-strcoll (a b) (str-cmp a b 0 0))
-(defhook libc-strncmp (a b n) (if (= n 0) 0 (str-cmp a b n 0)))
-(defhook libc-strcasecmp (a b) (str-cmp a b 0 1))
-(defhook libc-strncasecmp (a b n) (if (= n 0) 0 (str-cmp a b n 1)))
-(defhook libc-strncasecmp-l (a b n locale) (if (= n 0) 0 (str-cmp a b n 1)))
+(defhook libc-strlen "strlen"
+  :family libc-str :ret :u64 :args ((s :addr))
+  (str-len s))
+(defhook libc-strnlen "strnlen"
+  :family libc-str :ret :u64 :args ((s :addr) (n :u64))
+  (str-nlen s n))
+(defhook libc-strcmp "strcmp"
+  :family libc-str :ret :i32 :args ((a :addr) (b :addr))
+  (str-cmp a b 0 0))
+(defhook libc-strcoll "strcoll"
+  :family libc-str :ret :i32 :args ((a :addr) (b :addr))
+  (str-cmp a b 0 0))
+(defhook libc-strncmp "strncmp"
+  :family libc-str :ret :i32 :args ((a :addr) (b :addr) (n :u64))
+  (if (= n 0) 0 (str-cmp a b n 0)))
+(defhook libc-strcasecmp "strcasecmp"
+  :family libc-str :ret :i32 :args ((a :addr) (b :addr))
+  (str-cmp a b 0 1))
+(defhook libc-strncasecmp "strncasecmp"
+  :family libc-str :ret :i32 :args ((a :addr) (b :addr) (n :u64))
+  (if (= n 0) 0 (str-cmp a b n 1)))
+(defhook libc-strncasecmp-l "strncasecmp_l"
+  :family libc-str :ret :i32 :args ((a :addr) (b :addr) (n :u64) (locale :addr))
+  (if (= n 0) 0 (str-cmp a b n 1)))
 
 ;;; ---- copies ------------------------------------------------------------------------------------------------------
 
-(defhook libc-strcpy (dst src)
+(defhook libc-strcpy "strcpy"
+  :family libc-str :ret :addr :args ((dst :addr) (src :addr))
   (str-copy dst src (+ (str-len src) 1))
   dst)
 
-(defhook libc-stpcpy (dst src)
+(defhook libc-stpcpy "stpcpy"
+  :family libc-str :ret :addr :args ((dst :addr) (src :addr))
   (let ((n (str-len src)))
     (declare (type (unsigned-byte 64) n))
     (str-copy dst src (+ n 1))
     (+ dst n)))
 
 ;; N bytes always: the string's, then zeros
-(defhook libc-strncpy (dst src n)
+(defhook libc-strncpy "strncpy"
+  :family libc-str :ret :addr :args ((dst :addr) (src :addr) (n :u64))
   (let ((k (str-nlen src n)) (i 0))
     (declare (type (unsigned-byte 64) k i))
     (str-copy dst src k)
@@ -190,12 +212,14 @@
     (loop while (< i n) do (ww8 (+ dst i) 0) (setq i (+ i 1)))
     dst))
 
-(defhook libc-strcat (dst src)
+(defhook libc-strcat "strcat"
+  :family libc-str :ret :addr :args ((dst :addr) (src :addr))
   (str-copy (+ dst (str-len dst)) src (+ (str-len src) 1))
   dst)
 
 ;; N bytes of SRC at most, then a terminator
-(defhook libc-strncat (dst src n)
+(defhook libc-strncat "strncat"
+  :family libc-str :ret :addr :args ((dst :addr) (src :addr) (n :u64))
   (let ((d (+ dst (str-len dst))) (k (str-nlen src n)))
     (declare (type (unsigned-byte 64) d k))
     (str-copy d src k)
@@ -214,9 +238,12 @@
         (ww8 (+ dst k) 0)))
     len))
 
-(defhook libc-strlcpy (dst src n) (str-lcpy dst src n))
+(defhook libc-strlcpy "strlcpy"
+  :family libc-str :ret :u64 :args ((dst :addr) (src :addr) (n :u64))
+  (str-lcpy dst src n))
 
-(defhook libc-strlcat (dst src n)
+(defhook libc-strlcat "strlcat"
+  :family libc-str :ret :u64 :args ((dst :addr) (src :addr) (n :u64))
   (let ((had (str-nlen dst n)))
     (declare (type (unsigned-byte 64) had))
     (if (= had n)
@@ -226,7 +253,8 @@
 ;;; ---- searches ----------------------------------------------------------------------------------------------------
 
 ;; the byte CH (as a char) in S, its terminator too
-(defhook libc-strchr (s ch)
+(defhook libc-strchr "strchr"
+  :family libc-str :ret :addr :args ((s :addr) (ch :i32))
   (let ((c (logand ch #xFF)) (i 0) (at 0) (done 0))
     (declare (type (unsigned-byte 8) c) (type (unsigned-byte 64) i at) (type (unsigned-byte 32) done))
     (loop while (= done 0)
@@ -235,30 +263,42 @@
                    (t (setq i (+ i 1)))))
     at))
 
-(defhook libc-strrchr (s ch)
+(defhook libc-strrchr "strrchr"
+  :family libc-str :ret :addr :args ((s :addr) (ch :i32))
   (let ((c (logand ch #xFF)) (n (str-len s)) (i 0) (at 0))
     (declare (type (unsigned-byte 8) c) (type (unsigned-byte 64) n i at))
     (loop while (<= i n) do (when (= (wr8 (+ s i)) c) (setq at (+ s i))) (setq i (+ i 1)))
     at))
 
-(defhook libc-strstr (s sub) (str-find s sub 0))
-(defhook libc-strcasestr (s sub) (str-find s sub 1))
+(defhook libc-strstr "strstr"
+  :family libc-str :ret :addr :args ((s :addr) (sub :addr))
+  (str-find s sub 0))
+(defhook libc-strcasestr "strcasestr"
+  :family libc-str :ret :addr :args ((s :addr) (sub :addr))
+  (str-find s sub 1))
 
-(defhook libc-strpbrk (s set)
+(defhook libc-strpbrk "strpbrk"
+  :family libc-str :ret :addr :args ((s :addr) (set :addr))
   (let ((p (+ s (str-spn s set 0))))
     (declare (type (unsigned-byte 64) p))
     (if (= (wr8 p) 0) 0 p)))
 
-(defhook libc-strspn (s set) (str-spn s set 1))
-(defhook libc-strcspn (s set) (str-spn s set 0))
+(defhook libc-strspn "strspn"
+  :family libc-str :ret :u64 :args ((s :addr) (set :addr))
+  (str-spn s set 1))
+(defhook libc-strcspn "strcspn"
+  :family libc-str :ret :u64 :args ((s :addr) (set :addr))
+  (str-spn s set 0))
 
-(defhook libc-strtok (s delim)
+(defhook libc-strtok "strtok"
+  :family libc-str :ret :addr :args ((s :addr) (delim :addr))
   (let ((tok (str-tok s delim *libc-strtok*)))
     (declare (type (unsigned-byte 64) tok))
     (setq *libc-strtok* *str-tok-next*)
     tok))
 
-(defhook libc-strtok-r (s delim save)
+(defhook libc-strtok-r "strtok_r"
+  :family libc-str :ret :addr :args ((s :addr) (delim :addr) (save :addr))
   (let ((tok (str-tok s delim (wr64 save))))
     (declare (type (unsigned-byte 64) tok))
     (ww64 save *str-tok-next*)

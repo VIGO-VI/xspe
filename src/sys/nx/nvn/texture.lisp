@@ -694,101 +694,219 @@
 
 ;;; ---- the hooks ---------------------------------------------------------------------------------------------
 
-(defhook nvn-texture-builder-get-device (b) (nr64 (+ b +texb-device+)))
-(defhook nvn-texture-builder-get-flags (b) (nr32 (+ b +texb-flags+)))
-(defhook nvn-texture-builder-get-target (b) (nr32 (+ b +texb-target+)))
-(defhook nvn-texture-builder-get-width (b) (nr32 (+ b +texb-width+)))
-(defhook nvn-texture-builder-get-height (b) (nr32 (+ b +texb-height+)))
-(defhook nvn-texture-builder-get-depth (b) (nr32 (+ b +texb-depth+)))
-(defhook nvn-texture-builder-get-levels (b) (nr32 (+ b +texb-levels+)))
-(defhook nvn-texture-builder-get-format (b) (nr32 (+ b +texb-format+)))
-(defhook nvn-texture-builder-get-samples (b) (nr32 (+ b +texb-samples+)))
-(defhook nvn-texture-builder-get-stride (b) (nr32 (+ b +texb-stride+)))
-(defhook nvn-texture-builder-get-memory-pool (b) (nr64 (+ b +texb-pool+)))
-(defhook nvn-texture-builder-get-memory-offset (b) (nr64 (+ b +texb-offset+)))
-(defhook nvn-texture-builder-get-gltexture-name (b) (nr32 (+ b +texb-gl-name+)))
-(defhook nvn-texture-builder-set-gltexture-name (b name) (nw32 (+ b +texb-gl-name+) (wrap 32 name)) 0)
-(defhook nvn-texture-builder-get-packaged-texture-data (b) (nr64 (+ b +texb-packaged+)))
-(defhook nvn-texture-builder-set-packaged-texture-data (b data) (nw64 (+ b +texb-packaged+) data) 0)
-(defhook nvn-texture-builder-set-packaged-texture-layout (b layout)
+(defhook nvn-texture-builder-get-device "nvnTextureBuilderGetDevice"
+  :family texture :ret :addr :args ((b :addr))
+  (nr64 (+ b +texb-device+)))
+(defhook nvn-texture-builder-get-flags "nvnTextureBuilderGetFlags"
+  :family texture :ret :i32 :args ((b :addr))
+  (nr32 (+ b +texb-flags+)))
+(defhook nvn-texture-builder-get-target "nvnTextureBuilderGetTarget"
+  :family texture :ret :i32 :args ((b :addr))
+  (nr32 (+ b +texb-target+)))
+(defhook nvn-texture-builder-get-width "nvnTextureBuilderGetWidth"
+  :family texture :ret :i32 :args ((b :addr))
+  (nr32 (+ b +texb-width+)))
+(defhook nvn-texture-builder-get-height "nvnTextureBuilderGetHeight"
+  :family texture :ret :i32 :args ((b :addr))
+  (nr32 (+ b +texb-height+)))
+(defhook nvn-texture-builder-get-depth "nvnTextureBuilderGetDepth"
+  :family texture :ret :i32 :args ((b :addr))
+  (nr32 (+ b +texb-depth+)))
+(defhook nvn-texture-builder-get-levels "nvnTextureBuilderGetLevels"
+  :family texture :ret :i32 :args ((b :addr))
+  (nr32 (+ b +texb-levels+)))
+(defhook nvn-texture-builder-get-format "nvnTextureBuilderGetFormat"
+  :family texture :ret :i32 :args ((b :addr))
+  (nr32 (+ b +texb-format+)))
+(defhook nvn-texture-builder-get-samples "nvnTextureBuilderGetSamples"
+  :family texture :ret :i32 :args ((b :addr))
+  (nr32 (+ b +texb-samples+)))
+(defhook nvn-texture-builder-get-stride "nvnTextureBuilderGetStride"
+  :family texture :ret :isize :args ((b :addr))
+  (nr32 (+ b +texb-stride+)))
+(defhook nvn-texture-builder-get-memory-pool "nvnTextureBuilderGetMemoryPool"
+  :family texture :ret :addr :args ((b :addr))
+  (nr64 (+ b +texb-pool+)))
+(defhook nvn-texture-builder-get-memory-offset "nvnTextureBuilderGetMemoryOffset"
+  :family texture :ret :isize :args ((b :addr))
+  (nr64 (+ b +texb-offset+)))
+(defhook nvn-texture-builder-get-gltexture-name "nvnTextureBuilderGetGLTextureName"
+  :family texture :ret :u32 :args ((b :addr))
+  (nr32 (+ b +texb-gl-name+)))
+(defhook nvn-texture-builder-set-gltexture-name "nvnTextureBuilderSetGLTextureName"
+  :family texture :ret :void :args ((b :addr) (name :u32))
+  (nw32 (+ b +texb-gl-name+) (wrap 32 name)) 0)
+(defhook nvn-texture-builder-get-packaged-texture-data "nvnTextureBuilderGetPackagedTextureData"
+  :family texture :ret :addr :args ((b :addr))
+  (nr64 (+ b +texb-packaged+)))
+(defhook nvn-texture-builder-set-packaged-texture-data "nvnTextureBuilderSetPackagedTextureData"
+  :family texture :ret :void :args ((b :addr) (data :addr))
+  (nw64 (+ b +texb-packaged+) data) 0)
+(defhook nvn-texture-builder-set-packaged-texture-layout "nvnTextureBuilderSetPackagedTextureLayout"
+  :family texture :ret :void :args ((b :addr) (layout :addr))
   (nvn-texture-builder-set-packaged-texture-layout b layout))
-(defhook nvn-texture-builder-get-packaged-texture-layout (b layout)
+(defhook nvn-texture-builder-get-packaged-texture-layout "nvnTextureBuilderGetPackagedTextureLayout"
+  :family texture :ret :bool :args ((b :addr) (layout :addr))
   (nvn-texture-builder-get-packaged-texture-layout b layout))
-(defhook nvn-texture-builder-set-size1-d (b w) (nvn-texture-builder-set-size-1d b (wrap 32 w)))
-(defhook nvn-texture-builder-set-swizzle (b r g bl a)
+(defhook nvn-texture-builder-set-size1-d "nvnTextureBuilderSetSize1D"
+  :family texture :ret :void :args ((b :addr) (w :i32))
+  (nvn-texture-builder-set-size-1d b (wrap 32 w)))
+(defhook nvn-texture-builder-set-swizzle "nvnTextureBuilderSetSwizzle"
+  :family texture :ret :void :args ((b :addr) (r :i32) (g :i32) (bl :i32) (a :i32))
   (nvn-texture-builder-set-swizzle b (wrap 32 r) (wrap 32 g) (wrap 32 bl) (wrap 32 a)))
-(defhook nvn-texture-builder-get-swizzle (b r g bl a) (nvn-tex-put-swizzle (nr16 (+ b +texb-swizzle+)) r g bl a))
-(defhook nvn-texture-builder-set-depth-stencil-mode (b mode)
+(defhook nvn-texture-builder-get-swizzle "nvnTextureBuilderGetSwizzle"
+  :family texture :ret :void :args ((b :addr) (r :addr) (g :addr) (bl :addr) (a :addr))
+  (nvn-tex-put-swizzle (nr16 (+ b +texb-swizzle+)) r g bl a))
+(defhook nvn-texture-builder-set-depth-stencil-mode "nvnTextureBuilderSetDepthStencilMode"
+  :family texture :ret :void :args ((b :addr) (mode :i32))
   (nvn-texture-builder-set-depth-stencil-mode b (wrap 32 mode)))
-(defhook nvn-texture-builder-get-depth-stencil-mode (b) (ldb (byte 1 4) (nr8 (+ b +texb-bits+))))
-(defhook nvn-texture-builder-get-storage-class (b) (nvn-texture-builder-storage-class b))
-(defhook nvn-texture-builder-get-raw-storage-class (b)
+(defhook nvn-texture-builder-get-depth-stencil-mode "nvnTextureBuilderGetDepthStencilMode"
+  :family texture :ret :i32 :args ((b :addr))
+  (ldb (byte 1 4) (nr8 (+ b +texb-bits+))))
+(defhook nvn-texture-builder-get-storage-class "nvnTextureBuilderGetStorageClass"
+  :family texture :ret :i32 :args ((b :addr))
+  (nvn-texture-builder-storage-class b))
+(defhook nvn-texture-builder-get-raw-storage-class "nvnTextureBuilderGetRawStorageClass"
+  :family texture :ret :i32 :args ((b :addr))
   (nvn-tex-raw-storage-class (nr32 (+ b +texb-format+)) (nr32 (+ b +texb-flags+))))
-(defhook nvn-texture-builder-get-zcull-storage-size (b)
+(defhook nvn-texture-builder-get-zcull-storage-size "nvnTextureBuilderGetZCullStorageSize"
+  :family texture :ret :usize :args ((b :addr))
   (nvn-tex-zcull-size (nr32 (+ b +texb-format+)) (nr32 (+ b +texb-flags+)) (nr32 (+ b +texb-width+))
                       (nr32 (+ b +texb-height+)) (nr32 (+ b +texb-depth+))))
-(defhook nvn-texture-builder-get-sparse-tile-layout (b layout)
+(defhook nvn-texture-builder-get-sparse-tile-layout "nvnTextureBuilderGetSparseTileLayout"
+  :family texture :ret :void :args ((b :addr) (layout :addr))
   (nvn-tex-sparse-tile-layout (nr32 (+ b +texb-format+)) (nr32 (+ b +texb-flags+)) (nr32 (+ b +texb-target+))
                               (nr32 (+ b +texb-width+)) (nr32 (+ b +texb-height+)) (nr32 (+ b +texb-depth+))
                               (nr32 (+ b +texb-levels+)) layout))
-(defhook nvn-texture-builder-get-view-offset (b v) (nvn-texture-builder-get-view-offset b v))
+(defhook nvn-texture-builder-get-view-offset "nvnTextureBuilderGetViewOffset"
+  :family texture :ret :isize :args ((b :addr) (v :addr))
+  (nvn-texture-builder-get-view-offset b v))
 
-(defhook nvn-texture-get-flags (tex) (nr32 (+ tex +tex-flags+)))
-(defhook nvn-texture-get-levels (tex) (nr32 (+ tex +tex-levels+)))
-(defhook nvn-texture-get-samples (tex) (nr32 (+ tex +tex-samples+)))
-(defhook nvn-texture-get-stride (tex) (nr32 (+ tex +tex-stride+)))
-(defhook nvn-texture-get-memory-pool (tex) (nr64 (+ tex +tex-pool+)))
-(defhook nvn-texture-get-memory-offset (tex) (nr64 (+ tex +tex-offset+)))
-(defhook nvn-texture-get-swizzle (tex r g b a) (nvn-tex-put-swizzle (nr16 (+ tex +tex-swizzle+)) r g b a))
-(defhook nvn-texture-get-depth-stencil-mode (tex) (ldb (byte 1 4) (nr8 (+ tex +tex-bits+))))
-(defhook nvn-texture-get-storage-class (tex) (nvn-texture-storage-class tex))
-(defhook nvn-texture-get-raw-storage-class (tex)
+(defhook nvn-texture-get-flags "nvnTextureGetFlags"
+  :family texture :ret :i32 :args ((tex :addr))
+  (nr32 (+ tex +tex-flags+)))
+(defhook nvn-texture-get-levels "nvnTextureGetLevels"
+  :family texture :ret :i32 :args ((tex :addr))
+  (nr32 (+ tex +tex-levels+)))
+(defhook nvn-texture-get-samples "nvnTextureGetSamples"
+  :family texture :ret :i32 :args ((tex :addr))
+  (nr32 (+ tex +tex-samples+)))
+(defhook nvn-texture-get-stride "nvnTextureGetStride"
+  :family texture :ret :isize :args ((tex :addr))
+  (nr32 (+ tex +tex-stride+)))
+(defhook nvn-texture-get-memory-pool "nvnTextureGetMemoryPool"
+  :family texture :ret :addr :args ((tex :addr))
+  (nr64 (+ tex +tex-pool+)))
+(defhook nvn-texture-get-memory-offset "nvnTextureGetMemoryOffset"
+  :family texture :ret :isize :args ((tex :addr))
+  (nr64 (+ tex +tex-offset+)))
+(defhook nvn-texture-get-swizzle "nvnTextureGetSwizzle"
+  :family texture :ret :void :args ((tex :addr) (r :addr) (g :addr) (b :addr) (a :addr))
+  (nvn-tex-put-swizzle (nr16 (+ tex +tex-swizzle+)) r g b a))
+(defhook nvn-texture-get-depth-stencil-mode "nvnTextureGetDepthStencilMode"
+  :family texture :ret :i32 :args ((tex :addr))
+  (ldb (byte 1 4) (nr8 (+ tex +tex-bits+))))
+(defhook nvn-texture-get-storage-class "nvnTextureGetStorageClass"
+  :family texture :ret :i32 :args ((tex :addr))
+  (nvn-texture-storage-class tex))
+(defhook nvn-texture-get-raw-storage-class "nvnTextureGetRawStorageClass"
+  :family texture :ret :i32 :args ((tex :addr))
   (nvn-tex-raw-storage-class (nr32 (+ tex +tex-format+)) (nr32 (+ tex +tex-flags+))))
-(defhook nvn-texture-get-zcull-storage-size (tex)
+(defhook nvn-texture-get-zcull-storage-size "nvnTextureGetZCullStorageSize"
+  :family texture :ret :usize :args ((tex :addr))
   (nvn-tex-zcull-size (nr32 (+ tex +tex-format+)) (nr32 (+ tex +tex-flags+)) (nr32 (+ tex +tex-width+))
                       (nr32 (+ tex +tex-height+)) (nr32 (+ tex +tex-depth+))))
-(defhook nvn-texture-get-sparse-tile-layout (tex layout)
+(defhook nvn-texture-get-sparse-tile-layout "nvnTextureGetSparseTileLayout"
+  :family texture :ret :void :args ((tex :addr) (layout :addr))
   (nvn-tex-sparse-tile-layout (nr32 (+ tex +tex-format+)) (nr32 (+ tex +tex-flags+)) (nr32 (+ tex +tex-target+))
                               (nr32 (+ tex +tex-width+)) (nr32 (+ tex +tex-height+)) (nr32 (+ tex +tex-depth+))
                               (nr32 (+ tex +tex-levels+)) layout))
-(defhook nvn-texture-get-view-offset (tex v) (nvn-texture-get-view-offset tex v))
-(defhook nvn-texture-compare (a b) (nvn-texture-compare a b))
+(defhook nvn-texture-get-view-offset "nvnTextureGetViewOffset"
+  :family texture :ret :isize :args ((tex :addr) (v :addr))
+  (nvn-texture-get-view-offset tex v))
+(defhook nvn-texture-compare "nvnTextureCompare"
+  :family texture :ret :bool :args ((a :addr) (b :addr))
+  (nvn-texture-compare a b))
 ;; the CPU and the GPU share guest memory here: nothing to flush or drop
-(defhook nvn-texture-flush-texels (tex v region) 0)
-(defhook nvn-texture-invalidate-texels (tex v region) 0)
-(defhook nvn-texture-read-texels (tex v region dst) (nvn-texture-texels tex v region dst 0 0 0))
-(defhook nvn-texture-write-texels (tex v region src) (nvn-texture-texels tex v region src 0 0 1))
-(defhook nvn-texture-read-texels-strided (tex v region dst row image)
+(defhook nvn-texture-flush-texels "nvnTextureFlushTexels"
+  :family texture :ret :void :args ((tex :addr) (v :addr) (region :addr))
+  0)
+(defhook nvn-texture-invalidate-texels "nvnTextureInvalidateTexels"
+  :family texture :ret :void :args ((tex :addr) (v :addr) (region :addr))
+  0)
+(defhook nvn-texture-read-texels "nvnTextureReadTexels"
+  :family texture :ret :void :args ((tex :addr) (v :addr) (region :addr) (dst :addr))
+  (nvn-texture-texels tex v region dst 0 0 0))
+(defhook nvn-texture-write-texels "nvnTextureWriteTexels"
+  :family texture :ret :void :args ((tex :addr) (v :addr) (region :addr) (src :addr))
+  (nvn-texture-texels tex v region src 0 0 1))
+(defhook nvn-texture-read-texels-strided "nvnTextureReadTexelsStrided"
+  :family texture :ret :void :args ((tex :addr) (v :addr) (region :addr) (dst :addr) (row :isize) (image :isize))
   (nvn-texture-texels tex v region dst (wrap 64 row) (wrap 64 image) 0))
-(defhook nvn-texture-write-texels-strided (tex v region src row image)
+(defhook nvn-texture-write-texels-strided "nvnTextureWriteTexelsStrided"
+  :family texture :ret :void :args ((tex :addr) (v :addr) (region :addr) (src :addr) (row :isize) (image :isize))
   (nvn-texture-texels tex v region src (wrap 64 row) (wrap 64 image) 1))
-(defhook nvn-texture-get-nv-rm-surface-nvx (tex unused surface) (nvn-texture-get-nv-rm-surface-nvx tex surface))
+(defhook nvn-texture-get-nv-rm-surface-nvx "nvnTextureGetNvRmSurfaceNVX"
+  :family texture :ret :void :args ((tex :addr) (unused :addr) (surface :addr))
+  (nvn-texture-get-nv-rm-surface-nvx tex surface))
 
-(defhook nvn-texture-view-set-defaults (v) (nvn-zero v 16) 0)
-(defhook nvn-texture-view-set-levels (v base n)
+(defhook nvn-texture-view-set-defaults "nvnTextureViewSetDefaults"
+  :family texture :ret :void :args ((v :addr))
+  (nvn-zero v 16) 0)
+(defhook nvn-texture-view-set-levels "nvnTextureViewSetLevels"
+  :family texture :ret :void :args ((v :addr) (base :i32) (n :i32))
   (nvn-texture-view-set v 1) (nw8 (+ v 2) (wrap 8 base)) (nw8 (+ v 3) (wrap 8 n)) 0)
-(defhook nvn-texture-view-set-layers (v lo n)
+(defhook nvn-texture-view-set-layers "nvnTextureViewSetLayers"
+  :family texture :ret :void :args ((v :addr) (lo :i32) (n :i32))
   (nvn-texture-view-set v 2) (nw16 (+ v 6) (wrap 16 lo)) (nw16 (+ v 8) (wrap 16 n)) 0)
-(defhook nvn-texture-view-set-format (v format) (nvn-texture-view-set v 4) (nw16 (+ v 4) (wrap 16 format)) 0)
-(defhook nvn-texture-view-set-target (v target) (nvn-texture-view-set v 8) (nw8 (+ v 1) (wrap 8 target)) 0)
-(defhook nvn-texture-view-set-swizzle (v r g b a)
+(defhook nvn-texture-view-set-format "nvnTextureViewSetFormat"
+  :family texture :ret :void :args ((v :addr) (format :i32))
+  (nvn-texture-view-set v 4) (nw16 (+ v 4) (wrap 16 format)) 0)
+(defhook nvn-texture-view-set-target "nvnTextureViewSetTarget"
+  :family texture :ret :void :args ((v :addr) (target :i32))
+  (nvn-texture-view-set v 8) (nw8 (+ v 1) (wrap 8 target)) 0)
+(defhook nvn-texture-view-set-swizzle "nvnTextureViewSetSwizzle"
+  :family texture :ret :void :args ((v :addr) (r :i32) (g :i32) (b :i32) (a :i32))
   (nvn-texture-view-set v #x10)
   (nw8 (+ v 10) (wrap 8 r)) (nw8 (+ v 11) (wrap 8 g)) (nw8 (+ v 12) (wrap 8 b)) (nw8 (+ v 13) (wrap 8 a))
   0)
-(defhook nvn-texture-view-set-depth-stencil-mode (v mode)
+(defhook nvn-texture-view-set-depth-stencil-mode "nvnTextureViewSetDepthStencilMode"
+  :family texture :ret :void :args ((v :addr) (mode :i32))
   (nw8 v (logior (logand (nr8 v) #x3F) #x20 (ash (logand mode 3) 6))) 0)
-(defhook nvn-texture-view-get-levels (v base n)
+(defhook nvn-texture-view-get-levels "nvnTextureViewGetLevels"
+  :family texture :ret :bool :args ((v :addr) (base :addr) (n :addr))
   (nw32 base (nr8 (+ v 2))) (nw32 n (nr8 (+ v 3))) (ldb (byte 1 0) (nr8 v)))
-(defhook nvn-texture-view-get-layers (v lo n)
+(defhook nvn-texture-view-get-layers "nvnTextureViewGetLayers"
+  :family texture :ret :bool :args ((v :addr) (lo :addr) (n :addr))
   (nw32 lo (nr16 (+ v 6))) (nw32 n (nr16 (+ v 8))) (ldb (byte 1 1) (nr8 v)))
-(defhook nvn-texture-view-get-format (v format) (nw32 format (nr16 (+ v 4))) (ldb (byte 1 2) (nr8 v)))
-(defhook nvn-texture-view-get-target (v target) (nw32 target (nr8 (+ v 1))) (ldb (byte 1 3) (nr8 v)))
-(defhook nvn-texture-view-get-swizzle (v r g b a) (nvn-texture-view-get-swizzle v r g b a))
-(defhook nvn-texture-view-get-depth-stencil-mode (v mode) (nw32 mode (ash (nr8 v) -6)) (ldb (byte 1 5) (nr8 v)))
-(defhook nvn-texture-view-compare (a b) (nvn-texture-view-compare a b))
+(defhook nvn-texture-view-get-format "nvnTextureViewGetFormat"
+  :family texture :ret :bool :args ((v :addr) (format :addr))
+  (nw32 format (nr16 (+ v 4))) (ldb (byte 1 2) (nr8 v)))
+(defhook nvn-texture-view-get-target "nvnTextureViewGetTarget"
+  :family texture :ret :bool :args ((v :addr) (target :addr))
+  (nw32 target (nr8 (+ v 1))) (ldb (byte 1 3) (nr8 v)))
+(defhook nvn-texture-view-get-swizzle "nvnTextureViewGetSwizzle"
+  :family texture :ret :bool :args ((v :addr) (r :addr) (g :addr) (b :addr) (a :addr))
+  (nvn-texture-view-get-swizzle v r g b a))
+(defhook nvn-texture-view-get-depth-stencil-mode "nvnTextureViewGetDepthStencilMode"
+  :family texture :ret :bool :args ((v :addr) (mode :addr))
+  (nw32 mode (ash (nr8 v) -6)) (ldb (byte 1 5) (nr8 v)))
+(defhook nvn-texture-view-compare "nvnTextureViewCompare"
+  :family texture :ret :bool :args ((a :addr) (b :addr))
+  (nvn-texture-view-compare a b))
 
-(defhook nvn-texture-pool-get-memory-pool (tp) (nr64 (+ tp +dpool-pool+)))
-(defhook nvn-texture-pool-get-memory-offset (tp) (nr32 (+ tp +dpool-offset+)))
-(defhook nvn-texture-pool-get-size (tp) (nr32 (+ tp +dpool-count+)))
-(defhook nvn-texture-pool-register-texture (tp id tex v) (nvn-texture-pool-register tp id tex v 0))
-(defhook nvn-texture-pool-register-image (tp id tex v) (nvn-texture-pool-register tp id tex v 1))
+(defhook nvn-texture-pool-get-memory-pool "nvnTexturePoolGetMemoryPool"
+  :family texture :ret :addr :args ((tp :addr))
+  (nr64 (+ tp +dpool-pool+)))
+(defhook nvn-texture-pool-get-memory-offset "nvnTexturePoolGetMemoryOffset"
+  :family texture :ret :isize :args ((tp :addr))
+  (nr32 (+ tp +dpool-offset+)))
+(defhook nvn-texture-pool-get-size "nvnTexturePoolGetSize"
+  :family texture :ret :i32 :args ((tp :addr))
+  (nr32 (+ tp +dpool-count+)))
+(defhook nvn-texture-pool-register-texture "nvnTexturePoolRegisterTexture"
+  :family texture :ret :void :args ((tp :addr) (id :i32) (tex :addr) (v :addr))
+  (nvn-texture-pool-register tp id tex v 0))
+(defhook nvn-texture-pool-register-image "nvnTexturePoolRegisterImage"
+  :family texture :ret :void :args ((tp :addr) (id :i32) (tex :addr) (v :addr))
+  (nvn-texture-pool-register tp id tex v 1))

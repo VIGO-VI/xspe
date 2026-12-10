@@ -31,11 +31,13 @@
         (say 1 "hooks: nn::pl's GetBuiltInFontDataSet: the hooks do not map pl:u's shared fonts yet, so it gives none")))
   nil)
 
-(defhook nnpl-get-built-in-font-data (font kind flag)
+(defhook nnpl-get-built-in-font-data "_ZN2nn2pl18GetBuiltInFontDataEPNS0_20BuiltInFontDataOunceENS0_20BuiltInFontTypeOunceEb"
+  :family nn-pl :ret :bool :args ((font :addr) (kind :u8) (flag :bool))
   (pl-say-none 0)
   0)
 
-(defhook nnpl-get-built-in-font-data-set (count fonts types n language flag)
+(defhook nnpl-get-built-in-font-data-set "_ZN2nn2pl21GetBuiltInFontDataSetEPiPNS0_20BuiltInFontDataOunceEPKNS0_20BuiltInFontTypeOunceEiNS_8settings12LanguageCodeEb"
+  :family nn-pl :ret :bool :args ((count :addr) (fonts :addr) (types :addr) (n :i32) (language :u64) (flag :bool))
   (pl-say-none 1)
   (ww32 count 0)
   1)

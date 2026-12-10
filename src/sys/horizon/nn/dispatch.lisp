@@ -54,7 +54,10 @@
                      ((= bits 64) x)
                      (t `(wrap ,bits ,x)))))))
 
-  (defun hook-decl-list () (reverse *hook-decls*))
+  (defun hook-decl-list ()
+    "the declarations in the table's order: by symbol, a symbol's by their first version"
+    (stable-sort (stable-sort (reverse *hook-decls*) #'< :key (lambda (d) (getf (second d) :lo)))
+                 #'string< :key #'first))
 
   (defun hook-body-of (decl)
     (find (getf (second decl) :handler) *hook-bodies* :key #'first))

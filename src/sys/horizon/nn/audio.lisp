@@ -25,18 +25,22 @@
   "the bytes of NAME (a string, at transpile time) at A"
   `(progn ,@(loop for c across name for i from 0 collect `(ww8 (+ ,a ,i) ,(char-code c))) nil))
 
-(defhook nnaudio-list-ins (infos count)
+(defhook nnaudio-list-ins "_ZN2nn5audio12ListAudioInsEPNS0_11AudioInInfoEi"
+  :family nn-audio-in :ret :i32 :args ((infos :addr) (count :i32))
   (if (or (= +audio-in-microphone+ 0) (= infos 0) (< count 1))
       0
       (progn (dotimes (i audio-in-info-size) (ww8 (+ infos i) 0))
              (audio-put-name infos "Microphone")
              1)))
 
-(defhook nnaudio-open-in (in name params)
+(defhook nnaudio-open-in "_ZN2nn5audio11OpenAudioInEPNS0_7AudioInEPKcRKNS0_16AudioInParameterE"
+  :family nn-audio-in :ret :u32 :args ((in :addr) (name :addr) (params :addr))
   rc-audio-not-found)
 
-(defhook nnaudio-open-in-event (in event name params)
+(defhook nnaudio-open-in-event "_ZN2nn5audio11OpenAudioInEPNS0_7AudioInEPNS_2os11SystemEventEPKcRKNS0_16AudioInParameterE"
+  :family nn-audio-in :ret :u32 :args ((in :addr) (event :addr) (name :addr) (params :addr))
   rc-audio-not-found)
 
-(defhook nnaudio-open-default-in-event (in event params)
+(defhook nnaudio-open-default-in-event "_ZN2nn5audio18OpenDefaultAudioInEPNS0_7AudioInEPNS_2os11SystemEventERKNS0_16AudioInParameterE"
+  :family nn-audio-in :ret :u32 :args ((in :addr) (event :addr) (params :addr))
   rc-audio-not-found)

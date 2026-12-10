@@ -1407,10 +1407,10 @@ they belong to.
   IFileSystem, IFile and IDirectory handlers and their checks) and
   `src/common/filesystem/tree.c` (the paths, create, remove and rename).
   Horizon's nn hooks (src/sys/horizon/nn): at this commit, `src/nx/nn/hooks.hook`
-  (the declarations, the struct layouts and their versions) and
-  `tools/hookgen/hookgen.c`, whose lexer, parser and checks xspe's
-  tools/hookgen ports (src/sys/horizon/nn/gen/hooks.lisp as committed is
-  what it writes from that file); `docs/platforms/nx/hooks.md`, and
+  (the declarations, the struct layouts and their versions, from which
+  the `defhook` forms of src/sys/horizon/nn were first taken, 2026-12-10)
+  and `tools/hookgen/hookgen.c` (the split of a declaration by its structs'
+  layouts, which xspe's tools/hookgen ported until then); `docs/platforms/nx/hooks.md`, and
   `src/nx/nn/hook.c` and `version.c` (the install, the middleware label's
   version, the choice of a variant), `os_sync.c` (the SDK's locks, events,
   semaphores and message queues on the guest's words), `alloc.c` and the C
@@ -1444,9 +1444,8 @@ they belong to.
   the camera context; its image layout is the one of [EDEN] PR #4588,
   copyright 2026 Eden Emulator Project, GPL-2.0-or-later); the TV size of
   `am.c`; `src/nx/nn/pl.hook` and `pl.c`, `src/nx/nn/audio.hook` and
-  `audio.c` (the built-in fonts, the audio inputs), which tools/hookgen
-  reads after `hooks.hook` (src/sys/horizon/nn/gen/hooks.lisp as
-  committed is what it writes from the three files).
+  `audio.c` (the built-in fonts, the audio inputs), from which the
+  `defhook` forms were first taken.
   At this commit, `src/nx/hle/services/nvdrv.swipc`, from which the
   declarations in src/sys/horizon/service were first taken;
   `src/nx/hle/services/nvdrv.c`, `nvdrv.h`, `nvdrv_ioctl.h`,

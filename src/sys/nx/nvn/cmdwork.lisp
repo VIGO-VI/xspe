@@ -344,48 +344,121 @@
 
 ;;; ---- the hooks ------------------------------------------------------------------------------------------------
 
-(defhook nvn-command-buffer-clear-colori (cb idx rgba mask) (nvn-cmd-clear-color cb (wrap 32 idx) rgba (wrap 32 mask)))
-(defhook nvn-command-buffer-clear-colorui (cb idx rgba mask)
+(defhook nvn-command-buffer-clear-colori "nvnCommandBufferClearColori"
+  :family command-buffer :ret :void :args ((cb :addr) (idx :i32) (rgba :addr) (mask :i32))
   (nvn-cmd-clear-color cb (wrap 32 idx) rgba (wrap 32 mask)))
-(defhook nvn-command-buffer-clear-buffer (cb addr sz value) (nvn-cmd-clear-buffer cb addr sz value))
-(defhook nvn-command-buffer-clear-texture (cb tex view region rgba mask)
+(defhook nvn-command-buffer-clear-colorui "nvnCommandBufferClearColorui"
+  :family command-buffer :ret :void :args ((cb :addr) (idx :i32) (rgba :addr) (mask :i32))
+  (nvn-cmd-clear-color cb (wrap 32 idx) rgba (wrap 32 mask)))
+(defhook nvn-command-buffer-clear-buffer "nvnCommandBufferClearBuffer"
+  :family command-buffer :ret :void :args ((cb :addr) (addr :u64) (sz :usize) (value :u32))
+  (nvn-cmd-clear-buffer cb addr sz value))
+(defhook nvn-command-buffer-clear-texture "nvnCommandBufferClearTexture"
+  :family command-buffer :ret :void :args ((cb :addr) (tex :addr) (view :addr) (region :addr) (rgba :addr) (mask :i32))
   (nvn-cmd-clear-texture cb tex view region rgba (wrap 32 mask)))
-(defhook nvn-command-buffer-clear-texturei (cb tex view region rgba mask)
+(defhook nvn-command-buffer-clear-texturei "nvnCommandBufferClearTexturei"
+  :family command-buffer :ret :void :args ((cb :addr) (tex :addr) (view :addr) (region :addr) (rgba :addr) (mask :i32))
   (nvn-cmd-clear-texture cb tex view region rgba (wrap 32 mask)))
-(defhook nvn-command-buffer-clear-textureui (cb tex view region rgba mask)
+(defhook nvn-command-buffer-clear-textureui "nvnCommandBufferClearTextureui"
+  :family command-buffer :ret :void :args ((cb :addr) (tex :addr) (view :addr) (region :addr) (rgba :addr) (mask :i32))
   (nvn-cmd-clear-texture cb tex view region rgba (wrap 32 mask)))
-(defhook nvn-command-buffer-draw-texture (cb handle dst src) (nvn-cmd-draw-texture cb handle dst src))
-(defhook nvn-command-buffer-report-counter (cb counter addr) (nvn-cmd-report-counter cb (wrap 32 counter) addr))
-(defhook nvn-command-buffer-report-value (cb value addr) (nvn-cmd-report-value cb value addr))
-(defhook nvn-command-buffer-reset-counter (cb counter) (nvn-cmd-reset-counter cb (wrap 32 counter)))
-(defhook nvn-command-buffer-begin-transform-feedback (cb control) (nvn-cmd-transform-feedback cb 0))
-(defhook nvn-command-buffer-end-transform-feedback (cb control) (nvn-cmd-transform-feedback cb 1))
-(defhook nvn-command-buffer-pause-transform-feedback (cb control) (nvn-cmd-transform-feedback cb 2))
-(defhook nvn-command-buffer-resume-transform-feedback (cb control) (nvn-cmd-transform-feedback cb 3))
-(defhook nvn-command-buffer-copy-commands (cb n handles) (nvn-cmd-copy-commands cb n handles))
-(defhook nvn-command-buffer-downsample (cb s d) (nvn-cmd-downsample cb s 0 d 0))
-(defhook nvn-command-buffer-downsample-texture-view (cb s sv d dv) (nvn-cmd-downsample cb s sv d dv))
-(defhook nvn-command-buffer-tiled-downsample (cb s d) (nvn-cmd-downsample cb s 0 d 0))
-(defhook nvn-command-buffer-tiled-downsample-texture-view (cb s sv d dv) (nvn-cmd-downsample cb s sv d dv))
+(defhook nvn-command-buffer-draw-texture "nvnCommandBufferDrawTexture"
+  :family command-buffer :ret :void :args ((cb :addr) (handle :u64) (dst :addr) (src :addr))
+  (nvn-cmd-draw-texture cb handle dst src))
+(defhook nvn-command-buffer-report-counter "nvnCommandBufferReportCounter"
+  :family command-buffer :ret :void :args ((cb :addr) (counter :i32) (addr :u64))
+  (nvn-cmd-report-counter cb (wrap 32 counter) addr))
+(defhook nvn-command-buffer-report-value "nvnCommandBufferReportValue"
+  :family command-buffer :ret :void :args ((cb :addr) (value :u32) (addr :u64))
+  (nvn-cmd-report-value cb value addr))
+(defhook nvn-command-buffer-reset-counter "nvnCommandBufferResetCounter"
+  :family command-buffer :ret :void :args ((cb :addr) (counter :i32))
+  (nvn-cmd-reset-counter cb (wrap 32 counter)))
+(defhook nvn-command-buffer-begin-transform-feedback "nvnCommandBufferBeginTransformFeedback"
+  :family command-buffer :ret :void :args ((cb :addr) (control :u64))
+  (nvn-cmd-transform-feedback cb 0))
+(defhook nvn-command-buffer-end-transform-feedback "nvnCommandBufferEndTransformFeedback"
+  :family command-buffer :ret :void :args ((cb :addr) (control :u64))
+  (nvn-cmd-transform-feedback cb 1))
+(defhook nvn-command-buffer-pause-transform-feedback "nvnCommandBufferPauseTransformFeedback"
+  :family command-buffer :ret :void :args ((cb :addr) (control :u64))
+  (nvn-cmd-transform-feedback cb 2))
+(defhook nvn-command-buffer-resume-transform-feedback "nvnCommandBufferResumeTransformFeedback"
+  :family command-buffer :ret :void :args ((cb :addr) (control :u64))
+  (nvn-cmd-transform-feedback cb 3))
+(defhook nvn-command-buffer-copy-commands "nvnCommandBufferCopyCommands"
+  :family command-buffer :ret :void :args ((cb :addr) (n :i32) (handles :addr))
+  (nvn-cmd-copy-commands cb n handles))
+(defhook nvn-command-buffer-downsample "nvnCommandBufferDownsample"
+  :family command-buffer :ret :void :args ((cb :addr) (s :addr) (d :addr))
+  (nvn-cmd-downsample cb s 0 d 0))
+(defhook nvn-command-buffer-downsample-texture-view "nvnCommandBufferDownsampleTextureView"
+  :family command-buffer :ret :void :args ((cb :addr) (s :addr) (sv :addr) (d :addr) (dv :addr))
+  (nvn-cmd-downsample cb s sv d dv))
+(defhook nvn-command-buffer-tiled-downsample "nvnCommandBufferTiledDownsample"
+  :family command-buffer :ret :void :args ((cb :addr) (s :addr) (d :addr))
+  (nvn-cmd-downsample cb s 0 d 0))
+(defhook nvn-command-buffer-tiled-downsample-texture-view "nvnCommandBufferTiledDownsampleTextureView"
+  :family command-buffer :ret :void :args ((cb :addr) (s :addr) (sv :addr) (d :addr) (dv :addr))
+  (nvn-cmd-downsample cb s sv d dv))
 
-(defhook nvn-command-buffer-draw-arrays-indirect (cb prim ind) (nvn-cmd-not-run 57 0))
-(defhook nvn-command-buffer-draw-elements-indirect (cb prim ty ib ind) (nvn-cmd-not-run 57 0))
-(defhook nvn-command-buffer-multi-draw-arrays-indirect-count (cb prim ind count mx stride) (nvn-cmd-not-run 57 0))
-(defhook nvn-command-buffer-multi-draw-elements-indirect-count (cb prim ty ib ind count mx stride)
+(defhook nvn-command-buffer-draw-arrays-indirect "nvnCommandBufferDrawArraysIndirect"
+  :family command-buffer :ret :void :args ((cb :addr) (prim :i32) (ind :u64))
   (nvn-cmd-not-run 57 0))
-(defhook nvn-command-buffer-dispatch-compute-indirect (cb ind) (nvn-cmd-not-run 57 0))
-(defhook nvn-command-buffer-draw-transform-feedback (cb prim control) (nvn-cmd-not-run 58 1))
-(defhook nvn-command-buffer-draw-mesh-tasks (cb first count) (nvn-cmd-not-run 59 2))
-(defhook nvn-command-buffer-draw-mesh-tasks3-d (cb x y z) (nvn-cmd-not-run 59 2))
-(defhook nvn-command-buffer-draw-mesh-tasks-indirect (cb ind) (nvn-cmd-not-run 59 2))
-(defhook nvn-command-buffer-draw-mesh-tasks3-dindirect (cb ind) (nvn-cmd-not-run 59 2))
-(defhook nvn-command-buffer-multi-draw-mesh-tasks-indirect (cb ind n stride) (nvn-cmd-not-run 59 2))
-(defhook nvn-command-buffer-multi-draw-mesh-tasks3-dindirect (cb ind n stride) (nvn-cmd-not-run 59 2))
-(defhook nvn-command-buffer-multi-draw-mesh-tasks-indirect-count (cb ind count mx stride) (nvn-cmd-not-run 59 2))
-(defhook nvn-command-buffer-multi-draw-mesh-tasks3-dindirect-count (cb ind count mx stride) (nvn-cmd-not-run 59 2))
-(defhook nvn-command-buffer-push-graphics-constants (cb table off bytes data) (nvn-cmd-not-run 60 3))
-(defhook nvn-command-buffer-push-compute-constants (cb table off bytes data) (nvn-cmd-not-run 60 3))
-(defhook nvn-command-buffer-evaluate-dlss (cb net params) (nvn-cmd-not-run 61 4))
-(defhook nvn-command-buffer-bind-acceleration-structure (cb) (nvn-cmd-not-run 62 5))
-(defhook nvn-command-buffer-build-acceleration-structures (cb) (nvn-cmd-not-run 62 5))
-(defhook nvn-command-buffer-compact-acceleration-structure (cb) (nvn-cmd-not-run 62 5))
+(defhook nvn-command-buffer-draw-elements-indirect "nvnCommandBufferDrawElementsIndirect"
+  :family command-buffer :ret :void :args ((cb :addr) (prim :i32) (ty :i32) (ib :u64) (ind :u64))
+  (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-multi-draw-arrays-indirect-count "nvnCommandBufferMultiDrawArraysIndirectCount"
+  :family command-buffer :ret :void :args ((cb :addr) (prim :i32) (ind :u64) (count :u64) (mx :i32) (stride :isize))
+  (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-multi-draw-elements-indirect-count "nvnCommandBufferMultiDrawElementsIndirectCount"
+  :family command-buffer :ret :void :args ((cb :addr) (prim :i32) (ty :i32) (ib :u64) (ind :u64) (count :u64) (mx :i32) (stride :isize))
+  (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-dispatch-compute-indirect "nvnCommandBufferDispatchComputeIndirect"
+  :family command-buffer :ret :void :args ((cb :addr) (ind :u64))
+  (nvn-cmd-not-run 57 0))
+(defhook nvn-command-buffer-draw-transform-feedback "nvnCommandBufferDrawTransformFeedback"
+  :family command-buffer :ret :void :args ((cb :addr) (prim :i32) (control :u64))
+  (nvn-cmd-not-run 58 1))
+(defhook nvn-command-buffer-draw-mesh-tasks "nvnCommandBufferDrawMeshTasks"
+  :family command-buffer :ret :void :args ((cb :addr) (first :i32) (count :i32))
+  (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-draw-mesh-tasks3-d "nvnCommandBufferDrawMeshTasks3D"
+  :family command-buffer :ret :void :args ((cb :addr) (x :i32) (y :i32) (z :i32))
+  (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-draw-mesh-tasks-indirect "nvnCommandBufferDrawMeshTasksIndirect"
+  :family command-buffer :ret :void :args ((cb :addr) (ind :u64))
+  (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-draw-mesh-tasks3-dindirect "nvnCommandBufferDrawMeshTasks3DIndirect"
+  :family command-buffer :ret :void :args ((cb :addr) (ind :u64))
+  (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-multi-draw-mesh-tasks-indirect "nvnCommandBufferMultiDrawMeshTasksIndirect"
+  :family command-buffer :ret :void :args ((cb :addr) (ind :u64) (n :i32) (stride :i64))
+  (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-multi-draw-mesh-tasks3-dindirect "nvnCommandBufferMultiDrawMeshTasks3DIndirect"
+  :family command-buffer :ret :void :args ((cb :addr) (ind :u64) (n :i32) (stride :i64))
+  (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-multi-draw-mesh-tasks-indirect-count "nvnCommandBufferMultiDrawMeshTasksIndirectCount"
+  :family command-buffer :ret :void :args ((cb :addr) (ind :u64) (count :u64) (mx :i32) (stride :i64))
+  (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-multi-draw-mesh-tasks3-dindirect-count "nvnCommandBufferMultiDrawMeshTasks3DIndirectCount"
+  :family command-buffer :ret :void :args ((cb :addr) (ind :u64) (count :u64) (mx :i32) (stride :i64))
+  (nvn-cmd-not-run 59 2))
+(defhook nvn-command-buffer-push-graphics-constants "nvnCommandBufferPushGraphicsConstants"
+  :family command-buffer :ret :void :args ((cb :addr) (table :i32) (off :i32) (bytes :i32) (data :addr))
+  (nvn-cmd-not-run 60 3))
+(defhook nvn-command-buffer-push-compute-constants "nvnCommandBufferPushComputeConstants"
+  :family command-buffer :ret :void :args ((cb :addr) (table :i32) (off :i32) (bytes :i32) (data :addr))
+  (nvn-cmd-not-run 60 3))
+(defhook nvn-command-buffer-evaluate-dlss "nvnCommandBufferEvaluateDlss"
+  :family dlss :ret :void :args ((cb :addr) (net :addr) (params :addr))
+  (nvn-cmd-not-run 61 4))
+(defhook nvn-command-buffer-bind-acceleration-structure "nvnCommandBufferBindAccelerationStructure"
+  :family command-buffer :ret :void :args ((cb :addr))
+  (nvn-cmd-not-run 62 5))
+(defhook nvn-command-buffer-build-acceleration-structures "nvnCommandBufferBuildAccelerationStructures"
+  :family command-buffer :ret :void :args ((cb :addr))
+  (nvn-cmd-not-run 62 5))
+(defhook nvn-command-buffer-compact-acceleration-structure "nvnCommandBufferCompactAccelerationStructure"
+  :family command-buffer :ret :void :args ((cb :addr))
+  (nvn-cmd-not-run 62 5))

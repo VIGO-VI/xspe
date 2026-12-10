@@ -102,37 +102,85 @@
 ;;; ---- sleeps and yields -----------------------------------------------------------------------------------------
 
 ;; TimeoutHelperImplByHorizon::Sleep, which nn::os::SleepThread is: svcSleepThread's
-(defhook os-sleep-thread (ns)
+(defhook os-sleep-thread "_ZN2nn2os11SleepThreadENS_8TimeSpanE"
+  :family os-sync :ret :void :args ((ns :i64))
   (cond ((> ns 0) (hook-block cpu wait-sleep 0 (ns-usec ns)))
         ((or (= ns 0) (= ns -1) (= ns -2)) (setq *sched-switch* 1))))
 
-(defhook os-yield-thread ()
+(defhook os-sleep-thread "_ZN2nn2os6detail26TimeoutHelperImplByHorizon5SleepENS_8TimeSpanE"
+  :family os-sync :ret :void :args ((ns :i64)))
+
+(defhook os-yield-thread "_ZN2nn2os11YieldThreadEv"
+  :family os-sync :ret :void :args ()
   (setq *sched-switch* 1))
 
-(defhook os-yield-impl (self)
+(defhook os-yield-impl "_ZN2nn2os6detail26ThreadManagerImplByHorizon11YieldThreadEv"
+  :family os-sync :ret :void :args ((self :addr))
   (setq *sched-switch* 1))
 
 ;;; ---- InternalCriticalSection ------------------------------------------------------------------------------------
 
-(defhook os-cs-init (cs) (ww32 cs 0))
-(defhook os-cs-enter (cs) (lock-enter cpu cs 0))
-(defhook os-cs-try-enter (cs) (if (lock-try cs) 1 0))
-(defhook os-cs-leave (cs) (lock-leave cs))
-(defhook os-cs-mine (cs) (if (lock-mine-p cs) 1 0))
+(defhook os-cs-init "_ZN2nn2os12SdkMutexType10InitializeEv"
+  :family os-sync :ret :void :args ((cs :addr))
+  (ww32 cs 0))
+
+(defhook os-cs-init "_ZN2nn2os6detail36InternalCriticalSectionImplByHorizon10InitializeEv"
+  :family os-sync :ret :void :args ((cs :addr)))
+
+(defhook os-cs-init "_ZN2nn2os6detail36InternalCriticalSectionImplByHorizonC1Ev"
+  :family os-sync :ret :void :args ((cs :addr)))
+
+(defhook os-cs-init "_ZN2nn2os6detail36InternalCriticalSectionImplByHorizonC2Ev"
+  :family os-sync :ret :void :args ((cs :addr)))
+(defhook os-cs-enter "_ZN2nn2os6detail36InternalCriticalSectionImplByHorizon5EnterEv"
+  :family os-sync :ret :void :args ((cs :addr))
+  (lock-enter cpu cs 0))
+(defhook os-cs-try-enter "_ZN2nn2os6detail36InternalCriticalSectionImplByHorizon8TryEnterEv"
+  :family os-sync :ret :bool :args ((cs :addr))
+  (if (lock-try cs) 1 0))
+(defhook os-cs-leave "_ZN2nn2os6detail36InternalCriticalSectionImplByHorizon5LeaveEv"
+  :family os-sync :ret :void :args ((cs :addr))
+  (lock-leave cs))
+(defhook os-cs-mine "_ZNK2nn2os6detail36InternalCriticalSectionImplByHorizon23IsLockedByCurrentThreadEv"
+  :family os-sync :ret :bool :args ((cs :addr))
+  (if (lock-mine-p cs) 1 0))
 
 ;;; ---- InternalConditionVariable ----------------------------------------------------------------------------------
 
-(defhook os-cv-init (cv) (ww32 cv 0))
-(defhook os-cv-signal (cv) (cv-signal (logand cv (lognot 3)) 1))
-(defhook os-cv-broadcast (cv) (cv-signal (logand cv (lognot 3)) -1))
+(defhook os-cv-init "_ZN2nn2os24SdkConditionVariableType10InitializeEv"
+  :family os-sync :ret :void :args ((cv :addr))
+  (ww32 cv 0))
 
-(defhook os-cv-wait (cv cs)
+(defhook os-cv-init "_ZN2nn2os6detail38InternalConditionVariableImplByHorizon10InitializeEv"
+  :family os-sync :ret :void :args ((cv :addr)))
+
+(defhook os-cv-init "_ZN2nn2os6detail38InternalConditionVariableImplByHorizonC1Ev"
+  :family os-sync :ret :void :args ((cv :addr)))
+
+(defhook os-cv-init "_ZN2nn2os6detail38InternalConditionVariableImplByHorizonC2Ev"
+  :family os-sync :ret :void :args ((cv :addr)))
+(defhook os-cv-signal "_ZN2nn2os24SdkConditionVariableType6SignalEv"
+  :family os-sync :ret :void :args ((cv :addr))
+  (cv-signal (logand cv (lognot 3)) 1))
+
+(defhook os-cv-signal "_ZN2nn2os6detail38InternalConditionVariableImplByHorizon6SignalEv"
+  :family os-sync :ret :void :args ((cv :addr)))
+(defhook os-cv-broadcast "_ZN2nn2os24SdkConditionVariableType9BroadcastEv"
+  :family os-sync :ret :void :args ((cv :addr))
+  (cv-signal (logand cv (lognot 3)) -1))
+
+(defhook os-cv-broadcast "_ZN2nn2os6detail38InternalConditionVariableImplByHorizon9BroadcastEv"
+  :family os-sync :ret :void :args ((cv :addr)))
+
+(defhook os-cv-wait "_ZN2nn2os6detail38InternalConditionVariableImplByHorizon4WaitEPNS1_23InternalCriticalSectionE"
+  :family os-sync :ret :void :args ((cv :addr) (cs :addr))
   (if (lock-mine-p cs) (cv-wait-on cpu cv cs 0 0) (hook-original cpu)))
 
 ;; until the tick the TimeoutHelper at HELPER holds (0: none left): 1 when
 ;; signaled, 0 when the time ran out; with no time left, 0 at once, the
 ;; lock held all along
-(defhook os-cv-timed-wait (cv cs helper)
+(defhook os-cv-timed-wait "_ZN2nn2os6detail38InternalConditionVariableImplByHorizon9TimedWaitEPNS1_23InternalCriticalSectionERKNS1_13TimeoutHelperE"
+  :family os-sync :ret :bool :args ((cv :addr) (cs :addr) (helper :addr))
   (cond ((hook-resumed) (if (= (hook-woke) rc-ok) 1 (progn (lock-enter cpu cs 0) 0)))
         ((not (lock-mine-p cs)) (hook-original cpu) 0)
         (t (let* ((tick (wr64 helper)) (usec (if (= tick 0) 0 (ticks-usec cpu tick))))
@@ -142,18 +190,22 @@
 
 ;;; ---- the SDK's own types ----------------------------------------------------------------------------------------
 
-(defhook os-sdk-mutex-lock (m)
+(defhook os-sdk-mutex-lock "_ZN2nn2os12SdkMutexType4LockEv"
+  :family os-sync :ret :void :args ((m :addr))
   (if (lock-mine-p m) (hook-original cpu) (lock-enter cpu m 0)))
 
-(defhook os-sdk-mutex-try-lock (m)
+(defhook os-sdk-mutex-try-lock "_ZN2nn2os12SdkMutexType7TryLockEv"
+  :family os-sync :ret :bool :args ((m :addr))
   (cond ((lock-mine-p m) (hook-original cpu) 0)
         ((lock-try m) 1)
         (t 0)))
 
-(defhook os-sdk-mutex-unlock (m)
+(defhook os-sdk-mutex-unlock "_ZN2nn2os12SdkMutexType6UnlockEv"
+  :family os-sync :ret :void :args ((m :addr))
   (if (lock-mine-p m) (lock-leave m) (hook-original cpu)))
 
-(defhook os-sdk-recursive-init (m)
+(defhook os-sdk-recursive-init "_ZN2nn2os21SdkRecursiveMutexType10InitializeEv"
+  :family os-sync :ret :void :args ((m :addr))
   (ww32 m 0)
   (ww32 (+ m 4) 0))
 
@@ -167,28 +219,33 @@
 
 ;; a thread that waits for the word is handed it with the count 0, and
 ;; runs the body again (resumed) to count its hold
-(defhook os-sdk-recursive-lock (m)
+(defhook os-sdk-recursive-lock "_ZN2nn2os21SdkRecursiveMutexType4LockEv"
+  :family os-sync :ret :void :args ((m :addr))
   (when (or (hook-resumed) (lock-mine-p m) (lock-enter cpu m 1))
     (recursive-more cpu m)))
 
-(defhook os-sdk-recursive-try-lock (m)
+(defhook os-sdk-recursive-try-lock "_ZN2nn2os21SdkRecursiveMutexType7TryLockEv"
+  :family os-sync :ret :bool :args ((m :addr))
   (if (or (lock-mine-p m) (lock-try m))
       (if (recursive-more cpu m) 1 0)
       0))
 
-(defhook os-sdk-recursive-unlock (m)
+(defhook os-sdk-recursive-unlock "_ZN2nn2os21SdkRecursiveMutexType6UnlockEv"
+  :family os-sync :ret :void :args ((m :addr))
   (if (not (lock-mine-p m))
       (hook-original cpu)
       (let ((n (wrap 32 (- (wr32 (+ m 4)) 1))))
         (ww32 (+ m 4) n)
         (when (= n 0) (lock-leave m)))))
 
-(defhook os-sdk-cv-wait (cv m)
+(defhook os-sdk-cv-wait "_ZN2nn2os24SdkConditionVariableType4WaitERNS0_12SdkMutexTypeE"
+  :family os-sync :ret :void :args ((cv :addr) (m :addr))
   (if (lock-mine-p m) (cv-wait-on cpu cv m 0 0) (hook-original cpu)))
 
 ;; a TimeSpan of 0 lets the mutex go and takes it again, and times out; a
 ;; negative one times out holding it
-(defhook os-sdk-cv-timed-wait (cv m ns)
+(defhook os-sdk-cv-timed-wait "_ZN2nn2os24SdkConditionVariableType9TimedWaitERNS0_12SdkMutexTypeENS_8TimeSpanE"
+  :family os-sync :ret :bool :args ((cv :addr) (m :addr) (ns :i64))
   (cond ((hook-resumed) (if (= (hook-woke) rc-ok) 1 (progn (lock-enter cpu m 0) 0)))
         ((not (lock-mine-p m)) (hook-original cpu) 0)
         ((< ns 0) 0)
@@ -197,7 +254,8 @@
 
 ;; the recursive mutex held once: its count 0 while the wait lets it go, 1
 ;; again when the thread comes back (resumed) with it
-(defhook os-sdk-cv-wait-recursive (cv m)
+(defhook os-sdk-cv-wait-recursive "_ZN2nn2os24SdkConditionVariableType4WaitERNS0_21SdkRecursiveMutexTypeE"
+  :family os-sync :ret :void :args ((cv :addr) (m :addr))
   (cond ((hook-resumed) (ww32 (+ m 4) 1))
         ((or (not (lock-mine-p m)) (/= (wr32 (+ m 4)) 1)) (hook-original cpu))
         (t (ww32 (+ m 4) 0) (cv-wait-on cpu cv m 0 1))))

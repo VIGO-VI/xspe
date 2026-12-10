@@ -111,35 +111,82 @@
 
 ;;; ---- the hooks ------------------------------------------------------------------------------------------------
 
-(defhook nvn-blend-state-set-advanced-mode (s mode) (nvn-blend-state-set-field s +blend-adv+ 6 (wrap 32 mode)))
-(defhook nvn-blend-state-get-advanced-mode (s) (nvn-blend-state-get-field s +blend-adv+ 6))
-(defhook nvn-blend-state-set-advanced-overlap (s overlap)
+(defhook nvn-blend-state-set-advanced-mode "nvnBlendStateSetAdvancedMode"
+  :family state :ret :void :args ((s :addr) (mode :i32))
+  (nvn-blend-state-set-field s +blend-adv+ 6 (wrap 32 mode)))
+(defhook nvn-blend-state-get-advanced-mode "nvnBlendStateGetAdvancedMode"
+  :family state :ret :i32 :args ((s :addr))
+  (nvn-blend-state-get-field s +blend-adv+ 6))
+(defhook nvn-blend-state-set-advanced-overlap "nvnBlendStateSetAdvancedOverlap"
+  :family state :ret :void :args ((s :addr) (overlap :i32))
   (nvn-blend-state-set-field s +blend-adv-ovl+ 2 (wrap 32 overlap)))
-(defhook nvn-blend-state-get-advanced-overlap (s) (nvn-blend-state-get-field s +blend-adv-ovl+ 2))
-(defhook nvn-blend-state-set-advanced-premultiplied-src (s on) (nvn-blend-state-set-field s +blend-adv-pms+ 1 on))
-(defhook nvn-blend-state-get-advanced-premultiplied-src (s) (nvn-blend-state-get-field s +blend-adv-pms+ 1))
-(defhook nvn-blend-state-set-advanced-normalized-dst (s on) (nvn-blend-state-set-field s +blend-adv-npm+ 1 on))
-(defhook nvn-blend-state-get-advanced-normalized-dst (s) (nvn-blend-state-get-field s +blend-adv-npm+ 1))
+(defhook nvn-blend-state-get-advanced-overlap "nvnBlendStateGetAdvancedOverlap"
+  :family state :ret :i32 :args ((s :addr))
+  (nvn-blend-state-get-field s +blend-adv-ovl+ 2))
+(defhook nvn-blend-state-set-advanced-premultiplied-src "nvnBlendStateSetAdvancedPremultipliedSrc"
+  :family state :ret :void :args ((s :addr) (on :bool))
+  (nvn-blend-state-set-field s +blend-adv-pms+ 1 on))
+(defhook nvn-blend-state-get-advanced-premultiplied-src "nvnBlendStateGetAdvancedPremultipliedSrc"
+  :family state :ret :bool :args ((s :addr))
+  (nvn-blend-state-get-field s +blend-adv-pms+ 1))
+(defhook nvn-blend-state-set-advanced-normalized-dst "nvnBlendStateSetAdvancedNormalizedDst"
+  :family state :ret :void :args ((s :addr) (on :bool))
+  (nvn-blend-state-set-field s +blend-adv-npm+ 1 on))
+(defhook nvn-blend-state-get-advanced-normalized-dst "nvnBlendStateGetAdvancedNormalizedDst"
+  :family state :ret :bool :args ((s :addr))
+  (nvn-blend-state-get-field s +blend-adv-npm+ 1))
 
-(defhook nvn-multisample-state-set-alpha-to-coverage-dither (s on) (nvn-ms-flag-set s +nvn-ms-a2c-dither+ on))
-(defhook nvn-multisample-state-get-alpha-to-coverage-dither (s) (nvn-ms-flag s +nvn-ms-a2c-dither+))
-(defhook nvn-multisample-state-set-raster-samples (s n) (nvn-multisample-state-set-raster-samples s n))
-(defhook nvn-multisample-state-get-raster-samples (s) (nr8 (+ s +ms-raster+)))
-(defhook nvn-multisample-state-set-coverage-modulation-mode (s mode)
+(defhook nvn-multisample-state-set-alpha-to-coverage-dither "nvnMultisampleStateSetAlphaToCoverageDither"
+  :family state :ret :void :args ((s :addr) (on :bool))
+  (nvn-ms-flag-set s +nvn-ms-a2c-dither+ on))
+(defhook nvn-multisample-state-get-alpha-to-coverage-dither "nvnMultisampleStateGetAlphaToCoverageDither"
+  :family state :ret :bool :args ((s :addr))
+  (nvn-ms-flag s +nvn-ms-a2c-dither+))
+(defhook nvn-multisample-state-set-raster-samples "nvnMultisampleStateSetRasterSamples"
+  :family state :ret :void :args ((s :addr) (n :i32))
+  (nvn-multisample-state-set-raster-samples s n))
+(defhook nvn-multisample-state-get-raster-samples "nvnMultisampleStateGetRasterSamples"
+  :family state :ret :i32 :args ((s :addr))
+  (nr8 (+ s +ms-raster+)))
+(defhook nvn-multisample-state-set-coverage-modulation-mode "nvnMultisampleStateSetCoverageModulationMode"
+  :family state :ret :void :args ((s :addr) (mode :i32))
   (nvn-multisample-state-set-coverage-modulation-mode s mode))
-(defhook nvn-multisample-state-get-coverage-modulation-mode (s) (nr8 (+ s +ms-coverage-mod+)))
-(defhook nvn-multisample-state-set-coverage-to-color-enable (s on) (nvn-ms-flag-set s +nvn-ms-cov-to-color+ on))
-(defhook nvn-multisample-state-get-coverage-to-color-enable (s) (nvn-ms-flag s +nvn-ms-cov-to-color+))
-(defhook nvn-multisample-state-set-coverage-to-color-output (s output)
+(defhook nvn-multisample-state-get-coverage-modulation-mode "nvnMultisampleStateGetCoverageModulationMode"
+  :family state :ret :i32 :args ((s :addr))
+  (nr8 (+ s +ms-coverage-mod+)))
+(defhook nvn-multisample-state-set-coverage-to-color-enable "nvnMultisampleStateSetCoverageToColorEnable"
+  :family state :ret :void :args ((s :addr) (on :bool))
+  (nvn-ms-flag-set s +nvn-ms-cov-to-color+ on))
+(defhook nvn-multisample-state-get-coverage-to-color-enable "nvnMultisampleStateGetCoverageToColorEnable"
+  :family state :ret :bool :args ((s :addr))
+  (nvn-ms-flag s +nvn-ms-cov-to-color+))
+(defhook nvn-multisample-state-set-coverage-to-color-output "nvnMultisampleStateSetCoverageToColorOutput"
+  :family state :ret :void :args ((s :addr) (output :i32))
   (nvn-multisample-state-set-coverage-to-color-output s output))
-(defhook nvn-multisample-state-get-coverage-to-color-output (s) (nr8 (+ s +ms-cov-out+)))
-(defhook nvn-multisample-state-set-sample-locations-enable (s on) (nvn-ms-flag-set s +nvn-ms-locations+ on))
-(defhook nvn-multisample-state-get-sample-locations-enable (s) (nvn-ms-flag s +nvn-ms-locations+))
-(defhook nvn-multisample-state-set-sample-locations-grid-enable (s on) (nvn-ms-flag-set s +nvn-ms-grid+ on))
-(defhook nvn-multisample-state-get-sample-locations-grid-enable (s) (nvn-ms-flag s +nvn-ms-grid+))
-(defhook nvn-multisample-state-set-coverage-truncation-enable (s on)
+(defhook nvn-multisample-state-get-coverage-to-color-output "nvnMultisampleStateGetCoverageToColorOutput"
+  :family state :ret :i32 :args ((s :addr))
+  (nr8 (+ s +ms-cov-out+)))
+(defhook nvn-multisample-state-set-sample-locations-enable "nvnMultisampleStateSetSampleLocationsEnable"
+  :family state :ret :void :args ((s :addr) (on :bool))
+  (nvn-ms-flag-set s +nvn-ms-locations+ on))
+(defhook nvn-multisample-state-get-sample-locations-enable "nvnMultisampleStateGetSampleLocationsEnable"
+  :family state :ret :bool :args ((s :addr))
+  (nvn-ms-flag s +nvn-ms-locations+))
+(defhook nvn-multisample-state-set-sample-locations-grid-enable "nvnMultisampleStateSetSampleLocationsGridEnable"
+  :family state :ret :void :args ((s :addr) (on :bool))
+  (nvn-ms-flag-set s +nvn-ms-grid+ on))
+(defhook nvn-multisample-state-get-sample-locations-grid-enable "nvnMultisampleStateGetSampleLocationsGridEnable"
+  :family state :ret :bool :args ((s :addr))
+  (nvn-ms-flag s +nvn-ms-grid+))
+(defhook nvn-multisample-state-set-coverage-truncation-enable "nvnMultisampleStateSetCoverageTruncationEnable"
+  :family state :ret :void :args ((s :addr) (on :bool))
   (nvn-multisample-state-set-coverage-truncation-enable s on))
-(defhook nvn-multisample-state-get-coverage-truncation-enable (s) (nvn-ms-flag s +nvn-ms-cov-trunc+))
-(defhook nvn-multisample-state-get-sample-locations-grid (s w h) (nvn-multisample-state-get-sample-locations-grid s w h))
-(defhook nvn-multisample-state-set-sample-locations (s first n xy)
+(defhook nvn-multisample-state-get-coverage-truncation-enable "nvnMultisampleStateGetCoverageTruncationEnable"
+  :family state :ret :bool :args ((s :addr))
+  (nvn-ms-flag s +nvn-ms-cov-trunc+))
+(defhook nvn-multisample-state-get-sample-locations-grid "nvnMultisampleStateGetSampleLocationsGrid"
+  :family state :ret :void :args ((s :addr) (w :addr) (h :addr))
+  (nvn-multisample-state-get-sample-locations-grid s w h))
+(defhook nvn-multisample-state-set-sample-locations "nvnMultisampleStateSetSampleLocations"
+  :family state :ret :void :args ((s :addr) (first :i32) (n :i32) (xy :addr))
   (nvn-multisample-state-set-sample-locations s first n xy))

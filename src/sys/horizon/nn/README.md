@@ -3,11 +3,11 @@
 
 Package `SYS.HORIZON.NN`. A hook takes a function that a program's module
 exports (nn::os's locks, the C library's, the allocators') at its entry,
-and does what the function does, on the guest's own data. The
-declarations are ScarletNX's `src/nx/nn/hooks.hook`, `pl.hook` and `audio.hook` ([SCARLETNX]):
-`tools/hookgen` writes them as Lisp forms into `gen/hooks.lisp`, which is
-committed (the target `horizon_hook_gen`, the test `horizon_hook_regen`).
-The bodies are `defhook` forms here. The hooks are the Switch's hle
+and does what the function does, on the guest's own data. Each
+function is declared once, by a `defhook` form with its prototype and,
+if it has one, its body ("Declarations" below); the declarations were
+first taken from ScarletNX's `src/nx/nn/hooks.hook`, `pl.hook`, `audio.hook`
+and `src/nx/gpu/nvn/nvn.hook` ([SCARLETNX]). The hooks are the Switch's hle
 (`XSPE_MACHINE_HLE_AREAS`, the `hle` switch: docs/design.md "HLE, MLE and
 LLE"): an area of its own, loaded after the kernel's, in the hle mode only;
 an mle build runs the SDK's own code on the kernel and services. The
@@ -17,8 +17,9 @@ again (the kernel's does nothing), as it does the trap `hook-trap`.
 | File | What |
 |---|---|
 | `package.lisp` | `SYS.HORIZON.NN` |
-| `hook.lisp` | the forms (`defhook-family`, `defhook-struct`, `defhook-decl`, `defhook`), the sites and the threads in a hook, a body's helpers: `hook-tag`, `hook-block`, `hook-block-resume`, `hook-original` |
-| `gen/hooks.lisp` | the declarations, from tools/hookgen: do not edit |
+| `hook.lisp` | the forms (`defhook-family`, `defhook-struct`, `defhook`), the sites and the threads in a hook, a body's helpers: `hook-tag`, `hook-block`, `hook-block-resume`, `hook-original` |
+| `structs.lisp` | the families and the layouts of the structs that the hooks read, for each range of versions |
+| `stubs/` | the functions declared with no body yet, one file for each family |
 | `core.lisp` | os_core: GetCurrentCoreNumber, the thread's core |
 | `os.lisp` | os_sync: SleepThread and the yields, InternalCriticalSection and InternalConditionVariable, SdkMutexType, SdkRecursiveMutexType, SdkConditionVariableType: the SDK's words with the kernel's waits (svcArbitrateLock's and Unlock's, svcWaitProcessWideKeyAtomic's, svcSignalProcessWideKey's) |
 | `light.lisp` | os_light: LightEvent (both layouts), LightSemaphore, LightMessageQueue: their waiter words with the kernel's address arbiter |
@@ -29,6 +30,29 @@ again (the kernel's does nothing), as it does the trap `hook-trap`.
 | `pl.lisp` | nn_pl: the Switch 2 SDK's GetBuiltInFontData and GetBuiltInFontDataSet, which do not map pl:u's shared fonts yet: no font for any type (false; a count of 0), said once. The shared font functions of the Switch's types have no body |
 | `audio.lisp` | nn_audio_in: ListAudioIns names the Switch 2's built-in "Microphone" (`+audio-in-microphone+`, params.lisp; none on the Switch); OpenAudioIn, its form with an event and OpenDefaultAudioIn fail with audio's NotFound (153-1), as the service answered |
 | `dispatch.lisp` | made from the table and the bodies at transpile time: the lookup of a symbol by its FNV-1a hash, the choice of the variant of a module's version, the run of a body; the SDK version of a module's middleware label; the install; the trap |
+
+## Declarations
+
+Each hooked function is one top-level `defhook` form (hook.lisp), which an
+outside tool reads without Lisp (`tools/ipclist`, the test
+`horizon_ipclist`): the handler and the symbol, literal, then a keyword
+plist of the prototype, then the body, if the form gives it:
+
+```lisp
+(defhook HANDLER "SYMBOL"
+  :family F :ret TYPE :args ((NAME TYPE) ...)
+  [:key :sdk|:nvn|:movie :lo #xMMmmpp :hi #xMMmmpp] [:layouts ((STRUCT INDEX) ...)]
+  [:pure 1] [:pattern 1] [:a32 1] [:check NAME]
+  BODY...)
+```
+
+A handler's body is given by one of its forms (its `:args` name the
+body's variables); the handler's other forms (another symbol, or another
+range of versions with other layouts) have none. A form with no body
+declares a function whose own code runs: `stubs/` by family, and the NVN
+functions' in src/sys/nx/nvn/decls.lisp (an NVN function is declared in
+the NVN area only, so a machine without it, the Ounce, has no NVN entry).
+The table is sorted by symbol, a symbol's entries by their first version.
 
 ## The mechanism
 

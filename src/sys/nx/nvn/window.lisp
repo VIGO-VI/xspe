@@ -323,30 +323,80 @@
 
 ;;; ---- the hooks (nvn.hook's family window, and the queue's acquire and present) -----------------------------
 
-(defhook nvn-window-builder-set-defaults (b) (nvn-window-builder-set-defaults b))
-(defhook nvn-window-builder-set-device (b d) (nvn-window-builder-set-device b d))
-(defhook nvn-window-builder-get-device (b) (nvn-window-builder-get-device b))
-(defhook nvn-window-builder-set-native-window (b w) (nvn-window-builder-set-native-window b w))
-(defhook nvn-window-builder-get-native-window (b) (nvn-window-builder-get-native-window b))
-(defhook nvn-window-builder-set-textures (b n textures) (nvn-window-builder-set-textures b n textures))
-(defhook nvn-window-builder-get-texture (b i) (nvn-window-builder-get-texture b i))
-(defhook nvn-window-builder-get-num-textures (b) (nvn-window-builder-get-num-textures b))
-(defhook nvn-window-builder-set-num-active-textures (b n) (nvn-window-builder-set-num-active-textures b n))
-(defhook nvn-window-builder-get-num-active-textures (b) (nvn-window-builder-get-num-active-textures b))
-(defhook nvn-window-builder-set-present-interval (b interval) (nvn-window-builder-set-present-interval b interval))
-(defhook nvn-window-builder-get-present-interval (b) (nvn-window-builder-get-present-interval b))
+(defhook nvn-window-builder-set-defaults "nvnWindowBuilderSetDefaults"
+  :family window :ret :void :args ((b :addr))
+  (nvn-window-builder-set-defaults b))
+(defhook nvn-window-builder-set-device "nvnWindowBuilderSetDevice"
+  :family window :ret :void :args ((b :addr) (d :addr))
+  (nvn-window-builder-set-device b d))
+(defhook nvn-window-builder-get-device "nvnWindowBuilderGetDevice"
+  :family window :ret :addr :args ((b :addr))
+  (nvn-window-builder-get-device b))
+(defhook nvn-window-builder-set-native-window "nvnWindowBuilderSetNativeWindow"
+  :family window :ret :void :args ((b :addr) (w :addr))
+  (nvn-window-builder-set-native-window b w))
+(defhook nvn-window-builder-get-native-window "nvnWindowBuilderGetNativeWindow"
+  :family window :ret :addr :args ((b :addr))
+  (nvn-window-builder-get-native-window b))
+(defhook nvn-window-builder-set-textures "nvnWindowBuilderSetTextures"
+  :family window :ret :void :args ((b :addr) (n :i32) (textures :addr))
+  (nvn-window-builder-set-textures b n textures))
+(defhook nvn-window-builder-get-texture "nvnWindowBuilderGetTexture"
+  :family window :ret :addr :args ((b :addr) (i :i32))
+  (nvn-window-builder-get-texture b i))
+(defhook nvn-window-builder-get-num-textures "nvnWindowBuilderGetNumTextures"
+  :family window :ret :i32 :args ((b :addr))
+  (nvn-window-builder-get-num-textures b))
+(defhook nvn-window-builder-set-num-active-textures "nvnWindowBuilderSetNumActiveTextures"
+  :family window :ret :void :args ((b :addr) (n :i32))
+  (nvn-window-builder-set-num-active-textures b n))
+(defhook nvn-window-builder-get-num-active-textures "nvnWindowBuilderGetNumActiveTextures"
+  :family window :ret :i32 :args ((b :addr))
+  (nvn-window-builder-get-num-active-textures b))
+(defhook nvn-window-builder-set-present-interval "nvnWindowBuilderSetPresentInterval"
+  :family window :ret :void :args ((b :addr) (interval :i32))
+  (nvn-window-builder-set-present-interval b interval))
+(defhook nvn-window-builder-get-present-interval "nvnWindowBuilderGetPresentInterval"
+  :family window :ret :i32 :args ((b :addr))
+  (nvn-window-builder-get-present-interval b))
 
-(defhook nvn-window-initialize (w b) (nvn-window-initialize w b))
-(defhook nvn-window-finalize (w) (nvn-window-finalize w))
-(defhook nvn-window-get-num-active-textures (w) (nvn-window-get-num-active-textures w))
-(defhook nvn-window-set-num-active-textures (w n) (nvn-window-set-num-active-textures w n))
-(defhook nvn-window-get-num-textures (w) (nvn-window-get-num-textures w))
-(defhook nvn-window-get-native-window (w) (nvn-window-get-native-window w))
-(defhook nvn-window-set-present-interval (w interval) (nvn-window-set-present-interval w interval))
-(defhook nvn-window-get-present-interval (w) (nvn-window-get-present-interval w))
-(defhook nvn-window-set-crop (w x y width height) (nvn-window-set-crop w x y width height))
-(defhook nvn-window-get-crop (w rect) (nvn-window-get-crop w rect))
-(defhook nvn-window-acquire-texture (w sync index) (nvn-window-acquire-texture w sync index))
+(defhook nvn-window-initialize "nvnWindowInitialize"
+  :family window :ret :bool :args ((w :addr) (b :addr))
+  (nvn-window-initialize w b))
+(defhook nvn-window-finalize "nvnWindowFinalize"
+  :family window :ret :void :args ((w :addr))
+  (nvn-window-finalize w))
+(defhook nvn-window-get-num-active-textures "nvnWindowGetNumActiveTextures"
+  :family window :ret :i32 :args ((w :addr))
+  (nvn-window-get-num-active-textures w))
+(defhook nvn-window-set-num-active-textures "nvnWindowSetNumActiveTextures"
+  :family window :ret :void :args ((w :addr) (n :i32))
+  (nvn-window-set-num-active-textures w n))
+(defhook nvn-window-get-num-textures "nvnWindowGetNumTextures"
+  :family window :ret :i32 :args ((w :addr))
+  (nvn-window-get-num-textures w))
+(defhook nvn-window-get-native-window "nvnWindowGetNativeWindow"
+  :family window :ret :addr :args ((w :addr))
+  (nvn-window-get-native-window w))
+(defhook nvn-window-set-present-interval "nvnWindowSetPresentInterval"
+  :family window :ret :void :args ((w :addr) (interval :i32))
+  (nvn-window-set-present-interval w interval))
+(defhook nvn-window-get-present-interval "nvnWindowGetPresentInterval"
+  :family window :ret :i32 :args ((w :addr))
+  (nvn-window-get-present-interval w))
+(defhook nvn-window-set-crop "nvnWindowSetCrop"
+  :family window :ret :void :args ((w :addr) (x :i32) (y :i32) (width :i32) (height :i32))
+  (nvn-window-set-crop w x y width height))
+(defhook nvn-window-get-crop "nvnWindowGetCrop"
+  :family window :ret :void :args ((w :addr) (rect :addr))
+  (nvn-window-get-crop w rect))
+(defhook nvn-window-acquire-texture "nvnWindowAcquireTexture"
+  :family window :ret :i32 :args ((w :addr) (sync :addr) (index :addr))
+  (nvn-window-acquire-texture w sync index))
 
-(defhook nvn-queue-acquire-texture (q w index) (nvn-queue-acquire-texture q w index))
-(defhook nvn-queue-present-texture (q w index) (nvn-queue-present-texture q w index))
+(defhook nvn-queue-acquire-texture "nvnQueueAcquireTexture"
+  :family queue :ret :i32 :args ((q :addr) (w :addr) (index :addr))
+  (nvn-queue-acquire-texture q w index))
+(defhook nvn-queue-present-texture "nvnQueuePresentTexture"
+  :family queue :ret :void :args ((q :addr) (w :addr) (index :i32))
+  (nvn-queue-present-texture q w index))

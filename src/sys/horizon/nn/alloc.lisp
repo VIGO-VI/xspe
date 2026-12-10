@@ -201,14 +201,18 @@
 
 ;;; ---- the C library's ----------------------------------------------------------------------------------------------
 
-(defhook alloc-malloc (size) (alloc-take size 16 0))
+(defhook alloc-malloc "malloc"
+  :family alloc :ret :addr :args ((size :u64))
+  (alloc-take size 16 0))
 
-(defhook alloc-calloc (count size)
+(defhook alloc-calloc "calloc"
+  :family alloc :ret :addr :args ((count :u64) (size :u64))
   (if (and (/= size 0) (> count (floor #xFFFFFFFFFFFFFFFF size)))
       0
       (alloc-take (* count size) 16 1)))
 
-(defhook alloc-realloc (p size)
+(defhook alloc-realloc "realloc"
+  :family alloc :ret :addr :args ((p :addr) (size :u64))
   (if (= p 0)
       (alloc-take size 16 0)
       (let ((o (alloc-own p)))
@@ -217,20 +221,63 @@
               ((= o 3) 0)
               (t (hook-original cpu) 0)))))
 
-(defhook alloc-free (p) (alloc-free-or-own cpu p))
-(defhook alloc-delete (p) (alloc-free-or-own cpu p))
+(defhook alloc-free "free"
+  :family alloc :ret :void :args ((p :addr))
+  (alloc-free-or-own cpu p))
+(defhook alloc-delete "_ZdaPv"
+  :family alloc :ret :void :args ((p :addr))
+  (alloc-free-or-own cpu p))
 
-(defhook alloc-aligned (align size)
+(defhook alloc-delete "_ZdaPvRKSt9nothrow_t"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdaPvSt11align_val_t"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdaPvSt11align_val_tRKSt9nothrow_t"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdaPvm"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdaPvmSt11align_val_t"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdlPv"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdlPvRKSt9nothrow_t"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdlPvSt11align_val_t"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdlPvSt11align_val_tRKSt9nothrow_t"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdlPvm"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-delete "_ZdlPvmSt11align_val_t"
+  :family alloc :ret :void :args ((p :addr)))
+
+(defhook alloc-aligned "aligned_alloc"
+  :family alloc :ret :addr :args ((align :u64) (size :u64))
   (if (pow2-p align) (alloc-take size align 0) 0))
 
-(defhook alloc-posix-memalign (out align size)
+(defhook alloc-aligned "memalign"
+  :family alloc :ret :addr :args ((align :u64) (size :u64)))
+
+(defhook alloc-posix-memalign "posix_memalign"
+  :family alloc :ret :i32 :args ((out :addr) (align :u64) (size :u64))
   (if (or (not (pow2-p align)) (/= (logand align 7) 0))
       +alloc-einval+
       (let ((p (alloc-take size align 0)))
         (declare (type (unsigned-byte 64) p))
         (if (= p 0) +alloc-enomem+ (progn (ww64 out p) 0)))))
 
-(defhook alloc-strdup (s)
+(defhook alloc-strdup "strdup"
+  :family alloc :ret :addr :args ((s :addr))
   (let ((n 0))
     (declare (type (unsigned-byte 64) n))
     (loop while (/= (wr8 (+ s n)) 0) do (setq n (+ n 1)))
@@ -239,7 +286,8 @@
       (when (/= p 0) (alloc-copy p s (+ n 1)))
       p)))
 
-(defhook alloc-strndup (s max)
+(defhook alloc-strndup "strndup"
+  :family alloc :ret :addr :args ((s :addr) (max :u64))
   (let ((n 0))
     (declare (type (unsigned-byte 64) n))
     (loop while (and (< n max) (/= (wr8 (+ s n)) 0)) do (setq n (+ n 1)))
@@ -254,18 +302,47 @@
 ;;; a live block as the allocator's, and give any other pointer to their own
 ;;; code. The results are the heap's: a size, or 0 and an errno.
 
-(defhook alloc-std-size (heap p)
+(defhook alloc-std-size "_ZN2nn7nlibsdk4heap11CentralHeap12GetAllocSizeEPKv"
+  :family alloc :ret :u64 :args ((heap :addr) (p :addr))
   (if (= (alloc-own p) 1) (alloc-usable p) (progn (hook-original cpu) 0)))
 
-(defhook alloc-heap-free (heap p)
+(defhook alloc-std-size "_ZN2nn7nlibsdk4heap12TlsHeapCache21GetAllocSizeFuncMode0EPS2_PKv"
+  :family alloc :ret :u64 :args ((cache :addr) (p :addr)))
+
+(defhook alloc-std-size "_ZN2nn7nlibsdk4heap12TlsHeapCache22GetAllocSizeFunc_Mode0EPS2_PKv"
+  :family alloc :ret :u64 :args ((cache :addr) (p :addr)))
+
+(defhook alloc-std-size "_ZNK2nn3mem17StandardAllocator9GetSizeOfEPKv"
+  :family alloc :ret :u64 :args ((self :addr) (p :addr)))
+
+(defhook alloc-heap-free "_ZN2nn7nlibsdk4heap11CentralHeap4FreeEPv"
+  :family alloc :ret :i32 :args ((heap :addr) (p :addr))
   (if (= (alloc-own p) 1) (progn (alloc-give p) 0) (progn (hook-original cpu) 0)))
 
-(defhook alloc-heap-free-size (heap p size)
+(defhook alloc-heap-free "_ZN2nn7nlibsdk4heap12TlsHeapCache13FreeFuncMode0I*EEiPS2_Pv"
+  :family alloc :ret :i32 :args ((cache :addr) (p :addr))
+  :pattern 1)
+
+(defhook alloc-heap-free "_ZN2nn7nlibsdk4heap12TlsHeapCache14FreeFunc_Mode0I*EEiPS2_Pv"
+  :family alloc :ret :i32 :args ((cache :addr) (p :addr))
+  :pattern 1)
+
+(defhook alloc-heap-free-size "_ZN2nn7nlibsdk4heap11CentralHeap12FreeWithSizeEPvm"
+  :family alloc :ret :i32 :args ((heap :addr) (p :addr) (size :u64))
   (if (= (alloc-own p) 1) (progn (alloc-give p) 0) (progn (hook-original cpu) 0)))
+
+(defhook alloc-heap-free-size "_ZN2nn7nlibsdk4heap12TlsHeapCache17FreeFuncSizeMode0I*EEiPS2_Pvm"
+  :family alloc :ret :i32 :args ((cache :addr) (p :addr) (size :u64))
+  :pattern 1)
+
+(defhook alloc-heap-free-size "_ZN2nn7nlibsdk4heap12TlsHeapCache18FreeFuncSize_Mode0I*EEiPS2_Pvm"
+  :family alloc :ret :i32 :args ((cache :addr) (p :addr) (size :u64))
+  :pattern 1)
 
 ;; the block resized at *OUT: 0, or ENOMEM with *OUT 0 and the block kept; a
 ;; size of 0 is EINVAL and one with its top bit set ENOMEM, *OUT untouched
-(defhook alloc-heap-realloc (heap p size out)
+(defhook alloc-heap-realloc "_ZN2nn7nlibsdk4heap11CentralHeap7ReallocEPvmPS3_"
+  :family alloc :ret :i32 :args ((heap :addr) (p :addr) (size :u64) (out :addr))
   (cond ((/= (alloc-own p) 1) (hook-original cpu) 0)
         ((= size 0) +alloc-einval+)
         ((/= (ash size -63) 0) +alloc-enomem+)
@@ -274,9 +351,25 @@
              (ww64 out r)
              (if (= r 0) +alloc-enomem+ 0)))))
 
+(defhook alloc-heap-realloc "_ZN2nn7nlibsdk4heap12TlsHeapCache16ReallocFuncMode0I*EEiPS2_PvmPS8_"
+  :family alloc :ret :i32 :args ((cache :addr) (p :addr) (size :u64) (out :addr))
+  :pattern 1)
+
+(defhook alloc-heap-realloc "_ZN2nn7nlibsdk4heap12TlsHeapCache17ReallocFunc_Mode0I*EEiPS2_PvmPS8_"
+  :family alloc :ret :i32 :args ((cache :addr) (p :addr) (size :u64) (out :addr))
+  :pattern 1)
+
 ;; a shrink in place: 0 when SIZE fits in the block, EINVAL when not
-(defhook alloc-heap-shrink (heap p size)
+(defhook alloc-heap-shrink "_ZN2nn7nlibsdk4heap11CentralHeap6ShrinkEPvm"
+  :family alloc :ret :i32 :args ((heap :addr) (p :addr) (size :u64))
   (cond ((/= (alloc-own p) 1) (hook-original cpu) 0)
         ((/= (ash size -63) 0) +alloc-enomem+)
         ((<= size (alloc-usable p)) 0)
         (t +alloc-einval+)))
+
+(defhook alloc-heap-shrink "_ZN2nn7nlibsdk4heap12TlsHeapCache15ShrinkFuncMode0EPS2_Pvm"
+  :family alloc :ret :i32 :args ((cache :addr) (p :addr) (size :u64)))
+
+(defhook alloc-heap-shrink "_ZN2nn7nlibsdk4heap12TlsHeapCache15ShrinkFuncMode0I*EEiPS2_Pvm"
+  :family alloc :ret :i32 :args ((cache :addr) (p :addr) (size :u64))
+  :pattern 1)

@@ -418,19 +418,11 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
     set_tests_properties(horizon_hid_layout_scarletnx PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 endif()
 # The committed tables made from ScarletNX against a fresh run of their generators on the tree XSPE_SCARLETNX_DIR
-# names (XSPE_REGEN, cmake/horizon.cmake): the SVC table (src/sys/horizon/gen/svc.lisp) and the nn hooks'
-# table (src/sys/horizon/nn/gen/hooks.lisp)
+# names (XSPE_REGEN, cmake/horizon.cmake): the SVC table (src/sys/horizon/gen/svc.lisp)
 if(XSPE_REGEN AND TARGET svcgen)
     add_test(NAME horizon_svc_regen
         COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:svcgen>;--out;@OUT@;${XSPE_SVCGEN_ARGS}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/svcgen/svc.lisp -DREF=${XSPE_SVC_LISP}
-            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
-endif()
-if(XSPE_REGEN AND TARGET hookgen)
-    add_test(NAME horizon_hook_regen
-        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:hookgen>;-o;@OUT@;${XSPE_HOOKGEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/hookgen/hooks.lisp
-            -DREF=${PROJECT_SOURCE_DIR}/src/sys/horizon/nn/gen/hooks.lisp
             -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
 endif()
 set(XSPE_HORIZON_PARAMS ${hz_params_build})

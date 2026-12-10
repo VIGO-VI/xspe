@@ -190,6 +190,18 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    build's kit.c), batches.txt (the order). Done 2026-12-10: every function of every library on the list has an HLE (real or
    defhle-todo; the stubs written once by a script into src/sys/ps5/hle/stubs.lisp).
    The HLE table holds up to 32768 functions (hle.lisp, +hle-max+).
+   - Area svc (branch hle-svc), stopped 2026-12-10. Done: ranks 0 and 1 of the list (KytyPS5 functions):
+     libSceFont (handles, metrics, strings, writing; no glyph images), libSceFontFt, libSceUsbd (all),
+     libSceBluetoothHid, libSceMbus device service, sceConvertKeycodeGetImeKeyboardType, libSceKeyboard,
+     libSceShare (rest), libSceSharePlay (all), sceGameUpdateAbortRequest, the login, sign-in, error and
+     text input dialog functions, libScePlayGo, libSceSystemGesture, libSceHmd2 and libSceVrTracker2.
+     Left of ranks 0/1: sceHmd2ReprojectionQueryBufferSizeAlign and ...QueryDisplayBufferSizeAlign (a struct
+     returned in RAX:RDX, no typed form for it). Left, in order: rank 2 (AnyPS5 functions) by library: Font
+     (86), VrTracker2 (75), Hmd (45), ShareUtility (18), ContentSearch (16), UsbStorage (13), Mouse (12),
+     Keyboard (the port and device calls), the remaining dialogs, Zlib (5), others in
+     ~/.cache/hleport/lists/svc.txt; then rank 3 for the libraries that have a file. Open questions: should
+     a registered VR tracker device report tracking at the origin (KytyPS5) or not connected (chosen)?
+     Should PlayGo read sce_sys/playgo-chunk.dat (today 0 chunks, Open NOT_STARTED)?
 2. **Rerun the game** once 1 is done, and find what the loader waits for (the NullReferenceException).
 3. **Simplifications made by the stub work** (each conservative; revisit when a game needs more):
    - Audio is paced but mute everywhere (AudioOut, AudioOut2 `ao2-host-grain`, AudioIn gives silence); Ajm,

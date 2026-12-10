@@ -11,7 +11,7 @@
 (defwin32-dll "msv1_0.dll" :path "C:\\Windows\\System32\\msv1_0.dll")
 
 ;;; STUBS (tools/winspec): 19. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DllMain" :private t :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr)))
+(defwin32-stdcall "DllMain" :private t :ret :i32 :args ((hinst :addr) (reason :u32) (reserved :addr)) :win-ret win-bool :win-args (win-hinstance win-dword win-void*))
 (defwin32-stub "LsaApCallPackage")
 (defwin32-stub "LsaApCallPackagePassthrough")
 (defwin32-stub "LsaApCallPackageUntrusted")
@@ -28,5 +28,5 @@
 (defwin32-stub "MsvValidateTarget")
 (defwin32-stub "SpInitialize")
 (defwin32-stub "SpInstanceInit")
-(defwin32-stdcall "SpLsaModeInitialize" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr) (ptr4 :addr)))
-(defwin32-stdcall "SpUserModeInitialize" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr) (ptr4 :addr)))
+(defwin32-stdcall "SpLsaModeInitialize" :ret :i32 :args ((lsa-version :u32) (package-version :addr) (table :addr) (table-count :addr)) :win-ret win-ntstatus :win-args (win-ulong win-ulong* win-secpkg_function_table** win-ulong*))
+(defwin32-stdcall "SpUserModeInitialize" :ret :i32 :args ((lsa-version :u32) (package-version :addr) (table :addr) (table-count :addr)) :win-ret win-ntstatus :win-args (win-ulong win-ulong* win-secpkg_user_function_table** win-ulong*))

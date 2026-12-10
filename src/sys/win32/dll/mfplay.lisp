@@ -11,9 +11,9 @@
 (defwin32-dll "mfplay.dll" :path "C:\\Windows\\System32\\mfplay.dll")
 
 ;;; STUBS (tools/winspec): 6. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "DllGetClassObject")
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "MFPCreateMediaPlayer" :ret :u64 :args ((wstr1 :addr) (long2 :i64) (long3 :i64) (ptr4 :addr) (long5 :i64) (ptr6 :addr)))
 (defwin32-stub "MFPCreateMediaPlayerEx")

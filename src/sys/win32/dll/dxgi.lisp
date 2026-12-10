@@ -14,6 +14,6 @@
 (defwin32-stdcall "CreateDXGIFactory" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
 (defwin32-stdcall "CreateDXGIFactory1" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
 (defwin32-stdcall "CreateDXGIFactory2" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "DXGID3D10CreateDevice" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr) (long4 :i64) (ptr5 :addr) (long6 :i64) (ptr7 :addr)))
-(defwin32-stdcall "DXGID3D10RegisterLayers" :ret :u64 :args ((ptr1 :addr) (long2 :i64)))
+(defwin32-stdcall "DXGID3D10CreateDevice" :ret :i32 :args ((d3d10core :addr) (factory :addr) (adapter :addr) (flags :u32) (feature-levels :addr) (level-count :u32) (device :addr)) :win-ret win-hresult :win-args (win-hmodule win-idxgifactory* win-idxgiadapter* win-unsigned-int win-d3d_feature_level* win-unsigned-int win-void**))
+(defwin32-stdcall "DXGID3D10RegisterLayers" :ret :i32 :args ((layers :addr) (layer-count :u32)) :win-ret win-hresult :win-args (win-struct-dxgi_device_layer* win-uint))
 (defwin32-stdcall "DXGIGetDebugInterface1" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr)))

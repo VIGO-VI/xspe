@@ -13,8 +13,8 @@
 ;;; STUBS (tools/winspec): 7. A stub says its name at its first call and returns 0.
 (defwin32-stub "PIDGenA")
 (defwin32-stub "PIDGenW")
-(defwin32-stdcall "PIDGenSimpA" :ret :u64 :args ((str1 :addr) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64) (long6 :i64) (long7 :i64) (long8 :i64) (long9 :i64)))
-(defwin32-stdcall "PIDGenSimpW" :ret :u64 :args ((wstr1 :addr) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64) (long6 :i64) (long7 :i64) (long8 :i64) (long9 :i64)))
+(defwin32-stdcall "PIDGenSimpA" :ret :i32 :args ((str :addr) (p1 :i32) (p2 :i32) (p3 :i32) (p4 :i32) (p5 :i32) (p6 :i32) (p7 :i32) (p8 :i32)) :win-ret win-int :win-args (win-lpcstr win-int win-int win-int win-int win-int win-int win-int win-int))
+(defwin32-stdcall "PIDGenSimpW" :ret :i32 :args ((str :addr) (p1 :i32) (p2 :i32) (p3 :i32) (p4 :i32) (p5 :i32) (p6 :i32) (p7 :i32) (p8 :i32)) :win-ret win-int :win-args (win-wchar* win-int win-int win-int win-int win-int win-int win-int win-int))
 (defwin32-stub "SetupPIDGenA")
 (defwin32-stub "SetupPIDGenW")
 (defwin32-stub "VerifyPIDSequenceW")

@@ -12,9 +12,9 @@
 
 ;;; STUBS (tools/winspec): 7. A stub says its name at its first call and returns 0.
 (defwin32-stdcall "EnumPropPages" :ordinal 1 :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64)))
-(defwin32-stdcall "drvCommConfigDialogW" :ordinal 2 :ret :u64 :args ((wstr1 :addr) (long2 :i64) (ptr3 :addr)))
-(defwin32-stdcall "drvCommConfigDialogA" :ordinal 3 :ret :u64 :args ((str1 :addr) (long2 :i64) (ptr3 :addr)))
-(defwin32-stdcall "drvSetDefaultCommConfigW" :ordinal 4 :ret :u64 :args ((wstr1 :addr) (ptr2 :addr) (long3 :i64)))
-(defwin32-stdcall "drvSetDefaultCommConfigA" :ordinal 5 :ret :u64 :args ((str1 :addr) (ptr2 :addr) (long3 :i64)))
-(defwin32-stdcall "drvGetDefaultCommConfigW" :ordinal 6 :ret :u64 :args ((wstr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "drvGetDefaultCommConfigA" :ordinal 7 :ret :u64 :args ((str1 :addr) (ptr2 :addr) (ptr3 :addr)))
+(defwin32-stdcall "drvCommConfigDialogW" :ordinal 2 :ret :u32 :args ((lpsz-name :addr) (h-wnd-parent :addr) (lp-comm-config :addr)) :win-ret win-dword :win-args (win-lpcwstr win-hwnd win-lpcommconfig))
+(defwin32-stdcall "drvCommConfigDialogA" :ordinal 3 :ret :u32 :args ((lpsz-name :addr) (h-wnd-parent :addr) (lp-comm-config :addr)) :win-ret win-dword :win-args (win-lpcstr win-hwnd win-lpcommconfig))
+(defwin32-stdcall "drvSetDefaultCommConfigW" :ordinal 4 :ret :i32 :args ((lpsz-device :addr) (lp-comm-config :addr) (dw-size :u32)) :win-ret win-bool :win-args (win-lpcwstr win-lpcommconfig win-dword))
+(defwin32-stdcall "drvSetDefaultCommConfigA" :ordinal 5 :ret :i32 :args ((lpsz-device :addr) (lp-comm-config :addr) (dw-size :u32)) :win-ret win-bool :win-args (win-lpcstr win-lpcommconfig win-dword))
+(defwin32-stdcall "drvGetDefaultCommConfigW" :ordinal 6 :ret :u32 :args ((lpsz-device :addr) (lp-comm-config :addr) (lpdw-size :addr)) :win-ret win-dword :win-args (win-lpcwstr win-lpcommconfig win-lpdword))
+(defwin32-stdcall "drvGetDefaultCommConfigA" :ordinal 7 :ret :u32 :args ((lpsz-device :addr) (lp-comm-config :addr) (lpdw-size :addr)) :win-ret win-dword :win-args (win-lpcstr win-lpcommconfig win-lpdword))

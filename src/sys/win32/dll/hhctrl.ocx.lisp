@@ -11,9 +11,9 @@
 (defwin32-dll "hhctrl.ocx" :path "C:\\Windows\\System32\\hhctrl.ocx")
 
 ;;; STUBS (tools/winspec): 6. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "doWinMain" :ordinal 13 :ret :u64 :args ((long1 :i64) (ptr2 :addr)))
-(defwin32-stdcall "HtmlHelpA" :ordinal 14 :ret :u64 :args ((ptr1 :addr) (str2 :addr) (long3 :i64) (long4 :i64)))
-(defwin32-stdcall "HtmlHelpW" :ordinal 15 :ret :u64 :args ((ptr1 :addr) (wstr2 :addr) (long3 :i64) (long4 :i64)))
+(defwin32-stdcall "doWinMain" :ordinal 13 :ret :i32 :args ((h-instance :addr) (sz-cmd-line :addr)) :win-ret win-int :win-args (win-hinstance win-lpstr))
+(defwin32-stdcall "HtmlHelpA" :ordinal 14 :ret :addr :args ((caller :addr) (filename :addr) (command :u32) (data :u64)) :win-ret win-hwnd :win-args (win-hwnd win-lpcstr win-uint win-dword_ptr))
+(defwin32-stdcall "HtmlHelpW" :ordinal 15 :ret :addr :args ((caller :addr) (filename :addr) (command :u32) (data :u64)) :win-ret win-hwnd :win-args (win-hwnd win-lpcwstr win-uint win-dword_ptr))
 (defwin32-stdcall "DllGetClassObject" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())

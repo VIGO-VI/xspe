@@ -67,7 +67,7 @@
 (defwin32-stub "#54" :ordinal 54 :noname t)
 (defwin32-stub "#55" :ordinal 55 :noname t)
 (defwin32-stub "#56" :ordinal 56 :noname t)
-(defwin32-stdcall "#57" :ordinal 57 :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (long4 :i64) (ptr5 :addr)) :noname t)
+(defwin32-stdcall "#57" :ordinal 57 :ret :i32 :args ((a1 :i32) (a2 :i32) (a3 :addr) (a4 :i32) (a5 :addr)) :win-ret win-long :win-args (win-long win-long win-lpvoid win-long win-lpvoid) :noname t)
 (defwin32-stub "#58" :ordinal 58 :noname t)
 (defwin32-stub "#59" :ordinal 59 :noname t)
 (defwin32-stub "#60" :ordinal 60 :noname t)

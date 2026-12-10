@@ -11,8 +11,8 @@
 (defwin32-dll "winnls32.dll" :path "C:\\Windows\\System32\\winnls32.dll")
 
 ;;; STUBS (tools/winspec): 7. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "WINNLS32EnableIME" :ordinal 1 :ret :u64 :args ((long1 :i64) (long2 :i64)))
-(defwin32-stdcall "WINNLS32GetEnableStatus" :ordinal 2 :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "WINNLS32EnableIME" :ordinal 1 :ret :i32 :args ((h-wnd :addr) (f-enable :i32)) :win-ret win-bool :win-args (win-hwnd win-bool))
+(defwin32-stdcall "WINNLS32GetEnableStatus" :ordinal 2 :ret :i32 :args ((h-wnd :addr)) :win-ret win-bool :win-args (win-hwnd))
 (defwin32-stub "WINNLS32GetIMEHotKey" :ordinal 3)
 (defwin32-stub "IMP32GetIME" :ordinal 21)
 (defwin32-stub "IMP32QueryIME" :ordinal 22)

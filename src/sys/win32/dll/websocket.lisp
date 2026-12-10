@@ -11,13 +11,13 @@
 (defwin32-dll "websocket.dll" :path "C:\\Windows\\System32\\websocket.dll")
 
 ;;; STUBS (tools/winspec): 13. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "WebSocketAbortHandle" :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "WebSocketAbortHandle" :ret :void :args ((handle :addr)) :win-ret win-void :win-args (win-web_socket_handle))
 (defwin32-stub "WebSocketBeginClientHandshake")
 (defwin32-stub "WebSocketBeginServerHandshake")
 (defwin32-stub "WebSocketCompleteAction")
-(defwin32-stdcall "WebSocketCreateClientHandle" :ret :u64 :args ((ptr1 :addr) (long2 :i64) (ptr3 :addr)))
+(defwin32-stdcall "WebSocketCreateClientHandle" :ret :i32 :args ((properties :addr) (count :u32) (handle :addr)) :win-ret win-hresult :win-args (win-pweb_socket_property win-ulong win-web_socket_handle*))
 (defwin32-stub "WebSocketCreateServerHandle")
-(defwin32-stdcall "WebSocketDeleteHandle" :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "WebSocketDeleteHandle" :ret :void :args ((handle :addr)) :win-ret win-void :win-args (win-web_socket_handle))
 (defwin32-stub "WebSocketEndClientHandshake")
 (defwin32-stub "WebSocketEndServerHandshake")
 (defwin32-stub "WebSocketGetAction")

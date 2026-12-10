@@ -11,7 +11,7 @@
 (defwin32-dll "winbrand.dll" :path "C:\\Windows\\System32\\winbrand.dll")
 
 ;;; STUBS (tools/winspec): 15. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "BrandingFormatString" :ret :u64 :args ((wstr1 :addr)))
+(defwin32-stdcall "BrandingFormatString" :ret :addr :args ((format :addr)) :win-ret win-lpwstr :win-args (win-lpwstr))
 (defwin32-stub "BrandingFormatStringForEdition")
 (defwin32-stub "BrandingLoadBitmap")
 (defwin32-stub "BrandingLoadCursor")

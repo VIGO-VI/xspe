@@ -11,6 +11,6 @@
 (defwin32-dll "ctapi32.dll" :path "C:\\Windows\\System32\\ctapi32.dll")
 
 ;;; STUBS (tools/winspec): 3. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "CT_close" :ret :u64 :args ((long1 :i64)))
-(defwin32-stdcall "CT_data" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr) (long4 :i64) (ptr5 :addr) (ptr6 :addr) (ptr7 :addr)))
-(defwin32-stdcall "CT_init" :ret :u64 :args ((long1 :i64) (long2 :i64)))
+(defwin32-stdcall "CT_close" :ret :i8 :args ((ctn :u16)) :win-ret win-is8 :win-args (win-iu16))
+(defwin32-stdcall "CT_data" :ret :i8 :args ((ctn :u16) (dad :addr) (sad :addr) (lenc :u16) (command :addr) (lenr :addr) (response :addr)) :win-ret win-is8 :win-args (win-iu16 win-iu8* win-iu8* win-iu16 win-iu8* win-iu16* win-iu8*))
+(defwin32-stdcall "CT_init" :ret :i8 :args ((ctn :u16) (pn :u16)) :win-ret win-is8 :win-args (win-iu16 win-iu16))

@@ -11,10 +11,10 @@
 (defwin32-dll "pstorec.dll" :path "C:\\Windows\\System32\\pstorec.dll")
 
 ;;; STUBS (tools/winspec): 7. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "DllGetClassObject" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "GetPStoreProvider")
-(defwin32-stdcall "PStoreCreateInstance" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr) (long4 :i64)))
+(defwin32-stdcall "PStoreCreateInstance" :ret :i32 :args ((pp-provider :addr) (p-provider-id :addr) (p-reserved :addr) (dw-flags :u32)) :win-ret win-hresult :win-args (win-ipstore** win-pst_providerid* win-void* win-dword))
 (defwin32-stub "PStoreEnumProviders")

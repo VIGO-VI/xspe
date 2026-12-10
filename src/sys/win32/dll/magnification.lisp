@@ -31,4 +31,4 @@
 (defwin32-stub "MagSetWindowSource")
 (defwin32-stub "MagSetWindowTransform")
 (defwin32-stub "MagShowSystemCursor")
-(defwin32-stdcall "MagUninitialize" :ret :u64 :args ())
+(defwin32-stdcall "MagUninitialize" :ret :i32 :args () :win-ret win-bool :win-args ())

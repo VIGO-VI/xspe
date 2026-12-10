@@ -30,7 +30,7 @@
 (defwin32-stdcall "DCompositionCreateDevice" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
 (defwin32-stub "DCompositionCreateSurfaceHandle")
 (defwin32-stub "DeserializeEffectDescription")
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "DllGetActivationFactory")
 (defwin32-stub "DllGetClassObject")
 (defwin32-stub "DwmEnableMMCSS")

@@ -11,6 +11,6 @@
 (defwin32-dll "midimap.dll" :path "C:\\Windows\\System32\\midimap.dll")
 
 ;;; STUBS (tools/winspec): 3. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DriverProc" :private t :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64)))
-(defwin32-stdcall "modMessage" :private t :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64)))
+(defwin32-stdcall "DriverProc" :private t :ret :i64 :args ((dw-dev-id :u64) (h-driv :addr) (w-msg :u32) (dw-param1 :i64) (dw-param2 :i64)) :win-ret win-lresult :win-args (win-dword_ptr win-hdrvr win-uint win-lparam win-lparam))
+(defwin32-stdcall "modMessage" :private t :ret :u32 :args ((w-dev-id :u32) (w-msg :u32) (dw-user :u64) (dw-param1 :u64) (dw-param2 :u64)) :win-ret win-dword :win-args (win-uint win-uint win-dword_ptr win-dword_ptr win-dword_ptr))
 (defwin32-stub "modmCallback")

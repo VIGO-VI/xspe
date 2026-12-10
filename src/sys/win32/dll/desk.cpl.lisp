@@ -11,4 +11,4 @@
 (defwin32-dll "desk.cpl" :path "C:\\Windows\\System32\\desk.cpl")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "CPlApplet" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64)))
+(defwin32-stdcall "CPlApplet" :ret :i32 :args ((hwnd :addr) (command :u32) (param1 :i64) (param2 :i64)) :win-ret win-long :win-args (win-hwnd win-uint win-lparam win-lparam))

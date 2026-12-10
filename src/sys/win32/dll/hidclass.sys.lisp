@@ -11,4 +11,4 @@
 (defwin32-dll "hidclass.sys" :path "C:\\Windows\\System32\\drivers\\hidclass.sys")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "HidRegisterMinidriver" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "HidRegisterMinidriver" :ret :i32 :args ((registration :addr)) :win-ret win-ntstatus :win-args (win-hid_minidriver_registration*))

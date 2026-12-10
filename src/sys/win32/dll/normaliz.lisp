@@ -11,8 +11,8 @@
 (defwin32-dll "normaliz.dll" :path "C:\\Windows\\System32\\normaliz.dll")
 
 ;;; STUBS (tools/winspec): 5. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "IdnToAscii" :ret :u64 :args ((long1 :i64) (wstr2 :addr) (long3 :i64) (ptr4 :addr) (long5 :i64)) :forward "kernel32.IdnToAscii")
-(defwin32-stdcall "IdnToNameprepUnicode" :ret :u64 :args ((long1 :i64) (wstr2 :addr) (long3 :i64) (ptr4 :addr) (long5 :i64)) :forward "kernel32.IdnToNameprepUnicode")
-(defwin32-stdcall "IdnToUnicode" :ret :u64 :args ((long1 :i64) (wstr2 :addr) (long3 :i64) (ptr4 :addr) (long5 :i64)) :forward "kernel32.IdnToUnicode")
-(defwin32-stdcall "IsNormalizedString" :ret :u64 :args ((long1 :i64) (wstr2 :addr) (long3 :i64)) :forward "kernel32.IsNormalizedString")
-(defwin32-stdcall "NormalizeString" :ret :u64 :args ((long1 :i64) (wstr2 :addr) (long3 :i64) (ptr4 :addr) (long5 :i64)) :forward "kernel32.NormalizeString")
+(defwin32-stdcall "IdnToAscii" :ret :i32 :args ((long1 :u32) (wstr2 :addr) (long3 :i32) (ptr4 :addr) (long5 :i32)) :win-ret win-int :win-args (win-dword win-lpcwstr win-int win-lpwstr win-int) :forward "kernel32.IdnToAscii")
+(defwin32-stdcall "IdnToNameprepUnicode" :ret :i32 :args ((long1 :u32) (wstr2 :addr) (long3 :i32) (ptr4 :addr) (long5 :i32)) :win-ret win-int :win-args (win-dword win-lpcwstr win-int win-lpwstr win-int) :forward "kernel32.IdnToNameprepUnicode")
+(defwin32-stdcall "IdnToUnicode" :ret :i32 :args ((long1 :u32) (wstr2 :addr) (long3 :i32) (ptr4 :addr) (long5 :i32)) :win-ret win-int :win-args (win-dword win-lpcwstr win-int win-lpwstr win-int) :forward "kernel32.IdnToUnicode")
+(defwin32-stdcall "IsNormalizedString" :ret :i32 :args ((long1 :i32) (wstr2 :addr) (long3 :i32)) :win-ret win-bool :win-args (win-norm_form win-lpcwstr win-int) :forward "kernel32.IsNormalizedString")
+(defwin32-stdcall "NormalizeString" :ret :i32 :args ((long1 :i32) (wstr2 :addr) (long3 :i32) (ptr4 :addr) (long5 :i32)) :win-ret win-int :win-args (win-norm_form win-lpcwstr win-int win-lpwstr win-int) :forward "kernel32.NormalizeString")

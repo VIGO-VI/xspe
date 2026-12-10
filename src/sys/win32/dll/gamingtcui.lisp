@@ -15,7 +15,7 @@
 (defwin32-stub "CheckGamingPrivilegeSilentlyForUser")
 (defwin32-stub "CheckGamingPrivilegeWithUI")
 (defwin32-stub "CheckGamingPrivilegeWithUIForUser")
-(defwin32-stdcall "ProcessPendingGameUI" :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "ProcessPendingGameUI" :ret :i32 :args ((wait-for-completion :i32)) :win-ret win-hresult :win-args (win-bool))
 (defwin32-stub "ShowChangeFriendRelationshipUI")
 (defwin32-stub "ShowChangeFriendRelationshipUIForUser")
 (defwin32-stub "ShowCustomizeUserProfileUI")

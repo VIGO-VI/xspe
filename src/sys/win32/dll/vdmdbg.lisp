@@ -13,8 +13,8 @@
 ;;; STUBS (tools/winspec): 19. A stub says its name at its first call and returns 0.
 (defwin32-stub "VDMBreakThread")
 (defwin32-stub "VDMDetectWOW")
-(defwin32-stdcall "VDMEnumProcessWOW" :ret :u64 :args ((ptr1 :addr) (long2 :i64)))
-(defwin32-stdcall "VDMEnumTaskWOW" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (long3 :i64)))
+(defwin32-stdcall "VDMEnumProcessWOW" :ret :i32 :args ((fp :addr) (lparam :i64)) :win-ret win-int :win-args (win-processenumproc win-lparam))
+(defwin32-stdcall "VDMEnumTaskWOW" :ret :i32 :args ((dw-process-id :u32) (fp :addr) (lparam :i64)) :win-ret win-int :win-args (win-dword win-taskenumproc win-lparam))
 (defwin32-stub "VDMEnumTaskWOWEx")
 (defwin32-stub "VDMGetModuleSelector")
 (defwin32-stub "VDMGetPointer")

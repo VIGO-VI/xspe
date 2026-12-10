@@ -11,8 +11,8 @@
 (defwin32-dll "d3d8.dll" :path "C:\\Windows\\System32\\d3d8.dll")
 
 ;;; STUBS (tools/winspec): 5. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "D3D8GetSWInfo" :ret :u64 :args ())
-(defwin32-stdcall "DebugSetMute" :ret :u64 :args ())
-(defwin32-stdcall "Direct3DCreate8" :ret :u64 :args ((long1 :i64)))
-(defwin32-stdcall "ValidatePixelShader" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64) (ptr4 :addr)))
-(defwin32-stdcall "ValidateVertexShader" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr) (long4 :i64) (ptr5 :addr)))
+(defwin32-stdcall "D3D8GetSWInfo" :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DebugSetMute" :ret :void :args () :win-ret win-void :win-args ())
+(defwin32-stdcall "Direct3DCreate8" :ret :addr :args ((sdk-version :u32)) :win-ret win-idirect3d8* :win-args (win-uint))
+(defwin32-stdcall "ValidatePixelShader" :ret :i32 :args ((ps-code :addr) (caps :addr) (return-error :i32) (errors :addr)) :win-ret win-hresult :win-args (win-dword* win-d3dcaps8* win-bool win-char**))
+(defwin32-stdcall "ValidateVertexShader" :ret :i32 :args ((vs-code :addr) (declaration :addr) (caps :addr) (return-error :i32) (errors :addr)) :win-ret win-hresult :win-args (win-dword* win-dword* win-d3dcaps8* win-bool win-char**))

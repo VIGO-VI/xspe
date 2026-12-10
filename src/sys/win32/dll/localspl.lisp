@@ -15,7 +15,7 @@
 (defwin32-stub "ControlPrintProcessor")
 (defwin32-stub "EnumPrintProcessorDatatypesW")
 (defwin32-stub "GetPrintProcessorCapabilities")
-(defwin32-stdcall "InitializePrintMonitor" :ret :u64 :args ((wstr1 :addr)))
+(defwin32-stdcall "InitializePrintMonitor" :ret :addr :args ((regroot :addr)) :win-ret win-lpmonitorex :win-args (win-lpwstr))
 (defwin32-stdcall "InitializePrintProvidor" :ret :u64 :args ((ptr1 :addr) (long2 :i64) (wstr3 :addr)))
 (defwin32-stub "OpenPrintProcessor")
 (defwin32-stub "PrintDocumentOnPrintProcessor")

@@ -11,4 +11,4 @@
 (defwin32-dll "mtxdm.dll" :path "C:\\Windows\\System32\\mtxdm.dll")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-cdecl "GetDispenserManager" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-cdecl "GetDispenserManager" :ret :i32 :args ((dispenser :addr)) :win-ret win-hresult :win-args (win-idispensermanager**))

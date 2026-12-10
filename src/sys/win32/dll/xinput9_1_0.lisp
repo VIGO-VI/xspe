@@ -11,7 +11,7 @@
 (defwin32-dll "xinput9_1_0.dll" :path "C:\\Windows\\System32\\xinput9_1_0.dll")
 
 ;;; STUBS (tools/winspec): 4. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "XInputGetCapabilities" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr)))
-(defwin32-stdcall "XInputGetDSoundAudioDeviceGuids" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "XInputSetState" :ret :u64 :args ((long1 :i64) (ptr2 :addr)))
-(defwin32-stdcall "XInputGetState" :ret :u64 :args ((long1 :i64) (ptr2 :addr)))
+(defwin32-stdcall "XInputGetCapabilities" :ret :u32 :args ((index :u32) (flags :u32) (caps :addr)) :win-ret win-dword :win-args (win-dword win-dword win-xinput_capabilities*))
+(defwin32-stdcall "XInputGetDSoundAudioDeviceGuids" :ret :u32 :args ((index :u32) (render-guid :addr) (capture-guid :addr)) :win-ret win-dword :win-args (win-dword win-guid* win-guid*))
+(defwin32-stdcall "XInputSetState" :ret :u32 :args ((index :u32) (vibration :addr)) :win-ret win-dword :win-args (win-dword win-xinput_vibration*))
+(defwin32-stdcall "XInputGetState" :ret :u32 :args ((index :u32) (state :addr)) :win-ret win-dword :win-args (win-dword win-xinput_state*))

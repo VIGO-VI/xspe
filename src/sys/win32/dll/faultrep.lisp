@@ -11,13 +11,13 @@
 (defwin32-dll "faultrep.dll" :path "C:\\Windows\\System32\\faultrep.dll")
 
 ;;; STUBS (tools/winspec): 14. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "AddERExcludedApplicationA" :ret :u64 :args ((str1 :addr)))
-(defwin32-stdcall "AddERExcludedApplicationW" :ret :u64 :args ((wstr1 :addr)))
+(defwin32-stdcall "AddERExcludedApplicationA" :ret :i32 :args ((lp-app-file-name :addr)) :win-ret win-bool :win-args (win-lpcstr))
+(defwin32-stdcall "AddERExcludedApplicationW" :ret :i32 :args ((lp-app-file-name :addr)) :win-ret win-bool :win-args (win-lpcwstr))
 (defwin32-stub "CreateMinidumpA")
 (defwin32-stub "CreateMinidumpW")
 (defwin32-stub "ReportEREvent")
 (defwin32-stub "ReportEREventDW")
-(defwin32-stdcall "ReportFault" :ret :u64 :args ((ptr1 :addr) (long2 :i64)))
+(defwin32-stdcall "ReportFault" :ret :i32 :args ((pep :addr) (dw-opt :u32)) :win-ret win-efaultrepretval :win-args (win-lpexception_pointers win-dword))
 (defwin32-stub "ReportFaultDWM")
 (defwin32-stub "ReportFaultFromQueue")
 (defwin32-stub "ReportFaultToQueue")

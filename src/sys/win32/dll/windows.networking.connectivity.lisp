@@ -12,11 +12,11 @@
 
 ;;; STUBS (tools/winspec): 10. A stub says its name at its first call and returns 0.
 (defwin32-stub "SetHostNameMediaStreamingMode")
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "DllGetActivationFactory" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
 (defwin32-stdcall "DllGetClassObject" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "FixDisabledComponentsForTeredo")
 (defwin32-stub "RefreshTeredoClientState")
 (defwin32-stub "TeredoExtAcquireTeredoConsumerHandle")

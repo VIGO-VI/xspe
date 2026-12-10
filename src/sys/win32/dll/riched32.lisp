@@ -11,4 +11,4 @@
 (defwin32-dll "riched32.dll" :path "C:\\Windows\\System32\\riched32.dll")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DllGetVersion" :ordinal 2 :private t :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "DllGetVersion" :ordinal 2 :private t :ret :i32 :args ((ptr1 :addr)) :win-ret win-hresult :win-args (win-dllversioninfo*))

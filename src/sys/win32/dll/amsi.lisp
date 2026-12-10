@@ -12,7 +12,7 @@
 
 ;;; STUBS (tools/winspec): 13. A stub says its name at its first call and returns 0.
 (defwin32-stdcall "AmsiCloseSession" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
-(defwin32-stdcall "AmsiInitialize" :ret :u64 :args ((wstr1 :addr) (ptr2 :addr)))
+(defwin32-stdcall "AmsiInitialize" :ret :i32 :args ((appname :addr) (context :addr)) :win-ret win-hresult :win-args (win-wchar* win-hamsicontext*))
 (defwin32-stdcall "AmsiOpenSession" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
 (defwin32-stdcall "AmsiScanBuffer" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64) (wstr4 :addr) (ptr5 :addr) (ptr6 :addr)))
 (defwin32-stdcall "AmsiScanString" :ret :u64 :args ((ptr1 :addr) (wstr2 :addr) (wstr3 :addr) (ptr4 :addr) (ptr5 :addr)))
@@ -20,7 +20,7 @@
 (defwin32-stub "AmsiUacScan")
 (defwin32-stub "AmsiUacUninitialize")
 (defwin32-stdcall "AmsiUninitialize" :ret :u64 :args ((ptr1 :addr)))
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "DllGetClassObject")
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())

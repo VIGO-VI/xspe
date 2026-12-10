@@ -29,6 +29,12 @@
 ;;;;   (defwin32-equate "NAME" :value N)                  an absolute symbol
 ;;;;   (defwin32-apiset "api-ms-win-..." :hosts ("kernelbase.dll" ...))   an API set and its host DLLs
 ;;;;
+;;;; A prototype made from Wine's C source also keeps its Windows types, for later analysis:
+;;;; :win-ret SYMBOL :win-args (SYMBOL ...), each win-<the C type> (win-dword, win-lpcwstr, win-void*;
+;;;; nil where the type was not read); types.lisp says what each one is:
+;;;;
+;;;;   (defwin32-type win-lpcwstr :hook :addr :kind :alias :c "LPCWSTR")
+;;;;
 ;;;; A DLL's resources (its .rsrc: string tables, version information, dialogs, menus) may be
 ;;;; described in its file too, by forms of their own (none yet; README.md).
 ;;;;
@@ -45,6 +51,7 @@
   (defvar *win32-exports* (make-hash-table :test #'equal) "\"dll!name\" -> its entry (a plist)")
   (defvar *win32-export-order* nil "(\"dll!name\" ...): the entries, newest first")
   (defvar *win32-apisets* (make-hash-table :test #'equal) "API set name -> its host DLLs")
+  (defvar *win32-types* (make-hash-table :test #'eq) "win-<type> -> (:hook TYPE :kind KIND :c WORDS ...)")
 
   (defun win32-key (dll name) (concatenate 'string (string-downcase dll) "!" name))
 
@@ -78,6 +85,7 @@
             (win32-record dll name (list :dll dll :name name :kind :function :conv conv
                                          :ordinal (getf plist :ordinal) :noname (getf plist :noname)
                                          :private (getf plist :private) :forward (getf plist :forward)
+                                         :win-ret (getf plist :win-ret) :win-args (getf plist :win-args)
                                          :proto plist :install install :body body)))))))
 
   (defun win32-def-data (kind form name plist)
@@ -113,4 +121,9 @@
 
 (defmacro defwin32-apiset (name &key hosts)
   (setf (gethash (string-downcase name) *win32-apisets*) hosts)
+  nil)
+
+(defmacro defwin32-type (sym &rest plist)
+  (when (gethash sym *win32-types*) (error "~S: defwin32-type twice" sym))
+  (setf (gethash sym *win32-types*) plist)
   nil)

@@ -11,4 +11,4 @@
 (defwin32-dll "bcryptprimitives.dll" :path "C:\\Windows\\System32\\bcryptprimitives.dll")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "ProcessPrng" :ret :u64 :args ((ptr1 :addr) (long2 :i64)))
+(defwin32-stdcall "ProcessPrng" :ret :i32 :args ((data :addr) (size :usize)) :win-ret win-bool :win-args (win-byte* win-size_t))

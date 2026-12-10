@@ -13,10 +13,10 @@
 ;;; STUBS (tools/winspec): 14. A stub says its name at its first call and returns 0.
 (defwin32-stub "QDLHPathDiagnostics")
 (defwin32-stub "QDLHStartDiagnosingPath")
-(defwin32-stdcall "QOSAddSocketToFlow" :ret :u64 :args ((ptr1 :addr) (long2 :i64) (ptr3 :addr) (long4 :i64) (long5 :i64) (ptr6 :addr)))
+(defwin32-stdcall "QOSAddSocketToFlow" :ret :i32 :args ((handle :addr) (socket :u64) (addr :addr) (traffictype :i32) (flags :u32) (flowid :addr)) :win-ret win-bool :win-args (win-handle win-socket win-psockaddr win-qos_traffic_type win-dword win-pqos_flowid))
 (defwin32-stub "QOSCancel")
-(defwin32-stdcall "QOSCloseHandle" :ret :u64 :args ((ptr1 :addr)))
-(defwin32-stdcall "QOSCreateHandle" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
+(defwin32-stdcall "QOSCloseHandle" :ret :i32 :args ((handle :addr)) :win-ret win-bool :win-args (win-handle))
+(defwin32-stdcall "QOSCreateHandle" :ret :i32 :args ((version :addr) (handle :addr)) :win-ret win-bool :win-args (win-pqos_version win-phandle))
 (defwin32-stub "QOSEnumerateFlows")
 (defwin32-stub "QOSNotifyFlow")
 (defwin32-stub "QOSQueryFlow")

@@ -11,10 +11,10 @@
 (defwin32-dll "netcfgx.dll" :path "C:\\Windows\\System32\\netcfgx.dll")
 
 ;;; STUBS (tools/winspec): 16. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "DllGetClassObject" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "HrDiAddComponentToINetCfg")
 (defwin32-stub "LanaCfgFromCommandArgs")
 (defwin32-stub "ModemClassCoInstaller")

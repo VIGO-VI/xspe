@@ -11,5 +11,5 @@
 (defwin32-dll "dplay.dll" :path "C:\\Windows\\System32\\dplay.dll")
 
 ;;; STUBS (tools/winspec): 2. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DirectPlayCreate" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)) :forward "dplayx.DirectPlayCreate")
+(defwin32-stdcall "DirectPlayCreate" :ret :i32 :args ((lp-guid :addr) (lplp-dp :addr) (p-unk :addr)) :win-ret win-hresult :win-args (win-lpguid win-lpdirectplay* win-iunknown*) :forward "dplayx.DirectPlayCreate")
 (defwin32-stdcall "DirectPlayEnumerate" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)) :forward "dplayx.DirectPlayEnumerate")

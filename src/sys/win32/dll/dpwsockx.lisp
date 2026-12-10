@@ -11,6 +11,6 @@
 (defwin32-dll "dpwsockx.dll" :path "C:\\Windows\\System32\\dpwsockx.dll")
 
 ;;; STUBS (tools/winspec): 3. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "SPInit" :ordinal 1 :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "SPInit" :ordinal 1 :ret :i32 :args ((ptr1 :addr)) :win-ret win-hresult :win-args (win-lpspinitdata))
 (defwin32-stub "DPWS_GetEnumPort" :ordinal 3)
 (defwin32-stub "DPWS_BuildIPMessageHeader" :ordinal 4)

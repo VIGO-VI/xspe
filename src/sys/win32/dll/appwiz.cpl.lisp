@@ -11,4 +11,4 @@
 (defwin32-dll "appwiz.cpl" :path "C:\\Windows\\System32\\appwiz.cpl")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "CPlApplet" :ordinal 1 :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64)))
+(defwin32-stdcall "CPlApplet" :ordinal 1 :ret :i32 :args ((hwnd-cpl :addr) (message :u32) (l-param1 :i64) (l-param2 :i64)) :win-ret win-long :win-args (win-hwnd win-uint win-lparam win-lparam))

@@ -20,7 +20,7 @@
 (defwin32-stub "RasDialDlgA")
 (defwin32-stub "RasDialDlgW")
 (defwin32-stub "RasEntryDlgA")
-(defwin32-stdcall "RasEntryDlgW" :ret :u64 :args ((wstr1 :addr) (wstr2 :addr) (ptr3 :addr)))
+(defwin32-stdcall "RasEntryDlgW" :ret :i32 :args ((phonebook :addr) (entry :addr) (lp-info :addr)) :win-ret win-bool :win-args (win-lpwstr win-lpwstr win-rasentrydlgw*))
 (defwin32-stub "RasMonitorDlgA")
 (defwin32-stub "RasMonitorDlgW")
 (defwin32-stub "RasPhonebookDlgA")

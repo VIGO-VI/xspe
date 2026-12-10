@@ -11,4 +11,4 @@
 (defwin32-dll "wevtsvc.dll" :path "C:\\Windows\\System32\\wevtsvc.dll")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "ServiceMain" :private t :ret :u64 :args ((long1 :i64) (ptr2 :addr)))
+(defwin32-stdcall "ServiceMain" :private t :ret :void :args ((argc :u32) (argv :addr)) :win-ret win-void :win-args (win-dword win-lpwstr*))

@@ -11,10 +11,10 @@
 (defwin32-dll "msctfmonitor.dll" :path "C:\\Windows\\System32\\msctfmonitor.dll")
 
 ;;; STUBS (tools/winspec): 7. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "DllGetClassObject")
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "DoMsCtfMonitor")
-(defwin32-stdcall "InitLocalMsCtfMonitor" :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "InitLocalMsCtfMonitor" :ret :i32 :args ((flags :u32)) :win-ret win-hresult :win-args (win-dword))
 (defwin32-stub "UnInitLocalMsCtfMonitor")

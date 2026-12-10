@@ -14,7 +14,7 @@
 (defwin32-stub "WinUsb_AbortPipe")
 (defwin32-stub "WinUsb_ControlTransfer")
 (defwin32-stub "WinUsb_FlushPipe")
-(defwin32-stdcall "WinUsb_Free" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "WinUsb_Free" :ret :i32 :args ((handle :addr)) :win-ret win-bool :win-args (win-winusb_interface_handle))
 (defwin32-stub "WinUsb_GetAssociatedInterface")
 (defwin32-stub "WinUsb_GetCurrentAlternateSetting")
 (defwin32-stub "WinUsb_GetDescriptor")

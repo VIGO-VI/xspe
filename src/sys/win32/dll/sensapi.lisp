@@ -11,6 +11,6 @@
 (defwin32-dll "sensapi.dll" :path "C:\\Windows\\System32\\sensapi.dll")
 
 ;;; STUBS (tools/winspec): 3. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "IsDestinationReachableA" :ret :u64 :args ((str1 :addr) (ptr2 :addr)))
-(defwin32-stdcall "IsDestinationReachableW" :ret :u64 :args ((wstr1 :addr) (ptr2 :addr)))
-(defwin32-stdcall "IsNetworkAlive" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "IsDestinationReachableA" :ret :i32 :args ((lpsz-destination :addr) (lp-qocinfo :addr)) :win-ret win-bool :win-args (win-lpcstr win-lpqocinfo))
+(defwin32-stdcall "IsDestinationReachableW" :ret :i32 :args ((lpsz-destination :addr) (lp-qocinfo :addr)) :win-ret win-bool :win-args (win-lpcwstr win-lpqocinfo))
+(defwin32-stdcall "IsNetworkAlive" :ret :i32 :args ((lpdw-flags :addr)) :win-ret win-bool :win-args (win-lpdword))

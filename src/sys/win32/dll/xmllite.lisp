@@ -12,8 +12,8 @@
 
 ;;; STUBS (tools/winspec): 6. A stub says its name at its first call and returns 0.
 (defwin32-stdcall "CreateXmlReader" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "CreateXmlReaderInputWithEncodingCodePage" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64) (long4 :i64) (wstr5 :addr) (ptr6 :addr)))
-(defwin32-stdcall "CreateXmlReaderInputWithEncodingName" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (wstr3 :addr) (long4 :i64) (wstr5 :addr) (ptr6 :addr)))
+(defwin32-stdcall "CreateXmlReaderInputWithEncodingCodePage" :ret :i32 :args ((stream :addr) (imalloc :addr) (codepage :u32) (hint :i32) (base-uri :addr) (input :addr)) :win-ret win-hresult :win-args (win-iunknown* win-imalloc* win-uint win-bool win-wchar* win-ixmlreaderinput**))
+(defwin32-stdcall "CreateXmlReaderInputWithEncodingName" :ret :i32 :args ((stream :addr) (imalloc :addr) (encoding :addr) (hint :i32) (base-uri :addr) (input :addr)) :win-ret win-hresult :win-args (win-iunknown* win-imalloc* win-wchar* win-bool win-wchar* win-ixmlreaderinput**))
 (defwin32-stdcall "CreateXmlWriter" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "CreateXmlWriterOutputWithEncodingCodePage" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64) (ptr4 :addr)))
-(defwin32-stdcall "CreateXmlWriterOutputWithEncodingName" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (wstr3 :addr) (ptr4 :addr)))
+(defwin32-stdcall "CreateXmlWriterOutputWithEncodingCodePage" :ret :i32 :args ((stream :addr) (imalloc :addr) (codepage :u32) (out :addr)) :win-ret win-hresult :win-args (win-iunknown* win-imalloc* win-uint win-ixmlwriteroutput**))
+(defwin32-stdcall "CreateXmlWriterOutputWithEncodingName" :ret :i32 :args ((stream :addr) (imalloc :addr) (encoding :addr) (out :addr)) :win-ret win-hresult :win-args (win-iunknown* win-imalloc* win-wchar* win-ixmlwriteroutput**))

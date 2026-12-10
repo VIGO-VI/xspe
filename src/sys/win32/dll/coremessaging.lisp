@@ -30,7 +30,7 @@
 (defwin32-stub "CoreUIUninitializeTestService")
 (defwin32-stdcall "CreateDispatcherQueueController" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (ptr4 :addr)))
 (defwin32-stub "CreateDispatcherQueueForCurrentThread")
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "DllGetActivationFactory" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
 (defwin32-stub "DllGetClassObject")
 (defwin32-stub "GetDispatcherQueueForCurrentThread")

@@ -11,7 +11,7 @@
 (defwin32-dll "inetmib1.dll" :path "C:\\Windows\\System32\\inetmib1.dll")
 
 ;;; STUBS (tools/winspec): 4. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "SnmpExtensionInit" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr)))
+(defwin32-stdcall "SnmpExtensionInit" :ret :i32 :args ((dw-uptime-reference :u32) (ph-subagent-trap-event :addr) (p-first-supported-region :addr)) :win-ret win-bool :win-args (win-dword win-handle* win-asnobjectidentifier*))
 (defwin32-stub "SnmpExtensionInitEx")
-(defwin32-stdcall "SnmpExtensionQuery" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr) (ptr4 :addr)))
+(defwin32-stdcall "SnmpExtensionQuery" :ret :i32 :args ((b-pdu-type :u8) (p-var-bind-list :addr) (p-error-status :addr) (p-error-index :addr)) :win-ret win-bool :win-args (win-byte win-snmpvarbindlist* win-asninteger32* win-asninteger32*))
 (defwin32-stub "SnmpExtensionTrap")

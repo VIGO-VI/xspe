@@ -11,7 +11,7 @@
 (defwin32-dll "hrtfapo.dll" :path "C:\\Windows\\System32\\hrtfapo.dll")
 
 ;;; STUBS (tools/winspec): 5. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "CreateHrtfApo" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
+(defwin32-stdcall "CreateHrtfApo" :ret :i32 :args ((init :addr) (xapo :addr)) :win-ret win-hresult :win-args (win-hrtfapoinit* win-ixapo**))
 (defwin32-stub "CreateHrtfApoWithDatasetType")
 (defwin32-stub "CreateHrtfEngineFactory")
 (defwin32-stub "IsHrtfApoAvailable")

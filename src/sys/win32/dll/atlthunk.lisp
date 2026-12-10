@@ -11,7 +11,7 @@
 (defwin32-dll "atlthunk.dll" :path "C:\\Windows\\System32\\atlthunk.dll")
 
 ;;; STUBS (tools/winspec): 4. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "AtlThunk_AllocateData" :ret :u64 :args ())
-(defwin32-stdcall "AtlThunk_DataToCode" :ret :u64 :args ((ptr1 :addr)))
-(defwin32-stdcall "AtlThunk_FreeData" :ret :u64 :args ((ptr1 :addr)))
-(defwin32-stdcall "AtlThunk_InitData" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64)))
+(defwin32-stdcall "AtlThunk_AllocateData" :ret :addr :args () :win-ret win-atlthunkdata_t* :win-args ())
+(defwin32-stdcall "AtlThunk_DataToCode" :ret :addr :args ((thunk :addr)) :win-ret win-wndproc :win-args (win-atlthunkdata_t*))
+(defwin32-stdcall "AtlThunk_FreeData" :ret :void :args ((thunk :addr)) :win-ret win-void :win-args (win-atlthunkdata_t*))
+(defwin32-stdcall "AtlThunk_InitData" :ret :void :args ((thunk :addr) (proc :addr) (arg :usize)) :win-ret win-void :win-args (win-atlthunkdata_t* win-void* win-size_t))

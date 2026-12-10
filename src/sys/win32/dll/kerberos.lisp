@@ -13,10 +13,10 @@
 ;;; STUBS (tools/winspec): 11. A stub says its name at its first call and returns 0.
 (defwin32-stub "SpInitialize" :ordinal 1)
 (defwin32-stub "KerbDomainChangeCallback" :ordinal 2)
-(defwin32-stdcall "SpLsaModeInitialize" :ordinal 3 :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr) (ptr4 :addr)))
-(defwin32-stdcall "SpUserModeInitialize" :ordinal 4 :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr) (ptr4 :addr)))
+(defwin32-stdcall "SpLsaModeInitialize" :ordinal 3 :ret :i32 :args ((lsa-version :u32) (package-version :addr) (table :addr) (table-count :addr)) :win-ret win-ntstatus :win-args (win-ulong win-pulong win-psecpkg_function_table* win-pulong))
+(defwin32-stdcall "SpUserModeInitialize" :ordinal 4 :ret :i32 :args ((lsa-version :u32) (package-version :addr) (table :addr) (table-count :addr)) :win-ret win-ntstatus :win-args (win-ulong win-pulong win-psecpkg_user_function_table* win-pulong))
 (defwin32-stub "SpInstanceInit" :ordinal 32)
-(defwin32-stdcall "DllMain" :private t :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr)))
+(defwin32-stdcall "DllMain" :private t :ret :i32 :args ((hinst :addr) (reason :u32) (reserved :addr)) :win-ret win-bool :win-args (win-hinstance win-dword win-lpvoid))
 (defwin32-stub "KerbCreateTokenFromTicket")
 (defwin32-stub "KerbIsInitialized")
 (defwin32-stub "KerbKdcCallBack")

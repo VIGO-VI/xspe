@@ -11,10 +11,10 @@
 (defwin32-dll "msvcp140_1.dll" :path "C:\\Windows\\System32\\msvcp140_1.dll")
 
 ;;; STUBS (tools/winspec): 7. A stub says its name at its first call and returns 0.
-(defwin32-cdecl "_Aligned_get_default_resource" :ret :u64 :args ())
-(defwin32-cdecl "_Aligned_new_delete_resource" :ret :u64 :args ())
-(defwin32-cdecl "_Aligned_set_default_resource" :ret :u64 :args ((ptr1 :addr)))
-(defwin32-cdecl "_Unaligned_get_default_resource" :ret :u64 :args ())
-(defwin32-cdecl "_Unaligned_new_delete_resource" :ret :u64 :args ())
-(defwin32-cdecl "_Unaligned_set_default_resource" :ret :u64 :args ((ptr1 :addr)))
-(defwin32-cdecl "null_memory_resource" :ret :u64 :args ())
+(defwin32-cdecl "_Aligned_get_default_resource" :ret :addr :args () :win-ret win-memory_resource* :win-args ())
+(defwin32-cdecl "_Aligned_new_delete_resource" :ret :addr :args () :win-ret win-memory_resource* :win-args ())
+(defwin32-cdecl "_Aligned_set_default_resource" :ret :addr :args ((res :addr)) :win-ret win-memory_resource* :win-args (win-memory_resource*))
+(defwin32-cdecl "_Unaligned_get_default_resource" :ret :addr :args () :win-ret win-memory_resource* :win-args ())
+(defwin32-cdecl "_Unaligned_new_delete_resource" :ret :addr :args () :win-ret win-memory_resource* :win-args ())
+(defwin32-cdecl "_Unaligned_set_default_resource" :ret :addr :args ((res :addr)) :win-ret win-memory_resource* :win-args (win-memory_resource*))
+(defwin32-cdecl "null_memory_resource" :ret :addr :args () :win-ret win-memory_resource* :win-args ())

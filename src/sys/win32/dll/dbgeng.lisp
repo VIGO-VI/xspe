@@ -16,4 +16,4 @@
 (defwin32-stub "DebugConnectWide")
 (defwin32-stdcall "DebugCreate" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
 (defwin32-stdcall "DebugCreateEx" :ret :u64 :args ((ptr1 :addr) (long2 :i64) (ptr3 :addr)))
-(defwin32-stdcall "DebugExtensionInitialize" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
+(defwin32-stdcall "DebugExtensionInitialize" :ret :i32 :args ((p-version :addr) (p-flags :addr)) :win-ret win-hresult :win-args (win-ulong* win-ulong*))

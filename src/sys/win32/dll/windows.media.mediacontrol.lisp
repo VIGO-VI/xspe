@@ -19,6 +19,6 @@
 (defwin32-stub "CreateRenderAudioStateMonitorForCategory")
 (defwin32-stub "CreateRenderAudioStateMonitorForCategoryAndDeviceId")
 (defwin32-stub "CreateRenderAudioStateMonitorForCategoryAndDeviceRole")
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "DllGetActivationFactory" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
 (defwin32-stdcall "DllGetClassObject" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))

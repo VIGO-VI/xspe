@@ -18,5 +18,5 @@
 (defwin32-stub "CryptSIPPutSignedDataMsg")
 (defwin32-stub "CryptSIPRemoveSignedDataMsg")
 (defwin32-stub "CryptSIPVerifyIndirectData")
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())

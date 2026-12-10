@@ -36,5 +36,5 @@
 (defwin32-stdcall "CPSetProvParam" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (long4 :i64)) :forward "rsaenh.CPSetProvParam")
 (defwin32-stdcall "CPSignHash" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (wstr4 :addr) (long5 :i64) (ptr6 :addr) (ptr7 :addr)) :forward "rsaenh.CPSignHash")
 (defwin32-stdcall "CPVerifySignature" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (long4 :i64) (long5 :i64) (wstr6 :addr) (long7 :i64)) :forward "rsaenh.CPVerifySignature")
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args () :forward "rsaenh.DllRegisterServer")
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args () :forward "rsaenh.DllUnregisterServer")
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args () :forward "rsaenh.DllRegisterServer")
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args () :forward "rsaenh.DllUnregisterServer")

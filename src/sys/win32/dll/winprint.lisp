@@ -11,10 +11,10 @@
 (defwin32-dll "winprint.dll" :path "C:\\Windows\\System32\\winprint.dll")
 
 ;;; STUBS (tools/winspec): 7. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "ClosePrintProcessor" :ret :u64 :args ((ptr1 :addr)))
-(defwin32-stdcall "ControlPrintProcessor" :ret :u64 :args ((ptr1 :addr) (long2 :i64)))
-(defwin32-stdcall "EnumPrintProcessorDatatypesW" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64) (ptr4 :addr) (long5 :i64) (ptr6 :addr) (ptr7 :addr)))
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "ClosePrintProcessor" :ret :i32 :args ((pp :addr)) :win-ret win-bool :win-args (win-handle))
+(defwin32-stdcall "ControlPrintProcessor" :ret :i32 :args ((pp :addr) (cmd :u32)) :win-ret win-bool :win-args (win-handle win-dword))
+(defwin32-stdcall "EnumPrintProcessorDatatypesW" :ret :i32 :args ((server :addr) (name :addr) (level :u32) (datatypes :addr) (size :u32) (needed :addr) (no :addr)) :win-ret win-bool :win-args (win-wchar* win-wchar* win-dword win-byte* win-dword win-dword* win-dword*))
 (defwin32-stub "GetPrintProcessorCapabilities")
-(defwin32-stdcall "OpenPrintProcessor" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
-(defwin32-stdcall "PrintDocumentOnPrintProcessor" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
+(defwin32-stdcall "OpenPrintProcessor" :ret :addr :args ((port :addr) (open-data :addr)) :win-ret win-handle :win-args (win-wchar* win-printprocessoropendata*))
+(defwin32-stdcall "PrintDocumentOnPrintProcessor" :ret :i32 :args ((pp :addr) (doc-name :addr)) :win-ret win-bool :win-args (win-handle win-wchar*))

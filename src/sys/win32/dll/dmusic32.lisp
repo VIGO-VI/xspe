@@ -11,5 +11,5 @@
 (defwin32-dll "dmusic32.dll" :path "C:\\Windows\\System32\\dmusic32.dll")
 
 ;;; STUBS (tools/winspec): 2. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "CreateCDirectMusicEmulatePort" :ordinal 1 :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "EnumLegacyDevices" :ordinal 2 :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
+(defwin32-stdcall "CreateCDirectMusicEmulatePort" :ordinal 1 :ret :i32 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)) :win-ret win-hresult :win-args (win-lpvoid win-lpvoid win-lpvoid))
+(defwin32-stdcall "EnumLegacyDevices" :ordinal 2 :ret :i32 :args ((ptr1 :addr) (ptr2 :addr)) :win-ret win-hresult :win-args (win-lpvoid win-lpvoid))

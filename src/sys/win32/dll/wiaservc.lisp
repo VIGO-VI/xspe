@@ -11,9 +11,9 @@
 (defwin32-dll "wiaservc.dll" :path "C:\\Windows\\System32\\wiaservc.dll")
 
 ;;; STUBS (tools/winspec): 57. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "ServiceMain" :private t :ret :u64 :args ((long1 :i64) (ptr2 :addr)))
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "ServiceMain" :private t :ret :void :args ((dw-argc :u32) (lpsz-argv :addr)) :win-ret win-void :win-args (win-dword win-lpwstr*))
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stub "wiasCreateChildAppItem")
 (defwin32-stub "wiasCreateDrvItem")
 (defwin32-stub "wiasCreateLogInstance")

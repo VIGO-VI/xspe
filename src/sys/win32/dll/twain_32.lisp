@@ -11,4 +11,4 @@
 (defwin32-dll "twain_32.dll" :path "C:\\Windows\\System32\\twain_32.dll")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DSM_Entry" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64) (long4 :i64) (long5 :i64) (ptr6 :addr)))
+(defwin32-stdcall "DSM_Entry" :ret :u16 :args ((p-origin :addr) (p-dest :addr) (dg :u32) (dat :u16) (msg :u16) (p-data :addr)) :win-ret win-tw_uint16 :win-args (win-ptw_identity win-ptw_identity win-tw_uint32 win-tw_uint16 win-tw_uint16 win-tw_memref))

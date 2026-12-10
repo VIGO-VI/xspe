@@ -11,10 +11,10 @@
 (defwin32-dll "wnaspi32.dll" :path "C:\\Windows\\System32\\wnaspi32.dll")
 
 ;;; STUBS (tools/winspec): 7. A stub says its name at its first call and returns 0.
-(defwin32-cdecl "GetASPI32SupportInfo" :ordinal 1 :ret :u64 :args ())
-(defwin32-cdecl "SendASPI32Command" :ordinal 2 :ret :u64 :args ((ptr1 :addr)))
-(defwin32-cdecl "GetASPI32DLLVersion" :ordinal 4 :ret :u64 :args ())
+(defwin32-cdecl "GetASPI32SupportInfo" :ordinal 1 :ret :u32 :args () :win-ret win-dword :win-args ())
+(defwin32-cdecl "SendASPI32Command" :ordinal 2 :ret :u32 :args ((lp-srb :addr)) :win-ret win-dword :win-args (win-lpsrb))
+(defwin32-cdecl "GetASPI32DLLVersion" :ordinal 4 :ret :u32 :args () :win-ret win-dword :win-args ())
 (defwin32-stub "RegisterWOWPost" :ordinal 6)
-(defwin32-cdecl "TranslateASPI32Address" :ordinal 7 :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
-(defwin32-cdecl "GetASPI32Buffer" :ordinal 8 :ret :u64 :args ((ptr1 :addr)))
-(defwin32-cdecl "FreeASPI32Buffer" :ordinal 14 :ret :u64 :args ((ptr1 :addr)))
+(defwin32-cdecl "TranslateASPI32Address" :ordinal 7 :ret :i32 :args ((pdw-path :addr) (pdw-devnode :addr)) :win-ret win-bool :win-args (win-lpdword win-lpdword))
+(defwin32-cdecl "GetASPI32Buffer" :ordinal 8 :ret :i32 :args ((pab :addr)) :win-ret win-bool :win-args (win-paspi32buff))
+(defwin32-cdecl "FreeASPI32Buffer" :ordinal 14 :ret :i32 :args ((pab :addr)) :win-ret win-bool :win-args (win-paspi32buff))

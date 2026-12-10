@@ -11,8 +11,8 @@
 (defwin32-dll "dpnhupnp.dll" :path "C:\\Windows\\System32\\dpnhupnp.dll")
 
 ;;; STUBS (tools/winspec): 5. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DirectPlayNATHelpCreate" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DirectPlayNATHelpCreate" :ret :i32 :args ((p-iid :addr) (ppv :addr)) :win-ret win-hresult :win-args (win-lpcguid win-void**))
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "DllGetClassObject" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())

@@ -12,5 +12,5 @@
 
 ;;; STUBS (tools/winspec): 3. A stub says its name at its first call and returns 0.
 (defwin32-stdcall "NP_GetEntryPoints" :ordinal 1 :ret :u64 :args ((ptr1 :addr)) :forward "mshtml.NP_GetEntryPoints")
-(defwin32-stdcall "NP_Initialize" :ordinal 2 :ret :u64 :args ((ptr1 :addr)))
-(defwin32-stdcall "NP_Shutdown" :ordinal 3 :ret :u64 :args ())
+(defwin32-stdcall "NP_Initialize" :ordinal 2 :ret :i16 :args ((arg :addr)) :win-ret win-int16 :win-args (win-void*))
+(defwin32-stdcall "NP_Shutdown" :ordinal 3 :ret :i16 :args () :win-ret win-int16 :win-args ())

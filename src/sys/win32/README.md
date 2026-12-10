@@ -14,6 +14,7 @@ what `GetProcAddress` gives, to a thunk of the function's hook, as the Switch's 
 | `package.lisp` | the `SYS.WIN32` package |
 | `win32.lisp` | the forms: `defwin32-dll`, a function by its convention (`defwin32-stdcall`, `-cdecl`, `-thiscall`, `-fastcall`, `-stub`), data (`-extern`, `-variable`, `-equate`), `defwin32-apiset`; the tables they fill |
 | `dll/<name>.lisp` | one file a DLL, and only one: its `defwin32-dll`, the forms written by hand, then its stubs |
+| `types.lisp` | the Windows types the prototypes name, what each one is (tools/winspec; `defwin32-type`) |
 | `dll/files.cmake` | the DLLs' files in order (tools/winspec) |
 
 ## The stubs and tools/winspec
@@ -21,10 +22,21 @@ what `GetProcAddress` gives, to a thunk of the function's hook, as the Switch's 
 `tools/winspec/winspec.py` reads a Wine tree's `dlls/<dir>/<dir>.spec` ([WINESRC]: names, ordinals,
 calling conventions, argument kinds and forwards, facts only; Wine's code is not taken) and writes one file a
 DLL: 649 DLLs and their x86-64 exports (the 16-bit modules and the entries only a 32-bit or ARM build
-exports left out). Each function a stub: it says its name at its first call and returns 0. Its
-prototype is Wine's argument kinds as the hook grammar's types (`long` `:i64`, being pointer-sized;
-`ptr` `str` `wstr` `:addr`; `int128` `:addr`, passed by its address on x64; `float` `:f32`; `double`
-`:f64`; `word` `:u16`) with `:ret :u64`: the spec gives no result type.
+exports left out). Each function a stub: it says its name at its first call and returns 0.
+
+Its prototype is read from Wine's C source where it can be: the function that implements the export
+(the spec's handler, else the export's name) is looked for in the DLL's own `.c` files, then in the DLL
+a forward names, then among the declarations of Wine's `include/` headers. Its result type, its
+arguments' names and types become the hook grammar's (`:ret`, `:args`), through a small C hoister: the
+typedefs of the headers (aliases, enums, structs and unions, `DECLARE_HANDLE`, function pointers)
+resolved down to known leaves (`DWORD` `:u32`, `BOOL` `:i32`, `HANDLE`/`LPVOID` `:addr`, `ULONG_PTR`
+`:u64`, an enum `:i32`, a pointer `:addr`; a struct by value `:u64` when it fits an eightbyte, as
+`POINT`, else by its address, as the Windows x64 convention passes it). The Windows types are kept for
+later analysis (`:win-ret`, `:win-args`: `win-dword`, `win-lpcwstr`, ...), and `types.lisp`
+(generated) says what each one is. About half the functions are read so (30494 of 64231); where no
+prototype is found, or its argument count is not the spec's, the prototype is Wine's argument kinds
+(`long` `:i64`, being pointer-sized; `ptr` `str` `wstr` `:addr`; `int128` `:addr`; `float` `:f32`;
+`double` `:f64`; `word` `:u16`) with `:ret :u64`: the spec gives no result type.
 
 The files are **patched**, never overwritten (`XSPE_REGEN=ON`, `XSPE_WINE_DIR=<a Wine checkout>`, the
 target `win32_spec_gen`; the test `win32_spec_regen` fails when a run would change a file):
@@ -52,4 +64,5 @@ described in Lisp in its file, by forms written there (none yet). Wine's `.rc` f
    loader (src/sys/xsx/pe.lisp) and its DLL HLE (src/sys/xsx/hle) are the same mechanism for the console's
    DLLs: one of them, shared.
 2. The bodies.
-3. The result types: from the documentation, as each function is filled.
+3. The prototypes Wine's C source does not give (macro-made functions, COM, C++ entries): from the
+   documentation, as each function is filled.

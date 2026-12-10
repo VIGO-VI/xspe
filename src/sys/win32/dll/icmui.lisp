@@ -12,4 +12,4 @@
 
 ;;; STUBS (tools/winspec): 2. A stub says its name at its first call and returns 0.
 (defwin32-stub "SetupColorMatchingA")
-(defwin32-stdcall "SetupColorMatchingW" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "SetupColorMatchingW" :ret :i32 :args ((cms :addr)) :win-ret win-bool :win-args (win-colormatchsetupw*))

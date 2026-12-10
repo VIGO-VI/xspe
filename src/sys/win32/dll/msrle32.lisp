@@ -11,4 +11,4 @@
 (defwin32-dll "msrle32.dll" :path "C:\\Windows\\System32\\msrle32.dll")
 
 ;;; STUBS (tools/winspec): 1. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DriverProc" :private t :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64)))
+(defwin32-stdcall "DriverProc" :private t :ret :i64 :args ((dw-drv-id :u64) (h-drv :addr) (u-msg :u32) (l-param1 :i64) (l-param2 :i64)) :win-ret win-lresult :win-args (win-dword_ptr win-hdrvr win-uint win-lparam win-lparam))

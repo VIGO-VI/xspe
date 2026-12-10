@@ -12,4 +12,4 @@
 
 ;;; STUBS (tools/winspec): 2. A stub says its name at its first call and returns 0.
 (defwin32-stdcall "D3D10CoreCreateDevice" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (long3 :i64) (long4 :i64) (ptr5 :addr)))
-(defwin32-stdcall "D3D10CoreRegisterLayers" :ret :u64 :args ())
+(defwin32-stdcall "D3D10CoreRegisterLayers" :ret :i32 :args () :win-ret win-hresult :win-args ())

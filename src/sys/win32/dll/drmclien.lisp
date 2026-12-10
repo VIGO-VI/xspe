@@ -11,7 +11,7 @@
 (defwin32-dll "drmclien.dll" :path "C:\\Windows\\System32\\drmclien.dll")
 
 ;;; STUBS (tools/winspec): 31. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "DllMain" :private t :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr)))
+(defwin32-stdcall "DllMain" :private t :ret :i32 :args ((hinst :addr) (reason :u32) (reserved :addr)) :win-ret win-bool :win-args (win-hinstance win-dword win-lpvoid))
 (defwin32-stub "CanDecrypt")
 (defwin32-stub "Decrypt")
 (defwin32-stub "RequestLicense")
@@ -40,5 +40,5 @@
 (defwin32-stub "?GetPublicKey@CDRMLiteCrypto@@QAEJPAUPKCERT@@@Z")
 (defwin32-stub "?QueryXferToPMEx@CDRMLiteCrypto@@QAEJPBDKPAKPAEK2K12@Z")
 (defwin32-stub "?RestoreLicenses@CDRMLiteCrypto@@QAEJKPAEPAGPAUIUnknown@@PAHPAX@Z")
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())

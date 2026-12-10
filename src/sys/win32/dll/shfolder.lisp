@@ -11,5 +11,5 @@
 (defwin32-dll "shfolder.dll" :path "C:\\Windows\\System32\\shfolder.dll")
 
 ;;; STUBS (tools/winspec): 2. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "SHGetFolderPathA" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64) (ptr5 :addr)) :forward "shell32.SHGetFolderPathA")
-(defwin32-stdcall "SHGetFolderPathW" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64) (ptr5 :addr)) :forward "shell32.SHGetFolderPathW")
+(defwin32-stdcall "SHGetFolderPathA" :ret :i32 :args ((hwnd-owner :addr) (n-folder :i32) (h-token :addr) (dw-flags :u32) (psz-path :addr)) :win-ret win-hresult :win-args (win-hwnd win-int win-handle win-dword win-lpstr) :forward "shell32.SHGetFolderPathA")
+(defwin32-stdcall "SHGetFolderPathW" :ret :i32 :args ((hwnd-owner :addr) (n-folder :i32) (h-token :addr) (dw-flags :u32) (psz-path :addr)) :win-ret win-hresult :win-args (win-hwnd win-int win-handle win-dword win-lpwstr) :forward "shell32.SHGetFolderPathW")

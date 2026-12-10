@@ -11,6 +11,6 @@
 (defwin32-dll "aclui.dll" :path "C:\\Windows\\System32\\aclui.dll")
 
 ;;; STUBS (tools/winspec): 3. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "CreateSecurityPage" :ret :u64 :args ((ptr1 :addr)))
-(defwin32-stdcall "EditSecurity" :ret :u64 :args ((long1 :i64) (ptr2 :addr)))
+(defwin32-stdcall "CreateSecurityPage" :ret :addr :args ((security :addr)) :win-ret win-hpropsheetpage :win-args (win-isecurityinformation*))
+(defwin32-stdcall "EditSecurity" :ret :i32 :args ((owner :addr) (security :addr)) :win-ret win-bool :win-args (win-hwnd win-isecurityinformation*))
 (defwin32-extern "IID_ISecurityInformation")

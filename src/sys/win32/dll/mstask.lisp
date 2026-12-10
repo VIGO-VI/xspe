@@ -12,7 +12,7 @@
 
 ;;; STUBS (tools/winspec): 28. A stub says its name at its first call and returns 0.
 (defwin32-stub "ConvertAtJobsToTasks")
-(defwin32-stdcall "DllCanUnloadNow" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllCanUnloadNow" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "DllGetClassObject" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
 (defwin32-stub "GetNetScheduleAccountInformation")
 (defwin32-stdcall "NetrJobAdd" :ret :u64 :args ((wstr1 :addr) (ptr2 :addr) (ptr3 :addr)))
@@ -25,7 +25,7 @@
 (defwin32-stub "SASetNSAccountInformation")
 (defwin32-stub "SetNetScheduleAccountInformation")
 (defwin32-stub "_ConvertAtJobsToTasks@0")
-(defwin32-stdcall "_DllCanUnloadNow@0" :private t :ret :u64 :args ())
+(defwin32-stdcall "_DllCanUnloadNow@0" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
 (defwin32-stdcall "_DllGetClassObject@12" :private t :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (ptr3 :addr)))
 (defwin32-stub "_GetNetScheduleAccountInformation@12")
 (defwin32-stdcall "_NetrJobAdd@12" :ret :u64 :args ((wstr1 :addr) (ptr2 :addr) (ptr3 :addr)))
@@ -37,5 +37,5 @@
 (defwin32-stub "_SASetAccountInformation@20")
 (defwin32-stub "_SASetNSAccountInformation@12")
 (defwin32-stub "_SetNetScheduleAccountInformation@12")
-(defwin32-stdcall "DllRegisterServer" :private t :ret :u64 :args ())
-(defwin32-stdcall "DllUnregisterServer" :private t :ret :u64 :args ())
+(defwin32-stdcall "DllRegisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())
+(defwin32-stdcall "DllUnregisterServer" :private t :ret :i32 :args () :win-ret win-hresult :win-args ())

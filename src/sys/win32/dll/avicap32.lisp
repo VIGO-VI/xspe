@@ -11,7 +11,7 @@
 (defwin32-dll "avicap32.dll" :path "C:\\Windows\\System32\\avicap32.dll")
 
 ;;; STUBS (tools/winspec): 4. A stub says its name at its first call and returns 0.
-(defwin32-stdcall "capCreateCaptureWindowA" :ret :u64 :args ((str1 :addr) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64) (long6 :i64) (long7 :i64) (long8 :i64)))
-(defwin32-stdcall "capCreateCaptureWindowW" :ret :u64 :args ((wstr1 :addr) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64) (long6 :i64) (long7 :i64) (long8 :i64)))
-(defwin32-stdcall "capGetDriverDescriptionA" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (long3 :i64) (ptr4 :addr) (long5 :i64)))
-(defwin32-stdcall "capGetDriverDescriptionW" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (long3 :i64) (ptr4 :addr) (long5 :i64)))
+(defwin32-stdcall "capCreateCaptureWindowA" :ret :addr :args ((window-name :addr) (style :u32) (x :i32) (y :i32) (width :i32) (height :i32) (parent :addr) (id :i32)) :win-ret win-hwnd :win-args (win-char* win-dword win-int win-int win-int win-int win-hwnd win-int))
+(defwin32-stdcall "capCreateCaptureWindowW" :ret :addr :args ((window-name :addr) (style :u32) (x :i32) (y :i32) (width :i32) (height :i32) (parent :addr) (id :i32)) :win-ret win-hwnd :win-args (win-wchar* win-dword win-int win-int win-int win-int win-hwnd win-int))
+(defwin32-stdcall "capGetDriverDescriptionA" :ret :i32 :args ((w-driver-index :u16) (lpsz-name :addr) (cb-name :i32) (lpsz-ver :addr) (cb-ver :i32)) :win-ret win-bool :win-args (win-word win-lpstr win-int win-lpstr win-int))
+(defwin32-stdcall "capGetDriverDescriptionW" :ret :i32 :args ((index :u16) (name :addr) (name-len :i32) (version :addr) (version-len :i32)) :win-ret win-bool :win-args (win-word win-wchar* win-int win-wchar* win-int))

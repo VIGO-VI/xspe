@@ -229,3 +229,175 @@
   0)
 (defhle "libkernel" "sceKernelDebugRaiseException" (code arg) (debug-raise code))
 (defhle "libkernel" "sceKernelDebugRaiseExceptionOnReleaseMode" (code arg) (debug-raise code))
+
+;; struct SceKernelModuleInfoEx (#x1A8 bytes) as [ANYPS5] core/libs/prx/libkernel/Module declares it:
+;; st_size, name[256], id (s32) at #x108, tls_index, tls_init_addr at #x110, tls_init_size, tls_size,
+;; tls_offset, tls_align (u32 each), init_proc at #x128, fini_proc, two reserved, eh_frame_hdr_addr at
+;; #x148, eh_frame_addr, eh_frame_hdr_size and eh_frame_size (u32), 4 segments {address u64, size u32,
+;; prot s32} at #x160, segment_count at #x1A0, ref_count. The segments put-module-info's: code, the rest.
+(defun put-module-info-ex (m info)
+  (declare (type u32 m) (type u64 info))
+  (let* ((hdr (aref *mod-ehhdr* m))
+         (ehf (if (and (/= hdr 0) (= (mem-read 8 (+ hdr 1)) #x1B))
+                  (wrap 64 (+ hdr 4 (sext 32 (mem-read 32 (+ hdr 4) :le))))
+                  0))
+         (text (if (= (aref *mod-textsz* m) 0) (aref *mod-base* m) (aref *mod-text* m))))
+    (guest-zero (wrap 32 info) #x1A8)
+    (mem-write 64 info #x1A8 :le)
+    (guest-move (wrap 32 (+ info 8)) (wrap 32 (aref *mod-name* m)) (min 255 (aref *mod-namelen* m)))
+    (mem-write 32 (+ info #x108) (+ m 1) :le)
+    (mem-write 32 (+ info #x10C) (aref *mod-tls-modid* m) :le)
+    (mem-write 64 (+ info #x110) (aref *mod-tls-image* m) :le)
+    (mem-write 32 (+ info #x118) (aref *mod-tls-filesz* m) :le)
+    (mem-write 32 (+ info #x11C) (aref *mod-tls-memsz* m) :le)
+    (mem-write 32 (+ info #x120) (aref *mod-tls-offset* m) :le)
+    (mem-write 32 (+ info #x124) (aref *mod-tls-align* m) :le)
+    (mem-write 64 (+ info #x128) (aref *mod-init* m) :le)
+    (mem-write 64 (+ info #x130) (aref *mod-fini* m) :le)
+    (mem-write 64 (+ info #x148) hdr :le)
+    (mem-write 64 (+ info #x150) ehf :le)
+    (mem-write 32 (+ info #x158) (aref *mod-ehhdrsz* m) :le)
+    (mem-write 32 (+ info #x15C) (if (= ehf 0) 0 (- (aref *mod-end* m) ehf)) :le)
+    (mem-write 64 (+ info #x160) text :le)
+    (mem-write 32 (+ info #x168) (aref *mod-textsz* m) :le)
+    (mem-write 32 (+ info #x16C) 5 :le)                                   ; read, execute
+    (mem-write 64 (+ info #x170) (+ text (aref *mod-textsz* m)) :le)
+    (mem-write 32 (+ info #x178) (- (aref *mod-end* m) (+ text (aref *mod-textsz* m))) :le)
+    (mem-write 32 (+ info #x17C) 3 :le)                                   ; read, write
+    (mem-write 32 (+ info #x1A0) 2 :le)
+    (mem-write 32 (+ info #x1A4) 1 :le))
+  0)
+
+;; (addr flags *info): the module whose image holds ADDR; FLAGS 1 or 2 (both give the whole record), any
+;; other EINVAL; no module there ESRCH. [ANYPS5] core/libs/prx/libkernel/Module/src/ModuleInfo.cpp
+(defhle "libkernel" "sceKernelGetModuleInfoFromAddr" (addr flags info)
+  (let ((m (module-of-addr addr)))
+    (cond ((or (= info 0) (and (/= flags 1) (/= flags 2))) (kerr -22))
+          ((< m 0) (kerr -3))
+          (t (put-module-info-ex (wrap 32 m) info)))))
+
+;; (*info addr): 1 when ADDR and the 8 bytes from it lie in one of INFO's segments that can be
+;; executed (prot bit 2), else 0: libc's atexit asks whether a destructor is the module's ([ANYPS5]
+;; core/libs/prx/libkernel)
+(defhle "libkernel" "__elf_phdr_match_addr" (info addr)
+  (if (= info 0)
+      0
+      (let ((n (min 4 (mem-read 32 (+ info #x1A0) :le))) (r 0))
+        (declare (type u64 n r))
+        (dotimes (i n)
+          (let* ((seg (+ info #x160 (* 16 i))) (base (mem-read 64 seg :le)) (size (mem-read 32 (+ seg 8) :le)))
+            (when (and (logbitp 2 (mem-read 32 (+ seg 12) :le)) (>= addr base) (<= (+ addr 8) (+ base size)))
+              (setq r 1))))
+        r)))
+
+;; (handle args argp flags *opt *result): FLAGS 0 and no options, else EINVAL; a module not loaded ESRCH.
+;; A module stays in memory (others may hold its code): its stop function is not run, *RESULT 0.
+;; [KYTYPS5] src/libs/libKernel.cpp KernelStopUnloadModule (the arguments, ESRCH)
+(defhle "libkernel" "sceKernelStopUnloadModule" (handle args argp flags opt res)
+  (cond ((or (/= flags 0) (/= opt 0) (= handle 0)) (kerr -22))
+        ((> handle *mod-count*) (kerr -3))
+        (t (say 1 "kernel: module " (udec handle) " stopped and unloaded: it stays in memory")
+           (unless (= res 0) (mem-write 32 res 0 :le))
+           0)))
+
+;; (*{address u64, size u64}): libkernel's own code: here the HLE's thunks, +thunk-base+, +thunk-size+
+;; bytes ([ANYPS5] core/libs/prx/libkernel's InternalSegmentInfo)
+(defhle "libkernel" "sceKernelInternalMemoryGetModuleSegmentInfo" (out)
+  (if (= out 0)
+      (kerr -14)
+      (progn (mem-write 64 out +thunk-base+ :le) (mem-write 64 (+ out 8) +thunk-size+ :le) 0)))
+
+;;; ---- the file system's other calls -----------------------------------------------------------------
+;;; rename, truncate, chmod and utimes of a path, fchmod of a descriptor. A writable mount's file is the
+;;; host's: rename and truncate change it; modes and times are not kept (the host's file has its own), so
+;;; chmod and utimes of a file that is there succeed. The game's directory and the console's other paths
+;;; are read-only: EROFS (FreeBSD's answer for a read-only file system), or ENOENT when nothing is there.
+;;; A rename between two mounts is EXDEV. Errno values FreeBSD's (sys/errno.h).
+
+(defhost host-fs-rename ((from u32) (flen u32) (to u32) (tlen u32)) s32 -1)
+
+(defun path-rename (from to)
+  "rename guest path FROM to TO -> 0 or a kernel error"
+  (declare (type u64 from to))
+  (let* ((top *stage-top*) (m (mount-of from)) (n (mount-of to)) (r (kerr -30)))
+    (declare (type u64 r))
+    (cond ((and (>= m 0) (= m n))
+           (let* ((f (fs-path from (wrap 32 m))) (flen *app-path-len*) (d (fs-path to (wrap 32 n)))
+                  (e (host-fs-rename f flen d *app-path-len*)))
+             (setq r (if (< e 0) (kerr (fs-errno e)) 0))))
+          ((and (>= m 0) (>= n 0)) (setq r (kerr -18))))                    ; EXDEV
+    (setq *stage-top* top)
+    r))
+
+(defun path-there (path)
+  "0 when guest path PATH names a file or directory of a writable mount, EROFS when it names one of the
+   game's, else the kernel error stat gives"
+  (declare (type u64 path))
+  (let* ((top *stage-top*) (st (stage-alloc 120)) (r (path-stat path st)))
+    (declare (type u64 r))
+    (setq *stage-top* top)
+    (cond ((/= r 0) r)
+          ((>= (mount-of path) 0) 0)
+          (t (kerr -30)))))
+
+(defun path-truncate (path len)
+  "cut or extend the file at guest path PATH to LEN bytes -> 0 or a kernel error"
+  (declare (type u64 path len))
+  (let ((r (path-there path)))
+    (declare (type u64 r))
+    (if (/= r 0)
+        r
+        (let ((fd (file-open path 1)))                                       ; O_WRONLY
+          (if (< fd 0)
+              (kerr fd)
+              (let ((e (fd-truncate (wrap 32 fd) len))) (fd-close fd) e))))))
+
+(defun fd-chmod (fd)
+  "fchmod of descriptor FD -> 0 or a kernel error: EBADF, EINVAL for a socket, EROFS for the game's"
+  (declare (type u64 fd))
+  (cond ((< fd 3) 0)
+        ((not (fd-ok fd)) (kerr -9))
+        ((= (aref *fd-kind* fd) +fd-sock+) (kerr -22))
+        ((= (aref *fd-kind* fd) +fd-app+) (kerr -30))
+        (t 0)))
+
+(defhle "libkernel" "sceKernelRename" (from to) (path-rename from to))
+(defposix ("rename" "_rename") (from to) (path-rename from to))
+(defhle "libkernel" "sceKernelTruncate" (path len) (path-truncate path len))
+(defhle "libkernel" "sceKernelChmod" (path mode) (path-there path))
+(defhle "libkernel" "sceKernelFchmod" (fd mode) (fd-chmod fd))
+(defhle "libkernel" "sceKernelUtimes" (path times) (path-there path))
+
+;; (addr len): memory is never paged out here, so every range is locked already
+(defhle "libkernel" "sceKernelMlock" (addr len) 0)
+
+;;; ---- the process's use of the machine --------------------------------------------------------------
+;;; getrusage(who, *rusage): FreeBSD's struct rusage (sys/resource.h, 144 bytes): ru_utime and ru_stime
+;;; (struct timeval each), then 14 longs. who RUSAGE_SELF 0, RUSAGE_CHILDREN -1 (no children: all zero),
+;;; RUSAGE_THREAD 1; another EINVAL, NULL EFAULT. The user time is the guest's clock, the system time 0.
+(defposix ("getrusage" "_getrusage") (who out)
+  (let ((w (sext 32 (wrap 32 who))))
+    (declare (type (signed-byte 64) w))
+    (cond ((or (< w -1) (> w 1)) (kerr -22))
+          ((= out 0) (kerr -14))
+          (t (guest-zero (wrap 32 out) 144)
+             (unless (= w -1)
+               (let ((us (guest-usec)))
+                 (mem-write 64 out (floor us 1000000) :le)
+                 (mem-write 64 (+ out 8) (mod us 1000000) :le)))
+             0))))
+
+;; (exception typeName what ...): the C++ exception the program is about to throw, for the debugger:
+;; said, nothing else ([KYTYPS5] names the call; its arguments past the first are not documented)
+(defhle "libkernel" "sceKernelDebugWriteCppExceptionInfo" (exc unknown name what)
+  (say 1 "kernel: C++ exception at " (hex exc 8) " of type "
+       (text (wrap 32 name) (if (= name 0) 0 (cstr-len (wrap 32 name) 256))))
+  0)
+
+;; signal(sig, handler) -> the old handler: SIG_DFL (0), as no action is kept (services.lisp's
+;; sigaction); a signal out of 1..128, or SIGKILL (9) or SIGSTOP (17), which cannot be caught, gives
+;; SIG_ERR (-1) and EINVAL (FreeBSD's signal(3))
+(defhle "libkernel" "signal" (sig handler)
+  (if (or (< sig 1) (> sig 128) (= sig 9) (= sig 17))
+      (progn (set-errno 22) #xFFFFFFFFFFFFFFFF)
+      0))

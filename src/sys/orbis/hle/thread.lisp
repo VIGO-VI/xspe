@@ -38,6 +38,7 @@
 
 (defconstant +max-threads+ 57)    ; the stacks' room: 8 MiB and 56 of 1 MiB
 (defconstant +thr-data+ (+ +hle-data+ #x1000))      ; a thread's block: errno at 0; 256 bytes each
+(defconstant +thr-net-errno+ 4)   ; the block's offset of libSceNet's errno (scenet.lisp's sceNetErrnoLoc)
 (defconstant +thr-stack-first+ (+ +stack-base+ #x800000))  ; after the main thread's 8 MiB
 (defconstant +thr-stack-slot+ #x100000)
 (defconstant +tcb-slot+ #x10000)
@@ -94,6 +95,7 @@
       (floor (- h +thr-data+) 256)
       +max-threads+))
 (defun errno-ea () (thread-handle *cur-thread*))
+(defun net-errno-ea () (+ (thread-handle *cur-thread*) +thr-net-errno+))
 (defun thread-phase () (aref *thr-phase* *cur-thread*))
 (defun set-thread-phase (p) (declare (type u64 p)) (setf (aref *thr-phase* *cur-thread*) p))
 (defun thread-timed-out-p () "1 when the current thread's wait timed out" (aref *thr-timed-out* *cur-thread*))
@@ -485,6 +487,10 @@
            0)))
 (defhle "libkernel" "sceKernelSyncOnAddressWait" (addr expected timeout)
   (sync-wait addr (= (mem-read 32 addr :le) (wrap 32 expected)) timeout))
+(defhle "libkernel" "sceKernelSyncOnAddressWait8" (addr expected timeout)
+  (sync-wait addr (= (mem-read 8 addr) (wrap 8 expected)) timeout))
+(defhle "libkernel" "sceKernelSyncOnAddressWait16" (addr expected timeout)
+  (sync-wait addr (= (mem-read 16 addr :le) (wrap 16 expected)) timeout))
 (defhle "libkernel" "sceKernelSyncOnAddressWait32" (addr expected timeout)
   (sync-wait addr (= (mem-read 32 addr :le) (wrap 32 expected)) timeout))
 (defhle "libkernel" "sceKernelSyncOnAddressWait64" (addr expected timeout)

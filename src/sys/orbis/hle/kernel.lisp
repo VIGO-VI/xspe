@@ -192,6 +192,22 @@
 (defhle "libkernel" "clock_gettime" (clock tp) (put-timespec tp))
 (defhle "libkernel" "sceKernelGettimeofday" (tv) (put-timeval tv))
 (defhle "libkernel" "gettimeofday" (tv tz) (if (= tv 0) 0 (put-timeval tv)))
+;; The console has no time zone here: the local time is UTC, no daylight saving. struct timezone
+;; {minuteswest s32, dsttime s32}; SceKernelTimesec {t s64, westsec u32, dstsec u32}.
+;; (local reserved *utc *tz *dstsec): TZ NULL is EINVAL; (utc *local *timesec *dstsec): any output may be
+;; NULL. [KYTYPS5] src/kernel/pthread.cpp (the arguments, the EINVAL)
+(defhle "libkernel" "sceKernelConvertLocaltimeToUtc" (local reserved utc tz dst)
+  (if (= tz 0)
+      (kerr -22)
+      (progn (mem-write 64 tz 0 :le)
+             (unless (= utc 0) (mem-write 64 utc local :le))
+             (unless (= dst 0) (mem-write 32 dst 0 :le))
+             0)))
+(defhle "libkernel" "sceKernelConvertUtcToLocaltime" (utc local ts dst)
+  (unless (= local 0) (mem-write 64 local utc :le))
+  (unless (= ts 0) (mem-write 64 ts utc :le) (mem-write 64 (+ ts 8) 0 :le))
+  (unless (= dst 0) (mem-write 64 dst 0 :le))
+  0)
 ;; libSceRtc's tick: microseconds since 0001-01-01, the realtime clock's (here the guest's) plus
 ;; #xDCBFFEFF2BC000, the Unix epoch's; no tick, #x7FFEF9FE (shadPS4's rtc.cpp, rtc.h, rtc_error.h [SHADPS4])
 (defhle "libSceRtc" "sceRtcGetCurrentTick" (tick)
@@ -432,6 +448,14 @@
     (if (= p 0) #x8002000C 0)))      ; SCE_KERNEL_ERROR_ENOMEM
 ;; (*addr len prot flags name): the same, named
 (defhle "libkernel" "sceKernelMapNamedFlexibleMemory" (addr len prot flags name)
+  (let ((p (kmem-alloc len #x4000)))
+    (mem-write 64 addr p :le)
+    (vrange-add p len 0 prot +vr-flexible+ name)
+    (if (= p 0) #x8002000C 0)))
+
+;; (*addr len prot flags name): the system's own call under MapNamedFlexibleMemory; its flag #x8000 (a
+;; system mapping) changes nothing here
+(defhle "libkernel" "sceKernelMapNamedFlexibleMemoryInternal" (addr len prot flags name)
   (let ((p (kmem-alloc len #x4000)))
     (mem-write 64 addr p :le)
     (vrange-add p len 0 prot +vr-flexible+ name)

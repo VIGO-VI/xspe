@@ -578,6 +578,15 @@
                  (progn (setq *ref-chain-last* cell)
                         (return *ref-chain-total*)))))))))
 
+;; (rec-guest-place PLACE WHAT GUEST): a declared place (ACCESSOR VAR) of GUEST's state, read from the variable CPU
+;; (the strategies here and in guest.lisp take their places from DEFCONTROL and DEFEXCEPTIONS through it)
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-guest-place (place what guest)
+    "PLACE, a declared place (ACCESSOR VAR) of GUEST's state, read from the variable CPU"
+    (unless (and (consp place) (symbolp (car place)) (= (length place) 2) (symbolp (second place)))
+      (error "rec: ~S's ~A is ~S, not a slot of the state (ACCESSOR CPU)" guest what place))
+    (list (car place) 'cpu)))
+
 ;;; ---- code written over: the drop of the blocks of a written line ---------------------------------------------
 ;;; (define-rec-code-check MACHINE STATE): REC-CODE-CHECK and *REC-DROPPED* for a guest whose machine declared
 ;;; the memory it runs code from with core's DEFINE-CODE-WATCH in its package MACHINE (src/core/mem.lisp). From
@@ -625,3 +634,54 @@
          (setq ,ndirty 0)
          (rec-unlink-dropped)
          nil))))
+
+;;; ---- the run loop of a slice of instructions -------------------------------------------------------------------
+;;; (define-rec-slice-steps NAME STATE :run RUN :step STEP [:retired PLACE]): NAME, (NAME cpu max), the machine's
+;;; run of MAX instructions at most, to the first exception -> the instructions run: blocks one after another,
+;;; and those they link to, while one may run at the pc (the glue's REC-MAY-RUN-P) and fits in what is left,
+;;; else one step of the interpreter (STEP); with *REC-ENABLED* 0 the interpreter's run (RUN cpu stop max). Its pc
+;;; and pending exception are STATE's declared places (DEFCONTROL :pc, DEFEXCEPTIONS :place). RETIRED, when the
+;;; interpreter's step counts the instructions it retired in a place of the state (a machine whose clock reads it
+;;; in the middle of a slice), is that place: a run of blocks adds the instructions it ran there, from
+;;; *REC-BLK-RETIRED* (the glue's: its step entry reads it too). Also
+;;; *REC-ENABLED* and *REC-FIT-STEPS* (the steps run because a block did not fit).
+
+(defmacro define-rec-slice-steps (name state &key run step retired)
+  "NAME, a machine's run of a slice through blocks (above)"
+  (let ((pc (rec-guest-place (getf (find-control state) :pc) "pc (DEFCONTROL :pc)" state))
+        (exc (rec-guest-place (core::exct-place (find-exceptions state)) "exception (DEFEXCEPTIONS :place)" state)))
+    `(progn
+       (declaim (type u8 *rec-enabled*))
+       (defparameter *rec-enabled* 1 "0: the machine interprets, as without src/rec")
+       (declaim (type u64 *rec-fit-steps*))
+       (defparameter *rec-fit-steps* 0 "steps run because a block did not fit in what was left of the slice")
+       (defun ,name (cpu max)
+         (declare (type ,state cpu) (type u32 max))
+         (if (= *rec-enabled* 0)
+             (,run cpu #xFFFFFFFF max)
+             (let ((total 0))
+               (declare (type u32 total))
+               (loop
+                 (when (or (>= total max) (/= ,exc 0)) (return total))
+                 (rec-code-check)
+                 (let ((ran 0))
+                   (declare (type u32 ran))
+                   (if (rec-may-run-p cpu)
+                       (let* ((pc ,pc) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
+                         (declare (type u32 slot len))
+                         (rec-link-after pc slot len)
+                         (cond ((= len 0))
+                               ((> len (- max total)) (setq *rec-fit-steps* (+ *rec-fit-steps* 1)))
+                               (t (setq *rec-entered* (+ *rec-entered* 1))
+                                  ,@(when retired `((setq *rec-blk-retired* ,(rec-guest-place retired "retired" state))))
+                                  (let ((n (host-code-run-chain (aref *rec-entry* slot) cpu (- max total))))
+                                    (declare (type u32 n))
+                                    (setq ran (rec-count-chain len n ,pc)))
+                                  ,@(when retired
+                                      `((setf ,(rec-guest-place retired "retired" state)
+                                              (wrap 64 (+ *rec-blk-retired* ran))))))))
+                       (rec-link-forget))
+                   (when (= ran 0)
+                     (,step cpu)
+                     (setq ran 1))
+                   (setq total (+ total ran))))))))))

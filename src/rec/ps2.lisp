@@ -133,10 +133,9 @@
 
 ;;; ---- the PS2's run loop ------------------------------------------------------------------------
 
-(declaim (type u8 *rec-enabled*))
-(defparameter *rec-enabled* 1 "0: the machine interprets, as without src/rec")
-(declaim (type u64 *rec-fit-steps*))
-(defparameter *rec-fit-steps* 0 "steps run because a block did not fit in what was left of the slice")
+;; sys.ps2's CPU-STEPS: blocks one after another, and those they link to, while they fit in MAX, else one
+;; step, until an exception -> the instructions run (block.lisp, DEFINE-REC-SLICE-STEPS)
+(define-rec-slice-steps sys.ps2::cpu-steps isa.mips::mips :run isa.mips::r5900-run :step isa.mips::r5900-step :retired (isa.mips::mips-retired cpu))
 
 ;; the drop of the blocks of a written code line, from the machine's DEFINE-CODE-WATCH (block.lisp)
 (define-rec-code-check :sys.ps2 isa.mips::mips)
@@ -146,38 +145,6 @@
   (declare (type isa.mips::mips cpu))
   (and (= *rec-enabled* 1) (= (isa.mips::mips-bd cpu) 0) (not (rec-vu0-waits-p cpu))
        (/= (rec-phys (isa.mips::mips-pc cpu)) #xFFFFFFFF)))
-
-;; sys.ps2's CPU-STEPS (run.lisp): blocks one after another, and those they
-;; link to, while they fit in MAX, else one step, until an exception -> the
-;; instructions run
-(defun sys.ps2::cpu-steps (cpu max)
-  (declare (type isa.mips::mips cpu) (type u32 max))
-  (if (= *rec-enabled* 0)
-      (isa.mips::r5900-run cpu #xFFFFFFFF max)
-      (let ((total 0))
-        (declare (type u32 total))
-        (loop
-          (when (or (>= total max) (/= (isa.mips::mips-exc cpu) 0)) (return total))
-          (rec-code-check)
-          (let ((ran 0))
-            (declare (type u32 ran))
-            (if (rec-may-run-p cpu)
-                (let* ((pc (isa.mips::mips-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
-                  (declare (type u32 slot len))
-                  (rec-link-after pc slot len)
-                  (cond ((= len 0))
-                        ((> len (- max total)) (setq *rec-fit-steps* (+ *rec-fit-steps* 1)))
-                        (t (setq *rec-entered* (+ *rec-entered* 1)
-                                 *rec-blk-retired* (isa.mips::mips-retired cpu))
-                           (let ((n (host-code-run-chain (aref *rec-entry* slot) cpu (- max total))))
-                             (declare (type u32 n))
-                             (setq ran (rec-count-chain len n (isa.mips::mips-pc cpu))))
-                           (setf (isa.mips::mips-retired cpu) (wrap 64 (+ *rec-blk-retired* ran))))))
-                (rec-link-forget))
-            (when (= ran 0)
-              (isa.mips::r5900-step cpu)
-              (setq ran 1))
-            (setq total (+ total ran)))))))
 
 (defun rec-summary ()
   "the recompiler's counts, after the run's summary"

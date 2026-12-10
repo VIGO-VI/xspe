@@ -398,13 +398,6 @@
 ;;; on through links. It defines *rec-enabled*, rec-link-pending, rec-chain-room, rec-run-one, rec-run,
 ;;; rec-reference-run, rec-reference-block and rec-reference-chain (docs/rec.md, "Solver strategies").
 
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun rec-guest-place (place what guest)
-    "PLACE, a declared place (ACCESSOR VAR) of GUEST's state, read from the variable CPU"
-    (unless (and (consp place) (symbolp (car place)) (= (length place) 2) (symbolp (second place)))
-      (error "define-rec-run-loops: ~S's ~A is ~S, not a slot of the state (ACCESSOR CPU)" guest what place))
-    (list (car place) 'cpu)))
-
 (defmacro define-rec-run-loops (guest &key step (run-chain 'host-code-run-chain) no-block-at)
   "GUEST's run loops and their reference (above)"
   (let* ((c (guest-context guest))

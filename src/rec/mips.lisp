@@ -988,10 +988,12 @@
 ;;; (a load delay). Any other access (a device, a TLB-mapped, a 64-bit or
 ;;; misaligned address) is the interpreter's, called from the block
 ;;; (REC-STEP), as before. With a load delay, the value a former
-;;; instruction put in flight lands once the address is computed (it read
-;;; the register's old value), before either way, unless this load is to
-;;; the same register: then it stays in flight for the interpreter's way
-;;; (an exception lands it) and the native way replaces it.
+;;; instruction put in flight lands on the native way once the memory is
+;;; read (the address read the register's old value), unless this load is
+;;; to the same register: then the native way replaces it. The interpreter's
+;;; way gets the state before the load, the value still in flight: its step
+;;; computes the address from the base's old value (the base may be the
+;;; register in flight) and lands it, or an exception does.
 
 (declaim (type (simple-array u32 (4)) *rec-outs*) (type u8 *rec-nouts*))
 (defparameter *rec-outs* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0)
@@ -1017,9 +1019,6 @@
     (setq *rec-reserved* 0 *rec-nouts* 0)
     (rec-begin-insn)
     (rec-load-addr insn t)
-    (unless (= prev 0)
-      (rec-land prev insn)
-      (rec-flush-dirty))
     (rec-mem-read n)
     ;; the value's plans
     (setf (aref *rec-loaded* 0) (aref *rec-kept* 0))
@@ -1028,6 +1027,11 @@
     (rec-host-case
       :i386 ((setf (aref *rec-loaded* 1) (aref *rec-kept* 1))
              (when (= n 64) (rec-reserve (aref *rec-kept* 1)))))
+    ;; the value in flight lands on the native way only: the interpreter's way runs the load's step from the state
+    ;; before it, which reads the base's old value and lands it itself (the base may be the register it lands in)
+    (unless (= prev 0)
+      (rec-land prev insn)
+      (rec-flush-dirty))
     (rec-load-value insn t)
     (setq *rec-reserved* 0)
     (let ((rt (rec-inflight insn)))

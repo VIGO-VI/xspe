@@ -136,7 +136,11 @@
        loop (addiu 29 29 -32) (sw 31 28 29) (sw 3 0 29) (sh 3 6 29) (sb 3 9 29) (lw 7 0 29) (lh 8 6 29)
        (lbu 9 9 29) (addu 6 6 7) (addu 30 29 0) (addiu 29 29 -8) (sw 7 4 29) (lw 10 4 29) (addu 29 30 0)
        (lw 10 0 29) (sw 10 12 29) (sw 29 16 29) (lw 29 16 29) (lw 14 0 29) (addu 6 6 14) (addiu 29 29 2)
-       (lw 15 2 29) (addiu 29 29 -2) (addiu 29 29 32)
+       (lw 15 2 29) (addiu 29 29 -2)
+       ;; a load through the register a load just put in flight to, its old value (the address it reads) not RAM:
+       ;; the interpreter's way reads the scratchpad, the old value's
+       (sw 6 0 11) (addu 21 11 0) (lw 21 16 29) (lw 22 0 21) (addu 6 6 22)
+       (addiu 29 29 32)
        ;; every eighth round, sp in KUSEG; every eighth but four, in the scratchpad; then back
        (andi 16 3 7) (bne 16 0 skip) (sll 0 0 0) (addu 29 12 0) (j kuseg) (sll 0 0 0) kuseg (sw 3 0 29) (lw 17 0 29) (addu 29 13 0)
        skip (addiu 16 16 -4) (bne 16 0 skip2) (sll 0 0 0) (addu 29 11 0) (j spad) (sll 0 0 0) spad (sw 3 0 29) (lw 17 0 29) (addu 29 13 0)

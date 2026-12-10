@@ -33,7 +33,7 @@ adds, changes or drops a relaxation.
 |---|---|---|---|---|
 | Code is read and execute only | PS4/PS5, Switch/Switch 2 (W^X systems), the PPU | no code-write checks, no invalidation, AOT code kept for the whole run | JIT mappings go to the JIT path; a write into translated code is not seen | in place (PPU: no invalidation, rec.md "The code cache"); AOT: in progress |
 | Read-only data is immutable | the same | loads from it are constants: pointer chasing, GOT/PLT and vtable targets, devirtualisation | a guest that makes such pages writable (mprotect) must drop the facts | in progress (sce-hooks) |
-| The guest stack is always ours | newer consoles (PS4/PS5, Switch/Switch 2: the stack pointer is a plain pointer) and the PS1 (sp checked to stay in main RAM) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside the known stacks falls back to generic accesses (checked) | in progress (ehframe-leaf) |
+| The guest stack is always ours | every console whose games are mainly compiled C/C++ (PS1 onward, N64, GameCube/Wii, Xbox, the handhelds from the GBA on, ...) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside directly mapped guest RAM falls back to generic accesses (checked) | in progress (ehframe-leaf) |
 | Function entries are function starts | vtable slots, CFI ranges, symbols | a slot maps straight to its recompiled entry | a slot into a split function falls back to the lookup (checked) | in progress (sce-hooks) |
 | The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
@@ -75,12 +75,17 @@ for those pages, with the code compiled from them (today `mprotect` is accepted 
 
 ## The guest stack is always ours
 
-**Assumed.** On the newer consoles (PS4/PS5 on x86-64, the Switch and the Switch 2 on AArch64), the stack pointer is
-a plain pointer the ABI puts no other rule on, and every guest thread's stack is memory the system (our HLE kernel)
-gave it. So the stacks live in host-native stack areas, and the guest's stack pointer is addressed directly as host
-memory: a load or store at an offset from it is one host move, with no address translation, no bus check and no slow
-path. Programs are assumed to behave: they keep their stack pointer inside their own stack, aligned as the ABI says,
-and do not overrun it.
+**Assumed.** On every console whose games are mainly compiled C or C++ (the PS1 onward, the N64, the GameCube and
+the Wii, the Xbox consoles, the PS3, the PSP and the Vita, the Switch consoles, the GBA, the DS and the 3DS, the
+Dreamcast, ...), the stack is used the way the compiler and the ABI use it: the stack pointer is a plain pointer into
+the program's RAM, aligned as the ABI says, frames are made and unmade in pairs, and programs do not overrun their
+stacks. So the guest's stack pointer is addressed directly as host memory (the host address of guest RAM plus the
+pointer's offset in it): a load or store at an offset from it is one host move, with no address translation, no bus
+check and no slow path. On the systems with an HLE kernel (PS4/PS5, the Switch consoles) a thread's stack is memory
+that kernel gives, in host-native stack memory.
+
+Fibers and user-level threads change nothing: a fiber switch only loads another value into the stack pointer (a
+stack the program allocated in its own RAM), and that value is addressed directly like any other.
 
 **Buys.** Direct stack accesses for every function (frames, spills, saved registers, arguments on the stack). On top
 of that, for a leaf function (no calls, no indirect jumps out) whose frame the module's call frame information
@@ -90,25 +95,22 @@ register saved and restored unchanged has no net effect, the stack pointer's adj
 solver drops what has no effect, so prologues and epilogues cost nothing.
 
 **If broken.** An overrun is not caught (a guard page, where the host gives one, faults; the guest sees no
-console-like stack fault). A write to the stack pointer that leaves the known stacks makes the code fall back to
-generic memory accesses for the stack (a check on stack pointer writes other than small adjustments). The frame
-of a leaf function stays in memory when an address of it escapes (passed, stored, returned). A signal or fault
-handler that reads below the stack pointer would see stale values: guest-visible state is written back wherever
-such an observer can run (see the last section).
+console-like stack fault). A write to the stack pointer other than a small adjustment checks that the pointer is
+still in RAM the host maps directly and aligned; a failed check (a stack in a scratchpad, a mirror, I/O space) makes
+the code fall back to generic stack accesses (for good, as xps1emu does, or until the pointer is back). The frame of a
+leaf function stays in memory when an address of it escapes (passed, stored, returned). A signal or fault handler
+that reads below the stack pointer would see stale values: guest-visible state is written back wherever such an
+observer can run (see the last section). On a guest whose code is written as data, stores through the stack pointer
+still tell the code table (a write into code drops its blocks, rec.md), as every store into RAM does.
 
 **Prior art.** xpos's PS1 emulator (`~/xpos/src/bin/xps1emu/rec.c`, "sp host") recompiles MIPS to m68k with a host
 register holding the host address of `sp`: each access at a fixed offset from `sp` is one move, `addiu sp,sp,n`
 moves it along, any other write to `sp` checks it is still in main RAM, and a failed check falls back to generic
 stack accesses for good.
 
-**The PS1 too**, as xps1emu does it: its programs keep `sp` in main RAM (PsyQ's ABI, 8-byte aligned), so `sp` is
-addressed directly as host memory (main RAM's host base plus `sp`'s offset in its 2 MiB), each access at an offset
-from it one host move; `addiu sp, sp, n` moves it, any other write to `sp` checks that it is still in main RAM and
-aligned, and a failed check (a stack in the scratchpad) makes the code fall back to generic stack accesses for good.
-Stores through `sp` still tell the code table (a write into code drops its blocks, rec.md), as every RAM store does.
-
-**Not relaxed** on the other older consoles until each gets the same check: their stacks can be anywhere a bus
-decodes (scratchpads, mirrors), so the stack pointer goes through the bus there.
+**Not relaxed** on the consoles whose games are mainly hand-written assembly (the 8- and 16-bit consoles: NES, SNES,
+Mega Drive, PC Engine, the Game Boy, the Atari machines, ...): their programs use the stack as data, switch it at
+will and run it over regions the bus decodes, so the stack pointer goes through the bus.
 
 **Not yet.** Eliding non-leaf frames: that needs to know which arguments and which part of the stack a callee reads.
 

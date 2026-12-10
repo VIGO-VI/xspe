@@ -175,6 +175,8 @@ target_link_libraries(grv_bench PRIVATE m pthread)
 xspe_eval_test(isel_egnative ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/egnative.lisp)
 # the prover's graph and solver (satcore.lisp) as ctil runs their lowered C, against their Lisp
 xspe_eval_test(isel_satnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/satnative.lisp)
+# the flat e-graph (fegcore.lisp) as ctil runs its lowered C, against its Lisp
+xspe_eval_test(isel_fegnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fegnative.lisp)
 # the store's failures named, each with its value: a width it cannot keep, a capacity reached
 add_test(NAME isel_egwidth COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_ISEL_CORE}
     ${CMAKE_CURRENT_LIST_DIR}/egwidth.lisp)

@@ -207,3 +207,63 @@ sceAjmBatchStartBuffer, a null input 80930011
 sceAjmBatchStartBuffer, 12 bytes 80930011
 sceAjmInstanceCodecType 0
 sceAjmInstanceGetSize, flags #x2000 8093000C
+sceNgs2SystemResetOption 0
+  grain 256 rate 48000
+sceNgs2SystemQueryBufferSize, a rate of 44000 804A8051
+sceNgs2SystemQueryBufferSize 0
+sceNgs2SystemCreate 0
+sceNgs2RackQueryBufferSize sampler 0
+  size 1100
+sceNgs2RackCreate sampler 0
+sceNgs2RackGetVoiceHandle 256 804A8305
+sceNgs2RackGetVoiceHandle 0 0
+sceNgs2VoiceControl, no list 804A8360
+sceNgs2VoiceControl setup, block, play 0
+sceNgs2VoiceGetStateFlags 0
+  flags 3
+sceNgs2SystemRender 32 buffers 804A830B
+sceNgs2SystemRender 0
+sceNgs2SystemRender 0
+sceNgs2SystemRender 0
+  output 00000000
+sceNgs2VoiceGetState, 8 bytes 804A8011
+sceNgs2VoiceGetState 0
+  flags 3 decoded 768 bytes 3072 user 55
+sceNgs2SystemRender 0
+sceNgs2VoiceGetStateFlags 0
+  flags 0
+sceNgs2RackGetInfo 0
+  voices 256 renders 4
+sceNgs2RackDestroy 0
+sceNgs2SystemDestroy 0
+sceNgs2SystemDestroy again 804A8201
+sceNgs2CalcWaveformBlock VAG 30 100 0
+  offset 16 size 64 samples 112
+sceNgs2ParseWaveformData RIFF 0
+  type 12 ch 2 rate 48000 data 44 400 samples 100 blocks 1 block 44 400
+sceNgs2ParseWaveformData 10 bytes 804A8430
+sceNgs2PanInit stereo 0
+sceNgs2PanInit 3 speakers 804A8451
+sceNgs2PanGetVolumeMatrix 0 and 90 degrees 0
+    0 3F3504F3
+    1 248D3132
+    2 3F3504F3
+    3 3F800000
+sceNgs2FftInit 256 real 0
+  handle 2200 table 2240
+sceNgs2FftProcess forward 0
+    0 43000000
+    1 24B3B3A6
+sceNgs2FftProcess back, scaled 0
+    0 3F800000
+    1 3F7EC46D
+sceNgs2GeomResetListenerParam 0
+sceNgs2GeomResetSourceParam 0
+sceNgs2GeomCalcListener 0
+    0 3F800000
+    1 80000000
+    2 00000000
+sceNgs2GeomApply 0
+    0 3F800000
+    1 240D3132
+    2 3F000000

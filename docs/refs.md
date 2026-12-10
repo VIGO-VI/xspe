@@ -5926,6 +5926,14 @@ code is never translated or copied. Cite the file and the commit.
   resample ratio's check, the MP3 header's tables and Xing/LAME fields, the console batch's chunk
   layout and refusals; `src/DriverQueries.cpp`: the queries' flag checks; `Export.cpp` and
   `include/Api.hpp`: the Wwise Vorbis header packet's parameter, layout and codes).
+  For libSceNgs2 (src/sys/orbis/hle/ngs2.lisp): `core/libs/prx/libSceNgs2.native`
+  (`include/Ngs2Types.hpp`: the structures' layouts, error codes, rack ids, waveform types, events,
+  state flags, parameter ids; `src/System.cpp`, `src/Rack.cpp`: the options' defaults and checks, the
+  infos' layouts, the query ids; `src/Voice.cpp`, `src/Render.cpp`: the events' state changes, the
+  blocks' CONTINUE flag, the render's checks; `src/Atrac9.cpp`: the waveform blocks, the frame
+  infos, the VAG and RIFF parsers' fields and checks; `Export.cpp`: the module enumerations' guest
+  layouts, the streams' option, size, query ids and command checks; `PendingExports.cpp`: the FFT
+  work's header, size and twiddle table).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08), the idea and the look of
   its progress map, looked at and not read as code: a treemap of tiles,
   each split into small cells, green done and grey to do, a heading
@@ -6125,6 +6133,9 @@ code is never translated or copied. Cite the file and the commit.
   `src/libs/audioSpeakerArray.cpp`); the HQ open (`src/libs/audio.cpp`); libSceAjm's job sizes,
   encode, resample and statistics jobs, the ATRAC9 config and MP3 frame infos' layouts
   (`src/libs/ajm.cpp`, `src/libs/audio.h`).
+  For libSceNgs2 (src/sys/orbis/hle/ngs2.lisp): the waveform blocks' passes, the pan work and
+  parameter, the default speaker angles and PanInit's checks, the geometry structures' layouts and
+  defaults, the listener's axes (`src/libs/ngs2.cpp`).
   the libraries' functions (`src/libs/*.cpp`, LIB_FUNC). The Orbis HLE
   (src/sys/orbis/hle): libkernel's time-zone conversions
   (`src/kernel/pthread.cpp`) and sceKernelStopUnloadModule's arguments

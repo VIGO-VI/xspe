@@ -186,6 +186,27 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    - Audio is paced but mute everywhere (AudioOut, AudioOut2 `ao2-host-grain`, AudioIn gives silence); Ajm,
      Audiodec and Acm decode or compute nothing (silence of the right size; AAC too, which KytyPS5 decodes).
      The ATRAC9 configuration bits and sample-rate table are from memory, *unverified*.
+   - AudioOut/AudioOut2: the loudness of silence is -70 (KytyPS5; AnyPS5 0); the speakers are a stereo TV at
+     +-30 degrees; VBAP gains are 1 on the first two speakers (AnyPS5); the ambisonics coefficients are my own
+     SN3D real spherical harmonics (axes, FuMa order and weights from AnyPS5), *unverified*; mastering keeps
+     state only (meters 0, parameters not applied); the speaker array's memory size is KytyPS5's (larger
+     than AnyPS5's); the low-latency context's GetAttributes leaves the values as they are.
+   - AudioIn: no device; mute, mic level and Vmic only check; a handle's status info is not written.
+   - Ajm: the driver queries (InstanceAvailable/GetSize/Extend/Switch, GetFailedInstance, TelemetryGetLog,
+     BatchGetLog) check their arguments and answer 0, writing nothing; the Wwise Vorbis setup packet only
+     checks (0 bytes); Mp3ParseFrame reads the Xing/Info and LAME tags at the standard offset only (no
+     VBRI); encode jobs zero the output and report everything consumed (as KytyPS5); console batches run at
+     their start; the ATRAC9 channel table is from memory, *unverified*.
+   - Ngs2: renders write silence; a sampler voice only moves through its blocks (rate x pitch) so it ends or
+     starves on time; effects (filters, envelopes, reverb, compressor, mastering, user FX) are taken and
+     not applied; system/rack commands are checked only; streams have handles but play nothing; the job
+     scheduler's host jobs keep nothing (the render runs them); a WithAllocator buffer is the kernel's (the
+     guest allocator is not called); custom racks have no modules. My own models: stereo panning (equal
+     power between neighbouring speakers; distance and LFE level not applied; matrix speaker-major,
+     *unverified*), GeomApply (inverse-distance roll-off, no cone/radius/rolloff model, front L/R only,
+     Doppler pitch), the complex FFT (AnyPS5 copies the work) and the FFT's internal order taken as the
+     natural one, *unverified*; ParseWaveformFile reads the file's first MiB; GetWaveformFrameInfo answers
+     VAG with its 16-byte frames, *unverified*.
    - AvPlayer's movie ends at once (stream sizes 1920x1080 30 fps, stereo 48 kHz chosen, *unverified*);
      Videodec2 gives no picture.
    - Network and PSN: offline, signed out. No DNS (names give RESOLVER_ENOHOST), Http2 sends give TIMEOUT,

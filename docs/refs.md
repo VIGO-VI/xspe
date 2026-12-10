@@ -5874,6 +5874,12 @@ code is never translated or copied. Cite the file and the commit.
   libSceAgcDriver's AGR submission (`libSceAgcDriver/Submit/src/Dcb.cpp`)
   and its resource registry's result (`Resource/src/Registration.cpp`)
   (src/sys/ps5/hle/agc.lisp, agcacb.lisp, agcdcb.lisp).
+  At the same commit: libSceAgc's packet sizes (`Acb/src`, `Cb/src`, `DcbDraw/src`,
+  `DcbFlow/src`, `DcbState/src`), the patches' fields (`Patch/src`: the branch's
+  then/else slots and cache policy, WRITE_DATA's destinations, RELEASE_MEM's
+  GCR_CNTL and event type, the wait's mask), predication over a range and
+  the packet info (`Predication/src/Predication.cpp`,
+  `Misc/src/PacketInfo.cpp`) (src/sys/ps5/hle/agcpatch.lisp).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (the checkout read for these): the audio
   libraries' checks and codes (src/sys/ps5/hle/aout2.lisp, src/sys/orbis/hle/audio.lisp):
   `core/libs/prx/libSceAudioOut/src/AudioOut.cpp` (sceAudioOut2Initialize's ALREADY_INITIALIZED,
@@ -6052,7 +6058,7 @@ code is never translated or copied. Cite the file and the commit.
   fused shader halves and the shader registers they touch (`src/libs/agc.cpp`,
   `src/graphics/guest_gpu/pm4.h`), libScePsml's MFSR structures, sizes and
   error codes (`src/libs/libPsml.cpp`, `src/graphics/guest_gpu/pssr.h`)
-  (src/sys/ps5/hle/agc.lisp, agcdcb.lisp, agcacb.lisp, psml.lisp), and the
+  (src/sys/ps5/hle/agc.lisp, agcdcb.lisp, agcacb.lisp, agcpatch.lisp, psml.lisp), and the
   command processor's SET_BASE by shader type, the compute queue's
   DISPATCH_INDIRECT, the indirect draws' registers and COPY_DATA's reference
   clock (`src/graphics/guest_gpu/command_processor/pm4Handlers.cpp`)

@@ -11,8 +11,9 @@
 ;;;; direct, COPY_DATA, DMA_DATA, the jump and its patch, the stall, the indirect registers' patches),
 ;;;; the ACB's, their sizes, sceAgcInit's versions, a fused geometry shader, libSceAgcDriver's AGR
 ;;;; submission and registry, libScePsml on a PS5; and a buffer of those packets run by the command
-;;;; processor: COPY_DATA, DMA_DATA, a draw and a dispatch indirect, a chained jump. Each line: the
-;;;; call and RAX, then what it wrote.
+;;;; processor: COPY_DATA, DMA_DATA, a draw and a dispatch indirect, a chained jump. Then (T-PATCH)
+;;;; agcpatch.lisp's sizes, packet info, predication and patches on packets built here. Each line:
+;;;; the call and RAX, then what it wrote.
 
 (in-package :sys.orbis)
 
@@ -52,6 +53,123 @@
   (declare (type u64 sp a0 a1 a2 a3 a4 a5))
   (mem-write 64 (+ sp 8) a0 :le) (mem-write 64 (+ sp 16) a1 :le) (mem-write 64 (+ sp 24) a2 :le)
   (mem-write 64 (+ sp 32) a3 :le) (mem-write 64 (+ sp 40) a4 :le) (mem-write 64 (+ sp 48) a5 :le)
+  nil)
+
+;; agcpatch.lisp: sizes, packet info, predication over a range, the patches, each on a packet built
+;; here (header, then zeros or the given dwords) and once on a packet of another kind
+(defun t-put (p h a b c d)
+  "a packet at P: header H and dwords A B C D, then zeros up to 16 dwords"
+  (declare (type u64 p h a b c d))
+  (dotimes (i 16) (mem-write 32 (+ p (* 4 i)) 0 :le))
+  (mem-write 32 p h :le) (mem-write 32 (+ p 4) a :le) (mem-write 32 (+ p 8) b :le)
+  (mem-write 32 (+ p 12) c :le) (mem-write 32 (+ p 16) d :le)
+  nil)
+
+(defun t-patch ()
+  (let* ((m (stage-alloc #x1000)) (p (+ m #x100)) (q (+ m #x200)) (cb (+ m #x400)) (buf (+ m #x500))
+         (sp (+ m #xF00)))
+    (setf (gpr 4) sp)
+    (t-call "sceAgcDcbDrawIndexMultiInstancedGetSize" hle/sceagcdcbdrawindexmultiinstancedgetsize 0 0 0)
+    (t-call "sceAgcCbSetShRegistersDirectGetSize 5" hle/sceagccbsetshregistersdirectgetsize 5 0 0)
+    (t-call "sceAgcCbSetShRegistersDirectGetSize #x15555556 (wraps)" hle/sceagccbsetshregistersdirectgetsize #x15555556 0 0)
+    (t-call "sceAgcCbSetUcRegisterRangeDirectGetSize 3" hle/sceagccbsetucregisterrangedirectgetsize 3 0 0)
+    (t-call "sceAgcDcbEventWriteGetSize #x39" hle/sceagcdcbeventwritegetsize #xFFFFFF39 0 0)
+    (t-call "sceAgcDcbEventWriteGetSize #x3A" hle/sceagcdcbeventwritegetsize #x3A 0 0)
+    (t-call "sceAgcDcbWriteDataGetSize 3" hle/sceagcdcbwritedatagetsize 3 0 0)
+    (t-call "sceAgcAcbWaitOnAddressGetSize 1" hle/sceagcacbwaitonaddressgetsize #x101 0 0)
+    (t-call "sceAgcDcbWaitOnAddressGetSize 2" hle/sceagcdcbwaitonaddressgetsize 2 0 0)
+    (t-call "sceAgcDcbBeginOcclusionQueryGetSize 1" hle/sceagcdcbbeginocclusionquerygetsize 1 0 0)
+    (t-call "sceAgcDcbContextStateOpGetSize 2" hle/sceagcdcbcontextstateopgetsize 2 0 0)
+    (t-call "sceAgcDcbContextStateOpGetSize 4" hle/sceagcdcbcontextstateopgetsize 4 0 0)
+    (t-call "sceAgcDcbSetCxRegistersIndirectGetSize 9" hle/sceagcdcbsetcxregistersindirectgetsize 9 0 0)
+    ;; packet info: a one-dword NOP, a 5-dword packet, its payload ranges; a header whose count is all
+    ;; ones
+    (mem-write 32 p #xFFFF1000 :le)
+    (t-call "sceAgcGetPacketSize one-dword NOP" hle/sceagcgetpacketsize p 0 0)
+    (t-put p #xC0031000 1 2 3 4)
+    (t-call "sceAgcGetPacketSize 5" hle/sceagcgetpacketsize p 0 0)
+    (t-call "sceAgcGetDataPacketPayloadRange type 0" hle/sceagcgetdatapacketpayloadrange q p 0)
+    (say 0 "  + " (hex (- (mem-read 64 q :le) p) 1) " " (hex (mem-read 64 (+ q 8) :le) 1))
+    (t-call "sceAgcGetDataPacketPayloadRange type 1" hle/sceagcgetdatapacketpayloadrange q p 1)
+    (say 0 "  + " (hex (- (mem-read 64 q :le) p) 1) " " (hex (mem-read 64 (+ q 8) :le) 1))
+    (t-call "sceAgcGetDataPacketPayloadAddress type 0" hle/sceagcgetdatapacketpayloadaddress q p 0)
+    (say 0 "  + " (hex (- (mem-read 64 q :le) p) 1))
+    (mem-write 32 p #xFFFF1000 :le)
+    (t-call "sceAgcGetDataPacketPayloadRange count all ones" hle/sceagcgetdatapacketpayloadrange q p 0)
+    (say 0 "  " (hex (mem-read 64 q :le) 1) " " (hex (mem-read 64 (+ q 8) :le) 1))
+    ;; predication: a 3-dword packet, a one-dword NOP, a type-2 filler, a 2-dword packet: their
+    ;; headers' bit 0; then one packet; then a range holding a type-0 header
+    (t-put p #xC0011000 7 7 #xFFFF1000 #x80000000)
+    (mem-write 32 (+ p 20) #xC0001000 :le)
+    (t-call "sceAgcSetRangePredication 1" hle/sceagcsetrangepredication p (+ p 28) 1)
+    (t-dwords p 7)
+    (t-call "sceAgcSetPacketPredication 0" hle/sceagcsetpacketpredication p 0 0)
+    (t-dwords p 1)
+    (mem-write 32 (+ p 12) 0 :le)
+    (t-call "sceAgcSetRangePredication 0 over a type-0 header" hle/sceagcsetrangepredication p (+ p 28) 0)
+    ;; ACQUIRE_MEM's engine; REWIND's state (dword 1's other bits kept)
+    (t-put p #xC0065800 #x00001234 0 0 0)
+    (t-call "sceAgcAcquireMemSetEngine 1" hle/sceagcacquirememsetengine p 1 0)
+    (t-dwords p 2)
+    (t-call "sceAgcRewindPatchSetRewindState on it" hle/sceagcrewindpatchsetrewindstate p 1 0)
+    (t-put p #xC0005900 #x00000005 0 0 0)
+    (t-call "sceAgcAsyncRewindPatchSetRewindState 1" hle/sceagcasyncrewindpatchsetrewindstate p #x101 0)
+    (t-dwords p 2)
+    ;; COND_EXEC: the command address (bits 1:0 kept), the end 8 dwords past the packet
+    (t-put p #xC0032200 3 0 0 #xFFFFC000)
+    (t-call "sceAgcCondExecPatchSetCommandAddress" hle/sceagccondexecpatchsetcommandaddress p #x1234567890 0)
+    (t-call "sceAgcAsyncCondExecPatchSetEnd" hle/sceagcasynccondexecpatchsetend p (+ p 52) 0)
+    (t-dwords p 5)
+    ;; WRITE_DATA: graphics destination 5 (bit 0 at 30, 2 at 9), compute 5 at 11:8, policy 3
+    (t-put p #xC0033700 #x40000F00 0 0 0)
+    (t-call "sceAgcWriteDataPatchSetDst 5" hle/sceagcwritedatapatchsetdst p 5 0)
+    (t-dwords p 2)
+    (t-call "sceAgcAsyncWriteDataPatchSetDst 5" hle/sceagcasyncwritedatapatchsetdst p 5 0)
+    (t-call "sceAgcWriteDataPatchSetCachePolicy 3" hle/sceagcwritedatapatchsetcachepolicy p 3 0)
+    (t-call "sceAgcAsyncWriteDataPatchSetAddressOrOffset" hle/sceagcasyncwritedatapatchsetaddressoroffset p #xAB00000002 0)
+    (t-dwords p 4)
+    (t-call "sceAgcDmaDataPatchSetDstAddressOrOffset on it" hle/sceagcdmadatapatchsetdstaddressoroffset p 0 0)
+    ;; DMA_DATA's source and destination
+    (t-put p #xC0055000 0 0 0 0)
+    (t-call "sceAgcDmaDataPatchSetSrcAddressOrOffsetOrImmediate" hle/sceagcdmadatapatchsetsrcaddressoroffsetorimmediate p #x1100000022 0)
+    (t-call "sceAgcDmaDataPatchSetDstAddressOrOffset" hle/sceagcdmadatapatchsetdstaddressoroffset p #x3300000044 0)
+    (t-dwords p 6)
+    ;; the jump: target (bits 1:0 of dword 1 kept), count (dword 3's top 12 bits kept)
+    (t-put p #xC0023F00 1 0 #x3F200000 0)
+    (t-call "sceAgcJumpPatchSetTarget" hle/sceagcjumppatchsettarget p #xCD00006000 #x123 0)
+    (t-dwords p 4)
+    (t-call "sceAgcBranchPatchSetThenTarget on the jump" hle/sceagcbranchpatchsetthentarget p 0 0)
+    ;; the branch: compare address, then (policy kept), else with policy 2
+    (t-put p #xC00C3F00 0 0 0 0)
+    (mem-write 32 (+ p 40) #x30000000 :le)
+    (t-call "sceAgcBranchPatchSetCompareAddress" hle/sceagcbranchpatchsetcompareaddress p #xAB00000108 0)
+    (t-call "sceAgcBranchPatchSetThenTarget" hle/sceagcbranchpatchsetthentarget p #xAB00001000 #x20)
+    (t-call "sceAgcBranchPatchSetElseTarget_0300 policy 2" hle/sceagcbranchpatchsetelsetarget_0300 p 2 #xAB00002000 #x30)
+    (t-dwords p 14)
+    ;; RELEASE_MEM: event type #x30 (index 6), GCR #x100 (becomes #x300 at 23:12), data; then with the
+    ;; interrupt field 4 the data is left
+    (t-put p #xC0064900 #x00000FFF #x02000000 0 0)
+    (t-call "sceAgcQueueEndOfPipeActionPatchType #x30" hle/sceagcqueueendofpipeactionpatchtype p #x30 0)
+    (t-call "sceAgcQueueEndOfPipeActionPatchGcrCntl #x100" hle/sceagcqueueendofpipeactionpatchgcrcntl p #x100 0)
+    (t-call "sceAgcQueueEndOfPipeActionPatchData" hle/sceagcqueueendofpipeactionpatchdata p #x1111111122222222 0)
+    (t-dwords p 7)
+    (mem-write 32 (+ p 8) #x04000000 :le)
+    (t-call "sceAgcQueueEndOfPipeActionPatchData interrupt only" hle/sceagcqueueendofpipeactionpatchdata p 9 0)
+    (t-dwords p 7)
+    ;; the indirect sets' counts
+    (t-put p #xC0039F00 0 0 #x80000000 #xFFFFC005)
+    (t-call "sceAgcSetCxRegIndirectPatchSetNumRegisters 7" hle/sceagcsetcxregindirectpatchsetnumregisters p #x4007 0)
+    (t-dwords p 5)
+    (t-call "sceAgcSetUcRegIndirectPatchSetNumRegisters on it" hle/sceagcsetucregindirectpatchsetnumregisters p 1 0)
+    ;; the waits: a 64-bit one written by sceAgcDcbWaitRegMem, its function, reference and mask
+    (t-cb cb buf #x200)
+    (t-stack sp 0 0 0 0 0 0)
+    (let ((w (t-call "sceAgcDcbWaitRegMem 64-bit" hle/sceagcdcbwaitregmem cb 1 3 0 0 #xAB00000100)))
+      (t-call "sceAgcWaitRegMemPatchCompareFunction 5" hle/sceagcwaitregmempatchcomparefunction w 5 0)
+      (t-call "sceAgcWaitRegMemPatchReference" hle/sceagcwaitregmempatchreference w #x123456789 0)
+      (t-call "sceAgcWaitRegMemPatchMask" hle/sceagcwaitregmempatchmask w #xFF00FF00 0)
+      (t-dwords (+ w 16) 9)
+      (t-call "sceAgcWaitRegMemPatchMask on a jump" hle/sceagcwaitregmempatchmask p 0 0)))
   nil)
 
 (defun t-more ()
@@ -357,5 +475,6 @@
       (t-call "sceAgcCreatePrimState line strip" hle/sceagccreateprimstate cx uc 0 gs 3)
       (say 0 "  cx") (t-dwords cx 4)))
   (t-more)
+  (t-patch)
   nil)
 #-ctil (main)

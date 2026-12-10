@@ -476,15 +476,18 @@
   (agc-wait-reg-mem buf (logand size #xFF) (logand f #xFF) (logand op #xFF) (logand policy #xFF) addr
                     (stack-arg 0) (stack-arg 1) (stack-arg 2) 1))
 
-;; AgcGetDataPacketPayloadAddress (u32 **addr, packet, type) -> 0: type /= 0, the packet + 8; else the
-;; packet + 4, or 0 when the header's count is all ones
-(defhle "libSceAgc" "#V++UgBtQhn0" (out cmd type)
+;; AgcGetDataPacketPayloadAddress (u32 **addr, packet, type) -> 0: the payload of a data packet (a NOP
+;; carrying data): type /= 0 past the header and its first dword; type 0 past the header, or 0 when
+;; the header's count is all ones (also sceAgcGetDataPacketPayloadAddress, agcpatch.lisp)
+(defun agc-payload-address (out cmd type)
+  (declare (type u64 out cmd type))
   (unless (= out 0)
     (mem-write 64 out (cond ((/= (logand type #xFFFFFFFF) 0) (+ cmd 8))
                             ((/= (logand (lognot (mem-read 32 cmd :le)) #x3FFF0000) 0) (+ cmd 4))
                             (t 0))
                :le))
   0)
+(defhle "libSceAgc" "#V++UgBtQhn0" (out cmd type) (agc-payload-address out cmd type))
 
 ;; AgcWriteDataPatchSetAddressOrOffset (WRITE_DATA packet, address or offset)
 (defhle "libSceAgc" "sceAgcWriteDataPatchSetAddressOrOffset" (cmd addr)
@@ -492,20 +495,30 @@
       (progn (mem-write 32 (+ cmd 8) (ldb (byte 32 0) addr) :le) (mem-write 32 (+ cmd 12) (ldb (byte 32 32) addr) :le) 0)
       +agc-error-invalid-packet+))
 
-;; AgcWaitRegMemPatchAddress (the wait's packets, address): the begin tag's address and the wait's
-(defhle "libSceAgc" "sceAgcWaitRegMemPatchAddress" (cmd addr)
+;; the WAIT_REG_MEM (32-bit, 7 dwords) or WAIT_REG_MEM_64 (9) of the packets AGC-WAIT-REG-MEM wrote at
+;; CMD, past their begin tag (a 4-dword SET_UCONFIG_REG of USERDATA_2 whose tag says which), or 0 when
+;; CMD is not such a wait
+(defun agc-wait-of (cmd)
+  (declare (type u64 cmd))
   (let* ((h (mem-read 32 cmd :le)) (tag (logand (mem-read 32 (+ cmd 8) :le) #xFFFF0000))
          (w (+ cmd 16)) (wh (mem-read 32 w :le)) (op (ldb (byte 8 8) wh)) (len (+ 2 (ldb (byte 14 16) wh))))
     (if (and (= (ldb (byte 8 8) h) #x79) (= (+ 2 (ldb (byte 14 16) h)) 4) (= (mem-read 32 (+ cmd 4) :le) +userdata-2+)
              (= (ldb (byte 6 2) wh) 0)
              (or (and (= op #x3C) (= len 7) (= tag +tag-wait-32+)) (and (= op #x93) (= len 9) (= tag +tag-wait-64+))))
-        (let ((m (if (= op #x3C) 3 7)))
+        w
+        0)))
+
+;; AgcWaitRegMemPatchAddress (the wait's packets, address): the begin tag's address and the wait's
+(defhle "libSceAgc" "sceAgcWaitRegMemPatchAddress" (cmd addr)
+  (let ((w (agc-wait-of cmd)))
+    (if (= w 0)
+        +agc-error-invalid-packet+
+        (let ((m (if (= (ldb (byte 8 8) (mem-read 32 w :le)) #x3C) 3 7)))
           (mem-write 32 (+ cmd 8) (logior (logand (mem-read 32 (+ cmd 8) :le) #xFFFF0000) (ldb (byte 16 32) addr)) :le)
           (mem-write 32 (+ cmd 12) (ldb (byte 32 0) addr) :le)
           (mem-write 32 (+ w 8) (logior (logand (mem-read 32 (+ w 8) :le) m) (logand addr (logand (lognot m) #xFFFFFFFF))) :le)
           (mem-write 32 (+ w 12) (logior (logand (mem-read 32 (+ w 12) :le) #xFFFC0000) (ldb (byte 18 32) addr)) :le)
-          0)
-        +agc-error-invalid-packet+)))
+          0))))
 
 ;; AgcQueueEndOfPipeActionPatchAddress (RELEASE_MEM packet, label): its address, unless the interrupt
 ;; field (dword 2, 26:24) is 4 (an interrupt only)

@@ -5987,6 +5987,9 @@ code is never translated or copied. Cite the file and the commit.
   At the same commit for libSceHttp2 (src/sys/orbis/hle/http2.lisp): the settings' defaults, the cookie box
   calls and codes, the memory pool stats layout, the WebSocket checks and codes
   (`core/libs/prx/libSceHttp2/Export.cpp`, `Cookies.cpp`, `Transport.hpp`, `include/Http2.hpp`).
+  At the same commit for libSceSsl (src/sys/orbis/hle/ssl.lisp): the connection, verify option, version,
+  ALPN, CA list and certificate checks and codes, the NanoSSL key stubs
+  (`core/libs/prx/libSceSsl/Export.cpp`, `SslTypes.hpp`).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which

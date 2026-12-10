@@ -389,16 +389,7 @@
   (declare (type u64 ctx))
   (if (and (>= ctx 1) (<= ctx +ssl-contexts+) (/= (aref *ssl-pool* (- ctx 1)) 0)) (- ctx 1) +ssl-contexts+))
 
-;; (poolSize): 0 is EINVAL (the kernel's code)
-(defhle "libSceSsl" "sceSslInit" (size)
-  (let ((free +ssl-contexts+))
-    (declare (type u64 free))
-    (dotimes (i +ssl-contexts+) (when (and (= free +ssl-contexts+) (= (aref *ssl-pool* i) 0)) (setq free i)))
-    (cond ((= size 0) (kerr -22))
-          ((= free +ssl-contexts+) +ssl-error-out-of-memory+)
-          (t (setf (aref *ssl-pool* free) size) (+ free 1)))))
-(defhle "libSceSsl" "sceSslTerm" (ctx)
-  (let ((s (ssl-of ctx))) (if (= s +ssl-contexts+) +ssl-error-invalid-id+ (progn (setf (aref *ssl-pool* s) 0) 0))))
+;; sceSslInit, sceSslTerm and the connections: ssl.lisp
 ;; (ctx *stats): a context not known gets zeros
 (defhle "libSceSsl" "sceSslGetMemoryPoolStats" (ctx stats)
   (let ((s (ssl-of ctx)))

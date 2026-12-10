@@ -1,0 +1,134 @@
+redirect before init 80431001
+init 1
+template 10
+get redirect 0
+  1
+set redirect 0 0
+connection 11
+get redirect conn 0
+  0
+request 12
+get redirect null 804311FE
+get redirect bad id 80431100
+inflate 2 804311FE
+send 80431063
+status 80431063
+delete request 0
+get redirect deleted 80431100
+pool stats 0
+  10000
+epoll 0
+set epoll 0
+get epoll 0
+  same 1 arg 7
+wait 0 0
+abort wait 0
+wait aborted 80431080
+destroy 0
+wait destroyed 80431100
+cookie id 0
+cookie lang 0
+cookie secure 0
+cookie old 0
+cookie later 0
+cookie other domain 804321FE
+cookie top domain 804311FE
+cookie empty 804311FE
+get https 0
+  "lang=en; id=7; later=1; s=1"
+get http 80431025
+  ""
+get / 0
+  "later=1"
+get none 80431025
+  ""
+get small 80431104
+  "lang=en"
+get size 0
+  30
+cookie id gone 0
+get after 0
+  "lang=en; later=1; s=1"
+stats 0
+  used 75 count 3 peak 4
+export size 0
+  180
+export 0
+flush 0
+get flushed 80431025
+  ""
+import 0
+get imported 0
+  "lang=en; later=1; s=1"
+import bad 804311FE
+status line 18
+  1.1 404 " Not Found"
+status line no LF 80432060
+status line lower 80432060
+header x-a 24
+  "a
+ b"
+header x-b 0
+  0
+header none 80432025
+build 0
+  "https://example.com/p?q=1"
+build port 0
+  "https://example.com:8443/p"
+build small 80431022
+  27
+unescape 0
+  "a b/c"
+unescape bad 80433060
+sweep 0
+  "/a/c/"
+merge 0
+  "http://h/a/c/d"
+merge abs path 0
+  "http://h:81/x"
+merge full 0
+  "https://o/z"
+term 0
+term again 80431001
+h2 init 1
+h2 template 2
+h2 cookie box 3
+h2 auth 0
+  1
+h2 auth ctx 817B1100
+h2 box none 817B1025
+h2 set box 0
+h2 request 4
+h2 box 0
+  the box 1
+h2 add 0
+h2 add other 817B1219
+h2 get 0
+  "k=v"
+h2 get small 817B1104
+h2 pool 0
+  20000
+http2: request 4 sent: no network, TIMEOUT
+h2 send async 0
+h2 wait 0
+  event 0 817B1068
+h2 read async 0
+h2 wait 0
+  event 1 817B1068
+ws request 5
+ws text 817B1065
+ws ping 10ms 817B11FE
+ws ping 2s 0
+ws text on http 817B1100
+ws http url 817B1061
+ssl init 0 80020016
+ssl init 1
+ssl connection 9
+ssl connect 80410109
+ssl read flags 4 8095F007
+ssl alpn 0
+ssl alpn empty name 80951773
+ssl version 6 8095F007
+ssl ca list 8095F004
+ssl term 0
+ssl connect after term 8095F006

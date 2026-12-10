@@ -18,6 +18,20 @@ serialize again -> 0
 "b": getBoolean 1 getReal (a default) 0
 "a": size 8, [2] getReal 400C000000000000, back's type 7, [8] type 0
 [0] of the object (its first key's): type 6
+object size 10
+  a: type 6
+  b: type 1
+  big: type 3
+  f: type 1
+  n: type 0
+  neg: type 2
+  over: type 4
+  s: type 5
+  u: type 5
+  under: type 4
+  the end's Pair: type 0
+json: initialized; the game's allocator at 001003A0 is not called (the C library's heap is used)
+initialize -> 0, again -> 80848111
 "missing": type 0, getString's length 0, getObject's ["x"] type 0
 Value(Object) -> 0
   text (30): {"alpha":"line\nend","zeta":5}

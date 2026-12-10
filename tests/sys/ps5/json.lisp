@@ -93,6 +93,31 @@
            ", [8] type " (udec (t-call hle/_znk3sce4json5value7gettypeev (t-call hle/_znk3sce4json5valueixem a 8 0) 0 0))))
     (say 0 "[0] of the object (its first key's): type "
          (udec (t-call hle/_znk3sce4json5value7gettypeev (t-call hle/_znk3sce4json5valueixem v 0 0) 0 0)))
+;; the object's members in key order through its iterator
+    (let* ((obj (t-call hle/_znk3sce4json5value9getobjectev v 0 0)) (it (+ +t-mem+ #x300)) (en (+ +t-mem+ #x308)))
+      (say 0 "object size " (udec (t-call hle/_znk3sce4json6object4sizeev obj 0 0)))
+      (t-call hle/_znk3sce4json6object5beginev it obj 0)
+      (t-call hle/_znk3sce4json6object3endev en obj 0)
+      (loop while (= (t-call hle/_znk3sce4json6object8iteratorneerks2_ it en 0) 1)
+            do (let* ((pr (t-call hle/_znk3sce4json6object8iteratordeev it 0 0))
+                      (kp (t-call hle/_znk3sce4json6string5c_strev pr 0 0)))
+                 (say 0 "  " (text (wrap 32 kp) (cstr-len (wrap 32 kp) 64)) ": type "
+                      (udec (t-call hle/_znk3sce4json5value7gettypeev (+ pr 16) 0 0))))
+               (t-call hle/_zn3sce4json6object8iteratorppev it 0 0))
+      (say 0 "  the end's Pair: type " (udec (t-call hle/_znk3sce4json5value7gettypeev
+                                                    (+ (t-call hle/_znk3sce4json6object8iteratordeev en 0 0) 16) 0 0)))
+      (t-call hle/_zn3sce4json6object8iteratord1ev it 0 0)
+      (t-call hle/_zn3sce4json6object8iteratord1ev en 0 0))
+    ;; initialization with an allocator (not called), once
+    (let ((ip (+ +t-mem+ #x340)) (in (+ +t-mem+ #x370)))
+      (t-call hle/_zn3sce4json14initparameter2c1ev ip 0 0)
+      (t-call hle/_zn3sce4json14initparameter212setallocatorepns0_12memallocatorepv ip (+ +t-mem+ #x3A0) 0)
+      (t-call hle/_zn3sce4json14initparameter217setfilebuffersizeem ip 4096 0)
+      (t-call hle/_zn3sce4json11initializerc1ev in 0 0)
+      (let* ((r1 (t-call hle/_zn3sce4json11initializer10initializeepkns0_14initparameter2e in ip 0))
+             (r2 (t-call hle/_zn3sce4json11initializer10initializeepkns0_14initparameter2e in ip 0)))
+        (say 0 "initialize -> " (hex r1 1) ", again -> " (hex r2 1)))
+      (t-call hle/_zn3sce4json11initializerd1ev in 0 0))
     (let ((m (t-key v (t-text k "missing"))))
       (say 0 "\"missing\": type " (udec (t-call hle/_znk3sce4json5value7gettypeev m 0 0)) ", getString's length "
            (udec (t-call hle/_znk3sce4json6string6lengthev (t-call hle/_znk3sce4json5value9getstringev m 0 0) 0 0))

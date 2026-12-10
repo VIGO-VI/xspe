@@ -12,17 +12,23 @@
 ;;;; [KYTYPS5] (src/libs/libJson2.cpp) have them.
 ;;;;
 ;;;; What the library keeps lies in guest memory, from the C library's heap
-;;;; (libc.lisp's heap-alloc; a game that gives the library an allocator
-;;;; through sce::Json::Initializer is not described yet: the PS5 game run so
-;;;; far imports no Initializer):
+;;;; (libc.lisp's heap-alloc). A game may give the library its allocator (a
+;;;; MemAllocator, a C++ object of its own, through InitParameter2 and
+;;;; Initializer::initialize); the library is then initialized, but the
+;;;; allocator is not called: the HLE does not call back into the game for
+;;;; memory, so the C library's heap is used still:
 ;;;;
 ;;;;   text (24 bytes): its bytes (NUL-terminated) at 0, its length (u32) at
 ;;;;     8, its capacity at 12; an empty text's bytes are one shared NUL
 ;;;;   container (24 bytes): its items at 0, their count (u32) at 8, its
 ;;;;     capacity at 12, the Value that holds it at 16 (0 for an Array or
-;;;;     Object of the game's own); an array's items are Value pointers (8
-;;;;     bytes), an object's are (key text, Value pointer) pairs (16 bytes)
-;;;;     sorted by their keys' bytes, as the library's tree keeps them
+;;;;     Object of the game's own); an array's items are Value pointers, an
+;;;;     object's are pointers to its members' Pairs, sorted by their keys'
+;;;;     bytes, as the library's tree keeps them
+;;;;   Pair (48 bytes, what an object's iterator gives): the key (a String:
+;;;;     its text) at 0, the Value at 16
+;;;;   object iterator: a pointer to 16 bytes, the container at 0 and the
+;;;;     index at 8 (an index past the last member: the end)
 ;;;;
 ;;;; so a Value a getter returns stays where it is while its container
 ;;;; grows. A getter of the wrong type gives the library's shared default
@@ -50,15 +56,16 @@
 ;;; ---- the library's shared defaults --------------------------------------------------------------
 ;;; One block: the null Value at 0, false at 32, 0 at 40, 0.0 at 48, the empty text's NUL at 56; the
 ;;; empty String at 64 (its text at 72), the empty Array at 96 (its container at 104), the empty
-;;; Object at 128 (its container at 136)
+;;; Object at 128 (its container at 136), the null Pair at 160 (an end iterator's)
 
 (declaim (type u64 *json-statics*))
 (defparameter *json-statics* 0)
 
 (defun json-statics ()
   (when (= *json-statics* 0)
-    (let ((s (heap-alloc 160 16)))
-      (kmem-zero s 160)
+    (let ((s (heap-alloc 208 16)))
+      (kmem-zero s 208)
+      (mem-write 64 (+ s 160) (+ s 72) :le)        ; the null Pair, its key the empty text
       (mem-write 64 (+ s 64) (+ s 72) :le)
       (mem-write 64 (+ s 72) (+ s 56) :le)
       (mem-write 64 (+ s 96) (+ s 104) :le)
@@ -218,8 +225,9 @@
   (declare (type u64 h))
   (if (= h 0) 0 (let ((s (mem-read 64 h :le))) (if (= s 0) 0 (jc-count s)))))
 
-(defmacro jo-key (s i) `(mem-read 64 (+ (jc-items ,s) (* 16 ,i)) :le))
-(defmacro jo-value (s i) `(mem-read 64 (+ (jc-items ,s) (* 16 ,i) 8) :le))
+(defmacro jo-pair (s i) `(mem-read 64 (+ (jc-items ,s) (* 8 ,i)) :le))
+(defmacro jo-key (s i) `(mem-read 64 (jo-pair ,s ,i) :le))
+(defmacro jo-value (s i) `(+ (jo-pair ,s ,i) 16))
 (defmacro ja-value (s i) `(mem-read 64 (+ (jc-items ,s) (* 8 ,i)) :le))
 
 ;;; ---- values ---------------------------------------------------------------------------------------
@@ -258,10 +266,9 @@
   "container S empty: its values and keys freed"
   (declare (type u64 s kind))
   (dotimes (i (jc-count s))
-    (let ((v (if (= kind 6) (ja-value s i) (jo-value s i))))
-      (jv-release v)
-      (heap-free v))
-    (when (= kind 7) (jtext-free (jo-key s i))))
+    (if (= kind 6)
+        (let ((v (ja-value s i))) (jv-release v) (heap-free v))
+        (let ((pr (jo-pair s i))) (jv-release (+ pr 16)) (jtext-free (mem-read 64 pr :le)) (heap-free pr))))
   (mem-write 32 (+ s 8) 0 :le)
   nil)
 
@@ -291,21 +298,30 @@
     (otherwise (jv-set v type 0)))
   nil)
 
+(defun jo-pair-new (tx owner)
+  "a Pair (allocated) of key text TX and a null Value of OWNER -> its address"
+  (declare (type u64 tx owner))
+  (let ((pr (heap-alloc 48 16)))
+    (mem-write 64 pr tx :le)
+    (mem-write 64 (+ pr 8) 0 :le)
+    (jv-init (+ pr 16))
+    (mem-write 64 (+ pr 16) owner :le)
+    pr))
+
 (defun jc-copy (src kind owner)
   "a copy of container SRC (0: none, then an empty one) of KIND held by OWNER -> its address"
   (declare (type u64 src kind owner))
-  (let* ((n (if (= src 0) 0 (jc-count src))) (s (jc-new owner)) (w (if (= kind 6) 8 16)))
-    (jc-reserve s w n)
+  (let* ((n (if (= src 0) 0 (jc-count src))) (s (jc-new owner)))
+    (jc-reserve s 8 n)
     (dotimes (i n)
-      (let ((v (jv-new owner)))
-        (if (= kind 6)
-            (progn (jv-copy v (ja-value src i))
-                   (mem-write 64 (+ (jc-items s) (* 8 i)) v :le))
-            (let ((k (jo-key src i)) (tx (jtext-new)))
-              (jtext-append tx (jtext-bytes k) (jtext-len k))
-              (jv-copy v (jo-value src i))
-              (mem-write 64 (+ (jc-items s) (* 16 i)) tx :le)
-              (mem-write 64 (+ (jc-items s) (* 16 i) 8) v :le)))))
+      (if (= kind 6)
+          (let ((v (jv-new owner)))
+            (jv-copy v (ja-value src i))
+            (mem-write 64 (+ (jc-items s) (* 8 i)) v :le))
+          (let* ((k (jo-key src i)) (tx (jtext-new)) (pr (jo-pair-new tx owner)))
+            (jtext-append tx (jtext-bytes k) (jtext-len k))
+            (jv-copy (+ pr 16) (jo-value src i))
+            (mem-write 64 (+ (jc-items s) (* 8 i)) pr :le))))
     (mem-write 32 (+ s 8) n :le)
     s))
 
@@ -376,19 +392,17 @@
   (let* ((f (jo-find s k klen)) (i (floor f 2)))
     (if (= (logand f 1) 1)
         (jo-value s i)
-        (let ((n (jc-count s)) (tx (jtext-new)) (v (jv-new (mem-read 64 (+ s 16) :le))))
+        (let* ((n (jc-count s)) (tx (jtext-new)) (pr (jo-pair-new tx (mem-read 64 (+ s 16) :le))))
           (jtext-append tx k klen)
-          (jc-reserve s 16 (+ n 1))
+          (jc-reserve s 8 (+ n 1))
           (let ((j n))
             (declare (type u64 j))
             (loop while (> j i)
-                  do (mem-write 64 (+ (jc-items s) (* 16 j)) (jo-key s (- j 1)) :le)
-                     (mem-write 64 (+ (jc-items s) (* 16 j) 8) (jo-value s (- j 1)) :le)
+                  do (mem-write 64 (+ (jc-items s) (* 8 j)) (jo-pair s (- j 1)) :le)
                      (setq j (- j 1))))
-          (mem-write 64 (+ (jc-items s) (* 16 i)) tx :le)
-          (mem-write 64 (+ (jc-items s) (* 16 i) 8) v :le)
+          (mem-write 64 (+ (jc-items s) (* 8 i)) pr :le)
           (mem-write 32 (+ s 8) (+ n 1) :le)
-          v))))
+          (+ pr 16)))))
 
 (defun jo-lookup (v k klen)
   "the Value of key (KLEN bytes at K) of Value V, the shared null one when V is no object or lacks it"
@@ -844,3 +858,78 @@
   0)
 (defhle "libSceJson2" "_ZN3sce4Json6Parser5parseERNS0_5ValueEPKcm" (out text size)
   (if (or (= out 0) (= text 0)) +json-error-parse+ (json-parse out text size)))
+
+;;; ---- Object's size and iterator ------------------------------------------------------------------------
+
+(defhle "libSceJson2" "_ZNK3sce4Json6Object4sizeEv" (self) (jc-count-of self))
+
+(defun jo-iter-new (result self index)
+  "the iterator at RESULT at member INDEX of Object SELF -> RESULT"
+  (declare (type u64 result self index))
+  (let ((st (heap-alloc 16 16)))
+    (mem-write 64 st (if (= self 0) 0 (mem-read 64 self :le)) :le)
+    (mem-write 64 (+ st 8) index :le)
+    (mem-write 64 result st :le)
+    result))
+;; begin() and end() return their iterator in the caller's memory (its address the hidden first
+;; argument)
+(defhle "libSceJson2" "_ZNK3sce4Json6Object5beginEv" (result self) (jo-iter-new result self 0))
+(defhle "libSceJson2" "_ZNK3sce4Json6Object3endEv" (result self) (jo-iter-new result self (jc-count-of self)))
+(defhle "libSceJson2" "_ZN3sce4Json6Object8iteratorD1Ev" (self)
+  (let ((st (mem-read 64 self :le))) (when (/= st 0) (heap-free st)))
+  (mem-write 64 self 0 :le)
+  0)
+(defhle "libSceJson2" "_ZN3sce4Json6Object8iteratorppEv" (self)
+  (let ((st (mem-read 64 self :le)))
+    (when (/= st 0) (mem-write 64 (+ st 8) (+ (mem-read 64 (+ st 8) :le) 1) :le)))
+  self)
+;; *it: the member's Pair; the end's (or a member gone) the shared null Pair
+(defhle "libSceJson2" "_ZNK3sce4Json6Object8iteratordeEv" (self)
+  (let* ((st (mem-read 64 self :le)) (s (if (= st 0) 0 (mem-read 64 st :le)))
+         (i (if (= st 0) 0 (mem-read 64 (+ st 8) :le))))
+    (if (or (= s 0) (>= i (jc-count s))) (+ (json-statics) 160) (jo-pair s i))))
+(defhle "libSceJson2" "_ZNK3sce4Json6Object8iteratorneERKS2_" (self other)
+  (let ((a (mem-read 64 self :le)) (b (mem-read 64 other :le)))
+    (if (or (= a 0) (= b 0))
+        0
+        (if (and (= (mem-read 64 a :le) (mem-read 64 b :le)) (= (mem-read 64 (+ a 8) :le) (mem-read 64 (+ b 8) :le))) 0 1))))
+
+;;; ---- initialization --------------------------------------------------------------------------------------
+;;; InitParameter2 (40 bytes): the allocator (a MemAllocator*) at 0, its user data at 8, the file
+;;; buffer's size at 16, the special float format (s32: 2 by default) at 24. An Initializer's first byte
+;;; says whether it initialized the library. MemAllocator is the game's class: its base constructor and
+;;; destructor have nothing of the library's to set (the game's own constructor sets its vtable). As
+;;; [ANYPS5] core/libs/prx/libSceJson2
+
+(defconstant +json-error-already-initialized+ #x80848111)
+(defconstant +json-error-invalid-argument+ #x80848120)
+(declaim (type u32 *json-initialized*))
+(defparameter *json-initialized* 0)
+
+(defhle "libSceJson2" "_ZN3sce4Json12MemAllocatorC2Ev" (self) 0)
+(defhle "libSceJson2" "_ZN3sce4Json12MemAllocatorD2Ev" (self) 0)
+(defhle "libSceJson2" "_ZN3sce4Json14InitParameter2C1Ev" (self)
+  (dotimes (i 5) (mem-write 64 (+ self (* 8 i)) 0 :le))
+  (mem-write 32 (+ self 24) 2 :le)
+  self)
+(defhle "libSceJson2" "_ZN3sce4Json14InitParameter212setAllocatorEPNS0_12MemAllocatorEPv" (self allocator data)
+  (mem-write 64 self allocator :le)
+  (mem-write 64 (+ self 8) data :le)
+  0)
+(defhle "libSceJson2" "_ZN3sce4Json14InitParameter217setFileBufferSizeEm" (self size)
+  (mem-write 64 (+ self 16) size :le)
+  0)
+(defhle "libSceJson2" "_ZN3sce4Json11InitializerC1Ev" (self) (mem-write 8 self 0) self)
+(defhle "libSceJson2" "_ZN3sce4Json11Initializer10initializeEPKNS0_14InitParameter2E" (self param)
+  (cond ((or (= *json-initialized* 1) (/= (mem-read 8 self) 0)) +json-error-already-initialized+)
+        ((or (= param 0) (= (mem-read 64 param :le) 0) (> (mem-read 32 (+ param 24) :le) 2))
+         +json-error-invalid-argument+)
+        (t (setq *json-initialized* 1)
+           (mem-write 8 self 1)
+           (say 1 "json: initialized; the game's allocator at " (hex (mem-read 64 param :le) 8)
+                " is not called (the C library's heap is used)")
+           0)))
+;; the destructor terminates what this Initializer initialized
+(defhle "libSceJson2" "_ZN3sce4Json11InitializerD1Ev" (self)
+  (when (/= (mem-read 8 self) 0) (setq *json-initialized* 0) (mem-write 8 self 0))
+  0)

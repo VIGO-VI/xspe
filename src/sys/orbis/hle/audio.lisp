@@ -237,3 +237,98 @@
                           ;; blocked: the call is made again when the thread wakes
                           (if (= (thread-phase) 1) 0 (ain-fill h dest)))
                    (ain-fill h dest)))))))
+
+;;; ---- audio in: the other opens, gains, device settings -------------------------------------------
+;;; Facts from [ANYPS5] core/libs/prx/libSceAudioIn/Export.cpp (and [KYTYPS5] src/libs/audio.cpp
+;;; AudioInHqOpen): the Ex opens are the open (the extra argument not read); the HQ open is 128
+;;; samples at 48 kHz, param 2; the device opens check type (0..5), rate (16 or 48 kHz) and length
+;;; (128 or 256) only; the gain reads 1.0; no reroutes; a pad's microphone is not the pad's
+;;; embedded one... answered 0 for an open port, INVALID_STATE (#x80260109) otherwise, as
+;;; [ANYPS5]; device mute and mic level check their device type (INVALID_DEVICE #x8026010F) and
+;;; set nothing (there is no device); the mode (sceAudioInSetMode2 mode 0) is kept.
+
+(defconstant +ain-error-invalid-pointer+ #x80260105)
+(defconstant +ain-error-invalid-state+ #x80260109)
+(defconstant +ain-error-invalid-device+ #x8026010F)
+(declaim (type u64 *ain-mode*))
+(defparameter *ain-mode* 0)
+
+(defhle "libSceAudioIn" "sceAudioInInit" () 0)
+;; (user type index extra len freq param)
+(defhle "libSceAudioIn" "sceAudioInOpenEx" (user type index extra len freq)
+  (ain-open type index (wrap 32 len) (wrap 32 freq) (wrap 32 (stack-arg 0))))
+(defhle "libSceAudioIn" "sceAudioInHqOpenEx" (user type index extra len freq)
+  (ain-open type index (wrap 32 len) (wrap 32 freq) (wrap 32 (stack-arg 0))))
+(defhle "libSceAudioIn" "sceAudioInHqOpen" (user type index len freq param)
+  (cond ((/= (wrap 32 freq) 48000) +ain-error-invalid-freq+)
+        ((/= (wrap 32 len) 128) +ain-error-invalid-size+)
+        ((/= (wrap 32 param) 2) +ain-error-invalid-param+)
+        (t (ain-open type index 128 48000 2))))
+(defun ain-device-open (type len freq p)
+  (declare (type u64 type len freq p))
+  (cond ((> type 5) +ain-error-invalid-type+)
+        ((and (/= freq 48000) (/= freq 16000)) +ain-error-invalid-freq+)
+        ((and (/= len 256) (/= len 128)) +ain-error-invalid-size+)
+        (t (ain-open 0 0 len freq p))))
+;; (user type device len freq param)
+(defhle "libSceAudioIn" "sceAudioInDeviceIdOpen" (user type dev len freq param)
+  (ain-device-open (wrap 32 type) (wrap 32 len) (wrap 32 freq) (wrap 32 param)))
+(defhle "libSceAudioIn" "sceAudioInDeviceIdHqOpen" (user type dev len freq param)
+  (ain-device-open (wrap 32 type) (wrap 32 len) (wrap 32 freq) (wrap 32 param)))
+;; (user device len freq param): type 4
+(defhle "libSceAudioIn" "sceAudioInDeviceHqOpen" (user dev len freq param)
+  (ain-device-open 4 (wrap 32 len) (wrap 32 freq) (wrap 32 param)))
+
+(defhle "libSceAudioIn" "sceAudioInGetGain" (h gain)
+  (cond ((= gain 0) +ain-error-invalid-pointer+)
+        (t (mem-write 32 gain #x3F800000 :le)
+           (if (ain-open-p (wrap 32 h)) 0 +ain-error-invalid-handle+))))
+(defhle "libSceAudioIn" "sceAudioInGetRerouteCount" (h) (if (ain-open-p (wrap 32 h)) 0 +ain-error-invalid-handle+))
+;; (handle *info): the info's layout is not known: left as it is
+(defhle "libSceAudioIn" "sceAudioInGetHandleStatusInfo" (h info) (if (ain-open-p (wrap 32 h)) 0 +ain-error-invalid-handle+))
+(defhle "libSceAudioIn" "sceAudioInIsPadEmbeddedMic" (h) (if (ain-open-p (logand h #xFF)) 0 +ain-error-invalid-state+))
+(defhle "libSceAudioIn" "sceAudioInIsSharedDevice" (h) (if (ain-open-p (logand h #xFF)) 0 +ain-error-invalid-state+))
+;; (type device mute): types 1..7 but 5
+(defhle "libSceAudioIn" "sceAudioInSetDeviceMuteStatus" (type dev mute)
+  (let ((i (logand type #x7FFFFFFF)))
+    (if (or (= i 0) (> (- i 1) 6) (= (logand (ash #x6F (- 1 i)) 1) 0)) +ain-error-invalid-device+ 0)))
+;; (type device level ...): level 0..100, types 1..4
+(defhle "libSceAudioIn" "sceAudioInSetMicLevel" (type dev level)
+  (cond ((> (wrap 32 level) 100) +ain-error-invalid-param+)
+        ((or (< (wrap 32 type) 1) (> (wrap 32 type) 4)) +ain-error-invalid-device+)
+        (t 0)))
+(defhle "libSceAudioIn" "sceAudioInSetMode2" (mode value arg)
+  (when (= (wrap 32 mode) 0) (setq *ain-mode* (wrap 32 value)))
+  0)
+(defhle "libSceAudioIn" "sceAudioInSetNoiseGateThreshold" () 0)
+;; (user len freq param): a virtual microphone's checks; none is made (no behaviour known past them)
+(defhle "libSceAudioIn" "sceAudioInVmicCreate" (user len freq param)
+  (cond ((and (/= (wrap 32 len) 256) (/= (wrap 32 len) 128)) +ain-error-invalid-size+)
+        ((and (/= (wrap 32 freq) 48000) (/= (wrap 32 freq) 16000)) +ain-error-invalid-freq+)
+        (t 0)))
+(defhle "libSceAudioIn" "sceAudioInDeviceIdAsyncOpen" (user type dev len freq param)
+  (ain-device-open (wrap 32 type) (wrap 32 len) (wrap 32 freq) (wrap 32 param)))
+;; (user type device extra len freq param)
+(defhle "libSceAudioIn" "sceAudioInDeviceOpenEx" (user type dev extra len freq)
+  (ain-device-open (wrap 32 type) (wrap 32 len) (wrap 32 freq) (wrap 32 (stack-arg 0))))
+
+(defhle "libSceAudioIn" "sceAudioInSetMicrophoneLevel" (type dev level)
+  (cond ((> (wrap 32 level) 100) +ain-error-invalid-param+)
+        ((or (< (wrap 32 type) 1) (> (wrap 32 type) 4)) +ain-error-invalid-device+)
+        (t 0)))
+(defhle "libSceAudioIn" "sceAudioInSetMode" (mode value)
+  (when (= (wrap 32 mode) 0) (setq *ain-mode* (wrap 32 value)))
+  0)
+(defhle "libSceAudioIn" "sceAudioInSetUserMute" (type dev mute)
+  (let ((i (logand type #x7FFFFFFF)))
+    (if (or (= i 0) (> (- i 1) 6) (= (logand (ash #x6F (- 1 i)) 1) 0)) +ain-error-invalid-device+ 0)))
+
+;;; ---- libSceAudioIn: the functions with no known behaviour (no source implements them)
+(defhle-todo "libSceAudioIn" "sceAudioInChangeAppModuleState" "sceAudioInCountPorts"
+ "sceAudioInExtClose" "sceAudioInExtCtrl" "sceAudioInExtInput" "sceAudioInExtOpen"
+ "sceAudioInExtSetAecMode" "sceAudioInInputs" "sceAudioInSetCompressorPreGain"
+ "sceAudioInSetConnections" "sceAudioInSetConnectionsForUser" "sceAudioInSetDevConnection"
+ "sceAudioInSetFocusForUser"
+ "sceAudioInSetPortConnections" "sceAudioInSetPortStatuses" "sceAudioInSetSparkParam"
+ "sceAudioInSetSparkSideTone" "sceAudioInSetUsbGain"
+ "sceAudioInVmicDestroy" "sceAudioInVmicGetStatus" "sceAudioInVmicSetMute" "sceAudioInVmicWrite")

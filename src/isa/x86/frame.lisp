@@ -1,4 +1,4 @@
-;;;; frame.lisp - an x86-64 guest function's frame, from its CFI and its forms' semantics: leaf, private.
+;;;; frame.lisp - an x86-64 guest function's frame, from its CFI and its forms' semantics: leaf, private, cold.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The facts a recompiler of the x86-64 guest takes from a module ahead of time (docs/rec.md, "Frames from
@@ -31,6 +31,10 @@
 ;;;; Not a leaf: X86-FRAME-SCAN stops at the first call (+FR-WHY-CALL+) or jump out of the function (a tail
 ;;;; call: +FR-WHY-JUMP+). That is where a callee's own facts will come in: which argument registers and which
 ;;;; part of the caller's stack it reads (docs/todo.md, "Frames of non-leaf functions").
+;;;;
+;;;; Cold code (X86-FRAME-COLD): with an LSDA, the instructions reached from the landing pads of its
+;;;; call sites and not from the function's entry. The unwinder alone enters them (a throw, through the
+;;;; guest's own personality routine); an AOT recompiler leaves them to its run-time path.
 
 (in-package :isa.x86)
 
@@ -222,11 +226,15 @@
 (defconstant +fr-why-cfi+ 9)        ; a CFA rule this summary cannot hold (an expression)
 (defconstant +fr-whys+ 10)
 
-(declaim (type (simple-array u8 (#.+fr-max+)) *fr-map*)
+(declaim (type (simple-array u8 (#.+fr-max+)) *fr-map* *fr-hot*)
          (type u8 *fr-why*)
-         (type u32 *fr-insns* *fr-bytes* *fr-nil* *fr-nil-bytes* *fr-moves* *fr-stores* *fr-loads* *fr-traps*))
+         (type u32 *fr-insns* *fr-bytes* *fr-nil* *fr-nil-bytes* *fr-moves* *fr-stores* *fr-loads* *fr-traps*
+               *fr-cold-insns* *fr-cold-bytes* *fr-pads*))
 (defparameter *fr-map* (make-array +fr-max+ :element-type 'u8 :initial-element 0)
-  "a byte per byte of the function: bit 0 an instruction starts there, bit 1 a branch's target")
+  "a byte per byte of the function: bit 0 an instruction starts there, bit 1 a branch's target (X86-FRAME-COLD
+   keeps its work list here)")
+(defparameter *fr-hot* (make-array +fr-max+ :element-type 'u8 :initial-element 0)
+  "X86-FRAME-COLD: bit 0 reached from the entry, bit 1 from a landing pad")
 (defparameter *fr-why* 0)
 (declaim (type u32 *fr-pc* *fr-why-pc*))
 (defparameter *fr-pc* 0 "the instruction being read")
@@ -239,6 +247,9 @@
 (defparameter *fr-stores* 0 "stores into the private frame")
 (defparameter *fr-loads* 0 "loads from the private frame")
 (defparameter *fr-traps* 0 "forms that raise: exits where a frame of values is written back")
+(defparameter *fr-cold-insns* 0)
+(defparameter *fr-cold-bytes* 0)
+(defparameter *fr-pads* 0)
 (declaim (type (simple-array u32 (32)) *fr-slot-stores* *fr-pop-n* *fr-pop-bytes*))
 (defparameter *fr-slot-stores* (make-array 32 :element-type 'u32 :initial-element 0)
   "by DWARF register: the stores into the slot the CFI saves it in")
@@ -468,3 +479,70 @@
   "form F's immediate as decoded in D, sign extended from its width"
   (declare (type (signed-byte 32) f) (type x86-dec d))
   (case (x86e imm (aref *x86-enc* f)) (1 (sext 8 (x86d-imm d))) (2 (sext 16 (x86d-imm d))) (otherwise (sext 32 (x86d-imm d)))))
+
+;;; ---- cold code: reached only from landing pads ------------------------------------------------
+
+(defun fr-reach (lo hi start bit)
+  "mark with BIT in *FR-HOT* every instruction reached from START inside LO..HI: a fall through unless the
+   form always branches, a direct target inside, the instruction after a call (it returns); a stop at an
+   indirect jump -> T when an indirect jump was reached"
+  (declare (type u32 lo hi start) (type u8 bit))
+  (let ((d *x86-dec*) (indirect nil) (sp 0) (stack *fr-map*))
+    (declare (type u32 sp))
+    ;; *FR-MAP* holds the work list here: pairs of bytes of an offset (16 bits), +FR-MAX+ / 2 of them
+    (macrolet ((push-pc (p) `(let ((o (- ,p lo)))
+                               (when (and (>= ,p lo) (< ,p hi) (not (logtest (aref *fr-hot* o) bit)) (>= sp (- +fr-max+ 2)))
+                                 (setq indirect t))           ; the work list is full: nothing is called cold
+                               (when (and (>= ,p lo) (< ,p hi) (not (logtest (aref *fr-hot* o) bit)) (< sp (- +fr-max+ 2)))
+                                 (setf (aref *fr-hot* o) (logior (aref *fr-hot* o) bit)
+                                       (aref stack sp) (ldb (byte 8 0) o) (aref stack (+ sp 1)) (ldb (byte 8 8) o))
+                                 (setq sp (+ sp 2))))))
+      (push-pc start)
+      (loop while (> sp 0) do
+        (setq sp (- sp 2))
+        (let* ((pc (wrap 32 (+ lo (aref stack sp) (ash (aref stack (+ sp 1)) 8))))
+               (f (x86-decode-at pc d)))
+          (declare (type u32 pc))
+          (when (>= f 0)
+            (let ((facts (aref *fr-facts* f)) (next (wrap 32 (+ pc (x86d-len d)))))
+              (cond ((not (logtest facts +fr-branch+)) (unless (logtest facts +fr-trap+) (push-pc next)))
+                    ((logtest facts +fr-ret+) nil)
+                    ((logtest facts +fr-store+)                    ; a call: it returns here
+                     (push-pc next))
+                    ((logtest facts +fr-direct+)
+                     (push-pc (wrap 32 (+ next (x86-rel-imm f d))))
+                     (when (logtest facts +fr-cond+) (push-pc next)))
+                    (t (setq indirect t))))))))
+    indirect))
+
+(defun x86-frame-cold ()
+  "the cold code of the function CFI-FDE read, from its LSDA (*CFI-LSDA* not 0) -> T when it was found:
+   *FR-PADS* its landing pads, *FR-COLD-INSNS* and *FR-COLD-BYTES* what they reach and its entry does not.
+   NIL (nothing cold) when the function is past +FR-MAX+, its entry reaches an indirect jump (its targets are
+   not known), or its call-site table does not read"
+  (let ((lo lib:*cfi-lo*) (hi lib:*cfi-hi*) (d *x86-dec*) (ok t))
+    (declare (type u32 lo hi))
+    (setq *fr-pads* 0 *fr-cold-insns* 0 *fr-cold-bytes* 0)
+    (cond
+      ((or (= lib:*cfi-lsda* 0) (> (- hi lo) +fr-max+) (/= (lib:cfi-lsda-open lib:*cfi-lsda*) lib:fmt-ok)) nil)
+      (t
+       (dotimes (i (- hi lo)) (setf (aref *fr-hot* i) 0))
+       (when (fr-reach lo hi lo 1) (setq ok nil))
+       (let ((a lib:*lsda-cs*))
+         (declare (type u32 a))
+         (loop while (< a lib:*lsda-cs-end*) do
+           (setq a (lib:cfi-call-site a))
+           (when (/= lib:*lsda-pad* 0)
+             (setq *fr-pads* (+ *fr-pads* 1))
+             (fr-reach lo hi lib:*lsda-pad* 2))))
+       (when ok
+         (let ((pc lo))
+           (declare (type u32 pc))
+           (loop while (< pc hi) do
+             (let ((f (x86-decode-at pc d)) (o (- pc lo)))
+               (when (< f 0) (setq pc hi))
+               (when (>= f 0)
+                 (when (= (logand (aref *fr-hot* o) 3) 2)
+                   (setq *fr-cold-insns* (+ *fr-cold-insns* 1) *fr-cold-bytes* (+ *fr-cold-bytes* (x86d-len d))))
+                 (setq pc (wrap 32 (+ pc (x86d-len d)))))))))
+       ok))))

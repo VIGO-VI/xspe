@@ -763,6 +763,9 @@ and `isel_workers` (golden byte counts).
 * **A recompiler for the x86-64 guest.** The PS4's and the PS5's code runs in the interpreter only. The facts of
   `src/isa/x86/frame.lisp` (leaf frames; docs/relaxations.md) wait for it: an x86-64 to x86-64 pair, or an AOT path
   over a module's FDE ranges (rec.md, "Frames from .eh_frame").
+* **Cold landing pads in an AOT recompiler.** `x86-frame-cold` gives each function's cold code; the AOT path (not
+  there yet) compiles a landing pad and what only it reaches as one jump into its run-time path (the JIT or the
+  interpreter), and its test throws and catches through a module of ours against the interpreter.
 * **Frames of non-leaf functions.** `x86-frame-scan` stops at a call. To go on, the callee's facts must say which
   argument registers and which part of the caller's stack (above its CFA: the stack arguments) it reads, and that it
   keeps the callee-saved registers (its own CFI says where it saves them). With those, the caller's frame below the

@@ -37,7 +37,7 @@ adds, changes or drops a relaxation.
 | Function entries are function starts | vtable slots, CFI ranges, symbols | a slot maps straight to its recompiled entry | a slot into a split function falls back to the lookup (checked) | in progress (sce-hooks) |
 | The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
-| Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | in progress (ehframe-leaf) |
+| Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | cold-code facts for x86-64 in place, no AOT recompiler uses them yet (ehframe-leaf) |
 | Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in progress (sce-hooks) |
 | Observable state at observable points | every recompiled guest | dead flags, fewer state writes | a fault or HLE reads exact state (guards) | in place (guards, dead fields) |
 
@@ -189,6 +189,14 @@ the JIT or the interpreter. The throw runs as the guest's own code on that path.
 call returns normally.
 
 **If broken.** Nothing is wrong, only slow: a program that throws often runs its handlers on the slow path.
+
+**Status (branch ehframe-leaf).** The facts exist for the x86-64 guest: `src/lib/cfi.lisp` reads each FDE's LSDA
+(its call-site records and landing pads, [LIBCXXRT]'s layout) and `x86-frame-cold` (`src/isa/x86/frame.lisp`) finds
+the cold code: the instructions reached from a landing pad and not from the function's entry, by a walk of each
+(fall through unless the form always branches, direct targets inside the function, a call returns). A function whose
+entry reaches an indirect jump (targets not known) or past 64 KiB gets no cold code. No AOT recompiler uses it: the
+x86-64 guest has none, so there is no slow path to jump to yet (rec.md, "Frames from .eh_frame"). The jump into the
+slow path, and a throw and catch run through it against the interpreter, come with that recompiler.
 
 ## Hooks: effects and call sites
 

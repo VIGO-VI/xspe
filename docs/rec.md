@@ -1401,6 +1401,7 @@ ours", gives the exact rules).
 | the header's table, each FDE and its CIE, the CFA rows, the saved registers, the LSDA | `src/lib/cfi.lisp` (`XSPE_CFI`) |
 | what each x86 form does to RIP, RSP and memory, from its declared semantics at build time | `define-x86-frame-tables` (frame.lisp) |
 | a function: leaf, private (no address of the frame escapes), its frame slots, the instructions with no net effect | `x86-frame-scan` (frame.lisp, `XSPE_X86_FRAME`) |
+| a function's cold code: reached from its LSDA's landing pads and not from its entry | `x86-frame-cold` (frame.lisp) |
 | the hook point for non-leaf functions | `x86-frame-scan`'s first call (`+fr-why-call+`) or jump out (`+fr-why-jump+`) |
 
 Of the other guests with a recompiler, the Switch's NSOs carry `.eh_frame_hdr` too (their MOD0 header names it,
@@ -1410,7 +1411,8 @@ src/sys/horizon/loader/mod0.lisp); an AArch64 reader of the frames would take th
 `tests/isa/x86/frame.s` (our assembly, its CFI written by the assembler from its directives; its bytes in
 `tests/isa/x86/framet.lisp`), every row, saved register and range checked against llvm-dwarfdump 19.1.7
 `--eh-frame`: four private leaves (callee-saved pushes and pops; `sub`/`add rsp` with spills; a frame-pointer frame; the
-red zone), one whose local's address escapes (kept), two that call. `x86_framerun` runs the four leaves in the
+red zone), one whose local's address escapes (kept), two that call, one of them with an LSDA whose call site's
+landing pad (a cleanup) reaches 7 instructions (18 bytes) its entry does not: its cold code. `x86_framerun` runs the four leaves in the
 interpreter with the stack below the return address filled two ways: what the caller sees after RET is the same,
 RSP is the entry's + 8, and RBX, RBP, R12-R15 are kept; the escaping one's stored address is in its frame.
 

@@ -11,9 +11,9 @@
 ;;;;   leaf_red     two slots of the red zone: a private leaf with no frame in its rows
 ;;;;   leaf_escape  a local's address (lea rax, [rsp + 8]) stored through rdx: it keeps its frame (escape)
 ;;;;   nonleaf      calls leaf_push: not a leaf (call)
-;;;;   with_eh      calls leaf_push in a call site with a landing pad: not a leaf (call)
+;;;;   with_eh      a call site whose landing pad (a cleanup) is cold: 7 instructions, 18 bytes only it reaches
 ;;;; Each value printed was checked against llvm-dwarfdump 19.1.7 --eh-frame and llvm-objdump -d of the same
-;;;; file (rows, saved registers, ranges,).
+;;;; file (rows, saved registers, ranges, the LSDA's call site and pad).
 ;;;;
 ;;;; With an argument (lower_x86_frame's binary, by hand: docs/rec.md, "Frames from .eh_frame"): that ELF64
 ;;;; little-endian file's PT_LOAD segments at their addresses (at +16 MiB when its first is at 0, the PS4's and
@@ -96,7 +96,8 @@
 
 (declaim (type (simple-array u32 (#.+fr-whys+)) *ft-why-n*)
          (type u32 *ft-fdes* *ft-bad* *ft-order* *ft-start* *ft-odd* *ft-q-insns* *ft-q-bytes* *ft-nil* *ft-nil-bytes*
-               *ft-moves* *ft-stores* *ft-loads* *ft-frameless* *ft-with-nil* *ft-all-insns* *ft-all-bytes*))
+               *ft-moves* *ft-stores* *ft-loads* *ft-frameless* *ft-with-nil* *ft-all-insns* *ft-all-bytes* *ft-lsda*
+               *ft-pads* *ft-cold-insns* *ft-cold-bytes* *ft-unsplit* *ft-cold-fns* *ft-lsda-bytes*))
 (defparameter *ft-why-n* (make-array +fr-whys+ :element-type 'u32 :initial-element 0))
 (defparameter *ft-fdes* 0)
 (defparameter *ft-bad* 0)
@@ -114,9 +115,16 @@
 (defparameter *ft-with-nil* 0)
 (defparameter *ft-all-insns* 0)
 (defparameter *ft-all-bytes* 0)
+(defparameter *ft-lsda* 0)
+(defparameter *ft-lsda-bytes* 0)
+(defparameter *ft-pads* 0)
+(defparameter *ft-cold-insns* 0)
+(defparameter *ft-cold-bytes* 0)
+(defparameter *ft-unsplit* 0)
+(defparameter *ft-cold-fns* 0)
 
 (defun ft-function (i)
-  "FDE I of the header's table: read, its rows, scanned"
+  "FDE I of the header's table: read, its rows, scanned; its LSDA's cold code"
   (declare (type u32 i))
   (let* ((fde (lib:cfi-hdr-fde i)) (start lib:*cfi-fn*) (r (lib:cfi-fde fde)))
     (declare (type u32 fde start) (type s32 r))
@@ -155,14 +163,35 @@
            (host-write-dec *fr-nil*) (host-write-string " (") (host-write-dec *fr-nil-bytes*)
            (host-write-string " bytes), moves ") (host-write-dec *fr-moves*)
            (host-write-string ", traps ") (host-write-dec *fr-traps*)
-           (host-newline)))))))
+           (host-newline)))
+       (when (/= lib:*cfi-lsda* 0)
+         (setq *ft-lsda* (+ *ft-lsda* 1) *ft-lsda-bytes* (+ *ft-lsda-bytes* *fr-bytes*))
+         (if (x86-frame-cold)
+             (progn
+               (setq *ft-pads* (+ *ft-pads* *fr-pads*) *ft-cold-insns* (+ *ft-cold-insns* *fr-cold-insns*)
+                     *ft-cold-bytes* (+ *ft-cold-bytes* *fr-cold-bytes*))
+               (when (> *fr-cold-bytes* 0) (setq *ft-cold-fns* (+ *ft-cold-fns* 1))))
+             (setq *ft-unsplit* (+ *ft-unsplit* 1)))
+         (when (= *ft-verbose* 1)
+           (lib:cfi-lsda-open lib:*cfi-lsda*)
+           (let ((a lib:*lsda-cs*))
+             (declare (type u32 a))
+             (loop while (< a lib:*lsda-cs-end*) do
+               (setq a (lib:cfi-call-site a))
+               (host-write-string "  call site ") (host-write-hex lib:*lsda-start* 8) (host-write-string "-")
+               (host-write-hex lib:*lsda-end* 8) (host-write-string " pad ") (host-write-hex lib:*lsda-pad* 8)
+               (host-write-string " action ") (host-write-dec lib:*lsda-action*) (host-newline)))
+           (host-write-string "  pads ") (host-write-dec *fr-pads*) (host-write-string ", cold ")
+           (host-write-dec *fr-cold-insns*) (host-write-string " insns ") (host-write-dec *fr-cold-bytes*)
+           (host-write-string " bytes") (host-newline)))))))
 
 (defun ft-run ()
   (let ((r (lib:cfi-hdr-open *ft-hdr*)) (prev 0))
     (declare (type s32 r) (type u32 prev))
     (dotimes (w +fr-whys+) (setf (aref *ft-why-n* w) 0))
     (setq *ft-bad* 0 *ft-order* 0 *ft-start* 0 *ft-odd* 0 *ft-q-insns* 0 *ft-q-bytes* 0 *ft-nil* 0 *ft-nil-bytes* 0
-          *ft-moves* 0 *ft-stores* 0 *ft-loads* 0 *ft-frameless* 0 *ft-with-nil* 0 *ft-all-insns* 0 *ft-all-bytes* 0)
+          *ft-moves* 0 *ft-stores* 0 *ft-loads* 0 *ft-frameless* 0 *ft-with-nil* 0 *ft-all-insns* 0 *ft-all-bytes* 0
+          *ft-lsda* 0 *ft-lsda-bytes* 0 *ft-pads* 0 *ft-cold-insns* 0 *ft-cold-bytes* 0 *ft-unsplit* 0 *ft-cold-fns* 0)
     (if (/= r lib:fmt-ok)
         (ft-say "eh_frame_hdr refused: " (:dec r))
         (progn
@@ -182,7 +211,9 @@
                   " bytes); with nothing in a frame " (:dec *ft-frameless*) ", with an effect to drop " (:dec *ft-with-nil*))
           (ft-say "  frame stores " (:dec *ft-stores*) ", loads " (:dec *ft-loads*) "; no net effect "
                   (:dec *ft-nil*) " insns (" (:dec *ft-nil-bytes*) " bytes), loads that become moves " (:dec *ft-moves*))
-))))
+          (ft-say "with an LSDA: " (:dec *ft-lsda*) " (" (:dec *ft-lsda-bytes*) " bytes), landing pads " (:dec *ft-pads*)
+                  ", with cold code " (:dec *ft-cold-fns*) ", cold " (:dec *ft-cold-insns*) " insns ("
+                  (:dec *ft-cold-bytes*) " bytes), not split " (:dec *ft-unsplit*))))))
 
 (define-entry main "main" ()
   (lib:stage-reset)

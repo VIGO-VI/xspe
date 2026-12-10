@@ -78,6 +78,58 @@
 (defhle "libc" "__cxa_guard_acquire" (g) (if (= (mem-read 8 g) 0) 1 0))
 (defhle "libc" "__cxa_guard_release" (g) (mem-write 8 g 1) 0)
 (defhle "libc" "__cxa_guard_abort" (g) 0)
+;; the destructors __cxa_atexit would have kept: none, so finalizing runs nothing (CXXABI 3.3.5), nor
+;; does libkernel's pthread_cxa_finalize or libc's per-thread ones (_sceLibcInternalThreadAtexit keeps
+;; nothing, as atexit does; _sceLibcInternalThreadDtors runs what it kept)
+(defhle "libc" "__cxa_finalize" (dso) 0)
+(defhle "libkernel" "pthread_cxa_finalize" (dso) 0)
+(defhle "libSceLibcInternalExt" "_sceLibcInternalThreadAtexit" (fn arg) 0)
+(defhle "libSceLibcInternalExt" "_sceLibcInternalThreadDtors" () 0)
+;; two imports of libc.prx's from libSceLibcInternalExt whose names are not known: they log and return 0
+(defhle-todo "libSceLibcInternalExt" "#EHsF2i9FXPM" "#tB59hFLH3SA")
+;; a variable of libSceLibcInternal's (its name not known: the NID's): a u32 that libc.prx reads as a
+;; flag, set
+(defhle-object "libSceLibcInternal" "#ZT4ODD2Ts9o" 4 (a) (mem-write 32 a 1 :le))
+;; (the heap's report of a misuse, for the game): said
+(defhle "libSceLibcInternalExt" "sceLibcInternalHeapErrorReportForGame" (a b c)
+  (say 1 "libc: heap error report for the game (" (hex a 8) " " (hex b 8) " " (hex c 8) ")")
+  0)
+
+;; _Stoul(s, *endptr, base): Dinkumware's strtoul (C11 7.22.1.4 [C11]): spaces skipped, a sign, then
+;; digits of BASE (2..36; 0: "0x" hexadecimal, "0" octal, else decimal; 16 may have "0x"). No digits:
+;; 0, *ENDPTR = S. Too large: ULONG_MAX and ERANGE (34). A minus negates the value modulo 2^64.
+(defun digit-value (c)
+  "the value of the digit or letter C, or 99"
+  (declare (type u64 c))
+  (cond ((and (>= c 48) (<= c 57)) (- c 48))
+        ((and (>= c 97) (<= c 122)) (- c 87))
+        ((and (>= c 65) (<= c 90)) (- c 55))
+        (t 99)))
+
+(defhle "libc" "_Stoul" (str endp base)
+  (let ((p str) (neg 0) (b (wrap 32 base)) (v 0) (any 0) (over 0))
+    (declare (type u64 p neg b v any over))
+    (loop while (let ((c (mem-read 8 p))) (or (= c 32) (and (>= c 9) (<= c 13)))) do (setq p (+ p 1)))
+    (cond ((= (mem-read 8 p) 45) (setq neg 1 p (+ p 1)))
+          ((= (mem-read 8 p) 43) (setq p (+ p 1))))
+    (when (and (or (= b 0) (= b 16)) (= (mem-read 8 p) 48) (= (logior (mem-read 8 (+ p 1)) 32) 120)
+               (< (digit-value (mem-read 8 (+ p 2))) 16))
+      (setq b 16 p (+ p 2)))
+    (when (= b 0) (setq b (if (= (mem-read 8 p) 48) 8 10)))
+    (if (or (< b 2) (> b 36))
+        (progn (unless (= endp 0) (mem-write 64 endp str :le)) (set-errno 22) 0)
+        (progn
+          (loop while (< (digit-value (mem-read 8 p)) b) do
+            (let ((d (digit-value (mem-read 8 p))))
+              (declare (type u64 d))
+              (if (> v (floor (- #xFFFFFFFFFFFFFFFF d) b))
+                  (setq over 1)
+                  (setq v (+ (* v b) d)))
+              (setq any 1 p (+ p 1))))
+          (unless (= endp 0) (mem-write 64 endp (if (= any 1) p str) :le))
+          (cond ((= over 1) (set-errno 34) #xFFFFFFFFFFFFFFFF)
+                ((= neg 1) (wrap 64 (- 0 v)))
+                (t v))))))
 (defhle "libc" "abort" ()
   (say 0 "libc: abort")
   (setq *cpu-stopped* 1 *exit-code* 134)
@@ -93,10 +145,14 @@
 ;;; realloc find them (memalign's pointer may lie further in). Free blocks go on a list per class.
 
 (defconstant +heap-arena+ #x10000000)          ; 256 MiB at a time
-(declaim (type (simple-array u64 (64)) *heap-free*) (type u64 *heap-next* *heap-end*))
+(declaim (type (simple-array u64 (64)) *heap-free*) (type u64 *heap-next* *heap-end*)
+         (type u64 *heap-system* *heap-inuse* *heap-max-inuse*))
 (defparameter *heap-free* (make-array 64 :element-type 'u64 :initial-element 0))
 (defparameter *heap-next* 0)
 (defparameter *heap-end* 0)
+(defparameter *heap-system* 0)       ; the bytes of the arenas taken from the kernel
+(defparameter *heap-inuse* 0)        ; the bytes of the blocks given out, and their most
+(defparameter *heap-max-inuse* 0)
 
 (defun heap-class (n)
   "the size class of a block holding N bytes and its header"
@@ -112,7 +168,8 @@
         (let ((size (ash 1 c)))
           (when (> (+ *heap-next* size) *heap-end*)
             (setq *heap-next* (kmem-alloc (max size +heap-arena+) #x4000)
-                  *heap-end* (+ *heap-next* (max size +heap-arena+))))
+                  *heap-end* (+ *heap-next* (max size +heap-arena+)))
+            (unless (= *heap-next* 0) (setq *heap-system* (+ *heap-system* (max size +heap-arena+)))))
           (if (= *heap-next* 0)
               0
               (let ((p *heap-next*)) (setq *heap-next* (+ p size)) p))))))
@@ -128,6 +185,7 @@
         (let ((p (logand (+ b 16 (- align 1)) (lognot (- align 1)))))
           (mem-write 64 (- p 16) b :le)
           (mem-write 64 (- p 8) (logior +heap-magic+ c) :le)
+          (setq *heap-inuse* (+ *heap-inuse* (ash 1 c)) *heap-max-inuse* (max *heap-max-inuse* *heap-inuse*))
           p))))
 
 (defun heap-p (p)
@@ -147,6 +205,7 @@
     (if (heap-p p)
         (let ((b (mem-read 64 (- p 16) :le)) (c (logand 63 (mem-read 64 (- p 8) :le))))
           (mem-write 64 (- p 8) 0 :le)                    ; freed twice: left alone too
+          (setq *heap-inuse* (- *heap-inuse* (ash 1 c)))
           (mem-write 64 b (aref *heap-free* c) :le)
           (setf (aref *heap-free* c) b))
         (progn
@@ -271,6 +330,16 @@
     (mem-write 64 out p :le)
     (if (= p 0) 12 0)))
 (defhle "libc" "sceLibcMspaceMallocUsableSize" (p) (if (= p 0) 0 (heap-size p)))
+;; (mspace *SceLibcMallocManagedSize): {size u16 (the caller's, at least #x28), version u16, reserved
+;; u32, maxSystemSize, currentSystemSize, maxInuseSize, currentInuseSize}: the one heap's; else EINVAL
+(defhle "libc" "sceLibcMspaceMallocStats" (m st)
+  (if (or (= st 0) (< (mem-read 16 st :le) #x28))
+      22
+      (progn (mem-write 64 (+ st 8) *heap-system* :le)
+             (mem-write 64 (+ st 16) *heap-system* :le)
+             (mem-write 64 (+ st 24) *heap-max-inuse* :le)
+             (mem-write 64 (+ st 32) *heap-inuse* :le)
+             0)))
 (defhle "libc" "_Znwm" (n) (repl-or (10) (heap-alloc n 16)))
 (defhle "libc" "_Znam" (n) (repl-or (12) (heap-alloc n 16)))
 (defhle "libc" "_ZdlPv" (p) (repl-or (14) (heap-free p) 0))

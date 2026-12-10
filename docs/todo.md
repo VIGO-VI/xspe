@@ -169,7 +169,11 @@ prints "Error initializing UnityScriptLoader : System.NullReferenceException". E
 plugins (Media/Plugins/*.prx) import has an HLE since the stub work of 2026-12-10 (two rounds: 320 imports of the
 eboot and sce_module, 311 of the plugins); the run after it has not been made yet.
 
-1. **The rest of every game-facing library.** User's decision of 2026-12-10, narrowed the same day: only the
+1. **The rest of every game-facing library.** User's decision of 2026-12-10, round 2 (supersedes the narrowing
+   below): independent of the game, every function KytyPS5 implements gets real behaviour first, then every
+   function AnyPS5 implements; the stubs are replaced as that work lands (five areas: kernel, net, media, svc,
+   agc; lists in ~/.cache/hleport/lists on fbsd-srv). Testing after full libraries; a ctil pass for each
+   batch. Earlier, narrowed the same day: only the
    functions the game references (its and its plugins' imports, ~/.cache/ps5-stubs/game.nids) get real behaviour;
    every other remaining function is a `defhle-todo` stub, and the real behaviour already written stays. The
    original scope, for whoever widens it again: Every function of the PS5's

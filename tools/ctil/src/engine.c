@@ -110,7 +110,9 @@ native_fn engine_native(L fn)
 
 void ctil_engine_trap(const char *engine, const char *what, const char *where)
 {
-	L form = call_form;
+	L form;
+	ctil_engine_pool_trap(engine, what, where); /* in an iteration on the pool: it ends the iteration */
+	form = call_form;
 	call_form = ABSENT;
 	ctil_error(form, "engine %s: %s (%s)", engine, what, where);
 	abort(); /* ctil_error does not return */

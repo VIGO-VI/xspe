@@ -13,9 +13,16 @@ add_library(ctil_objs OBJECT
     src/lower.c
     src/engine.c
     src/worker.c
+    src/pool.c
     src/digest.c
     src/runcache.c)
 target_compile_options(ctil_objs PRIVATE -Wall -Wextra -Wno-unused-parameter)
+# pool.c: the pool of the resolutes' common ctilpool.h, on POSIX threads (none on Windows: a C loop)
+target_include_directories(ctil_objs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/resolute/common)
+if(UNIX)
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_package(Threads REQUIRED)
+endif()
 # ctil_program(name dir engines): the ctil that loads DIR's prelude.lisp and clsyms.lisp first, with the
 # engines of the object library ENGINES
 function(ctil_program name dir engines)
@@ -31,7 +38,7 @@ function(ctil_program name dir engines)
             target_link_options(${name} PRIVATE -Wl,--stack,8388608)
         endif()
     else()
-        target_link_libraries(${name} PRIVATE m)
+        target_link_libraries(${name} PRIVATE m Threads::Threads)
     endif()
 endfunction()
 
@@ -156,7 +163,7 @@ if(XSPE_TOOLS_CC STREQUAL "xcc")
             set(dir ${CMAKE_CURRENT_BINARY_DIR}/moved)
         endif()
         xspe_tools_cc_program(${name} xcc SRCS ${ctil_c} INCS ${ctil_incs}
-            DEFS "CTIL_PRELUDE=\"${dir}/prelude.lisp\"" "CTIL_CLSYMS=\"${dir}/clsyms.lisp\"" ${ctil_unix})
+            DEFS "CTIL_PRELUDE=\"${dir}/prelude.lisp\"" "CTIL_CLSYMS=\"${dir}/clsyms.lisp\"" CTIL_NO_POOL ${ctil_unix})
     endforeach()
 else()
     ctil_program(ctil ${CMAKE_CURRENT_SOURCE_DIR}/lisp ctil_engines3)

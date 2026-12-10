@@ -46,4 +46,14 @@ __attribute__((noreturn))
 #endif
 void ctil_engine_trap(const char *engine, const char *what, const char *where);
 
+/* an engine's loop of the workers plan (lower.c's lw_independent): its iterations on ctil's pool
+ * (pool.c); CTIL_PAR_WORKER() the number of the worker that runs the caller. A trap in an iteration
+ * ends it (ctil_engine_pool_trap does not return there; elsewhere it gives 0), and the loop's caller
+ * signals it when the workers are back */
+void ctil_engine_par_for(void (*fn)(void *ctx, uint32_t i), void *ctx, uint32_t n);
+uint32_t ctil_engine_par_worker(void);
+int ctil_engine_pool_trap(const char *engine, const char *what, const char *where);
+#define CTIL_PAR_FOR(fn, ctx, n) ctil_engine_par_for((fn), (ctx), (n))
+#define CTIL_PAR_WORKER() ctil_engine_par_worker()
+
 #endif

@@ -73,6 +73,7 @@ static pid_t worker_ctil;           /* in a worker: the ctil that started it */
 static pid_t worker_pid[CTIL_MAX_WORKERS];
 static int worker_in[CTIL_MAX_WORKERS]; /* in ctil: the read end of each worker's pipe */
 static int workers;                 /* in ctil: how many run */
+static int worker_share = 1;        /* in a worker: how many were started with it (pool.c's size) */
 #elif defined(CTIL_HAVE_WIN32)
 static int win_argc;
 static char **win_argv;
@@ -237,6 +238,17 @@ void worker_record_cache_read(const unsigned char *p, size_t n)
 #else
 	(void)p, (void)n;
 #endif
+}
+
+/* the processes that share the CPUs with this one, for the size of ctil's pool (pool.c): the workers
+ * started together, in a worker; 1 in ctil, which waits while they run */
+int ctil_worker_share(void)
+{
+#ifdef CTIL_HAVE_FORK
+	if (worker_fd >= 0)
+		return worker_share;
+#endif
+	return 1;
 }
 
 DEF(p_worker_count)
@@ -418,6 +430,7 @@ DEF(p_worker_fork)
 			close(p[0]);
 			close(jobs[1]);
 			workers = 0;
+			worker_share = n;
 			worker_fd = p[1];
 			worker_jobs = jobs[0];
 			worker_ctil = ctil;

@@ -500,6 +500,12 @@
    whose glue has one always returns to the run loop (rec-emit-link)"
   0)
 
+(declaim (notinline rec-emit-entry-facts))
+(defun rec-emit-entry-facts ()
+  "a guest's own code at a block's entry, after its aliases are loaded (its glue redefines it): what the block's
+   facts start from (mips.lisp: the guest stack pointer's host address); none by default"
+  nil)
+
 (declaim (notinline rec-emit-link-key-test))
 (defun rec-emit-link-key-test ()
   "a linked block's exit, RDX the cell's address (RCX the chain record, both kept; RAX and R8 free): code that
@@ -652,6 +658,7 @@
       ;; cdecl: the state is the first argument, above the return address
       :i386 ((rec-emit-m (rec-form mov.r32.r/m32) (rec-reg :context) 4 8 1 (+ pad (* 4 *rec-npush*) 4) 0 0)))
     (rec-load-hot)
+    (rec-emit-entry-facts)
     ;; a block of a function's frame is entered here from the function's other blocks, which may have written
     ;; any alias: each is stored at an exit
     (when (= *rec-aot-frame* 1)

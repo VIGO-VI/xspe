@@ -776,10 +776,36 @@ and `isel_workers` (golden byte counts).
   argument registers and which part of the caller's stack (above its CFA: the stack arguments) it reads, and that it
   keeps the callee-saved registers (its own CFI says where it saves them). With those, the caller's frame below the
   outgoing arguments stays private across the call.
-* **The direct guest stack** (docs/relaxations.md, "The guest stack is always ours"): a platform declaration (the
-  stack pointer register, the RAM the host maps directly, the alignment) that the solver reads, and in the
-  recompilers a host register holding the host address of the guest's stack pointer, as xps1emu's "sp host". Not
-  started: first the PS1 (mips pair), the Switch (a64 pair), then the PS4/PS5 once their recompiler exists.
+* **The direct guest stack** (docs/relaxations.md, "The guest stack is always ours"). The declaration
+  (`XSPE_MACHINE_ABI`, `XSPE_MACHINE_STACK_RAM`, `src/core/abi.lisp`) and the PS1 are done. Open:
+  1. **A64 (the Switch).** A thread's stack is memory the HLE kernel gives (`src/sys/horizon/kernel`): declare its
+     range, and in `src/rec/a64x86.lisp` hold SP's host address in the `:stack-host` register (RBP) the way
+     `mips.lisp` does, its accesses `[rbp + off]` without the wide space's mask. First measure how many accesses
+     are through SP on a game (the PS5's eboot has 26 % through RSP).
+  2. **The host's stack pointer for the guest's.** `regmap-stack-host` gives RBP because a block's host calls (the
+     interpreter's step, a device) would run on the guest's stack. An emitter that switches to a host stack around
+     each call (the host's RSP saved in the context) could hold the guest's stack pointer in RSP and its frame
+     pointer, where the CFI says a function keeps one, in RBP.
+  3. **The other guests**, from rec.md and the code; none takes it by declaration alone today:
+     * *N64* (VR4300, `mips.lisp` + `n64.lisp`): the same glue; needs `XSPE_MACHINE_STACK_RAM` (KSEG0 RDRAM, 4 or
+       8 MiB), and the three machine hooks the PS1 has in `ps1.lisp` (`rec-sp-mode` in its run loop,
+       `rec-stack-store-check` on its 32768 code lines, the link guard), plus `sp` as a sign-extended 64-bit
+       register (the range test on its low word and its sign). A TLB-mapped stack stays generic.
+     * *PSP* (Allegrex, `psp.lisp`): the same three hooks; its ABI (the PSP's EABI-like convention: `$4`-`$11`
+       arguments) needs a `defabi`; user RAM at 08800000h in a power-of-two range (08000000h + 32 MiB).
+     * *PS2* (R5900, `ps2.lisp`): the same hooks and an EE ABI `defabi` (64-bit registers); stacks in the
+       scratchpad (70000000h) are common and would take the generic way.
+     * *PPU* (PS3, `ppc.lisp`): its map is already flat (`[r9 + (wrap 32 a)]`, no RAM test), so the gain is one add
+       an access; needs the ppc glue to follow r1 (`ppc64-elf` is declared).
+     * *Gekko* (GameCube): no load or store has a plan yet (every access through the bus behind the BATs): first
+       plans for loads and stores.
+     * *Vita* (A32 → x86-64, `a32x86.lisp`): `aapcs32` is declared; the glue would follow R13 as `mips.lisp`
+       follows `sp`, and the Vita's memory map must give the stack's range.
+  4. **`XSPE_MACHINE_ABI` for the rest**: the PSP, the PS2, the GameCube and the Wii (PowerPC EABI), the Xbox (the
+     i386 conventions of `src/sys/xbox/kernel/abi.lisp`) have no `defabi` yet; the HLEs of the PS3 (`lv2/abi.lisp`),
+     the Xbox, the Vita, the PSP and the Switch (`nn/hook.lisp`) still read their own register lists, to be moved
+     onto `abi-args` / `abi-results` when each is next touched with its tests (the PS4/PS5's `*hle-arg-regs*`, the
+     CFI reader's stack pointer and the host register map already read `abi.lisp`).
 * **x86-64 forms the decoder or the description lacks**, met in a PS5 module's functions: VEX `vaesenc` (C5 .. DC),
   `vcvtph2ps`, `vphminposuw`, `vaeskeygenassist` have no form or no semantics, so `x86-frame-scan` calls 17 functions
   undecoded.

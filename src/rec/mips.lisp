@@ -256,6 +256,84 @@
           (declare (type u32 insn) (ignorable insn))
           (case (rec-mips-decode insn) ,@(nreverse ws) (t 0))))))
 
+  ;; The direct guest stack (below, "The direct guest stack"): what each instruction does to and through the
+  ;; guest's stack pointer, read from its semantics. Made only in a build whose map holds the stack pointer's host
+  ;; address (regmap.lisp, :stack-host): elsewhere nothing of it exists.
+  (defun mips-unwrap (x)
+    (loop while (and (consp x) (eq (car x) 'wrap) (member (second x) '(32 64))) do (setq x (third x)))
+    x)
+
+  (defun mips-base-static (e)
+    "(field . static) when E is (+ (:reg field) static) under wraps of 32 or 64 bits, else nil"
+    (let ((x (mips-unwrap e)))
+      (and (consp x) (eq (car x) '+) (= (length x) 3)
+           (consp (second x)) (eq (car (second x)) :reg) (symbolp (second (second x)))
+           (isel::static-p (third x))
+           (cons (second (second x)) (third x)))))
+
+  (defun mips-bus-access (insn)
+    "(:n bits :va VA :store-p T-or-nil :value X) of INSN's one access of the machine's bus (*MIPS-BUS*'s READn or
+     WRITEn: VA its address, X a store's data lines), in the guest's terms; nil for none or several"
+    (let ((found nil))
+      (labels ((walk (e)
+                 (when (and (consp e) (not (eq (car e) 'quote)))
+                   (if (and (symbolp (car e)) isa.mips::*mips-bus*)
+                       (let ((n (symbol-name (car e))) (p (format nil "~A-" (symbol-name isa.mips::*mips-bus*))))
+                         (loop for (kind . bits) in '(("READ" . 8) ("READ" . 16) ("READ" . 32) ("WRITE" . 8)
+                                                      ("WRITE" . 16) ("WRITE" . 32))
+                               when (string= n (format nil "~A~A~D" p kind bits))
+                                 do (pushnew (list :n bits :va (second e) :store-p (string= kind "WRITE")
+                                                   :value (third e))
+                                             found :test #'equal))
+                         (mapc #'walk (cdr e)))
+                       (mapc #'walk e)))))
+        (dolist (w (mips-writes insn)) (walk (cdr w))))
+      (and found (null (cdr found)) (first found))))
+
+  (defun stack-defs ()
+    "REC-GPR-DEST (the GPR an instruction writes or puts in flight, 0 none, 255 more than one), REC-ADD-BASE and
+     REC-ADD-OFF (an instruction whose one result is a register plus a static value: the register's field, 255
+     for another, and the value), REC-ACC-BASE, REC-ACC-OFF and REC-ACC-BITS (an access of the bus at a register
+     plus a static offset: the base's field, 255 for another, the offset and the bits) and REC-ACC-SRC (a store's
+     data register's field, 255 for a load or another)"
+    (let ((dests nil) (abase nil) (aoff nil) (bases nil) (offs nil) (bits nil) (srcs nil))
+      (dolist (i (isa-insn-list (rec-mips-isa)))
+        ;; a field's width bound: an offset of fields is static (isel's STATIC-P)
+        (let* ((isel::*field-widths* (isel:mips-field-widths i))
+               (k (insn-index i))
+               (d (let ((ws (isa.mips::mips-body-gpr-writes (isa.mips::mips-expand-own (insn-body i) (insn-isa i)))))
+                   (cond ((null ws) 0) ((cdr ws) 255) (t (mips-field-code (car ws) i))))))
+          (unless (eql d 0) (push `(,k ,d) dests))
+          (multiple-value-bind (dest e traps ok) (isel::mips-guest-raw i)
+            (let ((bs (and ok dest (null traps) (mips-base-static e))))
+              (when bs
+                (push `(,k ,(mips-field-code (car bs) i)) abase)
+                (push `(,k ,(mips-static-code (cdr bs) i)) aoff))))
+          (let* ((acc (mips-bus-access i)) (bs (and acc (mips-base-static (getf acc :va)))))
+            (when bs
+              (push `(,k ,(mips-field-code (car bs) i)) bases)
+              (push `(,k ,(mips-static-code (cdr bs) i)) offs)
+              (push `(,k ,(getf acc :n)) bits)
+              (when (getf acc :store-p)
+                ;; the data lines carry one register (SB and SH drive it on the address's lanes, which the
+                ;; machine's bus takes back: its low bits are what memory gets)
+                (let ((regs nil))
+                  (labels ((walk (e) (cond ((and (consp e) (eq (car e) :reg) (symbolp (second e)))
+                                            (pushnew (second e) regs))
+                                           ((consp e) (mapc #'walk e)))))
+                    (walk (getf acc :value)))
+                  (setq regs (remove (car bs) regs))
+                  (when (= (length regs) 1)
+                    (push `(,k ,(mips-field-code (first regs) i)) srcs))))))))
+      (flet ((fn (name cases default)
+               `(defun ,name (insn)
+                  (declare (type u32 insn) (ignorable insn))
+                  (wrap 32 (case (rec-mips-decode insn) ,@(nreverse cases) (t ,default))))))
+        (list (fn 'rec-gpr-dest dests 0)
+              (fn 'rec-add-base abase 255) (fn 'rec-add-off aoff 0)
+              (fn 'rec-acc-base bases 255) (fn 'rec-acc-off offs 0) (fn 'rec-acc-bits bits 0)
+              (fn 'rec-acc-src srcs 255)))))
+
   (defun branch-defs (isa prefix key mask)
     "the branches a block holds (guest-mips.lisp, MIPS-BRANCH-INFO) of the
      model whose ISA is ISA, PREFIX's: P-BRANCH-KIND (0 none, 1 a condition
@@ -383,6 +461,7 @@
            (:memory `(,@(vaddr-defs)
                       ,@(load-defs)
                       ,@(delay-defs)
+                      ,@(and (regmap-opt :stack-host) (stack-defs))
                       (defun rec-ends-block-p (insn) (declare (type u32 insn) (ignore insn)) nil)
                       (defun rec-hook-p (insn) (declare (type u32 insn) (ignore insn)) nil)))
            (:window (window-defs isa prefix key)))
@@ -532,6 +611,7 @@
              (declare (type u64 key) (ignore key))
              ,@(mips-rec-context map mask)
              (setq *rec-br* 0 *rec-br-slot* 0 *rec-ld* 0 *rec-load-mask* 0)
+             ,@(when cpu '((rec-stack-begin)))
              nil)
 
            (defun ,(n "DELAY-BRANCH-P") (at insn)
@@ -551,10 +631,13 @@
 
            (defun ,(n "COUNT-ONE") (insn)
              (declare (type u32 insn))
-             (cond ((/= (,kind insn) 0) (,bcond insn nil) (rec-need-temps 1) t)
-                   ;; the value's plans counted too: the temporaries they hold decide the registers the block saves
-                   ((,access-p insn) (,count-access insn) t)
-                   (t (,native insn nil))))
+             (let ((native (cond ((/= (,kind insn) 0) (,bcond insn nil) (rec-need-temps 1) t)
+                                 ;; the value's plans counted too: the temporaries they hold decide the registers
+                                 ;; the block saves
+                                 ((,access-p insn) (,count-access insn) t)
+                                 (t (,native insn nil)))))
+               ,@(when cpu '((rec-stack-after insn native nil)))
+               native))
 
            (defun ,next (r)
              "host register R (a scratch one) = the pc after the slot: the condition
@@ -651,12 +734,14 @@
                               nil)))
                        ((/= (,kind insn) 0) (,emit-branch at i insn prev))
                        ((,access-p insn)
-                        ,@(when cpu '((setq *rec-load-mask* (logior *rec-load-mask* (ash 1 i)))))
+                        ,@(when cpu '((when (/= (rec-load-bits insn) 0)
+                                        (setq *rec-load-mask* (logior *rec-load-mask* (ash 1 i))))))
                         (,emit-access at i insn prev))
                        ((,native insn t) ,@(funcall land 'prev) t)
                        (t (rec-emit-fallback at i insn (,step-address insn)) nil)))
                ;; the value this instruction put in flight, natively or not: the next lands it
                ,(if cpu '(setq *rec-ld* (rec-inflight insn)) '(setq *rec-ld* 0))
+               ,@(when cpu '((rec-stack-after insn native t)))
                native))
 
            (defun ,(n "BLOCK-END-PC") (at)
@@ -681,6 +766,205 @@
                (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-npc-off))
                (rec-x86-ctx (rec-form mov.r/m32.r32) 0 (rec-nnpc-off))
                t)))))))
+
+;;; ---- the direct guest stack ---------------------------------------------------------------------------
+;;;
+;;; Where the machine declares that its programs keep a well-behaved stack
+;;; (its ABI, XSPE_MACHINE_ABI, names the stack pointer; XSPE_MACHINE_STACK_RAM
+;;; the RAM it lives in, mapped directly: docs/relaxations.md, "The guest
+;;; stack is always ours"), the map holds the stack pointer's host address in
+;;; a register of its own (regmap.lisp, :stack-host: H = guest memory's base +
+;;; the pointer's offset in its RAM), and an access at a static offset from
+;;; the stack pointer is one host access at that offset from H: no address
+;;; arithmetic, no test of the map, no interpreter's way for a load.
+;;;
+;;; The facts. The machine's run loop says whether blocks may use H
+;;; (*REC-SP-DIRECT*, with the RAM range *REC-SP-BASE*, *REC-SP-SIZE* the
+;;; pointer is in): it tests, before a run, that the stack pointer is in that
+;;; range and aligned to the widest access a block makes directly (the GPR's
+;;; bytes), and translates again otherwise (ps1.lisp). A block starts with
+;;; the fact that H is right (the entry computes it: REC-EMIT-ENTRY-FACTS).
+;;; An instruction whose one result is the stack pointer plus a static value
+;;; aligned as above (ADDIU sp, sp, n, as its semantics give it: REC-ADD-BASE)
+;;; moves H along and keeps the fact (the stack stays in its RAM: the
+;;; relaxation); any other write of the stack pointer, natively, by the
+;;; interpreter, or a load put in flight to it, ends the fact for the rest of
+;;; the block, whose accesses through the stack pointer then take the generic
+;;; way. A block whose fact ended tests the pointer again before it goes on
+;;; into another (ps1.lisp, REC-EMIT-LINK-GUARD). The first pass and the
+;;; second follow the fact alike (REC-STACK-AFTER), so that both see the same
+;;; accesses as direct.
+;;;
+;;; A store through the stack pointer is native too, in a machine whose code
+;;; is written as data: it still tells the code table (the machine's
+;;; REC-STACK-STORE-CHECK: the PS1's code lines), and a store into a line of
+;;; translated code goes the interpreter's way, which drops the blocks.
+
+(defmacro rec-stack-if (then &optional else)
+  "THEN in a build whose map holds the guest stack pointer's host address (header), else ELSE"
+  (if (regmap-opt :stack-host) then else))
+
+(defmacro rec-sp-reg ()
+  "the guest's stack pointer, its ABI's (src/core/abi.lisp: the build's XSPE_MACHINE_ABI), a constant"
+  (let ((abi (abi-of-build)))
+    (if abi (abi-reg-number abi (abi abi :sp)) 0)))
+
+(defmacro rec-sp-align ()
+  "the alignment of the stack pointer the run loop checks: the widest access a block makes directly, a GPR's
+   bytes (a static offset aligned to its access then gives an aligned address)"
+  (min 4 (floor (rec-gpr-bits) 8)))
+
+(declaim (type u8 *rec-sp-known* *rec-sp-direct*) (type u32 *rec-sp-base* *rec-sp-size*)
+         (type u64 *rec-sp-loads* *rec-sp-stores* *rec-sp-generic*))
+(defparameter *rec-sp-direct* 0 "1: blocks translated now may address the stack directly (header)")
+(defparameter *rec-sp-base* 0 "the RAM range the stack pointer is in for them: its first address")
+(defparameter *rec-sp-size* 0 "and its size (a power of two, the base a multiple of it)")
+(defparameter *rec-sp-known* 0 "1: at the instruction being translated, H is the stack pointer's host address")
+(defparameter *rec-sp-loads* 0 "loads through the stack pointer translated as one host load")
+(defparameter *rec-sp-stores* 0 "stores through the stack pointer translated as one host store")
+(defparameter *rec-sp-generic* 0 "accesses through the stack pointer translated the generic way: no fact")
+
+(defun rec-stack-access-p (insn)
+  "is INSN an access through the stack pointer at a static offset aligned to its size, with the fact (header)?"
+  (declare (type u32 insn))
+  (rec-stack-if
+   (let ((n (rec-acc-bits insn)))
+     (declare (type u32 n))
+     (and (/= n 0) (= (rec-acc-base insn) (rec-sp-reg))
+          (= *rec-sp-known* 1) (= (logand (rec-acc-off insn) (- (ash n -3) 1)) 0)))
+   nil))
+
+(defun rec-stack-store-p (insn)
+  "is INSN a store through the stack pointer a block makes natively?"
+  (declare (type u32 insn))
+  (rec-stack-if (and (/= (rec-acc-src insn) 255) (rec-stack-access-p insn)) nil))
+
+(defun rec-stack-after (insn native emit)
+  "INSN translated (NATIVE: by its code, else by the interpreter; EMIT: in the second pass): the fact after it
+   (header), H moved along a native adjustment of the stack pointer"
+  (declare (type u32 insn))
+  (rec-stack-if
+   (progn
+   ;; the second pass counts the accesses through the stack pointer, direct or not
+   (when (and emit (/= (rec-acc-bits insn) 0) (= (rec-acc-base insn) (rec-sp-reg)))
+     (if (and native (rec-stack-access-p insn) (or (/= (rec-load-bits insn) 0) (/= (rec-acc-src insn) 255)))
+         (if (/= (rec-load-bits insn) 0)
+             (setq *rec-sp-loads* (+ *rec-sp-loads* 1))
+             (setq *rec-sp-stores* (+ *rec-sp-stores* 1)))
+         (setq *rec-sp-generic* (+ *rec-sp-generic* 1))))
+   (when (= *rec-sp-known* 1)
+     (let ((d (rec-gpr-dest insn)) (sp (rec-sp-reg)))
+       (declare (type u32 d))
+       (when (or (= d sp) (= d 255) (= (rec-inflight insn) (+ 32 sp)))
+         (let ((off (rec-add-off insn)))
+           (declare (type u32 off))
+           (if (and native (= d sp) (= (rec-add-base insn) sp) (= (rec-inflight insn) 0)
+                    (= (logand off (- (rec-sp-align) 1)) 0))
+               (when (and emit (/= off 0))
+                 (rec-x86 (rec-form add.r/m64.imm32) 0 (rec-reg :stack-host) 0 off))
+               (setq *rec-sp-known* 0)))))))
+   nil)
+  nil)
+
+(defun rec-stack-begin ()
+  "a block's start (both passes): the fact holds where the run loop lets blocks use H; H is a register the
+   block holds (its trampolines save it)"
+  (rec-stack-if
+   (progn (setq *rec-sp-known* *rec-sp-direct*)
+          (setq *rec-held-host* (if (= *rec-sp-direct* 1) (ash 1 (rec-reg :stack-host)) 0)))
+   nil)
+  nil)
+
+(rec-stack-if
+ (defun rec-emit-entry-facts ()
+   "the entry (emitx86.lisp, after the aliases are loaded): H = guest memory's base + the stack pointer's offset
+    in its RAM range"
+   (when (= *rec-sp-direct* 1)
+     (rec-load-gpr 0 (rec-sp-reg))                                              ; eax: the stack pointer
+     (rec-x86 (rec-form and.r/m32.imm32) 0 0 0 (- *rec-sp-size* 1))             ; its offset in its RAM
+     (rec-emit-m (rec-form lea.r64.m) (rec-reg :stack-host) (rec-reg :membase) 0 1 0 0 0))
+   nil))
+
+(defun rec-emit-stack-load (at i insn prev)
+  "load INSN through the stack pointer, with the fact (header): one host load at its offset from H"
+  (declare (type u64 at) (type u32 i insn) (type u8 prev) (ignore at i))
+  (rec-stack-if
+   (let ((n (rec-acc-bits insn)) (off (sext 32 (rec-acc-off insn))))
+     (declare (type u32 n) (type (signed-byte 32) off))
+     (setq *rec-reserved* 0)
+     ;; the value in flight lands first (it read the register's old value); one to this load's register stays,
+     ;; replaced (REC-LAND)
+     (unless (= prev 0) (rec-land prev insn))
+     (rec-begin-insn)
+     (let ((k (rec-temp)))
+       (declare (type u8 k))
+       (case n
+         (8 (rec-x86-at (rec-form movzx.r32.r/m8) k (rec-reg :stack-host) off 0))
+         (16 (rec-x86-at (rec-form movzx.r32.r/m16) k (rec-reg :stack-host) off 0))
+         (t (rec-x86-at (rec-form mov.r32.r/m32) k (rec-reg :stack-host) off 0)))
+       (setf (aref *rec-kept* 0) k (aref *rec-loaded* 0) k)
+       (setq *rec-reserved* 0)
+       (rec-reserve k)
+       (rec-load-value insn t)
+       (setq *rec-reserved* 0))
+     (let ((rt (rec-inflight insn)))
+       (declare (type u8 rt) (ignorable rt))
+       (rec-mips-if :load-delay (rec-x86-ctx-imm (rec-form mov.r/m8.imm8) (rec-ldr-off) (wrap 8 (- rt 32))))))
+   nil)
+  t)
+
+(defun rec-emit-stack-store (at i insn prev)
+  "store INSN through the stack pointer, with the fact (header): the machine's code check (REC-STACK-STORE-CHECK,
+   its jumps out to the interpreter's way), then one host store at its offset from H; the value in flight lands
+   after it (the store read the register's old value)"
+  (declare (type u64 at) (type u32 i insn) (type u8 prev))
+  (rec-stack-if
+   (let ((n (rec-acc-bits insn)) (off (sext 32 (rec-acc-off insn))) (done 0))
+     (declare (type u32 n done) (type (signed-byte 32) off))
+     ;; the interpreter's way reads the state
+     (rec-flush-dirty)
+     (setq *rec-reserved* 0 *rec-nouts* 0)
+     (rec-begin-insn)
+     (let ((v (rec-gpr-in (rec-acc-src insn))))
+       (declare (type u8 v))
+       (rec-stack-store-check off v)
+       (case n
+         (8 (rec-x86-at (rec-form mov.r/m8.r8) v (rec-reg :stack-host) off 0))
+         (16 (rec-x86-at (rec-form mov.r/m16.r16) v (rec-reg :stack-host) off 0))
+         (t (rec-x86-at (rec-form mov.r/m32.r32) v (rec-reg :stack-host) off 0))))
+     (unless (= prev 0) (rec-land prev insn))
+     (let ((dirty *rec-dirty*))
+       (declare (type u64 dirty))
+       (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
+       (setq done *rec-pos*)
+       (dotimes (k *rec-nouts*) (rec-patch-rel32 (aref *rec-outs* k)))
+       (rec-emit-fallback at i insn)
+       (setq *rec-dirty* dirty))
+     (rec-patch-rel32 done))
+   nil)
+  t)
+
+(defun rec-native-access-p (insn)
+  "is INSN a load with a native way (REC-NATIVE-LOAD-P), or a store through the stack pointer a block makes
+   natively?"
+  (declare (type u32 insn))
+  (or (rec-native-load-p insn) (rec-stack-store-p insn)))
+
+(defun rec-access-count (insn)
+  (declare (type u32 insn))
+  (rec-stack-if
+   (if (/= (rec-load-bits insn) 0)
+       (rec-load-count insn)
+       (progn (rec-count (rec-acc-src insn)) (rec-need-temps 3) nil))
+   (rec-load-count insn)))
+
+(defun rec-emit-access (at i insn prev)
+  (declare (type u64 at) (type u32 i insn) (type u8 prev))
+  (rec-stack-if
+   (cond ((/= (rec-load-bits insn) 0)
+          (if (rec-stack-access-p insn) (rec-emit-stack-load at i insn prev) (rec-emit-load at i insn prev)))
+         (t (rec-emit-stack-store at i insn prev)))
+   (rec-emit-load at i insn prev)))
 
 (defun rec-native-load-p (insn)
   "is INSN a load with a native way whose address plan holds under its fields? (A value plan that does not, a
@@ -762,4 +1046,4 @@
   t)
 
 (define-mips-block-glue rec :step-address rec-step-address :cpu t
-  :access-p rec-native-load-p :count-access rec-load-count :emit-access rec-emit-load)
+  :access-p rec-native-access-p :count-access rec-access-count :emit-access rec-emit-access)

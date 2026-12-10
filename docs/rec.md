@@ -283,6 +283,21 @@ role is a one-line change; build-time checks keep the roles apart and keep `rsp`
 | `xmm8`–`xmm15` | hot guest vector registers (VMX/FPR; no emitter uses them yet) |
 | `rax rcx rdx rsi rdi r8 rbx rbp` | scratch, taken in this order, dead at the end of each guest instruction; `rax` and `rdi` are also the call sequence's |
 
+**From the ABIs.** What a host's code must keep and which registers its ABI gives the stack are the host's ABI,
+declared once in `src/core/abi.lisp` (`defabi`: System V AMD64, System V i386, AAPCS64; the guests' conventions in
+the same file, each machine naming its own in `XSPE_MACHINE_ABI`). `regmap.lisp` reads them: the callee-saved
+registers a block's trampolines save (`host-callee-saved`), the stack pointer no role may take, A64's reserved
+registers (X16 and X17, X18, the frame record's X29 and X30). Where a machine declares a well-behaved stack
+(`XSPE_MACHINE_STACK_RAM`, docs/relaxations.md "The guest stack is always ours"), the map's role `:stack-host` holds
+the host address of the guest's stack pointer, and `regmap-stack-host` picks its register from the two ABIs: the
+host's frame pointer, which the host ABI lets code omit and makes callee-saved (RBP on x86-64, then no longer a
+scratch register). Not the host's stack pointer: the blocks' calls of host code (the interpreter's step, a device)
+would run on the guest's stack; that needs a stack switch around each call that no emitter has yet (docs/todo.md).
+
+| Register | Role (the PS1's map, `mipsx86m.lisp`, where its stack is direct) |
+|---|---|
+| `rbp` | `:stack-host`: guest memory's base + the guest `sp`'s offset in its RAM; computed at a block's entry, moved by `ADDIU sp, sp, n`, saved by the trampolines (`*rec-held-host*`) |
+
 **Assumption, to confirm:** the request named `%r10` both as the runtime
 pointer and as the first of the hot aliases (`%r10, %r11, ..., %r15`). Here
 `r10` is only the runtime pointer, and the aliases are `r11`–`r15`.
@@ -1017,6 +1032,7 @@ for instruction, its time included.
 | events: a block runs when the most its instructions but the last may cost (7 a fetch, 6 a load, 45 a wait) ends before the next event, so every event falls between two blocks as between the same two steps | `rec-worst`, `rec-run-block` |
 | a block starts with no interrupt pending, no DMA burst running, the cache not isolated, no load in flight and no delay slot; an interpreted instruction that makes an interrupt pending (MTC0, RFE) leaves it | `rec-may-run-p`, `rec-step` |
 | code written in RAM (the CPU, DMA, the HLE BIOS: every `ram-write`) drops the blocks that can hold it, per 256-byte line; a block's store into one leaves it | `src/sys/ps1/sched.lisp` (`code-write`), `rec-code-check` |
+| the stack (the machine's `XSPE_MACHINE_ABI mips-o32` and `XSPE_MACHINE_STACK_RAM`: RAM's first 2 MiB through KUSEG, KSEG0, KSEG1): a load or store at a static offset from `sp`, aligned, is one host access at that offset from `rbp` (`:stack-host`), a store after a look at its code line (one that holds translated code goes the interpreter's way); the run loop drops the blocks when `sp` leaves the range they were made for, and a block that wrote `sp` otherwise than by an aligned ADDIU tests it before a link (docs/relaxations.md, "The guest stack is always ours") | `mips.lisp` ("The direct guest stack": `rec-stack-after`, `rec-emit-stack-load`, `rec-emit-stack-store`), ps1.lisp's `rec-sp-mode`, `rec-stack-store-check`, `rec-emit-link-guard` |
 | blocks link (above, "A guest through block.lisp's hooks") within the cycles before the next event, less one, each block counted at the most all its instructions may cost (`rec-chain-cost`); the exit tests what a normal end may leave otherwise than a block's start asks: a load in flight (the last instruction a load) and SR.IsC (an interpreted MTC0); the run's cycles are charged block after block, found by their cells, and an interpreted instruction gets its place in the run | `rec-emit-link-guard`, `rec-account`, `rec-run-block` |
 
 **Coverage** (`isel_r3000ax86`, every plan proved by SAT): 23 of 24
@@ -1027,8 +1043,9 @@ covered: SRAV. The emitters take the 20 without an overflow trap, and the
 (`mips-r0-noop`, as the VR4300's: NOP is native). Also proved: the 8 branch conditions (J and JAL
 need none) and 5 loads (LB LBU LH LHU LW: the address, the value in
 flight and the address error). Natively, 35 of the 58 instructions of the
-CPU; stores, LWL and LWR, JR and JALR (outside a block), SYSCALL and
-BREAK, the multiplier, COP0 and the GTE call the interpreter.
+CPU; stores but those through `sp` (above), LWL and LWR, JR and JALR
+(outside a block), SYSCALL and BREAK, the multiplier, COP0 and the GTE call
+the interpreter.
 
 **Tests.** `rec_r3000a_ps1` (a PS1 build): random programs of 48
 instructions (the covered ones, loads from RAM and the scratchpad, I_STAT,
@@ -1036,8 +1053,11 @@ stores, LWL and LWR, the multiplier, overflows and address errors into an
 exception handler, forward branches), each run for 6000 instructions on
 the machine with its events, cached and uncached, and a loop that rewrites
 its own code, and one whose loop rewrites a block that a block of the next
-line goes on into: the recompiled machine ends in the interpreted machine's
-state, time and cache tags.
+line goes on into, and a stack loop (frames by ADDIU with loads and stores of
+each size through `sp`, `sp` copied from `fp`, a load in flight to `sp`, an
+unaligned ADDIU, `sp` in KUSEG and in the scratchpad across a block's end,
+and a store through `sp` into the loop's own code): the recompiled machine
+ends in the interpreted machine's state, time and cache tags.
 
 ## The Allegrex on x86-64 (the PSP)
 

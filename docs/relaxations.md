@@ -33,7 +33,7 @@ adds, changes or drops a relaxation.
 |---|---|---|---|---|
 | Code is read and execute only | PS4/PS5, Switch/Switch 2 (W^X systems), the PPU | no code-write checks, no invalidation, AOT code kept for the whole run | JIT mappings go to the JIT path; a write into translated code is not seen | in place (PPU: no invalidation, rec.md "The code cache"); AOT: in progress |
 | Read-only data is immutable | the same | loads from it are constants: pointer chasing, GOT/PLT and vtable targets, devirtualisation | a guest that makes such pages writable (mprotect) must drop the facts | in progress (sce-hooks) |
-| The guest stack is always ours | every console whose games are mainly compiled C/C++ (PS1 onward, N64, GameCube/Wii, Xbox, the handhelds from the GBA on, ...) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside directly mapped guest RAM falls back to generic accesses (checked) | leaf-frame facts for x86-64 in place, no recompiler uses them yet; direct accesses not started (ehframe-leaf) |
+| The guest stack is always ours | every console whose games are mainly compiled C/C++ (PS1 onward, N64, GameCube/Wii, Xbox, the handhelds from the GBA on, ...) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside directly mapped guest RAM falls back to generic accesses (checked) | PS1: direct loads and stores through `sp` in place (`src/rec/mips.lisp`, `ps1.lisp`); leaf-frame facts for x86-64 in place, no recompiler uses them yet; A64 and the other guests not started |
 | Function entries are function starts | vtable slots, CFI ranges, symbols | a slot maps straight to its recompiled entry | a slot into a split function falls back to the lookup (checked) | in progress (sce-hooks) |
 | The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
@@ -84,9 +84,27 @@ pointer's offset in it): a load or store at an offset from it is one host move, 
 check and no slow path. On the systems with an HLE kernel (PS4/PS5, the Switch consoles) a thread's stack is memory
 that kernel gives, in host-native stack memory.
 
-This is a property each platform declares (its machine description says that its programs are compiled C/C++ with
-a well-behaved stack, which register is the stack pointer, the RAM mapped directly, the alignment), and the solver
-takes it into account like any other fact: nothing in the recompiler tests for a console by name.
+This is a property each platform declares, and the solver takes it into account like any other fact: nothing in the
+recompiler tests for a console by name. The declaration is in two parts, in the machine's `machine.cmake`:
+
+* `XSPE_MACHINE_ABI`, the calling convention its programs are compiled to, a name of `src/core/abi.lisp` (`defabi`:
+  the stack pointer, its alignment, the red zone, the frame pointer and whether a compiler may omit it, the link,
+  the argument, result, callee-saved and reserved registers). The build model's `:abi`.
+* `XSPE_MACHINE_STACK_RAM`, the RAM a stack lives in, mapped directly: `0xBASE+0xSIZE` ranges, SIZE a power of two
+  and BASE a multiple of it, guest addresses BASE.. being guest memory's offsets `address AND (SIZE - 1)`. The build
+  model's `:stack-ram`. A machine that gives none keeps the generic way. `-DXSPE_DIRECT_STACK=OFF` drops it (to
+  measure).
+
+The host's side is the host's ABI, in the same file (System V AMD64, System V i386, AAPCS64). From the two, the
+recompiler's register map gives the guest's stack pointer a host register of its own (`src/rec/regmap.lisp`,
+`regmap-stack-host`, the role `:stack-host`): it holds the host address of the guest's stack pointer. Which one is
+the ABIs' fact, not a console's: the host's frame pointer where the host ABI lets code omit it (blocks keep no frame)
+and makes it callee-saved (it lives across the blocks' calls of the interpreter and the devices): RBP on x86-64. The
+host's stack pointer would be the natural home, but a block calls host code (the interpreter's step, a device) and
+that code would run on the guest's stack, below its pointer, in the guest's RAM: it needs the blocks to switch to a
+host stack around each call, which no emitter does yet (docs/todo.md). A guest frame pointer that the CFI says a
+function keeps would take the host's frame pointer the same way once the stack pointer is in the host's; until then
+it is an ordinary register, which the per-block choice of hot registers gives an alias when it is used.
 
 Fibers and user-level threads change nothing: a fiber switch only loads another value into the stack pointer (a
 stack the program allocated in its own RAM), and that value is addressed directly like any other.
@@ -116,11 +134,41 @@ stack accesses for good.
 Mega Drive, PC Engine, the Game Boy, the Atari machines, ...): their programs use the stack as data, switch it at
 will and run it over regions the bus decodes, so the stack pointer goes through the bus.
 
-**Status (branch ehframe-leaf).** The leaf-frame facts exist for the x86-64 guest (PS4, PS5):
+**Status: the PS1.** The R3000A's recompiler addresses its stack directly (rec.md, "The R3000A on x86-64"). The
+exact rules (`src/rec/mips.lisp`, "The direct guest stack"; `src/rec/ps1.lisp`):
+
+* *The run loop's fact*: before each run of blocks, `sp` is tested to be in the RAM range blocks were translated for
+  and aligned to 4 (the widest access a block makes directly): `(sp - BASE) AND (NOT (SIZE - 1) OR 3) = 0`. Where it
+  is not, every block is dropped and the range `sp` is in now (or none: the generic way) is the next blocks'; after
+  16 such changes, the generic way for good (xps1emu goes generic at the first).
+* *A block's entry* computes H, the host address (`lea rbp, [r9 + (sp AND (SIZE - 1))]`), and the block starts with
+  the fact that H is right.
+* *An instruction whose one result is `sp` plus a static value aligned to 4* (what its semantics say: ADDIU sp, sp, n)
+  moves H along (`add rbp, n`) and keeps the fact: the stack stays in its RAM (the relaxation). Any other write of
+  `sp` (natively, by the interpreter, a load put in flight to it) ends the fact for the rest of the block; the
+  accesses through `sp` after it take the generic way, and the block's link to the next tests `sp` as the run loop
+  does before it goes on.
+* *An access through `sp` with the fact* at a static offset aligned to its size is one host access at that offset
+  from H. A load has no other way: no address arithmetic, no test that it is RAM, no mask. A store first looks at the
+  code line it writes (the PS1's code is data, rec.md "Code in a guest's own memory"): a line that holds translated
+  code sends it the interpreter's way, which drops the blocks; else one host store.
+* *If broken*: a frame that crosses the end of its RAM range is read and written past it in guest memory (not
+  through the mirror the console would use); an overrun below the range reaches guest memory below RAM's host
+  address. Neither happens in a program that keeps its stack.
+
+Measured on Vib-Ribbon (Europe), 3000 frames with the pad script of `tests/sys/ps1/game.pad` (docs/run.md), the
+same run with `-DXSPE_DIRECT_STACK=OFF` and ON, identical in every count (926897460 instructions, 1081686 draws,
+407199709 pixels, the same final pc): of the 36140 accesses through `sp` the translator met, 33933 are direct (14413
+loads, 19520 stores) and 2207 (6 %) generic; the stores now native turn 40.4 M interpreter calls into native
+instructions (in blocks 769.5 M of 846.8 M ran native, then 809.9 M); 16.67 s of user time becomes 15.66 s (-6.1 %,
+three runs each, fbsd-srv). The rest of the time is not the stack's: 13.8 M device exits and 80 M stepped
+instructions.
+
+**Status: the frames.** The leaf-frame facts exist for the x86-64 guest (PS4, PS5):
 `src/lib/cfi.lisp` reads the CFI and `src/isa/x86/frame.lisp` (`x86-frame-scan`) states, per function, whether it is
 a private leaf and which instructions have no net effect. No recompiler uses them yet: the x86-64 guest runs in the
-interpreter only (there is no x86-64 to x86-64 pair or AOT path, rec.md "Frames from .eh_frame"). The direct stack
-accesses (the "sp host" register) are not started on any guest. The exact rules `x86-frame-scan` implements:
+interpreter only (there is no x86-64 to x86-64 pair or AOT path, rec.md "Frames from .eh_frame").
+The exact rules `x86-frame-scan` implements:
 
 * *Leaf*: no form that writes RIP and stores to memory itself (a call), no direct branch outside the FDE's range (a
   tail call), no indirect branch but a return (RIP loaded from memory the form reads itself). What a form does is
@@ -148,8 +196,8 @@ and 7278 instructions (0.10 %) have no net effect; 43 % of its memory accesses a
 which the direct stack makes single host moves.
 
 **Not yet.** Eliding non-leaf frames: that needs to know which arguments and which part of the stack a callee reads
-(docs/todo.md, "Frames of non-leaf functions"). The direct stack accesses themselves (docs/todo.md, "The direct guest
-stack").
+(docs/todo.md, "Frames of non-leaf functions"). The direct stack on the other guests (docs/todo.md, "The direct
+guest stack": A64 next, and which of the others take it by declaration alone).
 
 ## Function entries are function starts
 

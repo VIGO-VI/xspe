@@ -121,16 +121,43 @@
                loop (addiu 1 0 0) (addu 6 6 1) (j far) (sll 0 0 0))
              (loop repeat 56 collect 0)
              '(far (addiu 3 3 1) (addu 5 4 3) (sw 5 #x10 20) (addu 7 7 6) (j loop) (sll 0 0 0)))
-     #x80014000)))
+     #x80014000))
+
+  ;; The direct stack (src/rec/mips.lisp, "The direct guest stack"): a frame made and unmade by ADDIU (direct
+  ;; loads and stores of each size), sp copied from fp (no fact: the generic way, and the test before a link), a
+  ;; load put in flight to sp (the next instruction still reads the old one), an ADDIU of sp by 2 (no fact), sp
+  ;; in KUSEG (another range: every block translated again) and in the scratchpad (none: the generic way), and a
+  ;; store through sp into the loop's own code (the interpreter's way, the line's blocks dropped)
+  (defparameter *stack*
+    (isa.mips::mips-assemble
+     :r3000a
+     '(start (lui 20 #x8001) (ori 20 20 #x60E8) (addu 3 0 0) (lui 11 #x1F80) (ori 11 11 #x200) (lui 12 #x0004)
+       (lui 13 #x8004) (lui 4 #x2401)
+       loop (addiu 29 29 -32) (sw 31 28 29) (sw 3 0 29) (sh 3 6 29) (sb 3 9 29) (lw 7 0 29) (lh 8 6 29)
+       (lbu 9 9 29) (addu 6 6 7) (addu 30 29 0) (addiu 29 29 -8) (sw 7 4 29) (lw 10 4 29) (addu 29 30 0)
+       (lw 10 0 29) (sw 10 12 29) (sw 29 16 29) (lw 29 16 29) (lw 14 0 29) (addu 6 6 14) (addiu 29 29 2)
+       (lw 15 2 29) (addiu 29 29 -2) (addiu 29 29 32)
+       ;; every eighth round, sp in KUSEG; every eighth but four, in the scratchpad; then back
+       (andi 16 3 7) (bne 16 0 skip) (sll 0 0 0) (addu 29 12 0) (j kuseg) (sll 0 0 0) kuseg (sw 3 0 29) (lw 17 0 29) (addu 29 13 0)
+       skip (addiu 16 16 -4) (bne 16 0 skip2) (sll 0 0 0) (addu 29 11 0) (j spad) (sll 0 0 0) spad (sw 3 0 29) (lw 17 0 29) (addu 29 13 0)
+       skip2 (addiu 3 3 1)
+       ;; the word at WORD rewritten through sp: ADDIU r1, r0, round
+       (addu 18 29 0) (addu 29 20 0) (addu 5 4 3) (sw 5 0 29) (addu 29 18 0)
+       (j word) (sll 0 0 0)
+       word (addiu 1 0 0) (addu 6 6 1) (j loop) (sll 0 0 0))
+     #x80016000)))
 
 (defmacro define-programs ()
-  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *selfmod-far*)))
+  (let* ((progs (all-programs)) (words (append (apply #'append progs) *selfmod* *selfmod-far* *stack*)))
     `(progn
        (defconstant +nprogs+ ,(length progs))
        (defconstant +selfmod-at+ ,(* +rlen+ (length progs)) "where the self-modifying loop's words are in *WORDS*")
        (defconstant +selfmod-len+ ,(length *selfmod*))
        (defconstant +selfmod-far-at+ ,(+ (* +rlen+ (length progs)) (length *selfmod*)) "and the far one's")
        (defconstant +selfmod-far-len+ ,(length *selfmod-far*))
+       (defconstant +stack-at+ ,(+ (* +rlen+ (length progs)) (length *selfmod*) (length *selfmod-far*))
+         "and the stack's")
+       (defconstant +stack-len+ ,(length *stack*))
        (declaim (type (simple-array u32 (,(length words))) *words*)
                 (type (simple-array u32 (,(* 32 (length progs)))) *init*)
                 (type (simple-array u32 (5)) *handler-words*))
@@ -304,6 +331,8 @@
   (compare #x80012000 +selfmod-at+ +selfmod-len+ -1)
   (host-write-string "a loop rewritten from another line")
   (compare #x80014000 +selfmod-far-at+ +selfmod-far-len+ -1)
+  (host-write-string "the stack")
+  (compare #x80016000 +stack-at+ +stack-len+ -1)
   (host-write-string "blocks ") (host-write-udec *rec-blocks*)
   (host-write-string "; instructions native ") (host-write-udec *rec-native*)
   (host-write-string ", interpreted ") (host-write-udec *rec-fallback*)
@@ -313,6 +342,11 @@
   (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
   (host-write-string ", stepped for an event ") (host-write-udec *rec-worst-steps*)
   (host-write-string ", cells emptied for a dropped block ") (host-write-udec *rec-unlinked*)
+  (host-newline)
+  (host-write-string "through sp: loads ") (host-write-udec *rec-sp-loads*)
+  (host-write-string ", stores ") (host-write-udec *rec-sp-stores*)
+  (host-write-string " direct, ") (host-write-udec *rec-sp-generic*)
+  (host-write-string " generic; sp ranges changed ") (host-write-udec *rec-sp-switches*)
   (host-newline))
 
 #-ctil (main)

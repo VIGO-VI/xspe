@@ -8,4 +8,5 @@
 
 (in-package :core)
 
-(defmodel build :family build :role :build :machine :ps1 :cpu :r3000a :mode :hle :features (:hle :services :mips-bus))
+(defmodel build :family build :role :build :machine :ps1 :cpu :r3000a :mode :hle :features (:hle :services :mips-bus)
+  :abi :mips-o32 :stack-ram ((#x00000000 . #x200000) (#x80000000 . #x200000) (#xA0000000 . #x200000)))

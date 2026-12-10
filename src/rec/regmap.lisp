@@ -18,6 +18,13 @@
 ;;;;   :context    the runtime context: the guest state struct; guest
 ;;;;               registers that are not hot live there
 ;;;;   :gpr-alias  hot guest GPRs of a block, chosen per block by use count
+;;;;   :stack-host the host address of the guest's stack pointer (guest
+;;;;               memory's base plus the pointer's offset in the RAM its stack
+;;;;               lives in), where the machine declares a well-behaved stack
+;;;;               (XSPE_MACHINE_ABI, XSPE_MACHINE_STACK_RAM): an access at a
+;;;;               fixed offset from the guest's stack pointer is one host
+;;;;               access at that offset from it. Which host register is the
+;;;;               two ABIs' fact (REGMAP-STACK-HOST), not the map's choice
 ;;;;   :vec-scratch  pinned for x86 forms that need a fixed vector operand
 ;;;;   :vec-alias  hot guest vector registers (none until vec.lisp keeps one)
 ;;;;   :scratch    the allocator's temporaries, dead at the end of each
@@ -101,6 +108,21 @@
           (and (> (length s) 3) (string= (subseq s 0 3) "XMM") (parse-integer s :start 3))
           (error "~S is not a register of the host ~(~A~)" name (rec-host-key)))))
 
+  ;; The guest's stack pointer in a host register (docs/rec.md, "Host registers"; docs/relaxations.md, "The guest
+  ;; stack is always ours"). A host has two registers its ABI gives the stack: the stack pointer, and the frame
+  ;; pointer, which the ABI lets code omit (:fp-optional): blocks keep no frame, so it is free. The host's stack
+  ;; pointer holds the guest's only where blocks run their host calls (the interpreter's steps, the machine's
+  ;; devices) on a stack of the host's own, switched around each: no emitter does yet, so it is the host's frame
+  ;; pointer, which the host ABI also makes callee-saved, so that it lives across those calls. A guest whose ABI
+  ;; or whose machine declares no stack the recompiler addresses directly has none.
+  (defun regmap-stack-host (host)
+    "the host register (a name) that holds the guest stack pointer's host address on HOST (:x86-64 :i386 :a64), nil
+     when the build's machine declares no direct stack or the host ABI frees no register for it"
+    (let ((guest (abi-of-build)) (ram (getf (find-model 'build nil) :stack-ram)) (h (abi-of-host host)))
+      (and guest ram (abi guest :sp) (abi h :fp-optional)
+           (member (abi h :fp) (abi h :callee-saved) :test #'string=)
+           (abi h :fp))))
+
   (defun guest-regmap (guest)
     (or (cdr (assoc guest *rec-regmaps*)) (error "no register map for the guest ~S (define-regmap)" guest)))
 
@@ -181,7 +203,7 @@
    ;; a guest may have no GPR aliases (its GPRs wider than a host register)
    ;; a register may be both an alias and a scratch one: the block's need of temporaries decides
    ;; which it is (emit.lisp, rec-choose-hot)
-   (let ((gprs (append (regmap-opt :membase) (regmap :context)
+   (let ((gprs (append (regmap-opt :membase) (regmap :context) (regmap-opt :stack-host)
                        (remove-if (lambda (r) (member (symbol-name r) (mapcar #'symbol-name (regmap :scratch))
                                                       :test #'string=))
                                   (regmap-opt :gpr-alias))

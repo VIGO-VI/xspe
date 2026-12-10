@@ -8,7 +8,9 @@
 ;;;; src/sys/n64/rdram.lisp; the PS1's RAM at its, src/sys/ps1/bus.lisp; the
 ;;;; PSP's at its, src/sys/psp/bus.lisp; the PS2's EE RAM at its,
 ;;;; src/sys/ps2/mem.lisp), r10 the state struct (src/isa/mips/state.lisp),
-;;;; r11-r15 the block's hot guest registers, the XMM registers the vector
+;;;; r11-r15 the block's hot guest registers, rbp the host address of the
+;;;; guest's sp where the machine's stack is direct (the PS1's: mips.lisp, "The
+;;;; direct guest stack"; else a scratch register), the XMM registers the vector
 ;;;; scratch (the emitter's tables need it; the R5900's PLZCW's plan takes
 ;;;; some). A guest GPR is as wide in its state as the build's CPU model has
 ;;;; it (:xlen): the VR4300's 64 bits, a host register whole
@@ -27,15 +29,19 @@
     (unless (member cpu '(:vr4300 :r5900 :r3000a :allegrex))
       (error "the MIPS recompiler on x86-64 holds the VR4300's, the R5900's, the R3000A's and the Allegrex's registers: the build's CPU is ~S ~
               (the build model's :cpu, XSPE_MACHINE_CPU; cmake/recpairs.cmake's XSPE_REC_PAIR_MODELS_mipsx86)" cpu))
-    `(define-regmap :mips
-         ((:membase r9)
-          (:context r10)
-          (:gpr-alias r11 r12 r13 r14 r15)
-          (:vec-scratch xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7 xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15)
-          (:vec-alias)
-          (:scratch rax rcx rdx rsi rdi r8 rbx rbp)
-          (:gpr-bits ,(isa.mips::mips-model-prop :xlen cpu))
-          (:pc-bits 32)
-          (:npc-step 4)))))
+    ;; the guest's stack pointer's host address, where the machine's stack is direct: the host's frame pointer
+    ;; (regmap.lisp, REGMAP-STACK-HOST), no longer a scratch register then
+    (let ((sh (and (regmap-stack-host :x86-64) (intern (string-upcase (regmap-stack-host :x86-64)) :rec))))
+      `(define-regmap :mips
+           ((:membase r9)
+            (:context r10)
+            ,@(when sh `((:stack-host ,sh)))
+            (:gpr-alias r11 r12 r13 r14 r15)
+            (:vec-scratch xmm0 xmm1 xmm2 xmm3 xmm4 xmm5 xmm6 xmm7 xmm8 xmm9 xmm10 xmm11 xmm12 xmm13 xmm14 xmm15)
+            (:vec-alias)
+            (:scratch rax rcx rdx rsi rdi r8 ,@(remove sh '(rbx rbp) :test #'string-equal))
+            (:gpr-bits ,(isa.mips::mips-model-prop :xlen cpu))
+            (:pc-bits 32)
+            (:npc-step 4))))))
 
 (define-mips-x86-regmap)

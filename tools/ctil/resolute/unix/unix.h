@@ -231,6 +231,8 @@ static inline void CTIL_N(host_rec_tag_set)(uint64_t *tags, uint32_t i, uint64_t
 #else
 #define CTIL_THREAD_OWN __thread
 #endif
+/* the host address of a recompiler's table that generated code reads (src/rec/ps1.lisp: the code lines) */
+static inline uint64_t CTIL_N(host_rec_lines_at)(const uint8_t *lines) { return (uint64_t)(uintptr_t)lines; }
 #define REC_COUNTS 16 /* +rec-counts+ */
 struct CTIL_N(rec_counts) {
 	uint64_t n[REC_COUNTS];

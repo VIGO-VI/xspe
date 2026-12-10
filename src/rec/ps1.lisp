@@ -16,6 +16,13 @@
 ;;;;    else go to the interpreter's way, which a device's access (a port,
 ;;;;    the ROM, the expansion regions, KSEG2) leaves the block before: the
 ;;;;    run loop brings time and the events up to it and steps it (REC-STEP).
+;;;;  - The stack. The PS1's programs keep their stack in RAM (its ABI's sp,
+;;;;    machine.cmake's XSPE_MACHINE_STACK_RAM): a load or store at a static
+;;;;    offset from sp is one host access from the map's :stack-host (mips.lisp,
+;;;;    "The direct guest stack"). The run loop gives blocks the RAM range sp is
+;;;;    in (REC-SP-MODE), a store tells the code lines first
+;;;;    (REC-STACK-STORE-CHECK), and a block that wrote sp otherwise than by an
+;;;;    aligned ADDIU tests it before it goes on into another (REC-EMIT-LINK-GUARD).
 ;;;;  - Time. Each instruction costs what the interpreter's step charges: its
 ;;;;    fetch through the instruction cache (sys.ps1's FETCH-CYCLES, the
 ;;;;    cache's tags changed as the fetches go), its loads' wait (6 for RAM),
@@ -103,6 +110,66 @@
       (8 (rec-x86-mem (rec-form movzx.r32.r/m8) k0 k1 0 0))
       (16 (rec-x86-mem (rec-form movzx.r32.r/m16) k0 k1 0 0))
       (t (rec-x86-mem (rec-form mov.r32.r/m32) k0 k1 0 0))))
+  nil)
+
+;;; ---- the direct stack (mips.lisp, "The direct guest stack") ------------------------------------------
+
+;; the host address of the code lines (sys.ps1's *CODE-LINES*), which a block's store through sp reads; the
+;; reference runs no machine code
+(defhost host-rec-lines-at ((lines (simple-array u8 (8192)))) u64
+  (declare (ignore lines))
+  0)
+
+(defun rec-stack-store-check (off v)
+  "before a store at OFF from H (V the register stored, kept): out to the interpreter's way (REC-OUT) when its
+   address is in a code line (a block holds code of it: the interpreter's store drops them)"
+  (declare (type (signed-byte 32) off) (type u8 v))
+  (let ((k (rec-temp-avoiding v v)) (l (rec-temp-avoiding v v)))
+    (declare (type u8 k l))
+    (rec-emit-m (rec-form lea.r64.m) k (rec-reg :stack-host) (rec-no-index) 1 off 0 0)   ; k: its host address
+    (rec-x86 (rec-form sub.r64.r/m64) k (rec-reg :membase) 0 0)                         ; its physical one
+    (rec-x86 (rec-form shr.r/m64.imm8) 0 k 0 8)                                         ; its line
+    (rec-x86 (rec-form mov.r64.imm64) 0 l 0 (host-rec-lines-at sys.ps1::*code-lines*))
+    (rec-emit-m (rec-form cmp.r/m8.imm8) 0 l k 1 0 0 0)
+    (rec-out (rec-form jne.rel32)))
+  nil)
+
+;; The run loop's side of the facts: blocks translated while *REC-SP-DIRECT* is 1 take sp to be in the RAM range
+;; *REC-SP-BASE*, aligned. Before a run the pointer is tested; where it left the range, every block is dropped and
+;; the range it is in now (or none: the generic way) given to the next ones, at most +REC-SP-MODES+ times, then
+;; the generic way for good (as xps1emu does at once: a stack in the scratchpad)
+(defconstant +rec-sp-modes+ 16)
+(declaim (type u32 *rec-sp-switches*))
+(defparameter *rec-sp-switches* 0 "times the run loop changed the RAM range blocks take sp to be in")
+
+(defmacro rec-sp-range-of (sp base size)
+  "BASE and SIZE set to the machine's RAM range (the build's :stack-ram) that holds SP aligned, left 0 for none"
+  `(cond ,@(mapcar (lambda (r) `((rec-sp-in ,sp ,(car r) ,(cdr r)) (setq ,base ,(car r) ,size ,(cdr r))))
+                   (getf (find-model 'build nil) :stack-ram))))
+
+(defun rec-sp-in (sp base size)
+  (declare (type u32 sp base size))
+  (= (logand (wrap 32 (- sp base)) (logior (wrap 32 (lognot (- size 1))) (- (rec-sp-align) 1))) 0))
+
+(defun rec-sp-mode (cpu)
+  "before a run: the facts' range still holds sp, or the blocks are dropped and the range changed (above)"
+  (declare (type isa.mips::mips cpu))
+  (rec-stack-if
+   (let ((sp (wrap 32 (aref (isa.mips::mips-gpr cpu) (rec-sp-reg)))))
+     (declare (type u32 sp))
+     (unless (and (= *rec-sp-direct* 1) (rec-sp-in sp *rec-sp-base* *rec-sp-size*))
+       (let ((base 0) (size 0))
+         (declare (type u32 base size))
+         (rec-sp-range-of sp base size)
+         (when (and (< *rec-sp-switches* +rec-sp-modes+)
+                    (or (= *rec-sp-direct* 1) (/= size 0)))
+           (setq *rec-sp-switches* (+ *rec-sp-switches* 1))
+           (rec-reset)
+           (if (= size 0)
+               (setq *rec-sp-direct* 0)
+               (setq *rec-sp-direct* 1 *rec-sp-base* base *rec-sp-size* size))
+           (when (= *rec-sp-switches* +rec-sp-modes+) (setq *rec-sp-direct* 0))))))
+   nil)
   nil)
 
 ;;; ---- time ----------------------------------------------------------------------------------------
@@ -267,6 +334,14 @@
   (rec-x86-ctx (rec-form mov.r32.r/m32) 8 (+ (slot-offset isa.mips::mips isa.mips::cop0) (* 4 12))) ; r8d: SR
   (rec-x86 (rec-form and.r/m32.imm32) 0 8 0 #x10000)                           ; its IsC
   (rec-x86 (rec-form or.r64.r/m64) 0 8 0 0)
+  (rec-stack-if
+   (when (and (= *rec-sp-direct* 1) (= *rec-sp-known* 0))
+     ;; a block that wrote sp otherwise than by an aligned ADDIU: sp in the facts' RAM range, aligned
+     (rec-load-gpr 8 (rec-sp-reg))                                              ; r8d: sp
+     (rec-x86 (rec-form sub.r/m32.imm32) 0 8 0 *rec-sp-base*)
+     (rec-x86 (rec-form and.r/m32.imm32) 0 8 0
+              (logior (wrap 32 (lognot (- *rec-sp-size* 1))) (- (rec-sp-align) 1)))
+     (rec-x86 (rec-form or.r64.r/m64) 0 8 0 0)))
   (rec-x86 (rec-form jne.rel32) 0 0 0 0)
   *rec-pos*)
 
@@ -323,6 +398,7 @@
    exception they left taken"
   (declare (type isa.mips::mips cpu))
   (rec-code-check)
+  (rec-sp-mode cpu)
   (let* ((pc (isa.mips::mips-pc cpu)) (made *rec-blocks*) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
     (declare (type u32 pc slot len) (type u64 made))
     (unless (= made *rec-blocks*)
@@ -380,5 +456,10 @@
   (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
   (host-write-string " native), stepped ") (host-write-udec (- sys.ps1::*insns* (rec-ran)))
   (host-write-string " (for an event ") (host-write-udec *rec-worst-steps*) (host-write-string ")")
+  (rec-stack-if
+   (progn (host-write-string "; through sp: loads ") (host-write-udec *rec-sp-loads*)
+          (host-write-string ", stores ") (host-write-udec *rec-sp-stores*)
+          (host-write-string " direct, ") (host-write-udec *rec-sp-generic*)
+          (host-write-string " generic; sp ranges changed ") (host-write-udec *rec-sp-switches*)))
   (host-newline)
   nil)

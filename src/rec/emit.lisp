@@ -500,11 +500,16 @@
 
 ;;; ---- trampolines ---------------------------------------------------------------------------------------
 
+(declaim (type u32 *rec-held-host*))
+(defparameter *rec-held-host* 0
+  "the host registers (a bit each) a guest's glue holds through the whole block being translated, outside the
+   aliases and the scratch (the guest stack pointer's host address, mips.lisp): its trampolines save them")
+
 (defun rec-reg-used-p (r)
-  "does the block use host register R: an alias given out, or a scratch
-   register within the most any of its instructions takes"
+  "does the block use host register R: an alias given out, a scratch
+   register within the most any of its instructions takes, or one its glue holds"
   (declare (type u8 r))
-  (let ((used nil))
+  (let ((used (and (< r 32) (logbitp r *rec-held-host*))))
     (dotimes (g *rec-gprs-held*) (when (= (aref *rec-alias* g) r) (setq used t)))
     (dotimes (i *rec-temps-max*) (when (= (aref *rec-scratch* i) r) (setq used t)))
     used))

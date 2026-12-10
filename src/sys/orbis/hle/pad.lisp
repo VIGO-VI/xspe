@@ -6,9 +6,9 @@
 ;;;; open, no DualShock 4, Move or Blaster is connected, no headset is plugged into the pad. Pads come
 ;;;; from the host (lib/hosts.lisp: host-pad-state, host-pad-axes). Arguments, results, layouts and
 ;;;; error codes as shadPS4's src/core/libraries/pad [SHADPS4], [ANYPS5] core/libs/prx/libScePad
-;;;; (Export.cpp, include/Pad.hpp) and [KYTYPS5] src/libs/libPad.cpp, controller.cpp, padVr.cpp. Some
-;;;; NIDs are of names that end in "_nid_postfix" (AnyPS5's export names): they answer as the function
-;;;; of the name without it.
+;;;; (Export.cpp, include/Pad.hpp) and [KYTYPS5] src/libs/libPad.cpp, controller.cpp, padVr.cpp. A
+;;;; name AnyPS5 exports with the suffix _nid_postfix has the NID of the name without it (AnyPS5's
+;;;; nid_patcher; KytyPS5 binds and games import that NID).
 
 (in-package :sys.orbis)
 
@@ -50,8 +50,6 @@
 (defhle "libScePad" "scePadGetHandle" :ret :i32 :args ((user :i32) (type :i32) (index :i32)) +pad-handle+)
 (defhle "libScePad" "scePadClose" :ret :i32 :args ((handle :i32)) 0)
 (defhle "libScePad" "scePadReadState" :ret :i32 :args ((handle :i32) (out :addr)) (pad-fill out) 0)
-;; scePadRead: up to NUM samples, the newest; one here
-(defhle "libScePad" "scePadRead" :ret :i32 :args ((handle :i32) (out :addr) (num :i32)) (if (= num 0) 0 (progn (pad-fill out) 1)))
 (defhle "libScePad" "scePadSetMotionSensorState" :ret :i32 :args ((handle :i32) (on :bool)) 0)
 (defhle "libScePad" "scePadSetLightBar" :ret :i32 :args ((handle :i32) (color :addr)) 0)
 (defhle "libScePad" "scePadResetLightBar" :ret :i32 :args ((handle :i32)) 0)
@@ -140,11 +138,8 @@
   (mem-write 32 (+ out 24) #x3F800000 :le) (mem-write 32 (+ out 32) #x3F800000 :le)
   nil)
 
-(defhle "libScePad" "scePadInit_nid_postfix" :ret :u64 :args () (setq *pad-init* 1) 0)
-(defhle "libScePad" "scePadOpen_nid_postfix" :ret :u64 :args ((user :u64) (type :u64) (index :u64) (param :u64)) +pad-handle+)
-(define-pad-handle-call "scePadClose_nid_postfix" () 0)
 ;; (handle data num): 1 to 64 samples asked, the newest given
-(defhle "libScePad" "scePadRead_nid_postfix" :ret :u64 :args ((handle :u64) (out :u64) (num :u64))
+(defhle "libScePad" "scePadRead" :ret :i32 :args ((handle :i32) (out :addr) (num :i32))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((or (= out 0) (< (wrap 32 num) 1) (> (wrap 32 num) 64)) +pad-error-invalid-arg+)
         ((not (pad-known-p handle)) +pad-error-invalid-handle+)
@@ -152,7 +147,7 @@
 ;; PadInfo (#x59 bytes): the most pads (4) at 0, those connected at 1 (and remote ones at 2), then eight
 ;; of {port, status, device type (3: DualSense), connection type (2: Bluetooth), Bluetooth address[6]}
 ;; from 5: port 0, the address [ANYPS5]'s DC:8C:37:51:01:F4
-(defhle "libScePad" "scePadGetInfo_nid_postfix" :ret :u64 :args ((info :u64))
+(defhle "libScePad" "scePadGetInfo" :ret :i32 :args ((info :addr))
   (if (= info 0)
       +pad-error-invalid-arg+
       (progn (guest-zero (wrap 32 info) #x59)

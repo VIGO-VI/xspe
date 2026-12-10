@@ -152,7 +152,6 @@
            (fb-copy-name f name)
            (when (/= ctx 0) (fb-attach f ctx size))
            0)))
-(defhle "libSceFiber" "_sceFiberInitializeImpl_nid_postfix" :ret :u64 :args ((f :u64) (name :u64) (entry :u64) (arg :u64) (ctx :u64) (size :u64)) (fb-init f name entry arg ctx size 0))
 (defhle "libSceFiber" "#hVYD7Ou2pCQ" :ret :i32 :args ((f :addr) (name :addr) (entry :addr) (arg :u64) (ctx :addr) (size :u64) (opt-param :addr) (build-version :u32)) (fb-init f name entry arg ctx size 0))
 (defhle "libSceFiber" "_sceFiberInitializeWithInternalOptionImpl" :ret :i32 :args ((f :addr) (name :addr) (entry :addr) (arg :u64) (ctx :addr) (size :u64) (opt-param :addr) (flags :u32) (build-version :u32))
   (fb-init f name entry arg ctx size (wrap 32 (stack-arg 1))))
@@ -172,7 +171,6 @@
              (fb-save-thr out)
              (setf (aref *fb-cur* *cur-thread*) f (aref *fb-arg* *cur-thread*) arg)
              (fb-enter f)))))
-(defhle "libSceFiber" "sceFiberRun_nid_postfix" :ret :u64 :args ((f :u64) (arg :u64) (out :u64)) (fb-run f 0 0 arg out))
 (defhle "libSceFiber" "#a0LLrZWac0M" :ret :i32 :args ((f :addr) (arg :u64) (out :addr)) (fb-run f 0 0 arg out))
 (defhle "libSceFiber" "_sceFiberAttachContextAndRun" :ret :i32 :args ((f :addr) (ctx :addr) (size :u64) (arg :u64) (out :addr)) (fb-run f ctx size arg out))
 ;; (*fiber *context size argOnRun *argOnRunOut): from a fiber to another

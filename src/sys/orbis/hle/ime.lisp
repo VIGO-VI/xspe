@@ -225,8 +225,6 @@
 (defhle "libSceIme" "sceImeOpen" :ret :i32 :args ((p :addr) (ext :addr)) (ime-open p ext))
 (defhle "libSceIme" "sceImeClose" :ret :i32 :args () (ime-close))
 ;; [ANYPS5]'s own export names, answered as the plain functions
-(defhle "libSceIme" "sceImeOpen_nid_postfix" :ret :u64 :args ((p :u64) (ext :u64)) (ime-open p ext))
-(defhle "libSceIme" "sceImeClose_nid_postfix" :ret :u64 :args () (ime-close))
 
 ;; (handler): the events of the session (or the keyboard) whose handler it is, each to handler(arg,
 ;; event); NOT_OPENED when neither is open with that handler
@@ -356,7 +354,7 @@
 ;;; not known): each logs its name at its first call and returns 0.
 
 (defhle-todo "libSceIme"
-  "FinalizeImeModule_nid_postfix" "InitializeImeModule_nid_postfix"
+  "FinalizeImeModule" "InitializeImeModule"
   "sceImeCheckFilterText" :ret :i32 :args ((text :addr) (repair :u8))
   "sceImeCheckRemoteEventParam" :ret :i32 :args ((event :addr) (repair :u8))
   "sceImeCheckUpdateTextInfo" :ret :i32 :args ((info :addr) (repair :u8))

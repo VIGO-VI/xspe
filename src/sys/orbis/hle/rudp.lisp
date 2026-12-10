@@ -126,7 +126,6 @@
         ((or (= pool 0) (rudp-neg-p size) (= (wrap 32 size) 0)) +rudp-invalid-argument+)
         ((or (< (wrap 32 size) #xC58) (/= (logand pool 7) 0)) +rudp-memory+)
         (t (setq *rudp-inited* 1 *rudp-iothread* 0) 0)))
-(defhle "libSceRudp" "sceRudpInit_nid_postfix" :ret :u64 :args ((pool :u64) (size :u64)) (rudp-init pool size))
 (defhle "libSceRudp" "#amuBfI-AQc4" :ret :i32 :args ((pool :addr) (size :i32)) (rudp-init pool size))
 (defhle "libSceRudp" "sceRudpEnd" :ret :i32 :args ()
   (with-rudp

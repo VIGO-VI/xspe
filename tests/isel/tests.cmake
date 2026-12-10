@@ -184,6 +184,9 @@ xspe_eval_test(isel_regnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIS
 # the term bank, snippet DBs and constant-hole solvers (holecore.lisp) as ctil runs their lowered C, against
 # their Lisp; and the checks of the C tests they replace
 xspe_eval_test(isel_holenative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/holenative.lisp)
+# STOKE's chains (stokecore.lisp) as ctil runs their lowered C, against their Lisp; and the checks of the C test
+# they replace
+xspe_eval_test(isel_stokenative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/stokenative.lisp)
 # the store's failures named, each with its value: a width it cannot keep, a capacity reached
 add_test(NAME isel_egwidth COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_ISEL_CORE}
     ${CMAKE_CURRENT_LIST_DIR}/egwidth.lisp)

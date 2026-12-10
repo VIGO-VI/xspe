@@ -3,7 +3,7 @@
 """ipclist: the IPC interfaces and commands of the Switch (Horizon) and the 3DS as xspe's Lisp declares them,
 collected without Lisp.
 
-Usage: ipclist.py [--sizes | --ctr-sizes] DIR...
+Usage: ipclist.py [--sizes | --ctr-sizes | --hooks] DIR...
 
 Reads each .lisp file under each DIR (sorted) as s-expressions and collects the top-level forms
 (src/sys/horizon/ipc/README.md, "Declarations"):
@@ -20,14 +20,19 @@ and the 3DS's (src/sys/ctr/README.md, "IPC and the services"):
   (defctr-command "Interface" ID "Name" :args (...) :outs (...) :out-handles (...) BODY...)
   (defctr-raw-command "Interface" ID (NORMAL TRANSLATE) BODY...)
 
+and the Switch's nn hooks (src/sys/horizon/nn/README.md, "Declarations"):
+
+  (defhook HANDLER "SYMBOL" :family F :ret TYPE :args ((NAME TYPE) ...) [:key K :lo LO :hi HI] ... BODY...)
+
 It prints them as JSON: {"interfaces": [{"name", "services", "fallback", "commands": [{"id", "name",
 "prototype", "body"}]}], "types": {...}, "ctr": [{"name", "services", "commands": [...], "raw": [{"id",
-"normal", "translate"}]}]}, the interfaces in load order as far as the files' order gives it.
+"normal", "translate"}]}], "hooks": [{"symbol", "handler", "body", "prototype"}]}, the interfaces in load order as far as the files' order gives it.
 With --sizes it prints instead one line for each command, "INTERFACE<TAB>ID<TAB>NAME<TAB>IN<TAB>OUT", sorted:
 the raw sizes of the request and the reply as iface.lisp lays them out (the test horizon_ipclist compares them
 with the Lisp tables). With --ctr-sizes, one line for each 3DS command declared with a prototype,
 "INTERFACE<TAB>ID<TAB>NAME<TAB>NORMAL<TAB>TRANSLATE<TAB>REPLY-NORMAL<TAB>REPLY-TRANSLATE", sorted: the header's
-word counts as src/sys/ctr/ipc/iface.lisp lays the command out (the test ctr_ipclist).
+word counts as src/sys/ctr/ipc/iface.lisp lays the command out (the test ctr_ipclist). With --hooks, one line
+for each hook, "SYMBOL<TAB>HANDLER<TAB>RET<TAB>ARGS<TAB>KEY<TAB>LO<TAB>HI", sorted (the test nx_hooklist).
 """
 import json
 import os
@@ -221,6 +226,7 @@ def collect(dirs):
     ifaces, order, types, aliases = {}, [], {}, []
     pending = []
     ctr, ctr_order, ctr_aliases, ctr_pending = {}, [], [], []
+    hooks = []
     for d in dirs:
         for root, _, files in sorted(os.walk(d)):
             for fn in sorted(files):
@@ -260,6 +266,11 @@ def collect(dirs):
                         ctr_aliases.append((form[1], form[2]))
                     elif head in ("DEFCTR-COMMAND", "DEFCTR-RAW-COMMAND"):
                         ctr_pending.append(form)
+                    elif head == "DEFHOOK" and len(form) > 2 and isinstance(form[2], str) \
+                            and not isinstance(form[2], Sym):
+                        p, body = plist(form[3:])
+                        hooks.append({"symbol": form[2], "handler": form[1].lower(), "body": bool(body),
+                                      "prototype": {k: to_json(v) for k, v in p.items()}})
     for form in pending:
         p, body = plist(form[4:])
         unsorted = bool(p.get("unsorted"))
@@ -281,18 +292,25 @@ def collect(dirs):
                                          "prototype": {k: to_json(v) for k, v in p.items()}})
     for svc, name in ctr_aliases:
         ctr[name]["services"].append(svc)
-    return [ifaces[n] for n in order], types, [ctr[n] for n in ctr_order]
+    return [ifaces[n] for n in order], types, [ctr[n] for n in ctr_order], hooks
 
 
 def main():
     args = sys.argv[1:]
-    mode = args[0] if args and args[0] in ("--sizes", "--ctr-sizes") else None
+    mode = args[0] if args and args[0] in ("--sizes", "--ctr-sizes", "--hooks") else None
     if mode:
         args = args[1:]
     if not args:
         sys.exit(__doc__)
-    ifaces, types, ctr = collect(args)
-    if mode == "--ctr-sizes":
+    ifaces, types, ctr, hooks = collect(args)
+    if mode == "--hooks":
+        lines = sorted("%s\t%s\t%s\t%d\t%s\t%d\t%d" % (h["symbol"], h["handler"], h["prototype"]["ret"],
+                                                     len(h["prototype"].get("args") or []),
+                                                     h["prototype"].get("key", ":any"), h["prototype"].get("lo", 0),
+                                                     h["prototype"].get("hi", 0xFFFFFFFF))
+                       for h in hooks)
+        sys.stdout.write("".join(l + "\n" for l in lines))
+    elif mode == "--ctr-sizes":
         lines = sorted("%s\t%d\t%s\t%d\t%d\t%d\t%d" % (f["name"], c["id"], c["name"], c["normal"], c["translate"],
                                                      c["reply-normal"], c["reply-translate"])
                        for f in ctr for c in f["commands"])
@@ -303,7 +321,7 @@ def main():
         sys.stdout.write("".join(l + "\n" for l in lines))
     else:
         json.dump({"interfaces": ifaces, "types": {k: {"size": v[0], "align": v[1]} for k, v in types.items()},
-                   "ctr": ctr},
+                   "ctr": ctr, "hooks": hooks},
                   sys.stdout, indent=1)
         sys.stdout.write("\n")
 

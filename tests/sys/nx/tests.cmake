@@ -40,6 +40,16 @@ foreach(t dev que st draw copy sync win)
     xspe_eval_test(nx_nvn_${t} ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}
         ${nx_nvn_hz} ${nx_nvn_kern} ${nx_nvn_nn} ${CMAKE_CURRENT_LIST_DIR}/nvnhelp.lisp ${CMAKE_CURRENT_LIST_DIR}/nvn${t}.lisp)
 endforeach()
+# the nn hooks as an outside tool collects them (tools/ipclist --hooks on src/sys/horizon/nn and src/sys/nx/nvn)
+# against ctil's table of them
+find_program(XSPE_PYTHON3 python3)
+add_test(NAME nx_hooklist
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPYTHON=${XSPE_PYTHON3} -DMODE=--hooks
+        -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py
+        "-DDIR=${PROJECT_SOURCE_DIR}/src/sys/horizon/nn;${PROJECT_SOURCE_DIR}/src/sys/nx/nvn"
+        "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_A64_EL0};${XSPE_MME};${XSPE_SM53_GM20B};${nx_nvn_hz};${nx_nvn_kern};${nx_nvn_nn};${CMAKE_CURRENT_LIST_DIR}/hooklist.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${PROJECT_SOURCE_DIR}/tests/sys/horizon/ipclist.cmake)
+set_tests_properties(nx_hooklist PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 # the trace at --log 4 of the NVN lookups (nvnBootstrapLoader, nvnDeviceGetProcAddress): a line for each one
 # that gives 0, with its name, x30 and why, and the counts one time
 xspe_eval_test(nx_nvn_trace ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${XSPE_MME} ${XSPE_SM53_GM20B}

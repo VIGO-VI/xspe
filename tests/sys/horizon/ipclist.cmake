@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The IPC declarations collected without Lisp (tools/ipclist/ipclist.py --sizes on src/sys/horizon) against the
 # compile-time table that ctil makes from them (ipclist.lisp): each command, its raw sizes, the same. With
-# -DMODE=--ctr-sizes, the 3DS's (tests/sys/ctr/ipclist.lisp): each command, its header's word counts.
+# -DMODE=--ctr-sizes, the 3DS's (tests/sys/ctr/ipclist.lisp): each command, its header's word counts; with
+# -DMODE=--hooks, the nn hooks (tests/sys/nx/hooklist.lisp). DIR may be a list.
 # cmake -DCTIL=... -DPYTHON=... -DIPCLIST=... -DDIR=... "-DINPUT=a.lisp;..." -DOUT=<folder> [-DMODE=...] -P ipclist.cmake
 if(NOT MODE)
     set(MODE --sizes)

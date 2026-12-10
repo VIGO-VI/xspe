@@ -1,0 +1,162 @@
+;;;; psml.lisp - libScePsml's MFSR (the PS5 Pro's machine-learning upscaler): on a PS5 it is not there.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The upscaler runs only in the PS5 Pro's mode ("Trinity"); the machine
+;;;; is a PS5 (sceKernelIsTrinityMode 0, services.lisp), so scePsmlMfsrInit
+;;;; answers NOT_TRINITY_MODE and every other function NOT_INITIALIZED: a
+;;;; game takes its path without the upscaler. The library's state past
+;;;; that is kept as on the Pro, so that its checks and sizes stay the
+;;;; library's. The structures, results and error codes are KytyPS5's
+;;;; src/libs/libPsml.cpp and src/graphics/guest_gpu/pssr.h [KYTYPS5]:
+;;;;
+;;;;   MemoryRequirements {u64 block size, u64 alignment, u64 block count}
+;;;;   MemoryParameters   {u32 profile, u32 flags, DirectMemoryBlock *blocks, u64 block count}
+;;;;   SharedParameters   {MemoryParameters; u64 virtual address}
+;;;;   ContextParameters  {MemoryParameters; u16 width #x18, u16 height #x1A; ... void *shared #x38}
+;;;;   CommandSpace       {u32 *cmd, u32 dwords #x8}
+;;;;   DispatchParameters {u32 *output (a T#) at 0, u32 *color at 8, ...}
+;;;;
+;;;; Blocks are 2 MiB. Shared resources need (#x6200000, #x18200000 or
+;;;; #x12200000 by profile 0..2, + #x600000) / 2 MiB blocks, a context one.
+;;;; At most one shared resource and four contexts. A dispatch's packet is
+;;;; a NOP of R #x1B, 53 dwords (the header, the 208-byte request); the
+;;;; upscale itself (a compute job of the Pro's) is not described: the
+;;;; packet written here is a NOP of the space's dwords, R 0, its body 0.
+;;;; Handles are the library's own numbers, not memory.
+
+(in-package :sys.ps5)
+
+(defconstant +psml-trinity+ 0)                     ; the machine: a PS5, not a Pro
+(defconstant +psml-not-initialized+ #x8A810001)
+(defconstant +psml-already-initialized+ #x8A810002)
+(defconstant +psml-too-many-contexts+ #x8A810004)
+(defconstant +psml-invalid-context+ #x8A810005)
+(defconstant +psml-command-buffer-full+ #x8A810006)
+(defconstant +psml-command-buffer-bad+ #x8A810007)
+(defconstant +psml-insufficient-buffer+ #x8A810008)
+(defconstant +psml-argument-null+ #x8A810009)
+(defconstant +psml-texture-null+ #x8A81000A)
+(defconstant +psml-invalid-parameter+ #x8A81000D)
+(defconstant +psml-not-trinity-mode+ #x8A810012)
+(defconstant +psml-unsupported-output-size+ #x8A810013)
+(defconstant +psml-invalid-shared-resources+ #x8A810014)
+(defconstant +psml-too-many-shared-resources+ #x8A810015)
+(defconstant +psml-block+ #x200000)
+(defconstant +psml-packet-dwords+ 53)
+(defconstant +psml-shared-handle+ #x50534D4C0100)  ; "PSML" and the shared resource
+(defconstant +psml-context-handle+ #x50534D4C0200) ; + 1 .. 4: the contexts
+
+(declaim (type u8 *psml-init* *psml-shared* *psml-shared-users*)
+         (type (simple-array u8 (4)) *psml-ctx-used* *psml-ctx-shared*)
+         (type (simple-array u32 (4)) *psml-ctx-width* *psml-ctx-height*))
+(defparameter *psml-init* 0)
+(defparameter *psml-shared* 0)
+(defparameter *psml-shared-users* 0)
+(defparameter *psml-ctx-used* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *psml-ctx-shared* (make-array 4 :element-type 'u8 :initial-element 0))
+(defparameter *psml-ctx-width* (make-array 4 :element-type 'u32 :initial-element 0))
+(defparameter *psml-ctx-height* (make-array 4 :element-type 'u32 :initial-element 0))
+
+(defun psml-shared-blocks (profile)
+  "the 2 MiB blocks shared resources of PROFILE need, 0: no such profile"
+  (declare (type u64 profile))
+  (case profile (0 (floor (+ #x6200000 #x600000) +psml-block+)) (1 (floor (+ #x18200000 #x600000) +psml-block+))
+    (2 (floor (+ #x12200000 #x600000) +psml-block+)) (otherwise 0)))
+
+(defun psml-requirements (out blocks)
+  (declare (type u64 out blocks))
+  (mem-write 64 out +psml-block+ :le) (mem-write 64 (+ out 8) +psml-block+ :le) (mem-write 64 (+ out 16) blocks :le)
+  0)
+
+(defun psml-context (ctx)
+  "the slot (0 .. 3) of context handle CTX, or 4: none"
+  (declare (type u64 ctx))
+  (let ((i (- ctx (+ +psml-context-handle+ 1))))
+    (if (and (>= ctx (+ +psml-context-handle+ 1)) (< i 4) (= (aref *psml-ctx-used* i) 1)) i 4)))
+
+(defhle "libScePsml" "scePsmlMfsrInit" ()
+  (cond ((= +psml-trinity+ 0) +psml-not-trinity-mode+)
+        ((= *psml-init* 1) +psml-already-initialized+)
+        (t (setq *psml-init* 1) 0)))
+
+;; (MemoryRequirements *out, const MemoryParameters *) -> 0
+(defhle "libScePsml" "scePsmlMfsrGetSharedResourcesInitRequirement" (out params)
+  (cond ((= *psml-init* 0) +psml-not-initialized+)
+        ((or (= out 0) (= params 0)) +psml-argument-null+)
+        ((= (psml-shared-blocks (mem-read 32 params :le)) 0) +psml-invalid-parameter+)
+        (t (psml-requirements out (psml-shared-blocks (mem-read 32 params :le))))))
+
+;; (void **out, const SharedParameters *) -> 0: no flags, the blocks the profile needs, one at a time
+(defhle "libScePsml" "scePsmlMfsrCreateSharedResources" (out params)
+  (cond ((= *psml-init* 0) +psml-not-initialized+)
+        ((or (= out 0) (= params 0) (= (mem-read 64 (+ params 8) :le) 0)) +psml-argument-null+)
+        ((or (= (psml-shared-blocks (mem-read 32 params :le)) 0) (/= (mem-read 32 (+ params 4) :le) 0))
+         +psml-invalid-parameter+)
+        ((< (mem-read 64 (+ params #x10) :le) (psml-shared-blocks (mem-read 32 params :le))) +psml-insufficient-buffer+)
+        ((= *psml-shared* 1) +psml-too-many-shared-resources+)
+        (t (setq *psml-shared* 1 *psml-shared-users* 0) (mem-write 64 out +psml-shared-handle+ :le) 0)))
+
+;; (shared) -> 0; a context still on it: invalid context
+(defhle "libScePsml" "scePsmlMfsrReleaseSharedResources" (res)
+  (cond ((= *psml-init* 0) +psml-not-initialized+)
+        ((or (= *psml-shared* 0) (/= res +psml-shared-handle+)) +psml-invalid-shared-resources+)
+        ((/= *psml-shared-users* 0) +psml-invalid-context+)
+        (t (setq *psml-shared* 0) 0)))
+
+;; (MemoryRequirements *out, const ContextParameters *) -> 0: one block
+(defhle "libScePsml" "scePsmlMfsrGetContextBufferRequirement1100" (out params)
+  (cond ((= *psml-init* 0) +psml-not-initialized+)
+        ((or (= out 0) (= params 0)) +psml-argument-null+)
+        (t (psml-requirements out 1))))
+
+;; (void **out, const ContextParameters *) -> 0: a context of the output's size (1 .. 16384 each way) on
+;; the shared resources
+(defhle "libScePsml" "scePsmlMfsrCreateContext1100" (out params)
+  (let ((slot 4))
+    (dotimes (i 4) (when (and (= slot 4) (= (aref *psml-ctx-used* i) 0)) (setq slot i)))
+    (cond ((= *psml-init* 0) +psml-not-initialized+)
+          ((or (= out 0) (= params 0) (= (mem-read 64 (+ params 8) :le) 0)) +psml-argument-null+)
+          ((> (mem-read 32 params :le) 2) +psml-invalid-parameter+)
+          ((= (mem-read 64 (+ params #x10) :le) 0) +psml-insufficient-buffer+)
+          ((let ((w (mem-read 16 (+ params #x18) :le)) (h (mem-read 16 (+ params #x1A) :le)))
+             (or (= w 0) (= h 0) (> w 16384) (> h 16384)))
+           +psml-unsupported-output-size+)
+          ((or (= *psml-shared* 0) (/= (mem-read 64 (+ params #x38) :le) +psml-shared-handle+))
+           +psml-invalid-shared-resources+)
+          ((= slot 4) +psml-too-many-contexts+)
+          (t (setf (aref *psml-ctx-used* slot) 1 (aref *psml-ctx-shared* slot) 1
+                   (aref *psml-ctx-width* slot) (mem-read 16 (+ params #x18) :le)
+                   (aref *psml-ctx-height* slot) (mem-read 16 (+ params #x1A) :le))
+             (setq *psml-shared-users* (+ *psml-shared-users* 1))
+             (mem-write 64 out (+ +psml-context-handle+ 1 slot) :le)
+             0))))
+
+(defhle "libScePsml" "scePsmlMfsrReleaseContext" (ctx)
+  (let ((i (psml-context ctx)))
+    (cond ((= *psml-init* 0) +psml-not-initialized+)
+          ((= i 4) +psml-invalid-context+)
+          (t (when (= (aref *psml-ctx-shared* i) 1) (setq *psml-shared-users* (- *psml-shared-users* 1)))
+             (setf (aref *psml-ctx-used* i) 0 (aref *psml-ctx-shared* i) 0)
+             0))))
+
+;; (context, u32 *dwords) -> 0: 53
+(defhle "libScePsml" "scePsmlMfsrGetDispatchMfsrPacketSizeInDwords" (ctx out)
+  (cond ((= *psml-init* 0) +psml-not-initialized+)
+        ((= (psml-context ctx) 4) +psml-invalid-context+)
+        ((= out 0) +psml-argument-null+)
+        (t (mem-write 32 out +psml-packet-dwords+ :le) 0)))
+
+;; (context, const CommandSpace *, const DispatchParameters *) -> 0: the space (53 .. #x4001 dwords) a
+;; NOP; the output and the colour input given. The textures' checks (2D colour formats, the output
+;; R11G11B10 of the context's size) are not made
+(defhle "libScePsml" "scePsmlMfsrGetDispatchMfsrPacket1100" (ctx space params)
+  (cond ((= *psml-init* 0) +psml-not-initialized+)
+        ((= (psml-context ctx) 4) +psml-invalid-context+)
+        ((or (= space 0) (= params 0) (= (mem-read 64 space :le) 0)) +psml-argument-null+)
+        ((< (mem-read 32 (+ space 8) :le) +psml-packet-dwords+) +psml-command-buffer-full+)
+        ((> (mem-read 32 (+ space 8) :le) #x4001) +psml-command-buffer-bad+)
+        ((or (= (mem-read 64 params :le) 0) (= (mem-read 64 (+ params 8) :le) 0)) +psml-texture-null+)
+        (t (let ((p (mem-read 64 space :le)) (n (mem-read 32 (+ space 8) :le)))
+             (mem-write 32 p (agc-pm4 n #x10) :le)
+             (dotimes (i (- n 1)) (mem-write 32 (+ p 4 (* 4 i)) 0 :le))
+             0))))

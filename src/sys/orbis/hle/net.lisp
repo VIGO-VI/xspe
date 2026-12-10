@@ -200,6 +200,89 @@
           (onet-wait v s (wrap 32 flags))))))
 (defposix ("recvfrom" "_recvfrom") (fd data size flags at len-at) (sock-recvfrom fd data size flags at len-at))
 
+;; getpeername(fd, address, *length): the address the socket is connected to; ENOTCONN when it is not
+(defun sock-peer (fd at len-at)
+  (declare (type u64 fd at len-at))
+  (let ((s (sock-of fd)))
+    (if (= s +net-sockets+)
+        (sock-bad fd)
+        (let ((v (net-peer-name s)))
+          (declare (type u32 v))
+          (unless (= v +net-fail+) (sa-write at len-at))
+          (onet-answer v)))))
+(defposix ("getpeername") (fd at len-at) (sock-peer fd at len-at))
+
+;;; sendmsg and recvmsg take FreeBSD's struct msghdr (sys/socket.h, 48 bytes): msg_name at 0, msg_namelen
+;;; (u32) at 8, msg_iov at 16, msg_iovlen (int) at 24, msg_control at 32, msg_controllen (u32) at 40,
+;;; msg_flags (int) at 44; struct iovec {base at 0, len at 8}. The buffers go through one staged buffer,
+;;; so that a datagram stays one datagram. No control data is sent or given (msg_controllen 0 back), and
+;;; no flag comes back. More than 1024 buffers (IOV_MAX) is EMSGSIZE, as FreeBSD's copyinuio answers.
+
+(defun iov-total (iov n)
+  "the bytes of the N buffers at IOV"
+  (declare (type u64 iov n))
+  (let ((t0 0))
+    (declare (type u64 t0))
+    (dotimes (i n) (setq t0 (+ t0 (mem-read 64 (+ iov (* 16 i) 8) :le))))
+    t0))
+
+(defun iov-copy (iov n buf len out)
+  "LEN bytes between the staged BUF and the N buffers at IOV, in order: into them when OUT is 1, out of
+   them when it is 0"
+  (declare (type u64 iov n buf len out))
+  (let ((at 0))
+    (declare (type u64 at))
+    (dotimes (i n)
+      (let* ((b (mem-read 64 (+ iov (* 16 i)) :le)) (l (min (mem-read 64 (+ iov (* 16 i) 8) :le) (- len at))))
+        (when (> l 0)
+          (if (= out 1)
+              (guest-move (wrap 32 b) (wrap 32 (+ buf at)) l)
+              (guest-move (wrap 32 (+ buf at)) (wrap 32 b) l))
+          (setq at (+ at l)))))
+    at))
+
+(defun sock-sendmsg (fd msg flags)
+  (declare (type u64 fd msg flags))
+  (let ((n (if (= msg 0) 0 (wrap 32 (mem-read 32 (+ msg 24) :le)))))
+    (declare (type u64 n))
+    (cond ((= msg 0) (kerr -14))
+          ((> n 1024) (kerr -40))
+          (t (let* ((iov (mem-read 64 (+ msg 16) :le)) (len (iov-total iov n)) (top *stage-top*)
+                    (buf (if (> len #x7FFFFFFF) 0 (stage-alloc (wrap 32 (max len 1))))))
+               (declare (type u64 len buf))
+               (if (= buf 0)
+                   (progn (setq *stage-top* top) (kerr -55))                           ; ENOBUFS
+                   (progn (iov-copy iov n buf len 0)
+                          (let ((r (sock-sendto fd buf len flags (mem-read 64 msg :le)
+                                                (mem-read 32 (+ msg 8) :le))))
+                            (setq *stage-top* top)
+                            r))))))))
+(defposix ("sendmsg") (fd msg flags) (sock-sendmsg fd msg flags))
+
+(defun sock-recvmsg (fd msg flags)
+  (declare (type u64 fd msg flags))
+  (let ((n (if (= msg 0) 0 (wrap 32 (mem-read 32 (+ msg 24) :le)))))
+    (declare (type u64 n))
+    (cond ((= msg 0) (kerr -14))
+          ((> n 1024) (kerr -40))
+          (t (let* ((iov (mem-read 64 (+ msg 16) :le)) (len (iov-total iov n)) (top *stage-top*)
+                    (buf (if (> len #x7FFFFFFF) 0 (stage-alloc (wrap 32 (max len 1)))))
+                    (name (mem-read 64 msg :le)))
+               (declare (type u64 len buf name))
+               (if (= buf 0)
+                   (progn (setq *stage-top* top) (kerr -55))
+                   (let ((r (sock-recvfrom fd buf len flags name (if (= name 0) 0 (+ msg 8)))))
+                     (declare (type u64 r))
+                     ;; a result under the kernel's errors is a byte count (0 too while the thread waits:
+                     ;; then nothing is copied, and the call is made again)
+                     (when (< r #x80020000)
+                       (iov-copy iov n buf r 1)
+                       (mem-write 32 (+ msg 40) 0 :le)
+                       (mem-write 32 (+ msg 44) 0 :le))
+                     (setq *stage-top* top)
+                     r)))))))
+(defposix ("recvmsg") (fd msg flags) (sock-recvmsg fd msg flags))
+
 ;; poll(fds, count, timeout): struct pollfd {int fd; short events; short revents}. A socket's events as the
 ;; state gives them; a file of the game's, a writable mount's or the console is ready to read and to write; a
 ;; descriptor that is not open is POLLNVAL (#x20), a negative one is left out. None ready: the thread waits

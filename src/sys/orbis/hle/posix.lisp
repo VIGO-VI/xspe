@@ -399,6 +399,12 @@
 (defhle "libkernel" "sceKernelChmod" (path mode) (path-there path))
 (defhle "libkernel" "sceKernelFchmod" (fd mode) (fd-chmod fd))
 (defhle "libkernel" "sceKernelUtimes" (path times) (path-there path))
+;; The POSIX forms: the same checks (a file's mode and times are not kept), -1 and errno on a failure.
+;; futimes needs a file: FreeBSD's getvnode gives EINVAL for a socket, as for fchmod.
+(defposix ("chmod") (path mode) (path-there path))
+(defposix ("fchmod") (fd mode) (fd-chmod fd))
+(defposix ("utimes") (path times) (path-there path))
+(defposix ("futimes") (fd times) (fd-chmod fd))
 
 ;; (addr len): memory is never paged out here, so every range is locked already
 (defhle "libkernel" "sceKernelMlock" (addr len) 0)

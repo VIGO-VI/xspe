@@ -48,7 +48,7 @@
 (defun hle-resolve (lib nid)
   "the index of the HLE function of library LIB (a name hash) with NID, or -1"
   (declare (type u64 lib nid) (ignorable lib nid))
-  -1)
+  (let ((r -1)) (declare (type (signed-byte 32) r)) r))
 (defun hle-todo-p (index)
   "is HLE function INDEX one known to have no body (defhle-todo)"
   (declare (type u32 index) (ignorable index))

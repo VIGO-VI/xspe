@@ -455,8 +455,6 @@
   "sceEditMp4Unite" :ret :i32 :args ((handle :addr) (argument2 :addr) (argument3 :addr) (argument4 :addr)))
 
 (defhle-todo "libSceErrorDialog"
-  "sceErrorDialogClose" :ret :i32 :args ()
-  "sceErrorDialogGetStatus" :ret :i32 :args ()
   "sceErrorDialogOpenDetail" :ret :i32 :args ()
   "sceErrorDialogOpenWithReport" :ret :i32 :args ())
 
@@ -1417,9 +1415,6 @@
   "sceImeDialogForTestFunction" :ret :i32 :args ()
   "sceImeDialogForceClose" :ret :i32 :args ()
   "sceImeDialogGetCurrentStarState" :ret :i32 :args ((state :i64))
-  "sceImeDialogGetPanelPositionAndForm" :ret :i32 :args ((form :addr))
-  "sceImeDialogGetPanelSize" :ret :i32 :args ((param :addr) (width :addr) (height :addr))
-  "sceImeDialogGetPanelSizeExtended" :ret :i32 :args ((param :addr) (extended :addr) (width :addr) (height :addr))
   "sceImeDialogInitInternal" :ret :i32 :args ((param :addr) (extended :addr))
   "sceImeDialogInitInternalWithSubInfo" :ret :i32 :args ((param :addr) (extended :addr) (sub-info :addr))
   "sceImeDialogSetPanelPosition" :ret :i32 :args ((a0 :i32) (a1 :i32)))
@@ -2170,16 +2165,6 @@
   "sigsetmask" "sigvec" "statvfs" "utime" "verr"
   "verrc" "verrx" "vwarn" "vwarnc" "vwarnx"
   "warn" "warnc" "warnx")
-
-(defhle-todo "libSceLoginDialog"
-  "#3NPobi5lNmk" :ret :void :args ((param :addr))
-  "sceLoginDialogClose" :ret :i32 :args ()
-  "sceLoginDialogGetResult" :ret :i32 :args ((result :addr))
-  "sceLoginDialogGetStatus" :ret :i32 :args ()
-  "sceLoginDialogInitialize" :ret :i32 :args ()
-  "sceLoginDialogOpen" :ret :i32 :args ((param :addr))
-  "sceLoginDialogTerminate" :ret :i32 :args ()
-  "sceLoginDialogUpdateStatus" :ret :i32 :args ())
 
 (defhle-todo "libSceM4aacEnc"
   "#dyjd6gEaAXw" :ret :i32 :args ((context :addr) (value :addr))
@@ -4563,7 +4548,6 @@
   "#YPIiGz4uKOU" :ret :i32 :args ()
   "#txixe0fiPKM" :ret :i32 :args ())
 
-
 (defhle-todo "libSceShareUtility"
   "sceShareUtilityAdvanceFromFileWithContentIdList" :ret :i32 :args ()
   "sceShareUtilityAdvanceFromFileWithTitleIdList" :ret :i32 :args ()
@@ -4587,10 +4571,6 @@
   "sceShareUtilityOpenShareMenuDefault" :ret :i32 :args ()
   "sceShareUtilityOpenShareMenuForShareContent" :ret :i32 :args ((argument1 :addr) (argument2 :u64))
   "sceShareUtilityTerminate" :ret :i32 :args ())
-
-(defhle-todo "libSceSigninDialog"
-  "sceSigninDialogClose" :ret :i32 :args ()
-  "sceSigninDialogGetStatus" :ret :i32 :args ())
 
 (defhle-todo "libSceSocialScreen"
   "sceSocialScreenCloseSeparateMode" :ret :i32 :args ()
@@ -4842,7 +4822,6 @@
   "sceUsbStorageDialogOpen" :ret :i32 :args ((param :addr))
   "sceUsbStorageDialogTerminate" :ret :i32 :args ()
   "sceUsbStorageDialogUpdateStatus" :ret :i32 :args ())
-
 
 (defhle-todo "libSceVideoOut"
   "#+ZuoGRI+U-g" :ret :i32 :args ()

@@ -181,6 +181,10 @@
 (defhle "libSceErrorDialog" "sceErrorDialogUpdateStatus" :ret :i32 :args ()
   (when (= *errd-status* +cdlg-running+) (setq *errd-status* +cdlg-finished+))
   *errd-status*)
+(defhle "libSceErrorDialog" "sceErrorDialogGetStatus" :ret :i32 :args () *errd-status*)
+;; ([KYTYPS5] dialog.cpp ErrorDialogClose)
+(defhle "libSceErrorDialog" "sceErrorDialogClose" :ret :i32 :args ()
+  (if (= *errd-status* +cdlg-running+) (progn (setq *errd-status* +cdlg-finished+) 0) +errd-error-invalid-state+))
 (define-cdlg-term "libSceErrorDialog" "sceErrorDialogTerminate" *errd-status* +errd-error-not-initialized+)
 
 ;;; ---- sign-in -----------------------------------------------------------------------------------------
@@ -202,7 +206,60 @@
         ((/= *sind-status* +cdlg-finished+) +cdlg-error-not-finished+)
         ((= result 0) +cdlg-error-arg-null+)
         (t (guest-zero (wrap 32 result) 16) (mem-write 32 result +cdlg-result-user-canceled+ :le) 0)))
+(defhle "libSceSigninDialog" "sceSigninDialogGetStatus" :ret :i32 :args () *sind-status*)
+;; ([KYTYPS5] dialog.cpp SigninDialogClose: finished from any status but none)
+(defhle "libSceSigninDialog" "sceSigninDialogClose" :ret :i32 :args ()
+  (if (= *sind-status* +cdlg-none+) +cdlg-error-not-initialized+ (progn (setq *sind-status* +cdlg-finished+) 0)))
 (define-cdlg-term "libSceSigninDialog" "sceSigninDialogTerminate" *sind-status*)
+
+;;; ---- login ([KYTYPS5] dialog.cpp, namespace LoginDialog) --------------------------------------------------
+;;; The user picked is the one logged in, or the dialog's initial focus when it names one; the dialog
+;;; finishes at its first update. SceLoginDialogParam (64 bytes): size (s32, 64) at 0, mode (0 all users,
+;;; 1 not logged in) at 4, initial focus (s32, -1 none) at 40. SceLoginDialogResult (16): result (0 OK),
+;;; the selected user (s32), 8 reserved bytes.
+
+(defconstant +logd-error-not-initialized+ #x81340001)
+(defconstant +logd-error-already-initialized+ #x81340002)
+(defconstant +logd-error-param-invalid+ #x81340003)
+(defconstant +logd-error-invalid-state+ #x81340005)
+(declaim (type u32 *logd-status* *logd-user*))
+(defparameter *logd-status* 0)
+(defparameter *logd-user* #xFFFFFFFF)
+
+;; KytyPS5's LoginDialogParamInitialize (by NID, no name known here): size 64, the exclusion lists and the
+;; initial focus -1, the rest 0
+(defhle "libSceLoginDialog" "#3NPobi5lNmk" :ret :void :args ((param :addr))
+  (when (/= param 0)
+    (guest-zero (wrap 32 param) 64)
+    (mem-write 32 param 64 :le)
+    (dotimes (i 9) (mem-write 32 (+ param 8 (* 4 i)) #xFFFFFFFF :le)))
+  0)
+(defhle "libSceLoginDialog" "sceLoginDialogInitialize" :ret :i32 :args ()
+  (if (/= *logd-status* +cdlg-none+)
+      +logd-error-already-initialized+
+      (progn (setq *logd-status* +cdlg-initialized+ *logd-user* +user-id+) 0)))
+(defhle "libSceLoginDialog" "sceLoginDialogTerminate" :ret :i32 :args ()
+  (if (= *logd-status* +cdlg-none+)
+      +logd-error-not-initialized+
+      (progn (setq *logd-status* +cdlg-none+ *logd-user* #xFFFFFFFF) 0)))
+(defhle "libSceLoginDialog" "sceLoginDialogOpen" :ret :i32 :args ((param :addr))
+  (cond ((and (/= *logd-status* +cdlg-initialized+) (/= *logd-status* +cdlg-finished+)) +logd-error-invalid-state+)
+        ((or (= param 0) (/= (mem-read 32 param :le) 64) (> (mem-read 32 (+ param 4) :le) 1)) +logd-error-param-invalid+)
+        (t (let ((focus (mem-read 32 (+ param 40) :le)))
+             (setq *logd-user* (if (= focus #xFFFFFFFF) +user-id+ focus)))
+           (setq *logd-status* +cdlg-running+)
+           (say 1 "logindialog: opened, user " (udec *logd-user*) " picked at once")
+           0)))
+(defhle "libSceLoginDialog" "sceLoginDialogClose" :ret :i32 :args ()
+  (if (= *logd-status* +cdlg-none+) +logd-error-not-initialized+ (progn (setq *logd-status* +cdlg-finished+) 0)))
+(defhle "libSceLoginDialog" "sceLoginDialogUpdateStatus" :ret :i32 :args ()
+  (when (= *logd-status* +cdlg-running+) (setq *logd-status* +cdlg-finished+))
+  *logd-status*)
+(defhle "libSceLoginDialog" "sceLoginDialogGetStatus" :ret :i32 :args () *logd-status*)
+(defhle "libSceLoginDialog" "sceLoginDialogGetResult" :ret :i32 :args ((result :addr))
+  (cond ((= *logd-status* +cdlg-none+) +logd-error-not-initialized+)
+        ((= result 0) +logd-error-param-invalid+)
+        (t (guest-zero (wrap 32 result) 16) (mem-write 32 (+ result 4) *logd-user* :le) 0)))
 
 ;;; ---- VR setup ----------------------------------------------------------------------------------------
 
@@ -266,11 +323,91 @@
 (defparameter *imed-status* 0)                 ; 0 none, 1 running, 2 finished
 (defparameter *imed-end* 0)                    ; 0 OK, 1 canceled, 2 aborted
 
+;; the panel ([KYTYPS5] imeDialog.cpp ComputePanelSize, ImeDialogGetPanelSizeExtended, ...PositionAndForm):
+;; SceImeDialogParam's type (u32) at 4, supported languages (u64) at 8, option (u32) at #x20, posx and posy
+;; (f32) at #x30 and #x34, the alignments (u32) at #x38 and #x3C. SceImeKeyboardExtendedParam (136 bytes):
+;; option at 0, priority at #x28, disableDevice at #x40, extKeyboardMode at #x44, 60 reserved bytes at #x48.
+;; A panel 793 wide (370 for numbers) and 528 high (628 multiline, 522 for numbers; with an external
+;; keyboard that hides it 103 / 203, 168 / 268 for the other types, 102 for numbers), twice that over 2K.
+(defconstant +imed-error-invalid-type+ #x80BC0011)
+(defconstant +imed-error-invalid-languages+ #x80BC0012)
+(defconstant +imed-error-invalid-option+ #x80BC0015)
+(defconstant +imed-error-invalid-extended+ #x80BC001C)
+(declaim (type u32 *imed-type* *imed-option* *imed-ext* *imed-x* *imed-y* *imed-ha* *imed-va*))
+(defparameter *imed-type* 0)
+(defparameter *imed-option* 0)
+(defparameter *imed-ext* 0)            ; the extended option, bit 31 set when there is one
+(defparameter *imed-x* 0)
+(defparameter *imed-y* 0)
+(defparameter *imed-ha* 0)
+(defparameter *imed-va* 0)
+
+(defun imed-keep (param extended)
+  (declare (type u64 param extended))
+  (setq *imed-type* (mem-read 32 (+ param 4) :le) *imed-option* (mem-read 32 (+ param #x20) :le)
+        *imed-x* (mem-read 32 (+ param #x30) :le) *imed-y* (mem-read 32 (+ param #x34) :le)
+        *imed-ha* (mem-read 32 (+ param #x38) :le) *imed-va* (mem-read 32 (+ param #x3C) :le)
+        *imed-ext* (if (= extended 0) 0 (logior #x80000000 (mem-read 32 extended :le)))))
+(defun imed-width (type option)
+  (declare (type u64 type option))
+  (* (if (= type 4) 370 793) (if (logbitp 14 option) 2 1)))
+(defun imed-height (type option ext)
+  (declare (type u64 type option ext))
+  (let ((hide (if (and (logbitp 31 ext) (logbitp 4 option) (logbitp 10 ext)) 1 0))
+        (multi (logand option 1)))
+    (declare (type u64 hide multi))
+    (* (cond ((= type 4) (if (= hide 1) 102 522))
+             ((= type 1) (if (= hide 1) (if (= multi 1) 203 103) (if (= multi 1) 628 528)))
+             (t (if (= hide 1) (if (= multi 1) 268 168) (if (= multi 1) 628 528))))
+       (if (logbitp 14 option) 2 1))))
+(defun imed-extended-ok (e)
+  "KytyPS5's ValidateExtended -> 1 when the extended parameter is valid, else 0"
+  (declare (type u64 e))
+  (let ((opt (mem-read 32 e :le)) (zero 1))
+    (declare (type u64 opt zero))
+    (dotimes (i 60) (when (/= (mem-read 8 (+ e #x48 i)) 0) (setq zero 0)))
+    (if (and (= (logand opt (lognot #x5FDE)) 0)
+         (or (not (logbitp 14 opt)) (logbitp 7 opt))
+         (<= (mem-read 32 (+ e #x28) :le) 3) (<= (mem-read 32 (+ e #x40) :le) 7)
+         (= (logand (mem-read 32 (+ e #x44) :le) (lognot #x1C000003)) 0)
+         (= zero 1))
+        1 0)))
+(defhle "libSceImeDialog" "sceImeDialogGetPanelSizeExtended" :ret :i32
+  :args ((param :addr) (extended :addr) (width :addr) (height :addr))
+  (cond ((or (= param 0) (= width 0) (= height 0)) +imed-error-invalid-address+)
+        ((> (mem-read 32 (+ param 4) :le) 4) +imed-error-invalid-type+)
+        ((/= (logand (mem-read 32 (+ param #x20) :le) (lognot #x7BFF)) 0) +imed-error-invalid-option+)
+        ((/= (logand (mem-read 64 (+ param 8) :le) (lognot #x1FF1FFFFF)) 0) +imed-error-invalid-languages+)
+        ((and (/= extended 0) (= (imed-extended-ok extended) 0)) +imed-error-invalid-extended+)
+        (t (let ((type (mem-read 32 (+ param 4) :le)) (option (mem-read 32 (+ param #x20) :le))
+                 (ext (if (= extended 0) 0 (logior #x80000000 (mem-read 32 extended :le)))))
+             (mem-write 32 width (imed-width type option) :le)
+             (mem-write 32 height (imed-height type option ext) :le))
+           0)))
+(defhle "libSceImeDialog" "sceImeDialogGetPanelSize" :ret :i32 :args ((param :addr) (width :addr) (height :addr))
+  (cond ((or (= param 0) (= width 0) (= height 0)) +imed-error-invalid-address+)
+        ((> (mem-read 32 (+ param 4) :le) 4) +imed-error-invalid-type+)
+        ((/= (logand (mem-read 32 (+ param #x20) :le) (lognot #x7BFF)) 0) +imed-error-invalid-option+)
+        ((/= (logand (mem-read 64 (+ param 8) :le) (lognot #x1FF1FFFFF)) 0) +imed-error-invalid-languages+)
+        (t (mem-write 32 width (imed-width (mem-read 32 (+ param 4) :le) (mem-read 32 (+ param #x20) :le)) :le)
+           (mem-write 32 height (imed-height (mem-read 32 (+ param 4) :le) (mem-read 32 (+ param #x20) :le) 0) :le)
+           0)))
+;; SceImeDialogPanelPositionAndForm (28 bytes): type (2), posx, posy, the two alignments, width, height
+(defhle "libSceImeDialog" "sceImeDialogGetPanelPositionAndForm" :ret :i32 :args ((form :addr))
+  (cond ((= *imed-status* 0) +imed-error-not-in-use+)
+        ((= form 0) +imed-error-invalid-address+)
+        (t (mem-write 32 form 2 :le) (mem-write 32 (+ form 4) *imed-x* :le) (mem-write 32 (+ form 8) *imed-y* :le)
+           (mem-write 32 (+ form 12) *imed-ha* :le) (mem-write 32 (+ form 16) *imed-va* :le)
+           (mem-write 32 (+ form 20) (imed-width *imed-type* *imed-option*) :le)
+           (mem-write 32 (+ form 24) (imed-height *imed-type* *imed-option* *imed-ext*) :le)
+           0)))
+
 (defhle "libSceImeDialog" "sceImeDialogInit" :ret :i32 :args ((param :addr) (extended :addr))
   (cond ((/= *imed-status* 0) +imed-error-busy+)
         ((= param 0) +imed-error-invalid-address+)
         (t (let ((text (mem-read 64 (+ param #x28) :le)))
              (when (/= text 0) (mem-write 16 text 0 :le)))
+           (imed-keep param extended)
            (setq *imed-status* 1 *imed-end* 0)
            (say 1 "imedialog: opened, canceled at once (no keyboard)")
            0)))

@@ -395,6 +395,9 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      *unverified*; every format is supported on a valid library; an alias of a font id keeps the id, not the
      font's name (AnyPS5 asks sceFontControl for it).
    - sceGameUpdateAbortRequest checks the request and answers 0: a check ends before it returns.
+   - libSceLoginDialog picks at once the user logged in (or the dialog's initial focus) and finishes at its
+     first update (KytyPS5). The text input dialog's panel size and position are KytyPS5's numbers; the
+     panel's fields are kept from sceImeDialogInit (the dialog is still canceled at once).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

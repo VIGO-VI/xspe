@@ -50,6 +50,8 @@
 
 ;; sceNetHtons (its name not in the NID lists: the 16-bit byte swap it is, [KYTYPS5] src/libs/libNet.cpp)
 (defhle "libSceNet" "#iWQWrwiSt8A" (x) (bswap 16 (wrap 16 x)))
+;; sceNetNtohs (the same: its name not in the NID lists either, [KYTYPS5] src/libs/libNet.cpp)
+(defhle "libSceNet" "#Rbvt+5Y2iEw" (x) (bswap 16 (wrap 16 x)))
 
 ;;; ---- sockets ------------------------------------------------------------------------------------
 ;;; (name family type protocol): TYPE SOCK_DGRAM_P2P 6 and SOCK_STREAM_P2P 10 are UDP and TCP sockets here
@@ -74,12 +76,149 @@
 (defhle "libSceNet" "sceNetSetsockopt" (fd level name val len) (snet-ret (sock-setopt fd level name val len)))
 (defhle "libSceNet" "sceNetGetsockopt" (fd level name val lenp) (snet-ret (sock-getopt fd level name val lenp)))
 
+;; (s flags): a call that waits on socket S stops: both ways are shut ([ANYPS5]: EBADF for no socket; a
+;; socket that is not connected is still aborted)
+(defhle "libSceNet" "sceNetSocketAbort" (fd flags)
+  (let ((s (sock-of fd)))
+    (if (= s +net-sockets+)
+        (snet-fail +snet-ebadf+)
+        (progn (net-shutdown s 2) (onet-woken) 0))))
+
+;;; (s info n flags): struct SceNetSockInfo (160 bytes) of socket S, or with S negative of each IPv4
+;;; socket, N at most -> the records written; with INFO NULL and S negative, the sockets' count. FLAGS
+;;; past TIME_WAIT (#x40) EINVAL. A record: name[32], pid #x20, s #x24, socket_type #x28 (i8), priority
+;;; #x2A (#x10), recv_queue_length #x2C, local_adr #x34 and remote_adr #x38 (network order), local_port
+;;; #x3C, remote_port #x3E, flags #x48 (SELF 1, NONBLOCK #x200000), recv_buffer_size #x64,
+;;; send_buffer_size #x68 ([ANYPS5] core/libs/prx/libSceNet/Export.cpp: the layout and the checks).
+
+(defun sockinfo-put (fd rec)
+  "the record of descriptor FD's IPv4 socket at REC -> 0, or the net errno (EBADF, EAFNOSUPPORT)"
+  (declare (type u64 fd rec))
+  (let ((s (sock-of fd)))
+    (cond ((= s +net-sockets+) +snet-ebadf+)
+          ((/= (net-domain s) 2) +snet-eafnosupport+)
+          (t (let* ((top *stage-top*) (opt (stage-alloc 8)))
+               (guest-zero (wrap 32 rec) 160)
+               (mem-write 32 (+ rec #x24) fd :le)
+               (mem-write 8 (+ rec #x28) (net-type s))
+               (mem-write 8 (+ rec #x2A) #x10)
+               (let ((q (net-pending s))) (unless (= q +net-fail+) (mem-write 32 (+ rec #x2C) q :le)))
+               (unless (= (net-name s) +net-fail+)
+                 (mem-write 32 (+ rec #x34) (net-v4) :be) (mem-write 16 (+ rec #x3C) *net-port* :be))
+               (unless (= (net-peer-name s) +net-fail+)
+                 (mem-write 32 (+ rec #x38) (net-v4) :be) (mem-write 16 (+ rec #x3E) *net-port* :be))
+               (mem-write 32 (+ rec #x48) (if (= (net-nonblock s) 0) 1 #x200001) :le)
+               (mem-write 32 (+ opt 4) 4 :le)
+               (when (= (sock-getopt fd #xFFFF #x1002 opt (+ opt 4)) 0) (mem-write 32 (+ rec #x64) (mem-read 32 opt :le) :le))
+               (mem-write 32 (+ opt 4) 4 :le)
+               (when (= (sock-getopt fd #xFFFF #x1001 opt (+ opt 4)) 0) (mem-write 32 (+ rec #x68) (mem-read 32 opt :le) :le))
+               (setq *stage-top* top)
+               0)))))
+
+(defhle "libSceNet" "sceNetGetSockInfo" (fd info n flags)
+  (let ((one (not (logbitp 31 fd))) (cnt (if (logbitp 31 n) 0 (wrap 32 n))))
+    (declare (type u64 cnt))
+    (cond ((/= (logand (wrap 32 flags) (lognot #x40)) 0) (snet-fail +snet-einval+))
+          ((and one (or (= info 0) (logbitp 31 n))) (snet-fail +snet-einval+))
+          (one (let* ((top *stage-top*) (tmp (stage-alloc 160))
+                      (e (sockinfo-put (wrap 32 fd) (if (= cnt 0) tmp info))))
+                 (declare (type u64 e))
+                 (setq *stage-top* top)
+                 (cond ((/= e 0) (snet-fail e)) ((= cnt 0) 0) (t 1))))
+          ((and (/= info 0) (< cnt 1)) (snet-fail +snet-einval+))
+          (t (let ((w 0) (top *stage-top*) (tmp (stage-alloc 160)))
+               (declare (type u64 w))
+               (dotimes (i +max-fds+)
+                 (when (and (or (= info 0) (< w cnt)) (= (sockinfo-put i (if (= info 0) tmp (+ info (* 160 w)))) 0))
+                   (setq w (+ w 1))))
+               (setq *stage-top* top)
+               w)))))
+
 ;; (af src dst): inet_pton's (net.lisp) with libSceNet's error
 (defhle "libSceNet" "sceNetInetPton" (af src dst)
   (case (wrap 32 af)
     (2 (inet4-parse src dst))
     (28 (inet6-parse src dst))
     (t (snet-fail +snet-eafnosupport+))))
+
+;;; (af src dst size) -> DST, the address at SRC as text; NULL and the net errno on a failure: SRC or
+;;; DST NULL EINVAL, another AF EAFNOSUPPORT, SIZE too small for the text and its NUL ENOSPC ([ANYPS5]
+;;; core/libs/prx/libSceNet/Export.cpp: the checks; the text is inet_ntop's, BSD's: an IPv6 address's
+;;; longest run of two or more zero groups, the first of equal runs, is "::"; groups in lower-case hex
+;;; without leading zeros; an IPv4-mapped (::ffff:a.b.c.d) or -compatible (::a.b.c.d) one ends dotted).
+
+(defconstant +snet-enospc+ 28)
+
+(defun ntop-dec (ea v)
+  "the decimal digits of byte V at EA -> their count"
+  (declare (type u64 ea v))
+  (cond ((>= v 100) (mem-write 8 ea (+ 48 (floor v 100))) (mem-write 8 (+ ea 1) (+ 48 (mod (floor v 10) 10)))
+                    (mem-write 8 (+ ea 2) (+ 48 (mod v 10))) 3)
+        ((>= v 10) (mem-write 8 ea (+ 48 (floor v 10))) (mem-write 8 (+ ea 1) (+ 48 (mod v 10))) 2)
+        (t (mem-write 8 ea (+ 48 v)) 1)))
+
+(defun ntop-v4 (ea src)
+  "the dotted text of the 4 bytes at SRC at EA -> its length"
+  (declare (type u64 ea src))
+  (let ((n 0))
+    (declare (type u64 n))
+    (dotimes (i 4)
+      (when (> i 0) (mem-write 8 (+ ea n) 46) (setq n (+ n 1)))
+      (setq n (+ n (ntop-dec (+ ea n) (mem-read 8 (+ src i))))))
+    n))
+
+(defun ntop-hex (ea v)
+  "16-bit V in lower-case hex, no leading zeros, at EA -> the digits' count"
+  (declare (type u64 ea v))
+  (let ((n 0) (on 0))
+    (declare (type u64 n on))
+    (dotimes (k 4)
+      (let ((d (logand (ash v (- (* 4 (- 3 k)))) 15)))
+        (when (or (/= d 0) (= k 3) (= on 1))
+          (setq on 1)
+          (mem-write 8 (+ ea n) (if (< d 10) (+ 48 d) (+ 87 d)))
+          (setq n (+ n 1)))))
+    n))
+
+(defun ntop-v6 (ea src)
+  "the text of the 16-byte IPv6 address at SRC at EA -> its length"
+  (declare (type u64 ea src))
+  (let ((best -1) (blen 0) (cur -1) (clen 0) (n 0))
+    (declare (type (signed-byte 64) best cur) (type u64 blen clen n))
+    (dotimes (i 8)
+      (if (= (mem-read 16 (+ src (* 2 i)) :be) 0)
+          (progn (when (< cur 0) (setq cur i clen 0)) (setq clen (+ clen 1))
+                 (when (and (>= clen 2) (> clen blen)) (setq best cur blen clen)))
+          (setq cur -1 clen 0)))
+    (let ((dotted (and (= best 0) (or (= blen 6) (and (= blen 7) (/= (mem-read 16 (+ src 14) :be) 1))
+                                      (and (= blen 5) (= (mem-read 16 (+ src 10) :be) #xFFFF))))))
+      (dotimes (i 8)
+        (cond ((and (>= best 0) (>= i best) (< i (+ best blen)))
+               (when (= i best) (mem-write 8 (+ ea n) 58) (setq n (+ n 1))))
+              ((and dotted (= i 6))
+               (mem-write 8 (+ ea n) 58)
+               (setq n (+ n 1 (ntop-v4 (+ ea n 1) (+ src 12)))))
+              ((and dotted (= i 7)) nil)
+              (t (when (> i 0) (mem-write 8 (+ ea n) 58) (setq n (+ n 1)))
+                 (setq n (+ n (ntop-hex (+ ea n) (mem-read 16 (+ src (* 2 i)) :be)))))))
+      ;; a run that reaches the end needs its second colon
+      (when (and (>= best 0) (= (+ best blen) 8)) (mem-write 8 (+ ea n) 58) (setq n (+ n 1)))
+      n)))
+
+(defhle "libSceNet" "sceNetInetNtop" (af src dst size)
+  (let ((a (wrap 32 af)))
+    (declare (type u64 a))
+    (cond ((or (= src 0) (= dst 0)) (snet-fail +snet-einval+) 0)
+          ((and (/= a 2) (/= a 28)) (snet-fail +snet-eafnosupport+) 0)
+          (t (let* ((top *stage-top*) (buf (stage-alloc 64))
+                    (n (if (= a 2) (ntop-v4 buf src) (ntop-v6 buf src))))
+               (declare (type u64 n))
+               (mem-write 8 (+ buf n) 0)
+               (let ((r (if (> (+ n 1) (wrap 32 size))
+                            (progn (snet-fail +snet-enospc+) 0)
+                            (progn (guest-move (wrap 32 dst) (wrap 32 buf) (+ n 1)) dst))))
+                 (setq *stage-top* top)
+                 r))))))
 
 ;;; ---- memory pools -----------------------------------------------------------------------------
 ;;; (name size flags) -> an id from 1; a size not above 0 EINVAL; 32 at most (ENFILE)
@@ -160,6 +299,16 @@
                (cond ((logbitp 0 flags) 0)
                      ((= e 0) 0)
                      (t (snet-fail +snet-resolver-enohost+))))))))
+;; (rid *addr hostname len timeout retry flags): the name of IPv4 address *ADDR; with no DNS there is none
+;; (RESOLVER_ENOHOST), as for a name. ADDR or HOSTNAME NULL, LEN not above 0 EINVAL ([ANYPS5]).
+(defhle "libSceNet" "sceNetResolverStartAton" (rid addr hostname len timeout retry)
+  (let ((r (snet-resolver rid)) (flags (stack-arg 0)))
+    (declare (type u64 r flags))
+    (cond ((or (= addr 0) (= hostname 0) (= (wrap 32 len) 0) (logbitp 31 len)) (snet-fail +snet-einval+))
+          ((= r +snet-resolvers+) (snet-fail +snet-ebadf+))
+          (t (say 1 "net: the name of an address: none, there is no DNS")
+             (setf (aref *snet-res-error* r) (+ +snet-error-base+ +snet-resolver-enohost+) (aref *snet-res-ready* r) 1)
+             (if (logbitp 0 flags) 0 (snet-fail +snet-resolver-enohost+))))))
 
 ;;; ---- epoll -------------------------------------------------------------------------------------
 ;;; struct SceNetEpollEvent {events u32, reserved u32, ident u64, data u64}: 24 bytes. Events IN 1, OUT
@@ -288,3 +437,17 @@
                (2 (mem-write 8 info 2) (mem-write 8 (+ info 5) 1))
                (3 (mem-write 32 info 1500 :le)))
              0))))
+
+;; Init and Term: nothing to set up or let go (the state is the machine's); Term returns nothing
+;; ([KYTYPS5], [ANYPS5]: void sceNetCtlTerm)
+(defhle "libSceNetCtl" "sceNetCtlInit" () 0)
+(defhle "libSceNetCtl" "sceNetCtlTerm" () 0)
+
+;; (*info): SceNetCtlNatInfo {u32 size (16), int stun_status, int nat_type, in_addr mapped_addr}. INFO
+;; NULL INVALID_ADDR, a size not 16 INVALID_SIZE; the NAT type needs a connection (STUN): NOT_CONNECTED
+;; ([ANYPS5] core/libs/prx/libSceNetCtl/Export.cpp)
+(defconstant +netctl-error-invalid-size+ #x80412111)
+(defhle "libSceNetCtl" "sceNetCtlGetNatInfo" (info)
+  (cond ((= info 0) +netctl-error-invalid-addr+)
+        ((/= (mem-read 32 info :le) 16) +netctl-error-invalid-size+)
+        (t +netctl-error-not-connected+)))

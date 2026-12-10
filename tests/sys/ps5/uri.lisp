@@ -4,8 +4,9 @@
 ;;;; sceHttpUriParse of URIs with and without user information, a port, a query and a fragment, an
 ;;;; opaque one, the dot segments of RFC 3986 5.4's examples [RFC3986], the size asked first; its
 ;;;; errors (no URI, a bad port, a pool too small). sceHttpUriEscape and its size. inet_pton of IPv4
-;;;; and IPv6 text, good and bad, and sceNetInetPton of a family it does not have. Each line: the call
-;;;; and RAX, then what it wrote.
+;;;; and IPv6 text, good and bad, and sceNetInetPton of a family it does not have; sceNetInetNtop of
+;;;; those addresses back (the zero runs of RFC 5952, the dotted tails), with a buffer too small and a
+;;;; family it does not have. Each line: the call and RAX, then what it wrote.
 
 (in-package :sys.orbis)
 
@@ -67,6 +68,16 @@
      (when (= (t-call ,(format nil "inet_pton ~D ~A" af s) hle/inet_pton ,af in out) 1)
        (say 0 "  " (hex (mem-read 64 out :be) 16) (hex (mem-read 64 (+ out 8) :be) 16)))))
 
+(defmacro t-ntop (af s size)
+  "the text sceNetInetNtop gives back for the address inet_pton reads in S, in a buffer of SIZE bytes"
+  `(let ((in (+ +t-mem+ #x200)) (bin (+ +t-mem+ #x900)) (out (+ +t-mem+ #xA00)))
+     (mem-write 8 (+ in (put-literal in ,s)) 0)
+     (setf (gpr 7) (if (= ,af 7) 2 ,af) (gpr 6) in (gpr 2) bin)
+     (hle/inet_pton *cpu*)
+     (guest-zero out 64)
+     (when (/= (t-call ,(format nil "sceNetInetNtop ~D ~A ~D" af s size) hle/scenetinetntop ,af bin out ,size) 0)
+       (say 0 "  " (text out (cstr-len out 64))))))
+
 (define-entry main "main" ()
   (stage-reset)
   (t-uri "https://user:pw@www.example.com:8443/a/b/../c/./d?x=1&y=2#top")
@@ -102,5 +113,22 @@
     (t-call "sceNetInetPton 7" hle/scenetinetpton 7 in (+ +t-mem+ #x900))
     (t-call "sceNetErrnoLoc" hle/sceneterrnoloc 0 0 0)
     (say 0 "  net errno " (udec (mem-read 32 (gpr 0) :le))))
+  (t-ntop 2 "127.0.0.1" 16)
+  (t-ntop 2 "255.10.0.1" 16)
+  (t-ntop 2 "255.255.255.255" 15)
+  (t-ntop 28 "::" 46)
+  (t-ntop 28 "::1" 46)
+  (t-ntop 28 "1::" 46)
+  (t-ntop 28 "2001:db8::8:800:200c:417a" 46)
+  (t-ntop 28 "2001:db8:0:1:1:1:1:1" 46)
+  (t-ntop 28 "1:0:0:2:0:0:3:4" 46)
+  (t-ntop 28 "1:0:0:2:0:0:0:4" 46)
+  (t-ntop 28 "::ffff:192.0.2.128" 46)
+  (t-ntop 28 "::1.2.3.4" 46)
+  (t-ntop 28 "fe80::abcd:ef01" 46)
+  (t-ntop 28 "fe80::abcd:ef01" 15)
+  (t-ntop 7 "1.2.3.4" 16)
+  (t-call "sceNetErrnoLoc" hle/sceneterrnoloc 0 0 0)
+  (say 0 "  net errno " (udec (mem-read 32 (gpr 0) :le)))
   nil)
 #-ctil (main)

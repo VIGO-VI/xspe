@@ -109,3 +109,32 @@ inet_pton 7 1.2.3.4 FFFFFFFFFFFFFFFF
 sceNetInetPton 7 8041012F
 sceNetErrnoLoc 10431004
   net errno 47
+sceNetInetNtop 2 127.0.0.1 16 100A00
+  127.0.0.1
+sceNetInetNtop 2 255.10.0.1 16 100A00
+  255.10.0.1
+sceNetInetNtop 2 255.255.255.255 15 0
+sceNetInetNtop 28 :: 46 100A00
+  ::
+sceNetInetNtop 28 ::1 46 100A00
+  ::1
+sceNetInetNtop 28 1:: 46 100A00
+  1::
+sceNetInetNtop 28 2001:db8::8:800:200c:417a 46 100A00
+  2001:db8::8:800:200c:417a
+sceNetInetNtop 28 2001:db8:0:1:1:1:1:1 46 100A00
+  2001:db8:0:1:1:1:1:1
+sceNetInetNtop 28 1:0:0:2:0:0:3:4 46 100A00
+  1::2:0:0:3:4
+sceNetInetNtop 28 1:0:0:2:0:0:0:4 46 100A00
+  1:0:0:2::4
+sceNetInetNtop 28 ::ffff:192.0.2.128 46 100A00
+  ::ffff:192.0.2.128
+sceNetInetNtop 28 ::1.2.3.4 46 100A00
+  ::1.2.3.4
+sceNetInetNtop 28 fe80::abcd:ef01 46 100A00
+  fe80::abcd:ef01
+sceNetInetNtop 28 fe80::abcd:ef01 15 0
+sceNetInetNtop 7 1.2.3.4 16 0
+sceNetErrnoLoc 10431004
+  net errno 47

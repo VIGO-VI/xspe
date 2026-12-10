@@ -25,8 +25,8 @@ type 0 (register runs), type 2 (filler), type 3 packets. Run: NOP (the
 one-dword form too), SET_CONFIG/CONTEXT/SH/UCONFIG_REG, CLEAR_STATE,
 CONTEXT_CONTROL, INDEX_BASE, INDEX_BUFFER_SIZE, INDEX_TYPE,
 NUM_INSTANCES, DRAW_INDEX_2, DRAW_INDEX_OFFSET_2, DRAW_INDEX_AUTO,
-DRAW_INDIRECT, DRAW_INDEX_INDIRECT, SET_BASE (the draws' and the
-dispatches' arguments), DISPATCH_DIRECT, DISPATCH_INDIRECT (from the
+DRAW_INDIRECT, DRAW_INDEX_INDIRECT, SET_BASE (the indirect draws' and
+dispatches' arguments, one base), DISPATCH_DIRECT, DISPATCH_INDIRECT (from the
 base, or a compute queue's from an address), WRITE_DATA (registers,
 memory), COPY_DATA (registers, memory, immediates, the clock), WAIT_REG_MEM,
 EVENT_WRITE, EVENT_WRITE_EOP, EVENT_WRITE_EOS, RELEASE_MEM, DMA_DATA (fill,

@@ -128,15 +128,15 @@
         (pm4-reg lvp #x2E00) (arg 3) (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
   (pm4-event lvp +pm4-event-dispatch+))
 ;; base index (1: the draw/dispatch indirect arguments), address lo, hi [SHADPS4] (pm4_cmds.h
-;; PM4CmdSetBase, liverpool.cpp SetBase); the header's shader type (bit 1) says whose: the dispatches'
-;; (1, compute) or the draws' (0) (KytyPS5's src/graphics/guest_gpu/command_processor/pm4Handlers.cpp,
-;; CpOpSetBase [KYTYPS5])
+;; PM4CmdSetBase, liverpool.cpp SetBase). One base for the draws and the dispatches, whatever the
+;; header's shader type: the drivers write it just before the packet that reads it, and not always
+;; with that packet's shader type (KytyPS5's agc.cpp [KYTYPS5]: the PS5's DCB sets a dispatch's base
+;; with type 1 and dispatches with type 0; RADV sets and dispatches with type 1, radv_cmd_buffer.c
+;; [MESAPKT3]; shadPS4's liverpool.cpp keeps one base). KytyPS5's own processor keeps two by type,
+;; which a game that sets both and then uses the older would need: *unverified*, not done
 (defpm4 set-base #x11
   (when (= (ldb (byte 4 0) (arg 0)) 1)
-    (let ((base (addr64 (arg 1) (logand (arg 2) #xFFFF))))
-      (if (logbitp 1 (mem-read 32 (wrap 32 (- a 4)) :le))
-          (setf (lvp-indirect-base lvp) base)
-          (setf (lvp-draw-indirect-base lvp) base)))))
+    (setf (lvp-indirect-base lvp) (addr64 (arg 1) (logand (arg 2) #xFFFF)))))
 ;; a graphics queue's: data offset (bytes from SET_BASE's address: x, y, z dwords there), initiator
 ;; [SHADPS4] (pm4_cmds.h PM4CmdDispatchIndirect); a compute queue's (3 dwords): the arguments' address
 ;; lo, hi, the initiator (KytyPS5's pm4Handlers.cpp, CpOpDispatchIndirect [KYTYPS5])
@@ -147,7 +147,7 @@
           (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
     (pm4-event lvp +pm4-event-dispatch+)))
 
-;; DRAW_INDIRECT (#x24) and DRAW_INDEX_INDIRECT (#x25): data offset (bytes from the draws' SET_BASE
+;; DRAW_INDIRECT (#x24) and DRAW_INDEX_INDIRECT (#x25): data offset (bytes from SET_BASE's
 ;; address), the base vertex's user-data register (SH offset, 15:0) and for an indexed draw with dword
 ;; 2's bit 28 the first index's (31:16), the start instance's (dword 2, 15:0), the initiator. The
 ;; arguments there: vertex count, instance count, first vertex, first instance; or index count,
@@ -165,7 +165,7 @@
 
 (defun draw-indirect (lvp a indexed)
   (declare (type lvp lvp) (type u32 a) (type u1 indexed))
-  (let* ((at (wrap 32 (+ (lvp-draw-indirect-base lvp) (mem-read 32 a :le))))
+  (let* ((at (wrap 32 (+ (lvp-indirect-base lvp) (mem-read 32 a :le))))
          (w1 (mem-read 32 (wrap 32 (+ a 4)) :le)) (w2 (mem-read 32 (wrap 32 (+ a 8)) :le))
          (count (mem-read 32 at :le)) (inst (mem-read 32 (wrap 32 (+ at 4)) :le))
          (fst (mem-read 32 (wrap 32 (+ at 8)) :le))

@@ -5890,7 +5890,11 @@ code is never translated or copied. Cite the file and the commit.
   `src/amd/registers/pkt3.json` (SHA-256
   `af35bfe7b665dbe5794416602c2ad03bfb9417f080b0d99e7aa094b2519f365d`),
   INDIRECT_BUFFER's IB_CONTROL (IB_SIZE [19:0], CHAIN [20], VALID [23]) and
-  DMA_DATA's first word and selectors. src/isa/pm4/packet.lisp, run.lisp.
+  DMA_DATA's first word and selectors; `src/amd/vulkan/radv_cmd_buffer.c`
+  (SHA-256 `0d31e7754f7837a1d232da70eb98a88b274b4d0cbd005f38bf06ef9f641158c3`),
+  radv_emit_indirect_buffer (line 12452): SET_BASE of base index 1 with the
+  compute shader type for a dispatch, the graphics one for a draw, written
+  before each indirect packet. src/isa/pm4/packet.lisp, run.lisp.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,

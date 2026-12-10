@@ -52,8 +52,7 @@
   (draw-index 0 :type u1)                ; 1: the last draw was indexed
   (draw-first 0 :type u32)               ; its first index (DRAW_INDEX_OFFSET_2's offset)
   (dispatch-x 0 :type u32) (dispatch-y 0 :type u32) (dispatch-z 0 :type u32)
-  (indirect-base 0 :type u64)            ; SET_BASE's (base index 1): DISPATCH_INDIRECT's arguments
-  (draw-indirect-base 0 :type u64)       ; the same for a graphics shader type: DRAW_(INDEX_)INDIRECT's
+  (indirect-base 0 :type u64)            ; SET_BASE's (base index 1): the indirect draws' and dispatches' arguments
   ;; the 64 bits one WRITE_DATA last wrote to SQ_THREAD_TRACE_USERDATA_3 at one address (packet.lisp:
   ;; the PS5's flip argument, whose register keeps only the second dword)
   (userdata 0 :type u64)
@@ -157,8 +156,7 @@
     (dotimes (i 65536) (setf (aref r i) 0)))
   (pm4-clear-state lvp)
   (setf (lvp-status lvp) +lvp-ok+ (lvp-ib-depth lvp) 0 (lvp-index-base lvp) 0 (lvp-index-size lvp) 0
-        (lvp-index-type lvp) 0 (lvp-instances lvp) 1 (lvp-irq lvp) 0 (lvp-indirect-base lvp) 0
-        (lvp-draw-indirect-base lvp) 0)
+        (lvp-index-type lvp) 0 (lvp-instances lvp) 1 (lvp-irq lvp) 0 (lvp-indirect-base lvp) 0)
   nil)
 
 (declaim (notinline pm4-event))

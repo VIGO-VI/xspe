@@ -944,7 +944,7 @@
              (if (eq (third m) 'isa.x86::mem) 0 (x86-cost 'isa.x86::mov.r64.r/m64 nil))))
         (or (isa.x86::x86-form-cost-units op) 1000000)))
 
-  ;; ---- block/DAG MCA plan pricing (tools/ctil/src/mca.c, src/isel/mca.lisp) ----
+  ;; ---- block/DAG MCA plan pricing (src/isel/mca.lisp) ----
 
   (defvar *x86-mca-enabled* t
     "When nil, X86-PLAN-COST uses the old additive scalar cost (for A/B comparisons).")

@@ -18,7 +18,7 @@
 #ifndef CTIL_FUSE_STANDALONE
 #include "lisp.h"
 
-/* Each primitive's arguments, and its definition, as every ctil source spells them (mca.c) */
+/* Each primitive's arguments, and its definition, as every ctil source spells them */
 #define A0 car(args)
 #define A1 car(cdr(args))
 #define A2 car(cdr(cdr(args)))

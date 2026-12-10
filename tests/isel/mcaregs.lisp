@@ -1,5 +1,5 @@
-;;;; mcaregs.lisp - register pressure in the DAG prices: %MCA-DAG-COST and
-;;;; %FUSE-COVER with registers against their Common Lisp references, the
+;;;; mcaregs.lisp - register pressure in the DAG prices: MCA-DAG-COST's
+;;;; spills, %FUSE-COVER with registers against its Common Lisp model, the
 ;;;; register classes of x86 forms, and the price of a plan that needs more
 ;;;; registers than the map has.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
@@ -12,10 +12,9 @@
   (setq *mr-seed* (mod (+ (* *mr-seed* 1103515245) 12345) 2147483648))
   (mod (ash *mr-seed* -8) n))
 
-(defun mr-close-p (a b) (<= (abs (- (float a 1.0d0) (float b 1.0d0))) 1.0d-9))
-
-;; 1. %MCA-DAG-COST with registers against MCA-LISP-DAG-COST on random blocks
-(let ((same 0) (n 0) (spilled 0))
+;; 1. MCA-DAG-COST with registers on random blocks: a block with spills costs
+;;    more than with no registers limit
+(let ((more 0) (n 0) (spilled 0))
   (dotimes (it 300)
     (let* ((len (1+ (mr-rnd 30)))
            (insns (loop for i below len
@@ -26,13 +25,12 @@
                                       0 0 0 nil (mr-rnd 4))))
            (regs (list 1.0 (1+ (mr-rnd 4)) (1+ (mr-rnd 4)) (mr-rnd 3)))
            (c (mca-dag-cost 6 320 96 12 insns regs))
-           (l (mca-lisp-dag-cost 6 320 96 12 insns regs)))
+           (u (mca-dag-cost 6 320 96 12 insns)))
       (incf n)
-      (when (plusp (eighth c)) (incf spilled))
-      (when (and (every #'mr-close-p (subseq c 0 5) (subseq l 0 5))
-                 (eql (sixth c) (sixth l)) (equal (seventh c) (seventh l)) (eql (eighth c) (eighth l)))
-        (incf same))))
-  (format t "mca parity: ~D of ~D blocks (~D with spills)~%" same n spilled))
+      (when (plusp (eighth c))
+        (incf spilled)
+        (when (> (first c) (first u)) (incf more)))))
+  (format t "mca spills: ~D of ~D blocks, ~D of them cost more~%" spilled n more))
 
 ;; 2. %FUSE-COVER's live and spills against FUSE-LISP-COVER-LIVE, on the C's
 ;;    cover: half of the graphs with no fusion, half with a fused multiply-add

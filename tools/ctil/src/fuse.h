@@ -112,7 +112,7 @@ float ctil_fg_cover(struct ctil_fgraph *g, const struct ctil_fusion *fl, int nfl
 
 /* The registers of each class (live[1] general, live[2] float; live[0] is
  * 0) that a covered DAG needs at once, in the best order of each root's
- * operands (Sethi-Ullman, as mca.c's ctil_mca_live). A value is a node no
+ * operands (Sethi-Ullman, as mca.lisp's MCA-LIVE). A value is a node no
  * fusion absorbed (by < 0) that is no constant: an input, a fusion's root
  * or an uncovered operation. Its operands are the values that the nodes it
  * covers read. A value read before is in its register. */

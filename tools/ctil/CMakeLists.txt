@@ -47,7 +47,6 @@ add_library(ctil_objs OBJECT
     src/builtin.c
     src/lower.c
     src/sat.c
-    src/mca.c
     src/feg.c
     src/fuse.c
     src/rules.c

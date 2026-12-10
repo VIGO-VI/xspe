@@ -136,7 +136,6 @@ int main(int argc, char **argv)
 		builtins_init();
 		digest_init();
 		sat_init();
-		mca_init();
 		feg_init();
 		fuse_init();
 		rules_init();
@@ -204,7 +203,6 @@ int main(int argc, char **argv)
 		builtins_init();
 		digest_init();
 		sat_init();
-		mca_init();
 		feg_init();
 		fuse_init();
 		rules_init();

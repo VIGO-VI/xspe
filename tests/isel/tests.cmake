@@ -182,24 +182,8 @@ add_test(NAME isel_egfull COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE
     ${CMAKE_CURRENT_LIST_DIR}/egfull.lisp)
 set_tests_properties(isel_egfull PROPERTIES
     PASS_REGULAR_EXPRESSION "e-graph: the store holds 65536 merges of a round at most \\(\\+EG-TODO\\+, egcore.lisp\\)")
-# x86 block/DAG MCA cost model (ctil's src/mca.c, src/isel/mca.lisp, src/isel/x86.lisp)
+# x86 block/DAG MCA cost model (src/isel/mca.lisp, src/isel/x86.lisp)
 xspe_eval_test(isel_mca ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mca.lisp)
-if(XSPE_UCAS_DIR AND EXISTS ${XSPE_UCAS_DIR}/src/x86mca.c AND EXISTS ${XSPE_UCAS_DIR}/src/x86data.c)
-    add_executable(ctil_mca_diff
-        ${PROJECT_SOURCE_DIR}/tests/ctil/mca_diff.c
-        ${PROJECT_SOURCE_DIR}/tools/ctil/src/mca.c
-        ${XSPE_UCAS_DIR}/src/x86mca.c
-        ${XSPE_UCAS_DIR}/src/x86data.c)
-    target_compile_definitions(ctil_mca_diff PRIVATE CTIL_MCA_STANDALONE)
-    target_include_directories(ctil_mca_diff PRIVATE
-        ${PROJECT_SOURCE_DIR}/tools/ctil/src
-        ${XSPE_UCAS_DIR}/src)
-    target_compile_options(ctil_mca_diff PRIVATE -Wall -Wextra -Wno-unused-parameter)
-    set_source_files_properties(${XSPE_UCAS_DIR}/src/x86data.c ${XSPE_UCAS_DIR}/src/x86mca.c
-        PROPERTIES COMPILE_OPTIONS "-Wno-comment -Wno-unused-parameter")
-    target_link_libraries(ctil_mca_diff PRIVATE m)
-    add_test(NAME ctil_mca_diff COMMAND $<TARGET_FILE:ctil_mca_diff>)
-endif()
 # flat C e-graph, DAG fusion cover with demanded bits, and SAT-proved Ruler rule inference
 xspe_eval_test(isel_feg ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/feg.lisp)
 xspe_eval_test(isel_fuse ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fuse.lisp)
@@ -262,17 +246,8 @@ target_compile_definitions(ctil_region_test PRIVATE CTIL_REGION_STANDALONE)
 target_include_directories(ctil_region_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
 target_compile_options(ctil_region_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
 add_test(NAME ctil_region_test COMMAND $<TARGET_FILE:ctil_region_test>)
-# register pressure in the DAG prices (mca.c, fuse.c, mca.lisp, x86.lisp), #329's step 1
+# register pressure in the DAG prices (fuse.c, mca.lisp, x86.lisp), #329's step 1
 xspe_eval_test(isel_mcaregs ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mcaregs.lisp)
-add_executable(ctil_mcaregs_test
-    ${PROJECT_SOURCE_DIR}/tests/ctil/mcaregs_test.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/mca.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/fuse.c)
-target_compile_definitions(ctil_mcaregs_test PRIVATE CTIL_MCA_STANDALONE CTIL_FUSE_STANDALONE)
-target_include_directories(ctil_mcaregs_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
-target_compile_options(ctil_mcaregs_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
-target_link_libraries(ctil_mcaregs_test PRIVATE m)
-add_test(NAME ctil_mcaregs_test COMMAND $<TARGET_FILE:ctil_mcaregs_test>)
 add_executable(ctil_stoke_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/stoke_test.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/stoke.c

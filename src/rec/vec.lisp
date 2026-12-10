@@ -68,8 +68,12 @@
    on the build's host (*REC-VMOVE-FORMS*; 0 on IA-32)"
   (if (rec-i386-p)
       (progn kind 0)
-      ;; the first tier whose forms the build CPU runs, each form's own :cpuid features (X86-FORM-HOST-P)
-      (let* ((tier (find-if (lambda (row) (every (lambda (k) (isa.x86::x86-form-host-p (cdr k))) (cdr row)))
+      ;; the first tier whose forms the build loaded (a build without avx512vl.lisp has no EVEX moves) and its
+      ;; CPU runs, each form's own :cpuid features (X86-FORM-HOST-P)
+      (let* ((tier (find-if (lambda (row)
+                              (every (lambda (k) (let ((f (isa.x86::x86-form-named (cdr k))))
+                                                   (and f (isa.x86::x86-form-host-p f))))
+                                     (cdr row)))
                             *rec-vmove-forms*))
              (name (cdr (assoc kind (cdr tier)))))
         (unless tier (error "rec-vmove-form: the build CPU runs none of *REC-VMOVE-FORMS*' tiers"))

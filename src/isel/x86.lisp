@@ -69,6 +69,24 @@
                                 "vmovntdq" "vmovntdqa" "vmovntps" "vmovntpd")
                             :test #'string=))))))
 
+  (defparameter *x86-tile-max-conses* 200000
+    "the most conses a tile's value may unfold to (its shared parts counted where each occurs): a value past it
+     (PCLMULQDQ's carry-less product, 64 XORs of shifted copies, each shared by the next) is no tile. The walks
+     of a tile (SUBLIS, SIMP, the matcher's) visit it unfolded, so it would cost them that many steps and
+     conses, and no guest instruction's value is that large")
+
+  (defun x86-unfolds-past-p (e limit)
+    "does E unfold to more than LIMIT conses? Counted once per shared cons (an EQ table), capped at LIMIT + 1"
+    (let ((memo (make-hash-table :test 'eq)))
+      (labels ((size (x)
+                 (if (atom x)
+                     0
+                     (multiple-value-bind (n found) (gethash x memo)
+                       (if found
+                           n
+                           (setf (gethash x memo) (min (+ limit 1) (+ 1 (size (car x)) (size (cdr x))))))))))
+        (> (size e) limit))))
+
   (defun x86-tile-variant (f mem)
     "the tile of form F, its operand MEM (or nil) being memory: a load (MEM
      read: its value is (le-mem w addr)) or a store (MEM the destination:
@@ -107,6 +125,8 @@
             ;; one-operand IMUL writes RDX:RAX, not its r/m), and a form that
             ;; writes a register it does not name would clobber it unseen
             (when (or (eq e (first dest)) (some (lambda (p) (x86-implicit-gpr-p (car p))) w))
+              (setq e nil))
+            (when (and e (not (eq e :unknown)) (x86-unfolds-past-p e *x86-tile-max-conses*))
               (setq e nil))
             ;; a narrower operand reads the low bits of its register; a
             ;; 32-bit result is zero-extended into the 64-bit register

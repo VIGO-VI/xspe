@@ -305,50 +305,7 @@ int ctil_holes_pdep(const int64_t *c, const int64_t *y, int np, int width,
 	return 1;
 }
 
-/* ---- GF(2) affine solver (port of ucas/src/cf_synth.c:solve_affine) ---- */
-
-uint8_t ctil_holes_gf2_eval(uint8_t x, uint64_t A, uint8_t imm)
-{
-	uint8_t out = 0;
-	int i;
-
-	/* Intel GF2P8AFFINEQB: row i (for output bit i) is byte (7 - i) of A */
-	for (i = 0; i < 8; i++) {
-		uint8_t row = (uint8_t)((A >> (8 * (7 - i))) & 0xffU);
-		uint8_t prod = row & x;
-		/* parity of prod */
-		prod ^= prod >> 4;
-		prod ^= prod >> 2;
-		prod ^= prod >> 1;
-		out |= (uint8_t)((prod & 1U) << i);
-	}
-	return (uint8_t)(out ^ imm);
-}
-
-int ctil_holes_gf2_affine(const uint8_t *lut256, uint64_t *mat_out, uint8_t *imm_out)
-{
-	uint8_t c0 = lut256[0];
-	uint8_t col[8];
-	uint64_t A = 0;
-	int i, j, x;
-
-	for (j = 0; j < 8; j++)
-		col[j] = (uint8_t)(lut256[1 << j] ^ c0);
-	for (i = 0; i < 8; i++) {
-		uint64_t row = 0;
-		for (j = 0; j < 8; j++)
-			if ((col[j] >> i) & 1U)
-				row |= 1ULL << (unsigned)j;
-		A |= row << (8 * (7 - i));
-	}
-	/* Exhaustive verification over all 256 byte values */
-	for (x = 0; x < 256; x++)
-		if (ctil_holes_gf2_eval((uint8_t)x, A, c0) != lut256[x])
-			return 0;
-	if (mat_out) *mat_out = A;
-	if (imm_out) *imm_out = c0;
-	return 1;
-}
+/* ---- GF(2) w-bit affine map (the 8-bit solver is holes.lisp's HOLES-GF2-AFFINE) ---- */
 
 void ctil_holes_gf2_word(int w, uint64_t f0, const uint64_t *basis_out, uint64_t *rows_out)
 {
@@ -740,36 +697,6 @@ DEF(p_holes_solve_const)
 	return out;
 }
 
-/* (%holes-gf2-affine lut256) -> (mat . imm) or NIL */
-DEF(p_holes_gf2_affine)
-{
-	int64_t *raw = NULL;
-	uint8_t lut[256], imm = 0;
-	uint64_t mat = 0;
-	int n, i;
-
-	n = hl_read_col(A0, &raw, form);
-	if (n != 256) {
-		free(raw);
-		return NIL;
-	}
-	for (i = 0; i < 256; i++)
-		lut[i] = (uint8_t)(raw[i] & 0xff);
-	free(raw);
-	if (!ctil_holes_gf2_affine(lut, &mat, &imm))
-		return NIL;
-	return cons(mk_int(iv_from_u64(mat)), mk_int64((int64_t)imm));
-}
-
-/* (%holes-gf2-eval x mat imm) -> byte 0..255 */
-DEF(p_holes_gf2_eval)
-{
-	uint8_t x = (uint8_t)(hl_i64(A0, "x", form) & 0xff);
-	uint64_t mat = (uint64_t)hl_i64(A1, "mat", form);
-	uint8_t imm = (uint8_t)(hl_i64(A2, "imm", form) & 0xff);
-	return mk_int64((int64_t)ctil_holes_gf2_eval(x, mat, imm));
-}
-
 /* Cached snippet DB slots */
 #define MAX_SNIPDB 16
 static struct {
@@ -902,8 +829,6 @@ DEF(p_snipdb_lookup_holes)
 void holes_init(void)
 {
 	defprim("%HOLES-SOLVE-CONST", p_holes_solve_const, 3, 3);
-	defprim("%HOLES-GF2-AFFINE", p_holes_gf2_affine, 1, 1);
-	defprim("%HOLES-GF2-EVAL", p_holes_gf2_eval, 3, 3);
 	defprim("%SNIPDB-BUILD", p_snipdb_build, 4, 4);
 	defprim("%SNIPDB-POINTS", p_snipdb_points, 2, 2);
 	defprim("%SNIPDB-LOOKUP", p_snipdb_lookup, 2, 2);

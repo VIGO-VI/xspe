@@ -1,8 +1,8 @@
 /* holes_test.c - standalone verification test for holes.c (templates, GF(2), snippet DB).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Tests constant-hole solvers (affine, xor, and, or, pext, pdep),
- * GF(2) 8-bit and w-bit affine solvers, and O(1) snippet DB + hole lookup.
+ * Tests constant-hole solvers (affine, xor, and, or, pext, pdep), the
+ * GF(2) w-bit affine solver, and O(1) snippet DB + hole lookup.
  */
 #include "holes.h"
 
@@ -172,50 +172,12 @@ static void test_pext_pdep(void)
 	}
 }
 
-static void test_gf2_affine(void)
+static void test_gf2_word(void)
 {
-	uint8_t lut[256], imm = 0;
-	uint64_t mat = 0;
-	int x, t;
+	int t;
 
-	/* 1. Bit-reverse of a byte */
-	for (x = 0; x < 256; x++) {
-		uint8_t r = 0;
-		int b;
-		for (b = 0; b < 8; b++)
-			if ((x >> b) & 1)
-				r |= (uint8_t)(1U << (7 - b));
-		lut[x] = r;
-	}
-	CHECK(ctil_holes_gf2_affine(lut, &mat, &imm) == 1 && imm == 0, "gf2 byte bit-reverse solved");
-	for (x = 0; x < 256; x++)
-		CHECK(ctil_holes_gf2_eval((uint8_t)x, mat, imm) == lut[x], "gf2 bit-reverse eval exact");
-
-	/* 2. AES-style affine map: x ^ rol(x,1) ^ rol(x,2) ^ rol(x,3) ^ rol(x,4) ^ 0x63 */
-	for (x = 0; x < 256; x++) {
-		uint8_t u = (uint8_t)x;
-		uint8_t r = (uint8_t)(u ^ ((u << 1) | (u >> 7)) ^ ((u << 2) | (u >> 6)) ^
-		                      ((u << 3) | (u >> 5)) ^ ((u << 4) | (u >> 4)) ^ 0x63U);
-		lut[x] = r;
-	}
-	CHECK(ctil_holes_gf2_affine(lut, &mat, &imm) == 1 && imm == 0x63U, "gf2 AES affine solved");
-
-	/* 3. 20 random GF(2) affine maps recovered identically */
-	for (t = 0; t < 20; t++) {
-		uint64_t want_m = rng_next();
-		uint8_t want_i = (uint8_t)(rng_next() & 0xffU);
-		for (x = 0; x < 256; x++)
-			lut[x] = ctil_holes_gf2_eval((uint8_t)x, want_m, want_i);
-		CHECK(ctil_holes_gf2_affine(lut, &mat, &imm) == 1 && mat == want_m && imm == want_i,
-		      "random gf2 affine recovered exactly");
-	}
-
-	/* 4. Nonlinear byte function x*x mod 256 MUST be rejected */
-	for (x = 0; x < 256; x++)
-		lut[x] = (uint8_t)((x * x) & 0xff);
-	CHECK(ctil_holes_gf2_affine(lut, &mat, &imm) == 0, "gf2 rejects nonlinear x*x");
-
-	/* 5. General 32-bit word GF(2) affine: bswap32 */
+	/* General 32-bit word GF(2) affine: bswap32. The 8-bit solver is
+	 * holes.lisp's HOLES-GF2-AFFINE. */
 	{
 		uint64_t basis[32], rows[32];
 		int j;
@@ -320,7 +282,7 @@ int main(void)
 {
 	test_const_holes();
 	test_pext_pdep();
-	test_gf2_affine();
+	test_gf2_word();
 	test_snipdb();
 	if (failures) {
 		fprintf(stderr, "ctil_holes_test: %d failures\n", failures);

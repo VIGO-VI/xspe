@@ -4,7 +4,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; ISA-neutral interface to ctil's C hole/snippet engine (tools/ctil/src/holes.c),
-;;;; plus SYNTH-SAT-HOLES which solves arbitrary (:hole name width) sketches by
+;;;; the GF(2) affine solver for GF2P8AFFINEQB (HOLES-GF2-AFFINE), plus SYNTH-SAT-HOLES which solves arbitrary (:hole name width) sketches by
 ;;;; counterexample-guided inductive synthesis (CEGIS) using PROVE.LISP's AIG/CDCL
 ;;;; solver and verifies every synthesized candidate for ALL inputs via PROVE-SAME.
 
@@ -20,9 +20,10 @@
     "When non-nil, SYNTH-COVER tries constant-hole templates and snippet DB
      lookup before level-2 tile enumeration (every candidate still SAT-proved).")
 
-  ;; ---- Common Lisp fallbacks (#-ctil) ----
+  ;; ---- GF(2) affine solver (as ucas src/cf_synth.c:solve_affine) ----
 
-  (defun holes-lisp-gf2-eval (x mat imm)
+  (defun holes-gf2-eval (x mat imm)
+    "Evaluate GF2P8AFFINEQB on byte X with 8x8 matrix MAT and xor byte IMM."
     (let ((out 0))
       (dotimes (i 8 (logxor out (logand imm 255)))
         (let* ((row (logand (ash mat (- (* 8 (- 7 i)))) 255))
@@ -30,7 +31,9 @@
           (when (oddp (logcount p))
             (setq out (logior out (ash 1 i))))))))
 
-  (defun holes-lisp-gf2-affine (lut256)
+  (defun holes-gf2-affine (lut256)
+    "Given 256-entry byte table LUT256, return (mat . imm) for exact GF2P8AFFINEQB
+     mapping or NIL if the byte function is not GF(2)-affine."
     (let* ((v (if (vectorp lut256) lut256 (coerce lut256 'vector)))
            (c0 (logand (svref v 0) 255))
            (cols (make-array 8 :initial-element 0))
@@ -44,7 +47,7 @@
               (setq row (logior row (ash 1 j)))))
           (setq mat (logior mat (ash row (* 8 (- 7 i)))))))
       (dotimes (x 256 (cons mat c0))
-        (unless (= (holes-lisp-gf2-eval x mat c0) (logand (svref v x) 255))
+        (unless (= (holes-gf2-eval x mat c0) (logand (svref v x) 255))
           (return nil)))))
 
   ;; ---- wrappers over C primitives ----
@@ -55,17 +58,6 @@
     #+ctil (%holes-solve-const col target width)
     #-ctil (declare (ignore col target width))
     #-ctil nil)
-
-  (defun holes-gf2-affine (lut256)
-    "Given 256-entry byte table LUT256, return (mat . imm) for exact GF2P8AFFINEQB
-     mapping or NIL if the byte function is not GF(2)-affine."
-    #+ctil (%holes-gf2-affine lut256)
-    #-ctil (holes-lisp-gf2-affine lut256))
-
-  (defun holes-gf2-eval (x mat imm)
-    "Evaluate GF2P8AFFINEQB on byte X with 8x8 matrix MAT and xor byte IMM."
-    #+ctil (%holes-gf2-eval x mat imm)
-    #-ctil (holes-lisp-gf2-eval x mat imm))
 
   (defun snipdb-build (nin width &key (max-cost 2) (bmi1 t))
     "Build or retrieve cached C snippet DB for NIN inputs, WIDTH bits, MAX-COST."

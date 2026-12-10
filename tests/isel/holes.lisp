@@ -1,6 +1,6 @@
 ;; CEGIS with SAT holes, GF(2) affine solver, constant-hole templates,
 ;; and O(1) snippet DB (tools/ctil/src/holes.c, src/isel/holes.lisp, synth.lisp):
-;; 1. GF(2) affine C-vs-CL differential check (bit-reverse, AES affine, nonlinear reject).
+;; 1. GF(2) affine solver (bit-reverse, AES affine, nonlinear reject).
 ;; 2. Constant-hole template solver (xor, and, or, affine, pext, pdep).
 ;; 3. Snippet DB O(1) lookup + hole synthesis.
 ;; 4. SAT-hole CEGIS (SYNTH-SAT-HOLES): affine holes, bit-blend masks, magic
@@ -11,8 +11,8 @@
 (in-package :isel)
 (setq *print-pretty* nil)
 
-;; 1. GF(2) affine C vs CL reference
-(let ((diffs 0) (checked 0))
+;; 1. GF(2) affine solver
+(let ((affine 0) (checked 0))
   (labels ((make-lut (fn)
              (let ((v (make-array 256 :initial-element 0)))
                (dotimes (x 256 v) (setf (svref v x) (logand (funcall fn x) 255)))))
@@ -28,14 +28,12 @@
                       (lambda (x) (logior (ash (logand x #x0f) 4) (ash x -4)))
                       (lambda (x) (logand (* x x) 255))))
       (incf checked)
-      (let* ((lut (make-lut fn))
-             (cr (holes-gf2-affine lut))
-             (lr (holes-lisp-gf2-affine lut)))
-        (unless (equal cr lr) (incf diffs))))
+      (when (holes-gf2-affine (make-lut fn))
+        (incf affine)))
     (let* ((aes-lut (make-lut (lambda (x) (logxor x (rol8 x 1) (rol8 x 2) (rol8 x 3) (rol8 x 4) #x63))))
            (aes-fit (holes-gf2-affine aes-lut))
            (sq-fit (holes-gf2-affine (make-lut (lambda (x) (logand (* x x) 255))))))
-      (format t "gf2 affine diff (C vs Lisp): ~D cases, ~D diffs~%" checked diffs)
+      (format t "gf2 affine: ~D of ~D maps are affine~%" affine checked)
       (format t "gf2 AES affine imm=#x63: ~A, nonlinear x*x rejected: ~A~%"
               (and aes-fit (= (cdr aes-fit) #x63)) (null sq-fit)))))
 

@@ -1,4 +1,4 @@
-/* holes.h - constant-hole template solvers, GF(2) affine solver, pext/pdep,
+/* holes.h - constant-hole template solvers, GF(2) w-bit affine map, pext/pdep,
  * and O(1) snippet DB lookup (port of ucas src/find.c & src/cf_synth.c).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
@@ -40,14 +40,7 @@ int ctil_holes_pext(const int64_t *c, const int64_t *y, int np, int width,
 int ctil_holes_pdep(const int64_t *c, const int64_t *y, int np, int width,
                     uint64_t *mask_out, int *src, int *dst, int *nbits);
 
-/* ---- GF(2) affine solver (port of ucas/src/cf_synth.c:solve_affine) ---- */
-
-/* Evaluate Intel GF2P8AFFINEQB on byte x with 8x8 matrix A and xor byte imm. */
-uint8_t ctil_holes_gf2_eval(uint8_t x, uint64_t A, uint8_t imm);
-
-/* Given a 256-byte lookup table lut[0..255], solve exact GF(2) affine map
- * lut[x] == gf2p8affine(x, *mat_out, *imm_out) for ALL 256 inputs. Returns 1 iff exact. */
-int ctil_holes_gf2_affine(const uint8_t *lut256, uint64_t *mat_out, uint8_t *imm_out);
+/* ---- GF(2) w-bit affine map (the 8-bit solver is holes.lisp's HOLES-GF2-AFFINE) ---- */
 
 /* General w-bit (1..64) GF(2) affine map: given f(0) and f(1<<j) for j=0..w-1,
  * compute row bitmasks rows_out[0..w-1] such that bit i of f(x) = parity(rows_out[i] & x) ^ ((f0>>i)&1). */

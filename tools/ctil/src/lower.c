@@ -6153,6 +6153,14 @@ static lt *type_of_value(L v, L form)
 		return iv_negp(INT_IV(v)) ? lt_int(1, 64) : lt_int(0, 64);
 	if (SYMBOLP(v) && is_keyword(v))
 		return lt_k(LT_KW);
+	if (KIND(v) == K_PVEC && PVEC_N(v) > 0) {
+		/* a packed vector: its element type */
+		lt *t = lt_new(LT_ARRAY);
+		int ty = PVEC_TYPE(v);
+		t->elem = ty == PV_SINGLE ? lt_k(LT_F32) : ty == PV_DOUBLE ? lt_k(LT_F64) : lt_int(ty < 0, ty < 0 ? -ty : ty);
+		t->n = (long)PVEC_N(v);
+		return t;
+	}
 	if (KIND(v) == K_VEC && VEC_N(v) > 0) {
 		/* a simple-vector: its elements' one type (structs of one name, or integers, as wide as
 		 * every element needs; a struct element is stored in the array, as a struct slot is) */
@@ -6328,9 +6336,9 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 		break;
 	case LT_ARRAY: {
 		size_t i, n;
-		if (KIND(v) != K_VEC && KIND(v) != K_STR)
+		if (!arrp(v) && KIND(v) != K_STR)
 			ctil_error(form, "vector expected in array initialiser");
-		n = KIND(v) == K_VEC ? VEC_N(v) : STR_N(v);
+		n = arrp(v) ? arr_n(v) : STR_N(v);
 		if ((long)n != t->n)
 			ctil_error(form, "array initialiser has %zu elements, type says %ld", n, t->n);
 		/* trailing zeros are implicit in C; a boolean's zero is NIL, so an
@@ -6339,6 +6347,9 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 			while (n > 0 && (VEC_P(v)[n - 1] == NIL ||
 					 (INTP(VEC_P(v)[n - 1]) && iv_sign(INT_IV(VEC_P(v)[n - 1])) == 0)))
 				n--;
+		if (KIND(v) == K_PVEC && t->elem->k == LT_INT && PVEC_TYPE(v) != PV_SINGLE && PVEC_TYPE(v) != PV_DOUBLE)
+			while (n > 0 && pv_zero_at(v, n - 1))
+				n--;
 		sb_add(b, "{");
 		for (i = 0; i < n; i++) {
 			if (i)
@@ -6346,7 +6357,7 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 			if (KIND(v) == K_STR)
 				sb_printf(b, "%u", (unsigned char)STR_P(v)[i]);
 			else
-				emit_init(b, VEC_P(v)[i], t->elem, form);
+				emit_init(b, arr_ref(v, i), t->elem, form);
 		}
 		if (!n) {
 			/* A wide array element is itself an aggregate in C. */
@@ -6361,6 +6372,40 @@ static void emit_init(sbuf *b, L v, lt *t, L form)
 	default:
 		ctil_error(form, "unsupported global initialiser type %s", lt_str(t));
 	}
+}
+
+static int value_zero(L v, lt *t);
+static int leaf_same(L a, L b, lt *t);
+
+/* whether a packed vector V's bytes say what value_zero and leaf_same say of its elements as leaves of
+ * type T: an integer type that is not wide, or a float of the same kind. Then two elements are the same leaf
+ * when their bytes are, and a zero leaf when its bytes are all zero; else each element is read as a value */
+static int pv_raw(L v, lt *t)
+{
+	int ty = PVEC_TYPE(v);
+	if (ty == PV_SINGLE)
+		return t->k == LT_F32;
+	if (ty == PV_DOUBLE)
+		return t->k == LT_F64;
+	return t->k == LT_INT && !is_wide_t(t);
+}
+
+/* element I of vector V (of either kind) is a zero leaf of type T */
+static int elt_zero(L v, size_t i, lt *t)
+{
+	if (KIND(v) == K_PVEC && pv_raw(v, t))
+		return pv_zero_at(v, i);
+	return value_zero(arr_ref(v, i), t);
+}
+
+/* elements I and J of vector V (of either kind) are the same leaf of type T (leaf_same) */
+static int elt_same(L v, size_t i, size_t j, lt *t)
+{
+	if (KIND(v) == K_PVEC && pv_raw(v, t)) {
+		size_t w = pv_size(PVEC_TYPE(v));
+		return !memcmp((const char *)PVEC_P(v) + i * w, (const char *)PVEC_P(v) + j * w, w);
+	}
+	return leaf_same(arr_ref(v, i), arr_ref(v, j), t);
 }
 
 /* a value every leaf of which is zero: C takes one {0} for such a value, which no compiler
@@ -6387,14 +6432,14 @@ static int value_zero(L v, lt *t)
 		return d == 0.0 && !signbit(d);
 	}
 	case LT_ARRAY:
-		if (KIND(v) == K_VEC) {
+		if (arrp(v)) {
 			/* one {0} stands for a value only when emit_init writes every leaf as
 			   zero, and it takes a vector of exactly the type's length: another
 			   length is emit_init's to refuse, so this does not decide it */
-			if ((long)VEC_N(v) != t->n)
+			if ((long)arr_n(v) != t->n)
 				return 0;
-			for (i = 0; i < VEC_N(v); i++)
-				if (!value_zero(VEC_P(v)[i], t->elem))
+			for (i = 0; i < arr_n(v); i++)
+				if (!elt_zero(v, i, t->elem))
 					return 0;
 			return 1;
 		}
@@ -6568,28 +6613,27 @@ static long gzero_stores(sbuf *b, const char *lhs, L v, lt *t, L sname, long cou
 			}
 			return count;
 		}
-		if (KIND(v) != K_VEC || (long)VEC_N(v) != t->n)
+		if (!arrp(v) || (long)arr_n(v) != t->n)
 			return -1;
 		n = t->n;
 		for (i = 0; i < n; i = j) {
-			L e = VEC_P(v)[i];
-			for (j = i + 1; j < n && leaf_same(e, VEC_P(v)[j], t->elem); j++)
+			for (j = i + 1; j < n && elt_same(v, (size_t)i, (size_t)j, t->elem); j++)
 				;
 			/* a run of two or more is of scalar leaves (leaf_same joins no other kind),
 			   and a run of zeros has nothing to store */
-			if (j - i > 1 && value_zero(e, t->elem))
+			if (j - i > 1 && elt_zero(v, (size_t)i, t->elem))
 				continue;
 			if (j - i >= GZERO_RUN) {
 				if (count >= GZERO_MAX)
 					return -1;
 				sb_printf(b, "\tfor (size_t i = %ld; i < %ld; i++)\n\t\t%s[i] = ", i, j, lhs);
-				emit_init(b, e, t->elem, form);
+				emit_init(b, arr_ref(v, (size_t)i), t->elem, form);
 				sb_add(b, ";\n");
 				count++;
 				continue;
 			}
 			for (; i < j; i++) {
-				count = gzero_stores(b, fmt("%s[%ld]", lhs, i), VEC_P(v)[i], t->elem,
+				count = gzero_stores(b, fmt("%s[%ld]", lhs, i), arr_ref(v, (size_t)i), t->elem,
 						     t->elem->k == LT_STRUCT ? t->elem->sname : ABSENT, count, form);
 				if (count < 0)
 					return -1;

@@ -175,12 +175,9 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    Tools (outside the repository, on fbsd-srv): ~/.cache/ps5-stubs/BATCH.md (the brief), gamelibs.txt (the
    list), gfclass.txt (each missing function's class), remain.py BUILD LIB... (what is left of a library in a
    build's kit.c), batches.txt (the order). Being done (2026-12-10):
-   libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2;
-   libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent,
-   libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2;
-   libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2;
-   libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent,
-   libSceIme, libSceCommonDialog, libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*.
+   libSceRudp, libSceRtc, libSceUlt, libSceFiber, libSceFios2; libSceVideoOut(Secondary), libSceSdma; the
+   audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent, libSceIme, libSceCommonDialog,
+   libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*.
    Not taken: libSceLibcInternal (~1,180), every libSceNp* not done, libSceFont*,
    libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
    The HLE table holds up to 32768 functions (hle.lisp, +hle-max+).

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ipclist: Horizon's IPC interfaces and commands as xspe's Lisp declares them, collected without Lisp.
+"""ipclist: the IPC interfaces and commands of the Switch (Horizon) and the 3DS as xspe's Lisp declares them,
+collected without Lisp.
 
-Usage: ipclist.py [--sizes] DIR...
+Usage: ipclist.py [--sizes | --ctr-sizes] DIR...
 
 Reads each .lisp file under each DIR (sorted) as s-expressions and collects the top-level forms
 (src/sys/horizon/ipc/README.md, "Declarations"):
@@ -12,11 +13,21 @@ Reads each .lisp file under each DIR (sorted) as s-expressions and collects the 
   (defipc-type "Name" TYPE)
   (defipc-command "Interface" ID "Name" :args (...) :buffers (...) ... BODY...)
 
+and the 3DS's (src/sys/ctr/README.md, "IPC and the services"):
+
+  (defctr-interface "name" :services ("srv:" ...) :commands ())
+  (ctr-alias "service" "name")
+  (defctr-command "Interface" ID "Name" :args (...) :outs (...) :out-handles (...) BODY...)
+  (defctr-raw-command "Interface" ID (NORMAL TRANSLATE) BODY...)
+
 It prints them as JSON: {"interfaces": [{"name", "services", "fallback", "commands": [{"id", "name",
-"prototype", "body"}]}], "types": {...}}, the interfaces in load order as far as the files' order gives it.
+"prototype", "body"}]}], "types": {...}, "ctr": [{"name", "services", "commands": [...], "raw": [{"id",
+"normal", "translate"}]}]}, the interfaces in load order as far as the files' order gives it.
 With --sizes it prints instead one line for each command, "INTERFACE<TAB>ID<TAB>NAME<TAB>IN<TAB>OUT", sorted:
 the raw sizes of the request and the reply as iface.lisp lays them out (the test horizon_ipclist compares them
-with the Lisp tables).
+with the Lisp tables). With --ctr-sizes, one line for each 3DS command declared with a prototype,
+"INTERFACE<TAB>ID<TAB>NAME<TAB>NORMAL<TAB>TRANSLATE<TAB>REPLY-NORMAL<TAB>REPLY-TRANSLATE", sorted: the header's
+word counts as src/sys/ctr/ipc/iface.lisp lays the command out (the test ctr_ipclist).
 """
 import json
 import os
@@ -186,9 +197,30 @@ def raw_size(items, types, unsorted):
     return off
 
 
+CTR_WORDS = {"U32": 1, "U64": 2, "PID": 0}
+
+
+def ctr_words(spec):
+    return spec[1] // 4 if isinstance(spec, list) else CTR_WORDS[spec]
+
+
+def ctr_counts(p):
+    """(normal, translate, reply-normal, reply-translate) of a DEFCTR-COMMAND's prototype"""
+    args = p.get("args", [])
+    pid = any(a[1] == "PID" for a in args)
+    runs, prev = 0, None
+    for h in p.get("out-handles", []):
+        if h[1] != prev:
+            runs += 1
+        prev = h[1]
+    return (sum(ctr_words(a[1]) for a in args), 2 if pid else 0,
+            1 + sum(ctr_words(a[1]) for a in p.get("outs", [])), len(p.get("out-handles", [])) + runs)
+
+
 def collect(dirs):
     ifaces, order, types, aliases = {}, [], {}, []
     pending = []
+    ctr, ctr_order, ctr_aliases, ctr_pending = {}, [], [], []
     for d in dirs:
         for root, _, files in sorted(os.walk(d)):
             for fn in sorted(files):
@@ -218,6 +250,16 @@ def collect(dirs):
                         types[form[1]] = type_size(form[2], types)
                     elif head == "DEFIPC-COMMAND":
                         pending.append(form)
+                    elif head == "DEFCTR-INTERFACE":
+                        p, _ = plist(form[2:])
+                        svcs = p.get("services", [])
+                        ctr[form[1]] = {"name": form[1], "services": svcs if isinstance(svcs, list) else [],
+                                        "commands": [], "raw": []}
+                        ctr_order.append(form[1])
+                    elif head == "CTR-ALIAS":
+                        ctr_aliases.append((form[1], form[2]))
+                    elif head in ("DEFCTR-COMMAND", "DEFCTR-RAW-COMMAND"):
+                        ctr_pending.append(form)
     for form in pending:
         p, body = plist(form[4:])
         unsorted = bool(p.get("unsorted"))
@@ -228,23 +270,40 @@ def collect(dirs):
             "prototype": {k: to_json(v) for k, v in p.items()}})
     for svc, name in aliases:
         ifaces[name]["services"].append(svc)
-    return [ifaces[n] for n in order], types
+    for form in ctr_pending:
+        if form[0] == "DEFCTR-RAW-COMMAND":
+            ctr[form[1]]["raw"].append({"id": form[2], "normal": form[3][0], "translate": form[3][1]})
+            continue
+        p, body = plist(form[4:])
+        n, t, rn, rt = ctr_counts(p)
+        ctr[form[1]]["commands"].append({"id": form[2], "name": form[3], "body": bool(body), "normal": n,
+                                         "translate": t, "reply-normal": rn, "reply-translate": rt,
+                                         "prototype": {k: to_json(v) for k, v in p.items()}})
+    for svc, name in ctr_aliases:
+        ctr[name]["services"].append(svc)
+    return [ifaces[n] for n in order], types, [ctr[n] for n in ctr_order]
 
 
 def main():
     args = sys.argv[1:]
-    sizes = bool(args) and args[0] == "--sizes"
-    if sizes:
+    mode = args[0] if args and args[0] in ("--sizes", "--ctr-sizes") else None
+    if mode:
         args = args[1:]
     if not args:
         sys.exit(__doc__)
-    ifaces, types = collect(args)
-    if sizes:
+    ifaces, types, ctr = collect(args)
+    if mode == "--ctr-sizes":
+        lines = sorted("%s\t%d\t%s\t%d\t%d\t%d\t%d" % (f["name"], c["id"], c["name"], c["normal"], c["translate"],
+                                                     c["reply-normal"], c["reply-translate"])
+                       for f in ctr for c in f["commands"])
+        sys.stdout.write("".join(l + "\n" for l in lines))
+    elif mode == "--sizes":
         lines = sorted("%s\t%d\t%s\t%d\t%d" % (f["name"], c["id"], c["name"], c["in"], c["out"])
                        for f in ifaces for c in f["commands"])
         sys.stdout.write("".join(l + "\n" for l in lines))
     else:
-        json.dump({"interfaces": ifaces, "types": {k: {"size": v[0], "align": v[1]} for k, v in types.items()}},
+        json.dump({"interfaces": ifaces, "types": {k: {"size": v[0], "align": v[1]} for k, v in types.items()},
+                   "ctr": ctr},
                   sys.stdout, indent=1)
         sys.stdout.write("\n")
 

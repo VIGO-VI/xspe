@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The IPC declarations collected without Lisp (tools/ipclist/ipclist.py --sizes on src/sys/horizon) against the
-# compile-time table that ctil makes from them (ipclist.lisp): each command, its raw sizes, the same.
-# cmake -DCTIL=... -DPYTHON=... -DIPCLIST=... -DDIR=... "-DINPUT=a.lisp;..." -DOUT=<folder> -P ipclist.cmake
+# compile-time table that ctil makes from them (ipclist.lisp): each command, its raw sizes, the same. With
+# -DMODE=--ctr-sizes, the 3DS's (tests/sys/ctr/ipclist.lisp): each command, its header's word counts.
+# cmake -DCTIL=... -DPYTHON=... -DIPCLIST=... -DDIR=... "-DINPUT=a.lisp;..." -DOUT=<folder> [-DMODE=...] -P ipclist.cmake
+if(NOT MODE)
+    set(MODE --sizes)
+endif()
 execute_process(COMMAND ${CTIL} --eval ${INPUT} OUTPUT_VARIABLE lisp ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil failed (${rc}): ${err}")
 endif()
-execute_process(COMMAND ${PYTHON} ${IPCLIST} --sizes ${DIR} OUTPUT_VARIABLE py ERROR_VARIABLE err RESULT_VARIABLE rc)
+execute_process(COMMAND ${PYTHON} ${IPCLIST} ${MODE} ${DIR} OUTPUT_VARIABLE py ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ipclist.py failed (${rc}): ${err}")
 endif()

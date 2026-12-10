@@ -1,13 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The Nintendo 3DS (src/sys/ctr), in a build of it (XSPE_MACHINE=ctr):
-# - ctr_ipc_regen (XSPE_REGEN): the committed interface table (src/sys/ctr/ipc/gen/ifaces.lisp) against a fresh
-#   run of tools/swipcgen --ctr on the .swipc files xspe keeps (cmake/ctr.cmake), with the Switch's regen.cmake.
-if(XSPE_MACHINE STREQUAL "ctr" AND XSPE_REGEN AND TARGET swipcgen)
-    add_test(NAME ctr_ipc_regen
-        COMMAND ${CMAKE_COMMAND} -DSWIPCGEN=$<TARGET_FILE:swipcgen> "-DARGS=${XSPE_CTR_SWIPCGEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/ctr-swipcgen
-            -DREF=${PROJECT_SOURCE_DIR}/src/sys/ctr/ipc/gen/ifaces.lisp
-            -P ${PROJECT_SOURCE_DIR}/tests/sys/horizon/regen.cmake)
+# The Nintendo 3DS (src/sys/ctr), in a build of it (XSPE_MACHINE=ctr).
+# The IPC declarations as an outside tool collects them (tools/ipclist --ctr-sizes) against ctil's table of
+# them: the kit's files up to the services' dispatch (src/sys/ctr/kernel/last.lisp), then ipclist.lisp
+if(XSPE_MACHINE STREQUAL "ctr")
+    list(FIND XSPE_LISP ${PROJECT_SOURCE_DIR}/src/sys/ctr/kernel/last.lisp ctr_last)
+    if(ctr_last GREATER 0)
+        list(SUBLIST XSPE_LISP 0 ${ctr_last} ctr_ipc_in)
+        find_program(XSPE_PYTHON3 python3)
+        add_test(NAME ctr_ipclist
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPYTHON=${XSPE_PYTHON3} -DMODE=--ctr-sizes
+                -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py -DDIR=${PROJECT_SOURCE_DIR}/src/sys/ctr
+                "-DINPUT=${ctr_ipc_in};${CMAKE_CURRENT_LIST_DIR}/ipclist.lisp" -DOUT=${CMAKE_CURRENT_BINARY_DIR}
+                -P ${PROJECT_SOURCE_DIR}/tests/sys/horizon/ipclist.cmake)
+        set_tests_properties(ctr_ipclist PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+    endif()
 endif()
 # The LCDs' glue (src/sys/ctr/gpulcd.lisp, with lcdfix.lisp standing in for the presenter's picture, so no
 # machine build is needed): frame buffers given by their virtual addresses, as GSP's SetBufferSwap takes them,

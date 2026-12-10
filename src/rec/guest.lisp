@@ -398,6 +398,28 @@
 ;;; on through links. It defines *rec-enabled*, rec-link-pending, rec-chain-room, rec-run-one, rec-run,
 ;;; rec-reference-run, rec-reference-block and rec-reference-chain (docs/rec.md, "Solver strategies").
 
+;;; ---- block ends from the semantics ---------------------------------------------------------------------
+;;; A block ends at an instruction that may change the flow of control: one whose semantics name the next pc's
+;;; place (DEFCONTROL :npc: a branch writes it), or that always raises (a RAISE at its body's top level: SVC, BRK).
+;;; Ending there only avoids translating code past it: an instruction that branches or raises leaves its block at
+;;; run time anyway. A guest's :ends-block-p takes these and adds only what its glue knows besides.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-names-npc-p (insn state)
+    "does INSN's semantics name STATE's next-pc place (DEFCONTROL :npc)?"
+    (let ((name (symbol-name (car (getf (find-control state) :npc)))))
+      (labels ((npc-p (x)
+                 (cond ((symbolp x) (and x (string= (symbol-name x) name)))
+                       ((atom x) nil)
+                       ((eq (car x) 'quote) nil)
+                       (t (or (npc-p (car x)) (npc-p (cdr x)))))))
+        (npc-p (isel::insn-canon insn)))))
+
+  (defun rec-always-raises-p (insn)
+    "does INSN raise whatever its fields: a RAISE among its body's top-level forms?"
+    (some (lambda (f) (and (consp f) (symbolp (car f)) (string= (symbol-name (car f)) "RAISE")))
+          (insn-body insn))))
+
 (defmacro define-rec-run-loops (guest &key step (run-chain 'host-code-run-chain) no-block-at)
   "GUEST's run loops and their reference (above)"
   (let* ((c (guest-context guest))

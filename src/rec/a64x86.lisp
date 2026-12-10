@@ -55,14 +55,7 @@
      (SVC, BRK, HLT, UDF)? Ending blocks there only avoids translating code past them: an instruction
      that raises for some of its fields (an undefined shift, a system register EL0 has not) leaves its
      block at run time when it does, so it ends none, and the blocks of the code around it stay whole"
-    (labels ((npc-p (x)
-               (cond ((symbolp x) (and x (string= (symbol-name x) "A64-NPC")))
-                     ((atom x) nil)
-                     ((eq (car x) 'quote) nil)
-                     (t (or (npc-p (car x)) (npc-p (cdr x)))))))
-      (or (npc-p (isel::insn-canon insn))
-          (some (lambda (f) (and (consp f) (symbolp (car f)) (string= (symbol-name (car f)) "RAISE")))
-                (insn-body insn))))))
+    (or (rec-names-npc-p insn 'a64) (rec-always-raises-p insn))))
 
 (defmacro a64-step-body (fn)
   "one A64 instruction (its function FN) as a64-step runs it at EL0, the decoding done: true when the block must be

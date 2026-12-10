@@ -40,13 +40,8 @@
   (defun cbc-ends-block-p (insn)
     "does INSN change the flow of control: a branch, a call, a jump through a register (they write
      npc), halt, or sys (it leaves the machine)?"
-    (labels ((npc-p (x)
-               (cond ((symbolp x) (and x (string= (symbol-name x) "CBC-NPC")))
-                     ((atom x) nil)
-                     ((eq (car x) 'quote) nil)
-                     (t (or (npc-p (car x)) (npc-p (cdr x)))))))
-      (or (member (symbol-name (insn-name insn)) '("SYS" "HCALL" "HALT") :test #'string=)
-          (npc-p (isel::insn-canon insn))))))
+    (or (member (symbol-name (insn-name insn)) '("SYS" "HCALL" "HALT") :test #'string=)
+        (rec-names-npc-p insn 'cbc))))
 
 (defmacro cbc-step-body (fn)
   "one cbc instruction (its function FN) as cbc-step runs it, the decoding done: true when the block must be left

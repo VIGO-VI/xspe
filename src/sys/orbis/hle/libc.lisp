@@ -79,10 +79,12 @@
 (defhle "libc" "__cxa_guard_release" (g) (mem-write 8 g 1) 0)
 (defhle "libc" "__cxa_guard_abort" (g) 0)
 ;; the destructors __cxa_atexit would have kept: none, so finalizing runs nothing (CXXABI 3.3.5), nor
-;; does libkernel's pthread_cxa_finalize or libc's per-thread ones (_sceLibcInternalThreadAtexit keeps
-;; nothing, as atexit does; _sceLibcInternalThreadDtors runs what it kept)
+;; does libkernel's thread finalizer (NID kbw4UHHSYy0, (dso): [KYTYPS5] src/libs/libKernel.cpp calls it
+;; pthread_cxa_finalize, a name whose NID is another) or libc's per-thread ones
+;; (_sceLibcInternalThreadAtexit keeps nothing, as atexit does; _sceLibcInternalThreadDtors runs what it
+;; kept)
 (defhle "libc" "__cxa_finalize" (dso) 0)
-(defhle "libkernel" "pthread_cxa_finalize" (dso) 0)
+(defhle "libkernel" "#kbw4UHHSYy0" (dso) 0)
 (defhle "libSceLibcInternalExt" "_sceLibcInternalThreadAtexit" (fn arg) 0)
 (defhle "libSceLibcInternalExt" "_sceLibcInternalThreadDtors" () 0)
 ;; two imports of libc.prx's from libSceLibcInternalExt whose names are not known: they log and return 0

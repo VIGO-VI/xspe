@@ -2,18 +2,17 @@
 ;;;; (port of ucas src/fuse.c).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; ISA-neutral interface to ctil's C engine (tools/ctil/src/fuse.c:
-;;;; %FUSE-DEMANDED, %FUSE-RANGES, %FUSE-COVER), with a Common Lisp reference
-;;;; for ECL (#-ctil), plus FUSE-SIMPLIFY-DEMANDED which uses backward
-;;;; demanded-bit masks to eliminate provably dead inner WRAP and LOGAND masks.
+;;;; The range, known-bit, demanded-bit and block-contract analyses are
+;;;; written here in Common Lisp. The cover is ctil's C engine
+;;;; (tools/ctil/src/fuse.c: %FUSE-COVER), with a Common Lisp model for ECL
+;;;; (#-ctil). FUSE-SIMPLIFY-DEMANDED uses backward demanded-bit masks to
+;;;; eliminate provably dead inner WRAP and LOGAND masks.
 
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(fuse-demanded fuse-ranges fuse-cover fuse-lisp-cover-live
             fuse-known-bits fuse-block-contracts
-            fuse-lisp-demanded fuse-lisp-ranges
-            fuse-lisp-known-bits fuse-lisp-block-contracts
             fuse-simplify-demanded fuse-simplify-known-bits)))
 
   (defun fuse-wmask (w)
@@ -33,9 +32,9 @@
   (defun fuse-lowmask (d)
     (if (= d 0) 0 (1- (ash 1 (integer-length d)))))
 
-  (defun fuse-lisp-demanded (nodes widths)
-    "Common Lisp reference for %FUSE-DEMANDED (matches tools/ctil/src/fuse.c
-     and ucas/src/fuse.c:fg_demanded)."
+  (defun fuse-demanded (nodes widths)
+    "Backward demanded-bit masks per node -> vector of uint64 (as
+     ucas/src/fuse.c:fg_demanded)."
     (let* ((v (if (vectorp nodes) nodes (coerce nodes 'vector)))
            (wv (if (vectorp widths) widths (coerce widths 'vector)))
            (n (length v))
@@ -133,8 +132,8 @@
                    (setf (svref dem x) (svref full x)))))))))
       dem))
 
-  (defun fuse-lisp-ranges (nodes tlo thi)
-    "Common Lisp reference for %FUSE-RANGES (matches tools/ctil/src/fuse.c)."
+  (defun fuse-ranges (nodes tlo thi)
+    "Sound interval bounds per node -> (ranged-vec lo-vec hi-vec)."
     (let* ((v (if (vectorp nodes) nodes (coerce nodes 'vector)))
            (lo-v (if (vectorp tlo) tlo (coerce tlo 'vector)))
            (hi-v (if (vectorp thi) thi (coerce thi 'vector)))
@@ -206,19 +205,9 @@
               (setf (svref lo i) nlo (svref hi i) nhi (svref ranged i) t)))))
       (list ranged lo hi)))
 
-  (defun fuse-known-bits (nodes widths &optional in-k0 in-k1)
-    "Forward sound known-bits per node -> (k0-vec k1-vec)."
-    #+ctil (%fuse-known-bits nodes widths in-k0 in-k1)
-    #-ctil (fuse-lisp-known-bits nodes widths in-k0 in-k1))
-
-  (defun fuse-block-contracts (nodes widths tlo thi in-k0 in-k1 root-dem)
-    "Joint block-level range + known-bits + demanded-bit contract analysis
-     -> (ranged-vec lo-vec hi-vec k0-vec k1-vec dem-vec)."
-    #+ctil (%fuse-block-contracts nodes widths tlo thi in-k0 in-k1 root-dem)
-    #-ctil (fuse-lisp-block-contracts nodes widths tlo thi in-k0 in-k1 root-dem))
-
-  (defun fuse-lisp-known-bits (nodes widths &optional in-k0 in-k1 ranged lo hi)
-    "Common Lisp reference for %FUSE-KNOWN-BITS (matches tools/ctil/src/fuse.c)."
+  (defun fuse-known-bits (nodes widths &optional in-k0 in-k1 ranged lo hi)
+    "Forward sound known-bits per node -> (k0-vec k1-vec). RANGED, LO and HI
+     (from FUSE-RANGES) also give known bits."
     (let* ((v (if (vectorp nodes) nodes (coerce nodes 'vector)))
            (wv (if (vectorp widths) widths (coerce widths 'vector)))
            (ik0 (and in-k0 (if (vectorp in-k0) in-k0 (coerce in-k0 'vector))))
@@ -354,18 +343,19 @@
                     k1 (logand k1 (lognot bad) fm)))
             (setf (svref vk0 i) k0 (svref vk1 i) k1))))))
 
-  (defun fuse-lisp-block-contracts (nodes widths tlo thi in-k0 in-k1 root-dem)
-    "Common Lisp reference for %FUSE-BLOCK-CONTRACTS (matches tools/ctil/src/fuse.c)."
+  (defun fuse-block-contracts (nodes widths tlo thi in-k0 in-k1 root-dem)
+    "Joint block-level range + known-bits + demanded-bit contract analysis
+     -> (ranged-vec lo-vec hi-vec k0-vec k1-vec dem-vec)."
     (let* ((v (if (vectorp nodes) nodes (coerce nodes 'vector)))
            (wv (if (vectorp widths) widths (coerce widths 'vector)))
            (rd (and root-dem (if (vectorp root-dem) root-dem (coerce root-dem 'vector))))
            (n (length v))
-           (rres (if (and tlo thi) (fuse-lisp-ranges v tlo thi)
+           (rres (if (and tlo thi) (fuse-ranges v tlo thi)
                      (list (make-array n :initial-element nil)
                            (make-array n :initial-element 0)
                            (make-array n :initial-element 0))))
            (ranged (first rres)) (lo (second rres)) (hi (third rres))
-           (kres (fuse-lisp-known-bits v wv in-k0 in-k1 ranged lo hi))
+           (kres (fuse-known-bits v wv in-k0 in-k1 ranged lo hi))
            (vk0 (first kres)) (vk1 (second kres))
            (uses (make-array n :initial-element 0))
            (full (make-array n :initial-element 0))
@@ -475,16 +465,6 @@
                    (setf (svref dem x) (svref full x)))))))))
       (list ranged lo hi vk0 vk1 dem)))
 
-  (defun fuse-demanded (nodes widths)
-    "Backward demanded-bit masks per node -> vector of uint64."
-    #+ctil (%fuse-demanded nodes widths)
-    #-ctil (fuse-lisp-demanded nodes widths))
-
-  (defun fuse-ranges (nodes tlo thi)
-    "Sound interval bounds per node -> (ranged-vec lo-vec hi-vec)."
-    #+ctil (%fuse-ranges nodes tlo thi)
-    #-ctil (fuse-lisp-ranges nodes tlo thi))
-
   (defun fuse-lisp-cover-live (nodes by)
     "Common Lisp reference for ctil_fg_cover_live: the registers that NODES,
      covered as BY says (a node's absorbing root, or -1), need at once ->
@@ -534,7 +514,7 @@
                                 0)))
                (list (+ tot (* spills (if regs (max 0 (car regs)) 0))) eff fz by live spills))))
 
-  ;; ---- demanded-bit expression simplification (using C %FUSE-DEMANDED) ----
+  ;; ---- demanded-bit expression simplification (using FUSE-DEMANDED) ----
 
   (defun fuse-i64-const-p (x)
     (and (integerp x) (>= x (- (ash 1 63))) (< x (ash 1 64))))

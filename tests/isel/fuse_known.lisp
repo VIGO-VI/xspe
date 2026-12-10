@@ -1,12 +1,13 @@
 ;;;; fuse_known.lisp - tests for forward known-bits & block-level contracts
-;;;; (tools/ctil/src/fuse.c + src/isel/fuse.lisp), checking C vs CL parity
-;;;; and SAT equivalence (PROVE-SAME) of FUSE-SIMPLIFY-KNOWN-BITS.
+;;;; (src/isel/fuse.lisp), and SAT equivalence (PROVE-SAME) of
+;;;; FUSE-SIMPLIFY-KNOWN-BITS.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 
 (in-package :isel)
 (setq *print-pretty* nil)
 
-;; 1. C vs Common Lisp parity on known-bits & block-level contracts
+;; 1. Facts of the block-level contracts: range to known bits, known bits to
+;;    range, and the dead flag
 (let* ((nodes (vector
                (list :var   -1 -1 -1 0 0.0 -1 0 0)
                (list :var   -1 -1 -1 0 0.0 -1 0 0)
@@ -25,15 +26,7 @@
        (ik0    (vector 0 #xFFF8 0 0 0 0 0 0 0 0 0))
        (ik1    (vector 0 1 0 0 0 0 0 0 0 0 0))
        (rdem   (vector 0 0 0 0 0 0 0 0 #xFF 0 0))
-       (kc (fuse-known-bits nodes widths ik0 ik1))
-       (kl (fuse-lisp-known-bits nodes widths ik0 ik1))
-       (bc (fuse-block-contracts nodes widths tlo thi ik0 ik1 rdem))
-       (bl (fuse-lisp-block-contracts nodes widths tlo thi ik0 ik1 rdem)))
-  (flet ((vl-eq (a b)
-           (equal (mapcar (lambda (v) (coerce v 'list)) a)
-                  (mapcar (lambda (v) (coerce v 'list)) b))))
-    (format t "parity known-bits: ~A~%" (vl-eq kc kl))
-    (format t "parity block-contracts: ~A~%" (vl-eq bc bl)))
+       (bc (fuse-block-contracts nodes widths tlo thi ik0 ik1 rdem)))
   (format t "range->k0 n0=#x~X kbits->range n1=[~D,~D] dead-flag n9=~D~%"
           (svref (fourth bc) 0)
           (svref (second bc) 1) (svref (third bc) 1)

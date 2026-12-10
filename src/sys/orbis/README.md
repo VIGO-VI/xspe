@@ -38,6 +38,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/devsvc.lisp` | libSceBluetoothHid, the device service (libSceMbus), the input method's keyboard type and libSceKeyboard, with no device attached ([KYTYPS5], [ANYPS5]) |
 | `hle/playgo.lisp` | libScePlayGo: the game fully installed, no chunk table read (Open answers NOT_STARTED) ([KYTYPS5]) |
 | `hle/gesture.lisp` | libSceSystemGesture: the touch pad opens, recognizers find no gesture ([KYTYPS5], [ANYPS5]) |
+| `hle/razor.lisp` | libSceRazorCpu, the profiler's CPU markers with no capture: markers, tags and signals accepted (0), the initialisation, the data-tag storage, a capture that cannot start ([KYTYPS5], [ANYPS5]) |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
 ## Writing an HLE function

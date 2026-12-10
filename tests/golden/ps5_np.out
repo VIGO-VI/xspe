@@ -1,0 +1,84 @@
+sceNpCreateRequest 20000001
+sceNpCreateRequest 20000002
+sceNpCheckPremium 80550006
+sceNpCheckPremium, a size too small 80550011
+sceNpDeleteRequest 0
+sceNpDeleteRequest again 80550014
+sceNpDeleteRequest 0
+sceNpHasSignedUp 0
+  0
+sceNpRegisterStateCallbackA 1
+sceNpRegisterStateCallbackA, the same 80550008
+sceNpUnregisterStateCallbackA 1 0
+sceNpUnregisterStateCallbackA 1 again 80550009
+sceNpUnregisterStateCallbackA 9 80550015
+sceNpUnregisterNpReachabilityStateCallback 80550009
+sceNpAuthCreateRequest 10000001
+sceNpAuthGetAuthorizationCodeV3 80550006
+sceNpAuthGetAuthorizationCodeV3 again 80550301
+sceNpAuthGetAuthorizationCodeV3, no scope 80550301
+sceNpAuthDeleteRequest 0
+sceNpAuthDeleteRequest again 80550306
+sceNpCommerceDialogOpen2, not initialized 80B8000A
+sceNpCommerceDialogInitialize 0
+sceNpCommerceDialogInitialize again 80B80004
+sceNpCommerceDialogOpen2, no base 80B8000A
+sceNpCommerceDialogGetResult, not finished 80B80005
+commerce: the store dialog closes at once (offline), cancelled by the user
+sceNpCommerceDialogOpen2 0
+sceNpCommerceDialogUpdateStatus 3
+sceNpCommerceDialogGetResult 1
+  result 1 authorized 0 userData 1234
+sceNpCommerceDialogTerminate 0
+sceNpGameIntentReceiveIntent 80553806
+  userId FFFFFFFF
+sceNpGameIntentGetPropertyValueString 0
+  act\"01
+  in 7 bytes 80553805
+  a number 80553807
+  not there 80553807
+sceNpEntitlementAccessGetSkuFlag 0
+  sku 3
+sceNpEntitlementAccessGenerateTransactionId, not initialized 817D0001
+sceNpEntitlementAccessInitialize 0
+sceNpEntitlementAccessGenerateTransactionId 0
+  0000000000000000000000000000000000000000000000000000000000000001
+sceNpEntitlementAccessGetAddcontEntitlementInfoList 0
+  hits 0
+sceNpEntitlementAccessRequestUnifiedEntitlementInfoList 0
+  request 1
+sceNpEntitlementAccessPollServiceEntitlementInfo, the wrong kind 817D0002
+sceNpEntitlementAccessDeleteRequest 0
+sceNpEntitlementAccessAbortRequest, deleted 817D0015
+sceNpEntitlementAccessRequestUnifiedEntitlementInfoList, the wrong type 817D0002
+sceNpEntitlementAccessRequestUnifiedEntitlementInfo 0
+sceNpEntitlementAccessPollUnifiedEntitlementInfo 0
+  result 817D0007
+sceNpUniversalDataSystemCreateContext 0
+sceNpUniversalDataSystemCreateEvent 0
+sceNpUniversalDataSystemPostEvent, not registered 80553120
+sceNpUniversalDataSystemRegisterContext 0
+sceNpUniversalDataSystemRegisterContext again 80553121
+sceNpUniversalDataSystemPostEvent, no _trophy_id 80553102
+sceNpUniversalDataSystemEventPropertyObjectSetString 0
+sceNpUniversalDataSystemEventToString 0
+  {} 3
+sceNpUniversalDataSystemDestroyEvent 0
+sceNpUniversalDataSystemDestroyEvent, freed 80553102
+sceNpUniversalDataSystemCreateEvent 0
+uds: events are accepted and dropped (no PSN); trophies unlock (said once)
+sceNpUniversalDataSystemPostEvent 0
+sceNpUniversalDataSystemDestroyContext 0
+sceNpUniversalDataSystemDestroyContext again 80553104
+sceNpSessionSignalingCreateContext2, not initialized 80553301
+sceNpSessionSignalingInitialize 0
+sceNpSessionSignalingCreateContext2 0
+  context 3E8
+sceNpSessionSignalingCreateContext2, the same user 80553307
+sceNpSessionSignalingGetConnectionStatus 8055330C
+sceNpSessionSignalingDestroyContext 0
+sceNpSessionSignalingCreateContext2 0
+  context 3F2
+sceNpSessionSignalingTerminate 0
+sceNetCtlGetNatInfo 80412108
+sceNetCtlGetNatInfo, a size of 12 80412111

@@ -5,6 +5,9 @@
   (:use :cl :core :isa.ppc :isa.rsx :sched)
   ;; from the file formats: SHA-1 (NIDs) and guest structs, exported again below
   (:import-from :lib #:sha1-bytes #:string-octets #:sha1-hex
+                ;; the guest address arenas (alloc.lisp's are the PS3's)
+                #:arena #:make-arena #:arena-base #:arena-count #:arena-used-bytes #:arena-max-granules #:arena-size
+                #:arena-reset #:arena-alloc #:arena-free #:arena-owns #:arena-holds
                 #:define-guest-struct #:guest-ref #:guest-set #:guest-offset #:guest-sizeof
                 ;; the platform's pads and audio sink
                 #:host-pad-state #:host-pad-axes #:host-audio-block #:host-audio-period

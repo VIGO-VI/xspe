@@ -10,6 +10,10 @@
     #:stage-base #:stage-size #:*stage-top* #:stage-reset #:stage-alloc #:stage-alloc-page
     #:path-name-start #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
     #:bytes-equal-ci #:put-table
+    ;; guest address arenas (arena.lisp)
+    #:arena #:make-arena #:arena-p #:arena-base #:arena-shift #:arena-count #:arena-used-bytes #:arena-len #:arena-used
+    #:arena-max-granules #:arena-size #:arena-reset #:arena-alloc #:arena-take #:arena-free #:arena-owns #:arena-holds
+    #:arena-start
     ;; DWARF call frame information and LSDAs (cfi.lisp, XSPE_CFI: loaded where a reader of frames is)
     #:cfi-hdr-open #:cfi-hdr-fde #:cfi-fde #:cfi-rows #:cfi-row-at #:cfi-lsda-open #:cfi-call-site #:cfi-uleb #:cfi-sleb
     #:cfi-ptr #:*cfi-fde-count* #:*cfi-eh-frame* #:*cfi-fn* #:*cfi-lo* #:*cfi-hi* #:*cfi-lsda* #:*cfi-pers* #:*cfi-sp*

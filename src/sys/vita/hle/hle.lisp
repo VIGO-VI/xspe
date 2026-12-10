@@ -103,7 +103,7 @@
     (let ((via (hook-check-via name plist *vita-vias* :import)))
       (hook-declare name (list :abi :aapcs32 :ret (getf plist :ret) :args (getf plist :args)
                                :variadic (or (getf plist :variadic) 0) :effects (or (getf plist :effects) :any)
-                               :via via))
+                               :via via :install (hook-check-install name plist '(:thunk) :thunk)))
       via))
 
   (defun vhle-typed (name nid plist body)

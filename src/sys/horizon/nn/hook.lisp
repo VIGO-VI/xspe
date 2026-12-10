@@ -11,7 +11,7 @@
 ;;;;
 ;;;;   (defhook HANDLER "SYMBOL" :family F :ret TYPE :args ((NAME TYPE) ...)
 ;;;;            [:key K :lo LO :hi HI] [:layouts ((STRUCT INDEX) ...)]
-;;;;            [:pure 1] [:pattern 1] [:a32 1] [:check NAME] [:via :patch|:import|:none]
+;;;;            [:pure 1] [:pattern 1] [:a32 1] [:check NAME] [:via :patch|:import|:none] [:install :thunk]
 ;;;;     BODY...)
 ;;;;   (defhook-family NAME)
 ;;;;   (defhook-struct "nn::os::X" SYMBOL INDEX :key K :lo LO :hi HI :size N :fields ((NAME TYPE OFFSET) ...))
@@ -103,7 +103,8 @@
                           :pure (or (getf plist :pure) 0) :check (getf plist :check)
                           :pattern (or (getf plist :pattern) 0) :a32 (or (getf plist :a32) 0)
                           :abi :aapcs64
-                          :via (hook-check-via symbol plist *hook-nx-vias* :any)))
+                          :via (hook-check-via symbol plist *hook-nx-vias* :any)
+                          :install (hook-check-install symbol plist '(:thunk) :thunk)))
       (when body
         (when (find h *hook-bodies* :key #'first)
           (error "DEFHOOK: ~A has a body already" h))

@@ -95,7 +95,7 @@
     (let ((via (hook-check-via name plist *orbis-vias* :import)))
       (hook-declare name (list :abi :sysv64 :lib lib :ret (getf plist :ret) :args (getf plist :args)
                                :variadic (or (getf plist :variadic) 0) :effects (or (getf plist :effects) :any)
-                               :via via))
+                               :via via :install (hook-check-install name plist '(:thunk) :thunk)))
       via)))
 
 (defmacro defhle (lib name &rest proto-and-body)

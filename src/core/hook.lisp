@@ -15,7 +15,8 @@
 ;;;;   :layouts ((STRUCT INDEX) ...) the struct layouts the body reads ((field STRUCT NAME), (struct-size STRUCT))
 ;;;;   :family F                   the group of functions the declaration is in (defhook-family)
 ;;;;   :effects E                  what the call may touch (below)
-;;;;   :via V                      how the hook is installed (below)
+;;;;   :via V                      how the hook's site is found (below)
+;;;;   :install I                  how a found site is taken over (below)
 ;;;;
 ;;;; A platform adds its own keys (the Switch's :key :lo :hi :pattern :a32
 ;;;; :check :pure, the Orbis libraries' :lib). The tables *HOOK-DECLS*
@@ -61,6 +62,15 @@
 ;;;; from its platform's default; a way the platform does not support is an
 ;;;; error at transpile time.
 ;;;;
+;;;; A site found by :patch (or later :match, a code pattern) is taken over
+;;;; (:install) :thunk (the entry, or the callers' calls, sent to a stub that
+;;;; enters the HLE: a trap or a jump), :inline (the HLE in place of the
+;;;; function's code, or of a call to it), or :any (the platform's cost
+;;;; model chooses for each site, later). An :import site is a thunk by
+;;;; nature. Each platform names the ways it supports (HOOK-CHECK-INSTALL):
+;;;; the Switch, the Orbis libraries and the Vita only :thunk (the Switch's
+;;;; trap at the entry, the NID thunks), their default.
+;;;;
 ;;;; Effects: a hook's effect is pessimistic by default (:effects :any, also
 ;;;; when the key is absent): the call may read and write any guest memory
 ;;;; and any state, and it clobbers what the caller-saved registers of its
@@ -82,7 +92,9 @@
 
   (defparameter *hook-effects* '(:any) "the effects a declaration may give: :any, the default, is pessimistic")
 
-  (defparameter *hook-vias* '(:any :none :import :patch) "the ways a hook may be installed (:via)")
+  (defparameter *hook-vias* '(:any :none :import :patch) "the ways a hook's site may be found (:via)")
+
+  (defparameter *hook-installs* '(:any :thunk :inline) "the ways a found site may be taken over (:install)")
 
   (defun hook-type-p (type) (and (member type *hook-types*) t))
 
@@ -143,6 +155,15 @@
       (unless (or (member via '(:any :none)) (member via supported))
         (error "~A: :via ~S, and the platform installs a hook only by ~S" where via supported))
       via))
+
+  (defun hook-check-install (where plist supported default)
+    "the :install of PLIST, or DEFAULT when it gives none; an error naming WHERE for a way that is not one of
+     *HOOK-INSTALLS* or that the platform (SUPPORTED, apart from :any) does not support"
+    (let ((ins (or (getf plist :install) default)))
+      (unless (member ins *hook-installs*) (error "~A: :install ~S is not one of ~S" where ins *hook-installs*))
+      (unless (or (eq ins :any) (member ins supported))
+        (error "~A: :install ~S, and the platform takes a site over only by ~S" where ins supported))
+      ins))
 
   (defun hook-declare (name plist)
     "record the declaration of the function NAME (a string), PLIST its prototype with its :abi"

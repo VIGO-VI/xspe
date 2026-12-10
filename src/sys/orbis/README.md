@@ -28,12 +28,45 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/posix.lisp` | libkernel's POSIX calls (open, read, write, mmap, rmdir, ftruncate, getdents, ioctl (ENOTTY), fcntl, _exit, cpuset_getaffinity (the six cores of a game), ... and their `_` system call wrappers: -1 and errno), the process's modules and parameters, debug exceptions |
 | `hle/thread.lisp` | the threads: a deterministic scheduler on the one CPU (time slices, blocking calls made again when woken: `thread-block`, `thread-wake`), mutexes, condition variables, rwlocks, semaphores, event flags, TSD, once |
 | `hle/libc.lisp` | the C library taking over the shipped `libc.prx`'s functions it defines: atexit and C++ guards, the heap (malloc, memalign, the mspaces, operator new), memory and string functions, formatted output |
-| `hle/math.lisp` | `<math.h>`'s functions the game imports (libc.prx computes them on the x87 stack, not modelled): the exact ones with core's IEEE primitives, the transcendental ones the host's; `defhle-fp` (hle.lisp) takes float parameters and results in the xmm registers |
+| `hle/math.lisp` | `<math.h>`'s functions the game imports (libc.prx computes them on the x87 stack, not modelled): the exact ones with core's IEEE primitives, the transcendental ones the host's; a float parameter or result (`:f32`, `:f64` in its prototype) is in the xmm registers |
 | `hle/services.lisp` | the system services a game initializes: UserService (user 1, its login event), AppContent, CommonDialog, Sysmodule (a game's own system modules, `sce_module/libSceNpToolkit.prx`..., load as guest code), SystemService, Ime (a keyboard that types nothing), DiscMap (no bitmap), signals and exception handlers (none delivered), Pad (host-pad-state), Move (none), AudioOut (paces the caller, plays nothing yet), Ajm (a context) |
 | `hle/net.lisp` | libkernel's BSD sockets (`__sys_socketex`, bind, listen, accept, connect, getsockname, sendto, recvfrom, poll; read, write and close of a socket): descriptors of kernel.lisp's table on the network state (src/lib/net.lisp, the run's `--net`, the console's loopback by default), FreeBSD's numbers and errno; a call that would block waits for a change of the state |
 | `hle/videoout.lisp` | libSceVideoOut: the main port, buffers, flips, flip and vblank events, statuses (the PS5's version 2 buffers are src/sys/ps5/hle/videoout.lisp's) |
 | `hle/savedata.lisp` | save data: a directory `ps4/savedata/1/<title id>/<dirName>` below KIT_FS_ROOT mounted at `/savedataN`; the search; the save data dialog, answered at once |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
+
+## Writing an HLE function
+
+Each library function is one top-level form, its prototype in the grammar of hooks that the
+platforms share (src/core/hook.lisp), then its body:
+
+```lisp
+(defhle "libc" "strlen" :ret :usize :args ((s :addr)) (c-strlen s))
+(defhle "libc" "sqrtf" :ret :f32 :args ((x :f32)) (fsqrt :f32 :rne x))
+(defhle-named "libkernel" "#O9beG7biDAs" "__pthread_cxa_finalize" :ret :void :args ((a :addr)) 0)
+(defhle-todo "libSceFoo" "sceFooInit" :ret :i32 :args () "sceFooTerm")
+```
+
+- `:ret` and each argument's type are formal types: `:void` (a result), `:bool`, `:u8` `:i8` `:u16` `:i16`
+  `:u32` `:i32` `:u64` `:i64`, `:usize` `:isize` (size_t, ssize_t), `:addr` (any pointer, a reference, a
+  struct passed by its address, a function pointer), `:f32` `:f64`. Take them from the function's C
+  prototype (AnyPS5's `core/libs/prx/*/include/Api.hpp` declarations, KytyPS5's definitions:
+  docs/refs.md [ANYPS5-SIGS], [KYTYPS5]); a struct by value has no type yet.
+- The ABI is System V x86-64 (`:sysv64`): integers in RDI RSI RDX RCX R8 R9, floats in XMM0-XMM7, the rest
+  on the stack (read only when the body names the argument). In the body an integer argument is a u64: a
+  uN zero-extended, an iN sign-extended to 64 bits (compare a negative one with `(wrap 64 -1)` or read
+  it with `(sext 32 x)`), a bool 0 or 1; a float is its bits. The body's value is the result: RAX for
+  integers and `:void`, XMM0 for floats.
+- `:variadic 1` for a function that takes `...`; the body reads the rest with `hle-arg` / `stack-arg`.
+- The defaults are the platform's and are not written: `:via :import` (the NID thunks; `:via :none`
+  declares a function and installs nothing), `:install :thunk`, `:effects :any` (pessimistic: the call may
+  read and write any guest memory).
+- `defhle-todo` names functions with no behaviour yet (logged once, 0); a name may carry its prototype.
+- One form per function, its name and prototype literal: `tools/ipclist/ipclist.py --hle` reads them
+  without Lisp, and the test `orbis_hookdecl` reads every file with ctil and compares (a malformed
+  prototype fails there, at its file and line, in about a minute and a half, no kit).
+- The older `(defhle LIB NAME (PARAMS) BODY...)` still works (every parameter a u64 in the integer
+  registers) for the macros that make defhle forms; write new functions in the typed form.
 
 ## The loader
 

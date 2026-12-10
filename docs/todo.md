@@ -432,6 +432,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      by the names). scePsmlMfsr2ReleaseContext and GetDispatchPackets refuse a handle that is not a
      context (INVALID_CONTEXT; KytyPS5 does not check). On the base PS5 every Init fails, so none of this
      runs.
+   - libSceGnmDriver (PS4, src/sys/ps4/hle/gnm.lisp): sceGnmMapComputeQueueWithPriority checks its arguments
+     and then answers #x80D170FF (no queue), as AnyPS5's NeoMode library does (its plain library maps one);
+     sceGnmMapComputeQueue and DingDong stay TODO, so no compute ring runs. The indirect draws take the NeoMode
+     library's initiator (flags & #xE0000000) whatever the console's mode.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

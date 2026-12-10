@@ -354,6 +354,107 @@
       #xFFFFFFFF
       (progn (gnm-embedded-write) (gnm-ps cmdbuf size (+ +gnm-embedded+ #x180 (* id #x100)) 1))))
 
-(defhle-todo "libSceGnmDriver" "sceGnmMapComputeQueue"
-  "sceGnmMapComputeQueueWithPriority" "sceGnmDingDong" "sceGnmDrawIndexIndirect" "sceGnmDrawIndirect"
-  "sceGnmDispatchIndirect" "sceGnmSetEsShader" "sceGnmSetGsShader" "sceGnmSetHsShader" "sceGnmSetLsShader")
+;;; ---- the other shader stages, indirect draws and dispatches, a compute queue's priority ------------
+;;; As [ANYPS5] core/libs/prx/libSceGnmDriver/Export.cpp has them (sceGnmSetEsShader, SetGsShader,
+;;; SetHsShader, SetLsShader: the registers, then a NOP to the packet's size; -1 for a short buffer, no
+;;; registers, regs[1] not 0 or a modifier of other bits) and libSceGnmDriverForNeoMode/Export.cpp
+;;; (the indirect draws and dispatch, MapComputeQueueWithPriority: one NID in both libraries).
+
+;; es_regs: pgm lo, hi, rsrc1, rsrc2; 20 dwords
+(defhle "libSceGnmDriver" "sceGnmSetEsShader" (cmdbuf size regs modifier)
+  (if (or (= cmdbuf 0) (< size #x14) (= regs 0) (logtest modifier #xFCFFFC3F) (/= (reg-word regs 1) 0))
+      #xFFFFFFFF
+      (let ((rsrc1 (if (= modifier 0) (reg-word regs 2) (logior (logand (reg-word regs 2) #xFCFFFC3F) modifier))))
+        (setq *gw* cmdbuf)
+        (gw-sh #xC8 2 (reg-word regs 0) 0)                 ; SPI_SHADER_PGM_LO_ES, HI
+        (gw-sh #xCA 2 rsrc1 (reg-word regs 3))             ; SPI_SHADER_PGM_RSRC1_ES, RSRC2
+        (gw-nop-to (+ cmdbuf (* 4 #x14)))
+        0)))
+;; gs_regs: pgm lo, hi, rsrc1, rsrc2, VGT_GS_OUT_PRIM_TYPE, VGT_GS_INSTANCE_CNT, VGT_GS_PER_VS
+;; (#x2E5, #x29B, #x2E4 as AnyPS5 sets them); 29 dwords
+(defhle "libSceGnmDriver" "sceGnmSetGsShader" (cmdbuf size regs)
+  (if (or (= cmdbuf 0) (< size #x1D) (= regs 0) (/= (reg-word regs 1) 0))
+      #xFFFFFFFF
+      (progn
+        (setq *gw* cmdbuf)
+        (gw-sh #x88 2 (reg-word regs 0) 0)                 ; SPI_SHADER_PGM_LO_GS, HI
+        (gw-sh #x8A 2 (reg-word regs 2) (reg-word regs 3)) ; RSRC1_GS, RSRC2_GS
+        (gw-ctx #x2E5 1 (reg-word regs 4))
+        (gw-ctx #x29B 1 (reg-word regs 5))
+        (gw-ctx #x2E4 1 (reg-word regs 6))
+        (gw-nop-to (+ cmdbuf (* 4 #x1D)))
+        0)))
+;; (cmdbuf size regs ls-hs-config) hs_regs: pgm lo, hi, rsrc1, rsrc2, VGT_TF_PARAM, VGT_HOS_MAX_TESS_LEVEL,
+;; VGT_HOS_MIN_TESS_LEVEL; VGT_LS_HS_CONFIG from the argument; 30 dwords
+(defhle "libSceGnmDriver" "sceGnmSetHsShader" (cmdbuf size regs config)
+  (if (or (= cmdbuf 0) (< size #x1E) (= regs 0) (/= (reg-word regs 1) 0))
+      #xFFFFFFFF
+      (progn
+        (setq *gw* cmdbuf)
+        (gw-sh #x108 2 (reg-word regs 0) 0)                ; SPI_SHADER_PGM_LO_HS, HI
+        (gw-sh #x10A 2 (reg-word regs 2) (reg-word regs 3)) ; RSRC1_HS, RSRC2_HS
+        (gw-ctx #x286 2 (reg-word regs 5) (reg-word regs 6)) ; VGT_HOS_MAX_TESS_LEVEL, MIN
+        (gw-ctx #x2DB 1 (reg-word regs 4))                 ; VGT_TF_PARAM
+        (gw-ctx #x2D6 1 config)                            ; VGT_LS_HS_CONFIG
+        (gw-nop-to (+ cmdbuf (* 4 #x1E)))
+        0)))
+;; ls_regs: pgm lo, hi, rsrc1, rsrc2; the modifier's bits: those of #x3C0, or with #x3000000 too;
+;; 23 dwords (RSRC2_LS set once alone, then with RSRC1, as AnyPS5 writes it)
+(defhle "libSceGnmDriver" "sceGnmSetLsShader" (cmdbuf size regs modifier)
+  (let ((mask (if (logtest modifier #xFFFFFC3F) #xFCFFFC3F #xFFFFFC3F)))
+    (if (or (= cmdbuf 0) (< size #x17) (= regs 0) (logtest modifier mask) (/= (reg-word regs 1) 0))
+        #xFFFFFFFF
+        (let ((rsrc1 (if (= modifier 0) (reg-word regs 2) (logior (logand (reg-word regs 2) mask) modifier))))
+          (setq *gw* cmdbuf)
+          (gw-sh #x148 2 (reg-word regs 0) 0)              ; SPI_SHADER_PGM_LO_LS, HI
+          (gw-sh #x14B 1 (reg-word regs 3))                ; RSRC2_LS
+          (gw-sh #x14A 2 rsrc1 (reg-word regs 3))          ; RSRC1_LS, RSRC2_LS
+          (gw-nop-to (+ cmdbuf (* 4 #x17)))
+          0))))
+
+;; the user SGPR an indirect draw writes its base vertex or instance to: 0 for none, else the offset
+;; past the stage's first user SGPR (VS #x4C, ES #xCC, LS #x14C; the others 0)
+(defun gnm-indirect-sgpr (stage sgpr)
+  (declare (type u64 stage sgpr))
+  (if (= sgpr 0)
+      0
+      (+ (logand sgpr #xFFFF) (case stage (2 #x4C) (4 #xCC) (6 #x14C) (otherwise 0)))))
+
+(defun gnm-draw-indirect (cmdbuf size offset stage vsgpr isgpr flags op auto)
+  "DRAW_INDIRECT (#x24) or DRAW_INDEX_INDIRECT (#x25), predicated by flags bit 0, then filler; 9 dwords"
+  (declare (type u64 cmdbuf size offset stage vsgpr isgpr flags op auto))
+  (if (or (= cmdbuf 0) (/= size 9) (>= stage 7) (>= vsgpr 16) (>= isgpr 16))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw (logior (pm4-header op 4) (logand flags 1))) (gw offset)
+             (gw (gnm-indirect-sgpr stage vsgpr)) (gw (gnm-indirect-sgpr stage isgpr))
+             (gw (logior (logand flags #xE0000000) auto))
+             (gw-nop-to (+ cmdbuf 36))
+             0)))
+;; (cmdbuf size data-offset stage vertex-sgpr instance-sgpr flags)
+(defhle "libSceGnmDriver" "sceGnmDrawIndirect" (cmdbuf size offset stage vsgpr isgpr)
+  (gnm-draw-indirect cmdbuf size offset stage vsgpr isgpr (logand (stack-arg 0) #xFFFFFFFF) #x24 2))
+(defhle "libSceGnmDriver" "sceGnmDrawIndexIndirect" (cmdbuf size offset stage vsgpr isgpr)
+  (gnm-draw-indirect cmdbuf size offset stage vsgpr isgpr (logand (stack-arg 0) #xFFFFFFFF) #x25 0))
+;; (cmdbuf size data-offset flags): DISPATCH_INDIRECT, predicated by flags bit 0, its initiator
+;; COMPUTE_SHADER_EN and flags' bits 3..4; filler; 7 dwords
+(defhle "libSceGnmDriver" "sceGnmDispatchIndirect" (cmdbuf size offset flags)
+  (if (or (= cmdbuf 0) (/= size 7))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw (logior (pm4-header #x16 2 1) (logand flags 1))) (gw offset) (gw (+ (logand flags #x18) 1))
+             (gw-nop-to (+ cmdbuf 28))
+             0)))
+
+;; (pipe queue ring ring-dwords read-pointer priority): the arguments checked in this order (#x80D17000
+;; + 0..4); no compute queue is given (#x80D170FF), as the NeoMode library answers
+(defhle "libSceGnmDriver" "sceGnmMapComputeQueueWithPriority" (pipe queue ring dwords rptr priority)
+  (let ((n (logand dwords #xFFFFFFFF)))
+    (cond ((> (logand pipe #xFFFFFFFF) 6) #x80D17000)
+          ((> (logand queue #xFFFFFFFF) 7) #x80D17001)
+          ((/= (logand n (wrap 32 (- n 1))) 0) #x80D17002)
+          ((/= (logand ring #xFF) 0) #x80D17003)
+          ((or (/= (logand rptr 3) 0) (> (logand priority #xFFFFFFFF) 1)) #x80D17004)
+          (t (say 1 "gnm: no compute queue is mapped (sceGnmMapComputeQueueWithPriority)") #x80D170FF))))
+
+(defhle-todo "libSceGnmDriver" "sceGnmMapComputeQueue" "sceGnmDingDong")

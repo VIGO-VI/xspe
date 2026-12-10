@@ -558,12 +558,13 @@ add_test(NAME lower_memcopy_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/memcopy.lisp"
         "-DMATCH=_host_mem_get\\(;_host_mem_put\\(" -P ${xspe_tests}/cmatch.cmake)
 # independent loops (src/core/par.lisp): a tile loop on the resolute's workers, a leaf row loop in lanes, a leaf
-# loop alone; the sums as ECL's (lower_indep), and in the C the workers' call and the lanes' pragma (lower_indep_c)
+# loop alone, a loop of a count that is not a constant (split, or workers where the pool was not measured); the
+# sums as ECL's (lower_indep), and in the C the workers' calls and the lanes' pragma (lower_indep_c)
 xspe_lower_test(indep ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/indep.lisp)
 add_test(NAME lower_indep_c
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower -DNAME=indep_c
         "-DINPUT=${XSPE_CORE};${CMAKE_CURRENT_SOURCE_DIR}/lower/indep.lisp"
-        "-DMATCH=CTIL_PAR_FOR\\(.*_parfn1, ;CTIL_LANES$;struct .*_par1 { int8_t p_core__bias; int8_t p_core__scale;"
+        "-DMATCH=CTIL_PAR_FOR\\(.*_parfn1, ;CTIL_PAR_FOR\\(f_core__id_split_[0-9]+_parfn1, ;CTIL_LANES$;struct .*_par1 { int8_t p_core__bias; int8_t p_core__scale;"
         -P ${xspe_tests}/cmatch.cmake)
 # a DEFINE-PAGED function (src/core/host.lisp): its values as ECL's (lower_paged), and in the C the scope that
 # the loop that stores nothing opens, not the loop that changes the table (lower_paged_c)

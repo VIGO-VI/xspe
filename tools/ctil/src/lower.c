@@ -569,8 +569,119 @@ typedef struct spec {
 	char *proto;
 	int pgtab;      /* its DEFINE-PAGED cache is declared (lw_call) */
 	char *par;      /* the functions its independent loops' workers run (lw_independent), before it */
+	struct pfacts *facts; /* what its body does, counted as it was lowered (pf_..., lw_independent) */
 	struct spec *next;
 } spec;
+
+/* ---- the facts of a body, for the plan of an independent loop (lw_independent) -------------------
+ * Counts, not judgements: the operations a body does by class, as the lowering meets them, with their
+ * types (an element's width). Each count is at the depth of the inner loops of no constant count around
+ * it (0, 1, 2 for two or more); an inner DOTIMES of a constant count multiplies instead. A call adds the
+ * callee's own facts (the spec's, counted when it was lowered). The plan engine (src/isel/plancore.lisp)
+ * prices them; the classes are its +PLNK-...+ codes, in the same order. */
+enum {
+	PF_ALU, PF_MUL, PF_DIV, PF_SHIFT, PF_BRANCH,
+	PF_LOAD8, PF_LOAD16, PF_LOAD32, PF_LOAD64, PF_STORE8, PF_STORE16, PF_STORE32, PF_STORE64,
+	PF_FADD, PF_FMUL, PF_FDIV, PF_CALL, PF_HOST, PF_LOOP, PF_WIDE, PF_CLASSES
+};
+#define PF_DEPTHS 3
+#define PF_MAX 0xFFFFFu /* a count saturates there (the engine's +PLNK-FACT-MAX+) */
+
+typedef struct pfacts {
+	uint32_t n[PF_CLASSES][PF_DEPTHS];
+	uint32_t wmax; /* the widest value met, in bits (64 at most) */
+} pfacts;
+
+static pfacts *pf_cur;          /* the facts being counted, or NULL */
+static int pf_depth;            /* inner loops of no constant count around the form, in them */
+static uint32_t pf_mult = 1;    /* the constant counts of the inner loops around it, multiplied */
+static uint32_t pf_const_next;  /* a DOTIMES of a constant count: the count, for its TAGBODY */
+static L pf_counted = ABSENT;   /* a form a modular lowering counted (lw_mod): not again in lw_one */
+
+static uint32_t pf_sat(uint64_t x) { return x > PF_MAX ? PF_MAX : (uint32_t)x; }
+
+static void pf_add_at(int cls, int depth, uint64_t n)
+{
+	uint32_t *at;
+	if (!pf_cur || !n)
+		return;
+	at = &pf_cur->n[cls][depth > PF_DEPTHS - 1 ? PF_DEPTHS - 1 : depth];
+	*at = pf_sat((uint64_t)*at + (uint64_t)pf_sat(n) * pf_mult);
+}
+
+static void pf_add(int cls, uint64_t n) { pf_add_at(cls, pf_depth, n); }
+
+static void pf_width(int bits)
+{
+	if (pf_cur && bits > 0 && (uint32_t)bits > pf_cur->wmax)
+		pf_cur->wmax = bits > 64 ? 64 : (uint32_t)bits;
+}
+
+/* a load (STORE 0) or a store (1) of a value of type T */
+static void pf_mem(lt *t, int store)
+{
+	int bits = 64;
+	if (!pf_cur || !t)
+		return;
+	if (t->k == LT_INT)
+		bits = t->bits;
+	else if (t->k == LT_F32 || t->k == LT_KW)
+		bits = 32;
+	else if (t->k == LT_BOOL)
+		bits = 8;
+	pf_width(t->k == LT_STRUCT || t->k == LT_ARRAY ? 0 : bits);
+	pf_add((store ? PF_STORE8 : PF_LOAD8) + (bits <= 8 ? 0 : bits <= 16 ? 1 : bits <= 32 ? 2 : 3), 1);
+}
+
+/* the facts of FROM, as met DEPTH loops deeper, into the facts being counted */
+static void pf_merge(const pfacts *from, int depth)
+{
+	int k, d;
+	if (!pf_cur || !from)
+		return;
+	for (k = 0; k < PF_CLASSES; k++)
+		for (d = 0; d < PF_DEPTHS; d++)
+			pf_add_at(k, pf_depth + depth + d, from->n[k][d]);
+	pf_width((int)from->wmax);
+}
+
+/* a primitive form OP lowered in place, of result type T */
+static void pf_prim(const char *op, lt *t)
+{
+	static const char *const alu[] = {"+", "-", "1+", "1-", "LOGAND", "LOGIOR", "LOGXOR", "LOGNOT", "LOGANDC1",
+					  "LOGANDC2", "LOGORC1", "LOGORC2", "LOGNAND", "LOGNOR", "LOGEQV", "MIN",
+					  "MAX", "ABS", "LOGCOUNT", "INTEGER-LENGTH", "FLOAT", 0};
+	static const char *const cmp[] = {"IF", "=", "/=", "<", ">", "<=", ">=", "EQ", "EQL", "ZEROP", "PLUSP",
+					  "MINUSP", "ODDP", "EVENP", "NOT", "NULL", "LOGBITP", "LOGTEST", "CASE", 0};
+	static const char *const div[] = {"/", "FLOOR", "TRUNCATE", "CEILING", "ROUND", "MOD", "REM", 0};
+	static const char *const sh[] = {"ASH", "LDB", "DPB", 0};
+	int fl = t && (t->k == LT_F32 || t->k == LT_F64), i, cls = -1;
+	if (!pf_cur)
+		return;
+	for (i = 0; cmp[i] && cls < 0; i++)
+		if (!strcmp(op, cmp[i]))
+			cls = PF_BRANCH;
+	for (i = 0; alu[i] && cls < 0; i++)
+		if (!strcmp(op, alu[i]))
+			cls = fl ? PF_FADD : PF_ALU;
+	if (cls < 0 && !strcmp(op, "*"))
+		cls = fl ? PF_FMUL : PF_MUL;
+	for (i = 0; div[i] && cls < 0; i++)
+		if (!strcmp(op, div[i]))
+			cls = fl ? PF_FDIV : PF_DIV;
+	for (i = 0; sh[i] && cls < 0; i++)
+		if (!strcmp(op, sh[i]))
+			cls = PF_SHIFT;
+	if (cls < 0)
+		return;
+	if (t && t->k == LT_INT && t->bits > 64 && cls != PF_BRANCH)
+		cls = PF_WIDE;
+	if (t && t->k == LT_INT && cls != PF_BRANCH)
+		pf_width(t->bits);
+	else if (fl)
+		pf_width(t->k == LT_F32 ? 32 : 64);
+	pf_add(cls, 1);
+}
 
 typedef struct gvar {
 	L sym;
@@ -1627,6 +1738,10 @@ static char *lw_mod(fctx *c, L form, int n)
 	if (!CONSP(form) || !SYMBOLP(CAR(form)))
 		return mod_fallback(c, form, n);
 	op = CAR(form);
+	if (pf_cur) {
+		pf_prim(SYM_NAME(op), lt_int(0, n));
+		pf_counted = form;
+	}
 	{
 		char *r = lw_rot(c, form, n);
 		if (r)
@@ -1862,6 +1977,10 @@ static char *lw_modw(fctx *c, L form, int n)
 	if (!CONSP(form) || !SYMBOLP(CAR(form)))
 		goto fallback;
 	op = CAR(form);
+	if (pf_cur) {
+		pf_prim(SYM_NAME(op), lt_int(0, n));
+		pf_counted = form;
+	}
 	if (w == 128) {
 		char *r = lw_rot(c, form, n);
 		if (r)
@@ -2238,6 +2357,8 @@ static cv lw_struct_ref(fctx *c, L form, int set)
 		obj = CV(conv(c, base, &want, form), &want);
 	}
 	st = slot_type(tsym, idx, form);
+	if (st->k != LT_STRUCT && st->k != LT_ARRAY)
+		pf_mem(st, set);
 	{
 		char *lv = fmt("(%s)->%s", obj.e, slot_path(tsym, idx));
 		if (!set)
@@ -2291,6 +2412,7 @@ static cv lw_aref(fctx *c, L form, int set)
 		lv = fmt("(%s)[" PFX "index((int64_t)%s, %ld, %s)]", arr.e, to_dom(idx, 1, form), arr.t->n, where(form));
 		if (arr.t->elem->k == LT_STRUCT || arr.t->elem->k == LT_ARRAY)
 			ctil_error(form, "struct or array elements cannot be replaced at run time");
+		pf_mem(arr.t->elem, 1);
 		emit(c, "%s = %s;", lv, conv(c, v, arr.t->elem, form));
 		return v;
 	}
@@ -2308,6 +2430,7 @@ static cv lw_aref(fctx *c, L form, int set)
 			ie = fmt(PFX "index(%s, %ld, %s)", to_dom(idx, 1, form), arr.t->n, where(form));
 		lv = fmt("(%s)[%s]", arr.e, ie);
 	}
+	pf_mem(arr.t->elem, set != 0);
 	if (!set)
 		return place_value(lv, arr.t->elem);
 	{
@@ -3130,6 +3253,20 @@ static cv lw_tagbody(fctx *c, L form)
 	tag *saved = c->tags;
 	L p;
 	int last_bot = 0; /* the last form never returns (go, return-from) */
+	int ntags = 0, save_depth = pf_depth;
+	uint32_t save_mult = pf_mult, konst = pf_const_next;
+	pf_const_next = 0;
+	for (p = CDR(form); CONSP(p); p = CDR(p))
+		if (!CONSP(CAR(p)))
+			ntags++;
+	/* the facts: a TAGBODY with tags is a loop (a GO back to one), of DOTIMES's constant count or of none */
+	if (ntags && pf_cur) {
+		pf_add(PF_LOOP, 1);
+		if (konst)
+			pf_mult = pf_sat((uint64_t)pf_mult * konst);
+		else
+			pf_depth++;
+	}
 	for (p = CDR(form); CONSP(p); p = CDR(p))
 		if (!CONSP(CAR(p))) {
 			tag *t = ctil_alloc(sizeof *t);
@@ -3158,6 +3295,8 @@ static cv lw_tagbody(fctx *c, L form)
 	c->ind--;
 	emit(c, "}");
 	c->tags = saved;
+	pf_depth = save_depth;
+	pf_mult = save_mult;
 	if (last_bot)
 		return CV("0", lt_k(LT_BOT)); /* control never leaves through the end */
 	return CV("0", lt_k(LT_NIL));
@@ -3198,6 +3337,7 @@ static cv lw_host_call(fctx *c, L h, L form)
 	sbuf b = {0, 0, 0};
 	if (n != list_length(params))
 		ctil_error(form, "host function %s takes %d arguments", SYM_NAME(CAR(h)), list_length(params));
+	pf_add(PF_HOST, 1);
 	{
 		const char *hn = SYM_NAME(CAR(h));
 		if (!strncmp(hn, "HOST-", 5))
@@ -3401,6 +3541,12 @@ static cv lw_call(fctx *c, L fsym, L argforms, L form)
 	s = get_spec(fsym, fn, plt, n, form);
 	if (s->state == 0)
 		lower_spec(s);
+	if (pf_cur) {
+		/* the facts: the call, and what the callee does (none known yet while it is being lowered) */
+		pf_add(PF_CALL, 1);
+		if (s->state != 1)
+			pf_merge(s->facts, 0);
+	}
 	{
 		sbuf b = {0, 0, 0};
 		sb_printf(&b, "%s(", s->cname);
@@ -3861,6 +4007,10 @@ static cv lw_one(fctx *c, L form, int want)
 			}
 		}
 		r = lw_prim(c, form, want, &handled);
+		if (handled && pf_cur && SYMBOLP(CAR(form)) && form != pf_counted)
+			pf_prim(SYM_NAME(CAR(form)), r.t);
+		if (form == pf_counted)
+			pf_counted = ABSENT;
 		if (!handled) {
 			L op = CAR(form);
 			L m = mexpand(form, c->fenv);
@@ -4443,21 +4593,106 @@ static cv lw_weak_section(fctx *c, L form, int want)
 /* ---- independent loops: workers and lanes (docs/ctil.md, "Independent loops") ---------------------------
  *
  * (dotimes (i n) (declare (independent)) body): the description says that no iteration reads what another
- * writes, and that the body leaves only by its end. The planner maps such a loop onto the host:
+ * writes, and that the body leaves only by its end. The plans that map such a loop onto the host:
  *
+ *   serial   the ordinary loop
  *   lanes    a leaf body (no loop, no call of a Lisp function or a host function: arithmetic, arrays,
  *            slots) is one C loop that the C compiler is told to vectorise without a dependence check
  *            (CTIL_LANES, ctilrt.h: clang's vectorize(assume_safety), GCC's ivdep): the host's vector width
  *            from the build's -march (AVX2: 8 lanes of 32 bits, SSE2: 4, NEON: 4)
- *   workers  the outermost other one: the body becomes a C function of (context, i), the context a struct
- *            of the outer variables it reads, by value; the resolute's workers run the iterations
- *            (CTIL_PAR_FOR: the unix resolute's pool; without one, a C loop). (par-worker) in the body is
+ *   workers  the body becomes a C function of (context, i), the context a struct of the outer variables it
+ *            reads, by value; the resolute's workers run the iterations (CTIL_PAR_FOR: the unix resolute's
+ *            pool, ctil's own in an engine, engine.h; without one, a C loop). (par-worker) in the body is
  *            the worker's number, below +par-workers-max+, for the state each worker keeps of its own
- *   serial   a non-leaf one inside another (lexically): the ordinary loop
+ *   split    n < T ? (serial or lanes) : workers, both emitted
+ *
+ * lower.c decides none of it by cost. It lowers the body as the ordinary loop and counts its facts as it
+ * goes (pf_...: the operations by class and depth, the calls with what their callees do), then asks the
+ * plan engine (plancore, src/isel/plancore.lisp, through ctil_engines[]) with them, the leaf, the nesting,
+ * the count and the context's bytes. ctil1 has no engine: its plan is the fixed one (a leaf: lanes; the
+ * outermost other: workers; else serial), the bootstrap of the engines' own loops.
  *
  * The body may not assign an outer variable (a copy would take the write) or leave the loop: both are
  * refused with the form. CTIL_INDEPENDENT=serial|workers|lanes|all (default all) limits the plans, to
- * measure each (the speed of a plan against the ordinary loop). */
+ * measure each (the speed of a plan against the ordinary loop): a plan it does not allow is serial, a
+ * split's half it does not allow is serial. CTIL_PLAN_DEBUG=1 says each loop's facts and plan on stderr. */
+
+enum { PLAN_SERIAL, PLAN_LANES, PLAN_WORKERS, PLAN_SPLIT }; /* plancore's +PLNK-...+ */
+
+static const char *const plan_name[] = {"serial", "lanes", "workers", "split"};
+
+/* the entry NAME of the plan engine, or NULL in a ctil built without it (ctil1) */
+static const struct ctil_engine_entry *plan_entry(const char *name)
+{
+	int i, k;
+	for (i = 0; ctil_engines[i]; i++)
+		if (!strcmp(ctil_engines[i]->name, "PLANCORE"))
+			for (k = 0; k < ctil_engines[i]->n; k++)
+				if (!strcmp(ctil_engines[i]->entries[k].name, name))
+					return &ctil_engines[i]->entries[k];
+	return NULL;
+}
+
+static uint64_t plan_call(const char *name, const uint64_t *a)
+{
+	const struct ctil_engine_entry *e = plan_entry(name);
+	if (!e)
+		ctil_error(ABSENT, "the plan engine has no entry %s", name);
+	return e->call(a);
+}
+
+/* the plan of a loop of facts F; *THR and *SMALL the split's threshold and plan of one thread */
+static int plan_decide(const pfacts *f, int leaf, int nest, int has_const, uint32_t count, int cbits, uint32_t ctx,
+		       uint32_t *thr, int *small, uint64_t *item)
+{
+	uint64_t a[8];
+	int k, d, plan;
+	*thr = 0;
+	*small = leaf ? PLAN_LANES : PLAN_SERIAL;
+	*item = 0;
+	if (!plan_entry("PLNG-BEGIN"))
+		return leaf ? PLAN_LANES : nest == 0 ? PLAN_WORKERS : PLAN_SERIAL;
+	a[0] = (uint64_t)leaf, a[1] = (uint64_t)nest, a[2] = (uint64_t)has_const, a[3] = count, a[4] = (uint64_t)cbits;
+	a[5] = ctx, a[6] = f->wmax;
+	plan_call("PLNG-BEGIN", a);
+	for (k = 0; k < PF_CLASSES; k++)
+		for (d = 0; d < PF_DEPTHS; d++)
+			if (f->n[k][d]) {
+				a[0] = (uint64_t)k, a[1] = (uint64_t)d, a[2] = f->n[k][d];
+				plan_call("PLNG-FACT", a);
+			}
+	plan = (int)plan_call("PLNG-DECIDE", a);
+	*thr = (uint32_t)plan_call("PLNG-THRESHOLD", a);
+	*small = (int)plan_call("PLNG-SMALL", a);
+	*item = plan_call("PLNG-ITEM", a);
+	if (plan < PLAN_SERIAL || plan > PLAN_SPLIT || *small < PLAN_SERIAL || *small > PLAN_LANES)
+		ctil_error(ABSENT, "the plan engine gave the plan %d (small %d): no such plan", plan, *small);
+	return plan;
+}
+
+/* the bytes of a value of type T in a worker's context (its C type's size) */
+static uint32_t lt_bytes(lt *t)
+{
+	if (t->k == LT_INT)
+		return t->bits <= 8 ? 1 : t->bits <= 16 ? 2 : t->bits <= 32 ? 4 : t->bits <= 64 ? 8 : t->bits <= 128 ? 16 : 32;
+	if (t->k == LT_F32 || t->k == LT_KW)
+		return 4;
+	if (t->k == LT_BOOL)
+		return 1;
+	return 8;
+}
+
+/* SRC into DST, each line one tab deeper */
+static void sb_add_deeper(sbuf *dst, const char *src)
+{
+	int bol = 1;
+	for (; src && *src; src++) {
+		if (bol && *src != '\n')
+			sb_add(dst, "\t");
+		sb_addn(dst, src, 1);
+		bol = *src == '\n';
+	}
+}
 
 static int pg_member(L x, L list);
 static int pg_exits(L form, L fenv, L blocks, L tags, int depth);
@@ -4576,16 +4811,74 @@ static L indep_assigns(L form, L capt, int depth)
 	return NIL;
 }
 
+/* the loop's body as a worker's function, and the CTIL_PAR_FOR that runs it (the workers plan) */
+static void indep_workers(fctx *c, L form, L lvar, L body, L capt, lt *it, const char *nv)
+{
+	var *v, *iv2;
+	fctx c2;
+	sbuf fb = {0, 0, 0}, sb = {0, 0, 0}, *save_par = par_out;
+	char *sname, *fname, *ctx;
+	int k = ++par_count;
+	sname = fmt("%s_par%d", c->sp->cname, k);
+	fname = fmt("%s_parfn%d", c->sp->cname, k);
+	ctx = newtmp(c, "pc");
+	sb_printf(&sb, "struct %s {", sname);
+	emit(c, "struct %s %s;", sname, ctx);
+	memset(&c2, 0, sizeof c2);
+	c2.out = &fb;
+	c2.ind = 1;
+	c2.sp = c->sp;
+	c2.fenv = c->fenv;
+	c2.vars = c->vars;
+	c2.tmp = c->tmp;
+	for (v = c->vars; v; v = v->next) {
+		var *w;
+		int shadowed = 0;
+		for (w = c->vars; w != v; w = w->next)
+			if (w->sym == v->sym)
+				shadowed = 1;
+		if (shadowed || !pg_member(v->sym, capt) || !strcmp(lt_ctype(v->t), "void"))
+			continue;
+		sb_printf(&sb, " %s %s;", lt_ctype(v->t), v->c);
+		emit(c, "%s.%s = %s;", ctx, v->c, v->c);
+		emit(&c2, "%s %s = x_->%s;", lt_ctype(v->t), v->c, v->c);
+	}
+	sb_printf(&sb, " int unused_; };\n");
+	iv2 = bind_local(&c2, lvar, it, 1, form);
+	emit(&c2, "%s %s = (%s)i_;", lt_ctype(it), iv2->c, lt_ctype(it));
+	indep_depth++;
+	(void)lw_progn(&c2, body, 0);
+	indep_depth--;
+	c->tmp = c2.tmp;
+	c->changed |= c2.changed;
+	par_out = save_par;
+	if (par_out) {
+		sb_add(par_out, sb.p);
+		sb_printf(par_out, "static void %s(void *p_, uint32_t i_)\n{\n\tstruct %s *x_ = p_;\n", fname, sname);
+		sb_add(par_out, fb.p ? fb.p : "");
+		sb_add(par_out, "\t(void)x_;\n}\n\n");
+	}
+	free(fb.p);
+	free(sb.p);
+	emit(c, "CTIL_PAR_FOR(%s, &%s, %s);", fname, ctx, nv);
+}
+
 static cv lw_independent(fctx *c, L form, int want)
 {
 	L spec = car(CDR(form)), lvar = car(spec), count = car(CDR(spec)), result = car(cdr(CDR(spec)));
 	L body = parse_body(CDR(CDR(form)), NULL, NULL);
 	int leaf = indep_leaf(cons(intern("PROGN"), body), c->fenv, 0);
-	const char *plan = leaf ? "lanes" : indep_depth == 0 ? "workers" : "serial";
+	int plan, small, has_const = 0, cbits = 32;
+	uint32_t thr, kount = 0, ctxb = 0;
+	uint64_t item;
 	lt *it = lt_int(0, 32);
 	L capt = NIL;
 	cv n;
 	char *nv, *ivn;
+	pfacts f, *save_pf = pf_cur;
+	int save_pfd = pf_depth;
+	uint32_t save_pfm = pf_mult;
+	sbuf lb = {0, 0, 0}, *save_out;
 	if (!SYMBOLP(lvar) || lvar == NIL)
 		ctil_error(form, "an independent DOTIMES needs a variable");
 	if (pg_exits(cons(intern("PROGN"), body), c->fenv, NIL, NIL, 0))
@@ -4603,15 +4896,16 @@ static cv lw_independent(fctx *c, L form, int want)
 			for (w = c->vars; w != v; w = w->next)
 				if (w->sym == v->sym)
 					shadowed = 1;
-			if (!shadowed && pg_member(v->sym, syms) && v->sym != lvar)
+			if (!shadowed && pg_member(v->sym, syms) && v->sym != lvar) {
 				capt = cons(v->sym, capt);
+				if (strcmp(lt_ctype(v->t), "void"))
+					ctxb += lt_bytes(v->t);
+			}
 		}
 		if ((bad = indep_assigns(cons(intern("PROGN"), body), capt, 0)) != NIL)
 			ctil_error(form, "an independent loop assigns the outer variable %s: each worker would change "
 					 "a copy (docs/ctil.md, \"Independent loops\")", SYM_NAME(bad));
 	}
-	if (!indep_allows(plan))
-		plan = "serial";
 	n = lw(c, count, 1);
 	if (!is_int(n))
 		ctil_error(form, "the count of an independent DOTIMES is not an integer");
@@ -4621,66 +4915,26 @@ static cv lw_independent(fctx *c, L form, int want)
 		/* the variable as wide as the count (the prelude's (%below n)), so that ctil proves what it can */
 		iv kk;
 		int b = 32;
-		if (const_int(c, count, &kk) && !iv_negp(kk))
+		if (const_int(c, count, &kk) && !iv_negp(kk)) {
 			b = iv_length(kk) ? (int)iv_length(kk) : 1;
-		else if (n.t->k == LT_INT)
+			has_const = 1;
+			kount = iv_fits_u64(kk) && iv_lo(kk) <= 0xFFFFFFFFu ? (uint32_t)iv_lo(kk) : 0xFFFFFFFFu;
+		} else if (n.t->k == LT_INT)
 			b = n.t->sgn ? (n.t->bits > 1 ? n.t->bits - 1 : 1) : n.t->bits;
 		if (b < 32)
 			it = lt_int(0, b);
+		cbits = b < 32 ? b : 32;
 	}
-	if (!strcmp(plan, "workers")) {
-		var *v, *iv2;
-		fctx c2;
-		sbuf fb = {0, 0, 0}, sb = {0, 0, 0}, *save_par = par_out;
-		char *sname, *fname, *ctx;
-		int k = ++par_count;
-		sname = fmt("%s_par%d", c->sp->cname, k);
-		fname = fmt("%s_parfn%d", c->sp->cname, k);
-		ctx = newtmp(c, "pc");
-		sb_printf(&sb, "struct %s {", sname);
-		emit(c, "struct %s %s;", sname, ctx);
-		memset(&c2, 0, sizeof c2);
-		c2.out = &fb;
-		c2.ind = 1;
-		c2.sp = c->sp;
-		c2.fenv = c->fenv;
-		c2.vars = c->vars;
-		c2.tmp = c->tmp;
-		for (v = c->vars; v; v = v->next) {
-			var *w;
-			int shadowed = 0;
-			for (w = c->vars; w != v; w = w->next)
-				if (w->sym == v->sym)
-					shadowed = 1;
-			if (shadowed || !pg_member(v->sym, capt) || !strcmp(lt_ctype(v->t), "void"))
-				continue;
-			sb_printf(&sb, " %s %s;", lt_ctype(v->t), v->c);
-			emit(c, "%s.%s = %s;", ctx, v->c, v->c);
-			emit(&c2, "%s %s = x_->%s;", lt_ctype(v->t), v->c, v->c);
-		}
-		sb_printf(&sb, " int unused_; };\n");
-		iv2 = bind_local(&c2, lvar, it, 1, form);
-		emit(&c2, "%s %s = (%s)i_;", lt_ctype(it), iv2->c, lt_ctype(it));
-		indep_depth++;
-		(void)lw_progn(&c2, body, 0);
-		indep_depth--;
-		c->tmp = c2.tmp;
-		c->changed |= c2.changed;
-		par_out = save_par;
-		if (par_out) {
-			sb_add(par_out, sb.p);
-			sb_printf(par_out, "static void %s(void *p_, uint32_t i_)\n{\n\tstruct %s *x_ = p_;\n", fname, sname);
-			sb_add(par_out, fb.p ? fb.p : "");
-			sb_add(par_out, "\t(void)x_;\n}\n\n");
-		}
-		free(fb.p);
-		free(sb.p);
-		emit(c, "CTIL_PAR_FOR(%s, &%s, %s);", fname, ctx, nv);
-	} else {
+	/* the ordinary loop, into LB, while the body's facts are counted */
+	memset(&f, 0, sizeof f);
+	pf_cur = &f;
+	pf_depth = 0;
+	pf_mult = 1;
+	save_out = c->out;
+	c->out = &lb;
+	{
 		var *saved = c->vars, *lv;
 		ivn = newtmp(c, "pi");
-		if (!strcmp(plan, "lanes"))
-			emit(c, "CTIL_LANES");
 		emit(c, "for (uint32_t %s = 0; %s < %s; %s++) {", ivn, ivn, nv, ivn);
 		c->ind++;
 		lv = bind_local(c, lvar, it, 1, form);
@@ -4692,6 +4946,69 @@ static cv lw_independent(fctx *c, L form, int want)
 		c->vars = saved;
 		emit(c, "}");
 	}
+	c->out = save_out;
+	pf_cur = save_pf;
+	pf_depth = save_pfd;
+	pf_mult = save_pfm;
+	/* the loop's facts are the enclosing body's too: of its constant count, or one loop deeper */
+	if (pf_cur) {
+		uint32_t m = pf_mult;
+		pf_add(PF_LOOP, 1);
+		if (has_const && kount) {
+			pf_mult = pf_sat((uint64_t)pf_mult * kount);
+			pf_merge(&f, 0);
+		} else
+			pf_merge(&f, 1);
+		pf_mult = m;
+	}
+	plan = plan_decide(&f, leaf, indep_depth, has_const, kount, cbits, ctxb, &thr, &small, &item);
+	if (getenv("CTIL_PLAN_DEBUG")) {
+		int k, d;
+		fprintf(stderr, "ctil: plan %s:%ld %s: %s", lowering_fn ? lowering_fn : "?", (long)OBJ_LINE(form),
+			c->sp ? c->sp->cname : "", plan_name[plan]);
+		if (plan == PLAN_SPLIT)
+			fprintf(stderr, " (n < %u: %s)", thr, plan_name[small]);
+		fprintf(stderr, "; leaf %d nest %d count %s%u bits %d ctx %u wmax %u item %.1f cycles; facts", leaf,
+			indep_depth, has_const ? "" : "max ", has_const ? kount : (cbits >= 32 ? 0xFFFFFFFFu : (1u << cbits) - 1),
+			cbits, ctxb, f.wmax, (double)item / 1000.0);
+		for (k = 0; k < PF_CLASSES; k++)
+			for (d = 0; d < PF_DEPTHS; d++)
+				if (f.n[k][d])
+					fprintf(stderr, " %d.%d:%u", k, d, f.n[k][d]);
+		fprintf(stderr, "\n");
+	}
+	/* CTIL_INDEPENDENT: a plan it does not allow is serial */
+	if (plan == PLAN_SPLIT && !indep_allows("workers"))
+		plan = small;
+	else if (plan == PLAN_SPLIT && !indep_allows(plan_name[small]))
+		small = PLAN_SERIAL;
+	if (plan != PLAN_SPLIT && !indep_allows(plan_name[plan]))
+		plan = PLAN_SERIAL;
+	if (plan == PLAN_SERIAL || plan == PLAN_LANES) {
+		if (plan == PLAN_LANES)
+			emit(c, "CTIL_LANES");
+		sb_add(c->out, lb.p ? lb.p : "");
+	} else {
+		pf_cur = NULL; /* counted already */
+		if (plan == PLAN_SPLIT) {
+			emit(c, "if (%s < UINT32_C(%u)) {", nv, thr);
+			if (small == PLAN_LANES) {
+				c->ind++;
+				emit(c, "CTIL_LANES");
+				c->ind--;
+			}
+			sb_add_deeper(c->out, lb.p);
+			emit(c, "} else {");
+			c->ind++;
+		}
+		indep_workers(c, form, lvar, body, capt, it, nv);
+		if (plan == PLAN_SPLIT) {
+			c->ind--;
+			emit(c, "}");
+		}
+		pf_cur = save_pf;
+	}
+	free(lb.p);
 	if (result != NIL)
 		return lw_tail(c, result, want);
 	return CV("0", lt_k(LT_NIL));
@@ -5270,6 +5587,12 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 				r = paged_scope_rewrite(c, form);
 			if (r != ABSENT)
 				return lw_tail(c, r, want);
+			if (pf_cur) {
+				/* the facts: its count, for the TAGBODY of its expansion (lw_tagbody) */
+				iv k;
+				if (const_int(c, car(CDR(car(CDR(form)))), &k) && !iv_negp(k) && iv_fits_u64(k) && iv_lo(k))
+					pf_const_next = pf_sat(iv_lo(k));
+			}
 		}
 		/* integer CASE becomes a C switch */
 		if (!strcmp(n, "CASE") && SYM_HOME(op) == pkg_cl && case_lowerable(form))
@@ -6069,7 +6392,12 @@ static void lower_spec(spec *s)
 	const char *save_fn = lowering_fn;
 	sbuf *save_par = par_out;
 	int save_count = par_count, save_depth = indep_depth;
+	pfacts *save_pf = pf_cur;
+	int save_pfd = pf_depth;
+	uint32_t save_pfm = pf_mult, save_pfc = pf_const_next;
 	s->state = 1;
+	if (!s->facts)
+		s->facts = ctil_alloc(sizeof *s->facts);
 	code_pkg = FN_PKG(s->fn);
 	lowering_fn = SYM_NAME(s->sym);
 	for (iter = 0; iter < 32; iter++) {
@@ -6078,6 +6406,12 @@ static void lower_spec(spec *s)
 		par_out = &par;
 		par_count = 0;
 		indep_depth = 0;
+		/* the facts of this iteration's body: the last iteration's stay */
+		memset(s->facts, 0, sizeof *s->facts);
+		pf_cur = s->facts;
+		pf_depth = 0;
+		pf_mult = 1;
+		pf_const_next = 0;
 		L p;
 		int i;
 		cv r;
@@ -6134,6 +6468,10 @@ static void lower_spec(spec *s)
 	par_out = save_par;
 	par_count = save_count;
 	indep_depth = save_depth;
+	pf_cur = save_pf;
+	pf_depth = save_pfd;
+	pf_mult = save_pfm;
+	pf_const_next = save_pfc;
 }
 
 /* ---- globals and data ------------------------------------------------------------- */

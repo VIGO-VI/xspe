@@ -24,8 +24,10 @@
 
 #if defined(__GNUC__)
 #define CTIL_POOL_OWN __thread
+#define CTIL_POOL_FN static __attribute__((unused)) /* a user may take only some */
 #else
 #define CTIL_POOL_OWN
+#define CTIL_POOL_FN static
 #endif
 
 typedef void (*ctil_pool_fn)(void *ctx, uint32_t i);
@@ -42,7 +44,7 @@ static uint32_t ctil_pool_job_n, ctil_pool_next;
 static CTIL_POOL_OWN uint32_t ctil_pool_me;      /* this thread's worker number */
 static CTIL_POOL_OWN uint32_t ctil_pool_inside;  /* 1 while this thread runs a job's iterations */
 
-static void ctil_pool_run(ctil_pool_fn fn, void *ctx, uint32_t n)
+CTIL_POOL_FN void ctil_pool_run(ctil_pool_fn fn, void *ctx, uint32_t n)
 {
 	uint32_t i;
 	ctil_pool_inside = 1;
@@ -51,7 +53,7 @@ static void ctil_pool_run(ctil_pool_fn fn, void *ctx, uint32_t n)
 	ctil_pool_inside = 0;
 }
 
-static void *ctil_pool_main(void *arg)
+CTIL_POOL_FN void *ctil_pool_main(void *arg)
 {
 	uint64_t seen = 0;
 	ctil_pool_me = (uint32_t)(uintptr_t)arg;
@@ -69,7 +71,7 @@ static void *ctil_pool_main(void *arg)
 	return NULL;
 }
 
-static void ctil_pool_make(uint32_t w)
+CTIL_POOL_FN void ctil_pool_make(uint32_t w)
 {
 	uint32_t k;
 	ctil_pool_workers = 1;
@@ -84,7 +86,7 @@ static void ctil_pool_make(uint32_t w)
 	}
 }
 
-static void ctil_pool_for(ctil_pool_fn fn, void *ctx, uint32_t n, uint32_t w)
+CTIL_POOL_FN void ctil_pool_for(ctil_pool_fn fn, void *ctx, uint32_t n, uint32_t w)
 {
 	uint32_t i;
 	if (n == 0)
@@ -123,9 +125,9 @@ static void ctil_pool_for(ctil_pool_fn fn, void *ctx, uint32_t n, uint32_t w)
 	pthread_mutex_unlock(&ctil_pool_lock);
 }
 
-static uint32_t ctil_pool_self(void) { return ctil_pool_me; }
+CTIL_POOL_FN uint32_t ctil_pool_self(void) { return ctil_pool_me; }
 
-static void ctil_pool_forget(void)
+CTIL_POOL_FN void ctil_pool_forget(void)
 {
 	static const pthread_mutex_t m0 = PTHREAD_MUTEX_INITIALIZER;
 	static const pthread_cond_t c0 = PTHREAD_COND_INITIALIZER;

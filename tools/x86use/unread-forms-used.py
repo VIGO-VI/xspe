@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """unread-forms-used.py: the x86 forms an x86-64 program's code uses that src/isa/x86 leaves unread.
 
-  unread-forms-used.py [--src TREE] [--objdump PROGRAM] [--all] BINARY
+  unread-forms-used.py [--src TREE] [--objdump PROGRAM] [--all] [--segments] BINARY
 
-BINARY is an x86-64 ELF (a program, a module or an object file). PROGRAM (objdump by default: GNU's or LLVM's)
-disassembles its code in Intel syntax; each instruction's operands become kinds (xmm, ymm, r64, r32, m8 ...
+BINARY is an x86-64 ELF (a program, a module or an object file); with --segments, one whose section headers are
+not there (a decrypted PS4 or PS5 module: eboot.bin, a .prx or .sprx), whose executable segments are read.
+PROGRAM (objdump by default: GNU's or LLVM's) disassembles its code in Intel syntax; each instruction's operands become kinds (xmm, ymm, r64, r32, m8 ...
 m256, imm8), and the form it is is the form of src/isa/x86 whose name has its mnemonic and whose operands each
 take its kind ("xmm/m128" takes xmm and m128). The forms are TREE's (this checkout by default): those of gen/,
-then each defined again in src/isa/x86's own files, which take the generated one's place.
+then each defined again in src/isa/x86's own files, which take the generated one's place (also through a macro of
+the file's: pcmpstr.lisp's DEFPCMPSTR).
 
 Prints each unread form the code uses, by how often: its count, the first address and why the form is unread
 (its :unread). With --all, then each instruction no form is named for, by how often: a row sdmgen did not make
@@ -22,8 +24,10 @@ import argparse
 import collections
 import os
 import re
+import struct
 import subprocess
 import sys
+import tempfile
 
 MEMORY = {
     "BYTE": "m8",
@@ -47,8 +51,8 @@ def forms_of(tree):
         raise SystemExit(f"unread-forms-used.py: {gen} is not a folder: --src names a checkout of xspe")
     forms = {}
     files = [os.path.join(gen, f) for f in sorted(os.listdir(gen)) if f.endswith(".lisp")]
-    files += [os.path.join(x86, f) for f in sorted(os.listdir(x86)) if f.endswith(".lisp")]
-    for path in files:
+    own = [os.path.join(x86, f) for f in sorted(os.listdir(x86)) if f.endswith(".lisp")]
+    for path in files + own:
         with open(path, encoding="utf-8") as f:
             text = f.read()
         starts = [m.start() for m in re.finditer(r"^\s*\(defx86 ", text, re.M)] + [len(text)]
@@ -57,7 +61,48 @@ def forms_of(tree):
             if m:
                 u = re.search(r'\(:unread "((?:[^"\\]|\\.)*)"\)', text[a:b])
                 forms[m.group(1)] = u.group(1) if u else None
+        if path in own:
+            # a form defined again through a macro of the file's own (pcmpstr.lisp's DEFPCMPSTR, gfni.lisp's
+            # DEFGF2P8AFFINE, whose DEFX86 is ,NAME): a call of it with a form's name and an opcode string, read
+            for m in re.finditer(r'^\s*\((def[a-z0-9-]+) (\S+) "', text, re.M):
+                if m.group(1) != "defx86" and m.group(2) in forms:
+                    forms[m.group(2)] = None
     return forms
+
+
+def with_sections(binary, out):
+    """OUT: a copy of the ELF BINARY with a section .textN for each of its executable PT_LOAD segments, and no other,
+    for an ELF whose section headers are not there (a PS4 or PS5 module: e_shoff past its end); its type ET_DYN and
+    its OS/ABI 0, which objdump takes. None, if BINARY is no 64-bit little-endian ELF"""
+    with open(binary, "rb") as f:
+        d = bytearray(f.read())
+    if d[:4] != b"\x7fELF" or d[4] != 2 or d[5] != 1:
+        return None
+    (phoff,) = struct.unpack_from("<Q", d, 0x20)
+    phentsize, phnum = struct.unpack_from("<HH", d, 0x36)
+    texts = []
+    for i in range(phnum):
+        p_type, p_flags, p_off, p_vaddr, _, p_filesz, _, _ = struct.unpack_from("<IIQQQQQQ", d, phoff + i * phentsize)
+        if p_type == 1 and p_flags & 1 and p_filesz:
+            texts.append((p_off, p_vaddr, p_filesz))
+    names = b"\0.shstrtab\0" + b"".join(b".text%d\0" % i for i in range(len(texts)))
+    stroff = len(d)
+    d += names
+    d += bytes(-len(d) % 8)
+    shoff = len(d)
+    sh = [bytes(64), struct.pack("<IIQQQQIIQQ", 1, 3, 0, 0, stroff, len(names), 0, 0, 1, 0)]
+    pos = len(b"\0.shstrtab\0")
+    for i, (off, va, size) in enumerate(texts):
+        sh.append(struct.pack("<IIQQQQIIQQ", pos, 1, 6, va, off, size, 0, 0, 16, 0))
+        pos += len(b".text%d\0" % i)
+    d += b"".join(sh)
+    d[7] = 0
+    struct.pack_into("<H", d, 0x10, 3)
+    struct.pack_into("<Q", d, 0x28, shoff)
+    struct.pack_into("<HHH", d, 0x3A, 64, len(sh), 1)
+    with open(out, "wb") as f:
+        f.write(d)
+    return out
 
 
 def kind(op):
@@ -115,23 +160,35 @@ def main(argv):
     p.add_argument("--src", default=os.path.dirname(os.path.dirname(here)), help="the xspe checkout (this one)")
     p.add_argument("--objdump", default="objdump", help="the disassembler (objdump)")
     p.add_argument("--all", action="store_true", help="also the instructions no form is named for")
+    p.add_argument(
+        "--segments",
+        action="store_true",
+        help="disassemble the executable segments (a PS4 or PS5 module, whose section headers are not there)",
+    )
     p.add_argument("binary")
     a = p.parse_args(argv)
     forms = forms_of(a.src)
     by_mnemonic = collections.defaultdict(list)
     for name in forms:
         by_mnemonic[name.split(".")[0]].append(name)
-    try:
-        # its words in English, whatever the locale: the format line is read
-        r = subprocess.run(
-            [a.objdump, "-d", "--no-show-raw-insn", "-M", "intel", a.binary],
-            capture_output=True,
-            text=True,
-            env=dict(os.environ, LC_ALL="C"),
-        )
-    except OSError as e:
-        print(f"unread-forms-used.py: {a.objdump} does not run: {e}", file=sys.stderr)
-        return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        binary = a.binary
+        if a.segments:
+            binary = with_sections(a.binary, os.path.join(tmp, "segments.elf"))
+            if binary is None:
+                print(f"unread-forms-used.py: {a.binary} is no 64-bit little-endian ELF (--segments)", file=sys.stderr)
+                return 1
+        try:
+            # its words in English, whatever the locale: the format line is read
+            r = subprocess.run(
+                [a.objdump, "-d", "--no-show-raw-insn", "-M", "intel", binary],
+                capture_output=True,
+                text=True,
+                env=dict(os.environ, LC_ALL="C"),
+            )
+        except OSError as e:
+            print(f"unread-forms-used.py: {a.objdump} does not run: {e}", file=sys.stderr)
+            return 1
     if r.returncode != 0:
         print(f"unread-forms-used.py: {a.objdump} failed ({r.returncode}): {r.stderr.strip()}", file=sys.stderr)
         return 1

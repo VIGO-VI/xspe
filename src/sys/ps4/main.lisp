@@ -13,7 +13,7 @@
 
 (define-machine-options "IMAGE: a PS4 game's directory (eboot.bin, sce_module/), or its eboot.bin")
 
-(define-state :packages (:sys.orbis :sys.ps4))
+(define-state :packages (:sys.x64 :sys.orbis :sys.ps4))
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3)))

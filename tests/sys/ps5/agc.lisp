@@ -27,8 +27,8 @@
      (gpr 0)))
 
 ;; no guest code here to call (a command buffer's grow callback): GUEST-CALL says so and answers 0
-(defun guest-call (addr a0 a1 a2)
-  (declare (type u64 addr a0 a1 a2) (ignorable a0 a1 a2))
+(defun guest-call (addr a0 a1 a2 a3)
+  (declare (type u64 addr a0 a1 a2 a3) (ignorable a0 a1 a2 a3))
   (say 0 "  guest-call " (hex addr 1))
   0)
 

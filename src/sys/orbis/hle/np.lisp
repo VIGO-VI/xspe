@@ -159,18 +159,17 @@
   (dotimes (i +np-callbacks+)
     (when (and (= (aref *np-cb-pending* i) 1) (/= (aref *np-cb* i) 0))
       (setf (aref *np-cb-pending* i) 0)
-      (guest-call (aref *np-cb* i) +user-id+ +np-state-signed-out+ (aref *np-cb-arg* i))))
+      (guest-call (aref *np-cb* i) +user-id+ +np-state-signed-out+ (aref *np-cb-arg* i) 0)))
   (when (and (= *np-reach-pending* 1) (/= *np-reach-cb* 0))
     (setq *np-reach-pending* 0)
-    (guest-call *np-reach-cb* +user-id+ +np-reachability-unavailable+ *np-reach-arg*))
+    (guest-call *np-reach-cb* +user-id+ +np-reachability-unavailable+ *np-reach-arg* 0))
   (when (and (= *np-legacy-pending* 1) (/= *np-legacy-cb* 0))
     (setq *np-legacy-pending* 0)
-    ;; its fourth argument, the userdata, in RCX ([X8664ABI] 3.2.3), which guest-call leaves as it is
-    (setf (gpr 1) *np-legacy-arg*)
-    (guest-call *np-legacy-cb* +user-id+ +np-state-signed-out+ 0))
+    ;; its fourth argument, the userdata, in RCX ([X8664ABI] 3.2.3)
+    (guest-call *np-legacy-cb* +user-id+ +np-state-signed-out+ 0 *np-legacy-arg*))
   (when (and (= *np-toolkit-pending* 1) (/= *np-toolkit-cb* 0))
     (setq *np-toolkit-pending* 0)
-    (guest-call *np-toolkit-cb* +user-id+ +np-state-signed-out+ *np-toolkit-arg*))
+    (guest-call *np-toolkit-cb* +user-id+ +np-state-signed-out+ *np-toolkit-arg* 0))
   0)
 
 ;;; ---- requests' operations, the user's ids --------------------------------------------------------

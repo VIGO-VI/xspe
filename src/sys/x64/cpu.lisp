@@ -132,6 +132,8 @@
 (defmacro set-call-args (&rest values)
   `(setf ,@(loop for v in values for i from 0 append `((gpr ,(x64-arg-reg i)) ,v))))
 
+;; notinline: a test with no guest code to run defines it again (tests/sys/ps5/agc.lisp)
+(declaim (notinline guest-call))
 (defun guest-call (addr a0 a1 a2 a3)
   "call the guest function at ADDR with A0-A3, the first four integer arguments of the machine's ABI, and run
    until it returns -> RAX; the registers RIP and RSP as they were"

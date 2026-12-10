@@ -59,7 +59,7 @@
   (let ((cb (mem-read 64 (+ h 16) :le)))
     (when (/= cb 0)
       (setf (gpr 1) data)
-      (guest-call cb (mem-read 64 (+ h 8) :le) id 0)))
+      (guest-call cb (mem-read 64 (+ h 8) :le) id 0 0)))
   nil)
 
 (defun avp-start (h)

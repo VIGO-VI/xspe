@@ -21,8 +21,8 @@
 (defmacro t-say (label value) `(let ((v ,value)) (say 0 ,label " " (hex (wrap 64 v) 1))))
 
 ;; no guest code here: a handler's call is said, with its event
-(defun guest-call (addr a0 a1 a2)
-  (declare (type u64 addr a0 a1 a2) (ignorable a2))
+(defun guest-call (addr a0 a1 a2 a3)
+  (declare (type u64 addr a0 a1 a2 a3) (ignorable a2 a3))
   (say 0 "  handler " (hex addr 1) " (arg " (hex a0 1) "): event " (udec (mem-read 32 a1 :le)) ", "
        (hex (mem-read 32 (+ a1 8) :le) 1) " " (hex (mem-read 32 (+ a1 12) :le) 1) " "
        (udec (mem-read 32 (+ a1 16) :le)) " " (udec (mem-read 32 (+ a1 20) :le)))

@@ -330,7 +330,7 @@
   "N bytes from the game's malloc when it has one (a call of it), else the HLE's heap"
   (declare (type u64 n))
   (let ((g (repl 0)))
-    (if (= g 0) (heap-alloc n 16) (guest-call g n 0 0))))
+    (if (= g 0) (heap-alloc n 16) (guest-call g n 0 0 0))))
 
 (defhle "libc" "malloc" :ret :addr :args ((n :usize)) (repl-or (0) (heap-alloc n 16)))
 (defhle "libc" "free" :ret :void :args ((p :addr)) (repl-or (1) (heap-free p) 0))

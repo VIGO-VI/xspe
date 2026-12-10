@@ -111,7 +111,7 @@
   (when (and (/= buf 0) (> dw (agc-room buf)))
     (let ((cb (mem-read 64 (+ buf #x20) :le)))
       (unless (= cb 0)
-        (guest-call cb buf (+ dw (mem-read 32 (+ buf #x30) :le)) (mem-read 64 (+ buf #x28) :le)))))
+        (guest-call cb buf (+ dw (mem-read 32 (+ buf #x30) :le)) (mem-read 64 (+ buf #x28) :le) 0))))
   (if (or (= buf 0) (= dw 0) (> dw (agc-room buf)))
       (progn (say 1 "agc: command buffer " (hex buf 1) " has no room for " (udec dw) " dwords") 0)
       (let ((p (mem-read 64 (+ buf #x10) :le)))

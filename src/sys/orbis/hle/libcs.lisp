@@ -44,7 +44,7 @@
              (when (/= ,b 0)
                ,@(loop for c across msg for i from 0 collect `(mem-write 8 (+ ,b ,i) ,(char-code c)))
                (mem-write 8 (+ ,b ,(length msg)) 0)
-               (guest-call *lcs-handler* ,b 0 ,err))))
+               (guest-call *lcs-handler* ,b 0 ,err 0))))
        ,err)))
 
 (defun lcs-set-handler (h)

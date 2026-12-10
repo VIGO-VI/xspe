@@ -14,19 +14,19 @@ The area a machine with an x86-64 CPU and an HLE system loads as its `XSPE_MACHI
   `:win64`, run until it returns), `cpu-clear`, the trail of the last addresses, the stop
   report.
 
-## The Orbis family: a plan, not done
+## The Orbis family: moved, WIP (not tested)
 
-`src/sys/orbis/cpu.lisp` (the PS4 and the PS5) has the same pieces in `SYS.ORBIS`: the state,
-the run loop, the thunks, `guest-call` with the System V registers. To have one copy, the
-plan is:
+`src/sys/orbis` (the PS4 and the PS5) now runs on this area: `src/sys/orbis/files.cmake`
+loads `package.lisp` before Orbis's and `cpu.lisp` right after its params; `SYS.ORBIS` uses
+`SYS.X64`, imports and exports again the CPU's symbols; `*x64-abi*` is `:sysv64`
+(`src/sys/orbis/package.lisp`); Orbis's `thunk-call` (the NID thunks, the unknown imports) is
+its definition of this area's hook, the return is `thunk-enter`'s; `tls-setup` and `cpu-reset`
+(now on `cpu-clear`) stay in `SYS.ORBIS`; every `guest-call` has four arguments (np.lisp's
+legacy callback passes its userdata as the fourth instead of setting RCX by hand); the PS4's
+and PS5's save states name `:sys.x64` (their format changed: older states do not load).
 
-1. `src/sys/orbis/files.cmake` loads `src/sys/x64/package.lisp` and `cpu.lisp` first;
-   `SYS.ORBIS` uses `SYS.X64` and exports again the symbols its users name (`*cpu*`,
-   `cpu-run`, `guest-call`, `gpr`, ...); `+thunk-base+` and `+thunk-size+` move to the
-   PS4's and the PS5's `XSPE_X64_PARAMS` with `*x64-abi*` `:sysv-x86-64`.
-2. Orbis's `thunk-call` (the NID thunks, the unknown imports) becomes its definition of
-   `SYS.X64`'s hook; its TLS set-up (`tls-setup`, `cpu-reset`) stays in `SYS.ORBIS`.
-3. `guest-call` takes four arguments: Orbis's three-argument calls get a 0.
-4. The save states of the PS4 and the PS5 name `:sys.x64` in `define-state :packages`.
+The ps5 ctil pass and kit build are clean. Left to do:
 
-This touches every Orbis HLE file that names the CPU, so it waits for the maintainer's choice.
+- `ctest -R '^(ps5_boot|ps5_thread|ps5_fiber|orbis_hookdecl|ps5_agc|ps5_ime)$'` in a build
+  with the tests configured (build-ps5 had none), and the ps4 ctil pass.
+- Orbis's stop report lost its `cpu: bytes` line (this area's has none).

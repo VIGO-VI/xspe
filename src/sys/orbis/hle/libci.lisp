@@ -282,7 +282,7 @@
         (t (mem-write 32 flag 2 :le)
            (let* ((top *stage-top*) (ctx (stage-alloc 8)))
              (mem-write 64 ctx 0 :le)
-             (let ((r (wrap 32 (guest-call fn 0 arg ctx))))
+             (let ((r (wrap 32 (guest-call fn 0 arg ctx 0))))
                (setq *stage-top* top)
                (mem-write 32 flag (if (= r 0) 0 1) :le)
                r)))))

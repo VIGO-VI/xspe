@@ -109,7 +109,7 @@
   (declare (type u32 m) (type u64 args argp))
   (let ((a (module-start-addr m)))
     (say 1 "orbis: start " (text (wrap 32 (aref *mod-name* m)) (aref *mod-namelen* m)) " at " (hex a 8))
-    (guest-call a args argp 0)))
+    (guest-call a args argp 0 0)))
 
 (defun orbis-start ()
   "start the loaded program: the modules' inits, then the executable's entry (to run)"

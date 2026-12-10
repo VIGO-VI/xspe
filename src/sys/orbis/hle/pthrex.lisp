@@ -148,7 +148,7 @@
   (let ((h (aref *thr-cleanup* *cur-thread*)))
     (when (/= h 0)
       (setf (aref *thr-cleanup* *cur-thread*) (mem-read 64 (+ h 24) :le))
-      (when (/= (wrap 32 execute) 0) (guest-call (mem-read 64 h :le) (mem-read 64 (+ h 8) :le) 0 0))
+      (when (/= (wrap 32 execute) 0) (guest-call (mem-read 64 h :le) (mem-read 64 (+ h 8) :le) 0 0 0))
       (when (= (mem-read 32 (+ h 16) :le) 1) (heap-free h)))
     0))
 

@@ -20,7 +20,7 @@
 (define-machine-options "IMAGE: a PS5 game's directory (eboot.bin, sce_module/), or its executable (SELF or ELF)")
 
 ;; the machine's state, for save states
-(define-state :packages (:sys.orbis :sys.ps5))
+(define-state :packages (:sys.x64 :sys.orbis :sys.ps5))
 
 (defun apply-options ()
   (setq *fmt-verbose* (min *opt-log* 3)))

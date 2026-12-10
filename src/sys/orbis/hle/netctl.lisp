@@ -56,7 +56,7 @@
     (let ((k (+ (* tab 8) i)))
       (when (and (/= (aref *netctl-cb* k) 0) (/= (aref *netctl-cb-last* k) 1))
         (setf (aref *netctl-cb-last* k) 1)
-        (guest-call (aref *netctl-cb* k) 1 (aref *netctl-cb-arg* k) 0))))
+        (guest-call (aref *netctl-cb* k) 1 (aref *netctl-cb-arg* k) 0 0))))
   nil)
 (defun netctl-check (tab v6)
   (declare (type u64 tab v6))

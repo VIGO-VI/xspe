@@ -7,7 +7,12 @@
 ;;;; (XSPE_ORBIS_PARAMS), loaded after this file.
 
 (defpackage :sys.orbis
-  (:use :cl :core :lib :isa.x86)
+  (:use :cl :core :lib :isa.x86 :sys.x64)
+  ;; the shared x86-64 area's (src/sys/x64): the thunks' range the params define, the CPU; exported again
+  (:import-from :sys.x64 #:+thunk-base+ #:+thunk-size+ #:*x64-abi* #:*cpu* #:*cpu-insns* #:*cpu-stopped*
+                #:*exit-code* #:*cpu-nested* #:*cpu-rip-set* #:gpr #:xmm #:cpu-push #:cpu-pop #:cpu-run #:cpu-clear
+                #:guest-call #:say-trail #:say-stop #:thunk-call #:+cpu-go+ #:+cpu-returned+ #:+cpu-stop+
+                #:+return-thunk+)
   (:export
     ;; the machine's parameters (params.lisp)
     #:*self-magics* #:self-magic-p #:+self-version+ #:+thunk-base+ #:+thunk-size+ #:+module-base+ #:+module-end+
@@ -27,6 +32,7 @@
     ;; the HLE (hle.lisp), the CPU (cpu.lisp), the start (boot.lisp)
     #:defhle #:defhle-todo #:hle-arg #:define-orbis-dispatch #:*hle-log* #:*hle-todo-calls* #:*hle-unknown-calls*
     #:*cpu* #:*cpu-insns* #:*cpu-stopped* #:*exit-code* #:cpu-run #:cpu-reset #:guest-call #:cpu-push #:cpu-pop
+    #:*cpu-nested* #:xmm #:cpu-clear
     #:+cpu-go+ #:+cpu-returned+ #:+cpu-stop+ #:orbis-start #:gpr #:say-trail #:hle-tick #:*cpu-rip-set*
     #:thread-say-all #:sched-timer-next #:sched-timer-due #:stack-arg
     ;; the display (display.lisp): scan-out buffers, flips, vblanks; DISPLAY-SHOW is the machine's
@@ -34,3 +40,9 @@
     #:+display-labels+ #:+display-buffers+ #:+dsp-refresh-insns+ #:*dsp-flips* #:*dsp-shown* #:*dsp-current*
     #:*dsp-vblanks* #:*dsp-flip-arg* #:*dsp-next-vblank* #:*dsp-q-count* #:*dsp-rate* #:*dsp-address*
     #:*dsp-format* #:*dsp-tiling* #:*dsp-width* #:*dsp-height* #:*dsp-pitch*))
+
+(in-package :sys.orbis)
+
+;; the guest's calling convention for the shared x86-64 area (src/sys/x64): System V AMD64 [X86PSABI]
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *x64-abi* :sysv64 "the guest's calling convention, a constant of the build"))

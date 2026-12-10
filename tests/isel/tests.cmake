@@ -192,14 +192,6 @@ xspe_eval_test(isel_mca ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mca.lisp)
 xspe_eval_test(isel_feg ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/feg.lisp)
 xspe_eval_test(isel_fuse ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fuse.lisp)
 xspe_eval_test(isel_rules ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/rules.lisp)
-add_executable(ctil_fuse_test
-    ${PROJECT_SOURCE_DIR}/tests/ctil/fuse_test.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/fuse.c)
-target_compile_definitions(ctil_fuse_test PRIVATE CTIL_FUSE_STANDALONE)
-target_include_directories(ctil_fuse_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
-target_compile_options(ctil_fuse_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
-target_link_libraries(ctil_fuse_test PRIVATE m)
-add_test(NAME ctil_fuse_test COMMAND $<TARGET_FILE:ctil_fuse_test>)
 add_executable(ctil_rules_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/rules_test.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/rules.c
@@ -227,16 +219,9 @@ xspe_eval_test(isel_stoke ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/stoke.li
 xspe_eval_test(isel_port ${XSPE_CORE} ${XSPE_PPC} ${XSPE_SPU} ${XSPE_SPIRV} ${XSPE_X86} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_SPUSPV} ${XSPE_ISEL_X86} ${isel_x86_tiles} ${XSPE_ISEL_PPCX86} ${CMAKE_CURRENT_LIST_DIR}/port.lisp)
 # Forward known-bits and block-level range/demanded-bit contracts (fuse.lisp)
 xspe_eval_test(isel_fuse_known ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fuse_known.lisp)
-# disjoint-region and non-alias queries (region.c + region.lisp), for the load and store fusion of #329
+# disjoint-region and non-alias queries (regcore.lisp + region.lisp), for the load and store fusion of #329
 xspe_eval_test(isel_region ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/region.lisp)
-add_executable(ctil_region_test
-    ${PROJECT_SOURCE_DIR}/tests/ctil/region_test.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/region.c)
-target_compile_definitions(ctil_region_test PRIVATE CTIL_REGION_STANDALONE)
-target_include_directories(ctil_region_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
-target_compile_options(ctil_region_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
-add_test(NAME ctil_region_test COMMAND $<TARGET_FILE:ctil_region_test>)
-# register pressure in the DAG prices (fuse.c, mca.lisp, x86.lisp), #329's step 1
+# register pressure in the DAG prices (fusecore.lisp, mca.lisp, x86.lisp), #329's step 1
 xspe_eval_test(isel_mcaregs ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mcaregs.lisp)
 add_executable(ctil_stoke_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/stoke_test.c

@@ -14,8 +14,8 @@
 ;;;;  - REGION-DISJOINT-TEST: the assumption "disjoint" as a test, for the
 ;;;;    :assume of PROVE-SAME and PROVE-STORE-SAME.
 ;;;;
-;;;; The light tests come first, from facts that isel has already
-;;;; (tools/ctil/src/region.c, %REGION-ALIAS):
+;;;; The light tests come first, from facts that isel has already (the
+;;;; engine regcore.lisp):
 ;;;;
 ;;;;  - the address as an affine form: OFF + the sum of COEFF * ATOM mod 2^BITS
 ;;;;    (REGION-AFFINE). Two addresses with the same terms differ by a
@@ -35,7 +35,7 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(region region-p region-addr region-size region-bits region-space
             region-of-access region-affine region-facts
-            region-alias region-lisp-alias region-disjoint-p region-overlap-p
+            region-alias region-engine-alias region-disjoint-p region-overlap-p
             region-delta region-adjacent-p region-contains-p
             region-disjoint-test regions-disjoint-test regions-disjoint-p region-given-test
             *region-stats*)))
@@ -214,58 +214,59 @@
            (make (parse-integer (subseq name 13)) (second x) 32 :flat))
           (t nil)))))
 
-  ;; ---- the light tests: %REGION-ALIAS and its reference ------------------------
+  ;; ---- the light tests: regcore.lisp's engine -------------------------------------------------
+  ;; A region goes to the engine as (base off size k0 k1 lo span): LO and SPAN nil when its start
+  ;; has no range. The checks of the input and their errors are those of what was ctil's C
+  ;; primitives %REGION-ALIAS, %REGION-DELTA and %REGION-CONTAINS (tools/ctil/src/region.c).
 
   (defun region-c-form (r base)
     (list base (region-off r) (region-size r) (region-k0 r) (region-k1 r) (region-lo r) (region-span r)))
 
-  (defun region-lisp-start-arc (k0 k1 lo span m)
-    "the reference of region.c's start_arc -> (s . l)"
-    (let ((s1 0) (l1 m))
-      (when (zerop (logand k0 k1 m))
-        (setq s1 (logand k1 m) l1 (- (logand m (lognot k0)) (logand k1 m))))
-      (when lo
-        (let ((s2 (logand lo m)) (l2 (min span m)))
-          (cond ((<= l2 (- m s2))
-                 (let ((a (max s1 s2)) (b (min (+ s1 l1) (+ s2 l2))))
-                   (if (> a b)
-                       (return-from region-lisp-start-arc (cons 0 m))
-                       (setq s1 a l1 (- b a)))))
-                ((< l2 l1) (setq s1 s2 l1 l2)))))
-      (cons s1 l1)))
+  (defun region-engine-u64 (x what)
+    (unless (integerp x) (error "%region: ~A must be an integer, got ~S" what x))
+    (ldb (byte 64 0) x))
 
-  (defun region-lisp-alias (a b bits)
-    "the Common Lisp reference of %REGION-ALIAS (tools/ctil/src/region.c): A and B
-     are (base off size k0 k1 lo span) -> (kind why)"
-    (let ((m (region-mask bits)))
-      (labels ((arcs-disjoint (sa la sb lb mask)
-                 (and (> (logand (- sb sa) mask) la) (> (logand (- sa sb) mask) lb)))
-               (known-low (r)
-                 (let ((unknown (logand m (lognot (logior (fourth r) (fifth r))))))
-                   (cond ((/= 0 (logand (fourth r) (fifth r) m)) 0)
-                         ((zerop unknown) bits)
-                         (t (1- (integer-length (logand unknown (- unknown)))))))))
-        (destructuring-bind (ba offa sza k0a k1a loa spa) a
-          (destructuring-bind (bb offb szb k0b k1b lob spb) b
-            (when (or (zerop sza) (zerop szb)) (return-from region-lisp-alias (list :disjoint :empty)))
-            (let ((la (min (1- sza) m)) (lb (min (1- szb) m)))
-              (when (>= la (- m lb)) (return-from region-lisp-alias (list :overlap :full)))
-              (when (and (>= ba 0) (= ba bb))
-                (return-from region-lisp-alias
-                  (list (if (arcs-disjoint (logand offa m) la (logand offb m) lb m) :disjoint :overlap) :base)))
-              (let ((arca (region-lisp-start-arc k0a k1a (and spa loa) spa m))
-                    (arcb (region-lisp-start-arc k0b k1b (and spb lob) spb m)))
-                (when (and (zerop (cdr arca)) (zerop (cdr arcb)))
-                  (return-from region-lisp-alias
-                    (list (if (arcs-disjoint (car arca) la (car arcb) lb m) :disjoint :overlap) :const)))
-                (when (arcs-disjoint (car arca) (min m (+ (cdr arca) la)) (car arcb) (min m (+ (cdr arcb) lb)) m)
-                  (return-from region-lisp-alias (list :disjoint :range)))
-                (let ((k (min (known-low a) (known-low b))))
-                  (when (>= k 1)
-                    (let ((mk (region-mask k)))
-                      (when (arcs-disjoint (logand k1a mk) (min la mk) (logand k1b mk) (min lb mk) mk)
-                        (return-from region-lisp-alias (list :disjoint :align))))))
-                (list :unknown nil))))))))
+  (defun region-engine-bits (bits)
+    (let ((b (region-engine-u64 bits "bits")))
+      (unless (<= 1 b 64) (error "%region: bits must be 1 to 64, got ~S" bits))
+      b))
+
+  (defun region-engine-put (which r)
+    "the region R, a (base off size k0 k1 lo span), as the engine's region A (WHICH 0) or B (1)"
+    (let ((f (loop for p = r then (cdr p) for k below 7 while (consp p) collect (car p))))
+      (unless (= (length f) 7)
+        (error "%region: a region is (base off size k0 k1 lo span), got ~S" r))
+      (let ((base (ldb (byte 32 0) (region-engine-u64 (first f) "base"))))
+        (regg-put which (if (logbitp 31 base) (- base (ash 1 32)) base)
+                  (region-engine-u64 (second f) "off") (region-engine-u64 (third f) "size")
+                  (region-engine-u64 (fourth f) "k0") (region-engine-u64 (fifth f) "k1")))
+      (when (and (sixth f) (seventh f))
+        (regg-range which (region-engine-u64 (sixth f) "lo") (region-engine-u64 (seventh f) "span")))))
+
+  (defun region-engine-alias (a b bits)
+    "A and B, each (base off size k0 k1 lo span), in a space of 2^BITS bytes -> (kind why): KIND
+     :disjoint, :overlap or :unknown; WHY :empty, :full, :base, :const, :range, :align or nil
+     (regcore.lisp)"
+    (let ((bits (region-engine-bits bits)))
+      (region-engine-put 0 a)
+      (region-engine-put 1 b)
+      (let ((r (regg-alias bits)))
+        (list (svref #(:unknown :disjoint :overlap) (logand r 7))
+              (svref #(nil :empty :full :base :const :range :align) (ash r -3))))))
+
+  (defun region-engine-delta (a b bits)
+    "START(B) - START(A) mod 2^BITS when it is one constant for every input, else nil"
+    (let ((bits (region-engine-bits bits)))
+      (region-engine-put 0 a)
+      (region-engine-put 1 b)
+      (and (= (regg-delta bits) 1) (regg-delta-value))))
+
+  (defun region-engine-contains (a b bits)
+    "T when each byte of B is a byte of A for every input"
+    (let ((bits (region-engine-bits bits)))
+      (region-engine-put 0 a)
+      (region-engine-put 1 b)
+      (= (regg-contains bits) 1)))
 
   (defun region-same-base (ra rb)
     "the offsets of RA and RB when their starts differ by one constant: the same
@@ -284,7 +285,7 @@
     (and (equal (region-space ra) (region-space rb)) (= (region-bits ra) (region-bits rb))))
 
   (defun region-c-pair (ra rb)
-    "the two regions as %REGION-ALIAS takes them: one base id when they differ
+    "the two regions as REGION-ENGINE-ALIAS takes them: one base id when they differ
      by a constant (REGION-SAME-BASE)"
     (multiple-value-bind (oa ob) (region-same-base ra rb)
       (if oa
@@ -295,24 +296,18 @@
     "-> (values kind why): :disjoint when RA and RB have no byte in common for
      every input, :overlap when they have one or more for every input, else
      :unknown (WHY nil). WHY is :empty, :full, :base, :const, :range or :align
-     (tools/ctil/src/region.c). Regions of two spaces or two widths: :unknown."
+     (regcore.lisp). Regions of two spaces or two widths: :unknown."
     (if (not (region-comparable-p ra rb))
         (values :unknown nil)
         (multiple-value-bind (a b) (region-c-pair ra rb)
-          (let ((r #+ctil (%region-alias a b (region-bits ra))
-                   #-ctil (region-lisp-alias a b (region-bits ra))))
+          (let ((r (region-engine-alias a b (region-bits ra))))
             (values (first r) (second r))))))
 
   (defun region-delta (ra rb)
     "START(RB) - START(RA) mod 2^bits when it is one constant for every input, else nil"
     (when (region-comparable-p ra rb)
       (multiple-value-bind (a b) (region-c-pair ra rb)
-        #+ctil (%region-delta a b (region-bits ra))
-        #-ctil (let ((m (region-mask (region-bits ra))))
-                 (cond ((= (first a) (first b)) (logand (- (second b) (second a)) m))
-                       (t (let ((sa (region-lisp-start-arc (fourth a) (fifth a) (and (seventh a) (sixth a)) (seventh a) m))
-                                (sb (region-lisp-start-arc (fourth b) (fifth b) (and (seventh b) (sixth b)) (seventh b) m)))
-                            (and (zerop (cdr sa)) (zerop (cdr sb)) (logand (- (car sb) (car sa)) m)))))))))
+        (region-engine-delta a b (region-bits ra)))))
 
   (defun region-adjacent-p (ra rb)
     "T when RB starts at the byte after the last byte of RA, for every input"
@@ -323,13 +318,7 @@
     "T when each byte of RB is a byte of RA, for every input"
     (and (region-comparable-p ra rb)
          (multiple-value-bind (a b) (region-c-pair ra rb)
-           #+ctil (%region-contains a b (region-bits ra))
-           #-ctil (let* ((m (region-mask (region-bits ra))) (d (region-delta ra rb)))
-                    (cond ((zerop (region-size rb)) t)
-                          ((zerop (region-size ra)) nil)
-                          ((>= (1- (region-size ra)) m) t)
-                          (t (let ((la (1- (region-size ra))) (lb (min m (1- (region-size rb)))))
-                               (and d (<= d la) (<= lb (- la d))))))))))
+           (region-engine-contains a b (region-bits ra)))))
 
   ;; ---- the assumption, and the prover after the light tests ---------------------
 

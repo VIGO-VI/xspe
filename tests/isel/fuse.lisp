@@ -1,13 +1,13 @@
 ;; DAG fusion cover and demanded-bit simplification
-;; (tools/ctil/src/fuse.c, src/isel/fuse.lisp):
-;; 1. C %FUSE-COVER: tree fusion, shared-node no-duplication, 3-input LUT cut,
+;; (src/isel/fusecore.lisp, src/isel/fuse.lisp):
+;; 1. FUSE-COVER: tree fusion, shared-node no-duplication, 3-input LUT cut,
 ;;    source modifier.
 ;; 2. FUSE-SIMPLIFY-DEMANDED: dead inner wrap elimination, (lognot k) folding,
 ;;    redundant mask elimination, and exact preservation of unwrapped comparisons.
 (in-package :isel)
 (setq *print-pretty* nil)
 
-;; 1. C %FUSE-COVER invariants
+;; 1. FUSE-COVER invariants
 (let* ((imad-f (list '(:add (:mul (:pvar 0) (:pvar 1)) (:pvar 2)) 0 1.0 3 '(0 0 0) '(0 0 0) '(0 0 0) 0 0))
        (lut3-f (list nil 3 1.0 0 nil nil nil 0 0))
        ;; Single-use a*b+c -> cost 1.0

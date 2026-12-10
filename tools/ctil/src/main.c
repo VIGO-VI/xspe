@@ -135,9 +135,7 @@ int main(int argc, char **argv)
 		eval_init();
 		builtins_init();
 		digest_init();
-		fuse_init();
 		rules_init();
-		region_init();
 		holes_init();
 		stoke_init();
 		engine_init();
@@ -199,9 +197,7 @@ int main(int argc, char **argv)
 		eval_init();
 		builtins_init();
 		digest_init();
-		fuse_init();
 		rules_init();
-		region_init();
 		holes_init();
 		stoke_init();
 		engine_init();

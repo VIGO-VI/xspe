@@ -3,15 +3,15 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The range, known-bit, demanded-bit and block-contract analyses are
-;;;; written here in Common Lisp. The cover is ctil's C engine
-;;;; (tools/ctil/src/fuse.c: %FUSE-COVER), with a Common Lisp model for ECL
-;;;; (#-ctil). FUSE-SIMPLIFY-DEMANDED uses backward demanded-bit masks to
-;;;; eliminate provably dead inner WRAP and LOGAND masks.
+;;;; written here in Common Lisp. The cover is the engine fusecore.lisp
+;;;; (FUSE-COVER gives it the graph and reads the cover back).
+;;;; FUSE-SIMPLIFY-DEMANDED uses backward demanded-bit masks to eliminate
+;;;; provably dead inner WRAP and LOGAND masks.
 
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(fuse-demanded fuse-ranges fuse-cover fuse-lisp-cover-live
+  (export '(fuse-demanded fuse-ranges fuse-cover
             fuse-known-bits fuse-block-contracts
             fuse-simplify-demanded fuse-simplify-known-bits)))
 
@@ -465,54 +465,145 @@
                    (setf (svref dem x) (svref full x)))))))))
       (list ranged lo hi vk0 vk1 dem)))
 
-  (defun fuse-lisp-cover-live (nodes by)
-    "Common Lisp reference for ctil_fg_cover_live: the registers that NODES,
-     covered as BY says (a node's absorbing root, or -1), need at once ->
-     (live1 live2). Every node of a Lisp graph is of class 1 (no float flag)."
-    (let* ((v (if (vectorp nodes) nodes (coerce nodes 'vector)))
-           (n (length v))
-           (need (make-array n :initial-element 0))
-           (seen (make-array n :initial-element nil))
-           (best 0))
-      (flet ((owner (i) (if (>= (elt by i) 0) (elt by i) i))
-             (op (i) (nth 0 (svref v i))))
-        (dotimes (i n)
-          (when (and (< (elt by i) 0) (not (eq (op i) :const)))
-            (let ((kids nil))
-              (dotimes (j (1+ i))
-                (when (and (= (owner j) i) (not (member (op j) '(:const :var))))
-                  (dolist (a (list (nth 1 (svref v j)) (nth 2 (svref v j)) (nth 3 (svref v j))))
-                    (when (and (integerp a) (<= 0 a) (< a j))
-                      (let ((oa (owner a)))
-                        (when (and (< oa i) (not (eq (op oa) :const)))
-                          (pushnew oa kids)))))))
-              (setq kids (reverse kids))
-              (setf (svref need i)
-                    (mca-su-need (mapcar (lambda (k) (cons (if (svref seen k) 1 (svref need k)) 1)) kids) t))
-              (setq best (max best (svref need i)))
-              (dolist (k kids) (setf (svref seen k) t)))))
-        (list best 0))))
+  ;; ---- the cover: fusecore.lisp's engine ----------------------------------------------------
+  ;; FUSE-COVER gives the engine the nodes and the fusions, one entry call each, and reads the
+  ;; cover back. The checks of the input and their errors are those of what was ctil's C
+  ;; primitive %FUSE-COVER (tools/ctil/src/fuse.c).
+
+  (defun fuse-op-code (x)
+    "the engine's code (+FUSK-...+) of the operation X, a symbol"
+    (unless (symbolp x) (error "%fuse: expected op symbol, got ~S" x))
+    (let ((s (symbol-name x)))
+      (when (and (> (length s) 0) (char= (char s 0) #\:)) (setq s (subseq s 1)))
+      (cond ((string= s "NONE") +fusk-none+)
+            ((string= s "CONST") +fusk-const+)
+            ((string= s "VAR") +fusk-var+)
+            ((or (string= s "ADD") (string= s "+")) +fusk-add+)
+            ((or (string= s "SUB") (string= s "-")) +fusk-sub+)
+            ((or (string= s "MUL") (string= s "*")) +fusk-mul+)
+            ((string= s "DIV") +fusk-div+)
+            ((string= s "MOD") +fusk-mod+)
+            ((or (string= s "AND") (string= s "LOGAND")) +fusk-and+)
+            ((or (string= s "OR") (string= s "LOGIOR")) +fusk-or+)
+            ((or (string= s "XOR") (string= s "LOGXOR")) +fusk-xor+)
+            ((string= s "SHL") +fusk-shl+)
+            ((string= s "SHR") +fusk-shr+)
+            ((string= s "NEG") +fusk-neg+)
+            ((or (string= s "NOT") (string= s "LOGNOT")) +fusk-not+)
+            ((string= s "MIN") +fusk-min+)
+            ((string= s "MAX") +fusk-max+)
+            ((string= s "SEL") +fusk-sel+)
+            ((string= s "WRAP") +fusk-wrap+)
+            (t (error "%fuse: unknown op ~A" s)))))
+
+  (defun fuse-int (x what)
+    "X, an integer, to its low 64 bits as a signed number"
+    (unless (integerp x) (error "%fuse: ~A must be integer, got ~S" what x))
+    (let ((u (ldb (byte 64 0) x))) (if (logbitp 63 u) (- u (ash 1 64)) u)))
+
+  (defun fuse-int32 (x what)
+    "X, an integer, to its low 32 bits as a signed number (C's int)"
+    (let ((u (ldb (byte 32 0) (fuse-int x what)))) (if (logbitp 31 u) (- u (ash 1 32)) u)))
+
+  (defun fuse-single (x what)
+    "the single float of the number X, through its double (C's (float) of a double)"
+    (cond ((integerp x) (float (float x 1d0) 1.0))
+          ((floatp x) (float (float x 1d0) 1.0))
+          (t (error "%fuse: ~A must be number, got ~S" what x))))
+
+  (defun fuse-flag (x) (if (or (null x) (eql x 0)) 0 1))
+
+  (defun fuse-fields (x max)
+    "the first MAX elements of the list X"
+    (loop for p = x then (cdr p) while (and (consp p) (> max 0)) collect (car p) do (decf max)))
+
+  (defun fuse-op-arity (op)
+    (cond ((member op (list +fusk-neg+ +fusk-not+ +fusk-wrap+)) 1)
+          ((or (<= +fusk-add+ op +fusk-shr+) (= op +fusk-min+) (= op +fusk-max+)) 2)
+          ((= op +fusk-sel+) 3)
+          (t 0)))
+
+  (defun fuse-pattern (x)
+    "the pattern X into the engine, its operands first -> its root's number"
+    (cond ((integerp x) (fusg-pattern +fusk-const+ -1 -1 -1 (fuse-int x "pattern constant")))
+          ((not (consp x)) (error "%fuse: bad pattern ~S" x))
+          ((eq (car x) :pvar) (fusg-pattern +fusk-var+ (fuse-int32 (car (cdr x)) "pvar") -1 -1 0))
+          (t (let ((op (fuse-op-code (car x))))
+               (case (fuse-op-arity op)
+                 (1 (fusg-pattern op (fuse-pattern (cadr x)) -1 -1 0))
+                 (2 (let* ((a0 (fuse-pattern (cadr x))) (a1 (fuse-pattern (caddr x))))
+                      (fusg-pattern op a0 a1 -1 0)))
+                 (t (let* ((a0 (fuse-pattern (cadr x))) (a1 (fuse-pattern (caddr x))) (a2 (fuse-pattern (cadddr x))))
+                      (fusg-pattern op a0 a1 a2 0))))))))
 
   (defun fuse-cover (nodes fusions &optional regs)
     "Exact DAG cover with pattern fusions, modifiers, and k-feasible LUT cuts
-     -> (total eff-vec fz-vec by-vec (live1 live2) spills). REGS (spill n1 n2):
+     -> (total eff-vec fz-vec by-vec (live1 live2) spills), the costs single
+     floats given as doubles. REGS (spill n1 n2):
      the total also prices register pressure, SPILL for each value past N1
-     general or N2 float registers live at once (ctil_fg_cover_regs)."
-    #+ctil (%fuse-cover nodes fusions regs)
-    #-ctil (let* ((n (length nodes))
-                  (eff (make-array n :initial-element 0.0d0))
-                  (fz (make-array n :initial-element -1))
-                  (by (make-array n :initial-element -1))
-                  (tot 0.0d0))
-             (dotimes (i n)
-               (let ((c (float (nth 5 (if (vectorp nodes) (svref nodes i) (nth i nodes))) 1.0d0)))
-                 (setf (svref eff i) c)
-                 (incf tot c)))
-             (let* ((live (fuse-lisp-cover-live nodes by))
-                    (spills (if regs
-                                (loop for l in live for k in (cdr regs) when (and (> k 0) (> l k)) sum (- l k))
-                                0)))
-               (list (+ tot (* spills (if regs (max 0 (car regs)) 0))) eff fz by live spills))))
+     general or N2 float registers live at once. The cover is fusecore.lisp's.
+     A node is (op a0 a1 a2 kv own cls pinned [wrap-w]); a fusion is
+     (pattern-or-nil lut-k price np pkinds pbits psgns users makers): the first
+     +FUSK-FUSIONS+ of them. Past the engine's capacities: NIL, and a warning
+     (one line on stderr)."
+    (let* ((v (if (vectorp nodes) nodes (coerce nodes 'vector)))
+           (n (length v)))
+      (when (= (fusg-start n) 0)
+        (warn "fuse: ~D nodes, more than fusecore.lisp's ~D: no cover" n +fusk-nodes+)
+        (return-from fuse-cover nil))
+      (dotimes (i n)
+        (let ((f (fuse-fields (aref v i) 9)))
+          (when (< (length f) 8) (error "%fuse: node ~D needs at least 8 fields" i))
+          (let* ((op (fuse-op-code (nth 0 f)))
+                 (a0 (fuse-int32 (nth 1 f) "arg"))
+                 (a1 (fuse-int32 (nth 2 f) "arg"))
+                 (a2 (fuse-int32 (nth 3 f) "arg"))
+                 (kv (fuse-int (nth 4 f) "kv"))
+                 (own (fuse-single (nth 5 f) "own"))
+                 (cls (fuse-int32 (nth 6 f) "cls")))
+            (when (nth 8 f) (fuse-int (nth 8 f) "wrap-w"))
+            (fusg-node i op a0 a1 a2 kv cls (fuse-flag (nth 7 f)))
+            (fusg-own i (ldb (byte 32 0) (f32-bits own))))))
+      (loop for cur = fusions then (cdr cur)
+            for nfl from 0
+            while (and (consp cur) (< nfl +fusk-fusions+))
+            do (let ((f (fuse-fields (car cur) 9)))
+                 (when (< (length f) 4) (error "%fuse-cover: fusion entry needs >= 4 fields"))
+                 (let* ((lut (fuse-int32 (nth 1 f) "lut"))
+                        (price (fuse-single (nth 2 f) "price"))
+                        (np (fuse-int32 (nth 3 f) "np")))
+                   (when (> np +fusk-maxp+) (error "%fuse-cover: too many params"))
+                   (let* ((root (if (and (= lut 0) (nth 0 f)) (fuse-pattern (nth 0 f)) 0))
+                          (q (fusg-fusion lut (ldb (byte 32 0) (f32-bits price)) np root
+                                          (if (>= (length f) 8) (ldb (byte 64 0) (fuse-int (nth 7 f) "users")) 0)
+                                          (if (>= (length f) 9) (ldb (byte 64 0) (fuse-int (nth 8 f) "makers")) 0))))
+                     (dotimes (k (max 0 np))
+                       (let ((kind (fuse-fields (nthcdr k (nth 4 f)) 1))
+                             (bits (fuse-fields (nthcdr k (nth 5 f)) 1))
+                             (sgn (fuse-fields (nthcdr k (nth 6 f)) 1)))
+                         (fusg-operand q k
+                                       (if kind (ldb (byte 8 0) (fuse-int (car kind) "pkind")) 0)
+                                       (if bits (ldb (byte 8 0) (fuse-int (car bits) "pbits")) 0)
+                                       (if sgn (fuse-flag (car sgn)) 0))))))))
+      (let ((spill 0.0) (n1 0) (n2 0))
+        (when regs
+          (unless (and (consp regs) (consp (cdr regs)) (consp (cddr regs)))
+            (error "%fuse-cover: registers must be (spill n1 n2), got ~S" regs))
+          (setq spill (fuse-single (car regs) "spill")
+                n1 (fuse-int32 (cadr regs) "general registers")
+                n2 (fuse-int32 (caddr regs) "float registers"))
+          (when (or (< spill 0.0) (< n1 0) (< n2 0))
+            (error "%fuse-cover: registers and spill must not be negative")))
+        (let ((total (fusg-cover (ldb (byte 32 0) (f32-bits spill)) n1 n2)))
+          (if (/= (fusg-failed) 0)
+              (progn
+                (warn "fuse: the fusions' patterns are past fusecore.lisp's capacities (cause ~D): no cover"
+                      (fusg-failed))
+                nil)
+              (let ((eff (make-array n)) (fz (make-array n)) (by (make-array n)))
+                (dotimes (i n)
+                  (setf (svref eff i) (float (bits-f32 (fusg-eff i)) 1d0) (svref fz i) (fusg-fz i) (svref by i) (fusg-by i)))
+                (list (float (bits-f32 total) 1d0) eff fz by (list (fusg-live 1) (fusg-live 2)) (fusg-spills))))))))
 
   ;; ---- demanded-bit expression simplification (using FUSE-DEMANDED) ----
 

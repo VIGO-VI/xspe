@@ -47,9 +47,7 @@ add_library(ctil_objs OBJECT
     src/builtin.c
     src/lower.c
     src/fegexpr.c
-    src/fuse.c
     src/rules.c
-    src/region.c
     src/holes.c
     src/stoke.c
     src/stoke_vk.c

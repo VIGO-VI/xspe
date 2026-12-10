@@ -1,5 +1,5 @@
 ;;;; mcaregs.lisp - register pressure in the DAG prices: MCA-DAG-COST's
-;;;; spills, %FUSE-COVER with registers against its Common Lisp model, the
+;;;; spills, FUSE-COVER with registers against a Common Lisp reference, the
 ;;;; register classes of x86 forms, and the price of a plan that needs more
 ;;;; registers than the map has.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
@@ -32,9 +32,39 @@
         (when (> (first c) (first u)) (incf more)))))
   (format t "mca spills: ~D of ~D blocks, ~D of them cost more~%" spilled n more))
 
-;; 2. %FUSE-COVER's live and spills against FUSE-LISP-COVER-LIVE, on the C's
-;;    cover: half of the graphs with no fusion, half with a fused multiply-add
-;;    and 3-input LUT cuts (a covered node's operands read through its root)
+;; 2. FUSE-COVER's live and spills (fusecore.lisp) against a reference, on the
+;;    engine's cover: half of the graphs with no fusion, half with a fused
+;;    multiply-add and 3-input LUT cuts (a covered node's operands read through
+;;    its root)
+(defun mr-cover-live (nodes by)
+  "the reference of the cover's live registers: the registers that NODES,
+   covered as BY says (a node's absorbing root, or -1), need at once -> (live1
+   live2), with MCA-SU-NEED's order of the operands. Every node of these graphs
+   is of class 1 (no float flag)."
+  (let* ((v (if (vectorp nodes) nodes (coerce nodes 'vector)))
+         (n (length v))
+         (need (make-array n :initial-element 0))
+         (seen (make-array n :initial-element nil))
+         (best 0))
+    (flet ((owner (i) (if (>= (elt by i) 0) (elt by i) i))
+           (op (i) (nth 0 (svref v i))))
+      (dotimes (i n)
+        (when (and (< (elt by i) 0) (not (eq (op i) :const)))
+          (let ((kids nil))
+            (dotimes (j (1+ i))
+              (when (and (= (owner j) i) (not (member (op j) '(:const :var))))
+                (dolist (a (list (nth 1 (svref v j)) (nth 2 (svref v j)) (nth 3 (svref v j))))
+                  (when (and (integerp a) (<= 0 a) (< a j))
+                    (let ((oa (owner a)))
+                      (when (and (< oa i) (not (eq (op oa) :const)))
+                        (pushnew oa kids)))))))
+            (setq kids (reverse kids))
+            (setf (svref need i)
+                  (mca-su-need (mapcar (lambda (k) (cons (if (svref seen k) 1 (svref need k)) 1)) kids) t))
+            (setq best (max best (svref need i)))
+            (dolist (k kids) (setf (svref seen k) t)))))
+      (list best 0))))
+
 (let ((same 0) (n 0) (absorbed 0)
       (fusions (list (list '(:add (:mul (:pvar 0) (:pvar 1)) (:pvar 2)) 0 1.0 3 '(0 0 0) '(0 0 0) '(0 0 0) 0 0)
                      (list nil 3 1.0 0 nil nil nil 0 0))))
@@ -50,7 +80,7 @@
                                            (if (zerop (mr-rnd 6)) 1 0) 0)))
                    'vector))
            (r (fuse-cover nodes (and (oddp it) fusions) (list 2.0 3 3)))
-           (live (fuse-lisp-cover-live nodes (fourth r))))
+           (live (mr-cover-live nodes (fourth r))))
       (incf n)
       (incf absorbed (count-if (lambda (b) (>= b 0)) (fourth r)))
       (when (and (equal (fifth r) live)

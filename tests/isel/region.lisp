@@ -1,5 +1,5 @@
 ;;;; region.lisp - tests of the disjoint-region and non-alias queries
-;;;; (tools/ctil/src/region.c + src/isel/region.lisp): the C against the
+;;;; (src/isel/regcore.lisp + src/isel/region.lisp): the engine against a
 ;;;; Common Lisp reference, each answer of the light tests against SAT
 ;;;; (PROVE-SAME), and mutants that SAT must refute.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
@@ -7,7 +7,56 @@
 (in-package :isel)
 (setq *print-pretty* nil)
 
-;; 1. %REGION-ALIAS against REGION-LISP-ALIAS on random regions
+;; 1. the engine's REGION-ENGINE-ALIAS against a reference on random regions: the
+;;    steps of the old tools/ctil/src/region.c on CL's integers
+
+(defun rt-ref-start-arc (k0 k1 lo span m)
+  "the reference of the arc that holds a start -> (s . l)"
+  (let ((s1 0) (l1 m))
+    (when (zerop (logand k0 k1 m))
+      (setq s1 (logand k1 m) l1 (- (logand m (lognot k0)) (logand k1 m))))
+    (when lo
+      (let ((s2 (logand lo m)) (l2 (min span m)))
+        (cond ((<= l2 (- m s2))
+               (let ((a (max s1 s2)) (b (min (+ s1 l1) (+ s2 l2))))
+                 (if (> a b)
+                     (return-from rt-ref-start-arc (cons 0 m))
+                     (setq s1 a l1 (- b a)))))
+              ((< l2 l1) (setq s1 s2 l1 l2)))))
+    (cons s1 l1)))
+
+(defun rt-ref-alias (a b bits)
+  "the reference of REGION-ENGINE-ALIAS: A and B are (base off size k0 k1 lo span) -> (kind why)"
+  (let ((m (region-mask bits)))
+    (labels ((arcs-disjoint (sa la sb lb mask)
+               (and (> (logand (- sb sa) mask) la) (> (logand (- sa sb) mask) lb)))
+             (known-low (r)
+               (let ((unknown (logand m (lognot (logior (fourth r) (fifth r))))))
+                 (cond ((/= 0 (logand (fourth r) (fifth r) m)) 0)
+                       ((zerop unknown) bits)
+                       (t (1- (integer-length (logand unknown (- unknown)))))))))
+      (destructuring-bind (ba offa sza k0a k1a loa spa) a
+        (destructuring-bind (bb offb szb k0b k1b lob spb) b
+          (when (or (zerop sza) (zerop szb)) (return-from rt-ref-alias (list :disjoint :empty)))
+          (let ((la (min (1- sza) m)) (lb (min (1- szb) m)))
+            (when (>= la (- m lb)) (return-from rt-ref-alias (list :overlap :full)))
+            (when (and (>= ba 0) (= ba bb))
+              (return-from rt-ref-alias
+                (list (if (arcs-disjoint (logand offa m) la (logand offb m) lb m) :disjoint :overlap) :base)))
+            (let ((arca (rt-ref-start-arc k0a k1a (and spa loa) spa m))
+                  (arcb (rt-ref-start-arc k0b k1b (and spb lob) spb m)))
+              (when (and (zerop (cdr arca)) (zerop (cdr arcb)))
+                (return-from rt-ref-alias
+                  (list (if (arcs-disjoint (car arca) la (car arcb) lb m) :disjoint :overlap) :const)))
+              (when (arcs-disjoint (car arca) (min m (+ (cdr arca) la)) (car arcb) (min m (+ (cdr arcb) lb)) m)
+                (return-from rt-ref-alias (list :disjoint :range)))
+              (let ((k (min (known-low a) (known-low b))))
+                (when (>= k 1)
+                  (let ((mk (region-mask k)))
+                    (when (arcs-disjoint (logand k1a mk) (min la mk) (logand k1b mk) (min lb mk) mk)
+                      (return-from rt-ref-alias (list :disjoint :align))))))
+              (list :unknown nil))))))))
+
 (let ((seed 20261207) (same 0) (n 0))
   (flet ((rnd (k) (setq seed (mod (+ (* seed 1103515245) 12345) 2147483648)) (mod (ash seed -8) k)))
     (dolist (bits '(4 8 32 64))
@@ -25,8 +74,7 @@
             (let ((a (one)) (b (one)))
               (when (zerop (rnd 3)) (setf (first b) (first a)))
               (incf n)
-              (when (equal #+ctil (%region-alias a b bits) #-ctil (region-lisp-alias a b bits)
-                           (region-lisp-alias a b bits))
+              (when (equal (region-engine-alias a b bits) (rt-ref-alias a b bits))
                 (incf same)))))))
     (format t "parity: ~D of ~D pairs~%" same n)))
 

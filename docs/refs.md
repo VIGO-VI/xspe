@@ -5891,6 +5891,11 @@ code is never translated or copied. Cite the file and the commit.
   `Misc/src`, `Command/src/RegisterDefaults.cpp`), the workload packets
   (`DcbState/src/Workload.cpp`) and the workload stream registry
   (`libSceAgcDriver/Resource/src/Registration.cpp`) (src/sys/ps5/hle/agcmisc.lisp).
+  At the same commit: libSceAgcDriver's submissions, user-data and marker packets, the data NOP,
+  the rendering wait's packet, the packet sizes (`Submit/src`, `Execution/include/VideoOutput.hpp`),
+  the registry's and the debugger's answers (`Resource/src`, `State/src`, `Unimplemented.cpp`,
+  `Export.cpp`), the rings (`State/src/Configuration.cpp`) and the event type (`Eq/src/Query.cpp`)
+  (src/sys/ps5/hle/agcdrv.lisp).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (the checkout read for these): the audio
   libraries' checks and codes (src/sys/ps5/hle/aout2.lisp, src/sys/orbis/hle/audio.lisp):
   `core/libs/prx/libSceAudioOut/src/AudioOut.cpp` (sceAudioOut2Initialize's ALREADY_INITIALIZED,
@@ -6078,7 +6083,8 @@ code is never translated or copied. Cite the file and the commit.
   error codes (`src/libs/libPsml.cpp`, `src/graphics/guest_gpu/pssr.h`)
   (src/sys/ps5/hle/agc.lisp, agcdcb.lisp, agcacb.lisp, agcpatch.lisp, agccmd.lisp, psml.lisp), the
   older fused-shader entry (`AgcFuseShaderHalves`, NID nApJjpKNBl4) and the workload stream
-  ids (`src/libs/agc.cpp`) (src/sys/ps5/hle/agc.lisp, agcmisc.lisp), and the
+  ids (`src/libs/agc.cpp`) (src/sys/ps5/hle/agc.lisp, agcmisc.lisp), libSceAgcDriver's empty-submit
+  code and multi-submissions (`src/libs/agc.cpp`) (src/sys/ps5/hle/agcdrv.lisp), and the
   command processor's COND_EXEC, branch, REWIND, MEM_SEMAPHORE, GET_LOD_STATS report, multi-draws,
   DRAW_INDEX_MULTI_INST and context-state push/pop (`command_processor/pm4Handlers.cpp`,
   `pm4Dispatch.cpp`, `graphicsRun.cpp`) (src/isa/pm4/gfx10.lisp, packet.lisp, run.lisp), its SET_BASE by shader type, the compute queue's

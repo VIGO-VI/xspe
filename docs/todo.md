@@ -176,7 +176,7 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    list), gfclass.txt (each missing function's class), remain.py BUILD LIB... (what is left of a library in a
    build's kit.c), batches.txt (the order). Being done (2026-12-10):
    libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2;
-   libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent,
+   libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent,
    libSceIme, libSceCommonDialog, libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*.
    Not taken: libSceLibcInternal (~1,180), every libSceNp* not done, libSceFont*,
    libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
@@ -209,6 +209,20 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      AcbWaitUntilSafeForRendering is a NOP; GDS and register-space DMA are refused by the command processor;
      the presenter ignores instance counts and a non-indexed draw's first vertex. SET_BASE keeps one base for
      draws and dispatches (two bases by shader type, *unverified*, not modelled).
+   - libSceAgc and libSceAgcDriver answer SCE_KERNEL_ERROR_EINVAL where AnyPS5 raises a guest exception (null
+     pointers, counts past a table, an invalid instance, an unrepresentable oversubscription target).
+   - sceAgcCbMemsetExclusive is approximate: a WRITE_DATA then doubling DMA_DATA copies (AnyPS5's exact
+     packets not followed).
+   - sceAgcDcbDrawIndexMultiInstanced takes KytyPS5's argument order (AnyPS5's differs), *unverified*.
+   - The command processor refuses ATOMIC_MEM, ATOMIC_GDS, INDEX_ATTRIBUTES_INDIRECT (#x91) and every
+     predication but clear (counted in lvp-refused), rather than guess their effects.
+   - The fused-shader functions answer INVALID_SHADER_HALVES when a half lacks one of the registers they patch,
+     *unverified* (KytyPS5 does not check).
+   - The workload packets (Dcb/Acb SetWorkloads*) are NOPs the command processor passes over; no workload
+     tracking. sceAgcDriverWaitUntilSafeForRendering's NOP is passed over too (no wait for the flip).
+   - The submit-many functions with no buffers answer AGC_DRIVER_ERROR_EMPTY_SUBMIT (KytyPS5; AnyPS5: 0);
+     sceAgcDriverRegisterDefaultOwner answers RESOURCE_REGISTRATION_UNAVAILABLE (KytyPS5; AnyPS5: 0).
+   - The tessellation-factor ring and HS off-chip parameters are kept and read back only; nothing uses them.
    - libScePsml answers NOT_TRINITY_MODE (a base PS5): the upscaler never runs.
    - Kernel: chmod/utimes keep no mode or times; sceKernelMlock does nothing; StopUnloadModule does not run the
      module's stop function; QueryMemoryProtection reads module info, not page protection; time zones: UTC.

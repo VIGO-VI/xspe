@@ -18,14 +18,12 @@
 ;;; ---- the library's state ----------------------------------------------------------------------
 
 ;; AgcInit (state, version) -> 0; AgcGetIsTrinityMode (*result): not the PS5 Pro's mode (as
-;; sceKernelIsTrinityMode); the suspend point, the tessellation rings: nothing to keep yet
+;; sceKernelIsTrinityMode); the suspend point: nothing to keep (the tessellation rings: agcdrv.lisp)
 (defhle "libSceAgc" "#23LRUSvYu1M" (state ver) 0)
 (defhle "libSceAgc" "#BfBDZGbti7A" (result)
   (unless (= result 0) (mem-write 8 result 0 :le))
   0)
 (defhle "libSceAgc" "sceAgcSuspendPoint" () 0)
-(defhle "libSceAgcDriver" "sceAgcDriverSetTFRing" (base size) 0)
-(defhle "libSceAgcDriver" "sceAgcDriverSetHsOffchipParam" (v0 v1 v2) 0)
 
 ;;; ---- register defaults -------------------------------------------------------------------------
 

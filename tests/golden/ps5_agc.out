@@ -915,3 +915,66 @@ sceAgcDcbSetWorkloadStreamInactive 60016778
   C0071000
   00000003
   buffer used 9C
+sceAgcDriverUserDataGetPacketSize 0 3
+sceAgcDriverUserDataGetPacketSize 3 4
+sceAgcDriverUserDataGetPacketSize 9 A
+sceAgcDriverGetSetWorkloadsActivePacketSize 12
+sceAgcDriverGetSetWorkloadCompletePacketSize C
+sceAgcDriverGetSetWorkloadStreamInactivePacketSize 9
+sceAgcDriverNopDataGetPacketSize 5 4
+sceAgcDriverUserDataWritePacket 9 bytes, graphics A
+  C0027904
+  00000342
+  00001234
+  44434241
+  C0043704
+  06010000
+  0000C343
+  00000000
+  48474645
+  00000049
+sceAgcDriverUserDataWritePushMarker ABC, compute 4
+  C0027900
+  00000342
+  C100A21F
+  00434241
+sceAgcDriverUserDataWritePopMarker 3
+  C0017904
+  00000342
+  C2000000
+sceAgcDriverWaitUntilSafeForRendering 0
+  C0021018
+  00000007
+  00000002
+  00000000
+  cursor +1C
+sceAgcDriverWaitUntilSafeForRendering mode 1 80020016
+sceAgcDriverWaitUntilSafeForRendering 3 dwords 80020016
+sceAgcDriverSubmitCommandBuffer 0
+  refused +0 unknown +0
+sceAgcDriverSubmitMultiCommandBuffers none 8A6D0109
+sceAgcDriverNopDataWritePacket 5 bytes 4
+  C0021000
+  00005678
+  44434241
+  00000045
+sceAgcDriverNopDataWritePacket no data 2
+  C0001000
+  00005678
+sceAgcDriverGetTFRing 0
+  FF0000000 20000
+sceAgcDriverSetTFRing 0
+sceAgcDriverGetTFRing 0
+  1000 400
+sceAgcDriverSetHsOffchipParam 7 #x3FF 0
+sceAgcDriverGetHsOffchipParam 0
+  3 1FF
+sceAgcDriverUnregisterWorkloadStream 3 0
+sceAgcDriverUnregisterWorkloadStream 3 again 8A6C003A
+sceAgcDriverUnregisterWorkloadStream 0 8A6C0033
+sceAgcDriverGetEqEventType 21
+yuO+lNrj+Do 1 0 8A6D0003
+yuO+lNrj+Do 1 5 8A6D0005
+yuO+lNrj+Do 2 0 8A6D0003
+sceAgcDriverGetCoredumpMode none 8A6D0003
+sceAgcDriverQueryResourceRegistrationUserMemoryRequirements 8A6C9018

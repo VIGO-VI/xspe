@@ -1,0 +1,70 @@
+sceAudioOut2Initialize 0
+sceAudioOut2Initialize again 80268004
+sceAudioOut2UserCreate 0
+sceAudioOut2ContextResetParam 0
+  max ports 8 depth 1 grains 256
+sceAudioOut2ContextQueryMemory depth 2 0
+  size 10B20
+sceAudioOut2ContextCreate 600 object ports 80268001
+sceAudioOut2ContextCreate 0
+sceAudioOut2PortCreate stereo s16 0
+  port 4000
+sceAudioOut2PortSetAttributes PCM 0
+sceAudioOut2PortSetAttributes PCM twice 80268001
+sceAudioOut2PortSetAttributes a gain of 4 bytes 80268001
+sceAudioOut2PortSetAttributes PCM and gains 0
+sceAudioOut2PortSetAttributes port 0 80268009
+  sceAudioOut2ContextGetQueueLevel 0
+    level 0 available 2
+sceAudioOut2ContextAdvance 0
+sceAudioOut2ContextAdvance 0
+sceAudioOut2ContextAdvance, full 80268008
+sceAudioOut2ContextPush 0
+  sceAudioOut2ContextGetQueueLevel 80268008
+    level 2 available 0
+  one grain later
+  sceAudioOut2ContextGetQueueLevel 0
+    level 1 available 1
+sceAudioOut2ContextAdvance 0
+sceAudioOut2ContextPush blocking 2 80268001
+sceAudioOut2ContextPush blocking, full 0
+  slept 5334 us
+  sceAudioOut2ContextGetQueueLevel 0
+    level 1 available 1
+sceAudioOut2UserDestroy, its port open 80268007
+sceAudioOut2PortDestroy 0
+sceAudioOut2UserDestroy 0
+sceAudioOut2ContextDestroy 0
+sceAudioOut2ContextAdvance, destroyed 80268001
+sceAjmInstanceCreate context 2 80930002
+sceAjmInstanceCreate ATRAC9, 2 channels s16 0
+  instance 4001
+sceAjmBatchInitialize 512 0
+sceAjmBatchJobInitialize 0
+  result 0 offset 48
+sceAjmBatchJobSetGaplessDecode 1000 0
+sceAjmBatchJobGetCodecInfo 0
+  super frame 1024 frames 4 next 1024 frame samples 256
+sceAjmBatchJobDecode 1024 into 4096 0
+  consumed 1024 produced 4000 samples 1000 frames 1 out 0 FFFFFFFFFFFFFFFF
+sceAjmBatchJobDecode again 0
+  consumed 1024 produced 0 samples 1000
+  batch offset 288 last job +224
+sceAjmBatchStart 0
+sceAjmBatchWait 0
+  batch 1 error 0
+sceAjmBatchJobDecode no instance 0
+  result 4
+sceAjmBatchInitialize 100 0
+sceAjmBatchJobDecode 0
+sceAjmBatchJobDecode, full 80930012
+sceAjmInstanceDestroy 0
+sceAudioInOpen 100 samples 80260102
+sceAudioInOpen 256 at 16 kHz, s16 mono 1
+sceAudioInGetSilentState 1
+sceAudioInInput 100
+  0 FFFFFFFFFFFFFFFF
+sceAudioInInput, the next grain 100
+  waited 16000 us
+sceAudioInClose 0
+sceAudioInClose again 80260101

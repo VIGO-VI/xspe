@@ -75,3 +75,8 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT AND XSPE_ISEL_RDNAVK
             -P ${PROJECT_SOURCE_DIR}/tests/present/gpu.cmake)
     set_tests_properties(ps5_cs PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
 endif()
+# libSceAudioOut2's queue level and pacing, libSceAjm's batch jobs and their results, libSceAudioIn's
+# silent device (audio.lisp)
+if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
+    xspe_lower_run(ps5_audio audio NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/audio.lisp)
+endif()

@@ -380,6 +380,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      read as UTF-8. Errors are AnyPS5's codes where KytyPS5 answers -1. At most 255 objects, 8192 characters
      in strings, 64 orders a writing line (ALLOCATION_FAILED / FUNCTIONAL_LIMIT past them, *unverified*); a
      SceFontWriting's state is used again when it is initialized again (KytyPS5 makes a new one).
+   - libSceUsbd: no USB device is attached (an empty list); a call on a device or handle answers INVALID_ARG when
+     null and NO_DEVICE otherwise (AnyPS5 stops, *unverified*); events never come: a timed wait sleeps for its
+     time on the guest clock and answers 0 (WaitForEvent 1), one without a timeout blocks for ever; the event
+     lock has one holder and never blocks.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

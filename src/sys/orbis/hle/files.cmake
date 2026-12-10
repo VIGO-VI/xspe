@@ -31,6 +31,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/json.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dialog.lisp
     ${CMAKE_CURRENT_LIST_DIR}/font.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/usbd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/share.lisp
     ${CMAKE_CURRENT_LIST_DIR}/content.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rtc.lisp

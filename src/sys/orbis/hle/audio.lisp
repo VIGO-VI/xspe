@@ -85,8 +85,10 @@
 
 (defun ain-open-p (h) (declare (type u64 h)) (and (>= h 1) (<= h 8) (/= (aref *ain-grain* h) 0)))
 
-(defhle "libSceAudioIn" "sceAudioInOpen" (user type index len freq param)
-  (let ((len (wrap 32 len)) (freq (wrap 32 freq)) (p (wrap 32 param)) (h 0))
+(defun ain-open (type index len freq p)
+  "a port opened -> its handle, or the error"
+  (declare (type u64 type index len freq p))
+  (let ((h 0))
     (dotimes (k 8) (when (and (= h 0) (= (aref *ain-grain* (+ k 1)) 0)) (setq h (+ k 1))))
     (cond ((and (/= len 256) (/= len 128)) +ain-error-invalid-size+)
           ((and (/= freq 48000) (/= freq 16000)) +ain-error-invalid-freq+)
@@ -98,6 +100,14 @@
           (t (setf (aref *ain-grain* h) len (aref *ain-rate* h) freq (aref *ain-next* h) 0
                    (aref *ain-frame* h) (* (if (= (logand p #xF) 2) 2 1) (if (= (logand p #xF0) #x10) 4 2)))
              h))))
+(defhle "libSceAudioIn" "sceAudioInOpen" (user type index len freq param)
+  (ain-open type index (wrap 32 len) (wrap 32 freq) (wrap 32 param)))
+;; the asynchronous port: 128 samples at 48 kHz only, then the same checks ([ANYPS5]
+;; sceAudioInAsyncOpen); its input is paced the same
+(defhle "libSceAudioIn" "sceAudioInAsyncOpen" (user type index len freq param)
+  (cond ((/= (wrap 32 freq) 48000) +ain-error-invalid-freq+)
+        ((/= (wrap 32 len) 128) +ain-error-invalid-size+)
+        (t (ain-open type index 128 48000 (wrap 32 param)))))
 
 (defhle "libSceAudioIn" "sceAudioInClose" (handle)
   (let ((h (wrap 32 handle)))

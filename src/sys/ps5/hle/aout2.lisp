@@ -336,3 +336,29 @@
     (cond ((and (/= n 0) (= attrs 0)) +ao2-error-invalid-param+)
           ((= i #xFFFFFFFF) +ao2-error-invalid-port+)
           (t (ao2-set-attributes i attrs n)))))
+
+;; (port *state): AudioOut2PortState (64 bytes: output u16 at 0, channels u8 at 2, volume s16 at 4,
+;; reroute counter u16 at 6, flags u32 at 8, reserved): the port's route on a stereo main output, as
+;; audio.lisp's sceAudioOutGetPortState: by its type (0 main, 1 BGM, 2 voice: the main output, at
+;; most 2 channels; 3 pad speaker: output 4, 1 channel, volume 127; 4 personal: none (headphones
+;; only); 5 aux: the main output's 2; 6 vibration: output 4, 2 channels); an object port the main
+;; output's channels; volume -1 elsewhere; no 3D audio, flags 0. An unknown port reads as a main
+;; port, as [KYTYPS5] libAudio2.cpp AudioOut2PortGetState answers
+(defhle "libSceAudioOut2" "sceAudioOut2PortGetState" (port state)
+  (if (= state 0)
+      +ao2-error-invalid-pointer+
+      (let ((i (ao2-port-index port)) (output 1) (chans 2) (vol #xFFFF))
+        (when (/= i #xFFFFFFFF)
+          (let ((type (aref *ao2-ptype* i)) (ch (ao2-channels (aref *ao2-pfmt* i))))
+            (unless (ao2-object-p type)
+              (setq chans (min ch 2))
+              (case (logand type #xFF)
+                (3 (setq output 4 chans 1 vol 127))
+                (4 (setq output 0 chans 0))
+                (5 (setq chans 2))
+                (6 (setq output 4 chans 2))))))
+        (dotimes (k 8) (mem-write 64 (+ state (* 8 k)) 0 :le))
+        (mem-write 16 state output :le)
+        (mem-write 8 (+ state 2) chans)
+        (mem-write 16 (+ state 4) vol :le)
+        0)))

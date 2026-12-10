@@ -68,6 +68,8 @@
 (defparameter *ajm-sf-size* (make-array 128 :element-type 'u32 :initial-element 0))
 (defparameter *ajm-sf-frames* (make-array 128 :element-type 'u32 :initial-element 0))
 (defparameter *ajm-frame-samples* (make-array 128 :element-type 'u32 :initial-element 0))
+(declaim (type (simple-array u32 (128)) *ajm-rate*))
+(defparameter *ajm-rate* (make-array 128 :element-type 'u32 :initial-element 0))   ; 0: 48 kHz
 (defparameter *ajm-flags* (make-array 128 :element-type 'u64 :initial-element 0))
 (defparameter *ajm-decoded* (make-array 128 :element-type 'u64 :initial-element 0))
 (defparameter *ajm-serial* 0)
@@ -121,6 +123,12 @@
   (declare (type u32 s))
   (let ((t0 (aref *ajm-gl-total* s))) (and (/= t0 0) (/= t0 #xFFFFFFFF))))
 
+(defun ajm-at9-rate (i)
+  "an ATRAC9 sample rate index's rate (LibAtrac9's table as remembered, *unverified*)"
+  (declare (type u64 i))
+  (case i (0 11025) (1 12000) (2 16000) (3 22050) (4 24000) (5 32000) (6 44100) (7 48000) (8 44100)
+    (9 48000) (10 64000) (11 88200) (12 96000) (13 128000) (14 176400) (otherwise 192000)))
+
 ;; an ATRAC9 configuration (4 bytes at P) -> 1 and the instance's codec info kept, 0 when invalid
 (defun ajm-at9-config (s p)
   (declare (type u32 s) (type u64 p))
@@ -131,7 +139,7 @@
     (if (or (/= (mem-read 8 p) #xFE) (logbitp 16 v) (> chcfg 5))
         0
         (progn (setf (aref *ajm-sf-size* s) (ash fbytes sf) (aref *ajm-sf-frames* s) (ash 1 sf)
-                     (aref *ajm-frame-samples* s) (ash 1 pow))
+                     (aref *ajm-frame-samples* s) (ash 1 pow) (aref *ajm-rate* s) (ajm-at9-rate rate))
                1))))
 
 ;;; ---- instances ------------------------------------------------------------------------------------
@@ -146,7 +154,7 @@
              (let ((h (wrap 32 (logior (ash c 14) *ajm-serial*))))
                (setf (aref *ajm-inst* s) h (aref *ajm-codec* s) c (aref *ajm-flags* s) flags (aref *ajm-decoded* s) 0
                      (aref *ajm-gl-total* s) 0 (aref *ajm-gl-skip* s) 0 (aref *ajm-sf-size* s) 0
-                     (aref *ajm-sf-frames* s) 0 (aref *ajm-frame-samples* s) 0)
+                     (aref *ajm-sf-frames* s) 0 (aref *ajm-frame-samples* s) 0 (aref *ajm-rate* s) 0)
                (ajm-gapless-reset s)
                (mem-write 32 out h :le)
                0)))))
@@ -215,6 +223,22 @@
         (ajm-result result 8 r)
         (ajm-job info +ajm-control-job-size+))))
 
+(defun ajm-codec-info-size (s)
+  "the bytes of instance S's codec info: ATRAC9 16, MP3 16, M4AAC 8, Opus 4, others none"
+  (declare (type u32 s))
+  (case (aref *ajm-codec* s) (0 16) (1 16) (2 8) (24 4) (otherwise 0)))
+(defun ajm-codec-info (s p)
+  "instance S's codec info at P (zeroed by the caller)"
+  (declare (type u32 s) (type u64 p))
+  (case (aref *ajm-codec* s)
+    (1 (mem-write 32 p (aref *ajm-sf-size* s) :le)
+       (mem-write 32 (+ p 4) (aref *ajm-sf-frames* s) :le)
+       (mem-write 32 (+ p 8) (aref *ajm-sf-size* s) :le)
+       (mem-write 32 (+ p 12) (aref *ajm-frame-samples* s) :le))
+    (2 (mem-write 32 p (ldb (byte 1 32) (aref *ajm-flags* s)) :le))
+    (otherwise nil))
+  nil)
+
 ;; (info inst result result-size): the result, then the codec's info
 (defhle "libSceAjm" "sceAjmBatchJobGetCodecInfo" (info inst result rsize)
   (if (= info 0)
@@ -222,30 +246,29 @@
       (let ((s (ajm-find (wrap 32 inst))))
         (if (= s +ajm-instances+)
             (ajm-result result rsize +ajm-result-invalid-parameter+)
-            (let ((ci (+ result 8)) (c (aref *ajm-codec* s)))
-              (ajm-result result rsize 0)
-              (when (/= result 0)
-                (cond ((and (= c +ajm-codec-at9+) (>= rsize 24))
-                       (mem-write 32 ci (aref *ajm-sf-size* s) :le)
-                       (mem-write 32 (+ ci 4) (aref *ajm-sf-frames* s) :le)
-                       (mem-write 32 (+ ci 8) (aref *ajm-sf-size* s) :le)
-                       (mem-write 32 (+ ci 12) (aref *ajm-frame-samples* s) :le))
-                      ((and (= c +ajm-codec-m4aac+) (>= rsize 16))
-                       (mem-write 32 ci (ldb (byte 1 32) (aref *ajm-flags* s)) :le))))))
+            (progn (ajm-result result rsize 0)
+                   (when (and (/= result 0) (>= rsize (+ 8 (ajm-codec-info-size s))))
+                     (ajm-codec-info s (+ result 8)))))
         (ajm-job info +ajm-run-job-size+))))
+
+(defun ajm-samples (s outsize)
+  "instance S's samples a decode gives into OUTSIZE bytes (whole frames, within the gapless total),
+   the gapless state and the count decoded moved on by them -> the samples"
+  (declare (type u32 s) (type u64 outsize))
+  (let* ((n (floor outsize (ajm-frame-bytes s))) (lim (ajm-limited-p s)))
+    (declare (type u64 n))
+    (when lim (setq n (min n (aref *ajm-cur-total* s))))
+    (when lim (setf (aref *ajm-cur-total* s) (- (aref *ajm-cur-total* s) n)))
+    (when (> n 0) (setf (aref *ajm-cur-skipped* s) (aref *ajm-cur-skip* s)))
+    (setf (aref *ajm-decoded* s) (+ (aref *ajm-decoded* s) n))
+    n))
 
 (defun ajm-decode (s in insize out outsize result)
   "instance S's decode of INSIZE bytes into OUTSIZE at OUT: silence; the result, stream and frames"
   (declare (type u32 s) (type u64 in insize out outsize result) (ignorable in))
-  (let* ((fb (ajm-frame-bytes s))
-         (n (if (= out 0) 0 (floor outsize fb)))
-         (lim (ajm-limited-p s)))
+  (let* ((fb (ajm-frame-bytes s)) (n (if (= out 0) 0 (ajm-samples s outsize))))
     (declare (type u64 fb n))
-    (when lim (setq n (min n (aref *ajm-cur-total* s))))
-    (when lim (setf (aref *ajm-cur-total* s) (- (aref *ajm-cur-total* s) n)))
-    (when (> n 0) (setf (aref *ajm-cur-skipped* s) (aref *ajm-cur-skip* s)))
     (when (> n 0) (ajm-zero out (* n fb)))
-    (setf (aref *ajm-decoded* s) (+ (aref *ajm-decoded* s) n))
     (ajm-result result 32 0)
     (when (/= result 0)
       (mem-write 32 (+ result 8) (min insize #x7FFFFFFF) :le)
@@ -262,3 +285,124 @@
                  (ajm-result result 32 +ajm-result-invalid-parameter+)
                  (ajm-decode s in insize out outsize result))
              (ajm-job info +ajm-run-job-size+)))))
+
+;;; ---- the general jobs: control and run, with sidebands chosen by flags -----------------------------
+;;; A job's flags ([KYTYPS5] ajm.cpp): bit 11 the codec info, 12 several frames, 13 reset, 14
+;;; initialize, 15 and 16 resample parameters (8 and 12 bytes of sideband input), 44 the resample
+;;; info, 45 gapless decode (8 bytes of sideband input on a control), 46 the format, 47 the stream.
+;;; The sideband output: the result, then, each when asked and when it fits, in this order: the codec
+;;; info, the resample info (ratio f32, samples s32, 32 reserved bytes: 40), the gapless state (8),
+;;; the format (channels, channel mask, sample rate, encoding, bit rate, reserved: 24), the stream
+;;; (16), the frames (8). The format's channel masks by channels: 4, 3, 7, #x33, #x607, #x60F, #x70F,
+;;; #x63F. There is no resampler: a ratio is taken, kept nowhere, and its info reads 1.0.
+
+(defun ajm-channel-mask (c)
+  (declare (type u64 c))
+  (case c (1 4) (2 3) (3 7) (4 #x33) (5 #x607) (6 #x60F) (7 #x70F) (8 #x63F) (otherwise 0)))
+
+(defun ajm-sideband (s flags out size consumed produced frames r)
+  "instance S's sideband output of SIZE bytes at OUT for a job of FLAGS, result R"
+  (declare (type u32 s) (type u64 flags out size consumed produced frames r))
+  (when (/= out 0)
+    (ajm-result out size r)
+    (let ((at 8) (ch (ldb (byte 7 0) (aref *ajm-flags* s))))
+      (declare (type u64 at))
+      (when (= ch 0) (setq ch 2))
+      (when (logbitp 11 flags)
+        (let ((n (ajm-codec-info-size s)))
+          (when (<= (+ at n) size) (ajm-codec-info s (+ out at)) (setq at (+ at n)))))
+      (when (and (logbitp 44 flags) (<= (+ at 40) size))
+        (mem-write 32 (+ out at) #x3F800000 :le)
+        (setq at (+ at 40)))
+      (when (and (logbitp 45 flags) (<= (+ at 8) size))
+        (mem-write 32 (+ out at) (aref *ajm-cur-total* s) :le)
+        (mem-write 16 (+ out at 4) (aref *ajm-cur-skip* s) :le)
+        (mem-write 16 (+ out at 6) (aref *ajm-cur-skipped* s) :le)
+        (setq at (+ at 8)))
+      (when (and (logbitp 46 flags) (<= (+ at 24) size))
+        (mem-write 32 (+ out at) ch :le)
+        (mem-write 32 (+ out at 4) (ajm-channel-mask ch) :le)
+        (mem-write 32 (+ out at 8) (if (= (aref *ajm-rate* s) 0) 48000 (aref *ajm-rate* s)) :le)
+        (mem-write 32 (+ out at 12) (ldb (byte 3 7) (aref *ajm-flags* s)) :le)
+        (setq at (+ at 24)))
+      (when (and (logbitp 47 flags) (<= (+ at 16) size))
+        (mem-write 32 (+ out at) (min consumed #x7FFFFFFF) :le)
+        (mem-write 32 (+ out at 4) (min produced #x7FFFFFFF) :le)
+        (mem-write 64 (+ out at 8) (aref *ajm-decoded* s) :le)
+        (setq at (+ at 16)))
+      (when (and (logbitp 12 flags) (<= (+ at 8) size))
+        (mem-write 32 (+ out at) frames :le))))
+  nil)
+
+(defun ajm-control (s flags in insize)
+  "a control job of FLAGS on instance S with INSIZE bytes of sideband input at IN -> its result"
+  (declare (type u32 s) (type u64 flags in insize))
+  (let ((r 0) (p in) (n insize))
+    (declare (type u64 r p n))
+    (when (logbitp 45 flags)
+      (if (or (= p 0) (< n 8))
+          (setq r +ajm-result-invalid-parameter+)
+          (progn (setf (aref *ajm-gl-total* s) (mem-read 32 p :le) (aref *ajm-gl-skip* s) (mem-read 16 (+ p 4) :le))
+                 (when (or (logbitp 13 flags)
+                           (and (= (aref *ajm-cur-total* s) 0) (= (aref *ajm-cur-skip* s) 0)
+                                (= (aref *ajm-cur-skipped* s) 0)))
+                   (ajm-gapless-reset s))
+                 (setq p (+ p 8) n (- n 8)))))
+    (when (and (= r 0) (logbitp 15 flags))
+      (if (or (= p 0) (< n 8) (not (logbitp 12 (aref *ajm-flags* s))))
+          (setq r +ajm-result-invalid-parameter+)
+          (setq p (+ p 8) n (- n 8))))
+    (when (and (= r 0) (logbitp 16 flags))
+      (if (or (= p 0) (< n 12) (not (logbitp 12 (aref *ajm-flags* s))))
+          (setq r +ajm-result-invalid-parameter+)
+          (setq p (+ p 12) n (- n 12))))
+    (when (and (= r 0) (logbitp 13 flags))
+      (ajm-gapless-reset s)
+      (setf (aref *ajm-decoded* s) 0))
+    (when (and (= r 0) (logbitp 14 flags))
+      (ajm-gapless-reset s)
+      (setf (aref *ajm-decoded* s) 0)
+      (when (and (= (aref *ajm-codec* s) +ajm-codec-at9+) (or (= p 0) (< n 4) (= (ajm-at9-config s p) 0)))
+        (setq r +ajm-result-invalid-parameter+)))
+    r))
+
+;; (info inst flags sideband-in in-size sideband-out out-size): OUT-SIZE the seventh argument
+(defhle "libSceAjm" "sceAjmBatchJobControl" (info inst flags in insize out)
+  (let ((outsize (stack-arg 0)) (s (ajm-find (wrap 32 inst))))
+    (cond ((= info 0) +ajm-error-invalid-parameter+)
+          (t (if (= s +ajm-instances+)
+                 (ajm-result out outsize +ajm-result-invalid-parameter+)
+                 (ajm-sideband s flags out outsize 0 0 0 (ajm-control s flags in insize)))
+             (ajm-job info +ajm-control-job-size+)))))
+
+;; (info inst flags in-buffers in-count out-buffers out-count sideband-out out-size): the last three
+;; on the stack; a buffer (AjmBuffer) is its address and size, 16 bytes. A decode run over the
+;; buffers: all the input consumed, the outputs filled with silence in order
+(defhle "libSceAjm" "sceAjmBatchJobRunSplit" (info inst flags ins nin outs)
+  (let ((nout (stack-arg 0)) (sb (stack-arg 1)) (sbsize (stack-arg 2)) (s (ajm-find (wrap 32 inst))))
+    (cond ((= info 0) +ajm-error-invalid-parameter+)
+          (t (if (= s +ajm-instances+)
+                 (ajm-result sb sbsize +ajm-result-invalid-parameter+)
+                 (let ((total-in 0) (total-out 0) (fb (ajm-frame-bytes s)))
+                   (declare (type u64 total-in total-out fb))
+                   (when (/= ins 0) (dotimes (i nin) (setq total-in (+ total-in (mem-read 64 (+ ins (* 16 i) 8) :le)))))
+                   (when (/= outs 0) (dotimes (i nout) (setq total-out (+ total-out (mem-read 64 (+ outs (* 16 i) 8) :le)))))
+                   (let* ((n (ajm-samples s total-out)) (left (* n fb)))
+                     (declare (type u64 n left))
+                     (when (/= outs 0)
+                       (dotimes (i nout)
+                         (let* ((a (mem-read 64 (+ outs (* 16 i)) :le)) (k (min left (mem-read 64 (+ outs (* 16 i) 8) :le))))
+                           (when (/= a 0) (ajm-zero a k))
+                           (setq left (- left k)))))
+                     (ajm-sideband s flags sb sbsize total-in (* n fb) (if (or (> total-in 0) (> n 0)) 1 0) 0))))
+             (ajm-job info (+ 32 (* 16 (+ nin nout))))))))
+
+;; the error's text: a string of the library's own (a block of the kernel's range, made once),
+;; whatever the error, as [KYTYPS5] answers "AJM"
+(declaim (type u64 *ajm-strerror*))
+(defparameter *ajm-strerror* 0)
+(defhle "libSceAjm" "sceAjmStrError" (err)
+  (when (= *ajm-strerror* 0)
+    (setq *ajm-strerror* (kmem-alloc 16 16))
+    (mem-write 32 *ajm-strerror* #x004D4A41 :le))      ; "AJM"
+  *ajm-strerror*)

@@ -1,0 +1,60 @@
+;;;; msvfw32.lisp - msvfw32.dll, a virtual DLL: its exports, the stubs made from Wine's spec (tools/winspec).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Patched by tools/winspec (XSPE_REGEN, cmake/win32.cmake): the header and the stubs after the line
+;;;; STUBS are made again from Wine 957ac7cfa dlls/msvfw32/msvfw32.spec ([WINESRC]: names, ordinals, argument
+;;;; kinds, forwards; facts only), the forms between them are kept. Filling a function: its form moved
+;;;; above STUBS with its :ret and :args from the documentation and a body (src/sys/win32/README.md).
+
+(in-package :sys.win32)
+
+(defwin32-dll "msvfw32.dll" :path "C:\\Windows\\System32\\msvfw32.dll")
+
+;;; STUBS (tools/winspec): 47. A stub says its name at its first call and returns 0.
+(defwin32-stdcall "VideoForWindowsVersion" :ordinal 2 :ret :u64 :args ())
+(defwin32-stdcall "DrawDibBegin" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64) (ptr5 :addr) (long6 :i64) (long7 :i64) (long8 :i64)))
+(defwin32-stdcall "DrawDibChangePalette" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (ptr4 :addr)))
+(defwin32-stdcall "DrawDibClose" :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "DrawDibDraw" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64) (long6 :i64) (ptr7 :addr) (ptr8 :addr) (long9 :i64) (long10 :i64) (long11 :i64) (long12 :i64) (long13 :i64)))
+(defwin32-stdcall "DrawDibEnd" :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "DrawDibGetBuffer" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (long3 :i64) (long4 :i64)))
+(defwin32-stdcall "DrawDibGetPalette" :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "DrawDibOpen" :ret :u64 :args ())
+(defwin32-stdcall "DrawDibProfileDisplay" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "DrawDibRealize" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64)))
+(defwin32-stdcall "DrawDibSetPalette" :ret :u64 :args ((long1 :i64) (long2 :i64)))
+(defwin32-stdcall "DrawDibStart" :ret :u64 :args ((long1 :i64) (long2 :i64)))
+(defwin32-stdcall "DrawDibStop" :ret :u64 :args ((long1 :i64)))
+(defwin32-stdcall "DrawDibTime" :ret :u64 :args ((long1 :i64) (ptr2 :addr)))
+(defwin32-stdcall "GetOpenFileNamePreview" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "GetOpenFileNamePreviewA" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "GetOpenFileNamePreviewW" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "GetSaveFileNamePreviewA" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "GetSaveFileNamePreviewW" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "ICClose" :ret :u64 :args ((long1 :i64)))
+(defwin32-cdecl "ICCompress" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (ptr4 :addr) (ptr5 :addr) (ptr6 :addr) (ptr7 :addr) (ptr8 :addr) (long9 :i64) (long10 :i64) (long11 :i64) (ptr12 :addr) (ptr13 :addr)))
+(defwin32-stdcall "ICCompressorChoose" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (ptr4 :addr) (ptr5 :addr) (ptr6 :addr)))
+(defwin32-stdcall "ICCompressorFree" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-cdecl "ICDecompress" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (ptr4 :addr) (ptr5 :addr) (ptr6 :addr)))
+(defwin32-cdecl "ICDraw" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (ptr4 :addr) (long5 :i64) (long6 :i64)))
+(defwin32-cdecl "ICDrawBegin" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64) (long5 :i64) (long6 :i64) (long7 :i64) (long8 :i64) (long9 :i64) (ptr10 :addr) (long11 :i64) (long12 :i64) (long13 :i64) (long14 :i64) (long15 :i64) (long16 :i64)))
+(defwin32-stdcall "ICGetDisplayFormat" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr) (long4 :i64) (long5 :i64) (long6 :i64)))
+(defwin32-stdcall "ICGetInfo" :ret :u64 :args ((long1 :i64) (ptr2 :addr) (long3 :i64)))
+(defwin32-stdcall "ICImageCompress" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (ptr4 :addr) (ptr5 :addr) (long6 :i64) (ptr7 :addr)))
+(defwin32-stdcall "ICImageDecompress" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (ptr4 :addr) (ptr5 :addr)))
+(defwin32-stdcall "ICInfo" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr)))
+(defwin32-stdcall "ICInstall" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (str4 :addr) (long5 :i64)))
+(defwin32-stdcall "ICLocate" :ret :u64 :args ((long1 :i64) (long2 :i64) (ptr3 :addr) (ptr4 :addr) (long5 :i64)))
+(defwin32-stub "ICMThunk")
+(defwin32-stdcall "ICOpen" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64)))
+(defwin32-stdcall "ICOpenFunction" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (ptr4 :addr)))
+(defwin32-stdcall "ICRemove" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64)))
+(defwin32-stdcall "ICSendMessage" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (long4 :i64)))
+(defwin32-stdcall "ICSeqCompressFrame" :ret :u64 :args ((ptr1 :addr) (long2 :i64) (ptr3 :addr) (ptr4 :addr) (ptr5 :addr)))
+(defwin32-stdcall "ICSeqCompressFrameEnd" :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "ICSeqCompressFrameStart" :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
+(defwin32-cdecl "MCIWndCreate" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (str4 :addr)))
+(defwin32-cdecl "MCIWndCreateA" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (str4 :addr)))
+(defwin32-cdecl "MCIWndCreateW" :ret :u64 :args ((long1 :i64) (long2 :i64) (long3 :i64) (wstr4 :addr)))
+(defwin32-cdecl "MCIWndRegisterClass" :ret :u64 :args ())
+(defwin32-stub "StretchDIB")

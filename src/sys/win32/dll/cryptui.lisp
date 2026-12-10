@@ -1,0 +1,61 @@
+;;;; cryptui.lisp - cryptui.dll, a virtual DLL: its exports, the stubs made from Wine's spec (tools/winspec).
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Patched by tools/winspec (XSPE_REGEN, cmake/win32.cmake): the header and the stubs after the line
+;;;; STUBS are made again from Wine 957ac7cfa dlls/cryptui/cryptui.spec ([WINESRC]: names, ordinals, argument
+;;;; kinds, forwards; facts only), the forms between them are kept. Filling a function: its form moved
+;;;; above STUBS with its :ret and :args from the documentation and a body (src/sys/win32/README.md).
+
+(in-package :sys.win32)
+
+(defwin32-dll "cryptui.dll" :path "C:\\Windows\\System32\\cryptui.dll")
+
+;;; STUBS (tools/winspec): 48. A stub says its name at its first call and returns 0.
+(defwin32-stub "ACUIProviderInvokeUI" :ordinal 1)
+(defwin32-stdcall "CryptUIDlgCertMgr" :ordinal 2 :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stub "CryptUIDlgFreeCAContext" :ordinal 3)
+(defwin32-stub "CryptUIDlgSelectCA" :ordinal 4)
+(defwin32-stdcall "CryptUIDlgSelectCertificateA" :ordinal 5 :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "CryptUIDlgSelectCertificateFromStore" :ordinal 6 :ret :u64 :args ((ptr1 :addr) (ptr2 :addr) (wstr3 :addr) (wstr4 :addr) (long5 :i64) (long6 :i64) (ptr7 :addr)))
+(defwin32-stdcall "CryptUIDlgSelectCertificateW" :ordinal 7 :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "CryptUIDlgSelectStoreA" :ordinal 8 :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stdcall "CryptUIDlgSelectStoreW" :ordinal 9 :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stub "CryptUIDlgViewCRLA" :ordinal 10)
+(defwin32-stub "CryptUIDlgViewCRLW" :ordinal 11)
+(defwin32-stub "CryptUIDlgViewCTLA" :ordinal 12)
+(defwin32-stub "CryptUIDlgViewCTLW" :ordinal 13)
+(defwin32-stdcall "CryptUIDlgViewCertificateA" :ordinal 14 :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
+(defwin32-stub "CryptUIDlgViewCertificatePropertiesA" :ordinal 15)
+(defwin32-stub "CryptUIDlgViewCertificatePropertiesW" :ordinal 16)
+(defwin32-stdcall "CryptUIDlgViewCertificateW" :ordinal 17 :ret :u64 :args ((ptr1 :addr) (ptr2 :addr)))
+(defwin32-stdcall "CryptUIDlgViewContext" :ordinal 18 :ret :u64 :args ((long1 :i64) (ptr2 :addr) (ptr3 :addr) (wstr4 :addr) (long5 :i64) (ptr6 :addr)))
+(defwin32-stdcall "CryptUIDlgViewSignerInfoA" :ordinal 19 :ret :u64 :args ((ptr1 :addr)))
+(defwin32-stub "CryptUIDlgViewSignerInfoW" :ordinal 20)
+(defwin32-stub "CryptUIFreeCertificatePropertiesPagesA" :ordinal 21)
+(defwin32-stub "CryptUIFreeCertificatePropertiesPagesW" :ordinal 22)
+(defwin32-stub "CryptUIFreeViewSignaturesPagesA" :ordinal 23)
+(defwin32-stub "CryptUIFreeViewSignaturesPagesW" :ordinal 24)
+(defwin32-stub "CryptUIGetCertificatePropertiesPagesA" :ordinal 25)
+(defwin32-stub "CryptUIGetCertificatePropertiesPagesW" :ordinal 26)
+(defwin32-stub "CryptUIGetViewSignaturesPagesA" :ordinal 27)
+(defwin32-stub "CryptUIGetViewSignaturesPagesW" :ordinal 28)
+(defwin32-stub "CryptUIStartCertMgr" :ordinal 29)
+(defwin32-stub "CryptUIWizBuildCTL" :ordinal 30)
+(defwin32-stub "CryptUIWizCertRequest" :ordinal 31)
+(defwin32-stub "CryptUIWizCreateCertRequestNoDS" :ordinal 32)
+(defwin32-stdcall "CryptUIWizDigitalSign" :ordinal 33 :ret :u64 :args ((long1 :i64) (long2 :i64) (wstr3 :addr) (ptr4 :addr) (ptr5 :addr)))
+(defwin32-stdcall "CryptUIWizExport" :ordinal 34 :ret :u64 :args ((long1 :i64) (ptr2 :addr) (wstr3 :addr) (ptr4 :addr) (ptr5 :addr)))
+(defwin32-stub "CryptUIWizFreeCertRequestNoDS" :ordinal 35)
+(defwin32-stub "CryptUIWizFreeDigitalSignContext" :ordinal 36)
+(defwin32-stdcall "CryptUIWizImport" :ordinal 37 :ret :u64 :args ((long1 :i64) (ptr2 :addr) (wstr3 :addr) (ptr4 :addr) (ptr5 :addr)))
+(defwin32-stub "CryptUIWizQueryCertRequestNoDS" :ordinal 38)
+(defwin32-stub "CryptUIWizSubmitCertRequestNoDS" :ordinal 39)
+(defwin32-stdcall "DllRegisterServer" :ordinal 40 :private t :ret :u64 :args ())
+(defwin32-stdcall "DllUnregisterServer" :ordinal 41 :private t :ret :u64 :args ())
+(defwin32-stub "EnrollmentCOMObjectFactory_getInstance" :ordinal 42)
+(defwin32-stub "I_CryptUIProtect" :ordinal 43)
+(defwin32-stub "I_CryptUIProtectFailure" :ordinal 44)
+(defwin32-stub "LocalEnroll" :ordinal 45)
+(defwin32-stub "LocalEnrollNoDS" :ordinal 46)
+(defwin32-stub "RetrievePKCS7FromCA" :ordinal 47)
+(defwin32-stub "WizardFree" :ordinal 48)

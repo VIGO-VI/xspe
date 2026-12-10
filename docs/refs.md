@@ -4339,6 +4339,11 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `winegcc`/`wineg++` (clang 19.1.7 underneath) and its Windows headers and
   import libraries: the ASIO host's tests build and run their Windows
   binaries with it (tests/audio/tests.cmake).
+- **[WINESRC]** The Wine project. *Wine* source tree, Valve Software's fork
+  (https://github.com/ValveSoftware/wine), commit 957ac7cfa4f533fe995b3cccdddf9646b25f16f0
+  (2026-11-19), LGPL-2.1-or-later: its `dlls/<dll>/<dll>.spec` files, read for facts only (export
+  names, ordinals, calling conventions, argument kinds, forwards, API sets), and winebuild's spec
+  format (`tools/winebuild/winebuild.man.in`); no code is taken (tools/winspec, src/sys/win32).
 - **[SB16HW]** Creative Technology Ltd. *Sound Blaster Series Hardware
   Programming Guide*, document no. 4105-00, 1996 (the SB16's DSP commands
   41h set output rate, B6h 16-bit and C6h 8-bit auto-initialised output, the

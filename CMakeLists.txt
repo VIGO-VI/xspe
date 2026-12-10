@@ -111,6 +111,8 @@ include(cmake/ctr.cmake)
 include(cmake/vita.cmake)
 # the Xbox's kernel exports, the same way
 include(cmake/xbox.cmake)
+# the Windows DLLs' exports (src/sys/win32), the same way (patched only with XSPE_REGEN)
+include(cmake/win32.cmake)
 # the Orbis libraries' functions by NID, the same way (made again only with XSPE_REGEN)
 include(cmake/orbis.cmake)
 # the PS3's firmware fonts' open stand-ins, fetched: <build>/gen/ps3font.lisp

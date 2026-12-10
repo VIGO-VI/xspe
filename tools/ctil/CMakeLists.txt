@@ -46,9 +46,6 @@ add_library(ctil_objs OBJECT
     src/eval.c
     src/builtin.c
     src/lower.c
-    src/fegexpr.c
-    src/rules.c
-    src/holes.c
     src/stoke.c
     src/stoke_vk.c
     src/engine.c

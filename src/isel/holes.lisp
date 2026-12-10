@@ -3,7 +3,7 @@
 ;;;; (port of ucas src/find.c & src/cf_synth.c).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; ISA-neutral interface to ctil's C hole/snippet engine (tools/ctil/src/holes.c),
+;;;; ISA-neutral interface to the hole solvers and snippet DBs of holecore.lisp (an engine),
 ;;;; the GF(2) affine solver for GF2P8AFFINEQB (HOLES-GF2-AFFINE), plus SYNTH-SAT-HOLES which solves arbitrary (:hole name width) sketches by
 ;;;; counterexample-guided inductive synthesis (CEGIS) using PROVE.LISP's AIG/CDCL
 ;;;; solver and verifies every synthesized candidate for ALL inputs via PROVE-SAME.
@@ -50,38 +50,78 @@
         (unless (= (holes-gf2-eval x mat c0) (logand (svref v x) 255))
           (return nil)))))
 
-  ;; ---- wrappers over C primitives ----
+  ;; ---- holecore.lisp's solvers and snippet DBs ----
+
+  (defun holes-column (seq)
+    "the values of vector or list SEQ, each modulo 2^64"
+    (map 'list (lambda (x)
+                 (if (integerp x) (ldb (byte 64 0) x) (error "holes: a column's value must be an integer, not ~S" x)))
+         seq))
 
   (defun holes-solve-const (col target width)
     "Solve constant-hole templates (xor, and, or, affine, pext, pdep) relating
-     sample vector COL to TARGET at WIDTH bits."
-    #+ctil (%holes-solve-const col target width)
-    #-ctil (declare (ignore col target width))
-    #-ctil nil)
+     sample vector COL to TARGET at WIDTH bits: ((:xor k) (:and k) (:or k) (:affine a b)
+     (:pext mask) (:pdep mask)), those that fit, in this order."
+    (let* ((c (holes-column col)) (y (holes-column target)) (np (length c)))
+      (cond ((or (/= np (length y)) (< np 1)) nil)
+            ((> np +hl-np+)
+             (format *error-output* "holes-solve-const: holecore.lisp keeps ~D values of a column, not ~D: no answer~%"
+                     +hl-np+ np)
+             nil)
+            (t (loop for i from 0 for a in c for b in y do (hlc-solve-in i a b))
+               (let ((r (hlc-solve np (if (and (integerp width) (<= 1 width 64)) width 0))) (out nil))
+                 (when (logtest r 32) (push (list :pdep (hlc-fit 6)) out))
+                 (when (logtest r 16) (push (list :pext (hlc-fit 5)) out))
+                 (when (logtest r 8) (push (list :affine (hlc-fit 3) (hlc-fit 4)) out))
+                 (when (logtest r 4) (push (list :or (hlc-fit 2)) out))
+                 (when (logtest r 2) (push (list :and (hlc-fit 1)) out))
+                 (when (logtest r 1) (push (list :xor (hlc-fit 0)) out))
+                 out)))))
 
   (defun snipdb-build (nin width &key (max-cost 2) (bmi1 t))
-    "Build or retrieve cached C snippet DB for NIN inputs, WIDTH bits, MAX-COST."
-    #+ctil (%snipdb-build nin width max-cost bmi1)
-    #-ctil (declare (ignore nin width max-cost bmi1))
-    #-ctil nil)
+    "the handle of the snippet DB of NIN inputs, WIDTH bits, MAX-COST (holecore.lisp), made the
+     first time; NIL when holecore.lisp's store is full"
+    (let ((h (hlc-db nin width max-cost (holecore-flag bmi1))))
+      (if (= h 0) (holecore-full "snipdb-build") (1- h))))
 
   (defun snipdb-points (nin width)
     "Return deterministic 32-point test grid for NIN inputs of WIDTH bits."
-    #+ctil (%snipdb-points nin width)
-    #-ctil (declare (ignore nin width))
-    #-ctil nil)
+    (unless (and (integerp nin) (<= 1 nin 3)) (error "snipdb-points: nin must be 1..3, not ~S" nin))
+    (unless (and (integerp width) (<= 1 width 64)) (error "snipdb-points: width must be 1..64, not ~S" width))
+    (hlc-points nin width)
+    (let ((out (make-array nin)))
+      (dotimes (j nin out)
+        (let ((v (make-array +hl-p+)))
+          (dotimes (i +hl-p+) (setf (svref v i) (hlc-point j i)))
+          (setf (svref out j) v)))))
+
+  (defun holes-db-column (handle target-col)
+    "T when TARGET-COL has a value for each test point, then the column to look up in HANDLE's DB"
+    (unless (and (integerp handle) (<= 0 handle) (< handle (hlc-dbs)))
+      (error "snipdb: ~S is not the handle of a snippet DB" handle))
+    (let ((c (holes-column target-col)))
+      (when (= (length c) +hl-p+)
+        (loop for i from 0 for v in c do (hlc-col i v))
+        t)))
 
   (defun snipdb-lookup (handle target-col)
     "O(1) exact column lookup in snippet DB HANDLE -> (feg-expr . cost) or NIL."
-    #+ctil (%snipdb-lookup handle target-col)
-    #-ctil (declare (ignore handle target-col))
-    #-ctil nil)
+    (when (holes-db-column handle target-col)
+      (let ((r (hlc-lookup handle)))
+        (unless (= r 0)
+          (let ((e (holecore-expr (1- r) nil)))
+            (if (eq e :full) (holecore-full "snipdb-lookup") (cons e (hlc-hit-cost 0))))))))
 
   (defun snipdb-lookup-holes (handle target-col &key (max-hits 8))
     "Lookup exact + constant-hole fits in snippet DB HANDLE -> list of (feg-expr cost kind)."
-    #+ctil (%snipdb-lookup-holes handle target-col max-hits)
-    #-ctil (declare (ignore handle target-col max-hits))
-    #-ctil nil)
+    (when (holes-db-column handle target-col)
+      (let ((n (hlc-holes handle (max 1 (min +hl-hits+ max-hits)))))
+        (loop for i below n
+              collect (let ((e (holecore-expr (hlc-hit-expr handle i) nil)))
+                        (when (eq e :full) (return (holecore-full "snipdb-lookup-holes")))
+                        (list e (hlc-hit-cost i)
+                              (case (hlc-hit-kind i)
+                                (0 :exact) (1 :affine) (2 :xor) (3 :and) (4 :or) (5 :pext) (t :pdep))))))))
 
   ;; ---- SAT-hole sketch CEGIS solver (port of ucas/src/cf_synth.c) ----
 
@@ -213,7 +253,7 @@
   (defun synth-snip-candidates (spec leaves width &key (max-cost 2) (max-hits 8))
     "Evaluate core expression SPEC over LEAVES (1 or 2 dynamic leaves) on the
      32 deterministic snippet DB points and return decoded candidate
-     (core-expr cost kind) entries from the cached C snippet DB."
+     (core-expr cost kind) entries from the cached snippet DB."
     (let ((nin (length leaves)))
       (when (and (<= 1 nin 2) (member width '(8 16 32 64)))
         (let* ((db (snipdb-build nin width :max-cost max-cost :bmi1 t))
@@ -271,7 +311,7 @@
 
   (defun synth-holes-candidates (spec leaves fields val-tuples target width bound)
     "Propose candidate (cost . plan) pairs via constant-hole templates on starting
-     VAL-TUPLES ((plan cost sig) ...) and cached C snippet DB lookup.
+     VAL-TUPLES ((plan cost sig) ...) and cached snippet DB lookup.
      Caller verifies every candidate by SAT."
     (let ((out nil) (seen-plans (make-hash-table :test 'equal)))
       (flet ((record (c plan)

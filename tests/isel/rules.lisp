@@ -1,4 +1,4 @@
-;; Ruler-style SAT-proved rule inference (tools/ctil/src/rules.c, src/isel/rules.lisp)
+;; Ruler-style SAT-proved rule inference (src/isel/holecore.lisp, src/isel/rules.lisp)
 ;; and Piece 2 end-to-end PPU x86-64 selection check (src/isel/search.lisp):
 ;; 1. Harvest observational-equivalence candidates, filter derivable ones, prove
 ;;    every accepted rule by SAT (0 unproved), refute bogus rule.

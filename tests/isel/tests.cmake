@@ -196,27 +196,10 @@ xspe_eval_test(isel_mca ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mca.lisp)
 xspe_eval_test(isel_feg ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/feg.lisp)
 xspe_eval_test(isel_fuse ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fuse.lisp)
 xspe_eval_test(isel_rules ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/rules.lisp)
-add_executable(ctil_rules_test
-    ${PROJECT_SOURCE_DIR}/tests/ctil/rules_test.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/rules.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/fegexpr.c)
-target_compile_definitions(ctil_rules_test PRIVATE CTIL_RULES_STANDALONE CTIL_FEG_STANDALONE)
-target_include_directories(ctil_rules_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
-target_compile_options(ctil_rules_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
-add_test(NAME ctil_rules_test COMMAND $<TARGET_FILE:ctil_rules_test>)
 # prover extensions: modular polynomial identity mod 2^w (poly.lisp) & restoring udivrem (prove.lisp)
 xspe_eval_test(isel_poly ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/poly.lisp)
-# CEGIS with SAT holes, GF(2) affine solver, constant templates, and O(1) snippet DB
+# CEGIS with SAT holes, GF(2) affine solver, constant templates, and O(1) snippet DB (holecore.lisp)
 xspe_eval_test(isel_holes ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/holes.lisp)
-add_executable(ctil_holes_test
-    ${PROJECT_SOURCE_DIR}/tests/ctil/holes_test.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/holes.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/rules.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/fegexpr.c)
-target_compile_definitions(ctil_holes_test PRIVATE CTIL_HOLES_STANDALONE CTIL_RULES_STANDALONE CTIL_FEG_STANDALONE)
-target_include_directories(ctil_holes_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
-target_compile_options(ctil_holes_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
-add_test(NAME ctil_holes_test COMMAND $<TARGET_FILE:ctil_holes_test>)
 # STOKE MCMC superoptimizer (CPU reference + Vulkan GPU-parallel chains + CEGIS SAT)
 xspe_eval_test(isel_stoke ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/stoke.lisp)
 # Unified ported engines wired into isel plan search (PPU + SPU + CEGIS)

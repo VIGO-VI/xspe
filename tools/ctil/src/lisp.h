@@ -521,8 +521,6 @@ L mk_string_stream(int input, const char *s, size_t n);
 void stream_write(L s, const char *p, size_t n);
 L stream_string(L s); /* string output stream contents */
 void builtins_init(void);
-void rules_init(void); /* rules.c: Ruler-style rule inference primitives */
-void holes_init(void); /* holes.c: constant-hole templates, GF(2) affine, snippet DB */
 void stoke_init(void); /* stoke.c: STOKE MCMC superoptimizer (CPU + Vulkan GPU) */
 void worker_init(void); /* worker.c: worker processes for a search on all cores */
 void digest_init(void); /* digest.c: the digest of what an evaluation read, for a search's cache */

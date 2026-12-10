@@ -1,5 +1,5 @@
 ;; CEGIS with SAT holes, GF(2) affine solver, constant-hole templates,
-;; and O(1) snippet DB (tools/ctil/src/holes.c, src/isel/holes.lisp, synth.lisp):
+;; and O(1) snippet DB (src/isel/holecore.lisp, src/isel/holes.lisp, synth.lisp):
 ;; 1. GF(2) affine solver (bit-reverse, AES affine, nonlinear reject).
 ;; 2. Constant-hole template solver (xor, and, or, affine, pext, pdep).
 ;; 3. Snippet DB O(1) lookup + hole synthesis.

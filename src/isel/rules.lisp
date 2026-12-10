@@ -2,8 +2,8 @@
 ;;;; (port of ucas src/find.c: rules infer).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Harvests observational-equivalence candidate pairs (lhs, rhs) from C's
-;;;; enumerative bank (%RULES-INFER-CANDIDATES, tools/ctil/src/rules.c),
+;;;; Harvests observational-equivalence candidate pairs (lhs, rhs) from the
+;;;; enumerative bank of src/isel/holecore.lisp (an engine: ctil runs it as C),
 ;;;; filters redundant candidates via 2-round e-graph derivability (FEG-EQUIV),
 ;;;; and proves EVERY accepted rule by SAT (PROVE-SAME, src/isel/prove.lisp)
 ;;;; over all inputs at the target width before adding it to *FEG-INFERRED-RULES*.
@@ -105,11 +105,57 @@
                    (t (cons (car x) (mapcar #'walk (cdr x)))))))
         (walk pat))))
 
+  ;; ---- holecore.lisp's bank, for rules.lisp and holes.lisp ----
+
+  (defun holecore-flag (x)
+    "1 for a true flag, 0 for NIL or 0"
+    (if (or (null x) (eql x 0)) 0 1))
+
+  (defun holecore-full (what)
+    "say that holecore.lisp's store has no room for WHAT (one line), and answer NIL"
+    (format *error-output* "~A: holecore.lisp's store is full (+HL-FULL-...+ ~D): no answer~%"
+            what (hlc-failed))
+    nil)
+
+  (defun holecore-expr (root pattern-p)
+    "the FEG expression of node ROOT of holecore.lisp's expression: as a rule's pattern when
+     PATTERN-P (inputs (:pvar i), signed 64-bit constants), else as a ground expression (inputs
+     (:var i), unsigned constants); :FULL when the expression did not fit"
+    (labels ((kw (op)
+               (cond ((= op +hle-add+) :add) ((= op +hle-sub+) :sub) ((= op +hle-mul+) :mul)
+                     ((= op +hle-and+) :and) ((= op +hle-or+) :or) ((= op +hle-xor+) :xor)
+                     ((= op +hle-shl+) :shl) ((= op +hle-shr+) :shr) ((= op +hle-neg+) :neg)
+                     ((= op +hle-not+) :not) ((= op +hle-andn+) :andn) (t nil)))
+             (walk (i)
+               (let ((op (hlc-e-op i)))
+                 (cond ((= op +hle-const+)
+                        (let ((k (hlc-e-k i)))
+                          (if (and pattern-p (logbitp 63 k)) (- k (ash 1 64)) k)))
+                       ((= op +hle-var+) (list (if pattern-p :pvar :var) (hlc-e-a i)))
+                       ((null (kw op)) (if pattern-p (list :none (walk (hlc-e-a i)) (walk (hlc-e-b i))) 0))
+                       ((or (= op +hle-neg+) (= op +hle-not+)) (list (kw op) (walk (hlc-e-a i))))
+                       (t (list (kw op) (walk (hlc-e-a i)) (walk (hlc-e-b i))))))))
+      (if (/= (hlc-failed) 0) :full (walk root))))
+
   (defun rules-infer-candidates (nin width max-cost &key (max-cands 512) (bmi1 t))
-    "Harvest observational-equivalence rule candidates via C bank enumeration."
-    #+ctil (%rules-infer-candidates nin width max-cost max-cands bmi1)
-    #-ctil (declare (ignore nin width max-cost max-cands bmi1))
-    #-ctil nil)
+    "Harvest observational-equivalence rule candidates from the bank of NIN inputs of WIDTH bits
+     to cost MAX-COST (holecore.lisp): the first MAX-CANDS (0: 4096), each (lhs rhs cost-l cost-r)"
+    (unless (and (integerp nin) (<= 1 nin 3))
+      (error "rules-infer-candidates: nin must be 1..3, not ~S" nin))
+    (unless (and (integerp max-cost) (<= 1 max-cost 4))
+      (error "rules-infer-candidates: max-cost must be 1..4, not ~S" max-cost))
+    (let ((db (hlc-db nin width max-cost (holecore-flag bmi1))))
+      (if (= db 0)
+          (holecore-full "rules-infer-candidates")
+          (let ((n (hlc-cands (1- db) (ldb (byte 32 0) max-cands))))
+            (if (= n #xFFFFFFFF)
+                (holecore-full "rules-infer-candidates")
+                (loop for i below n
+                      collect (let ((l (holecore-expr (hlc-cand-lhs (1- db) i) t))
+                                    (r (holecore-expr (hlc-cand-rhs (1- db) i) t)))
+                                (when (or (eq l :full) (eq r :full))
+                                  (return (holecore-full "rules-infer-candidates")))
+                                (list l r (hlc-cand-cost (1- db) i 0) (hlc-cand-cost (1- db) i 1)))))))))
 
   (defun prove-feg-rule (lhs rhs nvars &key (width 16) (budget 15000))
     "Prove (wrap width lhs) == (wrap width rhs) for all WIDTH-bit values of

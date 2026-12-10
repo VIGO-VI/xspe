@@ -1,0 +1,20 @@
+bzero: 9 words, optn64's words, all bits
+bzero: 8 words, optn64's words, all bits
+bcopy: 12 words, optn64's words, all bits
+bcopy: 11 words, optn64's words, all bits
+bzero: :void (:addr :u32) via :match install :any
+bzero: :void (:addr :u32) via :match install :any
+bcopy: :void (:addr :addr :u32) via :match install :thunk
+bcopy: :void (:addr :addr :u32) via :match install :thunk
+osGetCount: :u32 nil via :match install :inline
+__osGetSR: :u32 nil via :match install :inline
+libultra: naive 57 hits, tree 57 hits, the same
+syntax:
+  3C000000/FFE00000 r@16:5
+  00000000/00000000
+  8C020000/FC1F0000 r@21:5
+  00000000/00000000
+  00000000/00000000
+  27BD0000/FFFF0000
+  03E00008/FFFFFFFF
+[exit 0]

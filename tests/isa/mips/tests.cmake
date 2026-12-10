@@ -146,6 +146,9 @@ xspe_eval_test(mips_vrfpu_hle ${mips_vrhle} ${mips_t}/vrfpu.lisp)
 xspe_eval_test(mips_vrenc ${mips_vrlle} ${mips_t}/vrenc.lisp)
 xspe_eval_test(mips_vrgap ${mips_vrlle} ${mips_t}/vrgap.lisp)
 xspe_eval_test(mips_vrgaph ${mips_vrhle} ${mips_t}/vrgaph.lisp)
+# libultra's patterns (src/sys/n64/libultra.lisp, :via :match): optn64's words, the tree against the naive scan
+xspe_eval_test(n64_libultra ${mips_vrlle} ${PROJECT_SOURCE_DIR}/src/sys/n64/libultra.lisp
+    ${xspe_tests}/sys/n64/libultra.lisp)
 
 # The Allegrex (the PSP's CPU), a description of its own (allegrex alone, the flat memory): its own
 # instructions, the R3000A's it shares and its FPU on sample values (alxsem), its VFPU (vfpusem), the encodings against

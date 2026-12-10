@@ -78,6 +78,48 @@
                          words)
                    (incf pc 4)))))))
 
+;; A signature pattern (src/core/sigmatch.lisp) in the assembler's syntax:
+  ;; (mips-sigpat :vr4300 '((addiu 29 29 _) (sw 31 _ 29) (lui %r _) * (lw 2 _ %r) (* 2)))
+  ;; an operand `_` any value, `%name` a captured one (equal wherever the
+  ;; pattern names it again), `*` a word of any value, (* N) N of them;
+  ;; an integer a raw word. Each instruction word is (VALUE MASK [CAPS]): the
+  ;; encoder's word with the wildcard fields zero, the mask the encoding's
+  ;; fixed bits and the given operands' fields. A branch or jump operand is
+  ;; a byte offset or an address (no labels: a pattern has no origin).
+  (defun mips-sigpat (m program)
+    "the sigmatch words of PROGRAM for model M"
+    (let ((isa (mips-model-isa m)) (out nil))
+      (dolist (x program (nreverse out))
+        (cond ((eq x '*) (push (list 0 0) out))
+              ((and (consp x) (eq (car x) '*)) (dotimes (i (second x)) (push (list 0 0) out)))
+              ((integerp x) (push (list x #xFFFFFFFF) out))
+              (t
+               (let* ((insn (mips-asm-insn m (symbol-name (car x))))
+                      (spec (cdr (insn-asm insn)))
+                      (wild nil) (caps nil)
+                      (ops (loop for s in spec for v in (cdr x)
+                                 collect (let ((f (if (symbolp s) s (second s))))
+                                           (cond ((and (symbolp v) (string= (symbol-name v) "_"))
+                                                  (push f wild) 0)
+                                                 ((and (symbolp v) (char= (char (symbol-name v) 0) #\%))
+                                                  (push (cons f (intern (subseq (symbol-name v) 1) :keyword)) caps)
+                                                  (push f wild) 0)
+                                                 (t v))))))
+                 (unless (= (length spec) (length (cdr x)))
+                   (error "mips-sigpat: ~A takes ~D operands" (car x) (length spec)))
+                 ;; a b-rel operand is the offset from the delay slot; at pc 0 a numeric one is itself
+                 (let* ((word (apply #'isa-encode isa (insn-name insn) (mips-asm-fields insn ops 0 nil)))
+                        (mask (insn-mask insn)))
+                   (loop for (f pos w) in (insn-fields insn)
+                         unless (member f wild) do (setq mask (logior mask (ash (1- (ash 1 w)) pos))))
+                   (push (if caps
+                             (list (logand word mask) mask
+                                   (loop for (f . name) in caps
+                                         collect (let ((fd (find f (insn-fields insn) :key #'first)))
+                                                   (list name (second fd) (third fd)))))
+                             (list (logand word mask) mask))
+                         out))))))))
+
   (defun mips-load-program (m program origin)
     "assemble PROGRAM for model M at ORIGIN into guest memory (little-endian
      words); -> the address after it"

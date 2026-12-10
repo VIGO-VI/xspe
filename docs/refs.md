@@ -6124,6 +6124,15 @@ code is never translated or copied. Cite the file and the commit.
   radv_emit_indirect_buffer (line 12452): SET_BASE of base index 1 with the
   compute shader type for a dispatch, the graphics one for a draw, written
   before each indirect packet. src/isa/pm4/packet.lisp, run.lisp.
+- **[ULTRALIB]** ultralib, the decompiled libultra, https://github.com/decompals/ultralib, commit
+  `e24c836796df4bf520ff8b11a5c9d2cea3a66cbd` (2026-04-19), read for facts only, no code taken: the instructions
+  of libultra's leaf functions (`src/os/getcount.s`, `src/os/getsr.s`: one MFC0 and the return) whose
+  patterns src/sys/n64/libultra.lisp declares (:via :match).
+- **[OPTN64-SIGS]** [OPTN64] at commit `75bdb30bcc6bd377f81816f1a7f2708c3d9c8b50` (2026-11-29),
+  `core/hle/oshle.s`, `hle_sigs`: the words of IDO's `bzero` and `bcopy` in two instruction schedules each, as
+  the games of its corpus have them (Paper Mario and Mario Party 3; Ocarina of Time and Super Smash Bros.).
+  src/sys/n64/libultra.lisp writes them as the instructions they decode to; the test n64_libultra checks the
+  assembler gives exactly those words.
 - **[ANYPS5-SIGS]** AnyPS5, https://github.com/boykopovar/AnyPS5, commit
   `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08), GPL-2.0-only, read for facts only, no code taken:
   the C++ prototypes of the PS4's and PS5's library functions (`core/libs/prx/*/include/*.hpp`, the

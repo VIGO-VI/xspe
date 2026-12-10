@@ -53,23 +53,27 @@
 ;;;; stub table, a pointer a lookup gives); :patch enters the function's own
 ;;;; code at a patched site (a trap or a branch written at its entry); :any
 ;;;; lets the platform (later its cost model, for each site) choose among the
-;;;; ways it supports; :none declares the function and installs no hook. Each
+;;;; ways it supports; :match finds the function by its code, its :pattern
+;;;; (a list of the ISA's pattern words, src/core/sigmatch.lisp: a statically
+;;;; linked library with no symbols, libultra in an N64 game); :none declares
+;;;; the function and installs no hook. Each
 ;;;; platform names the ways it supports and its default (HOOK-CHECK-VIA): the
 ;;;; Switch (:patch :import), default :any (its SDK's exports patched, NVN's
 ;;;; procedures through the stub a lookup gives); the Orbis libraries
 ;;;; (:import), default :import (their NID thunks); the Vita (:import),
-;;;; default :import (its NID imports). A form gives :via only when it differs
+;;;; default :import (its NID imports); the N64 (:match), default :match. A form gives :via only when it differs
 ;;;; from its platform's default; a way the platform does not support is an
 ;;;; error at transpile time.
 ;;;;
-;;;; A site found by :patch (or later :match, a code pattern) is taken over
+;;;; A site found by :patch or :match is taken over
 ;;;; (:install) :thunk (the entry, or the callers' calls, sent to a stub that
 ;;;; enters the HLE: a trap or a jump), :inline (the HLE in place of the
 ;;;; function's code, or of a call to it), or :any (the platform's cost
 ;;;; model chooses for each site, later). An :import site is a thunk by
 ;;;; nature. Each platform names the ways it supports (HOOK-CHECK-INSTALL):
 ;;;; the Switch, the Orbis libraries and the Vita only :thunk (the Switch's
-;;;; trap at the entry, the NID thunks), their default.
+;;;; trap at the entry, the NID thunks), their default; the N64 (:thunk
+;;;; :inline), default :any.
 ;;;;
 ;;;; Effects: a hook's effect is pessimistic by default (:effects :any, also
 ;;;; when the key is absent): the call may read and write any guest memory
@@ -92,7 +96,7 @@
 
   (defparameter *hook-effects* '(:any) "the effects a declaration may give: :any, the default, is pessimistic")
 
-  (defparameter *hook-vias* '(:any :none :import :patch) "the ways a hook's site may be found (:via)")
+  (defparameter *hook-vias* '(:any :none :import :patch :match) "the ways a hook's site may be found (:via)")
 
   (defparameter *hook-installs* '(:any :thunk :inline) "the ways a found site may be taken over (:install)")
 

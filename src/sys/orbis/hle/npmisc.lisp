@@ -46,21 +46,65 @@
         (- i +npauth-request-id+)
         +npauth-requests+)))
 
+;; an asynchronous request (sceNpAuthCreateAsyncRequest) returns 0 from its operation and keeps the
+;; result for sceNpAuthPollAsync / sceNpAuthWaitAsync; an aborted one (state 2) gives ABORTED. As [KYTYPS5]
+;; src/libs/libNpAuth.cpp (np_auth_complete_unavailable, np_auth_wait_or_poll_async)
+(defconstant +npauth-error-aborted+ #x80550304)
+(defconstant +npauth-error-invalid-id+ #x80550307)
+(declaim (type (simple-array u64 (16)) *npauth-async* *npauth-result*))
+(defparameter *npauth-async* (make-array 16 :element-type 'u64 :initial-element 0))
+(defparameter *npauth-result* (make-array 16 :element-type 'u64 :initial-element 0))
+
 (defun npauth-complete (id)
-  "request ID done: SIGNED_OUT, or the error of a request not there or done before"
+  "request ID done: SIGNED_OUT (0 for an asynchronous one), or the error of a request not there, done
+before or aborted"
   (declare (type u64 id))
   (let ((r (npauth-req-of id)))
     (cond ((= r +npauth-requests+) +npauth-error-request-not-found+)
-          ((= (aref *npauth-req* r) 3) +npauth-error-invalid-argument+)
-          (t (setf (aref *npauth-req* r) 3) +np-error-signed-out+))))
+          ((= (aref *npauth-req* r) 3)
+           (setf (aref *npauth-result* r) +npauth-error-invalid-argument+) +npauth-error-invalid-argument+)
+          ((= (aref *npauth-req* r) 2) (setf (aref *npauth-result* r) +npauth-error-aborted+) +npauth-error-aborted+)
+          (t (setf (aref *npauth-req* r) 3 (aref *npauth-result* r) +np-error-signed-out+)
+             (if (= (aref *npauth-async* r) 1) 0 +np-error-signed-out+)))))
 
-(defhle "libSceNpAuth" "sceNpAuthCreateRequest" :ret :i32 :args ()
+(defun npauth-new (async)
+  (declare (type u64 async))
   (let ((free +npauth-requests+))
     (declare (type u64 free))
     (dotimes (i +npauth-requests+) (when (and (= free +npauth-requests+) (= (aref *npauth-req* i) 0)) (setq free i)))
     (if (= free +npauth-requests+)
         +npauth-error-request-max+
-        (progn (setf (aref *npauth-req* free) 1) (+ +npauth-request-id+ free)))))
+        (progn (setf (aref *npauth-req* free) 1 (aref *npauth-async* free) async (aref *npauth-result* free) 0)
+               (+ +npauth-request-id+ free)))))
+
+(defhle "libSceNpAuth" "sceNpAuthCreateRequest" :ret :i32 :args () (npauth-new 0))
+;; (*param): its fields (a thread's priority and affinity) unused
+(defhle "libSceNpAuth" "sceNpAuthCreateAsyncRequest" :ret :i32 :args ((param :addr)) (npauth-new 1))
+;; an operation not complete is aborted
+(defhle "libSceNpAuth" "sceNpAuthAbortRequest" :ret :i32 :args ((id :i32))
+  (let ((r (npauth-req-of id)))
+    (cond ((= r +npauth-requests+) +npauth-error-request-not-found+)
+          (t (when (/= (aref *npauth-req* r) 3) (setf (aref *npauth-req* r) 2)) 0))))
+(defun npauth-poll (id result)
+  (declare (type u64 id result))
+  (let ((r (npauth-req-of id)))
+    (cond ((= result 0) +npauth-error-invalid-argument+)
+          ((= r +npauth-requests+) +npauth-error-request-not-found+)
+          ((or (= (aref *npauth-async* r) 0) (= (aref *npauth-req* r) 1)) +npauth-error-invalid-id+)
+          (t (mem-write 32 result (aref *npauth-result* r) :le) 0))))
+(defhle "libSceNpAuth" "sceNpAuthPollAsync" :ret :i32 :args ((id :i32) (result :addr)) (npauth-poll id result))
+(defhle "libSceNpAuth" "sceNpAuthWaitAsync" :ret :i32 :args ((id :i32) (result :addr)) (npauth-poll id result))
+;; (req resolveRetry resolveTimeout connectTimeout sendTimeout receiveTimeout): the limits checked
+;; ([ANYPS5] core/libs/prx/libSceNpAuth/Export.cpp); nothing is sent
+(defhle "libSceNpAuth" "sceNpAuthSetTimeout" :ret :i32 :args ((id :i32) (retry :i32) (resolve :u32) (conn :u32) (send :u32) (recv :u32))
+  (let ((rt (wrap 32 resolve)) (ct (wrap 32 conn)) (st (wrap 32 send)) (vt (wrap 32 recv)))
+    (cond ((logbitp 31 retry) +npauth-error-invalid-argument+)
+          ((= (logior (wrap 32 retry) rt ct st vt) 0) +npauth-error-invalid-argument+)
+          ((or (and (/= rt 0) (< rt 1000000)) (and (/= ct 0) (< ct 10000000))
+               (and (/= st 0) (< st 10000000)) (and (/= vt 0) (< vt 10000000)))
+           +npauth-error-invalid-argument+)
+          ((= (npauth-req-of id) +npauth-requests+) +npauth-error-request-not-found+)
+          (t 0))))
 (defhle "libSceNpAuth" "sceNpAuthDeleteRequest" :ret :i32 :args ((id :i32))
   (let ((r (npauth-req-of id)))
     (if (= r +npauth-requests+)
@@ -96,6 +140,8 @@
 (defparameter *commerce-status* 0)
 (defparameter *commerce-user-data* 0)
 (declaim (type u64 *commerce-status* *commerce-user-data*))
+(defparameter *commerce-result* +commerce-result-user-canceled+)
+(declaim (type u64 *commerce-result*))
 
 (define-cdlg-init "libSceNpCommerce" "sceNpCommerceDialogInitialize" *commerce-status*)
 (defhle "libSceNpCommerce" "sceNpCommerceDialogTerminate" :ret :i32 :args ()
@@ -113,17 +159,36 @@
           ((or (/= (mem-read 32 (+ param 48) :le) 136) (/= (mem-read 32 (+ param 52) :le) +user-id+)
                (> (mem-read 32 (+ param 56) :le) 5) (/= res 0))
            +commerce-error-invalid-argument+)
-          (t (setq *commerce-user-data* (mem-read 64 (+ param 96) :le) *commerce-status* +cdlg-finished+)
+          (t (setq *commerce-user-data* (mem-read 64 (+ param 96) :le) *commerce-status* +cdlg-finished+
+                   *commerce-result* +commerce-result-user-canceled+)
              (say 1 "commerce: the store dialog closes at once (offline), cancelled by the user")
              0))))
+;; (*SceNpCommerceDialogParam): the first form, 136 bytes as the second (base 48, size 48, userId 52, mode
+;; 56, serviceLabel 60, targets* 64, numTargets 72, features 80, userData 88... as [KYTYPS5]
+;; src/libs/libNpCommerce.cpp has it: userData at 96, reserved[32] at 104). The dialog finishes at once; a
+;; size not 136, a mode past 5 or reserved bytes set finish it with PARAM_INVALID, its result too
+(defhle "libSceNpCommerce" "sceNpCommerceDialogOpen" :ret :i32 :args ((param :addr))
+  (let ((res 0))
+    (declare (type u64 res))
+    (when (/= param 0) (dotimes (i 32) (setq res (logior res (mem-read 8 (+ param 104 i))))))
+    (cond ((= *commerce-status* +cdlg-none+) +cdlg-error-not-initialized+)
+          ((= param 0) +cdlg-error-arg-null+)
+          (t (setq *commerce-status* +cdlg-finished+
+                   *commerce-user-data* (if (= (mem-read 32 (+ param 48) :le) 136) (mem-read 64 (+ param 96) :le) 0))
+             (if (or (/= (mem-read 32 (+ param 48) :le) 136) (logbitp 31 (mem-read 32 (+ param 56) :le))
+                     (> (mem-read 32 (+ param 56) :le) 5) (/= res 0))
+                 (progn (setq *commerce-result* +commerce-error-invalid-argument+) +commerce-error-invalid-argument+)
+                 (progn (setq *commerce-result* +commerce-result-user-canceled+)
+                        (say 1 "commerce: the store dialog closes at once (offline), cancelled by the user")
+                        0))))))
 (defhle "libSceNpCommerce" "sceNpCommerceDialogGetResult" :ret :i32 :args ((out :addr))
   (cond ((= out 0) +cdlg-error-arg-null+)
         ((= *commerce-status* +cdlg-none+) +cdlg-error-not-initialized+)
         ((/= *commerce-status* +cdlg-finished+) +cdlg-error-not-finished+)
         (t (guest-zero (wrap 32 out) 48)
-           (mem-write 32 out +commerce-result-user-canceled+ :le)
+           (mem-write 32 out *commerce-result* :le)
            (mem-write 64 (+ out 8) *commerce-user-data* :le)
-           +commerce-result-user-canceled+)))
+           *commerce-result*)))
 ;; the PS Store icon: (position), (), (layout): there is no overlay to draw it on
 (defhle "libSceNpCommerce" "sceNpCommerceShowPsStoreIcon" :ret :i32 :args ((pos :i32)) 0)
 (defhle "libSceNpCommerce" "sceNpCommerceHidePsStoreIcon" :ret :i32 :args () 0)
@@ -321,3 +386,70 @@
   (when (/= status 0) (mem-write 32 status 0 :le))
   +np-error-invalid-argument+)
 (defhle "libSceNpUtility" "sceNpBandwidthTestShutdown" :ret :i32 :args ((ctx :i32) (result :addr)) +np-error-invalid-argument+)
+
+;;; ---- libSceNpAuth's first forms ----------------------------------------------------------------------
+;;; GetAuthorizationCode, GetAuthorizationCodeA, GetIdToken and GetIdTokenA are the V3 calls on their own
+;;; parameter forms ([ANYPS5] Export.cpp passes them on): the parameter and the output checked, the output
+;;; zeroed (the code's 136 bytes, the token's 4104), the request completed SIGNED_OUT.
+(defhle "libSceNpAuth" "sceNpAuthGetAuthorizationCode" :ret :i32 :args ((id :i32) (param :addr) (code :addr))
+  (if (or (= param 0) (= code 0))
+      +npauth-error-invalid-argument+
+      (progn (guest-zero (wrap 32 code) 136) (npauth-complete id))))
+(defhle "libSceNpAuth" "sceNpAuthGetAuthorizationCodeA" :ret :i32 :args ((id :i32) (param :addr) (code :addr) (issuer :addr))
+  (if (or (= param 0) (= code 0))
+      +npauth-error-invalid-argument+
+      (progn (guest-zero (wrap 32 code) 136)
+             (when (/= issuer 0) (mem-write 32 issuer 0 :le))
+             (npauth-complete id))))
+(defhle "libSceNpAuth" "sceNpAuthGetIdToken" :ret :i32 :args ((id :i32) (param :addr) (token :addr))
+  (if (or (= param 0) (= token 0))
+      +npauth-error-invalid-argument+
+      (progn (guest-zero (wrap 32 token) 4104) (npauth-complete id))))
+(defhle "libSceNpAuth" "sceNpAuthGetIdTokenA" :ret :i32 :args ((req-id :i32) (param :addr) (token :addr))
+  (hle-as "sceNpAuthGetIdToken"))
+
+;;; ---- libSceNpPartner001: EA Access --------------------------------------------------------------------
+;;; No subscription offline. Initialize and Terminate take no argument; the answers are [KYTYPS5]
+;;; src/libs/libNet.cpp's (0 always); [ANYPS5] core/libs/prx/libSceNpPartner001 stops the program on a
+;;; second Initialize, a Terminate or a query not initialized: said here once, 0 returned.
+(defparameter *eaaccess-up* 0)
+(declaim (type u32 *eaaccess-up*))
+(defun eaaccess-misuse ()
+  (say 1 "npPartner001: EA Access used out of order (AnyPS5 stops there; 0 returned, as KytyPS5)")
+  0)
+(defhle "libSceNpPartner001" "sceNpEAAccessInitialize" :ret :i32 :args ()
+  (when (= *eaaccess-up* 1) (eaaccess-misuse))
+  (setq *eaaccess-up* 1)
+  0)
+(defhle "libSceNpPartner001" "sceNpEAAccessTerminate" :ret :i32 :args ()
+  (when (= *eaaccess-up* 0) (eaaccess-misuse))
+  (setq *eaaccess-up* 0)
+  0)
+;; (userId *bool)
+(defhle "libSceNpPartner001" "sceNpHasEAAccessSubscription" :ret :i32 :args ((user :i32) (out :addr))
+  (when (= *eaaccess-up* 0) (eaaccess-misuse))
+  (when (/= out 0) (mem-write 8 out 0))
+  0)
+(defhle "libSceNpPartner001" "sceNpHasEAAccessSubscriptionAbortRequest" :ret :i32 :args ()
+  (when (= *eaaccess-up* 0) (eaaccess-misuse))
+  0)
+
+;;; ---- libSceGameLiveStreaming: what KytyPS5 gives ----------------------------------------------------------
+;;; Nothing is broadcast. SceGameLiveStreamingStatus2 (72 bytes): userId (s32) at 0, isOnAir (bool) 4,
+;;; spectatorCount 8, text and command message counts 12 and 16; all 0, the user INVALID (-1). The social
+;;; feedback types are 1 to 3. As [KYTYPS5] src/libs/libNet.cpp (LibGameLiveStreaming): no checks of the
+;;; heap size or of the library's state ([ANYPS5] wants a heap of #x4000 and checks the state).
+(defconstant +gls-error-invalid-param+ #x80A00002)
+(defparameter *gls-up* 0)
+(declaim (type u32 *gls-up*))
+(defhle "libSceGameLiveStreaming" "sceGameLiveStreamingInitialize" :ret :i32 :args ((heap :usize)) (setq *gls-up* 1) 0)
+(defhle "libSceGameLiveStreaming" "sceGameLiveStreamingTerminate" :ret :i32 :args () (setq *gls-up* 0) 0)
+(defhle "libSceGameLiveStreaming" "sceGameLiveStreamingGetCurrentStatus2" :ret :i32 :args ((status :addr))
+  (if (= status 0)
+      +gls-error-invalid-param+
+      (progn (guest-zero (wrap 32 status) 72) (mem-write 32 status #xFFFFFFFF :le) 0)))
+(defhle "libSceGameLiveStreaming" "sceGameLiveStreamingGetSocialFeedbackMessagesCount" :ret :i32 :args ((type :i32) (count :addr))
+  (let ((ty (wrap 32 type)))
+    (if (or (< ty 1) (> ty 3) (= count 0))
+        +gls-error-invalid-param+
+        (progn (mem-write 32 count 0 :le) 0))))

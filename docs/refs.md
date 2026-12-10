@@ -3422,6 +3422,9 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   the key commands' names. SDL 3.4.16's `SDL_scancode.h` (SHA-256
   `d5e3bb25b523b61ed354189919f2bcb058f0f2fa08e0529ce8e21480937c8ca5`) gives
   the same numbers: its scancodes are page 07h's usages.
+- **[WHATWGENC]** WHATWG, *Encoding Standard*, Living Standard, last updated 2026 (index-windows-1252:
+  the bytes 80-9F of Windows-1252 as Unicode). Facts (a table of 32 values) in
+  src/sys/orbis/hle/ces.lisp.
 - **[W3CPAD]** W3C, *Gamepad*, W3C Working Draft 19 November 2026,
   https://www.w3.org/TR/2026/WD-gamepad-20261119/, "Remapping" (the Standard
   Gamepad): buttons 0-3 the right cluster's bottom, right, left and top, 4-7

@@ -242,3 +242,11 @@
   (let ((e (uds-array-ok a))) (if (/= e 0) e (uds-value-ptr v out +uds-object+))))
 (defhle "libSceNpUniversalDataSystem" "sceNpUniversalDataSystemEventPropertyArraySetArray" :ret :i32 :args ((a :addr) (v :addr) (out :addr))
   (let ((e (uds-array-ok a))) (if (/= e 0) e (uds-value-ptr v out +uds-array+))))
+
+;; (context *SceNpUniversalDataSystemStorageStat): in, out and lost events, the largest and the current
+;; use, the events held: all 0, nothing is ever sent offline ([KYTYPS5] src/libs/libTrophy.cpp,
+;; NpUniversalDataSystemGetStorageStat: 7 size_t)
+(defhle "libSceNpUniversalDataSystem" "sceNpUniversalDataSystemGetStorageStat" :ret :i32 :args ((ctx :i32) (stat :addr))
+  (if (= stat 0) +uds-error-invalid-argument+ (progn (guest-zero (wrap 32 stat) 56) 0)))
+;; (handle): no operation of a handle ever waits
+(defhle "libSceNpUniversalDataSystem" "sceNpUniversalDataSystemAbortHandle" :ret :i32 :args ((h :i32)) 0)

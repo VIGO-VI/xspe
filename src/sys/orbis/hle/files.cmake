@@ -33,6 +33,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/equeue.lisp
     ${CMAKE_CURRENT_LIST_DIR}/net.lisp
     ${CMAKE_CURRENT_LIST_DIR}/json.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ces.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dialog.lisp
     ${CMAKE_CURRENT_LIST_DIR}/font.lisp
     ${CMAKE_CURRENT_LIST_DIR}/usbd.lisp

@@ -71,23 +71,36 @@
 (defparameter *np-reach-arg* 0)
 (defparameter *np-reach-pending* 0)
 (declaim (type u64 *np-reach-cb* *np-reach-arg* *np-reach-pending*))
+(defparameter *np-legacy-cb* 0)                ; sceNpRegisterStateCallback's
+(defparameter *np-legacy-arg* 0)
+(defparameter *np-legacy-pending* 0)
+(declaim (type u64 *np-legacy-cb* *np-legacy-arg* *np-legacy-pending*))
 
 (defun np-req-of (id)
   "request ID's slot, or +np-requests+ when it is not live"
   (declare (type u64 id))
   (let ((i (wrap 32 id)))
     (if (and (>= i +np-request-id+) (< i (+ +np-request-id+ +np-requests+))
-             (= (aref *np-req* (- i +np-request-id+)) 1))
+             (/= (aref *np-req* (- i +np-request-id+)) 0))
         (- i +np-request-id+)
         +np-requests+)))
 
-(defhle "libSceNpManager" "sceNpCreateRequest" :ret :i32 :args ()
+;; a request: 1 synchronous, 2 asynchronous (sceNpCreateAsyncRequest); its operation's state (0 not
+;; started, 1 complete, 2 aborted) and result, which sceNpPollAsync and sceNpWaitAsync give
+(declaim (type (simple-array u64 (32)) *np-req-state* *np-req-result*))
+(defparameter *np-req-state* (make-array 32 :element-type 'u64 :initial-element 0))
+(defparameter *np-req-result* (make-array 32 :element-type 'u64 :initial-element 0))
+(defun np-req-new (kind)
+  "a new request of KIND (1 sync, 2 async) -> its id, or REQUEST_MAX"
+  (declare (type u64 kind))
   (let ((free +np-requests+))
     (declare (type u64 free))
     (dotimes (i +np-requests+) (when (and (= free +np-requests+) (= (aref *np-req* i) 0)) (setq free i)))
     (if (= free +np-requests+)
         +np-error-request-max+
-        (progn (setf (aref *np-req* free) 1) (+ +np-request-id+ free)))))
+        (progn (setf (aref *np-req* free) kind (aref *np-req-state* free) 0 (aref *np-req-result* free) 0)
+               (+ +np-request-id+ free)))))
+(defhle "libSceNpManager" "sceNpCreateRequest" :ret :i32 :args () (np-req-new 1))
 (defhle "libSceNpManager" "sceNpDeleteRequest" :ret :i32 :args ((id :i32))
   (let ((r (np-req-of id)))
     (cond ((or (= (wrap 32 id) 0) (logbitp 31 id)) +np-error-invalid-argument+)
@@ -146,7 +159,140 @@
   (when (and (= *np-reach-pending* 1) (/= *np-reach-cb* 0))
     (setq *np-reach-pending* 0)
     (guest-call *np-reach-cb* +user-id+ +np-reachability-unavailable+ *np-reach-arg*))
+  (when (and (= *np-legacy-pending* 1) (/= *np-legacy-cb* 0))
+    (setq *np-legacy-pending* 0)
+    ;; its fourth argument, the userdata, in RCX ([X8664ABI] 3.2.3), which guest-call leaves as it is
+    (setf (gpr 1) *np-legacy-arg*)
+    (guest-call *np-legacy-cb* +user-id+ +np-state-signed-out+ 0))
   0)
+
+;;; ---- requests' operations, the user's ids --------------------------------------------------------
+;;; An operation on a request completes at once with the signed-out answer: a synchronous request returns
+;;; it, an asynchronous one returns 0 and keeps it for sceNpPollAsync / sceNpWaitAsync; on a request
+;;; completed already, INVALID_ARGUMENT; on one aborted, ABORTED. The outputs are zeros: an age of 0, an
+;;; empty language code (SceNpLanguageCode, 48 bytes), an online id (SceNpOnlineId, 20 bytes) and an NpId
+;;; (36 bytes) of zeros. [KYTYPS5] src/libs/network.cpp (np_complete_locked, NpGetAccountAge ...); the
+;;; checks of the arguments as [ANYPS5] core/libs/prx/libSceNpManager/Export.cpp has them (a user id of
+;;; -1 refused, SceNpCreateAsyncRequestParameter's size 24).
+
+(defconstant +np-error-user-not-found+ #x80550007)
+(defconstant +np-error-aborted+ #x80550012)
+(defconstant +np-user-invalid+ #xFFFFFFFF)
+
+(defun np-complete (r result)
+  "complete the operation of request slot R with RESULT -> what the call returns"
+  (declare (type u64 r result))
+  (case (aref *np-req-state* r)
+    (1 (setf (aref *np-req-result* r) +np-error-invalid-argument+) +np-error-invalid-argument+)
+    (2 (setf (aref *np-req-result* r) +np-error-aborted+) +np-error-aborted+)
+    (otherwise (setf (aref *np-req-state* r) 1 (aref *np-req-result* r) result)
+               (if (= (aref *np-req* r) 2) 0 result))))
+
+(defun np-req-bad (id)
+  "1 when request id ID is 0 or negative"
+  (declare (type u64 id))
+  (if (or (= (wrap 32 id) 0) (logbitp 31 id)) 1 0))
+
+;; (*SceNpCreateAsyncRequestParameter {size, cpuAffinityMask, threadPriority})
+(defhle "libSceNpManager" "sceNpCreateAsyncRequest" :ret :i32 :args ((param :addr))
+  (cond ((= param 0) +np-error-invalid-argument+)
+        ((/= (mem-read 64 param :le) 24) +np-error-invalid-size+)
+        (t (np-req-new 2))))
+(defhle "libSceNpManager" "sceNpAbortRequest" :ret :i32 :args ((id :i32))
+  (let ((r (np-req-of id)))
+    (cond ((= (np-req-bad id) 1) +np-error-invalid-argument+)
+          ((= r +np-requests+) +np-error-request-not-found+)
+          (t (setf (aref *np-req-state* r) 2 (aref *np-req-result* r) +np-error-aborted+) 0))))
+;; (req *result): the result of an asynchronous request's operation; one not started INVALID_ID
+(defun np-poll (id result)
+  (declare (type u64 id result))
+  (let ((r (np-req-of id)))
+    (cond ((or (= result 0) (= (np-req-bad id) 1)) +np-error-invalid-argument+)
+          ((= r +np-requests+) +np-error-request-not-found+)
+          ((or (/= (aref *np-req* r) 2) (= (aref *np-req-state* r) 0)) +np-error-invalid-id+)
+          (t (mem-write 32 result (aref *np-req-result* r) :le) 0))))
+(defhle "libSceNpManager" "sceNpPollAsync" :ret :i32 :args ((id :i32) (result :addr)) (np-poll id result))
+(defhle "libSceNpManager" "sceNpWaitAsync" :ret :i32 :args ((id :i32) (result :addr)) (np-poll id result))
+
+;; (req user *u8 age)
+(defhle "libSceNpManager" "sceNpGetAccountAge" :ret :i32 :args ((id :i32) (user :i32) (age :addr))
+  (let ((r (np-req-of id)))
+    (cond ((or (= age 0) (= (np-req-bad id) 1)) +np-error-invalid-argument+)
+          ((= r +np-requests+) +np-error-request-not-found+)
+          (t (mem-write 8 age 0) (np-complete r +np-error-signed-out+)))))
+;; (req user *SceNpLanguageCode)
+(defhle "libSceNpManager" "sceNpGetAccountLanguage2" :ret :i32 :args ((id :i32) (user :i32) (code :addr))
+  (let ((r (np-req-of id)))
+    (cond ((or (= code 0) (= (np-req-bad id) 1)) +np-error-invalid-argument+)
+          ((= r +np-requests+) +np-error-request-not-found+)
+          (t (guest-zero (wrap 32 code) 48) (np-complete r +np-error-signed-out+)))))
+(defhle "libSceNpManager" "sceNpGetAccountLanguageA" :ret :i32 :args ((req-id :i32) (user-id :i32) (language :addr))
+  (hle-as "sceNpGetAccountLanguage2"))
+;; (req *SceNpOnlineId *result): no online id is known offline
+(defhle "libSceNpManager" "sceNpCheckNpAvailability" :ret :i32 :args ((id :i32) (online :addr) (result :addr))
+  (let ((r (np-req-of id)))
+    (cond ((or (= online 0) (= (np-req-bad id) 1)) +np-error-invalid-argument+)
+          (t (when (/= result 0) (mem-write 32 result 0 :le))
+             (if (= r +np-requests+) +np-error-request-not-found+ (np-complete r +np-error-signed-out+))))))
+;; (req user)
+(defhle "libSceNpManager" "sceNpCheckNpAvailabilityA" :ret :i32 :args ((id :i32) (user :i32))
+  (let ((r (np-req-of id)))
+    (cond ((or (= (wrap 32 user) +np-user-invalid+) (= (np-req-bad id) 1)) +np-error-invalid-argument+)
+          ((= r +np-requests+) +np-error-request-not-found+)
+          (t (np-complete r +np-error-signed-out+)))))
+(defhle "libSceNpManager" "sceNpCheckNpReachability" :ret :i32 :args ((req-id :i32) (user-id :i32))
+  (hle-as "sceNpCheckNpAvailabilityA"))
+;; (user *SceNpOnlineId), (user *SceNpId): zeros, SIGNED_OUT
+(defhle "libSceNpManager" "sceNpGetOnlineId" :ret :i32 :args ((user :i32) (out :addr))
+  (if (or (= out 0) (= (wrap 32 user) +np-user-invalid+))
+      +np-error-invalid-argument+
+      (progn (guest-zero (wrap 32 out) 20) +np-error-signed-out+)))
+(defhle "libSceNpManager" "sceNpGetNpId" :ret :i32 :args ((user :i32) (out :addr))
+  (if (or (= out 0) (= (wrap 32 user) +np-user-invalid+))
+      +np-error-invalid-argument+
+      (progn (guest-zero (wrap 32 out) 36) +np-error-signed-out+)))
+;; (accountId *userId): no account is signed in
+(defhle "libSceNpManager" "sceNpGetUserIdByAccountId" :ret :i32 :args ((account :u64) (out :addr))
+  (if (or (= account 0) (= out 0)) +np-error-invalid-argument+ +np-error-signed-out+))
+
+;; (*SceNpTitleId {id[12], term, padding[3]}, *SceNpTitleSecret {data[128]}): kept for the libraries that
+;; read them
+(declaim (type (simple-array u8 (144)) *np-title*))
+(defparameter *np-title* (make-array 144 :element-type 'u8 :initial-element 0))   ; id 0-15, secret 16-143
+(defparameter *np-title-set* 0)
+(declaim (type u32 *np-title-set*))
+(defhle "libSceNpManager" "sceNpSetNpTitleId" :ret :i32 :args ((id :addr) (secret :addr))
+  (if (or (= id 0) (= secret 0))
+      +np-error-invalid-argument+
+      (progn (dotimes (i 16) (setf (aref *np-title* i) (mem-read 8 (+ id i))))
+             (dotimes (i 128) (setf (aref *np-title* (+ 16 i)) (mem-read 8 (+ secret i))))
+             (setq *np-title-set* 1)
+             0)))
+;; (*SceNpContentRestriction {size (u64), defaultAgeRestriction (s8), ageRestrictionCount (s32) at 12,
+;; ageRestriction* at 16}): checked; nothing restricts a console offline
+(defhle "libSceNpManager" "sceNpSetContentRestriction" :ret :i32 :args ((cr :addr))
+  (cond ((= cr 0) +np-error-invalid-argument+)
+        ((/= (mem-read 64 cr :le) 24) +np-error-invalid-size+)
+        ((or (logbitp 7 (mem-read 8 (+ cr 8))) (logbitp 31 (mem-read 32 (+ cr 12) :le))
+             (> (mem-read 32 (+ cr 12) :le) #x100)
+             (and (> (mem-read 32 (+ cr 12) :le) 0) (= (mem-read 64 (+ cr 16) :le) 0)))
+         +np-error-invalid-argument+)
+        (t 0)))
+
+;; (callback userdata): the first form of the state callback, one at most, called once by
+;; sceNpCheckCallback with (user, SIGNED_OUT, NULL npId, userdata)
+(defhle "libSceNpManager" "sceNpRegisterStateCallback" :ret :i32 :args ((cb :addr) (arg :addr))
+  (cond ((= cb 0) +np-error-invalid-argument+)
+        ((/= *np-legacy-cb* 0) +np-error-callback-already-registered+)
+        (t (setq *np-legacy-cb* cb *np-legacy-arg* arg *np-legacy-pending* 1) 0)))
+(defhle "libSceNpManager" "sceNpUnregisterStateCallback" :ret :i32 :args ()
+  (if (= *np-legacy-cb* 0)
+      +np-error-callback-not-registered+
+      (progn (setq *np-legacy-cb* 0 *np-legacy-arg* 0 *np-legacy-pending* 0) 0)))
+;; no PlayStation Plus event and no game presence ever comes offline
+(defhle "libSceNpManager" "sceNpRegisterPlusEventCallback" :ret :i32 :args ((cb :addr) (arg :addr)) (if (= cb 0) +np-error-invalid-argument+ 0))
+(defhle "libSceNpManager" "sceNpUnregisterPlusEventCallback" :ret :i32 :args () 0)
+(defhle "libSceNpManager" "sceNpRegisterGamePresenceCallback" :ret :void :args ((cb :addr) (arg :addr)) 0)
 
 ;;; ---- libSceNpWebApi2 ----------------------------------------------------------------------------
 ;;; Library contexts from 1 (16 at most), user contexts from 1 (16), request ids from 1001 (64).
@@ -329,6 +475,18 @@
 (defhle "libSceNpWebApi2" "sceNpWebApi2PushEventStartPushContextCallback" :ret :i32 :args ((uc :i32) (id :addr))
   (if (= id 0) +webapi2-error-invalid-argument+ 0))
 
+;; (libCtxId *SceNpWebApi2MemoryPoolStats {poolSize, maxInuseSize, currentInuseSize, reserved}): the pool
+;; given, none of it used (requests keep their state host-side), as [KYTYPS5] src/libs/libNpWebApi2.cpp
+(defhle "libSceNpWebApi2" "sceNpWebApi2GetMemoryPoolStats" :ret :i32 :args ((lib :i32) (stats :addr))
+  (let ((e (webapi2-lib-check lib)))
+    (cond ((= stats 0) +webapi2-error-invalid-argument+)
+          ((/= e 0) e)
+          (t (guest-zero (wrap 32 stats) 32)
+             (mem-write 64 stats (logand (aref *webapi2-lib-pool* (- (wrap 32 lib) 1)) (lognot 1)) :le)
+             0))))
+;; (): no request waits on a timer offline
+(defhle "libSceNpWebApi2" "sceNpWebApi2CheckTimeout" :ret :void :args () 0)
+
 ;;; ---- libSceRemoteplay ---------------------------------------------------------------------------
 
 (defconstant +remoteplay-error-invalid-arg+ #x80FC0001)
@@ -349,3 +507,5 @@
   (cond ((= *remoteplay-up* 0) +remoteplay-error-not-initialized+)
         ((= status 0) +remoteplay-error-invalid-arg+)
         (t (mem-write 32 status +remoteplay-disconnected+ :le) 0)))
+(defhle "libSceRemoteplay" "sceRemoteplayTerminate" :ret :i32 :args ()
+  (if (= *remoteplay-up* 0) +remoteplay-error-not-initialized+ (progn (setq *remoteplay-up* 0) 0)))

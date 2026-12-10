@@ -757,11 +757,8 @@
   "sceGameLiveStreamingEnableSocialFeedback" :ret :i32 :args ((enable :bool))
   "sceGameLiveStreamingGetCurrentBroadcastScreenLayout" :ret :i32 :args ()
   "sceGameLiveStreamingGetCurrentStatus" :ret :i32 :args ((status :addr))
-  "sceGameLiveStreamingGetCurrentStatus2" :ret :i32 :args ((status :addr))
   "sceGameLiveStreamingGetProgramInfo" :ret :i32 :args ((info :addr))
   "sceGameLiveStreamingGetSocialFeedbackMessages" :ret :i32 :args ((type :i32) (capacity :usize) (messages :addr) (acquired :addr))
-  "sceGameLiveStreamingGetSocialFeedbackMessagesCount" :ret :i32 :args ((type :i32) (count :addr))
-  "sceGameLiveStreamingInitialize" :ret :i32 :args ((heap-size :usize))
   "sceGameLiveStreamingLaunchLiveViewer" :ret :i32 :args ()
   "sceGameLiveStreamingLaunchLiveViewerA" :ret :i32 :args ()
   "sceGameLiveStreamingPermitLiveStreaming" :ret :i32 :args ((permit :bool))
@@ -793,7 +790,6 @@
   "sceGameLiveStreamingStopDebugBroadcast" :ret :i32 :args ()
   "sceGameLiveStreamingStopGenerateStandbyScreenResource" :ret :i32 :args ()
   "sceGameLiveStreamingStopSocialFeedbackMessageFiltering" :ret :i32 :args ()
-  "sceGameLiveStreamingTerminate" :ret :i32 :args ()
   "sceGameLiveStreamingUnregisterCallback" :ret :i32 :args ())
 
 (defhle-todo "libSceGameUpdate"
@@ -2020,16 +2016,7 @@
   "sceNetCtlApDialogUpdateStatus" :ret :i32 :args ())
 
 (defhle-todo "libSceNpAuth"
-  "sceNpAuthAbortRequest" :ret :i32 :args ((req-id :i32))
-  "sceNpAuthCreateAsyncRequest" :ret :i32 :args ((param :addr))
-  "sceNpAuthGetAuthorizationCode" :ret :i32 :args ((req-id :i32) (param :addr) (auth-code :addr))
-  "sceNpAuthGetAuthorizationCodeA" :ret :i32 :args ((req-id :i32) (param :addr) (auth-code :addr) (issuer-id :addr))
-  "sceNpAuthGetAuthorizedAppCode" :ret :i32 :args ((request-id :i32) (parameter :addr) (code :addr) (issuer-id :addr) (authorization-required :addr))
-  "sceNpAuthGetIdToken" :ret :i32 :args ((req-id :i32) (param :addr) (id-token :addr))
-  "sceNpAuthGetIdTokenA" :ret :i32 :args ((req-id :i32) (param :addr) (token :addr))
-  "sceNpAuthPollAsync" :ret :i32 :args ((req-id :i32) (result :addr))
-  "sceNpAuthSetTimeout" :ret :i32 :args ((request-id :i32) (resolve-retry :i32) (resolve-timeout :u32) (connect-timeout :u32) (send-timeout :u32) (receive-timeout :u32))
-  "sceNpAuthWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr)))
+  "sceNpAuthGetAuthorizedAppCode" :ret :i32 :args ((request-id :i32) (parameter :addr) (code :addr) (issuer-id :addr) (authorization-required :addr)))
 
 (defhle-todo "libSceNpAuthAuthorizedAppDialog"
   "sceNpAuthAuthorizedAppDialogClose" :ret :i32 :args ()
@@ -2043,8 +2030,7 @@
 (defhle-todo "libSceNpCommerce"
   "sceNpCommerceDialogClose" :ret :i32 :args ()
   "sceNpCommerceDialogGetStatus" :ret :i32 :args ()
-  "sceNpCommerceDialogInitializeInternal" :ret :i32 :args ()
-  "sceNpCommerceDialogOpen" :ret :i32 :args ((param :addr)))
+  "sceNpCommerceDialogInitializeInternal" :ret :i32 :args ())
 
 (defhle-todo "libSceNpCommon"
   "CalloutThread" "HeapAllocate" "HeapReallocate" "HeapRelease" "MemoryHeapAllocate" "MemoryHeapReallocate"
@@ -2561,8 +2547,6 @@
 (defhle-todo "libSceNpEntitlementAccess"
   "sceNpEntitlementAccessGetAddcontEntitlementInfoIndividual" :ret :i32 :args ((user-id :i32) (service-label :u32) (entitlement-label :addr) (info :addr))
   "sceNpEntitlementAccessGetAddcontEntitlementInfoListIndividual" :ret :i32 :args ((user-id :i32) (service-label :u32) (list :addr) (list-num :u32) (hit-num :addr))
-  "sceNpEntitlementAccessGetGameTrialsFlag" :ret :i32 :args ((flag :addr))
-  "sceNpEntitlementAccessGetPftFlag" :ret :i32 :args ((flag :addr))
   "sceNpEntitlementAccessPollConsumableEntitlementInfo" :ret :i32 :args ((request-id :i64) (result :addr) (info :addr))
   "sceNpEntitlementAccessRequestConsumableEntitlementInfo" :ret :i32 :args ((user-id :i32) (service-label :u32) (entitlement-label :addr) (request-id :addr))
   "sceNpEntitlementAccessRequestConsumeEntitlement" :ret :i32 :args ((user-id :i32) (service-label :u32) (entitlement-label :addr) (transaction-id :addr) (use-count :i32) (request-id :addr)))
@@ -2844,7 +2828,6 @@
   "_sceNpManagerGetNpMemAllocator" :ret :addr :args ()
   "_sceNpManagerMallocImpl" :ret :addr :args ((size :usize) (context :addr))
   "_sceNpManagerReallocImpl" :ret :addr :args ((pointer :addr) (size :usize) (context :addr))
-  "sceNpAbortRequest" :ret :i32 :args ((req-id :i32))
   "sceNpAsmAbort" :ret :i32 :args ()
   "sceNpAsmClientAbortRequest" :ret :i32 :args ()
   "sceNpAsmClientClearNpTitleToken" :ret :i32 :args ()
@@ -2901,27 +2884,17 @@
   "sceNpAsmInitialize" :ret :i32 :args ()
   "sceNpAsmTerminate" :ret :i32 :args ()
   "sceNpCheckCallbackForLib" :ret :i32 :args ()
-  "sceNpCheckNpAvailability" :ret :i32 :args ((request-id :i32) (online-id :addr) (available :addr))
-  "sceNpCheckNpAvailabilityA" :ret :i32 :args ((req-id :i32) (user-id :i32))
-  "sceNpCheckNpReachability" :ret :i32 :args ((req-id :i32) (user-id :i32))
   "sceNpCheckPlus" :ret :i32 :args ((req-id :i32) (param :addr) (result :addr))
-  "sceNpCreateAsyncRequest" :ret :i32 :args ((param :addr))
-  "sceNpGetAccountAge" :ret :i32 :args ((req-id :i32) (user-id :i32) (age :addr))
   "sceNpGetAccountCountry" :ret :i32 :args ((online-id :addr) (country-code :addr))
   "sceNpGetAccountDateOfBirth" :ret :i32 :args ((online-id :addr) (date-of-birth :addr))
   "sceNpGetAccountDateOfBirthA" :ret :i32 :args ((user-id :i32) (date-of-birth :addr))
   "sceNpGetAccountId" :ret :i32 :args ((online-id :addr) (account-id :addr))
   "sceNpGetAccountLanguage" :ret :i32 :args ((req-id :i32) (online-id :addr) (language :addr))
-  "sceNpGetAccountLanguage2" :ret :i32 :args ((req-id :i32) (user-id :i32) (language :addr))
-  "sceNpGetAccountLanguageA" :ret :i32 :args ((req-id :i32) (user-id :i32) (language :addr))
   "sceNpGetGamePresenceStatus" :ret :i32 :args ((online-id :addr) (status :addr))
   "sceNpGetGamePresenceStatusA" :ret :i32 :args ((user-id :i32) (status :addr))
-  "sceNpGetNpId" :ret :i32 :args ((user-id :i32) (np-id :addr))
-  "sceNpGetOnlineId" :ret :i32 :args ((user-id :i32) (online-id :addr))
   "sceNpGetParentalControlInfo" :ret :i32 :args ((req-id :i32) (online-id :addr) (age :addr) (info :addr))
   "sceNpGetParentalControlInfoA" :ret :i32 :args ((req-id :i32) (user-id :i32) (age :addr) (info :addr))
   "sceNpGetSandboxInfo" :ret :i32 :args ((sandbox-info :addr))
-  "sceNpGetUserIdByAccountId" :ret :i32 :args ((account-id :u64) (user-id :addr))
   "sceNpGetUserIdByOnlineId" :ret :i32 :args ((online-id :addr) (user-id :addr))
   "sceNpIdMapperAbortRequest" :ret :i32 :args ((req-id :i32))
   "sceNpIdMapperAccountIdToNpId" :ret :i32 :args ((req-id :i32) (user-id :i32) (input :addr) (output :addr) (value :u32) (flag :u8) (extra :u64))
@@ -3073,7 +3046,6 @@
   "sceNpManagerPrxStopVsh" :ret :i32 :args ()
   "sceNpManagerSdkUtilConvertOldAuthServerError" :ret :i32 :args ()
   "sceNpNotifyPlusFeature" :ret :i32 :args ((param :addr))
-  "sceNpPollAsync" :ret :i32 :args ((req-id :i32) (result :addr))
   "sceNpPush2CreateUserContext" :ret :i32 :args ()
   "sceNpPush2DeleteUserContext" :ret :i32 :args ()
   "sceNpPush2Init" :ret :i32 :args ((parameter :addr))
@@ -3115,10 +3087,7 @@
   "sceNpPushUnregisterExtendedDataFilter" :ret :i32 :args ()
   "sceNpPushUnregisterNotificationCallback" :ret :i32 :args ()
   "sceNpPushUnsetNpCommunicationId" :ret :i32 :args ()
-  "sceNpRegisterGamePresenceCallback" :ret :void :args ((callback :addr) (userdata :addr))
   "sceNpRegisterGamePresenceCallbackA" :ret :i32 :args ((callback :addr) (userdata :addr))
-  "sceNpRegisterPlusEventCallback" :ret :i32 :args ((callback :addr) (userdata :addr))
-  "sceNpRegisterStateCallback" :ret :i32 :args ((callback :addr) (userdata :addr))
   "sceNpRegisterStateCallbackForToolkit" :ret :i32 :args ((callback :addr) (userdata :addr))
   "sceNpSandboxIntAbortRequest" :ret :i32 :args ()
   "sceNpSandboxIntCreateRequest" :ret :i32 :args ()
@@ -3128,10 +3097,8 @@
   "sceNpServiceClientInit" :ret :i32 :args ()
   "sceNpServiceClientTerm" :ret :i32 :args ()
   "sceNpSetAdditionalScope" :ret :i32 :args ()
-  "sceNpSetContentRestriction" :ret :i32 :args ((restriction :addr))
   "sceNpSetGamePresenceOnline" :ret :i32 :args ((req-id :i32) (online-id :addr) (presence :u32))
   "sceNpSetGamePresenceOnlineA" :ret :i32 :args ((req-id :i32) (user-id :i32) (presence :u32))
-  "sceNpSetNpTitleId" :ret :i32 :args ((title-id :addr) (title-secret :addr))
   "sceNpSetNpTitleIdVsh" :ret :i32 :args ()
   "sceNpSetTimeout" :ret :i32 :args ((req-id :i32) (resolve-retry :i32) (resolve-timeout :u32) (conn-timeout :u32) (send-timeout :u32) (recv-timeout :u32))
   "sceNpSnsFacebookCreateRequest" :ret :i32 :args ()
@@ -3146,10 +3113,7 @@
   "sceNpTpipSetPrimaryDeviceAccountIdList" :ret :i32 :args ()
   "sceNpUnknown_8weiQyIdI3A" "sceNpUnknown_WxLcN76q19o"
   "sceNpUnregisterGamePresenceCallbackA" :ret :i32 :args ((callback-id :i32))
-  "sceNpUnregisterPlusEventCallback" :ret :i32 :args ()
-  "sceNpUnregisterStateCallback" :ret :i32 :args ()
-  "sceNpUnregisterStateCallbackForToolkit" :ret :i32 :args ()
-  "sceNpWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr)))
+  "sceNpUnregisterStateCallbackForToolkit" :ret :i32 :args ())
 
 (defhle-todo "libSceNpMatching2"
   "sceNpMatching2AbortContextStart" :ret :i32 :args ((ctx-id :u16))
@@ -3221,12 +3185,6 @@
   "sceNpMatching2SignalingGetPort" :ret :i32 :args ((port :addr))
   "sceNpMatching2SignalingSetPort" :ret :i32 :args ((port :u16))
   "sceNpMatching2Terminate" :ret :i32 :args ())
-
-(defhle-todo "libSceNpPartner001"
-  "sceNpEAAccessInitialize" :ret :i32 :args ()
-  "sceNpEAAccessTerminate" :ret :i32 :args ()
-  "sceNpHasEAAccessSubscription" :ret :i32 :args ((user-id :i32) (result :addr))
-  "sceNpHasEAAccessSubscriptionAbortRequest" :ret :i32 :args ())
 
 (defhle-todo "libSceNpPartnerSubscription"
   "sceNpPartnerSubscriptionInitialize" :ret :i32 :args ()
@@ -3592,9 +3550,6 @@
 (defhle-todo "libSceNpTrophy2"
   "#1nbnAo-VuLw" :ret :i32 :args ()
   "#cKAQ579AuCc" :ret :i32 :args ()
-  "sceNpTrophy2AbortHandle" :ret :i32 :args ((handle :i32))
-  "sceNpTrophy2GetGroupInfoArray" :ret :i32 :args ((context :i32) (handle :i32) (offset :u32) (limit :u32) (details-array :addr) (data-array :addr) (count :addr))
-  "sceNpTrophy2GetTrophyInfoArray" :ret :i32 :args ((context :i32) (handle :i32) (offset :u32) (limit :u32) (details-array :addr) (data-array :addr) (count :addr))
   "sceNpTrophy2SystemAbortHandle" :ret :i32 :args ()
   "sceNpTrophy2SystemBuildBgImageIconUri" :ret :i32 :args ()
   "sceNpTrophy2SystemBuildGroupIconUri" :ret :i32 :args ()
@@ -3782,8 +3737,6 @@
   "sceNpTusWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr)))
 
 (defhle-todo "libSceNpUniversalDataSystem"
-  "sceNpUniversalDataSystemAbortHandle" :ret :i32 :args ((handle :i32))
-  "sceNpUniversalDataSystemGetStorageStat" :ret :i32 :args ((context :i32) (stat :addr))
   "sceNpUniversalDataSystemIntAbortHandle" :ret :i32 :args ()
   "sceNpUniversalDataSystemIntCheckNetSyncTitles" :ret :i32 :args ()
   "sceNpUniversalDataSystemIntCloseStream" :ret :i32 :args ()
@@ -4010,9 +3963,7 @@
   "#qaMcX2+6ZiA" :ret :i32 :args ()
   "sceNpWebApi2AddMultipartPart" :ret :i32 :args ((request-id :i64) (part-parameter :addr) (part-index :addr))
   "sceNpWebApi2AddWebTraceTag" :ret :i32 :args ((request-id :i64) (value :addr))
-  "sceNpWebApi2CheckTimeout" :ret :void :args ()
   "sceNpWebApi2CreateMultipartRequest" :ret :i32 :args ((user-ctx-id :i32) (api-group :addr) (path :addr) (method :addr) (request-id :addr))
-  "sceNpWebApi2GetMemoryPoolStats" :ret :i32 :args ((library-context-id :i32) (stats :addr))
   "sceNpWebApi2InitializeForPresence" :ret :i32 :args ((lib-http-ctx-id :i32) (pool-size :u64))
   "sceNpWebApi2IntCreateRequest" :ret :i32 :args ()
   "sceNpWebApi2IntGlobalPush2Initialize" :ret :i32 :args ()
@@ -4209,7 +4160,6 @@
   "sceRemoteplaySetProhibition" :ret :i32 :args ()
   "sceRemoteplaySetProhibitionForVsh" :ret :i32 :args ()
   "sceRemoteplaySetRpMode" :ret :i32 :args ()
-  "sceRemoteplayTerminate" :ret :i32 :args ()
   "sceRemoteplayUnregistCallback" :ret :i32 :args ())
 
 (defhle-todo "libSceScreenShot"

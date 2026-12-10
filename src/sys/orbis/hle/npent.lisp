@@ -196,3 +196,13 @@
     (cond ((= *npent-up* 0) +npent-error-not-initialized+)
           ((= r +npent-requests+) +npent-error-request-not-found+)
           (t (setf (aref *npent-req-id* r) 0) 0))))
+
+;; (*flag): the game is no trial ([KYTYPS5] src/libs/libNpEntitlementAccess.cpp, GAME_TRIALS_FLAG_OFF)
+(defhle "libSceNpEntitlementAccess" "sceNpEntitlementAccessGetGameTrialsFlag" :ret :i32 :args ((flag :addr))
+  (cond ((= *npent-up* 0) +npent-error-not-initialized+)
+        ((= flag 0) +npent-error-parameter+)
+        (t (mem-write 32 flag 0 :le) 0)))
+;; eDXKe9FndlE, a function of no known name: (*u32) gets 2, as [KYTYPS5] answers it
+;; (NpEntitlementAccessPftUnknowneDXKe9FndlE, its own guess: *unverified*)
+(defhle "libSceNpEntitlementAccess" "#eDXKe9FndlE" :ret :i32 :args ((state :addr))
+  (if (= state 0) +npent-error-parameter+ (progn (mem-write 32 state 2 :le) 0)))

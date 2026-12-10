@@ -504,6 +504,18 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      KytyPS5 replaces the text and serializes); an Array iterator is KytyPS5's pointer into the items; a
      String::substr past the end gives an empty String (the library throws); InitParameterRtti's allocator is
      the library's own object, the game's AllocParamRtti never called.
+   - libSceNpManager (net round 2): every request operation completes at once SIGNED_OUT (KytyPS5's
+     model: async requests return 0 and keep it for Poll/WaitAsync); request ids stay #x20000001+slot;
+     sceNpSetNpTitleId keeps the id and secret, nothing reads them yet; sceNpCheckNpAvailability writes 4
+     zero bytes (KytyPS5; AnyPS5 one) and answers SIGNED_OUT (AnyPS5 USER_NOT_FOUND).
+   - libSceNpPartner001 (EA Access) answers 0 on misuse as KytyPS5 (AnyPS5 stops the program); no
+     subscription. libSceGameLiveStreaming's Initialize/Terminate/GetCurrentStatus2/feedback count are
+     KytyPS5's (no heap-size or state checks; AnyPS5 wants a heap of #x4000).
+   - libSceNpEntitlementAccess eDXKe9FndlE (no name known) writes 2, KytyPS5's own guess, *unverified*.
+   - libSceNpTrophy2 GetGroupInfoArray lists the groups in slot order (the base group first, then the
+     set's order), KytyPS5 by id: the same when the set lists them ascending.
+   - libSceCesCs: Shift_JIS's double-byte characters are refused (UNASSIGNED_CODE, said once): no JIS X
+     0208 table is described yet; Windows-1252's five unassigned bytes are UNASSIGNED_CODE (WHATWG).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

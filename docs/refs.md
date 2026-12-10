@@ -3898,6 +3898,18 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   http://howardhinnant.github.io/date_algorithms.html, read 2026-12-06 (the page puts the algorithms in
   the public domain): days_from_civil and civil_from_days, the 400-year era from 0000-03-01
   (src/sys/xbox/kernel/misc.lisp's RtlTimeFieldsToTime and RtlTimeToTimeFields, written again in Lisp).
+- **[RFC3339]** G. Klyne, C. Newman, "Date and Time on the Internet: Timestamps", RFC 3339, July 2002:
+  the date-time grammar (5.6), its examples (5.8), the leap second as second 60 (5.7)
+  (src/sys/orbis/hle/rtc.lisp, tests/sys/ps5/rtc.lisp).
+- **[RFC3986]** T. Berners-Lee, R. Fielding, L. Masinter, "Uniform Resource Identifier (URI): Generic
+  Syntax", RFC 3986, January 2005: the components (3), unreserved characters (2.3), remove_dot_segments
+  (5.2.4) and its examples (5.4) (src/sys/orbis/hle/http.lisp, tests/sys/ps5/uri.lisp).
+- **[RFC4291]** R. Hinden, S. Deering, "IP Version 6 Addressing Architecture", RFC 4291, February 2006:
+  the text forms of an address (2.2) (src/sys/orbis/hle/net.lisp's inet_pton).
+- **[VIGNA-XORSHIFT]** S. Vigna, "An experimental exploration of Marsaglia's xorshift generators,
+  scrambled", ACM Transactions on Mathematical Software 42(4), article 30, 2016,
+  doi:10.1145/2845077: xorshift64* (shifts 12, 25, 27; multiplier #x2545F4914F6CDD1D)
+  (src/sys/orbis/hle/rtc.lisp's libSceRandom).
 - **[RFC2104]** H. Krawczyk, M. Bellare, R. Canetti, "HMAC: Keyed-Hashing for Message Authentication",
   RFC 2104, February 1997: the inner and outer pads 36h and 5Ch over a 64-byte block (XcHMAC,
   src/sys/xbox/kernel/misc.lisp; lib's hmac-sha1).
@@ -5831,6 +5843,18 @@ code is never translated or copied. Cite the file and the commit.
   `core/libs/prx/libSceAudioOut/src/AudioOut.cpp` (sceAudioOut2Initialize's ALREADY_INITIALIZED,
   sceAudioOutGetPortState's null state, sceAudioOutSetMixLevelPadSpk), and
   `core/libs/prx/libSceAudioIn/Export.cpp` (the open's checks, a port without a device).
+  The Orbis HLE of the PS4's and the PS5's
+  shared libraries (src/sys/orbis/hle): libSceNet's error codes, socket
+  options, epoll, pool and resolver checks (`core/libs/prx/libSceNet/Export.cpp`);
+  libSceRtc's RFC 3339 checks, errors and formatted form
+  (`core/libs/prx/libSceRtc/Export.cpp`); libSceHttp's, libSceHttp2's and
+  libSceSsl's error codes and structures, sceHttpUriParse's and
+  sceHttpUriEscape's checks (`core/libs/prx/libSceHttp`, `libSceHttp2`,
+  `libSceSsl`); libSceRemoteplay's states and errors
+  (`core/libs/prx/libSceRemoteplay/Export.cpp`); libSceRandom's limit;
+  libkernel's SceKernelModuleInfoEx, sceKernelGetModuleInfoFromAddr's
+  flags, __elf_phdr_match_addr and the internal segment information
+  (`core/libs/prx/libkernel/Module`).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -5945,6 +5969,14 @@ code is never translated or copied. Cite the file and the commit.
   (`src/libs/audio.cpp`, `src/libs/audio_internal.h`, `src/libs/errno.h`); libSceAjm's batch,
   job and sideband layouts, flags and codes (`src/libs/ajm.cpp`, `src/libs/ajm/*.h`);
   libSceAvPlayer's structures, events, codes and per-call checks (`src/libs/avPlayer.cpp`).
+  the libraries' functions (`src/libs/*.cpp`, LIB_FUNC). The Orbis HLE
+  (src/sys/orbis/hle): libkernel's time-zone conversions
+  (`src/kernel/pthread.cpp`) and sceKernelStopUnloadModule's arguments
+  (`src/libs/libKernel.cpp`); libSceHttp2's handles, options and request
+  answers (`src/libs/libHttp2.cpp`); libSceNetCtl's codes, union and
+  errors, libSceNpManager's states and errors (`src/libs/network.cpp`);
+  libSceNpWebApi2's errors and calls (`src/libs/libNpWebApi2.cpp`);
+  libSceRandom, libSceRemoteplay and sceNetHtons (`src/libs/libNet.cpp`).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc

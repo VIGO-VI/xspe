@@ -38,8 +38,10 @@ stub: its first call says `hle: TODO dll!name`, and it returns 0 (S_OK).
 
 ## Coverage
 
-646 exports in 23 DLLs (563 with a prototype). Bodies: xgameruntime.dll 10 (XGameRuntime 4,
-XMem 6), xmem.dll 4 (XMemAlloc, XMemFree, XMemAllocDefault, XMemFreeDefault); the rest are stubs.
+646 exports in 23 DLLs (563 with a prototype). Bodies: xgameruntime.dll 77 of its 193 (XGameRuntime
+4, XMem 18, XTaskQueue 15, XAsync 8, XSystem 9, XUser 18, XThread 3, XPackageGetUserLocale,
+XGameGetXboxTitleId), xmem.dll all 14; the other 21 DLLs' 439 exports are stubs. The Win32
+exports with no prototype (kernel32, ucrtbase, ...) stay unprototyped stubs.
 
 ## Approximate, and not done yet
 

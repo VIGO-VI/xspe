@@ -9,6 +9,8 @@ set a piece past the end 809F0000
 set 6 pieces 809F0000
 set in slot 2, not set up 809F0012
 sync 0
+  its event 0
+  type 3, user 1, title SDMTEST00, dir sce_sdmemory
 sync with option 2 809F0000
 get all 64 0
   HELLO ... WORLD, byte 5 00

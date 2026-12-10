@@ -9,9 +9,13 @@
 ;;;; title id from the game's sce_sys/param.sfo, or the game directory's
 ;;;; name when it has none), made when the game mounts
 ;;;; it with a create mode; kernel.lisp's "/savedataN" descriptors read and
-;;;; write it in place. Blocks and free space are not counted (a mount never
-;;;; runs out of room), the save data parameters (title, detail, icon) are
-;;;; kept nowhere, and nothing is ever corrupted or backed up. Save data
+;;;; write it in place. Its sce_sys directory keeps what the library keeps:
+;;;; param.bin (the SceSaveDataParam the game sets) and blocks.bin (the
+;;;; blocks it was made with, a u64; a directory without one counts the
+;;;; most, 16384). Free space is not counted (a mount never runs out of
+;;;; room: its free blocks are its blocks), no icon is kept, nothing is ever
+;;;; corrupted, and a backup is only its completion event. Another title's
+;;;; save data (a transferring mount) is ps4/savedata/1/<its title id>. Save data
 ;;;; memory (the PS5's sceSaveData*SaveDataMemory2) is files in a directory
 ;;;; there too (below).
 ;;;;
@@ -19,6 +23,10 @@
 ;;;; error dialog finishes at its first status update after it opens, with
 ;;;; its first button (OK or YES) pressed and the first save data listed
 ;;;; chosen; a progress bar runs until the game closes it.
+;;;;
+;;;; Mount3, transferring mounts, deletion, parameters, mount information,
+;;;; transactions (prepare, commit), backups and the event queue (at most 20
+;;;; events, the oldest dropped) as [KYTYPS5] src/libs/libSaveData.cpp has them.
 ;;;;
 ;;;; Structures, mount modes, statuses, results and error codes as shadPS4's
 ;;;; src/core/libraries/save_data (savedata.cpp, savedata.h,
@@ -34,7 +42,13 @@
 (defconstant +sd-error-not-mounted+ #x809F0004)
 (defconstant +sd-error-exists+ #x809F0007)
 (defconstant +sd-error-not-found+ #x809F0008)
-(defconstant +sd-error-mount-full+ #x809F0009)
+(defconstant +sd-error-internal+ #x809F000B)
+(defconstant +sd-error-mount-full+ #x809F000C)
+(defconstant +sd-error-broken+ #x809F000F)
+(defconstant +sd-error-invalid-login-user+ #x809F0011)
+(defconstant +sd-blocks-min+ 48)
+(defconstant +sd-blocks-max+ 16384)
+(defconstant +sd-param-size+ 1328)
 (defconstant +sd-mode-create+ 4)
 (defconstant +sd-mode-create2+ #x20)
 
@@ -72,9 +86,12 @@
       (setq *stage-top* top)))
   nil)
 
-(defun sd-root (buf)
-  "\"/ps4/savedata/1/<title id>\" at BUF, each directory made -> its length"
-  (declare (type u64 buf))
+(defun sd-root (buf) (declare (type u64 buf)) (sd-root-of buf 0))
+
+(defun sd-root-of (buf title)
+  "\"/ps4/savedata/1/<title id>\" at BUF, each directory made -> its length; the title id the
+   SceSaveDataTitleId at guest TITLE (at most 9 bytes), the game's own when TITLE is 0"
+  (declare (type u64 buf title))
   (title-id-load)
   (let ((n (put-literal buf "/ps4")))
     (host-fs-mkdir (wrap 32 buf) n)
@@ -82,15 +99,22 @@
     (host-fs-mkdir (wrap 32 buf) n)
     (setq n (+ n (put-literal (+ buf n) "/1/")))
     (host-fs-mkdir (wrap 32 buf) (- n 1))
-    (dotimes (k *title-id-len*) (mem-write 8 (+ buf n k) (aref *title-id* k)))
-    (setq n (+ n *title-id-len*))
+    (if (= title 0)
+        (progn (dotimes (k *title-id-len*) (mem-write 8 (+ buf n k) (aref *title-id* k)))
+               (setq n (+ n *title-id-len*)))
+        (let ((k (cstr-len (wrap 32 title) 9)))
+          (guest-move (wrap 32 (+ buf n)) (wrap 32 title) k)
+          (setq n (+ n k))))
     (host-fs-mkdir (wrap 32 buf) n)
     n))
 
-(defun sd-dir-path (buf dirname)
-  "the host-fs path of save data DIRNAME (a guest SceSaveDataDirName) at BUF -> its length"
-  (declare (type u64 buf dirname))
-  (let* ((n (sd-root buf)) (k (cstr-len (wrap 32 dirname) 32)))
+(defun sd-dir-path (buf dirname) (declare (type u64 buf dirname)) (sd-dir-path-of buf 0 dirname))
+
+(defun sd-dir-path-of (buf title dirname)
+  "the host-fs path of save data DIRNAME (a guest SceSaveDataDirName) of TITLE (0: the game's) at BUF
+   -> its length"
+  (declare (type u64 buf title dirname))
+  (let* ((n (sd-root-of buf title)) (k (cstr-len (wrap 32 dirname) 32)))
     (mem-write 8 (+ buf n) 47)
     (guest-move (+ buf n 1) (wrap 32 dirname) k)
     (+ n 1 k)))
@@ -107,63 +131,355 @@
         (mem-write 8 (+ out k) (+ 48 n))))
   nil)
 
-;; SceSaveDataMount2: userId (s32) at 0, dirName* at 8, blocks (u64) at 16, mountMode (u32) at 24.
-;; SceSaveDataMountResult: mountPoint[16] at 0, requiredBlocks (u64) at 16, mountStatus (u32: 1
-;; created) at 28
-(defhle "libSceSaveData" "sceSaveDataMount2" (mount result)
-  (let* ((dirname (if (= mount 0) 0 (mem-read 64 (+ mount 8) :le)))
-         (mode (if (= mount 0) 0 (mem-read 32 (+ mount 24) :le)))
-         (top *stage-top*) (buf (stage-alloc 512)) (slot -1) (busy 0) (r 0))
-    (declare (type (signed-byte 32) slot) (type u32 busy) (type u64 r))
-    (if (or (= dirname 0) (= result 0))
-        (setq r +sd-error-parameter+)
-        (let* ((len (sd-dir-path buf dirname)) (s (host-fs-stat (wrap 32 buf) len))
-               (exists (= s +host-fs-isdir+)))
-          ;; the first free mount, and whether this directory is mounted already
-          (dotimes (i +max-mounts+)
-            (if (= (aref *mount-len* i) 0)
-                (when (< slot 0) (setq slot i))
-                (when (and (= (aref *mount-len* i) len)
-                           (let ((same 1))
-                             (declare (type u32 same))
-                             (dotimes (k len)
-                               (when (/= (aref *mount-path* (+ (* 256 i) k)) (mem-read 8 (+ buf k))) (setq same 0)))
-                             (= same 1)))
-                  (setq busy 1))))
-          (cond ((= busy 1) (setq r +sd-error-busy+))
-                ((< slot 0) (setq r +sd-error-mount-full+))
-                ((and exists (logbitp 2 mode)) (setq r +sd-error-exists+))
-                ((and (not exists) (= (logand mode (logior +sd-mode-create+ +sd-mode-create2+)) 0))
-                 (setq r +sd-error-not-found+))
-                (t
-                 (unless exists (host-fs-mkdir (wrap 32 buf) len))
-                 (mount-set (wrap 32 slot) buf len)
-                 (guest-zero (wrap 32 result) 64)
-                 (sd-mount-name result (wrap 32 slot))
-                 (when (and (not exists) (logbitp 5 mode)) (mem-write 32 (+ result 28) 1 :le))
-                 (say 2 "savedata: mount " (text (wrap 32 buf) len) " at /savedata" (udec slot))
-                 (setq r 0)))))
-    (setq *stage-top* top)
+;;; A save data directory's own files: "sce_sys/param.bin", "sce_sys/blocks.bin"
+
+(defun sd-file-read (path len ea n)
+  "up to N bytes of the host-fs file named by the LEN bytes at PATH, at EA -> its size; -1 when there
+   is none, -2 when it is not read"
+  (declare (type u64 path len ea n))
+  (let ((h (host-fs-open (wrap 32 path) (wrap 32 len) 0)) (r -1))
+    (declare (type (signed-byte 64) r))
+    (when (>= h 0)
+      (setq r (host-fs-size (wrap 32 h)))
+      (when (and (> r 0) (< (host-fs-read (wrap 32 h) (wrap 32 ea) (min n r)) (min n r))) (setq r -2))
+      (host-fs-close (wrap 32 h)))
     r))
+
+(defun sd-file-write (path len ea n)
+  "the N bytes at EA as the host-fs file named by the LEN bytes at PATH -> 0 or INTERNAL"
+  (declare (type u64 path len ea n))
+  (let ((h (host-fs-open (wrap 32 path) (wrap 32 len) #o1101)) (r +sd-error-internal+))
+    (when (>= h 0)
+      (when (= (host-fs-write (wrap 32 h) (wrap 32 ea) n) n) (setq r 0))
+      (host-fs-close (wrap 32 h)))
+    r))
+
+(defun sd-sys-path (buf len file)
+  "after the directory path at BUF (LEN bytes): \"/sce_sys\" (made), then FILE's name (0 param.bin, 1
+   blocks.bin) -> the length"
+  (declare (type u64 buf len file))
+  (let ((n (+ len (put-literal (+ buf len) "/sce_sys"))))
+    (host-fs-mkdir (wrap 32 buf) n)
+    (+ n (if (= file 0) (put-literal (+ buf n) "/param.bin") (put-literal (+ buf n) "/blocks.bin")))))
+
+(defun sd-param-load (buf len dst)
+  "the parameters of the directory at BUF (LEN bytes) at DST (all 0 when it has none) -> 0 or BROKEN"
+  (declare (type u64 buf len dst))
+  (guest-zero (wrap 32 dst) +sd-param-size+)
+  (let ((r (sd-file-read buf (sd-sys-path buf len 0) dst +sd-param-size+)))
+    (if (or (= r -1) (= r +sd-param-size+)) 0 (progn (guest-zero (wrap 32 dst) +sd-param-size+) +sd-error-broken+))))
+
+(defun sd-param-store (buf len src)
+  "the parameters at SRC as the directory's at BUF (LEN bytes) -> 0 or INTERNAL"
+  (declare (type u64 buf len src))
+  (sd-file-write buf (sd-sys-path buf len 0) src +sd-param-size+))
+
+(defun sd-blocks (buf len)
+  "the blocks the directory at BUF (LEN bytes) was made with (the most when it does not say)"
+  (declare (type u64 buf len))
+  (let* ((top *stage-top*) (b (stage-alloc 8)) (r (sd-file-read buf (sd-sys-path buf len 1) b 8))
+         (v (mem-read 64 b :le)))
+    (setq *stage-top* top)
+    (if (and (= r 8) (>= v +sd-blocks-min+) (<= v +sd-blocks-max+)) v +sd-blocks-max+)))
+
+(defun sd-mount-dir (mp buf)
+  "the host-fs directory of mount point MP (a SceSaveDataMountPoint) at BUF -> its length, 0 when MP
+   is no save data mount"
+  (declare (type u64 mp buf))
+  (let ((n (if (or (= mp 0) (/= (mem-read 8 mp) 47)) -1 (mount-of mp))))
+    (declare (type (signed-byte 32) n))
+    (if (or (< n 0) (>= n +max-mounts+) (= (aref *mount-len* n) 0))
+        0
+        (let ((len (aref *mount-len* n)))
+          (dotimes (k len) (mem-write 8 (+ buf k) (aref *mount-path* (+ (* 256 n) k))))
+          len))))
+
+(defun sd-mounted-p (buf len)
+  "is the directory at BUF (LEN bytes) mounted?"
+  (declare (type u64 buf len))
+  (let ((busy 0))
+    (declare (type u32 busy))
+    (dotimes (i +max-mounts+)
+      (when (and (= (aref *mount-len* i) len)
+                 (let ((same 1))
+                   (declare (type u32 same))
+                   (dotimes (k len)
+                     (when (/= (aref *mount-path* (+ (* 256 i) k)) (mem-read 8 (+ buf k))) (setq same 0)))
+                   (= same 1)))
+        (setq busy 1)))
+    (= busy 1)))
+
+;;; ---- mounts ----------------------------------------------------------------------------------------
+
+;; SceSaveDataMountResult: mountPoint[16] at 0, requiredBlocks (u64) at 16, mountStatus (u32: 1
+;; created) at 28. Mount modes: 1 read, 2 read/write, 4 create (refused when it exists), #x20 create
+;; when missing; a directory made needs 48 to 16384 blocks
+(defun sd-mount (buf len mode blocks result)
+  "mount the save data directory at BUF (LEN bytes) with MODE (made with BLOCKS) -> 0 or an error"
+  (declare (type u64 buf len mode blocks result))
+  (let ((exists (= (host-fs-stat (wrap 32 buf) (wrap 32 len)) +host-fs-isdir+)) (slot -1)
+        (create (logand mode (logior +sd-mode-create+ +sd-mode-create2+))))
+    (declare (type (signed-byte 32) slot))
+    (dotimes (i +max-mounts+) (when (and (< slot 0) (= (aref *mount-len* i) 0)) (setq slot i)))
+    (cond ((sd-mounted-p buf len) +sd-error-busy+)
+          ((< slot 0) +sd-error-mount-full+)
+          ((and exists (logbitp 2 mode)) +sd-error-exists+)
+          ((and (not exists) (= create 0)) +sd-error-not-found+)
+          ((and (not exists) (or (< blocks +sd-blocks-min+) (> blocks +sd-blocks-max+))) +sd-error-parameter+)
+          (t
+           (unless exists
+             (host-fs-mkdir (wrap 32 buf) (wrap 32 len))
+             (let* ((top *stage-top*) (p (stage-alloc +sd-param-size+)))
+               (guest-zero (wrap 32 p) +sd-param-size+)
+               (mem-write 64 p blocks :le)
+               (sd-file-write buf (sd-sys-path buf len 1) p 8)
+               (mem-write 64 p 0 :le)
+               (sd-param-store buf len p)
+               (setq *stage-top* top)))
+           (mount-set (wrap 32 slot) buf len)
+           (guest-zero (wrap 32 result) 64)
+           (sd-mount-name result (wrap 32 slot))
+           (when (not exists) (mem-write 32 (+ result 28) 1 :le))
+           (say 2 "savedata: mount " (text (wrap 32 buf) len) " at /savedata" (udec slot))
+           0))))
+
+;; SceSaveDataMount2: userId (s32) at 0, dirName* at 8, blocks (u64) at 16, mountMode (u32) at 24
+(defhle "libSceSaveData" "sceSaveDataMount2" (mount result)
+  (let ((dirname (if (= mount 0) 0 (mem-read 64 (+ mount 8) :le))))
+    (if (or (= dirname 0) (= result 0))
+        +sd-error-parameter+
+        (let* ((top *stage-top*) (buf (stage-alloc 512))
+               (r (sd-mount buf (sd-dir-path buf dirname) (mem-read 32 (+ mount 24) :le)
+                            (mem-read 64 (+ mount 16) :le) result)))
+          (setq *stage-top* top)
+          r))))
+;; SceSaveDataMount3: userId at 0, dirName* at 8, blocks at 16, systemBlocks at 24, mountMode (u32) at
+;; 32, resource (s32: a transaction's) at 40
+(defhle "libSceSaveData" "sceSaveDataMount3" (mount result)
+  (let ((dirname (if (= mount 0) 0 (mem-read 64 (+ mount 8) :le))))
+    (cond ((or (= dirname 0) (= result 0) (= (mem-read 8 dirname) 0)) +sd-error-parameter+)
+          ((logbitp 31 (mem-read 32 mount :le)) +sd-error-invalid-login-user+)
+          (t (let* ((top *stage-top*) (buf (stage-alloc 512))
+                    (r (sd-mount buf (sd-dir-path buf dirname) (mem-read 32 (+ mount 32) :le)
+                                 (mem-read 64 (+ mount 16) :le) result)))
+               (setq *stage-top* top)
+               r)))))
+;; SceSaveDataTransferringMount: userId at 0, titleId* at 8, dirName* at 16, fingerprint* at 24:
+;; another title's save data, which must exist, mounted to be read
+(defhle "libSceSaveData" "sceSaveDataTransferringMountPs4" (mount result)
+  (let ((title (if (= mount 0) 0 (mem-read 64 (+ mount 8) :le)))
+        (dirname (if (= mount 0) 0 (mem-read 64 (+ mount 16) :le))))
+    (cond ((or (= title 0) (= dirname 0) (= result 0) (= (mem-read 8 title) 0) (= (mem-read 8 dirname) 0))
+           +sd-error-parameter+)
+          ((logbitp 31 (mem-read 32 mount :le)) +sd-error-invalid-login-user+)
+          (t (guest-zero (wrap 32 result) 64)
+             (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-dir-path-of buf title dirname))
+                    (r (if (= (host-fs-stat (wrap 32 buf) (wrap 32 len)) +host-fs-isdir+)
+                           (sd-mount buf len 1 0 result)
+                           +sd-error-not-found+)))
+               (setq *stage-top* top)
+               r)))))
+
+;;; ---- events ---------------------------------------------------------------------------------------
+;;; What an asynchronous request reports when done. SceSaveDataEvent (104 bytes): type (u32: 1 unmount
+;;; backup end, 2 backup end, 3 memory sync end, 4 commit backup end) at 0, errorCode at 4, userId at
+;;; 8, titleId (16 bytes) at 16, dirName (32) at 32
+
+(defconstant +sd-events+ 20)
+(declaim (type (simple-array u32 (20)) *sd-ev-type* *sd-ev-error* *sd-ev-user*)
+         (type (simple-array u8 (320)) *sd-ev-title*) (type (simple-array u8 (640)) *sd-ev-dir*)
+         (type u32 *sd-ev-first* *sd-ev-count*))
+(defparameter *sd-ev-type* (make-array 20 :element-type 'u32 :initial-element 0))
+(defparameter *sd-ev-error* (make-array 20 :element-type 'u32 :initial-element 0))
+(defparameter *sd-ev-user* (make-array 20 :element-type 'u32 :initial-element 0))
+(defparameter *sd-ev-title* (make-array 320 :element-type 'u8 :initial-element 0))
+(defparameter *sd-ev-dir* (make-array 640 :element-type 'u8 :initial-element 0))
+(defparameter *sd-ev-first* 0)
+(defparameter *sd-ev-count* 0)
+
+(defun sd-event (type user title dir error)
+  "queue an event of TYPE for USER, of the title id at guest TITLE (0 none, 1 the game's own) and the
+   directory name at guest DIR (0 none), with ERROR; the oldest dropped when the queue is full"
+  (declare (type u64 type user title dir error))
+  (when (= *sd-ev-count* +sd-events+)
+    (setq *sd-ev-first* (mod (+ *sd-ev-first* 1) +sd-events+) *sd-ev-count* (- *sd-ev-count* 1)))
+  (let ((i (mod (+ *sd-ev-first* *sd-ev-count*) +sd-events+)))
+    (setf (aref *sd-ev-type* i) (wrap 32 type) (aref *sd-ev-error* i) (wrap 32 error)
+          (aref *sd-ev-user* i) (wrap 32 user))
+    (dotimes (k 16)
+      (setf (aref *sd-ev-title* (+ (* 16 i) k))
+            (cond ((= title 0) 0)
+                  ((= title 1) (if (< k (min 9 *title-id-len*)) (aref *title-id* k) 0))
+                  ((< k 10) (mem-read 8 (+ title k)))
+                  (t 0))))
+    (dotimes (k 32) (setf (aref *sd-ev-dir* (+ (* 32 i) k)) (if (= dir 0) 0 (mem-read 8 (+ dir k)))))
+    (setq *sd-ev-count* (+ *sd-ev-count* 1)))
+  nil)
+
+;; (event_param event): the oldest event, NOT_FOUND when there is none
+(defhle "libSceSaveData" "sceSaveDataGetEventResult" (param event)
+  (cond ((= event 0) +sd-error-parameter+)
+        ((= *sd-ev-count* 0) +sd-error-not-found+)
+        (t (let ((i *sd-ev-first*))
+             (guest-zero (wrap 32 event) 104)
+             (mem-write 32 event (aref *sd-ev-type* i) :le)
+             (mem-write 32 (+ event 4) (aref *sd-ev-error* i) :le)
+             (mem-write 32 (+ event 8) (aref *sd-ev-user* i) :le)
+             (dotimes (k 16) (mem-write 8 (+ event 16 k) (aref *sd-ev-title* (+ (* 16 i) k))))
+             (dotimes (k 32) (mem-write 8 (+ event 32 k) (aref *sd-ev-dir* (+ (* 32 i) k))))
+             (setq *sd-ev-first* (mod (+ i 1) +sd-events+) *sd-ev-count* (- *sd-ev-count* 1))
+             0))))
+
+;;; ---- transactions, backups, deletion -----------------------------------------------------------------
+
+(declaim (type u32 *sd-next-resource*))
+(defparameter *sd-next-resource* 1)
+;; (size): a transaction's resource, a number from 1
+(defhle "libSceSaveData" "sceSaveDataCreateTransactionResource" (size)
+  (let ((r *sd-next-resource*)) (setq *sd-next-resource* (+ r 1)) r))
+(defhle "libSceSaveData" "sceSaveDataDeleteTransactionResource" (resource) 0)
+;; (mp param): SceSaveDataPrepareParam {resource, prepareMode}: writes are made in place, so a
+;; transaction has nothing to prepare
+(defhle "libSceSaveData" "sceSaveDataPrepare" (mp param)
+  (if (or (= mp 0) (= param 0)) +sd-error-parameter+ 0))
+;; SceSaveDataCommitParam {resource (s32) at 0, commitMode (u32: bit 0 a backup after) at 4}
+(defhle "libSceSaveData" "sceSaveDataCommit" (param)
+  (cond ((= param 0) +sd-error-parameter+)
+        (t (when (logbitp 0 (mem-read 32 (+ param 4) :le)) (sd-event 4 0 0 0 0))
+           0)))
+;; SceSaveDataBackup {userId at 0, titleId* at 8, dirName* at 16, fingerprint* at 24}: no backup is
+;; kept; its completion event is queued
+(defhle "libSceSaveData" "sceSaveDataBackup" (backup)
+  (let ((dirname (if (= backup 0) 0 (mem-read 64 (+ backup 16) :le))))
+    (if (= dirname 0)
+        +sd-error-parameter+
+        (progn (sd-event 2 (mem-read 32 backup :le) (mem-read 64 (+ backup 8) :le) dirname 0) 0))))
+
+(defun sd-remove-tree (buf len)
+  "remove the host-fs directory at BUF (LEN bytes) and all it holds -> 0 or INTERNAL"
+  (declare (type u64 buf len))
+  (let ((r 0) (i 0) (done 0))
+    (declare (type u64 r i done))
+    (loop while (= done 0)
+          do (let ((e (host-fs-dirent (wrap 32 buf) (wrap 32 len) (wrap 32 i) (wrap 32 (+ buf len 1)) 255)))
+               (if (< e 0)
+                   (setq done 1)
+                   (let* ((k (logand e #xFFFF)) (sub (+ len 1 k)))
+                     (mem-write 8 (+ buf len) 47)
+                     (let ((x (if (/= (logand e +host-fs-dirent-dir+) 0)
+                                  (sd-remove-tree buf sub)
+                                  (if (< (host-fs-unlink (wrap 32 buf) (wrap 32 sub)) 0) +sd-error-internal+ 0))))
+                       ;; an entry not removed is passed over
+                       (when (/= x 0) (setq r x i (+ i 1))))))))
+    (when (< (host-fs-rmdir (wrap 32 buf) (wrap 32 len)) 0) (setq r +sd-error-internal+))
+    r))
+
+;; SceSaveDataDelete {userId at 0, titleId* at 8 (0: the game's), dirName* at 16}
+(defhle "libSceSaveData" "sceSaveDataDelete" (del)
+  (let ((dirname (if (= del 0) 0 (mem-read 64 (+ del 16) :le))))
+    (cond ((or (= dirname 0) (= (mem-read 8 dirname) 0)) +sd-error-parameter+)
+          ((logbitp 31 (mem-read 32 del :le)) +sd-error-invalid-login-user+)
+          (t (let* ((top *stage-top*) (buf (stage-alloc 1024))
+                    (len (sd-dir-path-of buf (mem-read 64 (+ del 8) :le) dirname))
+                    (r (cond ((sd-mounted-p buf len) +sd-error-busy+)
+                             ((/= (host-fs-stat (wrap 32 buf) (wrap 32 len)) +host-fs-isdir+) +sd-error-not-found+)
+                             (t (sd-remove-tree buf len)))))
+               (say 2 "savedata: delete " (text (wrap 32 buf) len) " -> " (hex r 1))
+               (setq *stage-top* top)
+               r)))))
 
 (defun sd-umount (mp)
   "unmount the mount point named at MP (a SceSaveDataMountPoint) -> 0 or an error"
   (declare (type u64 mp))
   (let ((n (if (= mp 0) -1 (mount-of mp))))
-    (if (or (< n 0) (= n +data-mount+))
+    (if (or (< n 0) (>= n +max-mounts+))
         (if (= mp 0) +sd-error-parameter+ +sd-error-not-mounted+)
         (progn (setf (aref *mount-len* n) 0) 0))))
 (defhle "libSceSaveData" "sceSaveDataUmount" (mp) (sd-umount mp))
-(defhle "libSceSaveData" "sceSaveDataUmount2" (mode mp) (sd-umount mp))
+;; (mode mp): mode bit 16, a backup made as it unmounts: its completion event queued
+(defhle "libSceSaveData" "sceSaveDataUmount2" (mode mp)
+  (let ((r (sd-umount mp)))
+    (when (and (= r 0) (logbitp 16 mode)) (sd-event 1 0 0 0 0))
+    r))
 (defhle "libSceSaveData" "sceSaveDataUmountWithBackup" (mp) (sd-umount mp))
 
 (defhle "libSceSaveData" "sceSaveDataInitialize" (param) 0)
 (defhle "libSceSaveData" "sceSaveDataInitialize2" (param) 0)
 (defhle "libSceSaveData" "sceSaveDataInitialize3" (param) 0)
 (defhle "libSceSaveData" "sceSaveDataTerminate" () 0)
-;; the parameters and the icon are kept nowhere
-(defhle "libSceSaveData" "sceSaveDataSetParam" (mp type buf size) 0)
-(defhle "libSceSaveData" "sceSaveDataSaveIcon" (mp icon) 0)
+;;; ---- parameters, icon, mount information -----------------------------------------------------------
+;;; SceSaveDataParam (1328 bytes): title[128] at 0, subTitle[128] at 128, detail[1024] at 256, userParam
+;;; (u32) at 1280, mtime (s64: the guest clock's seconds when last set) at 1288. A parameter type: 0
+;;; all, 1 title, 2 subtitle, 3 detail, 4 userParam, 5 mtime (read only)
+
+(defun sd-param-field (type)
+  "the offset of parameter TYPE's field"
+  (declare (type u64 type))
+  (case type (1 0) (2 128) (3 256) (4 1280) (5 1288) (otherwise 0)))
+(defun sd-param-width (type)
+  "the bytes of parameter TYPE's field"
+  (declare (type u64 type))
+  (case type (1 128) (2 128) (3 1024) (4 4) (5 8) (otherwise +sd-param-size+)))
+
+;; (mp type buf size)
+(defhle "libSceSaveData" "sceSaveDataSetParam" (mp type src size)
+  (if (or (= src 0) (> type 4) (and (= type 0) (< size +sd-param-size+)) (and (= type 4) (< size 4))
+          (and (>= type 1) (<= type 3) (= size 0)))
+      +sd-error-parameter+
+      (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-mount-dir mp buf)) (p (stage-alloc +sd-param-size+))
+             (r (cond ((= len 0) +sd-error-not-mounted+)
+                      (t (sd-param-load buf len p)))))
+        (when (= r 0)
+          (if (= type 0)
+              (guest-move (wrap 32 p) (wrap 32 src) +sd-param-size+)
+              (let ((at (+ p (sd-param-field type))) (w (sd-param-width type)))
+                (guest-zero (wrap 32 at) w)
+                ;; a text cut to its field, its NUL kept
+                (guest-move (wrap 32 at) (wrap 32 src) (if (= type 4) 4 (min size (- w 1))))))
+          (mem-write 64 (+ p 1288) (floor (guest-usec) 1000000) :le)
+          (setq r (sd-param-store buf len p)))
+        (setq *stage-top* top)
+        r)))
+
+;; (mp type buf size *got): a text's bytes up to the size less one, then its NUL
+(defhle "libSceSaveData" "sceSaveDataGetParam" (mp type dst size got)
+  (if (or (= dst 0) (> type 5))
+      +sd-error-parameter+
+      (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-mount-dir mp buf)) (p (stage-alloc +sd-param-size+))
+             (r (if (= len 0) +sd-error-not-mounted+ (sd-param-load buf len p))) (n 0))
+        (declare (type u64 n))
+        (when (= r 0)
+          (let ((at (+ p (sd-param-field type))) (w (sd-param-width type)))
+            (cond ((or (= type 0) (= type 4) (= type 5))
+                   (if (< size w) (setq r +sd-error-parameter+) (progn (guest-move (wrap 32 dst) (wrap 32 at) w) (setq n w))))
+                  ((= size 0) (setq r +sd-error-parameter+))
+                  (t (setq n (min (cstr-len (wrap 32 at) w) (- size 1)))
+                     (guest-move (wrap 32 dst) (wrap 32 at) n)
+                     (mem-write 8 (+ dst n) 0)
+                     (setq n (+ n 1))))))
+        (when (and (= r 0) (/= got 0)) (mem-write 64 got n :le))
+        (setq *stage-top* top)
+        r)))
+
+;; SceSaveDataIcon {buf* at 0, bufSize at 8, dataSize at 16}: no icon is kept, so none is loaded
+(defhle "libSceSaveData" "sceSaveDataSaveIcon" (mp icon) (if (or (= mp 0) (= icon 0)) +sd-error-parameter+ 0))
+(defhle "libSceSaveData" "sceSaveDataLoadIcon" (mp icon)
+  (if (or (= mp 0) (= icon 0)) +sd-error-parameter+ (progn (mem-write 64 (+ icon 16) 0 :le) 0)))
+
+;; SceSaveDataMountInfo (48 bytes): blocks at 0, freeBlocks at 8 (all of them: nothing is counted)
+(defhle "libSceSaveData" "sceSaveDataGetMountInfo" (mp info)
+  (if (or (= mp 0) (= info 0))
+      +sd-error-parameter+
+      (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-mount-dir mp buf))
+             (r (if (= len 0)
+                    +sd-error-not-mounted+
+                    (let ((b (sd-blocks buf len)))
+                      (guest-zero (wrap 32 info) 48)
+                      (mem-write 64 info b :le) (mem-write 64 (+ info 8) b :le)
+                      0))))
+        (setq *stage-top* top)
+        r)))
+
 
 ;;; ---- save data memory -----------------------------------------------------------------------------
 ;;; A slot (0-3) of save data the library keeps for the game: memory of a size the game sets up, read
@@ -181,11 +497,8 @@
 ;;; SceSaveDataMemorySync: userId at 0, slotId at 4, option at 8. Four slots of at most 32 MiB in all (a
 ;;; double-buffered one counted twice). Only user 1 is logged in. Layouts, checks, limits and error
 ;;; codes as [KYTYPS5] src/libs/libSaveData.cpp (SaveDataSetupSaveDataMemory2 and the next three); a
-;;; sync's completion event is not queued (sceSaveDataGetEventResult is not described)
+;;; sync with option 0 queues its completion event (type 3, the slot's directory named)
 
-(defconstant +sd-error-internal+ #x809F000B)
-(defconstant +sd-error-broken+ #x809F000F)
-(defconstant +sd-error-invalid-login-user+ #x809F0011)
 (defconstant +sd-error-memory-not-ready+ #x809F0012)
 (defconstant +sd-error-limitation-over+ #x809F0017)
 (defconstant +sdm-max+ #x2000000)                 ; 32 MiB
@@ -211,24 +524,16 @@
   "up to N bytes of SLOT's FILE at EA -> the file's size, 0 when there is none, -1 when it is not read"
   (declare (type u64 slot ea n file))
   (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sdm-path buf slot file))
-         (h (host-fs-open (wrap 32 buf) (wrap 32 len) 0)) (r 0))
+         (r (sd-file-read buf len ea n)))
     (declare (type (signed-byte 64) r))
-    (when (>= h 0)
-      (setq r (host-fs-size (wrap 32 h)))
-      (when (and (> r 0) (<= r +sdm-max+) (< (host-fs-read (wrap 32 h) (wrap 32 ea) (min n r)) (min n r)))
-        (setq r -1))
-      (host-fs-close (wrap 32 h)))
     (setq *stage-top* top)
-    r))
+    (if (= r -1) 0 (if (= r -2) -1 r))))
 
 (defun sdm-store (slot ea n file)
   "the N bytes at EA as SLOT's FILE -> 0 or INTERNAL"
   (declare (type u64 slot ea n file))
   (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sdm-path buf slot file))
-         (h (host-fs-open (wrap 32 buf) (wrap 32 len) #o1101)) (r +sd-error-internal+))
-    (when (>= h 0)
-      (when (= (host-fs-write (wrap 32 h) (wrap 32 ea) n) n) (setq r 0))
-      (host-fs-close (wrap 32 h)))
+         (r (sd-file-write buf len ea n)))
     (setq *stage-top* top)
     r))
 
@@ -336,7 +641,17 @@
   (let ((r (if (= sync 0) +sd-error-parameter+ (sdm-check (mem-read 32 sync :le) (mem-read 32 (+ sync 4) :le)))))
     (cond ((/= r 0) r)
           ((> (mem-read 32 (+ sync 8) :le) 1) +sd-error-parameter+)
-          (t (sdm-save (mem-read 32 (+ sync 4) :le))))))
+          (t (let ((slot (mem-read 32 (+ sync 4) :le)))
+               (let ((e (sdm-save slot)))
+                 (if (= (mem-read 32 (+ sync 8) :le) 1)
+                     e
+                     (let* ((top *stage-top*) (name (stage-alloc 32)))
+                       (guest-zero (wrap 32 name) 32)
+                       (let ((k (put-literal name "sce_sdmemory")))
+                         (when (> slot 0) (mem-write 8 (+ name k) (+ 48 slot))))
+                       (sd-event 3 +user-id+ 1 name e)
+                       (setq *stage-top* top)
+                       0))))))))
 
 ;;; ---- searching ------------------------------------------------------------------------------------
 ;;; The names (at most 64) of the title's save data directories, matched against the condition's
@@ -388,10 +703,13 @@
 ;; at 24, order (u32: 0 ascending) at 28. SceSaveDataDirNameSearchResult: hitNum (u32) at 0,
 ;; dirNames* at 8, dirNamesNum (u32) at 16, setNum (u32) at 20, params* at 24 (1328 bytes each),
 ;; infos* at 32 (48 bytes each)
-(defhle "libSceSaveData" "sceSaveDataDirNameSearch" (cnd result)
+;; (the PS5's ...Ps4 the same). The library's own directories (sce_...) are not listed
+(defun sd-dirname-search (cnd result)
+  (declare (type u64 cnd result))
   (if (or (= cnd 0) (= result 0))
       +sd-error-parameter+
-      (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-root buf)) (name (stage-alloc 64))
+      (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-root-of buf (mem-read 64 (+ cnd 8) :le)))
+             (name (stage-alloc 64))
              (pat (mem-read 64 (+ cnd 16) :le)) (plen (if (= pat 0) 0 (cstr-len (wrap 32 pat) 32)))
              (count 0) (stop 0))
         (declare (type u32 count stop plen))
@@ -400,7 +718,7 @@
               do (let ((e (host-fs-dirent (wrap 32 buf) len i (wrap 32 name) 32)))
                    (if (< e 0)
                        (setq stop 1)
-                       (when (/= (logand e +host-fs-dirent-dir+) 0)
+                       (when (and (/= (logand e +host-fs-dirent-dir+) 0) (not (bytes= name "sce_")))
                          (let ((k (logand e #xFFFF)))
                            (dotimes (j k) (setf (aref *sd-names* (+ (* 32 count) j)) (mem-read 8 (+ name j))))
                            (setf (aref *sd-name-len* count) k)
@@ -422,10 +740,19 @@
             (guest-zero (wrap 32 (+ names (* 32 i))) 32)
             (dotimes (j (min 31 (aref *sd-name-len* i)))
               (mem-write 8 (+ names (* 32 i) j) (aref *sd-names* (+ (* 32 i) j))))
-            (when (/= params 0) (guest-zero (wrap 32 (+ params (* 1328 i))) 1328))
-            (when (/= infos 0) (guest-zero (wrap 32 (+ infos (* 48 i))) 48))))
+            (let ((dl (+ len 1 (min 31 (aref *sd-name-len* i)))))
+              (mem-write 8 (+ buf len) 47)
+              (dotimes (j (min 31 (aref *sd-name-len* i))) (mem-write 8 (+ buf len 1 j) (aref *sd-names* (+ (* 32 i) j))))
+              (when (/= params 0) (sd-param-load buf dl (+ params (* 1328 i))))
+              (when (/= infos 0)
+                (let ((b (sd-blocks buf dl)) (at (+ infos (* 48 i))))
+                  (guest-zero (wrap 32 at) 48)
+                  (mem-write 64 at b :le)
+                  (mem-write 64 (+ at 8) b :le))))))
         (setq *stage-top* top)
         0)))
+(defhle "libSceSaveData" "sceSaveDataDirNameSearch" (cnd result) (sd-dirname-search cnd result))
+(defhle "libSceSaveData" "sceSaveDataDirNameSearchPs4" (cnd result) (sd-dirname-search cnd result))
 
 ;;; ---- the dialog -----------------------------------------------------------------------------------
 ;;; Statuses (CommonDialog's): 0 none, 1 initialized, 2 running, 3 finished. Modes: 1 list, 2 user

@@ -91,6 +91,10 @@
     (t-say "set in slot 2, not set up" (t-call hle/scesavedatasetsavedatamemory2 io 0))
     (mem-write 32 io 1 :le) (mem-write 32 (+ io 4) 0 :le) (mem-write 32 (+ io 8) 0 :le)
     (t-say "sync" (t-call hle/scesavedatasyncsavedatamemory io 0))
+    (let ((ev (+ +t-mem+ #x5000)))
+      (t-say "  its event" (t-call hle/scesavedatageteventresult 0 ev))
+      (say 0 "  type " (udec (mem-read 32 ev :le)) ", user " (udec (mem-read 32 (+ ev 8) :le)) ", title "
+           (text (wrap 32 (+ ev 16)) 9) ", dir " (text (wrap 32 (+ ev 32)) 12)))
     (mem-write 32 (+ io 8) 2 :le)
     (t-say "sync with option 2" (t-call hle/scesavedatasyncsavedatamemory io 0))
     ;; read back

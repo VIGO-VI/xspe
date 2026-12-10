@@ -40,9 +40,8 @@
 ;;;;  - the miter "the two sides differ, and the memory is a function" goes to
 ;;;;    the solver: UNSAT is a proof for every input, SAT a counterexample.
 ;;;;
-;;;; ctil has the graph and the solver in C (tools/ctil/src/sat.c: %AIG-AND,
-;;;; %AIG-SAT ...). Another Common Lisp (ECL, the oracle) gets the reference
-;;;; below: the same graph and a plain DPLL, slower but equal in its answers.
+;;;; The graph and the solver are satcore.lisp's: an engine, which ctil runs
+;;;; as C and ECL (the oracle) as Lisp, with the same answers and models.
 ;;;;
 ;;;; What is proved is the expression symexec.lisp extracts from the guest's
 ;;;; semantics body against the composition of the host tiles' bodies (each
@@ -59,118 +58,25 @@
   ;; ---- the graph ---------------------------------------------------------------
   ;; A literal is 2 * node + negated; 0 is false, 1 is true.
 
-  #+ctil
-  (progn
-    (defun aig-reset () (%aig-reset))
-    (defun aig-input () (%aig-input))
-    (defun aig-and (a b) (%aig-and a b))
-    (defun aig-or (a b) (%aig-or a b))
-    (defun aig-xor (a b) (%aig-xor a b))
-    (defun aig-mux (s a b) (%aig-mux s a b))
-    (defun aig-sat (l budget) (%aig-sat l budget))
-    (defun aig-value (l) (%aig-value l))
-    (defun aig-stats () (%aig-stats)))
+  ;; The graph and the solver are satcore.lisp's, an engine: ctil runs them as the C it lowers them
+  ;; to, ECL as Lisp. Here, what their integers mean.
 
-  #-ctil
-  (progn
-    ;; the reference: one graph in adjustable vectors, structurally hashed;
-    ;; a DPLL with unit propagation over the Tseitin clauses of the cone
-    (defvar *aig-f0* nil)
-    (defvar *aig-f1* nil)
-    (defvar *aig-hash* nil)
-    (defvar *aig-model* nil)
-    (defun aig-reset ()
-      (setq *aig-f0* (make-array 1 :adjustable t :fill-pointer 1 :initial-element 0)
-            *aig-f1* (make-array 1 :adjustable t :fill-pointer 1 :initial-element 0)
-            *aig-hash* (make-hash-table :test 'equal) *aig-model* nil)
-      t)
-    (defun aig-node (a b)
-      (unless *aig-f0* (aig-reset))
-      (vector-push-extend a *aig-f0*)
-      (vector-push-extend b *aig-f1*)
-      (1- (length *aig-f0*)))
-    (defun aig-input () (* 2 (aig-node 0 0)))
-    (defun aig-and (a b)
-      (when (> a b) (rotatef a b))
-      (cond ((or (= a 0) (= a (logxor b 1))) 0)
-            ((or (= a 1) (= a b)) b)
-            (t (let ((k (list a b)))
-                 (or (gethash k *aig-hash*)
-                     (setf (gethash k *aig-hash*) (* 2 (aig-node a b))))))))
-    (defun aig-or (a b) (logxor 1 (aig-and (logxor a 1) (logxor b 1))))
-    (defun aig-xor (a b)
-      (cond ((= a 0) b) ((= b 0) a) ((= a 1) (logxor b 1)) ((= b 1) (logxor a 1))
-            ((= a b) 0) ((= a (logxor b 1)) 1)
-            (t (let ((x (aig-and a (logxor b 1))) (y (aig-and (logxor a 1) b))) (aig-or x y)))))
-    (defun aig-mux (s a b)
-      (cond ((or (= s 1) (= a b)) a) ((= s 0) b)
-            (t (let ((x (aig-and s a)) (y (aig-and (logxor s 1) b))) (aig-or x y)))))
-    (defun aig-eval (l vals)
-      (logxor (logand l 1) (aref vals (ash l -1))))
-    (defun aig-sat (goal budget)
-      (declare (ignore budget))
-      (if (= goal 0)
-          :unsat
-          (let* ((n (length *aig-f0*)) (cone nil) (seen (make-array n :initial-element nil)))
-            (labels ((visit (v)
-                       (unless (or (= v 0) (aref seen v))
-                         (setf (aref seen v) t)
-                         (push v cone)
-                         (unless (and (= (aref *aig-f0* v) 0) (= (aref *aig-f1* v) 0))
-                           (visit (ash (aref *aig-f0* v) -1))
-                           (visit (ash (aref *aig-f1* v) -1))))))
-              (visit (ash goal -1)))
-            (let ((clauses (list (list goal) (list 1))))
-              (dolist (v cone)
-                (let ((a (aref *aig-f0* v)) (b (aref *aig-f1* v)) (o (* 2 v)))
-                  (unless (and (= a 0) (= b 0))
-                    (push (list (logxor o 1) a) clauses)
-                    (push (list (logxor o 1) b) clauses)
-                    (push (list o (logxor a 1) (logxor b 1)) clauses))))
-              (let ((as (make-array n :initial-element nil)))
-                (setf (aref as 0) 0)
-                (labels ((val (l) (let ((x (aref as (ash l -1)))) (and x (logxor x (logand l 1)))))
-                         (unit (trail)
-                           ;; propagate to a fixed point; nil on a conflict
-                           (loop
-                             (let ((changed nil))
-                               (dolist (c clauses)
-                                 (let ((free nil) (nfree 0) (sat nil))
-                                   (dolist (l c)
-                                     (let ((x (val l)))
-                                       (cond ((eql x 1) (setq sat t))
-                                             ((null x) (incf nfree) (setq free l)))))
-                                   (unless sat
-                                     (cond ((= nfree 0) (return-from unit nil))
-                                           ((= nfree 1)
-                                            (setf (aref as (ash free -1)) (logxor 1 (logand free 1)))
-                                            (push (ash free -1) (car trail))
-                                            (setq changed t))))))
-                               (unless changed (return t)))))
-                         (undo (trail) (dolist (v (car trail)) (setf (aref as v) nil)))
-                         (dpll ()
-                           (let ((trail (list nil)))
-                             (if (not (unit trail))
-                                 (progn (undo trail) nil)
-                                 (let ((v (find-if (lambda (v) (null (aref as v))) cone)))
-                                   (if (null v)
-                                       t
-                                       (or (progn (setf (aref as v) 1) (dpll))
-                                           (progn (setf (aref as v) 0) (dpll))
-                                           (progn (setf (aref as v) nil) (undo trail) nil))))))))
-                  (if (dpll)
-                      (let ((vals (make-array n :initial-element 0)))
-                        (dotimes (v n)
-                          (setf (aref vals v)
-                                (if (and (= (aref *aig-f0* v) 0) (= (aref *aig-f1* v) 0))
-                                    (or (aref as v) 0)
-                                    (logand (aig-eval (aref *aig-f0* v) vals) (aig-eval (aref *aig-f1* v) vals)))))
-                        (setq *aig-model* vals)
-                        :sat)
-                      :unsat)))))))
-    (defun aig-value (l)
-      (if (and *aig-model* (< (ash l -1) (length *aig-model*))) (aig-eval l *aig-model*) 0))
-    (defun aig-stats () (list (if *aig-f0* (length *aig-f0*) 0) 0 0)))
+  (defun aig-sat (l budget)
+    "can literal L be true? -> :SAT (AIG-VALUE then reads the model), :UNSAT, or :UNKNOWN when
+     BUDGET conflicts are spent (a BUDGET that is not a positive integer: no limit) or when the
+     graph or the clauses fill one of satcore.lisp's capacities"
+    (let ((r (aig-solve l (if (and (integerp budget) (> budget 0)) budget 0))))
+      (cond ((= r +sat-sat+) :sat)
+            ((= r +sat-unsat+) :unsat)
+            ((= r +sat-unknown+) :unknown)
+            ((= (aig-failed) +sat-bad-literal+) (error "AIG: a literal of no node of the graph"))
+            ((= (aig-failed) +sat-bad-model+) (error "AIG-SAT: the model does not make the goal true"))
+            (t (format *error-output* "prove: the AIG is full (satcore.lisp, cause ~D): unknown~%" (aig-failed))
+               :unknown))))
+
+  (defun aig-stats ()
+    "(nodes conflicts decisions): of the graph, and of the last AIG-SAT"
+    (list (aig-nodes) (aig-conflicts) (aig-decisions)))
 
   ;; ---- bit vectors ------------------------------------------------------------
   ;; A vector of literals, least significant first, sign-extended: bit i of a

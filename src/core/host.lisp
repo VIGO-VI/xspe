@@ -43,6 +43,22 @@
        (setf (cdr e) (cons (cons ',name ,c-name) (remove ',name (cdr e) :key #'car))))
      (defun ,name ,lambda-list ,@body)))
 
+(defmacro defstore (name var &rest slots)
+  "the struct NAME and the one global VAR that holds it: an engine's store (docs/ctil.md,
+   \"Engines\"). A slot is (name) for a 32-bit counter, (name nil type) for a counter of another
+   type, (name size) for an array of 32-bit numbers, (name size type) for another element type"
+  (flet ((slot (s)
+           (destructuring-bind (slot &optional size (type '(unsigned-byte 32))) s
+             (if size
+                 (let ((n (symbol-value size)))
+                   `(,slot (make-array ,n :element-type ',type :initial-element ,(coerce 0 type))
+                          :type (simple-array ,type (,n))))
+                 `(,slot ,(coerce 0 type) :type ,type)))))
+    `(progn
+       (defstruct (,name (:conc-name ,(intern (format nil "~A-" name)))) ,@(mapcar #'slot slots))
+       (declaim (type ,name ,var))
+       (defvar ,var (,(intern (format nil "MAKE-~A" name)))))))
+
 (defvar *ctil-state* nil
   "The machine's state, for save states: package names (strings) and symbols.")
 (defvar *ctil-state-except* nil

@@ -109,21 +109,6 @@
 
 ;;; ---- the store ----------------------------------------------------------------------------
 
-(defmacro defstore (name var &rest slots)
-  "the struct NAME and the one global VAR that holds it. A slot is (name) for a 32-bit counter,
-   (name nil type) for a counter of another type, (name size) for an array of 32-bit numbers,
-   (name size type) for another element type"
-  (flet ((slot (s)
-           (destructuring-bind (slot &optional size (type '(unsigned-byte 32))) s
-             (if size
-                 (let ((n (symbol-value size)))
-                   `(,slot (make-array ,n :element-type ',type :initial-element 0) :type (simple-array ,type (,n))))
-                 `(,slot 0 :type ,type)))))
-    `(progn
-       (defstruct (,name (:conc-name ,(intern (format nil "~A-" name)))) ,@(mapcar #'slot slots))
-       (declaim (type ,name ,var))
-       (defvar ,var (,(intern (format nil "MAKE-~A" name)))))))
-
 (defstore egs *egs*
   (serial) (generation) (failed) (what) (odd-width nil (signed-byte 64))
   ;; classes

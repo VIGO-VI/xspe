@@ -45,4 +45,4 @@
 
 ;; the guest's calling convention for the shared x86-64 area (src/sys/x64): System V AMD64 [X86PSABI]
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *x64-abi* :sysv64 "the guest's calling convention, a constant of the build"))
+  (defparameter *x64-abi* :sysv-x86-64 "the guest's calling convention, a constant of the build"))

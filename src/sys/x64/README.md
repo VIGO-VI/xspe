@@ -21,7 +21,7 @@ The area a machine with an x86-64 CPU and an HLE system loads as its `XSPE_MACHI
 
 `src/sys/orbis` (the PS4 and the PS5) now runs on this area: `src/sys/orbis/files.cmake`
 loads `package.lisp` before Orbis's and `cpu.lisp` right after its params; `SYS.ORBIS` uses
-`SYS.X64`, imports and exports again the CPU's symbols; `*x64-abi*` is `:sysv64`
+`SYS.X64`, imports and exports again the CPU's symbols; `*x64-abi*` is `:sysv-x86-64`
 (`src/sys/orbis/package.lisp`); Orbis's `thunk-call` (the NID thunks, the unknown imports) is
 its definition of this area's hook, the return is `thunk-enter`'s; `tls-setup` and `cpu-reset`
 (now on `cpu-clear`) stay in `SYS.ORBIS`; every `guest-call` has four arguments (np.lisp's

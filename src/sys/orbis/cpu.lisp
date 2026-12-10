@@ -4,7 +4,7 @@
 ;;;; The CPU is the shared x86-64 area's (src/sys/x64/cpu.lisp, SYS.X64):
 ;;;; one x86 state (*CPU*), interpreted; CPU-RUN, the thunks (+THUNK-BASE+'s
 ;;;; range, params.lisp), GUEST-CALL with four integer arguments in the
-;;;; System V registers (*X64-ABI* :sysv64, package.lisp). Here: what is
+;;;; System V registers (*X64-ABI* :sysv-x86-64, package.lisp). Here: what is
 ;;;; Orbis's: THUNK-CALL, SYS.X64's hook (an HLE function by its index,
 ;;;; hle.lisp, or an unknown import, RAX 0; SYS.X64 then returns as RET
 ;;;; would), the HLE's hooks, and the main thread.

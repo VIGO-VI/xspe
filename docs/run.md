@@ -201,8 +201,7 @@ With `xcc` every later step of the build and every test runs the xcc and ctil
 that xcc made (`tools_cc_built` checks it). The bootstrap's own stages stay
 the build's C compiler's: `xcc_cc`, ctil's first two stages, and
 `tools/cbcaot` with its runtimes, which ctil's second stage lowers (the same
-program as the third). ctil built by xcc has no Vulkan backend for its STOKE
-search, which would call the host's Vulkan. The option needs what
+program as the third). The option needs what
 `XSPE_KIT_CC=xcc` needs, and the configure refuses the rest in the same
 words: `XSPE_TOOLS_CC=gcc is not one of: cc (the build's C compiler, ...),
 xcc (tools/xcc and tools/cbcaot)`, `XSPE_TOOLS_CC=xcc needs

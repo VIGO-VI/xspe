@@ -215,7 +215,10 @@ they need not be trusted.
      model's price;
    * starting from today's covering, so it can only improve it;
    * like ucas's `stoch.c` [UCAS], a zero-distance program is only a
-     candidate, which the prover then checks.
+     candidate, which the prover then checks;
+   * the chains are independent: each is a kernel of the engine
+     `src/isel/stokecore.lisp` (one chain for each index), which runs on
+     the CPU until ctil's kernel dispatch can run it on the GPU too.
 5. **Guards from case splits.** A test on fields alone in the guest
    (`(if (<= mb me) ...)` in `rlwinm`) splits the specification: each
    branch is synthesised under its assumption, and the test becomes the
@@ -585,7 +588,8 @@ Baselines (main 966f111 and the native branch 94f4458, i5-9400, `-O2`):
   * `src/sat.c`: the AIG and the solver;
   * `src/nodesat.c`: bit-blasting expressions;
   * `src/cf_synth.c`: CEGIS with holes;
-  * `src/stoch.c`: STOKE-style MCMC;
+  * `src/stoch.c`: STOKE-style MCMC (the engine `src/isel/stokecore.lisp`,
+    which `src/isel/stoke.lisp` uses);
   * `src/egraph.c`: saturation and extraction (the engine
     `src/isel/fegcore.lisp`, which `src/isel/feg.lisp` uses);
   * `src/fuse.c`: fusion covering;

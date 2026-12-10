@@ -208,8 +208,6 @@ besides: an environment value, a file that it opens, loads or probes.
   (`XSPE_SEARCH_CACHE`, an environment value the Lisp reads): trees that
   share the run cache share the search cache too, or the runs that search
   are kept apart.
-* The Vulkan device of STOKE's chains (`XSPE_STOKE_GPU`) is in the list of a
-  run that asks it anything, by what the device says of itself.
 * Two runs with the same inputs give the same bytes. A result that differs
   from the one kept under its name (the file, or stdout) stops ctil with
   both named: the second is left in `DIR/<result>.differs`.
@@ -258,9 +256,11 @@ and-inverter graph and CDCL solver (`src/isel/satcore.lisp`, which
 (`src/isel/fegcore.lisp`, which `src/isel/feg.lisp` uses), the fusion cover (`src/isel/fusecore.lisp`,
 which `src/isel/fuse.lisp`'s `fuse-cover` uses), the light tests of
 disjoint regions (`src/isel/regcore.lisp`, which `src/isel/region.lisp`
-uses), and the term bank, the snippet DBs and the
+uses), the term bank, the snippet DBs and the
 constant-hole solvers (`src/isel/holecore.lisp`, which `src/isel/rules.lisp`
-and `src/isel/holes.lisp` use). An engine keeps its state in one store
+and `src/isel/holes.lisp` use), and STOKE's MCMC chains
+(`src/isel/stokecore.lisp`, which `src/isel/stoke.lisp`'s `%stoke-search`
+uses). An engine keeps its state in one store
 (`defstore`, `src/core/host.lisp`): a struct of counters and fixed-size
 typed arrays, whose capacities the engine's file gives.
 
@@ -289,6 +289,13 @@ typed arrays, whose capacities the engine's file gives.
   runs, on the Lisp's own copy of the engine's globals. `isel_egnative` runs
   the same random e-graphs both ways and compares every answer, as
   `isel_satnative` and `isel_fegnative` do for the other engines.
+* A loop of an engine whose iterations are independent (each reads the
+  store's inputs and writes only its own slots) has its iteration as a
+  function of the index, marked `;; kernel: one item per I` (STOKE's chain,
+  `stkk-chain-item`; the bank's items, `hlk-try-item`). These kernels are
+  for ctil's kernel dispatch, which is to come: it lowers a marked kernel
+  to the build's GPU too and chooses the CPU or the GPU for each dispatch
+  from the cost models. Until then the kernels run on the CPU.
 
 ctil is built in three stages (`tools/ctil/CMakeLists.txt`), as a compiler
 that compiles itself: `ctil1` has no engine and lowers them into `ctil2`;

@@ -4011,7 +4011,7 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 - **[VIGNA-XORSHIFT]** S. Vigna, "An experimental exploration of Marsaglia's xorshift generators,
   scrambled", ACM Transactions on Mathematical Software 42(4), article 30, 2016,
   doi:10.1145/2845077: xorshift64* (shifts 12, 25, 27; multiplier #x2545F4914F6CDD1D)
-  (src/sys/orbis/hle/rtc.lisp's libSceRandom).
+  (src/sys/orbis/hle/rtc.lisp's libSceRandom; the STOKE chains' PRNG, src/isel/stokecore.lisp).
 - **[RFC2104]** H. Krawczyk, M. Bellare, R. Canetti, "HMAC: Keyed-Hashing for Message Authentication",
   RFC 2104, February 1997: the inner and outer pads 36h and 5Ch over a 64-byte block (XcHMAC,
   src/sys/xbox/kernel/misc.lisp; lib's hmac-sha1).
@@ -5288,7 +5288,21 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   superoptimization. *Proc. 18th International Conference on Architectural
   Support for Programming Languages and Operating Systems (ASPLOS '13)*,
   pp. 305–316, 2013. doi:10.1145/2451116.2451150. MCMC over host programs
-  (docs/meta.md).
+  (docs/meta.md); the chains of src/isel/stokecore.lisp.
+- **[METROPOLIS53]** N. Metropolis, A. W. Rosenbluth, M. N. Rosenbluth,
+  A. H. Teller, E. Teller. Equation of state calculations by fast computing
+  machines. *The Journal of Chemical Physics* 21(6):1087–1092, 1953.
+  doi:10.1063/1.1699114. The acceptance test of a proposal: always when the
+  cost does not go up, else with probability exp(-beta * the difference)
+  (src/isel/stokecore.lisp).
+- **[HASTINGS70]** W. K. Hastings. Monte Carlo sampling methods using Markov
+  chains and their applications. *Biometrika* 57(1):97–109, 1970.
+  doi:10.1093/biomet/57.1.97. The Metropolis-Hastings walk of the STOKE chains
+  (src/isel/stokecore.lisp).
+- **[MURMUR3]** A. Appleby. MurmurHash3, in SMHasher,
+  https://github.com/aappleby/smhasher, 2011: fmix64's multiplier
+  #xff51afd7ed558ccd, in the hash of a STOKE hit (src/isel/stokecore.lisp).
+  *(From memory; the commit is not pinned.)*
 - **[RULER21]** C. Nandi, M. Willsey, A. Zhu, Y. R. Wang, B. Saiki, A. Anderson,
   A. Schulz, D. Grossman, Z. Tatlock. Rewrite rule inference using equality
   saturation. *Proceedings of the ACM on Programming Languages* 5 (OOPSLA),
@@ -6685,7 +6699,7 @@ code is never translated or copied. Cite the file and the commit.
   tables' own sources are listed in ucas. Techniques reimplemented from it (docs/meta.md): the and-inverter
   graph and CDCL solver of `src/sat.c` (src/isel/satcore.lisp), bit-blasting
   expressions into it from `src/nodesat.c` (src/isel/prove.lisp), CEGIS with
-  holes from `src/cf_synth.c`, MCMC from `src/stoch.c`, saturation and
+  holes from `src/cf_synth.c`, MCMC from `src/stoch.c` (src/isel/stokecore.lisp), saturation and
   extraction from `src/egraph.c` (src/isel/fegcore.lisp), fusion covering from `src/fuse.c`, float
   circuits from `src/fpsat.c`, block costs from `src/x86mca.c`, the term bank, the snippet DB and the
   constant holes of `src/find.c` (src/isel/holecore.lisp).

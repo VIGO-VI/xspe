@@ -10,6 +10,12 @@
     #:stage-base #:stage-size #:*stage-top* #:stage-reset #:stage-alloc #:stage-alloc-page
     #:path-name-start #:define-save-file #:cstr-len #:guest-zero #:guest-move #:le16 #:le32 #:bytes= #:put-literal #:upcase8
     #:bytes-equal-ci #:put-table
+    ;; DWARF call frame information and LSDAs (cfi.lisp, XSPE_CFI: loaded where a reader of frames is)
+    #:cfi-hdr-open #:cfi-hdr-fde #:cfi-fde #:cfi-rows #:cfi-row-at #:cfi-lsda-open #:cfi-call-site #:cfi-uleb #:cfi-sleb
+    #:cfi-ptr #:*cfi-fde-count* #:*cfi-eh-frame* #:*cfi-fn* #:*cfi-lo* #:*cfi-hi* #:*cfi-lsda* #:*cfi-pers* #:*cfi-sp*
+    #:*cfi-nrows* #:*cfi-row-pc* #:*cfi-row-reg* #:*cfi-row-off* #:*cfi-row-expr* #:*cfi-saved* #:*cfi-save-off*
+    #:*cfi-max-off* #:*cfi-odd* #:*cfi-caf* #:*cfi-daf* #:*cfi-ra* #:*cfi-signal* #:*cfi-next*
+    #:*lsda-cs* #:*lsda-cs-end* #:*lsda-start* #:*lsda-end* #:*lsda-pad* #:*lsda-action* #:*lsda-lp*
     ;; a machine's event slots (sched.lisp), its picture's hash and show (picture.lisp)
     #:define-event-slots #:run-until-frame-end #:define-picture-hash #:define-picture-show #:picture-frame-end
     ;; structs in guest memory (gstruct.lisp)

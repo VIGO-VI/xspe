@@ -218,6 +218,9 @@ set(XSPE_FDT ${XSPE_LISP})
 set(XSPE_LISP)
 include(${CMAKE_CURRENT_LIST_DIR}/lib/acpi/files.cmake)
 set(XSPE_ACPI ${XSPE_LISP})
+# XSPE_CFI: DWARF call frame information and LSDAs (src/lib/cfi.lisp), which uses LIB: the readers of a module's
+# frames and their tests load it after XSPE_LIB. No kit loads it yet
+set(XSPE_CFI ${CMAKE_CURRENT_LIST_DIR}/lib/cfi.lisp)
 set(XSPE_LISP)
 include(${CMAKE_CURRENT_LIST_DIR}/hostisa/d3dkmt/files.cmake)
 set(XSPE_LISP ${xspe_lisp_saved})

@@ -236,6 +236,13 @@ they belong to.
   cumulative). The levels of XSPE_CPU_MODEL (cmake/buildmodel.cmake,
   docs/build-models.md). The editors' names are *(unverified)*: the commit's
   `abi.tex` was read for the title only.
+  Also, for src/isa/x86/frame.lisp: the DWARF register numbers of x86-64
+  (0 RAX, 1 RDX, 2 RCX, 3 RBX, 4 RSI, 5 RDI, 6 RBP, 7 RSP, 8-15 R8-R15, 16
+  the return address) and the red zone (128 bytes below RSP that a function
+  may use without moving it, which no signal or interrupt handler
+  changes). *These two from memory (unverified at that commit); the
+  register numbers agree with llvm-dwarfdump 19.1.7's names for
+  tests/isa/x86/frame.s.*
 - **[OPENGPUDOC]** NVIDIA. *open-gpu-doc*, the documentation NVIDIA
   publishes of its GPUs, https://github.com/NVIDIA/open-gpu-doc, commit
   `9fdf5c4062007929d9f4e6cbad9c9771fe61b880` (2026-06-10). MIT licence
@@ -605,7 +612,30 @@ they belong to.
   Specification 3.0*, 10.6 "Exception Frames" (`.eh_frame_hdr`: version,
   `eh_frame_ptr_enc`, the encoded `eh_frame_ptr`; the DWARF pointer
   encodings, 10.5.1): the unwind information libkernel reports
-  (src/sys/orbis/hle/posix.lisp). *Version as named.*
+  (src/sys/orbis/hle/posix.lisp). *Version as named.* Also 10.6.1 (the CIE
+  and FDE of `.eh_frame`, their augmentation strings "zR", "zPLR" and
+  data), 10.6.2 (`.eh_frame_hdr`'s sorted table): src/lib/cfi.lisp.
+- **[DWARF5]** DWARF Debugging Information Format Committee. *DWARF
+  Debugging Information Format Version 5*, 2017-02-13: 6.4.1 (the rule
+  table: the CFA as a register and an offset, the rules of the registers),
+  6.4.2 (the call frame instructions DW_CFA_*). src/lib/cfi.lisp. *The
+  section numbers from memory (unverified); every opcode number and
+  operand checked against [LIBUNWIND]'s dwarf2.h, and the rows read from
+  tests/isa/x86/frame.s against llvm-dwarfdump 19.1.7 --eh-frame.*
+- **[LIBUNWIND]** The LLVM project. *libunwind*, LLVM 19.1.7 as FreeBSD
+  15.1-RELEASE ships it (`/usr/src/contrib/llvm-project/libunwind/src/
+  dwarf2.h`), Apache-2.0 WITH LLVM-exception: the numbers of DW_CFA_* (with
+  the GNU extensions args_size 0x2E and negative_offset_extended 0x2F) and
+  DW_EH_PE_*. Facts only.
+- **[LIBCXXRT]** PathScale, FreeBSD. *libcxxrt*, as FreeBSD 15.1-RELEASE
+  ships it (`/usr/src/contrib/libcxxrt/dwarf_eh.h`, BSD-2-Clause):
+  `parse_lsda` and `dwarf_eh_find_callsite`, the layout of an LSDA
+  (`.gcc_except_table`): @LPStart's encoding and value (the function's
+  start when omitted), the type table's encoding and ULEB128 offset, the
+  call-site encoding and table length, each record's start, length and
+  landing pad relative to the function and @LPStart (0: none) and its
+  action. The Itanium C++ ABI defines the personality routine and landing
+  pads but not this layout, which is the compilers'. src/lib/cfi.lisp.
 
 ### GPU: Qualcomm Adreno (src/isa/adreno)
 

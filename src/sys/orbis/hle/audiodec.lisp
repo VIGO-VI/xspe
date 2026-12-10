@@ -186,3 +186,8 @@
                 (mem-write 32 (+ au 16) used :le)
                 (adec-info ctrl h)
                 0))))))
+
+;; (handle): a decoder's stream state reset ([KYTYPS5] libAudio.cpp AudiodecClearContext); here it
+;; keeps none, so a used handle answers 0
+(defhle "libSceAudiodec" "sceAudiodecClearContext" :ret :i32 :args ((handle :i32))
+  (if (= (adec-handle (wrap 32 handle)) 0) +adec-error-invalid-handle+ 0))

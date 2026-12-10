@@ -442,6 +442,14 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      sceGnmUpdateHsShader's packet ends at 29 dwords (AnyPS5 writes 30 into a copy of 29).
    - libSceAgc sceAgcCbNop: AnyPS5's form (the one-dword NOP for 1, a zero body) over KytyPS5's (a header
      alone); sceAgcFuseShaderHalves (nApJjpKNBl4) stays KytyPS5's older fuse, not AnyPS5's _0200 form.
+   - libSceAcm (round 2): FFT, IFFT, Panner, the job notification and priority and the Audio3d chain jobs write
+     AnyPS5's command words and descriptors into the batch, and nothing runs them; sceAcm_ConvReverb_SharedIr moves
+     the batch 1024 bytes on and checks nothing (KytyPS5's size; AnyPS5 has no body), *unverified*;
+     sceAcmBatchJobNotification takes AnyPS5's three arguments (KytyPS5 one).
+   - libSceAvPlayer (round 2): sceAvPlayerInit gives null when an allocator is missing (as InitEx refuses); StartEx's
+     start time changes nothing (the movie has ended); SetTrickSpeed takes only 100 (KytyPS5 refuses every other
+     speed too); CurrentTime is 0; GetStreamInfo gives InfoEx's two streams. libSceAudiodec ClearContext keeps no
+     state to reset.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

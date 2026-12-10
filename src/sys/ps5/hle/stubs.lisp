@@ -67,24 +67,10 @@
   "#sn178+KL4FI" :ret :i32 :args ()
   "#vsxwtmT9mbY" :ret :i32 :args ()
   "#zzN06JMvPFc" :ret :i32 :args ()
-  "sceAcmBatchJobNotification" :ret :i32 :args ((batch :addr) (value :u32) (notification :addr))
-  "sceAcmBatchJobPriority" :ret :i32 :args ((batch :addr) (priority :u32))
-  "sceAcmBatchStartBuffer" :ret :i32 :args ((context :u32) (batch-commands :addr) (batch-size :usize) (batch-error :addr) (batch :addr))
-  "sceAcmChain_Audio3dPO1_Activate" :ret :i32 :args ((batch :addr) (mode :u32) (chain :addr))
-  "sceAcmChain_Audio3dPO1_Clear" :ret :i32 :args ((batch :addr) (mode :u32) (chain :addr))
-  "sceAcmChain_Audio3dPO1_Output" :ret :i32 :args ((batch :addr) (output-buffer :addr) (mode :u32) (chain :addr))
-  "sceAcmChain_Audio3dPO1_RenderAmbisonicsChannel" :ret :i32 :args ((batch :addr) (source-mode :u32) (output-mode :u32) (channel-index :i32) (input :addr) (state :addr) (gain :f32) (flags :u32) (chain :addr))
   "sceAcmChain_Audio3dPO1_RenderObject" :ret :i32 :args ()
-  "sceAcmChain_Audio3dPO1_RenderPassthroughObject" :ret :i32 :args ((batch :addr) (source-mode :u32) (output-mode :u32) (passthrough-index :u32) (input :addr) (state :addr) (gain :f32) (flags :u32) (chain :addr))
-  "sceAcmChain_Audio3dPO2_Activate" :ret :i32 :args ((batch :addr) (mode :u32) (chain :addr))
-  "sceAcmChain_Audio3dPO2_RenderDelay" :ret :i32 :args ((batch :addr) (source-mode :u32) (output-mode :u32) (input :addr) (output :addr) (delay-buffers :addr) (delay-mode :u32) (flags :u32) (chain :addr))
   "sceAcmGetTelemetry" :ret :i32 :args ()
   "sceAcm_ConvReverb_SharedInput_2" :ret :i32 :args ()
-  "sceAcm_ConvReverb_SharedIr" :ret :i32 :args ()
-  "sceAcm_ConvReverb_SharedIr_2" :ret :i32 :args ()
-  "sceAcm_FFT" :ret :i32 :args ((batch :addr) (transform-size :i32) (transform-count :u32) (input-format :i32) (inputs :addr) (output-format :i32) (outputs :addr) (flags :i32))
-  "sceAcm_IFFT" :ret :i32 :args ((batch :addr) (transform-size :i32) (transform-count :u32) (input-format :i32) (inputs :addr) (output-format :i32) (outputs :addr) (flags :i32))
-  "sceAcm_Panner" :ret :i32 :args ((batch :addr) (source-count :u32) (sources :addr) (source-mode :u32) (output-mode :u32) (channel-count :u32) (source-parameters :addr) (source-matrices :addr) (input-channels :addr) (output-channels :addr)))
+  "sceAcm_ConvReverb_SharedIr_2" :ret :i32 :args ())
 
 (defhle-todo "libSceAppChecker"
   "sceAppCheckerAbort" :ret :i32 :args ()
@@ -103,9 +89,6 @@
   "sceAudioLatencyEstimationGetDelayTime" :ret :i32 :args ()
   "sceAudioLatencyEstimationInitialize" :ret :i32 :args ()
   "sceAudioLatencyEstimationRelease" :ret :i32 :args ())
-
-(defhle-todo "libSceAudiodec"
-  "sceAudiodecClearContext" :ret :i32 :args ((handle :i32)))
 
 (defhle-todo "libSceAudiodec.native"
   "sceAudiodecClearContextEx" :ret :i32 :args ((context :addr) (handle :u32))
@@ -134,16 +117,6 @@
   "sceAudiodecCpuInternalInitDecoder" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32))
   "sceAudiodecCpuInternalQueryMemSize" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32))
   "sceAudiodecCpuQueryMemSize" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32)))
-
-(defhle-todo "libSceAvPlayer"
-  "sceAvPlayerAddSource" :ret :i32 :args ((h :addr) (filename :addr))
-  "sceAvPlayerCurrentTime" :ret :u64 :args ((h :addr))
-  "sceAvPlayerDisableStream" :ret :i32 :args ((h :addr) (stream-id :u32))
-  "sceAvPlayerGetStreamInfo" :ret :i32 :args ((h :addr) (stream-id :u32) (info :addr))
-  "sceAvPlayerGetVideoData" :ret :u8 :args ((h :addr) (video-info :addr))
-  "sceAvPlayerInit" :ret :addr :args ((init :addr))
-  "sceAvPlayerSetTrickSpeed" :ret :i32 :args ((h :addr) (trick-speed :i32))
-  "sceAvPlayerStartEx" :ret :i32 :args ((handle :addr) (start-info :addr)))
 
 (defhle-todo "libSceAvPlayer.native"
   "sceAvPlayerPrintf" :ret :i32 :args ((format :addr)) :variadic 1

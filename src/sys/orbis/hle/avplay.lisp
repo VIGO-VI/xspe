@@ -70,25 +70,47 @@
   (say 1 "avplayer: no video decoding, the movie ends at once")
   0)
 
+(defun avp-new (mem event auto)
+  "a player of the allocators at MEM (object, then 4 functions), the event replacement at EVENT (object,
+callback), auto start AUTO -> its handle, 0 when a function is missing"
+  (declare (type u64 mem event auto))
+  (if (or (= (mem-read 64 (+ mem 8) :le) 0) (= (mem-read 64 (+ mem 16) :le) 0)
+          (= (mem-read 64 (+ mem 24) :le) 0) (= (mem-read 64 (+ mem 32) :le) 0))
+      0
+      (let ((h (kmem-alloc +avp-size+ 16)) (cb (mem-read 64 (+ event 8) :le)))
+        (dotimes (i 8) (mem-write 64 (+ h (* 8 i)) 0 :le))
+        (mem-write 32 h +avp-magic+ :le)
+        (mem-write 64 (+ h 8) (mem-read 64 event :le) :le)
+        (mem-write 64 (+ h 16) cb :le)
+        (mem-write 32 (+ h 24) (if (or (/= auto 0) (= cb 0)) 1 0) :le)
+        h)))
+
+;; SceAvPlayerInitData: the allocators at 0, the file replacement at 40, the event replacement at 80,
+;; the debug level at 96, base priority 100, video buffers 104, auto start u8 at 108, the default
+;; language at 112 [KYTYPS5]. The handle, or null
+(defhle "libSceAvPlayer" "sceAvPlayerInit" :ret :addr :args ((init :addr))
+  (if (= init 0) 0 (avp-new init (+ init 80) (mem-read 8 (+ init 108)))))
+
 (defhle "libSceAvPlayer" "sceAvPlayerInitEx" :ret :i32 :args ((init :addr) (out :addr))
-  (cond ((or (= init 0) (= out 0)) +avp-error-invalid-params+)
-        ((or (= (mem-read 64 (+ init 16) :le) 0) (= (mem-read 64 (+ init 24) :le) 0)
-             (= (mem-read 64 (+ init 32) :le) 0) (= (mem-read 64 (+ init 40) :le) 0))
-         (mem-write 64 out 0 :le)
-         +avp-error-invalid-params+)
-        (t (let ((h (kmem-alloc +avp-size+ 16)) (cb (mem-read 64 (+ init 96) :le)))
-             (dotimes (i 8) (mem-write 64 (+ h (* 8 i)) 0 :le))
-             (mem-write 32 h +avp-magic+ :le)
-             (mem-write 64 (+ h 8) (mem-read 64 (+ init 88) :le) :le)
-             (mem-write 64 (+ h 16) cb :le)
-             (mem-write 32 (+ h 24) (if (or (/= (mem-read 8 (+ init 116)) 0) (= cb 0)) 1 0) :le)
-             (mem-write 64 out h :le)
-             0))))
+  (if (or (= init 0) (= out 0))
+      +avp-error-invalid-params+
+      (let ((h (avp-new (+ init 8) (+ init 88) (mem-read 8 (+ init 116)))))
+        (mem-write 64 out h :le)
+        (if (= h 0) +avp-error-invalid-params+ 0))))
 
 (defhle "libSceAvPlayer" "sceAvPlayerPostInit" :ret :i32 :args ((h :addr) (post :addr))
   (if (avp-valid-p h) 0 +avp-error-invalid-params+))
 
 (defhle "libSceAvPlayer" "sceAvPlayerSetLogCallback" :ret :i32 :args ((callback :addr) (user :addr)) 0)
+
+(defun avp-add (h)
+  "the source taken (not read): ready, and started when auto start"
+  (declare (type u64 h))
+  (if (/= (avp-state h) +avp-no-source+)
+      +avp-error-operation-failed+
+      (progn (mem-write 32 (+ h 4) +avp-ready+ :le)
+             (avp-event h +avp-event-ready+ 0)
+             (if (= (mem-read 32 (+ h 24) :le) 1) (avp-start h) 0))))
 
 (defhle "libSceAvPlayer" "sceAvPlayerAddSourceEx" :ret :i32 :args ((h :addr) (uri-type :u32) (details :addr))
   (cond ((or (not (avp-valid-p h)) (/= (wrap 32 uri-type) 0) (= details 0)) +avp-error-invalid-params+)
@@ -96,10 +118,11 @@
         ((let ((type (mem-read 32 (+ details 80) :le)))
            (not (or (= type 0) (= type 1) (= type 2) (= type 8))))
          +avp-error-invalid-params+)
-        ((/= (avp-state h) +avp-no-source+) +avp-error-operation-failed+)
-        (t (mem-write 32 (+ h 4) +avp-ready+ :le)
-           (avp-event h +avp-event-ready+ 0)
-           (if (= (mem-read 32 (+ h 24) :le) 1) (avp-start h) 0))))
+        (t (avp-add h))))
+
+;; (handle, file name): the source of an unknown type
+(defhle "libSceAvPlayer" "sceAvPlayerAddSource" :ret :i32 :args ((h :addr) (filename :addr))
+  (if (or (not (avp-valid-p h)) (= filename 0)) +avp-error-invalid-params+ (avp-add h)))
 
 (defhle "libSceAvPlayer" "sceAvPlayerStreamCount" :ret :i32 :args ((h :addr))
   (cond ((not (avp-valid-p h)) +avp-error-invalid-params+)
@@ -132,6 +155,33 @@
         ((>= (wrap 32 id) +avp-streams+) +avp-error-operation-failed+)
         (t (mem-write 32 (+ h 40) (logior (mem-read 32 (+ h 40) :le) (ash 1 (wrap 32 id))) :le) 0)))
 
+;; a stream enabled before the start is disabled; any other is refused
+(defhle "libSceAvPlayer" "sceAvPlayerDisableStream" :ret :i32 :args ((h :addr) (id :u32))
+  (let ((bit (if (< (wrap 32 id) +avp-streams+) (ash 1 (wrap 32 id)) 0)))
+    (cond ((not (avp-source-p h)) +avp-error-invalid-params+)
+          ((= (avp-state h) +avp-playing+) +avp-error-operation-failed+)
+          ((= (logand (mem-read 32 (+ h 40) :le) bit) 0) +avp-error-operation-failed+)
+          (t (mem-write 32 (+ h 40) (logxor (mem-read 32 (+ h 40) :le) bit) :le) 0))))
+
+;; SceAvPlayerStreamInfo (32 bytes): the type u32 at 0, the details at 8 (video: width, height u32,
+;; aspect ratio f32, language; audio: channels u16, sample rate u32 at 12, size, language), the
+;; duration u64 at 24 [KYTYPS5]; the streams those of sceAvPlayerGetStreamInfoEx
+(defhle "libSceAvPlayer" "sceAvPlayerGetStreamInfo" :ret :i32 :args ((h :addr) (id :u32) (info :addr))
+  (cond ((or (not (avp-valid-p h)) (= info 0)) +avp-error-invalid-params+)
+        ((= (avp-state h) +avp-no-source+) +avp-error-operation-failed+)
+        (t (dotimes (i 4) (mem-write 64 (+ info (* 8 i)) 0 :le))
+           (case (wrap 32 id)
+             (0 (mem-write 32 info 1 :le)
+                (mem-write 32 (+ info 8) 1920 :le)
+                (mem-write 32 (+ info 12) 1080 :le)
+                (mem-write 32 (+ info 16) #x3FE38E39 :le)
+                0)
+             (1 (mem-write 32 info 2 :le)
+                (mem-write 16 (+ info 8) 2 :le)
+                (mem-write 32 (+ info 12) 48000 :le)
+                0)
+             (otherwise +avp-error-operation-failed+)))))
+
 ;; only the audio stream may be changed, to an audio stream: here the one there is
 (defhle "libSceAvPlayer" "sceAvPlayerChangeStream" :ret :i32 :args ((h :addr) (old :u32) (new :u32))
   (cond ((not (avp-source-p h)) +avp-error-invalid-params+)
@@ -139,6 +189,10 @@
         (t 0)))
 
 (defhle "libSceAvPlayer" "sceAvPlayerStart" :ret :i32 :args ((h :addr))
+  (if (avp-source-p h) (avp-start h) +avp-error-invalid-params+))
+
+;; (handle, SceAvPlayerStartInfoEx *): the start time (at 8) of a movie that has ended changes nothing
+(defhle "libSceAvPlayer" "sceAvPlayerStartEx" :ret :i32 :args ((h :addr) (start-info :addr))
   (if (avp-source-p h) (avp-start h) +avp-error-invalid-params+))
 
 (defhle "libSceAvPlayer" "sceAvPlayerStop" :ret :i32 :args ((h :addr))
@@ -170,9 +224,20 @@
           ((avp-source-p h) +avp-error-operation-failed+)
           (t 0))))
 
+;; (handle, speed in percent): 100 is normal play; [KYTYPS5] clamps the rest to +-3200 and refuses
+;; them all with NOT_SUPPORTED (a speed of magnitude 400 or more after it is kept for the movie)
+(defhle "libSceAvPlayer" "sceAvPlayerSetTrickSpeed" :ret :i32 :args ((h :addr) (speed :i32))
+  (cond ((not (avp-source-p h)) +avp-error-invalid-params+)
+        ((= (wrap 32 speed) 100) 0)
+        (t +avp-error-not-supported+)))
+
 ;; no frame ever comes (a Bool: false)
+(defhle "libSceAvPlayer" "sceAvPlayerGetVideoData" :ret :u8 :args ((h :addr) (info :addr)) 0)
 (defhle "libSceAvPlayer" "sceAvPlayerGetVideoDataEx" :ret :u8 :args ((h :addr) (info :addr)) 0)
 (defhle "libSceAvPlayer" "sceAvPlayerGetAudioData" :ret :u8 :args ((h :addr) (info :addr)) 0)
+
+;; the play time in ms: a movie that has ended at once is at 0
+(defhle "libSceAvPlayer" "sceAvPlayerCurrentTime" :ret :u64 :args ((h :addr)) 0)
 
 ;; active while it has no source or is ready; a started player's stream has ended
 (defhle "libSceAvPlayer" "sceAvPlayerIsActive" :ret :u8 :args ((h :addr))

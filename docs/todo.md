@@ -173,7 +173,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    below): independent of the game, every function KytyPS5 implements gets real behaviour first, then every
    function AnyPS5 implements; the stubs are replaced as that work lands (five areas: kernel, net, media, svc,
    agc; lists in ~/.cache/hleport/lists on fbsd-srv). Testing after full libraries; a ctil pass for each
-   batch. Earlier, narrowed the same day: only the
+   batch. **Media is de-prioritized** (user, 2026-12-10): its agent stopped after ranks 0-1 and Voice
+   (branch hle-media: Acm jobs, AvPlayer, Jpeg/Png, TextToSpeech 1/2, Videodec2, Vdecsw, Voice); the rest
+   of the media list (Camera, VoiceChat, VorbisDec, VoiceQoS, GameLiveStreaming, Move, Opus, ScreenShot,
+   FaceTracker, MoveTracker, Audiodec.native, DtsEnc, Videodec, Ac3Enc; then AnyPS5's rank 3) waits until
+   the other areas are done. Earlier, narrowed the same day: only the
    functions the game references (its and its plugins' imports, ~/.cache/ps5-stubs/game.nids) get real behaviour;
    every other remaining function is a `defhle-todo` stub, and the real behaviour already written stays. The
    original scope, for whoever widens it again: Every function of the PS5's

@@ -361,6 +361,8 @@ sceAgcFuseShaderHalves_0200 0
   AB001000
   000000C9
   0000AB00
+AgcFuseShaderHalves (nApJjpKNBl4) 0
+  RSRC2 1007003C user data 1234
 sceAgcFuseShaderHalves_0200 stages differ 8A6C0008
 sceAgcCbNop 4 60002100
 sceAgcDriverAgrSubmitDcb 0
@@ -782,3 +784,134 @@ sceAgcDriverSubmitAcb 0
   0F000000
   01000000
   0F000000
+sceAgcSetSemaphoreMemory size #x2000 8A6C0002
+sceAgcSetSemaphoreMemory address +#x100 8A6C0002
+sceAgcSetSemaphoreMemory 1 GiB + 16K 8A6C000B
+sceAgcGetSemaphoreLabel none registered 8A6C0049
+sceAgcSetSemaphoreMemory 16K 0
+  last qword zeroed 0
+sceAgcSetAmmSemaphoreMemory again 8A6C0048
+sceAgcGetSemaphoreLabel 3 0
+  label - memory 60
+sceAgcGetSemaphoreLabel 511 0
+sceAgcGetSemaphoreLabel 512 8A6C000B
+sceAgcSetStaticQword 0 0
+sceAgcSetStaticQword 1 0
+sceAgcGetStaticBuffer 1 0
+  1111 2222
+sceAgcSetStaticBuffer 5 0
+sceAgcGetStaticQword 9 0
+  6B6B
+sceAgcGetStaticQword 10 8A6C000B
+sceAgcSetStaticBuffer 6 8A6C000B
+sceAgcSetShaderInstrumentation 5 0
+sceAgcGetShaderInstrumentation 5
+sceAgcSetSubmitMode 1 0
+sceAgcUpdatePrimState 17 0
+  0=0
+  29B=FC
+  242=FFF1
+sceAgcUpdatePrimState 1, GS stage 0
+  29B=FC
+sceAgcGetGsPrimPayload 0
+  8
+sceAgcGetGsOversubscription 0 0
+  260=0
+  81=0
+sceAgcGetGsOversubscription all 0
+  260=7FF
+  81=7F0000
+sceAgcGetGsOversubscription #x10000, 0.5 0
+  260=7FF
+  81=200000
+sceAgcGetGsOversubscription #x10000, 0.5, 4 parameters 0
+  260=3FF
+  81=7F0000
+sceAgcGetGsOversubscription -2.0 80020016
+sceAgcGetGsOversubscription no GE_MAX_OUTPUT_PER_SUBGROUP 80020016
+sceAgcCreateInterpolantMapping_nid_postfix 0
+  191=623
+  192=1380004
+  193=20
+  194=2780024
+  195=4
+  1B0=1F
+sceAgcCreateInterpolantMapping_0100 0
+  191=603
+  192=1380004
+  193=20
+  194=2780024
+sceAgcUpdateInterpolantMapping_10000 0
+  191=603
+  192=1380004
+  193=20
+  194=2680324
+  EEEE=0
+sceAgcUpdateInterpolantMapping_nid_postfix 0
+  194=2780024
+sceAgcUpdateInterpolantMapping_nid_postfix, no pixel shader 80020016
+sceAgcCreateInterpolantMapping_nid_postfix, no pixel shader 0
+  191=0
+  194=3
+sceAgcUpdateInterpolantMapping_0100, no inputs 0
+  EEEE=0
+sceAgcLinkShaders 0
+  2D5=400000
+  29B=2
+  191=623
+  192=1380004
+  1B0=1F
+  0=0
+  0=0
+  242=4
+sceAgcLinkShaders reserved 8A6C0005
+sceAgcLinkShaders pixel as vertex 8A6C0005
+  context versions 8 13
+sceAgcGetDefaultCxStateFlat 0..4, 0 0
+  00000000
+  11000100
+  00000000
+  00000000
+sceAgcGetDefaultCxStateFlat #xD..#x10, 1 0
+  40004000
+  00000002
+  00000000
+sceAgcGetDefaultCxStateFlat #x3BE..#x3C2, 0 0
+  08C6C000
+  08C6C000
+  00000000
+  0000EEEE
+sceAgcGetDefaultCxStateFlat 5..5 0
+sceAgcGetDefaultCxStateFlat instance 2 80020016
+sceAgcGetRegisterDefaults 1080CC10
+  types 137 counts 488 162
+  E24F806D
+  00000000
+  F6C28182
+  00000004
+sceAgcGetRegisterDefaults again 1080CC10
+  the same 1
+sceAgcGetRegisterDefaultsInternal 1080D410
+  internal 0 1
+sceAgcDriverRegisterWorkloadStream 0 8A6C0033
+sceAgcDriverRegisterWorkloadStream 3 none 8A6C0035
+sceAgcDriverRegisterWorkloadStream 3 0
+sceAgcDriverRegisterWorkloadStream 3 again 8A6C0033
+sceAgcDcbSetWorkloadsActive 1 40 60016700
+  C0101000
+  00000003
+  00000002
+  00000100
+sceAgcDcbSetWorkloadsActive 1 40 1 0
+sceAgcAcbSetWorkloadsActive stream 4 0
+sceAgcAcbSetWorkloadComplete 5 60016748
+  C00A1000
+  00000003
+  00000005
+  FFFFFFDF
+  FFFFFFFF
+sceAgcDcbSetWorkloadComplete 64 0
+sceAgcDcbSetWorkloadStreamInactive 60016778
+  C0071000
+  00000003
+  buffer used 9C

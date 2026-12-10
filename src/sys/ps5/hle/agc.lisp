@@ -232,10 +232,13 @@
     (cond ((and (= f 4) (= b 6)) 2) ((and (= f 5) (= b 7)) 3) (t 0))))
 
 ;; (SizeAlign *dst {u64 size, u64 alignment}, front, back) -> 0: the back's SH registers' bytes, aligned 4
-(defhle "libSceAgc" "sceAgcGetFusedShaderSize_0080" (dst front back)
+(defun agc-fused-size (dst front back)
+  (declare (type u64 dst front back))
   (if (= (agc-halves-type front back) 0)
       +agc-error-invalid-shader-halves+
       (progn (mem-write 64 dst (* 8 (mem-read 8 (+ back #x5C) :le)) :le) (mem-write 64 (+ dst 8) 4 :le) 0)))
+(defhle "libSceAgc" "sceAgcGetFusedShaderSize_0080" (dst front back) (agc-fused-size dst front back))
+(defhle "libSceAgc" "sceAgcGetFusedShaderSize" (dst front back) (agc-fused-size dst front back))
 
 (defun agc-find-reg (regs n off occurrence)
   "the address of the OCCURRENCE'th (from 0) register OFF in the N registers at REGS, or 0"
@@ -264,8 +267,11 @@
 ;; (31:28) counted again: none when one half's VGPRs ((RSRC1 5:0 + 1) * 4) are its whole, else (the
 ;; greater total - the lesser + 7) / 64, a total its VGPRs + its shared VGPRs * 8. The program address
 ;; (PGM_LO_ES or _LS and the next) the front's code. A half without one of these registers:
-;; AGC_ERROR_INVALID_SHADER_HALVES (*unverified*: KytyPS5 does not check)
-(defhle "libSceAgc" "sceAgcFuseShaderHalves_0200" (fused front back scratch)
+;; AGC_ERROR_INVALID_SHADER_HALVES (*unverified*: KytyPS5 does not check). The older entry (RECOMPUTE
+;; 0: AgcFuseShaderHalves, NID nApJjpKNBl4 [KYTYPS5]) takes the greater of the halves' shared VGPRs
+;; instead and keeps the front's user data
+(defun agc-fuse (fused front back scratch recompute)
+  (declare (type u64 fused front back scratch recompute))
   (let ((ty (agc-halves-type front back)))
     (if (= ty 0)
         +agc-error-invalid-shader-halves+
@@ -297,7 +303,9 @@
                                (ft (+ fvg (* 8 (ash fv2 -28)))) (bt (+ bvg (* 8 (ash uv2 -28))))
                                (top (max ft bt))
                                (shared (if (>= (max fvg bvg) top) 0 (floor (+ (- top (min ft bt)) 7) 64))))
-                          (mem-write 32 (+ u2 4) (logior (logand uv2 #x0FFFFFFF) (ash (logand shared #xF) 28)) :le))
+                          (if (= recompute 1)
+                              (mem-write 32 (+ u2 4) (logior (logand uv2 #x0FFFFFFF) (ash (logand shared #xF) 28)) :le)
+                              (agc-max-field u2 f2 28 #xF)))
                         (agc-max-field u1 f1 0 #x3F)
                         (if gs
                             (progn
@@ -313,5 +321,9 @@
                             (mem-write 32 (+ lo 4) (ldb (byte 32 8) code) :le)
                             (mem-write 32 (+ lo 12) (logior (logand (mem-read 32 (+ lo 12) :le) #xFFFFFF00)
                                                             (ldb (byte 8 40) code)) :le)))
-                        (mem-write 64 (+ fused 8) 0 :le)
+                        (mem-write 64 (+ fused 8) (if (= recompute 1) 0 (mem-read 64 (+ front 8) :le)) :le)
                         0)))))))))
+(defhle "libSceAgc" "sceAgcFuseShaderHalves_0200" (fused front back scratch) (agc-fuse fused front back scratch 1))
+;; AnyPS5's unsuffixed name is the _0200 entry [ANYPS5]
+(defhle "libSceAgc" "sceAgcFuseShaderHalves_nid_postfix" (fused front back scratch) (agc-fuse fused front back scratch 1))
+(defhle "libSceAgc" "#nApJjpKNBl4" (fused front back scratch) (agc-fuse fused front back scratch 0))

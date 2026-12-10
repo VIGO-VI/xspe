@@ -638,7 +638,8 @@
   (mem-write 32 (+ dst 4) (mem-read 32 (+ src 4) :le) :le)
   nil)
 
-(defhle "libSceAgc" "sceAgcCreatePrimState" (cx uc hs gs prim)
+(defun agc-prim-state (cx uc hs gs prim)
+  (declare (type u64 cx uc hs gs prim))
   (unless (= gs 0)
     (let ((gsp (mem-read 64 (+ gs #x28) :le)) (hsp (if (= hs 0) 0 (mem-read 64 (+ hs #x28) :le))))
       (unless (= cx 0)
@@ -657,3 +658,4 @@
         (mem-write 32 (+ uc 16) #x242 :le)
         (mem-write 32 (+ uc 20) prim :le))))
   0)
+(defhle "libSceAgc" "sceAgcCreatePrimState" (cx uc hs gs prim) (agc-prim-state cx uc hs gs prim))

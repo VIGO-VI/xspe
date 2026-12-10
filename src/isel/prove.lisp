@@ -71,7 +71,7 @@
             ((= r +sat-unknown+) :unknown)
             ((= (aig-failed) +sat-bad-literal+) (error "AIG: a literal of no node of the graph"))
             ((= (aig-failed) +sat-bad-model+) (error "AIG-SAT: the model does not make the goal true"))
-            (t (format *error-output* "prove: the AIG is full (satcore.lisp, cause ~D): unknown~%" (aig-failed))
+            (t (warn "prove: the AIG is full (satcore.lisp, cause ~D): unknown" (aig-failed))
                :unknown))))
 
   (defun aig-stats ()

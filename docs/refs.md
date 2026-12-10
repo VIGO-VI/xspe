@@ -5830,6 +5830,17 @@ code is never translated or copied. Cite the file and the commit.
   the system service's calls (`libSceSystemService`), the message and web
   browser dialogs' statuses and results (`libSceMsgDialog.native`,
   `libSceWebBrowserDialog`), each its `Export.cpp`.
+  At the same commit for json.lisp, dialog.lisp, share.lisp and
+  content.lisp: sce::Json's Pair, object iterator, InitParameter2 and
+  Initializer (`libSceJson2`); the error, sign-in, VR setup and player
+  invitation dialogs, the web dialog's cookies and predetermined content
+  and the message dialog's progress bar (`libSceErrorDialog`,
+  `libSceSigninDialog`, `libSceVrSetupDialog`,
+  `libScePlayerInvitationDialog`, `libSceWebBrowserDialog`,
+  `libSceMsgDialog.native`, `libSceCommonDialog/CommonDialog.hpp`);
+  sharing (`libSceShare`); the media library's search, export and delete
+  (`libSceContentSearch`, `libSceContentExport`, `libSceContentDelete`,
+  `SceTypes.hpp`).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08):
   libSceAgc's sceAgcInit and its two context-state places
   (`core/libs/prx/libSceAgc/DcbState/src/Init.cpp`,
@@ -5953,7 +5964,11 @@ code is never translated or copied. Cite the file and the commit.
   remote play (`src/libs/controller.cpp`, `libPad.cpp`); save data memory's
   structures, limits and checks (`src/libs/libSaveData.cpp`); the output
   status, output modes and buffer attribute change
-  (`src/graphics/presentation/videoOut.cpp`).
+  (`src/graphics/presentation/videoOut.cpp`); save data's Mount3,
+  transferring mounts, deletion, parameters, mount information,
+  transactions, backups and events (`src/libs/libSaveData.cpp`); sharing's
+  checks (`src/libs/libShare.cpp`); the media library's init parameters
+  (`src/libs/libs.cpp`).
   Also libSceAgc's DCB and ACB packet writers, their sizes and patches, the
   fused shader halves and the shader registers they touch (`src/libs/agc.cpp`,
   `src/graphics/guest_gpu/pm4.h`), libScePsml's MFSR structures, sizes and

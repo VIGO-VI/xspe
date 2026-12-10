@@ -1,0 +1,76 @@
+error dialog open, not initialized 80ED0005
+initialize 0
+open with size 0 80ED0003
+errordialog: error 80020002 shown, read at once
+open 0
+update 3
+terminate 0
+terminate again 80ED0001
+signin initialize 0
+result before 80B80005
+signindialog: opened, canceled at once (offline)
+open 0
+update 3
+result 0
+  result 1
+terminate 0
+vr setup initialize 0
+open with size 0 8A7C0003
+vrsetupdialog: opened, canceled at once (no headset)
+open 0
+update 3
+result 0
+  result 1
+close 0
+terminate 0
+invitation initialize 0
+playerinvitationdialog: opened, canceled at its first update (offline)
+open 0
+result while running 80B80005
+update 3
+result 0
+  result 1
+terminate 0
+web initialize 0
+set cookie 0
+reset cookie with a 280-byte size 80B8000A
+predetermined, no address 80B8000A
+webbrowserdialog: opened for predetermined content, closed at once (no browser)
+predetermined 0
+update 3
+close, finished 80B8000B
+terminate 0
+msg initialize 0
+progress bar value, not running 80B8000B
+msgdialog: opened (mode 2)
+open a progress bar 0
+progress bar inc 0
+update (still running) 2
+close 0
+terminate 0
+search init with 100 bytes 809D1003
+search init 0
+number of contents 0
+  number 0
+open metadata 809D1003
+search term 0
+export start, not initialized 809D3004
+export init 0
+export start 0
+contentexport: export 0 taken, kept nowhere
+from file 0
+progress 64
+term while exporting 809D3003
+finish 0
+finish again 809D3016
+export term 0
+delete init 0
+delete by an empty path 809D5001
+delete by path 0
+delete terminate 0
+share initialize 0
+capture a screenshot 81960007
+  request id FFFFFFFF
+current status of no feature 81960002
+current status 0
+prohibit 0

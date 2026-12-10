@@ -22,6 +22,8 @@
 ;;;; it empties; (t-ngs2-more) a VAG block, a RIFF parsed, stereo panning, a real FFT and back, a
 ;;;; listener and a source to its right. (t-a3d) Audio3d's port: open, an object and its PCM, a
 ;;;; bed, two grains advanced, a third refused, pushed (async keeps one), attributes, status.
+;;;; (t-aprop) AudioPropagation: a system's memory and the system, a room, a source, its paths and
+;;;; position, a render of silence, the source and system destroyed.
 
 (in-package :sys.orbis)
 
@@ -543,6 +545,49 @@
     (t-call "sceAudio3dTerminate" hle/sceaudio3dterminate 0 0 0))
   nil)
 
+(defun t-aprop (m)
+  (declare (type u64 m))
+  (let* ((b (+ m #x17000)) (o b) (mem (+ b #x40)) (out (+ b #x80)) (a (+ b #xC0)) (v (+ b #x100)) (ri (+ b #x140))
+         (info (+ b #x180)))
+    ;; options: 4 sources, 4 materials, order 1, 512 samples, 343 m/s, 100 m
+    (dotimes (k 7) (mem-write 64 (+ o (* 8 k)) 0 :le))
+    (mem-write 32 o #x010107D5 :le) (mem-write 64 (+ o 8) 56 :le) (mem-write 32 (+ o #x10) 4 :le) (mem-write 32 (+ o #x14) 4 :le)
+    (mem-write 32 (+ o #x18) 6 :le) (mem-write 32 (+ o #x1C) 1 :le) (mem-write 32 (+ o #x20) 512 :le)
+    (mem-write 32 (+ o #x24) #x43AB8000 :le) (mem-write 32 (+ o #x28) #x42C80000 :le)
+    (dotimes (k 6) (mem-write 64 (+ mem (* 8 k)) 0 :le))
+    (mem-write 32 mem #x010107D4 :le) (mem-write 64 (+ mem 8) 48 :le)
+    (t-call "sceAudioPropagationSystemQueryMemory" hle/sceaudiopropagationsystemquerymemory o mem 0)
+    (say 0 "  cpu memory " (udec (mem-read 64 (+ mem #x18) :le)))
+    (mem-write 64 (+ mem #x10) (+ m #x40000) :le)
+    (t-call "sceAudioPropagationSystemCreate" hle/sceaudiopropagationsystemcreate o mem out)
+    (let ((sys (mem-read 64 out :le)))
+      (t-call "sceAudioPropagationSystemEnumHandles" hle/sceaudiopropagationsystemenumhandles 0 0 0)
+      (t-call "sceAudioPropagationRoomCreate" hle/sceaudiopropagationroomcreate sys out 0)
+      (say 0 "  room " (udec (mem-read 64 out :le)))
+      (t-call "sceAudioPropagationSourceCreate" hle/sceaudiopropagationsourcecreate sys out 0)
+      (let ((src (mem-read 64 out :le)))
+        (say 0 "  source " (udec src))
+        (t-call "sceAudioPropagationSourceGetAudioPath 35" hle/sceaudiopropagationsourcegetaudiopath src 35 out)
+        (say 0 "  path " (udec (mem-read 64 out :le)))
+        (t-call "sceAudioPropagationSourceGetAudioPath 36" hle/sceaudiopropagationsourcegetaudiopath src 36 out)
+        (mem-write 32 a 0 :le) (mem-write 64 (+ a 8) v :le) (mem-write 64 (+ a 16) 16 :le)
+        (mem-write 32 v #x3F800000 :le) (mem-write 32 (+ v 4) #x40000000 :le) (mem-write 32 (+ v 8) #x40400000 :le)
+        (t-call "sceAudioPropagationSourceSetAttributes position" hle/sceaudiopropagationsourcesetattributes src a 1)
+        (t-call "sceAudioPropagationSourceQueryInfo" hle/sceaudiopropagationsourcequeryinfo src info 0)
+        (t-f32s (+ info 8) 3)
+        (say 0 "  mode " (udec (mem-read 32 (+ info #x28) :le)) " paths " (udec (mem-read 32 (+ info #x48) :le)))
+        (dotimes (k 6) (mem-write 64 (+ ri (* 8 k)) 0 :le))
+        (mem-write 32 ri #x010107D6 :le) (mem-write 64 (+ ri 8) 48 :le) (mem-write 64 (+ ri 16) src :le)
+        (mem-write 64 (+ ri 24) (+ b #x400) :le) (mem-write 64 (+ ri 32) 64 :le) (mem-write 32 (+ ri #x2C) 2 :le)
+        (mem-write 32 (+ b #x400) #xFFFFFFFF :le)
+        (t-call "sceAudioPropagationSourceRender" hle/sceaudiopropagationsourcerender sys ri 1)
+        (say 0 "  output " (hex (mem-read 32 (+ b #x400) :le) 8))
+        (t-call "sceAudioPropagationSourceDestroy" hle/sceaudiopropagationsourcedestroy sys src 0)
+        (t-call "sceAudioPropagationSourceQueryInfo, destroyed" hle/sceaudiopropagationsourcequeryinfo src info 0))
+      (t-call "sceAudioPropagationSystemDestroy" hle/sceaudiopropagationsystemdestroy sys 0 0)
+      (t-call "sceAudioPropagationSystemQueryInfo, destroyed" hle/sceaudiopropagationsystemqueryinfo sys info 48)))
+  nil)
+
 (define-entry main "main" ()
   (stage-reset)
   (setf (gpr 4) (+ +t-mem+ #xF000))
@@ -554,5 +599,6 @@
   (t-ngs2 +t-mem+)
   (t-ngs2-more +t-mem+)
   (t-a3d +t-mem+)
+  (t-aprop +t-mem+)
   nil)
 #-ctil (main)

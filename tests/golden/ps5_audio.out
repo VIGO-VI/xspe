@@ -299,3 +299,26 @@ sceAudio3dObjectUnreserve again 80EA0003
 sceAudio3dTerminate, port open 80EA0007
 sceAudio3dPortClose 0
 sceAudio3dTerminate 0
+sceAudioPropagationSystemQueryMemory 0
+  cpu memory 485024
+sceAudioPropagationSystemCreate 0
+sceAudioPropagationSystemEnumHandles 1
+sceAudioPropagationRoomCreate 0
+  room 1
+sceAudioPropagationSourceCreate 0
+  source 2
+sceAudioPropagationSourceGetAudioPath 35 0
+  path 38
+sceAudioPropagationSourceGetAudioPath 36 8A700001
+sceAudioPropagationSourceSetAttributes position 0
+sceAudioPropagationSourceQueryInfo 0
+    0 3F800000
+    1 40000000
+    2 40400000
+  mode 3 paths 36
+sceAudioPropagationSourceRender 0
+  output 00000000
+sceAudioPropagationSourceDestroy 0
+sceAudioPropagationSourceQueryInfo, destroyed 8A700002
+sceAudioPropagationSystemDestroy 0
+sceAudioPropagationSystemQueryInfo, destroyed 8A700002

@@ -5939,6 +5939,11 @@ code is never translated or copied. Cite the file and the commit.
   parameters' defaults, layout and checks, the one port and its queue, the beds', objects' and
   attributes' checks, the port's attributes and status, the report handlers' codes, the errors'
   texts, the AudioOut ports through the library).
+  For libSceAudioPropagation (src/sys/orbis/hle/aprop.lisp):
+  `core/libs/prx/libSceAudioPropagation` (`AudioPropagation.hpp`: the error codes, the structures'
+  ids, sizes and layouts; `Export.cpp`: the options' checks and the CPU memory's size, the objects'
+  and attributes' checks, a source's default info and attributes, the attributes' reset values,
+  the paths' and renders' checks, the report handlers' codes).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08), the idea and the look of
   its progress map, looked at and not read as code: a treemap of tiles,
   each split into small cells, green done and grey to do, a heading
@@ -6143,6 +6148,7 @@ code is never translated or copied. Cite the file and the commit.
   defaults, the listener's axes (`src/libs/ngs2.cpp`).
   For libSceAudio3d: ObjectSetAttribute as SetAttributes of one, the attribute's layout
   (`src/libs/audio3d.cpp`).
+  For libSceAudioPropagation: rays none, a count of 0 (`src/libs/libAudio.cpp`).
   the libraries' functions (`src/libs/*.cpp`, LIB_FUNC). The Orbis HLE
   (src/sys/orbis/hle): libkernel's time-zone conversions
   (`src/kernel/pthread.cpp`) and sceKernelStopUnloadModule's arguments

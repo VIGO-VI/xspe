@@ -8,8 +8,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project, GPL-3.0-or-later
 ;;;; SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interface is bsd.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp). A socket command answers with
+;;;; The interface is declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's bsd.swipc first declared it (src/sys/horizon/ipc/ifaces.lisp). A socket command answers with
 ;;;; success, and its result (a count or -1) and errno (Linux's numbering,
 ;;;; which Horizon's bsd reports) in the reply. A command that the interface
 ;;;; does not declare answers -1 and EOPNOTSUPP (bsd_unknown).
@@ -631,90 +631,231 @@
      (declare (type (unsigned-byte 32) ,s))
      (if (= ,s bsd-slots) (bsd-reply-len (- bsd-ebadf) 0 ,ret ,err ,out-len) (progn ,@body))))
 
-(defservice bsdu "nn::socket::sf::IClient"
-  (register-client (setq bsd-errno 0) rc-ok)
-  (register-client-shared (setq bsd-errno 0) rc-ok)
-  (register-client-ounce (setq bsd-errno 0) rc-ok)
-  (socket (bsd-reply (bsd-socket self domain type protocol) ret bsd-errno))
-  (socket-exempt (bsd-reply (bsd-socket self domain type protocol) ret bsd-errno))
-  (open (bsd-reply (- bsd-enoent) ret bsd-errno))                          ; no devices
-  (select
-   (progn (setf (aref *bsd-sel-in* 0) readfds-in (aref *bsd-sel-in* 1) readfds-in-size
-                (aref *bsd-sel-in* 2) writefds-in (aref *bsd-sel-in* 3) writefds-in-size
-                (aref *bsd-sel-in* 4) errorfds-in (aref *bsd-sel-in* 5) errorfds-in-size
-                (aref *bsd-sel-out* 0) readfds-out (aref *bsd-sel-out* 1) readfds-out-size
-                (aref *bsd-sel-out* 2) writefds-out (aref *bsd-sel-out* 3) writefds-out-size
-                (aref *bsd-sel-out* 4) errorfds-out (aref *bsd-sel-out* 5) errorfds-out-size)
-          (bsd-reply (bsd-select self nfds timeout *bsd-sel-in* *bsd-sel-out*) ret bsd-errno)))
-  (poll
-   (if (= nfds 0)
-       (progn (setq ret -1 bsd-errno 0) rc-ok)                              ; Eden: no entries, -1 and errno 0
-       (bsd-reply (bsd-poll self nfds timeout fds-in fds-in-size fds-out fds-out-size) ret bsd-errno)))
-  (recv (bsd-with (s fd) ret bsd-errno
-          (bsd-reply (bsd-recv s message message-size (wrap 32 flags) 0 0) ret bsd-errno)))
-  (recv-from (bsd-with-len (s fd) ret bsd-errno addrlen
-               (let ((r (bsd-recv s message message-size (wrap 32 flags) addr addr-size)))
+(defipc-command "nn::socket::sf::IClient" 0 "RegisterClient"
+  :args ((config "nn::socket::sf::LibraryConfigData") (pid pid) (transfer-memory-size u64))
+  :handles ((transfer-memory copy))
+  :outs ((bsd-errno u32))
+  (setq bsd-errno 0) rc-ok)
+
+(defipc-command "nn::socket::sf::IClient" 1 "StartMonitoring"
+  :args ((pid pid))
+  :stub t)
+
+(defipc-command "nn::socket::sf::IClient" 2 "Socket"
+  :args ((domain i32) (type i32) (protocol i32))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-reply (bsd-socket self domain type protocol) ret bsd-errno))
+
+(defipc-command "nn::socket::sf::IClient" 3 "SocketExempt"
+  :args ((domain i32) (type i32) (protocol i32))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-reply (bsd-socket self domain type protocol) ret bsd-errno))
+
+(defipc-command "nn::socket::sf::IClient" 4 "Open"
+  :args ((flags u32))
+  :buffers ((path #x21))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-reply (- bsd-enoent) ret bsd-errno))
+
+; no devices
+(defipc-command "nn::socket::sf::IClient" 5 "Select"
+  :args ((nfds i32) (timeout "nn::socket::sf::SelectTimeval"))
+  :buffers ((readfds-in #x21) (writefds-in #x21) (errorfds-in #x21) (readfds-out #x22) (writefds-out #x22)
+            (errorfds-out #x22))
+  :outs ((ret i32) (bsd-errno u32))
+  (progn (setf (aref *bsd-sel-in* 0) readfds-in (aref *bsd-sel-in* 1) readfds-in-size
+               (aref *bsd-sel-in* 2) writefds-in (aref *bsd-sel-in* 3) writefds-in-size
+               (aref *bsd-sel-in* 4) errorfds-in (aref *bsd-sel-in* 5) errorfds-in-size
+               (aref *bsd-sel-out* 0) readfds-out (aref *bsd-sel-out* 1) readfds-out-size
+               (aref *bsd-sel-out* 2) writefds-out (aref *bsd-sel-out* 3) writefds-out-size
+               (aref *bsd-sel-out* 4) errorfds-out (aref *bsd-sel-out* 5) errorfds-out-size)
+         (bsd-reply (bsd-select self nfds timeout *bsd-sel-in* *bsd-sel-out*) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 6 "Poll"
+  :args ((nfds i32) (timeout i32))
+  :buffers ((fds-in #x21) (fds-out #x22))
+  :outs ((ret i32) (bsd-errno u32))
+  (if (= nfds 0)
+      (progn (setq ret -1 bsd-errno 0) rc-ok)                              ; Eden: no entries, -1 and errno 0
+      (bsd-reply (bsd-poll self nfds timeout fds-in fds-in-size fds-out fds-out-size) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 7 "Sysctl"
+  :buffers ((name #x21) (old-value #x22) (new-value #x21))
+  :outs ((ret i32) (bsd-errno u32) (old-length u32)))
+
+(defipc-command "nn::socket::sf::IClient" 8 "Recv"
+  :args ((fd i32) (flags i32))
+  :buffers ((message #x22))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (bsd-recv s message message-size (wrap 32 flags) 0 0) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 9 "RecvFrom"
+  :args ((fd i32) (flags i32))
+  :buffers ((message #x22) (addr #x22))
+  :outs ((ret i32) (bsd-errno u32) (addrlen u32))
+  (bsd-with-len (s fd) ret bsd-errno addrlen
+    (let ((r (bsd-recv s message message-size (wrap 32 flags) addr addr-size)))
+      (declare (type (signed-byte 32) r))
+      (bsd-reply-len r *bsd-addr-len* ret bsd-errno addrlen))))
+
+(defipc-command "nn::socket::sf::IClient" 10 "Send"
+  :args ((fd i32) (flags i32))
+  :buffers ((message #x21))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (bsd-send s message message-size (wrap 32 flags) 0 0) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 11 "SendTo"
+  :args ((fd i32) (flags i32))
+  :buffers ((message #x21) (addr #x21))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (bsd-send s message message-size (wrap 32 flags) addr addr-size) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 12 "Accept"
+  :args ((fd i32))
+  :buffers ((addr #x22))
+  :outs ((ret i32) (bsd-errno u32) (addrlen u32))
+  (bsd-with-len (s fd) ret bsd-errno addrlen
+    (let ((r (bsd-accept self s addr addr-size)))
+      (declare (type (signed-byte 32) r))
+      (bsd-reply-len r *bsd-addr-len* ret bsd-errno addrlen))))
+
+(defipc-command "nn::socket::sf::IClient" 13 "Bind"
+  :args ((fd i32))
+  :buffers ((addr #x21))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (let ((r (bsd-addr-in addr addr-size)))
                  (declare (type (signed-byte 32) r))
-                 (bsd-reply-len r *bsd-addr-len* ret bsd-errno addrlen))))
-  (send (bsd-with (s fd) ret bsd-errno
-          (bsd-reply (bsd-send s message message-size (wrap 32 flags) 0 0) ret bsd-errno)))
-  (send-to (bsd-with (s fd) ret bsd-errno
-             (bsd-reply (bsd-send s message message-size (wrap 32 flags) addr addr-size) ret bsd-errno)))
-  (accept (bsd-with-len (s fd) ret bsd-errno addrlen
-            (let ((r (bsd-accept self s addr addr-size)))
-              (declare (type (signed-byte 32) r))
-              (bsd-reply-len r *bsd-addr-len* ret bsd-errno addrlen))))
-  (bind (bsd-with (s fd) ret bsd-errno
-          (bsd-reply (let ((r (bsd-addr-in addr addr-size)))
-                       (declare (type (signed-byte 32) r))
-                       (if (< r 0) r (bsd-net (net-bind (aref *bsd-sock* s)))))
-                     ret bsd-errno)))
-  (connect (bsd-with (s fd) ret bsd-errno
-             (bsd-reply (let ((r (bsd-addr-in addr addr-size)))
-                          (declare (type (signed-byte 32) r))
-                          ;; a connect on the host's network that is under way parks as a recv does
-                          (if (< r 0)
-                              r
-                              (let ((id (aref *bsd-sock* s)))
-                                (declare (type (unsigned-byte 32) id))
-                                (bsd-wait (bsd-net (net-connect id)) id nil (net-sndtimeo id)))))
-                        ret bsd-errno)))
-  (get-peer-name
-   (bsd-with-len (s fd) ret bsd-errno addrlen
-     (let ((r (bsd-net (net-peer-name (aref *bsd-sock* s)))))
-       (declare (type (signed-byte 32) r))
-       (bsd-reply-len r (if (< r 0) 0 (bsd-addr-out addr addr-size)) ret bsd-errno addrlen))))
-  (get-sock-name
-   (bsd-with-len (s fd) ret bsd-errno addrlen
-     (let ((r (bsd-net (net-name (aref *bsd-sock* s)))))
-       (declare (type (signed-byte 32) r))
-       (bsd-reply-len r (if (< r 0) 0 (bsd-addr-out addr addr-size)) ret bsd-errno addrlen))))
-  (get-sock-opt
-   (bsd-with-len (s fd) ret bsd-errno option-len
-     (let ((r (bsd-get-option s (wrap 32 level) (wrap 32 option-name) option-value option-value-size)))
-       (declare (type (signed-byte 32) r))
-       (bsd-reply-len (if (< r 0) r 0) (if (< r 0) 0 r) ret bsd-errno option-len))))
-  (listen (bsd-with (s fd) ret bsd-errno
-            (bsd-reply (bsd-net (net-listen (aref *bsd-sock* s) (if (< backlog 0) 0 (wrap 32 backlog)))) ret bsd-errno)))
-  (ioctl (bsd-with (s fd) ret bsd-errno
-           (bsd-reply (bsd-ioctl s request in0 in0-size out0 out0-size) ret bsd-errno)))
-  (fcntl (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-fcntl s cmd arg) ret bsd-errno)))
-  (set-sock-opt
-   (bsd-with (s fd) ret bsd-errno
-     (bsd-reply (bsd-set-option s (wrap 32 level) (wrap 32 option-name) option-value option-value-size)
-                ret bsd-errno)))
-  (shutdown (bsd-with (s fd) ret bsd-errno
-              (bsd-reply (bsd-net (net-shutdown (aref *bsd-sock* s) (wrap 32 how))) ret bsd-errno)))
-  (shutdown-all-sockets (bsd-reply 0 ret bsd-errno))
-  (write (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-send s message message-size 0 0 0) ret bsd-errno)))
-  (read (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-recv s message message-size 0 0 0) ret bsd-errno)))
-  (close (bsd-with (s fd) ret bsd-errno (bsd-release s) (bsd-reply 0 ret bsd-errno)))
-  ;; bsd:s only (Eden): a second descriptor of the same socket
-  (duplicate-socket
-   (if (/= (aref *obj-name* self) bsd-name-bsd-s)
-       (bsd-reply (- bsd-einval) ret bsd-errno)
-       (bsd-with (s fd) ret bsd-errno
-         (bsd-reply (bsd-new self (aref *bsd-sock* s)) ret bsd-errno)))))
+                 (if (< r 0) r (bsd-net (net-bind (aref *bsd-sock* s)))))
+               ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 14 "Connect"
+  :args ((fd i32))
+  :buffers ((addr #x21))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (let ((r (bsd-addr-in addr addr-size)))
+                 (declare (type (signed-byte 32) r))
+                 ;; a connect on the host's network that is under way parks as a recv does
+                 (if (< r 0)
+                     r
+                     (let ((id (aref *bsd-sock* s)))
+                       (declare (type (unsigned-byte 32) id))
+                       (bsd-wait (bsd-net (net-connect id)) id nil (net-sndtimeo id)))))
+               ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 15 "GetPeerName"
+  :args ((fd i32))
+  :buffers ((addr #x22))
+  :outs ((ret i32) (bsd-errno u32) (addrlen u32))
+  (bsd-with-len (s fd) ret bsd-errno addrlen
+    (let ((r (bsd-net (net-peer-name (aref *bsd-sock* s)))))
+      (declare (type (signed-byte 32) r))
+      (bsd-reply-len r (if (< r 0) 0 (bsd-addr-out addr addr-size)) ret bsd-errno addrlen))))
+
+(defipc-command "nn::socket::sf::IClient" 16 "GetSockName"
+  :args ((fd i32))
+  :buffers ((addr #x22))
+  :outs ((ret i32) (bsd-errno u32) (addrlen u32))
+  (bsd-with-len (s fd) ret bsd-errno addrlen
+    (let ((r (bsd-net (net-name (aref *bsd-sock* s)))))
+      (declare (type (signed-byte 32) r))
+      (bsd-reply-len r (if (< r 0) 0 (bsd-addr-out addr addr-size)) ret bsd-errno addrlen))))
+
+(defipc-command "nn::socket::sf::IClient" 17 "GetSockOpt"
+  :args ((fd i32) (level i32) (option-name i32))
+  :buffers ((option-value #x22))
+  :outs ((ret i32) (bsd-errno u32) (option-len u32))
+  (bsd-with-len (s fd) ret bsd-errno option-len
+    (let ((r (bsd-get-option s (wrap 32 level) (wrap 32 option-name) option-value option-value-size)))
+      (declare (type (signed-byte 32) r))
+      (bsd-reply-len (if (< r 0) r 0) (if (< r 0) 0 r) ret bsd-errno option-len))))
+
+(defipc-command "nn::socket::sf::IClient" 18 "Listen"
+  :args ((fd i32) (backlog i32))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (bsd-net (net-listen (aref *bsd-sock* s) (if (< backlog 0) 0 (wrap 32 backlog)))) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 19 "Ioctl"
+  :args ((fd i32) (request u32) (bufcount i32))
+  :buffers ((in0 #x21) (in1 #x21) (in2 #x21) (in3 #x21) (out0 #x22) (out1 #x22) (out2 #x22) (out3 #x22))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (bsd-ioctl s request in0 in0-size out0 out0-size) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 20 "Fcntl"
+  :args ((fd i32) (cmd i32) (arg i32))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-fcntl s cmd arg) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 21 "SetSockOpt"
+  :args ((fd i32) (level i32) (option-name i32))
+  :buffers ((option-value #x21))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (bsd-set-option s (wrap 32 level) (wrap 32 option-name) option-value option-value-size)
+               ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 22 "Shutdown"
+  :args ((fd i32) (how i32))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno
+    (bsd-reply (bsd-net (net-shutdown (aref *bsd-sock* s) (wrap 32 how))) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 23 "ShutdownAllSockets"
+  :args ((how i32))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-reply 0 ret bsd-errno))
+
+(defipc-command "nn::socket::sf::IClient" 24 "Write"
+  :args ((fd i32))
+  :buffers ((message #x21))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-send s message message-size 0 0 0) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 25 "Read"
+  :args ((fd i32))
+  :buffers ((message #x22))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno (bsd-reply (bsd-recv s message message-size 0 0 0) ret bsd-errno)))
+
+(defipc-command "nn::socket::sf::IClient" 26 "Close"
+  :args ((fd i32))
+  :outs ((ret i32) (bsd-errno u32))
+  (bsd-with (s fd) ret bsd-errno (bsd-release s) (bsd-reply 0 ret bsd-errno)))
+
+;; bsd:s only (Eden): a second descriptor of the same socket
+(defipc-command "nn::socket::sf::IClient" 27 "DuplicateSocket"
+  :args ((fd i32) (reserved u64))
+  :outs ((ret i32) (bsd-errno u32))
+  (if (/= (aref *obj-name* self) bsd-name-bsd-s)
+      (bsd-reply (- bsd-einval) ret bsd-errno)
+      (bsd-with (s fd) ret bsd-errno
+        (bsd-reply (bsd-new self (aref *bsd-sock* s)) ret bsd-errno))))
+
+(defipc-command "nn::socket::sf::IClient" 31 "EventFd"
+  :args ((initval u64) (flags u32))
+  :outs ((ret i32) (bsd-errno u32)))
+
+(defipc-command "nn::socket::sf::IClient" 32 "RegisterResourceStatisticsName"
+  :args ((pid pid))
+  :buffers ((name #x21))
+  :outs ((ret i32) (bsd-errno u32))
+  :stub t)
+
+(defipc-command "nn::socket::sf::IClient" 33 "RegisterClientShared"
+  :args ((config "nn::socket::sf::LibraryConfigData") (pid pid) (work-buffer-size u64))
+  :outs ((bsd-errno u32))
+  (setq bsd-errno 0) rc-ok)
+
+(defipc-command "nn::socket::sf::IClient" 36 "RegisterClientOunce"
+  :args ((pid pid) (version u32))
+  :outs ((bsd-errno u32))
+  (setq bsd-errno 0) rc-ok)
 
 (defun bsd-unknown (o)
   "a command bsd does not have: -1 and EOPNOTSUPP, in the result a socket command starts with"

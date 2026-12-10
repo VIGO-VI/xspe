@@ -4,8 +4,8 @@
 ;;;; Ported from ScarletNX's src/nx/hle/filesystem/fs.c ([SCARLETNX]: the
 ;;;; nn_fssrv_sf_* handlers, at the commit before its fsp-srv went, 3e55ae45).
 ;;;;
-;;;; The interfaces are fs.swipc's (src/sys/horizon/service/fs.swipc, a copy
-;;;; of ScarletNX's; src/sys/horizon/ipc/gen/ifaces.lisp). The storage is
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's fs.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp). The storage is
 ;;;; src/sys/horizon/fs: an IFileSystem, an IFile and an IDirectory each
 ;;;; keep their slot of its tables in *OBJ-DATA*, and give it back when
 ;;;; their last reference goes (FSP-OBJ-FREED, hooks.lisp).
@@ -108,72 +108,313 @@
         ((> size buffer-size) rc-fs-invalid-size)
         (t rc-ok)))
 
-(defservice fsp "nn::fssrv::sf::IFileSystemProxy"
-  (open-file-system rc-fs-partition-not-found)
-  (open-data-file-system-by-current-process rc-fs-partition-not-found)
-  (open-file-system-with-patch rc-fs-partition-not-found)
-  (open-file-system-with-id rc-fs-partition-not-found)
-  (open-data-file-system-by-program-id rc-fs-partition-not-found)
-  (open-bis-file-system rc-fs-partition-not-found)
-  (open-bis-storage rc-fs-partition-not-found)
-  (open-host-file-system rc-fs-partition-not-found)
-  (open-sd-card-file-system
-   (fsp-give filesystem "nn::fssrv::sf::IFileSystem" (fss-open-sd) fss-close))
-  (format-sd-card-file-system rc-fs-partition-not-found)
-  (open-game-card-storage rc-fs-partition-not-found)
-  (open-game-card-file-system rc-fs-partition-not-found)
-  (open-host-file-system-with-option rc-fs-partition-not-found)
-  (open-save-data-file-system
-   (fsp-give filesystem "nn::fssrv::sf::IFileSystem" (fss-open-save (wr8 (+ attribute #x20)) attribute) fss-close))
-  (open-save-data-file-system-by-system-save-data-id
-   (fsp-give filesystem "nn::fssrv::sf::IFileSystem" (fss-open-save (wr8 (+ attribute #x20)) attribute) fss-close))
-  (open-read-only-save-data-file-system
-   (fsp-give filesystem "nn::fssrv::sf::IFileSystem" (fss-open-save (wr8 (+ attribute #x20)) attribute) fss-close))
-  (open-image-directory-file-system rc-fs-partition-not-found)
-  (open-content-storage-file-system rc-fs-partition-not-found)
-  (open-data-storage-by-current-process (fsp-give-storage storage))
-  (open-data-storage-by-program-id
-   (if (/= program-id *npdm-title*) rc-fs-target-not-found (fsp-give-storage storage)))
-  (open-patch-data-storage-by-current-process rc-fs-partition-not-found)
-  (open-data-file-system-with-program-index
-   (if (/= program-index 0) rc-fs-target-not-found rc-fs-partition-not-found))
-  (open-data-storage-with-program-index
-   (if (/= program-index 0) rc-fs-target-not-found (fsp-give-storage storage)))
-  (open-data-storage-by-path rc-fs-partition-not-found)
-  (open-data-storage-by-data-id
-   (let ((s (fsp-give-sysdata data-id)))
-     (declare (type u32 s))
-     (cond ((= s 0) rc-out-of-handles)
-           ((= s #xFFFFFFFF) rc-fs-target-not-found)
-           (t (setq storage s) rc-ok))))
-  (is-sd-card-accessible (setq accessible 1) rc-ok)
-  (open-registered-update-partition rc-fs-partition-not-found)
-  (get-program-index-for-access-log (setq program-index 0 program-count 1) rc-ok))
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 0 "OpenFileSystem"
+  :args ((type "nn::fs::FileSystemProxyType"))
+  :buffers ((path #x19 (bytes #x301)))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1 "SetCurrentProcess"
+  :args ((pid pid))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 2 "OpenDataFileSystemByCurrentProcess"
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 7 "OpenFileSystemWithPatch"
+  :args ((program-id "nn::ncm::ProgramId") (type "nn::fs::FileSystemProxyType"))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 8 "OpenFileSystemWithId"
+  :args ((program-id "nn::ncm::ProgramId") (type "nn::fs::FileSystemProxyType"))
+  :buffers ((path #x19 (bytes #x301)))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 9 "OpenDataFileSystemByProgramId"
+  :args ((program-id "nn::ncm::ProgramId"))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 11 "OpenBisFileSystem"
+  :args ((partition-id u32))
+  :buffers ((path #x19 (bytes #x301)))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 12 "OpenBisStorage"
+  :args ((partition-id u32))
+  :out-objects ((storage "nn::fssrv::sf::IStorage"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 17 "OpenHostFileSystem"
+  :buffers ((path #x19 (bytes #x301)))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 18 "OpenSdCardFileSystem"
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  (fsp-give filesystem "nn::fssrv::sf::IFileSystem" (fss-open-sd) fss-close))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 19 "FormatSdCardFileSystem"
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 22 "CreateSaveDataFileSystem"
+  :args ((attribute "nn::fs::SaveDataAttribute") (creation-info "nn::fs::SaveDataCreationInfo")
+         (meta-info "nn::fs::SaveDataMetaInfo"))
+  :stub t :unsorted t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 23 "CreateSaveDataFileSystemBySystemSaveDataId"
+  :args ((attribute "nn::fs::SaveDataAttribute") (creation-info "nn::fs::SaveDataCreationInfo"))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 25 "DeleteSaveDataFileSystemBySaveDataSpaceId"
+  :args ((space-id "nn::fs::SaveDataSpaceId") (save-data-id u64))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 26 "FormatSdCardDryRun"
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 27 "IsExFatSupported"
+  :outs ((supported b8))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 28 "DeleteSaveDataFileSystemBySaveDataAttribute"
+  :args ((space-id "nn::fs::SaveDataSpaceId") (attribute "nn::fs::SaveDataAttribute"))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 30 "OpenGameCardStorage"
+  :args ((handle u32) (partition u32))
+  :out-objects ((storage "nn::fssrv::sf::IStorage"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 31 "OpenGameCardFileSystem"
+  :args ((handle u32) (partition u32))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 32 "ExtendSaveDataFileSystem"
+  :args ((space-id "nn::fs::SaveDataSpaceId") (save-data-id u64) (available-size i64) (journal-size i64))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 33 "DeleteCacheStorage"
+  :args ((index u16))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 34 "GetCacheStorageSize"
+  :args ((index u16))
+  :outs ((size i64) (journal-size i64))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 35 "CreateSaveDataFileSystemWithHashSalt"
+  :args ((attribute "nn::fs::SaveDataAttribute") (creation-info "nn::fs::SaveDataCreationInfo")
+         (meta-info "nn::fs::SaveDataMetaInfo") (salt "nn::fs::HashSalt"))
+  :stub t :unsorted t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 36 "OpenHostFileSystemWithOption"
+  :args ((option u32))
+  :buffers ((path #x19 (bytes #x301)))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 37 "CreateSaveDataFileSystemWithCreationInfo2"
+  :buffers ((creation-info #x19 (bytes #x200)))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 51 "OpenSaveDataFileSystem"
+  :args ((space-id "nn::fs::SaveDataSpaceId") (attribute "nn::fs::SaveDataAttribute"))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  (fsp-give filesystem "nn::fssrv::sf::IFileSystem" (fss-open-save (wr8 (+ attribute #x20)) attribute) fss-close))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 52 "OpenSaveDataFileSystemBySystemSaveDataId"
+  :args ((space-id "nn::fs::SaveDataSpaceId") (attribute "nn::fs::SaveDataAttribute"))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  (fsp-give filesystem "nn::fssrv::sf::IFileSystem" (fss-open-save (wr8 (+ attribute #x20)) attribute) fss-close))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 53 "OpenReadOnlySaveDataFileSystem"
+  :args ((space-id "nn::fs::SaveDataSpaceId") (attribute "nn::fs::SaveDataAttribute"))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  (fsp-give filesystem "nn::fssrv::sf::IFileSystem" (fss-open-save (wr8 (+ attribute #x20)) attribute) fss-close))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 60 "OpenSaveDataInfoReader"
+  :out-objects ((reader "nn::fssrv::sf::ISaveDataInfoReader")))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 61 "OpenSaveDataInfoReaderBySaveDataSpaceId"
+  :args ((space-id "nn::fs::SaveDataSpaceId"))
+  :out-objects ((reader "nn::fssrv::sf::ISaveDataInfoReader")))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 62 "OpenSaveDataInfoReaderOnlyCacheStorage"
+  :out-objects ((reader "nn::fssrv::sf::ISaveDataInfoReader")))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 71 "ReadSaveDataFileSystemExtraDataWithMaskBySaveDataAttribute"
+  :args ((space-id "nn::fs::SaveDataSpaceId") (attribute "nn::fs::SaveDataAttribute"))
+  :buffers ((extra-data #x6) (mask #x5)))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 83 "OpenSaveDataTransferProhibiter"
+  :args ((application-id "nn::ncm::ApplicationId"))
+  :out-objects ((prohibiter "nn::fssrv::sf::ISaveDataTransferProhibiter")))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 100 "OpenImageDirectoryFileSystem"
+  :args ((storage-id u32))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 110 "OpenContentStorageFileSystem"
+  :args ((content-storage-id u32))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 200 "OpenDataStorageByCurrentProcess"
+  :out-objects ((storage "nn::fssrv::sf::IStorage"))
+  (fsp-give-storage storage))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 201 "OpenDataStorageByProgramId"
+  :args ((program-id "nn::ncm::ProgramId"))
+  :out-objects ((storage "nn::fssrv::sf::IStorage"))
+  (if (/= program-id *npdm-title*) rc-fs-target-not-found (fsp-give-storage storage)))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 202 "OpenDataStorageByDataId"
+  :args ((data-id "nn::ncm::DataId") (storage-id "nn::ncm::StorageId"))
+  :out-objects ((storage "nn::fssrv::sf::IStorage"))
+  (let ((s (fsp-give-sysdata data-id)))
+    (declare (type u32 s))
+    (cond ((= s 0) rc-out-of-handles)
+          ((= s #xFFFFFFFF) rc-fs-target-not-found)
+          (t (setq storage s) rc-ok))))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 203 "OpenPatchDataStorageByCurrentProcess"
+  :out-objects ((storage "nn::fssrv::sf::IStorage"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 204 "OpenDataFileSystemWithProgramIndex"
+  :args ((program-index u8))
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  (if (/= program-index 0) rc-fs-target-not-found rc-fs-partition-not-found))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 205 "OpenDataStorageWithProgramIndex"
+  :args ((program-index u8))
+  :out-objects ((storage "nn::fssrv::sf::IStorage"))
+  (if (/= program-index 0) rc-fs-target-not-found (fsp-give-storage storage)))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 206 "OpenDataStorageByPath"
+  :args ((attributes "nn::fs::ContentAttributes") (type u32))
+  :buffers ((path #x19 (bytes #x301)))
+  :out-objects ((storage "nn::fssrv::sf::IStorage"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 400 "OpenDeviceOperator"
+  :out-objects ((device-operator "nn::fssrv::sf::IDeviceOperator")))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 500 "OpenSdCardDetectionEventNotifier"
+  :out-objects ((notifier "nn::fssrv::sf::IEventNotifier")))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 501 "OpenGameCardDetectionEventNotifier"
+  :out-objects ((notifier "nn::fssrv::sf::IEventNotifier")))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 510 "OpenSystemDataUpdateEventNotifier"
+  :out-objects ((notifier "nn::fssrv::sf::IEventNotifier")))
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 620 "SetSdCardEncryptionSeed"
+  :args ((seed "nn::fs::EncryptionSeed"))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 630 "SetSdCardAccessibility"
+  :args ((accessible b8))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 631 "IsSdCardAccessible"
+  :outs ((accessible b8))
+  (setq accessible 1) rc-ok)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 632 "TestExternalKey"
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 800 "GetAndClearErrorInfo"
+  :outs ((info "nn::fs::FileSystemProxyErrorInfo"))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1003 "DisableAutoSaveDataCreation"
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1004 "SetGlobalAccessLogMode"
+  :args ((mode u32))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1005 "GetGlobalAccessLogMode"
+  :outs ((mode u32))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1006 "OutputAccessLogToSdCard"
+  :buffers ((log #x5))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1007 "RegisterUpdatePartition"
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1008 "OpenRegisteredUpdatePartition"
+  :out-objects ((filesystem "nn::fssrv::sf::IFileSystem"))
+  rc-fs-partition-not-found)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1009 "GetAndClearMemoryReportInfo"
+  :outs ((info "nn::fs::MemoryReportInfo"))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1011 "GetProgramIndexForAccessLog"
+  :outs ((program-index u32) (program-count u32))
+  (setq program-index 0 program-count 1) rc-ok)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1012 "GetFsStackUsage"
+  :args ((type u32))
+  :outs ((usage u32))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1013 "UnsetSaveDataRootPath"
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxy" 1200 "OpenMultiCommitManager"
+  :out-objects ((manager "nn::fssrv::sf::IMultiCommitManager")))
 
 ;;; ---- IStorage: the RomFS, or a system data's (its object's data: 0, or sysdata.lisp's) -------
 
-(defservice storage "nn::fssrv::sf::IStorage"
-  (read
-   (let ((r (fsp-check-transfer offset size buffer-size)) (which (aref *obj-data* self)))
-     (declare (type u32 which))
-     (cond ((/= r rc-ok) r)
-           ((= size 0) rc-ok)
-           ((/= which 0)
-            (if (> (+ offset size) (sysdata-size which))
-                rc-fs-out-of-range
-                (progn (sysdata-read which offset buffer size) rc-ok)))
-           ((> (+ offset size) *romfs-size*) rc-fs-out-of-range)
-           ((/= (romfs-read offset buffer size) 0) rc-fs-out-of-range)
-           (t rc-ok))))
-  (write
-   (let ((r (fsp-check-transfer offset size buffer-size)))
-     (if (/= r rc-ok) r rc-fs-unsupported-operation)))
-  (flush rc-ok)
-  (set-size (if (< size 0) rc-fs-invalid-size rc-fs-unsupported-operation))
-  (get-size
-   (setq size (if (= (aref *obj-data* self) 0) *romfs-size* (sysdata-size (aref *obj-data* self))))
-   rc-ok)
-  (operate-range rc-ok))
+(defipc-command "nn::fssrv::sf::IStorage" 0 "Read"
+  :args ((offset i64) (size i64))
+  :buffers ((buffer #x46))
+  (let ((r (fsp-check-transfer offset size buffer-size)) (which (aref *obj-data* self)))
+    (declare (type u32 which))
+    (cond ((/= r rc-ok) r)
+          ((= size 0) rc-ok)
+          ((/= which 0)
+           (if (> (+ offset size) (sysdata-size which))
+               rc-fs-out-of-range
+               (progn (sysdata-read which offset buffer size) rc-ok)))
+          ((> (+ offset size) *romfs-size*) rc-fs-out-of-range)
+          ((/= (romfs-read offset buffer size) 0) rc-fs-out-of-range)
+          (t rc-ok))))
+
+(defipc-command "nn::fssrv::sf::IStorage" 1 "Write"
+  :args ((offset i64) (size i64))
+  :buffers ((buffer #x45))
+  (let ((r (fsp-check-transfer offset size buffer-size)))
+    (if (/= r rc-ok) r rc-fs-unsupported-operation)))
+
+(defipc-command "nn::fssrv::sf::IStorage" 2 "Flush"
+  rc-ok)
+
+(defipc-command "nn::fssrv::sf::IStorage" 3 "SetSize"
+  :args ((size i64))
+  (if (< size 0) rc-fs-invalid-size rc-fs-unsupported-operation))
+
+(defipc-command "nn::fssrv::sf::IStorage" 4 "GetSize"
+  :outs ((size i64))
+  (setq size (if (= (aref *obj-data* self) 0) *romfs-size* (sysdata-size (aref *obj-data* self))))
+  rc-ok)
+
+(defipc-command "nn::fssrv::sf::IStorage" 5 "OperateRange"
+  :args ((operation-id i32) (offset i64) (size i64))
+  :outs ((info "nn::fs::QueryRangeInfo"))
+  rc-ok)
 
 ;;; ---- IFileSystem, IFile, IDirectory: the folders --------------------------------------------
 
@@ -184,68 +425,179 @@
     `(let ((,r (fs-path-read ,slot ,path ,(intern (concatenate 'string (symbol-name path) "-SIZE") (symbol-package path)))))
        (if (/= ,r rc-ok) ,r (progn ,@body)))))
 
-(defservice fsys "nn::fssrv::sf::IFileSystem"
-  (create-file
-   (if (< size 0) rc-fs-invalid-size (with-fs-path (0 path) (fs-create (aref *obj-data* self) 0 size))))
-  (delete-file (with-fs-path (0 path) (fs-remove (aref *obj-data* self) 0)))
-  (create-directory (with-fs-path (0 path) (fs-create (aref *obj-data* self) 1 0)))
-  (delete-directory (with-fs-path (0 path) (fs-remove (aref *obj-data* self) 1)))
-  (delete-directory-recursively (with-fs-path (0 path) (fs-remove (aref *obj-data* self) 2)))
-  (clean-directory-recursively (with-fs-path (0 path) (fs-remove (aref *obj-data* self) 3)))
-  (rename-file
-   (with-fs-path (0 old-path) (with-fs-path (1 new-path) (fs-rename (aref *obj-data* self) 0))))
-  (rename-directory
-   (with-fs-path (0 old-path) (with-fs-path (1 new-path) (fs-rename (aref *obj-data* self) 1))))
-  (get-entry-type
-   (with-fs-path (0 path)
-     (let ((r (fs-entry-type (aref *obj-data* self))))
-       (setq type *fs-out*)
-       r)))
-  (open-file
-   (with-fs-path (0 path)
-     (let ((r (fs-file-open (aref *obj-data* self) mode)))
-       (if (/= r rc-ok) r (fsp-give file "nn::fssrv::sf::IFile" (wrap 32 *fs-out*) file-close)))))
-  (open-directory
-   (with-fs-path (0 path)
-     (let ((r (fs-dir-open (aref *obj-data* self) mode)))
-       (if (/= r rc-ok) r (fsp-give directory "nn::fssrv::sf::IDirectory" (wrap 32 *fs-out*) dir-close)))))
-  (commit rc-ok)
-  (get-free-space-size (with-fs-path (0 path) (setq size fs-free-space) rc-ok))
-  (get-total-space-size (with-fs-path (0 path) (setq size fs-total-space) rc-ok))
-  (get-file-time-stamp-raw
-   ;; nn::fs::FileTimeStampRaw: created, accessed, modified (the host's one
-   ;; time each, on the guest's clock: time.lisp's time-guest-date), then
-   ;; whether they are local times
-   (with-fs-path (0 path)
-     (let ((r (fs-time-stamp (aref *obj-data* self))))
-       (when (= r rc-ok)
-         (setq *fs-out* (time-guest-date *fs-out*))
-         (out-put timestamp 8 *fs-out*)
-         (out-put (+ timestamp 8) 8 *fs-out*)
-         (out-put (+ timestamp 16) 8 *fs-out*)
-         (out-put (+ timestamp 24) 1 1))
-       r))))
+(defipc-command "nn::fssrv::sf::IFileSystem" 0 "CreateFile"
+  :args ((size i64) (option i32))
+  :buffers ((path #x19 (bytes #x301)))
+  (if (< size 0) rc-fs-invalid-size (with-fs-path (0 path) (fs-create (aref *obj-data* self) 0 size))))
 
-(defservice ifile "nn::fssrv::sf::IFile"
-  (read
-   (let ((r (fsp-check-transfer offset size buffer-size)))
-     (if (/= r rc-ok)
-         r
-         (let ((r2 (file-read (aref *obj-data* self) offset buffer size)))
-           (setq bytes-read *fs-out*)
-           r2))))
-  (write
-   (let ((r (fsp-check-transfer offset size buffer-size)))
-     (if (/= r rc-ok) r (file-write (aref *obj-data* self) offset buffer size))))
-  (flush (file-flush (aref *obj-data* self)))
-  (set-size (if (< size 0) rc-fs-invalid-size (file-set-size (aref *obj-data* self) size)))
-  (get-size (setq size (file-size (aref *obj-data* self))) rc-ok)
-  (operate-range rc-ok))
+(defipc-command "nn::fssrv::sf::IFileSystem" 1 "DeleteFile"
+  :buffers ((path #x19 (bytes #x301)))
+  (with-fs-path (0 path) (fs-remove (aref *obj-data* self) 0)))
 
-(defservice idir "nn::fssrv::sf::IDirectory"
-  (read
-   (setq count (dir-read (aref *obj-data* self) entries (floor entries-size #x310)))
-   rc-ok)
-  (get-entry-count
-   (setq count (dir-count (aref *obj-data* self)))
-   rc-ok))
+(defipc-command "nn::fssrv::sf::IFileSystem" 2 "CreateDirectory"
+  :buffers ((path #x19 (bytes #x301)))
+  (with-fs-path (0 path) (fs-create (aref *obj-data* self) 1 0)))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 3 "DeleteDirectory"
+  :buffers ((path #x19 (bytes #x301)))
+  (with-fs-path (0 path) (fs-remove (aref *obj-data* self) 1)))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 4 "DeleteDirectoryRecursively"
+  :buffers ((path #x19 (bytes #x301)))
+  (with-fs-path (0 path) (fs-remove (aref *obj-data* self) 2)))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 5 "RenameFile"
+  :buffers ((old-path #x19 (bytes #x301)) (new-path #x19 (bytes #x301)))
+  (with-fs-path (0 old-path) (with-fs-path (1 new-path) (fs-rename (aref *obj-data* self) 0))))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 6 "RenameDirectory"
+  :buffers ((old-path #x19 (bytes #x301)) (new-path #x19 (bytes #x301)))
+  (with-fs-path (0 old-path) (with-fs-path (1 new-path) (fs-rename (aref *obj-data* self) 1))))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 7 "GetEntryType"
+  :buffers ((path #x19 (bytes #x301)))
+  :outs ((type u32))
+  (with-fs-path (0 path)
+    (let ((r (fs-entry-type (aref *obj-data* self))))
+      (setq type *fs-out*)
+      r)))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 8 "OpenFile"
+  :args ((mode u32))
+  :buffers ((path #x19 (bytes #x301)))
+  :out-objects ((file "nn::fssrv::sf::IFile"))
+  (with-fs-path (0 path)
+    (let ((r (fs-file-open (aref *obj-data* self) mode)))
+      (if (/= r rc-ok) r (fsp-give file "nn::fssrv::sf::IFile" (wrap 32 *fs-out*) file-close)))))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 9 "OpenDirectory"
+  :args ((mode u32))
+  :buffers ((path #x19 (bytes #x301)))
+  :out-objects ((directory "nn::fssrv::sf::IDirectory"))
+  (with-fs-path (0 path)
+    (let ((r (fs-dir-open (aref *obj-data* self) mode)))
+      (if (/= r rc-ok) r (fsp-give directory "nn::fssrv::sf::IDirectory" (wrap 32 *fs-out*) dir-close)))))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 10 "Commit"
+  rc-ok)
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 11 "GetFreeSpaceSize"
+  :buffers ((path #x19 (bytes #x301)))
+  :outs ((size i64))
+  (with-fs-path (0 path) (setq size fs-free-space) rc-ok))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 12 "GetTotalSpaceSize"
+  :buffers ((path #x19 (bytes #x301)))
+  :outs ((size i64))
+  (with-fs-path (0 path) (setq size fs-total-space) rc-ok))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 13 "CleanDirectoryRecursively"
+  :buffers ((path #x19 (bytes #x301)))
+  (with-fs-path (0 path) (fs-remove (aref *obj-data* self) 3)))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 14 "GetFileTimeStampRaw"
+  :buffers ((path #x19 (bytes #x301)))
+  :outs ((timestamp "nn::fs::FileTimeStampRaw"))
+  (with-fs-path (0 path)
+    (let ((r (fs-time-stamp (aref *obj-data* self))))
+      (when (= r rc-ok)
+        (setq *fs-out* (time-guest-date *fs-out*))
+        (out-put timestamp 8 *fs-out*)
+        (out-put (+ timestamp 8) 8 *fs-out*)
+        (out-put (+ timestamp 16) 8 *fs-out*)
+        (out-put (+ timestamp 24) 1 1))
+      r)))
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 15 "QueryEntry"
+  :args ((query-id i32))
+  :buffers ((out-buffer #x46) (in-buffer #x45) (path #x19 (bytes #x301)))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystem" 16 "GetFileSystemAttribute"
+  :outs ((attribute "nn::fs::FileSystemAttribute"))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFile" 0 "Read"
+  :args ((option "nn::fs::ReadOption") (offset i64) (size i64))
+  :buffers ((buffer #x46))
+  :outs ((bytes-read i64))
+  (let ((r (fsp-check-transfer offset size buffer-size)))
+    (if (/= r rc-ok)
+        r
+        (let ((r2 (file-read (aref *obj-data* self) offset buffer size)))
+          (setq bytes-read *fs-out*)
+          r2))))
+
+(defipc-command "nn::fssrv::sf::IFile" 1 "Write"
+  :args ((option "nn::fs::WriteOption") (offset i64) (size i64))
+  :buffers ((buffer #x45))
+  (let ((r (fsp-check-transfer offset size buffer-size)))
+    (if (/= r rc-ok) r (file-write (aref *obj-data* self) offset buffer size))))
+
+(defipc-command "nn::fssrv::sf::IFile" 2 "Flush"
+  (file-flush (aref *obj-data* self)))
+
+(defipc-command "nn::fssrv::sf::IFile" 3 "SetSize"
+  :args ((size i64))
+  (if (< size 0) rc-fs-invalid-size (file-set-size (aref *obj-data* self) size)))
+
+(defipc-command "nn::fssrv::sf::IFile" 4 "GetSize"
+  :outs ((size i64))
+  (setq size (file-size (aref *obj-data* self))) rc-ok)
+
+(defipc-command "nn::fssrv::sf::IFile" 5 "OperateRange"
+  :args ((operation-id i32) (offset i64) (size i64))
+  :outs ((info "nn::fs::QueryRangeInfo"))
+  rc-ok)
+
+(defipc-command "nn::fssrv::sf::IDirectory" 0 "Read"
+  :buffers ((entries #x6 (bytes #x310)))
+  :outs ((count i64))
+  (setq count (dir-read (aref *obj-data* self) entries (floor entries-size #x310)))
+  rc-ok)
+
+(defipc-command "nn::fssrv::sf::IDirectory" 1 "GetEntryCount"
+  :outs ((count i64))
+  (setq count (dir-count (aref *obj-data* self)))
+  rc-ok)
+
+;;; the commands with no body here
+
+(defipc-command "nn::fssrv::sf::ISaveDataInfoReader" 0 "ReadSaveDataInfo"
+  :buffers ((infos #x6 (bytes #x60)))
+  :outs ((count i64))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IEventNotifier" 0 "GetEventHandle"
+  :out-handles ((event copy)))
+
+(defipc-command "nn::fssrv::sf::IMultiCommitManager" 1 "Add"
+  :objects ((filesystem "nn::fssrv::sf::IFileSystem")))
+
+(defipc-command "nn::fssrv::sf::IMultiCommitManager" 2 "Commit")
+
+(defipc-command "nn::fssrv::sf::IProgramRegistry" 0 "RegisterProgram"
+  :args ((process-id u64) (program-id u64) (storage-id u8) (data-size i64) (desc-size i64))
+  :buffers ((data #x5) (desc #x5))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IProgramRegistry" 1 "UnregisterProgram"
+  :args ((process-id u64))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IProgramRegistry" 2 "SetCurrentProcess"
+  :args ((pid pid))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IProgramRegistry" 256 "SetEnabledProgramVerification"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxyForLoader" 1 "IsArchivedProgram"
+  :args ((process-id u64))
+  :outs ((archived b8))
+  :stub t)
+
+(defipc-command "nn::fssrv::sf::IFileSystemProxyForLoader" 2 "SetCurrentProcess"
+  :args ((pid pid))
+  :stub t)

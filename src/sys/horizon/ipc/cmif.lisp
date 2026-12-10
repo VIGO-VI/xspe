@@ -38,9 +38,9 @@
 ;;;;     same object and domain), 3 QueryPointerBufferSize (0x8000).
 ;;;;
 ;;;; What the kit cannot answer it says one time for each kind (IPC-SAY-ONCE)
-;;;; and counts: *IPC-TODO*, a command a .swipc file declares with no body
+;;;; and counts: *IPC-TODO*, a command declared (DEFIPC-COMMAND) with no body
 ;;;; here, answered as a stub (success, its outputs 0); *IPC-UNKNOWN*, a
-;;;; command no .swipc file declares, answered as ScarletNX's stub_ok does
+;;;; command not declared, answered as ScarletNX's stub_ok does
 ;;;; (success, the message zeroed first, so that the outputs the client reads
 ;;;; are 0).
 
@@ -256,7 +256,7 @@
     (ipc-say 1 "ipc: [todo] " (say-object o) " cmd " (udec *rq-cmd*) " has no body here: answered as a stub"))
   rc-ok)
 
-;; the commands of a table (src/sys/horizon/service/gen/stubs.swipc, @unserved): no service answers them yet
+;; the commands declared :unserved (src/sys/horizon/service/stubs): no service answers them yet
 (defun ipc-check (o in-objs pid na nb nx ncopy raw tipc-raw)
   "sf's checks of the request against the command's declaration, as for a
    command with a body -> 0, or the result that refuses it"

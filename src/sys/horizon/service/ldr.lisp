@@ -11,8 +11,8 @@
 ;;;; stratosphere/ro/source/impl/ro_service_impl.cpp and ro_nrr_utils.cpp);
 ;;;; the NRR's layout is [SWITCHBREW] "NRR", the commands "RO services".
 ;;;;
-;;;; The interface is ldr.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp). Each command takes the client's
+;;;; The interface is declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's ldr.swipc first declared it (src/sys/horizon/ipc/ifaces.lisp). Each command takes the client's
 ;;;; process id (IPC's: the process's, +PROCESS-ID+, when the request sends
 ;;;; one). A session is ldr:ro's (kind 0, User) or ro:1's (kind 1, JitPlugin).
 ;;;;
@@ -376,36 +376,49 @@
 
 ;;; ---- the interface ---------------------------------------------------------------------------------
 
-(defservice ro "nn::ro::detail::IRoInterface"
-  (map-manual-load-module-memory
-   (let ((r (ro-session self pid)))
-     (declare (type (unsigned-byte 32) r))
-     (when (= r rc-ok)
-       (setq r (ro-nro-load self nro-address nro-size bss-address bss-size))
-       (when (= r rc-ok) (setq address *ro-loaded*)))
-     r))
-  (unmap-manual-load-module-memory
-   (let ((r (ro-session self pid)))
-     (declare (type (unsigned-byte 32) r))
-     (if (/= r rc-ok) r (ro-nro-unload nro-address))))
-  (register-module-info
-   (let ((r (ro-session self pid)))
-     (declare (type (unsigned-byte 32) r))
-     (if (/= r rc-ok) r (ro-nrr-register nrr-address nrr-size 0))))
-  (unregister-module-info
-   (let ((r (ro-session self pid)))
-     (declare (type (unsigned-byte 32) r))
-     (if (/= r rc-ok) r (ro-nrr-unregister nrr-address))))
-  (register-process-handle
-   (cond ((or (not (info-process-handle-p process)) (/= pid +process-id+)) rc-ro-invalid-process)
-         ((/= *ro-owner* 0) rc-ro-invalid-session)
-         (t (setq *ro-owner* (+ self 1)) rc-ok)))
-  (register-process-module-info
-   (let ((r (ro-session self pid)))
-     (declare (type (unsigned-byte 32) r))
-     (cond ((/= r rc-ok) r)
-           ((not (info-process-handle-p process)) rc-ro-invalid-process)
-           (t (ro-nrr-register nrr-address nrr-size (ro-kind self)))))))
+(defipc-command "nn::ro::detail::IRoInterface" 0 "MapManualLoadModuleMemory"
+  :args ((pid pid) (nro-address u64) (nro-size u64) (bss-address u64) (bss-size u64))
+  :outs ((address u64))
+  (let ((r (ro-session self pid)))
+    (declare (type (unsigned-byte 32) r))
+    (when (= r rc-ok)
+      (setq r (ro-nro-load self nro-address nro-size bss-address bss-size))
+      (when (= r rc-ok) (setq address *ro-loaded*)))
+    r))
+
+(defipc-command "nn::ro::detail::IRoInterface" 1 "UnmapManualLoadModuleMemory"
+  :args ((pid pid) (nro-address u64))
+  (let ((r (ro-session self pid)))
+    (declare (type (unsigned-byte 32) r))
+    (if (/= r rc-ok) r (ro-nro-unload nro-address))))
+
+(defipc-command "nn::ro::detail::IRoInterface" 2 "RegisterModuleInfo"
+  :args ((pid pid) (nrr-address u64) (nrr-size u64))
+  (let ((r (ro-session self pid)))
+    (declare (type (unsigned-byte 32) r))
+    (if (/= r rc-ok) r (ro-nrr-register nrr-address nrr-size 0))))
+
+(defipc-command "nn::ro::detail::IRoInterface" 3 "UnregisterModuleInfo"
+  :args ((pid pid) (nrr-address u64))
+  (let ((r (ro-session self pid)))
+    (declare (type (unsigned-byte 32) r))
+    (if (/= r rc-ok) r (ro-nrr-unregister nrr-address))))
+
+(defipc-command "nn::ro::detail::IRoInterface" 4 "RegisterProcessHandle"
+  :args ((pid pid))
+  :handles ((process copy))
+  (cond ((or (not (info-process-handle-p process)) (/= pid +process-id+)) rc-ro-invalid-process)
+        ((/= *ro-owner* 0) rc-ro-invalid-session)
+        (t (setq *ro-owner* (+ self 1)) rc-ok)))
+
+(defipc-command "nn::ro::detail::IRoInterface" 10 "RegisterProcessModuleInfo"
+  :args ((pid pid) (nrr-address u64) (nrr-size u64))
+  :handles ((process copy))
+  (let ((r (ro-session self pid)))
+    (declare (type (unsigned-byte 32) r))
+    (cond ((/= r rc-ok) r)
+          ((not (info-process-handle-p process)) rc-ro-invalid-process)
+          (t (ro-nrr-register nrr-address nrr-size (ro-kind self))))))
 
 (defun ldr-obj-freed (o)
   "the process's session goes: its NROs and NRRs go with it"

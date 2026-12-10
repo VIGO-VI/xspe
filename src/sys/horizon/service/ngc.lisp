@@ -7,8 +7,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are ngc.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's ngc.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * The system has no word list (no NG word data archive is read), so
 ;;;;     no text has a word to filter.
@@ -30,14 +30,42 @@
       (ww8 (+ to i) (wr8 (+ from i)))))
   rc-ok)
 
-(defservice ngc "nn::ngc::detail::IService"
-  (get-content-version (setq version ngc-content-version) rc-ok)
-  (check (setq found 0) rc-ok)
-  (check2 (setq found 0) rc-ok)
-  (mask (setq count 0) (ngc-copy text text-size masked masked-size))
-  (mask2 (setq count 0) (ngc-copy text text-size masked masked-size))
-  (reload rc-ok))
+(defipc-command "nn::ngc::detail::IService" 0 "GetContentVersion"
+  :outs ((version u32))
+  (setq version ngc-content-version) rc-ok)
 
-(defservice ngct "nn::ngct::detail::IService"
-  (match (setq matched 0) rc-ok)
-  (filter (ngc-copy text text-size filtered filtered-size)))
+(defipc-command "nn::ngc::detail::IService" 1 "Check"
+  :args ((languages u32) (option "nn::ngc::detail::ProfanityFilterOption"))
+  :buffers ((text #x5))
+  :outs ((found u32))
+  (setq found 0) rc-ok)
+
+(defipc-command "nn::ngc::detail::IService" 2 "Mask"
+  :args ((languages u32) (option "nn::ngc::detail::ProfanityFilterOption"))
+  :buffers ((text #x5) (masked #x6))
+  :outs ((count u32))
+  (setq count 0) (ngc-copy text text-size masked masked-size))
+
+(defipc-command "nn::ngc::detail::IService" 3 "Reload"
+  rc-ok)
+
+(defipc-command "nn::ngc::detail::IService" 4 "Check2"
+  :args ((languages u32) (option "nn::ngc::detail::ProfanityFilterOption"))
+  :buffers ((text #x5))
+  :outs ((found u32))
+  (setq found 0) rc-ok)
+
+(defipc-command "nn::ngc::detail::IService" 5 "Mask2"
+  :args ((languages u32) (option "nn::ngc::detail::ProfanityFilterOption"))
+  :buffers ((text #x5) (masked #x6))
+  :outs ((count u32))
+  (setq count 0) (ngc-copy text text-size masked masked-size))
+
+(defipc-command "nn::ngct::detail::IService" 0 "Match"
+  :buffers ((text #x9))
+  :outs ((matched b8))
+  (setq matched 0) rc-ok)
+
+(defipc-command "nn::ngct::detail::IService" 1 "Filter"
+  :buffers ((text #x9) (filtered #xA))
+  (ngc-copy text text-size filtered filtered-size))

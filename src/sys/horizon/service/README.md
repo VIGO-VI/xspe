@@ -1,13 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # src/sys/horizon/service: Horizon's services
 
-Package `SYS.HORIZON.SERVICE`. Each service is a file of `defservice`
-forms (src/sys/horizon/ipc/iface.lisp): the bodies of its IPC commands, on
-the interface table that `tools/swipcgen` generates from ScarletNX's
-`.swipc` files, and from the copies that xspe keeps here of the files
-that ScarletNX removed (`fs.swipc`, `time.swipc`, `pl.swipc`) and the copies of the files of the services it ports
-(`acc.swipc`, `vi.swipc`, `am.swipc`, `hid.swipc`, `nvdrv.swipc`, `bsd.swipc`, `misc.swipc`)
-(src/sys/horizon/ipc/gen/ifaces.lisp). The IPC area
+Package `SYS.HORIZON.SERVICE`. Each service is a file of `defipc-command`
+forms (src/sys/horizon/ipc/README.md, "Declarations"): each IPC command
+declared once, its prototype and its body together; its interface is
+declared in src/sys/horizon/ipc/ifaces.lisp. The IPC area
 (src/sys/horizon/ipc/README.md) loads this area before its `dispatch.lisp`,
 which makes each interface's dispatch from the bodies. The behaviour is
 ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
@@ -17,12 +14,7 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | `package.lisp` | `SYS.HORIZON.SERVICE` |
 | `sm.lisp` | `sm:`: GetServiceHandle (a stand-in for a service the kit does not have; its name goes to the IPC area, which lists it when the run ends), RegisterService, UnregisterService, their TIPC forms; sm's results |
 | `set.lisp` | `set` and `set:sys`: the 18 languages, the region, the nickname, the firmware version 12.1.0, the settings of the run (`set-reset`); the settings result |
-| `fs.swipc` | fsp-srv's interfaces: a copy of ScarletNX's at 3e55ae45, which it no longer has (it answers `nn::fs` natively) |
-| `time.swipc`, `pl.swipc` | the interfaces of time:a and time:s, and of pl:u and pl:s: copies of ScarletNX's at 8faabf08 and d0e7cedb, before it answered them natively |
 | `fsp.lisp` | `fsp-srv`: the RomFS as an IStorage, the saves and the SD card as IFileSystems, their IFiles and IDirectories, on the storage of src/sys/horizon/fs (README.md there) |
-| `acc.swipc`, `vi.swipc`, `am.swipc`, `hid.swipc`, `nvdrv.swipc` | copies of ScarletNX's at 6954af42 |
-| `misc.swipc`, `ldn.swipc` | copies of ScarletNX's at 6954af42: the small services (apm, lm, friend, ns, prepo, psm, fatal, csrng, nfp, caps, bcat, nim, aoc, irs, mii, ectx, spl, btm, audin, olsc) and ldn:u; each command with no body here answers as a stub, counted |
-| `gsv.swipc`, `native_video.swipc` | the Switch 2's gsv and native video interfaces: copies of ScarletNX's at 6954af42 |
 | `gsv.lisp` | the Switch 2's graphics supervisor (am's GetGraphicsSupervisor, 2000): its UserSession (the native memories and images, CalculateNativeImageSize and CalculateInterModuleImageRequirements, the video memory pools), the camera context with no camera (each command but Initialize, Finalize and GetEvent answers DeviceNotDetected, 452-3), the frame, chat, sync, GPU and video sessions, vi2's limits |
 | `time.lisp` | `time:u`, `time:a`, `time:s`: the steady clock and the system clocks on the virtual clock (2026-01-01 at the boot of a deterministic run, the host's time in the host mode), their shared memory, the UTC zone and its calendar, the snapshots; a file's date on the guest's clock (the guest's now less the age of the file on the host); time:u's writes refused (NoCapability); time's results |
 | `acc.lisp` | `acc:u0`, `acc:u1`, `acc:su`: one user (ScarletNX's first, "Player"), open since the launch; its profile with ScarletNX's default picture (`accpic.lisp`: a JPEG of 256x256, 12227 bytes); a network service account with no server (no token, no license, no online account); acc's results |
@@ -33,41 +25,53 @@ ScarletNX's (`src/nx/hle/services/`, [SCARLETNX]).
 | `nvmem.lisp` | nvdrv's memory devices and the ioctls' scratch buffer: `/dev/nvmap`'s handles (numbered 1 to 8191, a freed number out last, a mapped handle pinned) and `/dev/nvhost-as-gpu`'s GPU address space (the allocator, first fit in 64 KiB units from 0x4_0000_0000; the mappings' pieces; MAP_BUFFER_EX, UNMAP_BUFFER, REMAP, the regions) on src/isa/sm53's page runs |
 | `nvdrv.lisp` | `nvdrv`, `nvdrv:a`, `nvdrv:s`, `nvdrv:t`: the fds, an nvhost-gpu fd's channel and its syncpoint (src/isa/sm53's, from 20 to 127), nvhost-ctrl's event slots on kernel events, nvhost-ctrl-gpu's GM20B, nvhost-gpu's submissions to src/isa/sm53's channels, which run on the calling thread and at each tick (mle) or on a GPU thread, unit 0 of src/sched (hle: the `gpu-thread` switch); the blocking syncpoint waits, which park the IPC request in the kernel (mle) or are answered Timeout at once (hle: the `nv-short-wait` switch). With the GPU model ga10f (the Switch 2's, src/isa/sm53/model/ga10f.lisp), chosen at build time: nvhost-ctrl-gpu's Ampere (the characteristics of 0xD0 bytes, the TPC mask, the SMs, the engine info), nvhost-gpu's OPEN and GET_USER_SYNCPOINT, `/dev/nvhost-tsg-gpu` and its binds, and the GPU addresses below the end of the guest's space (`nvmem.lisp`: the free ranges from the first unit, the allocator's own addresses past it) |
 | `vi.lisp` | `vi:u`, `vi:s`, `vi:m`: the display service and its system and manager parts; one display, "Default", 1280x720, its mode 1920x1080 docked; the layers (8) and their native windows; each layer's buffer queue through IHOSBinderDriver (nvflinger's IGraphicBufferProducer: the program's preallocated buffers, DEQUEUE, QUEUE with its fences, CANCEL, QUERY, CONNECT); a queued frame free again when its fences are reached (src/isa/maxwell's syncpoints), counted as shown (nothing shows it yet); a DEQUEUE with no free buffer parked in the kernel for one vsync at most; the vsync event at 60 Hz; vi's results |
-| `bsd.swipc` | bsd:u, bsd:a, bsd:s and bsdcfg's interfaces: a copy of ScarletNX's at 6954af42 |
 | `bsd.lisp` | `bsd:u`, `bsd:a`, `bsd:s` on the network state (`src/lib/net.lisp`, the run's `--net`, loop by default): each session's descriptors (0 to 127) of the state's sockets; Socket and its refusals (bsd:u has no raw or seqpacket sockets but raw ICMP); FreeBSD's sockaddrs (IPv4 and IPv6), option numbers and poll bits as the state's (Linux's); the names cut to the buffer; SO_RCVTIMEO and SO_SNDTIMEO (short: EINVAL; out of range: EDOM); Fcntl, Ioctl FIONBIO and FIONREAD; streams and datagrams on the loopback; Poll and Select; a call that would block a blocking socket parks the request (for its timeout) until a bsd command changes the state; Close and DuplicateSocket (bsd:s) share a socket; a command it does not have: -1 and EOPNOTSUPP |
 | `rand.lisp` | the services' random numbers (mii's create ids, ldn's session ids and SSIDs): a SplitMix64 sequence seeded with the virtual clock, as GetInfo's entropy, where ScarletNX reads the host's generator |
 | `mii.lisp` | `mii:e`, `mii:u` over the Mii (`src/lib/mii`: ScarletNX's database of eleven Miis, the user's first, and the six default Miis): new create ids; the counts, Get and Get1, as StoreData Get2 and Get3 (their two CRC-16s), BuildDefault, BuildRandom, UpdateLatest, GetIndex; mii's results |
 | `miirand.lisp` | nn::mii's random Mii tables (Ryujinx's, MIT, as Eden carries them), which BuildRandom draws from |
 | `ldnlan.lisp` | ldn's network and its LAN: ldn_mitm's protocol (ScarletNX's `net_ldn.c`) over the network state's sockets on `--net lan` and `host`: the frames, a scan and its answers, a station's connect and the host's sync, the nodes that join and leave |
 | `ldn.lisp` | `ldn:u`: the states and their event, the refusals out of state, the console's address (the host's interface, or 127.0.0.N: `--ldn-addr`) and the bind address of the game's sockets, a network created with this console as node 0, its info, latest update, security parameter and config, the advertise data; on the LAN a scan that waits a second for the hosts and a connect that waits for the host's sync, with no LAN a scan that finds nothing and a join that fails; ldn's results |
-| `nifm.swipc` | nifm:u, nifm:a and nifm:s's interfaces: a copy of ScarletNX's at c2057750 |
 | `nifm.lisp` | `nifm:u`, `nifm:a`, `nifm:s` on the network state: offline on `loop` and `off` (no request accepted, NoInternetConnection for the connection's queries); online on `lan` and `host` with the host's interface (`net-iface`): its address, IP and DNS settings, profile and status, and a request accepted at its submit; GetAppletInfo's network connection applet |
-| `dns.swipc` | sfdnsres's interface: a copy of ScarletNX's dns.swipc at c2057750 |
 | `sfdnsres.lisp` | `sfdnsres` on the network state's names (`src/lib/netdns.lisp`): GetHostByName, GetHostByAddr and GetAddrInfo (and their WithOptions forms) with libnx's hostent and addrinfo layouts, IPv4 alone, the entries TCP, raw (with no service) then UDP; a number and localhost on each mode, another name from the host's resolver on `host`, EAI_AGAIN otherwise and for a blocked domain; a port number as the service; netdb's and getaddrinfo's texts |
 | `misc.lisp` | `nfp:user`, `nfc:user` with no device (DeviceNotFound once initialized), `aoc:u` with no add-on content (the base id the SDK's default), the ec managers offline, `pctl` with no parental controls set, `lm`: OpenLogger's ILogger, each packet's text to the log, `friend:u`/`v`/`a` offline with per-session completion event signaling, `bcat:u`/`a` synchronized with an empty cache (Done, file NotFound), `ns:am2`/`ec`/`rid`/`rt`/`web`/`ro`'s sub-interfaces, and `prepo:u`/`a`/`a2`/`m`/`s` with empty transmission queue, session id 0, agreement flag, operation mode, clearable report counter, and signaled `IAsyncContext` |
-| `pctl.swipc` | a copy of the pctl part of ScarletNX's misc.swipc at 9d371eb8, before it answered nn::pctl natively; last in the table |
-| `audio.swipc`, `ngc.swipc` | `aud:u`, `audren:u`, `audout:u`/`audout:a`/`audout:d`, the audio device, `audin:u` and `hwopus`, and `ngc:u` and `ngct:u`: copies of ScarletNX's at 370c8620 and b1f75bf5, with `IAudioOutManager` and `IAudioOut` declared |
 | `accpic.lisp` | the user's picture: ScarletNX's default JPEG of 256x256, as bytes |
 | `pl.lisp` | `pl:u`, `pl:s`: the six shared fonts in the kernel's large shared memory (0x1100000 bytes), each behind its header, all loaded; the stand-ins the build compiles in (cmake/plfont.cmake: Noto Sans JP, SC, TC, KR and yuzu's button glyphs, by HOST-PL-FONT-SIZE and HOST-PL-FONT-COPY), none in a build without the files, said once; the fonts in order of priority, the built-in font commands |
 | `spl.lisp` | `csrng` and `spl:`: GenerateRandomBytes fills the buffer from `rand.lisp` |
 | `audrdsp.lisp` | the renderers' DSP (ScarletNX's audren_dsp.c): each update's voices, wave buffers, sends, mixes, splitters and sinks, and each frame: the voices' buffers used up at their rate and pitch (played samples, offset, buffer index, consumed buffers, loops, flushes, stops), PCM16, float and ADPCM decoded, resampled, filtered and mixed, the submixes into their destinations, the device sink's stereo (to the host at 48 kHz) and the circular buffer sinks; each mix's effects in their order: the aux and capture effects write their rings in guest memory, the buffer mixer, the biquad filter, the light limiter (its look-ahead lines from a pool of 0x100000 samples), the delay, the reverb and the I3DL2 reverb (their lines from a pool of 0x200000 64-bit samples) and the compressor change the mix buffers, another type is not rendered (said one time), and PCM8 is not decoded |
 | `audio.lisp` | `aud:u` (`GetAudioOutManager`, `GetAudioRendererManager`, `GetAudioInManager`), `audout:u`/`audout:a`/`audout:d` (device `"DeviceOut"`, 32 `IAudioOut` slots, 64-entry buffer rings at 48 kHz PcmInt16 with host `audio-put` mixing, volume and buffer event wakeup), audren:u's GetWorkBufferSize (ScarletNX's size for each revision, InvalidRevision past 16) and its audio device: the TV output "AudioTvOutput" with two channels, its volume and auto-tune flag, its five events; `hwopus`: the console's work buffer sizes, and 24 decoders (single and multistream) over one pool of 64 stream decoders of `src/lib/opus`, the 25th open or one with too few stream decoders left refused with OutOfOpusDecoders; audren:u's renderers (IAudioRenderer): the parameters, the work buffer and a system event that each audio frame (5 ms of the virtual clock) signals; RequestUpdate's checks and output as ScarletNX's, with each voice's and sink's out; audin:u answers as stubs, counted |
 | `ngc.lisp` | `ngc:u` and `ngct:u` with no word list: version 1, nothing found, the text given back |
-| `ldr.swipc` | ldr:ro and ro:1's interface: a copy of ScarletNX's at 6954af42 |
 | `ldr.lisp` | `ldr:ro`, `ro:1`: the process's session (RegisterProcessHandle, one at a time); the NRRs (64), each a code view of the program's pages (kernel/codemem.lisp), checked as Horizon checks them (magic, size, the certification's program id mask and pattern where the machine knows its layout, the program id, the kind, the hash list) but for the signatures; the NROs (64), the NRO and its BSS code views at the lowest free address with a guard page on either side, the image's header checked, its SHA-256 (lib's) in a registered NRR, its module id not loaded, then text RX, read-only data R, data and BSS RW, and a row of the module table ("nro") for the traces; the unloads, the code gone for the recompiler (OS-CODE-GONE); the session's close unloads all; ro's results |
-| `ssl.swipc` | `ssl` and `ssl:s`'s interface (`ISslService`, `ISslServiceForSystem`, `ISslContext`, `ISslConnection`): a copy of ScarletNX's at `c2057750` |
 | `ssl.lisp` | `ssl`, `ssl:s`: contexts (`CrlImportDateCheck`, up to 32 contexts, 8 connections per context, `ImportServerPki`, `ImportClientPki`, `RegisterInternalPki`), built-in CA terminator (`GetCertificateBufSize` 0x18 bytes, `GetCertificates`), connections (`SetSocketDescriptor` on connected `bsd` sockets, host name, verify/IO/cache/renegotiation/connection options, ALPN validation, `Pending` / `Poll`, `GetCipherInfo`, `SetInterfaceVersion` / `FlushSessionCache` stubs, and `NetworkDown` on TLS I/O until resolute grows a TLS backend) |
 | `stubs/` | the declarations of the commands with no body yet (`defipc-command`, src/sys/horizon/ipc/README.md "Declarations"), imported once from the user's all_ipc.json and Switch-Ghidra-Guides' IPC dumps ([ALLIPC], [SWGHIDRA], not tracked): 394 interfaces more, 6525 commands (stubs/README.md) |
 | `hooks.lisp` | the IPC area's hooks for the services: `services-reset` (each service's reset), `services-timers` (hid's samples, vi's frames and vsync, the audio frames and `audout` buffer ticks), `services-tick` (`nvdrv-tick`, `services-timers`, and the poll of the host sockets for bsd and ldn), `os-expire` and `os-next-deadline` (for deterministic waits on `vi`'s vsync, `audren`'s and `audout`'s events, and GPU turns), `obj-freed` (fsp-srv's slots, am's storages and lock accessors, audio outs and renderers, bsd's descriptors, ldn's objects, nifm's requests, and ssl's contexts and connections back when an object's last reference goes) |
 
-To add a service: add its `.swipc` file to `XSPE_SWIPCGEN_ARGS`
-(cmake/horizon.cmake), run the target `horizon_ipc_gen` (in a build with
-`-DXSPE_REGEN=ON -DXSPE_SCARLETNX_DIR=...`) and commit the table, then write a file
-of `defservice` forms here and add it to `files.cmake` before `hooks.lisp`;
-a service with state to reset or slots to free adds its part there. A
-`defservice` prefix makes names (PREFIX-COMMAND): choose one that names no
+To add a service: declare its interfaces in src/sys/horizon/ipc/ifaces.lisp
+(or move them there from `stubs/`), then write a file of `defipc-command`
+forms here and add it to `files.cmake` before `stubs/`;
+a service with state to reset or slots to free adds its part in `hooks.lisp`. An
+interface's `:prefix` makes names (PREFIX-COMMAND): choose one that names no
 function of the packages the area uses (`ifile`, not `file`). A command with no
 body is answered as a stub and counted (src/sys/horizon/ipc/README.md).
+
+
+The declarations were first taken from ScarletNX's `.swipc` files
+([SCARLETNX]), which xspe no longer keeps: `types.swipc`, `sm.swipc` and
+`set.swipc` at the commit [SCARLETNX] names, and these:
+
+| File | What |
+|---|---|
+| `fs.swipc` | fsp-srv's interfaces: a copy of ScarletNX's at 3e55ae45, which it no longer has (it answers `nn::fs` natively) |
+| `time.swipc`, `pl.swipc` | the interfaces of time:a and time:s, and of pl:u and pl:s: copies of ScarletNX's at 8faabf08 and d0e7cedb, before it answered them natively |
+| `acc.swipc`, `vi.swipc`, `am.swipc`, `hid.swipc`, `nvdrv.swipc` | copies of ScarletNX's at 6954af42 |
+| `misc.swipc`, `ldn.swipc` | copies of ScarletNX's at 6954af42: the small services (apm, lm, friend, ns, prepo, psm, fatal, csrng, nfp, caps, bcat, nim, aoc, irs, mii, ectx, spl, btm, audin, olsc) and ldn:u; each command with no body here answers as a stub, counted |
+| `gsv.swipc`, `native_video.swipc` | the Switch 2's gsv and native video interfaces: copies of ScarletNX's at 6954af42 |
+| `bsd.swipc` | bsd:u, bsd:a, bsd:s and bsdcfg's interfaces: a copy of ScarletNX's at 6954af42 |
+| `nifm.swipc` | nifm:u, nifm:a and nifm:s's interfaces: a copy of ScarletNX's at c2057750 |
+| `dns.swipc` | sfdnsres's interface: a copy of ScarletNX's dns.swipc at c2057750 |
+| `pctl.swipc` | a copy of the pctl part of ScarletNX's misc.swipc at 9d371eb8, before it answered nn::pctl natively; last in the table |
+| `audio.swipc`, `ngc.swipc` | `aud:u`, `audren:u`, `audout:u`/`audout:a`/`audout:d`, the audio device, `audin:u` and `hwopus`, and `ngc:u` and `ngct:u`: copies of ScarletNX's at 370c8620 and b1f75bf5, with `IAudioOutManager` and `IAudioOut` declared |
+| `ldr.swipc` | ldr:ro and ro:1's interface: a copy of ScarletNX's at 6954af42 |
+| `ssl.swipc` | `ssl` and `ssl:s`'s interface (`ISslService`, `ISslServiceForSystem`, `ISslContext`, `ISslConnection`): a copy of ScarletNX's at `c2057750` |
 
 Not ported yet: the key code maps of set (GetKeyCodeMap); fsp-srv's save
 data info readers, device operator, event notifiers and multi-commit

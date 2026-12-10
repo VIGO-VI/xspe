@@ -8,7 +8,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2018, 2021 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are set.swipc's (src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's set.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * nn::settings::Language, 0 to 17, each with its LanguageCode (8
 ;;;;     characters, NUL-padded), the region of a console sold with it and
@@ -131,59 +132,149 @@
 (defconstant +nickname+ #x65707378)   ; "xspe"
 (defconstant nickname-length 4)
 
-(defservice settings "nn::settings::ISettingsServer"
-  (get-language-code
-   (out-put code 8 (aref *set-code* (set-language)))
-   rc-ok)
-  (get-available-language-codes
-   (setq count (set-list-languages codes codes-size set-languages-v1))
-   rc-ok)
-  (make-language-code
-   (if (>= language set-languages)
-       rc-set-language-out-of-range
-       (progn (out-put code 8 (aref *set-code* language)) rc-ok)))
-  (get-available-language-code-count
-   (setq count (min set-languages set-languages-v1))
-   rc-ok)
-  (get-region-code
-   (setq region (aref *set-region* (set-language)))
-   rc-ok)
-  (get-available-language-codes2
-   (setq count (set-list-languages codes codes-size set-languages))
-   rc-ok)
-  (get-available-language-code-count2
-   (setq count set-languages)
-   rc-ok)
-  (get-quest-flag
-   (setq quest *set-quest*)
-   rc-ok)
-  (get-device-nick-name
-   (when (> name-size 0)
-     (dotimes (i name-size) (ww8 (+ name i) 0))
-     (dotimes (i (min (- name-size 1) nickname-length))
-       (ww8 (+ name i) (ldb (byte 8 (* 8 i)) +nickname+))))
-   rc-ok))
+(defipc-command "nn::settings::ISettingsServer" 0 "GetLanguageCode"
+  :outs ((code "nn::settings::LanguageCode"))
+  (out-put code 8 (aref *set-code* (set-language)))
+  rc-ok)
 
-(defservice settings-sys "nn::settings::ISystemSettingsServer"
-  (get-firmware-version (set-firmware-version version version-size) rc-ok)
-  (get-firmware-version2 (set-firmware-version version version-size) rc-ok)
-  (get-lock-screen-flag (setq flag *set-lock-screen*) rc-ok)
-  (set-lock-screen-flag (setq *set-lock-screen* (if (/= flag 0) 1 0)) rc-ok)
-  (get-color-set-id (setq id (sext 32 *set-color-set*)) rc-ok)
-  (set-color-set-id (setq *set-color-set* (wrap 32 id)) rc-ok)
-  (get-vibration-master-volume (setq volume *set-vibration*) rc-ok)
-  (set-vibration-master-volume (setq *set-vibration* volume) rc-ok)
-  (get-settings-item-value
-   (dotimes (i value-size) (ww8 (+ value i) 0))
-   (setq size 0)
-   rc-ok)
-  (get-speaker-auto-mute-flag (setq flag *set-speaker-auto-mute*) rc-ok)
-  (set-speaker-auto-mute-flag (setq *set-speaker-auto-mute* (if (/= flag 0) 1 0)) rc-ok)
-  (get-quest-flag (setq flag *set-quest*) rc-ok)
-  (set-quest-flag (setq *set-quest* (if (/= flag 0) 1 0)) rc-ok)
-  (get-battery-percentage-flag (setq flag *set-battery-percentage*) rc-ok)
-  (set-battery-percentage-flag (setq *set-battery-percentage* (if (/= flag 0) 1 0)) rc-ok)
-  (get-keyboard-layout
-   (setq layout (if (= *set-layout-set* 1) *set-keyboard-layout* (aref *set-layout* (set-language))))
-   rc-ok)
-  (set-keyboard-layout (setq *set-keyboard-layout* layout *set-layout-set* 1) rc-ok))
+(defipc-command "nn::settings::ISettingsServer" 1 "GetAvailableLanguageCodes"
+  :buffers ((codes #xA (bytes 8)))
+  :outs ((count i32))
+  (setq count (set-list-languages codes codes-size set-languages-v1))
+  rc-ok)
+
+(defipc-command "nn::settings::ISettingsServer" 2 "MakeLanguageCode"
+  :args ((language u32))
+  :outs ((code "nn::settings::LanguageCode"))
+  (if (>= language set-languages)
+      rc-set-language-out-of-range
+      (progn (out-put code 8 (aref *set-code* language)) rc-ok)))
+
+(defipc-command "nn::settings::ISettingsServer" 3 "GetAvailableLanguageCodeCount"
+  :outs ((count i32))
+  (setq count (min set-languages set-languages-v1))
+  rc-ok)
+
+(defipc-command "nn::settings::ISettingsServer" 4 "GetRegionCode"
+  :outs ((region i32))
+  (setq region (aref *set-region* (set-language)))
+  rc-ok)
+
+(defipc-command "nn::settings::ISettingsServer" 5 "GetAvailableLanguageCodes2"
+  :buffers ((codes #x6 (bytes 8)))
+  :outs ((count i32))
+  (setq count (set-list-languages codes codes-size set-languages))
+  rc-ok)
+
+(defipc-command "nn::settings::ISettingsServer" 6 "GetAvailableLanguageCodeCount2"
+  :outs ((count i32))
+  (setq count set-languages)
+  rc-ok)
+
+(defipc-command "nn::settings::ISettingsServer" 7 "GetKeyCodeMap"
+  :buffers ((map #x16 (bytes #x1000))))
+
+(defipc-command "nn::settings::ISettingsServer" 8 "GetQuestFlag"
+  :outs ((quest b8))
+  (setq quest *set-quest*)
+  rc-ok)
+
+(defipc-command "nn::settings::ISettingsServer" 9 "GetKeyCodeMap2"
+  :buffers ((map #x16 (bytes #x1000))))
+
+(defipc-command "nn::settings::ISettingsServer" 11 "GetDeviceNickName"
+  :buffers ((name #x16 (bytes #x80)))
+  (when (> name-size 0)
+    (dotimes (i name-size) (ww8 (+ name i) 0))
+    (dotimes (i (min (- name-size 1) nickname-length))
+      (ww8 (+ name i) (ldb (byte 8 (* 8 i)) +nickname+))))
+  rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 3 "GetFirmwareVersion"
+  :buffers ((version #x1A (bytes #x100)))
+  (set-firmware-version version version-size) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 4 "GetFirmwareVersion2"
+  :buffers ((version #x1A (bytes #x100)))
+  (set-firmware-version version version-size) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 7 "GetLockScreenFlag"
+  :outs ((flag b8))
+  (setq flag *set-lock-screen*) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 8 "SetLockScreenFlag"
+  :args ((flag b8))
+  (setq *set-lock-screen* (if (/= flag 0) 1 0)) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 23 "GetColorSetId"
+  :outs ((id i32))
+  (setq id (sext 32 *set-color-set*)) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 24 "SetColorSetId"
+  :args ((id i32))
+  (setq *set-color-set* (wrap 32 id)) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 35 "GetVibrationMasterVolume"
+  :outs ((volume f32))
+  (setq volume *set-vibration*) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 36 "SetVibrationMasterVolume"
+  :args ((volume f32))
+  (setq *set-vibration* volume) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 37 "GetSettingsItemValueSize"
+  :buffers ((name #x19 (bytes #x48)) (key #x19 (bytes #x48)))
+  :outs ((size u64))
+  :stub t)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 38 "GetSettingsItemValue"
+  :buffers ((name #x19 (bytes #x48)) (key #x19 (bytes #x48)) (value #x6))
+  :outs ((size u64))
+  (dotimes (i value-size) (ww8 (+ value i) 0))
+  (setq size 0)
+  rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 45 "GetSpeakerAutoMuteFlag"
+  :outs ((flag b8))
+  (setq flag *set-speaker-auto-mute*) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 46 "SetSpeakerAutoMuteFlag"
+  :args ((flag b8))
+  (setq *set-speaker-auto-mute* (if (/= flag 0) 1 0)) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 47 "GetQuestFlag"
+  :outs ((flag b8))
+  (setq flag *set-quest*) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 48 "SetQuestFlag"
+  :args ((flag b8))
+  (setq *set-quest* (if (/= flag 0) 1 0)) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 62 "GetDebugModeFlag"
+  :outs ((debug b8))
+  :stub t)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 90 "GetMiiAuthorId"
+  :outs ((id "nn::util::Uuid"))
+  :stub t)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 91 "SetShutdownRtcValue"
+  :args ((value i64))
+  :stub t)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 99 "GetBatteryPercentageFlag"
+  :outs ((flag b8))
+  (setq flag *set-battery-percentage*) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 100 "SetBatteryPercentageFlag"
+  :args ((flag b8))
+  (setq *set-battery-percentage* (if (/= flag 0) 1 0)) rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 136 "GetKeyboardLayout"
+  :outs ((layout u32))
+  (setq layout (if (= *set-layout-set* 1) *set-keyboard-layout* (aref *set-layout* (set-language))))
+  rc-ok)
+
+(defipc-command "nn::settings::ISystemSettingsServer" 137 "SetKeyboardLayout"
+  :args ((layout u32))
+  (setq *set-keyboard-layout* layout *set-layout-set* 1) rc-ok)

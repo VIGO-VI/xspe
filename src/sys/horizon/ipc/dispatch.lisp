@@ -2,8 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;;
-;;;; Made at transpile time from the interface table (gen/ifaces.lisp) and
-;;;; the DEFSERVICE bodies, so it loads after every service: a CASE on the
+;;;; Made at transpile time from the interface table (iface.lisp) and
+;;;; the commands' bodies, so it loads after every service: a CASE on the
 ;;;; interface, then on the command, no table at run time. For each command,
 ;;;; as ScarletNX's generated dispatchers do (tools/swipc/swipc.c,
 ;;;; [SCARLETNX]): a domain request with another number of objects than the

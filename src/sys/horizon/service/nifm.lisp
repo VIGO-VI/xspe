@@ -6,8 +6,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project, GPL-3.0-or-later
 ;;;; SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project, GPL-2.0-or-later
 ;;;;
-;;;; The interfaces are nifm.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's nifm.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * Online or not: the network state's (src/lib/nethost.lisp, NET-IFACE).
 ;;;;     On `--net off' and `loop' the console is offline. On `lan' and
@@ -156,82 +156,161 @@
        (declare (type (unsigned-byte 32) ,o))
        (if (= ,o obj-max) rc-out-of-handles (progn (setq ,var (+ ,o 1)) rc-ok)))))
 
-(defservice nifmstatic "nn::nifm::detail::IStaticService"
-  (create-general-service-old (nifm-give service "nn::nifm::detail::IGeneralService"))
-  (create-general-service (nifm-give service "nn::nifm::detail::IGeneralService")))
+(defipc-command "nn::nifm::detail::IStaticService" 4 "CreateGeneralServiceOld"
+  :out-objects ((service "nn::nifm::detail::IGeneralService"))
+  (nifm-give service "nn::nifm::detail::IGeneralService"))
 
-(defservice nifmgen "nn::nifm::detail::IGeneralService"
-  (get-client-id
-   (when (and (/= client-id 0) (>= client-id-size 4)) (ww32 client-id 1))
-   rc-ok)
-  (create-scan-request (nifm-give request "nn::nifm::detail::IScanRequest"))
-  (create-request
-   (progn (setq request (nifm-request-new (aref *obj-name* self)))
-          (if (= request 0) rc-out-of-handles rc-ok)))
-  (get-current-network-profile
-   (if (not (nifm-online-p))
-       rc-nifm-no-internet
-       (progn (nifm-profile)
-              (when (/= profile 0)
-                (dotimes (i (min profile-size nifm-profile-size)) (ww8 (+ profile i) (aref *nifm-buf* i))))
-              rc-ok)))
-  (get-current-ip-address
-   (if (not (nifm-online-p))
-       rc-nifm-no-internet
-       (progn (dotimes (i 4) (out-put (+ address i) 1 (aref *net-iface* i))) rc-ok)))
-  (get-current-ip-config-info
-   (if (not (nifm-online-p))
-       rc-nifm-no-internet
-       (progn (nifm-ip-config 0)
-              (dotimes (i #xD) (out-put (+ ip-setting i) 1 (aref *nifm-buf* i)))
-              (dotimes (i 9) (out-put (+ dns-setting i) 1 (aref *nifm-buf* (+ #xD i))))
-              rc-ok)))
-  (is-wireless-communication-enabled (setq enabled (if (nifm-online-p) 1 0)) rc-ok)
-  ;; the interface's type, the signal bars and the state
-  (get-internet-connection-status
-   (if (not (nifm-online-p))
-       rc-nifm-no-internet
-       (progn (setq interface-type (if (= (aref *net-iface* 12) 1) 1 2) wifi-strength 3 status 4) rc-ok)))
-  (is-ethernet-communication-enabled (setq enabled (if (nifm-online-p) 1 0)) rc-ok)
-  (is-any-internet-request-accepted (setq accepted (if (nifm-online-p) 1 0)) rc-ok)
-  (is-any-foreground-request-accepted (setq accepted (if (nifm-online-p) 1 0)) rc-ok))
+(defipc-command "nn::nifm::detail::IStaticService" 5 "CreateGeneralService"
+  :args ((pid pid))
+  :out-objects ((service "nn::nifm::detail::IGeneralService"))
+  (nifm-give service "nn::nifm::detail::IGeneralService"))
+
+(defipc-command "nn::nifm::detail::IGeneralService" 1 "GetClientId"
+  :buffers ((client-id #x1A (bytes 4)))
+  (when (and (/= client-id 0) (>= client-id-size 4)) (ww32 client-id 1))
+  rc-ok)
+
+(defipc-command "nn::nifm::detail::IGeneralService" 2 "CreateScanRequest"
+  :out-objects ((request "nn::nifm::detail::IScanRequest"))
+  (nifm-give request "nn::nifm::detail::IScanRequest"))
+
+(defipc-command "nn::nifm::detail::IGeneralService" 4 "CreateRequest"
+  :args ((requirement-preset i32))
+  :out-objects ((request "nn::nifm::detail::IRequest"))
+  (progn (setq request (nifm-request-new (aref *obj-name* self)))
+         (if (= request 0) rc-out-of-handles rc-ok)))
+
+(defipc-command "nn::nifm::detail::IGeneralService" 5 "GetCurrentNetworkProfile"
+  :buffers ((profile #x1A (bytes #x17C)))
+  (if (not (nifm-online-p))
+      rc-nifm-no-internet
+      (progn (nifm-profile)
+             (when (/= profile 0)
+               (dotimes (i (min profile-size nifm-profile-size)) (ww8 (+ profile i) (aref *nifm-buf* i))))
+             rc-ok)))
+
+(defipc-command "nn::nifm::detail::IGeneralService" 12 "GetCurrentIpAddress"
+  :outs ((address "nn::nifm::IpV4Address"))
+  (if (not (nifm-online-p))
+      rc-nifm-no-internet
+      (progn (dotimes (i 4) (out-put (+ address i) 1 (aref *net-iface* i))) rc-ok)))
+
+(defipc-command "nn::nifm::detail::IGeneralService" 15 "GetCurrentIpConfigInfo"
+  :outs ((ip-setting "nn::nifm::IpAddressSetting") (dns-setting "nn::nifm::DnsSetting"))
+  (if (not (nifm-online-p))
+      rc-nifm-no-internet
+      (progn (nifm-ip-config 0)
+             (dotimes (i #xD) (out-put (+ ip-setting i) 1 (aref *nifm-buf* i)))
+             (dotimes (i 9) (out-put (+ dns-setting i) 1 (aref *nifm-buf* (+ #xD i))))
+             rc-ok)))
+
+(defipc-command "nn::nifm::detail::IGeneralService" 16 "SetWirelessCommunicationEnabled"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::nifm::detail::IGeneralService" 17 "IsWirelessCommunicationEnabled"
+  :outs ((enabled b8))
+  (setq enabled (if (nifm-online-p) 1 0)) rc-ok)
+
+;; the interface's type, the signal bars and the state
+(defipc-command "nn::nifm::detail::IGeneralService" 18 "GetInternetConnectionStatus"
+  :outs ((interface-type u8) (wifi-strength u8) (status u8))
+  (if (not (nifm-online-p))
+      rc-nifm-no-internet
+      (progn (setq interface-type (if (= (aref *net-iface* 12) 1) 1 2) wifi-strength 3 status 4) rc-ok)))
+
+(defipc-command "nn::nifm::detail::IGeneralService" 19 "SetEthernetCommunicationEnabled"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::nifm::detail::IGeneralService" 20 "IsEthernetCommunicationEnabled"
+  :outs ((enabled b8))
+  (setq enabled (if (nifm-online-p) 1 0)) rc-ok)
+
+(defipc-command "nn::nifm::detail::IGeneralService" 21 "IsAnyInternetRequestAccepted"
+  :buffers ((client-id #x19 (bytes 4)))
+  :outs ((accepted b8))
+  (setq accepted (if (nifm-online-p) 1 0)) rc-ok)
+
+(defipc-command "nn::nifm::detail::IGeneralService" 22 "IsAnyForegroundRequestAccepted"
+  :outs ((accepted b8))
+  (setq accepted (if (nifm-online-p) 1 0)) rc-ok)
+
+(defipc-command "nn::nifm::detail::IGeneralService" 33 "ConfirmSystemAvailability"
+  :stub t)
+
+(defipc-command "nn::nifm::detail::IGeneralService" 34 "SetBackgroundRequestEnabled"
+  :args ((enabled b8))
+  :stub t)
 
 ;; a scan that is over at once and found nothing
-(defservice nifmscan "nn::nifm::detail::IScanRequest"
-  (get-system-event-readable-handle
-   (progn (setq event (event-give 1)) (if (= event 0) rc-out-of-handles rc-ok))))
+(defipc-command "nn::nifm::detail::IScanRequest" 0 "Submit"
+  :stub t)
 
-(defservice nifmreq "nn::nifm::detail::IRequest"
-  (get-request-state
-   (setq state (if (nifm-online-p) (aref *nifm-state* (aref *obj-data* self)) nifm-req-invalid))
-   rc-ok)
-  (get-result
-   (if (and (nifm-online-p) (/= (aref *nifm-state* (aref *obj-data* self)) nifm-req-invalid))
-       rc-ok
-       rc-nifm-no-internet))
-  (get-system-event-readable-handles
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (setq state-event (event-new-handle (aref *nifm-ev* (* 2 s)))
-           other-event (event-new-handle (aref *nifm-ev* (+ (* 2 s) 1))))
-     (if (or (= state-event 0) (= other-event 0)) rc-out-of-handles rc-ok)))
-  (cancel (setf (aref *nifm-state* (aref *obj-data* self)) nifm-req-invalid) rc-ok)
-  ;; the host is connected already, so it is accepted at once; offline it is refused at once. The state event
-  ;; says so either way
-  (submit
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (setf (aref *nifm-state* s) (if (nifm-online-p) nifm-req-accepted nifm-req-invalid))
-     (event-signal (aref *nifm-ev* (* 2 s)))
-     rc-ok))
-  ;; the applet that tells the player why a request was refused: the network connection applet in the
-  ;; foreground, with an empty list of storages, a u32 of FFFFFFFF (a list of none when the buffer cannot hold
-  ;; it, said once)
-  (get-applet-info
-   (progn (setq applet-id nifm-applet-net-connect library-applet-mode 0 size 0)
-          (if (or (= data 0) (< data-size 4))
-              (when (ipc-say-once #x6E1F0000)
-                (ipc-say 1 "nifm: GetAppletInfo's buffer holds " (udec data-size)
-                         " bytes, under the 4 of an empty list: the list is 0 bytes"))
-              (progn (ww32 data #xFFFFFFFF) (setq size 4)))
-          rc-ok)))
+(defipc-command "nn::nifm::detail::IScanRequest" 1 "IsProcessing"
+  :outs ((processing b8))
+  :stub t)
+
+(defipc-command "nn::nifm::detail::IScanRequest" 2 "GetResult"
+  :stub t)
+
+(defipc-command "nn::nifm::detail::IScanRequest" 3 "GetSystemEventReadableHandle"
+  :out-handles ((event copy))
+  (progn (setq event (event-give 1)) (if (= event 0) rc-out-of-handles rc-ok)))
+
+(defipc-command "nn::nifm::detail::IRequest" 0 "GetRequestState"
+  :outs ((state i32))
+  (setq state (if (nifm-online-p) (aref *nifm-state* (aref *obj-data* self)) nifm-req-invalid))
+  rc-ok)
+
+(defipc-command "nn::nifm::detail::IRequest" 1 "GetResult"
+  (if (and (nifm-online-p) (/= (aref *nifm-state* (aref *obj-data* self)) nifm-req-invalid))
+      rc-ok
+      rc-nifm-no-internet))
+
+(defipc-command "nn::nifm::detail::IRequest" 2 "GetSystemEventReadableHandles"
+  :out-handles ((state-event copy) (other-event copy))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (setq state-event (event-new-handle (aref *nifm-ev* (* 2 s)))
+          other-event (event-new-handle (aref *nifm-ev* (+ (* 2 s) 1))))
+    (if (or (= state-event 0) (= other-event 0)) rc-out-of-handles rc-ok)))
+
+(defipc-command "nn::nifm::detail::IRequest" 3 "Cancel"
+  (setf (aref *nifm-state* (aref *obj-data* self)) nifm-req-invalid) rc-ok)
+
+;; the host is connected already, so it is accepted at once; offline it is refused at once. The state event
+;; says so either way
+(defipc-command "nn::nifm::detail::IRequest" 4 "Submit"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (setf (aref *nifm-state* s) (if (nifm-online-p) nifm-req-accepted nifm-req-invalid))
+    (event-signal (aref *nifm-ev* (* 2 s)))
+    rc-ok))
+
+(defipc-command "nn::nifm::detail::IRequest" 5 "SetRequirement"
+  :args ((requirement "nn::nifm::Requirement"))
+  :stub t)
+
+(defipc-command "nn::nifm::detail::IRequest" 6 "SetRequirementPreset"
+  :args ((preset i32))
+  :stub t)
+
+(defipc-command "nn::nifm::detail::IRequest" 11 "SetConnectionConfirmationOption"
+  :args ((option i8))
+  :stub t)
+
+;; the applet that tells the player why a request was refused: the network connection applet in the
+;; foreground, with an empty list of storages, a u32 of FFFFFFFF (a list of none when the buffer cannot hold
+;; it, said once)
+(defipc-command "nn::nifm::detail::IRequest" 21 "GetAppletInfo"
+  :args ((theme-color u32))
+  :buffers ((data #x6))
+  :outs ((applet-id u32) (library-applet-mode u32) (size u32))
+  (progn (setq applet-id nifm-applet-net-connect library-applet-mode 0 size 0)
+         (if (or (= data 0) (< data-size 4))
+             (when (ipc-say-once #x6E1F0000)
+               (ipc-say 1 "nifm: GetAppletInfo's buffer holds " (udec data-size)
+                        " bytes, under the 4 of an empty list: the list is 0 bytes"))
+             (progn (ww32 data #xFFFFFFFF) (setq size 4)))
+         rc-ok))

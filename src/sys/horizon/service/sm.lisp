@@ -6,7 +6,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interface is sm.swipc's (src/sys/horizon/ipc/gen/ifaces.lisp). A name is 1 to 8
+;;;; The interface is declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's sm.swipc first declared it (src/sys/horizon/ipc/ifaces.lisp). A name is 1 to 8
 ;;;; characters, NUL-padded, with nothing after the first NUL; another is
 ;;;; InvalidServiceName.
 ;;;;
@@ -76,31 +77,45 @@
         (t (ipc-say 1 "sm: the program unregisters " (sm-say-name w) ", which the kit serves: NotAllowed")
            rc-sm-not-allowed)))
 
-(defservice sm "nn::sm::detail::IUserInterface"
-  (get-service-handle
-   (let ((w (sm-name name)))
-     (if (= w 0)
-         rc-sm-invalid-name
-         (let ((iface (service-iface w)))
-           (when (and (= iface 0) (ipc-say-once (logand w #xFFFFFFFF)))
-             (ipc-say 1 "sm: the service " (sm-say-name w) " is not here: a stand-in answers its commands"))
-           (when (= iface 0) (ipc-not-served-record w))
-           (let ((o (obj-new iface w)))
-             (if (= o obj-max)
-                 (progn (ipc-say 1 "sm: all " (udec obj-max) " service objects are in use") rc-out-of-handles)
-                 (progn (setq session (session-new o))
-                        (if (= session 0) rc-out-of-handles rc-ok))))))))
-  (register-service
-   (cond ((= *rq-tipc* 0) (sm-register (sm-name name) is-light max-sessions))
-         ((not (sm-tipc-shaped)) (ipc-bad-request self))
-         ((or (= *rq-raw-size* 16) (= *rq-raw-size* 20))
-          (let ((off (- *rq-raw-size* 16)))
-            (sm-register (sm-name (+ *rq-raw* off)) (raw-read (+ off 12) 1)
-                         (sext 32 (wrap 32 (raw-read (+ off 8) 4))))))
-         (t (ipc-bad-request self))))
-  (unregister-service
-   (cond ((= *rq-tipc* 0) (sm-unregister (sm-name name)))
-         ((not (sm-tipc-shaped)) (ipc-bad-request self))
-         ((or (= *rq-raw-size* 8) (= *rq-raw-size* 12))
-          (sm-unregister (sm-name (+ *rq-raw* (- *rq-raw-size* 8)))))
-         (t (ipc-bad-request self)))))
+(defipc-command "nn::sm::detail::IUserInterface" 0 "RegisterClient"
+  :args ((pid pid))
+  :stub t)
+
+(defipc-command "nn::sm::detail::IUserInterface" 1 "GetServiceHandle"
+  :args ((name "nn::sm::ServiceName"))
+  :out-handles ((session move))
+  (let ((w (sm-name name)))
+    (if (= w 0)
+        rc-sm-invalid-name
+        (let ((iface (service-iface w)))
+          (when (and (= iface 0) (ipc-say-once (logand w #xFFFFFFFF)))
+            (ipc-say 1 "sm: the service " (sm-say-name w) " is not here: a stand-in answers its commands"))
+          (when (= iface 0) (ipc-not-served-record w))
+          (let ((o (obj-new iface w)))
+            (if (= o obj-max)
+                (progn (ipc-say 1 "sm: all " (udec obj-max) " service objects are in use") rc-out-of-handles)
+                (progn (setq session (session-new o))
+                       (if (= session 0) rc-out-of-handles rc-ok))))))))
+
+(defipc-command "nn::sm::detail::IUserInterface" 2 "RegisterService"
+  :args ((name "nn::sm::ServiceName") (is-light b8) (max-sessions i32))
+  :out-handles ((port move))
+  (cond ((= *rq-tipc* 0) (sm-register (sm-name name) is-light max-sessions))
+        ((not (sm-tipc-shaped)) (ipc-bad-request self))
+        ((or (= *rq-raw-size* 16) (= *rq-raw-size* 20))
+         (let ((off (- *rq-raw-size* 16)))
+           (sm-register (sm-name (+ *rq-raw* off)) (raw-read (+ off 12) 1)
+                        (sext 32 (wrap 32 (raw-read (+ off 8) 4))))))
+        (t (ipc-bad-request self))))
+
+(defipc-command "nn::sm::detail::IUserInterface" 3 "UnregisterService"
+  :args ((name "nn::sm::ServiceName"))
+  (cond ((= *rq-tipc* 0) (sm-unregister (sm-name name)))
+        ((not (sm-tipc-shaped)) (ipc-bad-request self))
+        ((or (= *rq-raw-size* 8) (= *rq-raw-size* 12))
+         (sm-unregister (sm-name (+ *rq-raw* (- *rq-raw-size* 8)))))
+        (t (ipc-bad-request self))))
+
+(defipc-command "nn::sm::detail::IUserInterface" 4 "DetachClient"
+  :args ((pid pid))
+  :stub t)

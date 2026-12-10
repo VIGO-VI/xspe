@@ -4,8 +4,8 @@
 ;;;; Ported from ScarletNX's src/nx/hle/services/misc.c ([SCARLETNX]; at
 ;;;; 6954af42), which fills the buffer from the host's generator.
 ;;;;
-;;;; The interfaces are misc.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's misc.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * csrng's GenerateRandomBytes (B buffer) and spl's (C buffer) fill
 ;;;;     the whole buffer. The bytes are RAND64's (rand.lisp), eight from
@@ -25,8 +25,15 @@
       (setq w (ash w -8))))
   rc-ok)
 
-(defservice csrng "nn::spl::detail::IRandomInterface"
-  (generate-random-bytes (if (= data 0) rc-ok (spl-random-bytes data data-size))))
+(defipc-command "nn::spl::detail::IRandomInterface" 0 "GenerateRandomBytes"
+  :buffers ((data #x6))
+  (if (= data 0) rc-ok (spl-random-bytes data data-size)))
 
-(defservice splgen "nn::spl::detail::IGeneralInterface"
-  (generate-random-bytes (if (= data 0) rc-ok (spl-random-bytes data data-size))))
+(defipc-command "nn::spl::detail::IGeneralInterface" 0 "GetConfig"
+  :args ((config-item u32))
+  :outs ((value u64))
+  :stub t)
+
+(defipc-command "nn::spl::detail::IGeneralInterface" 7 "GenerateRandomBytes"
+  :buffers ((data #xA))
+  (if (= data 0) rc-ok (spl-random-bytes data data-size)))

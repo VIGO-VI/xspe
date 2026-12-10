@@ -1,30 +1,29 @@
-;;;; iface.lisp - the forms of the interface table (DEFIPC-INTERFACE) and of a service's bodies (DEFSERVICE).
+;;;; iface.lisp - the declarations of the IPC interfaces and commands (DEFIPC-INTERFACE, DEFIPC-COMMAND).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;; Copyright 2026 the ScarletNX contributors
 ;;;;
-;;;; tools/swipcgen writes gen/ifaces.lisp from ScarletNX's .swipc files
-;;;; ([SCARLETNX]; the language is SwIPC's, docs/platforms/nx/ipc.md there),
-;;;; one form for each interface, read here at transpile time:
+;;;; The interfaces and their commands are declared in Lisp (README.md, "Declarations"): DEFIPC-INTERFACE
+;;;; (ifaces.lisp, service/stubs), DEFIPC-TYPE, and DEFIPC-COMMAND where the command's body is
+;;;; (src/sys/horizon/service). The macros build the table at transpile time, one entry for each interface:
 ;;;;
-;;;;   (defipc-interface "nn::sm::detail::IUserInterface"
-;;;;     :services (("sm:" NAME-WORD) ...) :fallback "stub_ok"
-;;;;     :commands ((ID lisp-name "Name" :stub 0|1 :unsorted 0|1 :pid :na :nb :nx
+;;;;   ("nn::sm::detail::IUserInterface"
+;;;;    (:services (("sm:" NAME-WORD) ...) :fallback "stub_ok" :prefix "sm"
+;;;;     :commands ((ID lisp-name "Name" :stub 0|1 :unsorted 0|1 [:unserved 1] [:nosig 1] :pid :na :nb :nx
 ;;;;                 :ncopy :in-objs :in-size :tipc-in-size :out-size
-;;;;                 :args ((lisp-name "name" :in|:out KIND . PLIST) ...)) ...))
+;;;;                 :args ((lisp-name "name" :in|:out KIND . PLIST) ...)) ...)))
 ;;;;
 ;;;; An interface's number is its place in the table, from 1 (0 is the
-;;;; stand-in for a service the kit does not have). The generator lays each
-;;;; command out as the SDK's service framework does: the counts the request
-;;;; must send, the raw sizes, and each argument's place.
-;;;;
-;;;;   (defservice prefix "Interface" (lisp-name body...) ...)
+;;;; stand-in for a service the kit does not have). DEFIPC-COMMAND lays each
+;;;; command out as the SDK's service framework does (the rules of ScarletNX's
+;;;; tools/swipc, [SCARLETNX]): the counts the request must send, the raw
+;;;; sizes, and each argument's place.
 ;;;;
 ;;;;   (defipc-alias "time:u" "Interface")   another service name of an interface
 ;;;;   (defipc-fallback "name" function)     a service's answer to the commands
-;;;;                                         that an interface with @fallback(name)
+;;;;                                         that an interface with that :fallback
 ;;;;                                         does not declare
 ;;;;
-;;;; DEFSERVICE defines for each command named the function PREFIX-LISP-NAME of one
+;;;; A DEFIPC-COMMAND with a body defines the function PREFIX-LISP-NAME of one
 ;;;; argument, SELF (the object), that unpacks the request, runs the body and
 ;;;; packs the reply. The body's value is the command's result (0, or a
 ;;;; Result). It sees, as variables of their names (in PREFIX's package):
@@ -47,7 +46,7 @@
 ;;;;
 ;;;; Objects and handles out go into the reply whatever the result, and the
 ;;;; reply drops a failed request's (respond); the raw outputs only with
-;;;; success. A command with no DEFSERVICE body is answered by
+;;;; success. A command with no body is answered by
 ;;;; dispatch.lisp: a @stub with success and zeros, another with the same,
 ;;;; counted and said once (*IPC-TODO*).
 
@@ -61,17 +60,11 @@
 
   (defun iface-entry (name)
     (or (find name *ipc-ifaces* :key #'first :test #'string=)
-        (error "DEFSERVICE: no interface ~A in the table" name)))
+        (error "IPC: no interface ~A in the table (DEFIPC-INTERFACE)" name)))
 
   (defun iface-number (name)
     "the interface's number, from 1"
     (+ 1 (position name *ipc-ifaces* :key #'first :test #'string=)))
-
-  (defun iface-command (name cmd)
-    "the command CMD (a symbol) of interface NAME"
-    (or (find (symbol-name cmd) (getf (second (iface-entry name)) :commands)
-              :key (lambda (c) (symbol-name (second c))) :test #'string=)
-        (error "DEFSERVICE: no command ~A in ~A" cmd name)))
 
   (defun ipc-body (name id)
     (cdr (cdr (find-if (lambda (b) (and (string= (first b) name) (= (second b) id))) *ipc-bodies*))))
@@ -222,7 +215,7 @@ native_window and native_window_size)"
 (defmacro defipc-alias (service name)
   "the service SERVICE (a string, 8 characters at most) is served by the
    interface NAME too, as ScarletNX's services.c registers a name that its
-   .swipc file does not give"
+   declaration does not give"
   (iface-entry name)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (unless (find ,service *ipc-aliases* :key #'first :test #'string=)
@@ -236,26 +229,13 @@ native_window and native_window_size)"
      (setq *ipc-fallbacks* (cons (cons ,fallback ',fn) (remove ,fallback *ipc-fallbacks* :key #'car :test #'string=)))
      nil))
 
-(defmacro defservice (prefix name &body commands)
-  (let ((defs nil))
-    (dolist (c commands)
-      (let ((entry (iface-command name (first c))))
-        (when (eql (getf (nthcdr 3 entry) :nosig) 1)
-          (error "DEFSERVICE: ~A of ~A has no known arguments (:nosig): declare its prototype first" (first c) name))
-        (multiple-value-bind (fn form) (service-command-form prefix entry (rest c))
-          (setq *ipc-bodies* (cons (list* name (first entry) fn)
-                                   (remove-if (lambda (b) (and (string= (first b) name) (= (second b) (first entry))))
-                                              *ipc-bodies*)))
-          (push form defs))))
-    `(progn ,@(nreverse defs) nil)))
-
 ;;; ---- the declarations of the Lisp files: DEFIPC-TYPE, DEFIPC-COMMAND ---------------------------------------------
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *ipc-types* nil "((\"name\" . type) ...): the DEFIPC-TYPE forms, a type as IPC-TYPE-OF gives it")
 
   (defun ipc-lisp-name (in)
-    "a C or SDK name as a Lisp one, as tools/swipcgen wrote it: GetServiceHandle get-service-handle"
+    "a C or SDK name as a Lisp one, as ScarletNX's tools/swipc writes it: GetServiceHandle get-service-handle"
     (let ((out nil) (n (length in)))
       (dotimes (i n)
         (let ((c (char in i)) (prev (if (> i 0) (char in (1- i)) #\Space))
@@ -441,8 +421,9 @@ native_window and native_window_size)"
                 (ipc-struct-type (rest spec))
                 (ipc-type-of spec))))
     `(eval-when (:compile-toplevel :load-toplevel :execute)
-       (unless (assoc ,name *ipc-types* :test #'string=)
-         (push (cons ,name ',ty) *ipc-types*))
+       (let ((old (assoc ,name *ipc-types* :test #'string=)))
+         (cond ((null old) (push (cons ,name ',ty) *ipc-types*))
+               ((not (equal (cdr old) ',ty)) (error "IPC: the type ~A is declared twice" ,name))))
        nil)))
 
 (defmacro defipc-command (iface id name &rest plist-and-body)
@@ -454,16 +435,22 @@ native_window and native_window_size)"
      :objects ((VAR \"Interface\") ...)  the objects in
      :outs ((VAR TYPE) ...)          the raw outputs
      :out-handles ((VAR copy|move) ...), :out-objects ((VAR \"Interface\") ...)
-     :stub t, :unsorted t, :unserved t, :nosig t (as the .swipc decorators)
-     :firmware \"...\", :layout \"...\": where the declaration came from (dropped)"
+     :stub t, :unsorted t, :unserved t, :nosig t (iface.lisp's header)
+     :firmware \"...\", :layout \"...\", :note \"...\": where the declaration came from (dropped)
+   A body is the function PREFIX-LISP-NAME, PREFIX the interface's :prefix in this file's package (the header)"
   (let ((plist nil) (body plist-and-body))
     (loop while (and body (keywordp (first body)))
           do (setq plist (append plist (list (first body) (second body))) body (cddr body)))
+    (when (and body (getf plist :nosig))
+      (error "IPC: ~A ~A has no known arguments (:nosig): declare its prototype first" iface name))
     (let ((entry (ipc-command-entry iface id name plist)))
       (ipc-add-command iface entry)
       (if body
           (multiple-value-bind (fn form)
-              (service-command-form (intern (format nil "IPC/~A" iface) *package*) entry body)
+              (service-command-form (let ((p (getf (second (iface-entry iface)) :prefix)))
+                                      (unless p (error "IPC: ~A ~A has a body: no :prefix" iface name))
+                                      (intern (string-upcase p) *package*))
+                                    entry body)
             (setq *ipc-bodies* (cons (list* iface id fn)
                                      (remove-if (lambda (b) (and (string= (first b) iface) (= (second b) id)))
                                                 *ipc-bodies*)))

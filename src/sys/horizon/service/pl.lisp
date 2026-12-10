@@ -7,8 +7,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interface is pl.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interface is declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's pl.swipc first declared it (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;; The shared memory is the console's size, 0x1100000 bytes, which the SDK
 ;;;; maps whole: the kernel's large slot (src/sys/horizon/kernel/shmem.lisp;
@@ -146,27 +146,56 @@
       (ww32 (+ sizes (* 4 i)) (aref *pl-size* i)))
     n))
 
-(defservice pl "nn::pl::detail::IPlatformServiceManager"
-  (request-load rc-ok)
-  (get-load-state (setq state +pl-loaded+) rc-ok)
-  (get-size (setq size (pl-font-size font-type)) rc-ok)
-  (get-shared-memory-address-offset (setq offset (pl-font-off font-type)) rc-ok)
-  (get-shared-memory-native-handle
-   (setq shared-memory (pl-handle))
-   (if (= shared-memory 0) rc-out-of-handles rc-ok))
-  (get-shared-font-in-order-of-priority
-   (setq count (pl-in-order font-codes font-codes-size offsets offsets-size sizes sizes-size) loaded 1)
-   rc-ok)
-  (get-shared-font-in-order-of-priority-for-system
-   (setq count (pl-in-order font-codes font-codes-size offsets offsets-size sizes sizes-size) loaded 1)
-   rc-ok)
-  (get-built-in-font-shared-memory
-   (setq size +pl-shm-size+ shared-memory (pl-handle))
-   (if (= shared-memory 0) rc-out-of-handles rc-ok))
-  (get-built-in-font-data
-   (when (/= (pl-font-size font-type) 0)
-     (setq found 1)
-     (out-put data 1 1)
-     (out-put (+ data 4) 4 (pl-font-off font-type))
-     (out-put (+ data 8) 4 (pl-font-size font-type)))
-   rc-ok))
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 0 "RequestLoad"
+  :args ((font-type u32))
+  rc-ok)
+
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 1 "GetLoadState"
+  :args ((font-type u32))
+  :outs ((state u32))
+  (setq state +pl-loaded+) rc-ok)
+
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 2 "GetSize"
+  :args ((font-type u32))
+  :outs ((size u32))
+  (setq size (pl-font-size font-type)) rc-ok)
+
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 3 "GetSharedMemoryAddressOffset"
+  :args ((font-type u32))
+  :outs ((offset u32))
+  (setq offset (pl-font-off font-type)) rc-ok)
+
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 4 "GetSharedMemoryNativeHandle"
+  :out-handles ((shared-memory copy))
+  (setq shared-memory (pl-handle))
+  (if (= shared-memory 0) rc-out-of-handles rc-ok))
+
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 5 "GetSharedFontInOrderOfPriority"
+  :args ((language-code "nn::settings::LanguageCode"))
+  :buffers ((font-codes #x6 (bytes 4)) (offsets #x6 (bytes 4)) (sizes #x6 (bytes 4)))
+  :outs ((loaded b8) (count u32))
+  (setq count (pl-in-order font-codes font-codes-size offsets offsets-size sizes sizes-size) loaded 1)
+  rc-ok)
+
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 6 "GetSharedFontInOrderOfPriorityForSystem"
+  :args ((language-code "nn::settings::LanguageCode"))
+  :buffers ((font-codes #x6 (bytes 4)) (offsets #x6 (bytes 4)) (sizes #x6 (bytes 4)))
+  :outs ((loaded b8) (count u32))
+  (setq count (pl-in-order font-codes font-codes-size offsets offsets-size sizes sizes-size) loaded 1)
+  rc-ok)
+
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 2000 "GetBuiltInFontSharedMemory"
+  :outs ((size u32))
+  :out-handles ((shared-memory copy))
+  (setq size +pl-shm-size+ shared-memory (pl-handle))
+  (if (= shared-memory 0) rc-out-of-handles rc-ok))
+
+(defipc-command "nn::pl::detail::IPlatformServiceManager" 2010 "GetBuiltInFontData"
+  :args ((font-type u8) (flag b8))
+  :outs ((found b8) (data (bytes #xC 4)))
+  (when (/= (pl-font-size font-type) 0)
+    (setq found 1)
+    (out-put data 1 1)
+    (out-put (+ data 4) 4 (pl-font-off font-type))
+    (out-put (+ data 8) 4 (pl-font-size font-type)))
+  rc-ok)

@@ -6,8 +6,9 @@
 ;;;; layout is the one ScarletNX takes from Eden's PR #4588 (GPL-2.0-or-later):
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;;
-;;;; The interfaces are gsv.swipc's and native_video.swipc's (copies of
-;;;; ScarletNX's, here; src/sys/horizon/ipc/gen/ifaces.lisp). gsv is a TIPC
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's gsv.swipc and native_video.swipc first declared them
+;;;; (src/sys/horizon/ipc/ifaces.lisp). gsv is a TIPC
 ;;;; service that has no name: am's ISelfController GetGraphicsSupervisor
 ;;;; (2000) gives a session to its UserSession (below, with the other
 ;;;; ISelfController bodies in am.lisp). Only the Switch 2 has command 2000:
@@ -475,221 +476,477 @@
                          " -> UnknownMethodId"))
               rc-sf-unknown-method)))
 
-(defservice amself "nn::am::service::ISelfController"
-  (get-graphics-supervisor (am-graphics-supervisor session)))
+(defipc-command "nn::am::service::ISelfController" 2000 "GetGraphicsSupervisor"
+  :out-handles ((session copy))
+  (am-graphics-supervisor session))
 
-(defservice gsvu "nn::gsv::UserSession"
-  (boot-with-remote-memory rc-ok)
-  (set-current-process-handle rc-ok)
-  (create-context rc-ok)
-  (create-native-memory
-   (let ((size (wr64 (+ request 4))))
-     (declare (type (unsigned-byte 64) size))
-     (cond ((or (= size 0) (/= (logand size #xFFF) 0)) rc-invalid-size)
-           ((>= (+ *gsv-memories* 1) gsv-handles) rc-invalid-current-memory)
-           (t (setq *gsv-memories* (+ *gsv-memories* 1) memory-handle *gsv-memories*)
-              (setf (aref *gsv-mem-size* memory-handle) size (aref *gsv-mem-cpu* memory-handle) 0)
-              rc-ok))))
-  (destroy-native-memory
-   (when (< memory-handle gsv-handles)
-     (setf (aref *gsv-mem-size* memory-handle) 0 (aref *gsv-mem-cpu* memory-handle) 0
-           (aref *gsv-mem-bound* memory-handle) 0))
-   rc-ok)
-  (bind-native-memory-to-cpu
-   (if (= (wr64 offset) 0) (gsv-bind memory-handle (wr64 address) (wr64 size)) rc-invalid-current-memory))
-  (boot-native-memory-management (setq attributes 0) rc-ok)
-  (get-post-boot-mode (setq mode 0) rc-ok)
-  (create-syncpt-context rc-ok)
-  (initialize-syncpt-context (gsv-session session "nn::gsv::SyncptSession"))
-  (bind-syncpoint-memory (gsv-bind-syncpoint-memory rw ro request-event completed-event))
-  (create-display-context rc-ok)
-  (finalize-display-context rc-ok)
-  (initialize-display-context (gsv-session session "nn::vi2::IVi2Session"))
-  (set-display-layer-image
-   (if (and (/= layer-id 0) (/= image-handle 0) (<= image-handle *gsv-images*)) rc-ok rc-invalid-current-memory))
-  (create-gpu-context rc-ok)
-  (initialize-gpu-context rc-ok)
-  (bind-native-memory (gsv-bind (wr32 request) (wr64 (+ request 4)) (wr64 (+ request 12))))
-  (create-native-image
-   (let ((m (wr32 (+ request #x44))))
-     (declare (type (unsigned-byte 32) m))
-     (if (not (gsv-memory-p m))
-         rc-invalid-current-memory
-         (let ((first (gsv-images-reserve 1)))
-           (declare (type (unsigned-byte 32) first))
-           (if (= first 0)
-               rc-invalid-current-memory
-               (progn
-                 (setf (aref *gsv-img-mem* first) m
-                       (aref *gsv-img-bhl* first) (wr32 (+ request #x10))
-                       (aref *gsv-img-pitch* first) (wrap 32 (* (wr32 (+ request #x14)) 64)))
-                 (setq image-handle first)
-                 rc-ok))))))
-  (exists-address-space rc-ok)
-  (calculate-native-image-size
-   (setq size (gsv-image-size preference))
-   (if (= size 0) rc-invalid-size rc-ok))
-  (create-gpu-session-with-remote-memory (gsv-session session "nn::gsv::GpuSession"))
-  ;; nn::camera::sdk::CreateCameraContext sends 601, then 602, and a game stops if they fail: the context exists
-  ;; whether or not a camera does
-  (create-camera-context rc-ok)
-  (initialize-camera-context (gsv-session session "nn::gsv::CameraSession"))
-  (destroy-camera-context rc-ok)
-  (initialize-video-decoder rc-ok)
-  (finalize-video-decoder rc-ok)
-  (open-video-decoder-context (gsv-session context "nn::gsv::INativeVideoContext" 0))
-  (open-video-decoder-context-with-flag (gsv-session context "nn::gsv::INativeVideoContext" 0))
-  (open-video-decoder-context-with-version (gsv-session context "nn::gsv::INativeVideoContext" 0))
-  (initialize-video-encoder rc-ok)
-  (finalize-video-encoder rc-ok)
-  (open-video-encoder-context (gsv-session context "nn::gsv::INativeVideoContext" 1))
-  (create-video-image-pool (gsv-pool-answer image (preference count memory-handle)))
-  (destroy-video-image-pool (gsv-pool-destroy image))
-  (query-video-image (gsv-cpu-descriptor image descriptor))
-  (calculate-video-image-requirements (gsv-requirements size alignment preference count))
-  (create-chat-context rc-ok)
-  (initialize-chat-context (gsv-session session "nn::gsv::ChatSession"))
-  (destroy-chat-context rc-ok)
-  (create-chat-image-pool (gsv-pool-answer image (preference count memory-handle)))
-  (destroy-chat-image-pool (gsv-pool-destroy image))
-  (calculate-chat-image-requirements (gsv-requirements size alignment preference count))
-  (create-graphics-frame-context rc-ok)
-  (initialize-graphics-frame-context rc-ok)
-  (open-graphics-frame-session (gsv-session session "nn::gsv::GraphicsFrameSession"))
-  (create-nv-drv2-user-session-with-remote-memory (gsv-session session "nns::nvdrv::INvDrvServices"))
-  (calculate-inter-module-image-requirements
-   (setq size (gsv-image-size-n preference count) alignment 4096)
-   (if (= size 0) rc-invalid-size rc-ok)))
+(defipc-command "nn::gsv::UserSession" 4 "BootWithRemoteMemory"
+  :args ((aruid u64) (version u64) (reserved0 u64) (reserved1 u64) (reserved2 u64) (usage u64))
+  :handles ((process copy))
+  rc-ok)
 
-(defservice gsvcam "nn::gsv::CameraSession"
-  ;; the device handle of the camera that NAME names ("Default"), which the SDK gives back in its calls on that
-  ;; camera: none comes while no camera is plugged in, so the value is the session's choice
-  (initialize (setq device 0) rc-ok)
-  (finalize rc-ok)
-  ;; the module attaches it as a system event as it starts: with no camera, nothing changes to signal it
-  (get-event (gsv-event event 0)))
+(defipc-command "nn::gsv::UserSession" 11 "SetCurrentProcessHandle"
+  :handles ((process copy))
+  rc-ok)
 
-(defservice gsvframe "nn::gsv::GraphicsFrameSession"
-  (ping (setq echo token) rc-ok)
-  ;; the GPU time the application used between two points, which nothing here measures
-  (query-application-gpu-time-span (setq span 0) rc-ok))
+(defipc-command "nn::gsv::UserSession" 101 "CreateContext"
+  rc-ok)
 
-(defservice gsvchat "nn::gsv::ChatSession"
-  (get-event-id (setq id 0) rc-ok)
-  (get-event (gsv-event event 0)))
+(defipc-command "nn::gsv::UserSession" 111 "CreateNativeMemory"
+  :args ((request (bytes #xC 1)))
+  :outs ((memory-handle u32))
+  (let ((size (wr64 (+ request 4))))
+    (declare (type (unsigned-byte 64) size))
+    (cond ((or (= size 0) (/= (logand size #xFFF) 0)) rc-invalid-size)
+          ((>= (+ *gsv-memories* 1) gsv-handles) rc-invalid-current-memory)
+          (t (setq *gsv-memories* (+ *gsv-memories* 1) memory-handle *gsv-memories*)
+             (setf (aref *gsv-mem-size* memory-handle) size (aref *gsv-mem-cpu* memory-handle) 0)
+             rc-ok))))
 
-(defservice gsvsync "nn::gsv::SyncptSession"
-  (ping (setq echoed-tick tick) rc-ok)
-  (allocate-syncpoint (setq id (nv-syncpt-alloc)) rc-ok)
-  (set-syncpoint-limit rc-ok)
-  (get-event
-   (if (>= slot gsv-sync-waits)
-       rc-out-of-handles
-       (progn
-         (when (/= (aref *gsv-sync-ev* slot) event-max)
-           (event-unref (aref *gsv-sync-ev* slot)))
-         (let ((e (event-new 0)))
-           (declare (type (unsigned-byte 32) e))
-           (if (= e event-max)
-               (progn (setf (aref *gsv-sync-ev* slot) event-max) rc-out-of-handles)
-               (let ((h (event-new-handle e)))
-                 (declare (type (unsigned-byte 32) h))
-                 (if (= h 0)
-                     (progn (event-unref e) (setf (aref *gsv-sync-ev* slot) event-max) rc-out-of-handles)
-                     (progn (setf (aref *gsv-sync-ev* slot) e) (setq event h) rc-ok))))))))
-  (query-counter
-   (setq value (maxwell-syncpt-read (wrap 32 (lognot id))) reserved 0)
-   rc-ok)
-  (arm-wait
-   (let ((slot (wr32 request))
-         (sp (wrap 32 (lognot (wr32 (+ request 4)))))
-         (thresh (wr32 (+ request 8))))
-     (declare (type (unsigned-byte 32) slot sp thresh))
-     (if (>= slot gsv-sync-waits)
-         rc-out-of-handles
-         (let ((e (aref *gsv-sync-ev* slot)))
-           (declare (type (unsigned-byte 32) e))
-           (setf (aref *gsv-sync-id* slot) sp
-                 (aref *gsv-sync-thresh* slot) thresh)
-           (when (/= e event-max) (event-clear e))
-           (if (maxwell-syncpt-reached-p sp thresh)
-               (progn
-                 (setf (aref *gsv-sync-armed* slot) 0)
-                 (when (/= e event-max) (event-signal e)))
-               (setf (aref *gsv-sync-armed* slot) 1))
-           rc-ok))))
-  (cancel-wait
-   (if (>= slot gsv-sync-waits)
-       rc-out-of-handles
-       (let ((e (aref *gsv-sync-ev* slot)))
-         (declare (type (unsigned-byte 32) e))
-         (setf (aref *gsv-sync-armed* slot) 0)
-         (when (/= e event-max) (event-signal e))
-         rc-ok))))
+(defipc-command "nn::gsv::UserSession" 112 "DestroyNativeMemory"
+  :args ((memory-handle u32))
+  (when (< memory-handle gsv-handles)
+    (setf (aref *gsv-mem-size* memory-handle) 0 (aref *gsv-mem-cpu* memory-handle) 0
+          (aref *gsv-mem-bound* memory-handle) 0))
+  rc-ok)
 
-(defservice gsvgpu "nn::gsv::GpuSession"
-  (get-event-id-range (setq min-id 0 max-id 32) rc-ok)
-  (create-event (gsv-event event 1))
-  (request-k-user-worker-session rc-ok)
-  (get-k-user-worker-session (gsv-session session "nn::gsv::KUserWorkerSession"))
-  (create-gpu-address-space (setq address-space 1) rc-ok)
-  (create-graphics-device (setq device-type 1) rc-ok)
-  (get-user-partition-gpu-address (setq min-address #x8000000 max-address #xC000000000) rc-ok)
-  (get-gsv-partition-gpu-address (setq min-address #xC000000000 max-address #x10000000000) rc-ok)
-  (query-user-partition-gpu-address-range-list
-   (setq count 1)
-   (dotimes (k 8) (out-put (+ ranges (* k 8)) 8 0))
-   (out-put ranges 8 #x8000000)
-   (out-put (+ ranges 8) 8 #xC000000000)
-   rc-ok))
+(defipc-command "nn::gsv::UserSession" 114 "BindNativeMemoryToCpu"
+  :args ((memory-handle u32) (address (bytes 8 4)) (size (bytes 8 4)) (flags (bytes 8 4)) (offset (bytes 8 4)))
+  (if (= (wr64 offset) 0) (gsv-bind memory-handle (wr64 address) (wr64 size)) rc-invalid-current-memory))
 
-(defservice gsvkuser "nn::gsv::KUserWorkerSession"
-  (create-gpu-memory
-   (let ((start (wr64 request))
-         (end (wr64 (+ request 8))))
-     (declare (type (unsigned-byte 64) start end))
-     (if (or (> start end) (/= (logand start #xFFF) 0) (/= (logand end #xFFF) #xFFF)
-             (>= end (ash 1 +aspace-bits+)))
-         rc-invalid-address
-         (let ((size (+ (- end start) 1)))
-           (declare (type (unsigned-byte 64) size))
-           (cond ((not (vm-gpu-sharable-p start size)) rc-invalid-current-memory)
-                 ((>= (+ *gsv-gpu-memories* 1) gsv-handles) rc-invalid-current-memory)
-                 (t (setq *gsv-gpu-memories* (+ *gsv-gpu-memories* 1) memory-handle *gsv-gpu-memories*)
-                    (setf (aref *gsv-gpu-start* memory-handle) start
-                          (aref *gsv-gpu-end* memory-handle) (+ end 1))
-                    rc-ok))))))
-  (destroy-gpu-memory
-   (when (< memory-handle gsv-handles)
-     (setf (aref *gsv-gpu-start* memory-handle) 0 (aref *gsv-gpu-end* memory-handle) 0))
-   rc-ok)
-  (normal-map-gpu-memory4-k
-   (let ((as (wr32 request))
-         (gva (wr64 (+ request 4)))
-         (end (wr64 (+ request 12)))
-         (mem (wr32 (+ request 20)))
-         (off (wr64 (+ request 24))))
-     (declare (type (unsigned-byte 32) as mem) (type (unsigned-byte 64) gva end off))
-     (cond ((or (/= as 1) (= mem 0) (>= mem gsv-handles)
-                (<= (aref *gsv-gpu-end* mem) (aref *gsv-gpu-start* mem)))
-            rc-invalid-current-memory)
-           ((or (> gva end) (/= (logand gva #xFFF) 0) (/= (logand end #xFFF) #xFFF)
-                (>= end (ash 1 +gmmu-va-bits+)))
-            rc-invalid-address)
-           (t (let ((size (+ (- end gva) 1))
-                    (msize (- (aref *gsv-gpu-end* mem) (aref *gsv-gpu-start* mem))))
-                (declare (type (unsigned-byte 64) size msize))
-                (if (or (> off msize) (> size (- msize off)))
-                    rc-invalid-size
-                    (progn (gmmu-map gva (+ (aref *gsv-gpu-start* mem) off) size 0) rc-ok)))))))
-  (normal-modify-gpu-memory4-k rc-ok)
-  (normal-unmap-gpu-memory4-k rc-ok)
-  (create-sparse-region rc-ok)
-  (destroy-sparse-region rc-ok)
-  (execute-sparse-map-requests
-   (dotimes (i out-size) (ww8 (+ out i) 0))
-   (setq processed 0)
-   rc-ok))
+(defipc-command "nn::gsv::UserSession" 115 "BootNativeMemoryManagement"
+  :args ((mode u64))
+  :outs ((attributes u64))
+  (setq attributes 0) rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 126 "GetPostBootMode"
+  :outs ((mode u32))
+  (setq mode 0) rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 201 "CreateSyncptContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 202 "InitializeSyncptContext"
+  :out-handles ((session copy))
+  (gsv-session session "nn::gsv::SyncptSession"))
+
+(defipc-command "nn::gsv::UserSession" 204 "BindSyncpointMemory"
+  :args ((request (bytes #x18 1)))
+  :handles ((rw copy) (ro copy))
+  :out-handles ((request-event move) (completed-event move))
+  (gsv-bind-syncpoint-memory rw ro request-event completed-event))
+
+(defipc-command "nn::gsv::UserSession" 301 "CreateDisplayContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 303 "FinalizeDisplayContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 305 "InitializeDisplayContext"
+  :args ((version u64))
+  :out-handles ((session copy))
+  (gsv-session session "nn::vi2::IVi2Session"))
+
+(defipc-command "nn::gsv::UserSession" 315 "SetDisplayLayerImage"
+  :args ((layer-id u32) (image-handle u32))
+  (if (and (/= layer-id 0) (/= image-handle 0) (<= image-handle *gsv-images*)) rc-ok rc-invalid-current-memory))
+
+(defipc-command "nn::gsv::UserSession" 401 "CreateGpuContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 402 "InitializeGpuContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 423 "BindNativeMemory"
+  :args ((request (bytes #x30 1)))
+  (gsv-bind (wr32 request) (wr64 (+ request 4)) (wr64 (+ request 12))))
+
+(defipc-command "nn::gsv::UserSession" 426 "MapNativeImage"
+  :args ((image u32) (one u32) (address-space u32) (mode u8))
+  :outs ((first u64) (last u64) (descriptor "nn::gsv::VideoDescriptor") (flags u32))
+  :unsorted t)
+
+(defipc-command "nn::gsv::UserSession" 427 "UnmapNativeImage"
+  :args ((image u32) (address-space u32) (first u64) (last u64)))
+
+(defipc-command "nn::gsv::UserSession" 428 "QueryNativeImage"
+  :args ((image u32))
+  :outs ((first u64) (last u64) (descriptor "nn::gsv::VideoDescriptor") (flags u32))
+  :unsorted t)
+
+(defipc-command "nn::gsv::UserSession" 429 "CreateNativeImage"
+  :args ((request (bytes #x48 1)))
+  :outs ((image-handle u32))
+  (let ((m (wr32 (+ request #x44))))
+    (declare (type (unsigned-byte 32) m))
+    (if (not (gsv-memory-p m))
+        rc-invalid-current-memory
+        (let ((first (gsv-images-reserve 1)))
+          (declare (type (unsigned-byte 32) first))
+          (if (= first 0)
+              rc-invalid-current-memory
+              (progn
+                (setf (aref *gsv-img-mem* first) m
+                      (aref *gsv-img-bhl* first) (wr32 (+ request #x10))
+                      (aref *gsv-img-pitch* first) (wrap 32 (* (wr32 (+ request #x14)) 64)))
+                (setq image-handle first)
+                rc-ok))))))
+
+(defipc-command "nn::gsv::UserSession" 434 "ExistsAddressSpace"
+  :args ((address-space u32))
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 435 "CalculateNativeImageSize"
+  :args ((preference (bytes #x44 1)))
+  :outs ((size u64))
+  (setq size (gsv-image-size preference))
+  (if (= size 0) rc-invalid-size rc-ok))
+
+(defipc-command "nn::gsv::UserSession" 497 "CreateGpuSessionWithRemoteMemory"
+  :args ((version u64))
+  :out-handles ((session copy))
+  (gsv-session session "nn::gsv::GpuSession"))
+
+;; nn::camera::sdk::CreateCameraContext sends 601, then 602, and a game stops if they fail: the context exists
+;; whether or not a camera does
+(defipc-command "nn::gsv::UserSession" 601 "CreateCameraContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 602 "InitializeCameraContext"
+  :args ((version u64))
+  :out-handles ((session copy))
+  (gsv-session session "nn::gsv::CameraSession"))
+
+(defipc-command "nn::gsv::UserSession" 603 "DestroyCameraContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 901 "InitializeVideoDecoder"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 902 "OpenVideoDecoderContext"
+  :out-handles ((context move))
+  (gsv-session context "nn::gsv::INativeVideoContext" 0))
+
+(defipc-command "nn::gsv::UserSession" 903 "FinalizeVideoDecoder"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 905 "OpenVideoDecoderContextWithFlag"
+  :args ((flag u8))
+  :out-handles ((context move))
+  (gsv-session context "nn::gsv::INativeVideoContext" 0))
+
+(defipc-command "nn::gsv::UserSession" 906 "OpenVideoDecoderContextWithVersion"
+  :args ((flag u8) (version (bytes 8 4)))
+  :out-handles ((context move))
+  (gsv-session context "nn::gsv::INativeVideoContext" 0))
+
+(defipc-command "nn::gsv::UserSession" 911 "CreateVideoImagePool"
+  :args ((preference "nn::gsv::VideoImagePreference") (count u32) (memory-handle u32))
+  :outs ((image u32))
+  (gsv-pool-answer image (preference count memory-handle)))
+
+(defipc-command "nn::gsv::UserSession" 912 "DestroyVideoImagePool"
+  :args ((image u32))
+  (gsv-pool-destroy image))
+
+(defipc-command "nn::gsv::UserSession" 961 "QueryVideoImage"
+  :args ((image u32))
+  :outs ((descriptor "nn::gsv::VideoDescriptor"))
+  (gsv-cpu-descriptor image descriptor))
+
+(defipc-command "nn::gsv::UserSession" 991 "CalculateVideoImageRequirements"
+  :args ((preference "nn::gsv::VideoImagePreference") (count u32))
+  :outs ((size u64) (alignment u64))
+  (gsv-requirements size alignment preference count))
+
+(defipc-command "nn::gsv::UserSession" 1001 "InitializeVideoEncoder"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 1002 "OpenVideoEncoderContext"
+  :out-handles ((context move))
+  (gsv-session context "nn::gsv::INativeVideoContext" 1))
+
+(defipc-command "nn::gsv::UserSession" 1003 "FinalizeVideoEncoder"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 1201 "CreateChatContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 1202 "InitializeChatContext"
+  :out-handles ((session copy))
+  (gsv-session session "nn::gsv::ChatSession"))
+
+(defipc-command "nn::gsv::UserSession" 1203 "DestroyChatContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 1211 "CreateChatImagePool"
+  :args ((preference "nn::gsv::VideoImagePreference") (count u32) (memory-handle u32))
+  :outs ((image u32))
+  (gsv-pool-answer image (preference count memory-handle)))
+
+(defipc-command "nn::gsv::UserSession" 1212 "DestroyChatImagePool"
+  :args ((image u32))
+  (gsv-pool-destroy image))
+
+(defipc-command "nn::gsv::UserSession" 1291 "CalculateChatImageRequirements"
+  :args ((preference "nn::gsv::VideoImagePreference") (count u32))
+  :outs ((size u64) (alignment u64))
+  (gsv-requirements size alignment preference count))
+
+(defipc-command "nn::gsv::UserSession" 1101 "CreateGraphicsFrameContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 1102 "InitializeGraphicsFrameContext"
+  rc-ok)
+
+(defipc-command "nn::gsv::UserSession" 1111 "SetGraphicsFrameLengthMode"
+  :args ((mode u32))
+  :stub t)
+
+(defipc-command "nn::gsv::UserSession" 1112 "SetGraphicsFrameRestartMode"
+  :args ((mode u32))
+  :stub t)
+
+(defipc-command "nn::gsv::UserSession" 1113 "SetGraphicsFrameGpuTimesliceMode"
+  :args ((mode u32))
+  :stub t)
+
+(defipc-command "nn::gsv::UserSession" 1121 "OpenGraphicsFrameSession"
+  :out-handles ((session move))
+  (gsv-session session "nn::gsv::GraphicsFrameSession"))
+
+(defipc-command "nn::gsv::UserSession" 1402 "CreateNvDrv2UserSessionWithRemoteMemory"
+  :out-handles ((session copy))
+  (gsv-session session "nns::nvdrv::INvDrvServices"))
+
+(defipc-command "nn::gsv::UserSession" 1501 "CreateInterModuleImageContext"
+  :stub t)
+
+(defipc-command "nn::gsv::UserSession" 1502 "InitializeInterModuleImageContext"
+  :stub t)
+
+(defipc-command "nn::gsv::UserSession" 1510 "CalculateInterModuleImageRequirements"
+  :args ((preference (bytes #x40 4)) (count u32))
+  :outs ((size u64) (alignment u64))
+  (setq size (gsv-image-size-n preference count) alignment 4096)
+  (if (= size 0) rc-invalid-size rc-ok))
+
+;; the device handle of the camera that NAME names ("Default"), which the SDK gives back in its calls on that
+;; camera: none comes while no camera is plugged in, so the value is the session's choice
+(defipc-command "nn::gsv::CameraSession" 3 "Initialize"
+  :args ((name (bytes #x10 1)))
+  :outs ((device u64))
+  (setq device 0) rc-ok)
+
+(defipc-command "nn::gsv::CameraSession" 4 "Finalize"
+  rc-ok)
+
+;; the module attaches it as a system event as it starts: with no camera, nothing changes to signal it
+(defipc-command "nn::gsv::CameraSession" 21 "GetEvent"
+  :args ((id u32))
+  :out-handles ((event copy))
+  (gsv-event event 0))
+
+(defipc-command "nn::gsv::GraphicsFrameSession" 0 "Ping"
+  :args ((token u64))
+  :outs ((echo u64))
+  (setq echo token) rc-ok)
+
+;; the GPU time the application used between two points, which nothing here measures
+(defipc-command "nn::gsv::GraphicsFrameSession" 11 "QueryApplicationGpuTimeSpan"
+  :args ((first u64) (second u64))
+  :outs ((span u64))
+  (setq span 0) rc-ok)
+
+(defipc-command "nn::gsv::ChatSession" 1 "GetEventId"
+  :outs ((id u32))
+  (setq id 0) rc-ok)
+
+(defipc-command "nn::gsv::ChatSession" 11 "GetEvent"
+  :args ((id u32))
+  :out-handles ((event copy))
+  (gsv-event event 0))
+
+(defipc-command "nn::gsv::SyncptSession" 0 "Ping"
+  :args ((tick u64))
+  :outs ((echoed-tick u64))
+  (setq echoed-tick tick) rc-ok)
+
+(defipc-command "nn::gsv::SyncptSession" 1 "AllocateSyncpoint"
+  :outs ((id u32))
+  (setq id (nv-syncpt-alloc)) rc-ok)
+
+(defipc-command "nn::gsv::SyncptSession" 21 "SetSyncpointLimit"
+  :args ((id u32))
+  rc-ok)
+
+(defipc-command "nn::gsv::SyncptSession" 22 "GetEvent"
+  :args ((slot u32))
+  :out-handles ((event copy))
+  (if (>= slot gsv-sync-waits)
+      rc-out-of-handles
+      (progn
+        (when (/= (aref *gsv-sync-ev* slot) event-max)
+          (event-unref (aref *gsv-sync-ev* slot)))
+        (let ((e (event-new 0)))
+          (declare (type (unsigned-byte 32) e))
+          (if (= e event-max)
+              (progn (setf (aref *gsv-sync-ev* slot) event-max) rc-out-of-handles)
+              (let ((h (event-new-handle e)))
+                (declare (type (unsigned-byte 32) h))
+                (if (= h 0)
+                    (progn (event-unref e) (setf (aref *gsv-sync-ev* slot) event-max) rc-out-of-handles)
+                    (progn (setf (aref *gsv-sync-ev* slot) e) (setq event h) rc-ok))))))))
+
+(defipc-command "nn::gsv::SyncptSession" 103 "QueryCounter"
+  :args ((id u32))
+  :outs ((value u64) (reserved u32))
+  (setq value (maxwell-syncpt-read (wrap 32 (lognot id))) reserved 0)
+  rc-ok)
+
+(defipc-command "nn::gsv::SyncptSession" 201 "ArmWait"
+  :args ((request (bytes #x14 1)))
+  (let ((slot (wr32 request))
+        (sp (wrap 32 (lognot (wr32 (+ request 4)))))
+        (thresh (wr32 (+ request 8))))
+    (declare (type (unsigned-byte 32) slot sp thresh))
+    (if (>= slot gsv-sync-waits)
+        rc-out-of-handles
+        (let ((e (aref *gsv-sync-ev* slot)))
+          (declare (type (unsigned-byte 32) e))
+          (setf (aref *gsv-sync-id* slot) sp
+                (aref *gsv-sync-thresh* slot) thresh)
+          (when (/= e event-max) (event-clear e))
+          (if (maxwell-syncpt-reached-p sp thresh)
+              (progn
+                (setf (aref *gsv-sync-armed* slot) 0)
+                (when (/= e event-max) (event-signal e)))
+              (setf (aref *gsv-sync-armed* slot) 1))
+          rc-ok))))
+
+(defipc-command "nn::gsv::SyncptSession" 202 "CancelWait"
+  :args ((slot u32))
+  (if (>= slot gsv-sync-waits)
+      rc-out-of-handles
+      (let ((e (aref *gsv-sync-ev* slot)))
+        (declare (type (unsigned-byte 32) e))
+        (setf (aref *gsv-sync-armed* slot) 0)
+        (when (/= e event-max) (event-signal e))
+        rc-ok)))
+
+(defipc-command "nn::gsv::GpuSession" 11 "GetEventIdRange"
+  :outs ((min-id u32) (max-id u32))
+  (setq min-id 0 max-id 32) rc-ok)
+
+(defipc-command "nn::gsv::GpuSession" 12 "CreateEvent"
+  :args ((id u32))
+  :out-handles ((event copy))
+  (gsv-event event 1))
+
+(defipc-command "nn::gsv::GpuSession" 21 "RequestKUserWorkerSession"
+  :args ((id u32))
+  rc-ok)
+
+(defipc-command "nn::gsv::GpuSession" 22 "GetKUserWorkerSession"
+  :out-handles ((session copy))
+  (gsv-session session "nn::gsv::KUserWorkerSession"))
+
+(defipc-command "nn::gsv::GpuSession" 33 "CreateGpuAddressSpace"
+  :outs ((address-space u32))
+  (setq address-space 1) rc-ok)
+
+(defipc-command "nn::gsv::GpuSession" 41 "CreateGraphicsDevice"
+  :args ((name u64) (flags u64) (sdk-label u64))
+  :outs ((device-type u8))
+  (setq device-type 1) rc-ok)
+
+(defipc-command "nn::gsv::GpuSession" 201 "GetUserPartitionGpuAddress"
+  :args ((address-space u32))
+  :outs ((min-address u64) (max-address u64))
+  (setq min-address #x8000000 max-address #xC000000000) rc-ok)
+
+(defipc-command "nn::gsv::GpuSession" 202 "GetGsvPartitionGpuAddress"
+  :args ((address-space u32))
+  :outs ((min-address u64) (max-address u64))
+  (setq min-address #xC000000000 max-address #x10000000000) rc-ok)
+
+(defipc-command "nn::gsv::GpuSession" 203 "QueryUserPartitionGpuAddressRangeList"
+  :args ((address-space u32))
+  :outs ((count u64) (ranges (bytes #x40 8)))
+  (setq count 1)
+  (dotimes (k 8) (out-put (+ ranges (* k 8)) 8 0))
+  (out-put ranges 8 #x8000000)
+  (out-put (+ ranges 8) 8 #xC000000000)
+  rc-ok)
+
+(defipc-command "nn::gsv::KUserWorkerSession" 101 "CreateGpuMemory"
+  :args ((request (bytes #x18 1)))
+  :outs ((memory-handle u32))
+  (let ((start (wr64 request))
+        (end (wr64 (+ request 8))))
+    (declare (type (unsigned-byte 64) start end))
+    (if (or (> start end) (/= (logand start #xFFF) 0) (/= (logand end #xFFF) #xFFF)
+            (>= end (ash 1 +aspace-bits+)))
+        rc-invalid-address
+        (let ((size (+ (- end start) 1)))
+          (declare (type (unsigned-byte 64) size))
+          (cond ((not (vm-gpu-sharable-p start size)) rc-invalid-current-memory)
+                ((>= (+ *gsv-gpu-memories* 1) gsv-handles) rc-invalid-current-memory)
+                (t (setq *gsv-gpu-memories* (+ *gsv-gpu-memories* 1) memory-handle *gsv-gpu-memories*)
+                   (setf (aref *gsv-gpu-start* memory-handle) start
+                         (aref *gsv-gpu-end* memory-handle) (+ end 1))
+                   rc-ok))))))
+
+(defipc-command "nn::gsv::KUserWorkerSession" 102 "DestroyGpuMemory"
+  :args ((memory-handle u32) (event-id u32))
+  (when (< memory-handle gsv-handles)
+    (setf (aref *gsv-gpu-start* memory-handle) 0 (aref *gsv-gpu-end* memory-handle) 0))
+  rc-ok)
+
+(defipc-command "nn::gsv::KUserWorkerSession" 211 "NormalMapGpuMemory4K"
+  :args ((request (bytes #x40 1)))
+  (let ((as (wr32 request))
+        (gva (wr64 (+ request 4)))
+        (end (wr64 (+ request 12)))
+        (mem (wr32 (+ request 20)))
+        (off (wr64 (+ request 24))))
+    (declare (type (unsigned-byte 32) as mem) (type (unsigned-byte 64) gva end off))
+    (cond ((or (/= as 1) (= mem 0) (>= mem gsv-handles)
+               (<= (aref *gsv-gpu-end* mem) (aref *gsv-gpu-start* mem)))
+           rc-invalid-current-memory)
+          ((or (> gva end) (/= (logand gva #xFFF) 0) (/= (logand end #xFFF) #xFFF)
+               (>= end (ash 1 +gmmu-va-bits+)))
+           rc-invalid-address)
+          (t (let ((size (+ (- end gva) 1))
+                   (msize (- (aref *gsv-gpu-end* mem) (aref *gsv-gpu-start* mem))))
+               (declare (type (unsigned-byte 64) size msize))
+               (if (or (> off msize) (> size (- msize off)))
+                   rc-invalid-size
+                   (progn (gmmu-map gva (+ (aref *gsv-gpu-start* mem) off) size 0) rc-ok)))))))
+
+(defipc-command "nn::gsv::KUserWorkerSession" 212 "NormalModifyGpuMemory4K"
+  :args ((request (bytes #x24 1)))
+  rc-ok)
+
+(defipc-command "nn::gsv::KUserWorkerSession" 213 "NormalUnmapGpuMemory4K"
+  :args ((request (bytes #x1C 1)))
+  rc-ok)
+
+(defipc-command "nn::gsv::KUserWorkerSession" 214 "CreateSparseRegion"
+  :args ((request (bytes #x28 1)))
+  rc-ok)
+
+(defipc-command "nn::gsv::KUserWorkerSession" 215 "DestroySparseRegion"
+  :args ((request (bytes #x1C 1)))
+  rc-ok)
+
+(defipc-command "nn::gsv::KUserWorkerSession" 216 "ExecuteSparseMapRequests"
+  :args ((request (bytes #x1C 1)))
+  :buffers ((in #x5) (out #x6))
+  :outs ((processed u64))
+  (dotimes (i out-size) (ww8 (+ out i) 0))
+  (setq processed 0)
+  rc-ok)
 
 ;;; ---- the Ounce display session (nn::vi2::IVi2Session, [SCARLETNX] gsv.c) ------------------------------------
 
@@ -772,236 +1029,348 @@
         (setf (aref *vi2-p-used* k) 0))))
   nil)
 
-(defservice gsvvideo "nn::gsv::INativeVideoContext"
-  (create-codec (gsv-session codec "nn::gsv::INativeVideoCodec" (aref *obj-data* self))))
+(defipc-command "nn::gsv::INativeVideoContext" 1 "CreateCodec"
+  :out-handles ((codec move))
+  (gsv-session codec "nn::gsv::INativeVideoCodec" (aref *obj-data* self)))
 
-(defservice vi2 "nn::vi2::IVi2Session"
-  (get-notification-limit (setq limit 0) rc-ok)
-  (get-session-limit (setq limit 0) rc-ok)
-  (get-request-group-limit (setq limit 7) rc-ok)
-  (get-notification-event
-   (when (= *vi2-event* event-max) (setq *vi2-event* (event-new 0)))
-   (if (= *vi2-event* event-max)
-       rc-out-of-handles
-       (let ((h (event-new-handle *vi2-event*)))
-         (declare (type (unsigned-byte 32) h))
-         (if (= h 0) rc-out-of-handles (progn (setq event h) rc-ok)))))
-  (release-notification-event rc-ok)
-  (get-notifications
-   (if (< out-size 128)
-       rc-vi2-buffer-too-small
-       (progn
-         (dotimes (i 32)
-           (ww32 (+ out (* i 4)) (aref *vi2-notifs* i))
-           (setf (aref *vi2-notifs* i) 0))
-         (when (/= *vi2-event* event-max) (event-clear *vi2-event*))
-         rc-ok)))
-  (create-request-group-event
-   (let ((g (wr32 request)))
-     (declare (type (unsigned-byte 32) g))
-     (cond ((>= g vi2-groups) rc-vi2-out-of-resource)
-           (t (when (= (aref *vi2-grp-ev* g) event-max)
-                (setf (aref *vi2-grp-ev* g) (event-new 0)))
-              (if (= (aref *vi2-grp-ev* g) event-max)
-                  rc-out-of-handles
-                  (let ((h (event-new-handle (aref *vi2-grp-ev* g))))
-                    (declare (type (unsigned-byte 32) h))
-                    (if (= h 0) rc-out-of-handles (progn (setq event h) rc-ok))))))))
-  (duplicate-request-group-event
-   (let ((g (wr32 request)))
-     (declare (type (unsigned-byte 32) g))
-     (if (or (>= g vi2-groups) (= (aref *vi2-grp-ev* g) event-max))
-         rc-vi2-not-found
-         (let ((h (event-new-handle (aref *vi2-grp-ev* g))))
-           (declare (type (unsigned-byte 32) h))
-           (if (= h 0) rc-out-of-handles (progn (setq event h) rc-ok))))))
-  (configure-request-groups rc-ok)
-  (open-display
-   (let* ((name (wr64 request))
-          (flags (wr32 (+ request 8)))
-          (d (vi2-display-index name)))
-     (declare (type (unsigned-byte 64) name) (type (unsigned-byte 32) flags d))
-     (if (or (= d vi2-displays) (and (= name +vi2-default-display+) (/= flags 1)))
-         rc-vi2-not-found
-         (progn (setf (aref *vi2-disp-refs* d) (+ (aref *vi2-disp-refs* d) 1)) rc-ok))))
-  (close-display
-   (let ((d (vi2-display-index (wr64 request))))
-     (declare (type (unsigned-byte 32) d))
-     (if (or (= d vi2-displays) (= (aref *vi2-disp-refs* d) 0))
-         rc-vi2-not-found
-         (progn (setf (aref *vi2-disp-refs* d) (- (aref *vi2-disp-refs* d) 1)) rc-ok))))
-  (get-display-refresh-rate
-   (if (= (vi2-display-index (wr64 request)) vi2-displays)
-       rc-vi2-not-found
-       (progn (setq rate 1) rc-ok)))
-  (get-hdr-status
-   (if (= (vi2-display-index (wr64 request)) vi2-displays)
-       rc-vi2-not-found
-       (progn (setq format 1 peak 0) rc-ok)))
-  (get-hdr-paper-white
-   (if (= (vi2-display-index (wr64 request)) vi2-displays)
-       rc-vi2-not-found
-       (progn (setq paper-white 0) rc-ok)))
-  (get-buffer-max-resolution
-   (if (= (vi2-display-index (wr64 request)) vi2-displays)
-       rc-vi2-not-found
-       (progn (setq resolution (if (= *am-tv-2160* 1) 8 2)) rc-ok)))
-  (get-display-mode-capability
-   (setq refresh-rates 1 hdr-formats 1 refresh-rates2 0)
-   rc-ok)
-  (open-endpoint
-   (let* ((d (vi2-display-index (wr64 request)))
-          (ep (wr64 (+ request 8)))
-          (tok (wr64 (+ request 16))))
-     (declare (type (unsigned-byte 32) d) (type (unsigned-byte 64) ep tok))
-     (if (or (/= ep +vi2-default-display+) (= d vi2-displays) (= (vi2-client-index tok) vi2-clients)
-             (/= (aref *vi2-disp-endpoint* d) 0))
-         rc-vi2-not-found
-         (progn (setf (aref *vi2-disp-endpoint* d) (wrap 32 tok)) rc-ok))))
-  (close-endpoint
-   (let* ((d (vi2-display-index (wr64 request)))
-          (ep (wr64 (+ request 8))))
-     (declare (type (unsigned-byte 32) d) (type (unsigned-byte 64) ep))
-     (if (or (/= ep +vi2-default-display+) (= d vi2-displays) (= (aref *vi2-disp-endpoint* d) 0))
-         rc-vi2-not-found
-         (progn (setf (aref *vi2-disp-endpoint* d) 0) rc-ok))))
-  (register-client-state
-   (let ((tok (wr64 request))
-         (first (wr32 (+ request 8)))
-         (second (wr32 (+ request 12))))
-     (declare (type (unsigned-byte 64) tok) (type (unsigned-byte 32) first second))
-     (if (or (= tok 0) (>= first 32) (>= second 32) (= first second) (/= (vi2-client-index tok) vi2-clients))
-         rc-vi2-invalid-argument
-         (let ((slots (logior (ash 1 first) (ash 1 second))))
-           (declare (type (unsigned-byte 32) slots))
-           (if (/= (logand *vi2-client-slots* slots) 0)
-               rc-vi2-out-of-resource
-               (let ((ci (dotimes (i vi2-clients vi2-clients) (when (= (aref *vi2-cl-token* i) 0) (return i)))))
-                 (declare (type (unsigned-byte 32) ci))
-                 (if (= ci vi2-clients)
-                     rc-vi2-out-of-resource
-                     (progn
-                       (setf (aref *vi2-cl-token* ci) tok
-                             (aref *vi2-cl-slots* ci) slots
-                             (aref *vi2-cl-avail* ci) #x7FFF
-                             (aref *vi2-cl-notif* ci) second
-                             (aref *vi2-cl-disp* ci) 0)
-                       (setq *vi2-client-slots* (logior *vi2-client-slots* slots))
-                       rc-ok))))))))
-  (unregister-client-state
-   (let* ((tok (wr64 request))
-          (ci (vi2-client-index tok)))
-     (declare (type (unsigned-byte 64) tok) (type (unsigned-byte 32) ci))
-     (if (= ci vi2-clients)
-         rc-vi2-not-found
-         (progn
-           (setq *vi2-client-slots* (logand *vi2-client-slots* (lognot (aref *vi2-cl-slots* ci))))
-           (dotimes (i vi2-displays)
-             (when (= (aref *vi2-disp-endpoint* i) (wrap 32 tok))
-               (setf (aref *vi2-disp-endpoint* i) 0)))
-           (setf (aref *vi2-cl-token* ci) 0)
-           rc-ok))))
-  (get-client-availability
-   (let ((ci (vi2-client-index (wr64 request))))
-     (declare (type (unsigned-byte 32) ci))
-     (if (= ci vi2-clients)
-         rc-vi2-not-found
-         (progn (setq available (aref *vi2-cl-avail* ci)) rc-ok))))
-  (cancel-client-buffer
-   (let ((ci (vi2-client-index (wr64 request)))
-         (slot (logand (wr32 (+ request 8)) #xFF)))
-     (declare (type (unsigned-byte 32) ci slot))
-     (if (or (= ci vi2-clients) (>= slot 15))
-         rc-vi2-not-found
-         (progn
-           (setf (aref *vi2-cl-avail* ci) (logior (aref *vi2-cl-avail* ci) (ash 1 slot)))
-           (setq available (aref *vi2-cl-avail* ci) reserved 0)
-           rc-ok))))
-  (present-client-buffer
-   (let* ((tok (wr64 request))
-          (slot (logand (wr32 (+ request 8)) #xFF))
-          (image (wr32 (+ request 12)))
-          (dims (wr32 (+ request 20)))
-          (fid (wrap 32 (lognot (wr32 (+ request #x50)))))
-          (fval (wr32 (+ request #x58)))
-          (ci (vi2-client-index tok))
-          (w (+ (logand dims #xFFFF) 1))
-          (h (+ (ash dims -16) 1)))
-     (declare (type (unsigned-byte 64) tok)
-              (type (unsigned-byte 32) slot image dims fid fval ci w h))
-     (cond ((or (= ci vi2-clients) (>= slot 15) (= image 0) (> image *gsv-images*)) rc-vi2-not-found)
-           ((or (= (aref *gsv-img-mem* image) 0)
-                (= (aref *gsv-mem-cpu* (aref *gsv-img-mem* image)) 0)
-                (= w 0) (= h 0))
-            rc-vi2-not-found)
-           (t
-            (let ((pk (dotimes (i vi2-presents vi2-presents) (when (= (aref *vi2-p-used* i) 0) (return i)))))
-              (declare (type (unsigned-byte 32) pk))
-              (if (= pk vi2-presents)
-                  rc-vi2-out-of-resource
-                  (let ((mem (aref *gsv-img-mem* image)))
-                    (declare (type (unsigned-byte 32) mem))
-                    (setf (aref *vi2-cl-avail* ci) (logand (aref *vi2-cl-avail* ci) (lognot (ash 1 slot)))
-                          (aref *vi2-p-used* pk) 1
-                          (aref *vi2-p-cpu* pk) (aref *gsv-mem-cpu* mem)
-                          (aref *vi2-p-bytes* pk) (aref *gsv-mem-bound* mem)
-                          (aref *vi2-p-w* pk) w
-                          (aref *vi2-p-h* pk) h
-                          (aref *vi2-p-pitch* pk) (aref *gsv-img-pitch* image)
-                          (aref *vi2-p-bhl* pk) (aref *gsv-img-bhl* image)
-                          (aref *vi2-p-client* pk) (+ ci 1)
-                          (aref *vi2-p-slot* pk) slot
-                          (aref *vi2-p-fid* pk) fid
-                          (aref *vi2-p-fval* pk) fval)
-                    (setq available (aref *vi2-cl-avail* ci) reserved 0)
-                    (gsv-vi2-frames-check)
-                    rc-ok)))))))
-  (bind-client-display
-   (let ((ci (vi2-client-index (wr64 request)))
-         (name (wr64 (+ request 8))))
-     (declare (type (unsigned-byte 32) ci) (type (unsigned-byte 64) name))
-     (let ((d (vi2-display-index name)))
-       (declare (type (unsigned-byte 32) d))
-       (if (or (= ci vi2-clients) (= d vi2-displays) (= (aref *vi2-disp-refs* d) 0))
-           rc-vi2-not-found
-           (progn (setf (aref *vi2-cl-disp* ci) name) rc-ok)))))
-  (unbind-client-display
-   (let ((ci (vi2-client-index (wr64 request))))
-     (declare (type (unsigned-byte 32) ci))
-     (if (= ci vi2-clients)
-         rc-vi2-not-found
-         (progn (setf (aref *vi2-cl-disp* ci) 0) rc-ok))))
-  (register-display-event-monitor (vi2-register-monitor request 0))
-  (unregister-display-event-monitor (vi2-unregister-monitor request 0))
-  (register-refresh-rate-monitor (vi2-register-monitor request 1))
-  (unregister-refresh-rate-monitor (vi2-unregister-monitor request 1))
-  (register-hdr-status-monitor (vi2-register-monitor request 2))
-  (unregister-hdr-status-monitor (vi2-unregister-monitor request 2))
-  (register-display-monitor267 (vi2-register-monitor request 3))
-  (unregister-display-monitor268 (vi2-unregister-monitor request 3))
-  (register-buffer-max-resolution-monitor (vi2-register-monitor request 4))
-  (unregister-buffer-max-resolution-monitor (vi2-unregister-monitor request 4))
-  (register-display-monitor271 (vi2-register-monitor request 5))
-  (unregister-display-monitor272 (vi2-unregister-monitor request 5))
-  (set-display-refresh-rate-capability
-   (let ((name (wr64 request))
-         (value (wr64 (+ request 8)))
-         (mask (wr64 (+ request 16))))
-     (declare (type (unsigned-byte 64) name value mask))
-     (if (= (vi2-display-index name) vi2-displays)
-         rc-vi2-not-found
-         (progn
-           (when (= name +vi2-default-display+)
-             (setq *vi2-rates-on* (logior (logand *vi2-rates-on* (lognot mask)) (logand value mask) 1)))
-           rc-ok))))
-  (set-client-output-encoding
-   (if (= (vi2-client-index (wr64 request)) vi2-clients) rc-vi2-not-found rc-ok))
-  (set-client-output-levels
-   (if (= (vi2-client-index (wr64 request)) vi2-clients) rc-vi2-not-found rc-ok))
-  (get-display-refresh-rate-bits
-   (if (= (vi2-display-index (wr64 request)) vi2-displays)
-       rc-vi2-not-found
-       (progn (setq rate 1) rc-ok))))
+(defipc-command "nn::vi2::IVi2Session" 1 "GetNotificationLimit"
+  :outs ((limit u32))
+  (setq limit 0) rc-ok)
+
+(defipc-command "nn::vi2::IVi2Session" 3 "GetSessionLimit"
+  :outs ((limit u32))
+  (setq limit 0) rc-ok)
+
+(defipc-command "nn::vi2::IVi2Session" 5 "GetRequestGroupLimit"
+  :outs ((limit u32))
+  (setq limit 7) rc-ok)
+
+(defipc-command "nn::vi2::IVi2Session" 11 "GetNotificationEvent"
+  :args ((request (bytes 4 1)))
+  :out-handles ((event copy))
+  (when (= *vi2-event* event-max) (setq *vi2-event* (event-new 0)))
+  (if (= *vi2-event* event-max)
+      rc-out-of-handles
+      (let ((h (event-new-handle *vi2-event*)))
+        (declare (type (unsigned-byte 32) h))
+        (if (= h 0) rc-out-of-handles (progn (setq event h) rc-ok)))))
+
+(defipc-command "nn::vi2::IVi2Session" 13 "ReleaseNotificationEvent"
+  :args ((request (bytes 4 1)))
+  rc-ok)
+
+(defipc-command "nn::vi2::IVi2Session" 21 "GetNotifications"
+  :buffers ((out #x6))
+  (if (< out-size 128)
+      rc-vi2-buffer-too-small
+      (progn
+        (dotimes (i 32)
+          (ww32 (+ out (* i 4)) (aref *vi2-notifs* i))
+          (setf (aref *vi2-notifs* i) 0))
+        (when (/= *vi2-event* event-max) (event-clear *vi2-event*))
+        rc-ok)))
+
+(defipc-command "nn::vi2::IVi2Session" 31 "CreateRequestGroupEvent"
+  :args ((request (bytes 4 1)))
+  :out-handles ((event copy))
+  (let ((g (wr32 request)))
+    (declare (type (unsigned-byte 32) g))
+    (cond ((>= g vi2-groups) rc-vi2-out-of-resource)
+          (t (when (= (aref *vi2-grp-ev* g) event-max)
+               (setf (aref *vi2-grp-ev* g) (event-new 0)))
+             (if (= (aref *vi2-grp-ev* g) event-max)
+                 rc-out-of-handles
+                 (let ((h (event-new-handle (aref *vi2-grp-ev* g))))
+                   (declare (type (unsigned-byte 32) h))
+                   (if (= h 0) rc-out-of-handles (progn (setq event h) rc-ok))))))))
+
+(defipc-command "nn::vi2::IVi2Session" 32 "DuplicateRequestGroupEvent"
+  :args ((request (bytes 4 1)))
+  :handles ((copied copy))
+  :out-handles ((event copy))
+  (let ((g (wr32 request)))
+    (declare (type (unsigned-byte 32) g))
+    (if (or (>= g vi2-groups) (= (aref *vi2-grp-ev* g) event-max))
+        rc-vi2-not-found
+        (let ((h (event-new-handle (aref *vi2-grp-ev* g))))
+          (declare (type (unsigned-byte 32) h))
+          (if (= h 0) rc-out-of-handles (progn (setq event h) rc-ok))))))
+
+(defipc-command "nn::vi2::IVi2Session" 51 "ConfigureRequestGroups"
+  :args ((request (bytes 4 1)))
+  rc-ok)
+
+(defipc-command "nn::vi2::IVi2Session" 101 "OpenDisplay"
+  :args ((request (bytes #xC 1)))
+  (let* ((name (wr64 request))
+         (flags (wr32 (+ request 8)))
+         (d (vi2-display-index name)))
+    (declare (type (unsigned-byte 64) name) (type (unsigned-byte 32) flags d))
+    (if (or (= d vi2-displays) (and (= name +vi2-default-display+) (/= flags 1)))
+        rc-vi2-not-found
+        (progn (setf (aref *vi2-disp-refs* d) (+ (aref *vi2-disp-refs* d) 1)) rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 102 "CloseDisplay"
+  :args ((request (bytes 8 1)))
+  (let ((d (vi2-display-index (wr64 request))))
+    (declare (type (unsigned-byte 32) d))
+    (if (or (= d vi2-displays) (= (aref *vi2-disp-refs* d) 0))
+        rc-vi2-not-found
+        (progn (setf (aref *vi2-disp-refs* d) (- (aref *vi2-disp-refs* d) 1)) rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 103 "GetDisplayRefreshRate"
+  :args ((request (bytes 8 1)))
+  :outs ((rate u64))
+  (if (= (vi2-display-index (wr64 request)) vi2-displays)
+      rc-vi2-not-found
+      (progn (setq rate 1) rc-ok)))
+
+(defipc-command "nn::vi2::IVi2Session" 104 "GetHdrStatus"
+  :args ((request (bytes 8 1)))
+  :outs ((format u64) (peak u32))
+  :unsorted t
+  (if (= (vi2-display-index (wr64 request)) vi2-displays)
+      rc-vi2-not-found
+      (progn (setq format 1 peak 0) rc-ok)))
+
+(defipc-command "nn::vi2::IVi2Session" 105 "GetHdrPaperWhite"
+  :args ((request (bytes 8 1)))
+  :outs ((paper-white u32))
+  (if (= (vi2-display-index (wr64 request)) vi2-displays)
+      rc-vi2-not-found
+      (progn (setq paper-white 0) rc-ok)))
+
+(defipc-command "nn::vi2::IVi2Session" 106 "GetBufferMaxResolution"
+  :args ((request (bytes 8 1)))
+  :outs ((resolution u64))
+  (if (= (vi2-display-index (wr64 request)) vi2-displays)
+      rc-vi2-not-found
+      (progn (setq resolution (if (= *am-tv-2160* 1) 8 2)) rc-ok)))
+
+(defipc-command "nn::vi2::IVi2Session" 107 "GetDisplayModeCapability"
+  :args ((request (bytes 8 1)))
+  :outs ((refresh-rates u64) (hdr-formats u64) (refresh-rates2 u64))
+  (setq refresh-rates 1 hdr-formats 1 refresh-rates2 0)
+  rc-ok)
+
+(defipc-command "nn::vi2::IVi2Session" 111 "OpenEndpoint"
+  :args ((request (bytes #x18 1)))
+  (let* ((d (vi2-display-index (wr64 request)))
+         (ep (wr64 (+ request 8)))
+         (tok (wr64 (+ request 16))))
+    (declare (type (unsigned-byte 32) d) (type (unsigned-byte 64) ep tok))
+    (if (or (/= ep +vi2-default-display+) (= d vi2-displays) (= (vi2-client-index tok) vi2-clients)
+            (/= (aref *vi2-disp-endpoint* d) 0))
+        rc-vi2-not-found
+        (progn (setf (aref *vi2-disp-endpoint* d) (wrap 32 tok)) rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 112 "CloseEndpoint"
+  :args ((request (bytes #x10 1)))
+  (let* ((d (vi2-display-index (wr64 request)))
+         (ep (wr64 (+ request 8))))
+    (declare (type (unsigned-byte 32) d) (type (unsigned-byte 64) ep))
+    (if (or (/= ep +vi2-default-display+) (= d vi2-displays) (= (aref *vi2-disp-endpoint* d) 0))
+        rc-vi2-not-found
+        (progn (setf (aref *vi2-disp-endpoint* d) 0) rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 201 "RegisterClientState"
+  :args ((request (bytes #x10 1)))
+  (let ((tok (wr64 request))
+        (first (wr32 (+ request 8)))
+        (second (wr32 (+ request 12))))
+    (declare (type (unsigned-byte 64) tok) (type (unsigned-byte 32) first second))
+    (if (or (= tok 0) (>= first 32) (>= second 32) (= first second) (/= (vi2-client-index tok) vi2-clients))
+        rc-vi2-invalid-argument
+        (let ((slots (logior (ash 1 first) (ash 1 second))))
+          (declare (type (unsigned-byte 32) slots))
+          (if (/= (logand *vi2-client-slots* slots) 0)
+              rc-vi2-out-of-resource
+              (let ((ci (dotimes (i vi2-clients vi2-clients) (when (= (aref *vi2-cl-token* i) 0) (return i)))))
+                (declare (type (unsigned-byte 32) ci))
+                (if (= ci vi2-clients)
+                    rc-vi2-out-of-resource
+                    (progn
+                      (setf (aref *vi2-cl-token* ci) tok
+                            (aref *vi2-cl-slots* ci) slots
+                            (aref *vi2-cl-avail* ci) #x7FFF
+                            (aref *vi2-cl-notif* ci) second
+                            (aref *vi2-cl-disp* ci) 0)
+                      (setq *vi2-client-slots* (logior *vi2-client-slots* slots))
+                      rc-ok))))))))
+
+(defipc-command "nn::vi2::IVi2Session" 202 "UnregisterClientState"
+  :args ((request (bytes 8 1)))
+  (let* ((tok (wr64 request))
+         (ci (vi2-client-index tok)))
+    (declare (type (unsigned-byte 64) tok) (type (unsigned-byte 32) ci))
+    (if (= ci vi2-clients)
+        rc-vi2-not-found
+        (progn
+          (setq *vi2-client-slots* (logand *vi2-client-slots* (lognot (aref *vi2-cl-slots* ci))))
+          (dotimes (i vi2-displays)
+            (when (= (aref *vi2-disp-endpoint* i) (wrap 32 tok))
+              (setf (aref *vi2-disp-endpoint* i) 0)))
+          (setf (aref *vi2-cl-token* ci) 0)
+          rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 212 "GetClientAvailability"
+  :args ((request (bytes 8 1)))
+  :outs ((available u64))
+  (let ((ci (vi2-client-index (wr64 request))))
+    (declare (type (unsigned-byte 32) ci))
+    (if (= ci vi2-clients)
+        rc-vi2-not-found
+        (progn (setq available (aref *vi2-cl-avail* ci)) rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 228 "CancelClientBuffer"
+  :args ((request (bytes #x4C 1)))
+  :outs ((available u64) (reserved u64))
+  (let ((ci (vi2-client-index (wr64 request)))
+        (slot (logand (wr32 (+ request 8)) #xFF)))
+    (declare (type (unsigned-byte 32) ci slot))
+    (if (or (= ci vi2-clients) (>= slot 15))
+        rc-vi2-not-found
+        (progn
+          (setf (aref *vi2-cl-avail* ci) (logior (aref *vi2-cl-avail* ci) (ash 1 slot)))
+          (setq available (aref *vi2-cl-avail* ci) reserved 0)
+          rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 229 "PresentClientBuffer"
+  :args ((request (bytes #x60 1)))
+  :outs ((available u64) (reserved u64))
+  (let* ((tok (wr64 request))
+         (slot (logand (wr32 (+ request 8)) #xFF))
+         (image (wr32 (+ request 12)))
+         (dims (wr32 (+ request 20)))
+         (fid (wrap 32 (lognot (wr32 (+ request #x50)))))
+         (fval (wr32 (+ request #x58)))
+         (ci (vi2-client-index tok))
+         (w (+ (logand dims #xFFFF) 1))
+         (h (+ (ash dims -16) 1)))
+    (declare (type (unsigned-byte 64) tok)
+             (type (unsigned-byte 32) slot image dims fid fval ci w h))
+    (cond ((or (= ci vi2-clients) (>= slot 15) (= image 0) (> image *gsv-images*)) rc-vi2-not-found)
+          ((or (= (aref *gsv-img-mem* image) 0)
+               (= (aref *gsv-mem-cpu* (aref *gsv-img-mem* image)) 0)
+               (= w 0) (= h 0))
+           rc-vi2-not-found)
+          (t
+           (let ((pk (dotimes (i vi2-presents vi2-presents) (when (= (aref *vi2-p-used* i) 0) (return i)))))
+             (declare (type (unsigned-byte 32) pk))
+             (if (= pk vi2-presents)
+                 rc-vi2-out-of-resource
+                 (let ((mem (aref *gsv-img-mem* image)))
+                   (declare (type (unsigned-byte 32) mem))
+                   (setf (aref *vi2-cl-avail* ci) (logand (aref *vi2-cl-avail* ci) (lognot (ash 1 slot)))
+                         (aref *vi2-p-used* pk) 1
+                         (aref *vi2-p-cpu* pk) (aref *gsv-mem-cpu* mem)
+                         (aref *vi2-p-bytes* pk) (aref *gsv-mem-bound* mem)
+                         (aref *vi2-p-w* pk) w
+                         (aref *vi2-p-h* pk) h
+                         (aref *vi2-p-pitch* pk) (aref *gsv-img-pitch* image)
+                         (aref *vi2-p-bhl* pk) (aref *gsv-img-bhl* image)
+                         (aref *vi2-p-client* pk) (+ ci 1)
+                         (aref *vi2-p-slot* pk) slot
+                         (aref *vi2-p-fid* pk) fid
+                         (aref *vi2-p-fval* pk) fval)
+                   (setq available (aref *vi2-cl-avail* ci) reserved 0)
+                   (gsv-vi2-frames-check)
+                   rc-ok)))))))
+
+(defipc-command "nn::vi2::IVi2Session" 251 "BindClientDisplay"
+  :args ((request (bytes #x10 1)))
+  (let ((ci (vi2-client-index (wr64 request)))
+        (name (wr64 (+ request 8))))
+    (declare (type (unsigned-byte 32) ci) (type (unsigned-byte 64) name))
+    (let ((d (vi2-display-index name)))
+      (declare (type (unsigned-byte 32) d))
+      (if (or (= ci vi2-clients) (= d vi2-displays) (= (aref *vi2-disp-refs* d) 0))
+          rc-vi2-not-found
+          (progn (setf (aref *vi2-cl-disp* ci) name) rc-ok)))))
+
+(defipc-command "nn::vi2::IVi2Session" 252 "UnbindClientDisplay"
+  :args ((request (bytes 8 1)))
+  (let ((ci (vi2-client-index (wr64 request))))
+    (declare (type (unsigned-byte 32) ci))
+    (if (= ci vi2-clients)
+        rc-vi2-not-found
+        (progn (setf (aref *vi2-cl-disp* ci) 0) rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 261 "RegisterDisplayEventMonitor"
+  :args ((request (bytes #xC 1)))
+  (vi2-register-monitor request 0))
+
+(defipc-command "nn::vi2::IVi2Session" 262 "UnregisterDisplayEventMonitor"
+  :args ((request (bytes #xC 1)))
+  (vi2-unregister-monitor request 0))
+
+(defipc-command "nn::vi2::IVi2Session" 263 "RegisterRefreshRateMonitor"
+  :args ((request (bytes #xC 1)))
+  (vi2-register-monitor request 1))
+
+(defipc-command "nn::vi2::IVi2Session" 264 "UnregisterRefreshRateMonitor"
+  :args ((request (bytes #xC 1)))
+  (vi2-unregister-monitor request 1))
+
+(defipc-command "nn::vi2::IVi2Session" 265 "RegisterHdrStatusMonitor"
+  :args ((request (bytes #xC 1)))
+  (vi2-register-monitor request 2))
+
+(defipc-command "nn::vi2::IVi2Session" 266 "UnregisterHdrStatusMonitor"
+  :args ((request (bytes #xC 1)))
+  (vi2-unregister-monitor request 2))
+
+(defipc-command "nn::vi2::IVi2Session" 267 "RegisterDisplayMonitor267"
+  :args ((request (bytes #xC 1)))
+  (vi2-register-monitor request 3))
+
+(defipc-command "nn::vi2::IVi2Session" 268 "UnregisterDisplayMonitor268"
+  :args ((request (bytes #xC 1)))
+  (vi2-unregister-monitor request 3))
+
+(defipc-command "nn::vi2::IVi2Session" 269 "RegisterBufferMaxResolutionMonitor"
+  :args ((request (bytes #xC 1)))
+  (vi2-register-monitor request 4))
+
+(defipc-command "nn::vi2::IVi2Session" 270 "UnregisterBufferMaxResolutionMonitor"
+  :args ((request (bytes #xC 1)))
+  (vi2-unregister-monitor request 4))
+
+(defipc-command "nn::vi2::IVi2Session" 271 "RegisterDisplayMonitor271"
+  :args ((request (bytes #xC 1)))
+  (vi2-register-monitor request 5))
+
+(defipc-command "nn::vi2::IVi2Session" 272 "UnregisterDisplayMonitor272"
+  :args ((request (bytes #xC 1)))
+  (vi2-unregister-monitor request 5))
+
+(defipc-command "nn::vi2::IVi2Session" 301 "SetDisplayRefreshRateCapability"
+  :args ((request (bytes #x18 1)))
+  (let ((name (wr64 request))
+        (value (wr64 (+ request 8)))
+        (mask (wr64 (+ request 16))))
+    (declare (type (unsigned-byte 64) name value mask))
+    (if (= (vi2-display-index name) vi2-displays)
+        rc-vi2-not-found
+        (progn
+          (when (= name +vi2-default-display+)
+            (setq *vi2-rates-on* (logior (logand *vi2-rates-on* (lognot mask)) (logand value mask) 1)))
+          rc-ok))))
+
+(defipc-command "nn::vi2::IVi2Session" 351 "SetClientOutputEncoding"
+  :args ((request (bytes #x10 1)))
+  (if (= (vi2-client-index (wr64 request)) vi2-clients) rc-vi2-not-found rc-ok))
+
+(defipc-command "nn::vi2::IVi2Session" 352 "SetClientOutputLevels"
+  :args ((request (bytes #x14 1)))
+  (if (= (vi2-client-index (wr64 request)) vi2-clients) rc-vi2-not-found rc-ok))
+
+(defipc-command "nn::vi2::IVi2Session" 354 "GetDisplayRefreshRateBits"
+  :args ((request (bytes 8 1)))
+  :outs ((rate u64))
+  (if (= (vi2-display-index (wr64 request)) vi2-displays)
+      rc-vi2-not-found
+      (progn (setq rate 1) rc-ok)))
 
 ;;; ---- the fallbacks ---------------------------------------------------------------------------------------------
 
@@ -1019,3 +1388,56 @@
 (defipc-fallback "gsv_camera_none" gsv-camera-none)
 (defipc-fallback "gsv_user_unknown" gsv-unknown)
 (defipc-fallback "gsv_kuser_unknown" gsv-unknown)
+
+;;; the commands with no body here
+
+(defipc-command "nn::gsv::INativeVideoCodec" 3 "GetSubmissionEvent"
+  :out-handles ((event copy)))
+
+(defipc-command "nn::gsv::INativeVideoCodec" 6 "Start")
+
+(defipc-command "nn::gsv::INativeVideoCodec" 8 "Flush")
+
+(defipc-command "nn::gsv::INativeVideoCodec" 101 "Configure"
+  :args ((configuration "nn::gsv::VideoConfiguration"))
+  :buffers ((mime #x5))
+  :outs ((reserved u64)))
+
+(defipc-command "nn::gsv::INativeVideoCodec" 109 "Submit"
+  :args ((timestamp u64) (eos u8))
+  :buffers ((input #x5))
+  :outs ((consumed u64))
+  :unsorted t)
+
+(defipc-command "nn::gsv::INativeVideoCodec" 115 "Finalize")
+
+(defipc-command "nn::gsv::INativeVideoCodec" 200 "InitializeWithTransferMemory"
+  :args ((size u64) (codec u32) (input-format u32) (output-format u32))
+  :handles ((memory copy))
+  :unsorted t)
+
+(defipc-command "nn::gsv::INativeVideoCodec" 201 "InitializeH264WithTransferMemory"
+  :args ((size u64) (codec u32) (input-format u32) (output-format u32) (extra u32))
+  :handles ((memory copy))
+  :unsorted t)
+
+(defipc-command "nn::gsv::INativeVideoCodec" 207 "Stop")
+
+(defipc-command "nn::gsv::INativeVideoCodec" 210 "InitializeWithProcess"
+  :args ((size u64) (codec u32) (input-format u32) (output-format u32))
+  :handles ((process copy))
+  :unsorted t)
+
+(defipc-command "nn::gsv::INativeVideoCodec" 212 "UnregisterImage"
+  :args ((image u32) (reserved (bytes #x1C 4))))
+
+(defipc-command "nn::gsv::INativeVideoCodec" 213 "GetOutputProperties"
+  :outs ((properties (bytes #x40 4))))
+
+(defipc-command "nn::gsv::INativeVideoCodec" 311 "RegisterImage"
+  :args ((image u32) (reserved (bytes #xC 4)))
+  :outs ((fence "nn::gsv::VideoFence")))
+
+(defipc-command "nn::gsv::INativeVideoCodec" 314 "ReleaseImage"
+  :args ((image u32) (reserved u32) (wait "nn::gsv::NativeSyncHandle") (reserved2 u64))
+  :outs ((fence "nn::gsv::VideoFence")))

@@ -105,7 +105,7 @@ set(XSPE_MACHINE ps3 CACHE STRING "the machine: src/sys/<machine>")
 include(cmake/ps1.cmake)
 # Horizon's tables, made from ScarletNX and committed (remade only with XSPE_REGEN), before the binary that loads them;
 include(cmake/horizon.cmake)
-# the 3DS's IPC interfaces' generator (after horizon.cmake, which may have added swipcgen)
+# the 3DS's IPC interfaces' generator
 include(cmake/ctr.cmake)
 # the Vita's NID table, the same way
 include(cmake/vita.cmake)

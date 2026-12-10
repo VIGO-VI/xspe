@@ -7,8 +7,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2019 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are misc.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's misc.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * The manager: OpenSession gives an ISession. GetPerformanceMode is
 ;;;;     Boost (1) in the dock and Normal (0) in handheld mode, as am says.
@@ -71,13 +71,25 @@
                (hex (apm-configuration-of 1) 8)))
   nil)
 
-(defservice apmmgr "nn::apm::IManager"
-  (open-session
-   (let ((o (obj-new (iface-of "nn::apm::ISession") (aref *obj-name* self))))
-     (declare (type (unsigned-byte 32) o))
-     (if (= o obj-max) rc-out-of-handles (progn (setq session (+ o 1)) rc-ok))))
-  (get-performance-mode (setq mode *am-docked*) rc-ok))
+(defipc-command "nn::apm::IManager" 0 "OpenSession"
+  :out-objects ((session "nn::apm::ISession"))
+  (let ((o (obj-new (iface-of "nn::apm::ISession") (aref *obj-name* self))))
+    (declare (type (unsigned-byte 32) o))
+    (if (= o obj-max) rc-out-of-handles (progn (setq session (+ o 1)) rc-ok))))
 
-(defservice apmses "nn::apm::ISession"
-  (set-performance-configuration (apm-set-configuration (ldb (byte 32 0) mode) config) rc-ok)
-  (get-performance-configuration (setq config (apm-configuration-of (ldb (byte 32 0) mode))) rc-ok))
+(defipc-command "nn::apm::IManager" 1 "GetPerformanceMode"
+  :outs ((mode "nn::apm::PerformanceMode"))
+  (setq mode *am-docked*) rc-ok)
+
+(defipc-command "nn::apm::IManager" 6 "IsCpuOverclockEnabled"
+  :outs ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::apm::ISession" 0 "SetPerformanceConfiguration"
+  :args ((mode "nn::apm::PerformanceMode") (config "nn::apm::PerformanceConfiguration"))
+  (apm-set-configuration (ldb (byte 32 0) mode) config) rc-ok)
+
+(defipc-command "nn::apm::ISession" 1 "GetPerformanceConfiguration"
+  :args ((mode "nn::apm::PerformanceMode"))
+  :outs ((config "nn::apm::PerformanceConfiguration"))
+  (setq config (apm-configuration-of (ldb (byte 32 0) mode))) rc-ok)

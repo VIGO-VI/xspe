@@ -8,8 +8,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2018, 2021, 2024 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are am.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's am.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * The proxy: appletOE's OpenApplicationProxy (0, 10) and appletAE's
 ;;;;     OpenSystemApplicationProxy (350) give the same IApplicationProxy,
@@ -393,33 +393,77 @@
 
 ;;; ---- the interfaces -------------------------------------------------------------------------------
 
-(defservice amoe "nn::am::service::IApplicationProxyService"
-  (open-application-proxy (am-give proxy "nn::am::service::IApplicationProxy"))
-  (open-application-proxy2 (am-give proxy "nn::am::service::IApplicationProxy")))
+(defipc-command "nn::am::service::IApplicationProxyService" 0 "OpenApplicationProxy"
+  :args ((pid pid))
+  :handles ((process copy))
+  :out-objects ((proxy "nn::am::service::IApplicationProxy"))
+  (am-give proxy "nn::am::service::IApplicationProxy"))
 
-(defservice amae "nn::am::service::IAllSystemAppletProxiesService"
-  (open-system-application-proxy (am-give proxy "nn::am::service::IApplicationProxy")))
+(defipc-command "nn::am::service::IApplicationProxyService" 10 "OpenApplicationProxy2"
+  :args ((version u32) (pid pid))
+  :handles ((process copy))
+  :out-objects ((proxy "nn::am::service::IApplicationProxy"))
+  (am-give proxy "nn::am::service::IApplicationProxy"))
 
-(defservice amproxy "nn::am::service::IApplicationProxy"
-  (get-common-state-getter (am-give getter "nn::am::service::ICommonStateGetter"))
-  (get-self-controller (am-give controller "nn::am::service::ISelfController"))
-  (get-window-controller (am-give controller "nn::am::service::IWindowController"))
-  (get-audio-controller (am-give controller "nn::am::service::IAudioController"))
-  (get-display-controller (am-give controller "nn::am::service::IDisplayController"))
-  (get-process-winding-controller (am-give controller "nn::am::service::IProcessWindingController"))
-  (get-library-applet-creator (am-give creator "nn::am::service::ILibraryAppletCreator"))
-  (get-application-functions (am-give functions "nn::am::service::IApplicationFunctions"))
-  (get-performance-functions (am-give functions "nn::am::service::IPerformanceFunctions"))
-  (get-graphics-scaling-parameters-functions
-   (am-give functions "nn::am::service::IGraphicsScalingParametersFunctions"))
-  (get-debug-functions (am-give functions "nn::am::service::IDebugFunctions")))
+(defipc-command "nn::am::service::IAllSystemAppletProxiesService" 350 "OpenSystemApplicationProxy"
+  :args ((pid pid))
+  :handles ((process copy))
+  :out-objects ((proxy "nn::am::service::IApplicationProxy"))
+  (am-give proxy "nn::am::service::IApplicationProxy"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 0 "GetCommonStateGetter"
+  :out-objects ((getter "nn::am::service::ICommonStateGetter"))
+  (am-give getter "nn::am::service::ICommonStateGetter"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 1 "GetSelfController"
+  :out-objects ((controller "nn::am::service::ISelfController"))
+  (am-give controller "nn::am::service::ISelfController"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 2 "GetWindowController"
+  :out-objects ((controller "nn::am::service::IWindowController"))
+  (am-give controller "nn::am::service::IWindowController"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 3 "GetAudioController"
+  :out-objects ((controller "nn::am::service::IAudioController"))
+  (am-give controller "nn::am::service::IAudioController"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 4 "GetDisplayController"
+  :out-objects ((controller "nn::am::service::IDisplayController"))
+  (am-give controller "nn::am::service::IDisplayController"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 10 "GetProcessWindingController"
+  :out-objects ((controller "nn::am::service::IProcessWindingController"))
+  (am-give controller "nn::am::service::IProcessWindingController"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 11 "GetLibraryAppletCreator"
+  :out-objects ((creator "nn::am::service::ILibraryAppletCreator"))
+  (am-give creator "nn::am::service::ILibraryAppletCreator"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 20 "GetApplicationFunctions"
+  :out-objects ((functions "nn::am::service::IApplicationFunctions"))
+  (am-give functions "nn::am::service::IApplicationFunctions"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 40 "GetPerformanceFunctions"
+  :out-objects ((functions "nn::am::service::IPerformanceFunctions"))
+  (am-give functions "nn::am::service::IPerformanceFunctions"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 60 "GetGraphicsScalingParametersFunctions"
+  :out-objects ((functions "nn::am::service::IGraphicsScalingParametersFunctions"))
+  (am-give functions "nn::am::service::IGraphicsScalingParametersFunctions"))
+
+(defipc-command "nn::am::service::IApplicationProxy" 1000 "GetDebugFunctions"
+  :out-objects ((functions "nn::am::service::IDebugFunctions"))
+  (am-give functions "nn::am::service::IDebugFunctions"))
 
 ;; Eden's prototype policy: the lowest SDK scale (10, the public scale 0), a unit screen ratio
-(defservice amscale "nn::am::service::IGraphicsScalingParametersFunctions"
-  (get-graphics-scaling-parameters
-   (setq graphics-scale 10 screen-ratio-numerator 1 screen-ratio-denominator 1)
-   rc-ok)
-  (set-graphics-scale-changed-notification-enabled rc-ok))
+(defipc-command "nn::am::service::IGraphicsScalingParametersFunctions" 10 "GetGraphicsScalingParameters"
+  :outs ((graphics-scale u32) (screen-ratio-numerator u32) (screen-ratio-denominator u32))
+  (setq graphics-scale 10 screen-ratio-numerator 1 screen-ratio-denominator 1)
+  rc-ok)
+
+(defipc-command "nn::am::service::IGraphicsScalingParametersFunctions" 1050 "SetGraphicsScaleChangedNotificationEnabled"
+  :args ((enabled b8))
+  rc-ok)
 
 ;; a lock accessor: its data is its event and, at bit 16, the lock
 (defun am-lock-new ()
@@ -439,78 +483,290 @@
              (unless (= ,r rc-ok) (event-unref ,d))
              ,r)))))
 
-(defservice amstate "nn::am::service::ICommonStateGetter"
-  (get-event-handle (am-event event *am-msg-ev*))
-  (receive-message
-   (if (= *am-count* 0)
-       rc-am-no-messages
-       (progn (setq message (aref *am-msgs* *am-head*))
-              (setq *am-head* (mod (+ *am-head* 1) am-messages) *am-count* (- *am-count* 1))
-              (when (= *am-count* 0) (event-clear *am-msg-ev*))
-              rc-ok)))
-  (get-operation-mode (setq mode *am-docked*) rc-ok)             ; nn::oe::OperationMode: Handheld, Console
-  (get-performance-mode (setq mode *am-docked*) rc-ok)           ; Normal, Boost: Boost when docked, as apm says
-  (get-current-focus-state (setq state 1) rc-ok)                 ; nn::am::service::FocusState::InFocus
-  (request-to-acquire-sleep-lock (event-signal *am-sleep-ev*) rc-ok)
-  (get-acquired-sleep-lock-event (am-event event *am-sleep-ev*))
-  (get-home-button-reader-lock-accessor (am-give-lock accessor))
-  (get-reader-lock-accessor-ex (am-give-lock accessor))
-  (get-writer-lock-accessor-ex (am-give-lock accessor))
-  (is-vr-mode-enabled (setq enabled *am-vr*) rc-ok)
-  (set-vr-mode-enabled (setq *am-vr* (if (= enabled 0) 0 1)) rc-ok)
-  (begin-vr-mode-ex (setq *am-vr* 1) rc-ok)
-  (end-vr-mode-ex (setq *am-vr* 0) rc-ok)
-  (get-default-display-resolution
-   (cond ((= *am-docked* 0) (setq width 1280 height 720))
-         ((= *am-tv-2160* 1) (setq width 3840 height 2160))
-         (t (setq width 1920 height 1080)))
-   rc-ok)
-  (get-default-display-resolution-change-event (am-event event *am-res-ev*))
-  (get-hdcp-authentication-state (setq state 1) rc-ok)
-  (get-hdcp-authentication-state-change-event (am-event event *am-res-ev*))
-  ;; the clocks a program asks for around its loading screens: apm keeps them as Boost mode's (apm.lisp)
-  (set-cpu-boost-mode (apm-cpu-boost mode) rc-ok)
-  ;; apm's configuration of the mode the console runs in
-  (get-current-performance-configuration (setq configuration (apm-configuration-of *am-docked*)) rc-ok)
-  (enable-startup-logo-disappeared-message (am-push am-msg-startup-logo-gone) rc-ok)
-  (get-settings-platform-region (setq region 1) rc-ok)            ; Global
-  (begin-vr-mode3d (setq *am-vr3d* 1) rc-ok)
-  (end-vr-mode3d (setq *am-vr3d* 0) rc-ok)
-  (is-vr-mode-enabled3d (setq enabled *am-vr3d*) rc-ok))
+(defipc-command "nn::am::service::ICommonStateGetter" 0 "GetEventHandle"
+  :out-handles ((event copy))
+  (am-event event *am-msg-ev*))
 
-(defservice amlock "nn::am::service::ILockAccessor"
-  (try-lock
-   (let ((d (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) d))
-     (setq is-locked (if (logbitp 16 d) 0 1))
-     (setf (aref *obj-data* self) (logior d #x10000))
-     (if (= return-handle 0)
-         rc-ok
-         (progn (setq event (event-new-handle (logand d #xFFFF))) (if (= event 0) rc-out-of-handles rc-ok)))))
-  (unlock
-   (setf (aref *obj-data* self) (logand (aref *obj-data* self) #xFFFF))
-   (event-signal (logand (aref *obj-data* self) #xFFFF))
-   rc-ok)
-  (get-event (am-event event (logand (aref *obj-data* self) #xFFFF)))
-  (is-locked (setq is-locked (if (logbitp 16 (aref *obj-data* self)) 1 0)) rc-ok))
+(defipc-command "nn::am::service::ICommonStateGetter" 1 "ReceiveMessage"
+  :outs ((message "nn::am::AppletMessage"))
+  (if (= *am-count* 0)
+      rc-am-no-messages
+      (progn (setq message (aref *am-msgs* *am-head*))
+             (setq *am-head* (mod (+ *am-head* 1) am-messages) *am-count* (- *am-count* 1))
+             (when (= *am-count* 0) (event-clear *am-msg-ev*))
+             rc-ok)))
 
-(defservice amself "nn::am::service::ISelfController"
-  ;; the application ends, as with ExitProcess
-  (exit (ipc-say 1 "am: the application exited") (setq *k-exit* 1) (sched-kill-all) rc-ok)
-  (get-library-applet-launchable-event (am-event event *am-launch-ev*))
-  (create-managed-display-layer (setq layer-id *am-next-layer*) (setq *am-next-layer* (+ *am-next-layer* 1)) rc-ok)
-  (create-managed-display-separable-layer
-   (setq layer-id *am-next-layer* recording-layer-id (+ *am-next-layer* 1))
-   (setq *am-next-layer* (+ *am-next-layer* 2))
-   rc-ok)
-  (set-idle-time-detection-extension (setq *am-idle-extension* extension) rc-ok)
-  (get-idle-time-detection-extension (setq extension *am-idle-extension*) rc-ok)
-  (set-auto-sleep-disabled (setq *am-auto-sleep-disabled* (if (= disabled 0) 0 1)) rc-ok)
-  (is-auto-sleep-disabled (setq disabled *am-auto-sleep-disabled*) rc-ok)
-  (get-accumulated-suspended-tick-changed-event (am-new-event event 1)))
+(defipc-command "nn::am::service::ICommonStateGetter" 2 "GetThisAppletKind"
+  :outs ((kind "nn::am::service::AppletKind"))
+  :stub t)
 
-(defservice amwindow "nn::am::service::IWindowController"
-  (get-applet-resource-user-id (setq aruid +process-id+) rc-ok))
+(defipc-command "nn::am::service::ICommonStateGetter" 5 "GetOperationMode"
+  :outs ((mode u8))
+  (setq mode *am-docked*) rc-ok)
+
+; nn::oe::OperationMode: Handheld, Console
+(defipc-command "nn::am::service::ICommonStateGetter" 6 "GetPerformanceMode"
+  :outs ((mode u32))
+  (setq mode *am-docked*) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 8 "GetBootMode"
+  :outs ((mode u8))
+  :stub t)
+
+; Normal, Boost: Boost when docked, as apm says
+(defipc-command "nn::am::service::ICommonStateGetter" 9 "GetCurrentFocusState"
+  :outs ((state u8))
+  (setq state 1) rc-ok)
+
+; nn::am::service::FocusState::InFocus
+(defipc-command "nn::am::service::ICommonStateGetter" 10 "RequestToAcquireSleepLock"
+  (event-signal *am-sleep-ev*) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 11 "ReleaseSleepLock"
+  :stub t)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 12 "ReleaseSleepLockTransiently"
+  :stub t)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 13 "GetAcquiredSleepLockEvent"
+  :out-handles ((event copy))
+  (am-event event *am-sleep-ev*))
+
+(defipc-command "nn::am::service::ICommonStateGetter" 30 "GetHomeButtonReaderLockAccessor"
+  :out-objects ((accessor "nn::am::service::ILockAccessor"))
+  (am-give-lock accessor))
+
+(defipc-command "nn::am::service::ICommonStateGetter" 31 "GetReaderLockAccessorEx"
+  :args ((button-type u32))
+  :out-objects ((accessor "nn::am::service::ILockAccessor"))
+  (am-give-lock accessor))
+
+(defipc-command "nn::am::service::ICommonStateGetter" 32 "GetWriterLockAccessorEx"
+  :args ((button-type u32))
+  :out-objects ((accessor "nn::am::service::ILockAccessor"))
+  (am-give-lock accessor))
+
+(defipc-command "nn::am::service::ICommonStateGetter" 50 "IsVrModeEnabled"
+  :outs ((enabled b8))
+  (setq enabled *am-vr*) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 51 "SetVrModeEnabled"
+  :args ((enabled b8))
+  (setq *am-vr* (if (= enabled 0) 0 1)) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 52 "SetLcdBacklighOffEnabled"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 53 "BeginVrModeEx"
+  (setq *am-vr* 1) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 54 "EndVrModeEx"
+  (setq *am-vr* 0) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 55 "IsInControllerFirmwareUpdateSection"
+  :outs ((in-section b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 59 "SetVrPositionForDebug"
+  :args ((x i32) (y i32) (width i32) (height i32))
+  :stub t)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 60 "GetDefaultDisplayResolution"
+  :outs ((width i32) (height i32))
+  (cond ((= *am-docked* 0) (setq width 1280 height 720))
+        ((= *am-tv-2160* 1) (setq width 3840 height 2160))
+        (t (setq width 1920 height 1080)))
+  rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 61 "GetDefaultDisplayResolutionChangeEvent"
+  :out-handles ((event copy))
+  (am-event event *am-res-ev*))
+
+(defipc-command "nn::am::service::ICommonStateGetter" 62 "GetHdcpAuthenticationState"
+  :outs ((state i32))
+  (setq state 1) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 63 "GetHdcpAuthenticationStateChangeEvent"
+  :out-handles ((event copy))
+  (am-event event *am-res-ev*))
+
+;; the clocks a program asks for around its loading screens: apm keeps them as Boost mode's (apm.lisp)
+(defipc-command "nn::am::service::ICommonStateGetter" 66 "SetCpuBoostMode"
+  :args ((mode u32))
+  (apm-cpu-boost mode) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 67 "CancelCpuBoostMode"
+  :stub t)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 68 "GetBuiltInDisplayType"
+  :outs ((type i32))
+  :stub t)
+
+;; apm's configuration of the mode the console runs in
+(defipc-command "nn::am::service::ICommonStateGetter" 91 "GetCurrentPerformanceConfiguration"
+  :outs ((configuration u32))
+  (setq configuration (apm-configuration-of *am-docked*)) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 130 "EnableStartupLogoDisappearedMessage"
+  (am-push am-msg-startup-logo-gone) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 300 "GetSettingsPlatformRegion"
+  :outs ((region u32))
+  (setq region 1) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 900 "SetRequestExitToLibraryAppletAtExecuteNextProgramEnabled"
+  :stub t)
+
+; Global
+(defipc-command "nn::am::service::ICommonStateGetter" 1000 "BeginVrMode3d"
+  (setq *am-vr3d* 1) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 1001 "EndVrMode3d"
+  (setq *am-vr3d* 0) rc-ok)
+
+(defipc-command "nn::am::service::ICommonStateGetter" 1002 "IsVrModeEnabled3d"
+  :outs ((enabled b8))
+  (setq enabled *am-vr3d*) rc-ok)
+
+(defipc-command "nn::am::service::ILockAccessor" 1 "TryLock"
+  :args ((return-handle b8))
+  :outs ((is-locked b8))
+  :out-handles ((event copy))
+  (let ((d (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) d))
+    (setq is-locked (if (logbitp 16 d) 0 1))
+    (setf (aref *obj-data* self) (logior d #x10000))
+    (if (= return-handle 0)
+        rc-ok
+        (progn (setq event (event-new-handle (logand d #xFFFF))) (if (= event 0) rc-out-of-handles rc-ok)))))
+
+(defipc-command "nn::am::service::ILockAccessor" 2 "Unlock"
+  (setf (aref *obj-data* self) (logand (aref *obj-data* self) #xFFFF))
+  (event-signal (logand (aref *obj-data* self) #xFFFF))
+  rc-ok)
+
+(defipc-command "nn::am::service::ILockAccessor" 3 "GetEvent"
+  :out-handles ((event copy))
+  (am-event event (logand (aref *obj-data* self) #xFFFF)))
+
+(defipc-command "nn::am::service::ILockAccessor" 4 "IsLocked"
+  :outs ((is-locked b8))
+  (setq is-locked (if (logbitp 16 (aref *obj-data* self)) 1 0)) rc-ok)
+
+;; the application ends, as with ExitProcess
+(defipc-command "nn::am::service::ISelfController" 0 "Exit"
+  (ipc-say 1 "am: the application exited") (setq *k-exit* 1) (sched-kill-all) rc-ok)
+
+(defipc-command "nn::am::service::ISelfController" 1 "LockExit"
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 2 "UnlockExit"
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 3 "EnterFatalSection"
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 4 "LeaveFatalSection"
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 9 "GetLibraryAppletLaunchableEvent"
+  :out-handles ((event copy))
+  (am-event event *am-launch-ev*))
+
+(defipc-command "nn::am::service::ISelfController" 10 "SetScreenShotPermission"
+  :args ((permission u32))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 11 "SetOperationModeChangedNotification"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 12 "SetPerformanceModeChangedNotification"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 13 "SetFocusHandlingMode"
+  :args ((notify b8) (background b8) (suspend b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 14 "SetRestartMessageEnabled"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 16 "SetOutOfFocusSuspendingEnabled"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 19 "SetAlbumImageOrientation"
+  :args ((orientation u32))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 40 "CreateManagedDisplayLayer"
+  :outs ((layer-id u64))
+  (setq layer-id *am-next-layer*) (setq *am-next-layer* (+ *am-next-layer* 1)) rc-ok)
+
+(defipc-command "nn::am::service::ISelfController" 41 "IsSystemBufferSharingEnabled"
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 44 "CreateManagedDisplaySeparableLayer"
+  :outs ((layer-id u64) (recording-layer-id u64))
+  (setq layer-id *am-next-layer* recording-layer-id (+ *am-next-layer* 1))
+  (setq *am-next-layer* (+ *am-next-layer* 2))
+  rc-ok)
+
+(defipc-command "nn::am::service::ISelfController" 62 "SetIdleTimeDetectionExtension"
+  :args ((extension u32))
+  (setq *am-idle-extension* extension) rc-ok)
+
+(defipc-command "nn::am::service::ISelfController" 63 "GetIdleTimeDetectionExtension"
+  :outs ((extension u32))
+  (setq extension *am-idle-extension*) rc-ok)
+
+(defipc-command "nn::am::service::ISelfController" 68 "SetAutoSleepDisabled"
+  :args ((disabled b8))
+  (setq *am-auto-sleep-disabled* (if (= disabled 0) 0 1)) rc-ok)
+
+(defipc-command "nn::am::service::ISelfController" 69 "IsAutoSleepDisabled"
+  :outs ((disabled b8))
+  (setq disabled *am-auto-sleep-disabled*) rc-ok)
+
+(defipc-command "nn::am::service::ISelfController" 90 "GetAccumulatedSuspendedTickValue"
+  :outs ((tick u64))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 91 "GetAccumulatedSuspendedTickChangedEvent"
+  :out-handles ((event copy))
+  (am-new-event event 1))
+
+(defipc-command "nn::am::service::ISelfController" 100 "SetAlbumImageTakenNotificationEnabled"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 110 "SetApplicationAlbumUserData"
+  :buffers ((data #x21))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 120 "SaveCurrentScreenshot"
+  :args ((option i32))
+  :stub t)
+
+(defipc-command "nn::am::service::ISelfController" 2400 "SetRtcScreenSharingAudioEnabled"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::IWindowController" 1 "GetAppletResourceUserId"
+  :outs ((aruid "nn::applet::AppletResourceUserId"))
+  (setq aruid +process-id+) rc-ok)
+
+(defipc-command "nn::am::service::IWindowController" 10 "AcquireForegroundRights"
+  :stub t)
+
+(defipc-command "nn::am::service::IWindowController" 11 "ReleaseForegroundRights"
+  :stub t)
+
+(defipc-command "nn::am::service::IWindowController" 12 "RejectToChangeIntoBackground"
+  :stub t)
 
 (defun am-volume (v)
   "the f32 V's bits clamped to 0.0 to 1.0 (a NaN or a negative to 0)"
@@ -520,14 +776,27 @@
         ((> v am-volume-one) am-volume-one)
         (t v)))
 
-(defservice amaudio "nn::am::service::IAudioController"
-  (set-expected-master-volume
-   (setq *am-main-volume* (am-volume main-volume) *am-library-volume* (am-volume library-volume))
-   rc-ok)
-  (get-main-applet-expected-master-volume (setq volume *am-main-volume*) rc-ok)
-  (get-library-applet-expected-master-volume (setq volume *am-library-volume*) rc-ok)
-  ;; the fade is not played: nothing here plays the game at its expected volume
-  (change-main-applet-master-volume (setq *am-main-volume* (am-volume volume)) rc-ok))
+(defipc-command "nn::am::service::IAudioController" 0 "SetExpectedMasterVolume"
+  :args ((main-volume f32) (library-volume f32))
+  (setq *am-main-volume* (am-volume main-volume) *am-library-volume* (am-volume library-volume))
+  rc-ok)
+
+(defipc-command "nn::am::service::IAudioController" 1 "GetMainAppletExpectedMasterVolume"
+  :outs ((volume f32))
+  (setq volume *am-main-volume*) rc-ok)
+
+(defipc-command "nn::am::service::IAudioController" 2 "GetLibraryAppletExpectedMasterVolume"
+  :outs ((volume f32))
+  (setq volume *am-library-volume*) rc-ok)
+
+;; the fade is not played: nothing here plays the game at its expected volume
+(defipc-command "nn::am::service::IAudioController" 3 "ChangeMainAppletMasterVolume"
+  :args ((volume f32) (fade-time-ns i64))
+  (setq *am-main-volume* (am-volume volume)) rc-ok)
+
+(defipc-command "nn::am::service::IAudioController" 4 "SetTransparentVolumeRate"
+  :args ((rate f32))
+  :stub t)
 
 (defun am-save-size (type journal)
   "the save data's size of TYPE (1 the account's, 3 the device's): ExtendSaveData's, else 64 MiB, the size of
@@ -545,93 +814,229 @@
     (dotimes (i statistics-size) (ww8 (+ statistics i) 0)))
   0)
 
-(defservice amfunc "nn::am::service::IApplicationFunctions"
-  (pop-launch-parameter
-   (cond ((= kind 1)                              ; the user channel: the last storage unpopped, with its reference
-          (if (= *am-chan-count* 0)
-              rc-am-not-available
-              (let ((r (am-give storage "nn::am::service::IStorage" (aref *am-chan* (- *am-chan-count* 1)))))
-                (declare (type (unsigned-byte 32) r))
-                (when (= r rc-ok) (setq *am-chan-count* (- *am-chan-count* 1)))
-                r)))
-         ((/= kind 2) rc-am-not-available)        ; PreselectedUser (2) is the only other kind with data
-         ((= *am-preselected-popped* 1) rc-am-not-available)
-         (t (let ((s (am-storage-new #x88)))
-              (declare (type (unsigned-byte 32) s))
-              (if (= s am-storage-max)
-                  rc-out-of-handles
-                  (let ((r (am-give storage "nn::am::service::IStorage" s)))
-                    (declare (type (unsigned-byte 32) r))
-                    (if (/= r rc-ok)
-                        (progn (am-storage-unref s) r)
-                        (progn (setq *am-preselected-popped* 1)
-                               (am-storage-put32 s 0 am-preselected-user-magic)
-                               (am-storage-put32 s 4 1)
-                               (am-storage-put32 s 8 (ldb (byte 32 0) +acc-uid0+))
-                               (am-storage-put32 s 12 (ldb (byte 32 32) +acc-uid0+))
-                               (am-storage-put32 s 16 (ldb (byte 32 0) +acc-uid1+))
-                               (am-storage-put32 s 20 (ldb (byte 32 32) +acc-uid1+))
-                               rc-ok))))))))
-  (get-desired-language (out-put code 8 (aref *set-code* (set-language))) rc-ok)
-  (get-display-version
-   (out-put version 8 am-display-version)
-   (out-put (+ version 8) 8 0)
-   rc-ok)
-  (extend-save-data
-   (when (or (= type 1) (= type 3))
-     (let ((d (if (= type 3) 1 0)))
-       (setf (aref *am-save-size* (* d 2)) (ldb (byte 64 0) normal-size)
-             (aref *am-save-size* (+ (* d 2) 1)) (ldb (byte 64 0) journal-size)
-             (aref *am-save-extended* d) 1)))
-   (setq required-size 0)                       ; the space still missing: there always is enough
-   rc-ok)
-  (get-save-data-size
-   (setq normal-size (am-save-size type 0) journal-size (am-save-size type 1))
-   rc-ok)
-  ;; the largest save data the console allows, as Eden answers
-  (get-save-data-size-max (setq normal-size #xFFFFFFF journal-size #xFFFFFFF) rc-ok)
-  ;; no cache storage is kept, so nothing is required, as Eden's stub answers; Nand
-  (create-cache-storage (setq target-media 1 required-size 0) rc-ok)
-  (get-limited-application-license-upgradable-event (am-new-event event 0))
-  (notify-running (setq became-running 1) rc-ok)
-  (get-pseudo-device-id
-   (out-put id 8 0)
-   (out-put (+ id 8) 8 +acc-uid0+)
-   rc-ok)
-  (query-application-play-statistics
-   (setq count (am-clear-play-statistics statistics statistics-size))
-   rc-ok)
-  (query-application-play-statistics-by-uid
-   (setq count (am-clear-play-statistics statistics statistics-size))
-   rc-ok)
-  (clear-user-channel
-   (dotimes (i *am-chan-count*) (am-storage-unref (aref *am-chan* i)))
-   (setq *am-chan-count* 0)
-   rc-ok)
-  ;; a copy, as ScarletNX and Eden keep one: the program may write its storage again after
-  (unpop-to-user-channel
-   (if (or (= storage 0) (/= (aref *obj-iface* (- storage 1)) (iface-of "nn::am::service::IStorage")))
-       rc-ok
-       (let ((c (am-storage-copy (aref *obj-data* (- storage 1)))))
-         (declare (type (unsigned-byte 32) c))
-         (cond ((= c am-storage-max) rc-am-memory-allocation-failed)
-               ((= *am-chan-count* am-user-channel)
-                (am-storage-unref c)
-                (ipc-say 1 "am: the user channel holds 8 storages, no more")
-                rc-am-memory-allocation-failed)
-               (t (setf (aref *am-chan* *am-chan-count*) c)
-                  (setq *am-chan-count* (+ *am-chan-count* 1))
-                  rc-ok)))))
-  (get-previous-program-index (setq index -1) rc-ok)
-  (get-gpu-error-detected-system-event (am-new-event event 0))
-  (get-friend-invitation-storage-channel-event (am-new-event event 0))
-  (try-pop-from-friend-invitation-storage-channel rc-am-not-available)
-  (get-notification-storage-channel-event (am-new-event event 0))
-  (try-pop-from-notification-storage-channel rc-am-not-available)
-  (get-health-warning-disappeared-system-event (am-new-event event 0))
-  (get-unknown-event210 (am-new-event event 0))
-  (unknown320 rc-ok)
-  (unknown321 rc-ok))
+(defipc-command "nn::am::service::IApplicationFunctions" 1 "PopLaunchParameter"
+  :args ((kind u32))
+  :out-objects ((storage "nn::am::service::IStorage"))
+  (cond ((= kind 1)                              ; the user channel: the last storage unpopped, with its reference
+         (if (= *am-chan-count* 0)
+             rc-am-not-available
+             (let ((r (am-give storage "nn::am::service::IStorage" (aref *am-chan* (- *am-chan-count* 1)))))
+               (declare (type (unsigned-byte 32) r))
+               (when (= r rc-ok) (setq *am-chan-count* (- *am-chan-count* 1)))
+               r)))
+        ((/= kind 2) rc-am-not-available)        ; PreselectedUser (2) is the only other kind with data
+        ((= *am-preselected-popped* 1) rc-am-not-available)
+        (t (let ((s (am-storage-new #x88)))
+             (declare (type (unsigned-byte 32) s))
+             (if (= s am-storage-max)
+                 rc-out-of-handles
+                 (let ((r (am-give storage "nn::am::service::IStorage" s)))
+                   (declare (type (unsigned-byte 32) r))
+                   (if (/= r rc-ok)
+                       (progn (am-storage-unref s) r)
+                       (progn (setq *am-preselected-popped* 1)
+                              (am-storage-put32 s 0 am-preselected-user-magic)
+                              (am-storage-put32 s 4 1)
+                              (am-storage-put32 s 8 (ldb (byte 32 0) +acc-uid0+))
+                              (am-storage-put32 s 12 (ldb (byte 32 32) +acc-uid0+))
+                              (am-storage-put32 s 16 (ldb (byte 32 0) +acc-uid1+))
+                              (am-storage-put32 s 20 (ldb (byte 32 32) +acc-uid1+))
+                              rc-ok))))))))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 20 "EnsureSaveData"
+  :args ((uid "nn::account::Uid"))
+  :outs ((required-size u64))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 21 "GetDesiredLanguage"
+  :outs ((code "nn::settings::LanguageCode"))
+  (out-put code 8 (aref *set-code* (set-language))) rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 22 "SetTerminateResult"
+  :args ((result u32))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 23 "GetDisplayVersion"
+  :outs ((version "nn::oe::DisplayVersion"))
+  (out-put version 8 am-display-version)
+  (out-put (+ version 8) 8 0)
+  rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 25 "ExtendSaveData"
+  :args ((type u8) (uid "nn::account::Uid") (normal-size i64) (journal-size i64))
+  :outs ((required-size i64))
+  (when (or (= type 1) (= type 3))
+    (let ((d (if (= type 3) 1 0)))
+      (setf (aref *am-save-size* (* d 2)) (ldb (byte 64 0) normal-size)
+            (aref *am-save-size* (+ (* d 2) 1)) (ldb (byte 64 0) journal-size)
+            (aref *am-save-extended* d) 1)))
+  (setq required-size 0)                       ; the space still missing: there always is enough
+  rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 26 "GetSaveDataSize"
+  :args ((type u8) (uid "nn::account::Uid"))
+  :outs ((normal-size i64) (journal-size i64))
+  (setq normal-size (am-save-size type 0) journal-size (am-save-size type 1))
+  rc-ok)
+
+;; no cache storage is kept, so nothing is required, as Eden's stub answers; Nand
+(defipc-command "nn::am::service::IApplicationFunctions" 27 "CreateCacheStorage"
+  :args ((index u16) (normal-size i64) (journal-size i64))
+  :outs ((target-media u32) (required-size i64))
+  (setq target-media 1 required-size 0) rc-ok)
+
+;; the largest save data the console allows, as Eden answers
+(defipc-command "nn::am::service::IApplicationFunctions" 28 "GetSaveDataSizeMax"
+  :outs ((normal-size i64) (journal-size i64))
+  (setq normal-size #xFFFFFFF journal-size #xFFFFFFF) rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 32 "BeginBlockingHomeButton"
+  :args ((timeout-ns i64))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 33 "EndBlockingHomeButton"
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 34 "SelectApplicationLicense"
+  :buffers ((types #x5))
+  :outs ((type "nn::oe::ApplicationLicenseType"))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 35 "GetDeviceSaveDataSizeMax"
+  :outs ((normal-size i64) (journal-size i64))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 37 "GetLimitedApplicationLicenseUpgradableEvent"
+  :out-handles ((event copy))
+  (am-new-event event 0))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 40 "NotifyRunning"
+  :outs ((became-running b8))
+  (setq became-running 1) rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 50 "GetPseudoDeviceId"
+  :outs ((id "nn::util::Uuid"))
+  (out-put id 8 0)
+  (out-put (+ id 8) 8 +acc-uid0+)
+  rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 60 "SetMediaPlaybackStateForApplication"
+  :args ((playing b8))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 66 "InitializeGamePlayRecording"
+  :args ((size u64))
+  :handles ((transfer-memory copy))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 67 "SetGamePlayRecordingState"
+  :args ((state u32))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 68 "RequestFlushGamePlayingMovieForDebug"
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 90 "EnableApplicationCrashReport"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 100 "InitializeApplicationCopyrightFrameBuffer"
+  :args ((width i32) (height i32) (size u64))
+  :handles ((transfer-memory copy))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 101 "SetApplicationCopyrightImage"
+  :args ((x i32) (y i32) (width i32) (height i32) (window-origin-mode i32))
+  :buffers ((image #x45))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 110 "QueryApplicationPlayStatistics"
+  :buffers ((statistics #x6 (bytes #x18)) (application-ids #x5 (bytes 8)))
+  :outs ((count i32))
+  (setq count (am-clear-play-statistics statistics statistics-size))
+  rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 111 "QueryApplicationPlayStatisticsByUid"
+  :args ((uid "nn::account::Uid"))
+  :buffers ((statistics #x6 (bytes #x18)) (application-ids #x5 (bytes 8)))
+  :outs ((count i32))
+  (setq count (am-clear-play-statistics statistics statistics-size))
+  rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 120 "ExecuteProgram"
+  :args ((kind u32) (value u64)))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 121 "ClearUserChannel"
+  (dotimes (i *am-chan-count*) (am-storage-unref (aref *am-chan* i)))
+  (setq *am-chan-count* 0)
+  rc-ok)
+
+;; a copy, as ScarletNX and Eden keep one: the program may write its storage again after
+(defipc-command "nn::am::service::IApplicationFunctions" 122 "UnpopToUserChannel"
+  :objects ((storage "nn::am::service::IStorage"))
+  (if (or (= storage 0) (/= (aref *obj-iface* (- storage 1)) (iface-of "nn::am::service::IStorage")))
+      rc-ok
+      (let ((c (am-storage-copy (aref *obj-data* (- storage 1)))))
+        (declare (type (unsigned-byte 32) c))
+        (cond ((= c am-storage-max) rc-am-memory-allocation-failed)
+              ((= *am-chan-count* am-user-channel)
+               (am-storage-unref c)
+               (ipc-say 1 "am: the user channel holds 8 storages, no more")
+               rc-am-memory-allocation-failed)
+              (t (setf (aref *am-chan* *am-chan-count*) c)
+                 (setq *am-chan-count* (+ *am-chan-count* 1))
+                 rc-ok)))))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 123 "GetPreviousProgramIndex"
+  :outs ((index i32))
+  (setq index -1) rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 124 "EnableApplicationAllThreadDumpOnCrash"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 130 "GetGpuErrorDetectedSystemEvent"
+  :out-handles ((event copy))
+  (am-new-event event 0))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 140 "GetFriendInvitationStorageChannelEvent"
+  :out-handles ((event copy))
+  (am-new-event event 0))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 141 "TryPopFromFriendInvitationStorageChannel"
+  :out-objects ((storage "nn::am::service::IStorage"))
+  rc-am-not-available)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 150 "GetNotificationStorageChannelEvent"
+  :out-handles ((event copy))
+  (am-new-event event 0))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 151 "TryPopFromNotificationStorageChannel"
+  :out-objects ((storage "nn::am::service::IStorage"))
+  rc-am-not-available)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 160 "GetHealthWarningDisappearedSystemEvent"
+  :out-handles ((event copy))
+  (am-new-event event 0))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 170 "SetHdcpAuthenticationActivated"
+  :args ((activated b8))
+  :stub t)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 210 "GetUnknownEvent210"
+  :out-handles ((event copy))
+  (am-new-event event 0))
+
+(defipc-command "nn::am::service::IApplicationFunctions" 320 "Unknown320"
+  rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 321 "Unknown321"
+  rc-ok)
+
+(defipc-command "nn::am::service::IApplicationFunctions" 1000 "CreateMovieMaker"
+  :args ((size u64))
+  :handles ((transfer-memory copy))
+  :out-objects ((movie-maker "nn::am::service::IMovieMaker")))
 
 (defmacro am-give-applet (var id mode)
   (let ((a (gensym "APPLET")) (r (gensym "RC")))
@@ -659,23 +1064,42 @@
                         (unless (= ,r rc-ok) (am-storage-unref ,s))
                         ,r))))))))
 
-(defservice amcreator "nn::am::service::ILibraryAppletCreator"
-  (create-library-applet (am-give-applet accessor applet-id library-applet-mode))
-  (create-library-applet-ex (am-give-applet accessor applet-id library-applet-mode))
-  (create-storage
-   (if (< size 0)
-       rc-am-out-of-bounds
-       (let* ((usz (wrap 64 size))
-              (s (if (> usz am-storage-bytes) am-storage-max (am-storage-new usz))))
-         (declare (type (unsigned-byte 64) usz) (type (unsigned-byte 32) s))
-         (if (= s am-storage-max)
-             rc-am-memory-allocation-failed
-             (let ((r (am-give storage "nn::am::service::IStorage" s)))
-               (declare (type (unsigned-byte 32) r))
-               (unless (= r rc-ok) (am-storage-unref s))
-               r)))))
-  (create-transfer-memory-storage (am-give-tmem-storage storage size transfer-memory 0))
-  (create-handle-storage (am-give-tmem-storage storage size transfer-memory 1)))
+(defipc-command "nn::am::service::ILibraryAppletCreator" 0 "CreateLibraryApplet"
+  :args ((applet-id u32) (library-applet-mode u32))
+  :out-objects ((accessor "nn::am::service::ILibraryAppletAccessor"))
+  (am-give-applet accessor applet-id library-applet-mode))
+
+(defipc-command "nn::am::service::ILibraryAppletCreator" 3 "CreateLibraryAppletEx"
+  :args ((applet-id u32) (library-applet-mode u32) (thread-id u64))
+  :out-objects ((accessor "nn::am::service::ILibraryAppletAccessor"))
+  (am-give-applet accessor applet-id library-applet-mode))
+
+(defipc-command "nn::am::service::ILibraryAppletCreator" 10 "CreateStorage"
+  :args ((size i64))
+  :out-objects ((storage "nn::am::service::IStorage"))
+  (if (< size 0)
+      rc-am-out-of-bounds
+      (let* ((usz (wrap 64 size))
+             (s (if (> usz am-storage-bytes) am-storage-max (am-storage-new usz))))
+        (declare (type (unsigned-byte 64) usz) (type (unsigned-byte 32) s))
+        (if (= s am-storage-max)
+            rc-am-memory-allocation-failed
+            (let ((r (am-give storage "nn::am::service::IStorage" s)))
+              (declare (type (unsigned-byte 32) r))
+              (unless (= r rc-ok) (am-storage-unref s))
+              r)))))
+
+(defipc-command "nn::am::service::ILibraryAppletCreator" 11 "CreateTransferMemoryStorage"
+  :args ((is-writable b8) (size i64))
+  :handles ((transfer-memory copy))
+  :out-objects ((storage "nn::am::service::IStorage"))
+  (am-give-tmem-storage storage size transfer-memory 0))
+
+(defipc-command "nn::am::service::ILibraryAppletCreator" 12 "CreateHandleStorage"
+  :args ((size i64))
+  :handles ((transfer-memory copy))
+  :out-objects ((storage "nn::am::service::IStorage"))
+  (am-give-tmem-storage storage size transfer-memory 1))
 
 (defun am-controller-out (a)
   "Controller applet result storage (0xC bytes): connected player count, Npad id, and Ok/Cancel ([SCARLETNX])."
@@ -888,145 +1312,266 @@
              (am-kb-push-reply a 1 8))))
     nil))
 
-(defservice amapplet "nn::am::service::ILibraryAppletAccessor"
-  (get-applet-state-changed-event (am-event event (aref *am-ap-state-ev* (aref *obj-data* self))))
-  (is-completed (setq completed (aref *am-ap-completed* (aref *obj-data* self))) rc-ok)
-  (request-exit (am-applet-finish (aref *obj-data* self)) rc-ok)
-  (terminate (am-applet-finish (aref *obj-data* self)) rc-ok)
-  (push-in-data
-   (let ((a (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) a))
-     (when (and (> storage 0)
-                (= (aref *obj-iface* (- storage 1)) (iface-of "nn::am::service::IStorage"))
-                (< (aref *am-ap-nin* a) am-in-data))
-       (let ((s (aref *obj-data* (- storage 1))))
-         (declare (type (unsigned-byte 32) s))
-         (setf (aref *am-st-refs* s) (+ (aref *am-st-refs* s) 1)
-               (aref *am-ap-in* (+ (* a am-in-data) (aref *am-ap-nin* a))) s
-               (aref *am-ap-nin* a) (+ (aref *am-ap-nin* a) 1))))
-     rc-ok))
-  (pop-out-data
-   (let ((a (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) a))
-     (if (or (= (aref *am-ap-popped* a) 1) (am-inline-p a))
-         rc-am-not-available
-         (let* ((id (aref *am-ap-id* a))
-                (s (cond ((= id am-applet-controller) (am-controller-out a))
-                         ((= id am-applet-profile-select)
-                          (let ((st (am-storage-new #x18)))
-                            (declare (type (unsigned-byte 32) st))
-                            (when (< st am-storage-max)
-                              (am-storage-put64 st 8 +acc-uid0+)
-                              (am-storage-put64 st 16 +acc-uid1+))
-                            st))
-                         ((= id am-applet-swkbd) (am-swkbd-out a))
-                         ((= id am-applet-mii-edit) (am-mii-edit-out a))
-                         ((or (= id am-applet-web) (= id am-applet-shop) (= id am-applet-offline-web)
-                              (= id am-applet-login-share) (= id am-applet-web-auth))
-                          (am-web-out a))
-                         (t (am-storage-new #x10)))))
-           (declare (type (unsigned-byte 32) id s))
-           (if (= s am-storage-max)
-               rc-am-memory-allocation-failed
-               (let ((r (am-give storage "nn::am::service::IStorage" s)))
-                 (declare (type (unsigned-byte 32) r))
-                 (if (/= r rc-ok)
-                     (progn (am-storage-unref s) r)
-                     (progn (setf (aref *am-ap-popped* a) 1)
-                            (event-clear (aref *am-ap-out-ev* a))
-                            rc-ok))))))))
-  (push-interactive-in-data
-   (let ((a (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) a))
-     (when (and (> storage 0) (am-inline-p a)
-                (= (aref *obj-iface* (- storage 1)) (iface-of "nn::am::service::IStorage")))
-       (let ((s (aref *obj-data* (- storage 1))))
-         (declare (type (unsigned-byte 32) s))
-         (when (>= (aref *am-st-size* s) 4)
-           (let ((cmd (am-st-get32 s 0)))
-             (declare (type (unsigned-byte 32) cmd))
-             (cond ((= cmd 4) (setf (aref *am-ap-kb-state* a) 0) (am-applet-finish a))
-                   ((= cmd #xA) (am-kb-calc a s (aref *am-st-size* s)))
-                   ((= cmd 6) (am-kb-push-reply a #xB 8))
-                   ((= cmd #xC) (am-kb-push-reply a #xC 8)))))))
-     rc-ok))
-  (pop-interactive-out-data
-   (let ((a (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) a))
-     (if (= (aref *am-ap-nout* a) 0)
-         rc-am-not-available
-         (let* ((base (* a am-out-data))
-                (s (aref *am-ap-out* base))
-                (r (am-give storage "nn::am::service::IStorage" s)))
-           (declare (type (unsigned-byte 32) base s r))
-           (when (= r rc-ok)
-             (let ((n (- (aref *am-ap-nout* a) 1)))
-               (declare (type (unsigned-byte 32) n))
-               (dotimes (i n) (setf (aref *am-ap-out* (+ base i)) (aref *am-ap-out* (+ base i 1))))
-               (setf (aref *am-ap-nout* a) n)
-               (when (= n 0) (event-clear (aref *am-ap-inter-ev* a)))))
-           r))))
-  (get-pop-out-data-event (am-event event (aref *am-ap-out-ev* (aref *obj-data* self))))
-  (get-pop-interactive-out-data-event (am-event event (aref *am-ap-inter-ev* (aref *obj-data* self))))
-  (get-library-applet-info
-   (let ((a (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) a))
-     (out-put info 4 (aref *am-ap-id* a))
-     (out-put (+ info 4) 4 (aref *am-ap-mode* a))
-     rc-ok))
-  (get-unknown170-event (am-event event (aref *am-ap-u170-ev* (aref *obj-data* self)))))
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 0 "GetAppletStateChangedEvent"
+  :out-handles ((event copy))
+  (am-event event (aref *am-ap-state-ev* (aref *obj-data* self))))
 
-(defservice amstore "nn::am::service::IStorage"
-  (open
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (/= (aref *am-st-handle-only* s) 0)
-         rc-am-opened-as-wrong-type
-         (progn
-           (setf (aref *am-st-refs* s) (+ (aref *am-st-refs* s) 1))
-           (let ((r (am-give accessor "nn::am::service::IStorageAccessor" s)))
-             (declare (type (unsigned-byte 32) r))
-             (unless (= r rc-ok) (am-storage-unref s))
-             r)))))
-  (open-transfer-storage
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (= (aref *am-st-handle-only* s) 0)
-         rc-am-opened-as-wrong-type
-         (progn
-           (setf (aref *am-st-refs* s) (+ (aref *am-st-refs* s) 1))
-           (let ((r (am-give accessor "nn::am::service::ITransferStorageAccessor" s)))
-             (declare (type (unsigned-byte 32) r))
-             (unless (= r rc-ok) (am-storage-unref s))
-             r))))))
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 1 "IsCompleted"
+  :outs ((completed b8))
+  (setq completed (aref *am-ap-completed* (aref *obj-data* self))) rc-ok)
 
-(defservice amacc "nn::am::service::IStorageAccessor"
-  (get-size (setq size (aref *am-st-size* (aref *obj-data* self))) rc-ok)
-  (write
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (not (am-range-ok s offset data-size))
-         rc-am-out-of-bounds
-         (progn (dotimes (i data-size) (am-st-set8 s (+ offset i) (wr8 (+ data i))))
-                rc-ok))))
-  ;; the whole buffer, as Eden checks a read: one that runs past the end is refused, not cut
-  (read
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (not (am-range-ok s offset data-size))
-         rc-am-out-of-bounds
-         (progn (dotimes (i data-size) (ww8 (+ data i) (am-st-get8 s (+ offset i))))
-                rc-ok)))))
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 10 "Start"
+  :stub t)
 
-(defservice amtacc "nn::am::service::ITransferStorageAccessor"
-  (get-size (setq size (aref *am-st-size* (aref *obj-data* self))) rc-ok)
-  (get-handle
-   (let* ((s (aref *obj-data* self))
-          (m (aref *am-st-tmem* s))
-          (h (if (< m tmem-max) (handle-new-kind handle-tmem m) 0)))
-     (declare (type (unsigned-byte 32) s m h))
-     (if (= h 0)
-         rc-out-of-handles
-         (progn (tmem-ref m)
-                (setq size (aref *am-st-size* s) transfer-memory h)
-                rc-ok)))))
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 20 "RequestExit"
+  (am-applet-finish (aref *obj-data* self)) rc-ok)
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 25 "Terminate"
+  (am-applet-finish (aref *obj-data* self)) rc-ok)
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 30 "GetResult"
+  :stub t)
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 50 "SetOutOfFocusApplicationSuspendingEnabled"
+  :args ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 60 "PresetLibraryAppletGpuTimeSliceZero"
+  :stub t)
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 90 "Unknown90"
+  :stub t)
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 100 "PushInData"
+  :objects ((storage "nn::am::service::IStorage"))
+  (let ((a (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) a))
+    (when (and (> storage 0)
+               (= (aref *obj-iface* (- storage 1)) (iface-of "nn::am::service::IStorage"))
+               (< (aref *am-ap-nin* a) am-in-data))
+      (let ((s (aref *obj-data* (- storage 1))))
+        (declare (type (unsigned-byte 32) s))
+        (setf (aref *am-st-refs* s) (+ (aref *am-st-refs* s) 1)
+              (aref *am-ap-in* (+ (* a am-in-data) (aref *am-ap-nin* a))) s
+              (aref *am-ap-nin* a) (+ (aref *am-ap-nin* a) 1))))
+    rc-ok))
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 101 "PopOutData"
+  :out-objects ((storage "nn::am::service::IStorage"))
+  (let ((a (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) a))
+    (if (or (= (aref *am-ap-popped* a) 1) (am-inline-p a))
+        rc-am-not-available
+        (let* ((id (aref *am-ap-id* a))
+               (s (cond ((= id am-applet-controller) (am-controller-out a))
+                        ((= id am-applet-profile-select)
+                         (let ((st (am-storage-new #x18)))
+                           (declare (type (unsigned-byte 32) st))
+                           (when (< st am-storage-max)
+                             (am-storage-put64 st 8 +acc-uid0+)
+                             (am-storage-put64 st 16 +acc-uid1+))
+                           st))
+                        ((= id am-applet-swkbd) (am-swkbd-out a))
+                        ((= id am-applet-mii-edit) (am-mii-edit-out a))
+                        ((or (= id am-applet-web) (= id am-applet-shop) (= id am-applet-offline-web)
+                             (= id am-applet-login-share) (= id am-applet-web-auth))
+                         (am-web-out a))
+                        (t (am-storage-new #x10)))))
+          (declare (type (unsigned-byte 32) id s))
+          (if (= s am-storage-max)
+              rc-am-memory-allocation-failed
+              (let ((r (am-give storage "nn::am::service::IStorage" s)))
+                (declare (type (unsigned-byte 32) r))
+                (if (/= r rc-ok)
+                    (progn (am-storage-unref s) r)
+                    (progn (setf (aref *am-ap-popped* a) 1)
+                           (event-clear (aref *am-ap-out-ev* a))
+                           rc-ok))))))))
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 103 "PushInteractiveInData"
+  :objects ((storage "nn::am::service::IStorage"))
+  (let ((a (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) a))
+    (when (and (> storage 0) (am-inline-p a)
+               (= (aref *obj-iface* (- storage 1)) (iface-of "nn::am::service::IStorage")))
+      (let ((s (aref *obj-data* (- storage 1))))
+        (declare (type (unsigned-byte 32) s))
+        (when (>= (aref *am-st-size* s) 4)
+          (let ((cmd (am-st-get32 s 0)))
+            (declare (type (unsigned-byte 32) cmd))
+            (cond ((= cmd 4) (setf (aref *am-ap-kb-state* a) 0) (am-applet-finish a))
+                  ((= cmd #xA) (am-kb-calc a s (aref *am-st-size* s)))
+                  ((= cmd 6) (am-kb-push-reply a #xB 8))
+                  ((= cmd #xC) (am-kb-push-reply a #xC 8)))))))
+    rc-ok))
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 104 "PopInteractiveOutData"
+  :out-objects ((storage "nn::am::service::IStorage"))
+  (let ((a (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) a))
+    (if (= (aref *am-ap-nout* a) 0)
+        rc-am-not-available
+        (let* ((base (* a am-out-data))
+               (s (aref *am-ap-out* base))
+               (r (am-give storage "nn::am::service::IStorage" s)))
+          (declare (type (unsigned-byte 32) base s r))
+          (when (= r rc-ok)
+            (let ((n (- (aref *am-ap-nout* a) 1)))
+              (declare (type (unsigned-byte 32) n))
+              (dotimes (i n) (setf (aref *am-ap-out* (+ base i)) (aref *am-ap-out* (+ base i 1))))
+              (setf (aref *am-ap-nout* a) n)
+              (when (= n 0) (event-clear (aref *am-ap-inter-ev* a)))))
+          r))))
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 105 "GetPopOutDataEvent"
+  :out-handles ((event copy))
+  (am-event event (aref *am-ap-out-ev* (aref *obj-data* self))))
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 106 "GetPopInteractiveOutDataEvent"
+  :out-handles ((event copy))
+  (am-event event (aref *am-ap-inter-ev* (aref *obj-data* self))))
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 120 "GetLibraryAppletInfo"
+  :outs ((info "nn::am::service::LibraryAppletInfo"))
+  (let ((a (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) a))
+    (out-put info 4 (aref *am-ap-id* a))
+    (out-put (+ info 4) 4 (aref *am-ap-mode* a))
+    rc-ok))
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 150 "RequestForAppletToGetForeground"
+  :stub t)
+
+(defipc-command "nn::am::service::ILibraryAppletAccessor" 170 "GetUnknown170Event"
+  :out-handles ((event copy))
+  (am-event event (aref *am-ap-u170-ev* (aref *obj-data* self))))
+
+(defipc-command "nn::am::service::IStorage" 0 "Open"
+  :out-objects ((accessor "nn::am::service::IStorageAccessor"))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (/= (aref *am-st-handle-only* s) 0)
+        rc-am-opened-as-wrong-type
+        (progn
+          (setf (aref *am-st-refs* s) (+ (aref *am-st-refs* s) 1))
+          (let ((r (am-give accessor "nn::am::service::IStorageAccessor" s)))
+            (declare (type (unsigned-byte 32) r))
+            (unless (= r rc-ok) (am-storage-unref s))
+            r)))))
+
+(defipc-command "nn::am::service::IStorage" 1 "OpenTransferStorage"
+  :out-objects ((accessor "nn::am::service::ITransferStorageAccessor"))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (= (aref *am-st-handle-only* s) 0)
+        rc-am-opened-as-wrong-type
+        (progn
+          (setf (aref *am-st-refs* s) (+ (aref *am-st-refs* s) 1))
+          (let ((r (am-give accessor "nn::am::service::ITransferStorageAccessor" s)))
+            (declare (type (unsigned-byte 32) r))
+            (unless (= r rc-ok) (am-storage-unref s))
+            r)))))
+
+(defipc-command "nn::am::service::IStorageAccessor" 0 "GetSize"
+  :outs ((size i64))
+  (setq size (aref *am-st-size* (aref *obj-data* self))) rc-ok)
+
+(defipc-command "nn::am::service::IStorageAccessor" 10 "Write"
+  :args ((offset i64))
+  :buffers ((data #x21))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (not (am-range-ok s offset data-size))
+        rc-am-out-of-bounds
+        (progn (dotimes (i data-size) (am-st-set8 s (+ offset i) (wr8 (+ data i))))
+               rc-ok))))
+
+;; the whole buffer, as Eden checks a read: one that runs past the end is refused, not cut
+(defipc-command "nn::am::service::IStorageAccessor" 11 "Read"
+  :args ((offset i64))
+  :buffers ((data #x22))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (not (am-range-ok s offset data-size))
+        rc-am-out-of-bounds
+        (progn (dotimes (i data-size) (ww8 (+ data i) (am-st-get8 s (+ offset i))))
+               rc-ok))))
+
+(defipc-command "nn::am::service::ITransferStorageAccessor" 0 "GetSize"
+  :outs ((size i64))
+  (setq size (aref *am-st-size* (aref *obj-data* self))) rc-ok)
+
+(defipc-command "nn::am::service::ITransferStorageAccessor" 1 "GetHandle"
+  :outs ((size i64))
+  :out-handles ((transfer-memory copy))
+  (let* ((s (aref *obj-data* self))
+         (m (aref *am-st-tmem* s))
+         (h (if (< m tmem-max) (handle-new-kind handle-tmem m) 0)))
+    (declare (type (unsigned-byte 32) s m h))
+    (if (= h 0)
+        rc-out-of-handles
+        (progn (tmem-ref m)
+               (setq size (aref *am-st-size* s) transfer-memory h)
+               rc-ok))))
+
+;;; the commands with no body here
+
+(defipc-command "nn::am::service::IMovieMaker" 0 "GetGrcMovieMaker"
+  :out-objects ((movie-maker "nn::grcsrv::IMovieMaker")))
+
+(defipc-command "nn::am::service::IMovieMaker" 1 "GetLayerHandle"
+  :outs ((layer-handle u64)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 2 "CreateVideoProxy"
+  :out-objects ((proxy "nns::hosbinder::IHOSBinderDriver")))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 9 "SetAlbumShimLibraryVersion"
+  :args ((version u64)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 10 "OpenOffscreenLayer"
+  :args ((layer-handle u64))
+  :outs ((binder-id i32)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 11 "CloseOffscreenLayer"
+  :args ((layer-handle u64)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 20 "StartOffscreenRecording"
+  :args ((layer-handle u64)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 21 "AbortOffscreenRecording"
+  :args ((layer-handle u64)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 22 "RequestOffscreenRecordingFinishReady"
+  :args ((layer-handle u64)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 23 "CompleteOffscreenRecordingFinish"
+  :args ((layer-handle u64))
+  :buffers ((data #x5)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 24 "StartOffscreenRecordingEx"
+  :args ((layer-handle u64) (parameter "nn::grcsrv::OffscreenRecordingParameter")))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 25 "CompleteOffscreenRecordingFinishEx0"
+  :args ((layer-handle u64) (thumbnail-width i32) (thumbnail-height i32))
+  :buffers ((data #x5) (thumbnail #x5)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 26 "CompleteOffscreenRecordingFinishEx1"
+  :args ((layer-handle u64) (thumbnail-width i32) (thumbnail-height i32))
+  :buffers ((data #x5) (thumbnail #x5))
+  :outs ((entry (bytes #x20 8))))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 30 "GetOffscreenLayerError"
+  :args ((layer-handle u64)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 41 "EncodeOffscreenLayerAudioSample"
+  :args ((layer-handle u64))
+  :buffers ((sample #x5))
+  :outs ((encoded-size u64)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 50 "GetOffscreenLayerRecordingFinishReadyEvent"
+  :args ((layer-handle u64))
+  :out-handles ((event copy)))
+
+(defipc-command "nn::grcsrv::IMovieMaker" 52 "GetOffscreenLayerAudioEncodeReadyEvent"
+  :args ((layer-handle u64))
+  :out-handles ((event copy)))

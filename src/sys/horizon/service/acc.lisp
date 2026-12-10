@@ -7,8 +7,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are acc.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's acc.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * One user: ScarletNX's first, uid 0123456789ABCDEF FEDCBA9876543210
 ;;;;     (its two halves, little-endian, as the program keeps them),
@@ -116,47 +116,261 @@
     (dotimes (i n) (ww8 (+ buf i) 0))
     n))
 
-;; the commands acc:u0, acc:u1 and acc:su share (0 to 60, 140 or 141), for DEFSERVICE PREFIX of IFACE
-(defmacro acc-users-service (prefix iface qualified &rest more)
-  `(defservice ,prefix ,iface
-     (get-user-count (setq count 1) rc-ok)
-     (get-user-existence (setq exists (if (acc-user-at-p uid) 1 0)) rc-ok)
-     (list-all-users (acc-list users users-size 1) rc-ok)
-     (list-open-users (acc-list users users-size 1) rc-ok)
-     (get-last-opened-user (acc-put-uid uid) rc-ok)
-     (get-profile (acc-give profile uid "nn::account::profile::IProfile"))
-     (is-user-registration-request-permitted (setq permitted 1) rc-ok)
-     (try-select-user-without-interaction-deprecated (acc-put-uid uid) rc-ok)
-     (try-select-user-without-interaction (acc-put-uid uid) rc-ok)
-     (list-open-context-stored-users-old (acc-list users users-size *acc-context-stored*) rc-ok)
-     (,qualified (acc-list users users-size 1) rc-ok)
-     ,@more))
-
 (defun acc-thumbnail (uid size)
   (declare (type (unsigned-byte 64) uid size))
   (cond ((and (= (wr64 uid) 0) (= (wr64 (+ uid 8)) 0)) rc-acc-invalid-user-id)
         ((/= size +acc-thumbnail-size+) rc-acc-invalid-array-length)
         (t rc-ok)))
 
-(acc-users-service accapp "nn::account::IAccountServiceForApplication" list-qualified-users
-  (get-baas-account-manager-for-application (acc-give manager uid "nn::account::baas::IManagerForApplication"))
-  (load-open-context (acc-give manager uid "nn::account::baas::IManagerForApplication"))
-  (list-open-context-stored-users (acc-list users users-size *acc-context-stored*) rc-ok)
-  (is-user-account-switch-locked (setq locked 0) rc-ok)
-  (store-save-data-thumbnail (acc-thumbnail uid image-size)))
+(defipc-command "nn::account::IAccountServiceForApplication" 0 "GetUserCount"
+  :outs ((count i32))
+  (setq count 1) rc-ok)
 
-(acc-users-service accsys "nn::account::IAccountServiceForSystemService" list-qualified-users
-  (get-baas-account-manager-for-system-service
-   (acc-give manager uid "nn::account::baas::IManagerForSystemService"))
-  (store-save-data-thumbnail (acc-thumbnail uid image-size))
-  (get-pin-code-length (setq length 0) rc-ok))
+(defipc-command "nn::account::IAccountServiceForApplication" 1 "GetUserExistence"
+  :args ((uid "nn::account::Uid"))
+  :outs ((exists b8))
+  (setq exists (if (acc-user-at-p uid) 1 0)) rc-ok)
 
-(acc-users-service accadm "nn::account::IAccountServiceForAdministrator" list-qualified-users
-  (get-baas-account-manager-for-system-service
-   (acc-give manager uid "nn::account::baas::IManagerForSystemService"))
-  (get-baas-account-administrator (acc-give administrator uid "nn::account::baas::IAdministrator"))
-  (store-save-data-thumbnail (acc-thumbnail uid image-size))
-  (get-pin-code-length (setq length 0) rc-ok))
+(defipc-command "nn::account::IAccountServiceForApplication" 2 "ListAllUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 3 "ListOpenUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 4 "GetLastOpenedUser"
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 5 "GetProfile"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((profile "nn::account::profile::IProfile"))
+  (acc-give profile uid "nn::account::profile::IProfile"))
+
+(defipc-command "nn::account::IAccountServiceForApplication" 6 "GetProfileDigest"
+  :args ((uid "nn::account::Uid"))
+  :outs ((digest "nn::account::ProfileDigest"))
+  :stub t)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 50 "IsUserRegistrationRequestPermitted"
+  :args ((pid pid))
+  :outs ((permitted b8))
+  (setq permitted 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 51 "TrySelectUserWithoutInteractionDeprecated"
+  :args ((is-network-service-account-required b8))
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 52 "TrySelectUserWithoutInteraction"
+  :args ((is-network-service-account-required b8))
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 60 "ListOpenContextStoredUsersOld"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size *acc-context-stored*) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 100 "InitializeApplicationInfoV0"
+  :args ((pid pid))
+  :stub t)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 101 "GetBaasAccountManagerForApplication"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((manager "nn::account::baas::IManagerForApplication"))
+  (acc-give manager uid "nn::account::baas::IManagerForApplication"))
+
+(defipc-command "nn::account::IAccountServiceForApplication" 110 "StoreSaveDataThumbnail"
+  :args ((uid "nn::account::Uid"))
+  :buffers ((image #x5))
+  (acc-thumbnail uid image-size))
+
+(defipc-command "nn::account::IAccountServiceForApplication" 111 "ClearSaveDataThumbnail"
+  :args ((uid "nn::account::Uid"))
+  :stub t)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 130 "LoadOpenContext"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((manager "nn::account::baas::IManagerForApplication"))
+  (acc-give manager uid "nn::account::baas::IManagerForApplication"))
+
+(defipc-command "nn::account::IAccountServiceForApplication" 131 "ListOpenContextStoredUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size *acc-context-stored*) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 140 "InitializeApplicationInfo"
+  :args ((pid pid))
+  :stub t)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 141 "ListQualifiedUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 150 "IsUserAccountSwitchLocked"
+  :outs ((locked b8))
+  (setq locked 0) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForApplication" 160 "InitializeApplicationInfoV2"
+  :args ((pid pid))
+  :stub t)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 0 "GetUserCount"
+  :outs ((count i32))
+  (setq count 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 1 "GetUserExistence"
+  :args ((uid "nn::account::Uid"))
+  :outs ((exists b8))
+  (setq exists (if (acc-user-at-p uid) 1 0)) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 2 "ListAllUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 3 "ListOpenUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 4 "GetLastOpenedUser"
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 5 "GetProfile"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((profile "nn::account::profile::IProfile"))
+  (acc-give profile uid "nn::account::profile::IProfile"))
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 6 "GetProfileDigest"
+  :args ((uid "nn::account::Uid"))
+  :outs ((digest "nn::account::ProfileDigest"))
+  :stub t)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 50 "IsUserRegistrationRequestPermitted"
+  :args ((pid pid))
+  :outs ((permitted b8))
+  (setq permitted 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 51 "TrySelectUserWithoutInteractionDeprecated"
+  :args ((is-network-service-account-required b8))
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 52 "TrySelectUserWithoutInteraction"
+  :args ((is-network-service-account-required b8))
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 60 "ListOpenContextStoredUsersOld"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size *acc-context-stored*) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 102 "GetBaasAccountManagerForSystemService"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((manager "nn::account::baas::IManagerForSystemService"))
+  (acc-give manager uid "nn::account::baas::IManagerForSystemService"))
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 110 "StoreSaveDataThumbnail"
+  :args ((uid "nn::account::Uid"))
+  :buffers ((image #x5))
+  (acc-thumbnail uid image-size))
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 140 "ListQualifiedUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForSystemService" 401 "GetPinCodeLength"
+  :outs ((length u32))
+  (setq length 0) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 0 "GetUserCount"
+  :outs ((count i32))
+  (setq count 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 1 "GetUserExistence"
+  :args ((uid "nn::account::Uid"))
+  :outs ((exists b8))
+  (setq exists (if (acc-user-at-p uid) 1 0)) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 2 "ListAllUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 3 "ListOpenUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 4 "GetLastOpenedUser"
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 5 "GetProfile"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((profile "nn::account::profile::IProfile"))
+  (acc-give profile uid "nn::account::profile::IProfile"))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 6 "GetProfileDigest"
+  :args ((uid "nn::account::Uid"))
+  :outs ((digest "nn::account::ProfileDigest"))
+  :stub t)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 50 "IsUserRegistrationRequestPermitted"
+  :args ((pid pid))
+  :outs ((permitted b8))
+  (setq permitted 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 51 "TrySelectUserWithoutInteractionDeprecated"
+  :args ((is-network-service-account-required b8))
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 52 "TrySelectUserWithoutInteraction"
+  :args ((is-network-service-account-required b8))
+  :outs ((uid "nn::account::Uid"))
+  (acc-put-uid uid) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 60 "ListOpenContextStoredUsersOld"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size *acc-context-stored*) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 102 "GetBaasAccountManagerForSystemService"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((manager "nn::account::baas::IManagerForSystemService"))
+  (acc-give manager uid "nn::account::baas::IManagerForSystemService"))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 110 "StoreSaveDataThumbnail"
+  :args ((uid "nn::account::Uid") (application-id "nn::ApplicationId"))
+  :buffers ((image #x5))
+  (acc-thumbnail uid image-size))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 140 "ListQualifiedUsers"
+  :buffers ((users #xA (bytes #x10)))
+  (acc-list users users-size 1) rc-ok)
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 200 "BeginUserRegistration"
+  :outs ((uid "nn::account::Uid")))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 201 "CompleteUserRegistration"
+  :args ((uid "nn::account::Uid")))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 203 "DeleteUser"
+  :args ((uid "nn::account::Uid")))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 204 "SetUserPosition"
+  :args ((position u64) (uid "nn::account::Uid")))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 205 "GetProfileEditor"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((editor "nn::account::profile::IProfileEditor")))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 250 "GetBaasAccountAdministrator"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((administrator "nn::account::baas::IAdministrator"))
+  (acc-give administrator uid "nn::account::baas::IAdministrator"))
+
+(defipc-command "nn::account::IAccountServiceForAdministrator" 401 "GetPinCodeLength"
+  :outs ((length u32))
+  (setq length 0) rc-ok)
 
 (defun acc-load-picture (image image-size)
   "the picture at IMAGE, as much as IMAGE-SIZE bytes hold -> its whole size"
@@ -165,44 +379,126 @@
     (ww8 (+ image i) (aref *acc-picture* i)))
   acc-picture-size)
 
-(defservice accprof "nn::account::profile::IProfile"
-  (get (dotimes (i (min user-data-size #x80)) (ww8 (+ user-data i) 0)) (acc-put-base base) rc-ok)
-  (get-base (acc-put-base base) rc-ok)
-  (get-image-size (setq size acc-picture-size) rc-ok)
-  (load-image (setq size (acc-load-picture image image-size)) rc-ok))
+(defipc-command "nn::account::profile::IProfile" 0 "Get"
+  :buffers ((user-data #x1A (bytes #x80)))
+  :outs ((base "nn::account::profile::ProfileBase"))
+  (dotimes (i (min user-data-size #x80)) (ww8 (+ user-data i) 0)) (acc-put-base base) rc-ok)
+
+(defipc-command "nn::account::profile::IProfile" 1 "GetBase"
+  :outs ((base "nn::account::profile::ProfileBase"))
+  (acc-put-base base) rc-ok)
+
+(defipc-command "nn::account::profile::IProfile" 10 "GetImageSize"
+  :outs ((size u32))
+  (setq size acc-picture-size) rc-ok)
+
+(defipc-command "nn::account::profile::IProfile" 11 "LoadImage"
+  :buffers ((image #x6))
+  :outs ((size u32))
+  (setq size (acc-load-picture image image-size)) rc-ok)
+
+(defipc-command "nn::account::profile::IProfile" 20 "GetLargeImageSize"
+  :outs ((size u32))
+  :stub t)
+
+(defipc-command "nn::account::profile::IProfile" 21 "LoadLargeImage"
+  :buffers ((image #x6))
+  :outs ((size u32))
+  :stub t)
+
+(defipc-command "nn::account::profile::IProfile" 30 "GetImageId"
+  :outs ((id (bytes #x10 1)))
+  :stub t)
 
 ;; the network service account, for the application and for the system
-(defservice accmgr "nn::account::baas::IManagerForApplication"
-  (get-account-id (setq id (acc-account-id)) rc-ok)
-  (ensure-id-token-cache-async (acc-async context))
-  (load-id-token-cache-deprecated (setq size (acc-token token token-size 0)) rc-ok)
-  (load-id-token-cache (setq size (acc-token token token-size 1)) rc-ok)
-  ;; the online account's cached user resource: none of it is known, zeros; its id the account's
-  (get-nintendo-account-user-resource-cache-for-application
-   (dotimes (i base-size) (ww8 (+ base i) 0))
-   (dotimes (i extra-size) (ww8 (+ extra i) 0))
-   (setq id (acc-account-id))
-   rc-ok)
-  ;; what a program does before ExecuteProgram: the open user kept for the next one
-  (store-open-context (setq *acc-context-stored* 1) rc-ok))
+(defipc-command "nn::account::baas::IManagerForApplication" 0 "CheckAvailability"
+  :stub t)
 
-(defservice accsmgr "nn::account::baas::IManagerForSystemService"
-  (get-account-id (setq id (acc-account-id)) rc-ok)
-  (ensure-id-token-cache-async (acc-async context))
-  (load-id-token-cache-deprecated (setq size (acc-token token token-size 0)) rc-ok)
-  (load-id-token-cache (setq size (acc-token token token-size 1)) rc-ok)
-  (refresh-network-service-license-cache-async (acc-async context))
-  (get-network-service-license-cache-ex (setq license 0 expiration 0) rc-ok))
+(defipc-command "nn::account::baas::IManagerForApplication" 1 "GetAccountId"
+  :outs ((id "nn::account::NetworkServiceAccountId"))
+  (setq id (acc-account-id)) rc-ok)
 
-(defservice accadmin "nn::account::baas::IAdministrator"
-  (refresh-network-service-license-cache-async (acc-async context))
-  (get-network-service-license-cache-ex (setq license 0 expiration 0) rc-ok)
-  (is-linked-with-nintendo-account (setq linked 0) rc-ok))
+(defipc-command "nn::account::baas::IManagerForApplication" 2 "EnsureIdTokenCacheAsync"
+  :out-objects ((context "nn::account::detail::IAsyncContext"))
+  (acc-async context))
 
-(defservice accasync "nn::account::detail::IAsyncContext"
-  (get-system-event (setq event (event-give 1)) (if (= event 0) rc-out-of-handles rc-ok))
-  (has-done (setq done 1) rc-ok)
-  (get-result rc-ok))
+(defipc-command "nn::account::baas::IManagerForApplication" 3 "LoadIdTokenCacheDeprecated"
+  :buffers ((token #x6))
+  :outs ((size u32))
+  (setq size (acc-token token token-size 0)) rc-ok)
+
+(defipc-command "nn::account::baas::IManagerForApplication" 4 "LoadIdTokenCache"
+  :buffers ((token #x6))
+  :outs ((size u32))
+  (setq size (acc-token token token-size 1)) rc-ok)
+
+;; the online account's cached user resource: none of it is known, zeros; its id the account's
+(defipc-command "nn::account::baas::IManagerForApplication" 130 "GetNintendoAccountUserResourceCacheForApplication"
+  :buffers ((base #x1A (bytes #x68)) (extra #x6))
+  :outs ((id u64))
+  (dotimes (i base-size) (ww8 (+ base i) 0))
+  (dotimes (i extra-size) (ww8 (+ extra i) 0))
+  (setq id (acc-account-id))
+  rc-ok)
+
+;; what a program does before ExecuteProgram: the open user kept for the next one
+(defipc-command "nn::account::baas::IManagerForApplication" 160 "StoreOpenContext"
+  (setq *acc-context-stored* 1) rc-ok)
+
+(defipc-command "nn::account::baas::IManagerForSystemService" 0 "CheckAvailability"
+  :stub t)
+
+(defipc-command "nn::account::baas::IManagerForSystemService" 1 "GetAccountId"
+  :outs ((id "nn::account::NetworkServiceAccountId"))
+  (setq id (acc-account-id)) rc-ok)
+
+(defipc-command "nn::account::baas::IManagerForSystemService" 2 "EnsureIdTokenCacheAsync"
+  :out-objects ((context "nn::account::detail::IAsyncContext"))
+  (acc-async context))
+
+(defipc-command "nn::account::baas::IManagerForSystemService" 3 "LoadIdTokenCacheDeprecated"
+  :buffers ((token #x6))
+  :outs ((size u32))
+  (setq size (acc-token token token-size 0)) rc-ok)
+
+(defipc-command "nn::account::baas::IManagerForSystemService" 4 "LoadIdTokenCache"
+  :buffers ((token #x6))
+  :outs ((size u32))
+  (setq size (acc-token token token-size 1)) rc-ok)
+
+(defipc-command "nn::account::baas::IManagerForSystemService" 141 "RefreshNetworkServiceLicenseCacheAsync"
+  :out-objects ((context "nn::account::detail::IAsyncContext"))
+  (acc-async context))
+
+(defipc-command "nn::account::baas::IManagerForSystemService" 143 "GetNetworkServiceLicenseCacheEx"
+  :outs ((license u32) (expiration i64))
+  (setq license 0 expiration 0) rc-ok)
+
+(defipc-command "nn::account::baas::IAdministrator" 141 "RefreshNetworkServiceLicenseCacheAsync"
+  :out-objects ((context "nn::account::detail::IAsyncContext"))
+  (acc-async context))
+
+(defipc-command "nn::account::baas::IAdministrator" 143 "GetNetworkServiceLicenseCacheEx"
+  :outs ((license u32) (expiration i64))
+  (setq license 0 expiration 0) rc-ok)
+
+(defipc-command "nn::account::baas::IAdministrator" 250 "IsLinkedWithNintendoAccount"
+  :outs ((linked b8))
+  (setq linked 0) rc-ok)
+
+(defipc-command "nn::account::detail::IAsyncContext" 0 "GetSystemEvent"
+  :out-handles ((event copy))
+  (setq event (event-give 1)) (if (= event 0) rc-out-of-handles rc-ok))
+
+(defipc-command "nn::account::detail::IAsyncContext" 1 "Cancel"
+  :stub t)
+
+(defipc-command "nn::account::detail::IAsyncContext" 2 "HasDone"
+  :outs ((done b8))
+  (setq done 1) rc-ok)
+
+(defipc-command "nn::account::detail::IAsyncContext" 3 "GetResult"
+  rc-ok)
 
 ;; the online account's caches (IManagerForSystemService 130 and 133) and page (IAdministrator 290): no online
 ;; account service, which the system's pages show as not available now; the other commands as stub_ok
@@ -215,3 +511,40 @@
 
 (defipc-fallback "acc_system_manager_other" acc-system-manager-other)
 (defipc-fallback "acc_administrator_other" acc-administrator-other)
+
+;;; the commands with no body here
+
+(defipc-command "nn::account::profile::IProfileEditor" 0 "Get"
+  :buffers ((user-data #x1A (bytes #x80)))
+  :outs ((base "nn::account::profile::ProfileBase")))
+
+(defipc-command "nn::account::profile::IProfileEditor" 1 "GetBase"
+  :outs ((base "nn::account::profile::ProfileBase")))
+
+(defipc-command "nn::account::profile::IProfileEditor" 10 "GetImageSize"
+  :outs ((size u32)))
+
+(defipc-command "nn::account::profile::IProfileEditor" 11 "LoadImage"
+  :buffers ((image #x6))
+  :outs ((size u32)))
+
+(defipc-command "nn::account::profile::IProfileEditor" 20 "GetLargeImageSize"
+  :outs ((size u32))
+  :stub t)
+
+(defipc-command "nn::account::profile::IProfileEditor" 21 "LoadLargeImage"
+  :buffers ((image #x6))
+  :outs ((size u32))
+  :stub t)
+
+(defipc-command "nn::account::profile::IProfileEditor" 30 "GetImageId"
+  :outs ((id (bytes #x10 1)))
+  :stub t)
+
+(defipc-command "nn::account::profile::IProfileEditor" 100 "Store"
+  :args ((base "nn::account::profile::ProfileBase"))
+  :buffers ((user-data #x19 (bytes #x80))))
+
+(defipc-command "nn::account::profile::IProfileEditor" 101 "StoreWithImage"
+  :args ((base "nn::account::profile::ProfileBase"))
+  :buffers ((user-data #x19 (bytes #x80)) (image #x5)))

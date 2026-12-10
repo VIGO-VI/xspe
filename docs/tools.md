@@ -78,7 +78,7 @@ project").
 | Tool | Reads | Writes | Document |
 |---|---|---|---|
 | `tools/svcgen` | ScarletNX's `hos.svc` | the Switch's SVCs, `src/sys/horizon/gen/svc.lisp` | [src/sys/horizon/kernel/README.md](../src/sys/horizon/kernel/README.md) |
-| `tools/swipcgen` | ScarletNX's `.swipc` files and the copies xspe keeps | the IPC interfaces of the Switch (`src/sys/horizon/ipc/gen`) and of the 3DS (`src/sys/ctr/ipc/gen`, `--ctr`) | [src/sys/horizon/ipc/README.md](../src/sys/horizon/ipc/README.md), [src/sys/ctr/README.md](../src/sys/ctr/README.md) |
+| `tools/swipcgen` | ScarletNX's CTR `.swipc` files, as xspe keeps them | the IPC interfaces of the 3DS (`src/sys/ctr/ipc/gen`, `--ctr`) | [src/sys/ctr/README.md](../src/sys/ctr/README.md) |
 | `tools/ipclist` | the Lisp files of src/sys/horizon (no Lisp run) | Horizon's IPC interfaces and commands as JSON, or their raw sizes (`--sizes`, the test `horizon_ipclist`) | [src/sys/horizon/ipc/README.md](../src/sys/horizon/ipc/README.md) |
 | `tools/hookgen` | ScarletNX's `hooks.hook` | the nn hooks' declarations, `src/sys/horizon/nn/gen/hooks.lisp` | [src/sys/horizon/nn/README.md](../src/sys/horizon/nn/README.md) |
 | `tools/vnidgen` | the `.hook` specifications of ScarletNX's Vita driver | the Vita's functions by NID, `src/sys/vita/gen/nid.lisp` | [src/sys/vita/README.md](../src/sys/vita/README.md) |

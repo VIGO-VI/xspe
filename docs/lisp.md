@@ -123,7 +123,7 @@ machine unless it is one:
 | `SCHED` | `src/sched`: the thread machinery that LV2 and Horizon's kernel use (src/sched/README.md) |
 | `SYS.HORIZON.KERNEL` | `src/sys/horizon/kernel`: Horizon's kernel, its threads and their synchronization |
 | `SYS.HORIZON.IPC` | `src/sys/horizon/ipc`: Horizon's IPC (HIPC, CMIF, domains, sessions), loaded inside the kernel's area |
-| `SYS.HORIZON.SERVICE` | `src/sys/horizon/service`: Horizon's services (sm, set), the `defservice` bodies of their IPC commands |
+| `SYS.HORIZON.SERVICE` | `src/sys/horizon/service`: Horizon's services (sm, set), their IPC commands, each declared with its body (`defipc-command`) |
 | `SYS.ORBIS`, `SYS.PS4` | `src/sys/orbis`: the PS4's and PS5's shared loader and kernel HLE; `src/sys/ps4`: the PS4 |
 | `PRESENT`, `ISEL`, `REC` | the presenter, instruction selection, the recompiler |
 

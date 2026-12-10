@@ -6,9 +6,9 @@
 ;;;; part, served by the object its session or domain names, and answered
 ;;;; over the request (src/sys/horizon/ipc/README.md). Sessions are objects
 ;;;; of the kernel's handle table (src/sys/horizon/kernel); the services'
-;;;; interfaces come from ScarletNX's .swipc files (gen/ifaces.lisp, from
-;;;; tools/swipcgen), their commands' bodies from DEFSERVICE forms in the
-;;;; service area (src/sys/horizon/service).
+;;;; interfaces are declared in ifaces.lisp, their commands with their
+;;;; bodies in DEFIPC-COMMAND forms in the service area
+;;;; (src/sys/horizon/service).
 
 (defpackage :sys.horizon.ipc
   (:use :cl :core :lib :isa.a64 :sys.horizon :sched :sys.horizon.kernel)
@@ -25,6 +25,6 @@
     #:ipc-request #:+msg-size+ #:+process-id+ #:*rq-tipc* #:*rq-raw* #:*rq-raw-size* #:*rq-ncopy* #:*rq-nbuf*
     #:buf-a #:buf-b #:buf-w #:buf-x #:buf-c #:raw-read #:out-put #:*rp-size* #:ipc-say-once #:ipc-bad-request
     ;; the interfaces (iface.lisp, gen/ifaces.lisp, dispatch.lisp)
-    #:defipc-interface #:defipc-command #:defipc-type #:defservice #:iface-of #:service-iface #:iface-say-name #:+iface-count+
+    #:defipc-interface #:defipc-command #:defipc-type #:iface-of #:service-iface #:iface-say-name #:+iface-count+
     ;; a service's other names and the fallbacks of its interfaces (iface.lisp, cmif.lisp)
     #:defipc-alias #:defipc-fallback #:ipc-stub-ok #:ipc-unknown #:*rq-cmd*))

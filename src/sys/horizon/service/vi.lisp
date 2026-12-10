@@ -14,8 +14,8 @@
 ;;;; The NvGraphicBuffer's planes as libnx's nvidia/graphic_buffer.h lays
 ;;;; them out (ISC).
 ;;;;
-;;;; The interfaces are vi.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's vi.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * The root services: vi:u, vi:s and vi:m each give the same
 ;;;;     IApplicationDisplayService. It gives the binder driver
@@ -545,17 +545,35 @@
 (defmacro vi-event (var e)
   `(progn (setq ,var (event-new-handle ,e)) (if (= ,var 0) rc-out-of-handles rc-ok)))
 
-(defservice viu "nn::visrv::sf::IApplicationRootService"
-  (get-display-service-with-workaround (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
-  (get-display-service (vi-give service "nn::visrv::sf::IApplicationDisplayService")))
+(defipc-command "nn::visrv::sf::IApplicationRootService" 0 "GetDisplayServiceWithWorkaround"
+  :args ((policy u32))
+  :out-objects ((service "nn::visrv::sf::IApplicationDisplayService"))
+  (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
 
-(defservice vis "nn::visrv::sf::ISystemRootService"
-  (get-display-service (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
-  (get-display-service-with-proxy-name-exchange (vi-give service "nn::visrv::sf::IApplicationDisplayService")))
+(defipc-command "nn::visrv::sf::IApplicationRootService" 1 "GetDisplayService"
+  :args ((policy u32))
+  :out-objects ((service "nn::visrv::sf::IApplicationDisplayService"))
+  (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
 
-(defservice vim "nn::visrv::sf::IManagerRootService"
-  (get-display-service (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
-  (get-display-service-with-proxy-name-exchange (vi-give service "nn::visrv::sf::IApplicationDisplayService")))
+(defipc-command "nn::visrv::sf::ISystemRootService" 1 "GetDisplayService"
+  :args ((policy u32))
+  :out-objects ((service "nn::visrv::sf::IApplicationDisplayService"))
+  (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
+
+(defipc-command "nn::visrv::sf::ISystemRootService" 3 "GetDisplayServiceWithProxyNameExchange"
+  :args ((proxy-name "nn::vi::ProxyName") (policy u32))
+  :out-objects ((service "nn::visrv::sf::IApplicationDisplayService"))
+  (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
+
+(defipc-command "nn::visrv::sf::IManagerRootService" 2 "GetDisplayService"
+  :args ((policy u32))
+  :out-objects ((service "nn::visrv::sf::IApplicationDisplayService"))
+  (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
+
+(defipc-command "nn::visrv::sf::IManagerRootService" 3 "GetDisplayServiceWithProxyNameExchange"
+  :args ((proxy-name "nn::vi::ProxyName") (policy u32))
+  :out-objects ((service "nn::visrv::sf::IApplicationDisplayService"))
+  (vi-give service "nn::visrv::sf::IApplicationDisplayService"))
 
 (defun vi-name-is (name w n)
   "T when the string at NAME is the N bytes of W (little-endian), then its NUL"
@@ -574,79 +592,198 @@
         ((vi-name-is name #x6C6C754E 4) 4)               ; "Null"
         (t 5)))
 
-(defservice vidisp "nn::visrv::sf::IApplicationDisplayService"
-  (get-relay-service (vi-give service "nns::hosbinder::IHOSBinderDriver"))
-  (get-system-display-service (vi-give service "nn::visrv::sf::ISystemDisplayService"))
-  (get-manager-display-service (vi-give service "nn::visrv::sf::IManagerDisplayService"))
-  (get-indirect-display-transaction-service (vi-give service "nns::hosbinder::IHOSBinderDriver"))
-  ;; the one display: "Default", one layer, 1920x1080 at most
-  (list-displays
-   (when (>= displays-size #x60)
-     (dotimes (i #x60) (ww8 (+ displays i) 0))
-     (ww64 displays #x00746C7561666544)
-     (ww8 (+ displays #x40) 1)                  ; has_limited_layers
-     (ww64 (+ displays #x48) 1) (ww64 (+ displays #x50) 1920) (ww64 (+ displays #x58) 1080)
-     (setq count 1))
-   rc-ok)
-  (open-display (let ((id (vi-display-id name)))
-                  (if (= id 5) rc-vi-operation-failed (progn (setq display-id id) rc-ok))))
-  (open-default-display (setq display-id 0) rc-ok)
-  ;; fixed, docked or not, as on the console
-  (get-display-resolution (setq width vi-width height vi-height) rc-ok)
-  (open-layer
-   (if (= (vi-display-id display-name) 5)
-       rc-vi-operation-failed
-       (progn (setq native-window-size #x3C)
-              (vi-native-window native-window native-window-bytes (vi-layer-open layer-id vi-shown)))))
-  (close-layer (vi-layer-close layer-id) rc-ok)
-  (destroy-stray-layer (vi-layer-close layer-id) rc-ok)
-  (create-stray-layer
-   (setq layer-id (+ vi-stray-id *vi-next-stray*) *vi-next-stray* (+ *vi-next-stray* 1) native-window-size #x3C)
-   (vi-native-window native-window native-window-bytes (vi-layer-open layer-id vi-shown)))
-  ;; nn::vi::ScalingMode to the Android one
-  (convert-scaling-mode
-   (if (>= mode 5)
-       rc-vi-operation-failed
-       (progn (setq converted (case mode (0 3) (1 0) (2 1) (3 2) (t 4))) rc-ok)))
-  ;; the sizes are any 64 bits of the program's: the product keeps its low 64, as the console's unchecked one
-  (get-indirect-layer-image-required-memory-info
-   (let* ((bytes (wrap 64 (* (wrap 64 (* (wrap 64 width) (wrap 64 height))) 4)))
-          (u (wrap 64 (* (floor (wrap 64 (+ bytes #x1FFFF)) #x20000) #x20000))))
-     (declare (type (unsigned-byte 64) bytes u))
-     (setq size (if (logbitp 63 u) (- u #x10000000000000000) u) alignment #x1000))
-   rc-ok)
-  (get-display-vsync-event (vi-event event vi-ev-vsync))
-  (get-display-vsync-event-for-debug (vi-event event vi-ev-vsync)))
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 100 "GetRelayService"
+  :out-objects ((service "nns::hosbinder::IHOSBinderDriver"))
+  (vi-give service "nns::hosbinder::IHOSBinderDriver"))
 
-(defservice visys "nn::visrv::sf::ISystemDisplayService"
-  (get-z-order-count-min (setq count 1) rc-ok)
-  (get-z-order-count-max (setq count 255) rc-ok)
-  (get-display-logical-resolution (setq width 1920 height 1080) rc-ok)
-  (get-display-mode
-   (out-put mode 4 (if (= *am-docked* 1) 1920 vi-width))
-   (out-put (+ mode 4) 4 (if (= *am-docked* 1) 1080 vi-height))
-   (out-put (+ mode 8) 4 vi-refresh-60)
-   (out-put (+ mode 12) 4 0)
-   rc-ok))
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 101 "GetSystemDisplayService"
+  :out-objects ((service "nn::visrv::sf::ISystemDisplayService"))
+  (vi-give service "nn::visrv::sf::ISystemDisplayService"))
 
-(defservice vimgr "nn::visrv::sf::IManagerDisplayService"
-  (create-managed-layer
-   (setq layer-id (+ vi-stray-id *vi-next-stray*) *vi-next-stray* (+ *vi-next-stray* 1))
-   rc-ok)
-  (acquire-layer-texture-presenting-event
-   (setq event (event-give 0))
-   (if (= event 0) rc-out-of-handles rc-ok))
-  (get-display-hotplug-event (vi-event event vi-ev-hotplug))
-  (get-display-mode-changed-event (vi-event event vi-ev-mode-changed)))
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 102 "GetManagerDisplayService"
+  :out-objects ((service "nn::visrv::sf::IManagerDisplayService"))
+  (vi-give service "nn::visrv::sf::IManagerDisplayService"))
 
-(defservice vibind "nns::hosbinder::IHOSBinderDriver"
-  (transact-parcel (vi-binder-call binder-id code parcel parcel-size reply reply-size))
-  (transact-parcel-auto (vi-binder-call binder-id code parcel parcel-size reply reply-size))
-  ;; the buffer queue's event, signaled when a buffer comes free
-  (get-native-handle
-   (let ((l (vi-binder binder-id)))
-     (declare (type (unsigned-byte 32) l))
-     (if (= l vi-layers) rc-vi-not-found (vi-event event (+ vi-ev-layer l))))))
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 103 "GetIndirectDisplayTransactionService"
+  :out-objects ((service "nns::hosbinder::IHOSBinderDriver"))
+  (vi-give service "nns::hosbinder::IHOSBinderDriver"))
+
+;; the one display: "Default", one layer, 1920x1080 at most
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 1000 "ListDisplays"
+  :buffers ((displays #x6 (bytes #x60)))
+  :outs ((count i64))
+  (when (>= displays-size #x60)
+    (dotimes (i #x60) (ww8 (+ displays i) 0))
+    (ww64 displays #x00746C7561666544)
+    (ww8 (+ displays #x40) 1)                  ; has_limited_layers
+    (ww64 (+ displays #x48) 1) (ww64 (+ displays #x50) 1920) (ww64 (+ displays #x58) 1080)
+    (setq count 1))
+  rc-ok)
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 1010 "OpenDisplay"
+  :args ((name "nn::vi::DisplayName"))
+  :outs ((display-id u64))
+  (let ((id (vi-display-id name)))
+    (if (= id 5) rc-vi-operation-failed (progn (setq display-id id) rc-ok))))
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 1011 "OpenDefaultDisplay"
+  :outs ((display-id u64))
+  (setq display-id 0) rc-ok)
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 1020 "CloseDisplay"
+  :args ((display-id u64))
+  :stub t)
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 1101 "SetDisplayEnabled"
+  :args ((enabled b8) (display-id u64))
+  :stub t)
+
+;; fixed, docked or not, as on the console
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 1102 "GetDisplayResolution"
+  :args ((display-id u64))
+  :outs ((width i64) (height i64))
+  (setq width vi-width height vi-height) rc-ok)
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2020 "OpenLayer"
+  :args ((display-name "nn::vi::DisplayName") (layer-id u64) (aruid aruid))
+  :buffers ((native-window #x6))
+  :outs ((native-window-size i64))
+  (if (= (vi-display-id display-name) 5)
+      rc-vi-operation-failed
+      (progn (setq native-window-size #x3C)
+             (vi-native-window native-window native-window-bytes (vi-layer-open layer-id vi-shown)))))
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2021 "CloseLayer"
+  :args ((layer-id u64))
+  (vi-layer-close layer-id) rc-ok)
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2030 "CreateStrayLayer"
+  :args ((layer-flags u32) (display-id u64))
+  :buffers ((native-window #x6))
+  :outs ((layer-id u64) (native-window-size i64))
+  (setq layer-id (+ vi-stray-id *vi-next-stray*) *vi-next-stray* (+ *vi-next-stray* 1) native-window-size #x3C)
+  (vi-native-window native-window native-window-bytes (vi-layer-open layer-id vi-shown)))
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2031 "DestroyStrayLayer"
+  :args ((layer-id u64))
+  (vi-layer-close layer-id) rc-ok)
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2101 "SetLayerScalingMode"
+  :args ((scaling-mode u32) (layer-id u64))
+  :stub t)
+
+;; nn::vi::ScalingMode to the Android one
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2102 "ConvertScalingMode"
+  :args ((mode u32))
+  :outs ((converted u64))
+  (if (>= mode 5)
+      rc-vi-operation-failed
+      (progn (setq converted (case mode (0 3) (1 0) (2 1) (3 2) (t 4))) rc-ok)))
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2450 "GetIndirectLayerImageMap"
+  :args ((width i64) (height i64) (consumer-handle u64) (aruid aruid))
+  :buffers ((image #x46))
+  :outs ((size i64) (stride i64))
+  :stub t)
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2451 "GetIndirectLayerImageCropMap"
+  :args ((x f32) (y f32) (width f32) (height f32) (image-width i64) (image-height i64) (consumer-handle u64)
+         (aruid aruid))
+  :buffers ((image #x46))
+  :outs ((size i64) (stride i64))
+  :stub t)
+
+;; the sizes are any 64 bits of the program's: the product keeps its low 64, as the console's unchecked one
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 2460 "GetIndirectLayerImageRequiredMemoryInfo"
+  :args ((width i64) (height i64))
+  :outs ((size i64) (alignment i64))
+  (let* ((bytes (wrap 64 (* (wrap 64 (* (wrap 64 width) (wrap 64 height))) 4)))
+         (u (wrap 64 (* (floor (wrap 64 (+ bytes #x1FFFF)) #x20000) #x20000))))
+    (declare (type (unsigned-byte 64) bytes u))
+    (setq size (if (logbitp 63 u) (- u #x10000000000000000) u) alignment #x1000))
+  rc-ok)
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 5202 "GetDisplayVsyncEvent"
+  :args ((display-id u64))
+  :out-handles ((event copy))
+  (vi-event event vi-ev-vsync))
+
+(defipc-command "nn::visrv::sf::IApplicationDisplayService" 5203 "GetDisplayVsyncEventForDebug"
+  :args ((display-id u64))
+  :out-handles ((event copy))
+  (vi-event event vi-ev-vsync))
+
+(defipc-command "nn::visrv::sf::ISystemDisplayService" 1200 "GetZOrderCountMin"
+  :args ((display-id u64))
+  :outs ((count i64))
+  (setq count 1) rc-ok)
+
+(defipc-command "nn::visrv::sf::ISystemDisplayService" 1202 "GetZOrderCountMax"
+  :args ((display-id u64))
+  :outs ((count i64))
+  (setq count 255) rc-ok)
+
+(defipc-command "nn::visrv::sf::ISystemDisplayService" 1203 "GetDisplayLogicalResolution"
+  :args ((display-id u64))
+  :outs ((width i32) (height i32))
+  (setq width 1920 height 1080) rc-ok)
+
+(defipc-command "nn::visrv::sf::ISystemDisplayService" 3200 "GetDisplayMode"
+  :args ((display-id u64))
+  :outs ((mode "nn::vi::DisplayModeInfo"))
+  (out-put mode 4 (if (= *am-docked* 1) 1920 vi-width))
+  (out-put (+ mode 4) 4 (if (= *am-docked* 1) 1080 vi-height))
+  (out-put (+ mode 8) 4 vi-refresh-60)
+  (out-put (+ mode 12) 4 0)
+  rc-ok)
+
+(defipc-command "nn::visrv::sf::IManagerDisplayService" 2010 "CreateManagedLayer"
+  :args ((layer-flags u32) (display-id u64) (aruid "nn::applet::AppletResourceUserId"))
+  :outs ((layer-id u64))
+  (setq layer-id (+ vi-stray-id *vi-next-stray*) *vi-next-stray* (+ *vi-next-stray* 1))
+  rc-ok)
+
+(defipc-command "nn::visrv::sf::IManagerDisplayService" 2300 "AcquireLayerTexturePresentingEvent"
+  :args ((layer-id u64))
+  :out-handles ((event copy))
+  (setq event (event-give 0))
+  (if (= event 0) rc-out-of-handles rc-ok))
+
+(defipc-command "nn::visrv::sf::IManagerDisplayService" 2302 "GetDisplayHotplugEvent"
+  :args ((display-id u64))
+  :out-handles ((event copy))
+  (vi-event event vi-ev-hotplug))
+
+(defipc-command "nn::visrv::sf::IManagerDisplayService" 2303 "GetDisplayModeChangedEvent"
+  :args ((display-id u64))
+  :out-handles ((event copy))
+  (vi-event event vi-ev-mode-changed))
+
+(defipc-command "nn::visrv::sf::IManagerDisplayService" 6002 "SetLayerVisibility"
+  :args ((visible u8) (layer-id u64))
+  :stub t)
+
+(defipc-command "nns::hosbinder::IHOSBinderDriver" 0 "TransactParcel"
+  :args ((binder-id i32) (code u32) (flags u32))
+  :buffers ((parcel #x5) (reply #x6))
+  (vi-binder-call binder-id code parcel parcel-size reply reply-size))
+
+(defipc-command "nns::hosbinder::IHOSBinderDriver" 1 "AdjustRefcount"
+  :args ((binder-id i32) (add-value i32) (type i32))
+  :stub t)
+
+;; the buffer queue's event, signaled when a buffer comes free
+(defipc-command "nns::hosbinder::IHOSBinderDriver" 2 "GetNativeHandle"
+  :args ((binder-id i32) (type-id u32))
+  :out-handles ((event copy))
+  (let ((l (vi-binder binder-id)))
+    (declare (type (unsigned-byte 32) l))
+    (if (= l vi-layers) rc-vi-not-found (vi-event event (+ vi-ev-layer l)))))
+
+(defipc-command "nns::hosbinder::IHOSBinderDriver" 3 "TransactParcelAuto"
+  :args ((binder-id i32) (code u32) (flags u32))
+  :buffers ((parcel #x21) (reply #x22))
+  (vi-binder-call binder-id code parcel parcel-size reply reply-size))
 
 ;;; ---- the display's clock ----------------------------------------------------------------------------
 

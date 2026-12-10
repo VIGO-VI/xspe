@@ -11,8 +11,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are time.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp). time:u, an application's, is the
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's time.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp). time:u, an application's, is the
 ;;;; same interface as time:a and time:s (defipc-alias, as ScarletNX's
 ;;;; services.c registers it), with every write refused: NoCapability. Its
 ;;;; clocks and its time zone service are read-only too (each object keeps
@@ -386,119 +386,240 @@
 
 ;;; ---- the interfaces ------------------------------------------------------------------------------
 
-(defservice sysclock "nn::timesrv::detail::service::ISystemClock"
-  (get-current-time (setq time (+ *time-context-offset* (time-steady))) rc-ok)
-  (set-current-time (time-write self))
-  (get-system-clock-context (time-put-context context) rc-ok)
-  (set-system-clock-context (time-write self))
-  (get-operation-event-readable-handle (time-event event)))
+(defipc-command "nn::timesrv::detail::service::ISystemClock" 0 "GetCurrentTime"
+  :outs ((time "nn::time::PosixTime"))
+  (setq time (+ *time-context-offset* (time-steady))) rc-ok)
 
-(defservice steadyclock "nn::timesrv::detail::service::ISteadyClock"
-  (get-current-time-point (time-put-point time-point (time-steady)) rc-ok)
-  (set-test-offset (time-write self)))
+(defipc-command "nn::timesrv::detail::service::ISystemClock" 1 "SetCurrentTime"
+  :args ((time "nn::time::PosixTime"))
+  (time-write self))
 
-(defservice timezone "nn::timesrv::detail::service::ITimeZoneService"
-  (get-device-location-name (time-put-name name) rc-ok)
-  (set-device-location-name (time-write self))
-  (get-total-location-name-count (setq count 1) rc-ok)
-  (load-location-name-list
-   (cond ((< index 0) rc-time-invalid-pointer)
-         ((or (> index 0) (< names-size #x24)) (setq count 0) rc-ok)
-         (t (dotimes (i #x24) (ww8 (+ names i) 0))
-            (ww8 names 85) (ww8 (+ names 1) 84) (ww8 (+ names 2) 67)   ; "UTC"
-            (setq count 1)
-            rc-ok)))
-  (load-time-zone-rule
-   (cond ((not (time-known-name-p name)) rc-time-not-found)
-         ((< rule-size 16) rc-time-invalid-pointer)
-         (t (dotimes (i rule-size) (ww8 (+ rule i) 0))
-            (ww32 rule +time-rule-magic+)
-            (ww32 (+ rule 4) 0)
-            (ww32 (+ rule 8) +time-utc+)
-            rc-ok)))
-  (get-time-zone-rule-version
-   ;; the time zone data of firmware 12.1.0, the one set:sys reports
-   (out-put version 8 #x613132303232)       ; "2021a"
-   (out-put (+ version 8) 8 0)
-   rc-ok)
-  (get-device-location-name-and-updated-time
-   (time-put-name name)
-   (time-put-point time-point 0)
-   rc-ok)
-  (get-device-location-name-operation-event-readable-handle (time-event event))
-  (to-calendar-time
-   (if (time-rule-ok rule rule-size)
-       (time-put-calendar calendar info time (sext 32 (wr32 (+ rule 4))))
-       rc-time-invalid-pointer))
-  (to-calendar-time-with-my-rule (time-put-calendar calendar info time 0))
-  (to-posix-time
-   (if (not (time-rule-ok rule rule-size))
-       rc-time-invalid-pointer
-       (let ((tm (time-from-calendar calendar (sext 32 (wr32 (+ rule 4))))))
-         (cond ((= *time-range* 1) rc-time-invalid-pointer)
-               ((< times-size 8) rc-time-invalid-pointer)
-               (t (ww64 times (ldb (byte 64 0) tm)) (setq count 1) rc-ok)))))
-  (to-posix-time-with-my-rule
-   (let ((tm (time-from-calendar calendar 0)))
-     (cond ((= *time-range* 1) rc-time-invalid-pointer)
-           ((< times-size 8) rc-time-invalid-pointer)
-           (t (ww64 times (ldb (byte 64 0) tm)) (setq count 1) rc-ok)))))
+(defipc-command "nn::timesrv::detail::service::ISystemClock" 2 "GetSystemClockContext"
+  :outs ((context "nn::time::SystemClockContext"))
+  (time-put-context context) rc-ok)
 
-(defservice timestatic "nn::timesrv::detail::service::IStaticService"
-  (get-standard-user-system-clock (time-give clock "nn::timesrv::detail::service::ISystemClock"))
-  (get-standard-network-system-clock (time-give clock "nn::timesrv::detail::service::ISystemClock"))
-  (get-standard-steady-clock (time-give clock "nn::timesrv::detail::service::ISteadyClock"))
-  (get-time-zone-service (time-give service "nn::timesrv::detail::service::ITimeZoneService"))
-  (get-standard-local-system-clock (time-give clock "nn::timesrv::detail::service::ISystemClock"))
-  (get-ephemeral-network-system-clock (time-give clock "nn::timesrv::detail::service::ISystemClock"))
-  (get-shared-memory-native-handle
-   (setq shared-memory (if (= *time-shm* shm-max) 0 (shm-new-handle *time-shm*)))
-   (if (= shared-memory 0) rc-out-of-handles rc-ok))
-  (get-standard-network-clock-operation-event-readable-handle (time-event event))
-  (get-ephemeral-network-clock-operation-event-readable-handle (time-event event))
-  (set-standard-steady-clock-internal-offset (time-write self))
-  (is-standard-user-system-clock-automatic-correction-enabled (setq enabled 1) rc-ok)
-  (set-standard-user-system-clock-automatic-correction-enabled (time-write self))
-  (get-standard-user-system-clock-initial-year (setq year +time-initial-year+) rc-ok)
-  ;; the network clock was set at the boot, well within the accuracy the console asks of it (30 days)
-  (is-standard-network-system-clock-accuracy-sufficient (setq sufficient 1) rc-ok)
-  ;; the context's time when the steady clock started counting
-  (calculate-monotonic-system-clock-base-time-point
-   (if (time-source-at-p (+ context 16))
-       (progn (setq time (- (+ (sext 64 (wr64 context)) (time-steady)) (floor (clock-now) 1000000))) rc-ok)
-       rc-time-offset-invalid))
-  (get-clock-snapshot (snapshot type 0 0 snapshot snapshot-size))
-  (get-clock-snapshot-from-system-clock-context (snapshot type user-context network-context snapshot snapshot-size))
-  ;; how far the user moved the user clock between two snapshots: none when the network corrected it
-  (calculate-standard-user-system-clock-difference-by-user
-   (let ((oa (sext 64 (snap-get a a-size snap-user-context 8))) (ob (sext 64 (snap-get b b-size snap-user-context 8)))
-         (same 1))
-     (declare (type (signed-byte 64) oa ob) (type (unsigned-byte 8) same))
-     (dotimes (i 4)
-       (unless (= (snap-get a a-size (+ snap-user-context (* 8 i)) 8) (snap-get b b-size (+ snap-user-context (* 8 i)) 8))
-         (setq same 0)))
-     (setq difference
-           (cond ((or (= same 1) (not (snap-same-source a a-size (+ snap-user-context 8) b b-size (+ snap-user-context 8))))
-                  0)
-                 ((or (= (snap-get a a-size snap-automatic 1) 0) (= (snap-get b b-size snap-automatic 1) 0))
-                  (* (- ob oa) +time-ns+))
-                 ((or (snap-same-source a a-size (+ snap-network-context 8) a a-size snap-steady)
-                      (snap-same-source b b-size (+ snap-network-context 8) b b-size snap-steady))
-                  0)
-                 (t (* (- ob oa) +time-ns+))))
-     rc-ok))
-  ;; the time between two snapshots, by the steady clock when it counted both, else by the network clock
-  (calculate-span-between
-   (let ((ta 0) (tb 0) (r rc-ok))
-     (declare (type (signed-byte 64) ta tb) (type (unsigned-byte 32) r))
-     (if (snap-same-source a a-size snap-steady b b-size snap-steady)
-         (setq ta (sext 64 (snap-get a a-size snap-steady 8)) tb (sext 64 (snap-get b b-size snap-steady 8)))
-         (progn (setq ta (sext 64 (snap-get a a-size snap-network-time 8))
-                      tb (sext 64 (snap-get b b-size snap-network-time 8)))
-                (when (or (= ta 0) (= tb 0)) (setq r rc-time-not-comparable))))
-     (cond ((/= r rc-ok) r)
-           ((or (and (> tb 0) (< ta (- tb #x7FFFFFFFFFFFFFFF))) (and (< tb 0) (> ta (+ tb #x7FFFFFFFFFFFFFFF))))
-            rc-time-overflowed)
-           ((or (> (- tb ta) (floor #x7FFFFFFFFFFFFFFF +time-ns+)) (< (- tb ta) (- (floor #x7FFFFFFFFFFFFFFF +time-ns+))))
-            rc-time-overflowed)
-           (t (setq span (* (- tb ta) +time-ns+)) rc-ok)))))
+(defipc-command "nn::timesrv::detail::service::ISystemClock" 3 "SetSystemClockContext"
+  :args ((context "nn::time::SystemClockContext"))
+  (time-write self))
+
+(defipc-command "nn::timesrv::detail::service::ISystemClock" 4 "GetOperationEventReadableHandle"
+  :out-handles ((event copy))
+  (time-event event))
+
+(defipc-command "nn::timesrv::detail::service::ISteadyClock" 0 "GetCurrentTimePoint"
+  :outs ((time-point "nn::time::SteadyClockTimePoint"))
+  (time-put-point time-point (time-steady)) rc-ok)
+
+(defipc-command "nn::timesrv::detail::service::ISteadyClock" 2 "GetTestOffset"
+  :outs ((offset "nn::TimeSpanType"))
+  :stub t)
+
+(defipc-command "nn::timesrv::detail::service::ISteadyClock" 3 "SetTestOffset"
+  :args ((offset "nn::TimeSpanType"))
+  (time-write self))
+
+(defipc-command "nn::timesrv::detail::service::ISteadyClock" 100 "GetRtcValue"
+  :outs ((value i64))
+  :stub t)
+
+(defipc-command "nn::timesrv::detail::service::ISteadyClock" 200 "GetInternalOffset"
+  :outs ((offset "nn::TimeSpanType"))
+  :stub t)
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 0 "GetDeviceLocationName"
+  :outs ((name "nn::time::LocationName"))
+  (time-put-name name) rc-ok)
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 1 "SetDeviceLocationName"
+  :args ((name "nn::time::LocationName"))
+  (time-write self))
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 2 "GetTotalLocationNameCount"
+  :outs ((count i32))
+  (setq count 1) rc-ok)
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 3 "LoadLocationNameList"
+  :args ((index i32))
+  :buffers ((names #x6 (bytes #x24)))
+  :outs ((count i32))
+  (cond ((< index 0) rc-time-invalid-pointer)
+        ((or (> index 0) (< names-size #x24)) (setq count 0) rc-ok)
+        (t (dotimes (i #x24) (ww8 (+ names i) 0))
+           (ww8 names 85) (ww8 (+ names 1) 84) (ww8 (+ names 2) 67)   ; "UTC"
+           (setq count 1)
+           rc-ok)))
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 4 "LoadTimeZoneRule"
+  :args ((name "nn::time::LocationName"))
+  :buffers ((rule #x16 (bytes #x4000)))
+  (cond ((not (time-known-name-p name)) rc-time-not-found)
+        ((< rule-size 16) rc-time-invalid-pointer)
+        (t (dotimes (i rule-size) (ww8 (+ rule i) 0))
+           (ww32 rule +time-rule-magic+)
+           (ww32 (+ rule 4) 0)
+           (ww32 (+ rule 8) +time-utc+)
+           rc-ok)))
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 5 "GetTimeZoneRuleVersion"
+  :outs ((version "nn::time::TimeZoneRuleVersion"))
+  (out-put version 8 #x613132303232)       ; "2021a"
+  (out-put (+ version 8) 8 0)
+  rc-ok)
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 6 "GetDeviceLocationNameAndUpdatedTime"
+  :outs ((name "nn::time::LocationName") (time-point "nn::time::SteadyClockTimePoint"))
+  (time-put-name name)
+  (time-put-point time-point 0)
+  rc-ok)
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 20 "GetDeviceLocationNameOperationEventReadableHandle"
+  :out-handles ((event copy))
+  (time-event event))
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 100 "ToCalendarTime"
+  :args ((time "nn::time::PosixTime"))
+  :buffers ((rule #x15 (bytes #x4000)))
+  :outs ((calendar "nn::time::CalendarTime") (info "nn::time::sf::CalendarAdditionalInfo"))
+  (if (time-rule-ok rule rule-size)
+      (time-put-calendar calendar info time (sext 32 (wr32 (+ rule 4))))
+      rc-time-invalid-pointer))
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 101 "ToCalendarTimeWithMyRule"
+  :args ((time "nn::time::PosixTime"))
+  :outs ((calendar "nn::time::CalendarTime") (info "nn::time::sf::CalendarAdditionalInfo"))
+  (time-put-calendar calendar info time 0))
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 201 "ToPosixTime"
+  :args ((calendar "nn::time::CalendarTime"))
+  :buffers ((rule #x15 (bytes #x4000)) (times #xA (bytes 8)))
+  :outs ((count i32))
+  (if (not (time-rule-ok rule rule-size))
+      rc-time-invalid-pointer
+      (let ((tm (time-from-calendar calendar (sext 32 (wr32 (+ rule 4))))))
+        (cond ((= *time-range* 1) rc-time-invalid-pointer)
+              ((< times-size 8) rc-time-invalid-pointer)
+              (t (ww64 times (ldb (byte 64 0) tm)) (setq count 1) rc-ok)))))
+
+(defipc-command "nn::timesrv::detail::service::ITimeZoneService" 202 "ToPosixTimeWithMyRule"
+  :args ((calendar "nn::time::CalendarTime"))
+  :buffers ((times #xA (bytes 8)))
+  :outs ((count i32))
+  (let ((tm (time-from-calendar calendar 0)))
+    (cond ((= *time-range* 1) rc-time-invalid-pointer)
+          ((< times-size 8) rc-time-invalid-pointer)
+          (t (ww64 times (ldb (byte 64 0) tm)) (setq count 1) rc-ok))))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 0 "GetStandardUserSystemClock"
+  :out-objects ((clock "nn::timesrv::detail::service::ISystemClock"))
+  (time-give clock "nn::timesrv::detail::service::ISystemClock"))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 1 "GetStandardNetworkSystemClock"
+  :out-objects ((clock "nn::timesrv::detail::service::ISystemClock"))
+  (time-give clock "nn::timesrv::detail::service::ISystemClock"))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 2 "GetStandardSteadyClock"
+  :out-objects ((clock "nn::timesrv::detail::service::ISteadyClock"))
+  (time-give clock "nn::timesrv::detail::service::ISteadyClock"))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 3 "GetTimeZoneService"
+  :out-objects ((service "nn::timesrv::detail::service::ITimeZoneService"))
+  (time-give service "nn::timesrv::detail::service::ITimeZoneService"))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 4 "GetStandardLocalSystemClock"
+  :out-objects ((clock "nn::timesrv::detail::service::ISystemClock"))
+  (time-give clock "nn::timesrv::detail::service::ISystemClock"))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 5 "GetEphemeralNetworkSystemClock"
+  :out-objects ((clock "nn::timesrv::detail::service::ISystemClock"))
+  (time-give clock "nn::timesrv::detail::service::ISystemClock"))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 20 "GetSharedMemoryNativeHandle"
+  :out-handles ((shared-memory copy))
+  (setq shared-memory (if (= *time-shm* shm-max) 0 (shm-new-handle *time-shm*)))
+  (if (= shared-memory 0) rc-out-of-handles rc-ok))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 30 "GetStandardNetworkClockOperationEventReadableHandle"
+  :out-handles ((event copy))
+  (time-event event))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 31 "GetEphemeralNetworkClockOperationEventReadableHandle"
+  :out-handles ((event copy))
+  (time-event event))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 50 "SetStandardSteadyClockInternalOffset"
+  :args ((offset "nn::TimeSpanType"))
+  (time-write self))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 100 "IsStandardUserSystemClockAutomaticCorrectionEnabled"
+  :outs ((enabled b8))
+  (setq enabled 1) rc-ok)
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 101 "SetStandardUserSystemClockAutomaticCorrectionEnabled"
+  :args ((enabled b8))
+  (time-write self))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 102 "GetStandardUserSystemClockInitialYear"
+  :outs ((year i32))
+  (setq year +time-initial-year+) rc-ok)
+
+;; the network clock was set at the boot, well within the accuracy the console asks of it (30 days)
+(defipc-command "nn::timesrv::detail::service::IStaticService" 200 "IsStandardNetworkSystemClockAccuracySufficient"
+  :outs ((sufficient b8))
+  (setq sufficient 1) rc-ok)
+
+;; the context's time when the steady clock started counting
+(defipc-command "nn::timesrv::detail::service::IStaticService" 300 "CalculateMonotonicSystemClockBaseTimePoint"
+  :args ((context "nn::time::SystemClockContext"))
+  :outs ((time i64))
+  (if (time-source-at-p (+ context 16))
+      (progn (setq time (- (+ (sext 64 (wr64 context)) (time-steady)) (floor (clock-now) 1000000))) rc-ok)
+      rc-time-offset-invalid))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 400 "GetClockSnapshot"
+  :args ((type u8))
+  :buffers ((snapshot #x1A (bytes #xD0)))
+  (snapshot type 0 0 snapshot snapshot-size))
+
+(defipc-command "nn::timesrv::detail::service::IStaticService" 401 "GetClockSnapshotFromSystemClockContext"
+  :args ((type u8) (user-context "nn::time::SystemClockContext") (network-context "nn::time::SystemClockContext"))
+  :buffers ((snapshot #x1A (bytes #xD0)))
+  (snapshot type user-context network-context snapshot snapshot-size))
+
+;; how far the user moved the user clock between two snapshots: none when the network corrected it
+(defipc-command "nn::timesrv::detail::service::IStaticService" 500 "CalculateStandardUserSystemClockDifferenceByUser"
+  :buffers ((a #x19 (bytes #xD0)) (b #x19 (bytes #xD0)))
+  :outs ((difference "nn::TimeSpanType"))
+  (let ((oa (sext 64 (snap-get a a-size snap-user-context 8))) (ob (sext 64 (snap-get b b-size snap-user-context 8)))
+        (same 1))
+    (declare (type (signed-byte 64) oa ob) (type (unsigned-byte 8) same))
+    (dotimes (i 4)
+      (unless (= (snap-get a a-size (+ snap-user-context (* 8 i)) 8) (snap-get b b-size (+ snap-user-context (* 8 i)) 8))
+        (setq same 0)))
+    (setq difference
+          (cond ((or (= same 1) (not (snap-same-source a a-size (+ snap-user-context 8) b b-size (+ snap-user-context 8))))
+                 0)
+                ((or (= (snap-get a a-size snap-automatic 1) 0) (= (snap-get b b-size snap-automatic 1) 0))
+                 (* (- ob oa) +time-ns+))
+                ((or (snap-same-source a a-size (+ snap-network-context 8) a a-size snap-steady)
+                     (snap-same-source b b-size (+ snap-network-context 8) b b-size snap-steady))
+                 0)
+                (t (* (- ob oa) +time-ns+))))
+    rc-ok))
+
+;; the time between two snapshots, by the steady clock when it counted both, else by the network clock
+(defipc-command "nn::timesrv::detail::service::IStaticService" 501 "CalculateSpanBetween"
+  :buffers ((a #x19 (bytes #xD0)) (b #x19 (bytes #xD0)))
+  :outs ((span "nn::TimeSpanType"))
+  (let ((ta 0) (tb 0) (r rc-ok))
+    (declare (type (signed-byte 64) ta tb) (type (unsigned-byte 32) r))
+    (if (snap-same-source a a-size snap-steady b b-size snap-steady)
+        (setq ta (sext 64 (snap-get a a-size snap-steady 8)) tb (sext 64 (snap-get b b-size snap-steady 8)))
+        (progn (setq ta (sext 64 (snap-get a a-size snap-network-time 8))
+                     tb (sext 64 (snap-get b b-size snap-network-time 8)))
+               (when (or (= ta 0) (= tb 0)) (setq r rc-time-not-comparable))))
+    (cond ((/= r rc-ok) r)
+          ((or (and (> tb 0) (< ta (- tb #x7FFFFFFFFFFFFFFF))) (and (< tb 0) (> ta (+ tb #x7FFFFFFFFFFFFFFF))))
+           rc-time-overflowed)
+          ((or (> (- tb ta) (floor #x7FFFFFFFFFFFFFFF +time-ns+)) (< (- tb ta) (- (floor #x7FFFFFFFFFFFFFFF +time-ns+))))
+           rc-time-overflowed)
+          (t (setq span (* (- tb ta) +time-ns+)) rc-ok))))

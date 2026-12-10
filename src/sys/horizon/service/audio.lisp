@@ -15,8 +15,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2019-2022 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;; SPDX-FileCopyrightText: Copyright Ryujinx Team and Contributors (MIT)
 ;;;;
-;;;; The interfaces are audio.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's audio.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * audren:u's GetAudioDeviceService and
 ;;;;     GetAudioDeviceServiceWithRevisionInfo give an IAudioDevice.
@@ -748,182 +748,357 @@
       (setq n (+ n 1)))
     n))
 
-(defservice audnat "nn::audio::detail::INativeAudioManager"
-  (get-audio-in-manager (audio-give-iface manager "nn::audio::detail::IAudioInManager"))
-  (get-audio-out-manager (audio-give-iface manager "nn::audio::detail::IAudioOutManager"))
-  (get-audio-renderer-manager (audio-give-iface manager "nn::audio::detail::IAudioRendererManager")))
+(defipc-command "nn::audio::detail::INativeAudioManager" 0 "GetAudioInManager"
+  :out-objects ((manager "nn::audio::detail::IAudioInManager"))
+  (audio-give-iface manager "nn::audio::detail::IAudioInManager"))
 
-(defservice audoutmgr "nn::audio::detail::IAudioOutManager"
-  (list-audio-outs (setq count (audout-list-names names names-size)) rc-ok)
-  (list-audio-outs-auto (setq count (audout-list-names names names-size)) rc-ok)
-  (open-audio-out
-   (let ((r (audout-open (aref *obj-name* self) params name name-size name-out name-out-size)))
-     (declare (type (unsigned-byte 32) r))
-     (setq sample-rate audout-rate channel-count *ao-ch-made* sample-format audout-pcm-int16
-           state audren-stopped out *ao-made*)
-     r))
-  (open-audio-out-auto
-   (let ((r (audout-open (aref *obj-name* self) params name name-size name-out name-out-size)))
-     (declare (type (unsigned-byte 32) r))
-     (setq sample-rate audout-rate channel-count *ao-ch-made* sample-format audout-pcm-int16
-           state audren-stopped out *ao-made*)
-     r)))
+(defipc-command "nn::audio::detail::INativeAudioManager" 1 "GetAudioOutManager"
+  :out-objects ((manager "nn::audio::detail::IAudioOutManager"))
+  (audio-give-iface manager "nn::audio::detail::IAudioOutManager"))
 
-(defservice audout "nn::audio::detail::IAudioOut"
-  (get-audio-out-state
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (audout-advance s (clock-now))
-     (setq state (if (= (aref *ao-started* s) 1) audren-started audren-stopped))
-     rc-ok))
-  (start
-   (let ((s (aref *obj-data* self))
-         (now (clock-now)))
-     (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) now))
-     (audout-advance s now)
-     (if (= (aref *ao-started* s) 1)
-         rc-audio-operation-failed
-         (progn
-           (setf (aref *ao-started* s) 1 (aref *ao-t0* s) now (aref *ao-t0-frames* s) 0)
-           (audout-advance s now)
-           rc-ok))))
-  (stop
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (audout-advance s (clock-now))
-     (when (= (aref *ao-started* s) 1)
-       (setf (aref *ao-started* s) 0)
-       (audout-release-all s)
-       (when (/= (aref *ao-ev* s) event-max) (event-signal (aref *ao-ev* s))))
-     rc-ok))
-  (append-audio-out-buffer (audout-append (aref *obj-data* self) tag buffer buffer-size))
-  (append-audio-out-buffer-auto (audout-append (aref *obj-data* self) tag buffer buffer-size))
-  (register-buffer-event
-   (let ((e (aref *ao-ev* (aref *obj-data* self))))
-     (declare (type (unsigned-byte 32) e))
-     (setq event (if (>= e event-max) 0 (event-new-handle e)))
-     (if (= event 0) rc-out-of-handles rc-ok)))
-  (get-released-audio-out-buffers
-   (setq count (audout-released (aref *obj-data* self) tags tags-size))
-   rc-ok)
-  (get-released-audio-out-buffers-auto
-   (setq count (audout-released (aref *obj-data* self) tags tags-size))
-   rc-ok)
-  (contains-audio-out-buffer
-   (let* ((s (aref *obj-data* self))
-          (total (+ (aref *ao-nrel* s) (aref *ao-nqueued* s)))
-          (base (* s audout-buffers))
-          (found 0))
-     (declare (type (unsigned-byte 32) s total base found))
-     (audout-advance s (clock-now))
-     (setq total (+ (aref *ao-nrel* s) (aref *ao-nqueued* s)))
-     (dotimes (i total)
-       (when (= (aref *ao-tag* (+ base (mod (+ (aref *ao-first* s) i) audout-buffers))) tag)
-         (setq found 1)))
-     (setq contains found)
-     rc-ok))
-  (get-audio-out-buffer-count
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (audout-advance s (clock-now))
-     (setq count (aref *ao-nqueued* s))
-     rc-ok))
-  (get-audio-out-played-sample-count
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (audout-advance s (clock-now))
-     (setq count (aref *ao-played* s))
-     rc-ok))
-  (flush-audio-out-buffers
-   (let ((s (aref *obj-data* self))
-         (now (clock-now)))
-     (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) now))
-     (audout-advance s now)
-     (let ((started (aref *ao-started* s)))
-       (declare (type (unsigned-byte 8) started))
-       (when (= started 1)
-         (when (and (/= (audout-release-all s) 0) (/= (aref *ao-ev* s) event-max))
-           (event-signal (aref *ao-ev* s)))
-         (setf (aref *ao-t0* s) now (aref *ao-t0-frames* s) 0))
-       (setq released started)
-       rc-ok)))
-  (set-audio-out-volume
-   (setf (aref *ao-volume* (aref *obj-data* self)) volume)
-   rc-ok)
-  (get-audio-out-volume
-   (setq volume (aref *ao-volume* (aref *obj-data* self)))
-   rc-ok))
+(defipc-command "nn::audio::detail::INativeAudioManager" 2 "GetAudioRendererManager"
+  :out-objects ((manager "nn::audio::detail::IAudioRendererManager"))
+  (audio-give-iface manager "nn::audio::detail::IAudioRendererManager"))
 
-(defservice audren "nn::audio::detail::IAudioRendererManager"
-  (open-audio-renderer
-   (let ((r (audren-open (aref *obj-name* self) params process work-buffer work-buffer-size 0)))
-     (declare (type (unsigned-byte 32) r))
-     (setq renderer *ar-made*) r))
-  (open-audio-renderer-for-manual-execution
-   (let ((r (audren-open (aref *obj-name* self) params process 0 work-buffer-size 1)))
-     (declare (type (unsigned-byte 32) r))
-     (setq renderer *ar-made*) r))
-  (get-work-buffer-size
-   (if (> (audren-revision (wr32 (+ params 48))) audio-revision)
-       rc-audio-invalid-revision
-       (progn (setq size (audren-work-size params)) rc-ok)))
-  (get-audio-device-service (audio-give-device device))
-  (get-audio-device-service-with-revision-info (audio-give-device device)))
+(defipc-command "nn::audio::detail::IAudioOutManager" 0 "ListAudioOuts"
+  :buffers ((names #x6 (bytes #x100)))
+  :outs ((count u32))
+  (setq count (audout-list-names names names-size)) rc-ok)
 
-(defservice audrend "nn::audio::detail::IAudioRenderer"
-  (get-sample-rate (setq sample-rate (aref *ar-rate* self)) rc-ok)
-  (get-sample-count (setq sample-count (aref *ar-samples* self)) rc-ok)
-  (get-mix-buffer-count (setq mix-buffer-count (aref *ar-mix-buffers* self)) rc-ok)
-  (get-state (setq state (aref *ar-state* self)) rc-ok)
-  ;; no performance metrics are kept
-  (request-update (audren-update self input input-size output output-size))
-  (request-update-auto (audren-update self input input-size output output-size))
-  (start (setf (aref *ar-state* self) audren-started) rc-ok)
-  (stop (setf (aref *ar-state* self) audren-stopped) rc-ok)
-  ;; the event each audio frame signals; a renderer for manual execution has none
-  (query-system-event
-   (if (= (aref *ar-manual* self) 1)
-       rc-audio-not-supported
-       (progn (setq event (event-new-handle (aref *ar-ev* self))) (if (= event 0) rc-out-of-handles rc-ok))))
-  (set-rendering-time-limit (setf (aref *ar-limit* self) percent) rc-ok)
-  (get-rendering-time-limit (setq percent (aref *ar-limit* self)) rc-ok)
-  (set-voice-drop-parameter (setf (aref *ar-drop* self) parameter) rc-ok)
-  (get-voice-drop-parameter (setq parameter (aref *ar-drop* self)) rc-ok))
+(defipc-command "nn::audio::detail::IAudioOutManager" 1 "OpenAudioOut"
+  :args ((params "nn::audio::AudioOutParameter") (aruid aruid))
+  :buffers ((name #x5 (bytes #x100)) (name-out #x6 (bytes #x100)))
+  :handles ((process copy))
+  :outs ((sample-rate u32) (channel-count u32) (sample-format u32) (state u32))
+  :out-objects ((out "nn::audio::detail::IAudioOut"))
+  (let ((r (audout-open (aref *obj-name* self) params name name-size name-out name-out-size)))
+    (declare (type (unsigned-byte 32) r))
+    (setq sample-rate audout-rate channel-count *ao-ch-made* sample-format audout-pcm-int16
+          state audren-stopped out *ao-made*)
+    r))
 
-(defservice auddev "nn::audio::detail::IAudioDevice"
-  (list-audio-device-name (setq count (audio-list-names names names-size)) rc-ok)
-  (list-audio-device-name-auto (setq count (audio-list-names names names-size)) rc-ok)
-  (list-audio-output-device-name (setq count (audio-list-names names names-size)) rc-ok)
-  ;; the device keeps the volume a program sets for its name; any other name has 1
-  (set-audio-device-output-volume
-   (when (audio-device-p name name-size) (setq *audio-volume* volume))
-   rc-ok)
-  (set-audio-device-output-volume-auto
-   (when (audio-device-p name name-size) (setq *audio-volume* volume))
-   rc-ok)
-  (get-audio-device-output-volume
-   (setq volume (if (audio-device-p name name-size) *audio-volume* audio-volume-one))
-   rc-ok)
-  (get-audio-device-output-volume-auto
-   (setq volume (if (audio-device-p name name-size) *audio-volume* audio-volume-one))
-   rc-ok)
-  (get-active-audio-device-name (audio-write-name name name-size) rc-ok)
-  (get-active-audio-device-name-auto (audio-write-name name name-size) rc-ok)
-  (get-active-audio-output-device-name (audio-write-name name name-size) rc-ok)
-  (get-active-channel-count (setq count 2) rc-ok)
-  ;; the system event is signaled again when it is asked for, as Eden does
-  (query-audio-device-system-event
-   (let ((e (aref *audio-device-ev* (* self audio-device-events))))
-     (declare (type (unsigned-byte 32) e))
-     (when (< e event-max) (event-signal e)))
-   (audio-event-out event self 0))
-  (query-audio-device-input-event (audio-event-out event self 1))
-  (query-audio-device-output-event (audio-event-out event self 2))
-  (acquire-audio-input-device-notification (audio-event-out event self 3))
-  (acquire-audio-output-device-notification (audio-event-out event self 4))
-  ;; the auto-tune mode only changes what the getter answers
-  (set-audio-device-output-volume-auto-tune-enabled (setq *audio-auto-tune* (if (/= enabled 0) 1 0)) rc-ok)
-  (is-audio-device-output-volume-auto-tune-enabled (setq enabled *audio-auto-tune*) rc-ok))
+(defipc-command "nn::audio::detail::IAudioOutManager" 2 "ListAudioOutsAuto"
+  :buffers ((names #x22 (bytes #x100)))
+  :outs ((count u32))
+  (setq count (audout-list-names names names-size)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioOutManager" 3 "OpenAudioOutAuto"
+  :args ((params "nn::audio::AudioOutParameter") (aruid aruid))
+  :buffers ((name #x21 (bytes #x100)) (name-out #x22 (bytes #x100)))
+  :handles ((process copy))
+  :outs ((sample-rate u32) (channel-count u32) (sample-format u32) (state u32))
+  :out-objects ((out "nn::audio::detail::IAudioOut"))
+  (let ((r (audout-open (aref *obj-name* self) params name name-size name-out name-out-size)))
+    (declare (type (unsigned-byte 32) r))
+    (setq sample-rate audout-rate channel-count *ao-ch-made* sample-format audout-pcm-int16
+          state audren-stopped out *ao-made*)
+    r))
+
+(defipc-command "nn::audio::detail::IAudioOut" 0 "GetAudioOutState"
+  :outs ((state u32))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (audout-advance s (clock-now))
+    (setq state (if (= (aref *ao-started* s) 1) audren-started audren-stopped))
+    rc-ok))
+
+(defipc-command "nn::audio::detail::IAudioOut" 1 "Start"
+  (let ((s (aref *obj-data* self))
+        (now (clock-now)))
+    (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) now))
+    (audout-advance s now)
+    (if (= (aref *ao-started* s) 1)
+        rc-audio-operation-failed
+        (progn
+          (setf (aref *ao-started* s) 1 (aref *ao-t0* s) now (aref *ao-t0-frames* s) 0)
+          (audout-advance s now)
+          rc-ok))))
+
+(defipc-command "nn::audio::detail::IAudioOut" 2 "Stop"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (audout-advance s (clock-now))
+    (when (= (aref *ao-started* s) 1)
+      (setf (aref *ao-started* s) 0)
+      (audout-release-all s)
+      (when (/= (aref *ao-ev* s) event-max) (event-signal (aref *ao-ev* s))))
+    rc-ok))
+
+(defipc-command "nn::audio::detail::IAudioOut" 3 "AppendAudioOutBuffer"
+  :args ((tag u64))
+  :buffers ((buffer #x5 (bytes #x28)))
+  (audout-append (aref *obj-data* self) tag buffer buffer-size))
+
+(defipc-command "nn::audio::detail::IAudioOut" 4 "RegisterBufferEvent"
+  :out-handles ((event copy))
+  (let ((e (aref *ao-ev* (aref *obj-data* self))))
+    (declare (type (unsigned-byte 32) e))
+    (setq event (if (>= e event-max) 0 (event-new-handle e)))
+    (if (= event 0) rc-out-of-handles rc-ok)))
+
+(defipc-command "nn::audio::detail::IAudioOut" 5 "GetReleasedAudioOutBuffers"
+  :buffers ((tags #x6 (bytes 8)))
+  :outs ((count u32))
+  (setq count (audout-released (aref *obj-data* self) tags tags-size))
+  rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioOut" 6 "ContainsAudioOutBuffer"
+  :args ((tag u64))
+  :outs ((contains b8))
+  (let* ((s (aref *obj-data* self))
+         (total (+ (aref *ao-nrel* s) (aref *ao-nqueued* s)))
+         (base (* s audout-buffers))
+         (found 0))
+    (declare (type (unsigned-byte 32) s total base found))
+    (audout-advance s (clock-now))
+    (setq total (+ (aref *ao-nrel* s) (aref *ao-nqueued* s)))
+    (dotimes (i total)
+      (when (= (aref *ao-tag* (+ base (mod (+ (aref *ao-first* s) i) audout-buffers))) tag)
+        (setq found 1)))
+    (setq contains found)
+    rc-ok))
+
+(defipc-command "nn::audio::detail::IAudioOut" 7 "AppendAudioOutBufferAuto"
+  :args ((tag u64))
+  :buffers ((buffer #x21 (bytes #x28)))
+  (audout-append (aref *obj-data* self) tag buffer buffer-size))
+
+(defipc-command "nn::audio::detail::IAudioOut" 8 "GetReleasedAudioOutBuffersAuto"
+  :buffers ((tags #x22 (bytes 8)))
+  :outs ((count u32))
+  (setq count (audout-released (aref *obj-data* self) tags tags-size))
+  rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioOut" 9 "GetAudioOutBufferCount"
+  :outs ((count u32))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (audout-advance s (clock-now))
+    (setq count (aref *ao-nqueued* s))
+    rc-ok))
+
+(defipc-command "nn::audio::detail::IAudioOut" 10 "GetAudioOutPlayedSampleCount"
+  :outs ((count u64))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (audout-advance s (clock-now))
+    (setq count (aref *ao-played* s))
+    rc-ok))
+
+(defipc-command "nn::audio::detail::IAudioOut" 11 "FlushAudioOutBuffers"
+  :outs ((released b8))
+  (let ((s (aref *obj-data* self))
+        (now (clock-now)))
+    (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) now))
+    (audout-advance s now)
+    (let ((started (aref *ao-started* s)))
+      (declare (type (unsigned-byte 8) started))
+      (when (= started 1)
+        (when (and (/= (audout-release-all s) 0) (/= (aref *ao-ev* s) event-max))
+          (event-signal (aref *ao-ev* s)))
+        (setf (aref *ao-t0* s) now (aref *ao-t0-frames* s) 0))
+      (setq released started)
+      rc-ok)))
+
+(defipc-command "nn::audio::detail::IAudioOut" 12 "SetAudioOutVolume"
+  :args ((volume f32))
+  (setf (aref *ao-volume* (aref *obj-data* self)) volume)
+  rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioOut" 13 "GetAudioOutVolume"
+  :outs ((volume f32))
+  (setq volume (aref *ao-volume* (aref *obj-data* self)))
+  rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioRendererManager" 0 "OpenAudioRenderer"
+  :args ((params "nn::audio::detail::AudioRendererParameterInternal") (work-buffer-size u64) (aruid aruid))
+  :handles ((work-buffer copy) (process copy))
+  :out-objects ((renderer "nn::audio::detail::IAudioRenderer"))
+  (let ((r (audren-open (aref *obj-name* self) params process work-buffer work-buffer-size 0)))
+    (declare (type (unsigned-byte 32) r))
+    (setq renderer *ar-made*) r))
+
+(defipc-command "nn::audio::detail::IAudioRendererManager" 1 "GetWorkBufferSize"
+  :args ((params "nn::audio::detail::AudioRendererParameterInternal"))
+  :outs ((size u64))
+  (if (> (audren-revision (wr32 (+ params 48))) audio-revision)
+      rc-audio-invalid-revision
+      (progn (setq size (audren-work-size params)) rc-ok)))
+
+(defipc-command "nn::audio::detail::IAudioRendererManager" 2 "GetAudioDeviceService"
+  :args ((aruid "nn::applet::AppletResourceUserId"))
+  :out-objects ((device "nn::audio::detail::IAudioDevice"))
+  (audio-give-device device))
+
+(defipc-command "nn::audio::detail::IAudioRendererManager" 3 "OpenAudioRendererForManualExecution"
+  :args ((params "nn::audio::detail::AudioRendererParameterInternal") (work-buffer-address u64) (work-buffer-size u64)
+         (aruid aruid))
+  :handles ((process copy))
+  :out-objects ((renderer "nn::audio::detail::IAudioRenderer"))
+  (let ((r (audren-open (aref *obj-name* self) params process 0 work-buffer-size 1)))
+    (declare (type (unsigned-byte 32) r))
+    (setq renderer *ar-made*) r))
+
+(defipc-command "nn::audio::detail::IAudioRendererManager" 4 "GetAudioDeviceServiceWithRevisionInfo"
+  :args ((aruid "nn::applet::AppletResourceUserId") (revision u32))
+  :out-objects ((device "nn::audio::detail::IAudioDevice"))
+  (audio-give-device device))
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 0 "GetSampleRate"
+  :outs ((sample-rate u32))
+  (setq sample-rate (aref *ar-rate* self)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 1 "GetSampleCount"
+  :outs ((sample-count u32))
+  (setq sample-count (aref *ar-samples* self)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 2 "GetMixBufferCount"
+  :outs ((mix-buffer-count u32))
+  (setq mix-buffer-count (aref *ar-mix-buffers* self)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 3 "GetState"
+  :outs ((state u32))
+  (setq state (aref *ar-state* self)) rc-ok)
+
+;; no performance metrics are kept
+(defipc-command "nn::audio::detail::IAudioRenderer" 4 "RequestUpdate"
+  :buffers ((input #x5) (output #x6) (performance #x6))
+  (audren-update self input input-size output output-size))
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 5 "Start"
+  (setf (aref *ar-state* self) audren-started) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 6 "Stop"
+  (setf (aref *ar-state* self) audren-stopped) rc-ok)
+
+;; the event each audio frame signals; a renderer for manual execution has none
+(defipc-command "nn::audio::detail::IAudioRenderer" 7 "QuerySystemEvent"
+  :out-handles ((event copy))
+  (if (= (aref *ar-manual* self) 1)
+      rc-audio-not-supported
+      (progn (setq event (event-new-handle (aref *ar-ev* self))) (if (= event 0) rc-out-of-handles rc-ok))))
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 8 "SetRenderingTimeLimit"
+  :args ((percent u32))
+  (setf (aref *ar-limit* self) percent) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 9 "GetRenderingTimeLimit"
+  :outs ((percent u32))
+  (setq percent (aref *ar-limit* self)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 10 "RequestUpdateAuto"
+  :buffers ((input #x21) (output #x22) (performance #x22))
+  (audren-update self input input-size output output-size))
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 11 "ExecuteAudioRendererRendering"
+  :stub t)
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 12 "SetVoiceDropParameter"
+  :args ((parameter f32))
+  (setf (aref *ar-drop* self) parameter) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioRenderer" 13 "GetVoiceDropParameter"
+  :outs ((parameter f32))
+  (setq parameter (aref *ar-drop* self)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 0 "ListAudioDeviceName"
+  :buffers ((names #x6 (bytes #x100)))
+  :outs ((count i32))
+  (setq count (audio-list-names names names-size)) rc-ok)
+
+;; the device keeps the volume a program sets for its name; any other name has 1
+(defipc-command "nn::audio::detail::IAudioDevice" 1 "SetAudioDeviceOutputVolume"
+  :args ((volume f32))
+  :buffers ((name #x5 (bytes #x100)))
+  (when (audio-device-p name name-size) (setq *audio-volume* volume))
+  rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 2 "GetAudioDeviceOutputVolume"
+  :buffers ((name #x5 (bytes #x100)))
+  :outs ((volume f32))
+  (setq volume (if (audio-device-p name name-size) *audio-volume* audio-volume-one))
+  rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 3 "GetActiveAudioDeviceName"
+  :buffers ((name #x6 (bytes #x100)))
+  (audio-write-name name name-size) rc-ok)
+
+;; the system event is signaled again when it is asked for, as Eden does
+(defipc-command "nn::audio::detail::IAudioDevice" 4 "QueryAudioDeviceSystemEvent"
+  :out-handles ((event copy))
+  (let ((e (aref *audio-device-ev* (* self audio-device-events))))
+    (declare (type (unsigned-byte 32) e))
+    (when (< e event-max) (event-signal e)))
+  (audio-event-out event self 0))
+
+(defipc-command "nn::audio::detail::IAudioDevice" 5 "GetActiveChannelCount"
+  :outs ((count u32))
+  (setq count 2) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 6 "ListAudioDeviceNameAuto"
+  :buffers ((names #x22 (bytes #x100)))
+  :outs ((count i32))
+  (setq count (audio-list-names names names-size)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 7 "SetAudioDeviceOutputVolumeAuto"
+  :args ((volume f32))
+  :buffers ((name #x21 (bytes #x100)))
+  (when (audio-device-p name name-size) (setq *audio-volume* volume))
+  rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 8 "GetAudioDeviceOutputVolumeAuto"
+  :buffers ((name #x21 (bytes #x100)))
+  :outs ((volume f32))
+  (setq volume (if (audio-device-p name name-size) *audio-volume* audio-volume-one))
+  rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 10 "GetActiveAudioDeviceNameAuto"
+  :buffers ((name #x22 (bytes #x100)))
+  (audio-write-name name name-size) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 11 "QueryAudioDeviceInputEvent"
+  :out-handles ((event copy))
+  (audio-event-out event self 1))
+
+(defipc-command "nn::audio::detail::IAudioDevice" 12 "QueryAudioDeviceOutputEvent"
+  :out-handles ((event copy))
+  (audio-event-out event self 2))
+
+(defipc-command "nn::audio::detail::IAudioDevice" 13 "GetActiveAudioOutputDeviceName"
+  :buffers ((name #x6 (bytes #x100)))
+  (audio-write-name name name-size) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 14 "ListAudioOutputDeviceName"
+  :buffers ((names #x6 (bytes #x100)))
+  :outs ((count i32))
+  (setq count (audio-list-names names names-size)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 15 "AcquireAudioInputDeviceNotification"
+  :args ((id u64))
+  :out-handles ((event copy))
+  (audio-event-out event self 3))
+
+(defipc-command "nn::audio::detail::IAudioDevice" 16 "ReleaseAudioInputDeviceNotification"
+  :args ((id u64))
+  :stub t)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 17 "AcquireAudioOutputDeviceNotification"
+  :args ((id u64))
+  :out-handles ((event copy))
+  (audio-event-out event self 4))
+
+(defipc-command "nn::audio::detail::IAudioDevice" 18 "ReleaseAudioOutputDeviceNotification"
+  :args ((id u64))
+  :stub t)
+
+;; the auto-tune mode only changes what the getter answers
+(defipc-command "nn::audio::detail::IAudioDevice" 19 "SetAudioDeviceOutputVolumeAutoTuneEnabled"
+  :args ((enabled b8))
+  (setq *audio-auto-tune* (if (/= enabled 0) 1 0)) rc-ok)
+
+(defipc-command "nn::audio::detail::IAudioDevice" 20 "IsAudioDeviceOutputVolumeAutoTuneEnabled"
+  :outs ((enabled b8))
+  (setq enabled *audio-auto-tune*) rc-ok)
 
 ;;; ---- hwopus: the work buffer sizes -----------------------------------------------------------------
 
@@ -1070,39 +1245,155 @@
       (hwopus-open (wr32 params) (wr32 (+ params 4)) (wr32 (+ params 8)) (wr32 (+ params 12))
                    (ldb (byte +aspace-bits+ 0) (+ params (if (= ex 1) #x18 #x10))) 1)))
 
-(defservice hwopus "nn::codec::detail::IHardwareOpusDecoderManager"
-  (get-work-buffer-size
-   (let ((r (opus-work-size (wr32 params) (wr32 (+ params 4)) 1 0 0 0 0)))
-     (declare (type (unsigned-byte 32) r))
-     (setq size *opus-size*) r))
-  (get-work-buffer-size-ex
-   (let ((r (opus-work-size (wr32 params) (wr32 (+ params 4)) 1 0 0 (wr32 (+ params 8)) 0)))
-     (declare (type (unsigned-byte 32) r))
-     (setq size *opus-size*) r))
-  (get-work-buffer-size-ex-ex
-   (let ((r (opus-work-size (wr32 params) (wr32 (+ params 4)) 1 0 0 (wr32 (+ params 8)) 1)))
-     (declare (type (unsigned-byte 32) r))
-     (setq size *opus-size*) r))
-  (get-work-buffer-size-for-multi-stream
-   (let ((r (opus-multi-size params params-size 0 0))) (declare (type (unsigned-byte 32) r)) (setq size *opus-size*) r))
-  (get-work-buffer-size-for-multi-stream-ex
-   (let ((r (opus-multi-size params params-size 1 0))) (declare (type (unsigned-byte 32) r)) (setq size *opus-size*) r))
-  (get-work-buffer-size-for-multi-stream-ex-ex
-   (let ((r (opus-multi-size params params-size 1 1))) (declare (type (unsigned-byte 32) r)) (setq size *opus-size*) r))
-  ;; a single stream: COUPLED is CHANNELS - 1, as ScarletNX opens it
-  (open-hardware-opus-decoder
-   (hwopus-give decoder (hwopus-open (wr32 params) (wr32 (+ params 4)) 1 0 0 0)))
-  (open-hardware-opus-decoder-ex
-   (hwopus-give decoder (hwopus-open (wr32 params) (wr32 (+ params 4)) 1 0 0 0)))
-  (open-hardware-opus-decoder-for-multi-stream (hwopus-give decoder (hwopus-open-multi params params-size 0)))
-  (open-hardware-opus-decoder-for-multi-stream-ex (hwopus-give decoder (hwopus-open-multi params params-size 1))))
+;; a single stream: COUPLED is CHANNELS - 1, as ScarletNX opens it
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 0 "OpenHardwareOpusDecoder"
+  :args ((params "nn::codec::detail::HardwareOpusDecoderParameterInternal") (work-buffer-size u32))
+  :handles ((work-buffer copy))
+  :out-objects ((decoder "nn::codec::detail::IHardwareOpusDecoder"))
+  (hwopus-give decoder (hwopus-open (wr32 params) (wr32 (+ params 4)) 1 0 0 0)))
 
-(defservice hwopusdec "nn::codec::detail::IHardwareOpusDecoder"
-  (decode-interleaved-old (hwopus-decode-command 0))
-  (decode-interleaved-for-multi-stream-old (hwopus-decode-command 0))
-  (decode-interleaved-with-perf-old (hwopus-decode-command 0 perf-us))
-  (decode-interleaved-for-multi-stream-with-perf-old (hwopus-decode-command 0 perf-us))
-  (decode-interleaved-with-perf-and-reset-old (hwopus-decode-command reset perf-us))
-  (decode-interleaved-for-multi-stream-with-perf-and-reset-old (hwopus-decode-command reset perf-us))
-  (decode-interleaved (hwopus-decode-command reset perf-us))
-  (decode-interleaved-for-multi-stream (hwopus-decode-command reset perf-us)))
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 1 "GetWorkBufferSize"
+  :args ((params "nn::codec::detail::HardwareOpusDecoderParameterInternal"))
+  :outs ((size u32))
+  (let ((r (opus-work-size (wr32 params) (wr32 (+ params 4)) 1 0 0 0 0)))
+    (declare (type (unsigned-byte 32) r))
+    (setq size *opus-size*) r))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 2 "OpenHardwareOpusDecoderForMultiStream"
+  :args ((work-buffer-size u32))
+  :buffers ((params #x19 (bytes #x110)))
+  :handles ((work-buffer copy))
+  :out-objects ((decoder "nn::codec::detail::IHardwareOpusDecoder"))
+  (hwopus-give decoder (hwopus-open-multi params params-size 0)))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 3 "GetWorkBufferSizeForMultiStream"
+  :buffers ((params #x19 (bytes #x110)))
+  :outs ((size u32))
+  (let ((r (opus-multi-size params params-size 0 0))) (declare (type (unsigned-byte 32) r)) (setq size *opus-size*) r))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 4 "OpenHardwareOpusDecoderEx"
+  :args ((params "nn::codec::detail::HardwareOpusDecoderParameterInternalEx") (work-buffer-size u32))
+  :handles ((work-buffer copy))
+  :out-objects ((decoder "nn::codec::detail::IHardwareOpusDecoder"))
+  (hwopus-give decoder (hwopus-open (wr32 params) (wr32 (+ params 4)) 1 0 0 0)))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 5 "GetWorkBufferSizeEx"
+  :args ((params "nn::codec::detail::HardwareOpusDecoderParameterInternalEx"))
+  :outs ((size u32))
+  (let ((r (opus-work-size (wr32 params) (wr32 (+ params 4)) 1 0 0 (wr32 (+ params 8)) 0)))
+    (declare (type (unsigned-byte 32) r))
+    (setq size *opus-size*) r))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 6 "OpenHardwareOpusDecoderForMultiStreamEx"
+  :args ((work-buffer-size u32))
+  :buffers ((params #x19 (bytes #x118)))
+  :handles ((work-buffer copy))
+  :out-objects ((decoder "nn::codec::detail::IHardwareOpusDecoder"))
+  (hwopus-give decoder (hwopus-open-multi params params-size 1)))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 7 "GetWorkBufferSizeForMultiStreamEx"
+  :buffers ((params #x19 (bytes #x118)))
+  :outs ((size u32))
+  (let ((r (opus-multi-size params params-size 1 0))) (declare (type (unsigned-byte 32) r)) (setq size *opus-size*) r))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 8 "GetWorkBufferSizeExEx"
+  :args ((params "nn::codec::detail::HardwareOpusDecoderParameterInternalEx"))
+  :outs ((size u32))
+  (let ((r (opus-work-size (wr32 params) (wr32 (+ params 4)) 1 0 0 (wr32 (+ params 8)) 1)))
+    (declare (type (unsigned-byte 32) r))
+    (setq size *opus-size*) r))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoderManager" 9 "GetWorkBufferSizeForMultiStreamExEx"
+  :buffers ((params #x19 (bytes #x118)))
+  :outs ((size u32))
+  (let ((r (opus-multi-size params params-size 1 1))) (declare (type (unsigned-byte 32) r)) (setq size *opus-size*) r))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 0 "DecodeInterleavedOld"
+  :buffers ((input #x5) (output #x6 (bytes 2)))
+  :outs ((consumed u32) (samples u32))
+  (hwopus-decode-command 0))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 1 "SetContext"
+  :buffers ((context #x5))
+  :stub t)
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 2 "DecodeInterleavedForMultiStreamOld"
+  :buffers ((input #x5) (output #x6 (bytes 2)))
+  :outs ((consumed u32) (samples u32))
+  (hwopus-decode-command 0))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 3 "SetContextForMultiStream"
+  :buffers ((context #x5))
+  :stub t)
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 4 "DecodeInterleavedWithPerfOld"
+  :buffers ((input #x5) (output #x46 (bytes 2)))
+  :outs ((consumed u32) (samples u32) (perf-us u64))
+  (hwopus-decode-command 0 perf-us))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 5 "DecodeInterleavedForMultiStreamWithPerfOld"
+  :buffers ((input #x5) (output #x46 (bytes 2)))
+  :outs ((consumed u32) (samples u32) (perf-us u64))
+  (hwopus-decode-command 0 perf-us))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 6 "DecodeInterleavedWithPerfAndResetOld"
+  :args ((reset b8))
+  :buffers ((input #x5) (output #x46 (bytes 2)))
+  :outs ((consumed u32) (samples u32) (perf-us u64))
+  (hwopus-decode-command reset perf-us))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 7 "DecodeInterleavedForMultiStreamWithPerfAndResetOld"
+  :args ((reset b8))
+  :buffers ((input #x5) (output #x46 (bytes 2)))
+  :outs ((consumed u32) (samples u32) (perf-us u64))
+  (hwopus-decode-command reset perf-us))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 8 "DecodeInterleaved"
+  :args ((reset b8))
+  :buffers ((input #x45) (output #x46 (bytes 2)))
+  :outs ((consumed u32) (samples u32) (perf-us u64))
+  (hwopus-decode-command reset perf-us))
+
+(defipc-command "nn::codec::detail::IHardwareOpusDecoder" 9 "DecodeInterleavedForMultiStream"
+  :args ((reset b8))
+  :buffers ((input #x45) (output #x46 (bytes 2)))
+  :outs ((consumed u32) (samples u32) (perf-us u64))
+  (hwopus-decode-command reset perf-us))
+
+;;; the commands with no body here
+
+(defipc-command "nn::audio::detail::IAudioInManager" 0 "ListAudioIns"
+  :buffers ((names #x6 (bytes #x100)))
+  :outs ((count u32))
+  :stub t)
+
+(defipc-command "nn::audio::detail::IAudioInManager" 1 "OpenAudioIn"
+  :args ((params "nn::audio::AudioInParameter") (aruid aruid))
+  :buffers ((name #x5 (bytes #x100)) (name-out #x6 (bytes #x100)))
+  :handles ((process copy))
+  :outs ((sample-rate u32) (channel-count u32) (sample-format u32) (state u32))
+  :out-objects ((in "nn::audio::detail::IAudioIn")))
+
+(defipc-command "nn::audio::detail::IAudioInManager" 2 "ListAudioInsAuto"
+  :buffers ((names #x22 (bytes #x100)))
+  :outs ((count u32))
+  :stub t)
+
+(defipc-command "nn::audio::detail::IAudioInManager" 3 "OpenAudioInAuto"
+  :args ((params "nn::audio::AudioInParameter") (aruid aruid))
+  :buffers ((name #x21 (bytes #x100)) (name-out #x22 (bytes #x100)))
+  :handles ((process copy))
+  :outs ((sample-rate u32) (channel-count u32) (sample-format u32) (state u32))
+  :out-objects ((in "nn::audio::detail::IAudioIn")))
+
+(defipc-command "nn::audio::detail::IAudioInManager" 4 "ListAudioInsAutoFiltered"
+  :buffers ((names #x22 (bytes #x100)))
+  :outs ((count u32))
+  :stub t)
+
+(defipc-command "nn::audio::detail::IAudioInManager" 5 "OpenAudioInProtocolSpecified"
+  :args ((protocol "nn::audio::AudioInProtocol") (params "nn::audio::AudioInParameter") (aruid aruid))
+  :buffers ((name #x21 (bytes #x100)) (name-out #x22 (bytes #x100)))
+  :handles ((process copy))
+  :outs ((sample-rate u32) (channel-count u32) (sample-format u32) (state u32))
+  :out-objects ((in "nn::audio::detail::IAudioIn")))

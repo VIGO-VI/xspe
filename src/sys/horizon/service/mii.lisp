@@ -8,8 +8,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2023 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are misc.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp). The Miis and their CharInfo are
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's misc.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp). The Miis and their CharInfo are
 ;;;; src/lib/mii's (db.lisp: the 3DS gives the same Miis in its form).
 ;;;;
 ;;;;   * GetDatabaseService: a database for each key code.
@@ -295,61 +295,103 @@
   (dotimes (k mii-charinfo) (out-put (+ off k) 1 (aref *mii-ci* k)))
   nil)
 
-(defservice miistatic "nn::mii::detail::IStaticService"
-  (get-database-service
-   (let ((o (obj-new (iface-of "nn::mii::detail::IDatabaseService") (aref *obj-name* self))))
-     (declare (type (unsigned-byte 32) o))
-     (if (= o obj-max) rc-out-of-handles (progn (setq database (+ o 1)) rc-ok)))))
+(defipc-command "nn::mii::detail::IStaticService" 0 "GetDatabaseService"
+  :args ((key-code i32))
+  :out-objects ((database "nn::mii::detail::IDatabaseService"))
+  (let ((o (obj-new (iface-of "nn::mii::detail::IDatabaseService") (aref *obj-name* self))))
+    (declare (type (unsigned-byte 32) o))
+    (if (= o obj-max) rc-out-of-handles (progn (setq database (+ o 1)) rc-ok))))
 
-(defservice miidb "nn::mii::detail::IDatabaseService"
-  (get-count
-   (setq count (+ (if (/= (logand source-flag mii-source-database) 0) mii-db-count 0)
-                  (if (/= (logand source-flag mii-source-default) 0) mii-defaults 0)))
-   rc-ok)
-  (get
-   (let ((v (mii-give source-flag elements elements-size 1 0)))
-     (declare (type (unsigned-byte 64) v))
-     (setq count (ldb (byte 32 32) v))
-     (ldb (byte 32 0) v)))
-  (get1
-   (let ((v (mii-give source-flag infos infos-size 0 0)))
-     (declare (type (unsigned-byte 64) v))
-     (setq count (ldb (byte 32 32) v))
-     (ldb (byte 32 0) v)))
-  (get2
-   (let ((v (mii-give source-flag elements elements-size 1 1)))
-     (declare (type (unsigned-byte 64) v))
-     (setq count (ldb (byte 32 32) v))
-     (ldb (byte 32 0) v)))
-  (get3
-   (let ((v (mii-give source-flag infos infos-size 0 1)))
-     (declare (type (unsigned-byte 64) v))
-     (setq count (ldb (byte 32 32) v))
-     (ldb (byte 32 0) v)))
-  (build-random
-   (if (= (mii-build-random age gender race) 1)
-       rc-mii-invalid
-       (progn (mii-out info) rc-ok)))
-  (build-default
-   (if (>= index mii-defaults)
-       rc-mii-invalid
-       (progn (mii-default index) (mii-out info) rc-ok)))
-  (update-latest
-   (let ((d (mii-find info)))
-     (declare (type (unsigned-byte 32) d))
-     (if (or (= (logand source-flag mii-source-database) 0) (= d mii-db-count))
-         rc-mii-not-found
-         (progn
-           (mii-database d)
-           (cond ((/= (aref *mii-ci* mii-type) (wr8 (+ info mii-type))) rc-mii-not-found)
-                 ((let ((same t))
-                    (dotimes (k mii-charinfo) (when (/= (aref *mii-ci* k) (wr8 (+ info k))) (setq same nil)))
-                    same)
-                  rc-mii-not-updated)
-                 (t (mii-out latest) rc-ok))))))
-  (get-index
-   (let ((d (mii-find info)))
-     (declare (type (unsigned-byte 32) d))
-     (if (= d mii-db-count)
-         (progn (setq index -1) rc-mii-not-found)
-         (progn (setq index d) rc-ok)))))
+(defipc-command "nn::mii::detail::IDatabaseService" 0 "IsUpdated"
+  :args ((source-flag i32))
+  :outs ((updated b8))
+  :stub t)
+
+(defipc-command "nn::mii::detail::IDatabaseService" 1 "IsFullDatabase"
+  :outs ((full b8))
+  :stub t)
+
+(defipc-command "nn::mii::detail::IDatabaseService" 2 "GetCount"
+  :args ((source-flag i32))
+  :outs ((count i32))
+  (setq count (+ (if (/= (logand source-flag mii-source-database) 0) mii-db-count 0)
+                 (if (/= (logand source-flag mii-source-default) 0) mii-defaults 0)))
+  rc-ok)
+
+(defipc-command "nn::mii::detail::IDatabaseService" 3 "Get"
+  :args ((source-flag i32))
+  :buffers ((elements #x6 (bytes #x5C)))
+  :outs ((count i32))
+  (let ((v (mii-give source-flag elements elements-size 1 0)))
+    (declare (type (unsigned-byte 64) v))
+    (setq count (ldb (byte 32 32) v))
+    (ldb (byte 32 0) v)))
+
+(defipc-command "nn::mii::detail::IDatabaseService" 4 "Get1"
+  :args ((source-flag i32))
+  :buffers ((infos #x6 (bytes #x58)))
+  :outs ((count i32))
+  (let ((v (mii-give source-flag infos infos-size 0 0)))
+    (declare (type (unsigned-byte 64) v))
+    (setq count (ldb (byte 32 32) v))
+    (ldb (byte 32 0) v)))
+
+(defipc-command "nn::mii::detail::IDatabaseService" 5 "UpdateLatest"
+  :args ((info "nn::mii::CharInfo") (source-flag i32))
+  :outs ((latest "nn::mii::CharInfo"))
+  (let ((d (mii-find info)))
+    (declare (type (unsigned-byte 32) d))
+    (if (or (= (logand source-flag mii-source-database) 0) (= d mii-db-count))
+        rc-mii-not-found
+        (progn
+          (mii-database d)
+          (cond ((/= (aref *mii-ci* mii-type) (wr8 (+ info mii-type))) rc-mii-not-found)
+                ((let ((same t))
+                   (dotimes (k mii-charinfo) (when (/= (aref *mii-ci* k) (wr8 (+ info k))) (setq same nil)))
+                   same)
+                 rc-mii-not-updated)
+                (t (mii-out latest) rc-ok))))))
+
+(defipc-command "nn::mii::detail::IDatabaseService" 6 "BuildRandom"
+  :args ((age u32) (gender u32) (race u32))
+  :outs ((info "nn::mii::CharInfo"))
+  (if (= (mii-build-random age gender race) 1)
+      rc-mii-invalid
+      (progn (mii-out info) rc-ok)))
+
+(defipc-command "nn::mii::detail::IDatabaseService" 7 "BuildDefault"
+  :args ((index u32))
+  :outs ((info "nn::mii::CharInfo"))
+  (if (>= index mii-defaults)
+      rc-mii-invalid
+      (progn (mii-default index) (mii-out info) rc-ok)))
+
+(defipc-command "nn::mii::detail::IDatabaseService" 8 "Get2"
+  :args ((source-flag i32))
+  :buffers ((elements #x6 (bytes #x48)))
+  :outs ((count i32))
+  (let ((v (mii-give source-flag elements elements-size 1 1)))
+    (declare (type (unsigned-byte 64) v))
+    (setq count (ldb (byte 32 32) v))
+    (ldb (byte 32 0) v)))
+
+(defipc-command "nn::mii::detail::IDatabaseService" 9 "Get3"
+  :args ((source-flag i32))
+  :buffers ((infos #x6 (bytes #x44)))
+  :outs ((count i32))
+  (let ((v (mii-give source-flag infos infos-size 0 1)))
+    (declare (type (unsigned-byte 64) v))
+    (setq count (ldb (byte 32 32) v))
+    (ldb (byte 32 0) v)))
+
+(defipc-command "nn::mii::detail::IDatabaseService" 21 "GetIndex"
+  :args ((info "nn::mii::CharInfo"))
+  :outs ((index i32))
+  (let ((d (mii-find info)))
+    (declare (type (unsigned-byte 32) d))
+    (if (= d mii-db-count)
+        (progn (setq index -1) rc-mii-not-found)
+        (progn (setq index d) rc-ok))))
+
+(defipc-command "nn::mii::detail::IDatabaseService" 22 "SetInterfaceVersion"
+  :args ((version u32)))

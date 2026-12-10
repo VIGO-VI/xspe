@@ -24,17 +24,17 @@ Read the README before you start a step. Do not skip a step without an answer fr
 ## Tables from the ScarletNX tree
 
 A table that ScarletNX keeps in a declaration file comes from that file at build time. Nothing pins the commit, and
-the output stays out of git (`docs/design.md`, "Tables of another project"). The IPC interfaces are different. Git
-keeps their table, and the test `horizon_ipc_regen` (`XSPE_REGEN`) compares it with a new run of the generator.
-To add a service, add its `.swipc` file to `XSPE_SWIPCGEN_ARGS` (`cmake/horizon.cmake`), run the target
-`horizon_ipc_gen`. Write the bodies with `defservice` in a file of `src/sys/horizon/service`
-(`service/README.md`).
+the output stays out of git (`docs/design.md`, "Tables of another project").
+
+The IPC interfaces are different. They have no generator. Declare each interface with `defipc-interface` in `src/sys/horizon/ipc/ifaces.lisp`.
+Declare each command with `defipc-command`, with its prototype and its body, in a file of
+`src/sys/horizon/service` (`service/README.md`). Read the prototype from the ScarletNX `.swipc` file.
 
 | Table | Input in ScarletNX | Generator | Output |
 | --- | --- | --- | --- |
 | the SVCs | `src/nx/hle/svc/hos.svc` | `tools/svcgen` (target `horizon_svc_gen`) | `src/sys/horizon/gen/svc.lisp`, committed |
 | A64, SM53, SM86 encodings | the Sail and decode files | `tools/sailscaf` (the `xspe-sail` skill) | `src/isa/<isa>/gen/`, committed |
-| IPC interfaces | `src/nx/hle/services/*.swipc` | `tools/swipcgen` (target `horizon_ipc_gen`) | `src/sys/horizon/ipc/gen/ifaces.lisp`, committed |
+| IPC interfaces | `src/nx/hle/services/*.swipc` | none: written by hand | `defipc-command` forms in `src/sys/horizon/service` |
 | hooks | `*.hook` | not yet | the next steps of the plan |
 
 ```sh

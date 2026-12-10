@@ -7,8 +7,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project, GPL-3.0-or-later
 ;;;; SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project, GPL-2.0-or-later
 ;;;;
-;;;; The interface is dns.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interface is declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's dns.swipc first declared it (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * The names: the network state's (src/lib/netdns.lisp). A dotted IPv4
 ;;;;     number (as inet_pton reads it) and `localhost' on each mode, another
@@ -250,39 +250,81 @@
         (ww8 (+ text n) 0))))
   rc-ok)
 
-(defservice dns "nn::socket::resolver::IResolver"
-  (get-host-by-name-request
-   (let ((gai (dns-host-by-name name name-size hostent hostent-size)))
-     (declare (type (unsigned-byte 32) gai))
-     (setq netdb-error (dns-netdb gai) bsd-errno (dns-errno gai) size (if (= gai 0) (dns-size) 0))
-     rc-ok))
-  (get-host-by-name-request-with-options
-   (let ((gai (dns-host-by-name name name-size hostent hostent-size)))
-     (declare (type (unsigned-byte 32) gai))
-     (setq netdb-error (dns-netdb gai) bsd-errno (dns-errno gai) size (if (= gai 0) (dns-size) 0))
-     rc-ok))
-  (get-host-by-addr-request
-   (setq netdb-error (dns-host-by-addr addr addr-size hostent hostent-size)
-         size (if (= netdb-error 0) (dns-size) 0))
-   rc-ok)
-  (get-host-by-addr-request-with-options
-   (setq netdb-error (dns-host-by-addr addr addr-size hostent hostent-size)
-         size (if (= netdb-error 0) (dns-size) 0))
-   rc-ok)
-  (get-host-string-error-request
-   (dns-text (if (and (>= error 0) (<= error 4)) error dns-text-unknown) text text-size))
-  (get-gai-string-error-request
-   (dns-text (if (and (>= error 0) (<= error 14)) (+ dns-text-gai error) (+ dns-text-unknown 1)) text text-size))
-  (get-addr-info-request
-   (let ((gai (dns-addr-info host host-size service service-size hints hints-size response response-size)))
-     (declare (type (unsigned-byte 32) gai))
-     (setq gai-error gai bsd-errno (dns-errno gai) size (if (= gai 0) (dns-size) 0))
-     rc-ok))
-  (get-addr-info-request-with-options
-   (let ((gai (dns-addr-info host host-size service service-size hints hints-size response response-size)))
-     (declare (type (unsigned-byte 32) gai))
-     (setq gai-error gai netdb-error (dns-netdb gai) bsd-errno (dns-errno gai)
-           size (if (= gai 0) (dns-size) 0))
-     rc-ok))
-  ;; requests finish before a cancel could come
-  (get-cancel-handle-request (setq cancel-handle 1) rc-ok))
+(defipc-command "nn::socket::resolver::IResolver" 2 "GetHostByNameRequest"
+  :args ((use-nsd-resolve b8) (cancel-handle u32) (pid pid))
+  :buffers ((name #x5) (hostent #x6))
+  :outs ((netdb-error u32) (bsd-errno u32) (size u32))
+  (let ((gai (dns-host-by-name name name-size hostent hostent-size)))
+    (declare (type (unsigned-byte 32) gai))
+    (setq netdb-error (dns-netdb gai) bsd-errno (dns-errno gai) size (if (= gai 0) (dns-size) 0))
+    rc-ok))
+
+(defipc-command "nn::socket::resolver::IResolver" 3 "GetHostByAddrRequest"
+  :args ((addr-len u32) (type u32) (cancel-handle u32) (pid pid))
+  :buffers ((addr #x5) (hostent #x6))
+  :outs ((netdb-error u32) (bsd-errno u32) (size u32))
+  (setq netdb-error (dns-host-by-addr addr addr-size hostent hostent-size)
+        size (if (= netdb-error 0) (dns-size) 0))
+  rc-ok)
+
+(defipc-command "nn::socket::resolver::IResolver" 4 "GetHostStringErrorRequest"
+  :args ((error i32))
+  :buffers ((text #x6))
+  (dns-text (if (and (>= error 0) (<= error 4)) error dns-text-unknown) text text-size))
+
+(defipc-command "nn::socket::resolver::IResolver" 5 "GetGaiStringErrorRequest"
+  :args ((error i32))
+  :buffers ((text #x6))
+  (dns-text (if (and (>= error 0) (<= error 14)) (+ dns-text-gai error) (+ dns-text-unknown 1)) text text-size))
+
+(defipc-command "nn::socket::resolver::IResolver" 6 "GetAddrInfoRequest"
+  :args ((use-nsd-resolve b8) (cancel-handle u32) (pid pid))
+  :buffers ((host #x5) (service #x5) (hints #x5) (response #x6))
+  :outs ((bsd-errno u32) (gai-error i32) (size u32))
+  (let ((gai (dns-addr-info host host-size service service-size hints hints-size response response-size)))
+    (declare (type (unsigned-byte 32) gai))
+    (setq gai-error gai bsd-errno (dns-errno gai) size (if (= gai 0) (dns-size) 0))
+    rc-ok))
+
+;; requests finish before a cancel could come
+(defipc-command "nn::socket::resolver::IResolver" 8 "GetCancelHandleRequest"
+  :args ((pid pid))
+  :outs ((cancel-handle u32))
+  (setq cancel-handle 1) rc-ok)
+
+(defipc-command "nn::socket::resolver::IResolver" 9 "CancelRequest"
+  :args ((cancel-handle u32) (pid pid))
+  :stub t)
+
+(defipc-command "nn::socket::resolver::IResolver" 10 "GetHostByNameRequestWithOptions"
+  :args ((use-nsd-resolve u32) (cancel-handle u32) (pid pid))
+  :buffers ((name #x21) (hostent #x22) (options #x21))
+  :outs ((size u32) (netdb-error u32) (bsd-errno u32))
+  (let ((gai (dns-host-by-name name name-size hostent hostent-size)))
+    (declare (type (unsigned-byte 32) gai))
+    (setq netdb-error (dns-netdb gai) bsd-errno (dns-errno gai) size (if (= gai 0) (dns-size) 0))
+    rc-ok))
+
+(defipc-command "nn::socket::resolver::IResolver" 11 "GetHostByAddrRequestWithOptions"
+  :args ((addr-len u32) (type u32) (unknown u32) (cancel-handle u32) (pid pid))
+  :buffers ((addr #x21) (hostent #x22) (options #x21))
+  :outs ((size u32) (netdb-error u32) (bsd-errno u32))
+  (setq netdb-error (dns-host-by-addr addr addr-size hostent hostent-size)
+        size (if (= netdb-error 0) (dns-size) 0))
+  rc-ok)
+
+(defipc-command "nn::socket::resolver::IResolver" 12 "GetAddrInfoRequestWithOptions"
+  :args ((use-nsd-resolve u32) (cancel-handle u32) (pid pid))
+  :buffers ((host #x5) (service #x5) (hints #x5) (options #x21) (response #x22))
+  :outs ((size u32) (gai-error i32) (netdb-error u32) (bsd-errno u32))
+  (let ((gai (dns-addr-info host host-size service service-size hints hints-size response response-size)))
+    (declare (type (unsigned-byte 32) gai))
+    (setq gai-error gai netdb-error (dns-netdb gai) bsd-errno (dns-errno gai)
+          size (if (= gai 0) (dns-size) 0))
+    rc-ok))
+
+(defipc-command "nn::socket::resolver::IResolver" 14 "ResolverSetOptionRequest"
+  :args ((unknown u32) (pid pid))
+  :buffers ((options #x5))
+  :outs ((ret i32) (bsd-errno u32))
+  :stub t)

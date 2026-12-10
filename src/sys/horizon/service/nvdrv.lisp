@@ -6,8 +6,8 @@
 ;;;; nvmem.lisp for Eden's files and copyright lines, which are this file's
 ;;;; too.
 ;;;;
-;;;; The interface is nvdrv.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp): nvdrv, nvdrv:a, nvdrv:s and
+;;;; The interface is declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's nvdrv.swipc first declared it (src/sys/horizon/ipc/ifaces.lisp): nvdrv, nvdrv:a, nvdrv:s and
 ;;;; nvdrv:t serve the same commands.
 ;;;;
 ;;;;   * Open: an fd (1 to 255) for /dev/nvmap, nvhost-as-gpu, nvhost-ctrl,
@@ -565,38 +565,100 @@
           (dotimes (i (min extra-size *nv-x-len*)) (ww8 (+ extra i) (d8 (+ *nv-x-off* i)))))
         r)))
 
-(defservice nvdrv "nns::nvdrv::INvDrvServices"
-  (open
-   (let ((slot 0))
-     (declare (type u32 slot))
-     (dotimes (k (- nv-fds 1))
-       (when (and (= slot 0) (= (aref *nvf-dev* (+ k 1)) dev-none)) (setq slot (+ k 1))))
-     (if (= slot 0)
-         (setq fd #xFFFFFFFF error nv-file-operation-failed)
-         (progn (nv-close slot)
-                (setf (aref *nvf-dev* slot) (nv-open-dev path path-size))
-                (setq fd slot error nv-ok))))
-   rc-ok)
-  (ioctl (setq error (nv-ioctl fd request in in-size out out-size 0 0 0)) rc-ok)
-  (ioctl2 (setq error (nv-ioctl fd request in in-size out out-size inline-in inline-in-size 0)) rc-ok)
-  (ioctl3 (setq error (nv-ioctl fd request in in-size out out-size inline-out inline-out-size 1)) rc-ok)
-  (close
-   (if (and (< fd nv-fds) (/= (aref *nvf-dev* fd) dev-none))
-       (progn (nv-close fd) (setq error nv-ok))
-       (setq error nv-invalid-state))
-   rc-ok)
-  ;; a ctrl fd's ids name its event slots, another device's ids 1 to 3 its own events
-  (query-event
-   (let ((dev (if (< fd nv-fds) (aref *nvf-dev* fd) dev-none)) (e 0))
-     (declare (type u8 dev) (type u32 e))
-     (cond ((= dev dev-none) (setq error nv-invalid-state event 0) rc-ok)
-           (t
-            (cond ((and (/= dev dev-ctrl) (>= event-id 1) (< event-id nv-chev))
-                   (setq e (+ (nvfd-event fd event-id) 1)))
-                  ((and (= dev dev-ctrl) (or (< event-id nv-slots) (= (ash event-id -28) 1)))
-                   (setq e (+ (nvev-register fd (logand event-id 63)) 1))))
-            (setq event (if (= e 0) (event-give 0) (event-new-handle (- e 1))) error nv-ok)
-            (if (= event 0) rc-out-of-handles rc-ok))))))
+(defipc-command "nns::nvdrv::INvDrvServices" 0 "Open"
+  :buffers ((path #x5))
+  :outs ((fd u32) (error u32))
+  (let ((slot 0))
+    (declare (type u32 slot))
+    (dotimes (k (- nv-fds 1))
+      (when (and (= slot 0) (= (aref *nvf-dev* (+ k 1)) dev-none)) (setq slot (+ k 1))))
+    (if (= slot 0)
+        (setq fd #xFFFFFFFF error nv-file-operation-failed)
+        (progn (nv-close slot)
+               (setf (aref *nvf-dev* slot) (nv-open-dev path path-size))
+               (setq fd slot error nv-ok))))
+  rc-ok)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 1 "Ioctl"
+  :args ((fd u32) (request u32))
+  :buffers ((in #x21) (out #x22))
+  :outs ((error u32))
+  (setq error (nv-ioctl fd request in in-size out out-size 0 0 0)) rc-ok)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 2 "Close"
+  :args ((fd u32))
+  :outs ((error u32))
+  (if (and (< fd nv-fds) (/= (aref *nvf-dev* fd) dev-none))
+      (progn (nv-close fd) (setq error nv-ok))
+      (setq error nv-invalid-state))
+  rc-ok)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 3 "Initialize"
+  :args ((transfer-memory-size u32))
+  :handles ((process copy) (transfer-memory copy))
+  :outs ((error u32))
+  :stub t)
+
+;; a ctrl fd's ids name its event slots, another device's ids 1 to 3 its own events
+(defipc-command "nns::nvdrv::INvDrvServices" 4 "QueryEvent"
+  :args ((fd u32) (event-id u32))
+  :outs ((error u32))
+  :out-handles ((event copy))
+  (let ((dev (if (< fd nv-fds) (aref *nvf-dev* fd) dev-none)) (e 0))
+    (declare (type u8 dev) (type u32 e))
+    (cond ((= dev dev-none) (setq error nv-invalid-state event 0) rc-ok)
+          (t
+           (cond ((and (/= dev dev-ctrl) (>= event-id 1) (< event-id nv-chev))
+                  (setq e (+ (nvfd-event fd event-id) 1)))
+                 ((and (= dev dev-ctrl) (or (< event-id nv-slots) (= (ash event-id -28) 1)))
+                  (setq e (+ (nvev-register fd (logand event-id 63)) 1))))
+           (setq event (if (= e 0) (event-give 0) (event-new-handle (- e 1))) error nv-ok)
+           (if (= event 0) rc-out-of-handles rc-ok)))))
+
+(defipc-command "nns::nvdrv::INvDrvServices" 5 "MapSharedMem"
+  :args ((fd u32) (nvmap-handle u32))
+  :handles ((transfer-memory copy))
+  :outs ((error u32))
+  :stub t)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 6 "GetStatus"
+  :outs ((status "nns::nvdrv::NvDrvStatus") (error u32))
+  :stub t)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 7 "SetAruidWithoutCheck"
+  :args ((aruid "nn::applet::AppletResourceUserId"))
+  :outs ((error u32))
+  :stub t)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 8 "SetAruid"
+  :args ((aruid aruid))
+  :outs ((error u32))
+  :stub t)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 9 "DumpStatus"
+  :stub t)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 10 "InitializeDevtools"
+  :args ((size u32))
+  :handles ((transfer-memory copy))
+  :outs ((error u32))
+  :stub t)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 11 "Ioctl2"
+  :args ((fd u32) (request u32))
+  :buffers ((in #x21) (inline-in #x21) (out #x22))
+  :outs ((error u32))
+  (setq error (nv-ioctl fd request in in-size out out-size inline-in inline-in-size 0)) rc-ok)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 12 "Ioctl3"
+  :args ((fd u32) (request u32))
+  :buffers ((in #x21) (out #x22) (inline-out #x22))
+  :outs ((error u32))
+  (setq error (nv-ioctl fd request in in-size out out-size inline-out inline-out-size 1)) rc-ok)
+
+(defipc-command "nns::nvdrv::INvDrvServices" 13 "SetGraphicsFirmwareMemoryMarginEnabled"
+  :args ((enabled u64))
+  :stub t)
 
 (defun nvdrv-reset ()
   (dotimes (fd nv-fds)

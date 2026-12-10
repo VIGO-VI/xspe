@@ -1211,8 +1211,7 @@ they belong to.
   semaphore, ported to src/isa/sm53/report.lisp;
   `src/nx/hle/services/network/ssl.swipc`,
   `src/nx/hle/services/network/ssl.c`, and `src/nx/hle/result_codes.inc`,
-  ported to `src/sys/horizon/service/ssl.swipc` and
-  `src/sys/horizon/service/ssl.lisp`, with `tests/sys/horizon/sslsvc.lisp`;
+  ported to `src/sys/horizon/service/ssl.lisp`, with `tests/sys/horizon/sslsvc.lisp`;
   `src/nx/hle/services/vi.c`, `src/nx/runtime/present.c`,
   `src/nx/gpu/vk/renderer.c`, `src/nx/gpu/vk/surface.c`,
   `src/nx/gpu/vk/present_quad.frag`, and `src/nx/gpu/texture/texconv.glsl`,
@@ -1283,13 +1282,13 @@ they belong to.
   `settings_types.h`, `system_version.cpp`: copyright 2026 Eden Emulator
   Project, 2018 and 2021 yuzu Emulator Project, GPL-2.0-or-later),
   `result_codes.inc` (the results' names), and `tools/swipc/swipc.c`, whose
-  lexer, parser and layout of each command xspe's tools/swipcgen ports.
-  src/sys/horizon/ipc/gen/ifaces.lisp as committed is what swipcgen writes
-  from this commit's `types.swipc`, `sm.swipc` and `set.swipc`, then
-  src/sys/horizon/service/fs.swipc, time.swipc and pl.swipc. These three
-  are the .swipc files that ScarletNX removed when it answered their
-  services natively, each copied unchanged (below a note) from the last
-  commit that has it: `src/nx/hle/filesystem/fs.swipc` at
+  layout of each command xspe's DEFIPC-COMMAND ports
+  (src/sys/horizon/ipc/iface.lisp). The Switch's IPC declarations
+  (src/sys/horizon/ipc/ifaces.lisp, src/sys/horizon/service) were first
+  taken from this commit's `types.swipc`, `sm.swipc` and `set.swipc`, then
+  from fs.swipc, time.swipc and pl.swipc, which xspe kept until 2026-12-10.
+  These three are the .swipc files that ScarletNX removed when it answered
+  their services natively, each from the last commit that has it: `src/nx/hle/filesystem/fs.swipc` at
   `3e55ae453d8ce31449e508785bdd5f0dd98e35e5` (removed by 3781d4c4),
   `src/nx/hle/services/time.swipc` at
   `8faabf0862601fbf283ea64115ba27eee4539bb1` (removed by d0e7cedb) and
@@ -1303,8 +1302,8 @@ they belong to.
   copyright 2026 Eden Emulator Project, 2023 yuzu Emulator Project,
   GPL-2.0-or-later), and `tests/time_service.c`, whose values its test checks.
   At this commit, `src/nx/hle/services/acc.swipc`, `vi.swipc`, `am.swipc` and `hid.swipc`,
-  copied unchanged (below a note) into src/sys/horizon/service and read by swipcgen
-  after the three above;
+  from which
+  the declarations in src/sys/horizon/service were first taken;
   `src/nx/hle/services/acc.c` and `src/common/utilities/users.c` (the first
   user, the network service account; ported from Eden's
   `src/core/hle/service/acc/acc.cpp`, copyright 2026 Eden Emulator Project,
@@ -1438,9 +1437,8 @@ they belong to.
   same pushbuffers.
   The Switch 2's services (src/sys/horizon/service/gsv.lisp, am.lisp,
   src/sys/horizon/nn/pl.lisp, audio.lisp): at this commit,
-  `src/nx/hle/services/gsv.swipc` and `native_video.swipc`, copied
-  unchanged (below a note) into src/sys/horizon/service and read by
-  swipcgen after `nvdrv.swipc`; `src/nx/hle/services/gsv.c`,
+  `src/nx/hle/services/gsv.swipc` and `native_video.swipc`, from which
+  the declarations in src/sys/horizon/service were first taken; `src/nx/hle/services/gsv.c`,
   `native_video.c` and `native_video_core.c` (the native memories and
   images, CalculateNativeImageSize, the video memory pools, the sessions,
   the camera context; its image layout is the one of [EDEN] PR #4588,
@@ -1449,8 +1447,8 @@ they belong to.
   `audio.c` (the built-in fonts, the audio inputs), which tools/hookgen
   reads after `hooks.hook` (src/sys/horizon/nn/gen/hooks.lisp as
   committed is what it writes from the three files).
-  At this commit, `src/nx/hle/services/nvdrv.swipc`, copied unchanged (below
-  a note) into src/sys/horizon/service and read by swipcgen after hid.swipc;
+  At this commit, `src/nx/hle/services/nvdrv.swipc`, from which the
+  declarations in src/sys/horizon/service were first taken;
   `src/nx/hle/services/nvdrv.c`, `nvdrv.h`, `nvdrv_ioctl.h`,
   `nvdrv_nvmap.h`, `nvdrv_as_gpu.h`, `nvdrv_ctrl.h`, `nvdrv_ctrl_gpu.h` and
   `nvdrv_gpu.h` (the devices, the syncpoints and their event slots, the

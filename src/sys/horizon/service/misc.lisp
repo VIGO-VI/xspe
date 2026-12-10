@@ -11,8 +11,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2018, 2022, 2024 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are misc.swipc's and pctl.swipc's (copies of ScarletNX's,
-;;;; here; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's misc.swipc and pctl.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * nfp:user and nfc:user: CreateUserInterface gives an IUser. Its
 ;;;;     state (the object's data) is 0 until Initialize, 1 after, 0 after
@@ -102,58 +102,206 @@
   (declare (type (unsigned-byte 32) self))
   (if (/= (aref *obj-data* self) 0) rc-nfc-device-not-found rc-nfc-not-initialized))
 
-(defservice nfpmgr "nn::nfp::detail::IUserManager"
-  (create-user-interface (misc-give user "nn::nfp::detail::IUser")))
+(defipc-command "nn::nfp::detail::IUserManager" 0 "CreateUserInterface"
+  :out-objects ((user "nn::nfp::detail::IUser"))
+  (misc-give user "nn::nfp::detail::IUser"))
 
-(defservice nfcmgr "nn::nfc::detail::IUserManager"
-  (create-user-interface (misc-give user "nn::nfc::detail::IUser")))
+(defipc-command "nn::nfc::detail::IUserManager" 0 "CreateUserInterface"
+  :out-objects ((user "nn::nfc::detail::IUser"))
+  (misc-give user "nn::nfc::detail::IUser"))
 
-(defservice nfpuser "nn::nfp::detail::IUser"
-  (initialize (setf (aref *obj-data* self) 1) rc-ok)
-  (finalize (setf (aref *obj-data* self) 0) rc-ok)
-  (list-devices (nfp-device self))
-  (start-detection (nfp-device self))
-  (stop-detection (nfp-device self))
-  (mount (nfp-device self))
-  (unmount (nfp-device self))
-  (open-application-area (nfp-device self))
-  (get-application-area (nfp-device self))
-  (set-application-area (nfp-device self))
-  (flush (nfp-device self))
-  (restore (nfp-device self))
-  (create-application-area (nfp-device self))
-  (get-tag-info (nfp-device self))
-  (get-register-info (nfp-device self))
-  (get-common-info (nfp-device self))
-  (get-model-info (nfp-device self))
-  (attach-activate-event (nfp-device self))
-  (attach-deactivate-event (nfp-device self))
-  (get-state (setq state (aref *obj-data* self)) rc-ok)
-  (get-device-state (setq state nfc-finalized) rc-ok)
-  (get-npad-id (nfp-device self))
-  (get-application-area-size (nfp-device self))
-  (attach-availability-change-event (misc-event event))
-  (recreate-application-area (nfp-device self))
-  (start-detection-with-filter (nfp-device self)))
+(defipc-command "nn::nfp::detail::IUser" 0 "Initialize"
+  :args ((applet-resource-user-id u64) (pid pid))
+  :buffers ((mcu-version-data #x5))
+  (setf (aref *obj-data* self) 1) rc-ok)
 
-(defservice nfcuser "nn::nfc::detail::IUser"
-  (initialize-old (setf (aref *obj-data* self) 1) rc-ok)
-  (finalize-old (setf (aref *obj-data* self) 0) rc-ok)
-  (get-state-old (setq state (aref *obj-data* self)) rc-ok)
-  (is-nfc-enabled-old (setq enabled 1) rc-ok)
-  (initialize (setf (aref *obj-data* self) 1) rc-ok)
-  (finalize (setf (aref *obj-data* self) 0) rc-ok)
-  (get-state (setq state (aref *obj-data* self)) rc-ok)
-  (is-nfc-enabled (setq enabled 1) rc-ok)
-  (list-devices (nfc-device self))
-  (get-device-state (setq state nfc-finalized) rc-ok)
-  (get-npad-id (nfc-device self))
-  (attach-availability-change-event (misc-event event))
-  (start-detection (nfc-device self))
-  (stop-detection (nfc-device self))
-  (get-tag-info (nfc-device self))
-  (attach-activate-event (nfc-device self))
-  (attach-deactivate-event (nfc-device self)))
+(defipc-command "nn::nfp::detail::IUser" 1 "Finalize"
+  (setf (aref *obj-data* self) 0) rc-ok)
+
+(defipc-command "nn::nfp::detail::IUser" 2 "ListDevices"
+  :buffers ((devices #xA (bytes 8)))
+  :outs ((count i32))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 3 "StartDetection"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 4 "StopDetection"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 5 "Mount"
+  :args ((device-handle "nn::nfc::DeviceHandle") (model-type u32) (mount-target u32))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 6 "Unmount"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 7 "OpenApplicationArea"
+  :args ((device-handle "nn::nfc::DeviceHandle") (access-id u32))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 8 "GetApplicationArea"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :buffers ((data #x6))
+  :outs ((size u32))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 9 "SetApplicationArea"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :buffers ((data #x5))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 10 "Flush"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 11 "Restore"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 12 "CreateApplicationArea"
+  :args ((device-handle "nn::nfc::DeviceHandle") (access-id u32))
+  :buffers ((data #x5))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 13 "GetTagInfo"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :buffers ((info #x1A (bytes #x58)))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 14 "GetRegisterInfo"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :buffers ((info #x1A (bytes #x100)))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 15 "GetCommonInfo"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :buffers ((info #x1A (bytes #x40)))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 16 "GetModelInfo"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :buffers ((info #x1A (bytes #x40)))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 17 "AttachActivateEvent"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :out-handles ((event copy))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 18 "AttachDeactivateEvent"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :out-handles ((event copy))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 19 "GetState"
+  :outs ((state u32))
+  (setq state (aref *obj-data* self)) rc-ok)
+
+(defipc-command "nn::nfp::detail::IUser" 20 "GetDeviceState"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :outs ((state u32))
+  (setq state nfc-finalized) rc-ok)
+
+(defipc-command "nn::nfp::detail::IUser" 21 "GetNpadId"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :outs ((npad-id u32))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 22 "GetApplicationAreaSize"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :outs ((size u32))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 23 "AttachAvailabilityChangeEvent"
+  :out-handles ((event copy))
+  (misc-event event))
+
+(defipc-command "nn::nfp::detail::IUser" 24 "RecreateApplicationArea"
+  :args ((device-handle "nn::nfc::DeviceHandle") (access-id u32))
+  :buffers ((data #x5))
+  (nfp-device self))
+
+(defipc-command "nn::nfp::detail::IUser" 25 "StartDetectionWithFilter"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  (nfp-device self))
+
+(defipc-command "nn::nfc::detail::IUser" 0 "InitializeOld"
+  :args ((applet-resource-user-id u64) (pid pid))
+  :buffers ((mcu-version-data #x5))
+  (setf (aref *obj-data* self) 1) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 1 "FinalizeOld"
+  (setf (aref *obj-data* self) 0) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 2 "GetStateOld"
+  :outs ((state u32))
+  (setq state (aref *obj-data* self)) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 3 "IsNfcEnabledOld"
+  :outs ((enabled b8))
+  (setq enabled 1) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 400 "Initialize"
+  :args ((applet-resource-user-id u64) (pid pid))
+  :buffers ((mcu-version-data #x5))
+  (setf (aref *obj-data* self) 1) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 401 "Finalize"
+  (setf (aref *obj-data* self) 0) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 402 "GetState"
+  :outs ((state u32))
+  (setq state (aref *obj-data* self)) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 403 "IsNfcEnabled"
+  :outs ((enabled b8))
+  (setq enabled 1) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 404 "ListDevices"
+  :buffers ((devices #xA (bytes 8)))
+  :outs ((count i32))
+  (nfc-device self))
+
+(defipc-command "nn::nfc::detail::IUser" 405 "GetDeviceState"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :outs ((state u32))
+  (setq state nfc-finalized) rc-ok)
+
+(defipc-command "nn::nfc::detail::IUser" 406 "GetNpadId"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :outs ((npad-id u32))
+  (nfc-device self))
+
+(defipc-command "nn::nfc::detail::IUser" 407 "AttachAvailabilityChangeEvent"
+  :out-handles ((event copy))
+  (misc-event event))
+
+(defipc-command "nn::nfc::detail::IUser" 408 "StartDetection"
+  :args ((device-handle "nn::nfc::DeviceHandle") (protocol u32))
+  (nfc-device self))
+
+(defipc-command "nn::nfc::detail::IUser" 409 "StopDetection"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  (nfc-device self))
+
+(defipc-command "nn::nfc::detail::IUser" 410 "GetTagInfo"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :buffers ((info #x1A (bytes #x58)))
+  (nfc-device self))
+
+(defipc-command "nn::nfc::detail::IUser" 411 "AttachActivateEvent"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :out-handles ((event copy))
+  (nfc-device self))
+
+(defipc-command "nn::nfc::detail::IUser" 412 "AttachDeactivateEvent"
+  :args ((device-handle "nn::nfc::DeviceHandle"))
+  :out-handles ((event copy))
+  (nfc-device self))
 
 ;;; ---- aoc:u: no add-on content -----------------------------------------------------------------------
 
@@ -167,28 +315,125 @@
   (declare (type (signed-byte 32) offset))
   (if (/= offset 0) rc-am-title-id-not-found rc-ok))
 
-(defservice aoc "nn::aocsrv::detail::IAddOnContentManager"
-  (count-add-on-content-by-application-id (setq count 0) rc-ok)
-  (list-add-on-content-by-application-id (setq out-count 0) (aoc-list offset))
-  (count-add-on-content (setq count 0) rc-ok)
-  (list-add-on-content (setq out-count 0) (aoc-list offset))
-  (get-add-on-content-base-id-by-application-id (setq base-id (aoc-base-id application-id)) rc-ok)
-  (get-add-on-content-base-id (setq base-id (aoc-base-id *npdm-title*)) rc-ok)
-  (prepare-add-on-content-by-application-id rc-ok)
-  (prepare-add-on-content rc-ok)
-  (get-add-on-content-list-changed-event (misc-event event))
-  (get-add-on-content-list-changed-event-with-process-id (misc-event event))
-  (create-ec-purchased-event-manager (misc-give manager "nn::ec::IPurchaseEventManager"))
-  (create-permanent-ec-purchased-event-manager (misc-give manager "nn::ec::IPurchaseEventManager"))
-  (create-contents-service-manager (misc-give manager "nn::ec::IContentsServiceManager")))
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 0 "CountAddOnContentByApplicationId"
+  :args ((application-id "nn::ncm::ApplicationId"))
+  :outs ((count i32))
+  (setq count 0) rc-ok)
 
-(defservice ecpurchase "nn::ec::IPurchaseEventManager"
-  (get-purchased-event-readable-handle (misc-event event))
-  (pop-purchased-product-info rc-ec-no-purchased-product)
-  (pop-purchased-product-info-with-uid rc-ec-no-purchased-product))
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 1 "ListAddOnContentByApplicationId"
+  :args ((offset i32) (count i32) (application-id "nn::ncm::ApplicationId"))
+  :buffers ((indices #x6 (bytes 4)))
+  :outs ((out-count i32))
+  (setq out-count 0) (aoc-list offset))
 
-(defservice eccontents "nn::ec::IContentsServiceManager"
-  (request-contents-authorization-token rc-nifm-no-internet))
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 2 "CountAddOnContent"
+  :args ((pid pid))
+  :outs ((count i32))
+  (setq count 0) rc-ok)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 3 "ListAddOnContent"
+  :args ((offset i32) (count i32) (pid pid))
+  :buffers ((indices #x6 (bytes 4)))
+  :outs ((out-count i32))
+  (setq out-count 0) (aoc-list offset))
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 4 "GetAddOnContentBaseIdByApplicationId"
+  :args ((application-id "nn::ncm::ApplicationId"))
+  :outs ((base-id u64))
+  (setq base-id (aoc-base-id application-id)) rc-ok)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 5 "GetAddOnContentBaseId"
+  :args ((pid pid))
+  :outs ((base-id u64))
+  (setq base-id (aoc-base-id *npdm-title*)) rc-ok)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 6 "PrepareAddOnContentByApplicationId"
+  :args ((index i32) (application-id "nn::ncm::ApplicationId"))
+  rc-ok)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 7 "PrepareAddOnContent"
+  :args ((index i32) (pid pid))
+  rc-ok)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 8 "GetAddOnContentListChangedEvent"
+  :out-handles ((event copy))
+  (misc-event event))
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 9 "GetAddOnContentLostErrorCode"
+  :args ((pid pid))
+  :buffers ((indices #x5 (bytes 4)))
+  :outs ((error-code (bytes 8 4)))
+  :stub t)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 10 "GetAddOnContentListChangedEventWithProcessId"
+  :args ((pid pid))
+  :out-handles ((event copy))
+  (misc-event event))
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 11 "NotifyMountAddOnContent"
+  :args ((data-id "nn::ncm::DataId") (pid pid))
+  :stub t)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 12 "NotifyUnmountAddOnContent"
+  :args ((data-id "nn::ncm::DataId") (pid pid))
+  :stub t)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 13 "IsAddOnContentMountedForDebug"
+  :args ((data-id "nn::ncm::DataId") (pid pid))
+  :outs ((mounted b8))
+  :stub t)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 50 "CheckAddOnContentMountStatus"
+  :args ((pid pid))
+  :stub t)
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 100 "CreateEcPurchasedEventManager"
+  :out-objects ((manager "nn::ec::IPurchaseEventManager"))
+  (misc-give manager "nn::ec::IPurchaseEventManager"))
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 101 "CreatePermanentEcPurchasedEventManager"
+  :args ((pid pid))
+  :out-objects ((manager "nn::ec::IPurchaseEventManager"))
+  (misc-give manager "nn::ec::IPurchaseEventManager"))
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 110 "CreateContentsServiceManager"
+  :out-objects ((manager "nn::ec::IContentsServiceManager"))
+  (misc-give manager "nn::ec::IContentsServiceManager"))
+
+(defipc-command "nn::aocsrv::detail::IAddOnContentManager" 200 "SetRequiredAddOnContentsOnContentsAvailabilityTransition"
+  :args ((pid pid))
+  :buffers ((indices #x5 (bytes 4)))
+  :stub t)
+
+(defipc-command "nn::ec::IPurchaseEventManager" 0 "SetDefaultDeliveryTarget"
+  :args ((pid pid))
+  :buffers ((indices #x5 (bytes 4)))
+  :stub t)
+
+(defipc-command "nn::ec::IPurchaseEventManager" 1 "SetDeliveryTarget"
+  :args ((unknown u64))
+  :buffers ((indices #x5 (bytes 4)))
+  :stub t)
+
+(defipc-command "nn::ec::IPurchaseEventManager" 2 "GetPurchasedEventReadableHandle"
+  :out-handles ((event copy))
+  (misc-event event))
+
+(defipc-command "nn::ec::IPurchaseEventManager" 3 "PopPurchasedProductInfo"
+  :outs ((info "nn::ec::srv::detail::PurchasedProductInfo"))
+  rc-ec-no-purchased-product)
+
+(defipc-command "nn::ec::IPurchaseEventManager" 4 "PopPurchasedProductInfoWithUid"
+  :args ((uid "nn::account::Uid"))
+  :outs ((info "nn::ec::srv::detail::PurchasedProductInfo"))
+  rc-ec-no-purchased-product)
+
+(defipc-command "nn::ec::IContentsServiceManager" 0 "RequestContentsAuthorizationToken"
+  :args ((nonce (bytes #x41 1)) (pid pid))
+  :buffers ((data #x5))
+  :out-handles ((event copy))
+  :out-objects ((async "nn::ec::detail::IAsyncData"))
+  rc-nifm-no-internet)
 
 ;;; ---- pctl: no parental controls set -------------------------------------------------------------
 
@@ -200,17 +445,77 @@
   (out-put (+ off 16) 8 0)
   rc-ok)
 
-(defservice pctlfactory "nn::pctl::detail::ipc::IParentalControlServiceFactory"
-  (create-service (misc-give service "nn::pctl::detail::ipc::IParentalControlService"))
-  (create-service-without-initialize (misc-give service "nn::pctl::detail::ipc::IParentalControlService")))
+(defipc-command "nn::pctl::detail::ipc::IParentalControlServiceFactory" 0 "CreateService"
+  :args ((pid pid))
+  :out-objects ((service "nn::pctl::detail::ipc::IParentalControlService"))
+  (misc-give service "nn::pctl::detail::ipc::IParentalControlService"))
 
-(defservice pctlsvc "nn::pctl::detail::ipc::IParentalControlService"
-  (is-stereo-vision-permitted (setq permitted 1) rc-ok)
-  (get-synchronization-event (misc-event event))
-  (get-play-timer-event-to-request-suspension (misc-event event))
-  (get-play-timer-remaining-time-display-info (pctl-play-timer info))
-  (unknown1460 (pctl-play-timer info))
-  (get-unlinked-event (misc-event event)))
+(defipc-command "nn::pctl::detail::ipc::IParentalControlServiceFactory" 1 "CreateServiceWithoutInitialize"
+  :args ((pid pid))
+  :out-objects ((service "nn::pctl::detail::ipc::IParentalControlService"))
+  (misc-give service "nn::pctl::detail::ipc::IParentalControlService"))
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1 "Initialize"
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1001 "CheckFreeCommunicationPermission"
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1002 "ConfirmLaunchApplicationPermission"
+  :args ((application-id "nn::ncm::ApplicationId") (nacp-flag b8))
+  :buffers ((restriction-bitset #x9))
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1004 "ConfirmSnsPostPermission"
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1018 "IsFreeCommunicationAvailable"
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1031 "IsRestrictionEnabled"
+  :outs ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1032 "GetSafetyLevel"
+  :outs ((safety-level i32))
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1039 "GetFreeCommunicationApplicationListCount"
+  :outs ((count i32))
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1065 "IsStereoVisionPermitted"
+  :outs ((permitted b8))
+  (setq permitted 1) rc-ok)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1403 "IsPairingActive"
+  :outs ((active b8))
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1432 "GetSynchronizationEvent"
+  :out-handles ((event copy))
+  (misc-event event))
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1453 "IsPlayTimerEnabled"
+  :outs ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1457 "GetPlayTimerEventToRequestSuspension"
+  :out-handles ((event copy))
+  (misc-event event))
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1459 "GetPlayTimerRemainingTimeDisplayInfo"
+  :outs ((info "nn::pctl::PlayTimerRemainingTimeDisplayInfo"))
+  (pctl-play-timer info))
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1460 "Unknown1460"
+  :args ((unknown u8))
+  :outs ((info "nn::pctl::PlayTimerRemainingTimeDisplayInfo"))
+  (pctl-play-timer info))
+
+(defipc-command "nn::pctl::detail::ipc::IParentalControlService" 1473 "GetUnlinkedEvent"
+  :out-handles ((event copy))
+  (misc-event event))
 
 ;;; ---- lm: the program's log, to the kit's -----------------------------------------------------------
 
@@ -267,12 +572,15 @@
       (setq *stage-top* top)))
   nil)
 
-(defservice lmsvc "nn::lm::ILogService"
-  (open-logger (misc-give logger "nn::lm::ILogger")))
+(defipc-command "nn::lm::ILogService" 0 "OpenLogger"
+  :args ((pid pid))
+  :out-objects ((logger "nn::lm::ILogger"))
+  (misc-give logger "nn::lm::ILogger"))
 
-;; SetDestination (1), which misc.swipc does not declare, answers success as each undeclared command of lm does
-(defservice lmlog "nn::lm::ILogger"
-  (log (lm-log message message-size) rc-ok))
+;; SetDestination (1), which misc.swipc did not declare, answers success as each undeclared command of lm does
+(defipc-command "nn::lm::ILogger" 0 "Log"
+  :buffers ((message #x21))
+  (lm-log message message-size) rc-ok)
 
 ;;; ---- friend: offline, completion event signaled per request ----------------------------------------
 
@@ -310,104 +618,222 @@
     (when (> ev 0) (event-signal (- ev 1))))
   nil)
 
-(defservice friendcreator "nn::friends::detail::ipc::IServiceCreator"
-  (create-friend-service
-   (setq service (friend-create self))
-   (if (= service 0) rc-out-of-handles rc-ok))
-  (create-notification-service
-   (misc-give service "nn::friends::detail::ipc::INotificationService"))
-  (create-daemon-suspend-session-service
-   (misc-give service "nn::friends::detail::ipc::IDaemonSuspendSessionService")))
+(defipc-command "nn::friends::detail::ipc::IServiceCreator" 0 "CreateFriendService"
+  :out-objects ((service "nn::friends::detail::ipc::IFriendService"))
+  (setq service (friend-create self))
+  (if (= service 0) rc-out-of-handles rc-ok))
 
-(defservice friendsvc "nn::friends::detail::ipc::IFriendService"
-  (get-completion-event
-   (let ((ev (aref *friend-ev* self)))
-     (declare (type (unsigned-byte 32) ev))
-     (if (= ev 0)
-         rc-out-of-handles
-         (progn (setq event (event-new-handle (- ev 1)))
-                (if (= event 0) rc-out-of-handles rc-ok)))))
-  (get-friend-list-ids (setq count 0) (friend-done self) rc-ok)
-  (get-friend-list (setq count 0) (friend-done self) rc-ok)
-  (update-friend-info (friend-done self) rc-ok)
-  (check-friend-list-availability (setq available 1) (friend-done self) rc-ok)
-  (get-blocked-user-list-ids (setq count 0) (friend-done self) rc-ok)
-  (declare-open-online-play-session (friend-done self) rc-ok)
-  (declare-close-online-play-session (friend-done self) rc-ok)
-  (get-play-history-registration-key
-   (dotimes (i key-size) (ww8 (+ key i) 0))
-   (friend-done self)
-   rc-ok))
+(defipc-command "nn::friends::detail::ipc::IServiceCreator" 1 "CreateNotificationService"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((service "nn::friends::detail::ipc::INotificationService"))
+  (misc-give service "nn::friends::detail::ipc::INotificationService"))
 
-(defservice friendnotif "nn::friends::detail::ipc::INotificationService"
-  (get-event (misc-event event))
-  (pop rc-account-no-notifications))
+(defipc-command "nn::friends::detail::ipc::IServiceCreator" 2 "CreateDaemonSuspendSessionService"
+  :out-objects ((service "nn::friends::detail::ipc::IDaemonSuspendSessionService"))
+  (misc-give service "nn::friends::detail::ipc::IDaemonSuspendSessionService"))
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 0 "GetCompletionEvent"
+  :out-handles ((event copy))
+  (let ((ev (aref *friend-ev* self)))
+    (declare (type (unsigned-byte 32) ev))
+    (if (= ev 0)
+        rc-out-of-handles
+        (progn (setq event (event-new-handle (- ev 1)))
+               (if (= event 0) rc-out-of-handles rc-ok)))))
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 10100 "GetFriendListIds"
+  :args ((offset i32) (uid "nn::account::Uid") (filter "nn::friends::detail::ipc::SizedFriendFilter") (pid pid))
+  :buffers ((ids #xA (bytes 8)))
+  :outs ((count i32))
+  :stub t
+  (setq count 0) (friend-done self) rc-ok)
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 10101 "GetFriendList"
+  :args ((offset i32) (uid "nn::account::Uid") (filter "nn::friends::detail::ipc::SizedFriendFilter") (pid pid))
+  :buffers ((friends #x6 (bytes #x200)))
+  :outs ((count i32))
+  :stub t
+  (setq count 0) (friend-done self) rc-ok)
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 10102 "UpdateFriendInfo"
+  :args ((uid "nn::account::Uid") (pid pid))
+  :buffers ((ids #x9 (bytes 8)) (friends #x6 (bytes #x200)))
+  :stub t
+  (friend-done self) rc-ok)
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 10120 "CheckFriendListAvailability"
+  :args ((uid "nn::account::Uid"))
+  :outs ((available b8))
+  (setq available 1) (friend-done self) rc-ok)
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 10400 "GetBlockedUserListIds"
+  :args ((offset i32) (uid "nn::account::Uid"))
+  :buffers ((ids #xA (bytes 8)))
+  :outs ((count i32))
+  :stub t
+  (setq count 0) (friend-done self) rc-ok)
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 10600 "DeclareOpenOnlinePlaySession"
+  :args ((uid "nn::account::Uid"))
+  :stub t
+  (friend-done self) rc-ok)
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 10601 "DeclareCloseOnlinePlaySession"
+  :args ((uid "nn::account::Uid"))
+  :stub t
+  (friend-done self) rc-ok)
+
+(defipc-command "nn::friends::detail::ipc::IFriendService" 10700 "GetPlayHistoryRegistrationKey"
+  :args ((include-local b8) (uid "nn::account::Uid"))
+  :buffers ((key #x1A (bytes #x40)))
+  (dotimes (i key-size) (ww8 (+ key i) 0))
+  (friend-done self)
+  rc-ok)
+
+(defipc-command "nn::friends::detail::ipc::INotificationService" 0 "GetEvent"
+  :out-handles ((event copy))
+  (misc-event event))
+
+(defipc-command "nn::friends::detail::ipc::INotificationService" 2 "Pop"
+  :outs ((info "nn::friends::detail::ipc::SizedNotificationInfo"))
+  rc-account-no-notifications)
 
 ;;; ---- bcat: synchronized at once, the cache empty --------------------------------------------------
 
-(defservice bcatcreator "nn::bcat::detail::ipc::IServiceCreator"
-  (create-bcat-service (misc-give service "nn::bcat::detail::ipc::IBcatService"))
-  (create-delivery-cache-storage-service
-   (misc-give service "nn::bcat::detail::ipc::IDeliveryCacheStorageService"))
-  (create-delivery-cache-storage-service-with-application-id
-   (misc-give service "nn::bcat::detail::ipc::IDeliveryCacheStorageService")))
+(defipc-command "nn::bcat::detail::ipc::IServiceCreator" 0 "CreateBcatService"
+  :args ((pid pid))
+  :out-objects ((service "nn::bcat::detail::ipc::IBcatService"))
+  (misc-give service "nn::bcat::detail::ipc::IBcatService"))
 
-(defservice bcatsvc "nn::bcat::detail::ipc::IBcatService"
-  (request-sync-delivery-cache
-   (misc-give progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
-  (request-sync-delivery-cache-with-directory-name
-   (misc-give progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
-  (request-sync-delivery-cache-with-application-id
-   (misc-give progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
-  (request-sync-delivery-cache-with-application-id-and-directory-name
-   (misc-give progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
-  (get-delivery-cache-storage-update-notifier
-   (misc-give notifier "nn::bcat::detail::ipc::INotifierService"))
-  (request-suspend-delivery-task
-   (misc-give suspension "nn::bcat::detail::ipc::IDeliveryTaskSuspensionService")))
+(defipc-command "nn::bcat::detail::ipc::IServiceCreator" 1 "CreateDeliveryCacheStorageService"
+  :args ((pid pid))
+  :out-objects ((service "nn::bcat::detail::ipc::IDeliveryCacheStorageService"))
+  (misc-give service "nn::bcat::detail::ipc::IDeliveryCacheStorageService"))
 
-(defservice bcatprog "nn::bcat::detail::ipc::IDeliveryCacheProgressService"
-  (get-event (setq event (event-give 1)) (if (= event 0) rc-out-of-handles rc-ok))
-  (get-impl
-   (dotimes (i impl-size) (ww8 (+ impl i) 0))
-   (when (>= impl-size 4) (ww32 impl bcat-progress-done))
-   rc-ok))
+(defipc-command "nn::bcat::detail::ipc::IServiceCreator" 2 "CreateDeliveryCacheStorageServiceWithApplicationId"
+  :args ((application-id "nn::ApplicationId"))
+  :out-objects ((service "nn::bcat::detail::ipc::IDeliveryCacheStorageService"))
+  (misc-give service "nn::bcat::detail::ipc::IDeliveryCacheStorageService"))
 
-(defservice bcatstor "nn::bcat::detail::ipc::IDeliveryCacheStorageService"
-  (create-file-service (misc-give file "nn::bcat::detail::ipc::IDeliveryCacheFileService"))
-  (create-directory-service (misc-give directory "nn::bcat::detail::ipc::IDeliveryCacheDirectoryService")))
+(defipc-command "nn::bcat::detail::ipc::IBcatService" 10100 "RequestSyncDeliveryCache"
+  :out-objects ((progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
+  (misc-give progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
 
-(defservice bcatfile "nn::bcat::detail::ipc::IDeliveryCacheFileService"
-  (open rc-bcat-not-found))
+(defipc-command "nn::bcat::detail::ipc::IBcatService" 10101 "RequestSyncDeliveryCacheWithDirectoryName"
+  :args ((directory-name "nn::bcat::DirectoryName"))
+  :out-objects ((progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
+  (misc-give progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
 
-(defservice bcatnotif "nn::bcat::detail::ipc::INotifierService"
-  (get-event (misc-event event)))
+(defipc-command "nn::bcat::detail::ipc::IBcatService" 20100 "RequestSyncDeliveryCacheWithApplicationId"
+  :args ((application-id "nn::ApplicationId") (unknown u32))
+  :out-objects ((progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
+  (misc-give progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
+
+(defipc-command "nn::bcat::detail::ipc::IBcatService" 20101 "RequestSyncDeliveryCacheWithApplicationIdAndDirectoryName"
+  :args ((application-id "nn::ApplicationId") (unknown u32) (directory-name "nn::bcat::DirectoryName"))
+  :out-objects ((progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
+  (misc-give progress "nn::bcat::detail::ipc::IDeliveryCacheProgressService"))
+
+(defipc-command "nn::bcat::detail::ipc::IBcatService" 20300 "GetDeliveryCacheStorageUpdateNotifier"
+  :args ((application-id "nn::ApplicationId"))
+  :out-objects ((notifier "nn::bcat::detail::ipc::INotifierService"))
+  (misc-give notifier "nn::bcat::detail::ipc::INotifierService"))
+
+(defipc-command "nn::bcat::detail::ipc::IBcatService" 20301 "RequestSuspendDeliveryTask"
+  :args ((application-id "nn::ApplicationId"))
+  :out-objects ((suspension "nn::bcat::detail::ipc::IDeliveryTaskSuspensionService"))
+  (misc-give suspension "nn::bcat::detail::ipc::IDeliveryTaskSuspensionService"))
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheProgressService" 0 "GetEvent"
+  :out-handles ((event copy))
+  (setq event (event-give 1)) (if (= event 0) rc-out-of-handles rc-ok))
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheProgressService" 1 "GetImpl"
+  :buffers ((impl #x1A (bytes #x200)))
+  (dotimes (i impl-size) (ww8 (+ impl i) 0))
+  (when (>= impl-size 4) (ww32 impl bcat-progress-done))
+  rc-ok)
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheStorageService" 0 "CreateFileService"
+  :out-objects ((file "nn::bcat::detail::ipc::IDeliveryCacheFileService"))
+  (misc-give file "nn::bcat::detail::ipc::IDeliveryCacheFileService"))
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheStorageService" 1 "CreateDirectoryService"
+  :out-objects ((directory "nn::bcat::detail::ipc::IDeliveryCacheDirectoryService"))
+  (misc-give directory "nn::bcat::detail::ipc::IDeliveryCacheDirectoryService"))
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheStorageService" 10 "EnumerateDeliveryCacheDirectory"
+  :buffers ((directories #x6 (bytes #x20)))
+  :outs ((count i32))
+  :stub t)
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheFileService" 0 "Open"
+  :args ((directory-name "nn::bcat::DirectoryName") (file-name "nn::bcat::FileName"))
+  rc-bcat-not-found)
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheFileService" 1 "Read"
+  :args ((offset i64))
+  :buffers ((data #x6))
+  :outs ((size u64))
+  :stub t)
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheFileService" 2 "GetSize"
+  :outs ((size i64))
+  :stub t)
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheFileService" 3 "GetDigest"
+  :outs ((digest "nn::bcat::Digest"))
+  :stub t)
+
+(defipc-command "nn::bcat::detail::ipc::INotifierService" 0 "GetEvent"
+  :out-handles ((event copy))
+  (misc-event event))
 
 ;;; ---- ns: sub-interfaces whose commands answer success ---------------------------------------------
 
-(defservice nsgetter "nn::ns::detail::IServiceGetterInterface"
-  (get-dynamic-rights-interface
-   (misc-give iface "nn::ns::detail::IDynamicRightsInterface"))
-  (get-read-only-application-control-data-interface
-   (misc-give iface "nn::ns::detail::IReadOnlyApplicationControlDataInterface"))
-  (get-read-only-application-record-interface
-   (misc-give iface "nn::ns::detail::IReadOnlyApplicationRecordInterface"))
-  (get-e-commerce-interface
-   (misc-give iface "nn::ns::detail::IECommerceInterface"))
-  (get-application-version-interface
-   (misc-give iface "nn::ns::detail::IApplicationVersionInterface"))
-  (get-factory-reset-interface
-   (misc-give iface "nn::ns::detail::IFactoryResetInterface"))
-  (get-account-proxy-interface
-   (misc-give iface "nn::ns::detail::IAccountProxyInterface"))
-  (get-application-manager-interface
-   (misc-give iface "nn::ns::detail::IApplicationManagerInterface"))
-  (get-download-task-interface
-   (misc-give iface "nn::ns::detail::IDownloadTaskInterface"))
-  (get-content-management-interface
-   (misc-give iface "nn::ns::detail::IContentManagementInterface"))
-  (get-document-interface
-   (misc-give iface "nn::ns::detail::IDocumentInterface")))
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7988 "GetDynamicRightsInterface"
+  :out-objects ((iface "nn::ns::detail::IDynamicRightsInterface"))
+  (misc-give iface "nn::ns::detail::IDynamicRightsInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7989 "GetReadOnlyApplicationControlDataInterface"
+  :out-objects ((iface "nn::ns::detail::IReadOnlyApplicationControlDataInterface"))
+  (misc-give iface "nn::ns::detail::IReadOnlyApplicationControlDataInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7991 "GetReadOnlyApplicationRecordInterface"
+  :out-objects ((iface "nn::ns::detail::IReadOnlyApplicationRecordInterface"))
+  (misc-give iface "nn::ns::detail::IReadOnlyApplicationRecordInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7992 "GetECommerceInterface"
+  :out-objects ((iface "nn::ns::detail::IECommerceInterface"))
+  (misc-give iface "nn::ns::detail::IECommerceInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7993 "GetApplicationVersionInterface"
+  :out-objects ((iface "nn::ns::detail::IApplicationVersionInterface"))
+  (misc-give iface "nn::ns::detail::IApplicationVersionInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7994 "GetFactoryResetInterface"
+  :out-objects ((iface "nn::ns::detail::IFactoryResetInterface"))
+  (misc-give iface "nn::ns::detail::IFactoryResetInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7995 "GetAccountProxyInterface"
+  :out-objects ((iface "nn::ns::detail::IAccountProxyInterface"))
+  (misc-give iface "nn::ns::detail::IAccountProxyInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7996 "GetApplicationManagerInterface"
+  :out-objects ((iface "nn::ns::detail::IApplicationManagerInterface"))
+  (misc-give iface "nn::ns::detail::IApplicationManagerInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7997 "GetDownloadTaskInterface"
+  :out-objects ((iface "nn::ns::detail::IDownloadTaskInterface"))
+  (misc-give iface "nn::ns::detail::IDownloadTaskInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7998 "GetContentManagementInterface"
+  :out-objects ((iface "nn::ns::detail::IContentManagementInterface"))
+  (misc-give iface "nn::ns::detail::IContentManagementInterface"))
+
+(defipc-command "nn::ns::detail::IServiceGetterInterface" 7999 "GetDocumentInterface"
+  :out-objects ((iface "nn::ns::detail::IDocumentInterface"))
+  (misc-give iface "nn::ns::detail::IDocumentInterface"))
 
 ;;; ---- prepo: play reports kept nowhere, fixed scalar state -----------------------------------------
 
@@ -428,28 +854,330 @@
   (setq *prepo-report-count* (wrap 32 (+ *prepo-report-count* 1)))
   rc-ok)
 
-(defservice preposvc "nn::prepo::detail::ipc::IPrepoService"
-  (save-report-old (prepo-save-report))
-  (save-report-with-user-old (prepo-save-report))
-  (save-report-old2 (prepo-save-report))
-  (save-report-with-user-old2 (prepo-save-report))
-  (save-report-old3 (prepo-save-report))
-  (save-report-with-user-old3 (prepo-save-report))
-  (save-report (prepo-save-report))
-  (save-report-with-user (prepo-save-report))
-  (get-transmission-status (setq status 0) rc-ok)
-  (get-system-session-id (setq id 0) rc-ok)
-  (send-report-with-user
-   (prepo-save-report)
-   (misc-give context "nn::prepo::detail::ipc::IAsyncContext"))
-  (save-system-report-old (prepo-save-report))
-  (save-system-report-with-user-old (prepo-save-report))
-  (save-system-report (prepo-save-report))
-  (save-system-report-with-user (prepo-save-report))
-  (set-operation-mode (setq *prepo-operation-mode* mode) rc-ok)
-  (clear-storage (setq *prepo-report-count* 0) rc-ok)
-  (is-user-agreement-check-enabled (setq enabled *prepo-agreement-check*) rc-ok)
-  (set-user-agreement-check-enabled (setq *prepo-agreement-check* (if (/= enabled 0) 1 0)) rc-ok))
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10100 "SaveReportOld"
+  :args ((pid pid))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
 
-(defservice prepoasync "nn::prepo::detail::ipc::IAsyncContext"
-  (get-system-event (setq event (event-give 1)) (if (= event 0) rc-out-of-handles rc-ok)))
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10101 "SaveReportWithUserOld"
+  :args ((uid "nn::account::Uid") (pid pid))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10102 "SaveReportOld2"
+  :args ((pid pid))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10103 "SaveReportWithUserOld2"
+  :args ((uid "nn::account::Uid") (pid pid))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10104 "SaveReportOld3"
+  :args ((pid pid))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10105 "SaveReportWithUserOld3"
+  :args ((uid "nn::account::Uid") (pid pid))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10106 "SaveReport"
+  :args ((pid pid))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10107 "SaveReportWithUser"
+  :args ((uid "nn::account::Uid") (pid pid))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10200 "RequestImmediateTransmission"
+  :stub t)
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10300 "GetTransmissionStatus"
+  :outs ((status i32))
+  (setq status 0) rc-ok)
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10400 "GetSystemSessionId"
+  :outs ((id u64))
+  (setq id 0) rc-ok)
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 10500 "SendReportWithUser"
+  :args ((flag u8) (memory-size u32) (report-size u32) (uid "nn::account::Uid") (pid pid))
+  :buffers ((event-id #x9))
+  :handles ((report copy))
+  :out-objects ((context "nn::prepo::detail::ipc::IAsyncContext"))
+  (prepo-save-report)
+  (misc-give context "nn::prepo::detail::ipc::IAsyncContext"))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 20100 "SaveSystemReportOld"
+  :args ((application-id "nn::ApplicationId"))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 20101 "SaveSystemReportWithUserOld"
+  :args ((uid "nn::account::Uid") (application-id "nn::ApplicationId"))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 20102 "SaveSystemReport"
+  :args ((application-id "nn::ApplicationId"))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 20103 "SaveSystemReportWithUser"
+  :args ((uid "nn::account::Uid") (application-id "nn::ApplicationId"))
+  :buffers ((event-id #x9) (report #x5))
+  (prepo-save-report))
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 20200 "SetOperationMode"
+  :args ((mode u64))
+  (setq *prepo-operation-mode* mode) rc-ok)
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 30100 "ClearStorage"
+  (setq *prepo-report-count* 0) rc-ok)
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 30200 "ClearStatistics"
+  :stub t)
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 40100 "IsUserAgreementCheckEnabled"
+  :outs ((enabled b8))
+  (setq enabled *prepo-agreement-check*) rc-ok)
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 40101 "SetUserAgreementCheckEnabled"
+  :args ((enabled b8))
+  (setq *prepo-agreement-check* (if (/= enabled 0) 1 0)) rc-ok)
+
+(defipc-command "nn::prepo::detail::ipc::IPrepoService" 90100 "GetStorageUsageOld"
+  :outs ((system-used u64) (application-used u64))
+  :stub t)
+
+(defipc-command "nn::prepo::detail::ipc::IAsyncContext" 0 "GetSystemEvent"
+  :out-handles ((event copy))
+  (setq event (event-give 1)) (if (= event 0) rc-out-of-handles rc-ok))
+
+(defipc-command "nn::prepo::detail::ipc::IAsyncContext" 1 "Cancel"
+  :stub t)
+
+(defipc-command "nn::prepo::detail::ipc::IAsyncContext" 2 "GetResult"
+  :stub t)
+
+;;; the commands with no body here
+
+(defipc-command "nn::chat::IUserService" 0 "OpenUserShim"
+  :out-objects ((shim "nn::chat::IUserShimScopedObject")))
+
+(defipc-command "nn::chat::IUserShimScopedObject" 1 "GetChattingEvent"
+  :out-handles ((event copy)))
+
+(defipc-command "nn::ntc::detail::service::IStaticService" 0 "OpenEnsureNetworkClockAvailabilityService"
+  :args ((event-clear-mode u32) (mode u32))
+  :out-objects ((service "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService")))
+
+(defipc-command "nn::ntc::detail::service::IStaticService" 100 "SuspendAutonomicTimeCorrection")
+
+(defipc-command "nn::ntc::detail::service::IStaticService" 101 "ResumeAutonomicTimeCorrection")
+
+(defipc-command "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService" 0 "StartTask")
+
+(defipc-command "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService" 1 "GetFinishNotificationEvent"
+  :out-handles ((event copy)))
+
+(defipc-command "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService" 2 "GetResult")
+
+(defipc-command "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService" 3 "Cancel")
+
+(defipc-command "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService" 4 "IsProcessing"
+  :outs ((processing b8)))
+
+(defipc-command "nn::ntc::detail::service::IEnsureNetworkClockAvailabilityService" 5 "GetServerTime"
+  :outs ((time i64)))
+
+(defipc-command "nn::streamplay::IUserService" 0 "OpenUserShim"
+  :args ((version u32))
+  :out-objects ((shim "nn::streamplay::IUserShimScopedObject")))
+
+(defipc-command "nn::streamplay::IUserShimScopedObject" 1 "GetRequiredMemorySize"
+  :args ((type u8) (mode u8) (guests i32))
+  :outs ((size u32)))
+
+(defipc-command "nn::streamplay::IUserShimScopedObject" 9 "GetWorkBufferSizes"
+  :args ((type u8) (mode u8))
+  :outs ((common u64) (first u64) (second u64) (third u64)))
+
+(defipc-command "nn::streamplay::IUserShimScopedObject" 300 "GetHidSharedMemory"
+  :outs ((config "nn::streamplay::HidSharedMemoryConfig"))
+  :out-handles ((memory copy)))
+
+(defipc-command "nn::capsrv::sf::IScreenShotApplicationService" 32 "SetShimLibraryVersion"
+  :args ((version u64) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::capsrv::sf::IScreenShotApplicationService" 203 "SaveScreenShotEx0"
+  :args ((attribute "nn::capsrv::ScreenShotAttribute") (report-option u32) (aruid aruid))
+  :buffers ((image #x45))
+  :outs ((entry "nn::capsrv::ApplicationAlbumEntry")))
+
+(defipc-command "nn::capsrv::sf::IScreenShotApplicationService" 205 "SaveScreenShotEx1"
+  :args ((attribute "nn::capsrv::ScreenShotAttribute") (report-option u32) (aruid aruid))
+  :buffers ((data #x15 (bytes #x404)) (image #x45))
+  :outs ((entry "nn::capsrv::ApplicationAlbumEntry")))
+
+(defipc-command "nn::capsrv::sf::IScreenShotApplicationService" 210 "SaveScreenShotEx2"
+  :args ((attribute "nn::capsrv::ScreenShotAttribute") (report-option u32) (applet-resource-user-id u64))
+  :buffers ((users #x15 (bytes #x88)) (image #x45))
+  :outs ((entry "nn::capsrv::ApplicationAlbumEntry")))
+
+(defipc-command "nn::err::context::IWriterForApplication" 0 "CreateContextRegistrar"
+  :out-objects ((registrar "nn::err::context::IContextRegistrar")))
+
+(defipc-command "nn::psm::IPsmServer" 0 "GetBatteryChargePercentage"
+  :outs ((percentage u32)))
+
+(defipc-command "nn::psm::IPsmServer" 1 "GetChargerType"
+  :outs ((charger-type "nn::psm::ChargerType")))
+
+(defipc-command "nn::psm::IPsmServer" 4 "IsBatteryChargingEnabled"
+  :outs ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::psm::IPsmServer" 5 "AcquireControllerPowerSupply"
+  :stub t)
+
+(defipc-command "nn::psm::IPsmServer" 7 "OpenSession"
+  :out-objects ((session "nn::psm::IPsmSession")))
+
+(defipc-command "nn::psm::IPsmSession" 0 "BindStateChangeEvent"
+  :out-handles ((event copy)))
+
+(defipc-command "nn::fatalsrv::IService" 0 "ThrowFatal"
+  :args ((result u32) (pid pid)))
+
+(defipc-command "nn::fatalsrv::IService" 1 "ThrowFatalWithPolicy"
+  :args ((result u32) (policy u32) (pid pid)))
+
+(defipc-command "nn::fatalsrv::IService" 2 "ThrowFatalWithCpuContext"
+  :args ((result u32) (policy u32) (pid pid))
+  :buffers ((context #x15 (bytes #x248))))
+
+(defipc-command "nn::mmnv::IRequest" 0 "InitializeOld"
+  :args ((module "nn::mmnv::Module") (priority "nn::mmnv::Priority") (event-clear-mode u32)))
+
+(defipc-command "nn::mmnv::IRequest" 1 "FinalizeOld"
+  :args ((module "nn::mmnv::Module")))
+
+(defipc-command "nn::mmnv::IRequest" 2 "SetAndWaitOld"
+  :args ((module "nn::mmnv::Module") (min "nn::mmnv::Setting") (max "nn::mmnv::Setting")))
+
+(defipc-command "nn::mmnv::IRequest" 3 "GetOld"
+  :args ((module "nn::mmnv::Module"))
+  :outs ((current "nn::mmnv::Setting")))
+
+(defipc-command "nn::mmnv::IRequest" 4 "Initialize"
+  :args ((module "nn::mmnv::Module") (priority "nn::mmnv::Priority") (event-clear-mode u32))
+  :outs ((request-id u32)))
+
+(defipc-command "nn::mmnv::IRequest" 5 "Finalize"
+  :args ((request-id u32)))
+
+(defipc-command "nn::mmnv::IRequest" 6 "SetAndWait"
+  :args ((request-id u32) (min "nn::mmnv::Setting") (max "nn::mmnv::Setting")))
+
+(defipc-command "nn::mmnv::IRequest" 7 "Get"
+  :args ((request-id u32))
+  :outs ((current "nn::mmnv::Setting")))
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheDirectoryService" 0 "Open"
+  :args ((directory-name "nn::bcat::DirectoryName"))
+  :stub t)
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheDirectoryService" 1 "Read"
+  :buffers ((entries #x6 (bytes #x38)))
+  :outs ((count i32))
+  :stub t)
+
+(defipc-command "nn::bcat::detail::ipc::IDeliveryCacheDirectoryService" 2 "GetCount"
+  :outs ((count i32))
+  :stub t)
+
+(defipc-command "nn::nim::detail::IShopServiceAccessServerInterface" 0 "CreateServerInterface"
+  :args ((pid pid) (size u64))
+  :handles ((transfer-memory copy))
+  :out-objects ((server "nn::nim::detail::IShopServiceAccessServer")))
+
+(defipc-command "nn::nim::detail::IShopServiceAccessServerInterface" 4 "IsLargeResourceAvailable"
+  :args ((pid pid))
+  :outs ((available b8))
+  :stub t)
+
+(defipc-command "nn::nim::detail::IShopServiceAccessServerInterface" 5 "CreateServerInterface2"
+  :args ((pid pid) (size u64))
+  :handles ((transfer-memory copy))
+  :out-objects ((server "nn::nim::detail::IShopServiceAccessServer")))
+
+(defipc-command "nn::nim::detail::IShopServiceAccessServer" 0 "CreateAccessorInterface"
+  :args ((type u8))
+  :out-objects ((accessor "nn::nim::detail::IShopServiceAccessor")))
+
+(defipc-command "nn::irsensor::IIrSensorServer" 303 "DeactivateIrsensor"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::irsensor::IIrSensorServer" 304 "GetIrsensorSharedMemoryHandle"
+  :args ((aruid aruid))
+  :out-handles ((shared-memory copy)))
+
+(defipc-command "nn::irsensor::IIrSensorServer" 311 "GetNpadIrCameraHandle"
+  :args ((npad-id u32))
+  :outs ((handle "nn::irsensor::IrCameraHandle"))
+  :stub t)
+
+(defipc-command "nn::btm::IBtmUser" 0 "GetCore"
+  :out-objects ((core "nn::btm::IBtmUserCore")))
+
+(defipc-command "nn::btm::IBtmUserCore" 0 "AcquireBleScanEvent"
+  :outs ((success b8))
+  :out-handles ((event copy)))
+
+(defipc-command "nn::btm::IBtmUserCore" 17 "AcquireBleConnectionEvent"
+  :outs ((success b8))
+  :out-handles ((event copy)))
+
+(defipc-command "nn::btm::IBtmUserCore" 21 "AcquireBlePairingEvent"
+  :outs ((success b8))
+  :out-handles ((event copy)))
+
+(defipc-command "nn::btm::IBtmUserCore" 26 "AcquireBleServiceDiscoveryEvent"
+  :outs ((success b8))
+  :out-handles ((event copy)))
+
+(defipc-command "nn::btm::IBtmUserCore" 33 "AcquireBleMtuConfigEvent"
+  :outs ((success b8))
+  :out-handles ((event copy)))
+
+(defipc-command "nn::olsc::srv::IOlscServiceForApplication" 0 "Initialize"
+  :args ((pid pid)))
+
+(defipc-command "nn::olsc::srv::IOlscServiceForApplication" 10 "VerifySaveDataBackupLicenseAsync"
+  :args ((uid "nn::account::Uid"))
+  :out-objects ((result "nn::olsc::srv::IAsyncResult")))
+
+(defipc-command "nn::olsc::srv::IOlscServiceForApplication" 13 "GetSaveDataBackupSetting"
+  :args ((uid "nn::account::Uid"))
+  :outs ((setting "nn::olsc::SaveDataBackupSetting")))
+
+(defipc-command "nn::olsc::srv::IOlscServiceForApplication" 14 "SetSaveDataBackupSettingEnabled"
+  :args ((uid "nn::account::Uid") (enabled b8)))
+
+(defipc-command "nn::olsc::srv::IAsyncResult" 0 "GetResult")
+
+(defipc-command "nn::olsc::srv::IAsyncResult" 1 "Cancel")
+
+(defipc-command "nn::olsc::srv::IAsyncResult" 2 "IsAvailable"
+  :outs ((available b8)))
+
+(defipc-command "nn::olsc::srv::IAsyncResult" 3 "GetSystemEvent"
+  :out-handles ((event copy)))

@@ -1,9 +1,8 @@
 ;;;; package.lisp - the SYS.HORIZON.SERVICE package: Horizon's services, the bodies of their IPC commands.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; Each service is a file of DEFSERVICE forms (src/sys/horizon/ipc/iface.lisp)
-;;;; on the interface table that tools/swipcgen generates from ScarletNX's
-;;;; .swipc files (src/sys/horizon/service/README.md). The IPC area serves
+;;;; Each service is a file of DEFIPC-COMMAND forms (src/sys/horizon/ipc/iface.lisp),
+;;;; each command declared with its body (src/sys/horizon/service/README.md). The IPC area serves
 ;;;; the requests and makes the dispatch from these bodies.
 
 (defpackage :sys.horizon.service

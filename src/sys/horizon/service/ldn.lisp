@@ -9,8 +9,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2022, 2024 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are ldn.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp).
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's ldn.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp).
 ;;;;
 ;;;;   * The states (nn::ldn::State): None, Initialized, AccessPointOpened,
 ;;;;     AccessPointCreated, StationOpened, StationConnected. Each step out of
@@ -389,153 +389,227 @@
               (when (= w (ldn-park-word s 0)) (request-resume slot))))))))
   nil)
 
-(defservice ldncreator "nn::ldn::detail::IUserServiceCreator"
-  (create-user-local-communication-service
-   (let ((s (dotimes (i ldn-max ldn-max) (when (= (aref *ldn-used* i) 0) (return i)))))
-     (declare (type (unsigned-byte 32) s))
-     (if (= s ldn-max)
-         (progn (ipc-say 1 "ldn: all " (udec ldn-max) " ldn:u objects are in use") rc-out-of-handles)
-         (let ((e (event-new 0)))
-           (declare (type (unsigned-byte 32) e))
-           (if (= e event-max)
-               rc-out-of-handles
-               (let ((o (obj-new (iface-of "nn::ldn::detail::IUserLocalCommunicationService") (aref *obj-name* self))))
-                 (declare (type (unsigned-byte 32) o))
-                 (if (= o obj-max)
-                     (progn (event-unref e) rc-out-of-handles)
-                     (progn (setf (aref *obj-data* o) s (aref *ldn-used* s) 1 (aref *ldn-state* s) ldn-none
-                                  (aref *ldn-host* s) 0 (aref *ldn-ev* s) e (aref *ldn-reason* s) 0
-                                  (aref *ldn-adv-size* s) 0)
-                            (dotimes (i ldn-advertise-max) (setf (aref *ldn-adv* (+ (* s ldn-advertise-max) i)) 0))
-                            (setq service (+ o 1))
-                            rc-ok))))))))
-  (create-client-process-monitor
-   (let ((o (obj-new (iface-of "nn::ldn::detail::IClientProcessMonitor") (aref *obj-name* self))))
-     (declare (type (unsigned-byte 32) o))
-     (if (= o obj-max) rc-out-of-handles (progn (setq monitor (+ o 1)) rc-ok)))))
+(defipc-command "nn::ldn::detail::IUserServiceCreator" 0 "CreateUserLocalCommunicationService"
+  :out-objects ((service "nn::ldn::detail::IUserLocalCommunicationService"))
+  (let ((s (dotimes (i ldn-max ldn-max) (when (= (aref *ldn-used* i) 0) (return i)))))
+    (declare (type (unsigned-byte 32) s))
+    (if (= s ldn-max)
+        (progn (ipc-say 1 "ldn: all " (udec ldn-max) " ldn:u objects are in use") rc-out-of-handles)
+        (let ((e (event-new 0)))
+          (declare (type (unsigned-byte 32) e))
+          (if (= e event-max)
+              rc-out-of-handles
+              (let ((o (obj-new (iface-of "nn::ldn::detail::IUserLocalCommunicationService") (aref *obj-name* self))))
+                (declare (type (unsigned-byte 32) o))
+                (if (= o obj-max)
+                    (progn (event-unref e) rc-out-of-handles)
+                    (progn (setf (aref *obj-data* o) s (aref *ldn-used* s) 1 (aref *ldn-state* s) ldn-none
+                                 (aref *ldn-host* s) 0 (aref *ldn-ev* s) e (aref *ldn-reason* s) 0
+                                 (aref *ldn-adv-size* s) 0)
+                           (dotimes (i ldn-advertise-max) (setf (aref *ldn-adv* (+ (* s ldn-advertise-max) i)) 0))
+                           (setq service (+ o 1))
+                           rc-ok))))))))
 
-(defservice ldnsvc "nn::ldn::detail::IUserLocalCommunicationService"
-  (get-state (setq state (aref *ldn-state* (aref *obj-data* self))) rc-ok)
-  (get-network-info
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (cond ((not (ldn-current-p s)) rc-ldn-invalid-state)
-           ((or (= info 0) (< info-size ldn-info)) rc-ldn-invalid-argument)
-           (t (dotimes (i ldn-info) (ww8 (+ info i) (ldn-net-get s i))) rc-ok))))
-  (get-ipv4-address
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (= (aref *ldn-state* s) ldn-none)
-         rc-ldn-no-ip-address
-         (progn (setq address (aref *ldn-a4* s) subnet-mask (aref *ldn-mask* s)) rc-ok))))
-  (get-disconnect-reason (setq reason (sext 16 (aref *ldn-reason* (aref *obj-data* self)))) rc-ok)
-  ;; the network's security parameter (its 16 bytes, zeros here) and its session id
-  (get-security-parameter
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (not (ldn-current-p s))
-         rc-ldn-invalid-state
-         (progn (dotimes (i 16)
-                  (out-put (+ parameter i) 1 (ldn-net-get s (+ ldn-i-security i)))
-                  (out-put (+ parameter 16 i) 1 (ldn-net-get s (+ ldn-i-session i))))
-                rc-ok))))
-  ;; the IntentId as the network carries it, its channel, its room and node 0's version
-  (get-network-config
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (not (ldn-current-p s))
-         rc-ldn-invalid-state
-         (progn (dotimes (i 16) (out-put (+ config i) 1 (ldn-net-get s i)))
-                (out-put (+ config #x10) 1 (ldn-net-get s ldn-i-channel))
-                (out-put (+ config #x11) 1 (ldn-net-get s (+ ldn-i-channel 1)))
-                (out-put (+ config #x12) 1 (ldn-net-get s ldn-i-node-count-max))
-                (out-put (+ config #x14) 1 (ldn-net-get s (+ ldn-i-nodes #x2E)))
-                (out-put (+ config #x15) 1 (ldn-net-get s (+ ldn-i-nodes #x2F)))
-                rc-ok))))
-  (attach-state-change-event
-   (progn (setq event (event-new-handle (aref *ldn-ev* (aref *obj-data* self))))
-          (if (= event 0) rc-out-of-handles rc-ok)))
-  ;; the network and each node's changes since the last read (1 connected, 2 disconnected), which the read clears
-  (get-network-info-latest-update
-   (let ((s (aref *obj-data* self)) (count (ash updates-size -3)))
-     (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) count))
-     (cond ((or (= updates 0) (= count 0)) rc-ldn-invalid-argument)
-           ((> count ldn-nodes) rc-ldn-invalid-buffer-count)
-           ((or (= info 0) (< info-size ldn-info)) rc-ldn-invalid-argument)
-           ((not (ldn-current-p s)) rc-ldn-invalid-state)
-           (t (dotimes (i ldn-info) (ww8 (+ info i) (ldn-net-get s i)))
-              (dotimes (i count)
-                (ww64 (+ updates (* 8 i)) (aref *ldn-upd* (+ (* s ldn-nodes) i))))
-              (dotimes (i ldn-nodes) (setf (aref *ldn-upd* (+ (* s ldn-nodes) i)) 0))
-              rc-ok))))
-  (scan (let ((rc (ldn-scan-cmd (aref *obj-data* self) filter networks networks-size))) (setq count *ldn-found*) rc))
-  (scan-private
-   (let ((rc (ldn-scan-cmd (aref *obj-data* self) filter networks networks-size))) (setq count *ldn-found*) rc))
-  (open-access-point
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (/= (aref *ldn-state* s) ldn-initialized)
-         rc-ldn-invalid-state
-         (progn (setf (aref *ldn-reason* s) 0) (ldn-set-state s ldn-ap-opened) rc-ok))))
-  (close-access-point
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (and (/= (aref *ldn-state* s) ldn-ap-opened) (/= (aref *ldn-state* s) ldn-ap-created))
-         rc-ldn-invalid-state
-         (progn (ldn-unhost s) (ldn-set-state s ldn-initialized) rc-ok))))
-  (create-network (ldn-create-step (aref *obj-data* self) config ldn-c-user ldn-c-network))
-  ;; the private form carries the same pieces further in, and addresses that the kit has no use for
-  (create-network-private (ldn-create-step (aref *obj-data* self) config ldn-p-user ldn-p-network))
-  (destroy-network
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (/= (aref *ldn-state* s) ldn-ap-created)
-         rc-ldn-invalid-state
-         (progn (ldn-unhost s) (ldn-set-state s ldn-ap-opened) rc-ok))))
-  (set-advertise-data
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (cond ((> data-size ldn-advertise-max) rc-ldn-advertise-too-large)
-           ((= (aref *ldn-state* s) ldn-none) rc-ldn-invalid-state)
-           (t (dotimes (i ldn-advertise-max)
-                (setf (aref *ldn-adv* (+ (* s ldn-advertise-max) i))
-                      (if (and (/= data 0) (< i data-size)) (wr8 (+ data i)) 0)))
-              (setf (aref *ldn-adv-size* s) data-size)
-              (when (= (aref *ldn-host* s) 1)
-                (dotimes (i ldn-advertise-max)
-                  (ldn-net-put s (+ ldn-i-advertise i) 1 (aref *ldn-adv* (+ (* s ldn-advertise-max) i))))
-                (ldn-net-put s ldn-i-advertise-size 2 data-size)
-                (ldn-lan-sync s))
-              rc-ok))))
-  (open-station
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (/= (aref *ldn-state* s) ldn-initialized)
-         rc-ldn-invalid-state
-         (progn (setf (aref *ldn-reason* s) 0) (ldn-set-state s ldn-station-opened) rc-ok))))
-  (close-station
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (and (/= (aref *ldn-state* s) ldn-station-opened) (/= (aref *ldn-state* s) ldn-station-connected))
-         rc-ldn-invalid-state
-         (progn (ldn-lan-disconnect s) (ldn-set-state s ldn-initialized) rc-ok))))
-  (connect
-   (if (and (= (aref *ldn-connecting* (aref *obj-data* self)) 0) (or (= info 0) (< info-size ldn-info)))
-       rc-ldn-invalid-argument
-       (ldn-connect-cmd (aref *obj-data* self) data info)))
-  (disconnect
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (if (/= (aref *ldn-state* s) ldn-station-connected)
-         rc-ldn-invalid-state
-         (progn (ldn-lan-disconnect s)
-                (setf (aref *ldn-reason* s) ldn-reason-by-user)
-                (ldn-set-state s ldn-station-opened)
-                rc-ok))))
-  (initialize (ldn-init (aref *obj-data* self)))
-  (initialize-with-version (ldn-init (aref *obj-data* self)))
-  (finalize
-   (let ((s (aref *obj-data* self)))
-     (declare (type (unsigned-byte 32) s))
-     (ldn-teardown s)
-     rc-ok)))
+(defipc-command "nn::ldn::detail::IUserServiceCreator" 1 "CreateClientProcessMonitor"
+  :out-objects ((monitor "nn::ldn::detail::IClientProcessMonitor"))
+  (let ((o (obj-new (iface-of "nn::ldn::detail::IClientProcessMonitor") (aref *obj-name* self))))
+    (declare (type (unsigned-byte 32) o))
+    (if (= o obj-max) rc-out-of-handles (progn (setq monitor (+ o 1)) rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 0 "GetState"
+  :outs ((state "nn::ldn::State"))
+  (setq state (aref *ldn-state* (aref *obj-data* self))) rc-ok)
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 1 "GetNetworkInfo"
+  :buffers ((info #x1A (bytes #x480)))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (cond ((not (ldn-current-p s)) rc-ldn-invalid-state)
+          ((or (= info 0) (< info-size ldn-info)) rc-ldn-invalid-argument)
+          (t (dotimes (i ldn-info) (ww8 (+ info i) (ldn-net-get s i))) rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 2 "GetIpv4Address"
+  :outs ((address "nn::ldn::Ipv4Address") (subnet-mask "nn::ldn::Ipv4Address"))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (= (aref *ldn-state* s) ldn-none)
+        rc-ldn-no-ip-address
+        (progn (setq address (aref *ldn-a4* s) subnet-mask (aref *ldn-mask* s)) rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 3 "GetDisconnectReason"
+  :outs ((reason "nn::ldn::DisconnectReason"))
+  (setq reason (sext 16 (aref *ldn-reason* (aref *obj-data* self)))) rc-ok)
+
+;; the network's security parameter (its 16 bytes, zeros here) and its session id
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 4 "GetSecurityParameter"
+  :outs ((parameter "nn::ldn::SecurityParameter"))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (not (ldn-current-p s))
+        rc-ldn-invalid-state
+        (progn (dotimes (i 16)
+                 (out-put (+ parameter i) 1 (ldn-net-get s (+ ldn-i-security i)))
+                 (out-put (+ parameter 16 i) 1 (ldn-net-get s (+ ldn-i-session i))))
+               rc-ok))))
+
+;; the IntentId as the network carries it, its channel, its room and node 0's version
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 5 "GetNetworkConfig"
+  :outs ((config "nn::ldn::NetworkConfig"))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (not (ldn-current-p s))
+        rc-ldn-invalid-state
+        (progn (dotimes (i 16) (out-put (+ config i) 1 (ldn-net-get s i)))
+               (out-put (+ config #x10) 1 (ldn-net-get s ldn-i-channel))
+               (out-put (+ config #x11) 1 (ldn-net-get s (+ ldn-i-channel 1)))
+               (out-put (+ config #x12) 1 (ldn-net-get s ldn-i-node-count-max))
+               (out-put (+ config #x14) 1 (ldn-net-get s (+ ldn-i-nodes #x2E)))
+               (out-put (+ config #x15) 1 (ldn-net-get s (+ ldn-i-nodes #x2F)))
+               rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 100 "AttachStateChangeEvent"
+  :out-handles ((event copy))
+  (progn (setq event (event-new-handle (aref *ldn-ev* (aref *obj-data* self))))
+         (if (= event 0) rc-out-of-handles rc-ok)))
+
+;; the network and each node's changes since the last read (1 connected, 2 disconnected), which the read clears
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 101 "GetNetworkInfoLatestUpdate"
+  :buffers ((info #x1A (bytes #x480)) (updates #xA (bytes 8)))
+  (let ((s (aref *obj-data* self)) (count (ash updates-size -3)))
+    (declare (type (unsigned-byte 32) s) (type (unsigned-byte 64) count))
+    (cond ((or (= updates 0) (= count 0)) rc-ldn-invalid-argument)
+          ((> count ldn-nodes) rc-ldn-invalid-buffer-count)
+          ((or (= info 0) (< info-size ldn-info)) rc-ldn-invalid-argument)
+          ((not (ldn-current-p s)) rc-ldn-invalid-state)
+          (t (dotimes (i ldn-info) (ww8 (+ info i) (ldn-net-get s i)))
+             (dotimes (i count)
+               (ww64 (+ updates (* 8 i)) (aref *ldn-upd* (+ (* s ldn-nodes) i))))
+             (dotimes (i ldn-nodes) (setf (aref *ldn-upd* (+ (* s ldn-nodes) i)) 0))
+             rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 102 "Scan"
+  :args ((channel "nn::ldn::WifiChannel") (filter "nn::ldn::ScanFilter"))
+  :buffers ((networks #x22 (bytes #x480)))
+  :outs ((count i16))
+  (let ((rc (ldn-scan-cmd (aref *obj-data* self) filter networks networks-size))) (setq count *ldn-found*) rc))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 103 "ScanPrivate"
+  :args ((channel "nn::ldn::WifiChannel") (filter "nn::ldn::ScanFilter"))
+  :buffers ((networks #x22 (bytes #x480)))
+  :outs ((count i16))
+  (let ((rc (ldn-scan-cmd (aref *obj-data* self) filter networks networks-size))) (setq count *ldn-found*) rc))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 104 "SetWirelessControllerRestriction"
+  :args ((restriction u32))
+  :stub t)
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 106 "SetProtocol"
+  :args ((protocol u32))
+  :stub t)
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 200 "OpenAccessPoint"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (/= (aref *ldn-state* s) ldn-initialized)
+        rc-ldn-invalid-state
+        (progn (setf (aref *ldn-reason* s) 0) (ldn-set-state s ldn-ap-opened) rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 201 "CloseAccessPoint"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (and (/= (aref *ldn-state* s) ldn-ap-opened) (/= (aref *ldn-state* s) ldn-ap-created))
+        rc-ldn-invalid-state
+        (progn (ldn-unhost s) (ldn-set-state s ldn-initialized) rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 202 "CreateNetwork"
+  :args ((config "nn::ldn::CreateNetworkConfig"))
+  (ldn-create-step (aref *obj-data* self) config ldn-c-user ldn-c-network))
+
+;; the private form carries the same pieces further in, and addresses that the kit has no use for
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 203 "CreateNetworkPrivate"
+  :args ((config "nn::ldn::CreateNetworkConfigPrivate"))
+  :buffers ((addresses #x9 (bytes #xC)))
+  (ldn-create-step (aref *obj-data* self) config ldn-p-user ldn-p-network))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 204 "DestroyNetwork"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (/= (aref *ldn-state* s) ldn-ap-created)
+        rc-ldn-invalid-state
+        (progn (ldn-unhost s) (ldn-set-state s ldn-ap-opened) rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 206 "SetAdvertiseData"
+  :buffers ((data #x21))
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (cond ((> data-size ldn-advertise-max) rc-ldn-advertise-too-large)
+          ((= (aref *ldn-state* s) ldn-none) rc-ldn-invalid-state)
+          (t (dotimes (i ldn-advertise-max)
+               (setf (aref *ldn-adv* (+ (* s ldn-advertise-max) i))
+                     (if (and (/= data 0) (< i data-size)) (wr8 (+ data i)) 0)))
+             (setf (aref *ldn-adv-size* s) data-size)
+             (when (= (aref *ldn-host* s) 1)
+               (dotimes (i ldn-advertise-max)
+                 (ldn-net-put s (+ ldn-i-advertise i) 1 (aref *ldn-adv* (+ (* s ldn-advertise-max) i))))
+               (ldn-net-put s ldn-i-advertise-size 2 data-size)
+               (ldn-lan-sync s))
+             rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 207 "SetStationAcceptPolicy"
+  :args ((policy u8))
+  :stub t)
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 208 "AddAcceptFilterEntry"
+  :args ((mac "nn::ldn::MacAddress"))
+  :stub t)
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 300 "OpenStation"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (/= (aref *ldn-state* s) ldn-initialized)
+        rc-ldn-invalid-state
+        (progn (setf (aref *ldn-reason* s) 0) (ldn-set-state s ldn-station-opened) rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 301 "CloseStation"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (and (/= (aref *ldn-state* s) ldn-station-opened) (/= (aref *ldn-state* s) ldn-station-connected))
+        rc-ldn-invalid-state
+        (progn (ldn-lan-disconnect s) (ldn-set-state s ldn-initialized) rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 302 "Connect"
+  :args ((data "nn::ldn::ConnectNetworkData"))
+  :buffers ((info #x19 (bytes #x480)))
+  (if (and (= (aref *ldn-connecting* (aref *obj-data* self)) 0) (or (= info 0) (< info-size ldn-info)))
+      rc-ldn-invalid-argument
+      (ldn-connect-cmd (aref *obj-data* self) data info)))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 304 "Disconnect"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (if (/= (aref *ldn-state* s) ldn-station-connected)
+        rc-ldn-invalid-state
+        (progn (ldn-lan-disconnect s)
+               (setf (aref *ldn-reason* s) ldn-reason-by-user)
+               (ldn-set-state s ldn-station-opened)
+               rc-ok))))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 400 "Initialize"
+  :args ((pid pid))
+  (ldn-init (aref *obj-data* self)))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 401 "Finalize"
+  (let ((s (aref *obj-data* self)))
+    (declare (type (unsigned-byte 32) s))
+    (ldn-teardown s)
+    rc-ok))
+
+(defipc-command "nn::ldn::detail::IUserLocalCommunicationService" 402 "InitializeWithVersion"
+  :args ((version i32) (pid pid))
+  (ldn-init (aref *obj-data* self)))
+
+;;; the commands with no body here
+
+(defipc-command "nn::ldn::detail::IClientProcessMonitor" 0 "RegisterClient"
+  :args ((pid pid))
+  :stub t)

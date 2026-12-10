@@ -7,8 +7,8 @@
 ;;;; SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 ;;;; SPDX-FileCopyrightText: Copyright 2018, 2021, 2023 yuzu Emulator Project (GPL-2.0-or-later)
 ;;;;
-;;;; The interfaces are hid.swipc's (a copy of ScarletNX's, here;
-;;;; src/sys/horizon/ipc/gen/ifaces.lisp); the layout is hidlay.lisp's.
+;;;; The interfaces are declared here (DEFIPC-COMMAND), as
+;;;; ScarletNX's hid.swipc first declared them (src/sys/horizon/ipc/ifaces.lisp); the layout is hidlay.lisp's.
 ;;;;
 ;;;;   * The shared memory (0x40000 bytes, the program maps it read-only),
 ;;;;     made at the reset and sampled twice then, as the console's has
@@ -401,156 +401,673 @@
           (when (< ev event-max) (event-signal ev))
           rc-ok))))
 
-(defservice hidsrv "nn::hid::IHidServer"
-  (create-applet-resource
-   (let ((o (obj-new (iface-of "nn::hid::IAppletResource") (aref *obj-name* self))))
-     (declare (type (unsigned-byte 32) o))
-     (if (= o obj-max) rc-out-of-handles (progn (setq resource (+ o 1)) rc-ok))))
-  (acquire-xpad-id-event-handle (setq event (event-give 0)) (if (= event 0) rc-out-of-handles rc-ok))
-  ;; the basic Xpads a program enumerates: 0 to 3, as Eden answers since 10.0.0
-  (get-xpad-ids
-   (dotimes (i 4) (when (<= (* (+ i 1) 4) ids-size) (ww32 (+ ids (* 4 i)) i)))
-   (setq count 4)
-   rc-ok)
-  (get-joy-xpad-lifo-handle (hid-shm-handle lifo *hid-xpad-shm*))
-  (get-six-axis-sensor-lifo-handle (hid-shm-handle lifo *hid-six-shm*))
-  (get-joy-six-axis-sensor-lifo-handle (hid-shm-handle lifo *hid-joysix-shm*))
-  (is-six-axis-sensor-fusion-enabled (setq enabled 1) rc-ok)
-  (is-six-axis-sensor-at-rest (setq at-rest 1) rc-ok)
-  (set-supported-npad-style-set (setq *hid-styles-ok* (logand style-set style-all)) (hid-layout) rc-ok)
-  (get-supported-npad-style-set (setq style-set *hid-styles-ok*) rc-ok)
-  (set-supported-npad-id-type
-   (let ((mask 0))
-     (declare (type (unsigned-byte 32) mask))
-     (dotimes (i (floor ids-size 4))
-       (let ((e (hid-entry (wr32 (+ ids (* 4 i))))))
-         (declare (type (unsigned-byte 32) e))
-         (when (< e hid-entries) (setq mask (logior mask (ash 1 e))))))
-     (setq *hid-ids* mask))
-   (hid-layout)
-   rc-ok)
-  (acquire-npad-style-set-update-event-handle
-   (let ((e (hid-entry id)))
-     (declare (type (unsigned-byte 32) e))
-     (if (>= e hid-entries)
-         rc-hid-invalid-npad-id
-         (progn (setq event (event-new-handle (aref *hid-style-ev* e))) (if (= event 0) rc-out-of-handles rc-ok)))))
-  ;; the player lights: one more from the left for No1 to No4, then the console's patterns for No5 to No8
-  (get-player-led-pattern
-   (setq pattern (case id (0 1) (1 3) (2 7) (3 #xF) (4 9) (5 5) (6 #xD) (7 6) (t 0)))
-   rc-ok)
-  (set-npad-joy-hold-type (setq *hid-hold* hold-type) (hid-layout) (hid-write-condition) rc-ok)
-  (get-npad-joy-hold-type (setq hold-type *hid-hold*) rc-ok)
-  ;; one generic pad: no Joy-Con to split or merge, the layout as it was
-  (set-npad-joy-assignment-mode-single-by-default (hid-layout) rc-ok)
-  (set-npad-joy-assignment-mode-single (hid-layout) rc-ok)
-  (set-npad-joy-assignment-mode-single-with-destination
-   (hid-layout)
-   (setq is-reassigned 0 new-id id)
-   rc-ok)
-  (set-npad-joy-assignment-mode-dual (hid-layout) rc-ok)
-  (merge-single-joy-as-dual-joy
-   (if (or (>= (hid-entry id1) hid-entries) (>= (hid-entry id2) hid-entries))
-       rc-hid-invalid-npad-id
-       (progn (hid-layout) rc-ok)))
-  (set-npad-handheld-activation-mode (setq *hid-handheld-mode* mode) rc-ok)
-  (get-npad-handheld-activation-mode (setq mode *hid-handheld-mode*) rc-ok)
-  ;; a linear resonant actuator on each side
-  (get-vibration-device-info
-   (out-put info 4 1)
-   (out-put (+ info 4) 4 (+ 1 (ldb (byte 1 16) handle)))
-   rc-ok)
-  (send-vibration-value (hid-vibrate handle value) rc-ok)
-  (get-actual-vibration-value
-   (let ((m (hid-motor-index handle)))
-     (declare (type (unsigned-byte 32) m))
-     (dotimes (i 4)
-       (out-put (+ value (* 4 i)) 4
-                (cond ((< m 2) (aref *hid-vibration* (+ (* 4 m) i)))
-                      ((= i 1) #x43200000) ((= i 3) #x43A00000) (t 0)))))
-   rc-ok)
-  (create-active-vibration-device-list
-   (let ((o (obj-new (iface-of "nn::hid::IActiveVibrationDeviceList") (aref *obj-name* self))))
-     (declare (type (unsigned-byte 32) o))
-     (if (= o obj-max) rc-out-of-handles (progn (setq list (+ o 1)) rc-ok))))
-  (is-vibration-permitted (setq permitted 1) rc-ok)
-  (send-vibration-values
-   (dotimes (i (min (floor handles-size 4) (floor values-size 16)))
-     (hid-vibrate (wr32 (+ handles (* 4 i))) (+ values (* 16 i))))
-   rc-ok)
-  (send-vibration-values-with-mode
-   (dotimes (i (min (floor handles-size 4) (floor values-size 16)))
-     (hid-vibrate (wr32 (+ handles (* 4 i))) (+ values (* 16 i))))
-   rc-ok)
-  (is-vibration-device-mounted (setq mounted (if (< (hid-motor-index handle) 2) 1 0)) rc-ok)
-  ;; Palma (no hardware accessory attached; operations complete cleanly with zeroed data)
-  (get-palma-connection-handle
-   (let ((e (hid-entry id)))
-     (declare (type (unsigned-byte 32) e))
-     (if (>= e hid-entries)
-         rc-hid-invalid-npad-id
-         (progn (setq handle (+ e 1)) rc-ok))))
-  (initialize-palma (if (>= (hid-palma-slot handle) hid-entries) rc-hid-invalid-npad-id rc-ok))
-  (acquire-palma-operation-complete-event
-   (let ((slot (hid-palma-slot handle)))
-     (declare (type (unsigned-byte 32) slot))
-     (if (>= slot hid-entries)
-         rc-hid-invalid-npad-id
-         (let ((ev (hid-palma-ensure-event slot)))
-           (declare (type (unsigned-byte 32) ev))
-           (if (= ev event-max)
-               rc-out-of-handles
-               (progn (setq event (event-new-handle ev)) (if (= event 0) rc-out-of-handles rc-ok)))))))
-  (get-palma-operation-info
-   (let ((slot (hid-palma-slot handle)))
-     (declare (type (unsigned-byte 32) slot))
-     (if (>= slot hid-entries)
-         rc-hid-invalid-npad-id
-         (let ((ev (aref *hid-palma-ev* slot)))
-           (declare (type (unsigned-byte 32) ev))
-           (when (< ev event-max) (event-clear ev))
-           (when (/= data 0) (dotimes (i (min data-size #x140)) (ww8 (+ data i) 0)))
-           (setq operation-type (aref *hid-palma-op* slot))
-           rc-ok))))
-  (play-palma-activity (hid-palma-complete handle 0))
-  (set-palma-fr-mode-type (hid-palma-complete handle 1))
-  (read-palma-step (hid-palma-complete handle 2))
-  (enable-palma-step
-   (let ((slot (hid-palma-slot handle)))
-     (declare (type (unsigned-byte 32) slot))
-     (when (< slot hid-entries) (setf (aref *hid-palma-step* slot) (if (= enabled 0) 0 1))))
-   (hid-palma-complete handle 3))
-  (reset-palma-step (hid-palma-complete handle 4))
-  (read-palma-application-section (hid-palma-complete handle 5))
-  (write-palma-application-section (hid-palma-complete handle 6))
-  (read-palma-unique-code (hid-palma-complete handle 7))
-  (set-palma-unique-code-invalid (hid-palma-complete handle 8))
-  (write-palma-activity-entry (hid-palma-complete handle 9))
-  (write-palma-rgb-led-pattern-entry (hid-palma-complete handle 10))
-  (write-palma-wave-entry (hid-palma-complete handle 11))
-  (set-palma-data-base-identification-version
-   (let ((slot (hid-palma-slot handle)))
-     (declare (type (unsigned-byte 32) slot))
-     (when (< slot hid-entries) (setf (aref *hid-palma-db-ver* slot) version)))
-   (hid-palma-complete handle 13))
-  (get-palma-data-base-identification-version (hid-palma-complete handle 12))
-  (suspend-palma-feature (hid-palma-complete handle 14))
-  (get-palma-operation-result (if (>= (hid-palma-slot handle) hid-entries) rc-hid-invalid-npad-id rc-ok))
-  (read-palma-play-log (hid-palma-complete handle 15))
-  (reset-palma-play-log (hid-palma-complete handle 16))
-  (set-is-palma-all-connectable (setq *hid-palma-all-conn* (if (= all-connectable 0) 0 1)) rc-ok)
-  (set-is-palma-paired-connectable (setq *hid-palma-paired-conn* (if (= paired-connectable 0) 0 1)) rc-ok)
-  (pair-palma (if (>= (hid-palma-slot handle) hid-entries) rc-hid-invalid-npad-id rc-ok))
-  (set-palma-boost-mode (setq *hid-palma-boost* (if (= boost 0) 0 1)) rc-ok)
-  (cancel-write-palma-wave-entry (if (>= (hid-palma-slot handle) hid-entries) rc-hid-invalid-npad-id rc-ok))
-  (enable-palma-boost-mode (setq *hid-palma-boost* (if (= boost 0) 0 1)) rc-ok)
-  (get-palma-bluetooth-address
-   (if (>= (hid-palma-slot handle) hid-entries)
-       rc-hid-invalid-npad-id
-       (progn (out-put address 6 0) rc-ok)))
-  (set-disallowed-palma-connection rc-ok)
-  (set-npad-communication-mode (setq *hid-comm-mode* mode) rc-ok)
-  (get-npad-communication-mode (setq mode *hid-comm-mode*) rc-ok))
+(defipc-command "nn::hid::IHidServer" 0 "CreateAppletResource"
+  :args ((aruid aruid))
+  :out-objects ((resource "nn::hid::IAppletResource"))
+  (let ((o (obj-new (iface-of "nn::hid::IAppletResource") (aref *obj-name* self))))
+    (declare (type (unsigned-byte 32) o))
+    (if (= o obj-max) rc-out-of-handles (progn (setq resource (+ o 1)) rc-ok))))
 
-(defservice hidres "nn::hid::IAppletResource"
-  (get-shared-memory-handle (hid-shm-handle shared-memory *hid-shm*)))
+(defipc-command "nn::hid::IHidServer" 1 "ActivateDebugPad"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 11 "ActivateTouchScreen"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 21 "ActivateMouse"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 31 "ActivateKeyboard"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 32 "SendKeyboardLockKeyEvent"
+  :args ((events u32) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 40 "AcquireXpadIdEventHandle"
+  :args ((unknown u64))
+  :out-handles ((event copy))
+  (setq event (event-give 0)) (if (= event 0) rc-out-of-handles rc-ok))
+
+(defipc-command "nn::hid::IHidServer" 51 "ActivateXpad"
+  :args ((id "nn::hid::BasicXpadId") (aruid aruid))
+  :stub t)
+
+;; the basic Xpads a program enumerates: 0 to 3, as Eden answers since 10.0.0
+(defipc-command "nn::hid::IHidServer" 55 "GetXpadIds"
+  :buffers ((ids #xA (bytes 4)))
+  :outs ((count i64))
+  (dotimes (i 4) (when (<= (* (+ i 1) 4) ids-size) (ww32 (+ ids (* 4 i)) i)))
+  (setq count 4)
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 56 "ActivateJoyXpad"
+  :args ((id "nn::hid::JoyXpadId"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 58 "GetJoyXpadLifoHandle"
+  :args ((id "nn::hid::JoyXpadId"))
+  :out-handles ((lifo copy))
+  (hid-shm-handle lifo *hid-xpad-shm*))
+
+(defipc-command "nn::hid::IHidServer" 59 "GetJoyXpadIds"
+  :buffers ((ids #xA (bytes 4)))
+  :outs ((count i64))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 60 "ActivateSixAxisSensor"
+  :args ((id "nn::hid::BasicXpadId"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 61 "DeactivateSixAxisSensor"
+  :args ((id "nn::hid::BasicXpadId"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 62 "GetSixAxisSensorLifoHandle"
+  :args ((id "nn::hid::BasicXpadId"))
+  :out-handles ((lifo copy))
+  (hid-shm-handle lifo *hid-six-shm*))
+
+(defipc-command "nn::hid::IHidServer" 63 "ActivateJoySixAxisSensor"
+  :args ((id "nn::hid::JoyXpadId"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 64 "DeactivateJoySixAxisSensor"
+  :args ((id "nn::hid::JoyXpadId"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 65 "GetJoySixAxisSensorLifoHandle"
+  :args ((id "nn::hid::JoyXpadId"))
+  :out-handles ((lifo copy))
+  (hid-shm-handle lifo *hid-joysix-shm*))
+
+(defipc-command "nn::hid::IHidServer" 66 "StartSixAxisSensor"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 67 "StopSixAxisSensor"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 68 "IsSixAxisSensorFusionEnabled"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :outs ((enabled b8))
+  (setq enabled 1) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 69 "EnableSixAxisSensorFusion"
+  :args ((enabled b8) (handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 70 "SetSixAxisSensorFusionParameters"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (parameters "nn::hid::SixAxisSensorFusionParameters") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 71 "GetSixAxisSensorFusionParameters"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :outs ((parameters "nn::hid::SixAxisSensorFusionParameters"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 72 "ResetSixAxisSensorFusionParameters"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 73 "SetAccelerometerParameters"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (parameters "nn::hid::AccelerometerParameters") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 74 "GetAccelerometerParameters"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :outs ((parameters "nn::hid::AccelerometerParameters"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 75 "ResetAccelerometerParameters"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 76 "SetAccelerometerPlayMode"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (mode u32) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 77 "GetAccelerometerPlayMode"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :outs ((mode u32))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 78 "ResetAccelerometerPlayMode"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 79 "SetGyroscopeZeroDriftMode"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (mode u32) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 80 "GetGyroscopeZeroDriftMode"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :outs ((mode u32))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 81 "ResetGyroscopeZeroDriftMode"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 82 "IsSixAxisSensorAtRest"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :outs ((at-rest b8))
+  (setq at-rest 1) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 83 "IsFirmwareUpdateAvailableForSixAxisSensor"
+  :args ((handle "nn::hid::SixAxisSensorHandle") (aruid aruid))
+  :outs ((available b8))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 91 "ActivateGesture"
+  :args ((basic-gesture-id i32) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 100 "SetSupportedNpadStyleSet"
+  :args ((style-set "nn::hid::NpadStyleSet") (aruid aruid))
+  (setq *hid-styles-ok* (logand style-set style-all)) (hid-layout) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 101 "GetSupportedNpadStyleSet"
+  :args ((aruid aruid))
+  :outs ((style-set "nn::hid::NpadStyleSet"))
+  (setq style-set *hid-styles-ok*) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 102 "SetSupportedNpadIdType"
+  :args ((aruid aruid))
+  :buffers ((ids #x9 (bytes 4)))
+  (let ((mask 0))
+    (declare (type (unsigned-byte 32) mask))
+    (dotimes (i (floor ids-size 4))
+      (let ((e (hid-entry (wr32 (+ ids (* 4 i))))))
+        (declare (type (unsigned-byte 32) e))
+        (when (< e hid-entries) (setq mask (logior mask (ash 1 e))))))
+    (setq *hid-ids* mask))
+  (hid-layout)
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 103 "ActivateNpad"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 104 "DeactivateNpad"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 106 "AcquireNpadStyleSetUpdateEventHandle"
+  :args ((id "nn::hid::NpadIdType") (aruid aruid) (event-ptr u64))
+  :out-handles ((event copy))
+  (let ((e (hid-entry id)))
+    (declare (type (unsigned-byte 32) e))
+    (if (>= e hid-entries)
+        rc-hid-invalid-npad-id
+        (progn (setq event (event-new-handle (aref *hid-style-ev* e))) (if (= event 0) rc-out-of-handles rc-ok)))))
+
+(defipc-command "nn::hid::IHidServer" 107 "DisconnectNpad"
+  :args ((id "nn::hid::NpadIdType") (aruid aruid))
+  :stub t)
+
+;; the player lights: one more from the left for No1 to No4, then the console's patterns for No5 to No8
+(defipc-command "nn::hid::IHidServer" 108 "GetPlayerLedPattern"
+  :args ((id "nn::hid::NpadIdType"))
+  :outs ((pattern u64))
+  (setq pattern (case id (0 1) (1 3) (2 7) (3 #xF) (4 9) (5 5) (6 #xD) (7 6) (t 0)))
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 109 "ActivateNpadWithRevision"
+  :args ((revision i32) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 120 "SetNpadJoyHoldType"
+  :args ((aruid aruid) (hold-type "nn::hid::NpadJoyHoldType"))
+  (setq *hid-hold* hold-type) (hid-layout) (hid-write-condition) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 121 "GetNpadJoyHoldType"
+  :args ((aruid aruid))
+  :outs ((hold-type "nn::hid::NpadJoyHoldType"))
+  (setq hold-type *hid-hold*) rc-ok)
+
+;; one generic pad: no Joy-Con to split or merge, the layout as it was
+(defipc-command "nn::hid::IHidServer" 122 "SetNpadJoyAssignmentModeSingleByDefault"
+  :args ((id "nn::hid::NpadIdType") (aruid aruid))
+  (hid-layout) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 123 "SetNpadJoyAssignmentModeSingle"
+  :args ((id "nn::hid::NpadIdType") (aruid aruid) (type "nn::hid::NpadJoyDeviceType"))
+  (hid-layout) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 124 "SetNpadJoyAssignmentModeDual"
+  :args ((id "nn::hid::NpadIdType") (aruid aruid))
+  (hid-layout) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 125 "MergeSingleJoyAsDualJoy"
+  :args ((id1 "nn::hid::NpadIdType") (id2 "nn::hid::NpadIdType") (aruid aruid))
+  (if (or (>= (hid-entry id1) hid-entries) (>= (hid-entry id2) hid-entries))
+      rc-hid-invalid-npad-id
+      (progn (hid-layout) rc-ok)))
+
+(defipc-command "nn::hid::IHidServer" 126 "StartLrAssignmentMode"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 127 "StopLrAssignmentMode"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 128 "SetNpadHandheldActivationMode"
+  :args ((aruid aruid) (mode "nn::hid::NpadHandheldActivationMode"))
+  (setq *hid-handheld-mode* mode) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 129 "GetNpadHandheldActivationMode"
+  :args ((aruid aruid))
+  :outs ((mode "nn::hid::NpadHandheldActivationMode"))
+  (setq mode *hid-handheld-mode*) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 130 "SwapNpadAssignment"
+  :args ((id1 "nn::hid::NpadIdType") (id2 "nn::hid::NpadIdType") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 131 "IsUnintendedHomeButtonInputProtectionEnabled"
+  :args ((id "nn::hid::NpadIdType") (aruid aruid))
+  :outs ((enabled b8))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 132 "EnableUnintendedHomeButtonInputProtection"
+  :args ((enabled b8) (id "nn::hid::NpadIdType") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 133 "SetNpadJoyAssignmentModeSingleWithDestination"
+  :args ((id "nn::hid::NpadIdType") (aruid aruid) (type "nn::hid::NpadJoyDeviceType"))
+  :outs ((is-reassigned b8) (new-id "nn::hid::NpadIdType"))
+  (hid-layout)
+  (setq is-reassigned 0 new-id id)
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 134 "SetNpadAnalogStickUseCenterClamp"
+  :args ((use-center-clamp b8) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 135 "SetNpadCaptureButtonAssignment"
+  :args ((style "nn::hid::NpadStyleSet") (aruid aruid) (buttons u64))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 136 "ClearNpadCaptureButtonAssignment"
+  :args ((aruid aruid))
+  :stub t)
+
+;; a linear resonant actuator on each side
+(defipc-command "nn::hid::IHidServer" 200 "GetVibrationDeviceInfo"
+  :args ((handle "nn::hid::VibrationDeviceHandle"))
+  :outs ((info "nn::hid::VibrationDeviceInfo"))
+  (out-put info 4 1)
+  (out-put (+ info 4) 4 (+ 1 (ldb (byte 1 16) handle)))
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 201 "SendVibrationValue"
+  :args ((handle "nn::hid::VibrationDeviceHandle") (value "nn::hid::VibrationValue") (aruid aruid))
+  (hid-vibrate handle value) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 202 "GetActualVibrationValue"
+  :args ((handle "nn::hid::VibrationDeviceHandle") (aruid aruid))
+  :outs ((value "nn::hid::VibrationValue"))
+  (let ((m (hid-motor-index handle)))
+    (declare (type (unsigned-byte 32) m))
+    (dotimes (i 4)
+      (out-put (+ value (* 4 i)) 4
+               (cond ((< m 2) (aref *hid-vibration* (+ (* 4 m) i)))
+                     ((= i 1) #x43200000) ((= i 3) #x43A00000) (t 0)))))
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 203 "CreateActiveVibrationDeviceList"
+  :out-objects ((list "nn::hid::IActiveVibrationDeviceList"))
+  (let ((o (obj-new (iface-of "nn::hid::IActiveVibrationDeviceList") (aref *obj-name* self))))
+    (declare (type (unsigned-byte 32) o))
+    (if (= o obj-max) rc-out-of-handles (progn (setq list (+ o 1)) rc-ok))))
+
+(defipc-command "nn::hid::IHidServer" 204 "PermitVibration"
+  :args ((permitted b8))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 205 "IsVibrationPermitted"
+  :outs ((permitted b8))
+  (setq permitted 1) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 206 "SendVibrationValues"
+  :args ((aruid "nn::applet::AppletResourceUserId"))
+  :buffers ((handles #x9 (bytes 4)) (values #x9 (bytes #x10)))
+  (dotimes (i (min (floor handles-size 4) (floor values-size 16)))
+    (hid-vibrate (wr32 (+ handles (* 4 i))) (+ values (* 16 i))))
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 207 "SendVibrationGcErmCommand"
+  :args ((handle "nn::hid::VibrationDeviceHandle") (aruid aruid) (command "nn::hid::VibrationGcErmCommand"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 208 "GetActualVibrationGcErmCommand"
+  :args ((handle "nn::hid::VibrationDeviceHandle") (aruid aruid))
+  :outs ((command "nn::hid::VibrationGcErmCommand"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 209 "BeginPermitVibrationSession"
+  :args ((aruid "nn::applet::AppletResourceUserId"))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 210 "EndPermitVibrationSession"
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 211 "IsVibrationDeviceMounted"
+  :args ((handle "nn::hid::VibrationDeviceHandle") (aruid aruid))
+  :outs ((mounted b8))
+  (setq mounted (if (< (hid-motor-index handle) 2) 1 0)) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 212 "SendVibrationValueInBool"
+  :args ((value b8) (handle "nn::hid::VibrationDeviceHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 214 "SendVibrationValuesWithMode"
+  :args ((mode u16) (aruid "nn::applet::AppletResourceUserId"))
+  :buffers ((handles #x9 (bytes 4)) (values #x9 (bytes #x10)))
+  (dotimes (i (min (floor handles-size 4) (floor values-size 16)))
+    (hid-vibrate (wr32 (+ handles (* 4 i))) (+ values (* 16 i))))
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 300 "ActivateConsoleSixAxisSensor"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 301 "StartConsoleSixAxisSensor"
+  :args ((handle "nn::hid::ConsoleSixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 302 "StopConsoleSixAxisSensor"
+  :args ((handle "nn::hid::ConsoleSixAxisSensorHandle") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 303 "ActivateSevenSixAxisSensor"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 304 "StartSevenSixAxisSensor"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 305 "StopSevenSixAxisSensor"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 306 "InitializeSevenSixAxisSensor"
+  :args ((aruid aruid) (tmem1-size u64) (tmem2-size u64))
+  :handles ((tmem1 copy) (tmem2 copy))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 307 "FinalizeSevenSixAxisSensor"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 308 "SetSevenSixAxisSensorFusionStrength"
+  :args ((strength f32) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 309 "GetSevenSixAxisSensorFusionStrength"
+  :args ((aruid aruid))
+  :outs ((strength f32))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 310 "ResetSevenSixAxisSensorTimestamp"
+  :args ((aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 400 "IsUsbFullKeyControllerEnabled"
+  :outs ((enabled b8))
+  :stub t)
+
+;; Palma (no hardware accessory attached; operations complete cleanly with zeroed data)
+(defipc-command "nn::hid::IHidServer" 500 "GetPalmaConnectionHandle"
+  :args ((id "nn::hid::NpadIdType") (aruid aruid))
+  :outs ((handle "nn::hid::PalmaConnectionHandle"))
+  (let ((e (hid-entry id)))
+    (declare (type (unsigned-byte 32) e))
+    (if (>= e hid-entries)
+        rc-hid-invalid-npad-id
+        (progn (setq handle (+ e 1)) rc-ok))))
+
+(defipc-command "nn::hid::IHidServer" 501 "InitializePalma"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (if (>= (hid-palma-slot handle) hid-entries) rc-hid-invalid-npad-id rc-ok))
+
+(defipc-command "nn::hid::IHidServer" 502 "AcquirePalmaOperationCompleteEvent"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  :out-handles ((event copy))
+  (let ((slot (hid-palma-slot handle)))
+    (declare (type (unsigned-byte 32) slot))
+    (if (>= slot hid-entries)
+        rc-hid-invalid-npad-id
+        (let ((ev (hid-palma-ensure-event slot)))
+          (declare (type (unsigned-byte 32) ev))
+          (if (= ev event-max)
+              rc-out-of-handles
+              (progn (setq event (event-new-handle ev)) (if (= event 0) rc-out-of-handles rc-ok)))))))
+
+(defipc-command "nn::hid::IHidServer" 503 "GetPalmaOperationInfo"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  :buffers ((data #x6))
+  :outs ((operation-type "nn::hid::PalmaOperationType"))
+  (let ((slot (hid-palma-slot handle)))
+    (declare (type (unsigned-byte 32) slot))
+    (if (>= slot hid-entries)
+        rc-hid-invalid-npad-id
+        (let ((ev (aref *hid-palma-ev* slot)))
+          (declare (type (unsigned-byte 32) ev))
+          (when (< ev event-max) (event-clear ev))
+          (when (/= data 0) (dotimes (i (min data-size #x140)) (ww8 (+ data i) 0)))
+          (setq operation-type (aref *hid-palma-op* slot))
+          rc-ok))))
+
+(defipc-command "nn::hid::IHidServer" 504 "PlayPalmaActivity"
+  :args ((handle "nn::hid::PalmaConnectionHandle") (activity u64))
+  (hid-palma-complete handle 0))
+
+(defipc-command "nn::hid::IHidServer" 505 "SetPalmaFrModeType"
+  :args ((handle "nn::hid::PalmaConnectionHandle") (mode "nn::hid::PalmaFrModeType"))
+  (hid-palma-complete handle 1))
+
+(defipc-command "nn::hid::IHidServer" 506 "ReadPalmaStep"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (hid-palma-complete handle 2))
+
+(defipc-command "nn::hid::IHidServer" 507 "EnablePalmaStep"
+  :args ((enabled b8) (handle "nn::hid::PalmaConnectionHandle"))
+  (let ((slot (hid-palma-slot handle)))
+    (declare (type (unsigned-byte 32) slot))
+    (when (< slot hid-entries) (setf (aref *hid-palma-step* slot) (if (= enabled 0) 0 1))))
+  (hid-palma-complete handle 3))
+
+(defipc-command "nn::hid::IHidServer" 508 "ResetPalmaStep"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (hid-palma-complete handle 4))
+
+(defipc-command "nn::hid::IHidServer" 509 "ReadPalmaApplicationSection"
+  :args ((handle "nn::hid::PalmaConnectionHandle") (offset u64) (size u64))
+  (hid-palma-complete handle 5))
+
+(defipc-command "nn::hid::IHidServer" 510 "WritePalmaApplicationSection"
+  :args ((handle "nn::hid::PalmaConnectionHandle") (offset u64) (size u64))
+  :buffers ((data #x19 (bytes #x100)))
+  (hid-palma-complete handle 6))
+
+(defipc-command "nn::hid::IHidServer" 511 "ReadPalmaUniqueCode"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (hid-palma-complete handle 7))
+
+(defipc-command "nn::hid::IHidServer" 512 "SetPalmaUniqueCodeInvalid"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (hid-palma-complete handle 8))
+
+(defipc-command "nn::hid::IHidServer" 513 "WritePalmaActivityEntry"
+  :args ((handle "nn::hid::PalmaConnectionHandle") (unknown u64) (rgb-led-pattern-index u64)
+         (wave-set "nn::hid::PalmaWaveSet") (wave-index u64))
+  (hid-palma-complete handle 9))
+
+(defipc-command "nn::hid::IHidServer" 514 "WritePalmaRgbLedPatternEntry"
+  :args ((handle "nn::hid::PalmaConnectionHandle") (unknown u64))
+  :buffers ((pattern #x5))
+  (hid-palma-complete handle 10))
+
+(defipc-command "nn::hid::IHidServer" 515 "WritePalmaWaveEntry"
+  :args ((handle "nn::hid::PalmaConnectionHandle") (wave-set "nn::hid::PalmaWaveSet") (unknown u64) (tmem-size u64)
+         (size u64))
+  :handles ((tmem copy))
+  (hid-palma-complete handle 11))
+
+(defipc-command "nn::hid::IHidServer" 516 "SetPalmaDataBaseIdentificationVersion"
+  :args ((version i32) (handle "nn::hid::PalmaConnectionHandle"))
+  (let ((slot (hid-palma-slot handle)))
+    (declare (type (unsigned-byte 32) slot))
+    (when (< slot hid-entries) (setf (aref *hid-palma-db-ver* slot) version)))
+  (hid-palma-complete handle 13))
+
+(defipc-command "nn::hid::IHidServer" 517 "GetPalmaDataBaseIdentificationVersion"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (hid-palma-complete handle 12))
+
+(defipc-command "nn::hid::IHidServer" 518 "SuspendPalmaFeature"
+  :args ((features "nn::hid::PalmaFeature") (handle "nn::hid::PalmaConnectionHandle"))
+  (hid-palma-complete handle 14))
+
+(defipc-command "nn::hid::IHidServer" 519 "GetPalmaOperationResult"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (if (>= (hid-palma-slot handle) hid-entries) rc-hid-invalid-npad-id rc-ok))
+
+(defipc-command "nn::hid::IHidServer" 520 "ReadPalmaPlayLog"
+  :args ((unknown u16) (handle "nn::hid::PalmaConnectionHandle"))
+  (hid-palma-complete handle 15))
+
+(defipc-command "nn::hid::IHidServer" 521 "ResetPalmaPlayLog"
+  :args ((unknown u16) (handle "nn::hid::PalmaConnectionHandle"))
+  (hid-palma-complete handle 16))
+
+(defipc-command "nn::hid::IHidServer" 522 "SetIsPalmaAllConnectable"
+  :args ((all-connectable b8) (aruid aruid))
+  (setq *hid-palma-all-conn* (if (= all-connectable 0) 0 1)) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 523 "SetIsPalmaPairedConnectable"
+  :args ((paired-connectable b8) (aruid aruid))
+  (setq *hid-palma-paired-conn* (if (= paired-connectable 0) 0 1)) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 524 "PairPalma"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (if (>= (hid-palma-slot handle) hid-entries) rc-hid-invalid-npad-id rc-ok))
+
+(defipc-command "nn::hid::IHidServer" 525 "SetPalmaBoostMode"
+  :args ((boost b8))
+  (setq *hid-palma-boost* (if (= boost 0) 0 1)) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 526 "CancelWritePalmaWaveEntry"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  (if (>= (hid-palma-slot handle) hid-entries) rc-hid-invalid-npad-id rc-ok))
+
+(defipc-command "nn::hid::IHidServer" 527 "EnablePalmaBoostMode"
+  :args ((boost b8) (aruid aruid))
+  (setq *hid-palma-boost* (if (= boost 0) 0 1)) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 528 "GetPalmaBluetoothAddress"
+  :args ((handle "nn::hid::PalmaConnectionHandle"))
+  :outs ((address "nn::hid::BtdrvAddress"))
+  (if (>= (hid-palma-slot handle) hid-entries)
+      rc-hid-invalid-npad-id
+      (progn (out-put address 6 0) rc-ok)))
+
+(defipc-command "nn::hid::IHidServer" 529 "SetDisallowedPalmaConnection"
+  :args ((aruid aruid))
+  :buffers ((addresses #x9 (bytes 6)))
+  rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 1000 "SetNpadCommunicationMode"
+  :args ((aruid aruid) (mode "nn::hid::NpadCommunicationMode"))
+  (setq *hid-comm-mode* mode) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 1001 "GetNpadCommunicationMode"
+  :outs ((mode "nn::hid::NpadCommunicationMode"))
+  (setq mode *hid-comm-mode*) rc-ok)
+
+(defipc-command "nn::hid::IHidServer" 1002 "SetTouchScreenConfiguration"
+  :args ((config "nn::hid::TouchScreenConfigurationForNx") (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 1003 "IsFirmwareUpdateNeededForNotification"
+  :args ((unknown i32) (aruid aruid))
+  :outs ((needed b8))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 1004 "SetTouchScreenResolution"
+  :args ((width i32) (height i32) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 3110 "InitializeJcms"
+  :args ((aruid aruid) (size u64))
+  :handles ((tmem copy)))
+
+(defipc-command "nn::hid::IHidServer" 3111 "FinalizeJcms"
+  :args ((aruid aruid)))
+
+(defipc-command "nn::hid::IHidServer" 3112 "StartJcms"
+  :args ((handle u32) (aruid aruid)))
+
+(defipc-command "nn::hid::IHidServer" 3113 "StopJcms"
+  :args ((handle u32) (aruid aruid)))
+
+(defipc-command "nn::hid::IHidServer" 3130 "InitializeNmouse"
+  :args ((unknown u8) (width i32) (height i32) (aruid aruid) (size u64))
+  :handles ((tmem copy)))
+
+(defipc-command "nn::hid::IHidServer" 3131 "FinalizeNmouse"
+  :args ((aruid aruid)))
+
+(defipc-command "nn::hid::IHidServer" 3132 "SetNmousePointerRanges"
+  :args ((width i32) (height i32) (aruid aruid)))
+
+(defipc-command "nn::hid::IHidServer" 3133 "GetNmousePointerRanges"
+  :args ((aruid aruid))
+  :outs ((width i32) (height i32)))
+
+(defipc-command "nn::hid::IHidServer" 3135 "EnableShowingCursor"
+  :args ((enable b8) (aruid aruid)))
+
+(defipc-command "nn::hid::IHidServer" 3136 "SetNmouseButtonConfigJoyLeftJcms"
+  :args ((aruid aruid) (config u64))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 3137 "SetNmouseButtonConfigJoyRightJcms"
+  :args ((aruid aruid) (config u64))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 3138 "SetMergedNmouseSourceTypes"
+  :args ((types u32) (aruid aruid))
+  :stub t)
+
+(defipc-command "nn::hid::IHidServer" 3139 "InitializeNmouse2"
+  :args ((pointer-type u8) (width i32) (height i32) (unknown u32) (aruid aruid) (size u64))
+  :handles ((tmem copy)))
+
+(defipc-command "nn::hid::IHidServer" 3140 "SetNmousePointerPosition"
+  :args ((x i32) (y i32) (aruid aruid) (handle u64)))
+
+(defipc-command "nn::hid::IHidServer" 3141 "EnableNmousePointer"
+  :args ((enable b8) (aruid aruid) (handle u64)))
+
+(defipc-command "nn::hid::IHidServer" 3150 "SetMouseLibraryVersion"
+  :args ((version u64) (aruid aruid)))
+
+(defipc-command "nn::hid::IAppletResource" 0 "GetSharedMemoryHandle"
+  :out-handles ((shared-memory copy))
+  (hid-shm-handle shared-memory *hid-shm*))
+
+;;; the commands with no body here
+
+(defipc-command "nn::hid::IActiveVibrationDeviceList" 0 "ActivateVibrationDevice"
+  :args ((handle "nn::hid::VibrationDeviceHandle"))
+  :stub t)

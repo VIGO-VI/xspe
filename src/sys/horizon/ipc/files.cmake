@@ -10,7 +10,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/hipc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cmif.lisp
     ${CMAKE_CURRENT_LIST_DIR}/iface.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/gen/ifaces.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/ifaces.lisp)
 # the services' bodies (src/sys/horizon/service), before the dispatch
 include(${CMAKE_CURRENT_LIST_DIR}/../service/files.cmake)
 list(APPEND XSPE_LISP

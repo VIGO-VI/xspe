@@ -442,15 +442,21 @@
 (defhle "libSceMove" "sceMoveTerm" () 0)
 
 ;;; ---- audio out (libSceAudioOut) ---------------------------------------------------------------------
-;;; Ports by handle (1..8): their grain (samples per output call) and rate. An output call sleeps for
-;;; its buffer's time (grain / rate), which is what paces a game's mixer thread; the samples are not
-;;; played yet (TODO: to the host's audio sink, hosts.lisp's host-audio-block)
+;;; Ports by handle (1..8): their grain (samples per output call), rate, type and format (the low
+;;; byte of the open's param: 0..2 s16 mono, stereo, 8 channels, 3..5 the same in float, 6 and 7 s16
+;;; and float 8 channels in the standard order, as [KYTYPS5] src/libs/audio.cpp AudioOutOpen reads
+;;; it). An output call sleeps for its buffer's time (grain / rate), which is what paces a game's
+;;; mixer thread; the samples are not played yet (TODO: to the host's audio sink, hosts.lisp's
+;;; host-audio-block). The port state and pad speaker calls are audio.lisp's. Error codes as
+;;; [KYTYPS5] src/libs/errno.h (INVALID_PORT #x80260003; #x80260004 is INVALID_POINTER)
 
-(declaim (type (simple-array u32 (9)) *aout-grain* *aout-rate*))
+(declaim (type (simple-array u32 (9)) *aout-grain* *aout-rate* *aout-type* *aout-format*))
 (defparameter *aout-grain* (make-array 9 :element-type 'u32 :initial-element 0))
 (defparameter *aout-rate* (make-array 9 :element-type 'u32 :initial-element 0))
+(defparameter *aout-type* (make-array 9 :element-type 'u32 :initial-element 0))
+(defparameter *aout-format* (make-array 9 :element-type 'u32 :initial-element 0))
 (defconstant +aout-error-port-full+ #x80260005)
-(defconstant +aout-error-invalid-port+ #x80260004)
+(defconstant +aout-error-invalid-port+ #x80260003)
 
 (defhle "libSceAudioOut" "sceAudioOutInit" () 0)
 (defhle "libSceAudioOut" "sceAudioOutOpen" (user type index len freq param)
@@ -458,7 +464,8 @@
     (dotimes (k 8) (when (and (= h 0) (= (aref *aout-grain* (+ k 1)) 0)) (setq h (+ k 1))))
     (if (= h 0)
         +aout-error-port-full+
-        (progn (setf (aref *aout-grain* h) (max 1 (wrap 32 len)) (aref *aout-rate* h) (max 1 (wrap 32 freq)))
+        (progn (setf (aref *aout-grain* h) (max 1 (wrap 32 len)) (aref *aout-rate* h) (max 1 (wrap 32 freq))
+                     (aref *aout-type* h) (wrap 32 type) (aref *aout-format* h) (logand param #xFF))
                h))))
 (defhle "libSceAudioOut" "sceAudioOutClose" (h)
   (if (and (>= h 1) (<= h 8)) (progn (setf (aref *aout-grain* h) 0) 0) +aout-error-invalid-port+))

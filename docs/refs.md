@@ -5826,6 +5826,11 @@ code is never translated or copied. Cite the file and the commit.
   libSceAgcDriver's AGR submission (`libSceAgcDriver/Submit/src/Dcb.cpp`)
   and its resource registry's result (`Resource/src/Registration.cpp`)
   (src/sys/ps5/hle/agc.lisp, agcacb.lisp, agcdcb.lisp).
+  At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (the checkout read for these): the audio
+  libraries' checks and codes (src/sys/ps5/hle/aout2.lisp, src/sys/orbis/hle/audio.lisp):
+  `core/libs/prx/libSceAudioOut/src/AudioOut.cpp` (sceAudioOut2Initialize's ALREADY_INITIALIZED,
+  sceAudioOutGetPortState's null state, sceAudioOutSetMixLevelPadSpk), and
+  `core/libs/prx/libSceAudioIn/Export.cpp` (the open's checks, a port without a device).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -5930,6 +5935,12 @@ code is never translated or copied. Cite the file and the commit.
   DISPATCH_INDIRECT, the indirect draws' registers and COPY_DATA's reference
   clock (`src/graphics/guest_gpu/command_processor/pm4Handlers.cpp`)
   (src/isa/pm4/packet.lisp).
+  The audio libraries (src/sys/ps5/hle/aout2.lisp, src/sys/orbis/hle/audio.lisp, ajm.lisp,
+  avplay.lisp): libSceAudioOut2's structures, error codes, defaults, port handles and queue model
+  (`src/libs/libAudio2.cpp`); audio out's port state and routes, audio in's checks and silent state
+  (`src/libs/audio.cpp`, `src/libs/audio_internal.h`, `src/libs/errno.h`); libSceAjm's batch,
+  job and sideband layouts, flags and codes (`src/libs/ajm.cpp`, `src/libs/ajm/*.h`);
+  libSceAvPlayer's structures, events, codes and per-call checks (`src/libs/avPlayer.cpp`).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc

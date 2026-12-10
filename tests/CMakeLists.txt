@@ -189,6 +189,7 @@ function(xspe_eval_test name)
 endfunction()
 xspe_eval_test(core_isa ${XSPE_CORE} ${xspe_tests}/core/isa.lisp)
 xspe_eval_test(core_call ${XSPE_CORE} ${xspe_tests}/core/call.lisp)
+xspe_eval_test(core_sigmatch ${XSPE_CORE} ${xspe_tests}/core/sigmatch.lisp)
 add_test(NAME core_call_err_missing
     COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${xspe_tests}/core/callerr_missing.lisp)
 set_tests_properties(core_call_err_missing PROPERTIES WILL_FAIL FALSE

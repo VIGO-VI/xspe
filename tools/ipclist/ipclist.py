@@ -38,6 +38,10 @@ prototype (src/sys/xsx/gen/exports.lisp):
   (defxdll "DLL" ("NAME" ORDINAL :ret TYPE :args (...)) ...)
   (defxhle "DLL" "NAME" [:ret TYPE :args (...)] BODY...)   (defxhle ("DLL" ...) "NAME" ...)   (defxhle-todo "DLL" ...)
 
+and the PS1 BIOS's (src/sys/ps1/bios/decl.lisp), ABI :mips-o32, via :address (syscall-like: entry and number):
+
+  (defbios :a|:b|:c NUMBER-OR-NUMBERS "NAME" :ret TYPE :args (...) BODY...)
+
 (the older forms, (defhle LIB NAME (PARAMS) ...), give :u64 arguments and result; a defhle-todo name with no
 prototype is not a declaration).
 
@@ -342,6 +346,10 @@ def collect(dirs):
                                 p, rest = plist(items[i:])
                                 i = len(items) - len(rest)
                                 hle_decl(":win64", name, p, None, Sym(":IMPORT"))
+                    elif head == "DEFBIOS" and len(form) > 3 and isinstance(form[3], str):
+                        # the PS1 BIOS (src/sys/ps1/bios/decl.lisp): table, number(s), name, prototype
+                        p, _ = plist(form[4:])
+                        hle_decl(":mips-o32", form[3], p, None, Sym(":ADDRESS"))
                     elif head in ("DEFVHLE", "DEFVHLE-NID"):
                         name, rest = (form[1], form[2:]) if head == "DEFVHLE" else (form[2], form[3:])
                         if not isinstance(name, str) or isinstance(name, Sym):

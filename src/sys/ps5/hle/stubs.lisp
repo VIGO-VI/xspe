@@ -4567,32 +4567,7 @@
 (defhle-todo "libSceTextToSpeech"
   "#6ZLFpZLuqEk" :ret :i32 :args ((id :u32))
   "#L-pHC7qtEug" :ret :i32 :args ((id :u32) (status :addr))
-  "sceTextToSpeechCancelImpl" :ret :i32 :args ((id :u32))
-  "sceTextToSpeechCloseImpl" :ret :i32 :args ((id :u32))
-  "sceTextToSpeechGetStatusImpl" :ret :i32 :args ((id :u32) (status :addr))
-  "sceTextToSpeechInitImpl" :ret :i32 :args ((id :u32) (parameter :addr))
-  "sceTextToSpeechOpenImpl" :ret :i32 :args ((id :u32))
-  "sceTextToSpeechPauseImpl" :ret :i32 :args ((id :u32))
-  "sceTextToSpeechResumeImpl" :ret :i32 :args ((id :u32))
-  "sceTextToSpeechSpeakContinuousImpl" :ret :i32 :args ((id :i32))
-  "sceTextToSpeechSpeakImpl" :ret :i32 :args ((id :u32))
-  "sceTextToSpeechTermImpl" :ret :i32 :args ((id :u32)))
-
-(defhle-todo "libSceTextToSpeech2"
-  "sceTextToSpeech2Cancel" :ret :i32 :args ()
-  "sceTextToSpeech2Close" :ret :i32 :args ()
-  "sceTextToSpeech2ConvertTextInt" :ret :i32 :args ()
-  "sceTextToSpeech2GetAudioInt" :ret :i32 :args ()
-  "sceTextToSpeech2GetSpeechStatus" :ret :i32 :args ((status :addr))
-  "sceTextToSpeech2GetSystemStatus" :ret :i32 :args ((status :addr))
-  "sceTextToSpeech2Initialize" :ret :i32 :args ((param :addr))
-  "sceTextToSpeech2InitializeInt" :ret :i32 :args ()
-  "sceTextToSpeech2Open" :ret :i32 :args ((parameter :addr))
-  "sceTextToSpeech2OpenInt" :ret :i32 :args ()
-  "sceTextToSpeech2RegisterTextConversionItem" :ret :i32 :args ()
-  "sceTextToSpeech2Speak" :ret :i32 :args ((parameter :addr))
-  "sceTextToSpeech2SynthesizeInt" :ret :i32 :args ()
-  "sceTextToSpeech2Terminate" :ret :i32 :args ())
+  "sceTextToSpeechGetStatusImpl" :ret :i32 :args ((id :u32) (status :addr)))
 
 (defhle-todo "libSceUlt"
   "_sceUltConditionVariableCreate" :ret :i32 :args ((condition :addr) (name-arg :addr) (mutex :addr) (opt-param :addr) (build-version :u32))

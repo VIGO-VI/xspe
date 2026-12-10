@@ -454,6 +454,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      console's are larger, *unverified*); a JPEG is decoded by the media host (none in a build without one:
      DECODE_ERROR); a PNG is written with deflate.lisp's fixed codes and filter 0 unless one filter is forced, so its
      bytes are not the console's; a JPEG encode is refused with DATA_OVERFLOW (no JPEG encoder in the kit).
+   - libSceTextToSpeech2: KytyPS5's 0 for Initialize, Open, Cancel, GetSpeechStatus (status 0 written, *unverified*);
+     Close and Terminate 0 with them (*unverified*; AnyPS5 EOPNOTSUPP); Speak and GetSystemStatus EOPNOTSUPP
+     (AnyPS5), nothing spoken. libSceTextToSpeech: AnyPS5's answers of a console with no speech server (INVALID_ID /
+     NOT_INITIALIZED); GetStatusImpl stays a todo (AnyPS5 has no body past its checks).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

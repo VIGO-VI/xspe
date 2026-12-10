@@ -5887,6 +5887,18 @@ code is never translated or copied. Cite the file and the commit.
   `core/libs/prx/<library>` declares in its `include` headers, and the NIDs of
   its functions known by NID only (`*Unknown_<nid>_nid_no_patch`,
   `*Inventory_<nid>_nid_no_patch`); names and library names only.
+  For the Unity plugins' imports: sceNetInetNtop's, sceNetResolverStartAton's,
+  sceNetSocketAbort's and sceNetGetSockInfo's checks and SceNetSockInfo's layout
+  (`core/libs/prx/libSceNet/Export.cpp`); sceNetCtlGetNatInfo's and sceNetCtlInit's checks
+  (`core/libs/prx/libSceNetCtl/Export.cpp`); libSceNpManager's request ids, callback limits and
+  codes (`core/libs/prx/libSceNpManager/Export.cpp`); libSceNpWebApi2's push-event checks
+  (`core/libs/prx/libSceNpWebApi2/Export.cpp`); libSceNpCommerce's DialogOpen2 checks, its result and
+  the PS Store icon calls (`core/libs/prx/libSceNpCommerce/Export.cpp`,
+  `core/libs/prx/libSceCommonDialog/CommonDialog.hpp`); libSceNpSessionSignaling's contexts, ids and
+  codes (`core/libs/prx/libSceNpSessionSignaling/Export.cpp`, `include/Api.hpp`); libSceNpUtility's
+  bandwidth test (`core/libs/prx/libSceNpUtility/Export.cpp`); libSceNpEntitlementAccess's service
+  calls (`core/libs/prx/libSceNpEntitlementAccess/Export.cpp`); libSceNpTrophy2's reward icon, trophy
+  list and unlock callbacks (`core/libs/prx/libSceNpTrophy2/src/Context.cpp`, `GameInfo.cpp`).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -6024,6 +6036,20 @@ code is never translated or copied. Cite the file and the commit.
   (src/sys/orbis/gen/nids.lisp, tools/onidgen): the libraries (`LIB_NAME`) and
   NIDs (`LIB_FUNC`) of `src/libs/*.cpp` that AnyPS5's headers do not give;
   names and NIDs only.
+  For the Unity plugins' imports: sceNetNtohs, sceNetCtlGetNatInfo's layout, libSceNpManager's
+  requests, callbacks and premium check (`src/libs/libNet.cpp`, `src/libs/network.cpp`);
+  libSceNpWebApi2's push-event ids (`src/libs/libNpWebApi2.cpp`); libSceNpAuth's requests, parameters
+  and codes (`src/libs/libNpAuth.cpp`); libSceNpCommerce's dialog and codes
+  (`src/libs/libNpCommerce.cpp`); libSceNpGameIntent's structures and codes
+  (`src/libs/libNpGameIntent.cpp`); libSceNpEntitlementAccess's structures, checks and codes
+  (`src/libs/libNpEntitlementAccess.cpp`); libSceNpTrophy2's structures, codes, the trophy package's
+  container and files, the progress points (`src/libs/libTrophy.cpp`, `src/common/trophies.cpp`,
+  `src/common/trophies.h`) and libSceNpUniversalDataSystem's calls and its trophy events
+  (`src/libs/libTrophy.cpp`) (src/sys/orbis/hle/np.lisp, npmisc.lisp, npent.lisp, trophy2.lisp,
+  npuds.lisp); the APR path calls with a prefix or a result per path and sceKernelAprGetFileStat
+  (`src/libs/libAmpr.cpp`) (src/sys/ps5/hle/kapr.lisp); scePthreadGetname and scePthreadRename
+  (`src/kernel/pthread.cpp`), sceKernelQueryMemoryProtection (`src/kernel/memory.cpp`),
+  sceKernelCheckReachability (`src/kernel/fileSystem.cpp`) (thread.lisp, posix.lisp).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc

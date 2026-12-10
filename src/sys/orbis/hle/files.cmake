@@ -53,6 +53,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/rudp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fiber.lisp
     ${CMAKE_CURRENT_LIST_DIR}/razor.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ult.lisp
     ${CMAKE_CURRENT_LIST_DIR}/np.lisp
     ${CMAKE_CURRENT_LIST_DIR}/npmisc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/npent.lisp

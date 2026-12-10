@@ -466,6 +466,13 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      tuning values are not kept; ResetPort resets no device; SetBitRate/UpdatePort answer ARGUMENT_INVALID where
      AnyPS5 stops on a non-voice port, an unknown bitrate or a changed type, GetResourceInfo for an unknown
      application type (*unverified*); EnableChat/DisableChat stay todo (no chat behaviour in either source).
+   - libSceUlt (ult.lisp): AnyPS5's answers (work-area sizes, the 128-byte mutex option block with its attribute
+     at 16) where KytyPS5 differs, but a negative initial semaphore count is RANGE (KytyPS5); every option-block
+     initializer writes the header and build version (AnyPS5 only for the mutex's and runtime's), *unverified*;
+     an ulthread is a scheduler thread on its own default stack (the context given is not used) and a runtime has
+     no worker threads; at most 1024 objects (AGAIN past them); a queue's data live in its pool's work area (the
+     kernel heap when none is given); a condition wait with a recursively held mutex, or any wait inside a
+     guest-call, is refused; info records list waiting pthreads only, an ulthread owner by its address (type 2).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

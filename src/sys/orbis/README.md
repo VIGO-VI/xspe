@@ -43,6 +43,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/tts.lisp` | TextToSpeech: no speech server (each call checks its id and refuses) |
 | `hle/vdecsw.lisp` | libSceVdecsw: compute queues and AVC decoders made and fed, no picture (DECODE_PENDING) |
 | `hle/voice.lisp` | libSceVoice: 128 ports made, connected, muted and paused; no microphone, nothing read |
+| `hle/ult.lisp` | libSceUlt: ulthreads (threads of the scheduler, joined for their status), its mutexes, condition variables, semaphores, reader-writer locks, waiting-queue and queue-data pools and queues (the data in the pool's work area), the info calls; the objects kept by address in a table of 1024 |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
 ## Writing an HLE function

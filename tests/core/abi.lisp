@@ -16,3 +16,8 @@
 (format t "hosts: ~(~{~A~^ ~}~)~%" (mapcar #'abi-of-host '(:x86-64 :i386 :a64)))
 (format t "abi-dwarf sysv-x86-64 :sp ~D, abi-number aapcs64 :link ~D~%"
         (abi-dwarf sysv-x86-64 :sp) (abi-number aapcs64 :link))
+;; none: no facts, so nothing a register map, a hook or the stack would take
+(format t "none: sp ~A, fp ~A, link ~A, args ~A, results ~A, callee-saved ~A, fixed ~A, align ~A~%"
+        (abi 'none :sp) (abi 'none :fp) (abi 'none :link) (abi-args 'none :int) (abi-results 'none :int)
+        (abi 'none :callee-saved) (abi-fixed-regs 'none) (abi 'none :align))
+(format t "a build model that names no ABI: ~(~A~)~%" (abi-of-build))

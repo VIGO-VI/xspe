@@ -89,7 +89,9 @@ recompiler tests for a console by name. The declaration is in two parts, in the 
 
 * `XSPE_MACHINE_ABI`, the calling convention its programs are compiled to, a name of `src/core/abi.lisp` (`defabi`:
   the stack pointer, its alignment, the red zone, the frame pointer and whether a compiler may omit it, the link,
-  the argument, result, callee-saved and reserved registers). The build model's `:abi`.
+  the argument, result, callee-saved and reserved registers). The build model's `:abi`. A machine whose programs
+  follow no convention (hand-written assembly: the 2600, the NES, the Game Boy, the Mega Drive) names `none`, and so
+  does one that names nothing: no fact, so no direct stack, no `:stack-host`, generic everywhere.
 * `XSPE_MACHINE_STACK_RAM`, the RAM a stack lives in, mapped directly: `0xBASE+0xSIZE` ranges, SIZE a power of two
   and BASE a multiple of it, guest addresses BASE.. being guest memory's offsets `address AND (SIZE - 1)`. The build
   model's `:stack-ram`. A machine that gives none keeps the generic way.

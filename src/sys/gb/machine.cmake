@@ -14,3 +14,5 @@ set(XSPE_MACHINE_CPU gbsm83)
 # the four sound channels, the GBA's too (src/dev/psg)
 set(XSPE_MACHINE_BASE dev/psg)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# its programs follow no calling convention (hand-written assembly): src/core/abi.lisp's none, no facts
+set(XSPE_MACHINE_ABI none)

@@ -19,4 +19,6 @@ aapcs32 (A32): sp R13 = 13, dwarf 13, align 8, red zone 0; fp NIL; link R14
 the integer arguments by number (sysv-x86-64): 7 6 2 1 8 9
 hosts: sysv-x86-64 sysv-i386 aapcs64
 abi-dwarf sysv-x86-64 :sp 7, abi-number aapcs64 :link 30
+none: sp NIL, fp NIL, link NIL, args NIL, results NIL, callee-saved NIL, fixed NIL, align NIL
+a build model that names no ABI: none
 [exit 0]

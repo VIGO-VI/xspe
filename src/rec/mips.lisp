@@ -807,7 +807,7 @@
 (defmacro rec-sp-reg ()
   "the guest's stack pointer, its ABI's (src/core/abi.lisp: the build's XSPE_MACHINE_ABI), a constant"
   (let ((abi (abi-of-build)))
-    (if abi (abi-reg-number abi (abi abi :sp)) 0)))
+    (if (abi abi :sp) (abi-reg-number abi (abi abi :sp)) 0)))
 
 (defmacro rec-sp-align ()
   "the alignment of the stack pointer the run loop checks: the widest access a block makes directly, a GPR's

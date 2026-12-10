@@ -1059,7 +1059,7 @@ if(XSPE_MACHINE_DISPLAY_FOURCC)
     set(xspe_display_fourcc "#x${b3}${b2}${b1}${b0}")
 endif()
 # :abi, the calling convention the machine's programs are compiled to (XSPE_MACHINE_ABI in its machine.cmake: a
-# name of src/core/abi.lisp's DEFABI), nil for a machine that names none; :stack-ram, the RAM a well-behaved stack
+# name of src/core/abi.lisp's DEFABI), none (no facts) for a machine that names none; :stack-ram, the RAM a well-behaved stack
 # lives in, mapped directly (XSPE_MACHINE_STACK_RAM: BASE+SIZE ranges in hex, each SIZE a power of two and BASE a
 # multiple of it; docs/relaxations.md, "The guest stack is always ours"), nil for none: the recompiler then never
 # addresses the stack directly
@@ -1069,7 +1069,7 @@ if(XSPE_MACHINE_ABI)
     endif()
     set(xspe_abi_lisp ":${XSPE_MACHINE_ABI}")
 else()
-    set(xspe_abi_lisp "nil")
+    set(xspe_abi_lisp ":none")
 endif()
 # the direct stack (docs/relaxations.md, "The guest stack is always ours"): on in hle, which takes the programs'
 # conventions as given, off in mle and lle, which run the console's own system code on its terms; -DXSPE_DIRECT_STACK

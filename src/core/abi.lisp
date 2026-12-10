@@ -31,6 +31,13 @@
 ;;;;
 ;;;; Only the facts somebody reads are declared; a key an ABI does not
 ;;;; give is nil. Each ABI cites the document it is read from (docs/refs.md).
+;;;;
+;;;; The ABI `none` gives no fact at all: a machine whose programs follow no
+;;;; convention (hand-written assembly: the NES, the Game Boy, the Mega Drive
+;;;; ...) names it, and so does every machine that names none. Whatever asks
+;;;; an ABI takes its nils as "nothing known" and stays generic: no stack
+;;;; pointer (no direct stack, no :stack-host register), no frame pointer,
+;;;; no argument, result or callee-saved register, nothing reserved.
 
 (in-package :core)
 
@@ -91,8 +98,8 @@
                         (mapcar #'second (abi name :reserved)))))
 
   (defun abi-of-build ()
-    "the guest ABI the build's machine names (its machine.cmake's XSPE_MACHINE_ABI), nil when it names none"
-    (getf (find-model 'build nil) :abi))
+    "the guest ABI the build's machine names (its machine.cmake's XSPE_MACHINE_ABI), none when it names none"
+    (or (getf (find-model 'build nil) :abi) 'none))
 
   (defun abi-of-host (host)
     "the ABI of host HOST (the recompiler's keys :x86-64 :i386 :a64) on the build's platform"
@@ -145,6 +152,9 @@
   :dwarf ("R0" "R1" "R2" "R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15"))
 
 ;;; ---- the ABIs ----------------------------------------------------------------------------------
+
+;; no convention: the machine's programs give no facts (header)
+(defabi none :isa nil :ref "none: no convention to cite")
 
 ;; System V AMD64: the PS4/PS5 (orbis) guest, and the x86-64 host on unix
 (defabi sysv-x86-64 :isa x86-64 :ref "[X86PSABI] \"Function Calling Sequence\""

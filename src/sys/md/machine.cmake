@@ -14,3 +14,5 @@ set(XSPE_MACHINE_MODES hle)
 # the main CPU's model, which a window's title names after the machine (cmake/switch.cmake)
 set(XSPE_MACHINE_CPU m68000)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# its programs follow no calling convention (hand-written assembly): src/core/abi.lisp's none, no facts
+set(XSPE_MACHINE_ABI none)

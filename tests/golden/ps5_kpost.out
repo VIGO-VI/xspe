@@ -1,0 +1,72 @@
+getrlimit 0
+  stack 200000 200000
+setrlimit 0
+getdtablesize 10
+setrlimit -1 errno 1
+getrlimit -1 errno 22
+setuid 0
+setuid -1 errno 1
+getgroups 1
+getpriority 0
+getpriority -1 errno 3
+setpriority -1 errno 13
+waitpid -1 errno 10
+sysconf 4000
+sysconf 30DB0
+sysconf -1 errno 0
+sysconf -1 errno 22
+sysctlbyname 0
+  FreeBSD 8
+sysctlbyname 0
+  length 4
+sysctlbyname -1 errno 12
+  2
+sysctlbyname -1 errno 2
+sysctlbyname 0
+  1600000000
+sysctlnametomib 0
+  6.3 2
+sigismember 1
+sigismember 0
+sigismember FFFFFFFF
+kill 0
+kill -1 errno 3
+sigaltstack -1 errno 12
+sigaltstack 0
+  old flags 4
+ksem_init 0
+ksem_trywait 0
+ksem_trywait -1 errno 35
+ksem_post 0
+ksem_getvalue 0
+  1
+ksem_destroy 0
+ksem_post -1 errno 22
+sem_open 0
+sem_open 10800030
+sem_open 0
+sem_open 10800030
+  the same 1
+sem_unlink 0
+sem_unlink -1 errno 2
+ktimer_create -1 errno 22
+ktimer_create 0
+ktimer_settime 0
+ktimer_gettime 0
+  left about 5 s
+ktimer_delete 0
+ktimer_delete -1 errno 22
+pthread_barrier_init 0
+pthread_barrier_wait FFFFFFFF
+pthread_barrier_destroy 0
+pthread_spin_init 0
+pthread_spin_lock 0
+pthread_spin_trylock 10
+pthread_spin_destroy 10
+pthread_spin_unlock 0
+pthread_spin_destroy 0
+htons 3412
+htonl 78563412
+inet_ntop 100200
+  127.0.0.1
+inet_ntop 0

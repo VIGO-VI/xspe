@@ -5911,6 +5911,15 @@ code is never translated or copied. Cite the file and the commit.
   bandwidth test (`core/libs/prx/libSceNpUtility/Export.cpp`); libSceNpEntitlementAccess's service
   calls (`core/libs/prx/libSceNpEntitlementAccess/Export.cpp`); libSceNpTrophy2's reward icon, trophy
   list and unlock callbacks (`core/libs/prx/libSceNpTrophy2/src/Context.cpp`, `GameInfo.cpp`).
+  At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` for libkernel's PS5 second names (src/sys/ps5/hle
+  kalias.lisp, kproc.lisp, ksig.lisp, kpthr.lisp, ksync.lisp, ksys.lisp, kmisc.lisp, kps5.lisp; src/sys/orbis/hle
+  pthrex.lisp, ksce.lisp): the functions exported again with a `_nid_postfix` and their NIDs
+  (`core/libs/prx/libkernel`); the process ids, limits, signals, sigsetjmp and ucontext offsets, kernel and
+  named semaphores, kernel timers, barriers and spin locks, sysconf and sysctl values, system version
+  strings (`Process`, `Signal`, `Pthread`, `Time`, `System/src/SystemConfiguration.cpp`, `SysExports.cpp`);
+  the temperatures, sandbox word, OpenPSID, title workaround, coredump calls and their codes
+  (`System/src/ThermalSensors.cpp`, `Sandbox.cpp`, `Process.cpp`, `Coredump.cpp`, `Error.cpp`); the
+  direct memory, resident and mapper calls (`DirectMemory/Export.cpp`, `SysExports.Mapper.cpp`).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -6067,6 +6076,10 @@ code is never translated or copied. Cite the file and the commit.
   (`src/libs/libAmpr.cpp`) (src/sys/ps5/hle/kapr.lisp); scePthreadGetname and scePthreadRename
   (`src/kernel/pthread.cpp`), sceKernelQueryMemoryProtection (`src/kernel/memory.cpp`),
   sceKernelCheckReachability (`src/kernel/fileSystem.cpp`) (thread.lisp, posix.lisp).
+  For libkernel's sce calls (src/sys/orbis/hle/ksce.lisp, src/sys/ps5/hle/kps5.lisp): the asynchronous
+  I/O requests, results, states, ids and errors and the timer, read, write and file events
+  (`src/libs/libKernel.cpp`); the batch map and memory pool entries, the pool's checks, PRT apertures,
+  available direct memory and page table statistics (`src/kernel/memory.cpp`, `src/kernel/memory.h`).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc

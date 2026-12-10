@@ -143,6 +143,15 @@
             ((= bits 64) x)
             (t `(wrap ,bits ,x)))))
 
+  (defun hook-u64-arg (type x)
+    "the form reading the integer argument of TYPE as a u64 from the register (or stack slot) value X: a uN
+     zero-extended from its N bits, an iN sign-extended to 64 bits, a bool 0 or 1, a 64-bit one X itself"
+    (let ((bits (hook-int-bits type)))
+      (cond ((eq type :bool) `(if (= (wrap 8 ,x) 0) 0 1))
+            ((= bits 64) x)
+            ((hook-signed-p type) `(wrap 64 (sext ,bits (wrap ,bits ,x))))
+            (t `(wrap ,bits ,x)))))
+
   (defun hook-split (items)
     "the keyword plist at the head of ITEMS and the rest (the body): (values plist body)"
     (let ((plist nil) (body items))

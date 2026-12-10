@@ -173,7 +173,7 @@
     #:*hook-families* #:*hook-structs* #:*hook-decls* #:*hook-bodies* #:*hook-types* #:*hook-effects* #:*hook-vias* #:hook-check-via #:*hook-installs* #:hook-check-install
     #:hook-type-p #:hook-int-bits #:hook-signed-p #:hook-float-p #:hook-wide-p #:hook-lisp-type #:hook-narrow
     #:hook-split #:hook-check-proto #:hook-declare #:hook-decls-of #:hook-struct-fields #:hook-subst-fields
-    #:hook-layout #:hook-ret-place
+    #:hook-layout #:hook-ret-place #:hook-u64-arg
     ;; signature matching: code patterns found by one built tree (sigmatch.lisp)
     #:sigmatch-hex #:sigmatch-tree #:sigmatch-forms #:defsigmatch
     ;; declared call effects and side-effect metadata (call.lisp)

@@ -79,12 +79,9 @@
     (cond ((eq form sym) t) ((consp form) (or (hle-names-p sym (car form)) (hle-names-p sym (cdr form)))) (t nil)))
 
   (defun hle-int-arg (type x)
-    "the u64 of an integer argument of TYPE whose register (or stack slot) is X"
-    (let ((bits (hook-int-bits type)))
-      (cond ((eq type :bool) `(if (= (wrap 8 ,x) 0) 0 1))
-            ((= bits 64) x)
-            ((hook-signed-p type) `(wrap 64 (sext ,bits (wrap ,bits ,x))))
-            (t `(wrap ,bits ,x)))))
+    "the u64 of an integer argument of TYPE whose register (or stack slot) is X (core's, shared with the Xbox
+     Series X|S's HLE)"
+    (hook-u64-arg type x))
 
   (defun hle-arg-at (type place)
     (ecase (first place)

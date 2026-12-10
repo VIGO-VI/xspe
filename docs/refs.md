@@ -6146,6 +6146,12 @@ code is never translated or copied. Cite the file and the commit.
   * syscall 988 (src/sys/ps3/lv2/lv2.lisp): `lv2/lv2.cpp` (the number,
     `sys_dbg_..._ppu_exception_handler`, answered `CELL_OK` with nothing
     done).
+  At the same commit for the table of the PS3's functions
+  (src/sys/ps3/gen/funcs.lisp, tools/p3fngen): the PRX modules' names
+  (`DECLARE(ppu_module_manager::...)`) and the functions each registers
+  (`REG_FUNC`, `REG_FNID`) in `rpcs3/Emu/Cell/Modules/*.cpp`, and the named
+  entries of LV2's system call table (`g_ppu_syscall_table`,
+  `rpcs3/Emu/Cell/lv2/lv2.cpp`); names and numbers only.
 
   The RSX programs (src/isa/rsx/vp.lisp, fp.lisp,
   src/isel/rsxspvt.lisp): the vertex program's word layout and opcodes

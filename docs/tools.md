@@ -85,6 +85,7 @@ project").
 | `tools/xkgen` | nxdk's `xboxkrnl.exe.def` | the Xbox kernel's exports by ordinal, `src/sys/xbox/kernel/gen/exports.lisp` | [src/sys/xbox/README.md](../src/sys/xbox/README.md) |
 | `tools/agcdefs` | KytyPS5's `agcRegisterDefaults.inc` (its values, as data) and Mesa's `gfx103.json` (the registers' names by address) | libSceAgc's register-default tables, `src/sys/ps5/hle/agcregs.lisp` | [refs.md](refs.md) ([KYTYPS5], [MESAREGS]); its usage in `tools/agcdefs/agcdefs.py` |
 | `tools/onidgen` | AnyPS5's `core/libs/prx` headers and KytyPS5's `LIB_NAME`/`LIB_FUNC` tables (names, NIDs, library names only) | the Orbis libraries' functions by NID, `src/sys/orbis/gen/nids.lisp` (no build loads it: the universe the HLE is counted against) | [refs.md](refs.md) ([ANYPS5], [KYTYPS5]); `cmake/orbis.cmake` |
+| `tools/p3fngen` | RPCS3's module registrations and LV2 system call table (names and numbers only) | the PS3's PRX functions by module and LV2's named system calls, `src/sys/ps3/gen/funcs.lisp` (no build loads it: the universe the HLE is counted against) | [refs.md](refs.md) ([RPCS3]); `cmake/ps3.cmake` |
 
 ## Costs and measurements
 

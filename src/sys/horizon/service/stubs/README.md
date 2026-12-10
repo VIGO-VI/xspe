@@ -7,7 +7,7 @@ src/sys/horizon/service answers yet, one file for each family of services
 `stubs.lisp`, the stand-in interface `xspe::stub::IObject` for an object
 whose interface no dump names. The forms are the IPC area's
 (src/sys/horizon/ipc/README.md, "Declarations"): `defipc-interface` for an
-interface that the .swipc files do not have, `defipc-alias` for a service
+interface that src/sys/horizon/ipc/ifaces.lisp does not have, `defipc-alias` for a service
 name of one they have, and a `defipc-command` with no body for each command.
 
 They were imported once, on 2026-12-10, from two references (docs/refs.md):

@@ -2,8 +2,8 @@
 # Horizon's IPC (README.md), in load order, inside the
 # kernel's area (kernel/files.cmake includes this file before its
 # dispatch.lisp, which makes the SVC dispatch from every DEFSVC). The
-# interface table is committed (gen/ifaces.lisp, from tools/swipcgen);
-# dispatch.lisp, made from the table and the DEFSERVICE bodies, stays last.
+# interfaces are declared in ifaces.lisp, their commands in the service area;
+# dispatch.lisp, made from the table and the commands' bodies, stays last.
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${CMAKE_CURRENT_LIST_DIR}/object.lisp

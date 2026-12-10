@@ -975,9 +975,20 @@ and `isel_workers` (golden byte counts).
      the Xbox, the Vita, the PSP and the Switch (`nn/hook.lisp`) still read their own register lists, to be moved
      onto `abi-args` / `abi-results` when each is next touched with its tests (the PS4/PS5's `*hle-arg-regs*`, the
      CFI reader's stack pointer and the host register map already read `abi.lisp`).
-* **x86-64 forms the decoder or the description lacks**, met in a PS5 module's functions: VEX `vaesenc` (C5 .. DC),
-  `vcvtph2ps`, `vphminposuw`, `vaeskeygenassist` have no form or no semantics, so `x86-frame-scan` calls 17 functions
-  undecoded.
+* **x86-64 forms the decoder or the description lacks**: done 2026-12-10 (fe983d3f6, d2ff2a95e: L-95 to L-102);
+  the PS5 game's modules reach no unread form. Stale on main: the `x86_vec` and `x86_semall` goldens, and the isel
+  x86 tile goldens (`isel_x86alltiles`, `isel_x86tileof`, `isel_x86tiles`) were not rerun after the new forms.
+* **Recompiled tests on the build's own CPU** (b09beb74b, WIP): the rec tests that run native code now load
+  `XSPE_X86_BUILD` instead of the all-features `hostall.lisp` (the SIGILL of `rec_a64_x86`: a `vmovdqu64` on the
+  i5-9400), and `rec-vmove-form` picks moves by their forms' CPUID tags. Open: run `rec_a64_x86`, `rec_cbc_x86`,
+  `rec_vr4300_x86`, `rec_rsp_x86`, `rec_r3000a_ps1`, `rec_vmoves` to the end (each over 40 min of ctil from an empty
+  plan cache), update moved counts, confirm `rec_cbc_x86`'s SIGILL had the same cause. Host features still tested by
+  name: `src/isel/x86.lisp` (two places) and `src/rec/spux86m.lisp`; make them read the forms' tags.
+* **A64 direct stack, groundwork**: 25-36 % of a Switch game's memory accesses go through SP (4 dumps,
+  `~/.cache/ehframe/a64/count.sh`), 11-18 % of them pre/post-indexed. `isel:guest-effects` gives "base + constant"
+  and the SP write-back but refuses `stp`; the shared stack code would be a new file used by the MIPS glue
+  (`define-mips-block-glue`) and `define-rec-guest`. Decide first: a shared emit path from those facts, or an SP
+  memory model in isel (new plan searches).
 
 ## Recompiler strategies
 

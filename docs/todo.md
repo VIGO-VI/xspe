@@ -422,6 +422,16 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      tracking at the origin). A see-through reprojection buffer and a timing outside 2000..7000 are refused
      (KytyPS5 stops). The Query*SizeAlign calls return a 16-byte struct in RAX:RDX, which the typed form
      cannot express yet: they stay stubs.
+   - libSceRazorCpu (razor.lisp): no capture is ever running, so markers, tags, signals and bookmarks only
+     answer 0; the marker callbacks a game sets are kept nowhere; a non-null callback in
+     sceRazorCpuInitializeInternal's context (#x48) is said once and not called (AnyPS5 stops there).
+   - libScePsml: the MFSR dispatches (both versions, and MFSR 2's) write a NOP of the space with R 0 and a
+     zero body, not KytyPS5's R_PSSR request; the textures' descriptor checks (2D colour formats, the
+     output's size and R11G11B10 format) are not made, as no T# decoder is at hand. KytyPS5 binds
+     scePsmlMfsrRequestCapture, IsCaptureInProgress and SelectConfig to ValidateContext: kept (*unverified*
+     by the names). scePsmlMfsr2ReleaseContext and GetDispatchPackets refuse a handle that is not a
+     context (INVALID_CONTEXT; KytyPS5 does not check). On the base PS5 every Init fails, so none of this
+     runs.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

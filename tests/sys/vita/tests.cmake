@@ -43,6 +43,21 @@ if(XSPE_REGEN AND TARGET vnidgen)
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vnidgen/nid.lisp -DREF=${XSPE_VITA_NID_LISP}
             -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
 endif()
+# vita_hookdecl: the syntax check of the HLE declarations (tests/sys/orbis/hookdecl.cmake): every file of the
+# machine read and expanded by ctil with no kit, and the declarations that tools/ipclist collects all in ctil's table;
+# and core's AAPCS32 layout gives each function of the NID table the places tools/vnidgen gave (hooklay.lisp)
+if(XSPE_MACHINE STREQUAL "vita")
+    find_program(XSPE_PYTHON3 python3)
+    # the machine's files without the recompiler's, whose plans are searched as they load
+    set(vt_hookdecl_in ${XSPE_LISP})
+    list(FILTER vt_hookdecl_in EXCLUDE REGEX "/src/rec/|/src/isel/(a32x86|recplans|guest-a32|x86vec|synth|stoke|search|egraph)")
+    add_test(NAME vita_hookdecl
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPYTHON=${XSPE_PYTHON3}
+            -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py -DDIR=${PROJECT_SOURCE_DIR}/src/sys/vita/hle
+            "-DINPUT=${vt_hookdecl_in};${PROJECT_SOURCE_DIR}/tests/sys/orbis/hookdecl.lisp;${CMAKE_CURRENT_LIST_DIR}/hooklay.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${PROJECT_SOURCE_DIR}/tests/sys/orbis/hookdecl.cmake)
+    set_tests_properties(vita_hookdecl PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+endif()
 if(NOT XSPE_MACHINE STREQUAL "vita" OR NOT TARGET ${XSPE_PREFIX})
     return()
 endif()

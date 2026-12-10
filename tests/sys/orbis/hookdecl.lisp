@@ -1,0 +1,27 @@
+;;;; hookdecl.lisp - the HLE declarations' table, for the tests orbis_hookdecl and vita_hookdecl.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Loaded after a machine's HLE area, so that ctil has read and expanded each of its declarations (a
+;;;; malformed prototype stops the load). One line for each declaration of ABI :sysv64 or :aapcs32 in
+;;;; core's table (src/core/hook.lisp): "ABI<TAB>NAME<TAB>RET<TAB>TYPES<TAB>VIA", sorted, as
+;;;; tools/ipclist/ipclist.py --hle prints the literal forms; hookdecl.cmake checks that each of the
+;;;; collector's lines is here (the forms that macros make are only here).
+
+(in-package :core)
+
+(defmacro hookdecl-lines ()
+  (let ((lines nil))
+    (dolist (abi '(:sysv64 :aapcs32))
+      (dolist (d (hook-decls-of abi))
+        (let ((p (second d)) (types ""))
+          (dolist (a (getf p :args))
+            (setq types (if (string= types "")
+                            (format nil ":~A" (string-downcase (symbol-name (second a))))
+                            (format nil "~A,:~A" types (string-downcase (symbol-name (second a)))))))
+          (push (format nil ":~A	~A	:~A	~A	:~A" (string-downcase (symbol-name abi)) (first d)
+                        (string-downcase (symbol-name (getf p :ret))) types
+                        (string-downcase (symbol-name (getf p :via))))
+                lines))))
+    `(progn ,@(mapcar (lambda (l) `(format t "~A~%" ,l)) (remove-duplicates (sort lines #'string<) :test #'string=)))))
+
+(hookdecl-lines)

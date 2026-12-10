@@ -3,7 +3,7 @@
 """ipclist: the IPC interfaces and commands of the Switch (Horizon) and the 3DS as xspe's Lisp declares them,
 collected without Lisp.
 
-Usage: ipclist.py [--sizes | --ctr-sizes | --hooks] DIR...
+Usage: ipclist.py [--sizes | --ctr-sizes | --hooks | --hle] DIR...
 
 Reads each .lisp file under each DIR (sorted) as s-expressions and collects the top-level forms
 (src/sys/horizon/ipc/README.md, "Declarations"):
@@ -24,6 +24,17 @@ and the Switch's nn hooks (src/sys/horizon/nn/README.md, "Declarations"):
 
   (defhook HANDLER "SYMBOL" :family F :ret TYPE :args ((NAME TYPE) ...) [:key K :lo LO :hi HI] ... BODY...)
 
+and the HLE declarations of the Orbis libraries (src/sys/orbis/hle/hle.lisp) and of the Vita
+(src/sys/vita/hle/hle.lisp), in the shared prototype grammar (src/core/hook.lisp):
+
+  (defhle "LIB" "NAME" :ret TYPE :args ((NAME TYPE) ...) [:variadic 1] [:via V] BODY...)
+  (defhle-named "LIB" "#NID" "NAME" :ret TYPE :args (...) BODY...)
+  (defhle-todo "LIB" "NAME" ["NAME" :ret TYPE :args (...)] ...)
+  (defvhle "NAME" :ret TYPE :args (...) BODY...)   (defvhle-nid NID "NAME" :ret ...)   (defvhle-todo "NAME" ...)
+
+(the older forms, (defhle LIB NAME (PARAMS) ...), give :u64 arguments and result; a defhle-todo name with no
+prototype is not a declaration).
+
 It prints them as JSON: {"interfaces": [{"name", "services", "fallback", "commands": [{"id", "name",
 "prototype", "body"}]}], "types": {...}, "ctr": [{"name", "services", "commands": [...], "raw": [{"id",
 "normal", "translate"}]}], "hooks": [{"symbol", "handler", "body", "prototype"}]}, the interfaces in load order as far as the files' order gives it.
@@ -33,6 +44,9 @@ with the Lisp tables). With --ctr-sizes, one line for each 3DS command declared 
 "INTERFACE<TAB>ID<TAB>NAME<TAB>NORMAL<TAB>TRANSLATE<TAB>REPLY-NORMAL<TAB>REPLY-TRANSLATE", sorted: the header's
 word counts as src/sys/ctr/ipc/iface.lisp lays the command out (the test ctr_ipclist). With --hooks, one line
 for each hook, "SYMBOL<TAB>HANDLER<TAB>RET<TAB>ARGS<TAB>KEY<TAB>LO<TAB>HI<TAB>VIA", sorted (the test nx_hooklist).
+With --hle, one line for each HLE declaration, "ABI<TAB>NAME<TAB>RET<TAB>TYPES<TAB>VIA" (TYPES the argument types
+joined by ","; VIA the platform's default when the form gives none), sorted (the tests orbis_hookdecl and
+vita_hookdecl compare them with ctil's table).
 """
 import json
 import os
@@ -227,6 +241,15 @@ def collect(dirs):
     pending = []
     ctr, ctr_order, ctr_aliases, ctr_pending = {}, [], [], []
     hooks = []
+    hle = []
+
+    def hle_decl(abi, name, p, default_ret, default_via):
+        if "args" not in p:
+            return
+        hle.append({"abi": abi, "name": name, "ret": to_json(p.get("ret", default_ret)),
+                    "types": [to_json(a[1]) for a in p["args"] or []],
+                    "via": to_json(p.get("via", default_via))})
+
     for d in dirs:
         for root, _, files in sorted(os.walk(d)):
             for fn in sorted(files):
@@ -271,6 +294,39 @@ def collect(dirs):
                         p, body = plist(form[3:])
                         hooks.append({"symbol": form[2], "handler": form[1].lower(), "body": bool(body),
                                       "prototype": {k: to_json(v) for k, v in p.items()}})
+                    elif head in ("DEFHLE", "DEFHLE-NAMED") and len(form) > 3:
+                        name, rest = (form[2], form[3:]) if head == "DEFHLE" else (form[2], form[4:])
+                        if not isinstance(name, str) or isinstance(name, Sym):
+                            continue
+                        if rest and isinstance(rest[0], Sym) and rest[0].startswith(":"):
+                            p, _ = plist(rest)
+                        else:
+                            params = rest[0] if rest and isinstance(rest[0], list) else []
+                            p = {"ret": Sym(":U64"), "args": [[x, Sym(":U64")] for x in params]}
+                        hle_decl(":sysv64", name, p, Sym(":U64"), Sym(":IMPORT"))
+                    elif head == "DEFHLE-FP" and len(form) > 4:
+                        ty = (lambda k: Sym(":U64") if k == ":INT" else k)
+                        hle_decl(":sysv64", form[2], {"ret": ty(form[3]), "args": [[a[0], ty(a[1])] for a in form[4]]},
+                                 None, Sym(":IMPORT"))
+                    elif head in ("DEFHLE-TODO", "DEFVHLE-TODO"):
+                        items = form[2:] if head == "DEFHLE-TODO" else form[1:]
+                        i = 0
+                        while i < len(items):
+                            name, i = items[i], i + 1
+                            p, rest = plist(items[i:])
+                            i = len(items) - len(rest)
+                            hle_decl(":sysv64" if head == "DEFHLE-TODO" else ":aapcs32", name, p, None, Sym(":IMPORT"))
+                    elif head in ("DEFVHLE", "DEFVHLE-NID"):
+                        name, rest = (form[1], form[2:]) if head == "DEFVHLE" else (form[2], form[3:])
+                        if not isinstance(name, str) or isinstance(name, Sym):
+                            continue
+                        if rest and isinstance(rest[0], Sym) and rest[0].startswith(":"):
+                            p, _ = plist(rest)
+                            hle_decl(":aapcs32", name, p, None, Sym(":IMPORT"))
+                        elif head == "DEFVHLE-NID":
+                            params = rest[0] if rest and isinstance(rest[0], list) else []
+                            hle_decl(":aapcs32", name, {"ret": Sym(":U32"), "args": [[x, Sym(":U32")] for x in params]},
+                                     None, Sym(":IMPORT"))
     for form in pending:
         p, body = plist(form[4:])
         unsorted = bool(p.get("unsorted"))
@@ -292,17 +348,17 @@ def collect(dirs):
                                          "prototype": {k: to_json(v) for k, v in p.items()}})
     for svc, name in ctr_aliases:
         ctr[name]["services"].append(svc)
-    return [ifaces[n] for n in order], types, [ctr[n] for n in ctr_order], hooks
+    return [ifaces[n] for n in order], types, [ctr[n] for n in ctr_order], hooks, hle
 
 
 def main():
     args = sys.argv[1:]
-    mode = args[0] if args and args[0] in ("--sizes", "--ctr-sizes", "--hooks") else None
+    mode = args[0] if args and args[0] in ("--sizes", "--ctr-sizes", "--hooks", "--hle") else None
     if mode:
         args = args[1:]
     if not args:
         sys.exit(__doc__)
-    ifaces, types, ctr, hooks = collect(args)
+    ifaces, types, ctr, hooks, hle = collect(args)
     if mode == "--hooks":
         lines = sorted("%s\t%s\t%s\t%d\t%s\t%d\t%d\t%s" % (h["symbol"], h["handler"], h["prototype"]["ret"],
                                                          len(h["prototype"].get("args") or []),
@@ -310,6 +366,10 @@ def main():
                                                          h["prototype"].get("hi", 0xFFFFFFFF),
                                                          h["prototype"].get("via", ":any"))
                        for h in hooks)
+        sys.stdout.write("".join(l + "\n" for l in lines))
+    elif mode == "--hle":
+        lines = sorted(set("%s\t%s\t%s\t%s\t%s" % (h["abi"], h["name"], h["ret"], ",".join(h["types"]), h["via"])
+                           for h in hle))
         sys.stdout.write("".join(l + "\n" for l in lines))
     elif mode == "--ctr-sizes":
         lines = sorted("%s\t%d\t%s\t%d\t%d\t%d\t%d" % (f["name"], c["id"], c["name"], c["normal"], c["translate"],
@@ -322,7 +382,7 @@ def main():
         sys.stdout.write("".join(l + "\n" for l in lines))
     else:
         json.dump({"interfaces": ifaces, "types": {k: {"size": v[0], "align": v[1]} for k, v in types.items()},
-                   "ctr": ctr, "hooks": hooks},
+                   "ctr": ctr, "hooks": hooks, "hle": hle},
                   sys.stdout, indent=1)
         sys.stdout.write("\n")
 

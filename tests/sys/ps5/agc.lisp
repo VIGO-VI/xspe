@@ -6,7 +6,12 @@
 ;;;; shader's program address registers) made into a shader at a code address, and one of a version
 ;;;; it does not know; a frame's command buffer submitted; by the NIDs a game imports them by, the
 ;;;; interpolant mapping, the index size, the GPU-to-CPU calls (NOP, WRITE_DATA, the waits, an ACB,
-;;;; the patches, the payload address, an event's context) and the primitive state. Each line: the
+;;;; the patches, the payload address, an event's context) and the primitive state. Then (T-MORE)
+;;;; the rest of the DCB's packets (indirect draws and dispatches, the index buffer, the registers
+;;;; direct, COPY_DATA, DMA_DATA, the jump and its patch, the stall, the indirect registers' patches),
+;;;; the ACB's, their sizes, sceAgcInit's versions, a fused geometry shader, libSceAgcDriver's AGR
+;;;; submission and registry, libScePsml on a PS5; and a buffer of those packets run by the command
+;;;; processor: COPY_DATA, DMA_DATA, a draw and a dispatch indirect, a chained jump. Each line: the
 ;;;; call and RAX, then what it wrote.
 
 (in-package :sys.orbis)
@@ -28,6 +33,184 @@
 (defun t-dwords (p n)
   (declare (type u64 p n))
   (dotimes (i n) (say 0 "  " (hex (mem-read 32 (+ p (* 4 i)) :le) 8)))
+  nil)
+
+(defun t-cb (cb buf bytes)
+  "the command buffer struct at CB over BYTES at BUF, its callback none"
+  (declare (type u64 cb buf bytes))
+  (mem-write 64 cb buf :le) (mem-write 64 (+ cb 8) (+ buf bytes) :le)
+  (mem-write 64 (+ cb #x10) buf :le) (mem-write 64 (+ cb #x18) (+ buf bytes) :le)
+  (mem-write 64 (+ cb #x20) 0 :le) (mem-write 32 (+ cb #x30) 0 :le)
+  nil)
+
+(defmacro t-pk (label n f &rest args)
+  "call F (as T-CALL) and say the N dwords of the packet it returned"
+  `(let ((p (t-call ,label ,f ,@args))) (unless (= p 0) (t-dwords p ,n)) p))
+
+(defun t-stack (sp a0 a1 a2 a3 a4 a5)
+  "the arguments past the sixth"
+  (declare (type u64 sp a0 a1 a2 a3 a4 a5))
+  (mem-write 64 (+ sp 8) a0 :le) (mem-write 64 (+ sp 16) a1 :le) (mem-write 64 (+ sp 24) a2 :le)
+  (mem-write 64 (+ sp 32) a3 :le) (mem-write 64 (+ sp 40) a4 :le) (mem-write 64 (+ sp 48) a5 :le)
+  nil)
+
+(defun t-more ()
+  (let* ((m (stage-alloc #x4000)) (cb (+ m #x1000)) (buf (+ m #x1100)) (sp (+ m #x3F00)) (regs (+ m #x1A00))
+         (lab (+ m #x1B00)) (src (+ m #x1B40)) (args (+ m #x1B80)) (out (+ m #x1BC0)))
+    (setf (gpr 4) sp)
+    (t-cb cb buf #x800)
+    ;; the DCB: an indirect draw (base vertex in SGPR 3, start instance in 5 of the base #x8C, the
+    ;; modifier's bit 8), an indexed one (stage 3: base #x10C, first index in 4), an auto draw of 5
+    (t-pk "sceAgcDcbDrawIndirect" 5 hle/sceagcdcbdrawindirect cb #x10 (logior 1 4 (ash 3 9) (ash 5 19) #x100))
+    (t-pk "sceAgcDcbDrawIndexIndirect" 5 hle/sceagcdcbdrawindexindirect cb 0 (logior 2 (ash 4 14) (ash 3 29)))
+    (t-pk "sceAgcDcbDrawIndexAuto 5" 3 hle/sceagcdcbdrawindexauto cb 5 #x100000100)
+    (t-pk "sceAgcDcbSetIndexBuffer" 3 hle/sceagcdcbsetindexbuffer cb #x123456789A 0)
+    (t-pk "sceAgcDcbSetIndexCount 0" 2 hle/sceagcdcbsetindexcount cb 0 0)
+    (t-pk "sceAgcDcbSetBaseIndirectArgs compute" 4 hle/sceagcdcbsetbaseindirectargs cb 1 #x1000F)
+    (t-pk "sceAgcDcbDispatchIndirect" 3 hle/sceagcdcbdispatchindirect cb #x20 #xFFFF)
+    (t-call "sceAgcCbDispatchGetSize" hle/sceagccbdispatchgetsize 0 0 0)
+    (t-call "sceAgcCbNopGetSize 3" hle/sceagccbnopgetsize 3 0 0)
+    (t-call "sceAgcCbSetShRegisterRangeDirectGetSize 4" hle/sceagccbsetshregisterrangedirectgetsize 4 0 0)
+    ;; three SH registers, #x10 and #x11 one run, #x20 another: two packets
+    (mem-write 32 regs #x10 :le) (mem-write 32 (+ regs 4) #xA :le)
+    (mem-write 32 (+ regs 8) #x11 :le) (mem-write 32 (+ regs 12) #xB :le)
+    (mem-write 32 (+ regs 16) #x20 :le) (mem-write 32 (+ regs 20) #xC :le)
+    (t-pk "sceAgcCbSetShRegistersDirect 3" 7 hle/sceagccbsetshregistersdirect cb regs 3)
+    (t-pk "sceAgcCbSetUcRegistersDirect 1" 3 hle/sceagccbsetucregistersdirect cb (+ regs 16) 1)
+    (t-call "sceAgcCbSetUcRegistersDirect 0" hle/sceagccbsetucregistersdirect cb regs 0)
+    ;; COPY_DATA: dst 4 (memory, TC_L2), policy 1; src #xB (the immediate, PFP); 64 bits, confirm
+    (t-stack sp #x1122334455667788 1 1 0 0 0)
+    (t-pk "sceAgcDcbCopyData" 6 hle/sceagcdcbcopydata cb 4 1 #xAB00001000 #xB 2)
+    ;; DMA_DATA on the PFP from register source #x14 (its address by the engine), 8 bytes, wait, block
+    (t-stack sp 1 #xDEAD 8 1 0 1)
+    (t-pk "sceAgcDcbDmaData PFP src #x14" 7 hle/sceagcdcbdmadata cb 1 0 2 #xAB00002000 #x14)
+    (t-stack sp 3 #xCD00003000 #x40 0 1 0)
+    (t-pk "sceAgcDcbDmaData memory" 7 hle/sceagcdcbdmadata cb 0 0 0 #xAB00002000 0)
+    ;; the jump (chained), patched to another target; the patch on a stall: invalid packet; NOP'd
+    (let ((j (t-pk "sceAgcDcbJump chain" 4 hle/sceagcdcbjump cb 1 2 #xAB00004004 #x40)))
+      (t-call "sceAgcJumpPatchSetTarget_0300" hle/sceagcjumppatchsettarget_0300 j 1 #xCD00005008 #x80)
+      (t-dwords j 4))
+    (let ((st (t-pk "sceAgcDcbStallCommandBufferParser" 2 hle/sceagcdcbstallcommandbufferparser cb 0 0)))
+      (t-call "sceAgcJumpPatchSetTarget_0300 on the stall" hle/sceagcjumppatchsettarget_0300 st 1 0 0)
+      (mem-write 32 st (logior (mem-read 32 st :le) (ash 5 2)) :le)
+      (t-call "sceAgcSetNop on it, R 5" hle/sceagcsetnop st 0 0)
+      (t-dwords st 1))
+    ;; the indirect register sets' patches: SH's address and 3 more registers; the CX patch on it
+    (let ((ir (t-pk "sceAgcDcbSetShRegistersIndirect" 5 hle/sceagcdcbsetshregistersindirect cb regs 2)))
+      (t-call "sceAgcSetShRegIndirectPatchSetAddress" hle/sceagcsetshregindirectpatchsetaddress ir #x99AABBCCDD 0)
+      (t-call "sceAgcSetShRegIndirectPatchAddRegisters 3" hle/sceagcsetshregindirectpatchaddregisters ir 3 0)
+      (t-dwords ir 5)
+      (t-call "sceAgcSetCxRegIndirectPatchSetAddress on it" hle/sceagcsetcxregindirectpatchsetaddress ir 0 0)
+      (t-call "sceAgcSetUcRegIndirectPatchAddRegisters on it" hle/sceagcsetucregindirectpatchaddregisters ir 1 0))
+    (t-call "sceAgcDebugRaiseException" hle/sceagcdebugraiseexception 1 0 0)
+    ;; the ACB
+    (t-cb cb buf #x800)
+    (put-literal src "acb") (mem-write 8 (+ src 3) 0)
+    (t-pk "sceAgcAcbPushMarker" 2 hle/sceagcacbpushmarker cb src 0)
+    (t-pk "sceAgcAcbPopMarker" 2 hle/sceagcacbpopmarker cb 0 0)
+    (t-pk "sceAgcAcbEventWrite 7" 2 hle/sceagcacbeventwrite cb 7 0)
+    (t-pk "sceAgcAcbEventWrite #x38" 2 hle/sceagcacbeventwrite cb #x38 lab)
+    (t-pk "sceAgcAcbAcquireMem" 8 hle/sceagcacbacquiremem cb #x4000 #x1000 #x100 #x40)
+    (t-pk "sceAgcAcbResetQueue #x140" 11 hle/sceagcacbresetqueue cb #x140 0)
+    (t-pk "sceAgcAcbJump" 4 hle/sceagcacbjump cb 1 #xAB00004000 #x10)
+    (mem-write 32 src #x11111111 :le) (mem-write 32 (+ src 4) #x22222222 :le)
+    (t-stack sp 1 1 0 0 0 0)
+    (t-pk "sceAgcAcbWriteData dst 5" 6 hle/sceagcacbwritedata cb 5 2 lab src 2)
+    (t-call "sceAgcAcbWriteData 0 dwords" hle/sceagcacbwritedata cb 5 2 lab src 0)
+    (t-stack sp #xFFFFFFFF 64 0 0 0 0)
+    (t-pk "sceAgcAcbWaitRegMem 32-bit" 14 hle/sceagcacbwaitregmem cb 0 3 1 lab 7)
+    (t-pk "sceAgcAcbDispatchIndirect" 4 hle/sceagcacbdispatchindirect cb #xAB00006000 #xFFFF)
+    (t-stack sp #x55 0 1 0 0 0)
+    (t-pk "sceAgcAcbCopyData imm to memory" 6 hle/sceagcacbcopydata cb 5 0 lab 5 0)
+    (t-stack sp #xDEAD 16 0 1 0 0)
+    (t-pk "sceAgcAcbDmaData src #x25" 7 hle/sceagcacbdmadata cb 0 1 lab #x25 2)
+    (t-pk "sceAgcAcbWaitUntilSafeForRendering" 4 hle/sceagcacbwaituntilsafeforrendering cb 1 2)
+    ;; sceAgcInit: versions 8 and 13 take the two places, 8 again is one of them, 7 has none, 20 nothing
+    (t-call "sceAgcInit 8" hle/sceagcinit 8 0 0)
+    (t-call "sceAgcInit 13" hle/sceagcinit 13 0 0)
+    (t-call "sceAgcInit 8" hle/sceagcinit 8 0 0)
+    (t-call "sceAgcInit 7" hle/sceagcinit 7 0 0)
+    (t-call "sceAgcInit 20" hle/sceagcinit 20 0 0)
+    ;; a fused GS: the front (type 4) and back (type 6) halves, their specials' VGT_SHADER_STAGES_EN
+    ;; alike; the front's SH registers CHKSUM #x80 #x80 RSRC1 #x8A RSRC2 #x8B, the back's the same and
+    ;; PGM_LO_ES #xC8, PGM_HI_ES #xC9
+    (let* ((fr (+ m #x2000)) (bk (+ m #x2080)) (fu (+ m #x2100)) (fsp (+ m #x2180)) (bsp (+ m #x21C0))
+           (frg (+ m #x2200)) (brg (+ m #x2240)) (scr (+ m #x2300)) (sz (+ m #x2380)))
+      (mem-write 64 (+ fr #x10) #xAB00100000 :le) (mem-write 64 (+ fr #x20) frg :le) (mem-write 64 (+ fr #x28) fsp :le)
+      (mem-write 64 (+ fr 8) #x1234 :le) (mem-write 8 (+ fr #x5A) 4) (mem-write 8 (+ fr #x5C) 4)
+      (mem-write 64 (+ bk #x10) #xAB00200000 :le) (mem-write 64 (+ bk #x20) brg :le) (mem-write 64 (+ bk #x28) bsp :le)
+      (mem-write 64 (+ bk 8) #x5678 :le) (mem-write 8 (+ bk #x5A) 6) (mem-write 8 (+ bk #x5C) 6)
+      (mem-write 32 (+ fsp #xC) #x400000 :le) (mem-write 32 (+ bsp #xC) #x400000 :le)
+      ;; front: checksums 1 and 2, RSRC1 VGPRs 7 (32), 30:29 2; RSRC2 shared 1, 17:16 3, bit 18, bits 5:1 #x1E
+      (mem-write 32 frg #x80 :le) (mem-write 32 (+ frg 4) 1 :le) (mem-write 32 (+ frg 8) #x80 :le) (mem-write 32 (+ frg 12) 2 :le)
+      (mem-write 32 (+ frg 16) #x8A :le) (mem-write 32 (+ frg 20) (logior 7 (ash 2 29)) :le)
+      (mem-write 32 (+ frg 24) #x8B :le) (mem-write 32 (+ frg 28) (logior (ash 1 28) (ash 3 16) (ash 1 18) #x3C) :le)
+      ;; back: checksums 0 0, RSRC1 VGPRs 3 (16), 30:29 1; RSRC2 shared 0, 17:16 1; the program address
+      (mem-write 32 brg #x80 :le) (mem-write 32 (+ brg 4) 0 :le) (mem-write 32 (+ brg 8) #x80 :le) (mem-write 32 (+ brg 12) 0 :le)
+      (mem-write 32 (+ brg 16) #x8A :le) (mem-write 32 (+ brg 20) (logior 3 (ash 1 29)) :le)
+      (mem-write 32 (+ brg 24) #x8B :le) (mem-write 32 (+ brg 28) (ash 1 16) :le)
+      (mem-write 32 (+ brg 32) #xC8 :le) (mem-write 32 (+ brg 36) #x2000 :le)
+      (mem-write 32 (+ brg 40) #xC9 :le) (mem-write 32 (+ brg 44) #xAB00 :le)
+      (t-call "sceAgcGetFusedShaderSize_0080" hle/sceagcgetfusedshadersize_0080 sz fr bk)
+      (say 0 "  size " (udec (mem-read 64 sz :le)) " align " (udec (mem-read 64 (+ sz 8) :le)))
+      (t-call "sceAgcGetFusedShaderSize_0080 back, front" hle/sceagcgetfusedshadersize_0080 sz bk fr)
+      (t-call "sceAgcFuseShaderHalves_0200" hle/sceagcfuseshaderhalves_0200 fu fr bk scr)
+      (say 0 "  type " (udec (mem-read 8 (+ fu #x5A) :le)) " registers at scratch "
+           (udec (if (= (mem-read 64 (+ fu #x20) :le) scr) 1 0)) " user data " (hex (mem-read 64 (+ fu 8) :le) 1)
+           " back's RSRC1 kept " (hex (mem-read 32 (+ brg 20) :le) 8))
+      (t-dwords scr 12)
+      (mem-write 32 (+ bsp #xC) 0 :le)
+      (t-call "sceAgcFuseShaderHalves_0200 stages differ" hle/sceagcfuseshaderhalves_0200 fu fr bk scr))
+    ;; libSceAgcDriver: the AGR submission of a NOP; the registry
+    (let ((pk (+ m #x2400)))
+      (t-cb cb buf #x800)
+      (t-call "sceAgcCbNop 4" hle/sceagccbnop cb 4 0)
+      (mem-write 64 pk buf :le) (mem-write 32 (+ pk 8) 4 :le)
+      (t-call "sceAgcDriverAgrSubmitDcb" hle/sceagcdriveragrsubmitdcb pk 0 0)
+      (t-call "sceAgcDriverAgrSubmitDcb null" hle/sceagcdriveragrsubmitdcb 0 0 0)
+      (mem-write 32 out #x77 :le)
+      (t-call "sceAgcDriverRegisterOwner" hle/sceagcdriverregisterowner out src 0)
+      (t-call "sceAgcDriverRegisterResource" hle/sceagcdriverregisterresource out 1 lab 16 src 0)
+      (say 0 "  handle untouched " (hex (mem-read 32 out :le) 1)))
+    ;; libScePsml on a PS5: not the Pro's mode, then nothing initialized
+    (t-call "scePsmlMfsrInit" hle/scepsmlmfsrinit 0 0 0)
+    (t-call "scePsmlMfsrGetSharedResourcesInitRequirement" hle/scepsmlmfsrgetsharedresourcesinitrequirement out args 0)
+    (t-call "scePsmlMfsrGetDispatchMfsrPacketSizeInDwords" hle/scepsmlmfsrgetdispatchmfsrpacketsizeindwords 0 out 0)
+    ;; the command processor: COPY_DATA of the immediate #x55 to LAB; DMA_DATA of SRC + 8's 8 bytes to
+    ;; LAB + 8; the draws' base, a DRAW_INDIRECT of 3 vertices and 2 instances (base vertex to SGPR #x8F);
+    ;; a compute queue's DISPATCH_INDIRECT of 4x2x1 at ARGS + 16; a chained jump to a buffer that
+    ;; writes #x66 to LAB + 4, after which this buffer's WRITE_DATA of #x99 to LAB + 4 is not run
+    (let ((b2 (+ m #x2800)) (c2 (+ m #x2C00)))
+      (dotimes (i 8) (mem-write 64 (+ lab (* 8 i)) 0 :le))
+      (mem-write 32 args 3 :le) (mem-write 32 (+ args 4) 2 :le) (mem-write 32 (+ args 8) 9 :le) (mem-write 32 (+ args 12) 0 :le)
+      (mem-write 32 (+ args 16) 4 :le) (mem-write 32 (+ args 20) 2 :le) (mem-write 32 (+ args 24) 1 :le)
+      (t-cb c2 b2 #x400)
+      (mem-write 32 src #x66 :le)
+      (t-stack sp 1 1 0 0 0 0)
+      (t-call "sceAgcAcbWriteData to LAB + 4 (the chained buffer)" hle/sceagcacbwritedata c2 5 0 (+ lab 4) src 1)
+      (t-cb cb buf #x800)
+      (t-stack sp #x55 0 0 0 0 0)
+      (t-call "sceAgcAcbCopyData" hle/sceagcacbcopydata cb 5 0 lab 5 0)
+      (mem-write 32 (+ src 8) #x13579BDF :le) (mem-write 32 (+ src 12) #x2468ACE0 :le)
+      (t-stack sp (+ src 8) 8 0 0 0 0)
+      (t-call "sceAgcAcbDmaData" hle/sceagcacbdmadata cb 0 0 (+ lab 8) 0 0)
+      (t-call "sceAgcDcbSetBaseIndirectArgs draws" hle/sceagcdcbsetbaseindirectargs cb 0 args)
+      (t-call "sceAgcDcbDrawIndirect" hle/sceagcdcbdrawindirect cb 0 (logior 1 (ash 3 9)))
+      (t-call "sceAgcAcbDispatchIndirect" hle/sceagcacbdispatchindirect cb (+ args 16) 0)
+      (t-call "sceAgcAcbJump" hle/sceagcacbjump cb 0 b2 5)
+      (mem-write 32 src #x99 :le)
+      (t-stack sp 1 1 0 0 0 0)
+      (t-call "sceAgcAcbWriteData after the jump" hle/sceagcacbwritedata cb 5 0 (+ lab 4) src 1)
+      (let ((pk (+ m #x2400)) (g isa.pm4:*lvp*) (draws 0) (disp 0))
+        (setq draws (isa.pm4:lvp-draws g) disp (isa.pm4:lvp-dispatches g))
+        (mem-write 64 pk buf :le) (mem-write 32 (+ pk 8) (floor (- (mem-read 64 (+ cb #x10) :le) buf) 4) :le)
+        (t-call "sceAgcDriverSubmitAcb" hle/sceagcdriversubmitacb 0 pk 0)
+        (say 0 "  LAB") (t-dwords lab 4)
+        (say 0 "  draws +" (udec (- (isa.pm4:lvp-draws g) draws)) " count " (udec (isa.pm4:lvp-draw-count g))
+             " SGPR #x8F " (udec (isa.pm4:pm4-reg g (+ isa.pm4:+reg-sh+ #x8F)))
+             " dispatches +" (udec (- (isa.pm4:lvp-dispatches g) disp)) " "
+             (udec (isa.pm4:lvp-dispatch-x g)) "x" (udec (isa.pm4:lvp-dispatch-y g)) "x" (udec (isa.pm4:lvp-dispatch-z g))
+             " refused " (udec (isa.pm4:lvp-refused g))))))
   nil)
 
 (define-entry main "main" ()
@@ -173,5 +356,6 @@
       (say 0 "  cx") (t-dwords cx 4) (say 0 "  uc") (t-dwords uc 6)
       (t-call "sceAgcCreatePrimState line strip" hle/sceagccreateprimstate cx uc 0 gs 3)
       (say 0 "  cx") (t-dwords cx 4)))
+  (t-more)
   nil)
 #-ctil (main)

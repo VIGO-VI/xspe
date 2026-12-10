@@ -150,3 +150,239 @@ sceAgcCreatePrimState line strip 0
   00000080
   0000029B
   00000001
+sceAgcDcbDrawIndirect 60002100
+  C0032400
+  00000010
+  0000008F
+  00000091
+  00000022
+sceAgcDcbDrawIndexIndirect 60002114
+  C0032500
+  00000000
+  01100280
+  10000280
+  00000000
+sceAgcDcbDrawIndexAuto 5 60002128
+  C0012D00
+  00000005
+  00000002
+sceAgcDcbSetIndexBuffer 60002134
+  C0012600
+  3456789A
+  00000012
+sceAgcDcbSetIndexCount 0 60002140
+  C0001300
+  00000001
+sceAgcDcbSetBaseIndirectArgs compute 60002148
+  C0021102
+  00000001
+  00010008
+  00000000
+sceAgcDcbDispatchIndirect 60002158
+  C0011600
+  00000020
+  0000A079
+sceAgcCbDispatchGetSize 14
+sceAgcCbNopGetSize 3 C
+sceAgcCbSetShRegisterRangeDirectGetSize 4 18
+sceAgcCbSetShRegistersDirect 3 60002164
+  C0027600
+  00000010
+  0000000A
+  0000000B
+  C0017600
+  00000020
+  0000000C
+sceAgcCbSetUcRegistersDirect 1 60002180
+  C0017900
+  00000020
+  0000000C
+sceAgcCbSetUcRegistersDirect 0 0
+sceAgcDcbCopyData 6000218C
+  C0044000
+  42114205
+  55667788
+  11223344
+  00001000
+  000000AB
+sceAgcDcbDmaData PFP src #x14 600021A4
+  C0055000
+  84002001
+  00030148
+  00000000
+  00002000
+  000000AB
+  44000008
+sceAgcDcbDmaData memory 600021C0
+  C0055000
+  00006000
+  00003000
+  000000CD
+  00002000
+  000000AB
+  80000040
+sceAgcDcbJump chain 600021DC
+  C0023F00
+  00004004
+  000000AB
+  2F300040
+sceAgcJumpPatchSetTarget_0300 0
+  C0023F00
+  00005008
+  000000CD
+  1F300080
+sceAgcDcbStallCommandBufferParser 600021EC
+  C0004200
+  00000000
+sceAgcJumpPatchSetTarget_0300 on the stall 8A6C000C
+sceAgcSetNop on it, R 5 0
+  C0001000
+sceAgcDcbSetShRegistersIndirect 600021F4
+  C0036300
+  60002A00
+  00000000
+  80000000
+  00000002
+sceAgcSetShRegIndirectPatchSetAddress 0
+sceAgcSetShRegIndirectPatchAddRegisters 3 0
+  C0036300
+  AABBCCDC
+  00000099
+  80000000
+  00000005
+sceAgcSetCxRegIndirectPatchSetAddress on it 8A6C000C
+sceAgcSetUcRegIndirectPatchAddRegisters on it 8A6C000C
+sceAgcDebugRaiseException 8A6D0003
+sceAgcAcbPushMarker 60002100
+  C000102C
+  00626361
+sceAgcAcbPopMarker 60002108
+  C0001030
+  00000000
+sceAgcAcbEventWrite 7 60002110
+  C0004600
+  00000407
+sceAgcAcbEventWrite #x38 60002118
+  C0004600
+  00000038
+sceAgcAcbAcquireMem 60002120
+  C0065800
+  00000000
+  00000001
+  00000000
+  00000010
+  00000000
+  00000004
+  0000C000
+sceAgcAcbResetQueue #x140 60002140
+  C0017900
+  00000342
+  CE000140
+  C0065800
+  00000000
+  00000000
+  00000000
+  00000000
+  00000000
+  00000000
+  0000C3A1
+sceAgcAcbJump 6000216C
+  C0023F00
+  00004000
+  000000AB
+  1F900010
+sceAgcAcbWriteData dst 5 6000217C
+  C0043700
+  04110500
+  60002B00
+  00000000
+  11111111
+  22222222
+sceAgcAcbWriteData 0 dwords 0
+sceAgcAcbWaitRegMem 32-bit 60002194
+  C0027900
+  00000342
+  C8010000
+  60002B00
+  C0053C00
+  02000013
+  60002B00
+  00000000
+  00000007
+  FFFFFFFF
+  00000004
+  C0017900
+  00000342
+  C8000000
+sceAgcAcbDispatchIndirect 600021CC
+  C0021600
+  00006000
+  000000AB
+  0000A079
+sceAgcAcbCopyData imm to memory 600021DC
+  C0044000
+  00100505
+  00000055
+  00000000
+  60002B00
+  00000000
+sceAgcAcbDmaData src #x25 600021F4
+  C0055000
+  22004000
+  00030184
+  00000000
+  60002B00
+  00000000
+  84000010
+sceAgcAcbWaitUntilSafeForRendering 60002210
+  C0021018
+  00000001
+  00000002
+  00000000
+sceAgcInit 8 0
+sceAgcInit 13 0
+sceAgcInit 8 0
+sceAgcInit 7 8A6C0004
+sceAgcInit 20 0
+sceAgcGetFusedShaderSize_0080 0
+  size 48 align 4
+sceAgcGetFusedShaderSize_0080 back, front 8A6C0008
+sceAgcFuseShaderHalves_0200 0
+  type 2 registers at scratch 1 user data 0 back's RSRC1 kept 20000003
+  00000080
+  00000001
+  00000080
+  00000002
+  0000008A
+  40000007
+  0000008B
+  0007003C
+  000000C8
+  AB001000
+  000000C9
+  0000AB00
+sceAgcFuseShaderHalves_0200 stages differ 8A6C0008
+sceAgcCbNop 4 60002100
+sceAgcDriverAgrSubmitDcb 0
+sceAgcDriverAgrSubmitDcb null 80020016
+sceAgcDriverRegisterOwner 8A6C9018
+sceAgcDriverRegisterResource 8A6C9018
+  handle untouched 77
+scePsmlMfsrInit 8A810012
+scePsmlMfsrGetSharedResourcesInitRequirement 8A810001
+scePsmlMfsrGetDispatchMfsrPacketSizeInDwords 8A810001
+sceAgcAcbWriteData to LAB + 4 (the chained buffer) 60003800
+sceAgcAcbCopyData 60002100
+sceAgcAcbDmaData 60002118
+sceAgcDcbSetBaseIndirectArgs draws 60002134
+sceAgcDcbDrawIndirect 60002144
+sceAgcAcbDispatchIndirect 60002158
+sceAgcAcbJump 60002168
+sceAgcAcbWriteData after the jump 60002178
+sceAgcDriverSubmitAcb 0
+  LAB
+  00000055
+  00000066
+  13579BDF
+  2468ACE0
+  draws +1 count 3 SGPR #x8F 9 dispatches +1 4x2x1 refused 0

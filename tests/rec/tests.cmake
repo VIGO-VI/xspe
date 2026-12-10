@@ -5,6 +5,11 @@
 # Only for a build whose CPU host has a recompiler (XSPE_REC, docs/isa.md)
 # and whose guest is the PPU (the Vita's recompiler build has the AArch32
 # guest's glue in XSPE_REC, which these tests do not load).
+# The lowered rec tests search their plans in ctil's workers (CTIL_WORKERS, docs/ctil.md): half the build's
+# (XSPE_CTIL_WORKERS), so that ctest -j with the cores runs two of them at once; their plans and their
+# whole runs are kept for the next run (tests/CMakeLists.txt: XSPE_SEARCH_CACHE, XSPE_CTIL_RUN_CACHE).
+math(EXPR xspe_rec_workers "(${XSPE_CTIL_WORKERS} + 1) / 2")
+set(xspe_rec_props ENVIRONMENT CTIL_WORKERS=${xspe_rec_workers} PROCESSORS ${xspe_rec_workers})
 # The VR4300 recompiled onto IA-32 (src/rec/mips.lisp, n64.lisp, mipsi386m.lisp) against its interpreter, in any build: lowered
 # to C with -m32 -march=i486 where the compiler can (XSPE_HAVE_I486, tests/CMakeLists.txt), so the blocks
 # are i486 code; the machine's part is tests/rec/vrn64.lisp's, the build it stands in tests/rec/vrbuild.lisp's (first,
@@ -27,7 +32,7 @@ if(XSPE_HAVE_I486)
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_vr_lisp};${CMAKE_CURRENT_LIST_DIR}/vrdiff.lisp" -DNAME=rec_vr4300_i486
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_vr4300_i486.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_vr4300_i486 PROPERTIES LABELS golden)
+    set_tests_properties(rec_vr4300_i486 PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 # The VR4300 recompiled onto x86-64 (src/rec/mips.lisp, n64.lisp, mipsx86m.lisp) against its interpreter, the same
 # programs (vrdiff.lisp), in any build on an x86-64 machine: the blocks are x86-64 code
@@ -43,9 +48,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_vr_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/vrdiff.lisp" -DNAME=rec_vr4300_x86
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_vr4300_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    # its emitters' search in 4 workers (src/isel/guest-mips.lisp, MIPS-REC-VARIANTS), as a kit's: the same plans
+    # its emitters' search in workers (src/isel/guest-mips.lisp, MIPS-REC-VARIANTS), as a kit's: the same plans
     # as the other MIPS rec tests' one process
-    set_tests_properties(rec_vr4300_x86 PROPERTIES LABELS golden ENVIRONMENT CTIL_WORKERS=4 PROCESSORS 4)
+    set_tests_properties(rec_vr4300_x86 PROPERTIES LABELS golden ${xspe_rec_props})
     # libultra's functions found by their words and taken over (src/sys/n64/libultra.lisp): interpreted, then
     # recompiled (thunk and inline), and an overlay over a site (vrultra.lisp)
     add_test(NAME rec_vr4300_ultra
@@ -53,7 +58,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_vr_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/vrultra.lisp" -DNAME=rec_vr4300_ultra
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_vr4300_ultra.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_vr4300_ultra PROPERTIES LABELS golden ENVIRONMENT CTIL_WORKERS=4 PROCESSORS 4)
+    set_tests_properties(rec_vr4300_ultra PROPERTIES LABELS golden ${xspe_rec_props})
 # The N64's RSP recompiled onto x86-64 (src/rec/n64x86.lisp, its map n64x86m.lisp, the CPU's glue first: mips.lisp,
 # whose macros it takes, and n64.lisp) against its interpreter (rspdiff.lisp): both MIPS models, its code in IMEM
 # kept by content (lcode.lisp)
@@ -68,7 +73,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_rsp_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/rspdiff.lisp" -DNAME=rec_rsp_x86
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_rsp_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_rsp_x86 PROPERTIES LABELS golden)
+    set_tests_properties(rec_rsp_x86 PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 # The PS1's R3000A recompiled onto x86-64 (src/rec/mips.lisp, ps1.lisp, mipsx86m.lisp) against its interpreter on
 # the PS1 machine itself (its files, src/sys/ps1), in a PS1 build on an x86-64 machine: random programs run by the
@@ -85,7 +90,7 @@ if(XSPE_MACHINE STREQUAL "ps1" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_r3k_lisp};${CMAKE_CURRENT_LIST_DIR}/r3kdiff.lisp" -DNAME=rec_r3000a_ps1
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_r3000a_ps1.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_r3000a_ps1 PROPERTIES LABELS golden)
+    set_tests_properties(rec_r3000a_ps1 PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 # The Mega Drive's 68000 recompiled onto x86-64 (src/rec/m68kx86m.lisp, m68kx86.lisp, md.lisp) against its
 # interpreter on the Mega Drive machine itself (src/sys/md), in an MD build on an x86-64 host: random programs
@@ -102,7 +107,7 @@ if(XSPE_MACHINE STREQUAL "md" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_m68k_lisp};${CMAKE_CURRENT_LIST_DIR}/m68kdiff.lisp" -DNAME=rec_m68000_md
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_m68000_md.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_m68000_md PROPERTIES LABELS golden)
+    set_tests_properties(rec_m68000_md PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 # The PSP's Allegrex recompiled onto x86-64 (src/rec/mips.lisp, psp.lisp, mipsx86m.lisp) against its interpreter on
 # the PSP machine itself (src/sys/psp), in a PSP build on an x86-64 machine: random programs run by the machine's
@@ -118,7 +123,7 @@ if(XSPE_MACHINE STREQUAL "psp" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_alx_lisp};${CMAKE_CURRENT_LIST_DIR}/alxdiff.lisp" -DNAME=rec_allegrex_psp
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_allegrex_psp.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_allegrex_psp PROPERTIES LABELS golden)
+    set_tests_properties(rec_allegrex_psp PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 # The PS2's R5900 recompiled onto x86-64 (src/rec/mips.lisp, ps2.lisp, mipsx86m.lisp) against its interpreter on
 # the PS2 machine itself (src/sys/ps2), in a PS2 build on an x86-64 machine: random programs run by the machine's
@@ -135,7 +140,7 @@ if(XSPE_MACHINE STREQUAL "ps2" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD6
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_ee_lisp};${CMAKE_CURRENT_LIST_DIR}/eediff.lisp" -DNAME=rec_r5900_ps2
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_r5900_ps2.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    set_tests_properties(rec_r5900_ps2 PROPERTIES LABELS golden)
+    set_tests_properties(rec_r5900_ps2 PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 
 # a field of a state register committed from a temporary another commit reads again works on a copy of it (the
@@ -170,9 +175,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_a64_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/a64diff.lisp" -DNAME=rec_a64_x86
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_a64_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    # its plans' search (*a64-x86-groups*) in XSPE_CTIL_WORKERS workers
-    set_tests_properties(rec_a64_x86 PROPERTIES LABELS golden ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
-        PROCESSORS ${XSPE_CTIL_WORKERS})
+    # its plans' search (*a64-x86-groups*) in the rec tests' workers (above)
+    set_tests_properties(rec_a64_x86 PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 
 # the ahead-of-time output's object writer (src/rec/elfout.lisp), linked with a C driver by the build's C
@@ -206,9 +210,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${rec_cbc_x86_lisp};${CMAKE_CURRENT_LIST_DIR}/cbcdiff.lisp" -DNAME=rec_cbc_x86
             -DEXPECTED=${XSPE_GOLDEN_DIR}/rec_cbc_x86.out -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
-    # its plans' search (cbc-x86-tilings) in XSPE_CTIL_WORKERS workers
-    set_tests_properties(rec_cbc_x86 PROPERTIES LABELS golden ENVIRONMENT CTIL_WORKERS=${XSPE_CTIL_WORKERS}
-        PROCESSORS ${XSPE_CTIL_WORKERS})
+    # its plans' search (cbc-x86-tilings) in the rec tests' workers (above)
+    set_tests_properties(rec_cbc_x86 PROPERTIES LABELS golden ${xspe_rec_props})
 endif()
 
 if(NOT "ppc" IN_LIST XSPE_GUESTS)

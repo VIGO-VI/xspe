@@ -1071,6 +1071,9 @@ endif()
 # a folder from the environment ctest runs in
 get_property(xspe_all_tests DIRECTORY PROPERTY TESTS)
 set_property(TEST ${xspe_all_tests} APPEND PROPERTY ENVIRONMENT "XSPE_SEARCH_CACHE=${xspe_search_cache}")
+# and ctil's run cache (cmake/ctilcache.cmake) to the lowered tests (tests/lowcmp.cmake), empty when it is OFF
+set_property(TEST ${xspe_all_tests} APPEND PROPERTY ENVIRONMENT "XSPE_CTIL_RUN_CACHE=${xspe_ctil_cache}"
+    "XSPE_CTIL_RUN_CACHE_MAX=${XSPE_CTIL_CACHE_MAX}")
 
 # CLAUDE.md and .claude/ in ASD-STE100 (.claude/skills/ste100), the checker's own
 # test, and the command guard's cases (.claude/hooks/guard.py)

@@ -36,7 +36,14 @@ foreach(f ${INPUT})
         list(APPEND ecl_args --load ${f})
     endif()
 endforeach()
-execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${ctil_prefix} ${lisp}
+# ctil's run cache (cmake/ctilcache.cmake), which tests/CMakeLists.txt gives every test as XSPE_CTIL_RUN_CACHE and
+# XSPE_CTIL_RUN_CACHE_MAX: a run that read the same files again takes the C it wrote (the same bytes), and the
+# plan searches it did are not run again
+set(ctil_cache_args)
+if(NOT "$ENV{XSPE_CTIL_RUN_CACHE}" STREQUAL "")
+    set(ctil_cache_args --cache $ENV{XSPE_CTIL_RUN_CACHE} --cache-max $ENV{XSPE_CTIL_RUN_CACHE_MAX})
+endif()
+execute_process(COMMAND ${CTIL} --emit ${OUT}/${NAME}.c ${ctil_cache_args} ${ctil_prefix} ${lisp}
     ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --emit failed: ${err}")

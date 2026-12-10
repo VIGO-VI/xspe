@@ -129,3 +129,29 @@
   (if (= (flt :f64 (f64-pow2 0) (fabs :f64 x)) 1) (fdefault-nan :f64) (host-f64 acos x)))
 (defhle "libc" "acosf" :ret :f32 :args ((x :f32))
   (if (= (flt :f32 #x3F800000 (fabs :f32 x)) 1) (fdefault-nan :f32) (host-f32 acos x)))
+
+;;; ---- classification, significand ----------------------------------------------------------------
+;;; Facts: [ANYPS5] core/libs/prx/libc/include/SonyCrt.hpp (SonyFpclassifyd: the C library's FP_ values,
+;;; NaN 2, infinite 1, zero 0, subnormal -2, normal -1), src/Math.cpp (significand: x for a zero, an
+;;; infinity or a NaN, else scalbn(x, -ilogb(x)), exact: the sign and the fraction with a biased exponent
+;;; of 0; _Fltrounds: FLT_ROUNDS from the x87 control word's rounding field)
+
+(defhle "libc" "__fpclassifyd" :ret :i32 :args ((x :f64))
+  (let ((m (logand x #x7FFFFFFFFFFFFFFF)))
+    (cond ((> m #x7FF0000000000000) 2)
+          ((= m #x7FF0000000000000) 1)
+          ((= m 0) 0)
+          ((< m #x0010000000000000) #xFFFFFFFE)
+          (t #xFFFFFFFF))))
+;; a subnormal made normal first (times 2^54, exact)
+(defhle "libc" "significand" :ret :f64 :args ((x :f64))
+  (if (or (fzero-p :f64 x) (finf-p :f64 x) (fnan-p :f64 x))
+      x
+      (dpb 1023 (byte 11 52) (if (fsubnormal-p :f64 x) (fmul :f64 :rne x (f64-pow2 54)) x))))
+(defhle "libc" "significandf" :ret :f32 :args ((x :f32))
+  (if (or (fzero-p :f32 x) (finf-p :f32 x) (fnan-p :f32 x))
+      x
+      (dpb 127 (byte 8 23) (if (fsubnormal-p :f32 x) (fmul :f32 :rne x (ash (+ 25 127) 23)) x))))
+;; the guest's x87 rounding control is not modelled: round to nearest, FLT_ROUNDS 1, the mode a game
+;; starts with
+(defhle "libc" "_Fltrounds" :ret :i32 :args () 1)

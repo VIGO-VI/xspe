@@ -155,6 +155,18 @@
   :results (:int ("RAX" "RDX") :float ("XMM0" "XMM1"))
   :callee-saved ("RBX" "RBP" "R12" "R13" "R14" "R15"))
 
+;; Microsoft x64: the Xbox Series (xsx) guest, a Windows PE32+ program. One register a position,
+;; whichever class (the 1st argument RCX or XMM0, the 2nd RDX or XMM1, ...); the caller leaves 32
+;; bytes of home space above the return address (the hook layout's :win64, src/core/hook.lisp); no
+;; red zone. XMM6-XMM15 are callee-saved as well (general registers only listed here)
+(defabi win64 :isa x86-64 :ref "[MSX64ABI] \"x64 calling convention\" *(unverified: from memory)*"
+  :sp "RSP" :grows :down :align 16 :red-zone 0
+  :fp "RBP" :fp-optional t :link :stack
+  :args (:int ("RCX" "RDX" "R8" "R9")
+         :float ("XMM0" "XMM1" "XMM2" "XMM3"))
+  :results (:int ("RAX") :float ("XMM0"))
+  :callee-saved ("RBX" "RBP" "RDI" "RSI" "R12" "R13" "R14" "R15"))
+
 ;; System V i386 (cdecl): the IA-32 host
 (defabi sysv-i386 :isa i386 :ref "[I386PSABI] \"Function Calling Sequence\""
   :sp "ESP" :grows :down :align 16 :red-zone 0

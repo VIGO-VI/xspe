@@ -15,3 +15,5 @@ set(XSPE_MACHINE_MODES hle)
 set(XSPE_MACHINE_AREAS sys/xsx/hle)
 set(XSPE_MACHINE_HLE_AREAS sys/xsx/hle)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the calling convention its programs are compiled to (src/core/abi.lisp): Microsoft x64
+set(XSPE_MACHINE_ABI win64)

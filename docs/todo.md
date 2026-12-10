@@ -14,6 +14,7 @@ in the commit that does it.
 * [Windows and present](#windows-and-present)
 * [PS5](#ps5)
 * [grv on i915](#grv-on-i915)
+* [Horizon IPC and hooks after the one-declaration change](#horizon-ipc-and-hooks-after-the-one-declaration-change)
 * [Horizon IPC: hand declarations against the dumps](#horizon-ipc-hand-declarations-against-the-dumps)
 * [Switch lle](#switch-lle)
 * [CDC](#cdc)
@@ -167,7 +168,10 @@ prints "Error initializing UnityScriptLoader : System.NullReferenceException". E
 plugins (Media/Plugins/*.prx) import has an HLE since the stub work of 2026-12-10 (two rounds: 320 imports of the
 eboot and sce_module, 311 of the plugins); the run after it has not been made yet.
 
-1. **The rest of every game-facing library** (user's decision, 2026-12-10). Every function of the PS5's
+1. **The rest of every game-facing library.** User's decision of 2026-12-10, narrowed the same day: only the
+   functions the game references (its and its plugins' imports, ~/.cache/ps5-stubs/game.nids) get real behaviour;
+   every other remaining function is a `defhle-todo` stub, and the real behaviour already written stays. The
+   original scope, for whoever widens it again: Every function of the PS5's
    game-facing libraries (a list of 170: kernel, Agc, VideoOut, audio, pad, user and system services, save data,
    network, HTTP, PSN, dialogs, fonts, camera, VR, ...) gets an HLE: real behaviour for each function KytyPS5 or
    AnyPS5 implements (about 7,800), `defhle-todo` (logged, returns 0) for those with no known behaviour (AnyPS5
@@ -565,6 +569,14 @@ Build models (`docs/build-models.md`). Branch `dynbuild`, worktree `~/lisp-ps3-d
 1. **The x86 EVEX tests.** Some x86 tests on main fail since the EVEX commits (`VMOVDQU32` unknown). Decide
    whether to fix the encoder or the tests.
 2. **subleq.** The default variant (sq32), end of input as -1, and the stats golden file: confirm or change.
+
+## Horizon IPC and hooks after the one-declaration change
+
+* The 3DS kit fails to transpile on main: src/isel/a32x86.lisp:517 calls A32-UWIDTH-LEAF (defined in
+  src/isel/guest-a32.lisp) as an undefined function in the isplans step. Not caused by the IPC change; it blocks
+  the 3DS before/after measurement of defctr-command.
+* NVN functions are declared only in the NVN area (src/sys/nx/nvn), which the Ounce does not load: the Ounce's hook
+  summary no longer counts them among the functions with no body. No Ounce test was run after the change.
 
 ## Horizon IPC: hand declarations against the dumps
 

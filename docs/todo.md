@@ -462,6 +462,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      DECODE_PENDING, SyncDecodeOutput the same (AnyPS5 waits: here the wait would never end); at most 16 input
      results wait (INPUT_QUEUE_FULL past, said once); a decoder's CPU memory is 256 bytes of this file's layout
      (KytyPS5's is its own State's size); where AnyPS5 throws on a bad pointer ARGUMENT_POINTER is answered.
+   - libSceVoice (voice.lisp): no microphone or headset; ReadFromOPort gives 0 bytes, WriteToIPort drops; the VAD
+     tuning values are not kept; ResetPort resets no device; SetBitRate/UpdatePort answer ARGUMENT_INVALID where
+     AnyPS5 stops on a non-voice port, an unknown bitrate or a changed type, GetResourceInfo for an unknown
+     application type (*unverified*); EnableChat/DisableChat stay todo (no chat behaviour in either source).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

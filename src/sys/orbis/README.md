@@ -42,6 +42,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/imgcod.lisp` | JpegDec, JpegEnc, PngDec, PngEnc: headers read as data, PNG decoded by src/lib/png.lisp and written with src/lib/deflate.lisp, JPEG decoded by the media host; no JPEG encoder (refused) |
 | `hle/tts.lisp` | TextToSpeech: no speech server (each call checks its id and refuses) |
 | `hle/vdecsw.lisp` | libSceVdecsw: compute queues and AVC decoders made and fed, no picture (DECODE_PENDING) |
+| `hle/voice.lisp` | libSceVoice: 128 ports made, connected, muted and paused; no microphone, nothing read |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
 ## Writing an HLE function

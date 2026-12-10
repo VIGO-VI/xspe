@@ -405,6 +405,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      NOT_STARTED (KytyPS5 without its file); a reader of the chunk table would set *pgo-chunks*.
    - libSceSystemGesture: no gesture is ever recognized (KytyPS5): recognizers are taken and zeroed, events
      are 0 of them; a touch area is taken and not kept.
+   - libSceHmd2 / libSceVrTracker2: no PS VR2 (KytyPS5 with VR off): NOT_DETECTED, VR mode refused with
+     NO_DEVICE, gaze DISABLE; a tracker result is not connected (KytyPS5 reports a registered device
+     tracking at the origin). A see-through reprojection buffer and a timing outside 2000..7000 are refused
+     (KytyPS5 stops). The Query*SizeAlign calls return a 16-byte struct in RAX:RDX, which the typed form
+     cannot express yet: they stay stubs.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

@@ -1162,32 +1162,119 @@
   "sceHmdTerminate" :ret :i32 :args ())
 
 (defhle-todo "libSceHmd2"
-  "#+9XhyAIJVj4" "#+aadu6-ra+A" "#-bcWLHsdzo0" "#19wrIIiqFgM" "#2LVD1EC5SYE" "#4GnLHR9NJ1w" "#5UMB9PJA70o"
-  "#5ZcObnDRBXE" "#6PeHcAaKYg8" "#6Q0Ng7OTN9o" "#6qWtdTHQsTk" "#72U64E+0z6U" "#7Qwh+itD9r4" "#9Gee0ef8a+U"
-  "#9KnNj-dyASg" "#9kj9vw8UShQ" "#9oyW8puiKeI" "#9up+EPhw1No" "#A9s2j8OioPQ" "#AvPNn0qx4WQ" "#BKPR3RZ5aO4"
-  "#BWqcwjCozzI" "#Bf87AL6zWxU" "#CBkVZi9WhVo" "#CKlkvNngofQ" "#CWPkBm3EXQA" "#Dih+Odk+RC0" "#E8hDydLjsSs"
-  "#EVECbTvBezo" "#Ec6R1zHrEmA" "#FBUEhH9tQ1A" "#FRoSjceDv10" "#FgnTiwwGSzk" "#GLtAhJ6E2io" "#IRMUFu+uG5s"
-  "#Ijl+flgyR7Q" "#Im0qL0j9Ubg" "#IsC4R4bZFVU" "#J44idh9izZM" "#JJKY-BtQJLg" "#JzwpZOemDO8" "#KeDLkkp62Gg"
-  "#MNtiJTDOPAU" "#MTuFeL9184E" "#MXhloJ6Iw3w" "#Ng8zEkGxDNs" "#NmKIfVxr2s0" "#NpZHgvSYgEA" "#PPX68fNToFM"
-  "#PRz7TdBGUI0" "#PcdNgERzCos"
+  "#+9XhyAIJVj4"
+  "#+aadu6-ra+A"
+  "#-bcWLHsdzo0"
+  "#19wrIIiqFgM"
+  "#2LVD1EC5SYE"
+  "#4GnLHR9NJ1w"
+  "#5UMB9PJA70o"
+  "#5ZcObnDRBXE"
+  "#6PeHcAaKYg8"
+  "#6Q0Ng7OTN9o"
+  "#6qWtdTHQsTk"
+  "#72U64E+0z6U"
+  "#7Qwh+itD9r4"
+  "#9Gee0ef8a+U"
+  "#9KnNj-dyASg"
+  "#9kj9vw8UShQ"
+  "#9oyW8puiKeI"
+  "#9up+EPhw1No"
+  "#A9s2j8OioPQ"
+  "#AvPNn0qx4WQ"
+  "#BKPR3RZ5aO4"
+  "#BWqcwjCozzI"
+  "#Bf87AL6zWxU"
+  "#CBkVZi9WhVo"
+  "#CKlkvNngofQ"
+  "#CWPkBm3EXQA"
+  "#Dih+Odk+RC0"
+  "#E8hDydLjsSs"
+  "#EVECbTvBezo"
+  "#Ec6R1zHrEmA"
+  "#FBUEhH9tQ1A"
+  "#FRoSjceDv10"
+  "#FgnTiwwGSzk"
+  "#GLtAhJ6E2io"
+  "#IRMUFu+uG5s"
+  "#Ijl+flgyR7Q"
+  "#Im0qL0j9Ubg"
+  "#IsC4R4bZFVU"
+  "#J44idh9izZM"
+  "#JJKY-BtQJLg"
+  "#JzwpZOemDO8"
+  "#KeDLkkp62Gg"
+  "#MNtiJTDOPAU"
+  "#MTuFeL9184E"
+  "#MXhloJ6Iw3w"
+  "#Ng8zEkGxDNs"
+  "#NmKIfVxr2s0"
+  "#NpZHgvSYgEA"
+  "#PPX68fNToFM"
+  "#PRz7TdBGUI0"
+  "#PcdNgERzCos"
   "#Prx62Z9TC9M" :ret :i32 :args ()
-  "#Ps0wAvYaa1E" "#Qta2bkstbFk" "#RFn39VCHjGY" "#RnieDDp5ge4" "#TJpyGGP9YEY" "#UbHtTtGRplE" "#UxMg7iL4nRs"
-  "#W-ZIlUXcrNA" "#XKt7w1MODFY" "#Y5s22M-qUDA" "#YIgtmrL+HLY" "#Yub1MF58jfY" "#Z389vAm47Ys"
+  "#Ps0wAvYaa1E"
+  "#Qta2bkstbFk"
+  "#RFn39VCHjGY"
+  "#RnieDDp5ge4"
+  "#TJpyGGP9YEY"
+  "#UbHtTtGRplE"
+  "#UxMg7iL4nRs"
+  "#W-ZIlUXcrNA"
+  "#XKt7w1MODFY"
+  "#Y5s22M-qUDA"
+  "#YIgtmrL+HLY"
+  "#Yub1MF58jfY"
+  "#Z389vAm47Ys"
   "#ZIkYdfc5p1o" :ret :i32 :args ()
-  "#aGOWaEeg04I" "#aaP4dnR4q-0" "#b0H-n-tUk0U" "#cDcrvEG8j8k" "#cFVyjHBpUUU" "#cdwAKBZLXjs" "#ciusPdJKjSU"
-  "#ckTbKTX4KZg" "#d3SEIYTP6wc" "#dvGkONYMdJg" "#fY41qRGCvTM"
+  "#aGOWaEeg04I"
+  "#aaP4dnR4q-0"
+  "#b0H-n-tUk0U"
+  "#cDcrvEG8j8k"
+  "#cFVyjHBpUUU"
+  "#cdwAKBZLXjs"
+  "#ciusPdJKjSU"
+  "#ckTbKTX4KZg"
+  "#d3SEIYTP6wc"
+  "#dvGkONYMdJg"
+  "#fY41qRGCvTM"
   "#hvGZSIlA7lk" :ret :i32 :args ()
-  "#jM3NEJA11yw" "#kLnMR8oQ1MY" "#kMz4rbBxvjo" "#kTIDrDLzMv0" "#kozvHBNyxf0" "#lEU0TeUoGwI" "#m35gtHuanXU"
+  "#jM3NEJA11yw"
+  "#kLnMR8oQ1MY"
+  "#kMz4rbBxvjo"
+  "#kTIDrDLzMv0"
+  "#kozvHBNyxf0"
+  "#lEU0TeUoGwI"
+  "#m35gtHuanXU"
   "#mPPGgjyJrCI"
   "#mt1yhLrXOMk" :ret :i32 :args ()
-  "#n9wYmNVt6S4" "#nScCT0OPU0o" "#ncjX9d3mc0M" "#oacDkQkinLo" "#oaqdSJw+HVY" "#omimgG5itSs" "#pUm8t8xWhFg"
-  "#pmmNM06rLqU" "#qlzgyG3s0RY"
+  "#n9wYmNVt6S4"
+  "#nScCT0OPU0o"
+  "#ncjX9d3mc0M"
+  "#oacDkQkinLo"
+  "#oaqdSJw+HVY"
+  "#omimgG5itSs"
+  "#pUm8t8xWhFg"
+  "#pmmNM06rLqU"
+  "#qlzgyG3s0RY"
   "#qug-eu8URpA" :ret :i32 :args ()
   "#rmaZr-K8c+s" :ret :i32 :args ()
-  "#sJAiB-6p55U" "#tTJ04SrBT8U" "#tWJPX2ycRMM" "#wDDAIxOeaqg" "#wQ44gBwBw44" "#wiv8+7ogrq0" "#xEQkSb2WJ7Y"
-  "#xNBSz8xrGdk" "#xQs62qCk1EI"
+  "#sJAiB-6p55U"
+  "#tTJ04SrBT8U"
+  "#tWJPX2ycRMM"
+  "#wDDAIxOeaqg"
+  "#wQ44gBwBw44"
+  "#wiv8+7ogrq0"
+  "#xEQkSb2WJ7Y"
+  "#xNBSz8xrGdk"
+  "#xQs62qCk1EI"
   "#y0VEHlxFQFs" :ret :i32 :args ()
-  "#yUVPfN-jRIU" "#yur+xPdWPAg" "#zNc9IkgawMI" "#zROtb46jTj4" "#zn7PHGzzEyI"
+  "#yUVPfN-jRIU"
+  "#yur+xPdWPAg"
+  "#zNc9IkgawMI"
+  "#zROtb46jTj4"
+  "#zn7PHGzzEyI"
   "Hmd2BeforeInitializeError0004" :ret :i32 :args ()
   "Hmd2BeforeInitializeError002C" :ret :i32 :args ()
   "Hmd2BeforeInitializeError1002" :ret :i32 :args ()
@@ -1238,8 +1325,6 @@
   "sceHmd2GazeGetCalibrationDataMaxSize" :ret :i32 :args ((type :i32) (size :addr))
   "sceHmd2GazeGetDeviceStatus" :ret :i32 :args ((status :addr))
   "sceHmd2GazeGetEnabledEye" :ret :i32 :args ((a0 :addr))
-  "sceHmd2GazeGetResult" :ret :i32 :args ((param :addr) (result :addr))
-  "sceHmd2GazeGetResultForFoveatedRendering" :ret :i32 :args ((param :addr) (result :addr))
   "sceHmd2GazeGetUserCalibrationStatus" :ret :i32 :args ((status :addr))
   "sceHmd2GazeInsertRawDataWithHandle" :ret :i32 :args ((handle :i32) (data :addr))
   "sceHmd2GazeObjectSelectionGetSelectedObject" :ret :i32 :args ((parameter :addr) (result :addr))
@@ -1251,11 +1336,7 @@
   "sceHmd2GazeSetUserCalibrationPoint"
   "sceHmd2GazeStartUserCalibration" :ret :i32 :args ()
   "sceHmd2GazeStopUserCalibration" :ret :i32 :args ()
-  "sceHmd2GetDeviceInformation" :ret :i32 :args ((info :addr))
-  "sceHmd2GetDeviceInformationByHandle" :ret :i32 :args ((handle :i32) (info :addr))
   "sceHmd2GetFieldOfView" :ret :i32 :args ((handle :i32) (field-of-view :addr))
-  "sceHmd2GetFieldOfViewWithoutHandle" :ret :i32 :args ((field-of-view :addr))
-  "sceHmd2Initialize" :ret :i32 :args ((param :addr))
   "sceHmd2InternalBindDeviceWithUserId" :ret :i32 :args ()
   "sceHmd2InternalClearTrackerFts" :ret :i32 :args ()
   "sceHmd2InternalCrashReportClose" :ret :i32 :args ()
@@ -1363,21 +1444,17 @@
   "sceHmd2InternalTrackingStart" :ret :i32 :args ()
   "sceHmd2InternalTrackingStop" :ret :i32 :args ()
   "sceHmd2InternalUnregisterVibrationCallback" :ret :i32 :args ()
-  "sceHmd2Open" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32) (param :addr))
-  "sceHmd2ReprojectionBeginFrame" :ret :i32 :args ((frame-id :u64))
   "sceHmd2ReprojectionClear" :ret :i32 :args ()
   "sceHmd2ReprojectionClearUserEventEnd" :ret :i32 :args ()
   "sceHmd2ReprojectionClearUserEventStart" :ret :i32 :args ()
   "sceHmd2ReprojectionDisableMirroring" :ret :i32 :args ()
   "sceHmd2ReprojectionDisableVrMode" :ret :i32 :args ()
   "sceHmd2ReprojectionEnableMirroring" :ret :i32 :args ((parameter :addr))
-  "sceHmd2ReprojectionEnableVrMode" :ret :i32 :args ((mode :u64))
   "sceHmd2ReprojectionGetCurrentOutput" :ret :i32 :args ((output :addr))
-  "sceHmd2ReprojectionGetMirroringDisplayBufferSizeAlign" "sceHmd2ReprojectionGetMirroringWorkMemorySizeAlign"
-  "sceHmd2ReprojectionGetPredictedDisplayTime" :ret :i32 :args ((frame-id :u64) (time :addr))
-  "sceHmd2ReprojectionGetStatus" :ret :i32 :args ((status :addr))
-  "sceHmd2ReprojectionInitialize" :ret :i32 :args ((parameter :addr) (reserved :addr))
-  "sceHmd2ReprojectionQueryBufferSizeAlign" "sceHmd2ReprojectionQueryDisplayBufferSizeAlign"
+  "sceHmd2ReprojectionGetMirroringDisplayBufferSizeAlign"
+  "sceHmd2ReprojectionGetMirroringWorkMemorySizeAlign"
+  "sceHmd2ReprojectionQueryBufferSizeAlign"
+  "sceHmd2ReprojectionQueryDisplayBufferSizeAlign"
   "sceHmd2ReprojectionQuerySeeThroughBufferSizeAlign"
   "sceHmd2ReprojectionSeeThroughDraw" :ret :i32 :args ()
   "sceHmd2ReprojectionSeeThroughIC" :ret :i32 :args ()
@@ -1386,10 +1463,7 @@
   "sceHmd2ReprojectionSetEventGpuEnd" :ret :i32 :args ((queue :i64) (event-id :i32))
   "sceHmd2ReprojectionSetEventGpuStart" :ret :i32 :args ((queue :i64) (event-id :i32))
   "sceHmd2ReprojectionSetMirroringOption" :ret :i32 :args ((option :addr))
-  "sceHmd2ReprojectionSetParam" :ret :i32 :args ((buffer-set-id :u32) (frame-id :u64) (parameter :addr) (reserved :u64))
   "sceHmd2ReprojectionSetParamWithBuffer" :ret :i32 :args ((buffer-set-id :u32) (frame-id :u64) (parameter :addr) (reserved :u64))
-  "sceHmd2ReprojectionSetRenderConfig" :ret :i32 :args ((flags :u64) (reserved :u64) (reserved2 :u64))
-  "sceHmd2ReprojectionSetTiming" :ret :i32 :args ((timing :i32))
   "sceHmd2ReprojectionSetUserEventEnd" :ret :i32 :args ((queue :i64) (event-id :i32))
   "sceHmd2ReprojectionSetUserEventStart" :ret :i32 :args ((queue :i64) (event-id :i32))
   "sceHmd2ReprojectionTerminate" :ret :i32 :args ()
@@ -1399,7 +1473,6 @@
   "sceHmd2SeeThroughCallbackGetPoseDataFunc" :ret :i32 :args ()
   "sceHmd2SetFieldOfView" :ret :i32 :args ((field-of-view :addr))
   "sceHmd2SetIpdOffset" :ret :i32 :args ((enabled :u8) (offset :f32))
-  "sceHmd2SetVibration" :ret :i32 :args ((handle :i32) (level :u32))
   "sceHmd2Terminate" :ret :i32 :args ())
 
 (defhle-todo "libSceHmdSetupDialog"
@@ -5357,15 +5430,65 @@
   "sceVrTrackerUpdateMotionSensorData" :ret :i32 :args ((param :addr)))
 
 (defhle-todo "libSceVrTracker2"
-  "#4+B+TcHEHks" "#4l7x+uy3dWw" "#6r01IawmypA" "#73zcxAFawYk" "#80IxOn8swIA" "#940WPg+WwIk" "#9ATuhVfn9Dw"
-  "#9BaFhspHF+E" "#9R6W33Au4B4" "#B2vw+s-0Dfo" "#BSwAdB3GM3o" "#BjVg0fKV9VA" "#DsOfryhbm4U" "#Ek4WMOvwv6g"
-  "#H2Mnx7gz4ac" "#HAJB7irjl+0" "#IB0qcDVu8vU" "#JnSmj+5E8WY" "#LQV4nz6wteY" "#LrSc+KuxIkg" "#MHekhnRBKAw"
-  "#O8ZkTFtvUL4" "#OYTKt9diFOY" "#OvKC351Udqo" "#QdHQnM0XICI" "#QyZvFyf-QEk" "#SgunslIO-C0" "#TIpYP35JzUs"
-  "#U1VYczwqukY" "#UfUYgiT7VK0" "#Ur+M5wy+QBY" "#W1YAO6G+hNc" "#XknY0IDcOwU" "#Z0rfHOHQV1w" "#ZXlt-Xb3da4"
-  "#ZsD1-thjXS4" "#ZwnIsDe1eNE" "#a1kWSTYGBxg" "#cCKExge5d3A" "#cjDz4kYJKTw" "#eGxBJ0IolOA" "#fTYZOZepkqE"
-  "#gn6e5I4g9bw" "#jRmuXjsknsI" "#lb9q5nJ4vzk" "#loU5lT92Zrw" "#oDV5j-2Luic" "#oOLE62H66z0" "#oZDm1bynCaA"
-  "#qnCmEbUGqWY" "#t+86o9sCZ-Y" "#vegrWFNiQwc" "#wjmVbmf58rE" "#wwbt4s8cbMQ" "#x0pGthEwf88" "#x2mN50nKScs"
-  "#y79S3-zrJKg" "#zUwxBEKr3fc" "#zeof7sF2fqE"
+  "#4+B+TcHEHks"
+  "#4l7x+uy3dWw"
+  "#6r01IawmypA"
+  "#73zcxAFawYk"
+  "#80IxOn8swIA"
+  "#940WPg+WwIk"
+  "#9ATuhVfn9Dw"
+  "#9BaFhspHF+E"
+  "#9R6W33Au4B4"
+  "#B2vw+s-0Dfo"
+  "#BSwAdB3GM3o"
+  "#BjVg0fKV9VA"
+  "#DsOfryhbm4U"
+  "#Ek4WMOvwv6g"
+  "#H2Mnx7gz4ac"
+  "#HAJB7irjl+0"
+  "#IB0qcDVu8vU"
+  "#JnSmj+5E8WY"
+  "#LQV4nz6wteY"
+  "#LrSc+KuxIkg"
+  "#MHekhnRBKAw"
+  "#O8ZkTFtvUL4"
+  "#OYTKt9diFOY"
+  "#OvKC351Udqo"
+  "#QdHQnM0XICI"
+  "#QyZvFyf-QEk"
+  "#SgunslIO-C0"
+  "#TIpYP35JzUs"
+  "#U1VYczwqukY"
+  "#UfUYgiT7VK0"
+  "#Ur+M5wy+QBY"
+  "#W1YAO6G+hNc"
+  "#XknY0IDcOwU"
+  "#Z0rfHOHQV1w"
+  "#ZXlt-Xb3da4"
+  "#ZsD1-thjXS4"
+  "#ZwnIsDe1eNE"
+  "#a1kWSTYGBxg"
+  "#cCKExge5d3A"
+  "#cjDz4kYJKTw"
+  "#eGxBJ0IolOA"
+  "#fTYZOZepkqE"
+  "#gn6e5I4g9bw"
+  "#jRmuXjsknsI"
+  "#lb9q5nJ4vzk"
+  "#loU5lT92Zrw"
+  "#oDV5j-2Luic"
+  "#oOLE62H66z0"
+  "#oZDm1bynCaA"
+  "#qnCmEbUGqWY"
+  "#t+86o9sCZ-Y"
+  "#vegrWFNiQwc"
+  "#wjmVbmf58rE"
+  "#wwbt4s8cbMQ"
+  "#x0pGthEwf88"
+  "#x2mN50nKScs"
+  "#y79S3-zrJKg"
+  "#zUwxBEKr3fc"
+  "#zeof7sF2fqE"
   "SceVrTracker2DepthCubeMapGetData" :ret :i32 :args ((result :addr))
   "SceVrTracker2DepthCubeMapInit" :ret :i32 :args ((output :addr))
   "SceVrTracker2DepthCubeMapUpdate" :ret :i32 :args ((frame :addr))
@@ -5420,7 +5543,6 @@
   "sceVrTracker2GetIrTrackerResult" :ret :i32 :args ((frame :addr))
   "sceVrTracker2GetMapQuality" :ret :i32 :args ((first :addr) (second :addr))
   "sceVrTracker2GetNearObjectDepth" :ret :i32 :args ((value :addr))
-  "sceVrTracker2GetPlayAreaBoundaryGeometry" :ret :i32 :args ((geometry :addr))
   "sceVrTracker2GetPlayAreaConfig" :ret :i32 :args ((result :addr))
   "sceVrTracker2GetPlayAreaData" :ret :i32 :args ((parameter :addr))
   "sceVrTracker2GetPlayAreaData2" :ret :i32 :args ((device-handle :i32) (selector :i32) (parameter :addr))
@@ -5432,25 +5554,20 @@
   "sceVrTracker2GetRawCameraMeshSize" :ret :i32 :args ((requirement :addr) (format :u32))
   "sceVrTracker2GetRelocalizerConfig" :ret :i32 :args ((parameter :addr))
   "sceVrTracker2GetRelocalizerResult" :ret :i32 :args ((result :addr))
-  "sceVrTracker2GetResult" :ret :i32 :args ((parameter :addr) (result :addr))
   "sceVrTracker2GetResultForPlayArea" :ret :i32 :args ((parameter :addr) (result :addr))
   "sceVrTracker2GetResultForPlayAreaEx" :ret :i32 :args ((parameter :addr) (result :addr))
   "sceVrTracker2GetSlamConfig" :ret :i32 :args ((result :addr))
   "sceVrTracker2GetSlamResult" :ret :i32 :args ((parameter :addr) (result :addr))
-  "sceVrTracker2Initialize" :ret :i32 :args ((parameter :addr))
   "sceVrTracker2InitializeMap" :ret :i32 :args ((device-handle :i32) (parameter :addr))
   "sceVrTracker2IrGetDebugRawImage" :ret :i32 :args ((image :addr) (size :u32) (frame-id :addr))
   "sceVrTracker2LocateCoordinateSystem" :ret :i32 :args ((coordinate-system :u32) (location :addr))
   "sceVrTracker2LocateCoordinateSystemEx" :ret :i32 :args ((first-coordinate-system :u32) (second-coordinate-system :u32) (result :addr))
-  "sceVrTracker2QueryMemory" :ret :i32 :args ((parameter :addr) (requirement :addr))
   "sceVrTracker2RefineMap" :ret :i32 :args ()
-  "sceVrTracker2RegisterDevice" :ret :i32 :args ((device-type :u32) (device-handle :i32))
   "sceVrTracker2RemoveMap" :ret :i32 :args ()
   "sceVrTracker2ResetLocalCoordinate" :ret :i32 :args ((device-handle :i32))
   "sceVrTracker2ResetLocalCoordinateEx" :ret :i32 :args ((device-handle :i32))
   "sceVrTracker2ResetLocalCoordinateWithPose" :ret :i32 :args ((parameter :addr))
   "sceVrTracker2SetControllerConfig" :ret :i32 :args ((configuration :addr))
-  "sceVrTracker2SetCoordinateSystem" :ret :i32 :args ((coordinate-system :u32))
   "sceVrTracker2SetCoordinateSystemEx" :ret :i32 :args ((coordinate-system :u32))
   "sceVrTracker2SetCurrentPlayAreaId" :ret :i32 :args ((device-handle :i32) (selector :i32))
   "sceVrTracker2SetPlayAreaConfig" :ret :i32 :args ((parameter :addr))

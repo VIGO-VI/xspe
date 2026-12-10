@@ -569,9 +569,9 @@ sceAgcCbBranch, no else 600062C8
   00000000
   00000000
   00000000
-sceAgcCbNop_nid_postfix 1 60006300
+sceAgcCbNop 1 60006300
   FFFF1000
-sceAgcCbNop_nid_postfix 0 0
+sceAgcCbNop 0 0
 sceAgcDcbPrimeUtcl2 60006304
   C0035D00
   4000000D
@@ -829,7 +829,7 @@ sceAgcGetGsOversubscription #x10000, 0.5, 4 parameters 0
   81=7F0000
 sceAgcGetGsOversubscription -2.0 80020016
 sceAgcGetGsOversubscription no GE_MAX_OUTPUT_PER_SUBGROUP 80020016
-sceAgcCreateInterpolantMapping_nid_postfix 0
+sceAgcCreateInterpolantMapping 0
   191=623
   192=1380004
   193=20
@@ -847,10 +847,10 @@ sceAgcUpdateInterpolantMapping_10000 0
   193=20
   194=2680324
   EEEE=0
-sceAgcUpdateInterpolantMapping_nid_postfix 0
+sceAgcUpdateInterpolantMapping 0
   194=2780024
-sceAgcUpdateInterpolantMapping_nid_postfix, no pixel shader 80020016
-sceAgcCreateInterpolantMapping_nid_postfix, no pixel shader 0
+sceAgcUpdateInterpolantMapping, no pixel shader 80020016
+sceAgcCreateInterpolantMapping, no pixel shader 0
   191=0
   194=3
 sceAgcUpdateInterpolantMapping_0100, no inputs 0

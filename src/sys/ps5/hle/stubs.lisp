@@ -4932,7 +4932,6 @@
   "sceVideoOutAllowOutputResolutionWqhdDetection" :ret :i32 :args ((handle :i32))
   "sceVideoOutClearFlipMaster" :ret :i32 :args ((handle :i32))
   "sceVideoOutClearVrrMaster" :ret :i32 :args ()
-  "sceVideoOutColorSettingsSetGamma_" :ret :i32 :args ((settings :addr) (gamma :f32) (settings-size :u32))
   "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion" :ret :i32 :args ((settings :addr))
   "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion_" :ret :i32 :args ((settings :addr) (settings-size :u32))
   "sceVideoOutColorSpaceConversionSettingsSetSdrToHdrConversion" :ret :i32 :args ((settings :addr) (luma-scale :f32) (option :u32))

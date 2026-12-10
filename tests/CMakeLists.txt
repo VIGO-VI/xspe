@@ -113,8 +113,12 @@ ctil_golden(eval_err_defvar_again --eval ${xspe_tests}/eval/defvar_again.out
 # and against ECL under XSPE_ECL_ORACLE (<name>_ecl).
 #
 # Tests that run the recompiler's machine code (rec_diff, rec_bench,
-# rec_disc) take the build's own x86 selection, XSPE_X86_BUILD: its cost
-# model and the building CPU's features, so they run the code the kit runs.
+# rec_disc, and each guest's recompiled-against-interpreted run in
+# tests/rec/tests.cmake: rec_vr4300_x86, rec_a64_x86, rec_cbc_x86 ...) take
+# the build's own x86 selection, XSPE_X86_BUILD: its cost model and the
+# building CPU's features, so they run the code the kit runs and no form
+# the CPU lacks (an AVX-512 form on a CPU without it is an illegal
+# instruction).
 # Every other test pins the selection the golden files were made with: the
 # znver4 cost model and a CPU with every feature (src/isa/x86/hostall.lisp),
 # and the gp108 GPU model, so that printed plans and costs do not change

@@ -60,18 +60,19 @@
   '((:evex (:load . vmovdqu64.xmm.xmm/m128) (:store . vmovdqu32.xmm/m128.xmm) (:mov . vmovdqa32.xmm.xmm/m128))
     (:vex (:load . vmovdqu.xmm.xmm/m128) (:store . vmovdqu.xmm/m128.xmm) (:mov . vmovdqa.xmm.xmm/m128))
     (:sse (:load . movdqu.xmm.xmm/m128) (:store . movdqu.xmm/m128.xmm) (:mov . movdqa.xmm.xmm/m128)))
-  "the x86-64 128-bit move forms per host: EVEX with AVX-512VL (reaches
-   xmm16..xmm31), VEX with AVX, else legacy SSE")
+  "the x86-64 128-bit move forms, best first: EVEX (reaches xmm16..xmm31),
+   VEX, legacy SSE; a build takes the first tier whose forms its CPU runs")
 
 (defmacro rec-vmove-form (kind)
   "the index of the x86-64 128-bit move form for KIND (:load, :store, or :mov)
    on the build's host (*REC-VMOVE-FORMS*; 0 on IA-32)"
   (if (rec-i386-p)
       (progn kind 0)
-      (let* ((tier (cond ((isa.x86:model-has-all 'isa.x86::host '(:avx512f :avx512vl)) :evex)
-                         ((isa.x86:model-has-all 'isa.x86::host '(:avx)) :vex)
-                         (t :sse)))
-             (name (cdr (assoc kind (cdr (assoc tier *rec-vmove-forms*))))))
+      ;; the first tier whose forms the build CPU runs, each form's own :cpuid features (X86-FORM-HOST-P)
+      (let* ((tier (find-if (lambda (row) (every (lambda (k) (isa.x86::x86-form-host-p (cdr k))) (cdr row)))
+                            *rec-vmove-forms*))
+             (name (cdr (assoc kind (cdr tier)))))
+        (unless tier (error "rec-vmove-form: the build CPU runs none of *REC-VMOVE-FORMS*' tiers"))
         (unless name (error "rec-vmove-form: ~S is not :load, :store or :mov" kind))
         `(x86-form-index ',name))))
 

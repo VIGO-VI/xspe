@@ -322,3 +322,55 @@ sceAudioPropagationSourceDestroy 0
 sceAudioPropagationSourceQueryInfo, destroyed 8A700002
 sceAudioPropagationSystemDestroy 0
 sceAudioPropagationSystemQueryInfo, destroyed 8A700002
+sceAmprAmmCommandBufferConstructor 0
+sceAmprCommandBufferSetBuffer 0
+sceAmprAmmGetVirtualAddressRanges 0
+  window 10000000 multimap 0
+sceAmprAmmMeasureAmmCommandSizeMap 28
+sceAmprAmmMeasureAmmCommandSizeUnmap unaligned 80020016
+sceAmprAmmCommandBufferMap 0
+sceAmprAmmCommandBufferMap protection #x4 80020016
+sceAmprAmmCommandBufferMapDirect 0
+sceAmprAmmCommandBufferRemap 0
+sceAmprAmmCommandBufferUnmap 0
+sceAmprCommandBufferGetCurrentOffset 90
+sceAmprAmmSubmitCommandBuffer priority 3 80020016
+sceAmprAmmSubmitCommandBuffer3 0
+  id 1 copied 1234
+sceAmprAmmWaitCommandBufferCompletion 0
+sceAmprAmmWaitCommandBufferCompletion 99 80020003
+sceAmprAmmGetUsageStatsData 0
+  entries 512 idle 7
+sceAmprAmmGiveDirectMemory 1 MiB 80020016
+sceAmprUdivti3 5555555555555557
+  high 0
+sceAmprUdivti3 wide 8
+sceAmprFpclassifyd 1.0 FFFFFFFFFFFFFFFF
+sceAmprFpclassifyd subnormal FFFFFFFFFFFFFFFE
+sceAmprSinh(0.5, 2) 3FF0ACD00FE63B97
+sceAmprSinh(2, 1) 400D03CF63B6E1A0
+sceAmprStrtokS 118400
+sceAmprStrtokS again 118403
+  left 1
+sceAmprStrtokS end 0
+sceAmprMbstowcs 1
+    0000000000000061
+sceAmprWcscpyS 2 0
+sceAmprWcscpyS 4 0
+sceAmprWcstombsS 0
+  bytes 1 00000061
+sceAmprCtimeS 0
+    20766F4E20657554
+    33313A3232203431
+    333230322030323A
+    000000000000000A
+sceAmprCtimeS 25 bytes 22
+sceAmprAsctimeS 0
+    206E614A20746153
+    35303A3930203120
+    303030322037303A
+    000000000000000A
+sceAmprSetConstraintHandlerS 0
+sceAmprSetConstraintHandlerS again 1000
+sceAmprLocaleconv 20A00000
+  decimal point 2E frac digits 127

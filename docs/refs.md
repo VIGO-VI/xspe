@@ -5944,6 +5944,12 @@ code is never translated or copied. Cite the file and the commit.
   ids, sizes and layouts; `Export.cpp`: the options' checks and the CPU memory's size, the objects'
   and attributes' checks, a source's default info and attributes, the attributes' reset values,
   the paths' and renders' checks, the report handlers' codes).
+  For libSceAmpr's AMM buffers, OnCompletion commands and C library exports
+  (src/sys/ps5/hle/ampr2.lisp): `core/libs/prx/libSceAmpr/Export.cpp` (the checks, errors, submit
+  priorities, usage statistics' values), `core/libs/prx/libkernel/Apr/include/AprCommandBuffer.hpp`
+  (the AMM commands' fields and sizes, the range and protection checks) and
+  `core/libs/prx/libc/include/SonyCrt.hpp` (fpclassify's values, sinh's (x, y) form, mbstowcs'
+  widening, the safe functions' errors).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08), the idea and the look of
   its progress map, looked at and not read as code: a treemap of tiles,
   each split into small cells, green done and grey to do, a heading
@@ -6133,7 +6139,9 @@ code is never translated or copied. Cite the file and the commit.
   libSceAvPlayer's structures, events, codes and per-call checks (`src/libs/avPlayer.cpp`).
   The libraries Unity's plugins import (src/sys/ps5/hle/ampr.lisp, acm.lisp, gameupd.lisp,
   src/sys/orbis/hle/audiodec.lisp, vdec2.lisp): libSceAmpr's gather/scatter state, map brackets,
-  counters, record sizes and limits (`src/libs/libAmpr.cpp`); libSceAudiodec's structures, sizes,
+  counters, record sizes and limits (`src/libs/libAmpr.cpp`); ampr2.lisp's AMM checks, the PRT
+  allocation's types, GiveDirectMemory's checks, the OnCompletion forms (`src/libs/libAmpr.cpp`) and the
+  AMM range (`src/kernel/memory.h`); libSceAudiodec's structures, sizes,
   frames and codes (`src/libs/libAudio.cpp`, LibAudiodec); libSceVideodec2's structures, checks,
   memory sizes and codes (`src/libs/libVideoDec2.cpp`, `src/libs/videoDec2Decoder.cpp`);
   libSceAcm's contexts and batches (`src/libs/acm.cpp`, `src/libs/acm.h`); libSceGameUpdate's

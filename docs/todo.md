@@ -179,6 +179,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent, libSceIme, libSceCommonDialog,
    libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*.
    Not taken: libSceLibcInternal (~1,180), every libSceNp* not done, libSceFont*,
+   build's kit.c), batches.txt (the order). Being done (2026-12-10): libkernel, libScePosix, libSceNet*,
+   libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2; libSceAgc,
+   libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma. Not taken:
+   libSceLibcInternal (~1,180), libSceUserService, libSceSystemService, libScePad, libSceSaveData*,
+   libSceAppContent, libSceIme, libSceCommonDialog, libSceJson/Json2, every libSceNp* not above, libSceFont*,
    libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
    The HLE table holds up to 32768 functions (hle.lisp, +hle-max+).
 2. **Rerun the game** once 1 is done, and find what the loader waits for (the NullReferenceException).
@@ -235,6 +240,12 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      event is queued.
    - Ampr: only the counters' set operation; WaitOnCounter never waits; the FromCounterPair layout is
      *unverified*; more than 64 command buffers with gather state reuse slot 0.
+   - Ampr AMM: the 512 GiB AMM range is a 256 MiB window of the kernel's memory (no multimap range); a map
+     is a range record, the memory always there; unmap forgets the range, the bytes stay; remap copies;
+     multimap is no alias; the record sizes are AnyPS5's (KytyPS5's map #x20 / direct #x30 differ,
+     *unverified*), the opcodes ours; a submission runs at once. Its libc exports: ctime_s is UTC, before
+     1970 refused; wcstombs_s only below #x80 (else EILSEQ); localeconv's BSD layout *unverified*;
+     Fltrounds always 1; the constraint handler kept, never called; __udivti3 by 0 gives 0.
    - libSceAgcDriver's RegisterResource/RegisterOwner refuse (0x8A6C9018) as a retail console does;
      AcbWaitUntilSafeForRendering is a NOP; GDS and register-space DMA are refused by the command processor;
      the presenter ignores instance counts and a non-indexed draw's first vertex. SET_BASE keeps one base for

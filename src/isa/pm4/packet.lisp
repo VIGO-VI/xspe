@@ -163,11 +163,10 @@
   (unless (or (= loc +sh-none+) (= loc 0)) (setf (pm4-reg lvp (+ +reg-sh+ loc)) v))
   nil)
 
-(defun draw-indirect (lvp a indexed)
-  (declare (type lvp lvp) (type u32 a) (type u1 indexed))
-  (let* ((at (wrap 32 (+ (lvp-indirect-base lvp) (mem-read 32 a :le))))
-         (w1 (mem-read 32 (wrap 32 (+ a 4)) :le)) (w2 (mem-read 32 (wrap 32 (+ a 8)) :le))
-         (count (mem-read 32 at :le)) (inst (mem-read 32 (wrap 32 (+ at 4)) :le))
+(defun draw-indirect-at (lvp at w1 w2 indexed)
+  "the indirect draw of the arguments at AT, W1 and W2 the packet's register dwords"
+  (declare (type lvp lvp) (type u32 at w1 w2) (type u1 indexed))
+  (let* ((count (mem-read 32 at :le)) (inst (mem-read 32 (wrap 32 (+ at 4)) :le))
          (fst (mem-read 32 (wrap 32 (+ at 8)) :le))
          (vtx (if (= indexed 1) (mem-read 32 (wrap 32 (+ at 12)) :le) fst))
          (start-inst (mem-read 32 (wrap 32 (+ at (if (= indexed 1) 16 12))) :le))
@@ -179,6 +178,11 @@
     (unless (= inst 0) (draw lvp count indexed (if (= indexed 1) fst 0)))
     (setf (lvp-instances lvp) saved))
   nil)
+
+(defun draw-indirect (lvp a indexed)
+  (declare (type lvp lvp) (type u32 a) (type u1 indexed))
+  (draw-indirect-at lvp (wrap 32 (+ (lvp-indirect-base lvp) (mem-read 32 a :le)))
+                    (mem-read 32 (wrap 32 (+ a 4)) :le) (mem-read 32 (wrap 32 (+ a 8)) :le) indexed))
 (defpm4 draw-indirect #x24 (draw-indirect lvp a 0))
 (defpm4 draw-index-indirect #x25 (draw-indirect lvp a 1))
 
@@ -273,5 +277,28 @@
 (defpm4 acquire-mem #x58)
 (defpm4 surface-sync #x43)
 (defpm4 pfp-sync-me #x42)
-(defpm4 nop #x10)
+;; the context-state operations (KytyPS5's ApplyContextStateOperation [KYTYPS5]): 0 clear (CLEAR_STATE's),
+;; 1 push (the context registers saved, one level), 2 pop (restored), 3 push then clear. A push over a
+;; push or a pop with none is refused (counted, said)
+(defun pm4-context-state (lvp op)
+  (declare (type lvp lvp) (type u32 op))
+  (let ((r (lvp-regs lvp)) (saved (lvp-cx-saved lvp)))
+    (cond ((= op 0) (pm4-clear-state lvp))
+          ((or (and (or (= op 1) (= op 3)) (= (lvp-cx-pushed lvp) 1)) (and (= op 2) (= (lvp-cx-pushed lvp) 0)) (> op 3))
+           (setf (lvp-refused lvp) (+ (lvp-refused lvp) 1))
+           (say 2 "pm4: context state op " (udec op) " refused"))
+          ((= op 2)
+           (dotimes (i 1024) (setf (aref r (+ +reg-context+ i)) (aref saved i)))
+           (setf (lvp-cx-pushed lvp) 0))
+          (t
+           (dotimes (i 1024) (setf (aref saved i) (aref r (+ +reg-context+ i))))
+           (setf (lvp-cx-pushed lvp) 1)
+           (when (= op 3) (pm4-clear-state lvp)))))
+  nil)
+
+;; A NOP's R (header bits 7:2) of #x1A carries a context-state operation in its first dword (the
+;; PS5's libSceAgc, KytyPS5's CpOpContextState [KYTYPS5]): gfx10.lisp's PM4-CONTEXT-STATE
+(defpm4 nop #x10
+  (when (and (> n 0) (= (ldb (byte 6 2) (mem-read 32 (wrap 32 (- a 4)) :le)) #x1A))
+    (pm4-context-state lvp (arg 0))))
 

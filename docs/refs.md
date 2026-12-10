@@ -5880,6 +5880,11 @@ code is never translated or copied. Cite the file and the commit.
   GCR_CNTL and event type, the wait's mask), predication over a range and
   the packet info (`Predication/src/Predication.cpp`,
   `Misc/src/PacketInfo.cpp`) (src/sys/ps5/hle/agcpatch.lisp).
+  At the same commit: the writers KytyPS5 lacks (`DcbFlow/src`, `DcbState/src`,
+  `DcbDraw/src`, `Acb/src`, `Cb/src`, `Command/src/Memory.cpp`, `Command/src/Memset.cpp`:
+  ATOMIC_MEM, ATOMIC_GDS, COND_WRITE, CLEAR_STATE's command, the older context
+  state op, the marker spans, INDEX_ATTRIBUTES_INDIRECT, the memset's arguments)
+  (src/sys/ps5/hle/agccmd.lisp, src/isa/pm4/gfx10.lisp).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (the checkout read for these): the audio
   libraries' checks and codes (src/sys/ps5/hle/aout2.lisp, src/sys/orbis/hle/audio.lisp):
   `core/libs/prx/libSceAudioOut/src/AudioOut.cpp` (sceAudioOut2Initialize's ALREADY_INITIALIZED,
@@ -6058,8 +6063,10 @@ code is never translated or copied. Cite the file and the commit.
   fused shader halves and the shader registers they touch (`src/libs/agc.cpp`,
   `src/graphics/guest_gpu/pm4.h`), libScePsml's MFSR structures, sizes and
   error codes (`src/libs/libPsml.cpp`, `src/graphics/guest_gpu/pssr.h`)
-  (src/sys/ps5/hle/agc.lisp, agcdcb.lisp, agcacb.lisp, agcpatch.lisp, psml.lisp), and the
-  command processor's SET_BASE by shader type, the compute queue's
+  (src/sys/ps5/hle/agc.lisp, agcdcb.lisp, agcacb.lisp, agcpatch.lisp, agccmd.lisp, psml.lisp), and the
+  command processor's COND_EXEC, branch, REWIND, MEM_SEMAPHORE, GET_LOD_STATS report, multi-draws,
+  DRAW_INDEX_MULTI_INST and context-state push/pop (`command_processor/pm4Handlers.cpp`,
+  `pm4Dispatch.cpp`, `graphicsRun.cpp`) (src/isa/pm4/gfx10.lisp, packet.lisp, run.lisp), its SET_BASE by shader type, the compute queue's
   DISPATCH_INDIRECT, the indirect draws' registers and COPY_DATA's reference
   clock (`src/graphics/guest_gpu/command_processor/pm4Handlers.cpp`)
   (src/isa/pm4/packet.lisp).

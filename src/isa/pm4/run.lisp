@@ -54,7 +54,25 @@
                       (when (= op #x3F)
                         (let* ((c (mem-read 32 (+ a 8) :le)) (chain (logbitp 20 c))
                                (ib (addr64 (mem-read 32 a :le) (mem-read 32 (+ a 4) :le))))
-                          (cond ((/= n 3)
+                          (cond ((= n 13)
+                                 ;; the PS5's branch (agccmd.lisp's sceAgcCbBranch, KytyPS5's CpOpBranch
+                                 ;; [KYTYPS5]): mode [1:0], function [10:8]; compare address, mask,
+                                 ;; reference (64 bits each); then and else buffers (address, count
+                                 ;; [19:0]). The then buffer is called when (*compare & mask) FUNCTION
+                                 ;; reference holds, else in mode 2 the else buffer
+                                 (let* ((c0 (mem-read 32 a :le))
+                                        (v (logand (mem-read 64 (addr64 (logand (mem-read 32 (+ a 4) :le) #xFFFFFFF8) (mem-read 32 (+ a 8) :le)) :le)
+                                                   (logior (mem-read 32 (+ a 12) :le) (ash (mem-read 32 (+ a 16) :le) 32))))
+                                        (ok (pm4-compare (ldb (byte 3 8) c0) v
+                                                         (logior (mem-read 32 (+ a 20) :le) (ash (mem-read 32 (+ a 24) :le) 32))))
+                                        (slot (if ok 28 (if (= (ldb (byte 2 0) c0) 2) 40 0))))
+                                   (unless (or (= slot 0) (>= depth 4)
+                                               (= (ldb (byte 20 0) (mem-read 32 (+ a slot 8) :le)) 0))
+                                     (setf (aref at-stack depth) at (aref end-stack depth) end)
+                                     (setq depth (+ depth 1))
+                                     (let ((b (addr64 (mem-read 32 (+ a slot) :le) (mem-read 32 (+ a slot 4) :le))))
+                                       (setq at b end (wrap 32 (+ b (* 4 (ldb (byte 20 0) (mem-read 32 (+ a slot 8) :le))))))))))
+                                ((/= n 3)
                                  (setf (lvp-refused lvp) (+ (lvp-refused lvp) 1))
                                  (say 2 "pm4: indirect_buffer of " (udec n) " dwords refused"))
                                 (chain (setq at ib end (wrap 32 (+ ib (* 4 (ldb (byte 20 0) c))))))
@@ -62,6 +80,11 @@
                                  (setf (aref at-stack depth) at (aref end-stack depth) end)
                                  (setq depth (+ depth 1))
                                  (setq at ib end (wrap 32 (+ ib (* 4 (ldb (byte 20 0) c))))))))))
+                     ;; COND_EXEC (#x22): address lo, hi, 0, count [13:0]: the next COUNT dwords
+                     ;; skipped when the dword at the address is 0 (KytyPS5's CpOpCondExec [KYTYPS5])
+                     ((= op #x22)
+                      (when (and (= n 4) (= (mem-read 32 (addr64 (mem-read 32 a :le) (mem-read 32 (+ a 4) :le)) :le) 0))
+                        (setq at (min end (wrap 32 (+ at (* 4 (logand (mem-read 32 (+ a 12) :le) #x3FFF))))))))
                      ((= (pm4-op lvp op a n) 0)
                       (setf (lvp-unknown lvp) (+ (lvp-unknown lvp) 1))
                       (when (>= *fmt-verbose* 2)

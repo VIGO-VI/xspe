@@ -390,26 +390,29 @@
 
 ;; (buffer, video out handle, buffer index, flip mode, flip argument): 64 dwords: the flip tag (mode
 ;; 11:8, buffer 7:3, bits 16 and 2:0 set) and the bus; WRITE_DATA of the argument's two dwords into
-;; SQ_THREAD_TRACE_USERDATA_3; RELEASE_MEM: end of pipe, 1 into a shown buffer's label (64 bits),
-;; the interrupt, the handle as its context; a NOP to the end
-(defhle "libSceAgc" "sceAgcDcbSetFlip" (buf handle index mode arg)
-  (let ((i (wrap 32 index)))
+;; SQ_THREAD_TRACE_USERDATA_3; RELEASE_MEM: end of pipe (a compute queue's: end of shader), 1 into a
+;; shown buffer's label (64 bits), the interrupt, the handle as its context; a NOP to the end. The
+;; tag's and WRITE_DATA's R is 1 in a DCB, 0 in an ACB (agccmd.lisp's sceAgcAcbSetFlip: COMPUTE 1)
+(defun agc-set-flip (buf handle index mode arg compute)
+  (declare (type u64 buf handle index mode arg compute))
+  (let ((i (wrap 32 index)) (r (- 1 compute)))
     (if (and (> i 15) (< i #xFFFFFFFE))
         0
         (let ((p (agc-alloc buf 64)) (shown (< i 16)))
           (unless (= p 0)
             (let ((label (if shown (+ +display-labels+ (* 8 i)) 0)))
-              (agc-w p 0 (agc-pm4 4 #x79 1)) (agc-w p 1 +userdata-2+)
+              (agc-w p 0 (agc-pm4 4 #x79 r)) (agc-w p 1 +userdata-2+)
               (agc-w p 2 (logior #xC7000000 #x10000 (ash (logand mode #xF) 8) (ash (logand i #x1F) 3) 7))
               (agc-w p 3 0)
-              (agc-w p 4 (agc-pm4 6 #x37 1)) (agc-w p 5 #x06010000) (agc-w p 6 #xC343) (agc-w p 7 0)
+              (agc-w p 4 (agc-pm4 6 #x37 r)) (agc-w p 5 #x06010000) (agc-w p 6 #xC343) (agc-w p 7 0)
               (agc-w p 8 arg) (agc-w p 9 (ash arg -32))
-              (agc-w p 10 (agc-pm4 8 #x49)) (agc-w p 11 #x06200504)
+              (agc-w p 10 (agc-pm4 8 #x49)) (agc-w p 11 (if (= compute 1) #x0620062F #x06200504))
               (agc-w p 12 (if shown #x42010000 #x02010000))
               (agc-w p 13 (logand label #xFFFFFFFC)) (agc-w p 14 (ash label -32))
               (agc-w p 15 (if shown 1 0)) (agc-w p 16 0) (agc-w p 17 (logand handle #x0FFFFFFF))
               (agc-w p 18 (agc-pm4 46 #x10))))
           p))))
+(defhle "libSceAgc" "sceAgcDcbSetFlip" (buf handle index mode arg) (agc-set-flip buf handle index mode arg 0))
 
 ;;; ---- the GPU and the CPU in step ----------------------------------------------------------------
 

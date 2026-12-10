@@ -57,6 +57,10 @@
   ;; the PS5's flip argument, whose register keeps only the second dword)
   (userdata 0 :type u64)
   (eop-context 0 :type u32)              ; the last RELEASE_MEM's interrupt context (gfx10's dword 7)
+  ;; the context registers a context-state push saved (gfx10.lisp), restored by the pop; one level
+  (cx-saved (make-array 1024 :element-type '(unsigned-byte 32) :initial-element 0)
+   :type (simple-array (unsigned-byte 32) (1024)))
+  (cx-pushed 0 :type u8)
   ;; metadata surfaces (a depth buffer's HTILE) cleared: the addresses a DMA_DATA fill or a compute
   ;; program's buffer store wrote last (pm4-meta-cleared), taken by the next draw whose HTILE is there
   (meta (make-array 8 :element-type '(unsigned-byte 64) :initial-element 0)

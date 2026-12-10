@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The syntax check of the HLE declarations (orbis_hookdecl, vita_hookdecl): ctil reads and expands every file of
+# The syntax check of the HLE declarations (orbis_hookdecl, vita_hookdecl, xsx_hookdecl): ctil reads and expands every file of
 # the machine (--eval, no kit), then prints core's table of the declarations (hookdecl.lisp); the collector
 # (tools/ipclist/ipclist.py --hle) reads the same forms without Lisp. A form ctil refuses fails here, with its
 # file and line; each line of the collector must be in ctil's table.

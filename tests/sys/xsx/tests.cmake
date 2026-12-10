@@ -11,6 +11,21 @@
 #   XAsyncBegin with a provider of the program's; XUser offline; XSystem, XPackage, the title id
 # - xsx_xmem_virtual: XMemVirtualAlloc, Query and Free; the physical pages allocated, mapped (twice: an
 #   alias), unmapped, freed; the working set statistics; XMemTransferMemory; the default allocator's blocks
+# - xsx_hookdecl: the syntax check of the HLE declarations (tests/sys/orbis/hookdecl.cmake): every file of the
+#   machine read and expanded by ctil with no kit, and each declaration tools/ipclist collects from the forms
+#   (defxdll, defxhle, defxhle-todo) in ctil's table
+if(XSPE_MACHINE STREQUAL "xsx")
+    find_program(XSPE_PYTHON3 python3)
+    set(xsx_hookdecl_in ${XSPE_LISP})
+    list(FILTER xsx_hookdecl_in EXCLUDE REGEX "/src/rec/|/src/isel/(recplans|synth|stoke|search|egraph)")
+    add_test(NAME xsx_hookdecl
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPYTHON=${XSPE_PYTHON3}
+            -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py
+            "-DDIR=${PROJECT_SOURCE_DIR}/src/sys/xsx/hle;${PROJECT_SOURCE_DIR}/src/sys/xsx/gen"
+            "-DINPUT=${xsx_hookdecl_in};${PROJECT_SOURCE_DIR}/tests/sys/orbis/hookdecl.lisp"
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${PROJECT_SOURCE_DIR}/tests/sys/orbis/hookdecl.cmake)
+    set_tests_properties(xsx_hookdecl PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+endif()
 if(XSPE_MACHINE STREQUAL "xsx" AND TARGET ${XSPE_PREFIX})
     add_test(NAME xsx_load
         COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>

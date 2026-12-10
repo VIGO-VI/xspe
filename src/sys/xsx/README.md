@@ -71,3 +71,6 @@ XMem 6), xmem.dll 4 (XMemAlloc, XMemFree, XMemAllocDefault, XMemFreeDefault); th
 `tests/sys/xsx`: `mkxsx.c` writes PE32+ images of our own (no console's, game's or
 Microsoft's file); `xsx_load`, `xsx_xmem`, `xsx_xmem_virtual` and `xsx_taskqueue` run them, and their exit code says that every
 check passed.
+`xsx_hookdecl` (no kit) reads and expands every file of the machine with ctil and checks that each
+declaration tools/ipclist collects from the forms (`defxdll`, `defxhle`, `defxhle-todo`) is in
+ctil's table of hooks.

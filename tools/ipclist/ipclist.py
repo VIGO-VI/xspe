@@ -32,6 +32,12 @@ and the HLE declarations of the Orbis libraries (src/sys/orbis/hle/hle.lisp) and
   (defhle-todo "LIB" "NAME" ["NAME" :ret TYPE :args (...)] ...)
   (defvhle "NAME" :ret TYPE :args (...) BODY...)   (defvhle-nid NID "NAME" :ret ...)   (defvhle-todo "NAME" ...)
 
+and the Xbox Series X|S's (src/sys/xsx/hle/hle.lisp), ABI :win64, a defxhle with no :ret taking its table's
+prototype (src/sys/xsx/gen/exports.lisp):
+
+  (defxdll "DLL" ("NAME" ORDINAL :ret TYPE :args (...)) ...)
+  (defxhle "DLL" "NAME" [:ret TYPE :args (...)] BODY...)   (defxhle ("DLL" ...) "NAME" ...)   (defxhle-todo "DLL" ...)
+
 (the older forms, (defhle LIB NAME (PARAMS) ...), give :u64 arguments and result; a defhle-todo name with no
 prototype is not a declaration).
 
@@ -45,8 +51,8 @@ with the Lisp tables). With --ctr-sizes, one line for each 3DS command declared 
 word counts as src/sys/ctr/ipc/iface.lisp lays the command out (the test ctr_ipclist). With --hooks, one line
 for each hook, "SYMBOL<TAB>HANDLER<TAB>RET<TAB>ARGS<TAB>KEY<TAB>LO<TAB>HI<TAB>VIA", sorted (the test nx_hooklist).
 With --hle, one line for each HLE declaration, "ABI<TAB>NAME<TAB>RET<TAB>TYPES<TAB>VIA" (TYPES the argument types
-joined by ","; VIA the platform's default when the form gives none), sorted (the tests orbis_hookdecl and
-vita_hookdecl compare them with ctil's table).
+joined by ","; VIA the platform's default when the form gives none), sorted (the tests orbis_hookdecl,
+vita_hookdecl and xsx_hookdecl compare them with ctil's table).
 """
 import json
 import os
@@ -242,6 +248,7 @@ def collect(dirs):
     ctr, ctr_order, ctr_aliases, ctr_pending = {}, [], [], []
     hooks = []
     hle = []
+    xtable, xpending = {}, []
 
     def hle_decl(abi, name, p, default_ret, default_via):
         if "args" not in p:
@@ -317,6 +324,24 @@ def collect(dirs):
                             p, rest = plist(items[i:])
                             i = len(items) - len(rest)
                             hle_decl(":sysv-x86-64" if head == "DEFHLE-TODO" else ":aapcs32", name, p, None, Sym(":IMPORT"))
+                    elif head == "DEFXDLL" and len(form) > 1:
+                        for e in form[2:]:
+                            if isinstance(e, list) and len(e) > 2:
+                                p, _ = plist(e[2:])
+                                xtable[(str(form[1]).lower(), e[0])] = p
+                                hle_decl(":win64", e[0], p, None, Sym(":IMPORT"))
+                    elif head in ("DEFXHLE", "DEFXHLE-TODO") and len(form) > 2:
+                        dlls = form[1] if isinstance(form[1], list) else [form[1]]
+                        if head == "DEFXHLE":
+                            p, _ = plist(form[3:])
+                            xpending.append((dlls, form[2], p))
+                        else:
+                            items, i = form[2:], 0
+                            while i < len(items):
+                                name, i = items[i], i + 1
+                                p, rest = plist(items[i:])
+                                i = len(items) - len(rest)
+                                hle_decl(":win64", name, p, None, Sym(":IMPORT"))
                     elif head in ("DEFVHLE", "DEFVHLE-NID"):
                         name, rest = (form[1], form[2:]) if head == "DEFVHLE" else (form[2], form[3:])
                         if not isinstance(name, str) or isinstance(name, Sym):
@@ -328,6 +353,11 @@ def collect(dirs):
                             params = rest[0] if rest and isinstance(rest[0], list) else []
                             hle_decl(":aapcs32", name, {"ret": Sym(":U32"), "args": [[x, Sym(":U32")] for x in params]},
                                      None, Sym(":IMPORT"))
+    for dlls, name, p in xpending:
+        # a form with no :ret takes the table's prototype (src/sys/xsx/hle/hle.lisp)
+        if "ret" not in p:
+            p = dict(xtable.get((str(dlls[0]).lower(), name), {}), **p)
+        hle_decl(":win64", name, p, None, Sym(":IMPORT"))
     for form in pending:
         p, body = plist(form[4:])
         unsorted = bool(p.get("unsorted"))

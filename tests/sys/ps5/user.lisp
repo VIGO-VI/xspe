@@ -1,0 +1,73 @@
+;;;; user.lisp - the users (user.lisp of the Orbis HLE) as a game's code calls them.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The logged-in user, its number, the registered users, the keyboard, the home directories, the
+;;;; event callbacks, the user groups (none) and a function of no known behaviour. Each line: what was
+;;;; done, then what came.
+
+(in-package :sys.orbis)
+
+(defconstant +t-mem+ #x00100000)
+
+(defmacro t-call (f &optional (a0 0) (a1 0) (a2 0) (a3 0))
+  "run the HLE function F with the arguments in RDI, RSI, RDX and RCX -> RAX"
+  `(let ((c *cpu*) (x0 ,a0) (x1 ,a1) (x2 ,a2) (x3 ,a3))
+     (declare (type u64 x0 x1 x2 x3))
+     (setf (gpr 7) x0 (gpr 6) x1 (gpr 2) x2 (gpr 1) x3 (gpr 0) #xDEAD)
+     (,f c)
+     (gpr 0)))
+
+(defmacro t-say (label value) `(let ((v ,value)) (say 0 ,label " " (hex (wrap 64 v) 1))))
+
+(define-entry main "main" ()
+  (stage-reset)
+  (let ((p (+ +t-mem+ #x100)) (r (+ +t-mem+ #x400)))
+    (guest-zero (wrap 32 p) 1024)
+    (t-say "logged in, not initialized" (t-call hle/sceuserserviceisloggedinwithoutlock 1))
+    (t-say "initialize2, priority 0" (t-call hle/sceuserserviceinitialize2 0))
+    (t-say "initialize2" (t-call hle/sceuserserviceinitialize2 #x100))
+    (t-say "user 1 logged in" (t-call hle/sceuserserviceisloggedinwithoutlock 1))
+    (t-say "user 2 logged in" (t-call hle/sceuserserviceisloggedinwithoutlock 2))
+    (t-say "guest #x20000001" (t-call hle/sceuserserviceisguestuser #x20000001))
+    (t-say "foreground user" (t-call hle/sceuserservicegetforegrounduser r))
+    (t-say "  is" (mem-read 32 r :le))
+    (t-say "number of user 3" (t-call hle/sceuserservicegetusernumber 3 r))
+    (t-say "  is" (mem-read 32 r :le))
+    (t-say "number of user 9" (t-call hle/sceuserservicegetusernumber 9 r))
+    (t-say "registered home users" (t-call hle/sceuserservicegetregisteredhomeuseridlist p r))
+    (t-say "  count" (mem-read 32 r :le))
+    (t-say "  first two" (mem-read 64 p :le))
+    (t-say "keyboard of user 9" (t-call hle/sceuserservicegetkeyboardtype 9 r))
+    (t-say "keyboard" (t-call hle/sceuserservicegetkeyboardtype 1 r))
+    (t-say "  is" (mem-read 32 r :le))
+    (t-say "account" (t-call hle/sceuserservicegetnpaccountid 1 r))
+    (t-say "account of user 2" (t-call hle/sceuserservicegetnpaccountid 2 r))
+    (t-say "home in 19 bytes" (t-call hle/sceuserservicegethomedirectory 1 p 19))
+    (t-say "home" (t-call hle/sceuserservicegethomedirectory #x1A p 20))
+    (say 0 "  " (text (wrap 32 p) (cstr-len (wrap 32 p) 64)))
+    (t-say "secure home" (t-call hle/sceuserservicegetsecurehomedirectory 1 p 64))
+    (say 0 "  " (text (wrap 32 p) (cstr-len (wrap 32 p) 64)))
+    (t-say "register" (t-call hle/sceuserserviceregistereventcallback #x5000 7))
+    (t-say "register again" (t-call hle/sceuserserviceregistereventcallback #x5000 7))
+    (t-say "unregister none" (t-call hle/sceuserserviceunregistereventcallback 0 7))
+    (t-say "unregister" (t-call hle/sceuserserviceunregistereventcallback #x5000 7))
+    (t-say "groups" (t-call hle/sceuserservicegetusergroupnum r))
+    (t-say "  count" (mem-read 32 r :le))
+    (t-say "new group name, 128 bytes" (t-call hle/sceuserservicegetdefaultnewusergroupname p 128))
+    (t-say "new group name" (t-call hle/sceuserservicegetdefaultnewusergroupname p 129))
+    (say 0 "  " (text (wrap 32 p) (cstr-len (wrap 32 p) 64)))
+    (t-say "group 0 name" (t-call hle/sceuserservicegetusergroupname 0 p 129))
+    (t-say "every user's names" (t-call hle/sceuserservicegetusergroupnamelist #xFFFFFFFF p #x110 r))
+    (t-say "current group" (t-call hle/sceuserservicegetcurrentusergroupindex r))
+    (t-say "set group 3" (t-call hle/sceuserservicesetusergroupindex 3))
+    (t-say "name group 0" (t-call hle/sceuserservicesetusergroupname 0 p))
+    (let ((h (hle-resolve 0 (orbis-nid "sceUserServiceDestroyUser"))))
+      (t-say "no behaviour known: a todo" (if (hle-todo-p (wrap 32 h)) 1 0))
+      ;; its path in hle-call (the call counted, then hle-todo-call), twice
+      (dotimes (i 2)
+        (setf (gpr 0) #xDEAD (aref *hle-calls* h) (+ (aref *hle-calls* h) 1))
+        (hle-todo-call *cpu* (wrap 32 h))
+        (t-say "  called" (gpr 0))))
+    (t-say "terminate" (t-call hle/sceuserserviceterminate)))
+  nil)
+#-ctil (main)

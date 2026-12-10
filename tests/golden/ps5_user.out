@@ -1,0 +1,43 @@
+logged in, not initialized 80960002
+initialize2, priority 0 80960005
+initialize2 0
+user 1 logged in 1
+user 2 logged in 0
+guest #x20000001 1
+foreground user 0
+  is 1
+number of user 3 0
+  is 3
+number of user 9 80960005
+registered home users 0
+  count 1
+  first two FFFFFFFF00000001
+keyboard of user 9 80960105
+keyboard 0
+  is 14
+account 0
+account of user 2 80960105
+home in 19 bytes 8096000A
+home 0
+  /user/home/0000001a
+secure home 0
+  /gkbHtXc3Wq/priv/home/00000001
+register 0
+register again 0
+unregister none 80960005
+unregister 0
+groups 0
+  count 0
+new group name, 128 bytes 8096000A
+new group name 0
+  User Group 1
+group 0 name 80960005
+every user's names 80020002
+current group 80020002
+set group 3 80960005
+name group 0 80020002
+no behaviour known: a todo 1
+hle: TODO libSceUserService::sceUserServiceDestroyUser
+  called 0
+  called 0
+terminate 0

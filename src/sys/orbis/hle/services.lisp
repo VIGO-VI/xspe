@@ -1,83 +1,20 @@
-;;;; services.lisp - the system services a game initializes: users, app content, dialogs, system
+;;;; services.lisp - the system services a game initializes: app content, dialogs, system
 ;;;; modules, the system service, the input method, the disc map, pads, audio out, signals,
 ;;;; exception handlers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; What a game asks of the system at start-up before it draws: one user
-;;;; logged in (user 1, "kit"), every system module "loaded" (the HLE is the
+;;;; What a game asks of the system at start-up before it draws (its user:
+;;;; user.lisp): every system module "loaded" (the HLE is the
 ;;;; module), no add-on content, no system dialogs, the system UI never over
 ;;;; the game. Pads come from the host (lib/hosts.lisp: host-pad-state,
 ;;;; host-pad-axes); audio out paces its caller as the device would (a port's
 ;;;; output call returns when its previous buffer has played) and plays
 ;;;; nothing yet. Names, NIDs, arguments, structures and error codes as
-;;;; shadPS4's src/core/libraries (user_service, app_content, sysmodule,
+;;;; shadPS4's src/core/libraries (app_content, sysmodule,
 ;;;; system/systemservice, ime, disc_map, pad, audio/audioout, ajm) declare them
 ;;;; [SHADPS4]; signals as FreeBSD's (sys/signal.h).
 
 (in-package :sys.orbis)
-
-;;; ---- users (libSceUserService) -------------------------------------------------------------------
-
-(defconstant +user-id+ 1)
-(defconstant +user-error-no-event+ #x80960007)
-
-(defhle "libSceUserService" "sceUserServiceInitialize" (params) 0)
-(defhle "libSceUserService" "sceUserServiceTerminate" () 0)
-(defhle "libSceUserService" "sceUserServiceGetInitialUser" (out) (mem-write 32 out +user-id+ :le) 0)
-;; SceUserServiceLoginUserIdList: four user ids, -1 where none
-(defhle "libSceUserService" "sceUserServiceGetLoginUserIdList" (out)
-  (mem-write 32 out +user-id+ :le)
-  (dotimes (i 3) (mem-write 32 (+ out 4 (* 4 i)) #xFFFFFFFF :le))
-  0)
-(defhle "libSceUserService" "sceUserServiceGetUserName" (user name size)
-  (when (>= size 4)
-    (mem-write 8 name 107) (mem-write 8 (+ name 1) 105) (mem-write 8 (+ name 2) 116) (mem-write 8 (+ name 3) 0))
-  0)
-;; SceUserServiceEvent (type: 0 login, 1 logout; the user id): user 1's login, once, as the system
-;; queues it when the user is logged in at boot (shadPS4's user_manager.cpp LoginUser, AddUserServiceEvent);
-;; then no login or logout ever happens. Unity's PS4 player fills its user slots (id, colour, name,
-;; pad) only from these events
-(declaim (type u32 *user-login-sent*))
-(defparameter *user-login-sent* 0)
-(defhle "libSceUserService" "sceUserServiceGetEvent" (event)
-  (cond ((= *user-login-sent* 1) +user-error-no-event+)
-        (t (setq *user-login-sent* 1)
-           (mem-write 32 event 0 :le)
-           (mem-write 32 (+ event 4) +user-id+ :le)
-           0)))
-;; SceUserServiceUserColor: 0 blue, the first player's
-(defhle "libSceUserService" "sceUserServiceGetUserColor" (user out)
-  (cond ((= out 0) #x80960005)          ; SCE_USER_SERVICE_ERROR_INVALID_ARGUMENT
-        ((/= user +user-id+) #x80960009)  ; _NOT_LOGGED_IN
-        (t (mem-write 32 out 0 :le) 0)))
-;; The user's settings: the accessibility ones a game reads (u32 each: chat transcription off, the
-;; press-and-hold delay 0 (normal), trigger effects on, vibration on, zoom off, zoom following the
-;; focus on), the age level (#xFFFFFFFF: no restriction) and the game presets (SceUserServiceGamePresets,
-;; 40 bytes: its size u64 at 0, then difficulty, priority, four view inversions, subtitles and audio
-;; language, u32 each, all 0), as [ANYPS5] core/libs/prx/libSceUserService/Export.cpp and [KYTYPS5]
-;; src/libs/libUserService.cpp answer them
-(defconstant +user-error-invalid-argument+ #x80960005)
-(defconstant +user-error-not-logged-in+ #x80960009)
-(defmacro define-user-setting (name value)
-  `(defhle "libSceUserService" ,name (user out)
-     (cond ((/= (wrap 32 user) +user-id+) +user-error-not-logged-in+)
-           ((= out 0) +user-error-invalid-argument+)
-           (t (mem-write 32 out ,value :le) 0))))
-(define-user-setting "sceUserServiceGetAccessibilityChatTranscription" 0)
-(define-user-setting "sceUserServiceGetAccessibilityPressAndHoldDelay" 0)
-(define-user-setting "sceUserServiceGetAccessibilityTriggerEffect" 1)
-(define-user-setting "sceUserServiceGetAccessibilityVibration" 1)
-(define-user-setting "sceUserServiceGetAccessibilityZoomEnabled" 0)
-(define-user-setting "sceUserServiceGetAccessibilityZoomFollowFocus" 1)
-(define-user-setting "sceUserServiceGetAgeLevel" #xFFFFFFFF)
-;; the presets: the size the game set (40 when 0 or more) cleared, then 40 as the size
-(defhle "libSceUserService" "sceUserServiceGetGamePresets" (user presets)
-  (cond ((= presets 0) +user-error-invalid-argument+)
-        ((/= (wrap 32 user) +user-id+) +user-error-not-logged-in+)
-        (t (let ((n (mem-read 64 presets :le)))
-             (guest-zero (wrap 32 presets) (if (or (= n 0) (> n 40)) 40 n))
-             (mem-write 64 presets 40 :le)
-             0))))
 
 ;;; ---- app content, dialogs, system modules ----------------------------------------------------------
 

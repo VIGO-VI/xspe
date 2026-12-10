@@ -177,7 +177,7 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    build's kit.c), batches.txt (the order). Being done (2026-12-10): libkernel, libScePosix, libSceNet*,
    libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2; libSceAgc,
    libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr. Not taken:
-   libSceLibcInternal (~1,180), libSceUserService, libSceSystemService, libScePad, libSceSaveData*,
+   libSceLibcInternal (~1,180), libSceSystemService, libScePad, libSceSaveData*,
    libSceAppContent, libSceIme, libSceCommonDialog, libSceJson/Json2, every libSceNp* not above, libSceFont*,
    libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
    The HLE table's limit of 4096 functions (hle.lisp) is being raised to at least 16384 first.
@@ -213,6 +213,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    - Kernel: chmod/utimes keep no mode or times; sceKernelMlock does nothing; StopUnloadModule does not run the
      module's stop function; QueryMemoryProtection reads module info, not page protection; time zones: UTC.
    - SystemServiceLoadExec stops the run instead of starting the other program.
+   - UserService: user 1 only (AnyPS5 numbers users from #x10000000); a second Initialize is accepted
+     (AnyPS5: ALREADY_INITIALIZED; KytyPS5: OK); no user group exists and none can be made (the
+     /system_data user-group files are absent: ENOENT); event callbacks are kept but never called (no
+     login or logout after the start); the sandbox word of the secure home is AnyPS5's "gkbHtXc3Wq";
+     the keyboard type follows the fixed system language (English (US): 20).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

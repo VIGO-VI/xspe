@@ -12,6 +12,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/libc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/math.lisp
     ${CMAKE_CURRENT_LIST_DIR}/services.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/user.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audio.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ajm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/avplay.lisp

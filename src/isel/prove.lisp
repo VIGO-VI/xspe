@@ -249,9 +249,10 @@
             (let ((pp (bv-make n (lambda (i) (if (< i j) 0 (aig-and bj (bv-bit a (- i j))))))))
               (setq acc (bv-add acc pp 0 n))))))))
 
-  (defun bv-udivrem-lisp (a b)
-    "Common Lisp restoring unsigned division bit-blaster (matches ctil's %AIG-UDIVREM
-     and ucas/src/sat.c:w_udivrem). A, B are unsigned LSB-first literal vectors -> (q . rem)."
+  (defun bv-udivrem (a b)
+    "Unsigned restoring division bit-blaster (as ucas/src/sat.c:w_udivrem). A, B
+     are unsigned LSB-first literal vectors -> (q . rem). Division by 0 yields
+     (0 . 0), as in ucas."
     (let* ((wa (length a)) (wb (length b))
            (w (max 1 wa wb))
            (av (bv-make w (lambda (i) (if (< i wa) (svref a i) 0))))
@@ -282,12 +283,6 @@
         (dotimes (i w) (setq bz (aig-and bz (logxor 1 (svref bv i)))))
         (cons (bv-make w (lambda (i) (aig-mux bz 0 (svref qq i))))
               (bv-make w (lambda (i) (aig-mux bz 0 (svref r i))))))))
-
-  (defun bv-udivrem (a b)
-    "Unsigned restoring division of LSB-first literal vectors A, B -> (q . rem).
-     Division by 0 yields (0 . 0), matching ucas/src/sat.c:w_udivrem."
-    #+ctil (%aig-udivrem a b)
-    #-ctil (bv-udivrem-lisp a b))
 
   (defun bv-mag-u (v)
     "Magnitude |V| as an unsigned literal vector and V's sign literal -> (values mag sign)."

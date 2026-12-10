@@ -65,15 +65,9 @@
                 (insn-body insn))))))
 
 (defmacro a64-step-body (fn)
-  "one A64 instruction (its function FN) as a64-step runs it at EL0, the decoding done: true when the
-   block must be left (an exception, or the instruction went elsewhere than the next one)"
-  `(with-isa (a64)
-     (let ((pc (a64-pc cpu)))
-       (step-begin)
-       (,fn cpu insn)
-       (when (= (a64-exc cpu) 0)
-         (step-end))
-       (or (/= (a64-exc cpu) 0) (/= (a64-pc cpu) (wrap 64 (+ pc 4)))))))
+  "one A64 instruction (its function FN) as a64-step runs it at EL0, the decoding done: true when the block must be
+   left (guest.lisp, REC-STEP-BODY-OF)"
+  `(rec-step-body-of a64 ,fn))
 
 ;;; ---- the state and the step entry ----------------------------------------------------
 
@@ -84,11 +78,7 @@
 
 ;; the interpreter for one instruction, called from recompiled code for a word no instruction
 ;; decodes: one step at (a64-pc cpu), which raises :illegal; true when the block must be left
-(define-entry rec-step "rec_step" (cpu insn)
-  (declare (type a64 cpu) (type u32 insn) (ignore insn))
-  (let ((pc (a64-pc cpu)))
-    (a64-step cpu)
-    (or (/= (a64-exc cpu) 0) (/= (a64-pc cpu) (wrap 64 (+ pc 4))))))
+(define-rec-step-entry a64 a64-step)
 
 ;; A64 as a guest of the recompiler (guest.lisp): its emitters from (a64-x86-tilings), its block
 ;; ends, an interpreter entry per instruction (rec_step_<index>: a direct call the host predicts),

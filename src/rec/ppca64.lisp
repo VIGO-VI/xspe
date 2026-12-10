@@ -15,59 +15,8 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (use-package :isa.ppc :rec))
 
-;;; ---- the emitters, from (ppu-a64-tilings) ------------------------------------------
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun ppu-hook-p (insn)
-    "does INSN call the HLE's hooks (sc, an HLE thunk)? Those come only first
-     in a block: a run loop that dispatches them itself (the loader's) then
-     sees each one before it runs a block"
-    (let ((hooks (list (find-symbol "LV2-SYSCALL" :isa.ppc) (find-symbol "HLE-TRAP" :isa.ppc))))
-      (some (lambda (w)
-              (let ((k (car w)))
-                (and (consp k) (eq (car k) :effect) (member (second k) hooks))))
-            (ppu-writes insn))))
-
-  (defun ppu-ends-block-p (insn)
-    "does INSN (may) change the flow of control: write npc, or call the HLE?
-     Ending blocks there only avoids translating dead code: any instruction
-     that branches leaves the block at run time"
-    (or (ppu-hook-p insn)
-        (some (lambda (w)
-                (let ((k (car w)))
-                  (and (consp k) (eq (car k) :place) (consp (second k)) (eq (car (second k)) 'ppu-npc))))
-              (ppu-writes insn)))))
-
-(defmacro ppu-step-body (fn)
-  "one PPU instruction (its function FN) as ppu-step runs it, the decoding
-   done: true when the block must be left (an exception, or the instruction
-   went elsewhere than the next one; on the GameCube, an instruction that
-   does more than load, or one after which the loop would act)"
-  `(with-isa (ppu)
-     (let ((pc (ppu-pc cpu)))
-       (gc-step-before cpu)
-       (step-begin)
-       (,fn cpu insn)
-       (when (= (ppu-exc cpu) 0)
-         (step-end))
-       (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))) (gc-step-leave-p cpu ,fn)))))
-
 ;;; ---- the state and the step entry ----------------------------------------------------
-
-(defun rec-fetch (addr)
-  "the instruction word at ADDR: guest memory's, or on the GameCube its bus's (CODE-READ)"
-  (declare (type u64 addr))
-  (rec-code-read addr))
-
-;; the interpreter for one instruction, called from recompiled code: one
-;; step at (ppu-pc cpu); true when the block must be left (an exception,
-;; or the instruction went elsewhere than the next one). INSN is the word
-;; at pc, decoded already.
-(define-entry rec-step "rec_step" (cpu insn)
-  (declare (type ppu cpu) (type u32 insn) (ignore insn))
-  (let ((pc (ppu-pc cpu)))
-    (ppu-step cpu)
-    (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))))))
+;; the block ends, hooks, fetch, step body and step entry are ppc.lisp's, every host's
 
 ;; The PPU as a guest of the recompiler (guest.lisp): its emitters from
 ;; (ppu-a64-tilings), its block ends and hooks, an interpreter entry per
@@ -78,7 +27,6 @@
 ;; machine use (rec-native, rec-translate, rec_step_<index>); on the GameCube
 ;; linked: a block's normal exit goes on to the next through its cell (emita64.lisp, rec-emit-link).
 (rec-ppu-guest (ppu-a64-tilings))
-
 
 ;; a block of PPU code: uint32_t (*)(ppu *cpu, uint8_t *mem) -> the
 ;; instructions run. A Lisp runs no machine code: the reference interprets

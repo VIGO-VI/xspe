@@ -24,49 +24,8 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (use-package :isa.ppc :rec))
 
-;;; ---- the emitters, from (ppu-x86-tilings) ------------------------------------------
-
-(eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun ppu-hook-p (insn)
-    "does INSN call the HLE's hooks (sc, an HLE thunk)? Those come only first
-     in a block: a run loop that dispatches them itself (the loader's) then
-     sees each one before it runs a block"
-    (let ((hooks (list (find-symbol "LV2-SYSCALL" :isa.ppc) (find-symbol "HLE-TRAP" :isa.ppc))))
-      (some (lambda (w)
-              (let ((k (car w)))
-                (and (consp k) (eq (car k) :effect) (member (second k) hooks))))
-            (ppu-writes insn))))
-
-  (defun ppu-ends-block-p (insn)
-    "does INSN (may) change the flow of control: write npc, or call the HLE?
-     Ending blocks there only avoids translating dead code: any instruction
-     that branches leaves the block at run time"
-    (or (ppu-hook-p insn)
-        (some (lambda (w)
-                (let ((k (car w)))
-                  (and (consp k) (eq (car k) :place) (consp (second k)) (eq (car (second k)) 'ppu-npc))))
-              (ppu-writes insn)))))
-
-(defmacro ppu-step-body (fn)
-  "one PPU instruction (its function FN) as ppu-step runs it, the decoding
-   done: true when the block must be left (an exception, or the instruction
-   went elsewhere than the next one; on the GameCube, ppc.lisp's)"
-  `(with-isa (ppu)
-     (let ((pc (ppu-pc cpu)))
-       (gc-step-before cpu)
-       (step-begin)
-       (,fn cpu insn)
-       (when (= (ppu-exc cpu) 0)
-         (step-end))
-       (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))) (gc-step-leave-p cpu ,fn)))))
-
-
 ;;; ---- the state and the step entry ----------------------------------------------------
-
-(defun rec-fetch (addr)
-  "the instruction word at ADDR (ppc.lisp, REC-CODE-READ)"
-  (declare (type u64 addr))
-  (rec-code-read addr))
+;; the block ends, hooks, fetch, step body and step entry are ppc.lisp's, every host's
 
 ;; a GPR half (ppci386m.lisp): 0-31 a register's low word, 32-63 its high word, in the state's
 ;; 64-bit element (little-endian on the host: the low word first)
@@ -76,16 +35,6 @@
   (if (< g 32)
       (+ (slot-offset ppu gpr) (* 8 g))
       (+ (slot-offset ppu gpr) (* 8 (- g 32)) 4)))
-
-;; the interpreter for one instruction, called from recompiled code: one
-;; step at (ppu-pc cpu); true when the block must be left (an exception,
-;; or the instruction went elsewhere than the next one). INSN is the word
-;; at pc, decoded already.
-(define-entry rec-step "rec_step" (cpu insn)
-  (declare (type ppu cpu) (type u32 insn) (ignore insn))
-  (let ((pc (ppu-pc cpu)))
-    (ppu-step cpu)
-    (or (/= (ppu-exc cpu) 0) (/= (ppu-pc cpu) (wrap 64 (+ pc 4))))))
 
 ;; The PPU as a guest of the recompiler (guest.lisp), as on x86-64
 ;; (ppcx86.lisp), its plans the IA-32 ones (ppc.lisp, REC-PPU-GUEST).

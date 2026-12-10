@@ -520,3 +520,37 @@
                      (setq slot (rec-slot pc))
                      (progn (setq *ref-chain-last* cell)
                             (return *ref-chain-total*)))))))))))
+
+;;; ---- an instruction's interpreter entry -------------------------------------------------------------------
+;;; (rec-step-body-of STATE FN [:before FORM] [:leave FORM]): one instruction (its function FN) as the ISA's step
+;;; runs it, the decoding done, in an entry of (cpu insn) (DEFINE-REC-GUEST's :step): true when the block must be
+;;; left, as the step's own pc and exception say: an exception (DEFEXCEPTIONS :place), or pc (DEFCONTROL :pc) not
+;;; the next instruction's (:insn-bytes on). BEFORE runs first and LEAVE is or'ed in: a machine's hooks (the
+;;; GameCube's clock), its glue's. (define-rec-step-entry STATE STEP): REC-STEP, C name rec_step, the same test
+;;; around STEP, the interpreter's step that decodes (an entry for a word no instruction decodes).
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-step-facts (state)
+    "(values pc-place exception-place insn-bytes) of STATE, its places read from CPU"
+    (values (rec-guest-place (getf (find-control state) :pc) "pc (DEFCONTROL :pc)" state)
+            (rec-guest-place (core::exct-place (find-exceptions state)) "exception (DEFEXCEPTIONS :place)" state)
+            (getf (find-control state) :insn-bytes))))
+
+(defmacro rec-step-body-of (state fn &key before leave)
+  (multiple-value-bind (pc exc ib) (rec-step-facts state)
+    `(with-isa (,state)
+       (let ((pc ,pc))
+         ,@(when before (list before))
+         (step-begin)
+         (,fn cpu insn)
+         (when (= ,exc 0)
+           (step-end))
+         (or (/= ,exc 0) (/= ,pc (wrap 64 (+ pc ,ib))) ,@(when leave (list leave)))))))
+
+(defmacro define-rec-step-entry (state step)
+  (multiple-value-bind (pc exc ib) (rec-step-facts state)
+    `(define-entry rec-step "rec_step" (cpu insn)
+       (declare (type ,state cpu) (type ,(rec-word-type state ib) insn) (ignore insn))
+       (let ((pc ,pc))
+         (,step cpu)
+         (or (/= ,exc 0) (/= ,pc (wrap 64 (+ pc ,ib))))))))

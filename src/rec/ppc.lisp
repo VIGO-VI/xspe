@@ -79,6 +79,44 @@
       nil))
 (defun rec-stop-p (a) (declare (type u64 a) (ignorable a)) (rec-gc-stop-p a))
 
+;;; ---- the PPU as a guest, on every host ------------------------------------------------------------
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun ppu-hook-p (insn)
+    "does INSN call the HLE's hooks (sc, an HLE thunk)? Those come only first
+     in a block: a run loop that dispatches them itself (the loader's) then
+     sees each one before it runs a block"
+    (let ((hooks (list (find-symbol "LV2-SYSCALL" :isa.ppc) (find-symbol "HLE-TRAP" :isa.ppc))))
+      (some (lambda (w)
+              (let ((k (car w)))
+                (and (consp k) (eq (car k) :effect) (member (second k) hooks))))
+            (ppu-writes insn))))
+
+  (defun ppu-ends-block-p (insn)
+    "does INSN (may) change the flow of control: write npc, or call the HLE?
+     Ending blocks there only avoids translating dead code: any instruction
+     that branches leaves the block at run time"
+    (or (ppu-hook-p insn)
+        (some (lambda (w)
+                (let ((k (car w)))
+                  (and (consp k) (eq (car k) :place) (consp (second k)) (eq (car (second k)) 'ppu-npc))))
+              (ppu-writes insn)))))
+
+(defmacro ppu-step-body (fn)
+  "one PPU instruction (its function FN) as ppu-step runs it, the decoding done: true when the block must be left
+   (guest.lisp, REC-STEP-BODY-OF; on the GameCube, the hooks above)"
+  `(rec-step-body-of ppu ,fn :before (gc-step-before cpu) :leave (gc-step-leave-p cpu ,fn)))
+
+(defun rec-fetch (addr)
+  "the instruction word at ADDR: guest memory's, or on the GameCube its bus's (CODE-READ)"
+  (declare (type u64 addr))
+  (rec-code-read addr))
+
+;; the interpreter for one instruction, called from recompiled code: one step at (ppu-pc cpu); true when the
+;; block must be left (an exception, or the instruction went elsewhere than the next one). INSN is the word at
+;; pc, decoded already.
+(define-rec-step-entry ppu ppu-step)
+
 (defmacro rec-ppu-guest (plans &key (chain t))
   "the PPU as a guest of the recompiler (guest.lisp), its plans PLANS: the PS3's blocks linked (CHAIN nil: a host
    whose links are not written yet, A64's), the GameCube's not, ending at REC-GC-STOP-P"

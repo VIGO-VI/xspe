@@ -49,15 +49,9 @@
           (npc-p (isel::insn-canon insn))))))
 
 (defmacro cbc-step-body (fn)
-  "one cbc instruction (its function FN) as cbc-step runs it, the decoding done: true when the block
-   must be left (an exception, or the instruction went elsewhere than the next one)"
-  `(with-isa (cbc)
-     (let ((pc (cbc-pc cpu)))
-       (step-begin)
-       (,fn cpu insn)
-       (when (= (cbc-exc cpu) 0)
-         (step-end))
-       (or (/= (cbc-exc cpu) 0) (/= (cbc-pc cpu) (wrap 64 (+ pc 8)))))))
+  "one cbc instruction (its function FN) as cbc-step runs it, the decoding done: true when the block must be left
+   (guest.lisp, REC-STEP-BODY-OF)"
+  `(rec-step-body-of cbc ,fn))
 
 ;;; ---- the state and the step entry ----------------------------------------------------
 

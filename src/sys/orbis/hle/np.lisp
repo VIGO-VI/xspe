@@ -75,6 +75,10 @@
 (defparameter *np-legacy-arg* 0)
 (defparameter *np-legacy-pending* 0)
 (declaim (type u64 *np-legacy-cb* *np-legacy-arg* *np-legacy-pending*))
+(defparameter *np-toolkit-cb* 0)               ; sceNpRegisterStateCallbackForToolkit's (npmgr.lisp)
+(defparameter *np-toolkit-arg* 0)
+(defparameter *np-toolkit-pending* 0)
+(declaim (type u64 *np-toolkit-cb* *np-toolkit-arg* *np-toolkit-pending*))
 
 (defun np-req-of (id)
   "request ID's slot, or +np-requests+ when it is not live"
@@ -164,6 +168,9 @@
     ;; its fourth argument, the userdata, in RCX ([X8664ABI] 3.2.3), which guest-call leaves as it is
     (setf (gpr 1) *np-legacy-arg*)
     (guest-call *np-legacy-cb* +user-id+ +np-state-signed-out+ 0))
+  (when (and (= *np-toolkit-pending* 1) (/= *np-toolkit-cb* 0))
+    (setq *np-toolkit-pending* 0)
+    (guest-call *np-toolkit-cb* +user-id+ +np-state-signed-out+ *np-toolkit-arg*))
   0)
 
 ;;; ---- requests' operations, the user's ids --------------------------------------------------------

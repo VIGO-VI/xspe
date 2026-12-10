@@ -214,6 +214,15 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      compiler-expanded ones (strnlen, stpcpy, wcslen, wmemcpy, bzero, abs, fmin ...) `:install :inline`.
      Open: snet5.lisp (net area) still has 6 "_nid_postfix" NIDs (4 duplicate plain names already defined);
      the ps5 audio test's golden for the localeconv address and __fpclassifyd (now 32-bit) needs a rerun.
+   - Area net (branch hle-net), stopped 2026-12-10. Done libSceNpCommon (npcom.lisp, npcomx.lisp; left as
+     stubs: the callouts, sceNpJsonParse*/ServerErrorJson*, JsonNull::Clear) and libSceNpManager
+     (npmgr.lisp; left: the 14 _sceNpManager*/_sceNpIpc* memory functions, no prototype known). Left, in
+     order: NpTus, NpUtility, NpWebApi, NpScoreRanking, the smaller Np libraries and the Np dialogs; then
+     rank 3: Http, NetCtl, libSceCesCs's double-byte forms (to refuse with a named reason), the rest of
+     the net list (~/.cache/hleport/lists/net.txt). Open questions: guest-call is used for a game's own
+     allocator, a non-memory stream's Read/Write, a StreamCtx's Notify, a RefObject's own deleting
+     destructor and the toolkit state callback; is that acceptable, or should those wait for a general
+     guest-callback mechanism? The callouts need an HLE-run guest thread: wanted?
 2. **Rerun the game** once 1 is done, and find what the loader waits for (the NullReferenceException).
 3. **Simplifications made by the stub work** (each conservative; revisit when a game needs more):
    - Audio is paced but mute everywhere (AudioOut, AudioOut2 `ao2-host-grain`, AudioIn gives silence); Ajm,
@@ -525,6 +534,13 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      no priority, stack size or affinity; Time's Add* past the RTC range is said once and left; the
      callouts (they need an HLE thread), sceNpJsonParse*/ServerErrorJson* (callbacks of more than six
      arguments) and JsonNull::Clear stay stubs.
+   - libSceNpManager, the rest (net round 2, [ANYPS5]'s model): the Int getters SIGNED_OUT; the internal
+     and IdMapper requests are 64 live at most (AnyPS5 has no bound for IdMapper); in-game message
+     contexts 16 and handles 64 here, a Prepare's callback not kept (never called in AnyPS5 either);
+     ASM connections and requests not kept; game presence callbacks (8) never called; User::IsLoggedIn
+     true for user.lisp's user though its account id is 0 (*unverified*: AnyPS5 asks only for the call);
+     NpTicket::GetTicketData with no data gives 0 (AnyPS5 throws); the _sceNpManager*/_sceNpIpc* memory
+     functions stay stubs (no prototype known: AnyPS5 has none).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

@@ -44,21 +44,21 @@
 ;; the user, a second opening: not checked)
 (declaim (type u8 *pad-init*))
 (defparameter *pad-init* 0)
-(defhle "libScePad" "scePadInit" () (setq *pad-init* 1) 0)
-(defhle "libScePad" "scePadOpen" (user type index param) +pad-handle+)
-(defhle "libScePad" "scePadOpenExt" (user type index param) +pad-handle+)
-(defhle "libScePad" "scePadGetHandle" (user type index) +pad-handle+)
-(defhle "libScePad" "scePadClose" (handle) 0)
-(defhle "libScePad" "scePadReadState" (handle out) (pad-fill out) 0)
+(defhle "libScePad" "scePadInit" :ret :i32 :args () (setq *pad-init* 1) 0)
+(defhle "libScePad" "scePadOpen" :ret :i32 :args ((user :i32) (type :i32) (index :i32) (param :addr)) +pad-handle+)
+(defhle "libScePad" "scePadOpenExt" :ret :i32 :args ((user :i32) (type :i32) (index :i32) (param :addr)) +pad-handle+)
+(defhle "libScePad" "scePadGetHandle" :ret :i32 :args ((user :i32) (type :i32) (index :i32)) +pad-handle+)
+(defhle "libScePad" "scePadClose" :ret :i32 :args ((handle :i32)) 0)
+(defhle "libScePad" "scePadReadState" :ret :i32 :args ((handle :i32) (out :addr)) (pad-fill out) 0)
 ;; scePadRead: up to NUM samples, the newest; one here
-(defhle "libScePad" "scePadRead" (handle out num) (if (= num 0) 0 (progn (pad-fill out) 1)))
-(defhle "libScePad" "scePadSetMotionSensorState" (handle on) 0)
-(defhle "libScePad" "scePadSetLightBar" (handle color) 0)
-(defhle "libScePad" "scePadResetLightBar" (handle) 0)
-(defhle "libScePad" "scePadSetVibration" (handle param) 0)
-(defhle "libScePad" "scePadResetOrientation" (handle) 0)
-(defhle "libScePad" "scePadSetTiltCorrectionState" (handle on) 0)
-(defhle "libScePad" "scePadSetAngularVelocityDeadbandState" (handle on) 0)
+(defhle "libScePad" "scePadRead" :ret :i32 :args ((handle :i32) (out :addr) (num :i32)) (if (= num 0) 0 (progn (pad-fill out) 1)))
+(defhle "libScePad" "scePadSetMotionSensorState" :ret :i32 :args ((handle :i32) (on :bool)) 0)
+(defhle "libScePad" "scePadSetLightBar" :ret :i32 :args ((handle :i32) (color :addr)) 0)
+(defhle "libScePad" "scePadResetLightBar" :ret :i32 :args ((handle :i32)) 0)
+(defhle "libScePad" "scePadSetVibration" :ret :i32 :args ((handle :i32) (param :addr)) 0)
+(defhle "libScePad" "scePadResetOrientation" :ret :i32 :args ((handle :i32)) 0)
+(defhle "libScePad" "scePadSetTiltCorrectionState" :ret :i32 :args ((handle :i32) (on :bool)) 0)
+(defhle "libScePad" "scePadSetAngularVelocityDeadbandState" :ret :i32 :args ((handle :i32) (on :bool)) 0)
 ;; The DualSense's adaptive triggers and vibration mode are taken (no host effect yet) and no trigger
 ;; effect ever runs: its state (ScePadTriggerEffectState: two s32, L2 then R2) is 0, off; the pad is
 ;; the console's own, not a remote play one (bool). Checks and codes as [KYTYPS5] src/libs/controller.cpp
@@ -82,7 +82,7 @@
   (t (mem-write 8 out 0) 0))
 ;; OrbisPadControllerInformation: touch pad 1920x943 (pixel density 44.86 dots/mm), connection type 0
 ;; (local), one connection, connected, device class 0 (standard), dead zones 13
-(defhle "libScePad" "scePadGetControllerInformation" (handle out)
+(defhle "libScePad" "scePadGetControllerInformation" :ret :i32 :args ((handle :i32) (out :addr))
   (dotimes (i 4) (mem-write 64 (+ out (* 8 i)) 0 :le))
   (mem-write 32 out #x42337AE1 :le)            ; 44.86f
   (mem-write 16 (+ out 4) 1920 :le) (mem-write 16 (+ out 6) 943 :le)
@@ -94,11 +94,11 @@
 ;; zero, a standard pad; the class data (24 bytes) of a pad's data: class 0 (standard), valid when it
 ;; is connected (76); a payload of its own (its length at 107, the bytes at 108) is class -1 with
 ;; up to 12 of them (length at 8, bytes at 12)
-(defhle "libScePad" "scePadDeviceClassGetExtendedInformation" (handle info)
+(defhle "libScePad" "scePadDeviceClassGetExtendedInformation" :ret :i32 :args ((handle :i32) (info :addr))
   (if (= info 0)
       #x80920001
       (progn (dotimes (i 5) (mem-write 32 (+ info (* 4 i)) 0 :le)) 0)))
-(defhle "libScePad" "scePadDeviceClassParseData" (handle data cd)
+(defhle "libScePad" "scePadDeviceClassParseData" :ret :i32 :args ((handle :i32) (data :addr) (cd :addr))
   (if (or (= data 0) (= cd 0))
       #x80920001
       (let ((n (min 12 (mem-read 8 (+ data 107)))))
@@ -140,11 +140,11 @@
   (mem-write 32 (+ out 24) #x3F800000 :le) (mem-write 32 (+ out 32) #x3F800000 :le)
   nil)
 
-(defhle "libScePad" "scePadInit_nid_postfix" () (setq *pad-init* 1) 0)
-(defhle "libScePad" "scePadOpen_nid_postfix" (user type index param) +pad-handle+)
+(defhle "libScePad" "scePadInit_nid_postfix" :ret :u64 :args () (setq *pad-init* 1) 0)
+(defhle "libScePad" "scePadOpen_nid_postfix" :ret :u64 :args ((user :u64) (type :u64) (index :u64) (param :u64)) +pad-handle+)
 (define-pad-handle-call "scePadClose_nid_postfix" () 0)
 ;; (handle data num): 1 to 64 samples asked, the newest given
-(defhle "libScePad" "scePadRead_nid_postfix" (handle out num)
+(defhle "libScePad" "scePadRead_nid_postfix" :ret :u64 :args ((handle :u64) (out :u64) (num :u64))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((or (= out 0) (< (wrap 32 num) 1) (> (wrap 32 num) 64)) +pad-error-invalid-arg+)
         ((not (pad-known-p handle)) +pad-error-invalid-handle+)
@@ -152,7 +152,7 @@
 ;; PadInfo (#x59 bytes): the most pads (4) at 0, those connected at 1 (and remote ones at 2), then eight
 ;; of {port, status, device type (3: DualSense), connection type (2: Bluetooth), Bluetooth address[6]}
 ;; from 5: port 0, the address [ANYPS5]'s DC:8C:37:51:01:F4
-(defhle "libScePad" "scePadGetInfo_nid_postfix" (info)
+(defhle "libScePad" "scePadGetInfo_nid_postfix" :ret :u64 :args ((info :u64))
   (if (= info 0)
       +pad-error-invalid-arg+
       (progn (guest-zero (wrap 32 info) #x59)
@@ -175,7 +175,7 @@
 (define-pad-query "scePadIsControllerUpdateRequired" () 1 0)
 (define-pad-query "scePadIsSupportedAudioFunction" () 1 1)
 ;; (handle path): the pad's audio out path 0 to 4
-(defhle "libScePad" "scePadSetAudioOutPath" (handle path)
+(defhle "libScePad" "scePadSetAudioOutPath" :ret :i32 :args ((handle :i32) (path :i32))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((> (wrap 32 path) 4) +pad-error-invalid-arg+)
         ((not (pad-known-p handle)) +pad-error-invalid-handle+)
@@ -193,52 +193,52 @@
            (t +pad-error-device-not-connected+))))
 (define-pad-not-reported "scePadGetMotionSensorPosition")
 (define-pad-not-reported "scePadGetBluetoothAddress")
-(defhle "libScePad" "scePadGetMotionTimerUnit" (handle out)
+(defhle "libScePad" "scePadGetMotionTimerUnit" :ret :i32 :args ((handle :i32) (out :addr))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((= out 0) +pad-error-invalid-arg+)
         (t (mem-write 32 out 0 :le)
            (if (pad-known-p handle) +pad-error-device-not-connected+ +pad-error-invalid-handle+))))
 ;; (handle float*): a special pad's; none is open
-(defhle "libScePad" "scePadGetSphereRadius" (handle out)
+(defhle "libScePad" "scePadGetSphereRadius" :ret :i32 :args ((handle :i32) (out :addr))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((= out 0) +pad-error-invalid-arg+)
         (t +pad-error-invalid-handle+)))
 ;; (handle data unique): no Leonardo (access controller) data: the 24 bytes cleared, then INVALID_HANDLE
-(defhle "libScePad" "scePadParseUniqueDataLeonardo" (handle data unique)
+(defhle "libScePad" "scePadParseUniqueDataLeonardo" :ret :i32 :args ((handle :i32) (data :addr) (unique :addr))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((or (= data 0) (= unique 0)) +pad-error-invalid-arg+)
         (t (guest-zero (wrap 32 unique) 24) +pad-error-invalid-handle+)))
 ;; (handle port-type): open, and of that port type (0, standard)
-(defhle "libScePad" "scePadIsValidHandle" (handle type)
+(defhle "libScePad" "scePadIsValidHandle" :ret :bool :args ((handle :i32) (type :i32))
   (if (and (= *pad-init* 1) (pad-known-p handle) (= (wrap 32 type) 0)) 1 0))
-(defhle "libScePad" "scePadIsMoveReproductionModel" (handle)
+(defhle "libScePad" "scePadIsMoveReproductionModel" :ret :i32 :args ((handle :i32))
   (if (= *pad-init* 0) +pad-error-not-initialized+ 0))
-(defhle "libScePad" "scePadIsBlasterConnected" (handle) 0)
-(defhle "libScePad" "scePadIsDS4Connected" (handle) 0)
-(defhle "libScePad" "scePadIsMoveConnected" (handle) 0)
-(defhle "libScePad" "scePadEnableExtensionPort" (enabled) 0)
-(defhle "libScePad" "scePadSetProcessPrivilege" (privilege) 0)
-(defhle "libScePad" "scePadSetVibrationTriggerEffectWeakWhileEmbeddedMicInUse" (enabled) 0)
+(defhle "libScePad" "scePadIsBlasterConnected" :ret :bool :args ((handle :i32)) 0)
+(defhle "libScePad" "scePadIsDS4Connected" :ret :bool :args ((handle :i32)) 0)
+(defhle "libScePad" "scePadIsMoveConnected" :ret :bool :args ((handle :i32)) 0)
+(defhle "libScePad" "scePadEnableExtensionPort" :ret :i32 :args ((enabled :bool)) 0)
+(defhle "libScePad" "scePadSetProcessPrivilege" :ret :i32 :args ((privilege :i32)) 0)
+(defhle "libScePad" "scePadSetVibrationTriggerEffectWeakWhileEmbeddedMicInUse" :ret :i32 :args ((enabled :bool)) 0)
 ;; (port-type): 0, 1 or 2
-(defhle "libScePad" "scePadResetLightBarAllByPortType" (type)
+(defhle "libScePad" "scePadResetLightBarAllByPortType" :ret :i32 :args ((type :u32))
   (if (> (wrap 32 type) 2) +pad-error-invalid-arg+ 0))
-(defhle "libScePad" "scePadResetLightBarAll" () 0)
+(defhle "libScePad" "scePadResetLightBarAll" :ret :i32 :args () 0)
 (declaim (type u8 *pad-particular*))
 (defparameter *pad-particular* 0)
-(defhle "libScePad" "scePadSetParticularMode" (mode) (setq *pad-particular* (if (= (wrap 8 mode) 0) 0 1)) 0)
-(defhle "libScePad" "scePadGetParticularMode" ()
+(defhle "libScePad" "scePadSetParticularMode" :ret :i32 :args ((mode :bool)) (setq *pad-particular* (if (= (wrap 8 mode) 0) 0 1)) 0)
+(defhle "libScePad" "scePadGetParticularMode" :ret :i32 :args ()
   (if (= *pad-init* 0) +pad-error-not-initialized+ *pad-particular*))
-(defhle "libScePad" "scePadUnknown_n3kSX62fgNo" () (if (= *pad-init* 0) +pad-error-not-initialized+ 0))
+(defhle "libScePad" "scePadUnknown_n3kSX62fgNo" :ret :u64 :args () (if (= *pad-init* 0) +pad-error-not-initialized+ 0))
 ;; (buffer a1 a2 size ...): the SIZE bytes (1 to #x1000) at BUFFER (from #x10000) cleared, as [KYTYPS5]
-(defhle "libScePad" "#n3kSX62fgNo" (buf a1 a2 size)
+(defhle "libScePad" "#n3kSX62fgNo" :ret :i32 :args ((buf :u64) (a1 :u64) (a2 :u64) (size :u64))
   (when (and (>= buf #x10000) (> size 0) (<= size #x1000)) (guest-zero (wrap 32 buf) (wrap 32 size)))
   0)
-(defhle "libScePad" "scePadGetExtControllerInformation" (handle info)
+(defhle "libScePad" "scePadGetExtControllerInformation" :ret :i32 :args ((handle :i32) (info :addr))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((pad-known-p handle) 0)
         (t +pad-error-invalid-handle+)))
 ;; (port data): a port's data read inside the system; before scePadInit the data of no pad
-(defhle "libScePad" "scePadGetDataInternal" (port out)
+(defhle "libScePad" "scePadGetDataInternal" :ret :i32 :args ((port :u8) (out :addr))
   (cond ((= out 0) +pad-error-invalid-arg+)
         ((= *pad-init* 0) (pad-default-data out) +pad-error-not-initialized+)
         ((>= (wrap 8 port) 4) +pad-error-invalid-arg+)
@@ -254,30 +254,30 @@
            (t (pad-undescribed ,name)))))
 (define-pad-update "scePadBondUpdateSendData")
 (define-pad-update "scePadControllerUpdateSendData")
-(defhle "libScePad" "scePadControllerUpdateIsUpdateNeeded2" (device version status)
+(defhle "libScePad" "scePadControllerUpdateIsUpdateNeeded2" :ret :i32 :args ((device :i32) (version :addr) (status :addr))
   (cond ((= status 0) +pad-error-invalid-arg+)
         (t (mem-write 16 status 0 :le)
            (if (= version 0) +pad-error-invalid-arg+ (pad-undescribed "scePadControllerUpdateIsUpdateNeeded2")))))
-(defhle "libScePad" "scePadGetActiveTime" (handle type out)
+(defhle "libScePad" "scePadGetActiveTime" :ret :i32 :args ((handle :i32) (type :i32) (out :addr))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((= out 0) +pad-error-invalid-arg+)
         (t (mem-write 64 out 0 :le)
            (if (pad-known-p handle) (pad-undescribed "scePadGetActiveTime") +pad-error-invalid-handle+))))
-(defhle "libScePad" "scePadGetDeviceId" (handle out)
+(defhle "libScePad" "scePadGetDeviceId" :ret :i32 :args ((handle :i32) (out :addr))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((= out 0) +pad-error-invalid-arg+)
         (t (mem-write 32 out #xFFFFFFFF :le)
            (if (pad-known-p handle) (pad-undescribed "scePadGetDeviceId") +pad-error-invalid-handle+))))
-(defhle "libScePad" "scePadGetInfoByPortType" (type info)
+(defhle "libScePad" "scePadGetInfoByPortType" :ret :i32 :args ((type :i32) (info :addr))
   (cond ((= info 0) +pad-error-invalid-arg+)
         ((= *pad-init* 0) +pad-error-not-initialized+)
         ((/= (logand (wrap 32 type) (lognot 2)) 0) +pad-error-invalid-arg+)
         (t (pad-undescribed "scePadGetInfoByPortType"))))
-(defhle "libScePad" "scePadOpenExt2" (user size param)
+(defhle "libScePad" "scePadOpenExt2" :ret :i32 :args ((user :i32) (size :i32) (param :addr))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((or (/= (wrap 32 size) #x10) (= param 0)) +pad-error-invalid-arg+)
         (t (pad-undescribed "scePadOpenExt2"))))
-(defhle "libScePad" "scePadReadStateExt" (handle data)
+(defhle "libScePad" "scePadReadStateExt" :ret :i32 :args ((handle :i32) (data :addr))
   (cond ((= data 0) +pad-error-invalid-arg+)
         ((= *pad-init* 0) +pad-error-not-initialized+)
         ((not (pad-known-p handle)) +pad-error-invalid-handle+)
@@ -285,20 +285,20 @@
 
 ;;; ---- the PS VR2 Sense controllers: none is open ([KYTYPS5] padVr.cpp; handles #x10 left, #x11 right)
 
-(defhle "libScePad" "scePadVrControllerReadState" (handle data)
+(defhle "libScePad" "scePadVrControllerReadState" :ret :i32 :args ((handle :i32) (data :addr))
   (cond ((not (or (= (wrap 32 handle) #x10) (= (wrap 32 handle) #x11))) +pad-error-invalid-handle+)
         ((= data 0) +pad-error-invalid-arg+)
         (t +pad-error-invalid-handle+)))
-(defhle "libScePad" "scePadVrControllerGetDeviceInformation" (handle info)
+(defhle "libScePad" "scePadVrControllerGetDeviceInformation" :ret :i32 :args ((handle :i32) (info :addr))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((= info 0) +pad-error-invalid-arg+)
         (t +pad-error-invalid-handle+)))
 ;; (handle mode): modes 1 to 5
-(defhle "libScePad" "scePadVrControllerSetVibrationMode" (handle mode)
+(defhle "libScePad" "scePadVrControllerSetVibrationMode" :ret :i32 :args ((handle :i32) (mode :u32))
   (cond ((= *pad-init* 0) +pad-error-not-initialized+)
         ((or (< (wrap 32 mode) 1) (> (wrap 32 mode) 5)) +pad-error-invalid-arg+)
         (t +pad-error-invalid-handle+)))
-(defhle "libScePad" "scePadVrControllerSetTriggerEffects" (left right param) +pad-error-invalid-handle+)
+(defhle "libScePad" "scePadVrControllerSetTriggerEffects" :ret :i32 :args ((left :i32) (right :i32) (param :addr)) +pad-error-invalid-handle+)
 (defmacro define-pad-vr-trigger-state (name)
   `(defhle "libScePad" ,name (left right info)
      (cond ((= *pad-init* 0) +pad-error-not-initialized+)
@@ -312,50 +312,143 @@
 ;;; not known): each logs its name at its first call and returns 0.
 
 (defhle-todo "libScePad"
-  "scePadAstonGetDeviceInformation" "scePadBondUpdateGetReconnectStatus" "scePadBondUpdateGetStatus"
-  "scePadBondUpdateInit" "scePadBondUpdateIsReady" "scePadBondUpdateResetBond" "scePadBondUpdateStart"
-  "scePadBondUpdateTerm" "scePadConnectPort" "scePadControllerUpdateGetReconnectStatus"
-  "scePadControllerUpdateGetStatus" "scePadControllerUpdateInit" "scePadControllerUpdateIsReady"
-  "scePadControllerUpdateResetController" "scePadControllerUpdateStart" "scePadControllerUpdateTerm"
-  "scePadDeviceOpen" "scePadDisableActiveProfileChange" "scePadDisableActiveProfileChangeByDeviceId"
-  "scePadDisableDataConversion" "scePadDisableTrackingLedBatterySaver" "scePadDisableTransportButtons"
-  "scePadDisconnectDevice" "scePadDisconnectPort" "scePadEnableAutoDetect" "scePadEnableControllerIndicator"
-  "scePadEnablePlayPauseEmulation" "scePadEnableProfileIndicator" "scePadEnablePs4CompatibleMode"
-  "scePadEnableSpecificDeviceClass" "scePadEnableUsbConnection" "scePadGetActiveProfileInfo"
-  "scePadGetAstonModel" "scePadGetCapability" "scePadGetControllerIdleCount"
-  "scePadGetControllerTypeLeonardo" "scePadGetDeviceInfo" "scePadGetExtensionUnitInfo"
-  "scePadGetFeatureReport" "scePadGetFeatureReport2" "scePadGetIdleCount"
-  "scePadGetLicenseControllerInformation" "scePadGetLotusIrCodeSetResult" "scePadGetProfileEditMode"
-  "scePadGetProfileEditModeLeonardo" "scePadGetProfileHunt" "scePadGetProfileInfo" "scePadGetProfileLeonardo"
-  "scePadGetSavedSettingInfo" "scePadGetSelectButtonCustomizeMode" "scePadGetTelemetryInfo"
-  "scePadGetTriggerEffectInternalState" "scePadGetUsbDetectionState" "scePadGetVersionInfo"
-  "scePadInternalSetAssignLed" "scePadIsChargingCableConnected" "scePadIsCoPilot" "scePadIsInitialUserHandle"
-  "scePadLastLotusButtonData" "scePadMbusInit" "scePadMbusTerm" "scePadOutputReport"
-  "scePadReadAstonForTracker" "scePadReadBlasterForTracker" "scePadReadExt" "scePadReadForTracker"
-  "scePadReadHistory" "scePadRegisterCollaboInputMgrProcess" "scePadRemoteControlInsertData"
-  "scePadRemoteControlInsertDataForAston" "scePadResetHunt" "scePadResetLeonardo"
-  "scePadResetOrientationForTracker" "scePadSetActiveProfileSlot"
-  "scePadSetAngularVelocityBiasCorrectionState" "scePadSetAutoPowerOffCount" "scePadSetButtonRemappingInfo"
-  "scePadSetConnection" "scePadSetControllerTypeLeonardo" "scePadSetExtensionReport" "scePadSetFeatureReport"
-  "scePadSetFeatureReport2" "scePadSetForceIntercepted" "scePadSetIsCoPilot" "scePadSetLightBarBlinking"
-  "scePadSetLightBarForTracker" "scePadSetLoginUserNumber" "scePadSetLotusDisableIrKey"
-  "scePadSetLotusEnableIrKey" "scePadSetLotusIrCodeSetData" "scePadSetLotusIrCodeSetEnd"
-  "scePadSetLotusIrCodeSetStart" "scePadSetMuteLed" "scePadSetPS4BcVibrationMode" "scePadSetPowerSavingState"
-  "scePadSetProcessFocus" "scePadSetProcessPrivilegeOfButtonRemapping" "scePadSetProfileEditMode"
-  "scePadSetProfileHunt" "scePadSetProfileIndicatorAnimation" "scePadSetProfileLeonardo"
-  "scePadSetSavedSettingInfo" "scePadSetSelectButtonCustomizeMode" "scePadSetShareButtonMaskForRemotePlay"
-  "scePadSetStickTriggerTuningMode" "scePadSetStickTuningParam" "scePadSetToggleAllReleaseLeonardo"
-  "scePadSetTriggerEffectExt" "scePadSetTriggerEffectStrength" "scePadSetTriggerTuningParam"
-  "scePadSetUserColor" "scePadSetUserNumber" "scePadSetVibrationRawStrength" "scePadSetVibrationStrength"
-  "scePadSetVirtualDeviceComponentInformation" "scePadSetVrTrackingMode" "scePadShareOutputData"
-  "scePadShareOutputDataWithFunctionType" "scePadStartRecording" "scePadStopRecording"
-  "scePadSwitchConnection" "scePadUiReadState" "scePadUiReadStateForTuning" "scePadVertualDeviceAddDevice"
-  "scePadVirtualDeviceAddDevice" "scePadVirtualDeviceDeleteDevice"
-  "scePadVirtualDeviceDisableButtonRemapping" "scePadVirtualDeviceGetRemoteSetting"
-  "scePadVirtualDeviceInsertData" "scePadVirtualDeviceInsertTriggerInternalState"
-  "scePadVirtualDeviceInsertTriggerState" "scePadVirtualDeviceSetTriggerEffectSetting"
-  "scePadVrControllerGetPhysicalUsbConnectionStatus" "scePadVrControllerRead"
-  "scePadVrControllerReadCombinedState" "scePadVrControllerSetTriggerEffect" "scePadVrControllerSetVibration"
+  "scePadAstonGetDeviceInformation" :ret :i32 :args ()
+  "scePadBondUpdateGetReconnectStatus" :ret :i32 :args ((status :addr))
+  "scePadBondUpdateGetStatus" :ret :i32 :args ((device-id :i32) (status :addr))
+  "scePadBondUpdateInit" :ret :i32 :args ()
+  "scePadBondUpdateIsReady" :ret :i32 :args ((device-id :i32) (ready :addr))
+  "scePadBondUpdateResetBond" :ret :i32 :args ((device-id :i32))
+  "scePadBondUpdateStart" :ret :i32 :args ((handle :i32) (parameter :addr))
+  "scePadBondUpdateTerm" :ret :i32 :args ()
+  "scePadConnectPort" :ret :i32 :args ((user-id :i32) (port-type :i32))
+  "scePadControllerUpdateGetReconnectStatus" :ret :i32 :args ((status :addr))
+  "scePadControllerUpdateGetStatus" :ret :i32 :args ((device-id :i32) (status :addr))
+  "scePadControllerUpdateInit" :ret :i32 :args ()
+  "scePadControllerUpdateIsReady" :ret :i32 :args ((device-id :i32) (ready :addr))
+  "scePadControllerUpdateResetController" :ret :i32 :args ((device-id :i32))
+  "scePadControllerUpdateStart" :ret :i32 :args ((handle :i32) (parameter :addr))
+  "scePadControllerUpdateTerm" :ret :i32 :args ()
+  "scePadDeviceOpen" :ret :i32 :args ((device-id :u64) (type :i32) (index :i32))
+  "scePadDisableActiveProfileChange" :ret :i32 :args ((handle :i32) (disabled :bool))
+  "scePadDisableActiveProfileChangeByDeviceId" :ret :i32 :args ((device-id :i32) (disabled :bool))
+  "scePadDisableDataConversion" :ret :i32 :args ((handle :i32) (disabled :bool))
+  "scePadDisableTrackingLedBatterySaver" :ret :i32 :args ((disabled :bool))
+  "scePadDisableTransportButtons" :ret :i32 :args ((disabled :bool))
+  "scePadDisconnectDevice" :ret :i32 :args ((device-id :i32))
+  "scePadDisconnectPort" :ret :i32 :args ((user-id :i32) (port-type :i32))
+  "scePadEnableAutoDetect" :ret :i32 :args ((enabled :bool))
+  "scePadEnableControllerIndicator" :ret :i32 :args ((handle :i32))
+  "scePadEnablePlayPauseEmulation" :ret :i32 :args ((enabled :bool))
+  "scePadEnableProfileIndicator" :ret :i32 :args ((handle :i32))
+  "scePadEnablePs4CompatibleMode" :ret :i32 :args ((handle :i32) (enabled :bool))
+  "scePadEnableSpecificDeviceClass" :ret :i32 :args ((device-class :i32))
+  "scePadEnableUsbConnection" :ret :i32 :args ((enabled :bool))
+  "scePadGetActiveProfileInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "scePadGetAstonModel" :ret :i32 :args ((handle :i32))
+  "scePadGetCapability" :ret :i32 :args ((device-id :i32) (capability :addr))
+  "scePadGetControllerIdleCount" :ret :i32 :args ((handle :i32) (count :addr))
+  "scePadGetControllerTypeLeonardo" :ret :i32 :args ((device-id :i32) (controller-type :addr))
+  "scePadGetDeviceInfo" :ret :i32 :args ((device-id :i32) (info :addr))
+  "scePadGetExtensionUnitInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "scePadGetFeatureReport" :ret :i32 :args ((handle :i32) (report-id :u8) (data :addr) (size :usize))
+  "scePadGetFeatureReport2" :ret :i32 :args ((handle :i32) (report-id :u8) (data :addr) (size :usize))
+  "scePadGetIdleCount" :ret :u64 :args ((user-id :i32))
+  "scePadGetLicenseControllerInformation" :ret :i32 :args ((handle :i32) (info :addr))
+  "scePadGetLotusIrCodeSetResult" :ret :i32 :args ((handle :i32) (result :addr) (device-result :addr))
+  "scePadGetProfileEditMode" :ret :i32 :args ((handle :i32) (mode :addr))
+  "scePadGetProfileEditModeLeonardo" :ret :i32 :args ((handle :i32))
+  "scePadGetProfileHunt" :ret :i32 :args ((handle :i32) (profile-id :i32) (profile :addr))
+  "scePadGetProfileInfo" :ret :i32 :args ((device-id :i32) (profile-id :i32) (info :addr))
+  "scePadGetProfileLeonardo" :ret :i32 :args ((handle :i32) (profile-id :i32) (profile :addr))
+  "scePadGetSavedSettingInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "scePadGetSelectButtonCustomizeMode" :ret :i32 :args ((handle :i32))
+  "scePadGetTelemetryInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "scePadGetTriggerEffectInternalState" :ret :i32 :args ((handle :i32) (state :addr))
+  "scePadGetUsbDetectionState" :ret :i32 :args ((device-id :i32) (state :addr))
+  "scePadGetVersionInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "scePadInternalSetAssignLed" :ret :i32 :args ()
+  "scePadIsChargingCableConnected" :ret :i32 :args ()
+  "scePadIsCoPilot" :ret :i32 :args ((handle :i32))
+  "scePadIsInitialUserHandle" :ret :i32 :args ()
+  "scePadLastLotusButtonData" :ret :i32 :args ((handle :i32) (parameter :u32) (data :addr))
+  "scePadMbusInit" :ret :i32 :args ()
+  "scePadMbusTerm" :ret :i32 :args ()
+  "scePadOutputReport" :ret :i32 :args ((handle :i32) (report-id :u8) (data :addr) (size :u64))
+  "scePadReadAstonForTracker" :ret :i32 :args ((handle :i32) (data :addr) (count :i32))
+  "scePadReadBlasterForTracker" :ret :i32 :args ((handle :i32) (data :addr) (count :i32))
+  "scePadReadExt" :ret :i32 :args ((handle :i32) (data :addr) (count :i32))
+  "scePadReadForTracker" :ret :i32 :args ((handle :i32) (data :addr) (count :i32))
+  "scePadReadHistory" :ret :i32 :args ((handle :i32) (data :addr) (size :u32))
+  "scePadRegisterCollaboInputMgrProcess" :ret :i32 :args ()
+  "scePadRemoteControlInsertData" :ret :i32 :args ((data :addr))
+  "scePadRemoteControlInsertDataForAston" :ret :i32 :args ((data :addr))
+  "scePadResetHunt" :ret :i32 :args ((handle :i32))
+  "scePadResetLeonardo" :ret :i32 :args ((handle :i32))
+  "scePadResetOrientationForTracker" :ret :i32 :args ((handle :i32))
+  "scePadSetActiveProfileSlot" :ret :i32 :args ((device-id :i32) (slot :u32))
+  "scePadSetAngularVelocityBiasCorrectionState" :ret :i32 :args ((handle :i32) (enabled :bool))
+  "scePadSetAutoPowerOffCount" :ret :i32 :args ((count :i32))
+  "scePadSetButtonRemappingInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "scePadSetConnection" :ret :i32 :args ((handle :i32) (connected :bool))
+  "scePadSetControllerTypeLeonardo" :ret :i32 :args ((device-id :i32) (controller-type :i32))
+  "scePadSetExtensionReport" :ret :i32 :args ((handle :i32) (report :addr))
+  "scePadSetFeatureReport" :ret :i32 :args ((handle :i32) (report-id :u8) (data :addr) (size :usize))
+  "scePadSetFeatureReport2" :ret :i32 :args ((handle :i32) (report-id :u8) (data :addr) (size :usize))
+  "scePadSetForceIntercepted" :ret :i32 :args ((enabled :bool))
+  "scePadSetIsCoPilot" :ret :i32 :args ((handle :i32) (enabled :bool))
+  "scePadSetLightBarBlinking" :ret :i32 :args ((handle :i32) (parameter :addr))
+  "scePadSetLightBarForTracker" :ret :i32 :args ((handle :i32) (color :addr))
+  "scePadSetLoginUserNumber" :ret :i32 :args ((number :i32))
+  "scePadSetLotusDisableIrKey" :ret :i32 :args ((handle :i32))
+  "scePadSetLotusEnableIrKey" :ret :i32 :args ((handle :i32))
+  "scePadSetLotusIrCodeSetData" :ret :i32 :args ((handle :i32) (packet-index :u8) (data :addr) (data-size :usize))
+  "scePadSetLotusIrCodeSetEnd" :ret :i32 :args ((handle :i32))
+  "scePadSetLotusIrCodeSetStart" :ret :i32 :args ((handle :i32) (code-set :u8) (code :u16) (data-size :usize))
+  "scePadSetMuteLed" :ret :i32 :args ((handle :i32) (mode :u32))
+  "scePadSetPS4BcVibrationMode" :ret :i32 :args ((mode :u8))
+  "scePadSetPowerSavingState" :ret :i32 :args ((handle :i32) (state :u8))
+  "scePadSetProcessFocus" :ret :i32 :args ((parameter :addr))
+  "scePadSetProcessPrivilegeOfButtonRemapping" :ret :i32 :args ((enabled :bool))
+  "scePadSetProfileEditMode" :ret :i32 :args ((handle :i32) (enabled :bool) (profile :u32))
+  "scePadSetProfileHunt" :ret :i32 :args ((handle :i32) (profile-id :i32) (profile :addr) (result :addr))
+  "scePadSetProfileIndicatorAnimation" :ret :i32 :args ((handle :i32) (animation :u8))
+  "scePadSetProfileLeonardo" :ret :i32 :args ((handle :i32) (profile-id :i32) (profile :addr) (result :addr))
+  "scePadSetSavedSettingInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "scePadSetSelectButtonCustomizeMode" :ret :i32 :args ((handle :i32) (enabled :bool))
+  "scePadSetShareButtonMaskForRemotePlay" :ret :i32 :args ((mask :u8))
+  "scePadSetStickTriggerTuningMode" :ret :i32 :args ((handle :i32) (mode :u32))
+  "scePadSetStickTuningParam" :ret :i32 :args ((handle :i32) (stick :u32) (parameter :addr))
+  "scePadSetToggleAllReleaseLeonardo" :ret :i32 :args ((handle :i32))
+  "scePadSetTriggerEffectExt" :ret :i32 :args ((handle :i32) (effect :addr))
+  "scePadSetTriggerEffectStrength" :ret :i32 :args ((handle :i32) (strength :u32))
+  "scePadSetTriggerTuningParam" :ret :i32 :args ((handle :i32) (parameter :addr))
+  "scePadSetUserColor" :ret :i32 :args ((handle :i32) (color :u32))
+  "scePadSetUserNumber" :ret :i32 :args ((handle :i32) (number :i32))
+  "scePadSetVibrationRawStrength" :ret :i32 :args ()
+  "scePadSetVibrationStrength" :ret :i32 :args ((handle :i32) (strength :u32))
+  "scePadSetVirtualDeviceComponentInformation" :ret :i32 :args ((device-id :i32) (info :addr))
+  "scePadSetVrTrackingMode" :ret :i32 :args ((mode :u8))
+  "scePadShareOutputData" :ret :i32 :args ((source :i32) (destination :i32))
+  "scePadShareOutputDataWithFunctionType" :ret :i32 :args ((source :i32) (destination :i32) (function-type :u32))
+  "scePadStartRecording" :ret :i32 :args ()
+  "scePadStopRecording" :ret :i32 :args ()
+  "scePadSwitchConnection" :ret :i32 :args ((handle :i32) (flags :u32))
+  "scePadUiReadState" :ret :i32 :args ((handle :i32) (data :addr))
+  "scePadUiReadStateForTuning" :ret :i32 :args ((handle :i32) (data :addr))
+  "scePadVertualDeviceAddDevice" :ret :i32 :args ((parameter :addr) (device-id :addr))
+  "scePadVirtualDeviceAddDevice" :ret :i32 :args ((parameter :addr) (device-id :addr))
+  "scePadVirtualDeviceDeleteDevice" :ret :i32 :args ((device-id :i32))
+  "scePadVirtualDeviceDisableButtonRemapping" :ret :i32 :args ((disabled :bool))
+  "scePadVirtualDeviceGetRemoteSetting" :ret :i32 :args ((device-id :i32) (setting :addr))
+  "scePadVirtualDeviceInsertData" :ret :i32 :args ((device-id :i32) (data :addr))
+  "scePadVirtualDeviceInsertTriggerInternalState" :ret :i32 :args ((device-id :i32) (state :addr))
+  "scePadVirtualDeviceInsertTriggerState" :ret :i32 :args ()
+  "scePadVirtualDeviceSetTriggerEffectSetting" :ret :i32 :args ((handle :i32) (setting :addr))
+  "scePadVrControllerGetPhysicalUsbConnectionStatus" :ret :i32 :args ((status :addr))
+  "scePadVrControllerRead" :ret :i32 :args ((handle :i32) (data :addr) (count :i32))
+  "scePadVrControllerReadCombinedState" :ret :i32 :args ((left-handle :i32) (right-handle :i32) (state :addr))
+  "scePadVrControllerSetTriggerEffect" :ret :i32 :args ((handle :i32) (effect :addr))
+  "scePadVrControllerSetVibration" :ret :i32 :args ((handle :i32) (intensity :u8))
   "#1YXygubV1Gc" "#710T88tQmn4" "#7xA+hFtvBCA" "#FlTOSPI5cnk" "#KY0hSB+Uyfo" "#Ql4q5ePNaw0" "#WH0f85fU998"
   "#XFqNcPu1meI" "#eqldkyw7GAo" "#ickjfjk9okM" "#oARLr0ca9N8" "#ovL0DogAAww" "#qJgegDoE0g8" "#s7DjmajUf0I"
   "#vtIU85W8xpY")

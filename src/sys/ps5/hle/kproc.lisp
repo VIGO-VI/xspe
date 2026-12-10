@@ -39,14 +39,14 @@
       (progn (mem-write 32 a 0 :le) (mem-write 32 b 0 :le) (mem-write 32 c 0 :le) 0)))
 (defun self-pid-p (pid) (declare (type u64 pid)) (or (= (wrap 32 pid) 0) (= (wrap 32 pid) 1)))
 
-(defhle-named "libkernel" "#1H6c5Ao4X4s" "getargc" () 1)
-(defhle-named "libkernel" "#GW7HrEOck-g" "getargv" () (+ +kdata-base+ #x10008))
-(defhle-named "libkernel" "#SI87kUb8Yrw" "getuid" () 0)
-(defhle-named "libkernel" "#jijob73q0mU" "geteuid" () 0)
-(defhle-named "libkernel" "#hVqIwypOyEk" "getgid" () 0)
-(defhle-named "libkernel" "#3Opce1fe6wc" "getegid" () 0)
-(defhle-named "libkernel" "#JuHyT8ATfME" "issetugid" () 0)
-(defhle-named "libkernel" "#7nCczCwZmDY" "getppid" () 0)
+(defhle-named "libkernel" "#1H6c5Ao4X4s" "getargc" :ret :u64 :args () 1)
+(defhle-named "libkernel" "#GW7HrEOck-g" "getargv" :ret :u64 :args () (+ +kdata-base+ #x10008))
+(defhle-named "libkernel" "#SI87kUb8Yrw" "getuid" :ret :u64 :args () 0)
+(defhle-named "libkernel" "#jijob73q0mU" "geteuid" :ret :u64 :args () 0)
+(defhle-named "libkernel" "#hVqIwypOyEk" "getgid" :ret :u64 :args () 0)
+(defhle-named "libkernel" "#3Opce1fe6wc" "getegid" :ret :u64 :args () 0)
+(defhle-named "libkernel" "#JuHyT8ATfME" "issetugid" :ret :u64 :args () 0)
+(defhle-named "libkernel" "#7nCczCwZmDY" "getppid" :ret :u64 :args () 0)
 (defposix-named "libkernel" "#NXYKctRqHEk" "getresuid" (a b c) (put-ids a b c))
 (defposix-named "libkernel" "#AaRFzmIzkWo" "getresgid" (a b c) (put-ids a b c))
 (defposix-named "libkernel" "#DFGC3efQj7Q" "setuid" (id) (if (= (wrap 32 id) 0) 0 (kerr -1)))
@@ -110,14 +110,14 @@
               ((and (= c (aref *rlim-cur* res)) (= m (aref *rlim-max* res))) 0)
               ((and (or (= res 2) (= res 3)) (= c (aref *rlim-cur* res)) (> m (aref *rlim-max* res))) 0)
               (t (kerr -1))))))
-(defhle-named "libkernel" "#55ZaDxTc6I4" "getdtablesize" () (rlim-init) (aref *rlim-cur* 8))
+(defhle-named "libkernel" "#55ZaDxTc6I4" "getdtablesize" :ret :u64 :args () (rlim-init) (aref *rlim-cur* 8))
 
 ;; getlogin_r(buf size) -> 0 or the error itself (no errno): no session has a login, so the name is ""
-(defhle-named "libkernel" "#A6lFpxSaXvU" "getlogin_r" (buf size)
+(defhle-named "libkernel" "#A6lFpxSaXvU" "getlogin_r" :ret :u64 :args ((buf :u64) (size :u64))
   (cond ((or (= (wrap 32 size) 0) (logbitp 31 size)) 34) ((= buf 0) 14) (t (mem-write 8 buf 0) 0)))
-(defhle-named "libkernel" "#2fglAioFmGA" "getlogin" () 0)
+(defhle-named "libkernel" "#2fglAioFmGA" "getlogin" :ret :u64 :args () 0)
 
-(defhle-named "libkernel" "#8dfhis16H-k" "system" (cmd) (if (= cmd 0) 1 (ash 127 8)))
+(defhle-named "libkernel" "#8dfhis16H-k" "system" :ret :u64 :args ((cmd :u64)) (if (= cmd 0) 1 (ash 127 8)))
 (defposix-named "libkernel" "#Hq6XqZQTPtE" "waitpid" (pid status options) (kerr -10))
 (defposix-named "libkernel" "#OTZo9t3e5AM" "wait" (status) (kerr -10))
 
@@ -139,4 +139,4 @@
 (defposix-named "libkernel" "#3oH+LnK2HMo" "execlp" (file arg) (exec-check file 1))
 
 ;; sync: the files are the host's, written as they go
-(defhle-named "libkernel" "#u-e5nB6JWq8" "sync" () 0)
+(defhle-named "libkernel" "#u-e5nB6JWq8" "sync" :ret :u64 :args () 0)

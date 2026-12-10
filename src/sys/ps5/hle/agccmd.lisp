@@ -30,10 +30,10 @@
   (let ((p (agc-alloc buf 3)))
     (unless (= p 0) (agc-w p 0 (agc-pm4 3 op)) (agc-w p 1 (logand reg #xFFFF)) (agc-w p 2 (ash reg -32)))
     p))
-(defhle "libSceAgc" "sceAgcDcbSetCfRegisterDirect" (buf reg) (agc-reg-direct buf reg #x68))
-(defhle "libSceAgc" "sceAgcDcbSetCxRegisterDirect" (buf reg) (agc-reg-direct buf reg #x69))
-(defhle "libSceAgc" "sceAgcDcbSetShRegisterDirect" (buf reg) (agc-reg-direct buf reg #x76))
-(defhle "libSceAgc" "sceAgcDcbSetUcRegisterDirect" (buf reg) (agc-reg-direct buf reg #x79))
+(defhle "libSceAgc" "sceAgcDcbSetCfRegisterDirect" :ret :u64 :args ((buf :u64) (reg :u64)) (agc-reg-direct buf reg #x68))
+(defhle "libSceAgc" "sceAgcDcbSetCxRegisterDirect" :ret :u64 :args ((buf :u64) (reg :u64)) (agc-reg-direct buf reg #x69))
+(defhle "libSceAgc" "sceAgcDcbSetShRegisterDirect" :ret :u64 :args ((buf :u64) (reg :u64)) (agc-reg-direct buf reg #x76))
+(defhle "libSceAgc" "sceAgcDcbSetUcRegisterDirect" :ret :u64 :args ((buf :u64) (reg :u64)) (agc-reg-direct buf reg #x79))
 
 ;; (buffer, offset, *values, count): one SET_*_REG of COUNT values (1 to #x3FFF, not past offset
 ;; #xFFFF), the values 0 when there are none [ANYPS5]
@@ -47,10 +47,10 @@
           (dotimes (i n)
             (mem-write 32 (+ p 8 (* 4 i)) (if (= values 0) 0 (mem-read 32 (+ values (* 4 i)) :le)) :le)))
         p)))
-(defhle "libSceAgc" "sceAgcDcbSetCfRegisterRangeDirect" (buf off values n)
+(defhle "libSceAgc" "sceAgcDcbSetCfRegisterRangeDirect" :ret :addr :args ((buf :addr) (off :u32) (values :addr) (n :u32))
   (agc-reg-range buf #x68 (logand off #xFFFFFFFF) values (logand n #xFFFFFFFF)))
 ;; the UCONFIG one; a count of 0 is a 2-dword packet of the offset alone
-(defhle "libSceAgc" "sceAgcCbSetUcRegisterRangeDirect" (buf off values n)
+(defhle "libSceAgc" "sceAgcCbSetUcRegisterRangeDirect" :ret :addr :args ((buf :addr) (off :u32) (values :addr) (n :u32))
   (if (= (logand n #xFFFFFFFF) 0)
       (let ((p (agc-alloc buf 2)))
         (unless (= p 0) (agc-w p 0 (agc-pm4 2 #x79)) (agc-w p 1 (logand off #xFFFF)))
@@ -58,7 +58,7 @@
       (agc-reg-range buf #x79 (logand off #xFFFFFFFF) values (logand n #xFFFFFFFF))))
 
 ;; (buffer, command): CLEAR_STATE (#x12), the command's bits 3:0 [ANYPS5]
-(defhle "libSceAgc" "sceAgcDcbClearState" (buf cmd)
+(defhle "libSceAgc" "sceAgcDcbClearState" :ret :addr :args ((buf :addr) (cmd :u32))
   (let ((p (agc-alloc buf 2)))
     (unless (= p 0) (agc-w p 0 (agc-pm4 2 #x12)) (agc-w p 1 (logand cmd #xF)))
     p))
@@ -87,10 +87,10 @@
         0
         (let ((p (agc-alloc buf dw)))
           (if (= p 0) 0 (agc-nops p sizes op))))))
-(defhle "libSceAgc" "sceAgcDcbContextStateOp_0100" (buf op) (agc-context-state-op buf (logand op #xFFFFFFFF)))
+(defhle "libSceAgc" "sceAgcDcbContextStateOp_0100" :ret :addr :args ((buf :addr) (op :u32)) (agc-context-state-op buf (logand op #xFFFFFFFF)))
 ;; the older entry: a push (1) is CONTEXT_CONTROL (load and shadow enables #x80018001) then CLEAR_STATE
 ;; of 1 [ANYPS5]; the others as above
-(defhle "libSceAgc" "sceAgcDcbContextStateOp" (buf op)
+(defhle "libSceAgc" "sceAgcDcbContextStateOp" :ret :addr :args ((buf :addr) (op :u32))
   (if (= (logand op #xFFFFFFFF) 1)
       (let ((p (agc-alloc buf 5)))
         (unless (= p 0)
@@ -112,8 +112,8 @@
           (agc-w p 0 (agc-pm4 5 #x22)) (agc-w p 1 (logand addr #xFFFFFFFC)) (agc-w p 2 (ash addr -32))
           (agc-w p 3 0) (agc-w p 4 (logand n #x3FFF)))
         p)))
-(defhle "libSceAgc" "sceAgcDcbCondExec" (buf addr n) (agc-cond-exec buf addr n))
-(defhle "libSceAgc" "sceAgcAcbCondExec" (buf addr n) (agc-cond-exec buf addr n))
+(defhle "libSceAgc" "sceAgcDcbCondExec" :ret :addr :args ((buf :addr) (addr :addr) (n :u32)) (agc-cond-exec buf addr n))
+(defhle "libSceAgc" "sceAgcAcbCondExec" :ret :addr :args ((buf :addr) (addr :addr) (n :u32)) (agc-cond-exec buf addr n))
 
 ;; (buffer, initial state [, offload]): REWIND (#x59), 2 dwords: the valid bit 31 from the state's bit
 ;; 0; the ACB's offload bit at 24 (KytyPS5; AnyPS5's ACB entry takes no offload)
@@ -122,8 +122,8 @@
   (let ((p (agc-alloc buf 2)))
     (unless (= p 0) (agc-w p 0 (agc-pm4 2 #x59)) (agc-w p 1 (logior (ash (logand state 1) 31) (ash (logand offload 1) 24))))
     p))
-(defhle "libSceAgc" "sceAgcDcbRewind" (buf state) (agc-rewind buf state 0))
-(defhle "libSceAgc" "sceAgcAcbRewind" (buf state offload) (agc-rewind buf state offload))
+(defhle "libSceAgc" "sceAgcDcbRewind" :ret :addr :args ((buf :addr) (state :u32)) (agc-rewind buf state 0))
+(defhle "libSceAgc" "sceAgcAcbRewind" :ret :addr :args ((buf :addr) (state :u32) (offload :u64)) (agc-rewind buf state offload))
 
 ;; (buffer, mode, compare function, *compare (u64), mask, reference, policy 1, buffer 1, dwords 1,
 ;; policy 2, buffer 2, dwords 2): the branch, a 14-dword INDIRECT_BUFFER: mode 1:0 and the function
@@ -131,7 +131,7 @@
 ;; (address, count 19:0 with the policy 29:28; a null target leaves its three dwords 0). The command
 ;; processor calls the then buffer when (*compare & mask) FUNCTION reference holds, else (mode 2) the
 ;; else buffer
-(defhle "libSceAgc" "sceAgcCbBranch" (buf mode f cmp mask ref)
+(defhle "libSceAgc" "sceAgcCbBranch" :ret :addr :args ((buf :addr) (mode :u8) (f :u8) (cmp :addr) (mask :u64) (ref :u64) (cache-policy1 :u8) (buffer1 :addr) (size-in-dwords1 :u32) (cache-policy2 :u8) (buffer2 :addr) (size-in-dwords2 :u32))
   (let ((p (agc-alloc buf 14)) (b1 (stack-arg 1)) (b2 (stack-arg 4)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 14 #x3F)) (agc-w p 1 (logior (logand mode 3) (ash (logand f 7) 8)))
@@ -148,7 +148,7 @@
 
 ;; (buffer, dwords): AnyPS5's NOP: 1 dword the one-dword NOP (#xFFFF1000), 2 to #x4001 a NOP of
 ;; that many dwords, the body zeros; others refused
-(defhle "libSceAgc" "sceAgcCbNop_nid_postfix" (buf n)
+(defhle "libSceAgc" "sceAgcCbNop_nid_postfix" :ret :u64 :args ((buf :u64) (n :u64))
   (let ((dw (logand n #xFFFFFFFF)))
     (if (or (= dw 0) (> dw #x4001))
         0
@@ -170,8 +170,8 @@
       (agc-w p 0 (agc-pm4 5 #x5D)) (agc-w p 1 (logior (logand perm 7) (ash (logand mode 1) 3) (ash pfp 30)))
       (agc-w p 2 (logand addr #xFFFFC000)) (agc-w p 3 (ash addr -32)) (agc-w p 4 (logand pages #x3FFF)))
     p))
-(defhle "libSceAgc" "sceAgcDcbPrimeUtcl2" (buf perm mode addr pages) (agc-prime-utcl2 buf perm mode addr pages 1))
-(defhle "libSceAgc" "sceAgcAcbPrimeUtcl2" (buf perm mode addr pages) (agc-prime-utcl2 buf perm mode addr pages 0))
+(defhle "libSceAgc" "sceAgcDcbPrimeUtcl2" :ret :addr :args ((buf :addr) (perm :u32) (mode :u32) (addr :addr) (pages :u32)) (agc-prime-utcl2 buf perm mode addr pages 1))
+(defhle "libSceAgc" "sceAgcAcbPrimeUtcl2" :ret :addr :args ((buf :addr) (perm :u32) (mode :u32) (addr :addr) (pages :u32)) (agc-prime-utcl2 buf perm mode addr pages 0))
 
 ;; (buffer, engine, atomic op, command, cache policy, address, source, compare, loop interval):
 ;; ATOMIC_MEM (#x1E), 9 dwords: the op 6:0, command 11:8, policy 26:25, engine 31:30; the address,
@@ -186,10 +186,10 @@
       (agc-w p 2 addr) (agc-w p 3 (ash addr -32)) (agc-w p 4 src) (agc-w p 5 (ash src -32))
       (agc-w p 6 cmp) (agc-w p 7 (ash cmp -32)) (agc-w p 8 (logand (ash (logand loop #xFFFF) -6) #x3FF)))
     p))
-(defhle "libSceAgc" "sceAgcDcbAtomicMem" (buf engine op cmd policy addr)
+(defhle "libSceAgc" "sceAgcDcbAtomicMem" :ret :addr :args ((buf :addr) (engine :u8) (op :u8) (cmd :u8) (policy :u8) (addr :addr) (src-data :u64) (compare-data :u64) (loop-interval :u16))
   (agc-atomic-mem buf (logand engine #xFF) (logand op #xFF) (logand cmd #xFF) (logand policy #xFF) addr
                   (stack-arg 0) (stack-arg 1) (stack-arg 2)))
-(defhle "libSceAgc" "sceAgcAcbAtomicMem" (buf op cmd addr policy src)
+(defhle "libSceAgc" "sceAgcAcbAtomicMem" :ret :addr :args ((buf :addr) (op :u8) (cmd :u8) (addr :addr) (policy :u8) (src :u64) (compare-data :u64) (loop-interval :u16))
   (agc-atomic-mem buf 0 (logand op #xFF) (logand cmd #xFF) (logand policy #xFF) addr src (stack-arg 0) (stack-arg 1)))
 
 ;; (buffer, [engine,] control, mode, GDS op, source, offset, index, mask, data, compare, extra):
@@ -208,16 +208,16 @@
       (agc-w p 4 (logand index #xFFFF)) (agc-w p 5 (logand mask #x00FF00FF)) (agc-w p 6 data)
       (agc-w p 7 cmp) (agc-w p 8 (ash cmp -32)) (agc-w p 9 extra) (agc-w p 10 (ash extra -32)))
     p))
-(defhle "libSceAgc" "sceAgcDcbAtomicGds_0900" (buf engine ctl mode gop src)
+(defhle "libSceAgc" "sceAgcDcbAtomicGds_0900" :ret :addr :args ((buf :addr) (engine :u32) (ctl :u32) (mode :u32) (gop :u32) (src :u32) (offset :u16) (index :u16) (mask :u32) (data :u32) (compare-data :u64) (extra-data :u64))
   (agc-atomic-gds buf engine (logand ctl #xFFFFFFFF) (logand mode #xFFFFFFFF) gop src (stack-arg 0) (stack-arg 1)
                   (stack-arg 2) (stack-arg 3) (stack-arg 4) (stack-arg 5)))
-(defhle "libSceAgc" "sceAgcDcbAtomicGds" (buf engine ctl mode gop src)
+(defhle "libSceAgc" "sceAgcDcbAtomicGds" :ret :addr :args ((buf :addr) (engine :u32) (ctl :u32) (mode :u32) (gop :u32) (src :u32) (offset :u16) (index :u16) (mask :u32) (data :u32) (compare-data :u64) (extra-data :u64))
   (agc-atomic-gds buf engine (logand ctl #xFFFFFF7F) (logand mode #xFFFFFFFF) gop src (stack-arg 0) (stack-arg 1)
                   (stack-arg 2) (stack-arg 3) (stack-arg 4) (stack-arg 5)))
-(defhle "libSceAgc" "sceAgcAcbAtomicGds_0900" (buf ctl mode gop src off)
+(defhle "libSceAgc" "sceAgcAcbAtomicGds_0900" :ret :addr :args ((buf :addr) (ctl :u32) (mode :u32) (gop :u32) (src :u32) (off :u16) (index :u16) (mask :u32) (data :u32) (compare-data :u64) (extra-data :u64))
   (agc-atomic-gds buf 0 (logand ctl #xFFFFFFFF) (logand mode #xFFFFFFFF) gop src off (stack-arg 0) (stack-arg 1)
                   (stack-arg 2) (stack-arg 3) (stack-arg 4)))
-(defhle "libSceAgc" "sceAgcAcbAtomicGds" (buf ctl mode gop src off)
+(defhle "libSceAgc" "sceAgcAcbAtomicGds" :ret :addr :args ((buf :addr) (ctl :u32) (mode :u32) (gop :u32) (src :u32) (off :u16) (index :u16) (mask :u32) (data :u32) (compare-data :u64) (extra-data :u64))
   (agc-atomic-gds buf 0 (logand ctl #xFFFFFF7F) (logand mode #xFFFFFFFF) gop src off (stack-arg 0) (stack-arg 1)
                   (stack-arg 2) (stack-arg 3) (stack-arg 4)))
 
@@ -225,7 +225,7 @@
 ;; copies. The PS5's driver runs a compute program of its own for it [ANYPS5]; here WRITE_DATA puts
 ;; the pattern once and DMA_DATA copies double it to the end (*approximate*: other packets than the
 ;; PS5's, the same memory after). A size below 16: a 2-dword NOP, nothing written
-(defhle "libSceAgc" "sceAgcCbMemsetExclusive" (buf dst pattern size)
+(defhle "libSceAgc" "sceAgcCbMemsetExclusive" :ret :addr :args ((buf :addr) (dst :addr) (pattern :addr) (size :u64))
   (let ((n (ash size -4)))
     (if (= n 0)
         (let ((p (agc-alloc buf 2)))
@@ -264,12 +264,12 @@
             (agc-w s 3 (logior (ash op 29) (ash (logand signal 1) 20) (ash (logand mailbox 1) 16)))
             (when (= op 7) (agc-w s 4 (agc-pm4 3 #x79 r)) (agc-w s 5 +userdata-2+) (agc-w s 6 +tag-sem-end+))))
         p)))
-(defhle "libSceAgc" "sceAgcDcbMemSemaphore" (buf addr mailbox signal op)
+(defhle "libSceAgc" "sceAgcDcbMemSemaphore" :ret :addr :args ((buf :addr) (addr :addr) (mailbox :u8) (signal :u8) (op :u8))
   (agc-mem-semaphore buf addr (logand mailbox #xFF) (logand signal #xFF) (logand op #xFF) 1))
-(defhle "libSceAgc" "sceAgcAcbMemSemaphore" (buf addr mailbox signal op)
+(defhle "libSceAgc" "sceAgcAcbMemSemaphore" :ret :addr :args ((buf :addr) (addr :addr) (mailbox :u8) (signal :u8) (op :u8))
   (agc-mem-semaphore buf addr (logand mailbox #xFF) (logand signal #xFF) (logand op #xFF) 0))
 ;; the Cb one: MEM_SEMAPHORE alone, the op unchecked [ANYPS5]
-(defhle "libSceAgc" "sceAgcCbMemSemaphore" (buf addr mailbox signal op)
+(defhle "libSceAgc" "sceAgcCbMemSemaphore" :ret :addr :args ((buf :addr) (addr :addr) (mailbox :u32) (signal :u32) (op :u32))
   (let ((p (agc-alloc buf 4)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 4 #x39)) (agc-w p 1 (logand addr #xFFFFFFF8)) (agc-w p 2 (ash addr -32))
@@ -279,7 +279,7 @@
 ;; (buffer, compare function, write space, *write, data, *poll, reference, mask): COND_WRITE (#x45),
 ;; 9 dwords [ANYPS5]: control (the function 2:0, the poll in memory 4, the write space 9:8: 0 a
 ;; register, 1 memory), the poll address, reference, mask, the write address, the data
-(defhle "libSceAgc" "sceAgcCbCondWrite" (buf f space waddr data paddr)
+(defhle "libSceAgc" "sceAgcCbCondWrite" :ret :addr :args ((buf :addr) (f :u32) (space :u32) (waddr :addr) (data :u32) (paddr :addr) (reference :u32) (mask :u32))
   (let ((p (agc-alloc buf 9)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 9 #x45)) (agc-w p 1 (logior #x10 (logand f 7) (ash (logand space 3) 8)))
@@ -289,7 +289,7 @@
 
 ;; (buffer, condition, op, wait op, address, -): SET_PREDICATION (#x20), 4 dwords: the condition 8,
 ;; wait 12, the op 18:16; the address 16-byte aligned
-(defhle "libSceAgc" "sceAgcDcbSetPredication" (buf cnd op wait addr count)
+(defhle "libSceAgc" "sceAgcDcbSetPredication" :ret :addr :args ((buf :addr) (cnd :u8) (op :u8) (wait :u8) (addr :addr) (count :u32))
   (let ((p (agc-alloc buf 4)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 4 #x20))
@@ -300,7 +300,7 @@
 ;; (buffer, policy, *buffer, bytes, reset count, force reset, report and reset, interval in 100K
 ;; clocks): GET_LOD_STATS (#x8E), 5 dwords: the size, the address 64-byte aligned, control (policy
 ;; 29:28, report and reset 19, force 18, reset count 17:10, interval 9:2)
-(defhle "libSceAgc" "sceAgcDcbGetLodStats" (buf policy addr size reset force)
+(defhle "libSceAgc" "sceAgcDcbGetLodStats" :ret :addr :args ((buf :addr) (policy :u8) (addr :addr) (size :u32) (reset :u32) (force :u8) (report-and-reset :u8) (reporting-interval-in100k-clocks :u32))
   (let ((p (agc-alloc buf 5)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 5 #x8E)) (agc-w p 1 size) (agc-w p 2 (logand addr #xFFFFFFC0)) (agc-w p 3 (ash addr -32))
@@ -310,7 +310,7 @@
 
 ;; (dst u32 *, packet) -> 0: a type-3 packet of 3 dwords or more carries the software version in its
 ;; dword 1 [ANYPS5]; another packet: invalid packet
-(defhle "libSceAgc" "sceAgcDcbGetSystemSoftwareVersion" (dst cmd)
+(defhle "libSceAgc" "sceAgcDcbGetSystemSoftwareVersion" :ret :i32 :args ((dst :addr) (cmd :addr))
   (let ((h (mem-read 32 cmd :le)))
     (if (and (= (ldb (byte 2 30) h) 3) (>= (+ (ldb (byte 14 16) h) 2) 3))
         (progn (mem-write 32 dst (mem-read 32 (+ cmd 4) :le) :le) 0)
@@ -336,18 +336,18 @@
 (defun agc-strlen (str)
   (declare (type u64 str))
   (if (= str 0) 0 (sys.orbis::c-strlen str)))
-(defhle "libSceAgc" "sceAgcDcbSetMarker" (buf str color) (progn color (agc-marker buf str (agc-strlen str) 1)))
-(defhle "libSceAgc" "sceAgcAcbSetMarker" (buf str color) (progn color (agc-marker buf str (agc-strlen str) 1)))
-(defhle "libSceAgc" "sceAgcDcbSetMarkerSpan" (buf str len color) (progn color (agc-marker buf str (logand len #xFFFFFFFF) 1)))
-(defhle "libSceAgc" "sceAgcAcbSetMarkerSpan" (buf str len color) (progn color (agc-marker buf str (logand len #xFFFFFFFF) 1)))
-(defhle "libSceAgc" "sceAgcDcbPushMarkerSpan" (buf str len color) (progn color (agc-marker buf str (logand len #xFFFFFFFF) 0)))
-(defhle "libSceAgc" "sceAgcAcbPushMarkerSpan" (buf str len color) (progn color (agc-marker buf str (logand len #xFFFFFFFF) 0)))
+(defhle "libSceAgc" "sceAgcDcbSetMarker" :ret :addr :args ((buf :addr) (str :addr) (color :u32)) (progn color (agc-marker buf str (agc-strlen str) 1)))
+(defhle "libSceAgc" "sceAgcAcbSetMarker" :ret :addr :args ((buf :addr) (str :addr) (color :u32)) (progn color (agc-marker buf str (agc-strlen str) 1)))
+(defhle "libSceAgc" "sceAgcDcbSetMarkerSpan" :ret :addr :args ((buf :addr) (str :addr) (len :u32) (color :u32)) (progn color (agc-marker buf str (logand len #xFFFFFFFF) 1)))
+(defhle "libSceAgc" "sceAgcAcbSetMarkerSpan" :ret :addr :args ((buf :addr) (str :addr) (len :u32) (color :u32)) (progn color (agc-marker buf str (logand len #xFFFFFFFF) 1)))
+(defhle "libSceAgc" "sceAgcDcbPushMarkerSpan" :ret :addr :args ((buf :addr) (str :addr) (len :u32) (color :u32)) (progn color (agc-marker buf str (logand len #xFFFFFFFF) 0)))
+(defhle "libSceAgc" "sceAgcAcbPushMarkerSpan" :ret :addr :args ((buf :addr) (str :addr) (len :u32) (color :u32)) (progn color (agc-marker buf str (logand len #xFFFFFFFF) 0)))
 
 ;;; ---- draws ---------------------------------------------------------------------------------------
 
 ;; (buffer, index offset, index count, modifier): DRAW_INDEX_OFFSET_2 (#x35): the maximum (the count,
 ;; at least 1), the offset, the count, the initiator
-(defhle "libSceAgc" "sceAgcDcbDrawIndexOffset" (buf off count modifier)
+(defhle "libSceAgc" "sceAgcDcbDrawIndexOffset" :ret :addr :args ((buf :addr) (off :u32) (count :u32) (modifier :u64))
   (let ((p (agc-alloc buf 5)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 5 #x35)) (agc-w p 1 (max (logand count #xFFFFFFFF) 1)) (agc-w p 2 off) (agc-w p 3 count)
@@ -356,7 +356,7 @@
 
 ;; (buffer, attribute address, attribute index): INDEX_ATTRIBUTES_INDIRECT (#x91), 4 dwords: the
 ;; address 16-byte aligned, the index 15:0 [ANYPS5]
-(defhle "libSceAgc" "sceAgcDcbSetIndexIndirectArgs" (buf addr index)
+(defhle "libSceAgc" "sceAgcDcbSetIndexIndirectArgs" :ret :addr :args ((buf :addr) (addr :u64) (index :u32))
   (let ((p (agc-alloc buf 4)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 4 #x91)) (agc-w p 1 (logand addr #xFFFFFFF0)) (agc-w p 2 (ash addr -32))
@@ -385,9 +385,9 @@
         (agc-w d 9 (if (= indexed 1) (agc-draw-initiator modifier) (logior (agc-draw-initiator modifier) 2))))
       (agc-w (+ p 52) 0 (agc-pm4 3 #x79 1)) (agc-w (+ p 52) 1 +userdata-2+) (agc-w (+ p 52) 2 +tag-draw-end+))
     p))
-(defhle "libSceAgc" "sceAgcDcbDrawIndirectMulti" (buf off ci count caddr stride)
+(defhle "libSceAgc" "sceAgcDcbDrawIndirectMulti" :ret :addr :args ((buf :addr) (off :u32) (ci :u32) (count :u32) (caddr :addr) (stride :u32) (modifier :u64))
   (agc-draw-multi buf (logand off #xFFFFFFFF) ci count caddr stride (stack-arg 0) 0))
-(defhle "libSceAgc" "sceAgcDcbDrawIndexIndirectMulti" (buf off ci count caddr stride)
+(defhle "libSceAgc" "sceAgcDcbDrawIndexIndirectMulti" :ret :addr :args ((buf :addr) (off :u32) (ci :u32) (count :u32) (caddr :addr) (stride :u32) (modifier :u64))
   (agc-draw-multi buf (logand off #xFFFFFFFF) ci count caddr stride (stack-arg 0) 1))
 
 ;; (buffer, instance count, *object ids, *indices, index count, modifier): 15 dwords: the begin tag,
@@ -395,7 +395,7 @@
 ;; index count (at least 1), the indices' address, the count, the initiator with bit 7), the end tag.
 ;; KytyPS5's argument order and body, which its command processor reads; AnyPS5 has the index count
 ;; first and the two halves swapped
-(defhle "libSceAgc" "sceAgcDcbDrawIndexMultiInstanced" (buf inst objs idx count modifier)
+(defhle "libSceAgc" "sceAgcDcbDrawIndexMultiInstanced" :ret :addr :args ((buf :addr) (inst :u32) (objs :addr) (idx :addr) (count :u32) (modifier :u64))
   (let ((p (agc-alloc buf 15)))
     (unless (= p 0)
       (agc-w p 0 (agc-pm4 3 #x79 1)) (agc-w p 1 +userdata-2+) (agc-w p 2 +tag-draw-index-multi-inst+)
@@ -410,9 +410,11 @@
 
 ;; (buffer, video out handle, buffer index, flip mode, flip argument): the ACB's flip, agcdcb.lisp's
 ;; with the compute queue's tags (R 0) and its end-of-shader release
-(defhle "libSceAgc" "sceAgcAcbSetFlip" (buf handle index mode arg) (agc-set-flip buf handle index mode arg 1))
+(defhle "libSceAgc" "sceAgcAcbSetFlip" :ret :addr :args ((buf :addr) (handle :u32) (index :i32) (mode :u32) (arg :i64)) (agc-set-flip buf handle index mode arg 1))
 
 ;;; ---- no known behaviour ----------------------------------------------------------------------------
 
 ;; These have no known behaviour in either source (AnyPS5 names them, NotImplemented; KytyPS5 lacks them)
-(defhle-todo "libSceAgc" "sceAgcAcbInitializeDefaultHardwareState" "sceAgcSuspendPointAndCheckStatus")
+(defhle-todo "libSceAgc"
+  "sceAgcAcbInitializeDefaultHardwareState" :ret :i32 :args ()
+  "sceAgcSuspendPointAndCheckStatus" :ret :i32 :args ())

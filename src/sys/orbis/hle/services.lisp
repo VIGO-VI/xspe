@@ -17,8 +17,8 @@
 
 ;;; ---- dialogs, system modules ----------------------------------------------------------
 
-(defhle "libSceCommonDialog" "sceCommonDialogInitialize" () 0)
-(defhle "libSceCommonDialog" "sceCommonDialogIsUsed" () 0)
+(defhle "libSceCommonDialog" "sceCommonDialogInitialize" :ret :i32 :args () 0)
+(defhle "libSceCommonDialog" "sceCommonDialogIsUsed" :ret :bool :args () 0)
 ;; A system module the game ships (sysmodule's "game" modules, flag 4 in shadPS4's
 ;; sysmodule_table.h: /app0/sce_module/<name>.prx) is loaded and started as guest code (LLE),
 ;; once (load-start-module); the others are the HLE, "loaded" already. The names by id, as the table
@@ -43,12 +43,12 @@
   (#xE8 "libSceAudioLatencyEstimation") (#xF7 "libSceNpToolkit") (#xFE "libSceJobManager")
   (#x102 "libSceNpToolkit2") (#x115 "libSceNpCppWebApi") (#x135 "libSceFontGsm"))
 
-(defhle "libSceSysmodule" "sceSysmoduleLoadModule" (id)
+(defhle "libSceSysmodule" "sceSysmoduleLoadModule" :ret :i32 :args ((id :u16))
   (let ((r (sysmodule-game-load id))) (if (= r #xFFFFFFFF) 0 r)))
-(defhle "libSceSysmodule" "sceSysmoduleLoadModuleInternal" (id) 0)
-(defhle "libSceSysmodule" "sceSysmoduleLoadModuleInternalWithArg" (id) 0)
-(defhle "libSceSysmodule" "sceSysmoduleUnloadModule" (id) 0)
-(defhle "libSceSysmodule" "sceSysmoduleIsLoaded" (id) 0)
+(defhle "libSceSysmodule" "sceSysmoduleLoadModuleInternal" :ret :i32 :args ((id :u32)) 0)
+(defhle "libSceSysmodule" "sceSysmoduleLoadModuleInternalWithArg" :ret :i32 :args ((id :u32) (argc :i32) (argv :addr) (unk :u64) (ret :addr)) 0)
+(defhle "libSceSysmodule" "sceSysmoduleUnloadModule" :ret :i32 :args ((id :u16)) 0)
+(defhle "libSceSysmodule" "sceSysmoduleIsLoaded" :ret :i32 :args ((id :u16)) 0)
 
 ;;; ---- notifications --------------------------------------------------------------------------------
 
@@ -57,7 +57,7 @@
 ;; result 0 *unverified*: neither reference declares the function; the layout is the homebrew SDKs'
 ;; OrbisNotificationRequest as remembered, and a PS5 test program writes its text at #x2D with a size
 ;; of #xC30
-(defhle "libkernel" "sceKernelSendNotificationRequest" (device req size blocking)
+(defhle "libkernel" "sceKernelSendNotificationRequest" :ret :i32 :args ((device :i32) (req :addr) (size :usize) (blocking :i32))
   (when (and (/= req 0) (> size #x2D))
     (let ((msg (wrap 32 (+ req #x2D))))
       (say 0 "notification: " (text msg (cstr-len msg (wrap 32 (min 1023 (- size #x2E))))))))
@@ -67,9 +67,9 @@
 ;;; no bitmap: every request is read from the package, as shadPS4's src/core/libraries/disc_map
 
 (defconstant +disc-map-error-no-bitmap-info+ #x81100004)
-(defhle "libSceDiscMap" "sceDiscMapIsRequestOnHDD" (path offset nbytes ret) +disc-map-error-no-bitmap-info+)
-(defhle "libSceDiscMap" "sceDiscMapGetPackageSize" (flags r1 r2) +disc-map-error-no-bitmap-info+)
-(defhle "libSceDiscMap" "Func_7C980FFB0AA27E7A" (path offset nbytes flags r1 r2)
+(defhle "libSceDiscMap" "sceDiscMapIsRequestOnHDD" :ret :i32 :args ((path :addr) (offset :i64) (nbytes :i64) (ret :addr)) +disc-map-error-no-bitmap-info+)
+(defhle "libSceDiscMap" "sceDiscMapGetPackageSize" :ret :i32 :args ((flags :i64) (r1 :addr) (r2 :addr)) +disc-map-error-no-bitmap-info+)
+(defhle "libSceDiscMap" "Func_7C980FFB0AA27E7A" :ret :u64 :args ((path :u64) (offset :u64) (nbytes :u64) (flags :u64) (r1 :u64) (r2 :u64))
   (when (/= flags 0) (mem-write 32 flags 0 :le))
   (when (/= r1 0) (mem-write 32 r1 0 :le))
   (when (/= r2 0) (mem-write 32 r2 0 :le))
@@ -80,18 +80,18 @@
 ;;; struct sigaction: handler, flags, mask: 32 bytes). The exception handlers (sceKernelRaiseException's
 ;;; signals) are thread.lisp's
 
-(defhle "libkernel" "_sigprocmask" (how set oset) (when (/= oset 0) (mem-write 128 oset 0 :le)) 0)
-(defhle "libkernel" "sigprocmask" (how set oset) (when (/= oset 0) (mem-write 128 oset 0 :le)) 0)
-(defhle "libkernel" "_sigaction" (sig act oact)
+(defhle "libkernel" "_sigprocmask" :ret :i32 :args ((how :i32) (set :addr) (oset :addr)) (when (/= oset 0) (mem-write 128 oset 0 :le)) 0)
+(defhle "libkernel" "sigprocmask" :ret :i32 :args ((how :i32) (set :addr) (oset :addr)) (when (/= oset 0) (mem-write 128 oset 0 :le)) 0)
+(defhle "libkernel" "_sigaction" :ret :i32 :args ((sig :i32) (act :addr) (oact :addr))
   (when (/= oact 0) (mem-write 128 oact 0 :le) (mem-write 128 (+ oact 16) 0 :le))
   0)
-(defhle "libkernel" "sigaction" (sig act oact)
+(defhle "libkernel" "sigaction" :ret :i32 :args ((sig :i32) (act :addr) (oact :addr))
   (when (/= oact 0) (mem-write 128 oact 0 :le) (mem-write 128 (+ oact 16) 0 :le))
   0)
 ;; signal sets (sigset_t: four 32-bit words, signal N at bit N - 1), as shadPS4's
 ;; src/core/libraries/kernel/threads/exception.cpp
-(defhle "libkernel" "sigemptyset" (set) (mem-write 128 set 0 :le) 0)
-(defhle "libkernel" "sigfillset" (set) (mem-write 128 set (1- (ash 1 128)) :le) 0)
+(defhle "libkernel" "sigemptyset" :ret :i32 :args ((set :addr)) (mem-write 128 set 0 :le) 0)
+(defhle "libkernel" "sigfillset" :ret :i32 :args ((set :addr)) (mem-write 128 set (1- (ash 1 128)) :le) 0)
 (defun sigset-bit (set sig on)
   (declare (type u64 set sig on))
   (if (or (< sig 1) (> sig 128))
@@ -99,28 +99,28 @@
       (let* ((w (+ set (* 4 (floor (- sig 1) 32)))) (b (ash 1 (mod (- sig 1) 32))) (v (mem-read 32 w :le)))
         (mem-write 32 w (if (= on 1) (logior v b) (logand v (lognot b))) :le)
         0)))
-(defhle "libkernel" "sigaddset" (set sig) (sigset-bit set sig 1))
-(defhle "libkernel" "sigdelset" (set sig) (sigset-bit set sig 0))
+(defhle "libkernel" "sigaddset" :ret :i32 :args ((set :addr) (sig :i32)) (sigset-bit set sig 1))
+(defhle "libkernel" "sigdelset" :ret :i32 :args ((set :addr) (sig :i32)) (sigset-bit set sig 0))
 ;; the page size: 16 KiB (shadPS4's kernel.cpp posix_getpagesize)
-(defhle "libkernel" "getpagesize" () #x4000)
-(defhle "libkernel" "_sceKernelRtldSetApplicationHeapAPI" (api) 0)
-(defhle "libkernel" "sceLibcHeapGetTraceInfo" (info) 0)
+(defhle "libkernel" "getpagesize" :ret :i32 :args () #x4000)
+(defhle "libkernel" "_sceKernelRtldSetApplicationHeapAPI" :ret :void :args ((api :addr)) 0)
+(defhle "libkernel" "sceLibcHeapGetTraceInfo" :ret :void :args ((info :addr)) 0)
 
 ;;; ---- the mouse and the motion controller ------------------------------------------------------------
 
 ;; the mouse (libSceMouse, KytyPS5's): one, never moved; a read gives no samples
-(defhle "libSceMouse" "sceMouseInit" () 0)
-(defhle "libSceMouse" "sceMouseOpen" (user type index param)
+(defhle "libSceMouse" "sceMouseInit" :ret :i32 :args () 0)
+(defhle "libSceMouse" "sceMouseOpen" :ret :i32 :args ((user :i32) (type :i32) (index :i32) (param :addr))
   (if (or (/= (wrap 32 type) 0) (> (wrap 32 index) 1)) #x80DF0001 1))
-(defhle "libSceMouse" "sceMouseClose" (handle) (if (= (wrap 32 handle) 0) #x80DF0003 0))
-(defhle "libSceMouse" "sceMouseRead" (handle data num)
+(defhle "libSceMouse" "sceMouseClose" :ret :i32 :args ((handle :i32)) (if (= (wrap 32 handle) 0) #x80DF0003 0))
+(defhle "libSceMouse" "sceMouseRead" :ret :i32 :args ((handle :i32) (data :addr) (num :i32))
   (cond ((or (= (wrap 32 handle) 0) (>= (wrap 32 handle) #x80000000)) #x80DF0003)
         ((or (= data 0) (= (wrap 32 num) 0) (>= (wrap 32 num) #x80000000)) #x80DF0001)
         (t 0)))
 
 ;; the motion controller (libSceMove): none attached
-(defhle "libSceMove" "sceMoveInit" () 0)
-(defhle "libSceMove" "sceMoveTerm" () 0)
+(defhle "libSceMove" "sceMoveInit" :ret :i32 :args () 0)
+(defhle "libSceMove" "sceMoveTerm" :ret :i32 :args () 0)
 
 ;;; ---- audio out (libSceAudioOut) ---------------------------------------------------------------------
 ;;; Ports by handle (1..8): their grain (samples per output call), rate, type and format (the low
@@ -141,8 +141,8 @@
 (defconstant +aout-error-port-full+ #x80260005)
 (defconstant +aout-error-invalid-port+ #x80260003)
 
-(defhle "libSceAudioOut" "sceAudioOutInit" () 0)
-(defhle "libSceAudioOut" "sceAudioOutOpen" (user type index len freq param)
+(defhle "libSceAudioOut" "sceAudioOutInit" :ret :i32 :args () 0)
+(defhle "libSceAudioOut" "sceAudioOutOpen" :ret :i32 :args ((user :i32) (type :i32) (index :i32) (len :u32) (freq :u32) (param :u32))
   (let ((h 0))
     (dotimes (k 8) (when (and (= h 0) (= (aref *aout-grain* (+ k 1)) 0)) (setq h (+ k 1))))
     (if (= h 0)
@@ -150,10 +150,10 @@
         (progn (setf (aref *aout-last* h) 0 (aref *aout-grain* h) (max 1 (wrap 32 len)) (aref *aout-rate* h) (max 1 (wrap 32 freq))
                      (aref *aout-type* h) (wrap 32 type) (aref *aout-format* h) (logand param #xFF))
                h))))
-(defhle "libSceAudioOut" "sceAudioOutClose" (h)
+(defhle "libSceAudioOut" "sceAudioOutClose" :ret :i32 :args ((h :i32))
   (if (and (>= h 1) (<= h 8)) (progn (setf (aref *aout-grain* h) 0) 0) +aout-error-invalid-port+))
-(defhle "libSceAudioOut" "sceAudioOutSetVolume" (h flag vol) 0)
-(defhle "libSceAudioOut" "sceAudioOutOutput" (h ptr)
+(defhle "libSceAudioOut" "sceAudioOutSetVolume" :ret :i32 :args ((h :i32) (flag :u32) (vol :addr)) 0)
+(defhle "libSceAudioOut" "sceAudioOutOutput" :ret :i32 :args ((h :i32) (ptr :addr))
   (if (and (>= h 1) (<= h 8) (/= (aref *aout-grain* h) 0))
       (if (= ptr 0)
           0
@@ -163,23 +163,23 @@
 
 ;;; ---- the audio codec manager (libSceAjm): a context, no codec yet -----------------------------------
 
-(defhle "libSceAjm" "sceAjmInitialize" (reserved ctx) (mem-write 32 ctx 1 :le) 0)
-(defhle "libSceAjm" "sceAjmModuleRegister" (ctx codec reserved) 0)
-(defhle "libSceAjm" "sceAjmModuleUnregister" (ctx codec) 0)
-(defhle "libSceAjm" "sceAjmFinalize" (ctx) 0)
+(defhle "libSceAjm" "sceAjmInitialize" :ret :i32 :args ((reserved :i64) (ctx :addr)) (mem-write 32 ctx 1 :le) 0)
+(defhle "libSceAjm" "sceAjmModuleRegister" :ret :i32 :args ((ctx :u32) (codec :u32) (reserved :i64)) 0)
+(defhle "libSceAjm" "sceAjmModuleUnregister" :ret :i32 :args ((ctx :u32) (codec :u32)) 0)
+(defhle "libSceAjm" "sceAjmFinalize" :ret :i32 :args ((ctx :u32)) 0)
 
 ;;; ---- the PS5's system state ---------------------------------------------------------------------
 ;;; Not a PS5 Pro ("Trinity"): the operation mode 2, submode 0; the GPO lights set nothing; a UUID
 ;;; from a counter (a run is the same each time). As [KYTYPS5] src/libs/libKernel.cpp answers them.
 (declaim (type u64 *uuid-seq*))
 (defparameter *uuid-seq* 0)
-(defhle "libkernel" "sceKernelIsTrinityMode" () 0)
-(defhle "libkernel" "sceKernelGetOperationMode" (mode submode)
+(defhle "libkernel" "sceKernelIsTrinityMode" :ret :i32 :args () 0)
+(defhle "libkernel" "sceKernelGetOperationMode" :ret :void :args ((mode :addr) (submode :addr))
   (when (/= mode 0) (mem-write 32 mode 2 :le))
   (when (/= submode 0) (mem-write 32 submode 0 :le))
   0)
-(defhle "libkernel" "sceKernelSetGPO" (bits) 0)
-(defhle "libkernel" "sceKernelUuidCreate" (uuid)
+(defhle "libkernel" "sceKernelSetGPO" :ret :void :args ((bits :u32)) 0)
+(defhle "libkernel" "sceKernelUuidCreate" :ret :i32 :args ((uuid :addr))
   (if (= uuid 0)
       #x80020016
       (progn (setq *uuid-seq* (wrap 64 (+ *uuid-seq* 1)))
@@ -192,13 +192,28 @@
 ;;; not known): each logs its name at its first call and returns 0.
 
 (defhle-todo "libSceCommonDialog"
-  "_ZN3sce16CommonDialogUtil12getSelfAppIdEv" "_ZN3sce16CommonDialogUtil6Client11closeModuleEv"
-  "_ZN3sce16CommonDialogUtil6Client11updateStateEv" "_ZN3sce16CommonDialogUtil6Client15launchCmnDialogEv"
-  "_ZN3sce16CommonDialogUtil6ClientD0Ev" "_ZN3sce16CommonDialogUtil6ClientD1Ev"
-  "_ZN3sce16CommonDialogUtil6ClientD2Ev" "_ZNK3sce16CommonDialogUtil6Client10isCloseReqEv"
-  "_ZNK3sce16CommonDialogUtil6Client13getFinishDataEPvm"
-  "_ZNK3sce16CommonDialogUtil6Client14getClientStateEv"
-  "_ZNK3sce16CommonDialogUtil6Client19isInitializedStatusEv" "_ZNK3sce16CommonDialogUtil6Client8getAppIdEv"
-  "_ZNK3sce16CommonDialogUtil6Client8isFinishEv" "_ZNK3sce16CommonDialogUtil6Client9getResultEv"
-  "#8q7icGBWIrA" "#D-V35OhFeIM" "#QXFsLON5QWw" "#SDpCfY9uB0g" "#Zaa6fhiKQDE" "#aUS4PgJye98" "#afLdI6i0lQw"
-  "#mVRnPerBcK0" "#p9TTq4bLdFU" "#q3-8WWCG2N0" "#txNJzxX6yrA" "#yxjgDvqUbGQ")
+  "_ZN3sce16CommonDialogUtil12getSelfAppIdEv" :ret :i32 :args ()
+  "_ZN3sce16CommonDialogUtil6Client11closeModuleEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce16CommonDialogUtil6Client11updateStateEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce16CommonDialogUtil6Client15launchCmnDialogEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce16CommonDialogUtil6ClientD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce16CommonDialogUtil6ClientD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce16CommonDialogUtil6ClientD2Ev" :ret :void :args ((self :addr))
+  "_ZNK3sce16CommonDialogUtil6Client10isCloseReqEv" :ret :i32 :args ((self :addr))
+  "_ZNK3sce16CommonDialogUtil6Client13getFinishDataEPvm" :ret :i32 :args ((self :addr) (data :addr) (size :u64))
+  "_ZNK3sce16CommonDialogUtil6Client14getClientStateEv" :ret :i32 :args ((self :addr))
+  "_ZNK3sce16CommonDialogUtil6Client19isInitializedStatusEv" :ret :i32 :args ((self :addr))
+  "_ZNK3sce16CommonDialogUtil6Client8getAppIdEv" :ret :i32 :args ((self :addr))
+  "_ZNK3sce16CommonDialogUtil6Client8isFinishEv" :ret :i32 :args ((self :addr))
+  "_ZNK3sce16CommonDialogUtil6Client9getResultEv" :ret :i32 :args ((self :addr))
+  "#8q7icGBWIrA"
+  "#D-V35OhFeIM" :ret :i32 :args ()
+  "#QXFsLON5QWw"
+  "#SDpCfY9uB0g" :ret :i32 :args ((self :addr))
+  "#Zaa6fhiKQDE" :ret :i32 :args ((self :addr))
+  "#aUS4PgJye98" :ret :i32 :args ((self :addr))
+  "#afLdI6i0lQw" :ret :i32 :args ((param :addr))
+  "#mVRnPerBcK0" :ret :i32 :args ((self :addr))
+  "#p9TTq4bLdFU" :ret :i32 :args ()
+  "#q3-8WWCG2N0" "#txNJzxX6yrA"
+  "#yxjgDvqUbGQ" :ret :i32 :args ((self :addr)))

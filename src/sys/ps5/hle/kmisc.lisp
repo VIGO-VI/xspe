@@ -111,10 +111,10 @@
 (defposix-named "libkernel" "#3Pba+09BSLU" "munlock" (addr len) 0)
 (defposix-named "libkernel" "#LCDBSVKYbFk" "mlockall" (how) (if (or (= how 0) (/= (logand how (lognot 3)) 0)) (kerr -22) 0))
 (defposix-named "libkernel" "#HXXVECswLqE" "munlockall" () 0)
-(defhle-named "libkernel" "#roPFaHe5e08" "sceKernelMunlock" (addr len) 0)
-(defhle-named "libkernel" "#QbdT-fd6f08" "sceKernelMunlockall" () 0)
+(defhle-named "libkernel" "#roPFaHe5e08" "sceKernelMunlock" :ret :u64 :args ((addr :u64) (len :u64)) 0)
+(defhle-named "libkernel" "#QbdT-fd6f08" "sceKernelMunlockall" :ret :u64 :args () 0)
 ;; posix_madvise -> the errno itself: an advice of 0..8
-(defhle-named "libkernel" "#XbxnTxxsOHQ" "posix_madvise" (addr len advice) (if (> (wrap 32 advice) 8) 22 0))
+(defhle-named "libkernel" "#XbxnTxxsOHQ" "posix_madvise" :ret :u64 :args ((addr :u64) (len :u64) (advice :u64)) (if (> (wrap 32 advice) 8) 22 0))
 
 ;;; ---- time, CPUs, scheduling ---------------------------------------------------------------------
 
@@ -152,23 +152,23 @@
     (mem-write 8 (+ m (put-literal m "dlopen: the module is not loaded (the HLE loads none at run time)")) 0)
     m))
 ;; dlopen(path mode): NULL the program (handle 1: dlsym's 0); a path finds nothing
-(defhle-named "libkernel" "#3s4fvb0cnkc" "dlopen" (path mode)
+(defhle-named "libkernel" "#3s4fvb0cnkc" "dlopen" :ret :u64 :args ((path :u64) (mode :u64))
   (cond ((or (/= (logand mode (lognot #x3103)) 0) (= (logand mode 3) 0) (= (logand mode 3) 3)) (setq *dl-error* 1) 0)
         ((= path 0) 1)
         (t (setq *dl-error* 1) 0)))
-(defhle-named "libkernel" "#X60n5B5XWw0" "dlsym" (handle sym)
+(defhle-named "libkernel" "#X60n5B5XWw0" "dlsym" :ret :u64 :args ((handle :u64) (sym :u64))
   (let ((r (if (= sym 0) 0 (dlsym-addr (if (= handle 1) 0 handle) sym)))) (when (= r 0) (setq *dl-error* 1)) r))
-(defhle-named "libkernel" "#WzM-OtWIPaQ" "dlclose" (handle) 0)
-(defhle-named "libkernel" "#4QT60xAHWpY" "dlerror" () (if (= *dl-error* 0) 0 (progn (setq *dl-error* 0) (dl-message))))
+(defhle-named "libkernel" "#WzM-OtWIPaQ" "dlclose" :ret :u64 :args ((handle :u64)) 0)
+(defhle-named "libkernel" "#4QT60xAHWpY" "dlerror" :ret :u64 :args () (if (= *dl-error* 0) 0 (progn (setq *dl-error* 0) (dl-message))))
 
 ;;; ---- bytes and addresses ------------------------------------------------------------------------
 
 (defun bswap32 (v) (declare (type u64 v))
   (logior (ash (logand v #xFF) 24) (ash (logand v #xFF00) 8) (logand (ash v -8) #xFF00) (logand (ash v -24) #xFF)))
-(defhle-named "libkernel" "#MmaYz6IroGU" "htonl" (v) (bswap32 (wrap 32 v)))
-(defhle-named "libkernel" "#6S+Nw4oUgUU" "ntohl" (v) (bswap32 (wrap 32 v)))
-(defhle-named "libkernel" "#wCJcyRqo+Tg" "htons" (v) (logior (ash (logand v #xFF) 8) (logand (ash v -8) #xFF)))
-(defhle-named "libkernel" "#x0kTzAux8oU" "ntohs" (v) (logior (ash (logand v #xFF) 8) (logand (ash v -8) #xFF)))
+(defhle-named "libkernel" "#MmaYz6IroGU" "htonl" :ret :u64 :args ((v :u64)) (bswap32 (wrap 32 v)))
+(defhle-named "libkernel" "#6S+Nw4oUgUU" "ntohl" :ret :u64 :args ((v :u64)) (bswap32 (wrap 32 v)))
+(defhle-named "libkernel" "#wCJcyRqo+Tg" "htons" :ret :u64 :args ((v :u64)) (logior (ash (logand v #xFF) 8) (logand (ash v -8) #xFF)))
+(defhle-named "libkernel" "#x0kTzAux8oU" "ntohs" :ret :u64 :args ((v :u64)) (logior (ash (logand v #xFF) 8) (logand (ash v -8) #xFF)))
 ;; inet_ntop(af src dst size) -> DST, or NULL and errno (EAFNOSUPPORT, ENOSPC)
 (defun inet-ntop (af src dst size)
   (declare (type u64 af src dst size))
@@ -183,8 +183,8 @@
                        (progn (guest-move (wrap 32 dst) (wrap 32 buf) (+ n 1)) dst))))
             (setq *stage-top* top)
             r)))))
-(defhle-named "libkernel" "#ODvlkW5fEIc" "inet_ntop" (af src dst size) (inet-ntop af src dst size))
-(defhle-named "libkernel" "#HTUz4hAWgDc" "__inet_ntop" (af src dst size) (inet-ntop af src dst size))
+(defhle-named "libkernel" "#ODvlkW5fEIc" "inet_ntop" :ret :u64 :args ((af :u64) (src :u64) (dst :u64) (size :u64)) (inet-ntop af src dst size))
+(defhle-named "libkernel" "#HTUz4hAWgDc" "__inet_ntop" :ret :u64 :args ((af :u64) (src :u64) (dst :u64) (size :u64)) (inet-ntop af src dst size))
 
 ;;; ---- _umtx_op ---------------------------------------------------------------------------------------
 
@@ -207,18 +207,18 @@
 ;;; ---- the event queues' and loader's inner calls -----------------------------------------------------
 
 ;; (eq *event): a struct kevent (ident 0, filter 8, flags 10, fflags 12, data 16, udata 24) added
-(defhle-named "libkernel" "#Qj+uf6N2LWg" "EqueueAddEvent" (eq ev)
+(defhle-named "libkernel" "#Qj+uf6N2LWg" "EqueueAddEvent" :ret :u64 :args ((eq :u64) (ev :u64))
   (if (= ev 0)
       (+ #x80020000 22)
       (equeue-add eq (mem-read 64 ev :le) (sext 16 (mem-read 16 (+ ev 8) :le)) (mem-read 16 (+ ev 10) :le)
                   (mem-read 64 (+ ev 24) :le))))
-(defhle-named "libkernel" "#vDioXCJgv4c" "EqueueDeleteEvent" (eq ident filter) (equeue-delete eq ident (sext 16 (wrap 16 filter))))
-(defhle-named "libkernel" "#HPQXQOUSDx4" "EqueueTriggerEvent" (eq ident filter data)
+(defhle-named "libkernel" "#vDioXCJgv4c" "EqueueDeleteEvent" :ret :u64 :args ((eq :u64) (ident :u64) (filter :u64)) (equeue-delete eq ident (sext 16 (wrap 16 filter))))
+(defhle-named "libkernel" "#HPQXQOUSDx4" "EqueueTriggerEvent" :ret :u64 :args ((eq :u64) (ident :u64) (filter :u64) (data :u64))
   (if (>= (eq-index eq) +eq-max+) (+ #x80020000 9) (progn (equeue-trigger ident (sext 16 (wrap 16 filter)) data) 0)))
 ;; no direct memory is mapped twice here
-(defhle-named "libkernel" "#0gMtye-x-NQ" "DirectMemoryAliased" (addr bytes) 0)
-(defhle-named "libkernel" "#2WXP8AfeoSI" "_sceKernelRtldThreadAtexitIncrement" (dso) 0)
-(defhle-named "libkernel" "#NvFuSh0xa3c" "_sceKernelRtldThreadAtexitDecrement" (dso) 0)
+(defhle-named "libkernel" "#0gMtye-x-NQ" "DirectMemoryAliased" :ret :u64 :args ((addr :u64) (bytes :u64)) 0)
+(defhle-named "libkernel" "#2WXP8AfeoSI" "_sceKernelRtldThreadAtexitIncrement" :ret :u64 :args ((dso :u64)) 0)
+(defhle-named "libkernel" "#NvFuSh0xa3c" "_sceKernelRtldThreadAtexitDecrement" :ret :u64 :args ((dso :u64)) 0)
 
 ;; no known behaviour (AnyPS5 does not implement it, KytyPS5 lacks it): rfork_thread
 (defhle-todo "libkernel" "#tu76u73q9dI")

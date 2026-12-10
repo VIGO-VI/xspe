@@ -60,26 +60,26 @@
                    ((= r sys.orbis::+kernel-ebadf+) +vo-error-invalid-event-queue+)
                    (t +vo-error-device-failure+))))))
 ;; (equeue, handle, udata) / (equeue, handle)
-(defhle "libSceVideoOut" "sceVideoOutAddPreVblankStartEvent" (eq h ud) (vo2-add-event eq h +vo-event-pre-vblank+ ud))
-(defhle "libSceVideoOut" "sceVideoOutDeletePreVblankStartEvent" (eq h) (vo2-delete-event eq h +vo-event-pre-vblank+))
-(defhle "libSceVideoOut" "sceVideoOutAddOutputModeEvent" (eq h ud) (vo2-add-event eq h +vo-event-set-mode+ ud))
-(defhle "libSceVideoOut" "sceVideoOutDeleteOutputModeEvent" (eq h) (vo2-delete-event eq h +vo-event-set-mode+))
-(defhle "libSceVideoOut" "sceVideoOutAddSetModeEvent" (eq h ud) (vo2-add-event eq h +vo-event-set-mode+ ud))
-(defhle "libSceVideoOut" "sceVideoOutDeleteSetModeEvent" (eq h) (vo2-delete-event eq h +vo-event-set-mode+))
-(defhle "libSceVideoOut" "sceVideoOutAddVrrActiveStatusEvent" (eq h ud) (vo2-add-event eq h +vo-event-vrr+ ud))
-(defhle "libSceVideoOut" "sceVideoOutDeleteVrrActiveStatusEvent" (eq h) (vo2-delete-event eq h +vo-event-vrr+))
+(defhle "libSceVideoOut" "sceVideoOutAddPreVblankStartEvent" :ret :i32 :args ((eq :i64) (h :i32) (ud :addr)) (vo2-add-event eq h +vo-event-pre-vblank+ ud))
+(defhle "libSceVideoOut" "sceVideoOutDeletePreVblankStartEvent" :ret :i32 :args ((eq :i64) (h :i32)) (vo2-delete-event eq h +vo-event-pre-vblank+))
+(defhle "libSceVideoOut" "sceVideoOutAddOutputModeEvent" :ret :i32 :args ((eq :i64) (h :i32) (ud :addr)) (vo2-add-event eq h +vo-event-set-mode+ ud))
+(defhle "libSceVideoOut" "sceVideoOutDeleteOutputModeEvent" :ret :i32 :args ((eq :i64) (h :i32)) (vo2-delete-event eq h +vo-event-set-mode+))
+(defhle "libSceVideoOut" "sceVideoOutAddSetModeEvent" :ret :i32 :args ((eq :i64) (h :i32) (ud :addr)) (vo2-add-event eq h +vo-event-set-mode+ ud))
+(defhle "libSceVideoOut" "sceVideoOutDeleteSetModeEvent" :ret :i32 :args ((eq :i64) (h :i32)) (vo2-delete-event eq h +vo-event-set-mode+))
+(defhle "libSceVideoOut" "sceVideoOutAddVrrActiveStatusEvent" :ret :i32 :args ((eq :i64) (h :i32) (ud :addr)) (vo2-add-event eq h +vo-event-vrr+ ud))
+(defhle "libSceVideoOut" "sceVideoOutDeleteVrrActiveStatusEvent" :ret :i32 :args ((eq :i64) (h :i32)) (vo2-delete-event eq h +vo-event-vrr+))
 ;; (equeue, port index 0 or 1, udata): the port's handle index + 1
-(defhle "libSceVideoOut" "sceVideoOutSysAddSetModeEvent2" (eq index ud)
+(defhle "libSceVideoOut" "sceVideoOutSysAddSetModeEvent2" :ret :i32 :args ((eq :i64) (index :i32) (ud :addr))
   (let ((i (wrap 32 index)))
     (if (> i 1) +vo-error-invalid-value+ (vo2-add-event eq (+ i 1) +vo-event-set-mode+ ud))))
 ;; the display-position event (ident 12): never added here (AnyPS5 stops there), deleting finds none
-(defhle "libSceVideoOut" "sceVideoOutDeleteDisplayPositionEvent" (eq h) (vo2-delete-event eq h 12))
+(defhle "libSceVideoOut" "sceVideoOutDeleteDisplayPositionEvent" :ret :i32 :args ((eq :i64) (h :i32)) (vo2-delete-event eq h 12))
 
 ;;; ---- the output ------------------------------------------------------------------------------------
 
 ;; (handle, status[80]): the output status (videoout.lisp's) and 32 bytes of VRR state, none; before any
 ;; buffer is registered #x8029001C
-(defhle "libSceVideoOut" "sceVideoOutGetOutputStatusWithVrr" (handle status)
+(defhle "libSceVideoOut" "sceVideoOutGetOutputStatusWithVrr" :ret :i32 :args ((handle :i32) (status :addr))
   (cond ((= status 0) +vo-error-invalid-address+)
         ((/= (wrap 32 handle) 1) +vo-error-invalid-handle+)
         ((vo2-fresh) +vo-error-unsupported-operation+)
@@ -87,29 +87,29 @@
            (mem-write 32 status 1 :le) (mem-write 32 (+ status 4) 1 :le) (mem-write 64 (+ status 8) 3 :le)
            0)))
 ;; (handle, u64 *info, size 8): capability 1
-(defhle "libSceVideoOut" "sceVideoOutGetDeviceCapabilityInfo_" (handle info size)
+(defhle "libSceVideoOut" "sceVideoOutGetDeviceCapabilityInfo_" :ret :i32 :args ((handle :i32) (info :addr) (size :u64))
   (cond ((/= (wrap 32 handle) 1) +vo-error-invalid-handle+)
         ((or (= info 0) (/= size 8)) +vo-error-invalid-value+)
         (t (mem-write 64 info 1 :le) 0)))
 ;; (bus, mode *): the open port has no device to report a mode of (AnyPS5); another bus *unverified*
-(defhle "libSceVideoOut" "sceVideoOutGetCurrentOutputMode_" (bus mode)
+(defhle "libSceVideoOut" "sceVideoOutGetCurrentOutputMode_" :ret :i32 :args ((bus :u64) (mode :addr))
   (cond ((= mode 0) +vo-error-invalid-address+)
         ((= bus 1) +vo-error-no-device+)
         (t +vo-error-invalid-value+)))
 ;; (u32 *out, reserved): no pipeline status to read
-(defhle "libSceVideoOut" "sceVideoOutGetPipelineStatus" (out reserved)
+(defhle "libSceVideoOut" "sceVideoOutGetPipelineStatus" :ret :i32 :args ((out :addr) (reserved :u64))
   (if (or (= out 0) (/= reserved 0)) +vo-error-invalid-address+ +vo-error-device-failure+))
 ;; (options[16 u32]): all 0, as videoout.lisp's checks want them (KytyPS5; AnyPS5 sets a first word)
-(defhle "libSceVideoOut" "sceVideoOutInitializeOutputOptions" (opts)
+(defhle "libSceVideoOut" "sceVideoOutInitializeOutputOptions" :ret :i32 :args ((opts :addr))
   (if (= opts 0) +vo-error-invalid-address+ (progn (dotimes (i 8) (mem-write 64 (+ opts (* 8 i)) 0 :le)) 0)))
 ;; the port is its own master: one port, no slaves (KytyPS5: the same port UNSUPPORTED_OPERATION)
-(defhle "libSceVideoOut" "sceVideoOutSetFlipMaster" (slave master)
+(defhle "libSceVideoOut" "sceVideoOutSetFlipMaster" :ret :i32 :args ((slave :i32) (master :i32))
   (if (or (/= (wrap 32 slave) 1) (/= (wrap 32 master) 1)) +vo-error-invalid-handle+ +vo-error-unsupported-operation+))
 ;; the handle's bus: 0, the main one
-(defhle "libSceVideoOut" "sceVideoOutSysGetBus" (handle) (if (= (wrap 32 handle) 1) 0 +vo-error-invalid-handle+))
-(defhle "libSceVideoOut" "sceVideoOutSysGetMonitorInfo_" () #xFFFFFFFF)
-(defhle "libSceVideoOut" "sceVideoOutDriverGetLatestEopHandle" () +vo-error-device-failure+)
-(defhle "libSceVideoOut" "sceVideoOutCurveSamplePointsCalc_" () +vo-error-unsupported-operation+)
+(defhle "libSceVideoOut" "sceVideoOutSysGetBus" :ret :i32 :args ((handle :i32)) (if (= (wrap 32 handle) 1) 0 +vo-error-invalid-handle+))
+(defhle "libSceVideoOut" "sceVideoOutSysGetMonitorInfo_" :ret :i32 :args () #xFFFFFFFF)
+(defhle "libSceVideoOut" "sceVideoOutDriverGetLatestEopHandle" :ret :i32 :args () +vo-error-device-failure+)
+(defhle "libSceVideoOut" "sceVideoOutCurveSamplePointsCalc_" :ret :i32 :args () +vo-error-unsupported-operation+)
 
 ;; handle checks only: the latency and WQHD calls, the blend space
 (defmacro define-vo2-handle-only (name &rest args)
@@ -120,18 +120,18 @@
 (define-vo2-handle-only "sceVideoOutLatencyMeasureSetStartPoint" point)
 (define-vo2-handle-only "sceVideoOutSetGlobalBlendSpace" space option)
 ;; the main port has no global alpha: #x8029001B
-(defhle "libSceVideoOut" "sceVideoOutSetGlobalAlpha" (handle enable alpha)
+(defhle "libSceVideoOut" "sceVideoOutSetGlobalAlpha" :ret :i32 :args ((handle :i32) (enable :i32) (alpha :u32))
   (progn enable alpha (if (= (wrap 32 handle) 1) +vo-error-port-unsupported+ +vo-error-invalid-handle+)))
-(defhle "libSceVideoOut" "sceVideoOutSetAlphaControl" (handle enable alpha control reserved)
+(defhle "libSceVideoOut" "sceVideoOutSetAlphaControl" :ret :i32 :args ((handle :i32) (enable :i32) (alpha :u32) (control :addr) (reserved :addr))
   (progn enable alpha control
          (cond ((/= reserved 0) +vo-error-invalid-option+)
                ((/= (wrap 32 handle) 1) +vo-error-invalid-handle+)
                (t +vo-error-port-unsupported+))))
 ;; privileges and callbacks: granted, nothing to do
-(defhle "libSceVideoOut" "sceVideoOutAddVrrStatusFlagsPrivilege" () 0)
-(defhle "libSceVideoOut" "sceVideoOutAddBufferHdrPrivilege" () 0)
-(defhle "libSceVideoOut" "sceVideoOutRazorRecallCallbacks" () 0)
-(defhle "libSceVideoOut" "sceVideoOutSysUpdateRenderingMode" () 0)
+(defhle "libSceVideoOut" "sceVideoOutAddVrrStatusFlagsPrivilege" :ret :i32 :args () 0)
+(defhle "libSceVideoOut" "sceVideoOutAddBufferHdrPrivilege" :ret :i32 :args () 0)
+(defhle "libSceVideoOut" "sceVideoOutRazorRecallCallbacks" :ret :i32 :args () 0)
+(defhle "libSceVideoOut" "sceVideoOutSysUpdateRenderingMode" :ret :i32 :args () 0)
 
 ;; cursors: cursor 0 of the port takes the calls and shows nothing; another cursor *unverified*
 (defmacro define-vo2-cursor (name &rest args)
@@ -156,10 +156,10 @@
   (cond ((= settings 0) +vo-error-invalid-address+)
         ((/= (wrap 32 handle) 1) +vo-error-invalid-handle+)
         (t 0)))
-(defhle "libSceVideoOut" "sceVideoOutAdjustColor_" (handle settings size)
+(defhle "libSceVideoOut" "sceVideoOutAdjustColor_" :ret :i32 :args ((handle :i32) (settings :addr) (size :u32))
   (if (< (wrap 32 size) 16) +vo-error-invalid-value+ (vo2-adjust-color handle settings)))
-(defhle "libSceVideoOut" "sceVideoOutAdjustColorSpaceConversion" (handle settings) (vo2-adjust-color handle settings))
-(defhle "libSceVideoOut" "sceVideoOutAdjustColorSpaceConversion_" (handle settings size)
+(defhle "libSceVideoOut" "sceVideoOutAdjustColorSpaceConversion" :ret :i32 :args ((handle :i32) (settings :addr)) (vo2-adjust-color handle settings))
+(defhle "libSceVideoOut" "sceVideoOutAdjustColorSpaceConversion_" :ret :i32 :args ((handle :i32) (settings :addr) (size :u32))
   (if (< (wrap 32 size) 32) +vo-error-invalid-value+ (vo2-adjust-color handle settings)))
 ;; (settings, float gamma, size): gamma 0.1 to 2.0 stored
 (sys.orbis::defhle-fp "libSceVideoOut" "sceVideoOutColorSettingsSetGamma_" :int ((settings :int) (gamma :f32) (size :int))
@@ -172,9 +172,9 @@
 (defun vo2-csc-default (settings)
   (declare (type u64 settings))
   (if (= settings 0) +vo-error-invalid-address+ (progn (dotimes (i 4) (mem-write 64 (+ settings (* 8 i)) 0 :le)) 0)))
-(defhle "libSceVideoOut" "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion" (settings)
+(defhle "libSceVideoOut" "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion" :ret :i32 :args ((settings :addr))
   (vo2-csc-default settings))
-(defhle "libSceVideoOut" "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion_" (settings size)
+(defhle "libSceVideoOut" "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion_" :ret :i32 :args ((settings :addr) (size :u32))
   (if (< (wrap 32 size) 32) +vo-error-invalid-value+ (vo2-csc-default settings)))
 (sys.orbis::defhle-fp "libSceVideoOut" "sceVideoOutColorSpaceConversionSettingsSetSdrToHdrConversion" :int
     ((settings :int) (luma :f32) (option :int))
@@ -187,16 +187,16 @@
 ;;; ---- buffer attributes -----------------------------------------------------------------------------
 
 ;; the option (u64 at #x18) of a SceVideoOutBufferAttribute2 with bits set or cleared; none: nothing
-(defhle "libSceVideoOut" "sceVideoOutAddBufferAttributeOption" (attr option)
+(defhle "libSceVideoOut" "sceVideoOutAddBufferAttributeOption" :ret :void :args ((attr :addr) (option :u64))
   (progn (unless (= attr 0) (mem-write 64 (+ attr #x18) (logior (mem-read 64 (+ attr #x18) :le) option) :le)) 0))
-(defhle "libSceVideoOut" "sceVideoOutRemoveBufferAttributeOption" (attr option)
+(defhle "libSceVideoOut" "sceVideoOutRemoveBufferAttributeOption" :ret :void :args ((attr :addr) (option :u64))
   (progn (unless (= attr 0)
            (mem-write 64 (+ attr #x18) (logand (mem-read 64 (+ attr #x18) :le) (lognot option) #xFFFFFFFFFFFFFFFF) :le))
          0))
 ;; (handle, set, const SceVideoOutBufferAttribute *): the PS4 attribute's checks (reserved words 0,
 ;; aspect 0, width within the pitch, tiling 0 or 1); the set's buffers keep showing as registered
 ;; (*approximate*: the Orbis registration keeps no per-set list to change)
-(defhle "libSceVideoOut" "sceVideoOutSubmitChangeBufferAttribute" (handle set attr)
+(defhle "libSceVideoOut" "sceVideoOutSubmitChangeBufferAttribute" :ret :i32 :args ((handle :i32) (set :i32) (attr :addr))
   (let ((s (wrap 32 set)))
     (cond ((= attr 0) +vo-error-invalid-address+)
           ((/= (wrap 32 handle) 1) +vo-error-invalid-handle+)
@@ -210,7 +210,7 @@
 ;; done at once here (*approximate*), the token a running count
 (declaim (type u32 *vo2-eop-token*))
 (defparameter *vo2-eop-token* 0)
-(defhle "libSceVideoOut" "sceVideoOutSubmitEopFlip" (handle index mode arg token)
+(defhle "libSceVideoOut" "sceVideoOutSubmitEopFlip" :ret :i32 :args ((handle :i32) (index :i32) (mode :i32) (arg :i64) (token :addr))
   (let ((i (wrap 32 index)) (m (wrap 32 mode)))
     (cond ((= token 0) +vo-error-invalid-address+)
           ((/= (wrap 32 handle) 1) +vo-error-invalid-handle+)
@@ -235,11 +235,11 @@
                  (<= (mem-read 32 (+ r 8) :le) #xF))))
     (when ok (dotimes (i 6) (when (/= (mem-read 64 (+ r #x10 (* 8 i)) :le) 0) (setq ok nil))))
     ok))
-(defhle "libSceVideoOut" "sceVideoOutSetContentType" (ty record)
+(defhle "libSceVideoOut" "sceVideoOutSetContentType" :ret :i32 :args ((ty :u32) (record :addr))
   (cond ((= record 0) +vo-error-invalid-address+)
         ((or (> (wrap 32 ty) 4) (not (vo2-content-valid record))) +vo-error-invalid-value+)
         (t (mem-write 8 (+ record 2) ty :le) 0)))
-(defhle "libSceVideoOut" "sceVideoOutSetContentDynamicRange" (range record)
+(defhle "libSceVideoOut" "sceVideoOutSetContentDynamicRange" :ret :i32 :args ((range :u32) (record :addr))
   (cond ((= record 0) +vo-error-invalid-address+)
         ((or (> (wrap 32 range) 1) (not (vo2-content-valid record))) +vo-error-invalid-value+)
         (t (mem-write 8 (+ record 4) range :le) 0)))
@@ -247,19 +247,19 @@
 ;; a mode record: u32 size, ..., byte 6 the colour mode, u64 at #x10 the format, u32 flags at #x20 (bit
 ;; 0 not the system default, 1 VR, 2 legacy VR)
 (defun vo2-mode-flags (mode) (declare (type u64 mode)) (if (= mode 0) 0 (mem-read 32 (+ mode #x20) :le)))
-(defhle "libSceVideoOut" "sceVideoOutSysInitMode" (mode)
+(defhle "libSceVideoOut" "sceVideoOutSysInitMode" :ret :void :args ((mode :addr))
   (progn (unless (= mode 0) (dotimes (i 4) (mem-write 64 (+ mode (* 8 i)) #xFFFFFFFFFFFFFFFF :le)) (mem-write 32 mode #x20 :le)) 0))
-(defhle "libSceVideoOut" "sceVideoOutSysModeIsSystemDefault" (mode) (logand (lognot (vo2-mode-flags mode)) 1))
-(defhle "libSceVideoOut" "sceVideoOutSysModeIsVrLegacy" (mode) (if (= (logand (vo2-mode-flags mode) 6) 6) 1 0))
-(defhle "libSceVideoOut" "sceVideoOutSysModeIsVrNative" (mode) (if (= (logand (vo2-mode-flags mode) 6) 2) 1 0))
-(defhle "libSceVideoOut" "sceVideoOutSysModeIsVr" (mode) (logand (ash (vo2-mode-flags mode) -1) 1))
+(defhle "libSceVideoOut" "sceVideoOutSysModeIsSystemDefault" :ret :i32 :args ((mode :addr)) (logand (lognot (vo2-mode-flags mode)) 1))
+(defhle "libSceVideoOut" "sceVideoOutSysModeIsVrLegacy" :ret :i32 :args ((mode :addr)) (if (= (logand (vo2-mode-flags mode) 6) 6) 1 0))
+(defhle "libSceVideoOut" "sceVideoOutSysModeIsVrNative" :ret :i32 :args ((mode :addr)) (if (= (logand (vo2-mode-flags mode) 6) 2) 1 0))
+(defhle "libSceVideoOut" "sceVideoOutSysModeIsVr" :ret :i32 :args ((mode :addr)) (logand (ash (vo2-mode-flags mode) -1) 1))
 ;; stereo 3D: the format #xA0 or #xA1, or the "any" pattern #xFFFFFFFF81FFFFFF
-(defhle "libSceVideoOut" "sceVideoOutSysIsModeS3d" (mode)
+(defhle "libSceVideoOut" "sceVideoOutSysIsModeS3d" :ret :i32 :args ((mode :addr))
   (if (= mode 0)
       0
       (let ((v (mem-read 64 (+ mode #x10) :le))) (if (or (= v #xA0) (= v #xA1) (= v #xFFFFFFFF81FFFFFF)) 1 0))))
 ;; HDR: the colour mode 12 to 17
-(defhle "libSceVideoOut" "sceVideoOutSysModeIsHdr" (mode)
+(defhle "libSceVideoOut" "sceVideoOutSysModeIsHdr" :ret :i32 :args ((mode :addr))
   (if (= mode 0) 0 (let ((v (mem-read 8 (+ mode 6) :le))) (if (and (>= v 12) (< v 18)) 1 0))))
 
 ;;; ---- no known behaviour ----------------------------------------------------------------------------
@@ -267,59 +267,210 @@
 ;; These have no known behaviour (AnyPS5 only says NotImplemented, or stops after its checks, or the
 ;; name is unknown)
 (defhle-todo "libSceVideoOut"
-  "sceVideoOutAddBuffer4k2kPrivilege" "sceVideoOutAddBufferAnisoPrivilege" "sceVideoOutAddBufferYccPrivilege"
-  "sceVideoOutAddS3dHmdPrivilege" "sceVideoOutAddStereoBuffer" "sceVideoOutClearVrrMaster" "sceVideoOutConfigureLayout"
-  "sceVideoOutConfigureOutputEx" "sceVideoOutConfigureOutputModeExSubmitDoneUnsafe_" "sceVideoOutCursorIsUpdatePending"
-  "sceVideoOutCursorSetPositionStereo" "sceVideoOutDebugAddVrrPrivilege" "sceVideoOutDebugBlankPipe"
-  "sceVideoOutDebugLatencyMeasureGetLatestLatency" "sceVideoOutDebugSetDrr" "sceVideoOutDebugSetGlobalAlpha"
-  "sceVideoOutDriverAddEvent" "sceVideoOutDriverDecrementBufferLabel" "sceVideoOutDriverGetBufferLabelAddress"
-  "sceVideoOutDriverGetEopHandle" "sceVideoOutDriverIncrementBufferLabel" "sceVideoOutDriverTriggerEvent"
-  "sceVideoOutGetBufferInformation" "sceVideoOutGetHandleByBus" "sceVideoOutGetHdmiMonitorInfoNoMask_"
-  "sceVideoOutGetHdmiMonitorInfo_" "sceVideoOutGetMonitorInfo" "sceVideoOutGetPortStatusInfo"
-  "sceVideoOutGetPortStatusInfoByBusSpecifier_" "sceVideoOutGetStatusForWebcore"
-  "sceVideoOutHdmiMonitorInfoIsSupportedHdcpVersion" "sceVideoOutHdmiMonitorInfoIsSupportedVideoOutMode_"
-  "sceVideoOutLatencyMeasureSetStartPointAuto" "sceVideoOutPostProcessorRemoveCallback" "sceVideoOutRazorAddCallback"
-  "sceVideoOutRegisterBufferAttribute" "sceVideoOutRegisterStereoBuffers" "sceVideoOutSetConfigurationMode"
-  "sceVideoOutSetGamutMetadata_" "sceVideoOutSetVrrMaster" "sceVideoOutSysAddFlipEvent" "sceVideoOutSysAddSetModeEvent"
-  "sceVideoOutSysAddVblankEvent" "sceVideoOutSysChangePipelineLayout" "sceVideoOutSysConfigureLayout"
-  "sceVideoOutSysConfigureOutputMode" "sceVideoOutSysCursorDisable" "sceVideoOutSysCursorRelease"
-  "sceVideoOutSysCursorSetPosition" "sceVideoOutSysDeleteFlipEvent" "sceVideoOutSysDeleteVblankEvent"
-  "sceVideoOutSysDeleteVblankEvent2" "sceVideoOutSysGetCurrentOutputMode" "sceVideoOutSysGetCursorInfo"
-  "sceVideoOutSysGetDeviceInfo" "sceVideoOutSysGetKsvList" "sceVideoOutSysGetMonitorInfo"
-  "sceVideoOutSysGetPipelineStatus" "sceVideoOutSysGetResolutionStatus2" "sceVideoOutSysGetVblankStatus"
-  "sceVideoOutSysGetVblankStatus2" "sceVideoOutSysHdmiMonitorInfoIsMorpheus" "sceVideoOutSysIsSupportedByMonitorInfo_"
-  "sceVideoOutSysIsUserStatusHdr" "sceVideoOutSysIsUserStatusVr" "sceVideoOutSysOpenInternal"
-  "sceVideoOutSysOpenPostProcessor" "sceVideoOutSysOpenVrNative" "sceVideoOutSysReadCrc" "sceVideoOutSysResetAtGpuReset"
-  "sceVideoOutSysSetDcePipeMode" "sceVideoOutSysSetDimmer2" "sceVideoOutSysSetDrrPeg" "sceVideoOutSysSetHdcpEncryption"
-  "sceVideoOutSysSetHdrMetadata" "sceVideoOutSysSetVrrSetting" "sceVideoOutSysUpdateDisplayParameter"
-  "sceVideoOutSysUpdatePrivilege" "sceVideoOutUnlockBuffer" "sceVideoOutUnregisterBufferAttribute"
-  "sceVideoOutClearFlipMaster" "sceVideoOutCursorEnable" "sceVideoOutCursorSetImageAddress"
-  "sceVideoOutGetFlipStatusNative" "sceVideoOutGetOutputStatusEx" "sceVideoOutAddDisplayPositionEvent"
-  "sceVideoOutGetDeviceInfoEx_"
-  "sceDbgVideoOutAddOutputModeVr60Privilege" "sceVideoOutAddBuffer" "sceVideoOutAddDriver" "sceVideoOutAdjustColor2_"
-  "sceVideoOutConfigureOptionsInitialize_" "sceVideoOutConfigureOutputModeEx_" "sceVideoOutControlHdcpEncryption"
-  "sceVideoOutDebugReadCrc" "sceVideoOutDebugTriggerRefresh" "sceVideoOutDeleteDriver" "sceVideoOutDriverDeleteEvent"
-  "sceVideoOutDriverGetFinishedEopHandle" "sceVideoOutDriverResetBufferLabel" "sceVideoOutGetCoredumpOutputMode"
-  "sceVideoOutGetDeviceInfoExOts_" "sceVideoOutGetHdmiKsvList_" "sceVideoOutGetHdmiRawEdid_" "sceVideoOutGetPortStatusInfo_"
-  "sceVideoOutGetVideoOutModeByBusSpecifier_" "sceVideoOutLockBuffer" "sceVideoOutPostProcessorAddCallback"
-  "sceVideoOutRazorRemoveCallback" "sceVideoOutRemoveBuffer" "sceVideoOutSetBlankAfterResume"
-  "sceVideoOutSetDisplayEventPosition" "sceVideoOutSetDrrMonitorCapability" "sceVideoOutSetToneMap_"
-  "sceVideoOutSysAddVblankEvent2" "sceVideoOutSysClose" "sceVideoOutSysConfigureOutput" "sceVideoOutSysCursorEnable"
-  "sceVideoOutSysCursorIsUpdatePending" "sceVideoOutSysCursorObtain" "sceVideoOutSysCursorSetSize" "sceVideoOutSysFloatPort"
-  "sceVideoOutSysGetColorConversionStatus" "sceVideoOutSysGetFlipStatus" "sceVideoOutSysGetOutputStatus"
-  "sceVideoOutSysGetOutputStatusEx" "sceVideoOutSysGetResolutionStatus" "sceVideoOutSysGetVideoOutModeByBusSpecifier"
-  "sceVideoOutSysIsOutputSupported" "sceVideoOutSysIsUserStatusSystemDefault" "sceVideoOutSysLatencyMeasureGetLatestLatency"
-  "sceVideoOutSysReadCrc64" "sceVideoOutSysSetBusTransfer" "sceVideoOutSysSetColorMode" "sceVideoOutSysSetDimmer"
-  "sceVideoOutSysSetDrrPegRefreshRate" "sceVideoOutSysSetOverscanRatio"
-  "#+ZuoGRI+U-g" "#-5AIEU9+11g" "#-7inAKRfvfE" "#0y3VgFMy99k" "#1r0tse0IXgU" "#24GHCH4jyzU" "#32RkOEsOvQE" "#3xrSV8U0Hsg"
-  "#7ZOVeum-aAg" "#8nnuVJFfTaM" "#96hq3WwT3DE" "#99wK8O6hGtY" "#9ho7J3ihMlg" "#9jqDAT2tPAg" "#B8siTU85n8M" "#BIfepC2zRH4"
-  "#DFNafp+tWs8" "#Ek7XQBAkFYA" "#F3cj7Bea07w" "#G0FPxnpizUc" "#IQMqDChUkMM" "#IkyDS23qu4g" "#InORxXcUzR8" "#JDjWoYVTvdk"
-  "#Ji+6MtHGDHU" "#JpVPYbAVxRQ" "#KEOpdUvfQHQ" "#LMgBlt8J+8A" "#M4lTPTxoeN0" "#MuM1bZDAvV8" "#N0AyfJuu8-w" "#NyVCSlocu3k"
-  "#OWn+sZtXKbg" "#P5a32OulZQk" "#P96+z-0vEqs" "#QLfXO66LPcI" "#RGGakYPkFIo" "#UW7CnswVJFQ" "#VKBIGfxIuAA" "#Wu+K43K3ToE"
-  "#XGIE4BsuS6A" "#aB6EqO5VB38" "#d7eh3psk1J8" "#fWJeR0LHh1s" "#gQwfLPPIZQ8" "#iUybgvm4EPM" "#koLWa3yaO-8" "#l-NHggThj7U"
-  "#nrZ1di4tauc" "#oNJ4gsibB6c" "#pTxsULu4Nh0" "#q9HFykGcuWU" "#qWRDqFaC9GE" "#rJmjlPlreu4" "#spvjek0G4es" "#tHObJYt1qSM"
-  "#udcfTO7aAyM" "#v9gmbZSAovI" "#vXMpe7Murfc" "#wKJpFhCTrX0" "#wZI4fmUJMlw" "#xqlbOlrMbBs" "#yGMBA0AKcgQ" "#yoK0AjkkBkI"
-  "#ys239q8VgXY")
+  "sceVideoOutAddBuffer4k2kPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddBufferAnisoPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddBufferYccPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddS3dHmdPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddStereoBuffer" :ret :i32 :args ()
+  "sceVideoOutClearVrrMaster" :ret :i32 :args ()
+  "sceVideoOutConfigureLayout" :ret :i32 :args ()
+  "sceVideoOutConfigureOutputEx" :ret :i32 :args ()
+  "sceVideoOutConfigureOutputModeExSubmitDoneUnsafe_" :ret :i32 :args ()
+  "sceVideoOutCursorIsUpdatePending" :ret :i32 :args ()
+  "sceVideoOutCursorSetPositionStereo" :ret :i32 :args ()
+  "sceVideoOutDebugAddVrrPrivilege" :ret :i32 :args ()
+  "sceVideoOutDebugBlankPipe" :ret :i32 :args ()
+  "sceVideoOutDebugLatencyMeasureGetLatestLatency" :ret :i32 :args ()
+  "sceVideoOutDebugSetDrr" :ret :i32 :args ()
+  "sceVideoOutDebugSetGlobalAlpha" :ret :i32 :args ()
+  "sceVideoOutDriverAddEvent" :ret :i32 :args ()
+  "sceVideoOutDriverDecrementBufferLabel" :ret :i32 :args ()
+  "sceVideoOutDriverGetBufferLabelAddress" :ret :i32 :args ()
+  "sceVideoOutDriverGetEopHandle" :ret :i32 :args ()
+  "sceVideoOutDriverIncrementBufferLabel" :ret :i32 :args ()
+  "sceVideoOutDriverTriggerEvent" :ret :i32 :args ()
+  "sceVideoOutGetBufferInformation" :ret :i32 :args ()
+  "sceVideoOutGetHandleByBus" :ret :i32 :args ()
+  "sceVideoOutGetHdmiMonitorInfoNoMask_" :ret :i32 :args ()
+  "sceVideoOutGetHdmiMonitorInfo_" :ret :i32 :args ()
+  "sceVideoOutGetMonitorInfo" :ret :i32 :args ()
+  "sceVideoOutGetPortStatusInfo" :ret :i32 :args ()
+  "sceVideoOutGetPortStatusInfoByBusSpecifier_" :ret :i32 :args ()
+  "sceVideoOutGetStatusForWebcore" :ret :i32 :args ()
+  "sceVideoOutHdmiMonitorInfoIsSupportedHdcpVersion" :ret :i32 :args ()
+  "sceVideoOutHdmiMonitorInfoIsSupportedVideoOutMode_" :ret :i32 :args ()
+  "sceVideoOutLatencyMeasureSetStartPointAuto" :ret :i32 :args ()
+  "sceVideoOutPostProcessorRemoveCallback" :ret :i32 :args ()
+  "sceVideoOutRazorAddCallback" :ret :i32 :args ()
+  "sceVideoOutRegisterBufferAttribute" :ret :i32 :args ()
+  "sceVideoOutRegisterStereoBuffers" :ret :i32 :args ()
+  "sceVideoOutSetConfigurationMode" :ret :i32 :args ()
+  "sceVideoOutSetGamutMetadata_" :ret :i32 :args ()
+  "sceVideoOutSetVrrMaster" :ret :i32 :args ()
+  "sceVideoOutSysAddFlipEvent" :ret :i32 :args ()
+  "sceVideoOutSysAddSetModeEvent" :ret :i32 :args ()
+  "sceVideoOutSysAddVblankEvent" :ret :i32 :args ()
+  "sceVideoOutSysChangePipelineLayout" :ret :i32 :args ()
+  "sceVideoOutSysConfigureLayout" :ret :i32 :args ()
+  "sceVideoOutSysConfigureOutputMode" :ret :i32 :args ()
+  "sceVideoOutSysCursorDisable" :ret :i32 :args ()
+  "sceVideoOutSysCursorRelease" :ret :i32 :args ()
+  "sceVideoOutSysCursorSetPosition" :ret :i32 :args ()
+  "sceVideoOutSysDeleteFlipEvent" :ret :i32 :args ()
+  "sceVideoOutSysDeleteVblankEvent" :ret :i32 :args ()
+  "sceVideoOutSysDeleteVblankEvent2" :ret :i32 :args ()
+  "sceVideoOutSysGetCurrentOutputMode" :ret :i32 :args ()
+  "sceVideoOutSysGetCursorInfo" :ret :i32 :args ()
+  "sceVideoOutSysGetDeviceInfo" :ret :i32 :args ()
+  "sceVideoOutSysGetKsvList" :ret :i32 :args ()
+  "sceVideoOutSysGetMonitorInfo" :ret :i32 :args ()
+  "sceVideoOutSysGetPipelineStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetResolutionStatus2" :ret :i32 :args ()
+  "sceVideoOutSysGetVblankStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetVblankStatus2" :ret :i32 :args ()
+  "sceVideoOutSysHdmiMonitorInfoIsMorpheus" :ret :i32 :args ()
+  "sceVideoOutSysIsSupportedByMonitorInfo_" :ret :i32 :args ()
+  "sceVideoOutSysIsUserStatusHdr" :ret :i32 :args ()
+  "sceVideoOutSysIsUserStatusVr" :ret :i32 :args ()
+  "sceVideoOutSysOpenInternal" :ret :i32 :args ()
+  "sceVideoOutSysOpenPostProcessor" :ret :i32 :args ()
+  "sceVideoOutSysOpenVrNative" :ret :i32 :args ()
+  "sceVideoOutSysReadCrc" :ret :i32 :args ()
+  "sceVideoOutSysResetAtGpuReset" :ret :i32 :args ()
+  "sceVideoOutSysSetDcePipeMode" :ret :i32 :args ()
+  "sceVideoOutSysSetDimmer2" :ret :i32 :args ()
+  "sceVideoOutSysSetDrrPeg" :ret :i32 :args ()
+  "sceVideoOutSysSetHdcpEncryption" :ret :i32 :args ()
+  "sceVideoOutSysSetHdrMetadata" :ret :i32 :args ()
+  "sceVideoOutSysSetVrrSetting" :ret :i32 :args ()
+  "sceVideoOutSysUpdateDisplayParameter" :ret :i32 :args ()
+  "sceVideoOutSysUpdatePrivilege" :ret :i32 :args ()
+  "sceVideoOutUnlockBuffer" :ret :i32 :args ()
+  "sceVideoOutUnregisterBufferAttribute" :ret :i32 :args ()
+  "sceVideoOutClearFlipMaster" :ret :i32 :args ((handle :i32))
+  "sceVideoOutCursorEnable" :ret :i32 :args ((a0 :i32) (a1 :i32) (a2 :addr))
+  "sceVideoOutCursorSetImageAddress" :ret :i32 :args ((a0 :i32) (a1 :i32) (a2 :addr))
+  "sceVideoOutGetFlipStatusNative" :ret :i32 :args ((handle :i32) (status :addr))
+  "sceVideoOutGetOutputStatusEx" :ret :i32 :args ((handle :i32) (status :addr))
+  "sceVideoOutAddDisplayPositionEvent" :ret :i32 :args ((eq :i64) (handle :i32) (udata :addr))
+  "sceVideoOutGetDeviceInfoEx_" :ret :i32 :args ((handle :i32) (reserved :addr) (info :addr) (size :u32))
+  "sceDbgVideoOutAddOutputModeVr60Privilege" :ret :i32 :args ()
+  "sceVideoOutAddBuffer" :ret :i32 :args ()
+  "sceVideoOutAddDriver" :ret :i32 :args ()
+  "sceVideoOutAdjustColor2_" :ret :i32 :args ()
+  "sceVideoOutConfigureOptionsInitialize_" :ret :i32 :args ()
+  "sceVideoOutConfigureOutputModeEx_" :ret :i32 :args ()
+  "sceVideoOutControlHdcpEncryption" :ret :i32 :args ()
+  "sceVideoOutDebugReadCrc" :ret :i32 :args ()
+  "sceVideoOutDebugTriggerRefresh" :ret :i32 :args ()
+  "sceVideoOutDeleteDriver" :ret :i32 :args ()
+  "sceVideoOutDriverDeleteEvent" :ret :i32 :args ()
+  "sceVideoOutDriverGetFinishedEopHandle" :ret :i32 :args ()
+  "sceVideoOutDriverResetBufferLabel" :ret :i32 :args ()
+  "sceVideoOutGetCoredumpOutputMode" :ret :i32 :args ()
+  "sceVideoOutGetDeviceInfoExOts_" :ret :i32 :args ()
+  "sceVideoOutGetHdmiKsvList_" :ret :i32 :args ()
+  "sceVideoOutGetHdmiRawEdid_" :ret :i32 :args ()
+  "sceVideoOutGetPortStatusInfo_" :ret :i32 :args ()
+  "sceVideoOutGetVideoOutModeByBusSpecifier_" :ret :i32 :args ()
+  "sceVideoOutLockBuffer" :ret :i32 :args ()
+  "sceVideoOutPostProcessorAddCallback" :ret :i32 :args ()
+  "sceVideoOutRazorRemoveCallback" :ret :i32 :args ()
+  "sceVideoOutRemoveBuffer" :ret :i32 :args ()
+  "sceVideoOutSetBlankAfterResume" :ret :i32 :args ()
+  "sceVideoOutSetDisplayEventPosition" :ret :i32 :args ()
+  "sceVideoOutSetDrrMonitorCapability" :ret :i32 :args ()
+  "sceVideoOutSetToneMap_" :ret :i32 :args ()
+  "sceVideoOutSysAddVblankEvent2" :ret :i32 :args ()
+  "sceVideoOutSysClose" :ret :i32 :args ()
+  "sceVideoOutSysConfigureOutput" :ret :i32 :args ()
+  "sceVideoOutSysCursorEnable" :ret :i32 :args ()
+  "sceVideoOutSysCursorIsUpdatePending" :ret :i32 :args ()
+  "sceVideoOutSysCursorObtain" :ret :i32 :args ()
+  "sceVideoOutSysCursorSetSize" :ret :i32 :args ()
+  "sceVideoOutSysFloatPort" :ret :i32 :args ()
+  "sceVideoOutSysGetColorConversionStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetFlipStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetOutputStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetOutputStatusEx" :ret :i32 :args ()
+  "sceVideoOutSysGetResolutionStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetVideoOutModeByBusSpecifier" :ret :i32 :args ()
+  "sceVideoOutSysIsOutputSupported" :ret :i32 :args ()
+  "sceVideoOutSysIsUserStatusSystemDefault" :ret :i32 :args ()
+  "sceVideoOutSysLatencyMeasureGetLatestLatency" :ret :i32 :args ()
+  "sceVideoOutSysReadCrc64" :ret :i32 :args ()
+  "sceVideoOutSysSetBusTransfer" :ret :i32 :args ()
+  "sceVideoOutSysSetColorMode" :ret :i32 :args ()
+  "sceVideoOutSysSetDimmer" :ret :i32 :args ()
+  "sceVideoOutSysSetDrrPegRefreshRate" :ret :i32 :args ()
+  "sceVideoOutSysSetOverscanRatio" :ret :i32 :args ()
+  "#+ZuoGRI+U-g" :ret :i32 :args ()
+  "#-5AIEU9+11g" :ret :i32 :args ()
+  "#-7inAKRfvfE" :ret :i32 :args ()
+  "#0y3VgFMy99k" :ret :i32 :args ()
+  "#1r0tse0IXgU" :ret :i32 :args ()
+  "#24GHCH4jyzU" :ret :i32 :args ()
+  "#32RkOEsOvQE" :ret :i32 :args ()
+  "#3xrSV8U0Hsg" :ret :i32 :args ()
+  "#7ZOVeum-aAg" :ret :i32 :args ()
+  "#8nnuVJFfTaM" :ret :i32 :args ()
+  "#96hq3WwT3DE" :ret :i32 :args ()
+  "#99wK8O6hGtY" :ret :i32 :args ()
+  "#9ho7J3ihMlg" :ret :i32 :args ()
+  "#9jqDAT2tPAg" :ret :i32 :args ()
+  "#B8siTU85n8M" :ret :i32 :args ()
+  "#BIfepC2zRH4" :ret :i32 :args ()
+  "#DFNafp+tWs8" :ret :i32 :args ()
+  "#Ek7XQBAkFYA" :ret :i32 :args ()
+  "#F3cj7Bea07w" :ret :i32 :args ()
+  "#G0FPxnpizUc" :ret :i32 :args ()
+  "#IQMqDChUkMM" :ret :i32 :args ()
+  "#IkyDS23qu4g" :ret :i32 :args ()
+  "#InORxXcUzR8" :ret :i32 :args ()
+  "#JDjWoYVTvdk" :ret :i32 :args ()
+  "#Ji+6MtHGDHU" :ret :i32 :args ()
+  "#JpVPYbAVxRQ" :ret :i32 :args ()
+  "#KEOpdUvfQHQ" :ret :i32 :args ()
+  "#LMgBlt8J+8A" :ret :i32 :args ()
+  "#M4lTPTxoeN0" :ret :i32 :args ()
+  "#MuM1bZDAvV8" :ret :i32 :args ()
+  "#N0AyfJuu8-w" :ret :i32 :args ()
+  "#NyVCSlocu3k" :ret :i32 :args ()
+  "#OWn+sZtXKbg" :ret :i32 :args ()
+  "#P5a32OulZQk" :ret :i32 :args ()
+  "#P96+z-0vEqs" :ret :i32 :args ()
+  "#QLfXO66LPcI" :ret :i32 :args ()
+  "#RGGakYPkFIo" :ret :i32 :args ()
+  "#UW7CnswVJFQ" :ret :i32 :args ()
+  "#VKBIGfxIuAA" :ret :i32 :args ()
+  "#Wu+K43K3ToE" :ret :i32 :args ()
+  "#XGIE4BsuS6A" :ret :i32 :args ()
+  "#aB6EqO5VB38" :ret :i32 :args ()
+  "#d7eh3psk1J8" :ret :i32 :args ()
+  "#fWJeR0LHh1s" :ret :i32 :args ()
+  "#gQwfLPPIZQ8" :ret :i32 :args ()
+  "#iUybgvm4EPM" :ret :i32 :args ()
+  "#koLWa3yaO-8" :ret :i32 :args ()
+  "#l-NHggThj7U" :ret :i32 :args ()
+  "#nrZ1di4tauc" :ret :i32 :args ()
+  "#oNJ4gsibB6c" :ret :i32 :args ()
+  "#pTxsULu4Nh0" :ret :i32 :args ()
+  "#q9HFykGcuWU" :ret :i32 :args ()
+  "#qWRDqFaC9GE" :ret :i32 :args ()
+  "#rJmjlPlreu4" :ret :i32 :args ()
+  "#spvjek0G4es" :ret :i32 :args ()
+  "#tHObJYt1qSM" :ret :i32 :args ()
+  "#udcfTO7aAyM" :ret :i32 :args ()
+  "#v9gmbZSAovI" :ret :i32 :args ()
+  "#vXMpe7Murfc" :ret :i32 :args ()
+  "#wKJpFhCTrX0" :ret :i32 :args ()
+  "#wZI4fmUJMlw" :ret :i32 :args ()
+  "#xqlbOlrMbBs" :ret :i32 :args ()
+  "#yGMBA0AKcgQ" :ret :i32 :args ()
+  "#yoK0AjkkBkI" :ret :i32 :args ()
+  "#ys239q8VgXY" :ret :i32 :args ())
 
 ;; libSceVideoOutSecondary: these have no known behaviour (the names are unknown)
-(defhle-todo "libSceVideoOutSecondary" "#KJWkt9y7YC4" "#s+isXKLpwS0")
+(defhle-todo "libSceVideoOutSecondary"
+  "#KJWkt9y7YC4" :ret :i32 :args ()
+  "#s+isXKLpwS0" :ret :i32 :args ())

@@ -28,10 +28,10 @@ the one defhle-named gave that name)"
   "defhle-alias of each (NID NAME) of PAIRS"
   `(progn ,@(mapcar (lambda (p) `(defhle-alias ,lib ,(first p) ,(second p))) pairs)))
 
-(defmacro defhle-named (lib nid name params &body body)
-  "defhle of LIB's export NID, NAME its name in the call log"
+(defmacro defhle-named (lib nid name &rest proto-and-body)
+  "defhle of LIB's export NID, NAME its name in the call log; its prototype (a plist) or its params, then its body"
   (setf (hd-name (register-hle lib nid nil)) (format nil "~A ~A" name nid))
-  `(defhle ,lib ,nid ,params ,@body))
+  `(defhle ,lib ,nid ,@proto-and-body))
 
 (defmacro defposix-named (lib nid name params &body body)
   "defhle-named of a POSIX call: BODY's kernel result through posix-ret"

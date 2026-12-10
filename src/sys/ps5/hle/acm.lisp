@@ -44,7 +44,7 @@
   (let ((f nil)) (dotimes (i +acm-contexts+) (when (and (/= c 0) (= (aref *acm-ctx* i) c)) (setq f t))) f))
 
 ;; (*context)
-(defhle "libSceAcm" "sceAcmContextCreate" (ctx)
+(defhle "libSceAcm" "sceAcmContextCreate" :ret :i32 :args ((ctx :addr))
   (if (= ctx 0)
       +acm-error-bad-pointer+
       (let ((s +acm-contexts+))
@@ -57,14 +57,14 @@
               (mem-write 32 ctx id :le)
               0)))))
 
-(defhle "libSceAcm" "sceAcmContextDestroy" (ctx)
+(defhle "libSceAcm" "sceAcmContextDestroy" :ret :i32 :args ((ctx :u32))
   (let ((c (wrap 32 ctx)))
     (if (not (acm-ctx-p c))
         +acm-error-bad-context+
         (progn (dotimes (i +acm-contexts+) (when (= (aref *acm-ctx* i) c) (setf (aref *acm-ctx* i) 0))) 0))))
 
 ;; (context count BatchInfo *infos[] error *batch): every batch is done when started
-(defhle "libSceAcm" "sceAcmBatchStartBuffers" (ctx n infos err batch)
+(defhle "libSceAcm" "sceAcmBatchStartBuffers" :ret :i32 :args ((ctx :u32) (n :u32) (infos :addr) (err :addr) (batch :addr))
   (cond ((or (and (= infos 0) (/= (wrap 32 n) 0)) (= batch 0)) +acm-error-bad-pointer+)
         ((not (acm-ctx-p (wrap 32 ctx))) +acm-error-bad-context+)
         (t (let ((bad nil))
@@ -80,11 +80,11 @@
                    0))))))
 
 ;; (context batch timeout)
-(defhle "libSceAcm" "sceAcmBatchWait" (ctx batch timeout)
+(defhle "libSceAcm" "sceAcmBatchWait" :ret :i32 :args ((ctx :u32) (batch :u32) (timeout :u32))
   (if (acm-ctx-p (wrap 32 ctx)) 0 +acm-error-bad-context+))
 
 ;; (BatchInfo *batch, mode, ReverbInput *input, outputs count, filters[], gains, outputs[])
-(defhle "libSceAcm" "sceAcm_ConvReverb_SharedInput" (batch mode in nout filters gains)
+(defhle "libSceAcm" "sceAcm_ConvReverb_SharedInput" :ret :i32 :args ((batch :addr) (mode :u32) (in :addr) (nout :u32) (filters :addr) (gains :addr) (outputs :addr))
   (let ((outs (stack-arg 0)))
     (if (or (= batch 0) (/= (wrap 32 mode) 1) (= in 0) (= filters 0))
         +acm-error-bad-pointer+

@@ -89,31 +89,31 @@
 (define-agc-size "sceAgcDcbStallCommandBufferParserGetSize" 8)
 
 ;; the indirect register sets (count): 5 dwords whatever the count
-(defhle "libSceAgc" "sceAgcDcbSetCxRegistersIndirectGetSize" (n) (progn n 20))
-(defhle "libSceAgc" "sceAgcDcbSetShRegistersIndirectGetSize" (n) (progn n 20))
-(defhle "libSceAgc" "sceAgcDcbSetUcRegistersIndirectGetSize" (n) (progn n 20))
+(defhle "libSceAgc" "sceAgcDcbSetCxRegistersIndirectGetSize" :ret :u32 :args ((n :u32)) (progn n 20))
+(defhle "libSceAgc" "sceAgcDcbSetShRegistersIndirectGetSize" :ret :u32 :args ((n :u32)) (progn n 20))
+(defhle "libSceAgc" "sceAgcDcbSetUcRegistersIndirectGetSize" :ret :u32 :args ((n :u32)) (progn n 20))
 
 ;; the direct register lists (count): 3 dwords a register (a 32-bit byte count, wrapping)
-(defhle "libSceAgc" "sceAgcCbSetShRegistersDirectGetSize" (n) (wrap 32 (* 12 (logand n #xFFFFFFFF))))
-(defhle "libSceAgc" "sceAgcCbSetUcRegistersDirectGetSize" (n) (wrap 32 (* 12 (logand n #xFFFFFFFF))))
+(defhle "libSceAgc" "sceAgcCbSetShRegistersDirectGetSize" :ret :u32 :args ((n :u32)) (wrap 32 (* 12 (logand n #xFFFFFFFF))))
+(defhle "libSceAgc" "sceAgcCbSetUcRegistersDirectGetSize" :ret :u32 :args ((n :u32)) (wrap 32 (* 12 (logand n #xFFFFFFFF))))
 ;; a UCONFIG range (values): the header, the offset, the values
-(defhle "libSceAgc" "sceAgcCbSetUcRegisterRangeDirectGetSize" (n) (wrap 32 (* 4 (+ (logand n #xFFFFFFFF) 2))))
+(defhle "libSceAgc" "sceAgcCbSetUcRegisterRangeDirectGetSize" :ret :u32 :args ((n :u32)) (wrap 32 (* 4 (+ (logand n #xFFFFFFFF) 2))))
 
 ;; (event type): 16 for the two events #x38 and #x39 (their EVENT_WRITE has an address), else 8
-(defhle "libSceAgc" "sceAgcDcbEventWriteGetSize" (ev) (if (= (logand ev #xFE) #x38) 16 8))
+(defhle "libSceAgc" "sceAgcDcbEventWriteGetSize" :ret :u64 :args ((ev :u8)) (if (= (logand ev #xFE) #x38) 16 8))
 ;; (dwords): WRITE_DATA's 4 dwords and the data
-(defhle "libSceAgc" "sceAgcDcbWriteDataGetSize" (n) (wrap 32 (+ (* 4 (logand n #xFFFFFFFF)) 16)))
+(defhle "libSceAgc" "sceAgcDcbWriteDataGetSize" :ret :u32 :args ((n :u32)) (wrap 32 (+ (* 4 (logand n #xFFFFFFFF)) 16)))
 ;; (size: 0 a 32-bit wait, 1 a 64-bit one): the tags and WAIT_REG_MEM(_64): 14 or 16 dwords, else 0
 (defun agc-wait-on-address-size (size)
   (declare (type u64 size))
   (case (logand size #xFFFFFFFF) (0 56) (1 64) (t 0)))
-(defhle "libSceAgc" "sceAgcDcbWaitOnAddressGetSize" (size) (agc-wait-on-address-size size))
-(defhle "libSceAgc" "sceAgcAcbWaitOnAddressGetSize" (size) (agc-wait-on-address-size (logand size #xFF)))
+(defhle "libSceAgc" "sceAgcDcbWaitOnAddressGetSize" :ret :u32 :args ((size :u32)) (agc-wait-on-address-size size))
+(defhle "libSceAgc" "sceAgcAcbWaitOnAddressGetSize" :ret :u64 :args ((size :u32)) (agc-wait-on-address-size (logand size #xFF)))
 ;; (query type): 0 (occlusion) 16, 1 (with the per-RB pipeline stats) #x120, others 0 [ANYPS5 only]
-(defhle "libSceAgc" "sceAgcDcbBeginOcclusionQueryGetSize" (type)
+(defhle "libSceAgc" "sceAgcDcbBeginOcclusionQueryGetSize" :ret :u32 :args ((type :i32))
   (case (logand type #xFFFFFFFF) (0 #x10) (1 #x120) (t 0)))
 ;; (operation): 0 clear 5 dwords, 1 push and 2 pop 27, 3 push-and-clear 32, others 0
-(defhle "libSceAgc" "sceAgcDcbContextStateOpGetSize" (op)
+(defhle "libSceAgc" "sceAgcDcbContextStateOpGetSize" :ret :u64 :args ((op :u32))
   (case (logand op #xFFFFFFFF) (0 20) ((1 2) 108) (3 128) (t 0)))
 
 ;;; ---- packet info ---------------------------------------------------------------------------------
@@ -122,14 +122,14 @@
 (defun agc-packet-dwords (h)
   (declare (type u64 h))
   (if (= (logand h #x3FFFFF00) #x3FFF1000) 1 (+ (ldb (byte 14 16) h) 2)))
-(defhle "libSceAgc" "sceAgcGetPacketSize" (cmd) (agc-packet-dwords (mem-read 32 cmd :le)))
+(defhle "libSceAgc" "sceAgcGetPacketSize" :ret :u32 :args ((cmd :addr)) (agc-packet-dwords (mem-read 32 cmd :le)))
 
 ;; (u32 **addr, packet, type): agcdcb.lisp's AGC-PAYLOAD-ADDRESS
-(defhle "libSceAgc" "sceAgcGetDataPacketPayloadAddress" (out cmd type) (agc-payload-address out cmd type))
+(defhle "libSceAgc" "sceAgcGetDataPacketPayloadAddress" :ret :i32 :args ((out :addr) (cmd :addr) (type :i32)) (agc-payload-address out cmd type))
 
 ;; (MemoryRange {u64 base, u64 size} *, packet, type) -> 0: that payload and its bytes (the count's
 ;; dwords; type 0 one more)
-(defhle "libSceAgc" "sceAgcGetDataPacketPayloadRange" (range cmd type)
+(defhle "libSceAgc" "sceAgcGetDataPacketPayloadRange" :ret :i32 :args ((range :addr) (cmd :addr) (type :i32))
   (let* ((h (mem-read 32 cmd :le)) (bytes (* 4 (ldb (byte 14 16) h))))
     (cond ((/= (logand type #xFFFFFFFF) 0)
            (mem-write 64 range (+ cmd 8) :le) (mem-write 64 (+ range 8) bytes :le))
@@ -141,13 +141,13 @@
 ;;; ---- predication ---------------------------------------------------------------------------------
 
 ;; (packet, predication) -> 0: the header's bit 0 is 1 when the (u8) predication is 1
-(defhle "libSceAgc" "sceAgcSetPacketPredication" (cmd pred)
+(defhle "libSceAgc" "sceAgcSetPacketPredication" :ret :i32 :args ((cmd :addr) (pred :u32))
   (agc-set-dw cmd 0 #xFFFFFFFE (if (= (logand pred #xFF) 1) 1 0)))
 
 ;; (start, end, predication) -> 0: the same for every packet from START up to END. A type-2 filler
 ;; dword or a one-dword NOP is one dword long [ANYPS5]; a type-0 or type-1 header stops the walk, an
 ;; invalid packet
-(defhle "libSceAgc" "sceAgcSetRangePredication" (start end pred)
+(defhle "libSceAgc" "sceAgcSetRangePredication" :ret :i32 :args ((start :addr) (end :addr) (pred :u32))
   (let ((p start) (bit (if (= (logand pred #xFF) 1) 1 0)) (r 0))
     (loop while (< p end) do
       (let* ((h (mem-read 32 p :le)) (type (ldb (byte 2 30) h)))
@@ -160,7 +160,7 @@
 ;;; ---- patches -------------------------------------------------------------------------------------
 
 ;; (ACQUIRE_MEM packet, engine): dword 1's bit 31 (0 the micro engine, 1 the prefetch parser)
-(defhle "libSceAgc" "sceAgcAcquireMemSetEngine" (cmd engine)
+(defhle "libSceAgc" "sceAgcAcquireMemSetEngine" :ret :i32 :args ((cmd :addr) (engine :u8))
   (if (= (agc-op cmd) +pm4-op-acquire-mem+)
       (agc-set-dw cmd 1 #x7FFFFFFF (ash (logand engine 1) 31))
       +agc-error-invalid-packet+))
@@ -172,8 +172,8 @@
   (if (= (agc-op cmd) +pm4-op-rewind+)
       (agc-set-dw cmd 1 #x7FFFFFFF (ash (logand state 1) 31))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcRewindPatchSetRewindState" (cmd state) (agc-rewind-patch cmd (logand state #xFF)))
-(defhle "libSceAgc" "sceAgcAsyncRewindPatchSetRewindState" (cmd state) (agc-rewind-patch cmd (logand state #xFF)))
+(defhle "libSceAgc" "sceAgcRewindPatchSetRewindState" :ret :i32 :args ((cmd :addr) (state :u8)) (agc-rewind-patch cmd (logand state #xFF)))
+(defhle "libSceAgc" "sceAgcAsyncRewindPatchSetRewindState" :ret :i32 :args ((cmd :addr) (state :u8)) (agc-rewind-patch cmd (logand state #xFF)))
 
 ;; (COND_EXEC packet, command address): dwords 1-2, dword 1's bits 1:0 kept
 (defun agc-cond-exec-address (cmd addr)
@@ -181,8 +181,8 @@
   (if (= (agc-op cmd) +pm4-op-cond-exec+)
       (progn (agc-set-dw cmd 1 3 addr) (agc-set-dw cmd 2 0 (ash addr -32)))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcCondExecPatchSetCommandAddress" (cmd addr) (agc-cond-exec-address cmd addr))
-(defhle "libSceAgc" "sceAgcAsyncCondExecPatchSetCommandAddress" (cmd addr) (agc-cond-exec-address cmd addr))
+(defhle "libSceAgc" "sceAgcCondExecPatchSetCommandAddress" :ret :i32 :args ((cmd :addr) (addr :addr)) (agc-cond-exec-address cmd addr))
+(defhle "libSceAgc" "sceAgcAsyncCondExecPatchSetCommandAddress" :ret :i32 :args ((cmd :addr) (addr :addr)) (agc-cond-exec-address cmd addr))
 
 ;; (COND_EXEC packet, end of the conditional dwords): their count (from past the 5-dword packet) in
 ;; dword 4's 13:0
@@ -191,20 +191,20 @@
   (if (= (agc-op cmd) +pm4-op-cond-exec+)
       (agc-set-dw cmd 4 #xFFFFC000 (- (ash (wrap 32 (- end cmd)) -2) 5))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcCondExecPatchSetEnd" (cmd end) (agc-cond-exec-end cmd end))
-(defhle "libSceAgc" "sceAgcAsyncCondExecPatchSetEnd" (cmd end) (agc-cond-exec-end cmd end))
+(defhle "libSceAgc" "sceAgcCondExecPatchSetEnd" :ret :i32 :args ((cmd :addr) (end :addr)) (agc-cond-exec-end cmd end))
+(defhle "libSceAgc" "sceAgcAsyncCondExecPatchSetEnd" :ret :i32 :args ((cmd :addr) (end :addr)) (agc-cond-exec-end cmd end))
 
 ;; (WRITE_DATA packet, ...): the compute queue's address (no alignment asked), the destination
 ;; (graphics: bit 0 in dword 1's 30, bits 4:1 at 11:8; compute: 4 bits at 11:8), the cache policy 26:25
-(defhle "libSceAgc" "sceAgcAsyncWriteDataPatchSetAddressOrOffset" (cmd addr)
+(defhle "libSceAgc" "sceAgcAsyncWriteDataPatchSetAddressOrOffset" :ret :i32 :args ((cmd :addr) (addr :u64))
   (if (= (agc-op cmd) +pm4-op-write-data+)
       (progn (agc-set-dw cmd 2 0 addr) (agc-set-dw cmd 3 0 (ash addr -32)))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcWriteDataPatchSetDst" (cmd dst)
+(defhle "libSceAgc" "sceAgcWriteDataPatchSetDst" :ret :i32 :args ((cmd :addr) (dst :u8))
   (if (= (agc-op cmd) +pm4-op-write-data+)
       (agc-set-dw cmd 1 #xBFFFF0FF (logior (ash (logand dst 1) 30) (ash (logand dst #x1E) 7)))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcAsyncWriteDataPatchSetDst" (cmd dst)
+(defhle "libSceAgc" "sceAgcAsyncWriteDataPatchSetDst" :ret :i32 :args ((cmd :addr) (dst :u8))
   (if (= (agc-op cmd) +pm4-op-write-data+)
       (agc-set-dw cmd 1 #xFFFFF0FF (ash (logand dst #xF) 8))
       +agc-error-invalid-packet+))
@@ -213,8 +213,8 @@
   (if (= (agc-op cmd) +pm4-op-write-data+)
       (agc-set-dw cmd 1 #xF9FFFFFF (ash (logand policy 3) 25))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcWriteDataPatchSetCachePolicy" (cmd policy) (agc-write-data-policy cmd policy))
-(defhle "libSceAgc" "sceAgcAsyncWriteDataPatchSetCachePolicy" (cmd policy) (agc-write-data-policy cmd policy))
+(defhle "libSceAgc" "sceAgcWriteDataPatchSetCachePolicy" :ret :i32 :args ((cmd :addr) (policy :u8)) (agc-write-data-policy cmd policy))
+(defhle "libSceAgc" "sceAgcAsyncWriteDataPatchSetCachePolicy" :ret :i32 :args ((cmd :addr) (policy :u8)) (agc-write-data-policy cmd policy))
 
 ;; (DMA_DATA packet, address): the destination in dwords 4-5, the source (or immediate) in 2-3
 (defun agc-dma-patch (cmd i v)
@@ -222,12 +222,12 @@
   (if (= (agc-op cmd) +pm4-op-dma-data+)
       (progn (agc-set-dw cmd i 0 v) (agc-set-dw cmd (+ i 1) 0 (ash v -32)))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcDmaDataPatchSetDstAddressOrOffset" (cmd addr) (agc-dma-patch cmd 4 addr))
-(defhle "libSceAgc" "sceAgcDmaDataPatchSetSrcAddressOrOffsetOrImmediate" (cmd addr) (agc-dma-patch cmd 2 addr))
+(defhle "libSceAgc" "sceAgcDmaDataPatchSetDstAddressOrOffset" :ret :i32 :args ((cmd :addr) (addr :u64)) (agc-dma-patch cmd 4 addr))
+(defhle "libSceAgc" "sceAgcDmaDataPatchSetSrcAddressOrOffsetOrImmediate" :ret :i32 :args ((cmd :addr) (addr :u64)) (agc-dma-patch cmd 2 addr))
 
 ;; (jump packet: INDIRECT_BUFFER, target, dwords): the target with dword 1's bits 1:0 kept, the count
 ;; in dword 3's 19:0 (the cache policy and the rest kept)
-(defhle "libSceAgc" "sceAgcJumpPatchSetTarget" (cmd target size)
+(defhle "libSceAgc" "sceAgcJumpPatchSetTarget" :ret :i32 :args ((cmd :addr) (target :addr) (size :u32))
   (if (= (agc-op cmd) +pm4-op-indirect-buffer+)
       (progn (agc-set-dw cmd 1 3 target) (agc-set-dw cmd 2 0 (ash target -32))
              (agc-set-dw cmd 3 #xFFF00000 size))
@@ -248,13 +248,13 @@
                  (agc-set-dw cmd (+ i 2) #xFFF00000 size)
                  (agc-set-dw cmd (+ i 2) #xCFF00000 (logior (logand size #xFFFFF) (ash (logand policy 3) 28)))))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcBranchPatchSetThenTarget" (cmd target size) (agc-branch-target cmd 8 4 target size))
-(defhle "libSceAgc" "sceAgcBranchPatchSetElseTarget" (cmd target size) (agc-branch-target cmd 11 4 target size))
-(defhle "libSceAgc" "sceAgcBranchPatchSetThenTarget_0300" (cmd policy target size)
+(defhle "libSceAgc" "sceAgcBranchPatchSetThenTarget" :ret :i32 :args ((cmd :addr) (target :addr) (size :u32)) (agc-branch-target cmd 8 4 target size))
+(defhle "libSceAgc" "sceAgcBranchPatchSetElseTarget" :ret :i32 :args ((cmd :addr) (target :addr) (size :u32)) (agc-branch-target cmd 11 4 target size))
+(defhle "libSceAgc" "sceAgcBranchPatchSetThenTarget_0300" :ret :i32 :args ((cmd :addr) (policy :u8) (target :addr) (size :u32))
   (agc-branch-target cmd 8 (logand policy 3) target size))
-(defhle "libSceAgc" "sceAgcBranchPatchSetElseTarget_0300" (cmd policy target size)
+(defhle "libSceAgc" "sceAgcBranchPatchSetElseTarget_0300" :ret :i32 :args ((cmd :addr) (policy :u8) (target :addr) (size :u32))
   (agc-branch-target cmd 11 (logand policy 3) target size))
-(defhle "libSceAgc" "sceAgcBranchPatchSetCompareAddress" (cmd addr)
+(defhle "libSceAgc" "sceAgcBranchPatchSetCompareAddress" :ret :i32 :args ((cmd :addr) (addr :addr))
   (if (agc-branch-p cmd)
       (progn (agc-set-dw cmd 2 7 addr) (agc-set-dw cmd 3 0 (ash addr -32)))
       +agc-error-invalid-packet+))
@@ -263,19 +263,19 @@
 ;; (an interrupt alone) or the data select (31:29) is 5 (GDS); the cache actions (GCR_CNTL) in dword
 ;; 1's 23:12, where a GL2 invalidate (bits 9:8 = 1) also gets its writeback (bit 9) [ANYPS5 only]; the
 ;; event type in 5:0 with its index in 11:8 (6 for #x2F and up, else 5) [ANYPS5 only]
-(defhle "libSceAgc" "sceAgcQueueEndOfPipeActionPatchData" (cmd data)
+(defhle "libSceAgc" "sceAgcQueueEndOfPipeActionPatchData" :ret :i32 :args ((cmd :addr) (data :u64))
   (if (= (agc-op cmd) +pm4-op-release-mem+)
       (let ((d2 (mem-read 32 (+ cmd 8) :le)))
         (unless (or (= (ldb (byte 3 24) d2) 4) (= (ldb (byte 3 29) d2) 5))
           (agc-set-dw cmd 5 0 data) (agc-set-dw cmd 6 0 (ash data -32)))
         0)
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcQueueEndOfPipeActionPatchGcrCntl" (cmd gcr)
+(defhle "libSceAgc" "sceAgcQueueEndOfPipeActionPatchGcrCntl" :ret :i32 :args ((cmd :addr) (gcr :u16))
   (if (= (agc-op cmd) +pm4-op-release-mem+)
       (let ((g (logand gcr #xFFF)))
         (agc-set-dw cmd 1 #xFF000FFF (ash (if (= (logand g #x300) #x100) (logior g #x200) g) 12)))
       +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcQueueEndOfPipeActionPatchType" (cmd action)
+(defhle "libSceAgc" "sceAgcQueueEndOfPipeActionPatchType" :ret :i32 :args ((cmd :addr) (action :u8))
   (if (= (agc-op cmd) +pm4-op-release-mem+)
       (let ((a (logand action #x3F)))
         (agc-set-dw cmd 1 #xFFFFF0C0 (logior a (ash (if (>= a #x2F) 6 5) 8))))
@@ -285,19 +285,19 @@
 (defun agc-indirect-patch-count (cmd n op)
   (declare (type u64 cmd n op))
   (if (= (agc-op cmd) op) (agc-set-dw cmd 4 #xFFFFC000 n) +agc-error-invalid-packet+))
-(defhle "libSceAgc" "sceAgcSetCxRegIndirectPatchSetNumRegisters" (cmd n) (agc-indirect-patch-count cmd n #x9F))
-(defhle "libSceAgc" "sceAgcSetShRegIndirectPatchSetNumRegisters" (cmd n) (agc-indirect-patch-count cmd n #x63))
-(defhle "libSceAgc" "sceAgcSetUcRegIndirectPatchSetNumRegisters" (cmd n) (agc-indirect-patch-count cmd n #x64))
+(defhle "libSceAgc" "sceAgcSetCxRegIndirectPatchSetNumRegisters" :ret :i32 :args ((cmd :addr) (n :u32)) (agc-indirect-patch-count cmd n #x9F))
+(defhle "libSceAgc" "sceAgcSetShRegIndirectPatchSetNumRegisters" :ret :i32 :args ((cmd :addr) (n :u32)) (agc-indirect-patch-count cmd n #x63))
+(defhle "libSceAgc" "sceAgcSetUcRegIndirectPatchSetNumRegisters" :ret :i32 :args ((cmd :addr) (n :u32)) (agc-indirect-patch-count cmd n #x64))
 
 ;; the waits AgcDcbWaitRegMem writes (agcdcb.lisp's AGC-WAIT-OF finds the WAIT_REG_MEM between its
 ;; tags): the compare function in its dword 1's 2:0, the reference's low dword in dword 4, the mask's
 ;; low dword in dword 5 (32-bit) or 6 (64-bit)
-(defhle "libSceAgc" "sceAgcWaitRegMemPatchCompareFunction" (cmd f)
+(defhle "libSceAgc" "sceAgcWaitRegMemPatchCompareFunction" :ret :i32 :args ((cmd :addr) (f :u8))
   (let ((w (agc-wait-of cmd)))
     (if (= w 0) +agc-error-invalid-packet+ (agc-set-dw w 1 #xFFFFFFF8 (logand f 7)))))
-(defhle "libSceAgc" "sceAgcWaitRegMemPatchReference" (cmd ref)
+(defhle "libSceAgc" "sceAgcWaitRegMemPatchReference" :ret :i32 :args ((cmd :addr) (ref :u32))
   (let ((w (agc-wait-of cmd)))
     (if (= w 0) +agc-error-invalid-packet+ (agc-set-dw w 4 0 ref))))
-(defhle "libSceAgc" "sceAgcWaitRegMemPatchMask" (cmd mask)
+(defhle "libSceAgc" "sceAgcWaitRegMemPatchMask" :ret :i32 :args ((cmd :addr) (mask :u32))
   (let ((w (agc-wait-of cmd)))
     (if (= w 0) +agc-error-invalid-packet+ (agc-set-dw w (if (= (agc-op w) #x3C) 5 6) 0 mask))))

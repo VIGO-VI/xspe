@@ -19,33 +19,33 @@
 
 ;; SceSystemServiceStatus: event count, then flags (the system UI over the game, in the background, ...):
 ;; all 0
-(defhle "libSceSystemService" "sceSystemServiceGetStatus" (out)
+(defhle "libSceSystemService" "sceSystemServiceGetStatus" :ret :i32 :args ((out :addr))
   (dotimes (i 8) (mem-write 64 (+ out (* 8 i)) 0 :le))
   (dotimes (i 9) (mem-write 64 (+ out 64 (* 8 i)) 0 :le))
   0)
 ;; SceSystemServiceDisplaySafeAreaInfo: the ratio (float) of the screen the game may use, then 128
 ;; reserved bytes: the whole screen (1.0), as shadPS4's systemservice.cpp. Unity asks it every frame and
 ;; reads its ratio whatever the call returned
-(defhle "libSceSystemService" "sceSystemServiceGetDisplaySafeAreaInfo" (info)
+(defhle "libSceSystemService" "sceSystemServiceGetDisplaySafeAreaInfo" :ret :i32 :args ((info :addr))
   (if (= info 0)
       #x80A10003                         ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER
       (progn (guest-zero (wrap 32 info) 132)
              (mem-write 32 info #x3F800000 :le)
              0)))
 ;; no system event (resume, on-screen keyboard closed, ...) ever comes
-(defhle "libSceSystemService" "sceSystemServiceReceiveEvent" (event)
+(defhle "libSceSystemService" "sceSystemServiceReceiveEvent" :ret :i32 :args ((event :addr))
   (if (= event 0) #x80A10003 #x80A10004))   ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER, _NO_EVENT
-(defhle "libSceSystemService" "sceSystemServiceHideSplashScreen" () 0)
+(defhle "libSceSystemService" "sceSystemServiceHideSplashScreen" :ret :i32 :args () 0)
 ;; (bool *skip): whether the game may skip its notice screen; KytyPS5 answers its configuration
 ;; [KYTYPS5]; here true, the notice taken as seen (*unverified* as the console's default; [ANYPS5] has
 ;; false until sceSystemServiceSetNoticeScreenSkipFlag)
 (defconstant +ss-error-parameter+ #x80A10003)
 (declaim (type u8 *notice-skip*))
 (defparameter *notice-skip* 1)
-(defhle "libSceSystemService" "sceSystemServiceGetNoticeScreenSkipFlag" (out)
+(defhle "libSceSystemService" "sceSystemServiceGetNoticeScreenSkipFlag" :ret :i32 :args ((out :addr))
   (if (= out 0) +ss-error-parameter+ (progn (mem-write 8 out *notice-skip*) 0)))
-(defhle "libSceSystemService" "sceSystemServiceSetNoticeScreenSkipFlag" () (setq *notice-skip* 1) 0)
-(defhle "libSceSystemService" "sceSystemServiceDisableNoticeScreenSkipFlagAutoSet" () 0)
+(defhle "libSceSystemService" "sceSystemServiceSetNoticeScreenSkipFlag" :ret :i32 :args () (setq *notice-skip* 1) 0)
+(defhle "libSceSystemService" "sceSystemServiceDisableNoticeScreenSkipFlagAutoSet" :ret :i32 :args () 0)
 ;; The rest of what a PS5 game asks of the system service, as [ANYPS5] core/libs/prx/
 ;; libSceSystemService/Export.cpp and [KYTYPS5] src/libs/libSystemService.cpp answer it: an abnormal
 ;; end reported (to nobody), the power tick (the screen never dims), the controller settings, a
@@ -54,20 +54,20 @@
 ;; the mode at 8, the user (-1: none) at 12, the target account (u64) at 16. The HDR tone-map
 ;; luminance (three floats: the full frame's maximum, the maximum, the minimum) of an SDR display:
 ;; 100, 100 and 0 nits
-(defhle "libSceSystemService" "sceSystemServiceReportAbnormalTermination" (info) 0)
-(defhle "libSceSystemService" "sceSystemServicePowerTick" () 0)
-(defhle "libSceSystemService" "sceSystemServiceShowControllerSettings" () 0)
-(defhle "libSceSystemService" "sceSystemServiceOpenChallengeActivity" () 0)
-(defhle "libSceSystemService" "sceSystemServiceOpenTournamentOccurrence" (param) 0)
-(defhle "libSceSystemService" "sceSystemServiceInitializePlayerDialogParam" (param)
+(defhle "libSceSystemService" "sceSystemServiceReportAbnormalTermination" :ret :i32 :args ((info :addr)) 0)
+(defhle "libSceSystemService" "sceSystemServicePowerTick" :ret :i32 :args () 0)
+(defhle "libSceSystemService" "sceSystemServiceShowControllerSettings" :ret :i32 :args () 0)
+(defhle "libSceSystemService" "sceSystemServiceOpenChallengeActivity" :ret :i32 :args () 0)
+(defhle "libSceSystemService" "sceSystemServiceOpenTournamentOccurrence" :ret :i32 :args ((param :addr)) 0)
+(defhle "libSceSystemService" "sceSystemServiceInitializePlayerDialogParam" :ret :void :args ((param :addr))
   (when (/= param 0)
     (guest-zero (wrap 32 param) 64)
     (mem-write 64 param 64 :le)
     (mem-write 32 (+ param 12) #xFFFFFFFF :le))
   0)
-(defhle "libSceSystemService" "sceSystemServiceLaunchPlayerDialog" (param)
+(defhle "libSceSystemService" "sceSystemServiceLaunchPlayerDialog" :ret :i32 :args ((param :addr))
   (if (= param 0) +ss-error-parameter+ 0))
-(defhle "libSceSystemService" "sceSystemServiceGetHdrToneMapLuminance" (lum)
+(defhle "libSceSystemService" "sceSystemServiceGetHdrToneMapLuminance" :ret :i32 :args ((lum :addr))
   (if (= lum 0)
       +ss-error-parameter+
       (progn (mem-write 32 lum #x42C80000 :le) (mem-write 32 (+ lum 4) #x42C80000 :le)
@@ -83,16 +83,16 @@
                   ": another program is not run, the run stops")
              (setq *cpu-stopped* 1 *exit-code* 0)
              0)))
-(defhle "libSceSystemService" "sceSystemServiceLoadExec" (path argv) (ss-load-exec path))
+(defhle "libSceSystemService" "sceSystemServiceLoadExec" :ret :i32 :args ((path :addr) (argv :addr)) (ss-load-exec path))
 
-(defhle "libSceSystemService" "sceSystemServiceDisableMusicPlayer" () 0)
-(defhle "libSceSystemService" "sceSystemServiceReenableMusicPlayer" () 0)
+(defhle "libSceSystemService" "sceSystemServiceDisableMusicPlayer" :ret :i32 :args () 0)
+(defhle "libSceSystemService" "sceSystemServiceReenableMusicPlayer" :ret :i32 :args () 0)
 ;; parameters (OrbisSystemServiceParamId): language 1 (English, United States), date format 0, time
 ;; format 0 (12 hours), time zone 0, summer time 0, game parental level 0, the enter button 1 (cross)
-(defhle "libSceSystemService" "sceSystemServiceParamGetInt" (id out)
+(defhle "libSceSystemService" "sceSystemServiceParamGetInt" :ret :i32 :args ((id :i32) (out :addr))
   (mem-write 32 out (case id (1 1) (1000 1) (t 0)) :le)
   0)
-(defhle "libSceSystemService" "sceSystemServiceParamGetString" (id buf size)
+(defhle "libSceSystemService" "sceSystemServiceParamGetString" :ret :i32 :args ((id :i32) (buf :addr) (size :usize))
   (when (>= size 1) (mem-write 8 buf 0))
   0)
 
@@ -138,28 +138,28 @@
 (defmacro define-ss-answer (lib value &rest names)
   `(progn ,@(mapcar (lambda (n) `(defhle ,lib ,n () ,value)) names)))
 
-(defhle "libSceSystemService" "sceSystemServiceGetAppIdOfRunningBigApp" () +ss-app-id+)
-(defhle "libSceSystemService" "sceSystemServiceGetAppId" (title) (ss-app-id title))
-(defhle "libSceSystemService" "sceSystemServiceGetAppTitleId" (app buf)
+(defhle "libSceSystemService" "sceSystemServiceGetAppIdOfRunningBigApp" :ret :i32 :args () +ss-app-id+)
+(defhle "libSceSystemService" "sceSystemServiceGetAppId" :ret :i32 :args ((title :addr)) (ss-app-id title))
+(defhle "libSceSystemService" "sceSystemServiceGetAppTitleId" :ret :i32 :args ((app :i32) (buf :addr))
   (if (or (/= (wrap 32 app) +ss-app-id+) (= buf 0)) +ss-error-parameter+ (progn (ss-title-put buf) 0)))
-(defhle "libSceSystemService" "sceSystemServiceGetMainAppTitleId" (buf)
+(defhle "libSceSystemService" "sceSystemServiceGetMainAppTitleId" :ret :i32 :args ((buf :addr))
   (if (= buf 0) +ss-error-parameter+ (progn (ss-title-put buf) 0)))
-(defhle "libSceSystemService" "sceSystemServiceGetAppCategoryType" (app out)
+(defhle "libSceSystemService" "sceSystemServiceGetAppCategoryType" :ret :i32 :args ((app :i32) (out :addr))
   (cond ((= out 0) +ss-error-parameter+)
         ((/= (wrap 32 app) +ss-app-id+) +lnc-error-game-process+)
         (t (mem-write 32 out +ss-category+ :le) 0)))
 
 ;;; ---- launch and process utilities (sceLncUtil*) ------------------------------------------------------
 
-(defhle "libSceSystemService" "sceLncUtilInitialize" () (setq *lnc-init* 1) 0)
-(defhle "libSceSystemService" "sceLncUtilGetAppId" (title)
+(defhle "libSceSystemService" "sceLncUtilInitialize" :ret :i32 :args () (setq *lnc-init* 1) 0)
+(defhle "libSceSystemService" "sceLncUtilGetAppId" :ret :i32 :args ((title :addr))
   (cond ((= title 0) #xFFFFFFFF)
         ((= *lnc-init* 0) +lnc-error-not-initialized+)
         (t (ss-app-id title))))
-(defhle "libSceSystemService" "sceLncUtilGetAppIdOfRunningBigApp" () +ss-app-id+)
-(defhle "libSceSystemService" "sceLncUtilGetAppTitleId" (app buf)
+(defhle "libSceSystemService" "sceLncUtilGetAppIdOfRunningBigApp" :ret :i32 :args () +ss-app-id+)
+(defhle "libSceSystemService" "sceLncUtilGetAppTitleId" :ret :i32 :args ((app :i32) (buf :addr))
   (if (or (/= (wrap 32 app) +ss-app-id+) (= buf 0)) +ss-error-parameter+ (progn (ss-title-put buf) 0)))
-(defhle "libSceSystemService" "sceLncUtilGetAppCategoryType" (app out)
+(defhle "libSceSystemService" "sceLncUtilGetAppCategoryType" :ret :i32 :args ((app :i32) (out :addr))
   (if (or (= out 0) (/= (wrap 32 app) +ss-app-id+))
       +lnc-error-invalid-argument+
       (progn (mem-write 32 out +ss-category+ :le) 0)))
@@ -170,8 +170,8 @@
         ((= *lnc-init* 0) +lnc-error-not-initialized+)
         ((= (wrap 32 capacity) 0) (mem-write 32 count 0 :le) 0)
         (t (mem-write 32 ids +ss-app-id+ :le) (mem-write 32 count 1 :le) 0)))
-(defhle "libSceSystemService" "sceLncUtilGetAppIdListOfBigApp" (ids capacity count) (lnc-big-apps ids capacity count))
-(defhle "libSceSystemService" "sceSystemServiceGetAppIdListOfBigApp" (ids capacity count)
+(defhle "libSceSystemService" "sceLncUtilGetAppIdListOfBigApp" :ret :i32 :args ((ids :addr) (capacity :u32) (count :addr)) (lnc-big-apps ids capacity count))
+(defhle "libSceSystemService" "sceSystemServiceGetAppIdListOfBigApp" :ret :i32 :args ((ids :addr) (capacity :u32) (count :addr))
   (lnc-big-apps ids capacity count))
 ;; (app *user): the user who launched the application
 (defun lnc-launched-user (app out)
@@ -179,12 +179,12 @@
   (if (or (= out 0) (/= (wrap 32 app) +ss-app-id+))
       +lnc-error-invalid-argument+
       (progn (mem-write 32 out +user-id+ :le) 0)))
-(defhle "libSceSystemService" "sceLncUtilGetAppLaunchedUser" (app out) (lnc-launched-user app out))
-(defhle "libSceSystemService" "sceSystemServiceGetAppLaunchedUser" (app out) (lnc-launched-user app out))
-(defhle "libSceSystemService" "sceShellCoreUtilGetUserFocus" (app out)
+(defhle "libSceSystemService" "sceLncUtilGetAppLaunchedUser" :ret :i32 :args ((app :i32) (out :addr)) (lnc-launched-user app out))
+(defhle "libSceSystemService" "sceSystemServiceGetAppLaunchedUser" :ret :i32 :args ((app :i32) (out :addr)) (lnc-launched-user app out))
+(defhle "libSceSystemService" "sceShellCoreUtilGetUserFocus" :ret :i32 :args ((app :i32) (out :addr))
   (if (= out 0) +shell-error-invalid-argument+ (lnc-launched-user app out)))
 ;; (title bool*): whether that title runs
-(defhle "libSceSystemService" "sceLncUtilIsAppLaunched" (title out)
+(defhle "libSceSystemService" "sceLncUtilIsAppLaunched" :ret :i32 :args ((title :addr) (out :addr))
   (cond ((or (= title 0) (= out 0)) +lnc-error-invalid-argument+)
         ((= *lnc-init* 0) +lnc-error-not-initialized+)
         (t (mem-write 8 out (if (title-running-p title) 1 0)) 0)))
@@ -194,9 +194,9 @@
   (if (or (= out 0) (/= (wrap 32 app) +ss-app-id+))
       +lnc-error-invalid-argument+
       (progn (mem-write 8 out 0) 0)))
-(defhle "libSceSystemService" "sceLncUtilIsAppSuspended" (app out) (lnc-app-flag app out))
-(defhle "libSceSystemService" "sceSystemServiceIsAppSuspended" (app out) (lnc-app-flag app out))
-(defhle "libSceSystemService" "sceLncUtilIsSpeculativeLaunch" (app out) (lnc-app-flag app out))
+(defhle "libSceSystemService" "sceLncUtilIsAppSuspended" :ret :i32 :args ((app :i32) (out :addr)) (lnc-app-flag app out))
+(defhle "libSceSystemService" "sceSystemServiceIsAppSuspended" :ret :i32 :args ((app :i32) (out :addr)) (lnc-app-flag app out))
+(defhle "libSceSystemService" "sceLncUtilIsSpeculativeLaunch" :ret :i32 :args ((app :i32) (out :addr)) (lnc-app-flag app out))
 (define-ss-status "libSceSystemService" "sceLncUtilIsPs2Emu" +lnc-error-invalid-argument+)
 (define-ss-answer "libSceSystemService" 0
   "sceLncUtilIsShellUiFgAndGameBgCpuMode" "sceSystemServiceIsShellUiFgAndGameBgCpuMode"
@@ -210,17 +210,17 @@
       (progn (say 0 "systemservice: the application is killed, the run stops")
              (setq *cpu-stopped* 1 *exit-code* 0)
              0)))
-(defhle "libSceSystemService" "sceLncUtilKillApp" (app) (lnc-kill app))
-(defhle "libSceSystemService" "sceLncUtilKillAppWithReason" (app reason) (lnc-kill app))
-(defhle "libSceSystemService" "sceSystemServiceKillApp" (app how reason dump) (lnc-kill app))
+(defhle "libSceSystemService" "sceLncUtilKillApp" :ret :i32 :args ((app :u32)) (lnc-kill app))
+(defhle "libSceSystemService" "sceLncUtilKillAppWithReason" :ret :i32 :args ((app :u32) (reason :i32)) (lnc-kill app))
+(defhle "libSceSystemService" "sceSystemServiceKillApp" :ret :i32 :args ((app :i32) (how :i32) (reason :i32) (dump :i32)) (lnc-kill app))
 ;; (title argv param): launching another application: the title id is checked, then nothing is launched
 ;; (what follows is not described: 0, as a defhle-todo answers)
-(defhle "libSceSystemService" "sceLncUtilLaunchApp" (title argv param)
+(defhle "libSceSystemService" "sceLncUtilLaunchApp" :ret :i32 :args ((title :addr) (argv :addr) (param :addr))
   (if (= title 0)
       +lnc-error-invalid-argument+
       (progn (say 1 "systemservice: LaunchApp " (text (wrap 32 title) (cstr-len (wrap 32 title) 10)) " not launched")
              0)))
-(defhle "libSceSystemService" "sceLncUtilLoadExec" (path argv)
+(defhle "libSceSystemService" "sceLncUtilLoadExec" :ret :i32 :args ((path :addr) (argv :addr))
   (if (= path 0) +lnc-error-invalid-argument+ (ss-load-exec path)))
 
 ;;; ---- the system's state ------------------------------------------------------------------------------
@@ -238,7 +238,7 @@
   "sceSystemServiceAcquireFb0" "sceSystemServiceReleaseFb0" "sceSystemServiceDisablePartyVoice"
   "sceSystemServiceReenablePartyVoice" "sceSystemServiceReenableVoiceRecognition"
   "sceSystemServiceLoadExecVideoServiceWebApp")
-(defhle "libSceSystemService" "sceSystemServiceRequestToChangeRenderingMode" () +ss-error-rejected+)
+(defhle "libSceSystemService" "sceSystemServiceRequestToChangeRenderingMode" :ret :i32 :args () +ss-error-rejected+)
 ;; background music, the screen saver, live streaming, the shell over the game, a BD drive: none
 (define-ss-answer "libSceSystemService" 0
   "sceSystemServiceIsBgmPlaying" "sceSystemServiceIsBgmCpuBudgetAvailable" "sceSystemServiceIsScreenSaverOn"
@@ -247,51 +247,51 @@
   "sceShellCoreUtilIsScreenSaverOn" "sceShellCoreUtilIsGameLiveStreamingOnAir"
   "sceShellCoreUtilIsImposeScreenOverlaid" "sceShellCoreUtilIsExternalStorageAppMoveInProgress"
   "sceSystemStateMgrIsBdDriveReady" "sceSystemStateMgrIsShellUIShutdownInProgress")
-(defhle "libSceSystemService" "sceShellCoreUtilIsUsbMassStorageMounted" (device) 0)
+(defhle "libSceSystemService" "sceShellCoreUtilIsUsbMassStorageMounted" :ret :bool :args ((device :u32)) 0)
 ;; [ANYPS5] answers this with #x80020000
-(defhle "libSceSystemService" "sceShellCoreUtilIsRemotePlayCpuBudgetAcquired" () #x80020000)
+(defhle "libSceSystemService" "sceShellCoreUtilIsRemotePlayCpuBudgetAcquired" :ret :i32 :args () #x80020000)
 (define-ss-status "libSceSystemService" "sceSystemServiceGetRemoteplayStatus" +shell-error-invalid-argument+)
 (define-ss-status "libSceSystemService" "sceShellCoreUtilGetRemotePlayStatus" +shell-error-invalid-argument+)
 (define-ss-status "libSceSystemService" "sceShellCoreUtilGetSharePlayStatus" +shell-error-invalid-argument+)
 (define-ss-status "libSceSystemService" "sceShellCoreUtilGetSocialScreenStatus" +shell-error-invalid-argument+)
 (define-ss-status "libSceSystemService" "sceShellCoreUtilGetGameLiveStreamingStatus" +shell-error-invalid-argument+)
 ;; (user u8*): the headset's eye-to-eye distance never adjusted
-(defhle "libSceSystemService" "sceSystemServiceIsEyeToEyeDistanceAdjusted" (user out)
+(defhle "libSceSystemService" "sceSystemServiceIsEyeToEyeDistanceAdjusted" :ret :i32 :args ((user :u32) (out :addr))
   (if (= out 0) +ss-error-parameter+ (progn (mem-write 8 out 0) 0)))
-(defhle "libSceSystemService" "sceSystemServiceEnableSuspendConfirmationDialog" () (setq *ss-suspend-dialog* 1) 0)
-(defhle "libSceSystemService" "sceSystemServiceDisableSuspendConfirmationDialog" () (setq *ss-suspend-dialog* 0) 0)
-(defhle "libSceSystemService" "sceShellCoreUtilAccessibilityZoomLock" () (setq *shell-zoom-locked* 1) 0)
-(defhle "libSceSystemService" "sceShellCoreUtilAccessibilityZoomUnlock" () (setq *shell-zoom-locked* 0) 0)
+(defhle "libSceSystemService" "sceSystemServiceEnableSuspendConfirmationDialog" :ret :i32 :args () (setq *ss-suspend-dialog* 1) 0)
+(defhle "libSceSystemService" "sceSystemServiceDisableSuspendConfirmationDialog" :ret :i32 :args () (setq *ss-suspend-dialog* 0) 0)
+(defhle "libSceSystemService" "sceShellCoreUtilAccessibilityZoomLock" :ret :i32 :args () (setq *shell-zoom-locked* 1) 0)
+(defhle "libSceSystemService" "sceShellCoreUtilAccessibilityZoomUnlock" :ret :i32 :args () (setq *shell-zoom-locked* 0) 0)
 ;; the GPU load emulation mode: 0 off, 1 normal (the start); another mode is kept, said on the log
 (defun ss-set-gpu-load (mode)
   (declare (type u64 mode))
   (when (> (wrap 32 mode) 1) (say 1 "systemservice: GPU load emulation mode " (udec (wrap 32 mode))))
   (setq *ss-gpu-load-mode* (wrap 32 mode))
   0)
-(defhle "libSceSystemService" "sceSystemServiceSetGpuLoadEmulationMode" (mode) (ss-set-gpu-load mode))
-(defhle "libSceSystemService" "sceShellCoreUtilSetGpuLoadEmulationMode" (mode) (ss-set-gpu-load mode))
-(defhle "libSceSystemService" "sceSystemServiceGetGpuLoadEmulationMode" () *ss-gpu-load-mode*)
-(defhle "libSceSystemService" "sceShellCoreUtilGetGpuLoadEmulationMode" () *ss-gpu-load-mode*)
-(defhle "libSceSystemService" "sceShellCoreUtilGetGpuLoadEmulationModeByAppId" (app) *ss-gpu-load-mode*)
+(defhle "libSceSystemService" "sceSystemServiceSetGpuLoadEmulationMode" :ret :i32 :args ((mode :u32)) (ss-set-gpu-load mode))
+(defhle "libSceSystemService" "sceShellCoreUtilSetGpuLoadEmulationMode" :ret :i32 :args ((mode :u32)) (ss-set-gpu-load mode))
+(defhle "libSceSystemService" "sceSystemServiceGetGpuLoadEmulationMode" :ret :i32 :args () *ss-gpu-load-mode*)
+(defhle "libSceSystemService" "sceShellCoreUtilGetGpuLoadEmulationMode" :ret :i32 :args () *ss-gpu-load-mode*)
+(defhle "libSceSystemService" "sceShellCoreUtilGetGpuLoadEmulationModeByAppId" :ret :i32 :args ((app :i32)) *ss-gpu-load-mode*)
 ;; (count*): the content feature flags' item count, 50 as [ANYPS5]
-(defhle "libSceSystemService" "sceShellCoreUtilDebugGetNumberOfCffItems" (out)
+(defhle "libSceSystemService" "sceShellCoreUtilDebugGetNumberOfCffItems" :ret :i32 :args ((out :addr))
   (if (= out 0) +shell-error-invalid-pointer+ (progn (mem-write 32 out 50 :le) 0)))
 ;; free space: 1 GiB in the A/V contents' temporary area and the user partition, of 64 GiB
 ;; (*unverified* sizes: [ANYPS5] answers the host's)
 (defconstant +shell-free-size+ #x40000000)
 (defconstant +shell-total-size+ #x1000000000)
-(defhle "libSceSystemService" "sceShellCoreUtilGetFreeSizeOfAvContentsTmp" () +shell-free-size+)
-(defhle "libSceSystemService" "sceShellCoreUtilGetFreeSizeOfUserPartition" (free total)
+(defhle "libSceSystemService" "sceShellCoreUtilGetFreeSizeOfAvContentsTmp" :ret :u64 :args () +shell-free-size+)
+(defhle "libSceSystemService" "sceShellCoreUtilGetFreeSizeOfUserPartition" :ret :i32 :args ((free :addr) (total :addr))
   (when (/= free 0) (mem-write 64 free +shell-free-size+ :le))
   (when (/= total 0) (mem-write 64 total +shell-total-size+ :le))
   0)
 ;; a launch-by-URI parameter: {0, #xFFFFFFFF}
-(defhle "libSceSystemService" "sceShellCoreUtilLaunchByUriParamInit" (param)
+(defhle "libSceSystemService" "sceShellCoreUtilLaunchByUriParamInit" :ret :void :args ((param :addr))
   (when (/= param 0) (mem-write 32 param 0 :le) (mem-write 32 (+ param 4) #xFFFFFFFF :le))
   0)
 ;; (event *button): the PS button's event (types #x20000001, #x20000002) out of a system event
 ;; (SceSystemServiceEvent: its type at 0, then data): {type s32, data u32 (event+12), data u64 (event+4)}
-(defhle "libSceSystemService" "sceSystemServiceGetPSButtonEvent" (event out)
+(defhle "libSceSystemService" "sceSystemServiceGetPSButtonEvent" :ret :i32 :args ((event :addr) (out :addr))
   (if (or (= event 0) (= out 0))
       +ss-error-parameter+
       (let ((type (mem-read 32 event :le)))
@@ -301,7 +301,7 @@
               (mem-write 32 out type :le) (mem-write 32 (+ out 4) d8 :le) (mem-write 64 (+ out 8) d0 :le)
               0)))))
 ;; (uri): an http:, https: or psno: URI of at most 6015 bytes; there is no browser to open it
-(defhle "libSceSystemService" "sceSystemServiceLaunchWebBrowser" (uri)
+(defhle "libSceSystemService" "sceSystemServiceLaunchWebBrowser" :ret :i32 :args ((uri :addr))
   (cond ((= uri 0) +ss-error-parameter+)
         ((>= (cstr-len (wrap 32 uri) 6016) 6016) +ss-error-uri-too-long+)
         ((not (or (bytes= uri "http:") (bytes= uri "https:") (bytes= uri "psno:"))) +ss-error-uri-scheme+)
@@ -329,15 +329,15 @@
 (defun shell-activated (out)
   (declare (type u64 out))
   (if (= out 0) +shell-error-invalid-pointer+ (progn (mem-write 8 out 1) 0)))
-(defhle "libSceSystemService" "sceShellCoreUtilActivateInit" (type handle) (shell-activate-init handle))
-(defhle "libSceSystemService" "sceShellCoreUtilActivateGetStatus" (handle status result)
+(defhle "libSceSystemService" "sceShellCoreUtilActivateInit" :ret :i32 :args ((type :i32) (handle :addr)) (shell-activate-init handle))
+(defhle "libSceSystemService" "sceShellCoreUtilActivateGetStatus" :ret :i32 :args ((handle :i64) (status :addr) (result :addr))
   (shell-activate-status status result))
-(defhle "libSceSystemService" "sceShellCoreUtilActivateIsActivated" (type out) (shell-activated out))
-(defhle "libSceSystemService" "sceShellCoreUtilActivateStart" (handle) 0)
-(defhle "libSceSystemService" "sceShellCoreUtilActivateStartAsync" (handle) 0)
-(defhle "libSceSystemService" "sceShellCoreUtilActivateAbort" (handle) 0)
-(defhle "libSceSystemService" "sceShellCoreUtilActivateTerm" (handle) 0)
-(defhle "libSceSystemService" "sceShellCoreUtilActivateRecordActivation" () 0)
+(defhle "libSceSystemService" "sceShellCoreUtilActivateIsActivated" :ret :i32 :args ((type :i32) (out :addr)) (shell-activated out))
+(defhle "libSceSystemService" "sceShellCoreUtilActivateStart" :ret :i32 :args ((handle :i64)) 0)
+(defhle "libSceSystemService" "sceShellCoreUtilActivateStartAsync" :ret :i32 :args ((handle :i64)) 0)
+(defhle "libSceSystemService" "sceShellCoreUtilActivateAbort" :ret :i32 :args ((handle :i64)) 0)
+(defhle "libSceSystemService" "sceShellCoreUtilActivateTerm" :ret :i32 :args ((handle :i64)) 0)
+(defhle "libSceSystemService" "sceShellCoreUtilActivateRecordActivation" :ret :i32 :args () 0)
 (define-ss-answer "libSceSystemService" 0 "sceSystemServiceActivateHevc" "sceSystemServiceActivateHevcSoft")
 ;; one codec's calls: <prefix>Init, IsActivated, GetStatus, Start, Abort, Term
 (defmacro define-ss-activation (prefix)
@@ -369,21 +369,21 @@
 (defun appmsg-check (data size)
   (declare (type u64 data size))
   (if (or (> size 8192) (and (/= size 0) (= data 0))) +appmsg-error-invalid-argument+ 0))
-(defhle "libSceSystemService" "sceAppMessagingSendMsg" (to type data size flags) (appmsg-check data size))
-(defhle "libSceSystemService" "sceAppMessagingSendMsgToShellCore" (type data size flags) (appmsg-check data size))
-(defhle "libSceSystemService" "sceAppMessagingSendMsgToShellUI" (type data size flags) (appmsg-check data size))
-(defhle "libSceSystemService" "sceAppMessagingTryReceiveMsg" (msg)
+(defhle "libSceSystemService" "sceAppMessagingSendMsg" :ret :i32 :args ((to :u32) (type :u32) (data :addr) (size :usize) (flags :u32)) (appmsg-check data size))
+(defhle "libSceSystemService" "sceAppMessagingSendMsgToShellCore" :ret :i32 :args ((type :u32) (data :addr) (size :usize) (flags :u32)) (appmsg-check data size))
+(defhle "libSceSystemService" "sceAppMessagingSendMsgToShellUI" :ret :i32 :args ((type :u32) (data :addr) (size :usize) (flags :u32)) (appmsg-check data size))
+(defhle "libSceSystemService" "sceAppMessagingTryReceiveMsg" :ret :i32 :args ((msg :addr))
   (if (= msg 0) +appmsg-error-null-pointer+ +appmsg-error-no-message+))
-(defhle "libSceSystemService" "sceAppMessagingReceiveMsg" (msg)
+(defhle "libSceSystemService" "sceAppMessagingReceiveMsg" :ret :i32 :args ((msg :addr))
   (cond ((= msg 0) +appmsg-error-null-pointer+)
         ((= (thread-block +wait-appmsg+ 0 0) 1) 0)
         (t +appmsg-error-no-message+)))   ; in a guest-call, where no thread can wait
-(defhle "libSceSystemService" "sceAppMessagingSetEventFlag" (app flags)
+(defhle "libSceSystemService" "sceAppMessagingSetEventFlag" :ret :i32 :args ((app :i32) (flags :u64))
   (setq *appmsg-flags* (logior *appmsg-flags* flags)) 0)
-(defhle "libSceSystemService" "sceAppMessagingClearEventFlag" (app flags)
+(defhle "libSceSystemService" "sceAppMessagingClearEventFlag" :ret :i32 :args ((app :i32) (flags :u64))
   (setq *appmsg-flags* (logand *appmsg-flags* (lognot flags))) 0)
 ;; (mask *flags clear)
-(defhle "libSceSystemService" "sceAppMessagingTryGetEventFlag" (mask out clear)
+(defhle "libSceSystemService" "sceAppMessagingTryGetEventFlag" :ret :i32 :args ((mask :u64) (out :addr) (clear :u8))
   (if (= out 0)
       +appmsg-error-null-pointer+
       (let ((v (logand *appmsg-flags* mask)))
@@ -399,31 +399,31 @@
 (defconstant +usbs-error-device-not-found+ #x80F40004)
 (defconstant +usbs-error-not-supported+ #x80F40005)
 (define-ss-answer "libSceSystemService" 0 "sceSystemServiceUsbStorageTerm")
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageInit" (attr) 0)
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageGetDeviceList" (devices count)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageInit" :ret :i32 :args ((attr :addr)) 0)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageGetDeviceList" :ret :i32 :args ((devices :addr) (count :addr))
   (if (or (= devices 0) (= count 0)) +usbs-error-invalid-argument+ (progn (mem-write 32 count 0 :le) 0)))
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageGetDeviceInfo" (device info)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageGetDeviceInfo" :ret :i32 :args ((device :u32) (info :addr))
   (if (= info 0) +usbs-error-invalid-argument+ +usbs-error-device-not-found+))
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageGetdentsOpen" (device fd size)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageGetdentsOpen" :ret :i32 :args ((device :u32) (fd :addr) (size :addr))
   (if (or (= fd 0) (= size 0)) +usbs-error-invalid-argument+ +usbs-error-device-not-found+))
 ;; (fd buffer size *read): no listing is open
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageGetdentsRead" (fd buf size out)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageGetdentsRead" :ret :i32 :args ((fd :i32) (buf :addr) (size :u64) (out :addr))
   (if (or (= buf 0) (= out 0)) +usbs-error-invalid-argument+ (progn (mem-write 64 out 0 :le) +usbs-error-not-supported+)))
 ;; (device directory u8*): the directory does not exist; the call answers 1 ([ANYPS5])
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageIsExist" (device dir out)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageIsExist" :ret :bool :args ((device :u32) (dir :addr) (out :addr))
   (if (= out 0) +usbs-error-invalid-argument+ (progn (mem-write 8 out 0) 1)))
 (defun usbs-event-check (type cb)
   (declare (type u64 type cb))
   (if (or (= cb 0) (not (or (= (wrap 32 type) 1) (= (wrap 32 type) 2)))) +usbs-error-invalid-argument+ 0))
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageRegisterCallback" (type cb arg) (usbs-event-check type cb))
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageUnregisterCallback" (type cb) (usbs-event-check type cb))
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageRegisterCallbackForMapAvailable" (device dir cb arg)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageRegisterCallback" :ret :i32 :args ((type :i32) (cb :addr) (arg :addr)) (usbs-event-check type cb))
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageUnregisterCallback" :ret :i32 :args ((type :i32) (cb :addr)) (usbs-event-check type cb))
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageRegisterCallbackForMapAvailable" :ret :i32 :args ((device :u32) (dir :addr) (cb :addr) (arg :addr))
   (if (or (= dir 0) (= cb 0)) +usbs-error-invalid-argument+ 0))
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageRegisterCallbackForMapUnavailable" (device dir cb arg)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageRegisterCallbackForMapUnavailable" :ret :i32 :args ((device :u32) (dir :addr) (cb :addr) (arg :addr))
   (if (or (= dir 0) (= cb 0)) +usbs-error-invalid-argument+ 0))
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageRequestMap" (device dir flags size mp id)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageRequestMap" :ret :i32 :args ((device :u32) (dir :addr) (flags :i32) (size :u64) (mp :addr) (id :addr))
   +usbs-error-device-not-found+)
-(defhle "libSceSystemService" "sceSystemServiceUsbStorageRequestMapWSB" (device dir flags unknown mp status)
+(defhle "libSceSystemService" "sceSystemServiceUsbStorageRequestMapWSB" :ret :i32 :args ((device :u32) (dir :addr) (flags :i32) (unknown :i32) (mp :addr) (status :addr))
   +usbs-error-device-not-found+)
 
 ;;; ---- no known behaviour ------------------------------------------------------------------------------
@@ -432,198 +432,465 @@
 ;;; returns 0.
 
 (defhle-todo "libSceSystemService"
-  "sceCoredumpSequenceHandlerCancelCoredump" "sceCoredumpSequenceHandlerGetCoredumpStatus"
-  "sceCoredumpSequenceHandlerGetCoredumpStatusByAppId" "sceCoredumpSequenceHandlerGetEventCache"
-  "sceCoredumpSequenceHandlerGetWorkingEventSummary" "sceCoredumpSequenceHandlerUpdateEventCache"
-  "sceCsbMgrCreateLocalSandbox" "sceCsbMgrDestroyLocalSandbox" "sceCsbMgrGetCurrentLocalSandboxId"
-  "sceCsbMgrGetLocalSandboxIdList" "sceCsbMgrGetLocalSandboxInfo" "sceCsbMgrInitialize"
-  "sceCsbMgrIssueStreamingSandboxInfo" "sceCsbMgrSetLocalSandboxInfo" "sceCsbMgrSwitchLocalSandbox"
-  "sceCsbMgrTerminate" "sceLncUtilAcquireCpuBudgetOfExtraAudioDevices"
-  "sceLncUtilAcquireCpuBudgetOfImeForBigApp" "sceLncUtilAcquireCpuBudgetOfInGameStore"
-  "sceLncUtilActivateCdlg" "sceLncUtilAddLocalProcess" "sceLncUtilBlockAppSuspend"
-  "sceLncUtilBlockingGetEventForDaemon" "sceLncUtilContinueApp" "sceLncUtilCrashSyscore"
-  "sceLncUtilDeactivateCdlg" "sceLncUtilDeclareReadyForSuspend" "sceLncUtilExportSpmemConfigJson"
-  "sceLncUtilFinishSpecialResume" "sceLncUtilForceKillApp" "sceLncUtilForceKillLocalProcess"
-  "sceLncUtilGetAppCategory" "sceLncUtilGetAppFocusedAppStatus" "sceLncUtilGetAppStatus"
-  "sceLncUtilGetAppStatusList" "sceLncUtilGetAppStatusListForShellUIReboot" "sceLncUtilGetAppType"
-  "sceLncUtilGetCdlgExec" "sceLncUtilGetCdlgType" "sceLncUtilGetCoredumpState"
-  "sceLncUtilGetDbgExecutablePath" "sceLncUtilGetEventForDaemon" "sceLncUtilGetEventForShellUI"
-  "sceLncUtilGetGpuCrashFullDumpAppStatus" "sceLncUtilGetLocalProcessStatusList" "sceLncUtilGetParentSocket"
-  "sceLncUtilGetResultKillApp" "sceLncUtilGetResultLaunchAppByTitleId"
-  "sceLncUtilGetSpmemAllocatorConfigValue" "sceLncUtilGetSpmemConfigJson" "sceLncUtilGetVideoFinalizeState"
-  "sceLncUtilImportSpmemConfigJson" "sceLncUtilIsActiveCdlg" "sceLncUtilIsCdlgActivated"
-  "sceLncUtilIsCpuBudgetOfExtraAudioDevicesAvailable" "sceLncUtilIsHostBoot"
-  "sceLncUtilKickCoredumpOnlyProcMem" "sceLncUtilKillLocalProcess" "sceLncUtilNotifyCoredumpRequestEnd"
-  "sceLncUtilNotifyCoredumpRequestProgress" "sceLncUtilNotifyVshReady" "sceLncUtilRaiseException"
-  "sceLncUtilRaiseExceptionLocalProcess" "sceLncUtilRegisterCallEntries"
-  "sceLncUtilRegisterCdlgSharedMemoryName" "sceLncUtilRegisterDaemon" "sceLncUtilRegisterShellUI"
-  "sceLncUtilReleaseCpuBudgetOfExtraAudioDevices" "sceLncUtilReleaseCpuBudgetOfImeForBigApp"
-  "sceLncUtilReleaseCpuBudgetOfInGameStore" "sceLncUtilResumeApp" "sceLncUtilResumeLocalProcess"
-  "sceLncUtilSetAppFocus" "sceLncUtilSetCdlgExec" "sceLncUtilSetControllerFocus"
-  "sceLncUtilSetControllerFocusPermission" "sceLncUtilStartKillApp" "sceLncUtilStartLaunchAppByTitleId"
-  "sceLncUtilSuspendApp" "sceLncUtilSuspendBackgroundApp" "sceLncUtilSuspendLocalProcess"
-  "sceLncUtilTerminate" "sceLncUtilTryBlockAppSuspend" "sceLncUtilUnblockAppSuspend"
-  "sceLncUtilUnregisterCdlgSharedMemoryName" "sceLncUtilUnregisterDaemon" "sceLncUtilUnregisterShellUI"
-  "sceReportSequenceHandlerCancelReport" "sceReportSequenceHandlerExistsEvent"
-  "sceReportSequenceHandlerGetEventCache" "sceReportSequenceHandlerRequestReport"
-  "sceReportSequenceHandlerUpdateEventCache" "sceShellCoreUtilAcquireBgmCpuBudget"
-  "sceShellCoreUtilAcquireRemotePlayCpuBudget" "sceShellCoreUtilAcquireSharePlayCpuBudget"
-  "sceShellCoreUtilChangePbtcMode" "sceShellCoreUtilChangeRunLevel" "sceShellCoreUtilChangeToStaffModeForIDU"
-  "sceShellCoreUtilCheckerAbort" "sceShellCoreUtilCleanupCrashReport" "sceShellCoreUtilClearAppData"
-  "sceShellCoreUtilClearPs4AppCategoryDefaultsListUpdate" "sceShellCoreUtilClearPsnAccountInfo"
-  "sceShellCoreUtilCrashReportRequestCancel" "sceShellCoreUtilDebugGetCffInfo"
-  "sceShellCoreUtilDebugSetCffStatus" "sceShellCoreUtilDeclareBeginOfExternalStorageAppMove"
-  "sceShellCoreUtilDeclareEndOfExternalStorageAppMove"
-  "sceShellCoreUtilDeleteDiscInstalledTitleWorkaroundFile" "sceShellCoreUtilDeleteDownloadedHidConfigFile"
-  "sceShellCoreUtilDeleteDownloadedNetEvConfigFile" "sceShellCoreUtilDeleteDownloadedTitleWorkaroundFile"
-  "sceShellCoreUtilDoFsck" "sceShellCoreUtilDownloadHidConfigFileFromServer"
-  "sceShellCoreUtilDownloadNetEvConfigFileFromServer" "sceShellCoreUtilDownloadTitleWorkaroundFileFromServer"
-  "sceShellCoreUtilEndUmmDictation" "sceShellCoreUtilEnterPowerLockSection"
-  "sceShellCoreUtilExecuteCrashReport" "sceShellCoreUtilExfatFormatExternalHdd" "sceShellCoreUtilExitApp"
-  "sceShellCoreUtilExitAppWithValue" "sceShellCoreUtilExitMiniApp" "sceShellCoreUtilExitMiniAppWithValue"
-  "sceShellCoreUtilFormatExternalHdd" "sceShellCoreUtilFormatHddForRestore" "sceShellCoreUtilGetAppData"
-  "sceShellCoreUtilGetAppEnableTTS" "sceShellCoreUtilGetAppEnterButtonAssign"
-  "sceShellCoreUtilGetAppLaunchTypeInfo" "sceShellCoreUtilGetAppLaunchedParamInt"
-  "sceShellCoreUtilGetAppLaunchedParamIntByBudgetType" "sceShellCoreUtilGetAppLaunchedParamString"
-  "sceShellCoreUtilGetAppLaunchedParamStringByBudgetType" "sceShellCoreUtilGetAutoPowerDownRemainingSeconds"
-  "sceShellCoreUtilGetAvailableSizeM2" "sceShellCoreUtilGetBasicProductShape"
-  "sceShellCoreUtilGetCdlgEnabledFreezeRendering" "sceShellCoreUtilGetCffConfig"
-  "sceShellCoreUtilGetCheckerString" "sceShellCoreUtilGetCheckerStringEx"
-  "sceShellCoreUtilGetCloudClientStatus" "sceShellCoreUtilGetConsoleToken"
-  "sceShellCoreUtilGetCrashReportCoreFileSetSize" "sceShellCoreUtilGetCrashReportFilterInfoStart"
-  "sceShellCoreUtilGetCrashReportInfoForBoot" "sceShellCoreUtilGetCrashReportInfoForBootStart"
-  "sceShellCoreUtilGetCrashReportInfoStart" "sceShellCoreUtilGetCrashReportResult"
-  "sceShellCoreUtilGetCrashReportStatus" "sceShellCoreUtilGetCrashReportUploadStatus"
-  "sceShellCoreUtilGetDeviceIdByDeviceUniqueId" "sceShellCoreUtilGetDeviceIndexBehavior"
-  "sceShellCoreUtilGetDeviceIndexBehaviorWithTimeout" "sceShellCoreUtilGetDeviceUniqueIdByDeviceId"
-  "sceShellCoreUtilGetEffectiveTotalSizeOfUserPartition" "sceShellCoreUtilGetFsckProgress"
-  "sceShellCoreUtilGetGnmCompositorOnScreenProfilerFlag" "sceShellCoreUtilGetHidConfigFileInfoString"
-  "sceShellCoreUtilGetHidConfigFileString" "sceShellCoreUtilGetHidConfigName"
-  "sceShellCoreUtilGetHidConfigNum" "sceShellCoreUtilGetIDUMode" "sceShellCoreUtilGetImposeMenuFlagForPs2Emu"
-  "sceShellCoreUtilGetManifestFileStatus" "sceShellCoreUtilGetNeedSizeOfAppContent"
-  "sceShellCoreUtilGetNetEvConfigFileInfoString" "sceShellCoreUtilGetNoticeScreenSkipFlagByAppId"
-  "sceShellCoreUtilGetNpTitleId" "sceShellCoreUtilGetOutOfVrPlayZoneWarning" "sceShellCoreUtilGetPapcGamePcl"
-  "sceShellCoreUtilGetPasscodeDisplayInfo" "sceShellCoreUtilGetPasscodeInputType"
-  "sceShellCoreUtilGetPbtcUserInfoList" "sceShellCoreUtilGetPeripheralConnectionSessionId"
-  "sceShellCoreUtilGetPlatformPrivacyDefinitionEventData" "sceShellCoreUtilGetProgressOfFormatExternalHdd"
-  "sceShellCoreUtilGetProgressOfFsck" "sceShellCoreUtilGetPs4AppCategoryDefaultsListId"
-  "sceShellCoreUtilGetPs4AppCategoryForTitleId" "sceShellCoreUtilGetPsStoreIconLayout"
-  "sceShellCoreUtilGetPsStoreIconState" "sceShellCoreUtilGetPsnAccountInfo" "sceShellCoreUtilGetRunLevel"
-  "sceShellCoreUtilGetSplashScreenState" "sceShellCoreUtilGetStreamingClientInfo"
-  "sceShellCoreUtilGetSupportSiteURL" "sceShellCoreUtilGetSuspendConfirmationDialogFlag"
-  "sceShellCoreUtilGetSystemBGState" "sceShellCoreUtilGetSystemBGWaveColor"
-  "sceShellCoreUtilGetSystemBGWaveState" "sceShellCoreUtilGetTelemetryToken"
-  "sceShellCoreUtilGetTitleWorkaroundFileInfoString" "sceShellCoreUtilGetTitleWorkaroundFileString"
-  "sceShellCoreUtilGetUIStatus" "sceShellCoreUtilGetUmmStatus" "sceShellCoreUtilGetUserIdOfMorpheusUser"
-  "sceShellCoreUtilGetVMStatsForTelemetry" "sceShellCoreUtilGetVRBaseMatRectangles"
-  "sceShellCoreUtilGetVersionNumberOfCameraCalibrationData"
-  "sceShellCoreUtilGoBackToKratosCurrentSessionGame" "sceShellCoreUtilHideBlocksFromUser"
-  "sceShellCoreUtilIncrementVersionNumberOfCameraCalibrationData" "sceShellCoreUtilIsAccessibilityZoomLocked"
-  "sceShellCoreUtilIsCronosInGameCommerceEnabled" "sceShellCoreUtilIsDddTemperatureDanger"
-  "sceShellCoreUtilIsEChassisVariant" "sceShellCoreUtilIsEyeToEyeDistanceAdjusted"
-  "sceShellCoreUtilIsIDUState" "sceShellCoreUtilIsInSystemSuspendBlackList"
-  "sceShellCoreUtilIsInternalCronosUser" "sceShellCoreUtilIsInternalKratosUser"
-  "sceShellCoreUtilIsKilledOrSuspendedByLogout" "sceShellCoreUtilIsLaunchBlockDialog"
-  "sceShellCoreUtilIsLotusMicActivated" "sceShellCoreUtilIsM2StorageTemperatureDanger"
-  "sceShellCoreUtilIsNeededCrashReport" "sceShellCoreUtilIsPowerSaveAlertRequested"
-  "sceShellCoreUtilIsSharePlayCpuBudgetAcquired" "sceShellCoreUtilIsShowCrashReport"
-  "sceShellCoreUtilIsTemperatureDanger" "sceShellCoreUtilIsTitleWorkaroundEnabled"
-  "sceShellCoreUtilLaunchByUri" "sceShellCoreUtilLeavePowerLockSection" "sceShellCoreUtilLemSettingGet"
-  "sceShellCoreUtilLemSettingGetList" "sceShellCoreUtilLemSettingReset" "sceShellCoreUtilLemSettingSet"
-  "sceShellCoreUtilMakeManifestFile" "sceShellCoreUtilMicMuteKeyPressed" "sceShellCoreUtilMountAppRight"
-  "sceShellCoreUtilMountDownloadDataForShellUI" "sceShellCoreUtilMountHddForBackup"
-  "sceShellCoreUtilMountHddForRestore" "sceShellCoreUtilNavigateToAnotherApp"
-  "sceShellCoreUtilNavigateToGoHome" "sceShellCoreUtilNavigateToLaunchedApp"
-  "sceShellCoreUtilNotificationCancelForIDU" "sceShellCoreUtilNotificationRequestedForIDU"
-  "sceShellCoreUtilNotifyBgmCoreTermination" "sceShellCoreUtilNotifyConnectAccountStatusChanged"
-  "sceShellCoreUtilNotifyFsReadError" "sceShellCoreUtilNotifyImeStatusChanged"
-  "sceShellCoreUtilNotifyPsnAccountInfoReceived" "sceShellCoreUtilNotifyStartEventToUniversalMicMute"
-  "sceShellCoreUtilNotifySystemResumeTelemetryInfo" "sceShellCoreUtilNotifySystemSuspendTelemetryInfo"
-  "sceShellCoreUtilNpDebugSpecialNotification" "sceShellCoreUtilPfAuthClientConsoleTokenClearCache"
-  "sceShellCoreUtilPostActivityForPsNow" "sceShellCoreUtilPostErrorLog"
-  "sceShellCoreUtilPostLaunchConfirmResult" "sceShellCoreUtilPostPsmEventToShellUI"
-  "sceShellCoreUtilPreNotifyOfGameLiveStreaming" "sceShellCoreUtilPreNotifyOfRemotePlay"
-  "sceShellCoreUtilPreNotifyOfSharePlay" "sceShellCoreUtilReleaseBgmCpuBudget"
-  "sceShellCoreUtilReleaseRemotePlayCpuBudget" "sceShellCoreUtilReleaseSharePlayCpuBudget"
-  "sceShellCoreUtilRemoveCffConfigFile" "sceShellCoreUtilReportSessionErrorToGaikaiController"
-  "sceShellCoreUtilReportUnexpectedFatalErrorToSystemTelemetry" "sceShellCoreUtilRequestCameraCalibration"
-  "sceShellCoreUtilRequestCffUpdate" "sceShellCoreUtilRequestEjectDevice" "sceShellCoreUtilRequestRebootApp"
-  "sceShellCoreUtilRequestShutdown" "sceShellCoreUtilResetAllNoticeScreenSkipFlag"
-  "sceShellCoreUtilResetAutoPowerDownTimer" "sceShellCoreUtilResetBgdcConfig"
-  "sceShellCoreUtilResetNoticeScreenSkipFlag" "sceShellCoreUtilSetAppData"
-  "sceShellCoreUtilSetBgmProhibition" "sceShellCoreUtilSetDeviceIndexBehavior"
-  "sceShellCoreUtilSetGameLiveStreamingOnAirFlag" "sceShellCoreUtilSetGameLiveStreamingStatus"
-  "sceShellCoreUtilSetGnmCompositorOnScreenProfilerFlag" "sceShellCoreUtilSetGpuLoadEmulationModeByAppId"
-  "sceShellCoreUtilSetIDUMode" "sceShellCoreUtilSetImposeStatusFlag" "sceShellCoreUtilSetPsStoreIconLayout"
-  "sceShellCoreUtilSetPsStoreIconState" "sceShellCoreUtilSetRemotePlayStatus"
-  "sceShellCoreUtilSetSharePlayStatus" "sceShellCoreUtilSetSkipUpdateCheck"
-  "sceShellCoreUtilSetSocialScreenStatus" "sceShellCoreUtilSetSplashScreenState"
-  "sceShellCoreUtilSetSystemBGState" "sceShellCoreUtilSetSystemBGWaveColor"
-  "sceShellCoreUtilSetSystemBGWaveState" "sceShellCoreUtilSetUIStatus" "sceShellCoreUtilSetUserFocus"
-  "sceShellCoreUtilSetVRBaseMatRectangles" "sceShellCoreUtilShowCriticalErrorDialog"
-  "sceShellCoreUtilShowErrorDialog" "sceShellCoreUtilShowErrorDialogWithFormatArgs"
-  "sceShellCoreUtilShowErrorDialogWithParam" "sceShellCoreUtilShowPsUnderLockIndicator"
-  "sceShellCoreUtilSignalUserInput" "sceShellCoreUtilStartPsNowGame" "sceShellCoreUtilStartUmmDictation"
-  "sceShellCoreUtilStopPsNowGame" "sceShellCoreUtilSwitchMicMute" "sceShellCoreUtilTalkKeyEventReceived"
-  "sceShellCoreUtilTelemetryCacheData" "sceShellCoreUtilTestBusTransferSpeed" "sceShellCoreUtilTickHeartBeat"
-  "sceShellCoreUtilTriggerPapcUpdate" "sceShellCoreUtilTurnOffScreenSaver" "sceShellCoreUtilUnmountAppRight"
-  "sceShellCoreUtilUnmountDownloadDataForShellUI" "sceShellCoreUtilUnmountHddForBackup"
-  "sceShellCoreUtilUnmountHddForRestore" "sceShellCoreUtilUpdateTelemetryToken"
-  "sceShellCoreutilGetCrashReportProcessInformation" "sceSystemModalDialogClose" "sceSystemModalDialogOpen"
-  "sceSystemServiceAcquireBgmCpuBudget" "sceSystemServiceAddLocalProcess"
-  "sceSystemServiceAddLocalProcessForJvm" "sceSystemServiceAddLocalProcessForPs2Emu"
-  "sceSystemServiceAddLocalProcessForPsmKit" "sceSystemServiceAppGetAppInstallStatus"
-  "sceSystemServiceChangeAcpClock" "sceSystemServiceChangeClock" "sceSystemServiceChangeCpuPstate"
-  "sceSystemServiceChangeMemPstate" "sceSystemServiceDeclareReadyForSuspend"
-  "sceSystemServiceDisablePersonalEyeToEyeDistanceSetting" "sceSystemServiceDisableVoiceRecognition"
-  "sceSystemServiceEnablePersonalEyeToEyeDistanceSetting" "sceSystemServiceGetAppFocusedAppStatus"
-  "sceSystemServiceGetAppStatus" "sceSystemServiceGetAppStatusListContainsDaemon"
-  "sceSystemServiceGetAppType" "sceSystemServiceGetDbgExecutablePath" "sceSystemServiceGetEventForDaemon"
-  "sceSystemServiceGetLocalProcessStatusList" "sceSystemServiceGetParentSocket"
-  "sceSystemServiceGetParentSocketForJvm" "sceSystemServiceGetParentSocketForPs2Emu"
-  "sceSystemServiceGetParentSocketForPsmKit" "sceSystemServiceGetPlatformPrivacyDefinitionData"
-  "sceSystemServiceGetPlatformPrivacyDefinitionVersion" "sceSystemServiceGetPlatformPrivacySetting"
-  "sceSystemServiceGetRecentLotusPushedButton" "sceSystemServiceGetRenderingMode"
-  "sceSystemServiceGetSpotifyTitleId" "sceSystemServiceGetSubAppTitleId"
-  "sceSystemServiceGetSubAppTitleIdForSP" "sceSystemServiceGetTitleWorkaroundInfo"
-  "sceSystemServiceGetUIStatus" "sceSystemServiceGetVersionNumberOfCameraCalibrationData"
-  "sceSystemServiceInitializeForShellCore" "sceSystemServiceInvokeAppLaunchLink"
-  "sceSystemServiceKillLocalProcess" "sceSystemServiceKillLocalProcessForJvm"
-  "sceSystemServiceKillLocalProcessForPs2Emu" "sceSystemServiceKillLocalProcessForPsmKit"
-  "sceSystemServiceLaunchApp" "sceSystemServiceLaunchEventDetails" "sceSystemServiceLaunchStore"
-  "sceSystemServiceLaunchSystemDeeplink" "sceSystemServiceLaunchTournamentList"
-  "sceSystemServiceLaunchTournamentsTeamProfile" "sceSystemServiceLaunchUdsApp"
-  "sceSystemServiceLaunchWebApp" "sceSystemServiceNavigateToAnotherApp" "sceSystemServiceNavigateToGoBack"
-  "sceSystemServiceNavigateToGoBackWithValue" "sceSystemServiceNavigateToGoHome"
-  "sceSystemServiceNotifyBgmCoreTermination" "sceSystemServiceRaiseExceptionLocalProcess"
-  "sceSystemServiceRegisterDaemon" "sceSystemServiceReleaseBgmCpuBudget"
-  "sceSystemServiceRequestCameraCalibration" "sceSystemServiceRequestPowerOff"
-  "sceSystemServiceRequestReboot" "sceSystemServiceResumeLocalProcess" "sceSystemServiceSaveVideoToken"
-  "sceSystemServiceSetControllerFocusPermission" "sceSystemServiceSetOutOfVrPlayAreaFlag"
-  "sceSystemServiceSetOutOfVrPlayZoneWarning" "sceSystemServiceSetPowerSaveLevel"
-  "sceSystemServiceShowClosedCaptionAdvancedSettings" "sceSystemServiceShowClosedCaptionSettings"
-  "sceSystemServiceShowErrorDialog" "sceSystemServiceShowEyeToEyeDistanceSetting"
-  "sceSystemServiceShowImposeMenuForPs2Emu" "sceSystemServiceSuspendBackgroundApp"
-  "sceSystemServiceSuspendLocalProcess" "sceSystemServiceSwitchToNonVRApp" "sceSystemServiceSwitchToVRApp"
-  "sceSystemServiceTelemetrySetData" "sceSystemServiceTelemetrySetData2"
-  "sceSystemServiceTelemetrySetData2WithUserId" "sceSystemServiceTickVideoPlayback"
-  "sceSystemServiceTurnOffScreenSaver" "sceSystemServiceUnknown_M_KwxF0amiw"
-  "sceSystemServiceUsbStorageGetdentsClose" "sceSystemServiceUsbStorageRequestUnmap"
-  "sceSystemServiceUsbStorageUnregisterCallbackForMapAvailable"
-  "sceSystemServiceUsbStorageUnregisterCallbackForMapUnavailable" "sceSystemStateMgrCancelShutdownTimer"
-  "sceSystemStateMgrEnterMediaPlaybackMode" "sceSystemStateMgrEnterStandby"
-  "sceSystemStateMgrExtendShutdownTimer" "sceSystemStateMgrExtendShutdownTimerForPostAutoUpdateProcess"
-  "sceSystemStateMgrGetCurrentState" "sceSystemStateMgrGetRebootCause" "sceSystemStateMgrGetTriggerCode"
-  "sceSystemStateMgrIsGpuPerformanceNormal" "sceSystemStateMgrIsStandbyModeEnabled"
-  "sceSystemStateMgrLeaveMediaPlaybackMode" "sceSystemStateMgrNotifySystemSuspendResumeProgress"
-  "sceSystemStateMgrReboot" "sceSystemStateMgrRequestToKeepMainOnStandby"
-  "sceSystemStateMgrSendCecOneTouchPlayCommand" "sceSystemStateMgrStartRebootTimer"
-  "sceSystemStateMgrStartShutdownTimer" "sceSystemStateMgrStartStadbyTimer"
-  "sceSystemStateMgrStartVshAutoUpdateTimer" "sceSystemStateMgrTickMusicPlayback"
-  "sceSystemStateMgrTickPartyChat" "sceSystemStateMgrTickVideoPlayback" "sceSystemStateMgrTurnOff"
-  "sceSystemStateMgrVshAutoUpdate" "sceSystemStateMgrWaitVshAutoUpdateVerifyDone" "sceSystemStateMgrWakeUp"
-  "#16waHD4tFBo" "#1m-E1Xh8COo" "#7eu2qjQGigw" "#90unWbnI0qE" "#E-bXVJqwGZw" "#G3oPdw3lkps" "#KgiwSrROsIQ"
-  "#LxGOxroprpg" "#M+KwxF0amiw" "#NXFtO8BfVeo" "#Oxh0CSsTZ78" "#OyTwhCKWXi4" "#U0HutHWnMBM" "#VDs9VSjSJh0"
-  "#ZWNP+-dWr8E" "#axzblV8OvWU" "#bJyWctnSXyU" "#bUNkT3XDg0Y" "#c5+4Scso9EU" "#fBGD-HNimSk" "#fPAZ5DBsDxo"
-  "#ifJiF5witJ4" "#kDGjRMtUDxo" "#lgpIdZ8T0xg" "#pj1SzIAxPlk" "#qdTPJWjquDc" "#rIqPq0oWlrg" "#sgYo-zXHQRE"
-  "#tPMOYbbviYs" "#uElcdmhh-c8" "#xn-HgPW29x4" "#y16IXiJfafA" "#yOiZq+9-ZMQ")
+  "sceCoredumpSequenceHandlerCancelCoredump" :ret :i32 :args ()
+  "sceCoredumpSequenceHandlerGetCoredumpStatus" :ret :i32 :args ()
+  "sceCoredumpSequenceHandlerGetCoredumpStatusByAppId" :ret :i32 :args ()
+  "sceCoredumpSequenceHandlerGetEventCache" :ret :i32 :args ()
+  "sceCoredumpSequenceHandlerGetWorkingEventSummary" :ret :i32 :args ()
+  "sceCoredumpSequenceHandlerUpdateEventCache" :ret :i32 :args ()
+  "sceCsbMgrCreateLocalSandbox" :ret :i32 :args ()
+  "sceCsbMgrDestroyLocalSandbox" :ret :i32 :args ()
+  "sceCsbMgrGetCurrentLocalSandboxId" :ret :i32 :args ()
+  "sceCsbMgrGetLocalSandboxIdList" :ret :i32 :args ()
+  "sceCsbMgrGetLocalSandboxInfo" :ret :i32 :args ()
+  "sceCsbMgrInitialize" :ret :i32 :args ()
+  "sceCsbMgrIssueStreamingSandboxInfo" :ret :i32 :args ()
+  "sceCsbMgrSetLocalSandboxInfo" :ret :i32 :args ()
+  "sceCsbMgrSwitchLocalSandbox" :ret :i32 :args ()
+  "sceCsbMgrTerminate" :ret :i32 :args ()
+  "sceLncUtilAcquireCpuBudgetOfExtraAudioDevices" :ret :i32 :args ()
+  "sceLncUtilAcquireCpuBudgetOfImeForBigApp" :ret :i32 :args ()
+  "sceLncUtilAcquireCpuBudgetOfInGameStore" :ret :i32 :args ()
+  "sceLncUtilActivateCdlg" :ret :i32 :args ()
+  "sceLncUtilAddLocalProcess" :ret :i32 :args ((app-id :i32) (path :addr) (argv :addr) (param :addr))
+  "sceLncUtilBlockAppSuspend" :ret :i32 :args ((reason :addr))
+  "sceLncUtilBlockingGetEventForDaemon" :ret :i32 :args ((event :addr) (receive-argument :u64))
+  "sceLncUtilContinueApp" :ret :i32 :args ((app-id :i32))
+  "sceLncUtilCrashSyscore" :ret :i32 :args ()
+  "sceLncUtilDeactivateCdlg" :ret :i32 :args ()
+  "sceLncUtilDeclareReadyForSuspend" :ret :i32 :args ()
+  "sceLncUtilExportSpmemConfigJson" :ret :i32 :args ()
+  "sceLncUtilFinishSpecialResume" :ret :i32 :args ()
+  "sceLncUtilForceKillApp" :ret :i32 :args ((app-id :i32))
+  "sceLncUtilForceKillLocalProcess" :ret :i32 :args ((app-id :i32) (process-id :i32))
+  "sceLncUtilGetAppCategory" :ret :i32 :args ((app-id :i32) (category :addr))
+  "sceLncUtilGetAppFocusedAppStatus" :ret :i32 :args ((status :addr))
+  "sceLncUtilGetAppStatus" :ret :i32 :args ((status :addr))
+  "sceLncUtilGetAppStatusList" :ret :i32 :args ((statuses :addr) (capacity :u32) (count :addr))
+  "sceLncUtilGetAppStatusListForShellUIReboot" :ret :i32 :args ((statuses :addr) (capacity :u32) (count :addr))
+  "sceLncUtilGetAppType" :ret :i32 :args ((app-id :i32) (type :addr))
+  "sceLncUtilGetCdlgExec" :ret :i32 :args ((app-id :i32) (executing :addr))
+  "sceLncUtilGetCdlgType" :ret :i32 :args ((app-id :i32) (type :addr))
+  "sceLncUtilGetCoredumpState" :ret :i32 :args ((app-id :i32) (process-id :i32) (state :addr))
+  "sceLncUtilGetDbgExecutablePath" :ret :i32 :args ((path :addr) (selector :u64))
+  "sceLncUtilGetEventForDaemon" :ret :i32 :args ((event :addr))
+  "sceLncUtilGetEventForShellUI" :ret :i32 :args ((event :addr))
+  "sceLncUtilGetGpuCrashFullDumpAppStatus" :ret :i32 :args ((status :addr))
+  "sceLncUtilGetLocalProcessStatusList" :ret :i32 :args ((statuses :addr) (capacity :u32) (count :addr))
+  "sceLncUtilGetParentSocket" :ret :i32 :args ()
+  "sceLncUtilGetResultKillApp" :ret :i32 :args ((request-id :u32))
+  "sceLncUtilGetResultLaunchAppByTitleId" :ret :i32 :args ((request-id :u32))
+  "sceLncUtilGetSpmemAllocatorConfigValue" :ret :i32 :args ()
+  "sceLncUtilGetSpmemConfigJson" :ret :i32 :args ()
+  "sceLncUtilGetVideoFinalizeState" :ret :i32 :args ((app-id :i32) (process-id :i32) (state :addr))
+  "sceLncUtilImportSpmemConfigJson" :ret :i32 :args ()
+  "sceLncUtilIsActiveCdlg" :ret :i32 :args ((active :addr))
+  "sceLncUtilIsCdlgActivated" :ret :i32 :args ((activated :addr))
+  "sceLncUtilIsCpuBudgetOfExtraAudioDevicesAvailable" :ret :bool :args ()
+  "sceLncUtilIsHostBoot" :ret :i32 :args ((app-id :i32) (host-boot :addr))
+  "sceLncUtilKickCoredumpOnlyProcMem" :ret :i32 :args ((app-id :i32) (process-id :i32) (first :addr) (second :addr))
+  "sceLncUtilKillLocalProcess" :ret :i32 :args ((app-id :i32) (process-id :i32))
+  "sceLncUtilNotifyCoredumpRequestEnd" :ret :i32 :args ((app-id :i32) (process-id :i32) (result :i32))
+  "sceLncUtilNotifyCoredumpRequestProgress" :ret :i32 :args ((app-id :i32) (process-id :i32) (progress :i32))
+  "sceLncUtilNotifyVshReady" :ret :i32 :args ((error-code :u32))
+  "sceLncUtilRaiseException" :ret :i32 :args ((app-id :i32) (exception :u64))
+  "sceLncUtilRaiseExceptionLocalProcess" :ret :i32 :args ((app-id :i32) (process-id :i32) (exception :u64))
+  "sceLncUtilRegisterCallEntries" :ret :i32 :args ()
+  "sceLncUtilRegisterCdlgSharedMemoryName" :ret :i32 :args ((name-arg :addr))
+  "sceLncUtilRegisterDaemon" :ret :i32 :args ()
+  "sceLncUtilRegisterShellUI" :ret :i32 :args ()
+  "sceLncUtilReleaseCpuBudgetOfExtraAudioDevices" :ret :i32 :args ()
+  "sceLncUtilReleaseCpuBudgetOfImeForBigApp" :ret :i32 :args ()
+  "sceLncUtilReleaseCpuBudgetOfInGameStore" :ret :i32 :args ()
+  "sceLncUtilResumeApp" :ret :i32 :args ((app-id :i32) (flags :u64))
+  "sceLncUtilResumeLocalProcess" :ret :i32 :args ((process-id :i32))
+  "sceLncUtilSetAppFocus" :ret :i32 :args ((app-id :i32) (flags :u64) (context-id :u64))
+  "sceLncUtilSetCdlgExec" :ret :i32 :args ((app-id :i32) (executing :u8))
+  "sceLncUtilSetControllerFocus" :ret :i32 :args ((app-id :i32))
+  "sceLncUtilSetControllerFocusPermission" :ret :i32 :args ((permission :u8))
+  "sceLncUtilStartKillApp" :ret :i32 :args ((app-id :i32) (request-id :addr))
+  "sceLncUtilStartLaunchAppByTitleId" :ret :i32 :args ((title-id :addr) (argv :addr) (param :addr) (request-id :addr))
+  "sceLncUtilSuspendApp" :ret :i32 :args ((app-id :i32) (flags :u64) (reason :i32))
+  "sceLncUtilSuspendBackgroundApp" :ret :i32 :args ((first :i32) (second :i32))
+  "sceLncUtilSuspendLocalProcess" :ret :i32 :args ((process-id :i32))
+  "sceLncUtilTerminate" :ret :i32 :args ()
+  "sceLncUtilTryBlockAppSuspend" :ret :i32 :args ((reason :addr))
+  "sceLncUtilUnblockAppSuspend" :ret :i32 :args ((reason :addr))
+  "sceLncUtilUnregisterCdlgSharedMemoryName" :ret :i32 :args ((name-arg :addr))
+  "sceLncUtilUnregisterDaemon" :ret :i32 :args ()
+  "sceLncUtilUnregisterShellUI" :ret :i32 :args ()
+  "sceReportSequenceHandlerCancelReport" :ret :i32 :args ()
+  "sceReportSequenceHandlerExistsEvent" :ret :i32 :args ()
+  "sceReportSequenceHandlerGetEventCache" :ret :i32 :args ()
+  "sceReportSequenceHandlerRequestReport" :ret :i32 :args ()
+  "sceReportSequenceHandlerUpdateEventCache" :ret :i32 :args ()
+  "sceShellCoreUtilAcquireBgmCpuBudget" :ret :i32 :args ()
+  "sceShellCoreUtilAcquireRemotePlayCpuBudget" :ret :i32 :args ()
+  "sceShellCoreUtilAcquireSharePlayCpuBudget" :ret :i32 :args ()
+  "sceShellCoreUtilChangePbtcMode" :ret :i32 :args ()
+  "sceShellCoreUtilChangeRunLevel" :ret :i32 :args ((run-level :i32))
+  "sceShellCoreUtilChangeToStaffModeForIDU" :ret :i32 :args ()
+  "sceShellCoreUtilCheckerAbort" :ret :i32 :args ()
+  "sceShellCoreUtilCleanupCrashReport" :ret :i32 :args ()
+  "sceShellCoreUtilClearAppData" :ret :i32 :args ()
+  "sceShellCoreUtilClearPs4AppCategoryDefaultsListUpdate" :ret :i32 :args ()
+  "sceShellCoreUtilClearPsnAccountInfo" :ret :i32 :args ()
+  "sceShellCoreUtilCrashReportRequestCancel" :ret :i32 :args ()
+  "sceShellCoreUtilDebugGetCffInfo" :ret :i32 :args ()
+  "sceShellCoreUtilDebugSetCffStatus" :ret :i32 :args ()
+  "sceShellCoreUtilDeclareBeginOfExternalStorageAppMove" :ret :i32 :args ()
+  "sceShellCoreUtilDeclareEndOfExternalStorageAppMove" :ret :i32 :args ()
+  "sceShellCoreUtilDeleteDiscInstalledTitleWorkaroundFile" :ret :i32 :args ()
+  "sceShellCoreUtilDeleteDownloadedHidConfigFile" :ret :i32 :args ((config-index :i32))
+  "sceShellCoreUtilDeleteDownloadedNetEvConfigFile" :ret :i32 :args ()
+  "sceShellCoreUtilDeleteDownloadedTitleWorkaroundFile" :ret :i32 :args ()
+  "sceShellCoreUtilDoFsck" :ret :i32 :args ((path :addr))
+  "sceShellCoreUtilDownloadHidConfigFileFromServer" :ret :i32 :args ((config-index :i32))
+  "sceShellCoreUtilDownloadNetEvConfigFileFromServer" :ret :i32 :args ()
+  "sceShellCoreUtilDownloadTitleWorkaroundFileFromServer" :ret :i32 :args ()
+  "sceShellCoreUtilEndUmmDictation" :ret :i32 :args ()
+  "sceShellCoreUtilEnterPowerLockSection" :ret :i32 :args ()
+  "sceShellCoreUtilExecuteCrashReport" :ret :i32 :args ()
+  "sceShellCoreUtilExfatFormatExternalHdd" :ret :i32 :args ((path :addr))
+  "sceShellCoreUtilExitApp" :ret :i32 :args ()
+  "sceShellCoreUtilExitAppWithValue" :ret :i32 :args ()
+  "sceShellCoreUtilExitMiniApp" :ret :i32 :args ()
+  "sceShellCoreUtilExitMiniAppWithValue" :ret :i32 :args ((value :addr))
+  "sceShellCoreUtilFormatExternalHdd" :ret :i32 :args ((path :addr))
+  "sceShellCoreUtilFormatHddForRestore" :ret :i32 :args ()
+  "sceShellCoreUtilGetAppData" :ret :i32 :args ((key :addr) (data :addr) (capacity :i32) (size :addr))
+  "sceShellCoreUtilGetAppEnableTTS" :ret :i32 :args ((app-id :i32) (enabled :addr))
+  "sceShellCoreUtilGetAppEnterButtonAssign" :ret :i32 :args ((app-id :i32) (assignment :addr))
+  "sceShellCoreUtilGetAppLaunchTypeInfo" :ret :i32 :args ((app-id :i32) (info :addr))
+  "sceShellCoreUtilGetAppLaunchedParamInt" :ret :i32 :args ((app-id :i32) (key :addr) (value :addr))
+  "sceShellCoreUtilGetAppLaunchedParamIntByBudgetType" :ret :i32 :args ((budget-type :i32) (key :addr) (value :addr))
+  "sceShellCoreUtilGetAppLaunchedParamString" :ret :i32 :args ((app-id :i32) (key :addr) (value :addr) (capacity :i32))
+  "sceShellCoreUtilGetAppLaunchedParamStringByBudgetType" :ret :i32 :args ((budget-type :i32) (key :addr) (value :addr) (capacity :i32))
+  "sceShellCoreUtilGetAutoPowerDownRemainingSeconds" :ret :i32 :args ()
+  "sceShellCoreUtilGetAvailableSizeM2" :ret :i32 :args ()
+  "sceShellCoreUtilGetBasicProductShape" :ret :i32 :args ()
+  "sceShellCoreUtilGetCdlgEnabledFreezeRendering" :ret :i32 :args ()
+  "sceShellCoreUtilGetCffConfig" :ret :i32 :args ()
+  "sceShellCoreUtilGetCheckerString" :ret :i32 :args ((key :addr) (value :addr) (capacity :usize))
+  "sceShellCoreUtilGetCheckerStringEx" :ret :i32 :args ((first-key :addr) (second-key :addr) (value :addr) (capacity :usize))
+  "sceShellCoreUtilGetCloudClientStatus" :ret :i32 :args ((status :addr))
+  "sceShellCoreUtilGetConsoleToken" :ret :i32 :args ()
+  "sceShellCoreUtilGetCrashReportCoreFileSetSize" :ret :i32 :args ()
+  "sceShellCoreUtilGetCrashReportFilterInfoStart" :ret :i32 :args ()
+  "sceShellCoreUtilGetCrashReportInfoForBoot" :ret :i32 :args ()
+  "sceShellCoreUtilGetCrashReportInfoForBootStart" :ret :i32 :args ()
+  "sceShellCoreUtilGetCrashReportInfoStart" :ret :i32 :args ()
+  "sceShellCoreUtilGetCrashReportResult" :ret :i32 :args ()
+  "sceShellCoreUtilGetCrashReportStatus" :ret :i32 :args ()
+  "sceShellCoreUtilGetCrashReportUploadStatus" :ret :i32 :args ()
+  "sceShellCoreUtilGetDeviceIdByDeviceUniqueId" :ret :i32 :args ()
+  "sceShellCoreUtilGetDeviceIndexBehavior" :ret :i32 :args ((behavior :addr) (user-id :addr) (scene :addr))
+  "sceShellCoreUtilGetDeviceIndexBehaviorWithTimeout" :ret :i32 :args ((behavior :addr) (user-id :addr) (scene :addr) (timeout :u8))
+  "sceShellCoreUtilGetDeviceUniqueIdByDeviceId" :ret :i32 :args ()
+  "sceShellCoreUtilGetEffectiveTotalSizeOfUserPartition" :ret :i32 :args ((size :addr))
+  "sceShellCoreUtilGetFsckProgress" :ret :i32 :args ((title-id :addr) (progress :addr))
+  "sceShellCoreUtilGetGnmCompositorOnScreenProfilerFlag" :ret :bool :args ()
+  "sceShellCoreUtilGetHidConfigFileInfoString" :ret :i32 :args ((value :addr) (capacity :usize) (config-index :i32))
+  "sceShellCoreUtilGetHidConfigFileString" :ret :i32 :args ((value :addr) (capacity :usize) (config-index :i32))
+  "sceShellCoreUtilGetHidConfigName" :ret :i32 :args ((value :addr) (capacity :usize) (config-index :i32))
+  "sceShellCoreUtilGetHidConfigNum" :ret :i32 :args ((config-num :addr))
+  "sceShellCoreUtilGetIDUMode" :ret :i32 :args ((mode :addr))
+  "sceShellCoreUtilGetImposeMenuFlagForPs2Emu" :ret :bool :args ((app-id :i32))
+  "sceShellCoreUtilGetManifestFileStatus" :ret :i32 :args ()
+  "sceShellCoreUtilGetNeedSizeOfAppContent" :ret :i32 :args ((size :addr))
+  "sceShellCoreUtilGetNetEvConfigFileInfoString" :ret :i32 :args ((value :addr) (capacity :usize))
+  "sceShellCoreUtilGetNoticeScreenSkipFlagByAppId" :ret :i32 :args ()
+  "sceShellCoreUtilGetNpTitleId" :ret :i32 :args ()
+  "sceShellCoreUtilGetOutOfVrPlayZoneWarning" :ret :i32 :args ()
+  "sceShellCoreUtilGetPapcGamePcl" :ret :i32 :args ()
+  "sceShellCoreUtilGetPasscodeDisplayInfo" :ret :i32 :args ()
+  "sceShellCoreUtilGetPasscodeInputType" :ret :i32 :args ()
+  "sceShellCoreUtilGetPbtcUserInfoList" :ret :i32 :args ((info :addr))
+  "sceShellCoreUtilGetPeripheralConnectionSessionId" :ret :i32 :args ()
+  "sceShellCoreUtilGetPlatformPrivacyDefinitionEventData" :ret :i32 :args ((first-key :addr) (second-key :addr) (data :addr))
+  "sceShellCoreUtilGetProgressOfFormatExternalHdd" :ret :f32 :args ()
+  "sceShellCoreUtilGetProgressOfFsck" :ret :f32 :args ()
+  "sceShellCoreUtilGetPs4AppCategoryDefaultsListId" :ret :i32 :args ((data :addr) (capacity :usize))
+  "sceShellCoreUtilGetPs4AppCategoryForTitleId" :ret :i32 :args ((title-id :addr))
+  "sceShellCoreUtilGetPsStoreIconLayout" :ret :i32 :args ((app-id :i32))
+  "sceShellCoreUtilGetPsStoreIconState" :ret :i32 :args ((app-id :i32))
+  "sceShellCoreUtilGetPsnAccountInfo" :ret :i32 :args ((first :addr) (second :addr) (third :addr) (fourth :addr) (fifth :addr))
+  "sceShellCoreUtilGetRunLevel" :ret :i32 :args ()
+  "sceShellCoreUtilGetSplashScreenState" :ret :i32 :args ((app-id :i32))
+  "sceShellCoreUtilGetStreamingClientInfo" :ret :i32 :args ()
+  "sceShellCoreUtilGetSupportSiteURL" :ret :i32 :args ((first :u32) (second :u32) (value :addr) (capacity :usize))
+  "sceShellCoreUtilGetSuspendConfirmationDialogFlag" :ret :bool :args ((app-id :i32))
+  "sceShellCoreUtilGetSystemBGState" :ret :i32 :args ((app-id :i32) (state :addr))
+  "sceShellCoreUtilGetSystemBGWaveColor" :ret :i32 :args ((app-id :i32) (color :addr))
+  "sceShellCoreUtilGetSystemBGWaveState" :ret :i32 :args ((app-id :i32) (state :addr))
+  "sceShellCoreUtilGetTelemetryToken" :ret :i32 :args ((token :addr))
+  "sceShellCoreUtilGetTitleWorkaroundFileInfoString" :ret :i32 :args ((value :addr) (capacity :usize))
+  "sceShellCoreUtilGetTitleWorkaroundFileString" :ret :i32 :args ((value :addr) (capacity :usize))
+  "sceShellCoreUtilGetUIStatus" :ret :i32 :args ((status :addr))
+  "sceShellCoreUtilGetUmmStatus" :ret :i32 :args ((user-id :i32) (status :addr))
+  "sceShellCoreUtilGetUserIdOfMorpheusUser" :ret :i32 :args ()
+  "sceShellCoreUtilGetVMStatsForTelemetry" :ret :i32 :args ((value :addr) (capacity :usize))
+  "sceShellCoreUtilGetVRBaseMatRectangles" :ret :i32 :args ()
+  "sceShellCoreUtilGetVersionNumberOfCameraCalibrationData" :ret :i32 :args ()
+  "sceShellCoreUtilGoBackToKratosCurrentSessionGame" :ret :i32 :args ()
+  "sceShellCoreUtilHideBlocksFromUser" :ret :i32 :args ((bytes :i64) (flags :i32))
+  "sceShellCoreUtilIncrementVersionNumberOfCameraCalibrationData" :ret :i32 :args ()
+  "sceShellCoreUtilIsAccessibilityZoomLocked" :ret :bool :args ((app-id :i32))
+  "sceShellCoreUtilIsCronosInGameCommerceEnabled" :ret :i32 :args ()
+  "sceShellCoreUtilIsDddTemperatureDanger" :ret :i32 :args ()
+  "sceShellCoreUtilIsEChassisVariant" :ret :i32 :args ()
+  "sceShellCoreUtilIsEyeToEyeDistanceAdjusted" :ret :i32 :args ((user-id :u32) (adjusted :addr))
+  "sceShellCoreUtilIsIDUState" :ret :i32 :args ()
+  "sceShellCoreUtilIsInSystemSuspendBlackList" :ret :bool :args ((app-id :u32))
+  "sceShellCoreUtilIsInternalCronosUser" :ret :i32 :args ()
+  "sceShellCoreUtilIsInternalKratosUser" :ret :i32 :args ()
+  "sceShellCoreUtilIsKilledOrSuspendedByLogout" :ret :i32 :args ((first :i32) (second :i32) (result :addr))
+  "sceShellCoreUtilIsLaunchBlockDialog" :ret :i32 :args ()
+  "sceShellCoreUtilIsLotusMicActivated" :ret :i32 :args ()
+  "sceShellCoreUtilIsM2StorageTemperatureDanger" :ret :i32 :args ()
+  "sceShellCoreUtilIsNeededCrashReport" :ret :i32 :args ()
+  "sceShellCoreUtilIsPowerSaveAlertRequested" :ret :bool :args ()
+  "sceShellCoreUtilIsSharePlayCpuBudgetAcquired" :ret :i32 :args ()
+  "sceShellCoreUtilIsShowCrashReport" :ret :i32 :args ()
+  "sceShellCoreUtilIsTemperatureDanger" :ret :i32 :args ()
+  "sceShellCoreUtilIsTitleWorkaroundEnabled" :ret :i32 :args ((selector :i32) (key :addr))
+  "sceShellCoreUtilLaunchByUri" :ret :i32 :args ((uri :addr) (param :addr))
+  "sceShellCoreUtilLeavePowerLockSection" :ret :i32 :args ()
+  "sceShellCoreUtilLemSettingGet" :ret :i32 :args ()
+  "sceShellCoreUtilLemSettingGetList" :ret :i32 :args ()
+  "sceShellCoreUtilLemSettingReset" :ret :i32 :args ()
+  "sceShellCoreUtilLemSettingSet" :ret :i32 :args ()
+  "sceShellCoreUtilMakeManifestFile" :ret :i32 :args ()
+  "sceShellCoreUtilMicMuteKeyPressed" :ret :i32 :args ()
+  "sceShellCoreUtilMountAppRight" :ret :i32 :args ((key :addr))
+  "sceShellCoreUtilMountDownloadDataForShellUI" :ret :i32 :args ((key :addr))
+  "sceShellCoreUtilMountHddForBackup" :ret :i32 :args ()
+  "sceShellCoreUtilMountHddForRestore" :ret :i32 :args ()
+  "sceShellCoreUtilNavigateToAnotherApp" :ret :i32 :args ((target :u32))
+  "sceShellCoreUtilNavigateToGoHome" :ret :i32 :args ((target :u32))
+  "sceShellCoreUtilNavigateToLaunchedApp" :ret :i32 :args ((target :u32))
+  "sceShellCoreUtilNotificationCancelForIDU" :ret :i32 :args ((notification-id :i64))
+  "sceShellCoreUtilNotificationRequestedForIDU" :ret :i32 :args ((notification-id :i64) (text :addr) (type :u32))
+  "sceShellCoreUtilNotifyBgmCoreTermination" :ret :i32 :args ()
+  "sceShellCoreUtilNotifyConnectAccountStatusChanged" :ret :i32 :args ()
+  "sceShellCoreUtilNotifyFsReadError" :ret :i32 :args ((first :i32) (second :i32) (third :i32) (detail :addr))
+  "sceShellCoreUtilNotifyImeStatusChanged" :ret :i32 :args ((ime-status :i32) (is-called-from-game :u8))
+  "sceShellCoreUtilNotifyPsnAccountInfoReceived" :ret :i32 :args ()
+  "sceShellCoreUtilNotifyStartEventToUniversalMicMute" :ret :i32 :args ()
+  "sceShellCoreUtilNotifySystemResumeTelemetryInfo" :ret :i32 :args ()
+  "sceShellCoreUtilNotifySystemSuspendTelemetryInfo" :ret :i32 :args ((info :u32))
+  "sceShellCoreUtilNpDebugSpecialNotification" :ret :i32 :args ()
+  "sceShellCoreUtilPfAuthClientConsoleTokenClearCache" :ret :i32 :args ()
+  "sceShellCoreUtilPostActivityForPsNow" :ret :i32 :args ((type :i32) (activity :addr))
+  "sceShellCoreUtilPostErrorLog" :ret :i32 :args ((title-id :addr) (internal-error-code :i32) (short-error :addr) (message-buffer :addr) (suggestion-type :i32) (log-report :addr))
+  "sceShellCoreUtilPostLaunchConfirmResult" :ret :i32 :args ((first :u32) (second :u32))
+  "sceShellCoreUtilPostPsmEventToShellUI" :ret :i32 :args ((event-id :i32) (data :addr))
+  "sceShellCoreUtilPreNotifyOfGameLiveStreaming" :ret :i32 :args ()
+  "sceShellCoreUtilPreNotifyOfRemotePlay" :ret :i32 :args ()
+  "sceShellCoreUtilPreNotifyOfSharePlay" :ret :i32 :args ()
+  "sceShellCoreUtilReleaseBgmCpuBudget" :ret :i32 :args ()
+  "sceShellCoreUtilReleaseRemotePlayCpuBudget" :ret :i32 :args ()
+  "sceShellCoreUtilReleaseSharePlayCpuBudget" :ret :i32 :args ()
+  "sceShellCoreUtilRemoveCffConfigFile" :ret :i32 :args ()
+  "sceShellCoreUtilReportSessionErrorToGaikaiController" :ret :i32 :args ((error :i32) (detail :addr))
+  "sceShellCoreUtilReportUnexpectedFatalErrorToSystemTelemetry" :ret :i32 :args ((error :i32) (detail :addr))
+  "sceShellCoreUtilRequestCameraCalibration" :ret :i32 :args ()
+  "sceShellCoreUtilRequestCffUpdate" :ret :i32 :args ()
+  "sceShellCoreUtilRequestEjectDevice" :ret :i32 :args ((path :addr))
+  "sceShellCoreUtilRequestRebootApp" :ret :i32 :args ((app-id :i32))
+  "sceShellCoreUtilRequestShutdown" :ret :i32 :args ((reason :i32))
+  "sceShellCoreUtilResetAllNoticeScreenSkipFlag" :ret :i32 :args ()
+  "sceShellCoreUtilResetAutoPowerDownTimer" :ret :i32 :args ()
+  "sceShellCoreUtilResetBgdcConfig" :ret :i32 :args ()
+  "sceShellCoreUtilResetNoticeScreenSkipFlag" :ret :i32 :args ()
+  "sceShellCoreUtilSetAppData" :ret :i32 :args ((key :addr) (value :addr))
+  "sceShellCoreUtilSetBgmProhibition" :ret :i32 :args ((value :u32))
+  "sceShellCoreUtilSetDeviceIndexBehavior" :ret :i32 :args ((behavior :u32) (user-id :i32) (scene :u8))
+  "sceShellCoreUtilSetGameLiveStreamingOnAirFlag" :ret :i32 :args ((enabled :i32))
+  "sceShellCoreUtilSetGameLiveStreamingStatus" :ret :i32 :args ((active :i32))
+  "sceShellCoreUtilSetGnmCompositorOnScreenProfilerFlag" :ret :i32 :args ((enabled :i32))
+  "sceShellCoreUtilSetGpuLoadEmulationModeByAppId" :ret :i32 :args ((app-id :i32) (mode :u32))
+  "sceShellCoreUtilSetIDUMode" :ret :i32 :args ((mode :u8))
+  "sceShellCoreUtilSetImposeStatusFlag" :ret :i32 :args ((enabled :i32))
+  "sceShellCoreUtilSetPsStoreIconLayout" :ret :i32 :args ((layout :u32))
+  "sceShellCoreUtilSetPsStoreIconState" :ret :i32 :args ((state :u32))
+  "sceShellCoreUtilSetRemotePlayStatus" :ret :i32 :args ((active :i32))
+  "sceShellCoreUtilSetSharePlayStatus" :ret :i32 :args ((active :i32))
+  "sceShellCoreUtilSetSkipUpdateCheck" :ret :i32 :args ((skip :u8))
+  "sceShellCoreUtilSetSocialScreenStatus" :ret :i32 :args ((active :i32))
+  "sceShellCoreUtilSetSplashScreenState" :ret :i32 :args ((state :u32))
+  "sceShellCoreUtilSetSystemBGState" :ret :i32 :args ((state :u32))
+  "sceShellCoreUtilSetSystemBGWaveColor" :ret :i32 :args ((color :u32))
+  "sceShellCoreUtilSetSystemBGWaveState" :ret :i32 :args ((state :u32))
+  "sceShellCoreUtilSetUIStatus" :ret :i32 :args ((status :u64) (mask :u64))
+  "sceShellCoreUtilSetUserFocus" :ret :i32 :args ((user-id :i32))
+  "sceShellCoreUtilSetVRBaseMatRectangles" :ret :i32 :args ()
+  "sceShellCoreUtilShowCriticalErrorDialog" :ret :i32 :args ((error :u32) (message :addr))
+  "sceShellCoreUtilShowErrorDialog" :ret :i32 :args ((error :u32) (message :addr))
+  "sceShellCoreUtilShowErrorDialogWithFormatArgs" :ret :i32 :args ((error :u32) (message :addr) (format-args :addr))
+  "sceShellCoreUtilShowErrorDialogWithParam" :ret :i32 :args ((error :u32) (param :addr))
+  "sceShellCoreUtilShowPsUnderLockIndicator" :ret :i32 :args ()
+  "sceShellCoreUtilSignalUserInput" :ret :i32 :args ()
+  "sceShellCoreUtilStartPsNowGame" :ret :i32 :args ((data :addr))
+  "sceShellCoreUtilStartUmmDictation" :ret :i32 :args ()
+  "sceShellCoreUtilStopPsNowGame" :ret :i32 :args ((data :addr))
+  "sceShellCoreUtilSwitchMicMute" :ret :i32 :args ()
+  "sceShellCoreUtilTalkKeyEventReceived" :ret :i32 :args ((device-id :i64) (user-id :i32) (key-event-type :i32))
+  "sceShellCoreUtilTelemetryCacheData" :ret :i32 :args ()
+  "sceShellCoreUtilTestBusTransferSpeed" :ret :i32 :args ((path :addr) (result :addr))
+  "sceShellCoreUtilTickHeartBeat" :ret :i32 :args ()
+  "sceShellCoreUtilTriggerPapcUpdate" :ret :i32 :args ((value :u32))
+  "sceShellCoreUtilTurnOffScreenSaver" :ret :i32 :args ()
+  "sceShellCoreUtilUnmountAppRight" :ret :i32 :args ((key :addr))
+  "sceShellCoreUtilUnmountDownloadDataForShellUI" :ret :i32 :args ((key :addr))
+  "sceShellCoreUtilUnmountHddForBackup" :ret :i32 :args ()
+  "sceShellCoreUtilUnmountHddForRestore" :ret :i32 :args ()
+  "sceShellCoreUtilUpdateTelemetryToken" :ret :i32 :args ()
+  "sceShellCoreutilGetCrashReportProcessInformation" :ret :i32 :args ()
+  "sceSystemModalDialogClose" :ret :i32 :args ((dialog-id :u32))
+  "sceSystemModalDialogOpen" :ret :i32 :args ((message :addr))
+  "sceSystemServiceAcquireBgmCpuBudget" :ret :i32 :args ()
+  "sceSystemServiceAddLocalProcess" :ret :i32 :args ((app-id :i32) (path :addr) (argv :addr) (param :addr))
+  "sceSystemServiceAddLocalProcessForJvm" :ret :i32 :args ((path :addr) (argv :addr) (param :addr))
+  "sceSystemServiceAddLocalProcessForPs2Emu" :ret :i32 :args ((path :addr) (argv :addr) (param :addr))
+  "sceSystemServiceAddLocalProcessForPsmKit" :ret :i32 :args ((a0 :addr) (a1 :addr) (a2 :addr))
+  "sceSystemServiceAppGetAppInstallStatus" :ret :i32 :args ((title-id :addr) (status :addr))
+  "sceSystemServiceChangeAcpClock" :ret :i32 :args ()
+  "sceSystemServiceChangeClock" :ret :i32 :args ((clock :addr) (value :u32))
+  "sceSystemServiceChangeCpuPstate" :ret :i32 :args ((param :addr))
+  "sceSystemServiceChangeMemPstate" :ret :i32 :args ((state :u32))
+  "sceSystemServiceDeclareReadyForSuspend" :ret :i32 :args ()
+  "sceSystemServiceDisablePersonalEyeToEyeDistanceSetting" :ret :i32 :args ()
+  "sceSystemServiceDisableVoiceRecognition" :ret :i32 :args ()
+  "sceSystemServiceEnablePersonalEyeToEyeDistanceSetting" :ret :i32 :args ()
+  "sceSystemServiceGetAppFocusedAppStatus" :ret :i32 :args ((status :addr))
+  "sceSystemServiceGetAppStatus" :ret :i32 :args ((status :addr))
+  "sceSystemServiceGetAppStatusListContainsDaemon" :ret :i32 :args ()
+  "sceSystemServiceGetAppType" :ret :i32 :args ((app-id :i32) (type :addr))
+  "sceSystemServiceGetDbgExecutablePath" :ret :i32 :args ((path :addr) (selector :u64))
+  "sceSystemServiceGetEventForDaemon" :ret :i32 :args ((event :addr))
+  "sceSystemServiceGetLocalProcessStatusList" :ret :i32 :args ((statuses :addr) (capacity :u32) (count :addr))
+  "sceSystemServiceGetParentSocket" :ret :i32 :args ()
+  "sceSystemServiceGetParentSocketForJvm" :ret :i32 :args ()
+  "sceSystemServiceGetParentSocketForPs2Emu" :ret :i32 :args ()
+  "sceSystemServiceGetParentSocketForPsmKit" :ret :i32 :args ()
+  "sceSystemServiceGetPlatformPrivacyDefinitionData" :ret :i32 :args ((key :addr) (data :addr))
+  "sceSystemServiceGetPlatformPrivacyDefinitionVersion" :ret :i32 :args ((key :addr) (version :addr))
+  "sceSystemServiceGetPlatformPrivacySetting" :ret :i32 :args ((setting :addr))
+  "sceSystemServiceGetRecentLotusPushedButton" :ret :i32 :args ((timeout :u32) (device-id :addr) (buttons :addr))
+  "sceSystemServiceGetRenderingMode" :ret :i32 :args ()
+  "sceSystemServiceGetSpotifyTitleId" :ret :i32 :args ()
+  "sceSystemServiceGetSubAppTitleId" :ret :i32 :args ()
+  "sceSystemServiceGetSubAppTitleIdForSP" :ret :i32 :args ()
+  "sceSystemServiceGetTitleWorkaroundInfo" :ret :i32 :args ((info :addr))
+  "sceSystemServiceGetUIStatus" :ret :i32 :args ((status :addr))
+  "sceSystemServiceGetVersionNumberOfCameraCalibrationData" :ret :i32 :args ()
+  "sceSystemServiceInitializeForShellCore" :ret :i32 :args ()
+  "sceSystemServiceInvokeAppLaunchLink" :ret :i32 :args ((uri :addr))
+  "sceSystemServiceKillLocalProcess" :ret :i32 :args ((app-id :i32) (process-id :i32))
+  "sceSystemServiceKillLocalProcessForJvm" :ret :i32 :args ((process-id :i32))
+  "sceSystemServiceKillLocalProcessForPs2Emu" :ret :i32 :args ((process-id :i32))
+  "sceSystemServiceKillLocalProcessForPsmKit" :ret :i32 :args ((a0 :i32))
+  "sceSystemServiceLaunchApp" :ret :i32 :args ((title-id :addr) (arguments :addr) (param :addr))
+  "sceSystemServiceLaunchEventDetails" :ret :i32 :args ((unused-slot :u64) (event-id :addr))
+  "sceSystemServiceLaunchStore" :ret :i32 :args ((uri :addr) (param :addr))
+  "sceSystemServiceLaunchSystemDeeplink" :ret :i32 :args ()
+  "sceSystemServiceLaunchTournamentList" :ret :i32 :args ()
+  "sceSystemServiceLaunchTournamentsTeamProfile" :ret :i32 :args ((unused-slot :u64) (profile :addr) (tournament :addr) (context :addr))
+  "sceSystemServiceLaunchUdsApp" :ret :i32 :args ()
+  "sceSystemServiceLaunchWebApp" :ret :i32 :args ((argument :addr))
+  "sceSystemServiceNavigateToAnotherApp" :ret :i32 :args ((target :u32))
+  "sceSystemServiceNavigateToGoBack" :ret :i32 :args ()
+  "sceSystemServiceNavigateToGoBackWithValue" :ret :i32 :args ((value :addr))
+  "sceSystemServiceNavigateToGoHome" :ret :i32 :args ((target :u32))
+  "sceSystemServiceNotifyBgmCoreTermination" :ret :i32 :args ()
+  "sceSystemServiceRaiseExceptionLocalProcess" :ret :i32 :args ((app-id :i32) (process-id :i32) (exception :u64))
+  "sceSystemServiceRegisterDaemon" :ret :i32 :args ()
+  "sceSystemServiceReleaseBgmCpuBudget" :ret :i32 :args ()
+  "sceSystemServiceRequestCameraCalibration" :ret :i32 :args ()
+  "sceSystemServiceRequestPowerOff" :ret :i32 :args ()
+  "sceSystemServiceRequestReboot" :ret :i32 :args ()
+  "sceSystemServiceResumeLocalProcess" :ret :i32 :args ((process-id :i32))
+  "sceSystemServiceSaveVideoToken" :ret :i32 :args ((user-id :i32) (token :addr))
+  "sceSystemServiceSetControllerFocusPermission" :ret :i32 :args ((permission :u8))
+  "sceSystemServiceSetOutOfVrPlayAreaFlag" :ret :i32 :args ((flag :u8))
+  "sceSystemServiceSetOutOfVrPlayZoneWarning" :ret :i32 :args ()
+  "sceSystemServiceSetPowerSaveLevel" :ret :i32 :args ((level :u32))
+  "sceSystemServiceShowClosedCaptionAdvancedSettings" :ret :i32 :args ()
+  "sceSystemServiceShowClosedCaptionSettings" :ret :i32 :args ()
+  "sceSystemServiceShowErrorDialog" :ret :i32 :args ((error :u32) (message :addr))
+  "sceSystemServiceShowEyeToEyeDistanceSetting" :ret :i32 :args ()
+  "sceSystemServiceShowImposeMenuForPs2Emu" :ret :i32 :args ((enabled :u8) (reserved :u64))
+  "sceSystemServiceSuspendBackgroundApp" :ret :i32 :args ((first :i32) (second :i32))
+  "sceSystemServiceSuspendLocalProcess" :ret :i32 :args ((process-id :i32))
+  "sceSystemServiceSwitchToNonVRApp" :ret :i32 :args ()
+  "sceSystemServiceSwitchToVRApp" :ret :i32 :args ()
+  "sceSystemServiceTelemetrySetData" :ret :i32 :args ((key :addr) (data :addr) (size :usize))
+  "sceSystemServiceTelemetrySetData2" :ret :i32 :args ((key :addr) (data :addr))
+  "sceSystemServiceTelemetrySetData2WithUserId" :ret :i32 :args ()
+  "sceSystemServiceTickVideoPlayback" :ret :i32 :args ()
+  "sceSystemServiceTurnOffScreenSaver" :ret :i32 :args ()
+  "sceSystemServiceUnknown_M_KwxF0amiw"
+  "sceSystemServiceUsbStorageGetdentsClose" :ret :i32 :args ((fd :i32))
+  "sceSystemServiceUsbStorageRequestUnmap" :ret :i32 :args ((device :u32) (directory :addr))
+  "sceSystemServiceUsbStorageUnregisterCallbackForMapAvailable" :ret :i32 :args ((device :u32) (directory :addr) (callback :addr))
+  "sceSystemServiceUsbStorageUnregisterCallbackForMapUnavailable" :ret :i32 :args ((device :u32) (directory :addr) (callback :addr))
+  "sceSystemStateMgrCancelShutdownTimer" :ret :i32 :args ()
+  "sceSystemStateMgrEnterMediaPlaybackMode" :ret :i32 :args ()
+  "sceSystemStateMgrEnterStandby" :ret :i32 :args ()
+  "sceSystemStateMgrExtendShutdownTimer" :ret :i32 :args ()
+  "sceSystemStateMgrExtendShutdownTimerForPostAutoUpdateProcess" :ret :i32 :args ()
+  "sceSystemStateMgrGetCurrentState" :ret :i32 :args ()
+  "sceSystemStateMgrGetRebootCause" :ret :i32 :args ()
+  "sceSystemStateMgrGetTriggerCode" :ret :i32 :args ()
+  "sceSystemStateMgrIsGpuPerformanceNormal" :ret :i32 :args ()
+  "sceSystemStateMgrIsStandbyModeEnabled" :ret :bool :args ()
+  "sceSystemStateMgrLeaveMediaPlaybackMode" :ret :i32 :args ()
+  "sceSystemStateMgrNotifySystemSuspendResumeProgress" :ret :i32 :args ((progress :addr))
+  "sceSystemStateMgrReboot" :ret :i32 :args ()
+  "sceSystemStateMgrRequestToKeepMainOnStandby" :ret :i32 :args ((reason :addr))
+  "sceSystemStateMgrSendCecOneTouchPlayCommand" :ret :i32 :args ()
+  "sceSystemStateMgrStartRebootTimer" :ret :i32 :args ((mode :i32))
+  "sceSystemStateMgrStartShutdownTimer" :ret :i32 :args ()
+  "sceSystemStateMgrStartStadbyTimer" :ret :i32 :args ()
+  "sceSystemStateMgrStartVshAutoUpdateTimer" :ret :i32 :args ()
+  "sceSystemStateMgrTickMusicPlayback" :ret :i32 :args ()
+  "sceSystemStateMgrTickPartyChat" :ret :i32 :args ()
+  "sceSystemStateMgrTickVideoPlayback" :ret :i32 :args ()
+  "sceSystemStateMgrTurnOff" :ret :i32 :args ()
+  "sceSystemStateMgrVshAutoUpdate" :ret :i32 :args ()
+  "sceSystemStateMgrWaitVshAutoUpdateVerifyDone" :ret :i32 :args ()
+  "sceSystemStateMgrWakeUp" :ret :i32 :args ((trigger :u16))
+  "#16waHD4tFBo" :ret :i32 :args ()
+  "#1m-E1Xh8COo" :ret :i32 :args ()
+  "#7eu2qjQGigw" :ret :i32 :args ()
+  "#90unWbnI0qE" :ret :i32 :args ()
+  "#E-bXVJqwGZw" :ret :i32 :args ()
+  "#G3oPdw3lkps" :ret :i32 :args ()
+  "#KgiwSrROsIQ" :ret :i32 :args ()
+  "#LxGOxroprpg" :ret :i32 :args ()
+  "#M+KwxF0amiw"
+  "#NXFtO8BfVeo" :ret :i32 :args ()
+  "#Oxh0CSsTZ78" :ret :i32 :args ()
+  "#OyTwhCKWXi4" :ret :i32 :args ()
+  "#U0HutHWnMBM" :ret :i32 :args ()
+  "#VDs9VSjSJh0" :ret :i32 :args ()
+  "#ZWNP+-dWr8E" :ret :i32 :args ()
+  "#axzblV8OvWU" :ret :i32 :args ()
+  "#bJyWctnSXyU" :ret :i32 :args ()
+  "#bUNkT3XDg0Y" :ret :i32 :args ()
+  "#c5+4Scso9EU" :ret :i32 :args ()
+  "#fBGD-HNimSk" :ret :i32 :args ()
+  "#fPAZ5DBsDxo" :ret :i32 :args ()
+  "#ifJiF5witJ4" :ret :i32 :args ()
+  "#kDGjRMtUDxo" :ret :void :args ()
+  "#lgpIdZ8T0xg" :ret :i32 :args ()
+  "#pj1SzIAxPlk" :ret :i32 :args ()
+  "#qdTPJWjquDc" :ret :void :args ()
+  "#rIqPq0oWlrg" :ret :i32 :args ()
+  "#sgYo-zXHQRE" :ret :i32 :args ()
+  "#tPMOYbbviYs" :ret :i32 :args ()
+  "#uElcdmhh-c8" :ret :i32 :args ()
+  "#xn-HgPW29x4" :ret :i32 :args ()
+  "#y16IXiJfafA" :ret :i32 :args ()
+  "#yOiZq+9-ZMQ" :ret :i32 :args ())

@@ -111,13 +111,13 @@
     s))
 
 ;; QueryComputeMemoryInfo (info)
-(defhle "libSceVideodec2" "#RnDibcGCPKw" (info)
+(defhle "libSceVideodec2" "#RnDibcGCPKw" :ret :i32 :args ((info :addr))
   (cond ((= info 0) +vd2-error-argument-pointer+)
         ((/= (mem-read 64 info :le) 24) +vd2-error-struct-size+)
         (t (mem-write 64 (+ info 8) +vd2-compute-memory+ :le) (mem-write 64 (+ info 16) 0 :le) 0)))
 
 ;; AllocateComputeQueue (config memory *queue)
-(defhle "libSceVideodec2" "#eD+X2SmxUt4" (cfg mem queue)
+(defhle "libSceVideodec2" "#eD+X2SmxUt4" :ret :i32 :args ((cfg :addr) (mem :addr) (queue :addr))
   (cond ((or (= cfg 0) (= mem 0) (= queue 0)) +vd2-error-argument-pointer+)
         ((or (/= (mem-read 64 cfg :le) 16) (/= (mem-read 64 mem :le) 24)) +vd2-error-struct-size+)
         ((or (/= (mem-read 8 (+ cfg #xD)) 0) (/= (mem-read 16 (+ cfg #xE) :le) 0)) +vd2-error-config-info+)
@@ -128,10 +128,10 @@
         (t (mem-write 64 queue (mem-read 64 (+ mem 16) :le) :le) 0)))
 
 ;; ReleaseComputeQueue (queue)
-(defhle "libSceVideodec2" "#UvtA3FAiF4Y" (queue) (if (= queue 0) +vd2-error-compute-queue-id+ 0))
+(defhle "libSceVideodec2" "#UvtA3FAiF4Y" :ret :i32 :args ((queue :u64)) (if (= queue 0) +vd2-error-compute-queue-id+ 0))
 
 ;; QueryDecoderMemoryInfo (config memory)
-(defhle "libSceVideodec2" "#qqMCwlULR+E" (cfg mem)
+(defhle "libSceVideodec2" "#qqMCwlULR+E" :ret :i32 :args ((cfg :addr) (mem :addr))
   (cond ((or (= cfg 0) (= mem 0)) +vd2-error-argument-pointer+)
         ((or (/= (mem-read 64 cfg :le) 72) (/= (mem-read 64 mem :le) 72)) +vd2-error-struct-size+)
         (t (let ((r (vd2-check-config cfg nil)))
@@ -145,7 +145,7 @@
              r))))
 
 ;; CreateDecoder (config memory *decoder)
-(defhle "libSceVideodec2" "#CNNRoRYd8XI" (cfg mem dec)
+(defhle "libSceVideodec2" "#CNNRoRYd8XI" :ret :i32 :args ((cfg :addr) (mem :addr) (dec :addr))
   (cond ((or (= cfg 0) (= mem 0) (= dec 0)) +vd2-error-argument-pointer+)
         ((or (/= (mem-read 64 cfg :le) 72) (/= (mem-read 64 mem :le) 72)) +vd2-error-struct-size+)
         (t (let ((r (vd2-check-config cfg t)))
@@ -169,7 +169,7 @@
                               0)))))))))
 
 ;; DeleteDecoder (decoder)
-(defhle "libSceVideodec2" "#jwImxXRGSKA" (dec)
+(defhle "libSceVideodec2" "#jwImxXRGSKA" :ret :i32 :args ((dec :u64))
   (let ((s (vd2-find dec)))
     (if (= s +vd2-decoders+)
         +vd2-error-decoder-instance+
@@ -198,7 +198,7 @@
   0)
 
 ;; Decode (decoder input frame-buffer output-info): the unit taken, no picture
-(defhle "libSceVideodec2" "#852F5+q6+iM" (dec in fb out)
+(defhle "libSceVideodec2" "#852F5+q6+iM" :ret :i32 :args ((dec :u64) (in :addr) (fb :addr) (out :addr))
   (cond ((= (vd2-find dec) +vd2-decoders+) +vd2-error-decoder-instance+)
         ((or (= in 0) (= fb 0) (= out 0)) +vd2-error-argument-pointer+)
         ((or (/= (mem-read 64 in :le) 48) (/= (mem-read 64 fb :le) 32) (not (vd2-output-size-p (mem-read 64 out :le))))
@@ -208,12 +208,12 @@
         (t (let ((r (vd2-check-frame fb))) (if (/= r 0) r (vd2-no-picture dec fb out))))))
 
 ;; Flush (decoder frame-buffer output-info): nothing held, no picture
-(defhle "libSceVideodec2" "#l1hXwscLuCY" (dec fb out)
+(defhle "libSceVideodec2" "#l1hXwscLuCY" :ret :i32 :args ((dec :u64) (fb :addr) (out :addr))
   (cond ((= (vd2-find dec) +vd2-decoders+) +vd2-error-decoder-instance+)
         ((or (= fb 0) (= out 0)) +vd2-error-argument-pointer+)
         ((or (/= (mem-read 64 fb :le) 32) (not (vd2-output-size-p (mem-read 64 out :le)))) +vd2-error-struct-size+)
         (t (let ((r (vd2-check-frame fb))) (if (/= r 0) r (vd2-no-picture dec fb out))))))
 
 ;; Reset (decoder)
-(defhle "libSceVideodec2" "#wJXikG6QFN8" (dec)
+(defhle "libSceVideodec2" "#wJXikG6QFN8" :ret :i32 :args ((dec :u64))
   (if (= (vd2-find dec) +vd2-decoders+) +vd2-error-decoder-instance+ 0))

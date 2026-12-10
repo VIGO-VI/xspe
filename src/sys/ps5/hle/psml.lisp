@@ -74,20 +74,20 @@
   (let ((i (- ctx (+ +psml-context-handle+ 1))))
     (if (and (>= ctx (+ +psml-context-handle+ 1)) (< i 4) (= (aref *psml-ctx-used* i) 1)) i 4)))
 
-(defhle "libScePsml" "scePsmlMfsrInit" ()
+(defhle "libScePsml" "scePsmlMfsrInit" :ret :i32 :args ()
   (cond ((= +psml-trinity+ 0) +psml-not-trinity-mode+)
         ((= *psml-init* 1) +psml-already-initialized+)
         (t (setq *psml-init* 1) 0)))
 
 ;; (MemoryRequirements *out, const MemoryParameters *) -> 0
-(defhle "libScePsml" "scePsmlMfsrGetSharedResourcesInitRequirement" (out params)
+(defhle "libScePsml" "scePsmlMfsrGetSharedResourcesInitRequirement" :ret :i32 :args ((out :addr) (params :addr))
   (cond ((= *psml-init* 0) +psml-not-initialized+)
         ((or (= out 0) (= params 0)) +psml-argument-null+)
         ((= (psml-shared-blocks (mem-read 32 params :le)) 0) +psml-invalid-parameter+)
         (t (psml-requirements out (psml-shared-blocks (mem-read 32 params :le))))))
 
 ;; (void **out, const SharedParameters *) -> 0: no flags, the blocks the profile needs, one at a time
-(defhle "libScePsml" "scePsmlMfsrCreateSharedResources" (out params)
+(defhle "libScePsml" "scePsmlMfsrCreateSharedResources" :ret :i32 :args ((out :addr) (params :addr))
   (cond ((= *psml-init* 0) +psml-not-initialized+)
         ((or (= out 0) (= params 0) (= (mem-read 64 (+ params 8) :le) 0)) +psml-argument-null+)
         ((or (= (psml-shared-blocks (mem-read 32 params :le)) 0) (/= (mem-read 32 (+ params 4) :le) 0))
@@ -97,21 +97,21 @@
         (t (setq *psml-shared* 1 *psml-shared-users* 0) (mem-write 64 out +psml-shared-handle+ :le) 0)))
 
 ;; (shared) -> 0; a context still on it: invalid context
-(defhle "libScePsml" "scePsmlMfsrReleaseSharedResources" (res)
+(defhle "libScePsml" "scePsmlMfsrReleaseSharedResources" :ret :i32 :args ((res :addr))
   (cond ((= *psml-init* 0) +psml-not-initialized+)
         ((or (= *psml-shared* 0) (/= res +psml-shared-handle+)) +psml-invalid-shared-resources+)
         ((/= *psml-shared-users* 0) +psml-invalid-context+)
         (t (setq *psml-shared* 0) 0)))
 
 ;; (MemoryRequirements *out, const ContextParameters *) -> 0: one block
-(defhle "libScePsml" "scePsmlMfsrGetContextBufferRequirement1100" (out params)
+(defhle "libScePsml" "scePsmlMfsrGetContextBufferRequirement1100" :ret :i32 :args ((out :addr) (params :addr))
   (cond ((= *psml-init* 0) +psml-not-initialized+)
         ((or (= out 0) (= params 0)) +psml-argument-null+)
         (t (psml-requirements out 1))))
 
 ;; (void **out, const ContextParameters *) -> 0: a context of the output's size (1 .. 16384 each way) on
 ;; the shared resources
-(defhle "libScePsml" "scePsmlMfsrCreateContext1100" (out params)
+(defhle "libScePsml" "scePsmlMfsrCreateContext1100" :ret :i32 :args ((out :addr) (params :addr))
   (let ((slot 4))
     (dotimes (i 4) (when (and (= slot 4) (= (aref *psml-ctx-used* i) 0)) (setq slot i)))
     (cond ((= *psml-init* 0) +psml-not-initialized+)
@@ -131,7 +131,7 @@
              (mem-write 64 out (+ +psml-context-handle+ 1 slot) :le)
              0))))
 
-(defhle "libScePsml" "scePsmlMfsrReleaseContext" (ctx)
+(defhle "libScePsml" "scePsmlMfsrReleaseContext" :ret :i32 :args ((ctx :addr))
   (let ((i (psml-context ctx)))
     (cond ((= *psml-init* 0) +psml-not-initialized+)
           ((= i 4) +psml-invalid-context+)
@@ -140,7 +140,7 @@
              0))))
 
 ;; (context, u32 *dwords) -> 0: 53
-(defhle "libScePsml" "scePsmlMfsrGetDispatchMfsrPacketSizeInDwords" (ctx out)
+(defhle "libScePsml" "scePsmlMfsrGetDispatchMfsrPacketSizeInDwords" :ret :i32 :args ((ctx :addr) (out :addr))
   (cond ((= *psml-init* 0) +psml-not-initialized+)
         ((= (psml-context ctx) 4) +psml-invalid-context+)
         ((= out 0) +psml-argument-null+)
@@ -149,7 +149,7 @@
 ;; (context, const CommandSpace *, const DispatchParameters *) -> 0: the space (53 .. #x4001 dwords) a
 ;; NOP; the output and the colour input given. The textures' checks (2D colour formats, the output
 ;; R11G11B10 of the context's size) are not made
-(defhle "libScePsml" "scePsmlMfsrGetDispatchMfsrPacket1100" (ctx space params)
+(defhle "libScePsml" "scePsmlMfsrGetDispatchMfsrPacket1100" :ret :i32 :args ((ctx :addr) (space :addr) (params :addr))
   (cond ((= *psml-init* 0) +psml-not-initialized+)
         ((= (psml-context ctx) 4) +psml-invalid-context+)
         ((or (= space 0) (= params 0) (= (mem-read 64 space :le) 0)) +psml-argument-null+)

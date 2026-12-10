@@ -164,16 +164,16 @@
 (defun guest-usec () (floor *cpu-insns* 1600))
 (defun guest-nsec () (floor (* *cpu-insns* 5) 8))
 
-(defhle "libkernel" "__error" () (errno-ea))
-(defhle "libkernel" "sceKernelIsNeoMode" () 0)
-(defhle "libkernel" "sceKernelGetCpumode" () 0)
-(defhle "libkernel" "sceKernelGetProcessTime" () (guest-usec))
-(defhle "libkernel" "sceKernelReadTsc" () *cpu-insns*)
-(defhle "libkernel" "sceKernelGetTscFrequency" () 1600000000)
+(defhle "libkernel" "__error" :ret :addr :args () (errno-ea))
+(defhle "libkernel" "sceKernelIsNeoMode" :ret :i32 :args () 0)
+(defhle "libkernel" "sceKernelGetCpumode" :ret :i32 :args () 0)
+(defhle "libkernel" "sceKernelGetProcessTime" :ret :u64 :args () (guest-usec))
+(defhle "libkernel" "sceKernelReadTsc" :ret :u64 :args () *cpu-insns*)
+(defhle "libkernel" "sceKernelGetTscFrequency" :ret :u64 :args () 1600000000)
 ;; the process time counter: the guest's clock, the instructions since the process began, at the rate it
 ;; reports, as the time-stamp counter is
-(defhle "libkernel" "sceKernelGetProcessTimeCounter" () *cpu-insns*)
-(defhle "libkernel" "sceKernelGetProcessTimeCounterFrequency" () 1600000000)
+(defhle "libkernel" "sceKernelGetProcessTimeCounter" :ret :u64 :args () *cpu-insns*)
+(defhle "libkernel" "sceKernelGetProcessTimeCounterFrequency" :ret :u64 :args () 1600000000)
 
 ;; struct timespec {tv_sec, tv_nsec}, struct timeval {tv_sec, tv_usec}
 (defun put-timespec (ea)
@@ -188,35 +188,35 @@
     (mem-write 64 ea (floor us 1000000) :le)
     (mem-write 64 (+ ea 8) (mod us 1000000) :le))
   0)
-(defhle "libkernel" "sceKernelClockGettime" (clock tp) (put-timespec tp))
-(defhle "libkernel" "clock_gettime" (clock tp) (put-timespec tp))
-(defhle "libkernel" "sceKernelGettimeofday" (tv) (put-timeval tv))
-(defhle "libkernel" "gettimeofday" (tv tz) (if (= tv 0) 0 (put-timeval tv)))
+(defhle "libkernel" "sceKernelClockGettime" :ret :i32 :args ((clock :i32) (tp :addr)) (put-timespec tp))
+(defhle "libkernel" "clock_gettime" :ret :i32 :args ((clock :i32) (tp :addr)) (put-timespec tp))
+(defhle "libkernel" "sceKernelGettimeofday" :ret :i32 :args ((tv :addr)) (put-timeval tv))
+(defhle "libkernel" "gettimeofday" :ret :i32 :args ((tv :addr) (tz :addr)) (if (= tv 0) 0 (put-timeval tv)))
 ;; The console has no time zone here: the local time is UTC, no daylight saving. struct timezone
 ;; {minuteswest s32, dsttime s32}; SceKernelTimesec {t s64, westsec u32, dstsec u32}.
 ;; (local reserved *utc *tz *dstsec): TZ NULL is EINVAL; (utc *local *timesec *dstsec): any output may be
 ;; NULL. [KYTYPS5] src/kernel/pthread.cpp (the arguments, the EINVAL)
-(defhle "libkernel" "sceKernelConvertLocaltimeToUtc" (local reserved utc tz dst)
+(defhle "libkernel" "sceKernelConvertLocaltimeToUtc" :ret :i32 :args ((local :i64) (reserved :i64) (utc :addr) (tz :addr) (dst :addr))
   (if (= tz 0)
       (kerr -22)
       (progn (mem-write 64 tz 0 :le)
              (unless (= utc 0) (mem-write 64 utc local :le))
              (unless (= dst 0) (mem-write 32 dst 0 :le))
              0)))
-(defhle "libkernel" "sceKernelConvertUtcToLocaltime" (utc local ts dst)
+(defhle "libkernel" "sceKernelConvertUtcToLocaltime" :ret :i32 :args ((utc :i64) (local :addr) (ts :addr) (dst :addr))
   (unless (= local 0) (mem-write 64 local utc :le))
   (unless (= ts 0) (mem-write 64 ts utc :le) (mem-write 64 (+ ts 8) 0 :le))
   (unless (= dst 0) (mem-write 64 dst 0 :le))
   0)
 ;; libSceRtc's tick: microseconds since 0001-01-01, the realtime clock's (here the guest's) plus
 ;; #xDCBFFEFF2BC000, the Unix epoch's; no tick, #x7FFEF9FE (shadPS4's rtc.cpp, rtc.h, rtc_error.h [SHADPS4])
-(defhle "libSceRtc" "sceRtcGetCurrentTick" (tick)
+(defhle "libSceRtc" "sceRtcGetCurrentTick" :ret :i32 :args ((tick :addr))
   (if (= tick 0)
       #x7FFEF9FE
       (progn (mem-write 64 tick (+ (guest-usec) #xDCBFFEFF2BC000) :le) 0)))
 ;;; ---- memory ---------------------------------------------------------------------------------
 
-(defhle "libkernel" "sceKernelGetDirectMemorySize" () +direct-memory-size+)
+(defhle "libkernel" "sceKernelGetDirectMemorySize" :ret :usize :args () +direct-memory-size+)
 
 ;;; The direct memory allocated, as sceKernelDirectMemoryQuery reports it: each block's offset,
 ;;; length and memory type. The query (offset flags *info size): the block holding the offset (flags
@@ -260,13 +260,13 @@
       (return-from direct-block i))))
 
 ;; (start end len align type *out): the range's offset (its address less +kmem-base+)
-(defhle "libkernel" "sceKernelAllocateDirectMemory" (start end len align type out)
+(defhle "libkernel" "sceKernelAllocateDirectMemory" :ret :i32 :args ((start :i64) (end :i64) (len :usize) (align :usize) (type :i32) (out :addr))
   (direct-alloc len align type out))
 ;; (len align type *out): the same, anywhere in the direct memory
-(defhle "libkernel" "sceKernelAllocateMainDirectMemory" (len align type out)
+(defhle "libkernel" "sceKernelAllocateMainDirectMemory" :ret :i32 :args ((len :usize) (align :usize) (type :i32) (out :addr))
   (direct-alloc len align type out))
 
-(defhle "libkernel" "sceKernelDirectMemoryQuery" (offset flags info size)
+(defhle "libkernel" "sceKernelDirectMemoryQuery" :ret :i32 :args ((offset :i64) (flags :i32) (info :addr) (size :usize))
   (let ((r -1))
     (declare (type (signed-byte 32) r))
     (dotimes (i *db-count*)
@@ -295,21 +295,21 @@
             (aref *db-own* i) (aref *db-own* *db-count*))
       (return-from direct-release 0)))
   0)
-(defhle "libkernel" "sceKernelCheckedReleaseDirectMemory" (start len) (direct-release start len))
+(defhle "libkernel" "sceKernelCheckedReleaseDirectMemory" :ret :i32 :args ((start :i64) (len :usize)) (direct-release start len))
 ;; (*size): the flexible memory the process is given, the first part of the kernel's range
-(defhle "libkernel" "sceKernelConfiguredFlexibleMemorySize" (out)
+(defhle "libkernel" "sceKernelConfiguredFlexibleMemorySize" :ret :i32 :args ((out :addr))
   (mem-write 64 out (- +kmem-end+ +kmem-base+) :le)
   0)
 ;; (addr *start *end): the thread stacks' range when ADDR lies in it, else 0 and 0
-(defhle "libkernel" "sceKernelIsStack" (addr start end)
+(defhle "libkernel" "sceKernelIsStack" :ret :i32 :args ((addr :addr) (start :addr) (end :addr))
   (let ((in (and (>= addr +stack-base+) (< addr +stack-end+))))
     (when (/= start 0) (mem-write 64 start (if in +stack-base+ 0) :le))
     (when (/= end 0) (mem-write 64 end (if in +stack-end+ 0) :le))
     0))
 ;; no sanitizer: none enabled, no replacement functions
-(defhle "libkernel" "sceKernelIsAddressSanitizerEnabled" () 0)
-(defhle "libkernel" "sceKernelGetSanitizerMallocReplaceExternal" () 0)
-(defhle "libkernel" "sceKernelGetSanitizerNewReplaceExternal" () 0)
+(defhle "libkernel" "sceKernelIsAddressSanitizerEnabled" :ret :i32 :args () 0)
+(defhle "libkernel" "sceKernelGetSanitizerMallocReplaceExternal" :ret :addr :args () 0)
+(defhle "libkernel" "sceKernelGetSanitizerNewReplaceExternal" :ret :addr :args () 0)
 
 ;;; The ranges a program mapped or reserved, as sceKernelVirtualQuery reports them (a program walks
 ;;; them, asking each time for the range at or after an address). A range is its start and end, its
@@ -370,7 +370,7 @@
     (kmem-free addr (logand (+ len #x3FFF) (lognot #x3FFF)) 0))
   0)
 
-(defhle "libkernel" "sceKernelVirtualQuery" (addr flags info size)
+(defhle "libkernel" "sceKernelVirtualQuery" :ret :i32 :args ((addr :addr) (flags :i32) (info :addr) (size :u64))
   (let ((i (if (or (= info 0) (/= size 72) (> flags 1)) -2 (vrange-find addr flags))))
     (cond ((= i -2) #x80020016)                                  ; EINVAL
           ((< i 0) #x8002000D)                                   ; EACCES
@@ -387,7 +387,7 @@
 
 ;; (*addr len flags align): a range of addresses kept for later fixed mappings; MAP_FIXED (#x10)
 ;; takes *addr as it is
-(defhle "libkernel" "sceKernelReserveVirtualRange" (addr len flags align)
+(defhle "libkernel" "sceKernelReserveVirtualRange" :ret :i32 :args ((addr :addr) (len :usize) (flags :i32) (align :usize))
   (let ((p (if (and (logbitp 4 flags) (/= (mem-read 64 addr :le) 0))
                (progn (kmem-claim (mem-read 64 addr :le) len) (mem-read 64 addr :le))
                (kmem-alloc len (if (= align 0) #x4000 align)))))
@@ -395,7 +395,7 @@
         #x8002000C
         (progn (mem-write 64 addr p :le) (vrange-add p len 0 0 +vr-reserved+ 0) 0))))
 ;; (addr len name): the name of a range
-(defhle "libkernel" "sceKernelSetVirtualRangeName" (addr len name)
+(defhle "libkernel" "sceKernelSetVirtualRangeName" :ret :i32 :args ((addr :addr) (len :u64) (name :addr))
   (let ((i (vrange-find addr 0)))
     (when (>= i 0) (setf (aref *vr-name* i) name))
     0))
@@ -433,21 +433,21 @@
         (progn (mem-write 64 addr p :le) (vrange-add p len offset prot +vr-direct+ name) 0))))
 
 ;; (*addr len prot flags offset align): DIRECT-MAP
-(defhle "libkernel" "sceKernelMapDirectMemory" (addr len prot flags offset align)
+(defhle "libkernel" "sceKernelMapDirectMemory" :ret :i32 :args ((addr :addr) (len :usize) (prot :i32) (flags :i32) (offset :i64) (align :usize))
   (direct-map addr len prot flags offset align 0))
-(defhle "libkernel" "sceKernelMapNamedDirectMemory" (addr len prot flags offset align)
+(defhle "libkernel" "sceKernelMapNamedDirectMemory" :ret :i32 :args ((addr :addr) (len :usize) (prot :i32) (flags :i32) (offset :i64) (align :usize) (name-arg :addr))
   (direct-map addr len prot flags offset align (stack-arg 0)))
-(defhle "libkernel" "sceKernelReleaseDirectMemory" (start len) (direct-release start len))
-(defhle "libkernel" "sceKernelMunmap" (addr len) (kmem-unmap addr len))
+(defhle "libkernel" "sceKernelReleaseDirectMemory" :ret :i32 :args ((start :i64) (len :usize)) (direct-release start len))
+(defhle "libkernel" "sceKernelMunmap" :ret :i32 :args ((addr :u64) (len :usize)) (kmem-unmap addr len))
 
 ;; (*addr len prot flags): fresh pages
-(defhle "libkernel" "sceKernelMapFlexibleMemory" (addr len prot flags)
+(defhle "libkernel" "sceKernelMapFlexibleMemory" :ret :i32 :args ((addr :addr) (len :usize) (prot :i32) (flags :i32))
   (let ((p (kmem-alloc len #x4000)))
     (mem-write 64 addr p :le)
     (vrange-add p len 0 prot +vr-flexible+ 0)
     (if (= p 0) #x8002000C 0)))      ; SCE_KERNEL_ERROR_ENOMEM
 ;; (*addr len prot flags name): the same, named
-(defhle "libkernel" "sceKernelMapNamedFlexibleMemory" (addr len prot flags name)
+(defhle "libkernel" "sceKernelMapNamedFlexibleMemory" :ret :i32 :args ((addr :addr) (len :usize) (prot :i32) (flags :i32) (name :addr))
   (let ((p (kmem-alloc len #x4000)))
     (mem-write 64 addr p :le)
     (vrange-add p len 0 prot +vr-flexible+ name)
@@ -455,7 +455,7 @@
 
 ;; (*addr len prot flags name): the system's own call under MapNamedFlexibleMemory; its flag #x8000 (a
 ;; system mapping) changes nothing here
-(defhle "libkernel" "sceKernelMapNamedFlexibleMemoryInternal" (addr len prot flags name)
+(defhle "libkernel" "sceKernelMapNamedFlexibleMemoryInternal" :ret :i32 :args ((addr :addr) (len :usize) (prot :i32) (flags :i32) (name :addr))
   (let ((p (kmem-alloc len #x4000)))
     (mem-write 64 addr p :le)
     (vrange-add p len 0 prot +vr-flexible+ name)
@@ -860,27 +860,27 @@
     (setq *stage-top* top)
     r))
 
-(defhle "libkernel" "sceKernelOpen" (path flags mode)
+(defhle "libkernel" "sceKernelOpen" :ret :i32 :args ((path :addr) (flags :i32) (mode :u16))
   (let ((fd (file-open path flags))) (if (< fd 0) (kerr fd) fd)))
-(defhle "libkernel" "sceKernelClose" (fd) (fd-close fd))
-(defhle "libkernel" "sceKernelRead" (fd buf n) (fd-read-at fd buf n))
-(defhle "libkernel" "sceKernelPread" (fd buf n off)
+(defhle "libkernel" "sceKernelClose" :ret :i32 :args ((fd :i32)) (fd-close fd))
+(defhle "libkernel" "sceKernelRead" :ret :i64 :args ((fd :i32) (buf :addr) (n :usize)) (fd-read-at fd buf n))
+(defhle "libkernel" "sceKernelPread" :ret :i64 :args ((fd :i32) (buf :addr) (n :usize) (off :i64))
   (if (fd-ok fd) (file-read fd buf n off) (kerr -9)))
-(defhle "libkernel" "sceKernelWrite" (fd buf n) (fd-write fd buf n))
-(defhle "libkernel" "sceKernelPwrite" (fd buf n off) (file-write fd buf n off))
-(defhle "libkernel" "sceKernelLseek" (fd off whence) (fd-seek fd off whence))
-(defhle "libkernel" "sceKernelFstat" (fd st)
+(defhle "libkernel" "sceKernelWrite" :ret :i64 :args ((fd :i32) (buf :addr) (n :usize)) (fd-write fd buf n))
+(defhle "libkernel" "sceKernelPwrite" :ret :i64 :args ((fd :i32) (buf :addr) (n :usize) (off :i64)) (file-write fd buf n off))
+(defhle "libkernel" "sceKernelLseek" :ret :i64 :args ((fd :i32) (off :i64) (whence :i32)) (fd-seek fd off whence))
+(defhle "libkernel" "sceKernelFstat" :ret :i32 :args ((fd :i32) (st :addr))
   (if (fd-ok fd) (put-stat st (fd-size fd) (fd-dir fd)) (kerr -9)))
-(defhle "libkernel" "sceKernelStat" (path st) (path-stat path st))
-(defhle "libkernel" "sceKernelMkdir" (path mode) (path-mkdir path))
-(defhle "libkernel" "sceKernelUnlink" (path) (path-unlink path))
-(defhle "libkernel" "sceKernelFsync" (fd) (if (fd-ok fd) 0 (kerr -9)))
+(defhle "libkernel" "sceKernelStat" :ret :i32 :args ((path :addr) (st :addr)) (path-stat path st))
+(defhle "libkernel" "sceKernelMkdir" :ret :i32 :args ((path :addr) (mode :u16)) (path-mkdir path))
+(defhle "libkernel" "sceKernelUnlink" :ret :i32 :args ((path :addr)) (path-unlink path))
+(defhle "libkernel" "sceKernelFsync" :ret :i32 :args ((fd :i32)) (if (fd-ok fd) 0 (kerr -9)))
 
 ;;; ---- modules ----------------------------------------------------------------------------------
 
 ;; (tls_index*): module id (link.lisp's: index + 1) and offset -> the variable's address in the
 ;; static TLS block below the thread pointer (variant II, [DREPPER-TLS])
-(defhle "libkernel" "__tls_get_addr" (ti)
+(defhle "libkernel" "__tls_get_addr" :ret :addr :args ((ti :addr))
   (let ((m (mem-read 64 ti :le)) (off (mem-read 64 (+ ti 8) :le)))
     (if (or (= m 0) (> m *mod-count*))
         0
@@ -893,7 +893,7 @@
 (declaim (type u64 *start-id*))
 (defparameter *start-id* 0)
 
-(defhle "kit" "_kit_start_done" ()
+(defhle "kit" "_kit_start_done" :ret :u64 :args ()
   (cpu-pop)                              ; the pad
   *start-id*)
 
@@ -915,7 +915,7 @@
 ;; A module already loaded is not loaded again: its id comes back and nothing starts (FreeBSD's
 ;; dlopen(3) of a loaded object; shadPS4's Linker::LoadAndStartModule, FindByName). Unity asks again
 ;; for each plugin it looks up; copies would each keep their own state.
-(defhle "libkernel" "sceKernelLoadStartModule" (path argc argv flags opt res)
+(defhle "libkernel" "sceKernelLoadStartModule" :ret :i32 :args ((path :addr) (argc :usize) (argv :addr) (flags :u32) (opt :addr) (res :addr))
   (load-start-module path argc argv 1))
 
 (defun load-start-module (path argc argv id)
@@ -944,7 +944,7 @@
          0)))))
 
 ;; (handles* n *count): the loaded modules' ids
-(defhle "libkernel" "sceKernelGetModuleList" (out n count)
+(defhle "libkernel" "sceKernelGetModuleList" :ret :i32 :args ((out :addr) (n :usize) (count :addr))
   (let ((k (min n *mod-count*)))
     (dotimes (i k) (mem-write 32 (+ out (* 4 i)) (+ i 1) :le))
     (mem-write 64 count k :le)
@@ -966,7 +966,7 @@
                        (= (cstr-len (wrap 32 name) 11) 11) (= (nid-decode name) nid))
               (setq r (+ (aref *mod-base* mm) (guest-ref oelf-sym value s))))))))
     r))
-(defhle "libkernel" "sceKernelDlsym" (handle sym out)
+(defhle "libkernel" "sceKernelDlsym" :ret :i32 :args ((handle :i32) (sym :addr) (out :addr))
   (let ((r (dlsym-addr handle sym)))
     (if (= r 0)
         (progn (say 1 "kernel: dlsym found nothing for " (text (wrap 32 sym) (cstr-len (wrap 32 sym) 240)))
@@ -987,7 +987,7 @@
   (mem-write 64 a (+ a 8) :le))
 
 ;; the canary found changed: the program's stack is broken; stop it as the kernel does (abort)
-(defhle "libkernel" "__stack_chk_fail" ()
+(defhle "libkernel" "__stack_chk_fail" :ret :void :args ()
   (say 0 "kernel: __stack_chk_fail: stack smashing detected")
   (setq *cpu-stopped* 1 *exit-code* 134)
   0)

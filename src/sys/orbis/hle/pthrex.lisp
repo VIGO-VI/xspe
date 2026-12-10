@@ -69,7 +69,7 @@
 (defpthread ("scePthreadMutexattrSetpshared" "pthread_mutexattr_setpshared") (a v) (pt-field-set a 12 v (pshared-ok v)))
 ;; the kind is the type; getkind takes the attribute itself (not its address) and gives the kind
 (defpthread ("scePthreadMutexattrSetkind" "pthread_mutexattr_setkind_np") (a v) (pt-field-set a 0 v (<= (wrap 32 v) 4)))
-(defhle "libkernel" "scePthreadMutexattrGetkind" (o) (if (= o 0) (+ #x80020000 22) (mem-read 32 o :le)))
+(defhle "libkernel" "scePthreadMutexattrGetkind" :ret :i32 :args ((o :addr)) (if (= o 0) (+ #x80020000 22) (mem-read 32 o :le)))
 (defun pt-mutexattr-getkind (o) (declare (type u64 o)) (if (= o 0) (progn (set-errno 22) #xFFFFFFFF) (mem-read 32 o :le)))
 
 (defpthread ("scePthreadRwlockattrGettype" "pthread_rwlockattr_gettype_np") (a out) (pt-field-get a 0 out))
@@ -129,8 +129,8 @@
   (if (and (= (aref *thr-cancel* *cur-thread*) 1) (= (aref *thr-cancel-off* *cur-thread*) 0))
       (progn (setf (aref *thr-cancel* *cur-thread*) 0) (thread-exit 1))
       0))
-(defhle "libkernel" "scePthreadTestcancel" () (pt-testcancel))
-(defhle "libkernel" "pthread_testcancel" () (pt-testcancel))
+(defhle "libkernel" "scePthreadTestcancel" :ret :void :args () (pt-testcancel))
+(defhle "libkernel" "pthread_testcancel" :ret :void :args () (pt-testcancel))
 
 ;;; ---- cleanup handlers ---------------------------------------------------------------------------
 
@@ -156,21 +156,21 @@
 
 (defun psem-obj (s) (declare (type u64 s)) (if (= s 0) 0 (mem-read 64 s :le)))
 ;; (sem flag value name): FLAG must be 0
-(defhle "libkernel" "scePthreadSemInit" (s flag v name)
+(defhle "libkernel" "scePthreadSemInit" :ret :i32 :args ((s :addr) (flag :i32) (v :u32) (name :addr))
   (cond ((or (= s 0) (/= (wrap 32 flag) 0)) (+ #x80020000 22))
         (t (mem-write 64 s (sema-new (wrap 32 v) #x7FFFFFFF) :le) 0)))
-(defhle "libkernel" "scePthreadSemDestroy" (s)
+(defhle "libkernel" "scePthreadSemDestroy" :ret :i32 :args ((s :addr))
   (if (= (psem-obj s) 0) (+ #x80020000 22) (progn (mem-write 64 s 0 :le) 0)))
-(defhle "libkernel" "scePthreadSemWait" (s)
+(defhle "libkernel" "scePthreadSemWait" :ret :i32 :args ((s :addr))
   (let ((o (psem-obj s))) (if (= o 0) (+ #x80020000 22) (pt-sce (sema-wait o 1 0 0)))))
-(defhle "libkernel" "scePthreadSemTrywait" (s)
+(defhle "libkernel" "scePthreadSemTrywait" :ret :i32 :args ((s :addr))
   (let ((o (psem-obj s))) (if (= o 0) (+ #x80020000 22) (pt-sce (let ((e (sema-wait o 1 0 1))) (if (= e 16) 35 e))))))
 ;; (sem usec)
-(defhle "libkernel" "scePthreadSemTimedwait" (s usec)
+(defhle "libkernel" "scePthreadSemTimedwait" :ret :i32 :args ((s :addr) (usec :u32))
   (let ((o (psem-obj s))) (if (= o 0) (+ #x80020000 22) (pt-sce (sema-wait o 1 (max 1 (wrap 32 usec)) 0)))))
-(defhle "libkernel" "scePthreadSemPost" (s)
+(defhle "libkernel" "scePthreadSemPost" :ret :i32 :args ((s :addr))
   (let ((o (psem-obj s))) (if (= o 0) (+ #x80020000 22) (sema-signal o 1))))
-(defhle "libkernel" "scePthreadSemGetvalue" (s out)
+(defhle "libkernel" "scePthreadSemGetvalue" :ret :i32 :args ((s :addr) (out :addr))
   (let ((o (psem-obj s)))
     (if (or (= o 0) (= out 0)) (+ #x80020000 22) (progn (mem-write 32 out (mem-read 32 o :le) :le) 0))))
 

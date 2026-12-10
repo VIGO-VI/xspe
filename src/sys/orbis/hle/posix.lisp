@@ -58,8 +58,8 @@
 (defposix ("rmdir" "_rmdir") (path) (path-rmdir path))
 ;; getdents(fd, buf, nbytes): a directory's entries (kernel.lisp's FD-GETDENTS); musl's readdir
 (defposix ("getdents" "_getdents") (fd buf n) (fd-getdents fd buf n))
-(defhle "libkernel" "sceKernelGetdents" (fd buf n) (fd-getdents fd buf n))
-(defhle "libkernel" "sceKernelRmdir" (path) (path-rmdir path))
+(defhle "libkernel" "sceKernelGetdents" :ret :i32 :args ((fd :i32) (buf :addr) (n :i32)) (fd-getdents fd buf n))
+(defhle "libkernel" "sceKernelRmdir" :ret :i32 :args ((path :addr)) (path-rmdir path))
 
 (defun fd-truncate (fd len)
   "cut or extend FD's file to LEN bytes -> 0 or a kernel error: EBADF for no descriptor, EINVAL for one
@@ -71,7 +71,7 @@
         (t (let ((e (host-fs-ftruncate (fd-h fd) len)))
              (cond ((= e 0) 0) ((= e -4) (kerr -22)) (t (kerr (fs-errno e))))))))
 (defposix ("ftruncate" "_ftruncate") (fd len) (fd-truncate fd len))
-(defhle "libkernel" "sceKernelFtruncate" (fd len) (fd-truncate fd len))
+(defhle "libkernel" "sceKernelFtruncate" :ret :i32 :args ((fd :i32) (len :i64)) (fd-truncate fd len))
 
 ;; ioctl: no descriptor here is a terminal or a device a request reaches, so every request on one
 ;; is ENOTTY, as FreeBSD answers TIOCGWINSZ on a file or a pipe (the C library's stdio asks it of
@@ -107,11 +107,11 @@
 (defposix ("readv" "_readv") (fd iov count) (iov-each fd iov count 0))
 (defposix ("writev" "_writev") (fd iov count) (iov-each fd iov count 1))
 
-(defhle "libkernel" "getpid" () 1)
-(defhle "libkernel" "_getpid" () 1)
+(defhle "libkernel" "getpid" :ret :i32 :args () 1)
+(defhle "libkernel" "_getpid" :ret :u64 :args () 1)
 
 ;; _exit: the process ends with STATUS, as the C library's exit leaves it after its atexit functions
-(defhle "libkernel" "_exit" (status)
+(defhle "libkernel" "_exit" :ret :addr :args ((status :i32))
   (say 1 "kernel: _exit (" (udec (wrap 32 status)) ")")
   (setq *cpu-stopped* 1 *exit-code* (wrap 32 status))
   0)
@@ -150,19 +150,19 @@
 (defposix ("msync" "_msync" "mprotect" "_mprotect" "madvise" "_madvise") (addr len) 0)
 
 ;; (addr len prot flags fd off *result)
-(defhle "libkernel" "sceKernelMmap" (addr len prot flags fd off)
+(defhle "libkernel" "sceKernelMmap" :ret :i32 :args ((addr :addr) (len :usize) (prot :i32) (flags :i32) (fd :i32) (off :i64) (res :addr))
   (let ((r (do-mmap addr len flags fd off)) (out (mem-read 64 (+ (gpr 4) 8) :le)))
     (if (and (>= r #x80020000) (< r #x80030000)) r (progn (mem-write 64 out r :le) 0))))
-(defhle "libkernel" "sceKernelMprotect" (addr len prot) 0)
-(defhle "libkernel" "sceKernelMtypeprotect" (addr len type prot) 0)
-(defhle "libkernel" "sceKernelAvailableFlexibleMemorySize" (out)
+(defhle "libkernel" "sceKernelMprotect" :ret :i32 :args ((addr :addr) (len :usize) (prot :i32)) 0)
+(defhle "libkernel" "sceKernelMtypeprotect" :ret :i32 :args ((addr :addr) (len :usize) (type :i32) (prot :i32)) 0)
+(defhle "libkernel" "sceKernelAvailableFlexibleMemorySize" :ret :i32 :args ((out :addr))
   (mem-write 64 out (- +kmem-end+ *kmem-next*) :le)
   0)
 
 ;;; ---- the process ------------------------------------------------------------------------------
 
 ;; the executable's SCE_PROCPARAM (PT_SCE_PROCPARAM)
-(defhle "libkernel" "sceKernelGetProcParam" () (aref *mod-procparam* 0))
+(defhle "libkernel" "sceKernelGetProcParam" :ret :addr :args () (aref *mod-procparam* 0))
 
 ;; struct SceKernelModuleInfo: st_size (u64, 352), name[256], 4 segments {address u64, size u32,
 ;; prot s32} at 264, their count (u32) at 328, a fingerprint[20]. Segment 0 the module's code, 1 the
@@ -191,7 +191,7 @@
     r))
 
 ;; (handle *info): the module of id HANDLE (its index + 1)
-(defhle "libkernel" "sceKernelGetModuleInfo" (handle info)
+(defhle "libkernel" "sceKernelGetModuleInfo" :ret :i32 :args ((handle :i32) (info :addr))
   (if (or (= handle 0) (> handle *mod-count*)) #x80020003 (put-module-info (wrap 32 (- handle 1)) info)))
 
 ;; struct SceKernelModuleInfoForUnwind: st_size, name[256], eh_frame_hdr_addr at 264, eh_frame_addr,
@@ -216,10 +216,10 @@
           0))))
 ;; libc's unwinder asks through libSceSysmodule too (KytyPS5's SysmoduleGetModuleInfoForUnwind passes it
 ;; on [KYTYPS5])
-(defhle "libkernel" "sceKernelGetModuleInfoForUnwind" (addr flags info) (module-info-for-unwind addr info))
-(defhle "libSceSysmodule" "sceSysmoduleGetModuleInfoForUnwind" (addr flags info) (module-info-for-unwind addr info))
+(defhle "libkernel" "sceKernelGetModuleInfoForUnwind" :ret :i32 :args ((addr :u64) (flags :i32) (info :addr)) (module-info-for-unwind addr info))
+(defhle "libSceSysmodule" "sceSysmoduleGetModuleInfoForUnwind" :ret :i32 :args ((addr :u64) (flags :i32) (info :addr)) (module-info-for-unwind addr info))
 ;; (pc): whether PC is a signal handler's return trampoline, none here (KytyPS5's KernelIsSignalReturn)
-(defhle "libkernel" "_is_signal_return" (pc) 0)
+(defhle "libkernel" "_is_signal_return" :ret :i32 :args ((pc :u64)) 0)
 
 (defun debug-raise (code)
   (declare (type u64 code))
@@ -227,8 +227,8 @@
        (hex (mem-read 64 (gpr 4) :le) 8))
   (setq *cpu-stopped* 1 *exit-code* 134)
   0)
-(defhle "libkernel" "sceKernelDebugRaiseException" (code arg) (debug-raise code))
-(defhle "libkernel" "sceKernelDebugRaiseExceptionOnReleaseMode" (code arg) (debug-raise code))
+(defhle "libkernel" "sceKernelDebugRaiseException" :ret :void :args ((code :i32) (arg :i32)) (debug-raise code))
+(defhle "libkernel" "sceKernelDebugRaiseExceptionOnReleaseMode" :ret :void :args ((code :i32) (arg :i32)) (debug-raise code))
 
 ;; struct SceKernelModuleInfoEx (#x1A8 bytes) as [ANYPS5] core/libs/prx/libkernel/Module declares it:
 ;; st_size, name[256], id (s32) at #x108, tls_index, tls_init_addr at #x110, tls_init_size, tls_size,
@@ -270,7 +270,7 @@
 
 ;; (addr flags *info): the module whose image holds ADDR; FLAGS 1 or 2 (both give the whole record), any
 ;; other EINVAL; no module there ESRCH. [ANYPS5] core/libs/prx/libkernel/Module/src/ModuleInfo.cpp
-(defhle "libkernel" "sceKernelGetModuleInfoFromAddr" (addr flags info)
+(defhle "libkernel" "sceKernelGetModuleInfoFromAddr" :ret :i32 :args ((addr :u64) (flags :i32) (info :addr))
   (let ((m (module-of-addr addr)))
     (cond ((or (= info 0) (and (/= flags 1) (/= flags 2))) (kerr -22))
           ((< m 0) (kerr -3))
@@ -279,7 +279,7 @@
 ;; (addr *start *end *prot): the range holding ADDR, its protection: a range the program mapped or
 ;; reserved (sceKernelVirtualQuery's), else a loaded module's segment; else EACCES ([KYTYPS5]
 ;; src/kernel/memory.cpp). Each output is written when it is given.
-(defhle "libkernel" "sceKernelQueryMemoryProtection" (addr start end prot)
+(defhle "libkernel" "sceKernelQueryMemoryProtection" :ret :i32 :args ((addr :addr) (start :addr) (end :addr) (prot :addr))
   (let ((i (vrange-find addr 0)) (m (module-of-addr addr)) (lo 0) (hi 0) (p 0))
     (declare (type u64 lo hi p))
     (cond ((>= i 0) (setq lo (aref *vr-start* i) hi (aref *vr-end* i) p (aref *vr-prot* i)))
@@ -300,7 +300,7 @@
 
 ;; (path): 0 when PATH names a file or directory that is there; NULL EINVAL, longer than 255 bytes
 ;; ENAMETOOLONG, else ENOENT ([KYTYPS5] src/kernel/fileSystem.cpp)
-(defhle "libkernel" "sceKernelCheckReachability" (path)
+(defhle "libkernel" "sceKernelCheckReachability" :ret :i32 :args ((path :addr))
   (cond ((= path 0) (kerr -22))
         ((> (cstr-len (wrap 32 path) 256) 255) (kerr -63))
         (t (let* ((top *stage-top*) (st (stage-alloc 120)) (r (path-stat path st)))
@@ -311,7 +311,7 @@
 ;; (*info addr): 1 when ADDR and the 8 bytes from it lie in one of INFO's segments that can be
 ;; executed (prot bit 2), else 0: libc's atexit asks whether a destructor is the module's ([ANYPS5]
 ;; core/libs/prx/libkernel)
-(defhle "libkernel" "__elf_phdr_match_addr" (info addr)
+(defhle "libkernel" "__elf_phdr_match_addr" :ret :i32 :args ((info :addr) (addr :addr))
   (if (= info 0)
       0
       (let ((n (min 4 (mem-read 32 (+ info #x1A0) :le))) (r 0))
@@ -325,7 +325,7 @@
 ;; (handle args argp flags *opt *result): FLAGS 0 and no options, else EINVAL; a module not loaded ESRCH.
 ;; A module stays in memory (others may hold its code): its stop function is not run, *RESULT 0.
 ;; [KYTYPS5] src/libs/libKernel.cpp KernelStopUnloadModule (the arguments, ESRCH)
-(defhle "libkernel" "sceKernelStopUnloadModule" (handle args argp flags opt res)
+(defhle "libkernel" "sceKernelStopUnloadModule" :ret :i32 :args ((handle :i32) (args :usize) (argp :addr) (flags :u32) (opt :addr) (res :addr))
   (cond ((or (/= flags 0) (/= opt 0) (= handle 0)) (kerr -22))
         ((> handle *mod-count*) (kerr -3))
         (t (say 1 "kernel: module " (udec handle) " stopped and unloaded: it stays in memory")
@@ -334,7 +334,7 @@
 
 ;; (*{address u64, size u64}): libkernel's own code: here the HLE's thunks, +thunk-base+, +thunk-size+
 ;; bytes ([ANYPS5] core/libs/prx/libkernel's InternalSegmentInfo)
-(defhle "libkernel" "sceKernelInternalMemoryGetModuleSegmentInfo" (out)
+(defhle "libkernel" "sceKernelInternalMemoryGetModuleSegmentInfo" :ret :i32 :args ((out :addr))
   (if (= out 0)
       (kerr -14)
       (progn (mem-write 64 out +thunk-base+ :le) (mem-write 64 (+ out 8) +thunk-size+ :le) 0)))
@@ -393,12 +393,12 @@
         ((= (aref *fd-kind* fd) +fd-app+) (kerr -30))
         (t 0)))
 
-(defhle "libkernel" "sceKernelRename" (from to) (path-rename from to))
+(defhle "libkernel" "sceKernelRename" :ret :i32 :args ((from :addr) (to :addr)) (path-rename from to))
 (defposix ("rename" "_rename") (from to) (path-rename from to))
-(defhle "libkernel" "sceKernelTruncate" (path len) (path-truncate path len))
-(defhle "libkernel" "sceKernelChmod" (path mode) (path-there path))
-(defhle "libkernel" "sceKernelFchmod" (fd mode) (fd-chmod fd))
-(defhle "libkernel" "sceKernelUtimes" (path times) (path-there path))
+(defhle "libkernel" "sceKernelTruncate" :ret :i32 :args ((path :addr) (len :i64)) (path-truncate path len))
+(defhle "libkernel" "sceKernelChmod" :ret :i32 :args ((path :addr) (mode :u16)) (path-there path))
+(defhle "libkernel" "sceKernelFchmod" :ret :i32 :args ((fd :i32) (mode :u16)) (fd-chmod fd))
+(defhle "libkernel" "sceKernelUtimes" :ret :i32 :args ((path :addr) (times :addr)) (path-there path))
 ;; The POSIX forms: the same checks (a file's mode and times are not kept), -1 and errno on a failure.
 ;; futimes needs a file: FreeBSD's getvnode gives EINVAL for a socket, as for fchmod.
 (defposix ("chmod") (path mode) (path-there path))
@@ -407,7 +407,7 @@
 (defposix ("futimes") (fd times) (fd-chmod fd))
 
 ;; (addr len): memory is never paged out here, so every range is locked already
-(defhle "libkernel" "sceKernelMlock" (addr len) 0)
+(defhle "libkernel" "sceKernelMlock" :ret :i32 :args ((addr :addr) (len :u64)) 0)
 
 ;;; ---- the process's use of the machine --------------------------------------------------------------
 ;;; getrusage(who, *rusage): FreeBSD's struct rusage (sys/resource.h, 144 bytes): ru_utime and ru_stime
@@ -427,7 +427,7 @@
 
 ;; (exception typeName what ...): the C++ exception the program is about to throw, for the debugger:
 ;; said, nothing else ([KYTYPS5] names the call; its arguments past the first are not documented)
-(defhle "libkernel" "sceKernelDebugWriteCppExceptionInfo" (exc unknown name what)
+(defhle "libkernel" "sceKernelDebugWriteCppExceptionInfo" :ret :i32 :args ((exc :addr) (unknown :u64) (name :addr) (what :addr))
   (say 1 "kernel: C++ exception at " (hex exc 8) " of type "
        (text (wrap 32 name) (if (= name 0) 0 (cstr-len (wrap 32 name) 256))))
   0)
@@ -435,7 +435,7 @@
 ;; signal(sig, handler) -> the old handler: SIG_DFL (0), as no action is kept (services.lisp's
 ;; sigaction); a signal out of 1..128, or SIGKILL (9) or SIGSTOP (17), which cannot be caught, gives
 ;; SIG_ERR (-1) and EINVAL (FreeBSD's signal(3))
-(defhle "libkernel" "signal" (sig handler)
+(defhle "libkernel" "signal" :ret :addr :args ((sig :i32) (handler :addr))
   (if (or (< sig 1) (> sig 128) (= sig 9) (= sig 17))
       (progn (set-errno 22) #xFFFFFFFFFFFFFFFF)
       0))

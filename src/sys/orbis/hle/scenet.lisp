@@ -46,39 +46,39 @@
   (declare (type u64 r))
   (if (and (>= r #x80020000) (< r #x80030000)) (snet-fail (- r #x80020000)) r))
 
-(defhle "libSceNet" "sceNetErrnoLoc" () (net-errno-ea))
+(defhle "libSceNet" "sceNetErrnoLoc" :ret :addr :args () (net-errno-ea))
 
 ;; sceNetHtons (its name not in the NID lists: the 16-bit byte swap it is, [KYTYPS5] src/libs/libNet.cpp)
-(defhle "libSceNet" "#iWQWrwiSt8A" (x) (bswap 16 (wrap 16 x)))
+(defhle "libSceNet" "#iWQWrwiSt8A" :ret :u16 :args ((x :u16)) (bswap 16 (wrap 16 x)))
 ;; sceNetNtohs (the same: its name not in the NID lists either, [KYTYPS5] src/libs/libNet.cpp)
-(defhle "libSceNet" "#Rbvt+5Y2iEw" (x) (bswap 16 (wrap 16 x)))
+(defhle "libSceNet" "#Rbvt+5Y2iEw" :ret :u16 :args ((x :u16)) (bswap 16 (wrap 16 x)))
 
 ;;; ---- sockets ------------------------------------------------------------------------------------
 ;;; (name family type protocol): TYPE SOCK_DGRAM_P2P 6 and SOCK_STREAM_P2P 10 are UDP and TCP sockets here
 
-(defhle "libSceNet" "sceNetSocket" (name family type protocol)
+(defhle "libSceNet" "sceNetSocket" :ret :i32 :args ((name :addr) (family :i32) (type :i32) (protocol :i32))
   (if (= family 28)
       (snet-fail +snet-eafnosupport+)
       (snet-ret (sock-open family (case type (6 2) (10 1) (t type)) protocol))))
-(defhle "libSceNet" "sceNetSocketClose" (fd)
+(defhle "libSceNet" "sceNetSocketClose" :ret :i32 :args ((fd :i32))
   (if (= (sock-of fd) +net-sockets+) (snet-ret (sock-bad fd)) (snet-ret (fd-close fd))))
-(defhle "libSceNet" "sceNetBind" (fd at len) (snet-ret (sock-bind fd at len)))
-(defhle "libSceNet" "sceNetListen" (fd backlog) (snet-ret (sock-listen fd backlog)))
-(defhle "libSceNet" "sceNetAccept" (fd at len-at) (snet-ret (sock-accept fd at len-at)))
-(defhle "libSceNet" "sceNetConnect" (fd at len) (snet-ret (sock-connect fd at len)))
-(defhle "libSceNet" "sceNetGetsockname" (fd at len-at) (snet-ret (sock-name fd at len-at)))
-(defhle "libSceNet" "sceNetSend" (fd data size flags) (snet-ret (sock-send fd data size flags)))
-(defhle "libSceNet" "sceNetSendto" (fd data size flags at len)
+(defhle "libSceNet" "sceNetBind" :ret :i32 :args ((fd :i32) (at :addr) (len :u32)) (snet-ret (sock-bind fd at len)))
+(defhle "libSceNet" "sceNetListen" :ret :i32 :args ((fd :i32) (backlog :i32)) (snet-ret (sock-listen fd backlog)))
+(defhle "libSceNet" "sceNetAccept" :ret :i32 :args ((fd :i32) (at :addr) (len-at :addr)) (snet-ret (sock-accept fd at len-at)))
+(defhle "libSceNet" "sceNetConnect" :ret :i32 :args ((fd :i32) (at :addr) (len :u32)) (snet-ret (sock-connect fd at len)))
+(defhle "libSceNet" "sceNetGetsockname" :ret :i32 :args ((fd :i32) (at :addr) (len-at :addr)) (snet-ret (sock-name fd at len-at)))
+(defhle "libSceNet" "sceNetSend" :ret :i64 :args ((fd :i32) (data :addr) (size :usize) (flags :i32)) (snet-ret (sock-send fd data size flags)))
+(defhle "libSceNet" "sceNetSendto" :ret :i64 :args ((fd :i32) (data :addr) (size :usize) (flags :i32) (at :addr) (len :u32))
   (snet-ret (sock-sendto fd data size flags at len)))
-(defhle "libSceNet" "sceNetRecv" (fd data size flags) (snet-ret (sock-recv fd data size flags)))
-(defhle "libSceNet" "sceNetRecvfrom" (fd data size flags at len-at)
+(defhle "libSceNet" "sceNetRecv" :ret :i64 :args ((fd :i32) (data :addr) (size :usize) (flags :i32)) (snet-ret (sock-recv fd data size flags)))
+(defhle "libSceNet" "sceNetRecvfrom" :ret :i64 :args ((fd :i32) (data :addr) (size :usize) (flags :i32) (at :addr) (len-at :addr))
   (snet-ret (sock-recvfrom fd data size flags at len-at)))
-(defhle "libSceNet" "sceNetSetsockopt" (fd level name val len) (snet-ret (sock-setopt fd level name val len)))
-(defhle "libSceNet" "sceNetGetsockopt" (fd level name val lenp) (snet-ret (sock-getopt fd level name val lenp)))
+(defhle "libSceNet" "sceNetSetsockopt" :ret :i32 :args ((fd :i32) (level :i32) (name :i32) (val :addr) (len :u32)) (snet-ret (sock-setopt fd level name val len)))
+(defhle "libSceNet" "sceNetGetsockopt" :ret :i32 :args ((fd :i32) (level :i32) (name :i32) (val :addr) (lenp :addr)) (snet-ret (sock-getopt fd level name val lenp)))
 
 ;; (s flags): a call that waits on socket S stops: both ways are shut ([ANYPS5]: EBADF for no socket; a
 ;; socket that is not connected is still aborted)
-(defhle "libSceNet" "sceNetSocketAbort" (fd flags)
+(defhle "libSceNet" "sceNetSocketAbort" :ret :i32 :args ((fd :i32) (flags :i32))
   (let ((s (sock-of fd)))
     (if (= s +net-sockets+)
         (snet-fail +snet-ebadf+)
@@ -115,7 +115,7 @@
                (setq *stage-top* top)
                0)))))
 
-(defhle "libSceNet" "sceNetGetSockInfo" (fd info n flags)
+(defhle "libSceNet" "sceNetGetSockInfo" :ret :i32 :args ((fd :i32) (info :addr) (n :i32) (flags :i32))
   (let ((one (not (logbitp 31 fd))) (cnt (if (logbitp 31 n) 0 (wrap 32 n))))
     (declare (type u64 cnt))
     (cond ((/= (logand (wrap 32 flags) (lognot #x40)) 0) (snet-fail +snet-einval+))
@@ -135,7 +135,7 @@
                w)))))
 
 ;; (af src dst): inet_pton's (net.lisp) with libSceNet's error
-(defhle "libSceNet" "sceNetInetPton" (af src dst)
+(defhle "libSceNet" "sceNetInetPton" :ret :i32 :args ((af :i32) (src :addr) (dst :addr))
   (case (wrap 32 af)
     (2 (inet4-parse src dst))
     (28 (inet6-parse src dst))
@@ -205,7 +205,7 @@
       (when (and (>= best 0) (= (+ best blen) 8)) (mem-write 8 (+ ea n) 58) (setq n (+ n 1)))
       n)))
 
-(defhle "libSceNet" "sceNetInetNtop" (af src dst size)
+(defhle "libSceNet" "sceNetInetNtop" :ret :addr :args ((af :i32) (src :addr) (dst :addr) (size :u32))
   (let ((a (wrap 32 af)))
     (declare (type u64 a))
     (cond ((or (= src 0) (= dst 0)) (snet-fail +snet-einval+) 0)
@@ -227,14 +227,14 @@
 (declaim (type (simple-array u64 (32)) *snet-pool-size*))
 (defparameter *snet-pool-size* (make-array 32 :element-type 'u64 :initial-element 0))
 
-(defhle "libSceNet" "sceNetPoolCreate" (name size flags)
+(defhle "libSceNet" "sceNetPoolCreate" :ret :i32 :args ((name :addr) (size :i32) (flags :i32))
   (let ((free +snet-pools+))
     (declare (type u64 free))
     (dotimes (i +snet-pools+) (when (and (= free +snet-pools+) (= (aref *snet-pool-size* i) 0)) (setq free i)))
     (cond ((or (= (wrap 32 size) 0) (logbitp 31 size)) (snet-fail +snet-einval+))
           ((= free +snet-pools+) (snet-fail +snet-enfile+))
           (t (setf (aref *snet-pool-size* free) (wrap 32 size)) (+ free 1)))))
-(defhle "libSceNet" "sceNetPoolDestroy" (id)
+(defhle "libSceNet" "sceNetPoolDestroy" :ret :i32 :args ((id :i32))
   (if (or (< id 1) (> id +snet-pools+) (= (aref *snet-pool-size* (- id 1)) 0))
       (snet-fail +snet-ebadf+)
       (progn (setf (aref *snet-pool-size* (- id 1)) 0) 0)))
@@ -260,7 +260,7 @@
       (- rid +snet-resolver-id+)
       +snet-resolvers+))
 
-(defhle "libSceNet" "sceNetResolverCreate" (name memid flags)
+(defhle "libSceNet" "sceNetResolverCreate" :ret :i32 :args ((name :addr) (memid :i32) (flags :i32))
   (let ((free +snet-resolvers+))
     (declare (type u64 free))
     (dotimes (i +snet-resolvers+) (when (and (= free +snet-resolvers+) (= (aref *snet-res-used* i) 0)) (setq free i)))
@@ -268,17 +268,17 @@
           ((= free +snet-resolvers+) (snet-fail +snet-resolver-enospace+))
           (t (setf (aref *snet-res-used* free) 1 (aref *snet-res-error* free) 0 (aref *snet-res-ready* free) 0)
              (+ +snet-resolver-id+ free)))))
-(defhle "libSceNet" "sceNetResolverDestroy" (rid)
+(defhle "libSceNet" "sceNetResolverDestroy" :ret :i32 :args ((rid :i32))
   (let ((r (snet-resolver rid)))
     (if (= r +snet-resolvers+)
         (snet-fail +snet-ebadf+)
         (progn (setf (aref *snet-res-used* r) 0) 0))))
-(defhle "libSceNet" "sceNetResolverGetError" (rid status)
+(defhle "libSceNet" "sceNetResolverGetError" :ret :i32 :args ((rid :i32) (status :addr))
   (let ((r (snet-resolver rid)))
     (cond ((= status 0) (snet-fail +snet-einval+))
           ((= r +snet-resolvers+) (snet-fail +snet-ebadf+))
           (t (mem-write 32 status (aref *snet-res-error* r) :le) 0))))
-(defhle "libSceNet" "sceNetResolverStartNtoa" (rid hostname addr timeout retry flags)
+(defhle "libSceNet" "sceNetResolverStartNtoa" :ret :i32 :args ((rid :i32) (hostname :addr) (addr :addr) (timeout :i32) (retry :i32) (flags :i32))
   (let ((r (snet-resolver rid)) (to (wrap 32 timeout)))
     (declare (type u64 r to))
     (cond ((or (logbitp 31 to) (and (/= to 0) (< to 1000000)) (logbitp 31 retry)
@@ -301,7 +301,7 @@
                      (t (snet-fail +snet-resolver-enohost+))))))))
 ;; (rid *addr hostname len timeout retry flags): the name of IPv4 address *ADDR; with no DNS there is none
 ;; (RESOLVER_ENOHOST), as for a name. ADDR or HOSTNAME NULL, LEN not above 0 EINVAL ([ANYPS5]).
-(defhle "libSceNet" "sceNetResolverStartAton" (rid addr hostname len timeout retry)
+(defhle "libSceNet" "sceNetResolverStartAton" :ret :i32 :args ((rid :i32) (addr :addr) (hostname :addr) (len :i32) (timeout :i32) (retry :i32) (flags-arg :i32))
   (let ((r (snet-resolver rid)) (flags (stack-arg 0)))
     (declare (type u64 r flags))
     (cond ((or (= addr 0) (= hostname 0) (= (wrap 32 len) 0) (logbitp 31 len)) (snet-fail +snet-einval+))
@@ -341,7 +341,7 @@
       (when (and (= r +snet-epoll-held+) (= (aref *snet-ep-id* (+ (* e +snet-epoll-held+) i)) v))
         (setq r i)))))
 
-(defhle "libSceNet" "sceNetEpollCreate" (name flags)
+(defhle "libSceNet" "sceNetEpollCreate" :ret :i32 :args ((name :addr) (flags :i32))
   (let ((free +snet-epolls+))
     (declare (type u64 free))
     (dotimes (i +snet-epolls+) (when (and (= free +snet-epolls+) (= (aref *snet-ep-used* i) 0)) (setq free i)))
@@ -350,11 +350,11 @@
           (t (setf (aref *snet-ep-used* free) 1 (aref *snet-ep-abort* free) 0)
              (dotimes (i +snet-epoll-held+) (setf (aref *snet-ep-id* (+ (* free +snet-epoll-held+) i)) 0))
              (+ free 1)))))
-(defhle "libSceNet" "sceNetEpollDestroy" (eid)
+(defhle "libSceNet" "sceNetEpollDestroy" :ret :i32 :args ((eid :i32))
   (let ((e (snet-epoll eid)))
     (if (= e +snet-epolls+) (snet-fail +snet-ebadf+) (progn (setf (aref *snet-ep-used* e) 0) 0))))
 
-(defhle "libSceNet" "sceNetEpollControl" (eid op id event)
+(defhle "libSceNet" "sceNetEpollControl" :ret :i32 :args ((eid :i32) (op :i32) (id :i32) (event :addr))
   (let* ((e (snet-epoll eid)) (o (wrap 32 op)) (i (wrap 32 id)) (at (if (= e +snet-epolls+) 0 (snet-ep-find e (+ i 1)))))
     (declare (type u64 e o i at))
     (cond ((or (< o 1) (> o 3)) (snet-fail +snet-einval+))
@@ -391,7 +391,7 @@
           (declare (type u64 r))
           (if (and (< r +snet-resolvers+) (= (aref *snet-res-ready* r) 1)) (logand want 1) 0)))))
 
-(defhle "libSceNet" "sceNetEpollWait" (eid events maxevents timeout)
+(defhle "libSceNet" "sceNetEpollWait" :ret :i32 :args ((eid :i32) (events :addr) (maxevents :i32) (timeout :i32))
   (let ((e (snet-epoll eid)) (n 0) (max (wrap 32 maxevents)) (to (wrap 32 timeout)))
     (declare (type u64 e n max to))
     (cond
@@ -444,11 +444,11 @@
 
 ;; the callbacks and the calls that need an Init check it (netctl.lisp); Term returns nothing
 ;; ([KYTYPS5], [ANYPS5]: void sceNetCtlTerm)
-(defhle "libSceNetCtl" "sceNetCtlGetInfo" (code info) (netctl-info code info))
+(defhle "libSceNetCtl" "sceNetCtlGetInfo" :ret :i32 :args ((code :i32) (info :addr)) (netctl-info code info))
 (defparameter *netctl-inited* 0)
 (declaim (type u64 *netctl-inited*))
-(defhle "libSceNetCtl" "sceNetCtlInit" () (setq *netctl-inited* 1) 0)
-(defhle "libSceNetCtl" "sceNetCtlTerm" () (setq *netctl-inited* 0) 0)
+(defhle "libSceNetCtl" "sceNetCtlInit" :ret :i32 :args () (setq *netctl-inited* 1) 0)
+(defhle "libSceNetCtl" "sceNetCtlTerm" :ret :void :args () (setq *netctl-inited* 0) 0)
 
 ;; (*info): SceNetCtlNatInfo {u32 size (16), int stun_status, int nat_type, in_addr mapped_addr}. INFO
 ;; NULL INVALID_ADDR, a size not 16 INVALID_SIZE; the NAT type needs a connection (STUN): NOT_CONNECTED
@@ -459,4 +459,4 @@
   (cond ((= info 0) +netctl-error-invalid-addr+)
         ((/= (mem-read 32 info :le) 16) +netctl-error-invalid-size+)
         (t +netctl-error-not-connected+)))
-(defhle "libSceNetCtl" "sceNetCtlGetNatInfo" (info) (netctl-nat-info info))
+(defhle "libSceNetCtl" "sceNetCtlGetNatInfo" :ret :i32 :args ((info :addr)) (netctl-nat-info info))

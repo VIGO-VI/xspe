@@ -608,7 +608,7 @@
       (setq *stage-top* top)
       r)))
 
-(defhle "libScePosix" "inet_pton" (af src dst)
+(defhle "libScePosix" "inet_pton" :ret :i32 :args ((af :i32) (src :addr) (dst :addr))
   (case (wrap 32 af)
     (2 (inet4-parse src dst))
     (28 (inet6-parse src dst))

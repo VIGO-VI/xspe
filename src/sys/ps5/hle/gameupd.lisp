@@ -42,14 +42,14 @@
         ((= (gu-find id) 8) +gu-error-request-not-found+)
         (t (gu-find id))))
 
-(defhle "libSceGameUpdate" "sceGameUpdateInitialize" () (setq *gu-init* 1) 0)
-(defhle "libSceGameUpdate" "sceGameUpdateTerminate" ()
+(defhle "libSceGameUpdate" "sceGameUpdateInitialize" :ret :i32 :args () (setq *gu-init* 1) 0)
+(defhle "libSceGameUpdate" "sceGameUpdateTerminate" :ret :i32 :args ()
   (if (= *gu-init* 1)
       (progn (setq *gu-init* 0) (dotimes (i 8) (setf (aref *gu-req* i) 0)) 0)
       +gu-error-not-initialized+))
 
 ;; () -> the request's id, or the error
-(defhle "libSceGameUpdate" "sceGameUpdateCreateRequest" ()
+(defhle "libSceGameUpdate" "sceGameUpdateCreateRequest" :ret :i32 :args ()
   (let ((s (gu-find 0)))
     (dotimes (i 8) (when (and (= s 8) (= (aref *gu-req* i) 0)) (setq s i)))
     (cond ((= *gu-init* 0) +gu-error-not-initialized+)
@@ -60,12 +60,12 @@
                (setf (aref *gu-req* s) id)
                id)))))
 
-(defhle "libSceGameUpdate" "sceGameUpdateDeleteRequest" (id)
+(defhle "libSceGameUpdate" "sceGameUpdateDeleteRequest" :ret :i32 :args ((id :i32))
   (let ((s (gu-request (wrap 32 id))))
     (if (>= s #x80000000) s (progn (setf (aref *gu-req* s) 0) 0))))
 
 ;; (request param *result): no update found
-(defhle "libSceGameUpdate" "sceGameUpdateCheck" (id param result)
+(defhle "libSceGameUpdate" "sceGameUpdateCheck" :ret :i32 :args ((id :i32) (param :addr) (result :addr))
   (let ((s (gu-request (wrap 32 id))))
     (cond ((>= s #x80000000) s)
           ((or (= param 0) (= result 0)) +gu-error-invalid-argument+)
@@ -73,7 +73,7 @@
           (t (dotimes (k 5) (mem-write 64 (+ result 8 (* 8 k)) 0 :le)) 0))))
 
 ;; (service label, entitlement label, *info): no newer additional content
-(defhle "libSceGameUpdate" "sceGameUpdateGetAddcontLatestVersion" (label ent info)
+(defhle "libSceGameUpdate" "sceGameUpdateGetAddcontLatestVersion" :ret :i32 :args ((label :u32) (ent :addr) (info :addr))
   (cond ((or (= info 0) (= ent 0)) +gu-error-invalid-argument+)
         ((= *gu-init* 0) +gu-error-not-initialized+)
         ((< (mem-read 64 info :le) 48) +gu-error-invalid-size+)

@@ -8,767 +8,1947 @@
 
 (in-package :sys.orbis)
 
-(defhle-todo "libSceAc3Enc" "sceAc3EncCreateEncoder" "sceAc3EncDeleteEncoder" "sceAc3EncEncode" "sceAc3EncEncodeAsync" "sceAc3EncFlush"
-  "sceAc3EncIsEncoding" "sceAc3EncWaitEncode")
+(defhle-todo "libSceAc3Enc"
+  "sceAc3EncCreateEncoder" :ret :i32 :args ((handle :addr) (param :addr) (status :addr))
+  "sceAc3EncDeleteEncoder" :ret :i32 :args ((handle :i32))
+  "sceAc3EncEncode" :ret :i32 :args ((handle :i32))
+  "sceAc3EncEncodeAsync" :ret :i32 :args ((handle :i32))
+  "sceAc3EncFlush" :ret :i32 :args ((handle :i32))
+  "sceAc3EncIsEncoding" :ret :i32 :args ()
+  "sceAc3EncWaitEncode" :ret :i32 :args ())
 
-(defhle-todo "libSceAcm" "#+GEfQURRfNQ" "#+v8StWu8ce0" "#05vZ-d35iOU" "#29f5DNJTpME" "#2IuXRVnP+E4" "#3odf3m8-sTA" "#3ukt3-zPLo4"
-  "#3v8OJlWuVoI" "#7aoLbYKdti0" "#9+f3tPdeyP0" "#ADVHzAQRzvI" "#BKv16PL+en4" "#DvsnlQr4yyk" "#FcV33YZNrZY"
-  "#HRzaZ03MB4c" "#Jd95if4IDsc" "#KUQB9006te4" "#KeUzwnv2znk" "#LOAWrRdCsuI" "#NLMqc049bmY" "#Nir1S45p+k0"
-  "#OXsTjBOwUcs" "#PLNywpi1zR4" "#QGrI0Du9IYs" "#RJGnXst7vUQ" "#RbJwbKtBy48" "#S+W03U2x0VU" "#UK03t9UoOWU"
-  "#UnPujhtY1e4" "#VG31URxchBE" "#YpYvibqaqz0" "#Zea6TpIIcuw" "#cMDARlsd0IU" "#cQlAR2dYW1U" "#dLDAIKe6QPI"
-  "#l2XvCIV50-Q" "#lbezsUkPojs" "#mXntN6cqsj4" "#n4spvEiudjI" "#ngDRON91+-Y" "#ozmQIEUnkNE" "#p8H6QiaoXnY"
-  "#reqnnLJj9lo" "#sAxJPDwmsBg" "#sSI1ZHQh9as" "#sYPAONMjsz4" "#sn178+KL4FI" "#vsxwtmT9mbY" "#zzN06JMvPFc"
-  "sceAcmBatchJobNotification" "sceAcmBatchJobPriority" "sceAcmBatchStartBuffer"
-  "sceAcmChain_Audio3dPO1_Activate" "sceAcmChain_Audio3dPO1_Clear" "sceAcmChain_Audio3dPO1_Output"
-  "sceAcmChain_Audio3dPO1_RenderAmbisonicsChannel" "sceAcmChain_Audio3dPO1_RenderObject"
-  "sceAcmChain_Audio3dPO1_RenderPassthroughObject" "sceAcmChain_Audio3dPO2_Activate"
-  "sceAcmChain_Audio3dPO2_RenderDelay" "sceAcmGetTelemetry" "sceAcm_ConvReverb_SharedInput_2"
-  "sceAcm_ConvReverb_SharedIr" "sceAcm_ConvReverb_SharedIr_2" "sceAcm_FFT" "sceAcm_IFFT" "sceAcm_Panner")
+(defhle-todo "libSceAcm"
+  "#+GEfQURRfNQ" :ret :i32 :args ()
+  "#+v8StWu8ce0" :ret :i32 :args ()
+  "#05vZ-d35iOU" :ret :i32 :args ()
+  "#29f5DNJTpME" :ret :i32 :args ()
+  "#2IuXRVnP+E4" :ret :i32 :args ()
+  "#3odf3m8-sTA" :ret :i32 :args ()
+  "#3ukt3-zPLo4" :ret :i32 :args ()
+  "#3v8OJlWuVoI" :ret :i32 :args ()
+  "#7aoLbYKdti0" :ret :i32 :args ()
+  "#9+f3tPdeyP0" :ret :addr :args ((ring :addr))
+  "#ADVHzAQRzvI" :ret :i32 :args ()
+  "#BKv16PL+en4" :ret :i32 :args ()
+  "#DvsnlQr4yyk" :ret :i32 :args ()
+  "#FcV33YZNrZY" :ret :i32 :args ()
+  "#HRzaZ03MB4c" :ret :i32 :args ()
+  "#Jd95if4IDsc" :ret :i32 :args ()
+  "#KUQB9006te4" :ret :i32 :args ()
+  "#KeUzwnv2znk" :ret :i32 :args ()
+  "#LOAWrRdCsuI" :ret :i32 :args ()
+  "#NLMqc049bmY" :ret :i32 :args ()
+  "#Nir1S45p+k0" :ret :i32 :args ()
+  "#OXsTjBOwUcs" :ret :i32 :args ()
+  "#PLNywpi1zR4" :ret :i32 :args ()
+  "#QGrI0Du9IYs" :ret :i32 :args ()
+  "#RJGnXst7vUQ" :ret :i32 :args ()
+  "#RbJwbKtBy48" :ret :i32 :args ()
+  "#S+W03U2x0VU" :ret :i32 :args ()
+  "#UK03t9UoOWU" :ret :i32 :args ()
+  "#UnPujhtY1e4" :ret :i32 :args ()
+  "#VG31URxchBE" :ret :i32 :args ()
+  "#YpYvibqaqz0" :ret :i32 :args ()
+  "#Zea6TpIIcuw" :ret :i32 :args ()
+  "#cMDARlsd0IU" :ret :i32 :args ()
+  "#cQlAR2dYW1U" :ret :i32 :args ()
+  "#dLDAIKe6QPI" :ret :i32 :args ()
+  "#l2XvCIV50-Q" :ret :i32 :args ()
+  "#lbezsUkPojs" :ret :i32 :args ()
+  "#mXntN6cqsj4" :ret :i32 :args ()
+  "#n4spvEiudjI" :ret :i32 :args ()
+  "#ngDRON91+-Y" :ret :i32 :args ()
+  "#ozmQIEUnkNE" :ret :i32 :args ()
+  "#p8H6QiaoXnY" :ret :i32 :args ()
+  "#reqnnLJj9lo" :ret :i32 :args ()
+  "#sAxJPDwmsBg" :ret :i32 :args ()
+  "#sSI1ZHQh9as" :ret :i32 :args ()
+  "#sYPAONMjsz4" :ret :i32 :args ()
+  "#sn178+KL4FI" :ret :i32 :args ()
+  "#vsxwtmT9mbY" :ret :i32 :args ()
+  "#zzN06JMvPFc" :ret :i32 :args ()
+  "sceAcmBatchJobNotification" :ret :i32 :args ((batch :addr) (value :u32) (notification :addr))
+  "sceAcmBatchJobPriority" :ret :i32 :args ((batch :addr) (priority :u32))
+  "sceAcmBatchStartBuffer" :ret :i32 :args ((context :u32) (batch-commands :addr) (batch-size :usize) (batch-error :addr) (batch :addr))
+  "sceAcmChain_Audio3dPO1_Activate" :ret :i32 :args ((batch :addr) (mode :u32) (chain :addr))
+  "sceAcmChain_Audio3dPO1_Clear" :ret :i32 :args ((batch :addr) (mode :u32) (chain :addr))
+  "sceAcmChain_Audio3dPO1_Output" :ret :i32 :args ((batch :addr) (output-buffer :addr) (mode :u32) (chain :addr))
+  "sceAcmChain_Audio3dPO1_RenderAmbisonicsChannel" :ret :i32 :args ((batch :addr) (source-mode :u32) (output-mode :u32) (channel-index :i32) (input :addr) (state :addr) (gain :f32) (flags :u32) (chain :addr))
+  "sceAcmChain_Audio3dPO1_RenderObject" :ret :i32 :args ()
+  "sceAcmChain_Audio3dPO1_RenderPassthroughObject" :ret :i32 :args ((batch :addr) (source-mode :u32) (output-mode :u32) (passthrough-index :u32) (input :addr) (state :addr) (gain :f32) (flags :u32) (chain :addr))
+  "sceAcmChain_Audio3dPO2_Activate" :ret :i32 :args ((batch :addr) (mode :u32) (chain :addr))
+  "sceAcmChain_Audio3dPO2_RenderDelay" :ret :i32 :args ((batch :addr) (source-mode :u32) (output-mode :u32) (input :addr) (output :addr) (delay-buffers :addr) (delay-mode :u32) (flags :u32) (chain :addr))
+  "sceAcmGetTelemetry" :ret :i32 :args ()
+  "sceAcm_ConvReverb_SharedInput_2" :ret :i32 :args ()
+  "sceAcm_ConvReverb_SharedIr" :ret :i32 :args ()
+  "sceAcm_ConvReverb_SharedIr_2" :ret :i32 :args ()
+  "sceAcm_FFT" :ret :i32 :args ((batch :addr) (transform-size :i32) (transform-count :u32) (input-format :i32) (inputs :addr) (output-format :i32) (outputs :addr) (flags :i32))
+  "sceAcm_IFFT" :ret :i32 :args ((batch :addr) (transform-size :i32) (transform-count :u32) (input-format :i32) (inputs :addr) (output-format :i32) (outputs :addr) (flags :i32))
+  "sceAcm_Panner" :ret :i32 :args ((batch :addr) (source-count :u32) (sources :addr) (source-mode :u32) (output-mode :u32) (channel-count :u32) (source-parameters :addr) (source-matrices :addr) (input-channels :addr) (output-channels :addr)))
 
-(defhle-todo "libSceAppChecker" "sceAppCheckerAbort" "sceAppCheckerExecute" "sceAppCheckerExecuteEx")
+(defhle-todo "libSceAppChecker"
+  "sceAppCheckerAbort" :ret :i32 :args ()
+  "sceAppCheckerExecute" :ret :i32 :args ()
+  "sceAppCheckerExecuteEx" :ret :i32 :args ())
 
-(defhle-todo "libSceAt9Enc" "sceAt9EncClearContext" "sceAt9EncCreateEncoder" "sceAt9EncEncode" "sceAt9EncFlush" "sceAt9EncQueryMemSize")
+(defhle-todo "libSceAt9Enc"
+  "sceAt9EncClearContext" :ret :i32 :args ((p-at9-enc-work-area :addr) (p-internal-result :addr))
+  "sceAt9EncCreateEncoder" :ret :i32 :args ((p-at9-enc-work-area :addr) (p-at9-enc-param :addr) (mem-size :i32) (p-internal-result :addr))
+  "sceAt9EncEncode" :ret :i32 :args ((p-at9-enc-work-area :addr) (p-input-buf :addr) (p-output-buf :addr) (input-buf-size :u32) (output-buf-size :u32) (p-output-data-byte :addr) (p-used-buf-size :addr) (p-internal-result :addr))
+  "sceAt9EncFlush" :ret :i32 :args ((p-at9-enc-work-area :addr) (p-output-buf :addr) (output-buf-size :u32) (p-output-data-byte :addr) (p-internal-result :addr))
+  "sceAt9EncQueryMemSize" :ret :i32 :args ((p-at9-enc-param :addr) (p-mem-size :addr) (p-internal-result :addr)))
 
-(defhle-todo "libSceAudioLatencyEstimation" "sceAudioLatencyEstimationAddData" "sceAudioLatencyEstimationGetDelayTime"
-  "sceAudioLatencyEstimationInitialize" "sceAudioLatencyEstimationRelease")
+(defhle-todo "libSceAudioLatencyEstimation"
+  "sceAudioLatencyEstimationAddData" :ret :i32 :args ()
+  "sceAudioLatencyEstimationGetDelayTime" :ret :i32 :args ()
+  "sceAudioLatencyEstimationInitialize" :ret :i32 :args ()
+  "sceAudioLatencyEstimationRelease" :ret :i32 :args ())
 
-(defhle-todo "libSceAudiodec" "sceAudiodecClearContext")
+(defhle-todo "libSceAudiodec"
+  "sceAudiodecClearContext" :ret :i32 :args ((handle :i32)))
 
-(defhle-todo "libSceAudiodec.native" "sceAudiodecClearContextEx" "sceAudiodecCreateDecoderEx" "sceAudiodecDecode2" "sceAudiodecDecode2Ex"
-  "sceAudiodecDecode2WithPriority" "sceAudiodecDecode2WithPriorityEx" "sceAudiodecDecodeEx"
-  "sceAudiodecDecodeWithPriority" "sceAudiodecDecodeWithPriorityEx" "sceAudiodecDeleteDecoderEx"
-  "sceAudiodecGetAjmContext" "sceAudiodecGetContext" "sceAudiodecInitialize" "sceAudiodecRegisterCodec"
-  "sceAudiodecTerminate" "sceAudiodecUnregisterCodec")
+(defhle-todo "libSceAudiodec.native"
+  "sceAudiodecClearContextEx" :ret :i32 :args ((context :addr) (handle :u32))
+  "sceAudiodecCreateDecoderEx" :ret :i32 :args ((context :addr) (ctrl :addr) (codec-type :u32))
+  "sceAudiodecDecode2" :ret :i32 :args ((handle :u32) (ctrl :addr))
+  "sceAudiodecDecode2Ex" :ret :i32 :args ((context :addr) (handle :u32) (ctrl :addr))
+  "sceAudiodecDecode2WithPriority" :ret :i32 :args ((handle :u32) (ctrl :addr) (priority :i32))
+  "sceAudiodecDecode2WithPriorityEx" :ret :i32 :args ((context :addr) (handle :u32) (ctrl :addr) (priority :i32))
+  "sceAudiodecDecodeEx" :ret :i32 :args ((context :addr) (handle :u32) (ctrl :addr))
+  "sceAudiodecDecodeWithPriority" :ret :i32 :args ((handle :u32) (ctrl :addr) (priority :i32))
+  "sceAudiodecDecodeWithPriorityEx" :ret :i32 :args ((context :addr) (handle :u32) (ctrl :addr) (priority :i32))
+  "sceAudiodecDeleteDecoderEx" :ret :i32 :args ((context :addr) (handle :u32))
+  "sceAudiodecGetAjmContext" :ret :i32 :args ((context :addr) (ajmi-context :addr) (ajm-context :addr))
+  "sceAudiodecGetContext" :ret :i32 :args ((out :addr))
+  "sceAudiodecInitialize" :ret :i32 :args ((context :addr))
+  "sceAudiodecRegisterCodec" :ret :i32 :args ((context :addr) (codec-type :u32))
+  "sceAudiodecTerminate" :ret :i32 :args ((context :addr))
+  "sceAudiodecUnregisterCodec" :ret :i32 :args ((context :addr) (codec-type :u32)))
 
-(defhle-todo "libSceAudiodecCpu" "sceAudiodecCpuClearContext" "sceAudiodecCpuDecode" "sceAudiodecCpuInitDecoder"
-  "sceAudiodecCpuInternalClearContext" "sceAudiodecCpuInternalDecode" "sceAudiodecCpuInternalInitDecoder"
-  "sceAudiodecCpuInternalQueryMemSize" "sceAudiodecCpuQueryMemSize")
+(defhle-todo "libSceAudiodecCpu"
+  "sceAudiodecCpuClearContext" :ret :i32 :args ((memory :addr) (type :u32))
+  "sceAudiodecCpuDecode" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32))
+  "sceAudiodecCpuInitDecoder" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32))
+  "sceAudiodecCpuInternalClearContext" :ret :i32 :args ((memory :addr) (type :u32))
+  "sceAudiodecCpuInternalDecode" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32))
+  "sceAudiodecCpuInternalInitDecoder" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32))
+  "sceAudiodecCpuInternalQueryMemSize" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32))
+  "sceAudiodecCpuQueryMemSize" :ret :i32 :args ((ctrl :addr) (memory :addr) (type :u32)))
 
-(defhle-todo "libSceAvPlayer" "sceAvPlayerAddSource" "sceAvPlayerCurrentTime" "sceAvPlayerDisableStream" "sceAvPlayerGetStreamInfo"
-  "sceAvPlayerGetVideoData" "sceAvPlayerInit" "sceAvPlayerSetTrickSpeed" "sceAvPlayerStartEx")
+(defhle-todo "libSceAvPlayer"
+  "sceAvPlayerAddSource" :ret :i32 :args ((h :addr) (filename :addr))
+  "sceAvPlayerCurrentTime" :ret :u64 :args ((h :addr))
+  "sceAvPlayerDisableStream" :ret :i32 :args ((h :addr) (stream-id :u32))
+  "sceAvPlayerGetStreamInfo" :ret :i32 :args ((h :addr) (stream-id :u32) (info :addr))
+  "sceAvPlayerGetVideoData" :ret :u8 :args ((h :addr) (video-info :addr))
+  "sceAvPlayerInit" :ret :addr :args ((init :addr))
+  "sceAvPlayerSetTrickSpeed" :ret :i32 :args ((h :addr) (trick-speed :i32))
+  "sceAvPlayerStartEx" :ret :i32 :args ((handle :addr) (start-info :addr)))
 
-(defhle-todo "libSceAvPlayer.native" "sceAvPlayerPrintf" "sceAvPlayerVprintf")
+(defhle-todo "libSceAvPlayer.native"
+  "sceAvPlayerPrintf" :ret :i32 :args ((format :addr)) :variadic 1
+  "sceAvPlayerVprintf" :ret :i32 :args ((format :addr) (arguments :addr)))
 
-(defhle-todo "libSceAvPlayerStreaming" "MvpHttpAbort_nid_postfix" "MvpHttpDeInit_nid_postfix" "MvpHttpGetLastError_nid_postfix"
-  "MvpHttpGet_nid_postfix" "MvpHttpHeadCleanup_nid_postfix" "MvpHttpHead_nid_postfix" "MvpHttpInit_nid_postfix"
-  "MvpHttpPost_nid_postfix" "MvpHttpSetCert_nid_postfix" "MvpHttpSetRecvTimeout_nid_postfix"
-  "MvpHttpSetRedirectCb_nid_postfix" "sceAvPlayerStreamingRegisterVprinf" "sceTsCloseFile"
-  "sceTsDisableRepresentation" "sceTsEnableRepresentation" "sceTsEnableStream" "sceTsGetAvailableBW"
-  "sceTsGetLiveStatus" "sceTsGetNextAuInfo" "sceTsGetNextUnitData" "sceTsGetRepresentationCount"
-  "sceTsGetRepresentationInfo" "sceTsGetSeekWindow" "sceTsGetStreamInfo" "sceTsGetUrlEncryptionType"
-  "sceTsJumpPTS" "sceTsOpenFile" "sceTsOpenFileEx" "sceTsReleaseBuffer" "sceTsRepresentationIsEnabled"
-  "sceTsSetAvailableBW" "sceTsSetStartingBW" "sceTsStartFileStreaming" "sceTsStopFileStreaming")
+(defhle-todo "libSceAvPlayerStreaming"
+  "MvpHttpAbort_nid_postfix" "MvpHttpDeInit_nid_postfix" "MvpHttpGetLastError_nid_postfix"
+  "MvpHttpGet_nid_postfix" "MvpHttpHeadCleanup_nid_postfix" "MvpHttpHead_nid_postfix"
+  "MvpHttpInit_nid_postfix" "MvpHttpPost_nid_postfix" "MvpHttpSetCert_nid_postfix"
+  "MvpHttpSetRecvTimeout_nid_postfix" "MvpHttpSetRedirectCb_nid_postfix"
+  "sceAvPlayerStreamingRegisterVprinf" :ret :i32 :args ((fn :addr))
+  "sceTsCloseFile" :ret :i32 :args ((file :addr))
+  "sceTsDisableRepresentation" :ret :i32 :args ((file :addr))
+  "sceTsEnableRepresentation" :ret :i32 :args ((file :addr))
+  "sceTsEnableStream" :ret :i32 :args ((file :addr))
+  "sceTsGetAvailableBW" :ret :i32 :args ((file :addr) (bandwidth :addr))
+  "sceTsGetLiveStatus" :ret :i32 :args ((file :addr) (status :addr))
+  "sceTsGetNextAuInfo" :ret :i32 :args ((file :addr) (info :addr))
+  "sceTsGetNextUnitData" :ret :i32 :args ((file :addr) (data :addr))
+  "sceTsGetRepresentationCount" :ret :i32 :args ((file :addr))
+  "sceTsGetRepresentationInfo" :ret :i32 :args ((ts :addr) (a2 :u32) (a3 :u32) (a4 :addr))
+  "sceTsGetSeekWindow" :ret :i32 :args ((file :addr) (start :addr) (end :addr))
+  "sceTsGetStreamInfo" :ret :i32 :args ((file :addr) (index :u32) (info :addr))
+  "sceTsGetUrlEncryptionType" :ret :i32 :args ((file :addr))
+  "sceTsJumpPTS" :ret :i32 :args ((file :addr))
+  "sceTsOpenFile" :ret :i32 :args ()
+  "sceTsOpenFileEx" :ret :i32 :args ()
+  "sceTsReleaseBuffer" :ret :i32 :args ((ts :addr) (b :addr))
+  "sceTsRepresentationIsEnabled" :ret :i32 :args ((ts :addr) (a2 :u32) (a3 :u32) (a4 :addr))
+  "sceTsSetAvailableBW" :ret :i32 :args ((file :addr))
+  "sceTsSetStartingBW" :ret :i32 :args ((file :addr))
+  "sceTsStartFileStreaming" :ret :i32 :args ((file :addr) (first :addr) (second :addr))
+  "sceTsStopFileStreaming" :ret :i32 :args ((file :addr)))
 
-(defhle-todo "libSceBluetoothHid" "sceBluetoothHidDebugGetVersion" "sceBluetoothHidDisconnectDevice" "sceBluetoothHidGetDeviceInfo"
-  "sceBluetoothHidGetDeviceName" "sceBluetoothHidGetFeatureReport" "sceBluetoothHidGetInputReport"
-  "sceBluetoothHidGetReportDescriptor" "sceBluetoothHidInit" "sceBluetoothHidInterruptOutput"
-  "sceBluetoothHidParamInitialize" "sceBluetoothHidRegisterCallback" "sceBluetoothHidRegisterDevice"
-  "sceBluetoothHidSetFeatureReport" "sceBluetoothHidSetOutputReport" "sceBluetoothHidThreadParamInitialize"
-  "sceBluetoothHidUnregisterCallback" "sceBluetoothHidUnregisterDevice")
+(defhle-todo "libSceBluetoothHid"
+  "sceBluetoothHidDebugGetVersion" :ret :i32 :args ()
+  "sceBluetoothHidDisconnectDevice" :ret :i32 :args ((device-id :i32))
+  "sceBluetoothHidGetDeviceInfo" :ret :i32 :args ((device-id :i32) (info :addr))
+  "sceBluetoothHidGetDeviceName" :ret :i32 :args ((device-handle :u64) (name-arg :addr))
+  "sceBluetoothHidGetFeatureReport" :ret :i32 :args ((device-handle :u64) (report-id :u8))
+  "sceBluetoothHidGetInputReport" :ret :i32 :args ((device-handle :u64) (report-id :u8))
+  "sceBluetoothHidGetReportDescriptor" :ret :i32 :args ((device-handle :u64) (descriptor :addr) (size :usize))
+  "sceBluetoothHidInit" :ret :i32 :args ()
+  "sceBluetoothHidInterruptOutput" :ret :i32 :args ((device-handle :u64) (report-id :u8) (data :addr) (size :usize))
+  "sceBluetoothHidParamInitialize" :ret :i32 :args ((param :addr) (thread-param :addr))
+  "sceBluetoothHidRegisterCallback" :ret :i32 :args ((callback :addr) (user-data :addr) (param :addr))
+  "sceBluetoothHidRegisterDevice" :ret :i32 :args ((vendor-id :u16) (product-id :u16))
+  "sceBluetoothHidSetFeatureReport" :ret :i32 :args ((device-handle :u64) (report-id :u8) (data :addr) (size :usize))
+  "sceBluetoothHidSetOutputReport" :ret :i32 :args ((device-handle :u64) (report-id :u8) (data :addr) (size :usize))
+  "sceBluetoothHidThreadParamInitialize" :ret :i32 :args ((param :addr) (priority :i32) (affinity-mask :u64))
+  "sceBluetoothHidUnregisterCallback" :ret :i32 :args ()
+  "sceBluetoothHidUnregisterDevice" :ret :i32 :args ((vendor-id :u16) (product-id :u16)))
 
-(defhle-todo "libSceCamera" "#AnqFx-nAxZM" "#azeU8qML4VM" "#kgRnfleNYNo" "sceCamera2Close" "sceCamera2Finalize" "sceCamera2GetAttribute"
-  "sceCamera2GetAutoExposureGain" "sceCamera2GetAutoWhiteBalance" "sceCamera2GetCalibrationData"
-  "sceCamera2GetConfig" "sceCamera2GetContrast" "sceCamera2GetExposureGain" "sceCamera2GetFieldOfView"
-  "sceCamera2GetFrameData" "sceCamera2GetGamma" "sceCamera2GetHue" "sceCamera2GetSaturation"
-  "sceCamera2GetSharpness" "sceCamera2GetWhiteBalance" "sceCamera2Initialize" "sceCamera2IsAttached"
-  "sceCamera2IsValidFrameData" "sceCamera2Open" "sceCamera2SetAttribute" "sceCamera2SetAutoExposureGain"
-  "sceCamera2SetAutoWhiteBalance" "sceCamera2SetConfig" "sceCamera2SetContrast" "sceCamera2SetExposureGain"
-  "sceCamera2SetGamma" "sceCamera2SetHue" "sceCamera2SetSaturation" "sceCamera2SetSharpness"
-  "sceCamera2SetVideoSync" "sceCamera2SetWhiteBalance" "sceCamera2Start" "sceCamera2Stop" "sceCameraAccGetData"
-  "sceCameraAudioClose" "sceCameraAudioGetData" "sceCameraAudioGetData2" "sceCameraAudioOpen"
-  "sceCameraAudioReset" "sceCameraChangeAppModuleState" "sceCameraClose" "sceCameraCloseByHandle"
-  "sceCameraDeviceOpen" "sceCameraGetAttribute" "sceCameraGetAutoExposureGain" "sceCameraGetAutoWhiteBalance"
-  "sceCameraGetCalibData" "sceCameraGetCalibDataForEve" "sceCameraGetCalibDataFromDevice"
-  "sceCameraGetCalibDataFromDeviceForEve" "sceCameraGetCalibrationData" "sceCameraGetConfig"
-  "sceCameraGetConnectedDeviceAndDriverMode" "sceCameraGetContrast" "sceCameraGetDefectivePixelCancellation"
-  "sceCameraGetDeviceConfig" "sceCameraGetDeviceConfigWithoutHandle" "sceCameraGetDeviceID"
-  "sceCameraGetDeviceIDWithoutOpen" "sceCameraGetDeviceInfo" "sceCameraGetExposureGain" "sceCameraGetFrameData"
-  "sceCameraGetGamma" "sceCameraGetHue" "sceCameraGetLensCorrection" "sceCameraGetMmapConnectedCount"
-  "sceCameraGetProductInfo" "sceCameraGetRegister" "sceCameraGetRegistryInfo" "sceCameraGetSaturation"
-  "sceCameraGetSharpness" "sceCameraGetUsageInfo" "sceCameraGetUsageInfoWithoutCountProcess"
-  "sceCameraGetVrCaptureInfo" "sceCameraGetWhiteBalance" "sceCameraInitializeRegistryCalibData"
-  "sceCameraIsAttached" "sceCameraIsConfigChangeDone" "sceCameraIsConnectedForSystem"
-  "sceCameraIsValidFrameData" "sceCameraIsVrCaptureEnable" "sceCameraOpen" "sceCameraOpenByModuleId"
-  "sceCameraOpenByModuleIdWithMode" "sceCameraRemoveAppModuleFocus" "sceCameraSetAppModuleFocus"
-  "sceCameraSetAttribute" "sceCameraSetAttributeInternal" "sceCameraSetAutoExposureGain"
-  "sceCameraSetAutoWhiteBalance" "sceCameraSetCalibData" "sceCameraSetCalibDataForEve" "sceCameraSetConfig"
-  "sceCameraSetConfigInternal" "sceCameraSetContrast" "sceCameraSetDebugStop"
-  "sceCameraSetDefectivePixelCancellation" "sceCameraSetDefectivePixelCancellationInternal"
-  "sceCameraSetExposureGain" "sceCameraSetForceActivate" "sceCameraSetForceDriverMode" "sceCameraSetGamma"
-  "sceCameraSetHue" "sceCameraSetLensCorrection" "sceCameraSetLensCorrectionInternal"
-  "sceCameraSetProcessFocus" "sceCameraSetProcessFocusByHandle" "sceCameraSetRegister" "sceCameraSetSaturation"
-  "sceCameraSetSharpness" "sceCameraSetTrackerMode" "sceCameraSetUacModeInternal" "sceCameraSetVideoSync"
-  "sceCameraSetVideoSyncInternal" "sceCameraSetWhiteBalance" "sceCameraStart" "sceCameraStartByHandle"
-  "sceCameraStop" "sceCameraStopByHandle" "sceCameraWaitForEveReady" "sceCameraWaitForLukeReady")
+(defhle-todo "libSceCamera"
+  "#AnqFx-nAxZM" :ret :i32 :args ()
+  "#azeU8qML4VM" :ret :i32 :args ()
+  "#kgRnfleNYNo" :ret :i32 :args ()
+  "sceCamera2Close" :ret :i32 :args ((handle :i32))
+  "sceCamera2Finalize" :ret :i32 :args ()
+  "sceCamera2GetAttribute" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetAutoExposureGain" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetAutoWhiteBalance" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetCalibrationData" :ret :i32 :args ()
+  "sceCamera2GetConfig" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetContrast" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetExposureGain" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetFieldOfView" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetFrameData" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetGamma" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetHue" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetSaturation" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetSharpness" :ret :i32 :args ((handle :i32))
+  "sceCamera2GetWhiteBalance" :ret :i32 :args ((handle :i32))
+  "sceCamera2Initialize" :ret :i32 :args ()
+  "sceCamera2IsAttached" :ret :i32 :args ((device :i32))
+  "sceCamera2IsValidFrameData" :ret :i32 :args ((handle :i32))
+  "sceCamera2Open" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32) (parameter :addr))
+  "sceCamera2SetAttribute" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetAutoExposureGain" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetAutoWhiteBalance" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetConfig" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetContrast" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetExposureGain" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetGamma" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetHue" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetSaturation" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetSharpness" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetVideoSync" :ret :i32 :args ((handle :i32))
+  "sceCamera2SetWhiteBalance" :ret :i32 :args ((handle :i32))
+  "sceCamera2Start" :ret :i32 :args ((handle :i32))
+  "sceCamera2Stop" :ret :i32 :args ((handle :i32))
+  "sceCameraAccGetData" :ret :i32 :args ()
+  "sceCameraAudioClose" :ret :i32 :args ()
+  "sceCameraAudioGetData" :ret :i32 :args ((data :addr))
+  "sceCameraAudioGetData2" :ret :i32 :args ((data :addr))
+  "sceCameraAudioOpen" :ret :i32 :args ()
+  "sceCameraAudioReset" :ret :i32 :args ()
+  "sceCameraChangeAppModuleState" :ret :i32 :args ((app-module-id :i32))
+  "sceCameraClose" :ret :i32 :args ((handle :i32))
+  "sceCameraCloseByHandle" :ret :i32 :args ((handle :i32))
+  "sceCameraDeviceOpen" :ret :i32 :args ()
+  "sceCameraGetAttribute" :ret :i32 :args ((handle :i32) (attribute :addr))
+  "sceCameraGetAutoExposureGain" :ret :i32 :args ((handle :i32) (channel :u32) (enable :addr) (option :addr))
+  "sceCameraGetAutoWhiteBalance" :ret :i32 :args ((handle :i32) (channel :u32) (enable :addr) (option :addr))
+  "sceCameraGetCalibData" :ret :i32 :args ()
+  "sceCameraGetCalibDataForEve" :ret :i32 :args ((id :i32))
+  "sceCameraGetCalibDataFromDevice" :ret :i32 :args ((id :i32) (calib-data :addr))
+  "sceCameraGetCalibDataFromDeviceForEve" :ret :i32 :args ((id :i32))
+  "sceCameraGetCalibrationData" :ret :i32 :args ((param :addr) (calibration-data :addr))
+  "sceCameraGetConfig" :ret :i32 :args ((handle :i32) (config :addr))
+  "sceCameraGetConnectedDeviceAndDriverMode" :ret :i32 :args ((info :addr))
+  "sceCameraGetContrast" :ret :i32 :args ((handle :i32) (channel :u32) (contrast :addr) (option :addr))
+  "sceCameraGetDefectivePixelCancellation" :ret :i32 :args ((handle :i32) (channel :u32) (enable :addr) (option :addr))
+  "sceCameraGetDeviceConfig" :ret :i32 :args ((handle :i32) (config :addr))
+  "sceCameraGetDeviceConfigWithoutHandle" :ret :i32 :args ((config :addr))
+  "sceCameraGetDeviceID" :ret :i32 :args ()
+  "sceCameraGetDeviceIDWithoutOpen" :ret :i32 :args ()
+  "sceCameraGetDeviceInfo" :ret :i32 :args ((reserved :i32) (device-info :addr))
+  "sceCameraGetExposureGain" :ret :i32 :args ((handle :i32) (channel :u32) (exposure-gain :addr) (option :addr))
+  "sceCameraGetFrameData" :ret :i32 :args ((handle :i32) (frame-data :addr))
+  "sceCameraGetGamma" :ret :i32 :args ((handle :i32) (channel :u32) (gamma :addr) (option :addr))
+  "sceCameraGetHue" :ret :i32 :args ((handle :i32) (channel :u32) (hue :addr) (option :addr))
+  "sceCameraGetLensCorrection" :ret :i32 :args ((handle :i32) (channel :u32) (enable :addr) (option :addr))
+  "sceCameraGetMmapConnectedCount" :ret :i32 :args ((count :addr))
+  "sceCameraGetProductInfo" :ret :i32 :args ((product-info :addr))
+  "sceCameraGetRegister" :ret :i32 :args ()
+  "sceCameraGetRegistryInfo" :ret :i32 :args ((registry-info :addr))
+  "sceCameraGetSaturation" :ret :i32 :args ((handle :i32) (channel :u32) (saturation :addr) (option :addr))
+  "sceCameraGetSharpness" :ret :i32 :args ((handle :i32) (channel :u32) (sharpness :addr) (option :addr))
+  "sceCameraGetUsageInfo" :ret :i32 :args ()
+  "sceCameraGetUsageInfoWithoutCountProcess" :ret :i32 :args ()
+  "sceCameraGetVrCaptureInfo" :ret :i32 :args ()
+  "sceCameraGetWhiteBalance" :ret :i32 :args ((handle :i32) (channel :u32) (white-balance :addr) (option :addr))
+  "sceCameraInitializeRegistryCalibData" :ret :i32 :args ()
+  "sceCameraIsAttached" :ret :i32 :args ((index :i32))
+  "sceCameraIsConfigChangeDone" :ret :i32 :args ()
+  "sceCameraIsConnectedForSystem" :ret :i32 :args ((handle :i32))
+  "sceCameraIsValidFrameData" :ret :i32 :args ((handle :i32) (frame-data :addr))
+  "sceCameraIsVrCaptureEnable" :ret :i32 :args ()
+  "sceCameraOpen" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32) (a3 :addr))
+  "sceCameraOpenByModuleId" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32) (param :addr) (app-module-id :i32))
+  "sceCameraOpenByModuleIdWithMode" :ret :i32 :args ()
+  "sceCameraRemoveAppModuleFocus" :ret :i32 :args ()
+  "sceCameraSetAppModuleFocus" :ret :i32 :args ((app-module-id :i32) (buffer :addr))
+  "sceCameraSetAttribute" :ret :i32 :args ((handle :i32) (attribute :addr))
+  "sceCameraSetAttributeInternal" :ret :i32 :args ()
+  "sceCameraSetAutoExposureGain" :ret :i32 :args ((handle :i32) (channel :u32) (a2 :u32) (option :addr))
+  "sceCameraSetAutoWhiteBalance" :ret :i32 :args ((handle :i32) (channel :u32) (a2 :u32) (option :addr))
+  "sceCameraSetCalibData" :ret :i32 :args ((id :i32) (calib-data :addr) (a2 :u64) (info :addr))
+  "sceCameraSetCalibDataForEve" :ret :i32 :args ((id :i32) (calib-data :addr) (a2 :u64) (info :addr))
+  "sceCameraSetConfig" :ret :i32 :args ((handle :i32) (config :addr))
+  "sceCameraSetConfigInternal" :ret :i32 :args ((handle :i32) (config :addr))
+  "sceCameraSetContrast" :ret :i32 :args ((handle :i32) (channel :u32) (a2 :u32) (option :addr))
+  "sceCameraSetDebugStop" :ret :i32 :args ((stop :u32))
+  "sceCameraSetDefectivePixelCancellation" :ret :i32 :args ((handle :i32) (channel :u32) (enable :u32) (option :addr))
+  "sceCameraSetDefectivePixelCancellationInternal" :ret :i32 :args ((handle :i32) (channel :u32) (enable :u32) (option :addr))
+  "sceCameraSetExposureGain" :ret :i32 :args ((handle :i32) (channel :u32) (exposure-gain :addr) (option :addr))
+  "sceCameraSetForceActivate" :ret :i32 :args ((handle :i32))
+  "sceCameraSetForceDriverMode" :ret :i32 :args ()
+  "sceCameraSetGamma" :ret :i32 :args ((handle :i32) (channel :u32) (gamma :addr) (option :addr))
+  "sceCameraSetHue" :ret :i32 :args ((handle :i32) (channel :u32) (a2 :i32) (option :addr))
+  "sceCameraSetLensCorrection" :ret :i32 :args ((handle :i32) (channel :u32) (enable :u32) (option :addr))
+  "sceCameraSetLensCorrectionInternal" :ret :i32 :args ((handle :i32) (channel :u32) (enable :u32) (option :addr))
+  "sceCameraSetProcessFocus" :ret :i32 :args ((handle :i32) (buffer :addr))
+  "sceCameraSetProcessFocusByHandle" :ret :i32 :args ((handle :i32))
+  "sceCameraSetRegister" :ret :i32 :args ((device-id :u32) (address :u32) (data :addr) (size :i32))
+  "sceCameraSetSaturation" :ret :i32 :args ((handle :i32) (channel :u32) (a2 :u32) (option :addr))
+  "sceCameraSetSharpness" :ret :i32 :args ((handle :i32) (channel :u32) (sharpness :u32) (option :addr))
+  "sceCameraSetTrackerMode" :ret :i32 :args ((mode :u32))
+  "sceCameraSetUacModeInternal" :ret :i32 :args ()
+  "sceCameraSetVideoSync" :ret :i32 :args ((handle :i32) (param :addr))
+  "sceCameraSetVideoSyncInternal" :ret :i32 :args ((handle :i32) (param :addr))
+  "sceCameraSetWhiteBalance" :ret :i32 :args ((handle :i32) (channel :u32) (white-balance :addr) (option :addr))
+  "sceCameraStart" :ret :i32 :args ((handle :i32) (param :addr))
+  "sceCameraStartByHandle" :ret :i32 :args ((handle :i32) (param :addr))
+  "sceCameraStop" :ret :i32 :args ((handle :i32))
+  "sceCameraStopByHandle" :ret :i32 :args ((handle :i32))
+  "sceCameraWaitForEveReady" :ret :i32 :args ()
+  "sceCameraWaitForLukeReady" :ret :i32 :args ())
 
-(defhle-todo "libSceConnectAccountDialog" "sceConnectAccountDialogClose" "sceConnectAccountDialogGetResult" "sceConnectAccountDialogGetStatus"
-  "sceConnectAccountDialogInitialize" "sceConnectAccountDialogOpen" "sceConnectAccountDialogTerminate"
-  "sceConnectAccountDialogUpdateStatus")
+(defhle-todo "libSceConnectAccountDialog"
+  "sceConnectAccountDialogClose" :ret :i32 :args ()
+  "sceConnectAccountDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceConnectAccountDialogGetStatus" :ret :i32 :args ()
+  "sceConnectAccountDialogInitialize" :ret :i32 :args ()
+  "sceConnectAccountDialogOpen" :ret :i32 :args ((param :addr))
+  "sceConnectAccountDialogTerminate" :ret :i32 :args ()
+  "sceConnectAccountDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceContentDelete" "sceContentDeleteByIdListForSf" "sceContentDeleteGlobalMstat" "sceContentDeleteMemoryInitialize"
-  "sceContentDeleteMemoryTerminate")
+(defhle-todo "libSceContentDelete"
+  "sceContentDeleteByIdListForSf" :ret :i32 :args ((content-ids :addr) (count :usize))
+  "sceContentDeleteGlobalMstat" :ret :i32 :args ()
+  "sceContentDeleteMemoryInitialize" :ret :i32 :args ()
+  "sceContentDeleteMemoryTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceContentExport" "sceContentExportAddToFavorites" "sceContentExportDataProvideFunction" "sceContentExportFree"
-  "sceContentExportFrom" "sceContentExportFromFileForSf" "sceContentExportFromFileWithContentIdList"
-  "sceContentExportFromFileWithTitleIdList" "sceContentExportInit" "sceContentExportMalloc"
-  "sceContentExportRemoveFromFavorites" "sceContentExportRenameContent" "sceContentExportValidateContents")
+(defhle-todo "libSceContentExport"
+  "sceContentExportAddToFavorites" :ret :i32 :args ((content-id :i64))
+  "sceContentExportDataProvideFunction" :ret :i32 :args ()
+  "sceContentExportFree" :ret :i32 :args ()
+  "sceContentExportFrom" :ret :i32 :args ()
+  "sceContentExportFromFileForSf" :ret :i32 :args ((exp-id :i32) (param :addr) (sf-param :addr) (source-path :addr) (thumbnail-path :addr) (path :addr) (path-buffer-length :usize))
+  "sceContentExportFromFileWithContentIdList" :ret :i32 :args ((exp-id :i32) (param :addr) (source-path :addr) (thumbnail-path :addr) (content-ids :addr) (content-count :u32) (path :addr) (path-buffer-length :usize))
+  "sceContentExportFromFileWithTitleIdList" :ret :i32 :args ((exp-id :i32) (param :addr) (source-path :addr) (thumbnail-path :addr) (title-id-list :addr) (path :addr) (path-buffer-length :usize))
+  "sceContentExportInit" :ret :i32 :args ((param :addr))
+  "sceContentExportMalloc" :ret :i32 :args ()
+  "sceContentExportRemoveFromFavorites" :ret :i32 :args ((content-id :i64))
+  "sceContentExportRenameContent" :ret :i32 :args ((content-id :i64) (name-arg :addr))
+  "sceContentExportValidateContents" :ret :i32 :args ((content-ids :addr) (count :u32)))
 
-(defhle-todo "libSceContentSearch" "#Np8cEpyDFRE" "#X9e+hZfue0U" "sceContentBinderEnd" "sceContentBinderGetNumOfDifference"
-  "sceContentBinderInitialize" "sceContentBinderIsUpdated" "sceContentBinderReset"
-  "sceContentBinderSearchDifference" "sceContentBinderStart" "sceContentBinderTerminate"
-  "sceContentSearchAddAvContentCreatedEventCondition" "sceContentSearchDisableAvContentCreatedEvent"
-  "sceContentSearchEnableAvContentCreatedEvent" "sceContentSearchGetApplicationLastUpdateId"
-  "sceContentSearchGetContentIdByAvContentCreatedEvent" "sceContentSearchGetMyApplicationIndex"
-  "sceContentSearchGetNumOfApplication" "sceContentSearchSearchApplication")
+(defhle-todo "libSceContentSearch"
+  "#Np8cEpyDFRE" :ret :i32 :args ()
+  "#X9e+hZfue0U" :ret :i32 :args ()
+  "sceContentBinderEnd" :ret :i32 :args ()
+  "sceContentBinderGetNumOfDifference" :ret :i32 :args ()
+  "sceContentBinderInitialize" :ret :i32 :args ()
+  "sceContentBinderIsUpdated" :ret :i32 :args ()
+  "sceContentBinderReset" :ret :i32 :args ()
+  "sceContentBinderSearchDifference" :ret :i32 :args ()
+  "sceContentBinderStart" :ret :i32 :args ()
+  "sceContentBinderTerminate" :ret :i32 :args ()
+  "sceContentSearchAddAvContentCreatedEventCondition" :ret :i32 :args ((first :i32) (second :i32))
+  "sceContentSearchDisableAvContentCreatedEvent" :ret :i32 :args ()
+  "sceContentSearchEnableAvContentCreatedEvent" :ret :i32 :args ()
+  "sceContentSearchGetApplicationLastUpdateId" :ret :i32 :args ((last-update-id :addr))
+  "sceContentSearchGetContentIdByAvContentCreatedEvent" :ret :i32 :args ((event :addr) (content-id :addr))
+  "sceContentSearchGetMyApplicationIndex" :ret :i32 :args ((index :addr))
+  "sceContentSearchGetNumOfApplication" :ret :i32 :args ((column-set :addr) (column-set-length :u32) (order-by-conditions :addr) (order-by-conditions-length :u32) (num-of-application :addr) (last-update-id :addr))
+  "sceContentSearchSearchApplication" :ret :i32 :args ((column-set :addr) (column-set-length :u32) (order-by-conditions :addr) (order-by-conditions-length :u32) (aggregated-conditions :addr) (aggregated-conditions-length :u32) (offset :u32) (limit :u32) (num-of-applications :addr) (infos :addr) (last-update-id :addr)))
 
-(defhle-todo "libSceConvertKeycode" "sceConvertKeycodeGetCharacter" "sceConvertKeycodeGetCharacterFromKeyboardData"
-  "sceConvertKeycodeGetImeKeyboardType" "sceConvertKeycodeGetVirtualKeycode")
+(defhle-todo "libSceConvertKeycode"
+  "sceConvertKeycodeGetCharacter" :ret :i32 :args ((keycode :u16) (state :u32) (type :u32) (character :addr))
+  "sceConvertKeycodeGetCharacterFromKeyboardData" :ret :i32 :args ((key-data :addr) (index :i32) (state :u32) (keyboard-type :u32) (character :addr))
+  "sceConvertKeycodeGetImeKeyboardType" :ret :i32 :args ((user-id :i32) (type :addr))
+  "sceConvertKeycodeGetVirtualKeycode" :ret :i32 :args ((keycode :u16) (keyboard-type :u32) (virtual-keycode :addr)))
 
-(defhle-todo "libSceDepth" "#unL9sWu4IIw" "_sceDepthCalcHeteroAdjustParam" "_sceDepthHeadCandidateTrackerGetInformation"
-  "_sceDepthHeadCandidateTrackerSetInformation" "_sceDepthSetCameraFactoryCalibrationData"
-  "_sceDepthSetHeteroAdjustParam" "_sceDepthSetHeteroMode" "sceDepthCalculateRectificationInformation"
-  "sceDepthDisableHeteroMode" "sceDepthEnableExtendedMode" "sceDepthEnableHeteroMode"
-  "sceDepthEnableHeteroModeAndGenerateInformation" "sceDepthGetCalibrationData" "sceDepthGetImage"
-  "sceDepthGetRectificationInformation" "sceDepthGetSrParameter" "sceDepthHandCandidateTrackerGetResult"
-  "sceDepthHasCalibrationData" "sceDepthHeadCandidateDetectorGetResults"
-  "sceDepthHeadCandidateTrackerGetResult" "sceDepthHeadCandidateTrackerSetValidationInformation"
-  "sceDepthInitialize" "sceDepthLoadCalibrationData" "sceDepthQueryMemory" "sceDepthSaveInternalBuffers"
-  "sceDepthSetCalibrationData" "sceDepthSetCommands" "sceDepthSetPostFilterParameter"
-  "sceDepthSetPreFilterParameter" "sceDepthSetRectificationInformation" "sceDepthSetRoi" "sceDepthSetRoiset"
-  "sceDepthSetSrParameter" "sceDepthSetSrTnrParameter" "sceDepthSubmit" "sceDepthTerminate" "sceDepthUpdate"
-  "sceDepthValidateCurrentCalibrationData" "sceDepthWaitAndExecutePostProcess")
+(defhle-todo "libSceDepth"
+  "#unL9sWu4IIw" :ret :i32 :args ((handle :i32))
+  "_sceDepthCalcHeteroAdjustParam" :ret :i32 :args ()
+  "_sceDepthHeadCandidateTrackerGetInformation" :ret :i32 :args ()
+  "_sceDepthHeadCandidateTrackerSetInformation" :ret :i32 :args ()
+  "_sceDepthSetCameraFactoryCalibrationData" :ret :i32 :args ((handle :i32))
+  "_sceDepthSetHeteroAdjustParam" :ret :i32 :args ((handle :i32))
+  "_sceDepthSetHeteroMode" :ret :i32 :args ((handle :i32))
+  "sceDepthCalculateRectificationInformation" :ret :i32 :args ()
+  "sceDepthDisableHeteroMode" :ret :i32 :args ((handle :i32))
+  "sceDepthEnableExtendedMode" :ret :i32 :args ()
+  "sceDepthEnableHeteroMode" :ret :i32 :args ((handle :i32))
+  "sceDepthEnableHeteroModeAndGenerateInformation" :ret :i32 :args ((handle :i32))
+  "sceDepthGetCalibrationData" :ret :i32 :args ()
+  "sceDepthGetImage" :ret :i32 :args ()
+  "sceDepthGetRectificationInformation" :ret :i32 :args ()
+  "sceDepthGetSrParameter" :ret :i32 :args ((handle :i32))
+  "sceDepthHandCandidateTrackerGetResult" :ret :i32 :args ()
+  "sceDepthHasCalibrationData" :ret :i32 :args ((handle :i32))
+  "sceDepthHeadCandidateDetectorGetResults" :ret :i32 :args ((handle :i32))
+  "sceDepthHeadCandidateTrackerGetResult" :ret :i32 :args ()
+  "sceDepthHeadCandidateTrackerSetValidationInformation" :ret :i32 :args ()
+  "sceDepthInitialize" :ret :i32 :args ()
+  "sceDepthLoadCalibrationData" :ret :i32 :args ((handle :i32))
+  "sceDepthQueryMemory" :ret :i32 :args ()
+  "sceDepthSaveInternalBuffers" :ret :i32 :args ((handle :i32))
+  "sceDepthSetCalibrationData" :ret :i32 :args ()
+  "sceDepthSetCommands" :ret :i32 :args ()
+  "sceDepthSetPostFilterParameter" :ret :i32 :args ((handle :i32))
+  "sceDepthSetPreFilterParameter" :ret :i32 :args ((handle :i32))
+  "sceDepthSetRectificationInformation" :ret :i32 :args ()
+  "sceDepthSetRoi" :ret :i32 :args ()
+  "sceDepthSetRoiset" :ret :i32 :args ()
+  "sceDepthSetSrParameter" :ret :i32 :args ((handle :i32))
+  "sceDepthSetSrTnrParameter" :ret :i32 :args ((handle :i32))
+  "sceDepthSubmit" :ret :i32 :args ((handle :i32))
+  "sceDepthTerminate" :ret :i32 :args ((handle :i32))
+  "sceDepthUpdate" :ret :i32 :args ()
+  "sceDepthValidateCurrentCalibrationData" :ret :i32 :args ()
+  "sceDepthWaitAndExecutePostProcess" :ret :i32 :args ((handle :i32)))
 
-(defhle-todo "libSceDepth2" "#tLM3AwtzaHs" "sceDepth2GetImage" "sceDepth2Initialize" "sceDepth2QueryMemory"
-  "sceDepth2SaveInternalBuffers" "sceDepth2SetCameraFactoryCalibrationData" "sceDepth2SetCommand"
-  "sceDepth2SetRoi" "sceDepth2Submit" "sceDepth2Terminate" "sceDepth2WaitAndExecutePostProcess")
+(defhle-todo "libSceDepth2"
+  "#tLM3AwtzaHs" :ret :i32 :args ((handle :i32) (data :addr) (count :i32))
+  "sceDepth2GetImage" :ret :i32 :args ((handle :i32) (argument1 :u32) (image :addr) (argument3 :u32))
+  "sceDepth2Initialize" :ret :i32 :args ()
+  "sceDepth2QueryMemory" :ret :i32 :args ((param :addr) (mem :addr))
+  "sceDepth2SaveInternalBuffers" :ret :i32 :args ((handle :i32))
+  "sceDepth2SetCameraFactoryCalibrationData" :ret :i32 :args ((handle :i32))
+  "sceDepth2SetCommand" :ret :i32 :args ()
+  "sceDepth2SetRoi" :ret :i32 :args ()
+  "sceDepth2Submit" :ret :i32 :args ((handle :i32))
+  "sceDepth2Terminate" :ret :i32 :args ()
+  "sceDepth2WaitAndExecutePostProcess" :ret :i32 :args ((handle :i32)))
 
-(defhle-todo "libSceDiscId" "sceDiscIdGet" "sceDiscIdGet2")
+(defhle-todo "libSceDiscId"
+  "sceDiscIdGet" :ret :i32 :args ((disc-id :addr))
+  "sceDiscIdGet2" :ret :i32 :args ((disc-id :addr) (flags :u32)))
 
-(defhle-todo "libSceDiscMap" "#5+vOlukvkfg" "#fJgP+wqifno" "#ioKMruft1ek" "sceDiscMapUnknown_fJgP_plus_wqifno"
-  "sceDiscMapUnknown_ioKMruft1ek")
+(defhle-todo "libSceDiscMap"
+  "#5+vOlukvkfg" :ret :i32 :args ()
+  "#fJgP+wqifno" :ret :i32 :args ((path :addr) (offset :i64) (size :i64) (location :addr) (lba :addr) (lba-count :addr))
+  "#ioKMruft1ek" :ret :i32 :args ((path :addr) (offset :i64) (size :i64) (flags :addr) (out1 :addr) (out2 :addr))
+  "sceDiscMapUnknown_fJgP_plus_wqifno" "sceDiscMapUnknown_ioKMruft1ek")
 
-(defhle-todo "libSceDtsEnc" "sceDtsEncCreateEncoder" "sceDtsEncDeleteEncoder" "sceDtsEncEncode" "sceDtsEncEncodeAsync" "sceDtsEncFlush"
-  "sceDtsEncIsEncoding" "sceDtsEncWaitEncode")
+(defhle-todo "libSceDtsEnc"
+  "sceDtsEncCreateEncoder" :ret :i32 :args ((handle :addr) (param :addr) (status :addr))
+  "sceDtsEncDeleteEncoder" :ret :i32 :args ()
+  "sceDtsEncEncode" :ret :i32 :args ()
+  "sceDtsEncEncodeAsync" :ret :i32 :args ()
+  "sceDtsEncFlush" :ret :i32 :args ()
+  "sceDtsEncIsEncoding" :ret :i32 :args ()
+  "sceDtsEncWaitEncode" :ret :i32 :args ())
 
-(defhle-todo "libSceEditMp4" "sceEditMp4Abort" "sceEditMp4Edit" "sceEditMp4GetStatus" "sceEditMp4Initialize" "sceEditMp4InitializeParam"
-  "sceEditMp4QueryMemSize" "sceEditMp4SetFinishCallback" "sceEditMp4Terminate" "sceEditMp4Unite")
+(defhle-todo "libSceEditMp4"
+  "sceEditMp4Abort" :ret :i32 :args ((handle :addr))
+  "sceEditMp4Edit" :ret :i32 :args ((handle :addr) (argument2 :addr) (argument3 :addr) (argument4 :addr))
+  "sceEditMp4GetStatus" :ret :i32 :args ((handle :addr) (status :addr))
+  "sceEditMp4Initialize" :ret :i32 :args ((param :addr) (handle :addr))
+  "sceEditMp4InitializeParam" :ret :void :args ((param :addr))
+  "sceEditMp4QueryMemSize" :ret :u64 :args ()
+  "sceEditMp4SetFinishCallback" :ret :i32 :args ((handle :addr))
+  "sceEditMp4Terminate" :ret :i32 :args ((handle :addr))
+  "sceEditMp4Unite" :ret :i32 :args ((handle :addr) (argument2 :addr) (argument3 :addr) (argument4 :addr)))
 
-(defhle-todo "libSceErrorDialog" "sceErrorDialogClose" "sceErrorDialogGetStatus" "sceErrorDialogOpenDetail" "sceErrorDialogOpenWithReport")
+(defhle-todo "libSceErrorDialog"
+  "sceErrorDialogClose" :ret :i32 :args ()
+  "sceErrorDialogGetStatus" :ret :i32 :args ()
+  "sceErrorDialogOpenDetail" :ret :i32 :args ()
+  "sceErrorDialogOpenWithReport" :ret :i32 :args ())
 
-(defhle-todo "libSceFace" "sceFaceAgeGetWorkingMemorySize" "sceFaceAgeRangeEstimate" "sceFaceAgeRangeIntegrate" "sceFaceAllParts"
-  "sceFaceAllPartsGetWorkingMemorySize" "sceFaceAttribute" "sceFaceAttributeGetWorkingMemorySize"
-  "sceFaceDetection" "sceFaceDetectionEx" "sceFaceDetectionGetDefaultParam"
-  "sceFaceDetectionGetWorkingMemorySize" "sceFaceDetectionLocal" "sceFaceEstimatePoseRegion"
-  "sceFaceIdentifyExGetFeature" "sceFaceIdentifyExGetWorkingMemorySize" "sceFaceIdentifyExSimilarity"
-  "sceFaceIdentifyGetFeature" "sceFaceIdentifyGetWorkingMemorySize" "sceFaceIdentifyLiteGetFeature"
-  "sceFaceIdentifyLiteGetWorkingMemorySize" "sceFaceIdentifyLiteSimilarity" "sceFaceIdentifySimilarity"
-  "sceFaceParts" "sceFacePartsEx" "sceFacePartsGetWorkingMemorySize" "sceFacePartsResultCheck"
-  "sceFaceShapeFit" "sceFaceShapeGetWorkingMemorySize" "sceFaceShapeTrack")
+(defhle-todo "libSceFace"
+  "sceFaceAgeGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceAgeRangeEstimate" :ret :i32 :args ()
+  "sceFaceAgeRangeIntegrate" :ret :i32 :args ()
+  "sceFaceAllParts" :ret :i32 :args ()
+  "sceFaceAllPartsGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceAttribute" :ret :i32 :args ()
+  "sceFaceAttributeGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceDetection" :ret :i32 :args ()
+  "sceFaceDetectionEx" :ret :i32 :args ()
+  "sceFaceDetectionGetDefaultParam" :ret :i32 :args ((param :addr))
+  "sceFaceDetectionGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceDetectionLocal" :ret :i32 :args ()
+  "sceFaceEstimatePoseRegion" :ret :i32 :args ()
+  "sceFaceIdentifyExGetFeature" :ret :i32 :args ()
+  "sceFaceIdentifyExGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceIdentifyExSimilarity" :ret :i32 :args ()
+  "sceFaceIdentifyGetFeature" :ret :i32 :args ()
+  "sceFaceIdentifyGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceIdentifyLiteGetFeature" :ret :i32 :args ()
+  "sceFaceIdentifyLiteGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceIdentifyLiteSimilarity" :ret :i32 :args ()
+  "sceFaceIdentifySimilarity" :ret :i32 :args ()
+  "sceFaceParts" :ret :i32 :args ()
+  "sceFacePartsEx" :ret :i32 :args ()
+  "sceFacePartsGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFacePartsResultCheck" :ret :i32 :args ()
+  "sceFaceShapeFit" :ret :i32 :args ()
+  "sceFaceShapeGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceShapeTrack" :ret :i32 :args ())
 
-(defhle-todo "libSceFaceTracker" "sceFaceTrackerAddUserFeature" "sceFaceTrackerFinalize" "sceFaceTrackerGetDefaultConfig"
-  "sceFaceTrackerGetResult" "sceFaceTrackerGetTrackIdByUserId" "sceFaceTrackerGetUserFeature"
-  "sceFaceTrackerGetUserIdByTrackId" "sceFaceTrackerGetWorkingMemorySize" "sceFaceTrackerInitialize"
-  "sceFaceTrackerRegisterFixUserIdCallback" "sceFaceTrackerRegisterLostTargetCallback"
-  "sceFaceTrackerRegisterRecoveryFromLostTargetCallback" "sceFaceTrackerRegisterStartTrackingCallback"
-  "sceFaceTrackerRegisterStopTrackingCallback" "sceFaceTrackerRegisterUser" "sceFaceTrackerReset"
-  "sceFaceTrackerSearchTarget" "sceFaceTrackerStartTracking" "sceFaceTrackerStopTracking"
-  "sceFaceTrackerUnregisterUser" "sceFaceTrackerUpdate")
+(defhle-todo "libSceFaceTracker"
+  "sceFaceTrackerAddUserFeature" :ret :i32 :args ()
+  "sceFaceTrackerFinalize" :ret :i32 :args ()
+  "sceFaceTrackerGetDefaultConfig" :ret :i32 :args ((config :addr))
+  "sceFaceTrackerGetResult" :ret :i32 :args ()
+  "sceFaceTrackerGetTrackIdByUserId" :ret :i32 :args ((user-id :i32) (context :addr))
+  "sceFaceTrackerGetUserFeature" :ret :i32 :args ((user-id :i32) (feature :addr) (feature-size :addr) (context :addr))
+  "sceFaceTrackerGetUserIdByTrackId" :ret :i32 :args ((track-id :i32) (context :addr))
+  "sceFaceTrackerGetWorkingMemorySize" :ret :i32 :args ()
+  "sceFaceTrackerInitialize" :ret :i32 :args ()
+  "sceFaceTrackerRegisterFixUserIdCallback" :ret :i32 :args ((callback :addr) (user-arg :addr) (context :addr))
+  "sceFaceTrackerRegisterLostTargetCallback" :ret :i32 :args ((callback :addr) (user-arg :addr) (context :addr))
+  "sceFaceTrackerRegisterRecoveryFromLostTargetCallback" :ret :i32 :args ((callback :addr) (user-arg :addr) (context :addr))
+  "sceFaceTrackerRegisterStartTrackingCallback" :ret :i32 :args ((callback :addr) (user-arg :addr) (context :addr))
+  "sceFaceTrackerRegisterStopTrackingCallback" :ret :i32 :args ((callback :addr) (user-arg :addr) (context :addr))
+  "sceFaceTrackerRegisterUser" :ret :i32 :args ((user-id :i32) (feature :addr) (feature-size :i32) (context :addr))
+  "sceFaceTrackerReset" :ret :i32 :args ()
+  "sceFaceTrackerSearchTarget" :ret :i32 :args ()
+  "sceFaceTrackerStartTracking" :ret :i32 :args ()
+  "sceFaceTrackerStopTracking" :ret :i32 :args ()
+  "sceFaceTrackerUnregisterUser" :ret :i32 :args ((user-id :i32) (context :addr))
+  "sceFaceTrackerUpdate" :ret :i32 :args ())
 
-(defhle-todo "libSceFios2" "sceFiosArchiveGetDecompressorThreadCount" "sceFiosArchiveGetMountBufferSize"
-  "sceFiosArchiveGetMountBufferSizeSync" "sceFiosArchiveMount" "sceFiosArchiveMountSync"
-  "sceFiosArchiveMountWithOrder" "sceFiosArchiveMountWithOrderSync" "sceFiosArchiveSetDecompressorThreadCount"
-  "sceFiosArchiveUnmount" "sceFiosArchiveUnmountSync" "sceFiosCacheContainsFileRangeSync"
-  "sceFiosCacheContainsFileSync" "sceFiosCacheFlushFileRangeSync" "sceFiosCacheFlushFileSync"
-  "sceFiosCacheFlushSync" "sceFiosCachePrefetchFH" "sceFiosCachePrefetchFHRange"
-  "sceFiosCachePrefetchFHRangeSync" "sceFiosCachePrefetchFHSync" "sceFiosCachePrefetchFile"
-  "sceFiosCachePrefetchFileRange" "sceFiosCachePrefetchFileRangeSync" "sceFiosCachePrefetchFileSync"
-  "sceFiosCancelAllOps" "sceFiosClearTimeStamps" "sceFiosCloseAllFiles" "sceFiosDHClose" "sceFiosDHCloseSync"
-  "sceFiosDHGetPath" "sceFiosDHOpen" "sceFiosDHOpenSync" "sceFiosDHRead" "sceFiosDHReadSync"
-  "sceFiosDLLInitialize" "sceFiosDLLTerminate" "sceFiosDateFromComponents" "sceFiosDateGetCurrent"
-  "sceFiosDateToComponents" "sceFiosDeallocatePassthruFH" "sceFiosDebugDumpDH" "sceFiosDebugDumpDate"
-  "sceFiosDebugDumpError" "sceFiosDebugDumpFH" "sceFiosDebugDumpOp" "sceFiosDelete" "sceFiosDeleteSync"
-  "sceFiosDirectoryCreate" "sceFiosDirectoryCreateSync" "sceFiosDirectoryCreateWithMode"
-  "sceFiosDirectoryCreateWithModeSync" "sceFiosDirectoryDelete" "sceFiosDirectoryDeleteSync"
-  "sceFiosDirectoryExists" "sceFiosDirectoryExistsSync" "sceFiosExists" "sceFiosExistsSync" "sceFiosFHClose"
-  "sceFiosFHCloseSync" "sceFiosFHGetOpenParams" "sceFiosFHGetPath" "sceFiosFHGetSize" "sceFiosFHOpen"
-  "sceFiosFHOpenSync" "sceFiosFHOpenWithMode" "sceFiosFHOpenWithModeSync" "sceFiosFHPread" "sceFiosFHPreadSync"
-  "sceFiosFHPreadv" "sceFiosFHPreadvSync" "sceFiosFHPwrite" "sceFiosFHPwriteSync" "sceFiosFHPwritev"
-  "sceFiosFHPwritevSync" "sceFiosFHRead" "sceFiosFHReadSync" "sceFiosFHReadv" "sceFiosFHReadvSync"
-  "sceFiosFHSeek" "sceFiosFHStat" "sceFiosFHStatSync" "sceFiosFHSync" "sceFiosFHSyncSync" "sceFiosFHTell"
-  "sceFiosFHToFileno" "sceFiosFHTruncate" "sceFiosFHTruncateSync" "sceFiosFHWrite" "sceFiosFHWriteSync"
-  "sceFiosFHWritev" "sceFiosFHWritevSync" "sceFiosFileDelete" "sceFiosFileDeleteSync" "sceFiosFileExists"
-  "sceFiosFileExistsSync" "sceFiosFileGetSize" "sceFiosFileGetSizeSync" "sceFiosFileRead" "sceFiosFileReadSync"
-  "sceFiosFileTruncate" "sceFiosFileTruncateSync" "sceFiosFileWrite" "sceFiosFileWriteSync" "sceFiosFilenoToFH"
-  "sceFiosGetAllDHs" "sceFiosGetAllFHs" "sceFiosGetAllOps" "sceFiosGetDefaultOpAttr"
-  "sceFiosGetGlobalDefaultOpAttr" "sceFiosGetSuspendCount" "sceFiosGetThreadDefaultOpAttr" "sceFiosIOFilterAdd"
-  "sceFiosIOFilterCache" "sceFiosIOFilterGetInfo" "sceFiosIOFilterPsarcDearchiver" "sceFiosIOFilterRemove"
-  "sceFiosInitialize" "sceFiosIsIdle" "sceFiosIsInitialized" "sceFiosIsSuspended" "sceFiosIsValidHandle"
-  "sceFiosOpCancel" "sceFiosOpDelete" "sceFiosOpGetActualCount" "sceFiosOpGetAttr" "sceFiosOpGetBuffer"
-  "sceFiosOpGetError" "sceFiosOpGetOffset" "sceFiosOpGetPath" "sceFiosOpGetRequestCount" "sceFiosOpIsCancelled"
-  "sceFiosOpIsDone" "sceFiosOpReschedule" "sceFiosOpRescheduleWithPriority" "sceFiosOpSetBuffer"
-  "sceFiosOpSyncWait" "sceFiosOpSyncWaitForIO" "sceFiosOpWait" "sceFiosOpWaitUntil" "sceFiosOverlayAdd"
-  "sceFiosOverlayGetInfo" "sceFiosOverlayGetList" "sceFiosOverlayModify" "sceFiosOverlayRemove"
-  "sceFiosOverlayResolveSync" "sceFiosPathNormalize" "sceFiosPathcmp" "sceFiosPathncmp"
-  "sceFiosPrintTimeStamps" "sceFiosPrintf" "sceFiosRename" "sceFiosRenameSync" "sceFiosResolve"
-  "sceFiosResolveSync" "sceFiosResume" "sceFiosSaveTimeStamp" "sceFiosSetGlobalDefaultOpAttr"
-  "sceFiosSetThreadDefaultOpAttr" "sceFiosShutdownAndCancelOps" "sceFiosStat" "sceFiosStatSync"
-  "sceFiosSuspend" "sceFiosTerminate" "sceFiosTimeGetCurrent" "sceFiosTimeIntervalFromNanoseconds"
-  "sceFiosTimeIntervalToNanoseconds" "sceFiosTraceTimestamp" "sceFiosUpdateParameters" "sceFiosVprintf")
+(defhle-todo "libSceFios2"
+  "sceFiosArchiveGetDecompressorThreadCount" :ret :i32 :args ()
+  "sceFiosArchiveGetMountBufferSize" :ret :i32 :args ((attr :addr) (path :addr) (out-size :addr))
+  "sceFiosArchiveGetMountBufferSizeSync" :ret :i64 :args ((attr :addr) (path :addr) (out-size :addr))
+  "sceFiosArchiveMount" :ret :i32 :args ((attr :addr) (out-archive :addr) (archive-path :addr) (mount-path :addr) (buffer :addr) (buffer-size :u64) (mount-params :addr))
+  "sceFiosArchiveMountSync" :ret :i32 :args ((attr :addr) (out-archive :addr) (archive-path :addr) (mount-path :addr) (buffer :addr) (buffer-size :u64) (mount-params :addr))
+  "sceFiosArchiveMountWithOrder" :ret :i32 :args ((attr :addr) (out-archive :addr) (archive-path :addr) (mount-path :addr) (buffer :addr) (buffer-size :u64) (mount-params :addr) (order :u32))
+  "sceFiosArchiveMountWithOrderSync" :ret :i32 :args ((attr :addr) (out-archive :addr) (archive-path :addr) (mount-path :addr) (buffer :addr) (buffer-size :u64) (mount-params :addr) (order :u32))
+  "sceFiosArchiveSetDecompressorThreadCount" :ret :i32 :args ((count :u8))
+  "sceFiosArchiveUnmount" :ret :i32 :args ((attr :addr) (archive :i32))
+  "sceFiosArchiveUnmountSync" :ret :i32 :args ((attr :addr) (archive :i32))
+  "sceFiosCacheContainsFileRangeSync" :ret :i64 :args ((path :addr) (offset :u64) (length :u64))
+  "sceFiosCacheContainsFileSync" :ret :i64 :args ((path :addr) (out-cached :addr))
+  "sceFiosCacheFlushFileRangeSync" :ret :void :args ((path :addr) (offset :i64) (length :i64))
+  "sceFiosCacheFlushFileSync" :ret :void :args ((path :addr))
+  "sceFiosCacheFlushSync" :ret :void :args ()
+  "sceFiosCachePrefetchFH" :ret :i32 :args ((attr :addr) (fh :i32))
+  "sceFiosCachePrefetchFHRange" :ret :i32 :args ((attr :addr) (fh :i32) (offset :i64) (length :i64))
+  "sceFiosCachePrefetchFHRangeSync" :ret :i32 :args ((attr :addr) (fh :i32) (offset :i64) (length :i64))
+  "sceFiosCachePrefetchFHSync" :ret :i32 :args ((attr :addr) (fh :i32))
+  "sceFiosCachePrefetchFile" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosCachePrefetchFileRange" :ret :i32 :args ((attr :addr) (path :addr) (offset :i64) (length :i64))
+  "sceFiosCachePrefetchFileRangeSync" :ret :i32 :args ((attr :addr) (path :addr) (offset :i64) (length :i64))
+  "sceFiosCachePrefetchFileSync" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosCancelAllOps" :ret :void :args ()
+  "sceFiosClearTimeStamps" :ret :void :args ()
+  "sceFiosCloseAllFiles" :ret :void :args ()
+  "sceFiosDHClose" :ret :i32 :args ((attr :addr) (dh :i32))
+  "sceFiosDHCloseSync" :ret :i32 :args ((attr :addr) (dh :i32))
+  "sceFiosDHGetPath" :ret :addr :args ((dh :i32))
+  "sceFiosDHOpen" "sceFiosDHOpenSync"
+  "sceFiosDHRead" :ret :i32 :args ((attr :addr) (dh :i32) (out-entry :addr))
+  "sceFiosDHReadSync" :ret :i32 :args ((attr :addr) (dh :i32) (out-entry :addr))
+  "sceFiosDLLInitialize" :ret :addr :args ()
+  "sceFiosDLLTerminate" :ret :i64 :args ()
+  "sceFiosDateFromComponents" :ret :u64 :args ((components :addr))
+  "sceFiosDateGetCurrent" :ret :u64 :args ()
+  "sceFiosDateToComponents" :ret :addr :args ((date :u64) (out-components :addr))
+  "sceFiosDeallocatePassthruFH" :ret :void :args ((handle :i32))
+  "sceFiosDebugDumpDH" :ret :addr :args ((handle :i32) (buffer :addr) (size :usize))
+  "sceFiosDebugDumpDate" :ret :addr :args ((date :u64) (buffer :addr) (size :usize))
+  "sceFiosDebugDumpError" :ret :addr :args ((error :i32) (buffer :addr) (size :usize))
+  "sceFiosDebugDumpFH" :ret :addr :args ((handle :i32) (buffer :addr) (size :usize))
+  "sceFiosDebugDumpOp" :ret :addr :args ((op :i32) (buffer :addr) (size :usize))
+  "sceFiosDelete" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosDeleteSync" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosDirectoryCreate" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosDirectoryCreateSync" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosDirectoryCreateWithMode" :ret :i32 :args ((attr :addr) (path :addr) (mode :u32))
+  "sceFiosDirectoryCreateWithModeSync" :ret :i32 :args ((attr :addr) (path :addr) (mode :u32))
+  "sceFiosDirectoryDelete" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosDirectoryDeleteSync" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosDirectoryExists" :ret :i32 :args ((attr :addr) (path :addr) (out-exists :addr))
+  "sceFiosDirectoryExistsSync" :ret :bool :args ((attr :addr) (path :addr))
+  "sceFiosExists" :ret :i32 :args ((attr :addr) (path :addr) (out-exists :addr))
+  "sceFiosExistsSync" :ret :bool :args ((attr :addr) (path :addr))
+  "sceFiosFHClose" :ret :i32 :args ((attr :addr) (fh :i32))
+  "sceFiosFHCloseSync" :ret :i32 :args ((attr :addr) (fh :i32))
+  "sceFiosFHGetOpenParams" :ret :addr :args ((fh :i32))
+  "sceFiosFHGetPath" :ret :addr :args ((fh :i32))
+  "sceFiosFHGetSize" :ret :i64 :args ((fh :i32))
+  "sceFiosFHOpen" :ret :i32 :args ((attr :addr) (out-fh :addr) (path :addr) (open-params :addr))
+  "sceFiosFHOpenSync" :ret :i32 :args ((attr :addr) (out-fh :addr) (path :addr) (open-params :addr))
+  "sceFiosFHOpenWithMode" :ret :i32 :args ((attr :addr) (out-fh :addr) (path :addr) (open-params :addr) (native-mode :i32))
+  "sceFiosFHOpenWithModeSync" :ret :i32 :args ((attr :addr) (out-fh :addr) (path :addr) (open-params :addr) (native-mode :i32))
+  "sceFiosFHPread" :ret :i32 :args ((attr :addr) (fh :i32) (buffer :addr) (length :i64) (offset :i64))
+  "sceFiosFHPreadSync" :ret :i64 :args ((attr :addr) (fh :i32) (buffer :addr) (length :i64) (offset :i64))
+  "sceFiosFHPreadv" :ret :i32 :args ((attr :addr) (fh :i32) (iov :addr) (iovcnt :i32) (offset :i64))
+  "sceFiosFHPreadvSync" :ret :i64 :args ((attr :addr) (fh :i32) (iov :addr) (iovcnt :i32) (offset :i64))
+  "sceFiosFHPwrite" :ret :i32 :args ((attr :addr) (fh :i32) (buffer :addr) (length :i64) (offset :i64))
+  "sceFiosFHPwriteSync" :ret :i64 :args ((attr :addr) (fh :i32) (buffer :addr) (length :i64) (offset :i64))
+  "sceFiosFHPwritev" :ret :i32 :args ((attr :addr) (fh :i32) (iov :addr) (iovcnt :i32) (offset :i64))
+  "sceFiosFHPwritevSync" :ret :i64 :args ((attr :addr) (fh :i32) (iov :addr) (iovcnt :i32) (offset :i64))
+  "sceFiosFHRead" :ret :i32 :args ((attr :addr) (fh :i32) (buffer :addr) (length :i64))
+  "sceFiosFHReadSync" :ret :i64 :args ((attr :addr) (fh :i32) (buffer :addr) (length :i64))
+  "sceFiosFHReadv" :ret :i32 :args ((attr :addr) (fh :i32) (iov :addr) (iovcnt :i32))
+  "sceFiosFHReadvSync" :ret :i64 :args ((attr :addr) (fh :i32) (iov :addr) (iovcnt :i32))
+  "sceFiosFHSeek" :ret :i64 :args ((fh :i32) (offset :i64) (whence :i32))
+  "sceFiosFHStat" :ret :i32 :args ((attr :addr) (fh :i32) (out-status :addr))
+  "sceFiosFHStatSync" :ret :i32 :args ((attr :addr) (fh :i32) (out-status :addr))
+  "sceFiosFHSync" :ret :i32 :args ((attr :addr) (fh :i32))
+  "sceFiosFHSyncSync" :ret :i32 :args ((attr :addr) (fh :i32))
+  "sceFiosFHTell" :ret :i64 :args ((fh :i32))
+  "sceFiosFHToFileno" :ret :i32 :args ((handle :i32))
+  "sceFiosFHTruncate" :ret :i32 :args ((attr :addr) (fh :i32) (length :i64))
+  "sceFiosFHTruncateSync" :ret :i32 :args ((attr :addr) (fh :i32) (length :i64))
+  "sceFiosFHWrite" :ret :i32 :args ((attr :addr) (fh :i32) (buffer :addr) (length :i64))
+  "sceFiosFHWriteSync" :ret :i64 :args ((attr :addr) (fh :i32) (buffer :addr) (length :i64))
+  "sceFiosFHWritev" :ret :i32 :args ((attr :addr) (fh :i32) (iov :addr) (iovcnt :i32))
+  "sceFiosFHWritevSync" :ret :i64 :args ((attr :addr) (fh :i32) (iov :addr) (iovcnt :i32))
+  "sceFiosFileDelete" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosFileDeleteSync" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosFileExists" :ret :i32 :args ((attr :addr) (path :addr) (out-exists :addr))
+  "sceFiosFileExistsSync" :ret :bool :args ((attr :addr) (path :addr))
+  "sceFiosFileGetSize" :ret :i32 :args ((attr :addr) (path :addr))
+  "sceFiosFileGetSizeSync" :ret :i64 :args ((attr :addr) (path :addr))
+  "sceFiosFileRead" :ret :i32 :args ((attr :addr) (path :addr) (buffer :addr) (length :i64) (offset :i64))
+  "sceFiosFileReadSync" :ret :i64 :args ((attr :addr) (path :addr) (buffer :addr) (length :i64) (offset :i64))
+  "sceFiosFileTruncate" :ret :i32 :args ((attr :addr) (path :addr) (length :i64))
+  "sceFiosFileTruncateSync" :ret :i32 :args ((attr :addr) (path :addr) (length :i64))
+  "sceFiosFileWrite" :ret :i32 :args ((attr :addr) (path :addr) (buffer :addr) (length :i64) (offset :i64))
+  "sceFiosFileWriteSync" :ret :i64 :args ((attr :addr) (path :addr) (buffer :addr) (length :i64) (offset :i64))
+  "sceFiosFilenoToFH" :ret :i32 :args ((descriptor :i32))
+  "sceFiosGetAllDHs" :ret :u32 :args ((out-array :addr) (array-size :u32))
+  "sceFiosGetAllFHs" :ret :u32 :args ((out-array :addr) (array-size :u32))
+  "sceFiosGetAllOps" :ret :u32 :args ((out-array :addr) (array-size :u32))
+  "sceFiosGetDefaultOpAttr" :ret :void :args ((out-attr :addr))
+  "sceFiosGetGlobalDefaultOpAttr" :ret :bool :args ((out-attr :addr))
+  "sceFiosGetSuspendCount" :ret :u32 :args ()
+  "sceFiosGetThreadDefaultOpAttr" :ret :bool :args ((out-attr :addr))
+  "sceFiosIOFilterAdd" :ret :i32 :args ((index :i32) (callback :addr) (context :addr))
+  "sceFiosIOFilterCache" :ret :i32 :args ((config :addr) (index :i32) (context :addr))
+  "sceFiosIOFilterGetInfo" :ret :i32 :args ((index :i32) (callback :addr) (context :addr))
+  "sceFiosIOFilterPsarcDearchiver" :ret :i32 :args ((descriptor :addr) (mode :i32) (context :addr))
+  "sceFiosIOFilterRemove" :ret :i32 :args ((index :i32))
+  "sceFiosInitialize" :ret :i32 :args ((params :addr))
+  "sceFiosIsIdle" :ret :bool :args ()
+  "sceFiosIsInitialized" :ret :bool :args ((out-params :addr))
+  "sceFiosIsSuspended" :ret :bool :args ()
+  "sceFiosIsValidHandle" :ret :bool :args ((handle :i32))
+  "sceFiosOpCancel" :ret :void :args ((op :i32))
+  "sceFiosOpDelete" :ret :void :args ((op :i32))
+  "sceFiosOpGetActualCount" :ret :i64 :args ((op :i32))
+  "sceFiosOpGetAttr" :ret :addr :args ((op :i32))
+  "sceFiosOpGetBuffer" :ret :addr :args ((op :i32))
+  "sceFiosOpGetError" :ret :i32 :args ((op :i32))
+  "sceFiosOpGetOffset" :ret :i64 :args ((op :i32))
+  "sceFiosOpGetPath" :ret :addr :args ((op :i32))
+  "sceFiosOpGetRequestCount" :ret :i64 :args ((op :i32))
+  "sceFiosOpIsCancelled" :ret :bool :args ((op :i32))
+  "sceFiosOpIsDone" :ret :bool :args ((op :i32))
+  "sceFiosOpReschedule" :ret :void :args ((op :i32) (scheduler :addr))
+  "sceFiosOpRescheduleWithPriority" :ret :void :args ((op :i32) (scheduler :addr) (priority :i32))
+  "sceFiosOpSetBuffer" :ret :i32 :args ((op :i32) (buffer :addr))
+  "sceFiosOpSyncWait" :ret :i32 :args ((op :i32))
+  "sceFiosOpSyncWaitForIO" :ret :i64 :args ((op :i32))
+  "sceFiosOpWait" :ret :i32 :args ((op :i32))
+  "sceFiosOpWaitUntil" :ret :i32 :args ((op :i32) (deadline :i64))
+  "sceFiosOverlayAdd" :ret :i32 :args ((overlay :addr) (context :addr))
+  "sceFiosOverlayGetInfo" :ret :i32 :args ((id :i32) (out-info :addr))
+  "sceFiosOverlayGetList" :ret :i32 :args ((ids :addr) (capacity :u64) (count :addr))
+  "sceFiosOverlayModify" :ret :i32 :args ((id :i32) (overlay :addr))
+  "sceFiosOverlayRemove" :ret :i32 :args ((id :i32))
+  "sceFiosOverlayResolveSync" :ret :i32 :args ((flag :i32) (path :addr) (result :addr) (capacity :usize))
+  "sceFiosPathNormalize" :ret :usize :args ((output :addr) (path :addr) (capacity :usize))
+  "sceFiosPathcmp" :ret :i32 :args ((left :addr) (right :addr))
+  "sceFiosPathncmp" :ret :i32 :args ((left :addr) (right :addr) (count :usize))
+  "sceFiosPrintTimeStamps" :ret :i64 :args ()
+  "sceFiosPrintf" :ret :i32 :args ((format :addr)) :variadic 1
+  "sceFiosRename" :ret :i32 :args ((attr :addr) (old-path :addr) (new-path :addr))
+  "sceFiosRenameSync" :ret :i32 :args ((attr :addr) (old-path :addr) (new-path :addr))
+  "sceFiosResolve" :ret :i32 :args ((attr :addr) (request :addr) (result :addr))
+  "sceFiosResolveSync" :ret :i32 :args ((attr :addr) (request :addr) (result :addr))
+  "sceFiosResume" :ret :void :args ()
+  "sceFiosSaveTimeStamp" :ret :i64 :args ((tag :addr) (value :i32))
+  "sceFiosSetGlobalDefaultOpAttr" :ret :void :args ((attr :addr))
+  "sceFiosSetThreadDefaultOpAttr" :ret :void :args ((attr :addr))
+  "sceFiosShutdownAndCancelOps" :ret :void :args ()
+  "sceFiosStat" :ret :i32 :args ((attr :addr) (path :addr) (out-status :addr))
+  "sceFiosStatSync" :ret :i32 :args ((attr :addr) (path :addr) (out-status :addr))
+  "sceFiosSuspend" :ret :void :args ()
+  "sceFiosTerminate" :ret :void :args ()
+  "sceFiosTimeGetCurrent" :ret :i64 :args ()
+  "sceFiosTimeIntervalFromNanoseconds" :ret :i64 :args ((nanoseconds :i64))
+  "sceFiosTimeIntervalToNanoseconds" :ret :i64 :args ((interval :i64))
+  "sceFiosTraceTimestamp" :ret :i64 :args ((buffer :addr) (size :u64))
+  "sceFiosUpdateParameters" :ret :void :args ((params :addr))
+  "sceFiosVprintf" :ret :i32 :args ((format :addr) (args :addr)))
 
-(defhle-todo "libSceFont" "FillBackendDispatch" "sceFontAttachDeviceCacheBuffer" "sceFontBindRenderer" "sceFontCharacterGetBidiLevel"
-  "sceFontCharacterGetSyllableStringState" "sceFontCharacterGetTextFontCode" "sceFontCharacterGetTextOrder"
-  "sceFontCharacterLooksFormatCharacters" "sceFontCharacterLooksWhiteSpace" "sceFontCharacterRefersTextBack"
-  "sceFontCharacterRefersTextNext" "sceFontCharactersRefersTextCodes" "sceFontClearDeviceCache"
-  "sceFontCloseFont" "sceFontControl" "sceFontCreateGraphicsDevice" "sceFontCreateGraphicsService"
-  "sceFontCreateGraphicsServiceWithEdition" "sceFontCreateLibrary" "sceFontCreateLibraryWithEdition"
-  "sceFontCreateRenderer" "sceFontCreateRendererWithEdition" "sceFontCreateString" "sceFontCreateWords"
-  "sceFontCreateWritingLine" "sceFontDefineAttribute" "sceFontDeleteGlyph" "sceFontDestroyGraphicsDevice"
-  "sceFontDestroyGraphicsService" "sceFontDestroyLibrary" "sceFontDestroyRenderer" "sceFontDestroyString"
-  "sceFontDestroyWords" "sceFontDestroyWritingLine" "sceFontDettachDeviceCacheBuffer"
-  "sceFontGenerateCharGlyph" "sceFontGetAttribute" "sceFontGetCharGlyphCode" "sceFontGetCharGlyphMetrics"
-  "sceFontGetCharVariationGlyphCode" "sceFontGetEffectSlant" "sceFontGetEffectWeight"
-  "sceFontGetFontGlyphsCount" "sceFontGetFontGlyphsOutlineProfile" "sceFontGetFontMetrics"
-  "sceFontGetFontResolution" "sceFontGetFontStyleInformation" "sceFontGetGlyphExpandBufferState"
-  "sceFontGetHorizontalLayout" "sceFontGetKerning" "sceFontGetLibrary" "sceFontGetPixelResolution"
-  "sceFontGetRenderCharGlyphMetrics" "sceFontGetRenderEffectSlant" "sceFontGetRenderEffectWeight"
-  "sceFontGetRenderScalePixel" "sceFontGetRenderScalePoint" "sceFontGetRenderScaledKerning"
-  "sceFontGetResolutionDpi" "sceFontGetScalePixel" "sceFontGetScalePoint" "sceFontGetScriptLanguage"
-  "sceFontGetTypographicDesign" "sceFontGetVerticalLayout" "sceFontGlyphDefineAttribute"
-  "sceFontGlyphGetAttribute" "sceFontGlyphGetGlyphForm" "sceFontGlyphGetMetricsForm"
-  "sceFontGlyphGetOutlineVertexes" "sceFontGlyphGetScalePixel" "sceFontGlyphRefersMetrics"
-  "sceFontGlyphRefersMetricsHorizontal" "sceFontGlyphRefersMetricsHorizontalAdvance"
-  "sceFontGlyphRefersMetricsHorizontalX" "sceFontGlyphRefersOutline" "sceFontGlyphRenderImage"
-  "sceFontGlyphRenderImageHorizontal" "sceFontGlyphRenderImageVertical"
-  "sceFontGraphicsAdjustFillRadialGradient" "sceFontGraphicsAdjustGradientSpread"
-  "sceFontGraphicsAppendGradientSegment" "sceFontGraphicsBeginFrame" "sceFontGraphicsCanvasClearPreprocess"
-  "sceFontGraphicsCanvasGetPreprocess" "sceFontGraphicsCanvasRenewal" "sceFontGraphicsCanvasSetSurfaceFill"
-  "sceFontGraphicsCanvasSetSurfaceFillWithLayout" "sceFontGraphicsCanvasSetSurfaceFillWithMapping"
-  "sceFontGraphicsCanvasStartDrawing" "sceFontGraphicsDefineIndexedVertexesGlyph"
-  "sceFontGraphicsDesignStartDrawing" "sceFontGraphicsDrawRectangleShape" "sceFontGraphicsDrawRegionShape"
-  "sceFontGraphicsDrawVertexesGlyph" "sceFontGraphicsDrawingCancel" "sceFontGraphicsDrawingFinish"
-  "sceFontGraphicsDrawupFillFlatColor" "sceFontGraphicsDrawupFillLinearGradient"
-  "sceFontGraphicsDrawupFillRadialGradient" "sceFontGraphicsDrawupFillTextureImageObject"
-  "sceFontGraphicsDrawupFillTexturePatternObject" "sceFontGraphicsEndFrame" "sceFontGraphicsExchangeResource"
-  "sceFontGraphicsFillMethodInit" "sceFontGraphicsFillPlotInit" "sceFontGraphicsFillPlotSetLayout"
-  "sceFontGraphicsFillPlotSetMapping" "sceFontGraphicsFillRatesInit" "sceFontGraphicsFillRatesSetFillEffect"
-  "sceFontGraphicsFillRatesSetLayout" "sceFontGraphicsFillRatesSetMapping"
-  "sceFontGraphicsFindIndexedVertexesGlyph" "sceFontGraphicsGetDeviceUsage"
-  "sceFontGraphicsGetDrawingFrameHandle" "sceFontGraphicsGetIndexedVertexesGlyph"
-  "sceFontGraphicsGetVertexesGlyphMetrics" "sceFontGraphicsGetVertexesGlyphScale"
-  "sceFontGraphicsProcessRenderSequence" "sceFontGraphicsProcessSetSyncPolicy"
-  "sceFontGraphicsProcessWaitAllSequences" "sceFontGraphicsProcessWaitSequence" "sceFontGraphicsRegionInit"
-  "sceFontGraphicsRegionInitCircular" "sceFontGraphicsRegionInitRoundish" "sceFontGraphicsRelease"
-  "sceFontGraphicsRenderResource" "sceFontGraphicsReportError" "sceFontGraphicsSetFramePolicy"
-  "sceFontGraphicsSetVertexesGlyphScale" "sceFontGraphicsSetupClipping" "sceFontGraphicsSetupColorRates"
-  "sceFontGraphicsSetupFillMethod" "sceFontGraphicsSetupFillRates" "sceFontGraphicsSetupGlyphFill"
-  "sceFontGraphicsSetupGlyphFillPlot" "sceFontGraphicsSetupHandleDefault" "sceFontGraphicsSetupLocation"
-  "sceFontGraphicsSetupPositioning" "sceFontGraphicsSetupRotation" "sceFontGraphicsSetupScaling"
-  "sceFontGraphicsSetupShapeFill" "sceFontGraphicsSetupShapeFillPlot" "sceFontGraphicsSetupSlantShift"
-  "sceFontGraphicsStructureCanvas" "sceFontGraphicsStructureCanvasSequence" "sceFontGraphicsStructureDesign"
-  "sceFontGraphicsStructureDesignResource" "sceFontGraphicsStructureSurfaceTexture"
-  "sceFontGraphicsStructureVertexesGlyph" "sceFontGraphicsSurfaceSetTargetView"
-  "sceFontGraphicsTextureGetSurface" "sceFontGraphicsTextureMakeFillTexture"
-  "sceFontGraphicsTextureMakeFillTextureImage" "sceFontGraphicsTextureRefersSurface"
-  "sceFontGraphicsUndefineIndexedVertexesGlyph" "sceFontGraphicsUndefineIndexedVertexesGlyphAll"
-  "sceFontGraphicsUndefineIndexedVertexesGlyphs" "sceFontGraphicsUpdateClipping"
-  "sceFontGraphicsUpdateColorRates" "sceFontGraphicsUpdateFillMethod" "sceFontGraphicsUpdateFillRates"
-  "sceFontGraphicsUpdateGlyphFill" "sceFontGraphicsUpdateGlyphFillPlot" "sceFontGraphicsUpdateLocation"
-  "sceFontGraphicsUpdatePositioning" "sceFontGraphicsUpdateRotation" "sceFontGraphicsUpdateScaling"
-  "sceFontGraphicsUpdateShapeFill" "sceFontGraphicsUpdateShapeFillPlot" "sceFontGraphicsUpdateSlantShift"
-  "sceFontMemoryInit" "sceFontMemoryTerm" "sceFontOpenFontFile" "sceFontOpenFontInstance"
-  "sceFontOpenFontMemory" "sceFontOpenFontSet" "sceFontOutlineVertexesInterfaceInit" "sceFontRebindRenderer"
-  "sceFontRenderCharGlyphImage" "sceFontRenderCharGlyphImageHorizontal" "sceFontRenderCharGlyphImageVertical"
-  "sceFontRenderSurfaceInit" "sceFontRenderSurfaceSetScissor" "sceFontRenderSurfaceSetStyleFrame"
-  "sceFontRendererGetOutlineBufferSize" "sceFontRendererResetOutlineBuffer"
-  "sceFontRendererSetOutlineBufferPolicy" "sceFontSetEffectSlant" "sceFontSetEffectWeight"
-  "sceFontSetFontsOpenMode" "sceFontSetGraphicsErrorCallback" "sceFontSetResolutionDpi" "sceFontSetScalePixel"
-  "sceFontSetScalePoint" "sceFontSetScriptLanguage" "sceFontSetTypographicDesign"
-  "sceFontSetupRenderEffectSlant" "sceFontSetupRenderEffectWeight" "sceFontSetupRenderScalePixel"
-  "sceFontSetupRenderScalePoint" "sceFontStringGetTerminateCode" "sceFontStringGetTerminateOrder"
-  "sceFontStringGetWritingForm" "sceFontStringRefersRenderCharacters" "sceFontStringRefersTextCharacters"
-  "sceFontStyleFrameGetEffectSlant" "sceFontStyleFrameGetEffectWeight" "sceFontStyleFrameGetResolutionDpi"
-  "sceFontStyleFrameGetScalePixel" "sceFontStyleFrameGetScalePoint" "sceFontStyleFrameInit"
-  "sceFontStyleFrameSetEffectSlant" "sceFontStyleFrameSetEffectWeight" "sceFontStyleFrameSetResolutionDpi"
-  "sceFontStyleFrameSetScalePixel" "sceFontStyleFrameSetScalePoint" "sceFontStyleFrameUnsetEffectSlant"
-  "sceFontStyleFrameUnsetEffectWeight" "sceFontStyleFrameUnsetScale" "sceFontSupportExternalFonts"
-  "sceFontSupportGlyphs" "sceFontSupportSystemFonts" "sceFontSupportSystemUpdation" "sceFontTextCodesStepBack"
-  "sceFontTextCodesStepNext" "sceFontTextSourceInit" "sceFontTextSourceRewind"
-  "sceFontTextSourceSetDefaultFont" "sceFontTextSourceSetWritingForm" "sceFontUnbindRenderer"
-  "sceFontWordsFindWordCharacters" "sceFontWritingGetRenderMetrics" "sceFontWritingInit"
-  "sceFontWritingLineClear" "sceFontWritingLineGetOrderingSpace" "sceFontWritingLineGetRenderMetrics"
-  "sceFontWritingLineRefersRenderStep" "sceFontWritingLineWritesOrder" "sceFontWritingRefersRenderStep"
-  "sceFontWritingRefersRenderStepCharacter" "sceFontWritingSetMaskInvisible")
+(defhle-todo "libSceFont"
+  "FillBackendDispatch"
+  "sceFontAttachDeviceCacheBuffer" :ret :i32 :args ((library :addr) (buffer :addr) (size :u32))
+  "sceFontBindRenderer" :ret :i32 :args ((font-handle :addr) (renderer :addr))
+  "sceFontCharacterGetBidiLevel" :ret :i32 :args ((text-character :addr) (bidi-level :addr))
+  "sceFontCharacterGetSyllableStringState" :ret :i32 :args ((text-character :addr) (syllable-string-state :addr))
+  "sceFontCharacterGetTextFontCode" :ret :i32 :args ((text-character :addr) (p-font-handle :addr) (text-code :addr))
+  "sceFontCharacterGetTextOrder" :ret :i32 :args ((text-character :addr) (p-text-order :addr))
+  "sceFontCharacterLooksFormatCharacters" :ret :u32 :args ((text-character :addr))
+  "sceFontCharacterLooksWhiteSpace" :ret :u32 :args ((text-character :addr))
+  "sceFontCharacterRefersTextBack" :ret :addr :args ((text-character :addr))
+  "sceFontCharacterRefersTextNext" :ret :addr :args ((text-character :addr))
+  "sceFontCharactersRefersTextCodes" :ret :addr :args ((text-character :addr) (term-character :addr) (text-codes :addr))
+  "sceFontClearDeviceCache" :ret :i32 :args ((library :addr))
+  "sceFontCloseFont" :ret :i32 :args ((font-handle :addr))
+  "sceFontControl" :ret :i32 :args ((command :i32) (object :addr) (argument :u64))
+  "sceFontCreateGraphicsDevice" :ret :i32 :args ((memory :addr) (param :addr) (device :addr))
+  "sceFontCreateGraphicsService" :ret :i32 :args ((memory :addr) (param :addr) (service :addr))
+  "sceFontCreateGraphicsServiceWithEdition" :ret :i32 :args ((memory :addr) (param :addr) (unused-slot :u64) (service :addr))
+  "sceFontCreateLibrary" :ret :i32 :args ((memory :addr) (create-params :addr) (p-library :addr))
+  "sceFontCreateLibraryWithEdition" :ret :i32 :args ((memory :addr) (create-params :addr) (edition :u64) (p-library :addr))
+  "sceFontCreateRenderer" :ret :i32 :args ((memory :addr) (create-params :addr) (p-renderer :addr))
+  "sceFontCreateRendererWithEdition" :ret :i32 :args ((memory :addr) (create-params :addr) (edition :u64) (p-renderer :addr))
+  "sceFontCreateString" :ret :i32 :args ((font-memory :addr) (text-source :addr) (detail :addr) (p-font-string :addr))
+  "sceFontCreateWords" :ret :i32 :args ((memory :addr) (source :addr) (unused-slot :u64) (words :addr))
+  "sceFontCreateWritingLine" :ret :i32 :args ((memory :addr) (writing-form :i32) (writing-line-detail :addr) (p-writing-line :addr))
+  "sceFontDefineAttribute" :ret :i32 :args ((font-handle :addr) (attribute :i32) (old-attribute :addr))
+  "sceFontDeleteGlyph" :ret :i32 :args ((memory :addr) (p-glyph :addr))
+  "sceFontDestroyGraphicsDevice" :ret :i32 :args ((device :addr))
+  "sceFontDestroyGraphicsService" :ret :i32 :args ((service :addr))
+  "sceFontDestroyLibrary" :ret :i32 :args ((p-library :addr))
+  "sceFontDestroyRenderer" :ret :i32 :args ((p-renderer :addr))
+  "sceFontDestroyString" :ret :i32 :args ((p-font-string :addr))
+  "sceFontDestroyWords" :ret :i32 :args ((words :addr))
+  "sceFontDestroyWritingLine" :ret :i32 :args ((p-writing-line :addr))
+  "sceFontDettachDeviceCacheBuffer" :ret :i32 :args ((library :addr) (buffer :addr) (size :addr))
+  "sceFontGenerateCharGlyph" :ret :i32 :args ((font-handle :addr) (code :u32) (detail :addr) (p-glyph :addr))
+  "sceFontGetAttribute" :ret :i32 :args ((font-handle :addr) (attribute :i32) (now-attribute :addr))
+  "sceFontGetCharGlyphCode" :ret :i32 :args ((font-handle :addr) (code :u32) (glyph-code :addr))
+  "sceFontGetCharGlyphMetrics" :ret :i32 :args ((font-handle :addr) (code :u32) (metrics :addr))
+  "sceFontGetCharVariationGlyphCode" :ret :i32 :args ()
+  "sceFontGetEffectSlant" :ret :i32 :args ((font-handle :addr) (slant-ratio :addr))
+  "sceFontGetEffectWeight" :ret :i32 :args ((font-handle :addr) (weight-xscale :addr) (weight-yscale :addr) (mode :addr))
+  "sceFontGetFontGlyphsCount" :ret :i32 :args ((font-handle :addr) (glyphs-count :addr))
+  "sceFontGetFontGlyphsOutlineProfile" :ret :i32 :args ((font :addr) (profile :addr))
+  "sceFontGetFontMetrics" :ret :i32 :args ((font :addr) (mode :u32) (metrics :addr))
+  "sceFontGetFontResolution" :ret :i32 :args ((font-handle :addr) (p-resolution :addr) (p-scale-pixel :addr))
+  "sceFontGetFontStyleInformation" :ret :i32 :args ((font :addr) (information :addr))
+  "sceFontGetGlyphExpandBufferState" :ret :i32 :args ((font :addr) (state :addr))
+  "sceFontGetHorizontalLayout" :ret :i32 :args ((font-handle :addr) (layout :addr))
+  "sceFontGetKerning" :ret :i32 :args ((font-handle :addr) (pre-code :u32) (code :u32) (kerning :addr))
+  "sceFontGetLibrary" :ret :i32 :args ((font-handle :addr) (p-library :addr))
+  "sceFontGetPixelResolution" :ret :i32 :args ((library :addr) (sub-pixel-count :addr))
+  "sceFontGetRenderCharGlyphMetrics" :ret :i32 :args ((font-handle :addr) (code :u32) (metrics :addr))
+  "sceFontGetRenderEffectSlant" :ret :i32 :args ((font-handle :addr) (slant-ratio :addr))
+  "sceFontGetRenderEffectWeight" :ret :i32 :args ((font-handle :addr) (weight-xscale :addr) (weight-yscale :addr) (mode :addr))
+  "sceFontGetRenderScalePixel" :ret :i32 :args ((font-handle :addr) (w :addr) (h :addr))
+  "sceFontGetRenderScalePoint" :ret :i32 :args ((font-handle :addr) (w :addr) (h :addr))
+  "sceFontGetRenderScaledKerning" :ret :i32 :args ((font-handle :addr) (pre-code :u32) (code :u32) (kerning :addr))
+  "sceFontGetResolutionDpi" :ret :i32 :args ((font-handle :addr) (h-dpi :addr) (v-dpi :addr))
+  "sceFontGetScalePixel" :ret :i32 :args ((font-handle :addr) (w :addr) (h :addr))
+  "sceFontGetScalePoint" :ret :i32 :args ((font-handle :addr) (w :addr) (h :addr))
+  "sceFontGetScriptLanguage" :ret :i32 :args ((font-handle :addr) (font-script :i32) (font-language :addr))
+  "sceFontGetTypographicDesign" :ret :i32 :args ((font-handle :addr) (typographic :i32) (feature :addr))
+  "sceFontGetVerticalLayout" :ret :i32 :args ((font-handle :addr) (layout :addr))
+  "sceFontGlyphDefineAttribute" :ret :i32 :args ((glyph :addr) (attribute :i32) (previous-attribute :addr))
+  "sceFontGlyphGetAttribute" :ret :i32 :args ((glyph :addr) (attribute :i32) (now-attribute :addr))
+  "sceFontGlyphGetGlyphForm" :ret :i32 :args ((glyph :addr))
+  "sceFontGlyphGetMetricsForm" :ret :i32 :args ((glyph :addr))
+  "sceFontGlyphGetOutlineVertexes" :ret :i32 :args ()
+  "sceFontGlyphGetScalePixel" :ret :i32 :args ((glyph :addr) (w :addr) (h :addr))
+  "sceFontGlyphRefersMetrics" :ret :addr :args ((glyph :addr))
+  "sceFontGlyphRefersMetricsHorizontal" :ret :addr :args ((glyph :addr))
+  "sceFontGlyphRefersMetricsHorizontalAdvance" :ret :addr :args ((glyph :addr))
+  "sceFontGlyphRefersMetricsHorizontalX" :ret :addr :args ((glyph :addr))
+  "sceFontGlyphRefersOutline" :ret :addr :args ((glyph :addr))
+  "sceFontGlyphRenderImage" :ret :i32 :args ((glyph :addr) (style-frame :addr) (renderer :addr) (surface :addr) (x :f32) (y :f32) (metrics :addr) (output :addr))
+  "sceFontGlyphRenderImageHorizontal" :ret :i32 :args ((glyph :addr) (style-frame :addr) (renderer :addr) (surface :addr) (x :f32) (y :f32) (metrics :addr) (output :addr))
+  "sceFontGlyphRenderImageVertical" :ret :i32 :args ((glyph :addr) (style-frame :addr) (renderer :addr) (surface :addr) (x :f32) (y :f32) (metrics :addr) (output :addr))
+  "sceFontGraphicsAdjustFillRadialGradient" :ret :i32 :args ()
+  "sceFontGraphicsAdjustGradientSpread" :ret :i32 :args ()
+  "sceFontGraphicsAppendGradientSegment" :ret :i32 :args ((graphics-object :addr) (gradient :addr) (position :f32) (color :addr))
+  "sceFontGraphicsBeginFrame" :ret :i32 :args ((frame :addr) (flags :u64) (resource :addr))
+  "sceFontGraphicsCanvasClearPreprocess" :ret :i32 :args ()
+  "sceFontGraphicsCanvasGetPreprocess" :ret :i32 :args ()
+  "sceFontGraphicsCanvasRenewal" :ret :i32 :args ()
+  "sceFontGraphicsCanvasSetSurfaceFill" :ret :i32 :args ()
+  "sceFontGraphicsCanvasSetSurfaceFillWithLayout" :ret :i32 :args ()
+  "sceFontGraphicsCanvasSetSurfaceFillWithMapping" :ret :i32 :args ()
+  "sceFontGraphicsCanvasStartDrawing" :ret :i32 :args ()
+  "sceFontGraphicsDefineIndexedVertexesGlyph" :ret :i32 :args ()
+  "sceFontGraphicsDesignStartDrawing" :ret :i32 :args ()
+  "sceFontGraphicsDrawRectangleShape" :ret :i32 :args ()
+  "sceFontGraphicsDrawRegionShape" :ret :i32 :args ()
+  "sceFontGraphicsDrawVertexesGlyph" :ret :i32 :args ()
+  "sceFontGraphicsDrawingCancel" :ret :i32 :args ((frame :addr))
+  "sceFontGraphicsDrawingFinish" :ret :i32 :args ((frame :addr) (device :addr))
+  "sceFontGraphicsDrawupFillFlatColor" :ret :i32 :args ((graphics-object :addr) (color :addr) (output :addr))
+  "sceFontGraphicsDrawupFillLinearGradient" :ret :i32 :args ((graphics-object :addr) (mode :u32) (color1 :addr) (color2 :addr) (output :addr) (extent0 :f32) (extent1 :f32) (x0 :f32) (y0 :f32) (x1 :f32) (y1 :f32))
+  "sceFontGraphicsDrawupFillRadialGradient" :ret :i32 :args ((graphics-object :addr) (mode :u32) (color1 :addr) (color2 :addr) (output :addr) (extent0 :f32) (extent1 :f32) (x0 :f32) (y0 :f32) (x1 :f32) (y1 :f32))
+  "sceFontGraphicsDrawupFillTextureImageObject" :ret :i32 :args ((graphics-object :addr) (fill-object :addr) (mode :u32) (output :addr) (x :f32) (y :f32) (width :f32) (height :f32))
+  "sceFontGraphicsDrawupFillTexturePatternObject" :ret :i32 :args ((graphics-object :addr) (fill-object :addr) (mode :u32) (format :u32) (select :u32) (dimension1 :u32) (option1 :u32) (option2 :u32) (dimension2 :u32) (output :addr))
+  "sceFontGraphicsEndFrame" :ret :i32 :args ((frame :addr))
+  "sceFontGraphicsExchangeResource" :ret :i32 :args ((resource :addr) (replacement :addr) (previous :addr))
+  "sceFontGraphicsFillMethodInit" :ret :i32 :args ((method :addr) (mode :i32) (type :i32))
+  "sceFontGraphicsFillPlotInit" :ret :i32 :args ((plot :addr) (region :addr))
+  "sceFontGraphicsFillPlotSetLayout" :ret :i32 :args ((plot :addr) (first :i32) (second :i32))
+  "sceFontGraphicsFillPlotSetMapping" :ret :i32 :args ((plot :addr) (first :f32) (second :f32) (third :f32) (fourth :f32))
+  "sceFontGraphicsFillRatesInit" :ret :i32 :args ((rates :addr) (fill :addr) (effect :u32))
+  "sceFontGraphicsFillRatesSetFillEffect" :ret :i32 :args ((rates :addr) (fill :addr) (effect :u32))
+  "sceFontGraphicsFillRatesSetLayout" :ret :i32 :args ((rates :addr) (first :i32) (second :i32))
+  "sceFontGraphicsFillRatesSetMapping" :ret :i32 :args ((rates :addr) (first :f32) (second :f32) (third :f32) (fourth :f32))
+  "sceFontGraphicsFindIndexedVertexesGlyph" :ret :i32 :args ()
+  "sceFontGraphicsGetDeviceUsage" :ret :i32 :args ((device :addr) (usage :addr))
+  "sceFontGraphicsGetDrawingFrameHandle" :ret :i32 :args ()
+  "sceFontGraphicsGetIndexedVertexesGlyph" :ret :i32 :args ()
+  "sceFontGraphicsGetVertexesGlyphMetrics" :ret :i32 :args ()
+  "sceFontGraphicsGetVertexesGlyphScale" :ret :i32 :args ()
+  "sceFontGraphicsProcessRenderSequence" :ret :i32 :args ()
+  "sceFontGraphicsProcessSetSyncPolicy" :ret :i32 :args ()
+  "sceFontGraphicsProcessWaitAllSequences" :ret :i32 :args ()
+  "sceFontGraphicsProcessWaitSequence" :ret :i32 :args ()
+  "sceFontGraphicsRegionInit" :ret :i32 :args ((region :addr) (x :f32) (y :f32) (width :f32) (height :f32))
+  "sceFontGraphicsRegionInitCircular" :ret :i32 :args ((region :addr) (center-x :f32) (center-y :f32) (outer-radius :f32) (inner-radius :f32))
+  "sceFontGraphicsRegionInitRoundish" :ret :i32 :args ((region :addr) (x :f32) (y :f32) (width :f32) (height :f32) (outer-radius :f32) (inner-radius :f32) (flags :u32))
+  "sceFontGraphicsRelease" :ret :i32 :args ((object :addr))
+  "sceFontGraphicsRenderResource" :ret :i32 :args ((frame :addr) (design :addr) (x :f32) (y :f32) (resource :addr))
+  "sceFontGraphicsReportError" :ret :i32 :args ((error :i32))
+  "sceFontGraphicsSetFramePolicy" :ret :i32 :args ((resource :addr) (policy :i32) (value :u32))
+  "sceFontGraphicsSetVertexesGlyphScale" :ret :i32 :args ()
+  "sceFontGraphicsSetupClipping" :ret :i32 :args ((resource :addr) (region :addr))
+  "sceFontGraphicsSetupColorRates" :ret :i32 :args ((resource :addr) (red :f32) (green :f32) (blue :f32) (alpha :f32))
+  "sceFontGraphicsSetupFillMethod" :ret :i32 :args ((resource :addr) (method :addr))
+  "sceFontGraphicsSetupFillRates" :ret :i32 :args ((resource :addr) (rates :addr))
+  "sceFontGraphicsSetupGlyphFill" :ret :i32 :args ((resource :addr) (fill :addr))
+  "sceFontGraphicsSetupGlyphFillPlot" :ret :i32 :args ((resource :addr) (plot :addr))
+  "sceFontGraphicsSetupHandleDefault" :ret :i32 :args ((resource :addr) (flags :u64))
+  "sceFontGraphicsSetupLocation" :ret :i32 :args ((resource :addr) (x :f32) (y :f32))
+  "sceFontGraphicsSetupPositioning" :ret :i32 :args ((resource :addr) (flags :u32) (x :f32) (y :f32))
+  "sceFontGraphicsSetupRotation" :ret :i32 :args ((resource :addr) (angle :f32) (pivot-x :f32) (pivot-y :f32))
+  "sceFontGraphicsSetupScaling" :ret :i32 :args ((resource :addr) (scale-x :f32) (scale-y :f32) (pivot-x :f32) (pivot-y :f32))
+  "sceFontGraphicsSetupShapeFill" :ret :i32 :args ((resource :addr) (fill :addr))
+  "sceFontGraphicsSetupShapeFillPlot" :ret :i32 :args ((resource :addr) (plot :addr))
+  "sceFontGraphicsSetupSlantShift" :ret :i32 :args ()
+  "sceFontGraphicsStructureCanvas" :ret :i32 :args ((device :addr) (width :u32) (height :u32) (format :i32) (canvas :addr))
+  "sceFontGraphicsStructureCanvasSequence" :ret :i32 :args ((device :addr) (canvas :addr) (surface :addr) (flags :u64) (sequence :addr))
+  "sceFontGraphicsStructureDesign" :ret :i32 :args ((device :addr) (format :i32) (design :addr))
+  "sceFontGraphicsStructureDesignResource" :ret :i32 :args ((device :addr) (design :addr) (resource :addr))
+  "sceFontGraphicsStructureSurfaceTexture" :ret :i32 :args ((device :addr) (surface :addr) (texture :addr))
+  "sceFontGraphicsStructureVertexesGlyph" :ret :i32 :args ()
+  "sceFontGraphicsSurfaceSetTargetView" :ret :i32 :args ()
+  "sceFontGraphicsTextureGetSurface" :ret :i32 :args ()
+  "sceFontGraphicsTextureMakeFillTexture" :ret :i32 :args ()
+  "sceFontGraphicsTextureMakeFillTextureImage" :ret :i32 :args ()
+  "sceFontGraphicsTextureRefersSurface" :ret :addr :args ((texture :addr))
+  "sceFontGraphicsUndefineIndexedVertexesGlyph" :ret :i32 :args ()
+  "sceFontGraphicsUndefineIndexedVertexesGlyphAll" :ret :i32 :args ()
+  "sceFontGraphicsUndefineIndexedVertexesGlyphs" :ret :i32 :args ()
+  "sceFontGraphicsUpdateClipping" :ret :i32 :args ((resource :addr) (region :addr))
+  "sceFontGraphicsUpdateColorRates" :ret :i32 :args ((resource :addr) (red :f32) (green :f32) (blue :f32) (alpha :f32))
+  "sceFontGraphicsUpdateFillMethod" :ret :i32 :args ((resource :addr) (method :addr))
+  "sceFontGraphicsUpdateFillRates" :ret :i32 :args ((resource :addr) (rates :addr))
+  "sceFontGraphicsUpdateGlyphFill" :ret :i32 :args ((resource :addr) (fill :addr))
+  "sceFontGraphicsUpdateGlyphFillPlot" :ret :i32 :args ((resource :addr) (plot :addr))
+  "sceFontGraphicsUpdateLocation" :ret :i32 :args ((resource :addr) (x :f32) (y :f32))
+  "sceFontGraphicsUpdatePositioning" :ret :i32 :args ((resource :addr) (flags :u32) (x :f32) (y :f32))
+  "sceFontGraphicsUpdateRotation" :ret :i32 :args ((resource :addr) (angle :f32) (pivot-x :f32) (pivot-y :f32))
+  "sceFontGraphicsUpdateScaling" :ret :i32 :args ((resource :addr) (scale-x :f32) (scale-y :f32) (pivot-x :f32) (pivot-y :f32))
+  "sceFontGraphicsUpdateShapeFill" :ret :i32 :args ((resource :addr) (fill :addr))
+  "sceFontGraphicsUpdateShapeFillPlot" :ret :i32 :args ((resource :addr) (plot :addr))
+  "sceFontGraphicsUpdateSlantShift" :ret :i32 :args ()
+  "sceFontMemoryInit" :ret :i32 :args ((memory :addr) (region-address :addr) (region-size :u32) (iface :addr) (mspace-object :addr) (destroy-callback :addr) (destroy-object :addr))
+  "sceFontMemoryTerm" :ret :i32 :args ((memory :addr))
+  "sceFontOpenFontFile" :ret :i32 :args ((library :addr) (path :addr) (open-mode :u32) (open-detail :addr) (p-font-handle :addr))
+  "sceFontOpenFontInstance" :ret :i32 :args ((font-handle :addr) (setup-font :addr) (p-font-handle :addr))
+  "sceFontOpenFontMemory" :ret :i32 :args ((library :addr) (font-address :addr) (font-size :u32) (open-detail :addr) (p-font-handle :addr))
+  "sceFontOpenFontSet" :ret :i32 :args ((library :addr) (font-set-type :u32) (open-mode :u32) (open-detail :addr) (p-font-handle :addr))
+  "sceFontOutlineVertexesInterfaceInit" :ret :i32 :args ((interface :addr) (first :addr) (second :addr) (count :u64))
+  "sceFontRebindRenderer" :ret :i32 :args ((font-handle :addr))
+  "sceFontRenderCharGlyphImage" :ret :i32 :args ((font-handle :addr) (code :u32) (surface :addr) (x :f32) (y :f32) (metrics :addr) (result :addr))
+  "sceFontRenderCharGlyphImageHorizontal" :ret :i32 :args ((font-handle :addr) (code :u32) (surface :addr) (x :f32) (y :f32) (metrics :addr) (result :addr))
+  "sceFontRenderCharGlyphImageVertical" :ret :i32 :args ((font-handle :addr) (code :u32) (surface :addr) (x :f32) (y :f32) (metrics :addr) (result :addr))
+  "sceFontRenderSurfaceInit" :ret :void :args ((render-surface :addr) (buffer :addr) (buf-width-byte :i32) (pixel-size-byte :i32) (width-pixel :i32) (height-pixel :i32))
+  "sceFontRenderSurfaceSetScissor" :ret :void :args ((render-surface :addr) (x0 :i32) (y0 :i32) (w :i32) (h :i32))
+  "sceFontRenderSurfaceSetStyleFrame" :ret :i32 :args ((render-surface :addr) (style-frame :addr))
+  "sceFontRendererGetOutlineBufferSize" :ret :i32 :args ((font-renderer :addr) (size :addr))
+  "sceFontRendererResetOutlineBuffer" :ret :i32 :args ((font-renderer :addr))
+  "sceFontRendererSetOutlineBufferPolicy" :ret :i32 :args ((font-renderer :addr) (buffer-policy :u64) (basal-size :u32) (limit-size :u32))
+  "sceFontSetEffectSlant" :ret :i32 :args ((font-handle :addr) (slant-ratio :f32))
+  "sceFontSetEffectWeight" :ret :i32 :args ((font-handle :addr) (weight-xscale :f32) (weight-yscale :f32) (mode :u32))
+  "sceFontSetFontsOpenMode" :ret :i32 :args ((library :addr) (open-mode :u32))
+  "sceFontSetGraphicsErrorCallback" :ret :void :args ((callback :addr))
+  "sceFontSetResolutionDpi" :ret :i32 :args ((font-handle :addr) (h-dpi :u32) (v-dpi :u32))
+  "sceFontSetScalePixel" :ret :i32 :args ((font-handle :addr) (w :f32) (h :f32))
+  "sceFontSetScalePoint" :ret :i32 :args ((font-handle :addr) (w :f32) (h :f32))
+  "sceFontSetScriptLanguage" :ret :i32 :args ((font-handle :addr) (font-script :i32) (font-language :i32))
+  "sceFontSetTypographicDesign" :ret :i32 :args ((font-handle :addr) (typographic :i32) (feature :i32))
+  "sceFontSetupRenderEffectSlant" :ret :i32 :args ((font-handle :addr) (slant-ratio :f32))
+  "sceFontSetupRenderEffectWeight" :ret :i32 :args ((font-handle :addr) (weight-xscale :f32) (weight-yscale :f32) (mode :u32))
+  "sceFontSetupRenderScalePixel" :ret :i32 :args ((font-handle :addr) (w :f32) (h :f32))
+  "sceFontSetupRenderScalePoint" :ret :i32 :args ((font-handle :addr) (w :f32) (h :f32))
+  "sceFontStringGetTerminateCode" :ret :u32 :args ((font-string :addr))
+  "sceFontStringGetTerminateOrder" :ret :addr :args ((font-string :addr))
+  "sceFontStringGetWritingForm" :ret :i32 :args ((font-string :addr))
+  "sceFontStringRefersRenderCharacters" :ret :addr :args ((font-string :addr) (start-character :addr) (last-character :addr) (character-count :addr))
+  "sceFontStringRefersTextCharacters" :ret :addr :args ((font-string :addr) (character-count :addr))
+  "sceFontStyleFrameGetEffectSlant" :ret :i32 :args ((style-frame :addr) (slant-ratio :addr))
+  "sceFontStyleFrameGetEffectWeight" :ret :i32 :args ((style-frame :addr) (weight-xscale :addr) (weight-yscale :addr) (mode :addr))
+  "sceFontStyleFrameGetResolutionDpi" :ret :i32 :args ((style-frame :addr) (h-dpi :addr) (v-dpi :addr))
+  "sceFontStyleFrameGetScalePixel" :ret :i32 :args ((style-frame :addr) (w :addr) (h :addr))
+  "sceFontStyleFrameGetScalePoint" :ret :i32 :args ((style-frame :addr) (w :addr) (h :addr))
+  "sceFontStyleFrameInit" :ret :i32 :args ((style-frame :addr))
+  "sceFontStyleFrameSetEffectSlant" :ret :i32 :args ((style-frame :addr) (slant-ratio :f32))
+  "sceFontStyleFrameSetEffectWeight" :ret :i32 :args ((style-frame :addr) (weight-xscale :f32) (weight-yscale :f32) (mode :u32))
+  "sceFontStyleFrameSetResolutionDpi" :ret :i32 :args ((style-frame :addr) (h-dpi :u32) (v-dpi :u32))
+  "sceFontStyleFrameSetScalePixel" :ret :i32 :args ((style-frame :addr) (w :f32) (h :f32))
+  "sceFontStyleFrameSetScalePoint" :ret :i32 :args ((style-frame :addr) (w :f32) (h :f32))
+  "sceFontStyleFrameUnsetEffectSlant" :ret :i32 :args ((style-frame :addr))
+  "sceFontStyleFrameUnsetEffectWeight" :ret :i32 :args ((style-frame :addr))
+  "sceFontStyleFrameUnsetScale" :ret :i32 :args ((style-frame :addr))
+  "sceFontSupportExternalFonts" :ret :i32 :args ((library :addr) (font-max :u32) (formats :u32))
+  "sceFontSupportGlyphs" :ret :i32 :args ((support :addr))
+  "sceFontSupportSystemFonts" :ret :i32 :args ((library :addr))
+  "sceFontSupportSystemUpdation" :ret :i32 :args ((library :addr) (version :u32))
+  "sceFontTextCodesStepBack" :ret :addr :args ((text-codes-step :addr))
+  "sceFontTextCodesStepNext" :ret :addr :args ((text-codes-step :addr))
+  "sceFontTextSourceInit" :ret :i32 :args ((text-source :addr) (text-address :addr) (text-size-byte :u32) (text-parser :addr) (text-object :addr))
+  "sceFontTextSourceRewind" :ret :i32 :args ((text-source :addr))
+  "sceFontTextSourceSetDefaultFont" :ret :i32 :args ((text-source :addr) (default-font :addr))
+  "sceFontTextSourceSetWritingForm" :ret :i32 :args ((text-source :addr) (writing-form :i32))
+  "sceFontUnbindRenderer" :ret :i32 :args ((font-handle :addr))
+  "sceFontWordsFindWordCharacters" :ret :i32 :args ((words :addr) (first-character :addr) (end-character :addr) (last-character :addr) (next-character :addr))
+  "sceFontWritingGetRenderMetrics" :ret :i32 :args ((font-writing :addr) (writing-metrics :addr))
+  "sceFontWritingInit" :ret :i32 :args ((font-writing :addr) (font-string :addr) (font-character :addr))
+  "sceFontWritingLineClear" :ret :i32 :args ((writing-line :addr))
+  "sceFontWritingLineGetOrderingSpace" :ret :i32 :args ((writing-line :addr) (advance-space :addr) (head-space :addr) (inline-space :addr) (tail-space :addr))
+  "sceFontWritingLineGetRenderMetrics" :ret :i32 :args ((writing-line :addr) (writing-metrics :addr))
+  "sceFontWritingLineRefersRenderStep" :ret :addr :args ((writing-line :addr))
+  "sceFontWritingLineWritesOrder" :ret :i32 :args ((writing-line :addr) (writing-attribute :u64) (writing-metrics :addr) (writing-orderer :addr))
+  "sceFontWritingRefersRenderStep" :ret :addr :args ((font-writing :addr))
+  "sceFontWritingRefersRenderStepCharacter" :ret :addr :args ((font-writing :addr) (p-letter-step :addr))
+  "sceFontWritingSetMaskInvisible" :ret :i32 :args ((font-writing :addr) (mask :i32)))
 
-(defhle-todo "libSceFontFt" "LibraryApplyGlyphAdjust" "LibraryCloseFont" "LibraryComputeLayout" "LibraryComputeLayoutAlt"
+(defhle-todo "libSceFontFt"
+  "LibraryApplyGlyphAdjust" "LibraryCloseFont" "LibraryComputeLayout" "LibraryComputeLayoutAlt"
   "LibraryConfigureGlyph" "LibraryGetFaceMetric" "LibraryGetFaceScale" "LibraryGetFontMetrics"
   "LibraryGetFontStyleInformation" "LibraryGetGlyphIndex" "LibraryGetGlyphMetrics" "LibraryGetGlyphsCount"
   "LibraryGetOutlineProfile" "LibraryGetPixelResolution" "LibraryInit" "LibraryLoadGlyphCached"
   "LibraryOpenFont" "LibrarySetCharSizeDefaultDpi" "LibrarySetCharSizeWithDpi" "LibrarySupport" "LibraryTerm"
-  "RendererCreate" "RendererDestroy" "RendererQuery" "sceFontFtInitAliases" "sceFontFtSetAliasFont"
-  "sceFontFtSetAliasPath" "sceFontFtSupportBdf" "sceFontFtSupportCid" "sceFontFtSupportFontFormats"
-  "sceFontFtSupportOpenType" "sceFontFtSupportOpenTypeOtf" "sceFontFtSupportOpenTypeTtf" "sceFontFtSupportPcf"
-  "sceFontFtSupportPfr" "sceFontFtSupportSystemFonts" "sceFontFtSupportTrueType" "sceFontFtSupportTrueTypeGx"
-  "sceFontFtSupportType1" "sceFontFtSupportType42" "sceFontFtSupportWinFonts" "sceFontFtTermAliases"
-  "sceFontSelectGlyphsFt" "sceFontSelectLibraryFt" "sceFontSelectRendererFt")
+  "RendererCreate" "RendererDestroy" "RendererQuery"
+  "sceFontFtInitAliases" :ret :i32 :args ((aliases :addr))
+  "sceFontFtSetAliasFont" :ret :i32 :args ((alias :addr) (font-id :u32))
+  "sceFontFtSetAliasPath" :ret :i32 :args ((alias :addr) (path :addr))
+  "sceFontFtSupportBdf" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportCid" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportFontFormats" :ret :i32 :args ((library :addr) (formats :u32))
+  "sceFontFtSupportOpenType" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportOpenTypeOtf" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportOpenTypeTtf" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportPcf" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportPfr" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportSystemFonts" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportTrueType" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportTrueTypeGx" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportType1" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportType42" :ret :i32 :args ((library :addr))
+  "sceFontFtSupportWinFonts" :ret :i32 :args ((library :addr))
+  "sceFontFtTermAliases" :ret :i32 :args ((aliases :addr))
+  "sceFontSelectGlyphsFt" :ret :addr :args ((selector :i32))
+  "sceFontSelectLibraryFt" :ret :addr :args ((value :i32))
+  "sceFontSelectRendererFt" :ret :addr :args ((value :i32)))
 
-(defhle-todo "libSceFontGs" "GnmBackendEnumerate" "GnmBackendStructureTexture" "GnmBackendTerminate" "GnmBackendUnported"
-  "sceFontGraphicsGnmDrawupFillTextureImage" "sceFontGraphicsGnmDrawupFillTexturePattern"
-  "sceFontGraphicsGnmSurfaceInit" "sceFontGraphicsSequenceGetGnmCommandsForChain"
-  "sceFontGraphicsSequenceGetGnmCommandsForSubmit" "sceFontSelectGraphicsGnm")
+(defhle-todo "libSceFontGs"
+  "GnmBackendEnumerate" "GnmBackendStructureTexture" "GnmBackendTerminate" "GnmBackendUnported"
+  "sceFontGraphicsGnmDrawupFillTextureImage" :ret :i32 :args ((graphics-object :addr) (surface :addr) (output :addr) (x :f32) (y :f32) (width :f32) (height :f32))
+  "sceFontGraphicsGnmDrawupFillTexturePattern" :ret :i32 :args ((graphics-object :addr) (surface :addr) (format :u32) (select :u32) (dimension1 :u32) (option1 :u32) (option2 :u32) (dimension2 :u32) (output :addr))
+  "sceFontGraphicsGnmSurfaceInit" :ret :i32 :args ((surface :addr) (config :addr))
+  "sceFontGraphicsSequenceGetGnmCommandsForChain" :ret :i32 :args ((sequence :addr) (commands :addr) (num-commands :addr) (commands2 :addr) (num-commands2 :addr))
+  "sceFontGraphicsSequenceGetGnmCommandsForSubmit" :ret :i32 :args ((sequence :addr) (commands :addr) (num-commands :addr))
+  "sceFontSelectGraphicsGnm" :ret :addr :args ((index :u32)))
 
-(defhle-todo "libSceFontGs.native" "Enumerate" "Initialize" "StructureTexture" "Terminate" "Unported" "sceFontGraphicsAgcDrawupFillTextureImage"
-  "sceFontGraphicsAgcDrawupFillTexturePattern" "sceFontGraphicsAgcSurfaceInit"
-  "sceFontGraphicsSequenceGetAgcCommandsForJump" "sceFontGraphicsSequenceGetAgcCommandsForSubmit"
-  "sceFontSelectGraphicsAgc")
+(defhle-todo "libSceFontGs.native"
+  "Enumerate" "Initialize" "StructureTexture" "Terminate" "Unported"
+  "sceFontGraphicsAgcDrawupFillTextureImage" :ret :i32 :args ((graphics-object :addr) (surface :addr) (output :addr) (x :f32) (y :f32) (width :f32) (height :f32))
+  "sceFontGraphicsAgcDrawupFillTexturePattern" :ret :i32 :args ((graphics-object :addr) (surface :addr) (format :u32) (select :u32) (dimension1 :u32) (option1 :u32) (option2 :u32) (dimension2 :u32) (output :addr))
+  "sceFontGraphicsAgcSurfaceInit" :ret :i32 :args ((surface :addr) (config :addr))
+  "sceFontGraphicsSequenceGetAgcCommandsForJump" :ret :i32 :args ((sequence :addr) (commands :addr) (num-commands :addr) (commands2 :addr) (num-commands2 :addr))
+  "sceFontGraphicsSequenceGetAgcCommandsForSubmit" :ret :i32 :args ((sequence :addr) (commands :addr) (num-commands :addr))
+  "sceFontSelectGraphicsAgc" :ret :addr :args ((index :u32)))
 
-(defhle-todo "libSceGameCustomDataDialog" "sceGameCustomDataDialogClose" "sceGameCustomDataDialogGetResult" "sceGameCustomDataDialogGetResultA"
-  "sceGameCustomDataDialogGetStatus" "sceGameCustomDataDialogInitialize" "sceGameCustomDataDialogOpen"
-  "sceGameCustomDataDialogOpenA" "sceGameCustomDataDialogTerminate" "sceGameCustomDataDialogUpdateStatus")
+(defhle-todo "libSceGameCustomDataDialog"
+  "sceGameCustomDataDialogClose" :ret :i32 :args ()
+  "sceGameCustomDataDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceGameCustomDataDialogGetResultA" :ret :i32 :args ((result :addr))
+  "sceGameCustomDataDialogGetStatus" :ret :i32 :args ()
+  "sceGameCustomDataDialogInitialize" :ret :i32 :args ()
+  "sceGameCustomDataDialogOpen" :ret :i32 :args ((param :addr))
+  "sceGameCustomDataDialogOpenA" :ret :i32 :args ((param :addr))
+  "sceGameCustomDataDialogTerminate" :ret :i32 :args ()
+  "sceGameCustomDataDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceGameLiveStreaming" "sceGameLiveStreamingApplySocialFeedbackMessageFilter" "sceGameLiveStreamingCheckCallback"
-  "sceGameLiveStreamingClearPresetSocialFeedbackCommands" "sceGameLiveStreamingClearSocialFeedbackMessages"
-  "sceGameLiveStreamingClearSpoilerTag" "sceGameLiveStreamingEnableLiveStreaming"
-  "sceGameLiveStreamingEnableSocialFeedback" "sceGameLiveStreamingGetCurrentBroadcastScreenLayout"
-  "sceGameLiveStreamingGetCurrentStatus" "sceGameLiveStreamingGetCurrentStatus2"
-  "sceGameLiveStreamingGetProgramInfo" "sceGameLiveStreamingGetSocialFeedbackMessages"
-  "sceGameLiveStreamingGetSocialFeedbackMessagesCount" "sceGameLiveStreamingInitialize"
-  "sceGameLiveStreamingLaunchLiveViewer" "sceGameLiveStreamingLaunchLiveViewerA"
-  "sceGameLiveStreamingPermitLiveStreaming" "sceGameLiveStreamingPermitServerSideRecording"
-  "sceGameLiveStreamingPostSocialMessage" "sceGameLiveStreamingRegisterCallback"
-  "sceGameLiveStreamingScreenCloseSeparateMode" "sceGameLiveStreamingScreenConfigureSeparateMode"
-  "sceGameLiveStreamingScreenInitialize" "sceGameLiveStreamingScreenInitializeSeparateModeParameter"
-  "sceGameLiveStreamingScreenOpenSeparateMode" "sceGameLiveStreamingScreenSetMode"
-  "sceGameLiveStreamingScreenTerminate" "sceGameLiveStreamingSetCameraFrameSetting"
-  "sceGameLiveStreamingSetDefaultServiceProviderPermission" "sceGameLiveStreamingSetGuardAreas"
-  "sceGameLiveStreamingSetInvitationSessionId" "sceGameLiveStreamingSetLinkCommentPreset"
-  "sceGameLiveStreamingSetMaxBitrate" "sceGameLiveStreamingSetMetadata"
-  "sceGameLiveStreamingSetPresetSocialFeedbackCommands"
-  "sceGameLiveStreamingSetPresetSocialFeedbackCommandsDescription"
-  "sceGameLiveStreamingSetServiceProviderPermission" "sceGameLiveStreamingSetSpoilerTag"
-  "sceGameLiveStreamingSetStandbyScreenResource" "sceGameLiveStreamingStartDebugBroadcast"
-  "sceGameLiveStreamingStartGenerateStandbyScreenResource"
-  "sceGameLiveStreamingStartSocialFeedbackMessageFiltering" "sceGameLiveStreamingStopDebugBroadcast"
-  "sceGameLiveStreamingStopGenerateStandbyScreenResource"
-  "sceGameLiveStreamingStopSocialFeedbackMessageFiltering" "sceGameLiveStreamingTerminate"
-  "sceGameLiveStreamingUnregisterCallback")
+(defhle-todo "libSceGameLiveStreaming"
+  "sceGameLiveStreamingApplySocialFeedbackMessageFilter" :ret :i32 :args ()
+  "sceGameLiveStreamingCheckCallback" :ret :i32 :args ()
+  "sceGameLiveStreamingClearPresetSocialFeedbackCommands" :ret :i32 :args ()
+  "sceGameLiveStreamingClearSocialFeedbackMessages" :ret :i32 :args ((type :i32))
+  "sceGameLiveStreamingClearSpoilerTag" :ret :i32 :args ()
+  "sceGameLiveStreamingEnableLiveStreaming" :ret :i32 :args ((is-enable-live-streaming :bool))
+  "sceGameLiveStreamingEnableSocialFeedback" :ret :i32 :args ((enable :bool))
+  "sceGameLiveStreamingGetCurrentBroadcastScreenLayout" :ret :i32 :args ()
+  "sceGameLiveStreamingGetCurrentStatus" :ret :i32 :args ((status :addr))
+  "sceGameLiveStreamingGetCurrentStatus2" :ret :i32 :args ((status :addr))
+  "sceGameLiveStreamingGetProgramInfo" :ret :i32 :args ((info :addr))
+  "sceGameLiveStreamingGetSocialFeedbackMessages" :ret :i32 :args ((type :i32) (capacity :usize) (messages :addr) (acquired :addr))
+  "sceGameLiveStreamingGetSocialFeedbackMessagesCount" :ret :i32 :args ((type :i32) (count :addr))
+  "sceGameLiveStreamingInitialize" :ret :i32 :args ((heap-size :usize))
+  "sceGameLiveStreamingLaunchLiveViewer" :ret :i32 :args ()
+  "sceGameLiveStreamingLaunchLiveViewerA" :ret :i32 :args ()
+  "sceGameLiveStreamingPermitLiveStreaming" :ret :i32 :args ((permit :bool))
+  "sceGameLiveStreamingPermitServerSideRecording" :ret :i32 :args ((permit :bool))
+  "sceGameLiveStreamingPostSocialMessage" :ret :i32 :args ((message :addr))
+  "sceGameLiveStreamingRegisterCallback" :ret :i32 :args ((callback :addr) (user-data :addr))
+  "sceGameLiveStreamingScreenCloseSeparateMode" :ret :i32 :args ()
+  "sceGameLiveStreamingScreenConfigureSeparateMode" :ret :i32 :args ()
+  "sceGameLiveStreamingScreenInitialize" :ret :i32 :args ()
+  "sceGameLiveStreamingScreenInitializeSeparateModeParameter" :ret :i32 :args ((parameter :addr))
+  "sceGameLiveStreamingScreenOpenSeparateMode" :ret :i32 :args ()
+  "sceGameLiveStreamingScreenSetMode" :ret :i32 :args ()
+  "sceGameLiveStreamingScreenTerminate" :ret :i32 :args ()
+  "sceGameLiveStreamingSetCameraFrameSetting" :ret :i32 :args ((setting :addr))
+  "sceGameLiveStreamingSetDefaultServiceProviderPermission" :ret :i32 :args ()
+  "sceGameLiveStreamingSetGuardAreas" :ret :i32 :args ()
+  "sceGameLiveStreamingSetInvitationSessionId" :ret :i32 :args ((session-id :addr))
+  "sceGameLiveStreamingSetLinkCommentPreset" :ret :i32 :args ()
+  "sceGameLiveStreamingSetMaxBitrate" :ret :i32 :args ((bitrate :u32))
+  "sceGameLiveStreamingSetMetadata" :ret :i32 :args ((metadata :addr))
+  "sceGameLiveStreamingSetPresetSocialFeedbackCommands" :ret :i32 :args ((count :usize) (commands :addr))
+  "sceGameLiveStreamingSetPresetSocialFeedbackCommandsDescription" :ret :i32 :args ((description :addr))
+  "sceGameLiveStreamingSetServiceProviderPermission" :ret :i32 :args ()
+  "sceGameLiveStreamingSetSpoilerTag" :ret :i32 :args ((count :usize) (tags :addr))
+  "sceGameLiveStreamingSetStandbyScreenResource" :ret :i32 :args ()
+  "sceGameLiveStreamingStartDebugBroadcast" :ret :i32 :args ()
+  "sceGameLiveStreamingStartGenerateStandbyScreenResource" :ret :i32 :args ()
+  "sceGameLiveStreamingStartSocialFeedbackMessageFiltering" :ret :i32 :args ()
+  "sceGameLiveStreamingStopDebugBroadcast" :ret :i32 :args ()
+  "sceGameLiveStreamingStopGenerateStandbyScreenResource" :ret :i32 :args ()
+  "sceGameLiveStreamingStopSocialFeedbackMessageFiltering" :ret :i32 :args ()
+  "sceGameLiveStreamingTerminate" :ret :i32 :args ()
+  "sceGameLiveStreamingUnregisterCallback" :ret :i32 :args ())
 
-(defhle-todo "libSceGameUpdate" "sceGameUpdateAbortRequest" "sceGameUpdateCheckTitle")
+(defhle-todo "libSceGameUpdate"
+  "sceGameUpdateAbortRequest" :ret :i32 :args ((request-id :i32))
+  "sceGameUpdateCheckTitle" :ret :i32 :args ())
 
-(defhle-todo "libSceGifParser" "#-ZzjSDCInl4" "#OTz-uftEt84" "#SZeQGmAx+N0" "#T8p1TeFElWo" "#WvV54DtSzmQ" "#YtzTVdv9KoE" "#qiEL-fPgaAA"
-  "_ZN23sceMetadataReaderWriter9gifParser17gifParserFinalizeEv"
-  "_ZN23sceMetadataReaderWriter9gifParser19gifParserInitializeEv"
-  "_ZN23sceMetadataReaderWriter9gifParser21gifParserReadMetadataERKSsRKNS_8MetadataERS3_"
-  "_ZN23sceMetadataReaderWriter9gifParser22gifParserWriteMetadataERKSsRKNS_8MetadataE"
-  "_ZN23sceMetadataReaderWriter9gifParser25gifParserExtractThumbnailERKSsRNS_9ThumbnailE")
+(defhle-todo "libSceGifParser"
+  "#-ZzjSDCInl4" :ret :i32 :args ()
+  "#OTz-uftEt84" :ret :i32 :args ()
+  "#SZeQGmAx+N0" :ret :i32 :args ((path :addr) (meta :addr))
+  "#T8p1TeFElWo" :ret :i32 :args ((path :addr) (request :addr) (output :addr))
+  "#WvV54DtSzmQ" :ret :i32 :args ((config :addr))
+  "#YtzTVdv9KoE" :ret :i32 :args ()
+  "#qiEL-fPgaAA" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter9gifParser17gifParserFinalizeEv" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter9gifParser19gifParserInitializeEv" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter9gifParser21gifParserReadMetadataERKSsRKNS_8MetadataERS3_" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter9gifParser22gifParserWriteMetadataERKSsRKNS_8MetadataE" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter9gifParser25gifParserExtractThumbnailERKSsRNS_9ThumbnailE" :ret :i32 :args ())
 
-(defhle-todo "libSceHmd" "#-Bk71lPyry4" "#-y4OUwFf4jE" "#IC0NGmh-zS8" "#NY2-gYo9ihI" "#XMutp2-o9A4" "#Y9QDFn3AjPA" "#aTg7K0466r8"
-  "#eRVgwy9PbWg" "#mVIneDkja6c" "#miduc55U7q8" "#nlAZlOKJy+c" "#ox9NqLO9LhI" "#oxoDINgOrZk" "#qS18I6w2SZM"
-  "#rczCXLh2-b4" "#sWZSZB-mnw4" "#smQw6nT8PcA" "#thTykLZ-tZs" "#uab6BzXsfkk" "sceHmdClose"
-  "sceHmdDistortionGet2dVrCommand" "sceHmdDistortionGetCompoundEyeCorrectionCommand"
-  "sceHmdDistortionGetCorrectionCommand" "sceHmdDistortionGetWideNearCorrectionCommand"
-  "sceHmdDistortionGetWorkMemoryAlign" "sceHmdDistortionGetWorkMemorySize" "sceHmdDistortionInitialize"
-  "sceHmdDistortionSetOutputMinColor" "sceHmdGet2DEyeOffset" "sceHmdGet2dVrCommand" "sceHmdGetAssyError"
-  "sceHmdGetDeviceInformation" "sceHmdGetDeviceInformationByHandle" "sceHmdGetDistortionCorrectionCommand"
-  "sceHmdGetDistortionParams" "sceHmdGetDistortionWorkMemoryAlign" "sceHmdGetDistortionWorkMemorySize"
-  "sceHmdGetFieldOfView" "sceHmdGetInertialSensorData" "sceHmdGetWideNearDistortionCorrectionCommand"
-  "sceHmdInitialize" "sceHmdInitialize315" "sceHmdInternal3dAudioClose" "sceHmdInternal3dAudioOpen"
-  "sceHmdInternal3dAudioSendData" "sceHmdInternalAnotherScreenClose"
-  "sceHmdInternalAnotherScreenGetAudioStatus" "sceHmdInternalAnotherScreenGetFadeState"
-  "sceHmdInternalAnotherScreenGetVideoStatus" "sceHmdInternalAnotherScreenOpen"
-  "sceHmdInternalAnotherScreenSendAudio" "sceHmdInternalAnotherScreenSendVideo"
-  "sceHmdInternalAnotherScreenSetFadeAndSwitch" "sceHmdInternalBindDeviceWithUserId"
-  "sceHmdInternalCheckDeviceModelMk3" "sceHmdInternalCheckS3dPassModeAvailable"
-  "sceHmdInternalCrashReportCancel" "sceHmdInternalCrashReportClose" "sceHmdInternalCrashReportOpen"
-  "sceHmdInternalCrashReportReadData" "sceHmdInternalCrashReportReadDataSize"
-  "sceHmdInternalCreateSharedMemory" "sceHmdInternalDfuCheckAfterPvt"
-  "sceHmdInternalDfuCheckPartialUpdateAvailable" "sceHmdInternalDfuClose" "sceHmdInternalDfuGetStatus"
-  "sceHmdInternalDfuOpen" "sceHmdInternalDfuReset" "sceHmdInternalDfuSend" "sceHmdInternalDfuSendSize"
-  "sceHmdInternalDfuSetMode" "sceHmdInternalDfuStart" "sceHmdInternalEventInitialize"
-  "sceHmdInternalGetBrightness" "sceHmdInternalGetCrashDumpInfo" "sceHmdInternalGetDebugMode"
-  "sceHmdInternalGetDebugSocialScreenMode" "sceHmdInternalGetDebugTextMode" "sceHmdInternalGetDefaultLedData"
-  "sceHmdInternalGetDemoMode" "sceHmdInternalGetDeviceInformation" "sceHmdInternalGetDeviceInformationByHandle"
-  "sceHmdInternalGetDeviceStatus" "sceHmdInternalGetEyeStatus" "sceHmdInternalGetHmuOpticalParam"
-  "sceHmdInternalGetHmuPowerStatusForDebug" "sceHmdInternalGetHmuSerialNumber" "sceHmdInternalGetIPD"
-  "sceHmdInternalGetIpdSettingEnableForSystemService" "sceHmdInternalGetPUSerialNumber"
-  "sceHmdInternalGetPUVersion" "sceHmdInternalGetPuBuildNumber" "sceHmdInternalGetPuPositionParam"
-  "sceHmdInternalGetPuRevision" "sceHmdInternalGetRequiredPUPVersion" "sceHmdInternalGetStatusReport"
-  "sceHmdInternalGetTv4kCapability" "sceHmdInternalGetVirtualDisplayDepth"
-  "sceHmdInternalGetVirtualDisplayHeight" "sceHmdInternalGetVirtualDisplaySize" "sceHmdInternalGetVr2dData"
-  "sceHmdInternalIsCommonDlgMiniAppVr2d" "sceHmdInternalIsCommonDlgVr2d" "sceHmdInternalIsGameVr2d"
-  "sceHmdInternalIsMiniAppVr2d" "sceHmdInternalMapSharedMemory" "sceHmdInternalMirroringModeSetAspect"
-  "sceHmdInternalMirroringModeSetAspectDebug" "sceHmdInternalMmapGetCount" "sceHmdInternalMmapGetModeId"
-  "sceHmdInternalMmapGetSensorCalibrationData" "sceHmdInternalMmapIsConnect" "sceHmdInternalPushVr2dData"
-  "sceHmdInternalRegisterEventCallback" "sceHmdInternalResetInertialSensor"
-  "sceHmdInternalResetLedForVrTracker" "sceHmdInternalResetLedForVsh" "sceHmdInternalSeparateModeClose"
-  "sceHmdInternalSeparateModeGetAudioStatus" "sceHmdInternalSeparateModeGetVideoStatus"
-  "sceHmdInternalSeparateModeOpen" "sceHmdInternalSeparateModeSendAudio" "sceHmdInternalSeparateModeSendVideo"
-  "sceHmdInternalSetBrightness" "sceHmdInternalSetCrashReportCommand" "sceHmdInternalSetDebugGpo"
-  "sceHmdInternalSetDebugMode" "sceHmdInternalSetDebugSocialScreenMode" "sceHmdInternalSetDebugTextMode"
-  "sceHmdInternalSetDefaultLedData" "sceHmdInternalSetDemoMode" "sceHmdInternalSetDeviceConnection"
-  "sceHmdInternalSetForcedCrash" "sceHmdInternalSetHmuPowerControl" "sceHmdInternalSetHmuPowerControlForDebug"
-  "sceHmdInternalSetIPD" "sceHmdInternalSetIpdSettingEnableForSystemService" "sceHmdInternalSetLedOn"
-  "sceHmdInternalSetM2LedBrightness" "sceHmdInternalSetM2LedOn" "sceHmdInternalSetPortConnection"
-  "sceHmdInternalSetPortStatus" "sceHmdInternalSetS3dPassMode" "sceHmdInternalSetSidetone"
-  "sceHmdInternalSetUserType" "sceHmdInternalSetVRMode" "sceHmdInternalSetVirtualDisplayDepth"
-  "sceHmdInternalSetVirtualDisplayHeight" "sceHmdInternalSetVirtualDisplaySize"
-  "sceHmdInternalSocialScreenGetFadeState" "sceHmdInternalSocialScreenSetFadeAndSwitch"
-  "sceHmdInternalSocialScreenSetOutput" "sceHmdOpen" "sceHmdReprojectionAddDisplayBuffer"
-  "sceHmdReprojectionClearUserEventEnd" "sceHmdReprojectionClearUserEventStart"
-  "sceHmdReprojectionDebugGetLastInfo" "sceHmdReprojectionDebugGetLastInfoMultilayer"
-  "sceHmdReprojectionFinalize" "sceHmdReprojectionFinalizeCapture" "sceHmdReprojectionInitialize"
-  "sceHmdReprojectionInitializeCapture" "sceHmdReprojectionQueryGarlicBuffAlign"
-  "sceHmdReprojectionQueryGarlicBuffSize" "sceHmdReprojectionQueryOnionBuffAlign"
-  "sceHmdReprojectionQueryOnionBuffSize" "sceHmdReprojectionSetCallback" "sceHmdReprojectionSetDisplayBuffers"
-  "sceHmdReprojectionSetOutputMinColor" "sceHmdReprojectionSetUserEventEnd"
-  "sceHmdReprojectionSetUserEventStart" "sceHmdReprojectionStart" "sceHmdReprojectionStart2dVr"
-  "sceHmdReprojectionStartCapture" "sceHmdReprojectionStartLiveCapture" "sceHmdReprojectionStartMultilayer"
-  "sceHmdReprojectionStartMultilayer2" "sceHmdReprojectionStartWideNear"
-  "sceHmdReprojectionStartWideNearWithOverlay" "sceHmdReprojectionStartWithOverlay" "sceHmdReprojectionStop"
-  "sceHmdReprojectionStopCapture" "sceHmdReprojectionStopLiveCapture" "sceHmdReprojectionUnsetCallback"
-  "sceHmdReprojectionUnsetDisplayBuffers" "sceHmdSetVr2dEnable" "sceHmdTerminate")
+(defhle-todo "libSceHmd"
+  "#-Bk71lPyry4" :ret :i32 :args ()
+  "#-y4OUwFf4jE" :ret :i32 :args ()
+  "#IC0NGmh-zS8" :ret :i32 :args ()
+  "#NY2-gYo9ihI" :ret :i32 :args ()
+  "#XMutp2-o9A4" :ret :i32 :args ()
+  "#Y9QDFn3AjPA" :ret :i32 :args ()
+  "#aTg7K0466r8" :ret :i32 :args ()
+  "#eRVgwy9PbWg" :ret :i32 :args ()
+  "#mVIneDkja6c" :ret :i32 :args ()
+  "#miduc55U7q8" :ret :i32 :args ()
+  "#nlAZlOKJy+c" :ret :i32 :args ()
+  "#ox9NqLO9LhI" :ret :i32 :args ()
+  "#oxoDINgOrZk" :ret :i32 :args ()
+  "#qS18I6w2SZM" :ret :i32 :args ()
+  "#rczCXLh2-b4" :ret :i32 :args ()
+  "#sWZSZB-mnw4" :ret :i32 :args ()
+  "#smQw6nT8PcA" :ret :i32 :args ()
+  "#thTykLZ-tZs" :ret :i32 :args ()
+  "#uab6BzXsfkk" :ret :i32 :args ()
+  "sceHmdClose" :ret :i32 :args ((handle :i32))
+  "sceHmdDistortionGet2dVrCommand" :ret :i32 :args ((handle :i32) (parameter :addr) (command-buffer :addr))
+  "sceHmdDistortionGetCompoundEyeCorrectionCommand" :ret :i32 :args ()
+  "sceHmdDistortionGetCorrectionCommand" :ret :i32 :args ((handle :i32) (parameter :addr) (command-buffer :addr))
+  "sceHmdDistortionGetWideNearCorrectionCommand" :ret :i32 :args ((handle :i32) (parameter :addr) (command-buffer :addr))
+  "sceHmdDistortionGetWorkMemoryAlign" :ret :i32 :args ()
+  "sceHmdDistortionGetWorkMemorySize" :ret :i32 :args ()
+  "sceHmdDistortionInitialize" :ret :i32 :args ((work-memory :addr))
+  "sceHmdDistortionSetOutputMinColor" :ret :i32 :args ((red :f32) (green :f32) (blue :f32))
+  "sceHmdGet2DEyeOffset" :ret :i32 :args ((handle :i32) (left-offset :addr) (right-offset :addr))
+  "sceHmdGet2dVrCommand" :ret :i32 :args ((handle :i32) (parameter :addr) (command-buffer :addr))
+  "sceHmdGetAssyError" :ret :i32 :args ((data :addr))
+  "sceHmdGetDeviceInformation" :ret :i32 :args ((info :addr))
+  "sceHmdGetDeviceInformationByHandle" :ret :i32 :args ((handle :i32) (info :addr))
+  "sceHmdGetDistortionCorrectionCommand" :ret :i32 :args ((handle :i32) (parameter :addr) (command-buffer :addr))
+  "sceHmdGetDistortionParams" :ret :i32 :args ((parameters :addr))
+  "sceHmdGetDistortionWorkMemoryAlign" :ret :i32 :args ()
+  "sceHmdGetDistortionWorkMemorySize" :ret :i32 :args ()
+  "sceHmdGetFieldOfView" :ret :i32 :args ((handle :i32) (field-of-view :addr))
+  "sceHmdGetInertialSensorData" :ret :i32 :args ((handle :i32) (data :addr) (count :u32))
+  "sceHmdGetWideNearDistortionCorrectionCommand" :ret :i32 :args ((handle :i32) (parameter :addr) (command-buffer :addr))
+  "sceHmdInitialize" :ret :i32 :args ((param :addr))
+  "sceHmdInitialize315" :ret :i32 :args ((param :addr))
+  "sceHmdInternal3dAudioClose" :ret :i32 :args ((port :i32))
+  "sceHmdInternal3dAudioOpen" :ret :i32 :args ((port :i32))
+  "sceHmdInternal3dAudioSendData" :ret :i32 :args ((port :i32) (data :addr) (size :i32))
+  "sceHmdInternalAnotherScreenClose" :ret :i32 :args ()
+  "sceHmdInternalAnotherScreenGetAudioStatus" :ret :i32 :args ((status :addr))
+  "sceHmdInternalAnotherScreenGetFadeState" :ret :i32 :args ((state :addr))
+  "sceHmdInternalAnotherScreenGetVideoStatus" :ret :i32 :args ((status :addr))
+  "sceHmdInternalAnotherScreenOpen" :ret :i32 :args ()
+  "sceHmdInternalAnotherScreenSendAudio" :ret :i32 :args ((data :addr))
+  "sceHmdInternalAnotherScreenSendVideo" :ret :i32 :args ((data :addr))
+  "sceHmdInternalAnotherScreenSetFadeAndSwitch" :ret :i32 :args ((parameter :addr))
+  "sceHmdInternalBindDeviceWithUserId" :ret :i32 :args ((handle :i32) (user-id :i32))
+  "sceHmdInternalCheckDeviceModelMk3" :ret :i32 :args ((is-mk3 :addr))
+  "sceHmdInternalCheckS3dPassModeAvailable" :ret :i32 :args ((available :addr))
+  "sceHmdInternalCrashReportCancel" :ret :i32 :args ()
+  "sceHmdInternalCrashReportClose" :ret :i32 :args ()
+  "sceHmdInternalCrashReportOpen" :ret :i32 :args ()
+  "sceHmdInternalCrashReportReadData" :ret :i32 :args ((buffer :addr) (bytes-read :addr) (buffer-size :u32))
+  "sceHmdInternalCrashReportReadDataSize" :ret :i32 :args ((data-size :addr))
+  "sceHmdInternalCreateSharedMemory" :ret :i32 :args ()
+  "sceHmdInternalDfuCheckAfterPvt" :ret :i32 :args ((after-pvt :addr))
+  "sceHmdInternalDfuCheckPartialUpdateAvailable" :ret :i32 :args ((available :addr))
+  "sceHmdInternalDfuClose" :ret :i32 :args ()
+  "sceHmdInternalDfuGetStatus" :ret :i32 :args ((status :addr))
+  "sceHmdInternalDfuOpen" :ret :i32 :args ()
+  "sceHmdInternalDfuReset" :ret :i32 :args ()
+  "sceHmdInternalDfuSend" :ret :i32 :args ((data :addr))
+  "sceHmdInternalDfuSendSize" :ret :i32 :args ((size :i32))
+  "sceHmdInternalDfuSetMode" :ret :i32 :args ((mode :u32))
+  "sceHmdInternalDfuStart" :ret :i32 :args ()
+  "sceHmdInternalEventInitialize" :ret :i32 :args ()
+  "sceHmdInternalGetBrightness" :ret :i32 :args ((brightness :addr))
+  "sceHmdInternalGetCrashDumpInfo" :ret :i32 :args ((info :addr))
+  "sceHmdInternalGetDebugMode" :ret :i32 :args ((mode :addr))
+  "sceHmdInternalGetDebugSocialScreenMode" :ret :i32 :args ((mode :addr))
+  "sceHmdInternalGetDebugTextMode" :ret :i32 :args ((mode :addr))
+  "sceHmdInternalGetDefaultLedData" :ret :i32 :args ((handle :i32) (mask :addr) (data :addr))
+  "sceHmdInternalGetDemoMode" :ret :i32 :args ((mode :addr))
+  "sceHmdInternalGetDeviceInformation" :ret :i32 :args ((information :addr))
+  "sceHmdInternalGetDeviceInformationByHandle" :ret :i32 :args ((handle :i32) (information :addr))
+  "sceHmdInternalGetDeviceStatus" :ret :i32 :args ((status :addr))
+  "sceHmdInternalGetEyeStatus" :ret :i32 :args ((handle :i32) (left :addr) (right :addr))
+  "sceHmdInternalGetHmuOpticalParam" :ret :i32 :args ((parameter :addr))
+  "sceHmdInternalGetHmuPowerStatusForDebug" :ret :i32 :args ((status :addr))
+  "sceHmdInternalGetHmuSerialNumber" :ret :i32 :args ((serial-number :addr))
+  "sceHmdInternalGetIPD" :ret :i32 :args ((distances :addr))
+  "sceHmdInternalGetIpdSettingEnableForSystemService" :ret :i32 :args ((enabled :addr))
+  "sceHmdInternalGetPUSerialNumber" :ret :i32 :args ((serial-number :addr))
+  "sceHmdInternalGetPUVersion" :ret :i32 :args ((version :addr))
+  "sceHmdInternalGetPuBuildNumber" :ret :i32 :args ((build-number :addr))
+  "sceHmdInternalGetPuPositionParam" :ret :i32 :args ((parameter :addr))
+  "sceHmdInternalGetPuRevision" :ret :i32 :args ((revision :addr))
+  "sceHmdInternalGetRequiredPUPVersion" :ret :i32 :args ((first-version :addr) (second-version :addr))
+  "sceHmdInternalGetStatusReport" :ret :i32 :args ((handle :i32) (report :addr))
+  "sceHmdInternalGetTv4kCapability" :ret :i32 :args ((capability :addr))
+  "sceHmdInternalGetVirtualDisplayDepth" :ret :i32 :args ((depth :addr))
+  "sceHmdInternalGetVirtualDisplayHeight" :ret :i32 :args ((height :addr))
+  "sceHmdInternalGetVirtualDisplaySize" :ret :i32 :args ((size :addr))
+  "sceHmdInternalGetVr2dData" :ret :i32 :args ((data :addr))
+  "sceHmdInternalIsCommonDlgMiniAppVr2d" :ret :bool :args ()
+  "sceHmdInternalIsCommonDlgVr2d" :ret :bool :args ()
+  "sceHmdInternalIsGameVr2d" :ret :bool :args ()
+  "sceHmdInternalIsMiniAppVr2d" :ret :bool :args ()
+  "sceHmdInternalMapSharedMemory" :ret :i32 :args ()
+  "sceHmdInternalMirroringModeSetAspect" :ret :i32 :args ((aspect :addr))
+  "sceHmdInternalMirroringModeSetAspectDebug" :ret :i32 :args ((aspect :addr))
+  "sceHmdInternalMmapGetCount" :ret :i32 :args ()
+  "sceHmdInternalMmapGetModeId" :ret :i32 :args ((mode-id :addr))
+  "sceHmdInternalMmapGetSensorCalibrationData" :ret :i32 :args ((buffer :addr) (size :u32))
+  "sceHmdInternalMmapIsConnect" :ret :i32 :args ()
+  "sceHmdInternalPushVr2dData" :ret :i32 :args ((data :addr))
+  "sceHmdInternalRegisterEventCallback" :ret :i32 :args ((callback :addr))
+  "sceHmdInternalResetInertialSensor" :ret :i32 :args ()
+  "sceHmdInternalResetLedForVrTracker" :ret :i32 :args ()
+  "sceHmdInternalResetLedForVsh" :ret :i32 :args ()
+  "sceHmdInternalSeparateModeClose" :ret :i32 :args ()
+  "sceHmdInternalSeparateModeGetAudioStatus" :ret :i32 :args ((status :addr))
+  "sceHmdInternalSeparateModeGetVideoStatus" :ret :i32 :args ((status :addr))
+  "sceHmdInternalSeparateModeOpen" :ret :i32 :args ()
+  "sceHmdInternalSeparateModeSendAudio" :ret :i32 :args ((data :addr))
+  "sceHmdInternalSeparateModeSendVideo" :ret :i32 :args ((data :addr))
+  "sceHmdInternalSetBrightness" :ret :i32 :args ((brightness :u8))
+  "sceHmdInternalSetCrashReportCommand" :ret :i32 :args ((command :u8))
+  "sceHmdInternalSetDebugGpo" :ret :i32 :args ((value :u32))
+  "sceHmdInternalSetDebugMode" :ret :i32 :args ((mode :u8))
+  "sceHmdInternalSetDebugSocialScreenMode" :ret :i32 :args ((mode :u8))
+  "sceHmdInternalSetDebugTextMode" :ret :i32 :args ((mode :u8))
+  "sceHmdInternalSetDefaultLedData" :ret :i32 :args ((handle :i32) (mask :u32) (data :addr))
+  "sceHmdInternalSetDemoMode" :ret :i32 :args ((mode :u8))
+  "sceHmdInternalSetDeviceConnection" :ret :i32 :args ((connection :u64))
+  "sceHmdInternalSetForcedCrash" :ret :i32 :args ((mode :u8))
+  "sceHmdInternalSetHmuPowerControl" :ret :i32 :args ((control :u8))
+  "sceHmdInternalSetHmuPowerControlForDebug" :ret :i32 :args ((control :u8))
+  "sceHmdInternalSetIPD"
+  "sceHmdInternalSetIpdSettingEnableForSystemService" :ret :i32 :args ((enabled :u8))
+  "sceHmdInternalSetLedOn" :ret :i32 :args ((handle :i32) (led-mask :u32))
+  "sceHmdInternalSetM2LedBrightness" :ret :i32 :args ((handle :i32) (led-mask :u32) (brightness :addr))
+  "sceHmdInternalSetM2LedOn" :ret :i32 :args ((handle :i32) (led-mask :u32) (brightness :u32))
+  "sceHmdInternalSetPortConnection" :ret :i32 :args ((connection :u64))
+  "sceHmdInternalSetPortStatus" :ret :i32 :args ((status :u64))
+  "sceHmdInternalSetS3dPassMode" :ret :i32 :args ((mode :u8))
+  "sceHmdInternalSetSidetone" :ret :i32 :args ((level :u8))
+  "sceHmdInternalSetUserType" :ret :i32 :args ((user-type :u8))
+  "sceHmdInternalSetVRMode" :ret :i32 :args ((enabled :i32))
+  "sceHmdInternalSetVirtualDisplayDepth" :ret :i32 :args ((depth :u8))
+  "sceHmdInternalSetVirtualDisplayHeight" :ret :i32 :args ((height :u8))
+  "sceHmdInternalSetVirtualDisplaySize" :ret :i32 :args ((size :u8))
+  "sceHmdInternalSocialScreenGetFadeState" :ret :i32 :args ((state :addr))
+  "sceHmdInternalSocialScreenSetFadeAndSwitch" :ret :i32 :args ((parameter :addr))
+  "sceHmdInternalSocialScreenSetOutput" :ret :i32 :args ((output :u32) (parameter :addr))
+  "sceHmdOpen" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32) (param :addr))
+  "sceHmdReprojectionAddDisplayBuffer" :ret :i32 :args ((buffer-index :i32) (reserved :addr))
+  "sceHmdReprojectionClearUserEventEnd" :ret :i32 :args ()
+  "sceHmdReprojectionClearUserEventStart" :ret :i32 :args ()
+  "sceHmdReprojectionDebugGetLastInfo" :ret :i32 :args ((info :addr))
+  "sceHmdReprojectionDebugGetLastInfoMultilayer" :ret :i32 :args ((info :addr))
+  "sceHmdReprojectionFinalize" :ret :i32 :args ()
+  "sceHmdReprojectionFinalizeCapture" :ret :i32 :args ()
+  "sceHmdReprojectionInitialize" :ret :i32 :args ((parameter :addr) (mode :u32) (reserved :addr))
+  "sceHmdReprojectionInitializeCapture" :ret :i32 :args ((parameter :addr))
+  "sceHmdReprojectionQueryGarlicBuffAlign" :ret :i32 :args ()
+  "sceHmdReprojectionQueryGarlicBuffSize" :ret :i32 :args ()
+  "sceHmdReprojectionQueryOnionBuffAlign" :ret :i32 :args ()
+  "sceHmdReprojectionQueryOnionBuffSize" :ret :i32 :args ()
+  "sceHmdReprojectionSetCallback" :ret :i32 :args ((parameter :addr))
+  "sceHmdReprojectionSetDisplayBuffers" :ret :i32 :args ((video-out-handle :i32) (first-buffer-index :i32) (second-buffer-index :i32) (reserved :addr))
+  "sceHmdReprojectionSetOutputMinColor" :ret :i32 :args ((red :f32) (green :f32) (blue :f32))
+  "sceHmdReprojectionSetUserEventEnd" :ret :i32 :args ((event-queue :i64) (event-id :i32))
+  "sceHmdReprojectionSetUserEventStart" :ret :i32 :args ((event-queue :i64) (event-id :i32))
+  "sceHmdReprojectionStart" :ret :i32 :args ((parameter :addr) (pose :addr) (flip-arg :u64) (reserved :addr))
+  "sceHmdReprojectionStart2dVr" :ret :i32 :args ((parameter :addr) (flip-arg :u64) (reserved :addr))
+  "sceHmdReprojectionStartCapture" :ret :i32 :args ()
+  "sceHmdReprojectionStartLiveCapture" :ret :i32 :args ((parameter :addr))
+  "sceHmdReprojectionStartMultilayer" :ret :i32 :args ((layers :addr) (layer-count :u32) (submission :addr) (pose :addr) (flip-arg :u64) (reserved :addr))
+  "sceHmdReprojectionStartMultilayer2" :ret :i32 :args ((layers :addr) (layer-count :u32) (submission :addr) (flip-arg :u64) (reserved :addr))
+  "sceHmdReprojectionStartWideNear" :ret :i32 :args ((parameter :addr) (pose :addr) (flip-arg :u64) (reserved :addr))
+  "sceHmdReprojectionStartWideNearWithOverlay" :ret :i32 :args ((parameter :addr) (pose :addr) (flip-arg :u64) (overlay :addr) (reserved :addr))
+  "sceHmdReprojectionStartWithOverlay" :ret :i32 :args ((parameter :addr) (pose :addr) (flip-arg :u64) (overlay :addr) (reserved :addr))
+  "sceHmdReprojectionStop" :ret :i32 :args ()
+  "sceHmdReprojectionStopCapture" :ret :i32 :args ((info :addr))
+  "sceHmdReprojectionStopLiveCapture" :ret :i32 :args ()
+  "sceHmdReprojectionUnsetCallback" :ret :i32 :args ()
+  "sceHmdReprojectionUnsetDisplayBuffers" :ret :i32 :args ()
+  "sceHmdSetVr2dEnable" :ret :i32 :args ((enabled :i32))
+  "sceHmdTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceHmd2" "#+9XhyAIJVj4" "#+aadu6-ra+A" "#-bcWLHsdzo0" "#19wrIIiqFgM" "#2LVD1EC5SYE" "#4GnLHR9NJ1w" "#5UMB9PJA70o"
+(defhle-todo "libSceHmd2"
+  "#+9XhyAIJVj4" "#+aadu6-ra+A" "#-bcWLHsdzo0" "#19wrIIiqFgM" "#2LVD1EC5SYE" "#4GnLHR9NJ1w" "#5UMB9PJA70o"
   "#5ZcObnDRBXE" "#6PeHcAaKYg8" "#6Q0Ng7OTN9o" "#6qWtdTHQsTk" "#72U64E+0z6U" "#7Qwh+itD9r4" "#9Gee0ef8a+U"
   "#9KnNj-dyASg" "#9kj9vw8UShQ" "#9oyW8puiKeI" "#9up+EPhw1No" "#A9s2j8OioPQ" "#AvPNn0qx4WQ" "#BKPR3RZ5aO4"
   "#BWqcwjCozzI" "#Bf87AL6zWxU" "#CBkVZi9WhVo" "#CKlkvNngofQ" "#CWPkBm3EXQA" "#Dih+Odk+RC0" "#E8hDydLjsSs"
   "#EVECbTvBezo" "#Ec6R1zHrEmA" "#FBUEhH9tQ1A" "#FRoSjceDv10" "#FgnTiwwGSzk" "#GLtAhJ6E2io" "#IRMUFu+uG5s"
   "#Ijl+flgyR7Q" "#Im0qL0j9Ubg" "#IsC4R4bZFVU" "#J44idh9izZM" "#JJKY-BtQJLg" "#JzwpZOemDO8" "#KeDLkkp62Gg"
   "#MNtiJTDOPAU" "#MTuFeL9184E" "#MXhloJ6Iw3w" "#Ng8zEkGxDNs" "#NmKIfVxr2s0" "#NpZHgvSYgEA" "#PPX68fNToFM"
-  "#PRz7TdBGUI0" "#PcdNgERzCos" "#Prx62Z9TC9M" "#Ps0wAvYaa1E" "#Qta2bkstbFk" "#RFn39VCHjGY" "#RnieDDp5ge4"
-  "#TJpyGGP9YEY" "#UbHtTtGRplE" "#UxMg7iL4nRs" "#W-ZIlUXcrNA" "#XKt7w1MODFY" "#Y5s22M-qUDA" "#YIgtmrL+HLY"
-  "#Yub1MF58jfY" "#Z389vAm47Ys" "#ZIkYdfc5p1o" "#aGOWaEeg04I" "#aaP4dnR4q-0" "#b0H-n-tUk0U" "#cDcrvEG8j8k"
-  "#cFVyjHBpUUU" "#cdwAKBZLXjs" "#ciusPdJKjSU" "#ckTbKTX4KZg" "#d3SEIYTP6wc" "#dvGkONYMdJg" "#fY41qRGCvTM"
-  "#hvGZSIlA7lk" "#jM3NEJA11yw" "#kLnMR8oQ1MY" "#kMz4rbBxvjo" "#kTIDrDLzMv0" "#kozvHBNyxf0" "#lEU0TeUoGwI"
-  "#m35gtHuanXU" "#mPPGgjyJrCI" "#mt1yhLrXOMk" "#n9wYmNVt6S4" "#nScCT0OPU0o" "#ncjX9d3mc0M" "#oacDkQkinLo"
-  "#oaqdSJw+HVY" "#omimgG5itSs" "#pUm8t8xWhFg" "#pmmNM06rLqU" "#qlzgyG3s0RY" "#qug-eu8URpA" "#rmaZr-K8c+s"
+  "#PRz7TdBGUI0" "#PcdNgERzCos"
+  "#Prx62Z9TC9M" :ret :i32 :args ()
+  "#Ps0wAvYaa1E" "#Qta2bkstbFk" "#RFn39VCHjGY" "#RnieDDp5ge4" "#TJpyGGP9YEY" "#UbHtTtGRplE" "#UxMg7iL4nRs"
+  "#W-ZIlUXcrNA" "#XKt7w1MODFY" "#Y5s22M-qUDA" "#YIgtmrL+HLY" "#Yub1MF58jfY" "#Z389vAm47Ys"
+  "#ZIkYdfc5p1o" :ret :i32 :args ()
+  "#aGOWaEeg04I" "#aaP4dnR4q-0" "#b0H-n-tUk0U" "#cDcrvEG8j8k" "#cFVyjHBpUUU" "#cdwAKBZLXjs" "#ciusPdJKjSU"
+  "#ckTbKTX4KZg" "#d3SEIYTP6wc" "#dvGkONYMdJg" "#fY41qRGCvTM"
+  "#hvGZSIlA7lk" :ret :i32 :args ()
+  "#jM3NEJA11yw" "#kLnMR8oQ1MY" "#kMz4rbBxvjo" "#kTIDrDLzMv0" "#kozvHBNyxf0" "#lEU0TeUoGwI" "#m35gtHuanXU"
+  "#mPPGgjyJrCI"
+  "#mt1yhLrXOMk" :ret :i32 :args ()
+  "#n9wYmNVt6S4" "#nScCT0OPU0o" "#ncjX9d3mc0M" "#oacDkQkinLo" "#oaqdSJw+HVY" "#omimgG5itSs" "#pUm8t8xWhFg"
+  "#pmmNM06rLqU" "#qlzgyG3s0RY"
+  "#qug-eu8URpA" :ret :i32 :args ()
+  "#rmaZr-K8c+s" :ret :i32 :args ()
   "#sJAiB-6p55U" "#tTJ04SrBT8U" "#tWJPX2ycRMM" "#wDDAIxOeaqg" "#wQ44gBwBw44" "#wiv8+7ogrq0" "#xEQkSb2WJ7Y"
-  "#xNBSz8xrGdk" "#xQs62qCk1EI" "#y0VEHlxFQFs" "#yUVPfN-jRIU" "#yur+xPdWPAg" "#zNc9IkgawMI" "#zROtb46jTj4"
-  "#zn7PHGzzEyI" "Hmd2BeforeInitializeError0004" "Hmd2BeforeInitializeError002C"
-  "Hmd2BeforeInitializeError1002" "Hmd2BeforeInitializeError1003" "Hmd2BeforeInitializeMinusOne"
-  "Hmd2BeforeInitializeNotInitialized" "Hmd2BeforeInitializeParameterInvalid"
-  "Hmd2BeforeInitializeParameterNull" "Hmd2BeforeInitializeReprojectionNotInitialized"
-  "Hmd2BeforeInitializeValue0400" "Hmd2BeforeInitializeValue20000" "Hmd2BeforeInitializeZero"
-  "Hmd2CheckAllSixThenZero" "Hmd2CheckFirstAndThirdThenError1003" "Hmd2CheckFirstAndThirdThenZero"
-  "Hmd2CheckFirstThenError0004" "Hmd2CheckFirstThenError1002" "Hmd2CheckFirstThenError1003"
-  "Hmd2CheckFirstThenError1010" "Hmd2CheckFirstThenError800d0203" "Hmd2CheckFirstThenMinusOne"
-  "Hmd2CheckFirstThenParameterInvalid" "Hmd2CheckFirstThenZero" "Hmd2CheckFirstTwoThenError1002"
-  "Hmd2CheckFirstTwoThenError1003" "Hmd2CheckFirstTwoThenParameterInvalid" "Hmd2CheckSecondThenError002C"
-  "Hmd2CheckSecondThenError1002" "Hmd2CheckSecondThenInvalidHandle" "Hmd2CheckSecondThenParameterInvalid"
-  "Hmd2IndexZeroCheckSecondThenZero" "Hmd2SlotUpTo1CheckSecondThenError1002" "Hmd2SlotUpTo1ThenError1002"
-  "Hmd2SlotUpTo1ThenMinusOne" "Hmd2SlotUpTo2CheckSecondThenError002C" "Hmd2SlotUpTo2ThenError1002"
-  "Hmd2SlotUpTo2ThenError1003" "Hmd2SlotUpTo2ThenMinusOne" "Hmd2SlotUpTo3CheckSecondThirdThenZero"
-  "Hmd2WriteFourConstants" "Hmd2WriteSixHalvesThenInvalidHandle" "Hmd2WriteSize0x2000Align0x100"
-  "Hmd2WriteStateTwo" "Hmd2WriteTwelveHalvesThenInvalidHandle" "sceHmd2Close" "sceHmd2GazeActivateGazeTracking"
-  "sceHmd2GazeGetCalibrationData" "sceHmd2GazeGetCalibrationDataMaxSize" "sceHmd2GazeGetDeviceStatus"
-  "sceHmd2GazeGetEnabledEye" "sceHmd2GazeGetResult" "sceHmd2GazeGetResultForFoveatedRendering"
-  "sceHmd2GazeGetUserCalibrationStatus" "sceHmd2GazeInsertRawDataWithHandle"
-  "sceHmd2GazeObjectSelectionGetSelectedObject" "sceHmd2GazeObjectSelectionInitialize"
-  "sceHmd2GazeObjectSelectionQueryMemory" "sceHmd2GazeObjectSelectionTerminate" "sceHmd2GazeSetEnabledEye"
-  "sceHmd2GazeSetUserCalibrationData" "sceHmd2GazeSetUserCalibrationPoint" "sceHmd2GazeStartUserCalibration"
-  "sceHmd2GazeStopUserCalibration" "sceHmd2GetDeviceInformation" "sceHmd2GetDeviceInformationByHandle"
-  "sceHmd2GetFieldOfView" "sceHmd2GetFieldOfViewWithoutHandle" "sceHmd2Initialize"
-  "sceHmd2InternalBindDeviceWithUserId" "sceHmd2InternalClearTrackerFts" "sceHmd2InternalCrashReportClose"
-  "sceHmd2InternalCrashReportOpen" "sceHmd2InternalCreateSharedMemory" "sceHmd2InternalDecryptData"
-  "sceHmd2InternalDfuCheckAfterPvt" "sceHmd2InternalDfuClose" "sceHmd2InternalDfuGetStatus"
-  "sceHmd2InternalDfuGetUpdateStatus" "sceHmd2InternalDfuOpen" "sceHmd2InternalDfuSend"
-  "sceHmd2InternalDfuStart" "sceHmd2InternalGazeClose" "sceHmd2InternalGazeOpen"
-  "sceHmd2InternalGazeReadStatus" "sceHmd2InternalGazeStart" "sceHmd2InternalGazeStop"
-  "sceHmd2InternalGenDataClose" "sceHmd2InternalGenDataOpen" "sceHmd2InternalGenDataStart"
-  "sceHmd2InternalGenDataStop" "sceHmd2InternalGetDeviceId" "sceHmd2InternalGetDeviceInformation"
-  "sceHmd2InternalGetFakeLensSeparationDistance" "sceHmd2InternalGetFlipInfo" "sceHmd2InternalGetFwVersion"
-  "sceHmd2InternalGetMirroringMode" "sceHmd2InternalGetOpticalParam" "sceHmd2InternalGetRequiredPUPVersion"
-  "sceHmd2InternalGetSlamCommand" "sceHmd2InternalGetStatus" "sceHmd2InternalGetTrackerFtsData"
-  "sceHmd2InternalGetVr2dData" "sceHmd2InternalGetVrMode" "sceHmd2InternalImageClose"
-  "sceHmd2InternalImageCloseBySlot" "sceHmd2InternalImageGetAverageLuminance"
-  "sceHmd2InternalImageGetFrameData" "sceHmd2InternalImageGetMemoryLayout" "sceHmd2InternalImageOpen"
-  "sceHmd2InternalImageOpenBySlot" "sceHmd2InternalImageReadData" "sceHmd2InternalImageSetConfig"
-  "sceHmd2InternalImageSetConfigBySlot" "sceHmd2InternalImageStart" "sceHmd2InternalImageStart2"
-  "sceHmd2InternalImageStartBySlot" "sceHmd2InternalImageStop" "sceHmd2InternalImageStopBySlot"
-  "sceHmd2InternalIsCommonDlgMiniAppVr2d" "sceHmd2InternalIsCommonDlgVr2d" "sceHmd2InternalIsGameVr2d"
-  "sceHmd2InternalIsMiniAppVr2d" "sceHmd2InternalLedDetectorClose" "sceHmd2InternalLedDetectorCloseBySlot"
-  "sceHmd2InternalLedDetectorOpen" "sceHmd2InternalLedDetectorOpenBySlot"
-  "sceHmd2InternalLedDetectorSetIrCameraConfigBySlot" "sceHmd2InternalLedDetectorSetPriorityConfigBySlot"
-  "sceHmd2InternalLedDetectorStart" "sceHmd2InternalLedDetectorStartBySlot" "sceHmd2InternalLedDetectorStop"
-  "sceHmd2InternalLedDetectorStopBySlot" "sceHmd2InternalMapSharedMemory" "sceHmd2InternalOpen"
-  "sceHmd2InternalPowerEventInitialize" "sceHmd2InternalPushVr2dData"
-  "sceHmd2InternalRegisterVibrationCallback" "sceHmd2InternalRelocalizerClose"
-  "sceHmd2InternalRelocalizerGetVersion" "sceHmd2InternalRelocalizerOpen" "sceHmd2InternalRelocalizerReadData"
-  "sceHmd2InternalRelocalizerReadData2" "sceHmd2InternalRelocalizerReadDataAsync"
-  "sceHmd2InternalRelocalizerSetResultData" "sceHmd2InternalRelocalizerStart" "sceHmd2InternalRelocalizerStop"
-  "sceHmd2InternalResetViewPosition" "sceHmd2InternalSetBrightness" "sceHmd2InternalSetBudgetMode"
-  "sceHmd2InternalSetCameraSeeThroughMode" "sceHmd2InternalSetCameraSeeThroughParam"
-  "sceHmd2InternalSetDeviceConnection" "sceHmd2InternalSetFakeLensSeparationDistance"
-  "sceHmd2InternalSetForceIcon" "sceHmd2InternalSetHomeCalibration" "sceHmd2InternalSetPortConnection"
-  "sceHmd2InternalSetPortStatus" "sceHmd2InternalSetPositionResetIcon" "sceHmd2InternalSetPowerOff"
-  "sceHmd2InternalSetSidetone" "sceHmd2InternalSetSlamCommand" "sceHmd2InternalSetVibrationMode"
-  "sceHmd2InternalSetVirtualDisplaySize" "sceHmd2InternalSetVolume" "sceHmd2InternalSlamTraceClose"
-  "sceHmd2InternalSlamTraceOpen" "sceHmd2InternalSlamTraceStart" "sceHmd2InternalSlamTraceStop"
-  "sceHmd2InternalTrackingClose" "sceHmd2InternalTrackingOpen" "sceHmd2InternalTrackingReadData"
-  "sceHmd2InternalTrackingReadData2" "sceHmd2InternalTrackingStart" "sceHmd2InternalTrackingStop"
-  "sceHmd2InternalUnregisterVibrationCallback" "sceHmd2Open" "sceHmd2ReprojectionBeginFrame"
-  "sceHmd2ReprojectionClear" "sceHmd2ReprojectionClearUserEventEnd" "sceHmd2ReprojectionClearUserEventStart"
-  "sceHmd2ReprojectionDisableMirroring" "sceHmd2ReprojectionDisableVrMode" "sceHmd2ReprojectionEnableMirroring"
-  "sceHmd2ReprojectionEnableVrMode" "sceHmd2ReprojectionGetCurrentOutput"
+  "#xNBSz8xrGdk" "#xQs62qCk1EI"
+  "#y0VEHlxFQFs" :ret :i32 :args ()
+  "#yUVPfN-jRIU" "#yur+xPdWPAg" "#zNc9IkgawMI" "#zROtb46jTj4" "#zn7PHGzzEyI"
+  "Hmd2BeforeInitializeError0004" :ret :i32 :args ()
+  "Hmd2BeforeInitializeError002C" :ret :i32 :args ()
+  "Hmd2BeforeInitializeError1002" :ret :i32 :args ()
+  "Hmd2BeforeInitializeError1003" :ret :i32 :args ()
+  "Hmd2BeforeInitializeMinusOne" :ret :i32 :args ()
+  "Hmd2BeforeInitializeNotInitialized" :ret :i32 :args ()
+  "Hmd2BeforeInitializeParameterInvalid" :ret :i32 :args ()
+  "Hmd2BeforeInitializeParameterNull" :ret :i32 :args ()
+  "Hmd2BeforeInitializeReprojectionNotInitialized" :ret :i32 :args ()
+  "Hmd2BeforeInitializeValue0400" :ret :i32 :args ()
+  "Hmd2BeforeInitializeValue20000" :ret :i32 :args ()
+  "Hmd2BeforeInitializeZero" :ret :i32 :args ()
+  "Hmd2CheckAllSixThenZero" :ret :i32 :args ((a0 :addr) (a1 :addr) (a2 :addr) (a3 :addr) (a4 :addr) (a5 :addr))
+  "Hmd2CheckFirstAndThirdThenError1003" :ret :i32 :args ((a0 :addr) (a1 :addr) (a2 :addr))
+  "Hmd2CheckFirstAndThirdThenZero" :ret :i32 :args ((a0 :addr) (a1 :addr) (a2 :addr))
+  "Hmd2CheckFirstThenError0004" :ret :i32 :args ((a0 :addr))
+  "Hmd2CheckFirstThenError1002" :ret :i32 :args ((a0 :addr))
+  "Hmd2CheckFirstThenError1003" :ret :i32 :args ((a0 :addr))
+  "Hmd2CheckFirstThenError1010" :ret :i32 :args ((a0 :addr))
+  "Hmd2CheckFirstThenError800d0203" :ret :i32 :args ((a0 :addr))
+  "Hmd2CheckFirstThenMinusOne" :ret :i32 :args ((a0 :addr))
+  "Hmd2CheckFirstThenParameterInvalid" :ret :i32 :args ((a0 :addr))
+  "Hmd2CheckFirstThenZero" :ret :i32 :args ((a0 :addr))
+  "Hmd2CheckFirstTwoThenError1002" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "Hmd2CheckFirstTwoThenError1003" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "Hmd2CheckFirstTwoThenParameterInvalid" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "Hmd2CheckSecondThenError002C" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "Hmd2CheckSecondThenError1002" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "Hmd2CheckSecondThenInvalidHandle" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "Hmd2CheckSecondThenParameterInvalid" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "Hmd2IndexZeroCheckSecondThenZero" :ret :i32 :args ((a0 :u64) (a1 :addr))
+  "Hmd2SlotUpTo1CheckSecondThenError1002" :ret :i32 :args ((a0 :u64) (a1 :addr))
+  "Hmd2SlotUpTo1ThenError1002" :ret :i32 :args ((a0 :u64))
+  "Hmd2SlotUpTo1ThenMinusOne" :ret :i32 :args ((a0 :u64))
+  "Hmd2SlotUpTo2CheckSecondThenError002C" :ret :i32 :args ((a0 :u64) (a1 :addr))
+  "Hmd2SlotUpTo2ThenError1002" :ret :i32 :args ((a0 :u64))
+  "Hmd2SlotUpTo2ThenError1003" :ret :i32 :args ((a0 :u64))
+  "Hmd2SlotUpTo2ThenMinusOne" :ret :i32 :args ((a0 :u64))
+  "Hmd2SlotUpTo3CheckSecondThirdThenZero" :ret :i32 :args ((a0 :u64) (a1 :addr) (a2 :addr))
+  "Hmd2WriteFourConstants" :ret :i32 :args ((a0 :addr))
+  "Hmd2WriteSixHalvesThenInvalidHandle" :ret :i32 :args ((a0 :u64) (a1 :addr))
+  "Hmd2WriteSize0x2000Align0x100" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "Hmd2WriteStateTwo" :ret :i32 :args ((a0 :addr))
+  "Hmd2WriteTwelveHalvesThenInvalidHandle" :ret :i32 :args ((a0 :u64) (a1 :addr))
+  "sceHmd2Close" :ret :i32 :args ((handle :i32))
+  "sceHmd2GazeActivateGazeTracking" :ret :i32 :args ((mode :i32))
+  "sceHmd2GazeGetCalibrationData" :ret :i32 :args ((type :i32) (data :addr))
+  "sceHmd2GazeGetCalibrationDataMaxSize" :ret :i32 :args ((type :i32) (size :addr))
+  "sceHmd2GazeGetDeviceStatus" :ret :i32 :args ((status :addr))
+  "sceHmd2GazeGetEnabledEye" :ret :i32 :args ((a0 :addr))
+  "sceHmd2GazeGetResult" :ret :i32 :args ((param :addr) (result :addr))
+  "sceHmd2GazeGetResultForFoveatedRendering" :ret :i32 :args ((param :addr) (result :addr))
+  "sceHmd2GazeGetUserCalibrationStatus" :ret :i32 :args ((status :addr))
+  "sceHmd2GazeInsertRawDataWithHandle" :ret :i32 :args ((handle :i32) (data :addr))
+  "sceHmd2GazeObjectSelectionGetSelectedObject" :ret :i32 :args ((parameter :addr) (result :addr))
+  "sceHmd2GazeObjectSelectionInitialize" :ret :i32 :args ((parameter :addr))
+  "sceHmd2GazeObjectSelectionQueryMemory" :ret :i32 :args ((parameter :addr) (info :addr))
+  "sceHmd2GazeObjectSelectionTerminate" :ret :i32 :args ()
+  "sceHmd2GazeSetEnabledEye" :ret :i32 :args ((eye :i32))
+  "sceHmd2GazeSetUserCalibrationData" :ret :i32 :args ((data :addr))
+  "sceHmd2GazeSetUserCalibrationPoint"
+  "sceHmd2GazeStartUserCalibration" :ret :i32 :args ()
+  "sceHmd2GazeStopUserCalibration" :ret :i32 :args ()
+  "sceHmd2GetDeviceInformation" :ret :i32 :args ((info :addr))
+  "sceHmd2GetDeviceInformationByHandle" :ret :i32 :args ((handle :i32) (info :addr))
+  "sceHmd2GetFieldOfView" :ret :i32 :args ((handle :i32) (field-of-view :addr))
+  "sceHmd2GetFieldOfViewWithoutHandle" :ret :i32 :args ((field-of-view :addr))
+  "sceHmd2Initialize" :ret :i32 :args ((param :addr))
+  "sceHmd2InternalBindDeviceWithUserId" :ret :i32 :args ()
+  "sceHmd2InternalClearTrackerFts" :ret :i32 :args ()
+  "sceHmd2InternalCrashReportClose" :ret :i32 :args ()
+  "sceHmd2InternalCrashReportOpen" :ret :i32 :args ()
+  "sceHmd2InternalCreateSharedMemory" :ret :i32 :args ()
+  "sceHmd2InternalDecryptData" :ret :i32 :args ()
+  "sceHmd2InternalDfuCheckAfterPvt" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalDfuClose" :ret :i32 :args ()
+  "sceHmd2InternalDfuGetStatus" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalDfuGetUpdateStatus" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalDfuOpen" :ret :i32 :args ()
+  "sceHmd2InternalDfuSend" :ret :i32 :args ()
+  "sceHmd2InternalDfuStart" :ret :i32 :args ()
+  "sceHmd2InternalGazeClose" :ret :i32 :args ()
+  "sceHmd2InternalGazeOpen" :ret :i32 :args ()
+  "sceHmd2InternalGazeReadStatus" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalGazeStart" :ret :i32 :args ()
+  "sceHmd2InternalGazeStop" :ret :i32 :args ()
+  "sceHmd2InternalGenDataClose" :ret :i32 :args ()
+  "sceHmd2InternalGenDataOpen" :ret :i32 :args ()
+  "sceHmd2InternalGenDataStart" :ret :i32 :args ()
+  "sceHmd2InternalGenDataStop" :ret :i32 :args ()
+  "sceHmd2InternalGetDeviceId" :ret :i32 :args ()
+  "sceHmd2InternalGetDeviceInformation" :ret :i32 :args ()
+  "sceHmd2InternalGetFakeLensSeparationDistance" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalGetFlipInfo" :ret :i32 :args ()
+  "sceHmd2InternalGetFwVersion" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalGetMirroringMode" :ret :i32 :args ()
+  "sceHmd2InternalGetOpticalParam" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalGetRequiredPUPVersion" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalGetSlamCommand" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalGetStatus" :ret :i32 :args ()
+  "sceHmd2InternalGetTrackerFtsData" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalGetVr2dData" :ret :i32 :args ()
+  "sceHmd2InternalGetVrMode" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalImageClose" :ret :i32 :args ()
+  "sceHmd2InternalImageCloseBySlot" :ret :i32 :args ()
+  "sceHmd2InternalImageGetAverageLuminance" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "sceHmd2InternalImageGetFrameData" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "sceHmd2InternalImageGetMemoryLayout" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalImageOpen" :ret :i32 :args ()
+  "sceHmd2InternalImageOpenBySlot" :ret :i32 :args ()
+  "sceHmd2InternalImageReadData" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalImageSetConfig" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalImageSetConfigBySlot" :ret :i32 :args ((a0 :u64))
+  "sceHmd2InternalImageStart" :ret :i32 :args ()
+  "sceHmd2InternalImageStart2" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalImageStartBySlot" :ret :i32 :args ()
+  "sceHmd2InternalImageStop" :ret :i32 :args ()
+  "sceHmd2InternalImageStopBySlot" :ret :i32 :args ()
+  "sceHmd2InternalIsCommonDlgMiniAppVr2d" :ret :i32 :args ()
+  "sceHmd2InternalIsCommonDlgVr2d" :ret :i32 :args ()
+  "sceHmd2InternalIsGameVr2d" :ret :i32 :args ()
+  "sceHmd2InternalIsMiniAppVr2d" :ret :i32 :args ()
+  "sceHmd2InternalLedDetectorClose" :ret :i32 :args ()
+  "sceHmd2InternalLedDetectorCloseBySlot" :ret :i32 :args ()
+  "sceHmd2InternalLedDetectorOpen" :ret :i32 :args ()
+  "sceHmd2InternalLedDetectorOpenBySlot" :ret :i32 :args ()
+  "sceHmd2InternalLedDetectorSetIrCameraConfigBySlot" :ret :i32 :args ((a0 :u64))
+  "sceHmd2InternalLedDetectorSetPriorityConfigBySlot" :ret :i32 :args ((a0 :u64))
+  "sceHmd2InternalLedDetectorStart" :ret :i32 :args ()
+  "sceHmd2InternalLedDetectorStartBySlot" :ret :i32 :args ()
+  "sceHmd2InternalLedDetectorStop" :ret :i32 :args ()
+  "sceHmd2InternalLedDetectorStopBySlot" :ret :i32 :args ()
+  "sceHmd2InternalMapSharedMemory" :ret :i32 :args ()
+  "sceHmd2InternalOpen" :ret :i32 :args ()
+  "sceHmd2InternalPowerEventInitialize" :ret :i32 :args ()
+  "sceHmd2InternalPushVr2dData" :ret :i32 :args ((a0 :addr) (a1 :addr) (a2 :addr) (a3 :addr) (a4 :addr) (a5 :addr))
+  "sceHmd2InternalRegisterVibrationCallback" :ret :i32 :args ()
+  "sceHmd2InternalRelocalizerClose" :ret :i32 :args ()
+  "sceHmd2InternalRelocalizerGetVersion" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalRelocalizerOpen" :ret :i32 :args ()
+  "sceHmd2InternalRelocalizerReadData" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalRelocalizerReadData2" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalRelocalizerReadDataAsync" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalRelocalizerSetResultData" :ret :i32 :args ()
+  "sceHmd2InternalRelocalizerStart" :ret :i32 :args ()
+  "sceHmd2InternalRelocalizerStop" :ret :i32 :args ()
+  "sceHmd2InternalResetViewPosition" :ret :i32 :args ()
+  "sceHmd2InternalSetBrightness" :ret :i32 :args ()
+  "sceHmd2InternalSetBudgetMode" :ret :i32 :args ()
+  "sceHmd2InternalSetCameraSeeThroughMode" :ret :i32 :args ()
+  "sceHmd2InternalSetCameraSeeThroughParam" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalSetDeviceConnection" :ret :i32 :args ()
+  "sceHmd2InternalSetFakeLensSeparationDistance" :ret :i32 :args ()
+  "sceHmd2InternalSetForceIcon" :ret :i32 :args ()
+  "sceHmd2InternalSetHomeCalibration" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalSetPortConnection" :ret :i32 :args ()
+  "sceHmd2InternalSetPortStatus" :ret :i32 :args ()
+  "sceHmd2InternalSetPositionResetIcon" :ret :i32 :args ()
+  "sceHmd2InternalSetPowerOff" :ret :i32 :args ()
+  "sceHmd2InternalSetSidetone" :ret :i32 :args ()
+  "sceHmd2InternalSetSlamCommand" :ret :i32 :args ()
+  "sceHmd2InternalSetVibrationMode" :ret :i32 :args ()
+  "sceHmd2InternalSetVirtualDisplaySize" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalSetVolume" :ret :i32 :args ()
+  "sceHmd2InternalSlamTraceClose" :ret :i32 :args ()
+  "sceHmd2InternalSlamTraceOpen" :ret :i32 :args ()
+  "sceHmd2InternalSlamTraceStart" :ret :i32 :args ()
+  "sceHmd2InternalSlamTraceStop" :ret :i32 :args ()
+  "sceHmd2InternalTrackingClose" :ret :i32 :args ()
+  "sceHmd2InternalTrackingOpen" :ret :i32 :args ()
+  "sceHmd2InternalTrackingReadData" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalTrackingReadData2" :ret :i32 :args ((a0 :addr))
+  "sceHmd2InternalTrackingStart" :ret :i32 :args ()
+  "sceHmd2InternalTrackingStop" :ret :i32 :args ()
+  "sceHmd2InternalUnregisterVibrationCallback" :ret :i32 :args ()
+  "sceHmd2Open" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32) (param :addr))
+  "sceHmd2ReprojectionBeginFrame" :ret :i32 :args ((frame-id :u64))
+  "sceHmd2ReprojectionClear" :ret :i32 :args ()
+  "sceHmd2ReprojectionClearUserEventEnd" :ret :i32 :args ()
+  "sceHmd2ReprojectionClearUserEventStart" :ret :i32 :args ()
+  "sceHmd2ReprojectionDisableMirroring" :ret :i32 :args ()
+  "sceHmd2ReprojectionDisableVrMode" :ret :i32 :args ()
+  "sceHmd2ReprojectionEnableMirroring" :ret :i32 :args ((parameter :addr))
+  "sceHmd2ReprojectionEnableVrMode" :ret :i32 :args ((mode :u64))
+  "sceHmd2ReprojectionGetCurrentOutput" :ret :i32 :args ((output :addr))
   "sceHmd2ReprojectionGetMirroringDisplayBufferSizeAlign" "sceHmd2ReprojectionGetMirroringWorkMemorySizeAlign"
-  "sceHmd2ReprojectionGetPredictedDisplayTime" "sceHmd2ReprojectionGetStatus" "sceHmd2ReprojectionInitialize"
+  "sceHmd2ReprojectionGetPredictedDisplayTime" :ret :i32 :args ((frame-id :u64) (time :addr))
+  "sceHmd2ReprojectionGetStatus" :ret :i32 :args ((status :addr))
+  "sceHmd2ReprojectionInitialize" :ret :i32 :args ((parameter :addr) (reserved :addr))
   "sceHmd2ReprojectionQueryBufferSizeAlign" "sceHmd2ReprojectionQueryDisplayBufferSizeAlign"
-  "sceHmd2ReprojectionQuerySeeThroughBufferSizeAlign" "sceHmd2ReprojectionSeeThroughDraw"
-  "sceHmd2ReprojectionSeeThroughIC" "sceHmd2ReprojectionSet"
-  "sceHmd2ReprojectionSetAllowPositionalReprojection" "sceHmd2ReprojectionSetEventGpuEnd"
-  "sceHmd2ReprojectionSetEventGpuStart" "sceHmd2ReprojectionSetMirroringOption" "sceHmd2ReprojectionSetParam"
-  "sceHmd2ReprojectionSetParamWithBuffer" "sceHmd2ReprojectionSetRenderConfig" "sceHmd2ReprojectionSetTiming"
-  "sceHmd2ReprojectionSetUserEventEnd" "sceHmd2ReprojectionSetUserEventStart" "sceHmd2ReprojectionTerminate"
-  "sceHmd2ReprojectionVideoOutEq" "sceHmd2ReprojectionWaitShader" "sceHmd2RpeorjectionSetParam"
-  "sceHmd2SeeThroughCallbackGetPoseDataFunc" "sceHmd2SetFieldOfView" "sceHmd2SetIpdOffset"
-  "sceHmd2SetVibration" "sceHmd2Terminate")
+  "sceHmd2ReprojectionQuerySeeThroughBufferSizeAlign"
+  "sceHmd2ReprojectionSeeThroughDraw" :ret :i32 :args ()
+  "sceHmd2ReprojectionSeeThroughIC" :ret :i32 :args ()
+  "sceHmd2ReprojectionSet" :ret :i32 :args ()
+  "sceHmd2ReprojectionSetAllowPositionalReprojection" :ret :i32 :args ((mode :u8))
+  "sceHmd2ReprojectionSetEventGpuEnd" :ret :i32 :args ((queue :i64) (event-id :i32))
+  "sceHmd2ReprojectionSetEventGpuStart" :ret :i32 :args ((queue :i64) (event-id :i32))
+  "sceHmd2ReprojectionSetMirroringOption" :ret :i32 :args ((option :addr))
+  "sceHmd2ReprojectionSetParam" :ret :i32 :args ((buffer-set-id :u32) (frame-id :u64) (parameter :addr) (reserved :u64))
+  "sceHmd2ReprojectionSetParamWithBuffer" :ret :i32 :args ((buffer-set-id :u32) (frame-id :u64) (parameter :addr) (reserved :u64))
+  "sceHmd2ReprojectionSetRenderConfig" :ret :i32 :args ((flags :u64) (reserved :u64) (reserved2 :u64))
+  "sceHmd2ReprojectionSetTiming" :ret :i32 :args ((timing :i32))
+  "sceHmd2ReprojectionSetUserEventEnd" :ret :i32 :args ((queue :i64) (event-id :i32))
+  "sceHmd2ReprojectionSetUserEventStart" :ret :i32 :args ((queue :i64) (event-id :i32))
+  "sceHmd2ReprojectionTerminate" :ret :i32 :args ()
+  "sceHmd2ReprojectionVideoOutEq" :ret :i32 :args ()
+  "sceHmd2ReprojectionWaitShader" :ret :i32 :args ()
+  "sceHmd2RpeorjectionSetParam" :ret :i32 :args ()
+  "sceHmd2SeeThroughCallbackGetPoseDataFunc" :ret :i32 :args ()
+  "sceHmd2SetFieldOfView" :ret :i32 :args ((field-of-view :addr))
+  "sceHmd2SetIpdOffset" :ret :i32 :args ((enabled :u8) (offset :f32))
+  "sceHmd2SetVibration" :ret :i32 :args ((handle :i32) (level :u32))
+  "sceHmd2Terminate" :ret :i32 :args ())
 
-(defhle-todo "libSceHmdSetupDialog" "sceHmdSetupDialogClose" "sceHmdSetupDialogGetResult" "sceHmdSetupDialogGetStatus"
-  "sceHmdSetupDialogInitialize" "sceHmdSetupDialogOpen" "sceHmdSetupDialogTerminate"
-  "sceHmdSetupDialogUpdateStatus")
+(defhle-todo "libSceHmdSetupDialog"
+  "sceHmdSetupDialogClose" :ret :i32 :args ()
+  "sceHmdSetupDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceHmdSetupDialogGetStatus" :ret :i32 :args ()
+  "sceHmdSetupDialogInitialize" :ret :i32 :args ()
+  "sceHmdSetupDialogOpen" :ret :i32 :args ((param :addr))
+  "sceHmdSetupDialogTerminate" :ret :i32 :args ()
+  "sceHmdSetupDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceImeDialog" "sceImeDialogForTestFunction" "sceImeDialogForceClose" "sceImeDialogGetCurrentStarState"
-  "sceImeDialogGetPanelPositionAndForm" "sceImeDialogGetPanelSize" "sceImeDialogGetPanelSizeExtended"
-  "sceImeDialogInitInternal" "sceImeDialogInitInternalWithSubInfo" "sceImeDialogSetPanelPosition")
+(defhle-todo "libSceImeDialog"
+  "sceImeDialogForTestFunction" :ret :i32 :args ()
+  "sceImeDialogForceClose" :ret :i32 :args ()
+  "sceImeDialogGetCurrentStarState" :ret :i32 :args ((state :i64))
+  "sceImeDialogGetPanelPositionAndForm" :ret :i32 :args ((form :addr))
+  "sceImeDialogGetPanelSize" :ret :i32 :args ((param :addr) (width :addr) (height :addr))
+  "sceImeDialogGetPanelSizeExtended" :ret :i32 :args ((param :addr) (extended :addr) (width :addr) (height :addr))
+  "sceImeDialogInitInternal" :ret :i32 :args ((param :addr) (extended :addr))
+  "sceImeDialogInitInternalWithSubInfo" :ret :i32 :args ((param :addr) (extended :addr) (sub-info :addr))
+  "sceImeDialogSetPanelPosition" :ret :i32 :args ((a0 :i32) (a1 :i32)))
 
-(defhle-todo "libSceInvitationDialog" "sceInvitationDialogClose" "sceInvitationDialogGetResult" "sceInvitationDialogGetResultA_nid_postfix"
-  "sceInvitationDialogGetStatus_nid_postfix" "sceInvitationDialogInitialize" "sceInvitationDialogOpen"
-  "sceInvitationDialogOpenA_nid_postfix" "sceInvitationDialogTerminate" "sceInvitationDialogUpdateStatus")
+(defhle-todo "libSceInvitationDialog"
+  "sceInvitationDialogClose" :ret :i32 :args ()
+  "sceInvitationDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceInvitationDialogGetResultA_nid_postfix" "sceInvitationDialogGetStatus_nid_postfix"
+  "sceInvitationDialogInitialize" :ret :i32 :args ()
+  "sceInvitationDialogOpen" :ret :i32 :args ((param :addr))
+  "sceInvitationDialogOpenA_nid_postfix"
+  "sceInvitationDialogTerminate" :ret :i32 :args ()
+  "sceInvitationDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceJobManager" "ComputeHandlerEntry" "WorkerEntry" "_ZN3sce3Job10JobManager10initializeEPvmjjPKNS1_12ConfigParamsE"
-  "_ZN3sce3Job10JobManager10initializeEPvmjjjmPKNS1_12ConfigParamsE"
-  "_ZN3sce3Job10JobManager24setPersistentThreadCountEj"
-  "_ZN3sce3Job10JobManager27calculateRequiredMemorySizeEPKNS1_21MemorySizeQueryParamsE"
-  "_ZN3sce3Job10JobManager27getSequenceFactoryInterfaceENS1_8PriorityE"
-  "_ZN3sce3Job10JobManager34getUnifiedSequenceFactoryInterfaceENS1_8PriorityE"
-  "_ZN3sce3Job10JobManager8shutdownEv" "_ZN3sce3Job10JobManagerC1Ev" "_ZN3sce3Job10JobManagerC2Ev"
-  "_ZN3sce3Job10JobManagerD1Ev" "_ZN3sce3Job10JobManagerD2Ev")
+(defhle-todo "libSceJobManager"
+  "ComputeHandlerEntry" "WorkerEntry"
+  "_ZN3sce3Job10JobManager10initializeEPvmjjPKNS1_12ConfigParamsE" :ret :i32 :args ((self :addr) (memory :addr) (memory-size :u64) (workers :u32) (sequences :u32) (config :addr))
+  "_ZN3sce3Job10JobManager10initializeEPvmjjjmPKNS1_12ConfigParamsE" :ret :i32 :args ((self :addr) (memory :addr) (memory-size :u64) (workers :u32) (sequences :u32) (compute-sequences :u32) (compute-queue-mask :u64) (config :addr))
+  "_ZN3sce3Job10JobManager24setPersistentThreadCountEj" :ret :i32 :args ((self :addr) (count :u32))
+  "_ZN3sce3Job10JobManager27calculateRequiredMemorySizeEPKNS1_21MemorySizeQueryParamsE" :ret :u64 :args ((params :addr))
+  "_ZN3sce3Job10JobManager27getSequenceFactoryInterfaceENS1_8PriorityE" :ret :addr :args ((self :addr) (priority :u32))
+  "_ZN3sce3Job10JobManager34getUnifiedSequenceFactoryInterfaceENS1_8PriorityE" :ret :addr :args ((self :addr) (priority :u32))
+  "_ZN3sce3Job10JobManager8shutdownEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce3Job10JobManagerC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce3Job10JobManagerC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce3Job10JobManagerD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce3Job10JobManagerD2Ev" :ret :void :args ((self :addr)))
 
-(defhle-todo "libSceJpegDec" "sceJpegDecCreate" "sceJpegDecDecode" "sceJpegDecDecodeWithInputControl" "sceJpegDecDelete"
-  "sceJpegDecParseHeader" "sceJpegDecQueryMemorySize")
+(defhle-todo "libSceJpegDec"
+  "sceJpegDecCreate" :ret :i32 :args ((param :addr) (memory-address :addr) (memory-size :u32) (handle :addr))
+  "sceJpegDecDecode" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr))
+  "sceJpegDecDecodeWithInputControl" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr))
+  "sceJpegDecDelete" :ret :i32 :args ((handle :addr))
+  "sceJpegDecParseHeader" :ret :i32 :args ((param :addr) (image-info :addr))
+  "sceJpegDecQueryMemorySize" :ret :i32 :args ((param :addr)))
 
-(defhle-todo "libSceJpegEnc" "sceJpegEncCreate" "sceJpegEncDelete" "sceJpegEncEncode" "sceJpegEncQueryMemorySize")
+(defhle-todo "libSceJpegEnc"
+  "sceJpegEncCreate" :ret :i32 :args ((param :addr) (memory :addr) (memory-size :u32) (handle :addr))
+  "sceJpegEncDelete" :ret :i32 :args ((handle :addr))
+  "sceJpegEncEncode" :ret :i32 :args ((handle :addr) (param :addr) (output-info :addr))
+  "sceJpegEncQueryMemorySize" :ret :i32 :args ((param :addr)))
 
-(defhle-todo "libSceJpegParser" "#-0oLMyS3AcA" "#cT6Gbjt5xYE" "#v3aOHSEXfjo" "_ZN23sceMetadataReaderWriter10jpegParser18jpegParserFinalizeEv"
-  "_ZN23sceMetadataReaderWriter10jpegParser20jpegParserInitializeEv"
-  "_ZN23sceMetadataReaderWriter10jpegParser22jpegParserReadMetadataERKSsRKNS_8MetadataERS3_"
-  "_ZN23sceMetadataReaderWriter10jpegParser23jpegParserWriteMetadataERKSsRKNS_8MetadataE"
-  "_ZN23sceMetadataReaderWriter10jpegParser26jpegParserExtractThumbnailERKSsRNS_9ThumbnailE")
+(defhle-todo "libSceJpegParser"
+  "#-0oLMyS3AcA" "#cT6Gbjt5xYE"
+  "#v3aOHSEXfjo" :ret :i32 :args ((config :addr))
+  "_ZN23sceMetadataReaderWriter10jpegParser18jpegParserFinalizeEv" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter10jpegParser20jpegParserInitializeEv" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter10jpegParser22jpegParserReadMetadataERKSsRKNS_8MetadataERS3_" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter10jpegParser23jpegParserWriteMetadataERKSsRKNS_8MetadataE" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter10jpegParser26jpegParserExtractThumbnailERKSsRNS_9ThumbnailE" :ret :i32 :args ())
 
-(defhle-todo "libSceJson" "_ZN3sce4Json5Value10referValueERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE"
-  "_ZN3sce4Json5Value18serialize_internalERSbIcSt11char_traitsIcENS0_8StlAllocIcEEEPFiS7_PvES8_PS1_"
-  "_ZN3sce4Json5Value3setERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE"
-  "_ZN3sce4Json5Value3setERKSt3mapISbIcSt11char_traitsIcENS0_8StlAllocIcEEES1_St4lessIS7_ENS5_ISt4pairIS7_S1_EEEE"
-  "_ZN3sce4Json5Value3setERKSt4listIS1_NS0_8StlAllocIS1_EEE"
-  "_ZN3sce4Json5Value9serializeERSbIcSt11char_traitsIcENS0_8StlAllocIcEEE"
-  "_ZN3sce4Json5Value9serializeERSbIcSt11char_traitsIcENS0_8StlAllocIcEEEPFiS7_PvES8_"
-  "_ZN3sce4Json5Value9setParentEPKS1_" "_ZN3sce4Json5ValueC1ERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE"
-  "_ZN3sce4Json5ValueC1ERKSt3mapISbIcSt11char_traitsIcENS0_8StlAllocIcEEES1_St4lessIS7_ENS5_ISt4pairIS7_S1_EEEE"
-  "_ZN3sce4Json5ValueC1ERKSt4listIS1_NS0_8StlAllocIS1_EEE"
-  "_ZN3sce4Json5ValueC2ERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE"
-  "_ZN3sce4Json5ValueC2ERKSt3mapISbIcSt11char_traitsIcENS0_8StlAllocIcEEES1_St4lessIS7_ENS5_ISt4pairIS7_S1_EEEE"
-  "_ZN3sce4Json5ValueC2ERKSt4listIS1_NS0_8StlAllocIS1_EEE"
-  "_ZN3sce4Json6Parser10parseArrayERNS0_5ValueERNS0_11InputStreamEPS2_"
-  "_ZN3sce4Json6Parser10parseValueERNS0_5ValueERNS0_11InputStreamEPS2_"
-  "_ZN3sce4Json6Parser11parseNumberERNS0_5ValueERNS0_11InputStreamEPS2_"
-  "_ZN3sce4Json6Parser11parseObjectERNS0_5ValueERNS0_11InputStreamEPS2_"
-  "_ZN3sce4Json6Parser11parseStringERNS0_5ValueERNS0_11InputStreamEPS2_"
-  "_ZN3sce4Json6Parser11parseStringERSbIcSt11char_traitsIcENS0_8StlAllocIcEEERNS0_11InputStreamE"
-  "_ZN3sce4Json6Parser12parseQuadHexERNS0_11InputStreamE"
-  "_ZN3sce4Json6Parser14parseCodePointERSbIcSt11char_traitsIcENS0_8StlAllocIcEEERNS0_11InputStreamE"
-  "_ZN3sce4Json9RootParamC1Ev" "_ZN3sce4Json9RootParamC2Ev" "_ZN3sce4Json9RootParamD1Ev"
-  "_ZN3sce4Json9RootParamD2Ev" "_ZNK3sce4Json5Value7getRootEv"
-  "_ZNK3sce4Json5Value8getValueERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE"
-  "_ZNK3sce4Json5Value8toStringERSbIcSt11char_traitsIcENS0_8StlAllocIcEEE"
-  "_ZNK3sce4Json5ValueixERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE")
+(defhle-todo "libSceJson"
+  "_ZN3sce4Json5Value10referValueERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE" :ret :i32 :args ()
+  "_ZN3sce4Json5Value18serialize_internalERSbIcSt11char_traitsIcENS0_8StlAllocIcEEEPFiS7_PvES8_PS1_" :ret :i32 :args ()
+  "_ZN3sce4Json5Value3setERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE" :ret :i32 :args ()
+  "_ZN3sce4Json5Value3setERKSt3mapISbIcSt11char_traitsIcENS0_8StlAllocIcEEES1_St4lessIS7_ENS5_ISt4pairIS7_S1_EEEE" :ret :i32 :args ()
+  "_ZN3sce4Json5Value3setERKSt4listIS1_NS0_8StlAllocIS1_EEE" :ret :i32 :args ()
+  "_ZN3sce4Json5Value9serializeERSbIcSt11char_traitsIcENS0_8StlAllocIcEEE" :ret :i32 :args ()
+  "_ZN3sce4Json5Value9serializeERSbIcSt11char_traitsIcENS0_8StlAllocIcEEEPFiS7_PvES8_" :ret :i32 :args ()
+  "_ZN3sce4Json5Value9setParentEPKS1_" :ret :i32 :args ()
+  "_ZN3sce4Json5ValueC1ERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE" :ret :i32 :args ()
+  "_ZN3sce4Json5ValueC1ERKSt3mapISbIcSt11char_traitsIcENS0_8StlAllocIcEEES1_St4lessIS7_ENS5_ISt4pairIS7_S1_EEEE" :ret :i32 :args ()
+  "_ZN3sce4Json5ValueC1ERKSt4listIS1_NS0_8StlAllocIS1_EEE" :ret :i32 :args ()
+  "_ZN3sce4Json5ValueC2ERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE" :ret :i32 :args ()
+  "_ZN3sce4Json5ValueC2ERKSt3mapISbIcSt11char_traitsIcENS0_8StlAllocIcEEES1_St4lessIS7_ENS5_ISt4pairIS7_S1_EEEE" :ret :i32 :args ()
+  "_ZN3sce4Json5ValueC2ERKSt4listIS1_NS0_8StlAllocIS1_EEE" :ret :i32 :args ()
+  "_ZN3sce4Json6Parser10parseArrayERNS0_5ValueERNS0_11InputStreamEPS2_" :ret :i32 :args ()
+  "_ZN3sce4Json6Parser10parseValueERNS0_5ValueERNS0_11InputStreamEPS2_" :ret :i32 :args ()
+  "_ZN3sce4Json6Parser11parseNumberERNS0_5ValueERNS0_11InputStreamEPS2_" :ret :i32 :args ()
+  "_ZN3sce4Json6Parser11parseObjectERNS0_5ValueERNS0_11InputStreamEPS2_" :ret :i32 :args ()
+  "_ZN3sce4Json6Parser11parseStringERNS0_5ValueERNS0_11InputStreamEPS2_" :ret :i32 :args ()
+  "_ZN3sce4Json6Parser11parseStringERSbIcSt11char_traitsIcENS0_8StlAllocIcEEERNS0_11InputStreamE" :ret :i32 :args ()
+  "_ZN3sce4Json6Parser12parseQuadHexERNS0_11InputStreamE" :ret :i32 :args ()
+  "_ZN3sce4Json6Parser14parseCodePointERSbIcSt11char_traitsIcENS0_8StlAllocIcEEERNS0_11InputStreamE" :ret :i32 :args ()
+  "_ZN3sce4Json9RootParamC1Ev" :ret :i32 :args ()
+  "_ZN3sce4Json9RootParamC2Ev" :ret :i32 :args ()
+  "_ZN3sce4Json9RootParamD1Ev" :ret :i32 :args ()
+  "_ZN3sce4Json9RootParamD2Ev" :ret :i32 :args ()
+  "_ZNK3sce4Json5Value7getRootEv" :ret :i32 :args ()
+  "_ZNK3sce4Json5Value8getValueERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE" :ret :i32 :args ()
+  "_ZNK3sce4Json5Value8toStringERSbIcSt11char_traitsIcENS0_8StlAllocIcEEE" :ret :i32 :args ()
+  "_ZNK3sce4Json5ValueixERKSbIcSt11char_traitsIcENS0_8StlAllocIcEEE" :ret :i32 :args ())
 
-(defhle-todo "libSceJson2" "JsonMemAllocatorPureVirtual" "Read" "RttiAllocateMemory" "RttiDelete" "RttiDestroy" "RttiFreeMemory"
-  "RttiNotifyError" "SerializationSucceeded" "_ZN3sce4Json11Initializer10initializeEPKNS0_13InitParameterE"
-  "_ZN3sce4Json11Initializer24setAllocatorInfoCallBackEPFviNS0_9ValueTypeEPvES3_"
-  "_ZN3sce4Json11Initializer27setGlobalNullAccessCallBackEPFRKNS0_5ValueENS0_9ValueTypeEPS3_PvES7_"
-  "_ZN3sce4Json11Initializer27setGlobalNullAccessCallbackEPFRKNS0_5ValueENS0_9ValueTypeEPS3_PvES7_"
-  "_ZN3sce4Json11Initializer28setGlobalSpecialFloatHandlerEPFKNS0_5ValueENS0_12FunctionTypeEdPS3_PvPbES6_"
-  "_ZN3sce4Json11Initializer28setGlobalTypeMismatchHandlerEPFRKNS0_5ValueENS0_9ValueTypeEPS3_S6_PvES7_"
-  "_ZN3sce4Json11Initializer36setGlobalElementAccessFailureHandlerEPFviPKNS0_6StringEPKmPKNS0_5ValueES9_PvESA_"
-  "_ZN3sce4Json11Initializer9terminateEv" "_ZN3sce4Json11InitializerC2Ev" "_ZN3sce4Json11InitializerD2Ev"
-  "_ZN3sce4Json12MemAllocator11notifyErrorEimPv" "_ZN3sce4Json12MemAllocatorD0Ev"
-  "_ZN3sce4Json12MemAllocatorD1Ev"
-  "_ZN3sce4Json14InitParameter225setSpecialFloatFormatTypeENS0_22SpecialFloatFormatTypeE"
-  "_ZN3sce4Json14InitParameter2C2Ev" "_ZN3sce4Json17InitParameterRttiC1EPNS0_14AllocParamRttiEPvm"
-  "_ZN3sce4Json17InitParameterRttiC2EPNS0_14AllocParamRttiEPvm"
-  "_ZN3sce4Json18InitParameterRtti216setAllocatorRttiEPNS0_14AllocParamRttiEPv"
-  "_ZN3sce4Json19InternalInitializer19terminate_staticlibEv"
-  "_ZN3sce4Json19InternalInitializer20initialize_staticlibEPKNS0_13InitParameterENS1_10InitOptionE"
-  "_ZN3sce4Json19InternalInitializerC1Ev" "_ZN3sce4Json19InternalInitializerC2Ev"
-  "_ZN3sce4Json19InternalInitializerD1Ev" "_ZN3sce4Json19InternalInitializerD2Ev" "_ZN3sce4Json4FreeEPv"
-  "_ZN3sce4Json5Array10push_frontERKNS0_5ValueE" "_ZN3sce4Json5Array5clearEv"
-  "_ZN3sce4Json5Array5eraseERKNS1_8iteratorE" "_ZN3sce4Json5Array6insertERKNS1_8iteratorERKNS0_5ValueE"
-  "_ZN3sce4Json5Array8iterator7advanceEm" "_ZN3sce4Json5Array8iteratorC1ERKS2_"
-  "_ZN3sce4Json5Array8iteratorC1Ev" "_ZN3sce4Json5Array8iteratorC2ERKS2_" "_ZN3sce4Json5Array8iteratorC2Ev"
-  "_ZN3sce4Json5Array8iteratorD1Ev" "_ZN3sce4Json5Array8iteratorD2Ev" "_ZN3sce4Json5Array8iteratoraSERKS2_"
-  "_ZN3sce4Json5Array8iteratorppEi" "_ZN3sce4Json5Array8iteratorppEv" "_ZN3sce4Json5Array8pop_backEv"
-  "_ZN3sce4Json5Array9pop_frontEv" "_ZN3sce4Json5ArrayC1ERKS1_" "_ZN3sce4Json5ArrayC2ERKS1_"
-  "_ZN3sce4Json5ArrayC2Ev" "_ZN3sce4Json5ArrayD2Ev" "_ZN3sce4Json5ArrayaSERKS1_"
-  "_ZN3sce4Json5Value10referValueERKNS0_6StringE" "_ZN3sce4Json5Value10referValueEm"
-  "_ZN3sce4Json5Value11referStringEv" "_ZN3sce4Json5Value12referBooleanEv" "_ZN3sce4Json5Value12referIntegerEv"
-  "_ZN3sce4Json5Value13referUIntegerEv"
-  "_ZN3sce4Json5Value21setNullAccessCallBackEPFRKS1_NS0_9ValueTypeEPS2_PvES6_"
-  "_ZN3sce4Json5Value22setSpecialFloatHandlerEPFKS1_NS0_12FunctionTypeEdPS2_PvPbES5_"
-  "_ZN3sce4Json5Value22setTypeMismatchHandlerEPFRKS1_NS0_9ValueTypeEPS2_S5_PvES6_"
-  "_ZN3sce4Json5Value30setElementAccessFailureHandlerEPFviPKNS0_6StringEPKmPKS1_S8_PvES9_"
-  "_ZN3sce4Json5Value3setEPKc" "_ZN3sce4Json5Value3setERKNS0_5ArrayE" "_ZN3sce4Json5Value3setERKNS0_6ObjectE"
-  "_ZN3sce4Json5Value3setERKNS0_6StringE" "_ZN3sce4Json5Value3setERKS1_" "_ZN3sce4Json5Value3setEb"
-  "_ZN3sce4Json5Value3setEd" "_ZN3sce4Json5Value3setEl" "_ZN3sce4Json5Value3setEm"
-  "_ZN3sce4Json5Value4swapERS1_" "_ZN3sce4Json5Value5clearEv" "_ZN3sce4Json5Value9referRealEv"
-  "_ZN3sce4Json5Value9serializeEPFiRNS0_6StringEPvES4_"
-  "_ZN3sce4Json5Value9serializeERNS0_6StringEPFiS3_PvES4_" "_ZN3sce4Json5ValueC2ENS0_9ValueTypeE"
-  "_ZN3sce4Json5ValueC2EPKc" "_ZN3sce4Json5ValueC2ERKNS0_5ArrayE" "_ZN3sce4Json5ValueC2ERKNS0_6ObjectE"
-  "_ZN3sce4Json5ValueC2ERKNS0_6StringE" "_ZN3sce4Json5ValueC2ERKS1_" "_ZN3sce4Json5ValueC2Eb"
-  "_ZN3sce4Json5ValueC2Ed" "_ZN3sce4Json5ValueC2El" "_ZN3sce4Json5ValueC2Em" "_ZN3sce4Json5ValueC2Ev"
-  "_ZN3sce4Json5ValueD2Ev" "_ZN3sce4Json6MallocEm" "_ZN3sce4Json6Object4PairC1ERKNS0_6StringERKNS0_5ValueE"
-  "_ZN3sce4Json6Object4PairC1Ev" "_ZN3sce4Json6Object4PairC2ERKNS0_6StringERKNS0_5ValueE"
-  "_ZN3sce4Json6Object4PairC2Ev" "_ZN3sce4Json6Object4PairD1Ev" "_ZN3sce4Json6Object4PairD2Ev"
-  "_ZN3sce4Json6Object5eraseERKNS0_6StringE" "_ZN3sce4Json6Object6insertERKNS1_4PairE"
-  "_ZN3sce4Json6Object8iterator7advanceEm" "_ZN3sce4Json6Object8iteratorC1ERKS2_"
-  "_ZN3sce4Json6Object8iteratorC1Ev" "_ZN3sce4Json6Object8iteratorC2ERKS2_" "_ZN3sce4Json6Object8iteratorC2Ev"
-  "_ZN3sce4Json6Object8iteratorD2Ev" "_ZN3sce4Json6Object8iteratoraSERKS2_" "_ZN3sce4Json6Object8iteratorppEi"
-  "_ZN3sce4Json6ObjectC2ERKS1_" "_ZN3sce4Json6ObjectC2Ev" "_ZN3sce4Json6ObjectD2Ev"
-  "_ZN3sce4Json6Parser5parseERNS0_5ValueEPFiRcPvES5_" "_ZN3sce4Json6Parser5parseERNS0_5ValueEPKc"
-  "_ZN3sce4Json6String5clearEv" "_ZN3sce4Json6String6appendEPKc" "_ZN3sce4Json6String6appendEPKcm"
-  "_ZN3sce4Json6String6appendERKS1_" "_ZN3sce4Json6String6resizeEm" "_ZN3sce4Json6String7reserveEm"
-  "_ZN3sce4Json6StringC2EPKc" "_ZN3sce4Json6StringC2ERKS1_" "_ZN3sce4Json6StringC2Ev" "_ZN3sce4Json6StringD2Ev"
-  "_ZN3sce4Json6StringpLEPKc" "_ZN3sce4Json6StringpLEh" "_ZNK3sce4Json14InitParameter211getUserDataEv"
-  "_ZNK3sce4Json14InitParameter212getAllocatorEv" "_ZNK3sce4Json14InitParameter217getFileBufferSizeEv"
-  "_ZNK3sce4Json14InitParameter225getSpecialFloatFormatTypeEv" "_ZNK3sce4Json5Array3endEv"
-  "_ZNK3sce4Json5Array5beginEv" "_ZNK3sce4Json5Array5emptyEv" "_ZNK3sce4Json5Array5frontEv"
-  "_ZNK3sce4Json5Array8iteratordeEv" "_ZNK3sce4Json5Array8iteratorneERKS2_" "_ZNK3sce4Json5Array8iteratorptEv"
-  "_ZNK3sce4Json5Value8getValueERKNS0_6StringE" "_ZNK3sce4Json5Value8getValueEm"
-  "_ZNK3sce4Json5Value8toStringERNS0_6StringE" "_ZNK3sce4Json5ValuecvbEv"
-  "_ZNK3sce4Json5ValueixERKNS0_6StringE" "_ZNK3sce4Json6Object4findERKNS0_6StringE"
-  "_ZNK3sce4Json6Object5emptyEv" "_ZNK3sce4Json6Object8iteratoreqERKS2_" "_ZNK3sce4Json6Object8iteratorptEv"
-  "_ZNK3sce4Json6String2atEm" "_ZNK3sce4Json6String4findEPKcm" "_ZNK3sce4Json6String4findEPKcmm"
-  "_ZNK3sce4Json6String4findERKS1_m" "_ZNK3sce4Json6String4findEcm" "_ZNK3sce4Json6String4sizeEv"
-  "_ZNK3sce4Json6String5emptyEv" "_ZNK3sce4Json6String5rfindEPKcm" "_ZNK3sce4Json6String5rfindEPKcmm"
-  "_ZNK3sce4Json6String5rfindERKS1_m" "_ZNK3sce4Json6String5rfindEcm" "_ZNK3sce4Json6String6substrEmm"
-  "_ZNK3sce4Json6String7compareEPKc" "_ZNK3sce4Json6String7compareERKS1_" "_ZNK3sce4Json6String8capacityEv"
-  "_ZNK3sce4Json6StringeqEPKc" "_ZNK3sce4Json6StringeqERKS1_")
+(defhle-todo "libSceJson2"
+  "JsonMemAllocatorPureVirtual" "Read" "RttiAllocateMemory" "RttiDelete" "RttiDestroy" "RttiFreeMemory"
+  "RttiNotifyError" "SerializationSucceeded"
+  "_ZN3sce4Json11Initializer10initializeEPKNS0_13InitParameterE" :ret :i32 :args ((self :addr) (parameter :addr))
+  "_ZN3sce4Json11Initializer24setAllocatorInfoCallBackEPFviNS0_9ValueTypeEPvES3_" :ret :i32 :args ((a0 :addr) (a1 :addr) (a2 :addr))
+  "_ZN3sce4Json11Initializer27setGlobalNullAccessCallBackEPFRKNS0_5ValueENS0_9ValueTypeEPS3_PvES7_" :ret :i32 :args ((self :addr) (callback :addr) (context :addr))
+  "_ZN3sce4Json11Initializer27setGlobalNullAccessCallbackEPFRKNS0_5ValueENS0_9ValueTypeEPS3_PvES7_" :ret :i32 :args ((self :addr) (callback :addr) (context :addr))
+  "_ZN3sce4Json11Initializer28setGlobalSpecialFloatHandlerEPFKNS0_5ValueENS0_12FunctionTypeEdPS3_PvPbES6_" :ret :i32 :args ((self :addr) (callback :addr) (context :addr))
+  "_ZN3sce4Json11Initializer28setGlobalTypeMismatchHandlerEPFRKNS0_5ValueENS0_9ValueTypeEPS3_S6_PvES7_" :ret :i32 :args ((self :addr) (callback :addr) (context :addr))
+  "_ZN3sce4Json11Initializer36setGlobalElementAccessFailureHandlerEPFviPKNS0_6StringEPKmPKNS0_5ValueES9_PvESA_" :ret :i32 :args ((self :addr) (callback :addr) (context :addr))
+  "_ZN3sce4Json11Initializer9terminateEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce4Json11InitializerC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json11InitializerD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json12MemAllocator11notifyErrorEimPv" :ret :void :args ((self :addr) (error :i32) (size :usize) (user-data :addr))
+  "_ZN3sce4Json12MemAllocatorD0Ev" :ret :i32 :args ()
+  "_ZN3sce4Json12MemAllocatorD1Ev" :ret :void :args ((a0 :addr))
+  "_ZN3sce4Json14InitParameter225setSpecialFloatFormatTypeENS0_22SpecialFloatFormatTypeE" :ret :void :args ((self :addr) (type :i32))
+  "_ZN3sce4Json14InitParameter2C2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json17InitParameterRttiC1EPNS0_14AllocParamRttiEPvm" :ret :void :args ((self :addr) (alloc-param :addr) (user-data :addr) (file-buffer-size :usize))
+  "_ZN3sce4Json17InitParameterRttiC2EPNS0_14AllocParamRttiEPvm" :ret :void :args ((self :addr) (alloc-param :addr) (user-data :addr) (file-buffer-size :usize))
+  "_ZN3sce4Json18InitParameterRtti216setAllocatorRttiEPNS0_14AllocParamRttiEPv" :ret :void :args ((self :addr) (alloc-param :addr) (user-data :addr))
+  "_ZN3sce4Json19InternalInitializer19terminate_staticlibEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce4Json19InternalInitializer20initialize_staticlibEPKNS0_13InitParameterENS1_10InitOptionE" :ret :i32 :args ((self :addr) (parameter :addr) (option :i32))
+  "_ZN3sce4Json19InternalInitializerC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json19InternalInitializerC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json19InternalInitializerD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json19InternalInitializerD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json4FreeEPv" :ret :void :args ((memory :addr))
+  "_ZN3sce4Json5Array10push_frontERKNS0_5ValueE" :ret :void :args ((self :addr) (value :addr))
+  "_ZN3sce4Json5Array5clearEv" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5Array5eraseERKNS1_8iteratorE" :ret :addr :args ((result :addr) (self :addr) (position :addr))
+  "_ZN3sce4Json5Array6insertERKNS1_8iteratorERKNS0_5ValueE" :ret :addr :args ((result :addr) (self :addr) (position :addr) (value :addr))
+  "_ZN3sce4Json5Array8iterator7advanceEm" :ret :void :args ((self :addr) (count :usize))
+  "_ZN3sce4Json5Array8iteratorC1ERKS2_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5Array8iteratorC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5Array8iteratorC2ERKS2_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5Array8iteratorC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5Array8iteratorD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5Array8iteratorD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5Array8iteratoraSERKS2_" :ret :addr :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5Array8iteratorppEi" :ret :addr :args ((self :addr) (a1 :i32))
+  "_ZN3sce4Json5Array8iteratorppEv" :ret :addr :args ((self :addr))
+  "_ZN3sce4Json5Array8pop_backEv" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5Array9pop_frontEv" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5ArrayC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5ArrayC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5ArrayC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5ArrayD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5ArrayaSERKS1_" :ret :addr :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5Value10referValueERKNS0_6StringE" :ret :addr :args ((self :addr) (key :addr))
+  "_ZN3sce4Json5Value10referValueEm" :ret :addr :args ((self :addr) (index :usize))
+  "_ZN3sce4Json5Value11referStringEv" :ret :addr :args ((self :addr))
+  "_ZN3sce4Json5Value12referBooleanEv" :ret :addr :args ((self :addr))
+  "_ZN3sce4Json5Value12referIntegerEv" :ret :addr :args ((self :addr))
+  "_ZN3sce4Json5Value13referUIntegerEv" :ret :addr :args ((self :addr))
+  "_ZN3sce4Json5Value21setNullAccessCallBackEPFRKS1_NS0_9ValueTypeEPS2_PvES6_" :ret :i32 :args ((self :addr) (callback :addr) (context :addr))
+  "_ZN3sce4Json5Value22setSpecialFloatHandlerEPFKS1_NS0_12FunctionTypeEdPS2_PvPbES5_" :ret :i32 :args ((self :addr) (handler :addr) (context :addr))
+  "_ZN3sce4Json5Value22setTypeMismatchHandlerEPFRKS1_NS0_9ValueTypeEPS2_S5_PvES6_" :ret :i32 :args ((self :addr) (handler :addr) (context :addr))
+  "_ZN3sce4Json5Value30setElementAccessFailureHandlerEPFviPKNS0_6StringEPKmPKS1_S8_PvES9_" :ret :i32 :args ((self :addr) (handler :addr) (context :addr))
+  "_ZN3sce4Json5Value3setEPKc" :ret :void :args ((self :addr) (text :addr))
+  "_ZN3sce4Json5Value3setERKNS0_5ArrayE" :ret :void :args ((self :addr) (array :addr))
+  "_ZN3sce4Json5Value3setERKNS0_6ObjectE" :ret :void :args ((self :addr) (object :addr))
+  "_ZN3sce4Json5Value3setERKNS0_6StringE" :ret :void :args ((self :addr) (text :addr))
+  "_ZN3sce4Json5Value3setERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5Value3setEb" :ret :void :args ((self :addr) (value :bool))
+  "_ZN3sce4Json5Value3setEd" :ret :void :args ((self :addr) (value :f64))
+  "_ZN3sce4Json5Value3setEl" :ret :void :args ((self :addr) (value :i64))
+  "_ZN3sce4Json5Value3setEm" :ret :void :args ((self :addr) (value :u64))
+  "_ZN3sce4Json5Value4swapERS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5Value5clearEv" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5Value9referRealEv" :ret :addr :args ((self :addr))
+  "_ZN3sce4Json5Value9serializeEPFiRNS0_6StringEPvES4_" :ret :i32 :args ((self :addr) (callback :addr) (context :addr))
+  "_ZN3sce4Json5Value9serializeERNS0_6StringEPFiS3_PvES4_" :ret :i32 :args ((self :addr) (output :addr) (callback :addr) (context :addr))
+  "_ZN3sce4Json5ValueC2ENS0_9ValueTypeE" :ret :void :args ((self :addr) (type :i32))
+  "_ZN3sce4Json5ValueC2EPKc" :ret :void :args ((self :addr) (text :addr))
+  "_ZN3sce4Json5ValueC2ERKNS0_5ArrayE" :ret :void :args ((self :addr) (array :addr))
+  "_ZN3sce4Json5ValueC2ERKNS0_6ObjectE" :ret :void :args ((self :addr) (object :addr))
+  "_ZN3sce4Json5ValueC2ERKNS0_6StringE" :ret :void :args ((self :addr) (text :addr))
+  "_ZN3sce4Json5ValueC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json5ValueC2Eb" :ret :void :args ((self :addr) (value :bool))
+  "_ZN3sce4Json5ValueC2Ed" :ret :void :args ((self :addr) (value :f64))
+  "_ZN3sce4Json5ValueC2El" :ret :void :args ((self :addr) (value :i64))
+  "_ZN3sce4Json5ValueC2Em" :ret :void :args ((self :addr) (value :u64))
+  "_ZN3sce4Json5ValueC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json5ValueD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6MallocEm" :ret :addr :args ((size :usize))
+  "_ZN3sce4Json6Object4PairC1ERKNS0_6StringERKNS0_5ValueE" :ret :void :args ((self :addr) (key :addr) (value :addr))
+  "_ZN3sce4Json6Object4PairC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6Object4PairC2ERKNS0_6StringERKNS0_5ValueE" :ret :void :args ((self :addr) (key :addr) (value :addr))
+  "_ZN3sce4Json6Object4PairC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6Object4PairD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6Object4PairD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6Object5eraseERKNS0_6StringE" :ret :void :args ((self :addr) (key :addr))
+  "_ZN3sce4Json6Object6insertERKNS1_4PairE" :ret :addr :args ((result :addr) (self :addr) (pair :addr))
+  "_ZN3sce4Json6Object8iterator7advanceEm" :ret :void :args ((self :addr) (count :usize))
+  "_ZN3sce4Json6Object8iteratorC1ERKS2_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json6Object8iteratorC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6Object8iteratorC2ERKS2_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json6Object8iteratorC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6Object8iteratorD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6Object8iteratoraSERKS2_" :ret :addr :args ((self :addr) (other :addr))
+  "_ZN3sce4Json6Object8iteratorppEi" :ret :addr :args ((self :addr) (a1 :i32))
+  "_ZN3sce4Json6ObjectC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json6ObjectC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6ObjectD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6Parser5parseERNS0_5ValueEPFiRcPvES5_" :ret :i32 :args ((out :addr) (read :addr) (context :addr))
+  "_ZN3sce4Json6Parser5parseERNS0_5ValueEPKc" :ret :i32 :args ((out :addr) (path :addr))
+  "_ZN3sce4Json6String5clearEv" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6String6appendEPKc" :ret :addr :args ((self :addr) (text :addr))
+  "_ZN3sce4Json6String6appendEPKcm" :ret :addr :args ((self :addr) (text :addr) (length :usize))
+  "_ZN3sce4Json6String6appendERKS1_" :ret :addr :args ((self :addr) (other :addr))
+  "_ZN3sce4Json6String6resizeEm" :ret :void :args ((self :addr) (count :usize))
+  "_ZN3sce4Json6String7reserveEm" :ret :void :args ((self :addr) (capacity :usize))
+  "_ZN3sce4Json6StringC2EPKc" :ret :void :args ((self :addr) (text :addr))
+  "_ZN3sce4Json6StringC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce4Json6StringC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6StringD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce4Json6StringpLEPKc" :ret :addr :args ((self :addr) (text :addr))
+  "_ZN3sce4Json6StringpLEh" :ret :addr :args ((self :addr) (ch :u8))
+  "_ZNK3sce4Json14InitParameter211getUserDataEv" :ret :addr :args ((self :addr))
+  "_ZNK3sce4Json14InitParameter212getAllocatorEv" :ret :addr :args ((self :addr))
+  "_ZNK3sce4Json14InitParameter217getFileBufferSizeEv" :ret :usize :args ((self :addr))
+  "_ZNK3sce4Json14InitParameter225getSpecialFloatFormatTypeEv" :ret :i32 :args ((self :addr))
+  "_ZNK3sce4Json5Array3endEv" :ret :addr :args ((result :addr) (self :addr))
+  "_ZNK3sce4Json5Array5beginEv" :ret :addr :args ((result :addr) (self :addr))
+  "_ZNK3sce4Json5Array5emptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce4Json5Array5frontEv" :ret :addr :args ((self :addr))
+  "_ZNK3sce4Json5Array8iteratordeEv" :ret :addr :args ((self :addr))
+  "_ZNK3sce4Json5Array8iteratorneERKS2_" :ret :bool :args ((self :addr) (other :addr))
+  "_ZNK3sce4Json5Array8iteratorptEv" :ret :addr :args ((self :addr))
+  "_ZNK3sce4Json5Value8getValueERKNS0_6StringE" :ret :addr :args ((self :addr) (key :addr))
+  "_ZNK3sce4Json5Value8getValueEm" :ret :addr :args ((self :addr) (index :usize))
+  "_ZNK3sce4Json5Value8toStringERNS0_6StringE" :ret :void :args ((self :addr) (out :addr))
+  "_ZNK3sce4Json5ValuecvbEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce4Json5ValueixERKNS0_6StringE" :ret :addr :args ((self :addr) (key :addr))
+  "_ZNK3sce4Json6Object4findERKNS0_6StringE" :ret :addr :args ((result :addr) (self :addr) (key :addr))
+  "_ZNK3sce4Json6Object5emptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce4Json6Object8iteratoreqERKS2_" :ret :bool :args ((self :addr) (other :addr))
+  "_ZNK3sce4Json6Object8iteratorptEv" :ret :addr :args ((self :addr))
+  "_ZNK3sce4Json6String2atEm" :ret :i8 :args ((self :addr) (index :usize))
+  "_ZNK3sce4Json6String4findEPKcm" :ret :usize :args ((self :addr) (needle :addr) (position :usize))
+  "_ZNK3sce4Json6String4findEPKcmm" :ret :usize :args ((self :addr) (needle :addr) (position :usize) (count :usize))
+  "_ZNK3sce4Json6String4findERKS1_m" :ret :usize :args ((self :addr) (needle :addr) (position :usize))
+  "_ZNK3sce4Json6String4findEcm" :ret :usize :args ((self :addr) (character :i8) (position :usize))
+  "_ZNK3sce4Json6String4sizeEv" :ret :usize :args ((self :addr))
+  "_ZNK3sce4Json6String5emptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce4Json6String5rfindEPKcm" :ret :usize :args ((self :addr) (needle :addr) (position :usize))
+  "_ZNK3sce4Json6String5rfindEPKcmm" :ret :usize :args ((self :addr) (needle :addr) (position :usize) (count :usize))
+  "_ZNK3sce4Json6String5rfindERKS1_m" :ret :usize :args ((self :addr) (needle :addr) (position :usize))
+  "_ZNK3sce4Json6String5rfindEcm" :ret :usize :args ((self :addr) (character :i8) (position :usize))
+  "_ZNK3sce4Json6String6substrEmm" :ret :addr :args ((result :addr) (self :addr) (position :usize) (length :usize))
+  "_ZNK3sce4Json6String7compareEPKc" :ret :i32 :args ((self :addr) (text :addr))
+  "_ZNK3sce4Json6String7compareERKS1_" :ret :i32 :args ((self :addr) (other :addr))
+  "_ZNK3sce4Json6String8capacityEv" :ret :usize :args ((self :addr))
+  "_ZNK3sce4Json6StringeqEPKc" :ret :bool :args ((self :addr) (text :addr))
+  "_ZNK3sce4Json6StringeqERKS1_" :ret :bool :args ((self :addr) (other :addr)))
 
-(defhle-todo "libSceKeyboard" "#l76jptHfizM" "sceDbgKeyboardClose" "sceDbgKeyboardGetHandle" "sceDbgKeyboardGetKey2Char"
-  "sceDbgKeyboardInit" "sceDbgKeyboardOpen" "sceDbgKeyboardRead" "sceDbgKeyboardReadState" "sceKeyboardClose"
-  "sceKeyboardConnectPort" "sceKeyboardDebugGetDeviceId" "sceKeyboardDeviceOpen" "sceKeyboardDisconnectAll"
-  "sceKeyboardDisconnectDevice" "sceKeyboardDisconnectPort" "sceKeyboardGetConnection"
-  "sceKeyboardGetDeviceInfo" "sceKeyboardGetHandle" "sceKeyboardGetKey2Char" "sceKeyboardInit"
-  "sceKeyboardMbusInit" "sceKeyboardOpen" "sceKeyboardPadEmulateClose" "sceKeyboardPadEmulateOpen"
-  "sceKeyboardRead" "sceKeyboardReadState" "sceKeyboardSetProcessFocus" "sceKeyboardSetProcessPrivilege")
+(defhle-todo "libSceKeyboard"
+  "#l76jptHfizM" :ret :i32 :args ()
+  "sceDbgKeyboardClose" :ret :i32 :args ((handle :i32))
+  "sceDbgKeyboardGetHandle" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32))
+  "sceDbgKeyboardGetKey2Char" :ret :i32 :args ((handle :i32) (arrange :i32) (led :u8) (modifier-key :u8) (key-code :u16) (char-data :addr))
+  "sceDbgKeyboardInit" :ret :i32 :args ()
+  "sceDbgKeyboardOpen" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32) (param :addr))
+  "sceDbgKeyboardRead" :ret :i32 :args ((handle :i32) (data :addr) (num :i32))
+  "sceDbgKeyboardReadState" :ret :i32 :args ((handle :i32) (data :addr))
+  "sceKeyboardClose" :ret :i32 :args ((handle :i32))
+  "sceKeyboardConnectPort" :ret :i32 :args ((first :i32) (second :i32))
+  "sceKeyboardDebugGetDeviceId" :ret :i32 :args ((handle :i32) (device-id :addr))
+  "sceKeyboardDeviceOpen" :ret :i32 :args ((device-id :u64) (index :i32) (options :u32))
+  "sceKeyboardDisconnectAll" :ret :i32 :args ()
+  "sceKeyboardDisconnectDevice" :ret :i32 :args ((device-id :i32))
+  "sceKeyboardDisconnectPort" :ret :i32 :args ((first :i32) (second :i32))
+  "sceKeyboardGetConnection" :ret :i32 :args ((handle :i32) (connected :addr))
+  "sceKeyboardGetDeviceInfo" :ret :i32 :args ((device-id :i32) (info :addr))
+  "sceKeyboardGetHandle" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32))
+  "sceKeyboardGetKey2Char" :ret :i32 :args ((handle :i32) (arrange :i32) (led :u8) (modifier-key :u8) (key-code :u16) (char-data :addr))
+  "sceKeyboardInit" :ret :i32 :args ()
+  "sceKeyboardMbusInit" :ret :i32 :args ()
+  "sceKeyboardOpen" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32) (param :addr))
+  "sceKeyboardPadEmulateClose" :ret :i32 :args ()
+  "sceKeyboardPadEmulateOpen" :ret :i32 :args ((param :addr))
+  "sceKeyboardRead" :ret :i32 :args ((handle :i32) (data :addr) (num :i32))
+  "sceKeyboardReadState" :ret :i32 :args ((handle :i32) (data :addr))
+  "sceKeyboardSetProcessFocus" :ret :i32 :args ((focus :addr))
+  "sceKeyboardSetProcessPrivilege" :ret :i32 :args ((privilege :u8)))
 
-(defhle-todo "libSceLibcInternal" "#+5IOQncui3c" "#+RuThw5axA4" "#+Uuj++A+I14" "#+hjXHfvy1Mg" "#+i81FtUCarA" "#+uPwCGfmJHs" "#+yrOX7MgVlk"
-  "#-+RKa3As0gE" "#-1G1iE3KyGI" "#-Bl9-SZ2noc" "#-amctzWbEtw" "#-m2YPwVCwJQ" "#-m7FIvSBbMM" "#-syPONaWjqw"
-  "#0AeC+qCELEA" "#0F08WOP8G3s" "#0FKwlv9iH1c" "#0OjBJZd9VeM" "#0TADyPWrobI" "#0UPU3kvxWb0" "#0bGGr4zLE3w"
-  "#0fkFA3za2N8" "#0il9qdo6fhs" "#0j1jspKbuFk" "#0jk9oqKd2Gw" "#0r8rbw2SFqk" "#0sHarDG9BY4" "#10VcrHqHAlw"
-  "#13xzrgS8N4o" "#18rLbEV-NQs" "#1LvbNeZZJ-o" "#1TaQLyPDJEY" "#1ZMchlkvNNQ" "#1dY2KJfkgMM" "#1eEXfeW6wrI"
-  "#1eVdDzPtzD4" "#1gYJIrfHxkQ" "#1kIpmZX1jw8" "#1kvQkOSaaVo" "#1nZ4Xfnyp38" "#1vo6qqqa9F4" "#20cUk0qX9zo"
-  "#27Z-Cx1jbkU" "#2BmJdX269kI" "#2Lvc7KWtErs" "#2Olt9gqOauQ" "#2PoQu-K2qXk" "#2YCDWkuFEy8" "#2aSk2ruCP0E"
-  "#2bfL3yIBi5k" "#2fxdcyt5tGs" "#2mb8FYgER+E" "#2w+4Mo2DPro" "#3+VwUA8-QPI" "#34mi8lteNTs" "#3M20pLo9Gdk"
-  "#3cW6MrkCKt0" "#4+oswXtp7PQ" "#4GbIwW5u5us" "#4MHgRGOKOXY" "#4fPIrH+z+E4" "#4hiQK82QuLc" "#4rrOHCHAV1w"
-  "#57mMrw0l-40" "#5BQIjX7Y5YU" "#5FoE+V3Aj0c" "#5L5Aft+9nZU" "#5afBJmEfUQI" "#5bQqdR3hTZw" "#5r801ZWiJJI"
-  "#5sfbtNAdt-M" "#64180GwMVro" "#64pqofAwJEg" "#66AuqgLnsQE" "#6F1JfiING18" "#6JcY5RDA4jY" "#6NCOqr3cD74"
-  "#6QU40olMkOM" "#6RGkooTERsE" "#6S8jzWWGcWo" "#6ZDv6ZusiFg" "#6aEkwkEOGRg" "#6b3KIjPD33k" "#6hV3y21d59k"
-  "#6sAaleB7Zgk" "#6vYXzFD-mrk" "#6yplvTHbxpE" "#6zg3ziZ4Qis" "#7NQGsY7VY3c" "#7VPIYFpwU2A" "#7VRfkz22vPk"
-  "#7ZmeGHyM6ew" "#7glioH0t9HM" "#7lCihI18N9I" "#7oio2Gs1GNk" "#7ruwcMCJVGI" "#81uX7PzrtG8" "#84wIPnwBGiU"
-  "#8NVUcufbklM" "#8PJ9qmklj2c" "#8pXCeme0FC4" "#94ZLp2+AOq0" "#95MaQlRbfC8" "#9G32u5RRYxE" "#9HILqEoh24E"
-  "#9S960jA8tB0" "#9TfGnN6xq-U" "#9Vyfb-I-9xw" "#9pPbNXw5N9E" "#A0PftWMfrhk" "#ABFE75lbcDc" "#AdYYKgtPlqg"
-  "#AjkxQBlsOOY" "#AnE9WWbyWkM" "#Az3tTyAy380" "#BNZq-mRvDS8" "#BbJ4naWZeRw" "#BcbHFSrcg3Y" "#BloPUt1HCH0"
-  "#BuxsERsopss" "#CClObiVHzDY" "#CDm+TUClE7E" "#CKlZ-H-D1CE" "#CiD6-BPDZrA" "#CjzjU2nFUWw" "#Cp9ksNOeun8"
-  "#D0lUMKU+ELI" "#Dc4ZMWmPMl8" "#EYZJsnX58DE" "#Ea+awuQ5Bm8" "#EeBQ7253LkE" "#ElKI+ReiehU" "#FOsY+JAyXow"
-  "#Fg4w+h9wAMA" "#Fr7j8dMsy4s" "#G1zcPUEvY7U" "#G9LB1YD5-xc" "#GG6441JdYkA" "#GGoH7e6SZSY" "#GGqIV4cjzzI"
-  "#GLxD5v2uMHw" "#GS1AvxBwVgY" "#GSAXi4F1SlM" "#Gav1Xt1Ce+c" "#H+T2VJ91dds" "#H7-7Z3ixv-w" "#HQbgeUdQyyw"
-  "#HSkPyRyFFHQ" "#HeBwePMtuFs" "#Hg1im-rUeHc" "#HmcMLz3cPkM" "#HpAlvhNKb2Y" "#HpCeP12cuNY" "#I-e7Dxo087A"
-  "#I2UzwkwwEPs" "#I5jcbATyIWo" "#IAEl1Ta7yVU" "#ImblNB7fVVU" "#IuFImJ5+kTk" "#J-0I2PtiZc4" "#JJ-mkOhdook"
-  "#JOj6qfc4VLs" "#JWplGh2O0Rs" "#JXzQGOtumdM" "#JsZjB3TnZ8A" "#K-5mtupQZ4g" "#KNNNbyRieqQ" "#KaZ3xf5c9Vc"
-  "#Kbe+LHOer9o" "#KheIhkaSrlA" "#Krt-A7EnHHs" "#KwJ5V3D0v3A" "#Ky+C-qbKcX0" "#L2YaHYQdmHw" "#LAEVU8cBSh4"
-  "#LDbKkgI-TZg" "#LLssoYjMOow" "#LxKs-IGDsFU" "#M0n7l76UVyE" "#MAalgQhejPc" "#MB1VCygerRU" "#MQJQCxbLfM0"
-  "#MSSvHmcbs3g" "#MYCRRmc7cDA" "#Mniutm2JL2M" "#Mo6K-pUyNhI" "#MuACiCSA8-s" "#MwAySqTo+-M" "#N1VqUWz2OEI"
-  "#N5nZ3wQw+Vc" "#NJtKruu9qOs" "#NQ81EZ7CL6w" "#NdeDffcZ-30" "#NeiFvKblpZM" "#Nmezc1Lh7TQ" "#Nt6eyVKm+Z4"
-  "#NtqD4Q0vUUI" "#OM0FnA7Tldk" "#OWO5cpNw3NA" "#OY5mqEBxP+8" "#Oeo9tUbzW7s" "#OypvNf3Uq3c" "#Ozk+Z6QnlTY"
-  "#P0383AW3Y9A" "#PBbZjsL6nfc" "#PJ2UDX9Tvwg" "#PJW+-O4pj6I" "#PSAw7g1DD24" "#PjH5dZGfQHQ" "#Q-8lQCGMj4g"
-  "#Q0VsWTapQ4M" "#QGSIlqfIU2c" "#QJJ-4Dgm8YQ" "#QTgRx1NTp6o" "#QXJCcrXoqpU" "#QZ9YgTk+yrE" "#QfPuSqhub7o"
-  "#Qi5fpNt5+T0" "#QxmSHBCuKTk" "#R2QKo3hBLkw" "#R5nRbLQT3oI" "#RB3ratfpZDc" "#RNmYVYlZvv8" "#RP7ijkGGx50"
-  "#RV6sGVpYa-o" "#Re3Lpk8mwEo" "#ReK9U6EUWuU" "#RnqlvEmvkdw" "#SYFNsz9K2rs" "#Sc0lXhQG5Ko" "#ShlQcYrzRF8"
-  "#SlG1FN-y0N0" "#SmtBNDda5qU" "#So6gSmJMYDs" "#Sopthb9ztZI" "#StJaKYTRdUE" "#Suc8W0QPxjw" "#TDhjx3nyaoU"
-  "#TEtyeXjcZ0w" "#TKYsv0jdvRw" "#TPq0HfoACeI" "#TRn3cMU4mjY" "#TuhGCIxgLvA" "#U4JP-R+-70c" "#UM6rGQxnEMg"
-  "#UQPicLg8Sx8" "#Utj8Sh5L0jE" "#V2FICbvPa+s" "#V62E2Q8bJVY" "#V94pLruduLg" "#VHBnRBxBg5E" "#VKdXFE7ualw"
-  "#VNaqectsZNs" "#VPcTGA-LwSo" "#VrWUXy1gqn8" "#VsJCpXqMPJU" "#W5k0jlyBpgM" "#WAPkmrXx2o8" "#WDKzMM-uuLE"
-  "#WMw8eIs0kjM" "#WXOoCK+kqwY" "#WiUy3dEtCOQ" "#WkAsdy5CUAo" "#WoCt9o2SYHw" "#Wut42WAe7Rw" "#X69UlAXF-Oc"
-  "#X9D8WWSG3As" "#XAk7W3NcpTY" "#XD9FmX1mavU" "#XDm4jTtoEbo" "#XFh0C66aEms" "#XOgjMgZ3fjo" "#Xk7IZcfHDD8"
-  "#XqbpfYmAZB4" "#XyJPhPqpzMw" "#Y3hBU5FYmhM" "#YGPopdkhujM" "#YXVCU6PdgZk" "#Yc2gZRtDeNQ" "#YsZuwZrJZlU"
-  "#ZO3a6HfALTQ" "#Zbaaq-d70ms" "#Zn44KZgJtWY" "#Zxe-nQMgxHM" "#Zz-RfDtowlo" "#a6yvHMSqsV0" "#aC9OWBGjvxA"
-  "#aD-iqbVlHmQ" "#aHDdLa7jA1U" "#aLYyS4Kx6rQ" "#aOK5ucXO-5g" "#b1LciG4lUUk" "#b2na0Dzd5j8" "#b9QSruV4nnc"
-  "#bBGvmspg3Xs" "#bF2uVCqVhBY" "#bGuDd3kWVKQ" "#bTQcNwRc8hE" "#bWHwovVFfqc" "#bY9Y0J3GGbA" "#bZ+lKHGvOr8"
-  "#bZ0oEGQUKO8" "#banNSumaAZ0" "#bhfgrK+MZdk" "#bleKr8lOLr8" "#bwVJf3kat9c" "#cG5hQhjFGog" "#cWaCDW+Dc9U"
-  "#cXL+LN0lSwc" "#ckFrsyD2830" "#cnNz2ftNwEU" "#d-MOtyu8GAk" "#d2u38zs4Pe8" "#dHs7ndrQBiI" "#dP5zwQ2Yc8g"
-  "#dU8Q2yzFNQg" "#dXy+lFOiaQA" "#dep6W2Ix35s" "#djNkrJKTb6Q" "#dmHEVUqDYGw" "#dsJKehuajH4" "#dsQ5Xwhl9no"
-  "#e3shgCIZxRc" "#eLB2+1+mVvg" "#eWMGI7B7Lyc" "#eZfFLyWCkvg" "#ej+44l1PjjY" "#entYnoIu+fc" "#eoW60zcLT8Q"
-  "#f+1EaDVL5C4" "#f1ZGLUnQGgo" "#f9LVyN8Ky8g" "#fFnht9SPed8" "#fIskTFX9p68" "#fPxypibz2MY" "#fXUuZEw7C24"
+(defhle-todo "libSceLibcInternal"
+  "#+5IOQncui3c" "#+RuThw5axA4" "#+Uuj++A+I14" "#+hjXHfvy1Mg" "#+i81FtUCarA"
+  "#+uPwCGfmJHs" :ret :i32 :args ((self :addr) (state :addr) (first1 :addr) (last1 :addr) (mid1 :addr) (first2 :addr) (last2 :addr) (mid2 :addr))
+  "#+yrOX7MgVlk" "#-+RKa3As0gE" "#-1G1iE3KyGI" "#-Bl9-SZ2noc" "#-amctzWbEtw" "#-m2YPwVCwJQ" "#-m7FIvSBbMM"
+  "#-syPONaWjqw" "#0AeC+qCELEA" "#0F08WOP8G3s"
+  "#0FKwlv9iH1c" :ret :i32 :args ((self :addr) (state :addr) (first1 :addr) (last1 :addr) (mid1 :addr) (first2 :addr) (last2 :addr) (mid2 :addr))
+  "#0OjBJZd9VeM" "#0TADyPWrobI" "#0UPU3kvxWb0" "#0bGGr4zLE3w" "#0fkFA3za2N8" "#0il9qdo6fhs" "#0j1jspKbuFk"
+  "#0jk9oqKd2Gw" "#0r8rbw2SFqk" "#0sHarDG9BY4" "#10VcrHqHAlw" "#13xzrgS8N4o" "#18rLbEV-NQs"
+  "#1LvbNeZZJ-o" :ret :void :args ((self :addr) (locinfo :addr) (is-default :bool))
+  "#1TaQLyPDJEY" "#1ZMchlkvNNQ" "#1dY2KJfkgMM" "#1eEXfeW6wrI"
+  "#1eVdDzPtzD4" :ret :void :args ((self :addr) (references :usize))
+  "#1gYJIrfHxkQ" "#1kIpmZX1jw8" "#1kvQkOSaaVo"
+  "#1nZ4Xfnyp38" :ret :addr :args ()
+  "#1vo6qqqa9F4" "#20cUk0qX9zo" "#27Z-Cx1jbkU" "#2BmJdX269kI" "#2Lvc7KWtErs" "#2Olt9gqOauQ" "#2PoQu-K2qXk"
+  "#2YCDWkuFEy8" "#2aSk2ruCP0E" "#2bfL3yIBi5k" "#2fxdcyt5tGs" "#2mb8FYgER+E"
+  "#2w+4Mo2DPro" :ret :addr :args ((self :addr) (first :addr) (last :addr))
+  "#3+VwUA8-QPI" :ret :addr :args ((result :addr) (self :addr))
+  "#34mi8lteNTs" "#3M20pLo9Gdk" "#3cW6MrkCKt0" "#4+oswXtp7PQ" "#4GbIwW5u5us" "#4MHgRGOKOXY" "#4fPIrH+z+E4"
+  "#4hiQK82QuLc" "#4rrOHCHAV1w" "#57mMrw0l-40" "#5BQIjX7Y5YU" "#5FoE+V3Aj0c" "#5L5Aft+9nZU" "#5afBJmEfUQI"
+  "#5bQqdR3hTZw" "#5r801ZWiJJI" "#5sfbtNAdt-M" "#64180GwMVro" "#64pqofAwJEg" "#66AuqgLnsQE" "#6F1JfiING18"
+  "#6JcY5RDA4jY" "#6NCOqr3cD74" "#6QU40olMkOM" "#6RGkooTERsE" "#6S8jzWWGcWo" "#6ZDv6ZusiFg" "#6aEkwkEOGRg"
+  "#6b3KIjPD33k" "#6hV3y21d59k" "#6sAaleB7Zgk" "#6vYXzFD-mrk" "#6yplvTHbxpE" "#6zg3ziZ4Qis" "#7NQGsY7VY3c"
+  "#7VPIYFpwU2A" "#7VRfkz22vPk" "#7ZmeGHyM6ew"
+  "#7glioH0t9HM" :ret :addr :args ((self :addr) (first :addr) (last :addr))
+  "#7lCihI18N9I" "#7oio2Gs1GNk" "#7ruwcMCJVGI" "#81uX7PzrtG8" "#84wIPnwBGiU" "#8NVUcufbklM" "#8PJ9qmklj2c"
+  "#8pXCeme0FC4" "#94ZLp2+AOq0" "#95MaQlRbfC8" "#9G32u5RRYxE" "#9HILqEoh24E" "#9S960jA8tB0" "#9TfGnN6xq-U"
+  "#9Vyfb-I-9xw" :ret :bool :args ((self :addr))
+  "#9pPbNXw5N9E" "#A0PftWMfrhk" "#ABFE75lbcDc" "#AdYYKgtPlqg" "#AjkxQBlsOOY" "#AnE9WWbyWkM"
+  "#Az3tTyAy380" :ret :f64 :args ((x :f64))
+  "#BNZq-mRvDS8" "#BbJ4naWZeRw" "#BcbHFSrcg3Y" "#BloPUt1HCH0" "#BuxsERsopss" "#CClObiVHzDY"
+  "#CDm+TUClE7E" :ret :void :args ((self :addr) (locinfo :addr) (references :usize) (is-default :bool))
+  "#CKlZ-H-D1CE" "#CiD6-BPDZrA" "#CjzjU2nFUWw" "#Cp9ksNOeun8" "#D0lUMKU+ELI" "#Dc4ZMWmPMl8" "#EYZJsnX58DE"
+  "#Ea+awuQ5Bm8" "#EeBQ7253LkE" "#ElKI+ReiehU" "#FOsY+JAyXow" "#Fg4w+h9wAMA" "#Fr7j8dMsy4s" "#G1zcPUEvY7U"
+  "#G9LB1YD5-xc"
+  "#GG6441JdYkA" :ret :i32 :args ()
+  "#GGoH7e6SZSY" "#GGqIV4cjzzI" "#GLxD5v2uMHw" "#GS1AvxBwVgY" "#GSAXi4F1SlM" "#Gav1Xt1Ce+c" "#H+T2VJ91dds"
+  "#H7-7Z3ixv-w" :ret :void :args ((pad :addr) (name-arg :addr) (attr-slot :addr) (thread :addr))
+  "#HQbgeUdQyyw" "#HSkPyRyFFHQ" "#HeBwePMtuFs" "#Hg1im-rUeHc" "#HmcMLz3cPkM" "#HpAlvhNKb2Y" "#HpCeP12cuNY"
+  "#I-e7Dxo087A" "#I2UzwkwwEPs" "#I5jcbATyIWo" "#IAEl1Ta7yVU" "#ImblNB7fVVU" "#IuFImJ5+kTk" "#J-0I2PtiZc4"
+  "#JJ-mkOhdook" "#JOj6qfc4VLs"
+  "#JWplGh2O0Rs" :ret :addr :args ((result :addr) (self :addr))
+  "#JXzQGOtumdM" :ret :i8 :args ((self :addr))
+  "#JsZjB3TnZ8A" "#K-5mtupQZ4g"
+  "#KNNNbyRieqQ" :ret :i32 :args ((table :addr))
+  "#KaZ3xf5c9Vc" "#Kbe+LHOer9o" "#KheIhkaSrlA" "#Krt-A7EnHHs" "#KwJ5V3D0v3A" "#Ky+C-qbKcX0"
+  "#L2YaHYQdmHw" :ret :f32 :args ((x :f32))
+  "#LAEVU8cBSh4" "#LDbKkgI-TZg" "#LLssoYjMOow" "#LxKs-IGDsFU" "#M0n7l76UVyE" "#MAalgQhejPc" "#MB1VCygerRU"
+  "#MQJQCxbLfM0" "#MSSvHmcbs3g" "#MYCRRmc7cDA" "#Mniutm2JL2M"
+  "#Mo6K-pUyNhI" :ret :i32 :args ((self :addr))
+  "#MuACiCSA8-s" "#MwAySqTo+-M" "#N1VqUWz2OEI" "#N5nZ3wQw+Vc" "#NJtKruu9qOs"
+  "#NQ81EZ7CL6w" :ret :bool :args ((self :addr))
+  "#NdeDffcZ-30" "#NeiFvKblpZM" "#Nmezc1Lh7TQ" "#Nt6eyVKm+Z4" "#NtqD4Q0vUUI" "#OM0FnA7Tldk" "#OWO5cpNw3NA"
+  "#OY5mqEBxP+8" "#Oeo9tUbzW7s" "#OypvNf3Uq3c" "#Ozk+Z6QnlTY" "#P0383AW3Y9A"
+  "#PBbZjsL6nfc" :ret :void :args ((pad :addr) (name-arg :addr) (thread :addr))
+  "#PJ2UDX9Tvwg" :ret :i32 :args ((self :addr) (state :addr) (first1 :addr) (last1 :addr) (mid1 :addr) (first2 :addr) (last2 :addr) (mid2 :addr))
+  "#PJW+-O4pj6I" "#PSAw7g1DD24" "#PjH5dZGfQHQ" "#Q-8lQCGMj4g" "#Q0VsWTapQ4M"
+  "#QGSIlqfIU2c" :ret :i8 :args ((self :addr))
+  "#QJJ-4Dgm8YQ" "#QTgRx1NTp6o" "#QXJCcrXoqpU"
+  "#QZ9YgTk+yrE" :ret :i32 :args ()
+  "#QfPuSqhub7o" "#Qi5fpNt5+T0"
+  "#QxmSHBCuKTk" :ret :u64 :args ((str :addr) (endptr :addr) (base :i32))
+  "#R2QKo3hBLkw" "#R5nRbLQT3oI" "#RB3ratfpZDc" "#RNmYVYlZvv8" "#RP7ijkGGx50" "#RV6sGVpYa-o" "#Re3Lpk8mwEo"
+  "#ReK9U6EUWuU" "#RnqlvEmvkdw" "#SYFNsz9K2rs" "#Sc0lXhQG5Ko" "#ShlQcYrzRF8" "#SlG1FN-y0N0" "#SmtBNDda5qU"
+  "#So6gSmJMYDs" "#Sopthb9ztZI" "#StJaKYTRdUE" "#Suc8W0QPxjw" "#TDhjx3nyaoU"
+  "#TEtyeXjcZ0w" :ret :void :args ((self :addr) (references :usize))
+  "#TKYsv0jdvRw" "#TPq0HfoACeI" "#TRn3cMU4mjY"
+  "#TuhGCIxgLvA" :ret :void :args ((self :addr))
+  "#U4JP-R+-70c" "#UM6rGQxnEMg" "#UQPicLg8Sx8" "#Utj8Sh5L0jE" "#V2FICbvPa+s" "#V62E2Q8bJVY" "#V94pLruduLg"
+  "#VHBnRBxBg5E" "#VKdXFE7ualw" "#VNaqectsZNs" "#VPcTGA-LwSo" "#VrWUXy1gqn8" "#VsJCpXqMPJU" "#W5k0jlyBpgM"
+  "#WAPkmrXx2o8" "#WDKzMM-uuLE" "#WMw8eIs0kjM"
+  "#WXOoCK+kqwY" :ret :i8 :args ((self :addr) (character :i8))
+  "#WiUy3dEtCOQ" "#WkAsdy5CUAo" "#WoCt9o2SYHw"
+  "#Wut42WAe7Rw" :ret :addr :args ((message :addr) (path1 :addr) (path2 :addr) (code :u8))
+  "#X69UlAXF-Oc" "#X9D8WWSG3As" "#XAk7W3NcpTY" "#XD9FmX1mavU" "#XDm4jTtoEbo" "#XFh0C66aEms" "#XOgjMgZ3fjo"
+  "#Xk7IZcfHDD8" "#XqbpfYmAZB4" "#XyJPhPqpzMw" "#Y3hBU5FYmhM" "#YGPopdkhujM" "#YXVCU6PdgZk" "#Yc2gZRtDeNQ"
+  "#YsZuwZrJZlU" "#ZO3a6HfALTQ" "#Zbaaq-d70ms" "#Zn44KZgJtWY" "#Zxe-nQMgxHM" "#Zz-RfDtowlo" "#a6yvHMSqsV0"
+  "#aC9OWBGjvxA" "#aD-iqbVlHmQ" "#aHDdLa7jA1U" "#aLYyS4Kx6rQ" "#aOK5ucXO-5g" "#b1LciG4lUUk" "#b2na0Dzd5j8"
+  "#b9QSruV4nnc" "#bBGvmspg3Xs"
+  "#bF2uVCqVhBY" :ret :usize :args ((facet :addr) (locale :addr))
+  "#bGuDd3kWVKQ" :ret :i32 :args ()
+  "#bTQcNwRc8hE" "#bWHwovVFfqc" "#bY9Y0J3GGbA" "#bZ+lKHGvOr8" "#bZ0oEGQUKO8" "#banNSumaAZ0" "#bhfgrK+MZdk"
+  "#bleKr8lOLr8" "#bwVJf3kat9c" "#cG5hQhjFGog" "#cWaCDW+Dc9U" "#cXL+LN0lSwc" "#ckFrsyD2830"
+  "#cnNz2ftNwEU" :ret :addr :args ((result :addr) (self :addr))
+  "#d-MOtyu8GAk" "#d2u38zs4Pe8" "#dHs7ndrQBiI" "#dP5zwQ2Yc8g" "#dU8Q2yzFNQg" "#dXy+lFOiaQA" "#dep6W2Ix35s"
+  "#djNkrJKTb6Q" "#dmHEVUqDYGw" "#dsJKehuajH4" "#dsQ5Xwhl9no" "#e3shgCIZxRc" "#eLB2+1+mVvg" "#eWMGI7B7Lyc"
+  "#eZfFLyWCkvg" "#ej+44l1PjjY" "#entYnoIu+fc"
+  "#eoW60zcLT8Q" :ret :i32 :args ((self :addr) (state :addr) (first1 :addr) (last1 :addr) (mid1 :addr) (first2 :addr) (last2 :addr) (mid2 :addr))
+  "#f+1EaDVL5C4" "#f1ZGLUnQGgo"
+  "#f9LVyN8Ky8g" :ret :i32 :args ()
+  "#fFnht9SPed8" :ret :void :args ((self :addr))
+  "#fIskTFX9p68"
+  "#fPxypibz2MY" :ret :i32 :args ((str :addr))
+  "#fXUuZEw7C24" :ret :addr :args ((result :addr) (self :addr))
   "#ffnhh0HcxJ4" "#fjHAU8OSaW8" "#fkFGlPdquqI" "#gOxGOQmSVU0" "#gRw4XrztJ4Q" "#gVTWlvyBSIc" "#gYlF567r3-A"
   "#goLVqD-eiIY" "#gozsp4urvq8" "#h+c9OSfCAEg" "#h-a7+0UuK7Q" "#hVQgfGhJz3U" "#hnGhTkIDFHg" "#i-7v8+UGglc"
   "#i180MNC9p4c" "#iCoD0EOIbTM" "#iHILAmwYRGY" "#iO5AOflrTaA" "#iQiT26+ZGnA" "#iTODM3uXS2s" "#iWNC2tkDgxw"
   "#iWtXRduTjHA" "#iZCHNahj++4" "#ig4VDIRc21Q" "#izmoTISVoF8" "#j9LU8GsuEGw" "#jFSmlgyyEUg" "#jIvWFH24Bjw"
   "#jZmLD-ASDto" "#jerxcj2Xnbg" "#jfr41GGp2jA" "#jyXTVnmlJD4" "#k8zgjeBmpVY" "#kAay0hfgDJs" "#kJmdxo4uM+8"
-  "#kVvGL9aF5gg" "#ki5SQPsB4m4" "#klWxQ2nKAHY" "#krshE4JAE6M" "#kvqg376KsJo" "#kwp-0uidHpw" "#kxXCvcat1cM"
-  "#kzWL2iOsv0E" "#l7OtvplI42U" "#lTTrDj5OIwQ" "#leSFwTZZuE4" "#lrQSsTRMMr4" "#lzK3uL1rWJY" "#m2lChTx-9tM"
-  "#m4kEqv7eGVY" "#m6rjfL4aMcA" "#m6uU37-b27s" "#m7qAgircaZY" "#mAwXCpkWaYc" "#mDIHE-aaRaI" "#mU88GYCirhI"
-  "#mbGmSOLXgN0" "#mdYczJb+bb0" "#mmq9OwwYx74" "#mnq3tbhCs34" "#my9ujasm6-0" "#mzRlAVX65hQ" "#n-3HFZvDwBw"
-  "#n8onIBR4Qdk" "#n9-NJEULZ-0" "#nRf0VQ++OEw" "#nWfZplDjbxQ" "#nbTAoMwiO38" "#nc6OsiDx630" "#nftirmo6hBg"
-  "#nk+0yTWvoRE" "#nvSsAW7tcX8" "#o1Ez0fsXvhI" "#oDtGxrzLXMU" "#oYMRgkQHoJM" "#oi3kpQPqpMY" "#olsoiZsezkk"
-  "#oly3wSwEJ2A" "#ozLi0i4r6ds" "#p8-44cVeO84" "#pDFe-IgbTPg" "#pMWnITHysPc" "#pN02FS5SPgg" "#pS-t9AJblSM"
-  "#pSQz254t3ug" "#pyBabUesXN4" "#q05IXuNA2NE" "#qEob3o53s2M" "#qMXslRdZVj4" "#qkuA-unH7PU" "#r1W-NtOi6E8"
-  "#rNYLEsL7M0k" "#rRmMX83UL1E" "#raRgiuQfvWk" "#rh7L-TliPoc" "#riBxNiKLvI0" "#rme+Po9yI5M" "#roztnFEs5Es"
-  "#rrqNi95bhMs" "#rsS5cBMihAM" "#s1EM2NdPf0Y" "#s2zG12AYKTg" "#sTaUDDnGOpE" "#saSUnPWLq9E" "#sb2vivqtLS0"
-  "#sqWytnhYdEg" "#t6egllDqQ2M" "#tCihLs4UJxQ" "#tJU-ttrsXsk" "#tPsGA6EzNKA" "#to7GggwECZU" "#uODuM76vS4U"
-  "#uROsAczW6OU" "#uVOxy7dQTFc" "#uWZBRxLAvEg" "#uXj-oWD2334" "#uhnb6dnXOnc" "#uiRALKOdAZk" "#upwSZWmYwqE"
-  "#uqLGWOX7-YE" "#vCLVhOcdQMY" "#vIJPARS8imE" "#vW-nnV62ea4" "#vbgCuYKySLI" "#vu0B+BGlol4" "#vvA7HtdtWnY"
-  "#vwMx2NhWdLw" "#w9NzCYAjEpQ" "#w9fCz0pbHdw" "#wAcnCK2HCeI" "#wEU8oFtBXT8" "#wUCRGap1j0U" "#wUqJ0psUjDo"
+  "#kVvGL9aF5gg" "#ki5SQPsB4m4"
+  "#klWxQ2nKAHY" :ret :i8 :args ((self :addr))
+  "#krshE4JAE6M" "#kvqg376KsJo" "#kwp-0uidHpw" "#kxXCvcat1cM" "#kzWL2iOsv0E" "#l7OtvplI42U" "#lTTrDj5OIwQ"
+  "#leSFwTZZuE4" "#lrQSsTRMMr4" "#lzK3uL1rWJY" "#m2lChTx-9tM" "#m4kEqv7eGVY"
+  "#m6rjfL4aMcA" :ret :i32 :args ((self :addr) (state :addr) (first :addr) (last :addr) (count :usize))
+  "#m6uU37-b27s" "#m7qAgircaZY" "#mAwXCpkWaYc" "#mDIHE-aaRaI" "#mU88GYCirhI" "#mbGmSOLXgN0" "#mdYczJb+bb0"
+  "#mmq9OwwYx74"
+  "#mnq3tbhCs34" :ret :i8 :args ((self :addr) (character :i8))
+  "#my9ujasm6-0" "#mzRlAVX65hQ" "#n-3HFZvDwBw" "#n8onIBR4Qdk" "#n9-NJEULZ-0"
+  "#nRf0VQ++OEw" :ret :addr :args ((result :addr) (self :addr))
+  "#nWfZplDjbxQ" "#nbTAoMwiO38" "#nc6OsiDx630" "#nftirmo6hBg" "#nk+0yTWvoRE" "#nvSsAW7tcX8"
+  "#o1Ez0fsXvhI" :ret :i32 :args ()
+  "#oDtGxrzLXMU" "#oYMRgkQHoJM" "#oi3kpQPqpMY" "#olsoiZsezkk"
+  "#oly3wSwEJ2A" :ret :void :args ((self :addr) (code :u8) (message :addr))
+  "#ozLi0i4r6ds" :ret :addr :args ((result :addr) (self :addr))
+  "#p8-44cVeO84" :ret :void :args ((self :addr))
+  "#pDFe-IgbTPg" "#pMWnITHysPc" "#pN02FS5SPgg" "#pS-t9AJblSM" "#pSQz254t3ug" "#pyBabUesXN4" "#q05IXuNA2NE"
+  "#qEob3o53s2M" :ret :void :args ((self :addr))
+  "#qMXslRdZVj4" "#qkuA-unH7PU" "#r1W-NtOi6E8" "#rNYLEsL7M0k" "#rRmMX83UL1E" "#raRgiuQfvWk" "#rh7L-TliPoc"
+  "#riBxNiKLvI0" "#rme+Po9yI5M" "#roztnFEs5Es" "#rrqNi95bhMs" "#rsS5cBMihAM" "#s1EM2NdPf0Y" "#s2zG12AYKTg"
+  "#sTaUDDnGOpE" "#saSUnPWLq9E" "#sb2vivqtLS0" "#sqWytnhYdEg" "#t6egllDqQ2M" "#tCihLs4UJxQ" "#tJU-ttrsXsk"
+  "#tPsGA6EzNKA" :ret :void :args ((self :addr))
+  "#to7GggwECZU" "#uODuM76vS4U" "#uROsAczW6OU" "#uVOxy7dQTFc" "#uWZBRxLAvEg" "#uXj-oWD2334"
+  "#uhnb6dnXOnc" :ret :void :args ((pad :addr) (name-arg :addr))
+  "#uiRALKOdAZk" "#upwSZWmYwqE" "#uqLGWOX7-YE" "#vCLVhOcdQMY" "#vIJPARS8imE" "#vW-nnV62ea4" "#vbgCuYKySLI"
+  "#vu0B+BGlol4" "#vvA7HtdtWnY"
+  "#vwMx2NhWdLw" :ret :void :args ((self :addr))
+  "#w9NzCYAjEpQ" "#w9fCz0pbHdw" "#wAcnCK2HCeI" "#wEU8oFtBXT8" "#wUCRGap1j0U"
+  "#wUqJ0psUjDo" :ret :i32 :args ()
   "#wggIIjWSt-E" "#ww3UUl317Ng" "#xFva4yxsVW8" "#xLZr4GJRMLo" "#xXM1q-ayw2Y" "#xdHqQoggdfo" "#xiqd+QkuYXc"
-  "#xvVR0CBPFAM" "#xy0MR+OOZI8" "#y1dYQsc67ys" "#yAobGI2Whrg" "#yDdbQr1oLOc" "#yIn4l8OO1zA" "#yYIymfQGl2E"
-  "#yc-vi84-2aE" "#z8GPiQwaAEY" "#zOPA5qnbW2U" "#zSehLdHI0FA" "#zTX7LL+w12Q" "#zWSNYg14Uag" "#zYHryd8vd0w"
-  "#zb3436295XU" "#zkCx9c2QKBc" "#zomvAQ5RFdA" "#zpy7LnTL5p0" "#zugltxeIXM0" "#zv1EMhI7R1c" "CharNumGetBool"
-  "CharNumGetPointer" "DeleteMoneyFacet" "DeleteNumGetFacet" "DeleteWideNumPutFacet" "DestroyMoneyFacet"
-  "DestroyNumGetFacet" "DestroyWideNumPutFacet" "EmptyClose" "EmptyRead" "EmptySeek" "ReleaseMoneyFacet"
-  "ReleaseNumGetFacet" "ReleaseWideNumPutFacet" "ResetStreamFormatFlags" "RetainMoneyFacet" "RetainNumGetFacet"
-  "RetainWideNumPutFacet" "SetStreamBase" "SetStreamFormatFlags" "WideMoneyDoGetLongDouble"
-  "WideMoneyDoGetString" "WideMoneyDoPutLongDouble" "WideMoneyDoPutString" "WideNumDoPutBool"
-  "WideNumDoPutDouble" "WideNumDoPutLong" "WideNumDoPutLongDouble" "WideNumDoPutLongLong" "WideNumDoPutPointer"
-  "WideNumDoPutUnsignedLong" "WideNumDoPutUnsignedLongLong" "_Atan_nid_postfix" "_Atqexit_nid_postfix"
-  "_Atthreadexit_nid_postfix" "_CStrftime_nid_postfix" "_CStrxfrm_nid_postfix" "_CWcsxfrm_nid_postfix"
-  "_Call_onceEx_nid_postfix" "_Closreg_nid_postfix" "_Daysto_nid_postfix" "_Deletegloballocale_nid_postfix"
-  "_Do_call_nid_postfix" "_Dtento_nid_postfix" "_Erfc_nid_postfix" "_FAtan_nid_postfix" "_FDtento_nid_postfix"
-  "_FErfc_nid_postfix" "_FHypot_nid_postfix" "_FLogpoly_nid_postfix" "_FPlsw_nid_postfix" "_FPmsw_nid_postfix"
-  "_FPow_nid_postfix" "_FQuad_nid_postfix" "_FQuadph_nid_postfix" "_FRint_nid_postfix" "_FSincos_nid_postfix"
-  "_FTan_nid_postfix" "_FTgamma_nid_postfix" "_FXp_addh_nid_postfix" "_FXp_addx_nid_postfix"
-  "_FXp_getw_nid_postfix" "_FXp_invx_nid_postfix" "_FXp_ldexpx_nid_postfix" "_FXp_movx_nid_postfix"
-  "_FXp_mulh_nid_postfix" "_FXp_mulx_nid_postfix" "_FXp_setn_nid_postfix" "_FXp_setw_nid_postfix"
-  "_FXp_sqrtx_nid_postfix" "_FXp_subx_nid_postfix" "_Fac_tidy_nid_postfix" "_Fail_s_nid_postfix"
-  "_Fgpos_nid_postfix" "_Fofind_nid_postfix" "_Fofree_nid_postfix" "_Fopen_nid_postfix" "_Foprep_nid_postfix"
-  "_Frprep_nid_postfix" "_Fspos_nid_postfix" "_Fwprep_nid_postfix" "_Genld_nid_postfix" "_Gentime_nid_postfix"
+  "#xvVR0CBPFAM" "#xy0MR+OOZI8" "#y1dYQsc67ys" "#yAobGI2Whrg" "#yDdbQr1oLOc"
+  "#yIn4l8OO1zA" :ret :void :args ((self :addr) (name-arg :addr) (references :usize) (is-default :bool))
+  "#yYIymfQGl2E" "#yc-vi84-2aE" "#z8GPiQwaAEY" "#zOPA5qnbW2U" "#zSehLdHI0FA" "#zTX7LL+w12Q" "#zWSNYg14Uag"
+  "#zYHryd8vd0w" :ret :void :args ((self :addr))
+  "#zb3436295XU" "#zkCx9c2QKBc" "#zomvAQ5RFdA" "#zpy7LnTL5p0" "#zugltxeIXM0"
+  "#zv1EMhI7R1c" :ret :i8 :args ((self :addr))
+  "CharNumGetBool" "CharNumGetPointer" "DeleteMoneyFacet" "DeleteNumGetFacet" "DeleteWideNumPutFacet"
+  "DestroyMoneyFacet" "DestroyNumGetFacet" "DestroyWideNumPutFacet" "EmptyClose" "EmptyRead" "EmptySeek"
+  "ReleaseMoneyFacet" "ReleaseNumGetFacet" "ReleaseWideNumPutFacet" "ResetStreamFormatFlags"
+  "RetainMoneyFacet" "RetainNumGetFacet" "RetainWideNumPutFacet" "SetStreamBase" "SetStreamFormatFlags"
+  "WideMoneyDoGetLongDouble" "WideMoneyDoGetString" "WideMoneyDoPutLongDouble" "WideMoneyDoPutString"
+  "WideNumDoPutBool" "WideNumDoPutDouble" "WideNumDoPutLong" "WideNumDoPutLongDouble" "WideNumDoPutLongLong"
+  "WideNumDoPutPointer" "WideNumDoPutUnsignedLong" "WideNumDoPutUnsignedLongLong" "_Atan_nid_postfix"
+  "_Atqexit_nid_postfix" "_Atthreadexit_nid_postfix" "_CStrftime_nid_postfix" "_CStrxfrm_nid_postfix"
+  "_CWcsxfrm_nid_postfix" "_Call_onceEx_nid_postfix" "_Closreg_nid_postfix" "_Daysto_nid_postfix"
+  "_Deletegloballocale_nid_postfix" "_Do_call_nid_postfix" "_Dtento_nid_postfix" "_Erfc_nid_postfix"
+  "_FAtan_nid_postfix" "_FDtento_nid_postfix" "_FErfc_nid_postfix" "_FHypot_nid_postfix"
+  "_FLogpoly_nid_postfix" "_FPlsw_nid_postfix" "_FPmsw_nid_postfix" "_FPow_nid_postfix" "_FQuad_nid_postfix"
+  "_FQuadph_nid_postfix" "_FRint_nid_postfix" "_FSincos_nid_postfix" "_FTan_nid_postfix"
+  "_FTgamma_nid_postfix" "_FXp_addh_nid_postfix" "_FXp_addx_nid_postfix" "_FXp_getw_nid_postfix"
+  "_FXp_invx_nid_postfix" "_FXp_ldexpx_nid_postfix" "_FXp_movx_nid_postfix" "_FXp_mulh_nid_postfix"
+  "_FXp_mulx_nid_postfix" "_FXp_setn_nid_postfix" "_FXp_setw_nid_postfix" "_FXp_sqrtx_nid_postfix"
+  "_FXp_subx_nid_postfix" "_Fac_tidy_nid_postfix" "_Fail_s_nid_postfix" "_Fgpos_nid_postfix"
+  "_Fofind_nid_postfix" "_Fofree_nid_postfix" "_Fopen_nid_postfix" "_Foprep_nid_postfix" "_Frprep_nid_postfix"
+  "_Fspos_nid_postfix" "_Fwprep_nid_postfix" "_Genld_nid_postfix" "_Gentime_nid_postfix"
   "_Getcloc_nid_postfix" "_Getctyptab_nid_postfix" "_Getdst_nid_postfix" "_Geterrno_nid_postfix"
   "_Getfld_nid_postfix" "_Getfloat_nid_postfix" "_Getgloballocale_nid_postfix" "_Getint_nid_postfix"
   "_Getpcostate_nid_postfix" "_Getpwcostate_nid_postfix" "_Getpwctrtab_nid_postfix" "_Getpwctytab_nid_postfix"
-  "_Getstr_nid_postfix" "_Gettime_nid_postfix" "_Getzone_nid_postfix" "_Hypot_nid_postfix" "_Isdst_nid_postfix"
-  "_LAtan_nid_postfix" "_LDtento_nid_postfix" "_LErfc_nid_postfix" "_LHypot_nid_postfix"
+  "_Getstr_nid_postfix" "_Gettime_nid_postfix" "_Getzone_nid_postfix" "_Hypot_nid_postfix"
+  "_Isdst_nid_postfix" "_LAtan_nid_postfix" "_LDtento_nid_postfix" "_LErfc_nid_postfix" "_LHypot_nid_postfix"
   "_LLogpoly_nid_postfix" "_LPlsw_nid_postfix" "_LPmsw_nid_postfix" "_LPow_nid_postfix" "_LQuad_nid_postfix"
-  "_LQuadph_nid_postfix" "_LRint_nid_postfix" "_LSincos_nid_postfix" "_LTan_nid_postfix" "_LTgamma_nid_postfix"
-  "_LXp_addh_nid_postfix" "_LXp_addx_nid_postfix" "_LXp_getw_nid_postfix" "_LXp_invx_nid_postfix"
-  "_LXp_ldexpx_nid_postfix" "_LXp_movx_nid_postfix" "_LXp_mulh_nid_postfix" "_LXp_mulx_nid_postfix"
-  "_LXp_setn_nid_postfix" "_LXp_setw_nid_postfix" "_LXp_sqrtx_nid_postfix" "_LXp_subx_nid_postfix"
-  "_Ldtob_nid_postfix" "_Litob_nid_postfix" "_Lock_spin_lock_nid_postfix" "_Locsum_nid_postfix"
-  "_Locterm_nid_postfix" "_Locvar_nid_postfix" "_Logpoly_nid_postfix" "_Makeloc_nid_postfix"
-  "_Makestab_nid_postfix" "_Makewct_nid_postfix" "_Mbtowc_nid_postfix" "_Mtxdst_nid_postfix"
-  "_Mtxinit_nid_postfix" "_Mtxlock_nid_postfix" "_Mtxunlock_nid_postfix" "_Nnl_nid_postfix" "_Plsw_nid_postfix"
-  "_Pmsw_nid_postfix" "_Pow_nid_postfix" "_Printf_nid_postfix" "_Putfld_nid_postfix" "_Putstr_nid_postfix"
-  "_Puttxt_nid_postfix" "_Quad_nid_postfix" "_Quadph_nid_postfix" "_Readloc_nid_postfix"
-  "_Restore_state_nid_postfix" "_Rint_nid_postfix" "_Save_state_nid_postfix" "_Scanf_nid_postfix"
-  "_Setgloballocale_nid_postfix" "_Sincos_nid_postfix" "_Skip_nid_postfix" "_Stoflt_nid_postfix"
-  "_Stoxflt_nid_postfix" "_Strcollx_nid_postfix" "_Strerror_nid_postfix" "_Strxfrmx_nid_postfix"
-  "_Tan_nid_postfix" "_Tgamma_nid_postfix" "_Ttotm_nid_postfix" "_Tzoff_nid_postfix"
+  "_LQuadph_nid_postfix" "_LRint_nid_postfix" "_LSincos_nid_postfix" "_LTan_nid_postfix"
+  "_LTgamma_nid_postfix" "_LXp_addh_nid_postfix" "_LXp_addx_nid_postfix" "_LXp_getw_nid_postfix"
+  "_LXp_invx_nid_postfix" "_LXp_ldexpx_nid_postfix" "_LXp_movx_nid_postfix" "_LXp_mulh_nid_postfix"
+  "_LXp_mulx_nid_postfix" "_LXp_setn_nid_postfix" "_LXp_setw_nid_postfix" "_LXp_sqrtx_nid_postfix"
+  "_LXp_subx_nid_postfix" "_Ldtob_nid_postfix" "_Litob_nid_postfix" "_Lock_spin_lock_nid_postfix"
+  "_Locsum_nid_postfix" "_Locterm_nid_postfix" "_Locvar_nid_postfix" "_Logpoly_nid_postfix"
+  "_Makeloc_nid_postfix" "_Makestab_nid_postfix" "_Makewct_nid_postfix" "_Mbtowc_nid_postfix"
+  "_Mtxdst_nid_postfix" "_Mtxinit_nid_postfix" "_Mtxlock_nid_postfix" "_Mtxunlock_nid_postfix"
+  "_Nnl_nid_postfix" "_Plsw_nid_postfix" "_Pmsw_nid_postfix" "_Pow_nid_postfix" "_Printf_nid_postfix"
+  "_Putfld_nid_postfix" "_Putstr_nid_postfix" "_Puttxt_nid_postfix" "_Quad_nid_postfix" "_Quadph_nid_postfix"
+  "_Readloc_nid_postfix" "_Restore_state_nid_postfix" "_Rint_nid_postfix" "_Save_state_nid_postfix"
+  "_Scanf_nid_postfix" "_Setgloballocale_nid_postfix" "_Sincos_nid_postfix" "_Skip_nid_postfix"
+  "_Stoflt_nid_postfix" "_Stoxflt_nid_postfix" "_Strcollx_nid_postfix" "_Strerror_nid_postfix"
+  "_Strxfrmx_nid_postfix" "_Tan_nid_postfix" "_Tgamma_nid_postfix" "_Ttotm_nid_postfix" "_Tzoff_nid_postfix"
   "_Unlock_spin_lock_nid_postfix" "_WFrprep_nid_postfix" "_WFwprep_nid_postfix" "_WGenld_nid_postfix"
   "_WGetfld_nid_postfix" "_WGetfloat_nid_postfix" "_WGetint_nid_postfix" "_WGetstr_nid_postfix"
   "_WLdtob_nid_postfix" "_WLitob_nid_postfix" "_WPrintf_nid_postfix" "_WPutfld_nid_postfix"
@@ -783,8 +1963,9 @@
   "_ZN6Dinkum7threads21_Throw_resource_errorEv_nid_postfix"
   "_ZN6Dinkum7threads21thread_resource_errorD0Ev_nid_postfix"
   "_ZN6Dinkum7threads21thread_resource_errorD1Ev_nid_postfix"
-  "_ZNKSbIwSt11char_traitsIwESaIwEE5_XlenEv_nid_postfix" "_ZNKSbIwSt11char_traitsIwESaIwEE5_XranEv_nid_postfix"
-  "_ZNKSs5_XlenEv_nid_postfix" "_ZNKSs5_XranEv_nid_postfix" "_ZNKSt13bad_exception8_DoraiseEv_nid_postfix"
+  "_ZNKSbIwSt11char_traitsIwESaIwEE5_XlenEv_nid_postfix"
+  "_ZNKSbIwSt11char_traitsIwESaIwEE5_XranEv_nid_postfix" "_ZNKSs5_XlenEv_nid_postfix"
+  "_ZNKSs5_XranEv_nid_postfix" "_ZNKSt13bad_exception8_DoraiseEv_nid_postfix"
   "_ZNKSt19istreambuf_iteratorIcSt11char_traitsIcEE5equalERKS2__nid_postfix"
   "_ZNKSt5ctypeIwE10do_tolowerEPwPKw_nid_postfix" "_ZNKSt5ctypeIwE10do_tolowerEw_nid_postfix"
   "_ZNKSt5ctypeIwE8do_widenEPKcS2_Pw_nid_postfix" "_ZNKSt5ctypeIwE8do_widenEc_nid_postfix"
@@ -907,7 +2088,8 @@
   "_ZNKSt9money_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE6do_putES3_bRSt8ios_basewRKSbIwS2_SaIwEE_nid_postfix"
   "_ZNKSt9money_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE6do_putES3_bRSt8ios_basewe_nid_postfix"
   "_ZNKSt9money_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE8_PutmfldES3_bRSt8ios_basewbSbIwS2_SaIwEEw_nid_postfix"
-  "_ZNSbIwSt11char_traitsIwESaIwEE5_CopyEmm_nid_postfix" "_ZNSbIwSt11char_traitsIwESaIwEE5eraseEmm_nid_postfix"
+  "_ZNSbIwSt11char_traitsIwESaIwEE5_CopyEmm_nid_postfix"
+  "_ZNSbIwSt11char_traitsIwESaIwEE5eraseEmm_nid_postfix"
   "_ZNSbIwSt11char_traitsIwESaIwEE6appendERKS2_mm_nid_postfix"
   "_ZNSbIwSt11char_traitsIwESaIwEE6appendEmw_nid_postfix"
   "_ZNSbIwSt11char_traitsIwESaIwEE6assignEPKwm_nid_postfix"
@@ -965,14 +2147,15 @@
   "_ZNSt6_MutexC2Ev_nid_postfix" "_ZNSt6_MutexD1Ev_nid_postfix" "_ZNSt6_MutexD2Ev_nid_postfix"
   "_ZNSt6_WinitD1Ev_nid_postfix" "_ZNSt6_WinitD2Ev_nid_postfix" "_ZNSt6locale5facet7_DecrefEv_nid_postfix"
   "_ZNSt6locale5facet7_IncrefEv_nid_postfix" "_ZNSt6locale6globalERKS__nid_postfix"
-  "_ZNSt6locale7_LocimpC2Eb_nid_postfix" "_ZNSt7_MpunctIcED0Ev_nid_postfix" "_ZNSt7_MpunctIwEC2Emb_nid_postfix"
-  "_ZNSt7_MpunctIwED0Ev_nid_postfix" "_ZNSt7codecvtIcc9_MbstatetEC1ERKSt8_Locinfom_nid_postfix"
-  "_ZNSt7codecvtIcc9_MbstatetEC1Em_nid_postfix" "_ZNSt7codecvtIcc9_MbstatetEC2ERKSt8_Locinfom_nid_postfix"
-  "_ZNSt7codecvtIcc9_MbstatetEC2Em_nid_postfix" "_ZNSt7codecvtIcc9_MbstatetED0Ev_nid_postfix"
-  "_ZNSt7codecvtIwc9_MbstatetED0Ev_nid_postfix" "_ZNSt7collateIcEC1EPKcm_nid_postfix"
-  "_ZNSt7collateIcEC1ERKSt8_Locinfom_nid_postfix" "_ZNSt7collateIcEC1Em_nid_postfix"
-  "_ZNSt7collateIcEC2EPKcm_nid_postfix" "_ZNSt7collateIcEC2ERKSt8_Locinfom_nid_postfix"
-  "_ZNSt7collateIcEC2Em_nid_postfix" "_ZNSt7collateIcED0Ev_nid_postfix"
+  "_ZNSt6locale7_LocimpC2Eb_nid_postfix" "_ZNSt7_MpunctIcED0Ev_nid_postfix"
+  "_ZNSt7_MpunctIwEC2Emb_nid_postfix" "_ZNSt7_MpunctIwED0Ev_nid_postfix"
+  "_ZNSt7codecvtIcc9_MbstatetEC1ERKSt8_Locinfom_nid_postfix" "_ZNSt7codecvtIcc9_MbstatetEC1Em_nid_postfix"
+  "_ZNSt7codecvtIcc9_MbstatetEC2ERKSt8_Locinfom_nid_postfix" "_ZNSt7codecvtIcc9_MbstatetEC2Em_nid_postfix"
+  "_ZNSt7codecvtIcc9_MbstatetED0Ev_nid_postfix" "_ZNSt7codecvtIwc9_MbstatetED0Ev_nid_postfix"
+  "_ZNSt7collateIcEC1EPKcm_nid_postfix" "_ZNSt7collateIcEC1ERKSt8_Locinfom_nid_postfix"
+  "_ZNSt7collateIcEC1Em_nid_postfix" "_ZNSt7collateIcEC2EPKcm_nid_postfix"
+  "_ZNSt7collateIcEC2ERKSt8_Locinfom_nid_postfix" "_ZNSt7collateIcEC2Em_nid_postfix"
+  "_ZNSt7collateIcED0Ev_nid_postfix"
   "_ZNSt7num_getIcSt19istreambuf_iteratorIcSt11char_traitsIcEEE7_GetcatEPPKNSt6locale5facetEPKS5__nid_postfix"
   "_ZNSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEE7_GetcatEPPKNSt6locale5facetEPKS5__nid_postfix"
   "_ZNSt7num_putIwSt19ostreambuf_iteratorIwSt11char_traitsIwEEEC2ERKSt8_Locinfom_nid_postfix"
@@ -1057,1239 +2240,3388 @@
   "posix_spawnattr_setpgroup_nid_postfix" "posix_spawnattr_setschedparam_nid_postfix"
   "posix_spawnattr_setschedpolicy_nid_postfix" "posix_spawnattr_setsigdefault_nid_postfix"
   "posix_spawnattr_setsigmask_nid_postfix" "posix_spawnp_nid_postfix" "psignal_nid_postfix"
-  "sceLibcHeapGetAddressRanges" "sceLibcHeapGetTraceInfo_nid_postfix" "sceLibcHeapMutexCalloc"
-  "sceLibcHeapMutexFree" "sceLibcHeapSetAddressRangeCallback" "sceLibcHeapSetTraceMarker"
-  "sceLibcHeapUnsetTraceMarker" "sceLibcInternalMemoryGetWakeAddr_nid_postfix"
-  "sceLibcInternalMemoryMutexEnable_nid_postfix" "sceLibcInternalPrimitiveMallocStatsFast_nid_postfix"
-  "sceLibcInternalPrimitiveMallocStats_nid_postfix" "sceLibcInternalSetMallocCallback"
-  "sceLibcMspaceSetMallocCallback" "sceLibcPafMspaceCheckMemoryBounds"
-  "sceLibcPafMspaceGetFooterValue_nid_postfix" "sceLibcPafMspaceReportMemoryBlocks" "sceLibcPafMspaceTrim"
+  "sceLibcHeapGetAddressRanges" :ret :i32 :args ()
+  "sceLibcHeapGetTraceInfo_nid_postfix"
+  "sceLibcHeapMutexCalloc" :ret :i32 :args ()
+  "sceLibcHeapMutexFree" :ret :i32 :args ()
+  "sceLibcHeapSetAddressRangeCallback" :ret :i32 :args ()
+  "sceLibcHeapSetTraceMarker" :ret :i32 :args ()
+  "sceLibcHeapUnsetTraceMarker" :ret :i32 :args ()
+  "sceLibcInternalMemoryGetWakeAddr_nid_postfix" "sceLibcInternalMemoryMutexEnable_nid_postfix"
+  "sceLibcInternalPrimitiveMallocStatsFast_nid_postfix" "sceLibcInternalPrimitiveMallocStats_nid_postfix"
+  "sceLibcInternalSetMallocCallback" :ret :i32 :args ()
+  "sceLibcMspaceSetMallocCallback" :ret :i32 :args ()
+  "sceLibcPafMspaceCheckMemoryBounds" :ret :i32 :args ()
+  "sceLibcPafMspaceGetFooterValue_nid_postfix"
+  "sceLibcPafMspaceReportMemoryBlocks" :ret :i32 :args ()
+  "sceLibcPafMspaceTrim" :ret :i32 :args ()
   "setprogname_nid_postfix" "sigblock_nid_postfix" "siginterrupt_nid_postfix" "signalcontext_nid_postfix"
   "sigsetmask_nid_postfix" "sigvec_nid_postfix" "statvfs_nid_postfix" "utime_nid_postfix" "verr_nid_postfix"
   "verrc_nid_postfix" "verrx_nid_postfix" "vwarn_nid_postfix" "vwarnc_nid_postfix" "vwarnx_nid_postfix"
   "warn_nid_postfix" "warnc_nid_postfix" "warnx_nid_postfix")
 
-(defhle-todo "libSceLoginDialog" "#3NPobi5lNmk" "sceLoginDialogClose" "sceLoginDialogGetResult" "sceLoginDialogGetStatus"
-  "sceLoginDialogInitialize" "sceLoginDialogOpen" "sceLoginDialogTerminate" "sceLoginDialogUpdateStatus")
+(defhle-todo "libSceLoginDialog"
+  "#3NPobi5lNmk" :ret :void :args ((param :addr))
+  "sceLoginDialogClose" :ret :i32 :args ()
+  "sceLoginDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceLoginDialogGetStatus" :ret :i32 :args ()
+  "sceLoginDialogInitialize" :ret :i32 :args ()
+  "sceLoginDialogOpen" :ret :i32 :args ((param :addr))
+  "sceLoginDialogTerminate" :ret :i32 :args ()
+  "sceLoginDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceM4aacEnc" "#dyjd6gEaAXw" "sceM4aacEncClearContext" "sceM4aacEncClearContextEx" "sceM4aacEncCreateEncoder"
-  "sceM4aacEncCreateEncoderEx" "sceM4aacEncDeleteEncoder" "sceM4aacEncDeleteEncoderEx" "sceM4aacEncEncode"
-  "sceM4aacEncEncodeEx" "sceM4aacEncEncodeWithPriority" "sceM4aacEncEncodeWithPriorityEx" "sceM4aacEncFlush"
-  "sceM4aacEncFlushEx" "sceM4aacEncFlushWithPriority" "sceM4aacEncFlushWithPriorityEx" "sceM4aacEncGetContext"
-  "sceM4aacEncInitialize" "sceM4aacEncTerminate")
+(defhle-todo "libSceM4aacEnc"
+  "#dyjd6gEaAXw" :ret :i32 :args ((context :addr) (value :addr))
+  "sceM4aacEncClearContext" :ret :i32 :args ((m4aac-enc-handle :i32))
+  "sceM4aacEncClearContextEx" :ret :i32 :args ((context :addr))
+  "sceM4aacEncCreateEncoder" :ret :i32 :args ((channels :i32) (sampling-rate :i32) (bit-rate :i32) (input-format :i32) (output-format :i32) (p-internal-error :addr))
+  "sceM4aacEncCreateEncoderEx" :ret :i32 :args ((context :addr) (channels :i32) (sampling-rate :i32) (bit-rate :i32) (input-format :i32) (output-format :i32) (p-internal-error :addr))
+  "sceM4aacEncDeleteEncoder" :ret :i32 :args ((m4aac-enc-handle :i32) (p-internal-error :addr))
+  "sceM4aacEncDeleteEncoderEx" :ret :i32 :args ((context :addr) (p-internal-error :addr))
+  "sceM4aacEncEncode" :ret :i32 :args ((m4aac-enc-handle :i32) (p-input :addr) (input-byte :u32) (p-output :addr) (p-output-byte :addr) (p-internal-error :addr))
+  "sceM4aacEncEncodeEx" :ret :i32 :args ((context :addr) (p-input :addr) (input-byte :u32) (p-output :addr) (p-output-byte :addr) (p-internal-error :addr))
+  "sceM4aacEncEncodeWithPriority" :ret :i32 :args ((m4aac-enc-handle :i32) (p-input :addr) (input-byte :u32) (p-output :addr) (p-output-byte :addr) (p-internal-error :addr) (priority :u32))
+  "sceM4aacEncEncodeWithPriorityEx" :ret :i32 :args ((context :addr) (p-input :addr) (input-byte :u32) (p-output :addr) (p-output-byte :addr) (p-internal-error :addr) (priority :u32))
+  "sceM4aacEncFlush" :ret :i32 :args ((m4aac-enc-handle :i32) (p-output :addr) (p-output-byte :addr) (p-internal-error :addr))
+  "sceM4aacEncFlushEx" :ret :i32 :args ((context :addr) (p-output :addr) (p-output-byte :addr) (p-internal-error :addr))
+  "sceM4aacEncFlushWithPriority" :ret :i32 :args ((m4aac-enc-handle :i32) (p-output :addr) (p-output-byte :addr) (p-internal-error :addr) (priority :u32))
+  "sceM4aacEncFlushWithPriorityEx" :ret :i32 :args ((context :addr) (p-output :addr) (p-output-byte :addr) (p-internal-error :addr) (priority :u32))
+  "sceM4aacEncGetContext" :ret :i32 :args ((context :addr))
+  "sceM4aacEncInitialize" :ret :i32 :args ((context :addr))
+  "sceM4aacEncTerminate" :ret :i32 :args ((context :addr)))
 
-(defhle-todo "libSceMouse" "sceMouseConnectPort" "sceMouseDebugGetDeviceId" "sceMouseDeviceOpen" "sceMouseDisconnectAll"
-  "sceMouseDisconnectDevice" "sceMouseDisconnectPort" "sceMouseExtensionGetCursor" "sceMouseExtensionRead"
-  "sceMouseExtensionReadState" "sceMouseExtensionScalePosition" "sceMouseExtensionSetConfig"
-  "sceMouseExtensionSetCursor" "sceMouseGetDeviceInfo" "sceMouseGetHandle" "sceMouseMbusInit"
-  "sceMouseReadAbsolutePosition" "sceMouseResetAbsolutePosition" "sceMouseSetAbsoluteHighPrecisionMode"
-  "sceMouseSetAbsoluteVirtualScreenSize" "sceMouseSetHandType" "sceMouseSetPointerSpeed"
-  "sceMouseSetProcessPrivilege" "sceMouseVirtualDeviceAddDevice" "sceMouseVirtualDeviceDeleteDevice"
-  "sceMouseVirtualDeviceGetCursor")
+(defhle-todo "libSceMouse"
+  "sceMouseConnectPort" :ret :i32 :args ()
+  "sceMouseDebugGetDeviceId" :ret :i32 :args ((handle :i32) (device-id :addr))
+  "sceMouseDeviceOpen" :ret :i32 :args ()
+  "sceMouseDisconnectAll" :ret :i32 :args ()
+  "sceMouseDisconnectDevice" :ret :i32 :args ()
+  "sceMouseDisconnectPort" :ret :i32 :args ()
+  "sceMouseExtensionGetCursor" :ret :i32 :args ((handle :i32) (cursor :addr))
+  "sceMouseExtensionRead" :ret :i32 :args ((handle :i32) (data :addr) (size :u32) (num :i32))
+  "sceMouseExtensionReadState" :ret :i32 :args ((handle :i32) (state :addr) (size :u32))
+  "sceMouseExtensionScalePosition" :ret :i32 :args ((position :addr) (scale :u16))
+  "sceMouseExtensionSetConfig" :ret :i32 :args ((handle :i32) (config :addr))
+  "sceMouseExtensionSetCursor" :ret :i32 :args ((handle :i32) (cursor :i32))
+  "sceMouseGetDeviceInfo" :ret :i32 :args ((device :i32) (info :addr))
+  "sceMouseGetHandle" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32))
+  "sceMouseMbusInit" :ret :i32 :args ()
+  "sceMouseReadAbsolutePosition" :ret :i32 :args ((handle :i32) (data :addr) (num :i32))
+  "sceMouseResetAbsolutePosition" :ret :i32 :args ((handle :i32) (x :u16) (y :u16))
+  "sceMouseSetAbsoluteHighPrecisionMode" :ret :i32 :args ((handle :i32) (mode :i32))
+  "sceMouseSetAbsoluteVirtualScreenSize" :ret :i32 :args ((handle :i32) (size :i32))
+  "sceMouseSetHandType" :ret :i32 :args ((handle :i32) (type :u32))
+  "sceMouseSetPointerSpeed" :ret :i32 :args ((handle :i32) (speed :u32))
+  "sceMouseSetProcessPrivilege" :ret :i32 :args ()
+  "sceMouseVirtualDeviceAddDevice" :ret :i32 :args ()
+  "sceMouseVirtualDeviceDeleteDevice" :ret :i32 :args ()
+  "sceMouseVirtualDeviceGetCursor" :ret :i32 :args ())
 
-(defhle-todo "libSceMove" "sceMoveClose" "sceMoveGetBluetoothAddress" "sceMoveGetCalibrationInfo" "sceMoveGetDeviceId"
-  "sceMoveGetDeviceInfo" "sceMoveGetExtensionPortInfo" "sceMoveIsReproductionModel" "sceMoveIsValidHandle"
-  "sceMoveOpen" "sceMoveReadStateLatest" "sceMoveReadStateRecent" "sceMoveReadStateRecentForTracker"
-  "sceMoveResetLightSphere" "sceMoveSetCalibrationMode" "sceMoveSetExtensionPortOutput" "sceMoveSetLightSphere"
-  "sceMoveSetLightSphereForTracker" "sceMoveSetVibration" "sceMoveWriteCalibrationInfo")
+(defhle-todo "libSceMove"
+  "sceMoveClose" :ret :i32 :args ((handle :i32))
+  "sceMoveGetBluetoothAddress" :ret :i32 :args ((handle :i32) (address :addr))
+  "sceMoveGetCalibrationInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "sceMoveGetDeviceId" :ret :i32 :args ((handle :i32) (device-id :addr))
+  "sceMoveGetDeviceInfo" :ret :i32 :args ((handle :i32) (info :addr))
+  "sceMoveGetExtensionPortInfo" :ret :i32 :args ((handle :i32) (data :addr))
+  "sceMoveIsReproductionModel" :ret :i32 :args ((handle :i32))
+  "sceMoveIsValidHandle" :ret :i32 :args ((handle :i32))
+  "sceMoveOpen" :ret :i32 :args ((user-id :i32) (type :i32) (index :i32))
+  "sceMoveReadStateLatest" :ret :i32 :args ((handle :i32) (data :addr))
+  "sceMoveReadStateRecent" :ret :i32 :args ((handle :i32) (timestamp :i64) (data :addr) (out-count :addr))
+  "sceMoveReadStateRecentForTracker" :ret :i32 :args ((handle :i32) (timestamp :i64) (data :addr) (out-count :addr))
+  "sceMoveResetLightSphere" :ret :i32 :args ((handle :i32))
+  "sceMoveSetCalibrationMode" :ret :i32 :args ((handle :i32) (mode :i32))
+  "sceMoveSetExtensionPortOutput" :ret :i32 :args ((handle :i32) (data :addr))
+  "sceMoveSetLightSphere" :ret :i32 :args ((handle :i32) (red :u8) (green :u8) (blue :u8))
+  "sceMoveSetLightSphereForTracker" :ret :i32 :args ((handle :i32) (red :u8) (green :u8) (blue :u8))
+  "sceMoveSetVibration" :ret :i32 :args ((handle :i32) (motor :u8))
+  "sceMoveWriteCalibrationInfo" :ret :i32 :args ((handle :i32) (info :addr)))
 
-(defhle-todo "libSceMoveTracker" "sceMoveTrackerCalibrateReset" "sceMoveTrackerCalibrateYaw" "sceMoveTrackerCameraUpdate"
-  "sceMoveTrackerCaptureInit" "sceMoveTrackerCaptureTerm" "sceMoveTrackerControllersUpdate"
-  "sceMoveTrackerGetState" "sceMoveTrackerGetVersion" "sceMoveTrackerGetWorkingMemorySize" "sceMoveTrackerInit"
-  "sceMoveTrackerPlayGetImages" "sceMoveTrackerPlayGetStates" "sceMoveTrackerPlayStart"
-  "sceMoveTrackerPlayStep" "sceMoveTrackerRecordSave" "sceMoveTrackerRecordStart" "sceMoveTrackerRecordStop"
-  "sceMoveTrackerTerm")
+(defhle-todo "libSceMoveTracker"
+  "sceMoveTrackerCalibrateReset" :ret :i32 :args ()
+  "sceMoveTrackerCalibrateYaw" :ret :i32 :args ((handle :i32) (direction :addr))
+  "sceMoveTrackerCameraUpdate" :ret :i32 :args ((frames :addr))
+  "sceMoveTrackerCaptureInit" :ret :i32 :args ((image-memory :addr) (capacity :i32) (interval :i32) (path :addr) (mode :i32))
+  "sceMoveTrackerCaptureTerm" :ret :i32 :args ()
+  "sceMoveTrackerControllersUpdate" :ret :i32 :args ((controllers :addr))
+  "sceMoveTrackerGetState" :ret :i32 :args ((handle :i32) (timestamp :u64) (state :addr))
+  "sceMoveTrackerGetVersion" :ret :i32 :args ()
+  "sceMoveTrackerGetWorkingMemorySize" :ret :i32 :args ((total-size :addr) (processing-size :addr))
+  "sceMoveTrackerInit" :ret :i32 :args ((work-memory :addr) (required-argument :u64) (pipe-id :u32) (queue-id :u32))
+  "sceMoveTrackerPlayGetImages" :ret :i32 :args ((frames :addr))
+  "sceMoveTrackerPlayGetStates" :ret :i32 :args ((info :addr) (states :addr))
+  "sceMoveTrackerPlayStart" :ret :i32 :args ()
+  "sceMoveTrackerPlayStep" :ret :i32 :args ()
+  "sceMoveTrackerRecordSave" :ret :i32 :args ()
+  "sceMoveTrackerRecordStart" :ret :i32 :args ()
+  "sceMoveTrackerRecordStop" :ret :i32 :args ()
+  "sceMoveTrackerTerm" :ret :i32 :args ())
 
-(defhle-todo "libSceNetCtlApDialog" "sceNetCtlApDialogClose" "sceNetCtlApDialogGetResult" "sceNetCtlApDialogGetStatus"
-  "sceNetCtlApDialogInitialize" "sceNetCtlApDialogOpen" "sceNetCtlApDialogTerminate"
-  "sceNetCtlApDialogUpdateStatus")
+(defhle-todo "libSceNetCtlApDialog"
+  "sceNetCtlApDialogClose" :ret :i32 :args ()
+  "sceNetCtlApDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceNetCtlApDialogGetStatus" :ret :i32 :args ()
+  "sceNetCtlApDialogInitialize" :ret :i32 :args ()
+  "sceNetCtlApDialogOpen" :ret :i32 :args ((param :addr))
+  "sceNetCtlApDialogTerminate" :ret :i32 :args ()
+  "sceNetCtlApDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceNpAuth" "sceNpAuthAbortRequest" "sceNpAuthCreateAsyncRequest" "sceNpAuthGetAuthorizationCode"
-  "sceNpAuthGetAuthorizationCodeA" "sceNpAuthGetAuthorizedAppCode" "sceNpAuthGetIdToken" "sceNpAuthGetIdTokenA"
-  "sceNpAuthPollAsync" "sceNpAuthSetTimeout" "sceNpAuthWaitAsync")
+(defhle-todo "libSceNpAuth"
+  "sceNpAuthAbortRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpAuthCreateAsyncRequest" :ret :i32 :args ((param :addr))
+  "sceNpAuthGetAuthorizationCode" :ret :i32 :args ((req-id :i32) (param :addr) (auth-code :addr))
+  "sceNpAuthGetAuthorizationCodeA" :ret :i32 :args ((req-id :i32) (param :addr) (auth-code :addr) (issuer-id :addr))
+  "sceNpAuthGetAuthorizedAppCode" :ret :i32 :args ((request-id :i32) (parameter :addr) (code :addr) (issuer-id :addr) (authorization-required :addr))
+  "sceNpAuthGetIdToken" :ret :i32 :args ((req-id :i32) (param :addr) (id-token :addr))
+  "sceNpAuthGetIdTokenA" :ret :i32 :args ((req-id :i32) (param :addr) (token :addr))
+  "sceNpAuthPollAsync" :ret :i32 :args ((req-id :i32) (result :addr))
+  "sceNpAuthSetTimeout" :ret :i32 :args ((request-id :i32) (resolve-retry :i32) (resolve-timeout :u32) (connect-timeout :u32) (send-timeout :u32) (receive-timeout :u32))
+  "sceNpAuthWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr)))
 
-(defhle-todo "libSceNpAuthAuthorizedAppDialog" "sceNpAuthAuthorizedAppDialogClose" "sceNpAuthAuthorizedAppDialogGetResult"
-  "sceNpAuthAuthorizedAppDialogGetStatus" "sceNpAuthAuthorizedAppDialogInitialize"
-  "sceNpAuthAuthorizedAppDialogOpen" "sceNpAuthAuthorizedAppDialogTerminate"
-  "sceNpAuthAuthorizedAppDialogUpdateStatus")
+(defhle-todo "libSceNpAuthAuthorizedAppDialog"
+  "sceNpAuthAuthorizedAppDialogClose" :ret :i32 :args ()
+  "sceNpAuthAuthorizedAppDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceNpAuthAuthorizedAppDialogGetStatus" :ret :i32 :args ()
+  "sceNpAuthAuthorizedAppDialogInitialize" :ret :i32 :args ()
+  "sceNpAuthAuthorizedAppDialogOpen" :ret :i32 :args ((param :addr))
+  "sceNpAuthAuthorizedAppDialogTerminate" :ret :i32 :args ()
+  "sceNpAuthAuthorizedAppDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceNpCommerce" "sceNpCommerceDialogClose" "sceNpCommerceDialogGetStatus" "sceNpCommerceDialogInitializeInternal"
-  "sceNpCommerceDialogOpen")
+(defhle-todo "libSceNpCommerce"
+  "sceNpCommerceDialogClose" :ret :i32 :args ()
+  "sceNpCommerceDialogGetStatus" :ret :i32 :args ()
+  "sceNpCommerceDialogInitializeInternal" :ret :i32 :args ()
+  "sceNpCommerceDialogOpen" :ret :i32 :args ((param :addr)))
 
-(defhle-todo "libSceNpCommon" "CalloutThread" "HeapAllocate" "HeapReallocate" "HeapRelease" "MemoryHeapAllocate" "MemoryHeapReallocate"
-  "MemoryHeapRelease" "_ZN3sce2np10CancelLockC2Ev" "_ZN3sce2np10Cancelable10LockCancelEPKciS3_"
-  "_ZN3sce2np10Cancelable7DestroyEv" "_ZN3sce2np10CancelableC2Ev" "_ZN3sce2np10CancelableD1Ev"
-  "_ZN3sce2np10EventQueue4ctorEv" "_ZN3sce2np10EventQueue7EnqueueEPKvmj"
-  "_ZN3sce2np10EventQueueC2EP16SceNpAllocatorEx" "_ZN3sce2np10EventQueueD0Ev"
-  "_ZN3sce2np10MemoryFile8TruncateEl" "_ZN3sce2np10MemoryFileD0Ev" "_ZN3sce2np10MemoryFileD1Ev"
-  "_ZN3sce2np12HttpTemplate19SetAuthInfoCallbackEPFii15SceHttpAuthTypePKcPcS5_iPPhPmPiPvESA_"
-  "_ZN3sce2np12HttpTemplate7DestroyEv" "_ZN3sce2np12HttpTemplateC2Ev" "_ZN3sce2np12HttpTemplateD1Ev"
-  "_ZN3sce2np12StreamReader4ReadEPNS0_6HandleEPNS0_9StreamCtxEPvmPm"
-  "_ZN3sce2np12StreamReader7ReadAllEPNS0_6HandleEPNS0_9StreamCtxEPvmPm"
-  "_ZN3sce2np12StreamReader7ReadAllEPNS0_6HandleEPvmPm"
-  "_ZN3sce2np12StreamReader7SkipAllEPNS0_6HandleEPNS0_9StreamCtxEPl"
-  "_ZN3sce2np12StreamReader7SkipAllEPNS0_6HandleEPl"
-  "_ZN3sce2np12StreamReader8ReadDataEPNS0_6HandleEPNS0_9StreamCtxEPvmPm"
-  "_ZN3sce2np12StreamReader8ReadDataEPNS0_6HandleEPvmPm"
-  "_ZN3sce2np12StreamReader8SkipDataEPNS0_6HandleEPNS0_9StreamCtxElPl"
-  "_ZN3sce2np12StreamReader8SkipDataEPNS0_6HandleElPl"
-  "_ZN3sce2np12StreamWriter15WriteFilledDataEPNS0_6HandleEPNS0_9StreamCtxEcl"
-  "_ZN3sce2np12StreamWriter15WriteFilledDataEPNS0_6HandleEcl"
-  "_ZN3sce2np12StreamWriter5WriteEPNS0_6HandleEPNS0_9StreamCtxEPKvmPm"
-  "_ZN3sce2np12StreamWriter9WriteDataEPNS0_6HandleEPKvmPm"
-  "_ZN3sce2np12StreamWriter9WriteDataEPNS0_6HandleEPNS0_9StreamCtxEPKvmPm" "_ZN3sce2np12WorkerThreadD0Ev"
-  "_ZN3sce2np13NpTitleSecret13SetSecretDataEPvm" "_ZN3sce2np13NpTitleSecret5ClearEv"
-  "_ZN3sce2np13NpTitleSecret8BuildHexERKS1_Pcmb" "_ZN3sce2np13NpTitleSecret8ParseHexEPS1_PKcm"
-  "_ZN3sce2np13NpTitleSecretC1EPKvm" "_ZN3sce2np13NpTitleSecretC1ERK16SceNpTitleSecret"
-  "_ZN3sce2np13NpTitleSecretC1ERKS1_" "_ZN3sce2np13NpTitleSecretC1Ev" "_ZN3sce2np13NpTitleSecretC2EPKvm"
-  "_ZN3sce2np13NpTitleSecretC2ERK16SceNpTitleSecret" "_ZN3sce2np13NpTitleSecretC2ERKS1_"
-  "_ZN3sce2np13NpTitleSecretC2Ev" "_ZN3sce2np13NpTitleSecretD0Ev" "_ZN3sce2np13NpTitleSecretD1Ev"
-  "_ZN3sce2np13NpTitleSecretD2Ev" "_ZN3sce2np13NpTitleSecretaSERKS1_" "_ZN3sce2np13RingBufMemory4InitEm"
-  "_ZN3sce2np13RingBufMemory4ctorEv" "_ZN3sce2np13RingBufMemory4dtorEv" "_ZN3sce2np13RingBufMemory6ExpandEm"
-  "_ZN3sce2np13RingBufMemory6IsInitEv" "_ZN3sce2np13RingBufMemory7DestroyEv"
-  "_ZN3sce2np13RingBufMemoryC1EP16SceNpAllocatorEx" "_ZN3sce2np13RingBufMemoryC2EP16SceNpAllocatorEx"
-  "_ZN3sce2np13RingBufMemoryD0Ev" "_ZN3sce2np13RingBufMemoryD1Ev" "_ZN3sce2np13RingBufMemoryD2Ev"
-  "_ZN3sce2np14CalloutContextD0Ev" "_ZN3sce2np14CalloutContextD1Ev"
-  "_ZN3sce2np14JsonDocBuilder12BuildBufSizeEv" "_ZN3sce2np14JsonDocBuilderC1ERKNS0_9JsonValueE"
-  "_ZN3sce2np14JsonDocBuilderC2ERKNS0_9JsonValueE" "_ZN3sce2np15CancelableScope5BeginEPNS0_6HandleEPKciS5_"
-  "_ZN3sce2np15CancelableScopeD0Ev" "_ZN3sce2np15CancelableScopeD1Ev" "_ZN3sce2np16StreamReadBufferD1Ev"
-  "_ZN3sce2np16StreamReadBufferD2Ev" "_ZN3sce2np18HttpConnectionPool13InvalidateAllEv"
-  "_ZN3sce2np18MemoryStreamReader4ReadEPNS0_6HandleEPvmPm" "_ZN3sce2np18MemoryStreamReaderC1EPKvm"
-  "_ZN3sce2np18MemoryStreamReaderC2EPKvm" "_ZN3sce2np18MemoryStreamReaderD0Ev"
-  "_ZN3sce2np18MemoryStreamReaderD1Ev" "_ZN3sce2np18MemoryStreamReaderD2Ev"
-  "_ZN3sce2np18MemoryStreamWriter5WriteEPNS0_6HandleEPKvmPm" "_ZN3sce2np18MemoryStreamWriterC1EPvm"
-  "_ZN3sce2np18MemoryStreamWriterC2EPvm" "_ZN3sce2np18MemoryStreamWriterD0Ev"
-  "_ZN3sce2np18MemoryStreamWriterD1Ev" "_ZN3sce2np18MemoryStreamWriterD2Ev"
-  "_ZN3sce2np20BufferedStreamReaderD1Ev" "_ZN3sce2np3ipc10IpmiClient11IsConnectedEv"
-  "_ZN3sce2np3ipc10IpmiClient7ConnectEPKvm" "_ZN3sce2np3ipc17ServiceIpmiClient10DisconnectEv"
-  "_ZN3sce2np3ipc17ServiceIpmiClient11TermServiceEi" "_ZN3sce2np3ipc17ServiceIpmiClient12AbortRequestEii"
-  "_ZN3sce2np3ipc17ServiceIpmiClient13CreateRequestEPiiPKvm"
-  "_ZN3sce2np3ipc17ServiceIpmiClient15RegisterServiceEPKNS1_17ServiceClientInfoE"
-  "_ZN3sce2np3ipc17ServiceIpmiClient17UnregisterServiceEi"
-  "_ZN3sce2np3ipc17ServiceIpmiClient21CreateRequestForAsyncEPiiPKvm"
-  "_ZN3sce2np3ipc17ServiceIpmiClient21DeleteRequestForAsyncEii"
-  "_ZN3sce2np3ipc17ServiceIpmiClient7ConnectEPKvm" "_ZN3sce2np4Cond4InitEPKcPNS0_5MutexE"
-  "_ZN3sce2np4Cond4WaitEj" "_ZN3sce2np4Cond4ctorEv" "_ZN3sce2np4Cond4dtorEv" "_ZN3sce2np4Cond6SignalEv"
-  "_ZN3sce2np4Cond7DestroyEv" "_ZN3sce2np4Cond8SignalToEP7pthread" "_ZN3sce2np4Cond9SignalAllEv"
-  "_ZN3sce2np4CondC1Ev" "_ZN3sce2np4CondC2Ev" "_ZN3sce2np4CondD0Ev" "_ZN3sce2np4CondD1Ev" "_ZN3sce2np4CondD2Ev"
-  "_ZN3sce2np4PathD2Ev" "_ZN3sce2np4Time10AddMinutesEl" "_ZN3sce2np4Time10AddSecondsEl"
-  "_ZN3sce2np4Time11GetDateTimeEPNS0_8DateTimeE" "_ZN3sce2np4Time11SetDateTimeERKNS0_8DateTimeE"
-  "_ZN3sce2np4Time12GetUserClockEPS1_" "_ZN3sce2np4Time15AddMicroSecondsEl"
-  "_ZN3sce2np4Time15GetNetworkClockEPS1_" "_ZN3sce2np4Time20GetDebugNetworkClockEPS1_"
-  "_ZN3sce2np4Time7AddDaysEl" "_ZN3sce2np4Time8AddHoursEl" "_ZN3sce2np4TimeplERK10SceRtcTick"
-  "_ZN3sce2np4TimeplERKS1_" "_ZN3sce2np5Mutex4InitEPKcj" "_ZN3sce2np5Mutex4LockEv" "_ZN3sce2np5Mutex4ctorEv"
-  "_ZN3sce2np5Mutex4dtorEv" "_ZN3sce2np5Mutex6UnlockEv" "_ZN3sce2np5Mutex7DestroyEv"
-  "_ZN3sce2np5Mutex7TryLockEv" "_ZN3sce2np5MutexC1Ev" "_ZN3sce2np5MutexC2Ev" "_ZN3sce2np5MutexD0Ev"
-  "_ZN3sce2np5MutexD1Ev" "_ZN3sce2np5MutexD2Ev" "_ZN3sce2np6Handle4InitEv" "_ZN3sce2np6HandleD1Ev"
-  "_ZN3sce2np6ObjectdaEPv" "_ZN3sce2np6ObjectdaEPvR14SceNpAllocator"
-  "_ZN3sce2np6ObjectdaEPvR16SceNpAllocatorEx" "_ZN3sce2np6ObjectdlEPv"
-  "_ZN3sce2np6ObjectdlEPvR14SceNpAllocator" "_ZN3sce2np6ObjectdlEPvR16SceNpAllocatorEx"
-  "_ZN3sce2np6ObjectnaEmR14SceNpAllocator" "_ZN3sce2np6ObjectnaEmR16SceNpAllocatorEx"
-  "_ZN3sce2np6ObjectnwEmR14SceNpAllocator" "_ZN3sce2np6ObjectnwEmR16SceNpAllocatorEx"
-  "_ZN3sce2np6Thread4InitEPKcimm" "_ZN3sce2np6Thread4dtorEv" "_ZN3sce2np6ThreadD1Ev"
-  "_ZN3sce2np7Callout10IsTimedoutEv" "_ZN3sce2np7Callout11CalloutFuncEPv" "_ZN3sce2np7Callout4StopEv"
-  "_ZN3sce2np7HttpUriD1Ev" "_ZN3sce2np7RingBuf14CheckinForReadEm" "_ZN3sce2np7RingBuf15CheckinForWriteEm"
-  "_ZN3sce2np7RingBuf15CheckoutForReadEPm" "_ZN3sce2np7RingBuf16CheckoutForWriteEPm"
-  "_ZN3sce2np7RingBuf4InitEPvm" "_ZN3sce2np7RingBuf4PeekEmPvm" "_ZN3sce2np7RingBuf4ReadEPvm"
-  "_ZN3sce2np7RingBuf4ctorEv" "_ZN3sce2np7RingBuf4dtorEv" "_ZN3sce2np7RingBuf5ClearEv"
-  "_ZN3sce2np7RingBuf5WriteEPKvm" "_ZN3sce2np7RingBuf7DestroyEv" "_ZN3sce2np7RingBufC1Ev"
-  "_ZN3sce2np7RingBufC2Ev" "_ZN3sce2np7RingBufD0Ev" "_ZN3sce2np7RingBufD1Ev" "_ZN3sce2np7RingBufD2Ev"
-  "_ZN3sce2np8JsonBool5ClearEv" "_ZN3sce2np8JsonFileD2Ev" "_ZN3sce2np8JsonNull5ClearEv"
-  "_ZN3sce2np8NpCommId5BuildERKS1_Pcm" "_ZN3sce2np8NpCommId5ClearEv" "_ZN3sce2np8NpCommId5ParseEPS1_PKc"
-  "_ZN3sce2np8NpCommId5ParseEPS1_PKcm" "_ZN3sce2np8NpCommIdC1ERK20SceNpCommunicationId"
-  "_ZN3sce2np8NpCommIdC1ERKS1_" "_ZN3sce2np8NpCommIdC1Ev" "_ZN3sce2np8NpCommIdC2ERK20SceNpCommunicationId"
-  "_ZN3sce2np8NpCommIdC2ERKS1_" "_ZN3sce2np8NpCommIdC2Ev" "_ZN3sce2np8NpCommIdD0Ev" "_ZN3sce2np8NpCommIdD1Ev"
-  "_ZN3sce2np8NpCommIdD2Ev" "_ZN3sce2np8SelectorD2Ev" "_ZN3sce2np8WorkItem10SetPendingEv"
-  "_ZN3sce2np8WorkItem10SetRunningEv" "_ZN3sce2np8WorkItem6CancelEi" "_ZN3sce2np8WorkItemD0Ev"
-  "_ZN3sce2np9EventFlag3SetEm" "_ZN3sce2np9EventFlag4OpenEPKc" "_ZN3sce2np9EventFlag4PollEmjPm"
-  "_ZN3sce2np9EventFlag4WaitEmjPmj" "_ZN3sce2np9EventFlag4ctorEv" "_ZN3sce2np9EventFlag4dtorEv"
-  "_ZN3sce2np9EventFlag5ClearEm" "_ZN3sce2np9EventFlag6CancelEm" "_ZN3sce2np9EventFlag6CreateEPKcj"
-  "_ZN3sce2np9EventFlag7DestroyEv" "_ZN3sce2np9EventFlagC1Ev" "_ZN3sce2np9EventFlagC2Ev"
-  "_ZN3sce2np9EventFlagD0Ev" "_ZN3sce2np9EventFlagD1Ev" "_ZN3sce2np9EventFlagD2Ev"
-  "_ZN3sce2np9HttpTrans21GetResponseStatusCodeEPNS0_6HandleEPi"
-  "_ZN3sce2np9HttpTrans24GetResponseContentLengthEPNS0_6HandleEPbPm"
-  "_ZN3sce2np9HttpTransC1EP16SceNpAllocatorEx" "_ZN3sce2np9HttpTransD2Ev"
-  "_ZN3sce2np9JsonArray12AddItemArrayEPPS1_" "_ZN3sce2np9LocalFile5CloseEv" "_ZN3sce2np9LocalFile6RemoveEPKc"
-  "_ZN3sce2np9LocalFile8TruncateEl" "_ZN3sce2np9LocalFileC1Ev" "_ZN3sce2np9LocalFileD0Ev"
-  "_ZN3sce2np9NpTitleId20ConstructFromTitleIdEPS1_PKc" "_ZN3sce2np9NpTitleId20ConstructFromTitleIdEPS1_PKcm"
-  "_ZN3sce2np9NpTitleId5BuildERKS1_Pcm" "_ZN3sce2np9NpTitleId5ClearEv" "_ZN3sce2np9NpTitleId5ParseEPS1_PKc"
-  "_ZN3sce2np9NpTitleId5ParseEPS1_PKcm" "_ZN3sce2np9NpTitleIdC1ERK12SceNpTitleId"
-  "_ZN3sce2np9NpTitleIdC1ERKS1_" "_ZN3sce2np9NpTitleIdC1Ev" "_ZN3sce2np9NpTitleIdC2ERK12SceNpTitleId"
-  "_ZN3sce2np9NpTitleIdC2ERKS1_" "_ZN3sce2np9NpTitleIdC2Ev" "_ZN3sce2np9NpTitleIdD0Ev"
-  "_ZN3sce2np9NpTitleIdD1Ev" "_ZN3sce2np9NpTitleIdD2Ev" "_ZN3sce2np9NpTitleIdaSERKS1_"
-  "_ZN3sce2np9RefObject6AddRefEv" "_ZN3sce2np9RefObject7ReleaseEv" "_ZN3sce2np9RefObjectC1Ev"
-  "_ZN3sce2np9RefObjectC2Ev" "_ZN3sce2np9RefObjectD0Ev" "_ZN3sce2np9RefObjectD1Ev" "_ZN3sce2np9RefObjectD2Ev"
-  "_ZN3sce2np9Semaphore4OpenEPKc" "_ZN3sce2np9Semaphore4WaitEj" "_ZN3sce2np9Semaphore6CreateEiiPKc"
-  "_ZN3sce2np9Semaphore6SignalEv" "_ZN3sce2np9Semaphore7DestroyEv" "_ZN3sce2np9SemaphoreC1Ev"
-  "_ZN3sce2np9SemaphoreC2Ev" "_ZN3sce2np9SemaphoreD0Ev" "_ZN3sce2np9SemaphoreD1Ev" "_ZN3sce2np9SemaphoreD2Ev"
-  "_ZN3sce2np9WorkQueue11GetItemByIdEi" "_ZN3sce2np9WorkQueue15GetFinishedItemENS0_14WorkItemStatusE"
-  "_ZN3sce2np9WorkQueue4ctorEv" "_ZN3sce2np9WorkQueueD2Ev" "_ZN3sce2npeqERK10SceRtcTickRKNS0_4TimeE"
-  "_ZN3sce2npeqERK12SceNpTitleIdRKNS0_9NpTitleIdE" "_ZN3sce2npeqERK16SceNpTitleSecretRKNS0_13NpTitleSecretE"
-  "_ZN3sce2npeqERK20SceNpCommunicationIdRKNS0_8NpCommIdE"
-  "_ZN3sce2npeqERKNS0_13NpTitleSecretERK16SceNpTitleSecret" "_ZN3sce2npeqERKNS0_13NpTitleSecretES3_"
-  "_ZN3sce2npeqERKNS0_4TimeERK10SceRtcTick" "_ZN3sce2npeqERKNS0_4TimeES3_"
-  "_ZN3sce2npeqERKNS0_8NpCommIdERK20SceNpCommunicationId" "_ZN3sce2npeqERKNS0_8NpCommIdES3_"
-  "_ZN3sce2npeqERKNS0_9NpTitleIdERK12SceNpTitleId" "_ZN3sce2npeqERKNS0_9NpTitleIdES3_"
-  "_ZN3sce2npgeERK10SceRtcTickRKNS0_4TimeE" "_ZN3sce2npgeERKNS0_4TimeERK10SceRtcTick"
-  "_ZN3sce2npgeERKNS0_4TimeES3_" "_ZN3sce2npgtERK10SceRtcTickRKNS0_4TimeE"
-  "_ZN3sce2npgtERKNS0_4TimeERK10SceRtcTick" "_ZN3sce2npgtERKNS0_4TimeES3_"
-  "_ZN3sce2npleERK10SceRtcTickRKNS0_4TimeE" "_ZN3sce2npleERKNS0_4TimeERK10SceRtcTick"
-  "_ZN3sce2npleERKNS0_4TimeES3_" "_ZN3sce2npltERK10SceRtcTickRKNS0_4TimeE"
-  "_ZN3sce2npltERKNS0_4TimeERK10SceRtcTick" "_ZN3sce2npltERKNS0_4TimeES3_"
-  "_ZN3sce2npneERK10SceRtcTickRKNS0_4TimeE" "_ZN3sce2npneERK12SceNpTitleIdRKNS0_9NpTitleIdE"
-  "_ZN3sce2npneERK16SceNpTitleSecretRKNS0_13NpTitleSecretE"
-  "_ZN3sce2npneERK20SceNpCommunicationIdRKNS0_8NpCommIdE"
-  "_ZN3sce2npneERKNS0_13NpTitleSecretERK16SceNpTitleSecret" "_ZN3sce2npneERKNS0_13NpTitleSecretES3_"
-  "_ZN3sce2npneERKNS0_4TimeERK10SceRtcTick" "_ZN3sce2npneERKNS0_4TimeES3_"
-  "_ZN3sce2npneERKNS0_8NpCommIdERK20SceNpCommunicationId" "_ZN3sce2npneERKNS0_8NpCommIdES3_"
-  "_ZN3sce2npneERKNS0_9NpTitleIdERK12SceNpTitleId" "_ZN3sce2npneERKNS0_9NpTitleIdES3_"
-  "_ZNK3sce2np10EventQueue6IsInitEv" "_ZNK3sce2np10JsonNumber6GetNumEPcm" "_ZNK3sce2np10JsonString6GetStrEPcm"
-  "_ZNK3sce2np10JsonString9GetLengthEv" "_ZNK3sce2np13NpTitleSecret6EqualsEPvm"
-  "_ZNK3sce2np13NpTitleSecret6EqualsERK16SceNpTitleSecret" "_ZNK3sce2np13NpTitleSecret6EqualsERKS1_"
-  "_ZNK3sce2np13NpTitleSecret7IsEmptyEv" "_ZNK3sce2np4Cond6IsInitEv" "_ZNK3sce2np4Time13FormatRFC3339EPcmi"
-  "_ZNK3sce2np4Time18ConvertToPosixTimeEPl" "_ZNK3sce2np4Time22IsTimedoutSinceSecondsERKS1_lPl"
-  "_ZNK3sce2np4Time27IsTimedoutSinceMicroSecondsERKS1_jPj"
-  "_ZNK3sce2np4Time27IsTimedoutSinceMicroSecondsERKS1_lPl" "_ZNK3sce2np5Mutex6IsInitEv"
-  "_ZNK3sce2np7RingBuf11GetDataSizeEv" "_ZNK3sce2np7RingBuf11GetFreeSizeEv" "_ZNK3sce2np7RingBuf6IsFullEv"
-  "_ZNK3sce2np7RingBuf7IsEmptyEv" "_ZNK3sce2np8NpCommId6EqualsEPKc"
-  "_ZNK3sce2np8NpCommId6EqualsERK20SceNpCommunicationId" "_ZNK3sce2np8NpCommId6EqualsERKS1_"
-  "_ZNK3sce2np8NpCommId7IsEmptyEv" "_ZNK3sce2np9EventFlag6IsInitEv" "_ZNK3sce2np9NpTitleId6EqualsEPKc"
-  "_ZNK3sce2np9NpTitleId6EqualsERK12SceNpTitleId" "_ZNK3sce2np9NpTitleId6EqualsERKS1_"
-  "_ZNK3sce2np9NpTitleId7IsEmptyEv" "_ZNK3sce2np9Semaphore6IsInitEv" "_ZThn16_N3sce2np10MemoryFileD1Ev"
-  "_ZThn16_N3sce2np9HttpTrans5WriteEPNS0_6HandleEPKvmPm" "_ZThn16_N3sce2np9HttpTransD0Ev"
-  "_ZThn8_N3sce2np10MemoryFile4ReadEPNS0_6HandleEPvmPm" "_ZThn8_N3sce2np6HandleD1Ev"
-  "_ZThn8_N3sce2np9LocalFileD1Ev" "_sceNpAllocatorExConvertAllocator" "_sceNpAllocatorExFree"
-  "_sceNpAllocatorExMalloc" "_sceNpAllocatorExRealloc" "_sceNpAllocatorExStrdup" "_sceNpAllocatorExStrndup"
-  "_sceNpAllocatorFree" "_sceNpAllocatorMalloc" "_sceNpAllocatorRealloc" "_sceNpAllocatorStrdup"
-  "_sceNpAllocatorStrndup" "_sceNpFree" "_sceNpHeapFree" "_sceNpHeapFree_nid_postfix" "_sceNpHeapMalloc"
-  "_sceNpHeapMalloc_nid_postfix" "_sceNpHeapRealloc" "_sceNpHeapRealloc_nid_postfix" "_sceNpHeapStrdup"
-  "_sceNpHeapStrndup" "_sceNpMalloc" "_sceNpMsgPackStrUtilIsValidUtf8String"
-  "_sceNpMsgPackStrUtilIsValidUtf8StringWithSize" "_sceNpRealloc" "sceNpAllocateKernelMemoryNoAlignment"
-  "sceNpAllocateKernelMemoryWithAlignment" "sceNpArchInit" "sceNpArchTerm" "sceNpAtomicCas32"
-  "sceNpAtomicDec32" "sceNpAtomicInc32" "sceNpBase64Decoder" "sceNpBase64Encoder" "sceNpBase64GetDecodeSize"
-  "sceNpBase64UrlDecoder" "sceNpBase64UrlEncoder" "sceNpBase64UrlGetDecodeSize" "sceNpCalloutInitCtx"
-  "sceNpCalloutStartOnCtx" "sceNpCalloutStartOnCtx64" "sceNpCalloutStopOnCtx" "sceNpCalloutTermCtx"
-  "sceNpCancelEventFlag" "sceNpClearEventFlag" "sceNpCloseEventFlag" "sceNpCloseSema" "sceNpCmpNpId"
-  "sceNpCmpNpIdInOrder" "sceNpCmpOnlineId" "sceNpCondDestroy" "sceNpCondInit" "sceNpCondSignal"
-  "sceNpCondSignalAll" "sceNpCondSignalTo" "sceNpCondTimedwait" "sceNpCondWait" "sceNpCreateEventFlag"
-  "sceNpCreateSema" "sceNpCreateThread" "sceNpDbgAssignDebugId" "sceNpDbgDumpBinary" "sceNpDbgDumpText"
-  "sceNpDeleteEventFlag" "sceNpDeleteSema" "sceNpFreeKernelMemory" "sceNpGetNavSdkVersion"
-  "sceNpGetPlatformType" "sceNpGetProcessId" "sceNpGetRandom" "sceNpGetSandboxMode" "sceNpGetSdkVersion"
-  "sceNpGetSdkVersionUInt" "sceNpGetSystemClockUsec" "sceNpGlobalHeapGetAllocator"
-  "sceNpGlobalHeapGetAllocatorEx" "sceNpGlobalHeapGetAllocatorExPtr" "sceNpGlobalHeapGetAllocatorPtr"
-  "sceNpHeapDestroy" "sceNpHeapGetAllocator" "sceNpHeapGetStat" "sceNpHeapInit" "sceNpHeapShowStat"
-  "sceNpHexToInt" "sceNpInt32ToStr" "sceNpInt64ToStr" "sceNpIntGetPlatformType" "sceNpIntIsOnlineIdString"
-  "sceNpIntIsValidOnlineId" "sceNpIntSetPlatformType" "sceNpIntToHex" "sceNpIpc2ClientInit"
-  "sceNpIpc2ClientTerm" "sceNpJoinThread" "sceNpJsonParse" "sceNpJsonParseBuf" "sceNpJsonParseBufInit"
-  "sceNpJsonParseEx" "sceNpJsonParseExInit" "sceNpJsonParseInit" "sceNpJwsHs256GetEncodeSize"
-  "sceNpLwCondDestroy" "sceNpLwCondInit" "sceNpLwCondSignal" "sceNpLwCondSignalAll" "sceNpLwCondSignalTo"
-  "sceNpLwCondWait" "sceNpLwMutexDestroy" "sceNpLwMutexInit" "sceNpLwMutexLock" "sceNpLwMutexTryLock"
-  "sceNpLwMutexUnlock" "sceNpMemoryHeapDestroy" "sceNpMemoryHeapGetAllocator" "sceNpMemoryHeapGetAllocatorEx"
-  "sceNpMemoryHeapInit" "sceNpMutexDestroy" "sceNpMutexInit" "sceNpMutexLock" "sceNpMutexTryLock"
-  "sceNpMutexUnlock" "sceNpOpenEventFlag" "sceNpOpenSema" "sceNpPanic" "sceNpPollEventFlag" "sceNpPollSema"
-  "sceNpRtcConvertToPosixTime" "sceNpRtcFormatRFC3339" "sceNpRtcParseRFC3339"
-  "sceNpServerErrorJsonGetErrorCode" "sceNpServerErrorJsonMultiGetErrorCode" "sceNpServerErrorJsonParse"
-  "sceNpServerErrorJsonParseInit" "sceNpServerErrorJsonParseMultiInit" "sceNpSetEventFlag"
-  "sceNpSetPlatformType" "sceNpSignalSema" "sceNpStrBuildHex" "sceNpStrParseHex" "sceNpStrToInt32"
-  "sceNpStrToInt64" "sceNpStrToUInt32" "sceNpStrToUInt64" "sceNpStrcpyToBuf" "sceNpStrnParseHex"
-  "sceNpStrncpyToBuf" "sceNpThreadGetId" "sceNpUInt32ToStr" "sceNpUInt64ToStr" "sceNpUserGetUserIdList"
-  "sceNpUtilBuildTitleId" "sceNpUtilCanonicalizeNpIdForPs4" "sceNpUtilCanonicalizeNpIdForPsp2"
-  "sceNpUtilCmpAccountId" "sceNpUtilGetDateSetAuto" "sceNpUtilGetDbgCommerce" "sceNpUtilGetEnv"
-  "sceNpUtilGetFakeDisplayNameMode" "sceNpUtilGetFakeRateLimit" "sceNpUtilGetIgnoreNpTitleId"
-  "sceNpUtilGetNpDebug" "sceNpUtilGetNpLanguageCode" "sceNpUtilGetNpLanguageCode2"
-  "sceNpUtilGetNpLanguageCode2Str" "sceNpUtilGetNpLanguageCodeStr" "sceNpUtilGetNpTestPatch"
-  "sceNpUtilGetNthChar" "sceNpUtilGetSandboxMode" "sceNpUtilGetShareTitleCheck" "sceNpUtilGetSystemLanguage"
-  "sceNpUtilGetTrcNotify" "sceNpUtilGetWebApi2FakeRateLimit" "sceNpUtilGetWebApi2FakeRateLimitTarget"
-  "sceNpUtilGetWebTraceSetting" "sceNpUtilHttpUrlEncode" "sceNpUtilJidToNpId" "sceNpUtilJsonEscape"
-  "sceNpUtilJsonGetOneChar" "sceNpUtilJsonUnescape" "sceNpUtilNumChars" "sceNpUtilParseJid"
-  "sceNpUtilParseTitleId" "sceNpUtilXmlEscape" "sceNpUtilXmlUnescape" "sceNpWaitEventFlag" "sceNpWaitSema"
-  "sceNpXmlParse" "sceNpXmlParseInit")
+(defhle-todo "libSceNpCommon"
+  "CalloutThread" "HeapAllocate" "HeapReallocate" "HeapRelease" "MemoryHeapAllocate" "MemoryHeapReallocate"
+  "MemoryHeapRelease"
+  "_ZN3sce2np10CancelLockC2Ev" :ret :i32 :args ()
+  "_ZN3sce2np10Cancelable10LockCancelEPKciS3_" :ret :i32 :args ()
+  "_ZN3sce2np10Cancelable7DestroyEv" :ret :i32 :args ()
+  "_ZN3sce2np10CancelableC2Ev" :ret :i32 :args ()
+  "_ZN3sce2np10CancelableD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np10EventQueue4ctorEv" :ret :i32 :args ()
+  "_ZN3sce2np10EventQueue7EnqueueEPKvmj" :ret :i32 :args ()
+  "_ZN3sce2np10EventQueueC2EP16SceNpAllocatorEx" :ret :i32 :args ()
+  "_ZN3sce2np10EventQueueD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np10MemoryFile8TruncateEl" :ret :i32 :args ()
+  "_ZN3sce2np10MemoryFileD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np10MemoryFileD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np12HttpTemplate19SetAuthInfoCallbackEPFii15SceHttpAuthTypePKcPcS5_iPPhPmPiPvESA_" :ret :i32 :args ()
+  "_ZN3sce2np12HttpTemplate7DestroyEv" :ret :i32 :args ()
+  "_ZN3sce2np12HttpTemplateC2Ev" :ret :i32 :args ()
+  "_ZN3sce2np12HttpTemplateD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np12StreamReader4ReadEPNS0_6HandleEPNS0_9StreamCtxEPvmPm" :ret :i32 :args ((self :addr) (handle :addr) (ctx :addr) (out :addr) (size :usize) (read :addr))
+  "_ZN3sce2np12StreamReader7ReadAllEPNS0_6HandleEPNS0_9StreamCtxEPvmPm" :ret :i32 :args ((self :addr) (handle :addr) (ctx :addr) (out :addr) (size :usize) (read :addr))
+  "_ZN3sce2np12StreamReader7ReadAllEPNS0_6HandleEPvmPm" :ret :i32 :args ((self :addr) (handle :addr) (out :addr) (size :usize) (read :addr))
+  "_ZN3sce2np12StreamReader7SkipAllEPNS0_6HandleEPNS0_9StreamCtxEPl" :ret :i32 :args ((self :addr) (handle :addr) (ctx :addr) (skipped :addr))
+  "_ZN3sce2np12StreamReader7SkipAllEPNS0_6HandleEPl" :ret :i32 :args ((self :addr) (handle :addr) (skipped :addr))
+  "_ZN3sce2np12StreamReader8ReadDataEPNS0_6HandleEPNS0_9StreamCtxEPvmPm" :ret :i32 :args ((self :addr) (handle :addr) (ctx :addr) (out :addr) (size :usize) (read :addr))
+  "_ZN3sce2np12StreamReader8ReadDataEPNS0_6HandleEPvmPm" :ret :i32 :args ((self :addr) (handle :addr) (out :addr) (size :usize) (read :addr))
+  "_ZN3sce2np12StreamReader8SkipDataEPNS0_6HandleEPNS0_9StreamCtxElPl" :ret :i32 :args ((self :addr) (handle :addr) (ctx :addr) (size :i64) (skipped :addr))
+  "_ZN3sce2np12StreamReader8SkipDataEPNS0_6HandleElPl" :ret :i32 :args ((self :addr) (handle :addr) (size :i64) (skipped :addr))
+  "_ZN3sce2np12StreamWriter15WriteFilledDataEPNS0_6HandleEPNS0_9StreamCtxEcl" :ret :i32 :args ((self :addr) (handle :addr) (ctx :addr) (fill :i8) (size :i64))
+  "_ZN3sce2np12StreamWriter15WriteFilledDataEPNS0_6HandleEcl" :ret :i32 :args ((self :addr) (handle :addr) (fill :i8) (size :i64))
+  "_ZN3sce2np12StreamWriter5WriteEPNS0_6HandleEPNS0_9StreamCtxEPKvmPm" :ret :i32 :args ((self :addr) (handle :addr) (ctx :addr) (data :addr) (size :usize) (written :addr))
+  "_ZN3sce2np12StreamWriter9WriteDataEPNS0_6HandleEPKvmPm" :ret :i32 :args ((self :addr) (handle :addr) (data :addr) (size :usize) (written :addr))
+  "_ZN3sce2np12StreamWriter9WriteDataEPNS0_6HandleEPNS0_9StreamCtxEPKvmPm" :ret :i32 :args ((self :addr) (handle :addr) (ctx :addr) (data :addr) (size :usize) (written :addr))
+  "_ZN3sce2np12WorkerThreadD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np13NpTitleSecret13SetSecretDataEPvm" :ret :i32 :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np13NpTitleSecret5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpTitleSecret8BuildHexERKS1_Pcmb" :ret :i32 :args ((secret :addr) (hex :addr) (size :usize) (uppercase :bool))
+  "_ZN3sce2np13NpTitleSecret8ParseHexEPS1_PKcm" :ret :i32 :args ((out :addr) (hex :addr) (length :usize))
+  "_ZN3sce2np13NpTitleSecretC1EPKvm" :ret :void :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np13NpTitleSecretC1ERK16SceNpTitleSecret" :ret :void :args ((self :addr) (secret :addr))
+  "_ZN3sce2np13NpTitleSecretC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np13NpTitleSecretC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpTitleSecretC2EPKvm" :ret :void :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np13NpTitleSecretC2ERK16SceNpTitleSecret" :ret :void :args ((self :addr) (secret :addr))
+  "_ZN3sce2np13NpTitleSecretC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np13NpTitleSecretC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpTitleSecretD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpTitleSecretD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpTitleSecretD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpTitleSecretaSERKS1_" :ret :addr :args ((self :addr) (other :addr))
+  "_ZN3sce2np13RingBufMemory4InitEm" :ret :i32 :args ((self :addr) (buf-size :usize))
+  "_ZN3sce2np13RingBufMemory4ctorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np13RingBufMemory4dtorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np13RingBufMemory6ExpandEm" :ret :i32 :args ((self :addr) (extra-size :usize))
+  "_ZN3sce2np13RingBufMemory6IsInitEv" :ret :bool :args ((self :addr))
+  "_ZN3sce2np13RingBufMemory7DestroyEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np13RingBufMemoryC1EP16SceNpAllocatorEx" :ret :void :args ((self :addr) (allocator :addr))
+  "_ZN3sce2np13RingBufMemoryC2EP16SceNpAllocatorEx" :ret :void :args ((self :addr) (allocator :addr))
+  "_ZN3sce2np13RingBufMemoryD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13RingBufMemoryD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13RingBufMemoryD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np14CalloutContextD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np14CalloutContextD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np14JsonDocBuilder12BuildBufSizeEv" :ret :i32 :args ()
+  "_ZN3sce2np14JsonDocBuilderC1ERKNS0_9JsonValueE" :ret :i32 :args ()
+  "_ZN3sce2np14JsonDocBuilderC2ERKNS0_9JsonValueE" :ret :i32 :args ()
+  "_ZN3sce2np15CancelableScope5BeginEPNS0_6HandleEPKciS5_" :ret :i32 :args ()
+  "_ZN3sce2np15CancelableScopeD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np15CancelableScopeD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np16StreamReadBufferD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np16StreamReadBufferD2Ev" :ret :i32 :args ()
+  "_ZN3sce2np18HttpConnectionPool13InvalidateAllEv" :ret :i32 :args ()
+  "_ZN3sce2np18MemoryStreamReader4ReadEPNS0_6HandleEPvmPm" :ret :i32 :args ((self :addr) (handle :addr) (out :addr) (size :usize) (read :addr))
+  "_ZN3sce2np18MemoryStreamReaderC1EPKvm" :ret :void :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np18MemoryStreamReaderC2EPKvm" :ret :void :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np18MemoryStreamReaderD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np18MemoryStreamReaderD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np18MemoryStreamReaderD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np18MemoryStreamWriter5WriteEPNS0_6HandleEPKvmPm" :ret :i32 :args ((self :addr) (handle :addr) (data :addr) (size :usize) (written :addr))
+  "_ZN3sce2np18MemoryStreamWriterC1EPvm" :ret :void :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np18MemoryStreamWriterC2EPvm" :ret :void :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np18MemoryStreamWriterD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np18MemoryStreamWriterD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np18MemoryStreamWriterD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np20BufferedStreamReaderD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np3ipc10IpmiClient11IsConnectedEv" :ret :bool :args ((self :addr))
+  "_ZN3sce2np3ipc10IpmiClient7ConnectEPKvm" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient10DisconnectEv" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient11TermServiceEi" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient12AbortRequestEii" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient13CreateRequestEPiiPKvm" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient15RegisterServiceEPKNS1_17ServiceClientInfoE" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient17UnregisterServiceEi" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient21CreateRequestForAsyncEPiiPKvm" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient21DeleteRequestForAsyncEii" :ret :i32 :args ()
+  "_ZN3sce2np3ipc17ServiceIpmiClient7ConnectEPKvm" :ret :i32 :args ()
+  "_ZN3sce2np4Cond4InitEPKcPNS0_5MutexE" :ret :i32 :args ((self :addr) (name-arg :addr) (mutex :addr))
+  "_ZN3sce2np4Cond4WaitEj" :ret :i32 :args ((self :addr) (usec :u32))
+  "_ZN3sce2np4Cond4ctorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np4Cond4dtorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np4Cond6SignalEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce2np4Cond7DestroyEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np4Cond8SignalToEP7pthread" :ret :i32 :args ((self :addr) (thread :addr))
+  "_ZN3sce2np4Cond9SignalAllEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce2np4CondC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4CondC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4CondD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4CondD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4CondD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4PathD2Ev" :ret :i32 :args ()
+  "_ZN3sce2np4Time10AddMinutesEl" :ret :addr :args ((self :addr) (minutes :i64))
+  "_ZN3sce2np4Time10AddSecondsEl" :ret :addr :args ((self :addr) (seconds :i64))
+  "_ZN3sce2np4Time11GetDateTimeEPNS0_8DateTimeE" :ret :i32 :args ((self :addr) (date-time :addr))
+  "_ZN3sce2np4Time11SetDateTimeERKNS0_8DateTimeE" :ret :i32 :args ((self :addr) (date-time :addr))
+  "_ZN3sce2np4Time12GetUserClockEPS1_" :ret :i32 :args ((time :addr))
+  "_ZN3sce2np4Time15AddMicroSecondsEl" :ret :addr :args ((self :addr) (microseconds :i64))
+  "_ZN3sce2np4Time15GetNetworkClockEPS1_" :ret :i32 :args ((time :addr))
+  "_ZN3sce2np4Time20GetDebugNetworkClockEPS1_" :ret :i32 :args ((time :addr))
+  "_ZN3sce2np4Time7AddDaysEl" :ret :addr :args ((self :addr) (days :i64))
+  "_ZN3sce2np4Time8AddHoursEl" :ret :addr :args ((self :addr) (hours :i64))
+  "_ZN3sce2np4TimeplERK10SceRtcTick" :ret :addr :args ((self :addr) (tick :addr))
+  "_ZN3sce2np4TimeplERKS1_" :ret :addr :args ((self :addr) (other :addr))
+  "_ZN3sce2np5Mutex4InitEPKcj" :ret :i32 :args ((self :addr) (name-arg :addr) (flags :u32))
+  "_ZN3sce2np5Mutex4LockEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np5Mutex4ctorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np5Mutex4dtorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np5Mutex6UnlockEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np5Mutex7DestroyEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np5Mutex7TryLockEv" :ret :bool :args ((self :addr))
+  "_ZN3sce2np5MutexC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np5MutexC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np5MutexD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np5MutexD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np5MutexD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np6Handle4InitEv" :ret :i32 :args ()
+  "_ZN3sce2np6HandleD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np6ObjectdaEPv" :ret :void :args ((object :addr))
+  "_ZN3sce2np6ObjectdaEPvR14SceNpAllocator" :ret :void :args ((object :addr) (allocator :addr))
+  "_ZN3sce2np6ObjectdaEPvR16SceNpAllocatorEx" :ret :void :args ((object :addr) (allocator :addr))
+  "_ZN3sce2np6ObjectdlEPv" :ret :void :args ((object :addr))
+  "_ZN3sce2np6ObjectdlEPvR14SceNpAllocator" :ret :void :args ((object :addr) (allocator :addr))
+  "_ZN3sce2np6ObjectdlEPvR16SceNpAllocatorEx" :ret :void :args ((object :addr) (allocator :addr))
+  "_ZN3sce2np6ObjectnaEmR14SceNpAllocator" :ret :addr :args ((size :usize) (allocator :addr))
+  "_ZN3sce2np6ObjectnaEmR16SceNpAllocatorEx" :ret :addr :args ((size :usize) (allocator :addr))
+  "_ZN3sce2np6ObjectnwEmR14SceNpAllocator" :ret :addr :args ((size :usize) (allocator :addr))
+  "_ZN3sce2np6ObjectnwEmR16SceNpAllocatorEx" :ret :addr :args ((size :usize) (allocator :addr))
+  "_ZN3sce2np6Thread4InitEPKcimm" :ret :i32 :args ()
+  "_ZN3sce2np6Thread4dtorEv" :ret :i32 :args ()
+  "_ZN3sce2np6ThreadD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np7Callout10IsTimedoutEv" :ret :bool :args ((self :addr))
+  "_ZN3sce2np7Callout11CalloutFuncEPv" :ret :i32 :args ()
+  "_ZN3sce2np7Callout4StopEv" :ret :i32 :args ()
+  "_ZN3sce2np7HttpUriD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np7RingBuf14CheckinForReadEm" :ret :void :args ((self :addr) (size :usize))
+  "_ZN3sce2np7RingBuf15CheckinForWriteEm" :ret :void :args ((self :addr) (size :usize))
+  "_ZN3sce2np7RingBuf15CheckoutForReadEPm" :ret :addr :args ((self :addr) (block-size :addr))
+  "_ZN3sce2np7RingBuf16CheckoutForWriteEPm" :ret :addr :args ((self :addr) (block-size :addr))
+  "_ZN3sce2np7RingBuf4InitEPvm" :ret :i32 :args ((self :addr) (buf :addr) (buf-size :usize))
+  "_ZN3sce2np7RingBuf4PeekEmPvm" :ret :i32 :args ((self :addr) (offset :usize) (data :addr) (size :usize))
+  "_ZN3sce2np7RingBuf4ReadEPvm" :ret :i32 :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np7RingBuf4ctorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np7RingBuf4dtorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np7RingBuf5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np7RingBuf5WriteEPKvm" :ret :i32 :args ((self :addr) (data :addr) (size :usize))
+  "_ZN3sce2np7RingBuf7DestroyEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np7RingBufC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np7RingBufC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np7RingBufD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np7RingBufD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np7RingBufD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8JsonBool5ClearEv" :ret :i32 :args ()
+  "_ZN3sce2np8JsonFileD2Ev" :ret :i32 :args ()
+  "_ZN3sce2np8JsonNull5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpCommId5BuildERKS1_Pcm" :ret :i32 :args ((comm-id :addr) (text :addr) (size :usize))
+  "_ZN3sce2np8NpCommId5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpCommId5ParseEPS1_PKc" :ret :i32 :args ((out :addr) (text :addr))
+  "_ZN3sce2np8NpCommId5ParseEPS1_PKcm" :ret :i32 :args ((out :addr) (text :addr) (length :usize))
+  "_ZN3sce2np8NpCommIdC1ERK20SceNpCommunicationId" :ret :void :args ((self :addr) (comm-id :addr))
+  "_ZN3sce2np8NpCommIdC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np8NpCommIdC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpCommIdC2ERK20SceNpCommunicationId" :ret :void :args ((self :addr) (comm-id :addr))
+  "_ZN3sce2np8NpCommIdC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np8NpCommIdC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpCommIdD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpCommIdD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpCommIdD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8SelectorD2Ev" :ret :i32 :args ()
+  "_ZN3sce2np8WorkItem10SetPendingEv" :ret :i32 :args ()
+  "_ZN3sce2np8WorkItem10SetRunningEv" :ret :i32 :args ()
+  "_ZN3sce2np8WorkItem6CancelEi" :ret :i32 :args ()
+  "_ZN3sce2np8WorkItemD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np9EventFlag3SetEm" :ret :i32 :args ((self :addr) (pattern :u64))
+  "_ZN3sce2np9EventFlag4OpenEPKc" :ret :i32 :args ((self :addr) (name-arg :addr))
+  "_ZN3sce2np9EventFlag4PollEmjPm" :ret :i32 :args ((self :addr) (pattern :u64) (mode :u32) (result :addr))
+  "_ZN3sce2np9EventFlag4WaitEmjPmj" :ret :i32 :args ((self :addr) (pattern :u64) (mode :u32) (result :addr) (usec :u32))
+  "_ZN3sce2np9EventFlag4ctorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np9EventFlag4dtorEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np9EventFlag5ClearEm" :ret :i32 :args ((self :addr) (pattern :u64))
+  "_ZN3sce2np9EventFlag6CancelEm" :ret :i32 :args ((self :addr) (pattern :u64))
+  "_ZN3sce2np9EventFlag6CreateEPKcj" :ret :i32 :args ((self :addr) (name-arg :addr) (attr :u32))
+  "_ZN3sce2np9EventFlag7DestroyEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np9EventFlagC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9EventFlagC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9EventFlagD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9EventFlagD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9EventFlagD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9HttpTrans21GetResponseStatusCodeEPNS0_6HandleEPi" :ret :i32 :args ()
+  "_ZN3sce2np9HttpTrans24GetResponseContentLengthEPNS0_6HandleEPbPm" :ret :i32 :args ()
+  "_ZN3sce2np9HttpTransC1EP16SceNpAllocatorEx" :ret :i32 :args ()
+  "_ZN3sce2np9HttpTransD2Ev" :ret :i32 :args ()
+  "_ZN3sce2np9JsonArray12AddItemArrayEPPS1_" :ret :i32 :args ()
+  "_ZN3sce2np9LocalFile5CloseEv" :ret :i32 :args ()
+  "_ZN3sce2np9LocalFile6RemoveEPKc" :ret :i32 :args ()
+  "_ZN3sce2np9LocalFile8TruncateEl" :ret :i32 :args ()
+  "_ZN3sce2np9LocalFileC1Ev" :ret :i32 :args ()
+  "_ZN3sce2np9LocalFileD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np9NpTitleId20ConstructFromTitleIdEPS1_PKc" :ret :i32 :args ((out :addr) (text :addr))
+  "_ZN3sce2np9NpTitleId20ConstructFromTitleIdEPS1_PKcm" :ret :i32 :args ((out :addr) (text :addr) (length :usize))
+  "_ZN3sce2np9NpTitleId5BuildERKS1_Pcm" :ret :i32 :args ((title-id :addr) (text :addr) (size :usize))
+  "_ZN3sce2np9NpTitleId5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np9NpTitleId5ParseEPS1_PKc" :ret :i32 :args ((out :addr) (text :addr))
+  "_ZN3sce2np9NpTitleId5ParseEPS1_PKcm" :ret :i32 :args ((out :addr) (text :addr) (length :usize))
+  "_ZN3sce2np9NpTitleIdC1ERK12SceNpTitleId" :ret :void :args ((self :addr) (title-id :addr))
+  "_ZN3sce2np9NpTitleIdC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np9NpTitleIdC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9NpTitleIdC2ERK12SceNpTitleId" :ret :void :args ((self :addr) (title-id :addr))
+  "_ZN3sce2np9NpTitleIdC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np9NpTitleIdC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9NpTitleIdD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9NpTitleIdD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9NpTitleIdD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9NpTitleIdaSERKS1_" :ret :addr :args ((self :addr) (other :addr))
+  "_ZN3sce2np9RefObject6AddRefEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce2np9RefObject7ReleaseEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce2np9RefObjectC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9RefObjectC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9RefObjectD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9RefObjectD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9RefObjectD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9Semaphore4OpenEPKc" :ret :i32 :args ((self :addr) (name-arg :addr))
+  "_ZN3sce2np9Semaphore4WaitEj" :ret :i32 :args ((self :addr) (usec :u32))
+  "_ZN3sce2np9Semaphore6CreateEiiPKc" :ret :i32 :args ((self :addr) (initial :i32) (maximum :i32) (name-arg :addr))
+  "_ZN3sce2np9Semaphore6SignalEv" :ret :i32 :args ((self :addr))
+  "_ZN3sce2np9Semaphore7DestroyEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np9SemaphoreC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9SemaphoreC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9SemaphoreD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9SemaphoreD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9SemaphoreD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np9WorkQueue11GetItemByIdEi" :ret :i32 :args ()
+  "_ZN3sce2np9WorkQueue15GetFinishedItemENS0_14WorkItemStatusE" :ret :i32 :args ()
+  "_ZN3sce2np9WorkQueue4ctorEv" :ret :i32 :args ()
+  "_ZN3sce2np9WorkQueueD2Ev" :ret :i32 :args ()
+  "_ZN3sce2npeqERK10SceRtcTickRKNS0_4TimeE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERK12SceNpTitleIdRKNS0_9NpTitleIdE" :ret :bool :args ((left :addr) (right :addr))
+  "_ZN3sce2npeqERK16SceNpTitleSecretRKNS0_13NpTitleSecretE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERK20SceNpCommunicationIdRKNS0_8NpCommIdE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_13NpTitleSecretERK16SceNpTitleSecret" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_13NpTitleSecretES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_4TimeERK10SceRtcTick" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_4TimeES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_8NpCommIdERK20SceNpCommunicationId" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_8NpCommIdES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_9NpTitleIdERK12SceNpTitleId" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_9NpTitleIdES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npgeERK10SceRtcTickRKNS0_4TimeE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npgeERKNS0_4TimeERK10SceRtcTick" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npgeERKNS0_4TimeES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npgtERK10SceRtcTickRKNS0_4TimeE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npgtERKNS0_4TimeERK10SceRtcTick" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npgtERKNS0_4TimeES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npleERK10SceRtcTickRKNS0_4TimeE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npleERKNS0_4TimeERK10SceRtcTick" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npleERKNS0_4TimeES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npltERK10SceRtcTickRKNS0_4TimeE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npltERKNS0_4TimeERK10SceRtcTick" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npltERKNS0_4TimeES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERK10SceRtcTickRKNS0_4TimeE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERK12SceNpTitleIdRKNS0_9NpTitleIdE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERK16SceNpTitleSecretRKNS0_13NpTitleSecretE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERK20SceNpCommunicationIdRKNS0_8NpCommIdE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_13NpTitleSecretERK16SceNpTitleSecret" :ret :bool :args ((left :addr) (right :addr))
+  "_ZN3sce2npneERKNS0_13NpTitleSecretES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_4TimeERK10SceRtcTick" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_4TimeES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_8NpCommIdERK20SceNpCommunicationId" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_8NpCommIdES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_9NpTitleIdERK12SceNpTitleId" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_9NpTitleIdES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZNK3sce2np10EventQueue6IsInitEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np10JsonNumber6GetNumEPcm" :ret :i32 :args ()
+  "_ZNK3sce2np10JsonString6GetStrEPcm" :ret :i32 :args ()
+  "_ZNK3sce2np10JsonString9GetLengthEv" :ret :i32 :args ()
+  "_ZNK3sce2np13NpTitleSecret6EqualsEPvm" :ret :bool :args ((self :addr) (data :addr) (size :usize))
+  "_ZNK3sce2np13NpTitleSecret6EqualsERK16SceNpTitleSecret" :ret :bool :args ((self :addr) (secret :addr))
+  "_ZNK3sce2np13NpTitleSecret6EqualsERKS1_" :ret :bool :args ((self :addr) (other :addr))
+  "_ZNK3sce2np13NpTitleSecret7IsEmptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np4Cond6IsInitEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np4Time13FormatRFC3339EPcmi" :ret :i32 :args ((self :addr) (text :addr) (size :usize) (time-zone-minutes :i32))
+  "_ZNK3sce2np4Time18ConvertToPosixTimeEPl" :ret :i32 :args ((self :addr) (seconds :addr))
+  "_ZNK3sce2np4Time22IsTimedoutSinceSecondsERKS1_lPl" :ret :bool :args ((self :addr) (since :addr) (timeout :i64) (remaining :addr))
+  "_ZNK3sce2np4Time27IsTimedoutSinceMicroSecondsERKS1_jPj" :ret :bool :args ((self :addr) (since :addr) (timeout :u32) (remaining :addr))
+  "_ZNK3sce2np4Time27IsTimedoutSinceMicroSecondsERKS1_lPl" :ret :bool :args ((self :addr) (since :addr) (timeout :i64) (remaining :addr))
+  "_ZNK3sce2np5Mutex6IsInitEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np7RingBuf11GetDataSizeEv" :ret :usize :args ((self :addr))
+  "_ZNK3sce2np7RingBuf11GetFreeSizeEv" :ret :usize :args ((self :addr))
+  "_ZNK3sce2np7RingBuf6IsFullEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np7RingBuf7IsEmptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np8NpCommId6EqualsEPKc" :ret :bool :args ((self :addr) (comm-id :addr))
+  "_ZNK3sce2np8NpCommId6EqualsERK20SceNpCommunicationId" :ret :bool :args ((self :addr) (comm-id :addr))
+  "_ZNK3sce2np8NpCommId6EqualsERKS1_" :ret :bool :args ((self :addr) (other :addr))
+  "_ZNK3sce2np8NpCommId7IsEmptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np9EventFlag6IsInitEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np9NpTitleId6EqualsEPKc" :ret :bool :args ((self :addr) (title-id :addr))
+  "_ZNK3sce2np9NpTitleId6EqualsERK12SceNpTitleId" :ret :bool :args ((self :addr) (title-id :addr))
+  "_ZNK3sce2np9NpTitleId6EqualsERKS1_" :ret :bool :args ((self :addr) (other :addr))
+  "_ZNK3sce2np9NpTitleId7IsEmptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np9Semaphore6IsInitEv" :ret :bool :args ((self :addr))
+  "_ZThn16_N3sce2np10MemoryFileD1Ev" :ret :i32 :args ()
+  "_ZThn16_N3sce2np9HttpTrans5WriteEPNS0_6HandleEPKvmPm" :ret :i32 :args ()
+  "_ZThn16_N3sce2np9HttpTransD0Ev" :ret :i32 :args ()
+  "_ZThn8_N3sce2np10MemoryFile4ReadEPNS0_6HandleEPvmPm" :ret :i32 :args ()
+  "_ZThn8_N3sce2np6HandleD1Ev" :ret :i32 :args ()
+  "_ZThn8_N3sce2np9LocalFileD1Ev" :ret :i32 :args ()
+  "_sceNpAllocatorExConvertAllocator" :ret :addr :args ((allocator :addr))
+  "_sceNpAllocatorExFree" :ret :void :args ((allocator :addr) (pointer :addr))
+  "_sceNpAllocatorExMalloc" :ret :addr :args ((allocator :addr) (size :usize))
+  "_sceNpAllocatorExRealloc" :ret :addr :args ((allocator :addr) (pointer :addr) (size :usize))
+  "_sceNpAllocatorExStrdup" :ret :addr :args ((allocator :addr) (text :addr))
+  "_sceNpAllocatorExStrndup" :ret :addr :args ((allocator :addr) (text :addr) (max-length :usize))
+  "_sceNpAllocatorFree" :ret :void :args ((allocator :addr) (pointer :addr))
+  "_sceNpAllocatorMalloc" :ret :addr :args ((allocator :addr) (size :usize))
+  "_sceNpAllocatorRealloc" :ret :addr :args ((allocator :addr) (pointer :addr) (size :usize))
+  "_sceNpAllocatorStrdup" :ret :addr :args ((allocator :addr) (text :addr))
+  "_sceNpAllocatorStrndup" :ret :addr :args ((allocator :addr) (text :addr) (max-length :usize))
+  "_sceNpFree" :ret :void :args ((pointer :addr))
+  "_sceNpHeapFree" :ret :void :args ((heap :addr) (pointer :addr))
+  "_sceNpHeapFree_nid_postfix"
+  "_sceNpHeapMalloc" :ret :addr :args ((heap :addr) (size :usize))
+  "_sceNpHeapMalloc_nid_postfix"
+  "_sceNpHeapRealloc" :ret :addr :args ((heap :addr) (pointer :addr) (size :usize))
+  "_sceNpHeapRealloc_nid_postfix"
+  "_sceNpHeapStrdup" :ret :addr :args ((heap :addr) (text :addr))
+  "_sceNpHeapStrndup" :ret :addr :args ((heap :addr) (text :addr) (max-length :usize))
+  "_sceNpMalloc" :ret :addr :args ((size :usize))
+  "_sceNpMsgPackStrUtilIsValidUtf8String" :ret :bool :args ((text :addr))
+  "_sceNpMsgPackStrUtilIsValidUtf8StringWithSize" :ret :bool :args ((text :addr) (size :usize))
+  "_sceNpRealloc" :ret :addr :args ((pointer :addr) (size :usize))
+  "sceNpAllocateKernelMemoryNoAlignment" :ret :i32 :args ((size :u64) (name-arg :addr) (address :addr) (memory :addr))
+  "sceNpAllocateKernelMemoryWithAlignment" :ret :i32 :args ((size :u64) (name-arg :addr) (address :addr) (memory :addr))
+  "sceNpArchInit" :ret :i32 :args ()
+  "sceNpArchTerm" :ret :void :args ()
+  "sceNpAtomicCas32" :ret :i32 :args ((value :addr) (expected :i32) (desired :i32))
+  "sceNpAtomicDec32" :ret :i32 :args ((value :addr))
+  "sceNpAtomicInc32" :ret :i32 :args ((value :addr))
+  "sceNpBase64Decoder" :ret :i32 :args ((src :addr) (length :usize) (dst :addr) (capacity :usize))
+  "sceNpBase64Encoder" :ret :i32 :args ((src :addr) (dst :addr) (length :usize))
+  "sceNpBase64GetDecodeSize" :ret :i32 :args ((src :addr) (length :usize))
+  "sceNpBase64UrlDecoder" :ret :i32 :args ((src :addr) (length :usize) (dst :addr) (capacity :usize))
+  "sceNpBase64UrlEncoder" :ret :i32 :args ((src :addr) (dst :addr) (length :usize))
+  "sceNpBase64UrlGetDecodeSize" :ret :i32 :args ((src :addr) (length :usize))
+  "sceNpCalloutInitCtx" :ret :i32 :args ((context :addr) (name-arg :addr) (stack-size :usize) (priority :i32) (affinity :u64))
+  "sceNpCalloutStartOnCtx" :ret :i32 :args ((context :addr) (callout :addr) (usec :u32) (handler :addr) (arg :addr))
+  "sceNpCalloutStartOnCtx64" :ret :i32 :args ((context :addr) (callout :addr) (usec :u64) (handler :addr) (arg :addr))
+  "sceNpCalloutStopOnCtx" :ret :i32 :args ((context :addr) (callout :addr) (was-pending :addr))
+  "sceNpCalloutTermCtx" :ret :void :args ((context :addr))
+  "sceNpCancelEventFlag" :ret :i32 :args ((flag :addr) (pattern :u64) (waiting :addr))
+  "sceNpClearEventFlag" :ret :i32 :args ((flag :addr) (pattern :u64))
+  "sceNpCloseEventFlag" :ret :i32 :args ((flag :addr))
+  "sceNpCloseSema" :ret :i32 :args ()
+  "sceNpCmpNpId" :ret :i32 :args ((np-id1 :addr) (np-id2 :addr))
+  "sceNpCmpNpIdInOrder" :ret :i32 :args ((np-id1 :addr) (np-id2 :addr) (order :addr))
+  "sceNpCmpOnlineId" :ret :i32 :args ((online-id1 :addr) (online-id2 :addr))
+  "sceNpCondDestroy" :ret :i32 :args ((cond :addr))
+  "sceNpCondInit" :ret :i32 :args ((cond :addr) (name-arg :addr) (a2 :u64))
+  "sceNpCondSignal" :ret :i32 :args ((cond :addr))
+  "sceNpCondSignalAll" :ret :i32 :args ((cond :addr))
+  "sceNpCondSignalTo" :ret :i32 :args ((cond :addr) (thread :addr))
+  "sceNpCondTimedwait" :ret :i32 :args ((cond :addr) (mutex :addr) (usec :u32))
+  "sceNpCondWait" :ret :i32 :args ((cond :addr) (mutex :addr))
+  "sceNpCreateEventFlag" :ret :i32 :args ((flag :addr) (name-arg :addr) (attr :u32) (pattern :u64))
+  "sceNpCreateSema" :ret :i32 :args ((sema :addr) (flags :u32) (initial :i32) (maximum :i32) (name-arg :addr))
+  "sceNpCreateThread" :ret :i32 :args ((thread :addr) (entry :addr) (arg :addr) (priority :i32) (stack-size :usize) (affinity :u64) (name-arg :addr))
+  "sceNpDbgAssignDebugId" :ret :u32 :args ()
+  "sceNpDbgDumpBinary" :ret :void :args ((data :addr) (size :usize))
+  "sceNpDbgDumpText" :ret :i32 :args ((text :addr) (length :i32))
+  "sceNpDeleteEventFlag" :ret :i32 :args ((flag :addr))
+  "sceNpDeleteSema" :ret :i32 :args ((sema :addr))
+  "sceNpFreeKernelMemory" :ret :i32 :args ((memory :addr))
+  "sceNpGetNavSdkVersion" :ret :void :args ((version :addr))
+  "sceNpGetPlatformType" :ret :i32 :args ((np-id :addr))
+  "sceNpGetProcessId" :ret :i32 :args ()
+  "sceNpGetRandom" :ret :u32 :args ()
+  "sceNpGetSandboxMode" :ret :i32 :args ()
+  "sceNpGetSdkVersion" :ret :void :args ((version :addr))
+  "sceNpGetSdkVersionUInt" :ret :void :args ((version :addr))
+  "sceNpGetSystemClockUsec" :ret :i32 :args ((usec :addr))
+  "sceNpGlobalHeapGetAllocator" :ret :void :args ((allocator :addr))
+  "sceNpGlobalHeapGetAllocatorEx" :ret :void :args ((allocator :addr))
+  "sceNpGlobalHeapGetAllocatorExPtr" :ret :addr :args ()
+  "sceNpGlobalHeapGetAllocatorPtr" :ret :addr :args ()
+  "sceNpHeapDestroy" :ret :void :args ((heap :addr))
+  "sceNpHeapGetAllocator" :ret :void :args ((heap :addr) (allocator :addr))
+  "sceNpHeapGetStat" :ret :i32 :args ((heap :addr) (stat :addr))
+  "sceNpHeapInit" :ret :i32 :args ((heap :addr) (base :addr) (size :usize) (name-arg :addr))
+  "sceNpHeapShowStat" :ret :void :args ((heap :addr))
+  "sceNpHexToInt" :ret :i32 :args ((c :i32))
+  "sceNpInt32ToStr" :ret :i32 :args ((buf :addr) (size :usize) (value :i32) (radix :u32) (flags :u32) (length :addr))
+  "sceNpInt64ToStr" :ret :i32 :args ((buf :addr) (size :usize) (value :i64) (radix :u32) (flags :u32) (length :addr))
+  "sceNpIntGetPlatformType" :ret :i32 :args ((np-id :addr))
+  "sceNpIntIsOnlineIdString" :ret :bool :args ((text :addr))
+  "sceNpIntIsValidOnlineId" :ret :i32 :args ((online-id :addr))
+  "sceNpIntSetPlatformType" :ret :i32 :args ((np-id :addr) (platform-type :u32))
+  "sceNpIntToHex" :ret :i32 :args ((value :u32) (uppercase :bool))
+  "sceNpIpc2ClientInit" :ret :i32 :args ()
+  "sceNpIpc2ClientTerm" :ret :i32 :args ()
+  "sceNpJoinThread" :ret :i32 :args ((thread :addr) (retval :addr))
+  "sceNpJsonParse" :ret :i32 :args ((guest-context :addr) (data :addr) (length :i32))
+  "sceNpJsonParseBuf" :ret :i32 :args ((guest-context :addr) (data :addr) (length :i32))
+  "sceNpJsonParseBufInit" :ret :i32 :args ((guest-context :addr) (rules :addr) (key :addr) (key-size :usize) (value :addr) (value-size :usize) (callback :addr) (user :addr))
+  "sceNpJsonParseEx" :ret :i32 :args ((guest-context :addr) (data :addr) (length :i32))
+  "sceNpJsonParseExInit" :ret :i32 :args ((guest-context :addr) (rules :addr) (key :addr) (key-size :usize) (value :addr) (value-size :usize) (callback :addr) (user :addr))
+  "sceNpJsonParseInit" :ret :i32 :args ((guest-context :addr) (rules :addr) (callback :addr) (user :addr))
+  "sceNpJwsHs256GetEncodeSize" :ret :i32 :args ((payload-size :u32) (encode-size :addr))
+  "sceNpLwCondDestroy" :ret :i32 :args ((cond :addr))
+  "sceNpLwCondInit" :ret :i32 :args ((cond :addr) (name-arg :addr))
+  "sceNpLwCondSignal" :ret :i32 :args ((cond :addr))
+  "sceNpLwCondSignalAll" :ret :i32 :args ((cond :addr))
+  "sceNpLwCondSignalTo" :ret :i32 :args ((cond :addr) (thread :addr))
+  "sceNpLwCondWait" :ret :i32 :args ((cond :addr) (mutex :addr))
+  "sceNpLwMutexDestroy" :ret :i32 :args ((mutex :addr))
+  "sceNpLwMutexInit" :ret :i32 :args ((mutex :addr) (name-arg :addr) (flags :u64))
+  "sceNpLwMutexLock" :ret :i32 :args ((mutex :addr))
+  "sceNpLwMutexTryLock" :ret :i32 :args ((mutex :addr))
+  "sceNpLwMutexUnlock" :ret :i32 :args ((mutex :addr))
+  "sceNpMemoryHeapDestroy" :ret :void :args ((heap :addr))
+  "sceNpMemoryHeapGetAllocator" :ret :void :args ((heap :addr) (allocator :addr))
+  "sceNpMemoryHeapGetAllocatorEx" :ret :void :args ((heap :addr) (out-of-memory-error :i32) (allocator :addr))
+  "sceNpMemoryHeapInit" :ret :i32 :args ((heap :addr) (size :u64) (name-arg :addr))
+  "sceNpMutexDestroy" :ret :i32 :args ((mutex :addr))
+  "sceNpMutexInit" :ret :i32 :args ((mutex :addr) (name-arg :addr) (flags :u64))
+  "sceNpMutexLock" :ret :i32 :args ((mutex :addr))
+  "sceNpMutexTryLock" :ret :i32 :args ((mutex :addr))
+  "sceNpMutexUnlock" :ret :i32 :args ((mutex :addr))
+  "sceNpOpenEventFlag" :ret :i32 :args ((flag :addr) (name-arg :addr))
+  "sceNpOpenSema" :ret :i32 :args ()
+  "sceNpPanic" :ret :addr :args ()
+  "sceNpPollEventFlag" :ret :i32 :args ((flag :addr) (pattern :u64) (mode :u32) (result :addr))
+  "sceNpPollSema" :ret :i32 :args ((sema :addr))
+  "sceNpRtcConvertToPosixTime" :ret :i32 :args ((tick :addr) (seconds :addr))
+  "sceNpRtcFormatRFC3339" :ret :i32 :args ((text :addr) (size :usize) (utc :addr) (time-zone-minutes :i32))
+  "sceNpRtcParseRFC3339" :ret :i32 :args ((utc :addr) (text :addr))
+  "sceNpServerErrorJsonGetErrorCode" :ret :i32 :args ((http-status :i32) (json :addr) (length :usize))
+  "sceNpServerErrorJsonMultiGetErrorCode" :ret :i32 :args ((http-status :i32) (json :addr) (length :usize))
+  "sceNpServerErrorJsonParse" :ret :i32 :args ((guest-context :addr) (data :addr) (length :i32))
+  "sceNpServerErrorJsonParseInit" :ret :i32 :args ((guest-context :addr) (result :addr))
+  "sceNpServerErrorJsonParseMultiInit" :ret :i32 :args ((guest-context :addr) (result :addr))
+  "sceNpSetEventFlag" :ret :i32 :args ((flag :addr) (pattern :u64))
+  "sceNpSetPlatformType" :ret :i32 :args ((np-id :addr) (platform-type :u32))
+  "sceNpSignalSema" :ret :i32 :args ((sema :addr))
+  "sceNpStrBuildHex" :ret :i32 :args ((dst :addr) (size :usize) (src :addr) (length :usize) (uppercase :bool))
+  "sceNpStrParseHex" :ret :i32 :args ((hex :addr) (out :addr) (capacity :usize))
+  "sceNpStrToInt32" :ret :i32 :args ((str :addr) (value :addr) (base :i32) (parsed-length :addr))
+  "sceNpStrToInt64" :ret :i32 :args ((str :addr) (value :addr) (base :i32) (parsed-length :addr))
+  "sceNpStrToUInt32" :ret :i32 :args ((str :addr) (value :addr) (base :i32) (parsed-length :addr))
+  "sceNpStrToUInt64" :ret :i32 :args ((str :addr) (value :addr) (base :i32) (parsed-length :addr))
+  "sceNpStrcpyToBuf" :ret :i32 :args ((dst :addr) (size :usize) (src :addr))
+  "sceNpStrnParseHex" :ret :i32 :args ((hex :addr) (length :usize) (out :addr) (capacity :usize))
+  "sceNpStrncpyToBuf" :ret :i32 :args ((dst :addr) (size :usize) (src :addr) (max-length :usize))
+  "sceNpThreadGetId" :ret :i32 :args ((thread :addr))
+  "sceNpUInt32ToStr" :ret :i32 :args ((buf :addr) (size :usize) (value :u32) (radix :u32) (flags :u32) (length :addr))
+  "sceNpUInt64ToStr" :ret :i32 :args ((buf :addr) (size :usize) (value :u64) (radix :u32) (flags :u32) (length :addr))
+  "sceNpUserGetUserIdList" :ret :i32 :args ((users :addr) (capacity :usize) (count :addr))
+  "sceNpUtilBuildTitleId" :ret :i32 :args ((parts :addr) (title-id :addr) (size :usize))
+  "sceNpUtilCanonicalizeNpIdForPs4" :ret :i32 :args ((np-id :addr) (replace :i32))
+  "sceNpUtilCanonicalizeNpIdForPsp2" :ret :i32 :args ((np-id :addr) (replace :i32))
+  "sceNpUtilCmpAccountId" :ret :i32 :args ((left :u64) (right :u64))
+  "sceNpUtilGetDateSetAuto" :ret :i32 :args ()
+  "sceNpUtilGetDbgCommerce" :ret :i32 :args ()
+  "sceNpUtilGetEnv" :ret :i32 :args ()
+  "sceNpUtilGetFakeDisplayNameMode" :ret :i32 :args ()
+  "sceNpUtilGetFakeRateLimit" :ret :i32 :args ()
+  "sceNpUtilGetIgnoreNpTitleId" :ret :i32 :args ()
+  "sceNpUtilGetNpDebug" :ret :i32 :args ()
+  "sceNpUtilGetNpLanguageCode" :ret :i32 :args ((language :i32) (code :addr))
+  "sceNpUtilGetNpLanguageCode2" :ret :i32 :args ((language :i32) (tag :addr))
+  "sceNpUtilGetNpLanguageCode2Str" :ret :addr :args ((language :i32))
+  "sceNpUtilGetNpLanguageCodeStr" :ret :addr :args ((language :i32))
+  "sceNpUtilGetNpTestPatch" :ret :i32 :args ()
+  "sceNpUtilGetNthChar" :ret :i32 :args ((index :usize) (text :addr) (character :addr))
+  "sceNpUtilGetSandboxMode" :ret :i32 :args ()
+  "sceNpUtilGetShareTitleCheck" :ret :i32 :args ()
+  "sceNpUtilGetSystemLanguage" :ret :i32 :args ()
+  "sceNpUtilGetTrcNotify" :ret :i32 :args ()
+  "sceNpUtilGetWebApi2FakeRateLimit" :ret :i32 :args ()
+  "sceNpUtilGetWebApi2FakeRateLimitTarget" :ret :i32 :args ()
+  "sceNpUtilGetWebTraceSetting" :ret :i32 :args ()
+  "sceNpUtilHttpUrlEncode" :ret :i32 :args ((dst :addr) (dst-size :usize) (src :addr) (src-length :usize) (dst-length :addr))
+  "sceNpUtilJidToNpId" :ret :i32 :args ((np-id :addr) (jid :addr))
+  "sceNpUtilJsonEscape" :ret :i32 :args ((dst :addr) (dst-size :usize) (src :addr) (src-length :usize))
+  "sceNpUtilJsonGetOneChar" :ret :i32 :args ((dst :addr) (dst-size :usize) (src :addr) (src-length :usize) (dst-length :addr) (consumed :addr))
+  "sceNpUtilJsonUnescape" :ret :i32 :args ((dst :addr) (dst-size :usize) (src :addr) (src-length :usize) (dst-length :addr))
+  "sceNpUtilNumChars" :ret :i32 :args ((text :addr))
+  "sceNpUtilParseJid" :ret :i32 :args ((jid :addr) (text :addr) (buffer :addr) (buffer-size :usize) (required :addr))
+  "sceNpUtilParseTitleId" :ret :i32 :args ((parts :addr) (title-id :addr))
+  "sceNpUtilXmlEscape" :ret :i32 :args ((dst :addr) (dst-size :usize) (src :addr) (src-length :usize) (required :addr))
+  "sceNpUtilXmlUnescape" :ret :i32 :args ((dst :addr) (dst-size :usize) (src :addr) (src-length :usize) (required :addr))
+  "sceNpWaitEventFlag" :ret :i32 :args ((flag :addr) (pattern :u64) (mode :u32) (result :addr) (timeout :addr))
+  "sceNpWaitSema" :ret :i32 :args ((sema :addr) (timeout :addr))
+  "sceNpXmlParse" :ret :i32 :args ()
+  "sceNpXmlParseInit" :ret :i32 :args ((context :addr) (arg2 :addr) (arg3 :addr) (arg4 :addr)))
 
-(defhle-todo "libSceNpEntitlementAccess" "sceNpEntitlementAccessGetAddcontEntitlementInfoIndividual"
-  "sceNpEntitlementAccessGetAddcontEntitlementInfoListIndividual" "sceNpEntitlementAccessGetGameTrialsFlag"
-  "sceNpEntitlementAccessGetPftFlag" "sceNpEntitlementAccessPollConsumableEntitlementInfo"
-  "sceNpEntitlementAccessRequestConsumableEntitlementInfo" "sceNpEntitlementAccessRequestConsumeEntitlement")
+(defhle-todo "libSceNpEntitlementAccess"
+  "sceNpEntitlementAccessGetAddcontEntitlementInfoIndividual" :ret :i32 :args ((user-id :i32) (service-label :u32) (entitlement-label :addr) (info :addr))
+  "sceNpEntitlementAccessGetAddcontEntitlementInfoListIndividual" :ret :i32 :args ((user-id :i32) (service-label :u32) (list :addr) (list-num :u32) (hit-num :addr))
+  "sceNpEntitlementAccessGetGameTrialsFlag" :ret :i32 :args ((flag :addr))
+  "sceNpEntitlementAccessGetPftFlag" :ret :i32 :args ((flag :addr))
+  "sceNpEntitlementAccessPollConsumableEntitlementInfo" :ret :i32 :args ((request-id :i64) (result :addr) (info :addr))
+  "sceNpEntitlementAccessRequestConsumableEntitlementInfo" :ret :i32 :args ((user-id :i32) (service-label :u32) (entitlement-label :addr) (request-id :addr))
+  "sceNpEntitlementAccessRequestConsumeEntitlement" :ret :i32 :args ((user-id :i32) (service-label :u32) (entitlement-label :addr) (transaction-id :addr) (use-count :i32) (request-id :addr)))
 
-(defhle-todo "libSceNpEulaDialog" "sceNpEulaDialogCheckVersion" "sceNpEulaDialogCheckVersionAbort" "sceNpEulaDialogClose"
-  "sceNpEulaDialogGetResult" "sceNpEulaDialogGetStatus" "sceNpEulaDialogInitialize" "sceNpEulaDialogOpen"
-  "sceNpEulaDialogTerminate" "sceNpEulaDialogUpdateStatus")
+(defhle-todo "libSceNpEulaDialog"
+  "sceNpEulaDialogCheckVersion" :ret :i32 :args ((user-id :i32) (value :i32) (callback :addr) (userdata :addr))
+  "sceNpEulaDialogCheckVersionAbort" :ret :i32 :args ()
+  "sceNpEulaDialogClose" :ret :i32 :args ()
+  "sceNpEulaDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceNpEulaDialogGetStatus" :ret :i32 :args ()
+  "sceNpEulaDialogInitialize" :ret :i32 :args ()
+  "sceNpEulaDialogOpen" :ret :i32 :args ((param :addr))
+  "sceNpEulaDialogTerminate" :ret :i32 :args ()
+  "sceNpEulaDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceNpFriendListDialog" "sceNpFriendListDialogClose" "sceNpFriendListDialogGetResult" "sceNpFriendListDialogGetResultA"
-  "sceNpFriendListDialogGetStatus" "sceNpFriendListDialogInitialize" "sceNpFriendListDialogOpen"
-  "sceNpFriendListDialogOpenA" "sceNpFriendListDialogTerminate" "sceNpFriendListDialogUpdateStatus")
+(defhle-todo "libSceNpFriendListDialog"
+  "sceNpFriendListDialogClose" :ret :i32 :args ()
+  "sceNpFriendListDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceNpFriendListDialogGetResultA" :ret :i32 :args ((result :addr))
+  "sceNpFriendListDialogGetStatus" :ret :i32 :args ()
+  "sceNpFriendListDialogInitialize" :ret :i32 :args ()
+  "sceNpFriendListDialogOpen" :ret :i32 :args ((param :addr))
+  "sceNpFriendListDialogOpenA" :ret :i32 :args ((param :addr))
+  "sceNpFriendListDialogTerminate" :ret :i32 :args ()
+  "sceNpFriendListDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceNpGameIntent" "sceNpAppLauncherInitialize" "sceNpAppLauncherLaunchApp" "sceNpAppLauncherTerminate"
-  "sceNpGameIntentGetPermittedIntentTypes" "sceNpGameIntentGetUdsNpComId" "sceNpGameIntentInfoInit"
-  "sceNpGameIntentInitParamInit" "sceNpGameIntentLaunchApp" "sceNpGameIntentLaunchApp2"
-  "sceNpGameIntentLaunchAppForPinvoke" "sceNpGameIntentLaunchAppRequestToGkp"
-  "sceNpGameIntentNotifyAppLaunched" "sceNpGameIntentRemoveLaunchCallback" "sceNpGameIntentRequest"
-  "sceNpGameIntentVshInitialize" "sceNpGameIntentVshTerminate" "sceNpSessionServiceGetJoinedPartySession"
-  "sceNpSessionServiceGetRunningGamePlayerSession" "sceNpSessionServiceInitialize"
-  "sceNpSessionServiceSendPlayerSessionInvitations" "sceNpSessionServiceSendPlayerSessionRequestToJoin"
-  "sceNpSessionServiceTerminate")
+(defhle-todo "libSceNpGameIntent"
+  "sceNpAppLauncherInitialize" :ret :i32 :args ((init-param :addr))
+  "sceNpAppLauncherLaunchApp" :ret :i32 :args ((arg0 :i32) (arg2 :addr) (arg3 :addr))
+  "sceNpAppLauncherTerminate" :ret :i32 :args ()
+  "sceNpGameIntentGetPermittedIntentTypes" :ret :i32 :args ()
+  "sceNpGameIntentGetUdsNpComId" :ret :i32 :args ()
+  "sceNpGameIntentInfoInit" :ret :i32 :args ((info :addr))
+  "sceNpGameIntentInitParamInit" :ret :i32 :args ((param :addr))
+  "sceNpGameIntentLaunchApp" :ret :i32 :args ()
+  "sceNpGameIntentLaunchApp2" :ret :i32 :args ()
+  "sceNpGameIntentLaunchAppForPinvoke" :ret :i32 :args ()
+  "sceNpGameIntentLaunchAppRequestToGkp" :ret :i32 :args ()
+  "sceNpGameIntentNotifyAppLaunched" :ret :i32 :args ()
+  "sceNpGameIntentRemoveLaunchCallback" :ret :i32 :args ()
+  "sceNpGameIntentRequest" :ret :i32 :args ()
+  "sceNpGameIntentVshInitialize" :ret :i32 :args ()
+  "sceNpGameIntentVshTerminate" :ret :i32 :args ()
+  "sceNpSessionServiceGetJoinedPartySession" :ret :i32 :args ()
+  "sceNpSessionServiceGetRunningGamePlayerSession" :ret :i32 :args ()
+  "sceNpSessionServiceInitialize" :ret :i32 :args ()
+  "sceNpSessionServiceSendPlayerSessionInvitations" :ret :i32 :args ()
+  "sceNpSessionServiceSendPlayerSessionRequestToJoin" :ret :i32 :args ()
+  "sceNpSessionServiceTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceNpManager" "#+fUJ4QmdNxg" "#-1Q057TFjDE" "#-5ZuQ1HlZNY" "#-OrDVMqLIG4" "#-QFXnlDhLNM" "#095ladq7hQ8" "#0cZdUbbTaMw"
-  "#1I4EiKvohEo" "#2o4V3QCvnfg" "#397uJvLrlrM" "#3sU9cWXBN98" "#4gVqbwFkKGY" "#5FWkeFFM1WI" "#5PZ+-JHIT4c"
-  "#5vBBomYPg+s" "#6Xm6QTvYTTg" "#70N4VzVCpQg" "#7d3y0wXbeGY" "#81ldjv-ybsA" "#899ScRQvFV0" "#8weiQyIdI3A"
-  "#AydqLDpvliU" "#BQA2KNZr2H0" "#DDiKTyHJivk" "#DOzHoIo+UK8" "#Dw8yC2rYpT0" "#ETxHcJD5oXQ" "#EtNn1ccn8Ag"
-  "#FN+wQFzswlE" "#FkASC9R1kx4" "#G6+sdb0fbv8" "#GRp4UNp-eCM" "#Gv4cB8leZaU" "#IIlDaVo7WP4" "#IfxfTgE2NAc"
-  "#JYo9EMmaQ7s" "#Jj4yV5S0Eqw" "#JkRtteRXHYw" "#K3B--gWssAk" "#L1nYyNP96jo" "#LOWrIw66+LQ" "#OCHXnB7YbzM"
-  "#P0MZl8cQW78" "#Q49ghYqIP88" "#QZJ5fC0tP8M" "#Qcfj2Iu7f3U" "#TEoGLlZg+r0" "#TICPek76Nqc" "#ThztfmL2j0Y"
-  "#VCYDmZygruk" "#VisjSq4l+Aw" "#WNGXUCbdhko" "#WmA5X4w-4Sg" "#WxLcN76q19o" "#Wzgnd+m18pQ" "#XbMB+c1klnE"
-  "#XcJr6IO6YVU" "#ZEHVWGnY1vI" "#aQaOGIVChN4" "#aqQDBO03Uw4" "#b1nDsAsD4Fo" "#ckzOf3ihNWs" "#dQ8bBTwkMwg"
-  "#dg8Hm7kd4lg" "#e-J4TWuAGlw" "#enOG3JM+sFE" "#gQygKbb3w6E" "#gg2CzDord9E" "#hABPod2fe5Y" "#hNBwchvmG90"
-  "#hT6stxLyZpg" "#hmUTinCeFlQ" "#i8Iq1bRTvBI" "#i9PldiC93Dg" "#iC9I+uYJfAw" "#j26eOWbUwwo" "#j6YmS-P2zAA"
-  "#jwp0ATrWM+w" "#kpLofCwJceQ" "#krFzyfMTVKo" "#ksopIxjKA6g" "#lB7tiCkrHcw" "#lQfpsyGl4Nc" "#lTaV2Wd+8YA"
-  "#lekBhfAviCg" "#mMqV4jGYBzE" "#nCZMI3Hdzb4" "#p7wseS6VIsU" "#q7oPgJVIywI" "#s7LodS0Puh8" "#sUonpM7eAg8"
-  "#syPuHCOrl-M" "#tCmBna70C6w" "#tHq7rNTBQp0" "#tmnDjDmI3AI" "#u4zM1slIDrI" "#ue6sId17JRE" "#ukG+D0QVfuQ"
-  "#uqHeyEjZlpA" "#v+6TY5GrDHA" "#vWxlv7-lH78" "#vsJdqui4uB8" "#wN0tvi6mb3o" "#wfhYv1uGwqE" "#wfjSUV5QuDQ"
-  "#wzijRFAxDnk" "#y2cDXtZoz2s" "#z8eiw8+UfEo"
-  "_ZN3sce2np10NpOnlineId13GetNpOnlineIdERKNS0_4UserEP13SceNpOnlineId"
-  "_ZN3sce2np10NpOnlineId13GetNpOnlineIdERKNS0_4UserEPS1_" "_ZN3sce2np10NpOnlineId16SetNpOnlineIdStrEPKc"
-  "_ZN3sce2np10NpOnlineId5ClearEv" "_ZN3sce2np10NpOnlineIdC1ERK13SceNpOnlineId"
-  "_ZN3sce2np10NpOnlineIdC1ERKS1_" "_ZN3sce2np10NpOnlineIdC1Ev" "_ZN3sce2np10NpOnlineIdC2ERK13SceNpOnlineId"
-  "_ZN3sce2np10NpOnlineIdC2ERKS1_" "_ZN3sce2np10NpOnlineIdC2Ev" "_ZN3sce2np10NpOnlineIdD0Ev"
-  "_ZN3sce2np10NpOnlineIdD1Ev" "_ZN3sce2np10NpOnlineIdD2Ev" "_ZN3sce2np11NpHttpTransC1EP16SceNpAllocatorEx"
-  "_ZN3sce2np11NpHttpTransC2EP16SceNpAllocatorEx" "_ZN3sce2np11NpHttpTransD0Ev" "_ZN3sce2np11NpHttpTransD1Ev"
-  "_ZN3sce2np11NpHttpTransD2Ev" "_ZN3sce2np12NpHttpClient23CloseAllIdleConnectionsEv"
-  "_ZN3sce2np12NpHttpClient4InitEii" "_ZN3sce2np12NpHttpClientC1EP16SceNpAllocatorEx"
-  "_ZN3sce2np12NpHttpClientC2EP16SceNpAllocatorEx" "_ZN3sce2np12NpHttpClientD0Ev"
-  "_ZN3sce2np12NpHttpClientD1Ev" "_ZN3sce2np12NpHttpClientD2Ev" "_ZN3sce2np12NpTitleToken5ClearEv"
-  "_ZN3sce2np12NpTitleTokenC1ERKS1_" "_ZN3sce2np12NpTitleTokenC1Ev" "_ZN3sce2np12NpTitleTokenC2ERKS1_"
-  "_ZN3sce2np12NpTitleTokenC2Ev" "_ZN3sce2np12NpTitleTokenD0Ev" "_ZN3sce2np12NpTitleTokenD1Ev"
-  "_ZN3sce2np12NpTitleTokenD2Ev" "_ZN3sce2np13NpAccessToken5ClearEv"
-  "_ZN3sce2np13NpAccessTokenC1ERK16SceNpAccessToken" "_ZN3sce2np13NpAccessTokenC1ERKS1_"
-  "_ZN3sce2np13NpAccessTokenC1Ev" "_ZN3sce2np13NpAccessTokenC2ERK16SceNpAccessToken"
-  "_ZN3sce2np13NpAccessTokenC2ERKS1_" "_ZN3sce2np13NpAccessTokenC2Ev" "_ZN3sce2np13NpAccessTokenD0Ev"
-  "_ZN3sce2np13NpAccessTokenD1Ev" "_ZN3sce2np13NpAccessTokenD2Ev"
-  "_ZN3sce2np3ipc14service_client10EndRequestEii" "_ZN3sce2np3ipc14service_client11InitServiceEi"
-  "_ZN3sce2np3ipc14service_client11TermServiceEi" "_ZN3sce2np3ipc14service_client11WaitRequestEiij"
-  "_ZN3sce2np3ipc14service_client12AbortRequestEii" "_ZN3sce2np3ipc14service_client12BeginRequestEii"
-  "_ZN3sce2np3ipc14service_client13CreateRequestEimPKvPi" "_ZN3sce2np3ipc14service_client13DeleteRequestEii"
-  "_ZN3sce2np3ipc14service_client13GetIpmiClientEv" "_ZN3sce2np3ipc14service_client13PollEventFlagEijmjPm"
-  "_ZN3sce2np3ipc14service_client13WaitEventFlagEijmjPmj" "_ZN3sce2np3ipc14service_client14PollEventQueueEiPvm"
-  "_ZN3sce2np4NpId5ClearEv" "_ZN3sce2np4NpIdC1ERK7SceNpId" "_ZN3sce2np4NpIdC1ERKS1_" "_ZN3sce2np4NpIdC1Ev"
-  "_ZN3sce2np4NpIdC2ERK7SceNpId" "_ZN3sce2np4NpIdC2ERKS1_" "_ZN3sce2np4NpIdC2Ev" "_ZN3sce2np4NpIdD0Ev"
-  "_ZN3sce2np4NpIdD1Ev" "_ZN3sce2np4NpIdD2Ev" "_ZN3sce2np4User5ClearEv" "_ZN3sce2np4User7GetUserEiPS1_"
-  "_ZN3sce2np4UserC1ERKS1_" "_ZN3sce2np4UserC1Ei" "_ZN3sce2np4UserC1Ev" "_ZN3sce2np4UserC2ERKS1_"
-  "_ZN3sce2np4UserC2Ei" "_ZN3sce2np4UserC2Ev" "_ZN3sce2np4UserD0Ev" "_ZN3sce2np4UserD1Ev" "_ZN3sce2np4UserD2Ev"
-  "_ZN3sce2np8NpTicket5ClearEv" "_ZN3sce2np8NpTicketC1EP16SceNpAllocatorEx"
-  "_ZN3sce2np8NpTicketC2EP16SceNpAllocatorEx" "_ZN3sce2np8NpTicketD0Ev" "_ZN3sce2np8NpTicketD1Ev"
-  "_ZN3sce2np8NpTicketD2Ev" "_ZN3sce2npeqERK13SceNpOnlineIdRKNS0_10NpOnlineIdE"
-  "_ZN3sce2npeqERKNS0_10NpOnlineIdERK13SceNpOnlineId" "_ZN3sce2npeqERKNS0_10NpOnlineIdES3_"
-  "_ZN3sce2npeqERKNS0_4UserERKi" "_ZN3sce2npeqERKNS0_4UserES3_"
-  "_ZN3sce2npneERK13SceNpOnlineIdRKNS0_10NpOnlineIdE" "_ZN3sce2npneERKNS0_10NpOnlineIdERK13SceNpOnlineId"
-  "_ZN3sce2npneERKNS0_10NpOnlineIdES3_" "_ZN3sce2npneERKNS0_4UserERKi" "_ZN3sce2npneERKNS0_4UserES3_"
-  "_ZNK3sce2np10NpOnlineId7IsEmptyEv" "_ZNK3sce2np12NpTitleToken6GetStrEv"
-  "_ZNK3sce2np13NpAccessToken7IsEmptyEv" "_ZNK3sce2np4User10IsLoggedInEv" "_ZNK3sce2np4User12GetAccountIdEPm"
-  "_ZNK3sce2np4User12HasAccountIdEPb" "_ZNK3sce2np4User25GetAccountIdFromRegistoryEPm"
-  "_ZNK3sce2np4User7IsEmptyEv" "_ZNK3sce2np4User7IsGuestEv" "_ZNK3sce2np4User9GetUserIdEv"
-  "_ZNK3sce2np8NpTicket13GetTicketDataEv" "_ZNK3sce2np8NpTicket13GetTicketSizeEv"
-  "_ZThn16_N3sce2np11NpHttpTransD0Ev" "_ZThn16_N3sce2np11NpHttpTransD1Ev" "_ZThn8_N3sce2np11NpHttpTransD0Ev"
-  "_ZThn8_N3sce2np11NpHttpTransD1Ev" "_sceNpIpcCreateMemoryFromKernel" "_sceNpIpcCreateMemoryFromPool"
-  "_sceNpIpcDestroyMemory" "_sceNpIpcFreeImpl" "_sceNpIpcGetNpMemAllocator" "_sceNpIpcMallocImpl"
-  "_sceNpIpcReallocImpl" "_sceNpManagerCreateMemoryFromKernel" "_sceNpManagerCreateMemoryFromPool"
-  "_sceNpManagerDestroyMemory" "_sceNpManagerFreeImpl" "_sceNpManagerGetNpMemAllocator"
-  "_sceNpManagerMallocImpl" "_sceNpManagerReallocImpl" "sceNpAbortRequest" "sceNpAsmAbort"
-  "sceNpAsmClientAbortRequest" "sceNpAsmClientClearNpTitleToken" "sceNpAsmClientClearNpTitleTokenA"
-  "sceNpAsmClientCreateRequest2" "sceNpAsmClientCreateResourceContext" "sceNpAsmClientCreateResourceContext2"
-  "sceNpAsmClientDeleteRequest" "sceNpAsmClientDeleteResourceContext" "sceNpAsmClientDeleteResourceContext2"
-  "sceNpAsmClientExtAbortRequest" "sceNpAsmClientExtCreateRequest" "sceNpAsmClientExtDeleteRequest"
-  "sceNpAsmClientExtGetPlayingTitleNpTitleToken" "sceNpAsmClientExtInitialize" "sceNpAsmClientExtTerminate"
-  "sceNpAsmClientGetAppId" "sceNpAsmClientGetCacheControlMaxAge" "sceNpAsmClientGetGameNpTitleInfo"
-  "sceNpAsmClientGetGameNpTitleToken" "sceNpAsmClientGetGameTitleBanInfo" "sceNpAsmClientGetNpComInfo2"
-  "sceNpAsmClientGetNpComInfo2A" "sceNpAsmClientGetNpComInfo2WithHmac" "sceNpAsmClientGetNpComInfo3"
-  "sceNpAsmClientGetNpComInfo4" "sceNpAsmClientGetNpTitleId" "sceNpAsmClientGetNpTitleToken"
-  "sceNpAsmClientGetNpTitleToken2" "sceNpAsmClientGetNpTitleTokenA" "sceNpAsmClientGetRelatedGameNpTitleIds"
-  "sceNpAsmClientGetRelatedGameNpTitleIdsA" "sceNpAsmClientGetRelatedGameNpTitleIdsResult"
-  "sceNpAsmClientGetServiceBaseUrl" "sceNpAsmClientGetServiceBaseUrlA"
-  "sceNpAsmClientGetServiceBaseUrlWithNpTitleId" "sceNpAsmClientGetServiceBaseUrlWithNpTitleIdA"
-  "sceNpAsmClientGetServiceIdInfo" "sceNpAsmClientGetServiceIdInfoA" "sceNpAsmClientInitialize"
-  "sceNpAsmClientSetNpTitleId" "sceNpAsmClientTerminate" "sceNpAsmCreateConnection" "sceNpAsmCreateRequest"
-  "sceNpAsmDeleteConnection" "sceNpAsmDeleteRequest" "sceNpAsmGenerateNpTitleToken"
-  "sceNpAsmGenerateNpTitleToken2" "sceNpAsmGetNpCommInfo" "sceNpAsmGetNpCommInfo2"
-  "sceNpAsmGetRelatedGameNpTitleIds" "sceNpAsmGetServiceBaseUrl" "sceNpAsmGetServiceIdInfo"
-  "sceNpAsmInitialize" "sceNpAsmTerminate" "sceNpCheckCallbackForLib" "sceNpCheckNpAvailability"
-  "sceNpCheckNpAvailabilityA" "sceNpCheckNpReachability" "sceNpCheckPlus" "sceNpCreateAsyncRequest"
-  "sceNpGetAccountAge" "sceNpGetAccountCountry" "sceNpGetAccountDateOfBirth" "sceNpGetAccountDateOfBirthA"
-  "sceNpGetAccountId" "sceNpGetAccountLanguage" "sceNpGetAccountLanguage2" "sceNpGetAccountLanguageA"
-  "sceNpGetGamePresenceStatus" "sceNpGetGamePresenceStatusA" "sceNpGetNpId" "sceNpGetOnlineId"
-  "sceNpGetParentalControlInfo" "sceNpGetParentalControlInfoA" "sceNpGetSandboxInfo"
-  "sceNpGetUserIdByAccountId" "sceNpGetUserIdByOnlineId" "sceNpIdMapperAbortRequest"
-  "sceNpIdMapperAccountIdToNpId" "sceNpIdMapperAccountIdToOnlineId" "sceNpIdMapperCreateRequest"
-  "sceNpIdMapperDeleteRequest" "sceNpIdMapperNpIdToAccountId" "sceNpIdMapperOnlineIdToAccountId"
-  "sceNpInGameMessageAbortHandle" "sceNpInGameMessageCheckCallback" "sceNpInGameMessageCreateHandle"
-  "sceNpInGameMessageDeleteHandle" "sceNpInGameMessageGetMemoryPoolStatistics" "sceNpInGameMessageInitialize"
-  "sceNpInGameMessagePrepare" "sceNpInGameMessagePrepareA" "sceNpInGameMessageSendData"
-  "sceNpInGameMessageSendDataA" "sceNpInGameMessageTerminate" "sceNpIntGetAppType"
-  "sceNpIntGetGamePresenceStatus" "sceNpIntGetNpTitleId" "sceNpIntGetNpTitleIdSecret"
-  "sceNpIntRegisterCheckCallback" "sceNpIntRegisterGamePresenceCallback" "sceNpIntUnregisterCheckCallback"
-  "sceNpIsPlusMember" "sceNpManagerIntAbortRequest" "sceNpManagerIntAddActiveSigninStateCallback"
-  "sceNpManagerIntAddOnlineIdChangeCallback" "sceNpManagerIntAddPlusMemberTypeCallback"
-  "sceNpManagerIntAddSigninStateCallback" "sceNpManagerIntAuthGetAuthorizationCode"
-  "sceNpManagerIntAuthGetIdToken" "sceNpManagerIntBindSandbox" "sceNpManagerIntCheckNpAvailability"
-  "sceNpManagerIntCheckNpAvailabilityByPid" "sceNpManagerIntCheckNpState" "sceNpManagerIntCheckNpStateA"
-  "sceNpManagerIntClearAdultToChildConversionFlag" "sceNpManagerIntClearBcAccessToken"
-  "sceNpManagerIntClearGameAccessToken" "sceNpManagerIntClearOnlineIdChangeFlag" "sceNpManagerIntClearTicket"
-  "sceNpManagerIntClearUsedFlag" "sceNpManagerIntClearVshAccessToken"
-  "sceNpManagerIntCreateAuthenticationTicket" "sceNpManagerIntCreateLocalSandboxAdminLoginContext"
-  "sceNpManagerIntCreateLoginContext" "sceNpManagerIntCreateLoginRequest" "sceNpManagerIntCreateRequest"
-  "sceNpManagerIntDeleteLoginContext" "sceNpManagerIntDeleteRequest"
-  "sceNpManagerIntGetAccessTokenViaImplicitFlow" "sceNpManagerIntGetAccountAge"
-  "sceNpManagerIntGetAccountCountry" "sceNpManagerIntGetAccountCountryA" "sceNpManagerIntGetAccountCountrySdk"
-  "sceNpManagerIntGetAccountDateOfBirthSdk" "sceNpManagerIntGetAccountId" "sceNpManagerIntGetAccountIdSdk"
-  "sceNpManagerIntGetAccountLanguage" "sceNpManagerIntGetAccountLanguageA" "sceNpManagerIntGetAccountNpEnv"
-  "sceNpManagerIntGetAccountType" "sceNpManagerIntGetActiveSigninState"
-  "sceNpManagerIntGetAdultToChildConversionFlag" "sceNpManagerIntGetAuthServerErrorFlag"
-  "sceNpManagerIntGetAuthorizationCode" "sceNpManagerIntGetAuthorizationCodeWithPsnoUri"
-  "sceNpManagerIntGetBcAccessToken" "sceNpManagerIntGetBcAccessTokenWithCheck"
-  "sceNpManagerIntGetCachedAccountInfo" "sceNpManagerIntGetClientCredentialAccessToken"
-  "sceNpManagerIntGetClientCredentialJwtAccessToken" "sceNpManagerIntGetCommunicationRestrictionStatus"
-  "sceNpManagerIntGetGameAccessToken" "sceNpManagerIntGetIssuerId"
-  "sceNpManagerIntGetLocalSandboxAdminSigninState" "sceNpManagerIntGetNpEnv" "sceNpManagerIntGetNpId"
-  "sceNpManagerIntGetNpIdByOnlineId" "sceNpManagerIntGetNpIdSdk" "sceNpManagerIntGetOfflineAccountId"
-  "sceNpManagerIntGetOnlineId" "sceNpManagerIntGetOnlineIdByAccountId" "sceNpManagerIntGetOnlineIdChangeFlag"
-  "sceNpManagerIntGetOnlineIdSdk" "sceNpManagerIntGetParentalControlFlag"
-  "sceNpManagerIntGetParentalControlInfo" "sceNpManagerIntGetPlusMemberType"
-  "sceNpManagerIntGetPlusMemberTypeNB" "sceNpManagerIntGetSandboxList" "sceNpManagerIntGetSandboxState"
-  "sceNpManagerIntGetServerError" "sceNpManagerIntGetSigninState" "sceNpManagerIntGetSigninTelemetryInfo"
-  "sceNpManagerIntGetStreamingSandboxSecret" "sceNpManagerIntGetTicket" "sceNpManagerIntGetTicketA"
-  "sceNpManagerIntGetTitleToken" "sceNpManagerIntGetTitleTokenWithCheck" "sceNpManagerIntGetUserIdByAccountId"
-  "sceNpManagerIntGetUserIdByNpId" "sceNpManagerIntGetUserIdByOnlineId" "sceNpManagerIntGetUserIdByOnlineIdSdk"
-  "sceNpManagerIntGetUserList" "sceNpManagerIntGetUserNum" "sceNpManagerIntGetVshAccessToken"
-  "sceNpManagerIntGetVshAccessTokenWithCheck" "sceNpManagerIntGetVshClientId"
-  "sceNpManagerIntGetVshSandboxClientId" "sceNpManagerIntIsSubAccount" "sceNpManagerIntIsTemporarySignout"
-  "sceNpManagerIntIsUnregisteredClientError" "sceNpManagerIntLoginAuthenticate" "sceNpManagerIntLoginBind"
-  "sceNpManagerIntLoginCreateAuthenticationTicket" "sceNpManagerIntLoginGetAccessToken"
-  "sceNpManagerIntLoginGetAccessTokenViaImplicitFlow" "sceNpManagerIntLoginGetAccountId"
-  "sceNpManagerIntLoginGetAuthenticateResponse" "sceNpManagerIntLoginGetDeviceCodeInfo"
-  "sceNpManagerIntLoginGetOnlineId" "sceNpManagerIntLoginGetUserId" "sceNpManagerIntLoginResetSsoToken"
-  "sceNpManagerIntLoginRevalidatePassword" "sceNpManagerIntLoginSetUserId" "sceNpManagerIntLoginSignin"
-  "sceNpManagerIntLoginValidateKratosAuthCode" "sceNpManagerIntLoginVerifyDeviceCode" "sceNpManagerIntPfAuth"
-  "sceNpManagerIntRemoveActiveSigninStateCallback" "sceNpManagerIntRemoveOnlineIdChangeCallback"
-  "sceNpManagerIntRemovePlusMemberTypeCallback" "sceNpManagerIntRemoveSigninStateCallback"
-  "sceNpManagerIntRevalidatePassword" "sceNpManagerIntSetPlusMemberTypeNB" "sceNpManagerIntSetRequestHeader"
-  "sceNpManagerIntSetStreamingSandboxSecret" "sceNpManagerIntSetTimeout" "sceNpManagerIntSignout"
-  "sceNpManagerIntSignoutLocalSandboxAdmin" "sceNpManagerIntSubmitUserCode" "sceNpManagerIntTemporarySignout"
-  "sceNpManagerIntUpdateBcAccessToken" "sceNpManagerIntUpdateVshAccessToken" "sceNpManagerPrxStartVsh"
-  "sceNpManagerPrxStopVsh" "sceNpManagerSdkUtilConvertOldAuthServerError" "sceNpNotifyPlusFeature"
-  "sceNpPollAsync" "sceNpPush2CreateUserContext" "sceNpPush2DeleteUserContext" "sceNpPush2Init"
-  "sceNpPush2IsInit" "sceNpPush2OptionalCheckCallback" "sceNpPush2RegisterDataType"
-  "sceNpPush2RegisterExtendedDataFilter" "sceNpPush2RegisterNotificationExCallback"
-  "sceNpPush2SendPushStatisticsDataSystemTelemetry" "sceNpPush2SetDataType" "sceNpPush2SetGlobalMutex"
-  "sceNpPush2SetNpCommunicationId" "sceNpPush2SetPushContextId" "sceNpPush2Term"
-  "sceNpPush2TriggerEmptyUserEvent" "sceNpPush2UnregisterDataType" "sceNpPush2UnregisterExtendedDataFilter"
-  "sceNpPush2UnregisterNotificationExCallback" "sceNpPush2UnsetDataType" "sceNpPush2UnsetNpCommunicationId"
-  "sceNpPush2UnsetPushContextId" "sceNpPush2WaitCallback" "sceNpPushCheckCallback" "sceNpPushInit"
-  "sceNpPushIntBeginInactive" "sceNpPushIntEndInactive" "sceNpPushIntGetBindUserState"
-  "sceNpPushIntGetConnectionState" "sceNpPushIntRegisterNotificationPacketCallback"
-  "sceNpPushIntUnregisterNotificationPacketCallback" "sceNpPushRegisterExtendedDataFilter"
-  "sceNpPushRegisterNotificationExCallback" "sceNpPushSetNpCommunicationId" "sceNpPushStartNotification"
-  "sceNpPushStartNotificationA" "sceNpPushStopNotification" "sceNpPushStopNotificationA" "sceNpPushTerm"
-  "sceNpPushUnregisterExtendedDataFilter" "sceNpPushUnregisterNotificationCallback"
-  "sceNpPushUnsetNpCommunicationId" "sceNpRegisterGamePresenceCallback" "sceNpRegisterGamePresenceCallbackA"
-  "sceNpRegisterPlusEventCallback" "sceNpRegisterStateCallback" "sceNpRegisterStateCallbackForToolkit"
-  "sceNpSandboxIntAbortRequest" "sceNpSandboxIntCreateRequest" "sceNpSandboxIntDeleteRequest"
-  "sceNpSandboxIntGetStreamingSandboxSecret" "sceNpSandboxIntSetStreamingSandboxSecret"
-  "sceNpServiceClientInit" "sceNpServiceClientTerm" "sceNpSetAdditionalScope" "sceNpSetContentRestriction"
-  "sceNpSetGamePresenceOnline" "sceNpSetGamePresenceOnlineA" "sceNpSetNpTitleId" "sceNpSetNpTitleIdVsh"
-  "sceNpSetTimeout" "sceNpSnsFacebookCreateRequest" "sceNpSnsFacebookDeleteRequest"
-  "sceNpSnsFacebookGetAccessToken" "sceNpTpipAbortRequest" "sceNpTpipCheckPlus" "sceNpTpipCheckPremium"
-  "sceNpTpipCreateRequest" "sceNpTpipDeleteRequest" "sceNpTpipSetCommerceDialogPremiumResult"
-  "sceNpTpipSetPrimaryDeviceAccountIdList" "sceNpUnknown_8weiQyIdI3A" "sceNpUnknown_WxLcN76q19o"
-  "sceNpUnregisterGamePresenceCallbackA" "sceNpUnregisterPlusEventCallback" "sceNpUnregisterStateCallback"
-  "sceNpUnregisterStateCallbackForToolkit" "sceNpWaitAsync")
+(defhle-todo "libSceNpManager"
+  "#+fUJ4QmdNxg" :ret :i32 :args ()
+  "#-1Q057TFjDE" :ret :i32 :args ()
+  "#-5ZuQ1HlZNY" :ret :i32 :args ()
+  "#-OrDVMqLIG4" :ret :u64 :args ((object :addr))
+  "#-QFXnlDhLNM" :ret :i32 :args ()
+  "#095ladq7hQ8" :ret :i32 :args ()
+  "#0cZdUbbTaMw" :ret :i32 :args ()
+  "#1I4EiKvohEo" :ret :i32 :args ()
+  "#2o4V3QCvnfg" :ret :i32 :args ()
+  "#397uJvLrlrM" :ret :i32 :args ()
+  "#3sU9cWXBN98" :ret :void :args ()
+  "#4gVqbwFkKGY" :ret :i32 :args ()
+  "#5FWkeFFM1WI" :ret :i32 :args ()
+  "#5PZ+-JHIT4c" :ret :i32 :args ()
+  "#5vBBomYPg+s" :ret :i32 :args ()
+  "#6Xm6QTvYTTg" :ret :i32 :args ()
+  "#70N4VzVCpQg" :ret :i32 :args ()
+  "#7d3y0wXbeGY" :ret :void :args ()
+  "#81ldjv-ybsA" :ret :i32 :args ()
+  "#899ScRQvFV0" :ret :i32 :args ()
+  "#8weiQyIdI3A" :ret :i32 :args ((user-id :i32) (buffer :addr))
+  "#AydqLDpvliU" :ret :i32 :args ()
+  "#BQA2KNZr2H0" :ret :bool :args ((left :addr) (right :addr))
+  "#DDiKTyHJivk" :ret :i32 :args ()
+  "#DOzHoIo+UK8" :ret :i32 :args ()
+  "#Dw8yC2rYpT0" :ret :i32 :args ()
+  "#ETxHcJD5oXQ" :ret :i32 :args ()
+  "#EtNn1ccn8Ag" :ret :i32 :args ()
+  "#FN+wQFzswlE" :ret :i32 :args ()
+  "#FkASC9R1kx4" :ret :i32 :args ()
+  "#G6+sdb0fbv8" :ret :i32 :args ()
+  "#GRp4UNp-eCM" :ret :i32 :args ()
+  "#Gv4cB8leZaU" :ret :bool :args ((object :addr) (value :i32))
+  "#IIlDaVo7WP4" :ret :i32 :args ()
+  "#IfxfTgE2NAc" :ret :i32 :args ()
+  "#JYo9EMmaQ7s" :ret :i32 :args ()
+  "#Jj4yV5S0Eqw" :ret :i32 :args ()
+  "#JkRtteRXHYw" :ret :i32 :args ()
+  "#K3B--gWssAk" :ret :i32 :args ()
+  "#L1nYyNP96jo" :ret :i32 :args ()
+  "#LOWrIw66+LQ" :ret :i32 :args ()
+  "#OCHXnB7YbzM" :ret :i32 :args ()
+  "#P0MZl8cQW78" :ret :i32 :args ()
+  "#Q49ghYqIP88" :ret :i32 :args ()
+  "#QZJ5fC0tP8M" :ret :i32 :args ()
+  "#Qcfj2Iu7f3U" :ret :i32 :args ()
+  "#TEoGLlZg+r0" :ret :i32 :args ()
+  "#TICPek76Nqc" :ret :i32 :args ()
+  "#ThztfmL2j0Y" :ret :i32 :args ()
+  "#VCYDmZygruk" :ret :i32 :args ()
+  "#VisjSq4l+Aw" :ret :i32 :args ()
+  "#WNGXUCbdhko" :ret :i32 :args ()
+  "#WmA5X4w-4Sg" :ret :i32 :args ()
+  "#WxLcN76q19o" :ret :i32 :args ()
+  "#Wzgnd+m18pQ" :ret :i32 :args ()
+  "#XbMB+c1klnE" :ret :i32 :args ()
+  "#XcJr6IO6YVU" :ret :i32 :args ()
+  "#ZEHVWGnY1vI" :ret :i32 :args ()
+  "#aQaOGIVChN4" :ret :i32 :args ()
+  "#aqQDBO03Uw4" :ret :i32 :args ()
+  "#b1nDsAsD4Fo" :ret :bool :args ((left :addr) (right :addr))
+  "#ckzOf3ihNWs" :ret :i32 :args ()
+  "#dQ8bBTwkMwg" :ret :i32 :args ()
+  "#dg8Hm7kd4lg" :ret :i32 :args ()
+  "#e-J4TWuAGlw" :ret :i32 :args ()
+  "#enOG3JM+sFE" :ret :i32 :args ()
+  "#gQygKbb3w6E" :ret :i32 :args ()
+  "#gg2CzDord9E" :ret :i32 :args ()
+  "#hABPod2fe5Y" :ret :i32 :args ()
+  "#hNBwchvmG90" :ret :i32 :args ()
+  "#hT6stxLyZpg" :ret :i32 :args ()
+  "#hmUTinCeFlQ" :ret :i32 :args ()
+  "#i8Iq1bRTvBI" :ret :i32 :args ()
+  "#i9PldiC93Dg" :ret :i32 :args ()
+  "#iC9I+uYJfAw" :ret :i32 :args ()
+  "#j26eOWbUwwo" :ret :i32 :args ()
+  "#j6YmS-P2zAA" :ret :bool :args ((left :addr) (right :addr))
+  "#jwp0ATrWM+w" :ret :i32 :args ()
+  "#kpLofCwJceQ" :ret :i32 :args ()
+  "#krFzyfMTVKo" :ret :i32 :args ()
+  "#ksopIxjKA6g" :ret :i32 :args ()
+  "#lB7tiCkrHcw" :ret :i32 :args ()
+  "#lQfpsyGl4Nc" :ret :i32 :args ()
+  "#lTaV2Wd+8YA" :ret :i32 :args ()
+  "#lekBhfAviCg" :ret :i32 :args ()
+  "#mMqV4jGYBzE" :ret :i32 :args ()
+  "#nCZMI3Hdzb4" :ret :i32 :args ()
+  "#p7wseS6VIsU" :ret :i32 :args ()
+  "#q7oPgJVIywI" :ret :i32 :args ()
+  "#s7LodS0Puh8" :ret :i32 :args ()
+  "#sUonpM7eAg8" :ret :i32 :args ()
+  "#syPuHCOrl-M" :ret :i32 :args ()
+  "#tCmBna70C6w" :ret :i32 :args ()
+  "#tHq7rNTBQp0" :ret :i32 :args ()
+  "#tmnDjDmI3AI" :ret :i32 :args ()
+  "#u4zM1slIDrI" :ret :i32 :args ()
+  "#ue6sId17JRE" :ret :i32 :args ()
+  "#ukG+D0QVfuQ" :ret :i32 :args ()
+  "#uqHeyEjZlpA" :ret :i32 :args ()
+  "#v+6TY5GrDHA" :ret :i32 :args ()
+  "#vWxlv7-lH78" :ret :void :args ()
+  "#vsJdqui4uB8" :ret :i32 :args ()
+  "#wN0tvi6mb3o" :ret :i32 :args ()
+  "#wfhYv1uGwqE" :ret :i32 :args ()
+  "#wfjSUV5QuDQ" :ret :i32 :args ()
+  "#wzijRFAxDnk" :ret :i32 :args ()
+  "#y2cDXtZoz2s" :ret :i32 :args ()
+  "#z8eiw8+UfEo" :ret :void :args ()
+  "_ZN3sce2np10NpOnlineId13GetNpOnlineIdERKNS0_4UserEP13SceNpOnlineId" :ret :i32 :args ((user :addr) (out :addr))
+  "_ZN3sce2np10NpOnlineId13GetNpOnlineIdERKNS0_4UserEPS1_" :ret :i32 :args ((user :addr) (out :addr))
+  "_ZN3sce2np10NpOnlineId16SetNpOnlineIdStrEPKc" :ret :i32 :args ((self :addr) (text :addr))
+  "_ZN3sce2np10NpOnlineId5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np10NpOnlineIdC1ERK13SceNpOnlineId" :ret :void :args ((self :addr) (source :addr))
+  "_ZN3sce2np10NpOnlineIdC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np10NpOnlineIdC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np10NpOnlineIdC2ERK13SceNpOnlineId" :ret :void :args ((self :addr) (source :addr))
+  "_ZN3sce2np10NpOnlineIdC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np10NpOnlineIdC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np10NpOnlineIdD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np10NpOnlineIdD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np10NpOnlineIdD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np11NpHttpTransC1EP16SceNpAllocatorEx" :ret :i32 :args ()
+  "_ZN3sce2np11NpHttpTransC2EP16SceNpAllocatorEx" :ret :i32 :args ()
+  "_ZN3sce2np11NpHttpTransD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np11NpHttpTransD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np11NpHttpTransD2Ev" :ret :i32 :args ()
+  "_ZN3sce2np12NpHttpClient23CloseAllIdleConnectionsEv" :ret :i32 :args ()
+  "_ZN3sce2np12NpHttpClient4InitEii" :ret :i32 :args ()
+  "_ZN3sce2np12NpHttpClientC1EP16SceNpAllocatorEx" :ret :i32 :args ()
+  "_ZN3sce2np12NpHttpClientC2EP16SceNpAllocatorEx" :ret :i32 :args ()
+  "_ZN3sce2np12NpHttpClientD0Ev" :ret :i32 :args ()
+  "_ZN3sce2np12NpHttpClientD1Ev" :ret :i32 :args ()
+  "_ZN3sce2np12NpHttpClientD2Ev" :ret :i32 :args ()
+  "_ZN3sce2np12NpTitleToken5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np12NpTitleTokenC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np12NpTitleTokenC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np12NpTitleTokenC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np12NpTitleTokenC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np12NpTitleTokenD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np12NpTitleTokenD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np12NpTitleTokenD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpAccessToken5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpAccessTokenC1ERK16SceNpAccessToken" :ret :void :args ((self :addr) (source :addr))
+  "_ZN3sce2np13NpAccessTokenC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np13NpAccessTokenC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpAccessTokenC2ERK16SceNpAccessToken" :ret :void :args ((self :addr) (source :addr))
+  "_ZN3sce2np13NpAccessTokenC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np13NpAccessTokenC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpAccessTokenD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpAccessTokenD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np13NpAccessTokenD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np3ipc14service_client10EndRequestEii" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client11InitServiceEi" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client11TermServiceEi" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client11WaitRequestEiij" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client12AbortRequestEii" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client12BeginRequestEii" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client13CreateRequestEimPKvPi" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client13DeleteRequestEii" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client13GetIpmiClientEv" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client13PollEventFlagEijmjPm" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client13WaitEventFlagEijmjPmj" :ret :i32 :args ()
+  "_ZN3sce2np3ipc14service_client14PollEventQueueEiPvm" :ret :i32 :args ()
+  "_ZN3sce2np4NpId5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np4NpIdC1ERK7SceNpId" :ret :void :args ((self :addr) (source :addr))
+  "_ZN3sce2np4NpIdC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np4NpIdC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4NpIdC2ERK7SceNpId" :ret :void :args ((self :addr) (source :addr))
+  "_ZN3sce2np4NpIdC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np4NpIdC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4NpIdD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4NpIdD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4NpIdD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4User5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np4User7GetUserEiPS1_" :ret :i32 :args ((user-id :i32) (out :addr))
+  "_ZN3sce2np4UserC1ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np4UserC1Ei" :ret :void :args ((self :addr) (user-id :i32))
+  "_ZN3sce2np4UserC1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4UserC2ERKS1_" :ret :void :args ((self :addr) (other :addr))
+  "_ZN3sce2np4UserC2Ei" :ret :void :args ((self :addr) (user-id :i32))
+  "_ZN3sce2np4UserC2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4UserD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4UserD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np4UserD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpTicket5ClearEv" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpTicketC1EP16SceNpAllocatorEx" :ret :i32 :args ()
+  "_ZN3sce2np8NpTicketC2EP16SceNpAllocatorEx" :ret :i32 :args ()
+  "_ZN3sce2np8NpTicketD0Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpTicketD1Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2np8NpTicketD2Ev" :ret :void :args ((self :addr))
+  "_ZN3sce2npeqERK13SceNpOnlineIdRKNS0_10NpOnlineIdE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_10NpOnlineIdERK13SceNpOnlineId" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_10NpOnlineIdES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_4UserERKi" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npeqERKNS0_4UserES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERK13SceNpOnlineIdRKNS0_10NpOnlineIdE" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_10NpOnlineIdERK13SceNpOnlineId" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_10NpOnlineIdES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_4UserERKi" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZN3sce2npneERKNS0_4UserES3_" :ret :bool :args ((lhs :addr) (rhs :addr))
+  "_ZNK3sce2np10NpOnlineId7IsEmptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np12NpTitleToken6GetStrEv" :ret :addr :args ((self :addr))
+  "_ZNK3sce2np13NpAccessToken7IsEmptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np4User10IsLoggedInEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np4User12GetAccountIdEPm" :ret :i32 :args ((self :addr) (account-id :addr))
+  "_ZNK3sce2np4User12HasAccountIdEPb" :ret :i32 :args ((self :addr) (has-account-id :addr))
+  "_ZNK3sce2np4User25GetAccountIdFromRegistoryEPm" :ret :i32 :args ((self :addr) (account-id :addr))
+  "_ZNK3sce2np4User7IsEmptyEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np4User7IsGuestEv" :ret :bool :args ((self :addr))
+  "_ZNK3sce2np4User9GetUserIdEv" :ret :i32 :args ((self :addr))
+  "_ZNK3sce2np8NpTicket13GetTicketDataEv" :ret :addr :args ((self :addr))
+  "_ZNK3sce2np8NpTicket13GetTicketSizeEv" :ret :usize :args ((self :addr))
+  "_ZThn16_N3sce2np11NpHttpTransD0Ev" :ret :i32 :args ()
+  "_ZThn16_N3sce2np11NpHttpTransD1Ev" :ret :i32 :args ()
+  "_ZThn8_N3sce2np11NpHttpTransD0Ev" :ret :i32 :args ()
+  "_ZThn8_N3sce2np11NpHttpTransD1Ev" :ret :i32 :args ()
+  "_sceNpIpcCreateMemoryFromKernel" :ret :i32 :args ((size :u64) (name-arg :addr))
+  "_sceNpIpcCreateMemoryFromPool" :ret :i32 :args ((size :u64) (base :addr) (name-arg :addr))
+  "_sceNpIpcDestroyMemory" :ret :i32 :args ()
+  "_sceNpIpcFreeImpl" :ret :void :args ((pointer :addr) (context :addr))
+  "_sceNpIpcGetNpMemAllocator" :ret :addr :args ()
+  "_sceNpIpcMallocImpl" :ret :addr :args ((size :usize) (context :addr))
+  "_sceNpIpcReallocImpl" :ret :addr :args ((pointer :addr) (size :usize) (context :addr))
+  "_sceNpManagerCreateMemoryFromKernel" :ret :i32 :args ((size :u64) (name-arg :addr))
+  "_sceNpManagerCreateMemoryFromPool" :ret :i32 :args ((size :u64) (base :addr) (name-arg :addr))
+  "_sceNpManagerDestroyMemory" :ret :i32 :args ()
+  "_sceNpManagerFreeImpl" :ret :void :args ((pointer :addr) (context :addr))
+  "_sceNpManagerGetNpMemAllocator" :ret :addr :args ()
+  "_sceNpManagerMallocImpl" :ret :addr :args ((size :usize) (context :addr))
+  "_sceNpManagerReallocImpl" :ret :addr :args ((pointer :addr) (size :usize) (context :addr))
+  "sceNpAbortRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpAsmAbort" :ret :i32 :args ()
+  "sceNpAsmClientAbortRequest" :ret :i32 :args ()
+  "sceNpAsmClientClearNpTitleToken" :ret :i32 :args ()
+  "sceNpAsmClientClearNpTitleTokenA" :ret :i32 :args ()
+  "sceNpAsmClientCreateRequest2" :ret :i32 :args ()
+  "sceNpAsmClientCreateResourceContext" :ret :i32 :args ()
+  "sceNpAsmClientCreateResourceContext2" :ret :i32 :args ()
+  "sceNpAsmClientDeleteRequest" :ret :i32 :args ()
+  "sceNpAsmClientDeleteResourceContext" :ret :i32 :args ()
+  "sceNpAsmClientDeleteResourceContext2" :ret :i32 :args ()
+  "sceNpAsmClientExtAbortRequest" :ret :i32 :args ()
+  "sceNpAsmClientExtCreateRequest" :ret :i32 :args ()
+  "sceNpAsmClientExtDeleteRequest" :ret :i32 :args ()
+  "sceNpAsmClientExtGetPlayingTitleNpTitleToken" :ret :i32 :args ()
+  "sceNpAsmClientExtInitialize" :ret :i32 :args ()
+  "sceNpAsmClientExtTerminate" :ret :i32 :args ()
+  "sceNpAsmClientGetAppId" :ret :i32 :args ()
+  "sceNpAsmClientGetCacheControlMaxAge" :ret :i32 :args ()
+  "sceNpAsmClientGetGameNpTitleInfo" :ret :i32 :args ()
+  "sceNpAsmClientGetGameNpTitleToken" :ret :i32 :args ()
+  "sceNpAsmClientGetGameTitleBanInfo" :ret :i32 :args ()
+  "sceNpAsmClientGetNpComInfo2" :ret :i32 :args ()
+  "sceNpAsmClientGetNpComInfo2A" :ret :i32 :args ()
+  "sceNpAsmClientGetNpComInfo2WithHmac" :ret :i32 :args ()
+  "sceNpAsmClientGetNpComInfo3" :ret :i32 :args ()
+  "sceNpAsmClientGetNpComInfo4" :ret :i32 :args ()
+  "sceNpAsmClientGetNpTitleId" :ret :i32 :args ()
+  "sceNpAsmClientGetNpTitleToken" :ret :i32 :args ()
+  "sceNpAsmClientGetNpTitleToken2" :ret :i32 :args ()
+  "sceNpAsmClientGetNpTitleTokenA" :ret :i32 :args ()
+  "sceNpAsmClientGetRelatedGameNpTitleIds" :ret :i32 :args ()
+  "sceNpAsmClientGetRelatedGameNpTitleIdsA" :ret :i32 :args ()
+  "sceNpAsmClientGetRelatedGameNpTitleIdsResult" :ret :i32 :args ()
+  "sceNpAsmClientGetServiceBaseUrl" :ret :i32 :args ()
+  "sceNpAsmClientGetServiceBaseUrlA" :ret :i32 :args ()
+  "sceNpAsmClientGetServiceBaseUrlWithNpTitleId" :ret :i32 :args ()
+  "sceNpAsmClientGetServiceBaseUrlWithNpTitleIdA" :ret :i32 :args ()
+  "sceNpAsmClientGetServiceIdInfo" :ret :i32 :args ()
+  "sceNpAsmClientGetServiceIdInfoA" :ret :i32 :args ()
+  "sceNpAsmClientInitialize" :ret :i32 :args ((client :addr) (param :addr))
+  "sceNpAsmClientSetNpTitleId" :ret :i32 :args ((client :addr) (np-title-id :addr))
+  "sceNpAsmClientTerminate" :ret :i32 :args ((client :addr))
+  "sceNpAsmCreateConnection" :ret :i32 :args ((connection-id :i32) (connection :addr))
+  "sceNpAsmCreateRequest" :ret :i32 :args ((connection :addr) (request :addr) (result :addr))
+  "sceNpAsmDeleteConnection" :ret :i32 :args ((connection :addr))
+  "sceNpAsmDeleteRequest" :ret :i32 :args ((request :addr))
+  "sceNpAsmGenerateNpTitleToken" :ret :i32 :args ()
+  "sceNpAsmGenerateNpTitleToken2" :ret :i32 :args ()
+  "sceNpAsmGetNpCommInfo" :ret :i32 :args ()
+  "sceNpAsmGetNpCommInfo2" :ret :i32 :args ()
+  "sceNpAsmGetRelatedGameNpTitleIds" :ret :i32 :args ()
+  "sceNpAsmGetServiceBaseUrl" :ret :i32 :args ()
+  "sceNpAsmGetServiceIdInfo" :ret :i32 :args ()
+  "sceNpAsmInitialize" :ret :i32 :args ()
+  "sceNpAsmTerminate" :ret :i32 :args ()
+  "sceNpCheckCallbackForLib" :ret :i32 :args ()
+  "sceNpCheckNpAvailability" :ret :i32 :args ((request-id :i32) (online-id :addr) (available :addr))
+  "sceNpCheckNpAvailabilityA" :ret :i32 :args ((req-id :i32) (user-id :i32))
+  "sceNpCheckNpReachability" :ret :i32 :args ((req-id :i32) (user-id :i32))
+  "sceNpCheckPlus" :ret :i32 :args ((req-id :i32) (param :addr) (result :addr))
+  "sceNpCreateAsyncRequest" :ret :i32 :args ((param :addr))
+  "sceNpGetAccountAge" :ret :i32 :args ((req-id :i32) (user-id :i32) (age :addr))
+  "sceNpGetAccountCountry" :ret :i32 :args ((online-id :addr) (country-code :addr))
+  "sceNpGetAccountDateOfBirth" :ret :i32 :args ((online-id :addr) (date-of-birth :addr))
+  "sceNpGetAccountDateOfBirthA" :ret :i32 :args ((user-id :i32) (date-of-birth :addr))
+  "sceNpGetAccountId" :ret :i32 :args ((online-id :addr) (account-id :addr))
+  "sceNpGetAccountLanguage" :ret :i32 :args ((req-id :i32) (online-id :addr) (language :addr))
+  "sceNpGetAccountLanguage2" :ret :i32 :args ((req-id :i32) (user-id :i32) (language :addr))
+  "sceNpGetAccountLanguageA" :ret :i32 :args ((req-id :i32) (user-id :i32) (language :addr))
+  "sceNpGetGamePresenceStatus" :ret :i32 :args ((online-id :addr) (status :addr))
+  "sceNpGetGamePresenceStatusA" :ret :i32 :args ((user-id :i32) (status :addr))
+  "sceNpGetNpId" :ret :i32 :args ((user-id :i32) (np-id :addr))
+  "sceNpGetOnlineId" :ret :i32 :args ((user-id :i32) (online-id :addr))
+  "sceNpGetParentalControlInfo" :ret :i32 :args ((req-id :i32) (online-id :addr) (age :addr) (info :addr))
+  "sceNpGetParentalControlInfoA" :ret :i32 :args ((req-id :i32) (user-id :i32) (age :addr) (info :addr))
+  "sceNpGetSandboxInfo" :ret :i32 :args ((sandbox-info :addr))
+  "sceNpGetUserIdByAccountId" :ret :i32 :args ((account-id :u64) (user-id :addr))
+  "sceNpGetUserIdByOnlineId" :ret :i32 :args ((online-id :addr) (user-id :addr))
+  "sceNpIdMapperAbortRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpIdMapperAccountIdToNpId" :ret :i32 :args ((req-id :i32) (user-id :i32) (input :addr) (output :addr) (value :u32) (flag :u8) (extra :u64))
+  "sceNpIdMapperAccountIdToOnlineId" :ret :i32 :args ((req-id :i32) (user-id :i32) (input :addr) (output :addr) (value :u32) (flag :u8) (extra :u64))
+  "sceNpIdMapperCreateRequest" :ret :i32 :args ()
+  "sceNpIdMapperDeleteRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpIdMapperNpIdToAccountId" :ret :i32 :args ((req-id :i32) (user-id :i32) (input :addr) (output :addr) (value :u32) (flag :u8) (extra :u64))
+  "sceNpIdMapperOnlineIdToAccountId" :ret :i32 :args ((req-id :i32) (user-id :i32) (input :addr) (output :addr) (value :u32) (flag :u8) (extra :u64))
+  "sceNpInGameMessageAbortHandle" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32))
+  "sceNpInGameMessageCheckCallback" :ret :i32 :args ()
+  "sceNpInGameMessageCreateHandle" :ret :i32 :args ((lib-ctx-id :i32))
+  "sceNpInGameMessageDeleteHandle" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32))
+  "sceNpInGameMessageGetMemoryPoolStatistics" :ret :i32 :args ((lib-ctx-id :i32) (statistics :addr))
+  "sceNpInGameMessageInitialize" :ret :i32 :args ((pool-size :usize) (option :addr))
+  "sceNpInGameMessagePrepare" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32) (user-id :i32) (callback-address :u64) (userdata :addr))
+  "sceNpInGameMessagePrepareA" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32) (user-id :i32) (callback-address :u64) (userdata :addr))
+  "sceNpInGameMessageSendData" :ret :i32 :args ((lib-ctx-id :i32) (destination :addr) (source :addr) (message :addr))
+  "sceNpInGameMessageSendDataA" :ret :i32 :args ((lib-ctx-id :i32) (destination :addr) (source :addr) (message :addr))
+  "sceNpInGameMessageTerminate" :ret :i32 :args ((lib-ctx-id :i32))
+  "sceNpIntGetAppType" :ret :i32 :args ()
+  "sceNpIntGetGamePresenceStatus" :ret :i32 :args ()
+  "sceNpIntGetNpTitleId" :ret :i32 :args ()
+  "sceNpIntGetNpTitleIdSecret" :ret :i32 :args ()
+  "sceNpIntRegisterCheckCallback" :ret :i32 :args ()
+  "sceNpIntRegisterGamePresenceCallback" :ret :i32 :args ()
+  "sceNpIntUnregisterCheckCallback" :ret :i32 :args ()
+  "sceNpIsPlusMember" :ret :i32 :args ((a0 :i32) (is-member :addr))
+  "sceNpManagerIntAbortRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpManagerIntAddActiveSigninStateCallback" :ret :i32 :args ()
+  "sceNpManagerIntAddOnlineIdChangeCallback" :ret :i32 :args ()
+  "sceNpManagerIntAddPlusMemberTypeCallback" :ret :i32 :args ()
+  "sceNpManagerIntAddSigninStateCallback" :ret :i32 :args ()
+  "sceNpManagerIntAuthGetAuthorizationCode" :ret :i32 :args ((req-id :i32) (user-id :i32) (parameter :addr) (optional-parameter :addr) (first-value :u32) (second-value :u32) (flag :u8) (output :addr))
+  "sceNpManagerIntAuthGetIdToken" :ret :i32 :args ((req-id :i32) (user-id :i32) (first-parameter :addr) (second-parameter :addr) (third-parameter :addr) (value :u64) (output :addr))
+  "sceNpManagerIntBindSandbox" :ret :i32 :args ()
+  "sceNpManagerIntCheckNpAvailability" :ret :i32 :args ()
+  "sceNpManagerIntCheckNpAvailabilityByPid" :ret :i32 :args ()
+  "sceNpManagerIntCheckNpState" :ret :i32 :args ()
+  "sceNpManagerIntCheckNpStateA" :ret :i32 :args ()
+  "sceNpManagerIntClearAdultToChildConversionFlag" :ret :i32 :args ()
+  "sceNpManagerIntClearBcAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntClearGameAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntClearOnlineIdChangeFlag" :ret :i32 :args ()
+  "sceNpManagerIntClearTicket" :ret :i32 :args ()
+  "sceNpManagerIntClearUsedFlag" :ret :i32 :args ()
+  "sceNpManagerIntClearVshAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntCreateAuthenticationTicket" :ret :i32 :args ()
+  "sceNpManagerIntCreateLocalSandboxAdminLoginContext" :ret :i32 :args ()
+  "sceNpManagerIntCreateLoginContext" :ret :i32 :args ()
+  "sceNpManagerIntCreateLoginRequest" :ret :i32 :args ()
+  "sceNpManagerIntCreateRequest" :ret :i32 :args ()
+  "sceNpManagerIntDeleteLoginContext" :ret :i32 :args ()
+  "sceNpManagerIntDeleteRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpManagerIntGetAccessTokenViaImplicitFlow" :ret :i32 :args ()
+  "sceNpManagerIntGetAccountAge" :ret :i32 :args ((req-id :i32) (user-id :i32) (age :addr))
+  "sceNpManagerIntGetAccountCountry" :ret :i32 :args ()
+  "sceNpManagerIntGetAccountCountryA" :ret :i32 :args ((user-id :i32) (country-code :addr))
+  "sceNpManagerIntGetAccountCountrySdk" :ret :i32 :args ((user-id :i32) (country-code :addr))
+  "sceNpManagerIntGetAccountDateOfBirthSdk" :ret :i32 :args ((user-id :i32) (date-of-birth :addr))
+  "sceNpManagerIntGetAccountId" :ret :i32 :args ((user-id :i32) (account-id :addr))
+  "sceNpManagerIntGetAccountIdSdk" :ret :i32 :args ((user-id :i32) (account-id :addr))
+  "sceNpManagerIntGetAccountLanguage" :ret :i32 :args ((user-id :i32) (account-id :addr) (language :addr))
+  "sceNpManagerIntGetAccountLanguageA" :ret :i32 :args ((req-id :i32) (user-id :i32) (language :addr))
+  "sceNpManagerIntGetAccountNpEnv" :ret :i32 :args ((user-id :i32) (np-env :addr))
+  "sceNpManagerIntGetAccountType" :ret :i32 :args ((user-id :i32) (account-type :addr))
+  "sceNpManagerIntGetActiveSigninState" :ret :i32 :args ((user-id :i32) (state :addr))
+  "sceNpManagerIntGetAdultToChildConversionFlag" :ret :i32 :args ()
+  "sceNpManagerIntGetAuthServerErrorFlag" :ret :i32 :args ((user-id :i32) (flag :addr))
+  "sceNpManagerIntGetAuthorizationCode" :ret :i32 :args ((req-id :i32) (user-id :i32) (first-parameter :addr) (second-parameter :addr) (optional-parameter :addr) (mode :u32) (flag :u8) (optional-output :addr) (output :addr))
+  "sceNpManagerIntGetAuthorizationCodeWithPsnoUri" :ret :i32 :args ((req-id :i32) (user-id :i32) (uri :addr) (mode :u32) (output :addr) (size :usize))
+  "sceNpManagerIntGetBcAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntGetBcAccessTokenWithCheck" :ret :i32 :args ()
+  "sceNpManagerIntGetCachedAccountInfo" :ret :i32 :args ()
+  "sceNpManagerIntGetClientCredentialAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntGetClientCredentialJwtAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntGetCommunicationRestrictionStatus" :ret :i32 :args ((user-id :i32) (unknown :i32) (status :addr))
+  "sceNpManagerIntGetGameAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntGetIssuerId" :ret :i32 :args ()
+  "sceNpManagerIntGetLocalSandboxAdminSigninState" :ret :i32 :args ()
+  "sceNpManagerIntGetNpEnv" :ret :i32 :args ((np-env :addr))
+  "sceNpManagerIntGetNpId" :ret :i32 :args ((user-id :i32) (np-id :addr))
+  "sceNpManagerIntGetNpIdByOnlineId" :ret :i32 :args ((online-id :addr) (np-id :addr))
+  "sceNpManagerIntGetNpIdSdk" :ret :i32 :args ((user-id :i32) (np-id :addr))
+  "sceNpManagerIntGetOfflineAccountId" :ret :i32 :args ((user-id :i32) (account-id :addr) (flag :addr))
+  "sceNpManagerIntGetOnlineId" :ret :i32 :args ((user-id :i32) (online-id :addr))
+  "sceNpManagerIntGetOnlineIdByAccountId" :ret :i32 :args ((account-id :u64) (online-id :addr))
+  "sceNpManagerIntGetOnlineIdChangeFlag" :ret :i32 :args ((user-id :i32) (flag :addr))
+  "sceNpManagerIntGetOnlineIdSdk" :ret :i32 :args ((user-id :i32) (online-id :addr))
+  "sceNpManagerIntGetParentalControlFlag" :ret :i32 :args ((user-id :i32) (flag :addr))
+  "sceNpManagerIntGetParentalControlInfo" :ret :i32 :args ()
+  "sceNpManagerIntGetPlusMemberType" :ret :i32 :args ()
+  "sceNpManagerIntGetPlusMemberTypeNB" :ret :i32 :args ((user-id :i32) (member-type :addr))
+  "sceNpManagerIntGetSandboxList" :ret :i32 :args ()
+  "sceNpManagerIntGetSandboxState" :ret :i32 :args ()
+  "sceNpManagerIntGetServerError" :ret :i32 :args ((user-id :i32) (error :addr))
+  "sceNpManagerIntGetSigninState" :ret :i32 :args ((user-id :i32) (state :addr))
+  "sceNpManagerIntGetSigninTelemetryInfo" :ret :i32 :args ()
+  "sceNpManagerIntGetStreamingSandboxSecret" :ret :i32 :args ()
+  "sceNpManagerIntGetTicket" :ret :i32 :args ()
+  "sceNpManagerIntGetTicketA" :ret :i32 :args ()
+  "sceNpManagerIntGetTitleToken" :ret :i32 :args ()
+  "sceNpManagerIntGetTitleTokenWithCheck" :ret :i32 :args ()
+  "sceNpManagerIntGetUserIdByAccountId" :ret :i32 :args ((account-id :u64) (user-id :addr))
+  "sceNpManagerIntGetUserIdByNpId" :ret :i32 :args ((np-id :addr) (user-id :addr))
+  "sceNpManagerIntGetUserIdByOnlineId" :ret :i32 :args ((online-id :addr) (user-id :addr))
+  "sceNpManagerIntGetUserIdByOnlineIdSdk" :ret :i32 :args ((online-id :addr) (user-id :addr))
+  "sceNpManagerIntGetUserList" :ret :i32 :args ()
+  "sceNpManagerIntGetUserNum" :ret :i32 :args ((user-id :i32) (user-num :addr))
+  "sceNpManagerIntGetVshAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntGetVshAccessTokenWithCheck" :ret :i32 :args ()
+  "sceNpManagerIntGetVshClientId" :ret :i32 :args ((client-id :addr))
+  "sceNpManagerIntGetVshSandboxClientId" :ret :i32 :args ()
+  "sceNpManagerIntIsSubAccount" :ret :i32 :args ((user-id :i32) (is-sub-account :addr))
+  "sceNpManagerIntIsTemporarySignout" :ret :i32 :args ((user-id :i32) (is-temporary-signout :addr))
+  "sceNpManagerIntIsUnregisteredClientError" :ret :bool :args ((error :i32))
+  "sceNpManagerIntLoginAuthenticate" :ret :i32 :args ()
+  "sceNpManagerIntLoginBind" :ret :i32 :args ()
+  "sceNpManagerIntLoginCreateAuthenticationTicket" :ret :i32 :args ()
+  "sceNpManagerIntLoginGetAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntLoginGetAccessTokenViaImplicitFlow" :ret :i32 :args ()
+  "sceNpManagerIntLoginGetAccountId" :ret :i32 :args ()
+  "sceNpManagerIntLoginGetAuthenticateResponse" :ret :i32 :args ()
+  "sceNpManagerIntLoginGetDeviceCodeInfo" :ret :i32 :args ()
+  "sceNpManagerIntLoginGetOnlineId" :ret :i32 :args ()
+  "sceNpManagerIntLoginGetUserId" :ret :i32 :args ()
+  "sceNpManagerIntLoginResetSsoToken" :ret :i32 :args ()
+  "sceNpManagerIntLoginRevalidatePassword" :ret :i32 :args ()
+  "sceNpManagerIntLoginSetUserId" :ret :i32 :args ()
+  "sceNpManagerIntLoginSignin" :ret :i32 :args ()
+  "sceNpManagerIntLoginValidateKratosAuthCode" :ret :i32 :args ()
+  "sceNpManagerIntLoginVerifyDeviceCode" :ret :i32 :args ()
+  "sceNpManagerIntPfAuth" :ret :i32 :args ()
+  "sceNpManagerIntRemoveActiveSigninStateCallback" :ret :i32 :args ()
+  "sceNpManagerIntRemoveOnlineIdChangeCallback" :ret :i32 :args ()
+  "sceNpManagerIntRemovePlusMemberTypeCallback" :ret :i32 :args ()
+  "sceNpManagerIntRemoveSigninStateCallback" :ret :i32 :args ()
+  "sceNpManagerIntRevalidatePassword" :ret :i32 :args ()
+  "sceNpManagerIntSetPlusMemberTypeNB" :ret :i32 :args ()
+  "sceNpManagerIntSetRequestHeader" :ret :i32 :args ()
+  "sceNpManagerIntSetStreamingSandboxSecret" :ret :i32 :args ()
+  "sceNpManagerIntSetTimeout" :ret :i32 :args ()
+  "sceNpManagerIntSignout" :ret :i32 :args ()
+  "sceNpManagerIntSignoutLocalSandboxAdmin" :ret :i32 :args ()
+  "sceNpManagerIntSubmitUserCode" :ret :i32 :args ()
+  "sceNpManagerIntTemporarySignout" :ret :i32 :args ()
+  "sceNpManagerIntUpdateBcAccessToken" :ret :i32 :args ()
+  "sceNpManagerIntUpdateVshAccessToken" :ret :i32 :args ()
+  "sceNpManagerPrxStartVsh" :ret :i32 :args ()
+  "sceNpManagerPrxStopVsh" :ret :i32 :args ()
+  "sceNpManagerSdkUtilConvertOldAuthServerError" :ret :i32 :args ()
+  "sceNpNotifyPlusFeature" :ret :i32 :args ((param :addr))
+  "sceNpPollAsync" :ret :i32 :args ((req-id :i32) (result :addr))
+  "sceNpPush2CreateUserContext" :ret :i32 :args ()
+  "sceNpPush2DeleteUserContext" :ret :i32 :args ()
+  "sceNpPush2Init" :ret :i32 :args ((parameter :addr))
+  "sceNpPush2IsInit" :ret :bool :args ()
+  "sceNpPush2OptionalCheckCallback" :ret :i32 :args ()
+  "sceNpPush2RegisterDataType" :ret :i32 :args ()
+  "sceNpPush2RegisterExtendedDataFilter" :ret :i32 :args ()
+  "sceNpPush2RegisterNotificationExCallback" :ret :i32 :args ()
+  "sceNpPush2SendPushStatisticsDataSystemTelemetry" :ret :i32 :args ()
+  "sceNpPush2SetDataType" :ret :i32 :args ()
+  "sceNpPush2SetGlobalMutex" :ret :i32 :args ((mutex :addr))
+  "sceNpPush2SetNpCommunicationId" :ret :i32 :args ()
+  "sceNpPush2SetPushContextId" :ret :i32 :args ()
+  "sceNpPush2Term" :ret :i32 :args ((context-id :i32))
+  "sceNpPush2TriggerEmptyUserEvent" :ret :i32 :args ()
+  "sceNpPush2UnregisterDataType" :ret :i32 :args ()
+  "sceNpPush2UnregisterExtendedDataFilter" :ret :i32 :args ()
+  "sceNpPush2UnregisterNotificationExCallback" :ret :i32 :args ()
+  "sceNpPush2UnsetDataType" :ret :i32 :args ()
+  "sceNpPush2UnsetNpCommunicationId" :ret :i32 :args ()
+  "sceNpPush2UnsetPushContextId" :ret :i32 :args ()
+  "sceNpPush2WaitCallback" :ret :i32 :args ()
+  "sceNpPushCheckCallback" :ret :i32 :args ()
+  "sceNpPushInit" :ret :i32 :args ()
+  "sceNpPushIntBeginInactive" :ret :i32 :args ()
+  "sceNpPushIntEndInactive" :ret :i32 :args ()
+  "sceNpPushIntGetBindUserState" :ret :i32 :args ()
+  "sceNpPushIntGetConnectionState" :ret :i32 :args ((state :addr))
+  "sceNpPushIntRegisterNotificationPacketCallback" :ret :i32 :args ()
+  "sceNpPushIntUnregisterNotificationPacketCallback" :ret :i32 :args ()
+  "sceNpPushRegisterExtendedDataFilter" :ret :i32 :args ()
+  "sceNpPushRegisterNotificationExCallback" :ret :i32 :args ()
+  "sceNpPushSetNpCommunicationId" :ret :i32 :args ()
+  "sceNpPushStartNotification" :ret :i32 :args ()
+  "sceNpPushStartNotificationA" :ret :i32 :args ()
+  "sceNpPushStopNotification" :ret :i32 :args ()
+  "sceNpPushStopNotificationA" :ret :i32 :args ()
+  "sceNpPushTerm" :ret :i32 :args ()
+  "sceNpPushUnregisterExtendedDataFilter" :ret :i32 :args ()
+  "sceNpPushUnregisterNotificationCallback" :ret :i32 :args ()
+  "sceNpPushUnsetNpCommunicationId" :ret :i32 :args ()
+  "sceNpRegisterGamePresenceCallback" :ret :void :args ((callback :addr) (userdata :addr))
+  "sceNpRegisterGamePresenceCallbackA" :ret :i32 :args ((callback :addr) (userdata :addr))
+  "sceNpRegisterPlusEventCallback" :ret :i32 :args ((callback :addr) (userdata :addr))
+  "sceNpRegisterStateCallback" :ret :i32 :args ((callback :addr) (userdata :addr))
+  "sceNpRegisterStateCallbackForToolkit" :ret :i32 :args ((callback :addr) (userdata :addr))
+  "sceNpSandboxIntAbortRequest" :ret :i32 :args ()
+  "sceNpSandboxIntCreateRequest" :ret :i32 :args ()
+  "sceNpSandboxIntDeleteRequest" :ret :i32 :args ()
+  "sceNpSandboxIntGetStreamingSandboxSecret" :ret :i32 :args ()
+  "sceNpSandboxIntSetStreamingSandboxSecret" :ret :i32 :args ()
+  "sceNpServiceClientInit" :ret :i32 :args ()
+  "sceNpServiceClientTerm" :ret :i32 :args ()
+  "sceNpSetAdditionalScope" :ret :i32 :args ()
+  "sceNpSetContentRestriction" :ret :i32 :args ((restriction :addr))
+  "sceNpSetGamePresenceOnline" :ret :i32 :args ((req-id :i32) (online-id :addr) (presence :u32))
+  "sceNpSetGamePresenceOnlineA" :ret :i32 :args ((req-id :i32) (user-id :i32) (presence :u32))
+  "sceNpSetNpTitleId" :ret :i32 :args ((title-id :addr) (title-secret :addr))
+  "sceNpSetNpTitleIdVsh" :ret :i32 :args ()
+  "sceNpSetTimeout" :ret :i32 :args ((req-id :i32) (resolve-retry :i32) (resolve-timeout :u32) (conn-timeout :u32) (send-timeout :u32) (recv-timeout :u32))
+  "sceNpSnsFacebookCreateRequest" :ret :i32 :args ()
+  "sceNpSnsFacebookDeleteRequest" :ret :i32 :args ()
+  "sceNpSnsFacebookGetAccessToken" :ret :i32 :args ()
+  "sceNpTpipAbortRequest" :ret :i32 :args ()
+  "sceNpTpipCheckPlus" :ret :i32 :args ()
+  "sceNpTpipCheckPremium" :ret :i32 :args ()
+  "sceNpTpipCreateRequest" :ret :i32 :args ()
+  "sceNpTpipDeleteRequest" :ret :i32 :args ()
+  "sceNpTpipSetCommerceDialogPremiumResult" :ret :i32 :args ()
+  "sceNpTpipSetPrimaryDeviceAccountIdList" :ret :i32 :args ()
+  "sceNpUnknown_8weiQyIdI3A" "sceNpUnknown_WxLcN76q19o"
+  "sceNpUnregisterGamePresenceCallbackA" :ret :i32 :args ((callback-id :i32))
+  "sceNpUnregisterPlusEventCallback" :ret :i32 :args ()
+  "sceNpUnregisterStateCallback" :ret :i32 :args ()
+  "sceNpUnregisterStateCallbackForToolkit" :ret :i32 :args ()
+  "sceNpWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr)))
 
-(defhle-todo "libSceNpMatching2" "sceNpMatching2AbortContextStart" "sceNpMatching2ContextStart" "sceNpMatching2ContextStop"
-  "sceNpMatching2CreateContext" "sceNpMatching2CreateContextA" "sceNpMatching2CreateContextInternal"
-  "sceNpMatching2CreateJoinRoom" "sceNpMatching2CreateJoinRoomA" "sceNpMatching2DestroyContext"
-  "sceNpMatching2GetLobbyInfoList" "sceNpMatching2GetLobbyMemberDataInternal"
-  "sceNpMatching2GetLobbyMemberDataInternalList" "sceNpMatching2GetMemoryInfo"
-  "sceNpMatching2GetRoomDataExternalList" "sceNpMatching2GetRoomDataInternal"
-  "sceNpMatching2GetRoomJoinedSlotMaskLocal" "sceNpMatching2GetRoomMemberDataExternalList"
-  "sceNpMatching2GetRoomMemberDataInternal" "sceNpMatching2GetRoomMemberIdListLocal"
-  "sceNpMatching2GetRoomPasswordLocal" "sceNpMatching2GetServerId" "sceNpMatching2GetSignalingOptParamLocal"
-  "sceNpMatching2GetSslMemoryInfo" "sceNpMatching2GetUserInfoList" "sceNpMatching2GetUserInfoListA"
-  "sceNpMatching2GetWorldIdArrayForAllServers" "sceNpMatching2GetWorldInfoList" "sceNpMatching2GrantRoomOwner"
-  "sceNpMatching2Initialize" "sceNpMatching2JoinLobby" "sceNpMatching2JoinRoom" "sceNpMatching2JoinRoomA"
-  "sceNpMatching2KickoutRoomMember" "sceNpMatching2LeaveLobby" "sceNpMatching2LeaveRoom"
-  "sceNpMatching2RegisterContextCallback" "sceNpMatching2RegisterLobbyEventCallback"
-  "sceNpMatching2RegisterLobbyMessageCallback" "sceNpMatching2RegisterManualUdpSignalingCallback"
-  "sceNpMatching2RegisterRoomEventCallback" "sceNpMatching2RegisterRoomMessageCallback"
-  "sceNpMatching2RegisterSignalingCallback" "sceNpMatching2SearchRoom" "sceNpMatching2SendLobbyChatMessage"
-  "sceNpMatching2SendRoomChatMessage" "sceNpMatching2SendRoomMessage" "sceNpMatching2SetDefaultRequestOptParam"
-  "sceNpMatching2SetExtraInitParam" "sceNpMatching2SetLobbyMemberDataInternal"
-  "sceNpMatching2SetRoomDataExternal" "sceNpMatching2SetRoomDataInternal"
-  "sceNpMatching2SetRoomDataInternalExt" "sceNpMatching2SetRoomMemberDataInternal"
-  "sceNpMatching2SetSignalingOptParam" "sceNpMatching2SetUserInfo" "sceNpMatching2SignalingAbortConnection"
-  "sceNpMatching2SignalingCancelPeerNetInfo" "sceNpMatching2SignalingEnableManualUdpMode"
-  "sceNpMatching2SignalingEstablishConnection" "sceNpMatching2SignalingGetConnectionInfo"
-  "sceNpMatching2SignalingGetConnectionInfoA" "sceNpMatching2SignalingGetConnectionStatus"
-  "sceNpMatching2SignalingGetLocalNetInfo" "sceNpMatching2SignalingGetPeerNetInfo"
-  "sceNpMatching2SignalingGetPeerNetInfoResult" "sceNpMatching2SignalingGetPingInfo"
-  "sceNpMatching2SignalingGetPort" "sceNpMatching2SignalingSetPort" "sceNpMatching2Terminate")
+(defhle-todo "libSceNpMatching2"
+  "sceNpMatching2AbortContextStart" :ret :i32 :args ((ctx-id :u16))
+  "sceNpMatching2ContextStart" :ret :i32 :args ((ctx-id :u16) (timeout :u64))
+  "sceNpMatching2ContextStop" :ret :i32 :args ((ctx-id :u16))
+  "sceNpMatching2CreateContext" :ret :i32 :args ((param :addr) (ctx-id :addr))
+  "sceNpMatching2CreateContextA" :ret :i32 :args ((param :addr) (ctx-id :addr))
+  "sceNpMatching2CreateContextInternal" :ret :i32 :args ()
+  "sceNpMatching2CreateJoinRoom" :ret :i32 :args ()
+  "sceNpMatching2CreateJoinRoomA" :ret :i32 :args ()
+  "sceNpMatching2DestroyContext" :ret :i32 :args ((ctx-id :u16))
+  "sceNpMatching2GetLobbyInfoList" :ret :i32 :args ()
+  "sceNpMatching2GetLobbyMemberDataInternal" :ret :i32 :args ()
+  "sceNpMatching2GetLobbyMemberDataInternalList" :ret :i32 :args ()
+  "sceNpMatching2GetMemoryInfo" :ret :i32 :args ()
+  "sceNpMatching2GetRoomDataExternalList" :ret :i32 :args ()
+  "sceNpMatching2GetRoomDataInternal" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2GetRoomJoinedSlotMaskLocal" :ret :i32 :args ((ctx-id :u16) (room-id :u64) (joined-slot-mask :addr))
+  "sceNpMatching2GetRoomMemberDataExternalList" :ret :i32 :args ()
+  "sceNpMatching2GetRoomMemberDataInternal" :ret :i32 :args ()
+  "sceNpMatching2GetRoomMemberIdListLocal" :ret :i32 :args ()
+  "sceNpMatching2GetRoomPasswordLocal" :ret :i32 :args ()
+  "sceNpMatching2GetServerId" :ret :i32 :args ((ctx-id :u16) (server-id :addr))
+  "sceNpMatching2GetSignalingOptParamLocal" :ret :i32 :args ()
+  "sceNpMatching2GetSslMemoryInfo" :ret :i32 :args ()
+  "sceNpMatching2GetUserInfoList" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2GetUserInfoListA" :ret :i32 :args ()
+  "sceNpMatching2GetWorldIdArrayForAllServers" :ret :i32 :args ((ctx-id :u16) (world-ids :addr) (world-ids-num :u64) (result-num :addr))
+  "sceNpMatching2GetWorldInfoList" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2GrantRoomOwner" :ret :i32 :args ()
+  "sceNpMatching2Initialize" :ret :i32 :args ((param :addr))
+  "sceNpMatching2JoinLobby" :ret :i32 :args ()
+  "sceNpMatching2JoinRoom" :ret :i32 :args ()
+  "sceNpMatching2JoinRoomA" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2KickoutRoomMember" :ret :i32 :args ()
+  "sceNpMatching2LeaveLobby" :ret :i32 :args ()
+  "sceNpMatching2LeaveRoom" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2RegisterContextCallback" :ret :i32 :args ((callback :addr) (userdata :addr))
+  "sceNpMatching2RegisterLobbyEventCallback" :ret :i32 :args ((ctx-id :u16) (callback :addr) (userdata :addr))
+  "sceNpMatching2RegisterLobbyMessageCallback" :ret :i32 :args ((ctx-id :u16) (callback :addr) (userdata :addr))
+  "sceNpMatching2RegisterManualUdpSignalingCallback" :ret :i32 :args ()
+  "sceNpMatching2RegisterRoomEventCallback" :ret :i32 :args ((ctx-id :u16) (callback :addr) (userdata :addr))
+  "sceNpMatching2RegisterRoomMessageCallback" :ret :i32 :args ((ctx-id :u16) (callback :addr) (userdata :addr))
+  "sceNpMatching2RegisterSignalingCallback" :ret :i32 :args ((ctx-id :u16) (callback :addr) (userdata :addr))
+  "sceNpMatching2SearchRoom" :ret :i32 :args ()
+  "sceNpMatching2SendLobbyChatMessage" :ret :i32 :args ()
+  "sceNpMatching2SendRoomChatMessage" :ret :i32 :args ()
+  "sceNpMatching2SendRoomMessage" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2SetDefaultRequestOptParam" :ret :i32 :args ((ctx-id :u16) (request-opt :addr))
+  "sceNpMatching2SetExtraInitParam" :ret :i32 :args ((param :addr))
+  "sceNpMatching2SetLobbyMemberDataInternal" :ret :i32 :args ()
+  "sceNpMatching2SetRoomDataExternal" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2SetRoomDataInternal" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2SetRoomDataInternalExt" :ret :i32 :args ()
+  "sceNpMatching2SetRoomMemberDataInternal" :ret :i32 :args ()
+  "sceNpMatching2SetSignalingOptParam" :ret :i32 :args ()
+  "sceNpMatching2SetUserInfo" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2SignalingAbortConnection" :ret :i32 :args ()
+  "sceNpMatching2SignalingCancelPeerNetInfo" :ret :i32 :args ()
+  "sceNpMatching2SignalingEnableManualUdpMode" :ret :i32 :args ()
+  "sceNpMatching2SignalingEstablishConnection" :ret :i32 :args ()
+  "sceNpMatching2SignalingGetConnectionInfo" :ret :i32 :args ((ctx-id :u16) (room-id :u64) (member-id :u16) (info-type :i32) (info :addr))
+  "sceNpMatching2SignalingGetConnectionInfoA" :ret :i32 :args ((ctx-id :u16) (room-id :u64) (member-id :u16) (info-type :i32) (info :addr))
+  "sceNpMatching2SignalingGetConnectionStatus" :ret :i32 :args ((ctx-id :u16) (room-id :u64) (member-id :u16) (conn-status :addr) (peer-addr :addr) (peer-port :addr))
+  "sceNpMatching2SignalingGetLocalNetInfo" :ret :i32 :args ((info :addr))
+  "sceNpMatching2SignalingGetPeerNetInfo" :ret :i32 :args ()
+  "sceNpMatching2SignalingGetPeerNetInfoResult" :ret :i32 :args ()
+  "sceNpMatching2SignalingGetPingInfo" :ret :i32 :args ((ctx-id :u16) (request :addr) (request-opt :addr) (request-id :addr))
+  "sceNpMatching2SignalingGetPort" :ret :i32 :args ((port :addr))
+  "sceNpMatching2SignalingSetPort" :ret :i32 :args ((port :u16))
+  "sceNpMatching2Terminate" :ret :i32 :args ())
 
-(defhle-todo "libSceNpPartner001" "sceNpEAAccessInitialize" "sceNpEAAccessTerminate" "sceNpHasEAAccessSubscription"
-  "sceNpHasEAAccessSubscriptionAbortRequest")
+(defhle-todo "libSceNpPartner001"
+  "sceNpEAAccessInitialize" :ret :i32 :args ()
+  "sceNpEAAccessTerminate" :ret :i32 :args ()
+  "sceNpHasEAAccessSubscription" :ret :i32 :args ((user-id :i32) (result :addr))
+  "sceNpHasEAAccessSubscriptionAbortRequest" :ret :i32 :args ())
 
-(defhle-todo "libSceNpPartnerSubscription" "sceNpPartnerSubscriptionInitialize" "sceNpPartnerSubscriptionTerminate")
+(defhle-todo "libSceNpPartnerSubscription"
+  "sceNpPartnerSubscriptionInitialize" :ret :i32 :args ()
+  "sceNpPartnerSubscriptionTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceNpParty" "sceNpPartyCheckCallback" "sceNpPartyCreate" "sceNpPartyCreateA" "sceNpPartyGetId" "sceNpPartyGetMemberInfo"
-  "sceNpPartyGetMemberInfoA" "sceNpPartyGetMemberSessionInfo" "sceNpPartyGetMemberVoiceInfo"
-  "sceNpPartyGetMembers" "sceNpPartyGetMembersA" "sceNpPartyGetState" "sceNpPartyGetStateAsUser"
-  "sceNpPartyGetStateAsUserA" "sceNpPartyGetVoiceChatPriority" "sceNpPartyInitialize" "sceNpPartyJoin"
-  "sceNpPartyLeave" "sceNpPartyRegisterHandler" "sceNpPartyRegisterHandlerA" "sceNpPartyRegisterPrivateHandler"
-  "sceNpPartySendBinaryMessage" "sceNpPartySetVoiceChatPriority" "sceNpPartyShowInvitationList"
-  "sceNpPartyShowInvitationListA" "sceNpPartyTerminate" "sceNpPartyUnregisterPrivateHandler")
+(defhle-todo "libSceNpParty"
+  "sceNpPartyCheckCallback" :ret :i32 :args ()
+  "sceNpPartyCreate" :ret :i32 :args ((user-id :i32) (param :addr))
+  "sceNpPartyCreateA" :ret :i32 :args ((user-id :i32) (param :addr))
+  "sceNpPartyGetId" :ret :i32 :args ((id :addr))
+  "sceNpPartyGetMemberInfo" :ret :i32 :args ((a0 :u16) (member-info :addr))
+  "sceNpPartyGetMemberInfoA" :ret :i32 :args ((a0 :u16) (member-info :addr))
+  "sceNpPartyGetMemberSessionInfo" :ret :i32 :args ((a0 :u16) (member-game-session-info :addr))
+  "sceNpPartyGetMemberVoiceInfo" :ret :i32 :args ((a0 :u16) (a1 :u16) (member-voice-state :addr))
+  "sceNpPartyGetMembers" :ret :i32 :args ((member-list :addr))
+  "sceNpPartyGetMembersA" :ret :i32 :args ((member-list :addr))
+  "sceNpPartyGetState" :ret :i32 :args ((state :addr))
+  "sceNpPartyGetStateAsUser" :ret :i32 :args ((user-id :i32) (state :addr))
+  "sceNpPartyGetStateAsUserA" :ret :i32 :args ((user-id :i32) (state :addr))
+  "sceNpPartyGetVoiceChatPriority" :ret :i32 :args ((priority :addr))
+  "sceNpPartyInitialize" :ret :i32 :args ((param :addr))
+  "sceNpPartyJoin"
+  "sceNpPartyLeave" :ret :i32 :args ((user-id :u16) (param :addr))
+  "sceNpPartyRegisterHandler" :ret :i32 :args ((handlers :addr) (userdata :addr))
+  "sceNpPartyRegisterHandlerA" :ret :i32 :args ((handlers :addr) (a1 :addr))
+  "sceNpPartyRegisterPrivateHandler" :ret :i32 :args ((handler :addr))
+  "sceNpPartySendBinaryMessage" :ret :i32 :args ((send-params :addr))
+  "sceNpPartySetVoiceChatPriority" :ret :i32 :args ((priority :i32))
+  "sceNpPartyShowInvitationList" :ret :i32 :args ((user-id :u16) (param :addr))
+  "sceNpPartyShowInvitationListA" :ret :i32 :args ((user-id :u16) (param :addr))
+  "sceNpPartyTerminate" :ret :i32 :args ()
+  "sceNpPartyUnregisterPrivateHandler" :ret :i32 :args ())
 
-(defhle-todo "libSceNpProfileDialog" "sceNpProfileDialogClose" "sceNpProfileDialogGetResult" "sceNpProfileDialogGetStatus"
-  "sceNpProfileDialogInitialize" "sceNpProfileDialogOpen" "sceNpProfileDialogOpenA"
-  "sceNpProfileDialogTerminate" "sceNpProfileDialogUpdateStatus")
+(defhle-todo "libSceNpProfileDialog"
+  "sceNpProfileDialogClose" :ret :i32 :args ()
+  "sceNpProfileDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceNpProfileDialogGetStatus" :ret :i32 :args ()
+  "sceNpProfileDialogInitialize" :ret :i32 :args ()
+  "sceNpProfileDialogOpen" :ret :i32 :args ((param :addr))
+  "sceNpProfileDialogOpenA" :ret :i32 :args ((param :addr))
+  "sceNpProfileDialogTerminate" :ret :i32 :args ()
+  "sceNpProfileDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceNpRemotePlaySessionSignaling" "sceNpRemotePlaySessionSignalingAbortConnection" "sceNpRemotePlaySessionSignalingCreateJoinSession"
-  "sceNpRemotePlaySessionSignalingEstablishConnection" "sceNpRemotePlaySessionSignalingGetConnectionStatus"
-  "sceNpRemotePlaySessionSignalingGetCustomProperty" "sceNpRemotePlaySessionSignalingGetLocalNetInfo"
-  "sceNpRemotePlaySessionSignalingGetMemoryInfo" "sceNpRemotePlaySessionSignalingInitialize"
-  "sceNpRemotePlaySessionSignalingJoinSession" "sceNpRemotePlaySessionSignalingLeaveSession"
-  "sceNpRemotePlaySessionSignalingManualUdpCreateJoinSession"
-  "sceNpRemotePlaySessionSignalingManualUdpJoinSession" "sceNpRemotePlaySessionSignalingSetCustomProperty"
-  "sceNpRemotePlaySessionSignalingTerminate")
+(defhle-todo "libSceNpRemotePlaySessionSignaling"
+  "sceNpRemotePlaySessionSignalingAbortConnection" :ret :i32 :args ((context-id :u32))
+  "sceNpRemotePlaySessionSignalingCreateJoinSession" :ret :i32 :args ((session-id :addr) (group-id :addr) (connection-id :addr))
+  "sceNpRemotePlaySessionSignalingEstablishConnection" :ret :i32 :args ((context-id :u32) (value :u32))
+  "sceNpRemotePlaySessionSignalingGetConnectionStatus" :ret :i32 :args ((context-id :u32) (connection-id :u32) (status :addr) (peer-address :addr) (peer-port :addr))
+  "sceNpRemotePlaySessionSignalingGetCustomProperty" :ret :i32 :args ((context-id :u32) (property :addr))
+  "sceNpRemotePlaySessionSignalingGetLocalNetInfo" :ret :i32 :args ((context-id :u32) (info :addr))
+  "sceNpRemotePlaySessionSignalingGetMemoryInfo" :ret :i32 :args ((memory-info :addr))
+  "sceNpRemotePlaySessionSignalingInitialize" :ret :i32 :args ((param :addr))
+  "sceNpRemotePlaySessionSignalingJoinSession" :ret :i32 :args ((session-id :addr) (param :addr) (group-id :addr) (connection-id :addr))
+  "sceNpRemotePlaySessionSignalingLeaveSession" :ret :i32 :args ((context-id :u32))
+  "sceNpRemotePlaySessionSignalingManualUdpCreateJoinSession" :ret :i32 :args ((param :addr) (id :addr) (extra :addr))
+  "sceNpRemotePlaySessionSignalingManualUdpJoinSession" :ret :i32 :args ((param :addr) (name-arg :addr) (id :addr) (extra :addr))
+  "sceNpRemotePlaySessionSignalingSetCustomProperty" :ret :i32 :args ((context-id :u32) (property :addr) (previous :addr))
+  "sceNpRemotePlaySessionSignalingTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceNpScoreRanking" "sceNpScoreAbortRequest" "sceNpScoreCensorComment" "sceNpScoreCensorCommentAsync"
-  "sceNpScoreChangeModeForOtherSaveDataOwners" "sceNpScoreCreateNpTitleCtx" "sceNpScoreCreateNpTitleCtxA"
-  "sceNpScoreCreateRequest" "sceNpScoreCreateTitleCtx" "sceNpScoreDeleteNpTitleCtx" "sceNpScoreDeleteRequest"
-  "sceNpScoreGetBoardInfo" "sceNpScoreGetBoardInfoAsync" "sceNpScoreGetFriendsRanking"
-  "sceNpScoreGetFriendsRankingA" "sceNpScoreGetFriendsRankingAAsync" "sceNpScoreGetFriendsRankingAsync"
-  "sceNpScoreGetFriendsRankingForCrossSave" "sceNpScoreGetFriendsRankingForCrossSaveAsync"
-  "sceNpScoreGetGameData" "sceNpScoreGetGameDataAsync" "sceNpScoreGetGameDataByAccountId"
-  "sceNpScoreGetGameDataByAccountIdAsync" "sceNpScoreGetRankingByAccountId"
-  "sceNpScoreGetRankingByAccountIdAsync" "sceNpScoreGetRankingByAccountIdForCrossSave"
-  "sceNpScoreGetRankingByAccountIdForCrossSaveAsync" "sceNpScoreGetRankingByAccountIdPcId"
-  "sceNpScoreGetRankingByAccountIdPcIdAsync" "sceNpScoreGetRankingByAccountIdPcIdForCrossSave"
-  "sceNpScoreGetRankingByAccountIdPcIdForCrossSaveAsync" "sceNpScoreGetRankingByNpId"
-  "sceNpScoreGetRankingByNpIdAsync" "sceNpScoreGetRankingByNpIdPcId" "sceNpScoreGetRankingByNpIdPcIdAsync"
-  "sceNpScoreGetRankingByRange" "sceNpScoreGetRankingByRangeA" "sceNpScoreGetRankingByRangeAAsync"
-  "sceNpScoreGetRankingByRangeAsync" "sceNpScoreGetRankingByRangeForCrossSave"
-  "sceNpScoreGetRankingByRangeForCrossSaveAsync" "sceNpScorePollAsync" "sceNpScoreRecordGameData"
-  "sceNpScoreRecordGameDataAsync" "sceNpScoreRecordScore" "sceNpScoreRecordScoreAsync"
-  "sceNpScoreSanitizeComment" "sceNpScoreSanitizeCommentAsync" "sceNpScoreSetPlayerCharacterId"
-  "sceNpScoreSetThreadParam" "sceNpScoreSetTimeout" "sceNpScoreWaitAsync")
+(defhle-todo "libSceNpScoreRanking"
+  "sceNpScoreAbortRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpScoreCensorComment" :ret :i32 :args ((req-id :i32) (comment :addr) (option :addr))
+  "sceNpScoreCensorCommentAsync" :ret :i32 :args ((req-id :i32) (comment :addr) (option :addr))
+  "sceNpScoreChangeModeForOtherSaveDataOwners" :ret :i32 :args ((id :i32) (mode :u32))
+  "sceNpScoreCreateNpTitleCtx" :ret :i32 :args ((service-label :u32) (self-np-id :addr))
+  "sceNpScoreCreateNpTitleCtxA" :ret :i32 :args ((service-label :u32) (self-id :i32))
+  "sceNpScoreCreateRequest" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpScoreCreateTitleCtx" :ret :i32 :args ((title-id :addr) (title-secret :addr) (self-np-id :addr))
+  "sceNpScoreDeleteNpTitleCtx" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpScoreDeleteRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpScoreGetBoardInfo" :ret :i32 :args ((req-id :i32) (board-id :u32) (board-info :addr) (option :addr))
+  "sceNpScoreGetBoardInfoAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (board-info :addr) (option :addr))
+  "sceNpScoreGetFriendsRanking" :ret :i32 :args ((req-id :i32) (board-id :u32) (include-self :i32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetFriendsRankingA" :ret :i32 :args ((req-id :i32) (board-id :u32) (include-self :i32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetFriendsRankingAAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (include-self :i32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetFriendsRankingAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (include-self :i32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetFriendsRankingForCrossSave" :ret :i32 :args ((req-id :i32) (board-id :u32) (include-self :i32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetFriendsRankingForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (include-self :i32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetGameData" :ret :i32 :args ((req-id :i32) (board-id :u32) (np-id :addr) (total-size :addr) (recv-size :u64) (data :addr) (option :addr))
+  "sceNpScoreGetGameDataAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (np-id :addr) (total-size :addr) (recv-size :u64) (data :addr) (option :addr))
+  "sceNpScoreGetGameDataByAccountId" :ret :i32 :args ((req-id :i32) (board-id :u32) (account-id :u64) (total-size :addr) (recv-size :u64) (data :addr) (option :addr))
+  "sceNpScoreGetGameDataByAccountIdAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (account-id :u64) (total-size :addr) (recv-size :u64) (data :addr) (option :addr))
+  "sceNpScoreGetRankingByAccountId" :ret :i32 :args ((req-id :i32) (board-id :u32) (account-id-array :addr) (account-id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByAccountIdAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (account-id-array :addr) (account-id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByAccountIdForCrossSave" :ret :i32 :args ((req-id :i32) (board-id :u32) (account-id-array :addr) (account-id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByAccountIdForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (account-id-array :addr) (account-id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByAccountIdPcId" :ret :i32 :args ((req-id :i32) (board-id :u32) (id-array :addr) (id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByAccountIdPcIdAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (id-array :addr) (id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByAccountIdPcIdForCrossSave" :ret :i32 :args ((req-id :i32) (board-id :u32) (id-array :addr) (id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByAccountIdPcIdForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (id-array :addr) (id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByNpId" :ret :i32 :args ((req-id :i32) (board-id :u32) (np-id-array :addr) (np-id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByNpIdAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (np-id-array :addr) (np-id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByNpIdPcId" :ret :i32 :args ((req-id :i32) (board-id :u32) (id-array :addr) (id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByNpIdPcIdAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (id-array :addr) (id-array-size :u64) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByRange" :ret :i32 :args ((req-id :i32) (board-id :u32) (start-serial-rank :u32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByRangeA" :ret :i32 :args ((req-id :i32) (board-id :u32) (start-serial-rank :u32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByRangeAAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (start-serial-rank :u32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByRangeAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (start-serial-rank :u32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByRangeForCrossSave" :ret :i32 :args ((req-id :i32) (board-id :u32) (start-serial-rank :u32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScoreGetRankingByRangeForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (start-serial-rank :u32) (rank-array :addr) (rank-array-size :u64) (comment-array :addr) (comment-array-size :u64) (info-array :addr) (info-array-size :u64) (array-num :u64) (last-sort-date :addr) (total-record :addr) (option :addr))
+  "sceNpScorePollAsync" :ret :i32 :args ((req-id :i32) (result :addr))
+  "sceNpScoreRecordGameData" :ret :i32 :args ((req-id :i32) (board-id :u32) (score :i64) (total-size :u64) (send-size :u64) (data :addr) (option :addr))
+  "sceNpScoreRecordGameDataAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (score :i64) (total-size :u64) (send-size :u64) (data :addr) (option :addr))
+  "sceNpScoreRecordScore" :ret :i32 :args ((req-id :i32) (board-id :u32) (score :i64) (score-comment :addr) (game-info :addr) (tmp-rank :addr) (compare-date :addr) (option :addr))
+  "sceNpScoreRecordScoreAsync" :ret :i32 :args ((req-id :i32) (board-id :u32) (score :i64) (score-comment :addr) (game-info :addr) (tmp-rank :addr) (compare-date :addr) (option :addr))
+  "sceNpScoreSanitizeComment" :ret :i32 :args ((req-id :i32) (comment :addr) (sanitized-comment :addr) (option :addr))
+  "sceNpScoreSanitizeCommentAsync" :ret :i32 :args ((req-id :i32) (comment :addr) (sanitized-comment :addr) (option :addr))
+  "sceNpScoreSetPlayerCharacterId" :ret :i32 :args ((ctx-id :i32) (pc-id :i32))
+  "sceNpScoreSetThreadParam" :ret :i32 :args ((thread-priority :i32) (cpu-affinity-mask :u64))
+  "sceNpScoreSetTimeout" :ret :i32 :args ((id :i32) (resolve-retry :i32) (resolve-timeout :i32) (conn-timeout :i32) (send-timeout :i32) (recv-timeout :i32))
+  "sceNpScoreWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr)))
 
-(defhle-todo "libSceNpSessionSignaling" "sceNpSessionSignalingCreateContext" "sceNpSessionSignalingCreateJoinActivate"
-  "sceNpSessionSignalingGetConnectionFromNetAddress" "sceNpSessionSignalingGetConnectionFromNetAddress2"
-  "sceNpSessionSignalingGetConnectionFromPeerAddress" "sceNpSessionSignalingGetConnectionFromPeerAddress2"
-  "sceNpSessionSignalingGetConnectionStatistics" "sceNpSessionSignalingGetCustomProperty"
-  "sceNpSessionSignalingGetGroupFromPeerAddress" "sceNpSessionSignalingGetGroupFromSessionId"
-  "sceNpSessionSignalingGetGroupInfo" "sceNpSessionSignalingGetMemoryInfo"
-  "sceNpSessionSignalingInitializeWithPort" "sceNpSessionSignalingJoinActivate"
-  "sceNpSessionSignalingManualUdpAbortConnection" "sceNpSessionSignalingManualUdpCreateJoin"
-  "sceNpSessionSignalingManualUdpEstablishConnection" "sceNpSessionSignalingManualUdpJoin"
-  "sceNpSessionSignalingRegisterInternalCallback" "sceNpSessionSignalingSetCustomProperty")
+(defhle-todo "libSceNpSessionSignaling"
+  "sceNpSessionSignalingCreateContext" :ret :i32 :args ((param :addr) (context-id :addr))
+  "sceNpSessionSignalingCreateJoinActivate" :ret :i32 :args ((session-id :addr) (group-id :addr) (connection-id :addr))
+  "sceNpSessionSignalingGetConnectionFromNetAddress" :ret :i32 :args ((context-id :u32) (address :u32) (port :u16) (connection-id :addr))
+  "sceNpSessionSignalingGetConnectionFromNetAddress2" :ret :i32 :args ((context-id :u32) (group-id :u32) (address :u32) (port :u16) (connection-id :addr))
+  "sceNpSessionSignalingGetConnectionFromPeerAddress" :ret :i32 :args ((context-id :u32) (peer-address :addr) (connection-id :addr))
+  "sceNpSessionSignalingGetConnectionFromPeerAddress2" :ret :i32 :args ((context-id :u32) (group-id :u32) (peer-address :addr) (connection-id :addr))
+  "sceNpSessionSignalingGetConnectionStatistics" :ret :i32 :args ((statistics :addr))
+  "sceNpSessionSignalingGetCustomProperty" :ret :i32 :args ((context-id :u32) (property :addr))
+  "sceNpSessionSignalingGetGroupFromPeerAddress" :ret :i32 :args ((context-id :u32) (peer-address :addr) (group-id :addr))
+  "sceNpSessionSignalingGetGroupFromSessionId" :ret :i32 :args ((context-id :u32) (session-id :addr) (group-id :addr))
+  "sceNpSessionSignalingGetGroupInfo" :ret :i32 :args ((context-id :u32) (group-id :u32) (group-info :addr))
+  "sceNpSessionSignalingGetMemoryInfo" :ret :i32 :args ((memory-info :addr))
+  "sceNpSessionSignalingInitializeWithPort" :ret :i32 :args ((param :addr) (port :u32) (reserved :u32))
+  "sceNpSessionSignalingJoinActivate" :ret :i32 :args ((session-id :addr) (param :addr) (group-id :addr) (connection-id :addr))
+  "sceNpSessionSignalingManualUdpAbortConnection" :ret :i32 :args ((context-id :u32))
+  "sceNpSessionSignalingManualUdpCreateJoin" :ret :i32 :args ((param :addr) (id :addr) (extra :addr))
+  "sceNpSessionSignalingManualUdpEstablishConnection" :ret :i32 :args ((context-id :u32) (value :u32))
+  "sceNpSessionSignalingManualUdpJoin" :ret :i32 :args ((param :addr) (name-arg :addr) (id :addr) (extra :addr))
+  "sceNpSessionSignalingRegisterInternalCallback" :ret :i32 :args ((context-id :u32) (callback :addr) (user-data :addr))
+  "sceNpSessionSignalingSetCustomProperty" :ret :i32 :args ((context-id :u32) (property :addr) (previous :addr)))
 
-(defhle-todo "libSceNpSessionSignalingCrossplay" "#2nvt1vCR3qo" "#GMGOCumydk0" "#LfFgtyCjdbs" "#SPHdC4zuXfY" "#eGv1EEmON+A" "#wypjyjGWaLM"
-  "sceNpSessionSignalingCrossplayCreateContext" "sceNpSessionSignalingCrossplayDestroyContext"
-  "sceNpSessionSignalingCrossplayGetMemoryInfo" "sceNpSessionSignalingCrossplayInitialize"
-  "sceNpSessionSignalingCrossplayTerminate" "sceNpSessionSignalingCrossplayUnknown00"
-  "sceNpSessionSignalingCrossplayUnknown01" "sceNpSessionSignalingCrossplayUnknown02"
-  "sceNpSessionSignalingCrossplayUnknown03" "sceNpSessionSignalingCrossplayUnknown04"
-  "sceNpSessionSignalingCrossplayUnknown05")
+(defhle-todo "libSceNpSessionSignalingCrossplay"
+  "#2nvt1vCR3qo" "#GMGOCumydk0" "#LfFgtyCjdbs" "#SPHdC4zuXfY" "#eGv1EEmON+A" "#wypjyjGWaLM"
+  "sceNpSessionSignalingCrossplayCreateContext" :ret :i32 :args ()
+  "sceNpSessionSignalingCrossplayDestroyContext" :ret :i32 :args ()
+  "sceNpSessionSignalingCrossplayGetMemoryInfo" :ret :i32 :args ((info :addr))
+  "sceNpSessionSignalingCrossplayInitialize" :ret :i32 :args ((parameter :addr))
+  "sceNpSessionSignalingCrossplayTerminate" :ret :i32 :args ()
+  "sceNpSessionSignalingCrossplayUnknown00" :ret :i32 :args ()
+  "sceNpSessionSignalingCrossplayUnknown01" :ret :i32 :args ()
+  "sceNpSessionSignalingCrossplayUnknown02" :ret :i32 :args ((argument1 :u64) (argument2 :addr) (argument3 :u64) (argument4 :addr) (argument5 :addr))
+  "sceNpSessionSignalingCrossplayUnknown03" :ret :i32 :args ()
+  "sceNpSessionSignalingCrossplayUnknown04" :ret :i32 :args ()
+  "sceNpSessionSignalingCrossplayUnknown05" :ret :i32 :args ())
 
-(defhle-todo "libSceNpSignaling" "sceNpSignalingActivateConnection" "sceNpSignalingActivateConnectionA" "sceNpSignalingCancelPeerNetInfo"
-  "sceNpSignalingCreateContext" "sceNpSignalingCreateContextA" "sceNpSignalingDeactivateConnection"
-  "sceNpSignalingDeleteContext" "sceNpSignalingGetConnectionFromNpId"
-  "sceNpSignalingGetConnectionFromPeerAddress" "sceNpSignalingGetConnectionFromPeerAddressA"
-  "sceNpSignalingGetConnectionInfo" "sceNpSignalingGetConnectionInfoA" "sceNpSignalingGetConnectionStatistics"
-  "sceNpSignalingGetConnectionStatus" "sceNpSignalingGetContextOption" "sceNpSignalingGetLocalNetInfo"
-  "sceNpSignalingGetMemoryInfo" "sceNpSignalingGetPeerNetInfo" "sceNpSignalingGetPeerNetInfoA"
-  "sceNpSignalingGetPeerNetInfoResult" "sceNpSignalingInitialize" "sceNpSignalingSetContextOption"
-  "sceNpSignalingTerminate" "sceNpSignalingTerminateConnection")
+(defhle-todo "libSceNpSignaling"
+  "sceNpSignalingActivateConnection" :ret :i32 :args ((ctx-id :i32) (peer-np-id :addr) (out-conn-id :addr))
+  "sceNpSignalingActivateConnectionA" :ret :i32 :args ((ctx-id :i32) (peer-addr :addr) (out-conn-id :addr))
+  "sceNpSignalingCancelPeerNetInfo" :ret :i32 :args ((ctx-id :i32) (req-id :i32))
+  "sceNpSignalingCreateContext" :ret :i32 :args ((np-id :addr) (callback :addr) (callback-arg :addr) (out-context-id :addr))
+  "sceNpSignalingCreateContextA" :ret :i32 :args ((user-id :i32) (callback :addr) (callback-arg :addr) (out-context-id :addr))
+  "sceNpSignalingDeactivateConnection" :ret :i32 :args ((ctx-id :i32) (conn-id :i32))
+  "sceNpSignalingDeleteContext" :ret :i32 :args ((ctx-id :i32))
+  "sceNpSignalingGetConnectionFromNpId" :ret :i32 :args ((ctx-id :i32) (peer-np-id :addr) (out-conn-id :addr))
+  "sceNpSignalingGetConnectionFromPeerAddress" :ret :i32 :args ((ctx-id :i32) (peer-addr :u32) (peer-port :u16) (out-conn-id :addr))
+  "sceNpSignalingGetConnectionFromPeerAddressA" :ret :i32 :args ((ctx-id :i32) (peer-addr :addr) (out-conn-id :addr))
+  "sceNpSignalingGetConnectionInfo" :ret :i32 :args ((ctx-id :i32) (conn-id :i32) (info-code :i32) (out-info :addr))
+  "sceNpSignalingGetConnectionInfoA" :ret :i32 :args ((ctx-id :i32) (conn-id :i32) (info-code :i32) (out-info :addr))
+  "sceNpSignalingGetConnectionStatistics" :ret :i32 :args ((stats :addr))
+  "sceNpSignalingGetConnectionStatus" :ret :i32 :args ((ctx-id :i32) (conn-id :i32) (out-status :addr) (out-peer-addr :addr) (out-peer-port :addr))
+  "sceNpSignalingGetContextOption" :ret :i32 :args ((ctx-id :i32) (option-id :i32) (out-option-value :addr))
+  "sceNpSignalingGetLocalNetInfo" :ret :i32 :args ((ctx-id :i32) (info :addr))
+  "sceNpSignalingGetMemoryInfo" :ret :i32 :args ((info :addr))
+  "sceNpSignalingGetPeerNetInfo" :ret :i32 :args ((ctx-id :i32) (peer-np-id :addr) (out-req-id :addr))
+  "sceNpSignalingGetPeerNetInfoA" :ret :i32 :args ((ctx-id :i32) (peer-account :addr) (out-req-id :addr))
+  "sceNpSignalingGetPeerNetInfoResult" :ret :i32 :args ((ctx-id :i32) (conn-id :i32) (peer-net-info :addr))
+  "sceNpSignalingInitialize" :ret :i32 :args ((memory-size :i64) (thread-priority :i32) (cpu-affinity-mask :i32) (thread-stack-size :i64))
+  "sceNpSignalingSetContextOption" :ret :i32 :args ((ctx-id :i32) (option-id :i32) (option-value :i32))
+  "sceNpSignalingTerminate" :ret :i32 :args ()
+  "sceNpSignalingTerminateConnection" :ret :i32 :args ((ctx-id :i32) (conn-id :i32)))
 
-(defhle-todo "libSceNpSns" "sceNpSnsFacebookAbortRequest" "sceNpSnsIntAbortRequest" "sceNpSnsIntCreateRequest"
-  "sceNpSnsIntDeleteRequest" "sceNpSnsIntFbGetGameAccessToken" "sceNpSnsIntFbGetGameAccessTokenAllowed"
-  "sceNpSnsIntFbGetSystemAccessToken" "sceNpSnsIntFbGetTitleInfo" "sceNpSnsIntLinkedStatus"
-  "sceNpSnsIntTwGetSystemAccessToken" "sceNpSnsIntUnlink" "sceNpSnsIntYtGetAccessToken"
-  "sceNpSnsIntYtRefreshMasterToken" "sceNpSnsTwitchAbortRequest" "sceNpSnsTwitchCreateRequest"
-  "sceNpSnsTwitchDeleteRequest" "sceNpSnsTwitchGetAccessToken" "sceNpSnsYouTubeAbortRequest"
-  "sceNpSnsYouTubeCreateRequest" "sceNpSnsYouTubeDeleteRequest" "sceNpSnsYouTubeGetAccessToken")
+(defhle-todo "libSceNpSns"
+  "sceNpSnsFacebookAbortRequest" :ret :i32 :args ()
+  "sceNpSnsIntAbortRequest" :ret :i32 :args ()
+  "sceNpSnsIntCreateRequest" :ret :i32 :args ()
+  "sceNpSnsIntDeleteRequest" :ret :i32 :args ()
+  "sceNpSnsIntFbGetGameAccessToken" :ret :i32 :args ()
+  "sceNpSnsIntFbGetGameAccessTokenAllowed" :ret :i32 :args ()
+  "sceNpSnsIntFbGetSystemAccessToken" :ret :i32 :args ()
+  "sceNpSnsIntFbGetTitleInfo" :ret :i32 :args ()
+  "sceNpSnsIntLinkedStatus" :ret :i32 :args ()
+  "sceNpSnsIntTwGetSystemAccessToken" :ret :i32 :args ()
+  "sceNpSnsIntUnlink" :ret :i32 :args ()
+  "sceNpSnsIntYtGetAccessToken" :ret :i32 :args ()
+  "sceNpSnsIntYtRefreshMasterToken" :ret :i32 :args ()
+  "sceNpSnsTwitchAbortRequest" :ret :i32 :args ()
+  "sceNpSnsTwitchCreateRequest" :ret :i32 :args ()
+  "sceNpSnsTwitchDeleteRequest" :ret :i32 :args ()
+  "sceNpSnsTwitchGetAccessToken" :ret :i32 :args ()
+  "sceNpSnsYouTubeAbortRequest" :ret :i32 :args ()
+  "sceNpSnsYouTubeCreateRequest" :ret :i32 :args ()
+  "sceNpSnsYouTubeDeleteRequest" :ret :i32 :args ()
+  "sceNpSnsYouTubeGetAccessToken" :ret :i32 :args ())
 
-(defhle-todo "libSceNpSnsFacebookDialog" "sceNpSnsFacebookDialogClose" "sceNpSnsFacebookDialogGetResult" "sceNpSnsFacebookDialogGetStatus"
-  "sceNpSnsFacebookDialogInitialize" "sceNpSnsFacebookDialogOpen" "sceNpSnsFacebookDialogTerminate"
-  "sceNpSnsFacebookDialogUpdateStatus")
+(defhle-todo "libSceNpSnsFacebookDialog"
+  "sceNpSnsFacebookDialogClose" :ret :i32 :args ()
+  "sceNpSnsFacebookDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceNpSnsFacebookDialogGetStatus" :ret :i32 :args ()
+  "sceNpSnsFacebookDialogInitialize" :ret :i32 :args ()
+  "sceNpSnsFacebookDialogOpen" :ret :i32 :args ((param :addr))
+  "sceNpSnsFacebookDialogTerminate" :ret :i32 :args ()
+  "sceNpSnsFacebookDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceNpSnsYouTubeDialog" "sceNpSnsYouTubeDialogClose" "sceNpSnsYouTubeDialogGetResult" "sceNpSnsYouTubeDialogGetStatus"
-  "sceNpSnsYouTubeDialogInitialize" "sceNpSnsYouTubeDialogOpen" "sceNpSnsYouTubeDialogTerminate"
-  "sceNpSnsYouTubeDialogUpdateStatus")
+(defhle-todo "libSceNpSnsYouTubeDialog"
+  "sceNpSnsYouTubeDialogClose" :ret :i32 :args ()
+  "sceNpSnsYouTubeDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceNpSnsYouTubeDialogGetStatus" :ret :i32 :args ()
+  "sceNpSnsYouTubeDialogInitialize" :ret :i32 :args ()
+  "sceNpSnsYouTubeDialogOpen" :ret :i32 :args ((param :addr))
+  "sceNpSnsYouTubeDialogTerminate" :ret :i32 :args ()
+  "sceNpSnsYouTubeDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceNpSpeechToText" "sceNpSpeechToTextCreateContext" "sceNpSpeechToTextDestroyContext" "sceNpSpeechToTextGetEvent"
-  "sceNpSpeechToTextInitialize" "sceNpSpeechToTextStart" "sceNpSpeechToTextStop" "sceNpSpeechToTextTerminate")
+(defhle-todo "libSceNpSpeechToText"
+  "sceNpSpeechToTextCreateContext" :ret :i32 :args ()
+  "sceNpSpeechToTextDestroyContext" :ret :i32 :args ()
+  "sceNpSpeechToTextGetEvent" :ret :i32 :args ()
+  "sceNpSpeechToTextInitialize" :ret :i32 :args ((param :addr))
+  "sceNpSpeechToTextStart" :ret :i32 :args ()
+  "sceNpSpeechToTextStop" :ret :i32 :args ()
+  "sceNpSpeechToTextTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceNpTcs" "sceNpTcsIntAbortRequest" "sceNpTcsIntCreateContext" "sceNpTcsIntCreateRequest" "sceNpTcsIntDestroyContext"
-  "sceNpTcsIntDestroyRequest" "sceNpTcsIntDownloadData" "sceNpTcsIntUploadDataToNewSlot"
-  "sceNpTcsIntUploadDataToNewSlotAbort" "sceNpTcsIntUploadDataToNewSlotBegin"
-  "sceNpTcsIntUploadDataToNewSlotEnd" "sceNpTcsIntUploadDataToNewSlotWrite")
+(defhle-todo "libSceNpTcs"
+  "sceNpTcsIntAbortRequest" :ret :i32 :args ()
+  "sceNpTcsIntCreateContext" :ret :i32 :args ()
+  "sceNpTcsIntCreateRequest" :ret :i32 :args ()
+  "sceNpTcsIntDestroyContext" :ret :i32 :args ()
+  "sceNpTcsIntDestroyRequest" :ret :i32 :args ()
+  "sceNpTcsIntDownloadData" :ret :i32 :args ()
+  "sceNpTcsIntUploadDataToNewSlot" :ret :i32 :args ()
+  "sceNpTcsIntUploadDataToNewSlotAbort" :ret :i32 :args ()
+  "sceNpTcsIntUploadDataToNewSlotBegin" :ret :i32 :args ()
+  "sceNpTcsIntUploadDataToNewSlotEnd" :ret :i32 :args ()
+  "sceNpTcsIntUploadDataToNewSlotWrite" :ret :i32 :args ())
 
-(defhle-todo "libSceNpTextToSpeech" "#-wGjkwcjXWs" "#APYz0RAIugo" "#Fp7i5mx3JWM" "#i3MidGD-Zfk" "#oIMRm6q4pUM" "#rIXr2WILhUE"
-  "sceNpTextToSpeechCreateContext" "sceNpTextToSpeechDestroyContext" "sceNpTextToSpeechGetEvent"
-  "sceNpTextToSpeechInitialize" "sceNpTextToSpeechTerminate")
+(defhle-todo "libSceNpTextToSpeech"
+  "#-wGjkwcjXWs" :ret :i32 :args ()
+  "#APYz0RAIugo" :ret :i32 :args ()
+  "#Fp7i5mx3JWM" :ret :i32 :args ()
+  "#i3MidGD-Zfk" :ret :i32 :args ()
+  "#oIMRm6q4pUM" :ret :i32 :args ()
+  "#rIXr2WILhUE" :ret :i32 :args ()
+  "sceNpTextToSpeechCreateContext" :ret :i32 :args ()
+  "sceNpTextToSpeechDestroyContext" :ret :i32 :args ()
+  "sceNpTextToSpeechGetEvent" :ret :i32 :args ()
+  "sceNpTextToSpeechInitialize" :ret :i32 :args ((param :addr))
+  "sceNpTextToSpeechTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceNpTrophy" "#+O9vU1CpGZA" "#+not13BEdVI" "#FJZW2oHUHFk" "#bGnKq23jqek" "#lX611WLCvX0" "#n4AHGHb-pfY"
-  "sceNpTrophyAbortHandle" "sceNpTrophyCaptureScreenshot" "sceNpTrophyConfigGetTrophyDetails"
-  "sceNpTrophyConfigGetTrophyFlagArray" "sceNpTrophyConfigGetTrophyGroupArray"
-  "sceNpTrophyConfigGetTrophyGroupDetails" "sceNpTrophyConfigGetTrophySetInfo"
-  "sceNpTrophyConfigGetTrophySetInfoInGroup" "sceNpTrophyConfigGetTrophySetVersion"
-  "sceNpTrophyConfigGetTrophyTitleDetails" "sceNpTrophyConfigHasGroupFeature" "sceNpTrophyCreateContext"
-  "sceNpTrophyCreateHandle" "sceNpTrophyDestroyContext" "sceNpTrophyDestroyHandle" "sceNpTrophyGetGameIcon"
-  "sceNpTrophyGetGameInfo" "sceNpTrophyGetGroupIcon" "sceNpTrophyGetGroupInfo" "sceNpTrophyGetTrophyIcon"
-  "sceNpTrophyGetTrophyInfo" "sceNpTrophyGetTrophyUnlockState" "sceNpTrophyGroupArrayGetNum"
-  "sceNpTrophyIntAbortHandle" "sceNpTrophyIntCheckNetSyncTitles" "sceNpTrophyIntCreateHandle"
-  "sceNpTrophyIntDestroyHandle" "sceNpTrophyIntGetLocalTrophySummary" "sceNpTrophyIntGetProgress"
-  "sceNpTrophyIntGetRunningTitle" "sceNpTrophyIntGetRunningTitles" "sceNpTrophyIntGetTrpIconByUri"
-  "sceNpTrophyIntNetSyncTitle" "sceNpTrophyIntNetSyncTitles" "sceNpTrophyNumInfoGetTotal"
-  "sceNpTrophyRegisterContext" "sceNpTrophySetInfoGetTrophyFlagArray" "sceNpTrophySetInfoGetTrophyNum"
-  "sceNpTrophyShowTrophyList" "sceNpTrophySystemAbortHandle" "sceNpTrophySystemBuildGroupIconUri"
-  "sceNpTrophySystemBuildNetTrophyIconUri" "sceNpTrophySystemBuildTitleIconUri"
-  "sceNpTrophySystemBuildTrophyIconUri" "sceNpTrophySystemCheckCallback" "sceNpTrophySystemCheckNetSyncTitles"
-  "sceNpTrophySystemCheckRecoveryRequired" "sceNpTrophySystemCloseStorage" "sceNpTrophySystemCreateContext"
-  "sceNpTrophySystemCreateHandle" "sceNpTrophySystemDbgCtl" "sceNpTrophySystemDebugLockTrophy"
-  "sceNpTrophySystemDebugUnlockTrophy" "sceNpTrophySystemDestroyContext" "sceNpTrophySystemDestroyHandle"
-  "sceNpTrophySystemDestroyTrophyConfig" "sceNpTrophySystemGetDbgParam" "sceNpTrophySystemGetDbgParamInt"
-  "sceNpTrophySystemGetGroupIcon" "sceNpTrophySystemGetLocalTrophySummary"
-  "sceNpTrophySystemGetNextTitleFileEntryStatus" "sceNpTrophySystemGetProgress"
-  "sceNpTrophySystemGetTitleFileStatus" "sceNpTrophySystemGetTitleIcon" "sceNpTrophySystemGetTitleSyncStatus"
-  "sceNpTrophySystemGetTrophyConfig" "sceNpTrophySystemGetTrophyData" "sceNpTrophySystemGetTrophyGroupData"
-  "sceNpTrophySystemGetTrophyIcon" "sceNpTrophySystemGetTrophyTitleData" "sceNpTrophySystemGetUserFileInfo"
-  "sceNpTrophySystemGetUserFileStatus" "sceNpTrophySystemIsServerAvailable" "sceNpTrophySystemNetSyncTitle"
-  "sceNpTrophySystemNetSyncTitles" "sceNpTrophySystemOpenStorage" "sceNpTrophySystemPerformRecovery"
-  "sceNpTrophySystemRegisterTitleSyncedCallback" "sceNpTrophySystemRegisterTitleUpdateCallback"
-  "sceNpTrophySystemRemoveAll" "sceNpTrophySystemRemoveTitleData" "sceNpTrophySystemRemoveUserData"
-  "sceNpTrophySystemSetDbgParam" "sceNpTrophySystemSetDbgParamInt"
-  "sceNpTrophySystemUnregisterTitleSyncedCallback" "sceNpTrophySystemUnregisterTitleUpdateCallback"
-  "sceNpTrophySystemWrapDebugLockTrophy" "sceNpTrophySystemWrapDebugUnlockTrophy"
-  "sceNpTrophySystemWrapGetGroupData" "sceNpTrophySystemWrapGetGroupDataArray"
-  "sceNpTrophySystemWrapGetGroupDetails" "sceNpTrophySystemWrapGetGroupDetailsArray"
-  "sceNpTrophySystemWrapGetPlayedTrophyTitles" "sceNpTrophySystemWrapGetTitleData"
-  "sceNpTrophySystemWrapGetTitleDetails" "sceNpTrophySystemWrapGetTrophyData"
-  "sceNpTrophySystemWrapGetTrophyDataArray" "sceNpTrophySystemWrapGetTrophyDetails"
-  "sceNpTrophySystemWrapGetTrophyDetailsArray" "sceNpTrophySystemWrapGetTrophyTitleIdsByNpTitleId"
-  "sceNpTrophySystemWrapRemoveAll" "sceNpTrophySystemWrapRemoveTitleData" "sceNpTrophySystemWrapRemoveUserData"
-  "sceNpTrophyUnlockTrophy")
+(defhle-todo "libSceNpTrophy"
+  "#+O9vU1CpGZA" :ret :bool :args ((result :i32))
+  "#+not13BEdVI" :ret :bool :args ((result :i32))
+  "#FJZW2oHUHFk" :ret :bool :args ((result :i32))
+  "#bGnKq23jqek" :ret :i32 :args ()
+  "#lX611WLCvX0" :ret :i32 :args ()
+  "#n4AHGHb-pfY" :ret :bool :args ((result :i32))
+  "sceNpTrophyAbortHandle" :ret :i32 :args ((handle :i32))
+  "sceNpTrophyCaptureScreenshot" :ret :i32 :args ()
+  "sceNpTrophyConfigGetTrophyDetails" :ret :i32 :args ()
+  "sceNpTrophyConfigGetTrophyFlagArray" :ret :i32 :args ()
+  "sceNpTrophyConfigGetTrophyGroupArray" :ret :i32 :args ()
+  "sceNpTrophyConfigGetTrophyGroupDetails" :ret :i32 :args ()
+  "sceNpTrophyConfigGetTrophySetInfo" :ret :i32 :args ()
+  "sceNpTrophyConfigGetTrophySetInfoInGroup" :ret :i32 :args ()
+  "sceNpTrophyConfigGetTrophySetVersion" :ret :i32 :args ()
+  "sceNpTrophyConfigGetTrophyTitleDetails" :ret :i32 :args ()
+  "sceNpTrophyConfigHasGroupFeature" :ret :i32 :args ((config :addr))
+  "sceNpTrophyCreateContext" :ret :i32 :args ((context :addr) (user-id :i32) (service-label :u32) (options :u64))
+  "sceNpTrophyCreateHandle" :ret :i32 :args ((handle :addr))
+  "sceNpTrophyDestroyContext" :ret :i32 :args ((context :i32))
+  "sceNpTrophyDestroyHandle" :ret :i32 :args ((handle :i32))
+  "sceNpTrophyGetGameIcon" :ret :i32 :args ((context-id :i32) (handle :i32) (buffer :addr) (size :addr))
+  "sceNpTrophyGetGameInfo" :ret :i32 :args ((context-id :i32) (handle :i32) (details :addr) (data :addr))
+  "sceNpTrophyGetGroupIcon" :ret :i32 :args ((context-id :i32) (handle :i32) (group-id :i32) (buffer :addr) (size :addr))
+  "sceNpTrophyGetGroupInfo" :ret :i32 :args ((context-id :i32) (handle :i32) (group-id :i32) (details :addr) (data :addr))
+  "sceNpTrophyGetTrophyIcon" :ret :i32 :args ((context-id :i32) (handle :i32) (trophy-id :i32) (buffer :addr) (size :addr))
+  "sceNpTrophyGetTrophyInfo" :ret :i32 :args ((context-id :i32) (handle :i32) (trophy-id :i32) (details :addr) (data :addr))
+  "sceNpTrophyGetTrophyUnlockState" :ret :i32 :args ((context-id :i32) (handle :i32) (flags :addr) (count :addr))
+  "sceNpTrophyGroupArrayGetNum" :ret :i32 :args ((group-array :addr))
+  "sceNpTrophyIntAbortHandle" :ret :i32 :args ()
+  "sceNpTrophyIntCheckNetSyncTitles" :ret :i32 :args ()
+  "sceNpTrophyIntCreateHandle" :ret :i32 :args ()
+  "sceNpTrophyIntDestroyHandle" :ret :i32 :args ()
+  "sceNpTrophyIntGetLocalTrophySummary" :ret :i32 :args ()
+  "sceNpTrophyIntGetProgress" :ret :i32 :args ()
+  "sceNpTrophyIntGetRunningTitle" :ret :i32 :args ()
+  "sceNpTrophyIntGetRunningTitles" :ret :i32 :args ()
+  "sceNpTrophyIntGetTrpIconByUri" :ret :i32 :args ()
+  "sceNpTrophyIntNetSyncTitle" :ret :i32 :args ()
+  "sceNpTrophyIntNetSyncTitles" :ret :i32 :args ()
+  "sceNpTrophyNumInfoGetTotal" :ret :i32 :args ((num-info :addr))
+  "sceNpTrophyRegisterContext" :ret :i32 :args ((context-id :i32) (handle :i32) (options :u64))
+  "sceNpTrophySetInfoGetTrophyFlagArray" :ret :i32 :args ((set-info :addr) (flag-array :addr))
+  "sceNpTrophySetInfoGetTrophyNum" :ret :i32 :args ((set-info :addr))
+  "sceNpTrophyShowTrophyList" :ret :i32 :args ((context-id :i32) (handle :i32))
+  "sceNpTrophySystemAbortHandle" :ret :i32 :args ()
+  "sceNpTrophySystemBuildGroupIconUri" :ret :i32 :args ()
+  "sceNpTrophySystemBuildNetTrophyIconUri" :ret :i32 :args ()
+  "sceNpTrophySystemBuildTitleIconUri" :ret :i32 :args ()
+  "sceNpTrophySystemBuildTrophyIconUri" :ret :i32 :args ()
+  "sceNpTrophySystemCheckCallback" :ret :i32 :args ()
+  "sceNpTrophySystemCheckNetSyncTitles" :ret :i32 :args ()
+  "sceNpTrophySystemCheckRecoveryRequired" :ret :i32 :args ()
+  "sceNpTrophySystemCloseStorage" :ret :i32 :args ()
+  "sceNpTrophySystemCreateContext" :ret :i32 :args ()
+  "sceNpTrophySystemCreateHandle" :ret :i32 :args ()
+  "sceNpTrophySystemDbgCtl" :ret :i32 :args ()
+  "sceNpTrophySystemDebugLockTrophy" :ret :i32 :args ()
+  "sceNpTrophySystemDebugUnlockTrophy" :ret :i32 :args ()
+  "sceNpTrophySystemDestroyContext" :ret :i32 :args ()
+  "sceNpTrophySystemDestroyHandle" :ret :i32 :args ()
+  "sceNpTrophySystemDestroyTrophyConfig" :ret :i32 :args ()
+  "sceNpTrophySystemGetDbgParam" :ret :i32 :args ()
+  "sceNpTrophySystemGetDbgParamInt" :ret :i32 :args ()
+  "sceNpTrophySystemGetGroupIcon" :ret :i32 :args ()
+  "sceNpTrophySystemGetLocalTrophySummary" :ret :i32 :args ()
+  "sceNpTrophySystemGetNextTitleFileEntryStatus" :ret :i32 :args ()
+  "sceNpTrophySystemGetProgress" :ret :i32 :args ()
+  "sceNpTrophySystemGetTitleFileStatus" :ret :i32 :args ()
+  "sceNpTrophySystemGetTitleIcon" :ret :i32 :args ()
+  "sceNpTrophySystemGetTitleSyncStatus" :ret :i32 :args ()
+  "sceNpTrophySystemGetTrophyConfig" :ret :i32 :args ()
+  "sceNpTrophySystemGetTrophyData" :ret :i32 :args ()
+  "sceNpTrophySystemGetTrophyGroupData" :ret :i32 :args ()
+  "sceNpTrophySystemGetTrophyIcon" :ret :i32 :args ()
+  "sceNpTrophySystemGetTrophyTitleData" :ret :i32 :args ()
+  "sceNpTrophySystemGetUserFileInfo" :ret :i32 :args ()
+  "sceNpTrophySystemGetUserFileStatus" :ret :i32 :args ()
+  "sceNpTrophySystemIsServerAvailable" :ret :i32 :args ()
+  "sceNpTrophySystemNetSyncTitle" :ret :i32 :args ()
+  "sceNpTrophySystemNetSyncTitles" :ret :i32 :args ()
+  "sceNpTrophySystemOpenStorage" :ret :i32 :args ()
+  "sceNpTrophySystemPerformRecovery" :ret :i32 :args ()
+  "sceNpTrophySystemRegisterTitleSyncedCallback" :ret :i32 :args ()
+  "sceNpTrophySystemRegisterTitleUpdateCallback" :ret :i32 :args ()
+  "sceNpTrophySystemRemoveAll" :ret :i32 :args ()
+  "sceNpTrophySystemRemoveTitleData" :ret :i32 :args ()
+  "sceNpTrophySystemRemoveUserData" :ret :i32 :args ()
+  "sceNpTrophySystemSetDbgParam" :ret :i32 :args ()
+  "sceNpTrophySystemSetDbgParamInt" :ret :i32 :args ()
+  "sceNpTrophySystemUnregisterTitleSyncedCallback" :ret :i32 :args ()
+  "sceNpTrophySystemUnregisterTitleUpdateCallback" :ret :i32 :args ()
+  "sceNpTrophySystemWrapDebugLockTrophy" :ret :i32 :args ()
+  "sceNpTrophySystemWrapDebugUnlockTrophy" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetGroupData" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetGroupDataArray" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetGroupDetails" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetGroupDetailsArray" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetPlayedTrophyTitles" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetTitleData" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetTitleDetails" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetTrophyData" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetTrophyDataArray" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetTrophyDetails" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetTrophyDetailsArray" :ret :i32 :args ()
+  "sceNpTrophySystemWrapGetTrophyTitleIdsByNpTitleId" :ret :i32 :args ()
+  "sceNpTrophySystemWrapRemoveAll" :ret :i32 :args ()
+  "sceNpTrophySystemWrapRemoveTitleData" :ret :i32 :args ()
+  "sceNpTrophySystemWrapRemoveUserData" :ret :i32 :args ()
+  "sceNpTrophyUnlockTrophy" :ret :i32 :args ((context-id :i32) (handle :i32) (trophy-id :i32) (platinum-id :addr)))
 
-(defhle-todo "libSceNpTrophy2" "#1nbnAo-VuLw" "#cKAQ579AuCc" "sceNpTrophy2AbortHandle" "sceNpTrophy2GetGroupInfoArray"
-  "sceNpTrophy2GetTrophyInfoArray" "sceNpTrophy2SystemAbortHandle" "sceNpTrophy2SystemBuildBgImageIconUri"
-  "sceNpTrophy2SystemBuildGroupIconUri" "sceNpTrophy2SystemBuildRewardIconUri"
-  "sceNpTrophy2SystemBuildTitleIconUri" "sceNpTrophy2SystemBuildTrophyIconUri"
-  "sceNpTrophy2SystemCheckCallback" "sceNpTrophy2SystemCheckNetSyncTitles" "sceNpTrophy2SystemCreateContext"
-  "sceNpTrophy2SystemCreateHandle" "sceNpTrophy2SystemDbgCtl" "sceNpTrophy2SystemDebugLockTrophy"
-  "sceNpTrophy2SystemDebugUnlockTrophy" "sceNpTrophy2SystemDestroyContext" "sceNpTrophy2SystemDestroyHandle"
-  "sceNpTrophy2SystemGetDbgParam" "sceNpTrophy2SystemGetTrophyConf" "sceNpTrophy2SystemGetTrophyData"
-  "sceNpTrophy2SystemGetTrophyDetails" "sceNpTrophy2SystemGetTrophyGroupConf"
-  "sceNpTrophy2SystemGetTrophyGroupData" "sceNpTrophy2SystemGetTrophyGroupDetails"
-  "sceNpTrophy2SystemGetTrophySetArray" "sceNpTrophy2SystemGetTrophyTitleConf"
-  "sceNpTrophy2SystemGetTrophyTitleData" "sceNpTrophy2SystemGetTrophyTitleDetails"
-  "sceNpTrophy2SystemGetTrpIconByUri" "sceNpTrophy2SystemIsServerAvailable" "sceNpTrophy2SystemListAllTitles"
-  "sceNpTrophy2SystemListPlayedTitles" "sceNpTrophy2SystemListTitlesByNpTitleId"
-  "sceNpTrophy2SystemNetSyncTitles" "sceNpTrophy2SystemRegisterTitleSyncedCallback"
-  "sceNpTrophy2SystemRegisterTitleUpdateCallback" "sceNpTrophy2SystemRemoveAll"
-  "sceNpTrophy2SystemRemoveTitleData" "sceNpTrophy2SystemRemoveUserData"
-  "sceNpTrophy2SystemRemoveUserDataWithServerData" "sceNpTrophy2SystemSetDbgParam"
-  "sceNpTrophy2SystemUnregisterTitleSyncedCallback" "sceNpTrophy2SystemUnregisterTitleUpdateCallback")
+(defhle-todo "libSceNpTrophy2"
+  "#1nbnAo-VuLw" :ret :i32 :args ()
+  "#cKAQ579AuCc" :ret :i32 :args ()
+  "sceNpTrophy2AbortHandle" :ret :i32 :args ((handle :i32))
+  "sceNpTrophy2GetGroupInfoArray" :ret :i32 :args ((context :i32) (handle :i32) (offset :u32) (limit :u32) (details-array :addr) (data-array :addr) (count :addr))
+  "sceNpTrophy2GetTrophyInfoArray" :ret :i32 :args ((context :i32) (handle :i32) (offset :u32) (limit :u32) (details-array :addr) (data-array :addr) (count :addr))
+  "sceNpTrophy2SystemAbortHandle" :ret :i32 :args ()
+  "sceNpTrophy2SystemBuildBgImageIconUri" :ret :i32 :args ()
+  "sceNpTrophy2SystemBuildGroupIconUri" :ret :i32 :args ()
+  "sceNpTrophy2SystemBuildRewardIconUri" :ret :i32 :args ()
+  "sceNpTrophy2SystemBuildTitleIconUri" :ret :i32 :args ()
+  "sceNpTrophy2SystemBuildTrophyIconUri" :ret :i32 :args ()
+  "sceNpTrophy2SystemCheckCallback" :ret :i32 :args ()
+  "sceNpTrophy2SystemCheckNetSyncTitles" :ret :i32 :args ()
+  "sceNpTrophy2SystemCreateContext" :ret :i32 :args ()
+  "sceNpTrophy2SystemCreateHandle" :ret :i32 :args ()
+  "sceNpTrophy2SystemDbgCtl" :ret :i32 :args ()
+  "sceNpTrophy2SystemDebugLockTrophy" :ret :i32 :args ()
+  "sceNpTrophy2SystemDebugUnlockTrophy" :ret :i32 :args ()
+  "sceNpTrophy2SystemDestroyContext" :ret :i32 :args ()
+  "sceNpTrophy2SystemDestroyHandle" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetDbgParam" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyConf" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyData" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyDetails" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyGroupConf" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyGroupData" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyGroupDetails" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophySetArray" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyTitleConf" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyTitleData" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrophyTitleDetails" :ret :i32 :args ()
+  "sceNpTrophy2SystemGetTrpIconByUri" :ret :i32 :args ()
+  "sceNpTrophy2SystemIsServerAvailable" :ret :i32 :args ()
+  "sceNpTrophy2SystemListAllTitles" :ret :i32 :args ()
+  "sceNpTrophy2SystemListPlayedTitles" :ret :i32 :args ()
+  "sceNpTrophy2SystemListTitlesByNpTitleId" :ret :i32 :args ()
+  "sceNpTrophy2SystemNetSyncTitles" :ret :i32 :args ()
+  "sceNpTrophy2SystemRegisterTitleSyncedCallback" :ret :i32 :args ()
+  "sceNpTrophy2SystemRegisterTitleUpdateCallback" :ret :i32 :args ()
+  "sceNpTrophy2SystemRemoveAll" :ret :i32 :args ()
+  "sceNpTrophy2SystemRemoveTitleData" :ret :i32 :args ()
+  "sceNpTrophy2SystemRemoveUserData" :ret :i32 :args ()
+  "sceNpTrophy2SystemRemoveUserDataWithServerData" :ret :i32 :args ()
+  "sceNpTrophy2SystemSetDbgParam" :ret :i32 :args ()
+  "sceNpTrophy2SystemUnregisterTitleSyncedCallback" :ret :i32 :args ()
+  "sceNpTrophy2SystemUnregisterTitleUpdateCallback" :ret :i32 :args ())
 
-(defhle-todo "libSceNpTus" "sceNpTssCreateNpTitleCtx" "sceNpTssCreateNpTitleCtxA" "sceNpTssGetData" "sceNpTssGetDataAsync"
-  "sceNpTssGetSmallStorage" "sceNpTssGetSmallStorageAsync" "sceNpTssGetStorage" "sceNpTssGetStorageAsync"
-  "sceNpTusAbortRequest" "sceNpTusAddAndGetVariable" "sceNpTusAddAndGetVariableA"
-  "sceNpTusAddAndGetVariableAAsync" "sceNpTusAddAndGetVariableAVUser" "sceNpTusAddAndGetVariableAVUserAsync"
-  "sceNpTusAddAndGetVariableAsync" "sceNpTusAddAndGetVariableForCrossSave"
-  "sceNpTusAddAndGetVariableForCrossSaveAsync" "sceNpTusAddAndGetVariableForCrossSaveVUser"
-  "sceNpTusAddAndGetVariableForCrossSaveVUserAsync" "sceNpTusAddAndGetVariableVUser"
-  "sceNpTusAddAndGetVariableVUserAsync" "sceNpTusChangeModeForOtherSaveDataOwners" "sceNpTusCreateNpTitleCtx"
-  "sceNpTusCreateNpTitleCtxA" "sceNpTusCreateRequest" "sceNpTusCreateTitleCtx" "sceNpTusDeleteMultiSlotData"
-  "sceNpTusDeleteMultiSlotDataA" "sceNpTusDeleteMultiSlotDataAAsync" "sceNpTusDeleteMultiSlotDataAsync"
-  "sceNpTusDeleteMultiSlotDataVUser" "sceNpTusDeleteMultiSlotDataVUserAsync" "sceNpTusDeleteMultiSlotVariable"
-  "sceNpTusDeleteMultiSlotVariableA" "sceNpTusDeleteMultiSlotVariableAAsync"
-  "sceNpTusDeleteMultiSlotVariableAsync" "sceNpTusDeleteMultiSlotVariableVUser"
-  "sceNpTusDeleteMultiSlotVariableVUserAsync" "sceNpTusDeleteNpTitleCtx" "sceNpTusDeleteRequest"
-  "sceNpTusGetData" "sceNpTusGetDataA" "sceNpTusGetDataAAsync" "sceNpTusGetDataAVUser"
-  "sceNpTusGetDataAVUserAsync" "sceNpTusGetDataAsync" "sceNpTusGetDataForCrossSave"
-  "sceNpTusGetDataForCrossSaveAsync" "sceNpTusGetDataForCrossSaveVUser" "sceNpTusGetDataForCrossSaveVUserAsync"
-  "sceNpTusGetDataVUser" "sceNpTusGetDataVUserAsync" "sceNpTusGetFriendsDataStatus"
-  "sceNpTusGetFriendsDataStatusA" "sceNpTusGetFriendsDataStatusAAsync" "sceNpTusGetFriendsDataStatusAsync"
-  "sceNpTusGetFriendsDataStatusForCrossSave" "sceNpTusGetFriendsDataStatusForCrossSaveAsync"
-  "sceNpTusGetFriendsVariable" "sceNpTusGetFriendsVariableA" "sceNpTusGetFriendsVariableAAsync"
-  "sceNpTusGetFriendsVariableAsync" "sceNpTusGetFriendsVariableForCrossSave"
-  "sceNpTusGetFriendsVariableForCrossSaveAsync" "sceNpTusGetMultiSlotDataStatus"
-  "sceNpTusGetMultiSlotDataStatusA" "sceNpTusGetMultiSlotDataStatusAAsync"
-  "sceNpTusGetMultiSlotDataStatusAVUser" "sceNpTusGetMultiSlotDataStatusAVUserAsync"
-  "sceNpTusGetMultiSlotDataStatusAsync" "sceNpTusGetMultiSlotDataStatusForCrossSave"
-  "sceNpTusGetMultiSlotDataStatusForCrossSaveAsync" "sceNpTusGetMultiSlotDataStatusForCrossSaveVUser"
-  "sceNpTusGetMultiSlotDataStatusForCrossSaveVUserAsync" "sceNpTusGetMultiSlotDataStatusVUser"
-  "sceNpTusGetMultiSlotDataStatusVUserAsync" "sceNpTusGetMultiSlotVariable" "sceNpTusGetMultiSlotVariableA"
-  "sceNpTusGetMultiSlotVariableAAsync" "sceNpTusGetMultiSlotVariableAVUser"
-  "sceNpTusGetMultiSlotVariableAVUserAsync" "sceNpTusGetMultiSlotVariableAsync"
-  "sceNpTusGetMultiSlotVariableForCrossSave" "sceNpTusGetMultiSlotVariableForCrossSaveAsync"
-  "sceNpTusGetMultiSlotVariableForCrossSaveVUser" "sceNpTusGetMultiSlotVariableForCrossSaveVUserAsync"
-  "sceNpTusGetMultiSlotVariableVUser" "sceNpTusGetMultiSlotVariableVUserAsync" "sceNpTusGetMultiUserDataStatus"
-  "sceNpTusGetMultiUserDataStatusA" "sceNpTusGetMultiUserDataStatusAAsync"
-  "sceNpTusGetMultiUserDataStatusAVUser" "sceNpTusGetMultiUserDataStatusAVUserAsync"
-  "sceNpTusGetMultiUserDataStatusAsync" "sceNpTusGetMultiUserDataStatusForCrossSave"
-  "sceNpTusGetMultiUserDataStatusForCrossSaveAsync" "sceNpTusGetMultiUserDataStatusForCrossSaveVUser"
-  "sceNpTusGetMultiUserDataStatusForCrossSaveVUserAsync" "sceNpTusGetMultiUserDataStatusVUser"
-  "sceNpTusGetMultiUserDataStatusVUserAsync" "sceNpTusGetMultiUserVariable" "sceNpTusGetMultiUserVariableA"
-  "sceNpTusGetMultiUserVariableAAsync" "sceNpTusGetMultiUserVariableAVUser"
-  "sceNpTusGetMultiUserVariableAVUserAsync" "sceNpTusGetMultiUserVariableAsync"
-  "sceNpTusGetMultiUserVariableForCrossSave" "sceNpTusGetMultiUserVariableForCrossSaveAsync"
-  "sceNpTusGetMultiUserVariableForCrossSaveVUser" "sceNpTusGetMultiUserVariableForCrossSaveVUserAsync"
-  "sceNpTusGetMultiUserVariableVUser" "sceNpTusGetMultiUserVariableVUserAsync" "sceNpTusPollAsync"
-  "sceNpTusSetData" "sceNpTusSetDataA" "sceNpTusSetDataAAsync" "sceNpTusSetDataAVUser"
-  "sceNpTusSetDataAVUserAsync" "sceNpTusSetDataAsync" "sceNpTusSetDataVUser" "sceNpTusSetDataVUserAsync"
-  "sceNpTusSetMultiSlotVariable" "sceNpTusSetMultiSlotVariableA" "sceNpTusSetMultiSlotVariableAAsync"
-  "sceNpTusSetMultiSlotVariableAsync" "sceNpTusSetMultiSlotVariableVUser"
-  "sceNpTusSetMultiSlotVariableVUserAsync" "sceNpTusSetThreadParam" "sceNpTusSetTimeout"
-  "sceNpTusTryAndSetVariable" "sceNpTusTryAndSetVariableA" "sceNpTusTryAndSetVariableAAsync"
-  "sceNpTusTryAndSetVariableAVUser" "sceNpTusTryAndSetVariableAVUserAsync" "sceNpTusTryAndSetVariableAsync"
-  "sceNpTusTryAndSetVariableForCrossSave" "sceNpTusTryAndSetVariableForCrossSaveAsync"
-  "sceNpTusTryAndSetVariableForCrossSaveVUser" "sceNpTusTryAndSetVariableForCrossSaveVUserAsync"
-  "sceNpTusTryAndSetVariableVUser" "sceNpTusTryAndSetVariableVUserAsync" "sceNpTusWaitAsync")
+(defhle-todo "libSceNpTus"
+  "sceNpTssCreateNpTitleCtx" :ret :i32 :args ((service-label :u32) (np-id :addr))
+  "sceNpTssCreateNpTitleCtxA" :ret :i32 :args ((service-label :u32) (user-id :i32))
+  "sceNpTssGetData" :ret :i32 :args ((req-id :i32) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTssGetDataAsync" :ret :i32 :args ((req-id :i32) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTssGetSmallStorage" :ret :i32 :args ((req-id :i32) (data :addr) (max-size :u64) (content-length :addr) (option :addr))
+  "sceNpTssGetSmallStorageAsync" :ret :i32 :args ((req-id :i32) (data :addr) (max-size :u64) (content-length :addr) (option :addr))
+  "sceNpTssGetStorage" :ret :i32 :args ((req-id :i32) (slot :i32) (data :addr) (max-size :u64) (content-length :addr) (option :addr))
+  "sceNpTssGetStorageAsync" :ret :i32 :args ((req-id :i32) (slot :i32) (data :addr) (max-size :u64) (content-length :addr) (option :addr))
+  "sceNpTusAbortRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpTusAddAndGetVariable" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableAVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableAVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableForCrossSave" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableForCrossSaveVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableForCrossSaveVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusAddAndGetVariableVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (in-variable :i64) (is-last-changed-author :addr) (is-last-changed-date :addr) (out-variable :addr) (out-variable-size :u64) (option :addr))
+  "sceNpTusChangeModeForOtherSaveDataOwners" :ret :i32 :args ((id :i32) (mode :u32))
+  "sceNpTusCreateNpTitleCtx" :ret :i32 :args ((service-label :u32) (np-id :addr))
+  "sceNpTusCreateNpTitleCtxA" :ret :i32 :args ((service-label :u32) (user-id :i32))
+  "sceNpTusCreateRequest" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpTusCreateTitleCtx" :ret :i32 :args ((title-id :addr) (title-secret :addr) (self-np-id :addr))
+  "sceNpTusDeleteMultiSlotData" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotDataA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotDataAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotDataAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotDataVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotDataVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotVariable" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotVariableA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotVariableAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotVariableAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotVariableVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteMultiSlotVariableVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (array-len :i32) (option :addr))
+  "sceNpTusDeleteNpTitleCtx" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpTusDeleteRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpTusGetData" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataAVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataAVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataForCrossSave" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataForCrossSaveVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataForCrossSaveVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetDataVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (data-status :addr) (data-status-size :u64) (data :addr) (recv-size :u64) (option :addr))
+  "sceNpTusGetFriendsDataStatus" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsDataStatusA" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsDataStatusAAsync" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsDataStatusAsync" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsDataStatusForCrossSave" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsDataStatusForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsVariable" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsVariableA" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsVariableAAsync" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsVariableAsync" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsVariableForCrossSave" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetFriendsVariableForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (slot-id :i32) (include-self :i32) (sort-type :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatus" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusAVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusAVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusForCrossSave" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusForCrossSaveVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusForCrossSaveVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotDataStatusVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariable" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableAVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableAVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableForCrossSave" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableForCrossSaveVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableForCrossSaveVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiSlotVariableVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatus" :ret :i32 :args ((req-id :i32) (target-np-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusA" :ret :i32 :args ((req-id :i32) (target-account-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusAAsync" :ret :i32 :args ((req-id :i32) (target-account-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusAVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusAVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusAsync" :ret :i32 :args ((req-id :i32) (target-np-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusForCrossSave" :ret :i32 :args ((req-id :i32) (target-account-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (target-account-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusForCrossSaveVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusForCrossSaveVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserDataStatusVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (status-array :addr) (status-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariable" :ret :i32 :args ((req-id :i32) (target-np-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableA" :ret :i32 :args ((req-id :i32) (target-account-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableAAsync" :ret :i32 :args ((req-id :i32) (target-account-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableAVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableAVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableAsync" :ret :i32 :args ((req-id :i32) (target-np-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableForCrossSave" :ret :i32 :args ((req-id :i32) (target-account-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (target-account-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableForCrossSaveVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableForCrossSaveVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusGetMultiUserVariableVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id-array :addr) (slot-id :i32) (variable-array :addr) (variable-array-size :u64) (array-len :i32) (option :addr))
+  "sceNpTusPollAsync" :ret :i32 :args ((req-id :i32) (result :addr))
+  "sceNpTusSetData" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-id :i32) (total-size :u64) (send-size :u64) (data :addr) (info :addr) (info-struct-size :u64) (is-last-changed-author :addr) (is-last-changed-date :addr) (option :addr))
+  "sceNpTusSetDataA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (total-size :u64) (send-size :u64) (data :addr) (info :addr) (info-struct-size :u64) (is-last-changed-author :addr) (is-last-changed-date :addr) (option :addr))
+  "sceNpTusSetDataAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (total-size :u64) (send-size :u64) (data :addr) (info :addr) (info-struct-size :u64) (is-last-changed-author :addr) (is-last-changed-date :addr) (option :addr))
+  "sceNpTusSetDataAVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (total-size :u64) (send-size :u64) (data :addr) (info :addr) (info-struct-size :u64) (is-last-changed-author :addr) (is-last-changed-date :addr) (option :addr))
+  "sceNpTusSetDataAVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (total-size :u64) (send-size :u64) (data :addr) (info :addr) (info-struct-size :u64) (is-last-changed-author :addr) (is-last-changed-date :addr) (option :addr))
+  "sceNpTusSetDataAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-id :i32) (total-size :u64) (send-size :u64) (data :addr) (info :addr) (info-struct-size :u64) (is-last-changed-author :addr) (is-last-changed-date :addr) (option :addr))
+  "sceNpTusSetDataVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (total-size :u64) (send-size :u64) (data :addr) (info :addr) (info-struct-size :u64) (is-last-changed-author :addr) (is-last-changed-date :addr) (option :addr))
+  "sceNpTusSetDataVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (total-size :u64) (send-size :u64) (data :addr) (info :addr) (info-struct-size :u64) (is-last-changed-author :addr) (is-last-changed-date :addr) (option :addr))
+  "sceNpTusSetMultiSlotVariable" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (variable-array :addr) (array-len :i32) (option :addr))
+  "sceNpTusSetMultiSlotVariableA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (variable-array :addr) (array-len :i32) (option :addr))
+  "sceNpTusSetMultiSlotVariableAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-ids :addr) (variable-array :addr) (array-len :i32) (option :addr))
+  "sceNpTusSetMultiSlotVariableAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-ids :addr) (variable-array :addr) (array-len :i32) (option :addr))
+  "sceNpTusSetMultiSlotVariableVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (variable-array :addr) (array-len :i32) (option :addr))
+  "sceNpTusSetMultiSlotVariableVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-ids :addr) (variable-array :addr) (array-len :i32) (option :addr))
+  "sceNpTusSetThreadParam" :ret :i32 :args ((priority :i32) (affinity :u64))
+  "sceNpTusSetTimeout" :ret :i32 :args ((id :i32) (resolve-retry :i32) (resolve-timeout :i32) (conn-timeout :i32) (send-timeout :i32) (recv-timeout :i32))
+  "sceNpTusTryAndSetVariable" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableA" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableAAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableAVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableAVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableAsync" :ret :i32 :args ((req-id :i32) (target-np-id :addr) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableForCrossSave" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableForCrossSaveAsync" :ret :i32 :args ((req-id :i32) (target-account-id :u64) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableForCrossSaveVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableForCrossSaveVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableVUser" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusTryAndSetVariableVUserAsync" :ret :i32 :args ((req-id :i32) (target-virtual-user-id :addr) (slot-id :i32) (ope-type :i32) (variable :i64) (compare-value :addr) (is-last-changed-author :addr) (is-last-changed-date :addr) (result-variable :addr) (result-variable-size :u64) (option :addr))
+  "sceNpTusWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr)))
 
-(defhle-todo "libSceNpUniversalDataSystem" "sceNpUniversalDataSystemAbortHandle" "sceNpUniversalDataSystemGetStorageStat"
-  "sceNpUniversalDataSystemIntAbortHandle" "sceNpUniversalDataSystemIntCheckNetSyncTitles"
-  "sceNpUniversalDataSystemIntCloseStream" "sceNpUniversalDataSystemIntCreateContext"
-  "sceNpUniversalDataSystemIntCreateHandle" "sceNpUniversalDataSystemIntCreateRecordArray"
-  "sceNpUniversalDataSystemIntCreateRecordData" "sceNpUniversalDataSystemIntCreateRecordObject"
-  "sceNpUniversalDataSystemIntDeleteAllData" "sceNpUniversalDataSystemIntDeleteAllRecord"
-  "sceNpUniversalDataSystemIntDeleteUserData" "sceNpUniversalDataSystemIntDeleteUserDataWithServerData"
-  "sceNpUniversalDataSystemIntDestroyContext" "sceNpUniversalDataSystemIntDestroyHandle"
-  "sceNpUniversalDataSystemIntDestroyRecordArray" "sceNpUniversalDataSystemIntDestroyRecordData"
-  "sceNpUniversalDataSystemIntDestroyRecordObject" "sceNpUniversalDataSystemIntGetMemoryStat"
-  "sceNpUniversalDataSystemIntGetNpCommIdByNpTitleId" "sceNpUniversalDataSystemIntGetNpTitleIdListByNpCommId"
-  "sceNpUniversalDataSystemIntGetObjectState" "sceNpUniversalDataSystemIntInitialize"
-  "sceNpUniversalDataSystemIntNetSyncTitles" "sceNpUniversalDataSystemIntOpenObjectsDefinitionConfStream"
-  "sceNpUniversalDataSystemIntOpenObjectsDefinitionConfStreamByObjectId"
-  "sceNpUniversalDataSystemIntOpenStreamByUri" "sceNpUniversalDataSystemIntPostRecordData"
-  "sceNpUniversalDataSystemIntReadStream" "sceNpUniversalDataSystemIntRecordArraySetArray"
-  "sceNpUniversalDataSystemIntRecordArraySetBinary" "sceNpUniversalDataSystemIntRecordArraySetBool"
-  "sceNpUniversalDataSystemIntRecordArraySetFloat32" "sceNpUniversalDataSystemIntRecordArraySetFloat64"
-  "sceNpUniversalDataSystemIntRecordArraySetInt32" "sceNpUniversalDataSystemIntRecordArraySetInt64"
-  "sceNpUniversalDataSystemIntRecordArraySetObject" "sceNpUniversalDataSystemIntRecordArraySetString"
-  "sceNpUniversalDataSystemIntRecordArraySetUInt32" "sceNpUniversalDataSystemIntRecordArraySetUInt64"
-  "sceNpUniversalDataSystemIntRecordDataEstimateSize" "sceNpUniversalDataSystemIntRecordObjectSetArray"
-  "sceNpUniversalDataSystemIntRecordObjectSetBinary" "sceNpUniversalDataSystemIntRecordObjectSetBool"
-  "sceNpUniversalDataSystemIntRecordObjectSetFloat32" "sceNpUniversalDataSystemIntRecordObjectSetFloat64"
-  "sceNpUniversalDataSystemIntRecordObjectSetInt32" "sceNpUniversalDataSystemIntRecordObjectSetInt64"
-  "sceNpUniversalDataSystemIntRecordObjectSetObject" "sceNpUniversalDataSystemIntRecordObjectSetString"
-  "sceNpUniversalDataSystemIntRecordObjectSetUInt32" "sceNpUniversalDataSystemIntRecordObjectSetUInt64"
-  "sceNpUniversalDataSystemIntTerminate")
+(defhle-todo "libSceNpUniversalDataSystem"
+  "sceNpUniversalDataSystemAbortHandle" :ret :i32 :args ((handle :i32))
+  "sceNpUniversalDataSystemGetStorageStat" :ret :i32 :args ((context :i32) (stat :addr))
+  "sceNpUniversalDataSystemIntAbortHandle" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntCheckNetSyncTitles" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntCloseStream" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntCreateContext" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntCreateHandle" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntCreateRecordArray" :ret :i32 :args ((record :addr))
+  "sceNpUniversalDataSystemIntCreateRecordData" :ret :i32 :args ((record-type :addr) (record :addr))
+  "sceNpUniversalDataSystemIntCreateRecordObject" :ret :i32 :args ((record :addr))
+  "sceNpUniversalDataSystemIntDeleteAllData" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntDeleteAllRecord" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntDeleteUserData" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntDeleteUserDataWithServerData" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntDestroyContext" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntDestroyHandle" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntDestroyRecordArray" :ret :i32 :args ((record :addr))
+  "sceNpUniversalDataSystemIntDestroyRecordData" :ret :i32 :args ((record :addr))
+  "sceNpUniversalDataSystemIntDestroyRecordObject" :ret :i32 :args ((record :addr))
+  "sceNpUniversalDataSystemIntGetMemoryStat" :ret :i32 :args ((stat :addr))
+  "sceNpUniversalDataSystemIntGetNpCommIdByNpTitleId" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntGetNpTitleIdListByNpCommId" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntGetObjectState" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntInitialize" :ret :i32 :args ((param :addr))
+  "sceNpUniversalDataSystemIntNetSyncTitles" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntOpenObjectsDefinitionConfStream" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntOpenObjectsDefinitionConfStreamByObjectId" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntOpenStreamByUri" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntPostRecordData" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntReadStream" :ret :i32 :args ()
+  "sceNpUniversalDataSystemIntRecordArraySetArray" :ret :i32 :args ((record :addr) (value :addr) (value-ptr :addr))
+  "sceNpUniversalDataSystemIntRecordArraySetBinary" :ret :i32 :args ((record :addr) (value :addr) (size :usize))
+  "sceNpUniversalDataSystemIntRecordArraySetBool" :ret :i32 :args ((record :addr) (value :bool))
+  "sceNpUniversalDataSystemIntRecordArraySetFloat32" :ret :i32 :args ((record :addr) (value :f32))
+  "sceNpUniversalDataSystemIntRecordArraySetFloat64" :ret :i32 :args ((record :addr) (value :f64))
+  "sceNpUniversalDataSystemIntRecordArraySetInt32" :ret :i32 :args ((record :addr) (value :i32))
+  "sceNpUniversalDataSystemIntRecordArraySetInt64" :ret :i32 :args ((record :addr) (value :i64))
+  "sceNpUniversalDataSystemIntRecordArraySetObject" :ret :i32 :args ((record :addr) (value :addr) (value-ptr :addr))
+  "sceNpUniversalDataSystemIntRecordArraySetString" :ret :i32 :args ((record :addr) (value :addr))
+  "sceNpUniversalDataSystemIntRecordArraySetUInt32" :ret :i32 :args ((record :addr) (value :u32))
+  "sceNpUniversalDataSystemIntRecordArraySetUInt64" :ret :i32 :args ((record :addr) (value :u64))
+  "sceNpUniversalDataSystemIntRecordDataEstimateSize" :ret :i32 :args ((record :addr) (size :addr))
+  "sceNpUniversalDataSystemIntRecordObjectSetArray" :ret :i32 :args ((record :addr) (key :addr) (value :addr) (value-ptr :addr))
+  "sceNpUniversalDataSystemIntRecordObjectSetBinary" :ret :i32 :args ((record :addr) (key :addr) (value :addr) (size :usize))
+  "sceNpUniversalDataSystemIntRecordObjectSetBool" :ret :i32 :args ((record :addr) (key :addr) (value :bool))
+  "sceNpUniversalDataSystemIntRecordObjectSetFloat32" :ret :i32 :args ((record :addr) (key :addr) (value :f32))
+  "sceNpUniversalDataSystemIntRecordObjectSetFloat64" :ret :i32 :args ((record :addr) (key :addr) (value :f64))
+  "sceNpUniversalDataSystemIntRecordObjectSetInt32" :ret :i32 :args ((record :addr) (key :addr) (value :i32))
+  "sceNpUniversalDataSystemIntRecordObjectSetInt64" :ret :i32 :args ((record :addr) (key :addr) (value :i64))
+  "sceNpUniversalDataSystemIntRecordObjectSetObject" :ret :i32 :args ((record :addr) (key :addr) (value :addr) (value-ptr :addr))
+  "sceNpUniversalDataSystemIntRecordObjectSetString" :ret :i32 :args ((record :addr) (key :addr) (value :addr))
+  "sceNpUniversalDataSystemIntRecordObjectSetUInt32" :ret :i32 :args ((record :addr) (key :addr) (value :u32))
+  "sceNpUniversalDataSystemIntRecordObjectSetUInt64" :ret :i32 :args ((record :addr) (key :addr) (value :u64))
+  "sceNpUniversalDataSystemIntTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceNpUtility" "#3BZG8C8D62Q" "#VVM+zY9FiEU" "sceNpAdvppBandwidthDownloadBegin" "sceNpAdvppBandwidthDownloadEnd"
-  "sceNpAppInfoIntAbortRequest" "sceNpAppInfoIntCheckAvailability" "sceNpAppInfoIntCheckAvailabilityA"
-  "sceNpAppInfoIntCheckAvailabilityAll" "sceNpAppInfoIntCheckAvailabilityAllA"
-  "sceNpAppInfoIntCheckServiceAvailability" "sceNpAppInfoIntCheckServiceAvailabilityA"
-  "sceNpAppInfoIntCheckServiceAvailabilityAll" "sceNpAppInfoIntCheckServiceAvailabilityAllA"
-  "sceNpAppInfoIntCreateRequest" "sceNpAppInfoIntDestroyRequest" "sceNpAppInfoIntFinalize"
-  "sceNpAppInfoIntInitialize" "sceNpAppLaunchLink2IntAbortRequest" "sceNpAppLaunchLink2IntCreateRequest"
-  "sceNpAppLaunchLink2IntDestroyRequest" "sceNpAppLaunchLink2IntFinalize"
-  "sceNpAppLaunchLink2IntGetCompatibleTitleIdList" "sceNpAppLaunchLink2IntGetCompatibleTitleIdNum"
-  "sceNpAppLaunchLink2IntInitialize" "sceNpAppLaunchLinkIntAbortRequest" "sceNpAppLaunchLinkIntCreateRequest"
-  "sceNpAppLaunchLinkIntDestroyRequest" "sceNpAppLaunchLinkIntFinalize"
-  "sceNpAppLaunchLinkIntGetCompatibleTitleIdList" "sceNpAppLaunchLinkIntGetCompatibleTitleIdNum"
-  "sceNpAppLaunchLinkIntInitialize" "sceNpBandwidthTestAbort" "sceNpBandwidthTestInitStart"
-  "sceNpBandwidthTestInitStartDownloadInternal" "sceNpBandwidthTestInitStartUploadInternal"
-  "sceNpBandwidthTestShutdownWithDetailedInfo" "sceNpLookupAbortRequest" "sceNpLookupCreateAsyncRequest"
-  "sceNpLookupCreateRequest" "sceNpLookupCreateTitleCtx" "sceNpLookupCreateTitleCtxA"
-  "sceNpLookupDeleteRequest" "sceNpLookupDeleteTitleCtx" "sceNpLookupNetAbortRequest"
-  "sceNpLookupNetCensorComment" "sceNpLookupNetConvertJidToNpId" "sceNpLookupNetConvertNpIdToJid"
-  "sceNpLookupNetCreateRequest" "sceNpLookupNetCreateTitleCtx" "sceNpLookupNetDeleteRequest"
-  "sceNpLookupNetDeleteTitleCtx" "sceNpLookupNetInit" "sceNpLookupNetInitWithFunctionPointer"
-  "sceNpLookupNetInitWithMemoryPool" "sceNpLookupNetIsInit" "sceNpLookupNetNpId"
-  "sceNpLookupNetSanitizeComment" "sceNpLookupNetSetTimeout" "sceNpLookupNetTerm" "sceNpLookupNpId"
-  "sceNpLookupPollAsync" "sceNpLookupSetTimeout" "sceNpLookupWaitAsync" "sceNpServiceChecker2IntAbortRequest"
-  "sceNpServiceChecker2IntCreateRequest" "sceNpServiceChecker2IntDestroyRequest"
-  "sceNpServiceChecker2IntFinalize" "sceNpServiceChecker2IntGetServiceAvailability"
-  "sceNpServiceChecker2IntGetServiceAvailabilityA" "sceNpServiceChecker2IntInitialize"
-  "sceNpServiceChecker2IntIsSetServiceType" "sceNpServiceCheckerIntAbortRequest"
-  "sceNpServiceCheckerIntCreateRequest" "sceNpServiceCheckerIntDestroyRequest" "sceNpServiceCheckerIntFinalize"
-  "sceNpServiceCheckerIntGetAvailability" "sceNpServiceCheckerIntGetAvailabilityList"
-  "sceNpServiceCheckerIntInitialize" "sceNpServiceCheckerIntIsCached" "sceNpTitleMetadataIntAbortRequest"
-  "sceNpTitleMetadataIntCreateRequest" "sceNpTitleMetadataIntDeleteRequest" "sceNpTitleMetadataIntGetInfo"
-  "sceNpTitleMetadataIntGetNpTitleId" "sceNpUtilityInit" "sceNpUtilityTerm" "sceNpWordFilterAbortRequest"
-  "sceNpWordFilterCensorComment" "sceNpWordFilterCreateAsyncRequest" "sceNpWordFilterCreateRequest"
-  "sceNpWordFilterCreateTitleCtx" "sceNpWordFilterCreateTitleCtxA" "sceNpWordFilterDeleteRequest"
-  "sceNpWordFilterDeleteTitleCtx" "sceNpWordFilterPollAsync" "sceNpWordFilterSanitizeComment"
-  "sceNpWordFilterSetTimeout" "sceNpWordFilterWaitAsync")
+(defhle-todo "libSceNpUtility"
+  "#3BZG8C8D62Q" :ret :i32 :args ()
+  "#VVM+zY9FiEU" :ret :i32 :args ()
+  "sceNpAdvppBandwidthDownloadBegin" :ret :i32 :args ()
+  "sceNpAdvppBandwidthDownloadEnd" :ret :i32 :args ()
+  "sceNpAppInfoIntAbortRequest" :ret :i32 :args ()
+  "sceNpAppInfoIntCheckAvailability" :ret :i32 :args ((argument1 :u32) (argument2 :addr) (argument3 :u32) (argument4 :addr) (argument5 :addr))
+  "sceNpAppInfoIntCheckAvailabilityA" :ret :i32 :args ((argument1 :u32) (argument2 :u32) (argument3 :u32) (argument4 :addr) (argument5 :addr))
+  "sceNpAppInfoIntCheckAvailabilityAll" :ret :i32 :args ((argument1 :u32) (argument2 :addr) (argument3 :u32) (argument4 :addr) (argument5 :u64) (argument6 :addr))
+  "sceNpAppInfoIntCheckAvailabilityAllA" :ret :i32 :args ((argument1 :u32) (argument2 :u32) (argument3 :u32) (argument4 :addr) (argument5 :u64) (argument6 :addr))
+  "sceNpAppInfoIntCheckServiceAvailability" :ret :i32 :args ((argument1 :u32) (argument2 :addr) (argument3 :u32) (argument4 :u32) (argument5 :addr) (argument6 :addr))
+  "sceNpAppInfoIntCheckServiceAvailabilityA" :ret :i32 :args ((argument1 :u32) (argument2 :u32) (argument3 :u32) (argument4 :u32) (argument5 :addr) (argument6 :addr))
+  "sceNpAppInfoIntCheckServiceAvailabilityAll" :ret :i32 :args ((argument1 :u32) (argument2 :addr) (argument3 :u32) (argument4 :u32) (argument5 :addr) (argument6 :u64) (argument7 :addr))
+  "sceNpAppInfoIntCheckServiceAvailabilityAllA" :ret :i32 :args ((argument1 :u32) (argument2 :u32) (argument3 :u32) (argument4 :u32) (argument5 :addr) (argument6 :u64) (argument7 :addr))
+  "sceNpAppInfoIntCreateRequest" :ret :i32 :args ((request-id :addr))
+  "sceNpAppInfoIntDestroyRequest" :ret :i32 :args ()
+  "sceNpAppInfoIntFinalize" :ret :void :args ()
+  "sceNpAppInfoIntInitialize" :ret :i32 :args ((user-id :i32))
+  "sceNpAppLaunchLink2IntAbortRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpAppLaunchLink2IntCreateRequest" :ret :i32 :args ((user-id :i32) (param :addr) (request-id :addr))
+  "sceNpAppLaunchLink2IntDestroyRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpAppLaunchLink2IntFinalize" :ret :void :args ()
+  "sceNpAppLaunchLink2IntGetCompatibleTitleIdList" :ret :i32 :args ((request-id :i32) (title-id-list :addr) (title-id-num :addr))
+  "sceNpAppLaunchLink2IntGetCompatibleTitleIdNum" :ret :i32 :args ((request-id :i32) (title-id-num :addr))
+  "sceNpAppLaunchLink2IntInitialize" :ret :i32 :args ((user-id :i32))
+  "sceNpAppLaunchLinkIntAbortRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpAppLaunchLinkIntCreateRequest" :ret :i32 :args ((user-id :i32) (param :addr) (request-id :addr))
+  "sceNpAppLaunchLinkIntDestroyRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpAppLaunchLinkIntFinalize" :ret :void :args ()
+  "sceNpAppLaunchLinkIntGetCompatibleTitleIdList" :ret :i32 :args ((request-id :i32) (title-id-list :addr) (title-id-num :addr))
+  "sceNpAppLaunchLinkIntGetCompatibleTitleIdNum" :ret :i32 :args ((request-id :i32) (title-id-num :addr))
+  "sceNpAppLaunchLinkIntInitialize" :ret :i32 :args ((user-id :i32))
+  "sceNpBandwidthTestAbort" :ret :i32 :args ((context-id :i32))
+  "sceNpBandwidthTestInitStart" :ret :i32 :args ()
+  "sceNpBandwidthTestInitStartDownloadInternal" :ret :i32 :args ()
+  "sceNpBandwidthTestInitStartUploadInternal" :ret :i32 :args ()
+  "sceNpBandwidthTestShutdownWithDetailedInfo" :ret :i32 :args ()
+  "sceNpLookupAbortRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpLookupCreateAsyncRequest" :ret :i32 :args ((title-ctx-id :i32) (param :addr))
+  "sceNpLookupCreateRequest" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpLookupCreateTitleCtx" :ret :i32 :args ((self-np-id :addr))
+  "sceNpLookupCreateTitleCtxA" :ret :i32 :args ((user-id :i32))
+  "sceNpLookupDeleteRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpLookupDeleteTitleCtx" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpLookupNetAbortRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpLookupNetCensorComment" :ret :i32 :args ((request-id :i32) (np-id :addr) (comment :addr) (option :addr))
+  "sceNpLookupNetConvertJidToNpId" :ret :i32 :args ()
+  "sceNpLookupNetConvertNpIdToJid" :ret :i32 :args ()
+  "sceNpLookupNetCreateRequest" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpLookupNetCreateTitleCtx" :ret :i32 :args ((self-np-id :addr) (np-id :addr))
+  "sceNpLookupNetDeleteRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpLookupNetDeleteTitleCtx" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpLookupNetInit" :ret :i32 :args ()
+  "sceNpLookupNetInitWithFunctionPointer" :ret :i32 :args ((param :addr) (function-pointer :addr))
+  "sceNpLookupNetInitWithMemoryPool" :ret :i32 :args ((param :addr) (pool :addr))
+  "sceNpLookupNetIsInit" :ret :i32 :args ((out :addr))
+  "sceNpLookupNetNpId" :ret :i32 :args ((request-id :i32) (online-id :addr) (np-id :addr) (option :addr))
+  "sceNpLookupNetSanitizeComment" :ret :i32 :args ((request-id :i32) (np-id :addr) (comment :addr) (sanitized-comment :addr) (option :addr))
+  "sceNpLookupNetSetTimeout" :ret :i32 :args ((id :i32) (resolve-retry :i32) (resolve-timeout :i32) (connect-timeout :i32) (send-timeout :i32) (receive-timeout :i32))
+  "sceNpLookupNetTerm" :ret :i32 :args ()
+  "sceNpLookupNpId" :ret :i32 :args ((req-id :i32) (online-id :addr) (np-id :addr) (option :addr))
+  "sceNpLookupPollAsync" :ret :i32 :args ((req-id :i32) (result :addr))
+  "sceNpLookupSetTimeout" :ret :i32 :args ((id :i32) (resolve-retry :i32) (resolve-timeout :u32) (conn-timeout :u32) (send-timeout :u32) (recv-timeout :u32))
+  "sceNpLookupWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr))
+  "sceNpServiceChecker2IntAbortRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpServiceChecker2IntCreateRequest" :ret :i32 :args ((request-id :addr))
+  "sceNpServiceChecker2IntDestroyRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpServiceChecker2IntFinalize" :ret :i32 :args ()
+  "sceNpServiceChecker2IntGetServiceAvailability" :ret :i32 :args ((request-id :i32) (np-id :addr) (result :addr))
+  "sceNpServiceChecker2IntGetServiceAvailabilityA" :ret :i32 :args ((request-id :i32) (user-id :i32) (result :addr))
+  "sceNpServiceChecker2IntInitialize" :ret :i32 :args ()
+  "sceNpServiceChecker2IntIsSetServiceType" :ret :i32 :args ((service-types :addr) (service-type :u32))
+  "sceNpServiceCheckerIntAbortRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpServiceCheckerIntCreateRequest" :ret :i32 :args ((np-id :addr) (request-id :addr))
+  "sceNpServiceCheckerIntDestroyRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpServiceCheckerIntFinalize" :ret :void :args ()
+  "sceNpServiceCheckerIntGetAvailability" :ret :i32 :args ((request-id :i32) (np-id :addr) (result :addr))
+  "sceNpServiceCheckerIntGetAvailabilityList" :ret :i32 :args ((request-id :i32) (np-ids :addr) (count :usize) (results :addr))
+  "sceNpServiceCheckerIntInitialize" :ret :i32 :args ((user-id :i32))
+  "sceNpServiceCheckerIntIsCached" :ret :i32 :args ((request-id :i32) (cached :addr))
+  "sceNpTitleMetadataIntAbortRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpTitleMetadataIntCreateRequest" :ret :i32 :args ()
+  "sceNpTitleMetadataIntDeleteRequest" :ret :i32 :args ((request-id :i32))
+  "sceNpTitleMetadataIntGetInfo" :ret :i32 :args ((argument1 :u32) (argument2 :addr) (argument3 :addr))
+  "sceNpTitleMetadataIntGetNpTitleId" :ret :i32 :args ((title-id :addr) (title-id-length :usize) (np-title-id :addr))
+  "sceNpUtilityInit" :ret :i32 :args ()
+  "sceNpUtilityTerm" :ret :i32 :args ()
+  "sceNpWordFilterAbortRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpWordFilterCensorComment" :ret :i32 :args ((req-id :i32) (comment :addr) (option :addr))
+  "sceNpWordFilterCreateAsyncRequest" :ret :i32 :args ((title-ctx-id :i32) (param :addr))
+  "sceNpWordFilterCreateRequest" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpWordFilterCreateTitleCtx" :ret :i32 :args ((self-np-id :addr))
+  "sceNpWordFilterCreateTitleCtxA" :ret :i32 :args ((user-id :i32))
+  "sceNpWordFilterDeleteRequest" :ret :i32 :args ((req-id :i32))
+  "sceNpWordFilterDeleteTitleCtx" :ret :i32 :args ((title-ctx-id :i32))
+  "sceNpWordFilterPollAsync" :ret :i32 :args ((req-id :i32) (result :addr))
+  "sceNpWordFilterSanitizeComment" :ret :i32 :args ((req-id :i32) (comment :addr) (sanitized-comment :addr) (option :addr))
+  "sceNpWordFilterSetTimeout" :ret :i32 :args ((id :i32) (resolve-retry :i32) (resolve-timeout :u32) (conn-timeout :u32) (send-timeout :u32) (recv-timeout :u32))
+  "sceNpWordFilterWaitAsync" :ret :i32 :args ((req-id :i32) (result :addr)))
 
-(defhle-todo "libSceNpWebApi" "#+aMuhoVidDY" "#0cCtt7Uv6rU" "#4yR2XRjuTRI" "#54n5gNkHtlM" "#B4OVXU6VY9o" "#BkxO0e2+ueg" "#Gm138-2DI6g"
+(defhle-todo "libSceNpWebApi"
+  "#+aMuhoVidDY" "#0cCtt7Uv6rU" "#4yR2XRjuTRI" "#54n5gNkHtlM" "#B4OVXU6VY9o" "#BkxO0e2+ueg" "#Gm138-2DI6g"
   "#HgaTom-g+VQ" "#JKm18ddwAM8" "#JNiFPWtH-Hk" "#KEYeKen41pc" "#PCliRwT6ueA" "#PwJ4BO0uwR4" "#QGbJTngpl80"
   "#U2KAvj2rtSE" "#V6DhvHJCGfM" "#WBl0nAQLZjc" "#YZjQyCXoYxk" "#YfK56KsJN0M" "#a8OI5hE-DUQ" "#daA4FMfpA58"
   "#eJ1gJsUhQW4" "#fe1j0GOZ7-8" "#flWi3MA9OVo" "#fwS31KfUHoA" "#jhZyUt+lyVc" "#ldAEblBOOwk" "#lyhL-aTxj98"
-  "#meMsH0c36rQ" "#nP9mHqC8v4M" "#nrDh9GesOyk" "#ojGP5vur+qM" "#ugei4b97OXE" "#vQgD7uDMKaA" "#vm9OVSS7E18"
-  "#wNSQ60gepNA" "#wXXTksptCEo" "#zQE2rxZdLy8" "sceNpWebApiAbortHandle" "sceNpWebApiAbortRequest"
-  "sceNpWebApiAddHttpRequestHeader" "sceNpWebApiAddMultipartPart" "sceNpWebApiCheckTimeout"
-  "sceNpWebApiClearAllUnusedConnection" "sceNpWebApiClearUnusedConnection" "sceNpWebApiCreateContext"
-  "sceNpWebApiCreateContextA" "sceNpWebApiCreateExtdPushEventFilter" "sceNpWebApiCreateHandle"
-  "sceNpWebApiCreateMultipartRequest" "sceNpWebApiCreatePushEventFilter" "sceNpWebApiCreateRequest"
-  "sceNpWebApiCreateServicePushEventFilter" "sceNpWebApiDeleteContext" "sceNpWebApiDeleteExtdPushEventFilter"
-  "sceNpWebApiDeleteHandle" "sceNpWebApiDeletePushEventFilter" "sceNpWebApiDeleteRequest"
-  "sceNpWebApiDeleteServicePushEventFilter" "sceNpWebApiGetConnectionStats" "sceNpWebApiGetErrorCode"
-  "sceNpWebApiGetHttpResponseHeaderValue" "sceNpWebApiGetHttpResponseHeaderValueLength"
-  "sceNpWebApiGetHttpStatusCode" "sceNpWebApiGetMemoryPoolStats" "sceNpWebApiInitialize"
-  "sceNpWebApiInitializeForPresence" "sceNpWebApiIntCreateCtxIndExtdPushEventFilter"
-  "sceNpWebApiIntCreateRequest" "sceNpWebApiIntCreateServicePushEventFilter" "sceNpWebApiIntInitialize"
-  "sceNpWebApiIntRegisterServicePushEventCallback" "sceNpWebApiIntRegisterServicePushEventCallbackA"
-  "sceNpWebApiReadData" "sceNpWebApiRegisterExtdPushEventCallback" "sceNpWebApiRegisterExtdPushEventCallbackA"
-  "sceNpWebApiRegisterNotificationCallback" "sceNpWebApiRegisterPushEventCallback"
-  "sceNpWebApiRegisterServicePushEventCallback" "sceNpWebApiSendMultipartRequest"
-  "sceNpWebApiSendMultipartRequest2" "sceNpWebApiSendRequest" "sceNpWebApiSendRequest2"
-  "sceNpWebApiSetHandleTimeout" "sceNpWebApiSetMaxConnection" "sceNpWebApiSetMultipartContentType"
-  "sceNpWebApiSetRequestTimeout" "sceNpWebApiTerminate" "sceNpWebApiUnregisterExtdPushEventCallback"
-  "sceNpWebApiUnregisterNotificationCallback" "sceNpWebApiUnregisterPushEventCallback"
-  "sceNpWebApiUnregisterServicePushEventCallback" "sceNpWebApiUtilityParseNpId" "sceNpWebApiVshInitialize")
+  "#meMsH0c36rQ" "#nP9mHqC8v4M" "#nrDh9GesOyk"
+  "#ojGP5vur+qM" :ret :bool :args ((object :addr))
+  "#ugei4b97OXE" "#vQgD7uDMKaA" "#vm9OVSS7E18" "#wNSQ60gepNA" "#wXXTksptCEo"
+  "#zQE2rxZdLy8" :ret :bool :args ((object :addr))
+  "sceNpWebApiAbortHandle" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32))
+  "sceNpWebApiAbortRequest" :ret :i32 :args ((request-id :i64))
+  "sceNpWebApiAddHttpRequestHeader" :ret :i32 :args ((request-id :i64) (field-name :addr) (value :addr))
+  "sceNpWebApiAddMultipartPart" :ret :i32 :args ((request-id :i64) (parameter :addr) (part-index :addr))
+  "sceNpWebApiCheckTimeout" :ret :void :args ()
+  "sceNpWebApiClearAllUnusedConnection" :ret :i32 :args ((title-user-ctx-id :i32) (keep :bool))
+  "sceNpWebApiClearUnusedConnection" :ret :i32 :args ((title-user-ctx-id :i32) (target :addr) (keep :bool))
+  "sceNpWebApiCreateContext" :ret :i32 :args ((lib-ctx-id :i32) (online-id :addr))
+  "sceNpWebApiCreateContextA" :ret :i32 :args ((lib-ctx-id :i32) (user-id :i32))
+  "sceNpWebApiCreateExtdPushEventFilter" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32) (np-service-name :addr) (np-service-label :u32) (filter-param :addr) (filter-param-num :usize))
+  "sceNpWebApiCreateHandle" :ret :i32 :args ((lib-ctx-id :i32))
+  "sceNpWebApiCreateMultipartRequest" :ret :i32 :args ((title-user-ctx-id :i32) (api-group :addr) (path :addr) (method :i32) (request-id :addr))
+  "sceNpWebApiCreatePushEventFilter" :ret :i32 :args ((lib-ctx-id :i32) (filter-param :addr) (filter-param-num :usize))
+  "sceNpWebApiCreateRequest" :ret :i32 :args ((title-user-ctx-id :i32) (api-group :addr) (path :addr) (method :i32) (content-parameter :addr) (request-id :addr))
+  "sceNpWebApiCreateServicePushEventFilter" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32) (np-service-name :addr) (np-service-label :u32) (filter-param :addr) (filter-param-num :usize))
+  "sceNpWebApiDeleteContext" :ret :i32 :args ((title-user-ctx-id :i32))
+  "sceNpWebApiDeleteExtdPushEventFilter" :ret :i32 :args ((lib-ctx-id :i32) (filter-id :i32))
+  "sceNpWebApiDeleteHandle" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32))
+  "sceNpWebApiDeletePushEventFilter" :ret :i32 :args ((lib-ctx-id :i32) (filter-id :i32))
+  "sceNpWebApiDeleteRequest" :ret :i32 :args ((request-id :i64))
+  "sceNpWebApiDeleteServicePushEventFilter" :ret :i32 :args ((lib-ctx-id :i32) (filter-id :i32))
+  "sceNpWebApiGetConnectionStats" :ret :i32 :args ((title-user-ctx-id :i32) (target :addr) (result :addr))
+  "sceNpWebApiGetErrorCode" :ret :i32 :args ((http-status :i32) (json :addr) (length :usize))
+  "sceNpWebApiGetHttpResponseHeaderValue" :ret :i32 :args ((request-id :i64) (field-name :addr) (value :addr) (value-size :usize))
+  "sceNpWebApiGetHttpResponseHeaderValueLength" :ret :i32 :args ((request-id :i64) (field-name :addr) (value-length :addr))
+  "sceNpWebApiGetHttpStatusCode" :ret :i32 :args ((request-id :i64) (status-code :addr))
+  "sceNpWebApiGetMemoryPoolStats" :ret :i32 :args ((lib-ctx-id :i32) (stats :addr))
+  "sceNpWebApiInitialize" :ret :i32 :args ((lib-http-ctx-id :i32) (pool-size :usize))
+  "sceNpWebApiInitializeForPresence" :ret :i32 :args ((lib-http-ctx-id :i32) (pool-size :usize))
+  "sceNpWebApiIntCreateCtxIndExtdPushEventFilter" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32) (filter-param :addr) (filter-param-num :usize))
+  "sceNpWebApiIntCreateRequest" :ret :i32 :args ((title-user-ctx-id :i32) (api-group :addr) (path :addr) (method :i32) (content-parameter :addr) (internal-args :addr) (request-id :addr))
+  "sceNpWebApiIntCreateServicePushEventFilter" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32) (np-service-name :addr) (np-service-label :u32) (filter-param :addr) (filter-param-num :usize))
+  "sceNpWebApiIntInitialize" :ret :i32 :args ((args :addr))
+  "sceNpWebApiIntRegisterServicePushEventCallback" :ret :i32 :args ((title-user-ctx-id :i32) (filter-id :i32) (callback :addr) (user-arg :addr))
+  "sceNpWebApiIntRegisterServicePushEventCallbackA" :ret :i32 :args ((title-user-ctx-id :i32) (filter-id :i32) (callback :addr) (user-arg :addr))
+  "sceNpWebApiReadData" :ret :i32 :args ((request-id :i64) (data :addr) (size :usize))
+  "sceNpWebApiRegisterExtdPushEventCallback" :ret :i32 :args ((title-user-ctx-id :i32) (filter-id :i32) (callback :addr) (user-arg :addr))
+  "sceNpWebApiRegisterExtdPushEventCallbackA" :ret :i32 :args ((title-user-ctx-id :i32) (filter-id :i32) (callback :addr) (user-arg :addr))
+  "sceNpWebApiRegisterNotificationCallback" :ret :i32 :args ((title-user-ctx-id :i32) (callback :addr) (user-arg :addr))
+  "sceNpWebApiRegisterPushEventCallback" :ret :i32 :args ((title-user-ctx-id :i32) (filter-id :i32) (callback :addr) (user-arg :addr))
+  "sceNpWebApiRegisterServicePushEventCallback" :ret :i32 :args ((title-user-ctx-id :i32) (filter-id :i32) (callback :addr) (user-arg :addr))
+  "sceNpWebApiSendMultipartRequest" :ret :i32 :args ((request-id :i64) (part-index :i32) (data :addr) (data-size :usize))
+  "sceNpWebApiSendMultipartRequest2" :ret :i32 :args ((request-id :i64) (part-index :i32) (data :addr) (data-size :usize) (response-information :addr))
+  "sceNpWebApiSendRequest" :ret :i32 :args ((request-id :i64) (data :addr) (data-size :usize))
+  "sceNpWebApiSendRequest2" :ret :i32 :args ((request-id :i64) (data :addr) (data-size :usize) (response-information :addr))
+  "sceNpWebApiSetHandleTimeout" :ret :i32 :args ((lib-ctx-id :i32) (handle-id :i32) (timeout :u32))
+  "sceNpWebApiSetMaxConnection" :ret :i32 :args ((lib-ctx-id :i32) (max-connection :i32))
+  "sceNpWebApiSetMultipartContentType" :ret :i32 :args ((request-id :i64) (type-name :addr) (boundary :addr))
+  "sceNpWebApiSetRequestTimeout" :ret :i32 :args ((request-id :i64) (timeout :u32))
+  "sceNpWebApiTerminate" :ret :i32 :args ((lib-ctx-id :i32))
+  "sceNpWebApiUnregisterExtdPushEventCallback" :ret :i32 :args ((title-user-ctx-id :i32) (callback-id :i32))
+  "sceNpWebApiUnregisterNotificationCallback" :ret :i32 :args ((title-user-ctx-id :i32))
+  "sceNpWebApiUnregisterPushEventCallback" :ret :i32 :args ((title-user-ctx-id :i32) (callback-id :i32))
+  "sceNpWebApiUnregisterServicePushEventCallback" :ret :i32 :args ((title-user-ctx-id :i32) (callback-id :i32))
+  "sceNpWebApiUtilityParseNpId" :ret :i32 :args ((json-np-id :addr) (np-id :addr))
+  "sceNpWebApiVshInitialize" :ret :i32 :args ((lib-http-ctx-id :i32) (pool-size :usize)))
 
-(defhle-todo "libSceNpWebApi2" "#4N85o28Ifbk" "#A9IoYzANK3M" "#lylvdXiq1UE" "#qaMcX2+6ZiA" "sceNpWebApi2AddMultipartPart"
-  "sceNpWebApi2AddWebTraceTag" "sceNpWebApi2CheckTimeout" "sceNpWebApi2CreateMultipartRequest"
-  "sceNpWebApi2GetMemoryPoolStats" "sceNpWebApi2InitializeForPresence" "sceNpWebApi2IntCreateRequest"
-  "sceNpWebApi2IntGlobalPush2Initialize" "sceNpWebApi2IntGlobalPush2Terminate" "sceNpWebApi2IntInitialize"
-  "sceNpWebApi2IntInitialize2" "sceNpWebApi2IntPushEventCreateCtxIndFilter"
-  "sceNpWebApi2IntPushEventCreateDestPs4CtxIndFilter" "sceNpWebApi2PushEventAbortHandle"
-  "sceNpWebApi2PushEventSetHandleTimeout" "sceNpWebApi2SendMultipartRequest"
-  "sceNpWebApi2SetMultipartContentType" "sceNpWebApi2SetRequestTimeout")
+(defhle-todo "libSceNpWebApi2"
+  "#4N85o28Ifbk" :ret :i32 :args ()
+  "#A9IoYzANK3M" :ret :i32 :args ()
+  "#lylvdXiq1UE" :ret :i32 :args ()
+  "#qaMcX2+6ZiA" :ret :i32 :args ()
+  "sceNpWebApi2AddMultipartPart" :ret :i32 :args ((request-id :i64) (part-parameter :addr) (part-index :addr))
+  "sceNpWebApi2AddWebTraceTag" :ret :i32 :args ((request-id :i64) (value :addr))
+  "sceNpWebApi2CheckTimeout" :ret :void :args ()
+  "sceNpWebApi2CreateMultipartRequest" :ret :i32 :args ((user-ctx-id :i32) (api-group :addr) (path :addr) (method :addr) (request-id :addr))
+  "sceNpWebApi2GetMemoryPoolStats" :ret :i32 :args ((library-context-id :i32) (stats :addr))
+  "sceNpWebApi2InitializeForPresence" :ret :i32 :args ((lib-http-ctx-id :i32) (pool-size :u64))
+  "sceNpWebApi2IntCreateRequest" :ret :i32 :args ()
+  "sceNpWebApi2IntGlobalPush2Initialize" :ret :i32 :args ()
+  "sceNpWebApi2IntGlobalPush2Terminate" :ret :i32 :args ()
+  "sceNpWebApi2IntInitialize" :ret :i32 :args ((args :addr))
+  "sceNpWebApi2IntInitialize2" :ret :i32 :args ((args :addr))
+  "sceNpWebApi2IntPushEventCreateCtxIndFilter" :ret :i32 :args ()
+  "sceNpWebApi2IntPushEventCreateDestPs4CtxIndFilter" :ret :i32 :args ()
+  "sceNpWebApi2PushEventAbortHandle" :ret :i32 :args ((library-context-id :i32) (handle-id :i32))
+  "sceNpWebApi2PushEventSetHandleTimeout" :ret :i32 :args ((library-context-id :i32) (handle-id :i32) (timeout :u32))
+  "sceNpWebApi2SendMultipartRequest" :ret :i32 :args ((request-id :i64) (part-index :i32) (data :addr) (data-size :u64) (resp-info-option :addr))
+  "sceNpWebApi2SetMultipartContentType" :ret :i32 :args ((request-id :i64) (type-name :addr) (boundary :addr))
+  "sceNpWebApi2SetRequestTimeout" :ret :i32 :args ((request-id :i64) (timeout :u32)))
 
-(defhle-todo "libSceOpusCeltDec" "sceOpusCeltDecCreate" "sceOpusCeltDecCreateEx" "sceOpusCeltDecCtl" "sceOpusCeltDecDecode"
-  "sceOpusCeltDecDecodeFloat" "sceOpusCeltDecDecodeFloatWithPriority" "sceOpusCeltDecDecodeWithPriority"
-  "sceOpusCeltDecDestroy" "sceOpusCeltDecGetSize" "sceOpusCeltDecInitialize" "sceOpusCeltDecTerminate")
+(defhle-todo "libSceOpusCeltDec"
+  "sceOpusCeltDecCreate" :ret :i32 :args ((state :addr) (sample-rate :i32) (channels :i32))
+  "sceOpusCeltDecCreateEx" :ret :i32 :args ((context :addr) (state :addr) (sample-rate :i32) (channels :i32))
+  "sceOpusCeltDecCtl" :ret :i32 :args ((state :addr) (request :i32)) :variadic 1
+  "sceOpusCeltDecDecode" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32))
+  "sceOpusCeltDecDecodeFloat" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32))
+  "sceOpusCeltDecDecodeFloatWithPriority" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32) (priority :i32))
+  "sceOpusCeltDecDecodeWithPriority" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32) (priority :i32))
+  "sceOpusCeltDecDestroy" :ret :i32 :args ((state :addr))
+  "sceOpusCeltDecGetSize" :ret :i32 :args ((channels :i32))
+  "sceOpusCeltDecInitialize" :ret :i32 :args ((context :addr))
+  "sceOpusCeltDecTerminate" :ret :i32 :args ((context :addr)))
 
-(defhle-todo "libSceOpusCeltEnc" "sceOpusCeltEncCreate" "sceOpusCeltEncCreateEx" "sceOpusCeltEncCtl" "sceOpusCeltEncDestroy"
-  "sceOpusCeltEncEncode" "sceOpusCeltEncEncodeFloat" "sceOpusCeltEncEncodeFloatWithPriority"
-  "sceOpusCeltEncEncodeWithPriority" "sceOpusCeltEncGetAjmContext" "sceOpusCeltEncGetSize"
-  "sceOpusCeltEncInitialize" "sceOpusCeltEncTerminate" "sceOpusCeltMultistreamEncCreate"
-  "sceOpusCeltMultistreamEncCreateEx" "sceOpusCeltMultistreamEncCtl")
+(defhle-todo "libSceOpusCeltEnc"
+  "sceOpusCeltEncCreate" :ret :i32 :args ((encoder :addr) (sample-rate :i32) (channels :i32) (application :i32))
+  "sceOpusCeltEncCreateEx" :ret :i32 :args ((context-id :addr) (encoder :addr) (sample-rate :i32) (channels :i32) (application :i32))
+  "sceOpusCeltEncCtl" :ret :i32 :args ((encoder :addr) (request :i32)) :variadic 1
+  "sceOpusCeltEncDestroy" :ret :i32 :args ((encoder :addr))
+  "sceOpusCeltEncEncode" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32))
+  "sceOpusCeltEncEncodeFloat" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32))
+  "sceOpusCeltEncEncodeFloatWithPriority" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32) (priority :u32))
+  "sceOpusCeltEncEncodeWithPriority" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32) (priority :u32))
+  "sceOpusCeltEncGetAjmContext" :ret :i32 :args ((encoder :addr) (context-id :addr))
+  "sceOpusCeltEncGetSize" :ret :i32 :args ((channels :i32))
+  "sceOpusCeltEncInitialize" :ret :i32 :args ((context-id :addr))
+  "sceOpusCeltEncTerminate" :ret :i32 :args ((context-id :addr))
+  "sceOpusCeltMultistreamEncCreate" :ret :i32 :args ((encoder :addr) (sample-rate :i32) (streams :i32) (coupled-streams :i32) (mapping :addr) (application :i32))
+  "sceOpusCeltMultistreamEncCreateEx" :ret :i32 :args ((context-id :addr) (encoder :addr) (sample-rate :i32) (streams :i32) (coupled-streams :i32) (mapping :addr) (application :i32))
+  "sceOpusCeltMultistreamEncCtl" :ret :i32 :args ((encoder :addr) (request :i32)) :variadic 1)
 
-(defhle-todo "libSceOpusDec" "sceOpusDecCancel" "sceOpusDecCreate" "sceOpusDecCreateEx" "sceOpusDecCtl" "sceOpusDecDecode"
-  "sceOpusDecDecodeFloat" "sceOpusDecDecodeFloatWithPriority" "sceOpusDecDecodeFloatWithPriorityAndTimeout"
-  "sceOpusDecDecodeWithPriority" "sceOpusDecDecodeWithPriorityAndTimeout" "sceOpusDecDestroy"
-  "sceOpusDecGetAjmContext" "sceOpusDecGetSize" "sceOpusDecInitialize" "sceOpusDecTerminate"
-  "sceOpusMultistreamDecCancel" "sceOpusMultistreamDecCreate" "sceOpusMultistreamDecCreateEx"
-  "sceOpusMultistreamDecCtl" "sceOpusMultistreamDecDecode" "sceOpusMultistreamDecDecodeFloat"
-  "sceOpusMultistreamDecDecodeFloatWithPriority" "sceOpusMultistreamDecDecodeFloatWithPriorityAndTimeout"
-  "sceOpusMultistreamDecDecodeWithPriority" "sceOpusMultistreamDecDecodeWithPriorityAndTimeout"
-  "sceOpusMultistreamDecDestroy" "sceOpusMultistreamDecGetAjmContext" "sceOpusMultistreamDecGetSize"
-  "sceOpusMultistreamDecInitialize" "sceOpusMultistreamDecTerminate")
+(defhle-todo "libSceOpusDec"
+  "sceOpusDecCancel" :ret :i32 :args ((argument1 :addr))
+  "sceOpusDecCreate" :ret :i32 :args ((argument1 :addr) (argument2 :i32) (argument3 :i32))
+  "sceOpusDecCreateEx" :ret :i32 :args ((context :addr) (state :addr) (sample-rate :i32) (channels :i32))
+  "sceOpusDecCtl" :ret :i32 :args ((state :addr) (request :i32)) :variadic 1
+  "sceOpusDecDecode" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32))
+  "sceOpusDecDecodeFloat" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32))
+  "sceOpusDecDecodeFloatWithPriority" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32) (priority :i32))
+  "sceOpusDecDecodeFloatWithPriorityAndTimeout" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32) (priority :i32) (timeout :u32) (result :addr))
+  "sceOpusDecDecodeWithPriority" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32) (priority :i32))
+  "sceOpusDecDecodeWithPriorityAndTimeout" :ret :i32 :args ((state :addr) (data :addr) (bytes :i32) (pcm :addr) (capacity :i32) (priority :i32) (timeout :u32) (result :addr))
+  "sceOpusDecDestroy" :ret :i32 :args ((state :addr))
+  "sceOpusDecGetAjmContext" :ret :i32 :args ((state :addr) (ajm-context :addr))
+  "sceOpusDecGetSize" :ret :i32 :args ((channels :i32))
+  "sceOpusDecInitialize" :ret :i32 :args ((context :addr))
+  "sceOpusDecTerminate" :ret :i32 :args ((context :addr))
+  "sceOpusMultistreamDecCancel" :ret :i32 :args ((state :addr))
+  "sceOpusMultistreamDecCreate" :ret :i32 :args ((state :addr) (sample-rate :i32) (channels :u32) (argument4 :u32) (streams :u32) (coupled-streams :u32))
+  "sceOpusMultistreamDecCreateEx" :ret :i32 :args ((context :addr) (state :addr) (sample-rate :i32) (channels :u32) (argument5 :u32) (streams :u32) (coupled-streams :u32))
+  "sceOpusMultistreamDecCtl" :ret :i32 :args ((state :addr))
+  "sceOpusMultistreamDecDecode" :ret :i32 :args ((state :addr) (data :addr) (bytes :u32) (pcm :addr) (capacity :i32))
+  "sceOpusMultistreamDecDecodeFloat" :ret :i32 :args ((state :addr) (data :addr) (bytes :u32) (pcm :addr) (capacity :i32))
+  "sceOpusMultistreamDecDecodeFloatWithPriority" :ret :i32 :args ((state :addr) (data :addr) (bytes :u32) (pcm :addr) (capacity :i32) (priority :i32))
+  "sceOpusMultistreamDecDecodeFloatWithPriorityAndTimeout" :ret :i32 :args ((state :addr) (data :addr) (bytes :u32) (pcm :addr) (capacity :i32) (priority :i32))
+  "sceOpusMultistreamDecDecodeWithPriority" :ret :i32 :args ((state :addr) (data :addr) (bytes :u32) (pcm :addr) (capacity :i32) (priority :i32))
+  "sceOpusMultistreamDecDecodeWithPriorityAndTimeout" :ret :i32 :args ((state :addr) (data :addr) (bytes :u32) (pcm :addr) (capacity :i32) (priority :i32))
+  "sceOpusMultistreamDecDestroy" :ret :i32 :args ((state :addr))
+  "sceOpusMultistreamDecGetAjmContext" :ret :i32 :args ((state :addr) (ajm-context :addr))
+  "sceOpusMultistreamDecGetSize" :ret :i32 :args ((channels :i32) (streams :i32) (coupled-streams :i32))
+  "sceOpusMultistreamDecInitialize" :ret :i32 :args ((context :addr))
+  "sceOpusMultistreamDecTerminate" :ret :i32 :args ((context :addr)))
 
-(defhle-todo "libSceOpusSilkEnc" "sceOpusSilkEncCancel" "sceOpusSilkEncCreate" "sceOpusSilkEncCreateEx" "sceOpusSilkEncCtl"
-  "sceOpusSilkEncDestroy" "sceOpusSilkEncEncode" "sceOpusSilkEncEncodeFloat"
-  "sceOpusSilkEncEncodeFloatWithPriority" "sceOpusSilkEncEncodeFloatWithPriorityAndTimeout"
-  "sceOpusSilkEncEncodeWithPriority" "sceOpusSilkEncEncodeWithPriorityAndTimeout" "sceOpusSilkEncGetAjmContext"
-  "sceOpusSilkEncGetSize" "sceOpusSilkEncInitialize" "sceOpusSilkEncTerminate")
+(defhle-todo "libSceOpusSilkEnc"
+  "sceOpusSilkEncCancel" :ret :i32 :args ((encoder :addr) (batch-id :u32))
+  "sceOpusSilkEncCreate" :ret :i32 :args ((encoder :addr) (sample-rate :i32) (channels :i32) (application :i32))
+  "sceOpusSilkEncCreateEx" :ret :i32 :args ((context-id :addr) (encoder :addr) (sample-rate :i32) (channels :i32) (application :i32))
+  "sceOpusSilkEncCtl" :ret :i32 :args ((encoder :addr) (request :i32)) :variadic 1
+  "sceOpusSilkEncDestroy" :ret :i32 :args ((encoder :addr))
+  "sceOpusSilkEncEncode" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32))
+  "sceOpusSilkEncEncodeFloat" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32))
+  "sceOpusSilkEncEncodeFloatWithPriority" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32) (priority :u32))
+  "sceOpusSilkEncEncodeFloatWithPriorityAndTimeout" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32) (priority :u32) (timeout :u32) (batch-id :addr))
+  "sceOpusSilkEncEncodeWithPriority" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32) (priority :u32))
+  "sceOpusSilkEncEncodeWithPriorityAndTimeout" :ret :i32 :args ((encoder :addr) (samples :addr) (frame-size :i32) (data :addr) (max-data-bytes :i32) (priority :u32) (timeout :u32) (batch-id :addr))
+  "sceOpusSilkEncGetAjmContext" :ret :i32 :args ((encoder :addr) (context-id :addr))
+  "sceOpusSilkEncGetSize" :ret :i32 :args ((channels :i32))
+  "sceOpusSilkEncInitialize" :ret :i32 :args ((context-id :addr))
+  "sceOpusSilkEncTerminate" :ret :i32 :args ((context-id :addr)))
 
-(defhle-todo "libScePadTracker" "scePadTrackerCalibrate" "scePadTrackerGetWorkingMemorySize" "scePadTrackerInit" "scePadTrackerReadState"
-  "scePadTrackerTerm" "scePadTrackerUpdate")
+(defhle-todo "libScePadTracker"
+  "scePadTrackerCalibrate" :ret :i32 :args ()
+  "scePadTrackerGetWorkingMemorySize" :ret :i32 :args ((first :addr) (second :addr))
+  "scePadTrackerInit" :ret :i32 :args ((first-memory :addr) (second-memory :addr) (first :i32) (second :i32))
+  "scePadTrackerReadState" :ret :i32 :args ((handle :i32) (state :addr))
+  "scePadTrackerTerm" :ret :i32 :args ()
+  "scePadTrackerUpdate" :ret :i32 :args ())
 
-(defhle-todo "libScePlayGo" "scePlayGoClose" "scePlayGoGetChunkId" "scePlayGoGetEta" "scePlayGoGetInstallChunkId"
-  "scePlayGoGetInstallSpeed" "scePlayGoGetLanguageMask" "scePlayGoGetLocus" "scePlayGoGetOptionalChunk"
-  "scePlayGoGetProgress" "scePlayGoGetRequiredDisc" "scePlayGoGetSupportedOptionalChunk" "scePlayGoGetToDoList"
-  "scePlayGoInitialize" "scePlayGoOpen" "scePlayGoPrefetch" "scePlayGoPrefetchOptionalChunk"
-  "scePlayGoRequestNextChunk" "scePlayGoRequestOptionalChunk" "scePlayGoSetInstallSpeed"
-  "scePlayGoSetInstallSpeed2" "scePlayGoSetLanguageMask" "scePlayGoSetToDoList" "scePlayGoSnapshot"
-  "scePlayGoTerminate")
+(defhle-todo "libScePlayGo"
+  "scePlayGoClose" :ret :i32 :args ((handle :i32))
+  "scePlayGoGetChunkId" :ret :i32 :args ((handle :i32) (out-chunk-id-list :addr) (number-of-entries :u32) (out-entries :addr))
+  "scePlayGoGetEta" :ret :i32 :args ((handle :i32) (chunk-ids :addr) (number-of-entries :u32) (out-eta :addr))
+  "scePlayGoGetInstallChunkId" :ret :i32 :args ((handle :i32) (out-chunk-id-list :addr) (number-of-entries :u32) (out-entries :addr))
+  "scePlayGoGetInstallSpeed" :ret :i32 :args ((handle :i32) (out-speed :addr))
+  "scePlayGoGetLanguageMask" :ret :i32 :args ((handle :i32) (out-language-mask :addr))
+  "scePlayGoGetLocus" :ret :i32 :args ((handle :i32) (chunk-ids :addr) (number-of-entries :u32) (out-loci :addr))
+  "scePlayGoGetOptionalChunk" :ret :i32 :args ((handle :i32) (type :u32) (option :addr))
+  "scePlayGoGetProgress" :ret :i32 :args ((handle :i32) (chunk-ids :addr) (number-of-entries :u32) (out-progress :addr))
+  "scePlayGoGetRequiredDisc" :ret :i32 :args ((handle :i32) (type :u32) (option :addr) (out-required-disc :addr))
+  "scePlayGoGetSupportedOptionalChunk" :ret :i32 :args ((handle :i32) (type :u32) (option :addr))
+  "scePlayGoGetToDoList" :ret :i32 :args ((handle :i32) (out-todo-list :addr) (number-of-entries :u32) (out-entries :addr))
+  "scePlayGoInitialize" :ret :i32 :args ((init :addr))
+  "scePlayGoOpen" :ret :i32 :args ((out-handle :addr) (param :addr))
+  "scePlayGoPrefetch" :ret :i32 :args ((handle :i32) (chunk-ids :addr) (number-of-entries :u32) (minimum-locus :i8))
+  "scePlayGoPrefetchOptionalChunk" :ret :i32 :args ((handle :i32) (type :i32) (option :addr))
+  "scePlayGoRequestNextChunk" :ret :i32 :args ((handle :i32) (reserved :addr))
+  "scePlayGoRequestOptionalChunk" :ret :i32 :args ((handle :i32) (type :u32) (option :addr))
+  "scePlayGoSetInstallSpeed" :ret :i32 :args ((handle :i32) (speed :i32))
+  "scePlayGoSetInstallSpeed2" :ret :i32 :args ((reserved :i32) (speed :u32))
+  "scePlayGoSetLanguageMask" :ret :i32 :args ((handle :i32) (language-mask :u64))
+  "scePlayGoSetToDoList" :ret :i32 :args ((handle :i32) (todo-list :addr) (number-of-entries :u32))
+  "scePlayGoSnapshot" :ret :i32 :args ((handle :i32) (filename :addr))
+  "scePlayGoTerminate" :ret :i32 :args ())
 
-(defhle-todo "libScePlayGoDialog" "scePlayGoDialogClose" "scePlayGoDialogGetResult" "scePlayGoDialogGetStatus" "scePlayGoDialogInitialize"
-  "scePlayGoDialogOpen" "scePlayGoDialogTerminate" "scePlayGoDialogUpdateStatus")
+(defhle-todo "libScePlayGoDialog"
+  "scePlayGoDialogClose" :ret :i32 :args ()
+  "scePlayGoDialogGetResult" :ret :i32 :args ((result :addr))
+  "scePlayGoDialogGetStatus" :ret :i32 :args ()
+  "scePlayGoDialogInitialize" :ret :i32 :args ()
+  "scePlayGoDialogOpen" :ret :i32 :args ((param :addr))
+  "scePlayGoDialogTerminate" :ret :i32 :args ()
+  "scePlayGoDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libScePlayerInvitationDialog" "scePlayerInvitationDialogClose" "scePlayerInvitationDialogGetStatus")
+(defhle-todo "libScePlayerInvitationDialog"
+  "scePlayerInvitationDialogClose" :ret :i32 :args ()
+  "scePlayerInvitationDialogGetStatus" :ret :i32 :args ())
 
-(defhle-todo "libScePlayerSelectionDialog" "scePlayerSelectionDialogClose" "scePlayerSelectionDialogGetResult" "scePlayerSelectionDialogGetStatus"
-  "scePlayerSelectionDialogInitialize" "scePlayerSelectionDialogOpen" "scePlayerSelectionDialogParamInitialize"
-  "scePlayerSelectionDialogTerminate" "scePlayerSelectionDialogUpdateStatus")
+(defhle-todo "libScePlayerSelectionDialog"
+  "scePlayerSelectionDialogClose" :ret :i32 :args ()
+  "scePlayerSelectionDialogGetResult" :ret :i32 :args ((result :addr))
+  "scePlayerSelectionDialogGetStatus" :ret :i32 :args ()
+  "scePlayerSelectionDialogInitialize" :ret :i32 :args ()
+  "scePlayerSelectionDialogOpen" :ret :i32 :args ((param :addr))
+  "scePlayerSelectionDialogParamInitialize" :ret :i32 :args ((param :addr))
+  "scePlayerSelectionDialogTerminate" :ret :i32 :args ()
+  "scePlayerSelectionDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libScePngDec" "scePngDecCreate" "scePngDecDecode" "scePngDecDecodeWithInputControl" "scePngDecDelete"
-  "scePngDecParseHeader" "scePngDecQueryMemorySize")
+(defhle-todo "libScePngDec"
+  "scePngDecCreate" :ret :i32 :args ((param :addr) (memory-address :addr) (memory-size :u32) (handle :addr))
+  "scePngDecDecode" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr))
+  "scePngDecDecodeWithInputControl" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr))
+  "scePngDecDelete" :ret :i32 :args ((handle :addr))
+  "scePngDecParseHeader" :ret :i32 :args ((param :addr) (image-info :addr))
+  "scePngDecQueryMemorySize" :ret :i32 :args ((param :addr)))
 
-(defhle-todo "libScePngEnc" "scePngEncCreate" "scePngEncDelete" "scePngEncEncode" "scePngEncQueryMemorySize")
+(defhle-todo "libScePngEnc"
+  "scePngEncCreate" :ret :i32 :args ((param :addr) (memory-address :addr) (memory-size :u32) (handle :addr))
+  "scePngEncDelete" :ret :i32 :args ((handle :addr))
+  "scePngEncEncode" :ret :i32 :args ((handle :addr) (param :addr) (output-info :addr))
+  "scePngEncQueryMemorySize" :ret :i32 :args ((param :addr)))
 
-(defhle-todo "libScePngParser" "#0Imz9zU-Wgk" "#5XfcHLzGE6E" "#G6G-KRVQEwI" "#MBQfjtzRyh0" "#ji+m7tJEFUk" "#pLHjV7MzAKI" "#vJpgNFIBlCk"
-  "_ZN23sceMetadataReaderWriter9pngParser17pngParserFinalizeEv"
-  "_ZN23sceMetadataReaderWriter9pngParser19pngParserInitializeEv"
-  "_ZN23sceMetadataReaderWriter9pngParser21pngParserReadMetadataERKSsRKNS_8MetadataERS3_"
-  "_ZN23sceMetadataReaderWriter9pngParser22pngParserWriteMetadataERKSsRKNS_8MetadataE"
-  "_ZN23sceMetadataReaderWriter9pngParser25pngParserExtractThumbnailERKSsRNS_9ThumbnailE")
+(defhle-todo "libScePngParser"
+  "#0Imz9zU-Wgk" :ret :i32 :args ()
+  "#5XfcHLzGE6E" :ret :i32 :args ()
+  "#G6G-KRVQEwI" :ret :i32 :args ()
+  "#MBQfjtzRyh0" :ret :i32 :args ((path :addr) (request :addr) (output :addr))
+  "#ji+m7tJEFUk" :ret :i32 :args ()
+  "#pLHjV7MzAKI"
+  "#vJpgNFIBlCk" :ret :i32 :args ((config :addr))
+  "_ZN23sceMetadataReaderWriter9pngParser17pngParserFinalizeEv" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter9pngParser19pngParserInitializeEv" :ret :i32 :args ()
+  "_ZN23sceMetadataReaderWriter9pngParser21pngParserReadMetadataERKSsRKNS_8MetadataERS3_" :ret :i32 :args ((path :addr) (request :addr) (output :addr))
+  "_ZN23sceMetadataReaderWriter9pngParser22pngParserWriteMetadataERKSsRKNS_8MetadataE" :ret :i32 :args ((path :addr) (metadata :addr))
+  "_ZN23sceMetadataReaderWriter9pngParser25pngParserExtractThumbnailERKSsRNS_9ThumbnailE" :ret :i32 :args ())
 
-(defhle-todo "libSceRazorCpu" "sceRazorCpuBeginLogicalFileAccess" "sceRazorCpuDisableFiberUserMarkers" "sceRazorCpuEndLogicalFileAccess"
-  "sceRazorCpuFiberLogNameChange" "sceRazorCpuFiberSwitch" "sceRazorCpuFlushOccurred"
-  "sceRazorCpuGetDataTagStorageSize" "sceRazorCpuGpuMarkerSync" "sceRazorCpuInitDataTags"
-  "sceRazorCpuInitializeGpuMarkerContext" "sceRazorCpuInitializeInternal" "sceRazorCpuIsCapturing"
-  "sceRazorCpuJobManagerDispatch" "sceRazorCpuJobManagerJob" "sceRazorCpuJobManagerSequence"
-  "sceRazorCpuNamedSync" "sceRazorCpuPlotValue" "sceRazorCpuPopMarker" "sceRazorCpuPushMarker"
-  "sceRazorCpuPushMarkerStatic" "sceRazorCpuResizeTaggedBuffer" "sceRazorCpuSetPopMarkerCallback"
-  "sceRazorCpuSetPushMarkerCallback" "sceRazorCpuSetPushMarkerStaticCallback" "sceRazorCpuShutdownDataTags"
-  "sceRazorCpuStartCaptureInternal" "sceRazorCpuStopCaptureInternal" "sceRazorCpuSync" "sceRazorCpuTagArray"
-  "sceRazorCpuTagBuffer" "sceRazorCpuUnTagBuffer" "sceRazorCpuUserSignalPost" "sceRazorCpuUserSignalPostEx"
-  "sceRazorCpuUserSignalWaitBegin" "sceRazorCpuUserSignalWaitBeginEx" "sceRazorCpuUserSignalWaitEnd"
-  "sceRazorCpuWorkloadRunBegin" "sceRazorCpuWorkloadRunBeginEx" "sceRazorCpuWorkloadRunEnd"
-  "sceRazorCpuWorkloadSubmit" "sceRazorCpuWriteBookmark" "sceRazorCpuWriteBookmarkEnd")
+(defhle-todo "libSceRazorCpu"
+  "sceRazorCpuBeginLogicalFileAccess" :ret :i32 :args ((filename :addr) (tag :u64) (size :u64) (operation :u8))
+  "sceRazorCpuDisableFiberUserMarkers" :ret :void :args ()
+  "sceRazorCpuEndLogicalFileAccess" :ret :i32 :args ()
+  "sceRazorCpuFiberLogNameChange" :ret :i32 :args ()
+  "sceRazorCpuFiberSwitch" :ret :i32 :args ()
+  "sceRazorCpuFlushOccurred" :ret :bool :args ((time-spent-in-flush :addr))
+  "sceRazorCpuGetDataTagStorageSize" :ret :usize :args ((tag-count :u32))
+  "sceRazorCpuGpuMarkerSync" :ret :i32 :args ()
+  "sceRazorCpuInitDataTags" :ret :i32 :args ((buffer :addr) (size :usize))
+  "sceRazorCpuInitializeGpuMarkerContext" :ret :i32 :args ((context :addr))
+  "sceRazorCpuInitializeInternal" :ret :i32 :args ((context :addr))
+  "sceRazorCpuIsCapturing" :ret :u32 :args ()
+  "sceRazorCpuJobManagerDispatch" :ret :i32 :args ((label :addr) (first-id :u16) (second-id :u16) (first-count :u16) (second-count :u16) (first-value :u64) (second-value :u64))
+  "sceRazorCpuJobManagerJob" :ret :i32 :args ((first-id :u16) (second-id :u16) (third-id :u16) (event :u16))
+  "sceRazorCpuJobManagerSequence" :ret :i32 :args ((label :addr) (first-id :u16) (second-id :u16) (event :u16))
+  "sceRazorCpuNamedSync" :ret :i32 :args ((label :addr))
+  "sceRazorCpuPlotValue" :ret :i32 :args ((series :addr) (value :f32))
+  "sceRazorCpuPopMarker" :ret :i32 :args ()
+  "sceRazorCpuPushMarker" :ret :i32 :args ((label :addr) (color :u32) (flags :u32))
+  "sceRazorCpuPushMarkerStatic" :ret :i32 :args ((name-arg :addr) (color :u32) (flags :u32))
+  "sceRazorCpuResizeTaggedBuffer" :ret :i32 :args ((category :u32) (buffer :addr) (new-buffer-size :usize))
+  "sceRazorCpuSetPopMarkerCallback" :ret :void :args ((callback :addr))
+  "sceRazorCpuSetPushMarkerCallback" :ret :void :args ((callback :addr))
+  "sceRazorCpuSetPushMarkerStaticCallback" :ret :void :args ((callback :addr))
+  "sceRazorCpuShutdownDataTags" :ret :i32 :args ()
+  "sceRazorCpuStartCaptureInternal" :ret :i32 :args ()
+  "sceRazorCpuStopCaptureInternal" :ret :i32 :args ()
+  "sceRazorCpuSync" :ret :i32 :args ()
+  "sceRazorCpuTagArray" :ret :i32 :args ((label :addr) (category :u32) (array :addr) (buffer-size :usize) (element-size :usize))
+  "sceRazorCpuTagBuffer" :ret :i32 :args ((label :addr) (category :u32) (buffer :addr) (buffer-size :usize))
+  "sceRazorCpuUnTagBuffer" :ret :i32 :args ((category :u32) (buffer :addr))
+  "sceRazorCpuUserSignalPost" :ret :i32 :args ()
+  "sceRazorCpuUserSignalPostEx" :ret :i32 :args ()
+  "sceRazorCpuUserSignalWaitBegin" :ret :i32 :args ()
+  "sceRazorCpuUserSignalWaitBeginEx" :ret :i32 :args ()
+  "sceRazorCpuUserSignalWaitEnd" :ret :i32 :args ()
+  "sceRazorCpuWorkloadRunBegin" :ret :i32 :args ()
+  "sceRazorCpuWorkloadRunBeginEx" :ret :i32 :args ()
+  "sceRazorCpuWorkloadRunEnd" :ret :i32 :args ()
+  "sceRazorCpuWorkloadSubmit" :ret :i32 :args ()
+  "sceRazorCpuWriteBookmark" :ret :i32 :args ((label :addr) (description :addr))
+  "sceRazorCpuWriteBookmarkEnd" :ret :i32 :args ())
 
-(defhle-todo "libSceRemoteplay" "#HV7jZe1frbM" "sceRemoteplayApprove" "sceRemoteplayClearAllRegistData" "sceRemoteplayClearConnectHistory"
-  "sceRemoteplayConfirmDeviceRegist" "sceRemoteplayDisableInputDevice" "sceRemoteplayDisconnect"
-  "sceRemoteplayEnableInputDevice" "sceRemoteplayGeneratePinCode" "sceRemoteplayGetApMode"
-  "sceRemoteplayGetClientInfo" "sceRemoteplayGetConnectHistory" "sceRemoteplayGetConnectUserId"
-  "sceRemoteplayGetMbusDeviceInfo" "sceRemoteplayGetOperationStatus" "sceRemoteplayGetPrimaryUserId"
-  "sceRemoteplayGetRemoteplayStatus" "sceRemoteplayGetRpMode" "sceRemoteplayImeClose"
-  "sceRemoteplayImeFilterResult" "sceRemoteplayImeGetEvent" "sceRemoteplayImeNotify"
-  "sceRemoteplayImeNotifyEventResult" "sceRemoteplayImeOpen" "sceRemoteplayImeSetCaret"
-  "sceRemoteplayImeSetText" "sceRemoteplayIsRemoteOskReady" "sceRemoteplayIsRemotePlaying"
-  "sceRemoteplayIsRemoteViewering" "sceRemoteplayNotifyCanWakeup" "sceRemoteplayNotifyMbusDeviceRegistComplete"
-  "sceRemoteplayNotifyNpPushWakeup" "sceRemoteplayNotifyPinCodeError" "sceRemoteplayNotifySubmitCode"
-  "sceRemoteplayNotifyUserDelete" "sceRemoteplayPrintAllRegistData" "sceRemoteplayProhibit"
-  "sceRemoteplayProhibitStreaming" "sceRemoteplayRegistCallback" "sceRemoteplayServerLock"
-  "sceRemoteplayServerUnLock" "sceRemoteplaySetApMode" "sceRemoteplaySetLogLevel" "sceRemoteplaySetProhibition"
-  "sceRemoteplaySetProhibitionForVsh" "sceRemoteplaySetRpMode" "sceRemoteplayTerminate"
-  "sceRemoteplayUnregistCallback")
+(defhle-todo "libSceRemoteplay"
+  "#HV7jZe1frbM" :ret :i32 :args ()
+  "sceRemoteplayApprove" :ret :i32 :args ()
+  "sceRemoteplayClearAllRegistData" :ret :i32 :args ()
+  "sceRemoteplayClearConnectHistory" :ret :i32 :args ()
+  "sceRemoteplayConfirmDeviceRegist" :ret :i32 :args ()
+  "sceRemoteplayDisableInputDevice" :ret :i32 :args ()
+  "sceRemoteplayDisconnect" :ret :i32 :args ()
+  "sceRemoteplayEnableInputDevice" :ret :i32 :args ()
+  "sceRemoteplayGeneratePinCode" :ret :i32 :args ()
+  "sceRemoteplayGetApMode" :ret :i32 :args ()
+  "sceRemoteplayGetClientInfo" :ret :i32 :args ()
+  "sceRemoteplayGetConnectHistory" :ret :i32 :args ()
+  "sceRemoteplayGetConnectUserId" :ret :i32 :args ()
+  "sceRemoteplayGetMbusDeviceInfo" :ret :i32 :args ()
+  "sceRemoteplayGetOperationStatus" :ret :i32 :args ()
+  "sceRemoteplayGetPrimaryUserId" :ret :i32 :args ()
+  "sceRemoteplayGetRemoteplayStatus" :ret :i32 :args ()
+  "sceRemoteplayGetRpMode" :ret :i32 :args ()
+  "sceRemoteplayImeClose" :ret :i32 :args ()
+  "sceRemoteplayImeFilterResult" :ret :i32 :args ()
+  "sceRemoteplayImeGetEvent" :ret :i32 :args ()
+  "sceRemoteplayImeNotify" :ret :i32 :args ()
+  "sceRemoteplayImeNotifyEventResult" :ret :i32 :args ()
+  "sceRemoteplayImeOpen" :ret :i32 :args ()
+  "sceRemoteplayImeSetCaret" :ret :i32 :args ()
+  "sceRemoteplayImeSetText" :ret :i32 :args ()
+  "sceRemoteplayIsRemoteOskReady" :ret :i32 :args ()
+  "sceRemoteplayIsRemotePlaying" :ret :i32 :args ()
+  "sceRemoteplayIsRemoteViewering" :ret :i32 :args ()
+  "sceRemoteplayNotifyCanWakeup" :ret :i32 :args ()
+  "sceRemoteplayNotifyMbusDeviceRegistComplete" :ret :i32 :args ()
+  "sceRemoteplayNotifyNpPushWakeup" :ret :i32 :args ()
+  "sceRemoteplayNotifyPinCodeError" :ret :i32 :args ()
+  "sceRemoteplayNotifySubmitCode" :ret :i32 :args ()
+  "sceRemoteplayNotifyUserDelete" :ret :i32 :args ()
+  "sceRemoteplayPrintAllRegistData" :ret :i32 :args ()
+  "sceRemoteplayProhibit" :ret :i32 :args ()
+  "sceRemoteplayProhibitStreaming" :ret :i32 :args ()
+  "sceRemoteplayRegistCallback" :ret :i32 :args ()
+  "sceRemoteplayServerLock" :ret :i32 :args ()
+  "sceRemoteplayServerUnLock" :ret :i32 :args ()
+  "sceRemoteplaySetApMode" :ret :i32 :args ()
+  "sceRemoteplaySetLogLevel" :ret :i32 :args ()
+  "sceRemoteplaySetProhibition" :ret :i32 :args ()
+  "sceRemoteplaySetProhibitionForVsh" :ret :i32 :args ()
+  "sceRemoteplaySetRpMode" :ret :i32 :args ()
+  "sceRemoteplayTerminate" :ret :i32 :args ()
+  "sceRemoteplayUnregistCallback" :ret :i32 :args ())
 
-(defhle-todo "libSceScreenShot" "sceScreenShotCapture" "sceScreenShotDisable" "sceScreenShotDisableNotification" "sceScreenShotEnable"
-  "sceScreenShotEnableNotification" "sceScreenShotGetAppInfo" "sceScreenShotGetDrcParam"
-  "sceScreenShotIsDisabled" "sceScreenShotIsVshScreenCaptureDisabled" "sceScreenShotSetDrcParam"
-  "sceScreenShotSetOverlayImage" "sceScreenShotSetOverlayImageWithOrigin" "sceScreenShotSetParam")
+(defhle-todo "libSceScreenShot"
+  "sceScreenShotCapture" :ret :i32 :args ((type :u32) (result :addr) (cancel :addr) (cancel-arg :addr))
+  "sceScreenShotDisable" :ret :i32 :args ()
+  "sceScreenShotDisableNotification" :ret :i32 :args ()
+  "sceScreenShotEnable" :ret :i32 :args ()
+  "sceScreenShotEnableNotification" :ret :i32 :args ()
+  "sceScreenShotGetAppInfo" :ret :i32 :args ((id :i32) (info :addr))
+  "sceScreenShotGetDrcParam" :ret :i32 :args ((id :i32) (first :addr) (first-count :u64) (second :addr) (third :addr) (third-count :u64) (fourth :addr))
+  "sceScreenShotIsDisabled" :ret :i32 :args ((id :i32) (is-disabled :addr))
+  "sceScreenShotIsVshScreenCaptureDisabled" :ret :i32 :args ((is-disabled :addr))
+  "sceScreenShotSetDrcParam" :ret :i32 :args ((param :addr))
+  "sceScreenShotSetOverlayImage" :ret :i32 :args ((path :addr) (offset-x :i32) (offset-y :i32))
+  "sceScreenShotSetOverlayImageWithOrigin" :ret :i32 :args ((path :addr) (offset-x :i32) (offset-y :i32) (origin :i32))
+  "sceScreenShotSetParam" :ret :i32 :args ((param :addr)))
 
-(defhle-todo "libSceShare" "#YPIiGz4uKOU" "#txixe0fiPKM" "sceShareFeatureExPermit" "sceShareFeatureExProhibit"
-  "sceShareRegisterUploadCallback" "sceShareUnregisterContentEventCallback" "sceShareUnregisterUploadCallback")
+(defhle-todo "libSceShare"
+  "#YPIiGz4uKOU" :ret :i32 :args ()
+  "#txixe0fiPKM" :ret :i32 :args ()
+  "sceShareFeatureExPermit" :ret :i32 :args ((feature-flags :u32))
+  "sceShareFeatureExProhibit" :ret :i32 :args ((feature-flags :u32))
+  "sceShareRegisterUploadCallback" :ret :i32 :args ((callback :addr) (user-data :addr))
+  "sceShareUnregisterContentEventCallback" :ret :i32 :args ((callback :addr))
+  "sceShareUnregisterUploadCallback" :ret :i32 :args ((callback :addr)))
 
-(defhle-todo "libSceSharePlay" "#6egMR0eB8RU" "#891hmdoV7UQ" "#LpPA6mprZ8Q" "#wcI2co2I4Xc" "sceSharePlayCrashDaemon"
-  "sceSharePlayGetCurrentConnectionInfo" "sceSharePlayGetCurrentConnectionInfoA" "sceSharePlayGetCurrentInfo"
-  "sceSharePlayGetEvent" "sceSharePlayInitialize" "sceSharePlayNotifyDialogOpen"
-  "sceSharePlayNotifyForceCloseForCdlg" "sceSharePlayProhibitController" "sceSharePlayResumeScreenForCdlg"
-  "sceSharePlayServerLock" "sceSharePlayServerUnLock" "sceSharePlaySetMode" "sceSharePlaySetProhibition"
-  "sceSharePlaySetProhibitionModeWithAppId" "sceSharePlaySetShareScreenStatus" "sceSharePlayStartStandby"
-  "sceSharePlayStartStreaming" "sceSharePlayStopStandby" "sceSharePlayStopStreaming" "sceSharePlayTerminate")
+(defhle-todo "libSceSharePlay"
+  "#6egMR0eB8RU" :ret :i32 :args ()
+  "#891hmdoV7UQ" :ret :i32 :args ()
+  "#LpPA6mprZ8Q" :ret :i32 :args ()
+  "#wcI2co2I4Xc" :ret :i32 :args ()
+  "sceSharePlayCrashDaemon" :ret :i32 :args ()
+  "sceSharePlayGetCurrentConnectionInfo" :ret :i32 :args ((info :addr))
+  "sceSharePlayGetCurrentConnectionInfoA" :ret :i32 :args ((info :addr))
+  "sceSharePlayGetCurrentInfo" :ret :i32 :args ()
+  "sceSharePlayGetEvent" :ret :i32 :args ()
+  "sceSharePlayInitialize" :ret :i32 :args ((heap :addr) (heap-size :usize))
+  "sceSharePlayNotifyDialogOpen" :ret :i32 :args ()
+  "sceSharePlayNotifyForceCloseForCdlg" :ret :i32 :args ()
+  "sceSharePlayProhibitController" :ret :i32 :args ((prohibited :u8))
+  "sceSharePlayResumeScreenForCdlg" :ret :i32 :args ()
+  "sceSharePlayServerLock" :ret :i32 :args ()
+  "sceSharePlayServerUnLock" :ret :i32 :args ()
+  "sceSharePlaySetMode" :ret :i32 :args ()
+  "sceSharePlaySetProhibition" :ret :i32 :args ((mode :i32))
+  "sceSharePlaySetProhibitionModeWithAppId" :ret :i32 :args ()
+  "sceSharePlaySetShareScreenStatus" :ret :i32 :args ()
+  "sceSharePlayStartStandby" :ret :i32 :args ()
+  "sceSharePlayStartStreaming" :ret :i32 :args ()
+  "sceSharePlayStopStandby" :ret :i32 :args ()
+  "sceSharePlayStopStreaming" :ret :i32 :args ()
+  "sceSharePlayTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceShareUtility" "sceShareUtilityAdvanceFromFileWithContentIdList" "sceShareUtilityAdvanceFromFileWithTitleIdList"
-  "sceShareUtilityAdvanceGetServiceInfo" "sceShareUtilityAdvanceInitialize"
-  "sceShareUtilityAdvanceQueryServiceInfo" "sceShareUtilityAdvanceQueryServiceInfoA"
-  "sceShareUtilityAdvanceResetPlayingContent" "sceShareUtilityAdvanceSetPlayingContent"
-  "sceShareUtilityAdvanceSetUploadContentData" "sceShareUtilityAdvanceTerminate"
-  "sceShareUtilityAdvanceValidateContents" "sceShareUtilityAdvanceWakeUpShareMenu"
-  "sceShareUtilityAdvanceWakeUpShareMenuBroadcast" "sceShareUtilityAdvanceWakeUpShareMenuDefault"
-  "sceShareUtilityAdvanceWakeUpShareMenuForShareContent" "sceShareUtilityInitialize"
-  "sceShareUtilityInitializeEx2" "sceShareUtilityOpenShareMenu" "sceShareUtilityOpenShareMenuBroadcast"
-  "sceShareUtilityOpenShareMenuDefault" "sceShareUtilityOpenShareMenuForShareContent"
-  "sceShareUtilityTerminate")
+(defhle-todo "libSceShareUtility"
+  "sceShareUtilityAdvanceFromFileWithContentIdList" :ret :i32 :args ()
+  "sceShareUtilityAdvanceFromFileWithTitleIdList" :ret :i32 :args ()
+  "sceShareUtilityAdvanceGetServiceInfo" :ret :i32 :args ()
+  "sceShareUtilityAdvanceInitialize" :ret :i32 :args ((argument1 :u64) (argument2 :u64))
+  "sceShareUtilityAdvanceQueryServiceInfo" :ret :i32 :args ()
+  "sceShareUtilityAdvanceQueryServiceInfoA" :ret :i32 :args ()
+  "sceShareUtilityAdvanceResetPlayingContent" :ret :i32 :args ()
+  "sceShareUtilityAdvanceSetPlayingContent" :ret :i32 :args ((argument1 :i64))
+  "sceShareUtilityAdvanceSetUploadContentData" :ret :i32 :args ((argument1 :addr) (argument2 :u64))
+  "sceShareUtilityAdvanceTerminate" :ret :i32 :args ()
+  "sceShareUtilityAdvanceValidateContents" :ret :i32 :args ()
+  "sceShareUtilityAdvanceWakeUpShareMenu" :ret :i32 :args ((argument1 :i64) (argument2 :u32))
+  "sceShareUtilityAdvanceWakeUpShareMenuBroadcast" :ret :i32 :args ()
+  "sceShareUtilityAdvanceWakeUpShareMenuDefault" :ret :i32 :args ()
+  "sceShareUtilityAdvanceWakeUpShareMenuForShareContent" :ret :i32 :args ((argument1 :addr) (argument2 :u64))
+  "sceShareUtilityInitialize" :ret :i32 :args ((argument1 :u64) (argument2 :u64))
+  "sceShareUtilityInitializeEx2" :ret :i32 :args ((argument1 :u64) (argument2 :u64))
+  "sceShareUtilityOpenShareMenu" :ret :i32 :args ((argument1 :i64) (argument2 :u32))
+  "sceShareUtilityOpenShareMenuBroadcast" :ret :i32 :args ()
+  "sceShareUtilityOpenShareMenuDefault" :ret :i32 :args ()
+  "sceShareUtilityOpenShareMenuForShareContent" :ret :i32 :args ((argument1 :addr) (argument2 :u64))
+  "sceShareUtilityTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceSigninDialog" "sceSigninDialogClose" "sceSigninDialogGetStatus")
+(defhle-todo "libSceSigninDialog"
+  "sceSigninDialogClose" :ret :i32 :args ()
+  "sceSigninDialogGetStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceSocialScreen" "sceSocialScreenCloseSeparateMode" "sceSocialScreenConfigureSeparateMode" "sceSocialScreenCrashDaemon"
-  "sceSocialScreenGetIgnoreSeparateMode" "sceSocialScreenInitialize"
-  "sceSocialScreenInitializeSeparateModeParameter" "sceSocialScreenOpenSeparateMode"
-  "sceSocialScreenReserveHighFrameRateVideoCaptureRequest" "sceSocialScreenSetIgnoreSeparateMode"
-  "sceSocialScreenSetMode" "sceSocialScreenTerminate")
+(defhle-todo "libSceSocialScreen"
+  "sceSocialScreenCloseSeparateMode" :ret :i32 :args ()
+  "sceSocialScreenConfigureSeparateMode" :ret :i32 :args ()
+  "sceSocialScreenCrashDaemon" :ret :i32 :args ()
+  "sceSocialScreenGetIgnoreSeparateMode" :ret :i32 :args ()
+  "sceSocialScreenInitialize" :ret :i32 :args ()
+  "sceSocialScreenInitializeSeparateModeParameter" :ret :i32 :args ((parameter :addr))
+  "sceSocialScreenOpenSeparateMode" :ret :i32 :args ()
+  "sceSocialScreenReserveHighFrameRateVideoCaptureRequest" :ret :i32 :args ()
+  "sceSocialScreenSetIgnoreSeparateMode" :ret :i32 :args ()
+  "sceSocialScreenSetMode" :ret :i32 :args ()
+  "sceSocialScreenTerminate" :ret :i32 :args ())
 
-(defhle-todo "libSceSocialScreenDialog" "sceSocialScreenDialogClose" "sceSocialScreenDialogGetResult" "sceSocialScreenDialogGetStatus"
-  "sceSocialScreenDialogInitialize" "sceSocialScreenDialogOpen" "sceSocialScreenDialogTerminate"
-  "sceSocialScreenDialogUpdateStatus")
+(defhle-todo "libSceSocialScreenDialog"
+  "sceSocialScreenDialogClose" :ret :i32 :args ()
+  "sceSocialScreenDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceSocialScreenDialogGetStatus" :ret :i32 :args ()
+  "sceSocialScreenDialogInitialize" :ret :i32 :args ()
+  "sceSocialScreenDialogOpen" :ret :i32 :args ((param :addr))
+  "sceSocialScreenDialogTerminate" :ret :i32 :args ()
+  "sceSocialScreenDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceSysmodule" "#5gs662NWKhE" "#6XFxHG0KhBg" "#9Q9uHJVfB4w" "#kMn8gDsKp9Y" "#uQqnJudN5fY"
-  "sceSysmoduleGetModuleHandleInternal" "sceSysmoduleIsCalledFromSysModule" "sceSysmoduleIsCameraPreloaded"
-  "sceSysmoduleIsLoadedInternal" "sceSysmoduleLoadModuleByNameInternal" "sceSysmoduleMapLibcForLibkernel"
-  "sceSysmodulePreloadModuleForLibkernel" "sceSysmoduleUnloadModuleByNameInternal"
-  "sceSysmoduleUnloadModuleInternal" "sceSysmoduleUnloadModuleInternalWithArg")
+(defhle-todo "libSceSysmodule"
+  "#5gs662NWKhE"
+  "#6XFxHG0KhBg" :ret :i32 :args ((id :u32) (args :usize) (argp :addr) (flags :u32) (res :addr))
+  "#9Q9uHJVfB4w"
+  "#kMn8gDsKp9Y" :ret :i32 :args ((id :u32) (args :usize) (argp :addr) (flags :u32) (res :addr))
+  "#uQqnJudN5fY"
+  "sceSysmoduleGetModuleHandleInternal" :ret :i32 :args ((id :u32) (handle :addr))
+  "sceSysmoduleIsCalledFromSysModule" :ret :i32 :args ((address :addr))
+  "sceSysmoduleIsCameraPreloaded" :ret :i32 :args ()
+  "sceSysmoduleIsLoadedInternal" :ret :i32 :args ((id :u32))
+  "sceSysmoduleLoadModuleByNameInternal" :ret :i32 :args ((fname :addr) (args :usize) (argp :addr) (flags :u32) (res :addr))
+  "sceSysmoduleMapLibcForLibkernel" :ret :i32 :args ((handle :addr))
+  "sceSysmodulePreloadModuleForLibkernel" :ret :i32 :args ()
+  "sceSysmoduleUnloadModuleByNameInternal" :ret :i32 :args ((handle :i32) (args :usize) (argp :addr) (flags :u32) (res :addr))
+  "sceSysmoduleUnloadModuleInternal" :ret :i32 :args ((id :u32))
+  "sceSysmoduleUnloadModuleInternalWithArg" :ret :i32 :args ((id :u32) (argc :i32) (argv :addr) (unk :u64) (ret :addr)))
 
-(defhle-todo "libSceSystemGesture" "sceSystemGestureAppendTouchRecognizer" "sceSystemGestureClose" "sceSystemGestureCreateTouchRecognizer"
-  "sceSystemGestureDebugGetVersion" "sceSystemGestureFinalizePrimitiveTouchRecognizer"
-  "sceSystemGestureGetPrimitiveTouchEventByIndex" "sceSystemGestureGetPrimitiveTouchEventByPrimitiveID"
-  "sceSystemGestureGetPrimitiveTouchEvents" "sceSystemGestureGetPrimitiveTouchEventsCount"
-  "sceSystemGestureGetTouchEventByEventID" "sceSystemGestureGetTouchEventByIndex"
-  "sceSystemGestureGetTouchEvents" "sceSystemGestureGetTouchEventsCount"
-  "sceSystemGestureGetTouchRecognizerInformation" "sceSystemGestureInitializePrimitiveTouchRecognizer"
-  "sceSystemGestureOpen" "sceSystemGestureRemoveTouchRecognizer"
-  "sceSystemGestureResetPrimitiveTouchRecognizer" "sceSystemGestureResetTouchRecognizer"
-  "sceSystemGestureSetTouchAreaInformation" "sceSystemGestureUpdateAllTouchRecognizer"
-  "sceSystemGestureUpdatePrimitiveTouchRecognizer" "sceSystemGestureUpdateTouchRecognizer"
-  "sceSystemGestureUpdateTouchRecognizerRectangle")
+(defhle-todo "libSceSystemGesture"
+  "sceSystemGestureAppendTouchRecognizer" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr))
+  "sceSystemGestureClose" :ret :i32 :args ((gesture-handle :i32))
+  "sceSystemGestureCreateTouchRecognizer" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr) (type :i32) (rectangle :addr) (param :addr))
+  "sceSystemGestureDebugGetVersion" :ret :i32 :args ()
+  "sceSystemGestureFinalizePrimitiveTouchRecognizer" :ret :i32 :args ()
+  "sceSystemGestureGetPrimitiveTouchEventByIndex" :ret :i32 :args ((gesture-handle :i32) (index :u32) (event :addr))
+  "sceSystemGestureGetPrimitiveTouchEventByPrimitiveID" :ret :i32 :args ((gesture-handle :i32) (primitive-id :u16) (event :addr))
+  "sceSystemGestureGetPrimitiveTouchEvents" :ret :i32 :args ((gesture-handle :i32) (event-buffer :addr) (capacity-of-buffer :u32) (number-of-event :addr))
+  "sceSystemGestureGetPrimitiveTouchEventsCount" :ret :i32 :args ((gesture-handle :i32))
+  "sceSystemGestureGetTouchEventByEventID" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr) (event-id :u32) (event :addr))
+  "sceSystemGestureGetTouchEventByIndex" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr) (index :u32) (event :addr))
+  "sceSystemGestureGetTouchEvents" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr) (event-buffer :addr) (capacity-of-buffer :u32) (number-of-event :addr))
+  "sceSystemGestureGetTouchEventsCount" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr))
+  "sceSystemGestureGetTouchRecognizerInformation" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr) (information :addr))
+  "sceSystemGestureInitializePrimitiveTouchRecognizer" :ret :i32 :args ()
+  "sceSystemGestureOpen" :ret :i32 :args ((input-type :i32) (param :addr))
+  "sceSystemGestureRemoveTouchRecognizer" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr))
+  "sceSystemGestureResetPrimitiveTouchRecognizer" :ret :i32 :args ((gesture-handle :i32))
+  "sceSystemGestureResetTouchRecognizer" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr))
+  "sceSystemGestureSetTouchAreaInformation" :ret :i32 :args ((gesture-handle :i32) (information :addr))
+  "sceSystemGestureUpdateAllTouchRecognizer" :ret :i32 :args ((gesture-handle :i32))
+  "sceSystemGestureUpdatePrimitiveTouchRecognizer" :ret :i32 :args ((gesture-handle :i32) (input :addr))
+  "sceSystemGestureUpdateTouchRecognizer" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr))
+  "sceSystemGestureUpdateTouchRecognizerRectangle" :ret :i32 :args ((gesture-handle :i32) (recognizer :addr) (rectangle :addr)))
 
-(defhle-todo "libSceTextToSpeech" "#6ZLFpZLuqEk" "#L-pHC7qtEug" "sceTextToSpeechCancelImpl" "sceTextToSpeechCloseImpl"
-  "sceTextToSpeechGetStatusImpl" "sceTextToSpeechInitImpl" "sceTextToSpeechOpenImpl" "sceTextToSpeechPauseImpl"
-  "sceTextToSpeechResumeImpl" "sceTextToSpeechSpeakContinuousImpl" "sceTextToSpeechSpeakImpl"
-  "sceTextToSpeechTermImpl")
+(defhle-todo "libSceTextToSpeech"
+  "#6ZLFpZLuqEk" :ret :i32 :args ((id :u32))
+  "#L-pHC7qtEug" :ret :i32 :args ((id :u32) (status :addr))
+  "sceTextToSpeechCancelImpl" :ret :i32 :args ((id :u32))
+  "sceTextToSpeechCloseImpl" :ret :i32 :args ((id :u32))
+  "sceTextToSpeechGetStatusImpl" :ret :i32 :args ((id :u32) (status :addr))
+  "sceTextToSpeechInitImpl" :ret :i32 :args ((id :u32) (parameter :addr))
+  "sceTextToSpeechOpenImpl" :ret :i32 :args ((id :u32))
+  "sceTextToSpeechPauseImpl" :ret :i32 :args ((id :u32))
+  "sceTextToSpeechResumeImpl" :ret :i32 :args ((id :u32))
+  "sceTextToSpeechSpeakContinuousImpl" :ret :i32 :args ((id :i32))
+  "sceTextToSpeechSpeakImpl" :ret :i32 :args ((id :u32))
+  "sceTextToSpeechTermImpl" :ret :i32 :args ((id :u32)))
 
-(defhle-todo "libSceTextToSpeech2" "sceTextToSpeech2Cancel" "sceTextToSpeech2Close" "sceTextToSpeech2ConvertTextInt"
-  "sceTextToSpeech2GetAudioInt" "sceTextToSpeech2GetSpeechStatus" "sceTextToSpeech2GetSystemStatus"
-  "sceTextToSpeech2Initialize" "sceTextToSpeech2InitializeInt" "sceTextToSpeech2Open" "sceTextToSpeech2OpenInt"
-  "sceTextToSpeech2RegisterTextConversionItem" "sceTextToSpeech2Speak" "sceTextToSpeech2SynthesizeInt"
-  "sceTextToSpeech2Terminate")
+(defhle-todo "libSceTextToSpeech2"
+  "sceTextToSpeech2Cancel" :ret :i32 :args ()
+  "sceTextToSpeech2Close" :ret :i32 :args ()
+  "sceTextToSpeech2ConvertTextInt" :ret :i32 :args ()
+  "sceTextToSpeech2GetAudioInt" :ret :i32 :args ()
+  "sceTextToSpeech2GetSpeechStatus" :ret :i32 :args ((status :addr))
+  "sceTextToSpeech2GetSystemStatus" :ret :i32 :args ((status :addr))
+  "sceTextToSpeech2Initialize" :ret :i32 :args ((param :addr))
+  "sceTextToSpeech2InitializeInt" :ret :i32 :args ()
+  "sceTextToSpeech2Open" :ret :i32 :args ((parameter :addr))
+  "sceTextToSpeech2OpenInt" :ret :i32 :args ()
+  "sceTextToSpeech2RegisterTextConversionItem" :ret :i32 :args ()
+  "sceTextToSpeech2Speak" :ret :i32 :args ((parameter :addr))
+  "sceTextToSpeech2SynthesizeInt" :ret :i32 :args ()
+  "sceTextToSpeech2Terminate" :ret :i32 :args ())
 
-(defhle-todo "libSceUlt" "_sceUltConditionVariableCreate" "_sceUltConditionVariableOptParamInitialize" "_sceUltMutexCreate"
-  "_sceUltMutexOptParamInitialize" "_sceUltQueueCreate" "_sceUltQueueDataResourcePoolCreate"
-  "_sceUltQueueDataResourcePoolOptParamInitialize" "_sceUltQueueOptParamInitialize"
-  "_sceUltReaderWriterLockCreate" "_sceUltReaderWriterLockOptParamInitialize" "_sceUltSemaphoreCreate"
-  "_sceUltSemaphoreOptParamInitialize" "_sceUltUlthreadCreate" "_sceUltUlthreadOptParamInitialize"
-  "_sceUltUlthreadRuntimeCreate" "_sceUltUlthreadRuntimeOptParamInitialize"
-  "_sceUltWaitingQueueResourcePoolCreate" "_sceUltWaitingQueueResourcePoolOptParamInitialize"
-  "releaseUlthreadJoin" "sceUltAbstractThreadFactoryCreateThread" "sceUltAbstractThreadFactoryGetNumMaxThreads"
-  "sceUltAbstractThreadFactoryJoinThread" "sceUltConditionVariableCreate" "sceUltConditionVariableDestroy"
-  "sceUltConditionVariableOptParamInitialize" "sceUltConditionVariableSignal"
-  "sceUltConditionVariableSignalAll" "sceUltConditionVariableWait" "sceUltFinalize"
-  "sceUltGetConditionVariableInfo" "sceUltGetMutexInfo" "sceUltGetQueueDataResourcePoolInfo"
-  "sceUltGetQueueInfo" "sceUltGetReaderWriterLockInfo" "sceUltGetSemaphoreInfo" "sceUltGetUlthreadInfo"
-  "sceUltGetUlthreadRuntimeInfo" "sceUltGetWaitingQueueResourcePoolInfo" "sceUltInitialize"
-  "sceUltKernelThreadFactoryFinalize" "sceUltKernelThreadFactoryGetFactoryPointer"
-  "sceUltKernelThreadFactoryInitialize" "sceUltModuleFinalize" "sceUltModuleInitialize" "sceUltMutexCreate"
-  "sceUltMutexDestroy" "sceUltMutexLock" "sceUltMutexOptParamInitialize" "sceUltMutexTryLock"
-  "sceUltMutexUnlock" "sceUltQueueCreate" "sceUltQueueDataResourcePoolCreate"
-  "sceUltQueueDataResourcePoolDestroy" "sceUltQueueDataResourcePoolGetWorkAreaSize"
-  "sceUltQueueDataResourcePoolOptParamInitialize" "sceUltQueueDestroy" "sceUltQueueOptParamInitialize"
-  "sceUltQueuePop" "sceUltQueuePush" "sceUltQueueTryPop" "sceUltQueueTryPush" "sceUltReaderWriterLockCreate"
-  "sceUltReaderWriterLockDestroy" "sceUltReaderWriterLockLockRead" "sceUltReaderWriterLockLockWrite"
-  "sceUltReaderWriterLockOptParamInitialize" "sceUltReaderWriterLockTryLockRead"
-  "sceUltReaderWriterLockTryLockWrite" "sceUltReaderWriterLockUnlockRead" "sceUltReaderWriterLockUnlockWrite"
-  "sceUltSemaphoreAcquire" "sceUltSemaphoreCreate" "sceUltSemaphoreDestroy" "sceUltSemaphoreOptParamInitialize"
-  "sceUltSemaphoreRelease" "sceUltSemaphoreTryAcquire" "sceUltUlthreadCreate" "sceUltUlthreadExit"
-  "sceUltUlthreadFactoryFinalize" "sceUltUlthreadFactoryGetFactoryPointer"
-  "sceUltUlthreadFactoryGetWorkAreaSize" "sceUltUlthreadFactoryInitialize" "sceUltUlthreadGetSelf"
-  "sceUltUlthreadJoin" "sceUltUlthreadOptParamInitialize" "sceUltUlthreadRuntimeCreate"
-  "sceUltUlthreadRuntimeDestroy" "sceUltUlthreadRuntimeGetWorkAreaSize"
-  "sceUltUlthreadRuntimeOptParamInitialize" "sceUltUlthreadTryJoin" "sceUltUlthreadYield"
-  "sceUltWaitingQueueResourcePoolCreate" "sceUltWaitingQueueResourcePoolDestroy"
-  "sceUltWaitingQueueResourcePoolGetWorkAreaSize" "sceUltWaitingQueueResourcePoolOptParamInitialize"
+(defhle-todo "libSceUlt"
+  "_sceUltConditionVariableCreate" :ret :i32 :args ((condition :addr) (name-arg :addr) (mutex :addr) (opt-param :addr) (build-version :u32))
+  "_sceUltConditionVariableOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "_sceUltMutexCreate" :ret :i32 :args ((mutex :addr) (name-arg :addr) (waiting-queue-resource-pool :addr) (opt-param :addr))
+  "_sceUltMutexOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "_sceUltQueueCreate" :ret :i32 :args ((queue :addr) (name-arg :addr) (data-size :u64) (waiting-queue-resource-pool :addr) (queue-data-resource-pool :addr) (opt-param :addr))
+  "_sceUltQueueDataResourcePoolCreate" :ret :i32 :args ((pool :addr) (name-arg :addr) (num-data :u32) (data-size :u64) (num-queue-object :u32) (waiting-queue-resource-pool :addr) (work-area :addr) (opt-param :addr))
+  "_sceUltQueueDataResourcePoolOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "_sceUltQueueOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "_sceUltReaderWriterLockCreate" :ret :i32 :args ((rwlock :addr) (name-arg :addr) (waiting-queue-resource-pool :addr) (opt-param :addr) (build-version :u32))
+  "_sceUltReaderWriterLockOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "_sceUltSemaphoreCreate" :ret :i32 :args ((semaphore :addr) (name-arg :addr) (num-initial-resource :u32) (waiting-queue-resource-pool :addr) (opt-param :addr))
+  "_sceUltSemaphoreOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "_sceUltUlthreadCreate" :ret :i32 :args ((ulthread :addr) (name-arg :addr) (entry :addr) (arg :u64) (context :addr) (size-context :u64) (runtime :addr) (opt-param :addr))
+  "_sceUltUlthreadOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "_sceUltUlthreadRuntimeCreate" :ret :i32 :args ((runtime :addr) (name-arg :addr) (max-num-ulthread :u32) (num-worker-thread :u32) (work-area :addr) (opt-param :addr))
+  "_sceUltUlthreadRuntimeOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "_sceUltWaitingQueueResourcePoolCreate" :ret :i32 :args ((pool :addr) (name-arg :addr) (num-threads :u32) (num-sync-objects :u32) (work-area :addr) (opt-param :addr))
+  "_sceUltWaitingQueueResourcePoolOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "releaseUlthreadJoin"
+  "sceUltAbstractThreadFactoryCreateThread" :ret :i32 :args ()
+  "sceUltAbstractThreadFactoryGetNumMaxThreads" :ret :i32 :args ()
+  "sceUltAbstractThreadFactoryJoinThread" :ret :i32 :args ()
+  "sceUltConditionVariableCreate" :ret :i32 :args ((condition :addr) (name-arg :addr) (mutex :addr) (opt-param :addr) (build-version :u32))
+  "sceUltConditionVariableDestroy" :ret :i32 :args ((condition :addr))
+  "sceUltConditionVariableOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "sceUltConditionVariableSignal" :ret :i32 :args ((condition :addr))
+  "sceUltConditionVariableSignalAll" :ret :i32 :args ((condition-variable :addr))
+  "sceUltConditionVariableWait" :ret :i32 :args ((condition :addr))
+  "sceUltFinalize" :ret :i32 :args ()
+  "sceUltGetConditionVariableInfo" :ret :i32 :args ((object :addr) (info :addr) (waiting-threads :addr) (capacity :u32))
+  "sceUltGetMutexInfo" :ret :i32 :args ((object :addr) (info :addr) (waiting-threads :addr) (capacity :u32))
+  "sceUltGetQueueDataResourcePoolInfo" :ret :i32 :args ((object :addr) (info :addr))
+  "sceUltGetQueueInfo" :ret :i32 :args ((object :addr) (info :addr) (waiting-threads :addr) (capacity :u32))
+  "sceUltGetReaderWriterLockInfo" :ret :i32 :args ((object :addr) (info :addr) (waiting-threads :addr) (capacity :u32))
+  "sceUltGetSemaphoreInfo" :ret :i32 :args ((object :addr) (info :addr) (waiting-threads :addr) (capacity :u32))
+  "sceUltGetUlthreadInfo" :ret :i32 :args ((object :addr) (info :addr))
+  "sceUltGetUlthreadRuntimeInfo" :ret :i32 :args ((runtime :addr) (info :addr) (ulthreads :addr) (ulthread-capacity :u32) (worker-threads :addr) (worker-capacity :u32))
+  "sceUltGetWaitingQueueResourcePoolInfo" :ret :i32 :args ((object :addr) (info :addr))
+  "sceUltInitialize" :ret :i32 :args ()
+  "sceUltKernelThreadFactoryFinalize" :ret :i32 :args ()
+  "sceUltKernelThreadFactoryGetFactoryPointer" :ret :i32 :args ()
+  "sceUltKernelThreadFactoryInitialize" :ret :i32 :args ()
+  "sceUltModuleFinalize" :ret :i32 :args ()
+  "sceUltModuleInitialize" :ret :i32 :args ()
+  "sceUltMutexCreate" :ret :i32 :args ((mutex :addr) (name-arg :addr) (waiting-queue-resource-pool :addr) (opt-param :addr) (build-version :u32))
+  "sceUltMutexDestroy" :ret :i32 :args ((mutex :addr))
+  "sceUltMutexLock" :ret :i32 :args ((mutex :addr))
+  "sceUltMutexOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "sceUltMutexTryLock" :ret :i32 :args ((mutex :addr))
+  "sceUltMutexUnlock" :ret :i32 :args ((mutex :addr))
+  "sceUltQueueCreate" :ret :i32 :args ((queue :addr) (name-arg :addr) (data-size :u64) (waiting-queue-resource-pool :addr) (queue-data-resource-pool :addr) (opt-param :addr) (build-version :u32))
+  "sceUltQueueDataResourcePoolCreate" :ret :i32 :args ((pool :addr) (name-arg :addr) (num-data :u32) (data-size :u64) (num-queue-object :u32) (waiting-queue-resource-pool :addr) (work-area :addr) (opt-param :addr) (build-version :u32))
+  "sceUltQueueDataResourcePoolDestroy" :ret :i32 :args ((pool :addr))
+  "sceUltQueueDataResourcePoolGetWorkAreaSize" :ret :u64 :args ((num-data :u32) (data-size :u64) (num-queue-object :u32))
+  "sceUltQueueDataResourcePoolOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "sceUltQueueDestroy" :ret :i32 :args ((queue :addr))
+  "sceUltQueueOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "sceUltQueuePop" :ret :i32 :args ((queue :addr) (data :addr))
+  "sceUltQueuePush" :ret :i32 :args ((queue :addr) (data :addr))
+  "sceUltQueueTryPop" :ret :i32 :args ((queue :addr) (data :addr))
+  "sceUltQueueTryPush" :ret :i32 :args ((queue :addr) (data :addr))
+  "sceUltReaderWriterLockCreate" :ret :i32 :args ((rwlock :addr) (name-arg :addr) (waiting-queue-resource-pool :addr) (opt-param :addr) (build-version :u32))
+  "sceUltReaderWriterLockDestroy" :ret :i32 :args ((rwlock :addr))
+  "sceUltReaderWriterLockLockRead" :ret :i32 :args ((rwlock :addr))
+  "sceUltReaderWriterLockLockWrite" :ret :i32 :args ((rwlock :addr))
+  "sceUltReaderWriterLockOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "sceUltReaderWriterLockTryLockRead" :ret :i32 :args ((rwlock :addr))
+  "sceUltReaderWriterLockTryLockWrite" :ret :i32 :args ((rwlock :addr))
+  "sceUltReaderWriterLockUnlockRead" :ret :i32 :args ((rwlock :addr))
+  "sceUltReaderWriterLockUnlockWrite" :ret :i32 :args ((rwlock :addr))
+  "sceUltSemaphoreAcquire" :ret :i32 :args ((semaphore :addr) (num-resource :i32))
+  "sceUltSemaphoreCreate" :ret :i32 :args ((semaphore :addr) (name-arg :addr) (num-initial-resource :u32) (waiting-queue-resource-pool :addr) (opt-param :addr) (build-version :u32))
+  "sceUltSemaphoreDestroy" :ret :i32 :args ((semaphore :addr))
+  "sceUltSemaphoreOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "sceUltSemaphoreRelease" :ret :i32 :args ((semaphore :addr) (num-resource :i32))
+  "sceUltSemaphoreTryAcquire" :ret :i32 :args ((semaphore :addr) (num-resource :i32))
+  "sceUltUlthreadCreate" :ret :i32 :args ((ulthread :addr) (name-arg :addr) (entry :addr) (arg :u64) (context :addr) (size-context :u64) (runtime :addr) (opt-param :addr) (build-version :u32))
+  "sceUltUlthreadExit" :ret :i32 :args ((status :i32))
+  "sceUltUlthreadFactoryFinalize" :ret :i32 :args ()
+  "sceUltUlthreadFactoryGetFactoryPointer" :ret :i32 :args ()
+  "sceUltUlthreadFactoryGetWorkAreaSize" :ret :i32 :args ()
+  "sceUltUlthreadFactoryInitialize" :ret :i32 :args ()
+  "sceUltUlthreadGetSelf" :ret :i32 :args ((ulthread :addr))
+  "sceUltUlthreadJoin" :ret :i32 :args ((ulthread :addr) (status :addr))
+  "sceUltUlthreadOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "sceUltUlthreadRuntimeCreate" :ret :i32 :args ((runtime :addr) (name-arg :addr) (max-num-ulthread :u32) (num-worker-thread :u32) (work-area :addr) (opt-param :addr) (build-version :u32))
+  "sceUltUlthreadRuntimeDestroy" :ret :i32 :args ((runtime :addr))
+  "sceUltUlthreadRuntimeGetWorkAreaSize" :ret :u64 :args ((max-num-ulthread :u32) (num-worker-thread :u32))
+  "sceUltUlthreadRuntimeOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
+  "sceUltUlthreadTryJoin" :ret :i32 :args ((ulthread :addr) (status :addr))
+  "sceUltUlthreadYield" :ret :i32 :args ()
+  "sceUltWaitingQueueResourcePoolCreate" :ret :i32 :args ((pool :addr) (name-arg :addr) (num-threads :u32) (num-sync-objects :u32) (work-area :addr) (opt-param :addr) (build-version :u32))
+  "sceUltWaitingQueueResourcePoolDestroy" :ret :i32 :args ((pool :addr))
+  "sceUltWaitingQueueResourcePoolGetWorkAreaSize" :ret :u64 :args ((num-threads :u32) (num-sync-objects :u32))
+  "sceUltWaitingQueueResourcePoolOptParamInitialize" :ret :i32 :args ((opt-param :addr) (build-version :u32))
   "ulthreadRunner")
 
-(defhle-todo "libSceUsbStorage" "#267oD-IF+8k" "#96s31EeG0LM" "#AIyv-u-8w0s" "#FhdRv3K4EMQ" "#H6axEciG5Gw" "#IgVY6sHaVuE" "#O6+fXKZS62g"
-  "#OhsV6P0FD5A" "#PsB2k0hnCRo" "#W+CjjL0iEmU" "#W5e8Vxa9OCI" "#W6xoHROgu6w" "#XMDFDnkOilA" "#d5QHvMfsCx0"
-  "#dVQFgpSzA2I" "#jjKZ79juYfE" "#jl++fwrnXXI" "#jpS2TJZhsRU" "#jqw6RT84rQI" "#kzxjYuKrhv0" "#rZgSodboauI"
-  "#uXZqnG02MiM" "#yct-absP9LM" "Monitor" "sceUsbStorageCheckSystemDefaultMountPoint"
-  "sceUsbStorageClearFakeMapLockForDebug" "sceUsbStorageClearFakeWriteProtection" "sceUsbStorageGetDeviceInfo"
-  "sceUsbStorageGetDeviceList" "sceUsbStorageGetMountPointOfShellCore" "sceUsbStorageGetdentsClose"
-  "sceUsbStorageGetdentsOpen" "sceUsbStorageGetdentsRead" "sceUsbStorageInit" "sceUsbStorageIsExist"
-  "sceUsbStorageRegisterCallback" "sceUsbStorageRegisterCallbackForMapAvailable"
-  "sceUsbStorageRegisterCallbackForMapUnavailable" "sceUsbStorageRequestMap" "sceUsbStorageRequestMapWSB"
-  "sceUsbStorageRequestUnmap" "sceUsbStorageSetFakeMapLockForDebug" "sceUsbStorageSetFakeWriteProtection"
-  "sceUsbStorageTerm" "sceUsbStorageUnregisterCallback" "sceUsbStorageUnregisterCallbackForMapAvailable"
-  "sceUsbStorageUnregisterCallbackForMapUnavailable")
+(defhle-todo "libSceUsbStorage"
+  "#267oD-IF+8k" :ret :i32 :args ()
+  "#96s31EeG0LM" :ret :i32 :args ()
+  "#AIyv-u-8w0s" :ret :i32 :args ()
+  "#FhdRv3K4EMQ" :ret :i32 :args ()
+  "#H6axEciG5Gw" :ret :i32 :args ()
+  "#IgVY6sHaVuE" :ret :i32 :args ()
+  "#O6+fXKZS62g" :ret :i32 :args ()
+  "#OhsV6P0FD5A" :ret :i32 :args ()
+  "#PsB2k0hnCRo" :ret :i32 :args ()
+  "#W+CjjL0iEmU" :ret :i32 :args ()
+  "#W5e8Vxa9OCI" :ret :i32 :args ()
+  "#W6xoHROgu6w" :ret :i32 :args ()
+  "#XMDFDnkOilA" :ret :i32 :args ()
+  "#d5QHvMfsCx0" :ret :i32 :args ()
+  "#dVQFgpSzA2I" :ret :i32 :args ()
+  "#jjKZ79juYfE" :ret :i32 :args ()
+  "#jl++fwrnXXI" :ret :i32 :args ()
+  "#jpS2TJZhsRU" :ret :i32 :args ()
+  "#jqw6RT84rQI" :ret :i32 :args ()
+  "#kzxjYuKrhv0" :ret :i32 :args ()
+  "#rZgSodboauI" :ret :i32 :args ()
+  "#uXZqnG02MiM" :ret :i32 :args ()
+  "#yct-absP9LM" :ret :i32 :args ()
+  "Monitor"
+  "sceUsbStorageCheckSystemDefaultMountPoint" :ret :i32 :args ()
+  "sceUsbStorageClearFakeMapLockForDebug" :ret :i32 :args ()
+  "sceUsbStorageClearFakeWriteProtection" :ret :i32 :args ()
+  "sceUsbStorageGetDeviceInfo" :ret :i32 :args ((device :u32) (info :addr))
+  "sceUsbStorageGetDeviceList" :ret :i32 :args ((devices :addr) (count :addr))
+  "sceUsbStorageGetMountPointOfShellCore" :ret :i32 :args ((device :u32) (mount-point :addr))
+  "sceUsbStorageGetdentsClose" :ret :i32 :args ((fd :i32))
+  "sceUsbStorageGetdentsOpen" :ret :i32 :args ((device :u32) (fd :addr) (buffer-size :addr))
+  "sceUsbStorageGetdentsRead" :ret :i32 :args ((fd :i32) (buffer :addr) (buffer-size :u64) (bytes-read :addr))
+  "sceUsbStorageInit" :ret :i32 :args ((attr :addr))
+  "sceUsbStorageIsExist" :ret :bool :args ((device :u32) (directory :addr) (exists :addr))
+  "sceUsbStorageRegisterCallback" :ret :i32 :args ((event-type :i32) (callback :addr) (arg :addr))
+  "sceUsbStorageRegisterCallbackForMapAvailable" :ret :i32 :args ((device :u32) (directory :addr) (callback :addr) (arg :addr))
+  "sceUsbStorageRegisterCallbackForMapUnavailable" :ret :i32 :args ((device :u32) (directory :addr) (callback :addr) (arg :addr))
+  "sceUsbStorageRequestMap" :ret :i32 :args ((device :u32) (directory :addr) (flags :i32) (volume-size :u64) (mount-point :addr) (mount-id :addr))
+  "sceUsbStorageRequestMapWSB" :ret :i32 :args ((device :u32) (subpath :addr) (flags :i32) (unknown :i32) (mount-path :addr) (status :addr))
+  "sceUsbStorageRequestUnmap" :ret :i32 :args ((device :u32) (directory :addr))
+  "sceUsbStorageSetFakeMapLockForDebug" :ret :i32 :args ()
+  "sceUsbStorageSetFakeWriteProtection" :ret :i32 :args ()
+  "sceUsbStorageTerm" :ret :i32 :args ()
+  "sceUsbStorageUnregisterCallback" :ret :i32 :args ((event-type :i32) (callback :addr))
+  "sceUsbStorageUnregisterCallbackForMapAvailable" :ret :i32 :args ((device :u32) (directory :addr) (callback :addr))
+  "sceUsbStorageUnregisterCallbackForMapUnavailable" :ret :i32 :args ((device :u32) (directory :addr) (callback :addr)))
 
-(defhle-todo "libSceUsbStorageDialog" "sceUsbStorageDialogClose" "sceUsbStorageDialogGetResult" "sceUsbStorageDialogGetStatus"
-  "sceUsbStorageDialogInitialize" "sceUsbStorageDialogOpen" "sceUsbStorageDialogTerminate"
-  "sceUsbStorageDialogUpdateStatus")
+(defhle-todo "libSceUsbStorageDialog"
+  "sceUsbStorageDialogClose" :ret :i32 :args ()
+  "sceUsbStorageDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceUsbStorageDialogGetStatus" :ret :i32 :args ()
+  "sceUsbStorageDialogInitialize" :ret :i32 :args ()
+  "sceUsbStorageDialogOpen" :ret :i32 :args ((param :addr))
+  "sceUsbStorageDialogTerminate" :ret :i32 :args ()
+  "sceUsbStorageDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceUsbd" "sceUsbdAllocTransfer" "sceUsbdAttachKernelDriver" "sceUsbdBulkTransfer" "sceUsbdCancelTransfer"
-  "sceUsbdCheckConnected" "sceUsbdClaimInterface" "sceUsbdClearHalt" "sceUsbdClose" "sceUsbdControlTransfer"
-  "sceUsbdControlTransferGetData" "sceUsbdControlTransferGetSetup" "sceUsbdDetachKernelDriver"
-  "sceUsbdEventHandlerActive" "sceUsbdEventHandlingOk" "sceUsbdExit" "sceUsbdFillBulkTransfer"
-  "sceUsbdFillControlSetup" "sceUsbdFillControlTransfer" "sceUsbdFillInterruptTransfer"
-  "sceUsbdFillIsoTransfer" "sceUsbdFreeConfigDescriptor" "sceUsbdFreeDeviceList" "sceUsbdFreeTransfer"
-  "sceUsbdGetActiveConfigDescriptor" "sceUsbdGetBusNumber" "sceUsbdGetConfigDescriptor"
-  "sceUsbdGetConfigDescriptorByValue" "sceUsbdGetConfiguration" "sceUsbdGetDescriptor" "sceUsbdGetDevice"
-  "sceUsbdGetDeviceAddress" "sceUsbdGetDeviceDescriptor" "sceUsbdGetDeviceList" "sceUsbdGetDeviceSpeed"
-  "sceUsbdGetIsoPacketBuffer" "sceUsbdGetMaxIsoPacketSize" "sceUsbdGetMaxPacketSize"
-  "sceUsbdGetStringDescriptor" "sceUsbdGetStringDescriptorAscii" "sceUsbdHandleEvents"
-  "sceUsbdHandleEventsLocked" "sceUsbdHandleEventsTimeout" "sceUsbdInit" "sceUsbdInterruptTransfer"
-  "sceUsbdKernelDriverActive" "sceUsbdLockEventWaiters" "sceUsbdLockEvents" "sceUsbdOpen"
-  "sceUsbdOpenDeviceWithVidPid" "sceUsbdRefDevice" "sceUsbdReleaseInterface" "sceUsbdResetDevice"
-  "sceUsbdSetConfiguration" "sceUsbdSetInterfaceAltSetting" "sceUsbdSetIsoPacketLengths"
-  "sceUsbdSubmitTransfer" "sceUsbdTryLockEvents" "sceUsbdUnlockEventWaiters" "sceUsbdUnlockEvents"
-  "sceUsbdUnrefDevice" "sceUsbdWaitForEvent")
+(defhle-todo "libSceUsbd"
+  "sceUsbdAllocTransfer" :ret :addr :args ((iso-packets :i32))
+  "sceUsbdAttachKernelDriver" :ret :i32 :args ((device-handle :addr) (interface-number :i32))
+  "sceUsbdBulkTransfer" :ret :i32 :args ((device-handle :addr) (endpoint :u8) (data :addr) (length :i32) (transferred :addr) (timeout :u32))
+  "sceUsbdCancelTransfer" :ret :i32 :args ((transfer :addr))
+  "sceUsbdCheckConnected" :ret :i32 :args ((device-handle :addr))
+  "sceUsbdClaimInterface" :ret :i32 :args ((device-handle :addr) (interface-number :i32))
+  "sceUsbdClearHalt" :ret :i32 :args ((device-handle :addr) (endpoint :u8))
+  "sceUsbdClose" :ret :void :args ((device-handle :addr))
+  "sceUsbdControlTransfer" :ret :i32 :args ((device-handle :addr) (request-type :u8) (request :u8) (value :u16) (index :u16) (data :addr) (length :u16) (timeout :u32))
+  "sceUsbdControlTransferGetData" :ret :addr :args ((transfer :addr))
+  "sceUsbdControlTransferGetSetup" :ret :addr :args ((transfer :addr))
+  "sceUsbdDetachKernelDriver" :ret :i32 :args ((device-handle :addr) (interface-number :i32))
+  "sceUsbdEventHandlerActive" :ret :i32 :args ()
+  "sceUsbdEventHandlingOk" :ret :i32 :args ()
+  "sceUsbdExit" :ret :void :args ()
+  "sceUsbdFillBulkTransfer" :ret :void :args ((transfer :addr) (device-handle :addr) (endpoint :u8) (buffer :addr) (length :i32) (callback :addr) (user-data :addr) (timeout :u32))
+  "sceUsbdFillControlSetup" :ret :void :args ((buffer :addr) (request-type :u8) (request :u8) (value :u16) (index :u16) (length :u16))
+  "sceUsbdFillControlTransfer" :ret :void :args ((transfer :addr) (device-handle :addr) (buffer :addr) (callback :addr) (user-data :addr) (timeout :u32))
+  "sceUsbdFillInterruptTransfer" :ret :void :args ((transfer :addr) (device-handle :addr) (endpoint :u8) (buffer :addr) (length :i32) (callback :addr) (user-data :addr) (timeout :u32))
+  "sceUsbdFillIsoTransfer" :ret :void :args ((transfer :addr) (device-handle :addr) (endpoint :u8) (buffer :addr) (length :i32) (num-iso-packets :i32) (callback :addr) (user-data :addr) (timeout :u32))
+  "sceUsbdFreeConfigDescriptor" :ret :void :args ((config :addr))
+  "sceUsbdFreeDeviceList" :ret :void :args ((list :addr) (unref-devices :i32))
+  "sceUsbdFreeTransfer" :ret :void :args ((transfer :addr))
+  "sceUsbdGetActiveConfigDescriptor" :ret :i32 :args ((device :addr) (config :addr))
+  "sceUsbdGetBusNumber" :ret :u8 :args ((device :addr))
+  "sceUsbdGetConfigDescriptor" :ret :i32 :args ((device :addr) (config-index :u8) (config :addr))
+  "sceUsbdGetConfigDescriptorByValue" :ret :i32 :args ((device :addr) (configuration-value :u8) (config :addr))
+  "sceUsbdGetConfiguration" :ret :i32 :args ((device-handle :addr) (configuration :addr))
+  "sceUsbdGetDescriptor" :ret :i32 :args ((device-handle :addr) (descriptor-type :u8) (descriptor-index :u8) (data :addr) (length :i32))
+  "sceUsbdGetDevice" :ret :addr :args ((device-handle :addr))
+  "sceUsbdGetDeviceAddress" :ret :u8 :args ((device :addr))
+  "sceUsbdGetDeviceDescriptor" :ret :i32 :args ((device :addr) (descriptor :addr))
+  "sceUsbdGetDeviceList" :ret :i64 :args ((list :addr))
+  "sceUsbdGetDeviceSpeed" :ret :i32 :args ((device :addr))
+  "sceUsbdGetIsoPacketBuffer" :ret :addr :args ((transfer :addr) (packet :u32))
+  "sceUsbdGetMaxIsoPacketSize" :ret :i32 :args ((device :addr) (endpoint :u8))
+  "sceUsbdGetMaxPacketSize" :ret :i32 :args ((device :addr) (endpoint :u8))
+  "sceUsbdGetStringDescriptor" :ret :i32 :args ((device-handle :addr) (descriptor-index :u8) (language-id :u16) (data :addr) (length :i32))
+  "sceUsbdGetStringDescriptorAscii" :ret :i32 :args ((device-handle :addr) (descriptor-index :u8) (data :addr) (length :i32))
+  "sceUsbdHandleEvents" :ret :i32 :args ()
+  "sceUsbdHandleEventsLocked" :ret :i32 :args ((timeout :addr))
+  "sceUsbdHandleEventsTimeout" :ret :i32 :args ((timeout :addr))
+  "sceUsbdInit" :ret :i32 :args ()
+  "sceUsbdInterruptTransfer" :ret :i32 :args ((device-handle :addr) (endpoint :u8) (data :addr) (length :i32) (transferred :addr) (timeout :u32))
+  "sceUsbdKernelDriverActive" :ret :i32 :args ((device-handle :addr) (interface-number :i32))
+  "sceUsbdLockEventWaiters" :ret :void :args ()
+  "sceUsbdLockEvents" :ret :void :args ()
+  "sceUsbdOpen" :ret :i32 :args ((device :addr) (device-handle :addr))
+  "sceUsbdOpenDeviceWithVidPid" :ret :addr :args ((vendor-id :u16) (product-id :u16))
+  "sceUsbdRefDevice" :ret :addr :args ((device :addr))
+  "sceUsbdReleaseInterface" :ret :i32 :args ((device-handle :addr) (interface-number :i32))
+  "sceUsbdResetDevice" :ret :i32 :args ((device-handle :addr))
+  "sceUsbdSetConfiguration" :ret :i32 :args ((device-handle :addr) (configuration :i32))
+  "sceUsbdSetInterfaceAltSetting" :ret :i32 :args ((device-handle :addr) (interface-number :i32) (alternate-setting :i32))
+  "sceUsbdSetIsoPacketLengths" :ret :void :args ((transfer :addr) (length :u32))
+  "sceUsbdSubmitTransfer" :ret :i32 :args ((transfer :addr))
+  "sceUsbdTryLockEvents" :ret :i32 :args ()
+  "sceUsbdUnlockEventWaiters" :ret :void :args ()
+  "sceUsbdUnlockEvents" :ret :void :args ()
+  "sceUsbdUnrefDevice" :ret :void :args ((device :addr))
+  "sceUsbdWaitForEvent" :ret :i32 :args ((timeout :addr)))
 
-(defhle-todo "libSceVideoOut" "#+ZuoGRI+U-g" "#-5AIEU9+11g" "#-7inAKRfvfE" "#0y3VgFMy99k" "#1r0tse0IXgU" "#24GHCH4jyzU" "#32RkOEsOvQE"
-  "#3xrSV8U0Hsg" "#7ZOVeum-aAg" "#8nnuVJFfTaM" "#96hq3WwT3DE" "#99wK8O6hGtY" "#9ho7J3ihMlg" "#9jqDAT2tPAg"
-  "#B8siTU85n8M" "#BIfepC2zRH4" "#DFNafp+tWs8" "#Ek7XQBAkFYA" "#F3cj7Bea07w" "#G0FPxnpizUc" "#IQMqDChUkMM"
-  "#IkyDS23qu4g" "#InORxXcUzR8" "#JDjWoYVTvdk" "#Ji+6MtHGDHU" "#JpVPYbAVxRQ" "#KEOpdUvfQHQ" "#LMgBlt8J+8A"
-  "#M4lTPTxoeN0" "#MuM1bZDAvV8" "#N0AyfJuu8-w" "#NyVCSlocu3k" "#OWn+sZtXKbg" "#P5a32OulZQk" "#P96+z-0vEqs"
-  "#QLfXO66LPcI" "#RGGakYPkFIo" "#UW7CnswVJFQ" "#VKBIGfxIuAA" "#Wu+K43K3ToE" "#XGIE4BsuS6A" "#aB6EqO5VB38"
-  "#d7eh3psk1J8" "#fWJeR0LHh1s" "#gQwfLPPIZQ8" "#iUybgvm4EPM" "#koLWa3yaO-8" "#l-NHggThj7U" "#nrZ1di4tauc"
-  "#oNJ4gsibB6c" "#pTxsULu4Nh0" "#q9HFykGcuWU" "#qWRDqFaC9GE" "#rJmjlPlreu4" "#spvjek0G4es" "#tHObJYt1qSM"
-  "#udcfTO7aAyM" "#v9gmbZSAovI" "#vXMpe7Murfc" "#wKJpFhCTrX0" "#wZI4fmUJMlw" "#xqlbOlrMbBs" "#yGMBA0AKcgQ"
-  "#yoK0AjkkBkI" "#ys239q8VgXY" "sceDbgVideoOutAddOutputModeVr60Privilege" "sceVideoOutAddBuffer"
-  "sceVideoOutAddBuffer4k2kPrivilege" "sceVideoOutAddBufferAnisoPrivilege"
-  "sceVideoOutAddBufferAttributeOption" "sceVideoOutAddBufferHdrPrivilege" "sceVideoOutAddBufferYccPrivilege"
-  "sceVideoOutAddDisplayPositionEvent" "sceVideoOutAddDriver" "sceVideoOutAddOutputModeEvent"
-  "sceVideoOutAddPreVblankStartEvent" "sceVideoOutAddS3dHmdPrivilege" "sceVideoOutAddSetModeEvent"
-  "sceVideoOutAddStereoBuffer" "sceVideoOutAddVrrActiveStatusEvent" "sceVideoOutAddVrrStatusFlagsPrivilege"
-  "sceVideoOutAdjustColor2_" "sceVideoOutAdjustColorSpaceConversion" "sceVideoOutAdjustColorSpaceConversion_"
-  "sceVideoOutAdjustColor_" "sceVideoOutAllowOutputResolutionWqhdDetection" "sceVideoOutClearFlipMaster"
-  "sceVideoOutClearVrrMaster" "sceVideoOutColorSettingsSetGamma_"
-  "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion"
-  "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion_"
-  "sceVideoOutColorSpaceConversionSettingsSetSdrToHdrConversion"
-  "sceVideoOutColorSpaceConversionSettingsSetSdrToHdrConversion_" "sceVideoOutConfigureLayout"
-  "sceVideoOutConfigureOptionsInitialize_" "sceVideoOutConfigureOutputEx"
-  "sceVideoOutConfigureOutputModeExSubmitDoneUnsafe_" "sceVideoOutConfigureOutputModeEx_"
-  "sceVideoOutControlHdcpEncryption" "sceVideoOutCursorDisable" "sceVideoOutCursorEnable"
-  "sceVideoOutCursorIsUpdatePending" "sceVideoOutCursorSet2xMagnify" "sceVideoOutCursorSetHotSpot"
-  "sceVideoOutCursorSetImageAddress" "sceVideoOutCursorSetPosition" "sceVideoOutCursorSetPositionStereo"
-  "sceVideoOutCurveSamplePointsCalc_" "sceVideoOutDebugAddVrrPrivilege" "sceVideoOutDebugBlankPipe"
-  "sceVideoOutDebugLatencyMeasureGetLatestLatency" "sceVideoOutDebugReadCrc" "sceVideoOutDebugSetDrr"
-  "sceVideoOutDebugSetGlobalAlpha" "sceVideoOutDebugTriggerRefresh" "sceVideoOutDeleteDisplayPositionEvent"
-  "sceVideoOutDeleteDriver" "sceVideoOutDeleteOutputModeEvent" "sceVideoOutDeletePreVblankStartEvent"
-  "sceVideoOutDeleteSetModeEvent" "sceVideoOutDeleteVrrActiveStatusEvent" "sceVideoOutDriverAddEvent"
-  "sceVideoOutDriverDecrementBufferLabel" "sceVideoOutDriverDeleteEvent"
-  "sceVideoOutDriverGetBufferLabelAddress" "sceVideoOutDriverGetEopHandle"
-  "sceVideoOutDriverGetFinishedEopHandle" "sceVideoOutDriverGetLatestEopHandle"
-  "sceVideoOutDriverIncrementBufferLabel" "sceVideoOutDriverResetBufferLabel" "sceVideoOutDriverTriggerEvent"
-  "sceVideoOutGetBufferInformation" "sceVideoOutGetCoredumpOutputMode" "sceVideoOutGetCurrentOutputMode_"
-  "sceVideoOutGetDeviceCapabilityInfo_" "sceVideoOutGetDeviceInfoExOts_" "sceVideoOutGetDeviceInfoEx_"
-  "sceVideoOutGetFlipStatusNative" "sceVideoOutGetHandleByBus" "sceVideoOutGetHdmiKsvList_"
-  "sceVideoOutGetHdmiMonitorInfoNoMask_" "sceVideoOutGetHdmiMonitorInfo_" "sceVideoOutGetHdmiRawEdid_"
-  "sceVideoOutGetMonitorInfo" "sceVideoOutGetOutputStatusEx" "sceVideoOutGetOutputStatusWithVrr"
-  "sceVideoOutGetPipelineStatus" "sceVideoOutGetPortStatusInfo" "sceVideoOutGetPortStatusInfoByBusSpecifier_"
-  "sceVideoOutGetPortStatusInfo_" "sceVideoOutGetStatusForWebcore" "sceVideoOutGetVideoOutModeByBusSpecifier_"
-  "sceVideoOutHdmiMonitorInfoIsSupportedHdcpVersion" "sceVideoOutHdmiMonitorInfoIsSupportedVideoOutMode_"
-  "sceVideoOutInitializeOutputOptions" "sceVideoOutLatencyControlWaitBeforeInput"
-  "sceVideoOutLatencyMeasureSetStartPoint" "sceVideoOutLatencyMeasureSetStartPointAuto" "sceVideoOutLockBuffer"
-  "sceVideoOutPostProcessorAddCallback" "sceVideoOutPostProcessorRemoveCallback" "sceVideoOutRazorAddCallback"
-  "sceVideoOutRazorRecallCallbacks" "sceVideoOutRazorRemoveCallback" "sceVideoOutRegisterBufferAttribute"
-  "sceVideoOutRegisterStereoBuffers" "sceVideoOutRemoveBuffer" "sceVideoOutRemoveBufferAttributeOption"
-  "sceVideoOutSetAlphaControl" "sceVideoOutSetBlankAfterResume" "sceVideoOutSetConfigurationMode"
-  "sceVideoOutSetContentDynamicRange" "sceVideoOutSetContentType" "sceVideoOutSetDisplayEventPosition"
-  "sceVideoOutSetDrrMonitorCapability" "sceVideoOutSetFlipMaster" "sceVideoOutSetGamutMetadata_"
-  "sceVideoOutSetGlobalAlpha" "sceVideoOutSetGlobalBlendSpace" "sceVideoOutSetToneMap_"
-  "sceVideoOutSetVrrMaster" "sceVideoOutSubmitChangeBufferAttribute" "sceVideoOutSubmitEopFlip"
-  "sceVideoOutSysAddFlipEvent" "sceVideoOutSysAddSetModeEvent" "sceVideoOutSysAddSetModeEvent2"
-  "sceVideoOutSysAddVblankEvent" "sceVideoOutSysAddVblankEvent2" "sceVideoOutSysChangePipelineLayout"
-  "sceVideoOutSysClose" "sceVideoOutSysConfigureLayout" "sceVideoOutSysConfigureOutput"
-  "sceVideoOutSysConfigureOutputMode" "sceVideoOutSysCursorDisable" "sceVideoOutSysCursorEnable"
-  "sceVideoOutSysCursorIsUpdatePending" "sceVideoOutSysCursorObtain" "sceVideoOutSysCursorRelease"
-  "sceVideoOutSysCursorSetPosition" "sceVideoOutSysCursorSetSize" "sceVideoOutSysDeleteFlipEvent"
-  "sceVideoOutSysDeleteVblankEvent" "sceVideoOutSysDeleteVblankEvent2" "sceVideoOutSysFloatPort"
-  "sceVideoOutSysGetBus" "sceVideoOutSysGetColorConversionStatus" "sceVideoOutSysGetCurrentOutputMode"
-  "sceVideoOutSysGetCursorInfo" "sceVideoOutSysGetDeviceInfo" "sceVideoOutSysGetFlipStatus"
-  "sceVideoOutSysGetKsvList" "sceVideoOutSysGetMonitorInfo" "sceVideoOutSysGetMonitorInfo_"
-  "sceVideoOutSysGetOutputStatus" "sceVideoOutSysGetOutputStatusEx" "sceVideoOutSysGetPipelineStatus"
-  "sceVideoOutSysGetResolutionStatus" "sceVideoOutSysGetResolutionStatus2" "sceVideoOutSysGetVblankStatus"
-  "sceVideoOutSysGetVblankStatus2" "sceVideoOutSysGetVideoOutModeByBusSpecifier"
-  "sceVideoOutSysHdmiMonitorInfoIsMorpheus" "sceVideoOutSysInitMode" "sceVideoOutSysIsModeS3d"
-  "sceVideoOutSysIsOutputSupported" "sceVideoOutSysIsSupportedByMonitorInfo_" "sceVideoOutSysIsUserStatusHdr"
-  "sceVideoOutSysIsUserStatusSystemDefault" "sceVideoOutSysIsUserStatusVr"
-  "sceVideoOutSysLatencyMeasureGetLatestLatency" "sceVideoOutSysModeIsHdr" "sceVideoOutSysModeIsSystemDefault"
-  "sceVideoOutSysModeIsVr" "sceVideoOutSysModeIsVrLegacy" "sceVideoOutSysModeIsVrNative"
-  "sceVideoOutSysOpenInternal" "sceVideoOutSysOpenPostProcessor" "sceVideoOutSysOpenVrNative"
-  "sceVideoOutSysReadCrc" "sceVideoOutSysReadCrc64" "sceVideoOutSysResetAtGpuReset"
-  "sceVideoOutSysSetBusTransfer" "sceVideoOutSysSetColorMode" "sceVideoOutSysSetDcePipeMode"
-  "sceVideoOutSysSetDimmer" "sceVideoOutSysSetDimmer2" "sceVideoOutSysSetDrrPeg"
-  "sceVideoOutSysSetDrrPegRefreshRate" "sceVideoOutSysSetHdcpEncryption" "sceVideoOutSysSetHdrMetadata"
-  "sceVideoOutSysSetOverscanRatio" "sceVideoOutSysSetVrrSetting" "sceVideoOutSysUpdateDisplayParameter"
-  "sceVideoOutSysUpdatePrivilege" "sceVideoOutSysUpdateRenderingMode" "sceVideoOutUnlockBuffer"
-  "sceVideoOutUnregisterBufferAttribute")
+(defhle-todo "libSceVideoOut"
+  "#+ZuoGRI+U-g" :ret :i32 :args ()
+  "#-5AIEU9+11g" :ret :i32 :args ()
+  "#-7inAKRfvfE" :ret :i32 :args ()
+  "#0y3VgFMy99k" :ret :i32 :args ()
+  "#1r0tse0IXgU" :ret :i32 :args ()
+  "#24GHCH4jyzU" :ret :i32 :args ()
+  "#32RkOEsOvQE" :ret :i32 :args ()
+  "#3xrSV8U0Hsg" :ret :i32 :args ()
+  "#7ZOVeum-aAg" :ret :i32 :args ()
+  "#8nnuVJFfTaM" :ret :i32 :args ()
+  "#96hq3WwT3DE" :ret :i32 :args ()
+  "#99wK8O6hGtY" :ret :i32 :args ()
+  "#9ho7J3ihMlg" :ret :i32 :args ()
+  "#9jqDAT2tPAg" :ret :i32 :args ()
+  "#B8siTU85n8M" :ret :i32 :args ()
+  "#BIfepC2zRH4" :ret :i32 :args ()
+  "#DFNafp+tWs8" :ret :i32 :args ()
+  "#Ek7XQBAkFYA" :ret :i32 :args ()
+  "#F3cj7Bea07w" :ret :i32 :args ()
+  "#G0FPxnpizUc" :ret :i32 :args ()
+  "#IQMqDChUkMM" :ret :i32 :args ()
+  "#IkyDS23qu4g" :ret :i32 :args ()
+  "#InORxXcUzR8" :ret :i32 :args ()
+  "#JDjWoYVTvdk" :ret :i32 :args ()
+  "#Ji+6MtHGDHU" :ret :i32 :args ()
+  "#JpVPYbAVxRQ" :ret :i32 :args ()
+  "#KEOpdUvfQHQ" :ret :i32 :args ()
+  "#LMgBlt8J+8A" :ret :i32 :args ()
+  "#M4lTPTxoeN0" :ret :i32 :args ()
+  "#MuM1bZDAvV8" :ret :i32 :args ()
+  "#N0AyfJuu8-w" :ret :i32 :args ()
+  "#NyVCSlocu3k" :ret :i32 :args ()
+  "#OWn+sZtXKbg" :ret :i32 :args ()
+  "#P5a32OulZQk" :ret :i32 :args ()
+  "#P96+z-0vEqs" :ret :i32 :args ()
+  "#QLfXO66LPcI" :ret :i32 :args ()
+  "#RGGakYPkFIo" :ret :i32 :args ()
+  "#UW7CnswVJFQ" :ret :i32 :args ()
+  "#VKBIGfxIuAA" :ret :i32 :args ()
+  "#Wu+K43K3ToE" :ret :i32 :args ()
+  "#XGIE4BsuS6A" :ret :i32 :args ()
+  "#aB6EqO5VB38" :ret :i32 :args ()
+  "#d7eh3psk1J8" :ret :i32 :args ()
+  "#fWJeR0LHh1s" :ret :i32 :args ()
+  "#gQwfLPPIZQ8" :ret :i32 :args ()
+  "#iUybgvm4EPM" :ret :i32 :args ()
+  "#koLWa3yaO-8" :ret :i32 :args ()
+  "#l-NHggThj7U" :ret :i32 :args ()
+  "#nrZ1di4tauc" :ret :i32 :args ()
+  "#oNJ4gsibB6c" :ret :i32 :args ()
+  "#pTxsULu4Nh0" :ret :i32 :args ()
+  "#q9HFykGcuWU" :ret :i32 :args ()
+  "#qWRDqFaC9GE" :ret :i32 :args ()
+  "#rJmjlPlreu4" :ret :i32 :args ()
+  "#spvjek0G4es" :ret :i32 :args ()
+  "#tHObJYt1qSM" :ret :i32 :args ()
+  "#udcfTO7aAyM" :ret :i32 :args ()
+  "#v9gmbZSAovI" :ret :i32 :args ()
+  "#vXMpe7Murfc" :ret :i32 :args ()
+  "#wKJpFhCTrX0" :ret :i32 :args ()
+  "#wZI4fmUJMlw" :ret :i32 :args ()
+  "#xqlbOlrMbBs" :ret :i32 :args ()
+  "#yGMBA0AKcgQ" :ret :i32 :args ()
+  "#yoK0AjkkBkI" :ret :i32 :args ()
+  "#ys239q8VgXY" :ret :i32 :args ()
+  "sceDbgVideoOutAddOutputModeVr60Privilege" :ret :i32 :args ()
+  "sceVideoOutAddBuffer" :ret :i32 :args ()
+  "sceVideoOutAddBuffer4k2kPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddBufferAnisoPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddBufferAttributeOption" :ret :void :args ((attribute :addr) (option :u64))
+  "sceVideoOutAddBufferHdrPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddBufferYccPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddDisplayPositionEvent" :ret :i32 :args ((eq :i64) (handle :i32) (udata :addr))
+  "sceVideoOutAddDriver" :ret :i32 :args ()
+  "sceVideoOutAddOutputModeEvent" :ret :i32 :args ((eq :i64) (handle :i32) (udata :addr))
+  "sceVideoOutAddPreVblankStartEvent" :ret :i32 :args ((eq :i64) (handle :i32) (udata :addr))
+  "sceVideoOutAddS3dHmdPrivilege" :ret :i32 :args ()
+  "sceVideoOutAddSetModeEvent" :ret :i32 :args ((eq :i64) (handle :i32) (udata :addr))
+  "sceVideoOutAddStereoBuffer" :ret :i32 :args ()
+  "sceVideoOutAddVrrActiveStatusEvent" :ret :i32 :args ((eq :i64) (handle :i32) (udata :addr))
+  "sceVideoOutAddVrrStatusFlagsPrivilege" :ret :i32 :args ()
+  "sceVideoOutAdjustColor2_" :ret :i32 :args ()
+  "sceVideoOutAdjustColorSpaceConversion" :ret :i32 :args ((handle :i32) (settings :addr))
+  "sceVideoOutAdjustColorSpaceConversion_" :ret :i32 :args ((handle :i32) (settings :addr) (settings-size :u32))
+  "sceVideoOutAdjustColor_" :ret :i32 :args ((handle :i32) (settings :addr) (settings-size :u32))
+  "sceVideoOutAllowOutputResolutionWqhdDetection" :ret :i32 :args ((handle :i32))
+  "sceVideoOutClearFlipMaster" :ret :i32 :args ((handle :i32))
+  "sceVideoOutClearVrrMaster" :ret :i32 :args ()
+  "sceVideoOutColorSettingsSetGamma_" :ret :i32 :args ((settings :addr) (gamma :f32) (settings-size :u32))
+  "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion" :ret :i32 :args ((settings :addr))
+  "sceVideoOutColorSpaceConversionSettingsSetDefaultSdrToHdrConversion_" :ret :i32 :args ((settings :addr) (settings-size :u32))
+  "sceVideoOutColorSpaceConversionSettingsSetSdrToHdrConversion" :ret :i32 :args ((settings :addr) (luma-scale :f32) (option :u32))
+  "sceVideoOutColorSpaceConversionSettingsSetSdrToHdrConversion_" :ret :i32 :args ((settings :addr) (luma-scale :f32) (option :u32) (settings-size :u32))
+  "sceVideoOutConfigureLayout" :ret :i32 :args ()
+  "sceVideoOutConfigureOptionsInitialize_" :ret :i32 :args ()
+  "sceVideoOutConfigureOutputEx" :ret :i32 :args ()
+  "sceVideoOutConfigureOutputModeExSubmitDoneUnsafe_" :ret :i32 :args ()
+  "sceVideoOutConfigureOutputModeEx_" :ret :i32 :args ()
+  "sceVideoOutControlHdcpEncryption" :ret :i32 :args ()
+  "sceVideoOutCursorDisable" :ret :i32 :args ((a0 :i32) (a1 :i32))
+  "sceVideoOutCursorEnable" :ret :i32 :args ((a0 :i32) (a1 :i32) (a2 :addr))
+  "sceVideoOutCursorIsUpdatePending" :ret :i32 :args ()
+  "sceVideoOutCursorSet2xMagnify" :ret :i32 :args ((a0 :i32) (a1 :i32) (a2 :bool))
+  "sceVideoOutCursorSetHotSpot" :ret :i32 :args ((a0 :i32) (a1 :i32) (a2 :u32) (a3 :u32))
+  "sceVideoOutCursorSetImageAddress" :ret :i32 :args ((a0 :i32) (a1 :i32) (a2 :addr))
+  "sceVideoOutCursorSetPosition" :ret :i32 :args ((a0 :i32) (a1 :i32) (a2 :u32) (a3 :u32))
+  "sceVideoOutCursorSetPositionStereo" :ret :i32 :args ()
+  "sceVideoOutCurveSamplePointsCalc_" :ret :i32 :args ()
+  "sceVideoOutDebugAddVrrPrivilege" :ret :i32 :args ()
+  "sceVideoOutDebugBlankPipe" :ret :i32 :args ()
+  "sceVideoOutDebugLatencyMeasureGetLatestLatency" :ret :i32 :args ()
+  "sceVideoOutDebugReadCrc" :ret :i32 :args ()
+  "sceVideoOutDebugSetDrr" :ret :i32 :args ()
+  "sceVideoOutDebugSetGlobalAlpha" :ret :i32 :args ()
+  "sceVideoOutDebugTriggerRefresh" :ret :i32 :args ()
+  "sceVideoOutDeleteDisplayPositionEvent" :ret :i32 :args ((eq :i64) (handle :i32))
+  "sceVideoOutDeleteDriver" :ret :i32 :args ()
+  "sceVideoOutDeleteOutputModeEvent" :ret :i32 :args ((eq :i64) (handle :i32))
+  "sceVideoOutDeletePreVblankStartEvent" :ret :i32 :args ((eq :i64) (handle :i32))
+  "sceVideoOutDeleteSetModeEvent" :ret :i32 :args ((eq :i64) (handle :i32))
+  "sceVideoOutDeleteVrrActiveStatusEvent" :ret :i32 :args ((eq :i64) (handle :i32))
+  "sceVideoOutDriverAddEvent" :ret :i32 :args ()
+  "sceVideoOutDriverDecrementBufferLabel" :ret :i32 :args ()
+  "sceVideoOutDriverDeleteEvent" :ret :i32 :args ()
+  "sceVideoOutDriverGetBufferLabelAddress" :ret :i32 :args ()
+  "sceVideoOutDriverGetEopHandle" :ret :i32 :args ()
+  "sceVideoOutDriverGetFinishedEopHandle" :ret :i32 :args ()
+  "sceVideoOutDriverGetLatestEopHandle" :ret :i32 :args ()
+  "sceVideoOutDriverIncrementBufferLabel" :ret :i32 :args ()
+  "sceVideoOutDriverResetBufferLabel" :ret :i32 :args ()
+  "sceVideoOutDriverTriggerEvent" :ret :i32 :args ()
+  "sceVideoOutGetBufferInformation" :ret :i32 :args ()
+  "sceVideoOutGetCoredumpOutputMode" :ret :i32 :args ()
+  "sceVideoOutGetCurrentOutputMode_" :ret :i32 :args ((bus :u64) (mode :addr))
+  "sceVideoOutGetDeviceCapabilityInfo_" :ret :i32 :args ((handle :i32) (info :addr) (size :u64))
+  "sceVideoOutGetDeviceInfoExOts_" :ret :i32 :args ()
+  "sceVideoOutGetDeviceInfoEx_" :ret :i32 :args ((handle :i32) (reserved :addr) (info :addr) (size :u32))
+  "sceVideoOutGetFlipStatusNative" :ret :i32 :args ((handle :i32) (status :addr))
+  "sceVideoOutGetHandleByBus" :ret :i32 :args ()
+  "sceVideoOutGetHdmiKsvList_" :ret :i32 :args ()
+  "sceVideoOutGetHdmiMonitorInfoNoMask_" :ret :i32 :args ()
+  "sceVideoOutGetHdmiMonitorInfo_" :ret :i32 :args ()
+  "sceVideoOutGetHdmiRawEdid_" :ret :i32 :args ()
+  "sceVideoOutGetMonitorInfo" :ret :i32 :args ()
+  "sceVideoOutGetOutputStatusEx" :ret :i32 :args ((handle :i32) (status :addr))
+  "sceVideoOutGetOutputStatusWithVrr" :ret :i32 :args ((handle :i32) (status :addr))
+  "sceVideoOutGetPipelineStatus" :ret :i32 :args ((out :addr) (reserved :u64))
+  "sceVideoOutGetPortStatusInfo" :ret :i32 :args ()
+  "sceVideoOutGetPortStatusInfoByBusSpecifier_" :ret :i32 :args ()
+  "sceVideoOutGetPortStatusInfo_" :ret :i32 :args ()
+  "sceVideoOutGetStatusForWebcore" :ret :i32 :args ()
+  "sceVideoOutGetVideoOutModeByBusSpecifier_" :ret :i32 :args ()
+  "sceVideoOutHdmiMonitorInfoIsSupportedHdcpVersion" :ret :i32 :args ()
+  "sceVideoOutHdmiMonitorInfoIsSupportedVideoOutMode_" :ret :i32 :args ()
+  "sceVideoOutInitializeOutputOptions" :ret :i32 :args ((options :addr))
+  "sceVideoOutLatencyControlWaitBeforeInput" :ret :i32 :args ((handle :i32))
+  "sceVideoOutLatencyMeasureSetStartPoint" :ret :i32 :args ((handle :i32) (point :u32))
+  "sceVideoOutLatencyMeasureSetStartPointAuto" :ret :i32 :args ()
+  "sceVideoOutLockBuffer" :ret :i32 :args ()
+  "sceVideoOutPostProcessorAddCallback" :ret :i32 :args ()
+  "sceVideoOutPostProcessorRemoveCallback" :ret :i32 :args ()
+  "sceVideoOutRazorAddCallback" :ret :i32 :args ()
+  "sceVideoOutRazorRecallCallbacks" :ret :i32 :args ()
+  "sceVideoOutRazorRemoveCallback" :ret :i32 :args ()
+  "sceVideoOutRegisterBufferAttribute" :ret :i32 :args ()
+  "sceVideoOutRegisterStereoBuffers" :ret :i32 :args ()
+  "sceVideoOutRemoveBuffer" :ret :i32 :args ()
+  "sceVideoOutRemoveBufferAttributeOption" :ret :void :args ((attribute :addr) (option :u64))
+  "sceVideoOutSetAlphaControl" :ret :i32 :args ((handle :i32) (enable :i32) (alpha :u32) (control :addr) (reserved :addr))
+  "sceVideoOutSetBlankAfterResume" :ret :i32 :args ()
+  "sceVideoOutSetConfigurationMode" :ret :i32 :args ()
+  "sceVideoOutSetContentDynamicRange" :ret :i32 :args ((range :u32) (record :addr))
+  "sceVideoOutSetContentType" :ret :i32 :args ((type :u32) (record :addr))
+  "sceVideoOutSetDisplayEventPosition" :ret :i32 :args ()
+  "sceVideoOutSetDrrMonitorCapability" :ret :i32 :args ()
+  "sceVideoOutSetFlipMaster" :ret :i32 :args ((handle :i32) (master-handle :i32))
+  "sceVideoOutSetGamutMetadata_" :ret :i32 :args ()
+  "sceVideoOutSetGlobalAlpha" :ret :i32 :args ((handle :i32) (enable :i32) (alpha :u32))
+  "sceVideoOutSetGlobalBlendSpace" :ret :i32 :args ((handle :i32) (space :u32) (option :u32))
+  "sceVideoOutSetToneMap_" :ret :i32 :args ()
+  "sceVideoOutSetVrrMaster" :ret :i32 :args ()
+  "sceVideoOutSubmitChangeBufferAttribute" :ret :i32 :args ((handle :i32) (set-index :i32) (attribute :addr))
+  "sceVideoOutSubmitEopFlip" :ret :i32 :args ((handle :i32) (index :i32) (flip-mode :i32) (flip-arg :i64) (token :addr))
+  "sceVideoOutSysAddFlipEvent" :ret :i32 :args ()
+  "sceVideoOutSysAddSetModeEvent" :ret :i32 :args ()
+  "sceVideoOutSysAddSetModeEvent2" :ret :i32 :args ((eq :i64) (index :i32) (udata :addr))
+  "sceVideoOutSysAddVblankEvent" :ret :i32 :args ()
+  "sceVideoOutSysAddVblankEvent2" :ret :i32 :args ()
+  "sceVideoOutSysChangePipelineLayout" :ret :i32 :args ()
+  "sceVideoOutSysClose" :ret :i32 :args ()
+  "sceVideoOutSysConfigureLayout" :ret :i32 :args ()
+  "sceVideoOutSysConfigureOutput" :ret :i32 :args ()
+  "sceVideoOutSysConfigureOutputMode" :ret :i32 :args ()
+  "sceVideoOutSysCursorDisable" :ret :i32 :args ()
+  "sceVideoOutSysCursorEnable" :ret :i32 :args ()
+  "sceVideoOutSysCursorIsUpdatePending" :ret :i32 :args ()
+  "sceVideoOutSysCursorObtain" :ret :i32 :args ()
+  "sceVideoOutSysCursorRelease" :ret :i32 :args ()
+  "sceVideoOutSysCursorSetPosition" :ret :i32 :args ()
+  "sceVideoOutSysCursorSetSize" :ret :i32 :args ()
+  "sceVideoOutSysDeleteFlipEvent" :ret :i32 :args ()
+  "sceVideoOutSysDeleteVblankEvent" :ret :i32 :args ()
+  "sceVideoOutSysDeleteVblankEvent2" :ret :i32 :args ()
+  "sceVideoOutSysFloatPort" :ret :i32 :args ()
+  "sceVideoOutSysGetBus" :ret :i32 :args ((handle :i32))
+  "sceVideoOutSysGetColorConversionStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetCurrentOutputMode" :ret :i32 :args ()
+  "sceVideoOutSysGetCursorInfo" :ret :i32 :args ()
+  "sceVideoOutSysGetDeviceInfo" :ret :i32 :args ()
+  "sceVideoOutSysGetFlipStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetKsvList" :ret :i32 :args ()
+  "sceVideoOutSysGetMonitorInfo" :ret :i32 :args ()
+  "sceVideoOutSysGetMonitorInfo_" :ret :i32 :args ()
+  "sceVideoOutSysGetOutputStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetOutputStatusEx" :ret :i32 :args ()
+  "sceVideoOutSysGetPipelineStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetResolutionStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetResolutionStatus2" :ret :i32 :args ()
+  "sceVideoOutSysGetVblankStatus" :ret :i32 :args ()
+  "sceVideoOutSysGetVblankStatus2" :ret :i32 :args ()
+  "sceVideoOutSysGetVideoOutModeByBusSpecifier" :ret :i32 :args ()
+  "sceVideoOutSysHdmiMonitorInfoIsMorpheus" :ret :i32 :args ()
+  "sceVideoOutSysInitMode" :ret :void :args ((mode :addr))
+  "sceVideoOutSysIsModeS3d" :ret :i32 :args ((mode :addr))
+  "sceVideoOutSysIsOutputSupported" :ret :i32 :args ()
+  "sceVideoOutSysIsSupportedByMonitorInfo_" :ret :i32 :args ()
+  "sceVideoOutSysIsUserStatusHdr" :ret :i32 :args ()
+  "sceVideoOutSysIsUserStatusSystemDefault" :ret :i32 :args ()
+  "sceVideoOutSysIsUserStatusVr" :ret :i32 :args ()
+  "sceVideoOutSysLatencyMeasureGetLatestLatency" :ret :i32 :args ()
+  "sceVideoOutSysModeIsHdr" :ret :i32 :args ((mode :addr))
+  "sceVideoOutSysModeIsSystemDefault" :ret :i32 :args ((mode :addr))
+  "sceVideoOutSysModeIsVr" :ret :i32 :args ((mode :addr))
+  "sceVideoOutSysModeIsVrLegacy" :ret :i32 :args ((mode :addr))
+  "sceVideoOutSysModeIsVrNative" :ret :i32 :args ((mode :addr))
+  "sceVideoOutSysOpenInternal" :ret :i32 :args ()
+  "sceVideoOutSysOpenPostProcessor" :ret :i32 :args ()
+  "sceVideoOutSysOpenVrNative" :ret :i32 :args ()
+  "sceVideoOutSysReadCrc" :ret :i32 :args ()
+  "sceVideoOutSysReadCrc64" :ret :i32 :args ()
+  "sceVideoOutSysResetAtGpuReset" :ret :i32 :args ()
+  "sceVideoOutSysSetBusTransfer" :ret :i32 :args ()
+  "sceVideoOutSysSetColorMode" :ret :i32 :args ()
+  "sceVideoOutSysSetDcePipeMode" :ret :i32 :args ()
+  "sceVideoOutSysSetDimmer" :ret :i32 :args ()
+  "sceVideoOutSysSetDimmer2" :ret :i32 :args ()
+  "sceVideoOutSysSetDrrPeg" :ret :i32 :args ()
+  "sceVideoOutSysSetDrrPegRefreshRate" :ret :i32 :args ()
+  "sceVideoOutSysSetHdcpEncryption" :ret :i32 :args ()
+  "sceVideoOutSysSetHdrMetadata" :ret :i32 :args ()
+  "sceVideoOutSysSetOverscanRatio" :ret :i32 :args ()
+  "sceVideoOutSysSetVrrSetting" :ret :i32 :args ()
+  "sceVideoOutSysUpdateDisplayParameter" :ret :i32 :args ()
+  "sceVideoOutSysUpdatePrivilege" :ret :i32 :args ()
+  "sceVideoOutSysUpdateRenderingMode" :ret :i32 :args ()
+  "sceVideoOutUnlockBuffer" :ret :i32 :args ()
+  "sceVideoOutUnregisterBufferAttribute" :ret :i32 :args ())
 
-(defhle-todo "libSceVideoOutSecondary" "#KJWkt9y7YC4" "#s+isXKLpwS0")
+(defhle-todo "libSceVideoOutSecondary"
+  "#KJWkt9y7YC4" :ret :i32 :args ()
+  "#s+isXKLpwS0" :ret :i32 :args ())
 
-(defhle-todo "libSceVideoRecording" "sceVideoRecordingClose_nid_disambig1" "sceVideoRecordingGetStatus_nid_disambig1"
-  "sceVideoRecordingOpen2_nid_disambig1" "sceVideoRecordingQueryMemSize2_nid_disambig1"
-  "sceVideoRecordingSetInfo_nid_disambig1" "sceVideoRecordingStart_nid_disambig1"
-  "sceVideoRecordingStop_nid_disambig1")
+(defhle-todo "libSceVideoRecording"
+  "sceVideoRecordingClose_nid_disambig1" :ret :i32 :args ((discard :i32))
+  "sceVideoRecordingGetStatus_nid_disambig1" :ret :i32 :args ()
+  "sceVideoRecordingOpen2_nid_disambig1" :ret :i32 :args ((path :addr) (param :addr) (heap :addr) (heap-size :i32))
+  "sceVideoRecordingQueryMemSize2_nid_disambig1" :ret :i32 :args ((param :addr))
+  "sceVideoRecordingSetInfo_nid_disambig1" :ret :i32 :args ((info :i32) (data :addr) (size :usize))
+  "sceVideoRecordingStart_nid_disambig1" :ret :i32 :args ()
+  "sceVideoRecordingStop_nid_disambig1" :ret :i32 :args ())
 
-(defhle-todo "libSceVideoRecording.native" "#26XG0o9fx8Q" "#WT4aTfe5OYk" "#iYtbtBx4jvE" "sceVideoRecordingCopyBGRAtoP010"
-  "sceVideoRecordingDisableScanInEncode" "sceVideoRecordingEnableScanInEncode"
-  "sceVideoRecordingFinalizeByAppId" "sceVideoRecordingFinalizeByHandle"
-  "sceVideoRecordingGetCountScanInAction" "sceVideoRecordingGetFinalizeActiveInfo"
-  "sceVideoRecordingGetFormatByAppId" "sceVideoRecordingGetFormatExtensionByAppId"
-  "sceVideoRecordingGetRecordedDurationByAppId" "sceVideoRecordingGetRecordedDurationByHandle"
-  "sceVideoRecordingGetStatusByAppId" "sceVideoRecordingGetStatusByHandle"
-  "sceVideoRecordingIsProfileChangeSupported" "sceVideoRecordingOpenByRAFeatureId"
-  "sceVideoRecordingResetRecordedData" "sceVideoRecordingRestModeProcessStop"
-  "sceVideoRecordingSetCopyrightImage" "sceVideoRecordingSetInfoByHandle" "sceVideoRecordingSetPrivacyImage"
-  "sceVideoRecordingSetProfileLimit" "sceVideoRecordingSetResourceStateByHandle"
-  "sceVideoRecordingStartByHandle" "sceVideoRecordingStopByHandle")
+(defhle-todo "libSceVideoRecording.native"
+  "#26XG0o9fx8Q" :ret :i32 :args ()
+  "#WT4aTfe5OYk" :ret :i32 :args ()
+  "#iYtbtBx4jvE" :ret :i32 :args ()
+  "sceVideoRecordingCopyBGRAtoP010" :ret :i32 :args ()
+  "sceVideoRecordingDisableScanInEncode" :ret :i32 :args ()
+  "sceVideoRecordingEnableScanInEncode" :ret :i32 :args ()
+  "sceVideoRecordingFinalizeByAppId" :ret :i32 :args ((app-id :i32) (argument2 :u32))
+  "sceVideoRecordingFinalizeByHandle" :ret :i32 :args ((handle :addr) (argument2 :u32))
+  "sceVideoRecordingGetCountScanInAction" :ret :i32 :args ((count :addr))
+  "sceVideoRecordingGetFinalizeActiveInfo" :ret :i32 :args ((info :addr))
+  "sceVideoRecordingGetFormatByAppId" :ret :i32 :args ((app-id :i32))
+  "sceVideoRecordingGetFormatExtensionByAppId" :ret :i32 :args ((app-id :i32) (extension :addr) (size :usize))
+  "sceVideoRecordingGetRecordedDurationByAppId" :ret :i32 :args ((app-id :i32))
+  "sceVideoRecordingGetRecordedDurationByHandle" :ret :i32 :args ((handle :addr))
+  "sceVideoRecordingGetStatusByAppId" :ret :i32 :args ((app-id :i32))
+  "sceVideoRecordingGetStatusByHandle" :ret :i32 :args ((handle :addr))
+  "sceVideoRecordingIsProfileChangeSupported" :ret :i32 :args ((supported :addr))
+  "sceVideoRecordingOpenByRAFeatureId" :ret :i32 :args ()
+  "sceVideoRecordingResetRecordedData" :ret :i32 :args ()
+  "sceVideoRecordingRestModeProcessStop" :ret :i32 :args ()
+  "sceVideoRecordingSetCopyrightImage" :ret :i32 :args ()
+  "sceVideoRecordingSetInfoByHandle" :ret :i32 :args ((handle :addr))
+  "sceVideoRecordingSetPrivacyImage" :ret :i32 :args ((argument1 :addr) (argument2 :addr) (mode :u32))
+  "sceVideoRecordingSetProfileLimit" :ret :i32 :args ((limit :u32))
+  "sceVideoRecordingSetResourceStateByHandle" :ret :i32 :args ((handle :addr) (state :u32))
+  "sceVideoRecordingStartByHandle" :ret :i32 :args ((handle :addr))
+  "sceVideoRecordingStopByHandle" :ret :i32 :args ((handle :addr)))
 
-(defhle-todo "libSceVideodec" "sceVideodecCreateDecoder" "sceVideodecDecode" "sceVideodecDeleteDecoder" "sceVideodecFlush"
-  "sceVideodecMapMemory" "sceVideodecQueryResourceInfo" "sceVideodecReset")
+(defhle-todo "libSceVideodec"
+  "sceVideodecCreateDecoder" :ret :i32 :args ((config :addr) (resource :addr) (ctrl :addr))
+  "sceVideodecDecode" :ret :i32 :args ((ctrl :addr) (input :addr) (frame-buffer :addr) (picture :addr))
+  "sceVideodecDeleteDecoder" :ret :i32 :args ((ctrl :addr))
+  "sceVideodecFlush" :ret :i32 :args ((ctrl :addr) (frame-buffer :addr) (picture :addr))
+  "sceVideodecMapMemory" :ret :i32 :args ((ctrl :addr) (memory :addr))
+  "sceVideodecQueryResourceInfo" :ret :i32 :args ((config :addr) (resource :addr))
+  "sceVideodecReset" :ret :i32 :args ((ctrl :addr)))
 
-(defhle-todo "libSceVideodec2" "#NtXRa3dRzU0" "#kjrLbcyhEiw" "sceVideodec2AllocateComputeQueue_nid_postfix" "sceVideodec2CreateDecoderBid"
-  "sceVideodec2CreateDecoder_nid_postfix" "sceVideodec2CreateHevcDecoder" "sceVideodec2DecodeFirstSlice"
-  "sceVideodec2DecodeNextSlice" "sceVideodec2Decode_nid_postfix" "sceVideodec2DeleteDecoder_nid_postfix"
-  "sceVideodec2Flush_nid_postfix" "sceVideodec2GetAvcPictureInfo_nid_postfix"
-  "sceVideodec2GetHevcPictureInfo_nid_postfix" "sceVideodec2GetPictureInfo_nid_postfix"
-  "sceVideodec2GetVp9PictureInfo_nid_postfix" "sceVideodec2InitLibrary" "sceVideodec2MapDirectMemory"
-  "sceVideodec2MapMemory" "sceVideodec2PresetDecoderConfigInfo" "sceVideodec2PresetDecoderConfigInfoAvc"
-  "sceVideodec2PresetDecoderConfigInfoHevc" "sceVideodec2PresetDecoderConfigInfoVp9"
-  "sceVideodec2QueryComputeMemoryInfo_nid_postfix" "sceVideodec2QueryDecoderInfo"
-  "sceVideodec2QueryDecoderMemoryInfo_nid_postfix" "sceVideodec2QueryHevcDecoderMemoryInfo"
-  "sceVideodec2QueryLibraryInfo" "sceVideodec2ReleaseComputeQueue_nid_postfix" "sceVideodec2Reset_nid_postfix"
-  "sceVideodec2SyncAllSlice" "sceVideodec2TermLibrary")
+(defhle-todo "libSceVideodec2"
+  "#NtXRa3dRzU0" :ret :i32 :args ((output :addr) (first :addr) (second :addr))
+  "#kjrLbcyhEiw" :ret :i32 :args ((output :addr) (first :addr) (second :addr))
+  "sceVideodec2AllocateComputeQueue_nid_postfix"
+  "sceVideodec2CreateDecoderBid" :ret :i32 :args ((bid :u32) (config :addr) (memory :addr) (handle :addr))
+  "sceVideodec2CreateDecoder_nid_postfix"
+  "sceVideodec2CreateHevcDecoder" :ret :i32 :args ((config :addr) (memory :addr) (handle :addr))
+  "sceVideodec2DecodeFirstSlice" :ret :i32 :args ()
+  "sceVideodec2DecodeNextSlice" :ret :i32 :args ()
+  "sceVideodec2Decode_nid_postfix" "sceVideodec2DeleteDecoder_nid_postfix" "sceVideodec2Flush_nid_postfix"
+  "sceVideodec2GetAvcPictureInfo_nid_postfix" "sceVideodec2GetHevcPictureInfo_nid_postfix"
+  "sceVideodec2GetPictureInfo_nid_postfix" "sceVideodec2GetVp9PictureInfo_nid_postfix"
+  "sceVideodec2InitLibrary" :ret :i32 :args ()
+  "sceVideodec2MapDirectMemory" :ret :i32 :args ((a0 :addr) (a1 :addr))
+  "sceVideodec2MapMemory" :ret :i32 :args ((handle :u64) (memory :addr) (size :u64))
+  "sceVideodec2PresetDecoderConfigInfo" :ret :i32 :args ()
+  "sceVideodec2PresetDecoderConfigInfoAvc" :ret :i32 :args ()
+  "sceVideodec2PresetDecoderConfigInfoHevc" :ret :i32 :args ()
+  "sceVideodec2PresetDecoderConfigInfoVp9" :ret :i32 :args ()
+  "sceVideodec2QueryComputeMemoryInfo_nid_postfix"
+  "sceVideodec2QueryDecoderInfo" :ret :i32 :args ()
+  "sceVideodec2QueryDecoderMemoryInfo_nid_postfix"
+  "sceVideodec2QueryHevcDecoderMemoryInfo" :ret :i32 :args ((config :addr) (memory :addr))
+  "sceVideodec2QueryLibraryInfo" :ret :i32 :args ()
+  "sceVideodec2ReleaseComputeQueue_nid_postfix" "sceVideodec2Reset_nid_postfix"
+  "sceVideodec2SyncAllSlice" :ret :i32 :args ()
+  "sceVideodec2TermLibrary" :ret :i32 :args ())
 
-(defhle-todo "libSceVoice" "#Oo0S5PH7FIQ" "sceVoiceConnectIPortToOPort" "sceVoiceCreatePort" "sceVoiceDeletePort"
-  "sceVoiceDeviceInCustomerData" "sceVoiceDisableChat" "sceVoiceDisconnectIPortFromOPort" "sceVoiceEnableChat"
-  "sceVoiceEnd_nid_postfix" "sceVoiceGetBitRate" "sceVoiceGetMemorySize" "sceVoiceGetMuteFlag"
-  "sceVoiceGetPortAttr" "sceVoiceGetPortInfo" "sceVoiceGetResourceInfo" "sceVoiceGetVolume" "sceVoiceInit"
-  "sceVoiceInitHQ" "sceVoicePausePort" "sceVoicePausePortAll" "sceVoiceQAEnableRecording"
-  "sceVoiceReadFromOPort" "sceVoiceResetPort" "sceVoiceResumePort" "sceVoiceResumePortAll" "sceVoiceSetBitRate"
-  "sceVoiceSetMuteFlag" "sceVoiceSetMuteFlagAll" "sceVoiceSetThreadsParams" "sceVoiceSetVolume" "sceVoiceStart"
-  "sceVoiceStop" "sceVoiceUpdatePort" "sceVoiceVADAdjustment" "sceVoiceVADPVTAdjustment"
-  "sceVoiceVADSetVersion" "sceVoiceWriteToIPort")
+(defhle-todo "libSceVoice"
+  "#Oo0S5PH7FIQ" :ret :i32 :args ()
+  "sceVoiceConnectIPortToOPort" :ret :i32 :args ((input-port-id :u32) (output-port-id :u32))
+  "sceVoiceCreatePort" :ret :i32 :args ((port-id :addr) (param :addr))
+  "sceVoiceDeletePort" :ret :i32 :args ((port-id :u32))
+  "sceVoiceDeviceInCustomerData" :ret :i32 :args ((port-id :u32) (data :addr) (size :u32) (gain :addr))
+  "sceVoiceDisableChat" :ret :i32 :args ()
+  "sceVoiceDisconnectIPortFromOPort" :ret :i32 :args ((input-port-id :u32) (output-port-id :u32))
+  "sceVoiceEnableChat" :ret :i32 :args ()
+  "sceVoiceEnd_nid_postfix"
+  "sceVoiceGetBitRate" :ret :i32 :args ((port-id :u32) (bitrate :addr))
+  "sceVoiceGetMemorySize" :ret :i32 :args ((count1 :u32) (count2 :u32) (count3 :u32) (count4 :u32) (count5 :u32) (count6 :u32) (count7 :u32) (count8 :u32) (count9 :u32) (size :addr))
+  "sceVoiceGetMuteFlag" :ret :i32 :args ((port-id :u32) (muted :addr))
+  "sceVoiceGetPortAttr" :ret :i32 :args ((port-id :u32) (attr :i32) (value :addr) (size :i32))
+  "sceVoiceGetPortInfo" :ret :i32 :args ((port-id :u32) (info :addr))
+  "sceVoiceGetResourceInfo" :ret :i32 :args ((info :addr))
+  "sceVoiceGetVolume" :ret :i32 :args ((port-id :u32) (volume :addr))
+  "sceVoiceInit" :ret :i32 :args ((param :addr) (version :i32))
+  "sceVoiceInitHQ" :ret :i32 :args ((param :addr) (version :i32))
+  "sceVoicePausePort" :ret :i32 :args ((port-id :u32))
+  "sceVoicePausePortAll" :ret :i32 :args ()
+  "sceVoiceQAEnableRecording" :ret :i32 :args ()
+  "sceVoiceReadFromOPort" :ret :i32 :args ((output-port-id :u32) (data :addr) (size :addr))
+  "sceVoiceResetPort" :ret :i32 :args ((port-id :u32))
+  "sceVoiceResumePort" :ret :i32 :args ((port-id :u32))
+  "sceVoiceResumePortAll" :ret :i32 :args ()
+  "sceVoiceSetBitRate" :ret :i32 :args ((port-id :u32) (bitrate :u32))
+  "sceVoiceSetMuteFlag" :ret :i32 :args ((port-id :u32) (muted :u8))
+  "sceVoiceSetMuteFlagAll" :ret :i32 :args ((muted :bool))
+  "sceVoiceSetThreadsParams" :ret :i32 :args ((params :addr))
+  "sceVoiceSetVolume" :ret :i32 :args ((port-id :u32) (volume :f32))
+  "sceVoiceStart" :ret :i32 :args ((param :addr))
+  "sceVoiceStop" :ret :i32 :args ()
+  "sceVoiceUpdatePort" :ret :i32 :args ((port-id :u32) (param :addr))
+  "sceVoiceVADAdjustment" :ret :void :args ((param1 :f32) (param2 :f32))
+  "sceVoiceVADPVTAdjustment" :ret :void :args ((param1 :f32) (param2 :f32) (param3 :f32) (param4 :f32))
+  "sceVoiceVADSetVersion" :ret :i32 :args ((version :i32))
+  "sceVoiceWriteToIPort" :ret :i32 :args ((input-port-id :u32) (data :addr) (size :addr) (frame-gaps :i16)))
 
-(defhle-todo "libSceVoiceChat" "sceVoiceChatAbortRequest" "sceVoiceChatCreateRequest" "sceVoiceChatDeleteRequest"
-  "sceVoiceChatGetActiveChannel" "sceVoiceChatGetChannelMemberActiveChannelMatchingState"
-  "sceVoiceChatGetChannelMemberVoiceConnectionState" "sceVoiceChatGetChatChannelMemberInfoList"
-  "sceVoiceChatGetChatGroupMemberInfoList" "sceVoiceChatGetMicState" "sceVoiceChatGetUserVoiceVolumeGain"
-  "sceVoiceChatInitialize" "sceVoiceChatProcessEvent" "sceVoiceChatRegisterChannelEventHandler"
-  "sceVoiceChatRegisterDaemonEventHandler" "sceVoiceChatRegisterHandlers"
-  "sceVoiceChatRegisterMemberEventHandler" "sceVoiceChatRegisterMicEventHandler"
-  "sceVoiceChatRegisterMicEventHandler2" "sceVoiceChatRegisterPartyUserStateChangedHandler"
-  "sceVoiceChatRegisterVoiceEventHandler" "sceVoiceChatRequest0" "sceVoiceChatRequest1"
-  "sceVoiceChatRequestAcsTts" "sceVoiceChatRequestAction"
-  "sceVoiceChatRequestCreateGameSessionVoiceChatChannel"
-  "sceVoiceChatRequestCreatePlayerSessionVoiceChatChannel" "sceVoiceChatRequestCreateVoiceChatGroup"
-  "sceVoiceChatRequestDeleteGameSessionVoiceChatChannel"
-  "sceVoiceChatRequestDeletePlayerSessionVoiceChatChannel" "sceVoiceChatRequestDeleteVoiceChatGroup"
-  "sceVoiceChatRequestJoinGameSessionVoiceChatChannel" "sceVoiceChatRequestJoinPlayerSessionVoiceChatChannel"
-  "sceVoiceChatRequestJoinVoiceChatGroup" "sceVoiceChatRequestLeaveGameSessionVoiceChatChannel"
-  "sceVoiceChatRequestLeavePlayerSessionVoiceChatChannel" "sceVoiceChatRequestLeaveVoiceChatGroup"
-  "sceVoiceChatRequestRegisterSession" "sceVoiceChatRequestSetMemberVolume"
-  "sceVoiceChatRequestUnregisterSession" "sceVoiceChatRequestUpdateGameSessionVoiceChatChannelName"
-  "sceVoiceChatRequestUpdatePlayerSessionVoiceChatChannelName" "sceVoiceChatSetUserVoiceVolumeGain"
-  "sceVoiceChatStartAccessibilityEvent" "sceVoiceChatStartChannelEvent" "sceVoiceChatStartDaemonEvent"
-  "sceVoiceChatStartMemberEvent" "sceVoiceChatStartRangedMemberEvent" "sceVoiceChatStartVoiceEvent"
-  "sceVoiceChatStopAccessibilityEvent" "sceVoiceChatStopChannelEvent" "sceVoiceChatStopDaemonEvent"
-  "sceVoiceChatStopMemberEvent" "sceVoiceChatStopRangedMemberEvent" "sceVoiceChatStopVoiceEvent"
-  "sceVoiceChatTerminate" "sceVoiceChatUnregisterAccessibilityEventHandler"
-  "sceVoiceChatUnregisterChannelEventHandler" "sceVoiceChatUnregisterDaemonEventHandler"
-  "sceVoiceChatUnregisterMemberEventHandler" "sceVoiceChatUnregisterMicEventHandler"
-  "sceVoiceChatUnregisterMicEventHandler2" "sceVoiceChatUnregisterPartyUserStateChangedHandler"
-  "sceVoiceChatUnregisterRangedMemberEventHandler" "sceVoiceChatUnregisterVoiceEventHandler")
+(defhle-todo "libSceVoiceChat"
+  "sceVoiceChatAbortRequest" :ret :i32 :args ((request-id :i32))
+  "sceVoiceChatCreateRequest" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatDeleteRequest" :ret :i32 :args ((request-id :i32))
+  "sceVoiceChatGetActiveChannel" :ret :i32 :args ((channel :addr))
+  "sceVoiceChatGetChannelMemberActiveChannelMatchingState" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatGetChannelMemberVoiceConnectionState" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatGetChatChannelMemberInfoList" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatGetChatGroupMemberInfoList" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatGetMicState" :ret :i32 :args ((state :addr))
+  "sceVoiceChatGetUserVoiceVolumeGain" :ret :i32 :args ((a :addr) (gain :addr))
+  "sceVoiceChatInitialize" :ret :i32 :args ((param :addr))
+  "sceVoiceChatProcessEvent" :ret :i32 :args ()
+  "sceVoiceChatRegisterChannelEventHandler" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatRegisterDaemonEventHandler" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatRegisterHandlers" :ret :i32 :args ((handlers :addr) (user-arg :addr))
+  "sceVoiceChatRegisterMemberEventHandler" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatRegisterMicEventHandler" :ret :i32 :args ((user-id :i32) (handler :addr) (user-arg :addr))
+  "sceVoiceChatRegisterMicEventHandler2" :ret :i32 :args ()
+  "sceVoiceChatRegisterPartyUserStateChangedHandler" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatRegisterVoiceEventHandler" :ret :i32 :args ((a :addr) (b :addr))
+  "sceVoiceChatRequest0" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequest1" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestAcsTts" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestAction" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestCreateGameSessionVoiceChatChannel" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestCreatePlayerSessionVoiceChatChannel" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestCreateVoiceChatGroup" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestDeleteGameSessionVoiceChatChannel" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestDeletePlayerSessionVoiceChatChannel" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestDeleteVoiceChatGroup" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestJoinGameSessionVoiceChatChannel" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestJoinPlayerSessionVoiceChatChannel" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestJoinVoiceChatGroup" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestLeaveGameSessionVoiceChatChannel" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestLeavePlayerSessionVoiceChatChannel" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestLeaveVoiceChatGroup" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestRegisterSession" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestSetMemberVolume" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestUnregisterSession" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestUpdateGameSessionVoiceChatChannelName" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatRequestUpdatePlayerSessionVoiceChatChannelName" :ret :i32 :args ((request-id :i32) (a :addr) (b :addr))
+  "sceVoiceChatSetUserVoiceVolumeGain" :ret :i32 :args ((a :addr) (gain :i32))
+  "sceVoiceChatStartAccessibilityEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStartChannelEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStartDaemonEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStartMemberEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStartRangedMemberEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStartVoiceEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStopAccessibilityEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStopChannelEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStopDaemonEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStopMemberEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStopRangedMemberEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatStopVoiceEvent" :ret :i32 :args ((a :addr))
+  "sceVoiceChatTerminate" :ret :i32 :args ()
+  "sceVoiceChatUnregisterAccessibilityEventHandler" :ret :i32 :args ((a :addr))
+  "sceVoiceChatUnregisterChannelEventHandler" :ret :i32 :args ((a :addr))
+  "sceVoiceChatUnregisterDaemonEventHandler" :ret :i32 :args ((a :addr))
+  "sceVoiceChatUnregisterMemberEventHandler" :ret :i32 :args ((a :addr))
+  "sceVoiceChatUnregisterMicEventHandler" :ret :i32 :args ((a :addr))
+  "sceVoiceChatUnregisterMicEventHandler2" :ret :i32 :args ()
+  "sceVoiceChatUnregisterPartyUserStateChangedHandler" :ret :i32 :args ((a :addr))
+  "sceVoiceChatUnregisterRangedMemberEventHandler" :ret :i32 :args ((a :addr))
+  "sceVoiceChatUnregisterVoiceEventHandler" :ret :i32 :args ((a :addr)))
 
-(defhle-todo "libSceVoiceCommand" "sceVoiceCommandBindSubDictionary" "sceVoiceCommandClearUndefinedKeywordGroup"
-  "sceVoiceCommandClearUndefinedSentence" "sceVoiceCommandClosePort" "sceVoiceCommandCreateMainDictionary"
-  "sceVoiceCommandGetKeywordGroupInfo" "sceVoiceCommandGetKeywordLanguage" "sceVoiceCommandGetKeywordParameter"
-  "sceVoiceCommandGetKeywordPortNum" "sceVoiceCommandGetResultDetail" "sceVoiceCommandGetSentenceInfo"
-  "sceVoiceCommandInit" "sceVoiceCommandOpenMainDictionary" "sceVoiceCommandOpenMainDictionary_internal"
-  "sceVoiceCommandProcess" "sceVoiceCommandSetInputID" "sceVoiceCommandSetKeywordParameter"
-  "sceVoiceCommandSetMuteSentence" "sceVoiceCommandSetUndefinedKeywordGroup"
-  "sceVoiceCommandSetUndefinedSentence" "sceVoiceCommandSetUnmuteSentence" "sceVoiceCommandStartRecognize"
-  "sceVoiceCommandStopRecognize")
+(defhle-todo "libSceVoiceCommand"
+  "sceVoiceCommandBindSubDictionary" :ret :i32 :args ()
+  "sceVoiceCommandClearUndefinedKeywordGroup" :ret :i32 :args ()
+  "sceVoiceCommandClearUndefinedSentence" :ret :i32 :args ()
+  "sceVoiceCommandClosePort" :ret :i32 :args ()
+  "sceVoiceCommandCreateMainDictionary" :ret :i32 :args ()
+  "sceVoiceCommandGetKeywordGroupInfo" :ret :i32 :args ()
+  "sceVoiceCommandGetKeywordLanguage" :ret :i32 :args ()
+  "sceVoiceCommandGetKeywordParameter" :ret :i32 :args ()
+  "sceVoiceCommandGetKeywordPortNum" :ret :i32 :args ()
+  "sceVoiceCommandGetResultDetail" :ret :i32 :args ()
+  "sceVoiceCommandGetSentenceInfo" :ret :i32 :args ()
+  "sceVoiceCommandInit" :ret :i32 :args ()
+  "sceVoiceCommandOpenMainDictionary" :ret :i32 :args ()
+  "sceVoiceCommandOpenMainDictionary_internal" :ret :i32 :args ()
+  "sceVoiceCommandProcess" :ret :i32 :args ()
+  "sceVoiceCommandSetInputID" :ret :i32 :args ()
+  "sceVoiceCommandSetKeywordParameter" :ret :i32 :args ()
+  "sceVoiceCommandSetMuteSentence" :ret :i32 :args ()
+  "sceVoiceCommandSetUndefinedKeywordGroup" :ret :i32 :args ()
+  "sceVoiceCommandSetUndefinedSentence" :ret :i32 :args ()
+  "sceVoiceCommandSetUnmuteSentence" :ret :i32 :args ()
+  "sceVoiceCommandStartRecognize" :ret :i32 :args ()
+  "sceVoiceCommandStopRecognize" :ret :i32 :args ())
 
-(defhle-todo "libSceVoiceQoS" "sceVoiceQoSConnect" "sceVoiceQoSCreateLocalEndpoint" "sceVoiceQoSCreateRemoteEndpoint"
-  "sceVoiceQoSDebugGetStatus" "sceVoiceQoSDeleteLocalEndpoint" "sceVoiceQoSDeleteRemoteEndpoint"
-  "sceVoiceQoSDisableChat" "sceVoiceQoSDisconnect" "sceVoiceQoSEnableChat" "sceVoiceQoSEnd"
-  "sceVoiceQoSGetConnectionAttribute" "sceVoiceQoSGetLocalEndpoint" "sceVoiceQoSGetLocalEndpointAttribute"
-  "sceVoiceQoSGetRemoteEndpoint" "sceVoiceQoSGetRemoteEndpointAttribute" "sceVoiceQoSGetStatus"
-  "sceVoiceQoSInit" "sceVoiceQoSInitHQ" "sceVoiceQoSReadPacket" "sceVoiceQoSSetConnectionAttribute"
-  "sceVoiceQoSSetLocalEndpointAttribute" "sceVoiceQoSSetMode" "sceVoiceQoSSetRemoteEndpointAttribute"
-  "sceVoiceQoSTerminate" "sceVoiceQoSWritePacket")
+(defhle-todo "libSceVoiceQoS"
+  "sceVoiceQoSConnect" :ret :i32 :args ((connection-id :addr) (local-id :i32) (remote-id :i32))
+  "sceVoiceQoSCreateLocalEndpoint" :ret :i32 :args ((local-id :addr) (user-id :i32) (device-in-id :i32) (device-out-id :i32))
+  "sceVoiceQoSCreateRemoteEndpoint" :ret :i32 :args ((remote-id :addr))
+  "sceVoiceQoSDebugGetStatus" :ret :i32 :args ((connection-id :i32) (status-id :i32) (value :addr) (size :i32))
+  "sceVoiceQoSDeleteLocalEndpoint" :ret :i32 :args ((local-id :i32))
+  "sceVoiceQoSDeleteRemoteEndpoint" :ret :i32 :args ((remote-id :i32))
+  "sceVoiceQoSDisableChat" :ret :i32 :args ()
+  "sceVoiceQoSDisconnect" :ret :i32 :args ((connection-id :i32))
+  "sceVoiceQoSEnableChat" :ret :i32 :args ()
+  "sceVoiceQoSEnd" :ret :i32 :args ()
+  "sceVoiceQoSGetConnectionAttribute" :ret :i32 :args ((connection-id :i32) (attribute-id :i32) (value :addr) (size :i32))
+  "sceVoiceQoSGetLocalEndpoint" :ret :i32 :args ((connection-id :i32) (local-id :addr))
+  "sceVoiceQoSGetLocalEndpointAttribute" :ret :i32 :args ((local-id :i32) (attribute-id :i32) (value :addr) (size :i32))
+  "sceVoiceQoSGetRemoteEndpoint" :ret :i32 :args ((connection-id :i32) (remote-id :addr))
+  "sceVoiceQoSGetRemoteEndpointAttribute" :ret :i32 :args ((remote-id :i32) (attribute-id :i32) (value :addr) (size :i32))
+  "sceVoiceQoSGetStatus" :ret :i32 :args ((connection-id :i32) (status-id :i32) (value :addr) (size :i32))
+  "sceVoiceQoSInit" :ret :i32 :args ((mem-block :addr) (mem-size :u32) (app-type :i32))
+  "sceVoiceQoSInitHQ" :ret :i32 :args ((memory :addr) (memory-size :u32) (app-type :i32))
+  "sceVoiceQoSReadPacket" :ret :i32 :args ((connection-id :i32) (buffer :addr) (size :addr))
+  "sceVoiceQoSSetConnectionAttribute" :ret :i32 :args ((connection-id :i32) (attribute-id :i32) (value :addr) (size :i32))
+  "sceVoiceQoSSetLocalEndpointAttribute" :ret :i32 :args ((local-id :i32) (attribute-id :i32) (value :addr) (size :i32))
+  "sceVoiceQoSSetMode" :ret :i32 :args ()
+  "sceVoiceQoSSetRemoteEndpointAttribute" :ret :i32 :args ((remote-id :i32) (attribute-id :i32) (value :addr) (size :i32))
+  "sceVoiceQoSTerminate" :ret :i32 :args ()
+  "sceVoiceQoSWritePacket" :ret :i32 :args ((connection-id :i32) (buffer :addr) (size :addr)))
 
-(defhle-todo "libSceVorbisDec" "sceVorbisDecBitrate" "sceVorbisDecBitrateInstant" "sceVorbisDecClear" "sceVorbisDecComment"
-  "sceVorbisDecCrossLap" "sceVorbisDecGetDecodePriority" "sceVorbisDecGetLastDecodeError"
-  "sceVorbisDecHalfrate" "sceVorbisDecHalfrateP" "sceVorbisDecInfo" "sceVorbisDecOpenCallbacks"
-  "sceVorbisDecPcmSeek" "sceVorbisDecPcmSeekLap" "sceVorbisDecPcmSeekPage" "sceVorbisDecPcmSeekPageLap"
-  "sceVorbisDecPcmTell" "sceVorbisDecPcmTotal" "sceVorbisDecRawSeek" "sceVorbisDecRawSeekLap"
-  "sceVorbisDecRawTell" "sceVorbisDecRawTotal" "sceVorbisDecRead" "sceVorbisDecReadFilter"
-  "sceVorbisDecReadFloat" "sceVorbisDecSeekable" "sceVorbisDecSerialNumber" "sceVorbisDecSetDecodePriority"
-  "sceVorbisDecStreams" "sceVorbisDecTimeSeek" "sceVorbisDecTimeSeekLap" "sceVorbisDecTimeSeekPage"
-  "sceVorbisDecTimeSeekPageLap" "sceVorbisDecTimeTell" "sceVorbisDecTimeTotal")
+(defhle-todo "libSceVorbisDec"
+  "sceVorbisDecBitrate" :ret :i64 :args ((vf :addr) (link :i32))
+  "sceVorbisDecBitrateInstant" :ret :i64 :args ((vf :addr))
+  "sceVorbisDecClear" :ret :i32 :args ((vf :addr))
+  "sceVorbisDecComment" :ret :addr :args ((vf :addr) (link :i32))
+  "sceVorbisDecCrossLap" :ret :i32 :args ((first :addr) (second :addr))
+  "sceVorbisDecGetDecodePriority" :ret :i32 :args ()
+  "sceVorbisDecGetLastDecodeError" :ret :i32 :args ()
+  "sceVorbisDecHalfrate" :ret :i32 :args ((vf :addr) (flag :i32))
+  "sceVorbisDecHalfrateP" :ret :i32 :args ((vf :addr))
+  "sceVorbisDecInfo" :ret :addr :args ((vf :addr) (link :i32))
+  "sceVorbisDecOpenCallbacks"
+  "sceVorbisDecPcmSeek" :ret :i32 :args ((vf :addr) (position :i64))
+  "sceVorbisDecPcmSeekLap" :ret :i32 :args ((vf :addr) (position :i64))
+  "sceVorbisDecPcmSeekPage" :ret :i32 :args ((vf :addr) (position :i64))
+  "sceVorbisDecPcmSeekPageLap" :ret :i32 :args ((vf :addr) (position :i64))
+  "sceVorbisDecPcmTell" :ret :i64 :args ((vf :addr))
+  "sceVorbisDecPcmTotal" :ret :i64 :args ((vf :addr) (link :i32))
+  "sceVorbisDecRawSeek" :ret :i32 :args ((vf :addr) (position :i64))
+  "sceVorbisDecRawSeekLap" :ret :i32 :args ((vf :addr) (position :i64))
+  "sceVorbisDecRawTell" :ret :i64 :args ((vf :addr))
+  "sceVorbisDecRawTotal" :ret :i64 :args ((vf :addr) (link :i32))
+  "sceVorbisDecRead" :ret :i64 :args ((vf :addr) (buffer :addr) (length :i32) (big-endian :i32) (word :i32) (is-signed :i32) (bitstream :addr))
+  "sceVorbisDecReadFilter" :ret :i64 :args ((vf :addr) (buffer :addr) (length :i32) (big-endian :i32) (word :i32) (is-signed :i32) (bitstream :addr) (filter :addr) (filter-param :addr))
+  "sceVorbisDecReadFloat" :ret :i64 :args ((vf :addr) (pcm-channels :addr) (samples :i32) (bitstream :addr))
+  "sceVorbisDecSeekable" :ret :i64 :args ((vf :addr))
+  "sceVorbisDecSerialNumber" :ret :i64 :args ((vf :addr) (link :i32))
+  "sceVorbisDecSetDecodePriority" :ret :i32 :args ()
+  "sceVorbisDecStreams" :ret :i64 :args ((vf :addr))
+  "sceVorbisDecTimeSeek" :ret :i32 :args ((vf :addr) (position :f64))
+  "sceVorbisDecTimeSeekLap" :ret :i32 :args ((vf :addr) (position :f64))
+  "sceVorbisDecTimeSeekPage" :ret :i32 :args ((vf :addr) (position :f64))
+  "sceVorbisDecTimeSeekPageLap" :ret :i32 :args ((vf :addr) (position :f64))
+  "sceVorbisDecTimeTell" :ret :f64 :args ((vf :addr))
+  "sceVorbisDecTimeTotal" :ret :f64 :args ((vf :addr) (link :i32)))
 
-(defhle-todo "libSceVrHand" "sceVrHandFinalize" "sceVrHandGetMesh" "sceVrHandGetMeshSize" "sceVrHandGetResult" "sceVrHandInitialize"
-  "sceVrHandQueryMemory" "sceVrHandStart" "sceVrHandStop")
+(defhle-todo "libSceVrHand"
+  "sceVrHandFinalize" :ret :i32 :args ()
+  "sceVrHandGetMesh" :ret :i32 :args ()
+  "sceVrHandGetMeshSize" :ret :i32 :args ((size :addr))
+  "sceVrHandGetResult" :ret :i32 :args ()
+  "sceVrHandInitialize" :ret :i32 :args ((param :addr))
+  "sceVrHandQueryMemory" :ret :i32 :args ((param :addr) (result :addr))
+  "sceVrHandStart" :ret :i32 :args ((param :addr))
+  "sceVrHandStop" :ret :i32 :args ())
 
-(defhle-todo "libSceVrServiceDialog" "sceVrServiceDialogClose" "sceVrServiceDialogGetResult" "sceVrServiceDialogGetStatus"
-  "sceVrServiceDialogInitialize" "sceVrServiceDialogOpen" "sceVrServiceDialogTerminate"
-  "sceVrServiceDialogUpdateStatus")
+(defhle-todo "libSceVrServiceDialog"
+  "sceVrServiceDialogClose" :ret :i32 :args ()
+  "sceVrServiceDialogGetResult" :ret :i32 :args ((result :addr))
+  "sceVrServiceDialogGetStatus" :ret :i32 :args ()
+  "sceVrServiceDialogInitialize" :ret :i32 :args ()
+  "sceVrServiceDialogOpen" :ret :i32 :args ((param :addr))
+  "sceVrServiceDialogTerminate" :ret :i32 :args ()
+  "sceVrServiceDialogUpdateStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceVrSetupDialog" "sceVrSetupDialogGetStatus")
+(defhle-todo "libSceVrSetupDialog"
+  "sceVrSetupDialogGetStatus" :ret :i32 :args ())
 
-(defhle-todo "libSceVrTracker" "#5ucmy8hcSPk" "#9kB+RsZt84M" "#D6TJSfjTAk4" "#ERmwvjmfN+c" "#KFxq-AnEL34" "#SSi0OBa8RA0" "#hj7zLvyw+pw"
-  "#mmzbIQNmT4o" "#tNJrfYsY3wY" "sceVrTrackerCpuPopMarker" "sceVrTrackerCpuProcess" "sceVrTrackerCpuPushMarker"
-  "sceVrTrackerGetLiveCaptureId" "sceVrTrackerGetPlayAreaWarningInfo" "sceVrTrackerGetResult"
-  "sceVrTrackerGetTime" "sceVrTrackerGpuSubmit" "sceVrTrackerGpuWait" "sceVrTrackerGpuWaitAndCpuProcess"
-  "sceVrTrackerInit" "sceVrTrackerNotifyEndOfCpuProcess" "sceVrTrackerQueryMemory" "sceVrTrackerRecalibrate"
-  "sceVrTrackerRegisterDevice" "sceVrTrackerRegisterDevice2" "sceVrTrackerRegisterDeviceInternal"
-  "sceVrTrackerResetAll" "sceVrTrackerResetOrientationRelative" "sceVrTrackerSaveInternalBuffers"
-  "sceVrTrackerSetDeviceRejection" "sceVrTrackerSetDurationUntilStatusNotTracking"
-  "sceVrTrackerSetExtendedMode" "sceVrTrackerSetLEDBrightness" "sceVrTrackerSetRestingMode"
-  "sceVrTrackerStartLiveCapture" "sceVrTrackerStopLiveCapture" "sceVrTrackerTerm"
-  "sceVrTrackerUnregisterDevice" "sceVrTrackerUpdateMotionSensorData")
+(defhle-todo "libSceVrTracker"
+  "#5ucmy8hcSPk" :ret :i32 :args ()
+  "#9kB+RsZt84M" :ret :i32 :args ()
+  "#D6TJSfjTAk4" :ret :i32 :args ()
+  "#ERmwvjmfN+c" :ret :i32 :args ()
+  "#KFxq-AnEL34" :ret :i32 :args ()
+  "#SSi0OBa8RA0" :ret :i32 :args ()
+  "#hj7zLvyw+pw" :ret :i32 :args ()
+  "#mmzbIQNmT4o" :ret :i32 :args ()
+  "#tNJrfYsY3wY" :ret :i32 :args ()
+  "sceVrTrackerCpuPopMarker" :ret :i32 :args ()
+  "sceVrTrackerCpuProcess" :ret :i32 :args ((param :addr))
+  "sceVrTrackerCpuPushMarker" :ret :i32 :args ()
+  "sceVrTrackerGetLiveCaptureId" :ret :i32 :args ()
+  "sceVrTrackerGetPlayAreaWarningInfo" :ret :i32 :args ((info :addr))
+  "sceVrTrackerGetResult" :ret :i32 :args ((param :addr) (result :addr))
+  "sceVrTrackerGetTime" :ret :i32 :args ((time :addr))
+  "sceVrTrackerGpuSubmit" :ret :i32 :args ((param :addr))
+  "sceVrTrackerGpuWait" :ret :i32 :args ((param :addr))
+  "sceVrTrackerGpuWaitAndCpuProcess" :ret :i32 :args ()
+  "sceVrTrackerInit" :ret :i32 :args ((param :addr))
+  "sceVrTrackerNotifyEndOfCpuProcess" :ret :i32 :args ((param :addr))
+  "sceVrTrackerQueryMemory" :ret :i32 :args ((param :addr) (result :addr))
+  "sceVrTrackerRecalibrate" :ret :i32 :args ((param :addr))
+  "sceVrTrackerRegisterDevice" :ret :i32 :args ((device-type :i32) (handle :i32))
+  "sceVrTrackerRegisterDevice2" :ret :i32 :args ((device-type :i32) (handle :i32))
+  "sceVrTrackerRegisterDeviceInternal" :ret :i32 :args ((device-type :i32) (handle :i32) (unk0 :i32) (a3 :i32))
+  "sceVrTrackerResetAll" :ret :i32 :args ()
+  "sceVrTrackerResetOrientationRelative" :ret :i32 :args ((device-type :i32) (handle :i32))
+  "sceVrTrackerSaveInternalBuffers" :ret :i32 :args ()
+  "sceVrTrackerSetDeviceRejection" :ret :i32 :args ()
+  "sceVrTrackerSetDurationUntilStatusNotTracking" :ret :i32 :args ((device-type :i32) (a1 :u32))
+  "sceVrTrackerSetExtendedMode" :ret :i32 :args ()
+  "sceVrTrackerSetLEDBrightness" :ret :i32 :args ()
+  "sceVrTrackerSetRestingMode" :ret :i32 :args ()
+  "sceVrTrackerStartLiveCapture" :ret :i32 :args ()
+  "sceVrTrackerStopLiveCapture" :ret :i32 :args ()
+  "sceVrTrackerTerm" :ret :i32 :args ()
+  "sceVrTrackerUnregisterDevice" :ret :i32 :args ((handle :i32))
+  "sceVrTrackerUpdateMotionSensorData" :ret :i32 :args ((param :addr)))
 
-(defhle-todo "libSceVrTracker2" "#4+B+TcHEHks" "#4l7x+uy3dWw" "#6r01IawmypA" "#73zcxAFawYk" "#80IxOn8swIA" "#940WPg+WwIk" "#9ATuhVfn9Dw"
+(defhle-todo "libSceVrTracker2"
+  "#4+B+TcHEHks" "#4l7x+uy3dWw" "#6r01IawmypA" "#73zcxAFawYk" "#80IxOn8swIA" "#940WPg+WwIk" "#9ATuhVfn9Dw"
   "#9BaFhspHF+E" "#9R6W33Au4B4" "#B2vw+s-0Dfo" "#BSwAdB3GM3o" "#BjVg0fKV9VA" "#DsOfryhbm4U" "#Ek4WMOvwv6g"
   "#H2Mnx7gz4ac" "#HAJB7irjl+0" "#IB0qcDVu8vU" "#JnSmj+5E8WY" "#LQV4nz6wteY" "#LrSc+KuxIkg" "#MHekhnRBKAw"
   "#O8ZkTFtvUL4" "#OYTKt9diFOY" "#OvKC351Udqo" "#QdHQnM0XICI" "#QyZvFyf-QEk" "#SgunslIO-C0" "#TIpYP35JzUs"
@@ -2297,40 +5629,110 @@
   "#ZsD1-thjXS4" "#ZwnIsDe1eNE" "#a1kWSTYGBxg" "#cCKExge5d3A" "#cjDz4kYJKTw" "#eGxBJ0IolOA" "#fTYZOZepkqE"
   "#gn6e5I4g9bw" "#jRmuXjsknsI" "#lb9q5nJ4vzk" "#loU5lT92Zrw" "#oDV5j-2Luic" "#oOLE62H66z0" "#oZDm1bynCaA"
   "#qnCmEbUGqWY" "#t+86o9sCZ-Y" "#vegrWFNiQwc" "#wjmVbmf58rE" "#wwbt4s8cbMQ" "#x0pGthEwf88" "#x2mN50nKScs"
-  "#y79S3-zrJKg" "#zUwxBEKr3fc" "#zeof7sF2fqE" "SceVrTracker2DepthCubeMapGetData"
-  "SceVrTracker2DepthCubeMapInit" "SceVrTracker2DepthCubeMapUpdate" "VrTracker2Accept"
-  "VrTracker2AcquireCameraFrame" "VrTracker2AcquireCameraFrameWithMetadata" "VrTracker2ClearWideResult"
-  "VrTracker2ClearWord" "VrTracker2FitBoundary" "VrTracker2FitBoundaryWithBounds" "VrTracker2GetCounter"
-  "VrTracker2GetDeviceCalibrationStatus" "VrTracker2GetDeviceDiagnostics" "VrTracker2GetDeviceState"
-  "VrTracker2GetDiagnosticResult" "VrTracker2GetDiagnosticState" "VrTracker2GetDiagnosticText"
-  "VrTracker2GetExtendedDiagnosticState" "VrTracker2GetExtendedResult" "VrTracker2GetMapConfiguration"
-  "VrTracker2GetMapData" "VrTracker2GetMapScalar" "VrTracker2GetMapStatus" "VrTracker2GetScalarOption"
-  "VrTracker2GetSensorDiagnostics" "VrTracker2GetSensorSummary" "VrTracker2GetTimedPose"
-  "VrTracker2GetTimingDiagnostics" "VrTracker2GetTrackingFlags" "VrTracker2NotInitialized"
-  "VrTracker2ReleaseCameraFrame" "VrTracker2SetMapConfiguration" "VrTracker2SetScalarOption"
-  "VrTracker2Unknown01" "VrTracker2Unknown03" "VrTracker2Unknown04" "VrTracker2Unknown05" "VrTracker2Unknown06"
-  "VrTracker2Unknown07" "VrTracker2UnsupportedCoordinateOperation" "sceVrTracker2ActivateMap"
-  "sceVrTracker2CheckDeviceIsInsidePlayAreaBoundary" "sceVrTracker2CheckPointIsInsidePlayAreaBoundary"
-  "sceVrTracker2Finalize" "sceVrTracker2GetControllerConfig" "sceVrTracker2GetControllerImage"
-  "sceVrTracker2GetControllerTraceResult" "sceVrTracker2GetCoordinateSystem"
-  "sceVrTracker2GetCoordinateSystemEx" "sceVrTracker2GetCurrentPlayAreaId" "sceVrTracker2GetHeadPosFromEye"
-  "sceVrTracker2GetIrTrackerResult" "sceVrTracker2GetMapQuality" "sceVrTracker2GetNearObjectDepth"
-  "sceVrTracker2GetPlayAreaBoundaryGeometry" "sceVrTracker2GetPlayAreaConfig" "sceVrTracker2GetPlayAreaData"
-  "sceVrTracker2GetPlayAreaData2" "sceVrTracker2GetPlayAreaInformation"
-  "sceVrTracker2GetPlayAreaOrientedBoundingBox" "sceVrTracker2GetPlayAreaOrientedBoundingBoxEx"
-  "sceVrTracker2GetPlayAreaResult" "sceVrTracker2GetRawCameraMesh" "sceVrTracker2GetRawCameraMeshSize"
-  "sceVrTracker2GetRelocalizerConfig" "sceVrTracker2GetRelocalizerResult" "sceVrTracker2GetResult"
-  "sceVrTracker2GetResultForPlayArea" "sceVrTracker2GetResultForPlayAreaEx" "sceVrTracker2GetSlamConfig"
-  "sceVrTracker2GetSlamResult" "sceVrTracker2Initialize" "sceVrTracker2InitializeMap"
-  "sceVrTracker2IrGetDebugRawImage" "sceVrTracker2LocateCoordinateSystem"
-  "sceVrTracker2LocateCoordinateSystemEx" "sceVrTracker2QueryMemory" "sceVrTracker2RefineMap"
-  "sceVrTracker2RegisterDevice" "sceVrTracker2RemoveMap" "sceVrTracker2ResetLocalCoordinate"
-  "sceVrTracker2ResetLocalCoordinateEx" "sceVrTracker2ResetLocalCoordinateWithPose"
-  "sceVrTracker2SetControllerConfig" "sceVrTracker2SetCoordinateSystem" "sceVrTracker2SetCoordinateSystemEx"
-  "sceVrTracker2SetCurrentPlayAreaId" "sceVrTracker2SetPlayAreaConfig" "sceVrTracker2SetPlayAreaData"
-  "sceVrTracker2SetPlayAreaData2" "sceVrTracker2SetRelocalizerConfig" "sceVrTracker2SetSlamConfig"
-  "sceVrTracker2UnregisterDevice")
+  "#y79S3-zrJKg" "#zUwxBEKr3fc" "#zeof7sF2fqE"
+  "SceVrTracker2DepthCubeMapGetData" :ret :i32 :args ((result :addr))
+  "SceVrTracker2DepthCubeMapInit" :ret :i32 :args ((output :addr))
+  "SceVrTracker2DepthCubeMapUpdate" :ret :i32 :args ((frame :addr))
+  "VrTracker2Accept" :ret :i32 :args ()
+  "VrTracker2AcquireCameraFrame" :ret :i32 :args ((selector :u32) (frame :addr))
+  "VrTracker2AcquireCameraFrameWithMetadata" :ret :i32 :args ((selector :u32) (frame :addr) (metadata :addr))
+  "VrTracker2ClearWideResult" :ret :i32 :args ((result :addr))
+  "VrTracker2ClearWord" :ret :i32 :args ((output :addr))
+  "VrTracker2FitBoundary" :ret :i32 :args ((boundary :addr) (result :addr))
+  "VrTracker2FitBoundaryWithBounds" :ret :i32 :args ((boundary :addr) (first-bounds :addr) (second-bounds :addr) (result :addr))
+  "VrTracker2GetCounter" :ret :i32 :args ((counter :addr) (selector :u32))
+  "VrTracker2GetDeviceCalibrationStatus" :ret :i32 :args ((device-handle :i32) (status :addr))
+  "VrTracker2GetDeviceDiagnostics" :ret :i32 :args ((diagnostics :addr))
+  "VrTracker2GetDeviceState" :ret :i32 :args ((device-handle :i32) (state :addr))
+  "VrTracker2GetDiagnosticResult" :ret :i32 :args ((result :addr))
+  "VrTracker2GetDiagnosticState" :ret :i32 :args ((state :addr))
+  "VrTracker2GetDiagnosticText" :ret :i32 :args ((text :addr))
+  "VrTracker2GetExtendedDiagnosticState" :ret :i32 :args ((state :addr))
+  "VrTracker2GetExtendedResult" :ret :i32 :args ((result :addr))
+  "VrTracker2GetMapConfiguration" :ret :i32 :args ((configuration :addr))
+  "VrTracker2GetMapData" :ret :i32 :args ((data :addr) (size :u32))
+  "VrTracker2GetMapScalar" :ret :i32 :args ((value :addr) (data :addr))
+  "VrTracker2GetMapStatus" :ret :i32 :args ((status :addr))
+  "VrTracker2GetScalarOption" :ret :i32 :args ((value :addr))
+  "VrTracker2GetSensorDiagnostics" :ret :i32 :args ((diagnostics :addr))
+  "VrTracker2GetSensorSummary" :ret :i32 :args ((summary :addr))
+  "VrTracker2GetTimedPose" :ret :i32 :args ((result :addr) (timestamp :u64) (user-tag :u64))
+  "VrTracker2GetTimingDiagnostics" :ret :i32 :args ((diagnostics :addr))
+  "VrTracker2GetTrackingFlags" :ret :i32 :args ((active :addr) (flags :addr))
+  "VrTracker2NotInitialized" :ret :i32 :args ()
+  "VrTracker2ReleaseCameraFrame" :ret :i32 :args ((frame :addr))
+  "VrTracker2SetMapConfiguration" :ret :i32 :args ((configuration :addr))
+  "VrTracker2SetScalarOption" :ret :i32 :args ((value :f32))
+  "VrTracker2Unknown01" :ret :i32 :args ((result :addr) (capacity :u32))
+  "VrTracker2Unknown03" :ret :i32 :args ((mode :u32) (output :addr) (capacity :usize) (written-size :addr))
+  "VrTracker2Unknown04" :ret :i32 :args ((parameter :addr) (result :addr))
+  "VrTracker2Unknown05" :ret :i32 :args ((pose :addr) (coordinate-id :u64))
+  "VrTracker2Unknown06" :ret :i32 :args ((data :addr))
+  "VrTracker2Unknown07" :ret :i32 :args ((parameter :addr) (result :addr))
+  "VrTracker2UnsupportedCoordinateOperation" :ret :i32 :args ((parameter :addr))
+  "sceVrTracker2ActivateMap" :ret :i32 :args ()
+  "sceVrTracker2CheckDeviceIsInsidePlayAreaBoundary" :ret :i32 :args ((device-handle :i32) (result :addr))
+  "sceVrTracker2CheckPointIsInsidePlayAreaBoundary" :ret :i32 :args ((position :addr) (result :addr))
+  "sceVrTracker2Finalize" :ret :i32 :args ()
+  "sceVrTracker2GetControllerConfig" :ret :i32 :args ((configuration :addr))
+  "sceVrTracker2GetControllerImage" :ret :i32 :args ((images :addr))
+  "sceVrTracker2GetControllerTraceResult" :ret :i32 :args ()
+  "sceVrTracker2GetCoordinateSystem" :ret :i32 :args ((coordinate-system :addr))
+  "sceVrTracker2GetCoordinateSystemEx" :ret :i32 :args ((coordinate-system :addr))
+  "sceVrTracker2GetCurrentPlayAreaId" :ret :i32 :args ((device-handle :i32) (state :addr))
+  "sceVrTracker2GetHeadPosFromEye" :ret :i32 :args ((device-handle :i32) (result :addr))
+  "sceVrTracker2GetIrTrackerResult" :ret :i32 :args ((frame :addr))
+  "sceVrTracker2GetMapQuality" :ret :i32 :args ((first :addr) (second :addr))
+  "sceVrTracker2GetNearObjectDepth" :ret :i32 :args ((value :addr))
+  "sceVrTracker2GetPlayAreaBoundaryGeometry" :ret :i32 :args ((geometry :addr))
+  "sceVrTracker2GetPlayAreaConfig" :ret :i32 :args ((result :addr))
+  "sceVrTracker2GetPlayAreaData" :ret :i32 :args ((parameter :addr))
+  "sceVrTracker2GetPlayAreaData2" :ret :i32 :args ((device-handle :i32) (selector :i32) (parameter :addr))
+  "sceVrTracker2GetPlayAreaInformation" :ret :i32 :args ((status :addr))
+  "sceVrTracker2GetPlayAreaOrientedBoundingBox" :ret :i32 :args ((box :addr))
+  "sceVrTracker2GetPlayAreaOrientedBoundingBoxEx" :ret :i32 :args ((bounds :addr))
+  "sceVrTracker2GetPlayAreaResult" :ret :i32 :args ((status :addr))
+  "sceVrTracker2GetRawCameraMesh" :ret :i32 :args ((vertices :addr) (indices :addr) (format :u32))
+  "sceVrTracker2GetRawCameraMeshSize" :ret :i32 :args ((requirement :addr) (format :u32))
+  "sceVrTracker2GetRelocalizerConfig" :ret :i32 :args ((parameter :addr))
+  "sceVrTracker2GetRelocalizerResult" :ret :i32 :args ((result :addr))
+  "sceVrTracker2GetResult" :ret :i32 :args ((parameter :addr) (result :addr))
+  "sceVrTracker2GetResultForPlayArea" :ret :i32 :args ((parameter :addr) (result :addr))
+  "sceVrTracker2GetResultForPlayAreaEx" :ret :i32 :args ((parameter :addr) (result :addr))
+  "sceVrTracker2GetSlamConfig" :ret :i32 :args ((result :addr))
+  "sceVrTracker2GetSlamResult" :ret :i32 :args ((parameter :addr) (result :addr))
+  "sceVrTracker2Initialize" :ret :i32 :args ((parameter :addr))
+  "sceVrTracker2InitializeMap" :ret :i32 :args ((device-handle :i32) (parameter :addr))
+  "sceVrTracker2IrGetDebugRawImage" :ret :i32 :args ((image :addr) (size :u32) (frame-id :addr))
+  "sceVrTracker2LocateCoordinateSystem" :ret :i32 :args ((coordinate-system :u32) (location :addr))
+  "sceVrTracker2LocateCoordinateSystemEx" :ret :i32 :args ((first-coordinate-system :u32) (second-coordinate-system :u32) (result :addr))
+  "sceVrTracker2QueryMemory" :ret :i32 :args ((parameter :addr) (requirement :addr))
+  "sceVrTracker2RefineMap" :ret :i32 :args ()
+  "sceVrTracker2RegisterDevice" :ret :i32 :args ((device-type :u32) (device-handle :i32))
+  "sceVrTracker2RemoveMap" :ret :i32 :args ()
+  "sceVrTracker2ResetLocalCoordinate" :ret :i32 :args ((device-handle :i32))
+  "sceVrTracker2ResetLocalCoordinateEx" :ret :i32 :args ((device-handle :i32))
+  "sceVrTracker2ResetLocalCoordinateWithPose" :ret :i32 :args ((parameter :addr))
+  "sceVrTracker2SetControllerConfig" :ret :i32 :args ((configuration :addr))
+  "sceVrTracker2SetCoordinateSystem" :ret :i32 :args ((coordinate-system :u32))
+  "sceVrTracker2SetCoordinateSystemEx" :ret :i32 :args ((coordinate-system :u32))
+  "sceVrTracker2SetCurrentPlayAreaId" :ret :i32 :args ((device-handle :i32) (selector :i32))
+  "sceVrTracker2SetPlayAreaConfig" :ret :i32 :args ((parameter :addr))
+  "sceVrTracker2SetPlayAreaData" :ret :i32 :args ((parameter :addr))
+  "sceVrTracker2SetPlayAreaData2" :ret :i32 :args ((device-handle :i32) (selector :i32) (parameter :addr))
+  "sceVrTracker2SetRelocalizerConfig" :ret :i32 :args ((parameter :addr))
+  "sceVrTracker2SetSlamConfig" :ret :i32 :args ((options :addr))
+  "sceVrTracker2UnregisterDevice" :ret :i32 :args ((device-handle :i32)))
 
-(defhle-todo "libSceWebBrowserDialog" "#8r4EJ3FiX4w" "sceWebBrowserDialogGetEvent" "sceWebBrowserDialogNavigate" "sceWebBrowserDialogSetZoom")
+(defhle-todo "libSceWebBrowserDialog"
+  "#8r4EJ3FiX4w" :ret :i32 :args ((param :addr))
+  "sceWebBrowserDialogGetEvent" :ret :i32 :args ((event :addr))
+  "sceWebBrowserDialogNavigate" :ret :i32 :args ((param :addr))
+  "sceWebBrowserDialogSetZoom" :ret :i32 :args ((param :addr)))
 
-(defhle-todo "libSceZlib" "sceZlibFinalize" "sceZlibGetResult" "sceZlibInflate" "sceZlibInitialize" "sceZlibWaitForDone")
+(defhle-todo "libSceZlib"
+  "sceZlibFinalize" :ret :i32 :args ()
+  "sceZlibGetResult" :ret :i32 :args ((request-id :u64) (destination-length :addr) (status :addr))
+  "sceZlibInflate" :ret :i32 :args ((source :addr) (source-length :u32) (destination :addr) (destination-length :u32) (request-id :addr))
+  "sceZlibInitialize" :ret :i32 :args ((buffer :addr) (length :u64))
+  "sceZlibWaitForDone" :ret :i32 :args ((request-id :addr) (timeout :addr)))

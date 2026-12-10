@@ -147,7 +147,7 @@
                    (setq r #x804A8421))))
              r))))
 
-(defhle "libSceNgs2" "sceNgs2SystemResetOption" (o)
+(defhle "libSceNgs2" "sceNgs2SystemResetOption" :ret :i32 :args ((o :addr))
   (if (= o 0)
       +n2-out-address+
       (progn (n2-zero o 144) (mem-write 64 o 144 :le) (mem-write 32 (+ o #x6C) 512 :le)
@@ -156,7 +156,7 @@
 ;; Ngs2JobSchedulerOption (112 bytes): size, user data, six handlers, reserved[4] (32, #x20000, 700),
 ;; workers 4, max jobs 1024. The handlers are the library's own (its host jobs): left 0 here, so a
 ;; system made with the option runs its jobs itself, as every system here does
-(defhle "libSceNgs2" "sceNgs2JobSchedulerResetOption" (o)
+(defhle "libSceNgs2" "sceNgs2JobSchedulerResetOption" :ret :i32 :args ((o :addr))
   (if (= o 0)
       #x804A8012
       (progn (n2-zero o 112) (mem-write 64 o 112 :le)
@@ -167,7 +167,7 @@
 ;;; ---- systems ------------------------------------------------------------------------------------------
 ;;; Ngs2ContextBufferInfo (64 bytes): the host buffer, its size, 5 reserved, user data.
 
-(defhle "libSceNgs2" "sceNgs2SystemQueryBufferSize" (o info)
+(defhle "libSceNgs2" "sceNgs2SystemQueryBufferSize" :ret :i32 :args ((o :addr) (info :addr))
   (if (= info 0)
       +n2-out-address+
       (let ((r (progn (n2-zero info 56) (n2-check-system-option o))))
@@ -191,13 +191,13 @@
                      (aref *n2s-uid* s) *n2-uid*)
                (mem-write 64 out buf :le)
                0))))
-(defhle "libSceNgs2" "sceNgs2SystemCreate" (o info out)
+(defhle "libSceNgs2" "sceNgs2SystemCreate" :ret :i32 :args ((o :addr) (info :addr) (out :addr))
   (cond ((or (= info 0) (= (mem-read 64 info :le) 0)) +n2-buffer-info+)
         ((= out 0) +n2-out-address+)
         (t (let ((r (n2-check-system-option o)))
              (if (/= r 0) r (n2-system-make o (mem-read 64 info :le) (mem-read 64 (+ info 8) :le) out))))))
 ;; (option allocator handle): Ngs2BufferAllocator {alloc, free, user data}; the buffer the kernel's
-(defhle "libSceNgs2" "sceNgs2SystemCreateWithAllocator" (o alloc out)
+(defhle "libSceNgs2" "sceNgs2SystemCreateWithAllocator" :ret :i32 :args ((o :addr) (alloc :addr) (out :addr))
   (cond ((or (= alloc 0) (= (mem-read 64 alloc :le) 0)) +n2-buffer-allocator+)
         ((= out 0) +n2-out-address+)
         (t (let ((r (n2-check-system-option o)))
@@ -207,7 +207,7 @@
   (dotimes (k (aref *n2r-nv* r)) (setf (aref *n2v-used* (+ (aref *n2r-first* r) k)) 0))
   (setf (aref *n2r-h* r) 0)
   nil)
-(defhle "libSceNgs2" "sceNgs2SystemDestroy" (h info)
+(defhle "libSceNgs2" "sceNgs2SystemDestroy" :ret :i32 :args ((h :u64) (info :addr))
   (when (/= info 0) (n2-zero info 64))
   (let ((s (n2-sys h)))
     (if (= s +n2-systems+)
@@ -217,21 +217,21 @@
                (when (/= info 0) (mem-write 64 info h :le) (mem-write 64 (+ info 8) (aref *n2s-size* s) :le))
                (setf (aref *n2s-h* s) 0)
                0))))
-(defhle "libSceNgs2" "sceNgs2SystemLock" (h) (if (= (n2-sys h) +n2-systems+) +n2-system-handle+ 0))
-(defhle "libSceNgs2" "sceNgs2SystemUnlock" (h) (if (= (n2-sys h) +n2-systems+) +n2-system-handle+ 0))
-(defhle "libSceNgs2" "sceNgs2SystemSetUserData" (h u)
+(defhle "libSceNgs2" "sceNgs2SystemLock" :ret :i32 :args ((h :u64)) (if (= (n2-sys h) +n2-systems+) +n2-system-handle+ 0))
+(defhle "libSceNgs2" "sceNgs2SystemUnlock" :ret :i32 :args ((h :u64)) (if (= (n2-sys h) +n2-systems+) +n2-system-handle+ 0))
+(defhle "libSceNgs2" "sceNgs2SystemSetUserData" :ret :u64 :args ((h :u64) (u :u64))
   (let ((s (n2-sys h))) (if (= s +n2-systems+) +n2-system-handle+ (progn (setf (aref *n2s-user* s) u) 0))))
-(defhle "libSceNgs2" "sceNgs2SystemGetUserData" (h out)
+(defhle "libSceNgs2" "sceNgs2SystemGetUserData" :ret :u64 :args ((h :u64) (out :u64))
   (let ((s (n2-sys h)))
     (cond ((= s +n2-systems+) +n2-system-handle+)
           ((= out 0) +n2-out-address+)
           (t (mem-write 64 out (aref *n2s-user* s) :le) 0))))
-(defhle "libSceNgs2" "sceNgs2SystemSetGrainSamples" (h n)
+(defhle "libSceNgs2" "sceNgs2SystemSetGrainSamples" :ret :i32 :args ((h :u64) (n :u32))
   (let ((s (n2-sys h)))
     (cond ((= s +n2-systems+) +n2-system-handle+)
           ((not (n2-grain-ok (wrap 32 n) (aref *n2s-maxg* s))) +n2-grain+)
           (t (setf (aref *n2s-grain* s) (wrap 32 n)) 0))))
-(defhle "libSceNgs2" "sceNgs2SystemSetSampleRate" (h rate)
+(defhle "libSceNgs2" "sceNgs2SystemSetSampleRate" :ret :u64 :args ((h :u64) (rate :u64))
   (let ((s (n2-sys h)))
     (cond ((= s +n2-systems+) +n2-system-handle+)
           ((not (n2-rate-ok (wrap 32 rate))) +n2-sample-rate+)
@@ -253,14 +253,14 @@
     (mem-write 64 (+ info #xA8) (aref *n2s-renders* s) :le)
     (mem-write 32 (+ info #xB0) (aref *n2s-rate* s) :le) (mem-write 32 (+ info #xB4) (aref *n2s-grain* s) :le)
     0))
-(defhle "libSceNgs2" "sceNgs2SystemGetInfo" (h info size)
+(defhle "libSceNgs2" "sceNgs2SystemGetInfo" :ret :i32 :args ((h :u64) (info :addr) (size :usize))
   (let ((s (n2-sys h)))
     (cond ((= info 0) +n2-out-address+)
           ((/= size 184) +n2-out-size+)
           ((= s +n2-systems+) +n2-system-handle+)
           (t (n2-system-info s info)))))
 ;; (handle id info size): #xF04000 the info, #xF04001 the user data; others refused
-(defhle "libSceNgs2" "sceNgs2SystemQueryInfo" (h id info size)
+(defhle "libSceNgs2" "sceNgs2SystemQueryInfo" :ret :i32 :args ((h :u64) (id :u32) (info :addr) (size :usize))
   (let ((s (n2-sys h)) (q (logand id #xFFFFFF)))
     (cond ((= s +n2-systems+) +n2-system-handle+)
           ((and (/= q #xF04000) (/= q #xF04001)) +n2-system-query-id+)
@@ -269,7 +269,7 @@
           ((= q #xF04000) (n2-system-info s info))
           (t (mem-write 64 info (aref *n2s-user* s) :le) 0))))
 ;; (out max) -> the systems (their count; the first MAX written)
-(defhle "libSceNgs2" "sceNgs2SystemEnumHandles" (out max)
+(defhle "libSceNgs2" "sceNgs2SystemEnumHandles" :ret :i32 :args ((out :addr) (max :u32))
   (if (and (/= (wrap 32 max) 0) (= out 0))
       #x804A0053
       (let ((n 0))
@@ -278,7 +278,7 @@
             (when (and (/= out 0) (< n (wrap 32 max))) (mem-write 64 (+ out (* 8 n)) (aref *n2s-h* s) :le))
             (setq n (+ n 1))))
         n)))
-(defhle "libSceNgs2" "sceNgs2SystemEnumRackHandles" (h out max)
+(defhle "libSceNgs2" "sceNgs2SystemEnumRackHandles" :ret :i32 :args ((h :u64) (out :addr) (max :u32))
   (let ((s (n2-sys h)))
     (cond ((and (/= (wrap 32 max) 0) (= out 0)) #x804A0053)
           ((= s +n2-systems+) #x804A0230)
@@ -320,7 +320,7 @@
   (declare (type u64 id o))
   (if (= o 0) (if (= id #x1000) 256 1) (mem-read 32 (+ o #x50) :le)))
 
-(defhle "libSceNgs2" "sceNgs2RackQueryBufferSize" (id o info)
+(defhle "libSceNgs2" "sceNgs2RackQueryBufferSize" :ret :i32 :args ((id :u32) (o :addr) (info :addr))
   (if (= info 0)
       +n2-out-address+
       (let ((r (n2-check-rack-option (wrap 32 id) o)))
@@ -363,12 +363,12 @@
              (dotimes (k nv) (n2-voice-reset (+ first k) 1))
              (mem-write 64 out buf :le)
              0))))
-(defhle "libSceNgs2" "sceNgs2RackCreate" (sysh id o info out)
+(defhle "libSceNgs2" "sceNgs2RackCreate" :ret :i32 :args ((sysh :u64) (id :u32) (o :addr) (info :addr) (out :addr))
   (cond ((or (= info 0) (= (mem-read 64 info :le) 0)) +n2-buffer-info+)
         ((= out 0) +n2-out-address+)
         (t (let ((r (n2-check-rack-option (wrap 32 id) o)))
              (if (/= r 0) r (n2-rack-make sysh (wrap 32 id) o (mem-read 64 info :le) (mem-read 64 (+ info 8) :le) out))))))
-(defhle "libSceNgs2" "sceNgs2RackCreateWithAllocator" (sysh id o alloc out)
+(defhle "libSceNgs2" "sceNgs2RackCreateWithAllocator" :ret :i32 :args ((sysh :u64) (id :u32) (o :addr) (alloc :addr) (out :addr))
   (cond ((or (= alloc 0) (= (mem-read 64 alloc :le) 0)) +n2-buffer-allocator+)
         ((= out 0) +n2-out-address+)
         (t (let ((r (n2-check-rack-option (wrap 32 id) o)))
@@ -376,7 +376,7 @@
                  r
                  (let ((size (+ #x100 (* 16 (n2-rack-voices (wrap 32 id) o)))))
                    (n2-rack-make sysh (wrap 32 id) o (kmem-alloc size 16) size out)))))))
-(defhle "libSceNgs2" "sceNgs2RackDestroy" (h info)
+(defhle "libSceNgs2" "sceNgs2RackDestroy" :ret :i32 :args ((h :u64) (info :addr))
   (when (/= info 0) (n2-zero info 64))
   (let ((r (n2-rack h)))
     (if (= r +n2-racks+)
@@ -384,16 +384,16 @@
         (progn (when (/= info 0) (mem-write 64 info h :le) (mem-write 64 (+ info 8) (aref *n2r-size* r) :le))
                (n2-rack-free r)
                0))))
-(defhle "libSceNgs2" "sceNgs2RackLock" (h) (if (= (n2-rack h) +n2-racks+) +n2-rack-handle+ 0))
-(defhle "libSceNgs2" "sceNgs2RackUnlock" (h) (if (= (n2-rack h) +n2-racks+) +n2-rack-handle+ 0))
-(defhle "libSceNgs2" "sceNgs2RackSetUserData" (h u)
+(defhle "libSceNgs2" "sceNgs2RackLock" :ret :i32 :args ((h :u64)) (if (= (n2-rack h) +n2-racks+) +n2-rack-handle+ 0))
+(defhle "libSceNgs2" "sceNgs2RackUnlock" :ret :i32 :args ((h :u64)) (if (= (n2-rack h) +n2-racks+) +n2-rack-handle+ 0))
+(defhle "libSceNgs2" "sceNgs2RackSetUserData" :ret :u64 :args ((h :u64) (u :u64))
   (let ((r (n2-rack h))) (if (= r +n2-racks+) +n2-rack-handle+ (progn (setf (aref *n2r-user* r) u) 0))))
-(defhle "libSceNgs2" "sceNgs2RackGetUserData" (h out)
+(defhle "libSceNgs2" "sceNgs2RackGetUserData" :ret :u64 :args ((h :u64) (out :u64))
   (let ((r (n2-rack h)))
     (cond ((= r +n2-racks+) +n2-rack-handle+)
           ((= out 0) +n2-out-address+)
           (t (mem-write 64 out (aref *n2r-user* r) :le) 0))))
-(defhle "libSceNgs2" "sceNgs2RackGetVoiceHandle" (h i out)
+(defhle "libSceNgs2" "sceNgs2RackGetVoiceHandle" :ret :i32 :args ((h :u64) (i :u32) (out :addr))
   (let ((r (n2-rack h)))
     (cond ((= r +n2-racks+) +n2-rack-handle+)
           ((= out 0) +n2-out-address+)
@@ -422,14 +422,14 @@
     (mem-write 32 (+ info #xBC) (aref *n2r-ch* r) :le) (mem-write 32 (+ info #xC8) 1 :le)
     (mem-write 64 (+ info #xD8) (aref *n2r-renders* r) :le) (mem-write 32 (+ info #xE0) active :le)
     0))
-(defhle "libSceNgs2" "sceNgs2RackGetInfo" (h info size)
+(defhle "libSceNgs2" "sceNgs2RackGetInfo" :ret :u64 :args ((h :u64) (info :u64) (size :u64))
   (let ((r (n2-rack h)))
     (cond ((= r +n2-racks+) +n2-rack-handle+)
           ((= info 0) +n2-out-address+)
           ((< size 232) +n2-out-size+)
           (t (n2-rack-info r info)))))
 ;; (handle id info size): #xF14000 the info, #xF14001 the user data
-(defhle "libSceNgs2" "sceNgs2RackQueryInfo" (h id info size)
+(defhle "libSceNgs2" "sceNgs2RackQueryInfo" :ret :i32 :args ((h :u64) (id :u32) (info :addr) (size :usize))
   (let ((r (n2-rack h)) (q (logand id #xFFFFFF)))
     (cond ((= r +n2-racks+) +n2-rack-handle+)
           ((and (/= q #xF14000) (/= q #xF14001)) +n2-rack-query-id+)
@@ -544,7 +544,7 @@
           (t 0))))                                                       ; effects: taken, not applied
 
 ;; (voice param-list): Ngs2VoiceParamHeader {u16 size, s16 next (bytes to the next, 0: the last), u32 id}
-(defhle "libSceNgs2" "sceNgs2VoiceControl" (h list)
+(defhle "libSceNgs2" "sceNgs2VoiceControl" :ret :i32 :args ((h :u64) (list :addr))
   (if (= list 0)
       +n2-null-param-list+
       (let ((v (n2-voice h)) (r 0) (p list) (more 1))
@@ -557,7 +557,7 @@
                    r)))))
 ;; (voice commands count): Ngs2VoiceCommand (16 bytes: id, flags, type, count, value); the event
 ;; commands taken as events, the others not known (taken, not applied)
-(defhle "libSceNgs2" "sceNgs2VoiceRunCommands" (h cmds n)
+(defhle "libSceNgs2" "sceNgs2VoiceRunCommands" :ret :i32 :args ((h :u64) (cmds :addr) (n :usize))
   (let ((v (n2-voice h)))
     (cond ((= v +n2-voices+) +n2-voice-handle+)
           ((= n 0) 0)
@@ -569,7 +569,7 @@
   (let ((st (aref *n2v-state* v)))
     (logior st (if (and (= st 3) (= (aref *n2v-cont* v) 1) (>= (aref *n2v-cur* v) (aref *n2v-nblk* v)) (n2-sampler-p v)) #x20 0)
             (if (and (= st 5) (n2-sampler-p v)) 2 0))))
-(defhle "libSceNgs2" "sceNgs2VoiceGetStateFlags" (h out)
+(defhle "libSceNgs2" "sceNgs2VoiceGetStateFlags" :ret :i32 :args ((h :u64) (out :addr))
   (if (= out 0)
       +n2-out-address+
       (let ((v (n2-voice h)))
@@ -577,7 +577,7 @@
 ;; (voice state size): Ngs2VoiceState {flags, error} (8); a sampler's (56): envelope and peak f32,
 ;; decoded samples u64 #x18, decoded bytes #x20, user data #x28, waveform data #x30; a submixer's (20)
 ;; heights; a custom sampler's (48) decoded samples #x10; a custom mastering's 8 or more (zeros after)
-(defhle "libSceNgs2" "sceNgs2VoiceGetState" (h state size)
+(defhle "libSceNgs2" "sceNgs2VoiceGetState" :ret :i32 :args ((h :u64) (state :addr) (size :usize))
   (let ((v (n2-voice h)))
     (cond ((= v +n2-voices+) +n2-voice-handle+)
           ((< size 8) +n2-out-size+)
@@ -600,7 +600,7 @@
                            (t nil))
                      0)))))))
 ;; (voice port info size): Ngs2VoicePortInfo (24 bytes): matrix s32, volume f32, delay, input, dest
-(defhle "libSceNgs2" "sceNgs2VoiceGetPortInfo" (h port info size)
+(defhle "libSceNgs2" "sceNgs2VoiceGetPortInfo" :ret :i32 :args ((h :u64) (port :u32) (info :addr) (size :usize))
   (cond ((= info 0) +n2-out-address+)
         ((< size 24) +n2-out-size+)
         (t (let ((v (n2-voice h)))
@@ -612,7 +612,7 @@
                    (mem-write 64 (+ info 16) (aref *n2p-dest* i) :le)
                    0))))))
 ;; (voice matrix info size): Ngs2VoiceMatrixInfo (5480 bytes): levels, f32[37 x 37]
-(defhle "libSceNgs2" "sceNgs2VoiceGetMatrixInfo" (h m info size)
+(defhle "libSceNgs2" "sceNgs2VoiceGetMatrixInfo" :ret :u64 :args ((h :u64) (m :u64) (info :u64) (size :u64))
   (cond ((= info 0) +n2-out-address+)
         ((< size 5480) +n2-out-size+)
         (t (let ((v (n2-voice h)))
@@ -623,7 +623,7 @@
                    (mem-write 32 info n :le)
                    (dotimes (i n) (mem-write 32 (+ info 4 (* 4 i)) (aref *n2m-level* (+ (* (+ (* v 2) m) +n2-levels+) i)) :le))
                    0))))))
-(defhle "libSceNgs2" "sceNgs2VoiceGetOwner" (h rack idx)
+(defhle "libSceNgs2" "sceNgs2VoiceGetOwner" :ret :u64 :args ((h :u64) (rack :u64) (idx :u64))
   (let ((v (n2-voice h)))
     (cond ((= v +n2-voices+) +n2-voice-handle+)
           ((or (= rack 0) (= idx 0)) +n2-out-address+)
@@ -631,7 +631,7 @@
              (mem-write 32 idx (- v (aref *n2r-first* *n2-vrack*)) :le)
              0))))
 ;; (voice id info size): #x4001 the channels {u32, reserved}
-(defhle "libSceNgs2" "sceNgs2VoiceQueryInfo" (h id info size)
+(defhle "libSceNgs2" "sceNgs2VoiceQueryInfo" :ret :i32 :args ((h :u64) (id :u32) (info :addr) (size :usize))
   (if (= info 0)
       +n2-out-address+
       (let ((v (n2-voice h)))
@@ -673,7 +673,7 @@
           (t nil))
     nil))
 
-(defhle "libSceNgs2" "sceNgs2SystemRender" (h bufs n)
+(defhle "libSceNgs2" "sceNgs2SystemRender" :ret :i32 :args ((h :u64) (bufs :addr) (n :u32))
   (let ((s (n2-sys h)) (n (wrap 32 n)))
     (cond ((= s +n2-systems+) +n2-system-handle+)
           ((> n 31) +n2-num-render-buffers+)
@@ -697,12 +697,12 @@
 
 ;; (handle commands count): Ngs2CommandRecord (16 bytes); system commands #xF00000..#xF00006, rack
 ;; #xF10000..#xF10002 (others PARAM_ID): checked, not applied (their effects not known here)
-(defhle "libSceNgs2" "sceNgs2SystemRunCommands" (h cmds n)
+(defhle "libSceNgs2" "sceNgs2SystemRunCommands" :ret :i32 :args ((h :u64) (cmds :addr) (n :usize))
   (cond ((= (n2-sys h) +n2-systems+) +n2-system-handle+)
         ((= n 0) 0)
         ((= cmds 0) +n2-out-address+)
         (t 0)))
-(defhle "libSceNgs2" "sceNgs2RackRunCommands" (h cmds n)
+(defhle "libSceNgs2" "sceNgs2RackRunCommands" :ret :i32 :args ((h :u64) (cmds :addr) (n :usize))
   (cond ((= (n2-rack h) +n2-racks+) +n2-rack-handle+)
         ((= n 0) 0)
         ((= cmds 0) +n2-out-address+)
@@ -716,26 +716,26 @@
 ;;; render, so these keep nothing: a pool's handle is its buffer; a submit runs nothing (only the
 ;;; library submits, and it renders itself); a destroy of no pool #x804A8420
 
-(defhle "libSceNgs2" "#++9P8-1AxlU" (o idx info)                 ; QueryHostJobs
+(defhle "libSceNgs2" "#++9P8-1AxlU" :ret :u64 :args ((o :u64) (idx :u64) (info :u64))                 ; QueryHostJobs
   (when (/= info 0) (n2-zero info 64) (mem-write 64 (+ info 8) 64 :le))
   0)
-(defhle "libSceNgs2" "#m-dafjizNs0" (o idx info out)             ; InitHostJobs
+(defhle "libSceNgs2" "#m-dafjizNs0" :ret :u64 :args ((o :u64) (idx :u64) (info :u64) (out :u64))             ; InitHostJobs
   (if (= out 0) +n2-out-address+ (progn (mem-write 64 out (if (= info 0) 0 (mem-read 64 info :le)) :le) 0)))
-(defhle "libSceNgs2" "#VxhGgnceDu8" (h) (if (= h 0) #x804A8420 0))   ; DestroyHostJobs
-(defhle "libSceNgs2" "#KbYx+cQCOx8" (h fn ctx n) 0)              ; SubmitHostJobs
-(defhle "libSceNgs2" "#Fbk1fS1Mbrg" (h) 0)                       ; FlushHostJobs
-(defhle "libSceNgs2" "#d8-aZgCwaO0" (h) 0)                       ; JoinHostJobs
-(defhle "libSceNgs2" "#Lw6tDzYbk2M" (ctx) 0)                     ; HostJobWorker
-(defhle "libSceNgs2" "#YfV442WyMsI" (ctx idx) 0)                 ; RunRenderJob
+(defhle "libSceNgs2" "#VxhGgnceDu8" :ret :u64 :args ((h :u64)) (if (= h 0) #x804A8420 0))   ; DestroyHostJobs
+(defhle "libSceNgs2" "#KbYx+cQCOx8" :ret :u64 :args ((h :u64) (fn :u64) (ctx :u64) (n :u64)) 0)              ; SubmitHostJobs
+(defhle "libSceNgs2" "#Fbk1fS1Mbrg" :ret :u64 :args ((h :u64)) 0)                       ; FlushHostJobs
+(defhle "libSceNgs2" "#d8-aZgCwaO0" :ret :u64 :args ((h :u64)) 0)                       ; JoinHostJobs
+(defhle "libSceNgs2" "#Lw6tDzYbk2M" :ret :u64 :args ((ctx :u64)) 0)                     ; HostJobWorker
+(defhle "libSceNgs2" "#YfV442WyMsI" :ret :u64 :args ((ctx :u64) (idx :u64)) 0)                 ; RunRenderJob
 
 ;;; ---- report handlers: kept (no report is made here) -----------------------------------------------
 (declaim (type u64 *n2-reports*))
 (defparameter *n2-reports* 0)
-(defhle "libSceNgs2" "sceNgs2ReportRegisterHandler" (type fn user out)
+(defhle "libSceNgs2" "sceNgs2ReportRegisterHandler" :ret :u64 :args ((type :u64) (fn :u64) (user :u64) (out :u64))
   (cond ((= out 0) +n2-out-address+)
         ((= fn 0) +n2-out-address+)                                      ; *unverified* ([ANYPS5] stops)
         (t (setq *n2-reports* (+ *n2-reports* 1)) (mem-write 64 out (+ #x4E320000 *n2-reports*) :le) 0)))
-(defhle "libSceNgs2" "sceNgs2ReportUnregisterHandler" (h) 0)
+(defhle "libSceNgs2" "sceNgs2ReportUnregisterHandler" :ret :u64 :args ((h :u64)) 0)
 
 ;;; ---- waveforms ---------------------------------------------------------------------------------------
 ;;; Ngs2WaveformFormat (24 bytes): type, channels, rate, ATRAC9 configuration (its 4 bytes, the first
@@ -788,12 +788,12 @@
              (mem-write 32 (+ b #x14) (- lead (* first sfs)) :le) (mem-write 32 (+ b #x18) n :le)
              0))))
 
-(defhle "libSceNgs2" "sceNgs2CalcWaveformBlock" (fmt pos n b)
+(defhle "libSceNgs2" "sceNgs2CalcWaveformBlock" :ret :i32 :args ((fmt :addr) (pos :u32) (n :u32) (b :addr))
   (cond ((= b 0) +n2-out-address+)
         ((= fmt 0) +n2-wf-format+)
         (t (n2-block b (mem-read 32 fmt :le) (mem-read 32 (+ fmt 4) :le) (mem-read 32 (+ fmt 12) :le) (wrap 32 pos) (wrap 32 n)))))
 ;; (format *frame-bytes *frame-samples *units-a-frame *delay-samples)
-(defhle "libSceNgs2" "sceNgs2GetWaveformFrameInfo" (fmt fsize fsamples units delay)
+(defhle "libSceNgs2" "sceNgs2GetWaveformFrameInfo" :ret :u64 :args ((fmt :u64) (fsize :u64) (fsamples :u64) (units :u64) (delay :u64))
   (if (or (= fsize 0) (= fsamples 0) (= units 0) (= delay 0))
       +n2-out-address+
       (let ((ty (if (= fmt 0) 0 (mem-read 32 fmt :le))) (ch (if (= fmt 0) 0 (mem-read 32 (+ fmt 4) :le)))
@@ -964,13 +964,13 @@
         ((and (>= size 4) (= (mem-read 32 d :le) #x70474156)) (n2-parse-vag d size info))
         (t (n2-parse-riff d size info))))
 
-(defhle "libSceNgs2" "sceNgs2ParseWaveformData" (d size info)
+(defhle "libSceNgs2" "sceNgs2ParseWaveformData" :ret :i32 :args ((d :addr) (size :usize) (info :addr))
   (if (= info 0) +n2-out-address+ (n2-parse d size info)))
 ;; (path offset info): the file read from OFFSET, its first MiB (a scratch buffer kept), parsed;
 ;; the blocks' offsets from the file's start
 (declaim (type u64 *n2-file-buf*))
 (defparameter *n2-file-buf* 0)
-(defhle "libSceNgs2" "sceNgs2ParseWaveformFile" (path off info)
+(defhle "libSceNgs2" "sceNgs2ParseWaveformFile" :ret :u64 :args ((path :u64) (off :u64) (info :u64))
   (if (= info 0)
       +n2-out-address+
       (let ((fd (if (= path 0) -1 (file-open path 0))))
@@ -1012,7 +1012,7 @@
     (4 (case i (0 320d0) (1 40d0) (2 250d0) (otherwise 110d0)))
     (otherwise (case i (0 320d0) (1 40d0) (2 0d0) (3 250d0) (4 110d0) (5 210d0) (otherwise 150d0)))))
 
-(defhle "libSceNgs2" "sceNgs2PanInit" (work angles n)
+(defhle "libSceNgs2" "sceNgs2PanInit" :ret :i32 :args ((work :addr) (angles :addr) (unit-angle :f32) (n :u32))
   (let ((ubits (logand (hle-xmm 0) #xFFFFFFFF)) (n (wrap 32 n)) (r 0))
     (cond ((= work 0) +n2-out-address+)
           ((and (/= ubits #x43B40000) (/= ubits #x40C90FDB)) #x804A8450)
@@ -1052,7 +1052,7 @@
         (setf (aref *n2-gain* bi) (* l (cos (* tt +n2-pi+ 0.5d0))) (aref *n2-gain* bj) (* l (sin (* tt +n2-pi+ 0.5d0))))))
     nil))
 ;; (work params count format matrix): format 0 stereo, else its channels (at most 8)
-(defhle "libSceNgs2" "sceNgs2PanGetVolumeMatrix" (work params n fmt out)
+(defhle "libSceNgs2" "sceNgs2PanGetVolumeMatrix" :ret :i32 :args ((work :addr) (params :addr) (n :u32) (fmt :u32) (out :addr))
   (let* ((n (wrap 32 n)) (fmt (wrap 32 fmt)) (ch (if (= fmt 0) 2 (min fmt 8))))
     (cond ((and (= out 0) (/= n 0)) +n2-out-address+)
           ((or (= work 0) (= params 0)) +n2-out-address+)                  ; *unverified*
@@ -1078,11 +1078,11 @@
 ;;; level between min and max, panned with equal power on the front speakers (L R at channels 0 and 1);
 ;;; the pitch a Doppler ratio (c + v_listener.u) / (c + v_source.u), u from the listener to the source.
 
-(defhle "libSceNgs2" "sceNgs2GeomResetListenerParam" (p)
+(defhle "libSceNgs2" "sceNgs2GeomResetListenerParam" :ret :i32 :args ((p :addr))
   (if (= p 0)
       +n2-out-address+
       (progn (n2-zero p 60) (n2-wf (+ p 20) -1d0) (n2-wf (+ p 28) 1d0) (n2-wf (+ p #x30) 340.29d0) 0)))
-(defhle "libSceNgs2" "sceNgs2GeomResetSourceParam" (p)
+(defhle "libSceNgs2" "sceNgs2GeomResetSourceParam" :ret :i32 :args ((p :addr))
   (if (= p 0)
       +n2-out-address+
       (progn (n2-zero p 108)
@@ -1117,7 +1117,7 @@
   nil)
 
 ;; (param work flags): vectors 0 front, 1 up, 2 right, 3 up'
-(defhle "libSceNgs2" "sceNgs2GeomCalcListener" (p w flags)
+(defhle "libSceNgs2" "sceNgs2GeomCalcListener" :ret :i32 :args ((p :addr) (w :addr) (flags :u32))
   (if (or (= p 0) (= w 0))
       +n2-out-address+
       (let ((lh (logand flags 1)))
@@ -1136,7 +1136,7 @@
         (mem-write 32 (+ w #x50) lh :le)
         0)))
 
-(defhle "libSceNgs2" "sceNgs2GeomApply" (w s a flags)
+(defhle "libSceNgs2" "sceNgs2GeomApply" :ret :i32 :args ((w :addr) (s :addr) (a :addr) (flags :u32))
   (if (or (= w 0) (= s 0) (= a 0))
       +n2-out-address+
       (let* ((rx (- (n2-f s) (n2-f (+ w 48)))) (ry (- (n2-f (+ s 4)) (n2-f (+ w 52)))) (rz (- (n2-f (+ s 8)) (n2-f (+ w 56))))
@@ -1197,7 +1197,7 @@
                  (setq len (* len 2)))))
     nil))
 
-(defhle "libSceNgs2" "sceNgs2FftInit" (work size lg flags out)
+(defhle "libSceNgs2" "sceNgs2FftInit" :ret :i32 :args ((work :addr) (size :usize) (lg :i32) (flags :u32) (out :addr))
   (let* ((lg (sext 32 (wrap 32 lg))) (count (if (and (>= lg 8) (<= lg 12)) (ash 1 (- lg 2)) 0))
          (count (if (/= (logand flags 2) 0) (ash count -1) count)))
     (cond ((or (= count 0) (= work 0) (= out 0)) #xFFFFFFFF)
@@ -1213,7 +1213,7 @@
                    (n2-wf (+ table (* 8 k)) (cos ang)) (n2-wf (+ table (* 8 k) 4) (sin ang))))
                (mem-write 64 out work :le)
                0)))))
-(defhle "libSceNgs2" "sceNgs2FftProcess" (h in out work unused mode)
+(defhle "libSceNgs2" "sceNgs2FftProcess" :ret :i32 :args ((h :addr) (in :addr) (out :addr) (work :addr) (unused :u64) (mode :u32))
   (if (or (= h 0) (= in 0) (= out 0))
       #xFFFFFFFF
       (let* ((lg (mem-read 32 (+ h #x10) :le)) (flags (mem-read 32 (+ h #x14) :le)))
@@ -1247,7 +1247,7 @@
 ;;; length #x54 (its lock word at #x48 not taken: guest threads do not run beside an HLE call).
 ;;; Both give the count, the first MAX items copied. No custom module is kept: a custom rack has none.
 
-(defhle "libSceNgs2" "sceNgs2ModuleArrayEnumItems" (arr out max)
+(defhle "libSceNgs2" "sceNgs2ModuleArrayEnumItems" :ret :i32 :args ((arr :addr) (out :addr) (max :u32))
   (if (= arr 0)
       0
       (let* ((flag (mem-read 8 (+ arr 8))) (isz (mem-read 32 (+ arr #xC) :le))
@@ -1255,7 +1255,7 @@
         (when (and (> k 0) (/= out 0) (> isz 0))
           (n2-copy out (+ arr #x20 (if (= flag 0) (* isz (mem-read 32 (+ arr #x10) :le)) 0)) (* k isz)))
         count)))
-(defhle "libSceNgs2" "sceNgs2ModuleQueueEnumItems" (q out max)
+(defhle "libSceNgs2" "sceNgs2ModuleQueueEnumItems" :ret :i32 :args ((q :addr) (out :addr) (max :u32))
   (if (= q 0)
       0
       (let ((ring (mem-read 8 (+ q #x4C))))
@@ -1267,7 +1267,7 @@
                 (dotimes (i (min count (wrap 32 max)))
                   (n2-copy (+ out (* i isz)) (+ items (* isz (mod (+ (mod first rlen) i) rlen))) isz)))
               (wrap 32 count))))))
-(defhle "libSceNgs2" "sceNgs2CustomRackGetModuleInfo" (h i info size)
+(defhle "libSceNgs2" "sceNgs2CustomRackGetModuleInfo" :ret :u64 :args ((h :u64) (i :u64) (info :u64) (size :u64))
   (cond ((= info 0) +n2-out-address+)
         ((= (n2-rack h) +n2-racks+) +n2-rack-handle+)
         (t #x804A8256)))                                                    ; RACK_MODULE_INDEX: no modules kept
@@ -1275,7 +1275,7 @@
 ;;; ---- streams: none here (a stream's data would be decoded into a voice); their option kept ------------
 ;;; Ngs2StreamOption (#x88 bytes): size, name[64], flags #x48, blocks #x4C (4), buffer sizes #x50
 ;;; (#x100), #x58 (#x10), #x60 (#x10000), default parameter #x68 (0.5).
-(defhle "libSceNgs2" "sceNgs2StreamResetOption" (o)
+(defhle "libSceNgs2" "sceNgs2StreamResetOption" :ret :i32 :args ((o :addr))
   (if (= o 0)
       +n2-out-address+
       (progn (n2-zero o #x88) (mem-write 64 o #x88 :le) (mem-write 32 (+ o #x4C) 4 :le) (mem-write 32 (+ o #x50) #x100 :le)
@@ -1301,7 +1301,7 @@
          (b1 (if (= o 0) #x100 (mem-read 32 (+ o #x50) :le))) (b2 (if (= o 0) #x10 (mem-read 32 (+ o #x58) :le)))
          (b3 (if (= o 0) #x10000 (mem-read 32 (+ o #x60) :le))))
     (+ (n2-a8 #x368 g) (* 2 (n2-a8 (* 40 n) g)) (n2-a8 b3 g) (n2-a8 b2 g) (* 2 (n2-a8 b1 g)) 8)))
-(defhle "libSceNgs2" "sceNgs2StreamQueryBufferSize" (o info)
+(defhle "libSceNgs2" "sceNgs2StreamQueryBufferSize" :ret :i32 :args ((o :addr) (info :addr))
   (if (= info 0)
       +n2-out-address+
       (progn (n2-zero info 56)
@@ -1321,13 +1321,13 @@
     (cond ((= (n2-sys sysh) +n2-systems+) +n2-system-handle+)
           ((= s 16) +n2-buffer-info+)                                          ; *unverified*: no more streams
           (t (setf (aref *n2t-h* s) buf) (mem-write 64 out buf :le) 0))))
-(defhle "libSceNgs2" "sceNgs2StreamCreate" (sysh o info out)
+(defhle "libSceNgs2" "sceNgs2StreamCreate" :ret :i32 :args ((sysh :u64) (o :addr) (info :addr) (out :addr))
   (cond ((or (= info 0) (= (mem-read 64 info :le) 0)) +n2-buffer-info+)
         ((= out 0) +n2-out-address+)
         ((/= (n2-stream-check o) 0) (n2-stream-check o))
         ((< (mem-read 64 (+ info 8) :le) (n2-stream-size o)) #x804A8021)
         (t (n2-stream-make sysh (mem-read 64 info :le) out))))
-(defhle "libSceNgs2" "sceNgs2StreamCreateWithAllocator" (sysh o alloc out)
+(defhle "libSceNgs2" "sceNgs2StreamCreateWithAllocator" :ret :i32 :args ((sysh :u64) (o :addr) (alloc :addr) (out :addr))
   (cond ((or (= alloc 0) (= (mem-read 64 alloc :le) 0)) +n2-buffer-allocator+)
         ((= out 0) +n2-out-address+)
         ((/= (n2-stream-check o) 0) (n2-stream-check o))
@@ -1335,7 +1335,7 @@
         (t (n2-stream-make sysh (kmem-alloc (n2-stream-size o) 16) out))))
 ;; (stream id info size): #xF24001 (8 bytes), #xF24002 (#x30), #xF24003 (4), #xF24004 (8), #xF24005
 ;; (#xE8 at least): their contents not known, written 0
-(defhle "libSceNgs2" "sceNgs2StreamQueryInfo" (h id info size)
+(defhle "libSceNgs2" "sceNgs2StreamQueryInfo" :ret :i32 :args ((h :u64) (id :u32) (info :addr) (size :usize))
   (let* ((q (logand id #xFFFFFF))
          (need (case q (#xF24001 8) (#xF24002 #x30) (#xF24003 4) (#xF24004 8) (#xF24005 #xE8) (otherwise 0))))
     (cond ((= (n2-stream h) 16) +n2-stream-handle+)
@@ -1347,7 +1347,7 @@
 ;; #xF20001 a pointer to 3 pointers (the first not 0; the third not 0, else #x804A8203); #xF20002 a
 ;; state (1, 2, 16 or 32; else #x804A8400); #xF20003 a block pointer (not 0: #x804A8055); others
 ;; #x804A8401. Checked, not applied
-(defhle "libSceNgs2" "sceNgs2StreamRunCommands" (h cmds n)
+(defhle "libSceNgs2" "sceNgs2StreamRunCommands" :ret :i32 :args ((h :u64) (cmds :addr) (n :usize))
   (cond ((= (n2-stream h) 16) +n2-stream-handle+)
         ((and (= cmds 0) (/= n 0)) #x804A8030)
         (t (let ((r 0))
@@ -1367,4 +1367,8 @@
 ;;; Not known from either source: the configurations' list (ModuleEnumConfigs) and a stream's destroy
 ;;; ([ANYPS5] neither does more than check), the user parser (ParseWaveformUser: its arguments not
 ;;; known) and FftQuerySize.
-(defhle-todo "libSceNgs2" "sceNgs2ModuleEnumConfigs" "sceNgs2StreamDestroy" "sceNgs2ParseWaveformUser" "sceNgs2FftQuerySize")
+(defhle-todo "libSceNgs2"
+  "sceNgs2ModuleEnumConfigs" :ret :i32 :args ((out :addr) (max :u32))
+  "sceNgs2StreamDestroy" :ret :i32 :args ((stream-handle :u64) (buffer-info :addr))
+  "sceNgs2ParseWaveformUser" :ret :i32 :args ((handler :u64) (user-data :u64) (out-info :addr))
+  "sceNgs2FftQuerySize" :ret :i32 :args ((length :u32) (flags :u32) (size :addr)))

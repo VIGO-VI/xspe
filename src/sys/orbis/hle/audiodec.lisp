@@ -122,19 +122,19 @@
       (otherwise nil))
     nil))
 
-(defhle "libSceAudiodec" "sceAudiodecInitLibrary" (type)
+(defhle "libSceAudiodec" "sceAudiodecInitLibrary" :ret :i32 :args ((type :u32))
   (let ((type (wrap 32 type)))
     (if (adec-type-p type)
         (progn (setf (aref *adec-init* type) (+ (aref *adec-init* type) 1)) 0)
         +adec-error-invalid-type+)))
-(defhle "libSceAudiodec" "sceAudiodecTermLibrary" (type)
+(defhle "libSceAudiodec" "sceAudiodecTermLibrary" :ret :i32 :args ((type :u32))
   (let ((type (wrap 32 type)))
     (if (adec-type-p type)
         (progn (when (> (aref *adec-init* type) 0) (setf (aref *adec-init* type) (- (aref *adec-init* type) 1))) 0)
         +adec-error-invalid-type+)))
 
 ;; (ctrl type) -> the handle (1..64), or the error
-(defhle "libSceAudiodec" "sceAudiodecCreateDecoder" (ctrl type)
+(defhle "libSceAudiodec" "sceAudiodecCreateDecoder" :ret :i32 :args ((ctrl :addr) (type :u32))
   (let* ((type (wrap 32 type)) (r (if (adec-type-p type) (adec-check ctrl type nil) +adec-error-invalid-type+)))
     (cond ((/= r 0) r)
           ((= (aref *adec-init* type) 0) +adec-error-arg+)
@@ -159,7 +159,7 @@
   (declare (type u64 h))
   (if (and (>= h 1) (<= h +adec-decoders+) (/= (aref *adec-type* h) 0)) h 0))
 
-(defhle "libSceAudiodec" "sceAudiodecDeleteDecoder" (handle)
+(defhle "libSceAudiodec" "sceAudiodecDeleteDecoder" :ret :i32 :args ((handle :i32))
   (let ((h (adec-handle (wrap 32 handle))))
     (if (= h 0)
         +adec-error-invalid-handle+
@@ -167,7 +167,7 @@
 
 ;; (handle ctrl): a frame of silence; the unit's and the PCM item's sizes become the bytes taken
 ;; and given
-(defhle "libSceAudiodec" "sceAudiodecDecode" (handle ctrl)
+(defhle "libSceAudiodec" "sceAudiodecDecode" :ret :i32 :args ((handle :i32) (ctrl :addr))
   (let ((h (adec-handle (wrap 32 handle))))
     (if (= h 0)
         +adec-error-invalid-handle+

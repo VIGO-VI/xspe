@@ -158,8 +158,8 @@
           (sdma-end s blocking)))))
 
 ;; (handle, u64 source, destination, u32 bytes)
-(defhle "libSceSdma" "sceSdmaCopyLinear" (h src dst bytes) (sdma-linear h 1 dst src (logand bytes #xFFFFFFFF) 7 1))
-(defhle "libSceSdma" "sceSdmaCopyLinearNonBlocking" (h src dst bytes) (sdma-linear h 1 dst src (logand bytes #xFFFFFFFF) 7 0))
+(defhle "libSceSdma" "sceSdmaCopyLinear" :ret :i32 :args ((h :addr) (src :u64) (dst :u64) (bytes :u32)) (sdma-linear h 1 dst src (logand bytes #xFFFFFFFF) 7 1))
+(defhle "libSceSdma" "sceSdmaCopyLinearNonBlocking" :ret :i32 :args ((h :addr) (src :u64) (dst :u64) (bytes :u32)) (sdma-linear h 1 dst src (logand bytes #xFFFFFFFF) 7 0))
 
 ;; (handle, u32 value, destination, u32 bytes, mode): a value of four equal bytes fills bytewise, another
 ;; as a 32-bit pattern; that pattern with mode 0 or on a range not 4-aligned: SDMA_ERROR_INVALID_ARGUMENT
@@ -170,9 +170,9 @@
     (cond ((or (= s 8) (= (aref *sdma-open* s) 0)) +sdma-error-invalid-argument+)
           ((and (not uniform) (or (= mode 0) (/= (logand (logior dst bytes) 3) 0))) +sdma-error-invalid-argument+)
           (t (sdma-linear h (if uniform 2 3) dst (if uniform lo value) bytes 5 blocking)))))
-(defhle "libSceSdma" "sceSdmaConstantFill" (h value dst bytes mode)
+(defhle "libSceSdma" "sceSdmaConstantFill" :ret :i32 :args ((h :addr) (value :u32) (dst :u64) (bytes :u32) (mode :u32))
   (sdma-fill h (logand value #xFFFFFFFF) dst (logand bytes #xFFFFFFFF) (logand mode #xFFFFFFFF) 1))
-(defhle "libSceSdma" "sceSdmaConstantFillNonBlocking" (h value dst bytes mode)
+(defhle "libSceSdma" "sceSdmaConstantFillNonBlocking" :ret :i32 :args ((h :addr) (value :u32) (dst :u64) (bytes :u32) (mode :u32))
   (sdma-fill h (logand value #xFFFFFFFF) dst (logand bytes #xFFFFFFFF) (logand mode #xFFFFFFFF) 0))
 
 ;; (handle, source, destination, bits per element (16, 32, 64, 128; else a byte), width, height,
@@ -205,7 +205,7 @@
 
 ;; (void **handle, buffer, u32 size, const SdmaOpenParam *) -> 0. Refused: no parameters, a buffer
 ;; under 32K, none, no handle, an engine outside 12..19; an engine open: SDMA_ERROR_BUSY
-(defhle "libSceSdma" "sceSdmaOpen" (out buf size param)
+(defhle "libSceSdma" "sceSdmaOpen" :ret :i32 :args ((out :addr) (buf :addr) (size :u32) (param :addr))
   (let ((n (logand size #xFFFFFFFF)) (eng (if (= param 0) 0 (mem-read 32 param :le))))
     (cond ((or (= param 0) (< n #x8000) (= buf 0) (= out 0) (>= (wrap 32 (- eng 12)) 8)) +sdma-error-invalid-argument+)
           ((= (aref *sdma-open* (- eng 12)) 1) +sdma-error-busy+)
@@ -219,13 +219,13 @@
 (defmacro with-sdma-slot ((s h) &body body)
   `(let ((,s (sdma-slot ,h))) (if (= ,s 8) +sdma-error-invalid-argument+ (progn ,@body))))
 ;; closing drops the work not kicked
-(defhle "libSceSdma" "sceSdmaClose" (h) (with-sdma-slot (s h) (sdma-reset s) 0))
-(defhle "libSceSdma" "sceSdmaBeginQueueMode" (h) (with-sdma-slot (s h) (sdma-flush s) (setf (aref *sdma-queue* s) 1) 0))
-(defhle "libSceSdma" "sceSdmaEndQueueMode" (h) (with-sdma-slot (s h) (sdma-flush s) (setf (aref *sdma-queue* s) 0) 0))
-(defhle "libSceSdma" "sceSdmaKickQueue" (h) (with-sdma-slot (s h) (sdma-kick s) 0))
-(defhle "libSceSdma" "sceSdmaFlushAll" (h) (with-sdma-slot (s h) (sdma-flush s) 0))
+(defhle "libSceSdma" "sceSdmaClose" :ret :i32 :args ((h :addr)) (with-sdma-slot (s h) (sdma-reset s) 0))
+(defhle "libSceSdma" "sceSdmaBeginQueueMode" :ret :i32 :args ((h :addr)) (with-sdma-slot (s h) (sdma-flush s) (setf (aref *sdma-queue* s) 1) 0))
+(defhle "libSceSdma" "sceSdmaEndQueueMode" :ret :i32 :args ((h :addr)) (with-sdma-slot (s h) (sdma-flush s) (setf (aref *sdma-queue* s) 0) 0))
+(defhle "libSceSdma" "sceSdmaKickQueue" :ret :i32 :args ((h :addr)) (with-sdma-slot (s h) (sdma-kick s) 0))
+(defhle "libSceSdma" "sceSdmaFlushAll" :ret :i32 :args ((h :addr)) (with-sdma-slot (s h) (sdma-flush s) 0))
 ;; the queue's work dropped, the write offset back where it was
-(defhle "libSceSdma" "sceSdmaCancelQueue" (h)
+(defhle "libSceSdma" "sceSdmaCancelQueue" :ret :i32 :args ((h :addr))
   (with-sdma-slot (s h)
     (if (= (aref *sdma-queue* s) 0)
         +sdma-error-not-queue-mode+
@@ -234,7 +234,7 @@
                 (aref *sdma-pend* s) 0 (aref *sdma-nops* s) 0 (aref *sdma-watched* s) 0 (aref *sdma-fidx* s) 0)
           0))))
 ;; a fence to watch (sceSdmaTryFlush); at most 4095 outstanding, room for it and 8 more dwords
-(defhle "libSceSdma" "sceSdmaFenceNonBlocking" (h)
+(defhle "libSceSdma" "sceSdmaFenceNonBlocking" :ret :i32 :args ((h :addr))
   (with-sdma-slot (s h)
     (cond ((> (+ (logand (aref *sdma-pend* s) #xFFFF) 4 8) (aref *sdma-ring* s)) +sdma-error-ring-full+)
           ((>= (aref *sdma-fidx* s) 4095) +sdma-error-ring-full+)
@@ -242,18 +242,24 @@
              (when (= (aref *sdma-queue* s) 0) (sdma-kick s))
              0))))
 ;; 0 when the watched fence has run (or none is watched), else SDMA_ERROR_FENCE_PENDING
-(defhle "libSceSdma" "sceSdmaTryFlush" (h)
+(defhle "libSceSdma" "sceSdmaTryFlush" :ret :i32 :args ((h :addr))
   (with-sdma-slot (s h)
     (cond ((= (aref *sdma-watched* s) 0) 0)
           ((< (aref *sdma-executed* s) (aref *sdma-watched* s)) +sdma-error-fence-pending+)
           (t (setf (aref *sdma-watched* s) 0 (aref *sdma-fidx* s) 0) 0))))
-(defhle "libSceSdma" "sceSdmaQueryWorkingBufferSize" () #x8000)
-(defhle "libSceSdma" "sceSdmaInitialize" () 0)
-(defhle "libSceSdma" "sceSdmaFinalize" () 0)
+(defhle "libSceSdma" "sceSdmaQueryWorkingBufferSize" :ret :i32 :args () #x8000)
+(defhle "libSceSdma" "sceSdmaInitialize" :ret :i32 :args () 0)
+(defhle "libSceSdma" "sceSdmaFinalize" :ret :i32 :args () 0)
 ;; no event to wait for
-(defhle "libSceSdma" "sceSdmaFlushAllWithEvent" () +sdma-error-no-event+)
-(defhle "libSceSdma" "sceSdmaWaitForEvent" () +sdma-error-no-event+)
+(defhle "libSceSdma" "sceSdmaFlushAllWithEvent" :ret :i32 :args () +sdma-error-no-event+)
+(defhle "libSceSdma" "sceSdmaWaitForEvent" :ret :i32 :args () +sdma-error-no-event+)
 
 ;; These have no known behaviour (AnyPS5 only says NotImplemented, or the name is unknown)
-(defhle-todo "libSceSdma" "sceSdmaCopyTiled" "sceSdmaCopyTiledNonBlocking" "sceSdmaCopyWindowT2T"
-  "sceSdmaCopyWindowT2TNonBlocking" "sceSdmaCopyWindowTiled" "sceSdmaCopyWindowTiledNonBlocking" "#vPP6vKHY8Tg")
+(defhle-todo "libSceSdma"
+  "sceSdmaCopyTiled" :ret :i32 :args ()
+  "sceSdmaCopyTiledNonBlocking" :ret :i32 :args ()
+  "sceSdmaCopyWindowT2T" :ret :i32 :args ()
+  "sceSdmaCopyWindowT2TNonBlocking" :ret :i32 :args ()
+  "sceSdmaCopyWindowTiled" :ret :i32 :args ()
+  "sceSdmaCopyWindowTiledNonBlocking" :ret :i32 :args ()
+  "#vPP6vKHY8Tg")

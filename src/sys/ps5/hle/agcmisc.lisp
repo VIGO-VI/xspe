@@ -102,12 +102,12 @@
                                         (t (agc-interp-value psw gsw has))))))
            (when (= fill 1) (loop for i from n below 32 do (agc-set-interp regs i i)))
            0))))
-(defhle "libSceAgc" "sceAgcCreateInterpolantMapping_0100" (regs gs ps) (agc-interp-mapping regs gs ps 0 1))
-(defhle "libSceAgc" "sceAgcCreateInterpolantMapping_nid_postfix" (regs gs ps) (agc-interp-mapping regs gs ps 2 1))
-(defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_10000" (regs gs ps) (agc-interp-mapping regs gs ps 1 0))
-(defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_nid_postfix" (regs gs ps) (agc-interp-mapping regs gs ps 2 0))
+(defhle "libSceAgc" "sceAgcCreateInterpolantMapping_0100" :ret :i32 :args ((regs :addr) (gs :addr) (ps :addr)) (agc-interp-mapping regs gs ps 0 1))
+(defhle "libSceAgc" "sceAgcCreateInterpolantMapping_nid_postfix" :ret :u64 :args ((regs :u64) (gs :u64) (ps :u64)) (agc-interp-mapping regs gs ps 2 1))
+(defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_10000" :ret :i32 :args ((regs :addr) (gs :addr) (ps :addr)) (agc-interp-mapping regs gs ps 1 0))
+(defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_nid_postfix" :ret :u64 :args ((regs :u64) (gs :u64) (ps :u64)) (agc-interp-mapping regs gs ps 2 0))
 ;; the 1.00 update: the plain form over the inputs alone, none when there are no inputs
-(defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_0100" (regs vs ps)
+(defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_0100" :ret :i32 :args ((regs :addr) (vs :addr) (ps :addr))
   (if (and (/= ps 0) (= (mem-read 32 (+ ps #x50) :le) 0) (/= regs 0))
       0
       (agc-interp-mapping regs vs ps 0 0)))
@@ -116,7 +116,7 @@
 
 ;; (ShaderRegister cx[2], uc[3], primitive type) -> 0: without the GS or HS stage (cx[0]'s bits 5 and 2)
 ;; cx[1]'s output type (2:0) that of the primitive type (agcdcb.lisp's table); uc[2]'s 4:0 the type
-(defhle "libSceAgc" "sceAgcUpdatePrimState" (cx uc prim)
+(defhle "libSceAgc" "sceAgcUpdatePrimState" :ret :i32 :args ((cx :addr) (uc :addr) (prim :u32))
   (let ((ty (logand prim #xFFFFFFFF)))
     (when (and (/= cx 0) (= (logand (mem-read 32 (+ cx 4) :le) #x24) 0))
       (mem-write 32 (+ cx 12) (logior (logand (mem-read 32 (+ cx 12) :le) #xFFFFFFF8)
@@ -128,7 +128,7 @@
 
 ;; (u32 *payload, gs) -> 0: 8 bytes when one of the shader's context registers is SPI_SHADER_IDX_FORMAT
 ;; (#x1C2) with the 2-component export format (3:0 = 2), else 0
-(defhle "libSceAgc" "sceAgcGetGsPrimPayload" (out gs)
+(defhle "libSceAgc" "sceAgcGetGsPrimPayload" :ret :i32 :args ((out :addr) (gs :addr))
   (if (or (= out 0) (= gs 0))
       +agc-einval+
       (let ((bytes 0) (regs (mem-read 64 (+ gs #x18) :le)))
@@ -208,7 +208,7 @@
 ;; vertex shader not of type 2, a pixel shader not of type 1 or of more than 32 inputs, or semantics
 ;; counted without their array: GRAPHICS5_ERROR_INVALID_SHADER_PROGRAM (#x8A6C0005)
 (defconstant +agc-error-invalid-shader-program+ #x8A6C0005)
-(defhle "libSceAgc" "sceAgcLinkShaders" (cx prim reserved vs ps ptype)
+(defhle "libSceAgc" "sceAgcLinkShaders" :ret :i32 :args ((cx :addr) (prim :addr) (reserved :addr) (vs :addr) (ps :addr) (ptype :u32))
   (if (or (/= reserved 0) (= cx 0) (= prim 0) (= vs 0) (/= (mem-read 8 (+ vs #x5A) :le) 2)
           (and (/= (mem-read 16 (+ vs #x56) :le) 0) (= (mem-read 64 (+ vs #x38) :le) 0))
           (and (/= ps 0) (or (/= (mem-read 8 (+ ps #x5A) :le) 1) (> (mem-read 32 (+ ps #x50) :le) 32)
@@ -225,7 +225,7 @@
 ;; pairs (the third word of each type dropped, the index's 9:0) [ANYPS5]; made once
 (declaim (type u64 *agc-def-pairs*))
 (defparameter *agc-def-pairs* 0)
-(defhle "libSceAgc" "sceAgcGetRegisterDefaults" ()
+(defhle "libSceAgc" "sceAgcGetRegisterDefaults" :ret :addr :args ()
   (when (= *agc-def-pairs* 0)
     (let ((d (agc-defaults 13)))
       (unless (= d 0)
@@ -240,7 +240,7 @@
             (setq *agc-def-pairs* p))))))
   *agc-def-pairs*)
 ;; sceAgcGetRegisterDefaultsInternal (): version 0's internal table
-(defhle "libSceAgc" "sceAgcGetRegisterDefaultsInternal" () (agc-defaults 14))
+(defhle "libSceAgc" "sceAgcGetRegisterDefaultsInternal" :ret :addr :args () (agc-defaults 14))
 
 ;; the default context state of a version sceAgcInit took (agc.lisp's *AGC-CX-VERSION*): the context
 ;; bank (0) of its public then its internal table, the internal's value winning
@@ -263,7 +263,7 @@
 ;; (u32 *out, first, last, instance) -> 0: registers FIRST up to LAST of that state, 0 for one it does
 ;; not hold, stopping after the first offset past its last register; nothing when first >= last or the
 ;; place holds none; no OUT: #x80890001; an instance past 1: SCE_KERNEL_ERROR_EINVAL
-(defhle "libSceAgc" "sceAgcGetDefaultCxStateFlat" (out first last instance)
+(defhle "libSceAgc" "sceAgcGetDefaultCxStateFlat" :ret :i32 :args ((out :addr) (first :u32) (last :u32) (instance :u32))
   (let ((f (logand first #xFFFFFFFF)) (l (logand last #xFFFFFFFF)) (inst (logand instance #xFFFFFFFF)))
     (cond ((>= f l) 0)
           ((> inst 1) +agc-einval+)
@@ -304,10 +304,10 @@
         (t (dotimes (i (ash size -3)) (mem-write 64 (+ mem (* 8 i)) 0 :le))
            (setq *agc-sem-mem* mem *agc-sem-bytes* size)
            0)))
-(defhle "libSceAgc" "sceAgcSetSemaphoreMemory" (mem size) (agc-set-semaphore-memory mem size 1))
-(defhle "libSceAgc" "sceAgcSetAmmSemaphoreMemory" (mem size) (agc-set-semaphore-memory mem size 0))
+(defhle "libSceAgc" "sceAgcSetSemaphoreMemory" :ret :i32 :args ((mem :addr) (size :u64)) (agc-set-semaphore-memory mem size 1))
+(defhle "libSceAgc" "sceAgcSetAmmSemaphoreMemory" :ret :i32 :args ((mem :addr) (size :u64)) (agc-set-semaphore-memory mem size 0))
 ;; (index, void **label) -> 0: the INDEXth 32-byte label; none registered #x8A6C0049, past them #x8A6C000B
-(defhle "libSceAgc" "sceAgcGetSemaphoreLabel" (index out)
+(defhle "libSceAgc" "sceAgcGetSemaphoreLabel" :ret :i32 :args ((index :u32) (out :addr))
   (let ((i (logand index #xFFFFFFFF)))
     (cond ((= *agc-sem-bytes* 0) +agc-error-semaphore-unregistered+)
           ((>= i (floor *agc-sem-bytes* 32)) +agc-error-out-of-range+)
@@ -320,22 +320,22 @@
 ;; Past them: #x8A6C000B (GRAPHICS5_ERROR_INVALID_STATIC_BUFFER)
 (declaim (type (simple-array u64 (12)) *agc-static*))
 (defparameter *agc-static* (make-array 12 :element-type 'u64 :initial-element 0))
-(defhle "libSceAgc" "sceAgcSetStaticBuffer" (index buf)
+(defhle "libSceAgc" "sceAgcSetStaticBuffer" :ret :i32 :args ((index :u32) (buf :addr))
   (let ((i (logand index #xFFFFFFFF)))
     (if (or (>= i 6) (= buf 0))
         +agc-error-out-of-range+
         (progn (setf (aref *agc-static* (* 2 i)) (mem-read 64 buf :le) (aref *agc-static* (+ 1 (* 2 i))) (mem-read 64 (+ buf 8) :le))
                0))))
-(defhle "libSceAgc" "sceAgcGetStaticBuffer" (index buf)
+(defhle "libSceAgc" "sceAgcGetStaticBuffer" :ret :i32 :args ((index :u32) (buf :addr))
   (let ((i (logand index #xFFFFFFFF)))
     (if (or (>= i 6) (= buf 0))
         +agc-error-out-of-range+
         (progn (mem-write 64 buf (aref *agc-static* (* 2 i)) :le) (mem-write 64 (+ buf 8) (aref *agc-static* (+ 1 (* 2 i))) :le)
                0))))
-(defhle "libSceAgc" "sceAgcSetStaticQword" (index v)
+(defhle "libSceAgc" "sceAgcSetStaticQword" :ret :i32 :args ((index :u32) (v :u64))
   (let ((i (logand index #xFFFFFFFF)))
     (if (>= i 10) +agc-error-out-of-range+ (progn (setf (aref *agc-static* (+ 2 i)) v) 0))))
-(defhle "libSceAgc" "sceAgcGetStaticQword" (index out)
+(defhle "libSceAgc" "sceAgcGetStaticQword" :ret :i32 :args ((index :u32) (out :addr))
   (let ((i (logand index #xFFFFFFFF)))
     (if (or (>= i 10) (= out 0)) +agc-error-out-of-range+ (progn (mem-write 64 out (aref *agc-static* (+ 2 i)) :le) 0))))
 
@@ -344,10 +344,10 @@
 ;; the shader instrumentation flags: kept and read back; nothing instruments shaders here
 (declaim (type u32 *agc-instrumentation*))
 (defparameter *agc-instrumentation* 0)
-(defhle "libSceAgc" "sceAgcSetShaderInstrumentation" (flags) (progn (setq *agc-instrumentation* (logand flags #xFFFFFFFF)) 0))
-(defhle "libSceAgc" "sceAgcGetShaderInstrumentation" () *agc-instrumentation*)
+(defhle "libSceAgc" "sceAgcSetShaderInstrumentation" :ret :i32 :args ((flags :u32)) (progn (setq *agc-instrumentation* (logand flags #xFFFFFFFF)) 0))
+(defhle "libSceAgc" "sceAgcGetShaderInstrumentation" :ret :u32 :args () *agc-instrumentation*)
 ;; (mode) -> 0: submissions run at once whatever the mode (AnyPS5 has only mode 0)
-(defhle "libSceAgc" "sceAgcSetSubmitMode" (mode) (progn mode 0))
+(defhle "libSceAgc" "sceAgcSetSubmitMode" :ret :i32 :args ((mode :u32)) (progn mode 0))
 
 ;;; ---- workloads -------------------------------------------------------------------------------------
 
@@ -363,7 +363,7 @@
 ;; stream #x8A6C0035
 (defconstant +agc-error-workload-stream-id+ #x8A6C0033)
 (defconstant +agc-error-workload-stream-null+ #x8A6C0035)
-(defhle "libSceAgcDriver" "sceAgcDriverRegisterWorkloadStream" (id stream)
+(defhle "libSceAgcDriver" "sceAgcDriverRegisterWorkloadStream" :ret :i32 :args ((id :u32) (stream :addr))
   (let ((i (logand id #xFFFFFFFF)))
     (cond ((or (< i 1) (> i 31) (logbitp i *agc-workload-streams*)) +agc-error-workload-stream-id+)
           ((= stream 0) +agc-error-workload-stream-null+)
@@ -405,13 +405,13 @@
       (let ((p (agc-workload-nop buf 9)))
         (unless (= p 0) (agc-w p 1 stream))
         p)))
-(defhle "libSceAgc" "sceAgcDcbSetWorkloadsActive" (buf stream ids n)
+(defhle "libSceAgc" "sceAgcDcbSetWorkloadsActive" :ret :addr :args ((buf :addr) (stream :u32) (ids :addr) (n :u32))
   (agc-workloads-active buf (logand stream #xFFFFFFFF) ids (logand n #xFFFFFFFF)))
-(defhle "libSceAgc" "sceAgcAcbSetWorkloadsActive" (buf stream ids n)
+(defhle "libSceAgc" "sceAgcAcbSetWorkloadsActive" :ret :addr :args ((buf :addr) (stream :u32) (ids :addr) (n :u32))
   (agc-workloads-active buf (logand stream #xFFFFFFFF) ids (logand n #xFFFFFFFF)))
-(defhle "libSceAgc" "sceAgcDcbSetWorkloadComplete" (buf stream id)
+(defhle "libSceAgc" "sceAgcDcbSetWorkloadComplete" :ret :addr :args ((buf :addr) (stream :u32) (id :u32))
   (agc-workload-complete buf (logand stream #xFFFFFFFF) (logand id #xFFFFFFFF)))
-(defhle "libSceAgc" "sceAgcAcbSetWorkloadComplete" (buf stream id)
+(defhle "libSceAgc" "sceAgcAcbSetWorkloadComplete" :ret :addr :args ((buf :addr) (stream :u32) (id :u32))
   (agc-workload-complete buf (logand stream #xFFFFFFFF) (logand id #xFFFFFFFF)))
-(defhle "libSceAgc" "sceAgcDcbSetWorkloadStreamInactive" (buf stream) (agc-workload-inactive buf (logand stream #xFFFFFFFF)))
-(defhle "libSceAgc" "sceAgcAcbSetWorkloadStreamInactive" (buf stream) (agc-workload-inactive buf (logand stream #xFFFFFFFF)))
+(defhle "libSceAgc" "sceAgcDcbSetWorkloadStreamInactive" :ret :addr :args ((buf :addr) (stream :u32)) (agc-workload-inactive buf (logand stream #xFFFFFFFF)))
+(defhle "libSceAgc" "sceAgcAcbSetWorkloadStreamInactive" :ret :addr :args ((buf :addr) (stream :u32)) (agc-workload-inactive buf (logand stream #xFFFFFFFF)))

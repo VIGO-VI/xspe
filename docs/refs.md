@@ -6124,6 +6124,15 @@ code is never translated or copied. Cite the file and the commit.
   radv_emit_indirect_buffer (line 12452): SET_BASE of base index 1 with the
   compute shader type for a dispatch, the graphics one for a draw, written
   before each indirect packet. src/isa/pm4/packet.lisp, run.lisp.
+- **[ANYPS5-SIGS]** AnyPS5, https://github.com/boykopovar/AnyPS5, commit
+  `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08), GPL-2.0-only, read for facts only, no code taken:
+  the C++ prototypes of the PS4's and PS5's library functions (`core/libs/prx/*/include/*.hpp`, the
+  declarations marked `APS5_VABI`, their typedefs in `core/libs/SceTypes.hpp`), from which a script mapped each
+  function's arguments and result to the formal hook types of src/core/hook.lisp in the `defhle` forms of
+  src/sys/orbis/hle and src/sys/ps5/hle (first; [KYTYPS5]'s `KYTY_SYSV_ABI` definitions and their `LIB_FUNC`
+  NIDs, `src/libs`, `src/kernel`, at its commit below, for the functions AnyPS5 does not declare). A prototype
+  with a type the script could not map (long double, __int128, a struct by value, an unresolved typedef) was
+  not used: that function keeps :u64 arguments.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   libSceLibcInternal's NIDs as `src/libs/libC.cpp` and libcInternal export them (which C function each

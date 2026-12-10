@@ -19,11 +19,11 @@
 
 ;; AgcInit (state, version) -> 0; AgcGetIsTrinityMode (*result): not the PS5 Pro's mode (as
 ;; sceKernelIsTrinityMode); the suspend point: nothing to keep (the tessellation rings: agcdrv.lisp)
-(defhle "libSceAgc" "#23LRUSvYu1M" (state ver) 0)
-(defhle "libSceAgc" "#BfBDZGbti7A" (result)
+(defhle "libSceAgc" "#23LRUSvYu1M" :ret :i32 :args ((state :addr) (ver :u32)) 0)
+(defhle "libSceAgc" "#BfBDZGbti7A" :ret :i32 :args ((result :addr))
   (unless (= result 0) (mem-write 8 result 0 :le))
   0)
-(defhle "libSceAgc" "sceAgcSuspendPoint" () 0)
+(defhle "libSceAgc" "sceAgcSuspendPoint" :ret :i32 :args () 0)
 
 ;;; ---- register defaults -------------------------------------------------------------------------
 
@@ -68,8 +68,8 @@
             (setf (aref *agc-def-ea* slot) p)))))
     (aref *agc-def-ea* slot)))
 
-(defhle "libSceAgc" "sceAgcGetRegisterDefaults2" (ver) (agc-defaults (min ver 13)))
-(defhle "libSceAgc" "sceAgcGetRegisterDefaults2Internal" (ver) (agc-defaults (+ 14 (min ver 13))))
+(defhle "libSceAgc" "sceAgcGetRegisterDefaults2" :ret :addr :args ((ver :u32)) (agc-defaults (min ver 13)))
+(defhle "libSceAgc" "sceAgcGetRegisterDefaults2Internal" :ret :addr :args ((ver :u32)) (agc-defaults (+ 14 (min ver 13))))
 
 ;; sceAgcInit (version) -> 0: a version past 13 does nothing; else the version's register defaults (both
 ;; tables) are made, and its default context state takes one of two places, kept for the library's
@@ -78,7 +78,7 @@
 (declaim (type (simple-array u32 (2)) *agc-cx-version*))
 (defparameter *agc-cx-version* (make-array 2 :element-type 'u32 :initial-element #xFFFFFFFF))
 
-(defhle "libSceAgc" "sceAgcInit" (ver)
+(defhle "libSceAgc" "sceAgcInit" :ret :i32 :args ((ver :u32))
   (let ((v (logand ver #xFFFFFFFF)))
     (if (>= v 14)
         0
@@ -91,7 +91,7 @@
 
 ;; sceAgcDebugRaiseException (id): no debugger to raise it to: AGC_DRIVER_ERROR_FAILED (KytyPS5)
 (defconstant +agc-driver-error-failed+ #x8A6D0003)
-(defhle "libSceAgc" "sceAgcDebugRaiseException" (id) +agc-driver-error-failed+)
+(defhle "libSceAgc" "sceAgcDebugRaiseException" :ret :i32 :args ((id :u32)) +agc-driver-error-failed+)
 
 ;;; ---- command buffers ---------------------------------------------------------------------------
 
@@ -129,7 +129,7 @@
 ;; gds_size interrupt interrupt_ctx_id) -> the packet. Event index 6 from action #x2F, else 5; a
 ;; gcr_cntl with [9:8] = 1 gets bit 9; interrupt 4 writes no address and no data; data_sel 5 the GDS
 ;; offset and size as the data
-(defhle "libSceAgc" "sceAgcCbReleaseMem" (buf action gcr dst policy addr)
+(defhle "libSceAgc" "sceAgcCbReleaseMem" :ret :addr :args ((buf :addr) (action :u8) (gcr :u16) (dst :u8) (policy :u8) (addr :addr) (data-select :u8) (data-arg :u64) (gds-offset :u16) (gds-size :u16) (interrupt :u8) (interrupt-context-id :u32))
   (let ((p (agc-alloc buf 8))
         (sel (logand (stack-arg 0) 7)) (data (stack-arg 1)) (gdso (logand (stack-arg 2) #xFFFF))
         (gdss (logand (stack-arg 3) #xFFFF)) (int (logand (stack-arg 4) 7)) (ctx (stack-arg 5)))
@@ -191,7 +191,7 @@
 ;; (Shader **dst, header, code) -> 0: the header's pointers made absolute, its code CODE, its program
 ;; address registers moved to CODE, *dst the header. A header not #x34333231 version #x18:
 ;; #x8A6C0035 (the driver's invalid argument, *unverified* as this function's)
-(defhle "libSceAgc" "sceAgcCreateShader" (dst h code)
+(defhle "libSceAgc" "sceAgcCreateShader" :ret :i32 :args ((dst :addr) (h :addr) (code :addr))
   (if (or (= dst 0) (= h 0) (= code 0) (/= (mem-read 32 h :le) #x34333231) (/= (mem-read 32 (+ h 4) :le) #x18))
       (progn (say 1 "agc: shader " (hex h 1) " not one this knows") #x8A6C0035)
       (progn
@@ -235,8 +235,8 @@
   (if (= (agc-halves-type front back) 0)
       +agc-error-invalid-shader-halves+
       (progn (mem-write 64 dst (* 8 (mem-read 8 (+ back #x5C) :le)) :le) (mem-write 64 (+ dst 8) 4 :le) 0)))
-(defhle "libSceAgc" "sceAgcGetFusedShaderSize_0080" (dst front back) (agc-fused-size dst front back))
-(defhle "libSceAgc" "sceAgcGetFusedShaderSize" (dst front back) (agc-fused-size dst front back))
+(defhle "libSceAgc" "sceAgcGetFusedShaderSize_0080" :ret :i32 :args ((dst :addr) (front :addr) (back :addr)) (agc-fused-size dst front back))
+(defhle "libSceAgc" "sceAgcGetFusedShaderSize" :ret :i32 :args ((dst :addr) (front :addr) (back :addr)) (agc-fused-size dst front back))
 
 (defun agc-find-reg (regs n off occurrence)
   "the address of the OCCURRENCE'th (from 0) register OFF in the N registers at REGS, or 0"
@@ -321,7 +321,7 @@
                                                             (ldb (byte 8 40) code)) :le)))
                         (mem-write 64 (+ fused 8) (if (= recompute 1) 0 (mem-read 64 (+ front 8) :le)) :le)
                         0)))))))))
-(defhle "libSceAgc" "sceAgcFuseShaderHalves_0200" (fused front back scratch) (agc-fuse fused front back scratch 1))
+(defhle "libSceAgc" "sceAgcFuseShaderHalves_0200" :ret :i32 :args ((fused :addr) (front :addr) (back :addr) (scratch :addr)) (agc-fuse fused front back scratch 1))
 ;; AnyPS5's unsuffixed name is the _0200 entry [ANYPS5]
-(defhle "libSceAgc" "sceAgcFuseShaderHalves_nid_postfix" (fused front back scratch) (agc-fuse fused front back scratch 1))
-(defhle "libSceAgc" "#nApJjpKNBl4" (fused front back scratch) (agc-fuse fused front back scratch 0))
+(defhle "libSceAgc" "sceAgcFuseShaderHalves_nid_postfix" :ret :u64 :args ((fused :u64) (front :u64) (back :u64) (scratch :u64)) (agc-fuse fused front back scratch 1))
+(defhle "libSceAgc" "#nApJjpKNBl4" :ret :i32 :args ((fused :addr) (front :addr) (back :addr) (scratch :addr)) (agc-fuse fused front back scratch 0))

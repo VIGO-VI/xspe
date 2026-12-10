@@ -17,8 +17,8 @@
 (defconstant +share-error-invalid-param+ #x81960002)
 (defconstant +share-error-not-supported+ #x81960007)
 
-(defhle "libSceShare" "sceShareInitialize" (heap priority affinity) 0)
-(defhle "libSceShare" "sceShareTerminate" () 0)
+(defhle "libSceShare" "sceShareInitialize" :ret :i32 :args ((heap :usize) (priority :i32) (affinity :u64)) 0)
+(defhle "libSceShare" "sceShareTerminate" :ret :i32 :args () 0)
 
 (defmacro define-share-flags (name params &body body)
   "a call taking a feature flag set first: 0 refused"
@@ -30,14 +30,14 @@
 (define-share-flags "sceShareGetCurrentStatus" (status)
   (if (= status 0) +share-error-invalid-param+ (progn (guest-zero (wrap 32 status) 16) 0)))
 
-(defhle "libSceShare" "sceShareGetRunningStatus" (status)
+(defhle "libSceShare" "sceShareGetRunningStatus" :ret :i32 :args ((status :addr))
   (if (= status 0) +share-error-invalid-param+ (progn (mem-write 32 status 0 :le) 0)))
-(defhle "libSceShare" "sceShareSetContentParam" (param) (if (= param 0) +share-error-invalid-param+ 0))
-(defhle "libSceShare" "sceShareSetContentParamForApplicationTitle" (title)
+(defhle "libSceShare" "sceShareSetContentParam" :ret :i32 :args ((param :addr)) (if (= param 0) +share-error-invalid-param+ 0))
+(defhle "libSceShare" "sceShareSetContentParamForApplicationTitle" :ret :i32 :args ((title :addr))
   (if (or (= title 0) (= (mem-read 8 title) 0)) +share-error-invalid-param+ 0))
-(defhle "libSceShare" "sceShareSetScreenshotOverlayImage" (path x y origin) 0)
-(defhle "libSceShare" "sceShareRegisterContentEventCallback" (callback data) 0)
-(defhle "libSceShare" "sceShareOpenMenuForContent" (content) +share-error-not-supported+)
+(defhle "libSceShare" "sceShareSetScreenshotOverlayImage" :ret :i32 :args ((path :addr) (x :i32) (y :i32) (origin :i32)) 0)
+(defhle "libSceShare" "sceShareRegisterContentEventCallback" :ret :i32 :args ((callback :addr) (data :addr)) 0)
+(defhle "libSceShare" "sceShareOpenMenuForContent" :ret :i32 :args ((content :addr)) +share-error-not-supported+)
 
 ;; captures: (param *request_id) -> not supported, the request id -1; an extended parameter's size checked
 (defmacro define-share-capture (name size)

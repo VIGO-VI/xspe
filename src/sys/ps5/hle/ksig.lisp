@@ -39,7 +39,7 @@
     (say 1 "kernel: signal " (udec (wrap 32 sig)) " raised and not delivered (no signals; said once)"))
   0)
 
-(defhle-named "libkernel" "#v1Bq9zuNfH4" "sigismember" (set sig)
+(defhle-named "libkernel" "#v1Bq9zuNfH4" "sigismember" :ret :u64 :args ((set :u64) (sig :u64))
   (cond ((not (sig-ok sig)) (set-errno 22) #xFFFFFFFF)
         ((= set 0) (set-errno 14) #xFFFFFFFF)
         (t (if (logbitp (mod (- sig 1) 32) (mem-read 32 (+ set (* 4 (floor (- sig 1) 32))) :le)) 1 0))))
@@ -47,7 +47,7 @@
 (defposix-named "libkernel" "#4rjwzrHZ12Y" "sigrelse" (sig) (if (sig-ok sig) 0 (kerr -22)))
 (defposix-named "libkernel" "#AGEw+SXTvts" "sigignore" (sig) (if (sig-ok sig) 0 (kerr -22)))
 ;; sigset(sig handler) -> the disposition before, SIG_DFL (0); SIG_ERR (-1) for a bad signal
-(defhle-named "libkernel" "#pCBJaNKExqI" "sigset" (sig handler)
+(defhle-named "libkernel" "#pCBJaNKExqI" "sigset" :ret :u64 :args ((sig :u64) (handler :u64))
   (if (sig-ok sig) 0 (progn (set-errno 22) #xFFFFFFFFFFFFFFFF)))
 (defposix-named "libkernel" "#9mQHjAVcnrU" "sigpending" (set) (if (= set 0) (kerr -14) (progn (mem-write 128 set 0 :le) 0)))
 (defposix-named "libkernel" "#K567FRBwHUs" "sigsuspend" (set) (if (= set 0) (kerr -14) (sig-wait-ever)))
@@ -55,7 +55,7 @@
 (defposix-named "libkernel" "#Ilg3kbWhwL0" "sigpause" (mask) (sig-wait-ever))
 (defposix-named "libkernel" "#g0C4GqZMKwo" "pause" () (sig-wait-ever))
 ;; sigwait(set *sig) -> 0 or the error itself
-(defhle-named "libkernel" "#MnXQqdHaDNM" "sigwait" (set out)
+(defhle-named "libkernel" "#MnXQqdHaDNM" "sigwait" :ret :u64 :args ((set :u64) (out :u64))
   (cond ((or (= set 0) (= out 0)) 22)
         ((= (mem-read 128 set :le) 0) 22)
         (t (sig-wait-ever) 0)))
@@ -96,7 +96,7 @@
         (t (sig-dropped sig))))
 (defposix-named "libkernel" "#Q8UbzLzrnpY" "raise" (sig) (if (sig-ok sig) (sig-dropped sig) (kerr -22)))
 ;; sleep(seconds) -> 0, the time slept
-(defhle-named "libkernel" "#jGrpGUcO-dk" "sleep" (sec) (thread-sleep (* (wrap 32 sec) 1000000)) 0)
+(defhle-named "libkernel" "#jGrpGUcO-dk" "sleep" :ret :u64 :args ((sec :u64)) (thread-sleep (* (wrap 32 sec) 1000000)) 0)
 
 ;; interval timers (ITIMER_REAL 0, VIRTUAL 1, PROF 2): struct itimerval {interval, value} of timevals
 (defun itimer-put (which out)
@@ -130,7 +130,7 @@
   (setq *cpu-rip-set* 1)
   rax)
 
-(defhle-named "libkernel" "#bsIR0-Q4udA" "sigsetjmp" (env save)
+(defhle-named "libkernel" "#bsIR0-Q4udA" "sigsetjmp" :ret :u64 :args ((env :u64) (save :u64))
   (let ((sp (gpr 4)))
     (mem-write 64 env (mem-read 64 sp :le) :le)
     (mem-write 64 (+ env 8) (gpr 3) :le)
@@ -141,7 +141,7 @@
     (when (/= (wrap 32 save) 0) (mem-write 128 (+ env 72) 0 :le))
     (mem-write 32 (+ env 88) (wrap 32 save) :le)
     0))
-(defhle-named "libkernel" "#Y5ZruQNdKe4" "siglongjmp" (env val)
+(defhle-named "libkernel" "#Y5ZruQNdKe4" "siglongjmp" :ret :u64 :args ((env :u64) (val :u64))
   (setf (gpr 3) (mem-read 64 (+ env 8) :le) (gpr 5) (mem-read 64 (+ env 24) :le))
   (dotimes (i 4) (setf (gpr (+ 12 i)) (mem-read 64 (+ env 32 (* 8 i)) :le)))
   (ctx-go (mem-read 64 env :le) (+ (mem-read 64 (+ env 16) :le) 8) (if (= (wrap 32 val) 0) 1 (wrap 32 val))))

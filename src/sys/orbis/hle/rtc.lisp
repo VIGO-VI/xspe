@@ -86,7 +86,7 @@
 
 ;; (*out *utc tz): the tick at UTC (NULL: now) shifted by TZ minutes (-1439..1439) as
 ;; "YYYY-MM-DDTHH:MM:SS.hh" and "Z" (TZ 0) or "+hh:mm" / "-hh:mm", then a NUL: 23 to 29 bytes
-(defhle "libSceRtc" "sceRtcFormatRFC3339" (out utc tzm) (rtc-format-3339 out utc tzm))
+(defhle "libSceRtc" "sceRtcFormatRFC3339" :ret :i32 :args ((out :addr) (utc :addr) (tzm :i32)) (rtc-format-3339 out utc tzm))
 (defun rtc-format-3339 (out utc tzm)
   (declare (type u64 out utc tzm))
   (let* ((tz (sext 32 (wrap 32 tzm)))
@@ -152,7 +152,7 @@
 ;; (*utc text): the date-time TEXT -> its tick in UTC at *UTC. The fraction takes any number of digits
 ;; (those past the sixth add nothing); the text after the offset or "Z" is not looked at. A leap second
 ;; (second 60) is the next minute's second 0.
-(defhle "libSceRtc" "sceRtcParseRFC3339" (utc s) (rtc-parse-3339 utc s))
+(defhle "libSceRtc" "sceRtcParseRFC3339" :ret :i32 :args ((utc :addr) (s :addr)) (rtc-parse-3339 utc s))
 (defun rtc-parse-3339 (utc s)
   (declare (type u64 utc s))
   (if (or (= utc 0) (= s 0))
@@ -214,7 +214,7 @@
     (wrap 64 (* x #x2545F4914F6CDD1D))))
 
 ;; (buf size): SIZE bytes (at most 64) at BUF
-(defhle "libSceRandom" "sceRandomGetRandomNumber" (buf size)
+(defhle "libSceRandom" "sceRandomGetRandomNumber" :ret :i32 :args ((buf :addr) (size :usize))
   (if (or (= buf 0) (> size +random-max-size+))
       +random-error-invalid+
       (progn

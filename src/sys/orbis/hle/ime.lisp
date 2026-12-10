@@ -211,26 +211,26 @@
       +ime-error-not-opened+
       (progn (setq *ime-open* 0 *ime-open-event* 0 *ime-handler* 0) 0)))
 
-(defhle "libSceIme" "sceImeParamInit" (p)
+(defhle "libSceIme" "sceImeParamInit" :ret :void :args ((p :addr))
   (when (/= p 0) (guest-zero (wrap 32 p) 96) (mem-write 32 p #xFFFFFFFF :le))
   0)
 ;; (param *width *height)
-(defhle "libSceIme" "sceImeGetPanelSize" (p width height)
+(defhle "libSceIme" "sceImeGetPanelSize" :ret :i32 :args ((p :addr) (width :addr) (height :addr))
   (cond ((or (= p 0) (= width 0) (= height 0)) +ime-error-invalid-address+)
         ((> (mem-read 32 (+ p 4) :le) +ime-type-number+) +ime-error-invalid-type+)
         ((/= (logand (mem-read 32 (+ p 32) :le) (lognot #x7BFF)) 0) +ime-error-invalid-option+)
         (t (mem-write 32 width (ime-panel-width (mem-read 32 (+ p 4) :le) (mem-read 32 (+ p 32) :le)) :le)
            (mem-write 32 height (ime-panel-height (mem-read 32 (+ p 4) :le) (mem-read 32 (+ p 32) :le)) :le)
            0)))
-(defhle "libSceIme" "sceImeOpen" (p ext) (ime-open p ext))
-(defhle "libSceIme" "sceImeClose" () (ime-close))
+(defhle "libSceIme" "sceImeOpen" :ret :i32 :args ((p :addr) (ext :addr)) (ime-open p ext))
+(defhle "libSceIme" "sceImeClose" :ret :i32 :args () (ime-close))
 ;; [ANYPS5]'s own export names, answered as the plain functions
-(defhle "libSceIme" "sceImeOpen_nid_postfix" (p ext) (ime-open p ext))
-(defhle "libSceIme" "sceImeClose_nid_postfix" () (ime-close))
+(defhle "libSceIme" "sceImeOpen_nid_postfix" :ret :u64 :args ((p :u64) (ext :u64)) (ime-open p ext))
+(defhle "libSceIme" "sceImeClose_nid_postfix" :ret :u64 :args () (ime-close))
 
 ;; (handler): the events of the session (or the keyboard) whose handler it is, each to handler(arg,
 ;; event); NOT_OPENED when neither is open with that handler
-(defhle "libSceIme" "sceImeUpdate" (handler)
+(defhle "libSceIme" "sceImeUpdate" :ret :i32 :args ((handler :addr))
   (let ((ime (and (= *ime-open* 1) (= handler *ime-handler*)))
         (kbd (and (= *ime-keyboard-open* 1) (= handler *ime-keyboard-handler*))))
     (if (not (or ime kbd))
@@ -253,7 +253,7 @@
           0))))
 
 ;; (text length): the text replaced (at most the session's length; the caret kept within it)
-(defhle "libSceIme" "sceImeSetText" (text length)
+(defhle "libSceIme" "sceImeSetText" :ret :i32 :args ((text :addr) (length :u32))
   (cond ((= *ime-open* 0) +ime-error-not-opened+)
         ((= text 0) +ime-error-invalid-address+)
         (t (let ((n (ime-text-length text (min (wrap 32 length) *ime-max*) (logand *ime-option* +ime-option-multiline+))))
@@ -261,13 +261,13 @@
                  +ime-error-invalid-text+
                  (progn (ime-sync text n) 0))))))
 ;; SceImeCaret {x, y (f32), height, index at 12}
-(defhle "libSceIme" "sceImeSetCaret" (caret)
+(defhle "libSceIme" "sceImeSetCaret" :ret :i32 :args ((caret :addr))
   (cond ((= *ime-open* 0) +ime-error-not-opened+)
         ((= caret 0) +ime-error-invalid-address+)
         ((> (mem-read 32 (+ caret 12) :le) *ime-len*) +ime-error-invalid-param+)
         (t (setq *ime-caret* (mem-read 32 (+ caret 12) :le)) 0)))
 ;; (mode geometry): SceImeTextGeometry {x, y (f32), width, height}; mode 2 pre-edit or 3 selection
-(defhle "libSceIme" "sceImeSetTextGeometry" (mode geometry)
+(defhle "libSceIme" "sceImeSetTextGeometry" :ret :i32 :args ((mode :u32) (geometry :addr))
   (let ((big (/= (logand *ime-option* +ime-option-over-2k+) 0)))
     (cond ((= *ime-open* 0) +ime-error-not-opened+)
           ((= geometry 0) +ime-error-invalid-address+)
@@ -277,7 +277,7 @@
            +ime-error-invalid-param+)
           (t 0))))
 ;; PositionAndForm (28 bytes): type, posx, posy, horizontal and vertical alignment, width, height
-(defhle "libSceIme" "sceImeGetPanelPositionAndForm" (form)
+(defhle "libSceIme" "sceImeGetPanelPositionAndForm" :ret :i32 :args ((form :addr))
   (cond ((= *ime-open* 0) +ime-error-not-opened+)
         ((= form 0) +ime-error-invalid-address+)
         (t (mem-write 32 form *ime-type* :le) (mem-write 32 (+ form 4) *ime-posx* :le)
@@ -286,15 +286,15 @@
            (mem-write 32 (+ form 20) (ime-panel-width *ime-type* *ime-option*) :le)
            (mem-write 32 (+ form 24) (ime-panel-height *ime-type* *ime-option*) :le)
            0)))
-(defhle "libSceIme" "sceImeSetConsecutiveClauseConversionEnabled" (enabled) 0)
-(defhle "libSceIme" "sceImeForTestFunction" () +ime-error-internal+)
+(defhle "libSceIme" "sceImeSetConsecutiveClauseConversionEnabled" :ret :i32 :args ((enabled :u8)) 0)
+(defhle "libSceIme" "sceImeForTestFunction" :ret :i32 :args () +ime-error-internal+)
 
 ;; (dst *out-length capacity param src src-length): the characters of SRC the filter keeps, NUL-ended
 ;; in DST (at most CAPACITY - 1). SceImeFilterParam (24 bytes): mask (u64) at 0, type at 8, version at
 ;; 12, variant at 16; types 0..4 and #x100..#x103. Kept: type 4 digits and , . - and line feed; types
 ;; 1, 3 and #x102 ASCII below #x7F; the others the characters below #x17F (*unverified*: [ANYPS5] keeps
 ;; more scripts by the mask, from code page tables not modelled here, and checks the mask)
-(defhle "libSceIme" "sceImeFilterText" (dst outlen capacity param src srclen)
+(defhle "libSceIme" "sceImeFilterText" :ret :i32 :args ((dst :addr) (outlen :addr) (capacity :u32) (param :addr) (src :addr) (srclen :u32))
   (let ((type (if (= param 0) 0 (mem-read 32 (+ param 8) :le))) (cap (wrap 32 capacity)))
     (cond ((or (= dst 0) (= outlen 0) (= param 0) (= src 0)) +ime-error-invalid-address+)
           ((< cap 2) +ime-error-invalid-param+)
@@ -320,7 +320,7 @@
 ;;; SceImeKeyboardParam (32 bytes): option at 0 (bits 0..5), reserved1[4], arg* at 8, handler* at 16,
 ;;; reserved2[8]. SceImeKeyboardResourceIdArray: the user, then five ids (0: none)
 
-(defhle "libSceIme" "sceImeKeyboardOpen" (user param)
+(defhle "libSceIme" "sceImeKeyboardOpen" :ret :i32 :args ((user :i32) (param :addr))
   (cond ((= param 0) +ime-error-invalid-address+)
         ((= (wrap 32 user) #xFFFFFFFF) +ime-error-invalid-user-id+)
         ((= (mem-read 64 (+ param 16) :le) 0) +ime-error-invalid-handler+)
@@ -330,22 +330,22 @@
         (t (setq *ime-keyboard-open* 1 *ime-keyboard-event* 1 *ime-keyboard-user* (wrap 32 user)
                  *ime-keyboard-arg* (mem-read 64 (+ param 8) :le) *ime-keyboard-handler* (mem-read 64 (+ param 16) :le))
            0)))
-(defhle "libSceIme" "sceImeKeyboardClose" (user)
+(defhle "libSceIme" "sceImeKeyboardClose" :ret :i32 :args ((user :i32))
   (cond ((= *ime-keyboard-open* 0) +ime-error-not-opened+)
         ((= (wrap 32 user) #xFFFFFFFF) +ime-error-invalid-user-id+)
         (t (setq *ime-keyboard-open* 0 *ime-keyboard-event* 0 *ime-keyboard-handler* 0) 0)))
-(defhle "libSceIme" "sceImeKeyboardGetResourceId" (user ids)
+(defhle "libSceIme" "sceImeKeyboardGetResourceId" :ret :i32 :args ((user :i32) (ids :addr))
   (cond ((= ids 0) +ime-error-invalid-address+)
         ((= (wrap 32 user) #xFFFFFFFF) +ime-error-invalid-user-id+)
         (t (guest-zero (wrap 32 ids) 24)
            (mem-write 32 ids user :le)
            (if (= *ime-keyboard-open* 1) +ime-error-connection-failed+ +ime-error-not-opened+))))
-(defhle "libSceIme" "sceImeKeyboardGetInfo" (id info)
+(defhle "libSceIme" "sceImeKeyboardGetInfo" :ret :i32 :args ((id :u32) (info :addr))
   (cond ((= info 0) +ime-error-invalid-address+)
         ((= *ime-keyboard-open* 0) +ime-error-not-opened+)
         (t +ime-error-no-resource-id+)))
 ;; (user mode): modes bits 0..6
-(defhle "libSceIme" "sceImeKeyboardSetMode" (user mode)
+(defhle "libSceIme" "sceImeKeyboardSetMode" :ret :i32 :args ((user :i32) (mode :u32))
   (cond ((= (wrap 32 user) #xFFFFFFFF) +ime-error-invalid-user-id+)
         ((= *ime-keyboard-open* 0) +ime-error-not-opened+)
         ((/= (logand mode (lognot #x7F)) 0) +ime-error-invalid-mode+)
@@ -356,18 +356,49 @@
 ;;; not known): each logs its name at its first call and returns 0.
 
 (defhle-todo "libSceIme"
-  "FinalizeImeModule_nid_postfix" "InitializeImeModule_nid_postfix" "sceImeCheckFilterText"
-  "sceImeCheckRemoteEventParam" "sceImeCheckUpdateTextInfo" "sceImeConfigGet" "sceImeConfigSet"
-  "sceImeConfirmCandidate" "sceImeDicAddWord" "sceImeDicDeleteLearnDics" "sceImeDicDeleteUserDics"
-  "sceImeDicDeleteWord" "sceImeDicGetWords" "sceImeDicReplaceWord" "sceImeDisableController"
-  "sceImeKeyboardOpenInternal" "sceImeKeyboardUpdate" "sceImeSetCandidateIndex"
-  "sceImeSetEditEventWithRemotePlayEnabled" "sceImeSetVoiceDictationEnabled"
-  "sceImeVshCheckAutoReConvertingPreeditText" "sceImeVshClearPreedit" "sceImeVshClose"
-  "sceImeVshConfirmPreedit" "sceImeVshGetPanelPositionAndForm" "sceImeVshInformConfirmdString"
-  "sceImeVshInformConfirmdString2" "sceImeVshNotifyCurrentTextInfo"
-  "sceImeVshNotifyCurrentTextInfoForReconvertText" "sceImeVshNotifyDeleteText"
-  "sceImeVshNotifyPreeditMetaInfo" "sceImeVshNotifySetText" "sceImeVshNotifyUpdateCaretText" "sceImeVshOpen"
-  "sceImeVshSendTextInfo" "sceImeVshSetCaretGeometry" "sceImeVshSetCaretIndexInPreedit"
-  "sceImeVshSetPanelPosition" "sceImeVshSetParam" "sceImeVshSetPreeditGeometry" "sceImeVshSetSelectGeometry"
-  "sceImeVshSetSelectionText" "sceImeVshUpdate" "sceImeVshUpdateContext" "sceImeVshUpdateContext2"
-  "#NbbzN9GRg+c" "#aChMGUoc7QI")
+  "FinalizeImeModule_nid_postfix" "InitializeImeModule_nid_postfix"
+  "sceImeCheckFilterText" :ret :i32 :args ((text :addr) (repair :u8))
+  "sceImeCheckRemoteEventParam" :ret :i32 :args ((event :addr) (repair :u8))
+  "sceImeCheckUpdateTextInfo" :ret :i32 :args ((info :addr) (repair :u8))
+  "sceImeConfigGet" :ret :i32 :args ((unused-argument :u64) (configuration :u64) (key :u32))
+  "sceImeConfigSet" :ret :i32 :args ((unused-argument :u64) (configuration :u64) (key :u32) (value :u32))
+  "sceImeConfirmCandidate" :ret :i32 :args ((index :i32))
+  "sceImeDicAddWord" :ret :i32 :args ((user-id :i32) (dictionary :u64) (word :addr))
+  "sceImeDicDeleteLearnDics" :ret :i32 :args ((user-id :i32))
+  "sceImeDicDeleteUserDics" :ret :i32 :args ((user-id :i32))
+  "sceImeDicDeleteWord" :ret :i32 :args ((user-id :i32) (dictionary :u64) (word :addr))
+  "sceImeDicGetWords" :ret :i32 :args ((user-id :i32) (dictionary :u64) (words :addr))
+  "sceImeDicReplaceWord" :ret :i32 :args ((user-id :i32) (dictionary :u64) (old-word :addr) (new-word :addr))
+  "sceImeDisableController" :ret :i32 :args ()
+  "sceImeKeyboardOpenInternal" :ret :i32 :args ((user-id :i32) (handler :addr) (param :addr))
+  "sceImeKeyboardUpdate" :ret :i32 :args ((handler :addr))
+  "sceImeSetCandidateIndex" :ret :i32 :args ((index :i32))
+  "sceImeSetEditEventWithRemotePlayEnabled" :ret :i32 :args ((enabled :bool))
+  "sceImeSetVoiceDictationEnabled" :ret :i32 :args ((enabled :bool))
+  "sceImeVshCheckAutoReConvertingPreeditText" :ret :i32 :args ((context :addr) (text :addr))
+  "sceImeVshClearPreedit" :ret :i32 :args ((context :addr))
+  "sceImeVshClose" :ret :i32 :args ((context :addr))
+  "sceImeVshConfirmPreedit" :ret :i32 :args ((context :addr))
+  "sceImeVshGetPanelPositionAndForm" :ret :i32 :args ((context :addr) (form :addr))
+  "sceImeVshInformConfirmdString" :ret :i32 :args ((context :addr) (text :addr) (parameter :i32))
+  "sceImeVshInformConfirmdString2" :ret :i32 :args ((context :addr) (text :addr) (first-parameter :i32) (second-parameter :i32) (third-parameter :i32))
+  "sceImeVshNotifyCurrentTextInfo" :ret :i32 :args ((context :addr) (text :addr) (caret-index :i32) (preedit-first :i32) (preedit-second :i32) (selection-first :i32) (selection-second :i32))
+  "sceImeVshNotifyCurrentTextInfoForReconvertText" :ret :i32 :args ((context :addr) (text :addr) (caret-index :i32) (preedit-first :i32) (preedit-second :i32) (selection-first :i32) (selection-second :i32) (option :i32))
+  "sceImeVshNotifyDeleteText" :ret :i32 :args ((context :addr) (text :addr) (length :i32) (parameter :i32))
+  "sceImeVshNotifyPreeditMetaInfo" :ret :i32 :args ((context :addr) (info :addr))
+  "sceImeVshNotifySetText" :ret :i32 :args ((context :addr) (text :addr) (length :u32))
+  "sceImeVshNotifyUpdateCaretText" :ret :i32 :args ((context :addr) (text :addr) (length :i32) (parameter :i32))
+  "sceImeVshOpen" :ret :i32 :args ((context :addr) (parameter :addr) (text :addr))
+  "sceImeVshSendTextInfo" :ret :i32 :args ((context :addr) (info :addr) (size :u32))
+  "sceImeVshSetCaretGeometry" :ret :i32 :args ((context :addr) (geometry :addr))
+  "sceImeVshSetCaretIndexInPreedit" :ret :i32 :args ((context :addr) (index :i32))
+  "sceImeVshSetPanelPosition" :ret :i32 :args ((context :addr) (x :f32) (y :f32) (horizontal-alignment :i32) (vertical-alignment :i32))
+  "sceImeVshSetParam" :ret :i32 :args ((context :addr) (parameter :addr))
+  "sceImeVshSetPreeditGeometry" :ret :i32 :args ((context :addr) (geometry :addr))
+  "sceImeVshSetSelectGeometry" :ret :i32 :args ((context :addr) (geometry :addr))
+  "sceImeVshSetSelectionText" :ret :i32 :args ((context :addr) (text :addr) (length :u32))
+  "sceImeVshUpdate" :ret :i32 :args ((context :addr))
+  "sceImeVshUpdateContext" :ret :i32 :args ((context :addr) (text :addr) (caret-index :u32))
+  "sceImeVshUpdateContext2" :ret :i32 :args ((context :addr) (text :addr) (caret-index :u32))
+  "#NbbzN9GRg+c" :ret :i32 :args ()
+  "#aChMGUoc7QI" :ret :i32 :args ())

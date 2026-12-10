@@ -252,7 +252,7 @@
            0))))
 
 ;; SceSaveDataMount2: userId (s32) at 0, dirName* at 8, blocks (u64) at 16, mountMode (u32) at 24
-(defhle "libSceSaveData" "sceSaveDataMount2" (mount result)
+(defhle "libSceSaveData" "sceSaveDataMount2" :ret :i32 :args ((mount :addr) (result :addr))
   (let ((dirname (if (= mount 0) 0 (mem-read 64 (+ mount 8) :le))))
     (if (or (= dirname 0) (= result 0))
         +sd-error-parameter+
@@ -263,7 +263,7 @@
           r))))
 ;; SceSaveDataMount3: userId at 0, dirName* at 8, blocks at 16, systemBlocks at 24, mountMode (u32) at
 ;; 32, resource (s32: a transaction's) at 40
-(defhle "libSceSaveData" "sceSaveDataMount3" (mount result)
+(defhle "libSceSaveData" "sceSaveDataMount3" :ret :i32 :args ((mount :addr) (result :addr))
   (let ((dirname (if (= mount 0) 0 (mem-read 64 (+ mount 8) :le))))
     (cond ((or (= dirname 0) (= result 0) (= (mem-read 8 dirname) 0)) +sd-error-parameter+)
           ((logbitp 31 (mem-read 32 mount :le)) +sd-error-invalid-login-user+)
@@ -289,8 +289,8 @@
                (setq *stage-top* top)
                r)))))
 
-(defhle "libSceSaveData" "sceSaveDataTransferringMountPs4" (mount result) (sd-transferring-mount mount result))
-(defhle "libSceSaveData" "sceSaveDataTransferringMount" (mount result) (sd-transferring-mount mount result))
+(defhle "libSceSaveData" "sceSaveDataTransferringMountPs4" :ret :i32 :args ((mount :addr) (result :addr)) (sd-transferring-mount mount result))
+(defhle "libSceSaveData" "sceSaveDataTransferringMount" :ret :i32 :args ((mount :addr) (result :addr)) (sd-transferring-mount mount result))
 
 ;;; ---- events ---------------------------------------------------------------------------------------
 ;;; What an asynchronous request reports when done. SceSaveDataEvent (104 bytes): type (u32: 1 unmount
@@ -329,7 +329,7 @@
   nil)
 
 ;; (event_param event): the oldest event, NOT_FOUND when there is none
-(defhle "libSceSaveData" "sceSaveDataGetEventResult" (param event)
+(defhle "libSceSaveData" "sceSaveDataGetEventResult" :ret :i32 :args ((param :addr) (event :addr))
   (cond ((= event 0) +sd-error-parameter+)
         ((= *sd-ev-count* 0) +sd-error-not-found+)
         (t (let ((i *sd-ev-first*))
@@ -347,15 +347,15 @@
 (declaim (type u32 *sd-next-resource*))
 (defparameter *sd-next-resource* 1)
 ;; (size): a transaction's resource, a number from 1
-(defhle "libSceSaveData" "sceSaveDataCreateTransactionResource" (size)
+(defhle "libSceSaveData" "sceSaveDataCreateTransactionResource" :ret :i32 :args ((size :u32))
   (let ((r *sd-next-resource*)) (setq *sd-next-resource* (+ r 1)) r))
-(defhle "libSceSaveData" "sceSaveDataDeleteTransactionResource" (resource) 0)
+(defhle "libSceSaveData" "sceSaveDataDeleteTransactionResource" :ret :i32 :args ((resource :i32)) 0)
 ;; (mp param): SceSaveDataPrepareParam {resource, prepareMode}: writes are made in place, so a
 ;; transaction has nothing to prepare
-(defhle "libSceSaveData" "sceSaveDataPrepare" (mp param)
+(defhle "libSceSaveData" "sceSaveDataPrepare" :ret :i32 :args ((mp :addr) (param :addr))
   (if (or (= mp 0) (= param 0)) +sd-error-parameter+ 0))
 ;; SceSaveDataCommitParam {resource (s32) at 0, commitMode (u32: bit 0 a backup after) at 4}
-(defhle "libSceSaveData" "sceSaveDataCommit" (param)
+(defhle "libSceSaveData" "sceSaveDataCommit" :ret :i32 :args ((param :addr))
   (cond ((= param 0) +sd-error-parameter+)
         (t (when (logbitp 0 (mem-read 32 (+ param 4) :le)) (sd-event 4 0 0 0 0))
            0)))
@@ -364,7 +364,7 @@
 (defparameter *sd-backup-done* 0)
 ;; SceSaveDataBackup {userId at 0, titleId* at 8, dirName* at 16, fingerprint* at 24}: no backup is
 ;; kept; its completion event is queued
-(defhle "libSceSaveData" "sceSaveDataBackup" (backup)
+(defhle "libSceSaveData" "sceSaveDataBackup" :ret :i32 :args ((backup :addr))
   (let ((dirname (if (= backup 0) 0 (mem-read 64 (+ backup 16) :le))))
     (if (= dirname 0)
         +sd-error-parameter+
@@ -392,7 +392,7 @@
     r))
 
 ;; SceSaveDataDelete {userId at 0, titleId* at 8 (0: the game's), dirName* at 16}
-(defhle "libSceSaveData" "sceSaveDataDelete" (del)
+(defhle "libSceSaveData" "sceSaveDataDelete" :ret :i32 :args ((del :addr))
   (let ((dirname (if (= del 0) 0 (mem-read 64 (+ del 16) :le))))
     (cond ((or (= dirname 0) (= (mem-read 8 dirname) 0)) +sd-error-parameter+)
           ((logbitp 31 (mem-read 32 del :le)) +sd-error-invalid-login-user+)
@@ -412,23 +412,23 @@
     (if (or (< n 0) (>= n +max-mounts+))
         (if (= mp 0) +sd-error-parameter+ +sd-error-not-mounted+)
         (progn (setf (aref *mount-len* n) 0) 0))))
-(defhle "libSceSaveData" "sceSaveDataUmount" (mp) (sd-umount mp))
+(defhle "libSceSaveData" "sceSaveDataUmount" :ret :i32 :args ((mp :addr)) (sd-umount mp))
 ;; (mode mp): mode bit 16, a backup made as it unmounts: its completion event queued
-(defhle "libSceSaveData" "sceSaveDataUmount2" (mode mp)
+(defhle "libSceSaveData" "sceSaveDataUmount2" :ret :i32 :args ((mode :u32) (mp :addr))
   (let ((r (sd-umount mp)))
     (when (and (= r 0) (logbitp 16 mode)) (sd-event 1 0 0 0 0))
     r))
-(defhle "libSceSaveData" "sceSaveDataUmountWithBackup" (mp) (sd-umount mp))
+(defhle "libSceSaveData" "sceSaveDataUmountWithBackup" :ret :i32 :args ((mp :addr)) (sd-umount mp))
 
 ;; initialized: by any Initialize, until Terminate (the calls that need it say NOT_INITIALIZED, as
 ;; [ANYPS5]; the others answer either way)
 (defconstant +sd-error-not-initialized+ #x809F0001)
 (declaim (type u8 *sd-init*))
 (defparameter *sd-init* 0)
-(defhle "libSceSaveData" "sceSaveDataInitialize" (param) (setq *sd-init* 1) 0)
-(defhle "libSceSaveData" "sceSaveDataInitialize2" (param) (setq *sd-init* 1) 0)
-(defhle "libSceSaveData" "sceSaveDataInitialize3" (param) (setq *sd-init* 1) 0)
-(defhle "libSceSaveData" "sceSaveDataTerminate" () (setq *sd-init* 0) 0)
+(defhle "libSceSaveData" "sceSaveDataInitialize" :ret :i32 :args ((param :addr)) (setq *sd-init* 1) 0)
+(defhle "libSceSaveData" "sceSaveDataInitialize2" :ret :i32 :args ((param :addr)) (setq *sd-init* 1) 0)
+(defhle "libSceSaveData" "sceSaveDataInitialize3" :ret :i32 :args ((param :addr)) (setq *sd-init* 1) 0)
+(defhle "libSceSaveData" "sceSaveDataTerminate" :ret :i32 :args () (setq *sd-init* 0) 0)
 ;;; ---- parameters, icon, mount information -----------------------------------------------------------
 ;;; SceSaveDataParam (1328 bytes): title[128] at 0, subTitle[128] at 128, detail[1024] at 256, userParam
 ;;; (u32) at 1280, mtime (s64: the guest clock's seconds when last set) at 1288. A parameter type: 0
@@ -444,7 +444,7 @@
   (case type (1 128) (2 128) (3 1024) (4 4) (5 8) (otherwise +sd-param-size+)))
 
 ;; (mp type buf size)
-(defhle "libSceSaveData" "sceSaveDataSetParam" (mp type src size)
+(defhle "libSceSaveData" "sceSaveDataSetParam" :ret :i32 :args ((mp :addr) (type :u32) (src :addr) (size :usize))
   (if (or (= src 0) (> type 4) (and (= type 0) (< size +sd-param-size+)) (and (= type 4) (< size 4))
           (and (>= type 1) (<= type 3) (= size 0)))
       +sd-error-parameter+
@@ -464,7 +464,7 @@
         r)))
 
 ;; (mp type buf size *got): a text's bytes up to the size less one, then its NUL
-(defhle "libSceSaveData" "sceSaveDataGetParam" (mp type dst size got)
+(defhle "libSceSaveData" "sceSaveDataGetParam" :ret :i32 :args ((mp :addr) (type :u32) (dst :addr) (size :usize) (got :addr))
   (if (or (= dst 0) (> type 5))
       +sd-error-parameter+
       (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-mount-dir mp buf)) (p (stage-alloc +sd-param-size+))
@@ -484,12 +484,12 @@
         r)))
 
 ;; SceSaveDataIcon {buf* at 0, bufSize at 8, dataSize at 16}: no icon is kept, so none is loaded
-(defhle "libSceSaveData" "sceSaveDataSaveIcon" (mp icon) (if (or (= mp 0) (= icon 0)) +sd-error-parameter+ 0))
-(defhle "libSceSaveData" "sceSaveDataLoadIcon" (mp icon)
+(defhle "libSceSaveData" "sceSaveDataSaveIcon" :ret :i32 :args ((mp :addr) (icon :addr)) (if (or (= mp 0) (= icon 0)) +sd-error-parameter+ 0))
+(defhle "libSceSaveData" "sceSaveDataLoadIcon" :ret :i32 :args ((mp :addr) (icon :addr))
   (if (or (= mp 0) (= icon 0)) +sd-error-parameter+ (progn (mem-write 64 (+ icon 16) 0 :le) 0)))
 
 ;; SceSaveDataMountInfo (48 bytes): blocks at 0, freeBlocks at 8 (all of them: nothing is counted)
-(defhle "libSceSaveData" "sceSaveDataGetMountInfo" (mp info)
+(defhle "libSceSaveData" "sceSaveDataGetMountInfo" :ret :i32 :args ((mp :addr) (info :addr))
   (if (or (= mp 0) (= info 0))
       +sd-error-parameter+
       (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-mount-dir mp buf))
@@ -662,14 +662,14 @@
                    (mem-write 64 (+ m size 1288) (floor (guest-usec) 1000000) :le)
                    (sdm-save slot)))))))
 
-(defhle "libSceSaveData" "sceSaveDataSetupSaveDataMemory2" (setup result) (sdm-setup setup result))
-(defhle "libSceSaveData" "sceSaveDataGetSaveDataMemory2" (get) (sdm-get get))
-(defhle "libSceSaveData" "sceSaveDataSetSaveDataMemory2" (set) (sdm-set set))
+(defhle "libSceSaveData" "sceSaveDataSetupSaveDataMemory2" :ret :i32 :args ((setup :addr) (result :addr)) (sdm-setup setup result))
+(defhle "libSceSaveData" "sceSaveDataGetSaveDataMemory2" :ret :i32 :args ((get :addr)) (sdm-get get))
+(defhle "libSceSaveData" "sceSaveDataSetSaveDataMemory2" :ret :i32 :args ((set :addr)) (sdm-set set))
 
 ;; The first interface (libSceSaveData.native): slot 0, its parameters kept (option 1; *unverified*:
 ;; [ANYPS5] sets them up with option 0 and then sets the parameters), one piece (buf, size, offset).
 ;; (user size param*): set up, then PARAM (when given) set
-(defhle "libSceSaveData.native" "sceSaveDataSetupSaveDataMemory" (user size param)
+(defhle "libSceSaveData.native" "sceSaveDataSetupSaveDataMemory" :ret :i32 :args ((user :i32) (size :usize) (param :addr))
   (let* ((top *stage-top*) (st (stage-alloc 48)) (set (stage-alloc 48)))
     (guest-zero (wrap 32 st) 48)
     (mem-write 32 st 1 :le) (mem-write 32 (+ st 4) user :le) (mem-write 64 (+ st 8) size :le)
@@ -692,10 +692,10 @@
     (let ((r (if (= set 1) (sdm-set q) (sdm-get q))))
       (setq *stage-top* top)
       r)))
-(defhle "libSceSaveData.native" "sceSaveDataGetSaveDataMemory" (user buf size offset) (sdm-piece user buf size offset 0))
-(defhle "libSceSaveData.native" "sceSaveDataSetSaveDataMemory" (user buf size offset) (sdm-piece user buf size offset 1))
+(defhle "libSceSaveData.native" "sceSaveDataGetSaveDataMemory" :ret :i32 :args ((user :i32) (buf :addr) (size :usize) (offset :i64)) (sdm-piece user buf size offset 0))
+(defhle "libSceSaveData.native" "sceSaveDataSetSaveDataMemory" :ret :i32 :args ((user :i32) (buf :addr) (size :usize) (offset :i64)) (sdm-piece user buf size offset 1))
 
-(defhle "libSceSaveData" "sceSaveDataSyncSaveDataMemory" (sync)
+(defhle "libSceSaveData" "sceSaveDataSyncSaveDataMemory" :ret :i32 :args ((sync :addr))
   (let ((r (if (= sync 0) +sd-error-parameter+ (sdm-check (mem-read 32 sync :le) (mem-read 32 (+ sync 4) :le)))))
     (cond ((/= r 0) r)
           ((> (mem-read 32 (+ sync 8) :le) 1) +sd-error-parameter+)
@@ -809,9 +809,9 @@
                   (mem-write 64 (+ at 8) b :le))))))
         (setq *stage-top* top)
         0)))
-(defhle "libSceSaveData" "sceSaveDataDirNameSearch" (cnd result) (sd-dirname-search cnd result))
-(defhle "libSceSaveData" "sceSaveDataDirNameSearchPs4" (cnd result) (sd-dirname-search cnd result))
-(defhle "libSceSaveData.native" "sceSaveDataDirNameSearch2" (cnd result) (sd-dirname-search cnd result))
+(defhle "libSceSaveData" "sceSaveDataDirNameSearch" :ret :i32 :args ((cnd :addr) (result :addr)) (sd-dirname-search cnd result))
+(defhle "libSceSaveData" "sceSaveDataDirNameSearchPs4" :ret :i32 :args ((cnd :addr) (result :addr)) (sd-dirname-search cnd result))
+(defhle "libSceSaveData.native" "sceSaveDataDirNameSearch2" :ret :i32 :args ((cnd :addr) (result :addr)) (sd-dirname-search cnd result))
 
 ;;; ---- counts, sizes, backups, conversion, the rest ----------------------------------------------------
 ;;; As [ANYPS5] core/libs/prx/libSceSaveData.native/Export.cpp and libSceSaveData/InventoryExports.cpp,
@@ -856,24 +856,24 @@
     (setq *stage-top* top)
     (if (= bytes 1) (floor (+ total 1023) 1024) count)))
 ;; (reserved u64*): the KiB of all the title's save data
-(defhle "libSceSaveData" "sceSaveDataGetAllSize" (reserved out)
+(defhle "libSceSaveData" "sceSaveDataGetAllSize" :ret :i32 :args ((reserved :i32) (out :addr))
   (cond ((= *sd-init* 0) +sd-error-not-initialized+)
         ((= out 0) +sd-error-parameter+)
         (t (mem-write 64 out (sd-all 1) :le) 0)))
 ;; (reserved u32*): how many save data directories the title has
-(defhle "libSceSaveData" "sceSaveDataGetSaveDataCount" (reserved out)
+(defhle "libSceSaveData" "sceSaveDataGetSaveDataCount" :ret :i32 :args ((reserved :i32) (out :addr))
   (cond ((= *sd-init* 0) +sd-error-not-initialized+)
         ((= out 0) +sd-error-parameter+)
         (t (mem-write 32 out (sd-all 0) :le) 0)))
 ;; (float*): the last backup's progress
-(defhle "libSceSaveData" "sceSaveDataGetProgress" (out)
+(defhle "libSceSaveData" "sceSaveDataGetProgress" :ret :i32 :args ((out :addr))
   (cond ((= *sd-init* 0) +sd-error-not-initialized+)
         ((= out 0) +sd-error-parameter+)
         (t (mem-write 32 out (if (= *sd-backup-done* 1) #x3F800000 0) :le) 0)))
 ;; (u64*): the blocks the common dialog asks for: 0
-(defhle "libSceSaveData" "sceSaveDataGetRequiredBlocksForCdlg" (out)
+(defhle "libSceSaveData" "sceSaveDataGetRequiredBlocksForCdlg" :ret :i32 :args ((out :addr))
   (if (= out 0) +sd-error-required-blocks-null+ (progn (mem-write 64 out 0 :le) 0)))
-(defhle "libSceSaveData" "sceSaveDataUnregisterEventCallback" () 0)
+(defhle "libSceSaveData" "sceSaveDataUnregisterEventCallback" :ret :i32 :args () 0)
 ;; SceSaveDataCheckBackupData {userId, titleId* at 8, dirName* at 16, param* at 24, icon* at 32} and
 ;; SceSaveDataRestoreBackupData {userId, titleId* at 8, dirName* at 16, fingerprint* at 24}: another
 ;; title's is not found; the directory mounted is BUSY; otherwise no backup is found
@@ -887,16 +887,16 @@
                     (r (if (sd-mounted-p buf len) +sd-error-busy+ +sd-error-not-found+)))
                (setq *stage-top* top)
                r)))))
-(defhle "libSceSaveData" "sceSaveDataCheckBackupData" (check) (sd-backup-find check))
-(defhle "libSceSaveData" "sceSaveDataRestoreBackupData" (restore) (sd-backup-find restore))
-(defhle "libSceSaveData.native" "sceSaveDataCancel" (arg)
+(defhle "libSceSaveData" "sceSaveDataCheckBackupData" :ret :i32 :args ((check :addr)) (sd-backup-find check))
+(defhle "libSceSaveData" "sceSaveDataRestoreBackupData" :ret :i32 :args ((restore :addr)) (sd-backup-find restore))
+(defhle "libSceSaveData.native" "sceSaveDataCancel" :ret :i32 :args ((arg :u32))
   (if (= *sd-init* 0) +sd-error-not-initialized+ 0))
 ;; SceSaveDataConvert ([KYTYPS5]): userId at 0, srcDirName* at 8, dstDirName* (0: the same) at 16,
 ;; dstBlocks (u64, 48 to 16384) at 24: the directory's blocks raised (blocks.bin), then renamed; its
 ;; completion event (type 5) queued with the result
 (declaim (type u8 *sd-converted*))
 (defparameter *sd-converted* 0)
-(defhle "libSceSaveData.native" "sceSaveDataConvert" (conv)
+(defhle "libSceSaveData.native" "sceSaveDataConvert" :ret :i32 :args ((conv :addr))
   (let ((src (if (= conv 0) 0 (mem-read 64 (+ conv 8) :le))) (dst (if (= conv 0) 0 (mem-read 64 (+ conv 16) :le)))
         (blocks (if (= conv 0) 0 (mem-read 64 (+ conv 24) :le))))
     (cond ((or (= src 0) (= (mem-read 8 src) 0) (and (/= dst 0) (= (mem-read 8 dst) 0))
@@ -925,12 +925,12 @@
                (setq *stage-top* top)
                r)))))
 ;; (float*): 1.0 once a conversion was made
-(defhle "libSceSaveData.native" "sceSaveDataGetConvertProgress" (out)
+(defhle "libSceSaveData.native" "sceSaveDataGetConvertProgress" :ret :i32 :args ((out :addr))
   (cond ((= out 0) +sd-error-parameter+)
         ((= *sd-init* 0) +sd-error-not-initialized+)
         (t (mem-write 32 out (if (= *sd-converted* 1) #x3F800000 0) :le) 0)))
 ;; (mount-point path): an icon from a file; no icon is kept ([KYTYPS5])
-(defhle "libSceSaveData.native" "sceSaveDataSaveIconByPath" (mp path)
+(defhle "libSceSaveData.native" "sceSaveDataSaveIconByPath" :ret :i32 :args ((mp :addr) (path :addr))
   (if (or (= mp 0) (= path 0)) +sd-error-parameter+ 0))
 ;; the library's debugging calls: nothing to do
 (defmacro define-sd-nothing (&rest names)
@@ -960,11 +960,11 @@
 (defparameter *sdd-dirname* 0)                 ; the dirName chosen (the guest's), 0 for none
 (defparameter *sdd-userdata* 0)
 
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogInitialize" ()
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogInitialize" :ret :i32 :args ()
   (if (/= *sdd-status* 0) +cdlg-error-already-initialized+ (progn (setq *sdd-status* 1) 0)))
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogTerminate" ()
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogTerminate" :ret :i32 :args ()
   (if (= *sdd-status* 0) +cdlg-error-not-initialized+ (progn (setq *sdd-status* 0) 0)))
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogOpen" (param)
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogOpen" :ret :i32 :args ((param :addr))
   (cond ((and (/= *sdd-status* 1) (/= *sdd-status* 3)) +cdlg-error-invalid-state+)
         ((= param 0) +cdlg-error-arg-null+)
         (t (let ((items (mem-read 64 (+ param 72) :le)))
@@ -980,12 +980,12 @@
 (defun sdd-update ()
   (when (and (= *sdd-status* 2) (/= *sdd-mode* 5)) (setq *sdd-status* 3))
   *sdd-status*)
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogUpdateStatus" () (sdd-update))
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogGetStatus" () *sdd-status*)
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogIsReadyToDisplay" () 1)
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogClose" ()
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogUpdateStatus" :ret :i32 :args () (sdd-update))
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogGetStatus" :ret :i32 :args () *sdd-status*)
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogIsReadyToDisplay" :ret :i32 :args () 1)
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogClose" :ret :i32 :args ((close-param :addr))
   (if (/= *sdd-status* 2) +cdlg-error-not-running+ (progn (setq *sdd-status* 3) 0)))
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogGetResult" (out)
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogGetResult" :ret :i32 :args ((out :addr))
   (cond ((/= *sdd-status* 3) +cdlg-error-not-finished+)
         ((= out 0) +cdlg-error-arg-null+)
         (t (mem-write 32 out *sdd-mode* :le)
@@ -995,9 +995,9 @@
              (when (and (/= dn 0) (/= *sdd-dirname* 0)) (guest-move (wrap 32 dn) (wrap 32 *sdd-dirname*) 32)))
            (mem-write 64 (+ out 32) *sdd-userdata* :le)
            0)))
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogProgressBarInc" (target delta)
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogProgressBarInc" :ret :i32 :args ((target :i32) (delta :u32))
   (if (/= *sdd-status* 2) +cdlg-error-not-running+ 0))
-(defhle "libSceSaveDataDialog" "sceSaveDataDialogProgressBarSetValue" (target rate)
+(defhle "libSceSaveDataDialog" "sceSaveDataDialogProgressBarSetValue" :ret :i32 :args ((target :i32) (rate :u32))
   (if (/= *sdd-status* 2) +cdlg-error-not-running+ 0))
 
 ;;; ---- no known behaviour -----------------------------------------------------------------------------
@@ -1005,31 +1005,89 @@
 ;;; not known): each logs its name at its first call and returns 0.
 
 (defhle-todo "libSceSaveData"
-  "sceSaveDataAbort" "sceSaveDataBindPsnAccount" "sceSaveDataBindPsnAccountForSystemBackup"
-  "sceSaveDataChangeDatabase" "sceSaveDataChangeInternal" "sceSaveDataCheckBackupDataForCdlg"
-  "sceSaveDataCheckBackupDataInternal" "sceSaveDataCheckBackupDataLight" "sceSaveDataCheckCloudData"
-  "sceSaveDataCheckPremiumMember" "sceSaveDataCheckSaveDataBroken" "sceSaveDataCheckSaveDataVersion"
-  "sceSaveDataCheckSaveDataVersionLatest" "sceSaveDataCheckSyncStatus" "sceSaveDataClearProgress"
-  "sceSaveDataCreateUploadData" "sceSaveDataDebugGetThreadId" "sceSaveDataDeleteAllUser"
-  "sceSaveDataDeleteBackupData" "sceSaveDataDeleteCloudData" "sceSaveDataDeleteProspero"
-  "sceSaveDataDeleteTitle" "sceSaveDataDeleteUser" "sceSaveDataDirNameSearchInternal" "sceSaveDataDownload"
-  "sceSaveDataGetAllSizeProspero" "sceSaveDataGetAppLaunchedUser" "sceSaveDataGetAutoSyncInfo"
-  "sceSaveDataGetAutoUploadConditions" "sceSaveDataGetAutoUploadRequestInfo"
-  "sceSaveDataGetAutoUploadSetting" "sceSaveDataGetBoundPsnAccountCount" "sceSaveDataGetClientThreadPriority"
-  "sceSaveDataGetCloudInfo" "sceSaveDataGetCloudQuotaInfo" "sceSaveDataGetEventInfo"
-  "sceSaveDataGetMountedSaveDataCount" "sceSaveDataGetSaveDataRootDir" "sceSaveDataGetSaveDataRootPath"
-  "sceSaveDataGetSaveDataRootUsbPath" "sceSaveDataGetSavePoint" "sceSaveDataGetUpdatedDataCount"
-  "sceSaveDataGetUpdatedDataCountProspero" "sceSaveDataInitializeForCdlg" "sceSaveDataIsDeletingUsbDb"
-  "sceSaveDataIsMounted" "sceSaveDataManualDelete" "sceSaveDataManualDownload" "sceSaveDataManualUpload"
-  "sceSaveDataMount5" "sceSaveDataMount5Prospero" "sceSaveDataMountInternal" "sceSaveDataMountSys"
-  "sceSaveDataMountSysProspero2" "sceSaveDataNotifySaveDataDownload" "sceSaveDataRebuildDatabase"
-  "sceSaveDataRegisterEventCallback" "sceSaveDataRestoreBackupDataForCdlg"
-  "sceSaveDataRestoreLoadSaveDataMemory" "sceSaveDataSetAutoSyncSettings" "sceSaveDataSetAutoUploadSetting"
-  "sceSaveDataSetEventInfo" "sceSaveDataSetSaveDataLibraryUser" "sceSaveDataShutdownStart"
-  "sceSaveDataSupportedFakeBrokenStatus" "sceSaveDataSyncCloudList" "sceSaveDataUmountSys"
-  "sceSaveDataUpload" "#0TAVrO-LgPI" "#35cI-Z0nz68" "#AuTE0gFxZCI" "#IE+HJN8+Jdg" "#IGpkv-UOup0"
-  "#KOSXhQAd7Co" "#VM8qEhWh-A4" "#VSIY1inHm0U" "#apvJPjG+6-Q" "#cbD93i6sy9E" "#dBdQn-whUig" "#g1roz3Ux+3I"
-  "#ohfDGZ8EKis" "#q8KxzjSpPVw" "#yBM2vzabhEA")
+  "sceSaveDataAbort" :ret :i32 :args ()
+  "sceSaveDataBindPsnAccount" :ret :i32 :args ()
+  "sceSaveDataBindPsnAccountForSystemBackup" :ret :i32 :args ()
+  "sceSaveDataChangeDatabase" :ret :i32 :args ()
+  "sceSaveDataChangeInternal" :ret :i32 :args ()
+  "sceSaveDataCheckBackupDataForCdlg" :ret :i32 :args ()
+  "sceSaveDataCheckBackupDataInternal" :ret :i32 :args ()
+  "sceSaveDataCheckBackupDataLight" :ret :i32 :args ()
+  "sceSaveDataCheckCloudData" :ret :i32 :args ()
+  "sceSaveDataCheckPremiumMember" :ret :i32 :args ()
+  "sceSaveDataCheckSaveDataBroken" :ret :i32 :args ()
+  "sceSaveDataCheckSaveDataVersion" :ret :i32 :args ()
+  "sceSaveDataCheckSaveDataVersionLatest" :ret :i32 :args ()
+  "sceSaveDataCheckSyncStatus" :ret :i32 :args ()
+  "sceSaveDataClearProgress" :ret :i32 :args ()
+  "sceSaveDataCreateUploadData" :ret :i32 :args ()
+  "sceSaveDataDebugGetThreadId" :ret :i32 :args ()
+  "sceSaveDataDeleteAllUser" :ret :i32 :args ()
+  "sceSaveDataDeleteBackupData" :ret :i32 :args ()
+  "sceSaveDataDeleteCloudData" :ret :i32 :args ()
+  "sceSaveDataDeleteProspero" :ret :i32 :args ()
+  "sceSaveDataDeleteTitle" :ret :i32 :args ()
+  "sceSaveDataDeleteUser" :ret :i32 :args ()
+  "sceSaveDataDirNameSearchInternal" :ret :i32 :args ()
+  "sceSaveDataDownload" :ret :i32 :args ()
+  "sceSaveDataGetAllSizeProspero" :ret :i32 :args ()
+  "sceSaveDataGetAppLaunchedUser" :ret :i32 :args ()
+  "sceSaveDataGetAutoSyncInfo" :ret :i32 :args ()
+  "sceSaveDataGetAutoUploadConditions" :ret :i32 :args ()
+  "sceSaveDataGetAutoUploadRequestInfo" :ret :i32 :args ()
+  "sceSaveDataGetAutoUploadSetting" :ret :i32 :args ()
+  "sceSaveDataGetBoundPsnAccountCount" :ret :i32 :args ()
+  "sceSaveDataGetClientThreadPriority" :ret :i32 :args ()
+  "sceSaveDataGetCloudInfo" :ret :i32 :args ()
+  "sceSaveDataGetCloudQuotaInfo" :ret :i32 :args ()
+  "sceSaveDataGetEventInfo" :ret :i32 :args ()
+  "sceSaveDataGetMountedSaveDataCount" :ret :i32 :args ((reserved :i32) (count :addr))
+  "sceSaveDataGetSaveDataRootDir" :ret :i32 :args ()
+  "sceSaveDataGetSaveDataRootPath" :ret :i32 :args ()
+  "sceSaveDataGetSaveDataRootUsbPath" :ret :i32 :args ()
+  "sceSaveDataGetSavePoint" :ret :i32 :args ()
+  "sceSaveDataGetUpdatedDataCount" :ret :i32 :args ()
+  "sceSaveDataGetUpdatedDataCountProspero" :ret :i32 :args ()
+  "sceSaveDataInitializeForCdlg" :ret :i32 :args ()
+  "sceSaveDataIsDeletingUsbDb" :ret :i32 :args ()
+  "sceSaveDataIsMounted" :ret :i32 :args ()
+  "sceSaveDataManualDelete" :ret :i32 :args ()
+  "sceSaveDataManualDownload" :ret :i32 :args ()
+  "sceSaveDataManualUpload" :ret :i32 :args ()
+  "sceSaveDataMount5" :ret :i32 :args ()
+  "sceSaveDataMount5Prospero" :ret :i32 :args ()
+  "sceSaveDataMountInternal" :ret :i32 :args ()
+  "sceSaveDataMountSys" :ret :i32 :args ()
+  "sceSaveDataMountSysProspero2" :ret :i32 :args ()
+  "sceSaveDataNotifySaveDataDownload" :ret :i32 :args ()
+  "sceSaveDataRebuildDatabase" :ret :i32 :args ()
+  "sceSaveDataRegisterEventCallback" :ret :i32 :args ((callback :addr) (userdata :addr))
+  "sceSaveDataRestoreBackupDataForCdlg" :ret :i32 :args ()
+  "sceSaveDataRestoreLoadSaveDataMemory" :ret :i32 :args ()
+  "sceSaveDataSetAutoSyncSettings" :ret :i32 :args ()
+  "sceSaveDataSetAutoUploadSetting" :ret :i32 :args ()
+  "sceSaveDataSetEventInfo" :ret :i32 :args ()
+  "sceSaveDataSetSaveDataLibraryUser" :ret :i32 :args ()
+  "sceSaveDataShutdownStart" :ret :i32 :args ()
+  "sceSaveDataSupportedFakeBrokenStatus" :ret :i32 :args ()
+  "sceSaveDataSyncCloudList" :ret :i32 :args ()
+  "sceSaveDataUmountSys" :ret :i32 :args ()
+  "sceSaveDataUpload" :ret :i32 :args ()
+  "#0TAVrO-LgPI" :ret :i32 :args ()
+  "#35cI-Z0nz68" :ret :i32 :args ()
+  "#AuTE0gFxZCI" :ret :i32 :args ()
+  "#IE+HJN8+Jdg" :ret :i32 :args ()
+  "#IGpkv-UOup0" :ret :i32 :args ()
+  "#KOSXhQAd7Co" :ret :i32 :args ()
+  "#VM8qEhWh-A4" :ret :i32 :args ()
+  "#VSIY1inHm0U" :ret :i32 :args ()
+  "#apvJPjG+6-Q" :ret :i32 :args ()
+  "#cbD93i6sy9E" :ret :i32 :args ()
+  "#dBdQn-whUig" :ret :i32 :args ()
+  "#g1roz3Ux+3I" :ret :i32 :args ()
+  "#ohfDGZ8EKis" :ret :i32 :args ()
+  "#q8KxzjSpPVw" :ret :i32 :args ()
+  "#yBM2vzabhEA" :ret :i32 :args ())
 (defhle-todo "libSceSaveData.native"
   ;; AnyPS5's own event-delivery thread function, exported under its name: no console behaviour
   "DeliverEvents"

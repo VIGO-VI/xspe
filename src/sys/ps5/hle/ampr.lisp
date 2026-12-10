@@ -115,22 +115,22 @@
 
 ;;; ---- libSceAmpr: the command buffers ----------------------------------------------------------
 
-(defhle "libSceAmpr" "sceAmprCommandBufferConstructor" (cb)
+(defhle "libSceAmpr" "sceAmprCommandBufferConstructor" :ret :i32 :args ((cb :addr))
   (when (/= cb 0)
     (dotimes (i 3) (mem-write 64 (+ cb (* 8 i)) 0 :le))
     (apr-forget cb))
   0)
-(defhle "libSceAmpr" "sceAmprCommandBufferDestructor" (cb) (apr-forget cb) 0)
+(defhle "libSceAmpr" "sceAmprCommandBufferDestructor" :ret :i32 :args ((cb :addr)) (apr-forget cb) 0)
 ;; (cb state0 state1): the APR state's two words, at #x18 and #x20 when not given
-(defhle "libSceAmpr" "sceAmprAprCommandBufferConstructor" (cb s0 s1)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferConstructor" :ret :i32 :args ((cb :addr) (s0 :addr) (s1 :addr))
   (when (/= cb 0)
     (mem-write 64 (if (= s0 0) (+ cb #x18) s0) 0 :le)
     (mem-write 64 (if (= s1 0) (+ cb #x20) s1) 0 :le))
   0)
-(defhle "libSceAmpr" "sceAmprAprCommandBufferDestructor" (cb) 0)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferDestructor" :ret :i32 :args ((cb :addr) (gather-state :addr) (scatter-state :addr)) 0)
 ;; (cb buffer size): EINVAL for a buffer not 4-aligned or a size not a multiple of 4 or past 64 MiB;
 ;; EBUSY when the object has a buffer already
-(defhle "libSceAmpr" "sceAmprCommandBufferSetBuffer" (cb buf size)
+(defhle "libSceAmpr" "sceAmprCommandBufferSetBuffer" :ret :i32 :args ((cb :addr) (buf :addr) (size :u32))
   (cond ((= cb 0) #x80020016)
         ((or (= buf 0) (/= (logand buf 3) 0) (= size 0) (> size #x4000000) (/= (logand size 3) 0)) #x80020016)
         ((/= (mem-read 64 (+ cb #x10) :le) 0) #x80020010)
@@ -141,7 +141,7 @@
            (apr-forget cb)
            0)))
 ;; the buffer emptied (EPERM without one)
-(defhle "libSceAmpr" "sceAmprCommandBufferReset" (cb)
+(defhle "libSceAmpr" "sceAmprCommandBufferReset" :ret :i32 :args ((cb :addr))
   (if (or (= cb 0) (= (mem-read 64 (+ cb #x10) :le) 0))
       #x80020001
       (progn (mem-write 32 (+ cb 4) 0 :le)
@@ -184,25 +184,25 @@
               0)))))
 
 ;; (cb state0 state1 id destination size file-offset): a read of SIZE bytes of file ID at the offset
-(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFile" (cb s0 s1 id dst size)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFile" :ret :i32 :args ((cb :addr) (s0 :addr) (s1 :addr) (id :u32) (dst :addr) (size :u64) (offset :u64))
   (let* ((off (stack-arg 0)) (rs (if (= (ash off -32) 0) #x14 #x18)))
     (cond ((or (= cb 0) (= dst 0) (> size #x100000000) (>= off #x10000000000)) #x80020016)
           (t (apr-add-read cb #x17 id dst size off rs)))))
 
 ;; (cb state0 state1 size file-offset): a read of the same file to where the last read ended
-(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileGather" (cb s0 s1 size off)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileGather" :ret :i32 :args ((cb :addr) (s0 :addr) (s1 :addr) (size :u64) (off :u64))
   (let ((s (apr-sg cb)))
     (cond ((or (= cb 0) (= size 0) (> size #x100000000) (>= off #x10000000000)) #x80020016)
           ((or (= s +apr-sgs+) (not (apr-read-ok (aref *sg-dst* s) size))) #x80020016)
           (t (apr-add-read cb #x18 (aref *sg-id* s) (aref *sg-dst* s) size off (if (> off #x3FFFF) #xC 8))))))
 ;; (cb state0 state1 destination size): a read of the same file from where the last read ended
-(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileScatter" (cb s0 s1 dst size)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileScatter" :ret :i32 :args ((cb :addr) (s0 :addr) (s1 :addr) (dst :addr) (size :u64))
   (let ((s (apr-sg cb)))
     (cond ((or (= cb 0) (not (apr-read-ok dst size))) #x80020016)
           ((or (= s +apr-sgs+) (>= (aref *sg-off* s) #x10000000000)) #x80020016)
           (t (apr-add-read cb #x19 (aref *sg-id* s) dst size (aref *sg-off* s) #xC)))))
 ;; (cb state0 state1 destination size file-offset): a read of the same file
-(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileGatherScatter" (cb s0 s1 dst size off)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileGatherScatter" :ret :i32 :args ((cb :addr) (s0 :addr) (s1 :addr) (dst :addr) (size :u64) (off :u64))
   (let ((s (apr-sg cb)))
     (cond ((or (= cb 0) (not (apr-read-ok dst size)) (>= off #x10000000000)) #x80020016)
           ((= s +apr-sgs+) #x80020016)
@@ -249,20 +249,20 @@
   (logand (+ head (if (= msg 0) 0 (+ (cstr-len (wrap 32 msg) 1023) 1)) 3) (lognot 3)))
 
 ;; (_, destination, size, file offset) -> the read's record size
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFile" (x dst size off)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFile" :ret :u32 :args ((x :u32) (dst :addr) (size :u64) (off :u64))
   (if (or (= size 0) (> size #x100000000) (>= off #x10000000000)) #x80020016 (if (= (ash off -32) 0) #x14 #x18)))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddress_04_00" (addr v) (apr-write-size v))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteKernelEventQueue_04_00" (eq id data) #x20)
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWaitOnAddress_04_00" (addr v cmp flush) (apr-wait-size addr v cmp flush))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeNop" (n) (if (= (logand n #xFFFFFFFF) 0) 4 (* 4 (logand n #xFFFFFFFF))))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeNopWithData" (n data) (* 4 (+ (logand n #xFFFFFFFF) 1)))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizePopMarker" () 4)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddress_04_00" :ret :u32 :args ((addr :u64) (v :u64)) (apr-write-size v))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteKernelEventQueue_04_00" :ret :u64 :args ((eq :u64) (id :i32) (data :u64)) #x20)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWaitOnAddress_04_00" :ret :u64 :args ((addr :addr) (v :u64) (cmp :u8) (flush :u8)) (apr-wait-size addr v cmp flush))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeNop" :ret :u64 :args ((n :u32)) (if (= (logand n #xFFFFFFFF) 0) 4 (* 4 (logand n #xFFFFFFFF))))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeNopWithData" :ret :u64 :args ((n :u32) (data :u64)) (* 4 (+ (logand n #xFFFFFFFF) 1)))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizePopMarker" :ret :u64 :args () 4)
 
 ;; (cb, u64 *address, value, _): VALUE written to the address when the submission reaches it
-(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddress_04_00" (cb addr v)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddress_04_00" :ret :i32 :args ((cb :addr) (addr :addr) (v :u64) (flags :u32))
   (apr-add cb (apr-write-size v) +ac-write+ addr v 0))
 ;; (cb, queue, id, data, _, _): the queue's AMPR event ID triggered with DATA
-(defhle "libSceAmpr" "sceAmprCommandBufferWriteKernelEventQueue_04_00" (cb eq id data)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteKernelEventQueue_04_00" :ret :i32 :args ((cb :addr) (eq :u64) (id :i32) (data :u64) (at-start :u64))
   (let ((r (apr-add cb #x20 +ac-event+ eq data id)))
     (when (= r 0)
       (let ((p (+ (mem-read 64 (+ cb #x10) :le) (aref *ac-at* (- *ac-count* 1)))))
@@ -270,30 +270,30 @@
         (mem-write 64 (+ p #x18) data :le)))
     r))
 ;; (cb, u64 *address, value, compare, flush)
-(defhle "libSceAmpr" "sceAmprCommandBufferWaitOnAddress_04_00" (cb addr v cmp flush)
+(defhle "libSceAmpr" "sceAmprCommandBufferWaitOnAddress_04_00" :ret :i32 :args ((cb :addr) (addr :addr) (v :u64) (cmp :u8) (flush :u8))
   (let ((n (apr-wait-size addr v cmp flush)))
     (if (>= n #x80000000) n (apr-add cb n +ac-wait+ addr v cmp))))
 ;; NOPs and markers: their room only
-(defhle "libSceAmpr" "sceAmprCommandBufferNop" (cb n)
+(defhle "libSceAmpr" "sceAmprCommandBufferNop" :ret :i32 :args ((cb :addr) (n :u32))
   (if (or (= (logand n #xFFFFFFFF) 0) (> (logand n #xFFFFFFFF) 16)) #x80020016 (apr-skip cb (* 4 (logand n #xFFFFFFFF)))))
-(defhle "libSceAmpr" "sceAmprCommandBufferNopWithData" (cb n data)
+(defhle "libSceAmpr" "sceAmprCommandBufferNopWithData" :ret :i32 :args ((cb :addr) (n :u32) (data :addr))
   (if (> (logand n #xFFFFFFFF) 15) #x80020016 (apr-skip cb (* 4 (+ (logand n #xFFFFFFFF) 1)))))
-(defhle "libSceAmpr" "sceAmprCommandBufferSetMarker" (cb msg) (apr-skip cb (apr-marker-size msg 4)))
-(defhle "libSceAmpr" "sceAmprCommandBufferPushMarker" (cb msg) (apr-skip cb (apr-marker-size msg 4)))
-(defhle "libSceAmpr" "sceAmprCommandBufferPopMarker" (cb) (apr-skip cb 4))
+(defhle "libSceAmpr" "sceAmprCommandBufferSetMarker" :ret :i32 :args ((cb :addr) (msg :addr)) (apr-skip cb (apr-marker-size msg 4)))
+(defhle "libSceAmpr" "sceAmprCommandBufferPushMarker" :ret :i32 :args ((cb :addr) (msg :addr)) (apr-skip cb (apr-marker-size msg 4)))
+(defhle "libSceAmpr" "sceAmprCommandBufferPopMarker" :ret :i32 :args ((cb :addr)) (apr-skip cb 4))
 ;; with a colour (u32): 8 bytes before the string
-(defhle "libSceAmpr" "sceAmprCommandBufferSetMarkerWithColor" (cb msg color) (apr-skip cb (apr-marker-size msg 8)))
-(defhle "libSceAmpr" "sceAmprCommandBufferPushMarkerWithColor" (cb msg color) (apr-skip cb (apr-marker-size msg 8)))
+(defhle "libSceAmpr" "sceAmprCommandBufferSetMarkerWithColor" :ret :i32 :args ((cb :addr) (msg :addr) (color :addr)) (apr-skip cb (apr-marker-size msg 8)))
+(defhle "libSceAmpr" "sceAmprCommandBufferPushMarkerWithColor" :ret :i32 :args ((cb :addr) (msg :addr) (color :u32)) (apr-skip cb (apr-marker-size msg 8)))
 ;; (cb, _, msg, *colour): a marker, with a colour when one is given
-(defhle "libSceAmpr" "sceAmprCommandBufferConstructMarker" (cb x msg color)
+(defhle "libSceAmpr" "sceAmprCommandBufferConstructMarker" :ret :i32 :args ((cb :addr) (x :u32) (msg :addr) (color :addr))
   (apr-skip cb (apr-marker-size msg (if (= color 0) 4 8))))
 ;; (cb, _, data, bytes, _): a NOP carrying BYTES of data
-(defhle "libSceAmpr" "sceAmprCommandBufferConstructNop" (cb x data bytes)
+(defhle "libSceAmpr" "sceAmprCommandBufferConstructNop" :ret :i32 :args ((cb :addr) (x :i16) (data :addr) (bytes :u32) (word :addr))
   (apr-skip cb (logand (+ 4 (wrap 32 bytes) 3) (lognot 3))))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeSetMarker" (msg) (apr-marker-size msg 4))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizePushMarker" (msg) (apr-marker-size msg 4))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeSetMarkerWithColor" (msg color) (apr-marker-size msg 8))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizePushMarkerWithColor" (msg color) (apr-marker-size msg 8))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeSetMarker" :ret :u64 :args ((msg :addr)) (apr-marker-size msg 4))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizePushMarker" :ret :u64 :args ((msg :addr)) (apr-marker-size msg 4))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeSetMarkerWithColor" :ret :u64 :args ((msg :addr) (color :u32)) (apr-marker-size msg 8))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizePushMarkerWithColor" :ret :u64 :args ((msg :addr) (color :u32)) (apr-marker-size msg 8))
 
 ;;; counters: 128 of 32 bits a submission sets and waits on. An access of 1 is the counter's
 ;;; 32 bits; operation 0 sets it (the others, add and the like, are refused: not known); a wait is
@@ -314,17 +314,17 @@
         (t 8)))
 
 ;; (index access value compare mask-op mask flush): FLUSH the seventh argument
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWaitOnCounter_04_00" (index access value compare mask-op mask)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWaitOnCounter_04_00" :ret :u64 :args ((index :u8) (access :u8) (value :u64) (compare :u8) (mask-op :u8) (mask :u64) (flush :u8))
   (apr-counter-wait-size (wrap 8 access) value (wrap 8 compare) (wrap 8 mask-op) mask (wrap 8 (stack-arg 0))))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteCounter_04_00" (index access value op mode)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteCounter_04_00" :ret :u64 :args ((index :u8) (access :u8) (value :u64) (op :u8) (mode :u64))
   (apr-counter-write-size (wrap 8 index) (wrap 8 access) value (wrap 8 op)))
 ;; (cb index access value compare mask-op mask flush): MASK and FLUSH on the stack
-(defhle "libSceAmpr" "sceAmprCommandBufferWaitOnCounter_04_00" (cb index access value compare mask-op)
+(defhle "libSceAmpr" "sceAmprCommandBufferWaitOnCounter_04_00" :ret :i32 :args ((cb :addr) (index :u8) (access :u8) (value :u64) (compare :u8) (mask-op :u8) (mask :u64) (flush :u8))
   (let ((n (apr-counter-wait-size (wrap 8 access) value (wrap 8 compare) (wrap 8 mask-op) (stack-arg 0)
                                   (wrap 8 (stack-arg 1)))))
     (if (or (= cb 0) (>= n #x80000000)) #x80020016 (apr-add cb n +ac-wait+ 0 value (wrap 8 index)))))
 ;; (cb index access value operation mode)
-(defhle "libSceAmpr" "sceAmprCommandBufferWriteCounter_04_00" (cb index access value op mode)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteCounter_04_00" :ret :i32 :args ((cb :addr) (index :u8) (access :u8) (value :u64) (op :u8) (mode :u8))
   (let ((n (apr-counter-write-size (wrap 8 index) (wrap 8 access) value (wrap 8 op))))
     (cond ((or (= cb 0) (>= n #x80000000) (> (wrap 32 mode) 1)) #x80020016)
           ((/= (logand (mem-read 32 cb :le) +apr-type-map-active+) 0) #x80020001)          ; EPERM
@@ -332,36 +332,36 @@
           (t (apr-add cb n +ac-counter+ 0 (if (= (wrap 8 access) 1) (wrap 32 value) value) (wrap 8 index))))))
 
 ;; writes of a counter to an address: 32-byte records; the address 8-aligned
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromTimeCounter_04_00" (addr x) #x20)
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromCounter_04_00" (addr index x) #x20)
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromCounterPair_04_00" (addr index x) #x20)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromTimeCounter_04_00" :ret :u64 :args ((addr :addr) (x :u64)) #x20)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromCounter_04_00" :ret :u64 :args ((addr :addr) (index :u8) (x :u64)) #x20)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromCounterPair_04_00" :ret :u64 :args ((addr :addr) (index :u8) (x :u64)) #x20)
 (defun apr-add-counter-write (cb addr kind index)
   (declare (type u64 cb addr kind index))
   (if (or (= cb 0) (= addr 0) (/= (logand addr 7) 0)) #x80020016 (apr-add cb #x20 kind addr 0 index)))
 ;; (cb, u64 *address, _): the time counter (the guest's, sceKernelGetProcessTimeCounter's)
-(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromTimeCounter_04_00" (cb addr x)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromTimeCounter_04_00" :ret :i32 :args ((cb :addr) (addr :addr) (x :u64))
   (apr-add-counter-write cb addr +ac-write-time+ 0))
 ;; (cb, u64 *address, index, _)
-(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromCounter_04_00" (cb addr index x)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromCounter_04_00" :ret :i32 :args ((cb :addr) (addr :addr) (index :u8) (x :u64))
   (apr-add-counter-write cb addr +ac-write-counter+ (wrap 8 index)))
-(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromCounterPair_04_00" (cb addr index x)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromCounterPair_04_00" :ret :i32 :args ((cb :addr) (addr :addr) (index :u8) (x :u64))
   (apr-add-counter-write cb addr +ac-write-pair+ (wrap 8 index)))
 
 ;;; the gather/scatter reads' sizes, the state's reset, the map brackets. A map (MapBegin .. MapEnd)
 ;;; maps nothing here: the reads between write where the game's address points, as [KYTYPS5] treats
 ;;; it (a record of its size and the type's map bit only)
 
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileGather" (size off)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileGather" :ret :u64 :args ((size :u64) (off :u64))
   (if (or (= size 0) (> size #x100000000) (>= off #x10000000000)) #x80020016 (if (> off #x3FFFF) #xC 8)))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileScatter" (dst size)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileScatter" :ret :u64 :args ((dst :addr) (size :u64))
   (if (apr-read-ok dst size) #xC #x80020016))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileGatherScatter" (dst size off)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileGatherScatter" :ret :u64 :args ((dst :addr) (size :u64) (off :u64))
   (if (and (apr-read-ok dst size) (< off #x10000000000)) (if (= (ash off -32) 0) #x10 #x14) #x80020016))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeResetGatherScatterState" () 4)
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapEnd" () 4)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeResetGatherScatterState" :ret :u64 :args () 4)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapEnd" :ret :u64 :args () 4)
 
 ;; (cb state0 state1)
-(defhle "libSceAmpr" "sceAmprAprCommandBufferResetGatherScatterState" (cb s0 s1)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferResetGatherScatterState" :ret :i32 :args ((cb :addr) (s0 :u64) (s1 :u64))
   (if (= cb 0)
       #x80020016
       (let ((r (apr-skip cb 4))) (when (= r 0) (apr-sg-clear cb)) r)))
@@ -375,17 +375,17 @@
   (let ((r (apr-skip cb size)))
     (when (= r 0) (mem-write 32 cb (logior (mem-read 32 cb :le) +apr-type-map-active+) :le))
     r))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapBegin" (va size) (if (apr-map-ok va size) #xC #x80020016))
-(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapDirectBegin" (va dmem size)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapBegin" :ret :u64 :args ((va :u64) (size :u64) (type :u32) (protection :u32)) (if (apr-map-ok va size) #xC #x80020016))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapDirectBegin" :ret :u64 :args ((va :u64) (dmem :u64) (size :u64) (type :u32) (protection :u32))
   (if (and (apr-map-ok va size) (= (logand dmem #x3FFF) 0)) #x10 #x80020016))
 ;; (cb va size type protection)
-(defhle "libSceAmpr" "sceAmprAprCommandBufferMapBegin" (cb va size)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferMapBegin" :ret :i32 :args ((cb :addr) (va :u64) (size :u64) (type :i32) (protection :i32))
   (if (or (= cb 0) (not (apr-map-ok va size))) #x80020016 (apr-map-begin cb #xC)))
 ;; (cb va direct-memory-offset size type protection)
-(defhle "libSceAmpr" "sceAmprAprCommandBufferMapDirectBegin" (cb va dmem size)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferMapDirectBegin" :ret :i32 :args ((cb :addr) (va :u64) (dmem :u64) (size :u64) (type :i32) (protection :i32))
   (if (or (= cb 0) (not (apr-map-ok va size)) (/= (logand dmem #x3FFF) 0)) #x80020016 (apr-map-begin cb #x10)))
 ;; EPERM with no map open
-(defhle "libSceAmpr" "sceAmprAprCommandBufferMapEnd" (cb)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferMapEnd" :ret :i32 :args ((cb :addr))
   (if (or (= cb 0) (= (logand (mem-read 32 cb :le) +apr-type-map-active+) 0))
       #x80020001
       (let ((r (apr-skip cb 4)))
@@ -393,13 +393,13 @@
         r)))
 
 ;; the object's fields
-(defhle "libSceAmpr" "sceAmprCommandBufferGetType" (cb) (if (= cb 0) 0 (mem-read 32 cb :le)))
-(defhle "libSceAmpr" "sceAmprCommandBufferGetSize" (cb) (if (= cb 0) 0 (mem-read 32 (+ cb #xC) :le)))
-(defhle "libSceAmpr" "sceAmprCommandBufferGetCurrentOffset" (cb) (if (= cb 0) 0 (mem-read 32 (+ cb 4) :le)))
-(defhle "libSceAmpr" "sceAmprCommandBufferGetNumCommands" (cb) (if (= cb 0) 0 (mem-read 32 (+ cb 8) :le)))
-(defhle "libSceAmpr" "sceAmprCommandBufferGetBufferBaseAddress" (cb) (if (= cb 0) 0 (mem-read 64 (+ cb #x10) :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetType" :ret :u32 :args ((cb :addr)) (if (= cb 0) 0 (mem-read 32 cb :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetSize" :ret :u32 :args ((cb :addr)) (if (= cb 0) 0 (mem-read 32 (+ cb #xC) :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetCurrentOffset" :ret :u32 :args ((cb :addr)) (if (= cb 0) 0 (mem-read 32 (+ cb 4) :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetNumCommands" :ret :u32 :args ((cb :addr)) (if (= cb 0) 0 (mem-read 32 (+ cb 8) :le)))
+(defhle "libSceAmpr" "sceAmprCommandBufferGetBufferBaseAddress" :ret :addr :args ((cb :addr)) (if (= cb 0) 0 (mem-read 64 (+ cb #x10) :le)))
 ;; the buffer taken back: none set, the commands dropped -> the old buffer
-(defhle "libSceAmpr" "sceAmprCommandBufferClearBuffer" (cb)
+(defhle "libSceAmpr" "sceAmprCommandBufferClearBuffer" :ret :addr :args ((cb :addr))
   (if (= cb 0)
       0
       (let ((b (mem-read 64 (+ cb #x10) :le)))
@@ -521,6 +521,6 @@
 (defposix ("sceKernelAprSubmitCommandBufferAndGetId") (cb prio out-id)
   (if (or (> prio 6) (= out-id 0)) (kerr -22) (apr-run cb 0 out-id)))
 ;; (queue, id, udata): the AMPR event ID (filter -25) a command buffer's WriteKernelEventQueue triggers
-(defhle "libkernel" "sceKernelAddAmprEvent" (eq id udata) (equeue-add eq id +evfilt-ampr+ #x21 udata))
+(defhle "libkernel" "sceKernelAddAmprEvent" :ret :i32 :args ((eq :i64) (id :i32) (udata :addr)) (equeue-add eq id +evfilt-ampr+ #x21 udata))
 ;; the submission is done when it returns
 (defposix ("sceKernelAprWaitCommandBuffer") (id) 0)

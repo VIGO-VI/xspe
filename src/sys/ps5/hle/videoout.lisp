@@ -53,7 +53,7 @@
 (defparameter *vo2-output-mode* 1)
 
 ;; (*attr pixel_format tiling_mode width height option [stack] dcc_control dcc_clear_color)
-(defhle "libSceVideoOut" "sceVideoOutSetBufferAttribute2" (attr format tiling width height option)
+(defhle "libSceVideoOut" "sceVideoOutSetBufferAttribute2" :ret :void :args ((attr :addr) (format :u64) (tiling :u32) (width :u32) (height :u32) (option :u64) (dcc-control :u32) (dcc-cb-register-clear-color :u64))
   (dotimes (i 10) (mem-write 64 (+ attr (* 8 i)) 0 :le))
   (mem-write 32 (+ attr 4) tiling :le) (mem-write 32 (+ attr 12) width :le)
   (mem-write 32 (+ attr 16) height :le) (mem-write 64 (+ attr 24) option :le)
@@ -88,12 +88,12 @@
                    0))))))
 
 ;; (handle set_index buffer_index_start *buffers buffer_num *attr [stack] category option)
-(defhle "libSceVideoOut" "sceVideoOutRegisterBuffers2" (handle set start buffers count attr)
+(defhle "libSceVideoOut" "sceVideoOutRegisterBuffers2" :ret :i32 :args ((handle :i32) (set :i32) (start :i32) (buffers :addr) (count :i32) (attr :addr) (category :i32) (option :addr))
   (cond ((/= handle 1) +vo-error-invalid-handle+)
         ((/= (stack-arg 1) 0) +vo-error-invalid-option+)
         (t (vo2-register set start buffers count attr (wrap 32 (stack-arg 0))))))
 ;; (handle set_index *attr *option): the set's buffers take the attribute from their next flip
-(defhle "libSceVideoOut" "sceVideoOutSubmitChangeBufferAttribute2" (handle set attr option)
+(defhle "libSceVideoOut" "sceVideoOutSubmitChangeBufferAttribute2" :ret :i32 :args ((handle :i32) (set :i32) (attr :addr) (option :addr))
   (let ((set (wrap 32 set)))
     (cond ((/= handle 1) +vo-error-invalid-handle+)
           ((= attr 0) +vo-error-invalid-option+)
@@ -108,7 +108,7 @@
                (say 1 "videoout: set " (udec set) " now " (udec w) "x" (udec h) " format " (hex format 16))
                0)))))
 
-(defhle "libSceVideoOut" "sceVideoOutGetOutputStatus" (handle status)
+(defhle "libSceVideoOut" "sceVideoOutGetOutputStatus" :ret :i32 :args ((handle :i32) (status :addr))
   (cond ((= status 0) +vo-error-invalid-address+)
         ((/= handle 1) +vo-error-invalid-handle+)
         (t (dotimes (i 6) (mem-write 64 (+ status (* 8 i)) 0 :le))
@@ -130,15 +130,15 @@
         ((or (= mode #xF) (= mode #x2000C) (= mode #x2000F)) 0)
         (t +vo-error-unsupported-output-mode+)))
 ;; (handle mode *options reserved_ptr reserved): 1 when the display takes the mode, 0 when not
-(defhle "libSceVideoOut" "sceVideoOutIsOutputSupported" (handle mode options reserved-ptr reserved)
+(defhle "libSceVideoOut" "sceVideoOutIsOutputSupported" :ret :i32 :args ((handle :i32) (mode :u64) (options :addr) (reserved-ptr :addr) (reserved :u64))
   (vo2-output-check (wrap 32 handle) mode options reserved-ptr reserved))
-(defhle "libSceVideoOut" "sceVideoOutConfigureOutput" (handle mode options reserved-ptr reserved)
+(defhle "libSceVideoOut" "sceVideoOutConfigureOutput" :ret :i32 :args ((handle :i32) (mode :u64) (options :addr) (reserved-ptr :addr) (reserved :u64))
   (let ((r (vo2-output-check (wrap 32 handle) mode options reserved-ptr reserved)))
     (cond ((= r 0) +vo-error-unavailable-output-mode+)
           ((= r 1) (setq *vo2-output-mode* mode) 0)
           (t r))))
 ;; variable refresh: the display is a fixed 59.94 Hz one, pegged or not
-(defhle "libSceVideoOut" "sceVideoOutVrrPegToFixedRate" (handle a b)
+(defhle "libSceVideoOut" "sceVideoOutVrrPegToFixedRate" :ret :i32 :args ((handle :i32) (a :u64) (b :u64))
   (if (/= (wrap 32 handle) 1) +vo-error-invalid-handle+ 0))
-(defhle "libSceVideoOut" "sceVideoOutVrrUnpegFromFixedRate" (handle)
+(defhle "libSceVideoOut" "sceVideoOutVrrUnpegFromFixedRate" :ret :i32 :args ((handle :i32))
   (if (/= (wrap 32 handle) 1) +vo-error-invalid-handle+ 0))

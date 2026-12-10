@@ -126,9 +126,9 @@
         ((or (= pool 0) (rudp-neg-p size) (= (wrap 32 size) 0)) +rudp-invalid-argument+)
         ((or (< (wrap 32 size) #xC58) (/= (logand pool 7) 0)) +rudp-memory+)
         (t (setq *rudp-inited* 1 *rudp-iothread* 0) 0)))
-(defhle "libSceRudp" "sceRudpInit_nid_postfix" (pool size) (rudp-init pool size))
-(defhle "libSceRudp" "#amuBfI-AQc4" (pool size) (rudp-init pool size))
-(defhle "libSceRudp" "sceRudpEnd" ()
+(defhle "libSceRudp" "sceRudpInit_nid_postfix" :ret :u64 :args ((pool :u64) (size :u64)) (rudp-init pool size))
+(defhle "libSceRudp" "#amuBfI-AQc4" :ret :i32 :args ((pool :addr) (size :i32)) (rudp-init pool size))
+(defhle "libSceRudp" "sceRudpEnd" :ret :i32 :args ()
   (with-rudp
     (dotimes (i +rudp-ctx-max+) (thread-wake +wait-rudp+ (aref *rudp-id* i)) (setf (aref *rudp-state* i) 0 (aref *rudp-bound* i) 0))
     (dotimes (p +rudp-poll-max+)
@@ -142,33 +142,33 @@
         ((/= (rudp-io-thread-ctxs) 0) +rudp-not-acceptable+)
         ((= *rudp-iothread* 1) +rudp-io-thread-enabled+)
         (t (setq *rudp-iothread* 1) 0)))
-(defhle "libSceRudp" "sceRudpEnableInternalIOThread" (stack prio) (rudp-io-thread))
-(defhle "libSceRudp" "sceRudpEnableInternalIOThread2" (stack prio affinity) (rudp-io-thread))
-(defhle "libSceRudp" "sceRudpSetEventHandler" (handler arg)
+(defhle "libSceRudp" "sceRudpEnableInternalIOThread" :ret :i32 :args ((stack :u32) (prio :u32)) (rudp-io-thread))
+(defhle "libSceRudp" "sceRudpEnableInternalIOThread2" :ret :i32 :args ((stack :u32) (prio :u32) (affinity :u64)) (rudp-io-thread))
+(defhle "libSceRudp" "sceRudpSetEventHandler" :ret :i32 :args ((handler :addr) (arg :addr))
   (with-rudp (if (= handler 0) +rudp-no-event-handler+ (progn (setq *rudp-handler* handler *rudp-harg* arg) 0))))
 ;; (timeout): the held bindings of terminated listeners given up
-(defhle "libSceRudp" "sceRudpProcessEvents" (timeout)
+(defhle "libSceRudp" "sceRudpProcessEvents" :ret :i32 :args ((timeout :u64))
   (with-rudp (if (= *rudp-iothread* 1)
                  +rudp-io-thread-enabled+
                  (progn (dotimes (i +rudp-ctx-max+) (when (= (aref *rudp-state* i) 2) (rudp-release i))) 0))))
-(defhle "libSceRudp" "sceRudpNetFlush" () (with-rudp 0))
+(defhle "libSceRudp" "sceRudpNetFlush" :ret :i32 :args () (with-rudp 0))
 ;; (socket data size *from fromLen): nothing comes; a socket with no context INVALID_SOCKET
-(defhle "libSceRudp" "sceRudpNetReceived" (sock data size from flen)
+(defhle "libSceRudp" "sceRudpNetReceived" :ret :i32 :args ((sock :i32) (data :addr) (size :usize) (from :addr) (flen :u32))
   (with-rudp (cond ((rudp-neg-p sock) +rudp-invalid-socket+)
                    ((= data 0) +rudp-invalid-argument+)
                    ((= size 0) 0)
                    ((= from 0) +rudp-invalid-argument+)
                    ((= (rudp-sock-slot (wrap 32 sock)) +rudp-sock-max+) +rudp-invalid-socket+)
                    (t 0))))
-(defhle "libSceRudp" "sceRudpGetMaxSegmentSize" (out)
+(defhle "libSceRudp" "sceRudpGetMaxSegmentSize" :ret :i32 :args ((out :addr))
   (with-rudp (if (= out 0) +rudp-invalid-argument+ (progn (mem-write 16 out 1410 :le) 0))))
-(defhle "libSceRudp" "sceRudpSetMaxSegmentSize" (mss)
+(defhle "libSceRudp" "sceRudpSetMaxSegmentSize" :ret :i32 :args ((mss :u16))
   (with-rudp (if (/= (rudp-io-thread-ctxs) 0) +rudp-not-acceptable+ (progn (setq *rudp-mss* (wrap 16 mss)) 0))))
 (defun rudp-io-thread-ctxs ()
   "the live contexts"
   (let ((n 0)) (declare (type u64 n)) (dotimes (i +rudp-ctx-max+) (when (= (aref *rudp-state* i) 1) (setq n (+ n 1)))) n))
 ;; (*status size): #xF8 bytes, the live contexts at #x64
-(defhle "libSceRudp" "sceRudpGetStatus" (st size)
+(defhle "libSceRudp" "sceRudpGetStatus" :ret :i32 :args ((st :addr) (size :usize))
   (with-rudp (if (or (= st 0) (= size 0) (> size #xF8))
                  +rudp-invalid-argument+
                  (progn (dotimes (i size) (mem-write 8 (+ st i) 0))
@@ -182,7 +182,7 @@
   `(progn ,@(loop for v in '(0 1346 65536 65536 0 1 1 1 0 60000 0 30 1 10 0 0 0 0 0 20000 0) for k from 0
                   collect `(setf (aref *rudp-opt* (+ (* ,i 21) ,k)) ,v))))
 ;; (handler arg *id)
-(defhle "libSceRudp" "sceRudpCreateContext" (handler arg out)
+(defhle "libSceRudp" "sceRudpCreateContext" :ret :i32 :args ((handler :addr) (arg :addr) (out :addr))
   (with-rudp
     (let ((i +rudp-ctx-max+))
       (declare (type u64 i))
@@ -196,7 +196,7 @@
                (dotimes (p +rudp-poll-max+) (setf (aref *rudp-poll-ev* (+ (* p 64) i)) 0))
                (setq *rudp-next-ctx* (wrap 32 (+ *rudp-next-ctx* 1)))
                0)))))
-(defhle "libSceRudp" "sceRudpTerminate" (id)
+(defhle "libSceRudp" "sceRudpTerminate" :ret :i32 :args ((id :i32))
   (with-rudp
     (let ((i (rudp-ctx id)))
       (if (= i +rudp-ctx-max+)
@@ -209,7 +209,7 @@
             (thread-wake +wait-rudp+ (aref *rudp-id* i))
             0)))))
 ;; (id socket vport muxMode): P2P needs a port; a server socket's port 0 takes the next free one
-(defhle "libSceRudp" "sceRudpBind" (id sock vp mm)
+(defhle "libSceRudp" "sceRudpBind" :ret :i32 :args ((id :i32) (sock :i32) (vp :u16) (mm :u8))
   (with-rudp
     (let* ((mux (wrap 8 mm)) (s (wrap 32 sock)) (vport (wrap 16 vp)) (i (rudp-ctx id)) (k (rudp-sock-slot s)))
       (declare (type u64 mux s vport i k))
@@ -242,7 +242,7 @@
                                (aref *rudp-bound* i) 1 (aref *rudp-sock* i) s (aref *rudp-vport* i) vport (aref *rudp-mux* i) mux)
                          0)))))))))
 ;; (id *address addressLength): needs an event handler and a bound context
-(defhle "libSceRudp" "sceRudpActivate" (id addr len)
+(defhle "libSceRudp" "sceRudpActivate" :ret :i32 :args ((id :i32) (addr :addr) (len :u32))
   (with-rudp
     (let ((i (rudp-ctx id)))
       (cond ((or (rudp-neg-p id) (= addr 0)) +rudp-invalid-argument+)
@@ -253,7 +253,7 @@
             ((= (aref *rudp-active* i) 1) +rudp-in-progress+)
             (t (setf (aref *rudp-active* i) 1) 0)))))
 ;; (id backlog): a bound server context
-(defhle "libSceRudp" "sceRudpListen" (id backlog)
+(defhle "libSceRudp" "sceRudpListen" :ret :i32 :args ((id :i32) (backlog :i32))
   (with-rudp
     (let ((i (rudp-ctx id)))
       (cond ((or (rudp-neg-p id) (rudp-neg-p backlog) (= (wrap 32 backlog) 0)) +rudp-invalid-argument+)
@@ -263,7 +263,7 @@
             ((= (aref *rudp-listen* i) 1) +rudp-in-progress+)
             (t (setf (aref *rudp-listen* i) 1) 0)))))
 ;; (id option *value length): options 1..19 of 4 bytes, 14 (the last error) only read; 12 is 0 or 1
-(defhle "libSceRudp" "sceRudpSetOption" (id opt val len)
+(defhle "libSceRudp" "sceRudpSetOption" :ret :i32 :args ((id :i32) (opt :i32) (val :addr) (len :u32))
   (with-rudp
     (let ((i (rudp-ctx id)) (o (wrap 32 opt)))
       (declare (type u64 i o))
@@ -275,7 +275,7 @@
                  (setf (aref *rudp-opt* (+ (* i 21) o)) (if (= o 12) (if (= v 0) 0 1) v))
                  0))))))
 ;; (id option *value length): option 20 reads NOT_ACCEPTABLE
-(defhle "libSceRudp" "sceRudpGetOption" (id opt val len)
+(defhle "libSceRudp" "sceRudpGetOption" :ret :i32 :args ((id :i32) (opt :i32) (val :addr) (len :u64))
   (with-rudp
     (let ((i (rudp-ctx id)) (o (wrap 32 opt)))
       (declare (type u64 i o))
@@ -285,7 +285,7 @@
             ((/= len 4) +rudp-invalid-argument+)
             (t (mem-write 32 val (if (= o 20) +rudp-not-acceptable+ (aref *rudp-opt* (+ (* i 21) o))) :le) 0)))))
 ;; (id *status size): #x30 bytes: the state (1 activated, 6 listening) at 0, the parent -1 at 4
-(defhle "libSceRudp" "sceRudpGetContextStatus" (id st size)
+(defhle "libSceRudp" "sceRudpGetContextStatus" :ret :i32 :args ((id :i32) (st :addr) (size :usize))
   (with-rudp
     (let ((i (rudp-ctx id)))
       (cond ((or (rudp-neg-p id) (= st 0) (= size 0) (> size #x30)) +rudp-invalid-argument+)
@@ -295,13 +295,13 @@
                    (mem-write 8 (+ st k) (cond ((= k 0) state) ((and (>= k 4) (< k 8)) 255) (t 0)))))
                0)))))
 ;; (id *status size): 16 bytes of 0
-(defhle "libSceRudp" "sceRudpGetContextBufferStatus" (id st size)
+(defhle "libSceRudp" "sceRudpGetContextBufferStatus" :ret :i32 :args ((id :i32) (st :addr) (size :usize))
   (with-rudp
     (cond ((or (rudp-neg-p id) (= st 0) (= size 0) (> size 16)) +rudp-invalid-argument+)
           ((= (rudp-ctx id) +rudp-ctx-max+) +rudp-invalid-context-id+)
           (t (dotimes (k size) (mem-write 8 (+ st k) 0)) 0))))
 ;; (id *socket *address *addressLength *vport *muxMode): the binding; the address is the socket's name
-(defhle "libSceRudp" "sceRudpGetLocalInfo" (id sock-at addr len-at vp-at mux-at)
+(defhle "libSceRudp" "sceRudpGetLocalInfo" :ret :i32 :args ((id :i32) (sock-at :addr) (addr :addr) (len-at :addr) (vp-at :addr) (mux-at :addr))
   (with-rudp
     (let ((i (rudp-ctx id)))
       (cond ((rudp-neg-p id) +rudp-invalid-argument+)
@@ -326,18 +326,18 @@
 (rudp-no-peer "sceRudpGetSizeWritable" +rudp-not-acceptable+)
 (rudp-no-peer "sceRudpFlush" +rudp-not-acceptable+)
 ;; (id *address *addressSize *vport): no peer
-(defhle "libSceRudp" "sceRudpGetRemoteInfo" (id addr size vp)
+(defhle "libSceRudp" "sceRudpGetRemoteInfo" :ret :i32 :args ((id :i32) (addr :addr) (size :addr) (vp :addr))
   (with-rudp (cond ((rudp-neg-p id) +rudp-invalid-argument+) ((= (rudp-ctx id) +rudp-ctx-max+) +rudp-invalid-context-id+) (t +rudp-not-acceptable+))))
 ;; (id *to toLength vport): no peer answers
-(defhle "libSceRudp" "sceRudpInitiate" (id to tolen vp)
+(defhle "libSceRudp" "sceRudpInitiate" :ret :i32 :args ((id :i32) (to :addr) (tolen :u32) (vp :u16))
   (with-rudp (if (= (rudp-ctx id) +rudp-ctx-max+) +rudp-invalid-context-id+ +rudp-conn-refused+)))
 ;; (id *data length flags)
-(defhle "libSceRudp" "sceRudpWrite" (id data len flags)
+(defhle "libSceRudp" "sceRudpWrite" :ret :i32 :args ((id :i32) (data :addr) (len :u32) (flags :i32))
   (with-rudp (cond ((or (rudp-neg-p id) (= data 0) (= (wrap 32 len) 0)) +rudp-invalid-argument+)
                    ((= (rudp-ctx id) +rudp-ctx-max+) +rudp-invalid-context-id+)
                    (t +rudp-not-acceptable+))))
 ;; (id *data length flags *status): the status (its size, at most 12, in its first byte) cleared
-(defhle "libSceRudp" "sceRudpRead" (id data len flags st)
+(defhle "libSceRudp" "sceRudpRead" :ret :i32 :args ((id :i32) (data :addr) (len :u32) (flags :i32) (st :addr))
   (with-rudp
     (let ((n (if (= st 0) 0 (mem-read 8 st))))
       (declare (type u64 n))
@@ -346,7 +346,7 @@
             (t (when (/= n 0) (dotimes (k n) (mem-write 8 (+ st k) (if (= k 0) n 0)))) +rudp-not-acceptable+)))))
 ;; (id handler arg *newId *address *addressLength *vport): a listener; non-blocking (the default)
 ;; WOULDBLOCK, else a wait until the context or the library ends -> CANCELLED
-(defhle "libSceRudp" "sceRudpAccept" (id handler arg out addr alen)
+(defhle "libSceRudp" "sceRudpAccept" :ret :i32 :args ((id :i32) (handler :addr) (arg :addr) (out :addr) (addr :addr) (alen :addr) (vport :addr))
   (progn
     (if (= (thread-phase) 1)
         (progn (set-thread-phase 0) +rudp-cancelled+)
@@ -361,7 +361,7 @@
 
 ;;; ---- polls -----------------------------------------------------------------------------------------
 
-(defhle "libSceRudp" "sceRudpPollCreate" (size)
+(defhle "libSceRudp" "sceRudpPollCreate" :ret :i32 :args ((size :usize))
   (with-rudp
     (let ((p (rudp-poll 0)))
       (declare (type u64 p))
@@ -373,14 +373,14 @@
                (dotimes (k 64) (setf (aref *rudp-poll-ev* (+ (* p 64) k)) 0))
                (setq *rudp-next-poll* (+ *rudp-next-poll* 1))
                (aref *rudp-poll-id* p))))))
-(defhle "libSceRudp" "sceRudpPollDestroy" (id)
+(defhle "libSceRudp" "sceRudpPollDestroy" :ret :i32 :args ((id :i32))
   (with-rudp
     (let ((p (rudp-poll id)))
       (cond ((rudp-neg-p id) +rudp-invalid-argument+)
             ((= p +rudp-poll-max+) +rudp-invalid-poll-id+)
             (t (thread-wake +wait-rudp+ (+ #x100000000 (aref *rudp-poll-id* p))) (setf (aref *rudp-poll-id* p) 0) 0)))))
 ;; (poll op ctx events): op 1 add, 2 modify, 3 remove
-(defhle "libSceRudp" "sceRudpPollControl" (id op ctx ev)
+(defhle "libSceRudp" "sceRudpPollControl" :ret :i32 :args ((id :i32) (op :i32) (ctx :i32) (ev :u16))
   (with-rudp
     (let* ((p (rudp-poll id)) (i (rudp-ctx ctx)) (o (wrap 32 op)) (at (+ (* (min p 15) 64) (min i 63))))
       (declare (type u64 p i o at))
@@ -397,7 +397,7 @@
             (t (setf (aref *rudp-poll-ev* at) (if (= o 2) (+ (wrap 16 ev) 1) 0)) 0)))))
 ;; (poll *events length timeout): no event comes; the time-out ends it with 0 (at once for 0, never past
 ;; 2^63 / 2000 us), a cancel, the poll's end or the library's with CANCELLED
-(defhle "libSceRudp" "sceRudpPollWait" (id ev len timeout)
+(defhle "libSceRudp" "sceRudpPollWait" :ret :i32 :args ((id :i32) (ev :addr) (len :usize) (timeout :u64))
   (let ((me *cur-thread*))
     (if (= (thread-phase) 1)
         (let ((p (rudp-poll (- (aref *thr-wait-obj* me) #x100000000))))
@@ -417,7 +417,7 @@
                    0)
                   (t 0)))))))
 ;; (poll): its waiters end with CANCELLED; with none, the next wait does
-(defhle "libSceRudp" "sceRudpPollCancel" (id)
+(defhle "libSceRudp" "sceRudpPollCancel" :ret :i32 :args ((id :i32))
   (with-rudp
     (let ((p (rudp-poll id)))
       (cond ((rudp-neg-p id) +rudp-invalid-argument+)

@@ -1,15 +1,33 @@
 ;;;; hle.lisp - the HLE of the system's libraries: functions by NID, their calling convention.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;;   (defhle "libkernel" "sceKernelUsleep" (usec) body...)
+;;;;   (defhle "libkernel" "sceKernelUsleep" :ret :i32 :args ((usec :u32)) body...)
 ;;;;
-;;;; defines the HLE of the library function of that name, whose NID is
-;;;; (orbis-nid "sceKernelUsleep"). The body runs when the guest calls it,
-;;;; with CPU (the x86 state) and its parameters bound to the System V
-;;;; x86-64 ABI's integer argument registers in order (RDI, RSI, RDX, RCX,
-;;;; R8, R9: [X8664ABI] 3.2.3); its value, wrapped to 64 bits, is the
-;;;; result in RAX. (defhle-todo lib name) names a function known to have no
-;;;; HLE yet: it logs and returns 0. A function exported by several
+;;;; declares the library function of that name, whose NID is
+;;;; (orbis-nid "sceKernelUsleep"), with its prototype in the shared grammar
+;;;; of hooks (src/core/hook.lisp: :ret, :args, :variadic, :effects, :via),
+;;;; and defines its HLE. The body runs when the guest calls it, with CPU
+;;;; (the x86 state) and each argument bound where the System V x86-64 ABI
+;;;; passes it (ABI :sysv64: an integer in the next of RDI, RSI, RDX, RCX,
+;;;; R8, R9, a float in the next of XMM0-XMM7, the rest on the stack:
+;;;; [X8664ABI] 3.2.3). An integer argument is a u64: a uN zero-extended from
+;;;; its N bits, an iN sign-extended to 64 bits, a bool 0 or 1, a 64-bit one
+;;;; (:u64 :i64 :usize :isize :addr) the register; an :f32 or :f64 is the bits
+;;;; of its register's low element. A stack argument is read only when the
+;;;; body names it. The body's value is the result: an integer's, wrapped to
+;;;; 64 bits, in RAX (also for :void), a float's bits in XMM0 (the rest of the
+;;;; register 0). The prototypes are AnyPS5's and KytyPS5's C++ signatures
+;;;; [ANYPS5-SIGS] [KYTYPS5], mapped to the formal types by a script; a
+;;;; function neither gives keeps its parameters as :u64 and a :u64 result.
+;;;; The older form (defhle lib name (params) body...) binds PARAMS to the
+;;;; integer registers as :u64 (the macros that make defhle forms use it).
+;;;; The hooks are installed by :import (the NID thunks, link.lisp): the
+;;;; default; :via :none declares a function and defines no HLE.
+;;;;
+;;;; (defhle-todo lib name ...) names functions known to have no HLE yet:
+;;;; each logs and returns 0. A name followed by a prototype's plist,
+;;;; (defhle-todo lib name :ret T :args (...)), declares its prototype too.
+;;;; A function exported by several
 ;;;; libraries under one NID (libkernel's pthread functions are libScePosix's
 ;;;; too) is found by its NID whatever the library.
 ;;;;
@@ -48,16 +66,75 @@
 
 (defmacro hle-arg (i) `(aref (isa.x86:x86-gprs cpu) ,(nth i *hle-arg-regs*)))
 
-(defmacro defhle (lib name params &body body)
-  (let ((d (register-hle lib name nil)))
-    `(defun ,(hd-sym d) (cpu)
-       (declare (type isa.x86:x86 cpu) (ignorable cpu))
-       (let ,(loop for p in params for i from 0 collect `(,p (hle-arg ,i)))
-         (declare (type u64 ,@params) (ignorable ,@params))
-         (let ((v (wrap 64 (progn ,@body))))
-           ;; a call that switched threads (thread.lisp) leaves the next thread's RAX alone
-           (when (= *cpu-rip-set* 0) (setf (aref (isa.x86:x86-gprs cpu) 0) v)))
-         nil))))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *orbis-vias* '(:import) "the ways the Orbis libraries install a hook: their NID thunks")
+
+  (defun hle-names-p (sym form)
+    "FORM names SYM somewhere"
+    (cond ((eq form sym) t) ((consp form) (or (hle-names-p sym (car form)) (hle-names-p sym (cdr form)))) (t nil)))
+
+  (defun hle-int-arg (type x)
+    "the u64 of an integer argument of TYPE whose register (or stack slot) is X"
+    (let ((bits (hook-int-bits type)))
+      (cond ((eq type :bool) `(if (= (wrap 8 ,x) 0) 0 1))
+            ((= bits 64) x)
+            ((hook-signed-p type) `(wrap 64 (sext ,bits (wrap ,bits ,x))))
+            (t `(wrap ,bits ,x)))))
+
+  (defun hle-arg-at (type place)
+    (ecase (first place)
+      (:gpr (hle-int-arg type `(hle-arg ,(second place))))
+      (:xmm (if (eq type :f32) `(wrap 32 (hle-xmm ,(second place))) `(wrap 64 (hle-xmm ,(second place)))))
+      (:stack (if (hook-float-p type)
+                  (if (eq type :f32) `(wrap 32 (stack-arg ,(second place))) `(stack-arg ,(second place)))
+                  (hle-int-arg type `(stack-arg ,(second place)))))))
+
+  (defun hle-proto (lib name plist)
+    "PLIST's prototype checked and declared (*hook-decls*, ABI :sysv64) -> its :via"
+    (hook-check-proto name plist)
+    (let ((via (hook-check-via name plist *orbis-vias* :import)))
+      (hook-declare name (list :abi :sysv64 :lib lib :ret (getf plist :ret) :args (getf plist :args)
+                               :variadic (or (getf plist :variadic) 0) :effects (or (getf plist :effects) :any)
+                               :via via))
+      via)))
+
+(defmacro defhle (lib name &rest proto-and-body)
+  (if (keywordp (first proto-and-body))
+      (multiple-value-bind (plist body) (hook-split proto-and-body)
+        (unless (eq (hle-proto lib name plist) :none)
+          (let* ((d (register-hle lib name nil)) (args (getf plist :args)) (ret (getf plist :ret))
+                 (bound (loop for a in args for place in (hook-layout :sysv64 args)
+                              unless (and (eq (first place) :stack) (not (hle-names-p (first a) body)))
+                                collect (list (first a) (hle-arg-at (second a) place))))
+                 (vars (mapcar #'first bound)))
+            (if (or (hook-float-p ret) (some (lambda (a) (hook-float-p (second a))) args))
+                ;; a float argument or result: as defhle-fp made it
+                `(defun ,(hd-sym d) (cpu)
+                   (declare (type isa.x86:x86 cpu) (ignorable cpu))
+                   (let ,bound
+                     (declare (ignorable ,@vars))
+                     ,(cond ((eq ret :f32) `(setf (hle-xmm 0) (wrap 32 (progn ,@body))))
+                            ((eq ret :f64) `(setf (hle-xmm 0) (wrap 64 (progn ,@body))))
+                            (t `(setf (aref (isa.x86:x86-gprs cpu) 0) (wrap 64 (progn ,@body)))))
+                     nil))
+                `(defun ,(hd-sym d) (cpu)
+                   (declare (type isa.x86:x86 cpu) (ignorable cpu))
+                   (let ,bound
+                     (declare (type u64 ,@vars) (ignorable ,@vars))
+                     (let ((v (wrap 64 (progn ,@body))))
+                       ;; a call that switched threads (thread.lisp) leaves the next thread's RAX alone
+                       (when (= *cpu-rip-set* 0) (setf (aref (isa.x86:x86-gprs cpu) 0) v)))
+                     nil))))))
+      (let* ((params (first proto-and-body)) (body (rest proto-and-body)) (d (register-hle lib name nil)))
+        (hle-proto lib name (list :ret :u64 :args (mapcar (lambda (p) (list p :u64)) params)))
+        `(defun ,(hd-sym d) (cpu)
+           (declare (type isa.x86:x86 cpu) (ignorable cpu))
+           (let ,(loop for p in params for i from 0 collect `(,p (hle-arg ,i)))
+             (declare (type u64 ,@params) (ignorable ,@params))
+             (let ((v (wrap 64 (progn ,@body))))
+               ;; a call that switched threads (thread.lisp) leaves the next thread's RAX alone
+               (when (= *cpu-rip-set* 0) (setf (aref (isa.x86:x86-gprs cpu) 0) v)))
+             nil)))))
 
 (defmacro stack-arg (i)
   "the (I+7)th integer argument of an HLE function: on the stack above the return address"
@@ -65,29 +142,22 @@
 
 (defmacro hle-xmm (i) `(aref (isa.x86:x86-xmm cpu) ,i))
 
-;; (defhle-fp "libc" "atan2f" :f32 ((y :f32) (x :f32)) body...): a function of floating-point
-;; parameters or result ([X8664ABI] 3.2.3: class SSE in XMM0..XMM7 in order, INTEGER in the integer
-;; registers in order). A :f32 or :f64 parameter is bound to the bits of its register's low element, an
-;; :int one to its 64 bits; the body's value is the result's bits: :f32 or :f64 in XMM0 (the rest of the
-;; register 0), :int in RAX
+;; (defhle-fp "libc" "atan2f" :f32 ((y :f32) (x :f32)) body...): the older form of a function of
+;; floating-point parameters or result, a defhle whose :int is :u64
 (defmacro defhle-fp (lib name result params &body body)
-  (let ((d (register-hle lib name nil)) (ni 0) (nf 0))
-    `(defun ,(hd-sym d) (cpu)
-       (declare (type isa.x86:x86 cpu) (ignorable cpu))
-       (let ,(loop for (p kind) in params
-                   collect (ecase kind
-                             (:f32 (prog1 `(,p (wrap 32 (hle-xmm ,nf))) (incf nf)))
-                             (:f64 (prog1 `(,p (wrap 64 (hle-xmm ,nf))) (incf nf)))
-                             (:int (prog1 `(,p (hle-arg ,ni)) (incf ni)))))
-         (declare (ignorable ,@(mapcar #'first params)))
-         ,(ecase result
-            (:f32 `(setf (hle-xmm 0) (wrap 32 (progn ,@body))))
-            (:f64 `(setf (hle-xmm 0) (wrap 64 (progn ,@body))))
-            (:int `(setf (aref (isa.x86:x86-gprs cpu) 0) (wrap 64 (progn ,@body)))))
-         nil))))
+  (flet ((ty (k) (if (eq k :int) :u64 k)))
+    `(defhle ,lib ,name :ret ,(ty result) :args ,(mapcar (lambda (p) (list (first p) (ty (second p)))) params)
+       ,@body)))
 
+;; each NAME of NAMES, a string, may be followed by the plist of its prototype
 (defmacro defhle-todo (lib &rest names)
-  (dolist (n names) (register-hle lib n t))
+  (loop while names
+        do (let ((n (pop names)) (plist nil))
+             (loop while (and names (keywordp (first names)))
+                   do (setq plist (append plist (list (pop names) (pop names)))))
+             (if plist
+                 (unless (eq (hle-proto lib n plist) :none) (register-hle lib n t))
+                 (register-hle lib n t))))
   nil)
 
 ;; (defhle-object "libkernel" "__stack_chk_guard" 8 (addr) body...): a variable the library exports

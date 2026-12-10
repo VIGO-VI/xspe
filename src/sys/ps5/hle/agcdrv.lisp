@@ -31,22 +31,22 @@
              (gpu-submit (mem-read 64 (+ addrs (* 8 i)) :le) (mem-read 32 (+ sizes (* 4 i)) :le)))
            (agc-take-irqs)
            0)))
-(defhle "libSceAgcDriver" "sceAgcDriverAgrSubmitMultiDcbs" (addrs sizes n)
+(defhle "libSceAgcDriver" "sceAgcDriverAgrSubmitMultiDcbs" :ret :i32 :args ((addrs :addr) (sizes :addr) (n :u32))
   (agcd-submit-many addrs sizes (logand n #xFFFFFFFF)))
 ;; (queue, u32 **acbs, sizes, count): the compute queues run at once as the graphics one does
-(defhle "libSceAgcDriver" "sceAgcDriverSubmitMultiAcbs" (queue acbs sizes n)
+(defhle "libSceAgcDriver" "sceAgcDriverSubmitMultiAcbs" :ret :i32 :args ((queue :u32) (acbs :addr) (sizes :addr) (n :u32))
   (progn queue (agcd-submit-many acbs sizes (logand n #xFFFFFFFF))))
 ;; (queue context (its queue id the u32 at +4), struct Packet {u32 *addr; u32 dwords; u8 flags} *)
-(defhle "libSceAgcDriver" "sceAgcDriverSubmitCommandBuffer" (ctx packet)
+(defhle "libSceAgcDriver" "sceAgcDriverSubmitCommandBuffer" :ret :i32 :args ((ctx :addr) (packet :addr))
   (if (or (= ctx 0) (= packet 0))
       +agcd-einval+
       (progn (gpu-submit (mem-read 64 packet :le) (mem-read 32 (+ packet 8) :le)) (agc-take-irqs) 0)))
-(defhle "libSceAgcDriver" "sceAgcDriverSubmitMultiCommandBuffers" (ctx bufs sizes n)
+(defhle "libSceAgcDriver" "sceAgcDriverSubmitMultiCommandBuffers" :ret :i32 :args ((ctx :addr) (bufs :addr) (sizes :addr) (n :u32))
   (let ((c (logand n #xFFFFFFFF)))
     (if (and (/= c 0) (= ctx 0)) +agcd-einval+ (agcd-submit-many bufs sizes c))))
 
 ;; (const struct kevent *) -> its type: a graphics event's (filter -14) data's low 32 bits, else the data
-(defhle "libSceAgcDriver" "sceAgcDriverGetEqEventType" (ev)
+(defhle "libSceAgcDriver" "sceAgcDriverGetEqEventType" :ret :i32 :args ((ev :addr))
   (if (= ev 0) +agcd-einval+ (logand (mem-read 64 (+ ev 16) :le) #xFFFFFFFF)))
 
 ;;; ---- packets ---------------------------------------------------------------------------------------
@@ -90,36 +90,36 @@
              (logior (logand (ash colour -1) #x7C00) (logand (ash colour -14) #x3E0) (ash colour -27)))
           #xFFFFFFFF))
 
-(defhle "libSceAgcDriver" "sceAgcDriverUserDataGetPacketSize" (bytes) (agcd-userdata-dwords (logand bytes #xFFFFFFFF)))
-(defhle "libSceAgcDriver" "sceAgcDriverUserDataWritePacket" (cmd async value data size)
+(defhle "libSceAgcDriver" "sceAgcDriverUserDataGetPacketSize" :ret :u32 :args ((bytes :u32)) (agcd-userdata-dwords (logand bytes #xFFFFFFFF)))
+(defhle "libSceAgcDriver" "sceAgcDriverUserDataWritePacket" :ret :u32 :args ((cmd :addr) (async :u32) (value :u32) (data :addr) (size :u32))
   (if (= cmd 0) +agcd-einval+ (agcd-write-userdata cmd (logand async #xFFFFFFFF) (logand value #xFFFFFFFF) data (logand size #xFFFFFFFF))))
-(defhle "libSceAgcDriver" "sceAgcDriverUserDataWritePushMarker" (cmd async name size colour)
+(defhle "libSceAgcDriver" "sceAgcDriverUserDataWritePushMarker" :ret :u32 :args ((cmd :addr) (async :u32) (name :addr) (size :u32) (colour :u32))
   (let ((n (logand size #xFFFFFFFF)))
     (if (= cmd 0) +agcd-einval+
         (agcd-write-userdata cmd (logand async #xFFFFFFFF) (agcd-marker-value #xC1000000 n (logand colour #xFFFFFFFF)) name n))))
-(defhle "libSceAgcDriver" "sceAgcDriverUserDataWriteSetMarker" (cmd async name size colour)
+(defhle "libSceAgcDriver" "sceAgcDriverUserDataWriteSetMarker" :ret :u32 :args ((cmd :addr) (async :u32) (name :addr) (size :u32) (colour :u32))
   (let ((n (logand size #xFFFFFFFF)))
     (if (= cmd 0) +agcd-einval+
         (agcd-write-userdata cmd (logand async #xFFFFFFFF) (agcd-marker-value #xC0000000 n (logand colour #xFFFFFFFF)) name n))))
-(defhle "libSceAgcDriver" "sceAgcDriverUserDataWritePopMarker" (cmd async)
+(defhle "libSceAgcDriver" "sceAgcDriverUserDataWritePopMarker" :ret :u32 :args ((cmd :addr) (async :u32))
   (if (= cmd 0) +agcd-einval+ (agcd-write-userdata cmd (logand async #xFFFFFFFF) #xC2000000 0 0)))
 ;; the immediate forms: 0, nothing written (AnyPS5)
-(defhle "libSceAgcDriver" "sceAgcDriverUserDataImmediateWrite" () 0)
-(defhle "libSceAgcDriver" "sceAgcDriverUserDataImmediateWritePacket" () 0)
+(defhle "libSceAgcDriver" "sceAgcDriverUserDataImmediateWrite" :ret :i32 :args () 0)
+(defhle "libSceAgcDriver" "sceAgcDriverUserDataImmediateWritePacket" :ret :i32 :args () 0)
 
 ;; the packet sizes: the user-data packet of 8 bytes + 9 for workloads active, of none + 9 for one
 ;; complete, of 8 bytes for a stream inactive; the rendering wait 4, the flip 6; a NOP of data: its
 ;; dwords + 2
-(defhle "libSceAgcDriver" "sceAgcDriverGetWaitRenderingPacketSizeInDwords" () 4)
-(defhle "libSceAgcDriver" "sceAgcDriverGetSetFlipPacketSizeInDwords" () 6)
-(defhle "libSceAgcDriver" "sceAgcDriverGetSetWorkloadsActivePacketSize" () (+ (agcd-userdata-dwords 8) 9))
-(defhle "libSceAgcDriver" "sceAgcDriverGetSetWorkloadCompletePacketSize" () (+ (agcd-userdata-dwords 0) 9))
-(defhle "libSceAgcDriver" "sceAgcDriverGetSetWorkloadStreamInactivePacketSize" () (agcd-userdata-dwords 8))
-(defhle "libSceAgcDriver" "sceAgcDriverNopDataGetPacketSize" (bytes) (+ (ash (+ (logand bytes #xFFFFFFFF) 3) -2) 2))
+(defhle "libSceAgcDriver" "sceAgcDriverGetWaitRenderingPacketSizeInDwords" :ret :u32 :args () 4)
+(defhle "libSceAgcDriver" "sceAgcDriverGetSetFlipPacketSizeInDwords" :ret :u32 :args () 6)
+(defhle "libSceAgcDriver" "sceAgcDriverGetSetWorkloadsActivePacketSize" :ret :u32 :args () (+ (agcd-userdata-dwords 8) 9))
+(defhle "libSceAgcDriver" "sceAgcDriverGetSetWorkloadCompletePacketSize" :ret :u32 :args () (+ (agcd-userdata-dwords 0) 9))
+(defhle "libSceAgcDriver" "sceAgcDriverGetSetWorkloadStreamInactivePacketSize" :ret :u32 :args () (agcd-userdata-dwords 8))
+(defhle "libSceAgcDriver" "sceAgcDriverNopDataGetPacketSize" :ret :u32 :args ((bytes :u32)) (+ (ash (+ (logand bytes #xFFFFFFFF) 3) -2) 2))
 
 ;; (void *dst, u32 address, data, bytes) -> dwords: a NOP whose count covers the address and the data
 ;; (zero-padded to dwords); 2 when there is no data. No DST: #x8A6D0003
-(defhle "libSceAgcDriver" "sceAgcDriverNopDataWritePacket" (dst address data bytes)
+(defhle "libSceAgcDriver" "sceAgcDriverNopDataWritePacket" :ret :i32 :args ((dst :addr) (address :u32) (data :addr) (bytes :u32))
   (let* ((b (logand bytes #xFFFFFFFF)) (total (+ (logand (+ b 3) #xFFFFFFFC) 8)))
     (if (= dst 0)
         +agcd-null-output+
@@ -133,7 +133,7 @@
 ;; (u32 **cursor, capacity, mode, video-out handle, buffer index) -> 0: a 4-dword NOP (#xC0021018,
 ;; the handle, the index, the mode) at *cursor, the cursor past it. The command processor passes it
 ;; over: flips here finish at once (*approximate*). Under 4 dwords, a mode, a negative index: EINVAL
-(defhle "libSceAgcDriver" "sceAgcDriverWaitUntilSafeForRendering" (cursor cap mode handle index)
+(defhle "libSceAgcDriver" "sceAgcDriverWaitUntilSafeForRendering" :ret :u32 :args ((cursor :addr) (cap :u32) (mode :u32) (handle :u32) (index :i32))
   (let ((m (logand mode #xFFFFFFFF)) (i (logand index #xFFFFFFFF)))
     (if (or (= cursor 0) (< (logand cap #xFFFFFFFF) 4) (/= m 0) (logbitp 31 i) (= (mem-read 64 cursor :le) 0))
         +agcd-einval+
@@ -152,23 +152,23 @@
 (defparameter *agcd-tf-size* #x20000)
 (defparameter *agcd-hs-gran* 0)
 (defparameter *agcd-hs-buf* 0)
-(defhle "libSceAgcDriver" "sceAgcDriverSetTFRing" (base size)
+(defhle "libSceAgcDriver" "sceAgcDriverSetTFRing" :ret :i32 :args ((base :addr) (size :u32))
   (let ((s (logand size #xFFFFFFFF)))
     (if (or (= base 0) (= s 0)) +agcd-einval+ (progn (setq *agcd-tf-base* base *agcd-tf-size* s) 0))))
-(defhle "libSceAgcDriver" "sceAgcDriverGetTFRing" (base size)
+(defhle "libSceAgcDriver" "sceAgcDriverGetTFRing" :ret :i32 :args ((base :addr) (size :addr))
   (if (or (= base 0) (= size 0))
       +agcd-einval+
       (progn (mem-write 64 base *agcd-tf-base* :le) (mem-write 32 size *agcd-tf-size* :le) 0)))
-(defhle "libSceAgcDriver" "sceAgcDriverSetHsOffchipParam" (gran buf)
+(defhle "libSceAgcDriver" "sceAgcDriverSetHsOffchipParam" :ret :i32 :args ((gran :u16) (buf :u16))
   (progn (setq *agcd-hs-gran* (logand gran 3) *agcd-hs-buf* (logand buf #x1FF)) 0))
-(defhle "libSceAgcDriver" "sceAgcDriverGetHsOffchipParam" (gran buf)
+(defhle "libSceAgcDriver" "sceAgcDriverGetHsOffchipParam" :ret :i32 :args ((gran :addr) (buf :addr))
   (if (or (= gran 0) (= buf 0))
       +agcd-einval+
       (progn (mem-write 16 gran *agcd-hs-gran* :le) (mem-write 16 buf *agcd-hs-buf* :le) 0)))
 
 ;; (id) -> 0: the stream (agcmisc.lisp) no longer registered; outside 1..31 #x8A6C0033, not
 ;; registered #x8A6C003A
-(defhle "libSceAgcDriver" "sceAgcDriverUnregisterWorkloadStream" (id)
+(defhle "libSceAgcDriver" "sceAgcDriverUnregisterWorkloadStream" :ret :i32 :args ((id :u32))
   (let ((i (logand id #xFFFFFFFF)))
     (cond ((or (< i 1) (> i 31)) +agc-error-workload-stream-id+)
           ((not (logbitp i *agc-workload-streams*)) +agcd-stream-not-registered+)
@@ -189,9 +189,9 @@
   "sceAgcDriverRegisterMultipleResources" "sceAgcDriverUnregisterAllResourcesForOwner"
   ;; KytyPS5; AnyPS5 answers 0
   "sceAgcDriverRegisterDefaultOwner")
-(defhle "libSceAgcDriver" "sceAgcDriverSetResourceRegistrationInfo" () 0)
+(defhle "libSceAgcDriver" "sceAgcDriverSetResourceRegistrationInfo" :ret :i32 :args () 0)
 ;; (u64 *bytes): none needed (0 written), still unavailable
-(defhle "libSceAgcDriver" "sceAgcDriverQueryResourceRegistrationUserMemoryRequirements" (out)
+(defhle "libSceAgcDriver" "sceAgcDriverQueryResourceRegistrationUserMemoryRequirements" :ret :u32 :args ((out :addr))
   (progn (unless (= out 0) (mem-write 64 out 0 :le)) +agc-registration-unavailable+))
 
 ;;; ---- debugging: captures, validation, tools ---------------------------------------------------------
@@ -226,41 +226,70 @@
 (define-agcd-answer +agcd-null-output+ "sceAgcDriverModuleRegistration")
 
 ;; (u32 *mode) -> 0: no core dumps (0); no MODE #x8A6D0003
-(defhle "libSceAgcDriver" "sceAgcDriverGetCoredumpMode" (out)
+(defhle "libSceAgcDriver" "sceAgcDriverGetCoredumpMode" :ret :i32 :args ((out :addr))
   (if (= out 0) +agcd-null-output+ (progn (mem-write 32 out 0 :le) 0)))
 ;; the tool memory for a GPU reset: none; its 12-byte range record cleared
-(defhle "libSceAgcDriver" "sceAgcDriverAllocateToolMemoryForGpuReset" (a b c range)
+(defhle "libSceAgcDriver" "sceAgcDriverAllocateToolMemoryForGpuReset" :ret :i32 :args ((a :u64) (b :u64) (c :u64) (range :addr))
   (progn a b c (unless (= range 0) (dotimes (i 12) (mem-write 8 (+ range i) 0 :le))) +agcd-feature-unavailable+))
-(defhle "libSceAgcDriver" "sceAgcDriverGetAllocatedToolMemoryForGpuReset" (a range)
+(defhle "libSceAgcDriver" "sceAgcDriverGetAllocatedToolMemoryForGpuReset" :ret :i32 :args ((a :u64) (range :addr))
   (progn a (unless (= range 0) (dotimes (i 12) (mem-write 8 (+ range i) 0 :le))) +agcd-feature-unavailable+))
 ;; (kind, arg): kind 1 with no argument raises the debugger's exception #xA002030A (no debugger: not
 ;; raised) and answers #x8A6D0003; another kind #x8A6D0003, an argument #x8A6D0005
 (defun agcd-raise (kind arg)
   (declare (type u64 kind arg))
   (if (and (= (logand kind #xFFFFFFFF) 1) (/= arg 0)) +agcd-invalid-kind+ +agcd-null-output+))
-(defhle "libSceAgcDriver" "#yuO+lNrj+Do" (kind arg) (agcd-raise kind arg))
+(defhle "libSceAgcDriver" "#yuO+lNrj+Do" :ret :i32 :args ((kind :i32) (arg :i64)) (agcd-raise kind arg))
 ;; the name AnyPS5 gives it, which the NID table holds as a name of its own
-(defhle "libSceAgcDriver" "sceAgcDriverUnknown_yuO_plus_lNrj_plus_Do" (kind arg) (agcd-raise kind arg))
+(defhle "libSceAgcDriver" "sceAgcDriverUnknown_yuO_plus_lNrj_plus_Do" :ret :u64 :args ((kind :u64) (arg :u64)) (agcd-raise kind arg))
 
 ;;; ---- no known behaviour ----------------------------------------------------------------------------
 
 ;; These have no known behaviour (AnyPS5 only says NotImplemented, or the name is unknown)
 (defhle-todo "libSceAgcDriver"
-  "sceAgcDriverAcquireHDRScopesACQ" "sceAgcDriverHp3dLockStart" "sceAgcDriverHp3dLockEnd"
-  "sceAgcDriverIsEsvmProcess" "sceAgcDriverSetWorkloadStreamInactive" "sceAgcDriverSetWorkloadsActive"
-  "sceAgcDriverSetWorkloadComplete" "sceAgcDriverSubmitReprojectionAcb"
-  "sceAgcDriverSysGetGfxAppGpuResetStatus" "sceAgcDriverCwsrResumeAcq" "sceAgcDriverCwsrSuspendAcq"
-  "sceAgcDriverCreateQueue" "sceAgcDriverDestroyQueue" "sceAgcDriverDebugHardwareStatus"
-  "sceAgcDriverGetRegShadowInfo" "sceAgcDriverGetRegShadowInfoAgr" "sceAgcDriverGetReservedDmemForAgc"
-  "sceAgcDriverGetWorkloadStreamInfo" "sceAgcDriverIDHSSubmit" "sceAgcDriverNotifyDefaultStates"
-  "sceAgcDriverPassInfoDownward" "sceAgcDriverPatchClearState" "sceAgcDriverSetFlip"
-  "sceAgcDriverSetupAsyncGraphics" "sceAgcDriverSetupRegisterShadow" "sceAgcDriverSubmitToHDRScopesACQ"
-  "sceAgcDriverReleaseHDRScopesACQ" "sceAgcDriverSuspendPointSubmit" "sceAgcDriverSuspendPointSubmitCdbg"
-  "sceAgcDriverSysEnableSubmitDone45Exception" "sceAgcDriverSysGetClientNumber"
-  "sceAgcDriverSysIsGameClosed" "sceAgcDriverTmpInitIdhs" "sceAgcDriverSetValueToSharedGds"
-  "sceAgcSdmaOpen" "sceAgcSdmaClose" "sceAgcSdmaConstFill" "sceAgcSdmaCopyLinear" "sceAgcSdmaCopyTiledBC"
-  "sceAgcSdmaCopyTiledGen2" "sceAgcSdmaCopyWindowBC" "sceAgcSdmaCopyWindowGen2" "sceAgcSdmaFlush"
-  "sceAgcSdmaSetTileModesBC"
+  "sceAgcDriverAcquireHDRScopesACQ" :ret :i32 :args ()
+  "sceAgcDriverHp3dLockStart" :ret :i32 :args ()
+  "sceAgcDriverHp3dLockEnd" :ret :i32 :args ()
+  "sceAgcDriverIsEsvmProcess" :ret :i32 :args ()
+  "sceAgcDriverSetWorkloadStreamInactive" :ret :i32 :args ()
+  "sceAgcDriverSetWorkloadsActive" :ret :i32 :args ()
+  "sceAgcDriverSetWorkloadComplete" :ret :i32 :args ()
+  "sceAgcDriverSubmitReprojectionAcb" :ret :i32 :args ()
+  "sceAgcDriverSysGetGfxAppGpuResetStatus" :ret :i32 :args ()
+  "sceAgcDriverCwsrResumeAcq" :ret :i32 :args ()
+  "sceAgcDriverCwsrSuspendAcq" :ret :i32 :args ()
+  "sceAgcDriverCreateQueue" :ret :i32 :args ()
+  "sceAgcDriverDestroyQueue" :ret :i32 :args ()
+  "sceAgcDriverDebugHardwareStatus" :ret :i32 :args ()
+  "sceAgcDriverGetRegShadowInfo" :ret :i32 :args ((info :addr))
+  "sceAgcDriverGetRegShadowInfoAgr" :ret :i32 :args ((info :addr))
+  "sceAgcDriverGetReservedDmemForAgc" :ret :i32 :args ()
+  "sceAgcDriverGetWorkloadStreamInfo" :ret :i32 :args ()
+  "sceAgcDriverIDHSSubmit" :ret :i32 :args ()
+  "sceAgcDriverNotifyDefaultStates" :ret :i32 :args ()
+  "sceAgcDriverPassInfoDownward" :ret :i32 :args ()
+  "sceAgcDriverPatchClearState" :ret :i32 :args ()
+  "sceAgcDriverSetFlip" :ret :i32 :args ()
+  "sceAgcDriverSetupAsyncGraphics" :ret :i32 :args ()
+  "sceAgcDriverSetupRegisterShadow" :ret :i32 :args ()
+  "sceAgcDriverSubmitToHDRScopesACQ" :ret :i32 :args ()
+  "sceAgcDriverReleaseHDRScopesACQ" :ret :i32 :args ()
+  "sceAgcDriverSuspendPointSubmit" :ret :i32 :args ()
+  "sceAgcDriverSuspendPointSubmitCdbg" :ret :i32 :args ()
+  "sceAgcDriverSysEnableSubmitDone45Exception" :ret :i32 :args ()
+  "sceAgcDriverSysGetClientNumber" :ret :i32 :args ()
+  "sceAgcDriverSysIsGameClosed" :ret :i32 :args ()
+  "sceAgcDriverTmpInitIdhs" :ret :i32 :args ()
+  "sceAgcDriverSetValueToSharedGds" :ret :i32 :args ()
+  "sceAgcSdmaOpen" :ret :i32 :args ()
+  "sceAgcSdmaClose" :ret :i32 :args ()
+  "sceAgcSdmaConstFill" :ret :i32 :args ()
+  "sceAgcSdmaCopyLinear" :ret :i32 :args ()
+  "sceAgcSdmaCopyTiledBC" :ret :i32 :args ()
+  "sceAgcSdmaCopyTiledGen2" :ret :i32 :args ()
+  "sceAgcSdmaCopyWindowBC" :ret :i32 :args ()
+  "sceAgcSdmaCopyWindowGen2" :ret :i32 :args ()
+  "sceAgcSdmaFlush" :ret :i32 :args ()
+  "sceAgcSdmaSetTileModesBC" :ret :i32 :args ()
   "#6WO4CscVnfM" "#6v-D6CQHA4Y" "#8CXPPlNmvIc" "#Cia3HgY0WiY" "#DGN+IaHNR8o" "#EqwPDQyh+Ec" "#IGYqP+WKCgc"
-  "#LgctzJSGy7s" "#NmE3PfE211o" "#O144kUYDSBo" "#gpF0LZ3+19c" "#mxyUaQfPgb8" "#oFb2hMcoJa4"
-  "#sW7yp7NVlrk" "#tD2ECNSuTQQ" "#wxdcyVqXJEY")
+  "#LgctzJSGy7s" "#NmE3PfE211o" "#O144kUYDSBo" "#gpF0LZ3+19c" "#mxyUaQfPgb8" "#oFb2hMcoJa4" "#sW7yp7NVlrk"
+  "#tD2ECNSuTQQ" "#wxdcyVqXJEY")

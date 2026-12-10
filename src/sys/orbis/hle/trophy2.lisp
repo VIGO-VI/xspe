@@ -324,12 +324,12 @@
           (t 0))))
 
 ;; (*handle): one handle does
-(defhle "libSceNpTrophy2" "sceNpTrophy2CreateHandle" (out)
+(defhle "libSceNpTrophy2" "sceNpTrophy2CreateHandle" :ret :i32 :args ((out :addr))
   (if (= out 0) +trophy2-error-invalid-argument+ (progn (mem-write 32 out 1 :le) 0)))
-(defhle "libSceNpTrophy2" "sceNpTrophy2DestroyHandle" (h) 0)
+(defhle "libSceNpTrophy2" "sceNpTrophy2DestroyHandle" :ret :i32 :args ((h :i32)) 0)
 
 ;; (*context user serviceLabel options): one context a (user, label), 8 at most
-(defhle "libSceNpTrophy2" "sceNpTrophy2CreateContext" (out user label options)
+(defhle "libSceNpTrophy2" "sceNpTrophy2CreateContext" :ret :i32 :args ((out :addr) (user :i32) (label :u32) (options :u64))
   (let ((free +tc-max+) (dup 0))
     (declare (type u64 free dup))
     (dotimes (i +tc-max+)
@@ -344,11 +344,11 @@
              (mem-write 32 out *tc-next* :le)
              (setq *tc-next* (+ (wrap 31 *tc-next*) 1))
              0))))
-(defhle "libSceNpTrophy2" "sceNpTrophy2DestroyContext" (ctx)
+(defhle "libSceNpTrophy2" "sceNpTrophy2DestroyContext" :ret :i32 :args ((ctx :i32))
   (let ((c (tc-of ctx)))
     (if (= c +tc-max+) +trophy2-error-invalid-context+ (progn (setf (aref *tc-id* c) 0) 0))))
 ;; (context handle options): the set read
-(defhle "libSceNpTrophy2" "sceNpTrophy2RegisterContext" (ctx h options)
+(defhle "libSceNpTrophy2" "sceNpTrophy2RegisterContext" :ret :i32 :args ((ctx :i32) (h :i32) (options :u64))
   (let ((c (tc-of ctx)))
     (cond ((= c +tc-max+) +trophy2-error-invalid-context+)
           ((/= options 0) +trophy2-error-invalid-argument+)
@@ -357,13 +357,13 @@
           (t (setf (aref *tc-reg* c) 1) 0))))
 
 ;; (callback userdata), (): registered, never called
-(defhle "libSceNpTrophy2" "sceNpTrophy2RegisterUnlockCallback" (cb arg) 0)
-(defhle "libSceNpTrophy2" "sceNpTrophy2UnregisterUnlockCallback" () 0)
+(defhle "libSceNpTrophy2" "sceNpTrophy2RegisterUnlockCallback" :ret :i32 :args ((cb :addr) (arg :addr)) 0)
+(defhle "libSceNpTrophy2" "sceNpTrophy2UnregisterUnlockCallback" :ret :i32 :args () 0)
 ;; (context): the system's list of trophies is not drawn
-(defhle "libSceNpTrophy2" "sceNpTrophy2ShowTrophyList" (ctx) 0)
+(defhle "libSceNpTrophy2" "sceNpTrophy2ShowTrophyList" :ret :i32 :args ((ctx :i32)) 0)
 
 ;; (context handle *details *data)
-(defhle "libSceNpTrophy2" "sceNpTrophy2GetGameInfo" (ctx h details data)
+(defhle "libSceNpTrophy2" "sceNpTrophy2GetGameInfo" :ret :i32 :args ((ctx :i32) (h :i32) (details :addr) (data :addr))
   (let ((e (tc-check ctx)))
     (cond ((and (= details 0) (= data 0)) +trophy2-error-invalid-argument+)
           ((/= e 0) e)
@@ -375,7 +375,7 @@
              (tp-counts #x100000000 (if (= details 0) 0 details) data)
              0))))
 ;; (context handle groupId *details *data)
-(defhle "libSceNpTrophy2" "sceNpTrophy2GetGroupInfo" (ctx h group details data)
+(defhle "libSceNpTrophy2" "sceNpTrophy2GetGroupInfo" :ret :i32 :args ((ctx :i32) (h :i32) (group :i32) (details :addr) (data :addr))
   (let ((e (tc-check ctx)) (g +tg-max+))
     (declare (type u64 g))
     (dotimes (i *tg-count*) (when (= (aref *tg-id* i) (wrap 32 group)) (setq g i)))
@@ -392,7 +392,7 @@
              (tp-counts (wrap 32 group) details (if (= data 0) 0 (+ data 4)))
              0))))
 ;; (context handle trophyId *details *data)
-(defhle "libSceNpTrophy2" "sceNpTrophy2GetTrophyInfo" (ctx h id details data)
+(defhle "libSceNpTrophy2" "sceNpTrophy2GetTrophyInfo" :ret :i32 :args ((ctx :i32) (h :i32) (id :i32) (details :addr) (data :addr))
   (let ((e (tc-check ctx)) (k (tp-index id)))
     (cond ((and (= details 0) (= data 0)) +trophy2-error-invalid-argument+)
           ((/= e 0) e)
@@ -420,16 +420,16 @@
                0)))))
 
 ;;; icons: (context handle *buffer *size), (context handle id *buffer *size): none is given
-(defhle "libSceNpTrophy2" "sceNpTrophy2GetGameIcon" (ctx h buf size)
+(defhle "libSceNpTrophy2" "sceNpTrophy2GetGameIcon" :ret :i32 :args ((ctx :i32) (h :i32) (buf :addr) (size :addr))
   (when (/= size 0) (mem-write 64 size 0 :le))
   +trophy2-error-icon-file-not-found+)
-(defhle "libSceNpTrophy2" "sceNpTrophy2GetGroupIcon" (ctx h group buf size)
+(defhle "libSceNpTrophy2" "sceNpTrophy2GetGroupIcon" :ret :i32 :args ((ctx :i32) (h :i32) (group :i32) (buf :addr) (size :addr))
   (when (/= size 0) (mem-write 64 size 0 :le))
   +trophy2-error-icon-file-not-found+)
-(defhle "libSceNpTrophy2" "sceNpTrophy2GetTrophyIcon" (ctx h id buf size)
+(defhle "libSceNpTrophy2" "sceNpTrophy2GetTrophyIcon" :ret :i32 :args ((ctx :i32) (h :i32) (id :i32) (buf :addr) (size :addr))
   (when (/= size 0) (mem-write 64 size 0 :le))
   +trophy2-error-icon-file-not-found+)
-(defhle "libSceNpTrophy2" "sceNpTrophy2GetRewardIcon" (ctx h id buf size)
+(defhle "libSceNpTrophy2" "sceNpTrophy2GetRewardIcon" :ret :i32 :args ((ctx :i32) (h :i32) (id :i32) (buf :addr) (size :addr))
   (when (/= size 0) (mem-write 64 size 0 :le))
   +trophy2-error-icon-file-not-found+)
 

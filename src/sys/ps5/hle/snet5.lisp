@@ -52,49 +52,49 @@
 
 ;;; ---- the library ---------------------------------------------------------------------------------
 
-(defhle "libSceNet" "sceNetInit" () (snet-init))
-(defhle-named "libSceNet" "#gxvikDSCaEA" "sceNetInit" () (snet-init))
+(defhle "libSceNet" "sceNetInit" :ret :i32 :args () (snet-init))
+(defhle-named "libSceNet" "#gxvikDSCaEA" "sceNetInit" :ret :u64 :args () (snet-init))
 ;; (*param): 32 bytes, read once (EBUSY after)
-(defhle "libSceNet" "sceNetInitParam" (p)
+(defhle "libSceNet" "sceNetInitParam" :ret :i32 :args ((p :addr))
   (cond ((= *snet-param-set* 1) (snet-fail +snet-ebusy+))
         ((= p 0) (snet-fail +snet-einval+))
         (t (setq *snet-param-set* 1) (snet-init))))
-(defhle "libSceNet" "sceNetTerm" () (setq *snet-inited* 0) 0)
-(defhle "libSceNet" "sceNetHtonl" (x) (bswap 32 (wrap 32 x)))
-(defhle-named "libSceNet" "#V-VjYDAy+m8" "sceNetHtonl" (x) (bswap 32 (wrap 32 x)))
-(defhle "libSceNet" "sceNetNtohl" (x) (bswap 32 (wrap 32 x)))
-(defhle-named "libSceNet" "#Eb6qzFxE4Ao" "sceNetNtohl" (x) (bswap 32 (wrap 32 x)))
-(defhle-named "libSceNet" "#hACt7DmUHgw" "sceNetHtons" (x) (bswap 16 (wrap 16 x)))
-(defhle-named "libSceNet" "#vv6lJAC8Rys" "sceNetNtohs" (x) (bswap 16 (wrap 16 x)))
-(defhle "libSceNet" "sceNetHtonll" (x) (bswap 64 x))
-(defhle "libSceNet" "sceNetNtohll" (x) (bswap 64 x))
-(defhle "libSceNet" "sceNetGetSystemTime" (out) (when (/= out 0) (mem-write 64 out (guest-usec) :le)) 0)
-(defhle "libSceNet" "sceNetGetRandom" (out)
+(defhle "libSceNet" "sceNetTerm" :ret :i32 :args () (setq *snet-inited* 0) 0)
+(defhle "libSceNet" "sceNetHtonl" :ret :u32 :args ((x :u32)) (bswap 32 (wrap 32 x)))
+(defhle-named "libSceNet" "#V-VjYDAy+m8" "sceNetHtonl" :ret :u64 :args ((x :u64)) (bswap 32 (wrap 32 x)))
+(defhle "libSceNet" "sceNetNtohl" :ret :u32 :args ((x :u32)) (bswap 32 (wrap 32 x)))
+(defhle-named "libSceNet" "#Eb6qzFxE4Ao" "sceNetNtohl" :ret :u64 :args ((x :u64)) (bswap 32 (wrap 32 x)))
+(defhle-named "libSceNet" "#hACt7DmUHgw" "sceNetHtons" :ret :u64 :args ((x :u64)) (bswap 16 (wrap 16 x)))
+(defhle-named "libSceNet" "#vv6lJAC8Rys" "sceNetNtohs" :ret :u64 :args ((x :u64)) (bswap 16 (wrap 16 x)))
+(defhle "libSceNet" "sceNetHtonll" :ret :u64 :args ((x :u64)) (bswap 64 x))
+(defhle "libSceNet" "sceNetNtohll" :ret :u64 :args ((x :u64)) (bswap 64 x))
+(defhle "libSceNet" "sceNetGetSystemTime" :ret :void :args ((out :addr)) (when (/= out 0) (mem-write 64 out (guest-usec) :le)) 0)
+(defhle "libSceNet" "sceNetGetRandom" :ret :i32 :args ((out :addr))
   (with-snet (if (= out 0) (snet-fail +snet-einval+) (progn (mem-write 32 out (wrap 32 (random-next)) :le) 0))))
 ;; (us): libkernel's usleep with libSceNet's errors
-(defhle "libSceNet" "sceNetUsleep" (us)
+(defhle "libSceNet" "sceNetUsleep" :ret :i32 :args ((us :i32))
   (with-snet (if (logbitp 31 us) (snet-fail +snet-einval+) (progn (thread-sleep (wrap 32 us)) 0))))
-(defhle "libSceNet" "sceNetClearDnsCache" (flags)
+(defhle "libSceNet" "sceNetClearDnsCache" :ret :i32 :args ((flags :i32))
   (with-snet (if (/= (wrap 32 flags) 0) (snet-fail +snet-einval+) 0)))
 
 ;;; ---- memory --------------------------------------------------------------------------------------
 
 ;; (size flags): 64-byte aligned from the heap; flag 2 zero-filled
-(defhle "libSceNet" "sceNetMemoryAllocate" (size flags)
+(defhle "libSceNet" "sceNetMemoryAllocate" :ret :addr :args ((size :i32) (flags :i32))
   (if (or (= (wrap 32 size) 0) (logbitp 31 size))
       0
       (let ((p (heap-alloc (wrap 32 size) 64)))
         (when (and (/= p 0) (logbitp 1 flags)) (guest-zero (wrap 32 p) (wrap 32 size)))
         p)))
-(defhle "libSceNet" "sceNetMemoryFree" (p) (when (/= p 0) (heap-free p)) 0)
+(defhle "libSceNet" "sceNetMemoryFree" :ret :void :args ((p :addr)) (when (/= p 0) (heap-free p)) 0)
 ;; (memid *stats): {pool_size, max_inuse_size, current_inuse_size}: nothing is taken from a pool here
-(defhle "libSceNet" "sceNetGetMemoryPoolStats" (id out)
+(defhle "libSceNet" "sceNetGetMemoryPoolStats" :ret :i32 :args ((id :i32) (out :addr))
   (cond ((or (< id 1) (> id +snet-pools+) (= (aref *snet-pool-size* (- id 1)) 0)) (snet-fail +snet-ebadf+))
         ((= out 0) (snet-fail +snet-einval+))
         (t (mem-write 64 out (aref *snet-pool-size* (- id 1)) :le) (mem-write 64 (+ out 8) 0 :le)
            (mem-write 64 (+ out 16) 0 :le) 0)))
 ;; (*info flags): the free sizes 16 MiB, no packets
-(defhle "libSceNet" "sceNetGetStatisticsInfo" (info flags)
+(defhle "libSceNet" "sceNetGetStatisticsInfo" :ret :i32 :args ((info :addr) (flags :u32))
   (if (= info 0)
       (snet-fail +snet-efault+)
       (progn (dotimes (i 6) (mem-write 32 (+ info (* 4 i)) (if (or (= i 2) (= i 3)) 0 #x1000000) :le)) 0)))
@@ -119,19 +119,19 @@
       (mem-write 8 (+ p 72 (put-literal (+ p 72) "pppoe0")) 0)
       (setq *snet-names* p)))
   *snet-names*)
-(defhle "libSceNet" "sceNetGetIfName" (i)
+(defhle "libSceNet" "sceNetGetIfName" :ret :addr :args ((i :u32))
   (if (>= (wrap 32 i) 10) (progn (snet-fail +snet-einval+) (+ (snet-names) 80)) (+ (snet-names) (* 8 (wrap 32 i)))))
 ;; (interface): its host index; only lo0 (1) has one
-(defhle "libSceNet" "sceNetGetNameToIndex" (i)
+(defhle "libSceNet" "sceNetGetNameToIndex" :ret :i32 :args ((i :u32))
   (cond ((= (wrap 32 i) #xFFFFFFFF) (snet-fail +snet-einval+)) ((= (wrap 32 i) 0) 1) (t (snet-fail +snet-enodata+))))
 ;; (*ids n flags): flag 1 with the loopback: [0]; without, none
-(defhle "libSceNet" "sceNetGetIfnameNumList" (ids n flags)
+(defhle "libSceNet" "sceNetGetIfnameNumList" :ret :i32 :args ((ids :addr) (n :i32) (flags :u32))
   (with-snet (cond ((or (= ids 0) (= (wrap 32 n) 0) (logbitp 31 n) (> (wrap 32 flags) 1)) (snet-fail +snet-einval+))
                    ((= (wrap 32 flags) 1) (mem-write 32 ids 0 :le) 1)
                    (t 0))))
 ;; (interface *list n): struct SceNetInterfaceInfo (#x1E0 bytes) of lo0: name, id 2 at #x20, address
 ;; #x28, broadcast, destination, netmask (network order), flags #x48 (u16), MTU #x58 and metric #x5C
-(defhle "libSceNet" "sceNetGetIfList" (id list n)
+(defhle "libSceNet" "sceNetGetIfList" :ret :i32 :args ((id :i32) (list :addr) (n :u32))
   (with-snet
     (let ((one (/= (wrap 32 id) #xFFFFFFFF)))
       (cond ((and one (or (/= list 0) (/= n 0)) (or (= list 0) (/= (wrap 32 n) 1))) (snet-fail +snet-einval+))
@@ -145,21 +145,21 @@
                (mem-write 32 (+ list #x58) 16384 :le) (mem-write 32 (+ list #x5C) 16384 :le)
                1)))))
 ;; (interface *flags): lo0's
-(defhle "libSceNet" "sceNetConfigGetIfFlags" (id out)
+(defhle "libSceNet" "sceNetConfigGetIfFlags" :ret :i32 :args ((id :u32) (out :addr))
   (cond ((= out 0) #x8041130E) ((>= (wrap 32 id) 10) #xFFFFFFFF) (t (mem-write 32 out (if (= (wrap 32 id) 0) #x8049 0) :le) 0)))
-(defhle "libSceNet" "sceNetConfigGetDefaultRoute" (gw) (with-snet #x8041130C))        ; NO_ROUTE
-(defhle "libSceNet" "sceNetGetMacAddress" (out flags)
+(defhle "libSceNet" "sceNetConfigGetDefaultRoute" :ret :i32 :args ((gw :addr)) (with-snet #x8041130C))        ; NO_ROUTE
+(defhle "libSceNet" "sceNetGetMacAddress" :ret :i32 :args ((out :addr) (flags :i32))
   (if (or (= out 0) (/= (wrap 32 flags) 0))
       (snet-fail +snet-einval+)
       (progn (mem-write 32 out #x02 :le) (mem-write 16 (+ out 4) #x0100 :le) 0)))
 ;; (*stats flags): {tx, rx, reserved[12]}: no traffic
-(defhle "libSceNet" "sceNetGetInterfaceStats" (out flags)
+(defhle "libSceNet" "sceNetGetInterfaceStats" :ret :i32 :args ((out :addr) (flags :u32))
   (if (= out 0) (snet-fail +snet-einval+) (progn (guest-zero (wrap 32 out) 64) 0)))
 
 ;;; ---- DNS -------------------------------------------------------------------------------------------
 
 ;; (*info flags): {primary, secondary} -> how many are set
-(defhle "libSceNet" "sceNetGetDnsInfo" (info flags)
+(defhle "libSceNet" "sceNetGetDnsInfo" :ret :i32 :args ((info :addr) (flags :u32))
   (with-snet (if (or (/= (wrap 32 flags) 0) (= info 0))
                  (snet-fail +snet-einval+)
                  (progn (mem-write 64 info (if (= *snet-dns-set* 1) *snet-dns* 0) :le)
@@ -169,10 +169,10 @@
   (with-snet (cond ((/= (wrap 32 flags) 0) (snet-fail +snet-einval+))
                    ((and (/= info 0) (= (mem-read 32 info :le) 0)) (snet-fail +snet-einval+))
                    (t (setq *snet-dns-set* (if (= info 0) 0 1) *snet-dns* (if (= info 0) 0 (mem-read 64 info :le))) 0))))
-(defhle "libSceNet" "sceNetSetDnsInfo" (info flags) (snet-set-dns info flags))
-(defhle "libSceNet" "sceNetSetDnsInfoToKernel" (info flags) (snet-set-dns info flags))
+(defhle "libSceNet" "sceNetSetDnsInfo" :ret :i32 :args ((info :addr) (flags :u32)) (snet-set-dns info flags))
+(defhle "libSceNet" "sceNetSetDnsInfoToKernel" :ret :i32 :args ((info :addr) (flags :u32)) (snet-set-dns info flags))
 (defun snet-dns6-zero (at) (declare (type u64 at)) (let ((z t)) (dotimes (k 16) (when (/= (aref *snet-dns6* (+ at k)) 0) (setq z nil))) z))
-(defhle "libSceNet" "sceNetGetDns6Info" (info flags)
+(defhle "libSceNet" "sceNetGetDns6Info" :ret :i32 :args ((info :addr) (flags :u32))
   (with-snet (if (or (/= (wrap 32 flags) 0) (= info 0))
                  (snet-fail +snet-einval+)
                  (progn (dotimes (k 32) (mem-write 8 (+ info k) (aref *snet-dns6* k)))
@@ -186,12 +186,12 @@
                (if (and (/= info 0) z)
                    (snet-fail +snet-einval+)
                    (progn (dotimes (k 32) (setf (aref *snet-dns6* k) (if (= info 0) 0 (mem-read 8 (+ info k))))) 0)))))))
-(defhle "libSceNet" "sceNetSetDns6Info" (info flags) (snet-set-dns6 info flags))
-(defhle "libSceNet" "sceNetSetDns6InfoToKernel" (info flags) (snet-set-dns6 info flags))
+(defhle "libSceNet" "sceNetSetDns6Info" :ret :i32 :args ((info :addr) (flags :u32)) (snet-set-dns6 info flags))
+(defhle "libSceNet" "sceNetSetDns6InfoToKernel" :ret :i32 :args ((info :addr) (flags :u32)) (snet-set-dns6 info flags))
 
 ;;; ---- addresses -----------------------------------------------------------------------------------
 
-(defhle "libSceNet" "sceNetEtherNtostr" (n str len)
+(defhle "libSceNet" "sceNetEtherNtostr" :ret :i32 :args ((n :addr) (str :addr) (len :usize))
   (if (or (= n 0) (= str 0) (< (wrap 32 len) 18))
       (snet-fail +snet-einval+)
       (progn (dotimes (i 6)
@@ -204,7 +204,7 @@
 ;; text "xx:xx:xx:xx:xx:xx": a NUL in the first 17 bytes EINVAL; a byte not a digit or letter counts #x7F
 (defun ether-digit (c) (declare (type u64 c))
   (cond ((and (>= c 48) (<= c 57)) (- c 48)) ((and (>= c 97) (<= c 122)) (- c 87)) ((and (>= c 65) (<= c 90)) (- c 55)) (t #x7F)))
-(defhle "libSceNet" "sceNetEtherStrton" (text out)
+(defhle "libSceNet" "sceNetEtherStrton" :ret :i32 :args ((text :addr) (out :addr))
   (cond ((or (= text 0) (= out 0)) (snet-fail +snet-einval+))
         ((< (cstr-len (wrap 32 text) 17) 17) (snet-fail +snet-einval+))
         (t (dotimes (i 6)
@@ -212,7 +212,7 @@
                                                 (ether-digit (mem-read 8 (+ text (* 3 i) 1)))))))
            0)))
 ;; (af src dst size): for AF_INET the classic forms (a, a.b, a.b.c, each part decimal, octal or hex)
-(defhle "libSceNet" "sceNetInetPtonEx" (af src dst flags)
+(defhle "libSceNet" "sceNetInetPtonEx" :ret :i32 :args ((af :i32) (src :addr) (dst :addr) (flags :i32))
   (cond ((/= (wrap 32 af) 2) (case (wrap 32 af) (28 (inet6-parse src dst)) (t (snet-fail +snet-eafnosupport+))))
         ((= src 0) (snet-fail +snet-einval+))
         (t (let ((v (inet4-classic src)))
@@ -265,7 +265,7 @@
           ((> v (ash #xFFFFFFFF (- (* 8 n)))) (ash 1 32))
           (t (logior v (if (> n 0) (ash a 24) 0) (if (> n 1) (ash b 16) 0) (if (> n 2) (ash c 8) 0))))))
 ;; (family text *addr *scope): an IPv6 text, "%lo0" its only scope (host index 1); another name 0
-(defhle "libSceNet" "sceNetInetPtonWithScopeId" (af text addr scope)
+(defhle "libSceNet" "sceNetInetPtonWithScopeId" :ret :i32 :args ((af :i32) (text :addr) (addr :addr) (scope :addr))
   (cond ((/= (wrap 32 af) 28) (snet-fail +snet-eafnosupport+))
         ((= text 0) (snet-fail +snet-einval+))
         (t (let* ((n (cstr-len (wrap 32 text) 255)) (pct n))
@@ -283,7 +283,7 @@
                  (setq *stage-top* top)
                  r))))))
 ;; (family *addr text size scope): the text and "%lo0" for scope 1; another scope EINVAL (*unverified*)
-(defhle "libSceNet" "sceNetInetNtopWithScopeId" (af src dst size sc)
+(defhle "libSceNet" "sceNetInetNtopWithScopeId" :ret :addr :args ((af :i32) (src :addr) (dst :addr) (size :u32) (sc :u32))
   (let ((scope (wrap 32 sc)))
     (cond ((or (= src 0) (= dst 0)) (snet-fail +snet-enospc+) 0)
           ((/= (wrap 32 af) 28) (snet-fail +snet-eafnosupport+) 0)
@@ -300,23 +300,23 @@
 
 ;;; ---- sockets -------------------------------------------------------------------------------------
 
-(defhle-named "libSceNet" "#4cG6uTnOREM" "sceNetBind" (fd at len) (snet-ret (sock-bind fd at len)))
-(defhle "libSceNet" "sceNetGetpeername" (fd at len-at)
+(defhle-named "libSceNet" "#4cG6uTnOREM" "sceNetBind" :ret :u64 :args ((fd :u64) (at :u64) (len :u64)) (snet-ret (sock-bind fd at len)))
+(defhle "libSceNet" "sceNetGetpeername" :ret :i32 :args ((fd :i32) (at :addr) (len-at :addr))
   (cond ((= (sock-of fd) +net-sockets+) (snet-fail +snet-ebadf+))
         ((or (= at 0) (= len-at 0)) (snet-fail +snet-einval+))
         (t (snet-ret (sock-peer fd at len-at)))))
-(defhle "libSceNet" "sceNetShutdown" (fd how)
+(defhle "libSceNet" "sceNetShutdown" :ret :i32 :args ((fd :i32) (how :i32))
   (cond ((= (sock-of fd) +net-sockets+) (snet-fail +snet-ebadf+))
         ((> (wrap 32 how) 2) (snet-fail +snet-einval+))
         (t (snet-ret (sock-shutdown fd how)))))
-(defhle "libSceNet" "sceNetSendmsg" (fd msg flags) (snet-ret (sock-sendmsg fd msg flags)))
-(defhle "libSceNet" "sceNetSocketInternal" (name family type protocol)
+(defhle "libSceNet" "sceNetSendmsg" :ret :i64 :args ((fd :i32) (msg :addr) (flags :i32)) (snet-ret (sock-sendmsg fd msg flags)))
+(defhle "libSceNet" "sceNetSocketInternal" :ret :i32 :args ((name :addr) (family :i32) (type :i32) (protocol :i32))
   (if (= family 28) (snet-fail +snet-eafnosupport+) (snet-ret (sock-open family type protocol))))
-(defhle "libSceNet" "sceNetGetsockoptEx" (fd level name val lenp) (snet-ret (sock-getopt fd level name val lenp)))
-(defhle "libSceNet" "sceNetSetsockoptEx" (fd level name val len) (snet-ret (sock-setopt fd level name val len)))
+(defhle "libSceNet" "sceNetGetsockoptEx" :ret :i32 :args ((fd :i32) (level :i32) (name :i32) (val :addr) (lenp :addr)) (snet-ret (sock-getopt fd level name val lenp)))
+(defhle "libSceNet" "sceNetSetsockoptEx" :ret :i32 :args ((fd :i32) (level :i32) (name :i32) (val :addr) (len :u32)) (snet-ret (sock-setopt fd level name val len)))
 ;; (s command *arg): FIONBIO (#x8004667E) sets SO_NBIO, FIONREAD (#x4004667F) the bytes waiting; another
 ;; well-formed command on an IPv4 socket EADDRNOTAVAIL, interface (i), route (r) and file (f) ones ENOTTY
-(defhle "libSceNet" "sceNetIoctl" (fd cmd arg)
+(defhle "libSceNet" "sceNetIoctl" :ret :i32 :args ((fd :i32) (cmd :u32) (arg :addr))
   (let ((s (sock-of fd)) (c (wrap 32 cmd)))
     (declare (type u64 s c))
     (cond ((= s +net-sockets+) (snet-fail (if (fd-ok fd) +snet-enotty+ +snet-ebadf+)))
@@ -332,7 +332,7 @@
                       (snet-fail +snet-enotty+))
                      (t (snet-fail +snet-eaddrnotavail+))))))))
 ;; (s *info n flags): IPv6 sockets there are none; with IPV46 (#x1000) the IPv4 ones as sceNetGetSockInfo's
-(defhle "libSceNet" "sceNetGetSockInfo6" (fd info n flags)
+(defhle "libSceNet" "sceNetGetSockInfo6" :ret :i32 :args ((fd :i32) (info :addr) (n :u32) (flags :u32))
   (let ((f (wrap 32 flags)) (one (not (logbitp 31 fd))) (cnt (wrap 32 n)))
     (declare (type u64 f cnt))
     (cond ((/= (logand f (lognot #x1040)) 0) (snet-fail +snet-einval+))
@@ -347,7 +347,7 @@
                    (setq w (+ w 1))))
                (setq *stage-top* top)
                w)))))
-(defhle "libSceNet" "sceNetEpollAbort" (eid flags)
+(defhle "libSceNet" "sceNetEpollAbort" :ret :i32 :args ((eid :i32) (flags :i32))
   (let ((e (snet-epoll eid)))
     (if (= e +snet-epolls+)
         (snet-fail +snet-ebadf+)
@@ -361,19 +361,19 @@
   (setf (aref *snet-res-error* r) e (aref *snet-res-ready* r) 1)
   (cond ((= e 0) 0) ((= async 1) 0) (t (snet-fail (- e +snet-error-base+)))))
 ;; (rid flags): a resolver's work is done when it starts: nothing runs to abort
-(defhle "libSceNet" "sceNetResolverAbort" (rid flags)
+(defhle "libSceNet" "sceNetResolverAbort" :ret :i32 :args ((rid :i32) (flags :i32))
   (cond ((= (snet-resolver rid) +snet-resolvers+) (snet-fail +snet-ebadf+))
         ((/= (logand (wrap 32 flags) (lognot 3)) 0) (snet-fail +snet-einval+))
         (t 0)))
 ;; (rid *addr hostname len timeout retry flags): no reverse lookup without DNS
-(defhle "libSceNet" "sceNetResolverStartAton6" (rid addr hostname len timeout retry)
+(defhle "libSceNet" "sceNetResolverStartAton6" :ret :i32 :args ((rid :i32) (addr :addr) (hostname :addr) (len :i32) (timeout :i32) (retry :i32) (flags :i32))
   (let ((r (snet-resolver rid)))
     (cond ((/= (wrap 32 (stack-arg 0)) 0) (snet-fail +snet-einval+))
           ((or (= addr 0) (= hostname 0) (= (wrap 32 len) 0) (logbitp 31 len)) (snet-fail +snet-einval+))
           ((= r +snet-resolvers+) (snet-fail +snet-ebadf+))
           (t (snet-res-end r (+ +snet-error-base+ +snet-resolver-enohost+) 0)))))
 ;; (rid hostname *addr timeout retry flags): an IPv6 text is its own answer
-(defhle "libSceNet" "sceNetResolverStartNtoa6" (rid hostname addr timeout retry flags)
+(defhle "libSceNet" "sceNetResolverStartNtoa6" :ret :i32 :args ((rid :i32) (hostname :addr) (addr :addr) (timeout :i32) (retry :i32) (flags :i32))
   (let ((r (snet-resolver rid)))
     (cond ((/= (wrap 32 flags) 0) (snet-fail +snet-einval+))
           ((or (= hostname 0) (= addr 0)) (snet-fail +snet-einval+))
@@ -395,33 +395,33 @@
                  (mem-write 32 (+ info #x140) 1 :le) (mem-write 32 (+ info #x144) 1 :le))
                (setq *stage-top* top)
                (snet-res-end r (if ok 0 (+ +snet-error-base+ +snet-resolver-enohost+)) 0))))))
-(defhle "libSceNet" "sceNetResolverStartNtoaMultipleRecords" (rid hostname info timeout retry flags)
+(defhle "libSceNet" "sceNetResolverStartNtoaMultipleRecords" :ret :i32 :args ((rid :i32) (hostname :addr) (info :addr) (timeout :i32) (retry :i32) (flags :i32))
   (snet-records rid hostname info flags))
-(defhle "libSceNet" "sceNetResolverStartNtoaMultipleRecordsEx" (rid hostname info timeout retry flags)
+(defhle "libSceNet" "sceNetResolverStartNtoaMultipleRecordsEx" :ret :i32 :args ((rid :i32) (hostname :addr) (info :addr) (timeout :i32) (retry :i32) (flags :i32))
   (snet-records rid hostname info flags))
 ;; (*connection): byte #x1D8 bit 0 tells a connection made; none is made here (EBADF)
-(defhle "libSceNet" "sceNetResolverConnectDestroy" (c)
+(defhle "libSceNet" "sceNetResolverConnectDestroy" :ret :i32 :args ((c :addr))
   (with-snet (cond ((= c 0) (snet-fail +snet-einval+))
                    ((not (logbitp 0 (mem-read 8 (+ c #x1D8)))) (snet-fail +snet-ebadf+))
                    (t 0))))
 
 ;;; ---- sync objects --------------------------------------------------------------------------------
 
-(defhle "libSceNet" "sceNetSyncCreate" (sync signals name)
+(defhle "libSceNet" "sceNetSyncCreate" :ret :i32 :args ((sync :addr) (signals :u32) (name :addr))
   (with-snet (if (= sync 0)
                  (snet-fail +snet-einval+)
                  (progn (mem-write 64 sync 0 :le) (mem-write 64 (+ sync 8) 0 :le)
                         (mem-write 32 (+ sync 16) (wrap 32 signals) :le) (mem-write 32 (+ sync 20) 0 :le) 0))))
-(defhle "libSceNet" "sceNetSyncDestroy" (sync) (with-snet (if (= sync 0) (snet-fail +snet-einval+) 0)))
-(defhle "libSceNet" "sceNetSyncGet" (i) (if (or (>= (wrap 32 i) 5) (= *snet-syncs* 0)) 0 (+ *snet-syncs* (* 24 (wrap 32 i)))))
-(defhle "libSceNet" "sceNetSyncSignal" (sync signals)
+(defhle "libSceNet" "sceNetSyncDestroy" :ret :i32 :args ((sync :addr)) (with-snet (if (= sync 0) (snet-fail +snet-einval+) 0)))
+(defhle "libSceNet" "sceNetSyncGet" :ret :addr :args ((i :u32)) (if (or (>= (wrap 32 i) 5) (= *snet-syncs* 0)) 0 (+ *snet-syncs* (* 24 (wrap 32 i)))))
+(defhle "libSceNet" "sceNetSyncSignal" :ret :i32 :args ((sync :addr) (signals :u32))
   (with-snet (if (= sync 0)
                  (snet-fail +snet-einval+)
                  (progn (mem-write 32 (+ sync 16) (logior (mem-read 32 (+ sync 16) :le) (wrap 32 signals)) :le)
                         (thread-wake +wait-netsync+ sync)
                         0))))
 ;; (sync *timeout): the signals, taken; 0 when the time ran out
-(defhle "libSceNet" "sceNetSyncWait" (sync to)
+(defhle "libSceNet" "sceNetSyncWait" :ret :i32 :args ((sync :addr) (to :addr))
   (let ((s (if (= sync 0) 0 (mem-read 32 (+ sync 16) :le))))
     (cond ((= sync 0) (snet-fail +snet-einval+))
           ((/= s 0) (mem-write 32 (+ sync 16) 0 :le) s)
@@ -432,7 +432,7 @@
 ;;; ---- threads -------------------------------------------------------------------------------------
 
 ;; (*thread *param name): param {entry, arg, reserved, flags}
-(defhle "libSceNet" "sceNetThreadCreate" (out p name)
+(defhle "libSceNet" "sceNetThreadCreate" :ret :i32 :args ((out :addr) (p :addr) (name :addr))
   (if (= p 0)
       (snet-fail +snet-einval+)
       (let* ((top *stage-top*) (cell (if (= out 0) (stage-alloc 8) out))
@@ -441,10 +441,10 @@
           (setf (aref *thr-detached* (thread-of-handle (mem-read 64 cell :le))) 1))
         (setq *stage-top* top)
         (if (= e 0) 0 (+ #x80020000 e)))))
-(defhle "libSceNet" "sceNetThreadExit" () (thread-exit 0))
-(defhle "libSceNet" "sceNetThreadJoin" (h) (let ((e (thread-join h 0))) (if (= e 0) 0 (+ #x80020000 e))))
+(defhle "libSceNet" "sceNetThreadExit" :ret :void :args () (thread-exit 0))
+(defhle "libSceNet" "sceNetThreadJoin" :ret :i32 :args ((h :addr)) (let ((e (thread-join h 0))) (if (= e 0) 0 (+ #x80020000 e))))
 ;; RunNetThread(*param): what a libSceNet thread runs, ENTRY (ARG); called directly it starts nothing
-(defhle "libSceNet" "RunNetThread" (p) 0)
+(defhle "libSceNet" "RunNetThread" :ret :u64 :args ((p :u64)) 0)
 
 ;;; ---- daemons, dumps, emulation, display: none ----------------------------------------------------
 
@@ -452,36 +452,36 @@
   `(progn ,@(mapcar (lambda (n) `(defhle "libSceNet" ,n () +snet-daemon-not-started+)) names)))
 (defnet-not-started "sceNetAddrConfig6GetInfo" "sceNetAddrConfig6Stop" "sceNetDhcpGetAutoipInfo" "sceNetDhcpGetInfo"
   "sceNetDhcpGetInfoEx" "sceNetDhcpStop" "sceNetDhcpdStop" "sceNetInfoDumpStop")
-(defhle "libSceNet" "sceNetDuplicateIpStop" (i) (if (= (wrap 32 i) 3) #x80411A03 #x80411A01))
-(defhle "libSceNet" "sceNetPppoeStop" () #x80411406)
+(defhle "libSceNet" "sceNetDuplicateIpStop" :ret :i32 :args ((i :i32)) (if (= (wrap 32 i) 3) #x80411A03 #x80411A01))
+(defhle "libSceNet" "sceNetPppoeStop" :ret :i32 :args () #x80411406)
 (defmacro defnet-opnotsupp (&rest names)
   `(progn ,@(mapcar (lambda (n) `(defhle "libSceNet" ,n () (snet-fail +snet-eopnotsupp+))) names)))
 (defnet-opnotsupp "sceNetEmulationDebugSettingsGet" "sceNetEmulationDebugSettingsSet" "sceNetEmulationGet"
   "sceNetEmulationSet")
 ;; (name size flags) and (id *buf size *flags): the checks; no dump is made (EOPNOTSUPP, *unverified*)
-(defhle "libSceNet" "sceNetDumpCreate" (name size flags)
+(defhle "libSceNet" "sceNetDumpCreate" :ret :i32 :args ((name :addr) (size :i32) (flags :u32))
   (with-snet (cond ((= name 0) (snet-fail +snet-einval+))
                    ((or (< (wrap 32 size) #x800) (logbitp 31 size) (> (wrap 32 flags) 4) (= (wrap 32 flags) 3)) (snet-fail +snet-einval+))
                    (t (snet-fail +snet-eopnotsupp+)))))
-(defhle "libSceNet" "sceNetDumpRead" (id buf size flags)
+(defhle "libSceNet" "sceNetDumpRead" :ret :i32 :args ((id :i32) (buf :addr) (size :i32) (flags :addr))
   (with-snet (cond ((or (= buf 0) (logbitp 31 size)) (snet-fail +snet-einval+))
                    ((and (/= flags 0) (/= (logand (mem-read 32 flags :le) (lognot #x20)) 0)) (snet-fail +snet-einval+))
                    (t (snet-fail +snet-eopnotsupp+)))))
-(defhle "libSceNet" "sceNetEventCallbackDestroy" (i flags) (with-snet (snet-fail +snet-einval+)))
-(defhle "libSceNet" "sceNetEventCallbackGetError" (i e flags) (with-snet (snet-fail +snet-einval+)))
-(defhle "libSceNet" "sceNetEventCallbackWaitCB" (to data flags)
+(defhle "libSceNet" "sceNetEventCallbackDestroy" :ret :i32 :args ((i :u32) (flags :u32)) (with-snet (snet-fail +snet-einval+)))
+(defhle "libSceNet" "sceNetEventCallbackGetError" :ret :i32 :args ((i :u32) (e :addr) (flags :u32)) (with-snet (snet-fail +snet-einval+)))
+(defhle "libSceNet" "sceNetEventCallbackWaitCB" :ret :i32 :args ((to :i32) (data :addr) (flags :u32))
   (with-snet (snet-fail (if (/= (wrap 32 flags) 0) +snet-einval+ +snet-enoent+))))
-(defhle "libSceNet" "sceNetFreeAllRouteInfo" (p) (with-snet (when (/= p 0) (heap-free p)) 0))
-(defhle "libSceNet" "sceNetSysctl" (name len old oldlenp new)
+(defhle "libSceNet" "sceNetFreeAllRouteInfo" :ret :i32 :args ((p :addr)) (with-snet (when (/= p 0) (heap-free p)) 0))
+(defhle "libSceNet" "sceNetSysctl" :ret :i32 :args ((name :addr) (len :u32) (old :addr) (oldlenp :addr) (new :addr) (new-size :usize))
   (let ((r (sysctl-mib name len old oldlenp new))) (if (= r 0) 0 (snet-ret r))))
 ;; the displays: said at --log 1
-(defhle "libSceNet" "sceNetShowIfconfig" ()
+(defhle "libSceNet" "sceNetShowIfconfig" :ret :i32 :args ()
   (with-snet (say 1 "net: lo0 (index=2) inet:127.0.0.1/255.0.0.0 UP MULTICAST CONNECTED MTU:16384; no DNS addresses") 0))
-(defhle "libSceNet" "sceNetShowNetstat" () (with-snet (say 1 "net: netstat (the sockets are not listed)") 0))
-(defhle "libSceNet" "sceNetShowNetstatEx" (flags) (if (logbitp 16 flags) (snet-fail +snet-einval+) 0))
-(defhle "libSceNet" "sceNetShowPolicy" () 0)
-(defhle "libSceNet" "sceNetShowRoute" () 0)
-(defhle "libSceNet" "sceNetShowRoute6" () 0)
+(defhle "libSceNet" "sceNetShowNetstat" :ret :i32 :args () (with-snet (say 1 "net: netstat (the sockets are not listed)") 0))
+(defhle "libSceNet" "sceNetShowNetstatEx" :ret :i32 :args ((flags :u32)) (if (logbitp 16 flags) (snet-fail +snet-einval+) 0))
+(defhle "libSceNet" "sceNetShowPolicy" :ret :i32 :args () 0)
+(defhle "libSceNet" "sceNetShowRoute" :ret :i32 :args () 0)
+(defhle "libSceNet" "sceNetShowRoute6" :ret :i32 :args () 0)
 (defmacro defnet-show-pool (&rest names)
   `(progn ,@(mapcar (lambda (n) `(defhle "libSceNet" ,n (id) (if (snet-pool-ok id) 0 (snet-fail +snet-ebadf+)))) names)))
 (defnet-show-pool "sceNetShowIfconfigWithMemory" "sceNetShowNetstatWithMemory" "sceNetShowPolicyWithMemory"
@@ -489,7 +489,7 @@
 ;; #DnB6WJ91HGg (options len *option): the DHCP option of code option->code in OPTIONS ({code, length,
 ;; value...}): option->value its value's address, ->length (#x9) its length within LEN, ->declaredLength
 ;; (#xA) the length it gives; a malformed list or NULL #x80411506
-(defhle "libSceNet" "#DnB6WJ91HGg" (opts len opt)
+(defhle "libSceNet" "#DnB6WJ91HGg" :ret :i32 :args ((opts :addr) (len :i32) (opt :addr))
   (let ((bad #x80411506) (l (wrap 32 len)))
     (if (or (= opts 0) (= opt 0))
         bad
@@ -512,32 +512,108 @@
                 (if (= r 1) 0 r)))))))
 
 ;; no known behaviour (AnyPS5 says NotImplemented or knows no name)
-(defhle-todo "libSceNet" "sceNetAddrConfig6Start" "sceNetAllocateAllRouteInfo" "sceNetAllocateAllRouteInfo6"
-  "sceNetBandwidthControlGetDataTraffic" "sceNetBandwidthControlGetDefaultParam" "sceNetBandwidthControlSetDefaultParam"
-  "sceNetConfigAddArp" "sceNetConfigAddArpWithInterface" "sceNetConfigAddIfaddr" "sceNetConfigAddIfaddr6"
-  "sceNetConfigAddMRoute" "sceNetConfigAddRoute" "sceNetConfigAddRoute6" "sceNetConfigAddRouteWithInterface"
-  "sceNetConfigCleanUpAllInterfaces" "sceNetConfigDelArp" "sceNetConfigDelArpWithInterface" "sceNetConfigDelDefaultRoute"
-  "sceNetConfigDelDefaultRoute6" "sceNetConfigDelDefaultRouteDev" "sceNetConfigDelIfaddr" "sceNetConfigDelIfaddr6"
-  "sceNetConfigDelMRoute" "sceNetConfigDelRoute" "sceNetConfigDelRoute6" "sceNetConfigDownInterface"
-  "sceNetConfigEtherGetLinkMode" "sceNetConfigEtherPostPlugInOutEvent" "sceNetConfigEtherSetLinkMode"
-  "sceNetConfigFlushRoute" "sceNetConfigFlushRoute6" "sceNetConfigGetDefaultRoute6" "sceNetConfigGetIfaddr"
-  "sceNetConfigGetIfaddr6" "sceNetConfigRoutingShowRoutingConfig" "sceNetConfigRoutingShowtCtlVar"
-  "sceNetConfigRoutingStart" "sceNetConfigRoutingStop" "sceNetConfigSetDefaultRoute" "sceNetConfigSetDefaultRoute6"
-  "sceNetConfigSetDefaultRouteDev" "sceNetConfigSetDefaultScope" "sceNetConfigSetIfFlags" "sceNetConfigSetIfLinkLocalAddr6"
-  "sceNetConfigSetIfaddr" "sceNetConfigSetIfaddr6" "sceNetConfigSetIfaddr6WithFlags" "sceNetConfigSetIfmtu"
-  "sceNetConfigUnsetIfFlags" "sceNetConfigUpInterface" "sceNetConfigUpInterfaceWithFlags"
-  "sceNetConfigWlanAdhocClearWakeOnWlan" "sceNetConfigWlanAdhocCreate" "sceNetConfigWlanAdhocGetWakeOnWlanInfo"
-  "sceNetConfigWlanAdhocJoin" "sceNetConfigWlanAdhocLeave" "sceNetConfigWlanAdhocPspEmuClearWakeOnWlan"
-  "sceNetConfigWlanAdhocPspEmuGetWakeOnWlanInfo" "sceNetConfigWlanAdhocPspEmuSetWakeOnWlan" "sceNetConfigWlanAdhocScanJoin"
-  "sceNetConfigWlanAdhocSetExtInfoElement" "sceNetConfigWlanAdhocSetWakeOnWlan" "sceNetConfigWlanApStart"
-  "sceNetConfigWlanApStop" "sceNetConfigWlanBackgroundScanQuery" "sceNetConfigWlanBackgroundScanStart"
-  "sceNetConfigWlanBackgroundScanStop" "sceNetConfigWlanDiagGetDeviceInfo" "sceNetConfigWlanDiagSetAntenna"
-  "sceNetConfigWlanDiagSetTxFixedRate" "sceNetConfigWlanGetDeviceConfig" "sceNetConfigWlanInfraGetRssiInfo"
-  "sceNetConfigWlanInfraLeave" "sceNetConfigWlanInfraScanJoin" "sceNetConfigWlanScan" "sceNetConfigWlanSetDeviceConfig"
-  "sceNetControl" "sceNetDbgInit" "sceNetDhcpStart" "sceNetDhcpdStart" "sceNetDumpAbort" "sceNetDumpDestroy"
-  "sceNetDumpSetFilterParam" "sceNetDuplicateIpStart" "sceNetEventCallbackCreate" "sceNetGetAppMemInfo"
-  "sceNetGetArpInfo" "sceNetGetIfListEx" "sceNetGetIfListOnce" "sceNetGetRouteInfo" "sceNetGetStatisticsInfoInternal"
-  "sceNetGetSystemMemInfo" "sceNetInfoDumpStart" "sceNetPppoeStart" "sceNetRecvmsg" "sceNetResolverConnect"
-  "sceNetResolverConnectAbort" "sceNetResolverConnectCreate" "sceNetShowIfconfigForBuffer" "sceNetShowNetstatExForBuffer"
-  "sceNetShowNetstatForBuffer" "sceNetShowRoute6ForBuffer" "sceNetShowRouteForBuffer"
+(defhle-todo "libSceNet"
+  "sceNetAddrConfig6Start" :ret :i32 :args ((interface-id :u32) (callback :addr) (user-arg :addr) (thread-parameter1 :i32) (thread-parameter2 :i32) (parameter :addr))
+  "sceNetAllocateAllRouteInfo" :ret :addr :args ((interface-id :i32) (count :addr))
+  "sceNetAllocateAllRouteInfo6" :ret :addr :args ((interface-id :i32) (count :addr))
+  "sceNetBandwidthControlGetDataTraffic" :ret :i32 :args ((interface-id :i32) (traffic :addr) (flags :u32))
+  "sceNetBandwidthControlGetDefaultParam" :ret :i32 :args ((parameter :addr) (flags :u32))
+  "sceNetBandwidthControlSetDefaultParam" :ret :i32 :args ((parameter :addr) (flags :u32))
+  "sceNetConfigAddArp" :ret :i32 :args ((ether-address :addr) (address :addr))
+  "sceNetConfigAddArpWithInterface" :ret :i32 :args ((interface-id :i32) (ether-address :addr) (address :addr))
+  "sceNetConfigAddIfaddr" :ret :i32 :args ((interface-id :i32) (address :addr) (broadcast-address :addr) (netmask :addr))
+  "sceNetConfigAddIfaddr6" :ret :i32 :args ((interface-id :i32) (address :addr) (prefix-length :u8))
+  "sceNetConfigAddMRoute" :ret :i32 :args ((address :addr))
+  "sceNetConfigAddRoute" :ret :i32 :args ((destination :addr) (gateway :addr) (netmask :addr) (host-route :i32))
+  "sceNetConfigAddRoute6" :ret :i32 :args ((destination :addr) (gateway :addr) (prefix-length :u8))
+  "sceNetConfigAddRouteWithInterface" :ret :i32 :args ((interface-id :i32) (destination :addr) (gateway :addr) (netmask :addr) (host-route :i32))
+  "sceNetConfigCleanUpAllInterfaces" :ret :i32 :args ()
+  "sceNetConfigDelArp" :ret :i32 :args ((ether-address :addr) (address :addr))
+  "sceNetConfigDelArpWithInterface" :ret :i32 :args ((interface-id :i32) (ether-address :addr) (address :addr))
+  "sceNetConfigDelDefaultRoute" :ret :i32 :args ()
+  "sceNetConfigDelDefaultRoute6" :ret :i32 :args ()
+  "sceNetConfigDelDefaultRouteDev" :ret :i32 :args ()
+  "sceNetConfigDelIfaddr" :ret :i32 :args ((interface-id :i32))
+  "sceNetConfigDelIfaddr6" :ret :i32 :args ((interface-id :i32) (address :addr))
+  "sceNetConfigDelMRoute" :ret :i32 :args ((address :addr))
+  "sceNetConfigDelRoute" :ret :i32 :args ((destination :addr) (gateway :addr) (netmask :addr))
+  "sceNetConfigDelRoute6" :ret :i32 :args ((destination :addr) (prefix-length :u8))
+  "sceNetConfigDownInterface" :ret :i32 :args ((interface-id :i32))
+  "sceNetConfigEtherGetLinkMode" :ret :i32 :args ((interface-id :u32) (mode :addr))
+  "sceNetConfigEtherPostPlugInOutEvent" :ret :i32 :args ((interface-id :u32))
+  "sceNetConfigEtherSetLinkMode" :ret :i32 :args ((interface-id :u32) (mode :i32))
+  "sceNetConfigFlushRoute" :ret :i32 :args ((interface-id :u32))
+  "sceNetConfigFlushRoute6" :ret :i32 :args ((interface-id :u32))
+  "sceNetConfigGetDefaultRoute6" :ret :i32 :args ((gateway :addr))
+  "sceNetConfigGetIfaddr" :ret :i32 :args ((interface-id :i32) (addresses :addr) (capacity :i32))
+  "sceNetConfigGetIfaddr6" :ret :i32 :args ((interface-id :i32) (addresses :addr) (count :u32))
+  "sceNetConfigRoutingShowRoutingConfig" :ret :i32 :args ()
+  "sceNetConfigRoutingShowtCtlVar" :ret :i32 :args ((name-arg :addr))
+  "sceNetConfigRoutingStart" :ret :i32 :args ((first-interface-id :u32) (second-interface-id :u32) (address-parameter :addr) (server-parameter :addr) (rule-parameter :addr))
+  "sceNetConfigRoutingStop" :ret :i32 :args ()
+  "sceNetConfigSetDefaultRoute" :ret :i32 :args ((gateway :addr))
+  "sceNetConfigSetDefaultRoute6" :ret :i32 :args ((interface-id :i32) (gateway :addr))
+  "sceNetConfigSetDefaultRouteDev" :ret :i32 :args ((gateway :addr))
+  "sceNetConfigSetDefaultScope" :ret :i32 :args ((interface-id :u32) (interface-name :addr) (scope-id :i32))
+  "sceNetConfigSetIfFlags" :ret :i32 :args ((interface-id :u32) (flags :u32))
+  "sceNetConfigSetIfLinkLocalAddr6" :ret :i32 :args ((interface-id :u32))
+  "sceNetConfigSetIfaddr" :ret :i32 :args ((interface-id :i32) (address :addr) (broadcast-address :addr) (netmask :addr))
+  "sceNetConfigSetIfaddr6" :ret :i32 :args ((interface-id :i32) (address :addr) (prefix-length :u8))
+  "sceNetConfigSetIfaddr6WithFlags" :ret :i32 :args ((interface-id :i32) (address :addr) (prefix-length :u8) (flags :u32))
+  "sceNetConfigSetIfmtu" :ret :i32 :args ((interface-id :u32) (mtu :i32))
+  "sceNetConfigUnsetIfFlags" :ret :i32 :args ((interface-id :u32) (flags :u32))
+  "sceNetConfigUpInterface" :ret :i32 :args ((interface-id :i32))
+  "sceNetConfigUpInterfaceWithFlags" :ret :i32 :args ((interface-id :u32) (flags :u32))
+  "sceNetConfigWlanAdhocClearWakeOnWlan" :ret :i32 :args ((interface-id :u32))
+  "sceNetConfigWlanAdhocCreate" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanAdhocGetWakeOnWlanInfo" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanAdhocJoin" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanAdhocLeave" :ret :i32 :args ((interface-id :i32))
+  "sceNetConfigWlanAdhocPspEmuClearWakeOnWlan" :ret :i32 :args ((interface-id :u32))
+  "sceNetConfigWlanAdhocPspEmuGetWakeOnWlanInfo" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanAdhocPspEmuSetWakeOnWlan" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanAdhocScanJoin" :ret :i32 :args ((interface-id :i32) (parameter :addr) (buffer :addr) (buffer-size :usize) (result :addr))
+  "sceNetConfigWlanAdhocSetExtInfoElement" :ret :i32 :args ((interface-id :i32) (parameter :addr) (size :i32))
+  "sceNetConfigWlanAdhocSetWakeOnWlan" :ret :i32 :args ((interface-id :i32) (parameter :addr) (size :usize))
+  "sceNetConfigWlanApStart" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanApStop" :ret :i32 :args ((interface-id :i32))
+  "sceNetConfigWlanBackgroundScanQuery" :ret :i32 :args ((interface-id :i32) (buffer :addr) (size :i32) (results :addr) (count :addr))
+  "sceNetConfigWlanBackgroundScanStart" :ret :i32 :args ((interface-id :i32) (parameter :addr) (size :u32))
+  "sceNetConfigWlanBackgroundScanStop" :ret :i32 :args ((interface-id :i32))
+  "sceNetConfigWlanDiagGetDeviceInfo" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanDiagSetAntenna" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanDiagSetTxFixedRate" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanGetDeviceConfig" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanInfraGetRssiInfo" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetConfigWlanInfraLeave" :ret :i32 :args ((interface-id :i32))
+  "sceNetConfigWlanInfraScanJoin" :ret :i32 :args ((interface-id :i32) (parameter :addr) (buffer :addr) (buffer-size :usize) (result :addr))
+  "sceNetConfigWlanScan" :ret :i32 :args ((interface-id :i32) (parameter :addr) (parameter-size :usize) (buffer :addr) (buffer-size :usize) (results :addr) (count :addr))
+  "sceNetConfigWlanSetDeviceConfig" :ret :i32 :args ((interface-id :i32) (parameter :addr))
+  "sceNetControl" :ret :i32 :args ((interface-id :u32) (interface-index :i32) (command :u32) (data :addr) (data-size :u32))
+  "sceNetDbgInit" :ret :i32 :args ((parameter :addr) (flags :u32))
+  "sceNetDhcpStart" :ret :i32 :args ((interface-id :u32) (callback :addr) (user-arg :addr) (thread-parameter1 :i32) (thread-parameter2 :i32) (parameter :addr))
+  "sceNetDhcpdStart" :ret :i32 :args ((interface-id :u32) (callback :addr) (user-arg :addr) (thread-parameter1 :i32) (thread-parameter2 :i32) (parameter :addr))
+  "sceNetDumpAbort" :ret :i32 :args ((dump-id :i32) (flags :u32))
+  "sceNetDumpDestroy" :ret :i32 :args ((dump-id :i32))
+  "sceNetDumpSetFilterParam" :ret :i32 :args ((socket :i32) (parameter :addr))
+  "sceNetDuplicateIpStart" :ret :i32 :args ((interface-id :i32) (callback :addr) (user-arg :addr) (thread-parameter1 :i32) (thread-parameter2 :i32))
+  "sceNetEventCallbackCreate" :ret :i32 :args ((interface-id :u32) (callback :addr) (user-data :addr) (flags :u32))
+  "sceNetGetAppMemInfo" :ret :i32 :args ((info :addr) (flags :u32))
+  "sceNetGetArpInfo" :ret :i32 :args ((info :addr) (flags :u32))
+  "sceNetGetIfListEx" :ret :i32 :args ((interface-id :i32) (interfaces :addr) (capacity :u32) (flags :u32))
+  "sceNetGetIfListOnce" :ret :i32 :args ((interface-id :i32) (statistics :addr) (count :u32))
+  "sceNetGetRouteInfo" :ret :i32 :args ((family :i32) (routes :addr) (capacity :i32) (flags :u8))
+  "sceNetGetStatisticsInfoInternal" :ret :i32 :args ((info :addr))
+  "sceNetGetSystemMemInfo" :ret :i32 :args ((info :addr) (flags :u32))
+  "sceNetInfoDumpStart" :ret :i32 :args ((thread-parameter1 :i32) (thread-parameter2 :i32) (parameter :addr))
+  "sceNetPppoeStart" :ret :i32 :args ((interface-id :u32) (pppoe-interface-id :i32) (callback :addr) (user-arg :addr) (thread-parameter1 :i32) (thread-parameter2 :i32) (parameter :addr))
+  "sceNetRecvmsg" :ret :i64 :args ((s :i32) (msg :addr) (flags :i32))
+  "sceNetResolverConnect" :ret :i32 :args ((connection :addr) (hostname :addr) (port :u16) (option :addr))
+  "sceNetResolverConnectAbort" :ret :i32 :args ((connection :addr) (flags :u32))
+  "sceNetResolverConnectCreate" :ret :i32 :args ((name-arg :addr) (socket-type :i32) (connection :addr) (flags :u32))
+  "sceNetShowIfconfigForBuffer" :ret :i32 :args ((buffer :addr) (buffer-size :i32) (pool-id :i32))
+  "sceNetShowNetstatExForBuffer" :ret :i32 :args ((buffer :addr) (buffer-size :i32) (pool-id :i32) (flags :u32))
+  "sceNetShowNetstatForBuffer" :ret :i32 :args ((buffer :addr) (buffer-size :i32) (pool-id :i32))
+  "sceNetShowRoute6ForBuffer" :ret :i32 :args ((buffer :addr) (buffer-size :i32) (pool-id :i32))
+  "sceNetShowRouteForBuffer" :ret :i32 :args ((buffer :addr) (buffer-size :i32) (pool-id :i32))
   "#+hZ3zpjYiYw" "#-qjsa0xOWMc" "#HMievhVSU3g" "#YQZkUbAw6rg" "#guwFkKH+wP8" "#mnXcgCBmiV0" "#pGboVhl-6P0")

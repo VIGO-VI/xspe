@@ -79,7 +79,7 @@
 (defun sem-fail (e) (declare (type u64 e)) (set-errno e) 0)
 
 ;; (name flags mode value)
-(defhle-named "libkernel" "#SJ6TVp8otwE" "sem_open" (name flags mode v)
+(defhle-named "libkernel" "#SJ6TVp8otwE" "sem_open" :ret :u64 :args ((name :u64) (flags :u64) (mode :u64) (v :u64))
   (let ((n (if (= name 0) 0 (cstr-len (wrap 32 name) 64))) (i (if (= name 0) 16 (nsem-find name))))
     (cond ((or (= name 0) (= n 0)) (sem-fail 22))
           ((>= n 32) (sem-fail 63))                                              ; ENAMETOOLONG

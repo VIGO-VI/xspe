@@ -1170,3 +1170,11 @@
 
 (define-mips-block-glue rec :step-address rec-step-address :cpu t
   :access-p rec-native-access-p :count-access rec-access-count :emit-access rec-emit-access)
+
+;; the summary's MIPS part (block.lisp's REC-SAY-BLOCKS before it): the code lines dropped (DEFINE-REC-CODE-CHECK)
+;; and the branches in blocks (DEFINE-MIPS-BLOCK-GLUE's counts)
+(defmacro rec-say-mips-code ()
+  '(progn (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
+          (host-write-string ", branches ") (host-write-udec *rec-branches*)
+          (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
+          nil))

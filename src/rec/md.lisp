@@ -152,9 +152,7 @@
   "the recompiler's counts, after the run's summary"
   (let ((ran (rec-ran)) (nat (rec-ran-native)))
     (declare (type u64 ran nat))
-    (host-write-string "rec: blocks ") (host-write-udec *rec-blocks*)
-    (host-write-string " (") (host-write-udec *rec-native*) (host-write-string " native, ")
-    (host-write-udec *rec-fallback*) (host-write-string " interpreter calls), resets ") (host-write-udec *rec-resets*)
+    (rec-say-blocks)
     (host-write-string " (wram ") (host-write-udec *rec-code-resets*) (host-write-string ")")
     (host-write-string "; ran ") (host-write-udec *rec-entered*) (host-write-string " blocks, ")
     (host-write-udec ran) (host-write-string " instructions (") (host-write-udec nat)

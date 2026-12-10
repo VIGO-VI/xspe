@@ -695,3 +695,23 @@
 (defmacro rec-boundary-clear-p (state cpu)
   `(and ,@(loop for p in (getf (find-control state) :carried)
                 collect `(= ,(list (car (rec-guest-place p "a carried place (DEFCONTROL :carried)" state)) cpu) 0))))
+
+;;; ---- the summary's shared parts -----------------------------------------------------------------------------
+;;; A machine's REC-SUMMARY says the counts this file keeps through these, and adds its own.
+
+(defun rec-say-blocks ()
+  "rec: blocks B (N native, F interpreter calls), resets R"
+  (host-write-string "rec: blocks ") (host-write-udec *rec-blocks*)
+  (host-write-string " (") (host-write-udec *rec-native*) (host-write-string " native, ")
+  (host-write-udec *rec-fallback*) (host-write-string " interpreter calls), resets ") (host-write-udec *rec-resets*)
+  nil)
+
+(defun rec-say-chains ()
+  "entered blocks E times (L went on through links; cells emptied for a dropped block U), ran I instructions (N
+   native"
+  (host-write-string "entered blocks ") (host-write-udec (rec-entered)) (host-write-string " times (")
+  (host-write-udec (rec-linked)) (host-write-string " went on through links; cells emptied for a dropped block ")
+  (host-write-udec *rec-unlinked*) (host-write-string "), ran ")
+  (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
+  (host-write-string " native")
+  nil)

@@ -422,18 +422,10 @@
 
 (defun rec-summary ()
   "the recompiler's counts, after the run's summary"
-  (host-write-string "rec: blocks ") (host-write-udec *rec-blocks*)
-  (host-write-string " (") (host-write-udec *rec-native*) (host-write-string " native, ")
-  (host-write-udec *rec-fallback*) (host-write-string " interpreter calls), resets ") (host-write-udec *rec-resets*)
-  (host-write-string ", lines dropped ") (host-write-udec *rec-dropped*)
-  (host-write-string ", branches ") (host-write-udec *rec-branches*)
-  (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
+  (rec-say-blocks) (rec-say-mips-code)
   (host-write-string ", device exits ") (host-write-udec *rec-io-exits*)
-  (host-write-string "; entered blocks ") (host-write-udec (rec-entered)) (host-write-string " times (")
-  (host-write-udec (rec-linked)) (host-write-string " went on through links; cells emptied for a dropped block ")
-  (host-write-udec *rec-unlinked*) (host-write-string "), ran ")
-  (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
-  (host-write-string " native), stepped ") (host-write-udec (- sys.ps1::*insns* (rec-ran)))
+  (host-write-string "; ") (rec-say-chains)
+  (host-write-string "), stepped ") (host-write-udec (- sys.ps1::*insns* (rec-ran)))
   (host-write-string " (for an event ") (host-write-udec *rec-worst-steps*) (host-write-string ")")
   (rec-stack-if
    (progn (host-write-string "; through sp: loads ") (host-write-udec *rec-sp-loads*)

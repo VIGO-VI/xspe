@@ -101,9 +101,9 @@
     "PLIST's prototype checked and declared (*hook-decls*, ABI :aapcs32) -> its :via"
     (hook-check-proto name plist)
     (let ((via (hook-check-via name plist *vita-vias* :import)))
-      (hook-declare name (list :abi :aapcs32 :ret (getf plist :ret) :args (getf plist :args)
+      (hook-declare name (list* :abi :aapcs32 :ret (getf plist :ret) :args (getf plist :args)
                                :variadic (or (getf plist :variadic) 0) :effects (or (getf plist :effects) :any)
-                               :via via :install (hook-check-install name plist '(:thunk) :thunk)))
+                               :via via :install (hook-check-install name plist '(:thunk) :thunk) (hook-clobbers-given plist)))
       via))
 
   (defun vhle-typed (name nid plist body)

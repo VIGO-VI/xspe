@@ -7,7 +7,7 @@ The area a machine with an x86-64 CPU and an HLE system loads as its `XSPE_MACHI
 - `package.lisp`: the package.
 - the machine's `params.lisp` (`XSPE_X64_PARAMS`): `+thunk-base+`, `+thunk-size+` (the HLE
   thunks' range, 16 bytes a thunk), `*x64-abi*` (the guest's calling convention, `:win64` or
-  `:sysv64`, a build-time constant).
+  `:sysv-x86-64`, a build-time constant).
 - `cpu.lisp`: one x86 state (`*cpu*`), `cpu-run` (at most N instructions; a call that lands
   on a thunk runs `thunk-call`, the machine's hook, then returns as RET), `guest-call` (a
   guest function with four integer arguments in the ABI's registers, the home space for
@@ -23,7 +23,7 @@ plan is:
 1. `src/sys/orbis/files.cmake` loads `src/sys/x64/package.lisp` and `cpu.lisp` first;
    `SYS.ORBIS` uses `SYS.X64` and exports again the symbols its users name (`*cpu*`,
    `cpu-run`, `guest-call`, `gpr`, ...); `+thunk-base+` and `+thunk-size+` move to the
-   PS4's and the PS5's `XSPE_X64_PARAMS` with `*x64-abi*` `:sysv64`.
+   PS4's and the PS5's `XSPE_X64_PARAMS` with `*x64-abi*` `:sysv-x86-64`.
 2. Orbis's `thunk-call` (the NID thunks, the unknown imports) becomes its definition of
    `SYS.X64`'s hook; its TLS set-up (`tls-setup`, `cpu-reset`) stays in `SYS.ORBIS`.
 3. `guest-call` takes four arguments: Orbis's three-argument calls get a 0.

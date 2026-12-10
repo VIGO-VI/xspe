@@ -2,10 +2,10 @@ bzero: 9 words, optn64's words, all bits
 bzero: 8 words, optn64's words, all bits
 bcopy: 12 words, optn64's words, all bits
 bcopy: 11 words, optn64's words, all bits
-bzero: :void (:addr :u32) via :match install :any
-bcopy: :void (:addr :addr :u32) via :match install :thunk
-osGetCount: :u32 nil via :match install :inline
-__osGetSR: :u32 nil via :match install :inline
+bzero: :void (:addr :u32) via :match install :any clobbers NIL
+bcopy: :void (:addr :addr :u32) via :match install :thunk clobbers NIL
+osGetCount: :u32 nil via :match install :inline clobbers ("R2")
+__osGetSR: :u32 nil via :match install :inline clobbers ("R2")
 libultra: naive 57 hits, tree 57 hits, the same
 syntax:
   3C000000/FFE00000 r@16:5

@@ -69,7 +69,7 @@ platforms share (src/core/hook.lisp), then its body:
   struct passed by its address, a function pointer), `:f32` `:f64`. Take them from the function's C
   prototype (AnyPS5's `core/libs/prx/*/include/Api.hpp` declarations, KytyPS5's definitions:
   docs/refs.md [ANYPS5-SIGS], [KYTYPS5]); a struct by value has no type yet.
-- The ABI is System V x86-64 (`:sysv64`): integers in RDI RSI RDX RCX R8 R9, floats in XMM0-XMM7, the rest
+- The ABI is System V x86-64 (`:sysv-x86-64`): integers in RDI RSI RDX RCX R8 R9, floats in XMM0-XMM7, the rest
   on the stack (read only when the body names the argument). In the body an integer argument is a u64: a
   uN zero-extended, an iN sign-extended to 64 bits (compare a negative one with `(wrap 64 -1)` or read
   it with `(sext 32 x)`), a bool 0 or 1; a float is its bits. The body's value is the result: RAX for

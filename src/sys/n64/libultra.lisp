@@ -9,10 +9,11 @@
 ;;;;     [:install :thunk|:inline]         ; default :any
 ;;;;     [:effects ((:writes dst n))]      ; default :any (src/core/hook.lisp)
 ;;;;     [:inline (:fill dst n 0)]         ; a call site's specialised form
+;;;;     [:clobbers (REG...)|:abi]         ; default v0 (v0, v1 for 64 bits) by :ret
 ;;;;     body...)
 ;;;;
 ;;;; declares the function in the shared grammar of hooks (src/core/hook.lisp;
-;;;; the O32 ABI, :abi :o32: the arguments in a0-a3, the result in v0) with
+;;;; the O32 ABI, :abi :mips-o32: the arguments in a0-a3, the result in v0) with
 ;;;; :via :match, each pattern in the MIPS assembler's syntax (MIPS-SIGPAT,
 ;;;; src/isa/mips/asm.lisp: `_` any operand, `%name` a captured one, `*` any
 ;;;; word), one for each instruction schedule seen. The N64 supports :via
@@ -98,9 +99,10 @@
            (via (hook-check-via name plist *n64-vias* :match))
            (install (hook-check-install name plist *n64-installs* :any)))
       `(eval-when (:compile-toplevel :load-toplevel :execute)
-         (hook-declare ,name '(:abi :o32 :ret ,(getf plist :ret) :args ,(getf plist :args)
+         (hook-declare ,name '(:abi :mips-o32 :ret ,(getf plist :ret) :args ,(getf plist :args)
                                :effects ,(or (getf plist :effects) :any) :via ,via :install ,install
-                               ,@(and (getf plist :inline) (list :inline (getf plist :inline)))))
+                               ,@(and (getf plist :inline) (list :inline (getf plist :inline)))
+                               ,@(hook-clobbers-given plist)))
          (let ((k (length *libultra-fns*)))
            (push (list ,name ,install ',(getf plist :args) ,(getf plist :ret) ',body ',(getf plist :inline))
                  *libultra-fns*)

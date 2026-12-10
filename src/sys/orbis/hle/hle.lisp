@@ -8,7 +8,7 @@
 ;;;; of hooks (src/core/hook.lisp: :ret, :args, :variadic, :effects, :via),
 ;;;; and defines its HLE. The body runs when the guest calls it, with CPU
 ;;;; (the x86 state) and each argument bound where the System V x86-64 ABI
-;;;; passes it (ABI :sysv64: an integer in the next of RDI, RSI, RDX, RCX,
+;;;; passes it (ABI :sysv-x86-64: an integer in the next of RDI, RSI, RDX, RCX,
 ;;;; R8, R9, a float in the next of XMM0-XMM7, the rest on the stack:
 ;;;; [X8664ABI] 3.2.3). An integer argument is a u64: a uN zero-extended from
 ;;;; its N bits, an iN sign-extended to 64 bits, a bool 0 or 1, a 64-bit one
@@ -101,12 +101,12 @@
                   (hle-int-arg type `(stack-arg ,(second place)))))))
 
   (defun hle-proto (lib name plist)
-    "PLIST's prototype checked and declared (*hook-decls*, ABI :sysv64) -> its :via"
+    "PLIST's prototype checked and declared (*hook-decls*, ABI :sysv-x86-64) -> its :via"
     (hook-check-proto name plist)
     (let ((via (hook-check-via name plist *orbis-vias* :import)))
-      (hook-declare name (list :abi :sysv64 :lib lib :ret (getf plist :ret) :args (getf plist :args)
+      (hook-declare name (list* :abi :sysv-x86-64 :lib lib :ret (getf plist :ret) :args (getf plist :args)
                                :variadic (or (getf plist :variadic) 0) :effects (or (getf plist :effects) :any)
-                               :via via :install (hook-check-install name plist '(:thunk :inline) :thunk)))
+                               :via via :install (hook-check-install name plist '(:thunk :inline) :thunk) (hook-clobbers-given plist)))
       via)))
 
 (defmacro defhle (lib name &rest proto-and-body)
@@ -114,7 +114,7 @@
       (multiple-value-bind (plist body) (hook-split proto-and-body)
         (unless (eq (hle-proto lib name plist) :none)
           (let* ((d (register-hle lib name nil)) (args (getf plist :args)) (ret (getf plist :ret))
-                 (bound (loop for a in args for place in (hook-layout :sysv64 args)
+                 (bound (loop for a in args for place in (hook-layout :sysv-x86-64 args)
                               unless (and (eq (first place) :stack) (not (hle-names-p (first a) body)))
                                 collect (list (first a) (hle-arg-at (second a) place))))
                  (vars (mapcar #'first bound)))

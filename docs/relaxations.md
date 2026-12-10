@@ -38,7 +38,8 @@ adds, changes or drops a relaxation.
 | The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
 | Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | cold-code facts for x86-64 in place, no AOT recompiler uses them yet (ehframe-leaf) |
-| Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in place (`:effects :any`, src/core/hook.lisp); precise effects in progress (sce-hooks) |
+| Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in place (`:effects :any`, src/core/hook.lisp); precise effects (`(:writes dst n)`) and call-site plans in place for the N64's bzero/bcopy (REP STOSB/MOVSB, src/rec/n64.lisp) |
+| Hooks preserve guest registers | every hook | a recompiler keeps values in any register but the result's across a hook call; HLE bodies are short | a guest that relied on a hooked function clobbering a register (none that follows its ABI) | in place: the clobber set is the ABI's result registers for `:ret` (src/core/hook.lisp, "Registers"), `:clobbers` overrides; the ABI none must declare it |
 | Observable state at observable points | every recompiled guest | dead flags, fewer state writes | a fault or HLE reads exact state (guards) | in place (guards, dead fields) |
 
 ## Code is read and execute only
@@ -273,6 +274,28 @@ knows (a constant small size) becomes the hook's specialised form in the host co
 the Switch's `defhook`, the Orbis libraries' `defhle`, the Vita's `defvhle`) has `:effects :any`, also when it gives
 none; `*hook-effects*` lists the effects a declaration may give, and has no narrower one yet. The Switch's `:pure 1`
 keeps its own meaning. Precise effects and call-site specialisation: in progress (sce-hooks).
+
+## Hooks preserve guest registers
+
+**Assumed.** A hooked function changes no guest register but those its result is returned in: by default the
+ABI's result registers for its declared `:ret` (src/core/abi.lisp's `:results`, with `:word-bits` and
+`:float-bits` deciding a pair: v0 or v0/v1 on o32, RAX or XMM0 on SysV, X0 or V0 on AAPCS64, R0 or R0/R1 and S0
+or S0/S1 on AAPCS32; nothing for `:void`). The ABI's other caller-saved registers count as preserved too. A hook
+that changes more declares it: `:clobbers (REG...)`, or `:clobbers :abi` (every register the ABI does not have a
+callee keep). Under the ABI `none` (no convention) nothing is inferred: a declaration without `:clobbers` is
+refused at transpile time.
+
+**Buys.** A recompiler may keep guest values in any register across a hook call, and needs to reload only the
+clobbered ones; an HLE body writes its result alone. The call-site plans (src/rec/n64.lisp) write no guest
+register at all (their functions return `:void`).
+
+**If broken.** A guest that relied on a hooked function clobbering a register, which no code that follows its
+ABI does (a caller may not rely on what a callee leaves in a caller-saved register). The guest's own function,
+where a hook is not taken (a declined HLE, a failed plan guard), changes what it changes, as always.
+
+**Status.** In place: HOOK-DECLARE records the set (`:clobbers` in each declaration of `*hook-decls*`) for the
+Switch, the Orbis libraries, the Vita, the Xbox Series and the N64; tests core_hookclob, core_hookclob_none,
+n64_libultra.
 
 ## Observable state only at observable points
 

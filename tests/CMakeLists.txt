@@ -194,6 +194,11 @@ endfunction()
 xspe_eval_test(core_isa ${XSPE_CORE} ${xspe_tests}/core/isa.lisp)
 xspe_eval_test(core_call ${XSPE_CORE} ${xspe_tests}/core/call.lisp)
 xspe_eval_test(core_sigmatch ${XSPE_CORE} ${xspe_tests}/core/sigmatch.lisp)
+xspe_eval_test(core_hookclob ${XSPE_CORE} ${xspe_tests}/core/hookclob.lisp)
+add_test(NAME core_hookclob_none
+    COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${xspe_tests}/core/hookclob_none.lisp)
+set_tests_properties(core_hookclob_none PROPERTIES
+    PASS_REGULAR_EXPRESSION "nes-hook: the ABI :NONE gives no result registers")
 add_test(NAME core_call_err_missing
     COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${xspe_tests}/core/callerr_missing.lisp)
 set_tests_properties(core_call_err_missing PROPERTIES WILL_FAIL FALSE

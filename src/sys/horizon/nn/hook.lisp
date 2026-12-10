@@ -96,7 +96,7 @@
   (multiple-value-bind (plist body) (hook-split plist-and-body)
     (let* ((pkg (find-package "SYS.HORIZON.NN")) (h (intern (symbol-name handler) pkg)))
       (hook-declare symbol
-                    (list :family (intern (symbol-name (getf plist :family)) pkg) :handler h
+                    (list* :family (intern (symbol-name (getf plist :family)) pkg) :handler h
                           :ret (getf plist :ret) :args (getf plist :args)
                           :key (or (getf plist :key) :any) :lo (or (getf plist :lo) 0)
                           :hi (or (getf plist :hi) #xFFFFFFFF) :layouts (getf plist :layouts)
@@ -104,7 +104,8 @@
                           :pattern (or (getf plist :pattern) 0) :a32 (or (getf plist :a32) 0)
                           :abi :aapcs64
                           :via (hook-check-via symbol plist *hook-nx-vias* :any)
-                          :install (hook-check-install symbol plist '(:thunk) :thunk)))
+                          :install (hook-check-install symbol plist '(:thunk) :thunk)
+                          (hook-clobbers-given plist)))
       (when body
         (when (find h *hook-bodies* :key #'first)
           (error "DEFHOOK: ~A has a body already" h))

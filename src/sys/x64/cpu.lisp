@@ -18,7 +18,8 @@
 ;;;; four integer arguments in the machine's ABI (*X64-ABI*, a build-time
 ;;;; constant: the places are src/core/hook.lisp's HOOK-LAYOUT), and runs
 ;;;; until it returns -> RAX. :win64 leaves the 32-byte home space above
-;;;; the return address [MSX64ABI]; :sysv64 none [X8664ABI].
+;;;; the return address [MSX64ABI]; :sysv-x86-64 none [X8664ABI]. The
+;;;; registers are the ABI's (src/core/abi.lisp).
 
 (in-package :sys.x64)
 
@@ -26,7 +27,7 @@
   (defun x64-reg-of-place (place)
     "the register number (RAX 0 ... R15 15) of an integer argument's PLACE in *X64-ABI*"
     (unless (eq (first place) :gpr) (error "x64: the place ~S is not an integer register" place))
-    (nth (second place) (ecase *x64-abi* (:win64 '(1 2 8 9)) (:sysv64 '(7 6 2 1 8 9)))))
+    (abi-reg-number *x64-abi* (nth (second place) (abi-args *x64-abi* :int))))
 
   (defun x64-arg-reg (i)
     "the register of the I-th integer argument (from 0) in *X64-ABI*"

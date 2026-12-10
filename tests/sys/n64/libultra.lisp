@@ -42,9 +42,10 @@
                               ,(if (equal want (mapcar #'first got))
                                    (if (every (lambda (w) (= (second w) #xFFFFFFFF)) got) "optn64's words, all bits" "optn64's words, masked")
                                    "DIFFERENT from optn64's")))
-     ,@(loop for d in (hook-decls-of :o32)
-             collect `(format t "~A: ~(~S~) ~(~S~) via ~(~S~) install ~(~S~)~%" ,(first d) ,(getf (second d) :ret)
-                              ',(mapcar #'second (getf (second d) :args)) ,(getf (second d) :via) ,(getf (second d) :install)))))
+     ,@(loop for d in (hook-decls-of :mips-o32)
+             collect `(format t "~A: ~(~S~) ~(~S~) via ~(~S~) install ~(~S~) clobbers ~S~%" ,(first d) ,(getf (second d) :ret)
+                              ',(mapcar #'second (getf (second d) :args)) ,(getf (second d) :via) ,(getf (second d) :install)
+                              ',(getf (second d) :clobbers)))))
 
 (lut-words-check)
 

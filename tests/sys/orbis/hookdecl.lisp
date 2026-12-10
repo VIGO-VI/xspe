@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; Loaded after a machine's HLE area, so that ctil has read and expanded each of its declarations (a
-;;;; malformed prototype stops the load). One line for each declaration of ABI :sysv64 or :aapcs32 in
+;;;; malformed prototype stops the load). One line for each declaration of ABI :sysv-x86-64 or :aapcs32 in
 ;;;; core's table (src/core/hook.lisp): "ABI<TAB>NAME<TAB>RET<TAB>TYPES<TAB>VIA<TAB>INSTALL", sorted, as
 ;;;; tools/ipclist/ipclist.py --hle prints the literal forms; hookdecl.cmake checks that each of the
 ;;;; collector's lines is here (the forms that macros make are only here).
@@ -11,7 +11,7 @@
 
 (defmacro hookdecl-lines ()
   (let ((lines nil))
-    (dolist (abi '(:sysv64 :aapcs32))
+    (dolist (abi '(:sysv-x86-64 :aapcs32))
       (dolist (d (hook-decls-of abi))
         (let ((p (second d)) (types ""))
           (dolist (a (getf p :args))

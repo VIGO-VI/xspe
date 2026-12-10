@@ -16,6 +16,10 @@
 ;;;; and, where the ABI defines one, in DWARF order). An ABI is
 ;;;;
 ;;;;   (defabi NAME :isa ISA :ref "[CITE]"
+;;;;     :word-bits N            the width of an integer argument or result register's value, as the
+;;;;                             convention passes it (o32: 32, a 64-bit value in a pair)
+;;;;     :float-bits N           the width of a float argument or result register, where it is not
+;;;;                             :word-bits's (AAPCS32's singles, o32's 32-bit FPRs: a double in a pair)
 ;;;;     :sp REG                 the stack pointer
 ;;;;     :grows :down            which way frames are made
 ;;;;     :align N                the stack pointer's alignment at a call, bytes
@@ -26,7 +30,7 @@
 ;;;;     :args (:int (REG...) :float (REG...) :vec (REG...))
 ;;;;     :results (:int (REG...) :float (REG...))
 ;;;;     :callee-saved (REG...)  what a called function preserves (general registers)
-;;;;     :reserved ((ROLE REG) ...)  registers the ABI gives a fixed use (:toc :tls :gp :platform :kernel
+;;;;     :reserved ((ROLE REG) ...)  registers the ABI gives a fixed use (:zero :toc :tls :gp :platform :kernel
 ;;;;                             :assembler :veneer): never a value's)
 ;;;;
 ;;;; Only the facts somebody reads are declared; a key an ABI does not
@@ -158,6 +162,7 @@
 
 ;; System V AMD64: the PS4/PS5 (orbis) guest, and the x86-64 host on unix
 (defabi sysv-x86-64 :isa x86-64 :ref "[X86PSABI] \"Function Calling Sequence\""
+  :word-bits 64
   :sp "RSP" :grows :down :align 16 :red-zone 128
   :fp "RBP" :fp-optional t :link :stack
   :args (:int ("RDI" "RSI" "RDX" "RCX" "R8" "R9")
@@ -170,6 +175,7 @@
 ;; bytes of home space above the return address (the hook layout's :win64, src/core/hook.lisp); no
 ;; red zone. XMM6-XMM15 are callee-saved as well (general registers only listed here)
 (defabi win64 :isa x86-64 :ref "[MSX64ABI] \"x64 calling convention\" *(unverified: from memory)*"
+  :word-bits 64
   :sp "RSP" :grows :down :align 16 :red-zone 0
   :fp "RBP" :fp-optional t :link :stack
   :args (:int ("RCX" "RDX" "R8" "R9")
@@ -179,6 +185,7 @@
 
 ;; System V i386 (cdecl): the IA-32 host
 (defabi sysv-i386 :isa i386 :ref "[I386PSABI] \"Function Calling Sequence\""
+  :word-bits 32
   :sp "ESP" :grows :down :align 16 :red-zone 0
   :fp "EBP" :fp-optional t :link :stack
   :args (:int ())
@@ -188,6 +195,7 @@
 ;; AAPCS64: the Switch (horizon) guest and the A64 host. X29 is the frame record's, X30 the link (both the
 ;; frame's, kept by its record, not by a callee as a value); X16/X17 a veneer's; X18 the platform's
 (defabi aapcs64 :isa a64 :ref "[AAPCS64] 6.1, 6.4"
+  :word-bits 64
   :sp "SP" :grows :down :align 16 :red-zone 0
   :fp "X29" :fp-optional t :link "X30"
   :args (:int ("X0" "X1" "X2" "X3" "X4" "X5" "X6" "X7")
@@ -199,16 +207,21 @@
 ;; the MIPS o32 convention: the PS1's (PsyQ's compiler) and the N64's (libultra's) programs. $26/$27 (k0, k1)
 ;; are the kernel's, $1 (at) the assembler's, $28 (gp) the small data's base
 (defabi mips-o32 :isa mips :ref "[SYSVMIPS] 3, \"Function Calling Sequence\""
+  :word-bits 32
   :sp "R29" :grows :down :align 8 :red-zone 0
   :fp "R30" :fp-optional t :link "R31"
-  :args (:int ("R4" "R5" "R6" "R7"))
-  :results (:int ("R2" "R3"))
+  ;; the floats: $f12/$f14 the first two arguments, $f0 the result, a double in an even/odd pair of 32-bit
+  ;; registers (:float-bits)
+  :float-bits 32
+  :args (:int ("R4" "R5" "R6" "R7") :float ("F12" "F13" "F14" "F15"))
+  :results (:int ("R2" "R3") :float ("F0" "F1" "F2" "F3"))
   :callee-saved ("R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R30")
-  :reserved ((:assembler "R1") (:kernel "R26") (:kernel "R27") (:gp "R28")))
+  :reserved ((:zero "R0") (:assembler "R1") (:kernel "R26") (:kernel "R27") (:gp "R28")))
 
 ;; the 64-bit PowerPC ELF ABI as the PS3's PPU programs use it (src/sys/ps3/lv2/abi.lisp); the link is LR, a
 ;; special register
 (defabi ppc64-elf :isa ppc :ref "[PPC64ELF], the calling convention"
+  :word-bits 64
   :sp "R1" :grows :down :align 16 :red-zone 288
   :fp nil :link :lr
   :args (:int ("R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10")
@@ -221,10 +234,13 @@
 ;; AAPCS32 (the base standard, the VFP variant's float registers): the Vita's and the 3DS's programs. It names no
 ;; frame pointer (R11 in A32 code and R7 in T32 code are compilers' conventions)
 (defabi aapcs32 :isa a32 :ref "[AAPCS32] 6.1, 6.5"
+  :word-bits 32
   :sp "R13" :grows :down :align 8 :red-zone 0
   :fp nil :link "R14"
   :args (:int ("R0" "R1" "R2" "R3")
          :float ("S0" "S1" "S2" "S3" "S4" "S5" "S6" "S7" "S8" "S9" "S10" "S11" "S12" "S13" "S14" "S15"))
-  :results (:int ("R0" "R1") :float ("S0"))
+  ;; a double result in D0 (S0 and S1: :float-bits), a homogeneous aggregate in up to S0-S3
+  :float-bits 32
+  :results (:int ("R0" "R1") :float ("S0" "S1" "S2" "S3"))
   :callee-saved ("R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11")
   :reserved ((:platform "R9")))

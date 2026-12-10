@@ -32,28 +32,34 @@
 ;;;; address, a function pointer), :f32 :f64. A struct by value has no type
 ;;;; yet: its function is declared with what a platform reads of it.
 ;;;;
-;;;; The ABI: each platform names its calling convention, and HOOK-LAYOUT
-;;;; gives each argument's place in it, HOOK-RET-PLACE the result's; the
-;;;; platform turns a place into a read of its CPU's state:
+;;;; The ABI: each platform names its calling convention by its DEFABI name
+;;;; (src/core/abi.lisp, a keyword), and HOOK-LAYOUT gives each argument's
+;;;; place in it, HOOK-RET-PLACE the result's; the platform turns a place
+;;;; into a read of its CPU's state. The registers (how many of each class
+;;;; take arguments) are DEFABI's; the placement rules are here:
 ;;;;
-;;;;   :aapcs64  (:x N) X0-X7, (:v N) V0-V7, (:stack OFFSET) ([AAPCS64] 6.8.2;
-;;;;             the Switch, the Ounce)
-;;;;   :sysv64   (:gpr N) the Nth of RDI RSI RDX RCX R8 R9, (:xmm N) XMM0-XMM7,
-;;;;             (:stack N) the Nth eightbyte above the return address
-;;;;             ([X8664ABI] 3.2.3; the PS4, the PS5)
-;;;;   :aapcs32  (:r N), (:rr N) (RN and RN+1, low first), (:s N), (:d N),
-;;;;             (:stack OFFSET) ([AAPCS32] 6.1.2, the VFP variant, back-filled
-;;;;             singles; a variadic call passes floats as integers; the Vita)
-;;;;   :win64    (:gpr N) the Nth of RCX RDX R8 R9, (:xmm N) XMM0-XMM3, (:stack
-;;;;             N) the Nth eightbyte above the return address: one slot for
-;;;;             each position, whichever its class, so argument I (from 0) is
-;;;;             (:gpr I) or (:xmm I) for I < 4, else (:stack I), the 32-byte
-;;;;             home (shadow) space the caller leaves holding slots 0-3; the
-;;;;             result in RAX (:gpr 0) or XMM0 ([MSX64ABI]; the Xbox Series
-;;;;             X|S). A struct of 1, 2, 4 or 8 bytes goes by value in its
-;;;;             slot as an integer of its size, a larger one by its address
-;;;;             (:addr); a variadic call's float also goes in the integer
-;;;;             register of its slot, which the hook does not read yet
+;;;;   :aapcs64       (:x N) the Nth integer argument register, (:v N) the Nth
+;;;;                  float one, (:stack OFFSET) ([AAPCS64] 6.8.2; the Switch,
+;;;;                  the Ounce)
+;;;;   :sysv-x86-64   (:gpr N) the Nth integer argument register (RDI RSI ...),
+;;;;                  (:xmm N) the Nth float one, (:stack N) the Nth eightbyte
+;;;;                  above the return address ([X8664ABI] 3.2.3; the PS4, the PS5)
+;;;;   :aapcs32       (:r N), (:rr N) (RN and RN+1, low first), (:s N), (:d N),
+;;;;                  (:stack OFFSET) ([AAPCS32] 6.1.2, the VFP variant,
+;;;;                  back-filled singles; a variadic call passes floats as
+;;;;                  integers; the Vita)
+;;;;   :mips-o32      declared only (the N64's libultra: a0-a3 read by its
+;;;;                  platform, src/sys/n64/libultra.lisp)
+;;;;   :win64         (:gpr N) the Nth of RCX RDX R8 R9, (:xmm N) XMM0-XMM3, (:stack
+;;;;                  N) the Nth eightbyte above the return address: one slot for
+;;;;                  each position, whichever its class, so argument I (from 0) is
+;;;;                  (:gpr I) or (:xmm I) for I < 4, else (:stack I), the 32-byte
+;;;;                  home (shadow) space the caller leaves holding slots 0-3; the
+;;;;                  result in RAX (:gpr 0) or XMM0 ([MSX64ABI]; the Xbox Series
+;;;;                  X|S). A struct of 1, 2, 4 or 8 bytes goes by value in its
+;;;;                  slot as an integer of its size, a larger one by its address
+;;;;                  (:addr); a variadic call's float also goes in the integer
+;;;;                  register of its slot, which the hook does not read yet
 ;;;;
 ;;;; A typed argument is read as its type says (HOOK-NARROW): a uN
 ;;;; zero-extended from its N bits, an iN sign-extended, a bool 0 or 1.
@@ -89,6 +95,19 @@
 ;;;; Switch and the Vita only :thunk (the Switch's trap at the entry, the NID
 ;;;; thunks), the Orbis libraries :thunk and :inline, their default :thunk;
 ;;;; the N64 (:thunk :inline), default :any.
+;;;;
+;;;; Registers: a hook preserves the guest's registers but those its result
+;;;; is returned in (docs/relaxations.md, "Hooks preserve guest registers"):
+;;;; its clobber set is, by default, the ABI's result registers its :ret
+;;;; needs (src/core/abi.lisp: the first integer one, the first two for a
+;;;; 64-bit value where the ABI's :word-bits is 32, the first float one, the
+;;;; first two for a double where its :float-bits is 32; none for :void). Every other register, the caller-saved ones included,
+;;;; keeps its value across the call, so a recompiler may keep values in
+;;;; them, and an HLE body writes no other guest register. A hook that does
+;;;; says so: :clobbers (REG...) (the ISA's names, src/core/abi.lisp) or
+;;;; :clobbers :abi (every register the ABI does not have a callee keep).
+;;;; Under the ABI none (no facts) nothing is inferred: a declaration gives
+;;;; :clobbers or is refused. HOOK-DECLARE records the set as :clobbers.
 ;;;;
 ;;;; Effects: a hook's effect is pessimistic by default (:effects :any, also
 ;;;; when the key is absent): the call may read and write any guest memory
@@ -228,10 +247,53 @@
         (error "~A: :install ~S, and the platform takes a site over only by ~S" where ins supported))
       ins))
 
+  (defun hook-abi-caller-saved (abi)
+    "the registers ABI does not have a called function keep: the ISA's general ones but the callee-saved and the
+     fixed ones, and its float argument and result registers"
+    (let ((isa (abi abi :isa)))
+      (remove-duplicates
+       (append (remove-if (lambda (r) (or (member r (abi abi :callee-saved) :test #'string-equal)
+                                          (member r (abi-fixed-regs abi) :test #'string-equal)))
+                          (and isa (abi-isa-names isa :gprs)))
+               (abi-args abi :float) (abi-results abi :float))
+       :test #'string-equal :from-end t)))
+
+  (defun hook-clobbers (where abi plist)
+    "the guest registers (names) a hook of ABI declared by PLIST may change (header: Registers)"
+    (let ((c (getf plist :clobbers :absent)) (ret (getf plist :ret)) (int (abi-results abi :int))
+          (flt (abi-results abi :float)))
+      (cond ((eq c :abi) (hook-abi-caller-saved abi))
+            ((listp c)
+             (let ((known (append (and (abi abi :isa) (abi-isa-names (abi abi :isa) :gprs))
+                                  (abi-args abi :float) (abi-results abi :float))))
+               (dolist (r c c)
+                 (unless (and (stringp r) (or (null known) (member r known :test #'string-equal)))
+                   (error "~A: :clobbers names ~S, not a register of the ABI ~S (src/core/abi.lisp)" where r abi)))))
+            ((and (null int) (null flt))
+             (error "~A: the ABI ~S gives no result registers to infer what the hook changes: declare :clobbers"
+                    where abi))
+            ((not (eq c :absent)) (error "~A: :clobbers ~S is not a list of registers nor :abi" where c))
+            ((eq ret :void) nil)
+            ((and (hook-float-p ret) (null flt))
+             (error "~A: the ABI ~S gives no float result register for ~S: declare :clobbers" where abi ret))
+            ((and (eq ret :f64) (eql (abi abi :float-bits) 32)) (list (first flt) (second flt)))
+            ((hook-float-p ret) (list (first flt)))
+            ((and (member ret '(:u64 :i64)) (eql (abi abi :word-bits) 32)) (list (first int) (second int)))
+            (t (list (first int))))))
+
   (defun hook-declare (name plist)
-    "record the declaration of the function NAME (a string), PLIST its prototype with its :abi"
-    (push (list name plist) *hook-decls*)
+    "record the declaration of the function NAME (a string), PLIST its prototype with its :abi; its clobber set
+     (HOOK-CLOBBERS) added as :clobbers"
+    (let ((p (list* :clobbers (hook-clobbers name (getf plist :abi) plist) (hook-without plist :clobbers))))
+      (push (list name p) *hook-decls*))
     name)
+
+  (defun hook-clobbers-given (plist)
+    "(:clobbers C) when PLIST gives one, else nil: what a platform's declaration passes on to HOOK-DECLARE"
+    (let ((c (getf plist :clobbers :absent))) (if (eq c :absent) nil (list :clobbers c))))
+
+  (defun hook-without (plist key)
+    (loop for (k v) on plist by #'cddr unless (eq k key) append (list k v)))
 
   (defun hook-decls-of (abi)
     "the declarations of ABI, oldest first"
@@ -262,28 +324,33 @@
 
   ;; ---- the ABIs: each argument's place
 
+  (defun hook-abi-count (abi class)
+    "how many registers ABI (DEFABI's) passes arguments of CLASS (:int :float) in"
+    (length (abi-args abi class)))
+
   (defun hook-layout-aapcs64 (args)
-    (let ((ngrn 0) (nsrn 0) (nsaa 0))
+    (let ((ngrn 0) (nsrn 0) (nsaa 0) (ni (hook-abi-count 'aapcs64 :int)) (nf (hook-abi-count 'aapcs64 :float)))
       (mapcar (lambda (a)
                 (let ((ty (second a)))
-                  (cond ((and (hook-float-p ty) (< nsrn 8)) (prog1 (list :v nsrn) (incf nsrn)))
-                        ((and (not (hook-float-p ty)) (< ngrn 8)) (prog1 (list :x ngrn) (incf ngrn)))
+                  (cond ((and (hook-float-p ty) (< nsrn nf)) (prog1 (list :v nsrn) (incf nsrn)))
+                        ((and (not (hook-float-p ty)) (< ngrn ni)) (prog1 (list :x ngrn) (incf ngrn)))
                         (t (prog1 (list :stack nsaa) (incf nsaa 8))))))
               args)))
 
   (defun hook-layout-sysv64 (args)
-    (let ((ni 0) (nf 0) (ns 0))
+    (let ((ni 0) (nf 0) (ns 0) (maxi (hook-abi-count 'sysv-x86-64 :int)) (maxf (hook-abi-count 'sysv-x86-64 :float)))
       (mapcar (lambda (a)
                 (let ((ty (second a)))
-                  (cond ((and (hook-float-p ty) (< nf 8)) (prog1 (list :xmm nf) (incf nf)))
-                        ((and (not (hook-float-p ty)) (< ni 6)) (prog1 (list :gpr ni) (incf ni)))
+                  (cond ((and (hook-float-p ty) (< nf maxf)) (prog1 (list :xmm nf) (incf nf)))
+                        ((and (not (hook-float-p ty)) (< ni maxi)) (prog1 (list :gpr ni) (incf ni)))
                         (t (prog1 (list :stack ns) (incf ns))))))
               args)))
 
   (defun hook-layout-aapcs32 (args variadic)
     ;; an address, a size_t and an ssize_t are 4 bytes here; NCRN the next core register, NSAA the next stacked argument's offset, the singles that are free
     ;; (back-filling: a single may take the free half of a pair a double skipped)
-    (let ((ncrn 0) (nsaa 0) (vfp-on-stack nil) (free (make-list 16 :initial-element t)))
+    (let* ((ncore (hook-abi-count 'aapcs32 :int)) (nsingle (hook-abi-count 'aapcs32 :float))
+           (ncrn 0) (nsaa 0) (vfp-on-stack nil) (free (make-list nsingle :initial-element t)))
       (flet ((wide (ty) (member ty '(:u64 :i64 :f64)))
              (on-stack (ty)
                (when (member ty '(:u64 :i64 :f64)) (setq nsaa (logand (+ nsaa 7) (lognot 7))))
@@ -294,34 +361,34 @@
              (cond ((and (hook-float-p ty) (not variadic) (not vfp-on-stack))
                     (let ((found (if (eq ty :f32)
                                      (position t free)
-                                     (loop for k from 0 below 16 by 2
+                                     (loop for k from 0 below nsingle by 2
                                            when (and (nth k free) (nth (1+ k) free)) return k))))
                       (cond ((and found (eq ty :f32)) (setf (nth found free) nil) (list :s found))
                             (found (setf (nth found free) nil (nth (1+ found) free) nil) (list :d (floor found 2)))
-                            (t (setq free (make-list 16 :initial-element nil) vfp-on-stack t)
+                            (t (setq free (make-list nsingle :initial-element nil) vfp-on-stack t)
                                (on-stack ty)))))
                    ((and (hook-float-p ty) (not variadic)) (on-stack ty))
                    ((wide ty)
                     (setq ncrn (logand (+ ncrn 1) (lognot 1)))
-                    (if (<= (+ ncrn 2) 4)
+                    (if (<= (+ ncrn 2) ncore)
                         (prog1 (list :rr ncrn) (incf ncrn 2))
-                        (progn (setq ncrn 4) (on-stack ty))))
-                   ((< ncrn 4) (prog1 (list :r ncrn) (incf ncrn)))
+                        (progn (setq ncrn ncore) (on-stack ty))))
+                   ((< ncrn ncore) (prog1 (list :r ncrn) (incf ncrn)))
                    (t (on-stack ty)))))
          args))))
 
   (defun hook-layout-win64 (args)
     ;; one slot for each position: the first four in registers of their class, the rest above the home space
     (loop for a in args for i from 0
-          collect (cond ((>= i 4) (list :stack i))
+          collect (cond ((>= i (hook-abi-count 'win64 :int)) (list :stack i))
                         ((hook-float-p (second a)) (list :xmm i))
                         (t (list :gpr i)))))
 
   (defun hook-layout (abi args &optional variadic)
-    "the place of each of ARGS ((NAME TYPE) ...) in ABI's call"
+    "the place of each of ARGS ((NAME TYPE) ...) in ABI's call (ABI a DEFABI name, a keyword)"
     (ecase abi
       (:aapcs64 (hook-layout-aapcs64 args))
-      (:sysv64 (hook-layout-sysv64 args))
+      (:sysv-x86-64 (hook-layout-sysv64 args))
       (:win64 (hook-layout-win64 args))
       (:aapcs32 (hook-layout-aapcs32 args variadic))))
 
@@ -329,7 +396,7 @@
     "the place of a result of type RET in ABI's call, NIL for :void"
     (cond ((eq ret :void) nil)
           ((eq abi :aapcs64) (if (hook-float-p ret) '(:v 0) '(:x 0)))
-          ((member abi '(:sysv64 :win64)) (if (hook-float-p ret) '(:xmm 0) '(:gpr 0)))
+          ((member abi '(:sysv-x86-64 :win64)) (if (hook-float-p ret) '(:xmm 0) '(:gpr 0)))
           ((eq abi :aapcs32) (cond ((and (hook-float-p ret) (not variadic)) (if (eq ret :f32) '(:s 0) '(:d 0)))
                                    ((member ret '(:u64 :i64)) '(:rr 0))
                                    (t '(:r 0))))

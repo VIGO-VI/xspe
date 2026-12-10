@@ -304,10 +304,10 @@ def collect(dirs):
                         else:
                             params = rest[0] if rest and isinstance(rest[0], list) else []
                             p = {"ret": Sym(":U64"), "args": [[x, Sym(":U64")] for x in params]}
-                        hle_decl(":sysv64", name, p, Sym(":U64"), Sym(":IMPORT"))
+                        hle_decl(":sysv-x86-64", name, p, Sym(":U64"), Sym(":IMPORT"))
                     elif head == "DEFHLE-FP" and len(form) > 4:
                         ty = (lambda k: Sym(":U64") if k == ":INT" else k)
-                        hle_decl(":sysv64", form[2], {"ret": ty(form[3]), "args": [[a[0], ty(a[1])] for a in form[4]]},
+                        hle_decl(":sysv-x86-64", form[2], {"ret": ty(form[3]), "args": [[a[0], ty(a[1])] for a in form[4]]},
                                  None, Sym(":IMPORT"))
                     elif head in ("DEFHLE-TODO", "DEFVHLE-TODO"):
                         items = form[2:] if head == "DEFHLE-TODO" else form[1:]
@@ -316,7 +316,7 @@ def collect(dirs):
                             name, i = items[i], i + 1
                             p, rest = plist(items[i:])
                             i = len(items) - len(rest)
-                            hle_decl(":sysv64" if head == "DEFHLE-TODO" else ":aapcs32", name, p, None, Sym(":IMPORT"))
+                            hle_decl(":sysv-x86-64" if head == "DEFHLE-TODO" else ":aapcs32", name, p, None, Sym(":IMPORT"))
                     elif head in ("DEFVHLE", "DEFVHLE-NID"):
                         name, rest = (form[1], form[2:]) if head == "DEFVHLE" else (form[2], form[3:])
                         if not isinstance(name, str) or isinstance(name, Sym):

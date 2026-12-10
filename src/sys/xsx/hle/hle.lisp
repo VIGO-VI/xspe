@@ -57,9 +57,9 @@
     (let ((where (format nil "~A!~A" dll name)))
       (hook-check-proto where plist)
       (hook-check-via where plist '(:import) :import)
-      (hook-declare name (list :abi :win64 :dll dll :ret (getf plist :ret) :args (getf plist :args)
+      (hook-declare name (list* :abi :win64 :dll dll :ret (getf plist :ret) :args (getf plist :args)
                                :variadic (or (getf plist :variadic) 0) :effects (or (getf plist :effects) :any)
-                               :via :import :install (hook-check-install where plist '(:thunk) :thunk)))
+                               :via :import :install (hook-check-install where plist '(:thunk) :thunk) (hook-clobbers-given plist)))
       plist))
 
   (defun xhle-register (dll name ordinal proto todo)

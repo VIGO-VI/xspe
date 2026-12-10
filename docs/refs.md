@@ -5904,6 +5904,9 @@ code is never translated or copied. Cite the file and the commit.
   (src/sys/ps5/hle/agcdrv.lisp).
   At the same commit: libSceSdma's engines, ring, packet sizes, queue mode, fences and error codes
   (`libSceSdma/Export.cpp`, `include/Api.hpp`) (src/sys/ps5/hle/sdma.lisp).
+  At the same commit: libSceVideoOut's events, colour settings, content and mode records, cursors and
+  error codes (`libSceVideoOut/src/Output.cpp`, `src/Event.cpp`, `src/Buffer.cpp`, `src/VideoOutDriver.cpp`,
+  `InventoryExports.cpp`, `include/VideoOutDriver.hpp`) (src/sys/ps5/hle/vout2.lisp).
   At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (the checkout read for these): the audio
   libraries' checks and codes (src/sys/ps5/hle/aout2.lisp, src/sys/orbis/hle/audio.lisp):
   `core/libs/prx/libSceAudioOut/src/AudioOut.cpp` (sceAudioOut2Initialize's ALREADY_INITIALIZED,

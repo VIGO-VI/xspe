@@ -271,6 +271,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      the oldest run early, and a cancelled queue keeps them). A 32-bit fill pattern with mode 0 or an unaligned
      range, and a window past the packet's fields, answer INVALID_ARGUMENT (*unverified*: AnyPS5 stops there).
      The tiled copies have no known behaviour.
+   - libSceVideoOut's PS5 additions (vout2.lisp): pre-vblank, set-mode and VRR events use AnyPS5's idents 2, 8, 16
+     (*unverified* beside the Orbis flip/vblank idents 6, 7) and only set-mode ever fires; SubmitEopFlip flips at
+     once; SubmitChangeBufferAttribute (PS4 form) checks only; cursors, global alpha and colour conversion are
+     accepted and do nothing; InitializeOutputOptions zeroes (KytyPS5; AnyPS5 sets a first word).
    - libScePsml answers NOT_TRINITY_MODE (a base PS5): the upscaler never runs.
    - Kernel: chmod/utimes keep no mode or times; sceKernelMlock does nothing; StopUnloadModule does not run the
      module's stop function; QueryMemoryProtection reads module info, not page protection; time zones: UTC.

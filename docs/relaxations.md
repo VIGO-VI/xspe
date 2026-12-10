@@ -18,7 +18,7 @@ adds, changes or drops a relaxation.
 * [Summary](#summary)
 * [Code is read and execute only](#code-is-read-and-execute-only)
 * [Read-only data is immutable](#read-only-data-is-immutable)
-* [The guest stack is ours (leaf frames)](#the-guest-stack-is-ours-leaf-frames)
+* [The guest stack is always ours](#the-guest-stack-is-always-ours)
 * [Function entries are function starts](#function-entries-are-function-starts)
 * [The class hierarchy is closed](#the-class-hierarchy-is-closed)
 * [RTTI and vtables are intrusive](#rtti-and-vtables-are-intrusive)
@@ -33,7 +33,7 @@ adds, changes or drops a relaxation.
 |---|---|---|---|---|
 | Code is read and execute only | PS4/PS5, Switch/Switch 2 (W^X systems), the PPU | no code-write checks, no invalidation, AOT code kept for the whole run | JIT mappings go to the JIT path; a write into translated code is not seen | in place (PPU: no invalidation, rec.md "The code cache"); AOT: in progress |
 | Read-only data is immutable | the same | loads from it are constants: pointer chasing, GOT/PLT and vtable targets, devirtualisation | a guest that makes such pages writable (mprotect) must drop the facts | in progress (sce-hooks) |
-| The guest stack is ours | leaf functions with CFI (`.eh_frame`) | spills and saves become values, prologue/epilogue have no effect | an address of the frame that escapes keeps the frame (checked) | in progress (ehframe-leaf) |
+| The guest stack is always ours | newer consoles (PS4/PS5, Switch/Switch 2: the stack pointer is a plain pointer) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside the known stacks falls back to generic accesses (checked) | in progress (ehframe-leaf) |
 | Function entries are function starts | vtable slots, CFI ranges, symbols | a slot maps straight to its recompiled entry | a slot into a split function falls back to the lookup (checked) | in progress (sce-hooks) |
 | The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
@@ -73,22 +73,38 @@ be inlined.
 for those pages, with the code compiled from them (today `mprotect` is accepted and ignored,
 `src/sys/orbis/hle/posix.lisp`; it has to report the range before this relaxation is relied on).
 
-## The guest stack is ours (leaf frames)
+## The guest stack is always ours
 
-**Assumed.** For a leaf function (no calls, no indirect jumps out) whose frame the module's call frame information
+**Assumed.** On the newer consoles (PS4/PS5 on x86-64, the Switch and the Switch 2 on AArch64), the stack pointer is
+a plain pointer the ABI puts no other rule on, and every guest thread's stack is memory the system (our HLE kernel)
+gave it. So the stacks live in host-native stack areas, and the guest's stack pointer is addressed directly as host
+memory: a load or store at an offset from it is one host move, with no address translation, no bus check and no slow
+path. Programs are assumed to behave: they keep their stack pointer inside their own stack, aligned as the ABI says,
+and do not overrun it.
+
+**Buys.** Direct stack accesses for every function (frames, spills, saved registers, arguments on the stack). On top
+of that, for a leaf function (no calls, no indirect jumps out) whose frame the module's call frame information
 describes (`.eh_frame`, `.eh_frame_hdr`: its CFA and saved registers at each point), the frame below the CFA is
-private to the function while it runs and dead once it returns: nothing reads memory below the stack pointer after a
-return, and no other thread reads the frame unless an address into it escapes.
+private while it runs and dead once it returns: stores into it and the loads back are values, a callee-saved
+register saved and restored unchanged has no net effect, the stack pointer's adjustments are arithmetic, and the
+solver drops what has no effect, so prologues and epilogues cost nothing.
 
-**Buys.** Stores into the frame and the loads back are values, a callee-saved register saved and restored unchanged
-has no net effect, the stack pointer's adjustments are arithmetic: the solver drops what has no effect, so prologues
-and epilogues cost nothing.
+**If broken.** An overrun is not caught (a guard page, where the host gives one, faults; the guest sees no
+console-like stack fault). A write to the stack pointer that leaves the known stacks makes the code fall back to
+generic memory accesses for the stack (a check on stack pointer writes other than small adjustments). The frame
+of a leaf function stays in memory when an address of it escapes (passed, stored, returned). A signal or fault
+handler that reads below the stack pointer would see stale values: guest-visible state is written back wherever
+such an observer can run (see the last section).
 
-**If broken.** The analysis keeps the frame in memory when an address of it escapes (passed, stored, returned). A
-signal or fault handler that reads the stack below the stack pointer would see stale values: guest-visible state is
-written back wherever such an observer can run (see the last section).
+**Prior art.** xpos's PS1 emulator (`~/xpos/src/bin/xps1emu/rec.c`, "sp host") recompiles MIPS to m68k with a host
+register holding the host address of `sp`: each access at a fixed offset from `sp` is one move, `addiu sp,sp,n`
+moves it along, any other write to `sp` checks it is still in main RAM, and a failed check falls back to generic
+stack accesses for good.
 
-**Not yet.** Non-leaf functions: that needs to know which arguments and which part of the stack a callee reads.
+**Not relaxed** on the older consoles, whose stacks can be anywhere in a memory the bus decodes (scratchpads,
+mirrors): the stack pointer goes through the bus there, unless a check like xps1emu's guards it.
+
+**Not yet.** Eliding non-leaf frames: that needs to know which arguments and which part of the stack a callee reads.
 
 ## Function entries are function starts
 

@@ -13,6 +13,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/agcdcb.lisp
     ${CMAKE_CURRENT_LIST_DIR}/agcacb.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ampr.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/kapr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/psml.lisp
     ${CMAKE_CURRENT_LIST_DIR}/aout2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/acm.lisp

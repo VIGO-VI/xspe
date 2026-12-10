@@ -276,6 +276,38 @@
           ((< m 0) (kerr -3))
           (t (put-module-info-ex (wrap 32 m) info)))))
 
+;; (addr *start *end *prot): the range holding ADDR, its protection: a range the program mapped or
+;; reserved (sceKernelVirtualQuery's), else a loaded module's segment; else EACCES ([KYTYPS5]
+;; src/kernel/memory.cpp). Each output is written when it is given.
+(defhle "libkernel" "sceKernelQueryMemoryProtection" (addr start end prot)
+  (let ((i (vrange-find addr 0)) (m (module-of-addr addr)) (lo 0) (hi 0) (p 0))
+    (declare (type u64 lo hi p))
+    (cond ((>= i 0) (setq lo (aref *vr-start* i) hi (aref *vr-end* i) p (aref *vr-prot* i)))
+          ((>= m 0)
+           (let* ((top *stage-top*) (info (stage-alloc #x1A8)))
+             (put-module-info-ex (wrap 32 m) info)
+             (dotimes (k (min 4 (mem-read 32 (+ info #x1A0) :le)))
+               (let ((a (mem-read 64 (+ info #x160 (* 16 k)) :le)) (n (mem-read 32 (+ info #x168 (* 16 k)) :le)))
+                 (when (and (= hi 0) (>= addr a) (< addr (+ a n)))
+                   (setq lo a hi (+ a n) p (mem-read 32 (+ info #x16C (* 16 k)) :le)))))
+             (setq *stage-top* top))))
+    (if (= hi 0)
+        (kerr -13)
+        (progn (when (/= start 0) (mem-write 64 start lo :le))
+               (when (/= end 0) (mem-write 64 end hi :le))
+               (when (/= prot 0) (mem-write 32 prot p :le))
+               0))))
+
+;; (path): 0 when PATH names a file or directory that is there; NULL EINVAL, longer than 255 bytes
+;; ENAMETOOLONG, else ENOENT ([KYTYPS5] src/kernel/fileSystem.cpp)
+(defhle "libkernel" "sceKernelCheckReachability" (path)
+  (cond ((= path 0) (kerr -22))
+        ((> (cstr-len (wrap 32 path) 256) 255) (kerr -63))
+        (t (let* ((top *stage-top*) (st (stage-alloc 120)) (r (path-stat path st)))
+             (declare (type u64 r))
+             (setq *stage-top* top)
+             (if (= r 0) 0 (kerr -2))))))
+
 ;; (*info addr): 1 when ADDR and the 8 bytes from it lie in one of INFO's segments that can be
 ;; executed (prot bit 2), else 0: libc's atexit asks whether a destructor is the module's ([ANYPS5]
 ;; core/libs/prx/libkernel)

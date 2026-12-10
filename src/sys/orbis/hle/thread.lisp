@@ -77,6 +77,7 @@
          (type (simple-array u64 (3072)) *thr-gpr*)
          (type (simple-array (unsigned-byte 128) (3072)) *thr-xmm* *thr-ymmh*)
          (type (simple-array u64 (49152)) *thr-tsd*)
+         (type (simple-array u8 (6144)) *thr-name*)
          (type u32 *cur-thread* *thr-count*) (type u64 *wait-seq* *slice-end*))
 (defmacro define-thread-table (&rest names)
   `(progn ,@(mapcar (lambda (n) `(defparameter ,n (make-array ,+max-threads+ :element-type 'u64 :initial-element 0)))
@@ -96,6 +97,7 @@
 (defparameter *thr-xmm* (make-array 3072 :element-type '(unsigned-byte 128) :initial-element 0))
 (defparameter *thr-ymmh* (make-array 3072 :element-type '(unsigned-byte 128) :initial-element 0))
 (defparameter *thr-tsd* (make-array 49152 :element-type 'u64 :initial-element 0))   ; 256 keys a thread
+(defparameter *thr-name* (make-array 6144 :element-type 'u8 :initial-element 0))   ; 32 bytes a thread
 (defparameter *cur-thread* 0)
 (defparameter *thr-count* 1)          ; threads ever made (the main thread is 0)
 (defparameter *wait-seq* 0)
@@ -436,10 +438,18 @@
                 (aref *thr-entry* i) entry (aref *thr-arg* i) arg (aref *thr-ret* i) 0
                 (aref *thr-stack* i) (- top size) (aref *thr-stacksize* i) size
                 (aref *thr-detached* i) (if (= ao 0) 0 (mem-read 32 (+ ao 16) :le)) (aref *thr-prio* i) 700)
+          (thread-name-set i name)
           (say 1 "kernel: thread " (udec i) " created at " (hex entry 8) " ("
                (text (wrap 32 name) (if (= name 0) 0 (cstr-len (wrap 32 name) 32))) ")")
           (mem-write 64 out (thread-handle i) :le)
           0))))))
+
+(defun thread-name-set (i name)
+  "thread I's name: the string at NAME, 31 bytes at most (none when NAME is 0)"
+  (declare (type u64 i name))
+  (let ((n (if (= name 0) 0 (cstr-len (wrap 32 name) 31))))
+    (dotimes (k 32) (setf (aref *thr-name* (+ (* i 32) k)) (if (< k n) (mem-read 8 (+ name k)) 0)))
+    nil))
 
 (defun thread-exit (v)
   (declare (type u64 v))
@@ -553,10 +563,28 @@
 
 ;; priorities, affinity, names: kept or ignored
 (defpthread ("scePthreadGetprio" "pthread_getprio") (h out) (mem-write 32 out 700 :le) 0)
-(defpthread-ok "scePthreadSetprio" "pthread_setprio" "scePthreadRename" "pthread_rename_np" "pthread_set_name_np"
+(defpthread-ok "scePthreadSetprio" "pthread_setprio"
   "scePthreadSetaffinity" "pthread_setaffinity_np" "scePthreadSetschedparam" "pthread_setschedparam"
   "pthread_setcancelstate" "pthread_setcanceltype" "pthread_testcancel" "pthread_sigmask"
   "scePthreadSetDefaultstacksize")
+;; A thread's name: 32 bytes, its NUL in them ([KYTYPS5] src/kernel/pthread.cpp: Getname of no thread
+;; ESRCH, to NULL EFAULT; Rename of no thread EINVAL, to NULL nothing done). pthread_set_name_np is void.
+(defun thread-live (h)
+  "the thread of handle H when it is one not yet freed, else +MAX-THREADS+"
+  (declare (type u64 h))
+  (let ((i (thread-of-handle h)))
+    (if (or (>= i +max-threads+) (>= i *thr-count*) (= (aref *thr-state* i) +thr-free+)) +max-threads+ i)))
+(defpthread ("scePthreadGetname" nil) (h out)
+  (let ((i (thread-live h)))
+    (cond ((>= i +max-threads+) 3)                                     ; ESRCH
+          ((= out 0) 14)                                               ; EFAULT
+          (t (dotimes (k 32) (mem-write 8 (+ out k) (aref *thr-name* (+ (* i 32) k)))) 0))))
+(defpthread ("scePthreadRename" "pthread_rename_np") (h name)
+  (let ((i (thread-live h)))
+    (cond ((>= i +max-threads+) 22)                                    ; EINVAL
+          (t (unless (= name 0) (thread-name-set i name)) 0))))
+(defhle "libkernel" "pthread_set_name_np" (h name)
+  (let ((i (thread-live h))) (unless (or (>= i +max-threads+) (= name 0)) (thread-name-set i name)) 0))
 (defpthread ("scePthreadGetaffinity" "pthread_getaffinity_np") (h out) (mem-write 64 out #x7F :le) 0)
 (defpthread ("scePthreadGetschedparam" "pthread_getschedparam") (h policy param)
   (mem-write 32 policy 1 :le) (mem-write 32 param 700 :le) 0)

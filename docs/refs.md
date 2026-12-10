@@ -15,6 +15,7 @@
   * [GPU: Qualcomm Adreno (src/isa/adreno)](#gpu-qualcomm-adreno-srcisaadreno)
   * [GPU: Intel i915 (src/isa/i915)](#gpu-intel-i915-srcisai915)
   * [GPU: Arm Mali (src/isa/mali)](#gpu-arm-mali-srcisamali)
+  * [C++ object models (src/core/abi.lisp's :object-model, src/core/rtti.lisp)](#c-object-models-srccoreabilisps-object-model-srccorerttilisp)
   * [RISC-V (src/isa/rv64, the skeleton of docs/isa.md)](#risc-v-srcisarv64-the-skeleton-of-docsisamd)
   * [MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex)](#mips-srcisamips-the-ps1s-r3000a-the-ps2s-r5900-the-n64s-vr4300-and-rsp-the-psps-allegrex)
   * [AArch64 and the Switch's GPUs (src/isa/a64, src/isa/sm53, src/isa/sm86)](#aarch64-and-the-switchs-gpus-srcisaa64-srcisasm53-srcisasm86)
@@ -650,6 +651,11 @@ they belong to.
   landing pad relative to the function and @LPStart (0: none) and its
   action. The Itanium C++ ABI defines the personality routine and landing
   pads but not this layout, which is the compilers'. src/lib/cfi.lisp.
+  Also `/usr/src/contrib/libcxxrt/typeinfo.h` (SHA-256
+  `d34e2fed589228efc4f80929a916d999fac6bc137ef98636defc010cb8407e79`): the type_info classes' members in
+  order (`__type_name`; `__si_class_type_info::__base_type`; `__vmi_class_type_info::__flags`, `__base_count`,
+  `__base_info[]`; `__base_class_type_info::__offset_flags` a `long`, `__offset_shift` 8), which give the
+  offsets of src/core/abi.lisp's :object-model :typeinfo for 4- and 8-byte pointers.
 
 ### GPU: Qualcomm Adreno (src/isa/adreno)
 
@@ -977,6 +983,44 @@ they belong to.
   `context.c`, `csf.c`, `jm.c`, `mem.c`, `device.c`, `props.c`, `kcpu.c`
   (the steps and their order, the version handshake): src/isa/mali's
   models' kbase product ids, and kmd.lisp.
+
+### C++ object models (src/core/abi.lisp's :object-model, src/core/rtti.lisp)
+
+- **[ITANIUMCXX]** CodeSourcery, Compaq, EDG, HP, IBM, Intel, Red Hat, SGI and others. *Itanium C++ ABI*,
+  https://itanium-cxx-abi.github.io/cxx-abi/abi.html (read 2026-12-10; the page carries no revision line, its
+  newest revision-history entry is [160602]; the source is the GitHub repository itanium-cxx-abi/cxx-abi). 2.3.2
+  (a pointer to member function {ptr, adj}: a virtual one's ptr is 1 plus its vtable offset), 2.5.1 and 2.5.2 (the
+  address point; offset to top and the typeinfo pointer before it, the virtual function pointers from it), 2.9.4
+  (RTTI layout: `__class_type_info`, `__si_class_type_info`'s `__base_type`, `__vmi_class_type_info`'s `__flags`
+  0x1 non-diamond repeat and 0x2 diamond shaped, `__base_count`, `__base_info[]` of {`__base_type`,
+  `__offset_flags`}: the offset above `__offset_shift` 8, 0x1 virtual, 0x2 public). The special names `_ZTV`,
+  `_ZTI`, `_ZTS` (5.1) *(unverified: from memory, not in the part read)*.
+- **[CPPABI32]** Arm. *C++ ABI for the Arm Architecture* (IHI 0041 *(unverified: the number from memory)*),
+  `cppabi32/cppabi32.rst` of https://github.com/ARM-software/abi-aa, release 2026Q3 (3 November 2026). 4.2.1: adj
+  holds twice the this adjustment, plus 1 for a virtual function (as Thumb code addresses use every bit of ptr);
+  the other deltas (key function, 4-byte guard variables, `__aeabi_atexit`, `__cxa_vec_ctor` returning void *)
+  change no layout read here.
+- **[CPPABI64]** Arm. *C++ Application Binary Interface Standard for the Arm 64-bit Architecture*,
+  `cppabi64/cppabi64.rst` of the same repository, release 2026Q3 (3 November 2026). 4.2.1: the same adj encoding
+  of a pointer to member function; RTTI and vtables as the generic C++ ABI (3.1).
+- **[CLANG19]** LLVM Project. Clang 19.1.7, as FreeBSD 15.1-RELEASE ships it (`/usr/src/contrib/llvm-project`,
+  Apache-2.0 WITH LLVM-exception), read for facts only: `clang/lib/CodeGen/ItaniumCXXABI.cpp` (SHA-256
+  `e29cf07304ce57f09176ecd700073a867b5de2054e21604d1c38d2a5fe6ae619`: which targets take the Arm member pointer,
+  GenericARM, GenericAArch64, GenericMIPS among them), `clang/lib/CodeGen/CGVTables.cpp`
+  (`b8a53f63e8e2b5ffca18a6abea8a75fdfbff1f8890acac2f93c760f2d7a7c6e2`: `addRelativeComponent`, a relative
+  vtable's 32-bit entries as offsets from the address point, the type_info through an `.rtti_proxy`).
+- **[MSVCRTTI]** The Microsoft C++ RTTI layout, as clang emits it to be compatible with cl.exe: [CLANG19]'s
+  `clang/lib/CodeGen/MicrosoftCXXABI.cpp` (SHA-256 `8a1c605078d4522f5c54582f129aa07bb5055e766d66621d7ac6be2476b712a6`:
+  "MS RTTI Overview"; `getCompleteObjectLocatorType` {signature = 1 when image-relative (64-bit), offset to
+  top, vfptr offset, TypeDescriptor, ClassHierarchyDescriptor, pSelf (64-bit only)}, each reference a 32-bit
+  image-relative offset on 64-bit targets; `getClassHierarchyDescriptorType` {0, flags 1 branching, 2 virtual
+  branching, 4 ambiguous, count, BaseClassArray}; `getBaseClassDescriptorType` {TypeDescriptor, contained
+  bases, mdisp, pdisp, vdisp, attributes (16 virtual, 64 has a hierarchy descriptor), ClassHierarchyDescriptor};
+  the array in depth-first pre-order with the class itself first; the vftable's entry before slot 0 the locator
+  (`VTableAliasIsRequred`); `getTypeDescriptorType` {vftable pointer, spare pointer, name}),
+  `clang/lib/AST/MicrosoftMangle.cpp` (`b49b483f41c5ca934f41e10a7f1996d3318f83a61d6fd9be821af9f8a7102c9d`:
+  `mangleCXXRTTIName`, '.' then the type's mangling: `.?AV`/`.?AU`) and `clang/lib/AST/RecordLayoutBuilder.cpp`
+  (`c0817d8966d2af1d9ba50d628136e47f1d89ebdbb47436d207f4264e8f4c2e16`: "vfptrs are always injected at offset 0").
 
 ### RISC-V (src/isa/rv64, the skeleton of docs/isa.md)
 

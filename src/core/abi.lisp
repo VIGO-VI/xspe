@@ -33,6 +33,51 @@
 ;;;;     :reserved ((ROLE REG) ...)  registers the ABI gives a fixed use (:zero :toc :tls :gp :platform :kernel
 ;;;;                             :assembler :veneer): never a value's)
 ;;;;
+;;;;     :object-model PLIST     the C++ object model (below), nil when the ABI's programs have none known
+;;;;
+;;;; The C++ object model is the ABI's too: where an object keeps its
+;;;; virtual table pointer (vptr), the vtable's layout, how its entries and a
+;;;; function pointer give code, how the type information (RTTI) is linked to
+;;;; the bases, and how the tables are found in a program (by their symbols,
+;;;; else by their shape). src/core/rtti.lisp reads these facts and nothing
+;;;; else: it has no case for an architecture or a compiler. Offsets are in
+;;;; bytes. An :object-model is
+;;;;
+;;;;   :kind :itanium | :msvc    the family of the layout ([ITANIUMCXX] or [MSVCRTTI])
+;;;;   :ref "[CITE]"
+;;;;   :pointer-bytes N          a data pointer's size in the program's objects (the PS3's PPU: 4)
+;;;;   :vptr OFF                 where the vptr of a class's primary vtable sits in its object
+;;;;   :vtable (:slot0 OFF :slot-bytes N ...)  from the address point (the vptr's value): slot 0,
+;;;;                             each slot's size; Itanium :offset-to-top and :typeinfo (and
+;;;;                             :address-point, the address point's offset from the _ZTV symbol);
+;;;;                             MSVC :locator (the Complete Object Locator's pointer)
+;;;;   :entries :absolute | (:relative N)  a slot holds the function pointer, or an N-byte signed
+;;;;                             offset from the address point (relative vtables)
+;;;;   :function-pointer PLIST   how a function pointer gives code: (:kind :address) its value;
+;;;;                             :mode-bit B, bit B selects an instruction set (A32/T32) and is
+;;;;                             not part of the address; (:kind :descriptor :entry OFF :toc OFF
+;;;;                             :word-bytes N) the address of a descriptor whose word at :entry
+;;;;                             is the code and at :toc the TOC (ELFv1's OPD)
+;;;;   :member-pointer PLIST     a pointer to member function {ptr, adj}: :virtual-flag :ptr (ptr's
+;;;;                             low bit set: ptr - 1 is the vtable offset) or :adj (adj's low bit;
+;;;;                             adj >> 1 the this adjustment, ptr the vtable offset)
+;;;;   :typeinfo PLIST           Itanium: the offsets in a type_info object: :name (the _ZTS
+;;;;                             string's pointer), :si-base, :vmi-flags, :vmi-count, :vmi-bases,
+;;;;                             :base-bytes (one __base_class_type_info), :offset-shift and the
+;;;;                             masks of __offset_flags and __flags
+;;;;   :typeinfo-vtables ((KIND SYMBOL) ...)  the vtables of the type_info classes a class's
+;;;;                             type_info is made of (:class, :si, :vmi), by their symbols; with
+;;;;                             no symbols they are found by the shape of the type_infos
+;;;;   :locator, :type-descriptor, :hierarchy, :base-descriptor  MSVC: the offsets in the
+;;;;                             Complete Object Locator, TypeDescriptor, ClassHierarchyDescriptor
+;;;;                             and BaseClassDescriptor; :rva t, their references are 32-bit
+;;;;                             offsets from the image base, which the locator's :self gives
+;;;;   :names (PREFIX ...)       how a class's name in the type information starts (Itanium: the
+;;;;                             mangled <name>'s first characters; MSVC ".?AV", ".?AU")
+;;;;   :symbols PLIST            the symbol prefixes of the vtables and type information
+;;;;   :variants ((NAME . PLIST) ...)  a platform's or a compiler option's differences, as the
+;;;;                             same keys (ABI-OBJECT-MODEL takes one by name)
+;;;;
 ;;;; Only the facts somebody reads are declared; a key an ABI does not
 ;;;; give is nil. Each ABI cites the document it is read from (docs/refs.md).
 ;;;;
@@ -101,6 +146,21 @@
     (remove nil (append (list (abi name :sp) (and (not (abi name :fp-optional)) (abi name :fp)))
                         (mapcar #'second (abi name :reserved)))))
 
+  (defun abi-object-model (name &optional variant)
+    "the C++ object model of ABI NAME (header), its VARIANT's keys over the base ones; nil when the ABI gives
+     none (devirtualisation and :via :vtable off)"
+    (let ((m (abi name :object-model)))
+      (cond ((null m) nil)
+            ((null variant) m)
+            (t (let ((v (assoc variant (getf m :variants) :test #'string-equal)))
+                 (unless v (error "the object model of ~S has no variant ~S (~{~(~A~)~^ ~})" name variant
+                                  (mapcar #'car (getf m :variants))))
+                 (append (cdr v) m))))))
+
+  (defun abi-om (name key &optional variant)
+    "the fact KEY of ABI NAME's object model (VARIANT's where it gives one)"
+    (getf (abi-object-model name variant) key))
+
   (defun abi-of-build ()
     "the guest ABI the build's machine names (its machine.cmake's XSPE_MACHINE_ABI), none when it names none"
     (or (getf (find-model 'build nil) :abi) 'none))
@@ -168,7 +228,27 @@
   :args (:int ("RDI" "RSI" "RDX" "RCX" "R8" "R9")
          :float ("XMM0" "XMM1" "XMM2" "XMM3" "XMM4" "XMM5" "XMM6" "XMM7"))
   :results (:int ("RAX" "RDX") :float ("XMM0" "XMM1"))
-  :callee-saved ("RBX" "RBP" "R12" "R13" "R14" "R15"))
+  :callee-saved ("RBX" "RBP" "R12" "R13" "R14" "R15")
+;; the C++ object model: Itanium's, as clang and GCC give it on x86-64 (the PS4's and the PS5's programs too:
+;; no difference is known there *(unverified: from memory)*)
+  :object-model
+  (:kind :itanium :ref "[ITANIUMCXX] 2.3.2, 2.5, 2.9.4; [LIBCXXRT] typeinfo.h"
+   :pointer-bytes 8 :vptr 0
+   :vtable (:offset-to-top -16 :typeinfo -8 :slot0 0 :slot-bytes 8 :address-point 16)
+   :entries :absolute
+   :function-pointer (:kind :address)
+   :member-pointer (:virtual-flag :ptr)
+   :typeinfo (:name 8 :si-base 16 :vmi-flags 16 :vmi-count 20 :vmi-bases 24 :base-bytes 16 :offset-shift 8
+              :virtual-mask 1 :public-mask 2 :repeat-mask 1 :diamond-mask 2)
+   :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
+                      (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
+                      (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")
+   ;; clang's -fexperimental-relative-c++-abi-vtables (Fuchsia): 32-bit entries from the address point, the
+   ;; type_info through a proxy word ([CLANG19] CGVTables.cpp, addRelativeComponent)
+   :variants ((:relative :vtable (:offset-to-top -8 :typeinfo -4 :slot0 0 :slot-bytes 4 :address-point 8)
+               :entries (:relative 4) :typeinfo-proxy t))))
 
 ;; Microsoft x64: the Xbox Series (xsx) guest, a Windows PE32+ program. One register a position,
 ;; whichever class (the 1st argument RCX or XMM0, the 2nd RDX or XMM1, ...); the caller leaves 32
@@ -181,7 +261,27 @@
   :args (:int ("RCX" "RDX" "R8" "R9")
          :float ("XMM0" "XMM1" "XMM2" "XMM3"))
   :results (:int ("RAX") :float ("XMM0"))
-  :callee-saved ("RBX" "RBP" "RDI" "RSI" "R12" "R13" "R14" "R15"))
+  :callee-saved ("RBX" "RBP" "RDI" "RSI" "R12" "R13" "R14" "R15")
+  ;; MSVC's object model on x64: the vfptr at 0, the vftable's slot -1 the Complete Object Locator's address;
+  ;; the locator, TypeDescriptor, ClassHierarchyDescriptor and BaseClassDescriptors refer to each other by
+  ;; 32-bit offsets from the image base, which the locator gives itself (pSelf) ([MSVCRTTI]: clang's
+  ;; MicrosoftCXXABI.cpp and RecordLayoutBuilder.cpp, [CLANG19]). A virtual function's member pointer is a
+  ;; vcall thunk's address, no flag *(unverified: from memory)*
+  :object-model
+  (:kind :msvc :ref "[MSVCRTTI]"
+   :pointer-bytes 8 :vptr 0
+   :vtable (:locator -8 :slot0 0 :slot-bytes 8)
+   :entries :absolute
+   :function-pointer (:kind :address)
+   :member-pointer (:virtual-flag nil)
+   :locator (:signature 0 :signature-value 1 :offset 4 :cd-offset 8 :type 12 :hierarchy 16 :self 20 :rva t)
+   :type-descriptor (:vtable 0 :name 16)
+   :hierarchy (:attributes 4 :count 8 :array 12 :multiple 1 :virtual 2 :ambiguous 4)
+   :base-descriptor (:type 0 :contained 4 :mdisp 8 :pdisp 12 :vdisp 16 :attributes 20 :hierarchy 24
+                     :virtual 16 :has-hierarchy 64)
+   :names (".?AV" ".?AU")
+   :symbols (:vtable "??_7" :locator "??_R4" :type "??_R0" :hierarchy "??_R3" :base-array "??_R2"
+             :base "??_R1")))
 
 ;; System V i386 (cdecl): the IA-32 host
 (defabi sysv-i386 :isa i386 :ref "[I386PSABI] \"Function Calling Sequence\""
@@ -190,7 +290,22 @@
   :fp "EBP" :fp-optional t :link :stack
   :args (:int ())
   :results (:int ("EAX" "EDX"))
-  :callee-saved ("EBX" "EBP" "ESI" "EDI"))
+  :callee-saved ("EBX" "EBP" "ESI" "EDI")
+;; Itanium with 4-byte pointers ([ITANIUMCXX]; __offset_flags is a long: 4 bytes)
+  :object-model
+  (:kind :itanium :ref "[ITANIUMCXX] 2.3.2, 2.5, 2.9.4; [LIBCXXRT] typeinfo.h"
+   :pointer-bytes 4 :vptr 0
+   :vtable (:offset-to-top -8 :typeinfo -4 :slot0 0 :slot-bytes 4 :address-point 8)
+   :entries :absolute
+   :function-pointer (:kind :address)
+   :member-pointer (:virtual-flag :ptr)
+   :typeinfo (:name 4 :si-base 8 :vmi-flags 8 :vmi-count 12 :vmi-bases 16 :base-bytes 8 :offset-shift 8
+              :virtual-mask 1 :public-mask 2 :repeat-mask 1 :diamond-mask 2)
+   :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
+                      (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
+                      (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")))
 
 ;; AAPCS64: the Switch (horizon) guest and the A64 host. X29 is the frame record's, X30 the link (both the
 ;; frame's, kept by its record, not by a callee as a value); X16/X17 a veneer's; X18 the platform's
@@ -202,7 +317,28 @@
          :float ("V0" "V1" "V2" "V3" "V4" "V5" "V6" "V7"))
   :results (:int ("X0" "X1") :float ("V0" "V1"))
   :callee-saved ("X19" "X20" "X21" "X22" "X23" "X24" "X25" "X26" "X27" "X28")
-  :reserved ((:veneer "X16") (:veneer "X17") (:platform "X18")))
+  :reserved ((:veneer "X16") (:veneer "X17") (:platform "X18"))
+;; Itanium with the Arm 64-bit C++ ABI's pointer to member function: the virtual flag in adj's low bit, as code
+;; addresses use every bit of ptr ([CPPABI64] 4.2.1; clang's GenericAArch64, [CLANG19] ItaniumCXXABI.cpp). The
+;; Switch's programs (clang) take it as is
+  :object-model
+  (:kind :itanium :ref "[ITANIUMCXX] 2.3.2, 2.5, 2.9.4; [CPPABI64] 4.2.1; [LIBCXXRT] typeinfo.h"
+   :pointer-bytes 8 :vptr 0
+   :vtable (:offset-to-top -16 :typeinfo -8 :slot0 0 :slot-bytes 8 :address-point 16)
+   :entries :absolute
+   :function-pointer (:kind :address)
+   :member-pointer (:virtual-flag :adj)
+   :typeinfo (:name 8 :si-base 16 :vmi-flags 16 :vmi-count 20 :vmi-bases 24 :base-bytes 16 :offset-shift 8
+              :virtual-mask 1 :public-mask 2 :repeat-mask 1 :diamond-mask 2)
+   :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
+                      (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
+                      (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")
+   ;; clang's -fexperimental-relative-c++-abi-vtables (Fuchsia): 32-bit entries from the address point, the
+   ;; type_info through a proxy word ([CLANG19] CGVTables.cpp, addRelativeComponent)
+   :variants ((:relative :vtable (:offset-to-top -8 :typeinfo -4 :slot0 0 :slot-bytes 4 :address-point 8)
+               :entries (:relative 4) :typeinfo-proxy t))))
 
 ;; the MIPS o32 convention: the PS1's (PsyQ's compiler) and the N64's (libultra's) programs. $26/$27 (k0, k1)
 ;; are the kernel's, $1 (at) the assembler's, $28 (gp) the small data's base
@@ -216,7 +352,11 @@
   :args (:int ("R4" "R5" "R6" "R7") :float ("F12" "F13" "F14" "F15"))
   :results (:int ("R2" "R3") :float ("F0" "F1" "F2" "F3"))
   :callee-saved ("R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R30")
-  :reserved ((:zero "R0") (:assembler "R1") (:kernel "R26") (:kernel "R27") (:gp "R28")))
+  :reserved ((:zero "R0") (:assembler "R1") (:kernel "R26") (:kernel "R27") (:gp "R28"))
+  ;; no C++ object model: the PS1's and the N64's programs are C (PsyQ, libultra), and the C++ of the MIPS
+  ;; consoles' older SDKs (g++ 2.x: the vptr after the first class's members, thunk or {delta, index, pfn}
+  ;; vtable entries) is not described from a source yet (docs/todo.md, "Shared hooks")
+  :object-model nil)
 
 ;; the 64-bit PowerPC ELF ABI as the PS3's PPU programs use it (src/sys/ps3/lv2/abi.lisp); the link is LR, a
 ;; special register
@@ -229,7 +369,31 @@
   :results (:int ("R3") :float ("F1"))
   :callee-saved ("R14" "R15" "R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R24" "R25" "R26" "R27" "R28"
                  "R29" "R30" "R31")
-  :reserved ((:toc "R2") (:tls "R13")))
+  :reserved ((:toc "R2") (:tls "R13"))
+;; Itanium as the PS3's PPU programs have it: 4-byte pointers (the lv2 ABI's 32-bit addresses), and a
+;; function pointer (a vtable's slot too) the address of an 8-byte OPD, the entry then the TOC, two words
+;; ([PPC64ELF] 3.2.5 "Function Descriptors" for the descriptor; its 32-bit form on the PS3 *(unverified: from
+;; memory)*, src/sys/ps3/lv2/abi.lisp reads OPDs so)
+  :object-model
+  (:kind :itanium :ref "[ITANIUMCXX] 2.3.2, 2.5, 2.9.4; [PPC64ELF] 3.2.5; [LIBCXXRT] typeinfo.h"
+   :pointer-bytes 4 :vptr 0
+   :vtable (:offset-to-top -8 :typeinfo -4 :slot0 0 :slot-bytes 4 :address-point 8)
+   :entries :absolute
+   :function-pointer (:kind :descriptor :entry 0 :toc 4 :word-bytes 4)
+   :member-pointer (:virtual-flag :ptr)
+   :typeinfo (:name 4 :si-base 8 :vmi-flags 8 :vmi-count 12 :vmi-bases 16 :base-bytes 8 :offset-shift 8
+              :virtual-mask 1 :public-mask 2 :repeat-mask 1 :diamond-mask 2)
+   :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
+                      (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
+                      (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")
+   ;; the 64-bit ELFv1 program: 8-byte pointers, a 24-byte OPD (entry, TOC, environment)
+   :variants ((:lp64 :pointer-bytes 8
+               :vtable (:offset-to-top -16 :typeinfo -8 :slot0 0 :slot-bytes 8 :address-point 16)
+               :function-pointer (:kind :descriptor :entry 0 :toc 8 :word-bytes 8)
+               :typeinfo (:name 8 :si-base 16 :vmi-flags 16 :vmi-count 20 :vmi-bases 24 :base-bytes 16
+                          :offset-shift 8 :virtual-mask 1 :public-mask 2 :repeat-mask 1 :diamond-mask 2)))))
 
 ;; AAPCS32 (the base standard, the VFP variant's float registers): the Vita's and the 3DS's programs. It names no
 ;; frame pointer (R11 in A32 code and R7 in T32 code are compilers' conventions)
@@ -243,4 +407,22 @@
   :float-bits 32
   :results (:int ("R0" "R1") :float ("S0" "S1" "S2" "S3"))
   :callee-saved ("R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11")
-  :reserved ((:platform "R9")))
+  :reserved ((:platform "R9"))
+;; Itanium with the Arm C++ ABI's deltas ([CPPABI32]): the pointer to member function's virtual flag in adj's
+;; low bit (4.2.1), as a T32 function's address has bit 0 set (a function pointer's bit 0 selects T32: [AAPCS32]
+;; 5.6, interworking *(unverified: from memory)*); the key function, guard variables and __aeabi_atexit differ
+;; too, which no reader here needs. The Vita's (SN/clang) and the 3DS's (armcc) programs
+  :object-model
+  (:kind :itanium :ref "[ITANIUMCXX] 2.3.2, 2.5, 2.9.4; [CPPABI32] 4.2.1; [LIBCXXRT] typeinfo.h"
+   :pointer-bytes 4 :vptr 0
+   :vtable (:offset-to-top -8 :typeinfo -4 :slot0 0 :slot-bytes 4 :address-point 8)
+   :entries :absolute
+   :function-pointer (:kind :address :mode-bit 0)
+   :member-pointer (:virtual-flag :adj)
+   :typeinfo (:name 4 :si-base 8 :vmi-flags 8 :vmi-count 12 :vmi-bases 16 :base-bytes 8 :offset-shift 8
+              :virtual-mask 1 :public-mask 2 :repeat-mask 1 :diamond-mask 2)
+   :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
+                      (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
+                      (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")))

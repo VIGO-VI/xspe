@@ -33,7 +33,7 @@ adds, changes or drops a relaxation.
 |---|---|---|---|---|
 | Code is read and execute only | PS4/PS5, Switch/Switch 2 (W^X systems), the PPU | no code-write checks, no invalidation, AOT code kept for the whole run | JIT mappings go to the JIT path; a write into translated code is not seen | in place (PPU: no invalidation, rec.md "The code cache"); AOT: in progress |
 | Read-only data is immutable | the same | loads from it are constants: pointer chasing, GOT/PLT and vtable targets, devirtualisation | a guest that makes such pages writable (mprotect) must drop the facts | in progress (sce-hooks) |
-| The guest stack is always ours | newer consoles (PS4/PS5, Switch/Switch 2: the stack pointer is a plain pointer) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside the known stacks falls back to generic accesses (checked) | in progress (ehframe-leaf) |
+| The guest stack is always ours | newer consoles (PS4/PS5, Switch/Switch 2: the stack pointer is a plain pointer) and the PS1 (sp checked to stay in main RAM) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside the known stacks falls back to generic accesses (checked) | in progress (ehframe-leaf) |
 | Function entries are function starts | vtable slots, CFI ranges, symbols | a slot maps straight to its recompiled entry | a slot into a split function falls back to the lookup (checked) | in progress (sce-hooks) |
 | The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
@@ -101,8 +101,14 @@ register holding the host address of `sp`: each access at a fixed offset from `s
 moves it along, any other write to `sp` checks it is still in main RAM, and a failed check falls back to generic
 stack accesses for good.
 
-**Not relaxed** on the older consoles, whose stacks can be anywhere in a memory the bus decodes (scratchpads,
-mirrors): the stack pointer goes through the bus there, unless a check like xps1emu's guards it.
+**The PS1 too**, as xps1emu does it: its programs keep `sp` in main RAM (PsyQ's ABI, 8-byte aligned), so `sp` is
+addressed directly as host memory (main RAM's host base plus `sp`'s offset in its 2 MiB), each access at an offset
+from it one host move; `addiu sp, sp, n` moves it, any other write to `sp` checks that it is still in main RAM and
+aligned, and a failed check (a stack in the scratchpad) makes the code fall back to generic stack accesses for good.
+Stores through `sp` still tell the code table (a write into code drops its blocks, rec.md), as every RAM store does.
+
+**Not relaxed** on the other older consoles until each gets the same check: their stacks can be anywhere a bus
+decodes (scratchpads, mirrors), so the stack pointer goes through the bus there.
 
 **Not yet.** Eliding non-leaf frames: that needs to know which arguments and which part of the stack a callee reads.
 

@@ -10,6 +10,12 @@
 (defun hle-state-reset ()
   (xmem-reset)
   (xgr-reset)
+  (xtask-reset)
+  (xsys-reset)
+  nil)
+
+(defun hle-slice ()
+  (xgr-pump)
   nil)
 
 (defun hle-loaded ()

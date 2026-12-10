@@ -34,6 +34,14 @@
  *              freed; a commit of the second granule (MEM_COMMIT, XMemFlags 3); the reservation
  *              released (MEM_FREE); XMemTransferMemory lowers the title's limit by 2 MiB;
  *              no tools memory; the default allocator's large and small blocks.
+ *   xtask.exe: a Manual queue's callback runs when dispatched (and only then), a delayed one when
+ *              its time comes; a bad port is E_INVALIDARG; a terminate with WAIT delivers what is
+ *              queued canceled, a submit after it is E_ABORT; an Immediate queue runs it in the
+ *              submit; the process's queue runs it after the submit; XAsyncRun's work and completion
+ *              routine; a provider's Begin, E_PENDING, one schedule (a second is E_UNEXPECTED), its
+ *              DoWork when its Manual queue is dispatched, its Cleanup; the offline user (added,
+ *              its local id, its gamertag and a small buffer); the device type, the analytics
+ *              version, the sandbox, the locale, the title id's E_POINTER.
  *
  * usage: mkxsx DIR
  */
@@ -74,8 +82,6 @@ static void lea(int r, uint32_t rva) { rex(r, 0); b1(0x8D); b1(0x05 | (r & 7) <<
 static void ld(int r, uint32_t rva) { rex(r, 0); b1(0x8B); b1(0x05 | (r & 7) << 3); d32(rva - (pc + 4)); }
 /* mov [rip + rva], r */
 static void st(uint32_t rva, int r) { rex(r, 0); b1(0x89); b1(0x05 | (r & 7) << 3); d32(rva - (pc + 4)); }
-/* mov dst, src */
-static void mov(int dst, int src) { rex(src, dst); b1(0x89); b1(0xC0 | (src & 7) << 3 | (dst & 7)); }
 /* add r, imm32 */
 static void addi(int r, uint32_t v) { rex(0, r); b1(0x81); b1(0xC0 | (r & 7)); d32(v); }
 /* cmp rax, imm32 (sign-extended) */
@@ -94,6 +100,8 @@ static void stx(void) { put("\x48\x89\x08", 3); }
 static void arg5(uint32_t v) { put("\x48\xC7\x44\x24\x20", 5); d32(v); }
 /* movzx eax, al */
 static void bool_eax(void) { put("\x0F\xB6\xC0", 3); }
+/* return CODE unless eax equals V */
+static void want32(uint32_t v, uint32_t code) { b1(0x3D); d32(v); unless(JZ, code); }
 /* return CODE unless rax equals V (imm32, sign-extended) */
 static void want(uint32_t v, uint32_t code) { cmpi(v); unless(JZ, code); }
 /* call the import slot with up to four integer arguments */
@@ -366,11 +374,139 @@ static int xvirt(const char *dir)
     return save(dir, "xvirt.exe");
 }
 
+static int xtask(const char *dir)
+{
+    struct imp imps[] = {
+        { "xgameruntime.dll", "XTaskQueueCreate", 0, 0 },
+        { "xgameruntime.dll", "XTaskQueueSubmitCallback", 0, 0 },
+        { "xgameruntime.dll", "XTaskQueueSubmitDelayedCallback", 0, 0 },
+        { "xgameruntime.dll", "XTaskQueueDispatch", 0, 0 },
+        { "xgameruntime.dll", "XTaskQueueTerminate", 0, 0 },
+        { "xgameruntime.dll", "XTaskQueueIsTerminated", 0, 0 },
+        { "xgameruntime.dll", "XTaskQueueCloseHandle", 0, 0 },
+        { "xgameruntime.dll", "XTaskQueueGetCurrentProcessTaskQueue", 0, 0 },
+        { "xgameruntime.dll", "XAsyncRun", 0, 0 },
+        { "xgameruntime.dll", "XAsyncGetStatus", 0, 0 },
+        { "xgameruntime.dll", "XAsyncBegin", 0, 0 },
+        { "xgameruntime.dll", "XAsyncSchedule", 0, 0 },
+        { "xgameruntime.dll", "XUserAddAsync", 0, 0 },
+        { "xgameruntime.dll", "XUserAddResult", 0, 0 },
+        { "xgameruntime.dll", "XUserGetLocalId", 0, 0 },
+        { "xgameruntime.dll", "XUserGetGamertag", 0, 0 },
+        { "xgameruntime.dll", "XUserCloseHandle", 0, 0 },
+        { "xgameruntime.dll", "XSystemGetDeviceType", 0, 0 },
+        { "xgameruntime.dll", "XSystemGetAnalyticsInfo", 0, 0 },
+        { "xgameruntime.dll", "XSystemGetXboxLiveSandboxId", 0, 0 },
+        { "xgameruntime.dll", "XPackageGetUserLocale", 0, 0 },
+        { "xgameruntime.dll", "XGameGetXboxTitleId", 0, 0 },
+    };
+    enum { CREATE, SUBMIT, DELAYED, DISPATCH, TERMINATE, ISTERM, CLOSE, PROCQ, RUN, STATUS, BEGIN, SCHEDULE,
+           UADD, URESULT, ULOCALID, UGAMERTAG, UCLOSE, DEVTYPE, ANALYTICS, SANDBOX, LOCALE, TITLEID, NIMP };
+    /* .data: Q a queue, C1 the callback's count and canceled flag, B1 B2 B3 XAsyncBlocks, PC the
+       provider's count of each operation, WC the work function's and the completion routine's counts,
+       U a user, BUF a buffer, USED its size */
+    const uint32_t Q = 0x3100, C1 = 0x3200, B1 = 0x3300, PC = 0x3400, WC = 0x3500, B2 = 0x3600,
+                   B3 = 0x3700, U = 0x3800, BUF = 0x3900, USED = 0x39F0;
+    /* the guest functions the HLE calls */
+    const uint32_t CBA = 0x1F00, WORK = 0x1F20, DONE = 0x1F40, PROVIDER = 0x1F60;
+    headers();
+    imports(imps, NIMP);
+    relocs();
+    pc = CBA;                                     /* (ctx, canceled): [ctx] + 1, [ctx + 8] canceled */
+    put("\x48\xFF\x01\x48\x89\x51\x08\xC3", 8);
+    pc = WORK;                                    /* (block): [block.context] + 1; S_OK */
+    put("\x48\x8B\x41\x08\x48\xFF\x00\x31\xC0\xC3", 10);
+    pc = DONE;                                    /* (block): [block.context + 8] + 1 */
+    put("\x48\x8B\x41\x08\x48\xFF\x40\x08\xC3", 9);
+    pc = PROVIDER;                                /* (op, data): [data.context + 8 op] + 1; S_OK */
+    put("\x48\x8B\x42\x18\x48\xFF\x04\xC8\x31\xC0\xC3", 11);
+    pc = 0x1000;
+    put("\x48\x83\xEC\x28", 4);
+    /* a Manual queue: a callback runs when dispatched */
+    movi(RCX, 0); movi(RDX, 0); lea(R8, Q); call_slot(imps[CREATE].slot); want32(0, 1);
+    ld(RCX, Q); movi(RDX, 0); lea(R8, C1); lea(R9, CBA); call_slot(imps[SUBMIT].slot); want32(0, 2);
+    ld(RAX, C1); want(0, 3);
+    ld(RCX, Q); movi(RDX, 0); movi(R8, 0); call_slot(imps[DISPATCH].slot); bool_eax(); want(1, 4);
+    ld(RAX, C1); want(1, 5);
+    ld(RCX, Q); movi(RDX, 0); movi(R8, 0); call_slot(imps[DISPATCH].slot); bool_eax(); want(0, 6);
+    /* a delayed one: not due at once, due within 100 ms */
+    lea(RAX, CBA); put("\x48\x89\x44\x24\x20", 5);   /* the 5th argument */
+    ld(RCX, Q); movi(RDX, 0); movi(R8, 50); lea(R9, C1); call_slot(imps[DELAYED].slot);
+    ld(RCX, Q); movi(RDX, 0); movi(R8, 0); call_slot(imps[DISPATCH].slot); bool_eax(); want(0, 7);
+    ld(RCX, Q); movi(RDX, 0); movi(R8, 100); call_slot(imps[DISPATCH].slot); bool_eax(); want(1, 8);
+    ld(RAX, C1); want(2, 9);
+    ld(RCX, Q); movi(RDX, 2); lea(R8, C1); lea(R9, CBA); call_slot(imps[SUBMIT].slot); want32(0x80070057, 10);
+    /* terminated with WAIT: the queued callback delivered canceled; no submit after */
+    ld(RCX, Q); movi(RDX, 0); lea(R8, C1); lea(R9, CBA); call_slot(imps[SUBMIT].slot);
+    ld(RCX, Q); movi(RDX, 1); movi(R8, 0); movi(R9, 0); call_slot(imps[TERMINATE].slot); want32(0, 11);
+    ld(RAX, C1); want(3, 12);
+    lea(RAX, C1); ldx(8); want(1, 13);
+    ld(RCX, Q); movi(RDX, 0); lea(R8, C1); lea(R9, CBA); call_slot(imps[SUBMIT].slot); want32(0x80004004, 14);
+    ld(RCX, Q); call_slot(imps[ISTERM].slot); bool_eax(); want(1, 15);
+    ld(RCX, Q); call_slot(imps[CLOSE].slot);
+    /* an Immediate queue runs it in the submit */
+    movi(RCX, 3); movi(RDX, 3); lea(R8, Q); call_slot(imps[CREATE].slot);
+    ld(RCX, Q); movi(RDX, 0); lea(R8, C1); lea(R9, CBA); call_slot(imps[SUBMIT].slot);
+    ld(RAX, C1); want(4, 16);
+    ld(RCX, Q); call_slot(imps[CLOSE].slot);
+    /* the process's queue: thread-pool ports, run by the HLE */
+    lea(RCX, Q); call_slot(imps[PROCQ].slot); bool_eax(); want(1, 17);
+    ld(RCX, Q); movi(RDX, 0); lea(R8, C1); lea(R9, CBA); call_slot(imps[SUBMIT].slot);
+    ld(RAX, C1); want(5, 18);
+    ld(RCX, Q); call_slot(imps[CLOSE].slot);
+    /* XAsyncRun on the process's queue: the work, then the completion routine */
+    lea(RAX, WC); st(B1 + 8, RAX); lea(RAX, DONE); st(B1 + 16, RAX);
+    lea(RCX, B1); lea(RDX, WORK); call_slot(imps[RUN].slot); want32(0, 19);
+    lea(RCX, B1); movi(RDX, 1); call_slot(imps[STATUS].slot); want32(0, 20);
+    ld(RAX, WC); want(1, 21);
+    lea(RAX, WC); ldx(8); want(1, 22);
+    /* a provider on a Manual queue: Begin, pending, scheduled once, DoWork when dispatched, Cleanup */
+    movi(RCX, 0); movi(RDX, 0); lea(R8, Q); call_slot(imps[CREATE].slot);
+    ld(RAX, Q); st(B2, RAX);
+    lea(RAX, PROVIDER); put("\x48\x89\x44\x24\x20", 5);
+    lea(RCX, B2); lea(RDX, PC); movi(R8, 0x99); movi(R9, 0); call_slot(imps[BEGIN].slot); want32(0, 23);
+    ld(RAX, PC); want(1, 24);
+    lea(RCX, B2); movi(RDX, 0); call_slot(imps[STATUS].slot); want32(0x8000000A, 25);
+    lea(RCX, B2); movi(RDX, 0); call_slot(imps[SCHEDULE].slot); want32(0, 26);
+    lea(RCX, B2); movi(RDX, 0); call_slot(imps[SCHEDULE].slot); want32(0x8000FFFF, 27);
+    ld(RCX, Q); movi(RDX, 0); movi(R8, 0); call_slot(imps[DISPATCH].slot); bool_eax(); want(1, 28);
+    lea(RAX, PC); ldx(8); want(1, 29);
+    lea(RAX, PC); ldx(32); want(1, 30);
+    lea(RCX, B2); movi(RDX, 0); call_slot(imps[STATUS].slot); want32(0, 31);
+    ld(RCX, Q); call_slot(imps[CLOSE].slot);
+    /* the offline user */
+    movi(RCX, 0); lea(RDX, B3); call_slot(imps[UADD].slot); want32(0, 32);
+    lea(RCX, B3); lea(RDX, U); call_slot(imps[URESULT].slot); want32(0, 33);
+    ld(RAX, U); put("\x48\x85\xC0", 3); unless(JNZ, 34);
+    ld(RCX, U); lea(RDX, U + 8); call_slot(imps[ULOCALID].slot); want32(0, 35);
+    ld(RAX, U + 8); want(1, 36);
+    lea(RAX, USED); put("\x48\x89\x44\x24\x20", 5);
+    ld(RCX, U); movi(RDX, 0); movi(R8, 16); lea(R9, BUF); call_slot(imps[UGAMERTAG].slot); want32(0, 37);
+    ld(RAX, USED); want(5, 38);
+    lea(RAX, USED); put("\x48\x89\x44\x24\x20", 5);
+    ld(RCX, U); movi(RDX, 0); movi(R8, 2); lea(R9, BUF); call_slot(imps[UGAMERTAG].slot); want32(0x8007007A, 39);
+    ld(RCX, U); call_slot(imps[UCLOSE].slot);
+    /* the system, the package, the title */
+    call_slot(imps[DEVTYPE].slot); want32(7, 40);
+    lea(RCX, BUF); call_slot(imps[ANALYTICS].slot); lea(RCX, BUF); cmpr(RCX); unless(JZ, 41);
+    lea(RAX, BUF); ldx32(0); want(10, 42);
+    movi(RCX, 16); lea(RDX, BUF); lea(R8, USED); call_slot(imps[SANDBOX].slot); want32(0, 43);
+    ld(RAX, USED); want(7, 44);
+    movi(RCX, 16); lea(RDX, BUF); call_slot(imps[LOCALE].slot); want32(0, 45);
+    movi(RCX, 0); call_slot(imps[TITLEID].slot); want32(0x80004003, 46);
+    finish();
+    if (pc > CBA) {
+        fprintf(stderr, "mkxsx: xtask.exe's code runs into its callbacks\n");
+        return 1;
+    }
+    return save(dir, "xtask.exe");
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
         fprintf(stderr, "usage: mkxsx DIR\n");
         return 2;
     }
-    return xload(argv[1]) | xmem(argv[1]) | xvirt(argv[1]);
+    return xload(argv[1]) | xmem(argv[1]) | xvirt(argv[1]) | xtask(argv[1]);
 }

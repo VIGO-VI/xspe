@@ -114,7 +114,7 @@
 (declaim (type u32 *hle-todo-calls* *hle-unknown-calls*))
 (defparameter *hle-todo-calls* 0)
 (defparameter *hle-unknown-calls* 0)
-(declaim (notinline hle-resolve hle-dll-p hle-call hle-name hle-boot hle-loaded))
+(declaim (notinline hle-resolve hle-dll-p hle-call hle-name hle-boot hle-loaded hle-slice))
 (defun hle-resolve (key)
   "the HLE function's index for the import KEY, -1 when the HLE has none"
   (declare (type u64 key) (ignorable key))
@@ -134,6 +134,9 @@
   nil)
 (defun hle-loaded ()
   "a save state was loaded: what the HLE keeps outside guest memory's bytes made again (XMem's aliases)"
+  nil)
+(defun hle-slice ()
+  "between two slices of the run: the HLE's own work that is due (the task queues' thread-pool callbacks)"
   nil)
 
 ;;; ---- the headers ([PECOFF]) -----------------------------------------------------------------

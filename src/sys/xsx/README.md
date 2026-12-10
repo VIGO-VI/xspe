@@ -13,7 +13,7 @@ Run: `build-xsx/kit.xsx.x86.hle --no-gpu IMAGE.exe`.
 | `machine.cmake` | the guest `x86`; the base `src/sys/x64` (the shared x86-64 CPU area) with `params.lisp`; the HLE area `hle` |
 | `params.lisp` | the shared area's parameters: the Windows x64 ABI (`:win64`, [MSX64ABI]), the thunks at `10000h` |
 | `package.lisp` | `SYS.XSX` |
-| `layout.lisp` | the memory map in the core's flat 4 GiB (images, stacks, TEBs, the XMem heap and ranges) |
+| `layout.lisp` | the memory map in the core's flat 4 GiB (images, stacks, TEBs, the HLE's objects, the XMem heap, store and range) |
 | `pe.lisp` | the PE32+ loader ([PECOFF]): map, rebase, imports by name and ordinal, delay-load imports, API-set names, the DLLs a title ships, TLS, `.pdata` kept |
 | `boot.lisp` | the main thread (TEB, GS, TLS slots), TLS callbacks, DllMain, the entry; the thunks (exit, HLE, unknown) |
 | `main.lisp` | the machine as a program: the run interface's hooks |
@@ -21,6 +21,8 @@ Run: `build-xsx/kit.xsx.x86.hle --no-gpu IMAGE.exe`.
 | `hle/hle.lisp` | `defxhle`, `defxhle-todo`, `defxdll`, the dispatch (`define-xsx-dispatch`) |
 | `hle/xmem.lisp` | XMemAlloc/Free, the default allocator (a heap over src/lib/arena.lisp), the allocation hooks; XMemVirtualAlloc/Free/Query; the physical pages (allocate, map, map scatter, unmap, free: aliases of a store, `host-fmem-alias`); the working set statistics, XMemTransferMemory, XMemGetPageSize |
 | `hle/xgr.lisp` | XGameRuntimeInitialize(WithOptions), Uninitialize, IsFeatureAvailable |
+| `hle/xtask.lisp` | XTaskQueue (the four dispatch modes, delays, composite queues, termination, monitors, the process's queue) and XAsync (providers in guest code, XAsyncRun, the HLE's own operations), deterministic on the machine's thread |
+| `hle/xsys.lisp` | XSystem, XPackageGetUserLocale, XGameGetXboxTitleId, XThread, XUser offline (one local user) |
 
 ## Writing an HLE function
 
@@ -50,6 +52,14 @@ XMem 6), xmem.dll 4 (XMemAlloc, XMemFree, XMemAllocDefault, XMemFreeDefault); th
   apart; a 2 MiB or 4 MiB page is a run of granules. XMemVirtualQuery outside the range says
   committed read-write memory (images, stacks, the heap) of 4 KiB.
 - The physical pages are a 768 MiB store; the console's 13.5 GiB are what the statistics say.
+- XTaskQueue's thread-pool callbacks run on the one thread: at the end of the HLE call that
+  made them due, or between two slices of the run (a million instructions); time is the
+  instructions run (a million a millisecond), and a wait with only a delayed callback left moves
+  it on. A wait runs what it waits for itself, from a Manual port too. Waiters (Win32 wait
+  handles) are E_NOT_SUPPORTED. At most 32 queues, 256 queued callbacks, 64 operations.
+- XUser is offline: one local user; its xuid, gamertag ("xspe"), the device and console ids,
+  the versions (10.0.0.0), the locale ("en-US") and the title id (58535045h) are ours. The
+  table has one XPackage function (XPackageGetUserLocale).
 - Not yet: XMemAllocatePhysical, XMemMapVirtual and the other functions Blackwall's runtime adds
   (stubs); threads; the unwinder over `.pdata`; the GPU (D3D12 as the `dx12*` pairs,
   `src/isa/dx12/README.md`).
@@ -59,5 +69,5 @@ XMem 6), xmem.dll 4 (XMemAlloc, XMemFree, XMemAllocDefault, XMemFreeDefault); th
 ## Tests
 
 `tests/sys/xsx`: `mkxsx.c` writes PE32+ images of our own (no console's, game's or
-Microsoft's file); `xsx_load`, `xsx_xmem` and `xsx_xmem_virtual` run them, and their exit code says that every
+Microsoft's file); `xsx_load`, `xsx_xmem`, `xsx_xmem_virtual` and `xsx_taskqueue` run them, and their exit code says that every
 check passed.

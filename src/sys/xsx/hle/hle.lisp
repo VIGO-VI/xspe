@@ -221,6 +221,7 @@
                ,@(mapcar (lambda (d) `(,(xh-index d) (,(xh-body d))))
                          (remove-if-not #'xh-body defs))
                (otherwise nil)))
+         (hle-after-call)
          nil)
        (defun hle-write-calls ()
          (dotimes (i hle-function-count)

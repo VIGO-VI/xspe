@@ -7,6 +7,8 @@
 #   relocation of a pointer
 # - xsx_xmem: XMemSetAllocationHooks and XMemGetAllocationHooks (their errors), the default allocator
 #   called through the pointers they give, a freed block given again
+# - xsx_taskqueue: XTaskQueue's dispatch modes, delays, termination and the process's queue; XAsyncRun,
+#   XAsyncBegin with a provider of the program's; XUser offline; XSystem, XPackage, the title id
 # - xsx_xmem_virtual: XMemVirtualAlloc, Query and Free; the physical pages allocated, mapped (twice: an
 #   alias), unmapped, freed; the working set statistics; XMemTransferMemory; the default allocator's blocks
 if(XSPE_MACHINE STREQUAL "xsx" AND TARGET ${XSPE_PREFIX})
@@ -28,4 +30,10 @@ if(XSPE_MACHINE STREQUAL "xsx" AND TARGET ${XSPE_PREFIX})
             "-DWANT=imports: 0 from modules, 14 HLE, 0 unknown;hle todo calls 0, unknown calls 0"
             -P ${CMAKE_CURRENT_LIST_DIR}/load.cmake)
     set_tests_properties(xsx_xmem_virtual PROPERTIES TIMEOUT 120)
+    add_test(NAME xsx_taskqueue
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DSRC=${CMAKE_CURRENT_LIST_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xsx_taskqueue -DNAME=xtask.exe
+            "-DWANT=imports: 0 from modules, 22 HLE, 0 unknown;hle todo calls 0, unknown calls 0"
+            -P ${CMAKE_CURRENT_LIST_DIR}/load.cmake)
+    set_tests_properties(xsx_taskqueue PROPERTIES TIMEOUT 120)
 endif()

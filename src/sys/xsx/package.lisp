@@ -12,9 +12,9 @@
   (:export
     ;; the memory map (layout.lisp)
     #:+image-base+ #:+image-end+ #:+stack-base+ #:+stack-end+ #:+teb-base+ #:+kdata-base+ #:+kdata-end+
-    #:+heap-base+ #:+heap-end+ #:+virt-base+ #:+virt-end+ #:+phys-base+ #:+phys-end+
+    #:+hobj-base+ #:+hobj-end+ #:+heap-base+ #:+heap-end+ #:+virt-base+ #:+virt-end+ #:+phys-base+ #:+phys-end+
     ;; the loader (pe.lisp) and the start (boot.lisp)
     #:pe-load #:pe-reset #:*mod-count* #:*mod-base* #:*mod-size* #:*mod-entry* #:*mod-exc* #:*mod-exc-size*
     #:*link-hle* #:*link-module* #:*link-unknown* #:*unk-count* #:*hle-unknown-calls* #:*hle-todo-calls*
-    #:xsx-load-title #:xsx-start #:hle-call #:hle-name #:hle-resolve #:hle-dll-p #:hle-boot #:hle-loaded #:+hle-max+
+    #:xsx-load-title #:xsx-start #:hle-call #:hle-name #:hle-resolve #:hle-dll-p #:hle-boot #:hle-loaded #:hle-slice #:+hle-max+
     #:name-hash #:dll-hash #:+exit-thunk+))

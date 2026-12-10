@@ -131,7 +131,8 @@
 (defhle "libSceVideodec2" "#UvtA3FAiF4Y" :ret :i32 :args ((queue :u64)) (if (= queue 0) +vd2-error-compute-queue-id+ 0))
 
 ;; QueryDecoderMemoryInfo (config memory)
-(defhle "libSceVideodec2" "#qqMCwlULR+E" :ret :i32 :args ((cfg :addr) (mem :addr))
+(defun vd2-query (cfg mem)
+  (declare (type u64 cfg mem))
   (cond ((or (= cfg 0) (= mem 0)) +vd2-error-argument-pointer+)
         ((or (/= (mem-read 64 cfg :le) 72) (/= (mem-read 64 mem :le) 72)) +vd2-error-struct-size+)
         (t (let ((r (vd2-check-config cfg nil)))
@@ -145,7 +146,8 @@
              r))))
 
 ;; CreateDecoder (config memory *decoder)
-(defhle "libSceVideodec2" "#CNNRoRYd8XI" :ret :i32 :args ((cfg :addr) (mem :addr) (dec :addr))
+(defun vd2-create (cfg mem dec)
+  (declare (type u64 cfg mem dec))
   (cond ((or (= cfg 0) (= mem 0) (= dec 0)) +vd2-error-argument-pointer+)
         ((or (/= (mem-read 64 cfg :le) 72) (/= (mem-read 64 mem :le) 72)) +vd2-error-struct-size+)
         (t (let ((r (vd2-check-config cfg t)))
@@ -167,6 +169,21 @@
                               (setf (aref *vd2-dec* s) d)
                               (mem-write 64 dec d :le)
                               0)))))))))
+
+;; the HEVC forms are the same calls ([ANYPS5] Export.cpp)
+(defhle "libSceVideodec2" "#qqMCwlULR+E" :ret :i32 :args ((cfg :addr) (mem :addr)) (vd2-query cfg mem))
+(defhle "libSceVideodec2" "sceVideodec2QueryHevcDecoderMemoryInfo" :ret :i32 :args ((cfg :addr) (mem :addr))
+  (vd2-query cfg mem))
+(defhle "libSceVideodec2" "#CNNRoRYd8XI" :ret :i32 :args ((cfg :addr) (mem :addr) (dec :addr)) (vd2-create cfg mem dec))
+(defhle "libSceVideodec2" "sceVideodec2CreateHevcDecoder" :ret :i32 :args ((cfg :addr) (mem :addr) (dec :addr))
+  (vd2-create cfg mem dec))
+
+;; MapMemory (decoder memory size) [ANYPS5]: checked, nothing to map
+(defhle "libSceVideodec2" "sceVideodec2MapMemory" :ret :i32 :args ((dec :u64) (mem :addr) (size :u64))
+  (cond ((= (vd2-find dec) +vd2-decoders+) +vd2-error-decoder-instance+)
+        ((= mem 0) +vd2-error-argument-pointer+)
+        ((= size 0) +vd2-error-memory-size+)
+        (t 0)))
 
 ;; DeleteDecoder (decoder)
 (defhle "libSceVideodec2" "#jwImxXRGSKA" :ret :i32 :args ((dec :u64))
@@ -217,3 +234,16 @@
 ;; Reset (decoder)
 (defhle "libSceVideodec2" "#wJXikG6QFN8" :ret :i32 :args ((dec :u64))
   (if (= (vd2-find dec) +vd2-decoders+) +vd2-error-decoder-instance+ 0))
+
+;; GetPictureInfo (output-info, first picture info, second): [KYTYPS5] exports it under two NIDs. An
+;; output here is never valid (no picture is decoded): OUTPUT_INFO past the checks
+(defconstant +vd2-error-output-info+ #x811D010F)
+(defun vd2-picture-info (out first)
+  (declare (type u64 out first))
+  (cond ((or (= out 0) (= first 0)) +vd2-error-argument-pointer+)
+        ((not (vd2-output-size-p (mem-read 64 out :le))) +vd2-error-struct-size+)
+        (t +vd2-error-output-info+)))
+(defhle "libSceVideodec2" "#NtXRa3dRzU0" :ret :i32 :args ((out :addr) (first :addr) (second :addr))
+  (vd2-picture-info out first))
+(defhle "libSceVideodec2" "#kjrLbcyhEiw" :ret :i32 :args ((out :addr) (first :addr) (second :addr))
+  (vd2-picture-info out first))

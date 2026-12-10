@@ -5035,22 +5035,17 @@
   "sceVideodecReset" :ret :i32 :args ((ctrl :addr)))
 
 (defhle-todo "libSceVideodec2"
-  "#NtXRa3dRzU0" :ret :i32 :args ((output :addr) (first :addr) (second :addr))
-  "#kjrLbcyhEiw" :ret :i32 :args ((output :addr) (first :addr) (second :addr))
   "sceVideodec2CreateDecoderBid" :ret :i32 :args ((bid :u32) (config :addr) (memory :addr) (handle :addr))
-  "sceVideodec2CreateHevcDecoder" :ret :i32 :args ((config :addr) (memory :addr) (handle :addr))
   "sceVideodec2DecodeFirstSlice" :ret :i32 :args ()
   "sceVideodec2DecodeNextSlice" :ret :i32 :args ()
   "sceVideodec2GetAvcPictureInfo" "sceVideodec2GetHevcPictureInfo" "sceVideodec2GetVp9PictureInfo"
   "sceVideodec2InitLibrary" :ret :i32 :args ()
   "sceVideodec2MapDirectMemory" :ret :i32 :args ((a0 :addr) (a1 :addr))
-  "sceVideodec2MapMemory" :ret :i32 :args ((handle :u64) (memory :addr) (size :u64))
   "sceVideodec2PresetDecoderConfigInfo" :ret :i32 :args ()
   "sceVideodec2PresetDecoderConfigInfoAvc" :ret :i32 :args ()
   "sceVideodec2PresetDecoderConfigInfoHevc" :ret :i32 :args ()
   "sceVideodec2PresetDecoderConfigInfoVp9" :ret :i32 :args ()
   "sceVideodec2QueryDecoderInfo" :ret :i32 :args ()
-  "sceVideodec2QueryHevcDecoderMemoryInfo" :ret :i32 :args ((config :addr) (memory :addr))
   "sceVideodec2QueryLibraryInfo" :ret :i32 :args ()
   "sceVideodec2SyncAllSlice" :ret :i32 :args ()
   "sceVideodec2TermLibrary" :ret :i32 :args ())

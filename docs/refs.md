@@ -5964,6 +5964,13 @@ code is never translated or copied. Cite the file and the commit.
   the temperatures, sandbox word, OpenPSID, title workaround, coredump calls and their codes
   (`System/src/ThermalSensors.cpp`, `Sandbox.cpp`, `Process.cpp`, `Coredump.cpp`, `Error.cpp`); the
   direct memory, resident and mapper calls (`DirectMemory/Export.cpp`, `SysExports.Mapper.cpp`).
+  At the same commit for libSceNet's other exports, libSceNetCtl and libSceNetCtlAp (src/sys/ps5/hle
+  snet5.lisp, src/sys/orbis/hle netctl.lisp): the interfaces' names, flags and SceNetInterfaceInfo
+  layout, the DNS, sync object, thread, resolver record and memory pool stats layouts, the daemons' and dump
+  calls' checks and codes, the IPv4 text forms (parse_ipv4_parts), the DHCP option search (#DnB6WJ91HGg,
+  `InventoryExports.cpp`), sceNetIoctl's command checks (`core/libs/prx/libSceNet/Export.cpp`,
+  `include/Net.hpp`); NetCtl's callback tables, states, results and codes, NetCtlAp's states, sizes and codes
+  (`core/libs/prx/libSceNetCtl/Export.cpp`, `core/libs/prx/libSceNetCtlAp/Export.cpp`).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -6124,6 +6131,8 @@ code is never translated or copied. Cite the file and the commit.
   (`src/libs/libAmpr.cpp`) (src/sys/ps5/hle/kapr.lisp); scePthreadGetname and scePthreadRename
   (`src/kernel/pthread.cpp`), sceKernelQueryMemoryProtection (`src/kernel/memory.cpp`),
   sceKernelCheckReachability (`src/kernel/fileSystem.cpp`) (thread.lisp, posix.lisp).
+  For src/sys/ps5/hle/kposix.lisp: the four functions libScePosix shares with libkernel
+  (`src/libs/libKernel.cpp`, the functions registered in both).
   For libkernel's sce calls (src/sys/orbis/hle/ksce.lisp, src/sys/ps5/hle/kps5.lisp): the asynchronous
   I/O requests, results, states, ids and errors and the timer, read, write and file events
   (`src/libs/libKernel.cpp`); the batch map and memory pool entries, the pool's checks, PRT apertures,

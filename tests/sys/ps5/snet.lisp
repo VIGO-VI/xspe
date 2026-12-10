@@ -1,0 +1,113 @@
+;;;; snet.lisp - libSceNet's and libSceNetCtl's offline state through the HLE: text addresses, Ethernet
+;;;; addresses, a DHCP option list, interfaces, DNS, a sync object, NetCtl and NetCtlAp states.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Each line: the call and RAX, then what it wrote. sceNetInetPtonEx reads FreeBSD inet_aton's forms (a,
+;;;; a.b, a.b.c; octal and hex parts; white space may end it) as [ANYPS5] core/libs/prx/libSceNet/Export.cpp
+;;;; (parse_ipv4_parts) has them; the rest as snet5.lisp and netctl.lisp say.
+
+(in-package :sys.orbis)
+
+(defconstant +t-mem+ #x00100000)
+
+(defmacro t-n (label f a0 &optional (a1 0) (a2 0) (a3 0) (a4 0))
+  "run HLE function F (or (t-nid \"#NID\")) with A0..A4; say LABEL and RAX (its low 32 bits) -> RAX"
+  `(let ((c *cpu*))
+     (setf (gpr 7) ,a0 (gpr 6) ,a1 (gpr 2) ,a2 (gpr 1) ,a3 (gpr 8) ,a4 (gpr 0) #xDEAD)
+     (,(if (consp f) (intern (format nil "HLE/NID-~16,'0X" (nid-of-string (subseq (second f) 1))) :sys.orbis) f) c)
+     (say 0 ,label " " (hex (wrap 32 (gpr 0)) 1))
+     (gpr 0)))
+(defmacro t-cstr (ea s) `(let ((e ,ea)) (mem-write 8 (+ e (put-literal e ,s)) 0) e))
+(defmacro t-pton (s)
+  `(let ((d (+ +t-mem+ #x100)))
+     (mem-write 32 d 0 :le)
+     (when (= (t-n ,(format nil "ptonex ~A" s) hle/scenetinetptonex 2 (t-cstr (+ +t-mem+ #x200) ,s) d) 1)
+       (say 0 "  " (hex (mem-read 32 d :be) 8)))))
+
+(define-entry main "main" ()
+  (stage-reset)
+  (let ((a (+ +t-mem+ #x400)) (b (+ +t-mem+ #x800)) (s (+ +t-mem+ #xC00)))
+    ;; before init
+    (t-n "dns before init" hle/scenetgetdnsinfo a 0)
+    (t-n "init" hle/scenetinit 0)
+    ;; inet_aton's forms
+    (t-pton "1.2.3.4") (t-pton "0x7f.1") (t-pton "10.0.258") (t-pton "017.0.0.1") (t-pton "4294967295")
+    (t-pton "1.2.3.256") (t-pton "1..2") (t-pton "1.2.3.4.5") (t-pton "") (t-pton "0x") (t-pton "1.2.3.4 x") (t-pton "019") (t-pton "09")
+    ;; Ethernet addresses
+    (t-n "strton" hle/scenetetherstrton (t-cstr s "0a:1B:2c:3D:4e:5F") a)
+    (t-n "ntostr" hle/scenetetherntostr a b 18)
+    (say 0 "  " (text b (cstr-len b 18)))
+    (t-n "ntostr short" hle/scenetetherntostr a b 17)
+    (t-n "strton short" hle/scenetetherstrton (t-cstr s "0a:1b:2c") a)
+    ;; a DHCP option list: 1 {4 bytes}, 3 {4 bytes}, 6 {8 bytes}
+    (let ((o (+ +t-mem+ #x1000)) (opt (+ +t-mem+ #x1100)))
+      (mem-write 8 o 1) (mem-write 8 (+ o 1) 4) (mem-write 32 (+ o 2) #xFFFFFF00 :be)
+      (mem-write 8 (+ o 6) 3) (mem-write 8 (+ o 7) 4) (mem-write 32 (+ o 8) #xC0A80001 :be)
+      (mem-write 8 (+ o 12) 6) (mem-write 8 (+ o 13) 8)
+      (mem-write 8 (+ opt 8) 3)
+      (t-n "option 3" (t-nid "#DnB6WJ91HGg") o 22 opt)
+      (say 0 "  at +" (udec (- (mem-read 64 opt :le) o)) " len " (udec (mem-read 8 (+ opt 9))) "/" (udec (mem-read 8 (+ opt 10))))
+      (mem-write 8 (+ opt 8) 6)
+      (t-n "option 6 cut" (t-nid "#DnB6WJ91HGg") o 18 opt)
+      (say 0 "  len " (udec (mem-read 8 (+ opt 9))) "/" (udec (mem-read 8 (+ opt 10))))
+      (mem-write 8 (+ opt 8) 9)
+      (t-n "option 9" (t-nid "#DnB6WJ91HGg") o 22 opt))
+    ;; interfaces
+    (t-n "iflist" hle/scenetgetiflist #xFFFFFFFF b 4)
+    (say 0 "  " (text b 3) " id " (udec (mem-read 32 (+ b #x20) :le)) " " (hex (mem-read 32 (+ b #x28) :be) 8)
+         " mask " (hex (mem-read 32 (+ b #x34) :be) 8) " flags " (hex (mem-read 16 (+ b #x48) :le) 4))
+    (t-n "iflist eth0" hle/scenetgetiflist 1 b 1)
+    (t-n "numlist lo" hle/scenetgetifnamenumlist a 4 1)
+    (t-n "numlist" hle/scenetgetifnamenumlist a 4 0)
+    (let ((n (t-n "ifname 9" hle/scenetgetifname 9))) (say 0 "  " (text n (cstr-len n 8))))
+    (t-n "name to index lo0" hle/scenetgetnametoindex 0)
+    (t-n "name to index eth0" hle/scenetgetnametoindex 1)
+    ;; DNS
+    (t-n "dns" hle/scenetgetdnsinfo a 0)
+    (mem-write 32 a #x08080808 :be) (mem-write 32 (+ a 4) 0 :le)
+    (t-n "set dns" hle/scenetsetdnsinfo a 0)
+    (mem-write 64 b 0 :le)
+    (t-n "dns" hle/scenetgetdnsinfo b 0)
+    (say 0 "  " (hex (mem-read 32 b :be) 8))
+    (mem-write 32 a 0 :le)
+    (t-n "set dns 0" hle/scenetsetdnsinfo a 0)
+    ;; a sync object, signalled then waited for (no block)
+    (t-n "sync create" hle/scenetsynccreate s 0 0)
+    (t-n "signal" hle/scenetsyncsignal s 5)
+    (t-n "signal" hle/scenetsyncsignal s 8)
+    (t-n "wait" hle/scenetsyncwait s 0)
+    (t-n "sync get 4" hle/scenetsyncget 4)
+    (t-n "sync get 5" hle/scenetsyncget 5)
+    ;; scope ids
+    (guest-zero (wrap 32 a) 16) (mem-write 8 (+ a 15) 1)
+    (when (/= (t-n "ntop scope 1" hle/scenetinetntopwithscopeid 28 a b 64 1) 0) (say 0 "  " (text b (cstr-len b 64))))
+    (t-n "pton scope" hle/scenetinetptonwithscopeid 28 (t-cstr s "fe80::1%lo0") a (+ a 16))
+    (say 0 "  " (hex (mem-read 16 a :be) 4) " zone " (udec (mem-read 32 (+ a 16) :le)))
+    (t-n "pton scope eth0" hle/scenetinetptonwithscopeid 28 (t-cstr s "fe80::1%eth0") a (+ a 16))
+    (t-n "term" hle/scenetterm 0)
+    ;; NetCtl
+    (t-n "ctl state before init" hle/scenetctlgetstate a)
+    (t-n "ctl init" hle/scenetctlinit 0)
+    (mem-write 32 a 7 :le)
+    (t-n "ctl state" hle/scenetctlgetstate a) (say 0 "  " (udec (mem-read 32 a :le)))
+    (t-n "ctl register" hle/scenetctlregistercallback #x1234 0 a) (say 0 "  id " (udec (mem-read 32 a :le)))
+    (t-n "ctl register" hle/scenetctlregistercallback #x1234 0 a) (say 0 "  id " (udec (mem-read 32 a :le)))
+    (t-n "ctl unregister 1" hle/scenetctlunregistercallback 1)
+    (t-n "ctl unregister 1" hle/scenetctlunregistercallback 1)
+    (t-n "ctl unregister 9" hle/scenetctlunregistercallback 9)
+    (t-n "ctl unregister 0" hle/scenetctlunregistercallback 0)
+    (t-n "ctl result 1" hle/scenetctlgetresult 1 a)
+    (t-n "ctl result 3" hle/scenetctlgetresult 3 a)
+    (t-n "ctl info v6" hle/scenetctlgetinfov6 1 b)
+    (t-n "ctl info v6 code 6" hle/scenetctlgetinfov6 6 b)
+    ;; NetCtlAp
+    (t-n "ap state" hle/scenetctlapgetstate a)
+    (t-n "ap init" hle/scenetctlapinit 0)
+    (mem-write 64 b 152 :le)
+    (t-n "ap info" hle/scenetctlapgetinfo b)
+    (mem-write 64 b 150 :le)
+    (t-n "ap info size" hle/scenetctlapgetinfo b)
+    (t-n "ap connect opt" hle/scenetctlapgetconnectinfo (t-cstr s "123456789") b)
+    (t-n "ap result 5" hle/scenetctlapgetresult 5 a))
+  nil)
+#-ctil (main)

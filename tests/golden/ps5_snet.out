@@ -1,0 +1,81 @@
+dns before init 804101C8
+init 0
+ptonex 1.2.3.4 1
+  01020304
+ptonex 0x7f.1 1
+  7F000001
+ptonex 10.0.258 1
+  0A000102
+ptonex 017.0.0.1 1
+  0F000001
+ptonex 4294967295 1
+  FFFFFFFF
+ptonex 1.2.3.256 0
+ptonex 1..2 0
+ptonex 1.2.3.4.5 0
+ptonex  0
+ptonex 0x 1
+  00000000
+ptonex 1.2.3.4 x 1
+  01020304
+ptonex 019 0
+ptonex 09 1
+  00000009
+strton 0
+ntostr 0
+  0a:1b:2c:3d:4e:5f
+ntostr short 80410116
+strton short 80410116
+option 3 0
+  at +8 len 4/4
+option 6 cut 0
+  len 4/8
+option 9 80411506
+iflist 1
+  lo0 id 2 7F000001 mask FF000000 flags 8049
+iflist eth0 0
+numlist lo 1
+numlist 0
+ifname 9 108000C8
+  pppoe0
+name to index lo0 1
+name to index eth0 804101A4
+dns 0
+set dns 0
+dns 1
+  08080808
+set dns 0 80410116
+sync create 0
+signal 0
+signal 0
+wait D
+sync get 4 10800060
+sync get 5 0
+ntop scope 1 100800
+  ::1%lo0
+pton scope 1
+  FE80 zone 1
+pton scope eth0 0
+term 0
+ctl state before init 80412101
+ctl init 0
+ctl state 0
+  0
+ctl register 0
+  id 0
+ctl register 0
+  id 1
+ctl unregister 1 0
+ctl unregister 1 80412104
+ctl unregister 9 80412105
+ctl unregister 0 0
+ctl result 1 0
+ctl result 3 8041210F
+ctl info v6 80412108
+ctl info v6 code 6 80412106
+ap state 80412994
+ap init 0
+ap info 8041298F
+ap info size 80412998
+ap connect opt 80412901
+ap result 5 80412990

@@ -174,7 +174,7 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    only says NotImplemented, or the name is unknown: about 2,700). The NIDs are src/sys/orbis/gen/nids.lisp.
    Tools (outside the repository, on fbsd-srv): ~/.cache/ps5-stubs/BATCH.md (the brief), gamelibs.txt (the
    list), gfclass.txt (each missing function's class), remain.py BUILD LIB... (what is left of a library in a
-   build's kit.c), batches.txt (the order). Being done (2026-12-10): libSceNet*,
+   build's kit.c), batches.txt (the order). Being done (2026-12-10):
    libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2; libSceAgc,
    libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr. Not taken:
    libSceLibcInternal (~1,180), libScePad, libSceSaveData*,
@@ -241,6 +241,18 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    - One process of uid 0: set*id to another id EPERM, wait ECHILD, exec ENOEXEC; setrlimit of a limit other
      than stack, core, nproc and nofile EPERM.
    - sysarch: only AMD64 GET_FSBASE and SET_FSBASE.
+   - libSceNet: one interface, lo0 (eth0 has no address, not listed); DNS servers only those the program sets,
+     never asked; the Ethernet address NetCtl's 02:00:00:00:00:01 (AnyPS5: 02:50:53:35:00:01).
+   - libSceNet: the daemons (DHCP, PPPoE, IPv6 address configuration, duplicate IP) are not started; network
+     emulation EOPNOTSUPP; a packet dump EOPNOTSUPP after its checks (*unverified*); ShowIfconfig/ShowNetstat
+     only log at --log 1.
+   - libSceNet sync objects keep signal bits only (their mutex and condition are not made).
+   - libSceNet, where AnyPS5 stops: resolver abort flags past the two preservation bits, flags on
+     StartAton6/StartNtoa6/StartNtoaMultipleRecords, InetNtopWithScopeId scopes other than lo0's, all EINVAL;
+     sceNetIoctl on a descriptor that is not a socket ENOTTY (*unverified* each).
+   - NetCtl: callbacks are called once, with DISCONNECTED, at the next check; GetResult of an event past 3 is
+     answered as DISCONNECTED's, GetEtherLinkMode/GetWifiType write 0, a second NetCtlAp Init gives 0
+     (*unverified* each).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

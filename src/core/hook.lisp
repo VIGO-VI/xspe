@@ -48,8 +48,10 @@
 ;;;;                  (:stack OFFSET) ([AAPCS32] 6.1.2, the VFP variant,
 ;;;;                  back-filled singles; a variadic call passes floats as
 ;;;;                  integers; the Vita)
-;;;;   :mips-o32      declared only (the N64's libultra: a0-a3 read by its
-;;;;                  platform, src/sys/n64/libultra.lisp)
+;;;;   :mips-o32      (:r N) the Nth word register (a0-a3), (:rr N) an even
+;;;;                  pair, (:stack OFFSET) the word at OFFSET above the stack
+;;;;                  pointer (home area included); integers only ([SYSVMIPS];
+;;;;                  the PS1 BIOS, the N64's libultra)
 ;;;;   :win64         (:gpr N) the Nth of RCX RDX R8 R9, (:xmm N) XMM0-XMM3, (:stack
 ;;;;                  N) the Nth eightbyte above the return address: one slot for
 ;;;;                  each position, whichever its class, so argument I (from 0) is
@@ -71,7 +73,8 @@
 ;;;; lets the platform (later its cost model, for each site) choose among the
 ;;;; ways it supports; :match finds the function by its code, its :pattern
 ;;;; (a list of the ISA's pattern words, src/core/sigmatch.lisp: a statically
-;;;; linked library with no symbols, libultra in an N64 game); :none declares
+;;;; linked library with no symbols, libultra in an N64 game); :address
+;;;; binds the hook to a guest address (below); :none declares
 ;;;; the function and installs no hook. Each
 ;;;; platform names the ways it supports and its default (HOOK-CHECK-VIA): the
 ;;;; Switch (:patch :import), default :any (its SDK's exports patched, NVN's
@@ -96,6 +99,31 @@
 ;;;; thunks), the Orbis libraries :thunk and :inline, their default :thunk;
 ;;;; the N64 (:thunk :inline), default :any.
 ;;;;
+;;;; Addresses (:via :address): the hook is bound to a guest address, :at A:
+;;;; an integer (a fixed address), or (:rel BASE OFFSET), OFFSET bytes past
+;;;; a base the platform names (a keyword: a loaded module's or segment's
+;;;; start, a symbol, a table's entry; HOOK-CHECK-AT is given the platform's
+;;;; bases). A syscall-like hook adds :selector (REG VALUE...): one entry
+;;;; (the address, or a trap or syscall instruction there) serves many
+;;;; functions, the one the register REG holds the number of (REG an ISA
+;;;; name of the declaration's ABI, src/core/abi.lisp, or :imm for the
+;;;; instruction's own immediate), VALUE the numbers this declaration takes,
+;;;; :selector-mask M the bits of REG that select (default all). The hook is
+;;;; keyed by (entry, value): HOOK-SYSCALLS lists an entry's functions, from
+;;;; which a platform makes its run-time dispatch, and a recompiler that
+;;;; knows the selector's value at a call site binds the call to the hook
+;;;; itself, with no dispatch on the selector at run time (docs/rec.md,
+;;;; "Solver strategies"). Examples, each a platform's facts: the PS1 BIOS's
+;;;; A0h/B0h/C0h entries, the number in t1 ([PSXSPX] "BIOS Function
+;;;; Summary"); the Switch's svc #imm; the PS3's sc (r11); the PS4's and
+;;;; PS5's syscall (RAX).
+;;;;
+;;;; Outcomes (:outcomes (O...)): what a hook's body may tell its platform's
+;;;; dispatch besides returning, from the outcomes the platform names
+;;;; (HOOK-CHECK-OUTCOMES); the first of the platform's list, "return to
+;;;; the caller", is the default and need not be named (the PS1 BIOS: :go,
+;;;; :blocked a wait on an event not ready, :ended the program).
+;;;;
 ;;;; Registers: a hook preserves the guest's registers but those its result
 ;;;; is returned in (docs/relaxations.md, "Hooks preserve guest registers"):
 ;;;; its clobber set is, by default, the ABI's result registers its :ret
@@ -105,7 +133,9 @@
 ;;;; keeps its value across the call, so a recompiler may keep values in
 ;;;; them, and an HLE body writes no other guest register. A hook that does
 ;;;; says so: :clobbers (REG...) (the ISA's names, src/core/abi.lisp) or
-;;;; :clobbers :abi (every register the ABI does not have a callee keep).
+;;;; :clobbers :abi (every register the ABI does not have a callee keep), or
+;;;; :clobbers :all (every register of the ISA: longjmp, a return from an
+;;;; exception, a call that starts a guest function).
 ;;;; Under the ABI none (no facts) nothing is inferred: a declaration gives
 ;;;; :clobbers or is refused. HOOK-DECLARE records the set as :clobbers.
 ;;;;
@@ -143,7 +173,7 @@
 
   (defparameter *hook-effects* '(:any) "the effects a declaration may give: :any, the default, is pessimistic")
 
-  (defparameter *hook-vias* '(:any :none :import :patch :match) "the ways a hook's site may be found (:via)")
+  (defparameter *hook-vias* '(:any :none :import :patch :match :address) "the ways a hook's site may be found (:via)")
 
   (defparameter *hook-installs* '(:any :thunk :inline) "the ways a found site may be taken over (:install)")
 
@@ -247,6 +277,67 @@
         (error "~A: :install ~S, and the platform takes a site over only by ~S" where ins supported))
       ins))
 
+  (defun hook-abi-gprs (abi)
+    "the general registers' names of ABI's ISA, nil for an ABI with none (none)"
+    (let ((isa (abi abi :isa))) (and isa (abi-isa-names isa :gprs))))
+
+  (defun hook-check-at (where plist abi bases)
+    "the address facts of a :via :address declaration PLIST of ABI, checked (header: Addresses): an error
+     naming WHERE for a malformed :at, a base not in BASES (the platform's), a :selector whose register is
+     not ABI's or whose values are not integers -> PLIST"
+    (let ((at (getf plist :at)) (sel (getf plist :selector)) (mask (getf plist :selector-mask)))
+      (unless (or (integerp at)
+                  (and (consp at) (eq (first at) :rel) (= (length at) 3) (keywordp (second at))
+                       (integerp (third at))))
+        (error "~A: :at ~S is not an address nor (:rel BASE OFFSET)" where at))
+      (when (and (consp at) (not (member (second at) bases)))
+        (error "~A: :at's base ~S, and the platform names only ~S" where (second at) bases))
+      (when sel
+        (unless (and (consp sel) (rest sel)
+                     (or (eq (first sel) :imm)
+                         (and (stringp (first sel))
+                              (member (first sel) (hook-abi-gprs abi) :test #'string-equal)))
+                     (every #'integerp (rest sel)))
+          (error "~A: :selector ~S is not (REG VALUE...), REG a register of ~S or :imm" where sel abi)))
+      (when (and mask (not (and sel (integerp mask))))
+        (error "~A: :selector-mask ~S without a :selector, or not an integer" where mask))
+      plist))
+
+  (defun hook-check-outcomes (where plist supported)
+    "the :outcomes of PLIST, a subset of SUPPORTED (the platform's; its first the default, returning) -> the list
+     with the default first"
+    (let ((o (getf plist :outcomes)))
+      (unless (and (listp o) (every (lambda (x) (member x supported)) o))
+        (error "~A: :outcomes ~S, and the platform names only ~S" where o supported))
+      (cons (first supported) (remove (first supported) o))))
+
+  (defun hook-syscalls (abi at)
+    "the syscall-like declarations of ABI at the entry AT (an :at): ((VALUE NAME PLIST) ...), each selector value
+     of each, in the order declared"
+    (let ((out nil))
+      (dolist (d (reverse (hook-decls-of abi)) (nreverse out))
+        (let ((p (second d)))
+          (when (and (eq (getf p :via) :address) (getf p :selector) (equal (getf p :at) at))
+            (dolist (v (rest (getf p :selector))) (push (list v (first d) p) out)))))))
+
+  (defun hook-syscall-entries (abi)
+    "the syscall-like entries of ABI's declarations at a fixed address whose selector is a register:
+     ((AT REG MASK) ...), REG the register's name, MASK the selecting bits (-1 all), each once"
+    (let ((out nil))
+      (dolist (d (reverse (hook-decls-of abi)) (nreverse out))
+        (let* ((p (second d)) (sel (getf p :selector)))
+          (when (and (eq (getf p :via) :address) sel (integerp (getf p :at)) (stringp (first sel)))
+            (pushnew (list (getf p :at) (first sel) (or (getf p :selector-mask) -1)) out :test #'equal))))))
+
+  (defun hook-syscall-bind (abi at value)
+    "the declaration (NAME PLIST) the syscall-like entry AT of ABI takes for the selector VALUE, nil for none:
+     what a recompiler binds a call to where it knows VALUE"
+    (let ((e (find-if (lambda (x)
+                        (let ((m (getf (third x) :selector-mask)))
+                          (= (first x) (if m (logand value m) value))))
+                      (hook-syscalls abi at))))
+      (and e (list (second e) (third e)))))
+
   (defun hook-abi-caller-saved (abi)
     "the registers ABI does not have a called function keep: the ISA's general ones but the callee-saved and the
      fixed ones, and its float argument and result registers"
@@ -263,6 +354,7 @@
     (let ((c (getf plist :clobbers :absent)) (ret (getf plist :ret)) (int (abi-results abi :int))
           (flt (abi-results abi :float)))
       (cond ((eq c :abi) (hook-abi-caller-saved abi))
+            ((eq c :all) (append (hook-abi-gprs abi) (abi-args abi :float) (abi-results abi :float)))
             ((listp c)
              (let ((known (append (and (abi abi :isa) (abi-isa-names (abi abi :isa) :gprs))
                                   (abi-args abi :float) (abi-results abi :float))))
@@ -384,13 +476,28 @@
                         ((hook-float-p (second a)) (list :xmm i))
                         (t (list :gpr i)))))
 
+  (defun hook-layout-o32 (args)
+    ;; the integer arguments in words: the first four in a0-a3 (the ABI's), a 64-bit one in an even pair, the
+    ;; rest on the stack at their word's offset (the caller's 16-byte home area holds the first four)
+    ;; ([SYSVMIPS] 3, "Function Calling Sequence"); a float argument is not placed yet
+    (let ((w 0) (n (hook-abi-count 'mips-o32 :int)))
+      (mapcar (lambda (a)
+                (let ((ty (second a)))
+                  (when (hook-float-p ty) (error "hook-layout: :mips-o32's float arguments are not placed yet"))
+                  (if (member ty '(:u64 :i64))
+                      (progn (setq w (* 2 (ceiling w 2)))
+                             (prog1 (if (< w n) (list :rr w) (list :stack (* 4 w))) (incf w 2)))
+                      (prog1 (if (< w n) (list :r w) (list :stack (* 4 w))) (incf w)))))
+              args)))
+
   (defun hook-layout (abi args &optional variadic)
     "the place of each of ARGS ((NAME TYPE) ...) in ABI's call (ABI a DEFABI name, a keyword)"
     (ecase abi
       (:aapcs64 (hook-layout-aapcs64 args))
       (:sysv-x86-64 (hook-layout-sysv64 args))
       (:win64 (hook-layout-win64 args))
-      (:aapcs32 (hook-layout-aapcs32 args variadic))))
+      (:aapcs32 (hook-layout-aapcs32 args variadic))
+      (:mips-o32 (hook-layout-o32 args))))
 
   (defun hook-ret-place (abi ret &optional variadic)
     "the place of a result of type RET in ABI's call, NIL for :void"
@@ -400,4 +507,5 @@
           ((eq abi :aapcs32) (cond ((and (hook-float-p ret) (not variadic)) (if (eq ret :f32) '(:s 0) '(:d 0)))
                                    ((member ret '(:u64 :i64)) '(:rr 0))
                                    (t '(:r 0))))
+          ((eq abi :mips-o32) (if (member ret '(:u64 :i64)) '(:rr 0) '(:r 0)))
           (t (error "hook-ret-place: no ABI ~S" abi)))))

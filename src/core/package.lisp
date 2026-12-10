@@ -175,7 +175,7 @@
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
     ;; hooking shared by the HLE platforms: prototypes, formal types, ABIs (hook.lisp)
-    #:*hook-families* #:*hook-structs* #:*hook-decls* #:*hook-bodies* #:*hook-types* #:*hook-effects* #:*hook-vias* #:hook-check-via #:*hook-installs* #:hook-check-install
+    #:*hook-families* #:*hook-structs* #:*hook-decls* #:*hook-bodies* #:*hook-types* #:*hook-effects* #:*hook-vias* #:hook-check-via #:*hook-installs* #:hook-check-install #:hook-check-at #:hook-check-outcomes #:hook-syscalls #:hook-syscall-bind #:hook-syscall-entries #:hook-abi-gprs
     #:hook-type-p #:hook-int-bits #:hook-signed-p #:hook-float-p #:hook-wide-p #:hook-lisp-type #:hook-narrow
     #:hook-split #:hook-check-proto #:hook-declare #:hook-decls-of #:hook-struct-fields #:hook-subst-fields
     #:hook-layout #:hook-ret-place #:hook-clobbers #:hook-abi-caller-saved #:hook-clobbers-given #:hook-u64-arg

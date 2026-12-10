@@ -14,6 +14,7 @@ in the commit that does it.
 * [Windows and present](#windows-and-present)
 * [PS5](#ps5)
 * [grv on i915](#grv-on-i915)
+* [Horizon IPC: hand declarations against the dumps](#horizon-ipc-hand-declarations-against-the-dumps)
 * [Switch lle](#switch-lle)
 * [CDC](#cdc)
 * [Q35](#q35)
@@ -460,6 +461,40 @@ Build models (`docs/build-models.md`). Branch `dynbuild`, worktree `~/lisp-ps3-d
 1. **The x86 EVEX tests.** Some x86 tests on main fail since the EVEX commits (`VMOVDQU32` unknown). Decide
    whether to fix the encoder or the tests.
 2. **subleq.** The default variant (sq32), end of input as -1, and the stats golden file: confirm or change.
+
+## Horizon IPC: hand declarations against the dumps
+
+The stub import of 2026-12-10 ([ALLIPC], [SWGHIDRA] in docs/refs.md) compared xspe's hand-written commands with the
+Switch-Ghidra-Guides dumps; these 26 differ. Ours were kept; each may be a bug in our declaration (ngc's 0x24
+against 0x18 would refuse a real request) or in the dump (its buffer_entry_sizes are often a suspect 0x301).
+Check each against the SDK's or the sysmodule's code before changing it.
+
+* nn::account::IAccountServiceForAdministrator [52] TrySelectUserWithoutInteraction (ns1/23.0.1): in 0x1, the dump 0x8
+* nn::account::IAccountServiceForAdministrator [140] ListQualifiedUsers (ns1/23.0.1): in 0x0, the dump 0x8
+* nn::account::IAccountServiceForAdministrator [401] GetPinCodeLength (ns1/23.0.1): in 0x0, the dump 0x10
+* nn::account::IAccountServiceForApplication [52] TrySelectUserWithoutInteraction (ns1/23.0.1): in 0x1, the dump 0x8
+* nn::account::IAccountServiceForSystemService [52] TrySelectUserWithoutInteraction (ns1/23.0.1): in 0x1, the dump 0x8
+* nn::account::IAccountServiceForSystemService [110] StoreSaveDataThumbnail (ns1/23.0.1): in 0x10, the dump 0x18
+* nn::account::IAccountServiceForSystemService [140] ListQualifiedUsers (ns1/23.0.1): in 0x0, the dump 0x8
+* nn::account::IAccountServiceForSystemService [401] GetPinCodeLength (ns1/23.0.1): in 0x0, the dump 0x10
+* nn::am::service::IApplicationFunctions [320] Unknown320 (ns1/23.0.1): out 0x0, the dump 0x2
+* nn::am::service::IApplicationFunctions [321] Unknown321 (ns2/23.0.1): out 0x0, the dump 0x1
+* nn::am::service::ILibraryAppletAccessor [90] Unknown90 (ns1/23.0.1): in 0x0, the dump 0x20
+* nn::audio::detail::IAudioInManager [5] OpenAudioInProtocolSpecified (ns1/23.0.1): buffers [0x21,0x22], the dump [0x5,0x6]
+* nn::fssrv::sf::IFileSystemProxy [632] TestExternalKey (ns1/23.0.1): in 0x0, the dump 0x20
+* nn::fssrv::sf::IFileSystemProxy [800] GetAndClearErrorInfo (ns1/23.0.1): out 0x80, the dump 0x0; buffers [], the dump [0x1A]
+* nn::nfp::detail::IUser [25] StartDetectionWithFilter (ns1/23.0.1): in 0x8, the dump 0xC
+* nn::ngc::detail::IService [1] Check (ns1/23.0.1): in 0x24, the dump 0x18
+* nn::ngc::detail::IService [2] Mask (ns1/23.0.1): in 0x24, the dump 0x18
+* nn::ngc::detail::IService [4] Check2 (ns1/23.0.1): in 0x24, the dump 0x18
+* nn::ngc::detail::IService [5] Mask2 (ns1/23.0.1): in 0x24, the dump 0x18
+* nn::prepo::detail::ipc::IPrepoService [10106] SaveReport (ns1/23.0.1): in 0x8, the dump 0x10
+* nn::prepo::detail::ipc::IPrepoService [10107] SaveReportWithUser (ns1/23.0.1): in 0x18, the dump 0x20
+* nn::prepo::detail::ipc::IPrepoService [20102] SaveSystemReport (ns1/23.0.1): in 0x8, the dump 0x10
+* nn::prepo::detail::ipc::IPrepoService [20103] SaveSystemReportWithUser (ns1/23.0.1): in 0x18, the dump 0x20
+* nn::prepo::detail::ipc::IPrepoService [90100] GetStorageUsageOld (ns1/23.0.1): out 0x10, the dump 0x8; buffers [], the dump [0x6]
+* nn::socket::sf::IClient [32] RegisterResourceStatisticsName (ns1/23.0.1): in 0x8, the dump 0x10
+* nn::streamplay::IUserShimScopedObject [9] GetWorkBufferSizes (ns2/23.0.1): in 0x2, the dump 0x8
 
 ## Switch lle
 

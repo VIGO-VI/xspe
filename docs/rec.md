@@ -31,6 +31,7 @@ leaf frames, intrusive vtables, cold exceptions, ...) is listed in [relaxations.
 * [The PPU on A64 (the PS3 on Android)](#the-ppu-on-a64-the-ps3-on-android)
 * [A64 (the Switch and the Switch 2)](#a64-the-switch-and-the-switch-2)
 * [Frames from .eh_frame](#frames-from-eh_frame)
+* [Solver strategies](#solver-strategies)
 * [Next](#next)
 
 `src/rec` (package `REC`) turns guest code into x86-64 machine code at run
@@ -1463,6 +1464,44 @@ What this says. Leaf frame elision is small on this compiler's output: 0.10 % of
 the eboot's memory accesses are at a fixed offset from RSP and 17 % from RBP, 43 % together, each of which a direct
 stack makes one host move. Cold landing pads matter only where exceptions are on (libc.prx: 3.7 % of its code). No
 host bytes are given: there is no x86-64 recompiler to measure, and no rec benchmark exists for this guest.
+
+## Solver strategies
+
+Status: audit done (2026-12-10, branch rec-strategies); first extraction written (below), not yet in use on main.
+
+Most of what each recompiler's glue does is one instance of a strategy that is the same for every guest and host.
+A strategy reads only declared facts: the ISA description (`defcontrol`, `defexceptions`, `defregs`, `defmem`,
+the instruction semantics), the ABI (`src/core/abi.lisp`), and the platform declaration (`machine.cmake`, the
+machine's memory map and run contract). The shared code never tests which ISA, host or console it is. A
+difference that cannot be a fact without the fact having the shape of one architecture stays in that guest's
+thin glue, and the table says so ("glue").
+
+| Strategy | Generic inputs (declared facts) | Current per-recompiler copies | Status |
+|---|---|---|---|
+| Address-keyed run loop, links, reference (run a block and its linked blocks while they fit the budget and cannot pass the stop, else step; fill the cell the last run left by; the interpreter's reference of a chain) | `defcontrol` :pc, :insn-bytes; `defexceptions` :place; the ISA's hook instructions (`:hook-p`); the platform's addresses where no block is entered (Horizon: 0) | `ppcx86.lisp`, `ppca64.lisp`, `ppci386.lisp` (the same text three times: one guest, three hosts), `cbcx86.lisp`, `a64x86.lisp` (rec-link-pending, rec-run-one, rec-run, rec-reference-run/-block/-chain): 5 copies | extracted: `define-rec-run-loops` (`guest.lisp`); the glue's switch to it is on branch rec-strategies only (not yet run on a CPU without AVX-512 faults, see docs/todo.md) |
+| Budget-fit run loop of block.lisp's hook guests (block or step, `rec-may-run-p`, `rec-link-after`, `rec-count-chain`, fit-steps counter) | the interpreter's step and run; the state slots that must be 0 at a block's start (in a delay slot, load in flight, hazard: from `defcontrol` :delay, :load-delay and the slots a step writes for the next one); the budget unit (instructions or the machine's time) | `ps2.lisp:172`, `psp.lisp:161` (identical but for the step and `mips-retired`), `n64.lisp:230`/`313`, `ps1.lisp:395`, `md.lisp:110`, `a32x86.lisp:673` | open; n64/ps1 wait for sce-hooks and ehframe-leaf |
+| Block-boundary state (`rec-may-run-p`: no delay slot, no load in flight, no hazard counting) | `defcontrol` :delay/:nnpc, :load-delay; slots the step leaves for the next instruction (slotk, fcch, ldr) | `ps1.lisp:383`, `ps2.lisp:163`, `psp.lisp:152`, n64 `rec-step` | open; machine parts (DMA busy, VU0 waiting, interrupt pending) stay glue as platform predicates |
+| Reference of linked blocks (`define-rec-reference-links` + `host-code-run-chain` defhost) | the state type, pc place, the step entry | `ps1.lisp:348`, `ps2.lisp:128`, `psp.lisp:117`, `n64.lisp:148`, `md.lisp:81`, `a32x86.lisp:643` | half shared already (block.lisp); the defhost and step form stay per glue |
+| Code lines and self-modifying code (mark the lines a block reads, queue a write to a marked line, drop the blocks that may hold it under each view of that memory, reset on overflow) | memory: physical base and size of the RAM code runs from, the line size; the views (virtual windows: KSEG0/KSEG1/KUSEG, the PSP's segments) from the platform's memory map; a block's widest span (`+rec-max-insns+` x `defcontrol` :insn-bytes) | sys side: `sys/ps1/sched.lisp:68`, `sys/ps2/mem.lisp:41`, `sys/psp/bus.lisp:27`, `sys/n64/rdram.lisp:171`, `sys/gc/bus.lisp:126`, `sys/md/mem.lisp:52`, gba/nds `bus.lisp`; rec side `rec-code-check` in `n64.lisp:170`, `ps1.lisp:361`, `ps2.lisp:142`, `psp.lisp:131`, `md.lisp:93`, `ppc.lisp` (gc), `a32x86.lisp` (board): 7 + 7 copies | open (second extraction); n64's stop-the-world around the reset is a declared fact of a machine with a second thread (`rec-stop-world`), not a test |
+| Code views (`rec-phys`, `rec-fetch` marking its line) | the same memory-map facts as above, plus alignment (`defcontrol` :align) | `n64.lisp:23`, `ps1.lisp:69`, `ps2.lisp:45`, `psp.lisp:42`, `md.lisp:25`, gc `code-block-p`, gba/nds `code-block-p` | open, with the code lines |
+| Memory access lowering (fast path: address plan, range and alignment test, mask, host base, byte swap; else interpreter) | `defmem` (order, space, address width), the machine's RAM ranges and mirrors, the host's byte order | `rec-mem-read` in `n64.lisp:54`, `ps1.lisp:93`, `ps2.lisp:69`, `psp.lisp:66`; `rec-emit-load` (`mips.lisp:1009`); `space.lisp` (declared spaces, wide space); `a64-memory-tiles` | open; the mask and ranges are a table from the memory map, not code |
+| Interpreter fallback in a block (direct call of the instruction's entry, aliases stored and reloaded, leave when the step says so) | the step body per instruction; what an instruction writes (symexec) | shared (`rec-emit-fallback`, emitx86/emita64); the step-body macros `ppu-step-body`, `a64-step-body`, `cbc-step-body`, `spu-step-body`, mips `rec-step` are near copies | partly shared; step bodies next |
+| Leave-the-block tests in a step (`rec-io-p`, `*rec-unrun*`) | the bus map: which ranges are devices | `n64.lisp:109`, `ps1.lisp:280` | open |
+| Flag liveness and dead state | `defregs` flag fields; each instruction's reads and writes (symexec); isel's `(dead-fields slot mask)` contract | `a32x86.lisp` (`rec-block-counted`, `a32-live-mask`) only; PPC CR/XER, A64 NZCV, m68k CCR not yet | generic in isel and emit.lisp (`*rec-dead-fields*`); the backward pass is A32 glue: to move into block.lisp |
+| Store-to-load forwarding, CSE, copy propagation, dead writes in a segment | the instruction semantics (e-graph classes) | `aot.lisp:840` (cbc only) | cbc only; generic over any guest's plans |
+| Hot registers and pinning | the map (`define-regmap`), the ABI's callee-saved registers | shared (`emit.lisp:452`, `vec.lisp:138`, `regmap.lisp`) | shared; stack-host is ehframe-leaf's |
+| Delay slots and branches in a block | `defcontrol` :delay, :nnpc, :taken; the branch's symexec | `mips.lisp` (`rec-emit-branch`, `rec-land`, `*rec-br*`), RSP via `define-mips-block-glue` | MIPS glue; generic once a second ISA with slots (SH, SPARC) has a recompiler |
+| Conditions and predication (IT, cond field) | `condition-holds` plans; static state (ITSTATE) | `a32x86.lisp` (`a32-cond-plans`, `rec-it-sync`) | A32 glue; generic for any ISA with a cond field |
+| Cycle accounting (charge native instructions in order before each interpreted one; worst-case cost before an event) | the machine's cost of each instruction and access (its step's charges), declared | `ps1.lisp:206` (`rec-account`, `rec-worst`), `md.lisp:57`, gba/nds board, gc `--cpi`, ps2 `mips-retired` | open; each machine's cost table is a fact |
+| Idle loops (a branch to itself with a no-op slot: run the rest of the budget at once) | the branch's static target, the slot's semantics (writes nothing) | `n64.lisp:210` (`rec-self-loop`) | n64 only; generic over every ISA's branches |
+| Block ends | instructions that write npc or always raise (semantics); hooks; `:stop-p` from the memory map | shared in `define-rec-guest`; per-guest predicates `ppu-ends-block-p`, `a64-ends-block-p`, `cbc-ends-block-p`, `mips-outside-p` are the same walk for `npc` | partly shared; the npc walk to one function over `defcontrol` |
+| Constant folding, call decisions, dethunking, call-site specialisation, :inline hooks, RTTI devirtualisation | read-only data, hook effects, relaxations | `mips.lisp` (`define-mips-fold`, `rec-call-decide`), `n64.lisp`, `hook.lisp`, `sigmatch.lisp` | sce-hooks's work: not part of this plan |
+| Direct guest stack, leaf frames, cold exceptions | ABI (`abi.lisp`), `XSPE_MACHINE_STACK_RAM`, `.eh_frame` facts | `mips.lisp` ("The direct guest stack"), `ps1.lisp` (`rec-sp-mode`), `regmap.lisp` stack-host | ehframe-leaf's work: not part of this plan |
+| Summary line | the counters block.lisp keeps | `rec-summary` in `n64.lisp:344`, `ps1.lisp:444`, `ps2.lisp:201`, `psp.lisp:188`, `md.lisp:151` | open; one printer over the counters a build has |
+
+**Not shared, glue by nature.** The PS1's load delay landing (`rec-land`), the PSP's slotk/slota, the PS2's 128-bit
+high halves, the GBA's and the DS's board steps, the GameCube's BAT view: each is the machine's rule, and the
+strategy above it takes it as a predicate or a table, not as a branch on the machine.
 
 ## Next
 

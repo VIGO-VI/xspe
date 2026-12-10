@@ -40,7 +40,9 @@
 ;;;; write to the instance's code is not followed after it.
 ;;;;
 ;;;; Its run loops and its HOST-CODE-RUN (whose state type is its own) stay
-;;;; in its glue: what "run until" means is the guest's (docs/rec.md).
+;;;; in its glue: what "run until" means is the guest's (docs/rec.md). The
+;;;; address-keyed run loops can come from DEFINE-REC-RUN-LOOPS (the end of
+;;;; this file), from the guest's declared facts.
 ;;;; (define-rec-emitters guest :isa :prefix :decode :plans) makes P-begin,
 ;;;; P-native and the emitters alone, for a test that writes its blocks.
 
@@ -48,6 +50,9 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *rec-address-guest* nil "the guest whose blocks block.lisp's table keeps")
+  (defvar *rec-guest-hooked* nil
+    "((guest . t-or-nil) ...): does one of GUEST's instructions call the HLE's hooks (DEFINE-REC-GUEST's
+     :hook-p)? A fact of its ISA, which DEFINE-REC-RUN-LOOPS reads")
 
   (defun rec-guest-name (prefix suffix)
     (intern (concatenate 'string (symbol-name prefix) "-" suffix) :rec))
@@ -333,6 +338,7 @@
          (cprefix (string-downcase (substitute #\_ #\- (symbol-name prefix))))
          (insns (isa-insn-list isa))
          (ib (getf c :insn-bytes)))
+    (setq *rec-guest-hooked* (acons guest (and (some (lambda (i) (funcall hook-p i)) insns) t) *rec-guest-hooked*))
     (unless (integerp ib)
       (error "define-rec-guest: ~S's instructions have no fixed size (DEFCONTROL :insn-bytes ~S)" guest ib))
     (let ((wt (rec-word-type guest ib)))
@@ -370,3 +376,154 @@
                                        ib (if chain-guard `(slot-offset ,state ,chain-guard) -1)
                                        call-hook call-hook-if stop-p t)
                (define-rec-explore ,guest :isa ,isa :decode ,decode :asm ,asm))))))))
+
+;;; ---- the run loops of a guest of block.lisp's table ------------------------------------------------
+;;; A guest whose blocks are keyed by their address and link (DEFINE-REC-GUEST :chain t, the prefix rec)
+;;; is run by one strategy, the same for each such guest: run the block at pc and the blocks its exits
+;;; link to while they fit in the budget and cannot pass the stop, else step the interpreter up to the
+;;; block's end; fill the cell of the exit a run returned from with the block the next run starts with.
+;;; Its reference (what a block's code does, by the interpreter, for a Lisp that runs no machine code)
+;;; is the same strategy. Everything it reads of the guest is a declared fact:
+;;;
+;;;   the state type, the instruction size     DEFCONTROL (guest-context's :state, :insn-bytes)
+;;;   pc                                       DEFCONTROL :pc
+;;;   the pending exception                    DEFEXCEPTIONS :place
+;;;   whether a block may start with a hook    DEFINE-REC-GUEST's :hook-p over the ISA's instructions
+;;;                                            (a run loop dispatches a hook itself: no cell names one)
+;;;
+;;; and from the glue: STEP, the interpreter's step of one instruction; RUN-CHAIN, the host interface
+;;; that runs a chain for this state type (hosts.lisp: host-code-run-chain, or host-code-run-chain-wide
+;;; for a guest whose memory is the wide space); NO-BLOCK-AT, the addresses where the platform's run
+;;; contract never enters a block (Horizon's: 0, a thread's return), so a run that stops there may go
+;;; on through links. It defines *rec-enabled*, rec-link-pending, rec-chain-room, rec-run-one, rec-run,
+;;; rec-reference-run, rec-reference-block and rec-reference-chain (docs/rec.md, "Solver strategies").
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun rec-guest-place (place what guest)
+    "PLACE, a declared place (ACCESSOR VAR) of GUEST's state, read from the variable CPU"
+    (unless (and (consp place) (symbolp (car place)) (= (length place) 2) (symbolp (second place)))
+      (error "define-rec-run-loops: ~S's ~A is ~S, not a slot of the state (ACCESSOR CPU)" guest what place))
+    (list (car place) 'cpu)))
+
+(defmacro define-rec-run-loops (guest &key step (run-chain 'host-code-run-chain) no-block-at)
+  "GUEST's run loops and their reference (above)"
+  (let* ((c (guest-context guest))
+         (state (getf c :state))
+         (ib (getf c :insn-bytes))
+         (pc (rec-guest-place (getf (find-control state) :pc) "pc (DEFCONTROL :pc)" guest))
+         (exc (rec-guest-place (core::exct-place (find-exceptions state)) "exception (DEFEXCEPTIONS :place)" guest))
+         (hooked (assoc guest *rec-guest-hooked*))
+         (none #xFFFFFFFFFFFFFFFF))
+    (unless hooked
+      (error "define-rec-run-loops: ~S has no DEFINE-REC-GUEST before it" guest))
+    (unless (and (integerp ib) step)
+      (error "define-rec-run-loops: ~S needs a fixed instruction size (DEFCONTROL :insn-bytes ~S) and :step" guest ib))
+    `(progn
+       (declaim (type u8 *rec-enabled*))
+       (defparameter *rec-enabled* 1 "0: the guest's runs interpret (--interp), as without src/rec")
+
+       (defun rec-link-pending (pc slot)
+         "the run at PC (its block in SLOT) follows the exit the last run returned from: that exit's cell
+          names this block, unless a drop came in between, or the block starts with a hook, which a run
+          loop dispatches itself. The exit is this host thread's (host-rec-pending-cell)"
+         (declare (type u64 pc) (type u32 slot))
+         (let ((cell (host-rec-pending-cell)))
+           (when (and (/= cell +code-full+) (= pc (host-rec-pending-pc)) (= (host-rec-pending-gen) *rec-gen*)
+                      ,@(when (cdr hooked) '((not (rec-hook-p (rec-fetch pc))))))
+             (host-code-link cell (aref *rec-entry* slot) pc (aref *rec-len* slot))))
+         (host-rec-pending-set +code-full+ 0 0)
+         nil)
+
+       (defun rec-chain-room (stop max len)
+         "the instructions a run that starts with a block of LEN may take through links: MAX when no linked
+          block can hold STOP, else LEN (the first block alone). None can when STOP is none (all ones) or an
+          address where no block is entered (NO-BLOCK-AT): the run loop never enters a block at STOP, so no
+          cell names one there"
+         (declare (type u64 stop) (type u32 max len))
+         (if (or (= stop ,none) ,@(loop for a in no-block-at collect `(= stop ,a))) max len))
+
+       (defun rec-run-one (cpu stop max)
+         "run the block at pc, and the blocks its exits link to while they fit in MAX and cannot pass STOP;
+          when the block would pass STOP or MAX (> 0), interpret its instructions up to them instead -> the
+          instructions run"
+         (declare (type ,state cpu) (type u64 stop) (type u32 max))
+         (let* ((pc ,pc) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
+           (rec-link-pending pc slot)
+           (if (and (<= len max) (not (and (> stop pc) (< stop (+ pc (* ,ib len))))))
+               (let ((n (,run-chain (aref *rec-entry* slot) cpu (rec-chain-room stop max len))))
+                 (host-rec-count-add +rec-count-entered+ 1)
+                 (when (> n len) (host-rec-count-add +rec-count-linked+ 1))
+                 (host-rec-count-add +rec-count-ran+ n)
+                 (host-rec-count-add +rec-count-ran-native+ (host-code-chain-native))
+                 (host-rec-pending-set (host-code-last-cell) ,pc *rec-gen*)
+                 n)
+               ;; the block at each next address reaches at least as far as this one, so it would not
+               ;; fit either: stepping here rather than through the run loop translates none of them
+               (let ((n 0))
+                 (declare (type u32 n))
+                 (loop
+                   (,step cpu)
+                   (setq n (+ n 1))
+                   (when (or (>= n max) (>= n len) (= ,pc stop) (/= ,exc 0)
+                             (/= ,pc (wrap 64 (+ pc (* ,ib n)))))
+                     (return n)))))))
+
+       (defun rec-run (cpu stop max)
+         "the interpreter's run contract (until pc = STOP, an exception is pending or MAX instructions ran
+          -> the number run), with recompiled blocks; with *rec-enabled* 0, interpreted"
+         (declare (type ,state cpu) (type u64 stop) (type u32 max))
+         (let ((n 0))
+           (declare (type u32 n))
+           (loop
+             (when (or (= ,pc stop) (/= ,exc 0) (>= n max)) (return n))
+             (if (= *rec-enabled* 0)
+                 (progn (,step cpu) (setq n (+ n 1)))
+                 (setq n (+ n (rec-run-one cpu stop (- max n))))))))
+
+       ;; the reference of host-code-run (hosts.lisp): what the block's code does, by the interpreter
+       (defun rec-reference-run (entry cpu)
+         (let* ((slot (rec-slot ,pc)) (len (aref *rec-len* slot)) (n 0))
+           (unless (= (aref *rec-entry* slot) entry)
+             (error "no block at ~X has entry ~D" ,pc entry))
+           (loop
+             (when (>= n len) (return n))
+             (setq n (+ n 1))
+             (when (rec-step cpu 0) (return n)))))
+
+       ;; the reference of the chain: the blocks run as above, one after the other through the cells, as
+       ;; the exits' code takes them. An exit is the normal end when every instruction the interpreter stood
+       ;; in for went on to the next one (a native branch ends the block normally)
+       (declaim (type u8 *ref-normal*))
+       (defparameter *ref-normal* 0)
+
+       (defun rec-reference-block (slot cpu)
+         "the block in SLOT run by the interpreter -> its instructions; *ref-normal* 1 when it ended normally"
+         (let ((len (aref *rec-len* slot)) (mask (aref *rec-mask* slot)) (n 0))
+           (setq *ref-normal* 1)
+           (loop
+             (when (>= n len) (return n))
+             (let ((leave (rec-step cpu 0)))
+               (setq n (+ n 1))
+               (when (and leave (not (logbitp (- n 1) mask)))
+                 (setq *ref-normal* 0)
+                 (return n))))))
+
+       (defun rec-reference-chain (entry cpu left)
+         (setq *ref-chain-total* 0 *ref-chain-left* left *ref-chain-last* +code-full+ *ref-chain-native* 0)
+         (let ((slot (rec-slot ,pc)))
+           (unless (= (aref *rec-entry* slot) entry)
+             (error "no block at ~X has entry ~D" ,pc entry))
+           (loop
+             (let* ((mask (aref *rec-mask* slot)) (n (rec-reference-block slot cpu))
+                    (native (logcount (if (>= n 64) mask (logand mask (- (ash 1 n) 1))))))
+               (when (= *ref-normal* 0)
+                 ;; an early exit: the instruction that left was interpreted
+                 (setq *ref-chain-native* (+ *ref-chain-native* native))
+                 (return (+ *ref-chain-total* n)))
+               (setq *ref-chain-total* (+ *ref-chain-total* n) *ref-chain-left* (- *ref-chain-left* n)
+                     *ref-chain-native* (+ *ref-chain-native* native))
+               (let* ((cell (aref *rec-cell* slot)) (e (aref *ref-link-entry* cell)) (pc ,pc))
+                 (if (and (/= e 0) (= (aref *ref-link-pc* cell) pc) (<= (aref *ref-link-len* cell) *ref-chain-left*))
+                     (setq slot (rec-slot pc))
+                     (progn (setq *ref-chain-last* cell)
+                            (return *ref-chain-total*)))))))))))

@@ -958,7 +958,6 @@
   "sceGameLiveStreamingUnregisterCallback" :ret :i32 :args ())
 
 (defhle-todo "libSceGameUpdate"
-  "sceGameUpdateAbortRequest" :ret :i32 :args ((request-id :i32))
   "sceGameUpdateCheckTitle" :ret :i32 :args ())
 
 (defhle-todo "libSceGifParser"

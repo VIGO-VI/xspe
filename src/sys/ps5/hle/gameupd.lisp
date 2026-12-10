@@ -65,6 +65,10 @@
     (if (>= s #x80000000) s (progn (setf (aref *gu-req* s) 0) 0))))
 
 ;; (request param *result): no update found
+;; a check ends before it returns: there is nothing to abort ([ANYPS5] Export.cpp marks the request aborted)
+(defhle "libSceGameUpdate" "sceGameUpdateAbortRequest" :ret :i32 :args ((id :i32))
+  (let ((s (gu-request (wrap 32 id))))
+    (if (>= s #x80000000) s 0)))
 (defhle "libSceGameUpdate" "sceGameUpdateCheck" :ret :i32 :args ((id :i32) (param :addr) (result :addr))
   (let ((s (gu-request (wrap 32 id))))
     (cond ((>= s #x80000000) s)

@@ -1505,7 +1505,8 @@ thin glue, and the table says so ("glue").
 | Cycle accounting (charge native instructions in order before each interpreted one; worst-case cost before an event) | the machine's cost of each instruction and access (its step's charges), declared | `ps1.lisp:206` (`rec-account`, `rec-worst`), `md.lisp:57`, gba/nds board, gc `--cpi`, ps2 `mips-retired` | glue: the PS1's (cache fetch cost per instruction, through the run's cells) and the MD's (flat bus cost) share no step |
 | Idle loops (a branch to itself with a no-op slot: run the rest of the budget at once) | the branch's static target, the slot's semantics (writes nothing) | `n64.lisp:210` (`rec-self-loop`) | extracted for MIPS: `define-rec-self-loop` (`mips.lisp`), used by the N64; other ISAs need a declared branch kind and target |
 | Block ends | instructions that write npc or always raise (semantics); hooks; `:stop-p` from the memory map | shared in `define-rec-guest`; per-guest predicates `ppu-ends-block-p`, `a64-ends-block-p`, `cbc-ends-block-p`, `mips-outside-p` are the same walk for `npc` | extracted: `rec-names-npc-p` (walk for `defcontrol` :npc) and `rec-always-raises-p` (`guest.lisp`) for A64 and cbc; the PPU's stays on its effects list (it also finds its HLE hooks) |
-| Constant folding, call decisions, dethunking, call-site specialisation, :inline hooks, RTTI devirtualisation | read-only data, hook effects, relaxations | `mips.lisp` (`define-mips-fold`, `rec-call-decide`), `n64.lisp`, `hook.lisp`, `sigmatch.lisp` | sce-hooks's work: not part of this plan |
+| Constant folding, call decisions, dethunking, call-site specialisation, :inline hooks | read-only data, hook effects, relaxations | `mips.lisp` (`define-mips-fold`, `rec-call-decide`), `n64.lisp`, `hook.lisp`, `sigmatch.lisp` | sce-hooks's work: not part of this plan |
+| RTTI devirtualisation (below, "Devirtualisation") | the ABI's C++ object model (`abi.lisp` :object-model); the instructions' semantics (isel's symexec: register results, memory reads and writes, the next pc); read-only data | none before | the decision and its counts: `define-rtti` (`core/rtti.lisp`), `define-rec-devirt` (`devirt.lisp`), on no translator yet |
 | Direct guest stack, leaf frames, cold exceptions | ABI (`abi.lisp`), `XSPE_MACHINE_STACK_RAM`, `.eh_frame` facts | `mips.lisp` ("The direct guest stack"), `ps1.lisp` (`rec-sp-mode`), `regmap.lisp` stack-host | ehframe-leaf's work: not part of this plan |
 | Summary line | the counters block.lisp keeps | `rec-summary` in `n64.lisp:344`, `ps1.lisp:444`, `ps2.lisp:201`, `psp.lisp:188`, `md.lisp:151` | extracted: `rec-say-blocks`, `rec-say-chains` (`block.lisp`), `rec-say-mips-code` (`mips.lisp`), used by the N64, PS1, PS2, PSP and MD |
 
@@ -1539,6 +1540,61 @@ jump and its slot folded after it, as they run next. The bound call's host code 
 program-patchable table entry still being the HLE's, and the dispatch's dead register writes dropped: t2's
 target and t1's selector are caller-saved under o32, so nothing past the call reads them) is next
 (docs/todo.md).
+
+### Devirtualisation
+
+Status (branch rtti): the facts, the reader, the decision and its counts are in place and tested (`core_rtti`,
+`rec_devirt`); no translator calls the fold yet, and no host emits the guarded call (docs/todo.md, "Shared
+hooks").
+
+**The facts are the ABI's.** A C++ object model belongs to the ABI, so each `defabi` gives one
+(`src/core/abi.lisp`, `:object-model`): where the vptr sits, the vtable's layout (offset to top, the type
+information's slot, slot 0 and the slot size, the address point's offset from the vtable's symbol), whether
+entries are pointers or 32-bit offsets (relative vtables, a variant), how a function pointer gives code (an
+address; an address whose bit 0 selects T32; an ELFv1 descriptor whose words are the entry and the TOC), where a
+pointer to member function keeps its virtual flag (Itanium: ptr's low bit; the Arm C++ ABIs: adj's), how the
+type information links to the bases (Itanium's `__class_type_info`, `__si_class_type_info`,
+`__vmi_class_type_info`, their offsets and masks; MSVC's Complete Object Locator, TypeDescriptor,
+ClassHierarchyDescriptor and BaseClassArray, image-relative through the locator's pSelf), and how the tables are
+recognised (the `_ZTV`/`_ZTI`/`_ZTS` and `??_7`/`??_R*` symbol prefixes, the class names' first characters,
+`.?AV`). The coverage:
+
+| ABI | Model | Sources |
+|---|---|---|
+| sysv-x86-64 (PS4, PS5), sysv-i386 | Itanium, 8- / 4-byte pointers; a relative-vtable variant on x86-64 | [ITANIUMCXX], [LIBCXXRT], [CLANG19] |
+| aapcs64 (Switch, Switch 2) | Itanium, the member pointer's flag in adj | [ITANIUMCXX], [CPPABI64] |
+| aapcs32 (Vita, 3DS) | Itanium with the Arm C++ ABI's deltas, T32 function pointers | [ITANIUMCXX], [CPPABI32] |
+| ppc64-elf (PS3) | Itanium, 4-byte pointers, a slot an 8-byte OPD's address; an LP64 ELFv1 variant (24-byte OPDs) | [ITANIUMCXX], [PPC64ELF] (the PS3's 32-bit form from memory) |
+| win64 (Xbox Series, Windows) | MSVC x64 | [MSVCRTTI] (clang 19.1.7's MicrosoftCXXABI.cpp) |
+| mips-o32 (PS1, N64) | none: g++ 2.x's layout is not described from a source yet | — |
+| none | none: devirtualisation off | — |
+
+**The reader** (`src/core/rtti.lisp`, `define-rtti PREFIX :abi :read`) is made at build time from one ABI's
+facts; it reads a module through the machine's READ. It takes the vtables named by symbols where the loader has
+them, else finds them by shape: Itanium's type_info classes by a vote over the read-only data's type_infos, then
+each vtable by its type_info and offset to top (and, for a program built with no RTTI, by a zero type_info slot:
+its class not known); MSVC's by a pointer to a locator whose signature and self reference hold. It reads each
+class's bases, counts derived classes and joins hierarchies.
+
+**The decision** (`PREFIX-DEVIRT`): a call through slot k of a vptr whose value is proven (a constructor's
+store of the vtable's address, a constant, a word of read-only data) is direct; one whose value was seen when the
+code was translated (a load from an object at a known address) is guarded on the vptr (the reason recorded: a
+leaf class, one implementation of the slot across its hierarchy, neither); with the vptr not known, the only
+vtable that has slot k gives a guard on the vptr, and slot k the same function in every vtable that has it a
+guard on the slot's value. A guard's failure takes the indirect call. Every guard compares exact values, so no
+decision depends on the hierarchy being closed (docs/relaxations.md); the hierarchy facts rank them.
+
+**The fold** (`src/rec/devirt.lisp`, `define-rec-devirt`) is made from the guest's description alone, with no case
+for an ISA: each instruction's symexec says whether it gives one GPR from its fields, the pc and GPRs (a value),
+from one memory read at a GPR plus a constant (a load), writes one GPR to memory at a GPR plus a constant (a store),
+or sets the next pc from a GPR (an indirect branch); the register values the description tests for (A64's XZR)
+make a result unknown. A64 is the first ISA it is made for (`rec_devirt`: 7 sites, 3 direct, 2 guarded, 2 not).
+The target then goes to the same decision as a static call's (a hook's `:inline` plan, dethunking, a `:via
+:vtable` hook's slot).
+
+**Hooks on virtual methods** (`:via :vtable`, `src/core/hook.lisp`): a declaration names the class as the type
+information does and the slot; the reader finds the class by its name's hash and gives the slot words to rewrite
+(the class's and each derived class's that does not override it).
 
 ## Next
 

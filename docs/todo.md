@@ -998,8 +998,23 @@ and `isel_workers` (golden byte counts).
    `src/rec/mips.lisp` into the shared layer; `DEFINE-MIPS-FOLD` as a fold built from any ISA's description, no
    per-ISA cases; dethunking of ret-only, jump-only, call-then-ret, chains, register-constant calls and rewritten
    thunks (inlined by the `:inline` cost decision, also for devirtualised slots), tested on MIPS and A64.
-3. RTTI on the Switch: discovery, `:via :vtable`, devirtualisation as facts, slots to recompiled entries,
-   Itanium/MSVC tests, a measurement on /tank games.
+3. ~~RTTI on the Switch: discovery, `:via :vtable`, devirtualisation as facts, Itanium/MSVC tests, a
+   measurement on /tank games~~ (branch rtti, 2026-12-10: the object model of each ABI in `src/core/abi.lisp`,
+   the reader `src/core/rtti.lisp`, the fold `src/rec/devirt.lisp`, `:via :vtable` in `src/core/hook.lisp`;
+   tests `core_rtti`, `core_rtti_none`, `rec_devirt`; docs/rec.md, "Devirtualisation"). Left:
+   - the fold called by a translator (A64's first: `define-rec-guest` has no first-pass hook for it yet) and the
+     guarded call's host code (compare the vptr or the slot's word, a direct call, the indirect one where it
+     differs), then the target into the same call decision as a static call's (item 2: dethunking, `:inline`);
+   - slots to recompiled entries (docs/relaxations.md, "Function entries are function starts");
+   - the loaders give the reader its ranges and symbols (Horizon's NSO/NRO loader: the `_ZTV` exports and the
+     type_info classes' `_ZTV` imports; Orbis's, the PS3's, the Vita's), each machine its `define-rtti`;
+   - `:via :vtable` in a platform's ways (the Switch's `*hook-nx-vias*`) and its install (the slot rewrite);
+   - the fold made for the other ISAs whose symexec it reads (PowerPC, A32, x86-64: its memory operands through
+     ModRM are not one GPR plus a constant yet);
+   - the PS2's/PSP's g++ 2.x object model, if a source is found (mips-o32 has `:object-model nil`); the relative
+     vtable variant has no test image yet; MSVC 32-bit (absolute references, no pSelf) is not described;
+   - the reader's lookups are linear (a class, a vtable by address): a table by address before a game's
+     thousands of vtables are read at load time.
 4. The libultra sites and calls measured on a real N64 game with the n64 kit.
 5. `hook-layout` under the ABI `none`: no facts (a hook there must declare `:clobbers`, already refused otherwise).
 6. Syscall-like hooks: the bound site's host code (a jump to the hook's own entry, guarded on the

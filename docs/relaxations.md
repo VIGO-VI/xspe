@@ -35,8 +35,8 @@ adds, changes or drops a relaxation.
 | Read-only data is immutable | the same | loads from it are constants: pointer chasing, GOT/PLT and vtable targets, devirtualisation | a guest that makes such pages writable (mprotect) must drop the facts | in progress (sce-hooks) |
 | The guest stack is always ours | every console whose games are mainly compiled C/C++ (PS1 onward, N64, GameCube/Wii, Xbox, the handhelds from the GBA on, ...) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside directly mapped guest RAM falls back to generic accesses (checked) | PS1: direct loads and stores through `sp` in place (`src/rec/mips.lisp`, `ps1.lisp`); leaf-frame facts for x86-64 in place, no recompiler uses them yet; A64 and the other guests not started |
 | Function entries are function starts | vtable slots, CFI ranges, symbols | a slot maps straight to its recompiled entry | a slot into a split function falls back to the lookup (checked) | in progress (sce-hooks) |
-| The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
-| RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
+| The class hierarchy is closed | RTTI devirtualisation | the hierarchy's facts (a leaf class, one implementation of a slot) rank the guarded calls | nothing wrong: every guard compares exact values (the vptr, or the slot's word) | decision in place, not yet relied on for a call without a guard (branch rtti, src/core/rtti.lisp) |
+| RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | declaration and the slots to rewrite in place (branch rtti); no platform installs one yet |
 | Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | cold-code facts for x86-64 in place, no AOT recompiler uses them yet (ehframe-leaf) |
 | Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in place (`:effects :any`, src/core/hook.lisp); precise effects (`(:writes dst n)`) and call-site plans in place for the N64's bzero/bcopy (REP STOSB/MOVSB, src/rec/n64.lisp) |
 | Hooks preserve guest registers | every hook | a recompiler keeps values in any register but the result's across a hook call; HLE bodies are short | a guest that relied on a hooked function clobbering a register (none that follows its ABI) | in place: the clobber set is the ABI's result registers for `:ret` (src/core/hook.lisp, "Registers"), `:clobbers` overrides; the ABI none must declare it |
@@ -230,6 +230,19 @@ with the indirect call as fallback (guarded), as the cost model weighs it; inlin
 
 **If broken.** A module loaded later can add an implementation: the proven devirtualisations that its classes
 contradict must be dropped then (or compiled guarded from the start where modules are loaded at run time).
+
+**Status (branch rtti).** The devirtualisation (docs/rec.md, "Devirtualisation") makes no call direct on this
+relaxation: a call is direct only where the vptr's value is proven (a constructor's store in the block, a
+constant, a word of read-only data: "Read-only data is immutable"), and every other decision is guarded by an
+exact compare, the vptr with the vtable seen or the slot's word with the one function every vtable has there. The
+guard needs no relaxation; a failed guard takes the indirect call. The hierarchy's facts (a leaf class, one
+implementation across the hierarchy) only rank the guarded calls. A program built with no RTTI (most Switch
+titles measured) gives vtables of no known class, so no hierarchy facts at all.
+
+**The fold's own rule.** A vptr is proven from a constructor's store until the object's register is written or a
+store goes through another register (which may alias the object); a store through the same register at another
+offset is taken to miss the vptr, which holds unless it overlaps the vptr's bytes (an unaligned or a wider store
+just below it): no compiler's code does that past construction.
 
 ## RTTI and vtables are intrusive
 

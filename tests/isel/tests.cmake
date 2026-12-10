@@ -97,8 +97,6 @@ xspe_eval_test(isel_egraph ${isel_ppcx86_lisp} ${isel_ppu_plans} ${CMAKE_CURRENT
 # CEGIS (src/isel/synth.lisp, ppcx86s.lisp): programs for what the covers
 # leave to the interpreter, each proved
 xspe_eval_test(isel_synth ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/synth.lisp)
-# the evaluator's C SYNTH-ENUMERATE (ctil's src/synth.c) against the Lisp
-xspe_eval_test(isel_synthnative ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/synthnative.lisp)
 # the evaluator's C versions of the e-graph's functions (ctil's src/egraph.c) against the Lisp
 # the run-time RVSDG's store (src/isel/grv.lisp): hash-consing, folding, dead nodes, uniformity
 xspe_eval_test(isel_grv ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${XSPE_ISEL_GRV}
@@ -184,8 +182,6 @@ add_test(NAME isel_egfull COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE
     ${CMAKE_CURRENT_LIST_DIR}/egfull.lisp)
 set_tests_properties(isel_egfull PROPERTIES
     PASS_REGULAR_EXPRESSION "e-graph: the store holds 65536 merges of a round at most \\(\\+EG-TODO\\+, egcore.lisp\\)")
-# the evaluator's C versions of the prover's gates and bit vectors (ctil's src/blast.c) against the Lisp
-xspe_eval_test(isel_blastnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/blastnative.lisp)
 # x86 block/DAG MCA cost model (ctil's src/mca.c, src/isel/mca.lisp, src/isel/x86.lisp)
 xspe_eval_test(isel_mca ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mca.lisp)
 if(XSPE_UCAS_DIR AND EXISTS ${XSPE_UCAS_DIR}/src/x86mca.c AND EXISTS ${XSPE_UCAS_DIR}/src/x86data.c)

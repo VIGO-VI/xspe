@@ -190,20 +190,6 @@ static lit aig_mux(lit s, lit t, lit e)
 	return aig_or(x, y);
 }
 
-/* ---- the graph for blast.c (src/isel/prove.lisp's bit vectors in C) ----
- * A literal %AIG-AND and the others take: below 2^32 and a node of the graph, which exists */
-int sat_lit_ok(int64_t v) { return v >= 0 && v <= (int64_t)UINT32_MAX && G.f0 && VAR((lit)v) < (uint32_t)G.n; }
-uint32_t sat_input(void)
-{
-	if (!G.f0)
-		aig_reset();
-	return node_new(0, 0) << 1;
-}
-uint32_t sat_and(uint32_t a, uint32_t b) { return aig_and(a, b); }
-uint32_t sat_or(uint32_t a, uint32_t b) { return aig_or(a, b); }
-uint32_t sat_xor(uint32_t a, uint32_t b) { return aig_xor(a, b); }
-uint32_t sat_mux(uint32_t s, uint32_t t, uint32_t e) { return aig_mux(s, t, e); }
-
 /* ---- the solver ---- */
 
 struct solver {

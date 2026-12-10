@@ -57,7 +57,6 @@ add_library(ctil_objs OBJECT
     src/stoke.c
     src/stoke_vk.c
     src/engine.c
-    src/synth.c src/blast.c
     src/worker.c
     src/digest.c
     src/runcache.c

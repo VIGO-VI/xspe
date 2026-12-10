@@ -886,39 +886,7 @@ static struct native {
 	       {"MEMBER", native_member, 0, ABSENT},
 	       {"ASSOC", native_assoc, 0, ABSENT},
 	       {"GETF", native_getf, 0, ABSENT},
-	       {"FIND-IF", native_find_if, 0, ABSENT},
-	       /* src/isel/synth.lisp's (synth.c) */
-	       {"SYNTH-ENUMERATE", synth_native_enumerate, 0, ABSENT},
-	       /* src/isel/prove.lisp's (blast.c) */
-	       {"AIG-AND", blast_native_aig_and, 0, ABSENT},
-	       {"AIG-OR", blast_native_aig_or, 0, ABSENT},
-	       {"AIG-XOR", blast_native_aig_xor, 0, ABSENT},
-	       {"AIG-MUX", blast_native_aig_mux, 0, ABSENT},
-	       {"BV-BIT", blast_native_bit, 0, ABSENT},
-	       {"BV-CONST", blast_native_const, 0, ABSENT},
-	       {"BV-TRIM", blast_native_trim, 0, ABSENT},
-	       {"BV-BEFORE", blast_native_before, 0, ABSENT},
-	       {"BV-UNSIGNED", blast_native_unsigned, 0, ABSENT},
-	       {"BV-INPUT", blast_native_input, 0, ABSENT},
-	       {"BV-LOW", blast_native_low, 0, ABSENT},
-	       {"BV-SEXT", blast_native_sext, 0, ABSENT},
-	       {"BV-NOT", blast_native_not, 0, ABSENT},
-	       {"BV-LOGIC", blast_native_logic, 0, ABSENT},
-	       {"BV-ADD", blast_native_add, 0, ABSENT},
-	       {"BV-NEG", blast_native_neg, 0, ABSENT},
-	       {"BV-SUB", blast_native_sub, 0, ABSENT},
-	       {"BV-MUL", blast_native_mul, 0, ABSENT},
-	       {"BV-MUX", blast_native_mux, 0, ABSENT},
-	       {"BV-EQ", blast_native_eq, 0, ABSENT},
-	       {"BV-LT", blast_native_lt, 0, ABSENT},
-	       {"BV-ZEROP", blast_native_zerop, 0, ABSENT},
-	       {"BV-SHL-CONST", blast_native_shl_const, 0, ABSENT},
-	       {"BV-SHR-CONST", blast_native_shr_const, 0, ABSENT},
-	       {"BV-SHL-VAR", blast_native_shl_var, 0, ABSENT},
-	       {"BV-SHR-VAR", blast_native_shr_var, 0, ABSENT},
-	       {"BV-INTEGER-LENGTH", blast_native_integer_length, 0, ABSENT},
-	       {"BV-LOGCOUNT", blast_native_logcount, 0, ABSENT},
-	       {"LITS-EQUAL", blast_native_lits_equal, 0, ABSENT}};
+	       {"FIND-IF", native_find_if, 0, ABSENT}};
 
 static int natives_on = 1;
 

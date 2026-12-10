@@ -112,8 +112,7 @@
     (when (= r 0) (setf (aref *voice-type* id) 0))
     r))
 
-;; sceVoiceEnd under its NID
-(defhle "libSceVoice" "#Oo0S5PH7FIQ" :ret :i32 :args ()
+(defhle "libSceVoice" "sceVoiceEnd" :ret :i32 :args ()
   (if (= *voice-init* 0)
       +voice-not-init+
       (progn (dotimes (i +voice-ports+) (setf (aref *voice-type* i) 0))

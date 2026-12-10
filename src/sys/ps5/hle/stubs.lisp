@@ -5038,7 +5038,7 @@
   "sceVideodec2CreateDecoderBid" :ret :i32 :args ((bid :u32) (config :addr) (memory :addr) (handle :addr))
   "sceVideodec2DecodeFirstSlice" :ret :i32 :args ()
   "sceVideodec2DecodeNextSlice" :ret :i32 :args ()
-  "sceVideodec2GetAvcPictureInfo" "sceVideodec2GetHevcPictureInfo" "sceVideodec2GetVp9PictureInfo"
+  "sceVideodec2GetHevcPictureInfo" "sceVideodec2GetVp9PictureInfo"
   "sceVideodec2InitLibrary" :ret :i32 :args ()
   "sceVideodec2MapDirectMemory" :ret :i32 :args ((a0 :addr) (a1 :addr))
   "sceVideodec2PresetDecoderConfigInfo" :ret :i32 :args ()

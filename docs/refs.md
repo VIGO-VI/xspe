@@ -3920,9 +3920,12 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   http://howardhinnant.github.io/date_algorithms.html, read 2026-12-06 (the page puts the algorithms in
   the public domain): days_from_civil and civil_from_days, the 400-year era from 0000-03-01
   (src/sys/xbox/kernel/misc.lisp's RtlTimeFieldsToTime and RtlTimeToTimeFields, written again in Lisp).
+- **[RFC2822]** P. Resnick (ed.), "Internet Message Format", RFC 2822, April 2001: the date-time
+  (3.3: day-name, day, month name, year, time, zone as +hhmm / -hhmm) and the obsolete forms (4.3: a
+  2-digit year, zone names, military letters) (src/sys/orbis/hle/rtc2.lisp, tests/sys/ps5/rtc2.lisp).
 - **[RFC3339]** G. Klyne, C. Newman, "Date and Time on the Internet: Timestamps", RFC 3339, July 2002:
   the date-time grammar (5.6), its examples (5.8), the leap second as second 60 (5.7)
-  (src/sys/orbis/hle/rtc.lisp, tests/sys/ps5/rtc.lisp).
+  (src/sys/orbis/hle/rtc.lisp, rtc2.lisp, tests/sys/ps5/rtc.lisp).
 - **[RFC3986]** T. Berners-Lee, R. Fielding, L. Masinter, "Uniform Resource Identifier (URI): Generic
   Syntax", RFC 3986, January 2005: the components (3), unreserved characters (2.3), remove_dot_segments
   (5.2.4) and its examples (5.4) (src/sys/orbis/hle/http.lisp, http1.lisp's merge and sweep,
@@ -5959,7 +5962,9 @@ code is never translated or copied. Cite the file and the commit.
   `tools/isa_profiles.py`). The Orbis HLE of the PS4's and the PS5's
   shared libraries (src/sys/orbis/hle): libSceNet's error codes, socket
   options, epoll, pool and resolver checks (`core/libs/prx/libSceNet/Export.cpp`);
-  libSceRtc's RFC 3339 checks, errors and formatted form
+  libSceRtc's RFC 3339 checks, errors and formatted form, and its date-time
+  checks, epochs (Unix, Win32), clocks, DOS time limits, tick sums, RFC 2822
+  form and sceRtcParseDateTime's forms and zone names
   (`core/libs/prx/libSceRtc/Export.cpp`); libSceHttp's, libSceHttp2's and
   libSceSsl's error codes and structures, sceHttpUriParse's and
   sceHttpUriEscape's checks (`core/libs/prx/libSceHttp`, `libSceHttp2`,

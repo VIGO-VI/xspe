@@ -86,7 +86,9 @@
 
 ;; (*out *utc tz): the tick at UTC (NULL: now) shifted by TZ minutes (-1439..1439) as
 ;; "YYYY-MM-DDTHH:MM:SS.hh" and "Z" (TZ 0) or "+hh:mm" / "-hh:mm", then a NUL: 23 to 29 bytes
-(defhle "libSceRtc" "sceRtcFormatRFC3339" (out utc tzm)
+(defhle "libSceRtc" "sceRtcFormatRFC3339" (out utc tzm) (rtc-format-3339 out utc tzm))
+(defun rtc-format-3339 (out utc tzm)
+  (declare (type u64 out utc tzm))
   (let* ((tz (sext 32 (wrap 32 tzm)))
          (tick (if (= utc 0) (+ (guest-usec) +tick-unix-epoch+) (mem-read 64 utc :le)))
          (local (+ (wrap 63 tick) (* tz +ticks-per-minute+))))
@@ -150,7 +152,9 @@
 ;; (*utc text): the date-time TEXT -> its tick in UTC at *UTC. The fraction takes any number of digits
 ;; (those past the sixth add nothing); the text after the offset or "Z" is not looked at. A leap second
 ;; (second 60) is the next minute's second 0.
-(defhle "libSceRtc" "sceRtcParseRFC3339" (utc s)
+(defhle "libSceRtc" "sceRtcParseRFC3339" (utc s) (rtc-parse-3339 utc s))
+(defun rtc-parse-3339 (utc s)
+  (declare (type u64 utc s))
   (if (or (= utc 0) (= s 0))
       +rtc-error-invalid-pointer+
       (let ((y (rtc-digits s 4)) (mo (rtc-digits (+ s 5) 2)) (d (rtc-digits (+ s 8) 2))

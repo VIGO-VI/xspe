@@ -1,0 +1,90 @@
+gettick 0
+  tick DE768D037967C0
+settick 0
+  1985-4-12 23:20:50.520000
+checkvalid 0
+checkvalid feb 29 2001 80B5000A
+checkvalid second 60 80B5000D
+checkvalid us 80B5000E
+checkvalid null 80B50002
+dayofweek 1970-01-01 4
+dayofweek 2026-12-10 4
+dayofweek 0001-01-01 1
+dayofweek month 13 80B50009
+daysinmonth 2000-02 1D
+daysinmonth 1900-02 1C
+leap 2024 1
+leap 2100 0
+leap 0 80B50008
+compare 1
+getdostime 0
+  52C95247
+setdostime 0
+  2021-6-9 10:18:20.0
+getdostime 1979 80B50008
+  00000000
+getdostime 2108 80B50008
+  FF9FBF7D
+getwin32 0
+  19DB1DED5D71680
+setwin32 0
+  1970-1-1 0:0:0.0
+gettime_t 0
+  1000000000
+gettime_t 1969 80B50008
+settime_t 0
+  2038-1-19 3:14:7.0
+settime_t -1 80B50003
+gettick 0
+addmonths 1 0
+settick 0
+  2000-2-29 12:0:0.0
+addyears 1 0
+settick 0
+  2001-2-28 12:0:0.0
+addmonths -12 0
+settick 0
+  2000-2-28 12:0:0.0
+adddays -1 0
+settick 0
+  2001-2-27 12:0:0.0
+addseconds 90 0
+settick 0
+  2001-2-28 12:1:30.0
+gettick 0
+2822 0
+  Wed, 09 Jun 2021 10:18:14 +0000
+2822 -330 0
+  Wed, 09 Jun 2021 04:48:14 -0530
+2822 1440 80B50003
+2822 local 0
+  Wed, 09 Jun 2021 10:18:14 +0000
+3339 precise 0 0
+  2021-06-09T10:18:14Z
+3339 precise 6 +90 0
+  2021-06-09T11:48:14.123456+01:30
+3339 precise 3 -60 0
+  2021-06-09T09:18:14.123-01:00
+3339 precise 7 80B50003
+3339 local 0
+  2021-06-09T10:18:14.12Z
+parse 2021-06-09T10:18:14Z 0
+  tick E2845196CF6580
+parse Wed, 09 Jun 2021 10:18:14 +0000 0
+  tick E2845196CF6580
+parse   wednesday 09-june-21 12:18:14 +0200 0
+  tick E2845196CF6580
+parse Wed, 9 Jun 2021 06:18:14 EDT 0
+  tick E2845196CF6580
+parse Wed, 09 Jun 2021 11:18:14 A 0
+  tick E284526D630980
+parse Wed, 09 Jun 2021 10:18:14 UT 0
+  tick E2845196CF6580
+parse Wed Jun  9 10:18:14 2021 0
+  tick E2845196CF6580
+parse Wed, 09 Jun 2021 10:18  0
+  tick E2845195F9C600
+parse Wed, 09 Jun 2021 10:18:14 J 80B50007
+parse Wed, 09 Foo 2021 10:18:14 GMT 80B50007
+parse Xyz, 09 Jun 2021 10:18:14 GMT 80B50007
+parse null 80B50002

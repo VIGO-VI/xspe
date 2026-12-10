@@ -342,6 +342,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      #x102) or characters below #x17F (the others), *unverified*: AnyPS5's code-page tables and mask
      check are not modelled. libSceCommonDialog: only Initialize/IsUsed; its CommonDialogUtil::Client
      methods are todos.
+   - libSceRtc: local time is UTC (sceRtcSetConf keeps no time zone, the LocalTime calls use offset 0); a clock
+     set with sceRtcSetCurrent*Tick runs on with the guest clock, and sceRtcGetCurrentTick (kernel.lisp) does not
+     read the one set; the SDK 3.00 range checks (sceRtcSetTime_t, sceRtcGetDayOfWeek, the RFC 3339 forms) are
+     always made. sceRtcParseDateTime's military zone letters follow AnyPS5 (A..M: 0..12 hours east), not
+     RFC 2822's; its RFC 3339 path is sceRtcParseRFC3339's (a leap second is the next minute's 0).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

@@ -18,4 +18,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/aout2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/acm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gameupd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/kalias.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)

@@ -474,9 +474,14 @@ int eql(L a, L b)
 	return 0;
 }
 
+/* EQUAL and EQUALP of one object are true whatever it holds: the eq test first keeps a walk of shared
+ * structure (a DAG, symexec's values that hold the same old value under each DPB) linear, where walking it as a
+ * tree was exponential in the sharing */
 int equal(L a, L b)
 {
 	while (CONSP(a) && CONSP(b)) {
+		if (a == b)
+			return 1;
 		if (!equal(CAR(a), CAR(b)))
 			return 0;
 		a = CDR(a);
@@ -489,6 +494,8 @@ int equal(L a, L b)
 
 static int equalp(L a, L b)
 {
+	if (a == b)
+		return 1;
 	if (STRP(a) && STRP(b)) {
 		size_t i;
 		if (STR_N(a) != STR_N(b))

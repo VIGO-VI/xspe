@@ -143,7 +143,7 @@
 (defun rec-may-run-p (cpu)
   "may a block run at the pc (header)?"
   (declare (type isa.mips::mips cpu))
-  (and (= *rec-enabled* 1) (= (isa.mips::mips-bd cpu) 0) (not (rec-vu0-waits-p cpu))
+  (and (= *rec-enabled* 1) (rec-boundary-clear-p isa.mips::mips cpu) (not (rec-vu0-waits-p cpu))
        (/= (rec-phys (isa.mips::mips-pc cpu)) #xFFFFFFFF)))
 
 (defun rec-summary ()

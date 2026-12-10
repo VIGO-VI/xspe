@@ -399,7 +399,11 @@
 
 (defcontrol mips :pc (mips-pc cpu) :npc (mips-npc cpu) :nnpc (mips-nnpc cpu) :taken (mips-jmp cpu)
   :delay 1 :load-delay (:reg (mips-ldr cpu) :value (mips-ldv cpu) :when (model-has :load-delay))
-  :addr-width 32 :insn-bytes 4 :rel-base (mips-rel-base))
+  :addr-width 32 :insn-bytes 4 :rel-base (mips-rel-base)
+  ;; what a step leaves for the next instruction (above): a delay slot (bd; bt, the R3000A's taken one), a load in
+  ;; flight (ldr), the Allegrex's branch kind in a slot (slotk) and FPU compare hazard (fcch); 0 in a model
+  ;; without them
+  :carried ((mips-bd cpu) (mips-bt cpu) (mips-ldr cpu) (mips-slotk cpu) (mips-fcch cpu)))
 
 ;; the base of a relative target and of a link: the delay slot's address as
 ;; the branch's own plus 4 (:next), or with :rel-npc the next instruction's

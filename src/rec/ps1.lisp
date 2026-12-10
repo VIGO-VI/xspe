@@ -363,7 +363,7 @@
   "may a block run at the pc (header)?"
   (declare (type isa.mips::mips cpu))
   (and (= *rec-enabled* 1) (= *rec-step-next* 0)
-       (= (isa.mips::mips-bd cpu) 0) (= (isa.mips::mips-bt cpu) 0) (= (isa.mips::mips-ldr cpu) 0)
+       (rec-boundary-clear-p isa.mips::mips cpu)
        ;; lfv is the step's copy of ldv: they differ only after a load to r0, which the next step evens
        (= (isa.mips::mips-lfv cpu) (isa.mips::mips-ldv cpu))
        (/= (rec-phys (isa.mips::mips-pc cpu)) #xFFFFFFFF)

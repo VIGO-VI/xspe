@@ -685,3 +685,13 @@
                      (,step cpu)
                      (setq ran 1))
                    (setq total (+ total ran))))))))))
+
+;;; ---- a clean boundary ---------------------------------------------------------------------------------------
+;;; (rec-boundary-clear-p STATE CPU): true when nothing a step left for the next instruction is pending in CPU, a
+;;; STATE: every place of its DEFCONTROL :carried is 0 (a delay slot, a load in flight, a hazard). A block starts
+;;; only there: its code computes none of them. The machine's own conditions (an interrupt to take, a DMA burst,
+;;; a program of a coprocessor waiting) stay its glue's REC-MAY-RUN-P.
+
+(defmacro rec-boundary-clear-p (state cpu)
+  `(and ,@(loop for p in (getf (find-control state) :carried)
+                collect `(= ,(list (car (rec-guest-place p "a carried place (DEFCONTROL :carried)" state)) cpu) 0))))

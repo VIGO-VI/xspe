@@ -132,8 +132,8 @@
 (defun rec-may-run-p (cpu)
   "may a block run at the pc (header)?"
   (declare (type isa.mips::mips cpu))
-  (and (= *rec-enabled* 1) (= (isa.mips::mips-bd cpu) 0) (= (isa.mips::mips-slotk cpu) 0)
-       (= (isa.mips::mips-fcch cpu) 0) (/= (rec-phys (isa.mips::mips-pc cpu)) #xFFFFFFFF)))
+  (and (= *rec-enabled* 1) (rec-boundary-clear-p isa.mips::mips cpu)
+       (/= (rec-phys (isa.mips::mips-pc cpu)) #xFFFFFFFF)))
 
 (defun rec-summary ()
   "the recompiler's counts, after the run's summary"

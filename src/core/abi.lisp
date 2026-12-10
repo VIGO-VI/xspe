@@ -73,7 +73,11 @@
 ;;;;                             and BaseClassDescriptor; :rva t, their references are 32-bit
 ;;;;                             offsets from the image base, which the locator's :self gives
 ;;;;   :names (PREFIX ...)       how a class's name in the type information starts (Itanium: the
-;;;;                             mangled <name>'s first characters; MSVC ".?AV", ".?AU")
+;;;;                             mangled <name>'s first characters, a <source-name>'s length, N a
+;;;;                             nested name, S a substitution (St: std::), Z a local name; MSVC
+;;;;                             ".?AV", ".?AU")
+;;;;   :untyped-vtables T        a program built with no RTTI (-fno-rtti) still has vtables, their
+;;;;                             type_info slot 0: found by their shape, of no known class
 ;;;;   :symbols PLIST            the symbol prefixes of the vtables and type information
 ;;;;   :variants ((NAME . PLIST) ...)  a platform's or a compiler option's differences, as the
 ;;;;                             same keys (ABI-OBJECT-MODEL takes one by name)
@@ -243,7 +247,8 @@
    :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
                       (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
                       (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
-   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N" "S" "Z")
+   :untyped-vtables t
    :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")
    ;; clang's -fexperimental-relative-c++-abi-vtables (Fuchsia): 32-bit entries from the address point, the
    ;; type_info through a proxy word ([CLANG19] CGVTables.cpp, addRelativeComponent)
@@ -304,7 +309,8 @@
    :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
                       (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
                       (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
-   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N" "S" "Z")
+   :untyped-vtables t
    :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")))
 
 ;; AAPCS64: the Switch (horizon) guest and the A64 host. X29 is the frame record's, X30 the link (both the
@@ -333,7 +339,8 @@
    :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
                       (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
                       (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
-   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N" "S" "Z")
+   :untyped-vtables t
    :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")
    ;; clang's -fexperimental-relative-c++-abi-vtables (Fuchsia): 32-bit entries from the address point, the
    ;; type_info through a proxy word ([CLANG19] CGVTables.cpp, addRelativeComponent)
@@ -386,7 +393,8 @@
    :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
                       (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
                       (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
-   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N" "S" "Z")
+   :untyped-vtables t
    :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")
    ;; the 64-bit ELFv1 program: 8-byte pointers, a 24-byte OPD (entry, TOC, environment)
    :variants ((:lp64 :pointer-bytes 8
@@ -424,5 +432,6 @@
    :typeinfo-vtables ((:class "_ZTVN10__cxxabiv117__class_type_infoE")
                       (:si "_ZTVN10__cxxabiv120__si_class_type_infoE")
                       (:vmi "_ZTVN10__cxxabiv121__vmi_class_type_infoE"))
-   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N")
+   :names ("1" "2" "3" "4" "5" "6" "7" "8" "9" "N" "S" "Z")
+   :untyped-vtables t
    :symbols (:vtable "_ZTV" :typeinfo "_ZTI" :name "_ZTS")))

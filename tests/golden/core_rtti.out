@@ -1,6 +1,6 @@
-sysv-x86-64 (no symbols): learnt 3 of 3; 6 vtables
+sysv-x86-64 (no symbols): learnt 3 of 3; 7 vtables
   type_info vtables: #x103F00 #x103F40 #x103F80
-  5 classes, 6 vtables
+  5 classes, 7 vtables
   class 0: kind 1, 0 base(s), 2 derived, hierarchy 0, primary vtable 0
   class 1: kind 2, 1 base(s) 0, 1 derived, hierarchy 0, primary vtable 1
   class 2: kind 2, 1 base(s) 1, 0 derived, hierarchy 0, primary vtable 2
@@ -12,6 +12,7 @@ sysv-x86-64 (no symbols): learnt 3 of 3; 6 vtables
   vtable 3 at #x1012A0: class 3, top 0, 1 slots: other-a
   vtable 4 at #x1012C0: class 4, top 0, 4 slots: mix-d0 base-foo base-bar mix-extra
   vtable 5 at #x1012F8: class 4, top -8, 1 slots: mix-other-a
+  vtable 6 at #x101318: class 4294967295, top 0, 2 slots: other-a base-foo
   Derived's vptr proven, slot 1: direct, target base-foo, why 1
   Leaf's vptr seen, slot 2: guarded on the vptr, target leaf-bar, guard #x101270, why 2
   Derived's vptr seen, slot 1: guarded on the vptr, target base-foo, guard #x101240, why 3
@@ -21,13 +22,14 @@ sysv-x86-64 (no symbols): learnt 3 of 3; 6 vtables
   vptr unknown, slot 0: none, why 0
   a vptr that is no vtable: none, why 0
   an offset between slots: none, why 0
+  a vptr seen of no RTTI, slot 0: guarded on the vptr, target other-a, guard #x101318, why 4
   hook on Base slot 1: class 0, 4 slot(s) rewritten: #x101218 #x101248 #x101278 #x1012C8
   hook on Base slot 2: class 0, 2 slot(s) rewritten: #x101220 #x1012D0
   hook on Derived slot 2: class 1, 1 slot(s) rewritten: #x101250
-sysv-x86-64 (symbols): Mix's group from _ZTV: 1 vtable(s), 4 slots; then the scan adds 5
-aapcs32: learnt 3 of 3; 6 vtables
+sysv-x86-64 (symbols): Mix's group from _ZTV: 1 vtable(s), 4 slots; then the scan adds 6
+aapcs32: learnt 3 of 3; 7 vtables
   type_info vtables: #x103F00 #x103F40 #x103F80
-  5 classes, 6 vtables
+  5 classes, 7 vtables
   class 0: kind 1, 0 base(s), 2 derived, hierarchy 0, primary vtable 0
   class 1: kind 2, 1 base(s) 0, 1 derived, hierarchy 0, primary vtable 1
   class 2: kind 2, 1 base(s) 1, 0 derived, hierarchy 0, primary vtable 2
@@ -39,12 +41,13 @@ aapcs32: learnt 3 of 3; 6 vtables
   vtable 3 at #x101250: class 3, top 0, 1 slots: other-a
   vtable 4 at #x101260: class 4, top 0, 4 slots: mix-d0 base-foo base-bar mix-extra
   vtable 5 at #x10127C: class 4, top -4, 1 slots: mix-other-a
+  vtable 6 at #x10128C: class 4294967295, top 0, 2 slots: other-a base-foo
   Leaf's vptr seen, slot 2: guarded on the vptr, target leaf-bar, guard #x101238, why 2
   Mix's vptr proven, slot 3: direct, target mix-extra, why 1
   hook on Base slot 1: class 0, 4 slot(s) rewritten: #x10120C #x101224 #x10123C #x101264
-ppc64-elf: learnt 3 of 3; 6 vtables
+ppc64-elf: learnt 3 of 3; 7 vtables
   type_info vtables: #x103F00 #x103F40 #x103F80
-  5 classes, 6 vtables
+  5 classes, 7 vtables
   class 0: kind 1, 0 base(s), 2 derived, hierarchy 0, primary vtable 0
   class 1: kind 2, 1 base(s) 0, 1 derived, hierarchy 0, primary vtable 1
   class 2: kind 2, 1 base(s) 1, 0 derived, hierarchy 0, primary vtable 2
@@ -56,6 +59,7 @@ ppc64-elf: learnt 3 of 3; 6 vtables
   vtable 3 at #x101250: class 3, top 0, 1 slots: other-a
   vtable 4 at #x101260: class 4, top 0, 4 slots: mix-d0 base-foo base-bar mix-extra
   vtable 5 at #x10127C: class 4, top -4, 1 slots: mix-other-a
+  vtable 6 at #x10128C: class 4294967295, top 0, 2 slots: other-a base-foo
   Derived's vptr proven, slot 2: direct, target der-bar, why 1
   its TOC #x1F0004
 win64: 2 vftables

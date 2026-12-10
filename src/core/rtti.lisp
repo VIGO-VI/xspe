@@ -329,9 +329,11 @@
         (defun %r-single-p (v i)
           "1 when every primary vtable of the hierarchy of vtable V's class that has slot I gives V's function there"
           (declare (type u32 v i))
-          (let ((c (aref %r-vt-class v)) (f (%r-slot (aref %r-vt-ap v) i)) (ok 1))
+          (let ((c (aref %r-vt-class v)) (f (%r-slot (aref %r-vt-ap v) i)) (ok 0))
             (declare (type u32 c) (type u64 f) (type u8 ok))
+            ;; a vtable of no known class (no RTTI) has no hierarchy to tell
             (unless (= c #xFFFFFFFF)
+              (setq ok 1)
               (dotimes (u %r-nvt)
                 (let ((d (aref %r-vt-class u)))
                   (when (and (= ok 1) (/= d #xFFFFFFFF) (= (aref %r-vt-top u) 0) (> (aref %r-vt-nslots u) i)
@@ -489,8 +491,9 @@
            the type_info)"
           (declare (type u64 sym))
           (let ((ap (wrap 64 (+ sym ,ap-off))))
-            (when (= (%r-ti-p (%r-vt-ti ap)) 1)
-              (%r-add-vtable ap (%r-vt-ott ap) (%r-class (%r-vt-ti ap) (%r-ti-kind (%r-vt-ti ap))) (%r-nslots ap))))
+            (cond ((= (%r-ti-p (%r-vt-ti ap)) 1)
+                   (%r-add-vtable ap (%r-vt-ott ap) (%r-class (%r-vt-ti ap) (%r-ti-kind (%r-vt-ti ap))) (%r-nslots ap)))
+                  ((= (%r-vt-ti ap) 0) (%r-add-vtable ap (%r-vt-ott ap) #xFFFFFFFF (%r-nslots ap)))))
           nil)
 
         (defun %r-scan ()
@@ -502,13 +505,16 @@
                        (declare (type u64 top step))
                        (when (and (or (< top #x100000) (>= top #xFFFFFFFFFFF00000))
                                   (= (logand top ,(1- (min w 4))) 0)
-                                  (= (%r-ti-p (%r-vt-ti ap)) 1)
+                                  (or (= (%r-ti-p (%r-vt-ti ap)) 1)
+                                      ;; no RTTI: the type_info slot and the offset to top 0
+                                      ,(if (getf om :untyped-vtables) '(and (= top 0) (= (%r-vt-ti ap) 0)) nil))
+                                  (> (%r-nslots ap) 0)
                                   (= (%r-vtable-of ap) #xFFFFFFFF))
                          (let ((n (%r-nslots ap)))
                            (declare (type u32 n))
                            (when (> n 0)
                              (let ((t0 (%r-vt-ti ap)))
-                               (%r-add-vtable ap top (%r-class t0 (%r-ti-kind t0)) n))
+                               (%r-add-vtable ap top (if (= t0 0) #xFFFFFFFF (%r-class t0 (%r-ti-kind t0))) n))
                              (setq step (* n ,(getf vt :slot-bytes))))))
                        (setq ap (wrap 64 (+ ap step)))))
             (- %r-nvt before)))

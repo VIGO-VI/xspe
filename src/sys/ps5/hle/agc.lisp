@@ -322,6 +322,6 @@
                         (mem-write 64 (+ fused 8) (if (= recompute 1) 0 (mem-read 64 (+ front 8) :le)) :le)
                         0)))))))))
 (defhle "libSceAgc" "sceAgcFuseShaderHalves_0200" :ret :i32 :args ((fused :addr) (front :addr) (back :addr) (scratch :addr)) (agc-fuse fused front back scratch 1))
-;; AnyPS5's unsuffixed name is the _0200 entry [ANYPS5]
-(defhle "libSceAgc" "sceAgcFuseShaderHalves_nid_postfix" :ret :u64 :args ((fused :u64) (front :u64) (back :u64) (scratch :u64)) (agc-fuse fused front back scratch 1))
+;; AnyPS5's sceAgcFuseShaderHalves_nid_postfix (its name for this NID) fuses as the _0200 entry does
+;; [ANYPS5]; KytyPS5 binds the NID to its AgcFuseShaderHalves, the older form: KytyPS5's is kept
 (defhle "libSceAgc" "#nApJjpKNBl4" :ret :i32 :args ((fused :addr) (front :addr) (back :addr) (scratch :addr)) (agc-fuse fused front back scratch 0))

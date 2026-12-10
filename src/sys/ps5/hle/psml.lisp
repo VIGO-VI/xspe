@@ -389,3 +389,15 @@ SHARED when USE-SHARED is 1: [KYTYPS5] CreateContext"
                       (mem-write 32 p (agc-pm4 n #x10) :le)
                       (dotimes (i (- n 1)) (mem-write 32 (+ p 4 (* 4 i)) 0 :le))
                       0))))))
+
+;;; ---- the debug library's switches ------------------------------------------------------------------
+;;; libScePsml_debug's MFSR switches ([ANYPS5] core/libs/prx/libScePsml_debug/Export.cpp): each sets a
+;;; feature of the upscaler and answers 0, its argument unread. Kept, not read: no upscale runs.
+
+(declaim (type u8 *psml-specular-aa* *psml-features*))
+(defparameter *psml-specular-aa* 0)
+(defparameter *psml-features* 0)                   ; bit 0 quality 8K, bit 1 light weight
+
+(defhle "libScePsml_debug" "scePsmlMfsrEnableSpecularAA" :ret :i32 :args ((on :u32)) (progn on (setq *psml-specular-aa* 1) 0))
+(defhle "libScePsml_debug" "scePsmlMfsrEnableQuality8K" :ret :i32 :args ((on :u32)) (progn on (setq *psml-features* (logior *psml-features* 1)) 0))
+(defhle "libScePsml_debug" "scePsmlMfsrEnableLightWeight" :ret :i32 :args ((on :u32)) (progn on (setq *psml-features* (logior *psml-features* 2)) 0))

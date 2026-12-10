@@ -146,18 +146,6 @@
         (agc-w p 13 (logior (logand (stack-arg 5) #xFFFFF) (ash (logand (stack-arg 3) 3) 28)))))
     p))
 
-;; (buffer, dwords): AnyPS5's NOP: 1 dword the one-dword NOP (#xFFFF1000), 2 to #x4001 a NOP of
-;; that many dwords, the body zeros; others refused
-(defhle "libSceAgc" "sceAgcCbNop_nid_postfix" :ret :u64 :args ((buf :u64) (n :u64))
-  (let ((dw (logand n #xFFFFFFFF)))
-    (if (or (= dw 0) (> dw #x4001))
-        0
-        (let ((p (agc-alloc buf dw)))
-          (unless (= p 0)
-            (dotimes (i dw) (mem-write 32 (+ p (* 4 i)) 0 :le))
-            (agc-w p 0 (if (= dw 1) #xFFFF1000 (agc-pm4 dw #x10))))
-          p))))
-
 ;;; ---- memory --------------------------------------------------------------------------------------
 
 ;; (buffer, cache permission, mode, address, 4K pages): PRIME_UTCL2 (#x5D), 5 dwords: permission

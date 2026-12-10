@@ -423,12 +423,16 @@
 (defconstant +tag-wait-64+ #xC8020000)
 (defconstant +tag-wait-end+ #xC8000000)
 
-;; AgcCbNop (buffer, dwords): a NOP of that many dwords
+;; AgcCbNop (buffer, dwords): a NOP of that many dwords (1 to #x4001; others refused, 0). One dword is
+;; the one-dword NOP (#xFFFF1000), and the body is zeros, as [ANYPS5] sceAgcCbNop_nid_postfix writes
+;; it (KytyPS5 writes the header alone, of a count that does not fit one dword)
 (defhle "libSceAgc" "sceAgcCbNop" :ret :addr :args ((buf :addr) (n :u32))
   (if (or (= n 0) (> n #x4001))
       0
       (let ((p (agc-alloc buf n)))
-        (unless (= p 0) (agc-w p 0 (agc-pm4 n #x10)))
+        (unless (= p 0)
+          (dotimes (i n) (mem-write 32 (+ p (* 4 i)) 0 :le))
+          (agc-w p 0 (if (= n 1) #xFFFF1000 (agc-pm4 n #x10))))
         p)))
 
 ;; AgcDcbWriteData (buffer, dst, cache policy, address or offset, data, dwords | increment,

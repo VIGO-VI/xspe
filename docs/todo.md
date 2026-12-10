@@ -436,6 +436,12 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      and then answers #x80D170FF (no queue), as AnyPS5's NeoMode library does (its plain library maps one);
      sceGnmMapComputeQueue and DingDong stay TODO, so no compute ring runs. The indirect draws take the NeoMode
      library's initiator (flags & #xE0000000) whatever the console's mode.
+   - libSceGnmDriver's rank-3 answers are AnyPS5's: #x8EEE00FF (AnyPS5's own failure code, *unverified*) for
+     the resource registry, SDMA and SQ counters; DRAW_INDIRECT_COUNT_MULTI and DRAW_INDEX_INDIRECT_COUNT_MULTI
+     (#x9C, #x9D) are written but the command processor (src/isa/pm4) does not run them yet;
+     sceGnmUpdateHsShader's packet ends at 29 dwords (AnyPS5 writes 30 into a copy of 29).
+   - libSceAgc sceAgcCbNop: AnyPS5's form (the one-dword NOP for 1, a zero body) over KytyPS5's (a header
+     alone); sceAgcFuseShaderHalves (nApJjpKNBl4) stays KytyPS5's older fuse, not AnyPS5's _0200 form.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

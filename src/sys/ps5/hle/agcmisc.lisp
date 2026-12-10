@@ -103,9 +103,10 @@
            (when (= fill 1) (loop for i from n below 32 do (agc-set-interp regs i i)))
            0))))
 (defhle "libSceAgc" "sceAgcCreateInterpolantMapping_0100" :ret :i32 :args ((regs :addr) (gs :addr) (ps :addr)) (agc-interp-mapping regs gs ps 0 1))
-(defhle "libSceAgc" "sceAgcCreateInterpolantMapping_nid_postfix" :ret :u64 :args ((regs :u64) (gs :u64) (ps :u64)) (agc-interp-mapping regs gs ps 2 1))
+;; AnyPS5 writes these two as NAME_nid_postfix: the export is NAME, its NID NAME's (tools/onidgen)
+(defhle "libSceAgc" "sceAgcCreateInterpolantMapping" :ret :i32 :args ((regs :addr) (gs :addr) (ps :addr)) (agc-interp-mapping regs gs ps 2 1))
 (defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_10000" :ret :i32 :args ((regs :addr) (gs :addr) (ps :addr)) (agc-interp-mapping regs gs ps 1 0))
-(defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_nid_postfix" :ret :u64 :args ((regs :u64) (gs :u64) (ps :u64)) (agc-interp-mapping regs gs ps 2 0))
+(defhle "libSceAgc" "sceAgcUpdateInterpolantMapping" :ret :i32 :args ((regs :addr) (gs :addr) (ps :addr)) (agc-interp-mapping regs gs ps 2 0))
 ;; the 1.00 update: the plain form over the inputs alone, none when there are no inputs
 (defhle "libSceAgc" "sceAgcUpdateInterpolantMapping_0100" :ret :i32 :args ((regs :addr) (vs :addr) (ps :addr))
   (if (and (/= ps 0) (= (mem-read 32 (+ ps #x50) :le) 0) (/= regs 0))

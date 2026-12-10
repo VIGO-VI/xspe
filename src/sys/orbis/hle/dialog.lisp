@@ -1,4 +1,4 @@
-;;;; dialog.lisp - the system dialogs a game opens: messages (libSceMsgDialog), text input (libSceImeDialog), web pages (libSceWebBrowserDialog).
+;;;; dialog.lisp - the system dialogs a game opens: messages, errors, text input, web pages, sign-in, VR setup, player invitations.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; No dialog has a picture: each is answered at once, as no one at the
@@ -6,8 +6,10 @@
 ;;;; status update after it opens with its first button (OK or YES, id 1)
 ;;;; pressed; a progress bar runs until the game closes it. Text input
 ;;;; finishes at once, canceled, its text empty. A web page finishes closed
-;;;; as it opens: the user went back. savedata.lisp's dialog is the same
-;;;; model.
+;;;; as it opens: the user went back. An error message finishes at its first
+;;;; update (read). Sign-in (the console is offline), VR setup (no headset)
+;;;; and player invitations finish canceled by the user. savedata.lisp's
+;;;; dialog is the same model.
 ;;;;
 ;;;; The message and web dialogs are CommonDialog ones: statuses 0 none, 1
 ;;;; initialized, 2 running, 3 finished; their error codes are savedata.lisp's
@@ -23,6 +25,19 @@
 ;;;; SceImeDialogParam (#x60 bytes): the text's buffer (char16*) at #x28.
 ;;;; SceImeDialogResult (16 bytes): endstatus (u32) at 0. As [KYTYPS5]
 ;;;; src/libs/imeDialog.cpp and imeDialog.h.
+;;;;
+;;;; The error, sign-in, VR setup and player invitation dialogs have the
+;;;; CommonDialog statuses too. SceErrorDialogParam (16 bytes): size (s32,
+;;;; 16) at 0, errorCode at 4, userId at 8; its own error codes (#x80ED...).
+;;;; SceSigninDialogResult (16 bytes): result (s32) at 0. SceVrSetupDialogParam
+;;;; (56 bytes): size (u64) at 0, two reserved bytes at 8; its result one
+;;;; s32; its own error codes (#x8A7C...). ScePlayerInvitationDialogResult
+;;;; (40 bytes): errorCode at 0, result at 4. The web dialog's cookies
+;;;; (SceWebBrowserDialogSetCookieParam: 280 bytes, ResetCookieParam: 264,
+;;;; each its size at 0) are taken and kept nowhere. As [ANYPS5]
+;;;; core/libs/prx (libSceErrorDialog, libSceSigninDialog, libSceVrSetupDialog,
+;;;; libScePlayerInvitationDialog, libSceWebBrowserDialog,
+;;;; libSceCommonDialog/CommonDialog.hpp).
 
 (in-package :sys.orbis)
 
@@ -32,12 +47,26 @@
 (defconstant +cdlg-running+ 2)
 (defconstant +cdlg-finished+ 3)
 
-(defmacro define-cdlg-init (lib name var)
-  "LIB's Initialize NAME: a dialog not yet initialized becomes so"
+(defconstant +cdlg-error-parameter+ #x80B8000A)
+(defconstant +cdlg-result-user-canceled+ 1)
+
+(defmacro define-cdlg-init (lib name var &optional (err '+cdlg-error-already-initialized+))
+  "LIB's Initialize NAME: a dialog not yet initialized becomes so (ERR when it is)"
   `(defhle ,lib ,name ()
      (if (= ,var +cdlg-none+)
          (progn (setq ,var +cdlg-initialized+) 0)
-         +cdlg-error-already-initialized+)))
+         ,err)))
+
+(defmacro define-cdlg-term (lib name var &optional (err '+cdlg-error-not-initialized+))
+  "LIB's Terminate NAME: an initialized dialog (whatever its status) becomes none (ERR when it is not)"
+  `(defhle ,lib ,name ()
+     (if (= ,var +cdlg-none+)
+         ,err
+         (progn (setq ,var +cdlg-none+) 0))))
+
+(defmacro define-cdlg-status (lib name var)
+  "LIB's UpdateStatus or GetStatus NAME: the status"
+  `(defhle ,lib ,name () ,var))
 
 ;;; ---- messages ------------------------------------------------------------------------------------
 
@@ -52,7 +81,7 @@
         ((= *msgd-status* +cdlg-running+) +cdlg-error-invalid-state+)
         ((= param 0) +cdlg-error-arg-null+)
         (t (setq *msgd-mode* (mem-read 32 (+ param 56) :le) *msgd-button* 0 *msgd-status* +cdlg-running+)
-           (say 1 "msgdialog: opened (mode " (udec *msgd-mode* ) "), answered with its first button")
+           (say 1 "msgdialog: opened (mode " (udec *msgd-mode*) ")")
            0)))
 ;; a running message is answered here; a progress bar keeps running
 (defun msgd-update ()
@@ -72,6 +101,13 @@
            (mem-write 32 result *msgd-mode* :le)
            (mem-write 32 (+ result 8) *msgd-button* :le)
            0)))
+;; a progress bar's message and value: shown nowhere, taken while it runs
+(defmacro define-msgd-progress (name)
+  `(defhle "libSceMsgDialog" ,name (target arg)
+     (if (= *msgd-status* +cdlg-running+) 0 +cdlg-error-not-running+)))
+(define-msgd-progress "sceMsgDialogProgressBarInc")
+(define-msgd-progress "sceMsgDialogProgressBarSetMsg")
+(define-msgd-progress "sceMsgDialogProgressBarSetValue")
 (defhle "libSceMsgDialog" "sceMsgDialogTerminate" ()
   (if (= *msgd-status* +cdlg-none+)
       +cdlg-error-not-initialized+
@@ -100,6 +136,124 @@
   (cond ((= *webd-status* +cdlg-none+) +cdlg-error-not-initialized+)
         ((= *webd-status* +cdlg-running+) +cdlg-error-result-none+)
         (t (setq *webd-status* +cdlg-none+) 0)))
+(defhle "libSceWebBrowserDialog" "sceWebBrowserDialogClose" ()
+  (cond ((= *webd-status* +cdlg-none+) +cdlg-error-not-initialized+)
+        ((/= *webd-status* +cdlg-running+) +cdlg-error-not-running+)
+        (t (setq *webd-status* +cdlg-finished+) 0)))
+;; (param allowList): a page among those listed (SceWebBrowserDialogAllowList, 424 bytes: size, 20
+;; addresses, one needed), closed at once as any other
+(defhle "libSceWebBrowserDialog" "sceWebBrowserDialogOpenForPredeterminedContent" (param list)
+  (cond ((= *webd-status* +cdlg-none+) +cdlg-error-not-initialized+)
+        ((= list 0) +cdlg-error-arg-null+)
+        ((/= (mem-read 64 list :le) 424) +cdlg-error-parameter+)
+        ((= (let ((any 0)) (dotimes (i 20) (unless (= (mem-read 64 (+ list 8 (* 8 i)) :le) 0) (setq any 1))) any) 0)
+         +cdlg-error-parameter+)
+        ((= param 0) +cdlg-error-arg-null+)
+        ((= *webd-status* +cdlg-running+) +cdlg-error-invalid-state+)
+        (t (setq *webd-status* +cdlg-finished+)
+           (say 1 "webbrowserdialog: opened for predetermined content, closed at once (no browser)")
+           0)))
+(defmacro define-webd-cookie (name size)
+  `(defhle "libSceWebBrowserDialog" ,name (param)
+     (cond ((= *webd-status* +cdlg-none+) +cdlg-error-not-initialized+)
+           ((= param 0) +cdlg-error-arg-null+)
+           ((/= (mem-read 64 param :le) ,size) +cdlg-error-parameter+)
+           (t 0))))
+(define-webd-cookie "sceWebBrowserDialogSetCookie" 280)
+(define-webd-cookie "sceWebBrowserDialogResetCookie" 264)
+
+;;; ---- errors ----------------------------------------------------------------------------------------
+
+(defconstant +errd-error-not-initialized+ #x80ED0001)
+(defconstant +errd-error-already-initialized+ #x80ED0002)
+(defconstant +errd-error-param+ #x80ED0003)
+(defconstant +errd-error-invalid-state+ #x80ED0005)
+(declaim (type u32 *errd-status*))
+(defparameter *errd-status* 0)
+
+(define-cdlg-init "libSceErrorDialog" "sceErrorDialogInitialize" *errd-status* +errd-error-already-initialized+)
+(defhle "libSceErrorDialog" "sceErrorDialogOpen" (param)
+  (cond ((and (/= *errd-status* +cdlg-initialized+) (/= *errd-status* +cdlg-finished+)) +errd-error-invalid-state+)
+        ((or (= param 0) (/= (mem-read 32 param :le) 16)) +errd-error-param+)
+        (t (say 1 "errordialog: error " (hex (mem-read 32 (+ param 4) :le) 8) " shown, read at once")
+           (setq *errd-status* +cdlg-running+)
+           0)))
+(defhle "libSceErrorDialog" "sceErrorDialogUpdateStatus" ()
+  (when (= *errd-status* +cdlg-running+) (setq *errd-status* +cdlg-finished+))
+  *errd-status*)
+(define-cdlg-term "libSceErrorDialog" "sceErrorDialogTerminate" *errd-status* +errd-error-not-initialized+)
+
+;;; ---- sign-in -----------------------------------------------------------------------------------------
+
+(declaim (type u32 *sind-status*))
+(defparameter *sind-status* 0)
+
+(define-cdlg-init "libSceSigninDialog" "sceSigninDialogInitialize" *sind-status*)
+(defhle "libSceSigninDialog" "sceSigninDialogOpen" (param)
+  (cond ((= *sind-status* +cdlg-none+) +cdlg-error-not-initialized+)
+        ((= *sind-status* +cdlg-running+) +cdlg-error-result-none+)
+        ((= param 0) +cdlg-error-arg-null+)
+        (t (setq *sind-status* +cdlg-finished+)
+           (say 1 "signindialog: opened, canceled at once (offline)")
+           0)))
+(define-cdlg-status "libSceSigninDialog" "sceSigninDialogUpdateStatus" *sind-status*)
+(defhle "libSceSigninDialog" "sceSigninDialogGetResult" (result)
+  (cond ((= *sind-status* +cdlg-none+) +cdlg-error-not-initialized+)
+        ((/= *sind-status* +cdlg-finished+) +cdlg-error-not-finished+)
+        ((= result 0) +cdlg-error-arg-null+)
+        (t (guest-zero (wrap 32 result) 16) (mem-write 32 result +cdlg-result-user-canceled+ :le) 0)))
+(define-cdlg-term "libSceSigninDialog" "sceSigninDialogTerminate" *sind-status*)
+
+;;; ---- VR setup ----------------------------------------------------------------------------------------
+
+(defconstant +vrd-error-not-initialized+ #x8A7C0001)
+(defconstant +vrd-error-already-initialized+ #x8A7C0002)
+(defconstant +vrd-error-invalid-argument+ #x8A7C0003)
+(defconstant +vrd-error-busy+ #x8A7C0005)
+(declaim (type u32 *vrd-status*))
+(defparameter *vrd-status* 0)
+
+(define-cdlg-init "libSceVrSetupDialog" "sceVrSetupDialogInitialize" *vrd-status* +vrd-error-already-initialized+)
+(defhle "libSceVrSetupDialog" "sceVrSetupDialogOpen" (param)
+  (cond ((or (= param 0) (/= (mem-read 64 param :le) 56) (/= (mem-read 16 (+ param 8) :le) 0)) +vrd-error-invalid-argument+)
+        ((= *vrd-status* +cdlg-none+) +vrd-error-not-initialized+)
+        ((= *vrd-status* +cdlg-running+) +vrd-error-busy+)
+        (t (setq *vrd-status* +cdlg-finished+)
+           (say 1 "vrsetupdialog: opened, canceled at once (no headset)")
+           0)))
+(define-cdlg-status "libSceVrSetupDialog" "sceVrSetupDialogUpdateStatus" *vrd-status*)
+(defhle "libSceVrSetupDialog" "sceVrSetupDialogGetResult" (result)
+  (cond ((= result 0) +vrd-error-invalid-argument+)
+        ((= *vrd-status* +cdlg-none+) +vrd-error-not-initialized+)
+        (t (mem-write 32 result +cdlg-result-user-canceled+ :le)
+           (if (= *vrd-status* +cdlg-finished+) 0 +vrd-error-busy+))))
+(defhle "libSceVrSetupDialog" "sceVrSetupDialogClose" ()
+  (cond ((= *vrd-status* +cdlg-none+) +vrd-error-not-initialized+)
+        (t (when (= *vrd-status* +cdlg-running+) (setq *vrd-status* +cdlg-finished+)) 0)))
+(define-cdlg-term "libSceVrSetupDialog" "sceVrSetupDialogTerminate" *vrd-status* +vrd-error-not-initialized+)
+
+;;; ---- player invitations --------------------------------------------------------------------------------
+
+(declaim (type u32 *pinvd-status*))
+(defparameter *pinvd-status* 0)
+
+(define-cdlg-init "libScePlayerInvitationDialog" "scePlayerInvitationDialogInitialize" *pinvd-status*)
+(defhle "libScePlayerInvitationDialog" "scePlayerInvitationDialogOpen" (param)
+  (cond ((= *pinvd-status* +cdlg-none+) +cdlg-error-not-initialized+)
+        ((= *pinvd-status* +cdlg-running+) +cdlg-error-invalid-state+)
+        ((= param 0) +cdlg-error-arg-null+)
+        (t (setq *pinvd-status* +cdlg-running+)
+           (say 1 "playerinvitationdialog: opened, canceled at its first update (offline)")
+           0)))
+(defhle "libScePlayerInvitationDialog" "scePlayerInvitationDialogUpdateStatus" ()
+  (when (= *pinvd-status* +cdlg-running+) (setq *pinvd-status* +cdlg-finished+))
+  *pinvd-status*)
+(defhle "libScePlayerInvitationDialog" "scePlayerInvitationDialogGetResult" (result)
+  (cond ((= *pinvd-status* +cdlg-none+) +cdlg-error-not-initialized+)
+        ((/= *pinvd-status* +cdlg-finished+) +cdlg-error-not-finished+)
+        ((= result 0) +cdlg-error-arg-null+)
+        (t (guest-zero (wrap 32 result) 40) (mem-write 32 (+ result 4) +cdlg-result-user-canceled+ :le) 0)))
+(define-cdlg-term "libScePlayerInvitationDialog" "scePlayerInvitationDialogTerminate" *pinvd-status*)
 
 ;;; ---- text input ----------------------------------------------------------------------------------
 

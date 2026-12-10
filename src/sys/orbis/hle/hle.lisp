@@ -54,6 +54,12 @@
 
   (defun hle-def-list () (reverse *hle-defs*))
 
+  (defun hle-nid-sym (nid)
+    "the symbol of the HLE function of NID (\"#\" and its eleven characters): its name's when it is
+     defined by name, HLE/NID-<hex> otherwise (a test's way to call a function by its NID)"
+    (let* ((n (nid-of-string (subseq nid 1))) (d (find n *hle-defs* :key #'hd-nid)))
+      (if d (hd-sym d) (intern (format nil "HLE/NID-~16,'0X" n) :sys.orbis))))
+
   (defun register-hle (lib name todo)
     ;; a NAME of "#" and eleven characters is the function's NID itself (a function whose name is
     ;; not known; its symbol HLE/NID-<hex>). A NID registered again keeps its body: a defhle-todo of a

@@ -10,7 +10,7 @@
 
 (defmacro t-k (nid name a0 &optional (a1 0) (a2 0) (a3 0))
   "run the HLE function of NID (\"#\" and eleven characters) with A0..A3; say NAME and RAX -> RAX"
-  (let ((f (intern (format nil "HLE/NID-~16,'0X" (nid-of-string (subseq nid 1))) :sys.orbis)))
+  (let ((f (hle-nid-sym nid)))
     `(let ((c *cpu*))
        (setf (gpr 7) ,a0 (gpr 6) ,a1 (gpr 2) ,a2 (gpr 1) ,a3 (gpr 0) #xDEAD)
        (mem-write 32 (errno-ea) 0 :le)

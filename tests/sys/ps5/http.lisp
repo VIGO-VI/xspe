@@ -16,7 +16,7 @@
   `(let ((c *cpu*) (sp (+ +t-mem+ #xF000)))
      (mem-write 64 (+ sp 8) ,s0 :le) (mem-write 64 (+ sp 16) ,s1 :le) (mem-write 64 (+ sp 24) ,s2 :le) (mem-write 64 (+ sp 32) ,s3 :le)
      (setf (gpr 7) ,a0 (gpr 6) ,a1 (gpr 2) ,a2 (gpr 1) ,a3 (gpr 8) ,a4 (gpr 9) ,a5 (gpr 4) sp (gpr 0) #xDEAD)
-     (,(if (consp f) (intern (format nil "HLE/NID-~16,'0X" (nid-of-string (subseq (second f) 1))) :sys.orbis) f) c)
+     (,(if (consp f) (hle-nid-sym (second f)) f) c)
      (say 0 ,label " " (hex (wrap 32 (gpr 0)) 1))
      (wrap 32 (gpr 0))))
 (defmacro t-cstr (ea s) `(let ((e ,ea)) (mem-write 8 (+ e (put-literal e ,s)) 0) e))

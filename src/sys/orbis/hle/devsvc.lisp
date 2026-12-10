@@ -100,3 +100,59 @@
   (cond ((= type 0) #x80BC0031)
         ((logbitp 63 user) #x80BC0010)
         (t (mem-write 32 type 0 :le) 0)))
+
+;;; ---- the USB keyboard: none is connected -------------------------------------------------------------
+;;; As [KYTYPS5] src/libs/libPad.cpp (namespace Keyboard): a port opens (handle 1, any user, type 0, index 0
+;;; or 1) but its keyboard is not connected: a state is all 0 (connected false), a read gives no record, a
+;;; key gives no character. GetHandle, GetConnection, DebugGetDeviceId and DisconnectAll as [ANYPS5]
+;;; core/libs/prx/libSceKeyboard/src/keyboard_impl.cpp. SceKeyboardData (96 bytes): timestamp, intercepted,
+;;; connected at 16, length, led, modifier, 16 key codes, 32 reserved bytes. SceKeyboardCharData (20).
+
+(defconstant +kbd-error-invalid-arg+ #x80DA0001)
+(defconstant +kbd-error-invalid-handle+ #x80DA0003)
+(defconstant +kbd-error-not-initialized+ #x80DA0005)
+(defconstant +kbd-error-no-handle+ #x80DA0008)
+(declaim (type u8 *kbd-init* *kbd-open*) (type u32 *kbd-user*))
+(defparameter *kbd-init* 0)
+(defparameter *kbd-open* 0)            ; bit i: index i opened
+(defparameter *kbd-user* 0)
+
+(defun kbd-handle-ok (handle)
+  "1 when HANDLE (a sign-extended s32) is a handle KytyPS5 takes (above 0)"
+  (declare (type u64 handle))
+  (if (or (= handle 0) (logbitp 63 handle)) 0 1))
+
+(defhle "libSceKeyboard" "sceKeyboardInit" :ret :i32 :args () (setq *kbd-init* 1) 0)
+(defhle "libSceKeyboard" "sceKeyboardOpen" :ret :i32 :args ((user :i32) (type :i32) (index :i32) (param :addr))
+  (if (or (/= type 0) (> index 1))      ; a negative index is above 1 as a u64
+      +kbd-error-invalid-arg+
+      (progn (setq *kbd-open* (logior *kbd-open* (ash 1 index)) *kbd-user* (wrap 32 user)) 1)))
+(defhle "libSceKeyboard" "sceKeyboardClose" :ret :i32 :args ((handle :i32))
+  (if (= (kbd-handle-ok handle) 0) +kbd-error-invalid-handle+ (progn (setq *kbd-open* 0) 0)))
+(defhle "libSceKeyboard" "sceKeyboardRead" :ret :i32 :args ((handle :i32) (data :addr) (num :i32))
+  (cond ((= (kbd-handle-ok handle) 0) +kbd-error-invalid-handle+)
+        ((or (= data 0) (= num 0) (> num 16)) +kbd-error-invalid-arg+)
+        (t (guest-zero (wrap 32 data) (* 96 num)) 0)))
+(defhle "libSceKeyboard" "sceKeyboardReadState" :ret :i32 :args ((handle :i32) (data :addr))
+  (cond ((= (kbd-handle-ok handle) 0) +kbd-error-invalid-handle+)
+        ((= data 0) +kbd-error-invalid-arg+)
+        (t (guest-zero (wrap 32 data) 96) 0)))
+(defhle "libSceKeyboard" "sceKeyboardGetKey2Char" :ret :i32
+  :args ((handle :i32) (arrange :i32) (led :u8) (modifier :u8) (code :u16) (out :addr))
+  (cond ((= (kbd-handle-ok handle) 0) +kbd-error-invalid-handle+)
+        ((or (= out 0) (> arrange 1)) +kbd-error-invalid-arg+)
+        (t (guest-zero (wrap 32 out) 20) 0)))
+(defhle "libSceKeyboard" "sceKeyboardGetHandle" :ret :i32 :args ((user :i32) (type :i32) (index :i32))
+  (cond ((= *kbd-init* 0) +kbd-error-not-initialized+)
+        ((and (= type 0) (<= index 1) (logbitp index *kbd-open*) (= (wrap 32 user) *kbd-user*)) 1)
+        (t +kbd-error-no-handle+)))
+(defhle "libSceKeyboard" "sceKeyboardGetConnection" :ret :i32 :args ((handle :i32) (connected :addr))
+  (cond ((= *kbd-init* 0) +kbd-error-not-initialized+)
+        ((or (= *kbd-open* 0) (/= handle 1)) +kbd-error-invalid-handle+)
+        ((= connected 0) +kbd-error-invalid-arg+)
+        (t (mem-write 8 connected 0) 0)))
+(defhle "libSceKeyboard" "sceKeyboardDebugGetDeviceId" :ret :i32 :args ((handle :i32) (id :addr))
+  (cond ((= *kbd-init* 0) +kbd-error-not-initialized+)
+        ((= id 0) +kbd-error-invalid-arg+)
+        (t (mem-write 32 id #xFFFFFFFF :le) +kbd-error-invalid-handle+)))
+(defhle "libSceKeyboard" "sceKeyboardDisconnectAll" :ret :i32 :args () 0)

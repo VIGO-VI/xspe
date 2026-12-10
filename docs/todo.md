@@ -25,6 +25,7 @@ in the commit that does it.
 * [Dynamic builds](#dynamic-builds)
 * [a32 host](#a32-host)
 * [Older open questions](#older-open-questions)
+* [Frames and the guest stack](#frames-and-the-guest-stack)
 
 ## The bus
 
@@ -756,3 +757,20 @@ Harness in `~/.cache/ctildod` on fbsd-srv: `runkit.sh` (the kit step with any ct
 `bench.sh` (12 heavy tests one at a time), `ctil.base` (main's binary) and its profiles. Already failing
 on main, before any change: `reject_weakfrozen` (the `*WT-MODE*` name clash with `src/core/audwt.lisp`)
 and `isel_workers` (golden byte counts).
+
+## Frames and the guest stack
+
+* **A recompiler for the x86-64 guest.** The PS4's and the PS5's code runs in the interpreter only. The facts of
+  `src/isa/x86/frame.lisp` (leaf frames; docs/relaxations.md) wait for it: an x86-64 to x86-64 pair, or an AOT path
+  over a module's FDE ranges (rec.md, "Frames from .eh_frame").
+* **Frames of non-leaf functions.** `x86-frame-scan` stops at a call. To go on, the callee's facts must say which
+  argument registers and which part of the caller's stack (above its CFA: the stack arguments) it reads, and that it
+  keeps the callee-saved registers (its own CFI says where it saves them). With those, the caller's frame below the
+  outgoing arguments stays private across the call.
+* **The direct guest stack** (docs/relaxations.md, "The guest stack is always ours"): a platform declaration (the
+  stack pointer register, the RAM the host maps directly, the alignment) that the solver reads, and in the
+  recompilers a host register holding the host address of the guest's stack pointer, as xps1emu's "sp host". Not
+  started: first the PS1 (mips pair), the Switch (a64 pair), then the PS4/PS5 once their recompiler exists.
+* **x86-64 forms the decoder or the description lacks**, met in a PS5 module's functions: VEX `vaesenc` (C5 .. DC),
+  `vcvtph2ps`, `vphminposuw`, `vaeskeygenassist` have no form or no semantics, so `x86-frame-scan` calls 17 functions
+  undecoded.

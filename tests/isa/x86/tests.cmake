@@ -84,6 +84,14 @@ endif()
 # the guest role's step (src/isa/x86/guest.lisp), only where x86 is a guest
 if("x86" IN_LIST XSPE_GUESTS)
     xspe_eval_test(x86_step ${XSPE_CORE} ${XSPE_X86} ${x86_t}/sem.lisp ${x86_t}/step.lisp)
+    # an x86-64 function's frame from its CFI (src/lib/cfi.lisp, src/isa/x86/frame.lisp) on our module frame.s:
+    # the rows, the private leaves and what in them has no net effect, the cold code of a landing pad; evaluated
+    # and lowered (lower_x86_frame, whose binary also measures an ELF named by an argument)
+    set(x86_frame_in ${XSPE_CORE} ${XSPE_LIB} ${XSPE_CFI} ${XSPE_X86} ${XSPE_X86_FRAME} ${x86_t}/framet.lisp)
+    xspe_eval_test(x86_frame ${x86_frame_in})
+    xspe_lower_run(lower_x86_frame x86_frame NO_ECL ${x86_frame_in})
+    # the private leaves of that module run in the interpreter: nothing the caller sees depends on their frame
+    xspe_eval_test(x86_framerun ${x86_frame_in} ${x86_t}/framerun.lisp)
     # the x87 forms (x87forms.lisp) against this machine's own x87 (an x86 host only): i386_x87diff's cases
     # (tests/isa/i386/x87diff.c, the same seed), written in this package, through x86-step
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$")

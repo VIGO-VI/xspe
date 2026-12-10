@@ -218,9 +218,12 @@ set(XSPE_FDT ${XSPE_LISP})
 set(XSPE_LISP)
 include(${CMAKE_CURRENT_LIST_DIR}/lib/acpi/files.cmake)
 set(XSPE_ACPI ${XSPE_LISP})
-# XSPE_CFI: DWARF call frame information and LSDAs (src/lib/cfi.lisp), which uses LIB: the readers of a module's
-# frames and their tests load it after XSPE_LIB. No kit loads it yet
+# XSPE_CFI: DWARF call frame information and LSDAs (src/lib/cfi.lisp), which uses LIB; XSPE_X86_FRAME: an x86-64
+# guest function's frame from it (src/isa/x86/frame.lisp), loaded after XSPE_LIB, XSPE_CFI and the x86 guest's
+# files. No kit loads them yet: they are the facts an ahead-of-time recompiler of the x86-64 guest takes
+# (docs/rec.md, "Frames from .eh_frame"); their tests and tools load them
 set(XSPE_CFI ${CMAKE_CURRENT_LIST_DIR}/lib/cfi.lisp)
+set(XSPE_X86_FRAME ${CMAKE_CURRENT_LIST_DIR}/isa/x86/frame.lisp)
 set(XSPE_LISP)
 include(${CMAKE_CURRENT_LIST_DIR}/hostisa/d3dkmt/files.cmake)
 set(XSPE_LISP ${xspe_lisp_saved})

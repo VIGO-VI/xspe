@@ -33,7 +33,7 @@ adds, changes or drops a relaxation.
 |---|---|---|---|---|
 | Code is read and execute only | PS4/PS5, Switch/Switch 2 (W^X systems), the PPU | no code-write checks, no invalidation, AOT code kept for the whole run | JIT mappings go to the JIT path; a write into translated code is not seen | in place (PPU: no invalidation, rec.md "The code cache"); AOT: in progress |
 | Read-only data is immutable | the same | loads from it are constants: pointer chasing, GOT/PLT and vtable targets, devirtualisation | a guest that makes such pages writable (mprotect) must drop the facts | in progress (sce-hooks) |
-| The guest stack is always ours | every console whose games are mainly compiled C/C++ (PS1 onward, N64, GameCube/Wii, Xbox, the handhelds from the GBA on, ...) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside directly mapped guest RAM falls back to generic accesses (checked) | in progress (ehframe-leaf) |
+| The guest stack is always ours | every console whose games are mainly compiled C/C++ (PS1 onward, N64, GameCube/Wii, Xbox, the handhelds from the GBA on, ...) | stack accesses are direct host moves; leaf frames' spills and saves become values | an overrun is not caught; a stack pointer outside directly mapped guest RAM falls back to generic accesses (checked) | leaf-frame facts for x86-64 in place, no recompiler uses them yet; direct accesses not started (ehframe-leaf) |
 | Function entries are function starts | vtable slots, CFI ranges, symbols | a slot maps straight to its recompiled entry | a slot into a split function falls back to the lookup (checked) | in progress (sce-hooks) |
 | The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
@@ -116,7 +116,36 @@ stack accesses for good.
 Mega Drive, PC Engine, the Game Boy, the Atari machines, ...): their programs use the stack as data, switch it at
 will and run it over regions the bus decodes, so the stack pointer goes through the bus.
 
-**Not yet.** Eliding non-leaf frames: that needs to know which arguments and which part of the stack a callee reads.
+**Status (branch ehframe-leaf).** The leaf-frame facts exist for the x86-64 guest (PS4, PS5):
+`src/lib/cfi.lisp` reads the CFI and `src/isa/x86/frame.lisp` (`x86-frame-scan`) states, per function, whether it is
+a private leaf and which instructions have no net effect. No recompiler uses them yet: the x86-64 guest runs in the
+interpreter only (there is no x86-64 to x86-64 pair or AOT path, rec.md "Frames from .eh_frame"). The direct stack
+accesses (the "sp host" register) are not started on any guest. The exact rules `x86-frame-scan` implements:
+
+* *Leaf*: no form that writes RIP and stores to memory itself (a call), no direct branch outside the FDE's range (a
+  tail call), no indirect branch but a return (RIP loaded from memory the form reads itself). What a form does is
+  read from its declared semantics at build time, not from its opcode.
+* *Frame registers*: at each instruction, RSP and the CFA's register of the CFI row in effect (RBP in a frame-pointer
+  function). RSP's offset from the CFA is the row's where the CFA is RSP-based; elsewhere it is carried from the
+  previous instruction (by the declared RSP arithmetic of PUSH, POP, LEAVE..., or an explicit add/sub of an
+  immediate, or a copy of the CFA's register), and is unknown after a branch target.
+* *Escape check*: a frame register read as a value (an operand, or LEA's address) by a form that writes anything but
+  frame registers (RSP and every register some row names as the CFA's) or memory: the frame escapes, and is kept.
+  RSP written from a register not of the frame is a stack switch: kept.
+* *Slots*: an access through a frame register needs no index and a known offset from the CFA. Below CFA - 8 (the
+  return address) it is the function's own: the rows' frame or the SysV red zone, both dead to the caller after
+  RET, because the caller's RSP is then the CFA and the ABI leaves memory below RSP to the callee. An access that
+  touches [CFA - 8, CFA) other than RET's is refused; at or above the CFA it is the caller's memory and stays.
+* *No net effect*: an instruction whose only effects are on frame slots, RSP or a frame register (stores into the
+  frame, RSP's adjustments, PUSH of a register, MOV RBP, RSP, the POP of the frame register), and a POP of a register
+  from the slot the CFI says it is saved in, when only its save stores there (the register is restored to its entry
+  value; the solver renames its uses in between). A load from the frame becomes a move of the value stored.
+* *Observation points*: the return, and any fault or trap. Orbis delivers no signal to a game, so a fault stops the
+  run; a recompiler that delivers one writes the frame back first.
+
+**Not yet.** Eliding non-leaf frames: that needs to know which arguments and which part of the stack a callee reads
+(docs/todo.md, "Frames of non-leaf functions"). The direct stack accesses themselves (docs/todo.md, "The direct guest
+stack").
 
 ## Function entries are function starts
 

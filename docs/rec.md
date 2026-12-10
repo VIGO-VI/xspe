@@ -30,6 +30,7 @@ leaf frames, intrusive vtables, cold exceptions, ...) is listed in [relaxations.
 * [The PPU on IA-32 (the PS3 on MS-DOS)](#the-ppu-on-ia-32-the-ps3-on-ms-dos)
 * [The PPU on A64 (the PS3 on Android)](#the-ppu-on-a64-the-ps3-on-android)
 * [A64 (the Switch and the Switch 2)](#a64-the-switch-and-the-switch-2)
+* [Frames from .eh_frame](#frames-from-eh_frame)
 * [Next](#next)
 
 `src/rec` (package `REC`) turns guest code into x86-64 machine code at run
@@ -1385,6 +1386,36 @@ interpreted; other code written where a block ran runs its old block until
 `os-code-gone` says the code went, then its own; eight shifted sums and a
 BRK are one block; calls and returns through registers (BLR, BL, RET, BR)
 end as the interpreter's, whole, linked and one instruction at a time.
+
+## Frames from .eh_frame
+
+Status: facts only. The PS4's and the PS5's modules carry DWARF call frame information (`.eh_frame` and its
+`.eh_frame_hdr`, PT_GNU_EH_FRAME); `src/lib/cfi.lisp` reads it and `src/isa/x86/frame.lisp` turns each function
+into facts for a recompiler of the x86-64 guest. That recompiler does not exist yet: the x86-64 guest runs in the
+interpreter (src/sys/orbis/cpu.lisp; no `XSPE_MACHINE_REC` in the PS4's or the PS5's machine.cmake), so nothing
+compiles from these facts today. They are where its solver starts (docs/relaxations.md, "The guest stack is always
+ours", gives the exact rules).
+
+| Part | Where |
+|---|---|
+| the header's table, each FDE and its CIE, the CFA rows, the saved registers, the LSDA | `src/lib/cfi.lisp` (`XSPE_CFI`) |
+| what each x86 form does to RIP, RSP and memory, from its declared semantics at build time | `define-x86-frame-tables` (frame.lisp) |
+| a function: leaf, private (no address of the frame escapes), its frame slots, the instructions with no net effect | `x86-frame-scan` (frame.lisp, `XSPE_X86_FRAME`) |
+| the hook point for non-leaf functions | `x86-frame-scan`'s first call (`+fr-why-call+`) or jump out (`+fr-why-jump+`) |
+
+Of the other guests with a recompiler, the Switch's NSOs carry `.eh_frame_hdr` too (their MOD0 header names it,
+src/sys/horizon/loader/mod0.lisp); an AArch64 reader of the frames would take the same `cfi.lisp` with `*cfi-sp*` 31.
+
+**Tests.** `x86_frame` and `lower_x86_frame` (evaluated and lowered, the same output): the module
+`tests/isa/x86/frame.s` (our assembly, its CFI written by the assembler from its directives; its bytes in
+`tests/isa/x86/framet.lisp`), every row, saved register and range checked against llvm-dwarfdump 19.1.7
+`--eh-frame`: four private leaves (callee-saved pushes and pops; `sub`/`add rsp` with spills; a frame-pointer frame; the
+red zone), one whose local's address escapes (kept), two that call. `x86_framerun` runs the four leaves in the
+interpreter with the stack below the return address filled two ways: what the caller sees after RET is the same,
+RSP is the entry's + 8, and RBX, RBP, R12-R15 are kept; the escaping one's stored address is in its frame.
+
+**Measuring a module.** `lower_x86_frame`'s binary takes an ELF64 file and prints only totals (no address, nothing
+of the module's own): `build-ps5/tests/lower/x86_frame <path>/eboot.bin`.
 
 ## Next
 

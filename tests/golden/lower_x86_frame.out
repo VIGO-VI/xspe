@@ -1,0 +1,28 @@
+fn 0: 002012B0-002012C5 rows 5 frame 24 saved r3@-16 r12@-24
+  private leaf: 9 insns 21 bytes, stores 2 loads 2, no effect 4 (6 bytes), moves 0, traps 0
+fn 1: 002012D0-002012ED rows 3 frame 32 saved
+  private leaf: 7 insns 29 bytes, stores 2 loads 2, no effect 4 (18 bytes), moves 2, traps 0
+fn 2: 002012F0-00201302 rows 4 frame 16 saved r6@-16
+  private leaf: 7 insns 18 bytes, stores 2 loads 2, no effect 4 (9 bytes), moves 1, traps 0
+fn 3: 00201310-00201325 rows 1 frame 8 saved
+  private leaf: 5 insns 21 bytes, stores 2 loads 2, no effect 2 (10 bytes), moves 2, traps 0
+fn 4: 00201330-0020134B rows 3 frame 32 saved
+  escape: 7 insns 27 bytes, stores 1 loads 1, no effect 0 (0 bytes), moves 0, traps 0
+fn 5: 00201350-0020135E rows 3 frame 16 saved r3@-16
+  call: 6 insns 14 bytes, stores 2 loads 1, no effect 0 (0 bytes), moves 0, traps 0
+fn 6: 00201360-0020137A rows 5 frame 16 saved r3@-16
+  call: 11 insns 26 bytes, stores 2 loads 2, no effect 0 (0 bytes), moves 0, traps 0
+functions with an FDE: 7, refused 0, table out of order 0, start not the FDE's 0, rules past the summary 0
+instructions: 52 (156 bytes)
+  private leaf: 4
+  call: 2
+  jump out: 0
+  escape: 1
+  slot not known: 0
+  return address: 0
+  stack switch: 0
+  undecoded: 0
+  too big: 0
+  CFA expression: 0
+private leaves: 4, 28 insns (89 bytes); with nothing in a frame 0, with an effect to drop 4
+  frame stores 8, loads 8; no net effect 14 insns (43 bytes), loads that become moves 5

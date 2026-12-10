@@ -978,3 +978,33 @@ yuO+lNrj+Do 1 5 8A6D0005
 yuO+lNrj+Do 2 0 8A6D0003
 sceAgcDriverGetCoredumpMode none 8A6D0003
 sceAgcDriverQueryResourceRegistrationUserMemoryRequirements 8A6C9018
+sceSdmaQueryWorkingBufferSize 8000
+sceSdmaOpen engine 11 80990005
+sceSdmaOpen 16K 80990005
+sceSdmaOpen engine 12 0
+  handle 5D3A000C
+sceSdmaOpen engine 12 again 80990006
+sceSdmaCopyLinear 16 0
+  0F0E0D0C0B0A0908 write-back 2C
+sceSdmaCancelQueue, not in queue mode 80990002
+sceSdmaBeginQueueMode 0
+  write-back 3C
+sceSdmaConstantFillNonBlocking #x41414141 0
+sceSdmaFenceNonBlocking 0
+  before the kick 03020100
+sceSdmaTryFlush 80990065
+sceSdmaKickQueue 0
+  after 41414141 41414141 write-back 60
+sceSdmaTryFlush 0
+sceSdmaConstantFillNonBlocking #x11223344 mode 0 80990005
+sceSdmaConstantFillNonBlocking #x11223344 mode 1 0
+sceSdmaCancelQueue 0
+sceSdmaEndQueueMode 0
+  41414141 write-back 70
+sceSdmaCopyWindowL2L 2x2 0
+  00000605 00000A09
+sceSdmaCopyWindowL2L width 0 80990005
+sceSdmaClose 0
+sceSdmaCopyLinear closed 80990005
+sceSdmaClose not a handle 80990005
+sceSdmaWaitForEvent 809900C9

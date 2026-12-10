@@ -16,6 +16,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/agccmd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/agcmisc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/agcdrv.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sdma.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ampr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kapr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/psml.lisp

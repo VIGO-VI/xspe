@@ -183,6 +183,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*; libSceLibcInternal.
    Not taken: every libSceNp* not done, libSceFont*, libSceHmd/Hmd2, libSceVrTracker*, libSceCamera,
    libSceVoice*, and the small libraries of batches.txt 061-073.
+   libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2;
+   libSceVideoOut(Secondary); the audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent,
+   libSceIme, libSceCommonDialog, libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*.
+   Not taken: libSceLibcInternal (~1,180), every libSceNp* not done, libSceFont*,
+   libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
    The HLE table holds up to 32768 functions (hle.lisp, +hle-max+).
 2. **Rerun the game** once 1 is done, and find what the loader waits for (the NullReferenceException).
 3. **Simplifications made by the stub work** (each conservative; revisit when a game needs more):
@@ -262,6 +267,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    - The submit-many functions with no buffers answer AGC_DRIVER_ERROR_EMPTY_SUBMIT (KytyPS5; AnyPS5: 0);
      sceAgcDriverRegisterDefaultOwner answers RESOURCE_REGISTRATION_UNAVAILABLE (KytyPS5; AnyPS5: 0).
    - The tessellation-factor ring and HS off-chip parameters are kept and read back only; nothing uses them.
+   - libSceSdma runs an engine's work at the kick, on the CPU; at most 64 operations wait per engine (past that
+     the oldest run early, and a cancelled queue keeps them). A 32-bit fill pattern with mode 0 or an unaligned
+     range, and a window past the packet's fields, answer INVALID_ARGUMENT (*unverified*: AnyPS5 stops there).
+     The tiled copies have no known behaviour.
    - libScePsml answers NOT_TRINITY_MODE (a base PS5): the upscaler never runs.
    - Kernel: chmod/utimes keep no mode or times; sceKernelMlock does nothing; StopUnloadModule does not run the
      module's stop function; QueryMemoryProtection reads module info, not page protection; time zones: UTC.

@@ -36,7 +36,15 @@
 
 (in-package :sys.orbis)
 
-(defconstant +max-threads+ 57)    ; the stacks' room: 8 MiB and 56 of 1 MiB
+;; Threads: 192 at most (the thread tables' rows below, the blocks at +thr-data+ up to +hle-data+ +
+;; #xD000, short of libc.lisp's +fmt-scratch+). A thread's stack is a slot of 1 MiB of the stack range
+;; after the main thread's 8 MiB (56 of them) when it asks for no more than that, else (a bigger stack, or
+;; the slots taken) a block of the kernel's range, kept for the next thread of the row; a stack the
+;; attributes give (stackaddr) is the program's. Its TCB and static TLS are a slot of 64 KiB of the TCB
+;; range (64 of them), else a block of the kernel's range, kept the same way.
+(defconstant +max-threads+ 192)
+(defconstant +stack-slots+ 57)    ; the rows whose stack can be a slot of the stack range (1..56)
+(defconstant +tcb-slots+ 64)      ; the rows whose TCB is a slot of the TCB range
 (defconstant +thr-data+ (+ +hle-data+ #x1000))      ; a thread's block: errno at 0; 256 bytes each
 (defconstant +thr-net-errno+ 4)   ; the block's offset of libSceNet's errno (scenet.lisp's sceNetErrnoLoc)
 (defconstant +thr-stack-first+ (+ +stack-base+ #x800000))  ; after the main thread's 8 MiB
@@ -61,27 +69,33 @@
 (defconstant +wait-evf+ 8)
 (defconstant +wait-addr+ 10)            ; sceKernelSyncOnAddressWait: an address (+wait-net+ is 9)
 
-(declaim (type (simple-array u64 (64)) *thr-state* *thr-wait-kind* *thr-wait-obj* *thr-wake-at* *thr-timed-out*
+;; the tables' sizes: +max-threads+ rows (192), 16 registers (3072) or 256 keys (49152) a row
+(declaim (type (simple-array u64 (192)) *thr-state* *thr-wait-kind* *thr-wait-obj* *thr-wake-at* *thr-timed-out*
                *thr-phase* *thr-seq* *thr-rip* *thr-rflags* *thr-mxcsr* *thr-x87* *thr-fs* *thr-gs* *thr-entry*
-               *thr-arg* *thr-ret* *thr-stack* *thr-stacksize* *thr-detached* *thr-prio* *thr-saved*)
-         (type (simple-array u64 (1024)) *thr-gpr*)
-         (type (simple-array (unsigned-byte 128) (1024)) *thr-xmm* *thr-ymmh*)
-         (type (simple-array u64 (16384)) *thr-tsd*)
+               *thr-arg* *thr-ret* *thr-stack* *thr-stacksize* *thr-detached* *thr-prio* *thr-saved*
+               *thr-own-stack* *thr-own-stacksize* *thr-tcb-block*)
+         (type (simple-array u64 (3072)) *thr-gpr*)
+         (type (simple-array (unsigned-byte 128) (3072)) *thr-xmm* *thr-ymmh*)
+         (type (simple-array u64 (49152)) *thr-tsd*)
          (type u32 *cur-thread* *thr-count*) (type u64 *wait-seq* *slice-end*))
 (defmacro define-thread-table (&rest names)
-  `(progn ,@(mapcar (lambda (n) `(defparameter ,n (make-array 64 :element-type 'u64 :initial-element 0))) names)))
+  `(progn ,@(mapcar (lambda (n) `(defparameter ,n (make-array ,+max-threads+ :element-type 'u64 :initial-element 0)))
+                     names)))
 ;; the main thread (0) runs from the start
 (defmacro define-thread-states ()
   `(defparameter *thr-state*
-     (make-array 64 :element-type 'u64 :initial-contents ',(cons +thr-run+ (make-list 63 :initial-element 0)))))
+     (make-array ,+max-threads+ :element-type 'u64
+                 :initial-contents ',(cons +thr-run+ (make-list (1- +max-threads+) :initial-element 0)))))
 (define-thread-states)
 (define-thread-table *thr-wait-kind* *thr-wait-obj* *thr-wake-at* *thr-timed-out* *thr-phase* *thr-seq*
   *thr-rip* *thr-rflags* *thr-mxcsr* *thr-x87* *thr-fs* *thr-gs* *thr-entry* *thr-arg* *thr-ret* *thr-stack*
-  *thr-stacksize* *thr-detached* *thr-prio* *thr-saved*)
-(defparameter *thr-gpr* (make-array 1024 :element-type 'u64 :initial-element 0))
-(defparameter *thr-xmm* (make-array 1024 :element-type '(unsigned-byte 128) :initial-element 0))
-(defparameter *thr-ymmh* (make-array 1024 :element-type '(unsigned-byte 128) :initial-element 0))
-(defparameter *thr-tsd* (make-array 16384 :element-type 'u64 :initial-element 0))   ; 256 keys a thread
+  *thr-stacksize* *thr-detached* *thr-prio* *thr-saved*
+  *thr-own-stack* *thr-own-stacksize*   ; a row's stack block of the kernel's range (0: none), kept
+  *thr-tcb-block*)                      ; a row's TCB block of the kernel's range (0: none), kept
+(defparameter *thr-gpr* (make-array 3072 :element-type 'u64 :initial-element 0))
+(defparameter *thr-xmm* (make-array 3072 :element-type '(unsigned-byte 128) :initial-element 0))
+(defparameter *thr-ymmh* (make-array 3072 :element-type '(unsigned-byte 128) :initial-element 0))
+(defparameter *thr-tsd* (make-array 49152 :element-type 'u64 :initial-element 0))   ; 256 keys a thread
 (defparameter *cur-thread* 0)
 (defparameter *thr-count* 1)          ; threads ever made (the main thread is 0)
 (defparameter *wait-seq* 0)
@@ -186,15 +200,15 @@
 
 (defconstant +sigusr1+ 30)
 (declaim (type (simple-array u64 (128)) *exc-handler*)
-         (type (simple-array u64 (64)) *thr-sig-pending* *thr-sig-active* *sig-rip* *sig-rflags* *sig-mxcsr*
+         (type (simple-array u64 (192)) *thr-sig-pending* *thr-sig-active* *sig-rip* *sig-rflags* *sig-mxcsr*
                *sig-phase*)
-         (type (simple-array u64 (1024)) *sig-gpr*)
-         (type (simple-array (unsigned-byte 128) (1024)) *sig-xmm* *sig-ymmh*))
+         (type (simple-array u64 (3072)) *sig-gpr*)
+         (type (simple-array (unsigned-byte 128) (3072)) *sig-xmm* *sig-ymmh*))
 (defparameter *exc-handler* (make-array 128 :element-type 'u64 :initial-element 0))
 (define-thread-table *thr-sig-pending* *thr-sig-active* *sig-rip* *sig-rflags* *sig-mxcsr* *sig-phase*)
-(defparameter *sig-gpr* (make-array 1024 :element-type 'u64 :initial-element 0))
-(defparameter *sig-xmm* (make-array 1024 :element-type '(unsigned-byte 128) :initial-element 0))
-(defparameter *sig-ymmh* (make-array 1024 :element-type '(unsigned-byte 128) :initial-element 0))
+(defparameter *sig-gpr* (make-array 3072 :element-type 'u64 :initial-element 0))
+(defparameter *sig-xmm* (make-array 3072 :element-type '(unsigned-byte 128) :initial-element 0))
+(defparameter *sig-ymmh* (make-array 3072 :element-type '(unsigned-byte 128) :initial-element 0))
 
 (defun sigreturn-thunk () (+ +thunk-base+ (* 16 (hle-resolve 0 (orbis-nid "_kit_sigreturn")))))
 
@@ -349,8 +363,30 @@
 
 ;;; ---- the threads' calls ---------------------------------------------------------------------------
 
-(defun thread-stack-top (i) (declare (type u64 i)) (+ +thr-stack-first+ (* (- i 1) +thr-stack-slot+) +thr-stack-slot+))
-(defun thread-tcb (i) (declare (type u64 i)) (+ +tcb-base+ (* i +tcb-slot+) (page-up (+ *tls-static-size* 64) #x1000)))
+(defun thread-tcb-base (i)
+  "the start of row I's TCB slot: of the TCB range, else a block of the kernel's range (made once), or 0
+   when there is no room"
+  (declare (type u64 i))
+  (cond ((< i +tcb-slots+) (+ +tcb-base+ (* i +tcb-slot+)))
+        (t (when (= (aref *thr-tcb-block* i) 0)
+             (setf (aref *thr-tcb-block* i) (kmem-alloc +tcb-slot+ #x4000)))
+           (aref *thr-tcb-block* i))))
+(defun thread-tcb (i) (declare (type u64 i)) (+ (thread-tcb-base i) (page-up (+ *tls-static-size* 64) #x1000)))
+
+(defun thread-stack-for (i size)
+  "the lowest address of a stack of SIZE bytes for row I: its slot of the stack range when SIZE fits,
+   else the row's block of the kernel's range (a smaller one given back, a new one made) -> it, or 0
+   when there is no room"
+  (declare (type u64 i size))
+  (cond ((and (< i +stack-slots+) (<= size +thr-stack-slot+))
+         (+ +thr-stack-first+ (* (- i 1) +thr-stack-slot+) (- +thr-stack-slot+ size)))
+        ((>= (aref *thr-own-stacksize* i) size)
+         (+ (aref *thr-own-stack* i) (- (aref *thr-own-stacksize* i) size)))
+        (t (unless (= (aref *thr-own-stack* i) 0)
+             (kmem-free (aref *thr-own-stack* i) (aref *thr-own-stacksize* i) 0))
+           (let ((p (kmem-alloc size #x4000)))
+             (setf (aref *thr-own-stack* i) p (aref *thr-own-stacksize* i) (if (= p 0) 0 size))
+             p))))
 
 (defun thread-exit-thunk () (+ +thunk-base+ (* 16 (hle-resolve 0 (orbis-nid "_kit_thread_exit")))))
 
@@ -374,8 +410,15 @@
     (if (>= i +max-threads+)
         35                                                    ; EAGAIN
         (let* ((ao (attr-obj attr))
-               (size (min +thr-stack-slot+ (max #x40000 (if (= ao 0) 0 (mem-read 64 ao :le)))))
-               (top (thread-stack-top i)) (tcb (thread-tcb i)) (sp (- top 64)))
+               (given (if (= ao 0) 0 (mem-read 64 (+ ao 8) :le)))
+               (asked (if (= ao 0) 0 (mem-read 64 ao :le)))
+               (size (if (/= given 0) asked (page-up (max #x40000 asked) #x4000)))
+               (base (if (/= given 0) given (thread-stack-for i size)))
+               (tcb-base (thread-tcb-base i))
+               (top (+ base size)) (tcb (thread-tcb i)) (sp (- top 64)))
+         (if (or (= base 0) (= tcb-base 0))
+          (progn (say 1 "kernel: no memory for a thread's stack of " (hex size 8) " bytes") 35)   ; EAGAIN
+          (progn
           (when (= i *thr-count*) (setq *thr-count* (wrap 32 (+ i 1))))
           (dotimes (r 16) (setf (aref *thr-gpr* (+ (* i 16) r)) 0 (aref *thr-xmm* (+ (* i 16) r)) 0
                                 (aref *thr-ymmh* (+ (* i 16) r)) 0))
@@ -396,7 +439,7 @@
           (say 1 "kernel: thread " (udec i) " created at " (hex entry 8) " ("
                (text (wrap 32 name) (if (= name 0) 0 (cstr-len (wrap 32 name) 32))) ")")
           (mem-write 64 out (thread-handle i) :le)
-          0))))
+          0))))))
 
 (defun thread-exit (v)
   (declare (type u64 v))
@@ -449,10 +492,13 @@
           ((= (thread-block +wait-join+ h 0) 1) 0)
           (t 0))))
 (defpthread ("scePthreadJoin" "pthread_join") (h out) (thread-join h out))
+;; a thread detached after it ended is freed then (nobody will join it)
 (defpthread ("scePthreadDetach" "pthread_detach") (h)
   (let ((t1 (thread-of-handle h)))
-    (when (< t1 *thr-count*) (setf (aref *thr-detached* t1) 1))
-    0))
+    (cond ((or (>= t1 *thr-count*) (= (aref *thr-state* t1) +thr-free+)) 3)          ; ESRCH
+          (t (setf (aref *thr-detached* t1) 1)
+             (when (= (aref *thr-state* t1) +thr-exited+) (setf (aref *thr-state* t1) +thr-free+))
+             0))))
 (defhle "libkernel" "scePthreadYield" () (thread-yield 0))
 (defhle "libkernel" "pthread_yield" () (thread-yield 0))
 (defhle "libkernel" "sched_yield" () (thread-yield 0))

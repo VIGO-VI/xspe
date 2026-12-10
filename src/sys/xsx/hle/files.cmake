@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The HLE of the Xbox Series X|S's console DLLs (hle.lisp), an area of its
+# own (XSPE_MACHINE_HLE_AREAS): the forms, the table of every export
+# (../gen/exports.lisp, tools/xgdkgen: each one a stub unless a body
+# defines it), the bodies, then the dispatch made from all of them.
+list(APPEND XSPE_LISP
+    ${CMAKE_CURRENT_LIST_DIR}/hle.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/../gen/exports.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/xmem.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/xgr.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)

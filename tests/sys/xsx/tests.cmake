@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The Xbox Series X|S machine (src/sys/xsx), in a build of it (XSPE_MACHINE=xsx): the binary loads PE32+
+# executables that mkxsx.c writes, rebases them, binds their imports (by name, by ordinal, an unknown one)
+# and runs them to their exit, whose code says every check passed (load.cmake). No console's, game's or
+# Microsoft's file.
+# - xsx_load: XGameRuntimeInitialize, XMemAlloc and XMemFree, an unknown export, a stub by ordinal, the
+#   relocation of a pointer
+# - xsx_xmem: XMemSetAllocationHooks and XMemGetAllocationHooks (their errors), the default allocator
+#   called through the pointers they give, a freed block given again
+if(XSPE_MACHINE STREQUAL "xsx" AND TARGET ${XSPE_PREFIX})
+    add_test(NAME xsx_load
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DSRC=${CMAKE_CURRENT_LIST_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xsx_load -DNAME=xload.exe
+            "-DWANT=xsx: entry 00401000 of 1 modules;imports: 0 from modules, 4 HLE, 1 unknown;hle: unknown xgameruntime.dll!XNoSuchExportForTheTest;hle: TODO xaudio2_9.dll!XAudio2StartEngine;hle todo calls 1, unknown calls 1"
+            -P ${CMAKE_CURRENT_LIST_DIR}/load.cmake)
+    set_tests_properties(xsx_load PROPERTIES TIMEOUT 120)
+    add_test(NAME xsx_xmem
+        COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            -DSRC=${CMAKE_CURRENT_LIST_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xsx_xmem -DNAME=xmem.exe
+            "-DWANT=imports: 0 from modules, 2 HLE, 0 unknown;hle todo calls 0, unknown calls 0"
+            -P ${CMAKE_CURRENT_LIST_DIR}/load.cmake)
+    set_tests_properties(xsx_xmem PROPERTIES TIMEOUT 120)
+endif()

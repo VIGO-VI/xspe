@@ -186,17 +186,10 @@ set_tests_properties(isel_egfull PROPERTIES
     PASS_REGULAR_EXPRESSION "e-graph: the store holds 65536 merges of a round at most \\(\\+EG-TODO\\+, egcore.lisp\\)")
 # x86 block/DAG MCA cost model (src/isel/mca.lisp, src/isel/x86.lisp)
 xspe_eval_test(isel_mca ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mca.lisp)
-# flat C e-graph, DAG fusion cover with demanded bits, and SAT-proved Ruler rule inference
+# flat e-graph, DAG fusion cover with demanded bits, and SAT-proved Ruler rule inference
 xspe_eval_test(isel_feg ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/feg.lisp)
 xspe_eval_test(isel_fuse ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/fuse.lisp)
 xspe_eval_test(isel_rules ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/rules.lisp)
-add_executable(ctil_feg_test
-    ${PROJECT_SOURCE_DIR}/tests/ctil/feg_test.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/feg.c)
-target_compile_definitions(ctil_feg_test PRIVATE CTIL_FEG_STANDALONE)
-target_include_directories(ctil_feg_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
-target_compile_options(ctil_feg_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
-add_test(NAME ctil_feg_test COMMAND $<TARGET_FILE:ctil_feg_test>)
 add_executable(ctil_fuse_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/fuse_test.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/fuse.c)
@@ -208,7 +201,7 @@ add_test(NAME ctil_fuse_test COMMAND $<TARGET_FILE:ctil_fuse_test>)
 add_executable(ctil_rules_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/rules_test.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/rules.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/feg.c)
+    ${PROJECT_SOURCE_DIR}/tools/ctil/src/fegexpr.c)
 target_compile_definitions(ctil_rules_test PRIVATE CTIL_RULES_STANDALONE CTIL_FEG_STANDALONE)
 target_include_directories(ctil_rules_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
 target_compile_options(ctil_rules_test PRIVATE -Wall -Wextra -Wno-unused-parameter)
@@ -221,7 +214,7 @@ add_executable(ctil_holes_test
     ${PROJECT_SOURCE_DIR}/tests/ctil/holes_test.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/holes.c
     ${PROJECT_SOURCE_DIR}/tools/ctil/src/rules.c
-    ${PROJECT_SOURCE_DIR}/tools/ctil/src/feg.c)
+    ${PROJECT_SOURCE_DIR}/tools/ctil/src/fegexpr.c)
 target_compile_definitions(ctil_holes_test PRIVATE CTIL_HOLES_STANDALONE CTIL_RULES_STANDALONE CTIL_FEG_STANDALONE)
 target_include_directories(ctil_holes_test PRIVATE ${PROJECT_SOURCE_DIR}/tools/ctil/src)
 target_compile_options(ctil_holes_test PRIVATE -Wall -Wextra -Wno-unused-parameter)

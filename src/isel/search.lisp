@@ -67,7 +67,7 @@
 
   (defvar *p2-egraph-fuse-enabled* t
     "When non-nil, COVER-STRATEGY also tries FUSE-SIMPLIFY-DEMANDED and the
-     flat C e-graph (FEG-REWRITE-ALTS with SAT-proved Ruler rules), keeping
+     flat e-graph (FEG-REWRITE-ALTS with SAT-proved Ruler rules), keeping
      whichever plan has strictly lower cost (never worse than baseline cover).")
 
   (defun search-variants (insn front strategy)
@@ -174,7 +174,7 @@
 
   (defun p2-feg-rewrite-tree (expr &optional (rmemo (make-hash-table :test 'equal)))
     "Recursively rewrite explicit modular (wrap W ...) subexpressions of EXPR
-     using the flat C e-graph (FEG-REWRITE-ALTS), never applying modular
+     using the flat e-graph (FEG-REWRITE-ALTS), never applying modular
      identities to unwrapped exact-integer expressions."
     (when (or (atom expr) (member (car expr) '(quote byte let let* lambda)))
       (return-from p2-feg-rewrite-tree expr))
@@ -201,7 +201,7 @@
       res))
 
   (defun p2-feg-candidates (expr)
-    "Candidate rewritten forms of EXPR from the flat C e-graph: the recursively
+    "Candidate rewritten forms of EXPR from the flat e-graph: the recursively
      rewritten tree plus top-level modular alternatives (deduplicated)."
     (let ((out nil)
           (rec (p2-feg-rewrite-tree expr)))

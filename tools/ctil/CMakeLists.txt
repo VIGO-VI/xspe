@@ -46,7 +46,7 @@ add_library(ctil_objs OBJECT
     src/eval.c
     src/builtin.c
     src/lower.c
-    src/feg.c
+    src/fegexpr.c
     src/fuse.c
     src/rules.c
     src/region.c

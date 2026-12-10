@@ -1,14 +1,16 @@
-;;;; feg.lisp - flat-array C e-graph interface (port of ucas src/egraph.c).
+;;;; feg.lisp - the flat e-graph's Lisp side (port of ucas src/egraph.c).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; ISA-neutral interface to ctil's flat C e-graph (tools/ctil/src/feg.c:
-;;;; %FEG-SATURATE, %FEG-EQUIV), with an exact Common Lisp fallback for ECL
-;;;; (#-ctil) and core-vocabulary expression encoding/decoding.
+;;;; The ISA-neutral interface to the flat e-graph, the engine fegcore.lisp
+;;;; (docs/ctil.md, "Engines"): FEG-SATURATE and FEG-EQUIV give its entries the
+;;;; expression and the rules node by node and read the terms back as lists.
+;;;; Also the encoding of core-vocabulary expressions into FEG expressions and
+;;;; back.
 ;;;;
 ;;;; Non-integer / opaque subexpressions (guest registers (:reg r), state
 ;;;; slots (:slot s), memory reads, static expressions, etc.) are interned as
-;;;; (:var id) leaves before saturation and restored on decode, so the C
-;;;; engine runs entirely over flat integer arrays without Lisp hash churn.
+;;;; (:var id) leaves before saturation and restored on decode, so the
+;;;; engine runs entirely over flat integer arrays.
 
 (in-package :isel)
 
@@ -17,8 +19,8 @@
             feg-rewrite-alts *feg-core-rules* *feg-inferred-rules*
             *feg-rounds* *feg-max-nodes* *feg-max-alts*)))
 
-  (defvar *feg-rounds* 6 "default saturation rounds for flat C e-graph")
-  (defvar *feg-max-nodes* 16384 "default node budget for flat C e-graph")
+  (defvar *feg-rounds* 6 "default saturation rounds for flat e-graph")
+  (defvar *feg-max-nodes* 16384 "default node budget for flat e-graph")
   (defvar *feg-max-alts* 8 "cheapest root-class alternatives extracted per call")
 
   (defun feg-i64-p (x)
@@ -198,97 +200,122 @@
   (defvar *feg-inferred-rules* nil
     "SAT-proved rules inferred by Ruler (src/isel/rules.lisp), in FEG rule syntax.")
 
-  ;; ---- Common Lisp reference fallback for ECL (#-ctil) ----
+  ;; ---- the e-graph: fegcore.lisp's entries, given lists ----
 
-  (defun feg-norm (width v)
-    (ldb (byte width 0) v))
+  (defparameter *feg-ops*
+    '(("ADD" . 3) ("+" . 3) ("SUB" . 4) ("-" . 4) ("MUL" . 5) ("*" . 5)
+      ("AND" . 6) ("LOGAND" . 6) ("OR" . 7) ("LOGIOR" . 7) ("XOR" . 8) ("LOGXOR" . 8)
+      ("SHL" . 9) ("SHR" . 10) ("SAR" . 11) ("NEG" . 12) ("NOT" . 13) ("LOGNOT" . 13)
+      ("ANDN" . 14) ("WRAP" . 15) ("SEXT" . 16))
+    "the names of the operations (the symbol's name, of any package) and their numbers in fegcore.lisp")
 
-  (defun feg-lisp-match (pat expr env)
+  (defparameter *feg-op-keys*
+    #(:none :none :none :add :sub :mul :and :or :xor :shl :shr :sar :neg :not :andn :wrap :sext)
+    "the keyword of each operation number, as the terms give it")
+
+  (defun feg-op-code (sym)
+    (unless (symbolp sym) (error "%feg: expected op symbol, got ~S" sym))
+    (or (cdr (assoc (symbol-name sym) *feg-ops* :test #'string=))
+        (error "%feg: unknown op ~A" (symbol-name sym))))
+
+  (defun feg-op-unary-p (op) (or (= op +feg-neg+) (= op +feg-not+)))
+  (defun feg-op-imm-p (op) (or (= op +feg-wrap+) (= op +feg-sext+)))
+
+  (defun feg-word (x)
+    "the low 64 bits of integer X, as a signed integer"
+    (let ((u (ldb (byte 64 0) x)))
+      (if (logbitp 63 u) (- u (ash 1 64)) u)))
+
+  (defun feg-int (x what)
+    (unless (integerp x) (error "%feg: ~A must be integer, got ~S" what x))
+    (feg-word x))
+
+  (defun feg-put-expr (x)
+    "the class of FEG expression X, its nodes added operands first; -1 past the max-nodes"
     (cond
-      ((and (consp pat) (eq (car pat) :pvar))
-       (let ((hit (assoc (second pat) env)))
-         (cond ((null hit) (acons (second pat) expr env))
-               ((equal (cdr hit) expr) env)
-               (t :fail))))
-      ((integerp pat)
-       (if (and (integerp expr) (= (ldb (byte 64 0) pat) (ldb (byte 64 0) expr))) env :fail))
-      ((and (consp pat) (consp expr) (eq (car pat) (car expr)) (= (length pat) (length expr)))
-       (let ((cur env))
-         (loop for p in (cdr pat) for e in (cdr expr)
-               do (setq cur (feg-lisp-match p e cur))
-               when (eq cur :fail) return :fail)
-         cur))
-      (t :fail)))
+      ((integerp x) (fegc-add +feg-const+ 0 0 (feg-word x)))
+      ((not (consp x)) (error "%feg: bad expr ~S" x))
+      ((eq (car x) :var) (fegc-add +feg-var+ (feg-int (second x) "var id") 0 0))
+      (t (let ((op (feg-op-code (car x))))
+           (cond ((feg-op-unary-p op)
+                  (let ((a (feg-put-expr (second x))))
+                    (if (< a 0) -1 (fegc-add op a -1 0))))
+                 ((feg-op-imm-p op)
+                  (let* ((w (feg-int (second x) "width")) (b (feg-put-expr (third x))))
+                    (if (< b 0) -1 (fegc-add op w b 0))))
+                 (t (let* ((a (feg-put-expr (second x))) (b (feg-put-expr (third x))))
+                      (if (or (< a 0) (< b 0)) -1 (fegc-add op a b 0)))))))))
 
-  (defun feg-lisp-subst (pat env)
+  (defun feg-put-pattern (x)
+    "the pattern of FEG pattern X, its nodes added operands first"
     (cond
-      ((and (consp pat) (eq (car pat) :pvar)) (cdr (assoc (second pat) env)))
-      ((atom pat) pat)
-      (t (cons (car pat) (mapcar (lambda (x) (feg-lisp-subst x env)) (cdr pat))))))
+      ((integerp x) (fegc-pattern +feg-const+ 0 0 (feg-word x)))
+      ((not (consp x)) (error "%feg: bad pattern ~S" x))
+      ((eq (car x) :pvar) (fegc-pattern +feg-pvar+ (feg-int (second x) "pvar id") 0 0))
+      ((eq (car x) :var) (fegc-pattern +feg-var+ (feg-int (second x) "var id") 0 0))
+      (t (let ((op (feg-op-code (car x))))
+           (cond ((feg-op-unary-p op) (fegc-pattern op (feg-put-pattern (second x)) -1 0))
+                 ((feg-op-imm-p op)
+                  (let ((w (feg-int (second x) "width")))
+                    (fegc-pattern op w (feg-put-pattern (third x)) 0)))
+                 (t (let* ((a (feg-put-pattern (second x))) (b (feg-put-pattern (third x))))
+                      (fegc-pattern op a b 0))))))))
 
-  (defun feg-lisp-size (e)
-    (cond ((or (integerp e) (and (consp e) (eq (car e) :var))) 0)
-          ((atom e) 0)
-          ((member (car e) '(:wrap :sext)) (1+ (feg-lisp-size (third e))))
-          (t (1+ (loop for x in (cdr e) sum (feg-lisp-size x))))))
+  (defun feg-put-rules (rules)
+    "each rule (lhs rhs both) of RULES into the e-graph"
+    (dolist (r rules)
+      (let* ((l (feg-put-pattern (first r))) (rr (feg-put-pattern (second r))))
+        (fegc-rule l rr (if (third r) 1 0)))))
 
-  (defun feg-lisp-saturate (fe rules width rounds max-nodes max-alts)
-    (declare (ignore width max-nodes))
-    (let ((seen (list fe)))
-      (labels ((step-expr (e)
-                 (let ((out nil))
-                   (dolist (r rules)
-                     (let ((m (feg-lisp-match (first r) e nil)))
-                       (unless (eq m :fail) (push (feg-lisp-subst (second r) m) out)))
-                     (when (third r)
-                       (let ((m (feg-lisp-match (second r) e nil)))
-                         (unless (eq m :fail) (push (feg-lisp-subst (first r) m) out)))))
-                   (when (and (consp e) (not (eq (car e) :var)))
-                     (cond
-                       ((member (car e) '(:wrap :sext))
-                        (dolist (c (step-expr (third e)))
-                          (push (list (car e) (second e) c) out)))
-                       ((= (length e) 2)
-                        (dolist (a (step-expr (second e)))
-                          (push (list (car e) a) out)))
-                       ((= (length e) 3)
-                        (dolist (a (step-expr (second e)))
-                          (push (list (car e) a (third e)) out))
-                        (dolist (b (step-expr (third e)))
-                          (push (list (car e) (second e) b) out)))))
-                   out)))
-        (dotimes (rd (min rounds 3))
-          (declare (ignore rd))
-          (let ((added nil))
-            (dolist (e (copy-list seen))
-              (dolist (ne (step-expr e))
-                (unless (member ne seen :test #'equal)
-                  (push ne seen)
-                  (setq added t))))
-            (unless added (return))))
-        (let* ((sorted (sort (copy-list seen) #'< :key #'feg-lisp-size))
-               (best (first sorted))
-               (alts (subseq sorted 0 (min max-alts (length sorted)))))
-          (list best (feg-lisp-size best) (length seen) (length seen) rounds alts)))))
+  (defun feg-term (e)
+    "the FEG expression of term E of the last extraction"
+    (let ((op (fegc-term-op e)))
+      (cond ((= op +feg-const+) (fegc-term-ki e))
+            ((= op +feg-var+) (list :var (fegc-term-a e)))
+            ((feg-op-unary-p op) (list (svref *feg-op-keys* op) (feg-term (fegc-term-a e))))
+            ((feg-op-imm-p op) (list (svref *feg-op-keys* op) (fegc-term-a e) (feg-term (fegc-term-b e))))
+            (t (list (if (< op (length *feg-op-keys*)) (svref *feg-op-keys* op) :none)
+                     (feg-term (fegc-term-a e)) (feg-term (fegc-term-b e)))))))
+
+  (defun feg-full-p ()
+    "true, with a line on stderr, when a capacity of fegcore.lisp's store is full: no answer then"
+    (let ((why (fegc-failed)))
+      (unless (= why 0)
+        (format *error-output* "feg: the e-graph's ~A are full (~A, fegcore.lisp): no answer~%"
+                (case why (1 "nodes") (2 "table slots") (3 "pattern nodes") (4 "rules") (5 "goals of a match")
+                      (t "terms"))
+                (case why (1 "+FEG-NODES+") (2 "+FEG-TABLE+") (3 "+FEG-PATTERNS+") (4 "+FEG-RULES+")
+                      (5 "+FEG-GOALS+") (t "+FEG-TERMS+")))
+        t)))
 
   (defun feg-saturate (fe &key (rules (append *feg-core-rules* *feg-inferred-rules*))
                              (width 64) (rounds *feg-rounds*)
                              (max-nodes *feg-max-nodes*) (max-alts *feg-max-alts*))
-    "Saturate FEG expression FE -> (best-fe best-cost nclasses nnodes rounds-run alts)."
-    #+ctil (%feg-saturate fe rules width rounds max-nodes max-alts)
-    #-ctil (feg-lisp-saturate fe rules width rounds max-nodes max-alts))
+    "Saturate FEG expression FE -> (best-fe best-cost nclasses nnodes rounds-run alts), or nil when
+     the e-graph's store is full."
+    (fegc-start width max-nodes)
+    (let ((root (feg-put-expr fe)))
+      (feg-put-rules rules)
+      (let* ((nrun (fegc-saturate rounds))
+             (nalts (fegc-extract root max-alts)))
+        (unless (feg-full-p)
+          (list (if (>= (fegc-best-root) 0) (feg-term (fegc-best-root)) nil)
+                (fegc-best-cost) (fegc-classes) (fegc-nodes) nrun
+                (loop for i below nalts collect (feg-term (fegc-alt-root i))))))))
 
   (defun feg-equiv (fe1 fe2 &key (rules (append *feg-core-rules* *feg-inferred-rules*))
                               (width 64) (rounds *feg-rounds*) (max-nodes *feg-max-nodes*))
-    "Check whether FE1 and FE2 become equivalent under RULES."
-    #+ctil (%feg-equiv fe1 fe2 rules width rounds max-nodes)
-    #-ctil (let ((r1 (feg-lisp-saturate fe1 rules width rounds max-nodes 64)))
-             (not (null (member fe2 (sixth r1) :test #'equal)))))
+    "Check whether FE1 and FE2 become equivalent under RULES (nil when the e-graph's store is full)."
+    (fegc-start width max-nodes)
+    (let* ((r1 (feg-put-expr fe1)) (r2 (feg-put-expr fe2)))
+      (feg-put-rules rules)
+      (fegc-saturate rounds)
+      (and (not (feg-full-p)) (= (fegc-same r1 r2) 1))))
 
   (defun feg-rewrite-alts (expr &key (rules (append *feg-core-rules* *feg-inferred-rules*))
                                   (width 64) (rounds *feg-rounds*)
                                   (max-nodes *feg-max-nodes*) (max-alts *feg-max-alts*))
-    "Saturate core expression EXPR in the flat C e-graph and return decoded alternative
+    "Saturate core expression EXPR in the flat e-graph and return decoded alternative
      core expressions (best first, deduplicated)."
     (multiple-value-bind (fe ovec) (feg-encode expr)
       (if (or (integerp fe) (and (consp fe) (eq (car fe) :var)))

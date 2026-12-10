@@ -4,7 +4,7 @@
 ;;;; Connects the five ported ucas engines into isel's plan search entry points
 ;;;; (cover-strategy, normal-cover-strategy, lane-tilings, synth-cover):
 ;;;;   - Piece 1 (mca.lisp): host MCA cost model (*plan-cost*)
-;;;;   - Piece 2 (feg.lisp, fuse.lisp, rules.lisp): demanded bits, flat C e-graph, Ruler rules
+;;;;   - Piece 2 (feg.lisp, fuse.lisp, rules.lisp): demanded bits, flat e-graph, Ruler rules
 ;;;;   - Piece 3 (poly.lisp, prove.lisp): modular polynomial identity + AIG/CDCL SAT proof
 ;;;;   - Piece 4 (holes.lisp): constant-hole templates, GF(2) affine, O(1) snippet DB
 ;;;;   - Piece 5 (stoke.lisp): STOKE MCMC (CPU reference or Vulkan GPU when :stoke-gpu is on)
@@ -260,7 +260,7 @@
       res))
 
   (defun port-feg-candidates (expr)
-    "Candidate rewritten forms of EXPR from the flat C e-graph (including sext W cones)."
+    "Candidate rewritten forms of EXPR from the flat e-graph (including sext W cones)."
     (let ((out nil)
           (rec (port-feg-rewrite-tree expr)))
       (unless (equal rec expr) (push rec out))
@@ -417,7 +417,7 @@
                                             :slots slots :isa isa :guards-fn guards-fn)
                      (when won
                        (setq cur-c nc cur-p np))))))
-          ;; 1. Piece 2: demanded-bit simplification + flat C e-graph + Ruler rules
+          ;; 1. Piece 2: demanded-bit simplification + flat e-graph + Ruler rules
           (let ((dexpr (fuse-simplify-demanded orig-expr)))
             (offer dexpr :fuse)
             (dolist (cand (port-feg-candidates (if (eq kind :effect) dexpr (list 'wrap width dexpr))))

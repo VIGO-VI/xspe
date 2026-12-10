@@ -1,11 +1,12 @@
-/* feg.h - flat-array C e-graph for equality saturation (port of ucas src/egraph.c).
+/* feg.h - the expression type and C e-graph of rules.c and holes.c (fegexpr.c).
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Self-contained C99 flat-array e-graph with union-find, FNV-1a open-addressing
- * hash-consing, congruence-closure rebuild, constant folding, shift-to-mul,
- * bidirectional rule matching/instantiation, and cost-guided extraction.
- * Compile with -DCTIL_FEG_STANDALONE to link without the ctil Lisp runtime
- * (used by tests/ctil/feg_diff.c against ucas/src/egraph.c).
+ * The e-graph of feg.lisp is the engine src/isel/fegcore.lisp. What stays here is
+ * what rules.c and holes.c use until they are engines too: the flat expression
+ * type and its operations, and the flat-array e-graph (union-find, FNV-1a
+ * hash-consing, congruence-closure rebuild, constant folding, shift-to-mul, rule
+ * matching) that ctil_rules_derived saturates. Compile with -DCTIL_FEG_STANDALONE
+ * to link without the ctil Lisp runtime (the C tests of rules.c and holes.c).
  */
 #ifndef CTIL_FEG_H
 #define CTIL_FEG_H
@@ -111,23 +112,10 @@ int ctil_feg_rebuild(struct ctil_feg *g);
 int ctil_feg_saturate(struct ctil_feg *g, const struct ctil_feg_rule *rules,
                       int nrules, int max_rounds);
 
-/* Count distinct live root classes. */
-int32_t ctil_feg_nclasses(struct ctil_feg *g);
-
-/* Extract minimum-cost expression for class root given per-op costs (NULL = unit cost). */
-void ctil_feg_extract(struct ctil_feg *g, int32_t root, const int32_t *op_cost,
-                      struct ctil_feg_expr *out);
-/* Extract up to max_alts cheapest distinct root-node expressions in class root. */
-int ctil_feg_extract_alts(struct ctil_feg *g, int32_t root, const int32_t *op_cost,
-                          struct ctil_feg_expr *alts, int max_alts);
 void ctil_feg_expr_free(struct ctil_feg_expr *e);
 
 /* Helper: wrap/mask v to width bits (unsigned modular value). */
 int64_t ctil_feg_norm(int width, int64_t v);
 int64_t ctil_feg_sext(int width, int64_t v);
-
-#ifndef CTIL_FEG_STANDALONE
-void feg_init(void);
-#endif
 
 #endif

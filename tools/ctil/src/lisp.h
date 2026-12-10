@@ -521,7 +521,6 @@ L mk_string_stream(int input, const char *s, size_t n);
 void stream_write(L s, const char *p, size_t n);
 L stream_string(L s); /* string output stream contents */
 void builtins_init(void);
-void feg_init(void); /* feg.c: the flat-array C e-graph primitives */
 void fuse_init(void); /* fuse.c: DAG fusion cover, ranges, and demanded bits */
 void rules_init(void); /* rules.c: Ruler-style rule inference primitives */
 void region_init(void); /* region.c: disjoint-region and non-alias queries */

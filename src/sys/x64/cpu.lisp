@@ -25,7 +25,7 @@
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defun x64-reg-of-place (place)
-    "the register number (RAX 0 ... R15 15) of an integer argument's PLACE in *X64-ABI*"
+    "the register number (RAX 0 ... R15 15) of an integer argument's PLACE in *X64-ABI*, as abi.lisp gives it"
     (unless (eq (first place) :gpr) (error "x64: the place ~S is not an integer register" place))
     (abi-reg-number *x64-abi* (nth (second place) (abi-args *x64-abi* :int))))
 

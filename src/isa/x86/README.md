@@ -16,12 +16,13 @@ The forms are not written by hand. `tools/sdmgen` (C99, run only with
 | `package.lisp` | `ISA.X86` |
 | `state.lisp` | `x86`: the state a semantics body reads and writes (16 GPRs, 16 xmm/ymm, the six flags, a fault, `mval`) |
 | `flags.lisp` | spellings core doesn't have yet: `x86-borrow-out`, `x86-sub-overflow`, `x86-even-parity`, `x86-lane`, `x86-vmap256` |
-| `fp.lisp` | floating point: core's IEEE primitives under MXCSR's rules (`x86-fp`, `x86-fp-fma`, `x86-fp-min`, `x86-fp-max`, `x86-fp-cvt`, `x86-fp-from-int`, `x86-fp-to-int`, `x86-fp-cmp`, `x86-fp-compare`, `x86-fp-round`, `x86-fp-end`) |
+| `fp.lisp` | floating point: core's IEEE primitives under MXCSR's rules (`x86-fp`, `x86-fp-fma`, `x86-fp-min`, `x86-fp-max`, `x86-fp-cvt`, `x86-fp-cvt16`, `x86-fp-from-int`, `x86-fp-to-int`, `x86-fp-cmp`, `x86-fp-compare`, `x86-fp-round`, `x86-fp-end`) |
 | `defx86.lisp` | the `defx86` form, its registry, the opcode column read into an encoding word |
 | `gen/gp.lisp` | the general-purpose forms (generated) |
 | `gen/sse.lisp` | the legacy-encoded vector forms (generated) |
 | `gen/avx.lisp` | the VEX forms: AVX, AVX2, BMI1/2, FMA (generated) |
 | `gen/avx512.lisp` | the EVEX forms read: AVX-512F's scalar forms with embedded rounding (one per rounding), and the unmasked `EVEX.128` vector forms without broadcast or embedded rounding (generated) |
+| `aes.lisp` | the AES transformations the AES-NI pages name and do not define (ShiftRows, SubBytes, MixColumns, their inverses, SubWord, RotWord), from [FIPS197]: sdmgen reads each call as its macro |
 | `pcmpstr.lisp` | SSE4.2's string compares, PCMPESTRI/M and PCMPISTRI/M and their VEX forms: no Operation section on their pages, written from the SDM's section 4.1 (by hand) |
 | `gen/unread.lisp` | `*x86-unread*`: every form or row not read, with why (generated) |
 | `encfit.lisp` | `x86e` (an encoding word's field), `define-x86-mode-tables`, and `x86-unfit-p`: every value an emitter is given (here and IA-32's) against the field that holds it, a refusal said and the run stopped (IA-32 loads it too) |
@@ -133,7 +134,10 @@ or from a GPR, a store. A form with no class costs ucas's `:libm` estimate.
   prover, docs/meta.md "Floats"). The test `x86_fpdiff` runs every read float
   form against the building machine's CPU (`tests/isa/x86/fpdiff.c`: its C
   intrinsics on random operands under a random MXCSR): equal results and
-  MXCSR.
+  MXCSR. `x86_hostdiff` (`tests/isa/x86/hostdiff.c`) does the same, on
+  256-bit operands and every immediate, for PHMINPOSUW, PMINSB/W,
+  PMADDUBSW, the F16C conversions, AES-NI and PCLMULQDQ (L-95 to L-102;
+  not the VAES and VPCLMULQDQ ymm forms, which the building CPU may lack).
 * **EVEX** (AVX-512, [SDM] Vol. 2A, 2.7): `gen/avx512.lisp` holds the
   scalar forms whose rows carry `{er}` (VADDSD, VFMADD231SD, VCVTSD2SS,
   VCVTSI2SD...), one form per rounding EVEX.RC names, `.rn-sae` ... `.rz-sae`
@@ -308,6 +312,14 @@ L-*n* found here.
 | L-92 | PSUBB/PSUBW/PSUBD | VPSUBW VEX.256's `SRC1207:192]`, a bracket lost | a FOR over the lanes per form | `PSUBB_PSUBW_PSUBD.sdm` |
 | L-93 | MOVLHPS, MOVHLPS | (pdftotext) the RVM row of the operand encoding table breaks its second operand over three lines (`VEX.vvvv (r) /`, `EVEX.vvvv (r)`), read as no second operand: the second source the r/m and the third a fixed xmm0 | `ModRM:reg (w)`, `VEX.vvvv (r)`, `ModRM:r/m (r)` | `MOVLHPS.sdm`, `MOVHLPS.sdm` |
 | L-94 | PADDSB | the 128-bit and VEX.128 sections' last byte reads `DEST[111:120]`, `SRC1[111:120]` | `[127:120]`, as the lanes before it | `PADDSB_PADDSW.sdm` |
+| L-95 | PHMINPOSUW | the compares of words 3 to 6 in prose (`* Repeat operation for words 3 through 6`) | every word's compare | `PHMINPOSUW.sdm` |
+| L-96 | PMINSB | the 128-bit and VEX.256 sections' first and last bytes only (`Repeat ...`), `DEST[15:0] := SRC[7:0]` | every element's compare per form | `PMINSB_PMINSW.sdm` |
+| L-97 | PMADDUBSW | the 128-bit section in the MMX notation (`DEST[15-0] = ...`), the middle words in a comment; the products' signedness only in the Description: inside `SaturateToSignedWord` every byte was read signed (the VEX forms' unsigned SRC1 bytes too: a wrong result for a byte of 80H or more) | every word per form, the unsigned bytes `ZeroExtend(...)`, which `lisp.c` reads unsigned also inside a signed saturation | `PMADDUBSW.sdm`, `lisp.c` |
+| L-98 | VCVTPH2PS | `vCvt_h2s(SRC1[15:0])`, a procedure defined in braces on a slice; `SRC1`, a name the forms haven't | its body, `Cvt_Half_Precision_To_Single_Precision(SRC[...])`, per lane (`x86-fp-cvt16`; `x86_hostdiff`) | `VCVTPH2PS.sdm`, `lisp.c` |
+| L-99 | VCVTPS2PH | `vCvt_s2h(SRC1[31:0])`, as L-98, its immediate named `Imm`; VEX.128's `DEST[MAXVL-1:64] := 0` | its body per lane, `imm8`; `DEST[127:64] := 0` | `VCVTPS2PH.sdm`, `lisp.c` |
+| L-100 | AESENC, AESENCLAST, AESDEC, AESDECLAST | the VEX sections' `(KL,VL) = (1,128), (2,256)` loops over `SRC1.xmm[i]`; ShiftRows ... InvMixColumns, [FIPS197]'s, not defined | each lane's round per form; the transformations `aes.lisp`'s macros | the four `.sdm`, `lisp.c`, `aes.lisp` |
+| L-101 | AESKEYGENASSIST | temporaries declared by slices of `SRC [127: 96]`, X2 and X0 set and not read; SubWord, RotWord not defined | each temporary set whole; `aes.lisp`'s SubWord and RotWord | `AESKEYGENASSIST.sdm` |
+| L-102 | PCLMULQDQ | `define PCLMUL128(X,Y):`, loops closed by indentation, the product bit by bit (4096 steps); the VEX loops of L-100 | the same sum gathered by the second operand's bits: the first shifted left by j for each bit j that is 1 (64 steps), per lane | `PCLMULQDQ.sdm` |
 | L-19 | COMISD, COMISS, UCOMISD, UCOMISS | `RESULT := OrderedCompare(DEST[63:0] <> SRC[63:0]) { CASE (RESULT) OF UNORDERED: ZF,PF,CF := 111; ... }` | the compare of two operands, then each flag | the four `.sdm` |
 
 Floating-point pages (a title that says `Floating-Point`, a precision, or
@@ -359,8 +371,7 @@ semantics) are rows not read as forms. Next:
 * LEA (`EffectiveAddress`), MOVS/STOS and other memory forms;
 * MUL's and IMUL's flags prose ('set to 0 if the upper half of the result is
   0'), SHLD's 1-bit OF;
-* the float forms not read yet: DPPD, the half-precision conversions (VCVTPH2PS's
-  `vCvt_h2s`, VCVTPS2PH), VCVTNEPS2BF16, MOVMSKPD/PS.
+* the float forms not read yet: DPPD, VCVTNEPS2BF16, MOVMSKPD/PS.
 
 ## The normalized vocabulary (docs/norm.md)
 

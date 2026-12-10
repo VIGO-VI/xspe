@@ -1,0 +1,62 @@
+# VCVTPS2PH—Convert Single Precision FP Value to 16-bit FP Value -- override
+# Erratum L-99: the sections call 'vCvt_s2h(SRC1[31:0])', a procedure the page defines in braces on an argument that
+# is a slice, whose body reads the immediate as 'Imm' ('IF Imm[2] = 0 THEN ... RETURN
+# Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[31:0]); ELSE ... RETURN
+# Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[31:0]); FI;'); the VEX.128 version zeroes 'DEST[MAXVL-1:64]'.
+# The same per form with the procedure's body in its place, the immediate named imm8, and a register destination's
+# bits above the result zeroed to 127 (the write-back zeroes the rest; a memory destination is the result's 64 or
+# 128 bits), under 'FORM <its Lisp name>'; the EVEX.128 form, whose mask is not modelled, as the VEX.128 one.
+@operation
+FORM vcvtps2ph.xmm/m64.xmm.imm8
+IF imm8[2] = 0
+    THEN DEST[15:0] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[31:0]);
+    ELSE DEST[15:0] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[31:0]); FI;
+IF imm8[2] = 0
+    THEN DEST[31:16] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[63:32]);
+    ELSE DEST[31:16] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[63:32]); FI;
+IF imm8[2] = 0
+    THEN DEST[47:32] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[95:64]);
+    ELSE DEST[47:32] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[95:64]); FI;
+IF imm8[2] = 0
+    THEN DEST[63:48] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[127:96]);
+    ELSE DEST[63:48] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[127:96]); FI;
+DEST[127:64] := 0;
+FORM vcvtps2ph.xmm/m128.ymm.imm8
+IF imm8[2] = 0
+    THEN DEST[15:0] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[31:0]);
+    ELSE DEST[15:0] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[31:0]); FI;
+IF imm8[2] = 0
+    THEN DEST[31:16] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[63:32]);
+    ELSE DEST[31:16] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[63:32]); FI;
+IF imm8[2] = 0
+    THEN DEST[47:32] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[95:64]);
+    ELSE DEST[47:32] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[95:64]); FI;
+IF imm8[2] = 0
+    THEN DEST[63:48] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[127:96]);
+    ELSE DEST[63:48] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[127:96]); FI;
+IF imm8[2] = 0
+    THEN DEST[79:64] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[159:128]);
+    ELSE DEST[79:64] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[159:128]); FI;
+IF imm8[2] = 0
+    THEN DEST[95:80] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[191:160]);
+    ELSE DEST[95:80] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[191:160]); FI;
+IF imm8[2] = 0
+    THEN DEST[111:96] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[223:192]);
+    ELSE DEST[111:96] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[223:192]); FI;
+IF imm8[2] = 0
+    THEN DEST[127:112] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[255:224]);
+    ELSE DEST[127:112] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[255:224]); FI;
+FORM vcvtps2ph.xmm/m64.xmm.imm8~2
+IF imm8[2] = 0
+    THEN DEST[15:0] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[31:0]);
+    ELSE DEST[15:0] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[31:0]); FI;
+IF imm8[2] = 0
+    THEN DEST[31:16] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[63:32]);
+    ELSE DEST[31:16] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[63:32]); FI;
+IF imm8[2] = 0
+    THEN DEST[47:32] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[95:64]);
+    ELSE DEST[47:32] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[95:64]); FI;
+IF imm8[2] = 0
+    THEN DEST[63:48] := Cvt_Single_Precision_To_Half_Precision_FP_Imm(SRC1[127:96]);
+    ELSE DEST[63:48] := Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr(SRC1[127:96]); FI;
+DEST[127:64] := 0;

@@ -1,0 +1,23 @@
+# AESKEYGENASSIST—AES Round Key Generation Assist -- override
+# Erratum L-101: the sections declare the temporaries by their slices with spaces in the source's ('X3[31:0] := SRC
+# [127: 96];'), set X2 and X0, which nothing reads, and widen the immediate with 'RCON[31:0] := ZeroExtend(imm8[7:0])'.
+# The same per form with each temporary set whole ('X3 := SRC[127:96];', 'RCON := imm8[7:0];', the 32-bit words of
+# the result as the page writes them), under 'FORM <its Lisp name>'. SubWord and RotWord are [FIPS197]'s, which the
+# page names: src/isa/x86/aes.lisp.
+@operation
+FORM aeskeygenassist.xmm.xmm/m128.imm8
+X3 := SRC[127:96];
+X1 := SRC[63:32];
+RCON := imm8[7:0];
+DEST[31:0] := SubWord(X1);
+DEST[63:32] := RotWord( SubWord(X1) ) XOR RCON;
+DEST[95:64] := SubWord(X3);
+DEST[127:96] := RotWord( SubWord(X3) ) XOR RCON;
+FORM vaeskeygenassist.xmm.xmm/m128.imm8
+X3 := SRC[127:96];
+X1 := SRC[63:32];
+RCON := imm8[7:0];
+DEST[31:0] := SubWord(X1);
+DEST[63:32] := RotWord( SubWord(X1) ) XOR RCON;
+DEST[95:64] := SubWord(X3);
+DEST[127:96] := RotWord( SubWord(X3) ) XOR RCON;

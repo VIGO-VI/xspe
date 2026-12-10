@@ -1,0 +1,54 @@
+# PMADDUBSW—Multiply and Add Packed Signed and Unsigned Bytes -- override
+# Erratum L-97: the 128-bit legacy section is written in the MMX notation ('DEST[15-0] = ...', 'SRC1/DEST[127-112]'),
+# and every section shows the first and the last word with the others in a comment ('// Repeat operation for 2nd
+# through 7th word'). Its products are of an unsigned byte of the first source (DEST, SRC1) and a signed byte of the
+# second (SRC, SRC2), as the Description says ('multiplies vertically each unsigned byte of the destination operand
+# (first operand) with the corresponding signed byte of the source operand (second operand)'); the notation has no
+# types, and read inside SaturateToSignedWord every slice was read signed (the VEX forms' bytes of SRC1 too). Here
+# each form's section with every word, the unsigned bytes written ZeroExtend(...), under 'FORM <its Lisp name>';
+# the EVEX.128 form, whose mask is not modelled, too.
+@operation
+FORM pmaddubsw.xmm.xmm/m128
+DEST[15:0] := SaturateToSignedWord(SRC[15:8]*ZeroExtend(DEST[15:8]) + SRC[7:0]*ZeroExtend(DEST[7:0]));
+DEST[31:16] := SaturateToSignedWord(SRC[31:24]*ZeroExtend(DEST[31:24]) + SRC[23:16]*ZeroExtend(DEST[23:16]));
+DEST[47:32] := SaturateToSignedWord(SRC[47:40]*ZeroExtend(DEST[47:40]) + SRC[39:32]*ZeroExtend(DEST[39:32]));
+DEST[63:48] := SaturateToSignedWord(SRC[63:56]*ZeroExtend(DEST[63:56]) + SRC[55:48]*ZeroExtend(DEST[55:48]));
+DEST[79:64] := SaturateToSignedWord(SRC[79:72]*ZeroExtend(DEST[79:72]) + SRC[71:64]*ZeroExtend(DEST[71:64]));
+DEST[95:80] := SaturateToSignedWord(SRC[95:88]*ZeroExtend(DEST[95:88]) + SRC[87:80]*ZeroExtend(DEST[87:80]));
+DEST[111:96] := SaturateToSignedWord(SRC[111:104]*ZeroExtend(DEST[111:104]) + SRC[103:96]*ZeroExtend(DEST[103:96]));
+DEST[127:112] := SaturateToSignedWord(SRC[127:120]*ZeroExtend(DEST[127:120]) + SRC[119:112]*ZeroExtend(DEST[119:112]));
+FORM vpmaddubsw.xmm.xmm.xmm/m128
+DEST[15:0] := SaturateToSignedWord(SRC2[15:8]*ZeroExtend(SRC1[15:8]) + SRC2[7:0]*ZeroExtend(SRC1[7:0]));
+DEST[31:16] := SaturateToSignedWord(SRC2[31:24]*ZeroExtend(SRC1[31:24]) + SRC2[23:16]*ZeroExtend(SRC1[23:16]));
+DEST[47:32] := SaturateToSignedWord(SRC2[47:40]*ZeroExtend(SRC1[47:40]) + SRC2[39:32]*ZeroExtend(SRC1[39:32]));
+DEST[63:48] := SaturateToSignedWord(SRC2[63:56]*ZeroExtend(SRC1[63:56]) + SRC2[55:48]*ZeroExtend(SRC1[55:48]));
+DEST[79:64] := SaturateToSignedWord(SRC2[79:72]*ZeroExtend(SRC1[79:72]) + SRC2[71:64]*ZeroExtend(SRC1[71:64]));
+DEST[95:80] := SaturateToSignedWord(SRC2[95:88]*ZeroExtend(SRC1[95:88]) + SRC2[87:80]*ZeroExtend(SRC1[87:80]));
+DEST[111:96] := SaturateToSignedWord(SRC2[111:104]*ZeroExtend(SRC1[111:104]) + SRC2[103:96]*ZeroExtend(SRC1[103:96]));
+DEST[127:112] := SaturateToSignedWord(SRC2[127:120]*ZeroExtend(SRC1[127:120]) + SRC2[119:112]*ZeroExtend(SRC1[119:112]));
+FORM vpmaddubsw.ymm.ymm.ymm/m256
+DEST[15:0] := SaturateToSignedWord(SRC2[15:8]*ZeroExtend(SRC1[15:8]) + SRC2[7:0]*ZeroExtend(SRC1[7:0]));
+DEST[31:16] := SaturateToSignedWord(SRC2[31:24]*ZeroExtend(SRC1[31:24]) + SRC2[23:16]*ZeroExtend(SRC1[23:16]));
+DEST[47:32] := SaturateToSignedWord(SRC2[47:40]*ZeroExtend(SRC1[47:40]) + SRC2[39:32]*ZeroExtend(SRC1[39:32]));
+DEST[63:48] := SaturateToSignedWord(SRC2[63:56]*ZeroExtend(SRC1[63:56]) + SRC2[55:48]*ZeroExtend(SRC1[55:48]));
+DEST[79:64] := SaturateToSignedWord(SRC2[79:72]*ZeroExtend(SRC1[79:72]) + SRC2[71:64]*ZeroExtend(SRC1[71:64]));
+DEST[95:80] := SaturateToSignedWord(SRC2[95:88]*ZeroExtend(SRC1[95:88]) + SRC2[87:80]*ZeroExtend(SRC1[87:80]));
+DEST[111:96] := SaturateToSignedWord(SRC2[111:104]*ZeroExtend(SRC1[111:104]) + SRC2[103:96]*ZeroExtend(SRC1[103:96]));
+DEST[127:112] := SaturateToSignedWord(SRC2[127:120]*ZeroExtend(SRC1[127:120]) + SRC2[119:112]*ZeroExtend(SRC1[119:112]));
+DEST[143:128] := SaturateToSignedWord(SRC2[143:136]*ZeroExtend(SRC1[143:136]) + SRC2[135:128]*ZeroExtend(SRC1[135:128]));
+DEST[159:144] := SaturateToSignedWord(SRC2[159:152]*ZeroExtend(SRC1[159:152]) + SRC2[151:144]*ZeroExtend(SRC1[151:144]));
+DEST[175:160] := SaturateToSignedWord(SRC2[175:168]*ZeroExtend(SRC1[175:168]) + SRC2[167:160]*ZeroExtend(SRC1[167:160]));
+DEST[191:176] := SaturateToSignedWord(SRC2[191:184]*ZeroExtend(SRC1[191:184]) + SRC2[183:176]*ZeroExtend(SRC1[183:176]));
+DEST[207:192] := SaturateToSignedWord(SRC2[207:200]*ZeroExtend(SRC1[207:200]) + SRC2[199:192]*ZeroExtend(SRC1[199:192]));
+DEST[223:208] := SaturateToSignedWord(SRC2[223:216]*ZeroExtend(SRC1[223:216]) + SRC2[215:208]*ZeroExtend(SRC1[215:208]));
+DEST[239:224] := SaturateToSignedWord(SRC2[239:232]*ZeroExtend(SRC1[239:232]) + SRC2[231:224]*ZeroExtend(SRC1[231:224]));
+DEST[255:240] := SaturateToSignedWord(SRC2[255:248]*ZeroExtend(SRC1[255:248]) + SRC2[247:240]*ZeroExtend(SRC1[247:240]));
+FORM vpmaddubsw.xmm.xmm.xmm/m128~2
+DEST[15:0] := SaturateToSignedWord(SRC2[15:8]*ZeroExtend(SRC1[15:8]) + SRC2[7:0]*ZeroExtend(SRC1[7:0]));
+DEST[31:16] := SaturateToSignedWord(SRC2[31:24]*ZeroExtend(SRC1[31:24]) + SRC2[23:16]*ZeroExtend(SRC1[23:16]));
+DEST[47:32] := SaturateToSignedWord(SRC2[47:40]*ZeroExtend(SRC1[47:40]) + SRC2[39:32]*ZeroExtend(SRC1[39:32]));
+DEST[63:48] := SaturateToSignedWord(SRC2[63:56]*ZeroExtend(SRC1[63:56]) + SRC2[55:48]*ZeroExtend(SRC1[55:48]));
+DEST[79:64] := SaturateToSignedWord(SRC2[79:72]*ZeroExtend(SRC1[79:72]) + SRC2[71:64]*ZeroExtend(SRC1[71:64]));
+DEST[95:80] := SaturateToSignedWord(SRC2[95:88]*ZeroExtend(SRC1[95:88]) + SRC2[87:80]*ZeroExtend(SRC1[87:80]));
+DEST[111:96] := SaturateToSignedWord(SRC2[111:104]*ZeroExtend(SRC1[111:104]) + SRC2[103:96]*ZeroExtend(SRC1[103:96]));
+DEST[127:112] := SaturateToSignedWord(SRC2[127:120]*ZeroExtend(SRC1[127:120]) + SRC2[119:112]*ZeroExtend(SRC1[119:112]));

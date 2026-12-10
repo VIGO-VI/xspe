@@ -1,0 +1,25 @@
+# VCVTPH2PS/VCVTPH2PSX—Convert Packed FP16 Values to Single Precision Floating-Point -- override
+# Erratum L-98: the sections call 'vCvt_h2s(SRC1[15:0])', a procedure the page defines in braces ('vCvt_h2s(SRC1[15:0])
+# { RETURN Cvt_Half_Precision_To_Single_Precision(SRC1[15:0]); }') on an argument that is a slice, and name the source
+# SRC1, which the forms (VCVTPH2PS xmm1, xmm2/m64) call SRC. The same per form with the procedure's body in its
+# place, on SRC, under 'FORM <its Lisp name>'; the EVEX.128 form, whose mask is not modelled, as the VEX.128 one.
+@operation
+FORM vcvtph2ps.xmm.xmm/m64
+DEST[31:0] := Cvt_Half_Precision_To_Single_Precision(SRC[15:0]);
+DEST[63:32] := Cvt_Half_Precision_To_Single_Precision(SRC[31:16]);
+DEST[95:64] := Cvt_Half_Precision_To_Single_Precision(SRC[47:32]);
+DEST[127:96] := Cvt_Half_Precision_To_Single_Precision(SRC[63:48]);
+FORM vcvtph2ps.ymm.xmm/m128
+DEST[31:0] := Cvt_Half_Precision_To_Single_Precision(SRC[15:0]);
+DEST[63:32] := Cvt_Half_Precision_To_Single_Precision(SRC[31:16]);
+DEST[95:64] := Cvt_Half_Precision_To_Single_Precision(SRC[47:32]);
+DEST[127:96] := Cvt_Half_Precision_To_Single_Precision(SRC[63:48]);
+DEST[159:128] := Cvt_Half_Precision_To_Single_Precision(SRC[79:64]);
+DEST[191:160] := Cvt_Half_Precision_To_Single_Precision(SRC[95:80]);
+DEST[223:192] := Cvt_Half_Precision_To_Single_Precision(SRC[111:96]);
+DEST[255:224] := Cvt_Half_Precision_To_Single_Precision(SRC[127:112]);
+FORM vcvtph2ps.xmm.xmm/m64~2
+DEST[31:0] := Cvt_Half_Precision_To_Single_Precision(SRC[15:0]);
+DEST[63:32] := Cvt_Half_Precision_To_Single_Precision(SRC[31:16]);
+DEST[95:64] := Cvt_Half_Precision_To_Single_Precision(SRC[47:32]);
+DEST[127:96] := Cvt_Half_Precision_To_Single_Precision(SRC[63:48]);

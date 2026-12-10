@@ -1,0 +1,42 @@
+# AESENC—Perform One Round of an AES Encryption Flow -- override
+# Erratum L-100: the VEX and EVEX sections loop over the 128-bit lanes in a notation of their own ('(KL,VL) =
+# (1,128), (2,256)', 'FOR I := 0 to KL-1:', 'SRC1.xmm[i]', no ROF), which the reader can't read. The same per form,
+# each lane's round written out on its bits, under 'FORM <its Lisp name>'; the legacy form's section as the page
+# writes it (its SRC1 and SRC2 are the form's DEST and SRC); the EVEX.128 form, whose mask is not modelled, as the
+# VEX.128 one. The transformations (ShiftRows, SubBytes, MixColumns) are [FIPS197]'s, which the page names:
+# src/isa/x86/aes.lisp.
+@operation
+FORM aesenc.xmm.xmm/m128
+STATE := DEST[127:0];
+RoundKey := SRC[127:0];
+STATE := ShiftRows( STATE );
+STATE := SubBytes( STATE );
+STATE := MixColumns( STATE );
+DEST[127:0] := STATE XOR RoundKey;
+FORM vaesenc.xmm.xmm.xmm/m128
+STATE := SRC1[127:0];
+RoundKey := SRC2[127:0];
+STATE := ShiftRows( STATE );
+STATE := SubBytes( STATE );
+STATE := MixColumns( STATE );
+DEST[127:0] := STATE XOR RoundKey;
+FORM vaesenc.ymm.ymm.ymm/m256
+STATE := SRC1[127:0];
+RoundKey := SRC2[127:0];
+STATE := ShiftRows( STATE );
+STATE := SubBytes( STATE );
+STATE := MixColumns( STATE );
+DEST[127:0] := STATE XOR RoundKey;
+STATE := SRC1[255:128];
+RoundKey := SRC2[255:128];
+STATE := ShiftRows( STATE );
+STATE := SubBytes( STATE );
+STATE := MixColumns( STATE );
+DEST[255:128] := STATE XOR RoundKey;
+FORM vaesenc.xmm.xmm.xmm/m128~2
+STATE := SRC1[127:0];
+RoundKey := SRC2[127:0];
+STATE := ShiftRows( STATE );
+STATE := SubBytes( STATE );
+STATE := MixColumns( STATE );
+DEST[127:0] := STATE XOR RoundKey;

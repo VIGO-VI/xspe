@@ -1,0 +1,46 @@
+# PHMINPOSUW—Packed Horizontal Word Minimum -- override
+# Erratum L-95: both versions show the compares of words 1, 2 and 7 and leave words 3 to 6 to a line of prose ('*
+# Repeat operation for words 3 through 6'), which the reader can't expand. The same per form with every word's
+# compare written out (words 3 to 6 as words 1, 2 and 7 are), under 'FORM <its Lisp name>'. The words are unsigned,
+# as the page's title and Description say ('Find the minimum unsigned word').
+@operation
+FORM phminposuw.xmm.xmm/m128
+INDEX := 0;
+MIN := SRC[15:0];
+IF (SRC[31:16] < MIN)
+    THEN INDEX := 1; MIN := SRC[31:16]; FI;
+IF (SRC[47:32] < MIN)
+    THEN INDEX := 2; MIN := SRC[47:32]; FI;
+IF (SRC[63:48] < MIN)
+    THEN INDEX := 3; MIN := SRC[63:48]; FI;
+IF (SRC[79:64] < MIN)
+    THEN INDEX := 4; MIN := SRC[79:64]; FI;
+IF (SRC[95:80] < MIN)
+    THEN INDEX := 5; MIN := SRC[95:80]; FI;
+IF (SRC[111:96] < MIN)
+    THEN INDEX := 6; MIN := SRC[111:96]; FI;
+IF (SRC[127:112] < MIN)
+    THEN INDEX := 7; MIN := SRC[127:112]; FI;
+DEST[15:0] := MIN;
+DEST[18:16] := INDEX;
+DEST[127:19] := 0;
+FORM vphminposuw.xmm.xmm/m128
+INDEX := 0;
+MIN := SRC[15:0];
+IF (SRC[31:16] < MIN)
+    THEN INDEX := 1; MIN := SRC[31:16]; FI;
+IF (SRC[47:32] < MIN)
+    THEN INDEX := 2; MIN := SRC[47:32]; FI;
+IF (SRC[63:48] < MIN)
+    THEN INDEX := 3; MIN := SRC[63:48]; FI;
+IF (SRC[79:64] < MIN)
+    THEN INDEX := 4; MIN := SRC[79:64]; FI;
+IF (SRC[95:80] < MIN)
+    THEN INDEX := 5; MIN := SRC[95:80]; FI;
+IF (SRC[111:96] < MIN)
+    THEN INDEX := 6; MIN := SRC[111:96]; FI;
+IF (SRC[127:112] < MIN)
+    THEN INDEX := 7; MIN := SRC[127:112]; FI;
+DEST[15:0] := MIN;
+DEST[18:16] := INDEX;
+DEST[127:19] := 0;

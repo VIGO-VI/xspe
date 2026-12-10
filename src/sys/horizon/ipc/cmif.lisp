@@ -256,6 +256,43 @@
     (ipc-say 1 "ipc: [todo] " (say-object o) " cmd " (udec *rq-cmd*) " has no body here: answered as a stub"))
   rc-ok)
 
+;; the commands of a table (src/sys/horizon/service/gen/stubs.swipc, @unserved): no service answers them yet
+(defun ipc-check (o in-objs pid na nb nx ncopy raw tipc-raw)
+  "sf's checks of the request against the command's declaration, as for a
+   command with a body -> 0, or the result that refuses it"
+  (declare (type (unsigned-byte 32) o in-objs pid na nb nx ncopy raw tipc-raw))
+  (cond ((not (ipc-objects in-objs)) (ipc-bad-objects o))
+        ((not (ipc-counts pid na nb nx ncopy raw tipc-raw)) (ipc-bad-request o))
+        ((and (> in-objs 0) (= *rq-domain* 0)) (ipc-bad-objects o))
+        (t 0)))
+
+(defun ipc-stand-in-obj (iface)
+  "an object of interface IFACE that an @unserved command gives: its
+   commands are the table's -> its index + 1, or 0 when no object is free"
+  (declare (type (unsigned-byte 32) iface))
+  (let ((o (obj-new iface 0)))
+    (declare (type (unsigned-byte 32) o))
+    (if (= o obj-max)
+        (progn (ipc-say 1 "ipc: no object is free for a stand-in, none given") 0)
+        (+ o 1))))
+
+(defun ipc-stand-in-handle ()
+  "a handle that an @unserved command gives: an event that no one signals
+   (a wait on it does not end) -> the handle, or 0 when the table is full"
+  (event-give 0))
+
+(defun ipc-nosig (o key)
+  "a command whose arguments the table does not know (@nosig): no check of
+   the request, success with no data; counted with the commands with no
+   body, said once"
+  (declare (type (unsigned-byte 32) o key))
+  (setq *ipc-todo* (+ *ipc-todo* 1))
+  (when (ipc-say-once key)
+    (ipc-say 1 "ipc: [no signature] " (say-object o) " cmd " (udec *rq-cmd*)
+             ": its arguments are not known, answered with success and no data"))
+  (setq *rp-size* 0)
+  rc-ok)
+
 (defun ipc-stub-ok (o)
   "a command no interface declares: success, the message zeroed (ScarletNX's stub_ok)"
   (declare (type (unsigned-byte 32) o))

@@ -92,7 +92,7 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD AND TARGET ${XSPE_PREFIX} AND XSPE_MACHINE STREQ
         add_test(NAME kit_nx_nothere COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic
             --insns 3M --fs-root ${hz_out}/kitfs ${hz_out}/nothere.nro)
         set_tests_properties(kit_nx_nothere PROPERTIES FIXTURES_REQUIRED horizon_fix TIMEOUT 300 PASS_REGULAR_EXPRESSION
-            "\nnx: the kit does not serve this service the program asked for: hid:dbg\nrun: instructions [0-9]+, frames 0\n")
+            "\nnx: the kit does not serve this service the program asked for: dbg:none\nrun: instructions [0-9]+, frames 0\n")
         # the heap the program set is given in the run's summary however the run ended: heap.s sets 64 MiB and
         # never exits, so the run ends at --insns, and the line comes before the summary's
         add_test(NAME kit_nx_heap COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --deterministic
@@ -258,6 +258,14 @@ set(XSPE_LISP)
 include(${PROJECT_SOURCE_DIR}/src/sys/horizon/kernel/files.cmake)
 set(hz_kernel_ipc ${XSPE_MME} ${XSPE_SM53_GM20B} ${XSPE_LISP})
 set(XSPE_LISP ${XSPE_LISP_SAVED})
+# the IPC declarations as an outside tool collects them (tools/ipclist) against ctil's table of them
+find_program(XSPE_PYTHON3 python3)
+add_test(NAME horizon_ipclist
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPYTHON=${XSPE_PYTHON3}
+        -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py -DDIR=${PROJECT_SOURCE_DIR}/src/sys/horizon
+        "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_A64_EL0};${hz_area_svc};${hz_kernel_ipc};${hz_t}/ipclist.lisp"
+        -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${hz_t}/ipclist.cmake)
+set_tests_properties(horizon_ipclist PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 xspe_eval_test(horizon_ipc ${XSPE_CORE} ${XSPE_LIB} ${XSPE_A64_EL0} ${hz_area_svc} ${hz_kernel_ipc}
     ${hz_t}/ipcmsg.lisp ${hz_t}/ipc.lisp)
 # the services sm has no service for (src/sys/horizon/service/sm.lisp): a stand-in answers their commands, and

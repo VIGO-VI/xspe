@@ -53,18 +53,51 @@
     "the 8 bytes of the service name S as sm reads them"
     (let ((w 0)) (dotimes (i (length s) w) (setq w (logior w (ash (char-code (char s i)) (* 8 i)))))))
 
-  (defun command-case (name n entry)
-    (let* ((id (first entry)) (plist (nthcdr 3 entry)) (fn (ipc-body name id)) (in-objs (getf plist :in-objs)))
-      `(,id
-        (cond ((not (ipc-objects ,in-objs)) (ipc-bad-objects o))
-              ((not (ipc-counts ,(getf plist :pid) ,(getf plist :na) ,(getf plist :nb) ,(getf plist :nx)
-                                ,(getf plist :ncopy) ,(getf plist :in-size) ,(getf plist :tipc-in-size)))
-               (ipc-bad-request o))
-              ,@(when (> in-objs 0) '(((= *rq-domain* 0) (ipc-bad-objects o))))
-              (t ,(cond (fn `(,fn o))
-                        ((= (getf plist :stub) 1) `(progn (setq *rp-size* ,(getf plist :out-size)) rc-ok))
-                        (t `(progn (setq *rp-size* ,(getf plist :out-size))
-                                   (ipc-todo o ,(logior (ash (+ n 1) 16) id)))))))))))
+  (defun service-fallback-p (fallback)
+    "the fallback is a function of the service area (defipc-fallback), not one of sf's"
+    (and (assoc fallback *ipc-fallbacks* :test #'string=) t))
+
+  (defun stand-in-outs (plist)
+    "an @unserved command's objects and handles out: a stand-in object of each
+     one's interface (ipc-stand-in-obj) and an event no one signals for each
+     handle (ipc-stand-in-handle)"
+    (mapcan (lambda (a)
+              (when (eq (third a) :out)
+                (case (fourth a)
+                  (:object `((out-obj (ipc-stand-in-obj ,(iface-number (getf (nthcdr 4 a) :interface))))))
+                  (:handle `((,(if (= (getf (nthcdr 4 a) :move) 1) 'out-move-h 'out-copy-h) (ipc-stand-in-handle)))))))
+            (getf plist :args)))
+
+  (defun command-case (name n entry fallback)
+    "the CASE clause of command ENTRY of interface NAME (number N), or nil
+     for none: an @unserved command of an interface whose fallback is the
+     service's own function goes to that function, as an undeclared one"
+    (let* ((id (first entry)) (plist (nthcdr 3 entry)) (fn (ipc-body name id)) (in-objs (getf plist :in-objs))
+           (key (logior (ash (+ n 1) 16) (logand id #xFFFF))) (unserved (eql (getf plist :unserved) 1)))
+      (cond
+        ((and unserved (not fn) (service-fallback-p fallback)) nil)
+        ((and (eql (getf plist :nosig) 1) (not fn)) `(,id (ipc-nosig o ,key)))
+        (unserved
+         `(,id (let ((r (ipc-check o ,in-objs ,(getf plist :pid) ,(getf plist :na) ,(getf plist :nb) ,(getf plist :nx)
+                                   ,(getf plist :ncopy) ,(getf plist :in-size) ,(getf plist :tipc-in-size))))
+                 (declare (type (unsigned-byte 32) r))
+                 (if (/= r 0)
+                     r
+                     ,(if fn
+                          `(,fn o)
+                          `(progn (setq *rp-size* ,(getf plist :out-size)) ,@(stand-in-outs plist)
+                                  (ipc-todo o ,key)))))))
+        (t
+         `(,id
+           (cond ((not (ipc-objects ,in-objs)) (ipc-bad-objects o))
+                 ((not (ipc-counts ,(getf plist :pid) ,(getf plist :na) ,(getf plist :nb) ,(getf plist :nx)
+                                   ,(getf plist :ncopy) ,(getf plist :in-size) ,(getf plist :tipc-in-size)))
+                  (ipc-bad-request o))
+                 ,@(when (> in-objs 0) '(((= *rq-domain* 0) (ipc-bad-objects o))))
+                 (t ,(cond (fn `(,fn o))
+                           ((= (getf plist :stub) 1) `(progn (setq *rp-size* ,(getf plist :out-size)) rc-ok))
+                           (t `(progn (setq *rp-size* ,(getf plist :out-size))
+                                      (ipc-todo o ,key))))))))))))
 
 (defun ipc-unknown (o)
   "sf's answer to a command the interface does not have"
@@ -83,7 +116,8 @@
                  ,(format nil "the commands of ~A" name)
                  (declare (type (unsigned-byte 32) o))
                  (case *rq-cmd*
-                   ,@(mapcar (lambda (e) (command-case name n e)) (getf plist :commands))
+                   ,@(remove nil (mapcar (lambda (e) (command-case name n e (getf plist :fallback)))
+                                         (getf plist :commands)))
                    (t ,(fallback-form name (getf plist :fallback)))))
               fns)))
     `(progn

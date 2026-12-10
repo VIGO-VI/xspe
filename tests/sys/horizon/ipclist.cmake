@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The IPC declarations collected without Lisp (tools/ipclist/ipclist.py --sizes on src/sys/horizon) against the
+# compile-time table that ctil makes from them (ipclist.lisp): each command, its raw sizes, the same.
+# cmake -DCTIL=... -DPYTHON=... -DIPCLIST=... -DDIR=... "-DINPUT=a.lisp;..." -DOUT=<folder> -P ipclist.cmake
+execute_process(COMMAND ${CTIL} --eval ${INPUT} OUTPUT_VARIABLE lisp ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "ctil failed (${rc}): ${err}")
+endif()
+execute_process(COMMAND ${PYTHON} ${IPCLIST} --sizes ${DIR} OUTPUT_VARIABLE py ERROR_VARIABLE err RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "ipclist.py failed (${rc}): ${err}")
+endif()
+if(NOT lisp STREQUAL py)
+    file(WRITE ${OUT}/ipclist.lisp.got "${lisp}")
+    file(WRITE ${OUT}/ipclist.py.got "${py}")
+    message(FATAL_ERROR "the Lisp table and ipclist.py disagree: diff ${OUT}/ipclist.lisp.got ${OUT}/ipclist.py.got")
+endif()
+string(REGEX MATCHALL "\n" n "${lisp}")
+list(LENGTH n count)
+message("PASS: ${count} commands")

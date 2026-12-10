@@ -110,114 +110,12 @@
 
 ;;; ---- run loops ------------------------------------------------------------------------
 
-(defun rec-link-pending (pc slot)
-  "the run at PC (its block in SLOT) follows the exit the last run returned from: that exit's cell
-   names this block, unless a drop came in between. The exit is this host thread's
-   (host-rec-pending-cell)"
-  (declare (type u64 pc) (type u32 slot))
-  (let ((cell (host-rec-pending-cell)))
-    (when (and (/= cell +code-full+) (= pc (host-rec-pending-pc)) (= (host-rec-pending-gen) *rec-gen*))
-      (host-code-link cell (aref *rec-entry* slot) pc (aref *rec-len* slot))))
-  (host-rec-pending-set +code-full+ 0 0)
-  nil)
-
-(defun rec-chain-room (stop max len)
-  "the instructions a run that starts with a block of LEN may take through links: MAX when no linked
-   block can hold STOP, else LEN (the first block alone). None can when STOP is none (all ones) or
-   0: the run loop never enters a block at STOP, so no cell names one there, and a block that held
-   address 0 would start at it"
-  (declare (type u64 stop) (type u32 max len))
-  (if (or (= stop #xFFFFFFFFFFFFFFFF) (= stop 0)) max len))
-
-(defun rec-run-one (cpu stop max)
-  "run the block at pc, and the blocks its exits link to while they fit in MAX and cannot pass STOP;
-   when the block would pass STOP or MAX (> 0), interpret its instructions up to them instead -> the
-   instructions run"
-  (declare (type a64 cpu) (type u64 stop) (type u32 max))
-  (let* ((pc (a64-pc cpu)) (slot (rec-lookup pc)) (len (aref *rec-len* slot)))
-    (rec-link-pending pc slot)
-    (if (and (<= len max) (not (and (> stop pc) (< stop (+ pc (* 4 len))))))
-        (let ((n (host-code-run-chain-wide (aref *rec-entry* slot) cpu (rec-chain-room stop max len))))
-          (host-rec-count-add +rec-count-entered+ 1)
-          (when (> n len) (host-rec-count-add +rec-count-linked+ 1))
-          (host-rec-count-add +rec-count-ran+ n)
-          (host-rec-count-add +rec-count-ran-native+ (host-code-chain-native))
-          (host-rec-pending-set (host-code-last-cell) (a64-pc cpu) *rec-gen*)
-          n)
-        ;; the block at each next address reaches at least as far as this one, so it would not
-        ;; fit either: stepping here rather than through the run loop translates none of them
-        (let ((n 0))
-          (declare (type u32 n))
-          (loop
-            (a64-step cpu)
-            (setq n (+ n 1))
-            (when (or (>= n max) (>= n len) (= (a64-pc cpu) stop) (/= (a64-exc cpu) 0)
-                      (/= (a64-pc cpu) (wrap 64 (+ pc (* 4 n)))))
-              (return n)))))))
-
-(defun rec-run (cpu stop max)
-  "a64-run's contract, with recompiled blocks"
-  (declare (type a64 cpu) (type u64 stop) (type u32 max))
-  (let ((n 0))
-    (declare (type u32 n))
-    (loop
-      (when (or (= (a64-pc cpu) stop) (/= (a64-exc cpu) 0) (>= n max)) (return n))
-      (setq n (+ n (rec-run-one cpu stop (- max n)))))))
-
-;; the reference of host-code-run-wide (hosts.lisp): what the block's code does, by the
-;; interpreter, for a Lisp that cannot run machine code
-(defun rec-reference-run (entry cpu)
-  (let* ((slot (rec-slot (a64-pc cpu))) (len (aref *rec-len* slot)) (n 0))
-    (unless (= (aref *rec-entry* slot) entry)
-      (error "no block at ~X has entry ~D" (a64-pc cpu) entry))
-    (loop
-      (when (>= n len) (return n))
-      (setq n (+ n 1))
-      (when (rec-step cpu 0) (return n)))))
-
-;; the reference of host-code-run-chain-wide: the blocks run as above, one after the other
-;; through the cells, as the exits' code takes them. An exit is the normal end when every
-;; instruction the interpreter stood in for went on to the next one (a native branch ends the
-;; block normally)
-(declaim (type u8 *ref-normal*))
-(defparameter *ref-normal* 0)
-
-(defun rec-reference-block (slot cpu)
-  "the block in SLOT run by the interpreter -> its instructions; *ref-normal* 1 when it ended normally"
-  (let ((len (aref *rec-len* slot)) (mask (aref *rec-mask* slot)) (n 0))
-    (setq *ref-normal* 1)
-    (loop
-      (when (>= n len) (return n))
-      (let ((leave (rec-step cpu 0)))
-        (setq n (+ n 1))
-        (when (and leave (not (logbitp (- n 1) mask)))
-          (setq *ref-normal* 0)
-          (return n))))))
-
-(defun rec-reference-chain (entry cpu left)
-  (setq *ref-chain-total* 0 *ref-chain-left* left *ref-chain-last* +code-full+ *ref-chain-native* 0)
-  (let ((slot (rec-slot (a64-pc cpu))))
-    (unless (= (aref *rec-entry* slot) entry)
-      (error "no block at ~X has entry ~D" (a64-pc cpu) entry))
-    (loop
-      (let* ((mask (aref *rec-mask* slot)) (n (rec-reference-block slot cpu))
-             (native (logcount (if (>= n 64) mask (logand mask (- (ash 1 n) 1))))))
-        (when (= *ref-normal* 0)
-          ;; an early exit: the instruction that left was interpreted
-          (setq *ref-chain-native* (+ *ref-chain-native* native))
-          (return (+ *ref-chain-total* n)))
-        (setq *ref-chain-total* (+ *ref-chain-total* n) *ref-chain-left* (- *ref-chain-left* n)
-              *ref-chain-native* (+ *ref-chain-native* native))
-        (let* ((cell (aref *rec-cell* slot)) (e (aref *ref-link-entry* cell)) (pc (a64-pc cpu)))
-          (if (and (/= e 0) (= (aref *ref-link-pc* cell) pc) (<= (aref *ref-link-len* cell) *ref-chain-left*))
-              (setq slot (rec-slot pc))
-              (progn (setq *ref-chain-last* cell)
-                     (return *ref-chain-total*))))))))
+;; the address-keyed run loops, their links and their reference (guest.lisp, DEFINE-REC-RUN-LOOPS): the
+;; wide space's chain entry; Horizon never enters a block at 0, a thread's return (OS-RUN stops there), so a
+;; run that stops at 0 may go on through links
+(define-rec-run-loops :a64 :step a64-step :run-chain host-code-run-chain-wide :no-block-at (0))
 
 ;;; ---- Horizon's thread runs ------------------------------------------------------------
-
-(declaim (type u8 *rec-enabled*))
-(defparameter *rec-enabled* 1 "0: Horizon's threads interpreted (--interp), as without src/rec")
 
 ;; the kernel's OS-RUN (src/sys/horizon/kernel/thread.lisp: a thread's A64 code up to an exception,
 ;; a jump to 0 or MAX instructions) runs blocks. Without the kernel (a build with the services

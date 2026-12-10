@@ -33,6 +33,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/net.lisp` | libkernel's BSD sockets (`__sys_socketex`, bind, listen, accept, connect, getsockname, sendto, recvfrom, poll; read, write and close of a socket): descriptors of kernel.lisp's table on the network state (src/lib/net.lisp, the run's `--net`, the console's loopback by default), FreeBSD's numbers and errno; a call that would block waits for a change of the state |
 | `hle/videoout.lisp` | libSceVideoOut: the main port, buffers, flips, flip and vblank events, statuses (the PS5's version 2 buffers are src/sys/ps5/hle/videoout.lisp's) |
 | `hle/savedata.lisp` | save data: a directory `ps4/savedata/1/<title id>/<dirName>` below KIT_FS_ROOT mounted at `/savedataN`; the search; the save data dialog, answered at once |
+| `hle/font.lisp` | libSceFont: memory, libraries, renderers, fonts (their scale and effects), glyphs, text sources, strings and their characters, writing and writing lines, as [KYTYPS5]; no rasterizer: KytyPS5's metrics for a font it cannot read, glyph images and outlines refused |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
 ## Writing an HLE function

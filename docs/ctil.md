@@ -251,8 +251,12 @@ or an absolute path. `build_ccache` tests the launcher on two trees.
 An engine is a part of ctil written in the description's static subset
 ([lisp.md](lisp.md#the-static-subset)) instead of C: the Lisp is the one
 definition, ctil lowers it into itself, and the evaluator runs that C in
-place of the Lisp. The e-graph's store (`src/isel/egcore.lisp`, which
-`src/isel/egraph.lisp` uses) is the first.
+place of the Lisp. The engines are the e-graph's store
+(`src/isel/egcore.lisp`, which `src/isel/egraph.lisp` uses) and the prover's
+and-inverter graph and CDCL solver (`src/isel/satcore.lisp`, which
+`src/isel/prove.lisp` uses). An engine keeps its state in one store
+(`defstore`, `src/core/host.lisp`): a struct of counters and fixed-size
+typed arrays, whose capacities the engine's file gives.
 
 * An engine's entries are `(define-engine-entry engine name c-name
   lambda-list body...)` (`src/core/host.lisp`): a `define-entry` of their

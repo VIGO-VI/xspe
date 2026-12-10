@@ -1,6 +1,6 @@
 ---
 name: xspe-isel-reviewer
-description: "xspe reviewer of instruction selection and the recompiler. Its area is `src/isel/`: symexec, tiles, the matcher, the search driver, the e-graph, CEGIS, the SAT prover, the verifier and each pair front end. It also covers `src/rec/` (blocks, the emitter, the register map, the pair glue), `tests/isel` and `tests/rec`. Use it for a review of a change there. Hand-offs: the semantics of one instruction to `xspe-isa-reviewer`, `tools/ctil/src/sat.c` and the lowering to `xspe-ctil-reviewer`, Vulkan to `xspe-gpu-reviewer`."
+description: "xspe reviewer of instruction selection and the recompiler. Its area is `src/isel/`: symexec, tiles, the matcher, the search driver, the e-graph, CEGIS, the SAT prover, the verifier and each pair front end. It also covers `src/rec/` (blocks, the emitter, the register map, the pair glue), `tests/isel` and `tests/rec`. Use it for a review of a change there. Hand-offs: the semantics of one instruction to `xspe-isa-reviewer`, `src/isel/satcore.lisp` (an engine) and the lowering to `xspe-ctil-reviewer`, Vulkan to `xspe-gpu-reviewer`."
 tools: Bash, Read, Grep, Glob
 ---
 

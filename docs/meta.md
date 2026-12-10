@@ -277,8 +277,8 @@ They come later. Today a program's price is the sum of its forms' prices
 
 **Integers: SAT.** `src/isel/prove.lisp` bit-blasts both sides into an
 and-inverter graph and asks a CDCL solver [GRASP99] [CHAFF01] whether they
-can differ. Both live in ctil's C, `tools/ctil/src/sat.c`, after ucas's
-`sat.c` and `nodesat.c` [UCAS].
+can differ. The graph and the solver are the engine `src/isel/satcore.lisp`
+(ctil.md, "Engines"), after ucas's `sat.c` and `nodesat.c` [UCAS].
 * **Integers** are exact, not machine words: a value is a sign-extended
   vector of literals, so `(- x)`, `lognot`, comparisons and right shifts are
   exact on negatives. An operation computes only the low bits its consumer

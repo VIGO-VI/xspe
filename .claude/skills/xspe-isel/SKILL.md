@@ -34,7 +34,7 @@ two pairs share in the generic files (PRs #10 to #21).
 | `guest.lisp`, `host.lisp` | the guest front and the host table of each DEFINSN ISA |
 | `search.lisp` | one search driver with strategies: `cover-strategy`, `egraph-strategy`, `synth-strategy` |
 | `egraph.lisp`, `synth.lisp` | saturation with the proved axioms, and CEGIS with holes |
-| `prove.lisp` | bit-blast both sides, ask the CDCL solver of `tools/ctil/src/sat.c` |
+| `prove.lisp` | bit-blast both sides, ask the CDCL solver of `satcore.lisp` (an engine) |
 | `verify.lisp` | `verify-plans`: the guest and the plan on random states, with aliased fields |
 | `pair.lisp` | the shared pair driver: `insn-pair-tilings`, `prove-insn-pair`, `verify-insn-pair`, `lane-tilings` |
 | `<host>.lisp` | a host layer: `x86.lisp`, `spv.lisp`, `rv64.lisp`, `mips.lisp` |

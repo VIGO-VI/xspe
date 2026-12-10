@@ -173,6 +173,8 @@ target_compile_definitions(grv_bench PRIVATE CTIL_PREFIX=${XSPE_PREFIX})
 target_compile_options(grv_bench PRIVATE -w -O2)
 target_link_libraries(grv_bench PRIVATE m pthread)
 xspe_eval_test(isel_egnative ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/egnative.lisp)
+# the prover's graph and solver (satcore.lisp) as ctil runs their lowered C, against their Lisp
+xspe_eval_test(isel_satnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/satnative.lisp)
 # the store's failures named, each with its value: a width it cannot keep, a capacity reached
 add_test(NAME isel_egwidth COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_ISEL_CORE}
     ${CMAKE_CURRENT_LIST_DIR}/egwidth.lisp)

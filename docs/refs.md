@@ -5316,11 +5316,11 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
 - **[GRASP99]** J. P. Marques-Silva, K. A. Sakallah. GRASP: a search
   algorithm for propositional satisfiability. *IEEE Transactions on
   Computers* 48(5):506–521, 1999. doi:10.1109/12.769433. Conflict-driven
-  clause learning (tools/ctil/src/sat.c).
+  clause learning (src/isel/satcore.lisp).
 - **[CHAFF01]** M. W. Moskewicz, C. F. Madigan, Y. Zhao, L. Zhang, S. Malik.
   Chaff: engineering an efficient SAT solver. *Proc. 38th Design Automation
   Conference (DAC '01)*, pp. 530–535, 2001. doi:10.1145/378239.379017. Two
-  watched literals, VSIDS (tools/ctil/src/sat.c).
+  watched literals, VSIDS (src/isel/satcore.lisp).
 - **[BOLDO08]** S. Boldo, G. Melquiond. Emulation of FMA and correctly
   rounded sums: proved algorithms using rounding to odd. *IEEE Transactions
   on Computers* 57(4):462–471, 2008. doi:10.1109/TC.2007.70819. Rounding to
@@ -5349,7 +5349,23 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   propositional calculus. *Studies in Constructive Mathematics and
   Mathematical Logic, Part 2*, pp. 115–125, 1970.
   doi:10.1007/978-1-4899-5327-8_25. The clauses of an AND gate
-  (tools/ctil/src/sat.c).
+  (src/isel/satcore.lisp).
+- **[MINISAT03]** N. Eén, N. Sörensson. An extensible SAT-solver.
+  *Theory and Applications of Satisfiability Testing (SAT 2003)*, LNCS 2919,
+  pp. 502–518, 2004. doi:10.1007/978-3-540-24605-3_37 (DOI from memory, not
+  checked). The variable activities on a binary heap, their bump and their
+  rescale (src/isel/satcore.lisp).
+- **[PIPATSRISAWAT07]** K. Pipatsrisawat, A. Darwiche. A lightweight
+  component caching scheme for satisfiability solvers. *Theory and
+  Applications of Satisfiability Testing (SAT 2007)*, LNCS 4501, pp. 294–299,
+  2007. doi:10.1007/978-3-540-72788-0_28 (DOI from memory, not checked).
+  Phase saving: a decision gives a variable its last value
+  (src/isel/satcore.lisp).
+- **[LUBY93]** M. Luby, A. Sinclair, D. Zuckerman. Optimal speedup of Las
+  Vegas algorithms. *Information Processing Letters* 47(4):173–180, 1993.
+  doi:10.1016/0020-0190(93)90029-9 (DOI from memory, not checked). The
+  restart intervals, 100 conflicts times the Luby sequence
+  (src/isel/satcore.lisp).
 - **[ERH94]** Ana M. Erosa and Laurie J. Hendren. "Taming Control Flow: A
   Structured Approach to Eliminating Goto Statements", Proceedings of the
   1994 International Conference on Computer Languages (ICCL '94), IEEE
@@ -6647,7 +6663,7 @@ code is never translated or copied. Cite the file and the commit.
   tools/costgen): `src/x86data.c`, the prelude in `src/parse.c`,
   `src/model.c`, and `tests/{gt1030,ga104,vangogh,rtx4090}/results`. The
   tables' own sources are listed in ucas. Techniques reimplemented from it (docs/meta.md): the and-inverter
-  graph and CDCL solver of `src/sat.c` (tools/ctil/src/sat.c), bit-blasting
+  graph and CDCL solver of `src/sat.c` (src/isel/satcore.lisp), bit-blasting
   expressions into it from `src/nodesat.c` (src/isel/prove.lisp), CEGIS with
   holes from `src/cf_synth.c`, MCMC from `src/stoch.c`, saturation and
   extraction from `src/egraph.c`, fusion covering from `src/fuse.c`, float

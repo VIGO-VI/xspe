@@ -57,6 +57,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/ult.lisp
     ${CMAKE_CURRENT_LIST_DIR}/fios2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/np.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/npcom.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/npcomx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/npmisc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/npent.lisp
     ${CMAKE_CURRENT_LIST_DIR}/trophy2.lisp

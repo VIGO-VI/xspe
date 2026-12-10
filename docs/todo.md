@@ -516,6 +516,15 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      set's order), KytyPS5 by id: the same when the set lists them ascending.
    - libSceCesCs: Shift_JIS's double-byte characters are refused (UNASSIGNED_CODE, said once): no JIS X
      0208 table is described yet; Windows-1252's five unassigned bytes are UNASSIGNED_CODE (WHATWG).
+   - libSceNpCommon (net round 2): the heaps map no memory (their blocks come from the C library's heap, the
+     size kept), _sceNpMalloc works before sceNpArchInit (AnyPS5 gives NULL); NpTitleId::Parse keeps the
+     id's own two digits (AnyPS5 writes "_00"); a named Semaphore or EventFlag is never found (ENOENT);
+     what the library throws on (use before Init, a secret not 128 bytes) is said once and left; the class
+     vtables are this HLE's own (thunks); a game's allocator, a non-memory stream's Read/Write, a
+     StreamCtx's Notify and a RefObject's own deleting destructor are guest-called; sceNpCreateThread keeps
+     no priority, stack size or affinity; Time's Add* past the RTC range is said once and left; the
+     callouts (they need an HLE thread), sceNpJsonParse*/ServerErrorJson* (callbacks of more than six
+     arguments) and JsonNull::Clear stay stubs.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

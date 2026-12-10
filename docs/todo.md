@@ -178,16 +178,8 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    only says NotImplemented, or the name is unknown: about 2,700). The NIDs are src/sys/orbis/gen/nids.lisp.
    Tools (outside the repository, on fbsd-srv): ~/.cache/ps5-stubs/BATCH.md (the brief), gamelibs.txt (the
    list), gfclass.txt (each missing function's class), remain.py BUILD LIB... (what is left of a library in a
-   build's kit.c), batches.txt (the order). Being done (2026-12-10):
-   libSceRudp, libSceRtc, libSceUlt, libSceFiber, libSceFios2; libSceVideoOut(Secondary), libSceSdma;
-   libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*; libSceLibcInternal.
-   Not taken: every libSceNp* not done, libSceFont*, libSceHmd/Hmd2, libSceVrTracker*, libSceCamera,
-   libSceVoice*, and the small libraries of batches.txt 061-073.
-   libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2;
-   libSceVideoOut(Secondary); the audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent,
-   libSceIme, libSceCommonDialog, libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*.
-   Not taken: libSceLibcInternal (~1,180), every libSceNp* not done, libSceFont*,
-   libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
+   build's kit.c), batches.txt (the order). Done 2026-12-10: every function of every library on the list has an HLE (real or
+   defhle-todo; the stubs written once by a script into src/sys/ps5/hle/stubs.lisp).
    The HLE table holds up to 32768 functions (hle.lisp, +hle-max+).
 2. **Rerun the game** once 1 is done, and find what the loader waits for (the NullReferenceException).
 3. **Simplifications made by the stub work** (each conservative; revisit when a game needs more):

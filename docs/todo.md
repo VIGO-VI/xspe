@@ -403,6 +403,8 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      (AnyPS5 does not implement them either).
    - libScePlayGo: sce_sys/playgo-chunk.dat is not read, so the game has 0 chunks and Open answers
      NOT_STARTED (KytyPS5 without its file); a reader of the chunk table would set *pgo-chunks*.
+   - libSceSystemGesture: no gesture is ever recognized (KytyPS5): recognizers are taken and zeroed, events
+     are 0 of them; a touch area is taken and not kept.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

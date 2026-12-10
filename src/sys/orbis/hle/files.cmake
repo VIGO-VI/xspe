@@ -34,6 +34,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/usbd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/devsvc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/playgo.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/gesture.lisp
     ${CMAKE_CURRENT_LIST_DIR}/share.lisp
     ${CMAKE_CURRENT_LIST_DIR}/content.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rtc.lisp

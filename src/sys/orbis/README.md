@@ -37,6 +37,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/usbd.lisp` | libSceUsbd with no USB device attached: an empty device list, transfers filled as libusb fills them, events that never come ([KYTYPS5], [ANYPS5]) |
 | `hle/devsvc.lisp` | libSceBluetoothHid, the device service (libSceMbus), the input method's keyboard type and libSceKeyboard, with no device attached ([KYTYPS5], [ANYPS5]) |
 | `hle/playgo.lisp` | libScePlayGo: the game fully installed, no chunk table read (Open answers NOT_STARTED) ([KYTYPS5]) |
+| `hle/gesture.lisp` | libSceSystemGesture: the touch pad opens, recognizers find no gesture ([KYTYPS5], [ANYPS5]) |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
 ## Writing an HLE function

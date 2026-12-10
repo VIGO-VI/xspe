@@ -82,3 +82,12 @@ runtime", not a GDK title; nothing of it in git), `xsx_guest_hello` runs its gue
 exit (its two tiramisu_host.dll imports unknown: 0) and `xsx_tiramisu_map` maps and binds its
 tiramisu.exe (`--insns 1`), every API set's import table bound to a host DLL (`xsx: API sets:`).
 `--insns N` stops the run after N instructions.
+
+## Left to do (round 2's end)
+
+- XALLOC_ATTRIBUTES (XMemAlloc's attributes) are not read: their layout is not in any source we
+  may use. The allocator ignores them.
+- XPackage beyond the user's locale, XUser sign-in with a UI, XTaskQueue's thread-pool ports
+  timed as on the console: not done.
+- The Orbis move onto src/sys/x64 (src/sys/x64/README.md) is WIP: its ps5 and ps4 tests are
+  not run yet.

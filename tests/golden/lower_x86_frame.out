@@ -16,6 +16,7 @@ fn 6: 00201360-0020137A rows 5 frame 16 saved r3@-16
   pads 1, cold 7 insns 18 bytes
 functions with an FDE: 7, refused 0, table out of order 0, start not the FDE's 0, rules past the summary 0
 instructions: 52 (156 bytes)
+memory accesses: 34, at a fixed offset from RSP 31, from the frame register 2
   private leaf: 4
   call: 2
   jump out: 0

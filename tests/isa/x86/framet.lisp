@@ -97,7 +97,8 @@
 (declaim (type (simple-array u32 (#.+fr-whys+)) *ft-why-n*)
          (type u32 *ft-fdes* *ft-bad* *ft-order* *ft-start* *ft-odd* *ft-q-insns* *ft-q-bytes* *ft-nil* *ft-nil-bytes*
                *ft-moves* *ft-stores* *ft-loads* *ft-frameless* *ft-with-nil* *ft-all-insns* *ft-all-bytes* *ft-lsda*
-               *ft-pads* *ft-cold-insns* *ft-cold-bytes* *ft-unsplit* *ft-cold-fns* *ft-lsda-bytes*))
+               *ft-pads* *ft-cold-insns* *ft-cold-bytes* *ft-unsplit* *ft-cold-fns* *ft-lsda-bytes*
+               *ft-mem* *ft-sp* *ft-fp*))
 (defparameter *ft-why-n* (make-array +fr-whys+ :element-type 'u32 :initial-element 0))
 (defparameter *ft-fdes* 0)
 (defparameter *ft-bad* 0)
@@ -122,6 +123,9 @@
 (defparameter *ft-cold-bytes* 0)
 (defparameter *ft-unsplit* 0)
 (defparameter *ft-cold-fns* 0)
+(defparameter *ft-mem* 0)
+(defparameter *ft-sp* 0)
+(defparameter *ft-fp* 0)
 
 (defun ft-function (i)
   "FDE I of the header's table: read, its rows, scanned; its LSDA's cold code"
@@ -137,7 +141,8 @@
        (let ((w (x86-frame-scan)))
          (declare (type u8 w))
          (setf (aref *ft-why-n* w) (+ (aref *ft-why-n* w) 1))
-         (setq *ft-all-insns* (+ *ft-all-insns* *fr-insns*) *ft-all-bytes* (+ *ft-all-bytes* *fr-bytes*))
+         (setq *ft-all-insns* (+ *ft-all-insns* *fr-insns*) *ft-all-bytes* (+ *ft-all-bytes* *fr-bytes*)
+               *ft-mem* (+ *ft-mem* *fr-mem*) *ft-sp* (+ *ft-sp* *fr-sp-acc*) *ft-fp* (+ *ft-fp* *fr-fp-acc*))
          (when (= w 0)
            (setq *ft-q-insns* (+ *ft-q-insns* *fr-insns*) *ft-q-bytes* (+ *ft-q-bytes* *fr-bytes*)
                  *ft-nil* (+ *ft-nil* *fr-nil*) *ft-nil-bytes* (+ *ft-nil-bytes* *fr-nil-bytes*)
@@ -191,7 +196,8 @@
     (dotimes (w +fr-whys+) (setf (aref *ft-why-n* w) 0))
     (setq *ft-bad* 0 *ft-order* 0 *ft-start* 0 *ft-odd* 0 *ft-q-insns* 0 *ft-q-bytes* 0 *ft-nil* 0 *ft-nil-bytes* 0
           *ft-moves* 0 *ft-stores* 0 *ft-loads* 0 *ft-frameless* 0 *ft-with-nil* 0 *ft-all-insns* 0 *ft-all-bytes* 0
-          *ft-lsda* 0 *ft-lsda-bytes* 0 *ft-pads* 0 *ft-cold-insns* 0 *ft-cold-bytes* 0 *ft-unsplit* 0 *ft-cold-fns* 0)
+          *ft-lsda* 0 *ft-lsda-bytes* 0 *ft-pads* 0 *ft-cold-insns* 0 *ft-cold-bytes* 0 *ft-unsplit* 0 *ft-cold-fns* 0
+          *ft-mem* 0 *ft-sp* 0 *ft-fp* 0)
     (if (/= r lib:fmt-ok)
         (ft-say "eh_frame_hdr refused: " (:dec r))
         (progn
@@ -204,6 +210,8 @@
           (ft-say "functions with an FDE: " (:dec *ft-fdes*) ", refused " (:dec *ft-bad*) ", table out of order "
                   (:dec *ft-order*) ", start not the FDE's " (:dec *ft-start*) ", rules past the summary " (:dec *ft-odd*))
           (ft-say "instructions: " (:dec *ft-all-insns*) " (" (:dec *ft-all-bytes*) " bytes)")
+          (ft-say "memory accesses: " (:dec *ft-mem*) ", at a fixed offset from RSP " (:dec *ft-sp*)
+                  ", from the frame register " (:dec *ft-fp*))
           (dotimes (w +fr-whys+)
             (host-write-string "  ") (ft-why-name w) (host-write-string ": ") (host-write-dec (aref *ft-why-n* w))
             (host-newline))

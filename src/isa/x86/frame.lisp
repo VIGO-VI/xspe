@@ -247,6 +247,10 @@
 (defparameter *fr-stores* 0 "stores into the private frame")
 (defparameter *fr-loads* 0 "loads from the private frame")
 (defparameter *fr-traps* 0 "forms that raise: exits where a frame of values is written back")
+(declaim (type u32 *fr-mem* *fr-sp-acc* *fr-fp-acc*))
+(defparameter *fr-mem* 0 "memory accesses: explicit operands (not LEA's) and the forms' own")
+(defparameter *fr-sp-acc* 0 "of them, at a fixed offset from RSP: the direct stack's single host moves")
+(defparameter *fr-fp-acc* 0 "of them, at a fixed offset from the CFA's register when it is not RSP (RBP)")
 (defparameter *fr-cold-insns* 0)
 (defparameter *fr-cold-bytes* 0)
 (defparameter *fr-pads* 0)
@@ -313,6 +317,7 @@
    reason it is not (also in *FR-WHY*); the counts *FR-INSNS* ... *FR-TRAPS* of this function"
   (let ((lo lib:*cfi-lo*) (hi lib:*cfi-hi*) (d *x86-dec*))
     (declare (type u32 lo hi))
+    (setq *fr-mem* 0 *fr-sp-acc* 0 *fr-fp-acc* 0)
     (setq *fr-why* 0 *fr-pc* lo *fr-why-pc* 0 *fr-insns* 0 *fr-bytes* 0 *fr-nil* 0 *fr-nil-bytes* 0 *fr-moves* 0 *fr-stores* 0
           *fr-loads* 0 *fr-traps* 0)
     (cond
@@ -378,6 +383,17 @@
              (when (and (logtest writes 16) (logtest reads (logand #xFFFF (lognot frame)))) (fr-why +fr-why-switch+))
              (when (logtest writes (logand #xFFFF (lognot fwok))) (setq frame-only nil))
              (when (and (/= memw 0) (= (x86d-mem d) 0)) (setq frame-only nil))
+             ;; the stack accesses a direct stack makes single moves, whatever the function: no index, a frame register
+             (when (and (= (x86d-mem d) 1) (not (logtest facts +fr-addr+)))
+               (setq *fr-mem* (+ *fr-mem* 1))
+               (when (and (= (x86d-index d) 16) (= (x86d-seg d) 0))
+                 (cond ((= (x86d-base d) 4) (setq *fr-sp-acc* (+ *fr-sp-acc* 1)))
+                       ((and (= (x86d-base d) cfareg) (/= cfareg 4)) (setq *fr-fp-acc* (+ *fr-fp-acc* 1))))))
+             (when (and (/= (aref *fr-acc* f) 0) (not (logtest facts +fr-stack-odd+)))
+               (setq *fr-mem* (+ *fr-mem* 1))
+               (if (= (aref *fr-acc-base* f) +fr-none+)
+                   (setq *fr-sp-acc* (+ *fr-sp-acc* 1))
+                   (setq *fr-fp-acc* (+ *fr-fp-acc* 1))))
              ;; its memory operand
              (when (and (= (x86d-mem d) 1) (not (logtest facts +fr-addr+)))
                (let ((b (x86d-base d)) (x (x86d-index d)))

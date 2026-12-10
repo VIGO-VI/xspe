@@ -143,6 +143,10 @@ accesses (the "sp host" register) are not started on any guest. The exact rules 
 * *Observation points*: the return, and any fault or trap. Orbis delivers no signal to a game, so a fault stops the
   run; a recompiler that delivers one writes the frame back first.
 
+Measured on a PS5 game's executable (rec.md, "Frames from .eh_frame"): 7474 of 42808 functions are private leaves,
+and 7278 instructions (0.10 %) have no net effect; 43 % of its memory accesses are at a fixed offset from RSP or RBP,
+which the direct stack makes single host moves.
+
 **Not yet.** Eliding non-leaf frames: that needs to know which arguments and which part of the stack a callee reads
 (docs/todo.md, "Frames of non-leaf functions"). The direct stack accesses themselves (docs/todo.md, "The direct guest
 stack").

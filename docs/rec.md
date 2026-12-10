@@ -1417,7 +1417,30 @@ interpreter with the stack below the return address filled two ways: what the ca
 RSP is the entry's + 8, and RBX, RBP, R12-R15 are kept; the escaping one's stored address is in its frame.
 
 **Measuring a module.** `lower_x86_frame`'s binary takes an ELF64 file and prints only totals (no address, nothing
-of the module's own): `build-ps5/tests/lower/x86_frame <path>/eboot.bin`.
+of the module's own): `build-ps5/tests/lower/x86_frame <path>/eboot.bin`. It reads the decrypted ELF (the fake SELF's
+inner file), about 1 s for a 39 MB executable. On the PS5 game of docs/todo.md (CRYMELIGHT, its `decrypted/`
+files), 2026-12-10:
+
+| | eboot.bin | libc.prx | libSceNpCppWebApi.prx |
+|---|---|---|---|
+| functions with an FDE (all read, table sorted, each start its FDE's) | 42808 | 5020 | 45382 |
+| instructions in them | 6993718 (30.3 MB) | 301916 (1.13 MB) | 1191810 (4.10 MB) |
+| calls / jumps out (tail calls) / undecoded / too big | 30825 / 4473 / 17 / 2 | 3396 / 74 / 38 / 0 | 20240 / 8922 / 0 / 0 |
+| leaves whose frame escapes / slot not known / return address touched | 14 / 3 / 0 | 30 / 15 / 2 | 0 / 0 / 0 |
+| private leaves | 7474 (320369 insns, 1.41 MB) | 1465 | 16220 |
+| of them with nothing in a frame | 6676 | 1437 | 16217 |
+| frame stores / loads in private leaves | 4631 / 5401 | 46 / 51 | 7 / 7 |
+| instructions with no net effect (bytes) | 7278 (21422) | 89 (150) | 14 (20) |
+| loads that become moves | 2832 | 8 | 0 |
+| memory accesses / at a fixed offset from RSP / from RBP (CFA register) | 3151325 / 811826 / 546816 | 129534 / 46734 / 24541 | 606489 / 332566 / 70738 |
+| functions with an LSDA / landing pads | 0 / 0 (built without exceptions: one CIE, "zR") | 861 / 3481 | 0 / 0 |
+| cold code (functions; instructions, bytes) | none | 847; 11766, 41793 bytes (3.7 % of 1.13 MB); 14 not split (an indirect jump) | none |
+
+What this says. Leaf frame elision is small on this compiler's output: 0.10 % of the eboot's instructions (7278 of
+7.0 million), because clang's leaves rarely have a frame (6676 of 7474 have none). The direct stack is large: 26 % of
+the eboot's memory accesses are at a fixed offset from RSP and 17 % from RBP, 43 % together, each of which a direct
+stack makes one host move. Cold landing pads matter only where exceptions are on (libc.prx: 3.7 % of its code). No
+host bytes are given: there is no x86-64 recompiler to measure, and no rec benchmark exists for this guest.
 
 ## Next
 

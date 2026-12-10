@@ -1,12 +1,14 @@
 ;;;; stoke.lisp - STOKE-style MCMC superoptimizer with CEGIS SAT verification
-;;;; (port of ucas src/stoch.c, CPU reference + Vulkan GPU-parallel chains).
+;;;; (port of ucas src/stoch.c).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; ISA-neutral interface to ctil's C/Vulkan STOKE engine (tools/ctil/src/stoke.c
-;;;; and stoke_vk.c: %STOKE-GPU-INFO, %STOKE-SEARCH). Every expression returned by
-;;;; STOKE-SEARCH, STOKE-OPTIMIZE-EXPR, and STOKE-COVER is proved equivalent to
-;;;; the target for all inputs by PROVE-SAME; any spurious distance-0 candidate
-;;;; yields a SAT counterexample fed back into the next CEGIS round.
+;;;; ISA-neutral interface to the STOKE chains of src/isel/stokecore.lisp (an engine: ctil runs it
+;;;; as C). %STOKE-SEARCH fills the engine's store, runs the chains and reads the hits back as
+;;;; s-expressions; %STOKE-GPU-INFO says that no GPU runs them (the chains come back to the GPU
+;;;; through ctil's kernel dispatch). Every expression returned by STOKE-SEARCH,
+;;;; STOKE-OPTIMIZE-EXPR, and STOKE-COVER is proved equivalent to the target for all inputs by
+;;;; PROVE-SAME; any spurious distance-0 candidate yields a SAT counterexample fed back into the
+;;;; next CEGIS round.
 
 (in-package :isel)
 
@@ -24,12 +26,185 @@
   (defvar *stoke-nchains* 8
     "Default number of parallel MCMC chains.")
 
+  ;; ---- the engine's Lisp side: the calls of stokecore.lisp's entries ----
+
+  (defparameter *stoke-op-names*
+    '("UNUSED" "ADD" "SUB" "MUL" "AND" "OR" "XOR" "SHL" "SHR" "SAR" "NOT" "NEG"
+      "ANDN" "BLSR" "BLSI" "BLSMSK" "LTU" "LTS" "EQ" "SEL")
+    "stokecore.lisp's opcodes (+STKO-...+) by their number")
+
+  (defun stoke-op-arity (op)
+    (cond ((member op (list +stko-not+ +stko-neg+ +stko-blsr+ +stko-blsi+ +stko-blsmsk+)) 1)
+          ((= op +stko-sel+) 3)
+          ((= op +stko-unused+) 0)
+          (t 2)))
+
+  (defun stoke-op-of (sym)
+    "the opcode that symbol SYM names (:ADD to :SEL, of any package), or NIL"
+    (and (symbolp sym)
+         (let ((i (position (symbol-name sym) *stoke-op-names* :test #'string=)))
+           (and i (> i 0) i))))
+
+  (defun stoke-c-u64 (x what)
+    "integer X's low 64 bits, as the C read an argument"
+    (unless (integerp x) (error "~A: expected integer" what))
+    (ldb (byte 64 0) x))
+
+  (defun stoke-c-int (x what)
+    "integer X as the C's int of its low 64 bits"
+    (let ((v (ldb (byte 32 0) (stoke-c-u64 x what))))
+      (if (logbitp 31 v) (- v (ash 1 32)) v)))
+
+  (defun stoke-c-flag (x)
+    (if (or (null x) (eql x 0)) 0 1))
+
+  (defun stoke-c-real (x)
+    "X as the C's double: an integer or a float; 1.0 for another value"
+    (cond ((integerp x) (coerce x 'double-float))
+          ((floatp x) (coerce x 'double-float))
+          (t 1d0)))
+
+  (defun stoke-lower-start (expr maxlen np mask)
+    "the start program of EXPR (stoke.c's st_lower_expr_rec): a list of slots (op a b c), each
+     operand (kind ix k), at most MAXLEN; NIL when EXPR is not a program of NP inputs"
+    (let ((slots nil) (at 0))
+      (labels ((opnd (x)
+                 (cond ((integerp x) (list 2 0 (logand (ldb (byte 64 0) x) mask)))
+                       ((or (atom x) (not (symbolp (car x)))) (return-from stoke-lower-start nil))
+                       ((string= (symbol-name (car x)) "VAR")
+                        (let ((id (and (consp (cdr x)) (second x))))
+                          (if (and (integerp id) (<= 0 id) (< id np))
+                              (list 0 id 0)
+                              (return-from stoke-lower-start nil))))
+                       ((string= (symbol-name (car x)) "WRAP")
+                        (opnd (and (consp (cdr x)) (consp (cddr x)) (third x))))
+                       (t
+                        (let ((op (stoke-op-of (car x))) (a nil) (b (list 0 0 0)) (c (list 0 0 0)))
+                          (unless op (return-from stoke-lower-start nil))
+                          (setq a (opnd (and (consp (cdr x)) (second x))))
+                          (when (>= (stoke-op-arity op) 2)
+                            (setq b (opnd (and (consp (cdr x)) (consp (cddr x)) (third x)))))
+                          (when (= (stoke-op-arity op) 3)
+                            (setq c (opnd (and (consp (cdr x)) (consp (cddr x)) (consp (cdddr x))
+                                               (fourth x)))))
+                          (when (>= at maxlen) (return-from stoke-lower-start nil))
+                          (push (list op a b c) slots)
+                          (incf at)
+                          (list 1 (1- at) 0))))))
+        (let ((root (opnd expr)))
+          (when (and (= at 0) (/= (first root) 1))
+            ;; a bare input or constant: OR x, x
+            (push (list +stko-or+ root root (list 0 0 0)) slots)
+            (incf at))
+          (and (> at 0) (nreverse slots))))))
+
+  (defun stoke-hit-sexpr (h)
+    "hit H of the last search as stoke.c's st_hit_to_lisp wrote it: a tree when no slot is read
+     twice, else (:SEQ ((0 e0) (1 e1) ...) (:TMP last)) with (:TMP i) for slot I"
+    (let* ((p (+ +stkp-hit+ h)) (n (stkc-hit h 0))
+           (slots (loop for i below n
+                        collect (let ((op (stkc-p-op p i)))
+                                  (cons op (loop for q below (stoke-op-arity op)
+                                                 collect (list (stkc-p-kind p i q) (stkc-p-ix p i q)
+                                                               (stkc-p-k p i q)))))))
+           (refs (make-array (max n 1) :initial-element 0))
+           (shared nil)
+           (exprs (make-array (max n 1) :initial-element nil)))
+      (if (<= n 0)
+          0
+          (progn
+            (loop for s in slots for i from 0
+                  do (dolist (o (cdr s))
+                       (when (and (= (first o) 1) (< (second o) i))
+                         (when (> (incf (aref refs (second o))) 1) (setq shared t)))))
+            (flet ((opnd (o)
+                     (case (first o)
+                       (0 (list :var (second o)))
+                       (2 (third o))
+                       (t (if shared (list :tmp (second o)) (aref exprs (second o))))))
+                   (kw (op) (intern (nth op *stoke-op-names*) :keyword)))
+              (loop for s in slots for i from 0
+                    do (setf (aref exprs i) (cons (kw (car s)) (mapcar #'opnd (cdr s)))))
+              (if shared
+                  (list :seq (loop for i below n collect (list i (aref exprs i))) (list :tmp (1- n)))
+                  (aref exprs (1- n))))))))
+
+  (defun stoke-engine-search (width np tests start-expr len steps nchains beta seed bmi1 cmp-ops
+                              op-costs backend)
+    "%STOKE-SEARCH on stokecore.lisp's engine: (hits proposals accepted zeros backend-kw note),
+     each hit (expr cost-ticks live-n); see %STOKE-SEARCH"
+    (let* ((w (stoke-c-int width "%stoke-search width"))
+           (n (stoke-c-int np "%stoke-search np"))
+           (ln (stoke-c-int len "%stoke-search len"))
+           (st (ldb (byte 32 0) (stoke-c-u64 steps "%stoke-search steps")))
+           (nc (ldb (byte 32 0) (stoke-c-u64 nchains "%stoke-search nchains")))
+           (sd (stoke-c-u64 seed "%stoke-search seed"))
+           (cw (if (<= 1 w 64) w 64))
+           (cnp (if (<= 1 n 4) n 1))
+           (mask (ldb (byte cw 0) -1))
+           (req (let ((bn (and backend (symbolp backend) (symbol-name backend))))
+                  (cond ((null bn) :cpu)
+                        ((member bn '("GPU" "VULKAN") :test #'string=) :gpu)
+                        ((string= bn "AUTO") :auto)
+                        (t :cpu)))))
+      (stkc-begin w n ln st nc sd (stoke-c-flag bmi1) (stoke-c-flag cmp-ops))
+      (when beta
+        (let ((b (stoke-c-real beta)))
+          (when (<= b 0d0) (setq b 1d0))
+          (stkc-beta (max 1 (ldb (byte 32 0) (floor (+ (* b 1024d0) 0.5d0)))))))
+      (dolist (e op-costs)
+        (when (consp e)
+          (let ((op (stoke-op-of (car e))))
+            (when op
+              (let ((cv (stoke-c-real (cdr e))))
+                (when (< cv 0d0) (setq cv 0d0))
+                (stkc-op-cost op (ldb (byte 32 0) (floor (+ (* cv 64d0) 0.5d0)))))))))
+      (loop for pair in tests for tst below 64
+            do (let ((ins (car pair)))
+                 (dotimes (p cnp)
+                   (unless (consp ins) (error "%stoke-search: test input shorter than np"))
+                   (stkc-test-in tst p (stoke-c-u64 (car ins) "%stoke-search test input"))
+                   (setq ins (cdr ins)))
+                 (stkc-test-out tst (stoke-c-u64 (cdr pair) "%stoke-search test output"))))
+      (when start-expr
+        (loop for (op . opnds) in (stoke-lower-start start-expr (min ln 12) cnp mask) for i from 0
+              do (stkc-start-op i op)
+                 (loop for (kind ix k) in opnds for q from 0
+                       do (stkc-start-opnd i q kind ix k))))
+      (let ((nh (stkc-search)))
+        (if (/= (stkc-failed) 0)
+            (progn
+              (warn "%stoke-search: ~D chains, the store keeps ~D (+STK-CHAINS+, stokecore.lisp): no search"
+                    nc +stk-chains+)
+              (list nil 0 0 0 :cpu "no search: more chains than the store keeps"))
+            (list (loop for h below nh
+                        collect (list (stoke-hit-sexpr h) (stkc-hit h 1) (stkc-hit h 0)))
+                  (stkc-total 0) (stkc-total 1) (stkc-total 2)
+                  :cpu
+                  (cond ((eq req :cpu) "cpu")
+                        ((and (eq req :auto) (< (max 1 nc) 16)) "cpu (auto: nchains < 16)")
+                        (t "cpu: no GPU runs the chains yet")))))))
+
+  (defun %stoke-search (width np tests start-expr len steps nchains beta seed bmi1 cmp-ops op-costs
+                        backend)
+    "the STOKE chains: TESTS a list of ((in0 in1 ...) . out); START-EXPR NIL or an s-expression
+     that seeds chain 0; BETA the inverse temperature (NIL: 1.0); OP-COSTS NIL or ((:op . cost)
+     ...) where 1.0 is 64 ticks; BACKEND :CPU, :GPU or :AUTO (NIL: :CPU), which all run on the CPU
+     until ctil's kernel dispatch -> (hits proposals accepted zeros backend-kw backend-note), each
+     hit (expr cost-ticks live-n)"
+    (stoke-engine-search width np tests start-expr len steps nchains beta seed bmi1 cmp-ops op-costs
+                         backend))
+
+  (defun %stoke-gpu-info ()
+    "(available-p . info-string) of the GPU that runs the STOKE chains: none until ctil's kernel
+     dispatch"
+    (cons nil "no GPU: the STOKE chains run on the CPU until ctil's kernel dispatch"))
+
   ;; ---- Backend query ----
 
   (defun stoke-gpu-info ()
-    "Return (available-p . info-string) describing the Vulkan compute backend."
-    #+ctil (%stoke-gpu-info)
-    #-ctil (cons nil "ctil runtime not active"))
+    "Return (available-p . info-string) describing the GPU that runs the chains."
+    (%stoke-gpu-info))
 
   ;; ---- Core <-> STOKE expression codec ----
 

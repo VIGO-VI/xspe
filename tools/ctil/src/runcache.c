@@ -37,7 +37,6 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "lisp.h"
-#include "stoke.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -89,7 +88,6 @@ void runcache_note_load(const char *path, const void *bytes, size_t n, const cha
 }
 void runcache_note(const char *kind, const char *name, const char *state) { (void)kind, (void)name, (void)state; }
 void runcache_wrote(const char *path) { (void)path; }
-void runcache_note_gpu(void) {}
 const char *runcache_notes_path(void) { return NULL; }
 void runcache_attach_notes(const char *path) { (void)path; }
 
@@ -322,17 +320,6 @@ typedef struct {
 	char *kind, *state, *name; /* into the text they were read from */
 } note;
 
-/* the Vulkan device STOKE's chains would run on, by what it says of itself (stoke_vk.c) */
-static void gpu_state(char state[65])
-{
-	char info[128], text[160];
-	int ok;
-	info[0] = 0;
-	ok = ctil_stoke_vk_available(info, sizeof info);
-	snprintf(text, sizeof text, "%d %s", ok, info);
-	hex_of(text, strlen(text), state);
-}
-
 /* how NAME reads now, as runcache_note's callers say it */
 static void state_now(const char *kind, const char *name, char state[65])
 {
@@ -350,8 +337,6 @@ static void state_now(const char *kind, const char *name, char state[65])
 		else
 			strcpy(state, "none");
 		free(p);
-	} else if (!strcmp(kind, "gpu")) {
-		gpu_state(state);
 	} else if (!strcmp(kind, "paths")) {
 		strcpy(state, rc.paths_hex);
 	} else if (!strcmp(kind, "probe")) {
@@ -440,16 +425,6 @@ void runcache_note_load(const char *path, const void *bytes, size_t n, const cha
 }
 
 void runcache_wrote(const char *path) { runcache_note("wrote", path, "-"); }
-
-/* the Lisp asked the Vulkan device something (what it is, or to run STOKE's chains): an input of the run */
-void runcache_note_gpu(void)
-{
-	char state[65];
-	if (!rc.on)
-		return;
-	gpu_state(state);
-	runcache_note("gpu", "the Vulkan device of STOKE's chains", state);
-}
 
 const char *runcache_notes_path(void) { return rc.on ? rc.notes_path : NULL; }
 

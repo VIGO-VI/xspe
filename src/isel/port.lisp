@@ -7,7 +7,7 @@
 ;;;;   - Piece 2 (feg.lisp, fuse.lisp, rules.lisp): demanded bits, flat e-graph, Ruler rules
 ;;;;   - Piece 3 (poly.lisp, prove.lisp): modular polynomial identity + AIG/CDCL SAT proof
 ;;;;   - Piece 4 (holes.lisp): constant-hole templates, GF(2) affine, O(1) snippet DB
-;;;;   - Piece 5 (stoke.lisp): STOKE MCMC (CPU reference or Vulkan GPU when :stoke-gpu is on)
+;;;;   - Piece 5 (stoke.lisp, stokecore.lisp): STOKE MCMC (64 chains when :stoke-gpu is on)
 ;;;;
 ;;;; Every candidate proposed by any engine must be proved equivalent to the
 ;;;; original expression by PROVE-SAME (or PROVE-STORE-SAME for stores) before it
@@ -37,7 +37,8 @@
   (defvar *isel-stoke-nchains* 8
     "Default CPU chain count when STOKE runs during isel plan search.")
   (defvar *isel-stoke-gpu-chains* 64
-    "Default Vulkan GPU chain count when :stoke-gpu is active.")
+    "Default chain count when :stoke-gpu is active: the chains run on the CPU until ctil's kernel
+     dispatch.")
   (defvar *synth-stoke-enabled* t
     "When non-nil (and ISEL-SUPEROPT-ENABLED-P), SYNTH-COVER also asks STOKE
      to propose candidates alongside enumeration and constant holes.")
@@ -435,7 +436,7 @@
                   (dolist (sub-rew (port-try-subterm-synth orig-expr kind width cover-leaves
                                                            use-memo pfields rw slots isa guards-fn))
                     (offer sub-rew :holes)))
-                ;; 3. Piece 5: STOKE MCMC (CPU reference or Vulkan GPU when :stoke-gpu is on)
+                ;; 3. Piece 5: STOKE MCMC (64 chains when :stoke-gpu is on)
                 ;; Runs when uncovered or multi-instruction (> threshold).
                 (when (and allow-stoke
                            (or (null cur-c) (> cur-c (port-stoke-threshold kind))))
@@ -461,7 +462,7 @@
 
   (defun port-stoke-synth-candidates (spec leaves fields leaf-rows target width bound)
     "Propose host-covered (cost . plan) pairs for SYNTH-COVER via STOKE MCMC
-     (CPU or Vulkan GPU when :stoke-gpu is on) evaluated on LEAF-ROWS/TARGET.
+     (64 chains when :stoke-gpu is on) evaluated on LEAF-ROWS/TARGET.
      Caller (SYNTH-COVER) proves every candidate via PROVE-SAME."
     (when (and (null fields)
                (<= 1 (length leaves) 3)

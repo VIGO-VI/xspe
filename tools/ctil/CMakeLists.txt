@@ -1,39 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-find_path(CTIL_VULKAN_INCLUDE vulkan/vulkan.h HINTS "$ENV{VULKAN_SDK}/Include")
-if(WIN32)
-    find_library(CTIL_VULKAN_LIB NAMES vulkan-1 vulkan HINTS "$ENV{VULKAN_SDK}/Lib")
-else()
-    find_library(CTIL_VULKAN_LIB vulkan)
-endif()
-find_program(CTIL_GLSLANG glslangValidator)
-find_program(CTIL_GLSLC glslc)
-
-set(ctil_stoke_spv_deps)
-if(CTIL_VULKAN_INCLUDE AND CTIL_VULKAN_LIB AND (CTIL_GLSLANG OR CTIL_GLSLC))
-    set(CTIL_STOKE_SPV "${CMAKE_CURRENT_BINARY_DIR}/stoke.spv" CACHE INTERNAL "Compiled STOKE compute SPIR-V")
-    set(CTIL_STOKE_SPV_H "${CMAKE_CURRENT_BINARY_DIR}/stoke_spv.h" CACHE INTERNAL "Compiled STOKE SPIR-V header")
-    set(CTIL_STOKE_SPV_DIR "${CMAKE_CURRENT_BINARY_DIR}" CACHE INTERNAL "Directory of stoke_spv.h")
-    set(CTIL_STOKE_HAVE_VULKAN ON CACHE INTERNAL "ctil STOKE Vulkan GPU backend enabled")
-    add_custom_command(
-        OUTPUT ${CTIL_STOKE_SPV} ${CTIL_STOKE_SPV_H}
-        COMMAND ${CMAKE_COMMAND}
-            -DGLSLANG=${CTIL_GLSLANG}
-            -DGLSLC=${CTIL_GLSLC}
-            -DIN_COMP=${CMAKE_CURRENT_SOURCE_DIR}/src/stoke.comp
-            -DOUT_SPV=${CTIL_STOKE_SPV}
-            -DOUT_H=${CTIL_STOKE_SPV_H}
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/stoke_spv.cmake
-        DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/stoke.comp ${CMAKE_CURRENT_SOURCE_DIR}/stoke_spv.cmake
-        COMMENT "ctil: compiling STOKE Vulkan compute shader (stoke.comp -> SPIR-V)"
-        VERBATIM)
-    add_custom_target(ctil_stoke_spv_gen DEPENDS ${CTIL_STOKE_SPV} ${CTIL_STOKE_SPV_H})
-    set(ctil_stoke_spv_deps ${CTIL_STOKE_SPV_H})
-    message(STATUS "ctil STOKE Vulkan backend: ON (headers=${CTIL_VULKAN_INCLUDE}, lib=${CTIL_VULKAN_LIB})")
-else()
-    set(CTIL_STOKE_HAVE_VULKAN OFF CACHE INTERNAL "ctil STOKE Vulkan GPU backend enabled")
-    message(STATUS "ctil STOKE Vulkan backend: OFF (CTIL_VULKAN_INCLUDE=${CTIL_VULKAN_INCLUDE}, CTIL_VULKAN_LIB=${CTIL_VULKAN_LIB}, CTIL_GLSLANG=${CTIL_GLSLANG}, CTIL_GLSLC=${CTIL_GLSLC})")
-endif()
-
 # Every source but the one that says where the tree's Lisp files are (src/paths.c), compiled once: ctil is
 # these and its paths, and ctil_moved the same ctil with the Lisp files somewhere else, as another tree's
 # ctil is (eval_digest, eval_runcache: a cache serves both)
@@ -46,19 +11,11 @@ add_library(ctil_objs OBJECT
     src/eval.c
     src/builtin.c
     src/lower.c
-    src/stoke.c
-    src/stoke_vk.c
     src/engine.c
     src/worker.c
     src/digest.c
-    src/runcache.c
-    ${ctil_stoke_spv_deps})
+    src/runcache.c)
 target_compile_options(ctil_objs PRIVATE -Wall -Wextra -Wno-unused-parameter)
-if(CTIL_STOKE_HAVE_VULKAN)
-    target_compile_definitions(ctil_objs PRIVATE CTIL_HAVE_VULKAN=1)
-    target_include_directories(ctil_objs PRIVATE ${CTIL_VULKAN_INCLUDE} ${CTIL_STOKE_SPV_DIR})
-    add_dependencies(ctil_objs ctil_stoke_spv_gen)
-endif()
 # ctil_program(name dir engines): the ctil that loads DIR's prelude.lisp and clsyms.lisp first, with the
 # engines of the object library ENGINES
 function(ctil_program name dir engines)
@@ -75,9 +32,6 @@ function(ctil_program name dir engines)
         endif()
     else()
         target_link_libraries(${name} PRIVATE m)
-    endif()
-    if(CTIL_STOKE_HAVE_VULKAN)
-        target_link_libraries(${name} PRIVATE ${CTIL_VULKAN_LIB})
     endif()
 endfunction()
 
@@ -173,8 +127,8 @@ configure_file(lisp/prelude.lisp moved/prelude.lisp COPYONLY)
 configure_file(lisp/clsyms.lisp moved/clsyms.lisp COPYONLY)
 if(XSPE_TOOLS_CC STREQUAL "xcc")
     # XSPE_TOOLS_CC=xcc (cmake/kitcc.cmake): ctil and ctil_moved are the third stage's C made by xcc
-    # (cmake/toolscc.cmake), without the STOKE search's Vulkan backend, which calls the host's Vulkan; ctil2, the
-    # same program by the build's C compiler, lowers what they are made with (tools/cbcaot)
+    # (cmake/toolscc.cmake); ctil2, the same program by the build's C compiler, lowers what they are made with
+    # (tools/cbcaot)
     include(${PROJECT_SOURCE_DIR}/cmake/toolscc.cmake)
     get_target_property(srcs ctil_objs SOURCES)
     get_target_property(engines ctil_engines3 SOURCES)

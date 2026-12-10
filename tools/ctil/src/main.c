@@ -135,7 +135,6 @@ int main(int argc, char **argv)
 		eval_init();
 		builtins_init();
 		digest_init();
-		stoke_init();
 		engine_init();
 		worker_init();
 		eval_prims_init();
@@ -195,7 +194,6 @@ int main(int argc, char **argv)
 		eval_init();
 		builtins_init();
 		digest_init();
-		stoke_init();
 		engine_init();
 		worker_init();
 		eval_prims_init();

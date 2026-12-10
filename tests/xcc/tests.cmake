@@ -299,8 +299,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     if(TARGET cbcaot AND TARGET ctil AND kit_c)
         get_target_property(cc_ctil_objs ctil_objs SOURCES)
         get_target_property(cc_ctil_engines ctil_engines3 SOURCES)
-        # the engines' include directories (tools/ctil/src and the resolutes' common headers) serve every file; the
-        # Vulkan ones of ctil_objs are left out, as is CTIL_HAVE_VULKAN
+        # the engines' include directories (tools/ctil/src and the resolutes' common headers) serve every file
         get_target_property(cc_ctil_incs ctil_engines3 INCLUDE_DIRECTORIES)
         set(cc_ctil_aot_srcs)
         foreach(f ${cc_ctil_objs} ${cc_ctil_engines} src/paths.c)

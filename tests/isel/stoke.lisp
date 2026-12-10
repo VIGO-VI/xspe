@@ -1,6 +1,6 @@
 ;; STOKE-style MCMC superoptimizer with CEGIS SAT verification
-;; (tools/ctil/src/stoke.c, stoke_vk.c, src/isel/stoke.lisp):
-;; 1. Non-silent Vulkan GPU backend probe contract.
+;; (src/isel/stokecore.lisp, src/isel/stoke.lisp):
+;; 1. Non-silent GPU backend probe contract (no GPU until ctil's kernel dispatch).
 ;; 2. Synthesis + SAT proof of BMI1 BLSR (x & (x - 1)) and ANDN (~a & b).
 ;; 3. Optimization compression of bloated multi-op expressions + SAT proof.
 ;; 4. CEGIS counterexample refinement loop starting from 1 degenerate point.

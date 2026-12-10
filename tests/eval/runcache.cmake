@@ -213,22 +213,6 @@ if(there_out STREQUAL missing_out)
     message(FATAL_ERROR "the probe gives '${there_out}' with and without its file")
 endif()
 
-# the Vulkan device of STOKE's chains, once the Lisp asks it anything: in the list of what the run read
-file(WRITE ${OUT}/gpu.lisp "(format t \"asked: ~:[no answer~;an answer~]~%\" (consp (%stoke-gpu-info)))
-(%cache-write \"${OUT}/ran.txt\" \"ran\")\n")
-file(REMOVE_RECURSE ${OUT}/gpu)
-file(MAKE_DIRECTORY ${OUT}/gpu)
-run(gpu ARGS --eval ${OUT}/gpu.lisp)
-run(r ARGS --eval --cache ${OUT}/gpu ${OUT}/gpu.lisp)
-check("a run that asks STOKE's Vulkan device" r KEPT YES gpu)
-file(GLOB lists ${OUT}/gpu/*.inputs)
-file(READ ${lists} text)
-if(NOT text MATCHES "\ngpu\t[0-9a-f]+\tthe Vulkan device of STOKE's chains\n")
-    message(FATAL_ERROR "the run that asked the device lists no device among what it read: '${text}'")
-endif()
-run(r ARGS --eval --cache ${OUT}/gpu ${OUT}/gpu.lisp)
-check("... again, the same device" r TAKEN NO gpu)
-
 # an environment value that only the workers read
 run(wx ENV XSPE_RUNCACHE_PROBE=x CTIL_WORKERS=2 ARGS --eval ${CORE} ${OUT}/workers.lisp)
 run(wy ENV XSPE_RUNCACHE_PROBE=y CTIL_WORKERS=2 ARGS --eval ${CORE} ${OUT}/workers.lisp)

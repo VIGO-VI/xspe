@@ -521,7 +521,6 @@ L mk_string_stream(int input, const char *s, size_t n);
 void stream_write(L s, const char *p, size_t n);
 L stream_string(L s); /* string output stream contents */
 void builtins_init(void);
-void stoke_init(void); /* stoke.c: STOKE MCMC superoptimizer (CPU + Vulkan GPU) */
 void worker_init(void); /* worker.c: worker processes for a search on all cores */
 void digest_init(void); /* digest.c: the digest of what an evaluation read, for a search's cache */
 /* digest.c: an input of %INPUT-DIGEST (its kind, then two parts) */
@@ -559,7 +558,6 @@ int runcache_notes(void); /* whether this run's inputs are noted for the cache *
 void runcache_note_load(const char *path, const void *bytes, size_t n, const char *hex);
 void runcache_note(const char *kind, const char *name, const char *state);
 void runcache_wrote(const char *path); /* the Lisp opened PATH for writing: the run is not kept */
-void runcache_note_gpu(void); /* the Lisp asked STOKE's Vulkan device something: an input of the run */
 const char *runcache_notes_path(void);
 void runcache_attach_notes(const char *path);
 extern const char *ctil_argv0; /* the path ctil was started by (main.c) */

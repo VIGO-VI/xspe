@@ -56,6 +56,7 @@ list(APPEND XSPE_LISP
     ${xspe_i386_x86}/package.lisp
     ${xspe_i386_x86}/flags.lisp
     ${xspe_i386_x86}/fp.lisp
+    ${xspe_i386_x86}/aes.lisp
     ${xspe_i386_x86}/x87.lisp
     ${xspe_i386_x86}/defx86.lisp
     ${xspe_i386_x86}/x87stack.lisp

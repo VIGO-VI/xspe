@@ -854,7 +854,14 @@ static V call(Cx* c, const char* fn, unsigned args) {
         if (lv.k == K_BITS) lv = vint(fmt("(sext %d %s)", lv.w, lv.s));
         return binop(c, ">>", 0, lv, rv);
     }
-    for (x = args; x && n < 4; x = c->code->nodes[x].next) a[n++] = eval(c, x);
+    {
+        /* ZeroExtend's argument is read unsigned, also where the expression around it is read signed (a
+           SaturateToSigned* argument: PMADDUBSW's unsigned bytes, L-97) */
+        int sc = c->signed_ctx, zx = ieq(fn, "ZeroExtend") || ieq(fn, "ZERO_EXTEND") || !strcmp(fn, "ZeroExtend64");
+        if (zx) c->signed_ctx = 0;
+        for (x = args; x && n < 4; x = c->code->nodes[x].next) a[n++] = eval(c, x);
+        c->signed_ctx = sc;
+    }
     for (k = 0; k < n; ++k)
         if (a[k].k == K_NONE) return vnone();
     for (k = 0; k < c->nprocs; ++k)
@@ -906,6 +913,43 @@ static V call(Cx* c, const char* fn, unsigned args) {
         return w ? vbits(w, s) : vint(s);
     }
     if (n == 1 && !strncmp(fn, "Convert_", 8) && strstr(fn, "_To_") && !strstr(fn, "fp16")) return convert(c, fn, a[0]);
+    /* the AES transformations the AES-NI pages call by [FIPS197]'s names and do not define: src/isa/x86/aes.lisp's
+       macros, on a 128-bit state or (SubWord, RotWord) a 32-bit word */
+    if (n == 1) {
+        static const char* const aes[][2] = {{"ShiftRows", "x86-aes-shift-rows"},
+                                             {"InvShiftRows", "x86-aes-inv-shift-rows"},
+                                             {"SubBytes", "x86-aes-sub-bytes"},
+                                             {"InvSubBytes", "x86-aes-inv-sub-bytes"},
+                                             {"MixColumns", "x86-aes-mix-columns"},
+                                             {"InvMixColumns", "x86-aes-inv-mix-columns"},
+                                             {"SubWord", "x86-aes-sub-word"},
+                                             {"RotWord", "x86-aes-rot-word"}};
+        size_t j;
+        for (j = 0; j < sizeof aes / sizeof aes[0]; ++j)
+            if (!strcmp(fn, aes[j][0])) {
+                int w = !strcmp(fn, "SubWord") || !strcmp(fn, "RotWord") ? 32 : 128;
+                if (a[0].k != K_BITS || a[0].w > w)
+                    return unreadable(c, "the function %s of no %d-bit value", fn, w), vnone();
+                return vbits(w, fmt("(%s %s)", aes[j][1], a[0].s));
+            }
+    }
+    /* F16C's conversions (VCVTPH2PS's, VCVTPS2PH's vCvt_h2s and vCvt_s2h): fp.lisp's x86-fp-cvt16; _FP_Imm rounds
+       as the immediate's bits 1:0 say (VCVTPS2PH's Table 5-3), _FP_Mxcsr as MXCSR.RC */
+    if (n == 1 && (!strcmp(fn, "Cvt_Half_Precision_To_Single_Precision") ||
+                   !strcmp(fn, "Cvt_Single_Precision_To_Half_Precision_FP_Imm") ||
+                   !strcmp(fn, "Cvt_Single_Precision_To_Half_Precision_FP_Mxcsr"))) {
+        int to16 = fn[4] == 'S', w = to16 ? 32 : 16;
+        const char* imm = NULL;
+        if (a[0].k != K_BITS || a[0].w != w) return unreadable(c, "a conversion of no %d-bit value", w), vnone();
+        if (strstr(fn, "_Imm")) {
+            for (k = 0; k < c->f->nops; ++k)
+                if (c->f->op[k].cls == CL_IMM) imm = c->f->op[k].name;
+            if (!imm) return unreadable(c, "the function %s in a form with no immediate", fn), vnone();
+        }
+        c->used_float = 1;
+        return vbits(to16 ? 16 : 32, fmt("(x86-fp-cvt16 %s (%s)%s%s%s)", to16 ? ":f16 :f32" : ":f32 :f16", a[0].s,
+                                         imm ? " :rc (bit-field " : "", imm ? imm : "", imm ? " 0 2)" : ""));
+    }
     /* COMISD's OrderedCompare(DEST[63:0], SRC[63:0]), UCOMISD's UnorderedCompare: x86-fp-compare's code (0
        unordered, 1 greater, 2 less, 3 equal); ROUNDSD's RoundToInteger(SRC[63:0], ROUND_CONTROL): x86-fp-round */
     if (c->er && (!strcmp(fn, "OrderedCompare") || !strcmp(fn, "UnorderedCompare") || !strcmp(fn, "RoundToInteger") ||

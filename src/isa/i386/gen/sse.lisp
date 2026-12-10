@@ -47,27 +47,53 @@
 (defx86 aesdec.xmm.xmm/m128 "66 0F 38 DE /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "AESDEC xmm1, xmm2/m128") (:page "AESDEC") (:vlen 128) (:cpuid :aes)
-  (:unread "the function InvShiftRows"))
+  (let ((state 0) (roundkey 0))
+    (declare (type (unsigned-byte 128) state) (type (unsigned-byte 128) roundkey))
+    (setq state dest)
+    (setq roundkey src)
+    (setq state (x86-aes-inv-shift-rows state))
+    (setq state (x86-aes-inv-sub-bytes state))
+    (setq state (x86-aes-inv-mix-columns state))
+    (setq dest (dpb (logxor state roundkey) (byte 128 0) dest))))
 
 (defx86 aesdeclast.xmm.xmm/m128 "66 0F 38 DF /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "AESDECLAST xmm1, xmm2/m128") (:page "AESDECLAST") (:vlen 128) (:cpuid :aes)
-  (:unread "the function InvShiftRows"))
+  (let ((state 0) (roundkey 0))
+    (declare (type (unsigned-byte 128) state) (type (unsigned-byte 128) roundkey))
+    (setq state dest)
+    (setq roundkey src)
+    (setq state (x86-aes-inv-shift-rows state))
+    (setq state (x86-aes-inv-sub-bytes state))
+    (setq dest (dpb (logxor state roundkey) (byte 128 0) dest))))
 
 (defx86 aesenc.xmm.xmm/m128 "66 0F 38 DC /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "AESENC xmm1, xmm2/m128") (:page "AESENC") (:vlen 128) (:cpuid :aes)
-  (:unread "the function ShiftRows"))
+  (let ((state 0) (roundkey 0))
+    (declare (type (unsigned-byte 128) state) (type (unsigned-byte 128) roundkey))
+    (setq state dest)
+    (setq roundkey src)
+    (setq state (x86-aes-shift-rows state))
+    (setq state (x86-aes-sub-bytes state))
+    (setq state (x86-aes-mix-columns state))
+    (setq dest (dpb (logxor state roundkey) (byte 128 0) dest))))
 
 (defx86 aesenclast.xmm.xmm/m128 "66 0F 38 DD /r"
   ((dest :reg vec 128 :rw) (src :rm vec 128 :r :mem 128))
   (:asm "AESENCLAST xmm1, xmm2/m128") (:page "AESENCLAST") (:vlen 128) (:cpuid :aes)
-  (:unread "the function ShiftRows"))
+  (let ((state 0) (roundkey 0))
+    (declare (type (unsigned-byte 128) state) (type (unsigned-byte 128) roundkey))
+    (setq state dest)
+    (setq roundkey src)
+    (setq state (x86-aes-shift-rows state))
+    (setq state (x86-aes-sub-bytes state))
+    (setq dest (dpb (logxor state roundkey) (byte 128 0) dest))))
 
 (defx86 aesimc.xmm.xmm/m128 "66 0F 38 DB /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "AESIMC xmm1, xmm2/m128") (:page "AESIMC") (:vlen 128) (:cpuid :aes)
-  (:unread "the function InvMixColumns"))
+  (setq dest (dpb (x86-aes-inv-mix-columns src) (byte 128 0) dest)))
 
 (defx86 aeskeygenassist.xmm.xmm/m128.imm8 "66 0F 3A DF /r ib"
   ((dest :reg vec 128 :w) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -2622,4 +2648,4 @@
   (:asm "XORPS xmm1, xmm2/m128") (:page "XORPS") (:vlen 128) (:cpuid :sse)
   (setq dest (vmap 32 (lambda (a b) (logxor a b)) dest src)))
 
-;;; 271 forms: 239 with semantics, 32 unread
+;;; 271 forms: 244 with semantics, 27 unread

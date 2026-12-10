@@ -41,7 +41,7 @@
 (defconstant +mxcsr-reset+ #x1F80)                ; every exception masked, nearest even
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defparameter *x86-fp-forms* '(x86-fp x86-fp-fma x86-fp-min x86-fp-max x86-fp-cvt x86-fp-from-int x86-fp-to-int
+  (defparameter *x86-fp-forms* '(x86-fp x86-fp-fma x86-fp-min x86-fp-max x86-fp-cvt x86-fp-cvt16 x86-fp-from-int x86-fp-to-int
                                   x86-fp-cmp x86-fp-compare x86-fp-round)
     "the forms that make a body floating point: defx86 binds MXCSR and FPX for it"))
 
@@ -183,6 +183,34 @@
            `((let ((,f (fflags fcvt ,to ,from ,rm ,d)))
                (setq fpx (logior fpx (x86-mxcsr-flags ,f) (x86-de ,from ,f ,s))))))
        (x86-fp-ftz ,to ,r ,er)
+       (if (fnan-p ,from ,s)
+           (logior (fdefault-nan ,to) (ash (fsign ,from ,s) ,(reduce #'+ (float-format to)))
+                   ,(if (> tm fm)
+                        `(ash (bit-field ,s 0 ,fm) ,(- tm fm))
+                        `(bit-field ,s ,(- fm tm) ,tm)))
+           ,r))))
+
+(defmacro x86-fp-cvt16 (to from args &key rc)
+  "F16C's conversions of the source (ARGS: one) between binary16 and single
+   precision: VCVTPH2PS's Cvt_Half_Precision_To_Single_Precision (TO :f32,
+   FROM :f16), VCVTPS2PH's Cvt_Single_Precision_To_Half_Precision_FP_Imm and
+   _FP_Mxcsr (TO :f16, FROM :f32): core's fcvt in the rounding RC gives
+   (imm8[1:0], VCVTPS2PH's Table 5-3: as MXCSR.RC's codes), else in MXCSR's
+   mode. As the pages' Descriptions say: VCVTPH2PS ignores MXCSR.DAZ (a
+   denormal binary16 gives its exact single) and reports no denormal operand;
+   VCVTPS2PH ignores MXCSR.FTZ (a tiny result is a denormal) and reports a
+   denormal source with DE; DAZ applies to its source (x86_hostdiff: as the
+   CPU). A NaN source is converted as x86-fp-cvt converts it: quieted, its
+   sign and the high bits of its payload kept"
+  (let* ((s (gensym "S")) (d (gensym "D")) (r (gensym "R")) (f (gensym "F")) (m (gensym "M"))
+         (narrow (eq to :f16))
+         (fm (second (float-format from))) (tm (second (float-format to))))
+    `(let* ((,s ,(first args))
+            (,d ,(if narrow `(x86-daz ,from ,s) s))
+            (,m ,(if rc `(x86-rc-code ,rc) '(x86-rc mxcsr)))
+            (,r (fcvt ,to ,from ,m ,d))
+            (,f (fflags fcvt ,to ,from ,m ,d)))
+       (setq fpx (logior fpx (x86-mxcsr-flags ,f) ,(if narrow `(x86-de ,from ,f ,s) 0)))
        (if (fnan-p ,from ,s)
            (logior (fdefault-nan ,to) (ash (fsign ,from ,s) ,(reduce #'+ (float-format to)))
                    ,(if (> tm fm)

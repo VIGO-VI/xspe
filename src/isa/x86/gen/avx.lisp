@@ -118,7 +118,7 @@
 (defx86 vaesimc.xmm.xmm/m128 "VEX.128.66.0F38.WIG DB /r"
   ((dest :reg vec 128 :w) (src :rm vec 128 :r :mem 128))
   (:asm "VAESIMC xmm1, xmm2/m128") (:page "AESIMC") (:vlen 128) (:cpuid :avx)
-  (:unread "the function InvMixColumns"))
+  (setq dest (dpb (x86-aes-inv-mix-columns src) (byte 128 0) dest)))
 
 (defx86 vaeskeygenassist.xmm.xmm/m128.imm8 "VEX.128.66.0F3A.WIG DF /r ib"
   ((dest :reg vec 128 :w) (src1 :rm vec 128 :r :mem 128) (src2 :imm imm 8 :r))
@@ -8294,4 +8294,4 @@
   (:asm "VXORPS ymm1, ymm2, ymm3/m256") (:page "XORPS") (:vlen 256) (:cpuid :avx)
   (setq dest (x86-vmap256 32 (lambda (a b) (logxor a b)) src1 src2)))
 
-;;; 706 forms: 625 with semantics, 81 unread
+;;; 706 forms: 626 with semantics, 80 unread

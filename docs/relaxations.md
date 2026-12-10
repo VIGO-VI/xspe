@@ -38,8 +38,6 @@ adds, changes or drops a relaxation.
 | The class hierarchy is closed | RTTI devirtualisation | a slot with one implementation becomes a direct call | a module loaded later re-checks; else guarded calls | in progress (sce-hooks) |
 | RTTI and vtables are intrusive | `:via :vtable` hooks | a hook is a rewritten slot, no patched code | a guest reading or comparing the slot sees our value | in progress (sce-hooks) |
 | Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | cold-code facts for x86-64 in place, no AOT recompiler uses them yet (ehframe-leaf) |
-| Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in progress (sce-hooks) |
-| Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | in progress (ehframe-leaf) |
 | Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in place (`:effects :any`, src/core/hook.lisp); precise effects in progress (sce-hooks) |
 | Observable state at observable points | every recompiled guest | dead flags, fewer state writes | a fault or HLE reads exact state (guards) | in place (guards, dead fields) |
 

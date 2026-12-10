@@ -458,3 +458,228 @@
           (t (say 1 "gnm: no compute queue is mapped (sceGnmMapComputeQueueWithPriority)") #x80D170FF))))
 
 (defhle-todo "libSceGnmDriver" "sceGnmMapComputeQueue" "sceGnmDingDong")
+
+;;; ---- the rest AnyPS5 answers ------------------------------------------------------------------------
+;;; [ANYPS5] core/libs/prx/libSceGnmDriverForNeoMode/Export.cpp (and libSceGnmDriver/Export.cpp for the
+;;; Razor captures and the CU masks): a retail console with no debugger, no Razor, no validation, no
+;;; resource registry, no SDMA engine for the game. #x8EEE00FF is AnyPS5's own failure code
+;;; (*unverified* on a console).
+
+(defconstant +gnm-failure+ #x8EEE00FF)
+(defconstant +gnm-no-interface+ #x80000000)
+(defconstant +gnm-validation-not-enabled+ #x80D13FFF)
+(defconstant +gnm-razor-not-loaded+ #x80D15001)
+(defconstant +gnm-capture-failed+ #x80D1500F)
+
+(defmacro define-gnm-answer (value &rest names)
+  `(progn ,@(loop for n in names collect `(defhle "libSceGnmDriver" ,n () ,value))))
+(define-gnm-answer 0
+  "sceGnmIsDebugResetAvailable" "sceGnmDriverTraceInProgress" "sceGnmDriverCaptureInProgress" "sceRazorIsLoaded"
+  "sceGnmGetCoredumpAddress" "sceGnmGetCoredumpProtectionFaultTimestamp" "sceGnmIsCoredumpValid"
+  "sceGnmGetGpuBlockStatus" "sceGnmGetGpuInfoStatus" "sceGnmGetLastWaitedAddress"
+  "sceGnmGetProtectionFaultTimeStamp" "sceGnmGetShaderProgramBaseAddress" "sceGnmGetShaderStatus"
+  "sceGnmValidateGetVersion" "sceGnmValidateOnSubmitEnabled")
+(define-gnm-answer +gnm-failure+
+  "sceGnmDebugModuleReset" "sceGnmDebugReset" "sceGnmFindResources" "sceGnmFindResourcesPublic"
+  "sceGnmGetOwnerName" "sceGnmGetPhysicalCounterFromVirtualized" "sceGnmGetResourceBaseAddressAndSizeInBytes"
+  "sceGnmGetResourceName" "sceGnmGetResourceRegistrationBuffers" "sceGnmGetResourceShaderGuid"
+  "sceGnmGetResourceType" "sceGnmGetResourceUserData" "sceGnmSetResourceUserData"
+  "sceGnmQueryResourceRegistrationUserMemoryRequirements" "sceGnmSetResourceRegistrationUserMemory"
+  "sceGnmRegisterGdsResource" "sceGnmRegisterOwnerForSystem" "sceGnmSetSpiEnableSqCounters"
+  "sceGnmSetSpiEnableSqCountersForUnitInstance" "sceGnmSdmaOpen" "sceGnmSdmaClose" "sceGnmSdmaConstFill"
+  "sceGnmSdmaCopyLinear" "sceGnmSdmaCopyTiled" "sceGnmSdmaCopyWindow" "sceGnmSdmaFlush" "sceGnmSdmaGetMinCmdSize")
+(define-gnm-answer +gnm-no-interface+
+  "sceGnmDriverInternalRetrieveGnmInterface" "sceGnmDriverInternalRetrieveGnmInterfaceForGpuDebugger"
+  "sceGnmDriverInternalRetrieveGnmInterfaceForReplay"
+  "sceGnmDriverInternalRetrieveGnmInterfaceForResourceRegistration"
+  "sceGnmDriverInternalRetrieveGnmInterfaceForValidation")
+(define-gnm-answer +gnm-validation-not-enabled+
+  "sceGnmValidateDisableDiagnostics" "sceGnmValidateDisableDiagnostics2" "sceGnmValidateDispatchCommandBuffers"
+  "sceGnmValidateDrawCommandBuffers" "sceGnmValidateGetDiagnosticInfo" "sceGnmValidateGetDiagnostics"
+  "sceGnmValidateResetState" "sceGnmValidationRegisterMemoryCheckCallback" "sceGnmValidateCommandBuffers")
+(define-gnm-answer +gnm-razor-not-loaded+ "sceGnmDriverTriggerCapture")
+(define-gnm-answer +gnm-capture-failed+
+  "sceRazorCaptureImmediate" "sceRazorCaptureSinceLastFlip" "sceRazorCaptureCommandBuffersOnlyImmediate"
+  "sceRazorCaptureCommandBuffersOnlySinceLastFlip")
+(define-gnm-answer #xFFFFFFFF "sceGnmGetDbgGcHandle")
+(define-gnm-answer 2 "sceGnmGetNumTcaUnits")
+(define-gnm-answer #x800000 "sceGnmGetOffChipTessellationBufferSize")
+;; the wave limits are not changed: 1
+(define-gnm-answer 1 "sceGnmSetWaveLimitMultiplier" "sceGnmSetWaveLimitMultipliers")
+
+;; TCA unit U is nibble U of #x10
+(defhle "libSceGnmDriver" "sceGnmLogicalTcaUnitToPhysical" (unit) (logand (ash #x10 (- (logand (* 4 unit) 31))) #xF))
+;; (engine, CU index): -1 for engines 0 and 1 below index 9, else 0
+(defhle "libSceGnmDriver" "sceGnmLogicalCuIndexToPhysicalCuIndex" (engine cu)
+  (if (and (<= (logand engine #xFFFFFFFF) 1) (< (logand cu #xFFFFFFFF) 9)) #xFFFFFFFF 0))
+(defhle "libSceGnmDriver" "sceGnmLogicalCuMaskToPhysicalCuMask" (engine mask) (progn engine (logand mask #xFFFFFFFF)))
+
+;; (u32 *mode) -> 0: no core dumps (0); no MODE 1
+(defhle "libSceGnmDriver" "sceGnmGetCoredumpMode" (out)
+  (if (= out 0) 1 (progn (mem-write 32 out 0 :le) 0)))
+
+;; workloads: streams 1 .. 15, a workload's stream in its top byte
+(defhle "libSceGnmDriver" "sceGnmCreateWorkloadStream" (name out)
+  (if (or (= name 0) (= out 0)) 3 (progn (mem-write 32 out 1 :le) 0)))
+(defhle "libSceGnmDriver" "sceGnmDestroyWorkloadStream" (stream)
+  (if (>= (wrap 32 (- (logand stream #xFFFFFFFF) 1)) #xF) 1 0))
+(defhle "libSceGnmDriver" "sceGnmBeginWorkload" (stream out)
+  (let ((ok (if (< (logand stream #xFFFFFFFF) #x10) 1 0)))
+    (if (= out 0) 3 (progn (mem-write 64 out ok :le) (if (= ok 1) 0 1)))))
+(defhle "libSceGnmDriver" "sceGnmEndWorkload" (workload)
+  (if (or (= workload 0) (> (ldb (byte 8 56) workload) #xF)) 2 0))
+
+;; (workload, cmdbuf, size, ...): a flip command needs #x100 dwords (#x80D11001); with them, no GPU for
+;; this call (#x80D110FF)
+(defhle "libSceGnmDriver" "sceGnmRequestFlipAndSubmitDoneForWorkload" (workload cmdbuf size)
+  (progn workload cmdbuf (if (< (logand size #xFFFFFFFF) #x100) #x80D11001 #x80D110FF)))
+
+;; the context state's packet by the application's SDK: before 4.00 #x20 dwords, else #x100
+(defhle "libSceGnmDriver" "sceGnmDrawInitToDefaultContextStateInternalSize" ()
+  (if (< (sys.orbis::procparam-sdk) #x04000000) #x20 #x100))
+(defhle "libSceGnmDriver" "sceGnmDrawInitToDefaultContextStateInternalCommand" (cmdbuf size)
+  (if (< (sys.orbis::procparam-sdk) #x04000000)
+      (if (= size #x20) (gnm-init-state cmdbuf size #x20) 0)
+      (if (= size #x100) (gnm-init-state cmdbuf size #x100) 0)))
+
+;; (cmdbuf size): a NOP of 4 dwords
+(defhle "libSceGnmDriver" "sceGnmInsertDingDongMarker" (cmdbuf size)
+  (if (or (= cmdbuf 0) (/= size 4)) #xFFFFFFFF (progn (setq *gw* cmdbuf) (gw-nop-to (+ cmdbuf 16)) 0)))
+
+;; (cmdbuf size flags): DRAW_INDEX_AUTO of the opaque draw (USE_OPAQUE, a count of #x10); 7 dwords
+(defhle "libSceGnmDriver" "sceGnmDrawOpaqueAuto" (cmdbuf size flags)
+  (if (or (= cmdbuf 0) (/= size 7) (logtest flags #x1FFFFFFE))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw (logior (pm4-header #x2D 2) (logand flags 1))) (gw #x10) (gw (logior (logand flags #xE0000000) #x42))
+             (gw-nop-to (+ cmdbuf 28))
+             0)))
+
+;; (cmdbuf size index-count instance-count index-address object-id-address flags): DRAW_INDEX_MULTI_INST,
+;; the index by DMA; 13 dwords
+(defhle "libSceGnmDriver" "sceGnmDrawIndexMultiInstanced" (cmdbuf size count instances index objects)
+  (let ((flags (logand (stack-arg 0) #xFFFFFFFF)))
+    (if (or (= cmdbuf 0) (/= size 13) (= index 0) (logtest index 1) (= objects 0) (logtest objects #xFF))
+        #xFFFFFFFF
+        (progn (setq *gw* cmdbuf)
+               (gw (logior (pm4-header #x3A 8) (logand flags 1))) (gw instances) (gw objects) (gw (ash objects -32))
+               (gw count) (gw index) (gw (ash index -32)) (gw count) (gw (logior (logand flags #xE0000000) #x80))
+               (gw-nop-to (+ cmdbuf 52))
+               0))))
+
+(defun gnm-draw-multi (cmdbuf size offset max stage vsgpr isgpr flags op stride auto)
+  "DRAW_INDIRECT_MULTI (#x2C) or DRAW_INDEX_INDIRECT_MULTI (#x38): MAX draws of STRIDE bytes; 11 dwords"
+  (declare (type u64 cmdbuf size offset max stage vsgpr isgpr flags op stride auto))
+  (if (or (= cmdbuf 0) (/= size 11) (>= stage 7) (>= vsgpr 16) (>= isgpr 16)
+          (and (= op #x38) (/= stage 2) (/= stage 4) (/= stage 6)))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw (logior (pm4-header op 6) (logand flags 1))) (gw offset)
+             (gw (gnm-indirect-sgpr stage vsgpr)) (gw (gnm-indirect-sgpr stage isgpr)) (gw max) (gw stride)
+             (gw (logior (logand flags #xE0000000) auto))
+             (gw-nop-to (+ cmdbuf 44))
+             0)))
+;; (cmdbuf size data-offset max-count stage vertex-sgpr instance-sgpr flags)
+(defhle "libSceGnmDriver" "sceGnmDrawIndirectMulti" (cmdbuf size offset max stage vsgpr)
+  (gnm-draw-multi cmdbuf size offset max stage vsgpr (logand (stack-arg 0) #xFFFFFFFF) (logand (stack-arg 1) #xFFFFFFFF)
+                  #x2C 16 2))
+;; the same for indexed draws, of the VS, ES or LS stage only
+(defhle "libSceGnmDriver" "sceGnmDrawIndexIndirectMulti" (cmdbuf size offset max stage vsgpr)
+  (gnm-draw-multi cmdbuf size offset max stage vsgpr (logand (stack-arg 0) #xFFFFFFFF) (logand (stack-arg 1) #xFFFFFFFF)
+                  #x38 20 0))
+
+(defun gnm-draw-count-multi (cmdbuf size offset max count stage vsgpr isgpr flags op stride auto)
+  "a NOP of 3 dwords, DRAW_INDIRECT_COUNT_MULTI (#x9C) or DRAW_INDEX_INDIRECT_COUNT_MULTI (#x9D): MAX
+draws at most, their count read at COUNT when it is not 0; a NOP to 16 dwords"
+  (declare (type u64 cmdbuf size offset max count stage vsgpr isgpr flags op stride auto))
+  (if (or (= cmdbuf 0) (/= size 16) (>= stage 7) (>= vsgpr 16) (>= isgpr 16)
+          (and (= op #x9D) (/= stage 2) (/= stage 4) (/= stage 6)))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw-nop-to (+ cmdbuf 12))
+             (gw (logior (pm4-header op 9) (logand flags 1))) (gw offset)
+             (gw (gnm-indirect-sgpr stage vsgpr)) (gw (gnm-indirect-sgpr stage isgpr))
+             (gw (if (= count 0) 0 #x40000000)) (gw max) (gw count) (gw (ash count -32)) (gw stride)
+             (gw (logior (logand flags #xE0000000) auto))
+             (gw-nop-to (+ cmdbuf 64))
+             0)))
+;; (cmdbuf size data-offset max-count count-address stage vertex-sgpr instance-sgpr flags)
+(defhle "libSceGnmDriver" "sceGnmDrawIndirectCountMulti" (cmdbuf size offset max count stage)
+  (gnm-draw-count-multi cmdbuf size offset max count stage (logand (stack-arg 0) #xFFFFFFFF)
+                        (logand (stack-arg 1) #xFFFFFFFF) (logand (stack-arg 2) #xFFFFFFFF) #x9C 16 2))
+(defhle "libSceGnmDriver" "sceGnmDrawIndexIndirectCountMulti" (cmdbuf size offset max count stage)
+  (gnm-draw-count-multi cmdbuf size offset max count stage (logand (stack-arg 0) #xFFFFFFFF)
+                        (logand (stack-arg 1) #xFFFFFFFF) (logand (stack-arg 2) #xFFFFFFFF) #x9D 20 0))
+
+;; (cmdbuf size args-address modifier): DISPATCH_INDIRECT of the compute queue (the arguments' address in
+;; the packet), then a NOP; 8 dwords
+(defhle "libSceGnmDriver" "sceGnmDispatchIndirectOnMec" (cmdbuf size args modifier)
+  (if (or (= cmdbuf 0) (/= size 8) (= args 0) (logtest args 3))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw (logior (pm4-header #x16 3 1) (logand modifier 1))) (gw args) (gw (ash args -32))
+             (gw (logior (logand modifier #x18) 1))
+             (gw-nop-to (+ cmdbuf 32))
+             0)))
+
+;; (cmdbuf size address mask compare reference): a NOP of 4 dwords, WAIT_REG_MEM on memory (an address
+;; above #xFFFF) or a register, a poll interval of 10, a NOP; 14 dwords
+(defhle "libSceGnmDriver" "sceGnmComputeWaitOnAddress" (cmdbuf size addr mask compare ref)
+  (if (or (= cmdbuf 0) (/= size 14))
+      #xFFFFFFFF
+      (let ((mem (if (> addr #xFFFF) 1 0)))
+        (setq *gw* cmdbuf)
+        (gw-nop-to (+ cmdbuf 16))
+        (gw (pm4-header #x3C 6)) (gw (logior (ash mem 4) (logand compare 7)))
+        (gw (logand addr (if (= mem 1) #xFFFFFFFC #xFFFF))) (gw (logand (ash addr -32) #xFFFF))
+        (gw ref) (gw mask) (gw 10)
+        (gw-nop-to (+ cmdbuf 56))
+        0)))
+;; (cmdbuf size semaphore-address flags): a NOP of 4 dwords, MEM_SEMAPHORE (wait; flags bit 0 its bit 20),
+;; a NOP; 10 dwords
+(defhle "libSceGnmDriver" "sceGnmComputeWaitSemaphore" (cmdbuf size sem flags)
+  (if (or (= cmdbuf 0) (/= size 10))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw-nop-to (+ cmdbuf 16))
+             (gw (pm4-header #x39 2)) (gw sem)
+             (gw (wrap 32 (+ (if (logtest flags 1) #x100000 0) (- #x20000000) (logand (ash sem -32) #xFFFF))))
+             (gw-nop-to (+ cmdbuf 40))
+             0)))
+
+;; the Update forms of the GS and HS shaders: the program registers, then each context register in a NOP
+;; whose payload is its SET_CONTEXT_REG header (#xC01E0000 + offset) and value, as AnyPS5 writes them
+(defun gnm-nop-reg (offset n v0 v1)
+  (declare (type u64 offset n v0 v1))
+  (gw (pm4-header #x10 (+ n 1))) (gw (+ #xC01E0000 offset)) (gw v0)
+  (when (> n 1) (gw v1))
+  nil)
+(defhle "libSceGnmDriver" "sceGnmUpdateGsShader" (cmdbuf size regs)
+  (if (or (= cmdbuf 0) (< size #x1D) (= regs 0) (/= (reg-word regs 1) 0))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw-sh #x88 2 (reg-word regs 0) 0)
+             (gw-sh #x8A 2 (reg-word regs 2) (reg-word regs 3))
+             (gnm-nop-reg #x2E5 1 (reg-word regs 4) 0)
+             (gnm-nop-reg #x29B 1 (reg-word regs 5) 0)
+             (gnm-nop-reg #x2E4 1 (reg-word regs 6) 0)
+             (gw-nop-to (+ cmdbuf (* 4 #x1D)))
+             0)))
+;; 29 dwords: AnyPS5's packet is 30 (its NOP of 12 after 18) in a copy of 29; the NOP here ends at 29
+(defhle "libSceGnmDriver" "sceGnmUpdateHsShader" (cmdbuf size regs config)
+  (if (or (= cmdbuf 0) (<= size #x1C) (= regs 0) (/= (reg-word regs 1) 0))
+      #xFFFFFFFF
+      (progn (setq *gw* cmdbuf)
+             (gw-sh #x108 2 (reg-word regs 0) 0)
+             (gw-sh #x10A 2 (reg-word regs 2) (reg-word regs 3))
+             (gnm-nop-reg #x286 2 (reg-word regs 5) (reg-word regs 6))
+             (gnm-nop-reg #x2DB 1 (reg-word regs 4) 0)
+             (gnm-nop-reg #x2D6 1 config 0)
+             (gw-nop-to (+ cmdbuf (* 4 #x1D)))
+             0)))
+
+;; These have no known behaviour (AnyPS5's bodies only return 0 or nothing)
+(defhle-todo "libSceGnmDriver"
+  "sceGnmDingDongForWorkload" "sceGnmDriverInternalVirtualQuery" "sceGnmGpuPaDebugEnter" "sceGnmGpuPaDebugLeave"
+  "sceGnmInsertThreadTraceMarker" "sceGnmPaDisableFlipCallbacks" "sceGnmPaEnableFlipCallbacks" "sceGnmPaHeartbeat"
+  "sceGnmRaiseUserExceptionEvent" "sceGnmRegisterGnmLiveCallbackConfig")

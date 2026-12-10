@@ -312,6 +312,9 @@ add_test(NAME cmake_models_map COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_D
 xspe_eval_test(core_models ${XSPE_CORE} ${xspe_tests}/core/models.lisp)
 # the calling conventions (src/core/abi.lisp): every ABI's facts, as the HLEs, the CFI reader and the register map read them
 xspe_eval_test(core_abi ${XSPE_CORE} ${xspe_tests}/core/abi.lisp)
+# the C++ object model readers (src/core/rtti.lisp) on hand-built Itanium, Arm, PS3 and MSVC images: classes, vtables,
+# hierarchy, devirtualisation, the slots a :via :vtable hook rewrites
+xspe_eval_test(core_rtti ${XSPE_CORE} ${xspe_tests}/core/rtti.lisp)
 # the old XSPE_THREADS in a tree's cache: read as XSPE_THREADS_HOST, a note once (cmake/threads.cmake)
 add_test(NAME cmake_threads_map COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/threadsmap -P ${xspe_tests}/core/threadsmap.cmake)

@@ -116,6 +116,7 @@ set(XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/core/call.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/hook.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/sigmatch.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/core/rtti.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/gfx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/audio.lisp
     ${CMAKE_CURRENT_LIST_DIR}/core/audfm.lisp

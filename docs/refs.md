@@ -5274,7 +5274,8 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   Non-Cryptographic Hash Algorithm. IETF Internet-Draft
   draft-eastlake-fnv *(revision unverified)*. FNV-1a 64 (offset basis
   0xCBF29CE484222325, prime 0x100000001B3), applied to 64-bit words: the
-  Vita's `--state-hash` (src/sys/vita/main.lisp).
+  Vita's `--state-hash` (src/sys/vita/main.lisp); the flat e-graph's
+  hash-cons table (src/isel/fegcore.lisp).
 - **[QEMU05]** F. Bellard. QEMU, a fast and portable dynamic translator.
   *Proc. USENIX Annual Technical Conference, FREENIX Track*, 2005. Block-based
   dynamic binary translation with a code cache (src/rec).
@@ -5291,7 +5292,8 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
 - **[EGG21]** M. Willsey, C. Nandi, Y. R. Wang, O. Flatt, Z. Tatlock,
   P. Panchekha. egg: fast and extensible equality saturation. *Proceedings
   of the ACM on Programming Languages* 5(POPL):1–29, 2021.
-  doi:10.1145/3434304. E-graphs and saturation (docs/meta.md).
+  doi:10.1145/3434304. E-graphs and saturation (docs/meta.md); the flat
+  e-graph's rebuild and extraction (src/isel/fegcore.lisp).
 - **[TATE09]** R. Tate, M. Stepp, Z. Tatlock, S. Lerner. Equality
   saturation: a new approach to optimization. *Proc. 36th ACM
   SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL '09)*,
@@ -6666,7 +6668,7 @@ code is never translated or copied. Cite the file and the commit.
   graph and CDCL solver of `src/sat.c` (src/isel/satcore.lisp), bit-blasting
   expressions into it from `src/nodesat.c` (src/isel/prove.lisp), CEGIS with
   holes from `src/cf_synth.c`, MCMC from `src/stoch.c`, saturation and
-  extraction from `src/egraph.c`, fusion covering from `src/fuse.c`, float
+  extraction from `src/egraph.c` (src/isel/fegcore.lisp), fusion covering from `src/fuse.c`, float
   circuits from `src/fpsat.c`, block costs from `src/x86mca.c`.
 - **[PSDEVWIKI]** PS3 Developer Wiki, https://www.psdevwiki.com/ps3/. Community
   documentation of PS3 formats and system software. *Pages and dates not

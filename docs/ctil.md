@@ -252,9 +252,10 @@ An engine is a part of ctil written in the description's static subset
 ([lisp.md](lisp.md#the-static-subset)) instead of C: the Lisp is the one
 definition, ctil lowers it into itself, and the evaluator runs that C in
 place of the Lisp. The engines are the e-graph's store
-(`src/isel/egcore.lisp`, which `src/isel/egraph.lisp` uses) and the prover's
+(`src/isel/egcore.lisp`, which `src/isel/egraph.lisp` uses), the prover's
 and-inverter graph and CDCL solver (`src/isel/satcore.lisp`, which
-`src/isel/prove.lisp` uses). An engine keeps its state in one store
+`src/isel/prove.lisp` uses) and the flat e-graph of equality saturation
+(`src/isel/fegcore.lisp`, which `src/isel/feg.lisp` uses). An engine keeps its state in one store
 (`defstore`, `src/core/host.lisp`): a struct of counters and fixed-size
 typed arrays, whose capacities the engine's file gives.
 
@@ -281,7 +282,8 @@ typed arrays, whose capacities the engine's file gives.
   that ran it: the engine's state is then of no use until it starts again.
 * `(%natives nil)` turns the engines off with the other natives: the Lisp
   runs, on the Lisp's own copy of the engine's globals. `isel_egnative` runs
-  the same random e-graphs both ways and compares every answer.
+  the same random e-graphs both ways and compares every answer, as
+  `isel_satnative` and `isel_fegnative` do for the other engines.
 
 ctil is built in three stages (`tools/ctil/CMakeLists.txt`), as a compiler
 that compiles itself: `ctil1` has no engine and lowers them into `ctil2`;

@@ -586,7 +586,8 @@ Baselines (main 966f111 and the native branch 94f4458, i5-9400, `-O2`):
   * `src/nodesat.c`: bit-blasting expressions;
   * `src/cf_synth.c`: CEGIS with holes;
   * `src/stoch.c`: STOKE-style MCMC;
-  * `src/egraph.c`: saturation and extraction;
+  * `src/egraph.c`: saturation and extraction (the engine
+    `src/isel/fegcore.lisp`, which `src/isel/feg.lisp` uses);
   * `src/fuse.c`: fusion covering;
   * `src/fpsat.c`: float circuits;
   * `src/x86mca.c`: block costs.

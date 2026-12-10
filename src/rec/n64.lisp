@@ -294,17 +294,8 @@
 ;; where the description has no rule; [OPTN64] core/hle/unit.s finds
 ;; unconditional ones); what the words do is the description's, and the
 ;; branch is one the blocks hold (REC-BRANCH-KIND, its static target).
-(defun rec-self-loop (pc)
-  "0: the code at PC (KSEG0 or KSEG1 in RDRAM) is no self-loop (above); 1:
-   an unconditional one; 2: a conditional one"
-  (declare (type u64 pc))
-  (let ((p (rec-phys pc)))
-    (if (and (/= p #xFFFFFFFF) (< (+ p 4) sys.n64::*rdram-size*) (= (isa.mips::mips-bus-read32 (+ p 4)) 0))
-        (let* ((w (isa.mips::mips-bus-read32 p)) (kind (rec-branch-kind w)))
-          (if (and (/= kind 0) (= (rec-branch-target w (wrap 32 pc)) (wrap 64 (sext 32 pc))))
-              (if (= (logand kind 3) 2) 1 2)
-              0))
-        0)))
+;; the recognition is mips.lisp's, any MIPS machine's (DEFINE-REC-SELF-LOOP), over RDRAM
+(define-rec-self-loop sys.n64::*rdram-size*)
 
 (defun rec-step-one (cpu)
   (declare (type isa.mips::mips cpu))

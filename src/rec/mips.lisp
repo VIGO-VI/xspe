@@ -1221,3 +1221,20 @@
           (host-write-string ", branches ") (host-write-udec *rec-branches*)
           (host-write-string " (native slots ") (host-write-udec *rec-slots-native*) (host-write-string ")")
           nil))
+
+;; (define-rec-self-loop RAM-BYTES): REC-SELF-LOOP, whether the code at a pc is a branch to itself whose delay slot
+;; is the canonical NOP (word 0, SLL r0, r0, 0) -> 0: none; 1: an unconditional one; 2: a conditional one. What
+;; the branch is comes from the blocks' own reading of it (REC-BRANCH-KIND, REC-BRANCH-TARGET); the machine gives
+;; REC-PHYS (where a block may start) and RAM-BYTES, its RAM's size (a form). A run loop runs such a loop's
+;; instructions at once (the N64's CPU-STEPS).
+(defmacro define-rec-self-loop (ram-bytes)
+  `(defun rec-self-loop (pc)
+     "0: the code at PC is no self-loop; 1: an unconditional one; 2: a conditional one (mips.lisp)"
+     (declare (type u64 pc))
+     (let ((p (rec-phys pc)))
+       (if (and (/= p #xFFFFFFFF) (< (+ p 4) ,ram-bytes) (= (isa.mips::mips-bus-read32 (+ p 4)) 0))
+           (let* ((w (isa.mips::mips-bus-read32 p)) (kind (rec-branch-kind w)))
+             (if (and (/= kind 0) (= (rec-branch-target w (wrap 32 pc)) (wrap 64 (sext 32 pc))))
+                 (if (= (logand kind 3) 2) 1 2)
+                 0))
+           0))))

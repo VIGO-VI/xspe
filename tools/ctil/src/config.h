@@ -55,7 +55,7 @@
 #define CTIL_MAX_CLOSURES (1u << 21)
 #endif
 #ifndef CTIL_MAX_VECTORS
-#define CTIL_MAX_VECTORS (1u << 16)
+#define CTIL_MAX_VECTORS (1u << 20)
 #endif
 #ifndef CTIL_MAX_STRUCTS
 #define CTIL_MAX_STRUCTS (1u << 18)

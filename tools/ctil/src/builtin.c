@@ -728,15 +728,6 @@ DEF(p_values_list) { return call_values(A0); }
 
 DEF(p_identity) { return A0; }
 
-/* (get-internal-real-time): microseconds of a monotonic clock, for build-time reports of proof and
- * synthesis times */
-DEF(p_get_internal_real_time)
-{
-	struct timespec ts;
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return mk_int64((int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000);
-}
-
 /* ---- natives: C versions of prelude functions, for the evaluator -----------------------------
  * The prelude defines MEMBER, ASSOC, GETF, ENDP and FIND-IF in Lisp: that is what the lowering
  * compiles and what ECL compares. Interpreted, each element of a list costs them a Lisp call or
@@ -2823,7 +2814,6 @@ void builtins_init(void)
 	defprim("VALUES", p_values, 0, -1);
 	defprim("VALUES-LIST", p_values_list, 1, 1);
 	defprim("IDENTITY", p_identity, 1, 1);
-	defprim("GET-INTERNAL-REAL-TIME", p_get_internal_real_time, 0, 0);
 	defprim("%NATIVE-EVAL", p_native_eval, 1, 1);
 	defprim("%APPLY-LISP", p_apply_lisp, 1, -1);
 	defprim("%NATIVES", p_natives, 1, 1);

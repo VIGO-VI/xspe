@@ -41,6 +41,113 @@
       +np-error-invalid-argument+
       (progn (mem-write 32 cc 0 :le) +np-error-signed-out+)))
 
+;;; Requests: ids #x20000001 + a slot, 32 at most (REQUEST_MAX); an id not live REQUEST_NOT_FOUND.
+;;; State callbacks (A): 8 at most (CALLBACK_MAX), each its id from 1; the same function twice
+;;; CALLBACK_ALREADY_REGISTERED. A new one is pending: the next sceNpCheckCallback calls it once with
+;;; (user, SIGNED_OUT, userdata); a reachability callback likewise with (user, UNAVAILABLE, userdata).
+;;; Premium: the user has none; a check is SIGNED_OUT, its result {authorized (bool), reserved[32]}
+;;; zeros; SceNpCheckPremiumParameter is {size (u64), userId, features (u64) at 16, reserved[32]}: 56
+;;; bytes. sceNpHasSignedUp: false (no PSN account on the console). [ANYPS5]
+;;; core/libs/prx/libSceNpManager/Export.cpp and [KYTYPS5] src/libs/network.cpp.
+
+(defconstant +np-error-callback-already-registered+ #x80550008)
+(defconstant +np-error-callback-not-registered+ #x80550009)
+(defconstant +np-error-invalid-size+ #x80550011)
+(defconstant +np-error-request-max+ #x80550013)
+(defconstant +np-error-request-not-found+ #x80550014)
+(defconstant +np-error-invalid-id+ #x80550015)
+(defconstant +np-error-callback-max+ #x8055001D)
+(defconstant +np-request-id+ #x20000001)
+(defconstant +np-requests+ 32)
+(defconstant +np-callbacks+ 8)
+
+(declaim (type (simple-array u64 (32)) *np-req*)
+         (type (simple-array u64 (8)) *np-cb* *np-cb-arg* *np-cb-pending*))
+(defparameter *np-req* (make-array 32 :element-type 'u64 :initial-element 0))          ; 1 live
+(defparameter *np-cb* (make-array 8 :element-type 'u64 :initial-element 0))            ; 0 free
+(defparameter *np-cb-arg* (make-array 8 :element-type 'u64 :initial-element 0))
+(defparameter *np-cb-pending* (make-array 8 :element-type 'u64 :initial-element 0))
+(defparameter *np-reach-cb* 0)
+(defparameter *np-reach-arg* 0)
+(defparameter *np-reach-pending* 0)
+(declaim (type u64 *np-reach-cb* *np-reach-arg* *np-reach-pending*))
+
+(defun np-req-of (id)
+  "request ID's slot, or +np-requests+ when it is not live"
+  (declare (type u64 id))
+  (let ((i (wrap 32 id)))
+    (if (and (>= i +np-request-id+) (< i (+ +np-request-id+ +np-requests+))
+             (= (aref *np-req* (- i +np-request-id+)) 1))
+        (- i +np-request-id+)
+        +np-requests+)))
+
+(defhle "libSceNpManager" "sceNpCreateRequest" ()
+  (let ((free +np-requests+))
+    (declare (type u64 free))
+    (dotimes (i +np-requests+) (when (and (= free +np-requests+) (= (aref *np-req* i) 0)) (setq free i)))
+    (if (= free +np-requests+)
+        +np-error-request-max+
+        (progn (setf (aref *np-req* free) 1) (+ +np-request-id+ free)))))
+(defhle "libSceNpManager" "sceNpDeleteRequest" (id)
+  (let ((r (np-req-of id)))
+    (cond ((or (= (wrap 32 id) 0) (logbitp 31 id)) +np-error-invalid-argument+)
+          ((= r +np-requests+) +np-error-request-not-found+)
+          (t (setf (aref *np-req* r) 0) 0))))
+
+;; (req *param *result)
+(defhle "libSceNpManager" "sceNpCheckPremium" (id param result)
+  (cond ((or (= param 0) (= result 0)) +np-error-invalid-argument+)
+        ((< (mem-read 64 param :le) 56) +np-error-invalid-size+)
+        ((= (np-req-of id) +np-requests+) +np-error-request-not-found+)
+        (t (guest-zero (wrap 32 result) 33) +np-error-signed-out+)))
+;; (*param): the use of a premium feature told to PSN: nothing to tell
+(defhle "libSceNpManager" "sceNpNotifyPremiumFeature" (param) 0)
+;; (callback userdata): no premium event ever comes
+(defhle "libSceNpManager" "sceNpRegisterPremiumEventCallback" (cb arg)
+  (if (= cb 0) +np-error-invalid-argument+ 0))
+(defhle "libSceNpManager" "sceNpUnregisterPremiumEventCallback" () 0)
+;; (user *bool)
+(defhle "libSceNpManager" "sceNpHasSignedUp" (user out)
+  (if (= out 0) +np-error-invalid-argument+ (progn (mem-write 8 out 0) 0)))
+
+;; (callback userdata) -> its id
+(defhle "libSceNpManager" "sceNpRegisterStateCallbackA" (cb arg)
+  (let ((free +np-callbacks+) (dup 0))
+    (declare (type u64 free dup))
+    (dotimes (i +np-callbacks+)
+      (when (and (/= cb 0) (= (aref *np-cb* i) cb)) (setq dup 1))
+      (when (and (= free +np-callbacks+) (= (aref *np-cb* i) 0)) (setq free i)))
+    (cond ((= cb 0) +np-error-invalid-argument+)
+          ((= dup 1) +np-error-callback-already-registered+)
+          ((= free +np-callbacks+) +np-error-callback-max+)
+          (t (setf (aref *np-cb* free) cb (aref *np-cb-arg* free) arg (aref *np-cb-pending* free) 1)
+             (+ free 1)))))
+(defhle "libSceNpManager" "sceNpUnregisterStateCallbackA" (id)
+  (let ((i (wrap 32 (- (wrap 32 id) 1))))
+    (declare (type u64 i))
+    (cond ((>= i +np-callbacks+) +np-error-invalid-id+)
+          ((= (aref *np-cb* i) 0) +np-error-callback-not-registered+)
+          (t (setf (aref *np-cb* i) 0 (aref *np-cb-arg* i) 0 (aref *np-cb-pending* i) 0) 0))))
+(defhle "libSceNpManager" "sceNpRegisterNpReachabilityStateCallback" (cb arg)
+  (cond ((= cb 0) +np-error-invalid-argument+)
+        ((/= *np-reach-cb* 0) +np-error-callback-already-registered+)
+        (t (setq *np-reach-cb* cb *np-reach-arg* arg *np-reach-pending* 1) 0)))
+(defhle "libSceNpManager" "sceNpUnregisterNpReachabilityStateCallback" ()
+  (if (= *np-reach-cb* 0)
+      +np-error-callback-not-registered+
+      (progn (setq *np-reach-cb* 0 *np-reach-arg* 0 *np-reach-pending* 0) 0)))
+
+;; the pending callbacks, each called once (the flag cleared first: a callback may register another)
+(defhle "libSceNpManager" "sceNpCheckCallback" ()
+  (dotimes (i +np-callbacks+)
+    (when (and (= (aref *np-cb-pending* i) 1) (/= (aref *np-cb* i) 0))
+      (setf (aref *np-cb-pending* i) 0)
+      (guest-call (aref *np-cb* i) +user-id+ +np-state-signed-out+ (aref *np-cb-arg* i))))
+  (when (and (= *np-reach-pending* 1) (/= *np-reach-cb* 0))
+    (setq *np-reach-pending* 0)
+    (guest-call *np-reach-cb* +user-id+ +np-reachability-unavailable+ *np-reach-arg*))
+  0)
+
 ;;; ---- libSceNpWebApi2 ----------------------------------------------------------------------------
 ;;; Library contexts from 1 (16 at most), user contexts from 1 (16), request ids from 1001 (64).
 ;;; SceNpWebApi2ResponseInformationOption {httpStatus s32, errorObject char* at 8, errorObjectSize at
@@ -61,6 +168,10 @@
 (defparameter *webapi2-lib-pool* (make-array 16 :element-type 'u64 :initial-element 0))   ; 0 free
 (defparameter *webapi2-user* (make-array 16 :element-type 'u64 :initial-element 0))       ; 0 free
 (defparameter *webapi2-req* (make-array 64 :element-type 'u64 :initial-element 0))        ; 0 free
+(defconstant +webapi2-error-invalid-handle+ #x8055340D)
+(defconstant +webapi2-handles+ 16)
+(declaim (type (simple-array u64 (16)) *webapi2-push-lib*))
+(defparameter *webapi2-push-lib* (make-array 16 :element-type 'u64 :initial-element 0))   ; its lib, 0 free
 
 (defun webapi2-lib-check (id)
   "0 when library context ID is there, else its error"
@@ -96,7 +207,13 @@
                (+ free 1)))))
 (defhle "libSceNpWebApi2" "sceNpWebApi2Terminate" (lib)
   (let ((e (webapi2-lib-check lib)))
-    (if (/= e 0) e (progn (setf (aref *webapi2-lib-pool* (- lib 1)) 0) 0))))
+    (if (/= e 0)
+        e
+        (progn (setf (aref *webapi2-lib-pool* (- lib 1)) 0)
+               ;; its push handles go with it
+               (dotimes (i +webapi2-handles+)
+                 (when (= (aref *webapi2-push-lib* i) (wrap 32 lib)) (setf (aref *webapi2-push-lib* i) 0)))
+               0))))
 ;; (libCtxId userId) -> a user context id
 (defhle "libSceNpWebApi2" "sceNpWebApi2CreateUserContext" (lib user)
   (let ((e (webapi2-lib-check lib)) (free (webapi2-free-slot *webapi2-user* +webapi2-users+)))
@@ -154,6 +271,63 @@
   (cond ((or (= name 0) (= value 0) (= size 0)) +webapi2-error-invalid-argument+)
         ((= (webapi2-req-of req) +webapi2-requests+) +webapi2-error-request-not-found+)
         (t (mem-write 8 value 0) 0)))
+
+;;; Push events: no event comes from PSN to a user signed out. Handles belong to a library context
+;;; (16 kept; another context's or a deleted one INVALID_HANDLE #x8055340D); filters and callbacks
+;;; get increasing ids from 1 and are dropped at their delete. A push context (SceNpWebApi2PushContextId,
+;;; char[37]) needs the user signed in: NOT_SIGNED_IN, the id left as it was. ([KYTYPS5]
+;;; src/libs/libNpWebApi2.cpp: the ids; [ANYPS5] core/libs/prx/libSceNpWebApi2/Export.cpp: the checks.)
+
+(defparameter *webapi2-push-ids* 0)
+(declaim (type u64 *webapi2-push-ids*))
+
+(defun webapi2-push-id ()
+  "the next filter or callback id, from 1"
+  (setq *webapi2-push-ids* (+ (wrap 31 *webapi2-push-ids*) 1))
+  *webapi2-push-ids*)
+
+(defun webapi2-handle-of (lib h)
+  "push handle H of library context LIB: its slot, or +webapi2-handles+"
+  (declare (type u64 lib h))
+  (let ((i (wrap 32 (- (wrap 32 h) 1))))
+    (declare (type u64 i))
+    (if (and (< i +webapi2-handles+) (/= (aref *webapi2-push-lib* i) 0) (= (aref *webapi2-push-lib* i) (wrap 32 lib)))
+        i
+        +webapi2-handles+)))
+
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventCreateHandle" (lib)
+  (let ((e (webapi2-lib-check lib)) (free +webapi2-handles+))
+    (declare (type u64 free))
+    (dotimes (i +webapi2-handles+)
+      (when (and (= free +webapi2-handles+) (= (aref *webapi2-push-lib* i) 0)) (setq free i)))
+    (cond ((/= e 0) e)
+          ((= free +webapi2-handles+) +webapi2-error-invalid-argument+)
+          (t (setf (aref *webapi2-push-lib* free) (wrap 32 lib)) (+ free 1)))))
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventDeleteHandle" (lib h)
+  (let ((e (webapi2-lib-check lib)) (i (webapi2-handle-of lib h)))
+    (cond ((/= e 0) e)
+          ((= i +webapi2-handles+) +webapi2-error-invalid-handle+)
+          (t (setf (aref *webapi2-push-lib* i) 0) 0))))
+;; (lib handle service-name service-label *filter-params count) -> a filter id
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventCreateFilter" (lib h name label params count)
+  (let ((e (webapi2-lib-check lib)))
+    (cond ((/= e 0) e)
+          ((= (webapi2-handle-of lib h) +webapi2-handles+) +webapi2-error-invalid-handle+)
+          (t (webapi2-push-id)))))
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventDeleteFilter" (lib filter) 0)
+;; (user-context filter callback arg) -> a callback id: never called
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventRegisterCallback" (uc filter cb arg)
+  (if (= cb 0) +webapi2-error-invalid-argument+ (webapi2-push-id)))
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventUnregisterCallback" (uc id) 0)
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventRegisterPushContextCallback" (uc filter cb arg)
+  (if (= cb 0) +webapi2-error-invalid-argument+ (webapi2-push-id)))
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventUnregisterPushContextCallback" (uc id) 0)
+;; (user-context *push-context-id)
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventCreatePushContext" (uc out)
+  (if (= out 0) +webapi2-error-invalid-argument+ +webapi2-error-not-signed-in+))
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventDeletePushContext" (uc id) 0)
+(defhle "libSceNpWebApi2" "sceNpWebApi2PushEventStartPushContextCallback" (uc id)
+  (if (= id 0) +webapi2-error-invalid-argument+ 0))
 
 ;;; ---- libSceRemoteplay ---------------------------------------------------------------------------
 

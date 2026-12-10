@@ -226,14 +226,15 @@ one front-end per pair:
   starts (`region-delta`, `region-adjacent-p`); one access inside another
   (`region-contains-p`); and "disjoint" as a test for the `:assume` of
   `prove-store-same` (`region-disjoint-test`, `region-given-test`). The
-  light tests are in C (`tools/ctil/src/region.c`, `%REGION-ALIAS`): the
+  light tests are the engine `regcore.lisp` ([ctil.md](ctil.md#engines)): the
   same affine base (the offsets decide, also when `poly.lisp` shows that
   two bases differ by a constant), two constant starts, the arcs of the
   starts from their ranges and known bits (`fuse-block-contracts`), and
   the known low bits of both starts. SAT gets only what they leave, and
   only when the caller asks (`:prove t`). `isel_region` checks each light
-  answer by SAT, and `ctil_region_test` checks the C against every input
-  that the facts allow, in spaces of 2^3 to 2^6 bytes;
+  answer by SAT, and `isel_regnative` checks each answer against every
+  input that the facts allow, in spaces of 2^3 to 2^6 bytes, and the
+  engine's C against its Lisp;
 * `verify.lisp`: what every pair checks its plans with: `prove-writes`,
   each write of a plan proved against the guest's at the width its place
   declares (DEFREGS, DEFCONTROL), the plan seen through its host's operand
@@ -259,13 +260,14 @@ one front-end per pair:
   (`fuse-cover`). Both can also price register pressure: given
   `(spill n1 n2 ...)`, the registers of each class that the block needs at
   once (a Sethi-Ullman count over the DAG, a lower bound for every order of
-  the block: `mca-live`, `ctil_fg_cover_live`), and for
+  the block: `mca-live`, and the cover's own count), and for
   each value past N registers a spill: two more uops and SPILL cycles. The
   price is never below the price with no registers, and one more register
   never makes it higher. The simulator is Common Lisp only; the cover is
-  C (`tools/ctil/src/fuse.c`, `%FUSE-COVER`). `isel_mcaregs` checks that a
-  block with spills costs more, and the cover's live count against
-  `fuse-lisp-cover-live`. An x86 form's class is
+  the engine `fusecore.lisp` ([ctil.md](ctil.md#engines); `isel_fusenative`
+  compares its C with its Lisp, and checks what it must answer).
+  `isel_mcaregs` checks that a block with spills costs more, and the
+  cover's live count against a Common Lisp reference. An x86 form's class is
   what its first written operand is (`x86-mca-result-class`: a general,
   an XMM or an opmask register); the x86-64 plans are priced with
   `*x86-plan-registers*`, the rec's scratch registers (8 general, 16 XMM,

@@ -254,8 +254,11 @@ definition, ctil lowers it into itself, and the evaluator runs that C in
 place of the Lisp. The engines are the e-graph's store
 (`src/isel/egcore.lisp`, which `src/isel/egraph.lisp` uses), the prover's
 and-inverter graph and CDCL solver (`src/isel/satcore.lisp`, which
-`src/isel/prove.lisp` uses) and the flat e-graph of equality saturation
-(`src/isel/fegcore.lisp`, which `src/isel/feg.lisp` uses). An engine keeps its state in one store
+`src/isel/prove.lisp` uses), the flat e-graph of equality saturation
+(`src/isel/fegcore.lisp`, which `src/isel/feg.lisp` uses), the fusion cover (`src/isel/fusecore.lisp`,
+which `src/isel/fuse.lisp`'s `fuse-cover` uses) and the light tests of
+disjoint regions (`src/isel/regcore.lisp`, which `src/isel/region.lisp`
+uses). An engine keeps its state in one store
 (`defstore`, `src/core/host.lisp`): a struct of counters and fixed-size
 typed arrays, whose capacities the engine's file gives.
 

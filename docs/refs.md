@@ -5368,6 +5368,17 @@ to FFmpeg's reading of the same streams (tests/media/fmt.c), which is how a tran
   doi:10.1016/0020-0190(93)90029-9 (DOI from memory, not checked). The
   restart intervals, 100 conflicts times the Luby sequence
   (src/isel/satcore.lisp).
+- **[SETHI70]** R. Sethi, J. D. Ullman. The generation of optimal code for
+  arithmetic expressions. *Journal of the ACM* 17(4):715–728, 1970.
+  doi:10.1145/321607.321620 (DOI from memory, not checked). The registers a
+  tree needs, its operands in the order of what they need
+  (src/isel/fusecore.lisp, src/isel/mca.lisp).
+- **[CONG94]** J. Cong, Y. Ding. FlowMap: an optimal technology mapping
+  algorithm for delay optimization in lookup-table based FPGA designs. *IEEE
+  Transactions on Computer-Aided Design of Integrated Circuits and Systems*
+  13(1):1–12, 1994. doi:10.1109/43.273754 (DOI from memory, not checked).
+  K-feasible cuts: the cones of K inputs that one K-input LUT computes
+  (src/isel/fusecore.lisp).
 - **[ERH94]** Ana M. Erosa and Laurie J. Hendren. "Taming Control Flow: A
   Structured Approach to Eliminating Goto Statements", Proceedings of the
   1994 International Conference on Computer Languages (ICCL '94), IEEE

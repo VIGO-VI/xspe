@@ -37,6 +37,8 @@ if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     # the system service: the running application, launch utilities, PS button, browser, codecs,
     # application messages, USB storage with no device (sysserv.lisp)
     xspe_lower_run(ps5_sysserv sysserv NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/sysserv.lisp)
+    # the controller: information, types, handle checks, unreported values, update checks, VR (pad.lisp)
+    xspe_lower_run(ps5_pad pad NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/pad.lisp)
     set_tests_properties(ps5_savedata PROPERTIES ENVIRONMENT "${XSPE_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/savedata")
 endif()
 # a game's file found whatever the case of its name (appfold.lisp), in a folder made here

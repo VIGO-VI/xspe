@@ -1,0 +1,33 @@
+controller type, not initialized 80920005
+internal data, not initialized 80920005
+  sticks 80808080
+  orientation w 3F800000
+  acceleration y 3F800000
+init 0
+info 0
+  bytes 0-7 301000000000104
+  bytes 8-15 F40151378CDC02
+controller type of handle 2 80920003
+controller type 0
+  is 2
+bus type 0
+  is 2
+audio path 5 80920001
+audio path 4 0
+valid handle, standard 1
+valid handle, special 0
+read 65 samples 80920001
+bluetooth address 80920007
+motion timer unit 80920007
+  is 0
+internal data of port 4 80920001
+update data of #x4000 bytes 80920001
+reset light bars of port type 3 80920001
+particular mode 0
+set it 0
+particular mode 1
+clear 4 bytes 0
+  left FFFFFFFF00000000
+vr read state of 1 80920003
+vr vibration mode 6 80920001
+vr vibration mode 1 80920003

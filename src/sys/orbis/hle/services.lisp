@@ -1,17 +1,16 @@
 ;;;; services.lisp - the system services a game initializes: app content, dialogs, system
-;;;; modules, notifications, the input method, the disc map, pads, audio out, signals,
+;;;; modules, notifications, the input method, the disc map, the mouse, audio out, signals,
 ;;;; exception handlers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; What a game asks of the system at start-up before it draws (its user:
 ;;;; user.lisp): every system module "loaded" (the HLE is the
 ;;;; module), no add-on content, no system dialogs, the system UI never over
-;;;; the game. Pads come from the host (lib/hosts.lisp: host-pad-state,
-;;;; host-pad-axes); audio out paces its caller as the device would (a port's
+;;;; the game (pads: pad.lisp). Audio out paces its caller as the device would (a port's
 ;;;; output call returns when its previous buffer has played) and plays
 ;;;; nothing yet. Names, NIDs, arguments, structures and error codes as
 ;;;; shadPS4's src/core/libraries (app_content, sysmodule,
-;;;; ime, disc_map, pad, audio/audioout, ajm) declare them
+;;;; ime, disc_map, audio/audioout, ajm) declare them
 ;;;; [SHADPS4]; signals as FreeBSD's (sys/signal.h).
 
 (in-package :sys.orbis)
@@ -194,99 +193,7 @@
 (defhle "libkernel" "_sceKernelRtldSetApplicationHeapAPI" (api) 0)
 (defhle "libkernel" "sceLibcHeapGetTraceInfo" (info) 0)
 
-;;; ---- pads (libScePad) --------------------------------------------------------------------------------
-;;; OrbisPadData (120 bytes): buttons u32 at 0, left stick x y at 4, right at 6, L2 R2 at 8, the
-;;; orientation quaternion at 12 (w = 1.0 at 24), acceleration at 28, angular velocity at 40, touch data
-;;; at 52, connected at 76, timestamp at 80, the extension unit at 88, connected count at 104. The
-;;; host's buttons (hosts.lisp: the DualShock's order, as the PS3's) are the PS4's bit for bit from L3
-;;; to Square (bit 1..15); select is the touch pad's click
-
-(defconstant +pad-handle+ 1)
-(defconstant +pad-data-size+ 120)
-
-(defun pad-buttons (s)
-  (declare (type u64 s))
-  (logior (logand s #xFFFE) (if (logbitp 0 s) #x100000 0)))
-
-(defun pad-fill (out)
-  (declare (type u64 out))
-  (let ((s (host-pad-state 0)) (axes (host-pad-axes 0)))
-    (dotimes (i 15) (mem-write 64 (+ out (* 8 i)) 0 :le))
-    (mem-write 32 out (pad-buttons s) :le)
-    ;; axes: right x, right y, left x, left y from the top byte
-    (mem-write 8 (+ out 4) (ldb (byte 8 8) axes)) (mem-write 8 (+ out 5) (ldb (byte 8 0) axes))
-    (mem-write 8 (+ out 6) (ldb (byte 8 24) axes)) (mem-write 8 (+ out 7) (ldb (byte 8 16) axes))
-    (mem-write 8 (+ out 8) (if (logbitp 8 s) 255 0)) (mem-write 8 (+ out 9) (if (logbitp 9 s) 255 0))
-    (mem-write 32 (+ out 24) #x3F800000 :le)
-    (mem-write 8 (+ out 76) (if (logbitp 32 s) 1 0))
-    (mem-write 64 (+ out 80) (guest-usec) :le)
-    (mem-write 8 (+ out 104) 1)
-    nil))
-
-(defhle "libScePad" "scePadInit" () 0)
-(defhle "libScePad" "scePadOpen" (user type index param) +pad-handle+)
-(defhle "libScePad" "scePadOpenExt" (user type index param) +pad-handle+)
-(defhle "libScePad" "scePadGetHandle" (user type index) +pad-handle+)
-(defhle "libScePad" "scePadClose" (handle) 0)
-(defhle "libScePad" "scePadReadState" (handle out) (pad-fill out) 0)
-;; scePadRead: up to NUM samples, the newest; one here
-(defhle "libScePad" "scePadRead" (handle out num) (if (= num 0) 0 (progn (pad-fill out) 1)))
-(defhle "libScePad" "scePadSetMotionSensorState" (handle on) 0)
-(defhle "libScePad" "scePadSetLightBar" (handle color) 0)
-(defhle "libScePad" "scePadResetLightBar" (handle) 0)
-(defhle "libScePad" "scePadSetVibration" (handle param) 0)
-(defhle "libScePad" "scePadResetOrientation" (handle) 0)
-(defhle "libScePad" "scePadSetTiltCorrectionState" (handle on) 0)
-(defhle "libScePad" "scePadSetAngularVelocityDeadbandState" (handle on) 0)
-;; The DualSense's adaptive triggers and vibration mode are taken (no host effect yet) and no trigger
-;; effect ever runs: its state (ScePadTriggerEffectState: two s32, L2 then R2) is 0, off; the pad is
-;; the console's own, not a remote play one (bool). Checks and codes as [KYTYPS5] src/libs/controller.cpp
-;; and libPad.cpp (PadCheckHandle: the open handle; the trigger effect parameter, 120 bytes, not read)
-(defconstant +pad-error-invalid-arg+ #x80920001)
-(defconstant +pad-error-invalid-handle+ #x80920003)
-(defmacro define-pad-call (name params &body body)
-  `(defhle "libScePad" ,name (handle ,@params)
-     (cond ((/= (wrap 32 handle) +pad-handle+) +pad-error-invalid-handle+)
-           ,@body)))
-(define-pad-call "scePadSetTriggerEffect" (param)
-  ((= param 0) +pad-error-invalid-arg+)
-  (t 0))
-(define-pad-call "scePadSetVibrationMode" (mode)
-  (t 0))
-(define-pad-call "scePadGetTriggerEffectState" (info)
-  ((= info 0) +pad-error-invalid-arg+)
-  (t (mem-write 64 info 0 :le) 0))
-(define-pad-call "scePadIsRemoteController" (out)
-  ((= out 0) +pad-error-invalid-arg+)
-  (t (mem-write 8 out 0) 0))
-;; OrbisPadControllerInformation: touch pad 1920x943 (pixel density 44.86 dots/mm), connection type 0
-;; (local), one connection, connected, device class 0 (standard), dead zones 13
-(defhle "libScePad" "scePadGetControllerInformation" (handle out)
-  (dotimes (i 4) (mem-write 64 (+ out (* 8 i)) 0 :le))
-  (mem-write 32 out #x42337AE1 :le)            ; 44.86f
-  (mem-write 16 (+ out 4) 1920 :le) (mem-write 16 (+ out 6) 943 :le)
-  (mem-write 8 (+ out 8) 0) (mem-write 8 (+ out 9) 1) (mem-write 8 (+ out 10) 1)
-  (mem-write 8 (+ out 11) 13) (mem-write 8 (+ out 12) 13)
-  0)
-
-;; The PS5's device classes (KytyPS5's libPad.cpp [KYTYPS5]): the extended information (20 bytes) all
-;; zero, a standard pad; the class data (24 bytes) of a pad's data: class 0 (standard), valid when it
-;; is connected (76); a payload of its own (its length at 107, the bytes at 108) is class -1 with
-;; up to 12 of them (length at 8, bytes at 12)
-(defhle "libScePad" "scePadDeviceClassGetExtendedInformation" (handle info)
-  (if (= info 0)
-      #x80920001
-      (progn (dotimes (i 5) (mem-write 32 (+ info (* 4 i)) 0 :le)) 0)))
-(defhle "libScePad" "scePadDeviceClassParseData" (handle data cd)
-  (if (or (= data 0) (= cd 0))
-      #x80920001
-      (let ((n (min 12 (mem-read 8 (+ data 107)))))
-        (dotimes (i 3) (mem-write 64 (+ cd (* 8 i)) 0 :le))
-        (mem-write 8 (+ cd 4) (mem-read 8 (+ data 76)))
-        (when (> n 0)
-          (mem-write 32 cd #xFFFFFFFF :le) (mem-write 8 (+ cd 8) n)
-          (dotimes (i n) (mem-write 8 (+ cd 12 i) (mem-read 8 (+ data 108 i)))))
-        0)))
+;;; ---- the mouse and the motion controller ------------------------------------------------------------
 
 ;; the mouse (libSceMouse, KytyPS5's): one, never moved; a read gives no samples
 (defhle "libSceMouse" "sceMouseInit" () 0)

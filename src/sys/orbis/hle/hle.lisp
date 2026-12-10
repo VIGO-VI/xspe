@@ -18,7 +18,8 @@
 ;;;;
 ;;;; The machine's last file calls (define-orbis-dispatch) when every
 ;;;; defhle is loaded: hle-resolve (NID -> index, for link.lisp), hle-call
-;;;; (index -> run it), hle-name (index -> print its name), the call counts.
+;;;; (index -> run it), hle-name (index -> print its name), the call counts,
+;;;; all sized from the number of functions defined.
 ;;;; NIDs and names as shadPS4's src/core/libraries declare them [SHADPS4].
 
 (in-package :sys.orbis)
@@ -100,32 +101,52 @@
        nil)))
 
 ;;; ---- the dispatch, generated once every defhle is loaded -------------------------------------
+;;; Sized from the functions defined: HLE-FUNCTION-COUNT of them, at most +hle-max+ (the thunks' room:
+;;; link.lisp's +unk-thunks+ is #x80000 bytes of 16-byte thunks from +thunk-base+). A NID is found by a
+;;; binary search of the NIDs sorted (no switch of thousands of 64-bit cases); a defhle-todo has no
+;;; case of its own in hle-call: a table says which are, and one path logs its name once and returns 0.
 
-(declaim (type (simple-array u64 (4096)) *hle-calls*))
-(defparameter *hle-calls* (make-array 4096 :element-type 'u64 :initial-element 0))
-(declaim (type (simple-array u64 (4096)) *hle-obj-addr*))
-(defparameter *hle-obj-addr* (make-array 4096 :element-type 'u64 :initial-element 0))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defconstant +hle-max+ 32768))
+
 (declaim (type u8 *hle-log*))
 (defparameter *hle-log* 0)       ; 1: every HLE call
 
-
 (defmacro define-orbis-dispatch ()
-  (let ((defs (hle-def-list)))
-    (when (> (length defs) 4096) (error "more than 4096 HLE functions"))
+  (let* ((defs (hle-def-list)) (n (max 1 (length defs)))
+         (sorted (sort (copy-list defs) #'< :key #'hd-nid))
+         (bodies (remove-if #'hd-todo defs)))
+    (when (> (length defs) +hle-max+)
+      (error "~D HLE functions: more than the ~D thunks (link.lisp's +unk-thunks+)" (length defs) +hle-max+))
     `(progn
        (defconstant hle-function-count ,(length defs))
+       (declaim (type (simple-array u64 (,n)) *hle-calls* *hle-obj-addr* *hle-nid-sorted*)
+                (type (simple-array u32 (,n)) *hle-nid-index*) (type (simple-array u8 (,n)) *hle-todo*))
+       (defparameter *hle-calls* (make-array ,n :element-type 'u64 :initial-element 0))
+       (defparameter *hle-obj-addr* (make-array ,n :element-type 'u64 :initial-element 0))
+       ;; the NIDs in ascending order, each with its function's index
+       (defparameter *hle-nid-sorted*
+         (make-array ,n :element-type 'u64 :initial-contents ',(or (mapcar #'hd-nid sorted) '(0))))
+       (defparameter *hle-nid-index*
+         (make-array ,n :element-type 'u32 :initial-contents ',(or (mapcar #'hd-index sorted) '(0))))
+       ;; 1: a defhle-todo
+       (defparameter *hle-todo*
+         (make-array ,n :element-type 'u8 :initial-contents ',(or (mapcar (lambda (d) (if (hd-todo d) 1 0)) defs) '(0))))
        (defun hle-resolve (lib nid)
          (declare (type u64 lib nid) (ignorable lib))
-         (case nid
-           ,@(mapcar (lambda (d) `(,(hd-nid d) ,(hd-index d))) defs)
-           (otherwise -1)))
+         (let ((lo 0) (hi hle-function-count) (r -1))
+           (declare (type u32 lo hi) (type (signed-byte 32) r))
+           (loop while (< lo hi)
+                 do (let* ((mid (floor (+ lo hi) 2)) (x (aref *hle-nid-sorted* mid)))
+                      (cond ((= x nid) (setq r (aref *hle-nid-index* mid) lo hi))
+                            ((< x nid) (setq lo (+ mid 1)))
+                            (t (setq hi mid)))))
+           r))
        (defun hle-todo-p (index)
          (declare (type u32 index))
-         (case index
-           ,@(mapcar (lambda (d) `(,(hd-index d) t)) (remove-if-not #'hd-todo defs))
-           (otherwise nil)))
+         (and (< index hle-function-count) (= (aref *hle-todo* index) 1)))
        (defun hle-objects-reset ()
-         (dotimes (i 4096) (setf (aref *hle-obj-addr* i) 0))
+         (dotimes (i ,n) (setf (aref *hle-obj-addr* i) 0))
          nil)
        (defun hle-object-addr (index)
          (declare (type u32 index))
@@ -148,9 +169,17 @@
                      defs)
            (otherwise (host-write-string "?")))
          nil)
+       ;; a defhle-todo called: its name said at its first call, 0 its result
+       (defun hle-todo-call (cpu index)
+         (declare (type isa.x86:x86 cpu) (type u32 index))
+         (setq *hle-todo-calls* (+ *hle-todo-calls* 1))
+         (when (and (= (aref *hle-calls* index) 1) (>= *fmt-verbose* 1))
+           (host-write-string "hle: TODO ") (hle-name index) (host-newline))
+         (setf (aref (isa.x86:x86-gprs cpu) 0) 0)
+         nil)
        (defun hle-call (cpu index)
          (declare (type isa.x86:x86 cpu) (type u32 index))
-         (when (< index 4096) (setf (aref *hle-calls* index) (wrap 64 (+ (aref *hle-calls* index) 1))))
+         (when (< index hle-function-count) (setf (aref *hle-calls* index) (wrap 64 (+ (aref *hle-calls* index) 1))))
          (when (or (= *hle-log* 1) (>= *fmt-verbose* 3))
            (host-write-string "hle: ") (hle-name index) (host-write-string " (")
            (host-write-hex (hle-arg 0) 1) (host-write-string ", ") (host-write-hex (hle-arg 1) 1)
@@ -167,26 +196,23 @@
            (host-newline))
          ;; a call made again after its wait timed out spends the flag (thread.lisp)
          (let ((seq (thread-wait-seq)) (th *cur-thread*))
-           (case index
-             ,@(mapcar (lambda (d)
-                         `(,(hd-index d)
-                           ,(cond ((hd-init d) `(say 1 ,(format nil "hle: ~A::~A is data, called" (hd-lib d) (hd-name d))))
-                                  (t (if (hd-todo d)
-                                `(progn (setq *hle-todo-calls* (+ *hle-todo-calls* 1))
-                                        (when (= (aref *hle-calls* ,(hd-index d)) 1)
-                                          (say 1 ,(format nil "hle: TODO ~A::~A" (hd-lib d) (hd-name d))))
-                                        (setf (aref (isa.x86:x86-gprs cpu) 0) 0))
-                                `(,(hd-sym d) cpu))))))
-                       defs)
-             (otherwise nil))
+           (if (hle-todo-p index)
+               (hle-todo-call cpu index)
+               (case index
+                 ,@(mapcar (lambda (d)
+                             `(,(hd-index d)
+                               ,(if (hd-init d)
+                                    `(say 1 ,(format nil "hle: ~A::~A is data, called" (hd-lib d) (hd-name d)))
+                                    `(,(hd-sym d) cpu))))
+                           bodies)
+                 (otherwise nil)))
            (thread-call-done seq th))
          nil)
        (defun hle-write-calls ()
-         ,@(mapcar (lambda (d)
-                     `(let ((n (aref *hle-calls* ,(hd-index d))))
-                        (when (> n 0)
-                          (say 0 "calls " (udec n) ,(format nil " ~A::~A" (hd-lib d) (hd-name d))))))
-                   defs)
+         (dotimes (i hle-function-count)
+           (let ((n (aref *hle-calls* i)))
+             (when (> n 0)
+               (say-on 0 "calls " (udec n) " ") (hle-name i) (host-newline))))
          nil))))
 
 ;; the executable's exit function (boot.lisp's hook)

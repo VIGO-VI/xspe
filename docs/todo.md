@@ -161,22 +161,68 @@ frame end to show 16.6 to 1.7 ms (sw) and 15.0 to 3.0 ms (vk).
 
 ## PS5
 
-The Unity game (CRYMELIGHT) loads 2381 files and runs 1500 frames, all black. File reads stop near frame 270
-while the main loop keeps flipping; the game prints "Error initializing UnityScriptLoader :
-System.NullReferenceException".
+The Unity game (CRYMELIGHT, /tank/ps5/PPSA37954-app) loads, runs 1500 frames and shows nothing (all black); it
+prints "Error initializing UnityScriptLoader : System.NullReferenceException". Every function the game and its
+plugins (Media/Plugins/*.prx) import has an HLE since the stub work of 2026-12-10 (two rounds: 320 imports of the
+eboot and sce_module, 311 of the plugins); the run after it has not been made yet.
 
-1. **Init calls that return 0 without filling their outputs:** every import the game has now has an HLE
-   (the PS5 stub work of 2026-12-10). sceNpEntitlementAccess and sceNpCheckCallback were named here and
-   are not among the imports; check them on the next run, then rerun to find what the loader waits for.
-2. **Storage images in compute** are refused; one dispatch the game makes needs them. Proposal: next after 1.
-3. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
+1. **The rest of every game-facing library** (user's decision, 2026-12-10). Every function of the PS5's
+   game-facing libraries (a list of 170: kernel, Agc, VideoOut, audio, pad, user and system services, save data,
+   network, HTTP, PSN, dialogs, fonts, camera, VR, ...) gets an HLE: real behaviour for each function KytyPS5 or
+   AnyPS5 implements (about 7,800), `defhle-todo` (logged, returns 0) for those with no known behaviour (AnyPS5
+   only says NotImplemented, or the name is unknown: about 2,700). The NIDs are src/sys/orbis/gen/nids.lisp.
+   Tools (outside the repository, on fbsd-srv): ~/.cache/ps5-stubs/BATCH.md (the brief), gamelibs.txt (the
+   list), gfclass.txt (each missing function's class), remain.py BUILD LIB... (what is left of a library in a
+   build's kit.c), batches.txt (the order). Being done (2026-12-10): libkernel, libScePosix, libSceNet*,
+   libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2; libSceAgc,
+   libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr. Not taken:
+   libSceLibcInternal (~1,180), libSceUserService, libSceSystemService, libScePad, libSceSaveData*,
+   libSceAppContent, libSceIme, libSceCommonDialog, libSceJson/Json2, every libSceNp* not above, libSceFont*,
+   libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
+   The HLE table's limit of 4096 functions (hle.lisp) is being raised to at least 16384 first.
+2. **Rerun the game** once 1 is done, and find what the loader waits for (the NullReferenceException).
+3. **Simplifications made by the stub work** (each conservative; revisit when a game needs more):
+   - Audio is paced but mute everywhere (AudioOut, AudioOut2 `ao2-host-grain`, AudioIn gives silence); Ajm,
+     Audiodec and Acm decode or compute nothing (silence of the right size; AAC too, which KytyPS5 decodes).
+     The ATRAC9 configuration bits and sample-rate table are from memory, *unverified*.
+   - AvPlayer's movie ends at once (stream sizes 1920x1080 30 fps, stereo 48 kHz chosen, *unverified*);
+     Videodec2 gives no picture.
+   - Network and PSN: offline, signed out. No DNS (names give RESOLVER_ENOHOST), Http2 sends give TIMEOUT,
+     NetCtl link down, NpWebApi2 NOT_SIGNED_IN, entitlements: the full game and no add-ons, the commerce
+     dialog cancelled, UDS events dropped but `_UnlockTrophy`. No IPv6 socket (EAFNOSUPPORT). Epoll ADD of a
+     held entry gives EEXIST (AnyPS5: EADDRINUSE).
+   - Trophies unlock for the run only (not saved); the .ucp package is read without decryption.
+   - libSceJson2 always allocates from the libc heap; the game's MemAllocator / Initializer allocator is
+     recorded but never called (the HLE cannot call guest code yet). referArray/referObject on another type
+     log instead of throwing.
+   - Content export never calls the guest's data callback (nothing exported); content search finds nothing.
+   - Save data: only user 1; a transferring mount is not read-only; mtime is the guest clock; no icon kept;
+     deleting a missing directory gives NOT_FOUND (KytyPS5: 0).
+   - Dialogs finish at once (message: button 1; text input, sign-in, VR setup, player invitation: cancelled;
+     web browser: closed). AnyPS5 answers the player invitation with OK.
+   - VideoOut reports a 1080p SDR 59.94 Hz output and refuses the headset modes (KytyPS5: 4K); no OutputMode
+     event is queued.
+   - Ampr: only the counters' set operation; WaitOnCounter never waits; the FromCounterPair layout is
+     *unverified*; more than 64 command buffers with gather state reuse slot 0.
+   - libSceAgcDriver's RegisterResource/RegisterOwner refuse (0x8A6C9018) as a retail console does;
+     AcbWaitUntilSafeForRendering is a NOP; GDS and register-space DMA are refused by the command processor;
+     the presenter ignores instance counts and a non-indexed draw's first vertex. SET_BASE keeps one base for
+     draws and dispatches (two bases by shader type, *unverified*, not modelled).
+   - libScePsml answers NOT_TRINITY_MODE (a base PS5): the upscaler never runs.
+   - Kernel: chmod/utimes keep no mode or times; sceKernelMlock does nothing; StopUnloadModule does not run the
+     module's stop function; QueryMemoryProtection reads module info, not page protection; time zones: UTC.
+   - SystemServiceLoadExec stops the run instead of starting the other program.
+4. **Storage images in compute** are refused; one dispatch the game makes needs them.
+5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.
-4. **One direct memory mapped at two addresses** is not modelled (logged at --log 1; not seen). Proposal: wait
+6. **One direct memory mapped at two addresses** is not modelled (logged at --log 1; not seen). Proposal: wait
    for a game that needs it.
-5. **PCMPESTRI/M with VEX.W1 read RAX and RDX like REX.W:** unverified on hardware. Proposal: keep until a
+7. **PCMPESTRI/M with VEX.W1 read RAX and RDX like REX.W:** unverified on hardware. Proposal: keep until a
    hardware check.
-6. **Failing tests not caused by this work:** ps4_draw ("fmt 110592"), x86_enc and x86_semall fail on main too.
-   The kernel's direct-memory change has no test (sys.orbis has no kernel tests).
+8. **Failing tests not caused by this work:** ps4_draw ("fmt 110592", its pixels match), x86_enc and
+   x86_semall fail on main too. sys.orbis has no kernel tests.
+9. **The AnyPS5 commit pinned in docs/refs.md** (18913472...) is not in the local checkout (4c882c3a, which
+   the new lines cite): update the pin.
 
 ## grv on i915
 

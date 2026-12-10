@@ -259,10 +259,13 @@ one front-end per pair:
   (`fuse-cover`). Both can also price register pressure: given
   `(spill n1 n2 ...)`, the registers of each class that the block needs at
   once (a Sethi-Ullman count over the DAG, a lower bound for every order of
-  the block: `mca-live`, `ctil_mca_live`, `ctil_fg_cover_live`), and for
+  the block: `mca-live`, `ctil_fg_cover_live`), and for
   each value past N registers a spill: two more uops and SPILL cycles. The
   price is never below the price with no registers, and one more register
-  never makes it higher (`ctil_mcaregs_test`). An x86 form's class is
+  never makes it higher. The simulator is Common Lisp only; the cover is
+  C (`tools/ctil/src/fuse.c`, `%FUSE-COVER`). `isel_mcaregs` checks that a
+  block with spills costs more, and the cover's live count against
+  `fuse-lisp-cover-live`. An x86 form's class is
   what its first written operand is (`x86-mca-result-class`: a general,
   an XMM or an opmask register); the x86-64 plans are priced with
   `*x86-plan-registers*`, the rec's scratch registers (8 general, 16 XMM,

@@ -5813,6 +5813,11 @@ code is never translated or copied. Cite the file and the commit.
   for src/sys/orbis/hle (json.lisp): sce::Json's classes, their sizes,
   offsets and value types, getters' defaults, the parser's and
   serializer's rules and error codes (`core/libs/prx/libSceJson2`).
+  At the same commit for services.lisp and dialog.lisp: the user's settings
+  (`libSceUserService`), add-on and temporary data (`libSceAppContent`),
+  the system service's calls (`libSceSystemService`), the message and web
+  browser dialogs' statuses and results (`libSceMsgDialog.native`,
+  `libSceWebBrowserDialog`), each its `Export.cpp`.
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -5886,6 +5891,18 @@ code is never translated or copied. Cite the file and the commit.
   the libraries' functions (`src/libs/*.cpp`, LIB_FUNC).
   For src/sys/orbis/hle (json.lisp): sce::Json's Value layout and value
   types (`src/libs/libJson2.cpp`).
+  For src/sys/orbis/hle (services.lisp, savedata.lisp, dialog.lisp) and
+  src/sys/ps5/hle (videoout.lisp): the user's accessibility settings, age
+  level and game presets (`src/libs/libUserService.cpp`); add-on and
+  temporary data (`src/libs/libAppContent.cpp`); the system service's
+  notice, player dialog and HDR luminance (`src/libs/libSystemService.cpp`);
+  the keyboard's resource ids and info (`src/libs/ime.cpp`); the text input
+  dialog (`src/libs/imeDialog.cpp`, `imeDialog.h`); the message dialog's
+  parameter (`src/libs/dialog.cpp`); trigger effects, vibration mode and
+  remote play (`src/libs/controller.cpp`, `libPad.cpp`); save data memory's
+  structures, limits and checks (`src/libs/libSaveData.cpp`); the output
+  status, output modes and buffer attribute change
+  (`src/graphics/presentation/videoOut.cpp`).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc

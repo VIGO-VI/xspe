@@ -166,9 +166,11 @@ while the main loop keeps flipping; the game prints "Error initializing UnityScr
 System.NullReferenceException".
 
 1. **HLE for the init calls that return 0 without filling their outputs.** sceAudioOut2Initialize and
-   ContextQueryMemory, sceNpEntitlementAccess, sceUserServiceGet*, then sceNpCheckCallback, sceNpGetState and
-   AccountId, sceVideoOutGetOutputStatus and ConfigureOutput, sceImeKeyboardGetInfo, sceSslInit, sceHttp2Init,
-   sceNpWebApi2Initialize, sce::Json (42 unknown NIDs). Proposed next, then rerun to find what the loader waits for.
+   ContextQueryMemory, sceNpEntitlementAccess, then sceNpCheckCallback, sceNpGetState and AccountId, sceSslInit,
+   sceHttp2Init, sceNpWebApi2Initialize. Proposed next, then rerun to find what the loader waits for.
+   "/temp0" (sceAppContentTemporaryDataMount2's mount point) is not routed by kernel.lisp's file calls yet
+   (its mounts are "/savedataN" and "/data"); proposal: a host directory ps5/temp0 below the fs root, cleared
+   at each run.
 2. **Storage images in compute** are refused; one dispatch the game makes needs them. Proposal: next after 1.
 3. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

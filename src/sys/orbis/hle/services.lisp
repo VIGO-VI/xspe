@@ -50,6 +50,34 @@
   (cond ((= out 0) #x80960005)          ; SCE_USER_SERVICE_ERROR_INVALID_ARGUMENT
         ((/= user +user-id+) #x80960009)  ; _NOT_LOGGED_IN
         (t (mem-write 32 out 0 :le) 0)))
+;; The user's settings: the accessibility ones a game reads (u32 each: chat transcription off, the
+;; press-and-hold delay 0 (normal), trigger effects on, vibration on, zoom off, zoom following the
+;; focus on), the age level (#xFFFFFFFF: no restriction) and the game presets (SceUserServiceGamePresets,
+;; 40 bytes: its size u64 at 0, then difficulty, priority, four view inversions, subtitles and audio
+;; language, u32 each, all 0), as [ANYPS5] core/libs/prx/libSceUserService/Export.cpp and [KYTYPS5]
+;; src/libs/libUserService.cpp answer them
+(defconstant +user-error-invalid-argument+ #x80960005)
+(defconstant +user-error-not-logged-in+ #x80960009)
+(defmacro define-user-setting (name value)
+  `(defhle "libSceUserService" ,name (user out)
+     (cond ((/= (wrap 32 user) +user-id+) +user-error-not-logged-in+)
+           ((= out 0) +user-error-invalid-argument+)
+           (t (mem-write 32 out ,value :le) 0))))
+(define-user-setting "sceUserServiceGetAccessibilityChatTranscription" 0)
+(define-user-setting "sceUserServiceGetAccessibilityPressAndHoldDelay" 0)
+(define-user-setting "sceUserServiceGetAccessibilityTriggerEffect" 1)
+(define-user-setting "sceUserServiceGetAccessibilityVibration" 1)
+(define-user-setting "sceUserServiceGetAccessibilityZoomEnabled" 0)
+(define-user-setting "sceUserServiceGetAccessibilityZoomFollowFocus" 1)
+(define-user-setting "sceUserServiceGetAgeLevel" #xFFFFFFFF)
+;; the presets: the size the game set (40 when 0 or more) cleared, then 40 as the size
+(defhle "libSceUserService" "sceUserServiceGetGamePresets" (user presets)
+  (cond ((= presets 0) +user-error-invalid-argument+)
+        ((/= (wrap 32 user) +user-id+) +user-error-not-logged-in+)
+        (t (let ((n (mem-read 64 presets :le)))
+             (guest-zero (wrap 32 presets) (if (or (= n 0) (> n 40)) 40 n))
+             (mem-write 64 presets 40 :le)
+             0))))
 
 ;;; ---- app content, dialogs, system modules ----------------------------------------------------------
 
@@ -61,6 +89,50 @@
 (defhle "libSceAppContent" "sceAppContentGetAddcontInfoList" (label list n hit)
   (when (/= hit 0) (mem-write 32 hit 0 :le))
   0)
+;; Add-on content: there is none, so none mounts (the mount point, 16 bytes, cleared) and none is
+;; mounted. Download data: no quota declared, so 0 KiB free in "/download0".."/download2". Temporary
+;; data: "/temp0", one mount (BUSY a second time), with 1 GiB free (KytyPS5's answer when the host's
+;; is not known). Arguments, mount points and error codes as [ANYPS5] core/libs/prx/libSceAppContent/
+;; Export.cpp and [KYTYPS5] src/libs/libAppContent.cpp. The kernel's file calls do not reach "/temp0"
+;; yet (kernel.lisp's mounts are "/savedataN" and "/data")
+(defconstant +ac-error-parameter+ #x80D90002)
+(defconstant +ac-error-busy+ #x80D90003)
+(defconstant +ac-error-not-mounted+ #x80D90004)
+(defconstant +ac-error-not-found+ #x80D90005)
+(declaim (type u32 *ac-temp-mounted*))
+(defparameter *ac-temp-mounted* 0)
+
+(defhle "libSceAppContent" "sceAppContentAddcontMount" (service label mp)
+  (cond ((or (= mp 0) (= label 0)) +ac-error-parameter+)
+        (t (guest-zero (wrap 32 mp) 16) +ac-error-not-found+)))
+(defhle "libSceAppContent" "sceAppContentAddcontUnmount" (mp)
+  (if (= mp 0) +ac-error-parameter+ +ac-error-not-found+))
+(defhle "libSceAppContent" "sceAppContentDownloadDataGetAvailableSpaceKb" (mp out)
+  (cond ((or (= mp 0) (= out 0)) +ac-error-parameter+)
+        ((not (and (bytes= mp "/download") (>= (mem-read 8 (+ mp 9)) 48) (<= (mem-read 8 (+ mp 9)) 50)
+                   (= (mem-read 8 (+ mp 10)) 0)))
+         +ac-error-not-mounted+)
+        (t (mem-write 64 out 0 :le) 0)))
+(defun ac-temp-p (mp)
+  "is the mount point at MP \"/temp0\", mounted?"
+  (declare (type u64 mp))
+  (and (= *ac-temp-mounted* 1) (bytes= mp "/temp0") (= (mem-read 8 (+ mp 6)) 0)))
+;; (option mount-point): option 1 formats it (clears it) as it mounts
+(defhle "libSceAppContent" "sceAppContentTemporaryDataMount2" (option mp)
+  (cond ((or (= mp 0) (> (wrap 32 option) 1)) +ac-error-parameter+)
+        ((= *ac-temp-mounted* 1) +ac-error-busy+)
+        (t (guest-zero (wrap 32 mp) 16)
+           (put-literal mp "/temp0")
+           (setq *ac-temp-mounted* 1)
+           0)))
+(defhle "libSceAppContent" "sceAppContentTemporaryDataFormat" (mp)
+  (cond ((= mp 0) +ac-error-parameter+)
+        ((not (ac-temp-p mp)) +ac-error-not-mounted+)
+        (t 0)))
+(defhle "libSceAppContent" "sceAppContentTemporaryDataGetAvailableSpaceKb" (mp out)
+  (cond ((or (= mp 0) (= out 0)) +ac-error-parameter+)
+        ((not (ac-temp-p mp)) +ac-error-not-mounted+)
+        (t (mem-write 64 out 1048576 :le) 0)))
 (defhle "libSceCommonDialog" "sceCommonDialogInitialize" () 0)
 (defhle "libSceCommonDialog" "sceCommonDialogIsUsed" () 0)
 ;; A system module the game ships (sysmodule's "game" modules, flag 4 in shadPS4's
@@ -116,9 +188,51 @@
   (if (= event 0) #x80A10003 #x80A10004))   ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER, _NO_EVENT
 (defhle "libSceSystemService" "sceSystemServiceHideSplashScreen" () 0)
 ;; (bool *skip): whether the game may skip its notice screen; KytyPS5 answers its configuration
-;; [KYTYPS5]; here true, the notice taken as seen (*unverified* as the console's default)
+;; [KYTYPS5]; here true, the notice taken as seen (*unverified* as the console's default; [ANYPS5] has
+;; false until sceSystemServiceSetNoticeScreenSkipFlag)
+(defconstant +ss-error-parameter+ #x80A10003)
+(declaim (type u8 *notice-skip*))
+(defparameter *notice-skip* 1)
 (defhle "libSceSystemService" "sceSystemServiceGetNoticeScreenSkipFlag" (out)
-  (if (= out 0) #x80A10003 (progn (mem-write 8 out 1) 0)))
+  (if (= out 0) +ss-error-parameter+ (progn (mem-write 8 out *notice-skip*) 0)))
+(defhle "libSceSystemService" "sceSystemServiceSetNoticeScreenSkipFlag" () (setq *notice-skip* 1) 0)
+(defhle "libSceSystemService" "sceSystemServiceDisableNoticeScreenSkipFlagAutoSet" () 0)
+;; The rest of what a PS5 game asks of the system service, as [ANYPS5] core/libs/prx/
+;; libSceSystemService/Export.cpp and [KYTYPS5] src/libs/libSystemService.cpp answer it: an abnormal
+;; end reported (to nobody), the power tick (the screen never dims), the controller settings, a
+;; challenge activity, a tournament occurrence or another player's profile shown at once (no system UI
+;; to draw them: the game goes on). SceSystemServicePlayerDialogParam (64 bytes): its size (u64) at 0,
+;; the mode at 8, the user (-1: none) at 12, the target account (u64) at 16. The HDR tone-map
+;; luminance (three floats: the full frame's maximum, the maximum, the minimum) of an SDR display:
+;; 100, 100 and 0 nits
+(defhle "libSceSystemService" "sceSystemServiceReportAbnormalTermination" (info) 0)
+(defhle "libSceSystemService" "sceSystemServicePowerTick" () 0)
+(defhle "libSceSystemService" "sceSystemServiceShowControllerSettings" () 0)
+(defhle "libSceSystemService" "sceSystemServiceOpenChallengeActivity" () 0)
+(defhle "libSceSystemService" "sceSystemServiceOpenTournamentOccurrence" (param) 0)
+(defhle "libSceSystemService" "sceSystemServiceInitializePlayerDialogParam" (param)
+  (when (/= param 0)
+    (guest-zero (wrap 32 param) 64)
+    (mem-write 64 param 64 :le)
+    (mem-write 32 (+ param 12) #xFFFFFFFF :le))
+  0)
+(defhle "libSceSystemService" "sceSystemServiceLaunchPlayerDialog" (param)
+  (if (= param 0) +ss-error-parameter+ 0))
+(defhle "libSceSystemService" "sceSystemServiceGetHdrToneMapLuminance" (lum)
+  (if (= lum 0)
+      +ss-error-parameter+
+      (progn (mem-write 32 lum #x42C80000 :le) (mem-write 32 (+ lum 4) #x42C80000 :le)
+             (mem-write 32 (+ lum 8) 0 :le)
+             0)))
+;; (path argv): the program asks to be replaced by another one ("exit": none). Running another
+;; executable is not described: the run stops there, as the program's own end would
+(defhle "libSceSystemService" "sceSystemServiceLoadExec" (path argv)
+  (if (or (= path 0) (= (mem-read 8 path) 0))
+      +ss-error-parameter+
+      (progn (say 0 "systemservice: LoadExec " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024))
+                  ": another program is not run, the run stops")
+             (setq *cpu-stopped* 1 *exit-code* 0)
+             0)))
 
 ;; (device *request size blocking): a notification the system shows over the program, here said on
 ;; the log. The request's message is a C string at offset #x2D of the request (of #xC30 bytes) and the
@@ -141,9 +255,12 @@
   (when (>= size 1) (mem-write 8 buf 0))
   0)
 
-;;; ---- the input method (libSceIme): a USB keyboard that types nothing ------------------------------
-;;; sceImeKeyboardOpen keeps nothing but that it is open; sceImeUpdate then delivers no event (OK), and
-;;; without an open keyboard or IME says NOT_OPENED, as shadPS4's ime.cpp
+;;; ---- the input method (libSceIme): no USB keyboard attached ---------------------------------------
+;;; sceImeKeyboardOpen keeps nothing but that it is open (the library then waits for a keyboard);
+;;; sceImeUpdate then delivers no event (OK), and without an open keyboard or IME says NOT_OPENED, as
+;;; shadPS4's ime.cpp. With it open, no keyboard is connected: the resource ids
+;;; (SceImeKeyboardResourceIdArray: the user, then five ids, 0 for none) say the connection failed, and
+;;; no resource id has information (SceImeKeyboardInfo is not written), as [KYTYPS5] src/libs/ime.cpp
 
 (declaim (type u32 *ime-keyboard-open*))
 (defparameter *ime-keyboard-open* 0)
@@ -158,6 +275,20 @@
   (if (= *ime-keyboard-open* 0) +ime-error-not-opened+ (progn (setq *ime-keyboard-open* 0) 0)))
 (defhle "libSceIme" "sceImeUpdate" (handler)
   (if (= *ime-keyboard-open* 0) +ime-error-not-opened+ 0))
+(defconstant +ime-error-connection-failed+ #x80BC0004)
+(defconstant +ime-error-invalid-user-id+ #x80BC0010)
+(defconstant +ime-error-no-resource-id+ #x80BC0023)
+(defconstant +ime-error-invalid-address+ #x80BC0031)
+(defhle "libSceIme" "sceImeKeyboardGetResourceId" (user ids)
+  (cond ((= ids 0) +ime-error-invalid-address+)
+        ((= (wrap 32 user) #xFFFFFFFF) +ime-error-invalid-user-id+)
+        (t (guest-zero (wrap 32 ids) 24)
+           (mem-write 32 ids user :le)
+           (if (= *ime-keyboard-open* 1) +ime-error-connection-failed+ +ime-error-not-opened+))))
+(defhle "libSceIme" "sceImeKeyboardGetInfo" (id info)
+  (cond ((= info 0) +ime-error-invalid-address+)
+        ((= *ime-keyboard-open* 0) +ime-error-not-opened+)
+        (t +ime-error-no-resource-id+)))
 
 ;;; ---- the disc map (libSceDiscMap: Fios2 asks where a file's bytes lie) -----------------------------
 ;;; no bitmap: every request is read from the package, as shadPS4's src/core/libraries/disc_map
@@ -246,6 +377,27 @@
 (defhle "libScePad" "scePadResetOrientation" (handle) 0)
 (defhle "libScePad" "scePadSetTiltCorrectionState" (handle on) 0)
 (defhle "libScePad" "scePadSetAngularVelocityDeadbandState" (handle on) 0)
+;; The DualSense's adaptive triggers and vibration mode are taken (no host effect yet) and no trigger
+;; effect ever runs: its state (ScePadTriggerEffectState: two s32, L2 then R2) is 0, off; the pad is
+;; the console's own, not a remote play one (bool). Checks and codes as [KYTYPS5] src/libs/controller.cpp
+;; and libPad.cpp (PadCheckHandle: the open handle; the trigger effect parameter, 120 bytes, not read)
+(defconstant +pad-error-invalid-arg+ #x80920001)
+(defconstant +pad-error-invalid-handle+ #x80920003)
+(defmacro define-pad-call (name params &body body)
+  `(defhle "libScePad" ,name (handle ,@params)
+     (cond ((/= (wrap 32 handle) +pad-handle+) +pad-error-invalid-handle+)
+           ,@body)))
+(define-pad-call "scePadSetTriggerEffect" (param)
+  ((= param 0) +pad-error-invalid-arg+)
+  (t 0))
+(define-pad-call "scePadSetVibrationMode" (mode)
+  (t 0))
+(define-pad-call "scePadGetTriggerEffectState" (info)
+  ((= info 0) +pad-error-invalid-arg+)
+  (t (mem-write 64 info 0 :le) 0))
+(define-pad-call "scePadIsRemoteController" (out)
+  ((= out 0) +pad-error-invalid-arg+)
+  (t (mem-write 8 out 0) 0))
 ;; OrbisPadControllerInformation: touch pad 1920x943 (pixel density 44.86 dots/mm), connection type 0
 ;; (local), one connection, connected, device class 0 (standard), dead zones 13
 (defhle "libScePad" "scePadGetControllerInformation" (handle out)

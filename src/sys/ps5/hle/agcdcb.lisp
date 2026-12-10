@@ -534,6 +534,24 @@
       (progn (gpu-submit (mem-read 64 packet :le) (mem-read 32 (+ packet 8) :le))
              (agc-take-irqs)
              0)))
+;; sceAgcDriverAgrSubmitDcb (the same struct *): a submission as the one above (AnyPS5's
+;; libSceAgcDriver/Submit/src/Dcb.cpp [ANYPS5]: the queue 0's, result 0; KytyPS5 has no queue for it and
+;; fails it)
+(defhle "libSceAgcDriver" "sceAgcDriverAgrSubmitDcb" (packet)
+  (if (= packet 0)
+      #x80020016
+      (progn (gpu-submit (mem-read 64 packet :le) (mem-read 32 (+ packet 8) :le))
+             (agc-take-irqs)
+             0)))
+
+;; The resource registry (owners and their resources, named for the debugger) is not on a retail
+;; console: sceAgcDriverRegisterOwner (u32 *owner, name) and sceAgcDriverRegisterResource (u32
+;; *resource, owner, memory, size, name, type, user data) answer SCE_AGC_ERROR_RESOURCE_REGISTRATION_
+;; UNAVAILABLE and write no handle (KytyPS5's agc.cpp, AnyPS5's Resource/src/Registration.cpp: both)
+(defconstant +agc-registration-unavailable+ #x8A6C9018)
+(defhle "libSceAgcDriver" "sceAgcDriverRegisterOwner" (owner name) +agc-registration-unavailable+)
+(defhle "libSceAgcDriver" "sceAgcDriverRegisterResource" (res owner mem size name type) +agc-registration-unavailable+)
+
 ;; (u32 **addresses, u32 *sizes, count)
 (defhle "libSceAgcDriver" "sceAgcDriverSubmitMultiDcbs" (addrs sizes n)
   (cond ((= n 0) #x8A6D0109)

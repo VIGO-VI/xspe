@@ -86,6 +86,14 @@
       (setq *stage-top* top)))
   nil)
 
+(defun title-running-p (title)
+  "is the NUL-ended title id at TITLE (at most 9 characters) the running title's"
+  (declare (type u64 title))
+  (title-id-load)
+  (let ((n (min 9 *title-id-len*)))
+    (and (= (cstr-len (wrap 32 title) 10) n)
+         (dotimes (k n t) (unless (= (mem-read 8 (+ title k)) (aref *title-id* k)) (return nil))))))
+
 (defun sd-root (buf) (declare (type u64 buf)) (sd-root-of buf 0))
 
 (defun sd-root-of (buf title)
@@ -266,7 +274,8 @@
                r)))))
 ;; SceSaveDataTransferringMount: userId at 0, titleId* at 8, dirName* at 16, fingerprint* at 24:
 ;; another title's save data, which must exist, mounted to be read
-(defhle "libSceSaveData" "sceSaveDataTransferringMountPs4" (mount result)
+(defun sd-transferring-mount (mount result)
+  (declare (type u64 mount result))
   (let ((title (if (= mount 0) 0 (mem-read 64 (+ mount 8) :le)))
         (dirname (if (= mount 0) 0 (mem-read 64 (+ mount 16) :le))))
     (cond ((or (= title 0) (= dirname 0) (= result 0) (= (mem-read 8 title) 0) (= (mem-read 8 dirname) 0))
@@ -279,6 +288,9 @@
                            +sd-error-not-found+)))
                (setq *stage-top* top)
                r)))))
+
+(defhle "libSceSaveData" "sceSaveDataTransferringMountPs4" (mount result) (sd-transferring-mount mount result))
+(defhle "libSceSaveData" "sceSaveDataTransferringMount" (mount result) (sd-transferring-mount mount result))
 
 ;;; ---- events ---------------------------------------------------------------------------------------
 ;;; What an asynchronous request reports when done. SceSaveDataEvent (104 bytes): type (u32: 1 unmount
@@ -347,13 +359,18 @@
   (cond ((= param 0) +sd-error-parameter+)
         (t (when (logbitp 0 (mem-read 32 (+ param 4) :le)) (sd-event 4 0 0 0 0))
            0)))
+;; a backup's progress (sceSaveDataGetProgress): 0.0 until one is made, then 1.0 (each is made at once)
+(declaim (type u8 *sd-backup-done*))
+(defparameter *sd-backup-done* 0)
 ;; SceSaveDataBackup {userId at 0, titleId* at 8, dirName* at 16, fingerprint* at 24}: no backup is
 ;; kept; its completion event is queued
 (defhle "libSceSaveData" "sceSaveDataBackup" (backup)
   (let ((dirname (if (= backup 0) 0 (mem-read 64 (+ backup 16) :le))))
     (if (= dirname 0)
         +sd-error-parameter+
-        (progn (sd-event 2 (mem-read 32 backup :le) (mem-read 64 (+ backup 8) :le) dirname 0) 0))))
+        (progn (sd-event 2 (mem-read 32 backup :le) (mem-read 64 (+ backup 8) :le) dirname 0)
+               (setq *sd-backup-done* 1)
+               0))))
 
 (defun sd-remove-tree (buf len)
   "remove the host-fs directory at BUF (LEN bytes) and all it holds -> 0 or INTERNAL"
@@ -403,10 +420,15 @@
     r))
 (defhle "libSceSaveData" "sceSaveDataUmountWithBackup" (mp) (sd-umount mp))
 
-(defhle "libSceSaveData" "sceSaveDataInitialize" (param) 0)
-(defhle "libSceSaveData" "sceSaveDataInitialize2" (param) 0)
-(defhle "libSceSaveData" "sceSaveDataInitialize3" (param) 0)
-(defhle "libSceSaveData" "sceSaveDataTerminate" () 0)
+;; initialized: by any Initialize, until Terminate (the calls that need it say NOT_INITIALIZED, as
+;; [ANYPS5]; the others answer either way)
+(defconstant +sd-error-not-initialized+ #x809F0001)
+(declaim (type u8 *sd-init*))
+(defparameter *sd-init* 0)
+(defhle "libSceSaveData" "sceSaveDataInitialize" (param) (setq *sd-init* 1) 0)
+(defhle "libSceSaveData" "sceSaveDataInitialize2" (param) (setq *sd-init* 1) 0)
+(defhle "libSceSaveData" "sceSaveDataInitialize3" (param) (setq *sd-init* 1) 0)
+(defhle "libSceSaveData" "sceSaveDataTerminate" () (setq *sd-init* 0) 0)
 ;;; ---- parameters, icon, mount information -----------------------------------------------------------
 ;;; SceSaveDataParam (1328 bytes): title[128] at 0, subTitle[128] at 128, detail[1024] at 256, userParam
 ;;; (u32) at 1280, mtime (s64: the guest clock's seconds when last set) at 1288. A parameter type: 0
@@ -559,7 +581,8 @@
   (let ((n (mem-read 64 (+ d 8) :le)) (off (mem-read 64 (+ d 16) :le)))
     (and (/= (mem-read 64 d :le) 0) (<= off size) (<= n (- size off)))))
 
-(defhle "libSceSaveData" "sceSaveDataSetupSaveDataMemory2" (setup result)
+(defun sdm-setup (setup result)
+  (declare (type u64 setup result))
   (let* ((option (if (= setup 0) 0 (mem-read 32 setup :le)))
          (user (if (= setup 0) 0 (mem-read 32 (+ setup 4) :le)))
          (size (if (= setup 0) 0 (mem-read 64 (+ setup 8) :le)))
@@ -598,7 +621,8 @@
                                      (udec existed) " existed")
                                 0))))))))))
 
-(defhle "libSceSaveData" "sceSaveDataGetSaveDataMemory2" (get)
+(defun sdm-get (get)
+  (declare (type u64 get))
   (let* ((slot (if (= get 0) 4 (mem-read 32 (+ get 32) :le)))
          (r (if (= get 0) +sd-error-parameter+ (sdm-check (mem-read 32 get :le) slot))))
     (if (/= r 0)
@@ -614,7 +638,8 @@
                    (when (/= icon 0) (mem-write 64 (+ icon 16) 0 :le))
                    0))))))
 
-(defhle "libSceSaveData" "sceSaveDataSetSaveDataMemory2" (set)
+(defun sdm-set (set)
+  (declare (type u64 set))
   (let* ((slot (if (= set 0) 4 (mem-read 32 (+ set 36) :le)))
          (d (if (= set 0) 0 (mem-read 64 (+ set 8) :le)))
          (num (if (= set 0) 0 (mem-read 32 (+ set 32) :le)))
@@ -636,6 +661,39 @@
                    (when (/= param 0) (guest-move (wrap 32 (+ m size)) (wrap 32 param) +sdm-param-size+))
                    (mem-write 64 (+ m size 1288) (floor (guest-usec) 1000000) :le)
                    (sdm-save slot)))))))
+
+(defhle "libSceSaveData" "sceSaveDataSetupSaveDataMemory2" (setup result) (sdm-setup setup result))
+(defhle "libSceSaveData" "sceSaveDataGetSaveDataMemory2" (get) (sdm-get get))
+(defhle "libSceSaveData" "sceSaveDataSetSaveDataMemory2" (set) (sdm-set set))
+
+;; The first interface (libSceSaveData.native): slot 0, its parameters kept (option 1; *unverified*:
+;; [ANYPS5] sets them up with option 0 and then sets the parameters), one piece (buf, size, offset).
+;; (user size param*): set up, then PARAM (when given) set
+(defhle "libSceSaveData.native" "sceSaveDataSetupSaveDataMemory" (user size param)
+  (let* ((top *stage-top*) (st (stage-alloc 48)) (set (stage-alloc 48)))
+    (guest-zero (wrap 32 st) 48)
+    (mem-write 32 st 1 :le) (mem-write 32 (+ st 4) user :le) (mem-write 64 (+ st 8) size :le)
+    (let ((r (sdm-setup st 0)))
+      (when (and (= r 0) (/= param 0))
+        (guest-zero (wrap 32 set) 48)
+        (mem-write 32 set user :le) (mem-write 64 (+ set 16) param :le)
+        (setq r (sdm-set set)))
+      (setq *stage-top* top)
+      r)))
+;; (user buf size offset): one piece of slot 0's memory
+(defun sdm-piece (user buf size offset set)
+  "slot 0's piece (BUF SIZE OFFSET) read, or written when SET is 1 -> 0 or an error"
+  (declare (type u64 user buf size offset set))
+  (let* ((top *stage-top*) (d (stage-alloc 64)) (q (stage-alloc 48)))
+    (guest-zero (wrap 32 d) 64) (guest-zero (wrap 32 q) 48)
+    (mem-write 64 d buf :le) (mem-write 64 (+ d 8) size :le) (mem-write 64 (+ d 16) offset :le)
+    (mem-write 32 q user :le) (mem-write 64 (+ q 8) d :le)
+    (when (= set 1) (mem-write 32 (+ q 32) 1 :le))
+    (let ((r (if (= set 1) (sdm-set q) (sdm-get q))))
+      (setq *stage-top* top)
+      r)))
+(defhle "libSceSaveData.native" "sceSaveDataGetSaveDataMemory" (user buf size offset) (sdm-piece user buf size offset 0))
+(defhle "libSceSaveData.native" "sceSaveDataSetSaveDataMemory" (user buf size offset) (sdm-piece user buf size offset 1))
 
 (defhle "libSceSaveData" "sceSaveDataSyncSaveDataMemory" (sync)
   (let ((r (if (= sync 0) +sd-error-parameter+ (sdm-check (mem-read 32 sync :le) (mem-read 32 (+ sync 4) :le)))))
@@ -753,6 +811,133 @@
         0)))
 (defhle "libSceSaveData" "sceSaveDataDirNameSearch" (cnd result) (sd-dirname-search cnd result))
 (defhle "libSceSaveData" "sceSaveDataDirNameSearchPs4" (cnd result) (sd-dirname-search cnd result))
+(defhle "libSceSaveData.native" "sceSaveDataDirNameSearch2" (cnd result) (sd-dirname-search cnd result))
+
+;;; ---- counts, sizes, backups, conversion, the rest ----------------------------------------------------
+;;; As [ANYPS5] core/libs/prx/libSceSaveData.native/Export.cpp and libSceSaveData/InventoryExports.cpp,
+;;; and [KYTYPS5] src/libs/libSaveData.cpp (the conversion). No backup is kept (sceSaveDataBackup only
+;;; queues its event), so checking or restoring one finds none
+
+(defconstant +sd-error-no-need-convert+ #x809F001E)
+(defconstant +sd-error-blocks-fewer-than-src+ #x809F0020)
+(defconstant +sd-error-required-blocks-null+ #x809F8004)
+
+(defun sd-tree-bytes (buf len)
+  "the bytes of the files below the host-fs directory at BUF (LEN bytes)"
+  (declare (type u64 buf len))
+  (let ((total 0) (i 0) (done 0))
+    (declare (type u64 total i done))
+    (loop while (= done 0)
+          do (let ((e (host-fs-dirent (wrap 32 buf) (wrap 32 len) (wrap 32 i) (wrap 32 (+ buf len 1)) 255)))
+               (if (< e 0)
+                   (setq done 1)
+                   (let ((sub (+ len 1 (logand e #xFFFF))))
+                     (mem-write 8 (+ buf len) 47)
+                     (if (/= (logand e +host-fs-dirent-dir+) 0)
+                         (setq total (+ total (sd-tree-bytes buf sub)))
+                         (let ((n (host-fs-stat (wrap 32 buf) (wrap 32 sub)))) (when (> n 0) (setq total (+ total n)))))
+                     (setq i (+ i 1))))))
+    total))
+;; the title's save data directories (not the library's own, sce_...) -> (their count, or with BYTES 1
+;; the KiB of their files, rounded up)
+(defun sd-all (bytes)
+  (declare (type u64 bytes))
+  (let* ((top *stage-top*) (buf (stage-alloc 1024)) (len (sd-root buf)) (count 0) (total 0) (stop 0))
+    (declare (type u64 count total stop))
+    (loop for i from 0 below 1024
+          while (= stop 0)
+          do (let ((e (host-fs-dirent (wrap 32 buf) len i (wrap 32 (+ buf len 1)) 255)))
+               (if (< e 0)
+                   (setq stop 1)
+                   (when (and (/= (logand e +host-fs-dirent-dir+) 0) (not (bytes= (+ buf len 1) "sce_")))
+                     (mem-write 8 (+ buf len) 47)
+                     (setq count (+ count 1))
+                     (when (= bytes 1) (setq total (+ total (sd-tree-bytes buf (+ len 1 (logand e #xFFFF))))))))))
+    (setq *stage-top* top)
+    (if (= bytes 1) (floor (+ total 1023) 1024) count)))
+;; (reserved u64*): the KiB of all the title's save data
+(defhle "libSceSaveData" "sceSaveDataGetAllSize" (reserved out)
+  (cond ((= *sd-init* 0) +sd-error-not-initialized+)
+        ((= out 0) +sd-error-parameter+)
+        (t (mem-write 64 out (sd-all 1) :le) 0)))
+;; (reserved u32*): how many save data directories the title has
+(defhle "libSceSaveData" "sceSaveDataGetSaveDataCount" (reserved out)
+  (cond ((= *sd-init* 0) +sd-error-not-initialized+)
+        ((= out 0) +sd-error-parameter+)
+        (t (mem-write 32 out (sd-all 0) :le) 0)))
+;; (float*): the last backup's progress
+(defhle "libSceSaveData" "sceSaveDataGetProgress" (out)
+  (cond ((= *sd-init* 0) +sd-error-not-initialized+)
+        ((= out 0) +sd-error-parameter+)
+        (t (mem-write 32 out (if (= *sd-backup-done* 1) #x3F800000 0) :le) 0)))
+;; (u64*): the blocks the common dialog asks for: 0
+(defhle "libSceSaveData" "sceSaveDataGetRequiredBlocksForCdlg" (out)
+  (if (= out 0) +sd-error-required-blocks-null+ (progn (mem-write 64 out 0 :le) 0)))
+(defhle "libSceSaveData" "sceSaveDataUnregisterEventCallback" () 0)
+;; SceSaveDataCheckBackupData {userId, titleId* at 8, dirName* at 16, param* at 24, icon* at 32} and
+;; SceSaveDataRestoreBackupData {userId, titleId* at 8, dirName* at 16, fingerprint* at 24}: another
+;; title's is not found; the directory mounted is BUSY; otherwise no backup is found
+(defun sd-backup-find (req)
+  (declare (type u64 req))
+  (let ((title (if (= req 0) 0 (mem-read 64 (+ req 8) :le))) (dirname (if (= req 0) 0 (mem-read 64 (+ req 16) :le))))
+    (cond ((= *sd-init* 0) +sd-error-not-initialized+)
+          ((or (= dirname 0) (= (mem-read 8 dirname) 0)) +sd-error-parameter+)
+          ((and (/= title 0) (not (title-running-p title))) +sd-error-not-found+)
+          (t (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-dir-path buf dirname))
+                    (r (if (sd-mounted-p buf len) +sd-error-busy+ +sd-error-not-found+)))
+               (setq *stage-top* top)
+               r)))))
+(defhle "libSceSaveData" "sceSaveDataCheckBackupData" (check) (sd-backup-find check))
+(defhle "libSceSaveData" "sceSaveDataRestoreBackupData" (restore) (sd-backup-find restore))
+(defhle "libSceSaveData.native" "sceSaveDataCancel" (arg)
+  (if (= *sd-init* 0) +sd-error-not-initialized+ 0))
+;; SceSaveDataConvert ([KYTYPS5]): userId at 0, srcDirName* at 8, dstDirName* (0: the same) at 16,
+;; dstBlocks (u64, 48 to 16384) at 24: the directory's blocks raised (blocks.bin), then renamed; its
+;; completion event (type 5) queued with the result
+(declaim (type u8 *sd-converted*))
+(defparameter *sd-converted* 0)
+(defhle "libSceSaveData.native" "sceSaveDataConvert" (conv)
+  (let ((src (if (= conv 0) 0 (mem-read 64 (+ conv 8) :le))) (dst (if (= conv 0) 0 (mem-read 64 (+ conv 16) :le)))
+        (blocks (if (= conv 0) 0 (mem-read 64 (+ conv 24) :le))))
+    (cond ((or (= src 0) (= (mem-read 8 src) 0) (and (/= dst 0) (= (mem-read 8 dst) 0))
+               (< blocks +sd-blocks-min+) (> blocks +sd-blocks-max+))
+           +sd-error-parameter+)
+          ((logbitp 31 (mem-read 32 conv :le)) +sd-error-invalid-login-user+)
+          (t (let* ((top *stage-top*) (buf (stage-alloc 512)) (len (sd-dir-path buf src))
+                    (to (stage-alloc 512)) (tlen (if (= dst 0) 0 (sd-dir-path to dst)))
+                    (r (cond ((/= (host-fs-stat (wrap 32 buf) (wrap 32 len)) +host-fs-isdir+) +sd-error-not-found+)
+                             ((sd-mounted-p buf len) +sd-error-busy+)
+                             ((and (/= dst 0) (= (host-fs-stat (wrap 32 to) (wrap 32 tlen)) +host-fs-isdir+))
+                              +sd-error-exists+)
+                             (t 0))))
+               (when (= r 0)
+                 (let ((have (sd-blocks buf len)))
+                   (cond ((= blocks have) (setq r +sd-error-no-need-convert+))
+                         ((< blocks have) (setq r +sd-error-blocks-fewer-than-src+))
+                         (t (let ((b (stage-alloc 8)))
+                              (mem-write 64 b blocks :le)
+                              (sd-file-write buf (sd-sys-path buf len 1) b 8)
+                              (when (and (/= dst 0)
+                                         (< (host-fs-rename (wrap 32 buf) (wrap 32 len) (wrap 32 to) (wrap 32 tlen)) 0))
+                                (setq r +sd-error-internal+))
+                              (sd-event 5 (mem-read 32 conv :le) 1 (if (and (/= dst 0) (= r 0)) dst src) r)
+                              (setq *sd-converted* 1 r 0))))))
+               (setq *stage-top* top)
+               r)))))
+;; (float*): 1.0 once a conversion was made
+(defhle "libSceSaveData.native" "sceSaveDataGetConvertProgress" (out)
+  (cond ((= out 0) +sd-error-parameter+)
+        ((= *sd-init* 0) +sd-error-not-initialized+)
+        (t (mem-write 32 out (if (= *sd-converted* 1) #x3F800000 0) :le) 0)))
+;; (mount-point path): an icon from a file; no icon is kept ([KYTYPS5])
+(defhle "libSceSaveData.native" "sceSaveDataSaveIconByPath" (mp path)
+  (if (or (= mp 0) (= path 0)) +sd-error-parameter+ 0))
+;; the library's debugging calls: nothing to do
+(defmacro define-sd-nothing (&rest names)
+  `(progn ,@(mapcar (lambda (n) `(defhle "libSceSaveData.native" ,n () 0)) names)))
+(define-sd-nothing "sceSaveDataCheckIpmiIfSize" "sceSaveDataDebug" "sceSaveDataDebugCheckBackupData"
+  "sceSaveDataDebugCleanMount" "sceSaveDataDebugCompiledSdkVersion" "sceSaveDataDebugCreateSaveDataRoot"
+  "sceSaveDataDebugProspero" "sceSaveDataDebugRemoveSaveDataRoot" "sceSaveDataDebugTarget")
 
 ;;; ---- the dialog -----------------------------------------------------------------------------------
 ;;; Statuses (CommonDialog's): 0 none, 1 initialized, 2 running, 3 finished. Modes: 1 list, 2 user
@@ -814,3 +999,38 @@
   (if (/= *sdd-status* 2) +cdlg-error-not-running+ 0))
 (defhle "libSceSaveDataDialog" "sceSaveDataDialogProgressBarSetValue" (target rate)
   (if (/= *sdd-status* 2) +cdlg-error-not-running+ 0))
+
+;;; ---- no known behaviour -----------------------------------------------------------------------------
+;;; Neither reference describes these (AnyPS5 says only NotImplemented; "#" names: NIDs whose names are
+;;; not known): each logs its name at its first call and returns 0.
+
+(defhle-todo "libSceSaveData"
+  "sceSaveDataAbort" "sceSaveDataBindPsnAccount" "sceSaveDataBindPsnAccountForSystemBackup"
+  "sceSaveDataChangeDatabase" "sceSaveDataChangeInternal" "sceSaveDataCheckBackupDataForCdlg"
+  "sceSaveDataCheckBackupDataInternal" "sceSaveDataCheckBackupDataLight" "sceSaveDataCheckCloudData"
+  "sceSaveDataCheckPremiumMember" "sceSaveDataCheckSaveDataBroken" "sceSaveDataCheckSaveDataVersion"
+  "sceSaveDataCheckSaveDataVersionLatest" "sceSaveDataCheckSyncStatus" "sceSaveDataClearProgress"
+  "sceSaveDataCreateUploadData" "sceSaveDataDebugGetThreadId" "sceSaveDataDeleteAllUser"
+  "sceSaveDataDeleteBackupData" "sceSaveDataDeleteCloudData" "sceSaveDataDeleteProspero"
+  "sceSaveDataDeleteTitle" "sceSaveDataDeleteUser" "sceSaveDataDirNameSearchInternal" "sceSaveDataDownload"
+  "sceSaveDataGetAllSizeProspero" "sceSaveDataGetAppLaunchedUser" "sceSaveDataGetAutoSyncInfo"
+  "sceSaveDataGetAutoUploadConditions" "sceSaveDataGetAutoUploadRequestInfo"
+  "sceSaveDataGetAutoUploadSetting" "sceSaveDataGetBoundPsnAccountCount" "sceSaveDataGetClientThreadPriority"
+  "sceSaveDataGetCloudInfo" "sceSaveDataGetCloudQuotaInfo" "sceSaveDataGetEventInfo"
+  "sceSaveDataGetMountedSaveDataCount" "sceSaveDataGetSaveDataRootDir" "sceSaveDataGetSaveDataRootPath"
+  "sceSaveDataGetSaveDataRootUsbPath" "sceSaveDataGetSavePoint" "sceSaveDataGetUpdatedDataCount"
+  "sceSaveDataGetUpdatedDataCountProspero" "sceSaveDataInitializeForCdlg" "sceSaveDataIsDeletingUsbDb"
+  "sceSaveDataIsMounted" "sceSaveDataManualDelete" "sceSaveDataManualDownload" "sceSaveDataManualUpload"
+  "sceSaveDataMount5" "sceSaveDataMount5Prospero" "sceSaveDataMountInternal" "sceSaveDataMountSys"
+  "sceSaveDataMountSysProspero2" "sceSaveDataNotifySaveDataDownload" "sceSaveDataRebuildDatabase"
+  "sceSaveDataRegisterEventCallback" "sceSaveDataRestoreBackupDataForCdlg"
+  "sceSaveDataRestoreLoadSaveDataMemory" "sceSaveDataSetAutoSyncSettings" "sceSaveDataSetAutoUploadSetting"
+  "sceSaveDataSetEventInfo" "sceSaveDataSetSaveDataLibraryUser" "sceSaveDataShutdownStart"
+  "sceSaveDataSupportedFakeBrokenStatus" "sceSaveDataSyncCloudList" "sceSaveDataUmountSys"
+  "sceSaveDataUpload" "#0TAVrO-LgPI" "#35cI-Z0nz68" "#AuTE0gFxZCI" "#IE+HJN8+Jdg" "#IGpkv-UOup0"
+  "#KOSXhQAd7Co" "#VM8qEhWh-A4" "#VSIY1inHm0U" "#apvJPjG+6-Q" "#cbD93i6sy9E" "#dBdQn-whUig" "#g1roz3Ux+3I"
+  "#ohfDGZ8EKis" "#q8KxzjSpPVw" "#yBM2vzabhEA")
+(defhle-todo "libSceSaveData.native"
+  ;; AnyPS5's own event-delivery thread function, exported under its name: no console behaviour
+  "DeliverEvents"
+  "sceSaveDataMount" "sceSaveDataPrepareForTransferring")

@@ -125,17 +125,10 @@
     (dotimes (k n) (mem-write 8 (+ buf k) (aref *title-id* k)))
     (mem-write 8 (+ buf n) 0))
   nil)
-(defun ss-title-is-running-p (title)
-  "is the NUL-ended title id at TITLE (at most 9 characters) the running title's"
-  (declare (type u64 title))
-  (title-id-load)
-  (let ((n (min 9 *title-id-len*)))
-    (and (= (cstr-len (wrap 32 title) 10) n)
-         (dotimes (k n t) (unless (= (mem-read 8 (+ title k)) (aref *title-id* k)) (return nil))))))
 ;; (title) -> the app id of the title running, 1; -1 for none (another title does not run)
 (defun ss-app-id (title)
   (declare (type u64 title))
-  (if (and (/= title 0) (ss-title-is-running-p title)) +ss-app-id+ #xFFFFFFFF))
+  (if (and (/= title 0) (title-running-p title)) +ss-app-id+ #xFFFFFFFF))
 
 ;; (bool *out): a status the system answers false, ERR when OUT is null
 (defmacro define-ss-status (lib name err)
@@ -194,7 +187,7 @@
 (defhle "libSceSystemService" "sceLncUtilIsAppLaunched" (title out)
   (cond ((or (= title 0) (= out 0)) +lnc-error-invalid-argument+)
         ((= *lnc-init* 0) +lnc-error-not-initialized+)
-        (t (mem-write 8 out (if (ss-title-is-running-p title) 1 0)) 0)))
+        (t (mem-write 8 out (if (title-running-p title) 1 0)) 0)))
 ;; (app bool*): the application is never suspended, nor launched speculatively
 (defun lnc-app-flag (app out)
   (declare (type u64 app out))

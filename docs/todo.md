@@ -188,7 +188,7 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    build's kit.c), batches.txt (the order). Being done (2026-12-10): libkernel, libScePosix, libSceNet*,
    libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2; libSceAgc,
    libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr. Not taken:
-   libSceLibcInternal (~1,180), libSceSaveData*,
+   libSceLibcInternal (~1,180),
    libSceAppContent, libSceIme, libSceCommonDialog, libSceJson/Json2, every libSceNp* not above, libSceFont*,
    libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
    The HLE table's limit of 4096 functions (hle.lisp) is being raised to at least 16384 first.
@@ -335,6 +335,12 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      effect; the update, active-time, device-id, port-type info, OpenExt2 and ReadStateExt calls check
      their arguments then return 0 (AnyPS5 stops at NotImplemented). NIDs of AnyPS5's "_nid_postfix"
      export names (scePadInit/Open/Close/Read/GetInfo) answer as the plain functions.
+   - SaveData (rest): no backup is kept (Check/RestoreBackupData give NOT_FOUND; GetProgress 0.0 until a
+     Backup, then 1.0); GetAllSize counts the files' bytes in KiB, not blocks; GetRequiredBlocksForCdlg 0;
+     Convert follows KytyPS5 (blocks raised, then renamed; AnyPS5 only checks and queues the event);
+     SaveIconByPath keeps no icon; the debugging calls do nothing; .native's first memory interface is
+     slot 0 with its parameters kept (*unverified*: AnyPS5 sets it up with option 0); "DeliverEvents" is
+     AnyPS5's own export name, a todo.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

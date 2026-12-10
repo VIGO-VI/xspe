@@ -80,3 +80,8 @@ endif()
 if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     xspe_lower_run(ps5_audio audio NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/audio.lisp)
 endif()
+
+# libSceRtc's RFC 3339 text, formatted and parsed (rtc.lisp)
+if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
+    xspe_lower_run(ps5_rtc rtc NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/rtc.lisp)
+endif()

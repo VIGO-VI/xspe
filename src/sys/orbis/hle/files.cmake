@@ -15,6 +15,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/user.lisp
     ${CMAKE_CURRENT_LIST_DIR}/appcont.lisp
     ${CMAKE_CURRENT_LIST_DIR}/pad.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ime.lisp
     ${CMAKE_CURRENT_LIST_DIR}/audio.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ajm.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ngs2.lisp

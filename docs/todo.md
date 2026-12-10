@@ -188,7 +188,7 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    build's kit.c), batches.txt (the order). Being done (2026-12-10): libkernel, libScePosix, libSceNet*,
    libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2; libSceAgc,
    libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr. Not taken:
-   libSceLibcInternal (~1,180), libSceAppContent, libSceIme, libSceCommonDialog, libSceJson/Json2, every libSceNp* not above, libSceFont*,
+   libSceLibcInternal (~1,180), libSceJson/Json2, every libSceNp* not above, libSceFont*,
    libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
    The HLE table's limit of 4096 functions (hle.lisp) is being raised to at least 16384 first.
 2. **Rerun the game** once 1 is done, and find what the loader waits for (the NullReferenceException).
@@ -344,6 +344,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      GET_STORE_COUNTRY); labels must have zero padding (the game's SDK taken as past AnyPS5's thresholds,
      *unverified*); download data's block size 32 KiB (*unverified*, AnyPS5 answers the host's), its free
      space the Download1/2Expand quota (/download0: 0), its format clears nothing.
+   - Ime: nobody types: after the open event (and the USB keyboard's, 256) no event comes; the text changes
+     only by SetText; no USB keyboard connects. FilterText keeps digits/,.-/LF (type 4), ASCII (1, 3,
+     #x102) or characters below #x17F (the others), *unverified*: AnyPS5's code-page tables and mask
+     check are not modelled. libSceCommonDialog: only Initialize/IsUsed; its CommonDialogUtil::Client
+     methods are todos.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

@@ -1,16 +1,16 @@
 ;;;; services.lisp - the system services a game initializes: dialogs, system
-;;;; modules, notifications, the input method, the disc map, the mouse, audio out, signals,
+;;;; modules, notifications, the disc map, the mouse, audio out, signals,
 ;;;; exception handlers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; What a game asks of the system at start-up before it draws (its user:
-;;;; user.lisp; its content: appcont.lisp): every system module "loaded" (the HLE is the
-;;;; module), no system dialogs, the system UI never over
+;;;; user.lisp; its content: appcont.lisp; the input method: ime.lisp): every
+;;;; system module "loaded" (the HLE is the module), no system dialogs, the system UI never over
 ;;;; the game (pads: pad.lisp). Audio out paces its caller as the device would (a port's
 ;;;; output call returns when its previous buffer has played) and plays
 ;;;; nothing yet. Names, NIDs, arguments, structures and error codes as
 ;;;; shadPS4's src/core/libraries (sysmodule,
-;;;; ime, disc_map, audio/audioout, ajm) declare them
+;;;; disc_map, audio/audioout, ajm) declare them
 ;;;; [SHADPS4]; signals as FreeBSD's (sys/signal.h).
 
 (in-package :sys.orbis)
@@ -62,41 +62,6 @@
     (let ((msg (wrap 32 (+ req #x2D))))
       (say 0 "notification: " (text msg (cstr-len msg (wrap 32 (min 1023 (- size #x2E))))))))
   0)
-
-;;; ---- the input method (libSceIme): no USB keyboard attached ---------------------------------------
-;;; sceImeKeyboardOpen keeps nothing but that it is open (the library then waits for a keyboard);
-;;; sceImeUpdate then delivers no event (OK), and without an open keyboard or IME says NOT_OPENED, as
-;;; shadPS4's ime.cpp. With it open, no keyboard is connected: the resource ids
-;;; (SceImeKeyboardResourceIdArray: the user, then five ids, 0 for none) say the connection failed, and
-;;; no resource id has information (SceImeKeyboardInfo is not written), as [KYTYPS5] src/libs/ime.cpp
-
-(declaim (type u32 *ime-keyboard-open*))
-(defparameter *ime-keyboard-open* 0)
-(defconstant +ime-error-not-opened+ #x80BC0002)
-(defconstant +ime-error-busy+ #x80BC0001)
-
-(defhle "libSceIme" "sceImeKeyboardOpen" (user param)
-  (cond ((= param 0) #x80BC0031)          ; SCE_IME_ERROR_INVALID_ADDRESS
-        ((= *ime-keyboard-open* 1) +ime-error-busy+)
-        (t (setq *ime-keyboard-open* 1) 0)))
-(defhle "libSceIme" "sceImeKeyboardClose" (user)
-  (if (= *ime-keyboard-open* 0) +ime-error-not-opened+ (progn (setq *ime-keyboard-open* 0) 0)))
-(defhle "libSceIme" "sceImeUpdate" (handler)
-  (if (= *ime-keyboard-open* 0) +ime-error-not-opened+ 0))
-(defconstant +ime-error-connection-failed+ #x80BC0004)
-(defconstant +ime-error-invalid-user-id+ #x80BC0010)
-(defconstant +ime-error-no-resource-id+ #x80BC0023)
-(defconstant +ime-error-invalid-address+ #x80BC0031)
-(defhle "libSceIme" "sceImeKeyboardGetResourceId" (user ids)
-  (cond ((= ids 0) +ime-error-invalid-address+)
-        ((= (wrap 32 user) #xFFFFFFFF) +ime-error-invalid-user-id+)
-        (t (guest-zero (wrap 32 ids) 24)
-           (mem-write 32 ids user :le)
-           (if (= *ime-keyboard-open* 1) +ime-error-connection-failed+ +ime-error-not-opened+))))
-(defhle "libSceIme" "sceImeKeyboardGetInfo" (id info)
-  (cond ((= info 0) +ime-error-invalid-address+)
-        ((= *ime-keyboard-open* 0) +ime-error-not-opened+)
-        (t +ime-error-no-resource-id+)))
 
 ;;; ---- the disc map (libSceDiscMap: Fios2 asks where a file's bytes lie) -----------------------------
 ;;; no bitmap: every request is read from the package, as shadPS4's src/core/libraries/disc_map
@@ -221,3 +186,19 @@
              (mem-write 64 uuid #x4B49543A55554944 :le)       ; "DIUU:TIK", then the counter
              (mem-write 64 (+ uuid 8) *uuid-seq* :le)
              0)))
+
+;;; ---- no known behaviour -----------------------------------------------------------------------------
+;;; Neither reference describes these libSceCommonDialog functions (AnyPS5 says only NotImplemented; "#" names: NIDs whose names are
+;;; not known): each logs its name at its first call and returns 0.
+
+(defhle-todo "libSceCommonDialog"
+  "_ZN3sce16CommonDialogUtil12getSelfAppIdEv" "_ZN3sce16CommonDialogUtil6Client11closeModuleEv"
+  "_ZN3sce16CommonDialogUtil6Client11updateStateEv" "_ZN3sce16CommonDialogUtil6Client15launchCmnDialogEv"
+  "_ZN3sce16CommonDialogUtil6ClientD0Ev" "_ZN3sce16CommonDialogUtil6ClientD1Ev"
+  "_ZN3sce16CommonDialogUtil6ClientD2Ev" "_ZNK3sce16CommonDialogUtil6Client10isCloseReqEv"
+  "_ZNK3sce16CommonDialogUtil6Client13getFinishDataEPvm"
+  "_ZNK3sce16CommonDialogUtil6Client14getClientStateEv"
+  "_ZNK3sce16CommonDialogUtil6Client19isInitializedStatusEv" "_ZNK3sce16CommonDialogUtil6Client8getAppIdEv"
+  "_ZNK3sce16CommonDialogUtil6Client8isFinishEv" "_ZNK3sce16CommonDialogUtil6Client9getResultEv"
+  "#8q7icGBWIrA" "#D-V35OhFeIM" "#QXFsLON5QWw" "#SDpCfY9uB0g" "#Zaa6fhiKQDE" "#aUS4PgJye98" "#afLdI6i0lQw"
+  "#mVRnPerBcK0" "#p9TTq4bLdFU" "#q3-8WWCG2N0" "#txNJzxX6yrA" "#yxjgDvqUbGQ")

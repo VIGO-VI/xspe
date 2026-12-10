@@ -1,0 +1,49 @@
+param init 0
+  user id FFFFFFFF
+panel size, number 0
+  370 x 402
+panel size, over 2K 0
+  1586 x 816
+open, user -1 80BC0010
+open, no length 80BC0016
+open, no input buffer 80BC0017
+open, x 1920.0 80BC0018
+open, no work 80BC0020
+open, no handler 80BC0022
+open, a line break 80BC0006
+open 0
+  text "Player"
+open again 80BC0001
+update, another handler 80BC0002
+  handler C0DE (arg A11): event 0, 42C80000 43480000 793 408
+update 0
+update again 0
+set text 0
+  text "A much longer na"
+  text "A much longer na"
+caret at 17 80BC0030
+caret at 16 0
+panel position and form 0
+  type 0, x 42C80000, 793 x 408
+text geometry, mode 1 80BC0030
+text geometry, mode 2 0
+close 0
+close again 80BC0002
+update, closed 80BC0002
+filter, number 0
+  length 6
+  text "1,2.3-"
+filter, basic latin 0
+  length 3
+  text "a,2"
+filter, type 7 80BC0030
+keyboard open, no handler 80BC0022
+keyboard open 0
+keyboard open again 80BC0001
+  handler CAFE (arg B0B): event 256, 1 0 0 0
+update 0
+resource ids 80BC0004
+mode #x80 80BC0024
+mode 1 0
+keyboard close 0
+test function 80BC00FF

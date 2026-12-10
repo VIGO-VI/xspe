@@ -31,7 +31,7 @@
   (95 200112) (96 200112) (97 -1) (101 255) (102 -1) (103 -1) (104 -1) (105 1) (106 -1) (107 64) (108 -1)
   (109 -1) (110 -1) (111 -1) (112 -1) (113 -1) (114 -1) (115 -1) (118 200112) (119 200112) (120 32) (122 8))
 
-(defhle-named "libkernel" "#m7q-2YaoLHU" "sysconf" :ret :u64 :args ((name :u64))
+(defhle "libkernel" "sysconf" :ret :u64 :args ((name :u64))
   (rlim-init)
   (let ((n (wrap 32 name)))
     (case n
@@ -93,7 +93,7 @@
         (setq *stage-top* top)
         r)))
 
-(defhle-named "libkernel" "#zE22CENe7q0" "sysctl" :ret :u64 :args ((name :u64) (len :u64) (old :u64) (oldlenp :u64) (new :u64) (newlen :u64))
+(defhle "libkernel" "sysctl" :ret :u64 :args ((name :u64) (len :u64) (old :u64) (oldlenp :u64) (new :u64) (newlen :u64))
   (posix-ret (if (= name 0) (kerr -14) (sysctl-mib name (wrap 32 len) old oldlenp new))))
 
 (defmacro define-sysctl-names (&rest entries)
@@ -134,10 +134,10 @@
     (setq *stage-top* top)
     r))
 ;; (name *old *oldlen *new newlen)
-(defhle-named "libkernel" "#1MJ3BXsaRdQ" "sysctlbyname" :ret :u64 :args ((name :u64) (old :u64) (oldlenp :u64) (new :u64) (newlen :u64))
+(defhle "libkernel" "sysctlbyname" :ret :u64 :args ((name :u64) (old :u64) (oldlenp :u64) (new :u64) (newlen :u64))
   (posix-ret (if (= name 0) (kerr -14) (sysctl-by-name name old oldlenp new))))
 ;; (name *mib *count): the count in, the mib's length out
-(defhle-named "libkernel" "#QHAPxuIhPxc" "sysctlnametomib" :ret :u64 :args ((name :u64) (mib :u64) (countp :u64))
+(defhle "libkernel" "sysctlnametomib" :ret :u64 :args ((name :u64) (mib :u64) (countp :u64))
   (posix-ret
    (if (or (= name 0) (= countp 0))
        (kerr -14)
@@ -150,15 +150,15 @@
 
 ;;; ---- the system's versions and modes ------------------------------------------------------------
 
-(defhle-named "libkernel" "#Be2I0NWgnBw" "sysKernelGetIntdevModeForInternalLibc" :ret :u64 :args () 0)
-(defhle-named "libkernel" "#N2fmt4Fb7Ko" "sysKernelGetIntdevModeForRcmgr" :ret :u64 :args () 0)
-(defhle-named "libkernel" "#LiYzWqUO4oE" "sysKernelGetManufacturingMode" :ret :u64 :args () 0)
+(defhle "libkernel" "sysKernelGetIntdevModeForInternalLibc" :ret :u64 :args () 0)
+(defhle "libkernel" "sysKernelGetIntdevModeForRcmgr" :ret :u64 :args () 0)
+(defhle "libkernel" "sysKernelGetManufacturingMode" :ret :u64 :args () 0)
 ;; (*version): a string, "" for no lower limit
-(defhle-named "libkernel" "#74c5cI4DPFw" "sysKernelGetLowerLimitSysexVersion" :ret :u64 :args ((out :u64))
+(defhle "libkernel" "sysKernelGetLowerLimitSysexVersion" :ret :u64 :args ((out :u64))
   (if (= out 0) (+ #x80020000 22) (progn (mem-write 8 out 0) 0)))
-(defhle-named "libkernel" "#yupPtuntcHI" "sysKernelGetLowerLimitUpdVersion" :ret :u64 :args ((out :u64))
+(defhle "libkernel" "sysKernelGetLowerLimitUpdVersion" :ret :u64 :args ((out :u64))
   (if (= out 0) (+ #x80020000 22) (progn (mem-write 32 out 0 :le) 0)))
-(defhle-named "libkernel" "#52G3ztirIa0" "sysKernelGetUpdVersion" :ret :u64 :args ((out :u64))
+(defhle "libkernel" "sysKernelGetUpdVersion" :ret :u64 :args ((out :u64))
   (if (= out 0) (+ #x80020000 22) (progn (mem-write 32 out 0 :le) 0)))
 ;; SceKernelSystemSwVersion: its size (u64) at 0, the string (28 bytes) at 8, the number at 36
 (defun put-sw-version (v)
@@ -168,12 +168,12 @@
     (mem-write 8 (+ v 8 (put-literal (+ v 8) "01.000.000")) 0)
     (mem-write 32 (+ v 36) #x01000000 :le))
   0)
-(defhle-named "libkernel" "#IFpsKAkjBS0" "sceKernelGetSystemSwVersion" :ret :u64 :args ((v :u64)) (put-sw-version v))
-(defhle-named "libkernel" "#1y0cyvoZ4Cg" "sceKernelGetProsperoSystemSwVersion" :ret :u64 :args ((v :u64)) (put-sw-version v))
-(defhle-named "libkernel" "#qvnEHj3mH7M" "sceKernelGetAllowedSdkVersionOnSystem" :ret :u64 :args ((out :u64))
+(defhle "libkernel" "sceKernelGetSystemSwVersion" :ret :u64 :args ((v :u64)) (put-sw-version v))
+(defhle "libkernel" "sceKernelGetProsperoSystemSwVersion" :ret :u64 :args ((v :u64)) (put-sw-version v))
+(defhle "libkernel" "sceKernelGetAllowedSdkVersionOnSystem" :ret :u64 :args ((out :u64))
   (if (= out 0) (+ #x80020000 22) (progn (mem-write 32 out #x01000FFF :le) 0)))
 ;; (*address *size): libkernel's code is the HLE's, its thunks
-(defhle-named "libkernel" "#rtqiwmJzAmI" "sceKernelGetLibkernelTextLocation" :ret :u64 :args ((addr :u64) (size :u64))
+(defhle "libkernel" "sceKernelGetLibkernelTextLocation" :ret :u64 :args ((addr :u64) (size :u64))
   (if (or (= addr 0) (= size 0))
       (+ #x80020000 22)
       (progn (mem-write 64 addr +thunk-base+ :le) (mem-write 64 size (* 16 4096) :le) 0)))

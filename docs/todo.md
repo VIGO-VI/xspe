@@ -202,6 +202,18 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      ~/.cache/hleport/lists/svc.txt; then rank 3 for the libraries that have a file. Open questions: should
      a registered VR tracker device report tracking at the origin (KytyPS5) or not connected (chosen)?
      Should PlayGo read sce_sys/playgo-chunk.dat (today 0 chunks, Open NOT_STARTED)?
+   - Kernel area (branch hle-kernel, stopped 2026-12-10 by the user). Done: ranks 0-2 (libSceUlt, strtoul/atoi,
+     AddressSanitizer, sysmodule internals, libSceFios2, libc's _s functions with a guest-called constraint
+     handler, localeconv, mbstowcs, _Sinh, __udivti3, _new_setup, fpclassify/significand/_Fltrounds); the
+     ps5/hle k*.lisp functions moved off AnyPS5's "_nid_postfix" NIDs (nothing imports them) to their plain
+     names (about 200 bodies; 208 fake aliases and kposix.lisp dropped), which also covers most of libkernel's
+     rank 3. Left, in order: rank 2's libc C++ internals (numpunct, ctype, codecvt: skipped as no game-visible
+     behaviour), libSceFios2's and libSceJobManager's remaining stubs; rank 3: libkernel (_recvmsg, __inet_pton,
+     _getpeername), libkernel_sys (about 160: kit/CEX queries, eport, LWFS, kld*, *at file calls, aio_*,
+     kmq_*), libkernel_web, libScePosixForWebKit (48), libSceLibcInternal (443), libc (1829); mark the
+     compiler-expanded ones (strnlen, stpcpy, wcslen, wmemcpy, bzero, abs, fmin ...) `:install :inline`.
+     Open: snet5.lisp (net area) still has 6 "_nid_postfix" NIDs (4 duplicate plain names already defined);
+     the ps5 audio test's golden for the localeconv address and __fpclassifyd (now 32-bit) needs a rerun.
 2. **Rerun the game** once 1 is done, and find what the loader waits for (the NullReferenceException).
 3. **Simplifications made by the stub work** (each conservative; revisit when a game needs more):
    - Audio is paced but mute everywhere (AudioOut, AudioOut2 `ao2-host-grain`, AudioIn gives silence); Ajm,

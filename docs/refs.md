@@ -6311,8 +6311,8 @@ code is never translated or copied. Cite the file and the commit.
   (`src/libs/libAmpr.cpp`) (src/sys/ps5/hle/kapr.lisp); scePthreadGetname and scePthreadRename
   (`src/kernel/pthread.cpp`), sceKernelQueryMemoryProtection (`src/kernel/memory.cpp`),
   sceKernelCheckReachability (`src/kernel/fileSystem.cpp`) (thread.lisp, posix.lisp).
-  For src/sys/ps5/hle/kposix.lisp: the four functions libScePosix shares with libkernel
-  (`src/libs/libKernel.cpp`, the functions registered in both).
+  The four functions libScePosix shares with libkernel (`src/libs/libKernel.cpp`, the functions
+  registered in both): libkernel's forms serve both (a NID is one function).
   For libkernel's sce calls (src/sys/orbis/hle/ksce.lisp, src/sys/ps5/hle/kps5.lisp): the asynchronous
   I/O requests, results, states, ids and errors and the timer, read, write and file events
   (`src/libs/libKernel.cpp`); the batch map and memory pool entries, the pool's checks, PRT apertures,

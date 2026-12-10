@@ -82,6 +82,50 @@
       (t-call "sceKernelAprSubmitCommandBuffer" hle/scekernelaprsubmitcommandbuffer cb 0 0 0)
       (say 0 "  read '" (text (wrap 32 dst) 4) "' label " (udec (mem-read 64 label :le))
            " event triggered " (udec (aref *ev-triggered* (eq-find (eq-index (mem-read 32 eqp :le)) 5 #xFFE7))))
+      ;; the gather/scatter reads from the last read's file, destination and offset; a counter set and
+      ;; written to the label; a map bracket; then the state reset: a gather refused
+      (t-call "sceAmprCommandBufferReset" hle/sceamprcommandbufferreset cb 0 0 0)
+      (t-call "sceAmprAprCommandBufferReadFileGather before a read" hle/sceampraprcommandbufferreadfilegather
+              cb (+ cb #x18) (+ cb #x20) 4 8)
+      (t-call "sceAmprAprCommandBufferReadFile 4 at 0" hle/sceampraprcommandbufferreadfile
+              cb (+ cb #x18) (+ cb #x20) 1 dst 4 0)
+      (say 0 "  type " (hex (mem-read 32 cb :le) 1))
+      (t-call "sceAmprAprCommandBufferReadFileGather 4 at 8" hle/sceampraprcommandbufferreadfilegather
+              cb (+ cb #x18) (+ cb #x20) 4 8)
+      (t-call "sceAmprAprCommandBufferReadFileScatter 4" hle/sceampraprcommandbufferreadfilescatter
+              cb (+ cb #x18) (+ cb #x20) (+ dst 8) 4)
+      (t-call "sceAmprAprCommandBufferReadFileGatherScatter 2 at 4"
+              hle/sceampraprcommandbufferreadfilegatherscatter cb (+ cb #x18) (+ cb #x20) (+ dst 12) 2 4)
+      (t-call "sceAmprMeasureCommandSizeReadFileGather 4 at 2^20" hle/sceamprmeasurecommandsizereadfilegather
+              4 #x100000 0 0)
+      (t-call "sceAmprMeasureCommandSizeWaitOnCounter_04_00 masked"
+              hle/sceamprmeasurecommandsizewaitoncounter_04_00 3 1 #x10000 0 1 1)
+      (t-call "sceAmprMeasureCommandSizeWriteCounter_04_00 42" hle/sceamprmeasurecommandsizewritecounter_04_00
+              3 1 42 0 0)
+      (t-call "sceAmprCommandBufferWriteCounter_04_00 3 = 42" hle/sceamprcommandbufferwritecounter_04_00
+              cb 3 1 42 0 0)
+      (t-call "sceAmprCommandBufferWaitOnCounter_04_00 3 = 42" hle/sceamprcommandbufferwaitoncounter_04_00
+              cb 3 1 42 0 0 0)
+      (t-call "sceAmprCommandBufferWriteAddressFromCounter_04_00 3"
+              hle/sceamprcommandbufferwriteaddressfromcounter_04_00 cb label 3 0)
+      (t-call "sceAmprAprCommandBufferMapEnd with no map" hle/sceampraprcommandbuffermapend cb 0 0 0)
+      (t-call "sceAmprAprCommandBufferMapBegin misaligned" hle/sceampraprcommandbuffermapbegin cb #x1000 #x4000 0)
+      (t-call "sceAmprAprCommandBufferMapBegin" hle/sceampraprcommandbuffermapbegin cb #x10000 #x4000 0)
+      (say 0 "  type " (hex (mem-read 32 cb :le) 1))
+      (t-call "sceAmprCommandBufferWriteCounter_04_00 in a map" hle/sceamprcommandbufferwritecounter_04_00
+              cb 3 1 43 0 0)
+      (t-call "sceAmprAprCommandBufferMapEnd" hle/sceampraprcommandbuffermapend cb 0 0 0)
+      (put-literal (+ m #x620) "abc") (mem-write 8 (+ m #x623) 0)
+      (t-call "sceAmprCommandBufferSetMarkerWithColor" hle/sceamprcommandbuffersetmarkerwithcolor cb (+ m #x620) 5 0)
+      (t-call "sceAmprCommandBufferConstructNop 5 bytes" hle/sceamprcommandbufferconstructnop cb 0 0 5)
+      (say 0 "  offset " (hex (mem-read 32 (+ cb 4) :le) 1) " commands " (udec (mem-read 32 (+ cb 8) :le)))
+      (t-call "sceKernelAprSubmitCommandBuffer" hle/scekernelaprsubmitcommandbuffer cb 0 0 0)
+      (say 0 "  read '" (text (wrap 32 dst) 14) "' label " (udec (mem-read 64 label :le)))
+      (t-call "sceAmprAprCommandBufferResetGatherScatterState"
+              hle/sceampraprcommandbufferresetgatherscatterstate cb 0 0 0)
+      (say 0 "  type " (hex (mem-read 32 cb :le) 1))
+      (t-call "sceAmprAprCommandBufferReadFileScatter after the reset" hle/sceampraprcommandbufferreadfilescatter
+              cb (+ cb #x18) (+ cb #x20) dst 4)
       (t-call "sceAmprCommandBufferClearBuffer" hle/sceamprcommandbufferclearbuffer cb 0 0 0)))
   nil)
 #-ctil (main)

@@ -51,9 +51,53 @@
 (defconstant +ac-write+ 1)
 (defconstant +ac-event+ 2)
 (defconstant +ac-wait+ 3)
+;; counters (128 of them, 32 bits) and the writes from them: a counter's value set (ID the counter,
+;; LEN the value); the time counter written to DST; counter ID, or the pair ID and ID + 1 (the low
+;; and high words, *unverified*), written to DST
+(defconstant +ac-counter+ 4)
+(defconstant +ac-write-time+ 5)
+(defconstant +ac-write-counter+ 6)
+(defconstant +ac-write-pair+ 7)
+(declaim (type (simple-array u32 (256)) *apr-counter*))
+(defparameter *apr-counter* (make-array 256 :element-type 'u32 :initial-element 0))
 (defconstant +evfilt-ampr+ #xFFE7)                     ; EVFILT_AMPR, -25 ([KYTYPS5] eventQueue.h)
 (defparameter *ac-kind* (make-array 4096 :element-type 'u32 :initial-element 0))
 (defparameter *ac-count* 0)
+
+;;; The gather/scatter state of an APR command buffer ([KYTYPS5]): after a read, the file, the
+;;; destination past it and the file offset past it, which the gather (the next destination), scatter
+;;; (the next file offset) and gather-scatter (the file) reads go on from; the type word's bit #x10000
+;;; says it is valid, #x20000 that a map is open (MapBegin .. MapEnd). Kept by buffer, as KytyPS5
+;;; keeps it host-side.
+(defconstant +apr-sgs+ 64)
+(defconstant +apr-type-sg-valid+ #x10000)
+(defconstant +apr-type-map-active+ #x20000)
+(declaim (type (simple-array u64 (64)) *sg-cb* *sg-dst* *sg-off*) (type (simple-array u32 (64)) *sg-id*))
+(defparameter *sg-cb* (make-array 64 :element-type 'u64 :initial-element 0))
+(defparameter *sg-dst* (make-array 64 :element-type 'u64 :initial-element 0))
+(defparameter *sg-off* (make-array 64 :element-type 'u64 :initial-element 0))
+(defparameter *sg-id* (make-array 64 :element-type 'u32 :initial-element 0))
+
+(defun apr-sg (cb)
+  "CB's gather/scatter slot -> 0..63, 64 when it has none"
+  (declare (type u64 cb))
+  (let ((s +apr-sgs+))
+    (dotimes (i +apr-sgs+) (when (and (= s +apr-sgs+) (/= cb 0) (= (aref *sg-cb* i) cb)) (setq s i)))
+    s))
+(defun apr-sg-clear (cb)
+  (declare (type u64 cb))
+  (let ((s (apr-sg cb))) (when (< s +apr-sgs+) (setf (aref *sg-cb* s) 0)))
+  (when (/= cb 0) (mem-write 32 cb (logand (mem-read 32 cb :le) (lognot +apr-type-sg-valid+)) :le))
+  nil)
+(defun apr-sg-set (cb id dst off)
+  "CB's state after a read of file ID ending at DST and OFF"
+  (declare (type u64 cb id dst off))
+  (let ((s (apr-sg cb)))
+    (when (= s +apr-sgs+) (dotimes (i +apr-sgs+) (when (and (= s +apr-sgs+) (= (aref *sg-cb* i) 0)) (setq s i))))
+    (when (= s +apr-sgs+) (setq s 0))          ; full: the first slot's buffer loses its state
+    (setf (aref *sg-cb* s) cb (aref *sg-id* s) (wrap 32 id) (aref *sg-dst* s) dst (aref *sg-off* s) off)
+    (mem-write 32 cb (logior (mem-read 32 cb :le) +apr-type-sg-valid+) :le)
+    nil))
 
 (defun apr-forget (cb)
   "the commands kept for command buffer CB dropped"
@@ -66,7 +110,8 @@
               (aref *ac-off* k) (aref *ac-off* i) (aref *ac-id* k) (aref *ac-id* i) (aref *ac-at* k) (aref *ac-at* i)
               (aref *ac-kind* k) (aref *ac-kind* i))
         (setq k (+ k 1))))
-    (setq *ac-count* k)))
+    (setq *ac-count* k)
+    (apr-sg-clear cb)))
 
 ;;; ---- libSceAmpr: the command buffers ----------------------------------------------------------
 
@@ -116,21 +161,52 @@
              (mem-write 32 (+ cb 8) (+ (mem-read 32 (+ cb 8) :le) 1) :le)
              at))))
 
+(defun apr-read-ok (dst size)
+  "a read's destination range valid: a size of 1 byte to 4 GiB, below the application's top"
+  (declare (type u64 dst size))
+  (and (/= size 0) (<= size #x100000000) (<= dst #xF00000000000) (>= (- #xF00000000000 dst) size)))
+
+(defun apr-add-read (cb op id dst size off rs)
+  "a read command (first byte OP, RS bytes) of SIZE bytes of file ID at OFF to DST -> 0, or the error"
+  (declare (type u64 cb op id dst size off rs))
+  (if (>= *ac-count* +apr-cmds+)
+      #x80020010
+      (let ((at (apr-record cb rs)))
+        (if (>= at #x80000000)
+            at
+            (let ((k *ac-count*))
+              (mem-write 8 (+ (mem-read 64 (+ cb #x10) :le) at) op)
+              (setf (aref *ac-cb* k) cb (aref *ac-id* k) (wrap 32 id) (aref *ac-dst* k) dst
+                    (aref *ac-len* k) size (aref *ac-off* k) off (aref *ac-at* k) (wrap 32 at)
+                    (aref *ac-kind* k) +ac-read+)
+              (setq *ac-count* (+ k 1))
+              (apr-sg-set cb id (+ dst size) (+ off size))
+              0)))))
+
 ;; (cb state0 state1 id destination size file-offset): a read of SIZE bytes of file ID at the offset
 (defhle "libSceAmpr" "sceAmprAprCommandBufferReadFile" (cb s0 s1 id dst size)
   (let* ((off (stack-arg 0)) (rs (if (= (ash off -32) 0) #x14 #x18)))
     (cond ((or (= cb 0) (= dst 0) (> size #x100000000) (>= off #x10000000000)) #x80020016)
-          ((>= *ac-count* +apr-cmds+) #x80020010)
-          (t (let ((at (apr-record cb rs)))
-               (if (>= at #x80000000)
-                   at
-                   (let ((k *ac-count*))
-                     (mem-write 8 (+ (mem-read 64 (+ cb #x10) :le) at) #x17)
-                     (setf (aref *ac-cb* k) cb (aref *ac-id* k) (wrap 32 id) (aref *ac-dst* k) dst
-                           (aref *ac-len* k) size (aref *ac-off* k) off (aref *ac-at* k) (wrap 32 at)
-                           (aref *ac-kind* k) +ac-read+)
-                     (setq *ac-count* (+ k 1))
-                     0)))))))
+          (t (apr-add-read cb #x17 id dst size off rs)))))
+
+;; (cb state0 state1 size file-offset): a read of the same file to where the last read ended
+(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileGather" (cb s0 s1 size off)
+  (let ((s (apr-sg cb)))
+    (cond ((or (= cb 0) (= size 0) (> size #x100000000) (>= off #x10000000000)) #x80020016)
+          ((or (= s +apr-sgs+) (not (apr-read-ok (aref *sg-dst* s) size))) #x80020016)
+          (t (apr-add-read cb #x18 (aref *sg-id* s) (aref *sg-dst* s) size off (if (> off #x3FFFF) #xC 8))))))
+;; (cb state0 state1 destination size): a read of the same file from where the last read ended
+(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileScatter" (cb s0 s1 dst size)
+  (let ((s (apr-sg cb)))
+    (cond ((or (= cb 0) (not (apr-read-ok dst size))) #x80020016)
+          ((or (= s +apr-sgs+) (>= (aref *sg-off* s) #x10000000000)) #x80020016)
+          (t (apr-add-read cb #x19 (aref *sg-id* s) dst size (aref *sg-off* s) #xC)))))
+;; (cb state0 state1 destination size file-offset): a read of the same file
+(defhle "libSceAmpr" "sceAmprAprCommandBufferReadFileGatherScatter" (cb s0 s1 dst size off)
+  (let ((s (apr-sg cb)))
+    (cond ((or (= cb 0) (not (apr-read-ok dst size)) (>= off #x10000000000)) #x80020016)
+          ((= s +apr-sgs+) #x80020016)
+          (t (apr-add-read cb #x1A (aref *sg-id* s) dst size off (if (= (ash off -32) 0) #x10 #x14))))))
 
 ;; The rest of the command set, as [KYTYPS5] src/libs/libAmpr.cpp has it (its record sizes; the
 ;; records' bytes zero but for a kernel event's: type 2, the queue at 8, the id at #x10, the data at
@@ -205,6 +281,116 @@
 (defhle "libSceAmpr" "sceAmprCommandBufferSetMarker" (cb msg) (apr-skip cb (apr-marker-size msg 4)))
 (defhle "libSceAmpr" "sceAmprCommandBufferPushMarker" (cb msg) (apr-skip cb (apr-marker-size msg 4)))
 (defhle "libSceAmpr" "sceAmprCommandBufferPopMarker" (cb) (apr-skip cb 4))
+;; with a colour (u32): 8 bytes before the string
+(defhle "libSceAmpr" "sceAmprCommandBufferSetMarkerWithColor" (cb msg color) (apr-skip cb (apr-marker-size msg 8)))
+(defhle "libSceAmpr" "sceAmprCommandBufferPushMarkerWithColor" (cb msg color) (apr-skip cb (apr-marker-size msg 8)))
+;; (cb, _, msg, *colour): a marker, with a colour when one is given
+(defhle "libSceAmpr" "sceAmprCommandBufferConstructMarker" (cb x msg color)
+  (apr-skip cb (apr-marker-size msg (if (= color 0) 4 8))))
+;; (cb, _, data, bytes, _): a NOP carrying BYTES of data
+(defhle "libSceAmpr" "sceAmprCommandBufferConstructNop" (cb x data bytes)
+  (apr-skip cb (logand (+ 4 (wrap 32 bytes) 3) (lognot 3))))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeSetMarker" (msg) (apr-marker-size msg 4))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizePushMarker" (msg) (apr-marker-size msg 4))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeSetMarkerWithColor" (msg color) (apr-marker-size msg 8))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizePushMarkerWithColor" (msg color) (apr-marker-size msg 8))
+
+;;; counters: 128 of 32 bits a submission sets and waits on. An access of 1 is the counter's
+;;; 32 bits; operation 0 sets it (the others, add and the like, are refused: not known); a wait is
+;;; not waited, as the waits on an address (a submission runs when nothing else does)
+
+(defun apr-counter-wait-size (access value compare mask-op mask flush)
+  (declare (type u64 access value compare mask-op mask flush))
+  (cond ((or (> access 7) (> compare 6) (> mask-op 1) (> flush 1)) #x80020016)
+        ((/= mask-op 0) (let ((o (logior value mask))) (cond ((<= o #xFFFF) 8) ((<= o #xFFFFFFFF) 12) (t 20))))
+        ((and (= access 1) (<= value #xFF)) 4)
+        ((<= value #xFFFFFFFF) 8)
+        (t 12)))
+(defun apr-counter-write-size (index access value op)
+  (declare (type u64 index access value op))
+  (cond ((or (>= index 128) (> access 7) (> op 4)) #x80020016)
+        ((and (= access 1) (= op 0) (< (logand value #xFFFFFFFF) #x1000)) 4)
+        ((and (= access 0) (> value #xFFFFFFFF)) 12)
+        (t 8)))
+
+;; (index access value compare mask-op mask flush): FLUSH the seventh argument
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWaitOnCounter_04_00" (index access value compare mask-op mask)
+  (apr-counter-wait-size (wrap 8 access) value (wrap 8 compare) (wrap 8 mask-op) mask (wrap 8 (stack-arg 0))))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteCounter_04_00" (index access value op mode)
+  (apr-counter-write-size (wrap 8 index) (wrap 8 access) value (wrap 8 op)))
+;; (cb index access value compare mask-op mask flush): MASK and FLUSH on the stack
+(defhle "libSceAmpr" "sceAmprCommandBufferWaitOnCounter_04_00" (cb index access value compare mask-op)
+  (let ((n (apr-counter-wait-size (wrap 8 access) value (wrap 8 compare) (wrap 8 mask-op) (stack-arg 0)
+                                  (wrap 8 (stack-arg 1)))))
+    (if (or (= cb 0) (>= n #x80000000)) #x80020016 (apr-add cb n +ac-wait+ 0 value (wrap 8 index)))))
+;; (cb index access value operation mode)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteCounter_04_00" (cb index access value op mode)
+  (let ((n (apr-counter-write-size (wrap 8 index) (wrap 8 access) value (wrap 8 op))))
+    (cond ((or (= cb 0) (>= n #x80000000) (> (wrap 32 mode) 1)) #x80020016)
+          ((/= (logand (mem-read 32 cb :le) +apr-type-map-active+) 0) #x80020001)          ; EPERM
+          ((/= (wrap 8 op) 0) (say 1 "ampr: a counter operation other than a set refused") #x80020016)
+          (t (apr-add cb n +ac-counter+ 0 (if (= (wrap 8 access) 1) (wrap 32 value) value) (wrap 8 index))))))
+
+;; writes of a counter to an address: 32-byte records; the address 8-aligned
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromTimeCounter_04_00" (addr x) #x20)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromCounter_04_00" (addr index x) #x20)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeWriteAddressFromCounterPair_04_00" (addr index x) #x20)
+(defun apr-add-counter-write (cb addr kind index)
+  (declare (type u64 cb addr kind index))
+  (if (or (= cb 0) (= addr 0) (/= (logand addr 7) 0)) #x80020016 (apr-add cb #x20 kind addr 0 index)))
+;; (cb, u64 *address, _): the time counter (the guest's, sceKernelGetProcessTimeCounter's)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromTimeCounter_04_00" (cb addr x)
+  (apr-add-counter-write cb addr +ac-write-time+ 0))
+;; (cb, u64 *address, index, _)
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromCounter_04_00" (cb addr index x)
+  (apr-add-counter-write cb addr +ac-write-counter+ (wrap 8 index)))
+(defhle "libSceAmpr" "sceAmprCommandBufferWriteAddressFromCounterPair_04_00" (cb addr index x)
+  (apr-add-counter-write cb addr +ac-write-pair+ (wrap 8 index)))
+
+;;; the gather/scatter reads' sizes, the state's reset, the map brackets. A map (MapBegin .. MapEnd)
+;;; maps nothing here: the reads between write where the game's address points, as [KYTYPS5] treats
+;;; it (a record of its size and the type's map bit only)
+
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileGather" (size off)
+  (if (or (= size 0) (> size #x100000000) (>= off #x10000000000)) #x80020016 (if (> off #x3FFFF) #xC 8)))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileScatter" (dst size)
+  (if (apr-read-ok dst size) #xC #x80020016))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeReadFileGatherScatter" (dst size off)
+  (if (and (apr-read-ok dst size) (< off #x10000000000)) (if (= (ash off -32) 0) #x10 #x14) #x80020016))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeResetGatherScatterState" () 4)
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapEnd" () 4)
+
+;; (cb state0 state1)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferResetGatherScatterState" (cb s0 s1)
+  (if (= cb 0)
+      #x80020016
+      (let ((r (apr-skip cb 4))) (when (= r 0) (apr-sg-clear cb)) r)))
+
+(defun apr-map-ok (va size)
+  "a map's range: 16 KiB pages, not empty"
+  (declare (type u64 va size))
+  (and (/= va 0) (/= size 0) (= (logand va #x3FFF) 0) (= (logand size #x3FFF) 0) (>= (wrap 64 (+ va size)) va)))
+(defun apr-map-begin (cb size)
+  (declare (type u64 cb size))
+  (let ((r (apr-skip cb size)))
+    (when (= r 0) (mem-write 32 cb (logior (mem-read 32 cb :le) +apr-type-map-active+) :le))
+    r))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapBegin" (va size) (if (apr-map-ok va size) #xC #x80020016))
+(defhle "libSceAmpr" "sceAmprMeasureCommandSizeMapDirectBegin" (va dmem size)
+  (if (and (apr-map-ok va size) (= (logand dmem #x3FFF) 0)) #x10 #x80020016))
+;; (cb va size type protection)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferMapBegin" (cb va size)
+  (if (or (= cb 0) (not (apr-map-ok va size))) #x80020016 (apr-map-begin cb #xC)))
+;; (cb va direct-memory-offset size type protection)
+(defhle "libSceAmpr" "sceAmprAprCommandBufferMapDirectBegin" (cb va dmem size)
+  (if (or (= cb 0) (not (apr-map-ok va size)) (/= (logand dmem #x3FFF) 0)) #x80020016 (apr-map-begin cb #x10)))
+;; EPERM with no map open
+(defhle "libSceAmpr" "sceAmprAprCommandBufferMapEnd" (cb)
+  (if (or (= cb 0) (= (logand (mem-read 32 cb :le) +apr-type-map-active+) 0))
+      #x80020001
+      (let ((r (apr-skip cb 4)))
+        (when (= r 0) (mem-write 32 cb (logand (mem-read 32 cb :le) (lognot +apr-type-map-active+)) :le))
+        r)))
 
 ;; the object's fields
 (defhle "libSceAmpr" "sceAmprCommandBufferGetType" (cb) (if (= cb 0) 0 (mem-read 32 cb :le)))
@@ -300,6 +486,12 @@
             (case (aref *ac-kind* k)
               (1 (mem-write 64 (aref *ac-dst* k) (aref *ac-len* k) :le))
               (2 (equeue-trigger (aref *ac-id* k) +evfilt-ampr+ (aref *ac-len* k)))
+              (4 (setf (aref *apr-counter* (logand (aref *ac-id* k) 255)) (wrap 32 (aref *ac-len* k))))
+              (5 (mem-write 64 (aref *ac-dst* k) *cpu-insns* :le))
+              (6 (mem-write 64 (aref *ac-dst* k) (aref *apr-counter* (logand (aref *ac-id* k) 255)) :le))
+              (7 (mem-write 64 (aref *ac-dst* k)
+                            (logior (aref *apr-counter* (logand (aref *ac-id* k) 255))
+                                    (ash (aref *apr-counter* (logand (+ (aref *ac-id* k) 1) 255)) 32)) :le))
               (otherwise nil)))
           (when (and (= (aref *ac-cb* k) cb) (< (aref *ac-at* k) end) (= err 0) (= (aref *ac-kind* k) +ac-read+))
             (let ((id (aref *ac-id* k)))

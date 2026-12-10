@@ -29,4 +29,31 @@ sceAmprCommandBufferNop 2 0
   offset 54 commands 5 size 100
 sceKernelAprSubmitCommandBuffer 0
   read 'cdef' label 7 event triggered 1
+sceAmprCommandBufferReset 0
+sceAmprAprCommandBufferReadFileGather before a read 80020016
+sceAmprAprCommandBufferReadFile 4 at 0 0
+  type 10000
+sceAmprAprCommandBufferReadFileGather 4 at 8 0
+sceAmprAprCommandBufferReadFileScatter 4 0
+sceAmprAprCommandBufferReadFileGatherScatter 2 at 4 0
+sceAmprMeasureCommandSizeReadFileGather 4 at 2^20 C
+sceAmprMeasureCommandSizeWaitOnCounter_04_00 masked C
+sceAmprMeasureCommandSizeWriteCounter_04_00 42 4
+sceAmprCommandBufferWriteCounter_04_00 3 = 42 0
+sceAmprCommandBufferWaitOnCounter_04_00 3 = 42 0
+sceAmprCommandBufferWriteAddressFromCounter_04_00 3 0
+sceAmprAprCommandBufferMapEnd with no map 80020001
+sceAmprAprCommandBufferMapBegin misaligned 80020016
+sceAmprAprCommandBufferMapBegin 0
+  type 30000
+sceAmprCommandBufferWriteCounter_04_00 in a map 80020001
+sceAmprAprCommandBufferMapEnd 0
+sceAmprCommandBufferSetMarkerWithColor 0
+sceAmprCommandBufferConstructNop 5 bytes 0
+  offset 88 commands 11
+sceKernelAprSubmitCommandBuffer 0
+  read '012389abcdef45' label 42
+sceAmprAprCommandBufferResetGatherScatterState 0
+  type 0
+sceAmprAprCommandBufferReadFileScatter after the reset 80020016
 sceAmprCommandBufferClearBuffer 60000700

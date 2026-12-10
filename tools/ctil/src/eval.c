@@ -1026,10 +1026,12 @@ static int val_has_type(L val, L spec, L form)
 		return KIND(val) == K_CHR;
 	if (!strcmp(n, "FUNCTION") || !strcmp(n, "COMPILED-FUNCTION"))
 		return KIND(val) == K_FN || KIND(val) == K_PRIM;
-	if (!strcmp(n, "VECTOR") || !strcmp(n, "SIMPLE-VECTOR") || !strcmp(n, "ARRAY") || !strcmp(n, "SIMPLE-ARRAY"))
+	if (!strcmp(n, "SIMPLE-VECTOR")) /* a packed vector's elements are not of type T */
 		return KIND(val) == K_VEC || STRP(val);
+	if (!strcmp(n, "VECTOR") || !strcmp(n, "ARRAY") || !strcmp(n, "SIMPLE-ARRAY"))
+		return arrp(val) || STRP(val);
 	if (!strcmp(n, "SEQUENCE"))
-		return LISTP(val) || KIND(val) == K_VEC || STRP(val);
+		return LISTP(val) || arrp(val) || STRP(val);
 	if (!strcmp(n, "HASH-TABLE"))
 		return KIND(val) == K_HASH;
 	if (!strcmp(n, "OR")) {

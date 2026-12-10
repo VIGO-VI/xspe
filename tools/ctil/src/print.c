@@ -396,6 +396,18 @@ static void pr_obj(sbuf *b, L x, int esc)
 		sb_putc(b, ')');
 		break;
 	}
+	case K_PVEC: {
+		/* as a simple-vector of the same elements, as most implementations print a specialized vector */
+		size_t i;
+		sb_puts(b, "#(");
+		for (i = 0; i < PVEC_N(x); i++) {
+			if (i)
+				sb_putc(b, ' ');
+			pr(b, pv_ref(x, i), esc);
+		}
+		sb_putc(b, ')');
+		break;
+	}
 	case K_PKG:
 		sb_puts(b, "#<PACKAGE ");
 		sb_puts(b, PKG_P(x)->name);

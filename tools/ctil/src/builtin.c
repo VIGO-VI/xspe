@@ -509,12 +509,12 @@ static int equalp(L a, L b)
 		return num_cmp(a, b, ABSENT) == 0;
 	if (CONSP(a) && CONSP(b))
 		return equalp(CAR(a), CAR(b)) && equalp(CDR(a), CDR(b));
-	if (KIND(a) == K_VEC && KIND(b) == K_VEC) {
+	if (arrp(a) && arrp(b)) {
 		size_t i;
-		if (VEC_N(a) != VEC_N(b))
+		if (arr_n(a) != arr_n(b))
 			return 0;
-		for (i = 0; i < VEC_N(a); i++)
-			if (!equalp(VEC_P(a)[i], VEC_P(b)[i]))
+		for (i = 0; i < arr_n(a); i++)
+			if (!equalp(arr_ref(a, i), arr_ref(b, i)))
 				return 0;
 		return 1;
 	}
@@ -541,7 +541,7 @@ DEF(p_integerp) { return BOOL(INTP(A0)); }
 DEF(p_floatp) { return BOOL(KIND(A0) == K_FLT); }
 DEF(p_characterp) { return BOOL(KIND(A0) == K_CHR); }
 DEF(p_functionp) { return BOOL(KIND(A0) == K_FN || KIND(A0) == K_PRIM); }
-DEF(p_vectorp) { return BOOL(KIND(A0) == K_VEC || STRP(A0)); }
+DEF(p_vectorp) { return BOOL(arrp(A0) || STRP(A0)); }
 DEF(p_hash_table_p) { return BOOL(KIND(A0) == K_HASH); }
 
 /* ---- lists ------------------------------------------------------------------ */
@@ -637,6 +637,13 @@ DEF(p_reverse)
 			VEC_P(v)[i] = VEC_P(x)[n - 1 - i];
 		return v;
 	}
+	if (KIND(x) == K_PVEC) {
+		L v = mk_pvec(PVEC_N(x), PVEC_TYPE(x));
+		size_t i, n = PVEC_N(x), w = pv_size(PVEC_TYPE(x));
+		for (i = 0; i < n; i++)
+			memcpy((char *)PVEC_P(v) + i * w, (char *)PVEC_P(x) + (n - 1 - i) * w, w);
+		return v;
+	}
 	for (; CONSP(x); x = CDR(x))
 		r = cons(CAR(x), r);
 	return r;
@@ -654,8 +661,8 @@ DEF(p_length)
 	L x = A0;
 	if (STRP(x))
 		return mk_int64((int64_t)STR_N(x));
-	if (KIND(x) == K_VEC)
-		return mk_int64((int64_t)VEC_N(x));
+	if (arrp(x))
+		return mk_int64((int64_t)arr_n(x));
 	{
 		int n = list_length(x);
 		if (n < 0)
@@ -1426,6 +1433,17 @@ DEF(p_subseq)
 			VEC_P(v)[i - start] = VEC_P(x)[i];
 		return v;
 	}
+	if (KIND(x) == K_PVEC) {
+		/* a packed vector of the same element type */
+		int end = CDR(CDR(args)) != NIL && A2 != NIL ? small_int(A2, form) : (int)PVEC_N(x);
+		size_t w = pv_size(PVEC_TYPE(x));
+		L v;
+		if (start < 0 || end > (int)PVEC_N(x) || start > end)
+			ctil_error(form, "SUBSEQ bounds");
+		v = mk_pvec((size_t)(end - start), PVEC_TYPE(x));
+		memcpy(PVEC_P(v), (char *)PVEC_P(x) + (size_t)start * w, (size_t)(end - start) * w);
+		return v;
+	}
 	{
 		L head = NIL, tail = NIL;
 		int i, end = CDR(CDR(args)) != NIL && A2 != NIL ? small_int(A2, form) : list_length(x);
@@ -1449,10 +1467,10 @@ DEF(p_elt)
 	int i = small_int(A1, form);
 	if (STRP(x))
 		return p_char(args, form);
-	if (KIND(x) == K_VEC) {
-		if (i < 0 || (size_t)i >= VEC_N(x))
+	if (arrp(x)) {
+		if (i < 0 || (size_t)i >= arr_n(x))
 			ctil_error(form, "index %d out of range", i);
-		return VEC_P(x)[i];
+		return arr_ref(x, i);
 	}
 	return nth(i, x);
 }
@@ -1478,6 +1496,8 @@ DEF(p_svref)
 	int i = small_int(A1, form);
 	if (KIND(v) == K_STR)
 		return p_char(args, form);
+	if (KIND(v) == K_PVEC)
+		type_err(v, "a simple-vector (SVREF takes no array of a specialized element type: AREF does)", form);
 	if (KIND(v) != K_VEC)
 		type_err(v, "a vector", form);
 	if (i < 0 || (size_t)i >= VEC_N(v))
@@ -1492,6 +1512,8 @@ DEF(p_set_svref)
 	int i = small_int(A1, form);
 	if (KIND(v) == K_STR)
 		return p_set_char(args, form);
+	if (KIND(v) == K_PVEC)
+		type_err(v, "a simple-vector (SVREF takes no array of a specialized element type: AREF does)", form);
 	if (KIND(v) != K_VEC)
 		type_err(v, "a vector", form);
 	if (i < 0 || (size_t)i >= VEC_N(v))
@@ -1499,6 +1521,77 @@ DEF(p_set_svref)
 	VEC_P(v)[i] = A2;
 	return A2;
 }
+
+/* (%aref v i): AREF and ROW-MAJOR-AREF of a vector of any element type: a string, a simple-vector, a packed
+ * vector */
+DEF(p_aref)
+{
+	L v = A0;
+	int i = small_int(A1, form);
+	if (KIND(v) == K_STR)
+		return p_char(args, form);
+	if (!arrp(v))
+		type_err(v, "an array", form);
+	if (i < 0 || (size_t)i >= arr_n(v))
+		ctil_error(form, "index %d out of range for vector of length %zu", i, arr_n(v));
+	return arr_ref(v, (size_t)i);
+}
+
+/* (%set-aref v i x): (SETF AREF) and (SETF ELT); X must be of a packed vector's element type */
+DEF(p_set_aref)
+{
+	L v = A0;
+	int i = small_int(A1, form);
+	if (KIND(v) == K_STR)
+		return p_set_char(args, form);
+	if (!arrp(v))
+		type_err(v, "an array", form);
+	if (i < 0 || (size_t)i >= arr_n(v))
+		ctil_error(form, "index %d out of range for vector of length %zu", i, arr_n(v));
+	arr_set(v, (size_t)i, A2, form);
+	return A2;
+}
+
+/* (%make-packed n type init-p init): a packed vector of N elements of TYPE ((unsigned-byte k) or (signed-byte
+ * k), k from 1 to 64, single-float or double-float; lisp.h), each INIT when INIT-P. No INIT, or one whose bytes
+ * are all zero, leaves the memory as calloc gave it */
+DEF(p_make_packed)
+{
+	int n = small_int(A0, form), type = pv_parse_type(A1);
+	L init = A2 != NIL ? A3 : ABSENT, v;
+	size_t i, w;
+	if (n < 0)
+		ctil_error(form, "MAKE-ARRAY: %d elements", n);
+	if (!type)
+		ctil_error(form, "%%MAKE-PACKED: %s is no packed element type", print_to_string(A1, 1));
+	if (init != ABSENT && !pv_fits(type, init))
+		ctil_error(form, "MAKE-ARRAY: the initial element %s is not of the element type %s", print_to_string(init, 1),
+			   print_to_string(pv_type_spec(type), 1));
+	v = mk_pvec((size_t)n, type);
+	if (init == ABSENT || !n)
+		return v;
+	pv_put(v, 0, init);
+	if (pv_zero_at(v, 0))
+		return v;
+	for (w = pv_size(type), i = 1; i < (size_t)n; i++)
+		memcpy((char *)PVEC_P(v) + i * w, PVEC_P(v), w);
+	return v;
+}
+
+/* (%array-element-type v): T for a simple-vector, CHARACTER for a string, a packed vector's element type */
+DEF(p_array_element_type)
+{
+	L v = A0;
+	if (KIND(v) == K_PVEC)
+		return pv_type_spec(PVEC_TYPE(v));
+	if (STRP(v))
+		return intern("CHARACTER");
+	if (KIND(v) != K_VEC)
+		type_err(v, "an array", form);
+	return T;
+}
+
+DEF(p_packedp) { return BOOL(KIND(A0) == K_PVEC); }
 
 DEF(p_list_to_vector)
 {
@@ -1514,10 +1607,10 @@ DEF(p_vector_to_list)
 			r = cons(mk_chr((unsigned char)STR_P(v)[i]), r);
 		return r;
 	}
-	if (KIND(v) != K_VEC)
+	if (!arrp(v))
 		return v;
-	for (i = VEC_N(v); i-- > 0;)
-		r = cons(VEC_P(v)[i], r);
+	for (i = arr_n(v); i-- > 0;)
+		r = cons(arr_ref(v, i), r);
 	return r;
 }
 
@@ -2155,10 +2248,14 @@ DEF(p_read_sequence)
 	L seq = A0;
 	FILE *f = file_of(A1, form);
 	size_t start = A2 != NIL ? (size_t)small_int(A2, form) : 0, i;
-	size_t len = STRP(seq) ? STR_N(seq) : KIND(seq) == K_VEC ? VEC_N(seq) : 0;
+	size_t len = STRP(seq) ? STR_N(seq) : arrp(seq) ? arr_n(seq) : 0;
 	size_t end = A3 != NIL ? (size_t)small_int(A3, form) : len;
-	if (!STRP(seq) && KIND(seq) != K_VEC)
+	if (!STRP(seq) && !arrp(seq))
 		type_err(seq, "a vector", form);
+	if (end > len)
+		ctil_error(form, "READ-SEQUENCE: end %zu past the length %zu", end, len);
+	if (KIND(seq) == K_PVEC && PVEC_TYPE(seq) == 8 && start <= end) /* bytes: read in one call */
+		return mk_int64((int64_t)(start + fread((char *)PVEC_P(seq) + start, 1, end - start, f)));
 	for (i = start; i < end; i++) {
 		int ch = fgetc(f);
 		if (ch == EOF)
@@ -2166,7 +2263,7 @@ DEF(p_read_sequence)
 		if (STRP(seq))
 			STR_P(seq)[i] = (char)ch;
 		else
-			VEC_P(seq)[i] = mk_int64(ch);
+			arr_set(seq, i, mk_int64(ch), form);
 	}
 	return mk_int64((int64_t)i);
 }
@@ -2177,10 +2274,12 @@ DEF(p_write_sequence)
 	L seq = A0;
 	FILE *f = file_of(A1, form);
 	size_t start = A2 != NIL ? (size_t)small_int(A2, form) : 0, i;
-	size_t len = STRP(seq) ? STR_N(seq) : KIND(seq) == K_VEC ? VEC_N(seq) : 0;
+	size_t len = STRP(seq) ? STR_N(seq) : arrp(seq) ? arr_n(seq) : 0;
 	size_t end = A3 != NIL ? (size_t)small_int(A3, form) : len;
+	if (end > len)
+		ctil_error(form, "WRITE-SEQUENCE: end %zu past the length %zu", end, len);
 	for (i = start; i < end; i++)
-		fputc(STRP(seq) ? (unsigned char)STR_P(seq)[i] : (int)iv_lo(int_arg(VEC_P(seq)[i], form)), f);
+		fputc(STRP(seq) ? (unsigned char)STR_P(seq)[i] : (int)iv_lo(int_arg(arr_ref(seq, i), form)), f);
 	return seq;
 }
 
@@ -2595,7 +2694,7 @@ DEF(p_type_of_kind)
 	/* (%kind x) -> keyword naming the object kind */
 	static const char *names[] = {":SYMBOL", ":CONS", ":INTEGER", ":FLOAT", ":STRING",
 				      ":CHARACTER", ":FUNCTION", ":FUNCTION", ":VECTOR", ":STRUCT",
-				      ":HASH-TABLE", ":STREAM", ":PACKAGE"};
+				      ":HASH-TABLE", ":STREAM", ":PACKAGE", ":VECTOR"};
 	L x = A0;
 	if (x == NIL)
 		return intern(":NULL");
@@ -2785,6 +2884,11 @@ void builtins_init(void)
 	defprim("%MAKE-VECTOR", p_make_vector, 2, 2);
 	defprim("SVREF", p_svref, 2, 2);
 	defprim("%SET-SVREF", p_set_svref, 3, 3);
+	defprim("%AREF", p_aref, 2, 2);
+	defprim("%SET-AREF", p_set_aref, 3, 3);
+	defprim("%MAKE-PACKED", p_make_packed, 4, 4);
+	defprim("%ARRAY-ELEMENT-TYPE", p_array_element_type, 1, 1);
+	defprim("%PACKEDP", p_packedp, 1, 1);
 	defprim("%LIST-TO-VECTOR", p_list_to_vector, 1, 1);
 	defprim("%SEQ-TO-LIST", p_vector_to_list, 1, 1);
 	defprim("%CHARS-TO-STRING", p_chars_to_string, 1, 1);

@@ -619,11 +619,11 @@ static int hl_read_col(L seq, int64_t **out, L form)
 {
 	int n, i;
 	int64_t *v;
-	if (KIND(seq) == K_VEC) {
-		n = (int)VEC_N(seq);
+	if (arrp(seq)) {
+		n = (int)arr_n(seq);
 		v = hl_calloc((size_t)(n ? n : 1), sizeof *v);
 		for (i = 0; i < n; i++)
-			v[i] = hl_i64(VEC_P(seq)[i], "col elem", form);
+			v[i] = hl_i64(arr_ref(seq, (size_t)i), "col elem", form);
 	} else {
 		L cur = seq;
 		n = list_length(seq);

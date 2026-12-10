@@ -25,8 +25,7 @@ foreach(f eboot.elf eboot.bin eboot4.bin eboot5.elf eboot5.bin)
     endif()
     file(READ ${OUT}/${f}.log log)
     foreach(want "ps5: entry 00400000 of 1 modules; imports: 0 from modules, 1 HLE, 0 unknown"
-                 "hle: libSceAgc::sceAgcInit: the PS5's GPU is not described yet"
-                 "hle todo calls 1, unknown calls 0")
+                 "hle todo calls 0, unknown calls 0")
         string(FIND "${log}" "${want}" at)
         if(at LESS 0)
             message(FATAL_ERROR "${f}: no \"${want}\" in ${OUT}/${f}.log")

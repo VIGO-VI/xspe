@@ -8,26 +8,12 @@
 ;;;; KytyPS5's src/libs/agc.cpp, src/graphics/shader/shader.h and
 ;;;; src/graphics/guest_gpu/pm4.h and gpu_defs.h [KYTYPS5], facts only, and a
 ;;;; function known only by its NID is defined by it ("#23LRUSvYu1M", Kyty's
-;;;; name beside it). sceAgcInit (NID kW3GLb7QfPg,
-;;;; checked against AnyPS5's docs/dev/debt/libSceAgc.md [ANYPS5]) says so
-;;;; once, is counted as a TODO call, and returns ORBIS_KERNEL_ERROR_ENOSYS
-;;;; (#x8002004E, shadPS4's src/core/libraries/kernel/orbis_error.h
-;;;; [SHADPS4]), so that a program that needs the GPU stops there rather
-;;;; than draws nothing in silence.
+;;;; name beside it). sceAgcInit (NID kW3GLb7QfPg), the fused shaders and
+;;;; the debugger's exception are AnyPS5's libSceAgc (DcbState/src/Init.cpp,
+;;;; Command/src/RegisterDefaults.cpp, tests/Commands.cpp) [ANYPS5] and
+;;;; KytyPS5's agc.cpp.
 
 (in-package :sys.ps5)
-
-(defconstant +orbis-enosys+ #x8002004E)
-
-(declaim (type u8 *agc-said*))
-(defparameter *agc-said* 0)
-
-(defhle "libSceAgc" "sceAgcInit" ()
-  (setq *hle-todo-calls* (+ *hle-todo-calls* 1))
-  (when (= *agc-said* 0)
-    (setq *agc-said* 1)
-    (say 0 "hle: libSceAgc::sceAgcInit: the PS5's GPU is not described yet"))
-  +orbis-enosys+)
 
 ;;; ---- the library's state ----------------------------------------------------------------------
 
@@ -86,6 +72,28 @@
 
 (defhle "libSceAgc" "sceAgcGetRegisterDefaults2" (ver) (agc-defaults (min ver 13)))
 (defhle "libSceAgc" "sceAgcGetRegisterDefaults2Internal" (ver) (agc-defaults (+ 14 (min ver 13))))
+
+;; sceAgcInit (version) -> 0: a version past 13 does nothing; else the version's register defaults (both
+;; tables) are made, and its default context state takes one of two places, kept for the library's
+;; context-state readers; a third version: #x8A6C0004 (AnyPS5's InitializeDefaultCxState)
+(defconstant +agc-error-no-context-slot+ #x8A6C0004)
+(declaim (type (simple-array u32 (2)) *agc-cx-version*))
+(defparameter *agc-cx-version* (make-array 2 :element-type 'u32 :initial-element #xFFFFFFFF))
+
+(defhle "libSceAgc" "sceAgcInit" (ver)
+  (let ((v (logand ver #xFFFFFFFF)))
+    (if (>= v 14)
+        0
+        (progn
+          (agc-defaults v) (agc-defaults (+ 14 v))
+          (cond ((or (= (aref *agc-cx-version* 0) v) (= (aref *agc-cx-version* 1) v)) 0)
+                ((= (aref *agc-cx-version* 0) #xFFFFFFFF) (setf (aref *agc-cx-version* 0) v) 0)
+                ((= (aref *agc-cx-version* 1) #xFFFFFFFF) (setf (aref *agc-cx-version* 1) v) 0)
+                (t +agc-error-no-context-slot+))))))
+
+;; sceAgcDebugRaiseException (id): no debugger to raise it to: AGC_DRIVER_ERROR_FAILED (KytyPS5)
+(defconstant +agc-driver-error-failed+ #x8A6D0003)
+(defhle "libSceAgc" "sceAgcDebugRaiseException" (id) +agc-driver-error-failed+)
 
 ;;; ---- command buffers ---------------------------------------------------------------------------
 
@@ -205,3 +213,105 @@
                 (say-on 2 " " (hex (mem-read 32 (+ regs (* 8 i)) :le) 1) "=" (hex (mem-read 32 (+ regs (* 8 i) 4) :le) 1)))
               (say 2 "")))
           r))))
+
+;;; ---- fused shaders -----------------------------------------------------------------------------
+
+;; A geometry or hull shader comes in two halves, a front (type 4 GsFront, 5 HsFront) and a back (6
+;; GsBack, 7 HsBack), fused into one (2 Gs, 3 Hs) whose program is the front's code followed by the
+;; back's (KytyPS5's agc.cpp, AgcGetFusedShaderSize and fuse_shader_halves). Not such a pair:
+;; AGC_ERROR_INVALID_SHADER_HALVES. The SH registers by offset: SPI_SHADER_PGM_CHKSUM_GS #x80 (_HS
+;; #x100), SPI_SHADER_PGM_RSRC1_GS #x8A and RSRC2_GS #x8B (_HS #x10A, #x10B), SPI_SHADER_PGM_LO_ES #xC8
+;; (_LS #x148) (KytyPS5's src/graphics/guest_gpu/pm4.h).
+(defconstant +agc-error-invalid-shader-halves+ #x8A6C0008)
+(defconstant +agc-shader-bytes+ #x60)              ; struct Shader (agc.lisp, above): up to #x5C, aligned 8
+
+(defun agc-halves-type (front back)
+  "the fused type of FRONT and BACK (2 a geometry shader, 3 a hull shader), or 0: not two halves"
+  (declare (type u64 front back))
+  (let ((f (mem-read 8 (+ front #x5A) :le)) (b (mem-read 8 (+ back #x5A) :le)))
+    (cond ((and (= f 4) (= b 6)) 2) ((and (= f 5) (= b 7)) 3) (t 0))))
+
+;; (SizeAlign *dst {u64 size, u64 alignment}, front, back) -> 0: the back's SH registers' bytes, aligned 4
+(defhle "libSceAgc" "sceAgcGetFusedShaderSize_0080" (dst front back)
+  (if (= (agc-halves-type front back) 0)
+      +agc-error-invalid-shader-halves+
+      (progn (mem-write 64 dst (* 8 (mem-read 8 (+ back #x5C) :le)) :le) (mem-write 64 (+ dst 8) 4 :le) 0)))
+
+(defun agc-find-reg (regs n off occurrence)
+  "the address of the OCCURRENCE'th (from 0) register OFF in the N registers at REGS, or 0"
+  (declare (type u64 regs n off occurrence))
+  (let ((seen 0) (at 0))
+    (unless (= regs 0)
+      (dotimes (i n)
+        (when (and (= at 0) (= (mem-read 32 (+ regs (* 8 i)) :le) off))
+          (if (= seen occurrence) (setq at (+ regs (* 8 i))) (setq seen (+ seen 1))))))
+    at))
+
+(defun agc-max-field (dst src pos mask)
+  "the register at DST's field (MASK at POS) the greater of its own and SRC's"
+  (declare (type u64 dst src pos mask))
+  (let ((d (mem-read 32 (+ dst 4) :le)) (s (mem-read 32 (+ src 4) :le)))
+    (mem-write 32 (+ dst 4) (logior (logand d (lognot (ash mask pos)) #xFFFFFFFF)
+                                    (ash (max (logand (ash d (- pos)) mask) (logand (ash s (- pos)) mask)) pos))
+               :le))
+  nil)
+
+;; (Shader *fused, front, back, scratch) -> 0. The fused header is the back's, of the fused type, its
+;; user data none; its SH registers the back's (copied to SCRATCH when given, else the back's own,
+;; changed). The halves' VGT_SHADER_STAGES_EN (specials + #xC) must agree on bit 22 (GS) or 21 (HS).
+;; From the front: the two checksum registers; RSRC1's VGPRs (5:0) and, for a GS, 30:29 (else 29:28)
+;; the greater; RSRC2's 17:16 the greater, bit 18 and bits 27, 5:1 the front's; RSRC2's shared VGPRs
+;; (31:28) counted again: none when one half's VGPRs ((RSRC1 5:0 + 1) * 4) are its whole, else (the
+;; greater total - the lesser + 7) / 64, a total its VGPRs + its shared VGPRs * 8. The program address
+;; (PGM_LO_ES or _LS and the next) the front's code. A half without one of these registers:
+;; AGC_ERROR_INVALID_SHADER_HALVES (*unverified*: KytyPS5 does not check)
+(defhle "libSceAgc" "sceAgcFuseShaderHalves_0200" (fused front back scratch)
+  (let ((ty (agc-halves-type front back)))
+    (if (= ty 0)
+        +agc-error-invalid-shader-halves+
+        (let ((gs (= ty 2)) (fs (mem-read 64 (+ front #x28) :le)) (bs (mem-read 64 (+ back #x28) :le)))
+          (dotimes (i (floor +agc-shader-bytes+ 8)) (mem-write 64 (+ fused (* 8 i)) (mem-read 64 (+ back (* 8 i)) :le) :le))
+          (mem-write 8 (+ fused #x5A) ty :le)
+          (if (or (= fs 0) (= bs 0)
+                  (logtest (logxor (mem-read 32 (+ fs #xC) :le) (mem-read 32 (+ bs #xC) :le)) (if gs #x400000 #x200000)))
+              +agc-error-invalid-shader-halves+
+              (let ((nb (mem-read 8 (+ back #x5C) :le)))
+                (unless (= scratch 0)
+                  (dotimes (i nb)
+                    (mem-write 64 (+ scratch (* 8 i)) (mem-read 64 (+ (mem-read 64 (+ back #x20) :le) (* 8 i)) :le) :le))
+                  (mem-write 64 (+ fused #x20) scratch :le))
+                (let* ((regs (mem-read 64 (+ fused #x20) :le)) (fr (mem-read 64 (+ front #x20) :le))
+                       (fn (mem-read 8 (+ front #x5C) :le))
+                       (chk (if gs #x80 #x100)) (r1 (if gs #x8A #x10A))
+                       (f1 (agc-find-reg fr fn r1 0)) (f2 (agc-find-reg fr fn (+ r1 1) 0))
+                       (u1 (agc-find-reg regs nb r1 0)) (u2 (agc-find-reg regs nb (+ r1 1) 0)))
+                  (if (or (= f1 0) (= f2 0) (= u1 0) (= u2 0))
+                      +agc-error-invalid-shader-halves+
+                      (progn
+                        (dotimes (k 2)
+                          (let ((s (agc-find-reg fr fn chk k)) (d (agc-find-reg regs nb chk k)))
+                            (unless (or (= s 0) (= d 0)) (mem-write 32 (+ d 4) (mem-read 32 (+ s 4) :le) :le))))
+                        (let* ((fv1 (mem-read 32 (+ f1 4) :le)) (fv2 (mem-read 32 (+ f2 4) :le))
+                               (uv1 (mem-read 32 (+ u1 4) :le)) (uv2 (mem-read 32 (+ u2 4) :le))
+                               (fvg (* 4 (+ (logand fv1 #x3F) 1))) (bvg (* 4 (+ (logand uv1 #x3F) 1)))
+                               (ft (+ fvg (* 8 (ash fv2 -28)))) (bt (+ bvg (* 8 (ash uv2 -28))))
+                               (top (max ft bt))
+                               (shared (if (>= (max fvg bvg) top) 0 (floor (+ (- top (min ft bt)) 7) 64))))
+                          (mem-write 32 (+ u2 4) (logior (logand uv2 #x0FFFFFFF) (ash (logand shared #xF) 28)) :le))
+                        (agc-max-field u1 f1 0 #x3F)
+                        (if gs
+                            (progn
+                              (agc-max-field u1 f1 29 3) (agc-max-field u2 f2 16 3)
+                              (mem-write 32 (+ u2 4) (logior (logand (mem-read 32 (+ u2 4) :le) #xFFFBFFFF)
+                                                             (logand (mem-read 32 (+ f2 4) :le) #x40000)) :le))
+                            (agc-max-field u1 f1 28 3))
+                        (mem-write 32 (+ u2 4) (logior (logand (mem-read 32 (+ u2 4) :le) #xF7FFFFC1)
+                                                       (logand (mem-read 32 (+ f2 4) :le) #x0800003E)) :le)
+                        (let ((lo (agc-find-reg regs nb (if gs #xC8 #x148) 0)) (code (mem-read 64 (+ front #x10) :le)))
+                          (when (and (/= lo 0) (< (+ lo 8) (+ regs (* 8 nb)))
+                                     (= (mem-read 32 (+ lo 8) :le) (+ (mem-read 32 lo :le) 1)))
+                            (mem-write 32 (+ lo 4) (ldb (byte 32 8) code) :le)
+                            (mem-write 32 (+ lo 12) (logior (logand (mem-read 32 (+ lo 12) :le) #xFFFFFF00)
+                                                            (ldb (byte 8 40) code)) :le)))
+                        (mem-write 64 (+ fused 8) 0 :le)
+                        0)))))))))

@@ -19,7 +19,8 @@ build-ps5/kit.ps5.x86.hle --headless --frames 120 GAME_DIR   # eboot.bin, sce_mo
 A program that draws with the CPU into its VideoOut buffers and flips
 them runs to its main loop; its frames are shown (detiled from the
 render-target tiling, `src/isa/rdna/tile.lisp`). One that draws with the
-GPU stops at `sceAgcInit` (a TODO that says so).
+GPU writes its command buffers with libSceAgc (`hle/agc*.lisp`), which the
+command processor of `src/isa/pm4` runs at their submission.
 
 `tests/sys/ps5/mkps5.c` writes the fixtures, programs of ours: an
 ET_SCE_DYNEXEC ELF whose code calls libSceAgc's `sceAgcInit` through a

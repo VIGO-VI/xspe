@@ -21,6 +21,7 @@
 (defconstant +tag-wait-flip-done+ #xCB000000)
 (defconstant +tag-reset-queue+ #xCE000000)
 (defconstant +agc-filter-graphics+ #xFFF2)          ; EVFILT_GRAPHICS, -14 (the PS4's Gnm's too)
+(defconstant +agc-error-invalid-packet+ #x8A6C000C)  ; AGC_ERROR_INVALID_PACKET (agc.cpp)
 
 ;;; ---- registers ----------------------------------------------------------------------------------
 
@@ -37,6 +38,30 @@
 (defhle "libSceAgc" "sceAgcDcbSetShRegistersIndirect" (buf regs n) (agc-regs-indirect buf regs n #x63))
 (defhle "libSceAgc" "sceAgcDcbSetUcRegistersIndirect" (buf regs n) (agc-regs-indirect buf regs n #x64))
 
+;; their patches (packet, ...) -> 0, or a packet not of that set: invalid packet. The address: dword 1's
+;; bits 1:0 kept; the count: N more registers, in dword 4's 13:0
+(defun agc-indirect-patch-address (cmd regs op)
+  (declare (type u64 cmd regs op))
+  (if (/= (ldb (byte 8 8) (mem-read 32 cmd :le)) op)
+      +agc-error-invalid-packet+
+      (progn
+        (mem-write 32 (+ cmd 4) (logior (logand (mem-read 32 (+ cmd 4) :le) 3) (logand regs #xFFFFFFFC)) :le)
+        (mem-write 32 (+ cmd 8) (ldb (byte 32 32) regs) :le)
+        0)))
+(defun agc-indirect-patch-add (cmd n op)
+  (declare (type u64 cmd n op))
+  (if (/= (ldb (byte 8 8) (mem-read 32 cmd :le)) op)
+      +agc-error-invalid-packet+
+      (let ((w (mem-read 32 (+ cmd 16) :le)))
+        (mem-write 32 (+ cmd 16) (logior (logand w #xFFFFC000) (logand (+ w n) #x3FFF)) :le)
+        0)))
+(defhle "libSceAgc" "sceAgcSetCxRegIndirectPatchSetAddress" (cmd regs) (agc-indirect-patch-address cmd regs #x9F))
+(defhle "libSceAgc" "sceAgcSetShRegIndirectPatchSetAddress" (cmd regs) (agc-indirect-patch-address cmd regs #x63))
+(defhle "libSceAgc" "sceAgcSetUcRegIndirectPatchSetAddress" (cmd regs) (agc-indirect-patch-address cmd regs #x64))
+(defhle "libSceAgc" "sceAgcSetCxRegIndirectPatchAddRegisters" (cmd n) (agc-indirect-patch-add cmd (logand n #xFFFFFFFF) #x9F))
+(defhle "libSceAgc" "sceAgcSetShRegIndirectPatchAddRegisters" (cmd n) (agc-indirect-patch-add cmd (logand n #xFFFFFFFF) #x63))
+(defhle "libSceAgc" "sceAgcSetUcRegIndirectPatchAddRegisters" (cmd n) (agc-indirect-patch-add cmd (logand n #xFFFFFFFF) #x64))
+
 ;; (buffer, offset, *values, count): SET_SH_REG of the values
 (defhle "libSceAgc" "sceAgcCbSetShRegisterRangeDirect" (buf off values n)
   (let ((p (agc-alloc buf (+ n 2))))
@@ -48,8 +73,10 @@
 
 ;;; ---- markers and events -------------------------------------------------------------------------
 
-;; (buffer, string, colour): a NOP of the marker kind holding the string and its NUL
-(defhle "libSceAgc" "sceAgcDcbPushMarker" (buf str color)
+;; (buffer, string, colour): a NOP of the marker kind holding the string and its NUL; the pop a NOP
+;; of the other kind. The ACB's (agcacb.lisp) the same packets
+(defun agc-push-marker (buf str)
+  (declare (type u64 buf str))
   (let* ((len (if (= str 0) 1 (+ 1 (sys.orbis::c-strlen str)))) (dw (+ 1 (max 1 (floor (+ len 3) 4))))
          (p (agc-alloc buf dw)))
     (unless (= p 0)
@@ -57,10 +84,13 @@
       (dotimes (i (- dw 1)) (mem-write 32 (+ p 4 (* 4 i)) 0 :le))
       (unless (= str 0) (dotimes (i len) (mem-write 8 (+ p 4 i) (mem-read 8 (+ str i) :le) :le))))
     p))
-(defhle "libSceAgc" "sceAgcDcbPopMarker" (buf)
+(defun agc-pop-marker (buf)
+  (declare (type u64 buf))
   (let ((p (agc-alloc buf 2)))
     (unless (= p 0) (agc-w p 0 (agc-pm4 2 #x10 +agc-r-pop-marker+)) (agc-w p 1 0))
     p))
+(defhle "libSceAgc" "sceAgcDcbPushMarker" (buf str color) (agc-push-marker buf str))
+(defhle "libSceAgc" "sceAgcDcbPopMarker" (buf) (agc-pop-marker buf))
 
 ;; (buffer, event type, address): EVENT_WRITE; types 7, 15, 16 with event index 4, #x38 and #x39 with an
 ;; address (event index 1)
@@ -74,9 +104,10 @@
     p))
 
 ;; (buffer, engine, cb_db_op, gcr_cntl, base, size in bytes, poll cycles): ACQUIRE_MEM, 8 dwords; a DB
-;; flush (cb_db_op bit 26) over the whole address space
-(defhle "libSceAgc" "sceAgcDcbAcquireMem" (buf engine op gcr base size)
-  (let ((p (agc-alloc buf 8)) (poll (stack-arg 0)))
+;; flush (cb_db_op bit 26) over the whole address space. The ACB's (engine 0, cb_db_op 0) the same
+(defun agc-acquire-mem (buf engine op gcr base size poll)
+  (declare (type u64 buf engine op gcr base size poll))
+  (let ((p (agc-alloc buf 8)))
     (unless (= p 0)
       (let* ((db (logbitp 26 op)) (op2 (if db (logior op #x4000) op)) (va (if db #x100 base))
              (sz (if db #xFFFFFFFFFFFF size)) (g (if db (logior (logand gcr #xFFFFEFF4) (min (logand gcr 3) 1)) gcr))
@@ -86,8 +117,10 @@
              (g2 (logior g (ash (logand g #x4000) 1))))
         (agc-w p 0 (agc-pm4 8 #x58)) (agc-w p 1 (logior (ash (logand engine 1) 31) (logand op2 #x06007FC0)))
         (agc-w p 2 units) (agc-w p 3 (logand (ash units -32) #xFF)) (agc-w p 4 (ash va -8)) (agc-w p 5 (ash va -40))
-        (agc-w p 6 (min (ash poll -4) #xFFFF)) (agc-w p 7 (logand g2 #x7FFFF))))
+        (agc-w p 6 (min (ash (logand poll #xFFFFFFFF) -4) #xFFFF)) (agc-w p 7 (logand g2 #x7FFFF))))
     p))
+(defhle "libSceAgc" "sceAgcDcbAcquireMem" (buf engine op gcr base size)
+  (agc-acquire-mem buf (logand engine #xFF) (logand op #xFFFFFFFF) (logand gcr #xFFFFFFFF) base size (stack-arg 0)))
 
 ;;; ---- draws and dispatches -----------------------------------------------------------------------
 
@@ -125,6 +158,185 @@
       (agc-w p 0 (agc-pm4 5 #x15)) (agc-w p 1 x) (agc-w p 2 y) (agc-w p 3 z)
       (agc-w p 4 (logior (logand modifier #xA038) #x41)))
     p))
+
+;; A draw modifier (u64). The initiator of an indexed draw: 0 with bit 32, else the modifier's bit 8
+;; at bit 5; of an indirect draw the same with bit 1 (SOURCE_SELECT auto index) set. An indirect draw's
+;; two user-data registers (SH offsets) where the command processor writes the arguments it reads:
+;; base vertex (dword 1, 15:0) from bit 0, the SGPR base + bits 13:9 (else #x280: none), and for an
+;; indexed draw with bit 1 the first index's (dword 1, 31:16) from bits 18:14; start instance (dword
+;; 2, 15:0) from bit 2, bits 23:19. The SGPR base is #x8C, #x10C for the stages 3 and 5 of bits 31:29
+(defconstant +agc-sh-none+ #x280)
+
+(defun agc-draw-initiator (modifier)
+  (declare (type u64 modifier))
+  (if (logbitp 32 modifier) 0 (logand (ash (logand modifier #xFFFFFFFF) -3) #x20)))
+
+(defun agc-sgpr-base (modifier)
+  (declare (type u64 modifier))
+  (let ((stage (ldb (byte 3 29) modifier)))
+    (if (or (= stage 3) (= stage 5)) #x10C #x8C)))
+
+(defun agc-indirect-locations (modifier indexed)
+  "the indirect draw's dwords 1 and 2 (base vertex, first index, start instance registers) as one u64"
+  (declare (type u64 modifier indexed))
+  (let* ((base (agc-sgpr-base modifier))
+         (vtx (if (logbitp 0 modifier) (+ base (ldb (byte 5 9) modifier)) +agc-sh-none+))
+         (inst (if (logbitp 2 modifier) (+ base (ldb (byte 5 19) modifier)) +agc-sh-none+))
+         (idx (if (and (= indexed 1) (logbitp 1 modifier)) (ash (+ base (ldb (byte 5 14) modifier)) 16) 0)))
+    (logior vtx idx (ash inst 32))))
+
+;; (buffer, data offset, modifier): DRAW_INDIRECT (#x24); its arguments at the draw base of SET_BASE
+;; + the offset
+(defhle "libSceAgc" "sceAgcDcbDrawIndirect" (buf off modifier)
+  (let ((p (agc-alloc buf 5)) (loc (agc-indirect-locations modifier 0)))
+    (unless (= p 0)
+      (agc-w p 0 (agc-pm4 5 #x24)) (agc-w p 1 off) (agc-w p 2 loc) (agc-w p 3 (ash loc -32))
+      (agc-w p 4 (logior (agc-draw-initiator modifier) 2)))
+    p))
+;; (buffer, data offset, modifier): DRAW_INDEX_INDIRECT (#x25); the first index's register enabled by
+;; dword 2's bit 28 (the modifier's bit 1)
+(defhle "libSceAgc" "sceAgcDcbDrawIndexIndirect" (buf off modifier)
+  (let ((p (agc-alloc buf 5)) (loc (logior (agc-indirect-locations modifier 1) (ash (logand modifier 2) 59))))
+    (unless (= p 0)
+      (agc-w p 0 (agc-pm4 5 #x25)) (agc-w p 1 off) (agc-w p 2 loc) (agc-w p 3 (ash loc -32))
+      (agc-w p 4 (agc-draw-initiator modifier)))
+    p))
+;; (buffer, vertex count, modifier): DRAW_INDEX_AUTO (#x2D), the initiator's SOURCE_SELECT 2 (auto index)
+(defhle "libSceAgc" "sceAgcDcbDrawIndexAuto" (buf count modifier)
+  (let ((p (agc-alloc buf 3)))
+    (unless (= p 0)
+      (agc-w p 0 (agc-pm4 3 #x2D)) (agc-w p 1 count) (agc-w p 2 (logior (agc-draw-initiator modifier) 2)))
+    p))
+;; (buffer, index address): INDEX_BASE (#x26); (buffer, count): INDEX_BUFFER_SIZE (#x13), at least 1
+(defhle "libSceAgc" "sceAgcDcbSetIndexBuffer" (buf addr)
+  (let ((p (agc-alloc buf 3)))
+    (unless (= p 0) (agc-w p 0 (agc-pm4 3 #x26)) (agc-w p 1 addr) (agc-w p 2 (ash addr -32)))
+    p))
+(defhle "libSceAgc" "sceAgcDcbSetIndexCount" (buf n)
+  (let ((p (agc-alloc buf 2)))
+    (unless (= p 0) (agc-w p 0 (agc-pm4 2 #x13)) (agc-w p 1 (max (logand n #xFFFFFFFF) 1)))
+    p))
+;; (buffer, shader type, address): SET_BASE (#x11) of base index 1, the indirect arguments, for the
+;; draws (type 0) or the dispatches (1, the header's bit 1); the address 8-byte aligned
+(defhle "libSceAgc" "sceAgcDcbSetBaseIndirectArgs" (buf type addr)
+  (let ((p (agc-alloc buf 4)))
+    (unless (= p 0)
+      (agc-w p 0 (logior (agc-pm4 4 #x11) (ash (logand type #xFFFFFFFF) 1))) (agc-w p 1 1)
+      (agc-w p 2 (logand addr #xFFFFFFF8)) (agc-w p 3 (ash addr -32)))
+    p))
+;; (buffer, data offset, modifier): DISPATCH_INDIRECT (#x16), the offset from the dispatch base
+(defhle "libSceAgc" "sceAgcDcbDispatchIndirect" (buf off modifier)
+  (let ((p (agc-alloc buf 3)))
+    (unless (= p 0)
+      (agc-w p 0 (agc-pm4 3 #x16)) (agc-w p 1 off) (agc-w p 2 (logior (logand modifier #xA038) #x41)))
+    p))
+
+;; the packets' sizes in bytes
+(defhle "libSceAgc" "sceAgcCbDispatchGetSize" () 20)
+(defhle "libSceAgc" "sceAgcCbNopGetSize" (n) (* 4 (logand n #xFFFFFFFF)))
+(defhle "libSceAgc" "sceAgcCbSetShRegisterRangeDirectGetSize" (n) (logand (+ (* 4 n) 8) #xFFFFFFFF))
+
+;; (buffer, ShaderRegister *regs, count): SET_SH_REG (#x76) or SET_UCONFIG_REG (#x79), one packet for
+;; each run of consecutive offsets -> the first packet (0: none, or a count of 0). A run with no room is
+;; left out, the next ones still written
+(defun agc-regs-direct (buf regs n op)
+  (declare (type u64 buf regs n op))
+  (let ((head 0) (i 0))
+    (when (and (/= buf 0) (/= regs 0))
+      (loop while (< i n) do
+        (let ((start i) (off (mem-read 32 (+ regs (* 8 i)) :le)))
+          (setq i (+ i 1))
+          (loop while (and (< i n) (= (mem-read 32 (+ regs (* 8 i)) :le) (+ off (- i start)))) do (setq i (+ i 1)))
+          (let* ((run (- i start)) (p (agc-alloc buf (+ run 2))))
+            (unless (= p 0)
+              (when (= head 0) (setq head p))
+              (agc-w p 0 (agc-pm4 (+ run 2) op)) (agc-w p 1 (logand off #xFFFF))
+              (dotimes (k run)
+                (mem-write 32 (+ p 8 (* 4 k)) (mem-read 32 (+ regs (* 8 (+ start k)) 4) :le) :le)))))))
+    head))
+(defhle "libSceAgc" "sceAgcCbSetShRegistersDirect" (buf regs n) (agc-regs-direct buf regs (logand n #xFFFFFFFF) #x76))
+(defhle "libSceAgc" "sceAgcCbSetUcRegistersDirect" (buf regs n) (agc-regs-direct buf regs (logand n #xFFFFFFFF) #x79))
+
+;;; ---- memory -------------------------------------------------------------------------------------
+
+;; COPY_DATA (#x40), 6 dwords: control (src_sel 3:0, dst_sel 11:8, src cache policy 14:13, 64 bits 16,
+;; write confirm 20, dst cache policy 26:25, engine 30), source address or immediate, destination. The
+;; DCB's selectors are the ACB's (agcacb.lisp) shifted left by one, their bit 0 the engine (PFP) bit
+(defun agc-copy-data (buf ctl src dst)
+  (declare (type u64 buf ctl src dst))
+  (let ((p (agc-alloc buf 6)))
+    (unless (= p 0)
+      (agc-w p 0 (agc-pm4 6 #x40)) (agc-w p 1 ctl) (agc-w p 2 src) (agc-w p 3 (ash src -32))
+      (agc-w p 4 dst) (agc-w p 5 (ash dst -32)))
+    p))
+(defun agc-copy-ctl (src-sel dst-sel spol dpol item confirm)
+  (declare (type u64 src-sel dst-sel spol dpol item confirm))
+  (logior (logand src-sel #xF) (ash (logand dst-sel #xF) 8) (ash (logand spol 3) 13) (ash (logand item 1) 16)
+          (ash (logand confirm 1) 20) (ash (logand dpol 3) 25)))
+;; (buffer, dst, dst cache policy, dst address, src, src cache policy | src address or immediate, item
+;; size, write confirm)
+(defhle "libSceAgc" "sceAgcDcbCopyData" (buf dst dpol daddr src spol)
+  (agc-copy-data buf (logior (agc-copy-ctl (ash (logand src #xFF) -1) (ash (logand dst #xFF) -1) spol dpol
+                                           (stack-arg 1) (stack-arg 2))
+                             (ash (logand src 1) 30))
+                 (stack-arg 0) daddr))
+
+;; DMA_DATA (#x50), 7 dwords: control (engine 0, src cache policy 14:13, dst_sel 21:20, dst cache
+;; policy 26:25, src_sel 30:29, CP_SYNC 31), source, destination, command (bytes 25:0, the selectors'
+;; bit 2 at 26 (src) and 27 (dst), bit 3 at 28 and 29, RAW_WAIT 30, DIS_WC 31). Three sources name a
+;; register (the source's bit 2: the register space): the GPU's clocks and counter, at addresses by
+;; the source and the engine
+(defun agc-dma-data (buf engine dst dpol daddr src spol saddr n wait confirm block)
+  (declare (type u64 buf engine dst dpol daddr src spol saddr n wait confirm block))
+  (let ((p (agc-alloc buf 7)))
+    (unless (= p 0)
+      (agc-w p 0 (agc-pm4 7 #x50))
+      (agc-w p 1 (logior (logand engine 1) (ash (logand spol 3) 13) (ash (logand dst 3) 20) (ash (logand dpol 3) 25)
+                         (ash (logand src 3) 29) (ash (logand block 1) 31)))
+      (agc-w p 2 saddr) (agc-w p 3 (ash saddr -32)) (agc-w p 4 daddr) (agc-w p 5 (ash daddr -32))
+      (agc-w p 6 (logior (logand n #x03FFFFFF) (ash (logand src 4) 24) (ash (logand dst 4) 25) (ash (logand src 8) 25)
+                         (ash (logand dst 8) 26) (ash (logand wait 1) 30) (ash (logand confirm 1) 31))))
+    p))
+;; (buffer, engine, dst, dst cache policy, dst address, src | src cache policy, src address or
+;; immediate, bytes, wait for previous, write confirm, block engine)
+(defhle "libSceAgc" "sceAgcDcbDmaData" (buf engine dst dpol daddr src)
+  (let* ((e (logand engine #xFF)) (s (logand src #xFF)) (me (= e 1))
+         (saddr (case s (#x14 (if me #x30148 #x30174)) (#x24 (if me #x30150 #x3017C)) (#x64 (if me #x30158 #x30184))
+                  (otherwise (stack-arg 1)))))
+    (agc-dma-data buf e (logand dst #xFF) dpol daddr s (stack-arg 0) saddr (stack-arg 2) (stack-arg 3) (stack-arg 4)
+                  (stack-arg 5))))
+
+;;; ---- flow ---------------------------------------------------------------------------------------
+
+;; INDIRECT_BUFFER (#x3F), 4 dwords: the target, 4-byte aligned; control (dwords 19:0, CHAIN 20,
+;; VALID 23 and bits 27:24 and 21 set, cache policy 29:28). A DCB's jump: CHAIN from the mode's bit 0
+;; (1: the buffer goes on there, 0: it is called and returns)
+(defhle "libSceAgc" "sceAgcDcbJump" (buf mode policy target size)
+  (let ((p (agc-alloc buf 4)))
+    (unless (= p 0)
+      (agc-w p 0 (agc-pm4 4 #x3F)) (agc-w p 1 (logand target #xFFFFFFFC)) (agc-w p 2 (ash target -32))
+      (agc-w p 3 (logior #x0F200000 (ash (logand policy 3) 28) (ash (logand mode 1) 20) (logand size #xFFFFF))))
+    p))
+;; (jump packet, cache policy, target, dwords, -, -) -> 0, or not an INDIRECT_BUFFER: invalid packet;
+;; the rest of the control kept
+(defhle "libSceAgc" "sceAgcJumpPatchSetTarget_0300" (cmd policy target size)
+  (if (/= (ldb (byte 8 8) (mem-read 32 cmd :le)) #x3F)
+      +agc-error-invalid-packet+
+      (progn
+        (mem-write 32 (+ cmd 4) (logior (logand (mem-read 32 (+ cmd 4) :le) 3) (logand target #xFFFFFFFC)) :le)
+        (mem-write 32 (+ cmd 8) (ldb (byte 32 32) target) :le)
+        (mem-write 32 (+ cmd 12) (logior (logand (mem-read 32 (+ cmd 12) :le) #xCFF00000) (ash (logand policy 3) 28)
+                                         (logand size #xFFFFF)) :le)
+        0)))
+;; (buffer): PFP_SYNC_ME (#x42): the prefetch parser waits for the micro engine
+(defhle "libSceAgc" "sceAgcDcbStallCommandBufferParser" (buf)
+  (let ((p (agc-alloc buf 2)))
+    (unless (= p 0) (agc-w p 0 (agc-pm4 2 #x42)) (agc-w p 1 0))
+    p))
+;; (packet) -> 0: its opcode NOP, the length and bits 1:0 kept (the R field cleared)
+(defhle "libSceAgc" "sceAgcSetNop" (cmd)
+  (mem-write 32 cmd (logior (logand (mem-read 32 cmd :le) #xFFFF0003) (ash #x10 8)) :le)
+  0)
 
 ;;; ---- the queue and flips ------------------------------------------------------------------------
 
@@ -207,7 +419,6 @@
 (defconstant +tag-wait-32+ #xC8010000)
 (defconstant +tag-wait-64+ #xC8020000)
 (defconstant +tag-wait-end+ #xC8000000)
-(defconstant +agc-error-invalid-packet+ #x8A6C000C)  ; AGC_ERROR_INVALID_PACKET (agc.cpp)
 
 ;; AgcCbNop (buffer, dwords): a NOP of that many dwords
 (defhle "libSceAgc" "sceAgcCbNop" (buf n)
@@ -236,14 +447,16 @@
 ;; AgcDcbWaitRegMem (buffer, size, compare function, op, cache policy, address | reference, mask, poll
 ;; cycles): the begin tag (4 dwords), WAIT_REG_MEM (size 0: 7 dwords) or WAIT_REG_MEM_64 (size 1: 9),
 ;; the end tag (3). Control: function 2:0, MEM_SPACE 4, the op's bits at 9:8 and 7:6 (32: op 1:0 and
-;; 3:2; 64: op 0 and 2:1), the policy at 26:25; the poll cycles / 16 (at most #xFFFF)
-(defhle "libSceAgc" "sceAgcDcbWaitRegMem" (buf size f op policy addr)
+;; 3:2; 64: op 0 and 2:1), the policy at 26:25; the poll cycles / 16 (at most #xFFFF). The tags' R
+;; is 1 in a DCB, 0 in an ACB (agcacb.lisp: op 0)
+(defun agc-wait-reg-mem (buf size f op policy addr ref mask poll-cycles r)
+  (declare (type u64 buf size f op policy addr ref mask poll-cycles r))
   (if (> size 1)
       0
       (let* ((w32 (= size 0)) (wd (if w32 7 9)) (p (agc-alloc buf (+ 4 wd 3)))
-             (ref (stack-arg 0)) (mask (stack-arg 1)) (poll (min (ash (logand (stack-arg 2) #xFFFFFFFF) -4) #xFFFF)))
+             (poll (min (ash (logand poll-cycles #xFFFFFFFF) -4) #xFFFF)))
         (unless (= p 0)
-          (agc-w p 0 (agc-pm4 4 #x79 1)) (agc-w p 1 +userdata-2+)
+          (agc-w p 0 (agc-pm4 4 #x79 r)) (agc-w p 1 +userdata-2+)
           (agc-w p 2 (logior (if w32 +tag-wait-32+ +tag-wait-64+) (ldb (byte 16 32) addr)))
           (agc-w p 3 addr)
           (let ((w (+ p 16)) (e (+ p 16 (* 4 wd))))
@@ -257,8 +470,11 @@
                 (progn (agc-w w 4 ref) (agc-w w 5 mask) (agc-w w 6 poll))
                 (progn (agc-w w 4 ref) (agc-w w 5 (ash ref -32)) (agc-w w 6 mask) (agc-w w 7 (ash mask -32))
                        (agc-w w 8 poll)))
-            (agc-w e 0 (agc-pm4 3 #x79 1)) (agc-w e 1 +userdata-2+) (agc-w e 2 +tag-wait-end+)))
+            (agc-w e 0 (agc-pm4 3 #x79 r)) (agc-w e 1 +userdata-2+) (agc-w e 2 +tag-wait-end+)))
         p)))
+(defhle "libSceAgc" "sceAgcDcbWaitRegMem" (buf size f op policy addr)
+  (agc-wait-reg-mem buf (logand size #xFF) (logand f #xFF) (logand op #xFF) (logand policy #xFF) addr
+                    (stack-arg 0) (stack-arg 1) (stack-arg 2) 1))
 
 ;; AgcGetDataPacketPayloadAddress (u32 **addr, packet, type) -> 0: type /= 0, the packet + 8; else the
 ;; packet + 4, or 0 when the header's count is all ones

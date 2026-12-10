@@ -33,7 +33,7 @@
 (defconstant +aout-port-padspk+ 4)
 
 (defun aout-format-channels (f)
-  "the channel count of an open's format F (services.lisp)"
+ "the channel count of an open's format F (services.lisp)"
   (declare (type u64 f))
   (cond ((or (= f 0) (= f 3)) 1) ((or (= f 1) (= f 4)) 2) (t 8)))
 
@@ -65,6 +65,107 @@
           ((/= (aref *aout-type* h) +aout-port-padspk+) +aout-error-invalid-port-type+)
           (t 0))))
 
+;;; ---- audio out: the Ex and Sys ports, times, system state ----------------------------------------
+;;; Facts from [ANYPS5] core/libs/prx/libSceAudioOut/src/AudioOut.cpp (and AudioOut2Mastering.cpp)
+;;; and [KYTYPS5] src/libs/audio.cpp: an Ex port (modes 0..4, 9, 10: mask #x61F; 3, 4 and 10 at
+;;; 192 kHz in grains of 1024, the others 48 kHz, 256) and a Sys port (mode 5, TrueHD: 8 channels
+;;; s16 at 192 kHz, 1024) are ports of the same table, typed apart; the last output time is the
+;;; process time (us) of the port's last output with data; monitors read as none (zeroed info);
+;;; the loudness of silence (-70, [KYTYPS5]). An Ex or Sys close of another port, a Sys open of
+;;; another mode, Configure's unknown arguments: [ANYPS5] stops there; here the codes below.
+
+(defconstant +aout-type-ex+ #x1000)
+(defconstant +aout-type-sys+ #x1001)
+(defconstant +aout-error-invalid-size+ #x80260006)
+(defconstant +aout-error-invalid-monitor-type+ #x8026000C)
+(defconstant +aout-error-ex-invalid-mode+ #x80260015)
+(defconstant +aout-error-ex-invalid-control+ #x80268009)
+(defconstant +aout-error-mastering-not-initialized+ #x80260203)
+(defconstant +aout-error-mastering-invalid-states-id+ #x80260204)
+(declaim (type u32 *aout-mastering*))
+(defparameter *aout-mastering* 0)     ; set by sceAudioOutMasteringInit (aout2.lisp)
+
+(defun aout-open-port (type grain rate format)
+ "a port of TYPE opened -> its handle, or PORT_FULL"
+  (declare (type u64 type grain rate format))
+  (let ((h 0))
+    (dotimes (k 8) (when (and (= h 0) (= (aref *aout-grain* (+ k 1)) 0)) (setq h (+ k 1))))
+    (if (= h 0)
+        +aout-error-port-full+
+        (progn (setf (aref *aout-grain* h) grain (aref *aout-rate* h) rate (aref *aout-type* h) type
+                     (aref *aout-format* h) format (aref *aout-last* h) 0)
+               h))))
+(defun aout-close-typed (h type)
+  (declare (type u64 h type))
+  (if (and (aout-port-open-p h) (= (aref *aout-type* h) type)) (progn (setf (aref *aout-grain* h) 0) 0) +aout-error-invalid-port+))
+
+;; (user mode)
+(defhle "libSceAudioOut" "sceAudioOutExOpen" (user mode)
+  (let ((m (wrap 32 mode)))
+    (if (or (> m 10) (= (logand (ash #x61F (- m)) 1) 0))
+        +aout-error-ex-invalid-mode+
+        (let ((high (or (= m 3) (= m 4) (= m 10))))
+          (aout-open-port +aout-type-ex+ (if high 1024 256) (if high 192000 48000) 1)))))
+(defhle "libSceAudioOut" "sceAudioOutExClose" (h) (aout-close-typed (wrap 32 h) +aout-type-ex+))
+(defhle "libSceAudioOut" "sceAudioOutSysOpen" (user mode)
+  (if (/= (wrap 32 mode) 5) +aout-error-ex-invalid-mode+ (aout-open-port +aout-type-sys+ 1024 192000 2)))
+(defhle "libSceAudioOut" "sceAudioOutSysClose" (h) (aout-close-typed (wrap 32 h) +aout-type-sys+))
+;; (control flags mode target option)
+(defhle "libSceAudioOut" "sceAudioOutExConfigureOutput" (control flags mode target option)
+  (if (/= (wrap 32 control) 0) +aout-error-ex-invalid-control+ 0))
+;; (type flags mode target option): HDMI (1), TrueHD (5), to HDMI (1)
+(defhle "libSceAudioOut" "sceAudioOutSysConfigureOutput" (type flags mode target option) 0)
+;; (type index *info size): #x400 bytes
+(defhle "libSceAudioOut" "sceAudioOutExGetMonitorInfo" (type index info size)
+  (cond ((/= (wrap 32 type) 0) +aout-error-invalid-port+)
+        ((= info 0) +aout-error-invalid-pointer+)
+        ((/= (wrap 32 size) #x400) +aout-error-invalid-size+)
+        (t (dotimes (k 128) (mem-write 64 (+ info (* 8 k)) 0 :le)) 0)))
+;; (type *info size): HDMI (1, or 16), #x180 bytes
+(defhle "libSceAudioOut" "sceAudioOutSysGetHdmiMonitorInfo" (type info size)
+  (cond ((= info 0) +aout-error-invalid-pointer+)
+        ((/= (wrap 32 size) #x180) +aout-error-invalid-size+)
+        ((and (/= (wrap 32 type) 1) (/= (wrap 32 type) 16)) +aout-error-invalid-monitor-type+)
+        (t (dotimes (k 48) (mem-write 64 (+ info (* 8 k)) 0 :le)) 0)))
+(defhle "libSceAudioOut" "sceAudioOutGetLastOutputTime" (h out)
+  (cond ((= out 0) +aout-error-invalid-pointer+)
+        ((not (aout-port-open-p (wrap 32 h))) +aout-error-invalid-port+)
+        (t (mem-write 64 out (aref *aout-last* (wrap 32 h)) :le) 0)))
+;; (*state): AudioOutSystemState {f32 loudness, 28 reserved}
+(defhle "libSceAudioOut" "sceAudioOutGetSystemState" (state)
+  (if (= state 0)
+      +aout-error-invalid-pointer+
+      (progn (dotimes (k 4) (mem-write 64 (+ state (* 8 k)) 0 :le)) (mem-write 32 state #xC28C0000 :le) 0)))
+(defhle "libSceAudioOut" "sceAudioOutSetMainOutput" () 0)
+(defhle "libSceAudioOut" "sceAudioOutGetSimulatedHandleStatusInfo" () #x809B00FF)
+(defhle "libSceAudioOut" "sceAudioOutMasteringTerm" ()
+  (if (= *aout-mastering* 0) +aout-error-mastering-not-initialized+ (progn (setq *aout-mastering* 0) 0)))
+;; (*state): states id 1; its meters (compressor rms #x20 and gain #x80, 96 bytes each; the
+;; limiter's peaks #xF0, #x110, #x130, 32 bytes each) cleared
+(defhle "libSceAudioOut" "sceAudioOutMasteringGetState" (state)
+  (cond ((= state 0) +aout-error-invalid-pointer+)
+        ((/= (mem-read 32 state :le) 1) +aout-error-mastering-invalid-states-id+)
+        ((= *aout-mastering* 0) +aout-error-mastering-not-initialized+)
+        (t (dotimes (k 24) (mem-write 32 (+ state #x20 (* 4 k)) 0 :le) (mem-write 32 (+ state #x80 (* 4 k)) 0 :le))
+           (dotimes (k 24) (mem-write 32 (+ state #xF0 (* 4 k)) 0 :le))
+           0)))
+;; (AudioOutOutputParam params[] {s32 handle, void *data #x8}, num): one grain on each port, the
+;; first port's time; -> the first port's samples
+(defhle "libSceAudioOut" "sceAudioOutOutputs" (params num)
+  (if (or (= params 0) (= (wrap 32 num) 0))
+      +aout-error-invalid-pointer+
+      (let ((bad 0))
+        (dotimes (i (wrap 32 num))
+          (unless (aout-port-open-p (mem-read 32 (+ params (* 16 i)) :le)) (setq bad 1)))
+        (if (= bad 1)
+            +aout-error-invalid-port+
+            (let ((h (mem-read 32 params :le)))
+              (dotimes (i (wrap 32 num))
+                (when (/= (mem-read 64 (+ params (* 16 i) 8) :le) 0)
+                  (setf (aref *aout-last* (mem-read 32 (+ params (* 16 i)) :le)) (floor *cpu-insns* 1600))))
+              (thread-sleep (floor (* 1000000 (aref *aout-grain* h)) (aref *aout-rate* h)))
+              (aref *aout-grain* h))))))
+
 ;;; ---- audio in: a silent device -----------------------------------------------------------------
 
 (defconstant +ain-error-invalid-handle+ #x80260101)
@@ -86,7 +187,7 @@
 (defun ain-open-p (h) (declare (type u64 h)) (and (>= h 1) (<= h 8) (/= (aref *ain-grain* h) 0)))
 
 (defun ain-open (type index len freq p)
-  "a port opened -> its handle, or the error"
+ "a port opened -> its handle, or the error"
   (declare (type u64 type index len freq p))
   (let ((h 0))
     (dotimes (k 8) (when (and (= h 0) (= (aref *ain-grain* (+ k 1)) 0)) (setq h (+ k 1))))
@@ -117,7 +218,7 @@
   (if (ain-open-p (wrap 32 handle)) +ain-silent-state-device-none+ +ain-error-invalid-handle+))
 
 (defun ain-fill (h dest)
-  "a grain of silence at DEST -> the samples"
+ "a grain of silence at DEST -> the samples"
   (declare (type u64 h dest))
   (dotimes (i (* (aref *ain-grain* h) (aref *ain-frame* h))) (mem-write 8 (+ dest i) 0))
   (aref *ain-grain* h))

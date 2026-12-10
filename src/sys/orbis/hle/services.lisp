@@ -455,6 +455,8 @@
 (defparameter *aout-rate* (make-array 9 :element-type 'u32 :initial-element 0))
 (defparameter *aout-type* (make-array 9 :element-type 'u32 :initial-element 0))
 (defparameter *aout-format* (make-array 9 :element-type 'u32 :initial-element 0))
+(declaim (type (simple-array u64 (9)) *aout-last*))
+(defparameter *aout-last* (make-array 9 :element-type 'u64 :initial-element 0))   ; the last output's time
 (defconstant +aout-error-port-full+ #x80260005)
 (defconstant +aout-error-invalid-port+ #x80260003)
 
@@ -464,7 +466,7 @@
     (dotimes (k 8) (when (and (= h 0) (= (aref *aout-grain* (+ k 1)) 0)) (setq h (+ k 1))))
     (if (= h 0)
         +aout-error-port-full+
-        (progn (setf (aref *aout-grain* h) (max 1 (wrap 32 len)) (aref *aout-rate* h) (max 1 (wrap 32 freq))
+        (progn (setf (aref *aout-last* h) 0 (aref *aout-grain* h) (max 1 (wrap 32 len)) (aref *aout-rate* h) (max 1 (wrap 32 freq))
                      (aref *aout-type* h) (wrap 32 type) (aref *aout-format* h) (logand param #xFF))
                h))))
 (defhle "libSceAudioOut" "sceAudioOutClose" (h)
@@ -474,7 +476,8 @@
   (if (and (>= h 1) (<= h 8) (/= (aref *aout-grain* h) 0))
       (if (= ptr 0)
           0
-          (thread-sleep (floor (* 1000000 (aref *aout-grain* h)) (aref *aout-rate* h))))
+          (progn (setf (aref *aout-last* h) (floor *cpu-insns* 1600))
+                 (thread-sleep (floor (* 1000000 (aref *aout-grain* h)) (aref *aout-rate* h)))))
       +aout-error-invalid-port+))
 
 ;;; ---- the audio codec manager (libSceAjm): a context, no codec yet -----------------------------------

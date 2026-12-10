@@ -88,14 +88,14 @@
 (defun ao2-ticks () "the device's clock: the guest's, in ticks of 1/6 us" (floor (* *cpu-insns* 3) 800))
 
 (defun ao2-find (ctx)
-  "the slot of context handle CTX -> 0..15, 16 when none"
+ "the slot of context handle CTX -> 0..15, 16 when none"
   (declare (type u64 ctx))
   (let ((s +ao2-contexts+))
     (dotimes (i +ao2-contexts+) (when (and (= s +ao2-contexts+) (/= ctx 0) (= (aref *ao2-ctx* i) ctx)) (setq s i)))
     s))
 
 (defun ao2-port-index (port)
-  "the index in the port tables of port handle PORT -> its index, #xFFFFFFFF when none"
+ "the index in the port tables of port handle PORT -> its index, #xFFFFFFFF when none"
   (declare (type u64 port))
   (let* ((cs (ldb (byte 4 10) port)) (ps (ldb (byte 10 0) port)) (i (+ (* cs +ao2-slots+) ps)))
     (if (and (/= port 0) (/= (aref *ao2-ctx* cs) 0) (< ps +ao2-slots+) (= (aref *ao2-port* i) port))
@@ -103,14 +103,14 @@
         #xFFFFFFFF)))
 
 (defun ao2-channels (fmt)
-  "a data format's channel count: bits 8..15, 0 meaning 2, at most 16"
+ "a data format's channel count: bits 8..15, 0 meaning 2, at most 16"
   (declare (type u64 fmt))
   (let ((c (ldb (byte 8 8) fmt))) (if (= c 0) 2 (min c 16))))
 
 (defun ao2-object-p (type) (declare (type u64 type)) (= (logand type #xFF00) #x100))
 
 (defun ao2-drain (s)
-  "context slot S's queue as the device has played it by now: a grain each GRAIN * 125 ticks"
+ "context slot S's queue as the device has played it by now: a grain each GRAIN * 125 ticks"
   (declare (type u32 s))
   (let ((now (ao2-ticks)) (q (aref *ao2-queued* s)) (last (aref *ao2-last* s))
         (g (* (aref *ao2-grain* s) +ao2-tick-per-sample+)))
@@ -136,7 +136,7 @@
   nil)
 
 (defun ao2-commit (s)
-  "context slot S's ports' PCM for the grain committed: each given to the host, then spent"
+ "context slot S's ports' PCM for the grain committed: each given to the host, then spent"
   (declare (type u32 s))
   (dotimes (k +ao2-slots+)
     (let ((i (+ (* s +ao2-slots+) k)))
@@ -293,7 +293,7 @@
     0))
 
 (defun ao2-gain-ok (value n)
-  "N f32 gains at VALUE: each finite and not below 0"
+ "N f32 gains at VALUE: each finite and not below 0"
   (declare (type u64 value n))
   (let ((ok t))
     (dotimes (c n)
@@ -302,7 +302,7 @@
     ok))
 
 (defun ao2-set-attributes (i attrs num)
-  "port I's attributes from the NUM records at ATTRS -> 0 or the error; all checked before any is kept"
+ "port I's attributes from the NUM records at ATTRS -> 0 or the error; all checked before any is kept"
   (declare (type u64 i attrs num))
   (let ((seen 0) (err 0) (pcm-set 0) (pcm 0) (fmt (aref *ao2-pfmt* i)) (obj (ao2-object-p (aref *ao2-ptype* i))))
     (declare (type u64 seen err pcm-set pcm))
@@ -362,3 +362,406 @@
         (mem-write 8 (+ state 2) chans)
         (mem-write 16 (+ state 4) vol :le)
         0)))
+
+;;; ---- the rest of libSceAudioOut2 ---------------------------------------------------------------
+;;; Facts from [ANYPS5] core/libs/prx/libSceAudioOut/src (AudioOut2System.cpp, AudioOut2Low.cpp,
+;;; AudioOut2Context.cpp, AudioOut2User.cpp, AudioOut2Mastering.cpp, AudioOut2SpeakerArray.cpp) and
+;;; [KYTYPS5] src/libs/libAudio2.cpp, audioSpeakerArray.cpp: the low-latency ("Lo") calls are the
+;;; same calls with the low-latency context's limits; mastering keeps only its state (no
+;;; compressor runs: its meters read 0); the speaker info is a stereo television at +-30 degrees;
+;;; the loudness of silence (-70, [KYTYPS5]'s minimum; [ANYPS5] answers 0).
+
+(defconstant +ao2-error-not-initialized+ #x80268006)
+(defconstant +ao2-error-invalid-handle+ #x80260503)       ; [ANYPS5] AudioOut2Internal.hpp
+(defconstant +ao2-error-invalid-argument+ #x80260502)
+(defconstant +ao2-error-invalid-grains+ #x8026800D)
+(defconstant +ao2-error-invalid-user+ #x80268010)
+(defconstant +ao2-error-mastering-invalid-api-param+ #x80268201)
+(defconstant +ao2-error-mastering-not-initialized+ #x80268203)
+(defconstant +ao2-error-mastering-invalid-states-id+ #x80268204)
+(defconstant +ao2-error-mastering-invalid-flag+ #x80268205)
+(defconstant +ao2-loudness-min+ #xC28C0000)               ; -70.0f
+
+(declaim (type u32 *ao2-chat* *ao2-mastering*))
+(defparameter *ao2-chat* 0)
+(defparameter *ao2-mastering* 0)
+
+;; (defhle-as lib name target): NAME is TARGET, the same arguments
+(defmacro defhle-as (lib name target)
+  `(defhle ,lib ,name () (,target cpu) (aref (isa.x86:x86-gprs cpu) 0)))
+
+(defhle-as "libSceAudioOut2" "sceAudioOut2InitializeEx" hle/sceaudioout2initialize)
+(defhle "libSceAudioOut2" "sceAudioOut2LoInit" () (setq *ao2-init* 1) 0)
+(defun ao2-destroy-all ()
+  (dotimes (s +ao2-contexts+)
+    (when (/= (aref *ao2-ctx* s) 0)
+      (dotimes (k +ao2-slots+) (setf (aref *ao2-port* (+ (* s +ao2-slots+) k)) 0))
+      (setf (aref *ao2-ctx* s) 0)))
+  0)
+(defhle "libSceAudioOut2" "sceAudioOut2Terminate" () (ao2-destroy-all))
+(defhle "libSceAudioOut2" "sceAudioOut2LoTerminate" () (ao2-destroy-all))
+
+(defhle "libSceAudioOut2" "sceAudioOut2EnableChat" ()
+  (if (= *ao2-init* 0) +ao2-error-not-initialized+ (progn (setq *ao2-chat* 1) 0)))
+(defhle "libSceAudioOut2" "sceAudioOut2DisableChat" ()
+  (if (= *ao2-init* 0) +ao2-error-not-initialized+ (progn (setq *ao2-chat* 0) 0)))
+
+;; (user-id attributes *handle): the attributes not read
+(defhle "libSceAudioOut2" "sceAudioOut2UserCreateEx" (user-id attrs out)
+  (setf (aref (isa.x86:x86-gprs cpu) 6) out)
+  (hle/sceaudioout2usercreate cpu)
+  (aref (isa.x86:x86-gprs cpu) 0))
+
+;; (user *context-attributes *port-attributes): PCM and gain on ports, none on contexts ([ANYPS5];
+;; [KYTYPS5] answers more, which this port model does not keep)
+(defhle "libSceAudioOut2" "sceAudioOut2UserGetSupportedAttributes" (user cattr pattr)
+  (let ((known 0))
+    (dotimes (i +ao2-users+) (when (and (/= user 0) (= (aref *ao2-user* i) user)) (setq known 1)))
+    (cond ((or (= user 0) (= user #xFFFFFFFFFFFFFFFF)) +ao2-error-invalid-user+)
+          ((and (= cattr 0) (= pattr 0)) +ao2-error-invalid-param+)
+          ((= known 0) +ao2-error-invalid-user+)
+          (t (when (/= cattr 0) (mem-write 32 cattr 0 :le))
+             (when (/= pattr 0) (mem-write 32 pattr 3 :le))
+             0))))
+
+;; (ctx attributes num): AudioOut2Attribute {u32 id, void *value #x8, u64 size #x10}; ids 0, 3, 4,
+;; #x100 and ~0 are a port's, refused; id 2 needs a value
+(defhle "libSceAudioOut2" "sceAudioOut2ContextSetAttributes" (ctx attrs num)
+  (cond ((= (ao2-find ctx) +ao2-contexts+) +ao2-error-invalid-handle+)
+        ((= attrs 0) +ao2-error-invalid-param+)
+        (t (let ((r 0))
+             (dotimes (i (wrap 32 num))
+               (let* ((a (+ attrs (* 24 i))) (id (mem-read 32 a :le)))
+                 (when (and (= r 0) (or (= id 0) (= id 3) (= id 4) (= id #x100) (= id #xFFFFFFFF)
+                                        (and (= id 2) (or (= (mem-read 64 (+ a 8) :le) 0)
+                                                          (= (mem-read 64 (+ a 16) :le) 0)))))
+                   (setq r +ao2-error-invalid-param+))))
+             r))))
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoContextSetAttributes" hle/sceaudioout2contextsetattributes)
+
+;; (ctx bed ...): a bed (a channel layout's buffers) written; not mixed
+(defhle "libSceAudioOut2" "sceAudioOut2ContextBedWrite" (ctx)
+  (if (= (ao2-find ctx) +ao2-contexts+) +ao2-error-invalid-param+ 0))
+
+;; the low-latency context: at most 32 ports, 128 object ports, grains 256..2048 in steps of 256,
+;; a depth of 16 (64 with the Ex parameters: u32 extra ports (at most 21), u32 guaranteed);
+;; its memory: #xB60 a port, the slot bitmaps, 24 bytes an object port to 128
+(defun ao2-lo-memory (params ex)
+ "PARAMS' (and EX's) low-latency context memory -> its size, or the error (#x80000000 and up)"
+  (declare (type u64 params ex))
+  (let ((maxp (mem-read 32 params :le)) (maxo (mem-read 32 (+ params 4) :le)) (guar (mem-read 32 (+ params 8) :le))
+        (depth (mem-read 32 (+ params 12) :le)) (grains (mem-read 32 (+ params 16) :le))
+        (extra (if (= ex 0) 0 (mem-read 32 ex :le))))
+    (flet ((words (n) (+ 12 (* 4 (ash (+ n 31) -5)))))
+      (cond ((or (> maxo #x80) (> maxp #x20) (> guar maxo)) +ao2-error-invalid-param+)
+            ((or (< grains #x100) (> grains #x800) (/= (logand grains #xFF) 0)) +ao2-error-invalid-grains+)
+            ((and (/= ex 0) (> extra #x15)) +ao2-error-invalid-param+)
+            ((> depth (if (= ex 0) #x10 #x40)) +ao2-error-invalid-param+)
+            (t (+ (* (+ maxp extra maxo) #xB60) (words maxp) (words maxo) (if (= ex 0) 0 (words extra))
+                  (logand (+ (* maxo 24) #x7F) (lognot #x7F))))))))
+(defun ao2-lo-query (params ex out)
+  (declare (type u64 params ex out))
+  (if (= params 0)
+      +ao2-error-invalid-param+
+      (let ((n (ao2-lo-memory params ex)))
+        (cond ((>= n #x80000000) n)
+              (t (when (/= out 0) (mem-write 64 out n :le)) 0)))))
+(defhle "libSceAudioOut2" "sceAudioOut2LoContextQueryMemory" (params out) (ao2-lo-query params 0 out))
+(defhle "libSceAudioOut2" "sceAudioOut2LoContextQueryMemoryEx" (params ex out) (ao2-lo-query params ex out))
+(defun ao2-lo-create (cpu params ex buffer size out)
+  (declare (type isa.x86:x86 cpu) (type u64 params ex buffer size out))
+  (if (or (= params 0) (= buffer 0) (= out 0))
+      +ao2-error-invalid-param+
+      (let ((n (progn (mem-write 64 out #xFFFFFFFFFFFFFFFF :le) (ao2-lo-memory params ex))))
+        (cond ((>= n #x80000000) n)
+              ((and (/= ex 0) (> (mem-read 32 (+ ex 4) :le) (mem-read 32 (+ params 4) :le))) +ao2-error-invalid-param+)
+              ((< size n) +ao2-error-invalid-param+)
+              (t (setf (aref (isa.x86:x86-gprs cpu) 7) params (aref (isa.x86:x86-gprs cpu) 6) buffer
+                       (aref (isa.x86:x86-gprs cpu) 2) size (aref (isa.x86:x86-gprs cpu) 1) out)
+                 (hle/sceaudioout2contextcreate cpu)
+                 (aref (isa.x86:x86-gprs cpu) 0))))))
+(defhle "libSceAudioOut2" "sceAudioOut2LoContextCreate" (params buffer size out)
+  (ao2-lo-create cpu params 0 buffer size out))
+(defhle "libSceAudioOut2" "sceAudioOut2LoContextCreateEx" (params ex buffer size out)
+  (ao2-lo-create cpu params ex buffer size out))
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoContextDestroy" hle/sceaudioout2contextdestroy)
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoContextAdvance" hle/sceaudioout2contextadvance)
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoContextPush" hle/sceaudioout2contextpush)
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoContextGetQueueLevel" hle/sceaudioout2contextgetqueuelevel)
+;; (ctx attributes num): only ids #x1E and #x1F are a low-latency context's to read; their values
+;; are not known, left as they are
+(defhle "libSceAudioOut2" "sceAudioOut2LoContextGetAttributes" (ctx attrs num)
+  (cond ((= (ao2-find ctx) +ao2-contexts+) +ao2-error-invalid-param+)
+        ((and (= attrs 0) (/= (wrap 32 num) 0)) +ao2-error-invalid-param+)
+        (t (let ((r 0))
+             (dotimes (i (wrap 32 num))
+               (let ((id (mem-read 32 (+ attrs (* 24 i)) :le)))
+                 (when (and (/= id #x1E) (/= id #x1F)) (setq r +ao2-error-invalid-param+))))
+             r))))
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoPortCreate" hle/sceaudioout2portcreate)
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoPortCreateEx" hle/sceaudioout2portcreate)
+(defhle-as "libSceAudioOut2" "sceAudioOut2PortCreateEx" hle/sceaudioout2portcreate)
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoPortDestroy" hle/sceaudioout2portdestroy)
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoPortSetAttributes" hle/sceaudioout2portsetattributes)
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoPortSetAttributesEx" hle/sceaudioout2portsetattributes)
+(defhle-as "libSceAudioOut2" "sceAudioOut2PortSetAttributesEx" hle/sceaudioout2portsetattributes)
+(defhle-as "libSceAudioOut2" "sceAudioOut2LoPortGetState" hle/sceaudioout2portgetstate)
+;; (port *state *extra): the state, and an extra byte 0
+(defhle "libSceAudioOut2" "sceAudioOut2LoPortGetStateEx" (port state extra)
+  (if (= state 0)
+      +ao2-error-invalid-param+
+      (let ((r (progn (hle/sceaudioout2portgetstate cpu) (aref (isa.x86:x86-gprs cpu) 0))))
+        (when (and (= r 0) (/= extra 0)) (mem-write 8 extra 0))
+        r)))
+
+;;; system state, speakers
+
+;; (*state): AudioOut2SystemState {f32 loudness}
+(defhle "libSceAudioOut2" "sceAudioOut2GetSystemState" (state)
+  (if (= state 0) +ao2-error-invalid-argument+ (progn (mem-write 32 state +ao2-loudness-min+ :le) 0)))
+
+;; (*info flags): AudioOut2SpeakerInfo (80 bytes: u8 type, u32 available bits #x4, u32 flags #x8,
+;; 16 angles {s16 azimuth, s16 elevation} #x10): a television (type 0), front left and right
+(defhle "libSceAudioOut2" "sceAudioOut2GetSpeakerInfo" (info flags)
+  (cond ((= *ao2-init* 0) +ao2-error-not-initialized+)
+        ((= info 0) +ao2-error-invalid-pointer+)
+        ((> (wrap 32 flags) 1) +ao2-error-invalid-param+)
+        (t (dotimes (k 4) (mem-write 32 (+ info (* 4 k)) 0 :le))
+           (mem-write 32 (+ info 4) 3 :le)
+           (dotimes (k 16) (mem-write 32 (+ info 16 (* 4 k)) #xFE98FE98 :le))    ; -360, -360
+           (mem-write 32 (+ info 16) 30 :le)
+           (mem-write 32 (+ info 20) #xFFE2 :le)                                   ; -30, 0
+           0)))
+
+;; (user-id output): outputs 0..2; user 0, or #xFF with an output other than 0 ([ANYPS5]'s
+;; arguments; [KYTYPS5] takes a latency as well, kept nowhere here)
+(defhle "libSceAudioOut2" "sceAudioOut2Set3DLatency" (user output)
+  (let ((u (wrap 32 user)) (o (wrap 32 output)))
+    (if (or (> o 2) (and (/= u 0) (or (/= u #xFF) (= o 0)))) +ao2-error-invalid-param+ 0)))
+
+;; (*param): AudioOut2SystemDebugStateParam {u32 id, s32, void *param #x8, u64 size #x10}: only
+;; id 1 (loudness, 8 bytes) is taken; id 2 of 8 bytes answers #x80268000
+(defhle "libSceAudioOut2" "sceAudioOut2SetSystemDebugState" (param)
+  (if (= *ao2-init* 0)
+      +ao2-error-not-initialized+
+      (if (= param 0)
+          +ao2-error-invalid-pointer+
+          (let ((id (mem-read 32 param :le)) (p (mem-read 64 (+ param 8) :le)) (n (mem-read 64 (+ param 16) :le)))
+            (cond ((and (= id #x20) (= n 4)) 0)
+                  ((and (or (= id 1) (= id 2)) (= p 0)) +ao2-error-invalid-pointer+)
+                  ((and (= id 2) (= n 8)) #x80268000)
+                  ((or (/= id 1) (/= n 8)) +ao2-error-invalid-param+)
+                  (t 0))))))
+
+;;; mastering: init (flags 0; Ex also #x80000000), parameters taken, states of zero meters
+
+(defun ao2-mastering-init (flags accepted)
+  (declare (type u64 flags accepted))
+  (cond ((= *ao2-init* 0) +ao2-error-not-initialized+)
+        ((= *ao2-mastering* 1) 0)
+        ((/= (logand flags (lognot accepted)) 0) +ao2-error-mastering-invalid-api-param+)
+        (t (setq *ao2-mastering* 1) 0)))
+(defhle "libSceAudioOut2" "sceAudioOut2MasteringInit" (flags) (ao2-mastering-init (wrap 32 flags) 0))
+(defhle "libSceAudioOut2" "sceAudioOut2MasteringInitEx" (flags) (ao2-mastering-init (wrap 32 flags) #x80000000))
+(defhle "libSceAudioOut2" "sceAudioOut2MasteringTerm" ()
+  (cond ((= *ao2-init* 0) +ao2-error-not-initialized+)
+        ((= *ao2-mastering* 0) +ao2-error-mastering-not-initialized+)
+        (t (setq *ao2-mastering* 0) 0)))
+(defhle "libSceAudioOut2" "sceAudioOut2MasteringSetParam" (param output flags)
+  (cond ((= *ao2-init* 0) +ao2-error-not-initialized+)
+        ((= *ao2-mastering* 0) +ao2-error-mastering-not-initialized+)
+        ((= param 0) +ao2-error-mastering-invalid-api-param+)
+        ((> (wrap 32 flags) 1) +ao2-error-mastering-invalid-flag+)
+        (t 0)))
+;; (*state output user): states id 1: header, 12 reserved, compressor {id #x01010001, size 208,
+;; 8 reserved, rms[3][8], coeff[3][8]} at 16, limiter {id #x01010003, size 112, ...} at 224: 336
+;; bytes; id 2: the compressor #x01020001 of [4][8] (272 bytes), the limiter at 288: 400 bytes
+(defhle "libSceAudioOut2" "sceAudioOut2MasteringGetState" (state output user)
+  (cond ((= *ao2-init* 0) +ao2-error-not-initialized+)
+        ((= *ao2-mastering* 0) +ao2-error-mastering-not-initialized+)
+        ((= state 0) +ao2-error-invalid-pointer+)
+        (t (let* ((id (mem-read 32 state :le)) (v2 (= id 2)) (csize (if v2 272 208)))
+             (if (and (/= id 1) (/= id 2))
+                 +ao2-error-mastering-invalid-states-id+
+                 (progn (dotimes (k (floor (+ 16 csize 112) 4)) (mem-write 32 (+ state (* 4 k)) 0 :le))
+                        (mem-write 32 state id :le)
+                        (mem-write 32 (+ state 16) (if v2 #x01020001 #x01010001) :le)
+                        (mem-write 32 (+ state 20) csize :le)
+                        (mem-write 32 (+ state 16 csize) #x01010003 :le)
+                        (mem-write 32 (+ state 20 csize) 112 :le)
+                        0))))))
+
+;;; speaker arrays and ambisonics. A speaker array is the game's memory: {u32 magic "AKPS"
+;;; (#x53504B41), u32 speakers, 32 directions {f32 x, y, z}} (392 bytes, [ANYPS5]); the memory size
+;;; asked is [KYTYPS5]'s (#x400 + #x40 a speaker (#x100 with ambisonics) + #x200 in 3D), more than
+;;; that. Panning ([ANYPS5]): the first two speakers at gain 1. Ambisonics: SN3D-normalised real
+;;; spherical harmonics in ACN order to order 5 (FuMa to order 3 by its channel order and weights)
+
+(defconstant +ao2-spk-magic+ #x53504B41)
+(defun ao2-spk-p (h) (declare (type u64 h)) (and (/= h 0) (= (mem-read 32 h :le) +ao2-spk-magic+)))
+
+(defhle "libSceAudioOut2" "sceAudioOut2GetSpeakerArrayMemorySize" (n is3d ambi)
+  (let ((n (wrap 32 n)))
+    (if (or (= n 0) (> n 32))
+        +ao2-error-invalid-param+
+        (+ #x400 (* n (if (/= (wrap 8 ambi) 0) #x100 #x40)) (if (/= (wrap 8 is3d) 0) #x200 0)))))
+;; (*handle vbap ambisonics): VbapParams {f32[3] *positions, u32 speakers #x8, u8 3d #xC, void
+;; *memory #x10, u64 size #x18}
+(defhle "libSceAudioOut2" "sceAudioOut2SpeakerArrayCreate" (out vbap ambi)
+  (if (or (= out 0) (= vbap 0))
+      +ao2-error-invalid-param+
+      (let ((pos (mem-read 64 vbap :le)) (n (mem-read 32 (+ vbap 8) :le)) (m (mem-read 64 (+ vbap 16) :le))
+            (size (mem-read 64 (+ vbap 24) :le)))
+        (if (or (= pos 0) (= n 0) (> n 32) (= m 0) (< size 392) (/= (logand m 3) 0))
+            +ao2-error-invalid-param+
+            (progn (mem-write 32 m +ao2-spk-magic+ :le)
+                   (mem-write 32 (+ m 4) n :le)
+                   (dotimes (k (* 3 n)) (mem-write 32 (+ m 8 (* 4 k)) (mem-read 32 (+ pos (* 4 k)) :le) :le))
+                   (mem-write 64 out m :le)
+                   0)))))
+(defhle "libSceAudioOut2" "sceAudioOut2SpeakerArrayDestroy" (h)
+  (if (ao2-spk-p h) (progn (mem-write 32 h 0 :le) 0) +ao2-error-invalid-param+))
+;; (handle, position and spread in XMM0..2, *coefficients, count, height-aware, radius in XMM3)
+(defhle "libSceAudioOut2" "sceAudioOut2GetSpeakerArrayCoefficients" (h coef n)
+  (if (or (not (ao2-spk-p h)) (= coef 0) (/= (wrap 32 n) (mem-read 32 (+ h 4) :le)))
+      +ao2-error-invalid-param+
+      (progn (dotimes (k (wrap 32 n)) (mem-write 32 (+ coef (* 4 k)) (if (< k 2) #x3F800000 0) :le)) 0)))
+
+(defun ao2-sn3d (acn x y z)
+ "the SN3D real spherical harmonic of ACN channel ACN in the direction (X Y Z)"
+  (declare (type u64 acn) (type double-float x y z))
+  (let* ((n (let ((k 0)) (loop while (<= (* (+ k 1) (+ k 1)) acn) do (setq k (+ k 1))) k))
+         (m (- acn (* n n) n)) (am (abs m))
+         (len (sqrt (+ (* x x) (* y y) (* z z))))
+         (s (if (> len 0d0) (/ z len) 0d0))
+         (c (sqrt (max 0d0 (- 1d0 (* s s)))))
+         (az (if (and (= x 0d0) (= y 0d0)) 0d0 (atan y x)))
+         (p 1d0))
+    (declare (type double-float len s c az p))
+    ;; P(am, am) = (2am-1)!! c^am, then up the degree to n
+    (loop for i from 1 to am do (setq p (* p (- (* 2 i) 1) c)))
+    (when (> n am)
+      (let ((p0 p) (p1 (* s (+ (* 2 am) 1) p)))
+        (declare (type double-float p0 p1))
+        (loop for l from (+ am 2) to n
+              do (let ((p2 (/ (- (* s (- (* 2 l) 1) p1) (* (+ l am -1) p0)) (- l am))))
+                   (setq p0 p1 p1 p2)))
+        (setq p p1)))
+    (let ((r 1d0))
+      (declare (type double-float r))
+      (loop for i from (+ (- n am) 1) to (+ n am) do (setq r (/ r i)))
+      (* (sqrt (* (if (= m 0) 1d0 2d0) r)) p
+         (if (< m 0) (sin (* am az)) (cos (* am az)))))))
+
+(defun ao2-fuma-acn (k)
+  (declare (type u64 k))
+  (case k (0 0) (1 3) (2 1) (3 2) (4 6) (5 7) (6 5) (7 8) (8 4) (9 12) (10 13) (11 11) (12 14) (13 10)
+    (14 15) (otherwise 9)))
+(defun ao2-fuma-weight (k)
+  (declare (type u64 k))
+  (cond ((= k 0) (/ 1d0 (sqrt 2d0)))
+        ((<= k 4) 1d0)
+        ((<= k 8) (/ 2d0 (sqrt 3d0)))
+        ((= k 9) 1d0)
+        ((<= k 11) (sqrt (/ 45d0 32d0)))
+        ((<= k 13) (/ 3d0 (sqrt 5d0)))
+        (t (sqrt (/ 8d0 5d0)))))
+
+;; (*param *coefficients, the direction {f32 x, y, z} in XMM0 (x, y) and XMM1 (z)): param {u32 kind
+;; (0 ACN, 1 FuMa), s32 order}; the harmonics of the direction (z, -x, y); none: W only
+(defhle "libSceAudioOut2" "sceAudioOut2GetAmbisonicsEncodeCoefficients" (param coef)
+  (if (or (= param 0) (= coef 0))
+      +ao2-error-invalid-param+
+      (let* ((kind (mem-read 32 param :le)) (order (sext 32 (mem-read 32 (+ param 4) :le)))
+             (xy (wrap 64 (hle-xmm 0)))
+             (x (float (bits-f32 (ldb (byte 32 0) xy)) 1d0)) (y (float (bits-f32 (ldb (byte 32 32) xy)) 1d0))
+             (z (float (bits-f32 (ldb (byte 32 0) (wrap 64 (hle-xmm 1)))) 1d0))
+             (zero (not (> (+ (* x x) (* y y) (* z z)) 0d0))) (acn (= kind 0)))
+        (cond ((and (/= kind 0) (/= kind 1)) +ao2-error-invalid-param+)
+              ((and (not acn) (or (> order 3) (< order 0))) +ao2-error-invalid-param+)
+              ((and acn (or (< order 0) (> order 5))) (if zero +ao2-error-invalid-param+ 0))
+              (t (let ((ch (* (+ order 1) (+ order 1))))
+                   (dotimes (k ch)
+                     (let ((v (cond (zero (if (= k 0) (if acn 1d0 (ao2-fuma-weight 0)) 0d0))
+                                    (acn (ao2-sn3d k z (- x) y))
+                                    (t (* (ao2-fuma-weight k) (ao2-sn3d (ao2-fuma-acn k) z (- x) y))))))
+                       (mem-write 32 (+ coef (* 4 k)) (f32-bits (float v 1f0)) :le)))
+                   0))))))
+
+;; (handle channel *coefficients count): CHANNEL #x40 + its ACN; each speaker's harmonic / speakers,
+;; 0 above the order (speakers - 1) / 2 (at least 1) can decode
+(defhle "libSceAudioOut2" "sceAudioOut2GetSpeakerArrayAmbisonicsCoefficients" (h chan coef n)
+  (let ((acn (logand (wrap 32 chan) (lognot #x40))))
+    (if (or (not (ao2-spk-p h)) (= coef 0) (/= (wrap 32 n) (mem-read 32 (+ h 4) :le))
+            (= (logand chan #x40) 0) (>= acn 36))
+        +ao2-error-invalid-param+
+        (let* ((ns (mem-read 32 (+ h 4) :le))
+               (order (let ((k 0)) (loop while (<= (* (+ k 1) (+ k 1)) acn) do (setq k (+ k 1))) k))
+               (dec (max 1 (floor (- ns 1) 2))))
+          (dotimes (k ns)
+            (let* ((d (+ h 8 (* 12 k)))
+                   (v (if (> order dec)
+                          0d0
+                          (/ (ao2-sn3d acn (float (bits-f32 (mem-read 32 d :le)) 1d0)
+                                       (float (bits-f32 (mem-read 32 (+ d 4) :le)) 1d0)
+                                       (float (bits-f32 (mem-read 32 (+ d 8) :le)) 1d0))
+                             ns))))
+              (mem-write 32 (+ coef (* 4 k)) (f32-bits (float v 1f0)) :le)))
+          0))))
+
+;; (*state): the Ex state's layout is not known: left as it is
+(defhle "libSceAudioOut2" "sceAudioOut2GetSystemStateEx" (state)
+  (if (= *ao2-init* 0) +ao2-error-not-initialized+ 0))
+;; the PS4-style mastering of libSceAudioOut: flags 1 refused (INVALID_FLAGS #x80260201)
+(defhle "libSceAudioOut" "sceAudioOutMasteringInit" (flags)
+  (if (= (wrap 32 flags) 1) #x80260201 (progn (setq *aout-mastering* 1) 0)))
+(defhle "libSceAudioOut" "sceAudioOutMasteringSetParam" (param flags)
+  (if (= param 0) #x80260004 0))
+
+;;; ---- libSceAudioOut (both versions): the functions with no known behaviour (no source implements
+;;; them; names unknown for the #NIDs), registered so that a call is reported
+(defhle-todo "libSceAudioOut" "#-3HTIXaIx7U" "#0E-UkHm+hZI" "#0Oz9yG27ovw" "#0rE3t9ZgyXE"
+ "#1pWftEwJg6w" "#5ChfcHOf3SM" "#7uryG3ZsXQU" "#87IcZgIbuxQ" "#8qn2ceJ4HVg" "#9rWEssK8GMk"
+ "#BDnwsIqujuQ" "#DEpjrJh-flc" "#EeEaULhU2-g" "#ElgxuhkuY-k" "#GIcJie+rjvM" "#GKzVK6pYgTk"
+ "#KeHpCnAvtGw" "#NuGwMXbT8RU" "#PNeVjMfwq1M" "#PSg2qlLNCqM" "#QEcXEGqvnb4" "#UAk5DtTuUMo"
+ "#WKpJvbBdcbU" "#WOfIge9NmBA" "#YSm2BXd3gfE" "#aFxSMCVm5mQ" "#bd5H255vnsk" "#cRISiyyeyps"
+ "#cYDvFPDrl6g" "#dDyfkQG1MPc" "#f3xQNbru2m8" "#fcv6kkqIs1Y" "#g-JTbmmuf7M" "#gaUU6uC15vs"
+ "#jEcHKuQ4k8I" "#lyHeaetMYXg" "#mWypJWwaLcc" "#rSyeebu6wWI" "#spvw78DsDzU" "#tKumjQSzhys"
+ "#tqTyWw6NgyU" "#tvPlXmc4MHs" "#tylNHKM16GA" "#yd-81WQGSTw" "#yt9g5kdJy1o"
+ "sceAudioOut2AllAudioMainToHeadphoneForDiag" "sceAudioOut2ArbitrationInitialize"
+ "sceAudioOut2AssignHRTF" "sceAudioOut2CustomHrtfIsExist" "sceAudioOut2DebugStateCtrl"
+ "sceAudioOut2Enable3DAudioForUserForCronos" "sceAudioOut2EnableCinematicVrRotation"
+ "sceAudioOut2EnableMonoHpOutput" "sceAudioOut2EnableTVCorrection" "sceAudioOut2EnableTVVirtual"
+ "sceAudioOut2GetDebugMemoryInfo" "sceAudioOut2GetHrtfIdForCronos" "sceAudioOut2GetIpcHandle"
+ "sceAudioOut2GetLoContextHandle" "sceAudioOut2GetLoContextParam" "sceAudioOut2GetMainUserHandle"
+ "sceAudioOut2GetSystemDebugState" "sceAudioOut2GetTvCorrectionInfo"
+ "sceAudioOut2LoPortGetAttributes" "sceAudioOut2LoPortGetParam" "sceAudioOut2MbusInit"
+ "sceAudioOut2MbusSetCaesarParam" "sceAudioOut2MbusSetConnections"
+ "sceAudioOut2MbusSetDeviceConnections" "sceAudioOut2MbusSetHeadphoneOutMode"
+ "sceAudioOut2MbusSetMorpheusParam" "sceAudioOut2MbusSetPortConnections"
+ "sceAudioOut2MbusSetPortStatuses" "sceAudioOut2MbusSetSparkParam"
+ "sceAudioOut2MbusUserLoginFor3DAudio" "sceAudioOut2PortRegister" "sceAudioOut2PortUnregister"
+ "sceAudioOut2ReportRegisterHandler" "sceAudioOut2ReportUnregisterHandler"
+ "sceAudioOut2SetDebugAudioMode" "sceAudioOut2SetDebugHeadphoneMode" "sceAudioOut2SetHearingAssist"
+ "sceAudioOut2SetHrtfIdForCronos" "sceAudioOut2SetSparkEQ" "sceAudioOut2SetSpeakerInfo"
+ "sceAudioOut2SetSpeakerInfoForCronos" "sceAudioOut2SetTvCorrectionInfo"
+ "sceAudioOutArbitrationInitialize" "sceAudioOutAssignHRTF" "sceAudioOutAttachToApplicationByPid"
+ "sceAudioOutChangeAppModuleState" "sceAudioOutCustomHrtfIsExist"
+ "sceAudioOutDetachFromApplicationByPid" "sceAudioOutDeviceIdOpen"
+ "sceAudioOutEnable3DAudioByArbitration" "sceAudioOutEnable3DAudioForUser"
+ "sceAudioOutEnableCinematicVrRotation" "sceAudioOutEnableMonoHpOutput"
+ "sceAudioOutEnableTVCorrection" "sceAudioOutEnableTVVirtual"
+ "sceAudioOutEnableVrControllerLowPowerMode" "sceAudioOutExConfigureOutputMode"
+ "sceAudioOutExGetLastOutputTime" "sceAudioOutExGetOutputInfo" "sceAudioOutExGetSystemInfo"
+ "sceAudioOutExPtClose" "sceAudioOutExPtGetLastOutputTime" "sceAudioOutExPtOpen"
+ "sceAudioOutExSystemInfoIsSupportedAudioOutExMode" "sceAudioOutGetFocusEnablePid"
+ "sceAudioOutGetHandleStatusInfo" "sceAudioOutGetInfo" "sceAudioOutGetInfoOpenNum"
+ "sceAudioOutGetSimulatedBusUsableStatusByBusType" "sceAudioOutGetSimulatedHandleStatusInfo2"
+ "sceAudioOutOpenEx" "sceAudioOutPtClose"
+ "sceAudioOutPtGetLastOutputTime" "sceAudioOutPtOpen" "sceAudioOutSetAllMute"
+ "sceAudioOutSetCaesarVolume" "sceAudioOutSetChatBalance" "sceAudioOutSetHeadphoneOutMode"
+ "sceAudioOutSetPadJackVolume" "sceAudioOutSetPadSpkVolume" "sceAudioOutSetRecMode"
+ "sceAudioOutSetSparkEQ" "sceAudioOutSetSystemDebugState" "sceAudioOutSetUsbVolume"
+ "sceAudioOutSetVolumeDown" "sceAudioOutSysConfigureOutputMode" "sceAudioOutSysGetLastOutputTime"
+ "sceAudioOutSysGetMonitorInfo" "sceAudioOutSysGetOutputInfo" "sceAudioOutSysGetSystemInfo"
+ "sceAudioOutSysHdmiMonitorInfoIsSupportedAudioOutMode")

@@ -990,6 +990,22 @@ and `isel_workers` (golden byte counts).
   (`define-mips-block-glue`) and `define-rec-guest`. Decide first: a shared emit path from those facts, or an SP
   memory model in isel (new plan searches).
 
+## Shared hooks: left when sce-hooks stopped (2026-12-10)
+
+1. The recompiler's call glue (`REC-CALL-DECIDE`, `src/rec/n64.lisp`) does not use the hooks' clobber sets yet
+   (6af178891, WIP); `rec_vr4300_ultra` and `rec_vr4300_x86` were not rerun after it.
+2. One solver strategy (docs/rec.md, "Solver strategies"): the fold, `REC-CALL-DECIDE` and dethunking out of
+   `src/rec/mips.lisp` into the shared layer; `DEFINE-MIPS-FOLD` as a fold built from any ISA's description, no
+   per-ISA cases; dethunking of ret-only, jump-only, call-then-ret, chains, register-constant calls and rewritten
+   thunks (inlined by the `:inline` cost decision, also for devirtualised slots), tested on MIPS and A64.
+3. RTTI on the Switch: discovery, `:via :vtable`, devirtualisation as facts, slots to recompiled entries,
+   Itanium/MSVC tests, a measurement on /tank games.
+4. The libultra sites and calls measured on a real N64 game with the n64 kit.
+5. `hook-layout` under the ABI `none`: no facts (a hook there must declare `:clobbers`, already refused otherwise).
+6. Failing on main when sce-hooks stopped, not from its change: `ps5_pad`, `ps5_audio`, `ps5_rudp`, `ps5_fiber`
+   (ctil: `HLE/..._NID_POSTFIX` / `HLE/NID-...` have no runtime definition), traced to the "_nid_postfix names
+   registered under the plain name's NID" change.
+
 ## Recompiler strategies
 
 The audit is docs/rec.md, "Solver strategies". Each step is one commit with no change of behaviour, verified by
@@ -997,8 +1013,8 @@ the rec tests of each recompiler it touches. The shared code reads declared fact
 console it is.
 
 1. **Address-keyed run loops** (`define-rec-run-loops`, guest.lisp: on main, not used yet). The switch of
-   `ppcx86.lisp`, `ppca64.lisp`, `ppci386.lisp`, `cbcx86.lisp` and `a64x86.lisp` to it is the WIP commit on
-   branch rec-strategies. Before it goes to main: `rec_diff` and `rec_threads` (they need `ninja gen/ppcx86pl.lisp`
+   `ppcx86.lisp`, `ppca64.lisp`, `ppci386.lisp`, `cbcx86.lisp` and `a64x86.lisp` to it is on main as the WIP
+   commit e686e2056 (untested past `-Werror` compiles of cbc and A64). To check: `rec_diff` and `rec_threads` (they need `ninja gen/ppcx86pl.lisp`
    first), `rec_a64_x86`, `rec_cbc_x86`, a gc build's `gc_rec_same`. On the server (i5-9400) `rec_cbc_x86` and
    `rec_a64_x86` stop with SIGILL on main too: their plans emit AVX-512 (VCVTSS2USI) on a CPU without it, a
    problem of the plans' host features, not of this change. Compare the generated C of both sides instead, or run

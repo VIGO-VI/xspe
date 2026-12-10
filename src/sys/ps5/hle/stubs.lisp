@@ -854,33 +854,30 @@
   "sceFontWordsFindWordCharacters" :ret :i32 :args ((words :addr) (first-character :addr) (end-character :addr) (last-character :addr) (next-character :addr)))
 
 (defhle-todo "libSceFontFt"
-  "LibraryApplyGlyphAdjust" "LibraryCloseFont" "LibraryComputeLayout" "LibraryComputeLayoutAlt"
-  "LibraryConfigureGlyph" "LibraryGetFaceMetric" "LibraryGetFaceScale" "LibraryGetFontMetrics"
-  "LibraryGetFontStyleInformation" "LibraryGetGlyphIndex" "LibraryGetGlyphMetrics" "LibraryGetGlyphsCount"
-  "LibraryGetOutlineProfile" "LibraryGetPixelResolution" "LibraryInit" "LibraryLoadGlyphCached"
-  "LibraryOpenFont" "LibrarySetCharSizeDefaultDpi" "LibrarySetCharSizeWithDpi" "LibrarySupport" "LibraryTerm"
-  "RendererCreate" "RendererDestroy" "RendererQuery"
-  "sceFontFtInitAliases" :ret :i32 :args ((aliases :addr))
-  "sceFontFtSetAliasFont" :ret :i32 :args ((alias :addr) (font-id :u32))
-  "sceFontFtSetAliasPath" :ret :i32 :args ((alias :addr) (path :addr))
-  "sceFontFtSupportBdf" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportCid" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportFontFormats" :ret :i32 :args ((library :addr) (formats :u32))
-  "sceFontFtSupportOpenType" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportOpenTypeOtf" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportOpenTypeTtf" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportPcf" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportPfr" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportSystemFonts" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportTrueType" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportTrueTypeGx" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportType1" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportType42" :ret :i32 :args ((library :addr))
-  "sceFontFtSupportWinFonts" :ret :i32 :args ((library :addr))
-  "sceFontFtTermAliases" :ret :i32 :args ((aliases :addr))
-  "sceFontSelectGlyphsFt" :ret :addr :args ((selector :i32))
-  "sceFontSelectLibraryFt" :ret :addr :args ((value :i32))
-  "sceFontSelectRendererFt" :ret :addr :args ((value :i32)))
+  "LibraryApplyGlyphAdjust"
+  "LibraryCloseFont"
+  "LibraryComputeLayout"
+  "LibraryComputeLayoutAlt"
+  "LibraryConfigureGlyph"
+  "LibraryGetFaceMetric"
+  "LibraryGetFaceScale"
+  "LibraryGetFontMetrics"
+  "LibraryGetFontStyleInformation"
+  "LibraryGetGlyphIndex"
+  "LibraryGetGlyphMetrics"
+  "LibraryGetGlyphsCount"
+  "LibraryGetOutlineProfile"
+  "LibraryGetPixelResolution"
+  "LibraryInit"
+  "LibraryLoadGlyphCached"
+  "LibraryOpenFont"
+  "LibrarySetCharSizeDefaultDpi"
+  "LibrarySetCharSizeWithDpi"
+  "LibrarySupport"
+  "LibraryTerm"
+  "RendererCreate"
+  "RendererDestroy"
+  "RendererQuery")
 
 (defhle-todo "libSceFontGs"
   "GnmBackendEnumerate" "GnmBackendStructureTexture" "GnmBackendTerminate" "GnmBackendUnported"

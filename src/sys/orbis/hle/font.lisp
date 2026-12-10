@@ -858,3 +858,120 @@
 (defhle "libSceFont" "sceFontWritingLineGetRenderMetrics" :ret :i32 :args ((line :addr) (out :addr))
   (with-fnt-line line
     (if (= out 0) +font-error-invalid-parameter+ (progn (guest-move (wrap 32 out) (wrap 32 b) 24) 0))))
+
+;;; ---- libSceFontFt: the FreeType driver's selections, formats and font aliases --------------------------
+;;; A selection is the {value, kind} pair KytyPS5 gives back (src/libs/libFontFt.cpp: kind 0 the library, 1
+;;; the renderer; [ANYPS5] gives its driver table for value 0, else null); sceFontCreateLibrary and
+;;; sceFontCreateRenderer do not read it. Every format is supported on a valid library ([ANYPS5]
+;;; libSceFontFt/src/Driver.cpp asks FreeType for its module; the glyphs are refused anyway). The alias table
+;;; is [ANYPS5] Export.cpp's layout (#x2020 bytes: magic #x1FA0 (u16) at 0, the count (u32) at 4, the index's
+;;; top at 8, the strings' cursor at 16, their end at 24, the strings from 32, the index of {alias, target}
+;;; pairs down from the end); an alias of a font id keeps the id (u32) as its target, not the font's name.
+
+(defconstant +font-error-not-initialized+ #x80460020)
+(defconstant +font-error-no-support-format+ #x80460019)
+(defconstant +font-error-no-space+ #x8046005C)
+(defconstant +fft-table-size+ #x2020)
+(declaim (type u64 *fft-library* *fft-renderer* *fft-glyphs* *fft-aliases*))
+(defparameter *fft-library* 0)
+(defparameter *fft-renderer* 0)
+(defparameter *fft-glyphs* 0)
+(defparameter *fft-aliases* 0)
+
+(defun fft-selection (value kind)
+  "the {VALUE, KIND} selection of KIND (0 library, 1 renderer, 2 glyphs), one block each"
+  (declare (type u64 value kind))
+  (let ((b (cond ((= kind 0) *fft-library*) ((= kind 1) *fft-renderer*) (t *fft-glyphs*))))
+    (declare (type u64 b))
+    (when (= b 0)
+      (setq b (kmem-alloc 16 16))
+      (cond ((= kind 0) (setq *fft-library* b)) ((= kind 1) (setq *fft-renderer* b)) (t (setq *fft-glyphs* b))))
+    (mem-write 32 b value :le)
+    (mem-write 32 (+ b 4) kind :le)
+    b))
+(defhle "libSceFontFt" "sceFontSelectLibraryFt" :ret :addr :args ((value :i32)) (fft-selection value 0))
+(defhle "libSceFontFt" "sceFontSelectRendererFt" :ret :addr :args ((value :i32)) (fft-selection value 1))
+;; the glyph selection: [ANYPS5] only (its table for 0, else null); here a selection of kind 2 (*unverified*)
+(defhle "libSceFontFt" "sceFontSelectGlyphsFt" :ret :addr :args ((selector :i32))
+  (if (= selector 0) (fft-selection 0 2) 0))
+
+(defhle "libSceFontFt" "sceFontFtSupportBdf" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportCid" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportOpenType" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportOpenTypeOtf" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportOpenTypeTtf" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportPcf" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportPfr" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportSystemFonts" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportTrueType" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportTrueTypeGx" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportType1" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportType42" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportWinFonts" :ret :i32 :args ((lib :addr)) (fnt-library-call lib))
+(defhle "libSceFontFt" "sceFontFtSupportFontFormats" :ret :i32 :args ((lib :addr) (formats :u32))
+  (cond ((= (fnt-slot lib +fnt-library+) 0) +font-error-invalid-library+)
+        ((/= (logand formats #xFFFFFF00) 0) +font-error-no-support-format+)
+        (t 0)))
+
+(defun fft-table ()
+  "the alias table, 0 when it is not set up"
+  (if (and (/= *fft-aliases* 0) (= (mem-read 16 *fft-aliases* :le) #x1FA0)) *fft-aliases* 0))
+(defhle "libSceFontFt" "sceFontFtInitAliases" :ret :i32 :args ((aliases :addr))
+  (if (= aliases 0)
+      +font-error-invalid-parameter+
+      (let ((cur (mem-read 64 aliases :le)))
+        (declare (type u64 cur))
+        (when (= *fft-aliases* 0) (setq *fft-aliases* (kmem-alloc +fft-table-size+ 16)))
+        (if (and (/= cur *fft-aliases*) (> cur #x10))
+            +font-error-invalid-parameter+
+            (let ((tb *fft-aliases*))
+              (declare (type u64 tb))
+              (guest-zero (wrap 32 tb) 32)
+              (mem-write 16 tb #x1FA0 :le)
+              (mem-write 64 (+ tb 8) (+ tb +fft-table-size+) :le)
+              (mem-write 64 (+ tb 16) (+ tb 32) :le)
+              (mem-write 64 (+ tb 24) (+ tb +fft-table-size+) :le)
+              (mem-write 64 aliases tb :le)
+              0)))))
+(defhle "libSceFontFt" "sceFontFtTermAliases" :ret :i32 :args ((aliases :addr))
+  (if (= aliases 0)
+      +font-error-invalid-parameter+
+      (let ((tb (mem-read 64 aliases :le)))
+        (declare (type u64 tb))
+        (mem-write 64 aliases 0 :le)
+        (if (or (< tb #x11) (/= tb (fft-table)))
+            +font-error-not-initialized+
+            (progn (guest-zero (wrap 32 tb) 32) 0)))))
+
+(defun fft-add (alias target size)
+  "ALIAS (a C string) then SIZE bytes from TARGET (a guest address; with SIZE 0 the u32 TARGET itself) into
+   the table, and an index entry for them -> 0 or the error"
+  (declare (type u64 alias target size))
+  (let* ((tb (fft-table))
+         (cur (if (= tb 0) 0 (mem-read 64 (+ tb 16) :le)))
+         (end (if (= tb 0) 0 (mem-read 64 (+ tb 24) :le)))
+         (la (if (= alias 0) 0 (cstr-len (wrap 32 alias) 256)))
+         (need (+ la 1 (if (= size 0) 4 size) 16)))
+    (declare (type u64 tb cur end la need))
+    (cond ((= tb 0) +font-error-not-initialized+)
+          ((or (= alias 0) (< end cur)) +font-error-invalid-parameter+)
+          ((>= need (- end cur)) +font-error-no-space+)
+          (t (guest-move (wrap 32 cur) (wrap 32 alias) la)
+             (mem-write 8 (+ cur la) 0)
+             (if (= size 0)
+                 (mem-write 32 (+ cur la 1) target :le)
+                 (guest-move (wrap 32 (+ cur la 1)) (wrap 32 target) size))
+             (let ((top (mem-read 64 (+ tb 8) :le)))
+               (declare (type u64 top))
+               (mem-write 64 (- top 16) cur :le)
+               (mem-write 64 (- top 8) (+ cur la 1) :le)
+               (mem-write 64 (+ tb 8) (- top 16) :le)
+               (mem-write 32 (+ tb 4) (+ (mem-read 32 (+ tb 4) :le) 1) :le)
+               (mem-write 64 (+ tb 16) (+ cur need -16) :le)
+               (mem-write 64 (+ tb 24) (- top 16) :le))
+             0))))
+(defhle "libSceFontFt" "sceFontFtSetAliasFont" :ret :i32 :args ((alias :addr) (id :u32)) (fft-add alias id 0))
+(defhle "libSceFontFt" "sceFontFtSetAliasPath" :ret :i32 :args ((alias :addr) (path :addr))
+  (if (or (= path 0) (= (mem-read 8 path) 0))
+      (if (= (fft-table) 0) +font-error-not-initialized+ +font-error-invalid-parameter+)
+      (fft-add alias path (+ (cstr-len (wrap 32 path) 1024) 1))))

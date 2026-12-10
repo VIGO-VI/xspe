@@ -93,10 +93,23 @@
 ;;;; Effects: a hook's effect is pessimistic by default (:effects :any, also
 ;;;; when the key is absent): the call may read and write any guest memory
 ;;;; and any state, and it clobbers what the caller-saved registers of its
-;;;; ABI allow. No function has a narrower effect declared yet; the key is
-;;;; the place for one (for strlen or strcpy: reads or writes its arguments'
-;;;; memory only). The Switch's :pure 1 is the first such mark and keeps its
-;;;; meaning there.
+;;;; ABI allow. A narrower effect is a list of the memory the call touches,
+;;;; each (:writes PTR N) or (:reads PTR N): the N bytes at the argument PTR,
+;;;; N an argument or an integer (memset: ((:writes dst n)); memcpy:
+;;;; ((:writes dst n) (:reads src n))); nothing else in memory or the state
+;;;; changes but the result and the ABI's caller-saved registers. It is
+;;;; declared only from the function's definition. The Switch's :pure 1 keeps
+;;;; its meaning there.
+;;;;
+;;;; A call site's specialised form (:inline PLAN): what the call does when
+;;;; its arguments are known where it is made, in a form a recompiler emits
+;;;; in place of the call (with a guard; the call where the guard fails):
+;;;; (:fill DST N BYTE) the N bytes at DST all BYTE (memset), (:move DST SRC
+;;;; N) the N bytes at SRC to DST, forwards (memcpy; a recompiler guards the
+;;;; overlap that differs). DST, SRC, N and BYTE are argument names or
+;;;; integers; a recompiler takes the plan only where the sizes are known
+;;;; (src/rec/mips.lisp, the N64's first). A plan needs the precise effect it
+;;;; implies (HOOK-CHECK-PROTO).
 
 (in-package :core)
 
@@ -171,8 +184,30 @@
           (error "~A: the argument ~A has the type ~S, not a hook type" where (first a) (second a)))
         (when (> (count (first a) args :key #'first) 1)
           (error "~A: two arguments are named ~A" where (first a))))
-      (when (and effects (not (member effects *hook-effects*)))
-        (error "~A: the effect ~S is not one of ~S" where effects *hook-effects*))
+      (flet ((operand-p (x) (or (integerp x) (find x args :key #'first))))
+        (cond ((null effects))
+              ((symbolp effects)
+               (unless (member effects *hook-effects*)
+                 (error "~A: the effect ~S is not one of ~S" where effects *hook-effects*)))
+              (t (dolist (e effects)
+                   (unless (and (consp e) (member (first e) '(:writes :reads)) (= (length e) 3)
+                                (find (second e) args :key #'first) (operand-p (third e)))
+                     (error "~A: the effect ~S is not (:writes|:reads ARG N), ARG an argument, N one or an integer"
+                            where e)))))
+        (let ((plan (getf plist :inline)))
+          (when plan
+            (unless (and (consp plan)
+                         (or (and (eq (first plan) :fill) (= (length plan) 4))
+                             (and (eq (first plan) :move) (= (length plan) 4)))
+                         (every #'operand-p (rest plan)))
+              (error "~A: the plan ~S is not (:fill DST N BYTE) or (:move DST SRC N) of arguments or integers"
+                     where plan))
+            ;; the effect the plan implies, declared
+            (let ((need (if (eq (first plan) :fill)
+                            (list (list :writes (second plan) (third plan)))
+                            (list (list :writes (second plan) (fourth plan)) (list :reads (third plan) (fourth plan))))))
+              (unless (and (listp effects) (every (lambda (e) (member e effects :test #'equal)) need))
+                (error "~A: the plan ~S needs the effects ~S declared" where plan need))))))
       plist))
 
   (defun hook-check-via (where plist supported default)

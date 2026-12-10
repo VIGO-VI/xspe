@@ -11,6 +11,14 @@
 ;;;; the bytes bcopy copied and osGetCount's result in s0, no exception, and the calls taken the ways
 ;;;; declared. Then the code at bzero's site is overwritten (an overlay): its site is un-marked, and the
 ;;;; guest's own code (its BREAK) runs.
+;;;;
+;;;; The calls whose sizes the block knows (bzero's 100 and 8, bcopy's 64: the fold of
+;;;; src/rec/mips.lisp, the size set before the JAL or in its slot) are their :inline plans when
+;;;; recompiled (REP STOSB, REP MOVSB in the block, no HLE call); the bzero whose size is loaded from
+;;;; memory stays a call (its site's HLE); a bcopy of known size whose destination is inside its source
+;;;; (the plan's guard fails at run time) is the call too (its site's HLE, which copies backwards).
+;;;; Interpreted: 6 HLE calls; recompiled: 4 call sites with their plan, 3 calls (osGetCount and the
+;;;; unknown bzero inline, the overlapping bcopy a thunk).
 (in-package :rec)
 
 (defconstant +u-data+ #x40000)
@@ -22,6 +30,10 @@
                      (jal #x80002200) (sll 0 0 0) (addu 16 2 0)
                      (lui 4 #x8004) (lui 5 #x8004) (ori 5 5 #x100) (jal #x80002100) (addiu 6 0 64)
                      (lui 4 #x8004) (ori 4 4 #x200) (jal #x80002000) (addiu 5 0 8)
+                     ;; a size the block does not know (loaded: 16, at 40300h): the call stays
+                     (lui 8 #x8004) (lw 5 #x300 8) (lui 4 #x8004) (jal #x80002000) (ori 4 4 #x280)
+                     ;; a known size whose plan's guard fails (the destination inside the source): the call
+                     (lui 4 #x8004) (ori 4 4 #x380) (lui 5 #x8004) (ori 5 5 #x384) (jal #x80002100) (addiu 6 0 16)
                      done (beq 0 0 done) (sll 0 0 0))
                    #x80001000))
   (defparameter *u-bzero*
@@ -54,12 +66,13 @@
 
 (defun u-init ()
   (u-put #x1000 *u-main*) (u-put #x2000 *u-bzero*) (u-put #x2100 *u-bcopy*) (u-put #x2200 *u-getcount*)
-  (dotimes (i 192) (isa.mips::mips-bus-write32 (+ +u-data+ (* 4 i)) (wrap 32 (* (+ i 1) #x9E3779B9))))
+  (dotimes (i 256) (isa.mips::mips-bus-write32 (+ +u-data+ (* 4 i)) (wrap 32 (* (+ i 1) #x9E3779B9))))
+  (isa.mips::mips-bus-write32 (+ +u-data+ #x300) 16)
   (isa.mips::mips-reset *u* #x80001000)
   (setf (aref (isa.mips::mips-cop0 *u*) 12) 0)
   (setf (isa.mips::mips-cycles *u*) #x2468)             ; Count 1234h (half the cycles)
   (sys.n64.libultra:ultra-reset #x80001000 (* 8 1024 1024))
-  (setq sys.n64.libultra:*ultra-calls* 0 sys.n64.libultra:*ultra-sites* 0 *rec-ultra-inline* 0))
+  (setq sys.n64.libultra:*ultra-calls* 0 sys.n64.libultra:*ultra-sites* 0 *rec-ultra-inline* 0 *rec-call-plans* 0))
 
 (defun u-byte (p) (declare (type u32 p)) (isa.mips::mips-load 8 p))
 
@@ -79,6 +92,7 @@
     (host-write-string " sites ") (host-write-udec sys.n64.libultra:*ultra-sites*)
     (host-write-string ", calls ") (host-write-udec sys.n64.libultra:*ultra-calls*)
     (host-write-string " (inline ") (host-write-udec *rec-ultra-inline*) (host-write-string ")")
+    (host-write-string ", call sites as their plan ") (host-write-udec *rec-call-plans*)
     (host-write-string (if (= (isa.mips::mips-pc *u*) +u-done+) ", at the end" ", NOT at the end"))
     (host-write-string (if (u-break-p) ", a BREAK" ", no exception"))
     ;; bzero's two calls: 100 bytes from 40010h, 8 from 40200h; their neighbours kept
@@ -86,6 +100,8 @@
       (declare (type u32 ok))
       (dotimes (i 100) (unless (= (u-byte (+ +u-data+ #x10 i)) 0) (setq ok 0)))
       (dotimes (i 8) (unless (= (u-byte (+ +u-data+ #x200 i)) 0) (setq ok 0)))
+      (dotimes (i 16) (unless (= (u-byte (+ +u-data+ #x280 i)) 0) (setq ok 0)))
+      (when (= (u-byte (+ +u-data+ #x290)) 0) (setq ok 0))
       (when (= (u-byte (+ +u-data+ #x74)) 0) (setq ok 0))
       (when (= (u-byte (+ +u-data+ #x208)) 0) (setq ok 0))
       (host-write-string (if (= ok 1) ", bzero's bytes" ", bzero's bytes WRONG")))
@@ -95,6 +111,11 @@
       (dotimes (i 64)
         (unless (= (u-byte (+ +u-data+ #x100 i))
                    (if (< i #x10) (ldb (byte 8 (* 8 (- 3 (mod i 4)))) (wrap 32 (* (+ (floor i 4) 1) #x9E3779B9))) 0))
+          (setq ok 0)))
+      ;; the overlapping one: 16 bytes from 40380h to 40384h, as a backward copy leaves them
+      (dotimes (i 16)
+        (unless (= (u-byte (+ +u-data+ #x384 i))
+                   (ldb (byte 8 (* 8 (- 3 (mod i 4)))) (wrap 32 (* (+ (floor (+ #x380 i) 4) 1) #x9E3779B9))))
           (setq ok 0)))
       (host-write-string (if (= ok 1) ", bcopy's bytes" ", bcopy's bytes WRONG")))
     (host-write-string ", s0 ") (host-write-hex (aref (isa.mips::mips-gpr *u*) 16) 16)

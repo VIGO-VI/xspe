@@ -472,6 +472,110 @@
 
 (define-mips-emitters)
 
+;;; ---- the block's known values ---------------------------------------------------------------------
+;;; A forward fold over a block's instructions as the first pass reads them: which GPRs hold a value
+;;; known at translation time, and that value. It is the description's: each instruction with one GPR
+;;; result, no trap and no other state read (isel's MIPS-GUEST-RAW, its symexec) computes its result
+;;; from its fields and the GPRs it names, so where those are known its result is (the expression
+;;; evaluated, as the interpreter would); any other instruction makes the GPRs its symexec writes
+;;; unknown (a load's rt, a link's r31), every one when a write is not a named GPR. r0 is 0. No
+;;; instruction sequence is recognised: what a call site's arguments are (REC-CALL-SITE-PLAN, below)
+;;; comes from this fold alone.
+
+(declaim (type (simple-array u64 (32)) *rec-kv*) (type u32 *rec-kn*))
+(defparameter *rec-kv* (make-array 32 :element-type '(unsigned-byte 64) :initial-element 0)
+  "the known values of the GPRs (*REC-KN*'s bits)")
+(defparameter *rec-kn* 1 "a bit for each GPR whose value is known at this point of the block")
+
+(defmacro define-mips-fold (&key (isa '(rec-mips-isa)) (prefix 'rec))
+  (let ((isa (eval isa)) (cases nil))
+    (dolist (i (isa-insn-list isa))
+      (let ((fields (mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) insn))) (insn-fields i))))
+        (multiple-value-bind (dest e traps ok) (isel::mips-guest-raw i)
+          (if (and ok dest (null traps) (not (isel::mips-inflight-p i)) (consp e))
+              (let ((regs nil))
+                (labels ((sub (x) (cond ((and (consp x) (eq (car x) :reg)) (pushnew (second x) regs) `(aref *rec-kv* ,(second x)))
+                                        ((consp x) (cons (sub (car x)) (sub (cdr x))))
+                                        (t x))))
+                  (let ((v (sub e)))
+                    (push `(,(insn-index i)
+                            (let ,fields
+                              (declare (ignorable ,@(mapcar #'first fields)))
+                              (if (and ,@(mapcar (lambda (r) `(logbitp ,r *rec-kn*)) regs))
+                                  (progn (setf (aref *rec-kv* ,dest) (wrap 64 ,v))
+                                         (setq *rec-kn* (logior *rec-kn* (ash 1 ,dest))))
+                                  (setq *rec-kn* (logand *rec-kn* (lognot (ash 1 ,dest)))))))
+                          cases))))
+              ;; the GPRs it writes, unknown after it
+              (let* ((w (ignore-errors (isel::mips-writes i)))
+                     (gprs (remove-duplicates
+                            (loop for (key) in w
+                                  when (and (consp key) (eq (car key) :reg)) collect (second key))))
+                     (all (or (null w) (some (lambda (x) (eq (car x) :unknown)) w))))
+                (cond (all (push `(,(insn-index i) (setq *rec-kn* 1)) cases))
+                      (gprs (push `(,(insn-index i)
+                                    (let ,fields
+                                      (declare (ignorable ,@(mapcar #'first fields)))
+                                      ,@(mapcar (lambda (g) `(setq *rec-kn* (logand *rec-kn* (lognot (ash 1 ,g))))) gprs)))
+                                  cases))))))))
+    `(defun ,(mips-rec-name prefix "FOLD") (insn)
+       "the known GPRs after INSN (above)"
+       (declare (type u32 insn))
+       (case (,(mips-decoder isa) insn)
+         ,@(sort cases #'< :key #'car)
+         (t (setq *rec-kn* 1)))
+       ;; r0
+       (setf (aref *rec-kv* 0) 0)
+       (setq *rec-kn* (logior *rec-kn* 1))
+       nil)))
+
+(define-mips-fold)
+
+;;; A call site's specialised form. The block's branch, a JAL (or any branch that links r31) whose
+;;; target is static and whose delay slot is native, at a function the machine knows a plan of
+;;; (REC-CALL-SITE-PLAN: the N64's libultra, src/sys/n64/libultra.lisp; its :inline clause, the
+;;; hook grammar's): where the fold knows the size the plan needs, the block emits the plan in host
+;;; code after the slot (with its guards; where one fails, the call) and goes on past the slot, the
+;;; link written as the call would (REC-EMIT-CALL-PLAN, the host's). A size not known: the call.
+(declaim (type u64 *rec-call-plan* *rec-call-n* *rec-call-plans*) (type u32 *rec-cnt-br-pc* *rec-cnt-br-insn*)
+         (type u8 *rec-cnt-slot-native* *rec-cnt-state*))
+(defparameter *rec-call-plan* 0 "the plan the block emits at its call (REC-CALL-SITE-PLAN's word), 0 none")
+(defparameter *rec-call-n* 0 "its size, known")
+(defparameter *rec-call-plans* 0 "call sites translated with their plan")
+(defparameter *rec-cnt-br-pc* 0)
+(defparameter *rec-cnt-br-insn* 0)
+(defparameter *rec-cnt-slot-native* 0)
+(defparameter *rec-cnt-state* 0 "the first pass: 0 before the block's branch, 1 its slot next, 2 after")
+
+;; the machine's: the plan word of the function at TARGET (0 none); none by default
+(declaim (notinline rec-call-site-plan))
+(defun rec-call-site-plan (target) (declare (type u32 target) (ignore target)) 0)
+
+(defconstant +rec-call-max+ 4096 "the largest size a call's plan takes")
+
+;; the host's (the machine's memory map): the plan PLAN of size N in host code, the call's state left as
+;; past it, RA the address past the slot; where a guard fails, the call's (nnpc 1); none by default
+(declaim (notinline rec-emit-call-plan))
+(defun rec-emit-call-plan (plan n ra) (declare (type u64 plan n) (type u32 ra) (ignore plan n ra)) nil)
+
+(defun rec-call-decide ()
+  "after the first pass: the plan of the block's call, when it has one and the fold knows its size"
+  (setq *rec-call-plan* 0 *rec-call-n* 0)
+  (when (and (= *rec-cnt-state* 2) (= *rec-cnt-slot-native* 1) (= (rec-branch-link-reg *rec-cnt-br-insn*) 31)
+             (= (logand (rec-branch-kind *rec-cnt-br-insn*) 3) 2))
+    (let* ((target (wrap 32 (rec-branch-target *rec-cnt-br-insn* *rec-cnt-br-pc*)))
+           (plan (rec-call-site-plan target)))
+      (declare (type u32 target) (type u64 plan))
+      (unless (= plan 0)
+        (let ((nreg (ldb (byte 8 24) plan)))
+          (when (and (logbitp nreg *rec-kn*) (<= (aref *rec-kv* nreg) +rec-call-max+) (> (aref *rec-kv* nreg) 0)
+                     ;; the plan's registers not the link's, nor in flight
+                     (/= (ldb (byte 8 8) plan) 31) (/= (ldb (byte 8 16) plan) 31))
+            (setq *rec-call-plan* plan *rec-call-n* (aref *rec-kv* nreg)
+                  *rec-call-plans* (+ *rec-call-plans* 1)))))))
+  nil)
+
+
 ;;; ---- the state --------------------------------------------------------------------------------
 
 ;; a guest GPR's offset: on IA-32, whose map holds a register as two halves
@@ -504,7 +608,7 @@
 (defun rec-insn-bytes (insn) (declare (type u32 insn) (ignore insn)) 4)
 (defun rec-insn-done (insn fallback) (declare (type u32 insn) (type u8 fallback) (ignore insn fallback)) nil)
 (defun rec-block-end-sync (at) (declare (type u64 at) (ignore at)) nil)
-(defun rec-block-counted (n) (declare (type u32 n)) n)
+(defun rec-block-counted (n) (declare (type u32 n)) (rec-call-decide) n)
 
 ;;; ---- the load delay ---------------------------------------------------------------------------------
 
@@ -614,6 +718,8 @@
              ,@(mips-rec-context map mask)
              (setq *rec-br* 0 *rec-br-slot* 0 *rec-ld* 0 *rec-load-mask* 0)
              ,@(when cpu '((rec-stack-begin)))
+             ;; the fold (DEFINE-MIPS-FOLD) and the call's record start again (the first pass's)
+             ,@(when cpu '((setq *rec-kn* 1 *rec-cnt-state* 0 *rec-cnt-slot-native* 0)))
              nil)
 
            (defun ,(n "DELAY-BRANCH-P") (at insn)
@@ -633,6 +739,13 @@
 
            (defun ,(n "COUNT-ONE") (insn)
              (declare (type u32 insn))
+             ,@(when cpu
+                 `(;; the call's record (REC-CALL-DECIDE): the block's branch, then whether its slot is native
+                   (cond ((= *rec-cnt-state* 1)
+                          (setq *rec-cnt-slot-native* (if (,native insn nil) 1 0) *rec-cnt-state* 2))
+                         ((and (= *rec-cnt-state* 0) (/= (,kind insn) 0))
+                          (setq *rec-cnt-br-pc* (wrap 32 *rec-insn-pc*) *rec-cnt-br-insn* insn *rec-cnt-state* 1)))
+                   (,(n "FOLD") insn)))
              (let ((native (cond ((/= (,kind insn) 0) (,bcond insn nil) (rec-need-temps 1) t)
                                  ;; the value's plans counted too: the temporaries they hold decide the registers
                                  ;; the block saves
@@ -677,7 +790,9 @@
                (setq ,branches (+ ,branches 1))
                (setq *rec-br* 1 *rec-br-pc* (wrap 32 at) *rec-br-target* (wrap 32 (,target insn (wrap 32 at))))
                (if (= (logand kind 3) 2)
-                   (rec-x86-ctx-imm (rec-form mov.r/m32.imm32) (rec-nnpc-off) 1)
+                   ;; a jump: taken; a call with its plan (REC-CALL-DECIDE): not, the plan in its place
+                   (rec-x86-ctx-imm (rec-form mov.r/m32.imm32) (rec-nnpc-off)
+                                    ,(if cpu '(if (= *rec-call-plan* 0) 1 0) 1))
                    (,bcond insn t))
                (,link-out insn (wrap 32 at))
                ,@(funcall land 'prev)
@@ -753,6 +868,8 @@
              (declare (type u64 at) (ignore at))
              (when (= *rec-br-slot* 1)
                (rec-flush-dirty)
+               ,@(when cpu '((unless (= *rec-call-plan* 0) (rec-emit-call-plan *rec-call-plan* *rec-call-n*
+                                                                               (wrap 32 (+ *rec-br-pc* 8))))))
                ,@(when alx
                    ;; a taken branch: the slot's step left slota its target
                    '((rec-x86-ctx-imm (rec-form cmp.r/m32.imm8) (rec-nnpc-off) 0)

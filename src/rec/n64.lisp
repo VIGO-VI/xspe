@@ -45,6 +45,83 @@
 ;; the word at an inline site ends its block: the HLE's call is its one instruction
 (defun rec-ends-block-p (insn) (declare (type u32 insn)) (= insn sys.n64.libultra:+ultra-word+))
 
+;;; A call's plan (src/rec/mips.lisp, REC-CALL-DECIDE): libultra's functions' :inline clauses
+;;; (src/sys/n64/libultra.lisp, ULTRA-CALL-PLAN), on x86-64. The plan in host code, after the slot,
+;;; the guest's registers in the state: each address a sign-extended 32-bit KSEG0 or KSEG1 one whose N
+;;; bytes are in RDRAM, a move's destination not inside its source past its start (the guest's
+;;; bcopy then copies backwards), else the call (nnpc 1: the jump taken). Then REP STOSB or REP MOVSB
+;;; on the host's copy of RDRAM ([membase + physical], the guest's byte order), and the interpreter's
+;;; entry with a word naming what was written (REC-STEP): the code lines in it, and the block left
+;;; if there were any. The call's state otherwise: the link written (the JAL's), pc past the slot.
+(defun rec-call-site-plan (target)
+  (declare (type u32 target))
+  (rec-host-case :x86-64 ((sys.n64.libultra:ultra-call-plan target)) :i386 (0)))
+
+(declaim (type (simple-array u32 (8)) *rec-plan-fails*) (type u32 *rec-plan-nfails*))
+(defparameter *rec-plan-fails* (make-array 8 :element-type '(unsigned-byte 32) :initial-element 0)
+  "the ends of a plan's jumps to the call (REC-EMIT-CALL-PLAN)")
+(defparameter *rec-plan-nfails* 0)
+
+(defun rec-plan-fail ()
+  "the rel32 jump just emitted goes to the call"
+  (setf (aref *rec-plan-fails* *rec-plan-nfails*) *rec-pos*)
+  (setq *rec-plan-nfails* (+ *rec-plan-nfails* 1))
+  nil)
+
+(defun rec-plan-addr (g r n)
+  "host register R = the physical address in guest GPR G (from the state), jumping to the call unless its
+   N bytes are KSEG0/KSEG1 RDRAM"
+  (declare (type u8 g r) (type u64 n))
+  (rec-load-gpr r g)
+  (rec-x86 (rec-form movsxd.r64.r/m32) 0 r 0 0)
+  (rec-x86 (rec-form cmp.r/m64.r64) r 0 0 0)
+  (rec-x86 (rec-form jne.rel32) 0 0 0 0)
+  (rec-plan-fail)
+  (rec-x86 (rec-form and.r/m32.imm32) 0 r 0 #xDFFFFFFF)
+  (rec-x86 (rec-form sub.r/m32.imm32) 0 r 0 #x80000000)
+  (rec-x86 (rec-form cmp.r/m32.imm32) 0 r 0 (- sys.n64::*rdram-size* n))
+  (rec-x86 (rec-form ja.rel32) 0 0 0 0)
+  (rec-plan-fail)
+  nil)
+
+(defun rec-emit-call-plan (plan n ra)
+  (declare (type u64 plan n) (type u32 ra))
+  (rec-host-case
+    :x86-64
+    ((let ((kind (ldb (byte 8 0) plan)) (dst (ldb (byte 8 8) plan)) (src (ldb (byte 8 16) plan)))
+       (declare (type u8 kind dst src))
+       (setq *rec-plan-nfails* 0)
+       (rec-plan-addr dst 7 n)
+       (when (= kind 2)
+         (rec-plan-addr src 6 n)
+         ;; the overlap a forward copy gets wrong (or the same address): dst - src below N
+         (rec-mov 0 7)
+         (rec-x86 (rec-form sub.r/m32.r32) 6 0 0 0)
+         (rec-x86 (rec-form cmp.r/m32.imm32) 0 0 0 n)
+         (rec-x86 (rec-form jb.rel32) 0 0 0 0)
+         (rec-plan-fail)
+         (rec-x86 (rec-form add.r/m64.r64) (rec-reg :membase) 6 0 0))
+       (rec-x86 (rec-form add.r/m64.r64) (rec-reg :membase) 7 0 0)
+       (rec-x86 (rec-form mov.r32.imm32) 0 1 0 n)
+       (if (= kind 1)
+           (progn (rec-x86 (rec-form mov.r32.imm32) 0 0 0 (ldb (byte 8 32) plan))
+                  (setf (aref *rec-code* *rec-pos*) #xF3) (setq *rec-pos* (+ *rec-pos* 1))
+                  (rec-x86 (rec-form stosb) 0 0 0 0))
+           (progn (setf (aref *rec-code* *rec-pos*) #xF3) (setq *rec-pos* (+ *rec-pos* 1))
+                  (rec-x86 (rec-form movsb) 0 0 0 0)))
+       ;; what it wrote: the code lines (REC-STEP), the block left past the slot when it held code
+       (rec-emit-fallback ra *rec-insn-index* (logior #x0000000C (ash (logior #x80000 (ash dst 14) n) 6)))
+       (rec-x86-ctx-imm (rec-form mov.r/m32.imm32) (rec-nnpc-off) 0)
+       (rec-x86 (rec-form jmp.rel32) 0 0 0 0)
+       (let ((done *rec-pos*))
+         (declare (type u32 done))
+         (dotimes (k *rec-plan-nfails*) (rec-patch-rel32 (aref *rec-plan-fails* k)))
+         ;; the call
+         (rec-x86-ctx-imm (rec-form mov.r/m32.imm32) (rec-nnpc-off) 1)
+         (rec-patch-rel32 done))))
+    :i386 (nil))
+  nil)
+
 ;;; A load from RDRAM. The machine's host map (src/sys/n64/rdram.lisp): a
 ;;; KSEG0 or KSEG1 address whose physical one is in RDRAM is at guest
 ;;; memory's host address + (address AND 1FFFFFFFh) (REC-X86-MEM's operand),
@@ -145,6 +222,15 @@
                     (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4)))
                         (/= sys.n64::*code-ndirty* 0) (/= sys.n64::*code-overflow* 0)
                         (isa.mips::vr4300-interrupt-p cpu))))))
+      ;; after a call's plan wrote RDRAM (REC-EMIT-CALL-PLAN): its lines that hold code marked written, the
+      ;; block left when there are any (the next instruction may be new)
+      ((= (logand insn #xFFF8003F) (logior #x0000000C (ash #x80000 6)))
+       (let* ((code (ldb (byte 20 6) insn)) (g (ldb (byte 5 14) code)) (n (ldb (byte 14 0) code))
+              (p (logand (wrap 32 (aref (isa.mips::mips-gpr cpu) g)) #x1FFFFFFF)))
+         (declare (type u32 code g n p))
+         (loop for a of-type u32 from (logand p #xFFFFFF00) below (+ p n) by 256
+               do (sys.n64::code-line-check a))
+         (or (/= sys.n64::*code-ndirty* 0) (/= sys.n64::*code-overflow* 0))))
       ((rec-io-p insn cpu)
        (setq *rec-unrun* 1 *rec-io-exits* (+ *rec-io-exits* 1))
        t)
@@ -388,5 +474,9 @@
   (host-write-udec (rec-ran)) (host-write-string " instructions (") (host-write-udec (rec-ran-native))
   (host-write-string " native), self-loops ") (host-write-udec *rec-idle*)
   (host-write-string ", stepped ") (host-write-udec (- sys.n64::*insns* (+ (rec-ran) *rec-idle*)))
+  (host-newline)
+  (host-write-string "libultra: sites ") (host-write-udec sys.n64.libultra:*ultra-sites*)
+  (host-write-string ", HLE calls ") (host-write-udec sys.n64.libultra:*ultra-calls*)
+  (host-write-string " (inline ") (host-write-udec *rec-ultra-inline*) (host-write-string ")")
   (host-newline)
   nil)

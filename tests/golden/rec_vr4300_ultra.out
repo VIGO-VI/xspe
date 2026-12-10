@@ -1,4 +1,4 @@
-interpreted: sites 3, calls 4 (inline 0), at the end, no exception, bzero's bytes, bcopy's bytes, s0 0000000000001234
-recompiled: sites 3, calls 4 (inline 3), at the end, no exception, bzero's bytes, bcopy's bytes, s0 0000000000001234
+interpreted: sites 3, calls 6 (inline 0), call sites as their plan 0, at the end, no exception, bzero's bytes, bcopy's bytes, s0 0000000000001234
+recompiled: sites 3, calls 3 (inline 2), call sites as their plan 4, at the end, no exception, bzero's bytes, bcopy's bytes, s0 0000000000001234
 blocks entered 7, through links 0
 overlay at bzero: the guest's code ran (its BREAK), calls 0

@@ -25,6 +25,17 @@
 (defparameter *code-ndirty* 0)
 (defparameter *code-overflow* 0)
 
+(defun code-line-check (p)
+  (declare (type u32 p))
+  (let ((ln (ash p -8)))
+    (when (and (< ln 32768) (/= (aref *code-lines* ln) 0))
+      (setf (aref *code-lines* ln) 0)
+      (if (< *code-ndirty* +code-queue+)
+          (progn (setf (aref *code-dirty* *code-ndirty*) ln)
+                 (setq *code-ndirty* (+ *code-ndirty* 1)))
+          (setq *code-overflow* 1))))
+  nil)
+
 (defun n64-exception (cpu)
   (declare (type mips cpu))
   (when (/= (mips-exc cpu) 0) (vr4300-take-exception cpu))

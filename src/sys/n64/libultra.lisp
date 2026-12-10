@@ -7,6 +7,8 @@
 ;;;;   (defultra "bzero" :ret :void :args ((dst :addr) (n :u32))
 ;;;;     :patterns (PATTERN...)            ; or :pattern PATTERN, one schedule
 ;;;;     [:install :thunk|:inline]         ; default :any
+;;;;     [:effects ((:writes dst n))]      ; default :any (src/core/hook.lisp)
+;;;;     [:inline (:fill dst n 0)]         ; a call site's specialised form
 ;;;;     body...)
 ;;;;
 ;;;; declares the function in the shared grammar of hooks (src/core/hook.lisp;
@@ -37,6 +39,11 @@
 ;;;;            fetch gives +ULTRA-WORD+ there, a word that ends the block and
 ;;;;            whose step is the HLE), so blocks link into it as into any
 ;;;;            other; an interpreted run takes it as a thunk
+;;;; A call to a site whose arguments a block knows (src/rec/mips.lisp's
+;;;; fold of the block's instructions) and whose function has an :inline
+;;;; plan is that plan in the block's host code, with no call (ULTRA-CALL-PLAN
+;;;; gives it to the recompiler); a call whose sizes are not known stays a
+;;;; call (its site's HLE, or the guest's code).
 ;;;; A site is checked against its pattern again before each use (a thunk's
 ;;;; call, an inline block's translation): code written over it (an
 ;;;; overlay) un-marks it. Code loaded later is not scanned yet.
@@ -52,7 +59,7 @@
   (:use :cl :core :isa.mips)
   (:export #:defultra #:*libultra-sigs* #:define-libultra-matcher #:*ultra-entry* #:*ultra-ram* #:+ultra-word+
            #:ultra-step #:ultra-inline-site #:ultra-enter #:ultra-scan #:*ultra-extra* #:*ultra-calls*
-           #:*ultra-sites* #:ultra-reset))
+           #:*ultra-sites* #:ultra-reset #:ultra-call-plan))
 
 (in-package :sys.n64.libultra)
 
@@ -67,7 +74,19 @@
     (case type
       ((:addr :u32 :usize) `(wrap 32 (aref (mips-gpr cpu) ,g)))
       ((:i32 :isize) `(wrap 64 (sext 32 (aref (mips-gpr cpu) ,g))))
-      (t `(wrap 64 ,(hook-narrow type `(aref (mips-gpr cpu) ,g)))))))
+      (t `(wrap 64 ,(hook-narrow type `(aref (mips-gpr cpu) ,g))))))
+
+  (defun ultra-plan-word (args plan)
+    "PLAN (:fill DST N BYTE) or (:move DST SRC N) as one word for the recompiler: the kind (1 fill, 2 move),
+     then the registers of DST, SRC and N (a0-a3: 4-7) at bits 8, 16, 24, the fill's byte at 32; 0 no plan"
+    (flet ((reg (x) (let ((i (position x args :key #'first)))
+                      (unless i (error "the plan ~S: ~S is no argument (a register's)" plan x))
+                      (+ 4 i))))
+      (cond ((null plan) 0)
+            ((eq (first plan) :fill)
+             (unless (integerp (fourth plan)) (error "the plan ~S: its byte is a constant" plan))
+             (logior 1 (ash (reg (second plan)) 8) (ash (reg (third plan)) 24) (ash (logand (fourth plan) 255) 32)))
+            (t (logior 2 (ash (reg (second plan)) 8) (ash (reg (third plan)) 16) (ash (reg (fourth plan)) 24)))))))
 
 (defmacro defultra (name &rest rest)
   "declare the libultra function NAME (a string) found by its :pattern or :patterns (MIPS-SIGPAT's syntax,
@@ -80,9 +99,11 @@
            (install (hook-check-install name plist *n64-installs* :any)))
       `(eval-when (:compile-toplevel :load-toplevel :execute)
          (hook-declare ,name '(:abi :o32 :ret ,(getf plist :ret) :args ,(getf plist :args)
-                               :effects ,(or (getf plist :effects) :any) :via ,via :install ,install))
+                               :effects ,(or (getf plist :effects) :any) :via ,via :install ,install
+                               ,@(and (getf plist :inline) (list :inline (getf plist :inline)))))
          (let ((k (length *libultra-fns*)))
-           (push (list ,name ,install ',(getf plist :args) ,(getf plist :ret) ',body) *libultra-fns*)
+           (push (list ,name ,install ',(getf plist :args) ,(getf plist :ret) ',body ',(getf plist :inline))
+                 *libultra-fns*)
            ,@(mapcar (lambda (p) `(push (list ,name ',(mips-sigpat :vr4300 p) k) *libultra-sigs*)) pats))
          ,name))))
 
@@ -117,6 +138,7 @@
 ;; registers: 0 zero, 1 at, 2 v0, 3 v1, 4-7 a0-a3; a branch offset in bytes from the delay slot
 
 (defultra "bzero" :ret :void :args ((dst :addr) (n :u32))
+  :effects ((:writes dst n)) :inline (:fill dst n 0)
   :patterns (((subu 3 0 4) (slti 1 5 12) (bne 1 0 116) (sll 0 0 0) (andi 3 3 3)
               (beq 3 0 12) (subu 5 5 3) (swl 0 0 4) (addu 4 4 3))
              ((slti 1 5 12) (bne 1 0 116) (subu 3 0 4) (andi 3 3 3) (beq 3 0 12)
@@ -129,6 +151,7 @@
              (ultra-charge (+ 12 (floor n 4)))))))
 
 (defultra "bcopy" :ret :void :args ((src :addr) (dst :addr) (n :u32)) :install :thunk
+  :effects ((:writes dst n) (:reads src n)) :inline (:move dst src n)
   :patterns (((beq 6 0 108) (addu 7 5 0) (beq 4 5 100) (sll 0 0 0) (slt 1 5 4) (bne 1 0 28)
               (sll 0 0 0) (add 2 4 6) (slt 1 5 2) (beq 1 0 12) (sll 0 0 0) (beq 0 0 368))
              ((beq 6 0 104) (or 7 5 0) (beq 4 5 96) (slt 1 5 4) (bnel 1 0 32) (slti 1 6 16)
@@ -173,11 +196,16 @@
                                                 :initial-contents ',(mapcar #'third sigs)))
        (defparameter +ultra-fn-install+ (make-array ,(length fns) :element-type '(unsigned-byte 8)
                                                     :initial-contents ',(mapcar (lambda (f) (if (eq (second f) :thunk) 1 2)) fns)))
+       ;; each function's call-site plan (ULTRA-CALL-PLAN), 0 none
+       (declaim (type (simple-array u64 (,(length fns))) +ultra-fn-plan+))
+       (defparameter +ultra-fn-plan+
+         (make-array ,(length fns) :element-type '(unsigned-byte 64)
+                     :initial-contents ',(mapcar (lambda (f) (ultra-plan-word (third f) (sixth f))) fns)))
        (defun ultra-body (cpu f)
          "function F's HLE on CPU: its result to v0 (the header)"
          (declare (type mips cpu) (type u32 f))
          (case f
-           ,@(loop for (name install args ret body) in fns for k from 0
+           ,@(loop for (name install args ret body nil) in fns for k from 0
                    collect `(,k (let (,@(loop for (a ty) in args for g from 4 collect `(,a ,(ultra-arg ty g))))
                                   (declare (ignorable ,@(mapcar #'first args)))
                                   ,(if (eq ret :void)
@@ -239,6 +267,12 @@
                       (mips-jmp cpu) 0 (mips-bd cpu) 0)
                 (setq *ultra-calls* (+ *ultra-calls* 1))
                 *ultra-charge*))))))
+
+(defun ultra-call-plan (target)
+  "the call-site plan (ULTRA-PLAN-WORD's) of the function whose site is at TARGET (a JAL's), 0 none"
+  (declare (type u32 target))
+  (let ((s (ultra-site target)))
+    (if (= s 0) 0 (aref +ultra-fn-plan+ (aref +ultra-pat-fn+ (- s 1))))))
 
 (defun ultra-reset (entry ram)
   "at the HLE boot: the scan when the CPU reaches ENTRY (0: none), RAM RDRAM's size; no site"

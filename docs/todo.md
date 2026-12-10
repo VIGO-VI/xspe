@@ -1012,34 +1012,44 @@ The audit is docs/rec.md, "Solver strategies". Each step is one commit with no c
 the rec tests of each recompiler it touches. The shared code reads declared facts only, never which ISA, host or
 console it is.
 
-1. **Address-keyed run loops** (`define-rec-run-loops`, guest.lisp: on main, not used yet). The switch of
-   `ppcx86.lisp`, `ppca64.lisp`, `ppci386.lisp`, `cbcx86.lisp` and `a64x86.lisp` to it is on main as the WIP
-   commit e686e2056 (untested past `-Werror` compiles of cbc and A64). To check: `rec_diff` and `rec_threads` (they need `ninja gen/ppcx86pl.lisp`
-   first), `rec_a64_x86`, `rec_cbc_x86`, a gc build's `gc_rec_same`. On the server (i5-9400) `rec_cbc_x86` and
-   `rec_a64_x86` stop with SIGILL on main too: their plans emit AVX-512 (VCVTSS2USI) on a CPU without it, a
-   problem of the plans' host features, not of this change. Compare the generated C of both sides instead, or run
-   on an AVX-512 machine. A difference to keep in mind: `rec-run` now interprets when `*rec-enabled*` is 0 for
-   every guest (cbc's rule); every PPU and A64 caller already interprets before it calls `rec-run` then.
-2. **Code lines** (sys and rec side): one declaration of the code memory (base, size, line, queue) and its views
-   (the virtual windows), from which `code-line-check`, `rec-fetch`'s mark and `rec-code-check` come. PS2 and PSP
-   first (`sys/ps2/mem.lisp`, `sys/psp/bus.lisp`, `rec/ps2.lisp`, `rec/psp.lisp`), then the GameCube, the Mega
-   Drive, the GBA and the DS; the N64 and the PS1 after sce-hooks and ehframe-leaf merge. Name: not
-   `define-code-lines` (sys.gc has a macro of that name).
-3. **Budget-fit run loop of block.lisp's guests**: `sys.ps2::cpu-steps` and `sys.psp::cpu-steps` are one loop
-   with the step, the retired counter and `rec-may-run-p` as facts; then the N64's and the PS1's.
-4. **Block-boundary state**: `rec-may-run-p`'s ISA part from `defcontrol` (:delay, :load-delay) and the slots a
-   step leaves for the next instruction; the machine's part stays a predicate of the platform.
-5. **Step bodies**: `ppu-step-body`, `a64-step-body`, `cbc-step-body` and the plain `rec-step` entries from
-   `defcontrol` :pc, :insn-bytes and `defexceptions` :place (the GameCube's before and leave hooks stay its own).
-6. **The npc walk of block ends**: `ppu-ends-block-p`, `a64-ends-block-p`, `cbc-ends-block-p` as one function of
-   `defcontrol` :npc and the `raise` forms.
-7. **Summary lines**: one printer of block.lisp's counters.
-8. **Memory access lowering**: `rec-mem-read` as a table of the machine's RAM ranges, mirrors and mask.
-9. **Flag liveness**: A32's backward pass into block.lisp, over any state slot with declared flag fields (PPC CR
-   and XER, A64 NZCV, m68k CCR).
-10. **Cycle accounting and idle loops**: the PS1's and the Mega Drive's `rec-account`; the N64's self-loop over any
-    ISA's branches.
-11. **AOT value numbering** (`aot.lisp`): over any guest's plans, not cbc's alone.
+Steps 1 to 10 are done (2026-12-10); the batch of rec tests that checks them is in "Test status" below. What
+is left of each:
+
+1. **Address-keyed run loops**: done (`define-rec-run-loops`, guest.lisp; the PPU on three hosts, A64, cbc).
+2. **Code lines**: done for the N64, PS1, PS2 and PSP (`define-code-watch`, core/mem.lisp;
+   `define-rec-code-check`, block.lisp). Open: the GameCube (`sys/gc/bus.lisp`, its own `define-code-lines`), the
+   Mega Drive (`sys/md/mem.lisp`), the GBA and the DS (their `bus.lisp`): each keeps its own protocol.
+3. **Budget-fit run loop**: done for the PS2 and the PSP (`define-rec-slice-steps`, block.lisp). Open: the N64's
+   and the PS1's loops (time budgets; the N64's self-loops and RSP thread).
+4. **Block-boundary state**: done (`defcontrol :carried`, `rec-boundary-clear-p`) for the PS1, PS2 and PSP.
+5. **Step bodies**: done (`rec-step-body-of`, `define-rec-step-entry`, guest.lisp; the PPU's parts are in ppc.lisp
+   once for its three hosts).
+6. **The npc walk of block ends**: done for A64 and cbc (`rec-names-npc-p`, `rec-always-raises-p`). Open: the
+   PPU's predicate reads its effects list (PPU-WRITES), which also finds its HLE hooks.
+7. **Summary lines**: done (`rec-say-blocks`, `rec-say-chains`, `rec-say-mips-code`).
+8. **Memory access lowering**: done for the PS1, PS2 and PSP (`define-rec-ram-read`, mips.lisp). Open: the N64's,
+   which needs a sign-extension step and the byte swap on both hosts.
+9. **Flag liveness**: the backward pass is block.lisp's (`define-rec-fields-backward`), A32 gives its hooks. Open:
+   PPC CR/XER, A64 NZCV, m68k CCR to give the hooks.
+10. **Idle loops**: the self-loop's recognition is mips.lisp's (`define-rec-self-loop`), the N64's only use.
+    Cycle accounting stays glue: the PS1's and the Mega Drive's share no step (docs/rec.md).
+11. **AOT value numbering** (`aot.lisp`): open. The pass reads cbc's opcode numbers (`aot-opt-pure-p`) and its
+    operand fields; it needs purity (no effect, no raise) and the operands from the description first, a change
+    of behaviour to test on its own, not an extraction.
+
+**Test status (2026-12-10, one batch, fbsd-srv i5-9400).** Pass: rec_vr4300_x86 (47 s from empty caches, 8.5 s
+warm; it ran over 69 minutes on one core before the PCLMULQDQ tile cap and the ctil EQUAL fix), rec_vr4300_i486,
+rec_vr4300_ultra, rec_rsp_x86, rec_vmoves, rec_threads, rec_search, rec_r3000a_ps1, rec_m68000_md, gc_rec, gc_rec_same,
+gc_code, gba_rec, gba_rec_same, gba_rec_lines, gba_rec_links, nds_rec, nds_rec_links and nds_rec_same (the GBA's and
+the DS's after the kit.cmake fix for guest-a32.lisp). Golden differences: rec_a64_x86, rec_cbc_x86, rec_diff,
+rec_r5900_ps2 and rec_allegrex_psp. In each one, every program still says "same" (the recompiled run equals the
+interpreted one), but the random programs differ from the golden's. Their output is byte for byte the same as on
+main with the build fixes alone (no extraction), so the strategies did not change it. The cause is b09beb74b: the
+rec tests now take the build CPU's selection (XSPE_X86_BUILD: skl cost model, no AVX-512), so the covered
+instructions, and with them the programs the tests draw, follow the machine. Open: decide whether those goldens are
+remade per machine, or whether the program draw is made independent of the plans. b09beb74b's AVX-512 SIGILL is
+gone: rec_a64_x86 and rec_cbc_x86 run to the end on the i5-9400. rec_a64_x86 takes 35 to 40 minutes: A64-NAMES
+(tests/rec/a64diff.lisp) canonicalises every covered instruction again for each random instruction.
 
 Not in this list: the fold, the call decision, dethunking and hooks (sce-hooks); the direct stack and leaf frames
 (ehframe-leaf).

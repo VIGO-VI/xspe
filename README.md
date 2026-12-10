@@ -14,6 +14,10 @@ chosen guest/host pair, so every ISA can play guest or host.
 [progress map](https://scarletnx.github.io/manual/xspe-progress/), made by the site's build from this
 repository, shows how much of each ISA and machine is described.
 
+<p align="center">
+  <img src="https://scarletnx.github.io/manual/xspe-progress/detail.svg" alt="Progress map"><br>
+</p>
+
 ## Contents
 
 | Document | What it covers |

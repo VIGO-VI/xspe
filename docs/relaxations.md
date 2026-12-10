@@ -84,6 +84,10 @@ pointer's offset in it): a load or store at an offset from it is one host move, 
 check and no slow path. On the systems with an HLE kernel (PS4/PS5, the Switch consoles) a thread's stack is memory
 that kernel gives, in host-native stack memory.
 
+This is a property each platform declares (its machine description says that its programs are compiled C/C++ with
+a well-behaved stack, which register is the stack pointer, the RAM mapped directly, the alignment), and the solver
+takes it into account like any other fact: nothing in the recompiler tests for a console by name.
+
 Fibers and user-level threads change nothing: a fiber switch only loads another value into the stack pointer (a
 stack the program allocated in its own RAM), and that value is addressed directly like any other.
 

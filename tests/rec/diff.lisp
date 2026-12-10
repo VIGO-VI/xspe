@@ -9,7 +9,7 @@
 ;; FPSCR[RN] switched around it, the double sum, difference, product and
 ;; quotient on NaNs, infinities and their invalid cases, and VMX floats under
 ;; VSCR[NJ] 1 and 0), and random
-;; ones made at build time: covered instructions with random register
+;; ones made at build time: the instructions of *DRAWN-NAMES* with random register
 ;; fields (r0, equal fields), rc and oe set at times (no plan then), other
 ;; integer instructions, forward conditional branches and sc. Memory
 ;; accesses stay in a window both runs start from alike (init): based on
@@ -70,6 +70,34 @@
             ((member n '("RC" "OE") :test #'string=) (if (= (lcg 5) 0) 1 0))
             (t (lcg (ash 1 width))))))
 
+  (defparameter *drawn-names*
+    '("ADD" "ADDC" "ADDE" "ADDI" "ADDIC" "ADDIC." "ADDIS" "ADDME" "ADDZE" "AND" "ANDC" "ANDI." "ANDIS." "B" "BC"
+      "BCCTR" "BCLR" "CMP" "CMPI" "CMPL" "CMPLI" "CNTLZD" "CNTLZW" "CRAND" "CRANDC" "CREQV" "CRNAND" "CRNOR"
+      "CROR" "CRORC" "CRXOR" "DCBF" "DCBST" "DCBT" "DCBTST" "DSS" "DST" "DSTST" "EIEIO" "EQV" "EXTSB" "EXTSH"
+      "EXTSW" "FABS" "FADD" "FCFID" "FCTIDZ" "FDIV" "FMADD" "FMR" "FMSUB" "FMUL" "FNABS" "FNEG" "FNMADD"
+      "FNMSUB" "FRSP" "FSEL" "FSQRT" "FSUB" "ICBI" "ISYNC" "LBZ" "LBZU" "LBZUX" "LBZX" "LD" "LDBRX" "LDU" "LDUX"
+      "LDX" "LFD" "LFDU" "LFDUX" "LFDX" "LFS" "LFSU" "LFSUX" "LFSX" "LHA" "LHAU" "LHAUX" "LHAX" "LHBRX" "LHZ"
+      "LHZU" "LHZUX" "LHZX" "LVLX" "LVLXL" "LVRX" "LVRXL" "LVSL" "LVSR" "LVX" "LVXL" "LWA" "LWAUX" "LWAX"
+      "LWBRX" "LWZ" "LWZU" "LWZUX" "LWZX" "MCRF" "MFSPR" "MFVSCR" "MTOCRF" "MTSPR" "MTVSCR" "MULHD" "MULHDU"
+      "MULHW" "MULHWU" "MULLD" "MULLI" "MULLW" "NAND" "NEG" "NOR" "OR" "ORC" "ORI" "ORIS" "RLDCL" "RLDCR"
+      "RLDIC" "RLDICL" "RLDICR" "RLDIMI" "RLWIMI" "RLWINM" "RLWNM" "SLD" "SLW" "SRAD" "SRADI" "SRAW" "SRAWI"
+      "SRD" "SRW" "STB" "STBU" "STBUX" "STBX" "STD" "STDBRX" "STDU" "STDUX" "STDX" "STFD" "STFDU" "STFDUX"
+      "STFDX" "STFIWX" "STFS" "STFSU" "STFSUX" "STFSX" "STH" "STHBRX" "STHU" "STHUX" "STHX" "STVX" "STVXL" "STW"
+      "STWBRX" "STWU" "STWUX" "STWX" "SUBF" "SUBFC" "SUBFE" "SUBFIC" "SUBFME" "SUBFZE" "SYNC" "VADDCUW" "VADDFP"
+      "VADDSBS" "VADDSHS" "VADDUBM" "VADDUBS" "VADDUHM" "VADDUHS" "VADDUWM" "VAND" "VANDC" "VAVGSB" "VAVGSH"
+      "VAVGSW" "VAVGUB" "VAVGUH" "VAVGUW" "VCMPEQFP" "VCMPEQUB" "VCMPEQUH" "VCMPEQUW" "VCMPGEFP" "VCMPGTFP"
+      "VCMPGTSB" "VCMPGTSH" "VCMPGTSW" "VCMPGTUB" "VCMPGTUH" "VCMPGTUW" "VMADDFP" "VMAXSB" "VMAXSH" "VMAXSW"
+      "VMAXUB" "VMAXUH" "VMAXUW" "VMINSB" "VMINSH" "VMINSW" "VMINUB" "VMINUH" "VMINUW" "VMLADDUHM" "VMRGHB"
+      "VMRGHH" "VMRGHW" "VMRGLB" "VMRGLH" "VMRGLW" "VMSUMMBM" "VMSUMSHM" "VMSUMUBM" "VMSUMUHM" "VMULESB"
+      "VMULESH" "VMULEUB" "VMULEUH" "VMULOSB" "VMULOSH" "VMULOUB" "VMULOUH" "VNOR" "VOR" "VPERM" "VPKUHUM"
+      "VPKUWUM" "VREFP" "VSEL" "VSL" "VSLDOI" "VSLO" "VSLW" "VSPLTB" "VSPLTH" "VSPLTISB" "VSPLTISH" "VSPLTISW"
+      "VSPLTW" "VSR" "VSRAW" "VSRO" "VSRW" "VSUBCUW" "VSUBFP" "VSUBSBS" "VSUBSHS" "VSUBUBM" "VSUBUBS" "VSUBUHM"
+      "VSUBUHS" "VSUBUWM" "VUPKHSB" "VUPKHSH" "VUPKLSB" "VUPKLSH" "VXOR" "XOR" "XORI" "XORIS")
+    "the instructions the random programs draw from: a fixed list of the description's names (those
+     with plans on the all-features host, src/isa/x86/hostall.lisp, when it was written), so that the
+     programs, and the golden file, are the same whatever plans a build's CPU and cost model give
+     (REC-COVERED-NAMES differs between them); what has no plan in a build is interpreted in its blocks")
+
   (defun random-insn (i len)
     "a random instruction at index I of a program of LEN"
     (let ((k (lcg 20)))
@@ -78,7 +106,8 @@
                          :bd (+ 2 (lcg (min 3 (- len i 1))))))
             ((= k 1) (isa-encode 'ppu 'isa.ppc::sc))
             (t
-             (let* ((pool (cond ((< k 11) (set-difference (rec-covered-names) *mem-insns*))
+             (let* ((pool (cond ((< k 11) (set-difference (mapcar (lambda (n) (intern n :isa.ppc)) *drawn-names*)
+                                                           *mem-insns*))
                                 ((< k 15) *mem-insns*)
                                 (t *other-insns*)))
                     (insn (find-insn 'ppu (nth (lcg (length pool)) pool)))

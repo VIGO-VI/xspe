@@ -7,7 +7,8 @@
 ;;
 ;; The programs: straight code at 00900000h (and at 80900000h, kseg0, every third), ending in a jump back to its
 ;; start, run for a fixed count of instructions or to their first exception (a misaligned access, an overflow): the
-;; instructions with plans (REC-COVERED-NAMES), loads at r29 (RAM, 00A00000h) and r28 (its uncached mirror,
+;; instructions of *DRAWN-NAMES* (a fixed list, not the plans a build has), loads at r29 (RAM, 00A00000h) and
+;; r28 (its uncached mirror,
 ;; 20A00000h), aligned and at times not, which have a native way, and at r27 (the scratchpad, 70000000h) and r26 (RAM
 ;; through 30A00000h), which the interpreter runs; stores, LWL LWR LDL LDR, LQ and SQ, the multipliers, the
 ;; multimedia moves (PCPYLD, PCPYUD, PADDW), MTSA and MFSA, MFC0 of Count (the clock the machine reads in the middle
@@ -42,8 +43,17 @@
                                 "MFLO1" "ADD" "ADDI" "DADD" "DADDI" "SUB" "DSUB" "SRAV" "DSRAV" "PADDW" "PCPYLD"
                                 "PCPYUD" "MTSA" "MFSA" "MFC0"))
 
+  (defparameter *drawn-names*
+    '("ADDIU" "ADDU" "AND" "ANDI" "DADDIU" "DADDU" "DSLL" "DSLL32" "DSLLV" "DSRA" "DSRA32" "DSRAV" "DSRL"
+      "DSRL32" "DSRLV" "DSUBU" "LUI" "MOVN" "MOVZ" "NOR" "OR" "ORI" "PLZCW" "SLL" "SLLV" "SLT" "SLTI" "SLTIU"
+      "SLTU" "SRA" "SRAV" "SRL" "SRLV" "SUBU" "XOR" "XORI")
+    "the instructions the random programs draw from: a fixed list of the description's names (those
+     with plans on the all-features host, src/isa/x86/hostall.lisp, when it was written), so that the
+     programs, and the golden file, are the same whatever plans a build's CPU and cost model give
+     (REC-COVERED-NAMES differs between them); what has no plan in a build is interpreted in its blocks")
+
   (defun ee-names ()
-    (append (mapcar #'symbol-name (rec-covered-names)) *mem-names* *mem-names* *other-names*))
+    (append *drawn-names* *mem-names* *mem-names* *other-names*))
 
   (defun mem-size (n)
     (cond ((member n '("LQ" "SQ") :test #'string=) 16)

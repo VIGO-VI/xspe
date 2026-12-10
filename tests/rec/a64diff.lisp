@@ -4,7 +4,7 @@
 ;; Lowered to C (tests/rec/tests.cmake) the blocks are real x86-64 code,
 ;; reading and writing the wide space at its base.
 ;;
-;; The programs: the instructions with plans (REC-COVERED-NAMES), forward
+;; The programs: the instructions of *DRAWN-NAMES* (a fixed list, not the plans a build has), forward
 ;; branches of 1 to 4 words (B, B.cond, BL, CBZ, CBNZ, TBZ, TBNZ), and others
 ;; the blocks call the interpreter for; the loads and stores at X28 (unsigned,
 ;; unscaled, signed offsets; X25, a small index no instruction writes, as a
@@ -14,7 +14,7 @@
 ;; read the code around the program; random register fields (31,
 ;; the zero register or the SP, among them, and equal fields), random
 ;; immediates, random flags. An Advanced SIMD form's fields are drawn until
-;; a variant of its plan takes them (an arrangement the instruction has not
+;; a variant of its plan takes them (the plans' guards fixed in *DRAWN-GUARDS*) (an arrangement the instruction has not
 ;; is undefined, and would end the program there); V0-V31 start with random
 ;; halves and are part of the state compared, as FPSR is. Each program ends
 ;; with a BRK, which stops both runs with the pc on it. Each runs whole,
@@ -45,11 +45,62 @@
     '("ADDS-ADDSUB-EXT-32" "SUBS-ADDSUB-EXT-64" "MADD-64" "SMULH" "UBFM-64" "SBFM-32" "REV-32"
       "STR-64-REG" "STRB-REG" "STP-64-OFF" "STP-32-PRE"))
 
+  (defparameter *drawn-names*
+    '("ABS-ADVSIMD-INT-SIMD" "ADC-32" "ADC-64" "ADCS-32" "ADCS-64" "ADD-ADDSUB-EXT-32" "ADD-ADDSUB-EXT-64"
+      "ADD-ADDSUB-IMM-32" "ADD-ADDSUB-IMM-64" "ADD-ADDSUB-SHIFT-32" "ADD-ADDSUB-SHIFT-64" "ADD-ADVSIMD"
+      "ADD-ADVSIMD-SINGLE-SIMD" "ADDP-ADVSIMD-PAIR" "ADDS-ADDSUB-EXT-64" "ADDS-ADDSUB-IMM-32"
+      "ADDS-ADDSUB-IMM-64" "ADDS-ADDSUB-SHIFT-32" "ADDS-ADDSUB-SHIFT-64" "ADDV-ADVSIMD" "ADR" "ADRP"
+      "AND-ADVSIMD" "AND-LOG-SHIFT-32" "AND-LOG-SHIFT-64" "ANDS-LOG-SHIFT-32" "ANDS-LOG-SHIFT-64" "ASRV-32"
+      "ASRV-64" "B-COND" "B-UNCOND" "BFM-32" "BIC-ADVSIMD-REG" "BIC-LOG-SHIFT-32" "BIC-LOG-SHIFT-64" "BICS-32"
+      "BICS-64" "BIF-ADVSIMD" "BIT-ADVSIMD" "BL" "BLR" "BR" "BSL-ADVSIMD" "CBNZ-32" "CBNZ-64" "CBZ-32" "CBZ-64"
+      "CCMN-IMM-32" "CCMN-IMM-64" "CCMN-REG-32" "CCMN-REG-64" "CCMP-IMM-32" "CCMP-IMM-64" "CCMP-REG-32"
+      "CCMP-REG-64" "CLS-INT-32" "CLS-INT-64" "CLZ-ADVSIMD" "CLZ-INT-32" "CLZ-INT-64" "CMEQ-ADVSIMD-REG"
+      "CMEQ-ADVSIMD-REG-BITWISE-SIMD" "CMEQ-ADVSIMD-ZERO" "CMEQ-ADVSIMD-ZERO-BULK-SIMD" "CMGE-ADVSIMD-REG"
+      "CMGE-ADVSIMD-REG-INT-SIMD" "CMGE-ADVSIMD-ZERO" "CMGE-ADVSIMD-ZERO-BULK-SIMD" "CMGT-ADVSIMD-REG"
+      "CMGT-ADVSIMD-REG-INT-SIMD" "CMGT-ADVSIMD-ZERO" "CMGT-ADVSIMD-ZERO-BULK-SIMD" "CMHI-ADVSIMD"
+      "CMHI-ADVSIMD-INT-SIMD" "CMHS-ADVSIMD" "CMHS-ADVSIMD-INT-SIMD" "CMLE-ADVSIMD" "CMLE-ADVSIMD-BULK-SIMD"
+      "CMLT-ADVSIMD" "CMLT-ADVSIMD-LESSTHAN-SIMD" "CMTST-ADVSIMD" "CMTST-ADVSIMD-BITWISE-SIMD" "CNT-ADVSIMD"
+      "CSEL-32" "CSEL-64" "CSINC-32" "CSINC-64" "CSINV-32" "CSINV-64" "CSNEG-32" "CSNEG-64" "DUP-ADVSIMD-GEN"
+      "EON-32" "EON-64" "EOR-ADVSIMD" "EOR-LOG-SHIFT-32" "EOR-LOG-SHIFT-64" "EXTR-32" "EXTR-64" "FABS-ADVSIMD"
+      "FNEG-ADVSIMD" "LDNP-32" "LDNP-64" "LDP-32-OFF" "LDP-32-POST" "LDP-32-PRE" "LDP-64-OFF" "LDP-64-POST"
+      "LDP-64-PRE" "LDPSW-OFF" "LDPSW-POST" "LDPSW-PRE" "LDR-32-POST" "LDR-32-PRE" "LDR-32-REG" "LDR-32-UIMM"
+      "LDR-32-UNSCALED" "LDR-64-POST" "LDR-64-PRE" "LDR-64-REG" "LDR-64-UIMM" "LDR-64-UNSCALED" "LDR-LIT-32"
+      "LDR-LIT-64" "LDRB-POST" "LDRB-PRE" "LDRB-REG" "LDRB-UIMM" "LDRB-UNSCALED" "LDRH-POST" "LDRH-PRE"
+      "LDRH-REG" "LDRH-UIMM" "LDRH-UNSCALED" "LDRSB-32-POST" "LDRSB-32-PRE" "LDRSB-32-REG" "LDRSB-32-UIMM"
+      "LDRSB-32-UNSCALED" "LDRSB-64-POST" "LDRSB-64-PRE" "LDRSB-64-REG" "LDRSB-64-UIMM" "LDRSB-64-UNSCALED"
+      "LDRSH-32-POST" "LDRSH-32-PRE" "LDRSH-32-REG" "LDRSH-32-UIMM" "LDRSH-32-UNSCALED" "LDRSH-64-POST"
+      "LDRSH-64-PRE" "LDRSH-64-REG" "LDRSH-64-UIMM" "LDRSH-64-UNSCALED" "LDRSW-LIT" "LDRSW-POST" "LDRSW-PRE"
+      "LDRSW-REG" "LDRSW-UIMM" "LDRSW-UNSCALED" "LSLV-32" "LSLV-64" "LSRV-32" "LSRV-64" "MLA-ADVSIMD-VEC"
+      "MLS-ADVSIMD-VEC" "MOVK-32" "MOVK-64" "MOVN-32" "MOVN-64" "MOVZ-32" "MOVZ-64" "MUL-ADVSIMD-VEC"
+      "NEG-ADVSIMD" "NEG-ADVSIMD-INT-SIMD" "NOT-ADVSIMD" "ORN-ADVSIMD" "ORN-LOG-SHIFT-32" "ORN-LOG-SHIFT-64"
+      "ORR-ADVSIMD-REG" "ORR-LOG-SHIFT-32" "ORR-LOG-SHIFT-64" "PRFM-IMM" "PRFM-LIT" "PRFM-REG" "RBIT-INT-32"
+      "RBIT-INT-64" "RET" "REV-64" "REV16-ADVSIMD" "REV16-INT-32" "REV16-INT-64" "REV32-ADVSIMD" "REV32-INT"
+      "REV64-ADVSIMD" "RORV-32" "RORV-64" "SABA-ADVSIMD" "SABD-ADVSIMD" "SADALP-ADVSIMD" "SADDLP-ADVSIMD"
+      "SBC-32" "SBC-64" "SBCS-32" "SBCS-64" "SDIV-32" "SDIV-64" "SHADD-ADVSIMD" "SHL-ADVSIMD-LEFT-SIMD"
+      "SHSUB-ADVSIMD" "SLI-ADVSIMD-INSERT-SIMD" "SMAX-ADVSIMD" "SMIN-ADVSIMD" "SRHADD-ADVSIMD"
+      "SRI-ADVSIMD-INSERT-SIMD" "SSHR-ADVSIMD-RIGHT-SIMD" "SSRA-ADVSIMD-RIGHT-SIMD" "STR-32-POST" "STR-32-PRE"
+      "STR-32-UIMM" "STR-32-UNSCALED" "STR-64-POST" "STR-64-PRE" "STR-64-UIMM" "STR-64-UNSCALED" "STRB-POST"
+      "STRB-PRE" "STRB-UIMM" "STRB-UNSCALED" "STRH-POST" "STRH-PRE" "STRH-UIMM" "STRH-UNSCALED"
+      "SUB-ADDSUB-EXT-32" "SUB-ADDSUB-EXT-64" "SUB-ADDSUB-IMM-32" "SUB-ADDSUB-IMM-64" "SUB-ADDSUB-SHIFT-32"
+      "SUB-ADDSUB-SHIFT-64" "SUB-ADVSIMD" "SUB-ADVSIMD-SINGLE-SIMD" "SUBS-ADDSUB-IMM-32" "SUBS-ADDSUB-IMM-64"
+      "SUBS-ADDSUB-SHIFT-32" "SUBS-ADDSUB-SHIFT-64" "TBNZ" "TBZ" "TRN1-ADVSIMD" "TRN2-ADVSIMD" "UABA-ADVSIMD"
+      "UABD-ADVSIMD" "UADALP-ADVSIMD" "UADDLP-ADVSIMD" "UADDLV-ADVSIMD" "UDIV-32" "UDIV-64" "UHADD-ADVSIMD"
+      "UHSUB-ADVSIMD" "UMAX-ADVSIMD" "UMIN-ADVSIMD" "URHADD-ADVSIMD" "USHR-ADVSIMD-RIGHT-SIMD"
+      "USRA-ADVSIMD-RIGHT-SIMD")
+    "the instructions the random programs draw from: a fixed list of the description's names (those
+     with plans on the all-features host, src/isa/x86/hostall.lisp, when it was written), so that the
+     programs, and the golden file, are the same whatever plans a build's CPU and cost model give
+     (REC-COVERED-NAMES differs between them); what has no plan in a build is interpreted in its blocks")
+
+  (defvar *a64-names* nil "A64-NAMES, once made")
   (defun a64-names ()
     "the instructions of straight code: those that branch or raise (A64-ENDS-BLOCK-P) only as the
-     program's branches (RANDOM-BRANCH) and its end"
-    (remove-if (lambda (n) (a64-ends-block-p (find-insn 'isa.a64::a64 (intern n :isa.a64))))
-               (append (mapcar #'symbol-name (rec-covered-names)) *other-names*)))
+     program's branches (RANDOM-BRANCH) and its end; made once (each A64-ENDS-BLOCK-P reads an
+     instruction's semantics whole, and every random instruction asks for the list)"
+    (or *a64-names*
+        (setq *a64-names*
+              (remove-if (lambda (n) (a64-ends-block-p (find-insn 'isa.a64::a64 (intern n :isa.a64))))
+                         (append *drawn-names* *other-names*)))))
 
   (defparameter *dest-regs* '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 26 29 30 31)
     "the registers an instruction may write: all but X27 and X28, the data's bases, and X25, an index")
@@ -80,10 +131,94 @@
             ((string= n "IMM3") (lcg 5))
             (t (lcg (ash 1 w))))))
 
+  (defparameter *drawn-guards*
+    '(
+     ("ABS-ADVSIMD-INT-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("ADD-ADVSIMD" . (((eql isa.a64::size '3))))
+     ("ADD-ADVSIMD-SINGLE-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("ADDP-ADVSIMD-PAIR" . (((= isa.a64::size 3))))
+     ("ADDV-ADVSIMD" . (((= isa.a64::q 0) (not (if (= isa.a64::size 2) (= isa.a64::q 0) nil)) (or (if (= isa.a64::size 2) (= isa.a64::q 0) nil) (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (not (if (= isa.a64::size 2) (= isa.a64::q 0) nil)) (or (if (= isa.a64::size 2) (= isa.a64::q 0) nil) (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("AND-ADVSIMD" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("BIC-ADVSIMD-REG" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("BIF-ADVSIMD" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("BIT-ADVSIMD" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("BSL-ADVSIMD" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("CLZ-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)) (or (not (and (not (eql isa.a64::size '0)))) (not (eql isa.a64::size '1)))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)) (or (not (and (not (eql isa.a64::size '0)))) (not (eql isa.a64::size '1))))))
+     ("CMEQ-ADVSIMD-REG" . (((eql isa.a64::size '3))))
+     ("CMEQ-ADVSIMD-REG-BITWISE-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMEQ-ADVSIMD-ZERO" . (((eql isa.a64::size '3))))
+     ("CMEQ-ADVSIMD-ZERO-BULK-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMGE-ADVSIMD-REG" . (((eql isa.a64::size '3))))
+     ("CMGE-ADVSIMD-REG-INT-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMGE-ADVSIMD-ZERO" . (((eql isa.a64::size '3))))
+     ("CMGE-ADVSIMD-ZERO-BULK-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMGT-ADVSIMD-REG" . (((eql isa.a64::size '3))))
+     ("CMGT-ADVSIMD-REG-INT-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMGT-ADVSIMD-ZERO" . (((eql isa.a64::size '3))))
+     ("CMGT-ADVSIMD-ZERO-BULK-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMHI-ADVSIMD" . (((eql isa.a64::size '3))))
+     ("CMHI-ADVSIMD-INT-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMHS-ADVSIMD" . (((eql isa.a64::size '3))))
+     ("CMHS-ADVSIMD-INT-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMLE-ADVSIMD" . (((eql isa.a64::size '3))))
+     ("CMLE-ADVSIMD-BULK-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMLT-ADVSIMD" . (((eql isa.a64::size '3))))
+     ("CMLT-ADVSIMD-LESSTHAN-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CMTST-ADVSIMD" . (((eql isa.a64::size '3))))
+     ("CMTST-ADVSIMD-BITWISE-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("CNT-ADVSIMD" . (((= isa.a64::q 0) (eql isa.a64::size '0)) ((= isa.a64::q 1) (eql isa.a64::size '0))))
+     ("DUP-ADVSIMD-GEN" . (((= isa.a64::q 0) (/= isa.a64::rn 31) (or (= (bit-field isa.a64::imm5 0 1) 1) (= (bit-field isa.a64::imm5 0 2) 2) (= (bit-field isa.a64::imm5 0 3) 4))) ((= isa.a64::q 1) (/= isa.a64::rn 31) (or (= (bit-field isa.a64::imm5 0 1) 1) (= (bit-field isa.a64::imm5 0 2) 2) (= (bit-field isa.a64::imm5 0 3) 4) (= (bit-field isa.a64::imm5 0 4) 8))) ((= isa.a64::rn 31) (= isa.a64::q 0) (or (= (bit-field isa.a64::imm5 0 1) 1) (= (bit-field isa.a64::imm5 0 2) 2) (= (bit-field isa.a64::imm5 0 3) 4)))))
+     ("EOR-ADVSIMD" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("FABS-ADVSIMD" . (((= isa.a64::q 0) (= isa.a64::sz 0)) ((= isa.a64::q 1) (= isa.a64::sz 0))))
+     ("FNEG-ADVSIMD" . (((= isa.a64::q 0) (= isa.a64::sz 0)) ((= isa.a64::q 1) (= isa.a64::sz 0))))
+     ("MLA-ADVSIMD-VEC" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)))))
+     ("MLS-ADVSIMD-VEC" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)))))
+     ("MUL-ADVSIMD-VEC" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)))))
+     ("NEG-ADVSIMD" . (((eql isa.a64::size '3))))
+     ("NEG-ADVSIMD-INT-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("NOT-ADVSIMD" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("ORN-ADVSIMD" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("ORR-ADVSIMD-REG" . (((= isa.a64::q 0)) ((= isa.a64::q 1))))
+     ("REV16-ADVSIMD" . (((= isa.a64::q 0) (eql isa.a64::size '0)) ((= isa.a64::q 1) (eql isa.a64::size '0))))
+     ("REV32-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1)) (eql isa.a64::size '0)) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1)) (eql isa.a64::size '0))))
+     ("REV64-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (eql isa.a64::size '0)) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (eql isa.a64::size '0))))
+     ("SABA-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("SABD-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("SADALP-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("SADDLP-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("SHADD-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)))))
+     ("SHL-ADVSIMD-LEFT-SIMD" . (((= isa.a64::q 0) (not (= (bit-at isa.a64::immh 3) 1)) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)))) (= (bit-at isa.a64::immh 1) 1))) ((= isa.a64::q 1) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)) (not (= (bit-at isa.a64::immh 3) 1)))) (= (bit-at isa.a64::immh 1) 1)))))
+     ("SHSUB-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)))))
+     ("SLI-ADVSIMD-INSERT-SIMD" . (((= isa.a64::q 0) (not (= (bit-at isa.a64::immh 3) 1)) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)))) (= (bit-at isa.a64::immh 1) 1))) ((= isa.a64::q 1) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)) (not (= (bit-at isa.a64::immh 3) 1)))) (= (bit-at isa.a64::immh 1) 1)))))
+     ("SMAX-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("SMIN-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("SRHADD-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)))))
+     ("SRI-ADVSIMD-INSERT-SIMD" . (((= isa.a64::q 0) (not (= (bit-at isa.a64::immh 3) 1)) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)))) (= (bit-at isa.a64::immh 1) 1))) ((= isa.a64::q 1) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)) (not (= (bit-at isa.a64::immh 3) 1)))) (= (bit-at isa.a64::immh 1) 1)))))
+     ("SSHR-ADVSIMD-RIGHT-SIMD" . (((= isa.a64::q 0) (not (= (bit-at isa.a64::immh 3) 1)) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)))) (= (bit-at isa.a64::immh 1) 1))) ((= isa.a64::q 1) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)) (not (= (bit-at isa.a64::immh 3) 1)))) (= (bit-at isa.a64::immh 1) 1)))))
+     ("SSRA-ADVSIMD-RIGHT-SIMD" . (((= isa.a64::q 0) (not (= (bit-at isa.a64::immh 3) 1)) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)))) (= (bit-at isa.a64::immh 1) 1))) ((= isa.a64::q 1) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)) (not (= (bit-at isa.a64::immh 3) 1)))) (= (bit-at isa.a64::immh 1) 1)))))
+     ("SUB-ADVSIMD" . (((eql isa.a64::size '3))))
+     ("SUB-ADVSIMD-SINGLE-SIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)))))
+     ("TRN1-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (eql isa.a64::size '0)) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)) (eql isa.a64::size '0))))
+     ("TRN2-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (eql isa.a64::size '0)) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2) (eql isa.a64::size '3)) (eql isa.a64::size '0))))
+     ("UABA-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("UABD-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("UADALP-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("UADDLP-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("UADDLV-ADVSIMD" . (((= isa.a64::q 0) (not (if (= isa.a64::size 2) (= isa.a64::q 0) nil)) (or (if (= isa.a64::size 2) (= isa.a64::q 0) nil) (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (not (if (= isa.a64::size 2) (= isa.a64::q 0) nil)) (or (if (= isa.a64::size 2) (= isa.a64::q 0) nil) (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("UHADD-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)))))
+     ("UHSUB-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (not (eql isa.a64::size '0)))))
+     ("UMAX-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("UMIN-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)))))
+     ("URHADD-ADVSIMD" . (((= isa.a64::q 0) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (or (not (and (not (eql isa.a64::size '0)))) (eql isa.a64::size '1))) ((= isa.a64::q 1) (or (eql isa.a64::size '0) (eql isa.a64::size '1) (eql isa.a64::size '2)) (or (not (and (not (eql isa.a64::size '0)))) (eql isa.a64::size '1)))))
+     ("USHR-ADVSIMD-RIGHT-SIMD" . (((= isa.a64::q 0) (not (= (bit-at isa.a64::immh 3) 1)) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)))) (= (bit-at isa.a64::immh 1) 1))) ((= isa.a64::q 1) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)) (not (= (bit-at isa.a64::immh 3) 1)))) (= (bit-at isa.a64::immh 1) 1)))))
+     ("USRA-ADVSIMD-RIGHT-SIMD" . (((= isa.a64::q 0) (not (= (bit-at isa.a64::immh 3) 1)) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)))) (= (bit-at isa.a64::immh 1) 1))) ((= isa.a64::q 1) (or (= (bit-at isa.a64::immh 3) 1) (= (bit-at isa.a64::immh 2) 1) (= (bit-at isa.a64::immh 1) 1) (= isa.a64::immh 1)) (or (not (and (not (= (bit-at isa.a64::immh 2) 1)) (not (= (bit-at isa.a64::immh 3) 1)))) (= (bit-at isa.a64::immh 1) 1))))))
+    "for each Advanced SIMD instruction of *DRAWN-NAMES*, the guards of its plan's variants, ((guard ...)
+     ...), over its fields, as the all-features host's plans had them when this was written: its arrangements
+     (size, Q) that a variant takes, fixed here so that the programs do not follow a build's plans")
+
   (defun plan-guards (insn)
-    "the guards of each variant of INSN's plan, ((guard ...) ...), of the plans the recompiler took
-     (A64-X86-TILINGS, searched once in a run of ctil)"
-    (mapcar #'second (cdr (assoc (insn-name insn) (a64-x86-tilings)))))
+    "the guards an Advanced SIMD instruction's fields are drawn under (*DRAWN-GUARDS*), nil for any other"
+    (cdr (assoc (symbol-name (insn-name insn)) *drawn-guards* :test #'string=)))
 
   (defun guards-hold-p (guards fields)
     "do GUARDS, a variant's forms over its instruction's fields, hold for FIELDS, (:field value ...)?"

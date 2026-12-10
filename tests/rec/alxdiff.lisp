@@ -7,7 +7,8 @@
 ;;
 ;; The programs: straight code at 08900000h (and at 88900000h, the kernel's segment, every third), ending in a
 ;; jump back to its start, run for a fixed count of instructions or to their first exception (a misaligned
-;; access, an overflow: the PSP stops its run there): the instructions with plans (REC-COVERED-NAMES), loads with
+;; access, an overflow: the PSP stops its run there): the instructions of *DRAWN-NAMES* (a fixed list, not
+;; the plans a build has), loads with
 ;; a native way at r29 (RAM, 08A00000h, aligned and at times not), at r28 (VRAM, 04000000h) and at r27 (the
 ;; scratchpad, 00010000h), stores at r29 and r27, LWL and LWR, the multiplier (MADD too), CLZ, SEB, SEH, MTC1
 ;; and C.EQ.S (its hazard, fcch), ADD and ADDI (an overflow at times), forward branches and jumps of 1 to 4 words,
@@ -37,8 +38,17 @@
   (defparameter *other-names* '("MULT" "MULTU" "DIV" "DIVU" "MFHI" "MFLO" "MTHI" "MTLO" "MADD" "ADD" "ADDI" "SRAV"
                                 "CLZ" "SEB" "SEH" "MTC1" "C.EQ.S"))
 
+  (defparameter *drawn-names*
+    '("ADDIU" "ADDU" "AND" "ANDI" "BITREV" "CLO" "CLZ" "EXT" "INS" "LUI" "MAX" "MIN" "MOVN" "MOVZ" "NOR" "OR"
+      "ORI" "ROR" "RORV" "SEB" "SEH" "SLL" "SLLV" "SLT" "SLTI" "SLTIU" "SLTU" "SRA" "SRAV" "SRL" "SRLV" "SUBU"
+      "WSBH" "WSBW" "XOR" "XORI")
+    "the instructions the random programs draw from: a fixed list of the description's names (those
+     with plans on the all-features host, src/isa/x86/hostall.lisp, when it was written), so that the
+     programs, and the golden file, are the same whatever plans a build's CPU and cost model give
+     (REC-COVERED-NAMES differs between them); what has no plan in a build is interpreted in its blocks")
+
   (defun r3k-names ()
-    (append (mapcar #'symbol-name (rec-covered-names)) *mem-names* *mem-names* *other-names*))
+    (append *drawn-names* *mem-names* *mem-names* *other-names*))
 
   (defun mem-size (n)
     (cond ((member n '("LW" "SW" "LWL" "LWR") :test #'string=) 4)

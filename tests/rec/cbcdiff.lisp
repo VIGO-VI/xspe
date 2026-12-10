@@ -3,7 +3,8 @@
 ;; instructions counted. Lowered to C (tests/rec/tests.cmake) the blocks are real x86-64 code, reading
 ;; and writing the flat memory at its base.
 ;;
-;; The programs: the instructions with plans (REC-COVERED-NAMES), forward branches and calls of 1 to 4
+;; The programs: the instructions of *DRAWN-NAMES* (a fixed list, not the plans a build has), forward branches
+;; and calls of 1 to 4
 ;; words (BR, BNZ, BZ, CALL), and those the blocks call the interpreter for (division, the floating
 ;; instructions, the conversions); the loads and stores at r250, which holds the data's address and
 ;; which no instruction writes. Register fields are random over all 256 registers: the first 64 are
@@ -35,11 +36,30 @@
           append (loop for w in (if (char= (char n 0) #\F) '(32 64) '(8 16 32 64))
                        collect (format nil "~A~D" n w))))
 
+  (defparameter *drawn-names*
+    '("ADD16" "ADD32" "ADD64" "ADD8" "ADDI" "AMOADD16" "AMOADD32" "AMOADD64" "AMOADD8" "AMOAND16" "AMOAND32"
+      "AMOAND64" "AMOAND8" "AMOOR16" "AMOOR32" "AMOOR64" "AMOOR8" "AMOXCHG16" "AMOXCHG32" "AMOXCHG64" "AMOXCHG8"
+      "AMOXOR16" "AMOXOR32" "AMOXOR64" "AMOXOR8" "AND16" "AND32" "AND64" "AND8" "BNZ" "BR" "BZ" "CALL" "CALLR"
+      "DIVS16" "DIVS32" "DIVS64" "DIVS8" "DIVU16" "DIVU32" "DIVU64" "DIVU8" "EQ16" "EQ32" "EQ64" "EQ8" "FADD32"
+      "FADD64" "FCVT32" "FCVT64" "FDIV32" "FDIV64" "FENCE" "FEQ32" "FEQ64" "FLE32" "FLE64" "FLT32" "FLT64"
+      "FMUL32" "FMUL64" "FNE32" "FNE64" "FSQRT32" "FSQRT64" "FSUB32" "FSUB64" "FTOI32" "FTOI64" "FTOU32"
+      "FTOU64" "ITOF32" "ITOF64" "JR" "LD16" "LD32" "LD64" "LD8" "LDA16" "LDA32" "LDA64" "LDA8" "LES16" "LES32"
+      "LES64" "LES8" "LEU16" "LEU32" "LEU64" "LEU8" "LI" "LIH" "LTS16" "LTS32" "LTS64" "LTS8" "LTU16" "LTU32"
+      "LTU64" "LTU8" "MUL16" "MUL32" "MUL64" "MUL8" "NE16" "NE32" "NE64" "NE8" "OR16" "OR32" "OR64" "OR8"
+      "REMS16" "REMS32" "REMS64" "REMS8" "REMU16" "REMU32" "REMU64" "REMU8" "SEXT16" "SEXT32" "SEXT64" "SEXT8"
+      "SHL16" "SHL32" "SHL64" "SHL8" "SHRS16" "SHRS32" "SHRS64" "SHRS8" "SHRU16" "SHRU32" "SHRU64" "SHRU8"
+      "ST16" "ST32" "ST64" "ST8" "STL16" "STL32" "STL64" "STL8" "SUB16" "SUB32" "SUB64" "SUB8" "UTOF32" "UTOF64"
+      "XOR16" "XOR32" "XOR64" "XOR8" "ZEXT16" "ZEXT32" "ZEXT64" "ZEXT8")
+    "the instructions the random programs draw from: a fixed list of the description's names (those
+     with plans on the all-features host, src/isa/x86/hostall.lisp, when it was written), so that the
+     programs, and the golden file, are the same whatever plans a build's CPU and cost model give
+     (REC-COVERED-NAMES differs between them); what has no plan in a build is interpreted in its blocks")
+
   (defun cbc-names ()
     "the instructions of straight code: those that branch or leave (CBC-ENDS-BLOCK-P) only as the
      program's branches (RANDOM-BRANCH) and its end"
     (remove-if (lambda (n) (cbc-ends-block-p (find-insn 'isa.cbc::cbc (intern n :isa.cbc))))
-               (remove-duplicates (append (mapcar #'symbol-name (rec-covered-names)) *other-names*)
+               (remove-duplicates (append *drawn-names* *other-names*)
                                   :test #'string=)))
 
   (defun random-reg (dest)

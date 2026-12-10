@@ -332,3 +332,15 @@
  "sceAudioInSetPortConnections" "sceAudioInSetPortStatuses" "sceAudioInSetSparkParam"
  "sceAudioInSetSparkSideTone" "sceAudioInSetUsbGain"
  "sceAudioInVmicDestroy" "sceAudioInVmicGetStatus" "sceAudioInVmicSetMute" "sceAudioInVmicWrite")
+
+;;; ---- libSceAudioSystem: the system audio server's own library. Neither source implements any of
+;;; it (no name known of the first 28; the others declared only), so all logged and answering 0
+(defhle-todo "libSceAudioSystem" "#-e5aJEqL34Y" "#17nOsxccH5o" "#2bKJUeywpeY" "#3HOelmA2vcw"
+  "#5SM0uQwcgTQ" "#5oOYYvwIb0k" "#6PGbkl6OnvE" "#9QaKJdd7jKk" "#B-JyTVr90kc" "#Fd9u7-OKW+Q"
+  "#FkFcs7NTFDo" "#GUtNdBeMrcM" "#HxLyu3KUv5U" "#IiO+DdVz-4E" "#J2Fx9JLKcqU" "#Met2nIMg+Ng"
+  "#WRDd2feDYzg" "#c4m3OSO0lj8" "#ds20PmJfSSk" "#hjlhfF8Voz0" "#jLjHQbmK9+A" "#jZPcy9MG4w0"
+  "#lSatNsWSmps" "#ltR0PMUM270" "#mS9gpe47Eio" "#tHodLaUv04w" "#uoPBJTVWhrg" "#xG7GUeOKtBM"
+  "sceAudioOutServerBusGetIoParam" "sceAudioOutServerGetOption" "sceAudioSystemInit"
+  "sceAudioSystemProcessAdd" "sceAudioSystemProcessRemove" "sceAudioSystemProcessResume"
+  "sceAudioSystemProcessSuspend" "sceAudioSystemSystemResume" "sceAudioSystemSystemSuspend"
+  "sceAudioSystemTerminate")

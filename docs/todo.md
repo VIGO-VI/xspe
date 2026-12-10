@@ -211,6 +211,7 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      applied); a push paces its grains on the guest clock like an AudioOut port; AudioOut ports through the
      library have their grains dropped at the next push; report handlers are kept, never called; objects
      beyond 512 are refused; PortCreate (a PS4 open) is refused as AnyPS5 does on a PS5.
+   - libSceAudioSystem (the system audio server's library): all 38 functions defhle-todo, neither source has one.
    - AvPlayer's movie ends at once (stream sizes 1920x1080 30 fps, stereo 48 kHz chosen, *unverified*);
      Videodec2 gives no picture.
    - Network and PSN: offline, signed out. No DNS (names give RESOLVER_ENOHOST), Http2 sends give TIMEOUT,

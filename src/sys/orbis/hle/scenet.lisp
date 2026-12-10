@@ -319,9 +319,10 @@
 
 (defconstant +snet-epolls+ 16)
 (defconstant +snet-epoll-held+ 32)
-(declaim (type (simple-array u64 (16)) *snet-ep-used*)
+(declaim (type (simple-array u64 (16)) *snet-ep-used* *snet-ep-abort*)
          (type (simple-array u64 (512)) *snet-ep-id* *snet-ep-events* *snet-ep-data*))
 (defparameter *snet-ep-used* (make-array 16 :element-type 'u64 :initial-element 0))
+(defparameter *snet-ep-abort* (make-array 16 :element-type 'u64 :initial-element 0))  ; sceNetEpollAbort's, for the next wait
 (defparameter *snet-ep-id* (make-array 512 :element-type 'u64 :initial-element 0))     ; id + 1, 0 free
 (defparameter *snet-ep-events* (make-array 512 :element-type 'u64 :initial-element 0))
 (defparameter *snet-ep-data* (make-array 512 :element-type 'u64 :initial-element 0))
@@ -346,7 +347,7 @@
     (dotimes (i +snet-epolls+) (when (and (= free +snet-epolls+) (= (aref *snet-ep-used* i) 0)) (setq free i)))
     (cond ((or (= name 0) (/= (wrap 32 flags) 0)) (snet-fail +snet-einval+))
           ((= free +snet-epolls+) (snet-fail +snet-enfile+))
-          (t (setf (aref *snet-ep-used* free) 1)
+          (t (setf (aref *snet-ep-used* free) 1 (aref *snet-ep-abort* free) 0)
              (dotimes (i +snet-epoll-held+) (setf (aref *snet-ep-id* (+ (* free +snet-epoll-held+) i)) 0))
              (+ free 1)))))
 (defhle "libSceNet" "sceNetEpollDestroy" (eid)
@@ -396,6 +397,8 @@
     (cond
       ((or (= events 0) (= max 0) (logbitp 31 max)) (snet-fail +snet-einval+))
       ((= e +snet-epolls+) (snet-fail +snet-ebadf+))
+      ;; an abort ends the wait it finds, or the next one: ECONNABORTED ([ANYPS5])
+      ((= (aref *snet-ep-abort* e) 1) (setf (aref *snet-ep-abort* e) 0) (onet-woken) (snet-fail 53))
       (t
         (dotimes (k +snet-epoll-held+)
           (let ((x (+ (* e +snet-epoll-held+) k)))
@@ -426,7 +429,8 @@
 (defconstant +netctl-error-invalid-addr+ #x80412107)
 (defconstant +netctl-error-not-connected+ #x80412108)
 
-(defhle "libSceNetCtl" "sceNetCtlGetInfo" (code info)
+(defun netctl-info (code info)
+  (declare (type u64 code info))
   (let ((c (wrap 32 code)))
     (declare (type u64 c))
     (cond ((= info 0) +netctl-error-invalid-addr+)
@@ -438,16 +442,21 @@
                (3 (mem-write 32 info 1500 :le)))
              0))))
 
-;; Init and Term: nothing to set up or let go (the state is the machine's); Term returns nothing
+;; the callbacks and the calls that need an Init check it (netctl.lisp); Term returns nothing
 ;; ([KYTYPS5], [ANYPS5]: void sceNetCtlTerm)
-(defhle "libSceNetCtl" "sceNetCtlInit" () 0)
-(defhle "libSceNetCtl" "sceNetCtlTerm" () 0)
+(defhle "libSceNetCtl" "sceNetCtlGetInfo" (code info) (netctl-info code info))
+(defparameter *netctl-inited* 0)
+(declaim (type u64 *netctl-inited*))
+(defhle "libSceNetCtl" "sceNetCtlInit" () (setq *netctl-inited* 1) 0)
+(defhle "libSceNetCtl" "sceNetCtlTerm" () (setq *netctl-inited* 0) 0)
 
 ;; (*info): SceNetCtlNatInfo {u32 size (16), int stun_status, int nat_type, in_addr mapped_addr}. INFO
 ;; NULL INVALID_ADDR, a size not 16 INVALID_SIZE; the NAT type needs a connection (STUN): NOT_CONNECTED
 ;; ([ANYPS5] core/libs/prx/libSceNetCtl/Export.cpp)
 (defconstant +netctl-error-invalid-size+ #x80412111)
-(defhle "libSceNetCtl" "sceNetCtlGetNatInfo" (info)
+(defun netctl-nat-info (info)
+  (declare (type u64 info))
   (cond ((= info 0) +netctl-error-invalid-addr+)
         ((/= (mem-read 32 info :le) 16) +netctl-error-invalid-size+)
         (t +netctl-error-not-connected+)))
+(defhle "libSceNetCtl" "sceNetCtlGetNatInfo" (info) (netctl-nat-info info))

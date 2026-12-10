@@ -76,10 +76,12 @@ them. So each FCRAM page is at its linear address, and a physical address leads 
 ## IPC and the services
 
 The CTR IPC is a command of 64 words at TLS + `#x80` (ScarletNX's `docs/platforms/3ds/ipc.md`).
-ScarletNX's CTR `.swipc` files are copied as they are into `service/`, and
-`tools/swipcgen --ctr` generates `ipc/gen/ifaces.lisp` from them. The target `ctr_ipc_gen`
-makes it again. The commands that the `.swipc` files do not list are written in Lisp in each
-service's file, as ScarletNX writes them in C.
+Each command is declared once, in its service's file, with its body: `defctr-command`
+(`ipc/iface.lisp`) gives its prototype (`:args`, `:outs`, `:out-handles`), from which the macro
+lays out its words as ScarletNX's `tools/swipc/ctr.inc` does; the interfaces that ScarletNX's
+CTR `.swipc` files first declared are in `ipc/ifaces.lisp`. A command whose words the body reads
+and writes itself, as ScarletNX writes it in C, is a `defctr-raw-command`. An outside tool reads
+both without Lisp (`tools/ipclist`).
 
 Services: `srv:`, `APT:U`/`APT:A`/`APT:S`, `fs:USER` (with the RomFS, SDMC and save data on the
 host below `KIT_FS_ROOT`), `hid:USER`/`hid:SPVR` (the pad, the touch screen, and the accelerometer and gyroscope of a console

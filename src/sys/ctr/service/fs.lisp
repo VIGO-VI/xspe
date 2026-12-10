@@ -166,15 +166,20 @@
 
 ;;; ---- archives ------------------------------------------------------------------------------------
 
-(defctr-service "snx::ctr::fs_wire" initialize +ok+)
-(defctr-service "snx::ctr::fs_wire" initialize-with-sdk-version +ok+)
+(defctr-command "snx::ctr::fs_wire" #x801 "Initialize"
+  :args ((process pid))
+  +ok+)
+(defctr-command "snx::ctr::fs_wire" #x861 "InitializeWithSdkVersion"
+  :args ((version u32) (process pid))
+  +ok+)
 
 (defun archive-slot (handle)
   "the archive slot of an archive handle (u64), 32 for none"
   (declare (type u64 handle))
   (if (and (>= handle 1) (<= handle +fs-slots+) (/= (aref *ar-id* (- handle 1)) 0)) (- handle 1) +fs-slots+))
 
-(defctr-service "snx::ctr::fs_wire" close-archive
+(defctr-command "snx::ctr::fs_wire" #x80E "CloseArchive"
+  :args ((archive u64))
   (let ((a (archive-slot archive)))
     (if (= a +fs-slots+) +r-invalid-handle+ (progn (setf (aref *ar-id* a) 0) +ok+))))
 
@@ -203,7 +208,7 @@
              a))))
 
 ;; OpenArchive(ID, path type, path size, the path as static buffer 0) -> the handle (u64)
-(defctr-command "snx::ctr::fs_wire" #x80C (3 0)
+(defctr-raw-command "snx::ctr::fs_wire" #x80C (3 0)
   (let ((a (archive-open (in 1) (in 2) (in 5) (in 3))))
     (if (= a +fs-slots+)
         +fs-not-found+
@@ -286,13 +291,13 @@
 
 ;; OpenFile(transaction, archive (u64), path type, path size, flags, attributes, the path as static
 ;; buffer 0) -> a moved handle
-(defctr-command "snx::ctr::fs_wire" #x802 (1 2)
+(defctr-raw-command "snx::ctr::fs_wire" #x802 (1 2)
   (let ((a (archive-slot (rd64 (+ *cb* 8)))))
     (if (= a +fs-slots+) +r-invalid-handle+ (open-in a (in 4) (in 9) (in 5) (in 6)))))
 
 ;; OpenFileDirectly(transaction, archive ID, its path's type and size, the file path's type and size,
 ;; flags, attributes, the archive's path as static buffer 2, the file's as 0) -> a moved handle
-(defctr-command "snx::ctr::fs_wire" #x803 (1 2)
+(defctr-raw-command "snx::ctr::fs_wire" #x803 (1 2)
   (let ((a (archive-open (in 2) (in 3) (in 10) (in 4))))
     (if (= a +fs-slots+)
         +fs-not-found+
@@ -312,13 +317,13 @@
           (t (if (< (host-fs-unlink *fs-buf* n) 0) +fs-not-found+ +ok+))))))
 
 ;; DeleteFile(transaction, archive, path type, size, the path)
-(defctr-command "snx::ctr::fs_wire" #x804 (1 0) (path-op 1 (archive-slot (rd64 (+ *cb* 8))) (in 4) (in 7) (in 5)))
+(defctr-raw-command "snx::ctr::fs_wire" #x804 (1 0) (path-op 1 (archive-slot (rd64 (+ *cb* 8))) (in 4) (in 7) (in 5)))
 ;; DeleteDirectory, DeleteDirectoryRecursively (the same layout)
-(defctr-command "snx::ctr::fs_wire" #x806 (1 0) (path-op 3 (archive-slot (rd64 (+ *cb* 8))) (in 4) (in 7) (in 5)))
-(defctr-command "snx::ctr::fs_wire" #x807 (1 0) (path-op 3 (archive-slot (rd64 (+ *cb* 8))) (in 4) (in 7) (in 5)))
+(defctr-raw-command "snx::ctr::fs_wire" #x806 (1 0) (path-op 3 (archive-slot (rd64 (+ *cb* 8))) (in 4) (in 7) (in 5)))
+(defctr-raw-command "snx::ctr::fs_wire" #x807 (1 0) (path-op 3 (archive-slot (rd64 (+ *cb* 8))) (in 4) (in 7) (in 5)))
 
 ;; CreateFile(transaction, archive, path type, size, attributes, the file's size (u64), the path)
-(defctr-command "snx::ctr::fs_wire" #x808 (1 0)
+(defctr-raw-command "snx::ctr::fs_wire" #x808 (1 0)
   (let* ((a (archive-slot (rd64 (+ *cb* 8)))) (n (if (= a +fs-slots+) 0 (host-path a (in 4) (in 10) (in 5)))))
     (if (= n 0)
         +fs-bad-path+
@@ -338,10 +343,10 @@
                 +ok+))))))
 
 ;; CreateDirectory(transaction, archive, path type, size, attributes, the path)
-(defctr-command "snx::ctr::fs_wire" #x809 (1 0) (path-op 2 (archive-slot (rd64 (+ *cb* 8))) (in 4) (in 8) (in 5)))
+(defctr-raw-command "snx::ctr::fs_wire" #x809 (1 0) (path-op 2 (archive-slot (rd64 (+ *cb* 8))) (in 4) (in 8) (in 5)))
 
 ;; OpenDirectory(archive, path type, size, the path) -> a moved handle
-(defctr-command "snx::ctr::fs_wire" #x80B (1 2)
+(defctr-raw-command "snx::ctr::fs_wire" #x80B (1 2)
   (let* ((a (archive-slot (rd64 (+ *cb* 4)))) (n (if (= a +fs-slots+) 0 (host-path a (in 3) (in 6) (in 4))))
          (d (free-slot *d-len*)))
     (cond ((= n 0) +fs-bad-path+)
@@ -356,21 +361,21 @@
                      (let ((h (obj-handle o))) (out 2 #x10) (out 3 h) (if (= h 0) +r-out-of-handles+ +ok+)))))))))
 
 ;; ControlArchive, GetFormatInfo, FormatSaveData: nothing to do on the host's directories
-(defctr-command "snx::ctr::fs_wire" #x80D (1 0) +ok+)
-(defctr-command "snx::ctr::fs_wire" #x84C (1 0) +ok+)
+(defctr-raw-command "snx::ctr::fs_wire" #x80D (1 0) +ok+)
+(defctr-raw-command "snx::ctr::fs_wire" #x84C (1 0) +ok+)
 ;; GetSdmcArchiveResource -> sector size, cluster size, clusters, free clusters: 1 GiB free
-(defctr-command "snx::ctr::fs_wire" #x814 (5 0)
+(defctr-raw-command "snx::ctr::fs_wire" #x814 (5 0)
   (out 2 #x200) (out 3 #x8000) (out 4 #x10000) (out 5 #x8000) +ok+)
 ;; IsSdmcDetected, IsSdmcWritable -> 1
-(defctr-command "snx::ctr::fs_wire" #x817 (2 0) (out 2 1) +ok+)
-(defctr-command "snx::ctr::fs_wire" #x818 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "snx::ctr::fs_wire" #x817 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "snx::ctr::fs_wire" #x818 (2 0) (out 2 1) +ok+)
 ;; GetMediaType -> 1, the SD card
-(defctr-command "snx::ctr::fs_wire" #x868 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "snx::ctr::fs_wire" #x868 (2 0) (out 2 1) +ok+)
 ;; SetPriority, GetPriority
-(defctr-command "snx::ctr::fs_wire" #x862 (1 0) +ok+)
-(defctr-command "snx::ctr::fs_wire" #x863 (2 0) (out 2 0) +ok+)
+(defctr-raw-command "snx::ctr::fs_wire" #x862 (1 0) +ok+)
+(defctr-raw-command "snx::ctr::fs_wire" #x863 (2 0) (out 2 0) +ok+)
 ;; GetProgramLaunchInfo(process ID) -> the program ID (u64), its media type
-(defctr-command "snx::ctr::fs_wire" #x82F (5 0)
+(defctr-raw-command "snx::ctr::fs_wire" #x82F (5 0)
   (wr64 (+ *cb* 8) *title-id*) (out 4 1) (out 5 0) +ok+)
 
 ;;; ---- a file's session --------------------------------------------------------------------------------
@@ -424,7 +429,8 @@
   (ctr-body-add "snx::ctr::file_wire" #x802 'ipc-file-read)
   (ctr-body-add "snx::ctr::file_wire" #x803 'ipc-file-write))
 
-(defctr-service "snx::ctr::file_wire" get-size
+(defctr-command "snx::ctr::file_wire" #x804 "GetSize"
+  :outs ((size u64))
   (let ((f (cur-file)))
     (if (= f +fs-slots+) +r-invalid-handle+ (progn (setq size (file-size f)) +ok+))))
 
@@ -434,13 +440,13 @@
   (when (< f +fs-slots+) (setf (aref *f-kind* f) 0))
   nil)
 
-(defctr-service "snx::ctr::file_wire" close
+(defctr-command "snx::ctr::file_wire" #x808 "Close"
   (file-close (cur-file))
   (setf (ob *ipc-obj*) 0)
   +ok+)
 
 ;; SetSize(u64): a host file grown with zeros
-(defctr-command "snx::ctr::file_wire" #x805 (1 0)
+(defctr-raw-command "snx::ctr::file_wire" #x805 (1 0)
   (let ((f (cur-file)) (size (rd64 (+ *cb* 4))))
     (when (and (< f +fs-slots+) (= (aref *f-kind* f) 2))
       (let ((have (file-size f)) (zero (stage-alloc #x1000)))
@@ -453,9 +459,9 @@
                    (setq have (+ have (min (- size have) #x1000))))))))
   +ok+)
 ;; Flush
-(defctr-command "snx::ctr::file_wire" #x809 (1 0) +ok+)
+(defctr-raw-command "snx::ctr::file_wire" #x809 (1 0) +ok+)
 ;; OpenLinkFile -> the same file, as a copied handle
-(defctr-command "snx::ctr::file_wire" #x80C (1 2)
+(defctr-raw-command "snx::ctr::file_wire" #x80C (1 2)
   (out 2 0) (out 3 (handle-new *ipc-obj*)) +ok+)
 
 ;;; ---- a directory's session ---------------------------------------------------------------------------
@@ -497,7 +503,7 @@
   (ctr-body-add "xspe::ctr::dir" #x801 'ipc-dir-read))
 
 ;; Close
-(defctr-command "xspe::ctr::dir" #x802 (1 0)
+(defctr-raw-command "xspe::ctr::dir" #x802 (1 0)
   (let ((d (cur-dir))) (when (< d +fs-slots+) (setf (aref *d-len* d) 0)))
   (setf (ob *ipc-obj*) 0)
   +ok+)

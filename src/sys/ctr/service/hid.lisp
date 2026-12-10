@@ -59,7 +59,8 @@
   (dotimes (i 4) (setf (aref *hid-circle* i) 0))
   nil)
 
-(defctr-service "snx::ctr::hid" get-ipc-handles
+(defctr-command "snx::ctr::hid" #xA "GetIPCHandles"
+  :out-handles ((memory copy) (pad1 copy) (pad2 copy) (accelerometer copy) (gyroscope copy) (debug-pad copy))
   (when (= *hid-block* 0)
     (setq *hid-block* (block-sys #x1000))
     (unless (= *hid-block* 0) (obj-ref *hid-block*))
@@ -69,20 +70,27 @@
         gyroscope (copy-handle (aref *hid-events* 4)) debug-pad (copy-handle (aref *hid-events* 5)))
   (if (= memory 0) +r-out-of-memory+ +ok+))
 
-(defctr-service "snx::ctr::hid" enable-accelerometer (setq *hid-accel-users* (+ *hid-accel-users* 1)) +ok+)
-(defctr-service "snx::ctr::hid" disable-accelerometer
+(defctr-command "snx::ctr::hid" #x11 "EnableAccelerometer"
+  (setq *hid-accel-users* (+ *hid-accel-users* 1)) +ok+)
+(defctr-command "snx::ctr::hid" #x12 "DisableAccelerometer"
   (when (> *hid-accel-users* 0) (setq *hid-accel-users* (- *hid-accel-users* 1))) +ok+)
-(defctr-service "snx::ctr::hid" enable-gyroscope-low (setq *hid-gyro-users* (+ *hid-gyro-users* 1)) +ok+)
-(defctr-service "snx::ctr::hid" disable-gyroscope-low
+(defctr-command "snx::ctr::hid" #x13 "EnableGyroscopeLow"
+  (setq *hid-gyro-users* (+ *hid-gyro-users* 1)) +ok+)
+(defctr-command "snx::ctr::hid" #x14 "DisableGyroscopeLow"
   (when (> *hid-gyro-users* 0) (setq *hid-gyro-users* (- *hid-gyro-users* 1))) +ok+)
 ;; 14.375 as a float: a degree a second for each raw unit
-(defctr-service "snx::ctr::hid" get-gyroscope-low-raw-to-dps-coefficient (setq coefficient #x41660000) +ok+)
+(defctr-command "snx::ctr::hid" #x15 "GetGyroscopeLowRawToDpsCoefficient"
+  :outs ((coefficient u32))
+  (setq coefficient #x41660000) +ok+)
 ;; each axis's zero, positive and negative as s16 (0, 6700, -6700), three of them in 18 bytes padded to 20: Azahar's
 ;; stand-in, "an approximate value taken from hw" [AZAHAR]
-(defctr-service "snx::ctr::hid" get-gyroscope-low-calibrate-param
+(defctr-command "snx::ctr::hid" #x16 "GetGyroscopeLowCalibrateParam"
+  :outs ((param0 u32) (param1 u32) (param2 u32) (param3 u32) (param4 u32))
   (setq param0 #x1A2C0000 param1 #x0000E5D4 param2 #xE5D41A2C param3 #x1A2C0000 param4 #x0000E5D4)
   +ok+)
-(defctr-service "snx::ctr::hid" get-sound-volume (setq volume #x3F) +ok+)
+(defctr-command "snx::ctr::hid" #x17 "GetSoundVolume"
+  :outs ((volume u32))
+  (setq volume #x3F) +ok+)
 
 ;;; ---- the samples -----------------------------------------------------------------------------------
 

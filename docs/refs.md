@@ -1538,12 +1538,12 @@ they belong to.
   pipeline in high level, its shared memory and the CSND hardware, which
   src/sys/ctr/audio ports; ported from Azahar's audio_core,
   GPL-2.0-or-later); and `tools/swipc/ctr.inc`, whose check and
-  layout of a CTR command tools/swipcgen's `--ctr` mode ports. The CTR
-  `.swipc` files `src/3ds/services/apt.swipc`, `file.swipc`, `fs.swipc`,
-  `hid.swipc`, `irrst.swipc`, `ptm.swipc` and `srv.swipc` are copied
-  unchanged, their SPDX and copyright lines with them, to
-  src/sys/ctr/service/; src/sys/ctr/ipc/gen/ifaces.lisp as committed is
-  what `swipcgen --ctr` writes from those copies (cmake/ctr.cmake).
+  layout of a CTR command src/sys/ctr/ipc/iface.lisp's `defctr-command`
+  ports. The 3DS's IPC declarations (src/sys/ctr/ipc/ifaces.lisp,
+  src/sys/ctr/service) were first taken from the CTR `.swipc` files
+  `src/3ds/services/apt.swipc`, `file.swipc`, `fs.swipc`, `hid.swipc`,
+  `irrst.swipc`, `ptm.swipc` and `srv.swipc`, which xspe kept, copied
+  unchanged, until 2026-12-10.
   The A64 encodings regenerated for the FP, Advanced SIMD, crypto and
   CRC32 roots (branch a64-simd) were made from commit
   `9ef32632dafe236dc06939e93b9ac1e3a4e366fd` (2026-11-29): with the

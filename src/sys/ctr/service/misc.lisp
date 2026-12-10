@@ -73,37 +73,41 @@
 
 ;; GetRegion -> 1, the Americas; GetTransferableId -> 0; IsCoppacsSupported -> 1; GetSystemModel -> 1,
 ;; the 3DS XL; GetModelNintendo2DS -> 1, no 2DS; SecureInfoGetRegion (cfg:s, cfg:i)
-(defctr-command "xspe::ctr::cfg" #x2 (2 0) (out 2 1) +ok+)
-(defctr-command "xspe::ctr::cfg" #x3 (3 0) (out 2 0) (out 3 0) +ok+)
-(defctr-command "xspe::ctr::cfg" #x4 (2 0) (out 2 1) +ok+)
-(defctr-command "xspe::ctr::cfg" #x5 (2 0) (out 2 1) +ok+)
-(defctr-command "xspe::ctr::cfg" #x6 (2 0) (out 2 1) +ok+)
-(defctr-command "xspe::ctr::cfg" #x406 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "xspe::ctr::cfg" #x2 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "xspe::ctr::cfg" #x3 (3 0) (out 2 0) (out 3 0) +ok+)
+(defctr-raw-command "xspe::ctr::cfg" #x4 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "xspe::ctr::cfg" #x5 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "xspe::ctr::cfg" #x6 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "xspe::ctr::cfg" #x406 (2 0) (out 2 1) +ok+)
 
 ;;; ---- ptm -----------------------------------------------------------------------------------------
 
-(defctr-service "snx::ctr::ptm" check-new3-ds (setq is-new 0) +ok+)
-(defctr-service "snx::ctr::ptm" configure-new3-dscpu +ok+)
+(defctr-command "snx::ctr::ptm" #x40A "CheckNew3DS"
+  :outs ((is-new u32))
+  (setq is-new 0) +ok+)
+(defctr-command "snx::ctr::ptm" #x818 "ConfigureNew3DSCPU"
+  :args ((configuration u32))
+  +ok+)
 ;; GetAdapterState -> 1, GetShellState -> 1 open, GetBatteryLevel -> 5, GetBatteryChargeState -> 0,
 ;; GetPedometerState -> 0, GetTotalStepCount -> 0
-(defctr-command "snx::ctr::ptm" #x5 (2 0) (out 2 1) +ok+)
-(defctr-command "snx::ctr::ptm" #x6 (2 0) (out 2 1) +ok+)
-(defctr-command "snx::ctr::ptm" #x7 (2 0) (out 2 5) +ok+)
-(defctr-command "snx::ctr::ptm" #x8 (2 0) (out 2 0) +ok+)
-(defctr-command "snx::ctr::ptm" #x9 (2 0) (out 2 0) +ok+)
-(defctr-command "snx::ctr::ptm" #xC (2 0) (out 2 0) +ok+)
+(defctr-raw-command "snx::ctr::ptm" #x5 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "snx::ctr::ptm" #x6 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "snx::ctr::ptm" #x7 (2 0) (out 2 5) +ok+)
+(defctr-raw-command "snx::ctr::ptm" #x8 (2 0) (out 2 0) +ok+)
+(defctr-raw-command "snx::ctr::ptm" #x9 (2 0) (out 2 0) +ok+)
+(defctr-raw-command "snx::ctr::ptm" #xC (2 0) (out 2 0) +ok+)
 
 ;;; ---- ndm, ac -------------------------------------------------------------------------------------
 
 ;; EnterExclusiveState, LeaveExclusiveState, SuspendDaemons, ResumeDaemons, SuspendScheduler,
 ;; ResumeScheduler, OverrideDefaultDaemons: nothing runs in the background
-(defctr-command "xspe::ctr::ndm" #x1 (1 0) +ok+)
-(defctr-command "xspe::ctr::ndm" #x2 (1 0) +ok+)
-(defctr-command "xspe::ctr::ndm" #x6 (1 0) +ok+)
-(defctr-command "xspe::ctr::ndm" #x7 (1 0) +ok+)
-(defctr-command "xspe::ctr::ndm" #x8 (1 0) +ok+)
-(defctr-command "xspe::ctr::ndm" #x9 (1 0) +ok+)
-(defctr-command "xspe::ctr::ndm" #x14 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ndm" #x1 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ndm" #x2 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ndm" #x6 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ndm" #x7 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ndm" #x8 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ndm" #x9 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ndm" #x14 (1 0) +ok+)
 
 ;; CreateDefaultConfig -> #x200 bytes of zeros in receive buffer 0
 (defun ipc-ac-1 ()
@@ -115,13 +119,13 @@
   (ctr-body-add "xspe::ctr::ac" #x1 'ipc-ac-1))
 ;; ConnectAsync, CloseAsync, SetClientVersion: done; GetLastErrorCode, GetStatus, GetWifiStatus,
 ;; IsConnected -> 0, no network
-(defctr-command "xspe::ctr::ac" #x4 (1 0) +ok+)
-(defctr-command "xspe::ctr::ac" #x8 (1 0) +ok+)
-(defctr-command "xspe::ctr::ac" #x40 (1 0) +ok+)
-(defctr-command "xspe::ctr::ac" #xA (2 0) (out 2 0) +ok+)
-(defctr-command "xspe::ctr::ac" #xC (2 0) (out 2 0) +ok+)
-(defctr-command "xspe::ctr::ac" #xD (2 0) (out 2 0) +ok+)
-(defctr-command "xspe::ctr::ac" #x3E (2 0) (out 2 0) +ok+)
+(defctr-raw-command "xspe::ctr::ac" #x4 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ac" #x8 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ac" #x40 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::ac" #xA (2 0) (out 2 0) +ok+)
+(defctr-raw-command "xspe::ctr::ac" #xC (2 0) (out 2 0) +ok+)
+(defctr-raw-command "xspe::ctr::ac" #xD (2 0) (out 2 0) +ok+)
+(defctr-raw-command "xspe::ctr::ac" #x3E (2 0) (out 2 0) +ok+)
 
 ;;; ---- ir:rst --------------------------------------------------------------------------------------
 
@@ -129,14 +133,18 @@
 (defparameter *irrst-block* 0)
 (defparameter *irrst-event* 0)
 
-(defctr-service "snx::ctr::irrst" get-handles
+(defctr-command "snx::ctr::irrst" #x1 "GetHandles"
+  :out-handles ((memory move) (event move))
   (when (= *irrst-block* 0)
     (setq *irrst-block* (block-sys #x1000) *irrst-event* (event-new 0))
     (unless (= *irrst-block* 0) (obj-ref *irrst-block*)))
   (setq memory (copy-handle *irrst-block*) event (copy-handle *irrst-event*))
   (if (= memory 0) +r-out-of-memory+ +ok+))
-(defctr-service "snx::ctr::irrst" initialize +ok+)
-(defctr-service "snx::ctr::irrst" shutdown +ok+)
+(defctr-command "snx::ctr::irrst" #x2 "Initialize"
+  :args ((update-period u32) (raw-c-stick u32))
+  +ok+)
+(defctr-command "snx::ctr::irrst" #x3 "Shutdown"
+  +ok+)
 
 (defun misc-reset ()
   (setq *irrst-block* 0 *irrst-event* 0)

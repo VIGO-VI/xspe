@@ -1,8 +1,8 @@
 ;;;; srv.lisp - srv:, the service manager: the handles of the other services.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; As ScarletNX's src/3ds/services/srv.c ([SCARLETNX]; its layout in
-;;;; srv.swipc, generated in ../ipc/gen/ifaces.lisp): RegisterClient,
+;;;; As ScarletNX's src/3ds/services/srv.c ([SCARLETNX]; its layout from
+;;;; its srv.swipc, declared here): RegisterClient,
 ;;;; EnableNotification (a semaphore no notification is ever posted to),
 ;;;; GetServiceHandle (a session of the service's interface, or of the
 ;;;; stand-in for a name the kit does not have, ipc.lisp). Subscribe,
@@ -17,17 +17,21 @@
 
 (defun srv-reset () (setq *srv-sem* 0 *srv-standins* 0) nil)
 
-(defctr-service "snx::ctr::srv" register-client
+(defctr-command "snx::ctr::srv" #x1 "RegisterClient"
+  :args ((process pid))
   +ok+)
 
-(defctr-service "snx::ctr::srv" enable-notification
+(defctr-command "snx::ctr::srv" #x2 "EnableNotification"
+  :out-handles ((semaphore copy))
   (when (= *srv-sem* 0)
     (setq *srv-sem* (obj-new +o-semaphore+))
     (unless (= *srv-sem* 0) (setf (ob *srv-sem*) 64) (obj-ref *srv-sem*)))
   (setq semaphore (copy-handle *srv-sem*))
   (if (= semaphore 0) +r-out-of-handles+ +ok+))
 
-(defctr-service "snx::ctr::srv" get-service-handle
+(defctr-command "snx::ctr::srv" #x5 "GetServiceHandle"
+  :args ((name (bytes 8)) (length u32) (flags u32))
+  :out-handles ((session move))
   (let* ((len (min length 8)) (iface (ctr-service-iface name len)) (o (session-new iface)))
     (declare (type u32 len iface o))
     (when (= iface 0)
@@ -42,9 +46,9 @@
         (progn (setq session (obj-handle o)) (if (= session 0) +r-out-of-handles+ +ok+)))))
 
 ;; Subscribe(notification), Unsubscribe(notification)
-(defctr-command "snx::ctr::srv" #x9 (1 0) +ok+)
-(defctr-command "snx::ctr::srv" #xA (1 0) +ok+)
+(defctr-raw-command "snx::ctr::srv" #x9 (1 0) +ok+)
+(defctr-raw-command "snx::ctr::srv" #xA (1 0) +ok+)
 ;; ReceiveNotification -> the notification: none
-(defctr-command "snx::ctr::srv" #xB (2 0) (out 2 0) +ok+)
+(defctr-raw-command "snx::ctr::srv" #xB (2 0) (out 2 0) +ok+)
 ;; PublishToSubscriber(notification, flags)
-(defctr-command "snx::ctr::srv" #xC (1 0) +ok+)
+(defctr-raw-command "snx::ctr::srv" #xC (1 0) +ok+)

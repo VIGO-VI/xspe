@@ -94,14 +94,19 @@
 
 (defun apt-library-closed () (setq *apt-library* 0 *apt-loaded* 0) nil)
 
-(defctr-service "snx::ctr::apt_wire" get-lock-handle
+(defctr-command "snx::ctr::apt_wire" #x1 "GetLockHandle"
+  :args ((attributes u32))
+  :outs ((corrected u32) (state u32))
+  :out-handles ((lock copy))
   (when (= *apt-lock* 0)
     (setq *apt-lock* (obj-new +o-mutex+))
     (unless (= *apt-lock* 0) (obj-ref *apt-lock*)))
   (setq corrected attributes state 0 lock (copy-handle *apt-lock*))
   (if (= lock 0) +r-out-of-handles+ +ok+))
 
-(defctr-service "snx::ctr::apt_wire" initialize
+(defctr-command "snx::ctr::apt_wire" #x2 "Initialize"
+  :args ((app-id u32) (attributes u32))
+  :out-handles ((notification copy) (parameter copy))
   (when (= *apt-notification* 0)
     (setq *apt-notification* (event-new 0) *apt-parameter* (event-new 0)))
   (setq notification (copy-handle *apt-notification*) parameter (copy-handle *apt-parameter*))
@@ -111,21 +116,28 @@
   (setf (oa *apt-parameter*) 1)
   +ok+)
 
-(defctr-service "snx::ctr::apt_wire" enable +ok+)
+(defctr-command "snx::ctr::apt_wire" #x3 "Enable"
+  :args ((attributes u32))
+  +ok+)
 
-(defctr-service "snx::ctr::apt_wire" is-registered
+(defctr-command "snx::ctr::apt_wire" #x9 "IsRegistered"
+  :args ((app-id u32))
+  :outs ((registered u32))
   (setq registered (if (if (= app-id #x300) (/= *apt-phase* 0) (and (/= *apt-library* 0) (= app-id *apt-library*))) 1 0))
   +ok+)
 
 ;; CancelParameter: the waiting parameter goes when it is from SENDER and for the application, each as asked
-(defctr-service "snx::ctr::apt_wire" cancel-parameter
+(defctr-command "snx::ctr::apt_wire" #xF "CancelParameter"
+  :args ((check-sender u32) (sender u32) (check-receiver u32) (receiver u32))
+  :outs ((cancelled u32))
   (setq cancelled (if (and (= *apt-next* 1) (or (= (logand check-sender #xFF) 0) (= *apt-next-sender* sender))
                            (or (= (logand check-receiver #xFF) 0) (= receiver #x300)))
                       1 0))
   (when (= cancelled 1) (apt-drop))
   +ok+)
 
-(defctr-service "snx::ctr::apt_wire" prepare-to-start-library-applet
+(defctr-command "snx::ctr::apt_wire" #x18 "PrepareToStartLibraryApplet"
+  :args ((app-id u32))
   (cond ((not (apt-library-p app-id))
          (say 0 "ctr: APT: library applet " (hex app-id 3) " asked for: the kit plays the software keyboard (401) "
               "and the Mii selector (402) alone, refused")
@@ -135,20 +147,27 @@
         ((/= *apt-library* 0) +apt-already-exists+)
         (t (setq *apt-library* app-id *apt-loaded* 0) +ok+)))
 
-(defctr-service "snx::ctr::apt_wire" notify-to-wait +ok+)
+(defctr-command "snx::ctr::apt_wire" #x43 "NotifyToWait"
+  :args ((app-id u32))
+  +ok+)
 
-(defctr-service "snx::ctr::apt_wire" get-shared-font
-  ;; the block (font.lisp), made at the first call; Azahar answers -1 when it has none
+(defctr-command "snx::ctr::apt_wire" #x44 "GetSharedFont"
+  :outs ((address u32))
+  :out-handles ((font copy))
   (when (= *font-block* 0) (setq *font-block* (font-load)))
   (if (= *font-block* 0)
       #xFFFFFFFF
       (progn (setq address (oa *font-block*) font (copy-handle *font-block*)) +ok+)))
 
-(defctr-service "snx::ctr::apt_wire" get-target-platform (setq platform 0) +ok+)
-(defctr-service "snx::ctr::apt_wire" is-new3-ds (setq is-new 0) +ok+)
+(defctr-command "snx::ctr::apt_wire" #x101 "GetTargetPlatform"
+  :outs ((platform u32))
+  (setq platform 0) +ok+)
+(defctr-command "snx::ctr::apt_wire" #x102 "IsNew3DS"
+  :outs ((is-new u32))
+  (setq is-new 0) +ok+)
 
 ;; PreloadLibraryApplet(app ID): registered and loaded at once, as Azahar's preload finishes in the same call
-(defctr-command "snx::ctr::apt_wire" #x16 (1 0)
+(defctr-raw-command "snx::ctr::apt_wire" #x16 (1 0)
   (let ((id (in 1)))
     (declare (type u32 id))
     (cond ((/= *apt-library* 0) +apt-already-exists+)
@@ -216,7 +235,7 @@
   (ctr-body-add "snx::ctr::apt_wire" #x1E 'ipc-apt-start-library-applet))
 
 ;; InquireNotification(app ID) -> the signal: none
-(defctr-command "snx::ctr::apt_wire" #xB (2 0) (out 2 0) +ok+)
+(defctr-raw-command "snx::ctr::apt_wire" #xB (2 0) (out 2 0) +ok+)
 
 (defun apt-parameter (id glance)
   "ReceiveParameter (#xD) or GlanceParameter (#xE): (app ID, size) -> sender, signal, actual size, a moved
@@ -269,7 +288,7 @@
   (ctr-body-add "snx::ctr::apt_wire" #x4B 'ipc-apt-applet-utility))
 
 ;; PrepareToCloseApplication(back to the system, a byte)
-(defctr-command "snx::ctr::apt_wire" #x22 (1 0)
+(defctr-raw-command "snx::ctr::apt_wire" #x22 (1 0)
   (let ((back (logand (in 1) #xFF)))
     (declare (type u32 back))
     (setq *apt-close* 0)
@@ -285,7 +304,7 @@
 
 ;; CloseApplication(the parameter's size; a handle; the parameter as static buffer): for the Home Menu, which
 ;; the kit has not: the run ends at the next vblank (APT-VBLANK)
-(defctr-command "snx::ctr::apt_wire" #x27 (1 0)
+(defctr-raw-command "snx::ctr::apt_wire" #x27 (1 0)
   (when (= *apt-close* 1) (setq *apt-close* 2))
   +ok+)
 
@@ -298,8 +317,8 @@
   nil)
 
 ;; SetApplicationCpuTimeLimit(1, percent), GetApplicationCpuTimeLimit(1) -> the percent
-(defctr-command "snx::ctr::apt_wire" #x4F (1 0) (setq *apt-percent* (in 2)) +ok+)
-(defctr-command "snx::ctr::apt_wire" #x50 (2 0) (out 2 *apt-percent*) +ok+)
+(defctr-raw-command "snx::ctr::apt_wire" #x4F (1 0) (setq *apt-percent* (in 2)) +ok+)
+(defctr-raw-command "snx::ctr::apt_wire" #x50 (2 0) (out 2 *apt-percent*) +ok+)
 ;; ReplySleepQuery(app ID, reply), ReplySleepNotificationComplete(app ID)
-(defctr-command "snx::ctr::apt_wire" #x3E (1 0) +ok+)
-(defctr-command "snx::ctr::apt_wire" #x3F (1 0) +ok+)
+(defctr-raw-command "snx::ctr::apt_wire" #x3E (1 0) +ok+)
+(defctr-raw-command "snx::ctr::apt_wire" #x3F (1 0) +ok+)

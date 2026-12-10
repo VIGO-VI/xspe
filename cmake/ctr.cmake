@@ -1,9 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The 3DS's IPC interfaces (src/sys/ctr/ipc/gen/ifaces.lisp), committed as the ISAs' gen/ files are: tools/swipcgen
-# --ctr makes them from ScarletNX's CTR .swipc files, of which xspe keeps copies as they are (src/sys/ctr/service,
-# docs/refs.md [SCARLETNX]), so no ScarletNX tree is needed. With XSPE_REGEN the target ctr_ipc_gen rewrites the file; with
-# XSPE_REGEN the test ctr_ipc_regen (tests/sys/ctr/tests.cmake) checks it.
-#
 # The shared font APT gives (src/sys/ctr/service/font.lisp): no system title's, but the open stand-in Azahar carries
 # (docs/refs.md [AZAHARFONT]), a C header pinned in cpmfile.json (azahar-shared-font) and fetched at configure time
 # into the package cache. tools/ctrfont writes its bytes, a RomFS, to <build>/ctr/shared_font.romfs, and
@@ -11,20 +6,6 @@
 # beside the binary, in ScarletNX's data folder or in the current folder. Without it (no network, no cache) the configure goes on with a
 # warning (xspe_cpm_file, cmake/cpmfile.cmake) and APT refuses the font by name.
 if(XSPE_MACHINE STREQUAL "ctr")
-    # the committed interface table is made again only on request (XSPE_REGEN)
-    if(XSPE_REGEN)
-        if(NOT TARGET swipcgen)
-            add_subdirectory(${PROJECT_SOURCE_DIR}/tools/swipcgen)
-        endif()
-        set(XSPE_CTR_SWIPCGEN_ARGS --ctr --root ${PROJECT_SOURCE_DIR}/src
-            sys/ctr/service/srv.swipc sys/ctr/service/apt.swipc sys/ctr/service/fs.swipc sys/ctr/service/file.swipc
-            sys/ctr/service/hid.swipc sys/ctr/service/irrst.swipc sys/ctr/service/ptm.swipc CACHE INTERNAL "")
-        add_custom_target(ctr_ipc_gen
-            COMMAND swipcgen -o ${PROJECT_SOURCE_DIR}/src/sys/ctr/ipc/gen/ifaces.lisp ${XSPE_CTR_SWIPCGEN_ARGS}
-            COMMENT "swipcgen --ctr: src/sys/ctr/ipc/gen/ifaces.lisp from the CTR .swipc files"
-            VERBATIM)
-    endif()
-
     # no network and no cache: a warning, and APT refuses the font by name (src/sys/ctr/service/font.lisp)
     include(${CMAKE_CURRENT_LIST_DIR}/cpmfile.cmake)
     file(READ "${PROJECT_SOURCE_DIR}/cpmfile.json" ctr_cpm_json)

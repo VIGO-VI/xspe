@@ -356,7 +356,7 @@
 
 ;; Initialize(size, the master, channel, capture and direct sound states' offsets) -> the mutex and the
 ;; shared memory, copied
-(defctr-command "xspe::ctr::csnd" #x1 (1 3)
+(defctr-raw-command "xspe::ctr::csnd" #x1 (1 3)
   (let ((k (csnd-client)))
     (declare (type u32 k))
     (cond ((= k 4) +csnd-invalid-state+)
@@ -375,13 +375,13 @@
                      +ok+)))))))
 
 ;; Shutdown
-(defctr-command "xspe::ctr::csnd" #x2 (1 0)
+(defctr-raw-command "xspe::ctr::csnd" #x2 (1 0)
   (let ((k (csnd-client))) (unless (= k 4) (csnd-uninit k)))
   +ok+)
 
 ;; ExecuteCommands(the first command's offset): the list to #xFFFF, at most as many as the block holds;
 ;; the first one's finished byte set
-(defctr-command "xspe::ctr::csnd" #x3 (1 0)
+(defctr-raw-command "xspe::ctr::csnd" #x3 (1 0)
   (let ((k (csnd-client)) (first (in 1)))
     (declare (type u32 k first))
     (if (or (= k 4) (= (aref *ck-shared* k) 0))
@@ -399,15 +399,15 @@
           +ok+))))
 
 ;; AcquireSoundChannels -> the channels a client may use, 8 to 31; ReleaseSoundChannels
-(defctr-command "xspe::ctr::csnd" #x5 (2 0)
+(defctr-raw-command "xspe::ctr::csnd" #x5 (2 0)
   (let ((k (csnd-client)))
     (if (= k 4) +csnd-invalid-state+ (progn (setf (aref *ck-channels* k) #xFFFFFF00) (out 2 #xFFFFFF00) +ok+))))
-(defctr-command "xspe::ctr::csnd" #x6 (1 0)
+(defctr-raw-command "xspe::ctr::csnd" #x6 (1 0)
   (let ((k (csnd-client))) (unless (= k 4) (setf (aref *ck-channels* k) 0)))
   +ok+)
 
 ;; AcquireCapUnit -> the first free unit, its state zeroed; ReleaseCapUnit(unit)
-(defctr-command "xspe::ctr::csnd" #x7 (2 0)
+(defctr-raw-command "xspe::ctr::csnd" #x7 (2 0)
   (let ((k (csnd-client)) (u (if (= (aref *cap-in-use* 0) 0) 0 (if (= (aref *cap-in-use* 1) 0) 1 2))))
     (declare (type u32 k u))
     (if (or (= k 4) (= u 2))
@@ -418,7 +418,7 @@
           (shared-w32 k (+ (aref *ck-capstate* k) (* u 8) 4) 0)
           (out 2 u)
           +ok+))))
-(defctr-command "xspe::ctr::csnd" #x8 (1 0)
+(defctr-raw-command "xspe::ctr::csnd" #x8 (1 0)
   (let ((k (csnd-client)) (u (in 1)))
     (declare (type u32 k u))
     (if (or (= k 4) (>= u 2) (not (logbitp u (aref *ck-captures* k))))
@@ -435,12 +435,12 @@
             (and (<= #x30000000 a) (<= a #x40000000) (<= #x30000000 e) (<= e #x40000000)))
         +ok+
         +csnd-invalid-address+)))
-(defctr-command "xspe::ctr::csnd" #x9 (1 0) (csnd-cache-range))
-(defctr-command "xspe::ctr::csnd" #xA (1 0) (csnd-cache-range))
-(defctr-command "xspe::ctr::csnd" #xB (1 0) (csnd-cache-range))
+(defctr-raw-command "xspe::ctr::csnd" #x9 (1 0) (csnd-cache-range))
+(defctr-raw-command "xspe::ctr::csnd" #xA (1 0) (csnd-cache-range))
+(defctr-raw-command "xspe::ctr::csnd" #xB (1 0) (csnd-cache-range))
 
 ;; Reset: every channel stopped at volume 0, no fade or stop left
-(defctr-command "xspe::ctr::csnd" #xC (1 0)
+(defctr-raw-command "xspe::ctr::csnd" #xC (1 0)
   (csnd-catch-up)
   (dotimes (c +csnd-channels+)
     (stop-channel c)

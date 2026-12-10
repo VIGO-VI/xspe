@@ -74,14 +74,14 @@
 
 ;; WriteHWRegs(offset, size, the data as static buffer 0); then the interrupts the GPU raised (a
 ;; memory fill or a transfer started by register)
-(defctr-command "xspe::ctr::gsp" #x1 (1 0)
+(defctr-raw-command "xspe::ctr::gsp" #x1 (1 0)
   (let ((base (+ #x1EB00000 (in 1))) (size (in 2)) (data (in 4)))
     (dotimes (k (floor (min size #x80) 4)) (reg-write (+ base (* 4 k)) (rd32 (+ data (* 4 k))) #xFFFFFFFF)))
   (raise-mask (gsp-session-thread) (ctr-gpu-take-irq))
   +ok+)
 
 ;; WriteHWRegsWithMask(offset, size, the data as static buffer 0, the mask as 1)
-(defctr-command "xspe::ctr::gsp" #x2 (1 0)
+(defctr-raw-command "xspe::ctr::gsp" #x2 (1 0)
   (let ((base (+ #x1EB00000 (in 1))) (size (in 2)) (data (in 4)) (mask (in 6)))
     (dotimes (k (floor (min size #x80) 4))
       (reg-write (+ base (* 4 k)) (rd32 (+ data (* 4 k))) (rd32 (+ mask (* 4 k))))))
@@ -89,7 +89,7 @@
   +ok+)
 
 ;; WriteHWRegRepeat(offset, size, the data): one register written with each word
-(defctr-command "xspe::ctr::gsp" #x3 (1 0)
+(defctr-raw-command "xspe::ctr::gsp" #x3 (1 0)
   (let ((a (+ #x1EB00000 (in 1))) (size (in 2)) (data (in 4)))
     (dotimes (k (floor (min size #x80) 4)) (reg-write a (rd32 (+ data (* 4 k))) #xFFFFFFFF)))
   +ok+)
@@ -117,15 +117,15 @@
   nil)
 
 ;; SetBufferSwap(screen, FrameBufferInfo)
-(defctr-command "xspe::ctr::gsp" #x5 (1 0)
+(defctr-raw-command "xspe::ctr::gsp" #x5 (1 0)
   (when (<= (in 1) 1) (fb-set (in 1) (+ *cb* 8)))
   +ok+)
 
 ;; FlushDataCache, InvalidateDataCache(address, size, the process): the host's memory is coherent
-(defctr-command "xspe::ctr::gsp" #x8 (1 0) +ok+)
-(defctr-command "xspe::ctr::gsp" #x9 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::gsp" #x8 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::gsp" #x9 (1 0) +ok+)
 ;; SetLcdForceBlack(on)
-(defctr-command "xspe::ctr::gsp" #xB (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::gsp" #xB (1 0) +ok+)
 
 ;;; ---- interrupts ----------------------------------------------------------------------------------
 
@@ -181,7 +181,7 @@
   (ctr-body-add "xspe::ctr::gsp" #x13 'ipc-gsp-register))
 
 ;; UnregisterInterruptRelayQueue
-(defctr-command "xspe::ctr::gsp" #x14 (1 0)
+(defctr-raw-command "xspe::ctr::gsp" #x14 (1 0)
   (let ((thread (gsp-session-thread)))
     (when (and (< thread 4) (/= (aref *gsp-event* thread) 0))
       (obj-unref (aref *gsp-event* thread))
@@ -189,12 +189,12 @@
   +ok+)
 
 ;; TryAcquireRight, AcquireRight(flags, the process), ReleaseRight: one application, the right is its
-(defctr-command "xspe::ctr::gsp" #x15 (1 0) +ok+)
-(defctr-command "xspe::ctr::gsp" #x16 (1 0) +ok+)
-(defctr-command "xspe::ctr::gsp" #x17 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::gsp" #x15 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::gsp" #x16 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::gsp" #x17 (1 0) +ok+)
 ;; SaveVramSysArea, RestoreVramSysArea: the system's VRAM is not the application's to lose here
-(defctr-command "xspe::ctr::gsp" #x19 (1 0) +ok+)
-(defctr-command "xspe::ctr::gsp" #x1A (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::gsp" #x19 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::gsp" #x1A (1 0) +ok+)
 
 ;;; ---- the GX queue ----------------------------------------------------------------------------------
 
@@ -212,7 +212,7 @@
       (ctr-gx-run cmd)))
 
 ;; TriggerCmdReqQueue: the session's thread's queue run
-(defctr-command "xspe::ctr::gsp" #xC (1 0)
+(defctr-raw-command "xspe::ctr::gsp" #xC (1 0)
   (let ((thread (gsp-session-thread)) (va (gsp-va)))
     (when (and (< thread 4) (/= va 0))
       (let* ((q (+ va #x800 (* thread #x200))) (index (rd8 q)) (pending (rd8 (+ q 1))) (mask 0) (go t))

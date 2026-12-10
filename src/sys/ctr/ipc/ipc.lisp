@@ -158,7 +158,7 @@
   nil)
 
 (defun ipc-todo (iface cmd)
-  "a command the .swipc files lay out and the kit has no body for yet: success and zeros, said once"
+  "a command declared with no body yet: success and zeros, said once"
   (declare (type u32 iface cmd))
   (setq *ipc-todo-count* (+ *ipc-todo-count* 1))
   (when (and (>= *fmt-verbose* 1) (first-time-p (logior (ash iface 16) cmd #x80000000)))

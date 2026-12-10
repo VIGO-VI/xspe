@@ -59,34 +59,34 @@
   nil)
 
 ;; LoadComponent(size, program mask, data mask, the component mapped for reading) -> loaded
-(defctr-command "xspe::ctr::dsp" #x11 (2 2)
+(defctr-raw-command "xspe::ctr::dsp" #x11 (2 2)
   (let ((desc (in 4)) (ea (in 5))) (out 2 1) (out 3 desc) (out 4 ea))
   +ok+)
 ;; UnloadComponent, SetSemaphore, SetSemaphoreMask, FlushDataCache, InvalidateDataCache, ForceHeadphoneOut
-(defctr-command "xspe::ctr::dsp" #x12 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x7 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x17 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x13 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x14 (1 0) +ok+)
-(defctr-command "xspe::ctr::dsp" #x20 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x12 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x7 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x17 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x13 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x14 (1 0) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x20 (1 0) +ok+)
 ;; RecvData(register 0) -> whether the DSP is stopped; RecvDataIsReady -> 1; GetHeadphoneStatus -> none
-(defctr-command "xspe::ctr::dsp" #x1 (2 0) (out 2 (if (= *dsp-state* 1) 0 1)) +ok+)
-(defctr-command "xspe::ctr::dsp" #x2 (2 0) (out 2 1) +ok+)
-(defctr-command "xspe::ctr::dsp" #x1F (2 0) (out 2 0) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x1 (2 0) (out 2 (if (= *dsp-state* 1) 0 1)) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x2 (2 0) (out 2 1) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #x1F (2 0) (out 2 0) +ok+)
 ;; ConvertProcessAddressFromDspDram(address) -> the DSP's words in DSP RAM's second half
-(defctr-command "xspe::ctr::dsp" #xC (2 0) (out 2 (+ #x1FF40000 (* 2 (in 1)))) +ok+)
+(defctr-raw-command "xspe::ctr::dsp" #xC (2 0) (out 2 (+ #x1FF40000 (* 2 (in 1)))) +ok+)
 ;; GetPipeReadableSize(pipe, peer) -> its bytes
-(defctr-command "xspe::ctr::dsp" #xF (2 0)
+(defctr-raw-command "xspe::ctr::dsp" #xF (2 0)
   (out 2 (if (< (in 1) +dsp-pipes+) (logand (aref *dsp-pipe-n* (in 1)) #xFFFF) 0))
   +ok+)
 ;; GetSemaphoreEventHandle -> an event (copied)
-(defctr-command "xspe::ctr::dsp" #x16 (1 2)
+(defctr-raw-command "xspe::ctr::dsp" #x16 (1 2)
   (when (= *dsp-sem* 0) (setq *dsp-sem* (event-new 0)))
   (out 2 0) (out 3 (copy-handle *dsp-sem*))
   +ok+)
 
 ;; RegisterInterruptEvents(interrupt, pipe, the event copied; 0 unregisters)
-(defctr-command "xspe::ctr::dsp" #x15 (1 0)
+(defctr-raw-command "xspe::ctr::dsp" #x15 (1 0)
   (let* ((type (in 1)) (pipe (in 2)) (h (in 4)) (slot (if (< type 2) type (+ 2 pipe))))
     (declare (type u32 type pipe h slot))
     (if (or (> type 2) (>= pipe +dsp-pipes+))
@@ -107,7 +107,7 @@
                        +ok+)))))))
 
 ;; WriteProcessPipe(pipe, size, static buffer (size << 14 | #x402), its address)
-(defctr-command "xspe::ctr::dsp" #xD (1 0)
+(defctr-raw-command "xspe::ctr::dsp" #xD (1 0)
   (let ((pipe (in 1)) (size (ash (in 3) -14)) (ea (in 4)))
     (declare (type u32 pipe size ea))
     (if (= (dsp-pipe-write pipe ea size) 1)
@@ -133,8 +133,8 @@
                    (progn (out 2 n) (out 3 (logior (ash n 14) 2)) (out 4 to))
                    (progn (out 2 (logior (ash n 14) 2)) (out 3 to)))
                +ok+)))))
-(defctr-command "xspe::ctr::dsp" #xE (1 2) (dsp-read-pipe 0))
-(defctr-command "xspe::ctr::dsp" #x10 (2 2) (dsp-read-pipe 1))
+(defctr-raw-command "xspe::ctr::dsp" #xE (1 2) (dsp-read-pipe 0))
+(defctr-raw-command "xspe::ctr::dsp" #x10 (2 2) (dsp-read-pipe 1))
 
 (defun dsp-component-file (buf)
   "the SD card's 3ds/dspfirm.cdc made when it has none, with BUF a staging buffer: a CDC's header

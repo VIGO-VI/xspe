@@ -5962,6 +5962,8 @@ code is never translated or copied. Cite the file and the commit.
   `tools/isa_profiles.py`). The Orbis HLE of the PS4's and the PS5's
   shared libraries (src/sys/orbis/hle): libSceNet's error codes, socket
   options, epoll, pool and resolver checks (`core/libs/prx/libSceNet/Export.cpp`);
+  libSceFiber's codes and checks, least context, option block magic, info
+  block, flags and context fill (`core/libs/prx/libSceFiber/Export.cpp`);
   libSceRudp's codes, checks and their order, options and their first values,
   status reports and least pool (`core/libs/prx/libSceRudp/Export.cpp`);
   libSceRtc's RFC 3339 checks, errors and formatted form, and its date-time
@@ -6107,6 +6109,9 @@ code is never translated or copied. Cite the file and the commit.
   the libraries' functions (`src/libs/*.cpp`, LIB_FUNC).
   For src/sys/orbis/hle (json.lisp): sce::Json's Value layout and value
   types (`src/libs/libJson2.cpp`).
+  For src/sys/orbis/hle (fiber.lisp) and src/sys/ps5/hle (fiber5.lisp):
+  libSceFiber's codes, SceFiberInfo and the NIDs of its functions, among
+  them six libkernel ones (`src/libs/libKernel.cpp`, namespace Fiber).
   For src/sys/orbis/hle (services.lisp, savedata.lisp, dialog.lisp) and
   src/sys/ps5/hle (videoout.lisp): the user's accessibility settings, age
   level and game presets (`src/libs/libUserService.cpp`); add-on and

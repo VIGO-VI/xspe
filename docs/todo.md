@@ -351,6 +351,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      accept waits for its context's or the library's end); at most 64 contexts, 32 sockets, 16 polls (MEMORY past
      them, *unverified*); PollCancel and PollDestroy do not wait for the woken waiters to leave; GetLocalInfo
      writes zeros for an address buffer under 16 bytes.
+   - libSceFiber: a fiber's entry returns to address 0 (AnyPS5 stops with an error); only the callee-saved
+     registers, RSP, RIP and MXCSR are switched (not the x87 control word); flags other than #x1, #x10 and #x100
+     give INVALID (AnyPS5 stops); SceFiber's layout is this HLE's own; the old NIDs hVYD7Ou2pCQ / a0LLrZWac0M are
+     taken as sceFiberInitialize / sceFiberRun (KytyPS5's mapping, *unverified*).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

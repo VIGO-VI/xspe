@@ -34,4 +34,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/snet5.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ampr2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/stubs.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/fiber5.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)

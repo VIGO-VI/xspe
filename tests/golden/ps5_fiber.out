@@ -1,0 +1,41 @@
+init null name 80590001
+init unaligned 80590002
+init context unaligned 80590002
+init context small 80590003
+init size, no context 80590004
+switch from the thread 80590004
+run not a fiber 80590004
+run null 80590001
+size check start 0
+size check start again 80590006
+init a 0
+size check stop 0
+init b 0
+rename b 0
+info a 0
+  entry 7000 arg A1 ctx 101000 size 800 name fiber a margin 800
+info b 0
+  name fiber b, a name longer than thi margin FFFFFFFFFFFFFFFF
+info size #x40 80590004
+getself on the thread 80590005
+return on the thread 80590005
+run a -> rip 7000 rsp 1017F8 rax DEAD rdi A1 rsi A2 rbx B0B0
+run b from a fiber 80590005
+switch to self 80590006
+getself 0
+  100100
+finalize a running 80590006
+switch a to b -> rip 7100 rsp 1027F8 rax DEAD rdi B1 rsi B2 rbx A0A0
+b returns -> rip 4000 rsp 108000 rax 0 rdi B3 rsi 100320 rbx B0B0
+  argOnReturn B3
+run a again -> rip 47F8 rsp 1017F8 rax 0 rdi 100100 rsi A4 rbx A0A0
+  argOnRunOut A4
+frame pointer 0
+switch a to b again -> rip 47F8 rsp 1027F8 rax 0 rdi 100200 rsi B5 rbx B3B3
+  argOnRun B5
+b returns -> rip 4000 rsp 108000 rax 0 rdi 0 rsi 0 rbx B0B0
+finalize a 0
+finalize a again 80590004
+optparam 0
+  BB40E64D
+optparam unaligned 80590002

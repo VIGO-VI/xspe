@@ -153,9 +153,14 @@
 (declaim (notinline cpu-steps))
 (defun cpu-steps (cpu cpi)
   (declare (type mips cpu) (type u32 cpi) (ignore cpi))
-  (vr4300-step cpu)
-  (n64-exception cpu)
-  1)
+  ;; a libultra function's HLE at its site (src/sys/n64/libultra.lisp), else a step
+  (let ((h (sys.n64.libultra:ultra-step cpu 0)))
+    (declare (type u32 h))
+    (if (/= h 0)
+        h
+        (progn (vr4300-step cpu)
+               (n64-exception cpu)
+               1))))
 
 (defun n64-budget (cpu cpi)
   "the instructions the CPU may run before something it would see happens:

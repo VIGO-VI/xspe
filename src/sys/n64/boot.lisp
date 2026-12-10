@@ -112,6 +112,8 @@
   "after N64-RESET: IPL1 and IPL2's work done, the CPU at IPL3 (or, with no IPL3 of the image's own
    and a CIC given, at the entry point as IPL3 leaves it)"
   (declare (type u8 cic-override))
+  ;; libultra's functions found when the CPU reaches the entry point (src/sys/n64/libultra.lisp)
+  (sys.n64.libultra:ultra-reset (wrap 32 (cart-entry)) *rdram-size*)
   ;; IPL2: the header and IPL3 to DMEM
   (guest-move +dmem+ +rom-base+ +cart-boot-size+)
   ;; the PI's domain 1 timing from the header's first word

@@ -8,7 +8,6 @@
 include(${CMAKE_CURRENT_LIST_DIR}/../../sched/files.cmake)
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/libultra.lisp
     ${CMAKE_CURRENT_LIST_DIR}/sched.lisp
     ${CMAKE_CURRENT_LIST_DIR}/rspthr.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mi.lisp
@@ -24,6 +23,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/dp.lisp
     ${CMAKE_CURRENT_LIST_DIR}/bus.lisp
     ${CMAKE_CURRENT_LIST_DIR}/save.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/libultra.lisp
     ${CMAKE_CURRENT_LIST_DIR}/boot.lisp
     ${CMAKE_CURRENT_LIST_DIR}/present.lisp
     ${CMAKE_CURRENT_LIST_DIR}/loop.lisp)

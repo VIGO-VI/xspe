@@ -3,8 +3,6 @@ bzero: 8 words, optn64's words, all bits
 bcopy: 12 words, optn64's words, all bits
 bcopy: 11 words, optn64's words, all bits
 bzero: :void (:addr :u32) via :match install :any
-bzero: :void (:addr :u32) via :match install :any
-bcopy: :void (:addr :addr :u32) via :match install :thunk
 bcopy: :void (:addr :addr :u32) via :match install :thunk
 osGetCount: :u32 nil via :match install :inline
 __osGetSR: :u32 nil via :match install :inline

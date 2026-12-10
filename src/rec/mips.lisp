@@ -462,6 +462,8 @@
                       ,@(load-defs)
                       ,@(delay-defs)
                       ,@(and (regmap-opt :stack-host) (stack-defs))
+                      ;; a machine may end blocks at a word of its own (the N64's libultra sites: n64.lisp)
+                      (declaim (notinline rec-ends-block-p))
                       (defun rec-ends-block-p (insn) (declare (type u32 insn) (ignore insn)) nil)
                       (defun rec-hook-p (insn) (declare (type u32 insn) (ignore insn)) nil)))
            (:window (window-defs isa prefix key)))

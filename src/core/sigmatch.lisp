@@ -135,8 +135,9 @@
                (w-val (sym "+~A-WORD-VALUE+")) (w-mask (sym "+~A-WORD-MASK+"))
                (check (sym "~A-CHECK")) (scan (sym "~A-SCAN")))
           `(progn
-             (declaim (type (simple-array (unsigned-byte 32) (*)) ,n-off ,n-mask ,n-ef ,n-ne ,n-def ,n-lf ,n-nl ,e-key ,e-to
-                            ,l-pat ,p-first ,p-len ,w-val ,w-mask)
+             (declaim ,@(mapcar (lambda (v l) `(type (simple-array (unsigned-byte 32) (,(max 1 (length l)))) ,v))
+                                (list n-off n-mask n-ef n-ne n-def n-lf n-nl e-key e-to l-pat p-first p-len w-val w-mask)
+                                (list nodes nodes nodes nodes nodes nodes nodes edges edges leaves pats pats pwords pwords))
                       (type (unsigned-byte 32) ,hits)
                       (type (simple-array (unsigned-byte 32) (,max-hits)) ,hpat)
                       (type (simple-array (unsigned-byte 64) (,max-hits)) ,haddr))

@@ -37,7 +37,13 @@
     (if (= p #xFFFFFFFF)
         0
         (progn (setf (aref sys.n64::*code-lines* (ash p -8)) 1)
-               (isa.mips::mips-bus-read32 p)))))
+               ;; a libultra function taken over inline: its block is the HLE's call (REC-STEP)
+               (if (= (sys.n64.libultra:ultra-inline-site (wrap 32 addr)) 1)
+                   sys.n64.libultra:+ultra-word+
+                   (isa.mips::mips-bus-read32 p))))))
+
+;; the word at an inline site ends its block: the HLE's call is its one instruction
+(defun rec-ends-block-p (insn) (declare (type u32 insn)) (= insn sys.n64.libultra:+ultra-word+))
 
 ;;; A load from RDRAM. The machine's host map (src/sys/n64/rdram.lisp): a
 ;;; KSEG0 or KSEG1 address whose physical one is in RDRAM is at guest
@@ -105,6 +111,8 @@
 (defparameter *rec-unrun* 0 "1: the block left before its last instruction (REC-STEP)")
 (defparameter *rec-step-next* 0 "1: the run loop steps the next instruction (one a block left unrun)")
 (defparameter *rec-io-exits* 0 "blocks left before a load or store not in RDRAM")
+(declaim (type u64 *rec-ultra-inline*))
+(defparameter *rec-ultra-inline* 0 "libultra HLE calls made inline, from a block")
 
 (defun rec-io-p (insn cpu)
   "does INSN, a load or store, access anything but RDRAM through KSEG0 or
@@ -120,16 +128,33 @@
   (let ((pc (isa.mips::mips-pc cpu)))
     ;; a device access: the block leaves before it, so that the run loop
     ;; brings time, the RSP and the events up to it first and steps it
-    (if (rec-io-p insn cpu)
-        (progn (setq *rec-unrun* 1 *rec-io-exits* (+ *rec-io-exits* 1))
-               t)
-        (progn
-          (isa.mips::vr4300-step cpu)
-          (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4)))
-              ;; a store into translated code (the next instruction may be new), or
-              ;; one that raised an interrupt the CPU takes before the next
-              (/= sys.n64::*code-ndirty* 0) (/= sys.n64::*code-overflow* 0)
-              (isa.mips::vr4300-interrupt-p cpu))))))
+    (cond
+      ;; an inline site's HLE (src/sys/n64/libultra.lisp): it returns to the caller, the block left; its charge
+      ;; beyond this one instruction to the run loop (REC-RUN-BLOCKS). Declined, or the code no longer the
+      ;; function's: the guest's own instruction, stepped
+      ;; (the reference run of a Lisp, which runs no block, steps with no word: the site then)
+      ((or (= insn sys.n64.libultra:+ultra-word+)
+           (and (= insn 0) (= (sys.n64.libultra:ultra-inline-site (wrap 32 pc)) 1)))
+       (let ((c (sys.n64.libultra:ultra-enter cpu)))
+         (declare (type u32 c))
+         (if (/= c 0)
+             (progn (setq sys.n64.libultra:*ultra-extra* (+ sys.n64.libultra:*ultra-extra* (- c 1))
+                          *rec-ultra-inline* (+ *rec-ultra-inline* 1))
+                    t)
+             (progn (isa.mips::vr4300-step cpu)
+                    (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4)))
+                        (/= sys.n64::*code-ndirty* 0) (/= sys.n64::*code-overflow* 0)
+                        (isa.mips::vr4300-interrupt-p cpu))))))
+      ((rec-io-p insn cpu)
+       (setq *rec-unrun* 1 *rec-io-exits* (+ *rec-io-exits* 1))
+       t)
+      (t
+       (isa.mips::vr4300-step cpu)
+       (or (/= (isa.mips::mips-exc cpu) 0) (/= (isa.mips::mips-pc cpu) (wrap 32 (+ pc 4)))
+           ;; a store into translated code (the next instruction may be new), or
+           ;; one that raised an interrupt the CPU takes before the next
+           (/= sys.n64::*code-ndirty* 0) (/= sys.n64::*code-overflow* 0)
+           (isa.mips::vr4300-interrupt-p cpu))))))
 
 (defun rec-step-address (insn)
   (declare (type u32 insn) (ignore insn))
@@ -231,8 +256,12 @@
   (declare (type isa.mips::mips cpu) (type u32 cpi))
   ;; the drop the RSP's thread wanted, before anything else (REC-ROOM-WANTED)
   (unless (= *rec-room-wanted* 0) (rec-room-wanted))
-  (let ((pc (isa.mips::mips-pc cpu)))
-    (progn
+  (let ((pc (isa.mips::mips-pc cpu))
+        ;; a libultra function taken over as a thunk (src/sys/n64/libultra.lisp), any when interpreting
+        (h (sys.n64.libultra:ultra-step cpu *rec-enabled*)))
+    (declare (type u32 h))
+    (if (/= h 0)
+      h
       (cond ((or (= *rec-enabled* 0) (/= (isa.mips::mips-bd cpu) 0) (= (rec-phys pc) #xFFFFFFFF)
                  (= *rec-step-next* 1))
              (setq *rec-step-next* 0)
@@ -330,12 +359,15 @@
               ;; it left before its last instruction, a device access
               (setq *rec-unrun* 0 n (- n 1) *rec-step-next* 1))
             (rec-count-chain len n (isa.mips::mips-pc cpu))
-            (setq total (+ total n))
+            ;; what inline HLE calls charged beyond their one instruction each
+            (setq total (+ total n sys.n64.libultra:*ultra-extra*) sys.n64.libultra:*ultra-extra* 0)
             (if (/= (isa.mips::mips-exc cpu) 0)
                 (sys.n64::n64-exception cpu)
                 (let ((at (isa.mips::mips-pc cpu)))
                   (setq go (and (= *rec-step-next* 0) (= (isa.mips::mips-bd cpu) 0)
                                 (/= (rec-phys at) #xFFFFFFFF) (= (rec-self-loop at) 0)
+                                ;; a thunk site: the run loop's (CPU-STEPS)
+                                (= (aref sys.n64.libultra::*ultra-at* (ash (logand at #x7FFFFF) -2)) 0)
                                 (not (isa.mips::vr4300-interrupt-p cpu))))))))))
     (if (= total 0)
         (progn (setq *rec-step-next* 0) (rec-step-one cpu))

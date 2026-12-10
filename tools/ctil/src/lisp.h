@@ -69,6 +69,7 @@ enum kind {
 	K_HASH,   /* hash table (eq/eql/equal) */
 	K_STREAM, /* string or file stream */
 	K_PKG,    /* package */
+	K_PVEC,   /* packed vector: a specialized (simple-array et (n)) of integers of 64 bits at most, or floats */
 	K_NKINDS
 };
 
@@ -184,6 +185,13 @@ struct ctil_objs {
 		unsigned line[CTIL_MAX_PACKAGES];
 	} pk;
 	struct {
+		void *p[CTIL_MAX_PVECS]; /* the elements, each of pv_size(type) bytes */
+		size_t n[CTIL_MAX_PVECS];
+		signed char type[CTIL_MAX_PVECS]; /* PV_TYPE: see mk_pvec */
+		unsigned short file[CTIL_MAX_PVECS];
+		unsigned line[CTIL_MAX_PVECS];
+	} pv;
+	struct {
 		FILE *f[CTIL_MAX_STREAMS];   /* NULL: string stream */
 		char *buf[CTIL_MAX_STREAMS]; /* string stream contents */
 		size_t n[CTIL_MAX_STREAMS], cap[CTIL_MAX_STREAMS], pos[CTIL_MAX_STREAMS];
@@ -250,6 +258,9 @@ static inline unsigned *obj_line_p(L o)
 #define FN_PKG(o) (g_objs.fn.pkg[H_IDX(o)])
 #define VEC_P(o) (g_objs.vec.p[H_IDX(o)])
 #define VEC_N(o) (g_objs.vec.n[H_IDX(o)])
+#define PVEC_P(o) (g_objs.pv.p[H_IDX(o)])
+#define PVEC_N(o) (g_objs.pv.n[H_IDX(o)])
+#define PVEC_TYPE(o) (g_objs.pv.type[H_IDX(o)])
 #define STRUCT_TYPE(o) (g_objs.st.type[H_IDX(o)])
 #define STRUCT_SLOTS(o) (g_objs.st.slots[H_IDX(o)])
 #define STRUCT_N(o) (g_objs.st.n[H_IDX(o)])
@@ -364,6 +375,30 @@ L mk_flt(double v, int dbl);
 L mk_str(const char *p, size_t n);
 L mk_chr(int c);
 L mk_vec(size_t n, L init);
+
+/* A packed vector (K_PVEC) keeps each element at its own width, not as a handle: an array of an integer type
+ * of 64 bits at most, or of single-float or double-float (make-array, prelude.lisp). Its type: N (1 to 64)
+ * for (unsigned-byte N), -N for (signed-byte N), PV_SINGLE or PV_DOUBLE. An integer element is stored in
+ * 1, 2, 4 or 8 bytes (signed elements sign-extended), a float as a C float or double. mk_pvec gives zeroed
+ * memory (calloc): the pages that are never written cost nothing. */
+#define PV_SINGLE 100
+#define PV_DOUBLE 101
+L mk_pvec(size_t n, int type);
+size_t pv_size(int type);              /* the bytes of one element */
+int pv_parse_type(L spec);             /* (UNSIGNED-BYTE N), (SIGNED-BYTE N), SINGLE-FLOAT, DOUBLE-FLOAT -> its
+					  type; 0: none of them */
+L pv_type_spec(int type);              /* the element type as a type specifier */
+int pv_fits(int type, L x);            /* whether X is of the element type */
+L pv_ref(L v, size_t i);               /* element I as a Lisp value */
+void pv_put(L v, size_t i, L x);       /* element I = X, which pv_fits */
+int pv_zero_at(L v, size_t i);         /* whether element I's bytes are all zero (0, or +0.0) */
+
+/* A vector of either kind (K_VEC or K_PVEC), for the operations that take both: its length, element I, and
+ * element I = X (an error at FORM when X is not of a packed vector's element type) */
+static inline int arrp(L x) { return KIND(x) == K_VEC || KIND(x) == K_PVEC; }
+static inline size_t arr_n(L x) { return KIND(x) == K_VEC ? VEC_N(x) : PVEC_N(x); }
+static inline L arr_ref(L x, size_t i) { return KIND(x) == K_VEC ? VEC_P(x)[i] : pv_ref(x, i); }
+void arr_set(L v, size_t i, L x, L form);
 /* C-side interning: a name starting with ':' is a keyword, any other name a
  * COMMON-LISP symbol (ctil's own builtins live there) */
 L intern(const char *name);          /* name is already in canonical case */

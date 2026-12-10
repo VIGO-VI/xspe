@@ -53,12 +53,12 @@ unsigned short *const g_obj_file[K_NKINDS] = {
     [K_SYM] = g_objs.sym.file,	 [K_CONS] = g_objs.cons.file, [K_INT] = g_objs.i.file,	  [K_FLT] = g_objs.f.file,
     [K_STR] = g_objs.str.file,	 [K_CHR] = g_objs.ch.file,    [K_PRIM] = g_objs.prim.file, [K_FN] = g_objs.fn.file,
     [K_VEC] = g_objs.vec.file,	 [K_STRUCT] = g_objs.st.file, [K_HASH] = g_objs.h.file,	  [K_STREAM] = g_objs.sm.file,
-    [K_PKG] = g_objs.pk.file};
+    [K_PKG] = g_objs.pk.file,	 [K_PVEC] = g_objs.pv.file};
 unsigned *const g_obj_line[K_NKINDS] = {
     [K_SYM] = g_objs.sym.line,	 [K_CONS] = g_objs.cons.line, [K_INT] = g_objs.i.line,	  [K_FLT] = g_objs.f.line,
     [K_STR] = g_objs.str.line,	 [K_CHR] = g_objs.ch.line,    [K_PRIM] = g_objs.prim.line, [K_FN] = g_objs.fn.line,
     [K_VEC] = g_objs.vec.line,	 [K_STRUCT] = g_objs.st.line, [K_HASH] = g_objs.h.line,	  [K_STREAM] = g_objs.sm.line,
-    [K_PKG] = g_objs.pk.line};
+    [K_PKG] = g_objs.pk.line,	 [K_PVEC] = g_objs.pv.line};
 
 typedef struct {
 	const char *what, *macro; /* for the bound's error */
@@ -248,6 +248,10 @@ static void objs_init(void)
 	FIELDS(K_STREAM, g_objs.sm.input);
 	box_init(K_PKG, "package", "CTIL_MAX_PACKAGES", CTIL_MAX_PACKAGES);
 	FIELDS(K_PKG, g_objs.pk.p);
+	box_init(K_PVEC, "packed vector", "CTIL_MAX_PVECS", CTIL_MAX_PVECS);
+	FIELDS(K_PVEC, g_objs.pv.p);
+	FIELDS(K_PVEC, g_objs.pv.n);
+	FIELDS(K_PVEC, g_objs.pv.type);
 	qsort(g_spans, (size_t)g_nspans, sizeof g_spans[0], span_cmp);
 	/* symbol 0 is NIL, the first symbol made; symbol 1 is ABSENT, never made, never given back */
 	BIT_SET(g_box[K_SYM].res, 1);
@@ -391,6 +395,8 @@ static void trace(L o)
 		for (i = 0; i < VEC_N(o); i++)
 			gc_mark(VEC_P(o)[i]);
 		break;
+	case K_PVEC: /* its elements are numbers, not handles: nothing to mark */
+		break;
 	case K_STRUCT:
 		gc_mark(STRUCT_TYPE(o));
 		for (i = 0; i < STRUCT_N(o); i++)
@@ -470,6 +476,9 @@ static void finalize(L o)
 	case K_VEC:
 		free(VEC_P(o));
 		break;
+	case K_PVEC:
+		free(PVEC_P(o));
+		break;
 	case K_STRUCT:
 		free(STRUCT_SLOTS(o));
 		break;
@@ -501,7 +510,7 @@ static size_t live_count(void)
 /* whether kind K's objects own memory that finalize gives back */
 static int owns_memory(int k)
 {
-	return k == K_STR || k == K_VEC || k == K_STRUCT || k == K_HASH || k == K_STREAM || k == K_SYM;
+	return k == K_STR || k == K_VEC || k == K_PVEC || k == K_STRUCT || k == K_HASH || k == K_STREAM || k == K_SYM;
 }
 
 static void gc_collect_inner(void)
@@ -698,6 +707,11 @@ L obj_new(int kind)
 	case K_PKG:
 		PKG_P(o) = NULL;
 		break;
+	case K_PVEC:
+		PVEC_P(o) = NULL;
+		PVEC_N(o) = 0;
+		PVEC_TYPE(o) = 0;
+		break;
 	default:
 		break;
 	}
@@ -871,6 +885,167 @@ L mk_vec(size_t n, L init)
 	for (i = 0; i < n; i++)
 		VEC_P(o)[i] = init;
 	return o;
+}
+
+/* ---- packed vectors (lisp.h) ------------------------------------------------ */
+
+size_t pv_size(int type)
+{
+	int bits = type < 0 ? -type : type;
+	if (type == PV_SINGLE)
+		return sizeof(float);
+	if (type == PV_DOUBLE)
+		return sizeof(double);
+	return bits <= 8 ? 1 : bits <= 16 ? 2 : bits <= 32 ? 4 : 8;
+}
+
+L mk_pvec(size_t n, int type)
+{
+	L o = new_obj(K_PVEC);
+	void *p = calloc(n ? n : 1, pv_size(type));
+	if (!p)
+		ctil_error(ABSENT, "no memory for a packed vector of %zu elements of %zu bytes", n, pv_size(type));
+	PVEC_P(o) = p;
+	PVEC_N(o) = n;
+	PVEC_TYPE(o) = (signed char)type;
+	return o;
+}
+
+int pv_parse_type(L spec)
+{
+	L n;
+	if (SYMBOLP(spec) && spec != NIL) {
+		if (!strcmp(SYM_NAME(spec), "SINGLE-FLOAT"))
+			return PV_SINGLE;
+		if (!strcmp(SYM_NAME(spec), "DOUBLE-FLOAT"))
+			return PV_DOUBLE;
+		return 0;
+	}
+	if (!CONSP(spec) || !SYMBOLP(CAR(spec)) || !CONSP(CDR(spec)) || CDR(CDR(spec)) != NIL)
+		return 0;
+	n = CAR(CDR(spec));
+	if (!IMMP(n) || ctil_imm_decode(n) < 1 || ctil_imm_decode(n) > 64)
+		return 0;
+	if (!strcmp(SYM_NAME(CAR(spec)), "UNSIGNED-BYTE"))
+		return (int)ctil_imm_decode(n);
+	if (!strcmp(SYM_NAME(CAR(spec)), "SIGNED-BYTE"))
+		return -(int)ctil_imm_decode(n);
+	return 0;
+}
+
+L pv_type_spec(int type)
+{
+	if (type == PV_SINGLE)
+		return intern("SINGLE-FLOAT");
+	if (type == PV_DOUBLE)
+		return intern("DOUBLE-FLOAT");
+	return list2(intern(type < 0 ? "SIGNED-BYTE" : "UNSIGNED-BYTE"), mk_int64(type < 0 ? -type : type));
+}
+
+int pv_fits(int type, L x)
+{
+	int bits = type < 0 ? -type : type;
+	iv v;
+	if (type == PV_SINGLE || type == PV_DOUBLE)
+		return KIND(x) == K_FLT && FLT_DBL(x) == (type == PV_DOUBLE);
+	if (IMMP(x)) { /* 0 to 2^31 - 1 */
+		int64_t w = ctil_imm_decode(x);
+		return type > 0 ? bits >= 32 || (w >> bits) == 0 : bits >= 33 || w < (INT64_C(1) << (bits - 1));
+	}
+	if (!INTP(x))
+		return 0;
+	v = INT_IV(x);
+	if (type > 0)
+		return !iv_negp(v) && iv_fits_u64(v) && (bits == 64 || (iv_lo(v) >> bits) == 0);
+	return iv_fits_i64(v) && (bits == 64 || (iv_to_i64(v) >= -(INT64_C(1) << (bits - 1)) &&
+						 iv_to_i64(v) < (INT64_C(1) << (bits - 1))));
+}
+
+L pv_ref(L v, size_t i)
+{
+	const void *p = PVEC_P(v);
+	int type = PVEC_TYPE(v), size;
+	switch (type) {
+	case PV_SINGLE:
+		return mk_flt((double)((const float *)p)[i], 0);
+	case PV_DOUBLE:
+		return mk_flt(((const double *)p)[i], 1);
+	default:
+		break;
+	}
+	size = (int)pv_size(type); /* negative: signed */
+	switch (type < 0 ? -size : size) {
+	case 1:
+		return mk_int64(((const uint8_t *)p)[i]);
+	case 2:
+		return mk_int64(((const uint16_t *)p)[i]);
+	case 4:
+		return mk_int64(((const uint32_t *)p)[i]);
+	case 8: {
+		uint64_t u = ((const uint64_t *)p)[i];
+		return u <= (uint64_t)INT64_MAX ? mk_int64((int64_t)u) : mk_int(iv_from_u64(u));
+	}
+	case -1:
+		return mk_int64(((const int8_t *)p)[i]);
+	case -2:
+		return mk_int64(((const int16_t *)p)[i]);
+	case -4:
+		return mk_int64(((const int32_t *)p)[i]);
+	default:
+		return mk_int64(((const int64_t *)p)[i]);
+	}
+}
+
+void pv_put(L v, size_t i, L x)
+{
+	void *p = PVEC_P(v);
+	int type = PVEC_TYPE(v);
+	uint64_t w;
+	if (type == PV_SINGLE) {
+		((float *)p)[i] = (float)FLT_V(x);
+		return;
+	}
+	if (type == PV_DOUBLE) {
+		((double *)p)[i] = FLT_V(x);
+		return;
+	}
+	w = IMMP(x) ? (uint64_t)ctil_imm_decode(x) : iv_lo(INT_IV(x)); /* the low bytes of the two's complement */
+	switch (pv_size(type)) {
+	case 1:
+		((uint8_t *)p)[i] = (uint8_t)w;
+		break;
+	case 2:
+		((uint16_t *)p)[i] = (uint16_t)w;
+		break;
+	case 4:
+		((uint32_t *)p)[i] = (uint32_t)w;
+		break;
+	default:
+		((uint64_t *)p)[i] = w;
+		break;
+	}
+}
+
+int pv_zero_at(L v, size_t i)
+{
+	size_t w = pv_size(PVEC_TYPE(v)), k;
+	const unsigned char *b = (const unsigned char *)PVEC_P(v) + i * w;
+	for (k = 0; k < w; k++)
+		if (b[k])
+			return 0;
+	return 1;
+}
+
+void arr_set(L v, size_t i, L x, L form)
+{
+	if (KIND(v) == K_VEC) {
+		VEC_P(v)[i] = x;
+		return;
+	}
+	if (!pv_fits(PVEC_TYPE(v), x))
+		ctil_error(form, "%s is not of type %s, the element type of the array", print_to_string(x, 1),
+			   print_to_string(pv_type_spec(PVEC_TYPE(v)), 1));
+	pv_put(v, i, x);
 }
 
 /* ---- symbols -------------------------------------------------------------- */

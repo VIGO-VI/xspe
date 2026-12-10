@@ -1,5 +1,8 @@
 # The recompiler
 
+What the recompiler assumes a guest does not do (code read and execute only, immutable read-only data, private
+leaf frames, intrusive vtables, cold exceptions, ...) is listed in [relaxations.md](relaxations.md).
+
 ## Index
 
 * [From plan to emitter](#from-plan-to-emitter)

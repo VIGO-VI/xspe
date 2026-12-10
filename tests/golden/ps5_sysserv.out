@@ -1,0 +1,56 @@
+running big app 1
+title of app 2 80A10003
+title 0
+  PPSA99999
+app id of that title 1
+app id of another FFFFFFFF
+category of app 2 8094000F
+category 0
+  is 0
+lnc big apps, not initialized 80940001
+lnc initialize 0
+big apps, capacity 4 80940005
+big apps 0
+  first, count 1
+  count 1
+launched user 0
+  is 1
+is that title launched 0
+  is 1
+is another launched 0
+  is 0
+ps button event 0
+  type and data AABBCCDD20000002
+  data 1122334455667788
+another event 80A10003
+browser, ftp 80A10008
+systemservice: no web browser for https://x
+browser, https 8002002D
+hevc init, null 80A10003
+hevc init 0
+  handle 1000
+mpeg2 init 0
+  handle 1004
+status 0
+  status, result 2
+send 8193 bytes 80C50001
+send 0
+try receive 80C50005
+set flags 6 0
+try get 2, clear 0
+  got 2
+try get all 0
+  got 4
+usb devices 0
+  count 0
+usb device 0 80F40004
+usb callback, event 3 80F40002
+usb callback 0
+remote play 0
+  is 0
+gpu load mode 1
+set it to 0 0
+gpu load mode 0
+free space 0
+  free 40000000
+  total 1000000000

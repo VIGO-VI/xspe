@@ -1,5 +1,5 @@
 ;;;; services.lisp - the system services a game initializes: app content, dialogs, system
-;;;; modules, the system service, the input method, the disc map, pads, audio out, signals,
+;;;; modules, notifications, the input method, the disc map, pads, audio out, signals,
 ;;;; exception handlers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
@@ -11,7 +11,7 @@
 ;;;; output call returns when its previous buffer has played) and plays
 ;;;; nothing yet. Names, NIDs, arguments, structures and error codes as
 ;;;; shadPS4's src/core/libraries (app_content, sysmodule,
-;;;; system/systemservice, ime, disc_map, pad, audio/audioout, ajm) declare them
+;;;; ime, disc_map, pad, audio/audioout, ajm) declare them
 ;;;; [SHADPS4]; signals as FreeBSD's (sys/signal.h).
 
 (in-package :sys.orbis)
@@ -103,73 +103,7 @@
 (defhle "libSceSysmodule" "sceSysmoduleUnloadModule" (id) 0)
 (defhle "libSceSysmodule" "sceSysmoduleIsLoaded" (id) 0)
 
-;;; ---- the system service ------------------------------------------------------------------------------
-
-;; SceSystemServiceStatus: event count, then flags (the system UI over the game, in the background, ...):
-;; all 0
-(defhle "libSceSystemService" "sceSystemServiceGetStatus" (out)
-  (dotimes (i 8) (mem-write 64 (+ out (* 8 i)) 0 :le))
-  (dotimes (i 9) (mem-write 64 (+ out 64 (* 8 i)) 0 :le))
-  0)
-;; SceSystemServiceDisplaySafeAreaInfo: the ratio (float) of the screen the game may use, then 128
-;; reserved bytes: the whole screen (1.0), as shadPS4's systemservice.cpp. Unity asks it every frame and
-;; reads its ratio whatever the call returned
-(defhle "libSceSystemService" "sceSystemServiceGetDisplaySafeAreaInfo" (info)
-  (if (= info 0)
-      #x80A10003                         ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER
-      (progn (guest-zero (wrap 32 info) 132)
-             (mem-write 32 info #x3F800000 :le)
-             0)))
-;; no system event (resume, on-screen keyboard closed, ...) ever comes
-(defhle "libSceSystemService" "sceSystemServiceReceiveEvent" (event)
-  (if (= event 0) #x80A10003 #x80A10004))   ; SCE_SYSTEM_SERVICE_ERROR_PARAMETER, _NO_EVENT
-(defhle "libSceSystemService" "sceSystemServiceHideSplashScreen" () 0)
-;; (bool *skip): whether the game may skip its notice screen; KytyPS5 answers its configuration
-;; [KYTYPS5]; here true, the notice taken as seen (*unverified* as the console's default; [ANYPS5] has
-;; false until sceSystemServiceSetNoticeScreenSkipFlag)
-(defconstant +ss-error-parameter+ #x80A10003)
-(declaim (type u8 *notice-skip*))
-(defparameter *notice-skip* 1)
-(defhle "libSceSystemService" "sceSystemServiceGetNoticeScreenSkipFlag" (out)
-  (if (= out 0) +ss-error-parameter+ (progn (mem-write 8 out *notice-skip*) 0)))
-(defhle "libSceSystemService" "sceSystemServiceSetNoticeScreenSkipFlag" () (setq *notice-skip* 1) 0)
-(defhle "libSceSystemService" "sceSystemServiceDisableNoticeScreenSkipFlagAutoSet" () 0)
-;; The rest of what a PS5 game asks of the system service, as [ANYPS5] core/libs/prx/
-;; libSceSystemService/Export.cpp and [KYTYPS5] src/libs/libSystemService.cpp answer it: an abnormal
-;; end reported (to nobody), the power tick (the screen never dims), the controller settings, a
-;; challenge activity, a tournament occurrence or another player's profile shown at once (no system UI
-;; to draw them: the game goes on). SceSystemServicePlayerDialogParam (64 bytes): its size (u64) at 0,
-;; the mode at 8, the user (-1: none) at 12, the target account (u64) at 16. The HDR tone-map
-;; luminance (three floats: the full frame's maximum, the maximum, the minimum) of an SDR display:
-;; 100, 100 and 0 nits
-(defhle "libSceSystemService" "sceSystemServiceReportAbnormalTermination" (info) 0)
-(defhle "libSceSystemService" "sceSystemServicePowerTick" () 0)
-(defhle "libSceSystemService" "sceSystemServiceShowControllerSettings" () 0)
-(defhle "libSceSystemService" "sceSystemServiceOpenChallengeActivity" () 0)
-(defhle "libSceSystemService" "sceSystemServiceOpenTournamentOccurrence" (param) 0)
-(defhle "libSceSystemService" "sceSystemServiceInitializePlayerDialogParam" (param)
-  (when (/= param 0)
-    (guest-zero (wrap 32 param) 64)
-    (mem-write 64 param 64 :le)
-    (mem-write 32 (+ param 12) #xFFFFFFFF :le))
-  0)
-(defhle "libSceSystemService" "sceSystemServiceLaunchPlayerDialog" (param)
-  (if (= param 0) +ss-error-parameter+ 0))
-(defhle "libSceSystemService" "sceSystemServiceGetHdrToneMapLuminance" (lum)
-  (if (= lum 0)
-      +ss-error-parameter+
-      (progn (mem-write 32 lum #x42C80000 :le) (mem-write 32 (+ lum 4) #x42C80000 :le)
-             (mem-write 32 (+ lum 8) 0 :le)
-             0)))
-;; (path argv): the program asks to be replaced by another one ("exit": none). Running another
-;; executable is not described: the run stops there, as the program's own end would
-(defhle "libSceSystemService" "sceSystemServiceLoadExec" (path argv)
-  (if (or (= path 0) (= (mem-read 8 path) 0))
-      +ss-error-parameter+
-      (progn (say 0 "systemservice: LoadExec " (text (wrap 32 path) (cstr-len (wrap 32 path) 1024))
-                  ": another program is not run, the run stops")
-             (setq *cpu-stopped* 1 *exit-code* 0)
-             0)))
+;;; ---- notifications --------------------------------------------------------------------------------
 
 ;; (device *request size blocking): a notification the system shows over the program, here said on
 ;; the log. The request's message is a C string at offset #x2D of the request (of #xC30 bytes) and the
@@ -180,16 +114,6 @@
   (when (and (/= req 0) (> size #x2D))
     (let ((msg (wrap 32 (+ req #x2D))))
       (say 0 "notification: " (text msg (cstr-len msg (wrap 32 (min 1023 (- size #x2E))))))))
-  0)
-(defhle "libSceSystemService" "sceSystemServiceDisableMusicPlayer" () 0)
-(defhle "libSceSystemService" "sceSystemServiceReenableMusicPlayer" () 0)
-;; parameters (OrbisSystemServiceParamId): language 1 (English, United States), date format 0, time
-;; format 0 (12 hours), time zone 0, summer time 0, game parental level 0, the enter button 1 (cross)
-(defhle "libSceSystemService" "sceSystemServiceParamGetInt" (id out)
-  (mem-write 32 out (case id (1 1) (1000 1) (t 0)) :le)
-  0)
-(defhle "libSceSystemService" "sceSystemServiceParamGetString" (id buf size)
-  (when (>= size 1) (mem-write 8 buf 0))
   0)
 
 ;;; ---- the input method (libSceIme): no USB keyboard attached ---------------------------------------

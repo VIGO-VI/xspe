@@ -19,6 +19,7 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/audiodec.lisp
     ${CMAKE_CURRENT_LIST_DIR}/vdec2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/savedata.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/sysserv.lisp
     ${CMAKE_CURRENT_LIST_DIR}/equeue.lisp
     ${CMAKE_CURRENT_LIST_DIR}/net.lisp
     ${CMAKE_CURRENT_LIST_DIR}/json.lisp

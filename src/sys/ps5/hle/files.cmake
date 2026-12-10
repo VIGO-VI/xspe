@@ -22,4 +22,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/kproc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/ksig.lisp
     ${CMAKE_CURRENT_LIST_DIR}/kpthr.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/ksync.lisp
     ${CMAKE_CURRENT_LIST_DIR}/dispatch.lisp)

@@ -49,6 +49,7 @@
   * [The Q35 PC (src/sys/q35, the i386 system level, src/dev/i8259 and the other PC devices)](#the-q35-pc-srcsysq35-the-i386-system-level-srcdevi8259-and-the-other-pc-devices)
   * [ACPI tables and AML (src/lib/acpi, tools/acpi)](#acpi-tables-and-aml-srclibacpi-toolsacpi)
   * [Microsoft Xbox (src/sys/xbox, src/lib/xdvdfs.lisp)](#microsoft-xbox-srcsysxbox-srclibxdvdfslisp)
+  * [Microsoft Xbox Series X|S (src/sys/xsx, tools/xgdkgen)](#microsoft-xbox-series-xs-srcsysxsx-toolsxgdkgen)
   * [Sega Mega Drive / Genesis (src/sys/md)](#sega-mega-drive--genesis-srcsysmd)
   * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
   * [Vintage PC sound (src/core/audfm.lisp, src/dev/isa, src/dev/opl, src/dev/sb16, src/dev/gus)](#vintage-pc-sound-srccoreaudfmlisp-srcdevisa-srcdevopl-srcdevsb16-srcdevgus)
@@ -4012,6 +4013,35 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (2022-03-22), read 2026-12-07: the retail disk's fixed layout, the config area at byte 0, 80000h bytes,
   the device object \Device\Harddisk0\Partition0, before the cache partitions 3, 4 and 5 and the
   partitions 2 and 1 (src/sys/xbox/kernel/io.lisp: Partition0 as the config area).
+
+### Microsoft Xbox Series X|S (src/sys/xsx, tools/xgdkgen)
+
+- **[MSX64ABI]** Microsoft. *x64 calling convention* and *x64 ABI conventions*, Microsoft Learn
+  (https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention, read 2026-12-10; a web page:
+  no revision is pinned). The arguments' four register slots RCX, RDX, R8, R9 or XMM0-XMM3 (one slot
+  for each position, whichever its class), the 32-byte home (shadow) space the caller allocates
+  above the return address, the 5th and later arguments above it, the result in RAX or XMM0, a struct
+  of 1, 2, 4 or 8 bytes by value and a larger one by the address of a copy, a larger result through
+  a hidden first argument (src/core/hook.lisp's :win64). *(unverified: from memory, not read again
+  for this entry.)*
+- **[PECOFF]** Microsoft. *PE Format* (the Microsoft Portable Executable and Common Object File
+  Format specification), Microsoft Learn (https://learn.microsoft.com/en-us/windows/win32/debug/pe-format),
+  revision 11 of the former PDF numbering, read as the web page *(unverified: from memory, the
+  revision not checked)*. The MS-DOS stub's e_lfanew at 3Ch, the "PE\0\0" signature, the COFF file
+  header, the PE32+ optional header (magic 20Bh) and its 16 data directories, the section table, the
+  import directory and its lookup tables (bit 63 an ordinal), the delay-load directory, the base
+  relocation blocks (IMAGE_REL_BASED_DIR64 10, HIGHLOW 3, ABSOLUTE 0), the TLS directory, the
+  exception directory (.pdata: RUNTIME_FUNCTION records of 12 bytes) (src/sys/xsx/pe.lisp).
+- **[BLACKWALL]** Blackwall (blackwall-core), a native x64 title runner for Gen9 (GDK) titles, commit
+  `776d652` (2026-12-09), GPL-3.0-or-later; its base comes from Freminet/ScarlettX under a specific
+  permission (its docs/PROVENANCE.md). Read for FACTS AND DOCUMENTED SIGNATURES only: no code is
+  copied or translated. The console's DLLs and their exports (the shims' CMake targets and OUTPUT_NAME,
+  the `.def` files of src/shims, the `BLACKWALL_*_API` declarations of include/blackwall/*/*_abi.h,
+  the kernel32 and ucrtbase names of src/runtime/hle_api.cpp), read by tools/xgdkgen into
+  src/sys/xsx/gen/exports.lisp; the API-set names and their host DLLs (src/loader/api_set.cpp); the
+  HRESULT values and the XGameRuntime, XTaskQueue, XAsync and XMem structures, constants and
+  results (xgameruntime_abi.h); the memory model (docs/XMEM_MAPPING.md: 4 KiB, 64 KiB, 2 MiB and
+  4 MiB pages, 64 KiB physical frames, aliasing) (src/sys/xsx/hle).
 
 ### Sega Mega Drive / Genesis (src/sys/md)
 

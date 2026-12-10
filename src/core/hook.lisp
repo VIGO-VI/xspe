@@ -44,6 +44,16 @@
 ;;;;   :aapcs32  (:r N), (:rr N) (RN and RN+1, low first), (:s N), (:d N),
 ;;;;             (:stack OFFSET) ([AAPCS32] 6.1.2, the VFP variant, back-filled
 ;;;;             singles; a variadic call passes floats as integers; the Vita)
+;;;;   :win64    (:gpr N) the Nth of RCX RDX R8 R9, (:xmm N) XMM0-XMM3, (:stack
+;;;;             N) the Nth eightbyte above the return address: one slot for
+;;;;             each position, whichever its class, so argument I (from 0) is
+;;;;             (:gpr I) or (:xmm I) for I < 4, else (:stack I), the 32-byte
+;;;;             home (shadow) space the caller leaves holding slots 0-3; the
+;;;;             result in RAX (:gpr 0) or XMM0 ([MSX64ABI]; the Xbox Series
+;;;;             X|S). A struct of 1, 2, 4 or 8 bytes goes by value in its
+;;;;             slot as an integer of its size, a larger one by its address
+;;;;             (:addr); a variadic call's float also goes in the integer
+;;;;             register of its slot, which the hook does not read yet
 ;;;;
 ;;;; A typed argument is read as its type says (HOOK-NARROW): a uN
 ;;;; zero-extended from its N bits, an iN sign-extended, a bool 0 or 1.
@@ -256,18 +266,26 @@
                    (t (on-stack ty)))))
          args))))
 
+  (defun hook-layout-win64 (args)
+    ;; one slot for each position: the first four in registers of their class, the rest above the home space
+    (loop for a in args for i from 0
+          collect (cond ((>= i 4) (list :stack i))
+                        ((hook-float-p (second a)) (list :xmm i))
+                        (t (list :gpr i)))))
+
   (defun hook-layout (abi args &optional variadic)
     "the place of each of ARGS ((NAME TYPE) ...) in ABI's call"
     (ecase abi
       (:aapcs64 (hook-layout-aapcs64 args))
       (:sysv64 (hook-layout-sysv64 args))
+      (:win64 (hook-layout-win64 args))
       (:aapcs32 (hook-layout-aapcs32 args variadic))))
 
   (defun hook-ret-place (abi ret &optional variadic)
     "the place of a result of type RET in ABI's call, NIL for :void"
     (cond ((eq ret :void) nil)
           ((eq abi :aapcs64) (if (hook-float-p ret) '(:v 0) '(:x 0)))
-          ((eq abi :sysv64) (if (hook-float-p ret) '(:xmm 0) '(:gpr 0)))
+          ((member abi '(:sysv64 :win64)) (if (hook-float-p ret) '(:xmm 0) '(:gpr 0)))
           ((eq abi :aapcs32) (cond ((and (hook-float-p ret) (not variadic)) (if (eq ret :f32) '(:s 0) '(:d 0)))
                                    ((member ret '(:u64 :i64)) '(:rr 0))
                                    (t '(:r 0))))

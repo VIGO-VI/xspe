@@ -128,18 +128,59 @@
         (pm4-reg lvp #x2E00) (arg 3) (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
   (pm4-event lvp +pm4-event-dispatch+))
 ;; base index (1: the draw/dispatch indirect arguments), address lo, hi [SHADPS4] (pm4_cmds.h
-;; PM4CmdSetBase, liverpool.cpp SetBase)
+;; PM4CmdSetBase, liverpool.cpp SetBase); the header's shader type (bit 1) says whose: the dispatches'
+;; (1, compute) or the draws' (0) (KytyPS5's src/graphics/guest_gpu/command_processor/pm4Handlers.cpp,
+;; CpOpSetBase [KYTYPS5])
 (defpm4 set-base #x11
   (when (= (ldb (byte 4 0) (arg 0)) 1)
-    (setf (lvp-indirect-base lvp) (addr64 (arg 1) (logand (arg 2) #xFFFF)))))
-;; data offset (bytes from SET_BASE's address: x, y, z dwords there), initiator
-;; [SHADPS4] (pm4_cmds.h PM4CmdDispatchIndirect)
+    (let ((base (addr64 (arg 1) (logand (arg 2) #xFFFF))))
+      (if (logbitp 1 (mem-read 32 (wrap 32 (- a 4)) :le))
+          (setf (lvp-indirect-base lvp) base)
+          (setf (lvp-draw-indirect-base lvp) base)))))
+;; a graphics queue's: data offset (bytes from SET_BASE's address: x, y, z dwords there), initiator
+;; [SHADPS4] (pm4_cmds.h PM4CmdDispatchIndirect); a compute queue's (3 dwords): the arguments' address
+;; lo, hi, the initiator (KytyPS5's pm4Handlers.cpp, CpOpDispatchIndirect [KYTYPS5])
 (defpm4 dispatch-indirect #x16
-  (let ((at (wrap 32 (+ (lvp-indirect-base lvp) (arg 0)))))
+  (let ((at (if (= n 3) (addr64 (arg 0) (arg 1)) (wrap 32 (+ (lvp-indirect-base lvp) (arg 0))))))
     (setf (lvp-dispatch-x lvp) (mem-read 32 at :le) (lvp-dispatch-y lvp) (mem-read 32 (+ at 4) :le)
-          (lvp-dispatch-z lvp) (mem-read 32 (+ at 8) :le) (pm4-reg lvp #x2E00) (arg 1)
+          (lvp-dispatch-z lvp) (mem-read 32 (+ at 8) :le) (pm4-reg lvp #x2E00) (arg (- n 1))
           (lvp-dispatches lvp) (+ (lvp-dispatches lvp) 1))
     (pm4-event lvp +pm4-event-dispatch+)))
+
+;; DRAW_INDIRECT (#x24) and DRAW_INDEX_INDIRECT (#x25): data offset (bytes from the draws' SET_BASE
+;; address), the base vertex's user-data register (SH offset, 15:0) and for an indexed draw with dword
+;; 2's bit 28 the first index's (31:16), the start instance's (dword 2, 15:0), the initiator. The
+;; arguments there: vertex count, instance count, first vertex, first instance; or index count,
+;; instance count, first index, base vertex, first instance ([SHADPS4] pm4_cmds.h PM4CmdDrawIndirect,
+;; DrawIndirectArgs, DrawIndexedIndirectArgs; KytyPS5's CpOpDrawIndirect [KYTYPS5]). The command
+;; processor writes the base vertex (an indexed draw's, a draw's first vertex), the first index and the
+;; first instance into their registers, register #x280 none (KytyPS5's SH_NOP), then draws with the
+;; arguments' instance count. A first vertex is only in its register (DRAW-FIRST is an index's)
+(defconstant +sh-none+ #x280)
+
+(defun draw-indirect-reg (lvp loc v)
+  (declare (type lvp lvp) (type u32 loc v))
+  (unless (or (= loc +sh-none+) (= loc 0)) (setf (pm4-reg lvp (+ +reg-sh+ loc)) v))
+  nil)
+
+(defun draw-indirect (lvp a indexed)
+  (declare (type lvp lvp) (type u32 a) (type u1 indexed))
+  (let* ((at (wrap 32 (+ (lvp-draw-indirect-base lvp) (mem-read 32 a :le))))
+         (w1 (mem-read 32 (wrap 32 (+ a 4)) :le)) (w2 (mem-read 32 (wrap 32 (+ a 8)) :le))
+         (count (mem-read 32 at :le)) (inst (mem-read 32 (wrap 32 (+ at 4)) :le))
+         (fst (mem-read 32 (wrap 32 (+ at 8)) :le))
+         (vtx (if (= indexed 1) (mem-read 32 (wrap 32 (+ at 12)) :le) fst))
+         (start-inst (mem-read 32 (wrap 32 (+ at (if (= indexed 1) 16 12))) :le))
+         (saved (lvp-instances lvp)))
+    (draw-indirect-reg lvp (logand w1 #xFFFF) vtx)
+    (draw-indirect-reg lvp (logand w2 #xFFFF) start-inst)
+    (when (and (= indexed 1) (logbitp 28 w2)) (draw-indirect-reg lvp (ldb (byte 16 16) w1) fst))
+    (setf (lvp-instances lvp) (max 1 inst))
+    (unless (= inst 0) (draw lvp count indexed (if (= indexed 1) fst 0)))
+    (setf (lvp-instances lvp) saved))
+  nil)
+(defpm4 draw-indirect #x24 (draw-indirect lvp a 0))
+(defpm4 draw-index-indirect #x25 (draw-indirect lvp a 1))
 
 ;;; ---- memory and synchronisation -------------------------------------------------------------
 
@@ -190,18 +231,44 @@
 
 (defpm4 event-write #x46 (setf (lvp-event-count lvp) (+ (lvp-event-count lvp) 1)))
 
-;; control (dst_sel [21:20], src_sel [30:29]: 2 the data dword), src lo or data, src hi, dst lo, dst hi,
-;; command (byte count [20:0])
+;; control (dst_sel [21:20], src_sel [30:29]: 0 and 3 an address, 1 GDS, 2 the data dword; dst_sel 2
+;; nowhere, a prefetch of the source), src lo or data, src hi, dst lo, dst hi, command (byte count
+;; [25:0] on gfx9 and later, [20:0] before; the register space SAS [26] and DAS [27]: Mesa's
+;; gfx103.json CP_DMA_ME_COMMAND [MESAREGS]). A register's or GDS's end is refused (counted, said)
 (defpm4 dma-data #x50
-  (let* ((c (arg 0)) (src (ldb (byte 2 29) c)) (dst (ldb (byte 2 20) c))
-         (count (ldb (byte 21 0) (arg 5))) (to (addr64 (arg 3) (arg 4))))
-    (when (or (= dst 0) (= dst 3))
-      (cond ((= src 2)
-             (say 2 "pm4: fill " (hex to 8) " bytes " (udec count) " with " (hex (arg 1) 8))
-             (pm4-meta-cleared lvp to)
-             (loop for i from 0 below (floor count 4) do (gpu-write (wrap 32 (+ to (* 4 i))) (arg 1) 4)))
-            ((or (= src 0) (= src 3))
-             (guest-move to (addr64 (arg 1) (arg 2)) count))))))
+  (let* ((c (arg 0)) (cmd (arg 5)) (src (ldb (byte 2 29) c)) (dst (ldb (byte 2 20) c))
+         (count (ldb (byte 26 0) cmd)) (to (addr64 (arg 3) (arg 4))))
+    (cond ((and (= dst 2) (= src 3)) nil)
+          ((or (= dst 1) (= dst 2) (= src 1) (logtest cmd #x0C000000))
+           (setf (lvp-refused lvp) (+ (lvp-refused lvp) 1))
+           (say 2 "pm4: dma_data of src " (udec src) " dst " (udec dst) " command " (hex cmd 8) " refused"))
+          ((= src 2)
+           (say 2 "pm4: fill " (hex to 8) " bytes " (udec count) " with " (hex (arg 1) 8))
+           (pm4-meta-cleared lvp to)
+           (loop for i from 0 below (floor count 4) do (gpu-write (wrap 32 (+ to (* 4 i))) (arg 1) 4)))
+          (t (guest-move to (addr64 (arg 1) (arg 2)) count)))))
+
+;; COPY_DATA (#x40): control (src_sel [3:0]: 0 a register, 1 and 2 memory, 3 GDS, 4 a counter, 5 the
+;; immediate, 9 the timestamp; dst_sel [11:8]: 0 a register, 1, 2, 5 memory, 3 GDS; 64 bits [16]),
+;; source (address, register or immediate) lo, hi, destination lo, hi (Mesa's sid.h [MESAPKT3]). A
+;; counter (4) and the timestamp are the GPU's clock, as the PS5's libSceAgc reads its reference clock
+;; by the counter (KytyPS5's CpOpCopyData [KYTYPS5]). GDS is refused (counted, said)
+(defpm4 copy-data #x40
+  (let* ((c (arg 0)) (src (ldb (byte 4 0) c)) (dst (ldb (byte 4 8) c)) (bytes (if (logbitp 16 c) 8 4))
+         (from (addr64 (arg 1) (arg 2))) (to (addr64 (arg 3) (arg 4))))
+    (if (or (= (case src ((0 1 2 4 5 9) 1) (otherwise 0)) 0) (= (case dst ((0 1 2 5) 1) (otherwise 0)) 0))
+        (progn (setf (lvp-refused lvp) (+ (lvp-refused lvp) 1))
+               (say 2 "pm4: copy_data of src " (udec src) " dst " (udec dst) " refused"))
+        (let ((v (case src
+                   (0 (logior (pm4-reg lvp (logand (arg 1) #xFFFF))
+                              (if (= bytes 8) (ash (pm4-reg lvp (logand (+ (arg 1) 1) #xFFFF)) 32) 0)))
+                   ((1 2) (if (= bytes 8) (mem-read 64 from :le) (mem-read 32 from :le)))
+                   (5 (logior (arg 1) (if (= bytes 8) (ash (arg 2) 32) 0)))
+                   (otherwise (lvp-clock lvp)))))
+          (if (= dst 0)
+              (progn (setf (pm4-reg lvp (logand (arg 3) #xFFFF)) (wrap 32 v))
+                     (when (= bytes 8) (setf (pm4-reg lvp (logand (+ (arg 3) 1) #xFFFF)) (wrap 32 (ash v -32)))))
+              (gpu-write to v bytes))))))
 
 (defpm4 acquire-mem #x58)
 (defpm4 surface-sync #x43)

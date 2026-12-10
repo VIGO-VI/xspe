@@ -5818,6 +5818,14 @@ code is never translated or copied. Cite the file and the commit.
   the system service's calls (`libSceSystemService`), the message and web
   browser dialogs' statuses and results (`libSceMsgDialog.native`,
   `libSceWebBrowserDialog`), each its `Export.cpp`.
+  At commit `4c882c3a942a3dabbae1870bf67145efe9734c2b` (2026-12-08):
+  libSceAgc's sceAgcInit and its two context-state places
+  (`core/libs/prx/libSceAgc/DcbState/src/Init.cpp`,
+  `Command/src/RegisterDefaults.cpp`, `tests/Commands.cpp`), the compute
+  queue's wait until safe for rendering (`Acb/src/Control.cpp`),
+  libSceAgcDriver's AGR submission (`libSceAgcDriver/Submit/src/Dcb.cpp`)
+  and its resource registry's result (`Resource/src/Registration.cpp`)
+  (src/sys/ps5/hle/agc.lisp, agcacb.lisp, agcdcb.lisp).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -5868,6 +5876,16 @@ code is never translated or copied. Cite the file and the commit.
   (SHA-256 `26b7e8e8c314d9e87aac7b7a4949a385f37a804c242c9f83ed24fe1ca9fbcb32`),
   line 350: packed only on gfx11 and later (and MI200 compute-only parts).
   src/isel/rdnavk.lisp's compute dispatches, src/isa/pm4/packet.lisp.
+- **[MESAPKT3]** Mesa 27.0.0-devel, commit
+  `ddccd84425715d8b60525627bcd526800b863235` (2026-11-20), MIT:
+  `src/amd/common/sid.h` (SHA-256
+  `f94279e574ce92cbcfff628a6f20e004870dd21f7dcecf3b1d291fd5f454c427`),
+  PKT3_COPY_DATA's selectors (COPY_DATA_SRC_SEL, _DST_SEL, the register,
+  memory, GDS, perf, immediate and timestamp values, COUNT_SEL [16]);
+  `src/amd/registers/pkt3.json` (SHA-256
+  `af35bfe7b665dbe5794416602c2ad03bfb9417f080b0d99e7aa094b2519f365d`),
+  INDIRECT_BUFFER's IB_CONTROL (IB_SIZE [19:0], CHAIN [20], VALID [23]) and
+  DMA_DATA's first word and selectors. src/isa/pm4/packet.lisp, run.lisp.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,
@@ -5903,6 +5921,15 @@ code is never translated or copied. Cite the file and the commit.
   structures, limits and checks (`src/libs/libSaveData.cpp`); the output
   status, output modes and buffer attribute change
   (`src/graphics/presentation/videoOut.cpp`).
+  Also libSceAgc's DCB and ACB packet writers, their sizes and patches, the
+  fused shader halves and the shader registers they touch (`src/libs/agc.cpp`,
+  `src/graphics/guest_gpu/pm4.h`), libScePsml's MFSR structures, sizes and
+  error codes (`src/libs/libPsml.cpp`, `src/graphics/guest_gpu/pssr.h`)
+  (src/sys/ps5/hle/agc.lisp, agcdcb.lisp, agcacb.lisp, psml.lisp), and the
+  command processor's SET_BASE by shader type, the compute queue's
+  DISPATCH_INDIRECT, the indirect draws' registers and COPY_DATA's reference
+  clock (`src/graphics/guest_gpu/command_processor/pm4Handlers.cpp`)
+  (src/isa/pm4/packet.lisp).
 - **[RPCS3]** The RPCS3 project, https://github.com/RPCS3/rpcs3, commit
   `4421bdee3e4584e51d389183eb236b8090a1bcdf` (2026-11-29), GPL-2.0-only.
   Used for: the PS3 key tables (src/sys/ps3/loader/keys.lisp), the disc

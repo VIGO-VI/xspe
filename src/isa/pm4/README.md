@@ -25,11 +25,17 @@ type 0 (register runs), type 2 (filler), type 3 packets. Run: NOP (the
 one-dword form too), SET_CONFIG/CONTEXT/SH/UCONFIG_REG, CLEAR_STATE,
 CONTEXT_CONTROL, INDEX_BASE, INDEX_BUFFER_SIZE, INDEX_TYPE,
 NUM_INSTANCES, DRAW_INDEX_2, DRAW_INDEX_OFFSET_2, DRAW_INDEX_AUTO,
-DISPATCH_DIRECT, WRITE_DATA (registers, memory), WAIT_REG_MEM, EVENT_WRITE,
-EVENT_WRITE_EOP, EVENT_WRITE_EOS, RELEASE_MEM, DMA_DATA (fill, copy),
-ACQUIRE_MEM, SURFACE_SYNC, PFP_SYNC_ME, INDIRECT_BUFFER (a stack of 4;
-INDIRECT_BUFFER_CONST, the constant engine's, is skipped). Any other
-opcode is counted (`lvp-unknown`) and skipped.
+DRAW_INDIRECT, DRAW_INDEX_INDIRECT, SET_BASE (the draws' and the
+dispatches' arguments), DISPATCH_DIRECT, DISPATCH_INDIRECT (from the
+base, or a compute queue's from an address), WRITE_DATA (registers,
+memory), COPY_DATA (registers, memory, immediates, the clock), WAIT_REG_MEM,
+EVENT_WRITE, EVENT_WRITE_EOP, EVENT_WRITE_EOS, RELEASE_MEM, DMA_DATA (fill,
+copy), ACQUIRE_MEM, SURFACE_SYNC, PFP_SYNC_ME, INDIRECT_BUFFER (called, a
+stack of 4, or chained; INDIRECT_BUFFER_CONST, the constant engine's, is
+skipped). Any other opcode is counted (`lvp-unknown`) and skipped; a form
+of a known one the processor does not run (GDS, a register space in
+DMA_DATA, the 14-dword INDIRECT_BUFFER) is counted (`lvp-refused`) and
+skipped.
 
 * **Synchronous.** A submission runs to its end before the call that
   submitted it returns, so a WAIT_REG_MEM whose condition does not hold

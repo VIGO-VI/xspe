@@ -488,7 +488,24 @@
 (defparameter *rec-kn* 1 "a bit for each GPR whose value is known at this point of the block")
 
 (defmacro define-mips-fold (&key (isa '(rec-mips-isa)) (prefix 'rec))
-  (let ((isa (eval isa)) (cases nil))
+  (let ((isa (eval isa)) (cases nil) (jumps nil))
+    ;; the jumps taken always: their target from the known GPRs (REC-FOLD-JUMP)
+    (dolist (i (isa-insn-list isa))
+      (let ((e (isel::mips-jump-target i)))
+        (when e
+          (let ((regs nil)
+                (fields (mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) insn))) (insn-fields i))))
+            (labels ((sub (x) (cond ((and (consp x) (eq (car x) :reg)) (pushnew (second x) regs) `(aref *rec-kv* ,(second x)))
+                                    ((equal x '(isa.mips:mips-pc cpu)) 'pc)
+                                    ((equal x '(isa.mips:mips-npc cpu)) 'npc)
+                                    ((consp x) (cons (sub (car x)) (sub (cdr x))))
+                                    (t x))))
+              (let ((v (sub e)))
+                (push `(,(insn-index i)
+                        (let ,fields
+                          (declare (ignorable ,@(mapcar #'first fields)))
+                          (if (and ,@(mapcar (lambda (r) `(logbitp ,r *rec-kn*)) regs)) (wrap 32 ,v) +rec-no-jump+)))
+                      jumps)))))))
     (dolist (i (isa-insn-list isa))
       (let ((fields (mapcar (lambda (f) `(,(first f) (ldb (byte ,(third f) ,(second f)) insn))) (insn-fields i))))
         (multiple-value-bind (dest e traps ok) (isel::mips-guest-raw i)
@@ -518,7 +535,14 @@
                                       (declare (ignorable ,@(mapcar #'first fields)))
                                       ,@(mapcar (lambda (g) `(setq *rec-kn* (logand *rec-kn* (lognot (ash 1 ,g))))) gprs)))
                                   cases))))))))
-    `(defun ,(mips-rec-name prefix "FOLD") (insn)
+    `(progn
+     (defun ,(mips-rec-name prefix "FOLD-JUMP") (insn pc)
+       "the target of INSN at PC, a jump taken always, where the fold knows the GPRs it reads; +REC-NO-JUMP+ else"
+       (declare (type u32 insn pc) (ignorable pc))
+       (let ((npc (wrap 32 (+ pc 4))))
+         (declare (type u32 npc) (ignorable npc))
+         (the u64 (case (,(mips-decoder isa) insn) ,@(sort jumps #'< :key #'car) (t +rec-no-jump+)))))
+     (defun ,(mips-rec-name prefix "FOLD") (insn)
        "the known GPRs after INSN (above)"
        (declare (type u32 insn))
        (case (,(mips-decoder isa) insn)
@@ -527,7 +551,9 @@
        ;; r0
        (setf (aref *rec-kv* 0) 0)
        (setq *rec-kn* (logior *rec-kn* 1))
-       nil)))
+       nil))))
+
+(defconstant +rec-no-jump+ #xFFFFFFFFFFFFFFFF "REC-FOLD-JUMP's word for a target not known")
 
 (define-mips-fold)
 
@@ -576,6 +602,89 @@
   nil)
 
 
+;;; Syscall-like hooks (src/core/hook.lisp, "Addresses"; docs/rec.md, "Solver strategies"): the
+;;; machine's declarations name entries, each an address and a selector register (the PS1 BIOS's
+;;; A0h/B0h/C0h and t1). A block whose jump (taken always) goes to an entry, its target known to the
+;;; fold (a J's, or a JR's register), and whose selector the fold knows after the jump's slot (the
+;;; number loaded before the jump or in its slot) binds the call to the one hook (entry, number) with
+;;; no dispatch on the selector at run time; a selector not known: the entry's dispatch. The entries
+;;; come from the build's ABI's declarations (HOOK-SYSCALL-ENTRIES), loaded before this file; none,
+;;; none bound. Counted here; the bound call's host code is the next step (docs/todo.md).
+(defmacro define-rec-syscalls ()
+  (let* ((abi (abi-of-build))
+         (es (and abi (hook-syscall-entries (intern (symbol-name abi) :keyword)))))
+    `(progn
+       (defun rec-syscall-any () "1 when the build declares a syscall-like entry" ,(if es 1 0))
+       (defun rec-syscall-entry (target)
+         "the index of the syscall-like entry at TARGET, 255 for none"
+         (declare (type u64 target))
+         (cond ,@(loop for (at nil) in es for i from 0 collect `((= target ,(wrap 32 at)) ,i)) (t 255)))
+       (defun rec-syscall-reg (i)
+         (declare (type u32 i) (ignorable i))
+         (case i ,@(loop for (nil reg) in es for i from 0 collect `(,i ,(abi-reg-number abi reg))) (t 0)))
+       (defun rec-syscall-mask (i)
+         (declare (type u32 i) (ignorable i))
+         (case i ,@(loop for (nil nil m) in es for i from 0 collect `(,i ,(wrap 32 m))) (t 0))))))
+
+(define-rec-syscalls)
+
+(declaim (type u64 *rec-sys-bound* *rec-sys-dispatched* *rec-sys-value*) (type u32 *rec-sys-entry* *rec-sys-state*))
+(defparameter *rec-sys-bound* 0 "syscall-like call sites whose selector was known: bound to their hook")
+(defparameter *rec-sys-dispatched* 0 "those whose selector was not: the entry's dispatch")
+(defparameter *rec-sys-entry* 255 "the block's jump's entry (REC-SYSCALL-ENTRY), 255 none")
+(defparameter *rec-sys-state* 0 "0 no jump to an entry yet, 1 its slot next, 2 judged")
+(defparameter *rec-sys-value* 0 "the selector's value at the last bound site")
+
+(defun rec-syscall-judge ()
+  "the block's syscall-like site: bound where the fold knows the selector"
+  (let ((r (rec-syscall-reg *rec-sys-entry*)))
+    (if (logbitp r *rec-kn*)
+        (setq *rec-sys-bound* (+ *rec-sys-bound* 1)
+              *rec-sys-value* (logand (aref *rec-kv* r) (rec-syscall-mask *rec-sys-entry*)))
+        (setq *rec-sys-dispatched* (+ *rec-sys-dispatched* 1)))
+    (setq *rec-sys-state* 2))
+  nil)
+
+(defun rec-syscall-before (insn pc)
+  "before the fold takes INSN at PC (the first pass): a jump to an entry starts the site, its slot judges it"
+  (declare (type u32 insn pc))
+  (cond ((= *rec-sys-state* 1) (setq *rec-sys-state* 3))
+        ((= *rec-sys-state* 0)
+         (let ((e (rec-syscall-entry (rec-fold-jump insn pc))))
+           (unless (= e 255) (setq *rec-sys-entry* e *rec-sys-state* 1)))))
+  nil)
+
+(defun rec-syscall-after ()
+  "after the fold took an instruction: the slot's done, the site judged"
+  (when (= *rec-sys-state* 3) (rec-syscall-judge))
+  nil)
+
+(defun rec-syscall-end (n)
+  "the block of N instructions ends: a site whose slot is not in it is judged by what the fold knows; a
+   block that ends before a jump it does not hold (a register jump: the interpreter's) has the jump and its
+   slot folded after it, as they run next"
+  (declare (type u32 n))
+  (cond ((= *rec-sys-state* 1) (rec-syscall-judge))
+        ((and (= *rec-sys-state* 0) (> n 0) (= (rec-syscall-any) 1))
+         (let* ((pc (wrap 32 (+ *rec-insn-pc* (rec-insn-bytes (rec-fetch *rec-insn-pc*)))))
+                (insn (rec-fetch pc))
+                (e (rec-syscall-entry (rec-fold-jump insn pc))))
+           (declare (type u32 pc insn) (type u8 e))
+           (unless (= e 255)
+             (setq *rec-sys-entry* e)
+             (rec-fold insn)
+             (rec-fold (rec-fetch (wrap 32 (+ pc (rec-insn-bytes insn)))))
+             (rec-syscall-judge)))))
+  nil)
+
+(defun rec-syscall-summary ()
+  "the syscall-like call sites' counts, for a machine summary (nothing when the build declares no entry)"
+  (when (> (+ *rec-sys-bound* *rec-sys-dispatched*) 0)
+    (host-write-string "; syscall-like sites: ") (host-write-udec *rec-sys-bound*)
+    (host-write-string " bound statically, ") (host-write-udec *rec-sys-dispatched*)
+    (host-write-string " dispatched"))
+  nil)
+
 ;;; ---- the state --------------------------------------------------------------------------------
 
 ;; a guest GPR's offset: on IA-32, whose map holds a register as two halves
@@ -608,7 +717,7 @@
 (defun rec-insn-bytes (insn) (declare (type u32 insn) (ignore insn)) 4)
 (defun rec-insn-done (insn fallback) (declare (type u32 insn) (type u8 fallback) (ignore insn fallback)) nil)
 (defun rec-block-end-sync (at) (declare (type u64 at) (ignore at)) nil)
-(defun rec-block-counted (n) (declare (type u32 n)) (rec-call-decide) n)
+(defun rec-block-counted (n) (declare (type u32 n)) (rec-call-decide) (rec-syscall-end n) n)
 
 ;;; ---- the load delay ---------------------------------------------------------------------------------
 
@@ -719,7 +828,7 @@
              (setq *rec-br* 0 *rec-br-slot* 0 *rec-ld* 0 *rec-load-mask* 0)
              ,@(when cpu '((rec-stack-begin)))
              ;; the fold (DEFINE-MIPS-FOLD) and the call's record start again (the first pass's)
-             ,@(when cpu '((setq *rec-kn* 1 *rec-cnt-state* 0 *rec-cnt-slot-native* 0)))
+             ,@(when cpu '((setq *rec-kn* 1 *rec-cnt-state* 0 *rec-cnt-slot-native* 0 *rec-sys-state* 0)))
              nil)
 
            (defun ,(n "DELAY-BRANCH-P") (at insn)
@@ -745,7 +854,9 @@
                           (setq *rec-cnt-slot-native* (if (,native insn nil) 1 0) *rec-cnt-state* 2))
                          ((and (= *rec-cnt-state* 0) (/= (,kind insn) 0))
                           (setq *rec-cnt-br-pc* (wrap 32 *rec-insn-pc*) *rec-cnt-br-insn* insn *rec-cnt-state* 1)))
-                   (,(n "FOLD") insn)))
+                   (rec-syscall-before insn (wrap 32 *rec-insn-pc*))
+                   (,(n "FOLD") insn)
+                   (rec-syscall-after)))
              (let ((native (cond ((/= (,kind insn) 0) (,bcond insn nil) (rec-need-temps 1) t)
                                  ;; the value's plans counted too: the temporaries they hold decide the registers
                                  ;; the block saves

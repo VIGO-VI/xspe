@@ -412,5 +412,6 @@
           (host-write-string ", stores ") (host-write-udec *rec-sp-stores*)
           (host-write-string " direct, ") (host-write-udec *rec-sp-generic*)
           (host-write-string " generic; sp ranges changed ") (host-write-udec *rec-sp-switches*)))
+  (rec-syscall-summary)
   (host-newline)
   nil)

@@ -1504,6 +1504,33 @@ thin glue, and the table says so ("glue").
 high halves, the GBA's and the DS's board steps, the GameCube's BAT view: each is the machine's rule, and the
 strategy above it takes it as a predicate or a table, not as a branch on the machine.
 
+### Syscall-like hooks
+
+A syscall-like hook (src/core/hook.lisp, "Addresses") is one entry serving many functions: an address, or a
+trap/syscall instruction there, plus a selector the declaration names, a register or the instruction's own
+immediate. The facts are each platform's declarations: the PS1 BIOS's A0h/B0h/C0h with the number in t1 (R9,
+masked to 8 bits; src/sys/ps1/bios/decl.lisp); the same notion covers the Switch's `svc #imm`, the PS3's `sc`
+(r11), the PS4's and PS5's `syscall` (RAX) and the Xbox's kernel ordinals once those platforms declare them.
+Core keeps them keyed by (entry, value): `HOOK-SYSCALLS` gives an entry's functions (the platform's run-time
+dispatch is generated from it, the PS1's CALL-A/-B/-C), `HOOK-SYSCALL-BIND` the one hook for a value,
+`HOOK-SYSCALL-ENTRIES` the entries with a register selector.
+
+The strategy: a block whose jump (taken always) goes to an entry, its target known to the fold (`REC-FOLD-JUMP`:
+a J's static target or a JR's register the block loaded, from the jump's semantics), and whose selector the fold
+knows after the jump's slot (`li t1,N` before the jump or in its slot) binds the call to the hook (entry, N)
+statically: no dispatch on the selector at run time. Where the selector is not known, the entry's dispatch runs.
+The entries come from the build's ABI's declarations (`DEFINE-REC-SYSCALLS`, src/rec/mips.lisp), so the shared
+code has no per-console case.
+
+Status (sce-hooks): the decision and its counts are in place on the PS1 (`rec: ... syscall-like sites: N bound
+statically, M dispatched`; Vib-Ribbon (Europe), 3000 frames with tests/sys/ps1/game.pad: 55 sites, all 55 bound
+statically, none dispatched, the run's frames, draws, pixels and 451710 BIOS calls the same as before the BIOS's
+declarations). A block that ends before a register jump it does not hold (JR runs in the interpreter) has the
+jump and its slot folded after it, as they run next. The bound call's host code (a jump to the hook's own entry, guarded on the
+program-patchable table entry still being the HLE's, and the dispatch's dead register writes dropped: t2's
+target and t1's selector are caller-saved under o32, so nothing past the call reads them) is next
+(docs/todo.md).
+
 ## Next
 
 * branches ending blocks natively (b, bl, blr, bctr; bc needs flags as tile

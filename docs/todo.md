@@ -1002,7 +1002,23 @@ and `isel_workers` (golden byte counts).
    Itanium/MSVC tests, a measurement on /tank games.
 4. The libultra sites and calls measured on a real N64 game with the n64 kit.
 5. `hook-layout` under the ABI `none`: no facts (a hook there must declare `:clobbers`, already refused otherwise).
-6. Failing on main when sce-hooks stopped, not from its change: `ps5_pad`, `ps5_audio`, `ps5_rudp`, `ps5_fiber`
+6. Syscall-like hooks: the bound site's host code (a jump to the hook's own entry, guarded on the
+   program-patchable table entry still being the HLE's) and the dispatch's dead writes dropped (t2's target, t1's
+   selector in the delay slot: caller-saved under the ABI, nothing before the call reads them; the `rand` stub
+   `addiu $10,$0,160; j $10; addiu $9,$0,47` compiled with no write to $9/$10), in the shared strategy (the delay
+   slot from `defcontrol` :delay). Decision and counts are in place (docs/rec.md, "Syscall-like hooks").
+7. Invariant registers in the generic fold (user, 2026-12-10): registers with a value known at load (the PS-X
+   EXE header's gp0 at +14h [PSXSPX] "CDROM File Formats"; a MIPS ELF's `_gp`; PowerPC EABI's r13/r2 small-data
+   bases `_SDA_BASE_`/`_SDA2_BASE_` on the GameCube/Wii; the PS3's TOC r2 per module from the OPD; an ARM static
+   base) or set once and kept (learnt the first time the program sets it). The loader declares them in hle mode
+   only (mle/lle keep nothing unless observed); `src/core/abi.lisp`'s reserved registers (gp, TOC, SDA) name the
+   candidates. The fold seeds every block with them, so `lw $x,off($gp)` is a constant-address access. Guarded:
+   a write to the register (seen when a block is formed, or from an HLE body or exception path) drops the fact and
+   the blocks compiled under it (the code-line/inline-site mechanism), or the block checks the register at entry
+   where the solver judges that cheaper. Generic: core/fold read the facts, platforms declare them. Docs: rec.md
+   "Solver strategies", relaxations.md (if broken: none, guarded; cost: recompiles when it changes). Measure on a
+   PS1 game: $gp-relative accesses, and how many became constant-address.
+8. Failing on main when sce-hooks stopped, not from its change: `ps5_pad`, `ps5_audio`, `ps5_rudp`, `ps5_fiber`
    (ctil: `HLE/..._NID_POSTFIX` / `HLE/NID-...` have no runtime definition), traced to the "_nid_postfix names
    registered under the plain name's NID" change.
 

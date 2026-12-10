@@ -40,6 +40,7 @@ adds, changes or drops a relaxation.
 | Exceptions are cold | functions with an LSDA | landing pads not compiled ahead of time | none: they run on the slow path, exactly | cold-code facts for x86-64 in place, no AOT recompiler uses them yet (ehframe-leaf) |
 | Hook effects are pessimistic | every hook | nothing assumed, so nothing to break | — | in place (`:effects :any`, src/core/hook.lisp); precise effects (`(:writes dst n)`) and call-site plans in place for the N64's bzero/bcopy (REP STOSB/MOVSB, src/rec/n64.lisp) |
 | Hooks preserve guest registers | every hook | a recompiler keeps values in any register but the result's across a hook call; HLE bodies are short | a guest that relied on a hooked function clobbering a register (none that follows its ABI) | in place: the clobber set is the ABI's result registers for `:ret` (src/core/hook.lisp, "Registers"), `:clobbers` overrides; the ABI none must declare it |
+| Syscall-like entries dispatch as declared | hooks with a :selector (the PS1 BIOS's A0h/B0h/C0h, t1) | a call site whose selector the fold knows binds to its hook with no run-time lookup; the dispatch's setup writes (t2, t1) to caller-saved registers are dead past the call | a program that patches a table entry (the binding is guarded on it, as inline sites are) or reads t1/t2 after a BIOS call (none that follows o32) | decision and counts in place on the PS1 (src/rec/mips.lisp); the bound host code and the dropped writes next |
 | Observable state at observable points | every recompiled guest | dead flags, fewer state writes | a fault or HLE reads exact state (guards) | in place (guards, dead fields) |
 
 ## Code is read and execute only
@@ -296,6 +297,24 @@ where a hook is not taken (a declined HLE, a failed plan guard), changes what it
 **Status.** In place: HOOK-DECLARE records the set (`:clobbers` in each declaration of `*hook-decls*`) for the
 Switch, the Orbis libraries, the Vita, the Xbox Series and the N64; tests core_hookclob, core_hookclob_none,
 n64_libultra.
+
+## Syscall-like entries dispatch as declared
+
+**Assumed.** One entry that serves many functions by a selector (src/core/hook.lisp, "Addresses": the PS1
+BIOS's A0h/B0h/C0h with the number in t1) runs the function its declarations give for the selector's value. A
+call site whose selector the recompiler's fold knows is bound to that hook statically (docs/rec.md, "Solver
+strategies"). The registers that only set up the dispatch (the entry's address in t2, the number in t1, the
+latter often in the jump's delay slot) are caller-saved under the ABI, so the caller cannot rely on them past the
+call: their writes are dead when nothing before the call reads them (the hook's declared :args would).
+
+**Buys.** No table read and no dispatch on the selector at run time; the setup's register writes not emitted.
+
+**If broken.** A program that patches a table entry the BIOS's dispatch reads (the bound site is guarded on the
+entry, as inline sites are on their code lines), or code that reads t1/t2 after a BIOS call (none that follows
+o32).
+
+**Status.** The binding decision and its counts are in place on the PS1; the bound site's host code, its guard
+and the dropped writes are next (docs/todo.md).
 
 ## Observable state only at observable points
 

@@ -105,6 +105,22 @@
             (when (and ok cnd v (not (reads-reg-p v)) (notany (lambda (l) (reads-reg-p (cdr l))) links))
               (list :cond cnd :target v :links links :likely likely)))))))
 
+  (defun mips-jump-target (insn)
+    "for a jump taken always (its description writes the jump and nnpc unconditionally), the target as an
+     expression of the fields, the pc it reads and the GPRs it reads ((:reg R): a register jump's), whose
+     value a fold that knows those GPRs has (src/rec/mips.lisp, REC-FOLD-JUMP); nil for any other instruction"
+    (multiple-value-bind (w traps) (mips-writes insn)
+      (let ((jmp nil) (nnpc nil))
+        (dolist (x w)
+          (let ((k (car x)) (v (cdr x)))
+            (cond ((equal (mips-place-name k) "MIPS-JMP") (setq jmp v))
+                  ((equal (mips-place-name k) "MIPS-NNPC") (setq nnpc v)))))
+        (and (null traps) (eql jmp 1) (consp nnpc) (eq (car nnpc) 'wrap) (eql (second nnpc) 32)
+             (if (and (consp (third nnpc)) (symbolp (car (third nnpc)))
+                      (string= (symbol-name (car (third nnpc))) "VR4300-PC-TARGET"))
+                 (third (third nnpc))
+                 nnpc)))))
+
   ;; A load in a block (src/rec/mips.lisp, REC-EMIT-LOAD). Where the
   ;; machine's host map gives the bytes of the address directly (the N64's
   ;; KSEG0 and KSEG1 RDRAM, src/sys/n64/rdram.lisp; the PS1's RAM,
@@ -287,7 +303,7 @@
 ;; plans by the host's key and the model.
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(define-mips-rec-host mips-rec-variants mips-rec-branch-variants mips-rec-load-variants
-            mips-rec-window-variants mips-branch-info mips-load-info mips-inflight-p
+            mips-rec-window-variants mips-branch-info mips-jump-target mips-load-info mips-inflight-p
             print-mips-rec print-mips-rec-branches print-mips-rec-loads print-mips-rec-windows mips-uwidth mips-normal
             mips-field-widths))
 

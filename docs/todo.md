@@ -165,12 +165,9 @@ The Unity game (CRYMELIGHT) loads 2381 files and runs 1500 frames, all black. Fi
 while the main loop keeps flipping; the game prints "Error initializing UnityScriptLoader :
 System.NullReferenceException".
 
-1. **HLE for the init calls that return 0 without filling their outputs.** sceAudioOut2Initialize and
-   ContextQueryMemory, sceNpEntitlementAccess, then sceNpCheckCallback, sceNpGetState and AccountId, sceSslInit,
-   sceHttp2Init, sceNpWebApi2Initialize. Proposed next, then rerun to find what the loader waits for.
-   "/temp0" (sceAppContentTemporaryDataMount2's mount point) is not routed by kernel.lisp's file calls yet
-   (its mounts are "/savedataN" and "/data"); proposal: a host directory ps5/temp0 below the fs root, cleared
-   at each run.
+1. **Init calls that return 0 without filling their outputs:** every import the game has now has an HLE
+   (the PS5 stub work of 2026-12-10). sceNpEntitlementAccess and sceNpCheckCallback were named here and
+   are not among the imports; check them on the next run, then rerun to find what the loader waits for.
 2. **Storage images in compute** are refused; one dispatch the game makes needs them. Proposal: next after 1.
 3. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

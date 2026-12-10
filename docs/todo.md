@@ -473,6 +473,12 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      no worker threads; at most 1024 objects (AGAIN past them); a queue's data live in its pool's work area (the
      kernel heap when none is given); a condition wait with a recursively held mutex, or any wait inside a
      guest-call, is refused; info records list waiting pthreads only, an ulthread owner by its address (type 2).
+   - libSceDbgAddressSanitizer (asan.lisp): no shadow memory (KytyPS5 maps it at #x10000000000, above the kit's
+     4 GiB guest memory); __asan_init says so once. libSceSysmodule's Internal calls: every module is loaded
+     (the HLE's) and unloads with success; LoadModuleByNameInternal finds no system module (ENOENT);
+     IsCalledFromSysModule is 1 only in the game's own copies of sysmodule modules (whole image, not only code);
+     GetModuleHandleInternal, MapLibcForLibkernel, PreloadModuleForLibkernel stay todos (no handle of an HLE
+     module). libSceJobManager stays todos: its jobs are guest code (callbacks), and games ship the module.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

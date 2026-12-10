@@ -22,7 +22,14 @@
 ;; A system module the game ships (sysmodule's "game" modules, flag 4 in shadPS4's
 ;; sysmodule_table.h: /app0/sce_module/<name>.prx) is loaded and started as guest code (LLE),
 ;; once (load-start-module); the others are the HLE, "loaded" already. The names by id, as the table
-(defmacro define-sysmodule-game-load (&rest pairs)
+;; shadPS4's sysmodule_table.h has them:
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *sysmodule-game*
+    '((#x38 "libSceFace") (#x39 "libSceSmart") (#x86 "libSceS3DConversion") (#x93 "libSceHand")
+      (#xCB "libSceHeadTracker") (#xD8 "libSceFaceTracker") (#xD9 "libSceHandTracker")
+      (#xE8 "libSceAudioLatencyEstimation") (#xF7 "libSceNpToolkit") (#xFE "libSceJobManager")
+      (#x102 "libSceNpToolkit2") (#x115 "libSceNpCppWebApi") (#x135 "libSceFontGsm"))))
+(defmacro define-sysmodule-game-load ()
   `(defun sysmodule-game-load (id)
      "load the game's module for sysmodule ID -> 0, an error, or #xFFFFFFFF when ID is not a game module"
      (declare (type u64 id))
@@ -35,13 +42,16 @@
                        (let ((r (load-start-module buf 0 0 0)))
                          (setq *stage-top* top)
                          r))))
-                 pairs)
+                 *sysmodule-game*)
        (otherwise #xFFFFFFFF))))
-(define-sysmodule-game-load
-  (#x38 "libSceFace") (#x39 "libSceSmart") (#x86 "libSceS3DConversion") (#x93 "libSceHand")
-  (#xCB "libSceHeadTracker") (#xD8 "libSceFaceTracker") (#xD9 "libSceHandTracker")
-  (#xE8 "libSceAudioLatencyEstimation") (#xF7 "libSceNpToolkit") (#xFE "libSceJobManager")
-  (#x102 "libSceNpToolkit2") (#x115 "libSceNpCppWebApi") (#x135 "libSceFontGsm"))
+(define-sysmodule-game-load)
+;; 1 when module M is one of them (<name>.prx)
+(defmacro define-sysmodule-game-p ()
+  `(defun sysmodule-game-p (m)
+     (declare (type u32 m))
+     (b2i (or ,@(mapcar (lambda (p) `(guest-str= (aref *mod-name* m) (aref *mod-namelen* m) ,(format nil "~A.prx" (second p))))
+                        *sysmodule-game*)))))
+(define-sysmodule-game-p)
 
 (defhle "libSceSysmodule" "sceSysmoduleLoadModule" :ret :i32 :args ((id :u16))
   (let ((r (sysmodule-game-load id))) (if (= r #xFFFFFFFF) 0 r)))
@@ -49,6 +59,37 @@
 (defhle "libSceSysmodule" "sceSysmoduleLoadModuleInternalWithArg" :ret :i32 :args ((id :u32) (argc :i32) (argv :addr) (unk :u64) (ret :addr)) 0)
 (defhle "libSceSysmodule" "sceSysmoduleUnloadModule" :ret :i32 :args ((id :u16)) 0)
 (defhle "libSceSysmodule" "sceSysmoduleIsLoaded" :ret :i32 :args ((id :u16)) 0)
+;; the Internal calls ([ANYPS5] core/libs/prx/libSceSysmodule/Export.cpp): an id of 0 (its top bit aside)
+;; is SCE_SYSMODULE_ERROR_INVALID_VALUE; any other is a module loaded (the HLE's), unloaded with success
+;; (it stays, as sceSysmoduleUnloadModule's do); WithArg's *RET 0
+(defconstant +sysmodule-invalid+ #x805A1000)
+(defhle "libSceSysmodule" "sceSysmoduleIsLoadedInternal" :ret :i32 :args ((id :u32))
+  (if (= (logand id #x7FFFFFFF) 0) +sysmodule-invalid+ 0))
+(defhle "libSceSysmodule" "sceSysmoduleUnloadModuleInternal" :ret :i32 :args ((id :u32))
+  (if (= (logand id #x7FFFFFFF) 0) +sysmodule-invalid+ 0))
+(defhle "libSceSysmodule" "sceSysmoduleUnloadModuleInternalWithArg" :ret :i32
+  :args ((id :u32) (argc :i32) (argv :addr) (unk :u64) (ret :addr))
+  (cond ((= (logand id #x7FFFFFFF) 0) +sysmodule-invalid+)
+        (t (unless (= ret 0) (mem-write 32 ret 0 :le)) 0)))
+;; the system's module FNAME from /system/.../lib/FNAME.sprx: the kit has no firmware, so none is found
+;; (ENOENT, as AnyPS5 when every path fails)
+(defhle "libSceSysmodule" "sceSysmoduleLoadModuleByNameInternal" :ret :i32
+  :args ((fname :addr) (args :usize) (argp :addr) (flags :u32) (res :addr))
+  (if (= fname 0)
+      (kerr -22)
+      (progn (say 1 "sysmodule: the system's module " (text (wrap 32 fname) (cstr-len (wrap 32 fname) 64))
+                  " is not in the kit (no firmware): ENOENT")
+             (kerr -2))))
+;; sceKernelStopUnloadModule's checks with no options (posix.lisp)
+(defhle "libSceSysmodule" "sceSysmoduleUnloadModuleByNameInternal" :ret :i32
+  :args ((handle :i32) (args :usize) (argp :addr) (flags :u32) (res :addr))
+  (cond ((or (/= flags 0) (= handle 0)) (kerr -22))
+        ((> handle *mod-count*) (kerr -3))
+        (t (unless (= res 0) (mem-write 32 res 0 :le)) 0)))
+;; 1 when ADDRESS is in a system module's image: here only the game's own copies the sysmodule loads
+;; (the HLE's modules have no code in the guest's memory)
+(defhle "libSceSysmodule" "sceSysmoduleIsCalledFromSysModule" :ret :i32 :args ((address :addr))
+  (let ((m (module-of-addr address))) (if (< m 0) 0 (sysmodule-game-p (wrap 32 m)))))
 
 ;;; ---- notifications --------------------------------------------------------------------------------
 

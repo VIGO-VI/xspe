@@ -215,13 +215,17 @@
 (defhle "libkernel" "sceCoredumpConfigDumpMode" :ret :i32 :args ((mode :i32)) (if (= (wrap 32 mode) 1) 0 +cd-inval+))
 
 ;;; ---- stream writes: no stream ------------------------------------------------------------------------
+;;; each call finds no stream: SCE_KERNEL_ERROR_ENOENT, errno ENOENT ([ANYPS5] core/libs/prx/libkernel/
+;;; Unimplemented.cpp, StreamWriteNoEntry)
 
-(defhle "libkernel" "sceKernelStreamWriteCreate" :ret :i32 :args ((out :u64)) #x8002000C)
-(defhle "libkernel" "sceKernelStreamWriteDelete" :ret :i32 :args ((s :u64)) #x80020016)
-(defhle "libkernel" "sceKernelStreamWriteActivate" :ret :i32 :args ((s :u64)) #x80020016)
-(defhle "libkernel" "sceKernelStreamWriteDeactivate" :ret :i32 :args ((s :u64)) #x80020016)
-(defhle "libkernel" "sceKernelStreamWriteRead" :ret :i32 :args ((s :u64) (buf :u64) (n :u64)) #x80020016)
-(defhle "libkernel" "sceKernelStreamWriteStat" :ret :i32 :args ((s :u64) (st :u64)) #x80020016)
+(defun stream-write-none () (set-errno 2) #x80020002)
+(defhle "libkernel" "sceKernelStreamWriteCreate" :ret :i32 :args ((out :u64)) (stream-write-none))
+(defhle "libkernel" "sceKernelStreamWriteDelete" :ret :i32 :args ((s :u64)) (stream-write-none))
+(defhle "libkernel" "sceKernelStreamWriteActivate" :ret :i32 :args ((s :u64)) (stream-write-none))
+(defhle "libkernel" "sceKernelStreamWriteDeactivate" :ret :i32 :args ((s :u64)) (stream-write-none))
+(defhle "libkernel" "sceKernelStreamWriteRead" :ret :i32 :args ((s :u64) (buf :u64) (n :u64)) (stream-write-none))
+(defhle "libkernel" "sceKernelStreamWriteStat" :ret :i32 :args ((s :u64) (st :u64)) (stream-write-none))
+(defhle "libkernel" "sceKernelStreamWriteWrite" :ret :i32 :args () (stream-write-none))
 
 ;; no known behaviour (AnyPS5 says NotImplemented or names none, KytyPS5 lacks them)
 (defhle-todo "libkernel"
@@ -229,6 +233,5 @@
   "sceKernelRdup" :ret :i32 :args ((pid :i32) (fd :i32))
   "sceKernelUnknown16" :ret :i32 :args ()
   "sceKernelWriteWaitOnAddressCommand" :ret :i32 :args ((dst :addr) (address :u64) (reference :u64) (compare :i32) (flush :i32) (out-size :addr))
-  "sceKernelStreamWriteWrite" :ret :i32 :args ()
   "#aAQZSjb2fho"
   "__Ux86_64_setcontext" :ret :i32 :args ())

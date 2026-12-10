@@ -1770,7 +1770,6 @@
   "#QJJ-4Dgm8YQ" "#QTgRx1NTp6o" "#QXJCcrXoqpU"
   "#QZ9YgTk+yrE" :ret :i32 :args ()
   "#QfPuSqhub7o" "#Qi5fpNt5+T0"
-  "#QxmSHBCuKTk" :ret :u64 :args ((str :addr) (endptr :addr) (base :i32))
   "#R2QKo3hBLkw" "#R5nRbLQT3oI" "#RB3ratfpZDc" "#RNmYVYlZvv8" "#RP7ijkGGx50" "#RV6sGVpYa-o" "#Re3Lpk8mwEo"
   "#ReK9U6EUWuU" "#RnqlvEmvkdw" "#SYFNsz9K2rs" "#Sc0lXhQG5Ko" "#ShlQcYrzRF8" "#SlG1FN-y0N0" "#SmtBNDda5qU"
   "#So6gSmJMYDs" "#Sopthb9ztZI" "#StJaKYTRdUE" "#Suc8W0QPxjw" "#TDhjx3nyaoU"
@@ -1801,7 +1800,6 @@
   "#f9LVyN8Ky8g" :ret :i32 :args ()
   "#fFnht9SPed8" :ret :void :args ((self :addr))
   "#fIskTFX9p68"
-  "#fPxypibz2MY" :ret :i32 :args ((str :addr))
   "#fXUuZEw7C24" :ret :addr :args ((result :addr) (self :addr))
   "#ffnhh0HcxJ4" "#fjHAU8OSaW8" "#fkFGlPdquqI" "#gOxGOQmSVU0" "#gRw4XrztJ4Q" "#gVTWlvyBSIc" "#gYlF567r3-A"
   "#goLVqD-eiIY" "#gozsp4urvq8" "#h+c9OSfCAEg" "#h-a7+0UuK7Q" "#hVQgfGhJz3U" "#hnGhTkIDFHg" "#i-7v8+UGglc"
@@ -4553,15 +4551,9 @@
   "#kMn8gDsKp9Y" :ret :i32 :args ((id :u32) (args :usize) (argp :addr) (flags :u32) (res :addr))
   "#uQqnJudN5fY"
   "sceSysmoduleGetModuleHandleInternal" :ret :i32 :args ((id :u32) (handle :addr))
-  "sceSysmoduleIsCalledFromSysModule" :ret :i32 :args ((address :addr))
   "sceSysmoduleIsCameraPreloaded" :ret :i32 :args ()
-  "sceSysmoduleIsLoadedInternal" :ret :i32 :args ((id :u32))
-  "sceSysmoduleLoadModuleByNameInternal" :ret :i32 :args ((fname :addr) (args :usize) (argp :addr) (flags :u32) (res :addr))
   "sceSysmoduleMapLibcForLibkernel" :ret :i32 :args ((handle :addr))
-  "sceSysmodulePreloadModuleForLibkernel" :ret :i32 :args ()
-  "sceSysmoduleUnloadModuleByNameInternal" :ret :i32 :args ((handle :i32) (args :usize) (argp :addr) (flags :u32) (res :addr))
-  "sceSysmoduleUnloadModuleInternal" :ret :i32 :args ((id :u32))
-  "sceSysmoduleUnloadModuleInternalWithArg" :ret :i32 :args ((id :u32) (argc :i32) (argv :addr) (unk :u64) (ret :addr)))
+  "sceSysmodulePreloadModuleForLibkernel" :ret :i32 :args ())
 
 
 (defhle-todo "libSceTextToSpeech"

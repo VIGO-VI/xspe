@@ -28,7 +28,10 @@
 
 ;; strtol(s, *endptr, base) ([C11] 7.22.1.4): spaces, a sign, "0x" for base 0 or 16, digits of BASE;
 ;; out of range: LONG_MAX or LONG_MIN and ERANGE; a base not 0 or 2..36: 0 and EINVAL
-(defhle "libSceLibcInternal" "#mXlxhmLNMPg" :ret :i64 :args ((str :addr) (endp :addr) (base :i32))
+;; strtoul (UNS 1): the magnitude up to ULONG_MAX (ERANGE and ULONG_MAX past it), negated as an unsigned
+;; long after a "-"; atoi is (int)strtol(s, NULL, 10) ([C11] 7.22.1.2), its errno left as strtol's
+(defun lci-strto (str endp base uns)
+  (declare (type u64 str endp base uns))
   (let ((p str) (neg 0) (b (wrap 32 base)) (v 0) (any 0) (over 0))
     (declare (type u64 p neg b v any over))
     (loop while (let ((c (mem-read 8 p))) (or (= c 32) (and (>= c 9) (<= c 13)))) do (setq p (+ p 1)))
@@ -40,7 +43,7 @@
     (when (= b 0) (setq b (if (= (mem-read 8 p) 48) 8 10)))
     (if (or (< b 2) (> b 36))
         (progn (unless (= endp 0) (mem-write 64 endp str :le)) (set-errno 22) 0)
-        (let ((lim (if (= neg 1) #x8000000000000000 #x7FFFFFFFFFFFFFFF)))
+        (let ((lim (cond ((= uns 1) #xFFFFFFFFFFFFFFFF) ((= neg 1) #x8000000000000000) (t #x7FFFFFFFFFFFFFFF))))
           (declare (type u64 lim))
           (loop while (< (digit-value (mem-read 8 p)) b) do
             (let ((d (digit-value (mem-read 8 p))))
@@ -53,6 +56,10 @@
           (cond ((= over 1) (set-errno 34) lim)
                 ((= neg 1) (wrap 64 (- 0 v)))
                 (t v))))))
+(defhle "libSceLibcInternal" "#mXlxhmLNMPg" :ret :i64 :args ((str :addr) (endp :addr) (base :i32))   ; strtol
+  (lci-strto str endp base 0))
+(defhle "libSceLibcInternal" "strtoul" :ret :u64 :args ((str :addr) (endp :addr) (base :i32)) (lci-strto str endp base 1))
+(defhle "libSceLibcInternal" "atoi" :ret :i32 :args ((str :addr)) (lci-strto str 0 10 0))
 
 ;;; ---- <time.h> -------------------------------------------------------------------------------------
 

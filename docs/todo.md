@@ -384,6 +384,17 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      null and NO_DEVICE otherwise (AnyPS5 stops, *unverified*); events never come: a timed wait sleeps for its
      time on the guest clock and answers 0 (WaitForEvent 1), one without a timeout blocks for ever; the event
      lock has one holder and never blocks.
+   - libSceBluetoothHid: no device ever connects; a registered callback is never called and a thread
+     parameter of the game's own is taken (AnyPS5 stops at it). libSceMbus (the device service): no device of
+     any class, no event (KytyPS5 and AnyPS5 agree). sceConvertKeycodeGetImeKeyboardType: type 0 for every
+     user (KytyPS5; AnyPS5 asks the user service).
+   - libSceShare upload callbacks are kept (at most 8) and never called. libSceSharePlay: no session; the calls
+     of a session answer NOT_INITIALIZED even after Initialize (AnyPS5's answers).
+   - libSceFontFt: the library and renderer selections are KytyPS5's {value, kind} blocks for every value
+     (AnyPS5 gives null for a value not 0); the glyph selection (AnyPS5 only) is a block of kind 2,
+     *unverified*; every format is supported on a valid library; an alias of a font id keeps the id, not the
+     font's name (AnyPS5 asks sceFontControl for it).
+   - sceGameUpdateAbortRequest checks the request and answers 0: a check ends before it returns.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

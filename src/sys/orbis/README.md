@@ -35,6 +35,7 @@ guest address layout. Nothing here tests the machine at run time
 | `hle/savedata.lisp` | save data: a directory `ps4/savedata/1/<title id>/<dirName>` below KIT_FS_ROOT mounted at `/savedataN`; the search; the save data dialog, answered at once |
 | `hle/font.lisp` | libSceFont: memory, libraries, renderers, fonts (their scale and effects), glyphs, text sources, strings and their characters, writing and writing lines, as [KYTYPS5]; no rasterizer: KytyPS5's metrics for a font it cannot read, glyph images and outlines refused |
 | `hle/usbd.lisp` | libSceUsbd with no USB device attached: an empty device list, transfers filled as libusb fills them, events that never come ([KYTYPS5], [ANYPS5]) |
+| `hle/devsvc.lisp` | libSceBluetoothHid, the device service (libSceMbus) and the input method's keyboard type, with no device attached ([KYTYPS5], [ANYPS5]) |
 | `boot.lisp` | a game: `eboot.bin`, then `sce_module/libc.prx` and `libSceFios2.prx` when shipped, linked; the HLE's state made fresh first (`hle-boot`: the network's) |
 
 ## Writing an HLE function

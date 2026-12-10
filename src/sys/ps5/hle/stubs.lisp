@@ -179,23 +179,15 @@
   "sceTsStopFileStreaming" :ret :i32 :args ((file :addr)))
 
 (defhle-todo "libSceBluetoothHid"
-  "sceBluetoothHidDebugGetVersion" :ret :i32 :args ()
   "sceBluetoothHidDisconnectDevice" :ret :i32 :args ((device-id :i32))
   "sceBluetoothHidGetDeviceInfo" :ret :i32 :args ((device-id :i32) (info :addr))
   "sceBluetoothHidGetDeviceName" :ret :i32 :args ((device-handle :u64) (name-arg :addr))
   "sceBluetoothHidGetFeatureReport" :ret :i32 :args ((device-handle :u64) (report-id :u8))
   "sceBluetoothHidGetInputReport" :ret :i32 :args ((device-handle :u64) (report-id :u8))
   "sceBluetoothHidGetReportDescriptor" :ret :i32 :args ((device-handle :u64) (descriptor :addr) (size :usize))
-  "sceBluetoothHidInit" :ret :i32 :args ()
   "sceBluetoothHidInterruptOutput" :ret :i32 :args ((device-handle :u64) (report-id :u8) (data :addr) (size :usize))
-  "sceBluetoothHidParamInitialize" :ret :i32 :args ((param :addr) (thread-param :addr))
-  "sceBluetoothHidRegisterCallback" :ret :i32 :args ((callback :addr) (user-data :addr) (param :addr))
-  "sceBluetoothHidRegisterDevice" :ret :i32 :args ((vendor-id :u16) (product-id :u16))
   "sceBluetoothHidSetFeatureReport" :ret :i32 :args ((device-handle :u64) (report-id :u8) (data :addr) (size :usize))
-  "sceBluetoothHidSetOutputReport" :ret :i32 :args ((device-handle :u64) (report-id :u8) (data :addr) (size :usize))
-  "sceBluetoothHidThreadParamInitialize" :ret :i32 :args ((param :addr) (priority :i32) (affinity-mask :u64))
-  "sceBluetoothHidUnregisterCallback" :ret :i32 :args ()
-  "sceBluetoothHidUnregisterDevice" :ret :i32 :args ((vendor-id :u16) (product-id :u16)))
+  "sceBluetoothHidSetOutputReport" :ret :i32 :args ((device-handle :u64) (report-id :u8) (data :addr) (size :usize)))
 
 (defhle-todo "libSceCamera"
   "#AnqFx-nAxZM" :ret :i32 :args ()
@@ -376,7 +368,6 @@
 (defhle-todo "libSceConvertKeycode"
   "sceConvertKeycodeGetCharacter" :ret :i32 :args ((keycode :u16) (state :u32) (type :u32) (character :addr))
   "sceConvertKeycodeGetCharacterFromKeyboardData" :ret :i32 :args ((key-data :addr) (index :i32) (state :u32) (keyboard-type :u32) (character :addr))
-  "sceConvertKeycodeGetImeKeyboardType" :ret :i32 :args ((user-id :i32) (type :addr))
   "sceConvertKeycodeGetVirtualKeycode" :ret :i32 :args ((keycode :u16) (keyboard-type :u32) (virtual-keycode :addr)))
 
 (defhle-todo "libSceDepth"

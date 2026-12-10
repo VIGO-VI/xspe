@@ -306,21 +306,11 @@
   (declare (type u64 id))
   (if (= (h2-of id 0) +h2-handles+) +http2-error-invalid-id+ 0))
 
-;; (memid sslid poolsize maxConcurrentRequest) -> a context id
-(defhle "libSceHttp2" "sceHttp2Init" (memid sslid poolsize maxreq) (h2-new +h2-context+ 0))
+;; sceHttp2Init, CreateTemplate, CreateRequestWithURL, the settings and the cookie boxes: http2.lisp
 (defhle "libSceHttp2" "sceHttp2Term" (ctx)
   (let ((s (h2-of ctx +h2-context+))) (if (= s +h2-handles+) +http2-error-invalid-id+ (h2-free s))))
-;; (ctx userAgent httpVer isAutoProxyConf)
-(defhle "libSceHttp2" "sceHttp2CreateTemplate" (ctx ua ver proxy)
-  (let ((s (h2-of ctx +h2-context+))) (if (= s +h2-handles+) +http2-error-invalid-id+ (h2-new +h2-template+ s))))
 (defhle "libSceHttp2" "sceHttp2DeleteTemplate" (tmpl)
   (let ((s (h2-of tmpl +h2-template+))) (if (= s +h2-handles+) +http2-error-invalid-id+ (h2-free s))))
-;; (tmpl method url contentLength)
-(defhle "libSceHttp2" "sceHttp2CreateRequestWithURL" (tmpl method url len)
-  (let ((s (h2-of tmpl +h2-template+)))
-    (cond ((or (= method 0) (= url 0)) +http2-error-null-pointer+)
-          ((= s +h2-handles+) +http2-error-invalid-id+)
-          (t (h2-new +h2-request+ s)))))
 (defhle "libSceHttp2" "sceHttp2DeleteRequest" (req)
   (let ((s (h2-of req +h2-request+))) (if (= s +h2-handles+) +http2-error-invalid-id+ (h2-free s))))
 ;; (req name value mode)
@@ -331,7 +321,6 @@
 (defhle "libSceHttp2" "sceHttp2SetRequestContentLength" (req len)
   (if (= (h2-of req +h2-request+) +h2-handles+) +http2-error-invalid-id+ 0))
 (defhle "libSceHttp2" "sceHttp2SetRequestNoContentLength" (id) (h2-option id))
-(defhle "libSceHttp2" "sceHttp2SetAuthEnabled" (id on) (h2-option id))
 (defhle "libSceHttp2" "sceHttp2SslEnableOption" (id flags) (h2-option id))
 (defhle "libSceHttp2" "sceHttp2SslDisableOption" (id flags) (h2-option id))
 (defhle "libSceHttp2" "sceHttp2SetSslCallback" (id cb arg) (h2-option id))
@@ -339,14 +328,6 @@
 (defhle "libSceHttp2" "sceHttp2SetConnectTimeOut" (id usec) (h2-option id))
 (defhle "libSceHttp2" "sceHttp2SetSendTimeOut" (id usec) (h2-option id))
 (defhle "libSceHttp2" "sceHttp2SetRecvTimeOut" (id usec) (h2-option id))
-;; (id cookieBoxId): 0 none, else a cookie box
-(defhle "libSceHttp2" "sceHttp2SetCookieBox" (id box)
-  (if (and (/= box 0) (= (h2-of box +h2-cookies+) +h2-handles+)) +http2-error-invalid-id+ (h2-option id)))
-;; (poolSize) -> a cookie box id; a pool under 64 KiB is refused
-(defhle "libSceHttp2" "sceHttp2CreateCookieBox" (pool)
-  (if (< pool #x10000) +http2-error-cookie-pool-small+ (h2-new +h2-cookies+ 0)))
-(defhle "libSceHttp2" "sceHttp2DeleteCookieBox" (box)
-  (let ((s (h2-of box +h2-cookies+))) (if (= s +h2-handles+) +http2-error-invalid-id+ (h2-free s))))
 
 ;; (req postData size): no server can be reached: TIMEOUT, kept as the request's answer
 (defhle "libSceHttp2" "sceHttp2SendRequest" (req data size)

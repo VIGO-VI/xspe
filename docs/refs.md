@@ -5984,6 +5984,9 @@ code is never translated or copied. Cite the file and the commit.
   parsers' checks and answers, the second NIDs of sceHttpInit and sceHttpTerm and AnyPS5's own
   Aps5HttpClient calls (`core/libs/prx/libSceHttp/Export.cpp`, `src/Options.cpp`, `src/Cookies.cpp`,
   `src/Uri.cpp`, `src/Parse.cpp`, `src/Client.cpp`, `src/HttpErrors.hpp`, `include/Http.hpp`).
+  At the same commit for libSceHttp2 (src/sys/orbis/hle/http2.lisp): the settings' defaults, the cookie box
+  calls and codes, the memory pool stats layout, the WebSocket checks and codes
+  (`core/libs/prx/libSceHttp2/Export.cpp`, `Cookies.cpp`, `Transport.hpp`, `include/Http2.hpp`).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which
@@ -6123,7 +6126,7 @@ code is never translated or copied. Cite the file and the commit.
   (src/sys/orbis/hle): libkernel's time-zone conversions
   (`src/kernel/pthread.cpp`) and sceKernelStopUnloadModule's arguments
   (`src/libs/libKernel.cpp`); libSceHttp2's handles, options and request
-  answers (`src/libs/libHttp2.cpp`); libSceNetCtl's codes, union and
+  answers, its async send, read and wait (`src/libs/libHttp2.cpp`); libSceNetCtl's codes, union and
   errors, libSceNpManager's states and errors (`src/libs/network.cpp`);
   libSceNpWebApi2's errors and calls (`src/libs/libNpWebApi2.cpp`);
   libSceRandom, libSceRemoteplay and sceNetHtons (`src/libs/libNet.cpp`).

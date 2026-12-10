@@ -177,6 +177,8 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    build's kit.c), batches.txt (the order). Being done (2026-12-10):
    libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2;
    libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent,
+   libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2;
+   libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr; libScePad, libSceSaveData*, libSceAppContent,
    libSceIme, libSceCommonDialog, libSceJson/Json2, the *Dialog libraries, libSceContent*, libSceShare*.
    Not taken: libSceLibcInternal (~1,180), every libSceNp* not done, libSceFont*,
    libSceHmd/Hmd2, libSceVrTracker*, libSceCamera, libSceVoice*, and the small libraries of batches.txt 061-073.
@@ -275,6 +277,9 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      (from 1970 at boot) decides expiry.
    - libSceHttp: GetMemoryPoolStats with NULL INVALID_VALUE, Aps5HttpClient_* (AnyPS5's own calls) answered as
      a client that never opens (*unverified* each).
+   - libSceHttp2: 8 cookie boxes (32 cookies each) with libSceHttp's jar rules but no total size; request
+     headers are not kept, so RemoveRequestHeader is NOT_FOUND; a setting on a context INVALID_ID where AnyPS5
+     stops; async results come at once (Kyty's model), the user event raised by id (*unverified* each).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

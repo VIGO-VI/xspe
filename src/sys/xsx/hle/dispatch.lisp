@@ -12,4 +12,8 @@
   (xgr-reset)
   nil)
 
+(defun hle-loaded ()
+  (xmem-loaded)
+  nil)
+
 (define-xsx-dispatch)

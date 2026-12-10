@@ -13,10 +13,11 @@
 ;;;;   20000000-22000000  the threads' stacks, the main thread's at the top
 ;;;;   22000000-22100000  the threads' TEBs and TLS blocks (GS points at a TEB)
 ;;;;   22100000-22800000  the loader's data (names, the TLS slot arrays)
-;;;;   28000000-40000000  the XMemAlloc heap (hle/xmem.lisp)
-;;;;   40000000-60000000  XMemVirtualAlloc's range, in 64 KiB granules
+;;;;   28000000-30000000  the XMemAlloc heap (hle/xmem.lisp), an arena of 4 KiB granules
+;;;;   30000000-60000000  the physical pages' store: XMemAllocatePhysicalPages's 64 KiB pages
 ;;;;   60000000-80000000  lib's staging area: a file read whole (src/lib/util.lisp)
-;;;;   80000000-F0000000  the physical pages' mappings (XMemMapPhysicalPages)
+;;;;   80000000-F0000000  XMemVirtualAlloc's range in 64 KiB granules; physical pages are mapped
+;;;;                      in it (XMemMapPhysicalPages: aliases of the store's pages)
 
 (in-package :sys.xsx)
 
@@ -28,9 +29,9 @@
 (defconstant +kdata-base+ #x22100000)
 (defconstant +kdata-end+ #x22800000)
 (defconstant +heap-base+ #x28000000)
-(defconstant +heap-end+ #x40000000)
-(defconstant +virt-base+ #x40000000)
-(defconstant +virt-end+ #x60000000)
-(defconstant +phys-base+ #x80000000)
-(defconstant +phys-end+ #xF0000000)
+(defconstant +heap-end+ #x30000000)
+(defconstant +phys-base+ #x30000000)
+(defconstant +phys-end+ #x60000000)
+(defconstant +virt-base+ #x80000000)
+(defconstant +virt-end+ #xF0000000)
 (defconstant +exit-thunk+ (+ +thunk-base+ +thunk-size+ -32))

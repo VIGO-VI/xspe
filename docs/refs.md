@@ -4051,6 +4051,12 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   HRESULT values and the XGameRuntime, XTaskQueue, XAsync and XMem structures, constants and
   results (xgameruntime_abi.h); the memory model (docs/XMEM_MAPPING.md: 4 KiB, 64 KiB, 2 MiB and
   4 MiB pages, 64 KiB physical frames, aliasing) (src/sys/xsx/hle).
+- **[WIN32MEM]** Microsoft. *VirtualAlloc function (memoryapi.h)*, *VirtualFree*, *VirtualQuery* and
+  *MEMORY_BASIC_INFORMATION*, Microsoft Learn (https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/,
+  a web page: no revision is pinned). MEM_COMMIT 1000h, MEM_RESERVE 2000h, MEM_DECOMMIT 4000h,
+  MEM_RELEASE 8000h, MEM_FREE 10000h, MEM_PRIVATE 20000h, PAGE_NOACCESS 1, PAGE_READWRITE 4; a
+  reservation's address rounded down to the 64 KiB allocation granularity; the x64 structure's
+  48 bytes (src/sys/xsx/hle/xmem.lisp). *(unverified: from memory, not read again for this entry.)*
 
 ### Sega Mega Drive / Genesis (src/sys/md)
 

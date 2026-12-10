@@ -207,8 +207,9 @@
          (when (< index hle-function-count) (setf (aref *hle-calls* index) (wrap 64 (+ (aref *hle-calls* index) 1))))
          (when (or (= *hle-log* 1) (>= *fmt-verbose* 3))
            (host-write-string "hle: ") (hle-name index) (host-write-string " (")
-           (host-write-hex (gpr 1) 1) (host-write-string ", ") (host-write-hex (gpr 2) 1)
-           (host-write-string ", ") (host-write-hex (gpr 8) 1) (host-write-string ", ") (host-write-hex (gpr 9) 1)
+           (host-write-hex (gpr ,(x64-arg-reg 0)) 1) (host-write-string ", ") (host-write-hex (gpr ,(x64-arg-reg 1)) 1)
+           (host-write-string ", ") (host-write-hex (gpr ,(x64-arg-reg 2)) 1) (host-write-string ", ")
+           (host-write-hex (gpr ,(x64-arg-reg 3)) 1)
            (host-write-string ") from ") (host-write-hex (mem-read 64 (gpr 4) :le) 1) (host-newline))
          (if (and (< index hle-function-count) (= (aref *hle-todo* index) 1))
              (progn

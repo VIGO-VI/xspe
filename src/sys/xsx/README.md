@@ -19,7 +19,7 @@ Run: `build-xsx/kit.xsx.x86.hle --no-gpu IMAGE.exe`.
 | `main.lisp` | the machine as a program: the run interface's hooks |
 | `gen/exports.lisp` | every console DLL export with its prototype, imported one time from Blackwall 776d652 by `tools/xgdkgen` ([BLACKWALL]) |
 | `hle/hle.lisp` | `defxhle`, `defxhle-todo`, `defxdll`, the dispatch (`define-xsx-dispatch`) |
-| `hle/xmem.lisp` | XMemAlloc/Free, the default allocator, the allocation hooks |
+| `hle/xmem.lisp` | XMemAlloc/Free, the default allocator (a heap over src/lib/arena.lisp), the allocation hooks; XMemVirtualAlloc/Free/Query; the physical pages (allocate, map, map scatter, unmap, free: aliases of a store, `host-fmem-alias`); the working set statistics, XMemTransferMemory, XMemGetPageSize |
 | `hle/xgr.lisp` | XGameRuntimeInitialize(WithOptions), Uninitialize, IsFeatureAvailable |
 
 ## Writing an HLE function
@@ -43,16 +43,21 @@ XMem 6), xmem.dll 4 (XMemAlloc, XMemFree, XMemAllocDefault, XMemFreeDefault); th
 
 - Images are placed below 4 GiB (the guest's flat memory): an image with no relocations whose
   base is not in the image range is refused, by name.
-- The XMem attributes' alignment and memory type are not read (16-byte blocks); the default
-  heap reuses a freed block first fit but does not split or merge blocks.
-- Not yet: XMemVirtualAlloc/Free/Query, the physical pages (allocate, map, map scatter, free),
-  the working set statistics; XTaskQueue and XAsync; XSystem, XPackage, XUser; threads; the
-  unwinder over `.pdata`; the GPU (D3D12 as the `dx12*` pairs, `src/isa/dx12/README.md`).
+- The XMem attributes' alignment and memory type are not read (16-byte blocks): their layout is
+  in no reference we may read (the GDK's XMem.h is under NDA; Blackwall does not read them).
+- XMemVirtualAlloc's range is cut into 64 KiB granules: a commit or decommit of 4 KiB pages is
+  one of their whole granules. The memory types (MEM_GRAPHICS, the page sizes) are not kept
+  apart; a 2 MiB or 4 MiB page is a run of granules. XMemVirtualQuery outside the range says
+  committed read-write memory (images, stacks, the heap) of 4 KiB.
+- The physical pages are a 768 MiB store; the console's 13.5 GiB are what the statistics say.
+- Not yet: XMemAllocatePhysical, XMemMapVirtual and the other functions Blackwall's runtime adds
+  (stubs); threads; the unwinder over `.pdata`; the GPU (D3D12 as the `dx12*` pairs,
+  `src/isa/dx12/README.md`).
 - The TEB's offsets (StackBase 8h, StackLimit 10h, Self 30h, ThreadLocalStoragePointer 58h)
   are from memory *(unverified)*.
 
 ## Tests
 
 `tests/sys/xsx`: `mkxsx.c` writes PE32+ images of our own (no console's, game's or
-Microsoft's file); `xsx_load` and `xsx_xmem` run them, and their exit code says that every
+Microsoft's file); `xsx_load`, `xsx_xmem` and `xsx_xmem_virtual` run them, and their exit code says that every
 check passed.

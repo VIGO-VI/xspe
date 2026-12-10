@@ -23,7 +23,7 @@
 
 ;;; ---- the run interface's hooks (src/run/machine.lisp) ----------------------------------------
 
-(define-machine-counters :insns *cpu-insns* :loaded ((apply-options)))
+(define-machine-counters :insns *cpu-insns* :loaded ((apply-options) (hle-loaded)))
 
 (defun machine-boot ()
   (apply-options)
@@ -38,7 +38,9 @@
             (xsx-start))
           r))))
 
-(defun machine-exit-status () "the title's exit code (its entry's result, or ExitProcess's)" (wrap 32 *exit-code*))
+(defun machine-exit-status ()
+  "the title's exit code (its entry's result, or ExitProcess's), a 32-bit Windows code as the signed status the host takes"
+  (sext 32 (wrap 32 *exit-code*)))
 
 (defun machine-peek (address) (declare (type u32 address)) (mem-read 32 address :le))
 

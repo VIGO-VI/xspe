@@ -26,6 +26,14 @@
  *              S_OK; a(32, 0) (the default allocator, called through its pointer) is not NULL; the
  *              block freed with f and a(32, 0) again gives the same block (first fit); XMemGetAll-
  *              ocationHooks(NULL, &f) is E_POINTER.
+ *   xvirt.exe: XMemGetPageSize's sizes; XMemVirtualAlloc reserves 30000h bytes of 64 KiB pages,
+ *              64 KiB aligned, which XMemVirtualQuery says are reserved; two physical pages
+ *              allocated and mapped there; the first one mapped again at the third granule
+ *              (XMemMapPhysicalPagesScatter) shows the first's write; a mapped page is not freed;
+ *              the working set counts the two pages; unmapped, the granule reads zero; the pages
+ *              freed; a commit of the second granule (MEM_COMMIT, XMemFlags 3); the reservation
+ *              released (MEM_FREE); XMemTransferMemory lowers the title's limit by 2 MiB;
+ *              no tools memory; the default allocator's large and small blocks.
  *
  * usage: mkxsx DIR
  */
@@ -54,6 +62,45 @@ static void unless(uint8_t jcc, uint32_t code) { b1(jcc); b1(10); fail(code); }
 
 #define JZ 0x74
 #define JNZ 0x75
+
+/* registers by number; the helpers below emit 64-bit forms */
+enum { RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, R8, R9 };
+static void rex(int r, int b) { b1(0x48 | (r >= 8 ? 4 : 0) | (b >= 8 ? 1 : 0)); }
+/* mov r, imm64 */
+static void movi(int r, uint64_t v) { rex(0, r); b1(0xB8 + (r & 7)); w64(pc, v); pc += 8; }
+/* lea r, [rip + rva] */
+static void lea(int r, uint32_t rva) { rex(r, 0); b1(0x8D); b1(0x05 | (r & 7) << 3); d32(rva - (pc + 4)); }
+/* mov r, [rip + rva] */
+static void ld(int r, uint32_t rva) { rex(r, 0); b1(0x8B); b1(0x05 | (r & 7) << 3); d32(rva - (pc + 4)); }
+/* mov [rip + rva], r */
+static void st(uint32_t rva, int r) { rex(r, 0); b1(0x89); b1(0x05 | (r & 7) << 3); d32(rva - (pc + 4)); }
+/* mov dst, src */
+static void mov(int dst, int src) { rex(src, dst); b1(0x89); b1(0xC0 | (src & 7) << 3 | (dst & 7)); }
+/* add r, imm32 */
+static void addi(int r, uint32_t v) { rex(0, r); b1(0x81); b1(0xC0 | (r & 7)); d32(v); }
+/* cmp rax, imm32 (sign-extended) */
+static void cmpi(uint32_t v) { b1(0x48); b1(0x3D); d32(v); }
+/* cmp rax, r */
+static void cmpr(int r) { rex(r, 0); b1(0x39); b1(0xC0 | (r & 7) << 3); }
+/* cmp rax, [rip + rva] */
+static void cmpm(uint32_t rva) { b1(0x48); b1(0x3B); b1(0x05); d32(rva - (pc + 4)); }
+/* mov rax, [rax + disp32] */
+static void ldx(uint32_t disp) { b1(0x48); b1(0x8B); b1(0x80); d32(disp); }
+/* mov eax, [rax + disp32] (zero-extended) */
+static void ldx32(uint32_t disp) { b1(0x8B); b1(0x80); d32(disp); }
+/* mov qword [rax], rcx */
+static void stx(void) { put("\x48\x89\x08", 3); }
+/* mov qword [rsp + 32], imm32: the 5th argument */
+static void arg5(uint32_t v) { put("\x48\xC7\x44\x24\x20", 5); d32(v); }
+/* movzx eax, al */
+static void bool_eax(void) { put("\x0F\xB6\xC0", 3); }
+/* return CODE unless rax equals V (imm32, sign-extended) */
+static void want(uint32_t v, uint32_t code) { cmpi(v); unless(JZ, code); }
+/* call the import slot with up to four integer arguments */
+static void call4(uint32_t slot, uint64_t a, uint64_t b, uint64_t c, uint64_t d)
+{
+    movi(RCX, a); movi(RDX, b); movi(R8, c); movi(R9, d); call_slot(slot);
+}
 
 /* the imports: (dll, name or NULL, ordinal) */
 struct imp { const char *dll; const char *name; int ordinal; uint32_t slot; };
@@ -231,11 +278,99 @@ static int xmem(const char *dir)
     return save(dir, "xmem.exe");
 }
 
+static int xvirt(const char *dir)
+{
+    struct imp imps[] = {
+        { "xgameruntime.dll", "XMemGetPageSize", 0, 0 },
+        { "xgameruntime.dll", "XMemVirtualQuery", 0, 0 },
+        { "xgameruntime.dll", "XMemAllocatePhysicalPages", 0, 0 },
+        { "xgameruntime.dll", "XMemMapPhysicalPages", 0, 0 },
+        { "xgameruntime.dll", "XMemMapPhysicalPagesScatter", 0, 0 },
+        { "xgameruntime.dll", "XMemFreePhysicalPages", 0, 0 },
+        { "xgameruntime.dll", "XMemGetWorkingSetStatistics", 0, 0 },
+        { "xgameruntime.dll", "XMemUnmapPhysicalPages", 0, 0 },
+        { "xgameruntime.dll", "XMemVirtualFree", 0, 0 },
+        { "xgameruntime.dll", "XMemTransferMemory", 0, 0 },
+        { "xgameruntime.dll", "XMemIsToolsMemAvailable", 0, 0 },
+        { "xgameruntime.dll", "XMemAllocDefault", 0, 0 },
+        { "xgameruntime.dll", "XMemFreeDefault", 0, 0 },
+        { "xmem.dll", "XMemVirtualAlloc", 0, 0 },
+    };
+    enum { PAGESIZE, QUERY, ALLOCPP, MAPPP, SCATTER, FREEPP, WSSTATS, UNMAPPP, VFREE, TRANSFER, TOOLS,
+           ALLOCDEF, FREEDEF, VALLOC };
+    /* .data: P the reservation, N the page count, PAGES two page numbers, ADDRS one address, Q a
+       query's XMEM_MEMORY_BASIC_INFORMATION, WS the working set statistics, B1 B2 two heap blocks */
+    const uint32_t P = 0x3100, N = 0x3120, PAGES = 0x3130, ADDRS = 0x3140, Q = 0x3200, WS = 0x3300,
+                   B1 = 0x3400, B2 = 0x3408;
+    headers();
+    imports(imps, 14);
+    relocs();
+    pc = 0x1000;
+    put("\x48\x83\xEC\x28", 4);
+    /* the page sizes of the XMem flags */
+    call4(imps[PAGESIZE].slot, 0x20000000, 0, 0, 0); want(0x10000, 1);
+    call4(imps[PAGESIZE].slot, 0x40000000, 0, 0, 0); want(0x400000, 2);
+    /* P = XMemVirtualAlloc(NULL, 30000h, MEM_RESERVE | the 64 KiB pages, 0, PAGE_READWRITE) */
+    arg5(4); call4(imps[VALLOC].slot, 0, 0x30000, 0x20402000, 0);
+    put("\x48\x85\xC0", 3); unless(JNZ, 3);
+    st(P, RAX);
+    put("\xA9\xFF\xFF\x00\x00", 5); unless(JZ, 4);          /* test eax, FFFFh */
+    /* XMemVirtualQuery(NULL, P, Q): reserved, 30000h bytes, from P */
+    movi(RCX, 0); ld(RDX, P); lea(R8, Q); call_slot(imps[QUERY].slot); want(1, 5);
+    lea(RAX, Q); ldx32(0x20); want(0x2000, 6);
+    lea(RAX, Q); ldx(0x18); want(0x30000, 7);
+    lea(RAX, Q); ldx(0x08); cmpm(P); unless(JZ, 8);
+    /* two physical pages */
+    movi(RAX, 2); st(N, RAX);
+    movi(RCX, 0); lea(RDX, N); lea(R8, PAGES); call_slot(imps[ALLOCPP].slot); want(1, 9);
+    ld(RAX, PAGES); put("\x48\x85\xC0", 3); unless(JNZ, 10);
+    /* mapped at P: XMemMapPhysicalPages(P, 2, PAGES) is P */
+    ld(RCX, P); movi(RDX, 2); lea(R8, PAGES); call_slot(imps[MAPPP].slot); cmpm(P); unless(JZ, 11);
+    /* a write through P; the first page mapped again at P + 20000h (scatter); the write shows there */
+    ld(RAX, P); movi(RCX, 0x1234); stx();
+    ld(RAX, P); addi(RAX, 0x20000); st(ADDRS, RAX);
+    lea(RCX, ADDRS); movi(RDX, 1); lea(R8, PAGES); call_slot(imps[SCATTER].slot); want(1, 12);
+    ld(RAX, P); ldx(0x20000); want(0x1234, 13);
+    /* a mapped page is not freed */
+    movi(RCX, 2); lea(RDX, PAGES); call_slot(imps[FREEPP].slot); want(0, 14);
+    /* the working set: two physical pages */
+    movi(RCX, 0); lea(RDX, WS); call_slot(imps[WSSTATS].slot); want(1, 15);
+    lea(RAX, WS); ldx32(0x24); want(2, 16);
+    /* every mapping unmapped: P's bytes are its own again, zero (nothing copied) */
+    ld(RCX, P); movi(RDX, 3); call_slot(imps[UNMAPPP].slot); want(1, 17);
+    ld(RAX, P); ldx(0); want(0, 18);
+    movi(RCX, 2); lea(RDX, PAGES); call_slot(imps[FREEPP].slot); want(1, 19);
+    /* a commit of the second granule */
+    ld(RCX, P); addi(RCX, 0x10000); movi(RDX, 0x10000); movi(R8, 0x1000); movi(R9, 0); arg5(4);
+    call_slot(imps[VALLOC].slot);
+    ld(RCX, P); addi(RCX, 0x10000); cmpr(RCX); unless(JZ, 20);
+    movi(RCX, 0); ld(RDX, P); addi(RDX, 0x10000); lea(R8, Q); call_slot(imps[QUERY].slot);
+    lea(RAX, Q); ldx32(0x20); want(0x1000, 21);
+    lea(RAX, Q); ldx(0x30); want(3, 22);
+    /* released: free */
+    ld(RCX, P); movi(RDX, 0); movi(R8, 0x8000); call_slot(imps[VFREE].slot); bool_eax(); want(1, 23);
+    movi(RCX, 0); ld(RDX, P); lea(R8, Q); call_slot(imps[QUERY].slot);
+    lea(RAX, Q); ldx32(0x20); want(0x10000, 24);
+    /* 1 byte transferred is 2 MiB less of the title's limit */
+    call4(imps[TRANSFER].slot, 0, 1, 0, 0); want(1, 25);
+    movi(RCX, 0); lea(RDX, WS); call_slot(imps[WSSTATS].slot);
+    lea(RAX, WS); ldx(0); movi(RCX, 0x280000000ull + 0xE0000000ull - 0x200000); cmpr(RCX); unless(JZ, 26);
+    call4(imps[TOOLS].slot, 0, 0, 0, 0); want(0, 27);
+    /* the default allocator: a large block and a small one, zeroed, freed */
+    call4(imps[ALLOCDEF].slot, 5000, 0, 0, 0); put("\x48\x85\xC0", 3); unless(JNZ, 28); st(B1, RAX);
+    ldx(4992); want(0, 29);
+    call4(imps[ALLOCDEF].slot, 16, 0, 0, 0); put("\x48\x85\xC0", 3); unless(JNZ, 30); st(B2, RAX);
+    ld(RCX, B1); movi(RDX, 0); call_slot(imps[FREEDEF].slot);
+    ld(RCX, B2); movi(RDX, 0); call_slot(imps[FREEDEF].slot);
+    finish();
+    return save(dir, "xvirt.exe");
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
         fprintf(stderr, "usage: mkxsx DIR\n");
         return 2;
     }
-    return xload(argv[1]) | xmem(argv[1]);
+    return xload(argv[1]) | xmem(argv[1]) | xvirt(argv[1]);
 }

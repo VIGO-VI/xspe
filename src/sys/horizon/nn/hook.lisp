@@ -11,7 +11,7 @@
 ;;;;
 ;;;;   (defhook HANDLER "SYMBOL" :family F :ret TYPE :args ((NAME TYPE) ...)
 ;;;;            [:key K :lo LO :hi HI] [:layouts ((STRUCT INDEX) ...)]
-;;;;            [:pure 1] [:pattern 1] [:a32 1] [:check NAME]
+;;;;            [:pure 1] [:pattern 1] [:a32 1] [:check NAME] [:via :patch|:import|:none]
 ;;;;     BODY...)
 ;;;;   (defhook-family NAME)
 ;;;;   (defhook-struct "nn::os::X" SYMBOL INDEX :key K :lo LO :hi HI :size N :fields ((NAME TYPE OFFSET) ...))
@@ -65,40 +65,21 @@
 (in-package :sys.horizon.nn)
 
 ;;; ---- the forms, read at transpile time -----------------------------------------------------------------------
+;;; The prototype's grammar, its types, the tables and the struct layouts are core's, which the other HLE
+;;; platforms share (src/core/hook.lisp); the Switch's declarations are those of ABI :aapcs64. A hook is
+;;; installed by :patch (a module's export: the trap at its entry) or :import (a lookup's stub: NVN's
+;;; procedures); the default :any takes both, :none neither (dispatch.lisp).
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defvar *hook-families* nil "the family symbols, in the table's order")
-  (defvar *hook-structs* nil "((symbol index plist) ...): each declaration of a struct")
-  (defvar *hook-decls* nil "((\"SYMBOL\" plist) ...): the DEFHOOK forms, newest first")
-  (defvar *hook-bodies* nil "((handler params body) ...): the DEFHOOK forms")
+  (defparameter *hook-nx-vias* '(:patch :import) "the ways the Switch installs a hook"))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
   (defun hook-fnv (name)
     "FNV-1a 64 ([FNV]) of the bytes of NAME, as hook-name-hash computes them in guest memory"
     (let ((h #xCBF29CE484222325))
       (loop for c across name
             do (setq h (ldb (byte 64 0) (* (logxor h (char-code c)) #x100000001B3))))
-      h))
-
-  (defun hook-struct-fields (sym index)
-    (let ((s (find-if (lambda (e) (and (eq (first e) sym) (= (second e) index))) *hook-structs*)))
-      (unless s (error "DEFHOOK: no declaration ~A of struct ~A" index sym))
-      (third s)))
-
-  (defun hook-subst-fields (form layouts)
-    "FORM with each (field STRUCT NAME) and (struct-size STRUCT) the constant of the variant LAYOUTS give"
-    (cond ((atom form) form)
-          ((and (symbolp (first form)) (string= (symbol-name (first form)) "FIELD"))
-           (let* ((sym (second form)) (u (assoc sym layouts)))
-             (unless u (error "DEFHOOK: the declaration uses no struct ~A" sym))
-             (let ((f (assoc (symbol-name (third form)) (getf (hook-struct-fields sym (second u)) :fields)
-                             :key #'symbol-name :test #'string=)))
-               (unless f (error "DEFHOOK: struct ~A has no field ~A" sym (third form)))
-               (third f))))
-          ((and (symbolp (first form)) (string= (symbol-name (first form)) "STRUCT-SIZE"))
-           (let ((u (assoc (second form) layouts)))
-             (unless u (error "DEFHOOK: the declaration uses no struct ~A" (second form)))
-             (getf (hook-struct-fields (second form) (second u)) :size)))
-          (t (mapcar (lambda (x) (hook-subst-fields x layouts)) form)))))
+      h)))
 
 (defmacro defhook-family (name)
   (unless (member name *hook-families*) (setq *hook-families* (append *hook-families* (list name))))
@@ -112,18 +93,17 @@
 (defmacro defhook (handler symbol &rest plist-and-body)
   "the function SYMBOL (as the module's dynamic symbol table spells it) and its hook: the keyword plist of its
    prototype, then the body of HANDLER, if this form gives it (the header)"
-  (let ((plist nil) (body plist-and-body) (pkg (find-package "SYS.HORIZON.NN")))
-    (loop while (and body (keywordp (first body)))
-          do (setq plist (append plist (list (first body) (second body))) body (cddr body)))
-    (let ((h (intern (symbol-name handler) pkg)))
-      (push (list symbol
-                  (list :family (intern (symbol-name (getf plist :family)) pkg) :handler h
-                        :ret (getf plist :ret) :args (getf plist :args)
-                        :key (or (getf plist :key) :any) :lo (or (getf plist :lo) 0)
-                        :hi (or (getf plist :hi) #xFFFFFFFF) :layouts (getf plist :layouts)
-                        :pure (or (getf plist :pure) 0) :check (getf plist :check)
-                        :pattern (or (getf plist :pattern) 0) :a32 (or (getf plist :a32) 0)))
-            *hook-decls*)
+  (multiple-value-bind (plist body) (hook-split plist-and-body)
+    (let* ((pkg (find-package "SYS.HORIZON.NN")) (h (intern (symbol-name handler) pkg)))
+      (hook-declare symbol
+                    (list :family (intern (symbol-name (getf plist :family)) pkg) :handler h
+                          :ret (getf plist :ret) :args (getf plist :args)
+                          :key (or (getf plist :key) :any) :lo (or (getf plist :lo) 0)
+                          :hi (or (getf plist :hi) #xFFFFFFFF) :layouts (getf plist :layouts)
+                          :pure (or (getf plist :pure) 0) :check (getf plist :check)
+                          :pattern (or (getf plist :pattern) 0) :a32 (or (getf plist :a32) 0)
+                          :abi :aapcs64
+                          :via (hook-check-via symbol plist *hook-nx-vias* :any)))
       (when body
         (when (find h *hook-bodies* :key #'first)
           (error "DEFHOOK: ~A has a body already" h))

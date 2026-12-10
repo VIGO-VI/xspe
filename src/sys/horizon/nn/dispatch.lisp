@@ -29,34 +29,15 @@
 (in-package :sys.horizon.nn)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (defun hook-int-bits (type)
-    (ecase type
-      ((:bool :u8 :i8) 8) ((:u16 :i16) 16) ((:u32 :i32) 32) ((:u64 :i64 :addr :usize :isize) 64)))
-
-  (defun hook-signed-p (type) (member type '(:i8 :i16 :i32 :i64 :isize)))
-
-  (defun hook-float-p (type) (member type '(:f32 :f64)))
-
-  (defun hook-lisp-type (type)
-    (cond ((eq type :f32) '(unsigned-byte 32))
-          ((eq type :f64) '(unsigned-byte 64))
-          ((hook-signed-p type) `(signed-byte ,(hook-int-bits type)))
-          (t `(unsigned-byte ,(hook-int-bits type)))))
-
-  (defun hook-arg-form (type reg)
-    "the argument of TYPE in X<REG> (integer/pointer/bool) or V<REG> (float/double)"
-    (cond ((eq type :f32) `(wrap 32 (aref (a64-v cpu) ,reg)))
-          ((eq type :f64) `(wrap 64 (aref (a64-v cpu) ,reg)))
-          (t (let ((x `(aref (a64-x cpu) ,reg)) (bits (hook-int-bits type)))
-               (cond ((eq type :bool) `(if (= (wrap 8 ,x) 0) 0 1))
-                     ((and (hook-signed-p type) (= bits 64)) `(sext 64 ,x))
-                     ((hook-signed-p type) `(sext ,bits (wrap ,bits ,x)))
-                     ((= bits 64) x)
-                     (t `(wrap ,bits ,x)))))))
+  (defun hook-arg-form (type place)
+    "the argument of TYPE at PLACE: (:x N) X<N> (integer/pointer/bool) or (:v N) V<N> (float/double)"
+    (ecase (first place)
+      (:v (if (eq type :f32) `(wrap 32 (aref (a64-v cpu) ,(second place))) `(wrap 64 (aref (a64-v cpu) ,(second place)))))
+      (:x (hook-narrow type `(aref (a64-x cpu) ,(second place))))))
 
   (defun hook-decl-list ()
     "the declarations in the table's order: by symbol, a symbol's by their first version"
-    (stable-sort (stable-sort (reverse *hook-decls*) #'< :key (lambda (d) (getf (second d) :lo)))
+    (stable-sort (stable-sort (hook-decls-of :aapcs64) #'< :key (lambda (d) (getf (second d) :lo)))
                  #'string< :key #'first))
 
   (defun hook-body-of (decl)
@@ -68,7 +49,8 @@
            (args (getf p :args))
            (nfp (count-if (lambda (a) (hook-float-p (second a))) args))
            (nint (- (length args) nfp)))
-      (and (hook-body-of decl) (= (getf p :pattern) 0) (<= nint 8) (<= nfp 8) (null (getf p :check)))))
+      (and (hook-body-of decl) (= (getf p :pattern) 0) (<= nint 8) (<= nfp 8) (null (getf p :check))
+           (not (eq (getf p :via) :none)))))
 
   (defun hook-fn-name (handler layouts)
     (intern (format nil "HK/~A~{/~A~}" (symbol-name handler)
@@ -99,13 +81,8 @@
 
   (defun hook-run-branch (k decl)
     (let* ((p (second decl)) (ret (getf p :ret))
-           (ireg 0) (freg 0)
-           (arg-forms
-             (loop for a in (getf p :args)
-                   for ty = (second a)
-                   collect (if (hook-float-p ty)
-                               (prog1 (hook-arg-form ty freg) (incf freg))
-                               (prog1 (hook-arg-form ty ireg) (incf ireg)))))
+           (arg-forms (mapcar (lambda (a place) (hook-arg-form (second a) place))
+                              (getf p :args) (hook-layout :aapcs64 (getf p :args))))
            (call `(,(hook-fn-name (getf p :handler) (getf p :layouts)) cpu ,@arg-forms)))
       `(,k ,(if (eq ret :void)
                 call
@@ -163,6 +140,21 @@
            (declare (type (unsigned-byte 32) k))
            (case k ,@(loop for d in decls for i from 0 when (hook-described-decl-p d) collect `(,i t))
              (t nil)))
+         ;; the ways an entry is installed (:via): a described entry of :any by both, of :patch only at a
+         ;; module's export, of :import only through a lookup's stub; with no entry of one way only, each
+         ;; test is the described one
+         ,@(let ((only (loop for d in decls for i from 0
+                             when (and (hook-described-decl-p d) (member (getf (second d) :via) '(:patch :import)))
+                               collect (list i (getf (second d) :via)))))
+             (if only
+                 `((defun hook-via-only (k)
+                     "1: entry K is installed only by :patch, 2: only by :import, 0: both"
+                     (declare (type (unsigned-byte 32) k))
+                     (case k ,@(mapcar (lambda (e) `(,(first e) ,(if (eq (second e) :patch) 1 2))) only) (t 0)))
+                   (defmacro hook-patchable-p (k) `(and (hook-described-p ,k) (/= (hook-via-only ,k) 2)))
+                   (defmacro hook-importable-p (k) `(and (hook-described-p ,k) (/= (hook-via-only ,k) 1))))
+                 `((defmacro hook-patchable-p (k) `(hook-described-p ,k))
+                   (defmacro hook-importable-p (k) `(hook-described-p ,k)))))
          (defun hook-say-name (k)
            "write entry K's symbol"
            (declare (type (unsigned-byte 32) k))
@@ -343,7 +335,7 @@
     (dotimes (i (hook-span first))
       (let ((k (+ first i)))
         (declare (type (unsigned-byte 32) k))
-        (when (hook-described-p k)
+        (when (hook-importable-p k)
           (when (and (< found 0) (= (hook-key k) 0)) (setq found k))
           (when (< fallback 0) (setq fallback k)))))
     (if (>= found 0) found fallback)))
@@ -448,7 +440,7 @@
                 (let ((k (hook-select first m)))
                   (declare (type (signed-byte 32) k))
                   (cond ((< k 0) (setq *hook-missed* (+ *hook-missed* 1)))
-                        ((not (hook-described-p k)) (setq *hook-undescribed* (+ *hook-undescribed* 1)))
+                        ((not (hook-patchable-p k)) (setq *hook-undescribed* (+ *hook-undescribed* 1)))
                         (t (hook-site-add (+ base value) k)))))))))))
   (when (> (+ *hook-sites* *hook-missed*) 0)
     (say 1 "hooks: " (udec *hook-sites*) " functions take their hook, " (udec *hook-undescribed*)

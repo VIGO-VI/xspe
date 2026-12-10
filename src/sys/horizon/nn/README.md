@@ -42,9 +42,17 @@ plist of the prototype, then the body, if the form gives it:
 (defhook HANDLER "SYMBOL"
   :family F :ret TYPE :args ((NAME TYPE) ...)
   [:key :sdk|:nvn|:movie :lo #xMMmmpp :hi #xMMmmpp] [:layouts ((STRUCT INDEX) ...)]
-  [:pure 1] [:pattern 1] [:a32 1] [:check NAME]
+  [:pure 1] [:pattern 1] [:a32 1] [:check NAME] [:via :patch|:import|:none]
   BODY...)
 ```
+
+The prototype's grammar, its formal types, the tables and the AAPCS64
+layout of the arguments are core's, shared with the other HLE platforms
+(src/core/hook.lisp); `:key`, `:lo`, `:hi`, `:pure`, `:pattern`, `:a32` and
+`:check` are the Switch's own. `:via` is how the hook is installed: the
+default `:any` both at a module's export (`:patch`, the trap at its entry)
+and through the stub a lookup gives (`:import`, NVN's procedures); `:none`
+neither.
 
 A handler's body is given by one of its forms (its `:args` name the
 body's variables); the handler's other forms (another symbol, or another

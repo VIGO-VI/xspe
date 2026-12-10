@@ -32,7 +32,7 @@ the raw sizes of the request and the reply as iface.lisp lays them out (the test
 with the Lisp tables). With --ctr-sizes, one line for each 3DS command declared with a prototype,
 "INTERFACE<TAB>ID<TAB>NAME<TAB>NORMAL<TAB>TRANSLATE<TAB>REPLY-NORMAL<TAB>REPLY-TRANSLATE", sorted: the header's
 word counts as src/sys/ctr/ipc/iface.lisp lays the command out (the test ctr_ipclist). With --hooks, one line
-for each hook, "SYMBOL<TAB>HANDLER<TAB>RET<TAB>ARGS<TAB>KEY<TAB>LO<TAB>HI", sorted (the test nx_hooklist).
+for each hook, "SYMBOL<TAB>HANDLER<TAB>RET<TAB>ARGS<TAB>KEY<TAB>LO<TAB>HI<TAB>VIA", sorted (the test nx_hooklist).
 """
 import json
 import os
@@ -304,10 +304,11 @@ def main():
         sys.exit(__doc__)
     ifaces, types, ctr, hooks = collect(args)
     if mode == "--hooks":
-        lines = sorted("%s\t%s\t%s\t%d\t%s\t%d\t%d" % (h["symbol"], h["handler"], h["prototype"]["ret"],
-                                                     len(h["prototype"].get("args") or []),
-                                                     h["prototype"].get("key", ":any"), h["prototype"].get("lo", 0),
-                                                     h["prototype"].get("hi", 0xFFFFFFFF))
+        lines = sorted("%s\t%s\t%s\t%d\t%s\t%d\t%d\t%s" % (h["symbol"], h["handler"], h["prototype"]["ret"],
+                                                         len(h["prototype"].get("args") or []),
+                                                         h["prototype"].get("key", ":any"), h["prototype"].get("lo", 0),
+                                                         h["prototype"].get("hi", 0xFFFFFFFF),
+                                                         h["prototype"].get("via", ":any"))
                        for h in hooks)
         sys.stdout.write("".join(l + "\n" for l in lines))
     elif mode == "--ctr-sizes":

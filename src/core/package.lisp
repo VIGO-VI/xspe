@@ -166,6 +166,11 @@
     #:dev-ref-open #:dev-ref-ioctl
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
+    ;; hooking shared by the HLE platforms: prototypes, formal types, ABIs (hook.lisp)
+    #:*hook-families* #:*hook-structs* #:*hook-decls* #:*hook-bodies* #:*hook-types* #:*hook-effects* #:*hook-vias* #:hook-check-via
+    #:hook-type-p #:hook-int-bits #:hook-signed-p #:hook-float-p #:hook-wide-p #:hook-lisp-type #:hook-narrow
+    #:hook-split #:hook-check-proto #:hook-declare #:hook-decls-of #:hook-struct-fields #:hook-subst-fields
+    #:hook-layout #:hook-ret-place
     ;; declared call effects and side-effect metadata (call.lisp)
     #:defcall #:*calls* #:find-call #:all-calls #:all-call-names #:call-info #:call-info-p
     #:call-name #:call-c-name #:call-state-var #:call-state-type #:call-params #:call-param-bits

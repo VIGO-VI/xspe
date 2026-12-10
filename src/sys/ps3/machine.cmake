@@ -45,3 +45,5 @@ set(XSPE_MACHINE_I386_REGIONS 0x30FF)
 # through the freebsd-drm host (presenti9.lisp: clears on the GPU, a flip's display buffer shown), and direct
 # NVIDIA Windows D3DKMT (presentgen.lisp: opens NVIDIA WDDM adapter, shows flips)
 set(XSPE_MACHINE_GPUS vk mtl dx12 voodoo i915 amdgpu d3dkmt_nv sw adreno)
+# the calling convention its programs are compiled to (src/core/abi.lisp: the HLE's arguments, the stack's facts)
+set(XSPE_MACHINE_ABI ppc64-elf)

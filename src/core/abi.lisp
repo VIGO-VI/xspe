@@ -1,0 +1,208 @@
+;;;; abi.lisp - calling conventions as data: each ABI's stack, frame, link, arguments, results, saved and reserved registers.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; One description of a calling convention, read by everything that needs
+;;;; one: a guest's HLE (which registers hold a call's arguments and its
+;;;; result), the CFI reader (which DWARF register is the stack pointer),
+;;;; the recompiler's register map (what a called host function must keep,
+;;;; which host registers the host's ABI leaves to a block, where a guest's
+;;;; stack pointer may live) and the solver's facts about a guest's stack
+;;;; (docs/relaxations.md, "The guest stack is always ours"). A machine
+;;;; names its guest's ABI (XSPE_MACHINE_ABI in its machine.cmake, the build
+;;;; model's :abi); a host's is the host ISA's and system's (ABI-OF-HOST).
+;;;;
+;;;; Registers are named as the ISA's manuals name them, upper case, one
+;;;; name per register (DEFABI-ISA gives each ISA's names in encoding order
+;;;; and, where the ABI defines one, in DWARF order). An ABI is
+;;;;
+;;;;   (defabi NAME :isa ISA :ref "[CITE]"
+;;;;     :sp REG                 the stack pointer
+;;;;     :grows :down            which way frames are made
+;;;;     :align N                the stack pointer's alignment at a call, bytes
+;;;;     :red-zone N             bytes below the stack pointer a function may use without moving it
+;;;;     :fp REG                 the frame pointer, nil when the ABI names none
+;;;;     :fp-optional T          a compiler may omit it (the CFI says, per function, whether it did)
+;;;;     :link REG-or-:stack     where a call leaves the return address
+;;;;     :args (:int (REG...) :float (REG...) :vec (REG...))
+;;;;     :results (:int (REG...) :float (REG...))
+;;;;     :callee-saved (REG...)  what a called function preserves (general registers)
+;;;;     :reserved ((ROLE REG) ...)  registers the ABI gives a fixed use (:toc :tls :gp :platform :kernel
+;;;;                             :assembler :veneer): never a value's)
+;;;;
+;;;; Only the facts somebody reads are declared; a key an ABI does not
+;;;; give is nil. Each ABI cites the document it is read from (docs/refs.md).
+
+(in-package :core)
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defvar *abi-isas* nil "((isa :gprs (name...) :dwarf (name...)) ...): DEFABI-ISA's")
+  (defvar *abis* nil "((name . plist) ...): DEFABI's")
+
+  (defmacro defabi-isa (isa &key gprs dwarf)
+    "ISA's general registers by name in encoding order (GPRS), and in the DWARF numbering its ABIs define (DWARF)"
+    `(eval-when (:compile-toplevel :load-toplevel :execute)
+       (setq *abi-isas* (acons ',isa (list :gprs ',gprs :dwarf ',dwarf) (remove ',isa *abi-isas* :key #'car)))
+       ',isa))
+
+  (defmacro defabi (name &rest plist)
+    "the ABI NAME (header)"
+    `(eval-when (:compile-toplevel :load-toplevel :execute)
+       (setq *abis* (acons ',name ',plist (remove ',name *abis* :key #'car)))
+       ',name))
+
+  (defun abi-plist (name)
+    (or (cdr (assoc (if (stringp name) (intern (string-upcase name) :core) name) *abis*
+                    :test (lambda (a b) (string= (symbol-name a) (symbol-name b)))))
+        (error "no ABI ~S (src/core/abi.lisp: ~{~(~A~)~^ ~})" name (mapcar #'car *abis*))))
+
+  (defun abi (name key)
+    "the fact KEY of ABI NAME (header), nil when it gives none"
+    (getf (abi-plist name) key))
+
+  (defun abi-isa-names (isa which)
+    (or (getf (cdr (assoc isa *abi-isas* :test (lambda (a b) (string= (symbol-name a) (symbol-name b))))) which)
+        (error "the ISA ~S has no ~(~A~) names (DEFABI-ISA)" isa which)))
+
+  (defun abi-reg-number (name reg)
+    "REG (a register's name) of ABI NAME as its ISA encodes it"
+    (or (position (string reg) (abi-isa-names (abi name :isa) :gprs) :test #'string-equal)
+        (error "~S is not a general register of ~S's ISA" reg name)))
+
+  (defun abi-reg-dwarf (name reg)
+    "REG of ABI NAME as its DWARF numbering gives it"
+    (or (position (string reg) (abi-isa-names (abi name :isa) :dwarf) :test #'string-equal)
+        (error "~S has no DWARF number in ~S's ISA" reg name)))
+
+  (defun abi-args (name class)
+    "the registers ABI NAME passes arguments of CLASS (:int :float :vec) in, in order"
+    (getf (abi name :args) class))
+
+  (defun abi-results (name class)
+    (getf (abi name :results) class))
+
+  (defun abi-reserved (name role)
+    "the register ABI NAME reserves for ROLE (:toc :tls :gp :platform ...), nil for none"
+    (second (assoc role (abi name :reserved))))
+
+  (defun abi-fixed-regs (name)
+    "the registers of ABI NAME that never hold a value a function computes: the stack pointer, the reserved ones,
+     and the frame pointer when the ABI does not let a compiler omit it"
+    (remove nil (append (list (abi name :sp) (and (not (abi name :fp-optional)) (abi name :fp)))
+                        (mapcar #'second (abi name :reserved)))))
+
+  (defun abi-of-build ()
+    "the guest ABI the build's machine names (its machine.cmake's XSPE_MACHINE_ABI), nil when it names none"
+    (getf (find-model 'build nil) :abi))
+
+  (defun abi-of-host (host)
+    "the ABI of host HOST (the recompiler's keys :x86-64 :i386 :a64) on the build's platform"
+    (ecase host
+      (:x86-64 'sysv-x86-64)
+      (:i386 'sysv-i386)
+      (:a64 'aapcs64))))
+
+;; constants for run-time code: REG a register's name or a key of the ABI that names one (:sp :fp :link)
+(defmacro abi-number (name reg)
+  "the encoding number of REG of ABI NAME (a constant)"
+  (abi-reg-number name (if (keywordp reg) (abi name reg) reg)))
+
+(defmacro abi-dwarf (name reg)
+  "the DWARF number of REG of ABI NAME (a constant)"
+  (abi-reg-dwarf name (if (keywordp reg) (abi name reg) reg)))
+
+;;; ---- the ISAs' register names ------------------------------------------------------------------
+
+(defabi-isa x86-64
+  :gprs ("RAX" "RCX" "RDX" "RBX" "RSP" "RBP" "RSI" "RDI" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15")
+  ;; [X86PSABI], the DWARF register numbers
+  :dwarf ("RAX" "RDX" "RCX" "RBX" "RSI" "RDI" "RBP" "RSP" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15" "RIP"))
+
+(defabi-isa i386
+  :gprs ("EAX" "ECX" "EDX" "EBX" "ESP" "EBP" "ESI" "EDI")
+  :dwarf ("EAX" "ECX" "EDX" "EBX" "ESP" "EBP" "ESI" "EDI"))
+
+;; X31 is SP or the zero register by the form; DWARF's 31 is SP ([AADWARF64])
+(defabi-isa a64
+  :gprs ("X0" "X1" "X2" "X3" "X4" "X5" "X6" "X7" "X8" "X9" "X10" "X11" "X12" "X13" "X14" "X15" "X16" "X17"
+         "X18" "X19" "X20" "X21" "X22" "X23" "X24" "X25" "X26" "X27" "X28" "X29" "X30" "SP")
+  :dwarf ("X0" "X1" "X2" "X3" "X4" "X5" "X6" "X7" "X8" "X9" "X10" "X11" "X12" "X13" "X14" "X15" "X16" "X17"
+          "X18" "X19" "X20" "X21" "X22" "X23" "X24" "X25" "X26" "X27" "X28" "X29" "X30" "SP"))
+
+(defabi-isa mips
+  :gprs ("R0" "R1" "R2" "R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15" "R16" "R17"
+         "R18" "R19" "R20" "R21" "R22" "R23" "R24" "R25" "R26" "R27" "R28" "R29" "R30" "R31")
+  :dwarf ("R0" "R1" "R2" "R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15" "R16" "R17"
+          "R18" "R19" "R20" "R21" "R22" "R23" "R24" "R25" "R26" "R27" "R28" "R29" "R30" "R31"))
+
+(defabi-isa ppc
+  :gprs ("R0" "R1" "R2" "R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15" "R16" "R17"
+         "R18" "R19" "R20" "R21" "R22" "R23" "R24" "R25" "R26" "R27" "R28" "R29" "R30" "R31")
+  :dwarf ("R0" "R1" "R2" "R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15" "R16" "R17"
+          "R18" "R19" "R20" "R21" "R22" "R23" "R24" "R25" "R26" "R27" "R28" "R29" "R30" "R31"))
+
+(defabi-isa a32
+  :gprs ("R0" "R1" "R2" "R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15")
+  :dwarf ("R0" "R1" "R2" "R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11" "R12" "R13" "R14" "R15"))
+
+;;; ---- the ABIs ----------------------------------------------------------------------------------
+
+;; System V AMD64: the PS4/PS5 (orbis) guest, and the x86-64 host on unix
+(defabi sysv-x86-64 :isa x86-64 :ref "[X86PSABI] \"Function Calling Sequence\""
+  :sp "RSP" :grows :down :align 16 :red-zone 128
+  :fp "RBP" :fp-optional t :link :stack
+  :args (:int ("RDI" "RSI" "RDX" "RCX" "R8" "R9")
+         :float ("XMM0" "XMM1" "XMM2" "XMM3" "XMM4" "XMM5" "XMM6" "XMM7"))
+  :results (:int ("RAX" "RDX") :float ("XMM0" "XMM1"))
+  :callee-saved ("RBX" "RBP" "R12" "R13" "R14" "R15"))
+
+;; System V i386 (cdecl): the IA-32 host
+(defabi sysv-i386 :isa i386 :ref "[I386PSABI] \"Function Calling Sequence\""
+  :sp "ESP" :grows :down :align 16 :red-zone 0
+  :fp "EBP" :fp-optional t :link :stack
+  :args (:int ())
+  :results (:int ("EAX" "EDX"))
+  :callee-saved ("EBX" "EBP" "ESI" "EDI"))
+
+;; AAPCS64: the Switch (horizon) guest and the A64 host. X29 is the frame record's, X30 the link (both the
+;; frame's, kept by its record, not by a callee as a value); X16/X17 a veneer's; X18 the platform's
+(defabi aapcs64 :isa a64 :ref "[AAPCS64] 6.1, 6.4"
+  :sp "SP" :grows :down :align 16 :red-zone 0
+  :fp "X29" :fp-optional t :link "X30"
+  :args (:int ("X0" "X1" "X2" "X3" "X4" "X5" "X6" "X7")
+         :float ("V0" "V1" "V2" "V3" "V4" "V5" "V6" "V7"))
+  :results (:int ("X0" "X1") :float ("V0" "V1"))
+  :callee-saved ("X19" "X20" "X21" "X22" "X23" "X24" "X25" "X26" "X27" "X28")
+  :reserved ((:veneer "X16") (:veneer "X17") (:platform "X18")))
+
+;; the MIPS o32 convention: the PS1's (PsyQ's compiler) and the N64's (libultra's) programs. $26/$27 (k0, k1)
+;; are the kernel's, $1 (at) the assembler's, $28 (gp) the small data's base
+(defabi mips-o32 :isa mips :ref "[SYSVMIPS] 3, \"Function Calling Sequence\""
+  :sp "R29" :grows :down :align 8 :red-zone 0
+  :fp "R30" :fp-optional t :link "R31"
+  :args (:int ("R4" "R5" "R6" "R7"))
+  :results (:int ("R2" "R3"))
+  :callee-saved ("R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R30")
+  :reserved ((:assembler "R1") (:kernel "R26") (:kernel "R27") (:gp "R28")))
+
+;; the 64-bit PowerPC ELF ABI as the PS3's PPU programs use it (src/sys/ps3/lv2/abi.lisp); the link is LR, a
+;; special register
+(defabi ppc64-elf :isa ppc :ref "[PPC64ELF], the calling convention"
+  :sp "R1" :grows :down :align 16 :red-zone 288
+  :fp nil :link :lr
+  :args (:int ("R3" "R4" "R5" "R6" "R7" "R8" "R9" "R10")
+         :float ("F1" "F2" "F3" "F4" "F5" "F6" "F7" "F8" "F9" "F10" "F11" "F12" "F13"))
+  :results (:int ("R3") :float ("F1"))
+  :callee-saved ("R14" "R15" "R16" "R17" "R18" "R19" "R20" "R21" "R22" "R23" "R24" "R25" "R26" "R27" "R28"
+                 "R29" "R30" "R31")
+  :reserved ((:toc "R2") (:tls "R13")))
+
+;; AAPCS32 (the base standard, the VFP variant's float registers): the Vita's and the 3DS's programs. It names no
+;; frame pointer (R11 in A32 code and R7 in T32 code are compilers' conventions)
+(defabi aapcs32 :isa a32 :ref "[AAPCS32] 6.1, 6.5"
+  :sp "R13" :grows :down :align 8 :red-zone 0
+  :fp nil :link "R14"
+  :args (:int ("R0" "R1" "R2" "R3")
+         :float ("S0" "S1" "S2" "S3" "S4" "S5" "S6" "S7" "S8" "S9" "S10" "S11" "S12" "S13" "S14" "S15"))
+  :results (:int ("R0" "R1") :float ("S0"))
+  :callee-saved ("R4" "R5" "R6" "R7" "R8" "R9" "R10" "R11")
+  :reserved ((:platform "R9")))

@@ -48,7 +48,9 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defstruct (hle-def (:conc-name hd-)) lib name nid index sym todo size init)
   (defvar *hle-defs* nil "the HLE functions, newest first")
-  (defparameter *hle-arg-regs* '(7 6 2 1 8 9))   ; rdi rsi rdx rcx r8 r9
+  ;; the integer arguments' registers by number (rdi rsi rdx rcx r8 r9): System V AMD64's (src/core/abi.lisp)
+  (defparameter *hle-arg-regs*
+    (mapcar (lambda (r) (abi-reg-number 'sysv-x86-64 r)) (abi-args 'sysv-x86-64 :int)))
 
   (defun hle-def-list () (reverse *hle-defs*))
 

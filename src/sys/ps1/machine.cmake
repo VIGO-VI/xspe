@@ -28,3 +28,8 @@ set(XSPE_MACHINE_HLE_AREAS sys/ps1/bios)
 # and the 3DS's PICA200 (src/present/pc*.lisp)
 set(XSPE_MACHINE_GPUS vk mtl voodoo sgx pica)
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/show.lisp ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the calling convention its programs are compiled to (src/core/abi.lisp: the HLE's arguments, the stack's facts)
+set(XSPE_MACHINE_ABI mips-o32)
+# the RAM a well-behaved stack lives in, mapped directly: RAM's first 2 MiB through KUSEG, KSEG0 and KSEG1
+# (docs/relaxations.md, "The guest stack is always ours"; src/rec/ps1.lisp)
+set(XSPE_MACHINE_STACK_RAM 0x00000000+0x200000 0x80000000+0x200000 0xA0000000+0x200000)

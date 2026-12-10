@@ -299,6 +299,8 @@ add_test(NAME cmake_models_map COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_D
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/modelsmap -P ${xspe_tests}/core/modelsmap.cmake)
 # two models of one family (src/core/model.lisp): their own ISAs, MODEL-ISA-OF, WITH-FAMILY-MODELS expanded once each
 xspe_eval_test(core_models ${XSPE_CORE} ${xspe_tests}/core/models.lisp)
+# the calling conventions (src/core/abi.lisp): every ABI's facts, as the HLEs, the CFI reader and the register map read them
+xspe_eval_test(core_abi ${XSPE_CORE} ${xspe_tests}/core/abi.lisp)
 # the old XSPE_THREADS in a tree's cache: read as XSPE_THREADS_HOST, a note once (cmake/threads.cmake)
 add_test(NAME cmake_threads_map COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/threadsmap -P ${xspe_tests}/core/threadsmap.cmake)

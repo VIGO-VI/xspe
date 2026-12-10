@@ -1058,6 +1058,37 @@ if(XSPE_MACHINE_DISPLAY_FOURCC)
     string(SUBSTRING ${xspe_fc_hex} 6 2 b3)
     set(xspe_display_fourcc "#x${b3}${b2}${b1}${b0}")
 endif()
+# :abi, the calling convention the machine's programs are compiled to (XSPE_MACHINE_ABI in its machine.cmake: a
+# name of src/core/abi.lisp's DEFABI), nil for a machine that names none; :stack-ram, the RAM a well-behaved stack
+# lives in, mapped directly (XSPE_MACHINE_STACK_RAM: BASE+SIZE ranges in hex, each SIZE a power of two and BASE a
+# multiple of it; docs/relaxations.md, "The guest stack is always ours"), nil for none: the recompiler then never
+# addresses the stack directly
+if(XSPE_MACHINE_ABI)
+    if(NOT XSPE_MACHINE_ABI MATCHES "^[a-z0-9-]+$")
+        message(FATAL_ERROR "XSPE_MACHINE_ABI=${XSPE_MACHINE_ABI}: the name of an ABI of src/core/abi.lisp")
+    endif()
+    set(xspe_abi_lisp ":${XSPE_MACHINE_ABI}")
+else()
+    set(xspe_abi_lisp "nil")
+endif()
+# XSPE_DIRECT_STACK OFF drops the stack's RAM (the generic way everywhere: to measure what the direct stack saves)
+option(XSPE_DIRECT_STACK "address a well-behaved guest stack directly where the machine declares one" ON)
+set(xspe_stack_ram_lisp)
+if(NOT XSPE_DIRECT_STACK)
+    set(XSPE_MACHINE_STACK_RAM)
+endif()
+foreach(r ${XSPE_MACHINE_STACK_RAM})
+    if(NOT r MATCHES "^0x([0-9A-Fa-f]+)\\+0x([0-9A-Fa-f]+)$")
+        message(FATAL_ERROR "XSPE_MACHINE_STACK_RAM: ${r} is not 0xBASE+0xSIZE")
+    endif()
+    list(APPEND xspe_stack_ram_lisp "(#x${CMAKE_MATCH_1} . #x${CMAKE_MATCH_2})")
+endforeach()
+if(xspe_stack_ram_lisp)
+    list(JOIN xspe_stack_ram_lisp " " xspe_stack_ram_lisp)
+    set(xspe_stack_ram_lisp "(${xspe_stack_ram_lisp})")
+else()
+    set(xspe_stack_ram_lisp "nil")
+endif()
 if(XSPE_HOST_MAP MATCHES "^(flat|r4o28)$")
     set(xspe_host_map_lisp ":${XSPE_HOST_MAP}")
 elseif(XSPE_HOST_MAP MATCHES "^xor:([0-9A-Fa-f]+)$")
@@ -1218,6 +1249,7 @@ string(CONCAT xspe_build_text
     "  :rec (${xspe_rec_lisp}) :rec-host :${XSPE_HOST}\n"
     "  :host \"${xspe_host_words}\" :host-map ${xspe_host_map_lisp} :mem-size ${xspe_mem_size} :mem-regions ${xspe_mem_regions_lisp}\n"
     "  :net-sockets ${XSPE_MACHINE_NET_SOCKETS} :display-fourcc ${xspe_display_fourcc}\n"
+    "  :abi ${xspe_abi_lisp} :stack-ram ${xspe_stack_ram_lisp}\n"
     "  :platform :${xspe_platform_lisp} :input-host :${XSPE_INPUT_HOST_IS} :hid-paths (${xspe_hid_paths_lisp})\n"
     "  :pt-forms (${xspe_pt_forms_lisp})${xspe_cntfrq_lisp}${xspe_pac_lisp}\n"
     "  :features (${xspe_on}))\n")

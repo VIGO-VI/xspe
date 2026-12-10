@@ -70,12 +70,6 @@
     (loop for i below 31 collect (format nil "X~D" i))
     "A64's general registers by number (X31 is the zero register or SP by the form, never a map's)")
 
-  ;; what a called C function must preserve: SysV AMD64, and cdecl (the
-  ;; System V i386 ABI's)
-  (defparameter *sysv-callee-saved* '("RBX" "RBP" "R12" "R13" "R14" "R15"))
-  (defparameter *cdecl-callee-saved* '("EBX" "EBP" "ESI" "EDI"))
-  ;; AAPCS64's: X19 to X28 (X29, the frame pointer, and X30, the link register, are the frame's: emita64.lisp)
-  (defparameter *aapcs64-callee-saved* '("X19" "X20" "X21" "X22" "X23" "X24" "X25" "X26" "X27" "X28"))
 
   (defun regmap-value (key default)
     "the guest's value KEY of the map (:gpr-bits: the width of its GPRs in
@@ -91,8 +85,14 @@
   (defun host-gpr-names ()
     (cond ((rec-i386-p) *i386-gpr-names*) ((rec-a64-p) *a64-gpr-names*) (t *x86-gpr-names*)))
 
+  (defun host-abi ()
+    "the host's calling convention (src/core/abi.lisp): System V AMD64, System V i386 (cdecl), AAPCS64"
+    (abi-of-host (rec-host-key)))
+
   (defun host-callee-saved ()
-    (cond ((rec-i386-p) *cdecl-callee-saved*) ((rec-a64-p) *aapcs64-callee-saved*) (t *sysv-callee-saved*)))
+    "what a called C function must preserve: the host ABI's callee-saved registers (on A64 X19 to X28: X29, the
+     frame pointer, and X30, the link register, are the frame's, emita64.lisp)"
+    (abi (host-abi) :callee-saved))
 
   (defun host-reg-number (name)
     "the encoding number of host register NAME (a GPR or an xmm)"
@@ -192,12 +192,12 @@
       (error "*rec-regmap*: a ~(~A~) map needs a membase" (rec-host-key)))
     (unless (= (length (remove-duplicates (mapcar #'symbol-name gprs) :test #'string=)) (length gprs))
       (error "*rec-regmap*: a GPR has two roles"))
-    (when (member (if (rec-i386-p) "ESP" "RSP") gprs :key #'symbol-name :test #'string=)
+    (when (member (abi (host-abi) :sp) gprs :key #'symbol-name :test #'string=)
       (error "*rec-regmap*: the stack pointer has a role"))
-    ;; A64: X0 is the calls' argument and result, X16 and X17 the emitter's, X18 the platform's, X29 and X30
-    ;; the frame's (emita64.lisp): no role
+    ;; A64: X0 is the calls' argument and result, X16 and X17 the emitter's (the ABI's veneer registers), X18
+    ;; the platform's, X29 and X30 the frame's (emita64.lisp): no role
     (when (rec-a64-p)
-      (dolist (r '("X0" "X16" "X17" "X18" "X29" "X30"))
+      (dolist (r (list* "X0" (abi (host-abi) :fp) (abi (host-abi) :link) (abi-fixed-regs (host-abi))))
         (when (member r gprs :key #'symbol-name :test #'string=)
           (error "*rec-regmap*: ~A has a role, and an A64 block keeps it for itself (emita64.lisp)" r))))
     (dolist (r (cond ((rec-i386-p) '("EAX" "ECX" "EDX")) ((rec-a64-p) nil) (t '("RAX" "RDI"))))

@@ -20,3 +20,5 @@ set(XSPE_MACHINE_AREAS sys/orbis/hle sys/ps4/hle)
 set(XSPE_MACHINE_HLE_AREAS sys/orbis/hle sys/ps4/hle)
 # the binary only: the entry
 set(XSPE_MACHINE_MAIN ${CMAKE_CURRENT_LIST_DIR}/main.lisp)
+# the calling convention its programs are compiled to (src/core/abi.lisp: the HLE's arguments, the stack's facts)
+set(XSPE_MACHINE_ABI sysv-x86-64)

@@ -243,6 +243,19 @@ they belong to.
   changes). *These two from memory (unverified at that commit); the
   register numbers agree with llvm-dwarfdump 19.1.7's names for
   tests/isa/x86/frame.s.*
+  Also chapter "Low Level System Information", "Function Calling Sequence"
+  (the registers' uses: the integer arguments RDI RSI RDX RCX R8 R9, the
+  float ones XMM0-7, the results RAX RDX and XMM0 XMM1, RBX RBP R12-R15 kept
+  by a callee, RSP 16-aligned at a call): src/core/abi.lisp's
+  `sysv-x86-64`, which the PS4/PS5 HLE and the x86-64 host's register map
+  read. *From memory, as the numbers above.*
+- **[I386PSABI]** H.J. Lu, M. Matz, J. Hubicka, A. Jaeger, M. Mitchell (eds.).
+  *System V Application Binary Interface, Intel386 Architecture Processor
+  Supplement*, version 1.1, https://gitlab.com/x86-psABIs/i386-ABI, chapter
+  2, "Function Calling Sequence": the arguments on the stack, the results in
+  EAX (and EDX), EBX EBP ESI EDI kept by a callee, the stack 16-aligned at a
+  call; src/core/abi.lisp's `sysv-i386`, the IA-32 host's convention
+  (src/rec/regmap.lisp). *From memory (unverified at a commit).*
 - **[OPENGPUDOC]** NVIDIA. *open-gpu-doc*, the documentation NVIDIA
   publishes of its GPUs, https://github.com/NVIDIA/open-gpu-doc, commit
   `9fdf5c4062007929d9f4e6cbad9c9771fe61b880` (2026-06-10). MIT licence
@@ -1037,6 +1050,15 @@ they belong to.
   coprocessor 0 (src/isa/mips/model/r3000a.lisp, exec.lisp); the shifts by
   an immediate with their rs field 00000 (appendix A, SLL), kept so on the
   R3000A where the R5900 leaves it free (mips1.lisp).
+- **[SYSVMIPS]** The Santa Cruz Operation. *System V Application Binary
+  Interface, MIPS RISC Processor Supplement*, 3rd edition, February 1996,
+  chapter 3, "Low-Level System Information", "Function Calling Sequence":
+  the o32 convention src/core/abi.lisp declares as `mips-o32` (the PS1's
+  and the N64's programs): $29 the stack pointer, 8-aligned at a call, no
+  red zone; $30 a frame pointer a function may use; $31 the link; $4-$7 the
+  first integer arguments, $2-$3 the results; $16-$23 and $30 kept by a
+  callee; $1 the assembler's, $26-$27 the kernel's, $28 the global pointer.
+  *From memory (the edition and chapter unverified against a copy).*
 - **[PSXSPX]** M. Korth (nocash) and contributors. *Nocash PSX
   Specifications* (psx-spx), the community-maintained edition,
   https://github.com/psx-spx/psx-spx.github.io, commit
@@ -1784,6 +1806,11 @@ they belong to.
   `aaelf64/aaelf64.rst` of https://github.com/ARM-software/abi-aa, commit
   `47ff1c95a125e34ada367b497684e5b3fd4670a9`. The dynamic relocations
   (5.7.12) src/sys/horizon/loader/relocate.lisp applies.
+- **[AADWARF64]** Arm. *DWARF for the Arm 64-bit Architecture (AArch64)*,
+  `aadwarf64/aadwarf64.rst` of https://github.com/ARM-software/abi-aa
+  (2024Q3), "DWARF register names": X0-X30 are 0-30 and SP is 31, the
+  number src/lib/cfi.lisp reads an AArch64 CFA by (src/core/abi.lisp's
+  `a64` names). *Section unverified.*
 - **[ALLIPC]** `all_ipc.json`, the user's own table of Horizon's IPC
   interfaces (the Switch's and the Switch 2's): 548 entries (513
   interfaces, some given twice), 8147 commands, each with its id, its name,

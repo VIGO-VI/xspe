@@ -1,0 +1,18 @@
+;; the calling conventions as data (src/core/abi.lisp): each ABI's stack pointer (its encoding and DWARF numbers),
+;; frame pointer, link, arguments, results, callee-saved and fixed registers, as the HLEs, the CFI reader and the
+;; recompiler's register map read them; a host's ABI by its key
+
+(in-package :core)
+
+(dolist (name '(sysv-x86-64 sysv-i386 aapcs64 mips-o32 ppc64-elf aapcs32))
+  (format t "~(~A~) (~A): sp ~A = ~D, dwarf ~D, align ~D, red zone ~D; fp ~A~:[~; optional~]; link ~A~%"
+          name (abi name :isa) (abi name :sp) (abi-reg-number name (abi name :sp)) (abi-reg-dwarf name (abi name :sp))
+          (abi name :align) (abi name :red-zone) (abi name :fp) (abi name :fp-optional) (abi name :link))
+  (format t "  args ~{~A~^ ~} / ~{~A~^ ~}; results ~{~A~^ ~}~%"
+          (abi-args name :int) (abi-args name :float) (abi-results name :int))
+  (format t "  callee-saved ~{~A~^ ~}; fixed ~{~A~^ ~}~%" (abi name :callee-saved) (abi-fixed-regs name)))
+(format t "the integer arguments by number (sysv-x86-64): ~{~D~^ ~}~%"
+        (mapcar (lambda (r) (abi-reg-number 'sysv-x86-64 r)) (abi-args 'sysv-x86-64 :int)))
+(format t "hosts: ~(~{~A~^ ~}~)~%" (mapcar #'abi-of-host '(:x86-64 :i386 :a64)))
+(format t "abi-dwarf sysv-x86-64 :sp ~D, abi-number aapcs64 :link ~D~%"
+        (abi-dwarf sysv-x86-64 :sp) (abi-number aapcs64 :link))

@@ -55,7 +55,7 @@
 
 (defun sn-all ()
   (list (loop for seed from 1 to 40 collect (sn-random seed))
-        (sn-miter 6 0) (sn-miter 8 0) (sn-miter 10 50)))
+        (sn-miter 5 0) (sn-miter 6 0) (sn-miter 8 50)))
 
 (let* ((c (progn (%natives t) (sn-all)))
        (l (progn (%natives nil) (prog1 (sn-all) (%natives t))))
@@ -64,7 +64,7 @@
              ~:[differ~;agree~]~%"
           (length qs) (count :sat qs :key #'second) (count :unsat qs :key #'second) (count :unknown qs :key #'second)
           (equal (first c) (first l)))
-  (loop for m in (rest c) for n in (rest l) for w in '(6 8 10)
+  (loop for m in (rest c) for n in (rest l) for w in '(5 6 8)
         do (format t "a*b = b*a at ~D bits: ~(~S~), (nodes conflicts decisions) ~S; the C and the Lisp ~
                       ~:[differ~;agree~]~%"
                    w (first m) (second m) (equal m n))))

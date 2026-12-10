@@ -721,10 +721,21 @@
         (t (let ((r (if (< (host-fs-seek (fd-h fd) off 0) 0) -5 (host-fs-write (fd-h fd) (wrap 32 buf) n))))
              (if (< r 0) (kerr (fs-errno r)) r)))))
 
+(defun fd-shared-p (fd)
+  "T when another descriptor (dup, dup2: kmisc.lisp) has FD's host handle"
+  (declare (type u64 fd))
+  (let ((n 0))
+    (declare (type u32 n))
+    (dotimes (i +max-fds+)
+      (when (and (/= i fd) (= (aref *fd-host* i) (aref *fd-host* fd)) (= (aref *fd-kind* i) (aref *fd-kind* fd)))
+        (setq n 1)))
+    (= n 1)))
+
 (defun fd-close (fd)
   (declare (type u64 fd))
   (if (fd-ok fd)
-      (progn (cond ((= (aref *fd-kind* fd) +fd-fs+) (host-fs-close (fd-h fd)))
+      (progn (cond ((fd-shared-p fd))                        ; a dup's: the other keeps the host's
+                   ((= (aref *fd-kind* fd) +fd-fs+) (host-fs-close (fd-h fd)))
                    ((= (aref *fd-kind* fd) +fd-dirent+))
                    ((= (aref *fd-kind* fd) +fd-sock+) (net-close (fd-h fd)) (onet-woken))
                    (t (host-file-close (fd-h fd))))
@@ -942,7 +953,9 @@
 ;; (handle symbol *addr): the address module HANDLE - 1 exports for SYMBOL's NID; handle 0 is the
 ;; executable's, as module 1 (a Unity game asks the executable for its exports so: [KYTYPS5]
 ;; src/libs/libKernel.cpp, KernelDlsym, has handle 0 for the program). No such module: ESRCH
-(defhle "libkernel" "sceKernelDlsym" (handle sym out)
+(defun dlsym-addr (handle sym)
+  "the address module HANDLE - 1 (0 the executable) exports for SYMBOL's NID -> it, or 0"
+  (declare (type u64 handle sym))
   (let ((m (if (= handle 0) 0 (- handle 1))) (nid (nid-of sym (cstr-len (wrap 32 sym) 240))) (r 0))
     (declare (type u64 m r))
     (when (< m *mod-count*)
@@ -952,6 +965,9 @@
             (when (and (= r 0) (/= (guest-ref oelf-sym value s) 0) (/= (ash (guest-ref oelf-sym info s) -4) 0)
                        (= (cstr-len (wrap 32 name) 11) 11) (= (nid-decode name) nid))
               (setq r (+ (aref *mod-base* mm) (guest-ref oelf-sym value s))))))))
+    r))
+(defhle "libkernel" "sceKernelDlsym" (handle sym out)
+  (let ((r (dlsym-addr handle sym)))
     (if (= r 0)
         (progn (say 1 "kernel: dlsym found nothing for " (text (wrap 32 sym) (cstr-len (wrap 32 sym) 240)))
                #x80020002)

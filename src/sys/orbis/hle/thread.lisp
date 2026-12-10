@@ -565,7 +565,7 @@
 (defpthread ("scePthreadGetprio" "pthread_getprio") (h out) (mem-write 32 out 700 :le) 0)
 (defpthread-ok "scePthreadSetprio" "pthread_setprio"
   "scePthreadSetaffinity" "pthread_setaffinity_np" "scePthreadSetschedparam" "pthread_setschedparam"
-  "pthread_setcancelstate" "pthread_setcanceltype" "pthread_testcancel" "pthread_sigmask"
+  "pthread_sigmask"
   "scePthreadSetDefaultstacksize")
 ;; A thread's name: 32 bytes, its NUL in them ([KYTYPS5] src/kernel/pthread.cpp: Getname of no thread
 ;; ESRCH, to NULL EFAULT; Rename of no thread EINVAL, to NULL nothing done). pthread_set_name_np is void.
@@ -726,8 +726,7 @@
   (let ((o (attr-obj a))) (if (= o 0) 22 (progn (mem-write 32 out (mem-read 32 o :le) :le) 0))))
 (defpthread ("scePthreadMutexattrSetprotocol" "pthread_mutexattr_setprotocol") (a p)
   (let ((o (attr-obj a))) (if (= o 0) 22 (progn (mem-write 32 (+ o 4) p :le) 0))))
-(defpthread-ok "scePthreadMutexattrSetpshared" "pthread_mutexattr_setpshared" "scePthreadMutexattrSetprioceiling"
-  "pthread_mutexattr_setkind_np" "pthread_mutex_setname_np")
+(defpthread-ok "pthread_mutex_setname_np")
 
 ;;; ---- condition variables ----------------------------------------------------------------------
 ;;; A condition variable is a block of 16 bytes (nothing in it: waiters are blocked threads). A wait
@@ -781,9 +780,11 @@
 (defhle "libkernel" "pthread_cond_reltimedwait_np" (c m usec) (cond-wait c m (max 1 usec)))
 (defpthread ("scePthreadCondSignal" "pthread_cond_signal") (c) (thread-wake-one +wait-cond+ (cond-obj c)) 0)
 (defpthread ("scePthreadCondBroadcast" "pthread_cond_broadcast") (c) (thread-wake +wait-cond+ (cond-obj c)) 0)
-(defpthread ("scePthreadCondattrInit" "pthread_condattr_init") (a) 0)
+;; an attribute block: the clock at 0, process-shared at 4 (pthrex.lisp reads and sets them)
+(defpthread ("scePthreadCondattrInit" "pthread_condattr_init") (a)
+  (let ((p (heap-alloc 16 16))) (guest-zero (wrap 32 p) 16) (mem-write 64 a p :le) 0))
 (defpthread ("scePthreadCondattrDestroy" "pthread_condattr_destroy") (a) 0)
-(defpthread-ok "pthread_condattr_setclock" "pthread_condattr_setpshared" "pthread_cond_setname_np")
+(defpthread-ok "pthread_cond_setname_np")
 
 ;;; ---- read-write locks ---------------------------------------------------------------------------
 ;;; A block: the writer (thread + 1) at 0, the readers' count at 4.
@@ -819,7 +820,9 @@
 (defpthread ("scePthreadRwlockTimedrdlock" "pthread_rwlock_timedrdlock") (l ts) (rwlock-lock l 0 0))
 (defpthread ("scePthreadRwlockTimedwrlock" "pthread_rwlock_timedwrlock") (l ts) (rwlock-lock l 1 0))
 (defpthread ("scePthreadRwlockUnlock" "pthread_rwlock_unlock") (l) (rwlock-unlock l))
-(defpthread ("scePthreadRwlockattrInit" "pthread_rwlockattr_init") (a) 0)
+;; an attribute block: the type at 0 (1 at the start, as [KYTYPS5]'s), process-shared at 4
+(defpthread ("scePthreadRwlockattrInit" "pthread_rwlockattr_init") (a)
+  (let ((p (heap-alloc 16 16))) (guest-zero (wrap 32 p) 16) (mem-write 32 p 1 :le) (mem-write 64 a p :le) 0))
 (defpthread ("scePthreadRwlockattrDestroy" "pthread_rwlockattr_destroy") (a) 0)
 
 ;;; ---- semaphores ---------------------------------------------------------------------------------

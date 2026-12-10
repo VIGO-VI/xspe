@@ -1,0 +1,135 @@
+;;;; kpthr.lisp - libkernel's POSIX thread calls by the PS5's second names: barriers, spin locks, the rest.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The calls give the errno itself (0 done). A barrier is a block (the count at 0, those arrived at 4,
+;;;; the generation at 8, named at 12) its pointer stands for; its last arrival goes on with
+;;;; PTHREAD_BARRIER_SERIAL_THREAD (-1), wakes the others (0). A barrier attribute keeps
+;;;; process-shared (PRIVATE only). A spin lock is a block of its owner (thread + 1); one held by
+;;;; another thread blocks the caller until it is free, held by the caller already is EDEADLK.
+;;;; A relative time lock (the _np forms) waits as long as it takes, as thread.lisp's timed ones.
+;;;; pthread_atfork keeps nothing: no process forks. pthread_getname_np gives the thread's name
+;;;; (thread.lisp's). The concurrency level is a number kept. As [ANYPS5]
+;;;; core/libs/prx/libkernel/Pthread/Posix (Barrier.cpp, Spinlock.cpp, Attr.cpp, Thread.cpp, Atfork.cpp)
+;;;; and Pthread/src/Thread.cpp (the cleanup handlers).
+
+(in-package :sys.orbis)
+
+(defconstant +wait-spin+ 22)
+(defconstant +wait-barrier+ 23)
+
+(defun pt-obj (p) (declare (type u64 p)) (if (= p 0) 0 (mem-read 64 p :le)))
+(defun pt-block (p size)
+  "a new zeroed block of SIZE at *P -> 0, EINVAL for no P, ENOMEM"
+  (declare (type u64 p size))
+  (if (= p 0)
+      22
+      (let ((b (heap-alloc size 16)))
+        (if (= b 0) 12 (progn (guest-zero (wrap 32 b) size) (mem-write 64 p b :le) 0)))))
+(defun pt-unblock (p)
+  "free the block at *P -> 0, EINVAL when there is none"
+  (declare (type u64 p))
+  (let ((b (pt-obj p))) (if (= b 0) 22 (progn (mem-write 64 p 0 :le) (heap-free b) 0))))
+
+;;; ---- barriers -----------------------------------------------------------------------------------
+
+(defhle-named "libkernel" "#ZrOwHJtlrOI" "pthread_barrierattr_init" (a) (pt-block a 16))
+(defhle-named "libkernel" "#6ZXYURe4HBU" "pthread_barrierattr_destroy" (a) (pt-unblock a))
+(defhle-named "libkernel" "#3C76tnq+U80" "pthread_barrierattr_getpshared" (a out)
+  (let ((o (pt-obj a))) (cond ((= o 0) 22) ((= out 0) 22) (t (mem-write 32 out 0 :le) 0))))
+(defhle-named "libkernel" "#94LQc1mseKs" "pthread_barrierattr_setpshared" (a v)
+  (let ((o (pt-obj a))) (cond ((= o 0) 22) ((/= (wrap 32 v) 0) 22) (t 0))))
+;; (*barrier *attr count)
+(defhle-named "libkernel" "#g-Nkjng0Bxc" "pthread_barrier_init" (b a n)
+  (cond ((or (= b 0) (= (wrap 32 n) 0) (> (wrap 32 n) #x7FFFFFFF)) 22)
+        (t (let ((e (pt-block b 16))) (when (= e 0) (mem-write 32 (pt-obj b) (wrap 32 n) :le)) e))))
+(defhle-named "libkernel" "#z6TQYDBFw0o" "pthread_barrier_wait" (b)
+  (let ((o (pt-obj b)))
+    (cond ((= o 0) 22)
+          ((= (thread-phase) 1) (set-thread-phase 0) 0)
+          (t (let ((n (+ 1 (mem-read 32 (+ o 4) :le))))
+               (if (>= n (mem-read 32 o :le))
+                   (progn (mem-write 32 (+ o 4) 0 :le) (mem-write 32 (+ o 8) (wrap 32 (+ 1 (mem-read 32 (+ o 8) :le))) :le)
+                          (thread-wake +wait-barrier+ o)
+                          #xFFFFFFFF)
+                   (progn (mem-write 32 (+ o 4) n :le)
+                          (set-thread-phase 1)
+                          (when (= (thread-block +wait-barrier+ o 0) 0) (set-thread-phase 0))
+                          0)))))))
+(defhle-named "libkernel" "#5+quzghHrio" "pthread_barrier_destroy" (b)
+  (let ((o (pt-obj b))) (cond ((= o 0) 22) ((/= (mem-read 32 (+ o 4) :le) 0) 16) (t (pt-unblock b)))))
+;; a name once: again EAGAIN, a NULL name EINVAL
+(defhle-named "libkernel" "#Jy3hxVTH87E" "pthread_barrier_setname_np" (b name)
+  (let ((o (pt-obj b)))
+    (cond ((= o 0) 22) ((/= (mem-read 32 (+ o 12) :le) 0) 35) ((= name 0) 22)
+          (t (mem-write 32 (+ o 12) 1 :le) 0))))
+
+;;; ---- spin locks ---------------------------------------------------------------------------------
+
+(defhle-named "libkernel" "#xoKMO0Wil24" "pthread_spin_init" (l pshared) (if (/= (wrap 32 pshared) 0) 22 (pt-block l 16)))
+(defhle-named "libkernel" "#qoQsfG080AY" "pthread_spin_destroy" (l)
+  (let ((o (pt-obj l))) (cond ((= o 0) 22) ((/= (mem-read 32 o :le) 0) 16) (t (pt-unblock l)))))
+(defun spin-take (l try)
+  (declare (type u64 l try))
+  (let ((o (pt-obj l)) (me (+ *cur-thread* 1)))
+    (cond ((= o 0) 22)
+          ((= (mem-read 32 o :le) 0) (mem-write 32 o me :le) 0)
+          ((= try 1) 16)
+          ((= (mem-read 32 o :le) me) 11)
+          ((= (thread-block +wait-spin+ o 0) 1) 0)
+          (t 16))))
+(defhle-named "libkernel" "#MrEdxipuq0I" "pthread_spin_trylock" (l) (spin-take l 1))
+(defhle-named "libkernel" "#4vlwSHIcG6Q" "pthread_spin_lock" (l) (spin-take l 0))
+(defhle-named "libkernel" "#W9AxpeVtHEY" "pthread_spin_unlock" (l)
+  (let ((o (pt-obj l)))
+    (cond ((= o 0) 22)
+          ((/= (mem-read 32 o :le) (+ *cur-thread* 1)) 1)
+          (t (mem-write 32 o 0 :le) (thread-wake-one +wait-spin+ o) 0))))
+
+;;; ---- the rest -----------------------------------------------------------------------------------
+
+(defhle-named "libkernel" "#De9sh-NwrH8" "pthread_attr_getscope" (a out) (pt-attr-getscope a out))
+(defhle-named "libkernel" "#BpDdTxT6yds" "pthread_attr_setscope" (a v) (pt-attr-setscope a v))
+(defhle-named "libkernel" "#3z0mSHVl5mo" "pthread_attr_setsolosched_np" (a v) (pt-field-set a 48 v t))
+(defhle-named "libkernel" "#xyNd-eFMLL8" "pthread_atfork" (prepare parent child) 0)
+(defhle-named "libkernel" "#Od773fOqCZc" "pthread_getconcurrency" () *pt-concurrency*)
+(defhle-named "libkernel" "#JiUHU8xvIxs" "pthread_setconcurrency" (n)
+  (if (logbitp 31 n) 22 (progn (setq *pt-concurrency* (wrap 32 n)) 0)))
+(defhle-named "libkernel" "#luPf80QSthw" "pthread_getcpuclockid" (h out) (pt-cpuclockid h out))
+(defhle-named "libkernel" "#KD+Yw6gTtzE" "pthread_getname_np" (h out)
+  (cond ((= h 0) 3) ((= out 0) 14) ((= (pt-thread h) +max-threads+) 3)
+        (t (let ((i (pt-thread h)))
+             (dotimes (k 32) (mem-write 8 (+ out k) (aref *thr-name* (+ (* i 32) k))))
+             0))))
+(defhle-named "libkernel" "#Gs0DSxvF4Yo" "pthread_kill" (h sig) (pt-kill h sig))
+(defhle-named "libkernel" "#7C--yKpOu3w" "pthread_timedjoin_np" (h out ts) (pt-timedjoin h out ts))
+(defhle-named "libkernel" "#eYwRl3fmqmo" "pthread_mutexattr_getkind_np" (o) (pt-mutexattr-getkind o))
+(defhle-named "libkernel" "#fEm9E+mHc8c" "pthread_mutex_reltimedlock_np" (m usec) (mutex-lock m 0))
+(defhle-named "libkernel" "#J6R6v-DP5nU" "pthread_rwlock_reltimedrdlock_np" (l usec) (rwlock-lock l 0 0))
+(defhle-named "libkernel" "#lneFQG7+teo" "pthread_rwlock_reltimedwrlock_np" (l usec) (rwlock-lock l 1 0))
+(defhle-named "libkernel" "#P+74r80R13k" "pthread_rwlock_setname_np" (l name) 0)
+;; (routine arg *info): the caller's block; pthread_cleanup_push's own on the heap
+(defhle-named "libkernel" "#0Y-LFEOK2dU" "__pthread_cleanup_push_imp" (routine arg info) (pt-cleanup-push routine arg info 0))
+(defhle-named "libkernel" "#ddobceehY-Q" "__pthread_cleanup_pop_imp" (execute) (pt-cleanup-pop execute))
+(defhle-named "libkernel" "#CQNLIvUwWNM" "pthread_cleanup_push" (routine arg)
+  (let ((b (heap-alloc 32 16))) (pt-cleanup-push routine arg b 1)))
+(defhle-named "libkernel" "#UXto-r4wh4g" "pthread_cleanup_pop" (execute) (pt-cleanup-pop execute))
+
+(defhle-aliases "libkernel"
+  ("#R-KwTWd-z0o" "pthread_cancel")
+  ("#DibOtLrpGac" "pthread_cond_signalto_np")
+  ("#Ow3Gt8VZpLI" "pthread_condattr_getclock")
+  ("#VqqtmjaKVI8" "pthread_condattr_getpshared")
+  ("#VkXSveFQ+1k" "pthread_mutex_getprioceiling")
+  ("#jq5+xnle-jw" "pthread_mutex_setprioceiling")
+  ("#+XMv9rmeMsE" "pthread_mutex_getspinloops_np")
+  ("#WP7P5j17vB4" "pthread_mutex_setspinloops_np")
+  ("#57YGE1e525o" "pthread_mutex_getyieldloops_np")
+  ("#ChxPBZOp+Ak" "pthread_mutex_setyieldloops_np")
+  ("#LkiTfACLT8Q" "pthread_mutexattr_getprioceiling")
+  ("#wkMBT6nZu9g" "pthread_mutexattr_setprioceiling")
+  ("#lHZt6NS7nEo" "pthread_mutexattr_getprotocol")
+  ("#qhkHk+DfFk0" "pthread_mutexattr_getpshared")
+  ("#FYSWNyEyFDI" "pthread_rwlockattr_getpshared")
+  ("#9MA59vIXBZE" "pthread_rwlockattr_setpshared")
+  ("#60ygVt2GkcE" "pthread_rwlockattr_gettype_np")
+  ("#aXCkV+La6ps" "pthread_rwlockattr_settype_np"))

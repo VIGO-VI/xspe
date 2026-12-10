@@ -473,6 +473,7 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      no worker threads; at most 1024 objects (AGAIN past them); a queue's data live in its pool's work area (the
      kernel heap when none is given); a condition wait with a recursively held mutex, or any wait inside a
      guest-call, is refused; info records list waiting pthreads only, an ulthread owner by its address (type 2).
+   - libSceFios2 (fios2.lisp): an op runs to its end when it is given (suspending holds none back, IsIdle is always 1, cancelling finds it done); an op's callback is not called; a directory is listed as it is read, not when opened; a FIOS create mode is not kept; archives (PSARC), overlays, I/O filters, the RAM cache's lookups, sceFiosResolve, debug dumps, printf and time stamps are stubs.
    - libSceDbgAddressSanitizer (asan.lisp): no shadow memory (KytyPS5 maps it at #x10000000000, above the kit's
      4 GiB guest memory); __asan_init says so once. libSceSysmodule's Internal calls: every module is loaded
      (the HLE's) and unloads with success; LoadModuleByNameInternal finds no system module (ENOENT);

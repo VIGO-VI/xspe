@@ -15,6 +15,8 @@ Run: `build-xsx/kit.xsx.x86.hle --no-gpu IMAGE.exe`.
 | `package.lisp` | `SYS.XSX` |
 | `layout.lisp` | the memory map in the core's flat 4 GiB (images, stacks, TEBs, the HLE's objects, the XMem heap, store and range) |
 | `pe.lisp` | the PE32+ loader ([PECOFF]): map, rebase, imports by name and ordinal, delay-load imports, API-set names, the DLLs a title ships, TLS, `.pdata` kept |
+| `layout.lisp` | the memory map in the core's flat 4 GiB (images, stacks, TEBs, the XMem heap and ranges) |
+| `../x64/pe.lisp` (shared with win32) | the PE32+ loader ([PECOFF]): map, rebase, imports by name and ordinal, delay-load imports, API-set names, the DLLs a title ships, TLS, `.pdata` kept |
 | `boot.lisp` | the main thread (TEB, GS, TLS slots), TLS callbacks, DllMain, the entry; the thunks (exit, HLE, unknown) |
 | `main.lisp` | the machine as a program: the run interface's hooks |
 | `gen/exports.lisp` | every console DLL export with its prototype, imported one time from Blackwall 776d652 by `tools/xgdkgen` ([BLACKWALL]) |

@@ -8,4 +8,5 @@ endif()
 list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/package.lisp
     ${XSPE_X64_PARAMS}
-    ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/cpu.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/pe.lisp)

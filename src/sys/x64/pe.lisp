@@ -1,7 +1,15 @@
 ;;;; pe.lisp - the PE32+ loader: images mapped and rebased, imports bound to the HLE or to a loaded DLL, TLS.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; A Gen9 title is an x86-64 PE32+ image ([PECOFF]): the MS-DOS header's
+;;;; The loader of the machines whose programs are x86-64 PE32+ images: the
+;;;; Xbox Series X|S (src/sys/xsx) and Windows (src/sys/win32). The
+;;;; machine's parameters (its params.lisp) give the range the images go in
+;;;; (+IMAGE-BASE+ to +IMAGE-END+), the loader's data (+KDATA-BASE+), the
+;;;; most modules (+MAX-MODULES+), the HLE's thunks (+HLE-MAX+) and the
+;;;; API-set prefixes (*API-SETS*); the HLE functions below are the
+;;;; machine's hooks, which its HLE area defines again.
+;;;;
+;;;; A program is an x86-64 PE32+ image ([PECOFF]): the MS-DOS header's
 ;;;; e_lfanew at 3Ch, "PE\0\0", the COFF file header (machine 8664h), the
 ;;;; optional header (magic 20Bh) with its data directories, the section
 ;;;; table. (pe-load path len) reads the file whole into lib's staging area,
@@ -19,10 +27,14 @@
 ;;;; (its export by name or by ordinal), then the HLE (HLE-RESOLVE: a
 ;;;; function of the console's DLLs, src/sys/xsx/hle), else an unknown
 ;;;; thunk that says the import's name at its first call and returns 0.
+;;;; A forwarded export is followed by the machine's EXPORT-FORWARD (a hook:
+;;;; by default none is).
 ;;;; An API-set name (api-ms-win-*, ext-ms-win-*) stands for its host DLL
 ;;;; by the prefix table of Blackwall's src/loader/pe_mapper.cpp
 ;;;; (ResolveApiSetDll's fallback for a host with no ApiSet namespace)
-;;;; [BLACKWALL]: the console's own namespace is not read.
+;;;; [BLACKWALL], the machine's *API-SETS*: the console's own namespace is
+;;;; not read. DLL-HASH is a hook too: a machine with the API-set map
+;;;; (src/sys/win32) defines it again.
 ;;;;
 ;;;; A (DLL, function) pair is known by a 64-bit key: FNV-1a 64 [FNV] of
 ;;;; the DLL's name in lower case, a 0 byte and the function's name, or a 1
@@ -38,11 +50,10 @@
 ;;;; 12-byte RUNTIME_FUNCTION records) is kept, its address and size, for
 ;;;; an unwinder later.
 
-(in-package :sys.xsx)
+(in-package :sys.x64)
 
-(defconstant +max-modules+ 16)
-(defconstant +hle-max+ 8192)                ; thunks 0 .. +hle-max+ - 1: the HLE's functions by index
-(defconstant +unk-max+ 4096)                ; then the unknown imports'
+;; the HLE's functions are thunks 0 .. +hle-max+ - 1 (params.lisp), the unknown imports' the next +unk-max+
+(defconstant +unk-max+ 4096)
 
 ;;; ---- the keys -------------------------------------------------------------------------------
 
@@ -50,17 +61,6 @@
 (defconstant +fnv-prime+ #x00000100000001B3)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  ;; the API-set prefixes and their host DLLs, in the order they are tried ([BLACKWALL] pe_mapper.cpp);
-  ;; api-ms-win-mm- (timeGetTime and the other time functions) is not Blackwall's: winmm.dll, the DLL that
-  ;; Microsoft's timeGetTime page names [MSTIMEAPI] *(an inference: no page we read names the set's host)*
-  (defparameter *api-sets*
-    '(("api-ms-win-crt-" "ucrtbase.dll") ("api-ms-win-core-com-" "combase.dll")
-      ("api-ms-win-core-winrt-" "combase.dll") ("api-ms-win-security-" "advapi32.dll")
-      ("api-ms-win-core-registry-" "advapi32.dll") ("api-ms-win-core-psm-appnotify-" "twinapi.appcore.dll")
-      ("ext-ms-win-rtcore-ntuser-" "user32.dll") ("api-ms-win-core-rtlsupport-" "ntdll.dll")
-      ("api-ms-win-core-synch-l1-2-" "kernelbase.dll") ("api-ms-win-core-" "kernel32.dll")
-      ("ext-ms-win-core-" "kernel32.dll") ("api-ms-win-mm-" "winmm.dll")))
-
   (defun fnv-of (h bytes)
     (dolist (b bytes h) (setq h (ldb (byte 64 0) (* (logxor h b) +fnv-prime+)))))
 
@@ -97,6 +97,7 @@
                 (declare (type u64 h))
                 (dotimes (i len) (setq h (fnv-step h (lower-byte (+ ea i)))))
                 h)))))
+(declaim (notinline dll-hash))
 (define-dll-hash)
 
 (defmacro define-api-set-p ()
@@ -125,7 +126,7 @@
 (declaim (type u32 *hle-todo-calls* *hle-unknown-calls*))
 (defparameter *hle-todo-calls* 0)
 (defparameter *hle-unknown-calls* 0)
-(declaim (notinline hle-resolve hle-dll-p hle-call hle-name hle-boot hle-loaded hle-slice))
+(declaim (notinline hle-resolve hle-dll-p hle-call hle-name hle-boot hle-loaded hle-slice hle-bound export-forward))
 (defun hle-resolve (key)
   "the HLE function's index for the import KEY, -1 when the HLE has none"
   (declare (type u64 key) (ignorable key))
@@ -149,6 +150,15 @@
 (defun hle-slice ()
   "between two slices of the run: the HLE's own work that is due (the task queues' thread-pool callbacks)"
   nil)
+(defun hle-bound (index dll name ordinal)
+  "an import was bound to the HLE function INDEX: its DLL's name at DLL, its name at NAME (0: by ORDINAL)"
+  (declare (type u32 index dll name ordinal) (ignorable index dll name ordinal))
+  nil)
+(defun export-forward (m at)
+  "the address the forwarder string at AT (\"DLL.name\" or \"DLL.#ordinal\") of module M's exports names, 0 when none"
+  (declare (type u32 m) (type u64 at) (ignorable at))
+  (say 1 "pe: a forwarded export of " (text (aref *mod-name* m) (aref *mod-namelen* m)) " is not followed")
+  0)
 
 ;;; ---- the headers ([PECOFF]) -----------------------------------------------------------------
 
@@ -189,26 +199,26 @@
 
 ;;; ---- the modules ----------------------------------------------------------------------------
 
-(declaim (type (simple-array u64 (16)) *mod-base* *mod-size* *mod-entry* *mod-opt* *mod-exc* *mod-key*
+(declaim (type (simple-array u64 (#.+max-modules+)) *mod-base* *mod-size* *mod-entry* *mod-opt* *mod-exc* *mod-key*
                *mod-tls-start* *mod-tls-end* *mod-tls-callbacks*)
-         (type (simple-array u32 (16)) *mod-exc-size* *mod-tls-index* *mod-tls-zero* *mod-name* *mod-namelen*
+         (type (simple-array u32 (#.+max-modules+)) *mod-exc-size* *mod-tls-index* *mod-tls-zero* *mod-name* *mod-namelen*
                *mod-flags*)
          (type u32 *mod-count* *tls-count*) (type u64 *mod-next*))
-(defparameter *mod-base* (make-array 16 :element-type 'u64 :initial-element 0))
-(defparameter *mod-size* (make-array 16 :element-type 'u64 :initial-element 0))
-(defparameter *mod-entry* (make-array 16 :element-type 'u64 :initial-element 0))   ; 0: none
-(defparameter *mod-opt* (make-array 16 :element-type 'u64 :initial-element 0))     ; the optional header (mapped)
-(defparameter *mod-exc* (make-array 16 :element-type 'u64 :initial-element 0))     ; .pdata, its address
-(defparameter *mod-exc-size* (make-array 16 :element-type 'u32 :initial-element 0))
-(defparameter *mod-key* (make-array 16 :element-type 'u64 :initial-element 0))     ; its file name's DLL key
-(defparameter *mod-name* (make-array 16 :element-type 'u32 :initial-element 0))
-(defparameter *mod-namelen* (make-array 16 :element-type 'u32 :initial-element 0))
-(defparameter *mod-flags* (make-array 16 :element-type 'u32 :initial-element 0))   ; the COFF characteristics
-(defparameter *mod-tls-index* (make-array 16 :element-type 'u32 :initial-element #xFFFFFFFF))
-(defparameter *mod-tls-start* (make-array 16 :element-type 'u64 :initial-element 0))
-(defparameter *mod-tls-end* (make-array 16 :element-type 'u64 :initial-element 0))
-(defparameter *mod-tls-zero* (make-array 16 :element-type 'u32 :initial-element 0))
-(defparameter *mod-tls-callbacks* (make-array 16 :element-type 'u64 :initial-element 0))
+(defparameter *mod-base* (make-array +max-modules+ :element-type 'u64 :initial-element 0))
+(defparameter *mod-size* (make-array +max-modules+ :element-type 'u64 :initial-element 0))
+(defparameter *mod-entry* (make-array +max-modules+ :element-type 'u64 :initial-element 0))   ; 0: none
+(defparameter *mod-opt* (make-array +max-modules+ :element-type 'u64 :initial-element 0))     ; the optional header (mapped)
+(defparameter *mod-exc* (make-array +max-modules+ :element-type 'u64 :initial-element 0))     ; .pdata, its address
+(defparameter *mod-exc-size* (make-array +max-modules+ :element-type 'u32 :initial-element 0))
+(defparameter *mod-key* (make-array +max-modules+ :element-type 'u64 :initial-element 0))     ; its file name's DLL key
+(defparameter *mod-name* (make-array +max-modules+ :element-type 'u32 :initial-element 0))
+(defparameter *mod-namelen* (make-array +max-modules+ :element-type 'u32 :initial-element 0))
+(defparameter *mod-flags* (make-array +max-modules+ :element-type 'u32 :initial-element 0))   ; the COFF characteristics
+(defparameter *mod-tls-index* (make-array +max-modules+ :element-type 'u32 :initial-element #xFFFFFFFF))
+(defparameter *mod-tls-start* (make-array +max-modules+ :element-type 'u64 :initial-element 0))
+(defparameter *mod-tls-end* (make-array +max-modules+ :element-type 'u64 :initial-element 0))
+(defparameter *mod-tls-zero* (make-array +max-modules+ :element-type 'u32 :initial-element 0))
+(defparameter *mod-tls-callbacks* (make-array +max-modules+ :element-type 'u64 :initial-element 0))
 (defparameter *mod-count* 0)
 (defparameter *tls-count* 0)
 (defparameter *mod-next* +image-base+)
@@ -392,9 +402,7 @@
         0
         (let ((f (mem-read 32 (+ base (guest-ref pe-export funcs d) (* 4 index)) :le)))
           (cond ((= f 0) 0)
-                ((and (>= f rva) (< f (+ rva dsize)))
-                 (say 1 "pe: a forwarded export of " (text (aref *mod-name* m) (aref *mod-namelen* m)) " is not followed")
-                 0)
+                ((and (>= f rva) (< f (+ rva dsize))) (export-forward m (+ base f)))
                 (t (+ base f)))))))
 
 (defun bytes-same-p (a b n)
@@ -429,6 +437,7 @@
     (cond ((/= a 0) (setq *link-module* (+ *link-module* 1)) a)
           ((>= (hle-resolve key) 0)
            (setq *link-hle* (+ *link-hle* 1))
+           (hle-bound (wrap 32 (hle-resolve key)) dll name ordinal)
            (+ +thunk-base+ (* 16 (hle-resolve key))))
           (t (setq *link-unknown* (+ *link-unknown* 1))
              (unknown-thunk key dll name ordinal)))))
@@ -486,3 +495,49 @@
   "bind module M's imports and delay-load imports"
   (declare (type u32 m))
   (do-imports (m dll lookup iat) (bind-table m dll lookup iat)))
+
+;;; ---- a module's start: its TLS block, its TLS callbacks and DllMain -------------------------------
+
+(declaim (type u64 *tls-next*))
+(defparameter *tls-next* 0)                 ; where the next TLS block goes (the machine sets it)
+
+(defun tls-block (m)
+  "a fresh copy of module M's TLS template in the TEB's range -> its address"
+  (declare (type u32 m))
+  (let* ((start (aref *mod-tls-start* m)) (n (wrap 32 (- (aref *mod-tls-end* m) start)))
+         (size (+ n (aref *mod-tls-zero* m))) (a *tls-next*))
+    (setq *tls-next* (align-up (+ a size 16) 16))
+    (guest-move (wrap 32 a) (wrap 32 start) n)
+    (guest-zero (wrap 32 (+ a n)) (aref *mod-tls-zero* m))
+    a))
+
+(defun module-attach (m)
+  "module M's TLS callbacks, then its entry when it is a DLL, with DLL_PROCESS_ATTACH"
+  (declare (type u32 m))
+  (let ((cbs (aref *mod-tls-callbacks* m)) (base (aref *mod-base* m)))
+    (when (/= cbs 0)
+      (loop while (/= (mem-read 64 cbs :le) 0)
+            do (guest-call (mem-read 64 cbs :le) base 1 0 0)
+               (setq cbs (+ cbs 8))))
+    (when (and (/= (logand (aref *mod-flags* m) #x2000) 0) (/= (aref *mod-entry* m) 0))
+      (say 1 "pe: DllMain of " (text (aref *mod-name* m) (aref *mod-namelen* m)))
+      (guest-call (aref *mod-entry* m) base 1 0 0))))
+
+
+(defun unknown-call (j)
+  "the guest called the unknown import J's thunk: said at its first call (every call at --log 3) with the
+   four register arguments; RAX 0"
+  (declare (type u32 j))
+  (setq *hle-unknown-calls* (+ *hle-unknown-calls* 1))
+  (setf (aref *unk-calls* j) (wrap 64 (+ (aref *unk-calls* j) 1)))
+  (when (or (= (aref *unk-calls* j) 1) (>= *fmt-verbose* 3))
+    (let ((dll (aref *unk-dll* j)) (name (aref *unk-name* j)))
+      (if (= name 0)
+          (say 1 "hle: unknown " (text dll (cstr-len dll 256)) " #" (udec (aref *unk-ordinal* j))
+               " from " (hex (mem-read 64 (gpr 4) :le) 8)
+               " (" (hex (gpr 1) 1) ", " (hex (gpr 2) 1) ", " (hex (gpr 8) 1) ", " (hex (gpr 9) 1) ")")
+          (say 1 "hle: unknown " (text dll (cstr-len dll 256)) "!" (text name (cstr-len name 256))
+               " from " (hex (mem-read 64 (gpr 4) :le) 8)
+               " (" (hex (gpr 1) 1) ", " (hex (gpr 2) 1) ", " (hex (gpr 8) 1) ", " (hex (gpr 9) 1) ")"))))
+  (setf (gpr 0) 0)
+  nil)

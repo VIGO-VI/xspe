@@ -12,7 +12,9 @@
 ;;;; import nothing provides), then returns as RET would, RIP from the
 ;;;; stack, unless the call set RIP itself (*CPU-RIP-SET* 1: it switched
 ;;;; threads, or tail-called guest code). The last thunk is the return
-;;;; thunk: a guest function called by GUEST-CALL returns there.
+;;;; thunk: a guest function called by GUEST-CALL returns there; the one
+;;;; before it the exit thunk, which the machine's THUNK-CALL ends the
+;;;; program at.
 ;;;;
 ;;;; (guest-call addr a0 a1 a2 a3) calls the guest function at ADDR with
 ;;;; four integer arguments in the machine's ABI (*X64-ABI*, a build-time
@@ -39,6 +41,7 @@
 (defconstant +cpu-returned+ 1)
 (defconstant +cpu-stop+ 2)
 (defconstant +return-thunk+ (+ +thunk-base+ +thunk-size+ -16))
+(defconstant +exit-thunk+ (+ +thunk-base+ +thunk-size+ -32) "the program's entry returns here: it exited")
 
 (declaim (type isa.x86:x86 *cpu*) (type u64 *cpu-insns* *exit-code*) (type u8 *cpu-stopped* *cpu-rip-set*)
          (type u32 *cpu-nested*))

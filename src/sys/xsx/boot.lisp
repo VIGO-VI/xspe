@@ -24,8 +24,6 @@
 (defconstant +tls-slots+ #x1000)            ; the slot array's offset in the TEB's page pair (8 bytes an index)
 (defconstant +main-stack-size+ #x800000)
 
-(declaim (type u64 *tls-next*))
-(defparameter *tls-next* 0)
 
 ;; the machine's thunks (src/sys/x64/cpu.lisp's hook): the exit thunk, an HLE function, an unknown import
 (defun thunk-call (pc)
@@ -35,21 +33,7 @@
            (say 1 "xsx: the program exited (" (udec (wrap 32 (gpr 0))) ")")
            (setq *cpu-stopped* 1 *exit-code* (wrap 32 (gpr 0))))
           ((< k +hle-max+) (hle-call (wrap 32 k)))
-          ((< (- k +hle-max+) *unk-count*)
-           (let ((j (- k +hle-max+)))
-             (setq *hle-unknown-calls* (+ *hle-unknown-calls* 1))
-             (setf (aref *unk-calls* j) (wrap 64 (+ (aref *unk-calls* j) 1)))
-             ;; its first call (every call at --log 3), with the four register arguments
-             (when (or (= (aref *unk-calls* j) 1) (>= *fmt-verbose* 3))
-               (let ((dll (aref *unk-dll* j)) (name (aref *unk-name* j)))
-                 (if (= name 0)
-                     (say 1 "hle: unknown " (text dll (cstr-len dll 256)) " #" (udec (aref *unk-ordinal* j))
-                          " from " (hex (mem-read 64 (gpr 4) :le) 8)
-                          " (" (hex (gpr 1) 1) ", " (hex (gpr 2) 1) ", " (hex (gpr 8) 1) ", " (hex (gpr 9) 1) ")")
-                     (say 1 "hle: unknown " (text dll (cstr-len dll 256)) "!" (text name (cstr-len name 256))
-                          " from " (hex (mem-read 64 (gpr 4) :le) 8)
-                          " (" (hex (gpr 1) 1) ", " (hex (gpr 2) 1) ", " (hex (gpr 8) 1) ", " (hex (gpr 9) 1) ")"))))
-             (setf (gpr 0) 0)))
+          ((< (- k +hle-max+) *unk-count*) (unknown-call (wrap 32 (- k +hle-max+))))
           (t (say 0 "xsx: a call of the unbound thunk " (hex pc 8))
              (setq *cpu-stopped* 1)))
     nil))
@@ -72,16 +56,6 @@
                " with no host DLL")
           fmt-ok))))
 
-(defun tls-block (m)
-  "a fresh copy of module M's TLS template in the TEB's range -> its address"
-  (declare (type u32 m))
-  (let* ((start (aref *mod-tls-start* m)) (n (wrap 32 (- (aref *mod-tls-end* m) start)))
-         (size (+ n (aref *mod-tls-zero* m))) (a *tls-next*))
-    (setq *tls-next* (align-up (+ a size 16) 16))
-    (guest-move (wrap 32 a) (wrap 32 start) n)
-    (guest-zero (wrap 32 (+ a n)) (aref *mod-tls-zero* m))
-    a))
-
 (defun thread-env (teb stack-top stack-size)
   "the TEB at TEB of a thread whose stack is STACK-SIZE bytes below STACK-TOP, its TLS blocks made; GS at it"
   (declare (type u64 teb stack-top stack-size))
@@ -94,18 +68,6 @@
     (when (/= (aref *mod-tls-index* m) #xFFFFFFFF)
       (mem-write 64 (+ teb +tls-slots+ (* 8 (aref *mod-tls-index* m))) (tls-block m) :le)))
   (setf (isa.x86:x86-gsbase *cpu*) teb))
-
-(defun module-attach (m)
-  "module M's TLS callbacks, then its entry when it is a DLL, with DLL_PROCESS_ATTACH"
-  (declare (type u32 m))
-  (let ((cbs (aref *mod-tls-callbacks* m)) (base (aref *mod-base* m)))
-    (when (/= cbs 0)
-      (loop while (/= (mem-read 64 cbs :le) 0)
-            do (guest-call (mem-read 64 cbs :le) base 1 0 0)
-               (setq cbs (+ cbs 8))))
-    (when (and (/= (logand (aref *mod-flags* m) #x2000) 0) (/= (aref *mod-entry* m) 0))
-      (say 1 "xsx: DllMain of " (text (aref *mod-name* m) (aref *mod-namelen* m)))
-      (guest-call (aref *mod-entry* m) base 1 0 0))))
 
 (defun xsx-start ()
   "start the loaded title: the main thread, the modules attached, the executable's entry (to run)"

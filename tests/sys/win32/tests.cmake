@@ -5,9 +5,11 @@
 if(XSPE_REGEN AND XSPE_WINSPEC)
     add_test(NAME win32_spec_regen COMMAND ${XSPE_WINSPEC} --check)
 endif()
-# - win32_decls: ctil reads and expands the area (no kit): every DLL's form accepted, the tables' counts
+# - win32_decls: ctil reads and expands the area (no kit; the packages it uses, not their files): every DLL's form accepted, the tables' counts
 #   (decls.lisp), the declarations in core's hook grammar
-set(win32_decls_in ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/hook.lisp)
+set(win32_decls_in ${PROJECT_SOURCE_DIR}/src/core/package.lisp ${PROJECT_SOURCE_DIR}/src/core/hook.lisp
+    ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/package.lisp
+    ${PROJECT_SOURCE_DIR}/src/sys/x64/package.lisp)
 block(SCOPE_FOR VARIABLES PROPAGATE win32_decls_in)
     set(XSPE_LISP)
     include(${PROJECT_SOURCE_DIR}/src/sys/win32/files.cmake)

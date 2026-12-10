@@ -13,6 +13,9 @@ The area a machine with an x86-64 CPU and an HLE system loads as its `XSPE_MACHI
   guest function with four integer arguments in the ABI's registers, the home space for
   `:win64`, run until it returns), `cpu-clear`, the trail of the last addresses, the stop
   report.
+- `pe.lisp`: the PE32+ loader of the Xbox Series X|S and Windows (src/sys/win32): map,
+  rebase, imports bound to a loaded module, the HLE or an unknown thunk, TLS, DllMain; its HLE
+  functions (HLE-RESOLVE, HLE-CALL, DLL-HASH, EXPORT-FORWARD, ...) are the machine's hooks.
 
 ## The Orbis family: moved, WIP (not tested)
 

@@ -4024,6 +4024,16 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
 ### Microsoft Xbox Series X|S (src/sys/xsx, tools/xgdkgen)
 
+- **[MSAPISET]** Microsoft. *Windows API sets* and *API set loader operation*, Microsoft Learn
+  (https://learn.microsoft.com/en-us/windows/win32/apiindex/windows-apisets, read 2026-12-10; a web
+  page: no revision is pinned). An import of an API-set contract (api-ms-win-*, ext-ms-win-*) resolves
+  to its host DLL; the loader compares the name without its last version number
+  (src/sys/win32/nt/dlls.lisp). *(unverified: from memory, not read again for this entry.)*
+- **[MSDOCS-PROC]** Microsoft. *Processes and Threads* reference (ExitProcess, GetCommandLineW,
+  GetCurrentProcess, GetCurrentThread, GetCurrentProcessId, GetCurrentThreadId), Microsoft Learn
+  (https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/, read 2026-12-10; a web
+  page: no revision is pinned). The pseudo handles (HANDLE)-1 and (HANDLE)-2
+  (src/sys/win32/dll/kernel32.lisp). *(unverified: from memory, not read again for this entry.)*
 - **[MSX64ABI]** Microsoft. *x64 calling convention* and *x64 ABI conventions*, Microsoft Learn
   (https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention, read 2026-12-10; a web page:
   no revision is pinned). The arguments' four register slots RCX, RDX, R8, R9 or XMM0-XMM3 (one slot

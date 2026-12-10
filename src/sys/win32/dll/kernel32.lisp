@@ -10,7 +10,29 @@
 
 (defwin32-dll "kernel32.dll" :path "C:\\Windows\\System32\\kernel32.dll")
 
-;;; STUBS (tools/winspec): 1361. A stub says its name at its first call and returns 0.
+;; [MSDOCS-PROC]: ExitProcess ends the calling process and all its threads, its argument the exit code
+(defwin32-stdcall "ExitProcess" :ret :void :args ((exit-code :u32))
+  (w32-exit (wrap 32 exit-code)))
+
+;; [MSDOCS-PROC]: the command-line string of the current process (the process parameters' CommandLine)
+(defwin32-stdcall "GetCommandLineW" :ret :addr :args ()
+  (mem-read 64 (+ +params-base+ #x78) :le))
+
+;; [MSDOCS-PROC]: a pseudo handle, (HANDLE)-1, for the current process
+(defwin32-stdcall "GetCurrentProcess" :ret :u64 :args ()
+  #xFFFFFFFFFFFFFFFF)
+
+(defwin32-stdcall "GetCurrentProcessId" :ret :u32 :args ()
+  (mem-read 32 (+ (isa.x86:x86-gsbase *cpu*) #x40) :le))
+
+;; [MSDOCS-PROC]: a pseudo handle, (HANDLE)-2, for the current thread
+(defwin32-stdcall "GetCurrentThread" :ret :u64 :args ()
+  #xFFFFFFFFFFFFFFFE)
+
+(defwin32-stdcall "GetCurrentThreadId" :ret :u32 :args ()
+  (mem-read 32 (+ (isa.x86:x86-gsbase *cpu*) #x48) :le))
+
+;;; STUBS (tools/winspec): 1355. A stub says its name at its first call and returns 0.
 (defwin32-stdcall "AcquireSRWLockExclusive" :ret :void :args ((lock :addr)) :win-ret win-void :win-args (win-rtl_srwlock*) :forward "NTDLL.RtlAcquireSRWLockExclusive")
 (defwin32-stdcall "AcquireSRWLockShared" :ret :void :args ((lock :addr)) :win-ret win-void :win-args (win-rtl_srwlock*) :forward "NTDLL.RtlAcquireSRWLockShared")
 (defwin32-stdcall "ActivateActCtx" :ret :i32 :args ((ptr1 :addr) (ptr2 :addr)) :win-ret win-bool :win-args (win-handle win-ulong_ptr*))
@@ -272,7 +294,6 @@
 (defwin32-stdcall "EraseTape" :ret :u32 :args ((device :addr) (type :u32) (immediate :i32)) :win-ret win-dword :win-args (win-handle win-dword win-bool))
 (defwin32-stdcall "EscapeCommFunction" :ret :i32 :args ((long1 :addr) (long2 :u32)) :win-ret win-bool :win-args (win-handle win-dword))
 (defwin32-stdcall "ExecuteUmsThread" :ret :i32 :args ((ctx :addr)) :win-ret win-bool :win-args (win-pums_context))
-(defwin32-stdcall "ExitProcess" :ret :void :args ((long1 :u32)) :win-ret win-void :win-args (win-dword))
 (defwin32-stdcall "ExitThread" :ret :void :args ((status :u32)) :win-ret win-void :win-args (win-ulong) :forward "NTDLL.RtlExitUserThread")
 (defwin32-stub "ExitVDM")
 (defwin32-stdcall "ExpandEnvironmentStringsA" :ret :u32 :args ((str1 :addr) (ptr2 :addr) (long3 :u32)) :win-ret win-dword :win-args (win-lpcstr win-lpstr win-dword))
@@ -373,7 +394,6 @@
 (defwin32-stdcall "GetCommState" :ret :i32 :args ((long1 :addr) (ptr2 :addr)) :win-ret win-bool :win-args (win-handle win-lpdcb))
 (defwin32-stdcall "GetCommTimeouts" :ret :i32 :args ((long1 :addr) (ptr2 :addr)) :win-ret win-bool :win-args (win-handle win-lpcommtimeouts))
 (defwin32-stdcall "GetCommandLineA" :ret :addr :args () :win-ret win-lpstr :win-args ())
-(defwin32-stdcall "GetCommandLineW" :ret :addr :args () :win-ret win-lpwstr :win-args ())
 (defwin32-stdcall "GetCompressedFileSizeA" :ret :u32 :args ((str1 :addr) (ptr2 :addr)) :win-ret win-dword :win-args (win-lpcstr win-lpdword))
 (defwin32-stdcall "GetCompressedFileSizeW" :ret :u32 :args ((wstr1 :addr) (ptr2 :addr)) :win-ret win-dword :win-args (win-lpcwstr win-lpdword))
 (defwin32-stdcall "GetComputerNameA" :ret :i32 :args ((name :addr) (size :addr)) :win-ret win-bool :win-args (win-lpstr win-lpdword))
@@ -433,12 +453,8 @@
 (defwin32-stdcall "GetCurrentPackageId" :ret :i32 :args ((len :addr) (buffer :addr)) :win-ret win-long :win-args (win-uint32* win-byte*) :forward "kernelbase.GetCurrentPackageId")
 (defwin32-stdcall "GetCurrentPackageInfo" :ret :i32 :args ((flags :u32) (buffer-size :addr) (buffer :addr) (count :addr)) :win-ret win-long :win-args (win-uint32 win-uint32* win-byte* win-uint32*) :forward "kernelbase.GetCurrentPackageInfo")
 (defwin32-stdcall "GetCurrentPackagePath" :ret :i32 :args ((length :addr) (path :addr)) :win-ret win-long :win-args (win-uint32* win-wchar*) :forward "kernelbase.GetCurrentPackagePath")
-(defwin32-stdcall "GetCurrentProcess" :ret :addr :args () :win-ret win-handle :win-args ())
-(defwin32-stdcall "GetCurrentProcessId" :ret :u32 :args () :win-ret win-dword :win-args ())
 (defwin32-stdcall "GetCurrentProcessorNumber" :ret :u32 :args () :win-ret win-ulong :win-args () :forward "NTDLL.NtGetCurrentProcessorNumber")
 (defwin32-stdcall "GetCurrentProcessorNumberEx" :ret :void :args ((processor :addr)) :win-ret win-void :win-args (win-processor_number*) :forward "NTDLL.RtlGetCurrentProcessorNumberEx")
-(defwin32-stdcall "GetCurrentThread" :ret :addr :args () :win-ret win-handle :win-args ())
-(defwin32-stdcall "GetCurrentThreadId" :ret :u32 :args () :win-ret win-dword :win-args ())
 (defwin32-stdcall "GetCurrentThreadStackLimits" :ret :void :args ((ptr1 :addr) (ptr2 :addr)) :win-ret win-void :win-args (win-ulong_ptr* win-ulong_ptr*))
 (defwin32-stdcall "GetCurrentUmsThread" :ret :addr :args () :win-ret win-pums_context :win-args ())
 (defwin32-stdcall "GetDateFormatA" :ret :i32 :args ((long1 :u32) (long2 :u32) (ptr3 :addr) (str4 :addr) (ptr5 :addr) (long6 :i32)) :win-ret win-int :win-args (win-lcid win-dword win-systemtime* win-lpcstr win-lpstr win-int))

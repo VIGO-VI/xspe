@@ -3926,9 +3926,13 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   (src/sys/orbis/hle/rtc.lisp, tests/sys/ps5/rtc.lisp).
 - **[RFC3986]** T. Berners-Lee, R. Fielding, L. Masinter, "Uniform Resource Identifier (URI): Generic
   Syntax", RFC 3986, January 2005: the components (3), unreserved characters (2.3), remove_dot_segments
-  (5.2.4) and its examples (5.4) (src/sys/orbis/hle/http.lisp, tests/sys/ps5/uri.lisp).
+  (5.2.4) and its examples (5.4) (src/sys/orbis/hle/http.lisp, http1.lisp's merge and sweep,
+  tests/sys/ps5/uri.lisp).
 - **[RFC4291]** R. Hinden, S. Deering, "IP Version 6 Addressing Architecture", RFC 4291, February 2006:
   the text forms of an address (2.2) (src/sys/orbis/hle/net.lisp's inet_pton).
+- **[RFC6265]** A. Barth, "HTTP State Management Mechanism", RFC 6265, April 2011: the Set-Cookie
+  attributes (5.2), the cookie date algorithm (5.1.1), domain matching (5.1.3), the Cookie header's order
+  (5.4) (src/sys/orbis/hle/http1.lisp, tests/sys/ps5/http.lisp).
 - **[VIGNA-XORSHIFT]** S. Vigna, "An experimental exploration of Marsaglia's xorshift generators,
   scrambled", ACM Transactions on Mathematical Software 42(4), article 30, 2016,
   doi:10.1145/2845077: xorshift64* (shifts 12, 25, 27; multiplier #x2545F4914F6CDD1D)
@@ -5974,6 +5978,12 @@ code is never translated or copied. Cite the file and the commit.
   `InventoryExports.cpp`), sceNetIoctl's command checks (`core/libs/prx/libSceNet/Export.cpp`,
   `include/Net.hpp`); NetCtl's callback tables, states, results and codes, NetCtlAp's states, sizes and codes
   (`core/libs/prx/libSceNetCtl/Export.cpp`, `core/libs/prx/libSceNetCtlAp/Export.cpp`).
+  At the same commit for libSceHttp (src/sys/orbis/hle/http1.lisp): the codes, the objects' option defaults
+  and checks, the epoll calls, the cookie jar's limits, Domain rule, default path and SceHttpCookieStats
+  layout, the URI build, copy, merge, sweep and unescape checks and sizes, the status line and header field
+  parsers' checks and answers, the second NIDs of sceHttpInit and sceHttpTerm and AnyPS5's own
+  Aps5HttpClient calls (`core/libs/prx/libSceHttp/Export.cpp`, `src/Options.cpp`, `src/Cookies.cpp`,
+  `src/Uri.cpp`, `src/Parse.cpp`, `src/Client.cpp`, `src/HttpErrors.hpp`, `include/Http.hpp`).
 - **[CXX17]** ISO/IEC 14882:2017, *Programming languages - C++*, 21.6.2
   [new.delete] (the replaceable operators new and delete: the sized,
   nothrow and std::align_val_t forms and their arguments), which

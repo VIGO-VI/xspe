@@ -30,18 +30,7 @@
 (declaim (type (simple-array u64 (8)) *http-ctx-used*))
 (defparameter *http-ctx-used* (make-array 8 :element-type 'u64 :initial-element 0))
 
-;; (memid sslid poolsize) -> a context id from 1; 8 at most (OUT_OF_MEMORY)
-(defhle "libSceHttp" "sceHttpInit" (memid sslid poolsize)
-  (let ((free +http-contexts+))
-    (declare (type u64 free))
-    (dotimes (i +http-contexts+) (when (and (= free +http-contexts+) (= (aref *http-ctx-used* i) 0)) (setq free i)))
-    (if (= free +http-contexts+)
-        +http-error-out-of-memory+
-        (progn (setf (aref *http-ctx-used* free) 1) (+ free 1)))))
-(defhle "libSceHttp" "sceHttpTerm" (ctx)
-  (if (or (< ctx 1) (> ctx +http-contexts+) (= (aref *http-ctx-used* (- ctx 1)) 0))
-      +http-error-invalid-id+
-      (progn (setf (aref *http-ctx-used* (- ctx 1)) 0) 0)))
+;; sceHttpInit and sceHttpTerm: http1.lisp
 
 ;;; The URI's parts. SceHttpUriElement (80 bytes): opaque (s32) at 0; the pointers scheme 8, username
 ;;; 16, password 24, hostname 32, path 40, query 48, fragment 56; port (u16) at 64; reserved. Each

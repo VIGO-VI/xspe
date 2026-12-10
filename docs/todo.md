@@ -267,6 +267,14 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    - NetCtl: callbacks are called once, with DISCONNECTED, at the next check; GetResult of an event past 3 is
      answered as DISCONNECTED's, GetEtherLinkMode/GetWifiType write 0, a second NetCtlAp Init gives 0
      (*unverified* each).
+   - libSceHttp: no request reaches a server (send, read, status, headers: NETWORK); 256 templates,
+     connections and requests, 16 epolls; a wait ends only by its time, an abort or the epoll's end, and an
+     ended epoll's re-made wait is told apart only by the thread's last wait (*unverified*).
+   - libSceHttp cookie jar: 32 cookies a context, the oldest going first; the export format is ours
+     ("XSPECK"), so a blob from another build or the console's is refused (*unverified*); the guest clock
+     (from 1970 at boot) decides expiry.
+   - libSceHttp: GetMemoryPoolStats with NULL INVALID_VALUE, Aps5HttpClient_* (AnyPS5's own calls) answered as
+     a client that never opens (*unverified* each).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

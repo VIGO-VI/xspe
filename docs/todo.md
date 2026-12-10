@@ -450,6 +450,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      start time changes nothing (the movie has ended); SetTrickSpeed takes only 100 (KytyPS5 refuses every other
      speed too); CurrentTime is 0; GetStreamInfo gives InfoEx's two streams. libSceAudiodec ClearContext keeps no
      state to reset.
+   - JpegDec/JpegEnc/PngDec/PngEnc (imgcod.lisp): the work memory sizes are KytyPS5's contexts (8 or 16 bytes; the
+     console's are larger, *unverified*); a JPEG is decoded by the media host (none in a build without one:
+     DECODE_ERROR); a PNG is written with deflate.lisp's fixed codes and filter 0 unless one filter is forced, so its
+     bytes are not the console's; a JPEG encode is refused with DATA_OVERFLOW (no JPEG encoder in the kit).
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

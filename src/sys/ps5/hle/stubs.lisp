@@ -1490,18 +1490,7 @@
   "_ZN3sce3Job10JobManagerD2Ev" :ret :void :args ((self :addr)))
 
 (defhle-todo "libSceJpegDec"
-  "sceJpegDecCreate" :ret :i32 :args ((param :addr) (memory-address :addr) (memory-size :u32) (handle :addr))
-  "sceJpegDecDecode" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr))
-  "sceJpegDecDecodeWithInputControl" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr))
-  "sceJpegDecDelete" :ret :i32 :args ((handle :addr))
-  "sceJpegDecParseHeader" :ret :i32 :args ((param :addr) (image-info :addr))
-  "sceJpegDecQueryMemorySize" :ret :i32 :args ((param :addr)))
-
-(defhle-todo "libSceJpegEnc"
-  "sceJpegEncCreate" :ret :i32 :args ((param :addr) (memory :addr) (memory-size :u32) (handle :addr))
-  "sceJpegEncDelete" :ret :i32 :args ((handle :addr))
-  "sceJpegEncEncode" :ret :i32 :args ((handle :addr) (param :addr) (output-info :addr))
-  "sceJpegEncQueryMemorySize" :ret :i32 :args ((param :addr)))
+  "sceJpegDecDecodeWithInputControl" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr)))
 
 (defhle-todo "libSceJpegParser"
   "#-0oLMyS3AcA" "#cT6Gbjt5xYE"
@@ -4426,18 +4415,7 @@
   "scePlayerSelectionDialogUpdateStatus" :ret :i32 :args ())
 
 (defhle-todo "libScePngDec"
-  "scePngDecCreate" :ret :i32 :args ((param :addr) (memory-address :addr) (memory-size :u32) (handle :addr))
-  "scePngDecDecode" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr))
-  "scePngDecDecodeWithInputControl" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr))
-  "scePngDecDelete" :ret :i32 :args ((handle :addr))
-  "scePngDecParseHeader" :ret :i32 :args ((param :addr) (image-info :addr))
-  "scePngDecQueryMemorySize" :ret :i32 :args ((param :addr)))
-
-(defhle-todo "libScePngEnc"
-  "scePngEncCreate" :ret :i32 :args ((param :addr) (memory-address :addr) (memory-size :u32) (handle :addr))
-  "scePngEncDelete" :ret :i32 :args ((handle :addr))
-  "scePngEncEncode" :ret :i32 :args ((handle :addr) (param :addr) (output-info :addr))
-  "scePngEncQueryMemorySize" :ret :i32 :args ((param :addr)))
+  "scePngDecDecodeWithInputControl" :ret :i32 :args ((handle :addr) (param :addr) (image-info :addr)))
 
 (defhle-todo "libScePngParser"
   "#0Imz9zU-Wgk" :ret :i32 :args ()

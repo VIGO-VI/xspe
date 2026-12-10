@@ -347,6 +347,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      read the one set; the SDK 3.00 range checks (sceRtcSetTime_t, sceRtcGetDayOfWeek, the RFC 3339 forms) are
      always made. sceRtcParseDateTime's military zone letters follow AnyPS5 (A..M: 0..12 hours east), not
      RFC 2822's; its RFC 3339 path is sceRtcParseRFC3339's (a leap second is the next minute's 0).
+   - libSceRudp: offline, no peer ever comes (Initiate CONN_REFUSED, reads and writes NOT_ACCEPTABLE, a blocking
+     accept waits for its context's or the library's end); at most 64 contexts, 32 sockets, 16 polls (MEMORY past
+     them, *unverified*); PollCancel and PollDestroy do not wait for the woken waiters to leave; GetLocalInfo
+     writes zeros for an address buffer under 16 bytes.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

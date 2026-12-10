@@ -1,0 +1,94 @@
+create before init 80770001
+init small 80770007
+init unaligned 80770007
+init 0
+init again 80770002
+mss 0
+  1410
+create 0
+  0
+create 0
+  1
+create 0
+  2
+create 0
+  3
+io thread with contexts 80770011
+bind 0 p2p port 0 80770015
+bind 0 p2p 7 0
+bind 0 again 8077001D
+bind 1 server on a p2p socket 80770006
+bind 1 mux 3 80770006
+bind 1 server auto 0
+bind 2 server #x2711 80770017
+bind 2 server auto 0
+bind 9 80770003
+localinfo 2 0
+  socket 6 vport 2712 mux 2
+localinfo 3 80770013
+getoption 1 0
+  542
+getoption 19 0
+  4E20
+getoption 20 0
+  80770011
+getoption 21 80770005
+getoption len 8 80770004
+setoption 12 0
+getoption 12 0
+  1
+setoption 14 80770005
+setoption 20 80770005
+listen no handler 80770022
+handler 0
+listen p2p 80770011
+listen 1 0
+listen 1 again 80770021
+accept nonblocking 80770016
+accept p2p 80770011
+activate 3 unbound 80770013
+activate 0 0
+activate 0 again 80770021
+status 1 0
+  FFFFFFFF00000006
+status 0 0
+  FFFFFFFF00000001
+status #x31 80770004
+initiate 8077000A
+write 80770011
+read 80770011
+  000000000000000C
+read status 13 80770004
+packets 0
+readable 80770011
+remote 80770011
+netreceived socket 9 80770019
+netreceived socket 6 0
+getstatus 0
+  contexts 4
+poll create 2 1
+poll add 0 0
+poll add 0 again 80770003
+poll add 1 0
+poll add 2 (full) 80770020
+poll modify 2 80770003
+poll remove 1 0
+poll op 4 80770004
+poll cancel 0
+poll wait (cancelled) 80770014
+poll wait 0 0
+poll destroy 0
+poll wait gone 8077001F
+terminate 1 0
+terminate 1 again 80770003
+create 0
+  4
+bind 4 server #x2711 (held) 80770017
+process events 0
+bind 4 server #x2711 0
+end 0
+end again 80770001
+init 0
+io thread 0
+io thread again 80770010
+process events with io thread 80770010

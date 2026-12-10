@@ -5962,6 +5962,8 @@ code is never translated or copied. Cite the file and the commit.
   `tools/isa_profiles.py`). The Orbis HLE of the PS4's and the PS5's
   shared libraries (src/sys/orbis/hle): libSceNet's error codes, socket
   options, epoll, pool and resolver checks (`core/libs/prx/libSceNet/Export.cpp`);
+  libSceRudp's codes, checks and their order, options and their first values,
+  status reports and least pool (`core/libs/prx/libSceRudp/Export.cpp`);
   libSceRtc's RFC 3339 checks, errors and formatted form, and its date-time
   checks, epochs (Unix, Win32), clocks, DOS time limits, tick sums, RFC 2822
   form and sceRtcParseDateTime's forms and zone names

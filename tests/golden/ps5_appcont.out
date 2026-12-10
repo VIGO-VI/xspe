@@ -1,0 +1,31 @@
+info, not initialized 80D90001
+initialize 0
+info, no pointer 80D90002
+info 80D90007
+entitlement key 80D90007
+store country 80D91000
+playable status 80D90005
+delete 80D90005
+delete, padding not 0 80D90002
+enqueue by id 80D90005
+list by iro tag 0
+  hits 0
+list by iro tag, nothing 80D90002
+game trials flag 0
+  is 0
+block size 0
+  is 32768
+free 0
+  KiB 0
+expand 1 to 0 80D90002
+expand 1 to 1 MiB 0
+expand 1 to 4 KiB 0
+free 0
+  KiB 1024
+format 0
+format /download3 80D90004
+temporary mount 0
+  at /temp0
+temporary mount again 80D90003
+temporary unmount 0
+temporary unmount again 80D90004

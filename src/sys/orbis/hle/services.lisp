@@ -1,74 +1,22 @@
-;;;; services.lisp - the system services a game initializes: app content, dialogs, system
+;;;; services.lisp - the system services a game initializes: dialogs, system
 ;;;; modules, notifications, the input method, the disc map, the mouse, audio out, signals,
 ;;;; exception handlers.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; What a game asks of the system at start-up before it draws (its user:
-;;;; user.lisp): every system module "loaded" (the HLE is the
-;;;; module), no add-on content, no system dialogs, the system UI never over
+;;;; user.lisp; its content: appcont.lisp): every system module "loaded" (the HLE is the
+;;;; module), no system dialogs, the system UI never over
 ;;;; the game (pads: pad.lisp). Audio out paces its caller as the device would (a port's
 ;;;; output call returns when its previous buffer has played) and plays
 ;;;; nothing yet. Names, NIDs, arguments, structures and error codes as
-;;;; shadPS4's src/core/libraries (app_content, sysmodule,
+;;;; shadPS4's src/core/libraries (sysmodule,
 ;;;; ime, disc_map, audio/audioout, ajm) declare them
 ;;;; [SHADPS4]; signals as FreeBSD's (sys/signal.h).
 
 (in-package :sys.orbis)
 
-;;; ---- app content, dialogs, system modules ----------------------------------------------------------
+;;; ---- dialogs, system modules ----------------------------------------------------------
 
-;; SceAppContentBootParam: attr (no add-on content at boot) and reserved bytes
-(defhle "libSceAppContent" "sceAppContentInitialize" (init boot)
-  (when (/= boot 0) (dotimes (i 8) (mem-write 32 (+ boot (* 4 i)) 0 :le)))
-  0)
-(defhle "libSceAppContent" "sceAppContentAppParamGetInt" (id out) (mem-write 32 out 0 :le) 0)
-(defhle "libSceAppContent" "sceAppContentGetAddcontInfoList" (label list n hit)
-  (when (/= hit 0) (mem-write 32 hit 0 :le))
-  0)
-;; Add-on content: there is none, so none mounts (the mount point, 16 bytes, cleared) and none is
-;; mounted. Download data: no quota declared, so 0 KiB free in "/download0".."/download2". Temporary
-;; data: "/temp0", one mount (BUSY a second time), with 1 GiB free (KytyPS5's answer when the host's
-;; is not known). Arguments, mount points and error codes as [ANYPS5] core/libs/prx/libSceAppContent/
-;; Export.cpp and [KYTYPS5] src/libs/libAppContent.cpp. The kernel's file calls do not reach "/temp0"
-;; yet (kernel.lisp's mounts are "/savedataN" and "/data")
-(defconstant +ac-error-parameter+ #x80D90002)
-(defconstant +ac-error-busy+ #x80D90003)
-(defconstant +ac-error-not-mounted+ #x80D90004)
-(defconstant +ac-error-not-found+ #x80D90005)
-(declaim (type u32 *ac-temp-mounted*))
-(defparameter *ac-temp-mounted* 0)
-
-(defhle "libSceAppContent" "sceAppContentAddcontMount" (service label mp)
-  (cond ((or (= mp 0) (= label 0)) +ac-error-parameter+)
-        (t (guest-zero (wrap 32 mp) 16) +ac-error-not-found+)))
-(defhle "libSceAppContent" "sceAppContentAddcontUnmount" (mp)
-  (if (= mp 0) +ac-error-parameter+ +ac-error-not-found+))
-(defhle "libSceAppContent" "sceAppContentDownloadDataGetAvailableSpaceKb" (mp out)
-  (cond ((or (= mp 0) (= out 0)) +ac-error-parameter+)
-        ((not (and (bytes= mp "/download") (>= (mem-read 8 (+ mp 9)) 48) (<= (mem-read 8 (+ mp 9)) 50)
-                   (= (mem-read 8 (+ mp 10)) 0)))
-         +ac-error-not-mounted+)
-        (t (mem-write 64 out 0 :le) 0)))
-(defun ac-temp-p (mp)
-  "is the mount point at MP \"/temp0\", mounted?"
-  (declare (type u64 mp))
-  (and (= *ac-temp-mounted* 1) (bytes= mp "/temp0") (= (mem-read 8 (+ mp 6)) 0)))
-;; (option mount-point): option 1 formats it (clears it) as it mounts
-(defhle "libSceAppContent" "sceAppContentTemporaryDataMount2" (option mp)
-  (cond ((or (= mp 0) (> (wrap 32 option) 1)) +ac-error-parameter+)
-        ((= *ac-temp-mounted* 1) +ac-error-busy+)
-        (t (guest-zero (wrap 32 mp) 16)
-           (put-literal mp "/temp0")
-           (setq *ac-temp-mounted* 1)
-           0)))
-(defhle "libSceAppContent" "sceAppContentTemporaryDataFormat" (mp)
-  (cond ((= mp 0) +ac-error-parameter+)
-        ((not (ac-temp-p mp)) +ac-error-not-mounted+)
-        (t 0)))
-(defhle "libSceAppContent" "sceAppContentTemporaryDataGetAvailableSpaceKb" (mp out)
-  (cond ((or (= mp 0) (= out 0)) +ac-error-parameter+)
-        ((not (ac-temp-p mp)) +ac-error-not-mounted+)
-        (t (mem-write 64 out 1048576 :le) 0)))
 (defhle "libSceCommonDialog" "sceCommonDialogInitialize" () 0)
 (defhle "libSceCommonDialog" "sceCommonDialogIsUsed" () 0)
 ;; A system module the game ships (sysmodule's "game" modules, flag 4 in shadPS4's

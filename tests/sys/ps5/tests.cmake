@@ -43,6 +43,8 @@ if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     # the rest of save data: counts, sizes, backups, conversion, the first memory interface (sdconv.lisp)
     xspe_lower_run(ps5_sdconv sdconv NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/sdconv.lisp)
     set_tests_properties(ps5_sdconv PROPERTIES ENVIRONMENT "${XSPE_ENV_PREFIX}_FS_ROOT=${CMAKE_CURRENT_BINARY_DIR}/sdconv")
+    # the application's content: add-on content, flags, download and temporary data (appcont.lisp)
+    xspe_lower_run(ps5_appcont appcont NO_ECL ${XSPE_LISP} ${CMAKE_CURRENT_LIST_DIR}/appcont.lisp)
 endif()
 # a game's file found whatever the case of its name (appfold.lisp), in a folder made here
 if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")

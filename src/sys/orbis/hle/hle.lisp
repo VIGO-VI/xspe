@@ -33,14 +33,15 @@
 
   (defun register-hle (lib name todo)
     ;; a NAME of "#" and eleven characters is the function's NID itself (a function whose name is
-    ;; not known; its symbol HLE/NID-<hex>)
+    ;; not known; its symbol HLE/NID-<hex>). A NID registered again keeps its body: a defhle-todo of a
+    ;; NID defined elsewhere (another library, another file) does not undo it
     (let* ((raw (and (= (length name) 12) (char= (char name 0) #\#)))
            (nid (if raw (nid-of-string (subseq name 1)) (compute-orbis-nid name)))
            (old (find nid *hle-defs* :key #'hd-nid))
            (sym (intern (if raw (format nil "HLE/NID-~16,'0X" nid) (format nil "HLE/~A" (string-upcase name)))
                         :sys.orbis)))
       (if old
-          (progn (setf (hd-todo old) todo) old)
+          (progn (unless todo (setf (hd-todo old) nil)) old)
           (let ((d (make-hle-def :lib lib :name name :nid nid :sym sym :todo todo :index (length *hle-defs*))))
             (push d *hle-defs*)
             d)))))

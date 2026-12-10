@@ -398,6 +398,11 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    - libSceLoginDialog picks at once the user logged in (or the dialog's initial focus) and finishes at its
      first update (KytyPS5). The text input dialog's panel size and position are KytyPS5's numbers; the
      panel's fields are kept from sceImeDialogInit (the dialog is still canceled at once).
+   - libSceKeyboard: a port opens (handle 1, KytyPS5) but no keyboard is connected: states all 0, no records.
+     DebugGetDeviceId, GetDeviceInfo, the port and device calls and SetProcessFocus/Privilege stay stubs
+     (AnyPS5 does not implement them either).
+   - libScePlayGo: sce_sys/playgo-chunk.dat is not read, so the game has 0 chunks and Open answers
+     NOT_STARTED (KytyPS5 without its file); a reader of the chunk table would set *pgo-chunks*.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

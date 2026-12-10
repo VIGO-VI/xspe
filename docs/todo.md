@@ -481,6 +481,12 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      IsCalledFromSysModule is 1 only in the game's own copies of sysmodule modules (whole image, not only code);
      GetModuleHandleInternal, MapLibcForLibkernel, PreloadModuleForLibkernel stay todos (no handle of an HLE
      module). libSceJobManager stays todos: its jobs are guest code (callbacks), and games ship the module.
+   - libc's _s functions (libcs.lisp): the default runtime-constraint handler is 0 (AnyPS5 returns its default's
+     address); a guest handler gets the message from one 64-byte buffer of the HLE's. _Sinh from |x| 18.738 on
+     is y * e^|x| / 2 in doubles (an infinity past |x| 709 where the console scales, *unverified*); __udivti3 by
+     zero says so and returns 0 (the console faults). ctime_s's local time is UTC. libSceAmpr's libc exports are
+     libc's functions (one NID, one function). _new_setup keeps the game's primary and sized operators; its
+     aligned ones are not used (said). sceLibcInternalBacktraceForGame says the heap's name, no backtrace.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

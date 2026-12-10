@@ -14,14 +14,14 @@
 
 ;;; ---- <math.h> -------------------------------------------------------------------------------------
 
-(defhle "libSceLibcInternal" "#H8ya2H00jbI" :ret :f64 :args ((x :f64)) (host-f64 sin x))                 ; sin
-(defhle "libSceLibcInternal" "#2WE3BTYVwKM" :ret :f64 :args ((x :f64)) (host-f64 cos x))                 ; cos
-(defhle "libSceLibcInternal" "#Q4rRL34CEeE" :ret :f32 :args ((x :f32)) (host-f32 sin x))                 ; sinf
-(defhle "libSceLibcInternal" "#-P6FNMzk2Kc" :ret :f32 :args ((x :f32)) (host-f32 cos x))                 ; cosf
+(defhle "libSceLibcInternal" "sin" :ret :f64 :args ((x :f64)) (host-f64 sin x))                 ; sin
+(defhle "libSceLibcInternal" "cos" :ret :f64 :args ((x :f64)) (host-f64 cos x))                 ; cos
+(defhle "libSceLibcInternal" "sinf" :ret :f32 :args ((x :f32)) (host-f32 sin x))                 ; sinf
+(defhle "libSceLibcInternal" "cosf" :ret :f32 :args ((x :f32)) (host-f32 cos x))                 ; cosf
 ;; sincos(x, double *s, double *c); sincosf(x, float *s, float *c)
-(defhle "libSceLibcInternal" "#jMB7EFyu30Y" :ret :void :args ((x :f64) (ps :addr) (pc :addr))
+(defhle "libSceLibcInternal" "sincos" :ret :void :args ((x :f64) (ps :addr) (pc :addr))
   (mem-write 64 ps (host-f64 sin x) :le) (mem-write 64 pc (host-f64 cos x) :le) 0)
-(defhle "libSceLibcInternal" "#pztV4AF18iI" :ret :void :args ((x :f32) (ps :addr) (pc :addr))
+(defhle "libSceLibcInternal" "sincosf" :ret :void :args ((x :f32) (ps :addr) (pc :addr))
   (mem-write 32 ps (host-f32 sin x) :le) (mem-write 32 pc (host-f32 cos x) :le) 0)
 
 ;;; ---- strtol ---------------------------------------------------------------------------------------
@@ -56,7 +56,7 @@
           (cond ((= over 1) (set-errno 34) lim)
                 ((= neg 1) (wrap 64 (- 0 v)))
                 (t v))))))
-(defhle "libSceLibcInternal" "#mXlxhmLNMPg" :ret :i64 :args ((str :addr) (endp :addr) (base :i32))   ; strtol
+(defhle "libSceLibcInternal" "strtol" :ret :i64 :args ((str :addr) (endp :addr) (base :i32))   ; strtol
   (lci-strto str endp base 0))
 (defhle "libSceLibcInternal" "strtoul" :ret :u64 :args ((str :addr) (endp :addr) (base :i32)) (lci-strto str endp base 1))
 (defhle "libSceLibcInternal" "atoi" :ret :i32 :args ((str :addr)) (lci-strto str 0 10 0))
@@ -112,11 +112,11 @@
   (cond ((or (= pt 0) (= *lci-tm* 0)) 0)
         ((= (lci-fill-tm *lci-tm* (sext 64 (mem-read 64 pt :le))) 1) (set-errno 84) 0)
         (t *lci-tm*)))
-(defhle "libSceLibcInternal" "#1mecP7RgI2A" :ret :addr :args ((pt :addr)) (lci-gmtime pt))           ; gmtime
-(defhle "libSceLibcInternal" "#efhK-YSUYYQ" :ret :addr :args ((pt :addr)) (lci-gmtime pt))           ; localtime: UTC
+(defhle "libSceLibcInternal" "gmtime" :ret :addr :args ((pt :addr)) (lci-gmtime pt))           ; gmtime
+(defhle "libSceLibcInternal" "localtime" :ret :addr :args ((pt :addr)) (lci-gmtime pt))           ; localtime: UTC
 ;; mktime(struct tm *): the fields normalized (months into years, the rest into seconds), wday and
 ;; yday set, isdst 0 -> the time
-(defhle "libSceLibcInternal" "#n7AepwR0s34" :ret :i64 :args ((tm :addr))
+(defhle "libSceLibcInternal" "mktime" :ret :i64 :args ((tm :addr))
   (if (= tm 0)
       (wrap 64 -1)
       (let* ((mon (lci-s32 (mem-read 32 (+ tm 16) :le))) (year (+ (lci-s32 (mem-read 32 (+ tm 20) :le)) 1900))
@@ -128,7 +128,7 @@
         (declare (type (signed-byte 64) mon year my m days tv))
         (if (= (lci-fill-tm tm tv) 1) (progn (set-errno 84) (wrap 64 -1)) (wrap 64 tv)))))
 ;; difftime(t1, t0) -> t1 - t0 as a double
-(defhle "libSceLibcInternal" "#-VVn74ZyhEs" :ret :f64 :args ((t1 :i64) (t0 :i64))
+(defhle "libSceLibcInternal" "difftime" :ret :f64 :args ((t1 :i64) (t0 :i64))
   (let ((d (wrap 64 (- t1 t0))))
     (if (logbitp 63 d)
         (fsub :f64 :rne 0 (int-to-f :f64 :rne (wrap 64 (- 0 d))))
@@ -209,7 +209,7 @@
       (37 (lci-put s 37))
       (otherwise (lci-put s 37) (lci-put s c))))
   nil)
-(defhle "libSceLibcInternal" "#Av3zjWi64Kw" :ret :usize :args ((s :addr) (max :usize) (fmt :addr) (tm :addr))
+(defhle "libSceLibcInternal" "strftime" :ret :usize :args ((s :addr) (max :usize) (fmt :addr) (tm :addr))
   (if (or (= s 0) (= max 0) (= fmt 0) (= tm 0))
       0
       (let ((f fmt))
@@ -252,7 +252,7 @@
       (let ((x (mem-read 8 (+ a i))) (y (mem-read 8 (+ b i))))
         (cond ((/= x y) (setq same 0)) ((= x 0) (setq same 1)) (t (setq i (+ i 1))))))
     (= same 1)))
-(defhle "libSceLibcInternal" "#M4YYbSFfJ8g" :ret :i32 :args ((name :addr) (val :addr) (overwrite :i32))
+(defhle "libSceLibcInternal" "setenv" :ret :i32 :args ((name :addr) (val :addr) (overwrite :i32))
   (let ((bad (or (= name 0) (= (mem-read 8 name) 0))))
     (unless bad
       (let ((i 0)) (declare (type u64 i))
@@ -272,11 +272,11 @@
                    (setq *lci-env-count* (+ *lci-env-count* 1))
                    0))))))
 ;; fflush(FILE *): the HLE's streams keep nothing back -> 0
-(defhle "libSceLibcInternal" "#MUjC4lbHrK4" :ret :i32 :args ((f :addr)) 0)
+(defhle "libSceLibcInternal" "fflush" :ret :i32 :args ((f :addr)) 0)
 
 ;; _Execute_once(int *flag, func, arg): FUNC(0, ARG, &context) run when the flag is 0 (not done);
 ;; its result nonzero marks the flag done (1), zero leaves it 0 -> the result, or 1 when done before
-(defhle "libSceLibcInternal" "#DiGVep5yB5w" :ret :i32 :args ((flag :addr) (fn :addr) (arg :addr))
+(defhle "libSceLibcInternal" "_ZSt13_Execute_onceRSt9once_flagPFiPvS1_PS1_ES1_" :ret :i32 :args ((flag :addr) (fn :addr) (arg :addr))
   (cond ((or (= flag 0) (= fn 0)) 0)
         ((= (mem-read 32 flag :le) 1) 1)
         (t (mem-write 32 flag 2 :le)
@@ -290,13 +290,13 @@
 ;; _init_env(params {int argc; pad; char *argv[]}) of the start-up: argc and argv kept
 (defparameter *lci-argc* 0)
 (defparameter *lci-argv* 0)
-(defhle "libSceLibcInternal" "#bzQExy189ZI" :ret :void :args ((params :u64))
+(defhle "libSceLibcInternal" "_init_env" :ret :void :args ((params :u64))
   (if (= params 0)
       (setq *lci-argc* 0 *lci-argv* 0)
       (setq *lci-argc* (mem-read 32 params :le) *lci-argv* (+ params 8)))
   (say 2 "libc: init_env argc " (udec *lci-argc*) " argv " (hex *lci-argv* 8))
   0)
 ;; catchReturnFromMain(status): logged; the start-up's exit follows
-(defhle "libSceLibcInternal" "#XKRegsFpEpk" :ret :addr :args ((status :i32))
+(defhle "libSceLibcInternal" "catchReturnFromMain" :ret :addr :args ((status :i32))
   (say 1 "libc: return from main = " (udec (wrap 32 status)))
   0)

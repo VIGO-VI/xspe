@@ -345,8 +345,8 @@ sceAmprAmmGiveDirectMemory 1 MiB 80020016
 sceAmprUdivti3 5555555555555557
   high 0
 sceAmprUdivti3 wide 8
-sceAmprFpclassifyd 1.0 FFFFFFFFFFFFFFFF
-sceAmprFpclassifyd subnormal FFFFFFFFFFFFFFFE
+sceAmprFpclassifyd 1.0 FFFFFFFF
+sceAmprFpclassifyd subnormal FFFFFFFE
 sceAmprSinh(0.5, 2) 3FF0ACD00FE63B97
 sceAmprSinh(2, 1) 400D03CF63B6E1A0
 sceAmprStrtokS 118400

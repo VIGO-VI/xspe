@@ -61,4 +61,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/trophy2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/npuds.lisp
     ${CMAKE_CURRENT_LIST_DIR}/libci.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/libcs.lisp
     ${CMAKE_CURRENT_LIST_DIR}/videoout.lisp)

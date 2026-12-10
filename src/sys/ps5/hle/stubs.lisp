@@ -1590,7 +1590,6 @@
   "#1TaQLyPDJEY" "#1ZMchlkvNNQ" "#1dY2KJfkgMM" "#1eEXfeW6wrI"
   "#1eVdDzPtzD4" :ret :void :args ((self :addr) (references :usize))
   "#1gYJIrfHxkQ" "#1kIpmZX1jw8" "#1kvQkOSaaVo"
-  "#1nZ4Xfnyp38" :ret :addr :args ()
   "#1vo6qqqa9F4" "#20cUk0qX9zo" "#27Z-Cx1jbkU" "#2BmJdX269kI" "#2Lvc7KWtErs" "#2Olt9gqOauQ" "#2PoQu-K2qXk"
   "#2YCDWkuFEy8" "#2aSk2ruCP0E" "#2bfL3yIBi5k" "#2fxdcyt5tGs" "#2mb8FYgER+E"
   "#2w+4Mo2DPro" :ret :addr :args ((self :addr) (first :addr) (last :addr))
@@ -1621,7 +1620,6 @@
   "#JWplGh2O0Rs" :ret :addr :args ((result :addr) (self :addr))
   "#JXzQGOtumdM" :ret :i8 :args ((self :addr))
   "#JsZjB3TnZ8A" "#K-5mtupQZ4g"
-  "#KNNNbyRieqQ" :ret :i32 :args ((table :addr))
   "#KaZ3xf5c9Vc" "#Kbe+LHOer9o" "#KheIhkaSrlA" "#Krt-A7EnHHs" "#KwJ5V3D0v3A" "#Ky+C-qbKcX0"
   "#L2YaHYQdmHw" :ret :f32 :args ((x :f32))
   "#LAEVU8cBSh4" "#LDbKkgI-TZg" "#LLssoYjMOow" "#LxKs-IGDsFU" "#M0n7l76UVyE" "#MAalgQhejPc" "#MB1VCygerRU"

@@ -87,10 +87,10 @@
 (defhle "libkernel" "#kbw4UHHSYy0" :ret :void :args ((dso :addr)) 0)
 (defhle "libSceLibcInternalExt" "_sceLibcInternalThreadAtexit" :ret :i32 :args ((fn :addr) (arg :addr) (dso-symbol :addr)) 0)
 (defhle "libSceLibcInternalExt" "_sceLibcInternalThreadDtors" :ret :void :args () 0)
-;; two imports of libc.prx's from libSceLibcInternalExt whose names are not known: they log and return 0
-(defhle-todo "libSceLibcInternalExt"
-  "#EHsF2i9FXPM" :ret :void :args ((heap-name :addr))
-  "#tB59hFLH3SA" :ret :i32 :args ((handle :i32)))
+;; an import of libc.prx's from libSceLibcInternalExt (_sceLibcInternalForceTlsDestructor): no source
+;; gives it behaviour; it logs and returns 0
+(defhle-todo "libSceLibcInternalExt" "#tB59hFLH3SA" :ret :i32 :args ((handle :i32)))
+
 ;; a variable of libSceLibcInternal's (its name not known: the NID's): a u32 that libc.prx reads as a
 ;; flag, set
 (defhle-object "libSceLibcInternal" "#ZT4ODD2Ts9o" 4 (a) (mem-write 32 a 1 :le))
@@ -98,6 +98,14 @@
 (defhle "libSceLibcInternalExt" "sceLibcInternalHeapErrorReportForGame" :ret :void :args ((a :addr) (b :addr) (c :u32))
   (say 1 "libc: heap error report for the game (" (hex a 8) " " (hex b 8) " " (hex c 8) ")")
   0)
+;; (heap name): a backtrace the game asks for, said with the heap's name and the caller ([ANYPS5]
+;; src/HeapDiagnostics.cpp prints them to stderr)
+(defhle "libSceLibcInternalExt" "sceLibcInternalBacktraceForGame" :ret :void :args ((heap-name :addr))
+  (say 1 "libc: backtrace for the game, heap " (text heap-name (if (= heap-name 0) 0 (cstr-len heap-name 64)))
+       ", from " (hex (mem-read 64 (gpr 4) :le) 8))
+  0)
+;; the malloc parameters of the game's: none ([ANYPS5] src/FileAndHeap.cpp returns null)
+(defhle "libSceLibcInternal" "_sceLibcGetMallocParam" :ret :addr :args () 0)
 
 ;; _Stoul(s, *endptr, base): Dinkumware's strtoul (C11 7.22.1.4 [C11]): spaces skipped, a sign, then
 ;; digits of BASE (2..36; 0: "0x" hexadecimal, "0" octal, else decimal; 16 may have "0x"). No digits:
@@ -285,6 +293,38 @@
        (if (/= ,g 0)
            (progn (setf (isa.x86:x86-rip cpu) ,g) (setq *cpu-rip-set* 1) 0)
            (progn ,@body)))))
+
+;; _new_setup (table): the game's operators new and delete given at start-up, a table as the new
+;; replacement table ([ANYPS5] src/RuntimeSupport.cpp, CrtNewSetup: size u64 at 0, eight entries at
+;; #x10, four (the sized deletes) at #x50, ten (the aligned forms) at #x70). The eight all set or all
+;; null, else 1; set, they and the four's set entries replace *REPL*'s; the ten all set or all null,
+;; else 1 (when set: said, the aligned forms here call the game's memalign). A null table: 0
+(defun repl-uniform-p (tab n)
+  "are the N slots at TAB all null or all set"
+  (declare (type u64 tab n))
+  (let ((k 0))
+    (declare (type u64 k))
+    (dotimes (i n) (when (/= (mem-read 64 (+ tab (* 8 i)) :le) 0) (setq k (+ k 1))))
+    (or (= k 0) (= k n))))
+(defun new-setup (tab)
+  (declare (type u64 tab))
+  (when (= *repl-read* 0) (repl-load))
+  (when (= tab 0) (return-from new-setup 0))
+  (let ((size (mem-read 64 tab :le)) (set (/= (mem-read 64 (+ tab #x10) :le) 0)))
+    (declare (type u64 size))
+    (when (or (< size #x50) (not (repl-uniform-p (+ tab #x10) 8))) (return-from new-setup 1))
+    (when set (dotimes (i 8) (setf (aref *repl* (+ 10 i)) (mem-read 64 (+ tab #x10 (* 8 i)) :le))))
+    (when (< size #x70) (return-from new-setup 0))
+    (when set
+      (dotimes (i 4)
+        (let ((v (mem-read 64 (+ tab #x50 (* 8 i)) :le)))
+          (when (/= v 0) (setf (aref *repl* (+ 18 i)) v)))))
+    (when (< size #xC0) (return-from new-setup 0))
+    (unless (repl-uniform-p (+ tab #x70) 10) (return-from new-setup 1))
+    (when (/= (mem-read 64 (+ tab #x70) :le) 0)
+      (say 1 "libc: _new_setup: the game's aligned operators new and delete not used"))
+    0))
+(defhle "libSceLibcInternal" "_new_setup" :ret :i32 :args ((table :addr)) (new-setup table))
 
 (defun repl-malloc (n)
   "N bytes from the game's malloc when it has one (a call of it), else the HLE's heap"

@@ -10,8 +10,13 @@
 (in-package :sys.orbis)
 
 (defmacro defhle-alias (lib nid name)
-  "LIB's export NID (\"#\" and eleven characters) runs the HLE function of NAME"
-  (let ((base (find (compute-orbis-nid name) *hle-defs* :key #'hd-nid))
+  "LIB's export NID (\"#\" and eleven characters) runs the HLE function of NAME (its plain NID's, else
+the one defhle-named gave that name)"
+  (let ((base (or (find (compute-orbis-nid name) *hle-defs* :key #'hd-nid)
+                  (find-if (lambda (h) (let ((n (hd-name h)))
+                                         (and (stringp n) (>= (length n) (+ 2 (length name)))
+                                              (string= (concatenate 'string name " #") (subseq n 0 (+ 2 (length name)))))))
+                           *hle-defs*)))
         (d (register-hle lib nid nil)))
     (unless base (error "defhle-alias: no HLE function ~A" name))
     (setf (hd-name d) (format nil "~A ~A" name nid))

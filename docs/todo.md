@@ -174,7 +174,7 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
    only says NotImplemented, or the name is unknown: about 2,700). The NIDs are src/sys/orbis/gen/nids.lisp.
    Tools (outside the repository, on fbsd-srv): ~/.cache/ps5-stubs/BATCH.md (the brief), gamelibs.txt (the
    list), gfclass.txt (each missing function's class), remain.py BUILD LIB... (what is left of a library in a
-   build's kit.c), batches.txt (the order). Being done (2026-12-10): libkernel, libScePosix, libSceNet*,
+   build's kit.c), batches.txt (the order). Being done (2026-12-10): libSceNet*,
    libSceHttp*, libSceSsl, libSceRudp, libSceRtc, libSceRandom, libSceUlt, libSceFiber, libSceFios2; libSceAgc,
    libSceAgcDriver, libSceVideoOut(Secondary), libSceSdma; the audio libraries and libSceAmpr. Not taken:
    libSceLibcInternal (~1,180), libScePad, libSceSaveData*,
@@ -226,6 +226,21 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      comes (ReceiveMsg waits for ever); USB storage through the system service sees no device and its
      IsExist with a null output gives INVALID_ARGUMENT (AnyPS5 throws). The application-message wait
      kind is 20 (thread-block).
+   - libkernel signals: a signal sent (kill, raise) is dropped and said once; sigsuspend, sigwait and pause wait
+     for ever; interval timers are kept but never fire.
+   - libkernel Aio: a submission runs at once as pread/pwrite, so a wait or cancel finds it done.
+   - libkernel events: timer, HRTimer, read, write, file and AMPR events are registered but never triggered.
+   - Memory pools: the reserved range is always backed, commit/decommit do nothing, block statistics 0;
+     BatchMap's protect operations do nothing, a flexible map (op 3) is EINVAL (*unverified*).
+   - No tool memory and no JIT shared memory (ENOMEM / EAGAIN); no stream writes.
+   - The kernel's GPU command writers (sceKernelWrite*Command, CallIndirectBuffer*) write nothing: libSceAgc
+     makes the packets.
+   - Coredump: one handler kept, never called; the SDK 6.50 user-file flag check is not made.
+   - Fixed readings: CPU and SoC temperature 45 C (sensor 64: -49), page tables 2048 each, current CPU = the
+     thread's index mod 7.
+   - One process of uid 0: set*id to another id EPERM, wait ECHILD, exec ENOEXEC; setrlimit of a limit other
+     than stack, core, nproc and nofile EPERM.
+   - sysarch: only AMD64 GET_FSBASE and SET_FSBASE.
 4. **Storage images in compute** are refused; one dispatch the game makes needs them.
 5. **GDS** (ds_* with the GDS bit) is not modelled; one dispatch writes it. Proposal: a small buffer per queue,
    as Mesa does.

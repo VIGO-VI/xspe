@@ -6093,6 +6093,9 @@ code is never translated or copied. Cite the file and the commit.
   before each indirect packet. src/isa/pm4/packet.lisp, run.lisp.
 - **[KYTYPS5]** KytyPS5, https://github.com/KytyPS5/KytyPS5, commit
   `d3e325159e5ce6cdb580c6f6b360430489fd0cda` (2026-12-04), GPL-2.0-only:
+  libSceLibcInternal's NIDs as `src/libs/libC.cpp` and libcInternal export them (which C function each
+  is), _Execute_once's flag values and call, init_env's parameters, catchReturnFromMain's log-and-return
+  (src/sys/orbis/hle/libci.lisp);
   a PS5 emulator, read for facts only, no code taken (src/sys/orbis,
   src/sys/ps5, src/isa/rdna): libSceAgc's register-default tables
   (`src/libs/agcRegisterDefaults.inc`, SHA-256
@@ -6480,6 +6483,13 @@ code is never translated or copied. Cite the file and the commit.
   lexer (`src/cf_pp.c`), its parser and type checker (`src/cf_parse.c`), their
   tables (`src/cfront.h`) and the buffers and interned names of `src/util.c`,
   ported as tools/xcc (`pp.c`, `parse.c`, `cc.h`, `util.c`).
+- **[C11]** ISO/IEC 9899:2011, *Programming languages - C*, as its last public working draft N1570
+  (2011-04-12), https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf: 7.12 (sin, cos), 7.22.1.4
+  (strtol), 7.27 (gmtime, localtime, mktime, difftime, strftime's conversions in the "C" locale),
+  7.21.5.2 (fflush) for src/sys/orbis/hle/libci.lisp, from memory of the text *(unverified)*.
+- **[POSIX]** IEEE Std 1003.1-2024 (The Open Group Base Specifications Issue 8),
+  https://pubs.opengroup.org/onlinepubs/9799919799/: setenv's errors (EINVAL for an empty name or one
+  with '=') for src/sys/orbis/hle/libci.lisp, from memory of the text *(unverified)*.
 - **[C23]** ISO/IEC 9899:2024, *Programming languages - C*, as its last public
   working draft N3220 (2024-02-22), https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf.
   6.3.1.3 (conversions of integers), 6.5.5 to 6.5.12 (the operators): what each

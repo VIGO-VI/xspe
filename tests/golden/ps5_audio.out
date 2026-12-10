@@ -374,3 +374,33 @@ sceAmprSetConstraintHandlerS 0
 sceAmprSetConstraintHandlerS again 1000
 sceAmprLocaleconv 20A00000
   decimal point 2E frac digits 127
+sin(0.5) 3FDEAEE8744B05F0
+sincos(0.5) 0
+  3FDEAEE8744B05F0 3FEC1528065B7D50
+strtol "  -0x1Fz" 0 FFFFFFFFFFFFFFE1
+  end +7
+strtol 10^20 10 7FFFFFFFFFFFFFFF
+strtol LONG_MIN 8000000000000000
+gmtime 1700000000 20A04010
+  20
+  13
+  22
+  14
+  10
+  123
+  2
+  317
+  0
+mktime 3896D8D0
+  mday 1 mon 1 wday 2 yday 31
+strftime 24
+    4620313020657554
+    2030303032206265
+    30303A30303A3331
+    204D502032333020
+    0000000025203130
+strftime 8 bytes 0
+difftime(10, 25) DEAD
+  C02E000000000000
+setenv A=B FFFFFFFFFFFFFFFF
+setenv HOME 0

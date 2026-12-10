@@ -249,6 +249,10 @@ eboot and sce_module, 311 of the plugins); the run after it has not been made ye
      *unverified*), the opcodes ours; a submission runs at once. Its libc exports: ctime_s is UTC, before
      1970 refused; wcstombs_s only below #x80 (else EILSEQ); localeconv's BSD layout *unverified*;
      Fltrounds always 1; the constraint handler kept, never called; __udivti3 by 0 gives 0.
+   - LibcInternal (the game's 18 NIDs left): local time is UTC (no zone on an offline console); setenv's pairs
+     are kept but no getenv of ours reads them; fflush returns 0 (nothing buffered); sin/cos are the host's
+     (not the console's last bit); catchReturnFromMain only logs (KytyPS5 does the same). The iostream
+     category (V23qt24VPVs) stays a stub: it returns a C++ std::error_category, whose vtable would need guest code.
    - libSceAgcDriver's RegisterResource/RegisterOwner refuse (0x8A6C9018) as a retail console does;
      AcbWaitUntilSafeForRendering is a NOP; GDS and register-space DMA are refused by the command processor;
      the presenter ignores instance counts and a non-indexed draw's first vertex. SET_BASE keeps one base for

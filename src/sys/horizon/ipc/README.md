@@ -40,6 +40,43 @@ the interface's fallback: `stub_ok` (success, the message zeroed, counted
 in `*ipc-unknown*`, said once). A service that the kit does not have gets
 a stand-in from sm, which answers each command as `stub_ok` does.
 
+## Declarations
+
+The interfaces and commands are declared in Lisp too, as top-level forms that
+an outside tool can collect without Lisp (`tools/ipclist/ipclist.py`; the
+test `horizon_ipclist` compares what it collects with ctil's table). Each
+form's identifying data are literal atoms right after its name, then a
+keyword plist; no part of a declaration is computed:
+
+```lisp
+(defipc-interface "NAME" :services ("svc:" ...) :fallback "stub_ok")
+(defipc-alias "svc:" "NAME")                       ; another service name of NAME
+(defipc-type "NAME" TYPE)                          ; TYPE or (struct (FIELD TYPE) ...)
+(defipc-command "INTERFACE" ID "Name"
+  :args ((VAR TYPE) ...)                           ; the raw inputs, in order; a pid or aruid among them
+  :buffers ((VAR ATTR [ELEMENT [FIXED-SIZE]]) ...) ; ATTR: nn::sf::cmif BufferAttribute
+  :handles ((VAR copy) ...)  :objects ((VAR "INTERFACE") ...)
+  :outs ((VAR TYPE) ...)
+  :out-handles ((VAR copy|move) ...)  :out-objects ((VAR "INTERFACE") ...)
+  [:stub t] [:unsorted t] [:unserved t] [:nosig t]
+  [:firmware "..."] [:layout "..."] [:note "..."]  ; facts, not read by the kit
+  BODY...)
+```
+
+A TYPE is `u8` to `u64`, `i8` to `i64` (`s8` to `s64`), `b8`, `bool`,
+`f32`, `f64`, `pid`, `aruid`, `(bytes N [ALIGN])`, `(array TYPE N)` or a
+`defipc-type`'s name. `defipc-command` lays the command out as the
+generator does for the `.swipc` files (iface.lisp) and adds it to its
+interface; one with a body defines its function, as `defservice` does. A
+command with no body is a `:stub` (success, zeros), or `:unserved`: a
+declaration that no service has chosen an answer for (dispatch.lisp: the
+request checked, success, zeros, a stand-in object or an event for each
+object or handle out, counted and said once; in an interface whose fallback
+is a function of its service, that function). `:nosig` (with `:unserved`):
+the arguments are not known: no check, success, no data. A `defservice`
+body refuses a `:nosig` command. src/sys/horizon/service/stubs holds the
+declarations imported from [ALLIPC] and [SWGHIDRA], which are not tracked.
+
 Limits: 128 service objects, 64 sessions, 16 domains of 64 objects.
 
 Not done yet: the check that a buffer or a name is in mapped memory (no

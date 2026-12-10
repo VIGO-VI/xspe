@@ -92,6 +92,7 @@ Log, a text, a file and a line: 0
 ok: Log: success
 Log, 16 bytes: 0
 ok: Log of a packet shorter than its header: success, nothing logged
+ipc: [todo] nn::lm::ILogger cmd 1 has no body here: answered as a stub
 SetDestination: 0
 ok: SetDestination: success
 
@@ -200,5 +201,5 @@ GetResult: 0
 ok: prepo async GetResult: success
 ClearStorage: 0
 ok: ClearStorage clears counter
-requests with no body here: 0, to undeclared commands: 0
+requests with no body here: 1, to undeclared commands: 0
 [exit 0]

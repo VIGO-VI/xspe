@@ -1754,6 +1754,31 @@ they belong to.
   `aaelf64/aaelf64.rst` of https://github.com/ARM-software/abi-aa, commit
   `47ff1c95a125e34ada367b497684e5b3fd4670a9`. The dynamic relocations
   (5.7.12) src/sys/horizon/loader/relocate.lisp applies.
+- **[ALLIPC]** `all_ipc.json`, the user's own table of Horizon's IPC
+  interfaces (the Switch's and the Switch 2's): 548 entries (513
+  interfaces, some given twice), 8147 commands, each with its id, its name,
+  the firmware versions that have it (since, until) and whether only the
+  Switch or only the Switch 2 has it; no layouts. The file
+  `~/mb/all_ipc.json` on the maintainer's machine, 827414 bytes, SHA-256
+  `7c2db1de5e91b8cf58edee5584122f4a53069444d04f5bfda6c2e06e77ce893d`,
+  dated 2026-09-03. The declarations in src/sys/horizon/service/stubs were
+  first taken from it (2026-12-10): the interfaces and commands that the
+  .swipc files did not have, their names, their service names, and the
+  versions in each declaration's `:firmware`. It is not tracked: the
+  declarations are the source and are edited by hand.
+- **[SWGHIDRA]** Switch-Ghidra-Guides by borntohonk,
+  https://github.com/borntohonk/Switch-Ghidra-Guides, commit
+  `5732ea48463db991eee2db49a70b9006254c934e` (2026-11-14), MIT License,
+  Copyright (c) 2026 borntohonk. Its `ipc_json_dumps`: the IPC servers of
+  the system modules of the Switch's firmware 23.0.1 and 22.5.0
+  (`ns1/23.0.1`, `ns1/22.5.0`, programs and applets), of the Switch 2's
+  23.0.1 (`ns2/23.0.1`) and of two SDKs (`sdk_22.2.0.json`,
+  `sdk_22.2.8.json`): each command's raw bytes in and out, pid, buffer
+  attributes and fixed sizes, handles and objects. The layouts of the
+  declarations in src/sys/horizon/service/stubs were first taken from it
+  (2026-12-10): the Switch's newest firmware first, the Switch 2's first for
+  a Switch 2-only command (`:layout` names the dump; `:note` gives where the
+  two firmwares differ). Not tracked either.
 - **[SWITCHBREW]** Switchbrew, https://switchbrew.org/wiki, the pages
   "NSO", "NRO", "NPDM" and "SVC" as of 2026-12-02, "IPC Marshalling"
   and "Error codes" as of 2026-12-03, "Rtld" as of 2026-12-06, and "NRR"

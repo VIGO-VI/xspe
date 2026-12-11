@@ -6448,6 +6448,15 @@ static cv lw_prim(fctx *c, L form, int want, int *handled)
 		}
 		x = materialise(c, x);
 		y = lw(c, car(CDR(a)), 1);
+		/* a float operand: the quotient of FLOOR, TRUNCATE or CEILING is the integer rounding of x/y, in the
+		 * float type of the contagion (single when no operand is a double); a float MOD or REM is not lowered */
+		if ((is_flt(x) || is_flt(y)) && n[0] != 'M' && n[0] != 'R') {
+			int f32 = (!is_flt(x) || x.t->k == LT_F32) && (!is_flt(y) || y.t->k == LT_F32);
+			const char *f = n[0] == 'F' ? "floor" : n[0] == 'T' ? "trunc" : "ceil";
+			const char *ty = f32 ? "float" : "double";
+			return CV(fmt("((int64_t)%s%s((%s)(%s) / (%s)(%s)))", f, f32 ? "f" : "", ty, x.e, ty, y.e),
+				  lt_int(1, 64));
+		}
 		need_int(x, form);
 		need_int(y, form);
 		/* a signed quotient of 64-bit operands needs 65 bits (-2^63 / -1 is

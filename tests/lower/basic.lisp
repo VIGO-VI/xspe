@@ -75,6 +75,11 @@
   (mem-write 32 #x1000 #xDEADBEEF)
   (hex "mem " (mem-read 32 #x1000))
   (say "mem8 " (mem-read 8 #x1001))
+  ;; FLOOR, TRUNCATE and CEILING of a float and a divisor: the rounding of the quotient (operands from memory, not
+  ;; folded)
+  (say "ffloor " (floor (float (mem-read 8 #x1001) 1d0) 2.5d0))
+  (say "ftrunc " (truncate (- (float (mem-read 8 #x1001) 1.0)) 4.0))
+  (say "fceil " (ceiling (mem-read 8 #x1001) 2.5d0))
   (block out
     (dotimes (i 100) (when (= i 42) (say "found " i) (return-from out)))))
 

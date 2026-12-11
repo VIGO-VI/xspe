@@ -2428,6 +2428,36 @@ static const char *fmt_run(L s, const char *f, const char *end, L *argsp, L all,
 			fmt_pad(s, p, params[0] < 0 ? 0 : params[0], params[1] == -1 ? ' ' : padc, at);
 			break;
 		}
+		case 'F': {
+			/* ~w,dF: fixed point, d digits after the point (CLHS 22.3.3.1); with no d, the fewest
+			   digits that read back as the same number, and always a point; ~@F, a sign for a
+			   positive number too; not a number: as ~A */
+			L a = next_arg(argsp, form);
+			char buf[400];
+			if (!numberp(a)) {
+				fmt_pad(s, print_lisp(a, 0), params[0] < 0 ? 0 : params[0], ' ', 1);
+				break;
+			}
+			{
+				double v = flt_val(a, form);
+				if (params[1] == 0)
+					ctil_error(form, "FORMAT: ~,0F (no digit after the point) is not done: say ~,1F or ~D");
+				if (params[1] >= 0) {
+					snprintf(buf, sizeof buf, at ? "%+.*f" : "%.*f", params[1] > 300 ? 300 : params[1], v);
+				} else {
+					int prec;
+					for (prec = 1; prec < 17; prec++) {
+						snprintf(buf, sizeof buf, at ? "%+.*f" : "%.*f", prec, v);
+						if (strtod(buf, NULL) == v)
+							break;
+					}
+					if (prec == 17)
+						snprintf(buf, sizeof buf, at ? "%+.17f" : "%.17f", v);
+				}
+			}
+			fmt_pad(s, buf, params[0] < 0 ? 0 : params[0], ' ', 1);
+			break;
+		}
 		case 'D':
 		case 'X':
 		case 'B':

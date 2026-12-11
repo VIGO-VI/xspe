@@ -1037,6 +1037,53 @@ and `isel_workers` (golden byte counts).
    (ctil: `HLE/..._NID_POSTFIX` / `HLE/NID-...` have no runtime definition), traced to the "_nid_postfix names
    registered under the plain name's NID" change.
 
+## MIPS -> x86-64 recompiler flaws (branch mips-flaws, stopped 2026-12-11)
+
+Measured on Vib-Ribbon (Europe), 3000 frames, `game.pad`, in the configuration of docs/rec.md ("Measuring"):
+user 15.24 s and 15.08 s (two runs; instructions 926897460, draws 1081686, pixels 407199709, flips 2411, BIOS
+calls 451710). pmcstat (3.5 M samples): the recompiled code is 9.3% of the time; with the interpreter calls it
+makes, 26%. The rest is the run around the blocks. None of these is fixed yet; the first is written but not
+verified.
+
+1. **Time charged per instruction after the block** (`rec-account` 20.5%, `fetch-cycles` 14.8%, part of
+   `ps1-cpu-charge` 4.4%): each native instruction's fetch goes through the I-cache model in C, one call each,
+   with ctil's 128-bit checked arithmetic (`*now*` added without `wrap`, `fetch-cycles` returning an untyped sum).
+   WIP (not built into a run, not tested): a whole block charged at once where its fetches cost one known value
+   (`r3k-icache-hits-p`, `sys.ps1::fetch-run-cycles`). Left: verify identity and time; type `fetch-cycles` and the
+   run loop's `(+ *now* worst)` so that ctil emits 64-bit code; the notion as a declared fact (a machine's "run of
+   fetches is steady" test) for the other machines that charge time (MD, GBA, DS).
+2. **The run loop per block** (`ps1-run` 17%): 42.8 M entries, only 16.6 M through links. The block table probe
+   (`rec-slot`) misses the data cache (a 2^20-slot table); `rec-may-run-p`, `rec-code-check`, `rec-sp-mode` run
+   every entry.
+3. **Register jumps are outside blocks** (JR, JALR): the block ends before each, and the run loop steps the jump
+   and its slot in the interpreter, then looks the target up. A block could hold the jump with its slot and
+   exit through its cell, whose link test already compares the pc (a one-entry cache per return site). Generic:
+   `rec-delay-branch-p` with a target from a register (block.lisp, `define-mips-block-glue`).
+4. **Stores in blocks call the interpreter** but those through `sp`: the PS1 gives `define-rec-ram-write` no step.
+   The PS2's steps fit (`(:code :sys.ps1)` after the RAM steps); `rec-step` must then leave the block after an
+   interpreted instruction that sets SR.IsC, so that native stores and loads never run isolated.
+5. **Device exits and steps for events**: 13.8 M device exits and 33.5 M steps for an event (80 M stepped in all).
+   Polling loops on I_STAT/GPUSTAT go block, exit, step, block. Open: a declared idle/poll loop (the N64's
+   `define-rec-self-loop` covers only a branch to itself).
+6. **Load delay through the state** (example: `lw v0,16(sp); nop; addiu v0,v0,-1`): each load writes ldv and ldr,
+   and the next instruction copies ldv to lfv and the GPR and clears ldr: five memory operations per load. The
+   ldr writes are dead when the landing is in the same block; the value is already in a host register.
+   Generic: dead state writes over `defcontrol` :load-delay (block.lisp's `define-rec-fields-backward`).
+7. **Aliases flushed before every access**: `rec-flush-dirty` runs on the fast path of each load and store; only
+   the interpreter's way needs the state. Move the flush into the out-of-line path (mips.lisp).
+8. **Code-line test on each store through `sp`** (lea, sub, shr, movabs, cmp per store): hoist one test per block
+   for the lines its `sp` offsets touch, or a relaxation that the stack range holds no code.
+9. **Branch condition through memory**: SETcc, store to nnpc, reload, NEG/AND/ADD, three stores of pc/npc/nnpc.
+   The condition could stay in a register (CMOV or Jcc) when the slot is native.
+10. **Links reload everything**: a link pops, jumps, and the next block pushes, loads its aliases and computes the
+    stack host register again. A loop of two blocks pays this each iteration (a busy-wait counter loop is the
+    hottest recompiled code, 2.1%).
+11. **No store-to-load forwarding** (`sw v0,16(sp); lw v0,16(sp)`): open in docs/rec.md "Solver strategies".
+12. **Constant addresses not folded**: `lui v0,0x8004; lw v0,0x2968(v0)` writes v0's constant back, adds the
+    offset and runs the RAM range and alignment tests at run time, though the fold knows the address. The fold's
+    known values should reach the address plan (the RAM tests then hold at translation time). `$gp`: the game's
+    `gp` is 0 at Exec (the BIOS log), so item 7 of "Shared hooks" gives nothing here.
+
 ## Recompiler strategies
 
 The audit is docs/rec.md, "Solver strategies". Each step is one commit with no change of behaviour, verified by

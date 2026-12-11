@@ -172,7 +172,7 @@
             (sps-p-in-v4f32 sh) (spv-op m OpTypePointer :new 'Input v4)
             (sps-p-out-v4f32 sh) (spv-op m OpTypePointer :new 'Output v4)
             (sps-p-in-bool sh) (spv-op m OpTypePointer :new 'Input bool)
-            (sps-p-in-u32 sh) (spv-op m OpTypePointer :new 'Input u32)
+            (sps-p-in-u32 sh) 0
             (sps-p-out-f32 sh) (spv-op m OpTypePointer :new 'Output f32)
             (sps-p-uni-v4f32 sh) (spv-op m OpTypePointer :new 'Uniform v4)
             (sps-p-func-v4f32 sh) (spv-op m OpTypePointer :new 'Function v4)))
@@ -418,6 +418,14 @@
   (when (= (sps-t-v3u32 sh) 0) (setf (sps-t-v3u32 sh) (spv-op (sps-m sh) OpTypeVector :new (sps-t-u32 sh) 3)))
   (sps-t-v3u32 sh))
 
+(defun sps-p-in-u32-of (sh)
+  "the type of a pointer to an input uint (VertexIndex, InstanceIndex), declared at its first use: a shader with
+   no such input has no unused type"
+  (declare (type spv-shader sh))
+  (when (= (sps-p-in-u32 sh) 0)
+    (setf (sps-p-in-u32 sh) (spv-op (sps-m sh) OpTypePointer :new 'Input (sps-t-u32 sh))))
+  (sps-p-in-u32 sh))
+
 (defun sps-v4u32 (sh)
   "the uvec4 type, declared at its first use"
   (declare (type spv-shader sh))
@@ -474,7 +482,7 @@
              (type (cond ((= kind (gfx-code shade-slot front-facing)) (sps-p-in-bool sh))
                          ((or (= kind (gfx-code shade-slot vertex-id))
                               (= kind (gfx-code shade-slot instance-id)))
-                          (sps-p-in-u32 sh))
+                          (sps-p-in-u32-of sh))
                          (t (sps-p-in-v4f32 sh))))
              (var (spv-op-in (sps-m sh) :types OpVariable type :new 'Input)))
         (sps-decorate-slot sh var kind (aref (sif-in-index f) slot) (aref (sif-in-interp f) slot))

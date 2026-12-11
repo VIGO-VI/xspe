@@ -7187,3 +7187,16 @@ code is never translated or copied. Cite the file and the commit.
   `android.*` and `java.*` imports), `SDLActivity.getLibraries()` "SDL3" then "main" and `getMainFunction()`
   "SDL_main"; the template's minSdkVersion 21 and its manifest (glEsVersion 0x00020000, the touchscreen not
   required). `tools/dist/dist.sh`, the APK.
+
+## The cross-bar GUI (tools/gui/xmb.c)
+
+- [RETROARCH] RetroArch, https://github.com/libretro/RetroArch, tag `v1.22.2` (commit
+  `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576`), GPL-3.0-or-later (`COPYING`). Ported into `tools/gui/xmb.c`, with
+  the copyright lines of the files: from `menu/drivers/xmb.c`, the values of `xmb_layout_ps3` and
+  `xmb_layout_psp`, `xmb_item_y`, `xmb_get_scale_factor`, `gradient_legacy_red` (the theme
+  `XMB_THEME_LEGACY_RED`), `XMB_DELAY` (166.67 ms), `XMB_EASING_XY` (out-quad) and `XMB_EASING_ALPHA`
+  (out-circ), the passive zoom 0.5 and alpha 0.75, the dark layer at 0.75 (`xmb_draw_dark_layer`), and the move
+  of a list that opens (`xmb_list_open_old` and `_new`: icon_size * 2); from `gfx/gfx_animation.c`,
+  `easing_out_quad` and `easing_out_circ`; from `gfx/gfx_display.h` and `gfx/drivers/gl2.c`, the text shadow
+  (`GFX_SHADOW_ALPHA` 1, the colour times 0.3). No asset of RetroArch or of libretro/retroarch-assets is used:
+  the icons are drawn in code, and the font is the system's.

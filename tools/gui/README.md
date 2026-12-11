@@ -12,7 +12,7 @@ same program also runs on MS-DOS, on the VGA's 320x200 screen (see
 [On MS-DOS](#on-ms-dos)). A second front end, `dumb`, does the same with
 SDL 3 and plain words for people who know little about computers (see
 [The dumb GUI](#the-dumb-gui)). A third, `xmb`, does the same as `dumb`
-with a cross bar of categories (see [The cross-bar GUI](#the-cross-bar-gui)).
+with the cross bar of RetroArch's legacy XMB menu (see [The cross-bar GUI](#the-cross-bar-gui)).
 
 ```sh
 cd tools/gui && make        # POSIX make; X11 from /usr/local, /usr/X11R6 or /opt/X11
@@ -607,11 +607,12 @@ file:
 ## The cross-bar GUI
 
 `xmb` is a third front end. It does what `dumb` does, with the same
-functions, defaults and options, and with another look: the categories
-(Games, Consoles, Making, Messages, Settings) are on one horizontal line,
-and the items of the chosen category are in a column under it. The items
-before the chosen one go above the line. A choice opens a panel at the
-right side, or a sheet from the bottom on a narrow screen.
+functions, defaults and options, and with the look of RetroArch's legacy
+XMB menu ([RETROARCH] in `docs/refs.md`, v1.22.2): the categories (Games,
+Consoles, Making, Messages, Settings) are on one horizontal line, and the
+items of the chosen category are in a column under it. The items before
+the chosen one go above the line. A choice opens a list of its own, which
+comes in from the right while the column moves to the left.
 
 ```sh
 cd tools/gui && make xmb    # needs pkg-config, SDL 3 and FreeType; fontconfig if it is there
@@ -626,35 +627,60 @@ file dialogs, `--shot`'s presses, the command line) are the ones that
 `dumb` uses. Only the drawing and the input are in `xmb.c`. Its choices go
 in `xmb.cfg`, beside `dumb.cfg`, with the same keys.
 
-All of its pictures are drawn in code, in `xmb.c`: the icons of the
-categories and the actions, the console boxes with their short names, and
-the background. The background is a vertical gradient whose hue moves
-slowly through dark tints of the palette's violet, yellow and green, with
-four soft lights that drift on slow paths and small specks that rise and
-twinkle. The bar and the column move to a new choice with an exponential
-ease (about 0.2 s), the panel slides in, a dialog fades in and rises, and
-the screen fades in at the start. The background moves at all times: the
-window draws 30 pictures a second when nothing else moves, and 60 when
-something does.
+### The legacy look
 
-The input:
+The values come from RetroArch's `menu/drivers/xmb.c` and
+`gfx/gfx_animation.c` (GPL-3.0-or-later; `xmb.c` keeps their copyright
+lines):
+
+- The layout is `xmb_layout_ps3`, at a scale of width / 1920: icons of
+  128, a horizontal spacing of 192 and a vertical spacing of 64, the top
+  margin 272 and the left margin 336, the label 85 after the icon, a value
+  670 after the label, the labels at 32 and the sublabels at 22. The chosen
+  item is 3 steps under the line, the next ones 5 steps and more, and the
+  ones before it go above the line (`xmb_item_y`). A passive icon is at
+  half size and at 0.75 opacity.
+- A screen held upright gets `xmb_layout_psp` (spacings 250 and 82, the
+  left margin 136, the labels at 26 and 18), at width / 1920 * 1.5.
+  RetroArch takes this layout only for a screen of 320x240 or less. xspe
+  takes it for a phone, and keeps the scale at 0.42 or more and the letters
+  at 15 and 12 points or more, so that they can be read.
+- The colours are the legacy red theme (`gradient_legacy_red`): 190,80,69
+  at the top and 171,70,59 at the bottom. The words are white, with a drop
+  shadow of the colour times 0.3, at 1 to 2 dots.
+- The moves are tweens of 166.67 ms (`XMB_DELAY`): the positions with an
+  out-quad ease, the opacities with an out-circ ease. The list fades in at
+  the start in 4 times that. A dialog is a black layer at 0.75 opacity
+  with its words in the middle.
+
+No file comes from RetroArch or its assets: each icon (the categories,
+the actions, the kinds of game, the radios and switches) is drawn in
+`xmb.c` from lines, discs, rings and fills, in the flat white style of the
+monochrome theme. The console boxes show the console's short name. The
+letters are the system's font, through FreeType, as in `dumb`. The
+background is the gradient, with 40 small specks that fall slowly (each a
+small square). RetroArch's ribbon shader is not ported (see the questions
+in the pull request).
+
+The drawing is light enough for a software rasteriser: each pixel of the
+gradient is written once, and there is no blur and no effect that reads a
+pixel many times. `xmb --bench N` draws N pictures and prints the mean time.
+On the build machine: 0.16 to 0.20 ms at 1280x720, 0.06 to 0.14 ms at
+640x480.
+
+### The input
 
 - Keys: Left and Right move along the bar, Up and Down along the column,
   Page Up and Page Down by 8. Enter or Space opens; Escape or Backspace
   goes back (at the top: the Quit dialog). On Jobs at once, Left and Right
   change the number.
 - A mouse or a finger: a press on a category or an item chooses and opens
-  it. A drag across moves the bar, a drag up or down moves the column or
-  the panel, and the wheel does the same. A press outside a panel, or on
-  its arrow, closes it. SDL gives a finger's touches as presses of the
+  it. A drag across moves the bar, and a drag up or down moves the column
+  or the open list. The wheel does the same. The arrow at the left of an
+  open list closes it. SDL gives a finger's touches as presses of the
   mouse.
 - An SDL gamepad: the pad and the left stick move, A (south) opens, B
   (east) and Back go back, the shoulders move by 8.
-
-At 1280x720 the bar is at 27% of the height, with the chosen category at
-24% of the width. Under 640 points of width (a phone held upright, for
-example 390x800), the bar is at 17%, the icons are smaller, and a panel is
-a sheet over the lower 74% of the screen.
 
 `--shot` and the other options are those of `dumb`
 ([Without a display](#without-a-display)), with these screens and

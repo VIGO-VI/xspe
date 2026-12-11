@@ -15,6 +15,7 @@
 #include "metro.h"
 #include "ftext.h"
 #include "icons.h"
+#include "mopts.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -37,7 +38,7 @@
 /* ---- the state ---- */
 
 enum { SC_HOME, SC_CONSOLES, SC_CONSOLE, SC_BUILD, SC_GAMES, SC_LOG, NSCREENS };
-enum { DL_NONE, DL_PLAY, DL_QUIT, DL_MSG };
+enum { DL_NONE, DL_PLAY, DL_QUIT, DL_MSG, DL_NEED };
 /* the build's phases and its end */
 enum { B_NONE, B_CONFIG, B_STEPS, B_DONE, B_FAILED, B_STOPPED };
 /* the kinds of a log line, for its colour */
@@ -146,13 +147,17 @@ typedef struct {
 	char optkey[48], oerr[512], gpudef[24], gpuv[32][24];
 	int ostate, ngpu, gpuok[32]; /* ostate: 0 none, 1 reading, 2 read, 3 an error (oerr) */
 
-	/* the console's own options: the "options of this machine:" of its kit's --help, in a child */
-	Child h;
-	char helpkit[PATH_MAX];
-	int hsect, nks;
-	struct {
-		char name[32], meta[24], what[256];
-	} ks[16];
+	/* the console's own options, from its description (mopts.h) with the build's switches: a made kit's, else
+	   the options child's @features */
+	char **ofeat;	/* the @features of optkey's configuration */
+	MOpts mo;
+	char mokey[PATH_MAX + 64], moerr[512];
+	int mostate; /* 0: the switches are not known yet, 1: read, 2: an error (moerr) */
+
+	/* a game waits for a file that its kit's mode needs (DL_NEED) */
+	MOpt need;
+	int need_game, need_go;
+	char need_kit[PATH_MAX], need_cons[128], need_key[256];
 } App;
 
 static double now(void) { return (double)SDL_GetTicks() / 1000.0; }
@@ -289,7 +294,7 @@ static void build_line(App *a, const char *s)
 }
 
 /* the children: KIND 0 the build, 1 a game, 2 the options of the CMake files, 3 a kit's --help */
-enum { CH_BUILD, CH_GAME, CH_OPTS, CH_HELP };
+enum { CH_BUILD, CH_GAME, CH_OPTS };
 static void child_line(App *a, int kind, const char *s);
 
 /* the bytes of a child as lines; 0 at the end of its output */
@@ -566,6 +571,8 @@ static void SDLCALL picked(void *user, const char *const *files, int filter)
 	SDL_PushEvent(&e);
 }
 
+static void game_start(App *a, int g, const char *kit, const char *console);
+
 static void pick_take(App *a)
 {
 	SDL_LockMutex(pick_lock);
@@ -573,6 +580,13 @@ static void pick_take(App *a)
 	pick_state = 0;
 	if (st == 1 && a->pick_key[0]) {
 		conf_put(a, a->pick_key, pick_path);
+		if (a->need_go) {
+			a->need_go = 0;
+			SDL_UnlockMutex(pick_lock);
+			game_start(a, a->need_game, a->need_kit, a->need_cons);
+			a->redraw = 1;
+			return;
+		}
 	} else if (st == 1) {
 		snprintf(a->games, sizeof a->games, "%s", pick_path);
 		conf_put(a, "games", a->games);
@@ -586,6 +600,8 @@ static void pick_take(App *a)
 			 pick_path);
 		a->dlg = DL_MSG, a->dlg_open = 1;
 	}
+	if (st != 1)
+		a->need_go = 0;
 	SDL_UnlockMutex(pick_lock);
 	a->redraw = 1;
 }
@@ -677,10 +693,45 @@ static void build_stop(App *a)
 	}
 }
 
+static int mo_read(App *a, const char *machine, const char *kit, char *const *feat, MOpts *out, char *err,
+		   size_t errsz);
+
+/* the first option that KIT's mode needs (its :needs) and that has no value -> 1 with it in A->need */
+static int kit_needs(App *a, const char *kit)
+{
+	char km[48], mach[32] = "", mode[8] = "";
+	kit_machine(kit, km, sizeof km);
+	sscanf(km, "%31s %7s", mach, mode);
+	int bit = mopts_mode_bit(mode);
+	if (!bit)
+		return 0; /* hle needs no file of the system */
+	MOpts mo = {0};
+	char err[512];
+	if (mo_read(a, mach, kit, NULL, &mo, err, sizeof err) <= 0)
+		return 0; /* the kit says it, if it needs one */
+	int found = 0;
+	for (int i = 0; i < mo.n && !found; i++) {
+		snprintf(a->need_key, sizeof a->need_key, "opt.%s.%s.%s", mach, mode, mo.v[i].name);
+		if ((mo.v[i].needs & bit) && mo.v[i].kind == MO_PATH && !conf_get(a, a->need_key)) {
+			a->need = mo.v[i];
+			found = 1;
+		}
+	}
+	mopts_free(&mo);
+	return found;
+}
+
 static void game_start(App *a, int g, const char *kit, const char *console)
 {
 	if (a->r.pid || g < 0 || g >= a->ng)
 		return;
+	if (kit_needs(a, kit)) {
+		a->need_game = g;
+		snprintf(a->need_kit, sizeof a->need_kit, "%s", kit);
+		snprintf(a->need_cons, sizeof a->need_cons, "%s", console);
+		a->dlg = DL_NEED, a->dlg_open = 1;
+		return;
+	}
 	/* the kit's options from the configuration: opt.<machine>.<mode>.<option>, a flag's value "1" */
 	char km[48], mach[32] = "", mode[8] = "", pre[64];
 	kit_machine(kit, km, sizeof km);
@@ -754,18 +805,25 @@ static void opts_request(App *a)
 {
 	if (a->cur < 0 || a->machs[a->cur].refused[0])
 		return;
-	char key[48];
-	snprintf(key, sizeof key, "%s %s", a->machs[a->cur].name, cur_mode(a));
+	char key[48], gk[64], gd[48] = "";
+	snprintf(gk, sizeof gk, "gpu.%s", a->machs[a->cur].name);
+	const char *g = conf_get(a, gk);
+	if (g)
+		snprintf(gd, sizeof gd, "XSPE_GPU=%s", g);
+	snprintf(key, sizeof key, "%s %s %s", a->machs[a->cur].name, cur_mode(a), g ? g : "");
 	if (!strcmp(key, a->optkey))
 		return;
 	child_stop(&a->o);
 	snprintf(a->optkey, sizeof a->optkey, "%s", key);
 	a->ngpu = 0, a->gpudef[0] = 0, a->oerr[0] = 0;
+	mopts_features_free(a->ofeat);
+	a->ofeat = NULL;
 	char out[PATH_MAX];
 	snprintf(out, sizeof out, "%s/xspe-dumb-%ld-options", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp",
 		 (long)getpid());
+	/* the GPU chosen: the switches (@features) are those of the build that Make it starts */
 	char *argv[] = {a->self, "--options", a->machs[a->cur].name, (char *)cur_mode(a), "--format", "panel",
-			"--src", a->src, "--out", out, NULL};
+			"--src", a->src, "--out", out, g ? "-D" : NULL, gd, NULL};
 	a->o.fd = spawn_piped(argv, &a->o.pid, a->oerr, sizeof a->oerr);
 	a->o.npart = 0;
 	a->ostate = a->o.fd < 0 ? 3 : 1;
@@ -775,7 +833,7 @@ static void opts_request(App *a)
 
 static void opts_line(App *a, const char *l)
 {
-	char f[4][512] = {"", "", "", ""};
+	char f[4][2048] = {"", "", "", ""};
 	int n = 0;
 	for (const char *p = l; n < 4 && p;) {
 		const char *t = strchr(p, '\t');
@@ -789,6 +847,16 @@ static void opts_line(App *a, const char *l)
 			t = strchr(t, '\t'), t = t ? t + 1 : NULL;
 		if (t)
 			snprintf(a->gpudef, sizeof a->gpudef, "%.*s", (int)strcspn(t, "\t"), t);
+	} else if (!strcmp(f[0], "@features")) {
+		/* the switches of the configuration, as its build.lisp has them: ":hle :services ..." */
+		int n = 0;
+		mopts_features_free(a->ofeat);
+		a->ofeat = xmalloc(sizeof *a->ofeat);
+		for (char *t = strtok(f[1], " "); t; t = strtok(NULL, " ")) {
+			a->ofeat = xrealloc(a->ofeat, (size_t)(n + 2) * sizeof *a->ofeat);
+			a->ofeat[n++] = xstrdup(t[0] == ':' ? t + 1 : t);
+		}
+		a->ofeat[n] = NULL;
 	} else if (!strcmp(f[0], "@gpu") && a->ngpu < 32) {
 		snprintf(a->gpuv[a->ngpu], sizeof a->gpuv[0], "%s", f[1]);
 		a->gpuok[a->ngpu++] = !f[2][0];
@@ -800,58 +868,52 @@ static void opts_line(App *a, const char *l)
 	}
 }
 
-/* the console's own options: its kit's --help, once for each kit */
-static void help_request(App *a, const char *kit)
+/* the build folder of a kit: the folder of its file */
+static void kit_dir(const char *kit, char *out, size_t size)
 {
-	if (!kit || !strcmp(kit, a->helpkit))
-		return;
-	child_stop(&a->h);
-	snprintf(a->helpkit, sizeof a->helpkit, "%s", kit);
-	a->nks = a->hsect = 0;
-	char err[256];
-	char *argv[] = {(char *)kit, "--help", NULL};
-	a->h.fd = spawn_piped(argv, &a->h.pid, err, sizeof err);
-	a->h.npart = 0;
-	if (a->h.fd < 0)
-		a->h.pid = 0;
+	snprintf(out, size, "%s", kit);
+	char *sl = strrchr(out, '/');
+	if (sl)
+		*sl = 0;
 }
 
-/* a line of --help: under "options of this machine:" (src/run/machine.lisp), "  --NAME META  what" (META in
-   capitals, cli.lisp's usage-line); kept: a file or a folder (META names FILE or DIR) and a flag (no META) */
-static void help_line(App *a, const char *l)
+/* the options of MACHINE (in MODE) from its description, with the switches of the kit KIT (its build's
+   gen/build.lisp), else FEAT (the options child's) -> 1 read, 0 the switches are not known, -1 an error (ERR) */
+static int mo_read(App *a, const char *machine, const char *kit, char *const *feat, MOpts *out, char *err,
+		   size_t errsz)
 {
-	if (strncmp(l, "  ", 2)) {
-		a->hsect = !strcmp(l, "options of this machine:");
-		return;
+	char **own = NULL;
+	if (kit) {
+		char d[PATH_MAX], bl[PATH_MAX + 32];
+		kit_dir(kit, d, sizeof d);
+		snprintf(bl, sizeof bl, "%s/gen/build.lisp", d);
+		if (mopts_features(bl, &own) < 0) {
+			mopts_features_free(own);
+			own = NULL;
+		}
 	}
-	if (!a->hsect || a->nks >= 16 || strncmp(l + 2, "--", 2))
+	if (!own && !feat)
+		return 0;
+	int r = mopts_read(a->src, machine, own ? own : feat, out, err, errsz);
+	mopts_features_free(own);
+	return r < 0 ? -1 : 1;
+}
+
+/* the options of the console on the screen, read again when its kit or its switches change */
+static void mo_refresh(App *a, const MachInfo *m, const char *mode, const char *kit)
+{
+	char key[sizeof a->mokey], ok[64];
+	snprintf(ok, sizeof ok, "%s %s ", m->name, mode);
+	int have = a->ofeat && !strncmp(a->optkey, ok, strlen(ok));
+	snprintf(key, sizeof key, "%s %s %s %s", m->name, mode, kit ? kit : "-", kit ? "" : have ? a->optkey : "?");
+	if (!strcmp(key, a->mokey))
 		return;
-	const char *p = l + 2;
-	size_t n = strcspn(p, " ");
-	char name[32], meta[24] = "";
-	snprintf(name, sizeof name, "%.*s", (int)n, p);
-	p += n;
-	while (*p == ' ')
-		p++;
-	size_t m = strcspn(p, " ");
-	int caps = m > 0;
-	for (size_t i = 0; i < m; i++)
-		caps &= !(p[i] >= 'a' && p[i] <= 'z');
-	if (caps) {
-		snprintf(meta, sizeof meta, "%.*s", (int)m, p);
-		p += m;
-		while (*p == ' ')
-			p++;
-	}
-	if (meta[0] && !strstr(meta, "FILE") && !strstr(meta, "DIR"))
-		return;
-	/* a BIOS image takes the place of the HLE BIOS (the PS1's --bios): a build in hle never asks for one */
-	if (!strncmp(name, "--bios", 6) && strstr(a->helpkit, ".hle"))
-		return;
-	snprintf(a->ks[a->nks].name, sizeof a->ks[0].name, "%s", name);
-	snprintf(a->ks[a->nks].meta, sizeof a->ks[0].meta, "%s", meta);
-	snprintf(a->ks[a->nks].what, sizeof a->ks[0].what, "%s", p);
-	a->nks++;
+	snprintf(a->mokey, sizeof a->mokey, "%s", key);
+	mopts_free(&a->mo);
+	int r = mo_read(a, m->name, kit, have ? a->ofeat : NULL, &a->mo, a->moerr, sizeof a->moerr);
+	a->mostate = r > 0 ? 1 : r < 0 ? 2 : 0;
+	if (!r)
+		a->mokey[0] = 0; /* asked again when the switches come */
 }
 
 static void child_line(App *a, int kind, const char *s)
@@ -863,11 +925,8 @@ static void child_line(App *a, int kind, const char *s)
 	case CH_GAME:
 		log_add(a, s);
 		break;
-	case CH_OPTS:
-		opts_line(a, s);
-		break;
 	default:
-		help_line(a, s);
+		opts_line(a, s);
 		break;
 	}
 }
@@ -1154,7 +1213,10 @@ static void draw_home(App *a)
 	} t[5];
 	int n = 0;
 	t[n].id = ID(I_GAMES, 0), t[n].title = "Games", t[n].col = M_VIOLET, t[n].w = wide, t[n].h = wide_h;
-	snprintf(t[n].sub, sizeof t[n].sub, a->games[0] ? "%d games" : "Choose your games folder", a->ng);
+	if (a->games[0])
+		snprintf(t[n].sub, sizeof t[n].sub, "%d game%s", a->ng, a->ng == 1 ? "" : "s");
+	else
+		snprintf(t[n].sub, sizeof t[n].sub, "Choose your games folder");
 	n++;
 	t[n].id = ID(I_CONSOLES, 0), t[n].title = "Consoles", t[n].col = M_GREEN, t[n].w = wide, t[n].h = wide_h;
 	snprintf(t[n].sub, sizeof t[n].sub, ready == 1 ? "1 ready to play" : "%d ready to play", ready);
@@ -1447,30 +1509,45 @@ static void draw_console(App *a)
 	}
 	y += S(a, 12);
 
-	/* the console's own options, from its kit: they exist only once it is made, and only for its mode */
+	/* the console's own options, from its description: before and after it is made. An option that only
+	   other modes need is not shown; one that this mode needs comes first */
 	y += ft_draw_wrap(c, x0, y, w, "Files and options of this console", FT_BOLD, S(a, 18), M_TEXT, 255, 1) +
 	     S(a, 4);
-	if (!kit) {
-		y += ft_draw_wrap(c, x0, y, w, "They show here after the console is made.", FT_REG, S(a, 15), M_DIM, 255,
-				  2) + S(a, 12);
-	} else {
-		help_request(a, kit);
-		if (a->h.pid && !a->nks)
-			y += ft_draw_wrap(c, x0, y, w, "Reading them...", FT_REG, S(a, 15), M_DIM, 255, 1) + S(a, 12);
-		else if (!a->nks)
-			y += ft_draw_wrap(c, x0, y, w, "This console needs nothing more. You can play now.", FT_REG,
-					  S(a, 15), M_DIM, 255, 2) + S(a, 12);
-		else
-			y += ft_draw_wrap(c, x0, y, w, "You can leave all of these as they are.", FT_REG, S(a, 15), M_DIM,
-					  255, 2) + S(a, 8);
-		for (int i = 0; i < a->nks; i++) {
+	mo_refresh(a, m, mode, kit);
+	int mbit = mopts_mode_bit(mode), shown = 0;
+	for (int i = 0; i < a->mo.n; i++)
+		shown += a->mo.v[i].kind != MO_OTHER && (!a->mo.v[i].needs || (a->mo.v[i].needs & mbit));
+	if (a->mostate == 0)
+		y += ft_draw_wrap(c, x0, y, w, "Reading them...", FT_REG, S(a, 15), M_DIM, 255, 1) + S(a, 12);
+	else if (a->mostate == 2) {
+		char e[700];
+		snprintf(e, sizeof e, "xspe could not read them: %s", a->moerr);
+		y += ft_draw_wrap(c, x0, y, w, e, FT_REG, S(a, 15), M_DIM, 255, 4) + S(a, 12);
+	} else if (!shown)
+		y += ft_draw_wrap(c, x0, y, w, "This console needs nothing more.", FT_REG, S(a, 15), M_DIM, 255, 2) +
+		     S(a, 12);
+	else
+		y += ft_draw_wrap(c, x0, y, w, "You can leave all of these as they are, except a file marked Needed.",
+				  FT_REG, S(a, 15), M_DIM, 255, 2) + S(a, 8);
+	for (int pass = 0; a->mostate == 1 && pass < 2; pass++)
+		for (int i = 0; i < a->mo.n; i++) {
+			const MOpt *o = &a->mo.v[i];
+			int needed = (o->needs & mbit) != 0;
+			if (o->kind == MO_OTHER || (o->needs && !needed) || needed != (pass == 0))
+				continue;
 			char key[160];
-			snprintf(key, sizeof key, "opt.%s.%s.%s", m->name, mode, a->ks[i].name);
+			snprintf(key, sizeof key, "opt.%s.%s.%s", m->name, mode, o->name);
 			const char *v = conf_get(a, key);
-			y += ft_draw_wrap(c, x0, y, w, a->ks[i].what, FT_REG, S(a, 15), M_TEXT, 255, 3) + S(a, 4);
+			if (needed) {
+				int nw = ft_width("Needed", -1, FT_BOLD, S(a, 13)) + S(a, 12);
+				mt_fill(c, (Rect){x0, y, nw, S(a, 22)}, v ? M_GREEN : M_YELLOW, 255);
+				ft_draw(c, x0 + S(a, 6), y + (S(a, 22) - ft_line(FT_BOLD, S(a, 13))) / 2, "Needed", -1, FT_BOLD,
+					S(a, 13), M_INK, 255);
+				y += S(a, 28);
+			}
+			y += ft_draw_wrap(c, x0, y, w, o->what, FT_REG, S(a, 15), M_TEXT, 255, 3) + S(a, 4);
 			int bx2 = x0, bw2 = S(a, 120);
-			if (!a->ks[i].meta[0]) {
-				/* a flag: off or on */
+			if (o->kind == MO_FLAG) {
 				if (button(a, ID(I_KOPT, 2 * i), (Rect){bx2, y, bw2, bh2}, "Off", v ? 0 : M_VIOLET, 1))
 					conf_put(a, key, NULL);
 				if (button(a, ID(I_KOPT, 2 * i + 1), (Rect){bx2 + bw2 + S(a, 8), y, bw2, bh2}, "On",
@@ -1478,16 +1555,18 @@ static void draw_console(App *a)
 					conf_put(a, key, "1");
 			} else {
 				/* a file or a folder: chosen in SDL's dialog, or taken out */
-				int dir = strstr(a->ks[i].meta, "DIR") && !strstr(a->ks[i].meta, "FILE");
-				if (button(a, ID(I_KOPT, 2 * i), (Rect){bx2, y, bw2, bh2}, "Choose", 0, 1)) {
+				int dir = strstr(o->meta, "DIR") && !strstr(o->meta, "FILE");
+				if (button(a, ID(I_KOPT, 2 * i), (Rect){bx2, y, bw2, bh2}, "Choose", needed && !v ? M_VIOLET : 0,
+					   1)) {
 					snprintf(a->pick_key, sizeof a->pick_key, "%s", key);
+					a->need_go = 0;
 					if (dir)
 						SDL_ShowOpenFolderDialog(picked, NULL, a->win, NULL, false);
 					else
 						SDL_ShowOpenFileDialog(picked, NULL, a->win, NULL, 0, NULL, false);
 				}
-				if (v && button(a, ID(I_KOPT, 2 * i + 1), (Rect){bx2 + bw2 + S(a, 8), y, bw2, bh2},
-						"Clear", 0, 1))
+				if (v && button(a, ID(I_KOPT, 2 * i + 1), (Rect){bx2 + bw2 + S(a, 8), y, bw2, bh2}, "Clear",
+						0, 1))
 					conf_put(a, key, NULL);
 				int tx = bx2 + 2 * (bw2 + S(a, 8));
 				const char *base = v ? strrchr(v, '/') : NULL;
@@ -1495,10 +1574,9 @@ static void draw_console(App *a)
 					    v ? (base ? base + 1 : v) : "Not chosen", FT_REG, S(a, 15), v ? M_TEXT : M_DIM, 255);
 			}
 			y += bh2 + S(a, 6);
-			ft_draw_fit(c, x0, y, w, a->ks[i].name, FT_MONO, S(a, 12), M_OFF, 255);
+			ft_draw_fit(c, x0, y, w, o->name, FT_MONO, S(a, 12), M_OFF, 255);
 			y += ft_line(FT_MONO, S(a, 12)) + S(a, 10);
 		}
-	}
 	a->content_h = y - a->y0;
 }
 
@@ -1728,8 +1806,8 @@ static void draw_dialog(App *a)
 				Rect r = {x, y, w, kh};
 				int sug = i < nh; /* the extension names this console */
 				if (button(a, ID(I_KIT, choices[i]), r, "", sug ? M_VIOLET : 0, a->dlg_open && !a->r.pid)) {
-					game_start(a, a->gsel, kit_for(a, m->name, NULL), t);
 					a->dlg_open = 0;
+					game_start(a, a->gsel, kit_for(a, m->name, NULL), t);
 				}
 				int px = S(a, 18), sw = 0;
 				if (sug) {
@@ -1745,6 +1823,25 @@ static void draw_dialog(App *a)
 		}
 		if (button(a, ID(I_CANCEL, 0), (Rect){p.x + p.w - pad - bw, by, bw, bh}, "Cancel", 0, a->dlg_open))
 			a->dlg_open = 0;
+	} else if (a->dlg == DL_NEED) {
+		/* a file that the kit's mode needs (its :needs): asked for before the game starts */
+		ft_draw(c, x, y, "One file first", -1, FT_LIGHT, S(a, 30), M_TEXT, 255);
+		y += ft_line(FT_LIGHT, S(a, 30)) + S(a, 8);
+		char t[512];
+		snprintf(t, sizeof t,
+			 "%s needs a file from your own console before a game can start. Choose it once: xspe keeps it.",
+			 a->need_cons);
+		y += ft_draw_wrap(c, x, y, w, t, FT_REG, S(a, 17), M_TEXT, 255, 4) + S(a, 8);
+		y += ft_draw_wrap(c, x, y, w, a->need.what, FT_REG, S(a, 15), M_DIM, 255, 3) + S(a, 4);
+		ft_draw_fit(c, x, y, w, a->need.name, FT_MONO, S(a, 12), M_OFF, 255);
+		if (button(a, ID(I_OK, 1), (Rect){x, by, bw, bh}, "Choose file", M_VIOLET, a->dlg_open)) {
+			snprintf(a->pick_key, sizeof a->pick_key, "%s", a->need_key);
+			a->need_go = 1;
+			a->dlg_open = 0;
+			SDL_ShowOpenFileDialog(picked, NULL, a->win, NULL, 0, NULL, false);
+		}
+		if (button(a, ID(I_CANCEL, 0), (Rect){x + bw + S(a, 10), by, bw, bh}, "Cancel", 0, a->dlg_open))
+			a->dlg_open = 0, a->need_go = 0;
 	} else if (a->dlg == DL_QUIT) {
 		ft_draw(c, x, y, "Quit xspe?", -1, FT_LIGHT, S(a, 30), M_TEXT, 255);
 		y += ft_line(FT_LIGHT, S(a, 30)) + S(a, 8);
@@ -2063,8 +2160,8 @@ static void on_event(App *a, const SDL_Event *e)
 /* the children's output there is now */
 static void read_children(App *a)
 {
-	Child *cs[4] = {&a->b, &a->r, &a->o, &a->h};
-	for (int k = 0; k < 4; k++) {
+	Child *cs[3] = {&a->b, &a->r, &a->o};
+	for (int k = 0; k < 3; k++) {
 		Child *ch = cs[k];
 		for (int i = 0; i < 64 && ch->fd >= 0; i++) {
 			struct pollfd p = {ch->fd, POLLIN, 0};
@@ -2164,7 +2261,6 @@ static int run(App *a, const char *shot, int wait_ms)
 		child_wait(a->r.pid, &st);
 	}
 	child_stop(&a->o);
-	child_stop(&a->h);
 	return 0;
 }
 
@@ -2180,6 +2276,7 @@ static void usage(FILE *f)
 		"           unless SDL_VIDEODRIVER says another): the presses in turn, then WAIT ms (400)\n"
 		"       dumb --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|device]\n"
 		"           [-D NAME=VALUE]...   the build without a window, as gui --build\n"
+		"       dumb --machine-options MACHINE FEATURES   the console's own options, read from its description\n"
 		"       dumb --options MACHINE [MODE] [--format lh|gui|panel]   the build's options, as gui --options\n"
 		"       dumb -P SCRIPT | -E COMMAND...   the build's own `cmake -P` and `cmake -E`\n"
 		"The source tree is --src, else the working folder or one above it that has src/sys, else the tree the\n"
@@ -2196,7 +2293,8 @@ int main(int argc, char **argv)
 	if (argc > 1 && argv[1][0] == '-' && argv[1][1] && strchr("DPE", argv[1][1]))
 		return cmk_main(argc, argv, self);
 	const char *src = NULL, *out = NULL, *machine = NULL, *mode = NULL, *vk = "spec", *shot = NULL, *games = NULL,
-		   *font = NULL, *logp = NULL, *screen = NULL, *dialog = NULL, *optfmt = NULL;
+		   *font = NULL, *logp = NULL, *screen = NULL, *dialog = NULL, *optfmt = NULL,
+		   *mopt_m = NULL, *mopt_f = NULL;
 	int build = 0, jobs = 0, vkset = 0, ndefs = 0, w = 1280, h = 760, wait_ms = 400, more = 0, game = 0;
 	double scale = 0;
 	App *a = calloc(1, sizeof *a);
@@ -2227,6 +2325,9 @@ int main(int argc, char **argv)
 			machine = argv[++i];
 			if (i + 1 < argc && argv[i + 1][0] != '-')
 				mode = argv[++i];
+		} else if (!strcmp(s, "--machine-options") && i + 2 < argc) {
+			mopt_m = argv[++i];
+			mopt_f = argv[++i];
 		} else if (!strcmp(s, "--options") && more_args) {
 			/* the build's options, as gui --options (the GPU back ends of More are read so) */
 			build = 2;
@@ -2287,6 +2388,8 @@ int main(int argc, char **argv)
 	} else {
 		default_src(srcbuf, sizeof srcbuf);
 	}
+	if (mopt_m)
+		return front_machine_options(srcbuf, mopt_m, mopt_f);
 	if (build) {
 		if (!is_tree(srcbuf)) {
 			fprintf(stderr, "dumb: %s is not an xspe source tree (no CMakeLists.txt and src/sys): give --src\n",
@@ -2321,7 +2424,7 @@ int main(int argc, char **argv)
 		a->scale = 1;
 	snprintf(a->self, sizeof a->self, "%s", self);
 	snprintf(a->src, sizeof a->src, "%s", srcbuf);
-	a->b.fd = a->r.fd = a->o.fd = a->h.fd = -1;
+	a->b.fd = a->r.fd = a->o.fd = -1;
 	a->cur = -1;
 	a->jobs = ncpu();
 	a->trans_t = -1;

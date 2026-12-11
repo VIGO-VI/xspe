@@ -1,0 +1,16 @@
+== hle services
+--cards	flag		
+--cpi	other	N	
+== devices
+--cards	flag		
+--cpi	other	N	
+--bios	path	FILE	lle
+--sd	path	FILE	mle lle
+--hda	other	FILE	
+--video-aspect	other		
+== devices voodoo
+--cards	flag		
+--cpi	other	N	
+--rdp-software	flag		
+== none
+src/sys/none/main.lisp cannot be read

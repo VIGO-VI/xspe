@@ -3,6 +3,7 @@
    neither front end keeps its own copy. */
 #include "port.h"
 #include "front.h"
+#include "mopts.h"
 #include "build.h"
 #include "cmk.h"
 #include "mach.h"
@@ -312,4 +313,25 @@ int front_build(const char *self, const char *src, const char *machine, const ch
 	BuildOpts o = {src, outbuf, machine, mode, optfmt && vkset != 1 ? NULL : vk, self, jobs > 0 ? jobs : ncpu(),
 		       cfg, defs};
 	return optfmt ? kit_options(&o, optfmt) : kit_build(&o);
+}
+
+int front_machine_options(const char *src, const char *machine, const char *features)
+{
+	char *fs = xstrdup(features), **feat = xmalloc((strlen(fs) / 2 + 2) * sizeof *feat);
+	int nf = 0;
+	for (char *t = strtok(fs, " ,"); t; t = strtok(NULL, " ,"))
+		feat[nf++] = t[0] == ':' ? t + 1 : t;
+	feat[nf] = NULL;
+	MOpts mo;
+	char err[512];
+	int r = mopts_read(src, machine, feat, &mo, err, sizeof err);
+	if (r < 0)
+		fprintf(stderr, "%s\n", err);
+	for (int i = 0; r == 0 && i < mo.n; i++)
+		printf("%s\t%s\t%s\t%s%s\n", mo.v[i].name,
+		       mo.v[i].kind == MO_PATH ? "path" : mo.v[i].kind == MO_FLAG ? "flag" : "other", mo.v[i].meta,
+		       mo.v[i].needs & MO_NEEDS_MLE ? "mle " : "", mo.v[i].needs & MO_NEEDS_LLE ? "lle" : "");
+	mopts_free(&mo);
+	free(fs), free(feat);
+	return r < 0;
 }

@@ -42,6 +42,10 @@ void child_kill(pid_t pid);
 /* --build or --options without a window: configure and build MACHINE in MODE (NULL: its first) from SRC into
    OUT (NULL: default_out), or print the options in OPTFMT (NULL: build). VKSET: 1 when --vk-limits was given.
    DEFS: the -D NAME=VALUE, NULL-terminated. The exit status */
+/* --machine-options MACHINE FEATURES: the console's own options as the GUI reads them from its description
+   (mopts.h), for the switches FEATURES (a build.lisp's :features, with or without colons, apart by spaces or
+   commas): one line each, NAME KIND META NEEDS -> the exit status */
+int front_machine_options(const char *src, const char *machine, const char *features);
 int front_build(const char *self, const char *src, const char *machine, const char *mode, const char *out,
 		int jobs, const char *vk, int vkset, int cfg, const char **defs, const char *optfmt);
 

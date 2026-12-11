@@ -1092,6 +1092,24 @@ int kit_options(const BuildOpts *o, const char *format)
 	size_t n;
 	const CmkOpt **v = sorted_opts(m, &n);
 	int lh = !strcmp(format, "lh"), panel = !strcmp(format, "panel");
+	if (panel) {
+		/* the build's switches, as cmake/switch.cmake wrote them in gen/build.lisp: the branches of a
+		   machine's BUILD-CASE that this build takes (dumb reads its options from the description) */
+		char bl[PATH_MAX + 32], line[8192];
+		snprintf(bl, sizeof bl, "%s/gen/build.lisp", o->out);
+		FILE *f = fopen(bl, "r");
+		while (f && fgets(line, sizeof line, f)) {
+			char *p = line[0] == ';' ? NULL : strstr(line, ":features (");
+			if (!p)
+				continue;
+			p += strlen(":features (");
+			p[strcspn(p, ")\n")] = 0;
+			printf("@features\t%s\n", p);
+			break;
+		}
+		if (f)
+			fclose(f);
+	}
 	if (lh)
 		printf("-- Cache values\n");
 	size_t sl = strlen(o->src);

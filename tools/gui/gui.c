@@ -3941,7 +3941,7 @@ int main(int argc, char **argv)
 	int vga = 0, popup = 0, sub = -1, tipx = -1, tipy = -1;
 	const char *openp = NULL, *formp = NULL, *isalist = NULL, *isap = NULL, *insnp = NULL;
 	int imode = -1;
-	const char *optfmt = NULL;
+	const char *optfmt = NULL, *mopt_m = NULL, *mopt_f = NULL;
 	int vkset = 0; /* 1: --vk-limits given */
 	int graph = 0, nclick = 0, clicks[16];
 	const char *kitarg = NULL;
@@ -4007,6 +4007,10 @@ int main(int argc, char **argv)
 			sub = !strcmp(t, "config") ? SUB_CONF : !strcmp(t, "log") ? SUB_LOG : SUB_DESC;
 		} else if (!strcmp(s, "--open") && more) {
 			openp = argv[++i];
+		} else if (!strcmp(s, "--machine-options") && i + 2 < argc) {
+			/* --machine-options MACHINE FEATURES: the console's own options from its description */
+			mopt_m = argv[++i];
+			mopt_f = argv[++i];
 		} else if (!strcmp(s, "--options") && more) {
 			/* --options MACHINE [MODE] [--format lh|gui] */
 			build = 1;
@@ -4066,6 +4070,8 @@ int main(int argc, char **argv)
 			return 1;
 		}
 	}
+	if (mopt_m)
+		return front_machine_options(srcbuf, mopt_m, mopt_f);
 	if (isalist) {
 		/* the ISA tab's reading, as text: each ISA, its entries and how many are read; or one ISA's entries */
 		char(*names)[32];

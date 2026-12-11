@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # tools/gui: xspe's kit builder (README.md). POSIX make and the system's cc; X11 from its usual places.
 #   make            the program, ./gui
-#   make check      the tests (tests/: the regular expressions and file(RELATIVE_PATH) against cmake's answers)
+#   make check      the tests (tests/: the regular expressions and file(RELATIVE_PATH) against cmake's answers,
+#                   a machine's options read from its description)
 #   make fonts      font.h again from the misc-fixed PCF files (fontgen.c says which)
 #   make dos        gui.exe, the program for MS-DOS under a DPMI host, with DJGPP's cross compiler (vga.c)
 #   make dumb       the dumb GUI, ./dumb: SDL 3 and FreeType through pkg-config, fontconfig when it is there
@@ -9,9 +10,9 @@ CC = cc
 CFLAGS = -std=c99 -O2 -g -Wall -Wextra -Wno-unused-parameter
 X11INC = -I/usr/local/include -I/usr/X11R6/include -I/opt/X11/include
 X11LIB = -L/usr/local/lib -L/usr/X11R6/lib -L/opt/X11/lib -lX11
-CORE = front.o build.o cmk.o mach.o rx.o
-OBJS = gui.o $(CORE) draw.o voyager.o asmhl.o board.o sexp.o lgraph.o isa.o xwin.o
-SRCS = gui.c front.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c board.c sexp.c lgraph.c isa.c
+CORE = front.o build.o cmk.o mach.o rx.o sexp.o mopts.o
+OBJS = gui.o $(CORE) draw.o voyager.o asmhl.o board.o lgraph.o isa.o xwin.o
+SRCS = gui.c front.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c board.c sexp.c mopts.c lgraph.c isa.c
 DOSSRCS = $(SRCS) vga.c spawn.c
 DJGPP = i586-pc-msdosdjgpp-gcc
 FONTDIR = /usr/local/share/fonts/misc
@@ -25,7 +26,7 @@ gui: $(OBJS)
 
 gui.o: gui.c port.h front.h build.h cmk.h draw.h mach.h asmhl.h voyager.h plat.h board.h sexp.h lgraph.h isa.h
 	$(CC) $(CFLAGS) -c gui.c
-front.o: front.c port.h front.h build.h cmk.h mach.h spawn.h
+front.o: front.c port.h front.h build.h cmk.h mach.h spawn.h mopts.h
 	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c front.c
 build.o: build.c port.h build.h cmk.h mach.h
 	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c build.c
@@ -45,6 +46,8 @@ board.o: board.c port.h board.h draw.h mach.h
 	$(CC) $(CFLAGS) -c board.c
 sexp.o: sexp.c port.h sexp.h cmk.h
 	$(CC) $(CFLAGS) -c sexp.c
+mopts.o: mopts.c port.h mopts.h sexp.h cmk.h
+	$(CC) $(CFLAGS) -c mopts.c
 isa.o: isa.c port.h isa.h sexp.h cmk.h
 	$(CC) $(CFLAGS) -c isa.c
 lgraph.o: lgraph.c port.h lgraph.h sexp.h draw.h cmk.h
@@ -56,7 +59,7 @@ dumb: $(DUMBOBJS)
 	$(CC) $(CFLAGS) -o dumb $(DUMBOBJS) `$(PKG_CONFIG) --libs sdl3 freetype2` \
 		`$(PKG_CONFIG) --exists fontconfig && $(PKG_CONFIG) --libs fontconfig` -lm
 
-dumb.o: dumb.c port.h front.h cmk.h mach.h draw.h metro.h ftext.h icons.h
+dumb.o: dumb.c port.h front.h cmk.h mach.h draw.h metro.h ftext.h icons.h mopts.h
 	$(CC) $(CFLAGS) `$(PKG_CONFIG) --cflags sdl3` -c dumb.c
 metro.o: metro.c port.h metro.h draw.h
 	$(CC) $(CFLAGS) -c metro.c
@@ -84,6 +87,7 @@ fonts: fontgen
 check: gui
 	./gui -P tests/regex.cmake 2>&1 | diff - tests/regex.txt && echo 'regex: the same as cmake'
 	./gui -P tests/relpath.cmake 2>&1 | diff - tests/relpath.txt && echo 'relpath: the same as cmake'
+	sh tests/mopts.sh ./gui 2>&1 | diff - tests/mopts.txt && echo 'machine options: read from the description as wanted'
 	@for m in nx ps3 n64; do \
 		./gui --options $$m --out $${TMPDIR:-/tmp}/gui-check-$$m 2>/dev/null | sh tests/options/strip.sh | \
 			diff tests/options/$$m.lh - || exit 1; \

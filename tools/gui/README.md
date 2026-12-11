@@ -436,16 +436,25 @@ build's `cmake -P` and `cmake -E`, as `gui` is.
   values with no refusal. The CMake files' default is marked "(usual)" and
   is chosen first. Another choice is kept as `gpu.<machine>`, and the build
   gets it as `-D XSPE_GPU=VALUE`.
-- **Files and options of this console** (in More): the options that the
-  made kit lists under "options of this machine:" in its `--help`
-  (`define-machine-options`, `src/run/machine.lisp`). Only a file or a
-  folder (its argument names `FILE` or `DIR`) and an on-off flag are
-  shown; the kit is the source, so the list is right for the console and
-  its mode. A file is chosen in SDL's file dialog. Each choice is kept as
-  `opt.<machine>.<mode>.<option>`, and the game runs as `KIT OPTION VALUE
-  ... FILE`. A BIOS image (`--bios`, which takes the place of the HLE BIOS)
-  is never shown for an HLE kit. Before the kit is made, the group says
-  that its options show after it is made.
+- **Files and options of this console** (in More): the console's own
+  options, read from its description before its kit is made: the
+  `define-machine-options` form of `src/sys/<machine>/main.lisp`
+  (`mopts.c`). The reader takes the branch of each `build-case` that the
+  build's switches take, and expands the machine's own macros of the form
+  `` (defmacro NAME (&rest MORE) `(define-machine-options ... ,@MORE)) ``. It
+  evaluates nothing else, and refuses another form with its reason. The
+  switches come from the made kit's `gen/build.lisp`, else from the
+  `@features` line of `--options`. Only a file or a folder (`:path`, a path
+  shorthand) and an on-off flag are shown. An option that only other modes
+  need (`:needs`, docs/run.md, "The files a mode needs") is not shown, so
+  the PS1's `--bios` is not shown in HLE. One that this mode needs comes
+  first, marked **Needed**. A file is chosen in SDL's file dialog. Each
+  choice is kept as `opt.<machine>.<mode>.<option>`, and the game runs as
+  `KIT OPTION VALUE ... FILE`.
+- **One file first**: when a game starts in a kit whose mode needs a file
+  that is not chosen yet, a dialog says so in plain words and opens the
+  file dialog. The game starts when the file is chosen. In HLE it never
+  asks.
 - **Making**: "Getting ready" while the CMake files run, then "step N of
   M" with a bar, from the build's `[n/total]` lines. **Stop** stops the
   build's process group. **More** shows the log. The log is also written to
@@ -531,6 +540,7 @@ dumb --shot FILE.ppm [--screen home|consoles|console|build|games|log] [--machine
      [--click X,Y]... [--wait MS]
 dumb --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|device] [-D NAME=VALUE]...
 dumb --options MACHINE [MODE] [--format lh|gui|panel]
+dumb --machine-options MACHINE FEATURES
 ```
 
 `--shot` runs the real window loop with SDL's offscreen video driver
@@ -640,7 +650,8 @@ libraries, and custom commands and targets.
 | File | What it is |
 |---|---|
 | `gui.c` | The window and its tabs, the editor, the input, the program's options, and the children (the build, the explorer's kit) |
-| `front.c`, `front.h` | What both front ends share: the program's path, the source tree and the build folder, the kits built, the children, and `--build` |
+| `front.c`, `front.h` | What both front ends share: the program's path, the source tree and the build folder, the kits built, the children, `--build` and `--machine-options` |
+| `mopts.c`, `mopts.h` | A console's own options, read from its `define-machine-options` with the build's switches (`--machine-options MACHINE FEATURES` prints them) |
 | `dumb.c` | The dumb GUI: its screens, the SDL 3 window and input, its options |
 | `metro.c`, `metro.h` | The dumb GUI's flat drawing with alpha, and its palette |
 | `ftext.c`, `ftext.h` | The dumb GUI's letters: the system's FreeType, and the system's fonts through fontconfig or a list of paths |
@@ -659,7 +670,7 @@ libraries, and custom commands and targets.
 | `sexp.c`, `sexp.h` | Lisp read as data, for the Viewer and the ISA tab; the index of the tree's `def...` lines |
 | `lgraph.c`, `lgraph.h` | The graph of a Lisp form: coalescing, kinds, layout, drawing, the legend ([CLHS]) |
 | `isa.c`, `isa.h` | The ISA tab's reading of `src/isa/<isa>`: the definers, the encodings, the contents |
-| `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints; `relpath.cmake` against `relpath.txt`, what cmake 4.5.1 prints for `file(RELATIVE_PATH)`; `options/`, the cache entries `cmake -LH` gives for nx, ps3 and n64 (`golden.sh` makes them), compared with `gui --options` |
+| `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints; `relpath.cmake` against `relpath.txt`, what cmake 4.5.1 prints for `file(RELATIVE_PATH)`; `mopts.sh` against `mopts.txt`, the options read from the fixture `mopts/src/sys/t1/main.lisp` for three sets of switches; `options/`, the cache entries `cmake -LH` gives for nx, ps3 and n64 (`golden.sh` makes them), compared with `gui --options` |
 | `build.c`, `build.h` | The configure, the build graph and its jobs |
 | `modules/` | The CMake modules the build includes (`CheckCCompilerFlag`, `CheckIncludeFile`), written for the reader |
 | `fontgen.c` | Makes `font.h` from the misc-fixed PCF files |

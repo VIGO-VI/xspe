@@ -73,35 +73,53 @@
            (> (* rtp (float np 1.0)) (* 1.5 (float uops 1.0))))))
 
   (defun mca-pressure (ins)
-    (let ((pr (make-array +mca-maxport+ :initial-element 0.0d0))
-          (n (length ins)))
-      (loop for pass from 1 to +mca-maxport+ do
+    "INS' load of each port (a vector of +MCA-MAXPORT+), the least a fractional spread of their uops
+     can give, whatever their order: each instruction asks for its demand on its set of ports (a
+     unit-bound one, its reciprocal throughput on its first port and its other uops on the set; another,
+     the larger of its reciprocal throughput on each port and its uops); the densest set of ports, the
+     most demand of the instructions held in it for each port, sets the load of each of its ports, and
+     the rest is spread again without it (the load of the busiest port is the least that any spread
+     gives: the demand of a set cannot leave it)"
+    (let* ((n (length ins))
+           (mk (make-array (* 2 n) :initial-element 0))
+           (dm (make-array (* 2 n) :initial-element 0.0d0))
+           (dn (make-array (* 2 n) :initial-element nil))
+           (k 0) (alive 0)
+           (pr (make-array +mca-maxport+ :initial-element 0.0d0)))
+      (flet ((ask (mask d)
+               (when (and (> mask 0) (> d 0.0d0))
+                 (let ((j (position mask mk :end k)))
+                   (if j
+                       (incf (svref dm j) d)
+                       (setf (svref mk k) mask (svref dm k) d k (1+ k))))
+                 (setq alive (logior alive mask)))))
         (dotimes (i n)
-          (let* ((c (svref ins i))
-                 (ports (svref c 3))
-                 (np (logcount ports)))
-            (when (and (= np pass) (= (svref c 10) 0))
-              (let ((left 0.0d0))
-                (if (mca-unit-bound-p c)
-                    (progn
-                      (dotimes (p +mca-maxport+)
-                        (when (logbitp p ports)
-                          (incf (svref pr p) (float (svref c 1) 1.0d0))
-                          (return)))
-                      (setq left (float (1- (svref c 2)) 1.0d0)))
-                    (let* ((rn (* (svref c 1) (float np 1.0)))
-                           (uo (float (svref c 2) 1.0)))
-                      (setq left (float (if (> rn uo) rn uo) 1.0d0))))
-                (loop while (> left 1.0d-9) do
-                  (let ((step (if (< left 0.0625d0) left 0.0625d0))
-                        (best -1))
-                    (dotimes (p +mca-maxport+)
-                      (when (and (logbitp p ports)
-                                 (or (< best 0) (< (svref pr p) (svref pr best))))
-                        (setq best p)))
-                    (when (< best 0) (return))
-                    (incf (svref pr best) step)
-                    (decf left step))))))))
+          (let* ((c (svref ins i)) (ports (logand (svref c 3) (1- (ash 1 +mca-maxport+)))) (np (logcount ports)))
+            (when (and (= (svref c 10) 0) (> np 0))
+              (if (mca-unit-bound-p c)
+                  (progn (ask (logand ports (- ports)) (float (svref c 1) 1.0d0))
+                         (ask ports (float (1- (svref c 2)) 1.0d0)))
+                  (let ((rn (* (svref c 1) (float np 1.0))) (uo (float (svref c 2) 1.0)))
+                    (ask ports (float (if (> rn uo) rn uo) 1.0d0))))))))
+      (loop while (> alive 0) do
+        (let ((best -1.0d0) (bs 0) (s alive))
+          (loop while (> s 0) do
+            (let ((d 0.0d0))
+              (dotimes (j k)
+                (when (and (not (svref dn j)) (= 0 (logandc2 (logand (svref mk j) alive) s)))
+                  (incf d (svref dm j))))
+              (let ((r (/ d (float (logcount s) 1.0d0))))
+                (when (or (> r (+ best 1.0d-9))
+                          (and (>= r (- best 1.0d-9)) (> (logcount s) (logcount bs))))
+                  (setq best r bs s))))
+            (setq s (logand (1- s) alive)))
+          (when (<= best 1.0d-9) (return))
+          (dotimes (p +mca-maxport+)
+            (when (logbitp p bs) (setf (svref pr p) best)))
+          (dotimes (j k)
+            (when (and (not (svref dn j)) (= 0 (logandc2 (logand (svref mk j) alive) bs)))
+              (setf (svref dn j) t)))
+          (setq alive (logandc2 alive bs))))
       pr))
 
   (defun mca-latency-bound (ins loop-p)

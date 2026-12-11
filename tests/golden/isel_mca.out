@@ -1,4 +1,3 @@
-mca diff (C vs Lisp): 60 blocks, 30 loops; 0 run diffs, 0 dag diffs
 parallel vs serial alu: 755 < 756 (T)
 shl+add vs shl+shl: 504 < 1004 (T)
 andn vs not+and: 252 < 504 (T)

@@ -31,6 +31,7 @@
  *   --independent P    the plans an independent loop may have: serial, workers, lanes or all (default)
  *   --indep-debug      each independent loop's checks;  --plan-debug  each one's facts and plan
  *   --profile FILE     the Lisp functions' CPU time, sampled in ctil and its workers, to FILE (prof.c)
+ *   --profile-us N     the interval of its samples that ctil asks, microseconds (1000)
  *
  * --cache DIR: a run with the same inputs as one DIR keeps takes its output from there and evaluates
  * nothing; another is kept there when it ends well (runcache.c). --cache-max MIB: the most DIR's results
@@ -56,7 +57,7 @@ static void usage(void)
 	      "       @FILE reads whitespace-separated arguments from FILE (quotes kept)\n"
 	      "  options of every mode: --workers N, --set NAME=VALUE, --time, --gc-stats, --gc-stress N,\n"
 	      "                         --independent serial|workers|lanes|all, --indep-debug, --plan-debug,\n"
-	      "                         --profile FILE\n",
+	      "                         --profile FILE [--profile-us N]\n",
 	      stderr);
 	exit(2);
 }
@@ -309,6 +310,8 @@ static void take_options(int *argc, char **argv)
 			ctil_opt.plan_debug = 1;
 		else if (v && !strcmp(a, "--profile"))
 			ctil_opt.profile = v, i++;
+		else if (v && !strcmp(a, "--profile-us"))
+			ctil_opt.profile_us = opt_count(a, v, 100, 1000000), i++;
 		else if (v && !strcmp(a, "--workers"))
 			ctil_opt.workers = opt_count(a, v, 1, 256), i++;
 		else if (v && !strcmp(a, "--gc-stress"))
@@ -360,7 +363,7 @@ int main(int argc, char **argv)
 		usage();
 	gc_init(&top);
 	if (ctil_opt.profile && !worker_is_child())
-		prof_start(ctil_opt.profile);
+		prof_start(ctil_opt.profile, ctil_opt.profile_us ? ctil_opt.profile_us : 1000);
 	lisp_init_symbols();
 	add_feature(":CTIL");
 	ctil_err_jmp = &top;

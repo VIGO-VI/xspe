@@ -120,6 +120,9 @@ endif()
 if(NOT WIN32)
     add_test(NAME eval_profile COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_profile.rsp
         "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/profile -P ${xspe_tests}/eval/profile.cmake)
+    # samples of 10 ms, as FreeBSD gives them at kern.hz=100: each weighs its CPU time, not 1 ms
+    add_test(NAME eval_profile_tick COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_profile.rsp
+        "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/profile_tick -DUS=10000 -P ${xspe_tests}/eval/profile.cmake)
 endif()
 # ctil @response-file expansion (tools/ctil/src/main.c): quoting, nested @files, >32KB Windows cmdlines with workers, and errors
 add_test(NAME ctil_rspfile COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ctil_rspfile.rsp

@@ -568,7 +568,7 @@ void worker_boot(int *argc, char **argv);
 extern L prof_stack[PROF_DEPTH];
 extern volatile int prof_n;
 extern int prof_on;
-void prof_start(const char *file);
+void prof_start(const char *file, long us);
 void prof_child(void);
 void prof_child_end(void);
 void prof_report(void); /* main.c: take the Win32 worker's own arguments, save the rest, attach the worker */
@@ -617,6 +617,7 @@ struct ctil_opts {
 	int indep_debug;         /* --indep-debug: each independent loop's checks on stderr (lower.c) */
 	int plan_debug;          /* --plan-debug: each independent loop's facts and plan on stderr (lower.c) */
 	const char *profile;     /* --profile FILE: the evaluator's functions sampled, to FILE (prof.c) */
+	long profile_us;         /* --profile-us N: the samples' interval that ctil asks, microseconds (0: 1000) */
 	int nsets;               /* --set NAME=VALUE: the settings the Lisp reads with %SETTING */
 	const char *set_name[CTIL_SETS_MAX], *set_value[CTIL_SETS_MAX];
 	size_t set_name_len[CTIL_SETS_MAX];

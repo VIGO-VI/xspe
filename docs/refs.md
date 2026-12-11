@@ -5896,6 +5896,14 @@ code is never translated or copied. Cite the file and the commit.
   2012. https://developer.arm.com/documentation/ddi0471/b/ *(unverified:
   not read here)*. GICD_IIDR 0200143Bh, GICC_IIDR 0202143Bh, 5 priority
   bits, LSPI 31, the PPIs level-sensitive.
+- **[FREEBSDITIMER]** The FreeBSD Project. freebsd-src, branch releng/15.0 at
+  commit 2b7df8c16dc7 (BSD-2-Clause), read on GitHub 2026-12-11.
+  sys/kern/kern_time.c's kern_setitimer: an ITIMER_PROF or ITIMER_VIRTUAL
+  value or interval shorter than one tick becomes one tick.
+  sys/kern/kern_clock.c's hardclock_itimer: ITIMER_PROF falls by tick x cnt
+  in one call, which sets one pending SIGPROF (ast_prof), not cnt of them.
+  sys/sys/signal.h: SA_RESTART under `__XSI_VISIBLE || __POSIX_VISIBLE >=
+  200809`. Used by tools/ctil/src/prof.c (a sample weighs its CPU time).
 - **[FREEBSDGIC]** The FreeBSD Project. FreeBSD 15.1-RELEASE-p6,
   sys/arm/arm/gic_common.h and gic.c (BSD-2-Clause), as installed in
   /usr/src of the build machine. The GICv2 register offsets (GICD_* and

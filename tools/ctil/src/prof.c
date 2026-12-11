@@ -2,10 +2,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * The evaluator keeps a stack of the named functions it applies (apply_fn: PROF_ENTER and PROF_LEAVE; a
- * non-local exit puts the depth back to its frame's, eval.c). A timer of the process's CPU time (SIGPROF, each
- * PROF_US microseconds) takes a sample of that stack: the function on top gets one in SELF, and each function
- * on the stack one in TOTAL (once in a sample, however often it recurs). An engine's entry and a native are
- * named functions too, so their C is counted as theirs.
+ * non-local exit puts the depth back to its frame's, eval.c). A timer of the process's CPU time (SIGPROF, asked
+ * each --profile-us microseconds, 1000 by default) takes a sample of that stack. A sample weighs the CPU time since the last one, from
+ * CLOCK_PROCESS_CPUTIME_ID (async-signal-safe, POSIX.1-2008 2.4.3), not the interval asked: FreeBSD rounds an ITIMER_PROF
+ * interval up to one tick (kern_setitimer, 10 ms at kern.hz=100) and gives one SIGPROF for a hardclock of many
+ * ticks (hardclock_itimer) [FREEBSDITIMER]. The function on top gets the weight in SELF, and each function on the
+ * stack in TOTAL (once in a sample, however often it recurs). An engine's entry and a native are named functions
+ * too, so their C is counted as theirs.
  *
  * A worker (worker.c) samples its own items and writes its counts to FILE.<pid> as it ends; ctil adds them to
  * its own when it ends, and writes FILE: the functions by SELF, the dearest first, as milliseconds of CPU.
@@ -22,10 +25,10 @@
 #include <dirent.h>
 #include <signal.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
-#define PROF_US 1000
 #define PROF_SLOTS 65536 /* a power of two */
 
 L prof_stack[PROF_DEPTH];
@@ -34,10 +37,13 @@ int prof_on;
 
 static struct {
 	L name;
-	unsigned self, total, stamp;
+	unsigned long long self, total; /* microseconds of CPU */
+	unsigned stamp;
 } slot[PROF_SLOTS];
 static unsigned samples, deep_samples;
+static unsigned long long cpu_last; /* the process's CPU time at the last sample, microseconds */
 static const char *prof_file;
+static long prof_us;
 
 static unsigned slot_of(L name)
 {
@@ -48,10 +54,20 @@ static unsigned slot_of(L name)
 }
 
 #ifndef _WIN32
+static unsigned long long cpu_us(void)
+{
+	struct timespec ts;
+	if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts) != 0)
+		return 0;
+	return (unsigned long long)ts.tv_sec * 1000000u + (unsigned long long)ts.tv_nsec / 1000u;
+}
+
 static void on_sample(int sig)
 {
 	int n = prof_n, i;
+	unsigned long long now = cpu_us(), w = now > cpu_last ? now - cpu_last : 0;
 	(void)sig;
+	cpu_last = now;
 	samples++;
 	if (n <= 0)
 		return;
@@ -64,10 +80,10 @@ static void on_sample(int sig)
 		slot[h].name = prof_stack[i];
 		if (slot[h].stamp != samples) {
 			slot[h].stamp = samples;
-			slot[h].total++;
+			slot[h].total += w;
 		}
 	}
-	slot[slot_of(prof_stack[n - 1])].self++;
+	slot[slot_of(prof_stack[n - 1])].self += w;
 }
 
 static void start_timer(void)
@@ -79,10 +95,14 @@ static void start_timer(void)
 	sa.sa_flags = SA_RESTART;
 	sigemptyset(&sa.sa_mask);
 	sigaction(SIGPROF, &sa, NULL);
-	it.it_interval.tv_sec = 0;
-	it.it_interval.tv_usec = PROF_US;
+	cpu_last = cpu_us();
+	it.it_interval.tv_sec = prof_us / 1000000;
+	it.it_interval.tv_usec = prof_us % 1000000;
 	it.it_value = it.it_interval;
-	setitimer(ITIMER_PROF, &it, NULL);
+	if (setitimer(ITIMER_PROF, &it, NULL) != 0) {
+		fprintf(stderr, "ctil: --profile: the system refused a timer of the CPU time (setitimer)\n");
+		exit(2);
+	}
 }
 
 static void stop_timer(void)
@@ -94,14 +114,15 @@ static void stop_timer(void)
 #endif
 
 /* --profile FILE taken (main.c): sample from now on */
-void prof_start(const char *file)
+void prof_start(const char *file, long us)
 {
 #ifdef _WIN32
-	(void)file;
+	(void)file, (void)us;
 	fprintf(stderr, "ctil: --profile needs SIGPROF, which Windows has not\n");
 	exit(2);
 #else
 	prof_file = file;
+	prof_us = us;
 	prof_on = 1;
 	start_timer();
 #endif
@@ -130,7 +151,7 @@ static void write_counts(FILE *f)
 	fprintf(f, "#samples %u\n", samples);
 	for (h = 0; h < PROF_SLOTS; h++)
 		if (slot[h].name && slot[h].total)
-			fprintf(f, "%u %u %s\n", slot[h].self, slot[h].total, print_to_string(slot[h].name, 1));
+			fprintf(f, "%llu %llu %s\n", slot[h].self, slot[h].total, print_to_string(slot[h].name, 1));
 	SYM_VALUE(pk) = was;
 }
 #endif
@@ -156,7 +177,7 @@ void prof_child_end(void)
 #ifndef _WIN32
 struct row {
 	char *name;
-	unsigned long self, total;
+	unsigned long long self, total; /* microseconds */
 };
 
 static int by_self(const void *a, const void *b)
@@ -170,7 +191,7 @@ static size_t nrows, cap;
 
 static size_t row_at[PROF_SLOTS]; /* a name's hash -> its row + 1 */
 
-static void add_row(const char *name, unsigned long self, unsigned long total)
+static void add_row(const char *name, unsigned long long self, unsigned long long total)
 {
 	unsigned h = 2166136261u;
 	const char *c;
@@ -206,14 +227,14 @@ static unsigned long add_file(const char *path)
 	if (!f)
 		return 0;
 	while (fgets(line, sizeof line, f)) {
-		unsigned long s, t;
+		unsigned long long s, t;
 		char *name;
 		line[strcspn(line, "\n")] = 0;
-		if (sscanf(line, "#samples %lu", &s) == 1) {
+		if (sscanf(line, "#samples %llu", &s) == 1) {
 			n += s;
 			continue;
 		}
-		if (sscanf(line, "%lu %lu", &s, &t) != 2 || !(name = strchr(strchr(line, ' ') + 1, ' ')))
+		if (sscanf(line, "%llu %llu", &s, &t) != 2 || !(name = strchr(strchr(line, ' ') + 1, ' ')))
 			continue;
 		add_row(name + 1, s, t);
 	}
@@ -230,6 +251,7 @@ void prof_report(void)
 	char path[4096], dir[4096];
 	const char *base;
 	unsigned long n;
+	unsigned long long cpu = 0;
 	size_t i, blen;
 	FILE *f;
 	DIR *d;
@@ -271,16 +293,19 @@ void prof_report(void)
 	if (d)
 		closedir(d);
 	qsort(rows, nrows, sizeof *rows, by_self);
+	for (i = 0; i < nrows; i++)
+		cpu += rows[i].self;
 	f = fopen(prof_file, "w");
 	if (!f) {
 		fprintf(stderr, "ctil: cannot write %s\n", prof_file);
 		return;
 	}
-	fprintf(f, "# ctil --profile: %lu samples of %d us of CPU, in ctil and its workers\n", n, PROF_US);
+	fprintf(f, "# ctil --profile: %lu samples, %llu ms of CPU under the functions, in ctil and its workers\n", n,
+		cpu / 1000);
 	fprintf(f, "# self ms  total ms  function (self: on top of the stack; total: anywhere in it)\n");
 	for (i = 0; i < nrows; i++)
-		fprintf(f, "%9lu %9lu  %s\n", rows[i].self * PROF_US / 1000, rows[i].total * PROF_US / 1000, rows[i].name);
+		fprintf(f, "%9llu %9llu  %s\n", rows[i].self / 1000, rows[i].total / 1000, rows[i].name);
 	fclose(f);
-	fprintf(stderr, "ctil: profile in %s (%lu samples)\n", prof_file, n);
+	fprintf(stderr, "ctil: profile in %s (%lu samples, %llu ms)\n", prof_file, n, cpu / 1000);
 #endif
 }

@@ -1,0 +1,10 @@
+add: VMAP :PROVED, the same as the map: yes
+max: VMAP :PROVED
+low halves: VMAP :PROVED
+sign bit: VMAP :PROVED
+lanes crossed: WRAP
+a byte at a computed place: WRAP
+a lane differs: WRAP
+the EVEX VPMAXSW tile: VMAP
+vmaxsh: cost 252, ISA.X86::VPMAXSW.XMM.XMM.XMM/M128~2
+[exit 0]

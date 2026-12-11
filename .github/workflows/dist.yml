@@ -38,7 +38,7 @@ jobs:
           - {target: macos-arm64, runner: macos-15}
           - {target: android-x86_64, runner: ubuntu-24.04}
           - {target: android-arm64, runner: ubuntu-24.04}
-          - {target: ios-x86_64, runner: macos-15}
+          #- {target: ios-x86_64, runner: macos-15}
           - {target: ios-arm64, runner: macos-15}
           - {target: windows-x86_64, runner: ubuntu-24.04, refused: true}
           - {target: windows-arm64, runner: ubuntu-24.04, refused: true}

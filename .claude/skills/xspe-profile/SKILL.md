@@ -86,14 +86,22 @@ before and after. A change to the cost model or to the cover changes the plans. 
 
 ### ctil
 
-The lower of the binary takes about 40 s, and the C compile about 20 s. A change to `tools/ctil/src/lower.c`,
-`eval.c` or a macro that many bodies use can change that time.
+The emit of the PS3 kit takes about 74 s, and the C compile about 57 s (a 16-core Zen 5, cold search cache). A
+change to `tools/ctil/src/lower.c`, `eval.c`, an engine or a macro that many bodies use can change that time.
 
 ```sh
-ninja -C build -t commands kit | grep -m1 -- '--emit'      # the exact ctil command of the binary
-/usr/bin/time -v <that command> 2>&1 | grep -E 'Elapsed|Maximum resident'
-ctil --gc-stats <that command> 2>&1 | tail -3              # the collections
+ninja -C build -t commands kit.c | tail -1                # the exact ctil command of the emit
+<that command> --time 2>&1 | tail -40                     # the wall time of each file and of the lowering
+<that command> --profile $SCRATCH/kit.prof                # the CPU time of each Lisp function
+head -40 $SCRATCH/kit.prof
+<that command> --gc-stats 2>&1 | tail -3                  # the collections
 ```
+
+- `--profile` samples the evaluator, also in the workers. SELF is the time of a function on the top of the stack.
+  TOTAL is the time with the functions that it calls.
+- A function with a high SELF runs as Lisp in the evaluator. Move a hot numeric part into an engine
+  (`docs/ctil.md`, "Engines"). Then the C of ctil2 runs it, and the lowering can plan its loops.
+- An engine's entry shows as one function. Its C has no samples of its own parts.
 
 ## Report
 

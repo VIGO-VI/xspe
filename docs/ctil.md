@@ -338,6 +338,12 @@ response file it names (`@FILE`).
                    workers, lanes or all (default)
 --indep-debug      each independent loop's checks on stderr
 --plan-debug       each independent loop's facts and plan on stderr
+--profile FILE     the Lisp functions' CPU time, sampled (SIGPROF, each ms)
+                   in ctil and in its workers, to FILE: SELF (the function
+                   on top of the stack) and TOTAL (anywhere in it), the
+                   dearest first. An engine's entry and a native count as
+                   their function. A run with it does not take its output
+                   from the run cache. Not on Windows
 ```
 
 The build writes its options in response files: `<build>/ctil.rsp` (`--set

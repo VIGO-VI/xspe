@@ -14,6 +14,7 @@ add_library(ctil_objs OBJECT
     src/engine.c
     src/worker.c
     src/pool.c
+    src/prof.c
     src/digest.c
     src/runcache.c)
 target_compile_options(ctil_objs PRIVATE -Wall -Wextra -Wno-unused-parameter)

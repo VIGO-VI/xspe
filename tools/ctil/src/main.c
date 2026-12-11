@@ -30,6 +30,7 @@
  *   --gc-stats         each collection on stderr;  --gc-stress N  a collection every N allocations
  *   --independent P    the plans an independent loop may have: serial, workers, lanes or all (default)
  *   --indep-debug      each independent loop's checks;  --plan-debug  each one's facts and plan
+ *   --profile FILE     the Lisp functions' CPU time, sampled in ctil and its workers, to FILE (prof.c)
  *
  * --cache DIR: a run with the same inputs as one DIR keeps takes its output from there and evaluates
  * nothing; another is kept there when it ends well (runcache.c). --cache-max MIB: the most DIR's results
@@ -54,7 +55,8 @@ static void usage(void)
 	      "                         [--engine ENGINE] FILE...\n"
 	      "       @FILE reads whitespace-separated arguments from FILE (quotes kept)\n"
 	      "  options of every mode: --workers N, --set NAME=VALUE, --time, --gc-stats, --gc-stress N,\n"
-	      "                         --independent serial|workers|lanes|all, --indep-debug, --plan-debug\n",
+	      "                         --independent serial|workers|lanes|all, --indep-debug, --plan-debug,\n"
+	      "                         --profile FILE\n",
 	      stderr);
 	exit(2);
 }
@@ -267,7 +269,7 @@ static void load_started_with(const char *path)
 	load_file(path);
 }
 
-struct ctil_opts ctil_opt = {1, 0, 0, NULL, 0, 0, 0, {0}, {0}, {0}};
+struct ctil_opts ctil_opt = {.workers = 1};
 
 const char *ctil_setting(const char *name)
 {
@@ -305,6 +307,8 @@ static void take_options(int *argc, char **argv)
 			ctil_opt.indep_debug = 1;
 		else if (!strcmp(a, "--plan-debug"))
 			ctil_opt.plan_debug = 1;
+		else if (v && !strcmp(a, "--profile"))
+			ctil_opt.profile = v, i++;
 		else if (v && !strcmp(a, "--workers"))
 			ctil_opt.workers = opt_count(a, v, 1, 256), i++;
 		else if (v && !strcmp(a, "--gc-stress"))
@@ -355,6 +359,8 @@ int main(int argc, char **argv)
 	if (argc < 2)
 		usage();
 	gc_init(&top);
+	if (ctil_opt.profile && !worker_is_child())
+		prof_start(ctil_opt.profile);
 	lisp_init_symbols();
 	add_feature(":CTIL");
 	ctil_err_jmp = &top;
@@ -391,7 +397,7 @@ int main(int argc, char **argv)
 			} else
 				break;
 		}
-		if (!worker_is_child() && run_taken(cache, cache_max, "eval", NULL, "", "", prelude, argc - i, argv + i))
+		if (!worker_is_child() && !ctil_opt.profile && run_taken(cache, cache_max, "eval", NULL, "", "", prelude, argc - i, argv + i))
 			return 0;
 		eval_init();
 		builtins_init();
@@ -408,6 +414,10 @@ int main(int argc, char **argv)
 		fflush(stdout);
 		if (!worker_is_child())
 			runcache_keep();
+		if (!worker_is_child()) {
+			ctil_time_report();
+			prof_report();
+		}
 		return 0;
 	}
 	if (!strcmp(argv[1], "--emit") && argc >= 3) {
@@ -449,7 +459,7 @@ int main(int argc, char **argv)
 			/* the engine lowered is part of the run's key: the same files give another C for another */
 			char mode[96];
 			snprintf(mode, sizeof mode, "emit%s%.80s", engine ? " --engine " : "", engine ? engine : "");
-			if (!worker_is_child() && run_taken(cache, cache_max, mode, outp, res, ctil_prefix, prelude, argc - i, argv + i))
+			if (!worker_is_child() && !ctil_opt.profile && run_taken(cache, cache_max, mode, outp, res, ctil_prefix, prelude, argc - i, argv + i))
 				return 0;
 		}
 		eval_init();
@@ -482,8 +492,10 @@ int main(int argc, char **argv)
 		}
 		if (!worker_is_child())
 			runcache_keep();
-		if (!worker_is_child())
+		if (!worker_is_child()) {
 			ctil_time_report();
+			prof_report();
+		}
 		return 0;
 	}
 	usage();

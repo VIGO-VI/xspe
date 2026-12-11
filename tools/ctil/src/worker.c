@@ -336,7 +336,9 @@ static int write_all(int fd, const char *p, size_t n)
 
 static void worker_end(const char *text, int status)
 {
-	int bad = write_all(worker_fd, text, strlen(text));
+	int bad;
+	prof_child_end();
+	bad = write_all(worker_fd, text, strlen(text));
 	close(worker_fd);
 	fflush(stdout);
 	fflush(stderr);
@@ -451,6 +453,7 @@ DEF(p_worker_fork)
 			worker_fd = p[1];
 			worker_jobs = jobs[0];
 			worker_ctil = ctil;
+			prof_child();
 			return mk_int64(k);
 		}
 		close(p[1]);

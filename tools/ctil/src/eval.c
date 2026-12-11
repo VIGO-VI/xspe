@@ -202,6 +202,7 @@ typedef struct frame {
 	size_t sp;
 	L stk;          /* the evaluator's stack as a non-local exit to this frame leaves it */
 	L *err_restore; /* unused */
+	int pn;         /* the depth of prof_stack (prof.c) at the frame */
 } frame;
 
 static frame *top_frame;
@@ -1223,7 +1224,27 @@ static void check_the_type(L r, int ms, L ml, L ty, L form)
 
 static L cur_call_form = ABSENT;
 
+static L apply_fn_(L fn, L args);
+
+/* FN applied to ARGS; with --profile, FN's name on the stack that prof.c samples while it runs */
 L apply_fn(L fn, L args)
+{
+	L name, r;
+	int pn;
+	if (!prof_on)
+		return apply_fn_(fn, args);
+	name = SYMBOLP(fn) ? fn : KIND(fn) == K_FN && FN_NAME(fn) != ABSENT && SYMBOLP(FN_NAME(fn)) ? FN_NAME(fn) : NIL;
+	pn = prof_n;
+	if (name != NIL && pn < PROF_DEPTH) {
+		prof_stack[pn] = name;
+		prof_n = pn + 1;
+	}
+	r = apply_fn_(fn, args);
+	prof_n = pn;
+	return r;
+}
+
+static L apply_fn_(L fn, L args)
 {
 	if (SYMBOLP(fn)) {
 		L s = fn;
@@ -1579,6 +1600,7 @@ static L eval_block(L form, L env, L fenv)
 	fr.kind = FR_BLOCK;
 	fr.prev = top_frame;
 	fr.sp = sp;
+	fr.pn = prof_n;
 	fr.stk = estk_top;
 	fr.tag = NIL;
 	fr.ents_end = env;
@@ -1587,6 +1609,7 @@ static L eval_block(L form, L env, L fenv)
 	if (CTIL_SETJMP(fr.jb)) {
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
+		prof_n = fr.pn;
 		exits_end(&fr);
 		estk_release(fr.stk);
 		if (pending_target != &fr)
@@ -1610,6 +1633,7 @@ static L eval_tagbody(L form, L env, L fenv)
 	fr.kind = FR_TAGBODY;
 	fr.prev = top_frame;
 	fr.sp = sp;
+	fr.pn = prof_n;
 	fr.tag = NIL;
 	for (p = body; CONSP(p); p = CDR(p), idx++)
 		if (!CONSP(CAR(p)))
@@ -1622,6 +1646,7 @@ static L eval_tagbody(L form, L env, L fenv)
 	if (CTIL_SETJMP(fr.jb)) {
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
+		prof_n = fr.pn;
 		estk_release(fr.stk);
 		if (pending_target != &fr) {
 			exits_end(&fr);
@@ -1648,6 +1673,7 @@ static L eval_catch(L form, L env, L fenv)
 	fr.kind = FR_CATCH;
 	fr.prev = top_frame;
 	fr.sp = sp;
+	fr.pn = prof_n;
 	fr.ents = fr.ents_end = NIL;
 	fr.tag = eval(car(CDR(form)), env, fenv);
 	fr.stk = estk_top;
@@ -1655,6 +1681,7 @@ static L eval_catch(L form, L env, L fenv)
 	if (CTIL_SETJMP(fr.jb)) {
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
+		prof_n = fr.pn;
 		estk_release(fr.stk);
 		if (pending_target != &fr)
 			continue_unwind();
@@ -1683,6 +1710,7 @@ static L eval_unwind_protect(L form, L env, L fenv)
 	fr.kind = FR_UNWIND;
 	fr.prev = top_frame;
 	fr.sp = sp;
+	fr.pn = prof_n;
 	fr.stk = estk_top;
 	fr.tag = NIL;
 	fr.ents = fr.ents_end = NIL;
@@ -1694,6 +1722,7 @@ static L eval_unwind_protect(L form, L env, L fenv)
 		L ml = mv_list;
 		top_frame = fr.prev;
 		unbind_to(fr.sp);
+		prof_n = fr.pn;
 		estk_release(fr.stk);
 		eval_body(CDR(CDR(form)), env, fenv);
 		pending_target = target;

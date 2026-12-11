@@ -230,8 +230,10 @@ liblv2's, `sync.lisp` says how they hand the lwmutex over),
 100-110 (mutex, cond), 120-127 (rwlock), 128-131, 133-138, 140 (event
 queues and ports), 141, 142, 144, 145, 147 (time), 329-332, 334, 335,
 337 (mmapper; the areas skip the loader's staging area at 0x60000000,
-one mapping of a memory object at a time), 324, 325 (memory containers:
-made and destroyed, nothing allocated from one yet), 348, 349, 351 (a page's attributes: its size from what holds it), 352, 403,
+one mapping of a memory object at a time), 324, 325, 341-343 (memory containers:
+made, destroyed and their size; 324 and 325 the same calls as 341 and 342), 348, 349, 350 (a block of a container's
+bytes; 349 gives it back to that container, and a container with a block is busy), 351 (a page's attributes: its size
+from what holds it), 352 (its total leaves out the containers), 403,
 988 (the process's PPU exception handler: answered, never called);
 165, 170-173, 177, 178, 185, 186, 191, 192, 251, 252 (SPU thread groups); 461, 462, 465, 466, 480, 481, 482, 483, 484, 485, 486, 487, 494, 495, 496, 497 (PRX
 modules: 64 at once; 482 and 483 stop a started module in liblv2's two commands and unload it; 465 and 466 load a list of them, given back whole when one fails; 486 and 487 register and unregister a library of the process's own; 461, 494, 495 and 496 query loaded modules by address, list, metadata and name; 462 and 956 answer `CELL_ENOSYS` as on a retail console; exported functions, function references (`0x2000`) and variables (`num-var`) link and unlink across modules; module prologues and epilogues are returned in `entry2`; one whose `module_start` does not stay resident is unloaded, its exports leaving the

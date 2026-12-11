@@ -269,10 +269,15 @@
 ;;;; A process takes a part of its user memory out into a memory container
 ;;;; (sys_memory_container_create: whole MiB, the size rounded down), to
 ;;;; give it to a library or to an SPU thread group, and puts it back when
-;;;; it destroys the container. At most 16 at a time. The checks, codes and
-;;;; that count follow RPCS3's lv2/sys_memory.cpp and sys_memory.h [RPCS3]
-;;;; (facts only). Nothing here allocates from a container yet
-;;;; (sys_memory_allocate_from_container has no body), so one is never busy.
+;;;; it destroys the container. At most 16 at a time.
+;;;; sys_memory_allocate_from_container takes a block of the user arena from
+;;;; a container's bytes, and sys_memory_free gives them back to it: a
+;;;; container with a block is busy. The checks, codes, their order and
+;;;; that count follow RPCS3's lv2/sys_memory.cpp and sys_memory.h at
+;;;; 4421bdee [RPCS3] (facts only; RPCS3 says its order of the checks may
+;;;; not be the console's, (unverified)). The syscall numbers 341, 342, 343
+;;;; are the containers' (lv2.cpp's table); 324 and 325 are the same calls
+;;;; under the numbers the table marks DBG.
 
 (defconstant mc-max 16)
 
@@ -293,15 +298,61 @@
           ((= cid 0) cell_efault)
           (t (obj-create obj-mcont 0 cid
                (setf (mc-size slot) size (mc-used slot) 0)
-               (setq *mm-used* (+ *mm-used* size)))))))
+               (setq *mm-used* (+ *mm-used* size) *mc-total* (+ *mc-total* size)))))))
 
 (deflv2 325 "sys_memory_container_destroy" ((cid u32))
   (let ((s (obj-find cid obj-mcont)))
     (cond ((= s obj-max) cell_esrch)
           ((/= (mc-used s) 0) cell_ebusy)
-          (t (setq *mm-used* (- *mm-used* (mc-size s)))
+          (t (setq *mm-used* (- *mm-used* (mc-size s)) *mc-total* (- *mc-total* (mc-size s)))
              (obj-delete s)
              cell_ok))))
+
+;; 341 and 342 run 324's and 325's bodies. The PS3 Developer Wiki names 341 "_sys_memory_container_create"
+;; (unverified: an archived copy); 342's underscore is xspe's, as the table needs a name a number
+(deflv2 341 "_sys_memory_container_create" ((cid u32) (size u64))
+  (call-lv2 "sys_memory_container_create" cpu cid size))
+
+(deflv2 342 "_sys_memory_container_destroy" ((cid u32))
+  (call-lv2 "sys_memory_container_destroy" cpu cid))
+
+;; the container's size and its bytes no block holds, as sys_memory_get_user_memory_size's struct
+(deflv2 343 "sys_memory_container_get_size" ((mem-info u32) (cid u32))
+  (let ((s (obj-find cid obj-mcont)))
+    (cond ((= s obj-max) cell_esrch)
+          ((= mem-info 0) cell_efault)
+          (t (guest-set sys-memory-info total-user-memory mem-info (mc-size s))
+             (guest-set sys-memory-info available-user-memory mem-info (- (mc-size s) (mc-used s)))
+             cell_ok))))
+
+(deflv2 350 "sys_memory_allocate_from_container" ((size u64) (cid u32) (flags u64) (alloc-addr u32))
+  (let ((align (memory-page-align flags)) (s (obj-find cid obj-mcont)))
+    (cond ((= size 0) cell_ealign)
+          ((= align 0) cell_einval)
+          ((/= (mod size align) 0) cell_ealign)
+          ((= s obj-max) cell_esrch)
+          ((> size (- (mc-size s) (mc-used s))) cell_enomem)
+          ((= alloc-addr 0) cell_efault)
+          (t (let ((r (user-memory-take size align (+ s 1) alloc-addr)))
+               (when (= r cell_ok)
+                 (setf (mc-used s) (+ (mc-used s) size))
+                 (setq *mc-alloc* (+ *mc-alloc* size)))
+               r)))))
+
+;; the block at ADDR back to the user memory, or to the container it came from
+(deflv2 349 "sys_memory_free" ((addr u32))
+  (if (not (arena-holds *user-arena* addr))
+      cell_einval
+      (let* ((g (ash (- addr (arena-base *user-arena*)) -16))
+             (cont (aref *user-page-cont* g)) (n (arena-free *user-arena* addr)))
+        (declare (type (unsigned-byte 32) g cont n))
+          (cond ((= n 0) cell_einval)
+                (t (dotimes (k (ash n -16))
+                     (setf (aref *user-page-1m* (+ g k)) 0 (aref *user-page-cont* (+ g k)) 0))
+                   (when (/= cont 0)
+                     (setf (mc-used (- cont 1)) (- (mc-used (- cont 1)) n))
+                     (setq *mc-alloc* (- *mc-alloc* n)))
+                   cell_ok)))))
 
 ;;; ---- a page's attributes ---------------------------------------------------------------------
 ;;;; sys_memory_get_page_attribute (351) writes sys_page_attr_t {u64 attribute; u64 access_right; u32

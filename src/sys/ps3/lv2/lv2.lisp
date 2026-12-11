@@ -113,49 +113,69 @@
 (declaim (type (unsigned-byte 32) *mm-used*))
 (defparameter *mm-used* 0)
 
+;; the memory containers' sizes together, and the bytes of the user arena that
+;; sys_memory_allocate_from_container gave out of them (mmapper.lisp): those
+;; bytes are in the arena's used bytes and in the containers' sizes, so the
+;; free user memory counts them once
+(declaim (type (unsigned-byte 32) *mc-total* *mc-alloc*))
+(defparameter *mc-total* 0)
+(defparameter *mc-alloc* 0)
+
 (defun user-memory-free ()
-  "the bytes of user memory neither sys_memory_allocate nor the mmapper holds"
-  (- (arena-size *user-arena*) (arena-used-bytes *user-arena*) *mm-used*))
+  "the bytes of user memory neither sys_memory_allocate nor the mmapper nor a container holds"
+  (- (arena-size *user-arena*) (- (arena-used-bytes *user-arena*) *mc-alloc*) *mm-used*))
 
 ;; each granule of user memory: 1 when the allocation holding it asked for 1 MiB pages (sys_memory_get_page_attribute)
 (declaim (type (simple-array (unsigned-byte 8) (4096)) *user-page-1m*))
 (defparameter *user-page-1m* (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0))
 
+;; each granule of user memory: the object slot + 1 of the container the allocation holding it came from
+;; (sys_memory_allocate_from_container), 0 for sys_memory_allocate's; sys_memory_free gives its bytes back to it
+(declaim (type (simple-array (unsigned-byte 16) (4096)) *user-page-cont*))
+(defparameter *user-page-cont* (make-array 4096 :element-type '(unsigned-byte 16) :initial-element 0))
+
+(defun user-memory-take (size align cont alloc-addr)
+  "SIZE bytes of the user arena at ALIGN for sys_memory_allocate (CONT 0) or a container's (CONT its slot + 1),
+   the address to ALLOC-ADDR: CELL_OK, or CELL_ENOMEM when the arena has no such block"
+  (declare (type (unsigned-byte 64) size) (type (unsigned-byte 32) align cont alloc-addr))
+  (let ((a (arena-alloc *user-arena* size align)))
+    (if (= a 0)
+        cell_enomem
+        (let ((g (ash (- a (arena-base *user-arena*)) -16)))
+          (declare (type (unsigned-byte 32) g))
+          (dotimes (k (ash (+ size #xFFFF) -16))
+            (setf (aref *user-page-1m* (+ g k)) (if (= align #x100000) 1 0)
+                  (aref *user-page-cont* (+ g k)) cont))
+          (mem-write 32 alloc-addr a)
+          cell_ok))))
+
+(defun memory-page-align (flags)
+  "the alignment of sys_memory_allocate's FLAGS (its page size), or 0 for flags it refuses"
+  (declare (type (unsigned-byte 64) flags))
+  (cond ((or (= flags 0) (= flags sys_memory_page_size_1m)) #x100000)
+        ((= flags sys_memory_page_size_64k) #x10000)
+        (t 0)))
+
 (deflv2 348 "sys_memory_allocate" ((size u64) (flags u64) (alloc-addr u32))
-  (let ((align (cond ((or (= flags 0) (= flags sys_memory_page_size_1m)) #x100000)
-                     ((= flags sys_memory_page_size_64k) #x10000)
-                     (t 0))))
+  (let ((align (memory-page-align flags)))
     (cond ((= size 0) cell_ealign)
           ((= align 0) cell_einval)
           ((/= (mod size align) 0) cell_ealign)
           ((> size (user-memory-free)) cell_enomem)
           ((= alloc-addr 0) cell_efault)
-          (t (let ((a (arena-alloc *user-arena* size align)))
-               (cond ((= a 0) cell_enomem)
-                     (t (let ((g (ash (- a (arena-base *user-arena*)) -16)))
-                          (declare (type (unsigned-byte 32) g))
-                          (dotimes (k (ash (+ size #xFFFF) -16))
-                            (setf (aref *user-page-1m* (+ g k)) (if (= align #x100000) 1 0))))
-                        (mem-write 32 alloc-addr a) cell_ok)))))))
+          (t (user-memory-take size align 0 alloc-addr)))))
 
-(deflv2 349 "sys_memory_free" ((addr u32))
-  (let ((n (arena-free *user-arena* addr)))
-    (declare (type (unsigned-byte 32) n))
-    (if (= n 0)
-        cell_einval
-        (let ((g (ash (- addr (arena-base *user-arena*)) -16)))
-          (declare (type (unsigned-byte 32) g))
-          (dotimes (k (ash n -16)) (setf (aref *user-page-1m* (+ g k)) 0))
-          cell_ok))))
+;; sys_memory_free (349) and sys_memory_allocate_from_container (350): mmapper.lisp, beside the containers
 
+;; the total leaves out the containers' memory, the available bytes the memory nothing holds (RPCS3's
+;; lv2/sys_memory.cpp, sys_memory_get_user_memory_size [RPCS3], facts only)
 (deflv2 352 "sys_memory_get_user_memory_size" ((mem-info u32))
   (if (= mem-info 0)
       cell_efault
       (progn
-        (guest-set sys-memory-info total-user-memory mem-info (arena-size *user-arena*))
+        (guest-set sys-memory-info total-user-memory mem-info (- (arena-size *user-arena*) *mc-total*))
         (guest-set sys-memory-info available-user-memory mem-info (user-memory-free))
         cell_ok)))
 
 (deflv2-todo
-  (350 "sys_memory_allocate_from_container")
   (353 "sys_memory_get_user_memory_stat"))

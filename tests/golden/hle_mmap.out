@@ -80,6 +80,31 @@ ok the user memory is whole again
 ok the 16th container
 ok a 17th
 ok all destroyed
+ok 341: a container of 3 MiB
+ok its 3 MiB left the total and the available bytes
+ok 343: its size
+ok 343: no such container
+ok 343: nowhere to write
+ok 350: size 0
+ok 350: 4 KiB pages
+ok 350: two page sizes
+ok 350: 64 KiB with 1 MiB pages
+ok 350: no such container
+ok 350: more than the container
+ok 350: nowhere to write
+ok 350: 2 MiB
+ok 350: 64 KiB more
+ok the container's bytes taken
+ok the user memory's figures do not change
+ok 350: past what is left
+ok 342: a busy container
+ok the block is user memory of 1 MiB pages
+ok 349: the 2 MiB back
+ok ... to the container
+ok ... not to the user memory
+ok 342: destroyed once empty
+ok the user memory whole again
+ok 349: an address under the user memory
 ok page attribute: user memory of 1 MiB pages
 ok page attribute: user memory of 64 KiB pages
 ok page attribute: a thread's stack

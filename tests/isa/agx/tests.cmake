@@ -5,6 +5,8 @@ set(agx_t ${CMAKE_CURRENT_LIST_DIR})
 set(agx_src ${PROJECT_SOURCE_DIR}/src/isa/agx)
 # the decoder and the encoder on the words of Mesa's own compile of vkfill.comp
 xspe_eval_test(agx_tables ${XSPE_CORE} ${XSPE_AGX} ${agx_t}/tables.lisp)
+# the guest runs Mesa's compile of vkfill.comp from a control stream of our own
+xspe_eval_test(agx_exec ${XSPE_CORE} ${XSPE_AGX} ${agx_t}/exec.lisp)
 # A test that needs the Mesa fork (XSPE_AGX_MESA_SRC, XSPE_AGX_MESA_BUILD) runs agxskip.cmake without it: the
 # test prints why and ctest counts it as skipped.
 function(agx_mesa_test name need)
@@ -33,3 +35,24 @@ if(XSPE_REGEN AND TARGET agxgen)
         COMMAND ${CMAKE_COMMAND} -DAGXGEN=$<TARGET_FILE:agxgen> "-DARGS=${XSPE_AGXGEN_ARGS}"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/agx_regen -DREF=${agx_src}/gen -P ${agx_t}/regen.cmake)
 endif()
+# the loop through Mesa: vkfill on Mesa's Asahi driver, answered by the guest lowered to C (agxshim.c); the hash
+# of the result is the evaluated guest's (agx_exec, the same N, MUL and ADD)
+find_program(XSPE_GLSLANG glslangValidator)
+if("${XSPE_AGX_MESA_SRC}" STREQUAL "")
+    set(agx_loop_need XSPE_AGX_MESA_SRC)
+else()
+    set(agx_loop_need XSPE_AGX_MESA_BUILD)
+endif()
+agx_list(agx_loop_in ${XSPE_CORE} ${XSPE_AGX} ${agx_t}/shim.lisp)
+foreach(c "64;3;7;5127144c" "1024;5;11;5044c7f5")
+    list(GET c 0 n)
+    list(GET c 1 mul)
+    list(GET c 2 add)
+    list(GET c 3 hash)
+    agx_mesa_test(agx_mesa_vkfill_${n} ${agx_loop_need}
+        ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} "-DINPUT=${agx_loop_in}"
+            -DMESA_SRC=${XSPE_AGX_MESA_SRC} -DMESA_BUILD=${XSPE_AGX_MESA_BUILD} -DT=${agx_t}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute/common -DOUT=${CMAKE_CURRENT_BINARY_DIR}/agx_mesa_vkfill_${n}
+            -DGLSLANG=${XSPE_GLSLANG} -DN=${n} -DMUL=${mul} -DADD=${add} -DEXPECT_HASH=${hash}
+            -P ${agx_t}/agxloop.cmake)
+endforeach()

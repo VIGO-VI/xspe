@@ -19,4 +19,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/gen/isa.lisp
     ${CMAKE_CURRENT_LIST_DIR}/defcmd.lisp
     ${CMAKE_CURRENT_LIST_DIR}/gen/cmds.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/kmd.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/vm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/exec.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/cdm.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/dev.lisp)

@@ -18,6 +18,10 @@ DRM calls answered by a model of the device) and a raw host (a build's GPU, `XSP
 | `defagx.lisp` | the forms of `gen/isa.lisp`, the decoder (`agx-decode-index`) and the encoder (`agx-word`) |
 | `defcmd.lisp` | the forms of `gen/cmds.lisp`, a field's reader (`agx-cmd-field`) and the packer (`agx-cmd-pack`) |
 | `kmd.lisp` | the uAPI's structs, request numbers and constants, over core's `defkmd-struct` |
+| `vm.lisp` | the guest's memory: the host's buffers (host functions) and the GPU's VMs over them |
+| `exec.lisp` | the shader ISA as a guest: a SIMD group of 32 threads, each instruction's meaning (`defagxsem`) |
+| `cdm.lisp` | the compute data master: the control stream, a launch's USC words, its threads |
+| `dev.lisp` | the device: each Asahi request answered as the kernel's driver answers it |
 
 ## The generated tables
 
@@ -28,6 +32,26 @@ specific instruction first. An element or attribute that agxgen does not know st
 
 To regenerate: configure with `-DXSPE_REGEN=ON -DXSPE_AGX_MESA_SRC=<checkout>`, then build `agx-regen`. The
 test `agx_regen` compares a fresh run with the committed files.
+
+## The guest
+
+A program's DRM requests reach `agx-dev-ioctl` (`dev.lisp`). A submit runs each compute command's control
+stream to its end before it returns (`cdm.lisp`), so each sync is signalled when the program waits. The
+threads run in SIMD groups of 32, one group at a time, all threads of a group in step (`exec.lisp`).
+
+What the guest refuses, by code and count (the first refusal is kept with its code and argument, the group
+stops):
+
+- an instruction with no meaning (87 of the 136: the floats, textures, threadgroup memory, atomics, the
+  subgroup operations, the stack); `(agx-insns-not-described)` lists them;
+- iadd's and imadd's saturation, a load's or store's format past f16 (the conversions), the short form of
+  a load or store, a special register that a compute launch does not give;
+- a threadgroup barrier with more than one SIMD group in the threadgroup (the groups run one after the
+  other);
+- an indirect launch, a render command (the VDM), a bind of one page again and again.
+
+The bodies of the meanings are applegpu's pseudocode ([APPLEGPU]) where Mesa gives only the encoding. An
+alias (`shl`, `shr`) runs the meaning of its base instruction on the base's operands.
 
 ## The loop through Mesa
 
@@ -42,8 +66,18 @@ meson setup <build> <src> -Dbuildtype=debugoptimized -Dvulkan-drivers=asahi -Dga
   -Dlibunwind=disabled -Dzstd=enabled -Dvideo-codecs= -Dbuild-tests=false
 ```
 
+The test library `tests/isa/agx/agxshim.c` is a drm-shim driver (Mesa's `src/drm-shim`, linked, not
+copied): drm-shim takes the program's open of `/dev/dri/renderD128` and its requests in the process
+(`LD_PRELOAD`), and each Asahi request goes to the guest, lowered by ctil with the resolute `agxshim.h`.
+The program is `tests/isa/agx/vkfill.c` (`vkfill.comp`), ours. The test runs it in a user and mount
+namespace (`unshare -r -m`) with a tmpfs on `/dev/dri`, so that no real node can be opened, and skips
+when it cannot.
+
 ## Tests
 
 `tests/isa/agx`: `agx_tables` (the decoder on the words that Mesa's compiler wrote for `vkfill.comp`, the
 encoder back to the same words, the command structures), `agx_kmd_layout` (every size, offset, request number
-and constant of `kmd.lisp` against the fork's `asahi_drm.h`, with the C compiler).
+and constant of `kmd.lisp` against the fork's `asahi_drm.h`, with the C compiler), `agx_exec` (Mesa's
+compile of `vkfill.comp` run by the evaluated guest from a control stream of our own, every word checked),
+`agx_mesa_vkfill_64` and `agx_mesa_vkfill_1024` (the loop through Mesa: every word agrees, the guest refuses
+nothing, and the hash is the one of `agx_exec`).

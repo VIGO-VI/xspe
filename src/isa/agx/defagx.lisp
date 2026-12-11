@@ -43,6 +43,12 @@
             ((cdr ms) (error "two AGX models are loaded (~{~(~A~)~^, ~}): a build has one" ms))
             (t (first ms)))))
 
+  (defun agx-model-prop (key)
+    "KEY of the build's model (model/<name>.lisp), an error when it has none"
+    (let ((v (model-prop (agx-model) key)))
+      (unless v (error "the AGX model ~(~A~) has no ~S" (agx-model) key))
+      v))
+
   (defun agx-insn-list () (reverse *agx-insns*))
   (defun agx-insn-names () (mapcar #'first (agx-insn-list)))
   (defun agx-insn-count () (length *agx-insns*))
@@ -267,5 +273,7 @@
   "the long form of instruction NAME (the header): a 128-bit word"
   (destructuring-bind (fixed . forms) (apply #'agx-word-forms name args)
     `(the (unsigned-byte 128) (logior ,fixed ,@forms))))
+
+(defmacro agx-model-param (key) (agx-model-prop key))
 
 (defmacro agx-word-length (name) (agx-word-bytes name))

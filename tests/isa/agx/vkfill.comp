@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// vkfill.comp: the compute program of the AGX loop (tests/isa/agx/vkfill.c). Each invocation i of the
+// dispatch reads word i of the buffer and writes v * mul + add + i back; mul and add are push constants.
+// tests/isa/agx/grvfill.lisp builds the same work as a grv graph, for the AGX host back end.
+#version 450
+layout(local_size_x = 32) in;
+layout(std430, binding = 0) buffer Words { uint v[]; };
+layout(push_constant) uniform Params { uint mul; uint add; } p;
+void main()
+{
+    uint i = gl_GlobalInvocationID.x;
+    v[i] = v[i] * p.mul + p.add + i;
+}

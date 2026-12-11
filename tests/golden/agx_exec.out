@@ -1,0 +1,5 @@
+fill N=64 mul=3 add=7: stream refusal 0 (arg #x0), refusal 0 (arg 0), 1 launch, 2 groups, 27 steps, 0 faults; 64 of 64 words agree, hash 5127144C
+fill N=1024 mul=5 add=11: stream refusal 0 (arg #x0), refusal 0 (arg 0), 1 launch, 32 groups, 267 steps, 0 faults; 1024 of 1024 words agree, hash 5044C7F5
+meanings: 46 (and andn1 andn2 asr barrier bfeil bfi device_barrier_1 device_barrier_2 else_icmp extr iadd icsel if_icmp imadd imsub isub jmp_any jmp_none ldimm16 ldimm32 load memory_barrier memory_barrier_2 memory_barrier_3 mfsr mov mov_a nand nor not not_a one or orn1 orn2 pop_exec stop store uniform_store update_exec wait while_icmp xnor xor zero)
+instructions without a meaning: 87 of 136
+[exit 0]

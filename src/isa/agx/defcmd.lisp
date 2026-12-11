@@ -108,3 +108,6 @@
                       ,(second f))
                 forms)))
       `(the (unsigned-byte 128) (logior ,fixed ,@(nreverse forms))))))
+
+(defmacro agx-cenum-value-ct (enum name) (agx-cenum-value enum name))
+(defmacro agx-struct-bytes-ct (struct) (agx-struct-bytes struct))

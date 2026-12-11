@@ -339,9 +339,13 @@ set(xspe_gpuslot_in ${XSPE_CORE} ${XSPE_VOODOO} ${XSPE_SPIRV}
     ${PROJECT_SOURCE_DIR}/src/isa/air/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/air/costk.lisp
     ${PROJECT_SOURCE_DIR}/src/isa/air/cost/apple-m5.lisp)
 list(REMOVE_DUPLICATES xspe_gpuslot_in)
-list(REMOVE_ITEM xspe_gpuslot_in ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp)
+list(REMOVE_ITEM xspe_gpuslot_in ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/contend.lisp)
 xspe_eval_test(core_gpuslot ${xspe_gpuslot_in} ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/contend.lisp
     ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${xspe_tests}/core/gpuslot.lisp)
+# the contention models and the scheduler of jobs that share resources (src/core/contend.lisp)
+xspe_eval_test(core_contend ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/contend.lisp ${xspe_tests}/core/contend.lisp)
 # ... a build of one slot loads none of it (zero cost), and auto on the dynamic build model is CI's (cmake/gpuslots.cmake)
 add_test(NAME gpu_multi_zero COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpumulti0 -P ${xspe_tests}/core/gpumulti0.cmake)
@@ -591,7 +595,8 @@ xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
 # simple-vector globals: the element type from the value, no declaim needed (lower_gvec)
 xspe_lower_test(gvec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gvec.lisp)
 # the run's split of a dispatch among GPU slots (src/core/gpuslot.lisp), in C as in --eval (core_gpuslot)
-xspe_lower_test(gsplit ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/gsplit.lisp)
+xspe_lower_test(gsplit ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp ${PROJECT_SOURCE_DIR}/src/core/contend.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/gsplit.lisp)
 # keywords as run-time values: compared, stored, specialised on (lower_keyword)
 xspe_lower_test(keyword ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/keyword.lisp)
 # FLET and LABELS lifted to functions of their own (lower_flet)

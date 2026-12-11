@@ -22,6 +22,11 @@
 ;;;;   (host-sched-self)            the who of the calling host thread: its
 ;;;;                                slot, a unit's, thread-max for the run loop
 ;;;;   (host-sched-usec)            the host's monotonic clock, microseconds
+;;;;   (host-sched-affinity lo hi)  pin the calling host thread to the CPUs
+;;;;                                of the bits of LO (0-63) and HI (64-127),
+;;;;                                the placement's (src/core/cputopo.lisp):
+;;;;                                0, or -1 where the host has no affinity
+;;;;                                (an i486 under DOS, macOS) or refuses it
 ;;;;   (host-sched-held)            1 when the calling host thread holds the
 ;;;;                                machine lock, else 0: for code that runs
 ;;;;                                on both sides of it (a reservation store
@@ -54,6 +59,10 @@
 
 (defhost host-sched-broadcast () nil
   nil)
+
+;; the references run one thread: no affinity
+(defhost host-sched-affinity ((lo (unsigned-byte 64)) (hi (unsigned-byte 64))) (signed-byte 32)
+  -1)
 
 ;; one thread has nobody to keep out: the references hold the lock always
 (defhost host-sched-held () (unsigned-byte 8)

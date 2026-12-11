@@ -3675,6 +3675,15 @@ static DWORD WINAPI sched_main(LPVOID arg)
 	return 0;
 }
 
+/* the calling thread's CPUs (src/core/cputopo.lisp's placement): SetThreadAffinityMask on its group's first 64;
+   a CPU past 64 (another processor group) is refused, -1 */
+int32_t CTIL_N(host_sched_affinity)(uint64_t lo, uint64_t hi)
+{
+	if (hi != 0 || lo == 0 || (sizeof(DWORD_PTR) < 8 && (lo >> 32) != 0))
+		return -1;
+	return SetThreadAffinityMask(GetCurrentThread(), (DWORD_PTR)lo) != 0 ? 0 : -1;
+}
+
 uint32_t CTIL_N(host_sched_self)(void)
 {
 	return sched_self_1 ? sched_self_1 - 1u : SCHED_SLOTS;

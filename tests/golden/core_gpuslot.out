@@ -83,4 +83,32 @@ a dGPU whose link is not known
   4096 items: slot 0 4096; ends at 0.1 us
     slot 0: navi44 has no measured launch, priced 0
     slot 0: no link to the CPU's memory is known, its bytes priced 0
+the DRAM's bandwidth not known: pessimistic
+  1048576 items: slot 1 1048576; ends at 143.1 us
+    slot 0: the slot of znver5 has no core left for work (the placement's)
+    slot 1: znver5 has no measured launch, priced 0
+    slot 2: navi44 has no measured launch, priced 0
+    slot 3: raphael has no measured launch, priced 0
+    contention: slot 1 alone (the slots may not share their memory)
+... a kernel with no bytes of the CPU's memory does not contend
+  1048576 items: slot 1 133760, slot 2 870720, slot 3 44096; ends at 14.9 us
+    slot 0: the slot of znver5 has no core left for work (the placement's)
+    slot 1: znver5 has no measured launch, priced 0
+    slot 2: navi44 has no measured launch, priced 0
+    slot 3: raphael has no measured launch, priced 0
+a DRAM of 64000 MB/s, 700 per thousand shared
+  1048576 items: slot 1 1048576; ends at 1048.6 us
+    slot 0: the slot of znver5 has no core left for work (the placement's)
+    slot 1: znver5 has no measured launch, priced 0
+    slot 2: navi44 has no measured launch, priced 0
+    slot 3: raphael has no measured launch, priced 0
+    contention: slot 1 alone (1497965714285 fs at once)
+  67108864 items: slot 1 67108864; ends at 67108.9 us
+the 9950X3D's clusters, no affinity on the host
+  ppu: 2 threads the system places
+  spu: 6 threads the system places
+  audio: 1 thread the system places
+  work: 7 threads the system places
+  io: a fiber on work
+the hosts' affinity inside a device: sw threads, rocm cu-mask, amdgpu nil, vk nil, mtl nil, voodoo nil, i915 nil
 [exit 0]

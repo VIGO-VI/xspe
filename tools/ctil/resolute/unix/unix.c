@@ -34,6 +34,10 @@
 #if defined(__FreeBSD__) || defined(__DragonFly__)
 #include <sys/sysctl.h>
 #endif
+#if defined(__FreeBSD__)
+#include <sys/param.h>
+#include <sys/cpuset.h>
+#endif
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -4412,6 +4416,33 @@ int32_t CTIL_N(host_sched_start)(uint32_t slot)
 	r = pthread_create(&t, &a, sched_main, (void *)(uintptr_t)slot);
 	pthread_attr_destroy(&a);
 	return r == 0 ? 0 : -1;
+}
+
+/* the calling thread's CPUs: bit n of LO (n < 64) or of HI (n - 64), the placement's of src/core/cputopo.lisp.
+   Linux: its sched_setaffinity system call, whose pid 0 is the calling thread; FreeBSD: cpuset_setaffinity on the
+   thread. -1 where the system has no affinity of a thread (macOS's is a hint by tag) or refuses the set */
+int32_t CTIL_N(host_sched_affinity)(uint64_t lo, uint64_t hi)
+{
+#if defined(__linux__)
+	unsigned long m[128 / (8 * sizeof(unsigned long))];
+	size_t k;
+	for (k = 0; k < sizeof m / sizeof *m; k++) {
+		unsigned bit = (unsigned)(k * 8 * sizeof(unsigned long));
+		m[k] = (unsigned long)(bit < 64 ? lo >> bit : hi >> (bit - 64));
+	}
+	return syscall(SYS_sched_setaffinity, 0, sizeof m, m) == 0 ? 0 : -1;
+#elif defined(__FreeBSD__)
+	cpuset_t set;
+	int n;
+	CPU_ZERO(&set);
+	for (n = 0; n < 128 && n < CPU_SETSIZE; n++)
+		if (n < 64 ? (lo >> n) & 1 : (hi >> (n - 64)) & 1)
+			CPU_SET(n, &set);
+	return cpuset_setaffinity(CPU_LEVEL_WHICH, CPU_WHICH_TID, -1, sizeof set, &set) == 0 ? 0 : -1;
+#else
+	(void)lo, (void)hi;
+	return -1;
+#endif
 }
 
 /* 1 while this host thread holds the machine lock; a wait gives the lock up and

@@ -2099,6 +2099,9 @@ void CTIL_N(host_sched_wait)(uint32_t who, uint64_t usec)
 void CTIL_N(host_sched_signal)(uint32_t who) { (void)who; }
 void CTIL_N(host_sched_broadcast)(void) {}
 uint32_t CTIL_N(host_sched_self)(void) { return 256; }
+
+/* one CPU (an i486's): no affinity, -1; the placement makes the threads fibers (src/core/cputopo.lisp) */
+int32_t CTIL_N(host_sched_affinity)(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; return -1; }
 uint8_t CTIL_N(host_sched_held)(void) { return 1; }
 
 /* ---- start-up ---- */

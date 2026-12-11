@@ -139,6 +139,24 @@
                 (push (format nil "slot ~D: no link to the CPU's memory is known, its bytes priced 0" index) notes))
               (values launch (+ (max 1 (round (* per fs))) move) (nreverse notes)))))))))
 
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defparameter *gpu-host-affinity*
+    '((:sw :threads "the CPU's: each worker pinned to its cluster's cores (host-sched-affinity)")
+      (:rocm :cu-mask "a stream on a set of compute units (HIP's hipExtStreamCreateWithCUMask, (unverified))")
+      (:vk-rocm :cu-mask "its ROCm compute as :rocm's; its Vulkan as :vk's")
+      (:amdgpu nil "a DRM context takes a priority, not a set of units: the CU mask is KFD's, which kmd.lisp does not open (unverified)")
+      (:vk nil "Vulkan chooses a device and a queue family, not the units under them")
+      (:mtl nil "Metal chooses a device and a queue")
+      (:dx12 nil "Direct3D 12 chooses an adapter and a queue")
+      (:voodoo nil "one pipeline: an SLI pair splits scanlines in its own hardware"))
+    "what a slot's host gives the placement inside a device: :threads (the CPU's cores), :cu-mask (a set of compute
+     units), nil (the device as a whole: the slot is the placement's unit). A host not listed is nil")
+
+  (defun gpu-slot-affinity (slot)
+    "the affinity SLOT's host gives inside its device, and why"
+    (let ((e (assoc (getf slot :host) *gpu-host-affinity*)))
+      (values (second e) (or (third e) "not described: the device as a whole")))))
+
 (defvar *gpu-split-order* (make-array 8 :element-type 'u32 :initial-element 0)
   "GPU-SPLIT's slots in the order of their launch: its scratch, so that a split allocates nothing")
 
@@ -215,9 +233,28 @@
                           s)))
                   *gpu-slots*)))
 
-  (defun gpu-plan (work n &key (gran 1))
+  (defvar *gpu-contend* nil
+    "the host's contention model (DEFCONTEND, src/core/contend.lisp) that the plans take: <build>/gen/gpuslots.lisp's
+     host, its DRAM and each dGPU's link; nil: no resource is shared")
+
+  (defun gpu-plan-contended (work shares launch per model)
+    "the end (femtoseconds) of SHARES ((slot . items) ...) of WORK run at once under the contention MODEL: each
+     slot's own end, or a resource's that the slots share (the bytes of the CPU's memory: :bytes an item on each
+     resource a slot :uses), pessimistic (CONTEND-PHASE-TIME); nil when they may not run together"
+    (contend-phase-time
+     model
+     (mapcar (lambda (sh)
+               (let ((k (car sh)) (items (cdr sh)))
+                 (list k :time-fs (+ (aref launch k) (* items (aref per k)))
+                       :uses (mapcar (lambda (r) (cons r (* items (or (getf work :bytes) 0))))
+                                     (getf (gpu-slot k) :uses)))))
+             shares)))
+
+  (defun gpu-plan (work n &key (gran 1) (contend *gpu-contend*))
     "the build's plan of WORK over N items (a constant): (end-fs shares notes), SHARES ((slot . items) ...) of the
-     slots that take part, NOTES the reasons of the slots left out or priced 0 (once each)"
+     slots that take part, NOTES the reasons of the slots left out or priced 0 (once each). With a contention
+     model, the split's end is the pessimistic one of its slots at once; when one slot alone ends sooner (their
+     memory contends: its bandwidth not known, or too little for them all), the plan is that slot alone"
     (let ((launch (make-array 8 :element-type 'u64 :initial-element 0))
           (per (make-array 8 :element-type 'u64 :initial-element 0))
           (out (make-array 8 :element-type 'u64 :initial-element 0))
@@ -228,13 +265,30 @@
               (setf (aref launch (car s)) l (aref per (car s)) p)
               (push p notes))
           (when l (dolist (w why) (push w notes)))))
-      (let ((end (gpu-split n gran (length *gpu-slots*) launch per out)))
-        (list end
-              (loop for s in *gpu-slots* when (> (aref out (car s)) 0) collect (cons (car s) (aref out (car s))))
-              (nreverse notes))))))
+      (let* ((end (gpu-split n gran (length *gpu-slots*) launch per out))
+             (shares (loop for s in *gpu-slots* when (> (aref out (car s)) 0) collect (cons (car s) (aref out (car s))))))
+        (when (and contend (> (length shares) 1))
+          (let ((together (gpu-plan-contended work shares launch per contend))
+                (best nil) (best-end nil))
+            ;; the best slot alone, its own bytes' time included
+            (dolist (s *gpu-slots*)
+              (when (> (aref per (car s)) 0)
+                (let ((e (gpu-plan-contended work (list (cons (car s) n)) launch per contend)))
+                  (when (and e (or (null best-end) (< e best-end)))
+                    (setq best (car s) best-end e)))))
+            (cond ((and together (or (null best-end) (<= together best-end)))
+                   (when (> together end)
+                     (push (format nil "contention: the slots at once end at ~D fs, not ~D" together end) notes))
+                   (setq end together))
+                  (best
+                   (push (format nil "contention: slot ~D alone (~:[the slots may not share their memory~;~:*~D fs at once~])"
+                                 best together)
+                         notes)
+                   (setq end best-end shares (list (cons best n)))))))
+        (list end shares (nreverse notes))))))
 
 (defmacro defgpuslot (index &rest props)
   "GPU slot INDEX of the build: :host (an XSPE_GPU host), :model (its ISA's model), :cost (its cost model),
-   :device (its PCI address, or nil). <build>/gen/gpuslots.lisp has one a slot (docs/multigpu.md)"
+   :device (its PCI address, or nil), :uses (the resources of the host's contention model its bytes take). <build>/gen/gpuslots.lisp has one a slot (docs/multigpu.md)"
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (register-gpu-slot ,index ',props)))

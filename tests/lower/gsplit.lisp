@@ -1,6 +1,7 @@
 ;;;; gsplit.lisp - GPU-SPLIT (src/core/gpuslot.lisp) lowered: the run's split of a dispatch among slots
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
-;; The cases of tests/core/gpuslot.lisp, worked by hand, in C: the same lines as --eval gives there.
+;; The cases of tests/core/gpuslot.lisp, worked by hand, in C: the same lines as --eval gives there. Then
+;; CONTEND-TOGETHER-P (src/core/contend.lisp), the cases of tests/core/contend.lisp: 0, 1, 0.
 (in-package :core)
 (defvar *gs-launch* (make-array 8 :element-type 'u64 :initial-element 0))
 (defvar *gs-per* (make-array 8 :element-type 'u64 :initial-element 0))
@@ -11,6 +12,15 @@
   (host-write-dec (gpu-split n gran 2 *gs-launch* *gs-per* *gs-out*))
   (host-write-string ", ") (host-write-dec (aref *gs-out* 0))
   (host-write-string " and ") (host-write-dec (aref *gs-out* 1)) (host-newline))
+(defvar *ct-cap* (make-array 8 :element-type 'u64 :initial-element 0))
+(defvar *ct-eff* (make-array 8 :element-type 'u32 :initial-element 1000))
+(defvar *ct-excl* (make-array 8 :element-type 'u8 :initial-element 0))
+(defvar *ct-da* (make-array 8 :element-type 'u64 :initial-element 0))
+(defvar *ct-db* (make-array 8 :element-type 'u64 :initial-element 0))
+(defun ct-show ()
+  (host-write-string "together: ")
+  (host-write-dec (contend-together-p 4000000000 4000000000 1 *ct-cap* *ct-eff* *ct-excl* *ct-da* *ct-db*))
+  (host-newline))
 (define-entry main "main" ()
   (setf (aref *gs-launch* 1) 10 (aref *gs-per* 0) 1 (aref *gs-per* 1) 1)
   (gs-show 30 1)
@@ -18,4 +28,10 @@
   (setf (aref *gs-per* 1) 2)
   (gs-show 30 4)
   (setf (aref *gs-per* 0) 0)
-  (gs-show 30 1))
+  (gs-show 30 1)
+  (setf (aref *ct-cap* 0) 1000 (aref *ct-eff* 0) 700 (aref *ct-da* 0) 4000 (aref *ct-db* 0) 4000)
+  (ct-show)
+  (setf (aref *ct-eff* 0) 1000)
+  (ct-show)
+  (setf (aref *ct-cap* 0) 0)
+  (ct-show))

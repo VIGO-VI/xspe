@@ -85,7 +85,10 @@
                             (work :want :work) (io :want :slow)))))
     (dolist (p plan)
       (if (eq (second p) :fiber)
-          (format t "  ~(~A~): a fiber on ~(~A~)~%" (first p) (third p))
+          (format t "  ~(~A~): a fiber on ~(~A~)~%" (first p) (third p)))
+      (when (eq (second p) :os)
+        (format t "  ~(~A~): ~D thread~:P the system places~%" (first p) (third p)))
+      (unless (member (second p) '(:fiber :os))
           (format t "  ~(~A~): cluster ~D, cores ~{~D~^ ~}~%" (first p) (second p) (third p))))
     plan))
 
@@ -133,3 +136,27 @@
            1000.0))
 (slots '(:host :vk :cost navi44 :memory :local))
 (show "a dGPU whose link is not known" *reader* '(4096) :gran 64)
+
+;; Contention (src/core/contend.lisp): the 64-byte kernel again on the 9950X3D's slots, under the host's model as
+;; configure writes it. The DRAM's bandwidth not known: pessimistic, one slot at a time on it, so one slot alone
+;; (the plan says which). Then a DRAM of 64000 MB/s, 700 per thousand of it under contention: the slots together,
+;; their end the DRAM's when their bytes take longer than their work.
+(slots '(:host :sw :cost :cpu :cluster 0 :uses (:dram)) '(:host :sw :cost :cpu :cluster 1 :uses (:dram))
+       '(:host :vk :cost navi44 :device "0000:03:00.0" :memory :local :link-mbps 63015 :uses (:dram :link-2))
+       '(:host :vk :cost raphael :device "0000:11:00.0" :memory :shared :uses (:dram)))
+(gpu-slots-place *x3d* 'work)
+(defcontend host0 :algorithm :share :resources ((:dram :mbps nil) (:link-2 :mbps 63015)))
+(setq *gpu-contend* 'host0)
+(show "the DRAM's bandwidth not known: pessimistic" *reader* '(1048576) :gran 64)
+(show "... a kernel with no bytes of the CPU's memory does not contend" *kernel* '(1048576) :gran 64)
+(defcontend host1 :algorithm :share :resources ((:dram :mbps 64000 :efficiency-permille 700) (:link-2 :mbps 63015)))
+(setq *gpu-contend* 'host1)
+(show "a DRAM of 64000 MB/s, 700 per thousand shared" *reader* '(1048576 67108864) :gran 64)
+(setq *gpu-contend* nil)
+
+;; the placement on a host with no thread affinity (DOS, macOS): the system places the threads
+(setq *cpu-affinity* nil)
+(topo "the 9950X3D's clusters, no affinity on the host" (mapcar #'cdr *cpu-clusters*))
+(setq *cpu-affinity* t)
+(format t "the hosts' affinity inside a device:~{ ~(~A~) ~(~A~)~^,~}~%"
+        (loop for h in '(:sw :rocm :amdgpu :vk :mtl :voodoo :i915) append (list h (gpu-slot-affinity (list :host h)))))

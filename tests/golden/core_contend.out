@@ -1,0 +1,15 @@
+a single bus: 144 fs
+  76 fs: cpu mixer
+  68 fs: video
+a shared memory, 700 per thousand under contention: 9857142857 fs
+  5857142857 fs: c a d
+  4000000000 fs: b
+a shared memory with no loss: 8000000000 fs
+  8000000000 fs: a b
+a memory of no known bandwidth: 8000000000 fs
+  4000000000 fs: a c
+  4000000000 fs: b
+together on mem1: 0
+together on mem2: 1
+together, no capacity: 0
+[exit 0]

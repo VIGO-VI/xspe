@@ -19,6 +19,11 @@
     "the build's clusters, in order: ((index :kind K :cpus (logical CPUs) :cores N :smt N :clock-mhz N :l3-kib N
      :capacity N :cost MODEL) ...)")
 
+  (defvar *cpu-affinity* t
+    "t when the build's host pins a thread to CPUs (host-sched-affinity: Linux's sched_setaffinity, FreeBSD's
+     cpuset_setaffinity, Windows' SetThreadAffinityMask), nil where it has none (an i486 under DOS, macOS):
+     <build>/gen/cputopo.lisp sets it, a constant of the build")
+
   (defun register-cpu-cluster (index props)
     (when (assoc index *cpu-clusters*)
       (error "defcpucluster: cluster ~D given twice" index))
@@ -36,13 +41,14 @@
      a core, 1024 the fastest; Arm's cpu_capacity) times its clock"
     (* (or (getf c :capacity) 1024) (or (getf c :clock-mhz) 1)))
 
-  (defun topo-place (threads)
+  (defun topo-place (threads &key (affinity *cpu-affinity*))
     "the placement of THREADS, ((name :need N :want W) ...) in the order of their importance: NEED the cores it
      takes (1 for a guest's CPU or the audio, a work slot's cores), WANT :fast (the fastest cores, the largest L3 to
      break a tie: a guest's CPU), :work (the cores left on every cluster: an sw slot's workers, one a physical core,
      its SMT siblings not taken: they share its vector units) or :slow (the slowest cluster: a thread that only
      waits). -> ((name cluster (cpu ...)) or (name :fiber other) ...): a thread with no core left is a fiber on
-     OTHER, the last thread placed on the cluster it wanted"
+     OTHER, the last thread placed on the cluster it wanted. With no AFFINITY on the host, a thread that would
+     have cores is (name :os n): N threads the system places"
     (let* ((clusters (sort (copy-list *cpu-clusters*)
                            (lambda (a b)
                              (let ((sa (cluster-speed (cdr a))) (sb (cluster-speed (cdr b))))
@@ -60,7 +66,10 @@
                (let* ((cell (assoc cl free)) (got (subseq (cdr cell) 0 (min n (length (cdr cell))))))
                  (setf (cdr cell) (nthcdr (length got) (cdr cell)))
                  got)))
-        (dolist (th threads (nreverse out))
+        (dolist (th threads (if affinity
+                                (nreverse out)
+                                (mapcar (lambda (p) (if (eq (second p) :fiber) p (list (first p) :os (length (third p)))))
+                                        (nreverse out))))
           (destructuring-bind (name &key (need 1) (want :fast)) th
             (case want
               (:work

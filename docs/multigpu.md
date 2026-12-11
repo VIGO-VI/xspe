@@ -15,6 +15,8 @@ cost").
 * [The links](#the-links)
 * [Prices](#prices)
 * [Sharing a dispatch](#sharing-a-dispatch)
+* [Contention](#contention)
+  * [Affinity](#affinity)
 * [What a build of one slot keeps](#what-a-build-of-one-slot-keeps)
 * [Safety](#safety)
 * [Steps](#steps)
@@ -150,6 +152,45 @@ Two ways, which the plan chooses for each pass:
 The shares are whole groups (a workgroup, a Voodoo's scanline pair). A Voodoo2 SLI pair interleaves scanlines, its
 own hardware split; four cards are two SLI pairs, and the solver splits the frame between the pairs.
 
+## Contention
+
+Jobs that run at once share resources: the CPU's DRAM (the clusters and an integrated GPU read it, and a dGPU's
+copies too), a dGPU's link, and on a guest machine its buses. A host or a machine declares them with `defcontend`
+([src/core/contend.lisp](../src/core/contend.lisp)): an algorithm, and each resource's capacity in MB/s and its
+efficiency under contention (in thousandths: bank and row conflicts, thrashed caches). The algorithm is the
+description's, because the machines differ: `:share` (bandwidth that the jobs divide) or `:exclusive` (one job at a
+time, as a single bus that one master owns).
+
+The model is pessimistic. A resource whose capacity is not known is exclusive: the jobs on it never overlap. A slot's
+`:uses` names its resources (each slot `:dram`, a dGPU also its `:link-N`); a job with no bytes on a resource does
+not use it.
+
+* **Static**: `contend-schedule` puts the build's jobs into phases. Jobs that do not contend run together in one
+  phase; a job joins a phase only when the phase with it ends no later than the phase and the job one after the
+  other. The jobs that contend get phases of their own: the solver micromanages them.
+* **Planned split**: `gpu-plan` prices its split with the slots at once. When one slot alone ends sooner (their
+  memory contends), the plan is that slot alone, with a note that says so.
+* **Dynamic**: `contend-together-p` is the same test of a pair in the static subset (lowered, `lower_gsplit`), for
+  the run's scheduler. A hybrid plan uses the build's phases with the run's test inside them.
+
+Configure declares the host's model in `gen/gpuslots.lisp`: the DRAM with no capacity (sysfs does not give the
+DIMMs' speed without root, named at configure) and each dGPU's link at its `:link-mbps`. So today a kernel that
+reads the CPU's memory runs on one slot, and a kernel with no such bytes is split.
+
+### Affinity
+
+The placement (`topo-place`) gives a thread a set of cores. The resolutes pin it with `host-sched-affinity`
+([src/sched/hosts.lisp](../src/sched/hosts.lisp)): Linux's `sched_setaffinity` system call, FreeBSD's
+`cpuset_setaffinity`, Windows' `SetThreadAffinityMask` (one processor group). DOS (an i486) and macOS have none: the
+build's `*cpu-affinity*` is nil, and the placement leaves the threads to the system (`:os`). Inside a GPU, the
+affinity is the host's (`*gpu-host-affinity*` in [src/core/gpuslot.lisp](../src/core/gpuslot.lisp)): a set of
+compute units on ROCm (*unverified*), none on Vulkan, Metal, Direct3D 12, a DRM context or a Voodoo: there the
+device as a whole is the placement's unit.
+
+The gaps: the DRAM's bandwidth and efficiency are not measured (a vkcost-like run of the CPU's streams, one cluster
+and two, gives both); no guest machine declares its buses yet (a 2600's bus shared by the 6507 and the TIA, a PS3's
+EIB and XDR); the run's scheduler does not call `contend-together-p` yet (step 2), nor `host-sched-affinity`.
+
 ## What a build of one slot keeps
 
 With one slot (`-DXSPE_GPUS=vk`, or `auto` on a machine whose `XSPE_GPU` is `sw`) the build is as before:
@@ -173,6 +214,8 @@ tests run their raw slots on the iGPU only (two slots on one device are two cont
    amdgpu slots: per-slot devices and kernels for two RDNA models. The prices of a `:dynamic` slot measured at run
    time.
 3. i915 with amdgpu; the Voodoo's SLI pairs; Metal and Direct3D 12 slots.
+4. Contention on the guest side: each machine's buses and memories as `defcontend` data, from its documents, and
+   the scheduler of its units under that model.
 
 The decisions (the user, 2026-12-11): a job can go to `sw`, `mtl`, `dx12` and the other hosts; `XSPE_GPUS=auto`
 (the processor and every GPU of the machine) is the default, and `tools/gui`'s; CI builds `sw` with a dynamic cost

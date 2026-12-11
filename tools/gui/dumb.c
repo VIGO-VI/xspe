@@ -9,6 +9,7 @@
    and `cmake -E` (cmk.c). */
 #include "port.h"
 #include "front.h"
+#include "proc.h"
 #include "cmk.h"
 #include "mach.h"
 #include "draw.h"
@@ -22,7 +23,6 @@
 #include <errno.h>
 #include <limits.h>
 #include <math.h>
-#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,7 +71,7 @@ typedef struct {
 
 /* a child's output, a line at a time */
 typedef struct {
-	pid_t pid;
+	Proc pid;
 	int fd;
 	char part[4096];
 	int npart;
@@ -563,6 +563,11 @@ static void SDLCALL picked(void *user, const char *const *files, int filter)
 	} else {
 		pick_state = 1;
 		snprintf(pick_path, sizeof pick_path, "%s", files[0]);
+#ifdef _WIN32
+		for (char *c = pick_path; *c; c++) /* the tree's paths have / between their names (win/winport.c) */
+			if (*c == '\\')
+				*c = '/';
+#endif
 	}
 	SDL_UnlockMutex(pick_lock);
 	SDL_Event e;
@@ -669,7 +674,7 @@ static void build_end(App *a)
 	child_wait(a->b.pid, &st);
 	a->b.pid = 0;
 	if (a->phase != B_STOPPED)
-		a->phase = WIFEXITED(st) && WEXITSTATUS(st) == 0 ? B_DONE : B_FAILED;
+		a->phase = st == 0 ? B_DONE : B_FAILED;
 	if (a->logf) {
 		fclose(a->logf);
 		a->logf = NULL;
@@ -777,9 +782,9 @@ static void game_end(App *a)
 	child_wait(a->r.pid, &st);
 	a->r.pid = 0;
 	char s[512];
-	if (WIFEXITED(st) && WEXITSTATUS(st) == 0)
+	if (st == 0)
 		snprintf(s, sizeof s, "%s has stopped.", a->rgame);
-	else if (WIFSIGNALED(st) && WTERMSIG(st) == SIGTERM)
+	else if (st == PROC_STOPPED)
 		snprintf(s, sizeof s, "%s was stopped.", a->rgame);
 	else
 		snprintf(s, sizeof s, "%s stopped with a problem. Messages has the details.", a->rgame);
@@ -1514,9 +1519,11 @@ static void draw_console(App *a)
 	y += ft_draw_wrap(c, x0, y, w, "Files and options of this console", FT_BOLD, S(a, 18), M_TEXT, 255, 1) +
 	     S(a, 4);
 	mo_refresh(a, m, mode, kit);
-	int mbit = mopts_mode_bit(mode), shown = 0;
-	for (int i = 0; i < a->mo.n; i++)
+	int mbit = mopts_mode_bit(mode), shown = 0, needed_here = 0;
+	for (int i = 0; i < a->mo.n; i++) {
 		shown += a->mo.v[i].kind != MO_OTHER && (!a->mo.v[i].needs || (a->mo.v[i].needs & mbit));
+		needed_here += a->mo.v[i].kind != MO_OTHER && (a->mo.v[i].needs & mbit) != 0;
+	}
 	if (a->mostate == 0)
 		y += ft_draw_wrap(c, x0, y, w, "Reading them...", FT_REG, S(a, 15), M_DIM, 255, 1) + S(a, 12);
 	else if (a->mostate == 2) {
@@ -1527,7 +1534,9 @@ static void draw_console(App *a)
 		y += ft_draw_wrap(c, x0, y, w, "This console needs nothing more.", FT_REG, S(a, 15), M_DIM, 255, 2) +
 		     S(a, 12);
 	else
-		y += ft_draw_wrap(c, x0, y, w, "You can leave all of these as they are, except a file marked Needed.",
+		y += ft_draw_wrap(c, x0, y, w,
+				  needed_here ? "You can leave all of these as they are, except a file marked Needed."
+					      : "You can leave all of these as they are.",
 				  FT_REG, S(a, 15), M_DIM, 255, 2) + S(a, 8);
 	for (int pass = 0; a->mostate == 1 && pass < 2; pass++)
 		for (int i = 0; i < a->mo.n; i++) {
@@ -2164,8 +2173,7 @@ static void read_children(App *a)
 	for (int k = 0; k < 3; k++) {
 		Child *ch = cs[k];
 		for (int i = 0; i < 64 && ch->fd >= 0; i++) {
-			struct pollfd p = {ch->fd, POLLIN, 0};
-			if (poll(&p, 1, 0) <= 0)
+			if (proc_poll(&ch->fd, 1, 0, NULL) <= 0)
 				break;
 			if (!child_read(a, ch, k)) {
 				if (k == CH_BUILD)
@@ -2179,7 +2187,7 @@ static void read_children(App *a)
 					if (k == CH_OPTS && a->ostate == 1) {
 						a->ostate = 3;
 						snprintf(a->oerr, sizeof a->oerr, "the options ended before their end (exit %d)",
-							 WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+							 st);
 					}
 				}
 				break;
@@ -2488,7 +2496,9 @@ int main(int argc, char **argv)
 		a->dlg_open = 1;
 		a->gsel = game;
 	}
+#ifdef SIGPIPE /* Windows has none: a pipe that closed is an error of the write */
 	signal(SIGPIPE, SIG_IGN);
+#endif
 	int rc = run(a, shot, wait_ms);
 	SDL_DestroyWindow(a->win);
 	SDL_Quit();

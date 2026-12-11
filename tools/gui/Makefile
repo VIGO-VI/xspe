@@ -6,13 +6,15 @@
 #   make fonts      font.h again from the misc-fixed PCF files (fontgen.c says which)
 #   make dos        gui.exe, the program for MS-DOS under a DPMI host, with DJGPP's cross compiler (vga.c)
 #   make dumb       the dumb GUI, ./dumb: SDL 3 and FreeType through pkg-config, fontconfig when it is there
+#   make win        w64/gui.exe for Windows with MinGW-w64 (WINCC): the Win32 window (wwin.c), CreateProcess
+#   make win-dumb   w64/dumb.exe for Windows: WINPKG names a pkg-config that finds SDL 3 and FreeType for MinGW
 CC = cc
 CFLAGS = -std=c99 -O2 -g -Wall -Wextra -Wno-unused-parameter
 X11INC = -I/usr/local/include -I/usr/X11R6/include -I/opt/X11/include
 X11LIB = -L/usr/local/lib -L/usr/X11R6/lib -L/opt/X11/lib -lX11
-CORE = front.o build.o cmk.o mach.o rx.o sexp.o mopts.o
+CORE = front.o build.o cmk.o mach.o rx.o sexp.o mopts.o proc.o
 OBJS = gui.o $(CORE) draw.o voyager.o asmhl.o board.o lgraph.o isa.o xwin.o
-SRCS = gui.c front.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c board.c sexp.c mopts.c lgraph.c isa.c
+SRCS = gui.c front.c build.c cmk.c proc.c draw.c mach.c rx.c voyager.c asmhl.c board.c sexp.c mopts.c lgraph.c isa.c
 DOSSRCS = $(SRCS) vga.c spawn.c
 DJGPP = i586-pc-msdosdjgpp-gcc
 FONTDIR = /usr/local/share/fonts/misc
@@ -26,11 +28,11 @@ gui: $(OBJS)
 
 gui.o: gui.c port.h front.h build.h cmk.h draw.h mach.h asmhl.h voyager.h plat.h board.h sexp.h lgraph.h isa.h
 	$(CC) $(CFLAGS) -c gui.c
-front.o: front.c port.h front.h build.h cmk.h mach.h spawn.h mopts.h
+front.o: front.c port.h front.h build.h cmk.h mach.h spawn.h mopts.h proc.h
 	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c front.c
-build.o: build.c port.h build.h cmk.h mach.h
+build.o: build.c port.h build.h cmk.h mach.h proc.h
 	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c build.c
-cmk.o: cmk.c port.h cmk.h rx.h
+cmk.o: cmk.c port.h cmk.h rx.h proc.h
 	$(CC) $(CFLAGS) -c cmk.c
 draw.o: draw.c port.h draw.h font.h
 	$(CC) $(CFLAGS) -c draw.c
@@ -48,6 +50,8 @@ sexp.o: sexp.c port.h sexp.h cmk.h
 	$(CC) $(CFLAGS) -c sexp.c
 mopts.o: mopts.c port.h mopts.h sexp.h cmk.h
 	$(CC) $(CFLAGS) -c mopts.c
+proc.o: proc.c port.h proc.h
+	$(CC) $(CFLAGS) -c proc.c
 isa.o: isa.c port.h isa.h sexp.h cmk.h
 	$(CC) $(CFLAGS) -c isa.c
 lgraph.o: lgraph.c port.h lgraph.h sexp.h draw.h cmk.h
@@ -71,6 +75,28 @@ icons.o: icons.c port.h icons.h ftext.h metro.h draw.h
 
 dos: gui.exe
 
+# Windows: one code path for each system, chosen when it is compiled (proc.c, wwin.c, win/winport.c); win/ holds
+# the POSIX headers that Windows' C library has not
+WINCC = x86_64-w64-mingw32-gcc
+WINPKG = x86_64-w64-mingw32-pkg-config
+WINSRCS = gui.c front.c build.c cmk.c proc.c mach.c rx.c sexp.c mopts.c draw.c voyager.c asmhl.c board.c lgraph.c \
+	isa.c wwin.c win/winport.c
+WINCORE = front.c build.c cmk.c proc.c mach.c rx.c sexp.c mopts.c win/winport.c
+WINFLAGS = $(CFLAGS) -Iwin -DGUI_SRC=\"\"
+
+win: w64/gui.exe
+
+w64/gui.exe: $(WINSRCS) *.h win/*.h win/sys/*.h
+	mkdir -p w64
+	$(WINCC) $(WINFLAGS) -o w64/gui.exe $(WINSRCS) -lgdi32 -luser32 -lm
+
+win-dumb: w64/dumb.exe
+
+w64/dumb.exe: dumb.c draw.c metro.c ftext.c icons.c $(WINCORE) *.h win/*.h win/sys/*.h
+	mkdir -p w64
+	$(WINCC) $(WINFLAGS) `$(WINPKG) --cflags sdl3 freetype2` -o w64/dumb.exe dumb.c draw.c metro.c ftext.c \
+		icons.c $(WINCORE) `$(WINPKG) --libs sdl3 freetype2` -lm
+
 gui.exe: $(DOSSRCS) spawn.h port.h front.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h board.h sexp.h lgraph.h isa.h
 	$(DJGPP) $(CFLAGS) -march=i486 -o gui.exe $(DOSSRCS) -lm
 
@@ -87,6 +113,7 @@ fonts: fontgen
 check: gui
 	./gui -P tests/regex.cmake 2>&1 | diff - tests/regex.txt && echo 'regex: the same as cmake'
 	./gui -P tests/relpath.cmake 2>&1 | diff - tests/relpath.txt && echo 'relpath: the same as cmake'
+	./gui -P tests/proc.cmake 2>&1 | grep -v '^\$$ ' | diff - tests/proc.txt && echo 'proc: execute_process the same as cmake'
 	sh tests/mopts.sh ./gui 2>&1 | diff - tests/mopts.txt && echo 'machine options: read from the description as wanted'
 	@for m in nx ps3 n64; do \
 		./gui --options $$m --out $${TMPDIR:-/tmp}/gui-check-$$m 2>/dev/null | sh tests/options/strip.sh | \
@@ -95,3 +122,4 @@ check: gui
 
 clean:
 	rm -f gui gui.exe dumb fontgen $(OBJS) $(DUMBOBJS)
+	rm -rf w64

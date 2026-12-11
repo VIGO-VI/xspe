@@ -14,6 +14,7 @@
 #include "port.h"
 #include "cmk.h"
 #include "rx.h"
+#include "proc.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -22,7 +23,6 @@
 #include <fnmatch.h>
 #include <glob.h>
 #include <limits.h>
-#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -935,7 +935,7 @@ static int c_prim(Cond *c)
 			if (!strcmp(op, "IS_READABLE"))
 				return *x && access(x, R_OK) == 0;
 			if (!strcmp(op, "IS_ABSOLUTE"))
-				return x[0] == '/';
+				return path_is_abs(x);
 			if (!strcmp(op, "POLICY"))
 				return 1;
 			if (!strcmp(op, "TEST"))
@@ -1373,9 +1373,19 @@ static const char *js_child(const char *s, const char *key)
 
 /* ---- files and processes ---- */
 
+/* an absolute path: from /, or on Windows from a drive (C:/, C:\\) */
+int path_is_abs(const char *p)
+{
+#ifdef _WIN32
+	if (((p[0] | 32) >= 'a' && (p[0] | 32) <= 'z') && p[1] == ':' && (p[2] == '/' || p[2] == '\\'))
+		return 1;
+#endif
+	return p[0] == '/';
+}
+
 static char *path_join(const char *base, const char *p)
 {
-	if (p[0] == '/' || !base || !*base)
+	if (path_is_abs(p) || !base || !*base)
 		return xstrdup(p);
 	Buf b = {0};
 	buf_puts(&b, base);
@@ -1388,7 +1398,7 @@ static char *path_join(const char *base, const char *p)
 /* "." and "x/.." taken out of an absolute path, as CMake does with the path of an included file */
 static void collapse(char *p)
 {
-	if (p[0] != '/')
+	if (!path_is_abs(p))
 		return;
 	char *out = p + 1;
 	const char *s = p + 1;
@@ -1489,84 +1499,49 @@ int run_capture(char *const argv[], const char *dir, char **out, char **err, int
 		*err = xstrdup("");
 	remove(fo);
 	return WEXITSTATUS(dst);
-#endif
-	int po[2] = {-1, -1}, pe[2] = {-1, -1};
-	if ((out && pipe(po)) || (err && pipe(pe)))
-		return -1;
-	fflush(stdout);
-	fflush(stderr);
-	pid_t pid = fork();
-	if (pid < 0)
-		return -1;
-	if (pid == 0) {
-		int nul = open("/dev/null", O_RDWR);
-		dup2(nul, 0);
-		if (out)
-			dup2(po[1], 1);
-		else if (quiet)
-			dup2(nul, 1);
-		if (err)
-			dup2(pe[1], 2);
-		else if (quiet)
-			dup2(nul, 2);
-		if (po[0] >= 0)
-			close(po[0]), close(po[1]);
-		if (pe[0] >= 0)
-			close(pe[0]), close(pe[1]);
-		if (dir && *dir && chdir(dir)) {
-			fprintf(stderr, "%s: %s\n", dir, strerror(errno));
-			_exit(127);
-		}
-		execvp(argv[0], argv);
-		fprintf(stderr, "%s: %s\n", argv[0], strerror(errno));
-		_exit(127);
+#else
+	int fo = -1, fe = -1;
+	char msg[512];
+	Proc pid = proc_start(argv, dir, PROC_SEARCH | (quiet ? PROC_QUIET : 0), out ? &fo : NULL, err ? &fe : NULL, msg,
+			      sizeof msg);
+	if (!pid) {
+		/* not started (Windows: CreateProcess found no program): 127, as POSIX's child that execvp failed in */
+		fprintf(stderr, "%s\n", msg);
+		return 127;
 	}
 	Buf bo = {0}, be = {0};
-	if (po[1] >= 0)
-		close(po[1]);
-	if (pe[1] >= 0)
-		close(pe[1]);
-	struct pollfd fds[2];
-	int open_fds = (po[0] >= 0) + (pe[0] >= 0);
-	while (open_fds) {
-		int n = 0;
-		if (po[0] >= 0)
-			fds[n++] = (struct pollfd){po[0], POLLIN, 0};
-		if (pe[0] >= 0)
-			fds[n++] = (struct pollfd){pe[0], POLLIN, 0};
-		if (poll(fds, (nfds_t)n, -1) < 0) {
-			if (errno == EINTR)
-				continue;
+	while (fo >= 0 || fe >= 0) {
+		int fds[2], n = 0, ready[2];
+		if (fo >= 0)
+			fds[n++] = fo;
+		if (fe >= 0)
+			fds[n++] = fe;
+		if (proc_poll(fds, n, -1, ready) < 0)
 			break;
-		}
-		for (int i = 0; i < n; i++) {
-			if (!(fds[i].revents & (POLLIN | POLLHUP | POLLERR)))
+		for (int k = 0; k < n; k++) {
+			if (!ready[k])
 				continue;
 			char tmp[8192];
-			ssize_t r = read(fds[i].fd, tmp, sizeof tmp);
-			Buf *b = fds[i].fd == po[0] ? &bo : &be;
-			if (r > 0)
+			int r = (int)read(fds[k], tmp, sizeof tmp);
+			Buf *b = fds[k] == fo ? &bo : &be;
+			if (r > 0) {
 				buf_put(b, tmp, (size_t)r);
-			else {
-				close(fds[i].fd);
-				if (fds[i].fd == po[0])
-					po[0] = -1;
+			} else {
+				close(fds[k]);
+				if (fds[k] == fo)
+					fo = -1;
 				else
-					pe[0] = -1;
-				open_fds--;
+					fe = -1;
 			}
 		}
 	}
-	int st;
-	while (waitpid(pid, &st, 0) < 0 && errno == EINTR)
-		;
+	int st = proc_wait(pid);
 	if (out)
 		*out = buf_take(&bo);
 	if (err)
 		*err = buf_take(&be);
-	if (WIFEXITED(st))
-		return WEXITSTATUS(st);
-	return WIFSIGNALED(st) ? 128 + WTERMSIG(st) : -1;
+	return st;
+#endif
 }
 
 /* ---- SHA-512, for file(SHA512) (FIPS 180-4, [FIPS180]) ---- */
@@ -3225,7 +3200,7 @@ static int cm_find(Cmk *m, Strs *a, int kind)
 	char *found = NULL;
 	for (size_t i = 0; i < names.n && !found; i++) {
 		if (kind == 0) {
-			if (names.v[i][0] == '/' && access(names.v[i], X_OK) == 0)
+			if (path_is_abs(names.v[i]) && access(names.v[i], X_OK) == 0)
 				found = xstrdup(names.v[i]);
 			else
 				found = search_dirs(&dirs, names.v[i], "");
@@ -3367,7 +3342,7 @@ static int is_genex(const char *s) { return s[0] == '$' && s[1] == '<'; }
 
 static void push_source(Cmk *m, Target *t, const char *s)
 {
-	if (is_genex(s) || s[0] == '/')
+	if (is_genex(s) || path_is_abs(s))
 		strs_push(&t->srcs, s);
 	else {
 		char *p = path_join(cur_src(m), s);
@@ -3522,7 +3497,7 @@ static void custom_parts(Cmk *m, Strs *a, size_t from, Strs **cmds, size_t *ncmd
 		} else if (mode == CMD)
 			strs_push(&(*cmds)[*ncmds - 1], x);
 		else if (mode == DEP) {
-			char *p = strchr(x, '/') && x[0] != '/' && !is_genex(x) ? path_join(cur_src(m), x) : xstrdup(x);
+			char *p = strchr(x, '/') && !path_is_abs(x) && !is_genex(x) ? path_join(cur_src(m), x) : xstrdup(x);
 			strs_push(deps, p);
 			free(p);
 		} else if (mode == BYP) {
@@ -4193,9 +4168,7 @@ int cmk_main(int argc, char **argv, const char *self)
 			}
 			if (i >= argc)
 				return 0;
-			execvp(argv[i], argv + i);
-			fprintf(stderr, "%s: %s\n", argv[i], strerror(errno));
-			return 127;
+			return proc_exec(argv + i);
 		}
 		if (!strcmp(op, "make_directory")) {
 			for (int i = 3; i < argc; i++)

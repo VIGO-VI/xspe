@@ -23,7 +23,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/select.h>
 #include <sys/time.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -563,7 +562,7 @@ typedef struct {
 	char **kitpaths;
 	char (*kitmach)[64]; /* "machine mode", from the name or the CMakeCache.txt beside it */
 	int nkits, kitsel;
-	pid_t xpid;
+	Proc xpid;
 	int xfd;
 	char *xbuf;
 	size_t xn, xcap;
@@ -623,7 +622,7 @@ typedef struct {
 	Opt *opts;
 	int nopts;
 	char optkey[96], oerr[512];
-	pid_t opid;
+	Proc opid;
 	int ofd;
 	char *obuf;
 	size_t olen, ocap;
@@ -647,7 +646,7 @@ typedef struct {
 	Button b_quit;
 	Button *pressed;
 	char kit[256], status[512];
-	pid_t pid;
+	Proc pid;
 	int fd, npart;
 	char part[16384];
 	FILE *logf;
@@ -1775,7 +1774,7 @@ static void opts_read(App *a)
 	a->olen = 0;
 	a->gpudone = 1;
 	if (!a->nopts && !a->oerr[0])
-		snprintf(a->oerr, sizeof a->oerr, "gui --options gave no options (exit %d)", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+		snprintf(a->oerr, sizeof a->oerr, "gui --options gave no options (exit %d)", st);
 }
 
 static void opts_stop(App *a)
@@ -3017,13 +3016,13 @@ static void build_read(App *a)
 	int st = 0;
 	child_wait(a->pid, &st);
 	a->pid = 0;
-	if (WIFEXITED(st) && WEXITSTATUS(st) == 0)
+	if (st == 0)
 		snprintf(a->status, sizeof a->status, "Made %s/%s", a->out.buf, a->kit);
-	else if (WIFSIGNALED(st))
-		snprintf(a->status, sizeof a->status, "The build was stopped (signal %d)", WTERMSIG(st));
+	else if (st > 128)
+		snprintf(a->status, sizeof a->status, "The build was stopped (signal %d)", st - 128);
 	else
 		snprintf(a->status, sizeof a->status, "The build failed (exit %d): the log says where",
-			 WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+			 st);
 	if (a->logf) {
 		fclose(a->logf);
 		a->logf = NULL;
@@ -3129,11 +3128,11 @@ static void explore_read(App *a)
 	pane_text(&a->xout, a->xn ? a->xbuf : "; (the kit wrote nothing)");
 	for (int i = 0; i < a->xout.n; i++)
 		a->xout.fonts[i] = FONT_R;
-	if (WIFEXITED(st) && WEXITSTATUS(st) == 0)
+	if (st == 0)
 		snprintf(a->status, sizeof a->status, "Translated");
 	else
 		snprintf(a->status, sizeof a->status, "The kit refused the program (exit %d): its words are above",
-			 WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+			 st);
 }
 
 static void app_init(App *a, const char *self, const char *src, const char *machine, const char *mode)
@@ -3690,14 +3689,7 @@ static double now(void)
 	return (double)tv.tv_sec + tv.tv_usec / 1e6;
 }
 
-static int readable(int fd)
-{
-	fd_set r;
-	FD_ZERO(&r);
-	FD_SET(fd, &r);
-	struct timeval tv = {0, 0};
-	return select(fd + 1, &r, NULL, NULL, &tv) > 0;
-}
+static int readable(int fd) { return proc_poll(&fd, 1, 0, NULL) > 0; }
 
 static void graph_drag(App *a, int x, int y)
 {
@@ -3761,8 +3753,10 @@ static int run_window(App *a)
 	a->font8 = plat_font8(p);
 	canvas_size(a, w, h);
 	/* the children (the build, the kits) do not keep the display's connection */
+#ifndef _WIN32 /* Windows: a child inherits only the handles of its pipes (proc.c) */
 	if (plat_fd(p) >= 0)
 		fcntl(plat_fd(p), F_SETFD, FD_CLOEXEC);
+#endif
 	int dirty = 1;
 	double last = now();
 	Ev ev;
@@ -4174,6 +4168,8 @@ int main(int argc, char **argv)
 		a->mx = tipx, a->my = tipy, a->tipon = 1;
 	if (shotp)
 		return shot(a, shotp, logp, w, h, tab, angle, translate, vga, popup);
+#ifdef SIGPIPE
 	signal(SIGPIPE, SIG_IGN);
+#endif
 	return run_window(a);
 }

@@ -18,7 +18,9 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#ifdef __DJGPP__
 #include <sys/wait.h>
+#endif
 #include "spawn.h"
 #include <unistd.h>
 #if defined(__FreeBSD__) || defined(__DragonFly__)
@@ -216,28 +218,26 @@ int kit_list(const char *src, char ***paths)
 static int dos_status;
 #endif
 
-/* the status of the child PID that spawn_piped started, once its output has ended */
-void child_wait(pid_t pid, int *st)
+void child_wait(Proc pid, int *st)
 {
 #ifdef __DJGPP__
 	(void)pid;
-	*st = dos_status;
+	*st = WEXITSTATUS(dos_status);
 #else
-	waitpid(pid, st, 0);
+	*st = proc_wait(pid);
 #endif
 }
 
-/* the child's process group ended (Stop, Quit) */
-void child_kill(pid_t pid)
+void child_kill(Proc pid)
 {
 #ifdef __DJGPP__
 	(void)pid; /* nothing runs beside the GUI on DOS */
 #else
-	kill(-pid, SIGTERM);
+	proc_kill(pid);
 #endif
 }
 
-int spawn_piped(char *const argv[], pid_t *pidp, char *err, size_t errsize)
+int spawn_piped(char *const argv[], Proc *pidp, char *err, size_t errsize)
 {
 #ifdef __DJGPP__
 	/* DOS: no fork(): the command runs to its end now, its output into a file the caller reads as a pipe */
@@ -251,36 +251,11 @@ int spawn_piped(char *const argv[], pid_t *pidp, char *err, size_t errsize)
 	}
 	*pidp = 1;
 	return fd;
+#else
+	int fd = -1;
+	*pidp = proc_start(argv, NULL, PROC_GROUP | PROC_MERGE, &fd, NULL, err, errsize);
+	return *pidp ? fd : -1;
 #endif
-	int p[2];
-	if (pipe(p)) {
-		snprintf(err, errsize, "pipe: %s", strerror(errno));
-		return -1;
-	}
-	pid_t pid = fork();
-	if (pid < 0) {
-		snprintf(err, errsize, "fork: %s", strerror(errno));
-		close(p[0]), close(p[1]);
-		return -1;
-	}
-	if (pid == 0) {
-		setpgid(0, 0);
-		close(p[0]);
-		dup2(p[1], 1);
-		dup2(p[1], 2);
-		if (p[1] > 2)
-			close(p[1]);
-		int nul = open("/dev/null", O_RDONLY);
-		if (nul >= 0)
-			dup2(nul, 0);
-		execv(argv[0], argv);
-		fprintf(stderr, "%s: %s\n", argv[0], strerror(errno));
-		_exit(127);
-	}
-	setpgid(pid, pid);
-	close(p[1]);
-	*pidp = pid;
-	return p[0];
 }
 
 /* ---- without a window ---- */
@@ -303,7 +278,7 @@ int front_build(const char *self, const char *src, const char *machine, const ch
 		default_out(src, machine, mode, outbuf, sizeof outbuf);
 	} else {
 		snprintf(outbuf, sizeof outbuf, "%s", out);
-		if (out[0] != '/') {
+		if (!path_is_abs(out)) {
 			char cwd[PATH_MAX];
 			if (getcwd(cwd, sizeof cwd))
 				snprintf(outbuf, sizeof outbuf, "%s/%s", cwd, out);

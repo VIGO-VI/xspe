@@ -6,6 +6,7 @@
 #ifndef GUI_FRONT_H
 #define GUI_FRONT_H
 
+#include "proc.h"
 #include <stddef.h>
 #include <sys/types.h>
 
@@ -33,11 +34,12 @@ int kit_list(const char *src, char ***paths);
 
 /* a child in its own process group, its stdout and stderr into the pipe it returns (-1: none started, the reason
    in ERR) */
-int spawn_piped(char *const argv[], pid_t *pidp, char *err, size_t errsize);
-/* the status of the child PID that spawn_piped started, once its output has ended */
-void child_wait(pid_t pid, int *st);
-/* the child's process group ended (Stop, Quit) */
-void child_kill(pid_t pid);
+int spawn_piped(char *const argv[], Proc *pidp, char *err, size_t errsize);
+/* the status of the child that spawn_piped started, once its output has ended: its exit code, or 128 + the
+   signal that ended it (PROC_STOPPED: child_kill's), or -1 (proc.h) */
+void child_wait(Proc pid, int *st);
+/* the child's process group (Windows: its job) ended (Stop, Quit) */
+void child_kill(Proc pid);
 
 /* --build or --options without a window: configure and build MACHINE in MODE (NULL: its first) from SRC into
    OUT (NULL: default_out), or print the options in OPTFMT (NULL: build). VKSET: 1 when --vk-limits was given.

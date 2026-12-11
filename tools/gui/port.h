@@ -13,4 +13,8 @@
 #define _XOPEN_SOURCE 700
 #endif
 #endif
+/* Windows: the POSIX names its C library lacks (win/winport.h; win/ is on the include path there) */
+#ifdef _WIN32
+#include "winport.h"
+#endif
 #endif

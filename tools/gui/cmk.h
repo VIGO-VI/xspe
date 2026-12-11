@@ -17,6 +17,8 @@ void strs_push(Strs *s, const char *x);
 void strs_free(Strs *s);
 char *xstrdup(const char *s);
 void *xmalloc(size_t n);
+/* an absolute path: from /, or on Windows from a drive (C:/) */
+int path_is_abs(const char *p);
 void *xrealloc(void *p, size_t n);
 
 /* a custom command: OUTPUT, its COMMANDs (each an argument list), DEPENDS */

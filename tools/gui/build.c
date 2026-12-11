@@ -17,6 +17,7 @@
 #include "build.h"
 #include "cmk.h"
 #include "mach.h"
+#include "proc.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -86,7 +87,12 @@ static int mtime(const char *path, struct timespec *t)
 	struct stat st;
 	if (stat(path, &st))
 		return -1;
+#ifdef _WIN32
+	/* Windows' stat gives whole seconds */
+	t->tv_sec = st.st_mtime, t->tv_nsec = 0;
+#else
 	*t = st.st_mtim;
+#endif
 	return 0;
 }
 
@@ -168,7 +174,7 @@ typedef struct Node {
 	size_t ncmds, next;
 	char **dirs;
 	Strs objs; /* N_LINK, N_GROUP: the objects */
-	pid_t pid;
+	Proc pid;
 	int ran;
 } Node;
 
@@ -565,7 +571,7 @@ static int depfile_newest(const char *path, const char *dir, struct timespec *ne
 			continue;
 		struct timespec m;
 		char full[PATH_MAX * 2];
-		if (tok[0] != '/' && dir && *dir)
+		if (!path_is_abs(tok) && dir && *dir)
 			snprintf(full, sizeof full, "%s/%s", dir, tok);
 		else
 			snprintf(full, sizeof full, "%s", tok);
@@ -678,19 +684,19 @@ static int up_to_date(Graph *g, Node *n)
 
 #ifdef __DJGPP__
 static int dos_status;
-static pid_t dos_pid;
+static Proc dos_pid;
 
-/* the one command spawn() ran, as waitpid(-1) gives a child */
-static pid_t waitpid_dos(pid_t pid, int *st, int flags)
+/* the one command spawn() ran, as proc_wait_any gives a child */
+static Proc wait_any_dos(const Proc *ps, int n, int *st)
 {
-	(void)pid, (void)flags;
-	*st = dos_status;
+	(void)ps, (void)n;
+	*st = WEXITSTATUS(dos_status);
 	return dos_pid;
 }
-#define waitpid waitpid_dos
+#define proc_wait_any wait_any_dos
 #endif
 
-static pid_t spawn(Strs *argv, const char *dir)
+static Proc spawn(Strs *argv, const char *dir)
 {
 	strs_push(argv, "");
 	free(argv->v[argv->n - 1]);
@@ -702,23 +708,12 @@ static pid_t spawn(Strs *argv, const char *dir)
 	argv->n--;
 	return dos_pid = dos_pid % 30000 + 1;
 #endif
-	fflush(stdout);
-	fflush(stderr);
-	pid_t pid = fork();
-	if (pid == 0) {
-		int nul = open("/dev/null", O_RDONLY);
-		if (nul >= 0)
-			dup2(nul, 0);
-		if (dir && *dir && chdir(dir)) {
-			fprintf(stderr, "%s: %s\n", dir, strerror(errno));
-			_exit(127);
-		}
-		execvp(argv->v[0], argv->v);
-		fprintf(stderr, "%s: %s\n", argv->v[0], strerror(errno));
-		_exit(127);
-	}
+	char msg[512];
+	Proc pid = proc_start(argv->v, dir, PROC_SEARCH, NULL, NULL, msg, sizeof msg);
+	if (!pid)
+		printf("error: %s\n", msg);
 	argv->n--;
-	return pid;
+	return pid ? pid : -1;
 }
 
 static int deps_done(Node *n, int *failed)
@@ -796,23 +791,26 @@ static int run_graph(Graph *g, Node *root, int jobs)
 		if (!running)
 			break;
 		int st;
-		pid_t pid = waitpid(-1, &st, 0);
-		if (pid < 0) {
-			if (errno == EINTR)
-				continue;
+		Proc *ps = xmalloc((g->nnodes + 1) * sizeof *ps);
+		int nps = 0;
+		for (size_t i = 0; i < g->nnodes; i++)
+			if (g->nodes[i]->state == S_RUN)
+				ps[nps++] = g->nodes[i]->pid;
+		Proc pid = proc_wait_any(ps, nps, &st);
+		free(ps);
+		if (!pid)
 			break;
-		}
 		for (size_t i = 0; i < g->nnodes; i++) {
 			Node *n = g->nodes[i];
 			if (n->state != S_RUN || n->pid != pid)
 				continue;
 			running--;
-			int ok = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+			int ok = st == 0;
 			if (!ok) {
-				if (WIFEXITED(st))
-					printf("error: the command above failed (exit %d)\n", WEXITSTATUS(st));
+				if (st >= 0 && st <= 128)
+					printf("error: the command above failed (exit %d)\n", st);
 				else
-					printf("error: the command above ended by signal %d\n", WTERMSIG(st));
+					printf("error: the command above ended by signal %d\n", st - 128);
 				n->state = S_FAILED;
 				failed = 1;
 				break;

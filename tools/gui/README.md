@@ -394,6 +394,37 @@ make dos        # gui.exe, with i586-pc-msdosdjgpp-gcc (`make dos DJGPP=...` for
   Translate runs the same way. Stop has nothing to stop, because the
   window waits while a command runs.
 
+## On Windows
+
+`make win` makes `w64/gui.exe` with MinGW-w64's cross compiler (`WINCC`,
+`x86_64-w64-mingw32-gcc` by default). `make win-dumb` makes
+`w64/dumb.exe` when `WINPKG` names a `pkg-config` that finds SDL 3 and
+FreeType for MinGW. Each system has one code path, chosen when the program
+is compiled:
+
+- The children (`proc.c`): POSIX has `fork`, `execv`, pipes, `poll`,
+  `waitpid` and a process group. Windows has `CreateProcess` with
+  anonymous pipes, `PeekNamedPipe` to know that a pipe has bytes (an
+  anonymous pipe has no event to wait on), `WaitForMultipleObjects` for
+  the build's jobs, and a job object, so that Stop ends what the child
+  started too. A stopped child's status is 143 on both (`PROC_STOPPED`).
+- The window (`wwin.c`): a Win32 window. The picture goes to GDI as a
+  32-bit top-down DIB, straight from the canvas, with no copy.
+- The POSIX names that Windows' C library has not (`win/`): `uname`,
+  `fnmatch`, `glob`, `realpath` (with `/` between the names), `setenv`,
+  `sysconf`, and `mkdir` with two arguments. There are no symbolic links.
+- An absolute path is one from `/` or from a drive (`C:/`), in the CMake
+  reader and the build (`path_is_abs`).
+
+Tested under Wine 11 (no Windows machine here): `-P` of `regex.cmake` and
+`relpath.cmake` gives cmake's output; `execute_process` gives a child's
+stdout, stderr, exit code and working folder; a program that is not there
+gives 127; `file(GLOB)` and `file(GLOB_RECURSE)` find files from a drive;
+`--machine-options` reads the fixture. Not tested: the window on Windows,
+and a kit's build there. The build needs a C compiler that the Windows
+side can run (`cc` on the `PATH`, or `CC`), and the tree's CMake files and
+ctil have not been run on Windows.
+
 ## The dumb GUI
 
 `dumb` is a second front end of the kit builder. It is for people who know
@@ -658,6 +689,9 @@ libraries, and custom commands and targets.
 | `icons.c`, `icons.h` | A game's icon from its file name's extension, drawn with rectangles and letters |
 | `plat.h` | What a back end gives the window: the screen, the events, the time |
 | `xwin.c` | The X11 back end |
+| `wwin.c` | The Windows back end: a Win32 window, the picture through GDI |
+| `proc.c`, `proc.h` | The children: one interface, one code path for POSIX and one for Windows |
+| `win/` | The POSIX headers and names that Windows' C library has not (`winport.c`) |
 | `vga.c` | The MS-DOS back end: DJGPP, DPMI, VGA mode 13h, int 33h, int 16h |
 | `spawn.c`, `spawn.h` | MS-DOS's way to run a command: `spawnvp` to its end, its output to a file |
 | `voyager.c`, `voyager.h` | Voyager 1 in 3D, drawn by the CPU |
@@ -670,7 +704,7 @@ libraries, and custom commands and targets.
 | `sexp.c`, `sexp.h` | Lisp read as data, for the Viewer and the ISA tab; the index of the tree's `def...` lines |
 | `lgraph.c`, `lgraph.h` | The graph of a Lisp form: coalescing, kinds, layout, drawing, the legend ([CLHS]) |
 | `isa.c`, `isa.h` | The ISA tab's reading of `src/isa/<isa>`: the definers, the encodings, the contents |
-| `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints; `relpath.cmake` against `relpath.txt`, what cmake 4.5.1 prints for `file(RELATIVE_PATH)`; `mopts.sh` against `mopts.txt`, the options read from the fixture `mopts/src/sys/t1/main.lisp` for three sets of switches; `options/`, the cache entries `cmake -LH` gives for nx, ps3 and n64 (`golden.sh` makes them), compared with `gui --options` |
+| `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints; `relpath.cmake` against `relpath.txt`, what cmake 4.5.1 prints for `file(RELATIVE_PATH)`; `proc.cmake` against `proc.txt`, what cmake prints for `execute_process` (its pipes, its status, a folder); `mopts.sh` against `mopts.txt`, the options read from the fixture `mopts/src/sys/t1/main.lisp` for three sets of switches; `options/`, the cache entries `cmake -LH` gives for nx, ps3 and n64 (`golden.sh` makes them), compared with `gui --options` |
 | `build.c`, `build.h` | The configure, the build graph and its jobs |
 | `modules/` | The CMake modules the build includes (`CheckCCompilerFlag`, `CheckIncludeFile`), written for the reader |
 | `fontgen.c` | Makes `font.h` from the misc-fixed PCF files |

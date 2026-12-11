@@ -1,6 +1,13 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Machines
 
+## Index
+
+* [Machines with code](#machines-with-code)
+* [Skeletons](#skeletons)
+* [The names](#the-names)
+* [Shared work across the skeletons](#shared-work-across-the-skeletons)
+
 Every machine of `src/sys`, and how far it is. A **skeleton** is future planning work: a
 README that says what the machine is, what xspe has for it and where work can start, and a
 `machine.cmake` that stops a build of it and names what is missing (`tests/sys/skeleton.cmake`

@@ -144,6 +144,16 @@
           (+ 1 (* n (if (< p #x800000) 1 word))))
         (if (or (< p #x800000) (and (>= p #x1F801000) (< p #x1F803000))) (+ 1 word) word))))
 
+(defun fetch-run-cycles (a p n)
+  "the cycles each of the N instructions from virtual A, physical P in RAM, costs to fetch and run when that is
+   one value known with no fetch made (FETCH-CYCLES's): 1 through the cache when every fetch hits (the tags then
+   stay as they are), 7 uncached; 0 when a fetch would refill (the caller fetches them one by one)"
+  (declare (type u32 a p n))
+  (cond ((not (< p #x800000)) 0)
+        ((and (< a #xA0000000) (logbitp 11 *cache-ctl*))
+         (if (r3k-icache-hits-p *itag* p n) 1 0))
+        (t 7)))
+
 (defun bus-error ()
   "a bus error on a data access of the CPU"
   (setf (mips-exc *cpu*) +exc-dbe+)

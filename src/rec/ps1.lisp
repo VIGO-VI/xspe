@@ -194,8 +194,8 @@
    them (no fill comes in a run). The step's own record of the last one (its
    fetch's and its loads' cycles, its word) as the step leaves it"
   (declare (type u32 upto))
-  (let ((f 0) (d 0) (a 0) (i 0))
-    (declare (type u32 f d a i))
+  (let ((f 0) (d 0) (a 0) (i 0) (n 0) (c 0))
+    (declare (type u32 f d a i n c))
     (loop
       (when (>= *rec-acc* upto) (return))
       ;; past the block's end: the run went on into the block its cell names
@@ -214,12 +214,25 @@
             (setq *rec-acc* upto)
             (return-from rec-account nil))
           (rec-acc-block (- to 1) *rec-acc-end*)))
-      (setq i (- *rec-acc* *rec-acc-base*)
-            a (wrap 32 (+ *rec-acc-pc* (* 4 i)))
-            f (sys.ps1::fetch-cycles a (logand a #x1FFFFFFF))
-            d (if (logbitp i *rec-acc-loads*) 6 0))
-      (setq sys.ps1::*now* (+ sys.ps1::*now* (if (= sys.ps1::*cpi* 0) (+ f d) sys.ps1::*cpi*)))
-      (setq *rec-acc* (+ *rec-acc* 1)))
+      (setq i (- *rec-acc* *rec-acc-base*) n (- *rec-acc-end* *rec-acc*)
+            c (if (and (= i 0) (>= upto *rec-acc-end*) (= sys.ps1::*cpi* 0))
+                  (sys.ps1::fetch-run-cycles *rec-acc-pc* (logand *rec-acc-pc* #x1FFFFFFF) n)
+                  0))
+      (if (/= c 0)
+          ;; the whole block at once: each fetch costs C and changes no tag (SYS.PS1::FETCH-RUN-CYCLES), each load
+          ;; 6 more; the last instruction's record as the one-by-one way leaves it
+          (setq i (- n 1)
+                a (wrap 32 (+ *rec-acc-pc* (* 4 i)))
+                f c
+                d (if (logbitp i *rec-acc-loads*) 6 0)
+                sys.ps1::*now* (wrap 64 (+ sys.ps1::*now* (* c n) (* 6 (logcount *rec-acc-loads*))))
+                *rec-acc* *rec-acc-end*)
+          (progn
+            (setq a (wrap 32 (+ *rec-acc-pc* (* 4 i)))
+                  f (sys.ps1::fetch-cycles a (logand a #x1FFFFFFF))
+                  d (if (logbitp i *rec-acc-loads*) 6 0))
+            (setq sys.ps1::*now* (wrap 64 (+ sys.ps1::*now* (if (= sys.ps1::*cpi* 0) (+ f d) sys.ps1::*cpi*))))
+            (setq *rec-acc* (+ *rec-acc* 1)))))
     (unless (= f 0)
       (setq sys.ps1::*fetch-cycles* f sys.ps1::*data-cycles* d
             sys.ps1::*fetch-word* (sys.ps1::ram-read32 (logand a #x1FFFFC)))))

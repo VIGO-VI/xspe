@@ -27,6 +27,24 @@
           ((and (= w 0) (= two 1)) (setf (aref tags i) (logior line 3)) 2)
           (t (setf (aref tags i) (logior line (logand #xF (ash #xF w)))) (- 4 w)))))
 
+;; The fetches of a run of words that all hit change no tag (R3K-ICACHE-FETCH's first case), so a run's cost is known
+;; from the tags alone, with no fetch made: a recompiler charges a block so (src/rec/ps1.lisp, REC-ACCOUNT)
+(defun r3k-icache-hits-p (tags p n)
+  "do the fetches of the N words from physical address P (aligned) all hit, the tags TAGS as they are?"
+  (declare (type (simple-array (unsigned-byte 32) (256)) tags) (type u32 p n))
+  (let ((q p) (left n))
+    (declare (type u32 q left))
+    (loop
+      (when (= left 0) (return t))
+      ;; the words of the run in q's line: from q's word to the line's end, or fewer
+      (let* ((w (logand (ash q -2) 3)) (k (min left (- 4 w)))
+             (want (logand (ash (- (ash 1 k) 1) w) #xF))
+             (e (aref tags (logand (ash q -4) #xFF))))
+        (declare (type u32 w k want e))
+        (unless (and (= (logand e #xFFFFFFF0) (logand q #xFFFFFFF0)) (= (logand e want) want))
+          (return nil))
+        (setq q (wrap 32 (+ q (* 4 k))) left (- left k))))))
+
 (defun r3k-icache-invalidate (tags p)
   "a store with SR.IsC to physical address P: its line's words no longer valid"
   (declare (type (simple-array (unsigned-byte 32) (256)) tags) (type u32 p))

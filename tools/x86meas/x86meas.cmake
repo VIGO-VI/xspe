@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# tools/x86meas's steps (README.md), for the target x86meas and the test x86meas:
+#   cmake -DCTIL=ctil -DCC=cc "-DINPUT=core and x86 files, joined with |" -DBASE=znver4 -DNAME=znver5 "-DDOC=..."
+#         -DWORK=dir -DOUT=file.lisp [-DCPU=N] [-DRUNS=3] -P x86meas.cmake
+# The description writes the C (gen), the compiler builds it with harness.c, it runs RUNS times on one
+# thread (CPU N with -DCPU), and the description writes the model from the results (model).
+if(NOT DEFINED RUNS)
+    set(RUNS 3)
+endif()
+set(dir ${CMAKE_CURRENT_LIST_DIR})
+string(REPLACE "|" ";" INPUT "${INPUT}")
+file(MAKE_DIRECTORY ${WORK})
+string(REPLACE ";" "\n" lines "${INPUT};${dir}/x86meas.lisp")
+file(WRITE ${WORK}/files.rsp "${lines}\n")
+macro(step)
+    execute_process(COMMAND ${ARGN} RESULT_VARIABLE r)
+    if(NOT r EQUAL 0)
+        message(FATAL_ERROR "x86meas: ${ARGN}: ${r}")
+    endif()
+endmacro()
+step(${CTIL} --set x86meas=gen --set x86meas-base=${BASE} --set x86meas-out=${WORK}/bench.c --eval @${WORK}/files.rsp)
+step(${CC} -O2 -std=c99 -Wall -Wextra -I${dir} -o ${WORK}/harness ${WORK}/bench.c ${dir}/harness.c)
+set(args)
+if(DEFINED CPU AND NOT CPU STREQUAL "")
+    set(args --cpu ${CPU})
+endif()
+file(WRITE ${WORK}/results.lisp "")
+foreach(i RANGE 1 ${RUNS})
+    execute_process(COMMAND ${WORK}/harness ${args} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE r)
+    if(NOT r EQUAL 0)
+        message(FATAL_ERROR "x86meas: the run failed (${r}): ${err}")
+    endif()
+    file(APPEND ${WORK}/results.lisp "${out}")
+    message(STATUS "${err}")
+endforeach()
+step(${CTIL} --set x86meas=model --set x86meas-base=${BASE} --set x86meas-in=${WORK}/results.lisp
+     --set x86meas-name=${NAME} --set "x86meas-doc=${DOC}" --set x86meas-out=${OUT} --eval @${WORK}/files.rsp)
+# -DCHECK=ON: load the model written, as a build would, and say its rows
+if(CHECK)
+    file(WRITE ${WORK}/check.lisp "(in-package :isa.x86)\n(format t \"x86meas: model ~A loads, ~D classes~%\" '${NAME} (length (core:cost-model-classes '${NAME})))\n")
+    string(REPLACE ";" "\n" lines "${INPUT};${OUT};${WORK}/check.lisp")
+    file(WRITE ${WORK}/check.rsp "${lines}\n")
+    step(${CTIL} --eval @${WORK}/check.rsp)
+endif()

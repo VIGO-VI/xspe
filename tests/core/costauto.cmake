@@ -7,7 +7,7 @@ include(${SRC}/cmake/costauto.cmake)
 set(failed "")
 foreach(c "skylake;skl" "coffeelake;skl" "cascadelake;skx" "sapphirerapids;glc" "alderlake;glc"
           "raptorlake;rpl" "znver1;znver1" "znver2;znver2" "znver3;znver3" "znver4;znver4"
-          "znver5;znver4" "x86-64;generic" "haswell;generic" "icelake-client;generic"
+          "znver5;znver5" "x86-64;generic" "haswell;generic" "icelake-client;generic"
           "bdver4;generic" "btver2;generic" ";generic")
     list(GET c 0 march)
     list(GET c 1 want)

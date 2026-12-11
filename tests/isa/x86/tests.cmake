@@ -48,6 +48,34 @@ if(XSPE_REGEN AND TARGET costgen)
             -P ${x86_t}/costgen.cmake)
 endif()
 
+# tools/x86meas on this machine's CPU (an x86-64 Linux host only): the forms of each class from the
+# description, timed in one run on one thread, and a model of them that loads. The figures are this
+# machine's, so the test checks that every form runs and the model loads, not the figures. The target
+# x86meas writes src/isa/x86/cost/${XSPE_X86MEAS_NAME}.lisp the same way (tools/x86meas/README.md).
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(amd64|AMD64|x86_64)$" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # the files joined with |: a ; would split the argument
+    string(REPLACE ";" "|" x86meas_input "${XSPE_CORE};${XSPE_X86}")
+    set(x86meas_args -DCTIL=$<TARGET_FILE:ctil> -DCC=${CMAKE_C_COMPILER} -DINPUT=${x86meas_input})
+    add_test(NAME x86meas
+        COMMAND ${CMAKE_COMMAND} ${x86meas_args} -DBASE=znver4 -DNAME=x86meastest "-DDOC=the test x86meas"
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/x86meas -DOUT=${CMAKE_CURRENT_BINARY_DIR}/x86meas/x86meastest.lisp
+            -DRUNS=1 -DCHECK=ON -P ${PROJECT_SOURCE_DIR}/tools/x86meas/x86meas.cmake)
+    set_tests_properties(x86meas PROPERTIES TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "forms, 0 refused.*rows measured.*model X86MEASTEST loads, [0-9]+ classes")
+    set(XSPE_X86MEAS_BASE znver4 CACHE STRING "tools/x86meas: the model whose rows the measured one starts from")
+    set(XSPE_X86MEAS_NAME "" CACHE STRING "tools/x86meas: the model the target x86meas writes (znver5)")
+    set(XSPE_X86MEAS_DOC "" CACHE STRING "tools/x86meas: the model's :doc")
+    set(XSPE_X86MEAS_CPU "" CACHE STRING "tools/x86meas: the CPU the target's runs are pinned to")
+    if(XSPE_X86MEAS_NAME)
+        add_custom_target(x86meas
+            COMMAND ${CMAKE_COMMAND} ${x86meas_args} -DBASE=${XSPE_X86MEAS_BASE} -DNAME=${XSPE_X86MEAS_NAME}
+                "-DDOC=${XSPE_X86MEAS_DOC}" -DCPU=${XSPE_X86MEAS_CPU} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/x86meas-run
+                -DOUT=${PROJECT_SOURCE_DIR}/src/isa/x86/cost/${XSPE_X86MEAS_NAME}.lisp
+                -P ${PROJECT_SOURCE_DIR}/tools/x86meas/x86meas.cmake
+            COMMENT "Measuring ${XSPE_X86MEAS_NAME} on this CPU (tools/x86meas)")
+    endif()
+endif()
+
 # The float forms against this machine's CPU (an x86-64 host only): fpdiff.c
 # runs each through its C intrinsic on random operands under a random MXCSR
 # (rounding control, DAZ, FTZ) and writes the results and MXCSR after;

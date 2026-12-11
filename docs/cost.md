@@ -16,7 +16,7 @@ class on one machine. The build loads one model per host ISA:
 
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
-| `XSPE_COST_CPU` | `auto` | `znver1`..`znver4`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4`; `generic` | `src/isa/x86/cost/<model>.lisp`; `src/core/cost/generic.lisp` |
+| `XSPE_COST_CPU` | `auto` | `znver1`..`znver5`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4`; `generic` | `src/isa/x86/cost/<model>.lisp`; `src/core/cost/generic.lisp` |
 | `XSPE_COST_GPU` | `auto` | `gp108`, `gp107`, `sm75`, `ga104`, `ad102`, `raven`, `renoir`, `vangogh`, `navi22`, `g715`, `m5`; `generic`; `vkdesk`, `vkmobile`, `applegpu` | `src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp`; `src/isa/spirv/cost/generic.lisp`; `src/isa/spirv/cost/generic/<name>.lisp` |
 
 A build model ([build-models.md](build-models.md)) sets both defaults: `auto` for a native CPU or GPU, the level's
@@ -39,6 +39,7 @@ The choice is a build-time constant: nothing tests the model at run time
 | Model | Machine | Data |
 |---|---|---|
 | `znver4` | AMD Zen 4 | ucas: AMD's Zen 4 Software Optimization Guide and uops.info |
+| `znver5` | AMD Zen 5 (Ryzen 9 9950X3D) | `tools/x86meas`: the latency and the reciprocal throughput of 88 of Zen 4's 183 rows measured on the core, from the description's own encodings; the uops, the ports and the rest Zen 4's |
 | `znver1`..`znver3` | Zen+ (Ryzen 5 3550H), Zen 2 (Ryzen 5 3600, Steam Deck), Zen 3 (Ryzen 7 5825U) | ucas: Zen 4's rows plus about ten latencies measured per core; the rest estimates |
 | `skl`, `skx`, `glc`, `rpl` | Intel Skylake client, Skylake-X, Golden Cove, Raptor Lake | ucas: uops.info, Agner Fog, Intel's optimization manual, measured on an i5-9400 |
 | `x86v2`..`x86v4` | the x86-64-v2/v3/v4 levels | ucas: per class the worst of the cores that implement the level |
@@ -78,7 +79,7 @@ resolves to (clang's `-target-cpu` in `-###`, gcc's `-march=` in `-Q
 | `skylake-avx512`, `cascadelake`, `cooperlake` | `skx` |
 | `alderlake`, `sapphirerapids`, `emeraldrapids`, `goldencove` | `glc` |
 | `raptorlake`, `meteorlake` | `rpl` |
-| `znver1` .. `znver4` | the same; `znver5` and later: `znver4` |
+| `znver1` .. `znver5` | the same; `znver6` and later: `znver5` |
 | anything else (Haswell, Ice Lake, Bulldozer, an unknown name, none) | `generic` |
 
 Configuring prints the CPU, the core and the model (`-- Build CPU:

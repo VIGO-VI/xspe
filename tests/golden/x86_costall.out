@@ -9,4 +9,5 @@ znver1: 251 1003 9011 251 501 504 505; lacks 495 priced forms
 znver2: 251 1003 9041 251 501 504 505; lacks 495 priced forms
 znver3: 251 1003 9006 251 501 503 504; lacks 495 priced forms
 znver4: 251 1003 9014 251 501 503 504; lacks 0 priced forms
+znver5: 191 333 9014 252 252 503 504; lacks 0 priced forms
 [exit 0]

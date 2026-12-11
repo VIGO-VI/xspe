@@ -86,7 +86,11 @@
               ((or (= best ppu-thread-max) (sched-runs-before i best)) (setq best i)))))
     (if (= best ppu-thread-max) last best)))
 
-(defun os-pick () (sched-pick))
+(defun os-pick ()
+  "SCHED-PICK for the machinery: lv2's threads are its first PPU-THREAD-MAX slots, and its none is THREAD-MAX"
+  (let ((s (sched-pick)))
+    (declare (type (unsigned-byte 32) s))
+    (if (< s ppu-thread-max) s thread-max)))
 
 (defun ppu-timebase ()
   "the PPU's time base (mftb): on the deterministic scheduler, its virtual

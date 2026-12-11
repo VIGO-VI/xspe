@@ -38,7 +38,7 @@
 
 ;;; ---- the table ------------------------------------------------------------------------
 
-(defconstant ppu-thread-max 64)           ; the machinery's THREAD-MAX
+(defconstant ppu-thread-max 64)           ; lv2's threads: the first slots of the machinery's THREAD-MAX
 (defconstant ppu-thread-id-base #x01000000)
 (defconstant ppu-prio-min 0)              ; highest priority a user thread may have
 (defconstant ppu-prio-max 3071)           ; lowest

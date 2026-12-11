@@ -8,9 +8,21 @@ bin=$1; shift
 out=${1:-results/$(date +%Y-%m-%d)}; [ $# -gt 0 ] && shift
 mkdir -p "$out"
 
-# the first AMD card whose clocks amdgpu shows
+# the AMD card whose clocks amdgpu shows (above)
+# the card of --device DDDD:BB:DD.F, else the first AMD card: a machine with an iGPU and a dGPU samples the one
+# measured
+pci=
+prev=
+for a in "$@"; do
+    [ "$prev" = --device ] && case $a in ????:??:??.?) pci=$a ;; esac
+    prev=$a
+done
+
 amd_card() {
     for d in /sys/class/drm/card[0-9]*/device; do
+        if [ -n "$pci" ] && [ "$(basename "$(readlink -f "$d")")" != "$pci" ]; then
+            continue
+        fi
         if [ -r "$d/vendor" ] && [ "$(cat "$d/vendor")" = 0x1002 ] && [ -r "$d/pp_dpm_sclk" ]; then
             echo "$d"
             return 0

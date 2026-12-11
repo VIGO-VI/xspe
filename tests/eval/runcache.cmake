@@ -2,7 +2,7 @@
 # eval_runcache: ctil's run cache (ctil --cache, tools/ctil/src/runcache.c). A run with a cache gives what the
 # run without one gives, byte for byte, when it is kept and when it is taken (--eval's streams, --emit's
 # file); a run that is taken evaluates nothing; the same bytes in another folder, and the ctil of another
-# tree (ctil_moved), take it; a changed byte, another file name, another option, an environment value read
+# tree (ctil_moved), take it; a changed byte, another file name, another option, a setting read (--set)
 # (in a worker too, or by ctil's own C), a file opened or probed that reads another way do not, and each is
 # kept beside the other; STOKE's Vulkan device is listed for a run that asks it. A run that fails or that writes a file is not kept and says why; a result that differs from the
 # one kept for the same inputs, a result cut short and a folder that is none are errors that name their
@@ -28,7 +28,7 @@ file(WRITE ${OUT}/there/changed.lisp "(format t \"out ~D~%\" (* 6 8))
 (%cache-write \"${OUT}/ran.txt\" \"ran\")
 ")
 file(WRITE ${OUT}/quiet.lisp "(format t \"quiet~%\")\n(%cache-write \"${OUT}/ran.txt\" \"ran\")\n")
-file(WRITE ${OUT}/env.lisp "(format t \"probe ~A~%\" (%getenv \"XSPE_RUNCACHE_PROBE\"))\n(%cache-write \"${OUT}/ran.txt\" \"ran\")\n")
+file(WRITE ${OUT}/env.lisp "(format t \"probe ~A~%\" (%setting \"probe\"))\n(%cache-write \"${OUT}/ran.txt\" \"ran\")\n")
 file(WRITE ${OUT}/open.lisp "(let ((s (%open \"${OUT}/data.txt\" nil nil))) (format t \"~A~%\" (read-line s)) (close s))
 (%cache-write \"${OUT}/ran.txt\" \"ran\")\n")
 file(WRITE ${OUT}/probe.lisp "(format t \"~:[missing~;there~]~%\" (probe-file \"${OUT}/probed.txt\"))
@@ -41,7 +41,7 @@ file(WRITE ${OUT}/big.lisp "(format t \"~A~%\" (make-string 700000 :initial-elem
 file(WRITE ${OUT}/big2.lisp "(format t \"~A~%\" (make-string 700000 :initial-element #\\b))\n")
 file(WRITE ${OUT}/big3.lisp "(format t \"~A~%\" (make-string 700000 :initial-element #\\c))\n")
 file(WRITE ${OUT}/workers.lisp "(in-package :core)
-(format t \"~S~%\" (worker-map (lambda (i) (list i (%getenv \"XSPE_RUNCACHE_PROBE\"))) '(1 2 3 4)))
+(format t \"~S~%\" (worker-map (lambda (i) (list i (%setting \"probe\"))) '(1 2 3 4)))
 (%cache-write \"${OUT}/ran.txt\" \"ran\")\n")
 file(WRITE ${OUT}/emit.lisp "(in-package :core)
 (defvar *a* (make-array 4 :element-type '(unsigned-byte 32) :initial-element 0))
@@ -74,15 +74,15 @@ function(split_err err run_var said_var why_var)
     set(${why_var} "${why}" PARENT_SCOPE)
 endfunction()
 
-# run(name ENV NAME=VALUE... ARGS ctil's arguments...): <name>_out, <name>_err (the run's own), <name>_rc,
+# run(name OPTS ctil's options... ARGS ctil's arguments...): <name>_out, <name>_err (the run's own), <name>_rc,
 # <name>_said, <name>_why, <name>_ran (whether it evaluated: ran.txt)
 function(run name)
-    cmake_parse_arguments(PARSE_ARGV 1 r "" "CTIL" "ENV;ARGS")
+    cmake_parse_arguments(PARSE_ARGV 1 r "" "CTIL" "OPTS;ARGS")
     if(NOT r_CTIL)
         set(r_CTIL ${CTIL})
     endif()
     file(REMOVE ${OUT}/ran.txt)
-    execute_process(COMMAND ${CMAKE_COMMAND} -E env XSPE_RUNCACHE_UNUSED=1 ${r_ENV} ${r_CTIL} ${r_ARGS}
+    execute_process(COMMAND ${r_CTIL} ${r_OPTS} ${r_ARGS}
         OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
     split_err("${err}" err said why)
     if(EXISTS ${OUT}/ran.txt)
@@ -164,27 +164,27 @@ endif()
 message("the same file given twice: KEPT")
 
 # ---- what the Lisp read besides ----
-run(x ENV XSPE_RUNCACHE_PROBE=x ARGS --eval ${OUT}/env.lisp)
-run(y ENV XSPE_RUNCACHE_PROBE=y ARGS --eval ${OUT}/env.lisp)
-run(r ENV XSPE_RUNCACHE_PROBE=x ARGS --eval --cache ${C} ${OUT}/env.lisp)
-check("an environment value read, x" r KEPT YES x)
-run(r ENV XSPE_RUNCACHE_PROBE=y ARGS --eval --cache ${C} ${OUT}/env.lisp)
+run(x OPTS --set probe=x ARGS --eval ${OUT}/env.lisp)
+run(y OPTS --set probe=y ARGS --eval ${OUT}/env.lisp)
+run(r OPTS --set probe=x ARGS --eval --cache ${C} ${OUT}/env.lisp)
+check("a setting read, x" r KEPT YES x)
+run(r OPTS --set probe=y ARGS --eval --cache ${C} ${OUT}/env.lisp)
 check("... then y" r KEPT YES y)
-run(r ENV XSPE_RUNCACHE_PROBE=x ARGS --eval --cache ${C} ${OUT}/env.lisp)
+run(r OPTS --set probe=x ARGS --eval --cache ${C} ${OUT}/env.lisp)
 check("... x again (both runs kept under the one key)" r TAKEN NO x)
-run(r ENV XSPE_RUNCACHE_PROBE=y ARGS --eval --cache ${C} ${OUT}/env.lisp)
+run(r OPTS --set probe=y ARGS --eval --cache ${C} ${OUT}/env.lisp)
 check("... y again" r TAKEN NO y)
-run(r ENV XSPE_RUNCACHE_PROBE=y ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
-check("an environment value not read, another value" r TAKEN NO quiet)
-run(r ENV CTIL_WORKERS=3 ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
-check("CTIL_WORKERS, another value" r TAKEN NO quiet)
-# the environment values ctil's own C reads are in the key: a run that prints each collection is another run
-run(stats ENV CTIL_GC_STATS=1 ARGS --eval ${OUT}/quiet.lisp)
-run(r ENV CTIL_GC_STATS=1 ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
-check("CTIL_GC_STATS set" r KEPT YES stats)
-run(stress ENV CTIL_GC_STRESS=300 ARGS --eval ${OUT}/quiet.lisp)
-run(r ENV CTIL_GC_STRESS=300 ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
-check("CTIL_GC_STRESS set" r KEPT YES stress)
+run(r OPTS --set probe=y ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
+check("a setting not read, another value" r TAKEN NO quiet)
+run(r OPTS --workers 3 ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
+check("--workers, another value" r TAKEN NO quiet)
+# the options of ctil's own C that a run's output shows are in the key: a run that prints each collection is another run
+run(stats OPTS --gc-stats ARGS --eval ${OUT}/quiet.lisp)
+run(r OPTS --gc-stats ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
+check("--gc-stats given" r KEPT YES stats)
+run(stress OPTS --gc-stress 300 ARGS --eval ${OUT}/quiet.lisp)
+run(r OPTS --gc-stress 300 ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
+check("--gc-stress given" r KEPT YES stress)
 run(r ARGS --eval --cache ${C} ${OUT}/quiet.lisp)
 check("neither set again" r TAKEN NO quiet)
 
@@ -213,17 +213,17 @@ if(there_out STREQUAL missing_out)
     message(FATAL_ERROR "the probe gives '${there_out}' with and without its file")
 endif()
 
-# an environment value that only the workers read
-run(wx ENV XSPE_RUNCACHE_PROBE=x CTIL_WORKERS=2 ARGS --eval ${CORE} ${OUT}/workers.lisp)
-run(wy ENV XSPE_RUNCACHE_PROBE=y CTIL_WORKERS=2 ARGS --eval ${CORE} ${OUT}/workers.lisp)
+# a setting that only the workers read
+run(wx OPTS --set probe=x --workers 2 ARGS --eval ${CORE} ${OUT}/workers.lisp)
+run(wy OPTS --set probe=y --workers 2 ARGS --eval ${CORE} ${OUT}/workers.lisp)
 if(NOT wx_rc EQUAL 0 OR wx_out STREQUAL wy_out)
     message(FATAL_ERROR "the workers' run: exit ${wx_rc}, stdout '${wx_out}' with x, '${wy_out}' with y, stderr '${wx_err}'")
 endif()
-run(r ENV XSPE_RUNCACHE_PROBE=x CTIL_WORKERS=2 ARGS --eval --cache ${C} ${CORE} ${OUT}/workers.lisp)
-check("an environment value read in the workers, x" r KEPT YES wx)
-run(r ENV XSPE_RUNCACHE_PROBE=y CTIL_WORKERS=2 ARGS --eval --cache ${C} ${CORE} ${OUT}/workers.lisp)
+run(r OPTS --set probe=x --workers 2 ARGS --eval --cache ${C} ${CORE} ${OUT}/workers.lisp)
+check("a setting read in the workers, x" r KEPT YES wx)
+run(r OPTS --set probe=y --workers 2 ARGS --eval --cache ${C} ${CORE} ${OUT}/workers.lisp)
 check("... then y" r KEPT YES wy)
-run(r ENV XSPE_RUNCACHE_PROBE=x CTIL_WORKERS=4 ARGS --eval --cache ${C} ${CORE} ${OUT}/workers.lisp)
+run(r OPTS --set probe=x --workers 4 ARGS --eval --cache ${C} ${CORE} ${OUT}/workers.lisp)
 check("... x again, in 4 workers" r TAKEN NO wx)
 
 # ---- --emit: the file ----

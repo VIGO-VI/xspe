@@ -58,7 +58,7 @@ endforeach()
 if(XSPE_REGEN AND TARGET maligen)
     # kmd.lisp's panthor, panfrost and drm.h structs, numbers and constants against Mesa's headers, on this host's OS
     add_test(NAME mali_kmd_layout
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} -DDRMINC=${XSPE_MESA_DIR}/include/drm-uapi
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/mali_kmd_layout.rsp ${XSPE_CC_ARG} -DDRMINC=${XSPE_MESA_DIR}/include/drm-uapi
             "-DINPUT=${XSPE_CORE};${XSPE_MALI_G615};${mali_t}/kmdlayout.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mali_kmd_layout -P ${mali_t}/kmdlayout.cmake)
     add_test(NAME mali_regen

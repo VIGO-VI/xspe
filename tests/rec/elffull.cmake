@@ -2,6 +2,10 @@
 # src/rec/elfout.lisp past a room (tests/rec/elffull.lisp, lowered to C and run): exactly the one line EXPECTED on
 # stderr, nothing on stdout, and exit status 2; a writer that said it once a byte, or wrote an object, fails.
 # cmake -DCTIL=... -DPREFIX=... -DCC=... -DRT=... -DOUT=dir "-DINPUT=a.lisp;..." -DEXPECTED=f.out -P elffull.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../goldcmp.cmake)
 file(MAKE_DIRECTORY ${OUT})

@@ -5,6 +5,10 @@
 #       [-DSRC=<source tree>] [-DBIN=<build tree>] [-DACCEPT=ON] -P golden.cmake
 # MODE is split as a shell command line ("--emit <file>.c" for lowering
 # rejections); INPUT is a CMake list.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/rsp.cmake)
 separate_arguments(mode_args UNIX_COMMAND "${MODE}")

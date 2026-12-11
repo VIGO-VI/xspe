@@ -5,6 +5,10 @@
 # limit, its summary saying the watchdog fired; one that shows frames, or
 # --watchdog 0, never; --help names the option with its default.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -P watchdog.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --emit ${OUT}/watchdog.c -R unix,vulkan ${ctil_prefix} ${INPUT}

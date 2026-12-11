@@ -4,6 +4,10 @@
 #   cmake -DSRC=<source tree> -DBIN=<scratch folder> -DCTIL=<ctil> -DCC=<c compiler>
 #         -DGEN=<generator> "-DCORE=<XSPE_CORE>" -P tests/ctrrepro.cmake
 cmake_minimum_required(VERSION 3.28)
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(REMOVE_RECURSE ${BIN})
 file(MAKE_DIRECTORY ${BIN}/src/tools/ctrfont)
 file(COPY_FILE ${SRC}/tools/ctrfont/ctrfont.c ${BIN}/src/tools/ctrfont/ctrfont.c)

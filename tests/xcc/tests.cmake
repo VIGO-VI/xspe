@@ -307,7 +307,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             VERBATIM)
         list(APPEND cc_images ${cc_ctil_exe})
         add_test(NAME xcc_stage3
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/xcc_stage3.rsp -DKIT=$<TARGET_FILE:${XSPE_PREFIX}>
                 -DEXE=${cc_ctil_exe} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/stage3
                 "-DINPUT=${XSPE_CORE};${XSPE_CBC};${PROJECT_SOURCE_DIR}/tests/isa/cbc/prog.lisp" -P ${cc_t}/stage3.cmake)
         set_tests_properties(xcc_stage3 PROPERTIES TIMEOUT 1800)
@@ -372,7 +372,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             add_test(NAME xcc_ctil_workkill
                 COMMAND sh ${PROJECT_SOURCE_DIR}/tests/core/workkill.sh ${cc_ctil_aot} ${XSPE_CORE}
                     ${PROJECT_SOURCE_DIR}/tests/core/workkill.lisp)
-            set_tests_properties(xcc_ctil_workkill PROPERTIES ENVIRONMENT CTIL_WORKERS=3 TIMEOUT 120)
+            set_tests_properties(xcc_ctil_workkill PROPERTIES TIMEOUT 120)
         endif()
     endif()
     add_custom_target(xcc_run_images ALL DEPENDS ${cc_images})

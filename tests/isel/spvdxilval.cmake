@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Translate SPIR-V -> DXIL with ctil, compare byte for byte against golden .dxo,
 # and validate with dxc -dumpbin and dxil.dll IDxcValidator when present.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY ${OUT})
 file(WRITE ${OUT}/out-ctil.lisp "(setf (symbol-value (quote isel::*spvdxil-out*)) \"${OUT}/spvdxil-ctil.dxo\")\n")
 file(REMOVE ${OUT}/spvdxil-ctil.dxo)

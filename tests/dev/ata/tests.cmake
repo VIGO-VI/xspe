@@ -24,10 +24,10 @@ string(SUBSTRING "${xspe_ata_text}" 0 21480 xspe_ata_iso)
 file(WRITE ${xspe_ata_dir}/disk.img "${xspe_ata_disk}")
 file(WRITE ${xspe_ata_dir}/dvd.iso "${xspe_ata_iso}")
 add_test(NAME lower_dev_ata
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_dev_ata.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
         "-DINPUT=${XSPE_CORE};${XSPE_LIB};${xspe_ata_files};${CMAKE_CURRENT_LIST_DIR}/ata.lisp"
         "-DARGS=${xspe_ata_dir}/disk.img;${xspe_ata_dir}/dvd.iso"
         -DNAME=dev_ata -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_dev_ata.out ${xspe_golden_args}
-        -P ${xspe_tests}/lowcmp.cmake)
+        ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_dev_ata PROPERTIES LABELS golden)

@@ -175,11 +175,11 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         ${hz_out}/kpaths.lisp ${hz_t}/kernprog.lisp ${hz_t}/kernel.lisp)
     set_tests_properties(horizon_kernel PROPERTIES FIXTURES_REQUIRED horizon_fix)
     add_test(NAME lower_horizon_kernel_host
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_horizon_kernel_host.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_BINARY_DIR}/tests/lower
             "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/tests/sched/hostmode.lisp;${XSPE_LIB};${XSPE_A64_EL0};${hz_area_svc};${hz_kernel};${hz_out}/kpaths.lisp;${hz_t}/kernprog.lisp;${hz_t}/kernhost.lisp"
             -DNAME=horizon_kernel_host -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_horizon_kernel_host.out ${xspe_golden_args}
-            -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+            ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(lower_horizon_kernel_host PROPERTIES LABELS golden TIMEOUT 300 FIXTURES_REQUIRED horizon_fix)
     # A64's atomics (FEAT_LSE, src/isa/a64/lse.lisp) from four threads of lse.s, on the same kernel: in the
     # deterministic mode (evaluated), and in the host mode (lowered, a host thread for each guest thread, the
@@ -189,11 +189,11 @@ if(XSPE_LLVM_MC AND XSPE_LD_LLD)
         ${hz_out}/kpaths.lisp ${hz_t}/lsekern.lisp ${hz_t}/lserun.lisp)
     set_tests_properties(a64_lse_kernel PROPERTIES FIXTURES_REQUIRED horizon_fix)
     add_test(NAME a64_lse_host
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/a64_lse_host.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_BINARY_DIR}/tests/lower
             "-DINPUT=${XSPE_CORE};${PROJECT_SOURCE_DIR}/tests/sched/hostmode.lisp;${XSPE_LIB};${XSPE_A64_A78C};${hz_area_svc};${hz_kernel};${hz_out}/kpaths.lisp;${hz_t}/lsekern.lisp;${hz_t}/lsehost.lisp"
             -DNAME=a64_lse_host -DEXPECTED=${XSPE_GOLDEN_DIR}/a64_lse_host.out ${xspe_golden_args}
-            -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+            ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(a64_lse_host PROPERTIES LABELS golden TIMEOUT 300 FIXTURES_REQUIRED horizon_fix)
     # IPC from A64 code (src/sys/horizon/ipc): ipc.s's main thread opens sm
     # through svcConnectToNamedPort and sends requests to sm and set
@@ -264,7 +264,7 @@ set(XSPE_LISP ${XSPE_LISP_SAVED})
 # the IPC declarations as an outside tool collects them (tools/ipclist) against ctil's table of them
 find_program(XSPE_PYTHON3 python3)
 add_test(NAME horizon_ipclist
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPYTHON=${XSPE_PYTHON3}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/horizon_ipclist.rsp -DPYTHON=${XSPE_PYTHON3}
         -DIPCLIST=${PROJECT_SOURCE_DIR}/tools/ipclist/ipclist.py -DDIR=${PROJECT_SOURCE_DIR}/src/sys/horizon
         "-DINPUT=${XSPE_CORE};${XSPE_LIB};${XSPE_A64_EL0};${hz_area_svc};${hz_kernel_ipc};${hz_t}/ipclist.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${hz_t}/ipclist.cmake)

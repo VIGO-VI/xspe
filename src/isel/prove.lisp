@@ -1743,8 +1743,8 @@
 
   (defun prove-report (title rows)
     "ROWS: ((name status microseconds) ...); prints the counts (times only
-     with KIT_PROVE_TIMES set: golden files stay stable)"
-    (let ((times (%getenv-safe "KIT_PROVE_TIMES")) (*print-pretty* nil))
+     with ctil's --set prove-times=1: golden files stay stable)"
+    (let ((times (%setting-safe "prove-times")) (*print-pretty* nil))
       (dolist (r rows)
         (format t "~(~A~): ~(~A~)~@[ ~A~]~@[, ~A~]~@[, by the exact cases: ~{~A~^, ~}~]~@[ ~Dus~]~%" (first r) (car (second r))
                 (and (member (car (second r)) '(:refuted :unsupported :unknown)) (second (second r))
@@ -1767,8 +1767,9 @@
               (count :unknown rows :key #'caadr) (count :unsupported rows :key #'caadr)
               (and times (round (reduce #'+ (mapcar #'third rows)) 1000)))))
 
-  (defun %getenv-safe (name)
-    #+ctil (%getenv name)
+  (defun %setting-safe (name)
+    "ctil's --set NAME=VALUE, or nil (ECL has no settings)"
+    #+ctil (%setting name)
     #-ctil (declare (ignore name))
     #-ctil nil)
 

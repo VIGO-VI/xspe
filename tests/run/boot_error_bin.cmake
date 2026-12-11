@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Lower and run a minimal machine binary whose machine-boot returns fmt-e-io (-1),
 # checking that missing/unreadable IMAGE prints both the image name and the reason.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 if(WIN32)

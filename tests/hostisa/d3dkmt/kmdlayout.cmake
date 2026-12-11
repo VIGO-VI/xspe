@@ -2,6 +2,10 @@
 # Checks src/hostisa/d3dkmt/{wddm,nv}.lisp structs and constants against [NVDRIVER-WIN] wddm.rs and,
 # when installed on Windows, Windows SDK <d3dkmthk.h>.
 # cmake -DCTIL=... -DCC=... "-DINPUT=..." -DOUT=dir -P kmdlayout.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --eval ${INPUT} OUTPUT_FILE ${OUT}/kmdlayout.c ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)

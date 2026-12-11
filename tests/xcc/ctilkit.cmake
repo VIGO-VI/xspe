@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# ctil built by xcc (#967) lowers this tree's machine (ARGS, the kit.c command's own, with XSPE_SEARCH_CACHE=SEARCH and
-# CTIL_WORKERS=WORKERS) to OUT/kit.c, which must be KITC, the build's kit.c that the build's ctil wrote, byte for byte;
+# ctil built by xcc (#967) lowers this tree's machine (ARGS, the kit.c command's own, with --set search-cache=SEARCH and
+# --workers WORKERS) to OUT/kit.c, which must be KITC, the build's kit.c that the build's ctil wrote, byte for byte;
 # on a difference the sizes and the first lines that differ are said. It runs twice with a run cache of its own
 # (OUT/cache, emptied first): the first run lowers and keeps the run, the second gives it back from the cache, and
 # both must be KITC.
 # cmake -DCTIL=... -DKITC=... -DOUT=dir -DSEARCH=dir -DWORKERS=n "-DARGS=..." -P ctilkit.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(REMOVE_RECURSE ${OUT}/cache)
 file(MAKE_DIRECTORY ${OUT}/cache)
-set(ENV{XSPE_SEARCH_CACHE} "${SEARCH}")
-set(ENV{CTIL_WORKERS} "${WORKERS}")
+set(opts --workers ${WORKERS})
+if(SEARCH)
+    list(APPEND opts --set search-cache=${SEARCH})
+endif()
 foreach(run lowered cached)
     file(REMOVE ${OUT}/kit.c)
-    execute_process(COMMAND ${CTIL} --emit ${OUT}/kit.c --cache ${OUT}/cache ${ARGS}
+    execute_process(COMMAND ${CTIL} ${opts} --emit ${OUT}/kit.c --cache ${OUT}/cache ${ARGS}
         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "ctil by xcc (${run} run) ended with ${rc}:\n${out}${err}")

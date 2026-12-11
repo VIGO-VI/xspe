@@ -1,4 +1,4 @@
-;;;; workers.lisp - the SPU's plans searched in 4 workers (CTIL_WORKERS=4) and in ctil alone.
+;;;; workers.lisp - the SPU's plans searched in 4 workers (ctil --workers 4) and in ctil alone.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; GUEST-SEARCH gives each instruction to a worker (WORKER-MAP,

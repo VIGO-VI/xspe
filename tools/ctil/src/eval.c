@@ -2003,9 +2003,14 @@ L eval_null_env(L form)
 
 /* LOAD binds *PACKAGE*: an IN-PACKAGE stays within its file. Forms are read
  * one at a time, so IN-PACKAGE affects how the rest of the file reads. */
+/* ctil --time: each file's own time (without the files it loads) on stderr (ctil_time_*, builtin.c) */
+static uint64_t load_nested_us; /* the time of the files the current file loaded */
+
 void load_file(const char *path)
 {
 	L pk = intern("*PACKAGE*"), saved = SYM_VALUE(pk);
+	uint64_t t0 = ctil_time_on ? ctil_now_us() : 0, outer_nested = load_nested_us;
+	load_nested_us = 0;
 	FILE *f = fopen(path, "rb");
 	char *buf;
 	long sz;
@@ -2040,6 +2045,11 @@ void load_file(const char *path)
 	}
 	free(buf);
 	SYM_VALUE(pk) = saved;
+	if (ctil_time_on) {
+		uint64_t all = ctil_now_us() - t0;
+		ctil_time_note("load", path, all - load_nested_us);
+		load_nested_us = outer_nested + all;
+	}
 }
 
 static L specop(const char *name)

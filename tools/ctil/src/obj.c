@@ -95,7 +95,6 @@ void gc_pre_fn(void (*fn)(void))
 }
 static L *mark_stack;
 static size_t mark_sp, mark_cap;
-static int gc_stats = -1;
 static unsigned long gc_count;
 
 /* the lowest set bit's index and the set bits of a word: the compiler's instruction where it has one */
@@ -559,9 +558,7 @@ static void gc_collect_inner(void)
 	}
 	live_after_gc = live_count();
 	gc_count++;
-	if (gc_stats < 0)
-		gc_stats = getenv("CTIL_GC_STATS") != NULL;
-	if (gc_stats) {
+	if (ctil_opt.gc_stats) {
 		fprintf(stderr, "ctil: gc %lu: %zu made since the last, %zu live; in use at the collection:", gc_count,
 			ctil_made, live_after_gc);
 		for (k = 0; k < K_NKINDS; k++)
@@ -595,7 +592,6 @@ L gc_cut(L keep)
 	return keep;
 }
 
-static long gc_stress = -1; /* CTIL_GC_STRESS=N: collect every N allocations */
 
 /* a slot of kind K's container, all its fields 0 but its objects ABSENT */
 static void box_full(const box *b)
@@ -641,12 +637,8 @@ L obj_new(int kind)
 {
 	uint32_t i;
 	L o;
-	if (gc_stress < 0) {
-		const char *e = getenv("CTIL_GC_STRESS");
-		gc_stress = e ? atol(e) : 0;
-	}
-	/* the stress test collects at the allocation itself, a stricter place than a call's return */
-	if (gc_stress > 0 && gc_enabled && ctil_made >= (size_t)gc_stress)
+	/* --gc-stress N collects at the allocation itself, a stricter place than a call's return */
+	if (ctil_opt.gc_stress > 0 && gc_enabled && ctil_made >= (size_t)ctil_opt.gc_stress)
 		gc_collect();
 	i = slot_new(kind);
 	if (++ctil_made >= CTIL_PHASE_OBJECTS)

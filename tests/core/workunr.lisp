@@ -1,4 +1,4 @@
-;;;; workunr.lisp - a result of WORKER-MAP that does not read back (CTIL_WORKERS=3).
+;;;; workunr.lisp - a result of WORKER-MAP that does not read back (ctil --workers 3).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A result comes back to ctil as a printed form. A struct prints a form

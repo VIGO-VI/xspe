@@ -1,4 +1,4 @@
-;;;; workerr.lisp - a worker of WORKER-MAP that fails (CTIL_WORKERS=3).
+;;;; workerr.lisp - a worker of WORKER-MAP that fails (ctil --workers 3).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The error stops the map. It names the work, the item and the worker's

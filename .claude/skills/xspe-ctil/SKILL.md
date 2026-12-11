@@ -18,7 +18,7 @@ description to get past it. The description must stay readable, and it must load
 | a refusal from `--emit` (`... at run time needs ...`) | the lower | `lower.c` |
 | the C does not compile, or has a warning | the lower, or a resolute | `lower.c`, `tools/ctil/resolute/` |
 | the C runs and differs from `--eval`, or traps | the lower, or `ctilrt.h` | `lower.c`, `tools/ctil/resolute/common/ctilrt.h` |
-| a crash of ctil itself | the GC or a root | `obj.c`, `CTIL_GC_STRESS=N` |
+| a crash of ctil itself | the GC or a root | `obj.c`, `ctil --gc-stress N` |
 
 First decide if the Lisp is in the static subset. A closure as a value, `flet`, `labels`, a special binding,
 multiple values, `catch` and `unwind-protect` are not available at run time (`docs/ctil.md`, "Not yet"). For these,
@@ -40,7 +40,7 @@ ecl --norc -q --load case.lisp --eval '(ext:quit 0)'   # the reference: ctil mus
 - Find the ctil binary with `find build -name ctil -type f` if the path differs.
 - A lowered case needs an entry: `(define-entry main "main" () ...)`, and `#-ctil (main)` at the end for ECL.
 - A case that needs core loads `src/core/*.lisp` first, in the order of `src/files.cmake`.
-- `CTIL_GC_STRESS=1` makes a GC bug show at once. `CTIL_GC_STATS=1` prints each collection.
+- `ctil --gc-stress 1` makes a GC bug show at once. `ctil --gc-stats` prints each collection.
 - `-DCTIL_UNCHECKED` on the C compile removes the overflow checks. Use it only to find out if a trap is a check.
 
 ## 3. Fix ctil

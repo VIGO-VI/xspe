@@ -7,6 +7,10 @@
 # timeout signals the program, then its process group) are one request: the
 # run stops from its loop, as with one.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -P stop.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --emit ${OUT}/stop.c -R unix,vulkan ${ctil_prefix} ${INPUT}

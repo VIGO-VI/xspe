@@ -4,6 +4,10 @@
 # (tools/ipclist/ipclist.py --hle) reads the same forms without Lisp. A form ctil refuses fails here, with its
 # file and line; each line of the collector must be in ctil's table.
 # cmake -DCTIL=... -DPYTHON=... -DIPCLIST=... -DDIR=a;b "-DINPUT=a.lisp;..." -DOUT=<folder> -P hookdecl.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 execute_process(COMMAND ${CTIL} --eval ${INPUT} OUTPUT_VARIABLE lisp ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil refused a declaration (${rc}): ${err}")

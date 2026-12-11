@@ -7,7 +7,7 @@ Back to [docs/todo.md](../todo.md).
 ## ctil
 
 Data-oriented rework of ctil (branch `ctil-dod`, stopped after its first commit, `_setjmp`). Measured on
-fbsd-srv, the ps3 cell hle kit's `kit.c` step with `CTIL_WORKERS=1` and `XSPE_CTIL_CACHE=OFF`: before, 677 s
+fbsd-srv, the ps3 cell hle kit's `kit.c` step with `ctil --workers 1` and `XSPE_CTIL_CACHE=OFF`: before, 677 s
 cold (empty search cache: 584 user, 92 sys) and 84.3 s warm, 1.36 GB peak RSS; after `_setjmp`, 574 s cold
 (0.6 sys) and 78.5 s warm, `kit.c` byte-identical both times. Profile (pmcstat, cold): `eval` 28 % self,
 the setjmp's sigprocmask ~13 %, `hash_obj` + `equal` 9 % (EQUAL tables keyed on deep forms), the macro

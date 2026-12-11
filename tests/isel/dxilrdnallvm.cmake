@@ -4,6 +4,10 @@
 # reads otherwise (another register, another operand, an instruction it does not know) fails.
 # cmake -DCTIL=... -DLLVM_MC=... -DMCPU=gfx1030 -DINPUT="a.lisp;b.lisp" -DOUT=<dir> -DEXPECTED=f.out
 #       [-DSRC=...] [-DBIN=...] [-DACCEPT=ON] -P dxilrdnallvm.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../goldcmp.cmake)
 if(NOT LLVM_MC)
     message(STATUS "SKIP: no llvm-mc")

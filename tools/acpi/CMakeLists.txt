@@ -10,8 +10,7 @@ set(acpi_tool_lisp ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/lib/package.lisp ${PRO
     ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${XSPE_ACPI} ${CMAKE_CURRENT_SOURCE_DIR}/args.lisp)
 foreach(t acpidis acpiasm acpichk)
     add_custom_command(OUTPUT ${acpi_gen}/${t}.c
-        COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS}
-            $<TARGET_FILE:ctil> --emit ${acpi_gen}/${t}.c ${xspe_ctil_cache_args} --prefix ${XSPE_PREFIX}
+        COMMAND $<TARGET_FILE:ctil> --workers ${XSPE_CTIL_WORKERS} --emit ${acpi_gen}/${t}.c ${xspe_ctil_cache_args} --prefix ${XSPE_PREFIX}
             ${acpi_tool_lisp} ${CMAKE_CURRENT_SOURCE_DIR}/${t}.lisp
         DEPENDS ctil ${acpi_tool_lisp} ${CMAKE_CURRENT_SOURCE_DIR}/${t}.lisp
             ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp

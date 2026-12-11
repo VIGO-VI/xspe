@@ -12,7 +12,7 @@ xspe_eval_test(x86_semall ${XSPE_CORE} ${XSPE_X86} ${x86_t}/semall.lisp)
 xspe_lower_test(x86 ${XSPE_CORE} ${XSPE_X86} ${x86_t}/lower.lisp)
 # ... and given a register its form cannot encode, lowered and run: said as encrefuse's, the run stopped
 add_test(NAME x86_encrefuse_lower
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/x86_encrefuse_lower.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/encrefuse
         "-DINPUT=${XSPE_CORE};${XSPE_X86};${x86_t}/encrefusel.lisp" -P ${x86_t}/encrefuse.cmake)
 # forms whose temporaries are wider than 64 bits, lowered and run (lowerwide.lisp)

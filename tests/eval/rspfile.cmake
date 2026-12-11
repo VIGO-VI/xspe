@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # @response-file expansion in ctil (tools/ctil/src/main.c): quoting with spaces, Windows backslashes,
 # UTF-8 BOM, nested @files, --read / --eval / --emit / --cache, >32KB expanded command lines with
-# CTIL_WORKERS=2, and refused malformed response files.
+# --workers 2, and refused malformed response files.
 cmake_minimum_required(VERSION 3.28)
 foreach(v CTIL CORE OUT)
     if(NOT DEFINED ${v})
@@ -87,7 +87,7 @@ if(NOT rc1 EQUAL 0 OR NOT rc2 EQUAL 0 OR NOT out1_n STREQUAL "${expect_eval}" OR
     message(FATAL_ERROR "--cache @eval.rsp failed: rc=(${rc1},${rc2}) err1='${err1}' err2='${err2}'")
 endif()
 
-# 5. >32KB expanded command line (>40KB) with CTIL_WORKERS=2 + core::worker-map
+# 5. >32KB expanded command line (>40KB) with --workers 2 + core::worker-map
 set(pad_dir "${OUT}/pad_0123456789abcdef_0123456789abcdef_0123456789abcdef_0123456789abcdef")
 file(MAKE_DIRECTORY "${pad_dir}")
 file(WRITE "${pad_dir}/noop_item_file_name_for_rsp_limit_check.lisp" ";; noop\n")
@@ -107,11 +107,11 @@ file(SIZE "${OUT}/big.rsp" big_sz)
 if(big_sz LESS 35000)
     message(FATAL_ERROR "big.rsp unexpectedly small: ${big_sz} bytes")
 endif()
-execute_process(COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=2 "${CTIL}" "@${OUT}/big.rsp"
+execute_process(COMMAND "${CTIL}" --workers 2 "@${OUT}/big.rsp"
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 string(REPLACE "\r\n" "\n" out_n "${out}")
 if(NOT rc EQUAL 0 OR NOT out_n STREQUAL "w:(4 9 16 25)\n")
-    message(FATAL_ERROR ">32KB @big.rsp with CTIL_WORKERS=2 failed (sz=${big_sz}, rc=${rc}, err='${err}', out='${out_n}')")
+    message(FATAL_ERROR ">32KB @big.rsp with --workers 2 failed (sz=${big_sz}, rc=${rc}, err='${err}', out='${out_n}')")
 endif()
 
 # 6. Refused response files

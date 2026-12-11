@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Configure-time bans.h matching and OpSRem fallback verification.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 foreach(v CTIL SRC OUT LISP SPEC API PREFIX VKDEVICE BANS)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "bans.cmake: -D${v}=... is required")

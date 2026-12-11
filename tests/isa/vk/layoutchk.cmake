@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Verify that tests/isa/vk/layout.lisp guards extension structs cleanly while still
 # failing on a real struct size mismatch and when zero checks run.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --eval ${INPUT}
     OUTPUT_FILE ${OUT}/layout.c ERROR_VARIABLE err RESULT_VARIABLE rc)

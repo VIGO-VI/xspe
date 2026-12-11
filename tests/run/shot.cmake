@@ -6,6 +6,10 @@
 # named. The binary is the watchdog test's machine (watchdog.lisp), built
 # without SDL3.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -P shot.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --emit ${OUT}/shot.c -R ${host_res},vulkan ${ctil_prefix} ${INPUT}

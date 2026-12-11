@@ -22,10 +22,10 @@ string(REPEAT "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" 1
 string(SUBSTRING "${xspe_nvme_text}" 0 65536 xspe_nvme_disk)
 file(WRITE ${xspe_nvme_dir}/disk.img "${xspe_nvme_disk}")
 add_test(NAME lower_dev_nvme
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_dev_nvme.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
         "-DINPUT=${XSPE_CORE};${XSPE_LIB};${xspe_nvme_files};${CMAKE_CURRENT_LIST_DIR}/nvme.lisp"
         "-DARGS=${xspe_nvme_dir}/disk.img"
         -DNAME=dev_nvme -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_dev_nvme.out ${xspe_golden_args}
-        -P ${xspe_tests}/lowcmp.cmake)
+        ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_dev_nvme PROPERTIES LABELS golden)

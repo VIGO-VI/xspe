@@ -8,8 +8,8 @@
 # that builds it. A tree whose hash finds a finished folder uses it and builds neither; one that finds none builds as
 # without the cache and then publishes what it installed. A change to any of those inputs is another folder, so a
 # stale build is never picked up, and folders of older inputs are only left behind. Without XSPE_DEPS_CACHE, each tree
-# builds its own. The environment's XSPE_DEPS_CACHE is the default, as CI sets it.
-set(XSPE_DEPS_CACHE "$ENV{XSPE_DEPS_CACHE}" CACHE PATH
+# builds its own. CI gives it as -DXSPE_DEPS_CACHE=...: no environment variable is read.
+set(XSPE_DEPS_CACHE "" CACHE PATH
     "Folder where FFmpeg, once built, is kept for every build tree to reuse")
 
 # The system's C headers as <compiler> reads them with the flags after it: a toolchain update that changes them changes

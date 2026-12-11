@@ -4,7 +4,7 @@
 # (cmake/isplans.cmake). A run is named by the digest of ctil, of its options and of the bytes of the files it
 # was started with, and kept with what it read besides: a build that would read the same takes the bytes
 # and runs nothing. A change to any input is another name, run whole.
-#   (empty)        the environment variable XSPE_CTIL_CACHE when it is set, else <build>/ctil-cache:
+#   (empty)        <build>/ctil-cache:
 #                  each tree keeps its own (a branch switched back, a change taken back)
 #   /an/abs/path   a folder that trees share: a new tree of sources another tree has built takes its runs
 #                  (the trees' ctil binaries the same but for where their sources are: the same sources,
@@ -14,8 +14,8 @@
 # keeps a result removes the ones taken or kept longest ago.
 # ctil copies a run's streams through a process of its own (or threads on Windows): a host with neither
 # keeps none.
-set(XSPE_CTIL_CACHE "$ENV{XSPE_CTIL_CACHE}" CACHE STRING
-    "the folder of ctil's run cache (empty: the environment's XSPE_CTIL_CACHE, else <build>/ctil-cache; OFF: none)")
+set(XSPE_CTIL_CACHE "" CACHE STRING
+    "the folder of ctil's run cache (empty: <build>/ctil-cache; OFF: none)")
 set(XSPE_CTIL_CACHE_MAX 1024 CACHE STRING "the most ctil's run cache may take, in MiB (0: no limit)")
 if(NOT XSPE_CTIL_CACHE_MAX MATCHES "^[0-9]+$")
     message(FATAL_ERROR "XSPE_CTIL_CACHE_MAX=${XSPE_CTIL_CACHE_MAX} is not a count of MiB from 0 (0: no limit)")
@@ -34,7 +34,7 @@ elseif(IS_ABSOLUTE "${XSPE_CTIL_CACHE}")
     set(xspe_ctil_cache ${XSPE_CTIL_CACHE})
 else()
     message(FATAL_ERROR "XSPE_CTIL_CACHE=${XSPE_CTIL_CACHE} is neither an absolute path nor OFF "
-        "(empty takes the environment's XSPE_CTIL_CACHE, else ${CMAKE_BINARY_DIR}/ctil-cache)")
+        "(empty: ${CMAKE_BINARY_DIR}/ctil-cache)")
 endif()
 # ctil's arguments, and cmake/isplans.cmake's
 if(xspe_ctil_cache)

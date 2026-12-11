@@ -41,7 +41,7 @@
                   (incf found)
                   (when (eq r :proved) (incf proved))
                   (format t "~(~A~) [~D] ~(~A~)~@[ ~Dms~]~%" (insn-name insn) (first v) r
-                          (and (%getenv-safe "KIT_PROVE_TIMES") (round us 1000)))
+                          (and (%setting-safe "prove-times") (round us 1000)))
                   (dolist (w (third v))
                     (format t "  ~S:~{ ~S~}~%" (car w) (or (plan-ssa (cdr w)) (list (cdr w)))))))
               (finish-output))))

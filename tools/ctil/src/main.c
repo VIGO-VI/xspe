@@ -23,6 +23,14 @@
  *                                    FILE (single/double quotes kept, @FILE
  *                                    may nest up to 8 levels)
  *
+ * Options of every mode, before it or after it (take_options; ctil reads no environment variable):
+ *   --workers N        the most worker processes of a WORKER-MAP (1, the default: none)
+ *   --set NAME=VALUE   a setting the Lisp reads with (%SETTING "NAME"); part of a kept run's key
+ *   --time             each file's and the lowering's wall time on stderr when ctil ends
+ *   --gc-stats         each collection on stderr;  --gc-stress N  a collection every N allocations
+ *   --independent P    the plans an independent loop may have: serial, workers, lanes or all (default)
+ *   --indep-debug      each independent loop's checks;  --plan-debug  each one's facts and plan
+ *
  * --cache DIR: a run with the same inputs as one DIR keeps takes its output from there and evaluates
  * nothing; another is kept there when it ends well (runcache.c). --cache-max MIB: the most DIR's results
  * may take (0, the default: no limit).
@@ -44,7 +52,9 @@ static void usage(void)
 	      "       ctil --eval [--cache DIR [--cache-max MIB]] [-P PRELUDE] FILE...\n"
 	      "       ctil --emit OUT.c [--cache DIR [--cache-max MIB]] [-P PRELUDE] [-R RESOLUTES] [--prefix NAME]\n"
 	      "                         [--engine ENGINE] FILE...\n"
-	      "       @FILE reads whitespace-separated arguments from FILE (quotes kept)\n",
+	      "       @FILE reads whitespace-separated arguments from FILE (quotes kept)\n"
+	      "  options of every mode: --workers N, --set NAME=VALUE, --time, --gc-stats, --gc-stress N,\n"
+	      "                         --independent serial|workers|lanes|all, --indep-debug, --plan-debug\n",
 	      stderr);
 	exit(2);
 }
@@ -257,6 +267,79 @@ static void load_started_with(const char *path)
 	load_file(path);
 }
 
+struct ctil_opts ctil_opt = {1, 0, 0, NULL, 0, 0, 0, {0}, {0}, {0}};
+
+const char *ctil_setting(const char *name)
+{
+	int k;
+	for (k = 0; k < ctil_opt.nsets; k++)
+		if (strlen(name) == ctil_opt.set_name_len[k] && !strncmp(ctil_opt.set_name[k], name, ctil_opt.set_name_len[k]))
+			return ctil_opt.set_value[k];
+	return NULL;
+}
+
+static long opt_count(const char *opt, const char *a, long lo, long hi)
+{
+	char *end;
+	long n = strtol(a, &end, 10);
+	if (!*a || *end || n < lo || n > hi) {
+		fprintf(stderr, "ctil: %s %s is not a count from %ld to %ld\n", opt, a, lo, hi);
+		exit(2);
+	}
+	return n;
+}
+
+/* the options of every mode (ctil_opt), taken out of ARGV wherever they are, before the mode or after it
+ * (a response file of the build's options comes first: ctil @ctil.rsp --eval ...); the rest stay in their
+ * order. A later --set of a name replaces the earlier */
+static void take_options(int *argc, char **argv)
+{
+	int i, o = 1;
+	for (i = 1; i < *argc; i++) {
+		const char *a = argv[i], *v = i + 1 < *argc ? argv[i + 1] : NULL;
+		if (!strcmp(a, "--time"))
+			ctil_time_on = 1;
+		else if (!strcmp(a, "--gc-stats"))
+			ctil_opt.gc_stats = 1;
+		else if (!strcmp(a, "--indep-debug"))
+			ctil_opt.indep_debug = 1;
+		else if (!strcmp(a, "--plan-debug"))
+			ctil_opt.plan_debug = 1;
+		else if (v && !strcmp(a, "--workers"))
+			ctil_opt.workers = opt_count(a, v, 1, 256), i++;
+		else if (v && !strcmp(a, "--gc-stress"))
+			ctil_opt.gc_stress = opt_count(a, v, 0, 0x7FFFFFFFL), i++;
+		else if (v && !strcmp(a, "--independent")) {
+			if (strcmp(v, "serial") && strcmp(v, "workers") && strcmp(v, "lanes") && strcmp(v, "all")) {
+				fprintf(stderr, "ctil: --independent %s is not one of serial, workers, lanes, all\n", v);
+				exit(2);
+			}
+			ctil_opt.independent = v, i++;
+		} else if (v && !strcmp(a, "--set")) {
+			const char *eq = strchr(v, '=');
+			int k;
+			if (!eq || eq == v) {
+				fprintf(stderr, "ctil: --set %s is not NAME=VALUE\n", v);
+				exit(2);
+			}
+			for (k = 0; k < ctil_opt.nsets; k++)
+				if (ctil_opt.set_name_len[k] == (size_t)(eq - v) && !strncmp(ctil_opt.set_name[k], v, (size_t)(eq - v)))
+					break;
+			if (k == CTIL_SETS_MAX) {
+				fprintf(stderr, "ctil: more than %d --set\n", CTIL_SETS_MAX);
+				exit(2);
+			}
+			ctil_opt.set_name[k] = v, ctil_opt.set_name_len[k] = (size_t)(eq - v), ctil_opt.set_value[k] = eq + 1;
+			if (k == ctil_opt.nsets)
+				ctil_opt.nsets++;
+			i++;
+		} else
+			argv[o++] = argv[i];
+	}
+	argv[o] = NULL;
+	*argc = o;
+}
+
 int main(int argc, char **argv)
 {
 	int i;
@@ -264,8 +347,11 @@ int main(int argc, char **argv)
 	if (argc < 2)
 		usage();
 	ctil_argv0 = argv[0];
-	worker_boot(argc, argv);
+	worker_boot(&argc, argv);
 	expand_rsp(&argc, &argv);
+	if (argc < 2)
+		usage();
+	take_options(&argc, argv);
 	if (argc < 2)
 		usage();
 	gc_init(&top);
@@ -384,13 +470,20 @@ int main(int argc, char **argv)
 			fprintf(stderr, "ctil: cannot write %s\n", outp);
 			return 1;
 		}
-		lower_program(out, res, engine);
+		{
+			uint64_t t0 = ctil_time_on ? ctil_now_us() : 0;
+			lower_program(out, res, engine);
+			if (ctil_time_on)
+				ctil_time_note("lower", outp, ctil_now_us() - t0);
+		}
 		if (fclose(out) != 0) {
 			fprintf(stderr, "ctil: cannot write %s\n", outp);
 			return 1;
 		}
 		if (!worker_is_child())
 			runcache_keep();
+		if (!worker_is_child())
+			ctil_time_report();
 		return 0;
 	}
 	usage();

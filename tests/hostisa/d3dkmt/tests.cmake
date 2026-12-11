@@ -2,11 +2,11 @@
 set(d3dkmt_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(d3dkmt_kmd ${XSPE_CORE} ${XSPE_HOSTISA_D3DKMT_NV} ${d3dkmt_t}/kmd.lisp)
 add_test(NAME d3dkmt_kmd_layout
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/d3dkmt_kmd_layout.rsp ${XSPE_CC_ARG}
         "-DINPUT=${XSPE_CORE};${XSPE_HOSTISA_D3DKMT_NV};${d3dkmt_t}/kmdlayout.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/d3dkmt_kmd_layout -P ${d3dkmt_t}/kmdlayout.cmake)
 add_test(NAME d3dkmt_nv_probe
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/d3dkmt_nv_probe.rsp ${XSPE_CC_ARG} -DPREFIX=${XSPE_PREFIX}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
         "-DINPUT=${XSPE_CORE};${XSPE_HOSTISA_D3DKMT_NV};${d3dkmt_t}/probe.lisp"
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/d3dkmt_nv_probe -P ${d3dkmt_t}/probe.cmake)

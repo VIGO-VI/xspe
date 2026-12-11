@@ -7,21 +7,25 @@
 #   cmake -DCTIL=ctil "-DINPUT=files..." -DSCRIPT=cmake/isplans.lisp -DOUT=<file> [-DWORKERS=n]
 #       [-DCACHE=<folder> [-DCACHE_MAX=<MiB>]] -P isplans.cmake
 #
-# WORKERS: the worker processes of the search (CTIL_WORKERS, docs/ctil.md).
+# WORKERS: the worker processes of the search (ctil --workers, docs/ctil.md).
 # CACHE: ctil's run cache (cmake/ctilcache.cmake): a run that read the same before gives the file, and
 # nothing is searched; ctil says on stderr which it was.
 cmake_minimum_required(VERSION 3.28)
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 foreach(v CTIL INPUT SCRIPT OUT)
     if(NOT DEFINED ${v})
         message(FATAL_ERROR "isplans.cmake: -D${v}=... is required")
     endif()
 endforeach()
-if(DEFINED WORKERS)
-    set(ENV{CTIL_WORKERS} ${WORKERS})
-endif()
 set(cache)
+if(DEFINED WORKERS)
+    set(cache --workers ${WORKERS})
+endif()
 if(DEFINED CACHE)
-    set(cache --cache ${CACHE})
+    list(APPEND cache --cache ${CACHE})
     if(DEFINED CACHE_MAX)
         list(APPEND cache --cache-max ${CACHE_MAX})
     endif()

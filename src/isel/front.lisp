@@ -933,7 +933,7 @@
   (defun search-cache-file (what)
     "the file of WHAT's search in the build's search cache, after what ctil read so far; nil when the
      build keeps none (XSPE_SEARCH_CACHE=OFF)"
-    (let ((dir (%getenv "XSPE_SEARCH_CACHE")))
+    (let ((dir (%setting "search-cache")))
       (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest what)))))
 
   (defun search-cache-text (plans)

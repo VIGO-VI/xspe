@@ -4,6 +4,10 @@
 # an absolute relocation), and what the driver prints is compared with EXPECTED.
 # cmake -DCTIL=... -DPREFIX=... -DCC=... -DRT=... -DOUT=dir "-DINPUT=a.lisp;..." -DDRIVER=elfdrv.c
 #       -DEXPECTED=f.out -P elfout.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../goldcmp.cmake)
 file(MAKE_DIRECTORY ${OUT})

@@ -627,10 +627,10 @@
 
   (defun ppu-i386-tilings ()
     "PPU-I386-SEARCH's result, from the build's file when there is one; without the instructions the
-     environment's KIT_PPU_I386_SKIP names (lower case, spaces between: a bisect of the recompiled
-     instructions; remove kit.c first, ninja does not see the environment)"
+     setting ppu-i386-skip names (ctil's --set ppu-i386-skip=..., lower case, spaces between: a bisect
+     of the recompiled instructions)"
     (let ((ts (or *ppu-i386-tilings* (pair-search "PPU -> i386" #'ppu-i386-search)))
-          (skip (%getenv-safe "KIT_PPU_I386_SKIP")))
+          (skip (%setting-safe "ppu-i386-skip")))
       (if (and skip (> (length skip) 0))
           (remove-if (lambda (e) (search (concatenate 'string " " (string-downcase (symbol-name (car e))) " ")
                                          (concatenate 'string " " skip " ")))

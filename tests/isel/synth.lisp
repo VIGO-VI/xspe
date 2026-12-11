@@ -46,7 +46,7 @@
 (print-ppu-synth '(isa.ppc::cntlzw isa.ppc::mulhwu isa.ppc::adde isa.ppc::addze isa.ppc::subfe
                    isa.ppc::mulhd isa.ppc::mulhdu))
 
-;; 3. What has no value on the samples is not synthesised (KIT_SYNTH_TRACE
+;; 3. What has no value on the samples is not synthesised (the setting synth-trace,
 ;;    says why): a test, t or nil; a quotient, which has none where the
 ;;    divisor is 0 (the guest tests it first); state no leaf stands for
 ;;    (mffs reads the FPSCR through the CPU). divw and mffs end with no

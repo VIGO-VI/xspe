@@ -33,10 +33,10 @@ xspe_eval_test(a64_ldst ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/ldst.lisp)
 ctil_golden(a64_ldst_cas --eval ${XSPE_GOLDEN_DIR}/a64_ldst.out
     ${XSPE_CORE} ${xspe_tests}/core/casmode.lisp ${XSPE_A64_A78C} ${a64_t}/ldst.lisp)
 add_test(NAME lower_a64_cas
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_a64_cas.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
         "-DINPUT=${XSPE_CORE};${xspe_tests}/core/casmode.lisp;${XSPE_A64_EL0};${a64_t}/prog.lisp"
-        -DNAME=a64_cas -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
+        -DNAME=a64_cas -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_a64_cas PROPERTIES LABELS golden)
 # the atomics (FEAT_LSE, src/isa/a64/lse.lisp): a64_sem's cases again as host atomics (the a64-cas switch,
 # core's RMW-MEM), with the same results; a program of them evaluated, lowered with the plain read and write,
@@ -46,10 +46,10 @@ ctil_golden(a64_sem_cas --eval ${XSPE_GOLDEN_DIR}/a64_sem.out
 xspe_eval_test(a64_lseprog ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/lseprog.lisp ${a64_t}/run.lisp)
 xspe_lower_test(a64lse ${XSPE_CORE} ${XSPE_A64_A78C} ${a64_t}/lseprog.lisp)
 add_test(NAME lower_a64lse_cas
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_a64lse_cas.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
         "-DINPUT=${XSPE_CORE};${xspe_tests}/core/casmode.lisp;${XSPE_A64_A78C};${a64_t}/lseprog.lisp"
-        -DNAME=a64lse_cas -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64lse.out ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
+        -DNAME=a64lse_cas -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64lse.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_a64lse_cas PROPERTIES LABELS golden)
 # pointer authentication with the keys an HLE system gives (src/isa/a64/pauth.lisp, the build models
 # pckeys.lisp in hle and pckmle.lisp in mle): ComputePAC against [QARMA]'s vector and round trips (a64_pacsem);
@@ -65,14 +65,14 @@ foreach(mode hle mle)
         set(a64_pac_build ${a64_t}/pckmle.lisp)
     endif()
     add_test(NAME lower_a64pac_${mode}
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_a64pac_${mode}.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${XSPE_CORE};${a64_pac_build};${XSPE_A64_A78C};${a64_t}/pacprog.lisp"
             -DNAME=a64pac_${mode} -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_a64pac.out ${xspe_golden_args}
-            -P ${xspe_tests}/lowcmp.cmake)
+            ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
     set_tests_properties(lower_a64pac_${mode} PROPERTIES LABELS golden)
     add_test(NAME a64_pacfold_${mode}
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/a64_pacfold_${mode}.rsp -DPREFIX=${XSPE_PREFIX}
             "-DINPUT=${XSPE_CORE};${a64_pac_build};${XSPE_A64_A78C};${a64_t}/pacprog.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/pacfold_${mode}.c -P ${a64_t}/pacfold.cmake)
 endforeach()
@@ -91,24 +91,24 @@ if(XSPE_QEMU_AARCH64 AND XSPE_LLVM_MC AND XSPE_LD_LLD AND XSPE_LLVM_OBJCOPY)
     string(REPLACE ";" "\;" a64_qemu_a78c_lisp "${a64_qemu_a78c_lisp}")
     add_test(NAME a64_qemu
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}
-            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qemu_lisp}"
+            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/a64_qemu.rsp "-DLISP=${a64_qemu_lisp}"
             -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu -P ${a64_t}/qemu/qemu.cmake)
     # the same routines, the atomics (qemu/lse.s: FEAT_LSE) and RDM, DotProd and FlagM (qemu/a78c.s) on the
     # a78c model, in a CPU of qemu's that has every EL0 feature of the Switch 2's Cortex-A78C
     # (src/sys/ounce/README.md); qemu has no A78C of its own
     add_test(NAME a64_qemu_a78c
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DCPU=neoverse-v1 -DBODIES=body,lse,a78c
-            -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil>
+            -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD} -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/a64_qemu_a78c.rsp
             "-DLISP=${a64_qemu_a78c_lisp}" -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu_a78c
             -P ${a64_t}/qemu/qemu.cmake)
     # the SIMD and FP groups: a record after each checked instruction (qemu/simd.cmake)
     add_test(NAME a64_qemu_simd
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}
-            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qemu_lisp}"
+            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/a64_qemu_simd.rsp "-DLISP=${a64_qemu_lisp}"
             -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu_simd -P ${a64_t}/qemu/simd.cmake)
     add_test(NAME a64_qemu_vec
         COMMAND ${CMAKE_COMMAND} -DNAME=vec "-DQEMU=${XSPE_QEMU_AARCH64}" -DMC=${XSPE_LLVM_MC} -DLD=${XSPE_LD_LLD}
-            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qemu_lisp}"
+            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/a64_qemu_vec.rsp "-DLISP=${a64_qemu_lisp}"
             -DSRC=${a64_t}/qemu -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qemu_vec -P ${a64_t}/qemu/simd.cmake)
 else()
     message(STATUS "a64_qemu: not registered, it needs qemu-aarch64, llvm-mc, ld.lld and llvm-objcopy")
@@ -126,7 +126,7 @@ if(XSPE_QEMU_SYSTEM_AARCH64 AND XSPE_LLVM_MC AND XSPE_LLVM_OBJCOPY)
     string(REPLACE ";" "\;" a64_qsys_lisp "${a64_qsys_lisp}")
     add_test(NAME a64_qsys
         COMMAND ${CMAKE_COMMAND} "-DQEMU=${XSPE_QEMU_SYSTEM_AARCH64}" -DMC=${XSPE_LLVM_MC}
-            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> "-DLISP=${a64_qsys_lisp}"
+            -DOBJCOPY=${XSPE_LLVM_OBJCOPY} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/a64_qsys.rsp "-DLISP=${a64_qsys_lisp}"
             -DSRC=${a64_t}/qsys -DOUT=${CMAKE_CURRENT_BINARY_DIR}/a64_qsys -P ${a64_t}/qsys/qsys.cmake)
 else()
     message(STATUS "a64_qsys: not registered, it needs qemu-system-aarch64, llvm-mc and llvm-objcopy")

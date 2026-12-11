@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Emit strict-IEEE f32 and f16 AIR compute modules and verify exact NaN, Inf,
 # signed zero, non-contracted a*b+c, and denormal behavior on Apple GPU hardware.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY ${OUT})
 file(WRITE ${OUT}/set-outdir.lisp "(setf (symbol-value (quote isa.air::*air-math-out-dir*)) \"${OUT}\")\n")
 

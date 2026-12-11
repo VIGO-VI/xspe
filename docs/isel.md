@@ -507,7 +507,7 @@ searching again (`*ppu-x86-tilings*`): the kit's lowering went from about
 The searches of the generic front (`guest-search`: the SPU, the PPU, A64),
 of AArch32 (`a32-x86-search`) and of the MIPS recompiler's emitters
 (`mips-rec-variants`, which a kit's lowering runs) give the instructions to
-worker processes (`worker-map`, `src/core/worker.lisp`; `CTIL_WORKERS`,
+worker processes (`worker-map`, `src/core/worker.lisp`; `ctil --workers`,
 [ctil.md](ctil.md)). The build's own searches use `XSPE_CTIL_WORKERS`
 workers (by default one for each physical core, at most one for each 2 GiB
 of memory). With 1 worker the search
@@ -532,8 +532,7 @@ whole. An entry is the plans printed with every symbol's package and
 the pair named. `XSPE_SEARCH_CACHE` says where, as `CPM_SOURCE_CACHE` does
 for CPM's sources:
 
-* empty (the default): the environment variable `XSPE_SEARCH_CACHE` at
-  configure time when it is set, else `<build>/search-cache`, so each tree
+* empty (the default): `<build>/search-cache`, so each tree
   keeps its own;
 * an absolute path: a folder that trees share (an entry serves the trees
   whose ctil is the same but for where its sources are: the same sources,
@@ -542,9 +541,9 @@ for CPM's sources:
   configure, named.
 
 Nothing is removed from the folder: delete it to empty it. The build's
-`kit.c` and the tests take the folder from the configure (an empty
-`XSPE_SEARCH_CACHE` when it is `OFF`), never from the environment they run
-in. Tests that load the same descriptions share one search a run:
+`kit.c` and the tests take the folder from the configure, as ctil's setting
+`search-cache` in a response file (`<build>/ctil.rsp`; none when it is `OFF`):
+ctil reads no environment variable. Tests that load the same descriptions share one search a run:
 a fixture searches in `XSPE_CTIL_WORKERS` workers first, and their own
 searches read it (`isel_searchcache` tests the cache).
 `xspe_search_fixture` (`tests/CMakeLists.txt`) makes each fixture from the

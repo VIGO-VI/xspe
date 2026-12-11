@@ -5,6 +5,10 @@
 #         -DOUT=<dir> -DLISP="core;mtl files" -DPART=load|fold|device|spec
 #         -DSPEC=gen/limits.lisp -DFORMATS=gen/formats.lisp -DMTLDEVICE=cmake/mtldevice.cmake
 #         -DEXPECTED=golden/mtl_limits_spec.out [-DACCEPT=ON] -P limits.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../../prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../goldcmp.cmake)
 file(MAKE_DIRECTORY "${OUT}")

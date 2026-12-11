@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Checks src/isa/rdna/kmd.lisp's structs, ioctl numbers and constants against system <drm/amdgpu_drm.h>.
 # cmake -DCTIL=... -DCC=... "-DINPUT=..." -DOUT=dir -P kmdlayout.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 if(NOT EXISTS /usr/include/drm/amdgpu_drm.h)
     message("SKIP: /usr/include/drm/amdgpu_drm.h is not installed")
     return()

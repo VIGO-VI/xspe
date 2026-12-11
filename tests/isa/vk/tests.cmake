@@ -22,11 +22,11 @@ else()
 endif()
 if(XSPE_VULKAN_INCLUDE)
     add_test(NAME vk_layout
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/vk_layout.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DVKINC=${XSPE_VULKAN_INCLUDE} "-DINPUT=${XSPE_CORE};${XSPE_VK};${vk_dir}/layout.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vklayout -P ${vk_dir}/layout.cmake)
     add_test(NAME vk_layout_check
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/vk_layout_check.rsp ${XSPE_CC_ARG}
             -DVKINC=${XSPE_VULKAN_INCLUDE} "-DINPUT=${XSPE_CORE};${XSPE_VK};${vk_dir}/layout.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vklayoutchk -P ${vk_dir}/layoutchk.cmake)
 endif()
@@ -58,12 +58,12 @@ if(XSPE_VULKAN_INCLUDE)
         -DTRACEC=${vk_dir}/tracec.lisp -DEMIT=${vk_dir}/emit.lisp)
     set(trace_lisp ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/state.lisp)
     add_test(NAME vk_trace
-        COMMAND ${CMAKE_COMMAND} ${trace_args} "-DLISP=${trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vktrace
+        COMMAND ${CMAKE_COMMAND} ${trace_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/vk_trace.rsp "-DLISP=${trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vktrace
             -DEXPECTED=${XSPE_GOLDEN_DIR}/vk_trace.out ${xspe_golden_args} -P ${vk_dir}/trace.cmake)
     set_tests_properties(vk_trace PROPERTIES LABELS golden)
     if(XSPE_ECL_ORACLE)
         add_test(NAME vk_trace_ecl
-            COMMAND ${CMAKE_COMMAND} ${trace_args} "-DLISP=${trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vktrace_ecl -DECL=${XSPE_ECL}
+            COMMAND ${CMAKE_COMMAND} ${trace_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/vk_trace_ecl.rsp "-DLISP=${trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vktrace_ecl -DECL=${XSPE_ECL}
                 -P ${vk_dir}/trace.cmake)
         set_tests_properties(vk_trace_ecl PROPERTIES LABELS oracle)
     endif()
@@ -81,7 +81,7 @@ endif()
 # in vklimits.h, a device meets the spec, the spec's values (ctil only)
 function(vk_limits_test name part)
     add_test(NAME ${name}
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/${name}.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DGEN=${XSPE_GEN_DIR} -DT=${vk_dir}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vklimits "-DLISP=${XSPE_CORE};${XSPE_VK}" -DPART=${part}
             -DSPEC=${PROJECT_SOURCE_DIR}/src/isa/vk/gen/limits.lisp -DAPI=1.3
@@ -97,7 +97,7 @@ endif()
 
 find_program(XSPE_VK_BANS_VAL spirv-val)
 add_test(NAME vk_bans
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DSRC=${PROJECT_SOURCE_DIR}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/vk_bans.rsp -DSRC=${PROJECT_SOURCE_DIR}
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vkbans
         "-DLISP=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV}"
         -DSPEC=${PROJECT_SOURCE_DIR}/src/isa/vk/gen/limits.lisp -DAPI=1.3 -DPREFIX=${XSPE_PREFIX}

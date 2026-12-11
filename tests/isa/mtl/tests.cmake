@@ -42,7 +42,7 @@ if(APPLE)
     endif()
     if(XSPE_MTL_SDK_HEADERS)
         add_test(NAME mtl_layout
-            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/mtl_layout.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
                 "-DINPUT=${XSPE_CORE};${XSPE_MTL};${mtl_dir}/layout.lisp"
                 -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtllayout -P ${mtl_dir}/layout.cmake)
     endif()
@@ -57,7 +57,7 @@ endif()
 # device compliance, and pinned apple7 spec baseline
 function(mtl_limits_test name part)
     add_test(NAME ${name}
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/${name}.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DGEN=${XSPE_GEN_DIR} -DT=${mtl_dir}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtllimits "-DLISP=${XSPE_CORE};${XSPE_MTL}" -DPART=${part}
             -DSPEC=${PROJECT_SOURCE_DIR}/src/isa/mtl/gen/limits.lisp
@@ -86,12 +86,12 @@ set(mtl_trace_args -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} "${XSPE_CC
     -DTRACEH=${mtl_dir}/traceh.lisp -DTRACEC=${mtl_dir}/tracec.lisp -DEMIT=${mtl_dir}/emit.lisp)
 set(mtl_trace_lisp ${XSPE_CORE} ${XSPE_MTL_PINNED} ${mtl_dir}/state.lisp)
 add_test(NAME mtl_trace
-    COMMAND ${CMAKE_COMMAND} ${mtl_trace_args} "-DLISP=${mtl_trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtltrace
+    COMMAND ${CMAKE_COMMAND} ${mtl_trace_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/mtl_trace.rsp "-DLISP=${mtl_trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtltrace
         -DEXPECTED=${XSPE_GOLDEN_DIR}/mtl_trace.out ${xspe_golden_args} -P ${mtl_dir}/trace.cmake)
 set_tests_properties(mtl_trace PROPERTIES LABELS golden)
 if(XSPE_ECL_ORACLE)
     add_test(NAME mtl_trace_ecl
-        COMMAND ${CMAKE_COMMAND} ${mtl_trace_args} "-DLISP=${mtl_trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtltrace_ecl
+        COMMAND ${CMAKE_COMMAND} ${mtl_trace_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/mtl_trace_ecl.rsp "-DLISP=${mtl_trace_lisp}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mtltrace_ecl
             -DECL=${XSPE_ECL} -P ${mtl_dir}/trace.cmake)
     set_tests_properties(mtl_trace_ecl PROPERTIES LABELS oracle)
 endif()

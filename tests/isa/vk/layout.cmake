@@ -3,6 +3,10 @@
 # tests/isa/vk/layout.lisp (run by ctil) writes a C program that checks
 # sizeof, _Alignof and offsetof.
 # cmake -DCTIL=... -DCC=... -DVKINC=<dir with vulkan/vulkan.h> -DINPUT="files" -DOUT=dir -P layout.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --eval ${INPUT}
     OUTPUT_FILE ${OUT}/layout.c ERROR_VARIABLE err RESULT_VARIABLE rc)

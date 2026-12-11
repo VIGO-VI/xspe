@@ -5,6 +5,10 @@
 # module too, and its bytes must be ctil's.
 # cmake -DCTIL=... [-DVAL=...] -DINPUT="files" -DOUT=dir
 #       (-DEXPECTED=<golden .spv> [-DACCEPT=ON] | -DECL=...) -P modval.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY ${OUT})
 file(WRITE ${OUT}/out-ctil.lisp "(defvar isa.spirv::*spv-out* \"${OUT}/module-ctil.spv\")\n")
 file(REMOVE ${OUT}/module-ctil.spv ${OUT}/module-ecl.spv)

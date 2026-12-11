@@ -34,10 +34,9 @@ else()
 endif()
 foreach(t cbcaot cbcaot_rt cbcaot_lib)
     add_custom_command(OUTPUT ${cbcaot_gen}/${t}.c
-        COMMAND ${CMAKE_COMMAND} -E env CTIL_WORKERS=${XSPE_CTIL_WORKERS} XSPE_SEARCH_CACHE=${xspe_search_cache}
-            $<TARGET_FILE:${cbcaot_ctil}> --emit ${cbcaot_gen}/${t}.c ${xspe_ctil_cache_args}
+        COMMAND $<TARGET_FILE:${cbcaot_ctil}> @${xspe_ctilw_rsp} --emit ${cbcaot_gen}/${t}.c ${xspe_ctil_cache_args}
             --prefix ${cbcaot_prefix_${t}} ${${t}_lisp}
-        DEPENDS ${cbcaot_ctil} ${${t}_lisp} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
+        DEPENDS ${cbcaot_ctil} ${xspe_ctilw_rsp} ${${t}_lisp} ${PROJECT_SOURCE_DIR}/tools/ctil/lisp/prelude.lisp
         COMMENT "ctil: ${t} to C"
         VERBATIM)
 endforeach()

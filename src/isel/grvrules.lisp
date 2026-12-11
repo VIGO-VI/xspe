@@ -33,7 +33,7 @@
 
   (defun grv-prove-rules ()
     "every rule of grv.lisp proved (a float model's checked) -> the count proved; a rule that does not hold is
-     named in the error. The rules are independent: each is proved in a worker (CTIL_WORKERS, docs/ctil.md)"
+     named in the error. The rules are independent: each is proved in a worker (ctil --workers, docs/ctil.md)"
     (count t (worker-map #'grv-prove-rule (grv-rule-list) :what "grv-prove-rules")))
 
   (defun grv-prove-rule (r)
@@ -204,7 +204,7 @@
     (setq *grv-host-expand* nil *grv-host-none* nil)
     (let* ((partial (getf host :partial)) (wide64 (getf host :wide64))
            (names (if floats (grv-plan-kinds wide64) (grv-rule-kinds wide64)))
-           ;; each kind's search is independent: one kind an item of the workers (CTIL_WORKERS, docs/ctil.md)
+           ;; each kind's search is independent: one kind an item of the workers (ctil --workers, docs/ctil.md)
            (found (mapcar #'cons names
                           (worker-map (lambda (name) (grv-host-kind-plan name host floats)) names
                                       :what "grv-host-kind-plans")))
@@ -352,7 +352,7 @@
     "((pattern cost plan) ...): the two-node patterns one form of HOST computes for less than their kinds'
      plans together, each proved"
     (let* ((tiles (funcall (host-entry host :tiles))) (cost (host-entry host :cost)) (out nil)
-           ;; each pattern's search is independent: one pattern an item of the workers (CTIL_WORKERS,
+           ;; each pattern's search is independent: one pattern an item of the workers (ctil --workers,
            ;; docs/ctil.md); the results kept in the patterns' order
            (found (worker-map (lambda (p) (grv-host-fusion p kind-plans tiles cost)) (grv-fuse-patterns)
                               :what "grv-host-fusions")))

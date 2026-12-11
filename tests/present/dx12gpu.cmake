@@ -2,6 +2,10 @@
 # Lower Lisp with ctil --emit ... -R win32,dx12, compile as C99 against dx12.c
 # and present.c, run live on the RTX 4090 with D3D12 Debug Layer active, and
 # compare stdout (plus optional golden file).
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY "${OUT}")
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/rsp.cmake)

@@ -5,6 +5,10 @@
 # KIT_PAD_ROUTE the route as the guest got it, a pad script; that route, replayed alone, must give the guest the same
 # input, touched by hand 0 times. A close by the hand ends a run that says so, with its frame.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -P padlive.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CTIL} --emit ${OUT}/padlive.c -R unix,vulkan ${ctil_prefix} ${INPUT}

@@ -4,12 +4,15 @@
 # first read), the second evaluation searches none; two entries kept. tests/isel/spucache.lisp says what each
 # run prints.
 # cmake -DCTIL=<ctil> "-DINPUT=files..." -DOUT=<dir> -P spucache.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT}/cache)
 set(report "")
 foreach(run 1 2)
-    set(ENV{XSPE_SEARCH_CACHE} "${OUT}/cache")
-    execute_process(COMMAND ${CTIL} --eval ${INPUT} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+    execute_process(COMMAND ${CTIL} --set "search-cache=${OUT}/cache" --eval ${INPUT} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
     file(GLOB kept ${OUT}/cache/*)
     list(LENGTH kept n)
     set(report "${report}${out}${err}[exit ${rc}] entries kept: ${n}\n")

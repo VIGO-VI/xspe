@@ -67,7 +67,7 @@ if(r3000a IN_LIST XSPE_MIPS_MODELS AND EXISTS ${XSPE_XPS1EMU_DIR}/gte.c)
         endif()
         add_test(NAME mips_${t}diff_cases
             COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER} -DXPS1EMU=${XSPE_XPS1EMU_DIR}
-                "-DSRCS=${srcs}" "-DARGS=${args}" -DOUT=${cases} -P ${mips_t}/refcases.cmake)
+                "-DSRCS=${srcs}" "-DARGS=${args} -DCTIL_OPTS=@${xspe_ctil_optdir}/mips_${t}diff_cases.rsp" -DOUT=${cases} -P ${mips_t}/refcases.cmake)
         set_tests_properties(mips_${t}diff_cases PROPERTIES FIXTURES_SETUP mips_${t}cases)
         xspe_eval_test(mips_${t}diff ${XSPE_CORE} ${XSPE_MIPS} ${cases} ${mips_t}/${t}diff.lisp ${mips_t}/run.lisp)
         xspe_lower_test(mips_${t}diff ${XSPE_CORE} ${XSPE_MIPS} ${cases} ${mips_t}/${t}diff.lisp)

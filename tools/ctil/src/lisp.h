@@ -530,7 +530,7 @@ void ctil_note_input(const char *kind, const void *a, size_t na, const void *b, 
 void ctil_note_load(const char *path, const void *bytes, size_t n);
 void ctil_note_file(const char *path);
 void ctil_note_probe(const char *path, int there);
-void ctil_note_env(const char *name, const char *value);
+void ctil_note_setting(const char *name, const char *value);
 /* digest.c: SHA-256 (FIPS 180-4) */
 typedef struct {
 	uint32_t h[8];
@@ -561,7 +561,7 @@ void runcache_wrote(const char *path); /* the Lisp opened PATH for writing: the 
 const char *runcache_notes_path(void);
 void runcache_attach_notes(const char *path);
 extern const char *ctil_argv0; /* the path ctil was started by (main.c) */
-void worker_boot(int argc, char **argv); /* main.c: save arguments, attach a Win32 worker child if spawned */
+void worker_boot(int *argc, char **argv); /* main.c: take the Win32 worker's own arguments, save the rest, attach the worker */
 int worker_is_child(void);               /* 1 when running as a spawned worker child */
 int worker_in_replay(void);              /* 1 while a spawned worker child replays setup before its map */
 int worker_replay_cache_read(unsigned char **out, size_t *n); /* 1 if replayed (OUT/N set), 0 otherwise */
@@ -595,6 +595,30 @@ L macroexpand(L form, L fenv);
 L macro_key(L fenv);
 int macro_key_eq(L key, L fenv);
 void load_file(const char *path);
+
+/* ctil's own options (main.c's take_options, docs/ctil.md "Usage"): given on the command line of any mode,
+ * never read from the environment */
+#define CTIL_SETS_MAX 64
+struct ctil_opts {
+	long workers;            /* --workers N: the most worker processes (WORKER-MAP); 1 when not given */
+	int gc_stats;            /* --gc-stats: each collection on stderr (obj.c) */
+	long gc_stress;          /* --gc-stress N: a collection every N allocations (0: none forced) */
+	const char *independent; /* --independent serial|workers|lanes|all: the plans an independent loop may have */
+	int indep_debug;         /* --indep-debug: each independent loop's checks on stderr (lower.c) */
+	int plan_debug;          /* --plan-debug: each independent loop's facts and plan on stderr (lower.c) */
+	int nsets;               /* --set NAME=VALUE: the settings the Lisp reads with %SETTING */
+	const char *set_name[CTIL_SETS_MAX], *set_value[CTIL_SETS_MAX];
+	size_t set_name_len[CTIL_SETS_MAX];
+};
+extern struct ctil_opts ctil_opt;
+const char *ctil_setting(const char *name); /* --set NAME's value, or NULL */
+
+/* --time: the wall time of each step on stderr, the dearest first when ctil ends; ctil_now_us is a
+ * monotonic clock in microseconds */
+extern int ctil_time_on;
+uint64_t ctil_now_us(void);
+void ctil_time_note(const char *step, const char *what, uint64_t us);
+void ctil_time_report(void);
 L parse_body(L body, L *decls, L *doc);
 L fn_name_sym(L name); /* NAME or (SETF NAME) -> symbol */
 extern L code_pkg;     /* package of the code being run or lowered (ABSENT: *PACKAGE*) */

@@ -13,9 +13,9 @@ set(XSPE_LISP ${xspe_vga_saved})
 xspe_eval_test(dev_vga ${XSPE_CORE} ${XSPE_LIB} ${xspe_vga_files} ${CMAKE_CURRENT_LIST_DIR}/vga.lisp
     ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 add_test(NAME lower_dev_vga
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_dev_vga.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
         "-DINPUT=${XSPE_CORE};${XSPE_LIB};${xspe_vga_files};${CMAKE_CURRENT_LIST_DIR}/vga.lisp"
         -DNAME=dev_vga -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_dev_vga.out ${xspe_golden_args}
-        -P ${xspe_tests}/lowcmp.cmake)
+        ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_dev_vga PROPERTIES LABELS golden)

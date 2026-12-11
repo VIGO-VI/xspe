@@ -86,8 +86,8 @@ could keep one past that copies it to the heap first: a closure (its
 environment), a &rest list, LIST and VALUES. A collection that finds one held
 by a heap object or a root stops ctil with an internal error.
 
-* `CTIL_GC_STATS=1` prints each collection.
-* `CTIL_GC_STRESS=N` collects every N allocations (to test the GC).
+* `ctil --gc-stats` prints each collection.
+* `ctil --gc-stress N` collects every N allocations (to test the GC).
 
 ## Workers
 
@@ -111,12 +111,12 @@ each worker with it at once, in the middle of its item (Linux's
 elsewhere (macOS) each worker stops at the item under way and says so on
 stderr.
 
-* `CTIL_WORKERS=N` (1 to 256) gives the count. Not set, it is 1: the search
+* `ctil --workers N` (1 to 256) gives the count. Not set, it is 1: the search
   runs in ctil alone. Where there is no `fork` or Win32 worker spawning
   (MS-DOS), the count is always 1. It is 1 in a worker too: a map inside a
   map runs in the worker that meets it. The build's searches take
-  `XSPE_CTIL_WORKERS`; a test takes the variable from the environment of
-  ctest.
+  `XSPE_CTIL_WORKERS` (the build's `ctilw.rsp`, below); a test takes its
+  count from its own response file (`xspe_ctil_opts`, `tests/CMakeLists.txt`).
 * The plans are the same with any count only when a search gives an item
   the same result whatever items it did before it (`isel_workers`).
 * A worker repeats the work that a cache of the search shares between
@@ -130,7 +130,8 @@ stderr.
 A search's result follows from what ctil read before it, and from ctil
 itself. `digest.c` notes each input in order: the bytes of each file loaded,
 the path and the bytes of each file opened for reading, the path of a probed
-file and whether it is there, each environment value the Lisp reads. Not the
+file and whether it is there, each setting the Lisp reads (`%setting`,
+ctil's `--set`). Not the
 path of a file loaded: the same bytes from another file are the same input.
 
 * `(%input-digest NAME)` is SHA-256 of ctil's own binary (`/proc/self/exe`,
@@ -150,7 +151,7 @@ path of a file loaded: the same bytes from another file are the same input.
   renamed over PATH, so that a reader gets the whole file or none. Neither
   is an input: a search that ran and one that a cache gave back leave the
   same notes for what comes after.
-* `CTIL_WORKERS` is not an input: the plans are the same with any count
+* `ctil --workers` is not an input: the plans are the same with any count
   (`isel_workers`).
 
 PAIR-SEARCH keeps a pair's plans under that digest in the build's search
@@ -162,14 +163,14 @@ cache ([isel.md](isel.md#the-search-cache)); `eval_digest` tests the notes.
 compilations (`runcache.c`). What a run gives (what it prints on both
 streams, and the file `--emit` writes) follows from ctil itself, the mode and
 its options, the files it was started with, and whatever the Lisp reads
-besides: an environment value, a file that it opens, loads or probes.
+besides: a setting (`--set`), a file that it opens, loads or probes.
 
 * The first four are known before anything is evaluated, and their digest is
   the run's key: ctil as the input digest has it, `--eval` or `--emit`, the
   resolutes and the prefix, and of each file its bytes and its name after the
   last `/` (the emitted C says `name:line` where a check may fail). The
-  folders of the files are no input. The key also holds the environment
-  values ctil's own C reads, `CTIL_GC_STATS` and `CTIL_GC_STRESS`.
+  folders of the files are no input. The key also holds the options of
+  ctil's own C that a run's output shows, `--gc-stats` and `--gc-stress`.
 * `DIR/<key>.inputs` lists, for each run kept under the key, what that run
   read besides (a line for each: its kind, how it read, its name) and the
   name of its result. `DIR/<result>.run` is a result: the emitted file, then
@@ -188,12 +189,12 @@ besides: an environment value, a file that it opens, loads or probes.
   `path:line`) is kept for the runs started with the same paths alone:
   another tree runs its own and is kept beside it.
 * What a run reads that is in neither, and why it cannot change the bytes:
-  * `CTIL_WORKERS`: the plans are the same with any count (`isel_workers`),
+  * `ctil --workers`: the plans are the same with any count (`isel_workers`),
     and what the workers read is noted as what ctil reads.
   * The clock (`get-internal-real-time`): it bounds a plan search, and a
     search past its limit ends the run with an error, which is never kept;
-    and it times the proofs under `KIT_PROVE_TIMES`, an environment value the
-    Lisp reads, so one in the run's list.
+    and it times the proofs under the setting `prove-times` (`--set
+    prove-times=1`), which the Lisp reads, so one in the run's list.
   * What `%cache-read` reads: a kept search is the search's own result
     (`isel_searchcache`). A run that is taken writes nothing to the search
     cache.
@@ -205,7 +206,7 @@ besides: an environment value, a file that it opens, loads or probes.
   * The host's CPU reaches ctil as a file (`gen/hostcpu.lisp`), and ctil
     compiled for it is another binary: both in the key.
 * The folder of the search cache is in the list of a run that searches
-  (`XSPE_SEARCH_CACHE`, an environment value the Lisp reads): trees that
+  (the setting `search-cache`, which the Lisp reads): trees that
   share the run cache share the search cache too, or the runs that search
   are kept apart.
 * Two runs with the same inputs give the same bytes. A result that differs
@@ -222,8 +223,7 @@ The build passes `XSPE_CTIL_CACHE` and `XSPE_CTIL_CACHE_MAX`
 (`cmake/ctilcache.cmake`) to the runs that cost the most: the machine's C
 (`kit.c`) and the plans and tables of `cmake/isplans.cmake`.
 
-* empty (the default): the environment variable `XSPE_CTIL_CACHE` at
-  configure time when it is set, else `<build>/ctil-cache`, so each tree
+* empty (the default): `<build>/ctil-cache`, so each tree
   keeps its own: a branch switched back, a change taken back;
 * an absolute path: a folder that trees share. A new tree of sources that
   another tree built takes its runs and runs no ctil step;
@@ -320,6 +320,38 @@ ctil --emit OUT.c [--cache DIR [--cache-max MIB]] [-P PRELUDE] [-R unix,...]
                                    ENGINE: the entries of that engine
                                    instead, with its table (Engines)
 ```
+
+Options of every mode, before the mode or after it. ctil reads no
+environment variable: each setting is on its command line, or in a
+response file it names (`@FILE`).
+
+```
+--workers N        the most worker processes of a WORKER-MAP (default 1)
+--set NAME=VALUE   a setting the Lisp reads with (%setting "NAME"), NIL when
+                   not given; a later --set of a name wins. A kept run's key
+                   holds each setting its Lisp read (The run cache)
+--time             each file's own time and the lowering's, the dearest
+                   first, on stderr when ctil ends
+--gc-stats         each collection on stderr
+--gc-stress N      a collection every N allocations (to test the GC)
+--independent P    the plans an independent loop may have: serial,
+                   workers, lanes or all (default)
+--indep-debug      each independent loop's checks on stderr
+--plan-debug       each independent loop's facts and plan on stderr
+```
+
+The build writes its options in response files: `<build>/ctil.rsp` (`--set
+search-cache=DIR`, none when `XSPE_SEARCH_CACHE` is `OFF`) and
+`<build>/ctilw.rsp` (that and `--workers XSPE_CTIL_WORKERS`), which its
+steps name first (`ctil @<build>/ctilw.rsp --emit kit.c ...`). A test names
+its own, `<build>/tests/ctilopts/<test>.rsp`: the build's `ctil.rsp`, then
+what `xspe_ctil_opts(TESTS ... OPTS ...)` gave it; a script that runs ctil
+takes it as `-DCTIL_OPTS=@FILE`.
+
+The settings the description reads: `search-cache` (the plan searches'
+cache, [isel.md](isel.md#the-search-cache)), `prove-times` (the proofs
+timed), `synth-trace` (why CEGIS synthesises nothing) and `ppu-i386-skip`
+(the PPU instructions the i386 recompiler leaves out, a bisect).
 
 ## Lowering
 
@@ -553,7 +585,7 @@ it is. ctil's planner (`lw_independent`, `lower.c`) maps it onto the host:
   (dos) gets a C loop.
 * Refused, with the form: a body that assigns an outer variable (a worker would change a copy;
   lanes would carry it), and a body that leaves the loop (`RETURN-FROM`, `GO`).
-* `CTIL_INDEPENDENT=serial|workers|lanes` (default `all`) limits the plans: to measure a plan
+* `ctil --independent serial|workers|lanes` (default `all`) limits the plans: to measure a plan
   against the ordinary loop.
 
 Tests: `lower_indep`, `lower_indep_c`, `reject_indepset`, `reject_indepexit`.

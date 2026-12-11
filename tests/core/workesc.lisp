@@ -1,4 +1,4 @@
-;;;; workesc.lisp - a function that leaves WORKER-MAP in a worker (CTIL_WORKERS=3).
+;;;; workesc.lisp - a function that leaves WORKER-MAP in a worker (ctil --workers 3).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; A RETURN-FROM to a block outside the map would take the worker out of

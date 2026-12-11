@@ -19,6 +19,10 @@
 # there must be MEMBERS_COUNT of them.
 # -DSTDERR_DROP=<regex> takes the stderr lines it matches out of the comparison: what the resolute says about
 # the host it runs on (its time-stamp counter's rate, an instruction it lacks), which differs between hosts.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/goldcmp.cmake)
 file(MAKE_DIRECTORY ${OUT})
@@ -36,12 +40,12 @@ foreach(f ${INPUT})
         list(APPEND ecl_args --load ${f})
     endif()
 endforeach()
-# ctil's run cache (cmake/ctilcache.cmake), which tests/CMakeLists.txt gives every test as XSPE_CTIL_RUN_CACHE and
-# XSPE_CTIL_RUN_CACHE_MAX: a run that read the same files again takes the C it wrote (the same bytes), and the
-# plan searches it did are not run again
+# ctil's run cache (cmake/ctilcache.cmake), which tests/CMakeLists.txt gives the test as -DRUN_CACHE and
+# -DRUN_CACHE_MAX (xspe_lowcmp_cache): a run that read the same files again takes the C it wrote (the same
+# bytes), and the plan searches it did are not run again
 set(ctil_cache_args)
-if(NOT "$ENV{XSPE_CTIL_RUN_CACHE}" STREQUAL "")
-    set(ctil_cache_args --cache $ENV{XSPE_CTIL_RUN_CACHE} --cache-max $ENV{XSPE_CTIL_RUN_CACHE_MAX})
+if(RUN_CACHE)
+    set(ctil_cache_args --cache ${RUN_CACHE} --cache-max ${RUN_CACHE_MAX})
 endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/rsp.cmake)
 xspe_write_rsp(${OUT}/${NAME}.rsp ${lisp})

@@ -28,14 +28,14 @@
 ;;;; with more, so FN binds one that the build keeps or kit.c reads (the x86
 ;;;; flag pairs' samples bind core's *UNDEFINED*: host-x86.lisp).
 ;;;;
-;;;; CTIL_WORKERS gives the count (docs/ctil.md). With 1 worker, and in ECL
+;;;; ctil --workers gives the count (docs/ctil.md). With 1 worker, and in ECL
 ;;;; and where ctil has no fork (MS-DOS), WORKER-MAP is MAPCAR. It is MAPCAR
 ;;;; in a worker too: a map inside a map runs in the worker that meets it.
 
 (in-package :core)
 
 (defvar *workers* nil
-  "the most workers a WORKER-MAP starts, or nil: as many as CTIL_WORKERS
+  "the most workers a WORKER-MAP starts, or nil: as many as ctil --workers
    gives. 1 makes WORKER-MAP a MAPCAR (a test's reference)")
 
 (defvar *worker-counts* nil

@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # workkill.sh CTIL INPUT... - ctil is killed (SIGTERM) while its 3 workers search 12 items of 30 seconds each
-# (tests/core/workkill.lisp, the last INPUT; CTIL_WORKERS=3). ctil must end within 2 s, as a C program does
+# (tests/core/workkill.lisp, the last INPUT; ctil --workers 3). ctil must end within 2 s, as a C program does
 # (built ahead of time too, tools/cbcaot: no grace for a stop it never asks). Linux and FreeBSD end each worker
 # with ctil (tools/ctil/src/worker.c, end_with_ctil): every one must be gone within 5 s, in the middle of its
 # item, none left under init. Elsewhere (macOS) a worker stops at the item under way and says so. Either way the items
@@ -25,7 +25,7 @@ for f; do
     i=$((i + 1))
 done
 shift $n
-"$ctil" --eval "$@" > /dev/null 2> "$dir/err" &
+"$ctil" --workers 3 --eval "$@" > /dev/null 2> "$dir/err" &
 pid=$!
 # until an item began: a worker runs
 i=0

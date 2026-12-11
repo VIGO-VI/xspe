@@ -37,7 +37,7 @@ Compact one-line record of closed and not-planned issues kept separate from the 
 - [#815](https://github.com/scarletnx/xspe/issues/815) — ps4: the kit does not lower under XSPE_VK_LIMITS=spec (texfmt.lisp:348, NTH of NIL) (closed)
 - [#813](https://github.com/scarletnx/xspe/issues/813) — dx12: SHADERCACHE_ABI_SUPPORT layout is 288 bytes in Lisp, 544 in the headers (closed)
 - [#810](https://github.com/scarletnx/xspe/issues/810) — isa/x86: VPMAXUQ xmm compares 32 bits of each 64-bit lane (closed)
-- [#806](https://github.com/scarletnx/xspe/issues/806) — ctil: under CTIL_GC_STRESS a STRING= of two equal strings is false once (closed)
+- [#806](https://github.com/scarletnx/xspe/issues/806) — ctil: under ctil --gc-stress a STRING= of two equal strings is false once (closed)
 - [#803](https://github.com/scarletnx/xspe/issues/803) — tests: rec_enc passes its 3600 s timeout on a loaded host since the EVEX.128 tiles (closed)
 - [#801](https://github.com/scarletnx/xspe/issues/801) — tests: isel_spux86 cannot finish on main: past its 3600 s TIMEOUT, and exit 1 at fma when uncapped (closed)
 - [#798](https://github.com/scarletnx/xspe/issues/798) — ctil: a DEFUN or DEFVAR of a name another file defines is taken silently (closed)

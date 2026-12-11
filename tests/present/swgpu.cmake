@@ -12,6 +12,10 @@
 # Prints "SKIP: ..." for the second part without an ICD.
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DSWINPUT="files" -DEXPECTED=swgpu.out -DOUT=dir -DT=tests/present
 #       [-DVKINPUT="files" -DVKINC=... -DVKLIB=... -DVK_ICD=<icd json> -DTOL=1] -P swgpu.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT}/sw ${OUT}/vk)
 set(flags -std=c99 -ffp-contract=off -O2 -w ${cc_prefix})

@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Translate SM53 shaders -> DXIL with ctil and validate every emitted DXBC+DXIL
 # container with dxc -dumpbin and dxil.dll IDxcValidator when present.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY ${OUT})
 file(WRITE ${OUT}/out-dir.lisp "(setf (symbol-value (quote isel::*sm53dxil-out-dir*)) \"${OUT}\")\n")
 file(GLOB old_dxo "${OUT}/*.dxo")

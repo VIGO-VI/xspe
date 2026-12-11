@@ -92,7 +92,7 @@ The lower of the binary takes about 40 s, and the C compile about 20 s. A change
 ```sh
 ninja -C build -t commands kit | grep -m1 -- '--emit'      # the exact ctil command of the binary
 /usr/bin/time -v <that command> 2>&1 | grep -E 'Elapsed|Maximum resident'
-CTIL_GC_STATS=1 <that command> 2>&1 | tail -3              # the collections
+ctil --gc-stats <that command> 2>&1 | tail -3              # the collections
 ```
 
 ## Report

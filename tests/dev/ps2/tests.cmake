@@ -11,11 +11,11 @@ set(XSPE_LISP ${xspe_ps2_saved})
 xspe_eval_test(dev_ps2 ${XSPE_CORE} ${XSPE_LIB} ${xspe_ps2_files} ${CMAKE_CURRENT_LIST_DIR}/ps2.lisp
     ${CMAKE_CURRENT_LIST_DIR}/run.lisp)
 add_test(NAME lower_dev_ps2
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_dev_ps2.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
         "-DINPUT=${XSPE_CORE};${XSPE_LIB};${xspe_ps2_files};${CMAKE_CURRENT_LIST_DIR}/ps2.lisp"
         -DNAME=dev_ps2 -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_dev_ps2.out ${xspe_golden_args}
-        -P ${xspe_tests}/lowcmp.cmake)
+        ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_dev_ps2 PROPERTIES LABELS golden)
 # the keyboard's input paths (src/dev/ps2/feed.lisp, docs/hid.md "Paths"): KBC-HID against the solver's reference,
 # the direct table proved by SAT in both identity modes, the direct path run against the reference on raw bytes,

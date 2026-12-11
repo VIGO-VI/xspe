@@ -3,6 +3,10 @@
 # (ctil --eval) writes the cases, gpurun.c runs them on the device and
 # compares with the reference interpreters. Prints "SKIP: ..." without a device.
 # cmake -DCTIL=... -DCC=... -DVKINC=... -DVKLIB=... -DINPUT="files" -DOUT=dir -DRUNNER=gpurun.c -P rsxgpu.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
 file(WRITE ${OUT}/dir.lisp "(defvar isel::*rsxgpu-dir* \"${OUT}\")\n")

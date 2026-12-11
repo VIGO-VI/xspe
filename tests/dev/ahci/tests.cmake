@@ -25,10 +25,10 @@ string(SUBSTRING "${xspe_ahci_text}" 0 21480 xspe_ahci_iso)
 file(WRITE ${xspe_ahci_dir}/disk.img "${xspe_ahci_disk}")
 file(WRITE ${xspe_ahci_dir}/dvd.iso "${xspe_ahci_iso}")
 add_test(NAME lower_dev_ahci
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_dev_ahci.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
         "-DINPUT=${XSPE_CORE};${XSPE_LIB};${xspe_ahci_files};${CMAKE_CURRENT_LIST_DIR}/ahci.lisp"
         "-DARGS=${xspe_ahci_dir}/disk.img;${xspe_ahci_dir}/dvd.iso"
         -DNAME=dev_ahci -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_dev_ahci.out ${xspe_golden_args}
-        -P ${xspe_tests}/lowcmp.cmake)
+        ${xspe_lowcmp_cache} -P ${xspe_tests}/lowcmp.cmake)
 set_tests_properties(lower_dev_ahci PROPERTIES LABELS golden)

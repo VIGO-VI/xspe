@@ -5,6 +5,10 @@
 #         -P rocmkit.cmake
 # Prints "SKIP: why" without ROCm (XSPE_ROCM_DIR), /dev/kfd or a GPU agent; fails unless every program the
 # translator must take ran on the device and agrees with the interpreter.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 if(NOT ROCM)
     message("SKIP: no ROCm runtime: configure with -DXSPE_ROCM_DIR=<a prefix with lib/libhsa-runtime64.so.1 and "

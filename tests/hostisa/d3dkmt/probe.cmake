@@ -3,6 +3,10 @@
 # standalone C99 compilation of shared d3dkmt.c, and runs on live hardware (skipping off Windows
 # or without NVIDIA).
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> "-DINPUT=..." -DOUT=<dir> [-DPREFIX=...] -P probe.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../../prefix.cmake)
 file(MAKE_DIRECTORY ${OUT})
 execute_process(COMMAND ${CC} -std=c99 -O2 -Wall -Wextra -Werror ${cc_prefix}

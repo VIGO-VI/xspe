@@ -5035,9 +5035,9 @@ static cv lw_weak_section(fctx *c, L form, int want)
  * outermost other: workers; else serial), the bootstrap of the engines' own loops.
  *
  * The body may not assign an outer variable (a copy would take the write) or leave the loop: both are
- * refused with the form. CTIL_INDEPENDENT=serial|workers|lanes|all (default all) limits the plans, to
+ * refused with the form. ctil --independent serial|workers|lanes|all (default all) limits the plans, to
  * measure each (the speed of a plan against the ordinary loop): a plan it does not allow is serial, a
- * split's half it does not allow is serial. CTIL_PLAN_DEBUG=1 says each loop's facts and plan on stderr. */
+ * split's half it does not allow is serial. ctil --plan-debug says each loop's facts and plan on stderr. */
 
 enum { PLAN_SERIAL, PLAN_LANES, PLAN_WORKERS, PLAN_SPLIT }; /* plancore's +PLNK-...+ */
 
@@ -5136,8 +5136,8 @@ static int indep_decl(L body)
 
 static int indep_allows(const char *plan)
 {
-	const char *e = getenv("CTIL_INDEPENDENT");
-	if (!e || !*e || !strcmp(e, "all"))
+	const char *e = ctil_opt.independent;
+	if (!e || !strcmp(e, "all"))
 		return 1;
 	return !strcmp(e, plan);
 }
@@ -5183,7 +5183,7 @@ static int indep_leaf(L form, L fenv, int depth)
 		return 0;
 	/* the CL functions the prelude defines (AREF, LOGAND...) are lowered in place */
 	if ((SYM_FLAGS(op) & SF_FBOUND) && KIND(SYM_FN(op)) == K_FN && SYM_HOME(op) != pkg_cl) {
-		if (getenv("CTIL_INDEP_DEBUG"))
+		if (ctil_opt.indep_debug)
 			fprintf(stderr, "ctil: not a leaf: calls %s\n", SYM_NAME(op));
 		return 0;
 	}
@@ -5384,7 +5384,7 @@ static cv lw_independent(fctx *c, L form, int want)
 		pf_mult = m;
 	}
 	plan = plan_decide(&f, leaf, indep_depth, has_const, kount, cbits, ctxb, &thr, &small, &item);
-	if (getenv("CTIL_PLAN_DEBUG")) {
+	if (ctil_opt.plan_debug) {
 		int k, d;
 		fprintf(stderr, "ctil: plan %s:%ld %s: %s", lowering_fn ? lowering_fn : "?", (long)OBJ_LINE(form),
 			c->sp ? c->sp->cname : "", plan_name[plan]);
@@ -5399,7 +5399,7 @@ static cv lw_independent(fctx *c, L form, int want)
 					fprintf(stderr, " %d.%d:%u", k, d, f.n[k][d]);
 		fprintf(stderr, "\n");
 	}
-	/* CTIL_INDEPENDENT: a plan it does not allow is serial */
+	/* ctil --independent: a plan it does not allow is serial */
 	if (plan == PLAN_SPLIT && !indep_allows("workers"))
 		plan = small;
 	else if (plan == PLAN_SPLIT && !indep_allows(plan_name[small]))

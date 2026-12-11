@@ -49,7 +49,7 @@
      or a test that read the same takes it from there"
     ;; the same files as PAIR-SEARCH's (written and read as there); without isel loaded (the presenter's
     ;; own tests), so by ctil's primitives
-    (let* ((dir (%getenv "XSPE_SEARCH_CACHE"))
+    (let* ((dir (%setting "search-cache"))
            (file (and dir (string/= dir "") (format nil "~A/~A.lisp" dir (%input-digest what))))
            (kept (and file (%cache-read file))))
       (if kept

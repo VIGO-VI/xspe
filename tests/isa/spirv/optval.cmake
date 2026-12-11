@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Runs tests/isa/spirv/opt.lisp and validates every optimized SPIR-V binary with spirv-val.
 # cmake -DCTIL=... -DVAL=spirv-val "-DINPUT=..." -DOUT=dir -P optval.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY "${OUT}")
 set(prefix "${OUT}/opt")
 file(WRITE "${OUT}/spv-out.lisp" "(defvar isa.spirv::*spv-out* \"${prefix}\")\n")
 list(POP_BACK INPUT test)
-execute_process(COMMAND "${CTIL}" --eval ${INPUT} "${OUT}/spv-out.lisp" "${test}"
+execute_process(COMMAND ${CTIL} --eval ${INPUT} "${OUT}/spv-out.lisp" "${test}"
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil failed (${rc}): ${err}\n${out}")

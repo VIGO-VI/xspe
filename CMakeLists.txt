@@ -54,7 +54,7 @@ add_compile_options(-ffp-contract=off)
 
 # the C prefix of the code ctil emits (ctil --prefix; tests/prefix.cmake)
 set(XSPE_PREFIX kit CACHE STRING "the C prefix of the generated code and the resolutes")
-# the worker processes of ctil's plan searches in the build's own steps (CTIL_WORKERS, docs/ctil.md);
+# the worker processes of ctil's plan searches in the build's own steps (ctil --workers, docs/ctil.md);
 # 1 searches in ctil alone. By default one for each physical core, and at most one for each 2 GiB of
 # memory: a worker of the AArch32 search grows to about 1.2 GiB
 cmake_host_system_information(RESULT xspe_cores QUERY NUMBER_OF_PHYSICAL_CORES)
@@ -74,7 +74,7 @@ endif()
 if(xspe_cores LESS 1)
     set(xspe_cores 1)
 endif()
-set(XSPE_CTIL_WORKERS ${xspe_cores} CACHE STRING "the workers of ctil's plan searches in the build (CTIL_WORKERS)")
+set(XSPE_CTIL_WORKERS ${xspe_cores} CACHE STRING "the workers of ctil's plan searches in the build (ctil --workers)")
 # where a pair's plan search keeps its plans for the next build or test that reads the same (XSPE_SEARCH_CACHE)
 include(cmake/searchcache.cmake)
 # where ctil keeps whole runs for the next build that reads the same (XSPE_CTIL_CACHE, XSPE_CTIL_CACHE_MAX)

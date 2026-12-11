@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Evaluate files with ctil and with ECL (the reference CL); outputs must match.
 # cmake -DCTIL=... -DECL=... -DINPUT="a.lisp;b.lisp" -P eclcmp.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 set(ecl_args)
 foreach(f ${INPUT})
     list(APPEND ecl_args --load ${f})

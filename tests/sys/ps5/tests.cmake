@@ -55,10 +55,10 @@ if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     file(WRITE ${ps5_fold}/Media/Modules/Il2cppUser.prx "x")
     file(WRITE ${ps5_fold}/Media/data.bin "0123456789abcdef")
     add_test(NAME ps5_appfold
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ps5_appfold.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${XSPE_LISP};${CMAKE_CURRENT_LIST_DIR}/appfold.lisp" -DNAME=appfold -DARGS=${ps5_fold}
-            -DEXPECTED=${XSPE_GOLDEN_DIR}/ps5_appfold.out ${xspe_golden_args} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/ps5_appfold.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(ps5_appfold PROPERTIES LABELS golden)
 endif()
 # the C++ library's operators new and delete on the one heap (cxxnew.lisp)
@@ -69,10 +69,10 @@ endif()
 # folder above
 if(XSPE_MACHINE STREQUAL "ps5" AND XSPE_MODE STREQUAL "hle")
     add_test(NAME ps5_ampr
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ps5_ampr.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
             "-DINPUT=${XSPE_LISP};${CMAKE_CURRENT_LIST_DIR}/ampr.lisp" -DNAME=ampr -DARGS=${ps5_fold}
-            -DEXPECTED=${XSPE_GOLDEN_DIR}/ps5_ampr.out ${xspe_golden_args} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/ps5_ampr.out ${xspe_golden_args} ${xspe_lowcmp_cache} -P ${PROJECT_SOURCE_DIR}/tests/lowcmp.cmake)
     set_tests_properties(ps5_ampr PROPERTIES LABELS golden)
 endif()
 # libSceAgc: init, the register defaults, packets, a shader, a frame's command buffer submitted
@@ -87,7 +87,7 @@ find_library(XSPE_VULKAN_LIB vulkan)
 set(ps5_gpu_inputs "${XSPE_CORE};${XSPE_LIB};${XSPE_RDNA};${XSPE_PM4};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${XSPE_ISEL_RDNASPV};${XSPE_ISEL_RDNAVK};${CMAKE_CURRENT_LIST_DIR}/gpustub.lisp;${PROJECT_SOURCE_DIR}/src/sys/orbis/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps5/display.lisp;${PROJECT_SOURCE_DIR}/src/sys/ps5/gpu.lisp")
 if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB AND XSPE_PRESENT AND XSPE_ISEL_RDNAVK)
     add_test(NAME ps5_cs
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ps5_cs.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
             "-DINPUT=${ps5_gpu_inputs};${CMAKE_CURRENT_LIST_DIR}/cs.lisp"
             -DEXPECTED=${CMAKE_CURRENT_LIST_DIR}/cs.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/cs -DVALIDATE=ON

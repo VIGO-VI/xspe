@@ -1,4 +1,4 @@
-;;;; proofworkers.lisp - a pair's checks on samples and its proofs in 4 workers (CTIL_WORKERS=4) and in ctil alone.
+;;;; proofworkers.lisp - a pair's checks on samples and its proofs in 4 workers (ctil --workers 4) and in ctil alone.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; PRINT-GUEST-TILINGS (with samples) and PROVE-GUEST-TILINGS give each instruction to a worker (WORKER-MAP,

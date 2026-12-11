@@ -2,6 +2,10 @@
 # Lower Lisp with ctil --emit ... -R unix,metal, compile C99 + Objective-C MRC
 # (-fno-objc-arc -Wall -Wextra -Werror), run live on Apple Silicon under
 # MTL_DEBUG_LAYER=1, and compare stdout (plus optional golden file).
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../prefix.cmake)
 file(MAKE_DIRECTORY "${OUT}")
 include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/rsp.cmake)

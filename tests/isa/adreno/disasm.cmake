@@ -2,6 +2,10 @@
 # One word of every instruction (words.lisp, through ctil) disassembled by Mesa's ir3-disasm, built from the
 # tarball cpmfile.json pins: its text for each, as mesa-ir3 forms for mesa.lisp (the test that requires this one).
 # cmake -DCTIL=... "-DINPUT=core;adreno files;words.lisp" -DDISASM=... -DCHIP=0x... -DOUT=data.lisp -P disasm.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 execute_process(COMMAND ${CTIL} --eval ${INPUT} OUTPUT_VARIABLE words RESULT_VARIABLE rc ERROR_VARIABLE err)
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "ctil --eval words.lisp failed (${rc}): ${err}")

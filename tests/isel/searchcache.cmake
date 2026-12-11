@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # isel_searchcache: PAIR-SEARCH (src/isel/front.lisp) through a search cache of its own: searched once
-# with the folder empty, read back after, one entry kept; nothing kept with XSPE_SEARCH_CACHE empty
+# with the folder empty, read back after, one entry kept; nothing kept with the setting search-cache empty
 # (OFF); plans that do not read back as they print refused (a table, an uninterned symbol). tests/isel/searchcache.lisp says what each run prints.
 # cmake -DCTIL=<ctil> "-DINPUT=files..." -DOUT=<dir> -P searchcache.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT}/cache)
 set(report "")
 # one evaluation of the inputs and the files ARGN with the cache folder DIR: its output, [exit N], the
 # entries kept
 function(run dir)
-    set(ENV{XSPE_SEARCH_CACHE} "${dir}")
-    execute_process(COMMAND ${CTIL} --eval ${INPUT} ${ARGN} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+    execute_process(COMMAND ${CTIL} --set "search-cache=${dir}" --eval ${INPUT} ${ARGN} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
     file(GLOB kept ${OUT}/cache/*)
     list(LENGTH kept n)
     set(report "${report}${out}${err}[exit ${rc}] entries kept: ${n}\n" PARENT_SCOPE)

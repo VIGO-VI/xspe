@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # isel_grvrdna_llvm: disassemble every instruction emitted by grvrdna.lisp through llvm-mc -mcpu=gfx1036.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 if(NOT DEFINED MCPU OR MCPU STREQUAL "")
     set(MCPU gfx1036)
 endif()

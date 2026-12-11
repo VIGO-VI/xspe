@@ -26,7 +26,7 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
         ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/hello.lisp)
     add_test(NAME dos_hello
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_hello_in}" -DNAME=hello
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_hello.rsp "-DINPUT=${dos_hello_in}" -DNAME=hello
             "-DARGS=alpha;beta-gamma;@1" -DDATA=${dos_data} -DSTATUS=3
             -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_hello.out -P ${xspe_tests}/doscmp.cmake)
     # the real clock read in a tight loop: never back (the loader's PIT clock, no TSC on the i486)
@@ -34,7 +34,7 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         ${PROJECT_SOURCE_DIR}/src/lib/gstruct.lisp ${PROJECT_SOURCE_DIR}/src/lib/hosts.lisp
         ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/clock.lisp)
     add_test(NAME dos_clock
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_clock_in}" -DNAME=clock
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_clock.rsp "-DINPUT=${dos_clock_in}" -DNAME=clock
             -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_clock.out -P ${xspe_tests}/doscmp.cmake)
     # the dos input back end (hid.lisp, tools/ctil/resolute/dos/hiddos.c): keys typed into 86Box's keyboard come
     # back as HID usages through the 8042, the loader's IRQ 1 and X_KBREAD; no gameport on the board
@@ -43,7 +43,7 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         ${PROJECT_SOURCE_DIR}/src/lib/hid.lisp ${PROJECT_SOURCE_DIR}/src/run/package.lisp
         ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/hid.lisp)
     add_test(NAME dos_hid
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_hid_in}" -DNAME=hid "-DKEYS_AFTER=hid: ready"
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_hid.rsp "-DINPUT=${dos_hid_in}" -DNAME=hid "-DKEYS_AFTER=hid: ready"
             -DKEYS=1e,30,148,1c -DTIMEOUT=600 -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_hid.out -P ${xspe_tests}/doscmp.cmake)
     # the PS/2 keyboard (src/dev/ps2) fed by the path solved for the dos host (kbdpath.lisp, src/dev/ps2/feed.lisp):
     # the 8042's own bytes into the guest keyboard's queue; the same keys as dos_hid, read back at port 60h; and the
@@ -57,33 +57,33 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         ${PROJECT_SOURCE_DIR}/src/dev/dev/dev.lisp ${PROJECT_SOURCE_DIR}/src/dev/ps2/package.lisp
         ${PROJECT_SOURCE_DIR}/src/dev/ps2/ps2.lisp ${PROJECT_SOURCE_DIR}/src/dev/ps2/feed.lisp ${xspe_tests}/dos/kbdpath.lisp)
     add_test(NAME dos_kbdpath
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_kbdpath_in}" -DNAME=kbdpath "-DKEYS_AFTER=kbd: ready"
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_kbdpath.rsp "-DINPUT=${dos_kbdpath_in}" -DNAME=kbdpath "-DKEYS_AFTER=kbd: ready"
             -DKEYS=1e,30,148,1c -DTIMEOUT=600 -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_kbdpath.out -P ${xspe_tests}/doscmp.cmake)
     # the x87 cases (tests/lower/x87.lisp) on the i486 under DOS: the resolute sets the precision control
     add_test(NAME lower_x87_dos
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${xspe_tests}/lower/x87.lisp" -DNAME=x87
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_x87_dos.rsp "-DINPUT=${XSPE_CORE};${xspe_tests}/lower/x87.lisp" -DNAME=x87
             -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_x87.out -P ${xspe_tests}/doscmp.cmake)
     # the IEEE primitives on the i486 under DOS (tests/core/fltdiff.lisp): fmaf, sqrt, sqrtf and the
     # rest of dosrt.c's math.h, with no SSE (the host's 32-bit libm.a has it). (fltdir.lisp's cases
     # take longer than 15 minutes on the 486 in 86Box: not here.)
     add_test(NAME lower_fltdiff_dos
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${flt_cases};${xspe_tests}/core/fltdiff.lisp"
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_fltdiff_dos.rsp "-DINPUT=${XSPE_CORE};${flt_cases};${xspe_tests}/core/fltdiff.lisp"
             -DNAME=fltdiff -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_fltdiff.out -P ${xspe_tests}/doscmp.cmake)
     set_tests_properties(lower_fltdiff_dos PROPERTIES FIXTURES_REQUIRED flt_cases)
     # guest memory in the window (tests/core/hostmem.lisp): host-mem-zero gives whole pages back to
     # the loader (X_DISCARD), which come again as zero pages
     add_test(NAME lower_hostmem_dos
-        COMMAND ${CMAKE_COMMAND} ${dos_args}
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_hostmem_dos.rsp
             "-DINPUT=${XSPE_CORE};${xspe_tests}/core/hostmem-window.lisp;${xspe_tests}/core/hostmem.lisp"
             -DNAME=hostmem -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_hostmem_window.out -P ${xspe_tests}/doscmp.cmake)
     # two views of guest memory's pages (tests/core/fmalias.lisp): the loader's page tables show a frame
     # twice (X_ALIAS); the same output as the reference's and the unix resolute's
     add_test(NAME lower_fmalias_dos
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${xspe_tests}/core/fmalias.lisp"
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/lower_fmalias_dos.rsp "-DINPUT=${XSPE_CORE};${xspe_tests}/core/fmalias.lisp"
             -DNAME=fmalias -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_fmalias.out -P ${xspe_tests}/doscmp.cmake)
     # the Voodoo2 found (PCI configuration mechanism #2 on this board), set up, swapped
     add_test(NAME dos_vdcard
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${XSPE_CORE};${XSPE_VOODOO};${xspe_tests}/dos/vdcard.lisp"
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_vdcard.rsp "-DINPUT=${XSPE_CORE};${XSPE_VOODOO};${xspe_tests}/dos/vdcard.lisp"
             -DNAME=vdcard -DVOODOO=ON -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_vdcard.out -P ${xspe_tests}/doscmp.cmake)
     # the audio state's ring on a Sound Blaster (tools/ctil/resolute/dos/sbhost.c), 86Box's card muted: the SB16
     # (16-bit stereo), the Pro 2 (8-bit stereo), the 2.0 (8-bit mono); guest memory regions 0 and 6 (the
@@ -99,7 +99,7 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
     foreach(card sb16 sbprov2 sb2.0)
         string(REPLACE "." "" tname ${card})
         add_test(NAME dos_sbout_${tname}
-            COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbout -DSOUND=${card} -DREGIONS=0x41u
+            COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_sbout_${tname}.rsp "-DINPUT=${dos_sbout_in}" -DNAME=sbout -DSOUND=${card} -DREGIONS=0x41u
                 "-DENVS=BLASTER=${blaster_${tname}}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_${tname}.out
                 -P ${xspe_tests}/doscmp.cmake)
         list(APPEND dos_sbout_tests dos_sbout_${tname})
@@ -112,28 +112,28 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
     foreach(card sb16 sb2.0)
         string(REPLACE "." "" tname ${card})
         add_test(NAME dos_fmout_${tname}
-            COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_fmout_in}" -DNAME=fmout -DSOUND=${card} -DREGIONS=0x41u
+            COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_fmout_${tname}.rsp "-DINPUT=${dos_fmout_in}" -DNAME=fmout -DSOUND=${card} -DREGIONS=0x41u
                 "-DENVS=BLASTER=${blaster_${tname}}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_fmout_${tname}.out
                 -P ${xspe_tests}/doscmp.cmake)
         list(APPEND dos_sbout_tests dos_fmout_${tname})
     endforeach()
     # the same program on a classic GUS (tools/ctil/resolute/dos/gushost.c): 86Box's latches as ULTRASND sets them
     add_test(NAME dos_gusout
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbout -DSOUND=gus -DREGIONS=0x41u
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_gusout.rsp "-DINPUT=${dos_sbout_in}" -DNAME=sbout -DSOUND=gus -DREGIONS=0x41u
             "-DENVS=ULTRASND=220,1,1,5,5" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_gusout.out -P ${xspe_tests}/doscmp.cmake)
     list(APPEND dos_sbout_tests dos_gusout)
     # the same programs built for one card (XSPE_AUDIO_HOST=sb, gus: that card's file alone), and with no audio
     # (none: the output does not open)
     add_test(NAME dos_sbout_sbonly
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbonly -DAUDIO=sb -DSOUND=sb16
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_sbout_sbonly.rsp "-DINPUT=${dos_sbout_in}" -DNAME=sbonly -DAUDIO=sb -DSOUND=sb16
             -DREGIONS=0x41u "-DENVS=BLASTER=${blaster_sb16}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_sb16.out
             -P ${xspe_tests}/doscmp.cmake)
     add_test(NAME dos_gusout_gusonly
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=gusonly -DAUDIO=gus -DSOUND=gus
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_gusout_gusonly.rsp "-DINPUT=${dos_sbout_in}" -DNAME=gusonly -DAUDIO=gus -DSOUND=gus
             -DREGIONS=0x41u "-DENVS=ULTRASND=220,1,1,5,5" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_gusout.out
             -P ${xspe_tests}/doscmp.cmake)
     add_test(NAME dos_sbout_none
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_sbout_in}" -DNAME=sbnone -DAUDIO=none -DSOUND=sb16
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_sbout_none.rsp "-DINPUT=${dos_sbout_in}" -DNAME=sbnone -DAUDIO=none -DSOUND=sb16
             -DREGIONS=0x41u "-DENVS=BLASTER=${blaster_sb16}" -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_sbout_none.out
             -P ${xspe_tests}/doscmp.cmake)
     list(APPEND dos_sbout_tests dos_sbout_sbonly dos_gusout_gusonly dos_sbout_none dos_hid dos_kbdpath)
@@ -146,11 +146,11 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
         ${PROJECT_SOURCE_DIR}/src/run/package.lisp ${PROJECT_SOURCE_DIR}/src/run/hosts.lisp ${xspe_tests}/dos/vbe.lisp)
     set(dos_vbe_check ${XSPE_PYTHON3} ${xspe_tests}/dos/vbeshot.py)
     add_test(NAME dos_vbe_one
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_vbe_in}" -DNAME=vbeone "-DCFLAGS=-DCTIL_DOS_VBE"
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_vbe_one.rsp "-DINPUT=${dos_vbe_in}" -DNAME=vbeone "-DCFLAGS=-DCTIL_DOS_VBE"
             -DGFX=bochs_svga "-DSHOT_AFTER=vbe: shown" "-DCHECK=${dos_vbe_check}"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_vbe_one.out -P ${xspe_tests}/doscmp.cmake)
     add_test(NAME dos_vbe_two
-        COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_vbe_in}" -DNAME=vbetwo -DARGS=two
+        COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_vbe_two.rsp "-DINPUT=${dos_vbe_in}" -DNAME=vbetwo -DARGS=two
             "-DCFLAGS=-DCTIL_DOS_VBE;-DCTIL_SCREENS=2;-DCTIL_SCREEN_RECTS={0,0,256,192},{0,192,256,192}"
             -DGFX=bochs_svga "-DSHOT_AFTER=vbe: shown" "-DCHECK=${dos_vbe_check}"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_vbe_two.out -P ${xspe_tests}/doscmp.cmake)
@@ -174,7 +174,7 @@ if(XSPE_86BOX_GIVEN AND XSPE_86BOX_ROMS_GIVEN AND XSPE_FREEDOS_ZIP_GIVEN AND XSP
             set(sound)
         endif()
         add_test(NAME dos_synout_${tname}
-            COMMAND ${CMAKE_COMMAND} ${dos_args} "-DINPUT=${dos_synout_in}" -DNAME=so${tname} -DAUDIO=${host}
+            COMMAND ${CMAKE_COMMAND} ${dos_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/dos_synout_${tname}.rsp "-DINPUT=${dos_synout_in}" -DNAME=so${tname} -DAUDIO=${host}
                 ${sound} -DREGIONS=0x41u -DEXPECTED=${XSPE_GOLDEN_DIR}/dos_synout_${tname}.out -P ${xspe_tests}/doscmp.cmake)
         list(APPEND dos_sbout_tests dos_synout_${tname})
     endforeach()

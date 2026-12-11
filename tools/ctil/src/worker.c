@@ -5,7 +5,7 @@
  * work goes to copies of the process, not to threads. src/core/worker.lisp (WORKER-MAP) starts the workers
  * after the setup:
  *
- *   (%WORKER-COUNT)         the workers ctil may start: CTIL_WORKERS (1 when it is not set), and 1 where
+ *   (%WORKER-COUNT)         the workers ctil may start: ctil --workers (1 when it is not set), and 1 where
  *                           there is neither fork nor Win32 worker spawning (MS-DOS) and inside a worker
  *                           (a map inside a map runs in the worker itself)
  *   (%WORKER-FORK N ITEMS)  starts N workers for the items 0 to ITEMS-1; returns NIL in ctil, and K (0 to
@@ -101,25 +101,51 @@ static FILE *win_cache_log;
 static int win_atexit_set;
 #endif
 
-void worker_boot(int argc, char **argv)
+/* A Win32 worker is ctil started again with its state first, before the mode: --win-worker
+ * SEQ,ID,JOBS,OUT,PARENT,PPID (the map's step, the worker's number, the handles of the items' pipe, of
+ * its own pipe and of ctil, ctil's process id), then --win-worker-hist, --win-worker-cache and
+ * --win-worker-notes PATH (each may be empty). worker_boot takes them out of ARGV */
+#ifdef CTIL_HAVE_WIN32
+static const char *win_boot_arg(int *argc, char **argv, const char *name)
+{
+	int i;
+	for (i = 1; i + 1 < *argc; i++)
+		if (!strcmp(argv[i], name)) {
+			const char *v = argv[i + 1];
+			int k;
+			for (k = i; k + 2 <= *argc; k++)
+				argv[k] = argv[k + 2];
+			*argc -= 2;
+			return v;
+		}
+	return NULL;
+}
+#endif
+
+void worker_boot(int *argc, char **argv)
 {
 #ifdef CTIL_HAVE_WIN32
-	const char *seq = getenv("CTIL_WORKER_SEQ");
-	const char *hist, *cpath, *npath;
+	const char *state = win_boot_arg(argc, argv, "--win-worker");
+	const char *hist = win_boot_arg(argc, argv, "--win-worker-hist");
+	const char *cpath = win_boot_arg(argc, argv, "--win-worker-cache");
+	const char *npath = win_boot_arg(argc, argv, "--win-worker-notes");
+	unsigned long long jobs = 0, out = 0, parent = 0;
+	long seq = 0, id = 0, ppid = 0;
 	int nul;
-	win_argc = argc;
+	win_argc = *argc;
 	win_argv = argv;
-	if (!seq || !*seq)
+	if (!state)
 		return;
-	win_target_seq = strtol(seq, NULL, 10);
-	if (win_target_seq <= 0)
-		return;
-	win_id = strtol(getenv("CTIL_WORKER_ID") ? getenv("CTIL_WORKER_ID") : "0", NULL, 10);
-	win_jobs_h = (HANDLE)(uintptr_t)strtoull(getenv("CTIL_WORKER_JOBS") ? getenv("CTIL_WORKER_JOBS") : "0", NULL, 10);
-	win_out_h = (HANDLE)(uintptr_t)strtoull(getenv("CTIL_WORKER_OUT") ? getenv("CTIL_WORKER_OUT") : "0", NULL, 10);
-	win_parent_h = (HANDLE)(uintptr_t)strtoull(getenv("CTIL_WORKER_PARENT") ? getenv("CTIL_WORKER_PARENT") : "0", NULL, 10);
-	win_parent_pid = strtol(getenv("CTIL_WORKER_PPID") ? getenv("CTIL_WORKER_PPID") : "0", NULL, 10);
-	hist = getenv("CTIL_WORKER_HIST");
+	if (sscanf(state, "%ld,%ld,%llu,%llu,%llu,%ld", &seq, &id, &jobs, &out, &parent, &ppid) != 6 || seq <= 0) {
+		fprintf(stderr, "ctil: --win-worker %s is not SEQ,ID,JOBS,OUT,PARENT,PPID\n", state);
+		_exit(2);
+	}
+	win_target_seq = seq;
+	win_id = id;
+	win_jobs_h = (HANDLE)(uintptr_t)jobs;
+	win_out_h = (HANDLE)(uintptr_t)out;
+	win_parent_h = (HANDLE)(uintptr_t)parent;
+	win_parent_pid = ppid;
 	if (hist && *hist && win_target_seq > 1) {
 		win_hist_f = fopen(hist, "rb");
 		if (!win_hist_f) {
@@ -127,7 +153,6 @@ void worker_boot(int argc, char **argv)
 			_exit(2);
 		}
 	}
-	cpath = getenv("CTIL_WORKER_CACHE");
 	if (cpath && *cpath) {
 		win_cache_f = fopen(cpath, "rb");
 		if (!win_cache_f) {
@@ -135,7 +160,6 @@ void worker_boot(int argc, char **argv)
 			_exit(2);
 		}
 	}
-	npath = getenv("CTIL_WORKER_NOTES");
 	if (npath && *npath)
 		snprintf(win_notes_path, sizeof win_notes_path, "%s", npath);
 	fflush(stdout);
@@ -206,13 +230,11 @@ static void win_cleanup_hist(void);
 void worker_record_cache_read(const unsigned char *p, size_t n)
 {
 #ifdef CTIL_HAVE_WIN32
-	const char *e;
 	uint8_t hit;
 	uint64_t len;
 	if (win_target_seq > 0)
 		return;
-	e = getenv("CTIL_WORKERS");
-	if (!e || !*e || strtol(e, NULL, 10) <= 1)
+	if (ctil_opt.workers <= 1)
 		return;
 	if (!win_cache_log) {
 		char tmp[MAX_PATH];
@@ -253,9 +275,7 @@ int ctil_worker_share(void)
 
 DEF(p_worker_count)
 {
-	const char *e = getenv("CTIL_WORKERS");
-	char *end;
-	long n;
+	long n = ctil_opt.workers; /* --workers N (main.c's take_options) */
 	(void)args;
 #ifdef CTIL_HAVE_FORK
 	if (worker_fd >= 0)
@@ -264,11 +284,8 @@ DEF(p_worker_count)
 	if (win_in_map)
 		return mk_int64(1);
 #endif
-	if (!e || !*e)
-		return mk_int64(1);
-	n = strtol(e, &end, 10);
-	if (*end || n < 1 || n > CTIL_MAX_WORKERS)
-		ctil_error(form, "CTIL_WORKERS=%s is not a count of workers from 1 to %d", e, CTIL_MAX_WORKERS);
+	if (n < 1 || n > CTIL_MAX_WORKERS)
+		ctil_error(form, "--workers %ld is not a count of workers from 1 to %d", n, CTIL_MAX_WORKERS);
 #ifdef CTIL_HAVE_WORKERS
 	return mk_int64(n);
 #else
@@ -706,15 +723,16 @@ static void win_ensure_parent_setup(L form)
 	}
 }
 
-static char *win_build_cmdline(const char *exe)
+/* the command line of a worker: EXE, its own arguments PRE (NPRE of them), then ctil's */
+static char *win_build_cmdline(const char *exe, const char *const *pre, int npre)
 {
 	size_t cap = 256, len = 0;
 	char *cmd = malloc(cap);
 	int i;
 	if (!cmd)
 		return NULL;
-	for (i = 0; i < win_argc; i++) {
-		const char *arg = i == 0 ? exe : win_argv[i];
+	for (i = 0; i < win_argc + npre; i++) {
+		const char *arg = i == 0 ? exe : i <= npre ? pre[i - 1] : win_argv[i - npre];
 		int need = !*arg || strpbrk(arg, " \t\"") != NULL;
 		size_t alen = strlen(arg), j;
 		size_t worst = len + 1 + 2 * alen + 4;
@@ -761,19 +779,6 @@ static char *win_build_cmdline(const char *exe)
 	}
 	cmd[len] = 0;
 	return cmd;
-}
-
-static void win_clear_env(void)
-{
-	SetEnvironmentVariableA("CTIL_WORKER_SEQ", NULL);
-	SetEnvironmentVariableA("CTIL_WORKER_ID", NULL);
-	SetEnvironmentVariableA("CTIL_WORKER_JOBS", NULL);
-	SetEnvironmentVariableA("CTIL_WORKER_OUT", NULL);
-	SetEnvironmentVariableA("CTIL_WORKER_PARENT", NULL);
-	SetEnvironmentVariableA("CTIL_WORKER_PPID", NULL);
-	SetEnvironmentVariableA("CTIL_WORKER_HIST", NULL);
-	SetEnvironmentVariableA("CTIL_WORKER_CACHE", NULL);
-	SetEnvironmentVariableA("CTIL_WORKER_NOTES", NULL);
 }
 
 DEF(p_worker_fork)
@@ -831,7 +836,8 @@ DEF(p_worker_fork)
 		CloseHandle(jobs_w);
 		ctil_error(form, "%%worker-fork: cannot duplicate process handle");
 	}
-	if (!GetModuleFileNameA(NULL, exe, sizeof exe) || !(cmdline = win_build_cmdline(exe))) {
+	cmdline = NULL;
+	if (!GetModuleFileNameA(NULL, exe, sizeof exe)) {
 		CloseHandle(parent_h);
 		CloseHandle(jobs_r);
 		CloseHandle(jobs_w);
@@ -843,14 +849,13 @@ DEF(p_worker_fork)
 		HANDLE p_r = INVALID_HANDLE_VALUE, p_w = INVALID_HANDLE_VALUE;
 		STARTUPINFOA si;
 		PROCESS_INFORMATION pi;
-		char buf[64];
+		char buf[128];
 		if (!CreatePipe(&p_r, &p_w, &sa, 65536) ||
 		    !SetHandleInformation(p_w, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)) {
 			if (p_r != INVALID_HANDLE_VALUE)
 				CloseHandle(p_r);
 			if (p_w != INVALID_HANDLE_VALUE)
 				CloseHandle(p_w);
-			win_clear_env();
 			free(cmdline);
 			CloseHandle(parent_h);
 			CloseHandle(jobs_r);
@@ -858,21 +863,27 @@ DEF(p_worker_fork)
 			win_stop_all();
 			ctil_error(form, "%%worker-fork: no pipe for worker %d of %d", k + 1, n);
 		}
-		snprintf(buf, sizeof buf, "%ld", win_seq);
-		SetEnvironmentVariableA("CTIL_WORKER_SEQ", buf);
-		snprintf(buf, sizeof buf, "%d", k);
-		SetEnvironmentVariableA("CTIL_WORKER_ID", buf);
-		snprintf(buf, sizeof buf, "%llu", (unsigned long long)(uintptr_t)jobs_r);
-		SetEnvironmentVariableA("CTIL_WORKER_JOBS", buf);
-		snprintf(buf, sizeof buf, "%llu", (unsigned long long)(uintptr_t)p_w);
-		SetEnvironmentVariableA("CTIL_WORKER_OUT", buf);
-		snprintf(buf, sizeof buf, "%llu", (unsigned long long)(uintptr_t)parent_h);
-		SetEnvironmentVariableA("CTIL_WORKER_PARENT", buf);
-		snprintf(buf, sizeof buf, "%ld", (long)_getpid());
-		SetEnvironmentVariableA("CTIL_WORKER_PPID", buf);
-		SetEnvironmentVariableA("CTIL_WORKER_HIST", win_hist_path);
-		SetEnvironmentVariableA("CTIL_WORKER_CACHE", win_cache_log ? win_cache_path : "");
-		SetEnvironmentVariableA("CTIL_WORKER_NOTES", runcache_notes_path() ? runcache_notes_path() : "");
+		{
+			const char *pre[8];
+			snprintf(buf, sizeof buf, "%ld,%d,%llu,%llu,%llu,%ld", win_seq, k,
+				 (unsigned long long)(uintptr_t)jobs_r, (unsigned long long)(uintptr_t)p_w,
+				 (unsigned long long)(uintptr_t)parent_h, (long)_getpid());
+			pre[0] = "--win-worker", pre[1] = buf;
+			pre[2] = "--win-worker-hist", pre[3] = win_hist_path;
+			pre[4] = "--win-worker-cache", pre[5] = win_cache_log ? win_cache_path : "";
+			pre[6] = "--win-worker-notes", pre[7] = runcache_notes_path() ? runcache_notes_path() : "";
+			free(cmdline);
+			cmdline = win_build_cmdline(exe, pre, 8);
+			if (!cmdline) {
+				CloseHandle(p_r);
+				CloseHandle(p_w);
+				CloseHandle(parent_h);
+				CloseHandle(jobs_r);
+				CloseHandle(jobs_w);
+				win_stop_all();
+				ctil_error(form, "%%worker-fork: cannot build the command line of worker %d of %d", k + 1, n);
+			}
+		}
 		memset(&si, 0, sizeof si);
 		si.cb = sizeof si;
 		memset(&pi, 0, sizeof pi);
@@ -880,7 +891,6 @@ DEF(p_worker_fork)
 			DWORD err = GetLastError();
 			CloseHandle(p_r);
 			CloseHandle(p_w);
-			win_clear_env();
 			free(cmdline);
 			CloseHandle(parent_h);
 			CloseHandle(jobs_r);
@@ -898,7 +908,6 @@ DEF(p_worker_fork)
 		win_in[k] = p_r;
 		workers = k + 1;
 	}
-	win_clear_env();
 	free(cmdline);
 	CloseHandle(parent_h);
 	CloseHandle(jobs_r);

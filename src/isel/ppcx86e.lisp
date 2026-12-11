@@ -53,4 +53,4 @@
             (format t "lost: ~(~A~) [~D]~%" (first b) (first (second b)))))
         (format t "ppu e-graph tiling: ~D variants as cheap as the tree cover's, ~D cheaper, ~D new, ~D dearer, ~D lost~@[, ~D ms~]~%"
                 same (length better) (length new) (length worse) (length lost)
-                (and (%getenv-safe "KIT_PROVE_TIMES") (round us 1000)))))))
+                (and (%setting-safe "prove-times") (round us 1000)))))))

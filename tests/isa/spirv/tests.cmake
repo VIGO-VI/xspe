@@ -25,12 +25,12 @@ find_program(XSPE_SPIRV_VAL spirv-val)
 set(modval_args -DCTIL=$<TARGET_FILE:ctil> -DVAL=${XSPE_SPIRV_VAL})
 set(modval_input ${XSPE_CORE} ${XSPE_SPIRV} ${spv_dir}/module.lisp)
 add_test(NAME spirv_module_val
-    COMMAND ${CMAKE_COMMAND} ${modval_args} "-DINPUT=${modval_input}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spirv
+    COMMAND ${CMAKE_COMMAND} ${modval_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/spirv_module_val.rsp "-DINPUT=${modval_input}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spirv
         -DEXPECTED=${XSPE_GOLDEN_DIR}/spirv_module_val.spv -DACCEPT=${XSPE_ACCEPT} -P ${spv_dir}/modval.cmake)
 set_tests_properties(spirv_module_val PROPERTIES LABELS golden)
 if(XSPE_ECL_ORACLE)
     add_test(NAME spirv_module_val_ecl
-        COMMAND ${CMAKE_COMMAND} ${modval_args} "-DINPUT=${modval_input}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spirv_ecl -DECL=${XSPE_ECL}
+        COMMAND ${CMAKE_COMMAND} ${modval_args} -DCTIL_OPTS=@${xspe_ctil_optdir}/spirv_module_val_ecl.rsp "-DINPUT=${modval_input}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spirv_ecl -DECL=${XSPE_ECL}
             -P ${spv_dir}/modval.cmake)
     set_tests_properties(spirv_module_val_ecl PROPERTIES LABELS oracle)
 endif()
@@ -53,17 +53,17 @@ xspe_eval_test(spirv_vkcost ${XSPE_CORE} ${XSPE_SPIRV} ${spv_cost}/nvidia/ampere
     ${spv_cost}/amd/rdna2/vangogh.lisp ${spv_cost}/amd/rdna2/navi22.lisp ${spv_dir}/vkcost.lisp)
 
 # post-emission SPIR-V peepholes (ScarletNX#3174): eval tests, C99 lowering, SAT equivalence proofs, and spirv-val
-add_test(NAME spirv_opt COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_SPIRV} ${spv_dir}/opt.lisp)
+add_test(NAME spirv_opt COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/spirv_opt.rsp --eval ${XSPE_CORE} ${XSPE_SPIRV} ${spv_dir}/opt.lisp)
 add_test(NAME spirv_opt_c
-    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+    COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/spirv_opt_c.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
         -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spv_opt_c
         "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${spv_dir}/optc.lisp"
         -P ${spv_dir}/optc.cmake)
 add_test(NAME spirv_opt_sem
-    COMMAND $<TARGET_FILE:ctil> --eval ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${spv_dir}/optsem.lisp)
+    COMMAND $<TARGET_FILE:ctil> @${xspe_ctil_optdir}/spirv_opt_sem.rsp --eval ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${spv_dir}/optsem.lisp)
 if(XSPE_SPIRV_VAL)
     add_test(NAME spirv_opt_val
-        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DVAL=${XSPE_SPIRV_VAL}
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/spirv_opt_val.rsp -DVAL=${XSPE_SPIRV_VAL}
             "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${spv_dir}/opt.lisp"
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spv_opt
             -P ${spv_dir}/optval.cmake)

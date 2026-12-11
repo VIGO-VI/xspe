@@ -12,7 +12,7 @@ $marksEsc = ($marks -replace '\\', '/')
 [IO.File]::WriteAllText($marksLisp, "(in-package :core) (defparameter *marks* `"$marksEsc`")`n")
 
 try {
-    $argsList = @("--eval")
+    $argsList = @("--workers", "3", "--eval")
     for ($i = 0; $i -lt $Inputs.Count; $i++) {
         if ($i -eq ($Inputs.Count - 1)) {
             $argsList += $marksLisp

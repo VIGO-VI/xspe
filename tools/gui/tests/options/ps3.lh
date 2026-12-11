@@ -56,7 +56,7 @@ XSPE_COST_GPU:STRING
 XSPE_CTIL_CACHE:STRING
 // the most ctil's run cache may take, in MiB (0: no limit)
 XSPE_CTIL_CACHE_MAX:STRING
-// the workers of ctil's plan searches in the build (CTIL_WORKERS)
+// the workers of ctil's plan searches in the build (ctil --workers)
 XSPE_CTIL_WORKERS:STRING
 // Direct3D 12 feature level model: src/isa/dx12/model/<model>.lisp
 XSPE_DX12_MODEL:STRING

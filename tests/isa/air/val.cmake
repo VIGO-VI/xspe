@@ -2,6 +2,10 @@
 # Emit vertex, fragment ([[color(0)]]), and compute .metallib libraries from
 # src/isa/air, validate offline with metal-readobj and llvm-dis, and run
 # val_test.m on Apple Metal 4 hardware under strict MTL_DEBUG_LAYER=1.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 file(MAKE_DIRECTORY ${OUT})
 file(WRITE ${OUT}/set-outdir.lisp "(setf (symbol-value (quote isa.air::*air-out-dir*)) \"${OUT}\")\n")
 

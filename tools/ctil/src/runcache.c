@@ -6,7 +6,7 @@
  *
  * What a run gives (what it prints on both streams, and the file --emit writes) follows from ctil
  * itself, the mode and its options, the bytes of the files it was started with, the environment values
- * ctil's own C reads (CTIL_GC_STATS, CTIL_GC_STRESS), and whatever the Lisp reads besides: an environment
+ * ctil's own C reads (ctil --gc-stats, ctil --gc-stress), and whatever the Lisp reads besides: an environment
  * value, a file it opens, loads or probes. All but the last are known before anything is evaluated, and
  * their digest is the run's key. DIR holds:
  *
@@ -25,7 +25,7 @@
  * Of the path of a file ctil was started with, only the name after the last '/' or '\' is an input (the
  * emitted C says "name:line" where a check may fail), with its bytes: a tree elsewhere whose files hold the
  * same bytes takes the same result. A run that names a folder of its files in what it gives (a warning's
- * "path:line") is kept for the runs started with the same paths alone. CTIL_WORKERS is no input, nor what
+ * "path:line") is kept for the runs started with the same paths alone. ctil --workers is no input, nor what
  * %CACHE-READ reads.
  *
  * --cache-max: the most DIR's results may take, in MiB (0: no limit). Past it, a run that keeps a result
@@ -323,8 +323,8 @@ typedef struct {
 /* how NAME reads now, as runcache_note's callers say it */
 static void state_now(const char *kind, const char *name, char state[65])
 {
-	if (!strcmp(kind, "env")) {
-		const char *v = getenv(name);
+	if (!strcmp(kind, "set")) {
+		const char *v = ctil_setting(name);
 		if (v)
 			hex_of(v, strlen(v), state);
 		else
@@ -842,8 +842,6 @@ static int open_tmp(const char *path, int append)
 	return fd;
 }
 
-static const char *const own_env[] = {"CTIL_GC_STATS", "CTIL_GC_STRESS"};
-
 int runcache_take(const char *dir, long max_mib, const char *mode, const char *out, const char *resolutes,
 		  const char *prefix, int nfiles, char **files)
 {
@@ -875,12 +873,13 @@ int runcache_take(const char *dir, long max_mib, const char *mode, const char *o
 	add_bytes(&s, mode, strlen(mode));
 	add_bytes(&s, resolutes, strlen(resolutes));
 	add_bytes(&s, prefix, strlen(prefix));
-	/* the environment values ctil's own C reads and a run's output may show (obj.c: each collection printed,
-	 * collections forced); CTIL_WORKERS is none, the output is the same with any count */
-	for (i = 0; i < (int)(sizeof own_env / sizeof *own_env); i++) {
-		const char *v = getenv(own_env[i]);
-		add_bytes(&s, v ? "set" : "not set", v ? 3 : 7);
-		add_bytes(&s, v ? v : "", v ? strlen(v) : 0);
+	/* the options of ctil's own C that a run's output may show (obj.c: each collection printed, collections
+	 * forced); --workers is none, the output is the same with any count. The --set values are keyed by the
+	 * Lisp's reads of them (%SETTING: ctil_note_setting) */
+	{
+		char o[64];
+		snprintf(o, sizeof o, "gc-stats %d gc-stress %ld", ctil_opt.gc_stats, ctil_opt.gc_stress);
+		add_bytes(&s, o, strlen(o));
 	}
 	rc.loaded = s;
 	ctil_sha_init(&paths);

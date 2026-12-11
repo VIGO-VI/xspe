@@ -7,7 +7,7 @@
  * threads: it reads and writes the engine's store, never the evaluator's objects.
  *
  * Its size: the online CPUs over the processes that share them. ctil's own worker processes
- * (worker.c, CTIL_WORKERS) are such processes: in a worker, the pool has CPUs / CTIL_WORKERS threads
+ * (worker.c, ctil --workers) are such processes: in a worker, the pool has CPUs / ctil --workers threads
  * (with the worker itself), so that the workers' pools together are not more threads than CPUs; in
  * ctil, which waits while its workers run, all of them. At most CTIL_PAR_WORKERS_MAX (32), at least 1
  * (the caller alone: a loop of the workers plan runs as a C loop). A fork (a worker, the run cache's

@@ -212,14 +212,14 @@ void ctil_note_probe(const char *path, int there)
 		runcache_note("probe", path, there ? "there" : "missing");
 }
 
-void ctil_note_env(const char *name, const char *value)
+void ctil_note_setting(const char *name, const char *value)
 {
 	char hex[65];
-	ctil_note_input(value ? "env" : "no env", name, strlen(name), value ? value : "", value ? strlen(value) : 0);
+	ctil_note_input(value ? "set" : "no set", name, strlen(name), value ? value : "", value ? strlen(value) : 0);
 	if (runcache_notes()) {
 		if (value)
 			bytes_hex(value, strlen(value), hex);
-		runcache_note("env", name, value ? hex : "none");
+		runcache_note("set", name, value ? hex : "none");
 	}
 }
 

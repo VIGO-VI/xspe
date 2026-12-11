@@ -5,6 +5,10 @@
 # -DREF= -DABI= -DAS= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;ia64 files" -DSRC= -DOUT= -DBODIES=rot,call,...
 # ABI: the reference's system calls, freebsd (bsd-user) or linux (linux-user).
 # tests.cmake registers it only when the tools are found.
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 foreach(v REF ABI AS LD OBJCOPY CTIL LISP SRC OUT BODIES)
     if(NOT ${v})
         message(FATAL_ERROR "qemu.cmake: no ${v}")

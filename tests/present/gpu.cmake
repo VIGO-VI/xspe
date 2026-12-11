@@ -19,6 +19,10 @@
 # _xspe_gpu_compare: OK_VAR TRUE when GOT is WANT, or within UNORM_TOL on the UNORM_LINES lines; WHY_VAR the
 # first line that keeps it apart (its number, both texts and why), or, when it passes under the tolerance,
 # each line it took
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 if(DEFINED UNORM_TOL AND NOT UNORM_TOL STREQUAL "" AND (NOT DEFINED UNORM_LINES OR UNORM_LINES STREQUAL ""))
     message(FATAL_ERROR "UNORM_TOL=${UNORM_TOL} is given without UNORM_LINES: it takes a +-1 only on the lines "
         "that come from a float-to-UNORM conversion, which UNORM_LINES names (a regex)")

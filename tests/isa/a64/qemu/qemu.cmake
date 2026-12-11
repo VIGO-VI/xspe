@@ -5,6 +5,10 @@
 # -DQEMU= -DMC= -DLD= -DOBJCOPY= -DCTIL= "-DLISP=core;lib;a64 files" -DSRC= -DOUT=. tests.cmake registers it
 # only with qemu-aarch64; without one it fails. -DCPU= names qemu's CPU (cortex-a57 when not given) and
 # -DBODIES= the routines of SRC to run, each the same way, separated by commas (body when not given).
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 if(NOT QEMU)
     message(FATAL_ERROR "no qemu-aarch64 (XSPE_QEMU_AARCH64)")
 endif()

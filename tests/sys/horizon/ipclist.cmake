@@ -4,6 +4,10 @@
 # -DMODE=--ctr-sizes, the 3DS's (tests/sys/ctr/ipclist.lisp): each command, its header's word counts; with
 # -DMODE=--hooks, the nn hooks (tests/sys/nx/hooklist.lisp). DIR may be a list.
 # cmake -DCTIL=... -DPYTHON=... -DIPCLIST=... -DDIR=... "-DINPUT=a.lisp;..." -DOUT=<folder> [-DMODE=...] -P ipclist.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 if(NOT MODE)
     set(MODE --sizes)
 endif()

@@ -5,6 +5,10 @@
 # compositor. The server checks each pixel of the display buffers it samples, and that a buffer shown again shows
 # the guest's new pixels through its first import. Skipped with no /dev/udmabuf.
 # cmake -DCTIL=... -DCC=... -DPREFIX=... -DRT=<resolute dir> -DT=<tests/window> -DOUT=dir -DINPUT="lisp;..." -P dispmem.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${T}/../prefix.cmake)
 set(dir ${OUT}/dispmem)
 file(MAKE_DIRECTORY ${dir})

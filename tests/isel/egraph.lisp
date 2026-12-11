@@ -108,7 +108,7 @@
 ;;    end in one class. rlwinm's write, which did not saturate in minutes
 ;;    before the op index and the deferred rebuild, saturates within the PPU
 ;;    search's limits (*PPU-EG-ROUNDS*, *PPU-EG-LIMIT*); its time is printed
-;;    with KIT_PROVE_TIMES set.
+;;    with ctil's --set prove-times=1.
 (let* ((g (eg-new)) (x (eg-add g '(wrap 64 (+ (lognot (:reg a)) (:reg b) 1)))) (y (eg-add g '(wrap 64 (- (:reg b) (:reg a))))))
   (format t "~~a + b + 1 and b - a: ~:[apart~;one class~] before saturation, " (= (eg-find g x) (eg-find g y)))
   (let ((rounds (eg-saturate g)))
@@ -122,7 +122,7 @@
            (root (eg-add g (static-split (simp `(wrap 64 ,e))))))
       (multiple-value-bind (rounds us) (timed (eg-saturate g :rounds *eg-rounds* :limit *eg-limit*))
         (format t "rlwinm's write: ~D rounds, ~D classes, ~D nodes~@[, ~D ms~]~%"
-                rounds (first (eg-stats g)) (second (eg-stats g)) (and (%getenv-safe "KIT_PROVE_TIMES") (round us 1000))))
+                rounds (first (eg-stats g)) (second (eg-stats g)) (and (%setting-safe "prove-times") (round us 1000))))
       (eg-seed g :i64)
       (multiple-value-bind (cost plan) (eg-cover g root :i64 (make-hash-table :test 'equal))
         (let ((*print-pretty* nil))

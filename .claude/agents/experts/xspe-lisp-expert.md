@@ -32,7 +32,7 @@ Build and run only when the prompt says so. Then build one time, with no other b
   must match it.
 - A function that another file defines again is `(declaim (notinline ...))` in its own file.
 - `#+ctil` and `#-ctil` occur only in `src/core`. A test file ends with `#-ctil (main)` so that ECL runs the entry.
-- `CTIL_GC_STRESS=N` collects each N allocations. Use it for a bug that depends on the garbage collector. PR #41
+- `ctil --gc-stress N` collects each N allocations. Use it for a bug that depends on the garbage collector. PR #41
   found a crash when a collection cleared the macro cache.
 
 ## How to work

@@ -1,4 +1,4 @@
-;;;; workkill.lisp - ctil killed while its workers run (tests/core/workkill.sh, CTIL_WORKERS=3).
+;;;; workkill.lisp - ctil killed while its workers run (tests/core/workkill.sh, ctil --workers 3).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; 12 items of 30 seconds each, by the clock. An item makes the file

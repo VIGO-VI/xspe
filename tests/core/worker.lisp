@@ -1,4 +1,4 @@
-;;;; worker.lisp - WORKER-MAP (src/core/worker.lisp) in 3 workers (CTIL_WORKERS=3).
+;;;; worker.lisp - WORKER-MAP (src/core/worker.lisp) in 3 workers (ctil --workers 3).
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The results and the output come back in item order, with the sharing of

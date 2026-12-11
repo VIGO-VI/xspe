@@ -9,6 +9,10 @@
 # cmake -DCTIL=... -DCC=... -DRT=<resolute dir> -DOUT=<dir> -DNAME=... -DINPUT="a;b" -DVEC=<vector dir>
 #       -DVECTORS="02;03" [-DSPLICES="name=VEC:FIRST:COUNT,..."] -DCOMPARE=<opus_compare> -DEXPECTED=<golden> [-DSRC=...] [-DBIN=...] [-DACCEPT=ON]
 #       -P vectors.cmake
+# ctil's options from the test (-DCTIL_OPTS=@<file>, tests/CMakeLists.txt): ctil reads no environment variable
+if(CTIL_OPTS)
+    list(APPEND CTIL ${CTIL_OPTS})
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/../../prefix.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/../../goldcmp.cmake)
 file(MAKE_DIRECTORY ${OUT})

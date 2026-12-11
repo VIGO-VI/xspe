@@ -423,10 +423,29 @@ build's `cmake -P` and `cmake -E`, as `gui` is.
   and, in grey, the skeletons.
 - **A console**: "Ready to play" or "Not made yet", the mode as plain words
   ("Games" for HLE, "Homebrew" for MLE, "Whole console" for LLE; only the
-  modes in its `XSPE_MACHINE_MODES`), and **Make it**. **More** shows the
-  kit's file name, the build folder, the source tree, the Vulkan limits
-  ("Standard" is `spec`, "This computer's" is `device`) and the number of
-  jobs.
+  modes in its `XSPE_MACHINE_MODES`), and **Make it**. HLE is chosen first
+  where the machine has it, else the machine's first mode. **More** shows
+  the kit's file name, the build folder, the source tree, the Vulkan limits
+  ("Standard" is `spec`, "This computer's" is `device`), the number of
+  jobs, and the two groups below. You can make a kit and play with no
+  choice at all: each choice starts at its default.
+- **Graphics driver** (in More): the values of `XSPE_GPU` that the CMake
+  files take for this console and this computer, in plain words ("Vulkan",
+  "3dfx Voodoo card", ...). The program runs `dumb --options MACHINE MODE
+  --format panel` in a child, as `gui`'s Config does, and shows only the
+  values with no refusal. The CMake files' default is marked "(usual)" and
+  is chosen first. Another choice is kept as `gpu.<machine>`, and the build
+  gets it as `-D XSPE_GPU=VALUE`.
+- **Files and options of this console** (in More): the options that the
+  made kit lists under "options of this machine:" in its `--help`
+  (`define-machine-options`, `src/run/machine.lisp`). Only a file or a
+  folder (its argument names `FILE` or `DIR`) and an on-off flag are
+  shown; the kit is the source, so the list is right for the console and
+  its mode. A file is chosen in SDL's file dialog. Each choice is kept as
+  `opt.<machine>.<mode>.<option>`, and the game runs as `KIT OPTION VALUE
+  ... FILE`. A BIOS image (`--bios`, which takes the place of the HLE BIOS)
+  is never shown for an HLE kit. Before the kit is made, the group says
+  that its options show after it is made.
 - **Making**: "Getting ready" while the CMake files run, then "step N of
   M" with a bar, from the build's `[n/total]` lines. **Stop** stops the
   build's process group. **More** shows the log. The log is also written to
@@ -435,7 +454,8 @@ build's `cmake -P` and `cmake -E`, as `gui` is.
   down, whose extension is a game's. A `.bin` with a `.cue` beside it is
   not shown: the `.cue` is the game. **Choose folder** opens SDL's folder
   dialog. The folder is kept in `$XDG_CONFIG_HOME/xspe/dumb.cfg` (else
-  `~/.config/xspe/dumb.cfg`).
+  `~/.config/xspe/dumb.cfg`, or `--conf FILE`), with the choices of More,
+  as `NAME=VALUE` lines.
 - **Play**: a dialog with the consoles whose kit is made. The consoles that
   the extension names come first, as "Suggested". The game runs as
   `KIT FILE`, and its output goes to Messages.
@@ -510,6 +530,7 @@ dumb --shot FILE.ppm [--screen home|consoles|console|build|games|log] [--machine
      [--more] [--dialog play|quit] [--game N] [--log FILE] [--games DIR] [--size WxH]
      [--click X,Y]... [--wait MS]
 dumb --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|device] [-D NAME=VALUE]...
+dumb --options MACHINE [MODE] [--format lh|gui|panel]
 ```
 
 `--shot` runs the real window loop with SDL's offscreen video driver
@@ -522,13 +543,17 @@ file:
   value shows a fade in its middle.
 - `--log` reads a file as a build's output, with its progress.
 - `--size 390x800` shows the phone layout.
-- With `--shot`, the games folder of the configuration file is neither read
-  nor written.
+- With `--shot`, the configuration file is read only when `--conf FILE`
+  names it, and it is never written. A test gives its own file, for example
+  with `gpu.ps1=voodoo` or `opt.nx.mle.--keys=PATH`.
 
 ### What it does not do yet
 
-- It does not show the CMake options of `gui`'s Config. A kit made with it
-  has the options' defaults, as `gui --build` without `-D` has.
+- Of the CMake options of `gui`'s Config, it shows only `XSPE_GPU`. A kit
+  made with it has the other options' defaults, as `gui --build` without
+  `-D` has.
+- A kit option that takes a number or a word (for example the PS1's
+  `--cpi`) is not shown. Its default applies.
 - It has no Board, Viewer, ISA or Compiler Explorer.
 - A phone build is not made yet. The layout is ready for it, but the build
   runs children with `fork()`, which iOS does not allow, and a phone has no
@@ -634,8 +659,8 @@ libraries, and custom commands and targets.
 | `sexp.c`, `sexp.h` | Lisp read as data, for the Viewer and the ISA tab; the index of the tree's `def...` lines |
 | `lgraph.c`, `lgraph.h` | The graph of a Lisp form: coalescing, kinds, layout, drawing, the legend ([CLHS]) |
 | `isa.c`, `isa.h` | The ISA tab's reading of `src/isa/<isa>`: the definers, the encodings, the contents |
-| `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints; `options/`, the cache entries `cmake -LH` gives for nx, ps3 and n64 (`golden.sh` makes them), compared with `gui --options` |
+| `tests/` | `make check`: `regex.cmake` run by the GUI against `regex.txt`, which is what cmake 3.31.12 prints; `relpath.cmake` against `relpath.txt`, what cmake 4.5.1 prints for `file(RELATIVE_PATH)`; `options/`, the cache entries `cmake -LH` gives for nx, ps3 and n64 (`golden.sh` makes them), compared with `gui --options` |
 | `build.c`, `build.h` | The configure, the build graph and its jobs |
-| `modules/` | The one CMake module the build includes (`CheckCCompilerFlag`), written for the reader |
+| `modules/` | The CMake modules the build includes (`CheckCCompilerFlag`, `CheckIncludeFile`), written for the reader |
 | `fontgen.c` | Makes `font.h` from the misc-fixed PCF files |
 | `Makefile` | POSIX make: `gui`, `dumb`, `dos`, `check`, `fonts` |

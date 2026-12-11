@@ -33,6 +33,13 @@
 #if defined(__clang__)
 #pragma STDC FP_CONTRACT OFF
 #endif
+/* Every index of the generated C is checked before its store (CTIL_N(index) traps). GCC 16 with AVX-512
+ * vectorises such a loop with early breaks and then warns of a 64-byte store past the array that the checks
+ * before it do not let run (a loop over g * 6 + i < 96: "writing 64 bytes into a region of size 32"; the lv2
+ * tests, lower_sched). The diagnostic finds nothing that the trap does not, so it is off for this C. */
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 7
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
 /* (a 32-bit x86 compiler with SSE2 math evaluates float and double in SSE
  * registers at their own type, whatever its float.h says: method 0)
  *
@@ -386,10 +393,18 @@ CTIL_INLINE uint32_t CTIL_N(f32_bits)(float f)
 	return u;
 }
 
+/* On the x87 the value goes through a volatile: an operand the C compiler sees as a constant would be folded
+   at its build time as the x87 rounds by default (64 bits, then the store: two roundings, 1 + 2^-53 (1 +
+   2^-52) gives 1), not under the precision control that CTIL_N(fpu_init) sets (lower_x87_i486, case 3) */
 CTIL_INLINE float CTIL_N(bits_f32)(uint32_t u)
 {
+#if CTIL_X87
+	volatile float f;
+	memcpy((void *)&f, &u, 4);
+#else
 	float f;
 	memcpy(&f, &u, 4);
+#endif
 	return f;
 }
 
@@ -402,8 +417,13 @@ CTIL_INLINE uint64_t CTIL_N(f64_bits)(double d)
 
 CTIL_INLINE double CTIL_N(bits_f64)(uint64_t u)
 {
+#if CTIL_X87
+	volatile double d;
+	memcpy((void *)&d, &u, 8);
+#else
 	double d;
 	memcpy(&d, &u, 8);
+#endif
 	return d;
 }
 

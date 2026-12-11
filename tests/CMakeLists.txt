@@ -773,7 +773,7 @@ if(XSPE_HAVE_I486)
             COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${xspe_cc_i486}
                 -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DOUT=${CMAKE_CURRENT_BINARY_DIR}/lower
                 "-DINPUT=${in}" -DNAME=${t}_i486 -DEXPECTED=${XSPE_GOLDEN_DIR}/lower_${t}.out
-                -P ${xspe_tests}/lowcmp.cmake)
+                ${xspe_golden_args} -P ${xspe_tests}/lowcmp.cmake)
         set_tests_properties(lower_${t}_i486 PROPERTIES LABELS golden)
     endforeach()
     set_tests_properties(lower_fltdiff_i486 PROPERTIES FIXTURES_REQUIRED flt_cases)

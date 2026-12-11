@@ -5911,7 +5911,8 @@ code is never translated or copied. Cite the file and the commit.
   sys/kern/kern_clock.c's hardclock_itimer: ITIMER_PROF falls by tick x cnt
   in one call, which sets one pending SIGPROF (ast_prof), not cnt of them.
   sys/sys/signal.h: SA_RESTART under `__XSI_VISIBLE || __POSIX_VISIBLE >=
-  200809`. Used by tools/ctil/src/prof.c (a sample weighs its CPU time).
+  200809`, SIGPROF under `__XSI_VISIBLE` alone (lines 115-120). Used by
+  tools/ctil/src/prof.c (a sample weighs its CPU time; _XOPEN_SOURCE 700).
 - **[FREEBSDGIC]** The FreeBSD Project. FreeBSD 15.1-RELEASE-p6,
   sys/arm/arm/gic_common.h and gic.c (BSD-2-Clause), as installed in
   /usr/src of the build machine. The GICv2 register offsets (GICD_* and

@@ -14,7 +14,9 @@
  * its own when it ends, and writes FILE: the functions by SELF, the dearest first, as milliseconds of CPU.
  * Not on Windows (no SIGPROF): --profile is refused there.
  */
-#define _POSIX_C_SOURCE 200809L
+/* XSI: SIGPROF is an XSI signal, which FreeBSD declares only under __XSI_VISIBLE (sys/signal.h) [FREEBSDITIMER];
+   _XOPEN_SOURCE 700 gives POSIX.1-2008 with XSI, on FreeBSD and glibc */
+#define _XOPEN_SOURCE 700
 #include "lisp.h"
 
 #include <stdio.h>

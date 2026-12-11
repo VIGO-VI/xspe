@@ -692,6 +692,29 @@ cost model), the interpreter being the lowered `ppu-step`:
 | `rec_bench` alu (47 M covered instructions) | x4.28 | x4.15 |
 | `rec_bench` sum (1.3 M, loads, a compare and a branch) | x1.68 | x1.51 |
 
+### Measuring (the user's rule, 2026-12-11)
+
+Every profile of a recompiler and every before/after time uses one configuration: the `x11_raw` window, the Intel
+GPU (the i5-9400's UHD 630) and the `hle` mode. Take the baseline and the new time in that configuration, with the
+same frame count, and give the user time. A time from another configuration (`--no-gpu`, another GPU, a
+`--headless` run) is not compared with it.
+
+- Configure: `-DXSPE_WINDOW_HOST=x11_raw -DXSPE_INPUT_HOST=x11_raw -DXSPE_AUDIO_PACE=free` and the GPU host
+  `i915` where the machine is described for it. A machine whose `XSPE_MACHINE_GPUS` has no `i915` (the PS1: its
+  GPU reaches the presenter through Vulkan pairs) uses `XSPE_GPU=vk` on the same Intel device (ANV,
+  `MESA_VK_DEVICE_SELECT=8086:3e98!`).
+- Run the window on an Xvfb of its own (`tests/window/xvfb.sh`), never on the user's display: the user's XFCE
+  session runs on the same iGPU. Use the render node only, keep a timeout on each run, and look at `dmesg` after it.
+  On Xvfb the `x11_raw` window has no DRI3, so the PS1's presenter says `no presenter (-2)` and shows no frame; the
+  machine's GPU still draws.
+- The game, the frame count and the input are the same for both runs (Vib-Ribbon: 3000 frames,
+  `--deterministic --pad-script tests/sys/ps1/game.pad`). The run's frames, draws, pixels, flips and BIOS calls
+  must be the same before and after a change of the recompiler.
+- To profile: `pmcstat -n 20000 -P CPU_CLK_UNHALTED.THREAD_P -O FILE KIT ...` (process mode needs no root), then
+  `pmcstat -R FILE -G OUT` for the kit's functions. Samples in recompiled code fall in the code region's anonymous
+  mapping, which `pmcstat` cannot name; a local build that prints each block's guest address and its offset in
+  the region attributes them (not committed: it prints a game's code).
+
 ## AArch32 (the PS Vita)
 
 Status: not complete. The Vita's, the 3DS's, the GBA's and the DS's default

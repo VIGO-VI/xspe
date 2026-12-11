@@ -44,6 +44,7 @@ licence allows it, and writes Lisp forms the ISA's own macros read
 | `tools/sailscaf` | the Sail of an ISA (ScarletNX's for A64 and the Switch's GPUs, sail-arm's for AArch32) and a decode file | the encodings (`gen/enc.lisp`) and the stubs a person writes the semantics from (`gen/stubs.lisp`, not loaded) of `src/isa/a64`, `a32`, `sm53` and `sm86` | [a64-from-sail.md](a64-from-sail.md), [a32-from-sail.md](a32-from-sail.md) |
 | `tools/rvgen` | riscv-opcodes | `src/isa/rv64/gen` | [isa.md](isa.md), [src/isa/rv64/README.md](../src/isa/rv64/README.md) |
 | `tools/mipsgen` | GNU binutils' `opcodes/mips-opc.c` | `src/isa/mips/gen/opcodes.lisp` | [src/isa/mips/README.md](../src/isa/mips/README.md) |
+| `tools/agxgen` | the Mesa fork with the Asahi driver ([MESAAGX]): `src/asahi/isa/AGX2.xml` and `src/asahi/genxml/cmdbuf.xml`; built only with `-DXSPE_AGX_MESA_SRC` | `src/isa/agx/gen` (the shader ISA and the command structures) | [src/isa/agx/README.md](../src/isa/agx/README.md) |
 | `tools/vfpugen` | PPSSPP's fitted tables of the VFPU's functions | `src/isa/mips/gen/vfputab.lisp` | [src/isa/mips/README.md](../src/isa/mips/README.md) |
 | `tools/ppcgen` | GNU binutils' `opcodes/ppc-opc.c`: the Gekko's paired singles | `src/isa/ppc/gen/ps.lisp` | [src/isa/ppc/README.md](../src/isa/ppc/README.md) |
 | `tools/m68kgen` | GNU binutils' `opcodes/m68k-opc.c` | `src/isa/m68k/gen` | [src/isa/m68k/README.md](../src/isa/m68k/README.md) |

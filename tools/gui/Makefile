@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # tools/gui: xspe's kit builder (README.md). POSIX make and the system's cc; X11 from its usual places.
 #   make            the program, ./gui
-#   make check      the tests (tests/: the regular expressions against cmake 3.31.12's answers)
+#   make check      the tests (tests/: the regular expressions and file(RELATIVE_PATH) against cmake's answers)
 #   make fonts      font.h again from the misc-fixed PCF files (fontgen.c says which)
 #   make dos        gui.exe, the program for MS-DOS under a DPMI host, with DJGPP's cross compiler (vga.c)
 #   make dumb       the dumb GUI, ./dumb: SDL 3 and FreeType through pkg-config, fontconfig when it is there
@@ -83,6 +83,7 @@ fonts: fontgen
 
 check: gui
 	./gui -P tests/regex.cmake 2>&1 | diff - tests/regex.txt && echo 'regex: the same as cmake'
+	./gui -P tests/relpath.cmake 2>&1 | diff - tests/relpath.txt && echo 'relpath: the same as cmake'
 	@for m in nx ps3 n64; do \
 		./gui --options $$m --out $${TMPDIR:-/tmp}/gui-check-$$m 2>/dev/null | sh tests/options/strip.sh | \
 			diff tests/options/$$m.lh - || exit 1; \

@@ -2672,6 +2672,39 @@ static int cm_file(Cmk *m, Strs *a)
 		setvar(m, a->v[2], realpath(a->v[1], buf) ? buf : a->v[1]);
 		return ST_OK;
 	}
+	if (!strcmp(op, "RELATIVE_PATH")) {
+		/* file(RELATIVE_PATH VAR DIR FILE): FILE from DIR, by the words of the paths (no links followed, as
+		   CMake; empty words dropped): the common folders dropped, "../" for each other folder of DIR, then the
+		   rest of FILE ("" when they are the same; "../" alone when FILE is a folder above DIR, as CMake) */
+		if (need(m, a, 4))
+			return ST_FATAL;
+		Strs dw = {0}, fw = {0};
+		for (int k = 0; k < 2; k++) {
+			char *t = xstrdup(a->v[2 + k]);
+			for (char *s = strtok(t, "/"); s; s = strtok(NULL, "/"))
+				strs_push(k ? &fw : &dw, s);
+			free(t);
+		}
+		size_t c = 0;
+		while (c < dw.n && c < fw.n && !strcmp(dw.v[c], fw.v[c]))
+			c++;
+		Strs o = {0};
+		for (size_t k = c; k < dw.n; k++)
+			strs_push(&o, "..");
+		for (size_t k = c; k < fw.n; k++)
+			strs_push(&o, fw.v[k]);
+		char *r = list_join(&o, "/");
+		if (c == fw.n && c < dw.n) {
+			char *t = xmalloc(strlen(r) + 2);
+			sprintf(t, "%s/", r);
+			free(r);
+			r = t;
+		}
+		setvar(m, a->v[1], r);
+		free(r);
+		strs_free(&dw), strs_free(&fw), strs_free(&o);
+		return ST_OK;
+	}
 	return fail(m, "file(%s) is not read here", op);
 }
 

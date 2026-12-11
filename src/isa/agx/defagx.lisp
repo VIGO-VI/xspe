@@ -193,7 +193,18 @@
               unless (eq k :size)
                 do (let ((m (find (string-downcase (symbol-name k)) (getf c :mods) :key #'first :test #'string=)))
                      (push (agx-deposit-form v (third m)) forms)))
+        ;; a modifier not given takes its enumeration's default (a register's hint: none, 1; never 0, which
+        ;; with size32 0 would be the immediate's case)
+        (dolist (m (getf c :mods))
+          (unless (getf keys (intern (string-upcase (first m)) :keyword))
+            (let ((dv (agx-enum-default (second m))))
+              (when dv (push (agx-deposit-ct dv (third m)) forms)))))
         (cons (cdr (getf c :exact)) forms))))
+
+  (defun agx-enum-default (kind)
+    "the default value of the enumeration of KIND, or nil (no such enumeration, or none marked)"
+    (let ((e (find kind *agx-enums* :key #'first :test #'string=)))
+      (and e (first (find-if (lambda (v) (getf (cddr v) :default)) (third e))))))
 
   (defun agx-word-forms (name &key dests srcs mods imms)
     "(fixed . forms) of instruction NAME's long form: its fixed bits and length bit, then a form for each part"
@@ -223,7 +234,12 @@
                                 (shift (if (eq key :imms) (third p) 0)))
                             (push (agx-deposit-form (if (= shift 0) v `(ash ,v ,(- shift))) bits) forms))))))
         (named :mods mods)
-        (named :imms imms))
+        (named :imms imms)
+        ;; an instruction's modifier not given takes its enumeration's default
+        (dolist (m (agx-prop spec :mods))
+          (unless (find (first m) mods :key #'first :test #'string=)
+            (let ((dv (agx-enum-default (second m))))
+              (when dv (push (agx-deposit-ct dv (third m)) forms))))))
       (cons fixed (nreverse forms))))
 
   (defun agx-word-bytes (name)

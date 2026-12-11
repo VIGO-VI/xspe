@@ -17,6 +17,9 @@ c500003d0180f000 mov      -> uniform_store, 8 bytes
 decoded: 15 of 15
 encode f2011004: equal
 encode 8e01c08658000000: equal
+encode 05090c0e00c01200: equal
+encode 45090c0e00c01200: equal
+encode 1e05c20659c40600: equal
 encode 8800: equal
 cmds: 84 structures, 37 enumerations
 USC Uniform: 000123456040081D as by hand

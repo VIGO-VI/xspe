@@ -17,8 +17,8 @@ if(XSPE_PLATFORM STREQUAL "android")
 endif()
 set(XSPE_HOST ${xspe_default_cpu_host} CACHE STRING "the CPU host ISA: src/isa/<host>")
 set_property(CACHE XSPE_HOST PROPERTY STRINGS x86 a64 rv64 i386)
-set(XSPE_GPU vk CACHE STRING "the GPU host: vk (Vulkan + SPIR-V), mtl (Metal 4 + AIR), vk-cuda (Vulkan + SPIR-V + CUDA), cuda (CUDA standalone, emulated ROPs), vk-cuda-rop (Vulkan + CUDA only, emulated ROPs), vk-rocm (Vulkan + SPIR-V + ROCm: RDNA code objects for compute, Vulkan's ROPs), rocm (ROCm standalone, emulated ROPs), d3dkmt_nv (Windows NVIDIA WDDM D3DKMT + nvlddmkm.sys), voodoo (a 3dfx Voodoo), sgx (the Vita's SGX: SceGxm and USSE), pica (the 3DS's PICA200), dx12 (Direct3D 12 + DXIL), i915 (an Intel GPU through the freebsd-drm host: src/isa/i915/drm.lisp), amdgpu (an AMD GPU through Linux's amdgpu driver, no Mesa, libdrm or ROCm: src/isa/rdna/kmd.lisp) or sw (the CPU: the software rasterizer, src/present/swraster.lisp)")
-set_property(CACHE XSPE_GPU PROPERTY STRINGS vk mtl vk-cuda cuda vk-cuda-rop vk-rocm rocm d3dkmt_nv voodoo sgx pica dx12 i915 amdgpu sw adreno)
+set(XSPE_GPU vk CACHE STRING "the GPU host: vk (Vulkan + SPIR-V), mtl (Metal 4 + AIR), vk-cuda (Vulkan + SPIR-V + CUDA), cuda (CUDA standalone, emulated ROPs), vk-cuda-rop (Vulkan + CUDA only, emulated ROPs), vk-rocm (Vulkan + SPIR-V + ROCm: RDNA code objects for compute, Vulkan's ROPs), rocm (ROCm standalone, emulated ROPs), d3dkmt_nv (Windows NVIDIA WDDM D3DKMT + nvlddmkm.sys), voodoo (a 3dfx Voodoo), sgx (the Vita's SGX: SceGxm and USSE), pica (the 3DS's PICA200), dx12 (Direct3D 12 + DXIL), i915 (an Intel GPU through the freebsd-drm host: src/isa/i915/drm.lisp), amdgpu (an AMD GPU through Linux's amdgpu driver, no Mesa, libdrm or ROCm: src/isa/rdna/kmd.lisp), sw (the CPU: the software rasterizer, src/present/swraster.lisp) or agx (an Apple GPU through the asahi driver, no Mesa: src/isa/agx/drm.lisp; refused at configure until it has a presenter and a grv lowerer)")
+set_property(CACHE XSPE_GPU PROPERTY STRINGS vk mtl vk-cuda cuda vk-cuda-rop vk-rocm rocm d3dkmt_nv voodoo sgx pica dx12 i915 amdgpu sw adreno agx)
 if(NOT EXISTS ${CMAKE_CURRENT_LIST_DIR}/sys/${XSPE_MACHINE}/machine.cmake)
     message(FATAL_ERROR "XSPE_MACHINE=${XSPE_MACHINE}: no src/sys/${XSPE_MACHINE}/machine.cmake")
 endif()
@@ -75,13 +75,20 @@ elseif(XSPE_GPU STREQUAL "adreno")
     # a Qualcomm Adreno through KGSL, no Vulkan (src/isa/adreno): the software rasterizer's pictures shown by the
     # 2D engine into the window's scanout buffers (src/present/a8hosts.lisp)
     set(XSPE_GPU_ISAS adreno)
+elseif(XSPE_GPU STREQUAL "agx")
+    # an Apple GPU through Linux's asahi driver, no Mesa (src/isa/agx: kmd.lisp's uAPI, drm.lisp's steps, the
+    # control stream and USC words of cmds.lisp). The steps run on the AGX guest (tests/isa/agx: agx_host); a
+    # kit cannot use them yet: no presenter draws through them, and grv has no AGX lowerer (src/isel has no
+    # host layer of AGX tiles), so no machine's programs become AGX code. UNVERIFIED on Apple hardware.
+    message(FATAL_ERROR "XSPE_GPU=agx: refused: the AGX host has no presenter and no grv lowerer yet "
+                        "(src/isa/agx/README.md, \"The raw host\"); only its DRM steps exist, tested on the AGX guest")
 else()
-    message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: vk, mtl, vk-cuda, cuda, vk-cuda-rop, vk-rocm, rocm, d3dkmt_nv, voodoo, sgx, pica, dx12, i915, amdgpu, sw or adreno")
+    message(FATAL_ERROR "XSPE_GPU=${XSPE_GPU}: vk, mtl, vk-cuda, cuda, vk-cuda-rop, vk-rocm, rocm, d3dkmt_nv, voodoo, sgx, pica, dx12, i915, amdgpu, sw, adreno or agx")
 endif()
 # a raw GPU host: the kernel's device driven with no Vulkan, Metal or Direct3D between (and the CPU, sw). Such a build
 # never loads the Vulkan loader: kit.cmake links no libvulkan and compiles no vulkan resolute, and the test
 # kit_no_vulkan_loader (tests/run/novk.cmake) checks the binary (docs/android.md, "No Vulkan loader")
-if(XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|d3dkmt_nv|sw|adreno)$")
+if(XSPE_GPU MATCHES "^(voodoo|sgx|pica|i915|amdgpu|d3dkmt_nv|sw|adreno|agx)$")
     set(XSPE_GPU_RAW ON)
 else()
     set(XSPE_GPU_RAW OFF)

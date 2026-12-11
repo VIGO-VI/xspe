@@ -127,7 +127,7 @@
 ;;;
 ;;; Evaluated (ctil --eval), the bodies below answer as a kernel would: DEV-REF-IOCTL, which a driver's host
 ;;; defines again (the kernel it describes), answers each ioctl on the block *KMD-ARG*; a map is a byte
-;;; array of *KMD-MAPS*. With no driver's kernel defined, every open answers ENOENT (2).
+;;; array of *KMD-MAPS*, the one DEV-REF-MAP gives (a driver's kernel defines it again to share its buffers). With no driver's kernel defined, every open answers ENOENT (2).
 
 (defvar *dev-arg* (make-array 4096 :element-type '(unsigned-byte 8) :initial-element 0)
   "the reference argument block")
@@ -144,7 +144,7 @@
   (defun dev-ref-map-bytes (map)
     (or (cddr (assoc map *dev-maps*)) (error "the reference has no map ~D" map))))
 
-(declaim (notinline dev-ref-open dev-ref-ioctl))
+(declaim (notinline dev-ref-open dev-ref-ioctl dev-ref-map))
 (defun dev-ref-open (path n)
   "the reference kernel's open: an fd, or -errno (no driver's kernel: ENOENT)"
   (declare (ignore path n))
@@ -154,6 +154,12 @@
 (defun dev-ref-ioctl (fd request)
   "the reference kernel's ioctl: no driver's kernel here"
   (error "the reference kernel has no driver for ioctl ~8,'0X on fd ~D" request fd))
+
+(defun dev-ref-map (fd offset size)
+  "the reference kernel's mmap: the bytes of the map (no driver's kernel: SIZE fresh zero bytes; a driver's
+   kernel that keeps its buffers' bytes gives the buffer's own array, so the map and the device share them)"
+  (declare (ignore fd offset))
+  (make-array size :element-type '(unsigned-byte 8) :initial-element 0))
 
 (defvar *dev-now-ns* 1000000000 "the reference clock: a millisecond more at each reading")
 (defhost host-dev-open ((path string) (n s32)) s32 (dev-ref-open path n))
@@ -171,9 +177,8 @@
            (= (aref *dev-arg* (+ off (length text))) 0))
       1 0))
 (defhost host-dev-map ((fd s32) (offset u64) (size u64)) u32
-  (declare (ignore fd))
   (let ((n (1+ (length *dev-maps*))))
-    (push (list* n offset (make-array size :element-type '(unsigned-byte 8) :initial-element 0)) *dev-maps*)
+    (push (list* n offset (dev-ref-map fd offset size)) *dev-maps*)
     n))
 (defhost host-dev-unmap ((map u32)) nil (declare (ignore map)) nil)
 (defhost host-dev-map-write32 ((map u32) (off u64) (v u32)) nil

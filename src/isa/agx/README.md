@@ -22,6 +22,8 @@ DRM calls answered by a model of the device) and a raw host (a build's GPU, `XSP
 | `exec.lisp` | the shader ISA as a guest: a SIMD group of 32 threads, each instruction's meaning (`defagxsem`) |
 | `cdm.lisp` | the compute data master: the control stream, a launch's USC words, its threads |
 | `dev.lisp` | the device: each Asahi request answered as the kernel's driver answers it |
+| `drm.lisp` | the raw host (`XSPE_GPU=agx`): open, VM, queue, buffers, a compute submit and its wait, over core's `host-dev-*` |
+| `devref.lisp` | evaluated only (tests): core's reference kernel is the guest, so `drm.lisp` runs on it |
 
 ## The generated tables
 
@@ -73,6 +75,21 @@ The program is `tests/isa/agx/vkfill.c` (`vkfill.comp`), ours. The test runs it 
 namespace (`unshare -r -m`) with a tmpfs on `/dev/dri`, so that no real node can be opened, and skips
 when it cannot.
 
+## The raw host
+
+`drm.lisp` drives the asahi driver with no Mesa and no Vulkan, as `src/isa/i915/drm.lisp` drives Intel's: it
+finds the render node whose driver is `asahi`, checks the GPU's generation and variant against the model,
+makes a VM, a queue (its `usc_exec_base` at 4 GiB) and a syncobj, allocates buffers (mapped, bound at 16 MiB
+slots above the USC base), submits one compute command and waits one second on its syncobj. The control
+stream and the USC words are the caller's (`agx-cmd-pack`), the code is `agx-word`'s.
+
+What is there, and what is not (UNVERIFIED: no run on Apple hardware):
+
+- The steps lower to C with the unix resolute. They are tested only on the guest (`agx_host`).
+- `XSPE_GPU=agx` is declared (`src/files.cmake`) and refused at configure: no presenter draws through these
+  steps, and grv has no AGX lowerer (no host layer of AGX tiles in `src/isel`), so no machine's program
+  becomes AGX code. A kit's program on this host is a test program of ours, assembled from the description.
+
 ## Tests
 
 `tests/isa/agx`: `agx_tables` (the decoder on the words that Mesa's compiler wrote for `vkfill.comp`, the
@@ -80,4 +97,6 @@ encoder back to the same words, the command structures), `agx_kmd_layout` (every
 and constant of `kmd.lisp` against the fork's `asahi_drm.h`, with the C compiler), `agx_exec` (Mesa's
 compile of `vkfill.comp` run by the evaluated guest from a control stream of our own, every word checked),
 `agx_mesa_vkfill_64` and `agx_mesa_vkfill_1024` (the loop through Mesa: every word agrees, the guest refuses
-nothing, and the hash is the one of `agx_exec`).
+nothing, and the hash is the one of `agx_exec`), `agx_host` (the same work as our own program, assembled by
+`agx-word`, put in buffers and dispatched by `drm.lisp`'s steps on the guest: the hashes are the ones of the
+loop through Mesa).

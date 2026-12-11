@@ -1,0 +1,10 @@
+the program: mfsr load wait imadd iadd store stop (40 bytes)
+open 1, setup 1
+buffers 0 1 at #x101000000 #x102000000
+dispatch 1
+host fill N=64 mul=3 add=7: refusal 0, stream refusal 0 (#x0), 2 groups, 0 faults (#x0); 64 of 64 words agree, hash 5127144C
+open 1, setup 1
+buffers 0 1 at #x101000000 #x102000000
+dispatch 1
+host fill N=1024 mul=5 add=11: refusal 0, stream refusal 0 (#x0), 32 groups, 0 faults (#x0); 1024 of 1024 words agree, hash 5044C7F5
+[exit 0]

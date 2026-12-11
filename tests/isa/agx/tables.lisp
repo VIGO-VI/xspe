@@ -54,6 +54,20 @@
                     (agx-word "iadd" :dests ((:reg 0 :size 32 :cache 1))
                                      :srcs ((:reg 0 :hint 3 :size32 1 :sx 1) (:uniform 8 :size32 1 :sx 1))
                                      :mods (("shift" 0) ("saturate" 0))))
+              ;; load r1, du6, r0, i32, x, a (the memory operand: r1's halves 2, 32 bits, mask x; du6 is uniform
+              ;; half 12; r0 zero-extended)
+              (list "05090c0e00c01200"
+                    (agx-word "load" :dests ((:reg 2 :size32 1 :mask 1)) :srcs ((:uniform 12) (:reg 0 :zx 1))
+                                     :mods (("format" 2) ("mask" 1) ("shift" 0))))
+              (list "45090c0e00c01200"
+                    (agx-word "store" :srcs ((:reg 2 :size32 1 :mask 1) (:uniform 12) (:reg 0 :zx 1))
+                                      :mods (("format" 2) ("mask" 1) ("shift" 0))))
+              ;; imadd r1, ^r1.sx, u8.sx, ^r2.sx
+              (list "1e05c20659c40600"
+                    (agx-word "imadd" :dests ((:reg 2 :size 32))
+                                      :srcs ((:reg 2 :hint 3 :size32 1 :sx 1) (:uniform 16 :size32 1 :sx 1)
+                                             (:reg 4 :hint 3 :size32 1 :sx 1))
+                                      :mods (("shift" 0) ("saturate" 0))))
               ;; stop
               (list "8800" (agx-word "stop")))))
   (dolist (c cases)

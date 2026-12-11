@@ -172,7 +172,7 @@
     #:host-dev-arg-get32 #:host-dev-arg-get64 #:host-dev-arg-addr #:host-dev-arg-is #:host-dev-map #:host-dev-unmap
     #:host-dev-map-write32 #:host-dev-map-read32 #:host-dev-map-addr #:host-dev-map-to-guest #:host-dev-now-ns #:host-dev-errno #:host-dev-say-errno
     #:*dev-arg* #:*dev-errno* #:*dev-maps* #:*dev-now-ns* #:+dev-arg-base+ #:dev-ref-get #:dev-ref-set #:dev-ref-map-bytes
-    #:dev-ref-open #:dev-ref-ioctl
+    #:dev-ref-open #:dev-ref-ioctl #:dev-ref-map
     ;; host facts for code that writes machine code (native.lisp)
     #:slot-offset #:entry-address
     ;; hooking shared by the HLE platforms: prototypes, formal types, ABIs (hook.lisp)

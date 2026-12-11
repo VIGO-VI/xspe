@@ -45,8 +45,8 @@ The user decided these on 2026-12-11:
 | --- | --- | --- | --- |
 | `none` | all | no host network: a run has `--net loop` and `off` alone | written |
 | `sockets` | unix | BSD sockets, non-blocking, polled by `poll(2)` on the machine's tick (`tools/ctil/resolute/unix/net.c`) | written |
-| `io_uring_raw` | Linux | the sockets' polls and their I/O on io_uring's rings, one `io_uring_enter` a tick, by the raw system calls `io_uring_setup` and `io_uring_enter` | declared |
-| `io_uring_lib` | Linux | the same by liburing (pkg-config) | declared |
+| `io_uring_raw` | Linux | the sockets' polls as one-shot `POLL_ADD` on io_uring's rings, one `io_uring_enter` a tick, by the raw system calls `io_uring_setup` and `io_uring_enter` (`unix/netpoll.h`). Sends and receives stay non-blocking system calls | written |
+| `io_uring_lib` | Linux | the same by liburing (pkg-config) | written |
 | `io_uring` | Linux | `io_uring_raw`, else `io_uring_lib` | |
 | `raw` | Linux, FreeBSD, macOS | the console's L2 frames on a TAP device, AF_PACKET or BPF: a MAC of its own, an emulated stack | declared |
 | `wsapoll` | Windows | Winsock sockets, non-blocking, `WSAPoll` on the tick (`tools/ctil/resolute/win32/net.c`) | written |
@@ -64,7 +64,12 @@ A declared back end is refused at configure until it is written, and `auto` then
 
 Each back end is a command ISA (docs/hostisa.md): its calls, their kinds (issue, poll, wait), what a call blocks on
 and its cost. The frame's solver then places the network's poll with the frame's other waits (the `io_uring`
-back end shares the ring of the `io_uring` wait host).
+back end is to share the ring of the `io_uring` wait host).
+
+Two gaps of the `io_uring` back ends, as written now: the poll is C in the resolute (`unix/netpoll.h`), not yet a
+command table that the solver reads, and its ring is its own, not the wait host's. A socket's poll is one-shot: a
+socket that closes with a poll in flight gets a new generation, so that a completion of the old socket never
+reaches the handle's next socket (`lib_net_host_io_uring_raw`, `lib_net_host_io_uring_lib`).
 
 ## A VNet
 
@@ -130,7 +135,8 @@ see one LAN, and no host socket opens.
 2. **The VNet's forms and the static path**: `defvnet` and its nodes in core's vocabulary, configure's append to
    `gen/build.lisp`, and `card`, `allow`, `dns` and `tap` (a pcapng file) on the path of today.
 3. **The tap's live socket**, and `ipc` between two kits.
-4. **`io_uring`**, the Linux default, as a command table and the resolute's ring.
+4. **`io_uring`**, the Linux default: the polls on the resolute's ring (done). Then the command table, the wait
+   host's shared ring, and the sends and receives on the ring.
 5. **The dynamic VNet**: `-DXSPE_VNET_DYNAMIC`, `--vnet FILE`, every node kind in the kit.
 6. **`raw` and `stack`**: L2 frames, a MAC of the console's own, the emulated stack.
 7. **`iocp` and `rio`** on Windows.

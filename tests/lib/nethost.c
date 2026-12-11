@@ -130,6 +130,45 @@ int main(void)
 	check("close A again", CTIL_N(host_net_close)(a), -9);
 	CTIL_N(host_net_close)(b);
 
+	/* a socket closed with its poll's completion not yet read (unix/netpoll.h on io_uring: a one-shot poll is queued
+	   for D, which is not ready, and a datagram then completes it in the kernel), and its handle used again by E:
+	   D's completion gives E nothing, and E's own poll gives E's datagram */
+	{
+		int32_t d = CTIL_N(host_net_open)(2, 2, 17), e, f = CTIL_N(host_net_open)(2, 2, 17);
+		addr4(0x7F000001, 0);
+		CTIL_N(host_net_bind)(d, ADDR);
+		put32(SET, (uint32_t)d);
+		put32(SET + 4, 1);
+		put32(SET + 8, 0);
+		check("D, not ready, polled", CTIL_N(host_net_poll)(SET, 1), 0);
+		CTIL_N(host_net_name)(d, 0, ADDR);
+		check("send 2 from F to D", CTIL_N(host_net_send)(f, T_OUT, 2, 0, ADDR), 2);
+#ifdef _WIN32
+		Sleep(2);
+#else
+		nanosleep(&(struct timespec){0, 2000000}, NULL);
+#endif
+		check("close D with its poll in flight", CTIL_N(host_net_close)(d), 0);
+		e = CTIL_N(host_net_open)(2, 2, 17);
+		check("E takes D's handle", e, d);
+		addr4(0x7F000001, 0);
+		CTIL_N(host_net_bind)(e, ADDR);
+		put32(SET, (uint32_t)e);
+		put32(SET + 4, 1);
+		put32(SET + 8, 0);
+		check("E, not ready, polled: nothing of D's", CTIL_N(host_net_poll)(SET, 1), 0);
+		check("its bits", get32(SET + 8), 0);
+		CTIL_N(host_net_name)(e, 0, ADDR);
+		check("send 4 from F to E", CTIL_N(host_net_send)(f, T_OUT, 4, 0, ADDR), 4);
+		check("E is IN", poll_until((uint32_t)e, 1) & 1, 1);
+		check("E's datagram", CTIL_N(host_net_recv)(e, T_IN, 64, 0, ADDR), 4);
+		put32(SET + 8, 0);
+		CTIL_N(host_net_poll)(SET, 1);
+		check("E is not IN after its recv", get32(SET + 8) & 1, 0);
+		CTIL_N(host_net_close)(f);
+		CTIL_N(host_net_close)(e);
+	}
+
 	/* a stream on 127.0.0.1 */
 	s = CTIL_N(host_net_open)(2, 1, 6);
 	c = CTIL_N(host_net_open)(2, 1, 6);

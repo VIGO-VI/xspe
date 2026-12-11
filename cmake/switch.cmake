@@ -307,8 +307,8 @@ endfunction()
 # (src/lib/nethost.lisp), for --net lan and host, one a build. none: no host network (a run has loop and off alone).
 # sockets: the console's sockets as host BSD sockets, non-blocking, polled by poll(2) on the machine's tick
 # (tools/ctil/resolute/unix/net.c). wsapoll: the same on Winsock, WSAPoll (win32/net.c). The others are declared rows,
-# refused until written: io_uring_raw (Linux: the sockets' POLL_ADD and their I/O on the rings, by the raw system
-# calls io_uring_setup and io_uring_enter, a stable interface), io_uring_lib (the same by liburing), raw (the
+# refused until written: io_uring_raw (Linux: the sockets' polls as POLL_ADD on the rings, by the raw system calls
+# io_uring_setup and io_uring_enter, a stable interface; unix/netpoll.h), io_uring_lib (the same by liburing), raw (the
 # console's L2 frames on a TAP device, AF_PACKET or BPF, for a MAC of its own and an emulated stack), iocp (Winsock's
 # I/O completion ports), rio (Registered I/O, Windows 8). io_uring: io_uring_raw, else io_uring_lib. auto: the
 # platform's best that builds, io_uring first on Linux when the kernel allows it, IOCP on Windows. The user's
@@ -347,7 +347,7 @@ if(PKG_CONFIG_FOUND AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     pkg_check_modules(XSPE_LIBURING QUIET liburing)
 endif()
 # declared, not written yet (docs/vnet.md, "Steps")
-foreach(h io_uring_raw io_uring_lib raw iocp rio)
+foreach(h raw iocp rio)
     set(XSPE_HOST_AVAIL_XSPE_NET_HOST_${h} OFF)
     set(XSPE_HOST_WHY_XSPE_NET_HOST_${h} "its back end, which is declared and not written yet (docs/vnet.md, \"Steps\")")
 endforeach()
@@ -372,8 +372,8 @@ xspe_host_option(XSPE_NET_HOST ${xspe_net_host_default}
     ROWS
     "none|unix,android,dos|no host network: a run has --net loop and off alone"
     "sockets|unix|BSD sockets, non-blocking, polled on the machine's tick (unix/net.c)"
-    "io_uring_raw|unix:Linux|the sockets' polls and I/O on io_uring's rings, by the raw system calls (declared)"
-    "io_uring_lib|unix:Linux|the same by liburing (declared)"
+    "io_uring_raw|unix:Linux|the sockets' polls on io_uring's rings, by the raw system calls (unix/netpoll.h)"
+    "io_uring_lib|unix:Linux|the same by liburing (unix/netpoll.h)"
     "io_uring|=io_uring_raw,io_uring_lib|io_uring: the raw system calls, else liburing"
     "raw|unix:Linux,unix:FreeBSD,unix:Darwin|the console's L2 frames on a TAP device, AF_PACKET or BPF (declared)"
     "wsapoll|unix:Windows|Winsock sockets, non-blocking, WSAPoll on the tick (win32/net.c)"

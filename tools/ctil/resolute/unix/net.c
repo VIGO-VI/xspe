@@ -52,6 +52,7 @@
 #include <unistd.h>
 
 #include "netaddr.h"
+#include "netpoll.h"
 
 static int net_fd[NET_MAX];
 static uint8_t net_used[NET_MAX];
@@ -147,6 +148,7 @@ int32_t CTIL_N(host_net_close)(uint32_t h)
 	if (fd < 0)
 		return -L_EBADF;
 	net_used[h] = 0;
+	netpoll_forget(h);
 	close(fd);
 	return 0;
 }
@@ -156,6 +158,7 @@ void CTIL_N(host_net_reset)(void)
 	for (uint32_t h = 0; h < NET_MAX; h++)
 		if (net_used[h]) {
 			net_used[h] = 0;
+			netpoll_forget(h);
 			close(net_fd[h]);
 		}
 }
@@ -324,18 +327,20 @@ int32_t CTIL_N(host_net_pending)(uint32_t h)
 int32_t CTIL_N(host_net_poll)(uint32_t ea, uint32_t count)
 {
 	struct pollfd p[NET_MAX];
+	uint32_t hs[NET_MAX];
 	uint8_t e[12];
-	int32_t got = 0;
+	int32_t got = 0, r;
 	if (count > NET_MAX)
 		count = NET_MAX;
 	for (uint32_t i = 0; i < count; i++) {
 		CTIL_N(mem_copy_from)(e, ea + 12u * i, 12);
-		p[i].fd = net_get(net_ld32(e));
+		hs[i] = net_ld32(e);
+		p[i].fd = net_get(hs[i]);
 		p[i].events = net_poll_out(net_ld32(e + 4));
 		p[i].revents = 0;
 	}
-	if (count > 0 && poll(p, (nfds_t)count, 0) < 0)
-		return net_fail();
+	if ((r = netpoll_run(p, hs, count)) < 0)
+		return net_errno(-r);
 	for (uint32_t i = 0; i < count; i++) {
 		uint32_t r = p[i].fd < 0 ? 0x20u : net_poll_in(p[i].revents);
 		CTIL_N(mem_copy_from)(e, ea + 12u * i, 12);

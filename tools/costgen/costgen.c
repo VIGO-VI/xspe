@@ -124,6 +124,44 @@ read_file(const char *dir, const char *name)
 	return p;
 }
 
+/*
+ * The device's time of one fadd over the whole device, in femtoseconds: the
+ * reference test of the run (results.json beside REPORT, "fadd" -> "tp" ->
+ * "ref" -> "ns", the time of one fadd at full occupancy over the dispatch's
+ * invocations).  0 when the run kept no results.json (the older runs): the
+ * model then has no :fadd-fs, and docs/multigpu.md's solver refuses a slot of
+ * it by name.
+ */
+static long
+read_fadd_fs(const char *report)
+{
+	char path[4096], *slash, *res, *p;
+	FILE *f;
+	double ns;
+
+	if (!report)
+		return 0;
+	snprintf(path, sizeof path, "%s", report);
+	if (!(slash = strrchr(path, '/')))
+		return 0;
+	snprintf(slash + 1, sizeof path - (size_t)(slash + 1 - path), "results.json");
+	{
+		char full[8192];
+		snprintf(full, sizeof full, "%s/%s", ucas_dir, path);
+		if (!(f = fopen(full, "rb")))
+			return 0;
+		fclose(f);
+	}
+	res = read_file(ucas_dir, path);
+	if (!(p = strstr(res, "\"fadd\": {")) || !(p = strstr(p, "\"ref\": {")) || !(p = strstr(p, "\"ns\": ")))
+		die("%s: no fadd -> tp -> ref -> ns", path);
+	ns = strtod(p + 6, NULL);
+	free(res);
+	if (!(ns > 0))
+		die("%s: fadd's reference time %g ns", path, ns);
+	return lround(ns * 1e6);
+}
+
 static FILE *
 open_out(const char *dir, const char *name)
 {
@@ -1296,6 +1334,7 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 	char file[256], path[512], *parent;
 	FILE *f;
 	int k, first;
+	long fadd_fs;
 
 	snprintf(file, sizeof file, "%s.lisp", g->name);
 	snprintf(path, sizeof path, "%s/%s", g->dir, file);
@@ -1378,6 +1417,8 @@ write_gpu_model(const char *dir, const struct gpu_model *g)
 		fprintf(f, " :parent ");
 		lstr(f, parent);
 	}
+	if ((fadd_fs = read_fadd_fs(g->results)) > 0)
+		fprintf(f, " :fadd-fs %ld", fadd_fs);
 	for (k = 0; k < MP_NPAR; k++)
 		if (par[k] != 0) {
 			fputc(' ', f);

@@ -1,8 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-   Parts of this file (the layout values, the item positions, the easings and their times, the legacy red
-   theme's colours, the text shadow, the dark layer) are ported from RetroArch v1.22.2 ([RETROARCH] in
-   docs/refs.md): menu/drivers/xmb.c and gfx/gfx_animation.c, GPL-3.0-or-later, with these copyright lines:
+   Parts of this file (the layout values, the item positions, the easings and their times, the Electric Blue
+   theme's colours, the simple ribbon, the text shadow, the dark layer) are ported from RetroArch v1.22.2
+   ([RETROARCH] in docs/refs.md): menu/drivers/xmb.c, gfx/gfx_animation.c, gfx/gfx_display.c, gfx/drivers/gl2.c
+   and the simple ribbon's shaders in gfx/drivers/gl_shaders/, GPL-3.0-or-later, with these copyright lines:
+     Copyright (C) 2010-2014 - Hans-Kristian Arntzen
      Copyright (C) 2011-2018 - Daniel De Matteis
+     Copyright (C) 2012-2015 - Michael Lelli
      Copyright (C) 2014-2018 - Jean-Andre Santoni
      Copyright (C) 2016-2019 - Brad Parker
      Copyright (C) 2018 - Alfredo Monclus
@@ -12,8 +15,8 @@
    items of the chosen category in a column under it, the items before it above the line. A choice opens a panel
    at the side (a sheet from the bottom on a narrow screen). It does what dumb.c does, with the same shell
    (front.c: the consoles, the kits, the games, the build, a game, the options) and the same SDL parts (sdlfe.c);
-   only the look and the input are its own. The look is RetroArch's legacy XMB: its PS3 layout, the legacy red
-   theme, its monochrome style of icons (drawn here in code), its tweens of 166.67 ms. The keyboard, the mouse, touch (SDL's
+   only the look and the input are its own. The look is RetroArch's legacy XMB: its PS3 layout, the Electric Blue
+   theme with the simple ribbon, its monochrome style of icons (drawn here in code), its tweens of 166.67 ms. The keyboard, the mouse, touch (SDL's
    mouse events from a finger, and drags) and an SDL gamepad move it. */
 #include "port.h"
 #include "front.h"
@@ -206,30 +209,144 @@ static void tri(Canvas *c, const double *p, uint32_t col, int a)
 	}
 }
 
-/* the legacy red colour theme ([RETROARCH] menu/drivers/xmb.c, gradient_legacy_red, XMB_THEME_LEGACY_RED): the
-   lower corners 171,70,59 and the upper 190,80,69, one colour for each row */
-static const uint32_t legacy_top = 0xbe5045, legacy_bottom = 0xab463b;
+/* the Electric Blue colour theme, RetroArch's default ([RETROARCH] menu/drivers/xmb.c, gradient_electric_blue,
+   XMB_THEME_ELECTRIC_BLUE, DEFAULT_XMB_THEME): the four corners of the background's quad, in the order of
+   gl2_vertexes (gfx/drivers/gl2.c: (0,0), (1,0), (0,1), (1,1), y up): the lower left, the lower right, the upper
+   left, the upper right */
+static const int theme_corner[4][3] = {{1, 2, 67}, {1, 73, 183}, {1, 93, 194}, {3, 162, 254}};
+/* the letters on a white console box */
+static const uint32_t theme_ink = 0x01247a;
 
-/* the background: the theme's gradient, with specks that fall slowly. Each pixel is written once, and each speck
-   is a few dots: light enough for a software rasteriser on MS-DOS's VGA */
+/* ---- the simple ribbon ([RETROARCH] gfx/drivers/gl_shaders/legacy_pipeline_xmb_ribbon_simple.glsl.vert.h and
+   pipeline_xmb_ribbon_simple.glsl.frag.h; menu/drivers/xmb.c, xmb_init_ribbon; gfx/drivers/gl2.c,
+   gfx_display_gl2_draw_pipeline) ----
+
+   RetroArch draws a strip of 64 x 64 vertices over the screen. Each vertex (x, z), both from -1 to 1, gets the
+   height y = -cos((x + z/3 + time) * 2) / 10 - noise(x + time/2, 0, 3z) / 4, and each of its triangles adds 5%
+   to the colour under it (the colour 0.05 blended with GL_DST_COLOR, GL_ONE: dst * 1.05). time grows by 0.01 at
+   each picture. Here the same vertices are computed (4096 a picture, as RetroArch's vertex shader does); between
+   two columns of vertices a band of the strip is the space between two straight lines, so each column of pixels
+   gets, for each band, the span of rows it covers. The spans go into a table of differences, which the pass over
+   the rows adds up: each pixel is written once, with the gradient times 1.05 to the power of the bands over it. */
+
+enum { RB_ROWS = 64, RB_COLS = 64 };
+
+static double fract(double v) { return v - floor(v); }
+static double iqhash(double n) { return fract(sin(n) * 43758.5453); }
+
+static double noise3(double x, double y, double z)
+{
+	double px = floor(x), py = floor(y), pz = floor(z);
+	double fx = x - px, fy = y - py, fz = z - pz;
+	fx = fx * fx * (3 - 2 * fx), fy = fy * fy * (3 - 2 * fy), fz = fz * fz * (3 - 2 * fz);
+	double n = px + py * 57 + 113 * pz;
+#define MIX(a, b, k) ((a) + ((b) - (a)) * (k))
+	return MIX(MIX(MIX(iqhash(n + 0), iqhash(n + 1), fx), MIX(iqhash(n + 57), iqhash(n + 58), fx), fy),
+		   MIX(MIX(iqhash(n + 113), iqhash(n + 114), fx), MIX(iqhash(n + 170), iqhash(n + 171), fx), fy), fz);
+#undef MIX
+}
+
+static double ribbon_y(double x, double z, double time)
+{
+	return -cos((x + z / 3 + time) * 2) / 10 - noise3(x + time / 2, 0, z * 3) / 4;
+}
+
 static void background(App *a)
 {
 	Canvas *c = &a->v.cv;
 	int w = c->w, h = c->h;
+	static short *diff, *acc;
+	static int dw, dh;
+	if (w != dw || h != dh) {
+		free(diff), free(acc);
+		diff = calloc((size_t)w * (size_t)(h + 2), sizeof *diff);
+		acc = calloc((size_t)w, sizeof *acc);
+		dw = w, dh = h;
+	}
+	/* the vertices: their heights, in rows of pixels (y up in GL) */
+	static float vy[RB_ROWS][RB_COLS];
+	double time = a->t * 0.6; /* 0.01 a picture at 60 pictures a second */
+	for (int r = 0; r < RB_ROWS; r++)
+		for (int k = 0; k < RB_COLS; k++) {
+			double x = (double)k / (RB_COLS - 1) * 2 - 1, z = (double)r / (RB_ROWS - 1) * 2 - 1;
+			vy[r][k] = (float)((1 - ribbon_y(x, z, time)) / 2 * h);
+		}
+	/* the bands: for each column of pixels, the rows that each band covers; YMIN to YMAX holds them all */
+	int ymin = h, ymax = -1;
+	for (int x = 0; x < w; x++) {
+		double fc = (x + 0.5) / w * (RB_COLS - 1);
+		int c0 = (int)fc;
+		if (c0 > RB_COLS - 2)
+			c0 = RB_COLS - 2;
+		float k = (float)(fc - c0), prev = 0;
+		for (int r = 0; r < RB_ROWS; r++) {
+			float y = vy[r][c0] + (vy[r][c0 + 1] - vy[r][c0]) * k;
+			if (r) {
+				float lo = y < prev ? y : prev, hi = y < prev ? prev : y;
+				int y0 = (int)ceilf(lo - 0.5f), y1 = (int)floorf(hi - 0.5f);
+				y0 = y0 < 0 ? 0 : y0, y1 = y1 >= h ? h - 1 : y1;
+				if (y0 <= y1) {
+					ymin = y0 < ymin ? y0 : ymin, ymax = y1 > ymax ? y1 : ymax;
+					diff[(size_t)y0 * w + x]++;
+					diff[(size_t)(y1 + 1) * w + x]--;
+				}
+			}
+			prev = y;
+		}
+	}
+	/* 1.05 to the power of 0 to 63, in 8.8 */
+	static int32_t pw[RB_ROWS];
+	if (!pw[0])
+		for (int i = 0; i < RB_ROWS; i++)
+			pw[i] = (int32_t)(256 * pow(1.05, i) + 0.5);
+	/* the gradient: two triangles of the quad, each colour affine in each (the lower left below the diagonal
+	   from the lower right to the upper left), in 16.16 */
+	const int(*q)[3] = theme_corner;
 	for (int y = 0; y < h; y++) {
-		uint32_t col = mt_mix(legacy_top, legacy_bottom, h > 1 ? y * 255 / (h - 1) : 0);
 		uint32_t *p = c->px + (size_t)y * (size_t)w;
-		for (int x = 0; x < w; x++)
-			p[x] = col;
+		short *d = diff + (size_t)y * w;
+		double v = 1 - (y + 0.5) / h, du = 1.0 / w;
+		int split = (int)ceil((1 - v) * w - 0.5); /* the first x of the upper right triangle */
+		split = split < 0 ? 0 : split > w ? w : split;
+		for (int part = 0; part < 2; part++) {
+			int x0 = part ? split : 0, x1 = part ? w : split;
+			if (x0 >= x1)
+				continue;
+			int32_t col[3], step[3];
+			double u = (x0 + 0.5) / w;
+			for (int ch = 0; ch < 3; ch++) {
+				double cv, dc;
+				if (!part)
+					cv = q[0][ch] + u * (q[1][ch] - q[0][ch]) + v * (q[2][ch] - q[0][ch]), dc = q[1][ch] - q[0][ch];
+				else
+					cv = q[3][ch] + (1 - u) * (q[2][ch] - q[3][ch]) + (1 - v) * (q[1][ch] - q[3][ch]),
+					dc = q[3][ch] - q[2][ch];
+				col[ch] = (int32_t)(cv * 65536), step[ch] = (int32_t)(dc * du * 65536);
+			}
+			int32_t r = col[0], g = col[1], b = col[2];
+			if (y < ymin || y > ymax + 1) {
+				/* no band here: the gradient alone */
+				for (int x = x0; x < x1; x++) {
+					p[x] = (uint32_t)(r >> 16) << 16 | (uint32_t)(g >> 16) << 8 | (uint32_t)(b >> 16);
+					r += step[0], g += step[1], b += step[2];
+				}
+				continue;
+			}
+			for (int x = x0; x < x1; x++) {
+				int k = acc[x] += d[x];
+				d[x] = 0;
+				int32_t f = pw[k < 0 ? 0 : k >= RB_ROWS ? RB_ROWS - 1 : k];
+				/* 8.8 times 8.8: below 2^31 */
+				int32_t rr = (r >> 8) * f >> 16, gg = (g >> 8) * f >> 16, bb = (b >> 8) * f >> 16;
+				p[x] = (uint32_t)(rr > 255 ? 255 : rr) << 16 | (uint32_t)(gg > 255 ? 255 : gg) << 8 |
+				       (uint32_t)(bb > 255 ? 255 : bb);
+				r += step[0], g += step[1], b += step[2];
+			}
+		}
 	}
-	for (int i = 0; i < 40; i++) {
-		double sx = fmod(i * 0.6180339887 * 7.3, 1.0), sy = fmod(i * 0.4142135623 * 5.1, 1.0);
-		double sp = 0.01 + 0.015 * fmod(i * 0.37, 1.0);
-		double x = fmod(sx * w + 12 * sin(a->t * 0.4 + i), w);
-		double y = fmod(sy * h + a->t * sp * h, h);
-		int r = S(a, 1 + (i % 3) * 0.5);
-		mt_fill(c, (Rect){(int)x - r, (int)y - r, 2 * r + 1, 2 * r + 1}, 0xffffff, 40 + (i % 4) * 20);
-	}
+	/* the last row's ends, so that the table is all zero for the next picture */
+	for (int x = 0; x < w; x++)
+		diff[(size_t)h * w + x] = 0, acc[x] = 0;
 }
 
 /* ---- the icons: drawn in code ---- */
@@ -363,7 +480,7 @@ static void console_icon(App *a, const char *name, double cx, double cy, double 
 	up[n] = 0;
 	int px = (int)(sz * (n > 4 ? 0.2 : 0.26));
 	int tw = ft_width(up, -1, FT_BOLD, px);
-	ft_draw(c, (int)(cx - tw / 2.0), (int)(cy - ft_line(FT_BOLD, px) / 2.0), up, -1, FT_BOLD, px, legacy_bottom, al);
+	ft_draw(c, (int)(cx - tw / 2.0), (int)(cy - ft_line(FT_BOLD, px) / 2.0), up, -1, FT_BOLD, px, theme_ink, al);
 }
 
 static void item_icon(App *a, const Item *it, double cx, double cy, double sz, int al)

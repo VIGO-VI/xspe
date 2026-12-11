@@ -645,9 +645,16 @@ lines):
   RetroArch takes this layout only for a screen of 320x240 or less. xspe
   takes it for a phone, and keeps the scale at 0.42 or more and the letters
   at 15 and 12 points or more, so that they can be read.
-- The colours are the legacy red theme (`gradient_legacy_red`): 190,80,69
-  at the top and 171,70,59 at the bottom. The words are white, with a drop
-  shadow of the colour times 0.3, at 1 to 2 dots.
+- The colours are the Electric Blue theme, RetroArch's default
+  (`gradient_electric_blue`): one colour at each corner of the screen,
+  1,2,67 at the lower left, 1,73,183 at the lower right, 1,93,194 at the
+  upper left and 3,162,254 at the upper right. The quad is two triangles,
+  as in GL, and each colour changes linearly in each triangle. The words
+  are white, with a drop shadow of the colour times 0.3, at 1 to 2 dots.
+- Over the gradient is the simple ribbon (`pipeline_xmb_ribbon_simple`):
+  a strip of 64 x 64 points that waves with time. Each of its triangles
+  makes the colour under it 5% brighter, so a fold of the strip, where
+  triangles lie over triangles, is brighter.
 - The moves are tweens of 166.67 ms (`XMB_DELAY`): the positions with an
   out-quad ease, the opacities with an out-circ ease. The list fades in at
   the start in 4 times that. A dialog is a black layer at 0.75 opacity
@@ -657,16 +664,21 @@ No file comes from RetroArch or its assets: each icon (the categories,
 the actions, the kinds of game, the radios and switches) is drawn in
 `xmb.c` from lines, discs, rings and fills, in the flat white style of the
 monochrome theme. The console boxes show the console's short name. The
-letters are the system's font, through FreeType, as in `dumb`. The
-background is the gradient, with 40 small specks that fall slowly (each a
-small square). RetroArch's ribbon shader is not ported (see the questions
-in the pull request).
+letters are the system's font, through FreeType, as in `dumb`.
 
-The drawing is light enough for a software rasteriser: each pixel of the
-gradient is written once, and there is no blur and no effect that reads a
-pixel many times. `xmb --bench N` draws N pictures and prints the mean time.
-On the build machine: 0.16 to 0.20 ms at 1280x720, 0.06 to 0.14 ms at
-640x480.
+The drawing is light enough for a software rasteriser. The heights of the
+ribbon's 4096 points are computed as RetroArch's vertex shader does. Between
+two columns of points, each band of the strip lies between two straight
+lines, so each column of pixels gets the span of rows that each band
+covers: 63 spans for each column. The spans go into a table of
+differences, and the pass over the rows adds them up. Each pixel of the
+background is written once, with the gradient times 1.05 to the power of
+the number of bands over it, from a table. Rows with no band get the
+gradient alone. There is no blur, and no pixel is read many times.
+`xmb --bench N` draws N pictures and prints the mean time. On the build
+machine: 1.4 to 1.5 ms at 1280x720, 0.7 to 0.8 ms at 640x480 (0.16 to
+0.19 ms and 0.06 to 0.14 ms with the gradient alone). Of 1.4 ms, about
+0.26 ms is the points, 0.29 ms the spans, and the rest the pixels.
 
 ### The input
 

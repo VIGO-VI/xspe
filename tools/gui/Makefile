@@ -4,23 +4,29 @@
 #   make check      the tests (tests/: the regular expressions against cmake 3.31.12's answers)
 #   make fonts      font.h again from the misc-fixed PCF files (fontgen.c says which)
 #   make dos        gui.exe, the program for MS-DOS under a DPMI host, with DJGPP's cross compiler (vga.c)
+#   make dumb       the dumb GUI, ./dumb: SDL 3 and FreeType through pkg-config, fontconfig when it is there
 CC = cc
 CFLAGS = -std=c99 -O2 -g -Wall -Wextra -Wno-unused-parameter
 X11INC = -I/usr/local/include -I/usr/X11R6/include -I/opt/X11/include
 X11LIB = -L/usr/local/lib -L/usr/X11R6/lib -L/opt/X11/lib -lX11
-OBJS = gui.o build.o cmk.o draw.o mach.o rx.o voyager.o asmhl.o board.o sexp.o lgraph.o isa.o xwin.o
-SRCS = gui.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c board.c sexp.c lgraph.c isa.c
+CORE = front.o build.o cmk.o mach.o rx.o
+OBJS = gui.o $(CORE) draw.o voyager.o asmhl.o board.o sexp.o lgraph.o isa.o xwin.o
+SRCS = gui.c front.c build.c cmk.c draw.c mach.c rx.c voyager.c asmhl.c board.c sexp.c lgraph.c isa.c
 DOSSRCS = $(SRCS) vga.c spawn.c
 DJGPP = i586-pc-msdosdjgpp-gcc
 FONTDIR = /usr/local/share/fonts/misc
+PKG_CONFIG = pkg-config
+DUMBOBJS = dumb.o $(CORE) draw.o metro.o ftext.o icons.o
 
 all: gui
 
 gui: $(OBJS)
 	$(CC) $(CFLAGS) -o gui $(OBJS) $(X11LIB) -lm
 
-gui.o: gui.c port.h build.h cmk.h draw.h mach.h asmhl.h voyager.h plat.h board.h sexp.h lgraph.h isa.h
-	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c gui.c
+gui.o: gui.c port.h front.h build.h cmk.h draw.h mach.h asmhl.h voyager.h plat.h board.h sexp.h lgraph.h isa.h
+	$(CC) $(CFLAGS) -c gui.c
+front.o: front.c port.h front.h build.h cmk.h mach.h spawn.h
+	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c front.c
 build.o: build.c port.h build.h cmk.h mach.h
 	$(CC) $(CFLAGS) -DGUI_SRC=\"`cd ../.. && pwd`\" -c build.c
 cmk.o: cmk.c port.h cmk.h rx.h
@@ -46,9 +52,23 @@ lgraph.o: lgraph.c port.h lgraph.h sexp.h draw.h cmk.h
 xwin.o: xwin.c port.h plat.h draw.h
 	$(CC) $(CFLAGS) $(X11INC) -c xwin.c
 
+dumb: $(DUMBOBJS)
+	$(CC) $(CFLAGS) -o dumb $(DUMBOBJS) `$(PKG_CONFIG) --libs sdl3 freetype2` \
+		`$(PKG_CONFIG) --exists fontconfig && $(PKG_CONFIG) --libs fontconfig` -lm
+
+dumb.o: dumb.c port.h front.h cmk.h mach.h draw.h metro.h ftext.h icons.h
+	$(CC) $(CFLAGS) `$(PKG_CONFIG) --cflags sdl3` -c dumb.c
+metro.o: metro.c port.h metro.h draw.h
+	$(CC) $(CFLAGS) -c metro.c
+ftext.o: ftext.c port.h ftext.h metro.h draw.h
+	$(CC) $(CFLAGS) `$(PKG_CONFIG) --cflags freetype2` \
+		`$(PKG_CONFIG) --exists fontconfig && echo -DHAVE_FC && $(PKG_CONFIG) --cflags fontconfig` -c ftext.c
+icons.o: icons.c port.h icons.h ftext.h metro.h draw.h
+	$(CC) $(CFLAGS) -c icons.c
+
 dos: gui.exe
 
-gui.exe: $(DOSSRCS) spawn.h port.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h board.h sexp.h lgraph.h isa.h
+gui.exe: $(DOSSRCS) spawn.h port.h front.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h board.h sexp.h lgraph.h isa.h
 	$(DJGPP) $(CFLAGS) -march=i486 -o gui.exe $(DOSSRCS) -lm
 
 fontgen: fontgen.c
@@ -69,4 +89,4 @@ check: gui
 	done; echo 'options: the same as cmake -LH for nx, ps3 and n64'
 
 clean:
-	rm -f gui gui.exe fontgen $(OBJS)
+	rm -f gui gui.exe dumb fontgen $(OBJS) $(DUMBOBJS)

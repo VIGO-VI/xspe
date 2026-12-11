@@ -9,7 +9,9 @@ shows each command it runs and that command's output while the build runs.
 It is one C99 program, built by the system's `cc` with plain Xlib. It does
 not use Motif or any other toolkit. It draws in Motif's style itself. The
 same program also runs on MS-DOS, on the VGA's 320x200 screen (see
-[On MS-DOS](#on-ms-dos)).
+[On MS-DOS](#on-ms-dos)). A second front end, `dumb`, does the same with
+SDL 3 and plain words for people who know little about computers (see
+[The dumb GUI](#the-dumb-gui)).
 
 ```sh
 cd tools/gui && make        # POSIX make; X11 from /usr/local, /usr/X11R6 or /opt/X11
@@ -392,6 +394,149 @@ make dos        # gui.exe, with i586-pc-msdosdjgpp-gcc (`make dos DJGPP=...` for
   Translate runs the same way. Stop has nothing to stop, because the
   window waits while a command runs.
 
+## The dumb GUI
+
+`dumb` is a second front end of the kit builder. It is for people who know
+little about computers. It does what the window does: choose a console and
+a mode, make the kit, and show the log. It also has a library of games. The
+words are plain, the basic choices come first, and the details are behind
+one **More** on each screen.
+
+```sh
+cd tools/gui && make dumb   # needs pkg-config, SDL 3 and FreeType; fontconfig if it is there
+./dumb                      # the window
+./dumb --games ~/Games      # the window, with this games folder
+```
+
+It uses the same logic as `gui`, not a copy of it: `mach.c` reads the
+consoles, `front.c` finds the kits and runs the children, and the build is
+the program itself with `--build` (`build.c`). So `dumb` is also the
+build's `cmake -P` and `cmake -E`, as `gui` is.
+
+### The screens
+
+- **Start**: three large tiles: **Games**, **Consoles** and **Messages**
+  (the log). While a kit is made, a tile shows its progress. While a game
+  runs, a tile stops it.
+- **Consoles**: a tile for each console whose games the library knows,
+  with a tick when its kit is made. **More** also shows the other machines
+  and, in grey, the skeletons.
+- **A console**: "Ready to play" or "Not made yet", the mode as plain words
+  ("Games" for HLE, "Homebrew" for MLE, "Whole console" for LLE; only the
+  modes in its `XSPE_MACHINE_MODES`), and **Make it**. **More** shows the
+  kit's file name, the build folder, the source tree, the Vulkan limits
+  ("Standard" is `spec`, "This computer's" is `device`) and the number of
+  jobs.
+- **Making**: "Getting ready" while the CMake files run, then "step N of
+  M" with a bar, from the build's `[n/total]` lines. **Stop** stops the
+  build's process group. **More** shows the log. The log is also written to
+  `<build>/gui/log.txt`, as `gui` writes it.
+- **Games**: the files of the games folder, and of its folders two levels
+  down, whose extension is a game's. A `.bin` with a `.cue` beside it is
+  not shown: the `.cue` is the game. **Choose folder** opens SDL's folder
+  dialog. The folder is kept in `$XDG_CONFIG_HOME/xspe/dumb.cfg` (else
+  `~/.config/xspe/dumb.cfg`).
+- **Play**: a dialog with the consoles whose kit is made. The consoles that
+  the extension names come first, as "Suggested". The game runs as
+  `KIT FILE`, and its output goes to Messages.
+
+A game's icon comes from the extension of its file name only (`icons.c`).
+The program never opens or reads a game's file. There are four icons, each
+drawn with rectangles and letters, with no image files:
+
+| Icon | Extensions |
+|---|---|
+| A disc | `.iso`, `.cue`, `.bin`, `.chd`, `.cso` |
+| A box (a package) | `.pkg`, `.vpk`, `.nsp`, `.cia` |
+| A cartridge | `.xci`, `.nes`, `.gb`, `.gbc`, `.gba`, `.nds`, `.3ds`, `.z64`, `.n64`, `.v64`, `.md`, `.gen`, `.smd`, `.a26` |
+| A window (a program) | `.elf`, `.self`, `.nro`, `.nso`, `.xbe`, `.exe`, `.dol`, `.pbp`, `.jar`, `.swf` |
+
+The keys: Escape, Backspace and Android's back button go back, or close a
+dialog. Tab and the arrows move the focus, and Return or Space presses. The
+wheel and Page Up and Page Down scroll.
+
+### The look
+
+- Flat: rectangles of one colour, no bevels and no gradients. Large tiles
+  and large letters.
+- A small palette: a dark grey background, white and grey words, three
+  pastel accents (violet, yellow, green) with dark words on them, a pastel
+  red for Stop and for errors, and a pastel grey (`metro.h`).
+- Short fades, made with alpha in the software renderer: a screen fades
+  into the next in 0.22 s, a dialog fades in and out in 0.18 s, and a
+  control is lit in 0.12 s when the pointer comes on it. A press flashes
+  for 0.25 s.
+
+### Phones and small windows
+
+The same screens fit a phone. The page is the window's safe area (SDL's
+`SDL_GetWindowSafeArea`, which leaves out a notch and the system bars),
+less a margin. All sizes are multiplied by the display's scale
+(`SDL_GetWindowDisplayScale`, or `--scale`). A page under 640 points wide
+is narrow:
+
+- The grids have fewer, wider columns. The tiles stretch to the page.
+- A screen's own action (More, Change folder, Clear) goes under the title.
+- The buttons stack, and each is as wide as the page.
+- The details put each label over its value.
+
+Each screen scrolls when it is longer than the window. A drag scrolls too:
+a press that moves more than 12 points presses nothing. A finger leaves no
+highlight behind it.
+
+### How it draws
+
+The program writes 32-bit pixels (0x00RRGGBB) into memory, with `draw.h`'s
+`Canvas`. When the window surface is 32-bit XRGB, the canvas is the
+surface's own pixels, and there is no copy. Else the canvas is the
+program's own memory, and `SDL_BlitSurface` converts it once for each
+picture. SDL's GPU renderer is not used.
+
+The letters come from the system's FreeType (`ftext.c`). The fonts are the
+system's: fontconfig's choice for `sans-serif` (regular, bold and light)
+and `monospace` (the log), when the build has fontconfig. Else the first
+file of a fixed list of the usual paths that FreeType can open (DejaVu,
+Noto and Liberation on Linux and the BSDs, Arial on macOS, Segoe UI on
+Windows). `--font FILE` gives one file for all. When no font is found, the
+program stops and names the paths it tried. No font is in the tree.
+
+Each glyph is rendered once for each size and kept. A picture is drawn only
+when something changes: an event, a child's output, or a fade that runs.
+
+### Without a display
+
+```
+dumb --shot FILE.ppm [--screen home|consoles|console|build|games|log] [--machine M] [--mode M]
+     [--more] [--dialog play|quit] [--game N] [--log FILE] [--games DIR] [--size WxH]
+     [--click X,Y]... [--wait MS]
+dumb --build MACHINE [MODE] [--src DIR] [--out DIR] [--jobs N] [--vk-limits spec|device] [-D NAME=VALUE]...
+```
+
+`--shot` runs the real window loop with SDL's offscreen video driver
+(unless `SDL_VIDEODRIVER` names another), then writes the picture as a PPM
+file:
+
+- `--click` is a press and its release, given to SDL as events. The
+  presses go in turn, each after the screen and the dialogs stop fading.
+- `--wait` is the time after the last press (400 ms by default). A small
+  value shows a fade in its middle.
+- `--log` reads a file as a build's output, with its progress.
+- `--size 390x800` shows the phone layout.
+- With `--shot`, the games folder of the configuration file is neither read
+  nor written.
+
+### What it does not do yet
+
+- It does not show the CMake options of `gui`'s Config. A kit made with it
+  has the options' defaults, as `gui --build` without `-D` has.
+- It has no Board, Viewer, ISA or Compiler Explorer.
+- A phone build is not made yet. The layout is ready for it, but the build
+  runs children with `fork()`, which iOS does not allow, and a phone has no
+  C compiler to make a kit. On a phone, the program could only run kits
+  that another computer made.
+- SDL's folder dialog may not open everywhere (for example, the offscreen
+  driver). Then a dialog says so, and `--games` gives the folder.
+
 ## How a kit is built without CMake
 
 The build's decisions stay in the build's own CMake files. The GUI runs those
@@ -470,6 +615,11 @@ libraries, and custom commands and targets.
 | File | What it is |
 |---|---|
 | `gui.c` | The window and its tabs, the editor, the input, the program's options, and the children (the build, the explorer's kit) |
+| `front.c`, `front.h` | What both front ends share: the program's path, the source tree and the build folder, the kits built, the children, and `--build` |
+| `dumb.c` | The dumb GUI: its screens, the SDL 3 window and input, its options |
+| `metro.c`, `metro.h` | The dumb GUI's flat drawing with alpha, and its palette |
+| `ftext.c`, `ftext.h` | The dumb GUI's letters: the system's FreeType, and the system's fonts through fontconfig or a list of paths |
+| `icons.c`, `icons.h` | A game's icon from its file name's extension, drawn with rectangles and letters |
 | `plat.h` | What a back end gives the window: the screen, the events, the time |
 | `xwin.c` | The X11 back end |
 | `vga.c` | The MS-DOS back end: DJGPP, DPMI, VGA mode 13h, int 33h, int 16h |
@@ -488,4 +638,4 @@ libraries, and custom commands and targets.
 | `build.c`, `build.h` | The configure, the build graph and its jobs |
 | `modules/` | The one CMake module the build includes (`CheckCCompilerFlag`), written for the reader |
 | `fontgen.c` | Makes `font.h` from the misc-fixed PCF files |
-| `Makefile` | POSIX make |
+| `Makefile` | POSIX make: `gui`, `dumb`, `dos`, `check`, `fonts` |

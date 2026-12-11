@@ -398,3 +398,11 @@ if(XSPE_GBSM83_SST)
     set(XSPE_SST_GBSM83_DIR "${sstgbsm83_SOURCE_DIR}" CACHE PATH "a SingleStepTests/sm83 checkout" FORCE)
     message(STATUS "SingleStepTests: ${XSPE_SST_GBSM83_DIR}")
 endif()
+# The Mesa fork with the Asahi driver ([MESAAGX], src/isa/agx/README.md, "The loop through Mesa"): a test
+# dependency only, never fetched by the build (the maintainer chooses how to get it). XSPE_AGX_MESA_SRC is a
+# checkout at XSPE_AGX_MESA_COMMIT (agxgen's input, the kmd layout check's headers, drm-shim's source);
+# XSPE_AGX_MESA_BUILD is its meson build with -Dvulkan-drivers=asahi -Dtools=drm-shim (the Vulkan driver and
+# libdrm_shim.a). Without them the tests that need them skip with a message.
+set(XSPE_AGX_MESA_SRC "" CACHE PATH "a checkout of the Mesa fork with the Asahi driver (src/isa/agx/README.md)")
+set(XSPE_AGX_MESA_BUILD "" CACHE PATH "its meson build: libvulkan_asahi.so, libdrm_shim.a (src/isa/agx/README.md)")
+set(XSPE_AGX_MESA_COMMIT cf710c562cc0b142c7dd2a2a32039ee4521172f4 CACHE STRING "the Mesa fork's commit [MESAAGX]")

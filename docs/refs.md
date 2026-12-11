@@ -15,6 +15,7 @@
   * [GPU: Qualcomm Adreno (src/isa/adreno)](#gpu-qualcomm-adreno-srcisaadreno)
   * [GPU: Intel i915 (src/isa/i915)](#gpu-intel-i915-srcisai915)
   * [GPU: Arm Mali (src/isa/mali)](#gpu-arm-mali-srcisamali)
+  * [GPU: Apple AGX (src/isa/agx)](#gpu-apple-agx-srcisaagx)
   * [C++ object models (src/core/abi.lisp's :object-model, src/core/rtti.lisp)](#c-object-models-srccoreabilisps-object-model-srccorerttilisp)
   * [RISC-V (src/isa/rv64, the skeleton of docs/isa.md)](#risc-v-srcisarv64-the-skeleton-of-docsisamd)
   * [MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex)](#mips-srcisamips-the-ps1s-r3000a-the-ps2s-r5900-the-n64s-vr4300-and-rsp-the-psps-allegrex)
@@ -985,6 +986,31 @@ they belong to.
   `context.c`, `csf.c`, `jm.c`, `mem.c`, `device.c`, `props.c`, `kcpu.c`
   (the steps and their order, the version handshake): src/isa/mali's
   models' kbase product ids, and kmd.lisp.
+
+### GPU: Apple AGX (src/isa/agx)
+
+- **[MESAAGX]** The GravityLinux fork of Mesa, https://github.com/GravityLinux/mesa, commit
+  `cf710c562cc0b142c7dd2a2a32039ee4521172f4` (2026-12-10, "gravity/vulkan: keep VK_KHR_pipeline_library
+  enabled on Apple9"). MIT (Mesa's `docs/license.rst`; "Copyright 2025 Valve Corporation" on AGX2.xml,
+  "Copyright 2021-2025 Alyssa Rosenzweig" and "Copyright 2023-2025 Valve Corporation" on cmdbuf.xml). A test
+  dependency only: never fetched by the build, its source not committed (XSPE_AGX_MESA_SRC,
+  XSPE_AGX_MESA_BUILD, src/isa/agx/README.md). Read by tools/agxgen into src/isa/agx/gen/:
+  `src/asahi/isa/AGX2.xml` (SHA-256 `4d90bdd84a7941f1c9be3013eb9bff4e12091028f0c29ef3333aea0456a0209b`, the
+  shader ISA's encodings, with the rules of `src/asahi/isa/isa.py`) and `src/asahi/genxml/cmdbuf.xml`
+  (`6bc10b31f5519584e28af65be046d35cae09dfa1fc94222bd11897f2cb1ad21a`, the command structures, with the
+  modifiers of `gen_pack.py` and `agx_pack_header.h`). Read for facts by src/isa/agx/kmd.lisp:
+  `include/drm-uapi/asahi_drm.h` (`bdd9ad08bc805c5081794bfc0c0d1606813ec86e23b4d2b00e6e3aa4fc85b591`, the
+  uAPI; the test agx_kmd_layout checks it with the C compiler). For the device's behaviour (dev.lisp,
+  cdm.lisp): `src/asahi/lib/decode.c` (the CDM stream's blocks and the USC words a launch reads),
+  `src/asahi/vulkan/hk_cmd_dispatch.c` (the global size is in threads), `src/asahi/lib/agx_device.c` (the
+  shader base and the device's name) and `src/asahi/drm-shim/asahi_noop.c` (the parameters of G13G A0).
+  `src/drm-shim/` (MIT) is linked by the test-only library tools/agxshim, not copied.
+- **[APPLEGPU]** Dougall Johnson, *applegpu*, https://github.com/dougallj/applegpu, commit
+  `28dd80468d4a6c94fa4dac34ed488196f5fedc5f`. BSD-3-Clause. Read for the instructions' semantics where
+  AGX2.xml gives only the encodings (`applegpu.py`'s `exec` pseudocode): the nesting counter r0l and the
+  execution mask of if, else, while and pop_exec; jmp_exec_any and jmp_exec_none; the device load and store
+  address (base + (offset << shift) * the item's size) and the formats; iadd, imadd, the bitfield
+  instructions and the shifts. Facts only, no code.
 
 ### C++ object models (src/core/abi.lisp's :object-model, src/core/rtti.lisp)
 

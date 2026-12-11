@@ -1592,6 +1592,20 @@ make a result unknown. A64 is the first ISA it is made for (`rec_devirt`: 7 site
 The target then goes to the same decision as a static call's (a hook's `:inline` plan, dethunking, a `:via
 :vtable` hook's slot).
 
+**Measured** (2026-12-11) on two Switch titles' main modules, relocated from module dumps as rtld would and read by
+the reader under ctil's evaluator (harness ~/.cache/rtti/nx: reloc.py, measure.lisp, sites.lisp; a block ends
+after each instruction that writes the next pc, as the A64 translator's):
+
+| Title | Type information | Vtables (primary) | Classes (leaves, hierarchies) | `_ZTV` exports found by shape | Indirect branches through a slot | Direct | Guarded (vptr / slot) |
+|---|---|---|---|---|---|---|---|
+| 0100749009844000 | RTTI; the type_info classes learnt by shape = their symbols | 1373 (1364) | 923 (636, 83) | 1255 of 1284 | 6955 | 2 | 0 / 10 |
+| 0100BC0018138000 | built with no RTTI (6 type_infos, the std exceptions') | 981 (981), no class known | 0 | — | 9305 | 0 | 0 / 0 |
+
+Ahead of time almost no vptr is known: the objects are made at run time (a known object's word in a dump is the
+zero of its .bss), and a constructor seldom shares a block with a virtual call. The guarded case needs the vptr
+seen when the block is translated, which only a translator at run time has; that is where the counts must be taken
+next.
+
 **Hooks on virtual methods** (`:via :vtable`, `src/core/hook.lisp`): a declaration names the class as the type
 information does and the slot; the reader finds the class by its name's hash and gives the slot words to rewrite
 (the class's and each derived class's that does not override it).

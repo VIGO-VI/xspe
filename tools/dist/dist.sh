@@ -1,10 +1,10 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# dist.sh - the archive of the dumb GUI (tools/gui, "The dumb GUI") for one platform. .github/workflows/dist.yml
+# dist.sh - the archive of the xmb GUI (tools/gui, "xmb") for one platform. .github/workflows/dist.yml
 # runs it for each platform; a person can run it too. The archive holds, at its top and nothing else:
 #
 #   xcc       tools/xcc, the C compiler to the C bitcode, built for the platform (xcc.exe on Windows)
-#   xspe      the dumb GUI (tools/gui's `dumb`, renamed): a program; xspe.apk on Android; xspe.app on iOS
+#   xspe      the xmb GUI (tools/gui's `xmb`, renamed): a program; xspe.apk on Android; xspe.app on iOS
 #   src/      the source of the commit (git archive)
 #   LICENSE   COPYING, GPL-3.0-or-later
 #   README    how to start xspe, what xcc is for, where the source is
@@ -32,7 +32,7 @@
 # DIST_KEYPASS (the APK's key; else a new key in WORK, with a warning), DIST_IOS_IDENTITY (codesign's identity
 # for an iOS device; else an ad-hoc signature, with a warning).
 #
-# Refused, by name, with status 3: Windows (tools/gui has no Windows port), a Linux target of another CPU than
+# Refused, by name, with status 3: Windows (no SDL 3 and FreeType for Windows here yet), a Linux target of another CPU than
 # this machine's, macOS and iOS targets off macOS.
 set -eu
 
@@ -90,9 +90,8 @@ refuse() {
 }
 case $os in
 windows)
-	refuse "tools/gui has no Windows port: front.c, build.c, cmk.c and dumb.c run the kit's build and a game" \
-		"with fork, execvp and waitpid (<sys/wait.h>, <unistd.h>, <poll.h>), which Windows does not have." \
-		"No archive is made."
+	refuse "no Windows archive yet: tools/gui builds for Windows (make win, proc.c), but dist.sh does not build" \
+		"SDL 3 and FreeType for Windows, which xmb needs. No archive is made."
 	;;
 linux)
 	[ "$host_os" = Linux ] || refuse "a Linux archive is built on Linux (this machine is $host_os)"
@@ -263,19 +262,19 @@ else
 	pkgc='pkg-config --static'
 fi
 
-# ---- the dumb GUI ----
+# ---- the xmb GUI ----
 
 gui=$tree/tools/gui
 case $os in
 linux | macos)
-	echo "dist.sh: tools/gui: make dumb"
-	make -C "$gui" -j"$jobs" CC="$cc" PKG_CONFIG="$pkgc" dumb
-	cp "$gui/dumb" "$stage/xspe"
+	echo "dist.sh: tools/gui: make xmb"
+	make -C "$gui" -j"$jobs" CC="$cc" PKG_CONFIG="$pkgc" xmb
+	cp "$gui/xmb" "$stage/xspe"
 	;;
 android | ios)
-	# SDL owns the entry (sdlmain.c): dumb.c's main is renamed, the objects are the Makefile's own
+	# SDL owns the entry (sdlmain.c): xmb.c's main is renamed, the objects are the Makefile's own
 	objs=$(make -s -C "$gui" -f Makefile -f "$here/objs.mk" dist-objs)
-	cflags="$(make -s -C "$gui" -f Makefile -f "$here/objs.mk" dist-cflags) -Dmain=xspe_dumb_main"
+	cflags="$(make -s -C "$gui" -f Makefile -f "$here/objs.mk" dist-cflags) -Dmain=xspe_gui_main"
 	echo "dist.sh: tools/gui: make $objs"
 	# shellcheck disable=SC2086
 	make -C "$gui" -j"$jobs" CC="$cc" CFLAGS="$cflags" PKG_CONFIG="$pkgc" $objs
@@ -311,7 +310,7 @@ android)
 		$(find "$a/classes" -name '*.class')
 	cat >"$a/AndroidManifest.xml" <<EOM
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.xspe.dumb"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.xspe.gui"
     android:versionCode="1" android:versionName="$ver">
   <uses-sdk android:minSdkVersion="$api" android:targetSdkVersion="36"/>
   <uses-feature android:glEsVersion="0x00020000"/>
@@ -355,7 +354,7 @@ ios)
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>xspe</string>
-  <key>CFBundleIdentifier</key><string>dev.xspe.dumb</string>
+  <key>CFBundleIdentifier</key><string>dev.xspe.gui</string>
   <key>CFBundleName</key><string>xspe</string>
   <key>CFBundleDisplayName</key><string>xspe</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -424,7 +423,7 @@ ios)
 		start="xspe.app is the app for the iOS simulator on an Intel Mac. Install it with:
 
     xcrun simctl install booted xspe.app
-    xcrun simctl launch booted dev.xspe.dumb"
+    xcrun simctl launch booted dev.xspe.gui"
 	else
 		start="xspe.app is the app for an iPhone or an iPad. It has an ad-hoc signature,
 unless the build was given an identity: sign it with your own identity
@@ -446,7 +445,7 @@ xspe $short for $target
 xspe is a meta-recompiler: it makes emulators ("kits") from descriptions of
 consoles. This archive holds:
 
-  xspe     the simple window of xspe ("the dumb GUI", tools/gui)
+  xspe     the window of xspe (xmb, tools/gui)
   xcc      a C compiler (tools/xcc)
   src/     the source code of this build
   LICENSE  the licence: GPL-3.0-or-later

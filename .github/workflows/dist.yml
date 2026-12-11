@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# dist: an archive of the dumb GUI (tools/gui) for each platform, made by tools/dist/dist.sh: xcc, xspe (the GUI;
+# dist: an archive of the xmb GUI (tools/gui) for each platform, made by tools/dist/dist.sh: xcc, xspe (the GUI;
 # xspe.apk on Android, xspe.app on iOS), src/ (git archive), LICENSE and README. It runs on each push to main and
 # on request, not on pull requests. One job that fails stops the others (fail-fast).
 #
 # The runners are GitHub's free ones for public repositories, each with a fixed image label. Cross builds where the
 # runner allows them: macOS x86-64 and both iOS targets on macos-15 (arm64), both Android targets on ubuntu-24.04.
 # Linux arm64 builds on ubuntu-24.04-arm: SDL 3's build needs the target's X11 and Wayland headers.
-# Windows is refused by dist.sh (tools/gui has no Windows port); its jobs check that the refusal is the named one.
+# Windows is refused by dist.sh (it does not build SDL 3 and FreeType for Windows yet); its jobs check that the refusal is the named one.
 #
 # The pins: the actions by commit, SDL 3, FreeType and the Android NDK and SDK parts in cpmfile.json (SHA-512).
 # Nothing here reads a game, a firmware or a key.
@@ -55,7 +55,7 @@ jobs:
           sh tools/dist/dist.sh -t ${{ matrix.target }} -o dist 2> refusal.txt
           status=$?
           cat refusal.txt
-          test "$status" -eq 3 && grep -q 'tools/gui has no Windows port' refusal.txt
+          test "$status" -eq 3 && grep -q 'no Windows archive yet' refusal.txt
 
       - name: SDL 3's build needs (Linux)
         if: startsWith(matrix.target, 'linux-')

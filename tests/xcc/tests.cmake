@@ -265,6 +265,14 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     add_test(NAME xcc_ccline
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_ccline -P ${cc_t}/ccline.cmake)
+    # cmake/xcc.cmake, the compiler module (tools/xcc/README.md, "CMake"): a small project configured with xcc as
+    # its C compiler and built by Ninja into xcc's objects
+    find_program(xspe_cc_ninja ninja)
+    if(xspe_cc_ninja AND NOT WIN32)
+        add_test(NAME xcc_cmake
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_cmake -DNINJA=${xspe_cc_ninja} -P ${cc_t}/cmkxcc.cmake)
+    endif()
     add_test(NAME xcc_bss_size
         COMMAND ${CMAKE_COMMAND} -DIMAGE=${CMAKE_CURRENT_BINARY_DIR}/xcc_bss.bin -DMAX=65536 -P ${cc_t}/imagesize.cmake)
     xcc_program(math math.c libc/math.c libc/stdlib.c libc/string.c libc/ctype.c)

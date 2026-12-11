@@ -27,6 +27,7 @@ in the commit that does it.
 * [Older open questions](#older-open-questions)
 * [Frames and the guest stack](#frames-and-the-guest-stack)
 * [Recompiler strategies](#recompiler-strategies)
+* [xcc](#xcc)
 
 ## The bus
 
@@ -1131,3 +1132,13 @@ gone: rec_a64_x86 and rec_cbc_x86 run to the end on the i5-9400. rec_a64_x86 tak
 
 Not in this list: the fold, the call decision, dethunking and hooks (sce-hooks); the direct stack and leaf frames
 (ehframe-leaf).
+
+## xcc
+
+[tools/xcc/README.md](../tools/xcc/README.md), "The cc command line".
+
+1. **No warnings.** xcc gives errors only. `-Wall` and `-Wextra` are taken and give no warning (the maintainer's
+   choice, 2026-12-11), so a build of xspe with xcc shows none of what gcc or clang would say. To do: the
+   warnings that the tree's own C needs most (unused objects, a conversion that loses bits, a missing return), each
+   from the tree and the type checker of `parse.c`, and each named as gcc names it, so that `-Wno-NAME` turns it
+   off.

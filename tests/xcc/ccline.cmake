@@ -8,8 +8,9 @@
 # - -E: -std= gives __STDC_VERSION__, -D and -U act in their order;
 # - -MD, -MF and -MT: the dependency file, with the header -I found;
 # - each flag that xcc does not take yet refused by name, with its reason;
-#   an object of another target or --native, a native object, -o with two
-#   files and the link to a native program refused.
+#   -Wall and -Wextra taken, with no warnings (the maintainer's choice); an
+#   object of another target or --native, a native object and -o with two
+#   files refused (the link: cclink.cmake).
 # cmake -DXCC=... -DSRC=<the source tree> -DOUT=<a directory> -P ccline.cmake
 set(t ${SRC}/tests/xcc)
 set(lib ${SRC}/tools/xcc/libc)
@@ -105,8 +106,7 @@ endif()
 foreach(c
         "-g|-g is not taken: debug information"
         "-g3|-g3 is not taken: debug information"
-        "-Wall|-Wall is not taken: warnings"
-        "-Wextra|-Wextra is not taken: warnings"
+        "-Wpedantic|-Wpedantic is not taken: warnings"
         "-march=native|-march=native is not taken: the CPU of the machine code"
         "-mtune=native|-mtune=native is not taken: the CPU of the machine code"
         "-m32|-m32 is not taken: a machine option"
@@ -126,10 +126,10 @@ foreach(c
         string(APPEND bad "${flag} gave ${rc}, not '${want}':\n${e}\n")
     endif()
 endforeach()
-# the flags that change nothing xcc makes are taken
-execute_process(COMMAND ${XCC} -O2 -Os -w -Werror -Wno-unused-variable -ffp-contract=off -std=gnu99 -I ${t}/inc
-    -c ${t}/ccline.c -o ${OUT}/taken.o ERROR_VARIABLE e RESULT_VARIABLE rc)
-if(NOT rc EQUAL 0)
+# the flags that change nothing xcc makes are taken; -Wall and -Wextra too, with no warning (docs/todo.md, "xcc")
+execute_process(COMMAND ${XCC} -O2 -Os -w -Werror -Wall -Wextra -Wno-unused-variable -ffp-contract=off -std=gnu99
+    -I ${t}/inc -c ${t}/ccline.c -o ${OUT}/taken.o ERROR_VARIABLE e RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0 OR e)
     string(APPEND bad "the flags that change nothing gave ${rc}:\n${e}\n")
 endif()
 
@@ -141,7 +141,6 @@ foreach(c
         "--bitcode;${OUT}/native.o|native.o is not taken: an object that xcc -c did not write"
         "-c;${OUT}/ccline.o|an object of xcc: there is nothing to compile"
         "-c;${t}/link_a.c;${t}/link_b.c;-o;${OUT}/two.o|with -c and 2 files"
-        "${OUT}/ccline.o;-o;${OUT}/prog|the link of ${OUT}/ccline.o to a native program is not there yet"
         "-c;${OUT}/f.s|f.s is not taken: assembly")
     string(REPLACE "|" ";" c "${c}")
     list(GET c -1 want)

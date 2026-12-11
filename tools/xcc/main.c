@@ -450,12 +450,14 @@ static const struct {
 
 /* a flag of a C compiler that xcc takes and that changes nothing it makes:
  * an optimisation level (xcc has one), no warnings (xcc gives none) and no
- * contraction of floating operations (xcc never contracts) */
+ * contraction of floating operations (xcc never contracts). -Wall and
+ * -Wextra ask for warnings that xcc does not give yet: taken, the
+ * maintainer's choice, and the gap is in docs/todo.md ("xcc") */
 static int
 cc_taken(const char *a)
 {
 	static const char *const same[] = {
-		"-O", "-O0", "-O1", "-O2", "-O3", "-Os", "-w", "-Werror", "-ffp-contract=off", NULL
+		"-O", "-O0", "-O1", "-O2", "-O3", "-Os", "-w", "-Werror", "-ffp-contract=off", "-Wall", "-Wextra", NULL
 	};
 	int k;
 

@@ -1255,16 +1255,18 @@
       (values (or (first live) -1) (or (second live) -1) (or (third live) -1))))
 
   (defun x86-plan-lower-mca (plan &optional (kind :i64) (model *cost-cpu*))
-    "Lower PLAN to (values insns-list fallback-extra-units) for MCA under MODEL."
+    "Lower PLAN to (values insns-list fallback-extra-units) for MCA under MODEL, as the recompiler
+     emits it: a subplan it repeats computed once (gen.lisp's WALK-SHARED)"
     (if (null plan)
         (values nil 0)
-        (x86-lower-mca (list (cons plan kind)) model nil)))
+        (x86-lower-mca (list (cons plan kind)) model t)))
 
   (defun x86-lower-mca (pairs model share)
     "Lower the plans of PAIRS ((plan . kind) ...), one after another, to
      (values insns-list fallback-extra-units) for MCA under MODEL; SHARE true:
      a form node of kind :i64 or :v128 lowered before on the path is not
-     lowered again (gen.lisp computes a repeated subplan once)"
+     lowered again (gen.lisp computes a repeated subplan once); :EACH, the
+     same in each plan of PAIRS, none shared from one plan to the next"
     (let ((*cost-cpu* model)
           (um (x86-model-mca model)))
       (unless um
@@ -1481,7 +1483,9 @@
                               (emit-form form (append odeps (list ld))))))))
                       (t
                        (emit-form op (copy-dest p op cdeps)))))))))
-          (dolist (pk pairs) (lower (car pk) (cdr pk)))
+          (dolist (pk pairs)
+            (when (eq share :each) (clrhash seen))
+            (lower (car pk) (cdr pk)))
           (values (nreverse insns) extra)))))
 
   (defvar *x86-plan-registers* '(1.0 8 16 7)
@@ -1523,11 +1527,12 @@
           extra)))
 
   (defun x86-share-saving (writes kind-of)
-    "what computing WRITES' repeated subplans once saves: the simulated
-     block of their plans as trees less the same block with each once; the
-     tile costs of the repeated work without a simulated block"
+    "what computing WRITES' repeated subplans once saves past what each write's price saves already
+     (X86-PLAN-COST prices a plan with its own repeats once): the simulated block of their plans, each
+     shared in itself, less the same block shared from one write to the next; the tile costs of the
+     repeated work without a simulated block"
     (if (and *x86-mca-enabled* (x86-model-mca *cost-cpu*))
-        (- (x86-writes-block-cost writes kind-of nil) (x86-writes-block-cost writes kind-of t))
+        (- (x86-writes-block-cost writes kind-of :each) (x86-writes-block-cost writes kind-of t))
         (- (writes-tree-cost writes kind-of) (writes-shared-cost writes kind-of))))
 
   (defvar *x86-plan-costs* nil

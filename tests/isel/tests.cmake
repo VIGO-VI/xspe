@@ -217,6 +217,7 @@ xspe_eval_test(isel_region ${XSPE_CORE} ${XSPE_PPC} ${XSPE_ISEL_CORE} ${CMAKE_CU
 # register pressure in the DAG prices (fusecore.lisp, mca.lisp, x86.lisp), #329's step 1
 xspe_eval_test(isel_mcaregs ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/mcaregs.lisp)
 xspe_eval_test(isel_rolllanes ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/rolllanes.lisp)
+xspe_eval_test(isel_pricesh ${isel_ppcx86_lisp} ${CMAKE_CURRENT_LIST_DIR}/pricesh.lisp)
 # the tiles the build made once (tests/CMakeLists.txt) against the ones made here
 xspe_eval_test(isel_x86tiles ${isel_x86_tiles_in} ${CMAKE_CURRENT_LIST_DIR}/x86tiles1.lisp ${isel_x86_tiles}
     ${CMAKE_CURRENT_LIST_DIR}/x86tiles2.lisp)

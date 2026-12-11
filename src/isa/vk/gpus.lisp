@@ -170,7 +170,7 @@
 (defgpufamily "RDNA2" #x1002 navi22)
 (defgpufamily "RDNA3" #x1002 nil)
 (defgpufamily "RDNA3.5" #x1002 nil)
-(defgpufamily "RDNA4" #x1002 nil)
+(defgpufamily "RDNA4" #x1002 navi44)
 (defgpufamily "Pascal" #x10de gp108)
 (defgpufamily "Turing" #x10de sm75)
 (defgpufamily "Ampere" #x10de ga104)
@@ -204,7 +204,7 @@
 (defgpuchip "NAVI23" "RDNA2" nil)
 (defgpuchip "NAVI24" "RDNA2" nil)
 (defgpuchip "REMBRANDT" "RDNA2" nil)
-(defgpuchip "RAPHAEL_MENDOCINO" "RDNA2" nil)
+(defgpuchip "RAPHAEL_MENDOCINO" "RDNA2" raphael)
 (defgpuchip "NAVI31" "RDNA3" nil)
 (defgpuchip "NAVI32" "RDNA3" nil)
 (defgpuchip "NAVI33" "RDNA3" nil)
@@ -215,7 +215,7 @@
 (defgpuchip "KRACKAN1" "RDNA3.5" nil)
 (defgpuchip "GFX1153" "RDNA3.5" nil)
 (defgpuchip "GFX1156" "RDNA3.5" nil)
-(defgpuchip "GFX1200" "RDNA4" nil)
+(defgpuchip "GFX1200" "RDNA4" navi44)
 (defgpuchip "GFX1201" "RDNA4" nil)
 (defgpuchip "GP100" "Pascal" nil)
 (defgpuchip "GP102" "Pascal" nil)
@@ -281,7 +281,10 @@
 ;;; 10de:2684 (the measuring machine's PCI id, tools/vkcost/results/nvidia/ada/ad102/2684-a1/nvidia/v1), vangogh on
 ;;; 1002:1435 by the name its driver gives it ("AMD Custom GPU 0932", libdrm's name of 1435), gp107 on 10de:1c91,
 ;;; raven on 1002:15d8 and renoir on 1002:15e7 (the PCI ids of ucas's tests/gp107, tests/gfx902 and tests/gfx90c
-;;; READMEs; 15d8 is Picasso's and Raven 2's, which Mesa tells apart by revision: both take raven here)
+;;; READMEs; 15d8 is Picasso's and Raven 2's, which Mesa tells apart by revision: both take raven here), raphael on
+;;; 1002:13c0 and navi44's latencies on 1002:7590 (lspci on the machine of ucas's tests/raphael and
+;;; tests/rx9060xt/results/2026-12-11-xspe)
+(defgpudevice #x1002 #x13c0 "RAPHAEL_MENDOCINO" raphael "Granite Ridge [Radeon 610M]")
 (defgpudevice #x1002 #x1435 "VANGOGH" vangogh "Sephiroth [AMD Custom GPU 0405]")
 (defgpudevice #x1002 #x1506 "RAPHAEL_MENDOCINO" nil "Mendocino [Radeon 610M]")
 (defgpudevice #x1002 #x15d8 "RAVEN" raven "Picasso/Raven 2 [Radeon Vega Series / Radeon Vega Mobile Series]")
@@ -360,6 +363,7 @@
 (defgpudevice #x1002 #x7423 "NAVI24" nil "Navi 24 [Radeon PRO W6300/W6300M]")
 (defgpudevice #x1002 #x7424 "NAVI24" nil "Navi 24 [Radeon RX 6300]")
 (defgpudevice #x1002 #x743f "NAVI24" nil "Navi 24 [Radeon RX 6400/6500 XT/6500M]")
+(defgpudevice #x1002 #x7590 "GFX1200" navi44 "Navi 44 [Radeon RX 9050 / 9060 XT]")
 (defgpudevice #x10de #x15c2 "GP100" nil "GP100 [CMP 100-100]")
 (defgpudevice #x10de #x15f0 "GP100" nil "GP100GL [Quadro GP100]")
 (defgpudevice #x10de #x15f1 "GP100" nil "GP100GL")

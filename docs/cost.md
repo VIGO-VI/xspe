@@ -17,7 +17,7 @@ class on one machine. The build loads one model per host ISA:
 | CMake cache variable | Default | Models | Files |
 |---|---|---|---|
 | `XSPE_COST_CPU` | `auto` | `znver1`..`znver5`, `skl`, `skx`, `glc`, `rpl`, `x86v2`..`x86v4`; `generic` | `src/isa/x86/cost/<model>.lisp`; `src/core/cost/generic.lisp` |
-| `XSPE_COST_GPU` | `auto` | `gp108`, `gp107`, `sm75`, `ga104`, `ad102`, `raven`, `renoir`, `vangogh`, `navi22`, `g715`, `m5`; `generic`; `vkdesk`, `vkmobile`, `applegpu` | `src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp`; `src/isa/spirv/cost/generic.lisp`; `src/isa/spirv/cost/generic/<name>.lisp` |
+| `XSPE_COST_GPU` | `auto` | `gp108`, `gp107`, `sm75`, `ga104`, `ad102`, `raven`, `renoir`, `vangogh`, `navi22`, `raphael`, `navi44`, `g715`, `m5`; `generic`; `vkdesk`, `vkmobile`, `applegpu` | `src/isa/spirv/cost/<vendor>/<family>/<chip>.lisp`; `src/isa/spirv/cost/generic.lisp`; `src/isa/spirv/cost/generic/<name>.lisp` |
 
 A build model ([build-models.md](build-models.md)) sets both defaults: `auto` for a native CPU or GPU, the level's
 model for a CPU baseline (`x86v2`..`x86v4`, `generic` for `x86-64-v1` and AArch64), the API family's generic
@@ -49,6 +49,8 @@ The choice is a build-time constant: nothing tests the model at run time
 | `vangogh` | AMD Steam Deck GPU (VanGogh, RDNA2) | ucas's prelude `vangogh : rdna2`, measured on the device (`tests/vangogh`, the mean of two runs); rdna2's estimates where the fit gives nothing |
 | `ad102` | NVIDIA RTX 4090 (AD102, sm_89) | ucas's fitted block `tests/rtx4090`, on the prelude's `sm86` |
 | `m5` | Apple M5 GPU (applegpu_g17g, Metal's Apple10) | ucas's fitted block `tests/apple-m5`, measured through MoltenVK |
+| `raphael` | AMD Radeon 610M of a Ryzen 9 9950X3D (Granite Ridge, RAPHAEL_MENDOCINO, gfx1036, RDNA2) | ucas's `tests/raphael`, measured on the device in three parts of less than five minutes (the compute corpus); rdna2's estimates where the fit gives nothing |
+| `navi44` | AMD RX 9060 XT (Navi 44, GFX1200, RDNA4) | ucas's `tests/rx9060xt`: the median of 25 passes of the compute corpus on one machine, the latencies of a pass on a second machine's card (`2026-12-11-xspe`; its classes within 15% of the median but for `diverge`); no RDNA4 estimate, so a class the runs did not measure is not listed |
 | `navi22` | AMD RX 6700 XT (NAVI22, RDNA2) | `vangogh`'s shader rows, latencies included (no ucas run measured the card); its own Vulkan commands (`tools/vkcost/results/amd/rdna2/navi22/73df-c5/radv/v1`) |
 | `gp107` | NVIDIA GTX 1050 3 GB (GP107, sm_61) | measured: ucas's prelude `gp107`, on the card (`tests/gp107`, PCI 10de:1c91) |
 | `raven` | AMD Radeon Vega 8 of a Ryzen 5 3550H (Picasso, Mesa's RAVEN; GCN5, LLVM's gfx902) | measured: ucas's prelude `gfx902`, on the device (`tests/gfx902`, PCI 1002:15d8) |
@@ -58,8 +60,8 @@ The choice is a build-time constant: nothing tests the model at run time
 | `generic` (GPU) | a GPU none of the above is | the median of five measured cards (`gp108`, `ga104`, `vangogh`, `ad102`, `m5`), per class (below) |
 
 Measured or estimated, model by model: `gp108`, `gp107`, `raven`, `renoir`,
-`g715` and `m5` are measured on the device, every row (a class their run did
-not measure is not listed: "Known gaps"); `ga104`, `vangogh` and `ad102` are
+`g715`, `m5` and `navi44` are measured on the device, every row (a class their run did
+not measure is not listed: "Known gaps"); `ga104`, `vangogh`, `raphael` and `ad102` are
 measured where their fit gives a class and take ucas's estimates (`sm86`,
 `rdna2`) for the rest, row by row (`:listed` or `:inherited` in the file);
 `navi22` is another chip's measurement (`vangogh`'s); `sm75` is an estimate.
@@ -107,7 +109,8 @@ takes, in this order:
 | | device (model measured on it) | chip's model | family's model |
 |---|---|---|---|
 | AMD GCN5 (Mesa's GFX9) | 1002:15d8, Picasso and Raven 2 (`raven`); 1002:15e7, Barcelo (`renoir`) | RAVEN `raven`, RENOIR `renoir` (Renoir, Lucienne, Cezanne, Barcelo) | `raven`: VEGA10, VEGA12, VEGA20, RAVEN2 |
-| AMD RDNA2 | 1002:73df, RX 6700 XT (`navi22`); 1002:1435, the Steam Deck OLED's VanGogh (`vangogh`) | NAVI22 `navi22`, VANGOGH `vangogh` | `navi22`: NAVI21, NAVI23, NAVI24, REMBRANDT, RAPHAEL_MENDOCINO |
+| AMD RDNA2 | 1002:73df, RX 6700 XT (`navi22`); 1002:1435, the Steam Deck OLED's VanGogh (`vangogh`); 1002:13c0, Granite Ridge's Radeon 610M (`raphael`) | NAVI22 `navi22`, VANGOGH `vangogh`, RAPHAEL_MENDOCINO `raphael` | `navi22`: NAVI21, NAVI23, NAVI24, REMBRANDT |
+| AMD RDNA4 | 1002:7590, RX 9060 XT (`navi44`) | GFX1200 `navi44` | `navi44`: GFX1201 |
 | NVIDIA Pascal | 10de:1d01, GT 1030 (`gp108`); 10de:1c91, GTX 1050 3 GB (`gp107`) | GP108 `gp108`, GP107 `gp107` | `gp108`: GP100 to GP106 |
 | NVIDIA Turing | | | `sm75` (an estimate): TU102, TU104, TU106, TU116, TU117 |
 | NVIDIA Ampere | | GA104 `ga104` (an RTX 3060 Ti) | `ga104`: GA100, GA102, GA103, GA106, GA107 |

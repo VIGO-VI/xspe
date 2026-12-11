@@ -714,6 +714,28 @@ static const struct gpu_model gpu_models[] = {
 	    "Apple M5 (applegpu_g17g, 10-core GPU, simdgroup 32) through SPIR-V, "
 	    "measured on the device (MoltenVK 1.4.2, macOS 27.2.1) by ucas's tests/gt1030 corpus "
 	    "(tests/apple-m5): issue cost per SPIR-V operation relative to fadd", NULL, 0},
+	/* the RX 9060 XT: its classes the median of ucas's 25 passes on another
+	 * machine (tests/rx9060xt/results/2026-12-04-compute-all25), its
+	 * latencies a pass on this machine's card (2026-12-11-xspe), whose
+	 * classes agree within 15% but for diverge; no RDNA4 estimate in the
+	 * prelude, so a class the runs did not measure is not listed */
+	{"navi44", "amd/rdna4", "tests/rx9060xt/results/2026-12-04-compute-all25/model.ucas", "rx9060xt_measured",
+	    NULL, "tests/rx9060xt/results/2026-12-11-xspe/report.md",
+	    "SPIR-V cost model navi44, AMD Radeon RX 9060 XT",
+	    "AMD Radeon RX 9060 XT (Navi 44, which Mesa names GFX1200; RDNA4) through SPIR-V: the "
+	    "median of 25 passes of ucas's tests/gt1030 compute corpus (tests/rx9060xt, RADV, "
+	    "Mesa 26.3.1), the latencies of a pass on a second machine's card (PCI 1002:7590): "
+	    "issue cost per SPIR-V operation relative to fadd", NULL, 0},
+	/* the iGPU of a Ryzen 9 9950X3D, on the prelude's rdna2 for what the
+	 * run does not give, as vangogh */
+	{"raphael", "amd/rdna2", "tests/raphael/results/2026-12-11/model.ucas", "raphael_measured", "rdna2",
+	    "tests/raphael/results/2026-12-11/report.md",
+	    "SPIR-V cost model raphael, AMD Radeon 610M of a Ryzen 9 9950X3D",
+	    "AMD Radeon 610M of a Ryzen 9 9950X3D (Granite Ridge, which Mesa names RAPHAEL_MENDOCINO; "
+	    "gfx1036, RDNA2, 2 CUs) through SPIR-V, measured on the device (PCI 1002:13c0, RADV, "
+	    "Mesa 26.3.1) by ucas's tests/gt1030 compute corpus (tests/raphael), on the prelude's "
+	    "rdna2 for what the fit does not give: issue cost per SPIR-V operation relative to fadd",
+	    NULL, 0},
 	/* the prelude's measured-only blocks: no parent, a class the run did not
 	 * measure is not listed */
 	{"gp107", "nvidia/pascal", NULL, "gp107", NULL, "tests/gp107/results/2026-11-16/2026-11-16.md",

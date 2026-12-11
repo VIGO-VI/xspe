@@ -1,4 +1,4 @@
-2 drivers, 21 families, 69 chips, 506 devices, 12 names
+2 drivers, 21 families, 69 chips, 508 devices, 12 names
 model ad102: a committed SPIR-V model
 model g715: a committed SPIR-V model
 model ga104: a committed SPIR-V model
@@ -6,6 +6,8 @@ model gp107: a committed SPIR-V model
 model gp108: a committed SPIR-V model
 model m5: a committed SPIR-V model
 model navi22: a committed SPIR-V model
+model navi44: a committed SPIR-V model
+model raphael: a committed SPIR-V model
 model raven: a committed SPIR-V model
 model renoir: a committed SPIR-V model
 model sm75: a committed SPIR-V model
@@ -15,10 +17,13 @@ ok vangogh: deviceID 1002:1435 -> model vangogh, measured on this device
 ok gp108: deviceID 10de:1d01 -> model gp108, measured on this device
 ok ad102: deviceID 10de:2684 -> model ad102, measured on this device
 ok gp107: deviceID 10de:1c91 -> model gp107, measured on this device
+ok navi44: deviceID 1002:7590 -> model navi44, measured on this device
+ok raphael: deviceID 1002:13c0 -> model raphael, measured on this device
 ok raven: deviceID 1002:15d8 -> model raven, measured on this device
 ok renoir: deviceID 1002:15e7 -> model renoir, measured on this device
 ok navi22: deviceID 1002:73c3 -> chip NAVI22 -> model navi22
 ok vangogh: deviceID 1002:163f -> chip VANGOGH -> model vangogh
+ok raphael: deviceID 1002:1506 -> chip RAPHAEL_MENDOCINO -> model raphael
 ok ga104: deviceID 10de:2486 -> chip GA104 -> model ga104
 ok ga104: deviceID 10de:2487 -> chip GA104 -> model ga104
 ok ad102: deviceID 10de:2685 -> chip AD102 -> model ad102

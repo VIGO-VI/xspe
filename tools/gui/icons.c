@@ -5,76 +5,15 @@
    order for the Play dialog; the user still chooses. */
 #include "port.h"
 #include "icons.h"
+#include "front.h"
 #include "ftext.h"
 #include "metro.h"
 
 #include <ctype.h>
 #include <string.h>
 
-static const GameExt exts[] = {
-	{"iso", IC_DISC, "ps2 ps3 psp gc xbox ps1"},
-	{"cue", IC_DISC, "ps1"},
-	{"bin", IC_DISC, "ps1 md a2600"},
-	{"chd", IC_DISC, "ps1 ps2"},
-	{"cso", IC_DISC, "psp"},
-	{"pkg", IC_PACKAGE, "ps3 ps4 ps5"},
-	{"vpk", IC_PACKAGE, "vita"},
-	{"nsp", IC_PACKAGE, "nx ounce"},
-	{"cia", IC_PACKAGE, "ctr"},
-	{"xci", IC_CART, "nx ounce"},
-	{"nes", IC_CART, "nes"},
-	{"gb", IC_CART, "gb gbc"},
-	{"gbc", IC_CART, "gbc"},
-	{"gba", IC_CART, "gba"},
-	{"nds", IC_CART, "nds"},
-	{"3ds", IC_CART, "ctr"},
-	{"z64", IC_CART, "n64"},
-	{"n64", IC_CART, "n64"},
-	{"v64", IC_CART, "n64"},
-	{"md", IC_CART, "md"},
-	{"gen", IC_CART, "md"},
-	{"smd", IC_CART, "md"},
-	{"a26", IC_CART, "a2600"},
-	{"elf", IC_PROGRAM, "ps3 ps2 ps1 psp"},
-	{"self", IC_PROGRAM, "ps3"},
-	{"nro", IC_PROGRAM, "nx"},
-	{"nso", IC_PROGRAM, "nx"},
-	{"xbe", IC_PROGRAM, "xbox"},
-	{"exe", IC_PROGRAM, "win32 ps1"},
-	{"dol", IC_PROGRAM, "gc"},
-	{"pbp", IC_PROGRAM, "psp"},
-	{"jar", IC_PROGRAM, "jvm"},
-	{"swf", IC_PROGRAM, "flash"},
-};
-
 static const uint32_t kind_col[IC_NKINDS] = {M_VIOLET, M_YELLOW, M_GREEN, M_MIST};
 static const char *const kind_words[IC_NKINDS] = {"Disc image", "Package", "Cartridge", "Program"};
-
-const GameExt *game_ext(const char *name)
-{
-	const char *dot = strrchr(name, '.');
-	if (!dot || dot == name || strlen(dot + 1) >= 8)
-		return NULL;
-	char e[8];
-	size_t n = 0;
-	for (const char *p = dot + 1; *p; p++)
-		e[n++] = (char)tolower((unsigned char)*p);
-	e[n] = 0;
-	for (size_t i = 0; i < sizeof exts / sizeof *exts; i++)
-		if (!strcmp(exts[i].ext, e))
-			return &exts[i];
-	return NULL;
-}
-
-int game_console(const char *machine)
-{
-	size_t n = strlen(machine);
-	for (size_t i = 0; i < sizeof exts / sizeof *exts; i++)
-		for (const char *h = exts[i].hint; (h = strstr(h, machine)) != NULL; h += n)
-			if ((h == exts[i].hint || h[-1] == ' ') && (h[n] == ' ' || !h[n]))
-				return 1;
-	return 0;
-}
 
 const char *icon_words(int kind) { return kind >= 0 && kind < IC_NKINDS ? kind_words[kind] : "File"; }
 

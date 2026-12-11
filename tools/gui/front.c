@@ -8,6 +8,7 @@
 #include "cmk.h"
 #include "mach.h"
 
+#include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -16,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #ifdef __DJGPP__
@@ -309,4 +311,909 @@ int front_machine_options(const char *src, const char *machine, const char *feat
 	mopts_free(&mo);
 	free(fs), free(feat);
 	return r < 0;
+}
+
+/* ---- the shell (front.h): what the SDL front ends do, apart from how they look ---- */
+
+static const GameExt exts[] = {
+	{"iso", IC_DISC, "ps2 ps3 psp gc xbox ps1"},
+	{"cue", IC_DISC, "ps1"},
+	{"bin", IC_DISC, "ps1 md a2600"},
+	{"chd", IC_DISC, "ps1 ps2"},
+	{"cso", IC_DISC, "psp"},
+	{"pkg", IC_PACKAGE, "ps3 ps4 ps5"},
+	{"vpk", IC_PACKAGE, "vita"},
+	{"nsp", IC_PACKAGE, "nx ounce"},
+	{"cia", IC_PACKAGE, "ctr"},
+	{"xci", IC_CART, "nx ounce"},
+	{"nes", IC_CART, "nes"},
+	{"gb", IC_CART, "gb gbc"},
+	{"gbc", IC_CART, "gbc"},
+	{"gba", IC_CART, "gba"},
+	{"nds", IC_CART, "nds"},
+	{"3ds", IC_CART, "ctr"},
+	{"z64", IC_CART, "n64"},
+	{"n64", IC_CART, "n64"},
+	{"v64", IC_CART, "n64"},
+	{"md", IC_CART, "md"},
+	{"gen", IC_CART, "md"},
+	{"smd", IC_CART, "md"},
+	{"a26", IC_CART, "a2600"},
+	{"elf", IC_PROGRAM, "ps3 ps2 ps1 psp"},
+	{"self", IC_PROGRAM, "ps3"},
+	{"nro", IC_PROGRAM, "nx"},
+	{"nso", IC_PROGRAM, "nx"},
+	{"xbe", IC_PROGRAM, "xbox"},
+	{"exe", IC_PROGRAM, "win32 ps1"},
+	{"dol", IC_PROGRAM, "gc"},
+	{"pbp", IC_PROGRAM, "psp"},
+	{"jar", IC_PROGRAM, "jvm"},
+	{"swf", IC_PROGRAM, "flash"},
+};
+
+const GameExt *game_ext(const char *name)
+{
+	const char *dot = strrchr(name, '.');
+	if (!dot || dot == name || strlen(dot + 1) >= 8)
+		return NULL;
+	char e[8];
+	size_t n = 0;
+	for (const char *p = dot + 1; *p; p++)
+		e[n++] = (char)tolower((unsigned char)*p);
+	e[n] = 0;
+	for (size_t i = 0; i < sizeof exts / sizeof *exts; i++)
+		if (!strcmp(exts[i].ext, e))
+			return &exts[i];
+	return NULL;
+}
+
+int game_console(const char *machine)
+{
+	size_t n = strlen(machine);
+	for (size_t i = 0; i < sizeof exts / sizeof *exts; i++)
+		for (const char *h = exts[i].hint; (h = strstr(h, machine)) != NULL; h += n)
+			if ((h == exts[i].hint || h[-1] == ' ') && (h[n] == ' ' || !h[n]))
+				return 1;
+	return 0;
+}
+
+/* ---- the words ---- */
+
+/* the console's name for people: README.md's first heading without "the ", else its folder's name */
+void fe_title(const MachInfo *m, char *out, size_t size)
+{
+	const char *t = m->title;
+	if (!t[0] || !strncmp(t, "src/sys/", 8)) {
+		size_t i = 0;
+		for (; m->name[i] && i + 1 < size; i++)
+			out[i] = (char)toupper((unsigned char)m->name[i]);
+		out[i] = 0;
+		return;
+	}
+	if (!strncmp(t, "the ", 4) || !strncmp(t, "The ", 4))
+		t += 4;
+	snprintf(out, size, "%s", t);
+	out[0] = (char)toupper((unsigned char)out[0]);
+	/* a heading that names its own folder, or says that it is a skeleton: "Not finished" says that */
+	static const char *const tails[] = {" (src/sys/", " (a skeleton)", " (skeleton)"};
+	for (size_t i = 0; i < sizeof tails / sizeof *tails; i++) {
+		char *p = strstr(out, tails[i]);
+		if (p)
+			*p = 0;
+	}
+}
+
+/* a mode in plain words: its name and what it is for (CLAUDE.md, "Know what each mode is for") */
+const char *fe_mode_title(const char *m)
+{
+	return !strcmp(m, "hle") ? "Games" : !strcmp(m, "mle") ? "Homebrew" : "Whole console";
+}
+
+const char *fe_mode_words(const char *m)
+{
+	return !strcmp(m, "hle")	? "The usual choice. The fastest way to play the console's own games."
+	       : !strcmp(m, "mle") ? "For homebrew: programs that fans made for the console. xspe answers the "
+				     "console's system."
+				   : "The whole console, with its own system software. The slowest. It needs its "
+				     "system files.";
+}
+
+/* a GPU back end (XSPE_GPU, src/files.cmake's doc) in plain words */
+const char *fe_gpu_words(const char *v)
+{
+	static const char *const w[][2] = {
+		{"vk", "Vulkan"},
+		{"mtl", "Metal (Fele)"},
+		{"dx12", "Direct3D 12 (Windows)"},
+		{"vk-cuda", "Vulkan with CUDA (NVIDIA)"},
+		{"cuda", "CUDA only (NVIDIA)"},
+		{"vk-cuda-rop", "Vulkan, drawing in CUDA (NVIDIA)"},
+		{"vk-rocm", "Vulkan with ROCm (AMD)"},
+		{"rocm", "ROCm only (AMD)"},
+		{"d3dkmt_nv", "NVIDIA on Windows, direct"},
+		{"voodoo", "3dfx Voodoo card"},
+		{"sgx", "PlayStation Vita's GPU"},
+		{"pica", "Nintendo 3DS's GPU"},
+		{"i915", "Intel GPU, direct"},
+		{"amdgpu", "AMD GPU, direct"},
+		{"sw", "No GPU: the processor draws"},
+		{"adreno", "Adreno (Qualcomm), direct"},
+	};
+	for (size_t i = 0; i < sizeof w / sizeof *w; i++)
+		if (!strcmp(w[i][0], v))
+			return w[i][1];
+	return v;
+}
+
+/* ---- the log ---- */
+
+static int fe_line_kind(const char *s)
+{
+	if (!strncmp(s, "$ ", 2))
+		return L_CMD;
+	if (!strncmp(s, "== made", 7))
+		return L_GOOD;
+	if (!strncmp(s, "== ", 3))
+		return strstr(s, "failed") || strstr(s, "stopped") ? L_ERROR : L_STATUS;
+	if (!strncmp(s, "-- ", 3))
+		return L_STATUS;
+	if (strstr(s, "error") || strstr(s, "Error") || strstr(s, "FAILED"))
+		return L_ERROR;
+	if (strstr(s, "warning"))
+		return L_WARN;
+	return L_TEXT;
+}
+
+void fe_log_add(Fe *a, const char *s)
+{
+	if (a->nlog == FE_MAXLOG) {
+		/* the oldest quarter goes: the file <build>/gui/log.txt keeps all of it */
+		int drop = FE_MAXLOG / 4;
+		for (int i = 0; i < drop; i++)
+			free(a->log[i].s);
+		memmove(a->log, a->log + drop, (size_t)(FE_MAXLOG - drop) * sizeof *a->log);
+		a->nlog -= drop;
+		a->logtop = a->logtop > drop ? a->logtop - drop : 0;
+	}
+	if (!a->log)
+		a->log = xmalloc(FE_MAXLOG * sizeof *a->log);
+	a->log[a->nlog].s = xstrdup(s);
+	a->log[a->nlog].kind = (unsigned char)fe_line_kind(s);
+	a->nlog++;
+	if (a->logf) {
+		fputs(s, a->logf);
+		fputc('\n', a->logf);
+	}
+}
+
+void fe_log_clear(Fe *a)
+{
+	for (int i = 0; i < a->nlog; i++)
+		free(a->log[i].s);
+	a->nlog = a->logtop = 0;
+	a->follow = 1;
+}
+
+/* the build's progress from its lines: "-- " while it configures, "[n/total]" for each step */
+static void fe_build_line(Fe *a, const char *s)
+{
+	int n, t;
+	if (s[0] == '[' && sscanf(s, "[%d/%d]", &n, &t) == 2) {
+		a->phase = B_STEPS, a->step = n, a->total = t;
+	}
+	if (s[0])
+		snprintf(a->lastline, sizeof a->lastline, "%s", s);
+	fe_log_add(a, s);
+}
+
+/* the children: KIND 0 the build, 1 a game, 2 the options of the CMake files */
+static void fe_child_line(Fe *a, int kind, const char *s);
+
+/* the bytes of a child as lines; 0 at the end of its output */
+static int fe_child_read(Fe *a, Child *c, int kind)
+{
+	char buf[8192];
+	ssize_t n = read(c->fd, buf, sizeof buf);
+	if (n < 0 && errno == EINTR)
+		return 1;
+	if (n > 0) {
+		for (ssize_t i = 0; i < n; i++) {
+			if (buf[i] == '\n' || c->npart == (int)sizeof c->part - 1) {
+				c->part[c->npart] = 0;
+				fe_child_line(a, kind, c->part);
+				c->npart = 0;
+				if (buf[i] == '\n')
+					continue;
+			}
+			if (buf[i] != '\r')
+				c->part[c->npart++] = buf[i];
+		}
+		return 1;
+	}
+	if (c->npart) {
+		c->part[c->npart] = 0;
+		fe_child_line(a, kind, c->part);
+		c->npart = 0;
+	}
+	close(c->fd);
+	c->fd = -1;
+	return 0;
+}
+
+/* ---- the tree: the consoles and the kits ---- */
+
+void fe_find_kits(Fe *a)
+{
+	for (int i = 0; i < a->nkits; i++)
+		free(a->kits[i]);
+	free(a->kits);
+	a->nkits = kit_list(a->src, &a->kits);
+	a->kitmach = xrealloc(a->kitmach, (size_t)(a->nkits + 1) * sizeof *a->kitmach);
+	for (int i = 0; i < a->nkits; i++)
+		kit_machine(a->kits[i], a->kitmach[i], sizeof a->kitmach[i]);
+}
+
+/* the kit of MACHINE, in MODE when one is built for it (MODE NULL: any mode), or NULL */
+const char *fe_kit_for(const Fe *a, const char *machine, const char *mode)
+{
+	const char *any = NULL;
+	for (int i = 0; i < a->nkits; i++) {
+		char m[32] = "", md[8] = "";
+		sscanf(a->kitmach[i], "%31s %7s", m, md);
+		if (strcmp(m, machine))
+			continue;
+		if (mode && !strcmp(md, mode))
+			return a->kits[i];
+		if (!any)
+			any = a->kits[i];
+	}
+	return mode ? NULL : any;
+}
+
+int fe_count_ready(const Fe *a)
+{
+	int n = 0;
+	for (int i = 0; i < a->nmach; i++)
+		n += !a->machs[i].refused[0] && fe_kit_for(a, a->machs[i].name, NULL) != NULL;
+	return n;
+}
+
+const char *fe_cur_mode(const Fe *a)
+{
+	if (a->cur < 0)
+		return "hle";
+	const MachInfo *m = &a->machs[a->cur];
+	return m->nmodes ? m->modes[a->modei < m->nmodes ? a->modei : 0] : "hle";
+}
+
+/* the mode a console starts in: HLE where the machine has it, else its first (XSPE_MACHINE_MODES) */
+int fe_default_mode(const MachInfo *m)
+{
+	for (int k = 0; k < m->nmodes; k++)
+		if (!strcmp(m->modes[k], "hle"))
+			return k;
+	return 0;
+}
+
+void fe_choose(Fe *a, int i)
+{
+	if (i != a->cur)
+		a->modei = fe_default_mode(&a->machs[i]);
+	a->cur = i;
+	a->kitname[0] = 0;
+}
+
+/* ---- the games: the files of a folder whose extension is a game's, never opened ---- */
+
+static int fe_cmp_game(const void *x, const void *y)
+{
+	const Game *g = x, *h = y;
+	return strcasecmp(g->name, h->name);
+}
+
+static void fe_games_in(Fe *a, const char *dir, int depth)
+{
+	DIR *d = opendir(dir);
+	struct dirent *e;
+	while (d && (e = readdir(d)) != NULL && a->ng < 4000) {
+		if (e->d_name[0] == '.')
+			continue;
+		char p[PATH_MAX];
+		snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+		struct stat st;
+		if (stat(p, &st))
+			continue;
+		if (S_ISDIR(st.st_mode)) {
+			if (depth < 2)
+				fe_games_in(a, p, depth + 1);
+			continue;
+		}
+		const GameExt *x = game_ext(e->d_name);
+		if (!x)
+			continue;
+		size_t n = strlen(e->d_name) - strlen(x->ext) - 1;
+		if (!strcmp(x->ext, "bin")) {
+			/* a track of a disc whose .cue is beside it: the .cue is the game */
+			char cue[PATH_MAX];
+			snprintf(cue, sizeof cue, "%s/%.*s.cue", dir, (int)n, e->d_name);
+			if (!access(cue, F_OK))
+				continue;
+		}
+		a->gv = xrealloc(a->gv, (size_t)(a->ng + 1) * sizeof *a->gv);
+		Game *g = &a->gv[a->ng++];
+		g->path = xstrdup(p);
+		g->name = xmalloc(n + 1);
+		memcpy(g->name, e->d_name, n);
+		g->name[n] = 0;
+		for (char *c = g->name; *c; c++)
+			if (*c == '_')
+				*c = ' ';
+		g->ext = x;
+	}
+	if (d)
+		closedir(d);
+}
+
+void fe_find_games(Fe *a)
+{
+	for (int i = 0; i < a->ng; i++)
+		free(a->gv[i].path), free(a->gv[i].name);
+	a->ng = 0;
+	if (a->games[0])
+		fe_games_in(a, a->games, 0);
+	if (a->ng > 1)
+		qsort(a->gv, (size_t)a->ng, sizeof *a->gv, fe_cmp_game);
+}
+
+/* the games folder is kept in $XDG_CONFIG_HOME/xspe/dumb.cfg (else ~/.config/xspe/dumb.cfg) as "games=PATH" */
+
+static int fe_conf_path(const Fe *a, char *out, size_t size, int dirs)
+{
+	if (a->conf_file) {
+		snprintf(out, size, "%s", a->conf_file);
+		return 1;
+	}
+	const char *x = getenv("XDG_CONFIG_HOME"), *h = getenv("HOME");
+	char d[PATH_MAX];
+	if (x && x[0])
+		snprintf(d, sizeof d, "%s", x);
+	else if (h && h[0])
+		snprintf(d, sizeof d, "%s/.config", h);
+	else
+		return 0;
+	if (dirs)
+		mkdir(d, 0777);
+	size_t n = strlen(d);
+	snprintf(d + n, sizeof d - n, "/xspe");
+	if (dirs)
+		mkdir(d, 0777);
+	snprintf(out, size, "%s/%s.cfg", d, a->prog);
+	return 1;
+}
+
+const char *fe_conf_get(const Fe *a, const char *key)
+{
+	for (int i = 0; i < a->nconf; i++)
+		if (!strcmp(a->ckey[i], key))
+			return a->cval[i];
+	return NULL;
+}
+
+static void fe_conf_save(Fe *a)
+{
+	char p[PATH_MAX + 16];
+	if (!a->saveconf || !fe_conf_path(a, p, sizeof p, 1))
+		return;
+	FILE *f = fopen(p, "w");
+	for (int i = 0; f && i < a->nconf; i++)
+		fprintf(f, "%s=%s\n", a->ckey[i], a->cval[i]);
+	if (f)
+		fclose(f);
+}
+
+/* KEY set to VALUE (NULL or "": taken out), and the file written again */
+void fe_conf_put(Fe *a, const char *key, const char *value)
+{
+	int i = 0;
+	while (i < a->nconf && strcmp(a->ckey[i], key))
+		i++;
+	if (!value || !value[0]) {
+		if (i < a->nconf) {
+			free(a->ckey[i]), free(a->cval[i]);
+			a->ckey[i] = a->ckey[a->nconf - 1], a->cval[i] = a->cval[a->nconf - 1];
+			a->nconf--;
+		}
+	} else if (i < a->nconf) {
+		free(a->cval[i]);
+		a->cval[i] = xstrdup(value);
+	} else {
+		a->ckey = xrealloc(a->ckey, (size_t)(a->nconf + 1) * sizeof *a->ckey);
+		a->cval = xrealloc(a->cval, (size_t)(a->nconf + 1) * sizeof *a->cval);
+		a->ckey[a->nconf] = xstrdup(key), a->cval[a->nconf++] = xstrdup(value);
+	}
+	fe_conf_save(a);
+}
+
+static void fe_conf_load(Fe *a)
+{
+	char p[PATH_MAX + 16], l[PATH_MAX + 300];
+	FILE *f = fe_conf_path(a, p, sizeof p, 0) ? fopen(p, "r") : NULL;
+	int save = a->saveconf;
+	a->saveconf = 0;
+	while (f && fgets(l, sizeof l, f)) {
+		l[strcspn(l, "\n")] = 0;
+		char *eq = strchr(l, '=');
+		if (!eq)
+			continue;
+		*eq = 0;
+		fe_conf_put(a, l, eq + 1);
+	}
+	if (f)
+		fclose(f);
+	a->saveconf = save;
+	const char *g = fe_conf_get(a, "games");
+	if (g)
+		snprintf(a->games, sizeof a->games, "%s", g);
+}
+
+/* ---- the children: the build, and a game in a kit ---- */
+
+void fe_build_start(Fe *a)
+{
+	if (a->b.pid || a->cur < 0 || a->machs[a->cur].refused[0])
+		return;
+	MachInfo *m = &a->machs[a->cur];
+	snprintf(a->bmode, sizeof a->bmode, "%s", fe_cur_mode(a));
+	default_out(a->src, m->name, a->bmode, a->bout, sizeof a->bout);
+	char jobs[16], gdir[PATH_MAX + 8], logp[PATH_MAX + 16];
+	snprintf(jobs, sizeof jobs, "%d", a->jobs);
+	char bk[PATH_MAX + 16];
+	snprintf(bk, sizeof bk, "%s/build-kit", a->src);
+	mkdir(bk, 0777);
+	mkdir(a->bout, 0777);
+	snprintf(gdir, sizeof gdir, "%s/gui", a->bout);
+	mkdir(gdir, 0777);
+	snprintf(logp, sizeof logp, "%s/gui/log.txt", a->bout);
+	if (a->logf)
+		fclose(a->logf);
+	a->logf = fopen(logp, "w");
+	char key[64], gpu[48];
+	snprintf(key, sizeof key, "gpu.%s", m->name);
+	const char *g = fe_conf_get(a, key);
+	snprintf(gpu, sizeof gpu, "XSPE_GPU=%s", g ? g : "");
+	/* the GPU back end: the CMake files' default unless More chose another (-D, as cmake -D) */
+	char *argv[] = {a->self, "--build", m->name, a->bmode, "--src", a->src, "--out", a->bout, "--jobs", jobs,
+			"--vk-limits", a->vkdev ? "device" : "spec", g ? "-D" : NULL, gpu, NULL};
+	char cmd[PATH_MAX * 4];
+	size_t k = 0;
+	for (int i = 0; argv[i]; i++)
+		k += (size_t)snprintf(cmd + k, k < sizeof cmd ? sizeof cmd - k : 0, "%s%s", i ? " " : "$ ", argv[i]);
+	fe_log_add(a, "");
+	fe_log_add(a, cmd);
+	char err[256] = "";
+	a->b.fd = spawn_piped(argv, &a->b.pid, err, sizeof err);
+	a->b.npart = 0;
+	a->bmach = a->cur;
+	a->step = a->total = 0;
+	a->lastline[0] = 0;
+	a->follow = 1;
+	if (a->b.fd < 0) {
+		a->b.pid = 0;
+		a->phase = B_FAILED;
+		snprintf(a->lastline, sizeof a->lastline, "%s", err);
+		fe_log_add(a, err);
+		return;
+	}
+	a->phase = B_CONFIG;
+}
+
+static void fe_build_end(Fe *a)
+{
+	int st = 0;
+	child_wait(a->b.pid, &st);
+	a->b.pid = 0;
+	if (a->phase != B_STOPPED)
+		a->phase = st == 0 ? B_DONE : B_FAILED;
+	if (a->logf) {
+		fclose(a->logf);
+		a->logf = NULL;
+	}
+	fe_find_kits(a);
+	char t[128], s[256];
+	fe_title(&a->machs[a->bmach], t, sizeof t);
+	snprintf(s, sizeof s, a->phase == B_DONE ? "%s is ready." : a->phase == B_STOPPED ? "Making %s was stopped."
+										   : "Making %s did not work.",
+		 t);
+	a->say(a->ui, s, FE_SAY_BUILD);
+}
+
+void fe_build_stop(Fe *a)
+{
+	if (a->b.pid) {
+		child_kill(a->b.pid);
+		a->phase = B_STOPPED;
+		fe_log_add(a, "== stopped by the Stop button");
+	}
+}
+
+static int fe_mo_read(Fe *a, const char *machine, const char *kit, char *const *feat, MOpts *out, char *err,
+		   size_t errsz);
+
+/* the first option that KIT's mode needs (its :needs) and that has no value -> 1 with it in A->need */
+static int fe_kit_needs(Fe *a, const char *kit)
+{
+	char km[48], mach[32] = "", mode[8] = "";
+	kit_machine(kit, km, sizeof km);
+	sscanf(km, "%31s %7s", mach, mode);
+	int bit = mopts_mode_bit(mode);
+	if (!bit)
+		return 0; /* hle needs no file of the system */
+	MOpts mo = {0};
+	char err[512];
+	if (fe_mo_read(a, mach, kit, NULL, &mo, err, sizeof err) <= 0)
+		return 0; /* the kit says it, if it needs one */
+	int found = 0;
+	for (int i = 0; i < mo.n && !found; i++) {
+		snprintf(a->need_key, sizeof a->need_key, "opt.%s.%s.%s", mach, mode, mo.v[i].name);
+		if ((mo.v[i].needs & bit) && mo.v[i].kind == MO_PATH && !fe_conf_get(a, a->need_key)) {
+			a->need = mo.v[i];
+			found = 1;
+		}
+	}
+	mopts_free(&mo);
+	return found;
+}
+
+void fe_game_start(Fe *a, int g, const char *kit, const char *console)
+{
+	if (a->r.pid || g < 0 || g >= a->ng)
+		return;
+	if (fe_kit_needs(a, kit)) {
+		a->need_game = g;
+		snprintf(a->need_kit, sizeof a->need_kit, "%s", kit);
+		snprintf(a->need_cons, sizeof a->need_cons, "%s", console);
+		a->ask = FE_ASK_NEED;
+		return;
+	}
+	/* the kit's options from the configuration: opt.<machine>.<mode>.<option>, a flag's value "1" */
+	char km[48], mach[32] = "", mode[8] = "", pre[64];
+	kit_machine(kit, km, sizeof km);
+	sscanf(km, "%31s %7s", mach, mode);
+	snprintf(pre, sizeof pre, "opt.%s.%s.", mach, mode);
+	char **argv = xmalloc((size_t)(2 * a->nconf + 3) * sizeof *argv);
+	int na = 0;
+	argv[na++] = (char *)kit;
+	for (int i = 0; i < a->nconf; i++)
+		if (!strncmp(a->ckey[i], pre, strlen(pre))) {
+			argv[na++] = a->ckey[i] + strlen(pre);
+			if (strcmp(a->cval[i], "1"))
+				argv[na++] = a->cval[i];
+		}
+	argv[na++] = a->gv[g].path;
+	argv[na] = NULL;
+	char cmd[PATH_MAX * 3];
+	size_t k = 0;
+	for (int i = 0; argv[i]; i++)
+		k += (size_t)snprintf(cmd + k, k < sizeof cmd ? sizeof cmd - k : 0, "%s%s", i ? " " : "$ ", argv[i]);
+	fe_log_add(a, "");
+	fe_log_add(a, cmd);
+	char err[256] = "";
+	a->r.fd = spawn_piped(argv, &a->r.pid, err, sizeof err);
+	free(argv);
+	a->r.npart = 0;
+	snprintf(a->rgame, sizeof a->rgame, "%s", a->gv[g].name);
+	snprintf(a->rcons, sizeof a->rcons, "%s", console);
+	char s[512];
+	if (a->r.fd < 0) {
+		a->r.pid = 0;
+		fe_log_add(a, err);
+		snprintf(s, sizeof s, "The game did not start. Messages has the reason.");
+	} else {
+		snprintf(s, sizeof s, "Starting %s on the %s.", a->rgame, a->rcons);
+	}
+	a->say(a->ui, s, FE_SAY);
+}
+
+static void fe_game_end(Fe *a)
+{
+	int st = 0;
+	child_wait(a->r.pid, &st);
+	a->r.pid = 0;
+	char s[512];
+	if (st == 0)
+		snprintf(s, sizeof s, "%s has stopped.", a->rgame);
+	else if (st == PROC_STOPPED)
+		snprintf(s, sizeof s, "%s was stopped.", a->rgame);
+	else
+		snprintf(s, sizeof s, "%s stopped with a problem. Messages has the details.", a->rgame);
+	a->say(a->ui, s, FE_SAY);
+}
+
+/* a child that is not needed now: stopped, and waited for */
+void fe_child_stop(Child *c)
+{
+	if (!c->pid)
+		return;
+	int st;
+	child_kill(c->pid);
+	if (c->fd >= 0)
+		close(c->fd), c->fd = -1;
+	child_wait(c->pid, &st);
+	c->pid = 0;
+}
+
+/* the GPU back ends of the console and mode chosen: this program's `--options M MODE --format panel`, once for
+   each console and mode (it configures the tree once for each back end: some seconds) */
+void fe_opts_request(Fe *a)
+{
+	if (a->cur < 0 || a->machs[a->cur].refused[0])
+		return;
+	char key[48], gk[64], gd[48] = "";
+	snprintf(gk, sizeof gk, "gpu.%s", a->machs[a->cur].name);
+	const char *g = fe_conf_get(a, gk);
+	if (g)
+		snprintf(gd, sizeof gd, "XSPE_GPU=%s", g);
+	snprintf(key, sizeof key, "%s %s %s", a->machs[a->cur].name, fe_cur_mode(a), g ? g : "");
+	if (!strcmp(key, a->optkey))
+		return;
+	fe_child_stop(&a->o);
+	snprintf(a->optkey, sizeof a->optkey, "%s", key);
+	a->ngpu = 0, a->gpudef[0] = 0, a->oerr[0] = 0;
+	mopts_features_free(a->ofeat);
+	a->ofeat = NULL;
+	char out[PATH_MAX];
+	snprintf(out, sizeof out, "%s/xspe-%s-%ld-options", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp", a->prog,
+		 (long)getpid());
+	/* the GPU chosen: the switches (@features) are those of the build that Make it starts */
+	char *argv[] = {a->self, "--options", a->machs[a->cur].name, (char *)fe_cur_mode(a), "--format", "panel",
+			"--src", a->src, "--out", out, g ? "-D" : NULL, gd, NULL};
+	a->o.fd = spawn_piped(argv, &a->o.pid, a->oerr, sizeof a->oerr);
+	a->o.npart = 0;
+	a->ostate = a->o.fd < 0 ? 3 : 1;
+	if (a->o.fd < 0)
+		a->o.pid = 0;
+}
+
+static void fe_opts_line(Fe *a, const char *l)
+{
+	char f[4][2048] = {"", "", "", ""};
+	int n = 0;
+	for (const char *p = l; n < 4 && p;) {
+		const char *t = strchr(p, '\t');
+		snprintf(f[n++], sizeof f[0], "%.*s", t ? (int)(t - p) : (int)strlen(p), p);
+		p = t ? t + 1 : NULL;
+	}
+	if (!strcmp(f[0], "@opt") && !strcmp(f[1], "XSPE_GPU")) {
+		/* @opt NAME TYPE VALUE DEFAULT ...: the default is the 5th field */
+		const char *t = l;
+		for (int k = 0; k < 4 && t; k++)
+			t = strchr(t, '\t'), t = t ? t + 1 : NULL;
+		if (t)
+			snprintf(a->gpudef, sizeof a->gpudef, "%.*s", (int)strcspn(t, "\t"), t);
+	} else if (!strcmp(f[0], "@features")) {
+		/* the switches of the configuration, as its build.lisp has them: ":hle :services ..." */
+		int n = 0;
+		mopts_features_free(a->ofeat);
+		a->ofeat = xmalloc(sizeof *a->ofeat);
+		for (char *t = strtok(f[1], " "); t; t = strtok(NULL, " ")) {
+			a->ofeat = xrealloc(a->ofeat, (size_t)(n + 2) * sizeof *a->ofeat);
+			a->ofeat[n++] = xstrdup(t[0] == ':' ? t + 1 : t);
+		}
+		a->ofeat[n] = NULL;
+	} else if (!strcmp(f[0], "@gpu") && a->ngpu < 32) {
+		snprintf(a->gpuv[a->ngpu], sizeof a->gpuv[0], "%s", f[1]);
+		a->gpuok[a->ngpu++] = !f[2][0];
+	} else if (!strcmp(f[0], "@end")) {
+		a->ostate = 2;
+	} else if (!strcmp(f[0], "@error")) {
+		a->ostate = 3;
+		snprintf(a->oerr, sizeof a->oerr, "%s", f[1]);
+	}
+}
+
+/* the build folder of a kit: the folder of its file */
+static void fe_kit_dir(const char *kit, char *out, size_t size)
+{
+	snprintf(out, size, "%s", kit);
+	char *sl = strrchr(out, '/');
+	if (sl)
+		*sl = 0;
+}
+
+/* the options of MACHINE (in MODE) from its description, with the switches of the kit KIT (its build's
+   gen/build.lisp), else FEAT (the options child's) -> 1 read, 0 the switches are not known, -1 an error (ERR) */
+static int fe_mo_read(Fe *a, const char *machine, const char *kit, char *const *feat, MOpts *out, char *err,
+		   size_t errsz)
+{
+	char **own = NULL;
+	if (kit) {
+		char d[PATH_MAX], bl[PATH_MAX + 32];
+		fe_kit_dir(kit, d, sizeof d);
+		snprintf(bl, sizeof bl, "%s/gen/build.lisp", d);
+		if (mopts_features(bl, &own) < 0) {
+			mopts_features_free(own);
+			own = NULL;
+		}
+	}
+	if (!own && !feat)
+		return 0;
+	int r = mopts_read(a->src, machine, own ? own : feat, out, err, errsz);
+	mopts_features_free(own);
+	return r < 0 ? -1 : 1;
+}
+
+/* the options of the console on the screen, read again when its kit or its switches change */
+void fe_mo_refresh(Fe *a, const MachInfo *m, const char *mode, const char *kit)
+{
+	char key[sizeof a->mokey], ok[64];
+	snprintf(ok, sizeof ok, "%s %s ", m->name, mode);
+	int have = a->ofeat && !strncmp(a->optkey, ok, strlen(ok));
+	snprintf(key, sizeof key, "%s %s %s %s", m->name, mode, kit ? kit : "-", kit ? "" : have ? a->optkey : "?");
+	if (!strcmp(key, a->mokey))
+		return;
+	snprintf(a->mokey, sizeof a->mokey, "%s", key);
+	mopts_free(&a->mo);
+	int r = fe_mo_read(a, m->name, kit, have ? a->ofeat : NULL, &a->mo, a->moerr, sizeof a->moerr);
+	a->mostate = r > 0 ? 1 : r < 0 ? 2 : 0;
+	if (!r)
+		a->mokey[0] = 0; /* asked again when the switches come */
+}
+
+static void fe_child_line(Fe *a, int kind, const char *s)
+{
+	switch (kind) {
+	case CH_BUILD:
+		fe_build_line(a, s);
+		break;
+	case CH_GAME:
+		fe_log_add(a, s);
+		break;
+	default:
+		fe_opts_line(a, s);
+		break;
+	}
+}
+
+/* the children's output there is now */
+int fe_read_children(Fe *a)
+{
+	int got = 0;
+	Child *cs[3] = {&a->b, &a->r, &a->o};
+	for (int k = 0; k < 3; k++) {
+		Child *ch = cs[k];
+		for (int i = 0; i < 64 && ch->fd >= 0; i++) {
+			if (proc_poll(&ch->fd, 1, 0, NULL) <= 0)
+				break;
+			if (!fe_child_read(a, ch, k)) {
+				if (k == CH_BUILD)
+					fe_build_end(a);
+				else if (k == CH_GAME)
+					fe_game_end(a);
+				else {
+					int st;
+					child_wait(ch->pid, &st);
+					ch->pid = 0;
+					if (k == CH_OPTS && a->ostate == 1) {
+						a->ostate = 3;
+						snprintf(a->oerr, sizeof a->oerr, "the options ended before their end (exit %d)",
+							 st);
+					}
+				}
+				break;
+			}
+			got = 1;
+		}
+	}
+	return got;
+}
+
+
+static void say_none(void *ui, const char *s, int kind) { (void)ui, (void)s, (void)kind; }
+
+void fe_init(Fe *a, const char *prog, const char *self, const char *src, const char *conf_file, int readconf,
+	     int saveconf, const char *games)
+{
+	a->prog = prog, a->conf_file = conf_file;
+	if (!a->say)
+		a->say = say_none;
+	snprintf(a->self, sizeof a->self, "%s", self);
+	snprintf(a->src, sizeof a->src, "%s", src);
+	a->b.fd = a->r.fd = a->o.fd = -1;
+	a->cur = -1;
+	a->jobs = ncpu();
+	a->follow = 1;
+	a->nmach = mach_list(a->src, &a->machs);
+	fe_find_kits(a);
+	a->saveconf = saveconf;
+	if (readconf)
+		fe_conf_load(a);
+	if (games && !realpath(games, a->games))
+		snprintf(a->games, sizeof a->games, "%s", games);
+	fe_find_games(a);
+	if (!a->nmach) {
+		snprintf(a->msg, sizeof a->msg,
+			 "xspe's source files were not found in %s. Start this program from the xspe folder, or with "
+			 "--src FOLDER.",
+			 a->src);
+		a->ask = FE_ASK_MSG;
+	}
+}
+
+int fe_choose_name(Fe *a, const char *machine, const char *mode)
+{
+	for (int i = 0; machine && i < a->nmach; i++)
+		if (!strcmp(a->machs[i].name, machine)) {
+			fe_choose(a, i);
+			for (int k = 0; mode && k < a->machs[i].nmodes; k++)
+				if (!strcmp(a->machs[i].modes[k], mode))
+					a->modei = k;
+			return 1;
+		}
+	return 0;
+}
+
+int fe_load_log(Fe *a, const char *path)
+{
+	FILE *f = fopen(path, "r");
+	char l[4096];
+	a->bmach = a->cur >= 0 ? a->cur : 0;
+	a->phase = B_CONFIG;
+	while (f && fgets(l, sizeof l, f)) {
+		l[strcspn(l, "\r\n")] = 0;
+		fe_build_line(a, l);
+		if (!strncmp(l, "== made", 7))
+			a->phase = B_DONE;
+		else if (!strncmp(l, "== the build failed", 19))
+			a->phase = B_FAILED;
+	}
+	if (!f)
+		return -1;
+	fclose(f);
+	return 0;
+}
+
+void fe_quit(Fe *a)
+{
+	if (a->b.pid) {
+		int st;
+		child_kill(a->b.pid);
+		child_wait(a->b.pid, &st);
+		a->b.pid = 0;
+	}
+	if (a->r.pid) {
+		int st;
+		child_kill(a->r.pid);
+		child_wait(a->r.pid, &st);
+		a->r.pid = 0;
+	}
+	fe_child_stop(&a->o);
+}
+
+int fe_picked(Fe *a, int st, const char *path)
+{
+	int r = FE_PICK_NONE;
+	if (st == 1 && a->pick_key[0]) {
+		fe_conf_put(a, a->pick_key, path);
+		r = FE_PICK_SETTING;
+		if (a->need_go) {
+			a->need_go = 0;
+			fe_game_start(a, a->need_game, a->need_kit, a->need_cons);
+			return FE_PICK_STARTED;
+		}
+	} else if (st == 1) {
+		snprintf(a->games, sizeof a->games, "%s", path);
+		fe_conf_put(a, "games", a->games);
+		fe_find_games(a);
+		r = FE_PICK_GAMES;
+	} else if (st == 3) {
+		snprintf(a->msg, sizeof a->msg,
+			 a->pick_key[0] ? "The window to choose a file did not open (%s)."
+					: "The window to choose a folder did not open (%s). Start the program with --games "
+					  "FOLDER instead.",
+			 path);
+		a->ask = FE_ASK_MSG;
+		r = FE_PICK_ERROR;
+	}
+	a->need_go = 0;
+	return r;
 }

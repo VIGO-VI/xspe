@@ -681,12 +681,13 @@ libraries, and custom commands and targets.
 | File | What it is |
 |---|---|
 | `gui.c` | The window and its tabs, the editor, the input, the program's options, and the children (the build, the explorer's kit) |
-| `front.c`, `front.h` | What both front ends share: the program's path, the source tree and the build folder, the kits built, the children, `--build` and `--machine-options` |
+| `front.c`, `front.h` | What the front ends share: the program's path, the source tree and the build folder, the kits built, the children, `--build` and `--machine-options`; and the shell of the SDL front ends: the consoles and kits, the games and their file extensions, the configuration, the build, a game and the options child, a file that a mode needs |
+| `sdlfe.c`, `sdlfe.h` | The SDL parts of the SDL front ends: the canvas on the window, the file dialogs, the presses of `--shot`, the command line |
 | `mopts.c`, `mopts.h` | A console's own options, read from its `define-machine-options` with the build's switches (`--machine-options MACHINE FEATURES` prints them) |
 | `dumb.c` | The dumb GUI: its screens, the SDL 3 window and input, its options |
 | `metro.c`, `metro.h` | The dumb GUI's flat drawing with alpha, and its palette |
 | `ftext.c`, `ftext.h` | The dumb GUI's letters: the system's FreeType, and the system's fonts through fontconfig or a list of paths |
-| `icons.c`, `icons.h` | A game's icon from its file name's extension, drawn with rectangles and letters |
+| `icons.c`, `icons.h` | A game's icon from its kind (front.c has the kind of each file name extension), drawn with rectangles and letters |
 | `plat.h` | What a back end gives the window: the screen, the events, the time |
 | `xwin.c` | The X11 back end |
 | `wwin.c` | The Windows back end: a Win32 window, the picture through GDI |

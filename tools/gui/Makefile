@@ -19,7 +19,7 @@ DOSSRCS = $(SRCS) vga.c spawn.c
 DJGPP = i586-pc-msdosdjgpp-gcc
 FONTDIR = /usr/local/share/fonts/misc
 PKG_CONFIG = pkg-config
-DUMBOBJS = dumb.o $(CORE) draw.o metro.o ftext.o icons.o
+DUMBOBJS = dumb.o sdlfe.o $(CORE) draw.o metro.o ftext.o icons.o
 
 all: gui
 
@@ -63,14 +63,16 @@ dumb: $(DUMBOBJS)
 	$(CC) $(CFLAGS) -o dumb $(DUMBOBJS) `$(PKG_CONFIG) --libs sdl3 freetype2` \
 		`$(PKG_CONFIG) --exists fontconfig && $(PKG_CONFIG) --libs fontconfig` -lm
 
-dumb.o: dumb.c port.h front.h cmk.h mach.h draw.h metro.h ftext.h icons.h mopts.h
+dumb.o: dumb.c port.h front.h cmk.h mach.h draw.h metro.h ftext.h icons.h mopts.h sdlfe.h proc.h
 	$(CC) $(CFLAGS) `$(PKG_CONFIG) --cflags sdl3` -c dumb.c
 metro.o: metro.c port.h metro.h draw.h
 	$(CC) $(CFLAGS) -c metro.c
+sdlfe.o: sdlfe.c port.h sdlfe.h front.h cmk.h draw.h mopts.h mach.h proc.h
+	$(CC) $(CFLAGS) `$(PKG_CONFIG) --cflags sdl3` -c sdlfe.c
 ftext.o: ftext.c port.h ftext.h metro.h draw.h
 	$(CC) $(CFLAGS) `$(PKG_CONFIG) --cflags freetype2` \
 		`$(PKG_CONFIG) --exists fontconfig && echo -DHAVE_FC && $(PKG_CONFIG) --cflags fontconfig` -c ftext.c
-icons.o: icons.c port.h icons.h ftext.h metro.h draw.h
+icons.o: icons.c port.h icons.h front.h ftext.h metro.h draw.h
 	$(CC) $(CFLAGS) -c icons.c
 
 dos: gui.exe
@@ -92,10 +94,10 @@ w64/gui.exe: $(WINSRCS) *.h win/*.h win/sys/*.h
 
 win-dumb: w64/dumb.exe
 
-w64/dumb.exe: dumb.c draw.c metro.c ftext.c icons.c $(WINCORE) *.h win/*.h win/sys/*.h
+w64/dumb.exe: dumb.c sdlfe.c draw.c metro.c ftext.c icons.c $(WINCORE) *.h win/*.h win/sys/*.h
 	mkdir -p w64
-	$(WINCC) $(WINFLAGS) `$(WINPKG) --cflags sdl3 freetype2` -o w64/dumb.exe dumb.c draw.c metro.c ftext.c \
-		icons.c $(WINCORE) `$(WINPKG) --libs sdl3 freetype2` -lm
+	$(WINCC) $(WINFLAGS) `$(WINPKG) --cflags sdl3 freetype2` -o w64/dumb.exe dumb.c sdlfe.c draw.c metro.c \
+		ftext.c icons.c $(WINCORE) `$(WINPKG) --libs sdl3 freetype2` -lm
 
 gui.exe: $(DOSSRCS) spawn.h port.h front.h plat.h build.h cmk.h draw.h font.h mach.h asmhl.h voyager.h rx.h board.h sexp.h lgraph.h isa.h
 	$(DJGPP) $(CFLAGS) -march=i486 -o gui.exe $(DOSSRCS) -lm

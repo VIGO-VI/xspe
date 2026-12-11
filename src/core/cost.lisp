@@ -108,6 +108,42 @@
       (maphash (lambda (k v) (declare (ignore v)) (push k out)) (costm-classes (find-cost-model model)))
       out))
 
+  ;; DEFCOSTKINDS: what a kind of core's vocabulary (*COST-SEM-KINDS*: :fadd, :mul, :div32 ...) is in an ISA's cost
+  ;; classes, so that one item of work, written once in core's kinds, has a price on a model of any ISA (a GPU slot
+  ;; and the CPU's, docs/multigpu.md). An ISA without a map prices a kind as the class of its name (core's generic
+  ;; CPU model, whose classes are the kinds; a Voodoo's :pixel).
+  (defvar *cost-kinds* nil
+    "ISA -> (:widths ((width bits feature) ...) :rows ((kind class lane-bits) ...)), DEFCOSTKINDS's")
+
+  (defun register-cost-kinds (isa widths rows)
+    (setq *cost-kinds* (cons (list isa :widths widths :rows rows) (remove isa *cost-kinds* :key #'car)))
+    isa)
+
+  (defun cost-kind-units (model kind)
+    "the units of one item of KIND (a kind of core's vocabulary) on MODEL: a vector class's reciprocal throughput
+     over its lanes, at the cheapest width the model's :features allow. nil, and why, when the model cannot price it"
+    (let* ((m (find-cost-model model))
+           (map (cdr (assoc (costm-isa m) *cost-kinds*)))
+           (row (and map (assoc kind (getf map :rows))))
+           (class (if row (second row) kind))
+           (bits (and row (third row)))
+           (feats (getf (costm-props m) :features))
+           (best nil))
+      (if (null bits)
+          (let ((e (cost-class-entry m class)))
+            (when (and e (cost-rtp e)) (setq best (cost-rtp e))))
+          (dolist (w (getf map :widths))
+            (destructuring-bind (width vbits feature) w
+              (let ((e (cost-class-entry m class width)))
+                (when (and e (cost-rtp e)
+                           (or (null feature) (member feature feats :test #'string=)))
+                  (let ((u (/ (float (cost-rtp e) 1d0) (floor vbits bits))))
+                    (when (or (null best) (< u best)) (setq best u))))))))
+      (if best
+          (values best nil)
+          (values nil (format nil "~(~A~) has no class ~(~S~)~@[ (core's ~(~S~))~]"
+                              (costm-name m) class (and row kind))))))
+
   (defun cost-units (entry)
     "the integer the matcher sums: 1000 per unit of reciprocal throughput, plus
      the latency in units as the tie-break (nil for no entry)"
@@ -241,6 +277,13 @@
           (when (and e (or (null best) (> (cost-units e) (cost-units best))))
             (setq best e best-kind k))))
       (values best best-kind))))
+
+(defmacro defcostkinds (isa &key widths rows)
+  "the cost classes of ISA for the kinds of core's vocabulary: ROWS ((kind class lane-bits) ...), LANE-BITS nil for
+   a scalar class (its :x row, one item), else the bits of one item in a vector class; WIDTHS ((width bits feature)
+   ...), the vector widths of the ISA's rows and the feature of the model's :features each needs (nil: none)"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (register-cost-kinds ,isa ',widths ',rows)))
 
 (defmacro defcostmodel (name &key isa role unit doc props rows)
   "Define cost model NAME of host ISA (a keyword); ROLE :cpu makes it the

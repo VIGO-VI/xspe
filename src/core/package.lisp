@@ -42,7 +42,7 @@
     #:cost-ports #:cost-src #:cost-model #:cost-model-p #:costm-name #:costm-isa #:costm-role #:costm-unit
     #:costm-doc #:costm-props #:*cost-models* #:*cost-cpu* #:*cost-gpu* #:*cost-gpu-device* #:find-cost-model
     #:cost-class-entry #:cost-model-classes #:cost-units
-    #:defvkcost #:defapicall #:*api-call-fields* #:*api-calls* #:register-api-call #:api-call-props #:costm-commands #:cost-command-groups #:cost-fit-price #:cost-command-price
+    #:defcostkinds #:*cost-kinds* #:cost-kind-units #:defvkcost #:defapicall #:*api-call-fields* #:*api-calls* #:register-api-call #:api-call-props #:costm-commands #:cost-command-groups #:cost-fit-price #:cost-command-price
     #:*driver-bans* #:driver-banned #:driver-ban
     #:*cost-sem-kinds* #:cost-sem-kinds #:cost-sem-entry #:generic-cpu #:generic-gpu
     #:copy-gfx-field #:gff-group #:gff-name #:gff-slot #:gff-type #:gff-index #:gff-count #:gff-binding #:gff-event #:gff-part #:gff-default #:gfx-field #:gfx-field-p #:gfx-lisp-type #:gfx-slot-spec #:gfx-sym #:make-gfx-field

@@ -19,4 +19,5 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/mtlb.lisp
     ${CMAKE_CURRENT_LIST_DIR}/shade.lisp
     ${CMAKE_CURRENT_LIST_DIR}/cost/${XSPE_COST_AIR}.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/cost.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/cost.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/costk.lisp)

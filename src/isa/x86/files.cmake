@@ -67,7 +67,8 @@ list(APPEND XSPE_LISP
     ${CMAKE_CURRENT_LIST_DIR}/encfit.lisp
     ${CMAKE_CURRENT_LIST_DIR}/enc.lisp
     ${CMAKE_CURRENT_LIST_DIR}/tables.lisp
-    ${CMAKE_CURRENT_LIST_DIR}/cost/xclass.lisp)
+    ${CMAKE_CURRENT_LIST_DIR}/cost/xclass.lisp
+    ${CMAKE_CURRENT_LIST_DIR}/costk.lisp)
 if(NOT xspe_x86_cost STREQUAL "generic")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/cost/${xspe_x86_cost}.lisp)
 endif()

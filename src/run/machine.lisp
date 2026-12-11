@@ -31,6 +31,9 @@
 ;;;;                             machine says it in its run's next turn
 ;;;;                             (where its threads are at work), with the
 ;;;;                             watchdog's last line
+;;;;   (machine-needed-check)    defined by DEFINE-MACHINE-OPTIONS: 0, or -1
+;;;;                             after saying which option this build's
+;;;;                             mode needs (:needs) is not given
 ;;;;   (machine-options-check)   the options parsed: 0, or -1 after saying
 ;;;;                             (OPTION-ERROR) which the machine refuses
 ;;;;                             together or without another
@@ -202,9 +205,10 @@
   (defun shorthand-of (o)
     "a machine's (:shorthand ...) as cli.lisp's form, or O"
     (if (eq (first o) :shorthand)
-        (destructuring-bind (name var meta what &key through mib) (rest o)
+        (destructuring-bind (name var meta what &key through mib needs) (rest o)
           (cond (through (list :path-range name through var meta what))
                 (mib (list :number name var meta what :range mib :unit :mib))
+                (needs (list :path name var meta what :needs needs))
                 (t (list :path name var meta what))))
         o))
   (defun shorthand-refusals (options)
@@ -251,10 +255,40 @@
       (loop for (kind name var . rest) in *acpi-options*
             collect (list* kind name (or (find-symbol var p) (error "lib.acpi has no ~A" var)) rest)))))
 
+;;; ---- the options a mode needs ------------------------------------------------------------------------
+;;; A :path option (or a path shorthand) names the modes that need it, after "what": (:path "--bios" VAR "FILE"
+;;; "what" :needs (:lle)), :mle and :lle only (hle replaces the system's own code). In a build of one of those modes (XSPE_MODE, the build model's :mode), a run without
+;;; it is refused before the machine boots (MACHINE-NEEDED-CHECK); in the other modes it stays optional. The
+;;; GUI (tools/gui/dumb.c) reads the same declaration, and asks for the file before a game starts.
+
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defun option-needs (o)
+    "the modes that need option O (cli.lisp's form): its :needs, for a :path; nil for any other"
+    (and (eq (first o) :path) (getf (nthcdr 5 o) :needs)))
+  (defun needed-check (options)
+    "MACHINE-NEEDED-CHECK's definition for OPTIONS (cli.lisp's forms), for this build's mode"
+    (let* ((mode (getf (find-model 'core::build nil) :mode))
+           (needed (remove-if-not (lambda (o) (and mode (member mode (option-needs o)))) options)))
+      (dolist (o options)
+        (dolist (m (option-needs o))
+          (unless (member m '(:mle :lle))
+            (error "~A's :needs names ~S: it takes :mle and :lle (hle replaces the system's own code, and needs no file of it)"
+                   (second o) m))))
+      `(defun machine-needed-check ()
+         "0, or -1 after saying which option this build's mode needs (its :needs) is not given"
+         (cond
+           ,@(loop for o in needed
+                   collect `((= ,(third o) arg-none)
+                             (option-error
+                               (host-write-string ,(format nil "~A ~A is needed in this build's mode, ~(~A~): ~A"
+                                                           (second o) (fourth o) mode (fifth o))))
+                             -1))
+           (t 0))))))
+
 ;; (define-machine-options "what IMAGE is" option...): the command line, the
 ;; image, the shared options then the machine's (cli.lisp's forms; its :env
 ;; forms are its settings with no option; its :shorthand forms the shorthands it
-;; takes, above): PARSE-ARGS and USAGE
+;; takes, above): PARSE-ARGS, USAGE and MACHINE-NEEDED-CHECK
 (defmacro define-machine-options (image &rest options)
   "(:video-aspect (W...) \"what\") among OPTIONS: the shared --video-aspect (KIT_VIDEO_ASPECT) takes the machine's
    words W, the first its default, into *OPT-VIDEO-ASPECT*; (:acpi): the ACPI options (above)"
@@ -266,7 +300,9 @@
                                      (t (list (shorthand-of o))))))
          (own (remove :env options :key #'first))
          (settings (remove :env options :key #'first :test-not #'eq)))
-    `(define-options parse-args usage
+    `(progn
+      ,(needed-check own)
+      (define-options parse-args usage
        (:arg *opt-image* "IMAGE" ,image)
        (:group "options of every machine:")
        ,@*shared-options*
@@ -274,7 +310,7 @@
        ,@(when own `((:group "options of this machine:") ,@own))
        (:group "settings with no option (environment variables; an option's is named in [ ]):")
        ,@*shared-settings* ,@settings
-       ,@(shorthand-refusals (append *shared-options* (list (explore-option)) own)))))
+       ,@(shorthand-refusals (append *shared-options* (list (explore-option)) own))))))
 
 ;;; ---- what the binary is, and how a run goes -----------------------------------------------------
 ;;; Four things, said in the same words by --help, by a run's first line and by docs/run.md:
@@ -768,6 +804,8 @@
     (return-from run-main (explore-main *opt-explore*)))
   (when (and (= *opt-image* arg-none) (not (machine-image-optional-p)))
     (option-error (host-write-string "no IMAGE given (kit [options] IMAGE)"))
+    (return-from run-main 2))
+  (unless (= (machine-needed-check) 0)
     (return-from run-main 2))
   (unless (= (shared-options-check) 0)
     (return-from run-main 2))

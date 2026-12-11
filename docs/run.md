@@ -478,6 +478,7 @@ kit: --cpi takes 1 to 64, and was given 0; kit --help lists the options
 | a number outside the option's values | `--cpi takes 1 to 64, and was given 0`; `--rdram takes 4 or 8, and was given 5` |
 | a second `IMAGE` | `a second IMAGE, 'b.iso', after 'a.iso': one IMAGE is taken, and an option's value goes right after the option` |
 | no `IMAGE` | `no IMAGE given (kit [options] IMAGE)` |
+| no file that the build's mode needs | `--bios FILE is needed in this build's mode, lle: a BIOS image (512 KiB) instead of the HLE BIOS` ([The files a mode needs](#the-files-a-mode-needs)) |
 | an option that would do nothing | `--dump-frames (KIT_PRESENT_DUMP) writes the frames the presenter shows, and --no-gpu opens none: no frame would be written` |
 | options a machine does not take together | the machine's own line (its page) |
 | a shorthand the machine does not take | `--cdrom (QEMU's shorthand for a CD-ROM drive's disc) names nothing this machine has; it takes no shorthand` ([Shorthands](#shorthands)) |
@@ -576,6 +577,25 @@ deterministic`:
   threads"). On the PS3 the guest's date and the PPU's time base (`mftb`)
   are the host's on host threads, and a fixed date and the virtual clock's
   on the deterministic scheduler (`src/sys/ps3/main.lisp`).
+
+### The files a mode needs
+
+A path option names the modes that need it, after its words:
+`(:path "--bios" VAR "FILE" "what" :needs (:lle))` (a path shorthand takes
+the key too). The modes are `:mle` and `:lle`: `hle` replaces the system's
+own code, so it needs no file of it, and a `:needs` that names `:hle` stops
+the build. In a kit of one of those modes, a run without the option is
+refused before the machine boots, in one line (above); in the other modes
+the option stays optional. `--help` needs no such option.
+
+| Machine | Option | Needed in | Why |
+|---|---|---|---|
+| ps1 | `--bios` | `lle` | the R3000A starts at its reset vector BFC00000h, in the BIOS ROM ([PSXSPX], "Memory Map") |
+
+The GUIs read the same declaration from the machine's `main.lisp` before
+the kit is made (`tools/gui/mopts.c`), and ask for such a file before a
+game starts (`tools/gui/README.md`). Test: `run_needs` (a test machine built
+as `lle`: refused without the option, booted with it, `--help` without it).
 
 ## Settings: options and environment variables
 

@@ -31,7 +31,11 @@
 ;;;;   (:path "--name" var "X" "what")          VAR becomes the index of the next
 ;;;;                                            argument (a host path the machine
 ;;;;                                            reads with host-arg), arg-none
-;;;;                                            when the option is not given
+;;;;                                            when the option is not given; after
+;;;;                                            "what", :needs (MODE...) names the
+;;;;                                            modes (:mle, :lle) that need it
+;;;;                                            (machine.lisp, "The options a mode
+;;;;                                            needs")
 ;;;;   (:paths "--name" (v1 v2) "X Y" "what")    V1 and V2 become the indices of the
 ;;;;                                            next two arguments (host paths),
 ;;;;                                            arg-none when the option is not given

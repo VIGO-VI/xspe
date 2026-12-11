@@ -39,7 +39,9 @@
 
 (define-machine-options "IMAGE: a disc image (.cue with its .bin tracks, .bin, .iso), or a PS-X EXE with --exe"
   (:flag "--exe" *opt-exe* "IMAGE is a PS-X EXE, side-loaded")
-  (:path "--bios" *opt-bios* "FILE" "a BIOS image (512 KiB) instead of the HLE BIOS")
+  ;; needed in lle: the hardware is modelled, and the R3000A starts at its reset vector BFC00000h, in the BIOS
+  ;; ROM ([PSXSPX], "Memory Map"); hle answers the BIOS's calls itself (sys/ps1/bios)
+  (:path "--bios" *opt-bios* "FILE" "a BIOS image (512 KiB) instead of the HLE BIOS" :needs (:lle))
   (:flag "--cards" *opt-cards* "memory cards in both slots: FS-ROOT/ps1/card1.mcd, card2.mcd (default: no cards)")
   (:number "--frame-hash" *opt-hash* "N" "print a hash of the displayed picture every N frames (default 0: never)")
   (:number "--present-every" *opt-every* "N" "show one frame in N (with --dump-frames: write one in N; default 1)" :range (1 nil))

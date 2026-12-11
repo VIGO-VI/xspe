@@ -169,7 +169,7 @@ set_tests_properties(ctr_socket PROPERTIES FIXTURES_REQUIRED ctr_prog
 # build with it: each socket a host socket on 127.0.0.1, so no byte leaves the machine. Not deterministic: the
 # ports are the host's, so a sockaddr's port is any; the run's last lines count the host's calls. And with no
 # --net (net_quiet), the run calls none: it does not say them
-if(XSPE_NET_HOST)
+if(XSPE_NET_HOST_ON)
     add_test(NAME net_host_lo COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --headless --no-gpu --net host --frames 60
         ${ctr_out}/socket.3dsx)
     string(REPLACE "its sockaddr 00C00208" "its sockaddr [0-9A-F][0-9A-F][0-9A-F][0-9A-F]0208" ctr_socket_host_re "${ctr_socket_re}")

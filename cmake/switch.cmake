@@ -210,21 +210,6 @@ elseif(NOT XSPE_PLATFORM STREQUAL "unix" AND NOT XSPE_PLATFORM STREQUAL "android
 endif()
 xspe_switch(threads-host VAR XSPE_THREADS_HOST
     DOC "the kit carries host threads, one machine lock for the HLE (src/sched/host.lisp): a run uses them unless --deterministic")
-# the host's network (docs/run.md, "Network"): the network state's host backend (src/lib/nethost.lisp) on the resolute's
-# sockets (tools/ctil/resolute/unix/net.c, and win32/net.c on Winsock), for --net lan and host. On by default
-# for a unix build on a 64-bit CPU host and for Windows builds (win32 resolute); a DOS build has
-# no sockets
-if(XSPE_PLATFORM STREQUAL "unix" AND NOT XSPE_HOST STREQUAL "i386")
-    set(xspe_net_host_default ON)
-else()
-    set(xspe_net_host_default OFF)
-endif()
-xspe_switch(net-host VAR XSPE_NET_HOST DEFAULT ${xspe_net_host_default}
-    DOC "the host's network is in the build: --net lan and --net host open host sockets (src/lib/nethost.lisp); without it a run has loop and off alone")
-if(XSPE_NET_HOST AND XSPE_PLATFORM STREQUAL "dos")
-    message(FATAL_ERROR "XSPE_NET_HOST=ON (${XSPE_SWITCH_FROM_net-host}): the host's network needs the unix or win32 "
-        "resolute's sockets, and this is a DOS build: -DXSPE_NET_HOST=OFF")
-endif()
 # xspe_host_option(<VAR> <default> <doc> [COLUMNS <col>...] ROWS <row>...): a host option of the build
 # (XSPE_INPUT_HOST, XSPE_AUDIO_HOST, ...), one value a build, chosen here and never at run time. Every *_HOST
 # option can be declared so. A row is
@@ -276,6 +261,10 @@ function(xspe_host_option var default doc)
             xspe_host_row_ok("${list_${n}}" "${XSPE_PLATFORM}" "${CMAKE_SYSTEM_NAME}" "${XSPE_ANDROID_API}"
                 "${XSPE_ANDROID_ROOTED}" ok_${n} why_${n})
             if(DEFINED XSPE_HOST_AVAIL_${var}_${n} AND NOT XSPE_HOST_AVAIL_${var}_${n})
+                # XSPE_HOST_WHY_<var>_<name>: what it needs, named in the refusal where its platform is this one
+                if(ok_${n} AND DEFINED XSPE_HOST_WHY_${var}_${n})
+                    set(why_${n} "${XSPE_HOST_WHY_${var}_${n}}")
+                endif()
                 set(ok_${n} OFF)
             endif()
         endif()
@@ -314,6 +303,90 @@ function(xspe_host_option var default doc)
     endforeach()
     set(${var}_NAMES ${names} PARENT_SCOPE)
 endfunction()
+# The network host (docs/run.md, "Network"; docs/vnet.md): the back end under the network state's host sockets
+# (src/lib/nethost.lisp), for --net lan and host, one a build. none: no host network (a run has loop and off alone).
+# sockets: the console's sockets as host BSD sockets, non-blocking, polled by poll(2) on the machine's tick
+# (tools/ctil/resolute/unix/net.c). wsapoll: the same on Winsock, WSAPoll (win32/net.c). The others are declared rows,
+# refused until written: io_uring_raw (Linux: the sockets' POLL_ADD and their I/O on the rings, by the raw system
+# calls io_uring_setup and io_uring_enter, a stable interface), io_uring_lib (the same by liburing), raw (the
+# console's L2 frames on a TAP device, AF_PACKET or BPF, for a MAC of its own and an emulated stack), iocp (Winsock's
+# I/O completion ports), rio (Registered I/O, Windows 8). io_uring: io_uring_raw, else io_uring_lib. auto: the
+# platform's best that builds, io_uring first on Linux when the kernel allows it, IOCP on Windows. The user's
+# choices of 2026-12-11. The old values ON and OFF are auto and none.
+if(DEFINED CACHE{XSPE_NET_HOST} AND "$CACHE{XSPE_NET_HOST}" MATCHES "^(ON|OFF|TRUE|FALSE|YES|NO|1|0)$")
+    if($CACHE{XSPE_NET_HOST})
+        set(xspe_net_was auto)
+    else()
+        set(xspe_net_was none)
+    endif()
+    message(STATUS "XSPE_NET_HOST=$CACHE{XSPE_NET_HOST}, a switch before: now the network host ${xspe_net_was}")
+    set(XSPE_NET_HOST ${xspe_net_was} CACHE STRING "" FORCE)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(xspe_net_auto =io_uring_raw,io_uring_lib,sockets)
+elseif(WIN32)
+    set(xspe_net_auto =iocp,wsapoll)
+else()
+    set(xspe_net_auto =sockets,none)
+endif()
+# the kernel allows io_uring: on the native build model, this machine's kernel.io_uring_disabled (Linux 6.6) is 0
+# or absent; 1 limits it to privileged users and io_uring_group, 2 to none, and a run must not need privileges.
+# Another build model builds it, and its run refuses it with a message when the kernel does (the dynamic floor)
+set(xspe_net_uring_kernel ON)
+if(XSPE_CPU_MODEL STREQUAL "native" AND EXISTS /proc/sys/kernel/io_uring_disabled)
+    file(READ /proc/sys/kernel/io_uring_disabled xspe_uring_off)
+    string(STRIP "${xspe_uring_off}" xspe_uring_off)
+    if(NOT xspe_uring_off STREQUAL "0")
+        set(xspe_net_uring_kernel OFF)
+        message(STATUS "XSPE_NET_HOST: this kernel's io_uring_disabled is ${xspe_uring_off}: no io_uring back end")
+    endif()
+endif()
+# liburing for io_uring_lib (pkg-config)
+find_package(PkgConfig QUIET)
+if(PKG_CONFIG_FOUND AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    pkg_check_modules(XSPE_LIBURING QUIET liburing)
+endif()
+# declared, not written yet (docs/vnet.md, "Steps")
+foreach(h io_uring_raw io_uring_lib raw iocp rio)
+    set(XSPE_HOST_AVAIL_XSPE_NET_HOST_${h} OFF)
+    set(XSPE_HOST_WHY_XSPE_NET_HOST_${h} "its back end, which is declared and not written yet (docs/vnet.md, \"Steps\")")
+endforeach()
+if(NOT XSPE_LIBURING_FOUND)
+    set(XSPE_HOST_AVAIL_XSPE_NET_HOST_io_uring_lib OFF)
+    set(XSPE_HOST_WHY_XSPE_NET_HOST_io_uring_lib "liburing (pkg-config finds none)")
+endif()
+if(NOT xspe_net_uring_kernel)
+    foreach(h io_uring_raw io_uring_lib)
+        set(XSPE_HOST_AVAIL_XSPE_NET_HOST_${h} OFF)
+        set(XSPE_HOST_WHY_XSPE_NET_HOST_${h} "a kernel that allows io_uring (kernel.io_uring_disabled is ${xspe_uring_off})")
+    endforeach()
+endif()
+# a 32-bit CPU host (i386) and DOS have none by default; DOS has no sockets
+if(XSPE_PLATFORM STREQUAL "unix" AND NOT XSPE_HOST STREQUAL "i386")
+    set(xspe_net_host_default auto)
+else()
+    set(xspe_net_host_default none)
+endif()
+xspe_host_option(XSPE_NET_HOST ${xspe_net_host_default}
+    "the host's network under --net lan and host (the default: auto, the platform's best)"
+    ROWS
+    "none|unix,android,dos|no host network: a run has --net loop and off alone"
+    "sockets|unix|BSD sockets, non-blocking, polled on the machine's tick (unix/net.c)"
+    "io_uring_raw|unix:Linux|the sockets' polls and I/O on io_uring's rings, by the raw system calls (declared)"
+    "io_uring_lib|unix:Linux|the same by liburing (declared)"
+    "io_uring|=io_uring_raw,io_uring_lib|io_uring: the raw system calls, else liburing"
+    "raw|unix:Linux,unix:FreeBSD,unix:Darwin|the console's L2 frames on a TAP device, AF_PACKET or BPF (declared)"
+    "wsapoll|unix:Windows|Winsock sockets, non-blocking, WSAPoll on the tick (win32/net.c)"
+    "iocp|unix:Windows|Winsock with I/O completion ports (declared)"
+    "rio|unix:Windows|Winsock's Registered I/O, Windows 8 and later (declared)"
+    "auto|${xspe_net_auto}|the platform's best that builds")
+if(XSPE_NET_HOST_IS STREQUAL "none")
+    set(xspe_net_on OFF)
+else()
+    set(xspe_net_on ON)
+endif()
+xspe_switch(net-host VAR XSPE_NET_HOST_ON DEFAULT ${xspe_net_on}
+    DOC "the host's network is in the build (XSPE_NET_HOST not none): --net lan and --net host open host sockets (src/lib/nethost.lisp); without it a run has loop and off alone")
 # The audio host (docs/audio.md, "Hosts" and "Synth hosts"): one a build, chosen here and never at run time, as
 # the GPU host is; only its code is compiled into the kit (cmake/kit.cmake, cmake/dosplat.cmake), and the
 # resolute calls it with no indirection (tools/ctil/resolute/unix/pcmhost.h). The table: a value, the platforms

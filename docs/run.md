@@ -814,10 +814,12 @@ The console's sockets are on the network state (`src/lib/net.lisp`), the same fo
 | `lan` | the host's network, to its loopback, the private ranges, link-local and the LAN's multicast and broadcast alone |
 | `host` | the host's network, to each address |
 
-`lan` and `host` need a build with the host's network, the `net-host` switch (`-DXSPE_NET_HOST`). It is on by
-default in a unix build on a 64-bit CPU host and in a Windows build (the win32 resolute, on
-Winsock), and off in a DOS build and an i386 host build. A build without it refuses `lan` and `host`, and says why. With no `--net`
-and no `KIT_NET`, no host socket opens, and the run calls no host network function.
+`lan` and `host` need a build with the host's network: `-DXSPE_NET_HOST` names its back end, one a build
+(docs/vnet.md, "Back ends"). `auto`, the default in a unix build on a 64-bit CPU host and in a Windows build,
+takes the platform's best that builds: today `sockets` (BSD sockets, polled) on unix and `wsapoll` on Windows.
+`none`, the default in a DOS build and an i386 host build, leaves it out. A build without it refuses `lan` and
+`host`, and says why. With no `--net` and no `KIT_NET`, no host socket opens, and the run calls no host network
+function.
 
 On `lan` and `host`, each socket of the console is a host socket (`src/lib/nethost.lisp`, on
 `tools/ctil/resolute/unix/net.c`, or `win32/net.c` on Windows), also for the loopback addresses:

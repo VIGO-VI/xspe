@@ -40,6 +40,7 @@ repository, shows how much of each ISA and machine is described.
 | [docs/relaxations.md](docs/relaxations.md) | The recompiler's relaxations: assumptions handed to the solver as facts, what each buys, and how a guest breaking one is caught |
 | [docs/cost.md](docs/cost.md) | Cost models of the host ISAs (from ucas), chosen at build time |
 | [docs/multigpu.md](docs/multigpu.md) | More than one GPU in a build: the slots, their prices and the split of a dispatch |
+| [docs/vnet.md](docs/vnet.md) | Virtual networks: the network back end of a build, a VNet of nodes (a firewall, false DNS, a tap) between the console and the host |
 | [docs/hostisa.md](docs/hostisa.md) | Host APIs as command ISAs: commands, resources, blocking waits, build-time frame scheduling and back-end declarations |
 | [docs/bus.md](docs/bus.md) | The bus: a machine's memory map under an ISA's loads, stores and fetches (`defbus`, `defbusmap`), each ISA's bus, the map's window inline in every access, the MMIO mechanism, measurements |
 | [docs/todo.md](docs/todo.md) | Open work and open decisions, indexed by area, each with what to do and why |

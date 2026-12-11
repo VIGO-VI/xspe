@@ -96,10 +96,10 @@ refuse("full screen and no presenter" "--fullscreen fills the screen with the pr
 refuse("--net, a word not among its words" "--net takes loop, off, lan or host (default loop), and was given 'wifi'"
     --net wifi image)
 refuse("--net host in a build without the host's network"
-    "--net host is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off"
+    "--net host is the host's network, and this build has none (-DXSPE_NET_HOST=auto puts it in a build): loop or off"
     --no-gpu --net host image)
 refuse("--net lan in a build without the host's network"
-    "--net lan is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off"
+    "--net lan is the host's network, and this build has none (-DXSPE_NET_HOST=auto puts it in a build): loop or off"
     --no-gpu --net lan image)
 # --explore in a build without the explore switch (this binary has no build model): refused with the switch, and
 # --help does not name it (below), which is what the GUI's Explore tab reads
@@ -234,7 +234,7 @@ foreach(case "loop||" "off|--net,off|" "off by its setting||KIT_NET=off" "loop o
 endforeach()
 execute_process(COMMAND ${CMAKE_COMMAND} -E env KIT_NET=host ${OUT}/options --no-gpu --frames 1 image
     OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc TIMEOUT 60)
-set(want "kit: --net host is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off${tail}")
+set(want "kit: --net host is the host's network, and this build has none (-DXSPE_NET_HOST=auto puts it in a build): loop or off${tail}")
 if(NOT rc EQUAL 2 OR NOT out STREQUAL "" OR NOT err STREQUAL "${want}")
     string(APPEND failed "\n  KIT_NET=host: exit ${rc} (wanted 2), stdout [${out}], stderr [${err}], wanted [${want}]")
 endif()

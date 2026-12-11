@@ -1156,7 +1156,7 @@ endif()
 
 # the host's network and --deterministic: refused, with why, before the image is read (src/run/machine.lisp; the
 # network state's host backend, src/lib/nethost.lisp)
-if(TARGET ${XSPE_PREFIX} AND XSPE_NET_HOST)
+if(TARGET ${XSPE_PREFIX} AND XSPE_NET_HOST_ON)
     add_test(NAME net_refuse COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --no-gpu --deterministic --net host image)
     add_test(NAME net_refuse_lan COMMAND $<TARGET_FILE:${XSPE_PREFIX}> --no-gpu --deterministic --net lan image)
     set_tests_properties(net_refuse PROPERTIES PASS_REGULAR_EXPRESSION

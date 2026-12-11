@@ -25,6 +25,8 @@ tracking
 false sharing
 floating point
 # xspe: technical names that end in -ing
+io_uring
+uring
 lowering
 bit-blasting
 blasting

@@ -881,7 +881,7 @@
         ((and (>= *opt-net* 2) (not (build-has :net-host)))
          (option-error
            (host-write-string (if (= *opt-net* 2) "--net lan" "--net host"))
-           (host-write-string " is the host's network, and this build has none (-DXSPE_NET_HOST=ON puts it in a build): loop or off"))
+           (host-write-string " is the host's network, and this build has none (-DXSPE_NET_HOST=auto puts it in a build): loop or off"))
          -1)
         ((and (= *opt-control* 0) (= (host-setting-given "CONTROL_LOG") 1))
          (option-error

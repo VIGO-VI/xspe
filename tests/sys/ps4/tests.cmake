@@ -82,9 +82,9 @@ if(XSPE_MACHINE STREQUAL "ps4" AND XSPE_MODE STREQUAL "hle")
     # libkernel's calls a homebrew C library makes (orbiskernel.lisp)
     xspe_lower_run(ps4_orbiskernel orbiskernel NO_ECL ${XSPE_LISP} ${ps4_t}/orbiskernel.lisp)
     # libkernel's BSD sockets on the network state's loopback (orbisnet.lisp); a build with the host's network
-    # (XSPE_NET_HOST) has its backend in the program, and so the resolute's sockets
+    # (XSPE_NET_HOST_ON) has its backend in the program, and so the resolute's sockets
     set(ps4_net_c)
-    if(XSPE_NET_HOST)
+    if(XSPE_NET_HOST_ON)
         set(ps4_net_c ${PROJECT_SOURCE_DIR}/tools/ctil/resolute/unix/net.c)
     endif()
     xspe_lower_run(ps4_orbisnet orbisnet NO_ECL ${XSPE_LISP} ${ps4_t}/orbisnet.lisp ${ps4_net_c})

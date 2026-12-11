@@ -77,8 +77,14 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
   from memory *(unverified)*. Never renumber or use a key again.
 - **Ask about design, do not decide it alone.** Give the maintainer lettered options in the PR body ("For the
   maintainer: (a) ... (b) ..."). Record the answer in the PR body and in the commit ("the maintainer chose (a)").
-- **Settings are environment variables of the platform** (`KIT_*`, `docs/run.md`), which `define-options` declares
-  with an option. Read them only in a resolute (`CTIL_ENV`), never in the description.
+- **Do not read an environment variable (no `getenv`).** For a setting, use an option on a command line: of ctil
+  (`--workers N`, `--set NAME=VALUE`, read by `%setting`), of the binary or of CMake (`-D`).
+  A test gives ctil its options in its response file (`xspe_ctil_opts`). The code can read only the names of the
+  platform (`HOME`, `XDG_*`, `PATH`, `TMPDIR`, `DISPLAY`) and the names that a host program owns (`VK_DRIVER_FILES`).
+  `tools/ci/check-getenv.py` refuses each other read, in the hook on each edit and in the ctest `getenv_ban`. Its
+  file `getenv-left.txt` counts the reads that we must remove (the `KIT_*` settings), and the counts can only fall.
+- **Settings are options of the platform** (`docs/run.md`), which `define-options` declares. Read them only in a
+  resolute, never in the description.
 - File names have 8 characters at most where possible. Each Lisp file starts with `;;;; name.lisp - one line` and
   the SPDX line. Each area has one package (`ISA.PPC`, `SYS.PS3.LV2`), named for what it is.
 - **Port `nx` and `ounce` in batches from ScarletNX (`UNVERIFIED`).** Port changes for `nx` and `ounce` from

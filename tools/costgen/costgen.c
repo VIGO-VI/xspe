@@ -772,8 +772,9 @@ static const struct gpu_model gpu_models[] = {
 	    "AMD Radeon 610M of a Ryzen 9 9950X3D (Granite Ridge, which Mesa names RAPHAEL_MENDOCINO; "
 	    "gfx1036, RDNA2, 2 CUs) through SPIR-V, measured on the device (PCI 1002:13c0, RADV, "
 	    "Mesa 26.3.1) by ucas's tests/gt1030 compute corpus (tests/raphael), on the prelude's "
-	    "rdna2 for what the fit does not give: issue cost per SPIR-V operation relative to fadd",
-	    NULL, 0},
+	    "rdna2 for what the fit does not give: issue cost per SPIR-V operation relative to fadd; "
+	    "the Vulkan commands measured on the device by tools/vkcost",
+	    "amd/rdna2/raphael_mendocino/13c0-c9/radv/v2/reference", 0},
 	/* the prelude's measured-only blocks: no parent, a class the run did not
 	 * measure is not listed */
 	{"gp107", "nvidia/pascal", NULL, "gp107", NULL, "tests/gp107/results/2026-11-16/2026-11-16.md",

@@ -1,19 +1,17 @@
 amdgpu RX 9060 XT + amdgpu Radeon 610M, a kernel of 64 fadd and 8 mul an item
   1 items: slot 0 1; ends at 0.0 us
     slot 0: navi44 has no measured launch, priced 0
-    slot 1: raphael has no measured launch, priced 0
   64 items: slot 0 64; ends at 0.0 us
-  4096 items: slot 0 3904, slot 1 192; ends at 0.1 us
-  1048576 items: slot 0 998016, slot 1 50560; ends at 17.1 us
-  67108864 items: slot 0 63870400, slot 1 3238464; ends at 1096.2 us
+  4096 items: slot 0 4096; ends at 0.1 us
+  1048576 items: slot 0 1048576; ends at 18.0 us
+  67108864 items: slot 0 63931200, slot 1 3177664; ends at 1097.3 us
 znver5, units of one item of each kind (the cheapest width over its lanes): :alu 0.0312 :mul 0.0625 :fadd 0.0625 :fma 0.0625 :fdiv32 0.3125 :fdiv64 1.0000 :div32 6.0000 :load 0.0625 :libm 12.0000
 auto on a native build: sw (znver5, 16 cores at 5000 MHz) + vk RX 9060 XT + vk Radeon 610M
   64 items: slot 1 64; ends at 0.0 us
     slot 0: znver5 has no measured launch, priced 0
     slot 1: navi44 has no measured launch, priced 0
-    slot 2: raphael has no measured launch, priced 0
-  4096 items: slot 0 896, slot 1 3072, slot 2 128; ends at 0.1 us
-  1048576 items: slot 0 235968, slot 1 773440, slot 2 39168; ends at 13.3 us
+  4096 items: slot 0 896, slot 1 3200; ends at 0.1 us
+  1048576 items: slot 0 245120, slot 1 803456; ends at 13.8 us
 sw + mtl: no clock for the CPU, no :fadd-fs for the M5
   4096 items: none; ends at 0.0 us
     slot 0: the slot of znver5 has no :clock-mhz
@@ -60,24 +58,21 @@ Ryzen 9 9950X3D, again for the plan
   work: cluster 1, cores 9 10 11 12 13 14 15
   io: a fiber on work
 auto on the 9950X3D: CCD0 (its 8 cores the guest's) and CCD1 (7 workers) beside the two GPUs
-  1048576 items: slot 1 133760, slot 2 870720, slot 3 44096; ends at 14.9 us
+  1048576 items: slot 1 139648, slot 2 908928; ends at 15.6 us
     slot 0: the slot of znver5 has no core left for work (the placement's)
     slot 1: znver5 has no measured launch, priced 0
     slot 2: navi44 has no measured launch, priced 0
-    slot 3: raphael has no measured launch, priced 0
 64 bytes an item of the CPU's memory: the dGPU behind PCIe, the iGPU and the CPU beside it
-  1048576 items: slot 1 768000, slot 2 99840, slot 3 180736; ends at 104.8 us
+  1048576 items: slot 1 795264, slot 2 103424, slot 3 149888; ends at 108.6 us
     slot 0: the slot of znver5 has no core left for work (the placement's)
     slot 1: znver5 has no measured launch, priced 0
     slot 2: navi44 has no measured launch, priced 0
-    slot 3: raphael has no measured launch, priced 0
-  67108864 items: slot 1 49147968, slot 2 6393408, slot 3 11567488; ends at 6708.6 us
+  67108864 items: slot 1 49175296, slot 2 6396928, slot 3 11536640; ends at 6712.4 us
 the same kernel with its bytes in the dGPU's own memory (no move)
-  1048576 items: slot 1 198208, slot 2 803712, slot 3 46656; ends at 27.1 us
+  1048576 items: slot 1 205248, slot 2 832320, slot 3 11008; ends at 28.0 us
     slot 0: the slot of znver5 has no core left for work (the placement's)
     slot 1: znver5 has no measured launch, priced 0
     slot 2: navi44 has no measured launch, priced 0
-    slot 3: raphael has no measured launch, priced 0
 navi22's submit and wait round trip, the CPU's: 60.8 us
 a dGPU whose link is not known
   4096 items: slot 0 4096; ends at 0.1 us
@@ -88,20 +83,17 @@ the DRAM's bandwidth not known: pessimistic
     slot 0: the slot of znver5 has no core left for work (the placement's)
     slot 1: znver5 has no measured launch, priced 0
     slot 2: navi44 has no measured launch, priced 0
-    slot 3: raphael has no measured launch, priced 0
     contention: slot 1 alone (the slots may not share their memory)
 ... a kernel with no bytes of the CPU's memory does not contend
-  1048576 items: slot 1 133760, slot 2 870720, slot 3 44096; ends at 14.9 us
+  1048576 items: slot 1 139648, slot 2 908928; ends at 15.6 us
     slot 0: the slot of znver5 has no core left for work (the placement's)
     slot 1: znver5 has no measured launch, priced 0
     slot 2: navi44 has no measured launch, priced 0
-    slot 3: raphael has no measured launch, priced 0
 a DRAM of 64000 MB/s, 700 per thousand shared
   1048576 items: slot 1 1048576; ends at 1048.6 us
     slot 0: the slot of znver5 has no core left for work (the placement's)
     slot 1: znver5 has no measured launch, priced 0
     slot 2: navi44 has no measured launch, priced 0
-    slot 3: raphael has no measured launch, priced 0
     contention: slot 1 alone (1497965714285 fs at once)
   67108864 items: slot 1 67108864; ends at 67108.9 us
 the 9950X3D's clusters, no affinity on the host

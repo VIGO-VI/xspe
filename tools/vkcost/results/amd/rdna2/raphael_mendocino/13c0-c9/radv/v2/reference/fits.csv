@@ -1,0 +1,509 @@
+metric,command,group,param,value_ns,stderr_ns,points,max_rel_resid
+gpu,vkCmdClearColorImage,color,A,-1069.27,50.1,5,0.015
+gpu,vkCmdClearColorImage,color,bytes,0.0194211,0.000102,5,0.015
+cpu_record,vkCmdClearColorImage,color,A,794.467,10.9,5,0.033
+cpu_record,vkCmdClearColorImage,color,bytes,6.50656e-06,4.67e-07,5,0.033
+gpu,vkCmdBindDescriptorSets,alone,A,-0.01,9.01e-18,4,0.000
+gpu,vkCmdBindDescriptorSets,alone,sets,0,3.29e-18,4,0.000
+cpu_record,vkCmdBindDescriptorSets,alone,A,4.24856,0.233,4,0.027
+cpu_record,vkCmdBindDescriptorSets,alone,sets,2.74167,0.109,4,0.027
+gpu,vkCmdDraw,"trivial, blend on, depth on",A,14.7602,3.84,8,0.449
+gpu,vkCmdDraw,"trivial, blend on, depth on",vertices,0.481547,0.057,8,0.449
+gpu,vkCmdDraw,"trivial, blend on, depth on",pixels,0.133141,0.0204,8,0.449
+cpu_record,vkCmdDraw,"trivial, blend on, depth on",A,6.04034,0.957,8,0.388
+cpu_record,vkCmdDraw,"trivial, blend on, depth on",vertices,4.89353e-05,8.89e-06,8,0.388
+cpu_record,vkCmdDraw,"trivial, blend on, depth on",pixels,1.14374e-05,3.9e-06,8,0.388
+gpu,vkCmdDraw,"medium, blend off, depth on",A,14.7934,5.9,8,0.626
+gpu,vkCmdDraw,"medium, blend off, depth on",vertices,0.471863,0.0893,8,0.626
+gpu,vkCmdDraw,"medium, blend off, depth on",pixels,0.303088,0.0726,8,0.626
+cpu_record,vkCmdDraw,"medium, blend off, depth on",A,6.3026,1.62,8,0.562
+cpu_record,vkCmdDraw,"medium, blend off, depth on",vertices,4.29232e-05,1.52e-05,8,0.562
+cpu_record,vkCmdDraw,"medium, blend off, depth on",pixels,3.78757e-05,1.32e-05,8,0.562
+gpu,vkCmdBindDescriptorSets,"compute, 1 set, alternate, +dispatch(1) [trivial]",A,14.84,0.0043,1,0.000
+cpu_record,vkCmdBindDescriptorSets,"compute, 1 set, alternate, +dispatch(1) [trivial]",A,21.78,0.271,1,0.000
+gpu,vkCmdPipelineBarrier2,"image 1024 rgba8 color-attachment<->shader-read, sync2",A,0.11,0,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"image 1024 rgba8 color-attachment<->shader-read, sync2",A,36.21,1.91,1,0.000
+gpu,vkCmdBeginRenderPass+End,dontcare/store,A,10.1767,,2,0.000
+gpu,vkCmdBeginRenderPass+End,dontcare/store,color attachments,29.9533,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,dontcare/store,A,54.6967,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,dontcare/store,color attachments,55.8233,,2,0.000
+gpu,vkCmdCopyBufferToImage,"rgba8, src host-visible",A,122.716,68.4,6,0.566
+gpu,vkCmdCopyBufferToImage,"rgba8, src host-visible",bytes,0.0330247,0.012,6,0.566
+cpu_record,vkCmdCopyBufferToImage,"rgba8, src host-visible",A,734.597,22.8,6,0.117
+cpu_record,vkCmdCopyBufferToImage,"rgba8, src host-visible",bytes,2.74182e-05,2.61e-06,6,0.117
+gpu,vkCmdDrawIndirect,1px,A,16.7162,1.87,4,0.048
+gpu,vkCmdDrawIndirect,1px,draws,23.6299,0.675,4,0.048
+cpu_record,vkCmdDrawIndirect,1px,A,9.7981,0.262,4,0.043
+cpu_record,vkCmdDrawIndirect,1px,draws,0.0126201,0.0083,4,0.043
+gpu,vkCmdDraw,"trivial, blend off, depth on",A,14.7464,6.21,8,0.647
+gpu,vkCmdDraw,"trivial, blend off, depth on",vertices,0.482646,0.0909,8,0.647
+gpu,vkCmdDraw,"trivial, blend off, depth on",pixels,0.0753816,0.0208,8,0.647
+cpu_record,vkCmdDraw,"trivial, blend off, depth on",A,6.09324,0.965,8,0.384
+cpu_record,vkCmdDraw,"trivial, blend off, depth on",vertices,4.92269e-05,8.96e-06,8,0.384
+cpu_record,vkCmdDraw,"trivial, blend off, depth on",pixels,1.15959e-05,3.92e-06,8,0.384
+gpu,vkCmdPipelineBarrier,"image 4096 rgba8 transfer-dst<->transfer-src, sync1",A,0.12,0,1,0.000
+cpu_record,vkCmdPipelineBarrier,"image 4096 rgba8 transfer-dst<->transfer-src, sync1",A,34.57,0.671,1,0.000
+gpu,vkCmdDraw,"heavy, blend off, depth on",A,14.8436,5.05,8,0.581
+gpu,vkCmdDraw,"heavy, blend off, depth on",vertices,0.454333,0.0811,8,0.581
+gpu,vkCmdDraw,"heavy, blend off, depth on",pixels,6.59071,1.11,8,0.581
+cpu_record,vkCmdDraw,"heavy, blend off, depth on",A,6.13589,1.94,8,0.697
+cpu_record,vkCmdDraw,"heavy, blend off, depth on",vertices,5.05291e-05,2.35e-05,8,0.697
+cpu_record,vkCmdDraw,"heavy, blend off, depth on",pixels,0.000493357,0.000132,8,0.697
+gpu,vkCmdBeginRendering+End,clear/dontcare,A,-400.973,1.61e+03,4,0.014
+gpu,vkCmdBeginRendering+End,clear/dontcare,color attachments,78672.1,964,4,0.014
+cpu_record,vkCmdBeginRendering+End,clear/dontcare,A,148.862,64.8,4,0.068
+cpu_record,vkCmdBeginRendering+End,clear/dontcare,color attachments,565.355,36.2,4,0.068
+gpu,vkCmdDispatch,heavy,A,0.0954023,0.0563,4,0.000
+gpu,vkCmdDispatch,heavy,groups of 64,336.795,0.0282,4,0.000
+cpu_record,vkCmdDispatch,heavy,A,12.0088,0.108,4,0.017
+cpu_record,vkCmdDispatch,heavy,groups of 64,0.00315579,5.48e-05,4,0.017
+gpu,vkCmdBeginRendering+End,"only depth d32 1024, load/store",A,50.44,0.0172,1,0.000
+cpu_record,vkCmdBeginRendering+End,"only depth d32 1024, load/store",A,73.1,4.02,1,0.000
+gpu,vkCmdCopyBuffer,src host-visible,A,34.9071,22.1,6,0.748
+gpu,vkCmdCopyBuffer,src host-visible,bytes,0.010741,0.00592,6,0.748
+cpu_record,vkCmdCopyBuffer,src host-visible,A,155.631,0.474,6,0.010
+cpu_record,vkCmdCopyBuffer,src host-visible,bytes,4.21077e-07,1.99e-08,6,0.010
+gpu,vkCmdPipelineBarrier,"image 1024 rgba8 undefined->color-attachment (discard), sync1",A,523.79,0.202,1,0.000
+cpu_record,vkCmdPipelineBarrier,"image 1024 rgba8 undefined->color-attachment (discard), sync1",A,157.31,4.62,1,0.000
+gpu,vkCmdDraw,"heavy, blend on, depth off",A,14.8538,4.97,8,0.572
+gpu,vkCmdDraw,"heavy, blend on, depth off",vertices,0.454284,0.0797,8,0.572
+gpu,vkCmdDraw,"heavy, blend on, depth off",pixels,6.75262,1.12,8,0.572
+cpu_record,vkCmdDraw,"heavy, blend on, depth off",A,6.07224,1.9,8,0.692
+cpu_record,vkCmdDraw,"heavy, blend on, depth off",vertices,5.08395e-05,2.33e-05,8,0.692
+cpu_record,vkCmdDraw,"heavy, blend on, depth off",pixels,0.000501224,0.000133,8,0.692
+gpu,vkCmdBeginRenderPass+End,clear/dontcare,A,1877.51,,2,0.000
+gpu,vkCmdBeginRenderPass+End,clear/dontcare,color attachments,78221,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,clear/dontcare,A,232.35,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,clear/dontcare,color attachments,578.31,,2,0.000
+gpu,vkCmdPipelineBarrier2,"memory transfer->fragment, sync2",A,0.19,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"memory transfer->fragment, sync2",A,23.62,0.0989,1,0.000
+gpu,vkCmdSetEvent2/vkCmdWaitEvents2,"reset, transfer->transfer, sync2",A,144.22,0.507,1,0.000
+cpu_record,vkCmdSetEvent2/vkCmdWaitEvents2,"reset, transfer->transfer, sync2",A,9.86,0.155,1,0.000
+gpu,vkCmdSetEvent2/vkCmdWaitEvents2,"set+wait, transfer->transfer, sync2",A,1022.43,23.7,1,0.000
+cpu_record,vkCmdSetEvent2/vkCmdWaitEvents2,"set+wait, transfer->transfer, sync2",A,46.33,0.563,1,0.000
+gpu,vkCmdPipelineBarrier2,buffer barriers,A,0.179072,0.00205,5,0.024
+gpu,vkCmdPipelineBarrier2,buffer barriers,buffer barriers,0.000784803,0.000256,5,0.024
+cpu_record,vkCmdPipelineBarrier2,buffer barriers,A,14.4514,0.843,5,0.048
+cpu_record,vkCmdPipelineBarrier2,buffer barriers,buffer barriers,7.59159,0.264,5,0.048
+gpu,vkCmdDraw,"trivial, blend off, depth off",A,14.8033,4.91,8,0.536
+gpu,vkCmdDraw,"trivial, blend off, depth off",vertices,0.46608,0.069,8,0.536
+gpu,vkCmdDraw,"trivial, blend off, depth off",pixels,0.071358,0.0151,8,0.536
+cpu_record,vkCmdDraw,"trivial, blend off, depth off",A,5.97987,0.573,8,0.253
+cpu_record,vkCmdDraw,"trivial, blend off, depth off",vertices,5.09842e-05,5.39e-06,8,0.253
+cpu_record,vkCmdDraw,"trivial, blend off, depth off",pixels,8.21834e-06,2.02e-06,8,0.253
+gpu,pair copy+copy,"one call, two regions",A,47.5969,102,4,0.876
+gpu,pair copy+copy,"one call, two regions",bytes,0.0052516,0.014,4,0.876
+cpu_record,pair copy+copy,"one call, two regions",A,302.894,8.64,4,0.054
+cpu_record,pair copy+copy,"one call, two regions",bytes,-7.56309e-08,2.06e-06,4,0.054
+gpu,vkCmdBindDescriptorSets,+draw,A,16.225,0.00474,4,0.000
+gpu,vkCmdBindDescriptorSets,+draw,sets,-0.00300111,0.00173,4,0.000
+cpu_record,vkCmdBindDescriptorSets,+draw,A,13.7514,0.223,4,0.010
+cpu_record,vkCmdBindDescriptorSets,+draw,sets,2.61669,0.0917,4,0.010
+gpu,vkCmdBeginRendering+End,load/store,A,10.2222,0.0159,4,0.000
+gpu,vkCmdBeginRendering+End,load/store,color attachments,29.9003,0.0087,4,0.000
+cpu_record,vkCmdBeginRendering+End,load/store,A,48.0493,5.24,4,0.056
+cpu_record,vkCmdBeginRendering+End,load/store,color attachments,29.7494,2.45,4,0.056
+gpu,vkCmdBeginRendering+End,dontcare/dontcare,A,10.2085,0.0462,4,0.001
+gpu,vkCmdBeginRendering+End,dontcare/dontcare,color attachments,29.9183,0.0253,4,0.001
+cpu_record,vkCmdBeginRendering+End,dontcare/dontcare,A,47.1397,5.43,4,0.060
+cpu_record,vkCmdBeginRendering+End,dontcare/dontcare,color attachments,30.661,2.55,4,0.060
+gpu,vkCmdCopyBuffer,src device-local,A,34.9441,22.2,6,0.751
+gpu,vkCmdCopyBuffer,src device-local,bytes,0.0107054,0.00595,6,0.751
+cpu_record,vkCmdCopyBuffer,src device-local,A,155.876,0.437,6,0.007
+cpu_record,vkCmdCopyBuffer,src device-local,bytes,4.19236e-07,1.83e-08,6,0.007
+gpu,vkCmdSetDepthCompareOp,"alternate values, +draw(3, 1px) [trivial dynamic]",A,16.22,0.0086,1,0.000
+cpu_record,vkCmdSetDepthCompareOp,"alternate values, +draw(3, 1px) [trivial dynamic]",A,21.53,0.353,1,0.000
+gpu,vkCmdDraw,"medium, blend on, depth on",A,14.8157,5.18,8,0.559
+gpu,vkCmdDraw,"medium, blend on, depth on",vertices,0.465368,0.0774,8,0.559
+gpu,vkCmdDraw,"medium, blend on, depth on",pixels,0.298494,0.0618,8,0.559
+cpu_record,vkCmdDraw,"medium, blend on, depth on",A,6.13566,1.16,8,0.578
+cpu_record,vkCmdDraw,"medium, blend on, depth on",vertices,4.53842e-05,1.1e-05,8,0.578
+cpu_record,vkCmdDraw,"medium, blend on, depth on",pixels,2.92851e-05,7.52e-06,8,0.578
+gpu,pair barrier+copy,copy 256KiB; barrier transfer->transfer,A,11280,287,1,0.000
+cpu_record,pair barrier+copy,copy 256KiB; barrier transfer->transfer,A,192.32,10.8,1,0.000
+gpu,vkCmdSetColorWriteMaskEXT,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetColorWriteMaskEXT,alternate values [trivial dynamic],A,3.29,0.0688,1,0.000
+gpu,vkCmdPipelineBarrier,"image 4096 rgba8 transfer-dst<->general, sync1",A,0.12,0,1,0.000
+cpu_record,vkCmdPipelineBarrier,"image 4096 rgba8 transfer-dst<->general, sync1",A,34.59,0.477,1,0.000
+gpu,vkCmdDraw,"trivial, blend on, depth off",A,14.7491,3.72,8,0.449
+gpu,vkCmdDraw,"trivial, blend on, depth off",vertices,0.481844,0.0553,8,0.449
+gpu,vkCmdDraw,"trivial, blend on, depth off",pixels,0.127257,0.019,8,0.449
+cpu_record,vkCmdDraw,"trivial, blend on, depth off",A,6.02709,0.563,8,0.247
+cpu_record,vkCmdDraw,"trivial, blend on, depth off",vertices,5.13469e-05,5.28e-06,8,0.247
+cpu_record,vkCmdDraw,"trivial, blend on, depth off",pixels,7.85556e-06,1.96e-06,8,0.247
+gpu,vkCmdDraw,"medium, blend on, depth off",A,14.853,4.44,8,0.453
+gpu,vkCmdDraw,"medium, blend on, depth off",vertices,0.454515,0.0651,8,0.453
+gpu,vkCmdDraw,"medium, blend on, depth off",pixels,0.294746,0.0519,8,0.453
+cpu_record,vkCmdDraw,"medium, blend on, depth off",A,6.1953,1.16,8,0.569
+cpu_record,vkCmdDraw,"medium, blend on, depth off",vertices,4.59858e-05,1.09e-05,8,0.569
+cpu_record,vkCmdDraw,"medium, blend on, depth off",pixels,2.92698e-05,7.39e-06,8,0.569
+gpu,vkCmdDraw,"heavy, blend off, depth off",A,14.8538,4.97,8,0.572
+gpu,vkCmdDraw,"heavy, blend off, depth off",vertices,0.454298,0.0797,8,0.572
+gpu,vkCmdDraw,"heavy, blend off, depth off",pixels,6.75207,1.12,8,0.572
+cpu_record,vkCmdDraw,"heavy, blend off, depth off",A,6.0698,1.91,8,0.694
+cpu_record,vkCmdDraw,"heavy, blend off, depth off",vertices,5.10154e-05,2.34e-05,8,0.694
+cpu_record,vkCmdDraw,"heavy, blend off, depth off",pixels,0.000504684,0.000134,8,0.694
+gpu,vkCmdBeginRenderPass+End,load/store,A,10.1333,,2,0.000
+gpu,vkCmdBeginRenderPass+End,load/store,color attachments,29.9867,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,load/store,A,56.9367,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,load/store,color attachments,53.8833,,2,0.000
+gpu,vkCmdDraw,"3 vertices, 1px, alone (the +draw baseline) [trivial]",A,16.21,0.0086,1,0.000
+cpu_record,vkCmdDraw,"3 vertices, 1px, alone (the +draw baseline) [trivial]",A,6.23,0.133,1,0.000
+gpu,vkCmdPushConstants,alone,A,-0.01,1.81e-18,4,0.000
+gpu,vkCmdPushConstants,alone,bytes,0,2.51e-20,4,0.000
+cpu_record,vkCmdPushConstants,alone,A,4.37604,0.199,4,0.072
+cpu_record,vkCmdPushConstants,alone,bytes,0.00974547,0.00309,4,0.072
+gpu,vkCmdSetDepthBias,"alternate values, +draw(3, 1px) [trivial dynamic]",A,88.08,0.0301,1,0.000
+cpu_record,vkCmdSetDepthBias,"alternate values, +draw(3, 1px) [trivial dynamic]",A,18.22,0.34,1,0.000
+gpu,vkCmdBlitImage,"rgba8, nearest",A,102832,1.9e+03,1,0.000
+cpu_record,vkCmdBlitImage,"rgba8, nearest",A,820.71,21.2,1,0.000
+gpu,vkCmdBeginRendering+End,load/dontcare,A,10.1972,0.0148,4,0.000
+gpu,vkCmdBeginRendering+End,load/dontcare,color attachments,29.9229,0.00809,4,0.000
+cpu_record,vkCmdBeginRendering+End,load/dontcare,A,46.915,4.82,4,0.054
+cpu_record,vkCmdBeginRendering+End,load/dontcare,color attachments,30.4217,2.26,4,0.054
+gpu,vkCmdBindVertexBuffers,"1 binding, alternate buffers, +draw(3, 1px) [trivial]",A,16.22,0.0086,1,0.000
+cpu_record,vkCmdBindVertexBuffers,"1 binding, alternate buffers, +draw(3, 1px) [trivial]",A,13.67,0.185,1,0.000
+gpu,vkCmdBeginRenderPass+End,clear/store,A,-558.747,,2,0.000
+gpu,vkCmdBeginRenderPass+End,clear/store,color attachments,79186.3,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,clear/store,A,214.26,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,clear/store,color attachments,590.68,,2,0.000
+gpu,pair clear+draw,pass(load) + draw [trivial],A,38686.5,1.25e+03,1,0.000
+cpu_record,pair clear+draw,pass(load) + draw [trivial],A,228.71,6.49,1,0.000
+gpu,vkCmdPipelineBarrier,"image 1024 d32 depth-attachment<->shader-read, sync1",A,0.11,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier,"image 1024 d32 depth-attachment<->shader-read, sync1",A,38.22,0.946,1,0.000
+gpu,vkCmdSetDepthTestEnable,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetDepthTestEnable,alternate values [trivial dynamic],A,2.14,0.0989,1,0.000
+gpu,pair barrier+copy,copy 4KiB; barrier transfer->transfer,A,1060.94,40.6,1,0.000
+cpu_record,pair barrier+copy,copy 4KiB; barrier transfer->transfer,A,186.49,11.5,1,0.000
+gpu,pair barrier+barrier,copy 256KiB; one barrier with both (merged),A,11670.1,501,1,0.000
+cpu_record,pair barrier+barrier,copy 256KiB; one barrier with both (merged),A,213.55,25.2,1,0.000
+gpu,vkCmdDraw,"heavy, blend on, depth on",A,14.8436,5.05,8,0.581
+gpu,vkCmdDraw,"heavy, blend on, depth on",vertices,0.454348,0.0811,8,0.581
+gpu,vkCmdDraw,"heavy, blend on, depth on",pixels,6.59045,1.11,8,0.581
+cpu_record,vkCmdDraw,"heavy, blend on, depth on",A,6.13677,1.92,8,0.692
+cpu_record,vkCmdDraw,"heavy, blend on, depth on",vertices,5.09907e-05,2.34e-05,8,0.692
+cpu_record,vkCmdDraw,"heavy, blend on, depth on",pixels,0.000498827,0.000132,8,0.692
+gpu,pair copy+copy,"two calls, disjoint",A,55.0444,91.5,4,0.761
+gpu,pair copy+copy,"two calls, disjoint",bytes,0.0101525,0.0138,4,0.761
+cpu_record,pair copy+copy,"two calls, disjoint",A,327.175,1.64,4,0.009
+cpu_record,pair copy+copy,"two calls, disjoint",bytes,-1.24254e-06,3.81e-07,4,0.009
+gpu,vkCmdPipelineBarrier2,"image 1024 rgba8 undefined->color-attachment (discard), sync2",A,523.8,0.103,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"image 1024 rgba8 undefined->color-attachment (discard), sync2",A,139.37,3.28,1,0.000
+gpu,vkCmdSetEvent/vkCmdWaitEvents,"set, transfer->transfer, sync1",A,144.24,0.133,1,0.000
+cpu_record,vkCmdSetEvent/vkCmdWaitEvents,"set, transfer->transfer, sync1",A,12.27,0.172,1,0.000
+gpu,vkCmdSetDepthWriteEnable,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetDepthWriteEnable,alternate values [trivial dynamic],A,2.02,0.0817,1,0.000
+gpu,vkCmdDrawIndirect,half the target,A,79.4118,768,4,0.017
+gpu,vkCmdDrawIndirect,half the target,draws,37763,395,4,0.017
+cpu_record,vkCmdDrawIndirect,half the target,A,9.50888,0.353,4,0.032
+cpu_record,vkCmdDrawIndirect,half the target,draws,3.67849,0.0786,4,0.032
+gpu,vkCmdDispatch,trivial,A,10.8535,7.25,4,0.443
+gpu,vkCmdDispatch,trivial,groups of 64,3.03003,0.985,4,0.443
+cpu_record,vkCmdDispatch,trivial,A,12.0783,0.132,4,0.021
+cpu_record,vkCmdDispatch,trivial,groups of 64,4.75225e-05,1.68e-05,4,0.021
+gpu,vkCmdSetScissor,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetScissor,alternate values [trivial dynamic],A,4.11,0.0903,1,0.000
+gpu,reorder copies,copy A 4KiB; barrier; copy B 4KiB; barrier,A,2128.39,73.7,1,0.000
+cpu_record,reorder copies,copy A 4KiB; barrier; copy B 4KiB; barrier,A,388,24.1,1,0.000
+gpu,vkCmdSetColorBlendEnableEXT,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetColorBlendEnableEXT,alternate values [trivial dynamic],A,2.68,0.0559,1,0.000
+gpu,vkCmdBlitImage,"rgba32f, linear",A,350151,,2,0.000
+gpu,vkCmdBlitImage,"rgba32f, linear",dst pixels,0.33091,,2,0.000
+cpu_record,vkCmdBlitImage,"rgba32f, linear",A,921.693,,2,0.000
+cpu_record,vkCmdBlitImage,"rgba32f, linear",dst pixels,9.86735e-06,,2,0.000
+gpu,vkCmdDraw,"medium, blend off, depth off",A,14.828,5.4,8,0.560
+gpu,vkCmdDraw,"medium, blend off, depth off",vertices,0.46178,0.0803,8,0.560
+gpu,vkCmdDraw,"medium, blend off, depth off",pixels,0.30219,0.0661,8,0.560
+cpu_record,vkCmdDraw,"medium, blend off, depth off",A,6.13332,1.16,8,0.580
+cpu_record,vkCmdDraw,"medium, blend off, depth off",vertices,4.58808e-05,1.1e-05,8,0.580
+cpu_record,vkCmdDraw,"medium, blend off, depth off",pixels,2.98822e-05,7.58e-06,8,0.580
+gpu,vkCmdBindVertexBuffers,"1 binding, alternate buffers [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindVertexBuffers,"1 binding, alternate buffers [trivial]",A,7.01,0.12,1,0.000
+gpu,vkCmdPipelineBarrier2,image barriers,A,0.109522,0.00632,3,0.037
+gpu,vkCmdPipelineBarrier2,image barriers,image barriers,0.00299376,0.00245,3,0.037
+cpu_record,vkCmdPipelineBarrier2,image barriers,A,12.3414,0.057,3,0.001
+cpu_record,vkCmdPipelineBarrier2,image barriers,image barriers,23.1973,0.0335,3,0.001
+gpu,pair dispatch+barrier,dispatch 1 groups of 64; barrier compute->compute [medium],A,490.79,5.72,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 1 groups of 64; barrier compute->compute [medium],A,43.35,1.08,1,0.000
+gpu,pair clear+draw,"pass(load op clear), no draw [trivial]",A,78273.1,1.07e+03,1,0.000
+cpu_record,pair clear+draw,"pass(load op clear), no draw [trivial]",A,717.23,12,1,0.000
+gpu,vkCmdBindPipeline,"graphics, switch state depth off<->on, +draw(3, 1px) [trivial]",A,94.33,0.0172,1,0.000
+cpu_record,vkCmdBindPipeline,"graphics, switch state depth off<->on, +draw(3, 1px) [trivial]",A,159.95,2.91,1,0.000
+gpu,vkCmdSetEvent/vkCmdWaitEvents,"reset, transfer->transfer, sync1",A,144.2,0.129,1,0.000
+cpu_record,vkCmdSetEvent/vkCmdWaitEvents,"reset, transfer->transfer, sync1",A,9.63,0.155,1,0.000
+gpu,vkCmdBlitImage,"rgba8, linear",A,75646.9,,2,0.000
+gpu,vkCmdBlitImage,"rgba8, linear",dst pixels,0.102036,,2,0.000
+cpu_record,vkCmdBlitImage,"rgba8, linear",A,811.387,,2,0.000
+cpu_record,vkCmdBlitImage,"rgba8, linear",dst pixels,2.73259e-05,,2,0.000
+gpu,vkCmdBeginRendering+End,dontcare/store,A,10.2454,0.0189,4,0.000
+gpu,vkCmdBeginRendering+End,dontcare/store,color attachments,29.8957,0.0104,4,0.000
+cpu_record,vkCmdBeginRendering+End,dontcare/store,A,45.6407,5.69,4,0.062
+cpu_record,vkCmdBeginRendering+End,dontcare/store,color attachments,31.0773,2.69,4,0.062
+gpu,vkCmdBeginRenderPass+End,load/dontcare,A,10.2133,,2,0.000
+gpu,vkCmdBeginRenderPass+End,load/dontcare,color attachments,29.9267,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,load/dontcare,A,55.7833,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,load/dontcare,color attachments,54.7067,,2,0.000
+gpu,vkCmdPipelineBarrier,"memory color-attachment->fragment, sync1",A,0.2,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier,"memory color-attachment->fragment, sync1",A,27.86,0.443,1,0.000
+gpu,vkCmdPipelineBarrier2,"image 4096 rgba8 transfer-dst<->general, sync2",A,0.12,0,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"image 4096 rgba8 transfer-dst<->general, sync2",A,29.14,2.01,1,0.000
+gpu,vkCmdDispatch,medium,A,6.31825,0.104,4,0.008
+gpu,vkCmdDispatch,medium,groups of 64,8.08868,0.0323,4,0.008
+cpu_record,vkCmdDispatch,medium,A,12.0148,0.092,4,0.014
+cpu_record,vkCmdDispatch,medium,groups of 64,5.16613e-05,1.18e-05,4,0.014
+gpu,vkCmdCopyBufferToImage,"rgba8, src device-local",A,126.394,71.7,6,0.570
+gpu,vkCmdCopyBufferToImage,"rgba8, src device-local",bytes,0.032881,0.0122,6,0.570
+cpu_record,vkCmdCopyBufferToImage,"rgba8, src device-local",A,755.849,4.81,6,0.024
+cpu_record,vkCmdCopyBufferToImage,"rgba8, src device-local",bytes,6.8336e-06,2.64e-07,6,0.024
+gpu,reorder copies,copy A 4MiB; copy B 4MiB; barrier,A,340509,6.77e+03,1,0.000
+cpu_record,reorder copies,copy A 4MiB; copy B 4MiB; barrier,A,369.16,6.94,1,0.000
+gpu,reorder copies,copy A 256KiB; copy B 256KiB; barrier,A,22767.7,656,1,0.000
+cpu_record,reorder copies,copy A 256KiB; copy B 256KiB; barrier,A,377.73,6.9,1,0.000
+gpu,vkCmdSetFrontFace,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetFrontFace,alternate values [trivial dynamic],A,2.14,0.15,1,0.000
+gpu,vkCmdBeginRendering+End,clear/store,A,1779.12,1.29e+03,4,0.011
+gpu,vkCmdBeginRendering+End,clear/store,color attachments,77975.6,764,4,0.011
+cpu_record,vkCmdBeginRendering+End,clear/store,A,173.89,41.3,4,0.038
+cpu_record,vkCmdBeginRendering+End,clear/store,color attachments,552.024,22.8,4,0.038
+gpu,vkCmdSetDepthCompareOp,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetDepthCompareOp,alternate values [trivial dynamic],A,1.96,0.0344,1,0.000
+gpu,vkCmdDrawIndexed,"3 vertices, 1px [trivial, blend off, depth off]",A,4.88,0,1,0.000
+cpu_record,vkCmdDrawIndexed,"3 vertices, 1px [trivial, blend off, depth off]",A,6.35,0.0946,1,0.000
+gpu,pair dispatch+barrier,dispatch 16 groups of 64; barrier compute->compute [medium],A,574.47,6.72,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 16 groups of 64; barrier compute->compute [medium],A,44.15,0.937,1,0.000
+gpu,pair barrier+barrier,copy 64B; barrier t->t; barrier color->fragment (two calls),A,871.8,4.27,1,0.000
+cpu_record,pair barrier+barrier,copy 64B; barrier t->t; barrier color->fragment (two calls),A,202.34,13.5,1,0.000
+gpu,vkCmdDrawIndexedIndirect,1px,A,1.58619,0.646,4,0.022
+gpu,vkCmdDrawIndexedIndirect,1px,draws,26.5386,0.323,4,0.022
+cpu_record,vkCmdDrawIndexedIndirect,1px,A,9.21295,0.237,4,0.040
+cpu_record,vkCmdDrawIndexedIndirect,1px,draws,0.015676,0.0076,4,0.040
+gpu,pair barrier+barrier,copy 64B; one barrier with both (merged),A,877.16,6.56,1,0.000
+cpu_record,pair barrier+barrier,copy 64B; one barrier with both (merged),A,213.35,23.1,1,0.000
+gpu,vkCmdPipelineBarrier,"buffer 256B transfer->transfer, sync1",A,0.18,0,1,0.000
+cpu_record,vkCmdPipelineBarrier,"buffer 256B transfer->transfer, sync1",A,28.42,0.546,1,0.000
+gpu,vkCmdBeginRenderPass+End,dontcare/dontcare,A,10.21,,2,0.000
+gpu,vkCmdBeginRenderPass+End,dontcare/dontcare,color attachments,29.92,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,dontcare/dontcare,A,57.4167,,2,0.000
+cpu_record,vkCmdBeginRenderPass+End,dontcare/dontcare,color attachments,53.6033,,2,0.000
+gpu,vkCmdSetEvent2/vkCmdWaitEvents2,"set+wait+reset, transfer->transfer, sync2",A,1011.04,30.5,1,0.000
+cpu_record,vkCmdSetEvent2/vkCmdWaitEvents2,"set+wait+reset, transfer->transfer, sync2",A,54.94,1.23,1,0.000
+gpu,reorder copies,copy A 4KiB; copy B 4KiB; barrier,A,1144.74,19.6,1,0.000
+cpu_record,reorder copies,copy A 4KiB; copy B 4KiB; barrier,A,362.87,9.15,1,0.000
+gpu,vkCmdPipelineBarrier,"buffer 64MiB transfer->transfer, sync1",A,0.18,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier,"buffer 64MiB transfer->transfer, sync1",A,28.16,0.58,1,0.000
+gpu,vkCmdBindPipeline,"compute, switch trivial<->medium, +dispatch(1) [trivial|medium]",A,38.81,0.0129,1,0.000
+cpu_record,vkCmdBindPipeline,"compute, switch trivial<->medium, +dispatch(1) [trivial|medium]",A,26.19,0.331,1,0.000
+gpu,vkCmdBlitImage,"rgba8->rgba16f, linear",A,251282,5.57e+03,1,0.000
+cpu_record,vkCmdBlitImage,"rgba8->rgba16f, linear",A,816.54,18.5,1,0.000
+gpu,vkCmdSetDepthTestEnable,"alternate values, +draw(3, 1px) [trivial dynamic]",A,87.62,0.0172,1,0.000
+cpu_record,vkCmdSetDepthTestEnable,"alternate values, +draw(3, 1px) [trivial dynamic]",A,21.62,0.516,1,0.000
+gpu,vkCmdDrawIndexedIndirect,half the target,A,2437.58,1.58e+03,4,0.035
+gpu,vkCmdDrawIndexedIndirect,half the target,draws,36951.6,780,4,0.035
+cpu_record,vkCmdDrawIndexedIndirect,half the target,A,9.02481,0.304,4,0.026
+cpu_record,vkCmdDrawIndexedIndirect,half the target,draws,3.72314,0.0697,4,0.026
+gpu,vkCmdBindPipeline,"graphics, switch state blend off<->on [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindPipeline,"graphics, switch state blend off<->on [trivial]",A,41.14,1.44,1,0.000
+gpu,reorder copies,copy A 4MiB; barrier; copy B 4MiB; barrier,A,341522,6.93e+03,1,0.000
+cpu_record,reorder copies,copy A 4MiB; barrier; copy B 4MiB; barrier,A,396.96,23.9,1,0.000
+gpu,vkCmdPipelineBarrier,"memory all->all, sync1",A,0.2,0,1,0.000
+cpu_record,vkCmdPipelineBarrier,"memory all->all, sync1",A,40.5,0.284,1,0.000
+gpu,vkCmdDispatchIndirect,64 groups of 64 [trivial],A,148.79,0.043,1,0.000
+cpu_record,vkCmdDispatchIndirect,64 groups of 64 [trivial],A,11.13,0.185,1,0.000
+gpu,vkCmdBindPipeline,"graphics, switch state depth off<->on [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindPipeline,"graphics, switch state depth off<->on [trivial]",A,41.19,1.47,1,0.000
+gpu,vkCmdSetBlendConstants,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetBlendConstants,alternate values [trivial dynamic],A,3.91,0.0645,1,0.000
+gpu,vkCmdPipelineBarrier2,"image 1024 d32 depth-attachment<->shader-read, sync2",A,0.11,0,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"image 1024 d32 depth-attachment<->shader-read, sync2",A,33.11,1.28,1,0.000
+gpu,vkCmdBindPipeline,"graphics, same pipeline again, +draw(3, 1px) [trivial]",A,16.21,0.0129,1,0.000
+cpu_record,vkCmdBindPipeline,"graphics, same pipeline again, +draw(3, 1px) [trivial]",A,36.35,0.641,1,0.000
+gpu,vkCmdClearAttachments,"depth, in pass",A,39741.6,356,1,0.000
+cpu_record,vkCmdClearAttachments,"depth, in pass",A,342.33,5.5,1,0.000
+gpu,vkCmdBindPipeline,"compute, same pipeline again, +dispatch(1) [trivial]",A,14.39,0.0043,1,0.000
+cpu_record,vkCmdBindPipeline,"compute, same pipeline again, +dispatch(1) [trivial]",A,17.37,0.314,1,0.000
+gpu,pair barrier+barrier,copy 256KiB; barrier t->t; barrier color->fragment (two calls),A,11259.7,102,1,0.000
+cpu_record,pair barrier+barrier,copy 256KiB; barrier t->t; barrier color->fragment (two calls),A,198.21,11.4,1,0.000
+gpu,vkCmdPipelineBarrier2,"image 4096 rgba8 transfer-dst<->transfer-src, sync2",A,0.12,0,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"image 4096 rgba8 transfer-dst<->transfer-src, sync2",A,29.25,1.79,1,0.000
+gpu,vkCmdPipelineBarrier2,"buffer 64MiB transfer->transfer, sync2",A,0.18,0.0086,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"buffer 64MiB transfer->transfer, sync2",A,23.42,0.396,1,0.000
+gpu,vkCmdSetDescriptorBufferOffsetsEXT,"offsets only, alternate, +draw(3, 1px) [trivial]",A,16.21,0.0043,1,0.000
+cpu_record,vkCmdSetDescriptorBufferOffsetsEXT,"offsets only, alternate, +draw(3, 1px) [trivial]",A,13.86,6.16,1,0.000
+gpu,vkCmdPipelineBarrier,"execution only all->all, sync1",A,0.02,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier,"execution only all->all, sync1",A,27.38,0.378,1,0.000
+gpu,vkCmdPushConstants,+draw,A,19.8331,0.00365,3,0.000
+gpu,vkCmdPushConstants,+draw,bytes,-9.29168e-05,4.39e-05,3,0.000
+cpu_record,vkCmdPushConstants,+draw,A,22.7761,0.501,3,0.017
+cpu_record,vkCmdPushConstants,+draw,bytes,0.00250646,0.00604,3,0.017
+gpu,vkCmdClearDepthStencilImage,depth d32 1024x1024,A,462.04,0.107,1,0.000
+cpu_record,vkCmdClearDepthStencilImage,depth d32 1024x1024,A,263.06,6.05,1,0.000
+gpu,vkCmdSetViewport,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetViewport,alternate values [trivial dynamic],A,6.27,0.116,1,0.000
+gpu,pair clear+draw,pass(dontcare) + draw [trivial],A,38359.8,1.52e+03,1,0.000
+cpu_record,pair clear+draw,pass(dontcare) + draw [trivial],A,228.72,3.37,1,0.000
+gpu,vkCmdBeginRendering+End,"1 color rgba8 + depth d32 1024, load/store",A,77.24,0.0387,1,0.000
+cpu_record,vkCmdBeginRendering+End,"1 color rgba8 + depth d32 1024, load/store",A,106.27,8.84,1,0.000
+gpu,vkCmdPipelineBarrier,"memory compute->compute (same stage), sync1",A,-0.01,0,1,0.000
+cpu_record,vkCmdPipelineBarrier,"memory compute->compute (same stage), sync1",A,27.44,0.284,1,0.000
+gpu,vkCmdBindPipeline,"graphics, same pipeline again [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindPipeline,"graphics, same pipeline again [trivial]",A,18.22,0.198,1,0.000
+gpu,vkCmdSetCullMode,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetCullMode,alternate values [trivial dynamic],A,1.97,0.159,1,0.000
+gpu,pair barrier+barrier,copy 4KiB; one barrier with both (merged),A,1139.17,81.1,1,0.000
+cpu_record,pair barrier+barrier,copy 4KiB; one barrier with both (merged),A,212.53,26.6,1,0.000
+gpu,vkCmdDispatch,"1 group, alone (the +dispatch baseline) [trivial]",A,14.39,0.0043,1,0.000
+cpu_record,vkCmdDispatch,"1 group, alone (the +dispatch baseline) [trivial]",A,11.98,0.185,1,0.000
+gpu,vkCmdBindDescriptorBuffersEXT+Offsets,bind buffers + set offsets [trivial],A,-0.01,0,1,0.000
+cpu_record,vkCmdBindDescriptorBuffersEXT+Offsets,bind buffers + set offsets [trivial],A,5.87,0.0989,1,0.000
+gpu,vkCmdClearAttachments,"color, in pass",A,49.9325,,2,0.000
+gpu,vkCmdClearAttachments,"color, in pass",pixels,0.0746991,,2,0.000
+cpu_record,vkCmdClearAttachments,"color, in pass",A,381.831,,2,0.000
+cpu_record,vkCmdClearAttachments,"color, in pass",pixels,0.000158433,,2,0.000
+gpu,pair clear+draw,pass(load op clear) + draw [trivial],A,122042,1.65e+03,1,0.000
+cpu_record,pair clear+draw,pass(load op clear) + draw [trivial],A,934.11,15.4,1,0.000
+gpu,reorder copies,copy A 64B; copy B 64B; barrier,A,818.35,9.93,1,0.000
+cpu_record,reorder copies,copy A 64B; copy B 64B; barrier,A,364.77,21.8,1,0.000
+gpu,vkCmdBindIndexBuffer,"uint32, alternate offsets, +draw(3, 1px) [trivial]",A,16.22,0.0043,1,0.000
+cpu_record,vkCmdBindIndexBuffer,"uint32, alternate offsets, +draw(3, 1px) [trivial]",A,8.67,0.168,1,0.000
+gpu,vkCmdDrawIndexed,"98304 vertices, half the target [trivial, blend off, depth off]",A,191865,7.59e+03,1,0.000
+cpu_record,vkCmdDrawIndexed,"98304 vertices, half the target [trivial, blend off, depth off]",A,20.31,0.279,1,0.000
+gpu,pair clear+draw,clear-image + barriers + pass(load) + draw [trivial],A,121145,4.22e+03,1,0.000
+cpu_record,pair clear+draw,clear-image + barriers + pass(load) + draw [trivial],A,1169.46,20.3,1,0.000
+gpu,vkCmdSetStencilReference,"alternate values, +draw(3, 1px) [trivial dynamic]",A,16.22,0.0043,1,0.000
+cpu_record,vkCmdSetStencilReference,"alternate values, +draw(3, 1px) [trivial dynamic]",A,7.61,0.138,1,0.000
+gpu,vkCmdBeginRendering+End,"only depth d32 1024, clear/store",A,885.89,12,1,0.000
+cpu_record,vkCmdBeginRendering+End,"only depth d32 1024, clear/store",A,334.59,16.2,1,0.000
+gpu,vkCmdPipelineBarrier2,"execution only all->all, sync2",A,0.03,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"execution only all->all, sync2",A,23.77,0.314,1,0.000
+gpu,pair dispatch+barrier,dispatch 64 groups of 64; barrier compute->compute [medium],A,1159.55,4.64,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 64 groups of 64; barrier compute->compute [medium],A,44.08,0.585,1,0.000
+gpu,vkCmdBindPipeline,"compute, switch trivial<->medium [trivial|medium]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindPipeline,"compute, switch trivial<->medium [trivial|medium]",A,5.55,0.129,1,0.000
+gpu,vkCmdSetColorBlendEnableEXT,"alternate values, +draw(3, 1px) [trivial dynamic]",A,89.48,0.0301,1,0.000
+cpu_record,vkCmdSetColorBlendEnableEXT,"alternate values, +draw(3, 1px) [trivial dynamic]",A,70.39,1.87,1,0.000
+gpu,vkCmdPipelineBarrier2,"memory compute->indirect+vertex-input, sync2",A,0,0,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"memory compute->indirect+vertex-input, sync2",A,23.56,0.185,1,0.000
+gpu,vkCmdSetColorWriteMaskEXT,"alternate values, +draw(3, 1px) [trivial dynamic]",A,88.47,0.0215,1,0.000
+cpu_record,vkCmdSetColorWriteMaskEXT,"alternate values, +draw(3, 1px) [trivial dynamic]",A,88.7,0.907,1,0.000
+gpu,vkCmdPipelineBarrier2,"memory color-attachment->fragment, sync2",A,0.2,0,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"memory color-attachment->fragment, sync2",A,24.29,0.451,1,0.000
+gpu,vkCmdBindPipeline,"graphics, switch state blend off<->on, +draw(3, 1px) [trivial]",A,130.48,0.0301,1,0.000
+cpu_record,vkCmdBindPipeline,"graphics, switch state blend off<->on, +draw(3, 1px) [trivial]",A,172,3.08,1,0.000
+gpu,vkCmdBeginRendering+End,"1 color rgba8 + depth, clear/store, +draw(3, half the target)",A,123470,2.25e+03,1,0.000
+cpu_record,vkCmdBeginRendering+End,"1 color rgba8 + depth, clear/store, +draw(3, half the target)",A,1206.43,28.4,1,0.000
+gpu,vkCmdPushDescriptorSetKHR,"1 UBO, alternate offsets, +draw(3, 1px) [trivial]",A,16.22,0.0043,1,0.000
+cpu_record,vkCmdPushDescriptorSetKHR,"1 UBO, alternate offsets, +draw(3, 1px) [trivial]",A,21.14,0.533,1,0.000
+gpu,pair clear+draw,pass(load) + vkCmdClearAttachments + draw [trivial],A,121260,2.15e+03,1,0.000
+cpu_record,pair clear+draw,pass(load) + vkCmdClearAttachments + draw [trivial],A,936.32,15.7,1,0.000
+gpu,vkCmdSetDepthWriteEnable,"alternate values, +draw(3, 1px) [trivial dynamic]",A,16.22,0.0086,1,0.000
+cpu_record,vkCmdSetDepthWriteEnable,"alternate values, +draw(3, 1px) [trivial dynamic]",A,21.46,0.275,1,0.000
+gpu,vkCmdPipelineBarrier,"buffer 64MiB transfer->compute, sync1",A,0.2,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier,"buffer 64MiB transfer->compute, sync1",A,28.68,0.43,1,0.000
+gpu,vkCmdPushDescriptorSetKHR,"1 UBO, alternate offsets [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdPushDescriptorSetKHR,"1 UBO, alternate offsets [trivial]",A,11.44,0.318,1,0.000
+gpu,vkCmdPipelineBarrier2,"memory transfer->transfer (same stage), sync2",A,0.18,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"memory transfer->transfer (same stage), sync2",A,24.23,0.456,1,0.000
+gpu,vkCmdBlitImage,"rgba16f, linear",A,170924,,2,0.000
+gpu,vkCmdBlitImage,"rgba16f, linear",dst pixels,0.169748,,2,0.000
+cpu_record,vkCmdBlitImage,"rgba16f, linear",A,822,,2,0.000
+cpu_record,vkCmdBlitImage,"rgba16f, linear",dst pixels,8.41904e-05,,2,0.000
+gpu,pair barrier+barrier,copy 4MiB; barrier t->t; barrier color->fragment (two calls),A,172987,6.71e+03,1,0.000
+cpu_record,pair barrier+barrier,copy 4MiB; barrier t->t; barrier color->fragment (two calls),A,189.85,14.1,1,0.000
+gpu,vkCmdBindIndexBuffer,"uint32, alternate offsets [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindIndexBuffer,"uint32, alternate offsets [trivial]",A,2.68,0.0344,1,0.000
+gpu,vkCmdSetDescriptorBufferOffsetsEXT,"offsets only, alternate [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdSetDescriptorBufferOffsetsEXT,"offsets only, alternate [trivial]",A,4.46,0.0946,1,0.000
+gpu,pair dispatch+barrier,dispatch 1024 groups of 64; barrier compute->compute [medium],A,11010.9,31.8,1,0.000
+cpu_record,pair dispatch+barrier,dispatch 1024 groups of 64; barrier compute->compute [medium],A,44.05,0.525,1,0.000
+gpu,vkCmdPipelineBarrier,"memory transfer->fragment, sync1",A,0.19,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier,"memory transfer->fragment, sync1",A,28.01,0.499,1,0.000
+gpu,vkCmdSetEvent/vkCmdWaitEvents,"set+wait+reset, transfer->transfer, sync1",A,1013.96,8.73,1,0.000
+cpu_record,vkCmdSetEvent/vkCmdWaitEvents,"set+wait+reset, transfer->transfer, sync1",A,86.11,1.49,1,0.000
+gpu,vkCmdDraw,"3 vertices, 1px, alone (the +draw baseline) [trivial dynamic]",A,16.22,0.0043,1,0.000
+cpu_record,vkCmdDraw,"3 vertices, 1px, alone (the +draw baseline) [trivial dynamic]",A,6.23,0.146,1,0.000
+gpu,pair barrier+barrier,idle: barrier t->t; barrier color->fragment (two calls),A,0.21,0.0043,1,0.000
+cpu_record,pair barrier+barrier,idle: barrier t->t; barrier color->fragment (two calls),A,47.24,0.675,1,0.000
+gpu,vkCmdSetBlendConstants,"alternate values, +draw(3, 1px) [trivial dynamic]",A,87.97,0.0172,1,0.000
+cpu_record,vkCmdSetBlendConstants,"alternate values, +draw(3, 1px) [trivial dynamic]",A,16.33,0.31,1,0.000
+gpu,pair barrier+copy,copy 64B; barrier transfer->transfer,A,792.09,14.8,1,0.000
+cpu_record,pair barrier+copy,copy 64B; barrier transfer->transfer,A,187.77,10.6,1,0.000
+gpu,vkCmdPipelineBarrier2,"buffer 256B transfer->transfer, sync2",A,0.18,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"buffer 256B transfer->transfer, sync2",A,23.44,0.43,1,0.000
+gpu,vkCmdPipelineBarrier2,"memory compute->compute (same stage), sync2",A,-0.01,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"memory compute->compute (same stage), sync2",A,23.27,0.602,1,0.000
+gpu,reorder copies,copy A 256KiB; barrier; copy B 256KiB; barrier,A,22696.7,458,1,0.000
+cpu_record,reorder copies,copy A 256KiB; barrier; copy B 256KiB; barrier,A,406.77,25.7,1,0.000
+gpu,vkCmdBindDescriptorBuffersEXT+Offsets,"bind buffers + set offsets, +draw(3, 1px) [trivial]",A,16.22,0.0086,1,0.000
+cpu_record,vkCmdBindDescriptorBuffersEXT+Offsets,"bind buffers + set offsets, +draw(3, 1px) [trivial]",A,15.16,0.232,1,0.000
+gpu,vkCmdSetEvent/vkCmdWaitEvents,"set+wait, transfer->transfer, sync1",A,1044.39,16.3,1,0.000
+cpu_record,vkCmdSetEvent/vkCmdWaitEvents,"set+wait, transfer->transfer, sync1",A,77.32,1.05,1,0.000
+gpu,vkCmdSetDepthBias,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetDepthBias,alternate values [trivial dynamic],A,3.1,0.0559,1,0.000
+gpu,vkCmdPipelineBarrier,"memory transfer->transfer (same stage), sync1",A,0.18,0,1,0.000
+cpu_record,vkCmdPipelineBarrier,"memory transfer->transfer (same stage), sync1",A,27.87,0.305,1,0.000
+gpu,vkCmdBindDescriptorSets,"1 set, one dynamic UBO offset, alternate offsets, +draw(3, 1px) [trivial]",A,23.45,0.0086,1,0.000
+cpu_record,vkCmdBindDescriptorSets,"1 set, one dynamic UBO offset, alternate offsets, +draw(3, 1px) [trivial]",A,18.86,0.825,1,0.000
+gpu,vkCmdPipelineBarrier2,"buffer 64MiB transfer->compute, sync2",A,0.19,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"buffer 64MiB transfer->compute, sync2",A,23.57,0.305,1,0.000
+gpu,pair barrier+copy,copy 4MiB; barrier transfer->transfer,A,172574,3.1e+03,1,0.000
+cpu_record,pair barrier+copy,copy 4MiB; barrier transfer->transfer,A,188.88,11.1,1,0.000
+gpu,pair barrier+barrier,copy 4MiB; one barrier with both (merged),A,174629,2.7e+03,1,0.000
+cpu_record,pair barrier+barrier,copy 4MiB; one barrier with both (merged),A,202.46,21.2,1,0.000
+gpu,vkCmdSetStencilReference,alternate values [trivial dynamic],A,-0.01,0,1,0.000
+cpu_record,vkCmdSetStencilReference,alternate values [trivial dynamic],A,2.16,0.198,1,0.000
+gpu,pair barrier+barrier,idle: one barrier with both (merged),A,0.2,0,1,0.000
+cpu_record,pair barrier+barrier,idle: one barrier with both (merged),A,30.22,0.168,1,0.000
+gpu,reorder copies,copy A 64B; barrier; copy B 64B; barrier,A,1576.79,8.2,1,0.000
+cpu_record,reorder copies,copy A 64B; barrier; copy B 64B; barrier,A,379.84,27.2,1,0.000
+gpu,pair barrier+barrier,copy 4KiB; barrier t->t; barrier color->fragment (two calls),A,1200.23,40.2,1,0.000
+cpu_record,pair barrier+barrier,copy 4KiB; barrier t->t; barrier color->fragment (two calls),A,195.97,13.8,1,0.000
+gpu,vkCmdBeginRendering+End,"1 color rgba8 + depth d32 1024, clear/store",A,79589.5,921,1,0.000
+cpu_record,vkCmdBeginRendering+End,"1 color rgba8 + depth d32 1024, clear/store",A,931.99,12.6,1,0.000
+gpu,vkCmdSetScissor,"alternate values, +draw(3, 1px) [trivial dynamic]",A,87.8,0.0215,1,0.000
+cpu_record,vkCmdSetScissor,"alternate values, +draw(3, 1px) [trivial dynamic]",A,19.55,0.473,1,0.000
+gpu,vkCmdBindDescriptorSets,"compute, 1 set, alternate [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindDescriptorSets,"compute, 1 set, alternate [trivial]",A,7,0.0946,1,0.000
+gpu,vkCmdSetViewport,"alternate values, +draw(3, 1px) [trivial dynamic]",A,90.37,0.0172,1,0.000
+cpu_record,vkCmdSetViewport,"alternate values, +draw(3, 1px) [trivial dynamic]",A,35.72,1.31,1,0.000
+gpu,vkCmdBindPipeline,"compute, same pipeline again [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindPipeline,"compute, same pipeline again [trivial]",A,2.77,0.181,1,0.000
+gpu,vkCmdPipelineBarrier,"image 1024 rgba8 color-attachment<->shader-read, sync1",A,0.11,0.0043,1,0.000
+cpu_record,vkCmdPipelineBarrier,"image 1024 rgba8 color-attachment<->shader-read, sync1",A,44.46,0.666,1,0.000
+gpu,vkCmdSetEvent2/vkCmdWaitEvents2,"set, transfer->transfer, sync2",A,144.24,0.0989,1,0.000
+cpu_record,vkCmdSetEvent2/vkCmdWaitEvents2,"set, transfer->transfer, sync2",A,11.35,0.279,1,0.000
+gpu,vkCmdBeginRendering+End,"1 color rgba8 + depth, dontcare/store, +draw(3, half the target)",A,36553.5,1.12e+03,1,0.000
+cpu_record,vkCmdBeginRendering+End,"1 color rgba8 + depth, dontcare/store, +draw(3, half the target)",A,229.17,2.79,1,0.000
+gpu,vkCmdBindPipeline,"graphics, switch shaders trivial<->medium, +draw(3, 1px) [trivial|medium]",A,128.91,0.0344,1,0.000
+cpu_record,vkCmdBindPipeline,"graphics, switch shaders trivial<->medium, +draw(3, 1px) [trivial|medium]",A,155.57,2.09,1,0.000
+gpu,vkCmdBindPipeline,"graphics, switch shaders trivial<->medium [trivial|medium]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindPipeline,"graphics, switch shaders trivial<->medium [trivial|medium]",A,41.42,1.06,1,0.000
+gpu,vkCmdBindDescriptorSets,"1 set, one dynamic UBO offset, alternate offsets [trivial]",A,-0.01,0,1,0.000
+cpu_record,vkCmdBindDescriptorSets,"1 set, one dynamic UBO offset, alternate offsets [trivial]",A,7.71,0.8,1,0.000
+gpu,vkCmdPipelineBarrier2,"memory all->all, sync2",A,0.2,0,1,0.000
+cpu_record,vkCmdPipelineBarrier2,"memory all->all, sync2",A,36.07,0.563,1,0.000
+gpu,vkCmdSetCullMode,"alternate values, +draw(3, 1px) [trivial dynamic]",A,87.61,0.0172,1,0.000
+cpu_record,vkCmdSetCullMode,"alternate values, +draw(3, 1px) [trivial dynamic]",A,20.51,0.469,1,0.000
+gpu,vkCmdPipelineBarrier,"memory compute->indirect+vertex-input, sync1",A,0,0,1,0.000
+cpu_record,vkCmdPipelineBarrier,"memory compute->indirect+vertex-input, sync1",A,27.42,0.365,1,0.000
+gpu,vkCmdBeginRendering+End,"1 color rgba8 + depth, load/store, +draw(3, half the target)",A,37318.2,1.43e+03,1,0.000
+cpu_record,vkCmdBeginRendering+End,"1 color rgba8 + depth, load/store, +draw(3, half the target)",A,235.36,4,1,0.000
+gpu,vkCmdSetFrontFace,"alternate values, +draw(3, 1px) [trivial dynamic]",A,87.62,0.0172,1,0.000
+cpu_record,vkCmdSetFrontFace,"alternate values, +draw(3, 1px) [trivial dynamic]",A,20.54,0.77,1,0.000
+cpu,vkQueueSubmit,empty,A,2569.14,83.2,7,0.063
+cpu,vkQueueSubmit,empty,command buffers,368.725,11.1,7,0.063
+cpu,vkQueueSubmit,fill64,A,2709.47,86.8,7,0.059
+cpu,vkQueueSubmit,fill64,command buffers,365.701,11.2,7,0.059
+cpu,vkQueueSubmit2,empty,A,2516.55,86.5,7,0.060
+cpu,vkQueueSubmit2,empty,command buffers,366.424,11.6,7,0.060
+cpu,vkQueueSubmit2,fill64,A,2703.82,91.5,7,0.061
+cpu,vkQueueSubmit2,fill64,command buffers,364.722,11.9,7,0.061
+cpu,vkQueueSubmit2,"1 command buffer empty, timeline signal",A,3203.44,41.2,1,0.000
+cpu,vkWaitForFences,signaled fence,A,392.15,12.4,1,0.000
+cpu,vkGetFenceStatus,signaled fence,A,366.9,11.7,1,0.000
+cpu,vkResetFences,unsignaled fence,A,332.91,4.58,1,0.000
+cpu,vkGetSemaphoreCounterValue,timeline,A,363.23,5.12,1,0.000
+cpu,vkWaitSemaphores,value reached,A,412.41,9.67,1,0.000
+cpu,vkSignalSemaphore,host signal,A,546.23,7.23,1,0.000
+cpu,vkWaitForFences,submit+wait round trip,A,21588.8,1.72e+03,1,0.000
+cpu,vkWaitSemaphores,submit+wait round trip,A,22768.2,1.31e+03,1,0.000
+cpu,vkQueueWaitIdle,submit+wait round trip,A,21858.2,1.76e+03,1,0.000

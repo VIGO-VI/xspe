@@ -10,6 +10,7 @@ xcc [-t TARGET] --bitcode FILE.c...   the bitcode, a word a line (below)
 xcc [-t TARGET] --lisp -o OUT FILE.c...   the same as a Lisp file for tests
 xcc [-t TARGET] --exe OUT FILE.c...   a program the kit of XSPE_MACHINE=cbc runs
 xcc --targets                    the targets it knows
+xcc [-t TARGET] -c|-E [-o OUT] [-MD] FILE.c...   a C compiler's command line (below)
 ```
 
 `-D NAME[=VALUE]` and `-I DIR` are a C compiler's. Several files are one
@@ -364,6 +365,167 @@ it compile the same files again: the second image is the first one's bytes,
 the bootstrap's fixed point (a compiler right about its own C gives the
 same words whichever compiler built it). `-DXSPE_TOOLS_CC=xcc` builds a
 tree's own xcc and ctil this way ([docs/run.md](../../docs/run.md#the-tools-compiler)).
+
+## The cc command line
+
+The aim: xcc is the C compiler of a kit's build, so that a user needs no
+toolchain to make a kit. The maintainer chose a `cc` driver in xcc (`-c`,
+`-o`, the link) that runs cbcaot, and a linker that xspe owns. This section
+is the design; "What is there" says what xcc does now.
+
+### What the build asks of a C compiler
+
+Each flag, and where it comes from. CMake's Ninja generator and
+`tools/gui/build.c` (the kit built without the cmake binary, `CC` else
+`cc` on the PATH) give the same compile line, but CMake adds `-MT`:
+
+```
+cc -D... -I... <the configuration's flags> -std=gnu99 <the target's options> <the file's options>
+   -MD [-MT OBJ] -MF DEP -o OBJ -c SRC
+cc <the configuration's flags> <the link's options> OBJ... -o OUT <the libraries>
+```
+
+| Flag | From |
+| --- | --- |
+| `-D NAME[=VALUE]`, `-I DIR` | each target's definitions and include directories; the kit's in `cmake/kit.cmake` (`CTIL_PREFIX`, `CTIL_ENV_PREFIX="KIT_"`, `CTIL_AUDIO_HOST=...`, the resolutes' directories, `<build>/gen`) |
+| `-O2 -g -DNDEBUG`, `-O3 -DNDEBUG`, `-g`, `-Os -DNDEBUG` | `CMAKE_C_FLAGS_<CONFIG>`: RelWithDebInfo (the GUI's default), Release, Debug, MinSizeRel (`build.c`, `configure`) |
+| `-std=gnu99`, `-std=c99` | `CMAKE_C_STANDARD 99` (`CMakeLists.txt`), with the extensions (the default) or without (xcc's own target) ([CMAKE45]) |
+| `-march=native -mtune=native` | `XSPE_NATIVE_CFLAGS`, `add_compile_options` for every target (`CMakeLists.txt`), and `check_c_compiler_flag` on them at configure |
+| `-ffp-contract=off` | every target (`CMakeLists.txt`) |
+| `-O2 -Wall -Wextra` | the kit (`cmake/kit.cmake`); `-Wall -Wextra -Wno-unused-parameter` for ctil and xcc |
+| `-m32 -march=X`, `-DCTIL_MEM_WINDOW=...` | `XSPE_HOST_C_FLAGS` of an i386 host (`cmake/i386host.cmake`) |
+| `-Wno-unused-variable`, `-label`, `-parameter`, `-function`, `-but-set-variable` | kit.c and the C that ctil writes (`cmake/kit.cmake`, `tools/ctil/CMakeLists.txt`) |
+| `-include runtime.h` | cbcaot's runtime (`tools/cbcaot/CMakeLists.txt`) |
+| `-fno-objc-arc` | the Metal resolute's `.m` files |
+| `-MD -MT OBJ -MF DEP` | CMake's depfile flags for a GNU compiler ([CMAKE45]); `build.c` gives `-MD -MF DEP` |
+| `-c`, `-o` | each compile |
+| `--version` | `build.c` (`compiler_id`), for the compiler's name |
+| `-lm`, `-pthread` | the kit, ctil, cbcaot (`Threads::Threads`) |
+| `-ldl`, the Vulkan loader, SDL 3, FFmpeg | the kit, by the hosts chosen (`cmake/kit.cmake`) |
+| `-landroid -llog`; `-framework Metal ...`; `-ld3d12 -ldxgi -ldxguid -lws2_32 -liphlpapi -luser32` | the kit on Android, Apple and Windows |
+| `-m32` (link), `-Wl,--stack,8388608` | `XSPE_HOST_LINK_FLAGS`; ctil with MinGW |
+
+CMake also identifies the compiler before the build: it compiles
+`CMakeCCompilerId.c`, which knows GNU by `__GNUC__` and Clang by
+`__clang__`, and reads `INFO:compiler[...]` from what it made
+([CMAKE45]). xcc defines neither, so CMake would not know it, and gives it
+no depfile flags and no `-std=`.
+
+### From a C file to a native object
+
+| Host | Object | Now | Not there |
+| --- | --- | --- | --- |
+| x86-64 | ELF | `xcc --native --exe`, then cbcaot (the cbcx86 pair, `src/rec/elfout.lisp`): an ELF64 relocatable object, for the whole program | N1 |
+| x86-64 | PE/COFF (Windows) | none | N2, N4 |
+| x86-64 | Mach-O (macOS on Intel) | none | N2, N5 |
+| arm64 | ELF (Linux, Android) | none | N2, N3, N6 |
+| arm64 | Mach-O (macOS, iOS) | none | N2, N3, N5 |
+| arm64 | PE/COFF (Windows on Arm) | none | N2, N3, N4 |
+
+xcc lowers a whole program at once (a name with external linkage stands for
+its definition in another file), and cbcaot translates that program's
+image. So an object of `xcc -c` holds the unit's C after the preprocessor,
+and the link lowers all of them as one program, then runs cbcaot. A unit
+lowered alone, with relocations of the bitcode, is another design; it is
+not needed for the kit, whose C is one file (kit.c).
+
+### The linker
+
+What it must do for a kit on Linux and x86-64, the first host:
+
+- Read cbcaot's objects: `.text`, `.data`, `.bss`, a symbol table, and the
+  relocations `R_X86_64_64`, `R_X86_64_PC32` and `R_X86_64_PLT32`
+  (`src/rec/elfout.lisp`, [ELF], [X86PSABI]).
+- Write an executable that the system's dynamic loader runs: the loadable
+  segments, the interpreter's path, a dynamic section that names the
+  libraries (the C library, `libm`, the Vulkan loader, SDL 3 ...), the
+  dynamic symbols of each host function the program calls, their
+  relocations in a table of addresses, and a call through that table for
+  each `R_X86_64_PLT32` to a name no object defines.
+- The start code, which enters the C library's start with `main`.
+
+A kit's C asks for no host thread-local object ("Calls of the host"); the
+resolutes and the runtime do (`__thread` in `unix.c` and `runtime.c`), but
+through xcc their thread-local objects are the image's own (R1). So when
+every part comes through xcc the executable needs no TLS segment, no
+archives, no debug sections (C4), no linker scripts and no C++.
+
+The smallest form: xcc's link already has the whole program, and its host
+table names each host function it calls. So the link can be one step
+after cbcaot that writes the executable from the one object, with the host
+table as its dynamic imports. A linker of many objects is needed only while
+the resolutes and the runtime come from another compiler (R1, R2).
+
+### What a kit needs at run time
+
+| Host | C library and loader | Start | Not there |
+| --- | --- | --- | --- |
+| Linux, glibc | `libc.so.6`, `libm.so.6`, the loader `ld-linux-x86-64.so.2` *(unverified)* | the C library's `__libc_start_main` *(unverified)* | R3, L1 |
+| Linux, musl | a static C library is possible *(unverified)*, but the Vulkan loader needs the dynamic loader | the same | R3, L1 |
+| FreeBSD | `libc.so.7`, `libthr` *(unverified)* | its own crt *(unverified)* | R3, L1 |
+| macOS, iOS | `libSystem` through dyld *(unverified)* | `LC_MAIN` *(unverified)* | N5, R3, L2 |
+| Windows | `kernel32.dll` and a C runtime DLL *(unverified)* | an entry of the PE ([PECOFF]) | N4, R3, L3 |
+| Android | bionic and `linker64` *(unverified)*; an app's kit is a shared library (`cmake/kit.cmake`) | the activity's glue (`android/app.c`) | N3, R3, L4 |
+
+On every host the kit also needs `cbcaot_lib` (cbcaot's runtime, which
+maps the image and runs the blocks that have no plan) and the resolutes.
+xcc's own library (`tools/xcc/libc`) is for the C bitcode's machine; a
+kit's C calls the host's C library by name (`--native`).
+
+### Not there yet
+
+| Name | What | Size, estimated |
+| --- | --- | --- |
+| C1 | the cc command line: done in part (below) | |
+| C2 | warnings (`-Wall`, `-Wextra`): xcc gives errors only | large; or refuse them always |
+| C3 | the host system's macros (`__unix__`, `__linux__`, `__APPLE__`, `_WIN32`), which tests give by `-D` now | 30 lines |
+| C4 | debug information (`-g`): DWARF line tables from cbcaot's blocks | 800 lines of Lisp |
+| C5 | CMake's identification: a compiler module for xcc, or the macros of a compiler CMake knows | 50 lines of CMake |
+| C6 | `-pthread`, `-include`, `-isystem`, `-M`, `-MP` | 100 lines |
+| N1 | the link in xcc: the objects lowered as one program, then cbcaot | 150 lines of C |
+| N2 | cbcaot on hosts other than x86-64 with the unix resolute | depends on N3 to N6 |
+| N3 | a cbc to AArch64 pair (AArch64 is a host already: `src/rec/emita64.lisp`, `ppca64`), and the AAPCS64 calls of the host | 1000 lines of Lisp |
+| N4 | a COFF object writer, and the Windows x64 calls of the host | 600 lines of Lisp |
+| N5 | a Mach-O object writer | 600 lines of Lisp |
+| N6 | the AArch64 relocations of the ELF writer ([AAELF64]) | 150 lines of Lisp |
+| L1 | the ELF executable writer (above) | 800 lines of Lisp |
+| L2, L3, L4 | the same for Mach-O, PE and an Android shared library | 800 lines each |
+| R1 | the resolutes by xcc: the host's headers with its layouts (`pthread`, `mman`, `signal`, Vulkan, X11, ALSA ...), `__thread`, and inline assembly (`cmpxchg16b`, `monitorx` in `unix.c`, the thunk of `runtime.c`) | the largest: thousands of lines, or the hosts described in `src/hostisa` |
+| R2 | `cbcaot_lib`'s C by xcc (C that ctil writes, as ctil's own C is now) | small, after R1 |
+| R3 | the start code of each host | 50 lines each |
+
+### What is there
+
+`-c` and `-E`, with `-o`, `-D`, `-U`, `-I`, `-std=`, `-MD`, `-MMD`, `-MF`,
+`-MT` and `--version`:
+
+- `xcc -c FILE.c [-o OUT]` preprocesses and parses the file, and writes its
+  object (`FILE.o` without `-o`). `xcc -E` writes the same text to stdout
+  or `-o`. `-o` with two files is refused, as gcc refuses it ([GCC16]).
+- The object is C: the line `#pragma xcc object 1 TARGET [native]`, then
+  the unit's tokens, with line markers. The tokens of a built-in header are
+  between `#pragma xcc builtin on` and `off`, which mark them again as
+  built in when xcc reads the object (in an object only); the built-in text
+  every unit has is left out.
+- `--tree`, `--bitcode`, `--lisp` and `--exe` take objects among the files:
+  an object's target and `--native` must be the run's, and no `-D` or `-U`
+  applies to it (it has no macros left). `xcc_ccline` checks that the
+  objects of xcc's own C give the image of the files, byte for byte.
+- `-std=c99`, `c11`, `c17`, `c18`, `c23` and their `gnu` forms set
+  `__STDC_VERSION__`; xcc still reads C23 (a newer keyword is a name where
+  the program declares it). `-U` and `-D` act in their order.
+- `-MD` (and `-MMD`: xcc's headers are built in) writes each file the unit
+  read from the disk, its includes and `#embed`s, with gcc's names for the
+  file and the target ([GCC16]).
+- Taken, because they change nothing that xcc makes: `-O`, `-O0` to `-O3`,
+  `-Os` (xcc has one level), `-w`, `-Werror`, `-Wno-...` (xcc gives no
+  warnings) and `-ffp-contract=off` (xcc never contracts).
+- Refused by name, with the reason, each flag above that xcc cannot do yet:
+  `-g`, `-Wall`, `-Wextra`, `-march=`, `-mtune=`, `-m...`, `-f...`,
+  `-pthread`, `-l`, `-L`, `-Wl,`, `-S`, `-include`, ... (`cc_refused` in
+  `main.c`), and the inputs that are not C (`.s`, `.a`, `.so`, `.m`, a
+  native `.o`). A file with no `-c`, `-E` or other output is a link: it is
+  refused, naming what is missing (N1, L1).
 
 ## Not done
 

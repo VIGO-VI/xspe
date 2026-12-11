@@ -224,6 +224,9 @@ struct cf_unit {
 	 * group (0 none, ~0 an invocation that cannot be mapped back) */
 	uint32_t *tk_o0, *tk_o1, *tk_grp;
 	int synfile;
+	/* the files read from the disk, the main file first: what -MD names */
+	char **dep;
+	int ndep;
 };
 int cf_tspan(const struct cf_unit *u, uint32_t t0, uint32_t t1,
     uint32_t *from, uint32_t *to);
@@ -246,6 +249,9 @@ extern const char *const *cf_pp_incdirs;
 /* #define lines read after the target's macros and before the main file
  * (-D), as the file "<command line>"; NULL: none */
 extern const char *cf_pp_defines;
+/* 1: the main file is an object of xcc -c or -E, whose "#pragma xcc builtin
+ * on" and "off" mark the tokens of a built-in header (main.c) */
+extern int cf_pp_object;
 
 /* cf_parse.c: the parser and the type checker */
 int cf_parse(struct cf_unit *u);

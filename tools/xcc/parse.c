@@ -3162,6 +3162,9 @@ cf_unit_free(struct cf_unit *u)
 	}
 	free(u->ftext);
 	free(u->fname);
+	for (k = 0; k < u->ndep; k++)
+		free(u->dep[k]);
+	free(u->dep);
 	free(t->kind); free(t->fl); free(t->file); free(t->off); free(t->len);
 	free(t->line); free(t->col); free(t->sym);
 	free(u->tk_o0); free(u->tk_o1); free(u->tk_grp);

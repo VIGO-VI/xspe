@@ -3760,6 +3760,22 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   - Of the alternatives in a regular expression, CMake takes the first that
     matches, not the longest, as cmake/mtldevice.cmake's
     `(\([^)]*\)|[^ ]+)` shows.
+- **[CMAKE45]** Kitware. CMake 4.5.1, its modules as installed on Linux
+  (/usr/share/cmake/Modules), read 2026-12-11: `Compiler/GNU.cmake` sets the
+  depfile flags of a GNU compiler, `-MD -MT <DEP_TARGET> -MF <DEP_FILE>`,
+  and `-std=c99` and `-std=gnu99` for `C_STANDARD 99` without and with the
+  extensions; `CMakeCCompilerId.c.in` identifies the compiler by its
+  predefined macros (`__GNUC__` for GNU, `__clang__` ...) and writes
+  `INFO:compiler[ID]` into the file it compiles. The cc command line that
+  the kit's build gives (tools/xcc/README.md, "The cc command line").
+- **[GCC16]** Free Software Foundation. GCC 16.2.1 (20261122), the gcc(1)
+  of the CachyOS packages, run on 2026-12-11 for what it does, not read:
+  `-MD` writes the dependencies to `-o`'s file with `.d` for its extension
+  (the input's name, without its directory, when there is no `-o`); `-MF`
+  names the file; each `-MT` is a target, as given, joined by a space;
+  `-MMD` leaves out the system headers; `-c`, `-S` or `-E` with `-o` and
+  two files is a fatal error. tools/xcc/main.c ("The cc command line") does
+  the same.
   - In MATCHALL and REPLACE, `^` matches again at the start of each search.
   - tools/gui/tests/regex.txt is cmake's output for 965 such cases.
   - tools/gui/tests/options/{nx,ps3,n64}.lh are `cmake -LH`'s cache entries

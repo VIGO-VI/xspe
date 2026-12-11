@@ -260,6 +260,11 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # signature refused by name, no host without --native
     add_test(NAME xcc_hostcall
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR} -P ${cc_t}/hostcall.cmake)
+    # the cc command line (tools/xcc/README.md, "The cc command line"): -c objects read as one program give the
+    # files' words, -E, -std=, -U, -MD, and each flag that xcc does not take yet refused by name
+    add_test(NAME xcc_ccline
+        COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
+            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_ccline -P ${cc_t}/ccline.cmake)
     add_test(NAME xcc_bss_size
         COMMAND ${CMAKE_COMMAND} -DIMAGE=${CMAKE_CURRENT_BINARY_DIR}/xcc_bss.bin -DMAX=65536 -P ${cc_t}/imagesize.cmake)
     xcc_program(math math.c libc/math.c libc/stdlib.c libc/string.c libc/ctype.c)

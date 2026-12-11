@@ -90,6 +90,9 @@ static struct {
 		char *name;
 	} *lm;
 	uint32_t nlm;
+	/* in an object (cf_pp_object): between "#pragma xcc builtin on" and
+	 * "off", each token out is marked as one of a built-in header */
+	int mark;
 } PP;
 
 static uint32_t s_define, s_undef, s_include, s_if, s_ifdef, s_ifndef,
@@ -220,6 +223,16 @@ add_file(const char *name, char *text)
 	u->ftext[u->nfiles] = text;
 	u->fname[u->nfiles] = xstrdup(name);
 	return u->nfiles++;
+}
+
+/* a file read from the disk, for -MD (cc.h, deps) */
+static void
+add_dep(const char *path)
+{
+	struct cf_unit *u = PP.u;
+
+	u->dep = xrealloc(u->dep, (size_t)(u->ndep + 1) * sizeof *u->dep);
+	u->dep[u->ndep++] = xstrdup(path);
 }
 
 /* ---- the raw lexer ---- */
@@ -1721,6 +1734,7 @@ static void process(struct reader *r, struct ptbuf *out);
 const char *cf_pp_tail;
 const char *const *cf_pp_incdirs;
 const char *cf_pp_defines;
+int cf_pp_object;
 
 static void
 include_text(struct reader *r, const char *name, const char *text,
@@ -1829,6 +1843,7 @@ do_include(struct reader *r, struct ptok *t, uint32_t n, struct ptok *at,
 			pp_error(at, "#include \"%s\": cannot read it", name);
 			return;
 		}
+		add_dep(path);
 		include_text(r, path, text, 0, out);
 		free(text);
 	}
@@ -1963,6 +1978,7 @@ do_embed(struct ptok *t, uint32_t n, struct ptok *at, struct ptbuf *out)
 		pp_error(at, "#embed \"%s\": cannot read it", name);
 		return;
 	}
+	add_dep(path);
 	if (lim >= 0 && (uint64_t)lim < len)
 		len = (size_t)lim;
 	if (len > EMBED_MAX) {
@@ -2096,6 +2112,35 @@ do_define(struct ptok *t, uint32_t n, struct ptok *at)
 }
 
 /* the main loop over a reader whose bottom frame is a file */
+/* a token out of process: in an object's built-in region, marked as one of
+ * a built-in header's */
+static void
+out_tok(struct ptbuf *out, const struct ptok *t)
+{
+	struct ptok c = *t;
+
+	if (PP.mark)
+		c.fl |= CTF_BUILTIN;
+	pt_push(out, &c);
+}
+
+/* #pragma: skipped, but in an object (cf_pp_object, the main file of a unit
+ * that xcc -c or -E wrote) "#pragma xcc builtin on" and "off", around the
+ * tokens of a built-in header (tools/xcc/README.md, "The cc command line") */
+static void
+object_pragma(const struct ptok *t, uint32_t n, const struct ptok *at)
+{
+	if (!cf_pp_object || at->file != 0 || n != 3 || t[0].sym != sym_cstr("xcc") ||
+	    t[1].sym != sym_cstr("builtin"))
+		return;
+	if (t[2].sym == sym_cstr("on"))
+		PP.mark = 1;
+	else if (t[2].sym == sym_cstr("off"))
+		PP.mark = 0;
+	else
+		pp_error(at, "#pragma xcc builtin: on or off, not %s", sym_str(t[2].sym));
+}
+
 static void
 process(struct reader *r, struct ptbuf *out)
 {
@@ -2205,7 +2250,9 @@ process(struct reader *r, struct ptbuf *out)
 			else if (d == s_line || f->t[s0].kind == CK_NUM)
 				do_line(&f->t[s0 + (d == s_line)], e - s0 - (d == s_line), &at,
 				    f->t[e - 1].line, d != s_line);
-			else if (d == s_pragma || d == s_warning)
+			else if (d == s_pragma)
+				object_pragma(&f->t[s0 + 1], e - s0 - 1, &at);
+			else if (d == s_warning)
 				;
 			else
 				pp_error(&at, "unknown directive #%s",
@@ -2218,7 +2265,7 @@ process(struct reader *r, struct ptbuf *out)
 		{
 			struct ptok d;
 			if (dyn_macro(t, &d)) {
-				pt_push(out, &d);
+				out_tok(out, &d);
 				continue;
 			}
 		}
@@ -2228,14 +2275,14 @@ process(struct reader *r, struct ptbuf *out)
 			if (m->fn) {
 				q = rd_peek(r);
 				if (q == NULL || q->sym != s_lp) {
-					pt_push(out, &nt);
+					out_tok(out, &nt);
 					continue;
 				}
 			}
 			expand_macro(r, m, nt);
 			continue;
 		}
-		pt_push(out, t);
+		out_tok(out, t);
 	}
 	if (nc && !PP.err)
 		pp_error(NULL, "#if without #endif%s", "");
@@ -2396,6 +2443,7 @@ cf_preprocess(struct cf_unit *u, const char *path, const char *text,
 	u->path = path;
 	u->text = xstrdup(text);
 	add_file(path, u->text);
+	add_dep(path);
 	PP.synfile = (uint16_t)add_file("<macro>", xstrdup(""));
 	sb_puts(&PP.syntext, "");
 	u->ftext[PP.synfile] = PP.syntext.p;

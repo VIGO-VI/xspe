@@ -988,12 +988,26 @@
     (find-if (lambda (x) (funcall tf item x)) seq :key key :start start :end end :from-end from-end)))
 
 (%defun position-if (pred seq &key key (start 0) end from-end)
-  (let ((l (%subrange seq start end)) (kf (%key-fn key)) (i start) (r nil))
-    (dolist (x l r)
-      (when (funcall pred (funcall kf x))
-        (setq r i)
-        (unless from-end (return r)))
-      (setq i (1+ i)))))
+  ;; a vector by its index and a list up to END, neither copied: the cover's port loads ask a position
+  ;; of each instruction in a vector of masks (isel's MCA-PRESSURE), and a copy of it was 57% of FMA's search
+  (let ((kf (%key-fn key)) (r nil))
+    (if (listp seq)
+        (let ((l (nthcdr start seq)) (i start))
+          (loop (when (or (endp l) (and end (>= i end))) (return r))
+                (when (funcall pred (funcall kf (car l)))
+                  (setq r i)
+                  (unless from-end (return r)))
+                (setq l (cdr l) i (1+ i))))
+        (let ((e (or end (length seq))))
+          (if from-end
+              (let ((i (1- e)))
+                (loop (when (< i start) (return nil))
+                      (when (funcall pred (funcall kf (aref seq i))) (return i))
+                      (setq i (1- i))))
+              (let ((i start))
+                (loop (when (>= i e) (return nil))
+                      (when (funcall pred (funcall kf (aref seq i))) (return i))
+                      (setq i (1+ i)))))))))
 
 (%defun position-if-not (pred seq &rest keys)
   (apply #'position-if (lambda (x) (not (funcall pred x))) seq keys))
@@ -1010,8 +1024,17 @@
   (%make-string n initial-element))
 
 (%defun count-if (pred seq &key key (start 0) end)
+  ;; as POSITION-IF: a vector by its index and a list up to END, neither copied
   (let ((n 0) (kf (%key-fn key)))
-    (dolist (x (%subrange seq start end) n) (when (funcall pred (funcall kf x)) (incf n)))))
+    (if (listp seq)
+        (let ((l (nthcdr start seq)) (i start))
+          (loop (when (or (endp l) (and end (>= i end))) (return n))
+                (when (funcall pred (funcall kf (car l))) (incf n))
+                (setq l (cdr l) i (1+ i))))
+        (let ((e (or end (length seq))) (i start))
+          (loop (when (>= i e) (return n))
+                (when (funcall pred (funcall kf (aref seq i))) (incf n))
+                (setq i (1+ i)))))))
 
 (%defun count (item seq &key key test test-not (start 0) end)
   (let ((tf (%test-fn test test-not)))

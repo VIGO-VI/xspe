@@ -11,7 +11,8 @@ not use Motif or any other toolkit. It draws in Motif's style itself. The
 same program also runs on MS-DOS, on the VGA's 320x200 screen (see
 [On MS-DOS](#on-ms-dos)). A second front end, `dumb`, does the same with
 SDL 3 and plain words for people who know little about computers (see
-[The dumb GUI](#the-dumb-gui)).
+[The dumb GUI](#the-dumb-gui)). A third, `xmb`, does the same as `dumb`
+with a cross bar of categories (see [The cross-bar GUI](#the-cross-bar-gui)).
 
 ```sh
 cd tools/gui && make        # POSIX make; X11 from /usr/local, /usr/X11R6 or /opt/X11
@@ -603,6 +604,69 @@ file:
 - SDL's folder dialog may not open everywhere (for example, the offscreen
   driver). Then a dialog says so, and `--games` gives the folder.
 
+## The cross-bar GUI
+
+`xmb` is a third front end. It does what `dumb` does, with the same
+functions, defaults and options, and with another look: the categories
+(Games, Consoles, Making, Messages, Settings) are on one horizontal line,
+and the items of the chosen category are in a column under it. The items
+before the chosen one go above the line. A choice opens a panel at the
+right side, or a sheet from the bottom on a narrow screen.
+
+```sh
+cd tools/gui && make xmb    # needs pkg-config, SDL 3 and FreeType; fontconfig if it is there
+./xmb                       # the window
+./xmb --games ~/Games       # the window, with this games folder
+```
+
+It has no logic of its own. The shell in `front.c` (the consoles, the
+kits, the games, the configuration, the build, a game, the options child,
+a file that a mode needs) and the SDL parts in `sdlfe.c` (the canvas, the
+file dialogs, `--shot`'s presses, the command line) are the ones that
+`dumb` uses. Only the drawing and the input are in `xmb.c`. Its choices go
+in `xmb.cfg`, beside `dumb.cfg`, with the same keys.
+
+All of its pictures are drawn in code, in `xmb.c`: the icons of the
+categories and the actions, the console boxes with their short names, and
+the background. The background is a vertical gradient whose hue moves
+slowly through dark tints of the palette's violet, yellow and green, with
+four soft lights that drift on slow paths and small specks that rise and
+twinkle. The bar and the column move to a new choice with an exponential
+ease (about 0.2 s), the panel slides in, a dialog fades in and rises, and
+the screen fades in at the start. The background moves at all times: the
+window draws 30 pictures a second when nothing else moves, and 60 when
+something does.
+
+The input:
+
+- Keys: Left and Right move along the bar, Up and Down along the column,
+  Page Up and Page Down by 8. Enter or Space opens; Escape or Backspace
+  goes back (at the top: the Quit dialog). On Jobs at once, Left and Right
+  change the number.
+- A mouse or a finger: a press on a category or an item chooses and opens
+  it. A drag across moves the bar, a drag up or down moves the column or
+  the panel, and the wheel does the same. A press outside a panel, or on
+  its arrow, closes it. SDL gives a finger's touches as presses of the
+  mouse.
+- An SDL gamepad: the pad and the left stick move, A (south) opens, B
+  (east) and Back go back, the shoulders move by 8.
+
+At 1280x720 the bar is at 27% of the height, with the chosen category at
+24% of the width. Under 640 points of width (a phone held upright, for
+example 390x800), the bar is at 17%, the icons are smaller, and a panel is
+a sheet over the lower 74% of the screen.
+
+`--shot` and the other options are those of `dumb`
+([Without a display](#without-a-display)), with these screens and
+dialogs: `--screen games|consoles|console|build|log|settings`,
+`--dialog play|quit`. In `--shot`, the animations use a clock of 1/60 s for
+each picture, so the pictures are the same each time; `--wait` is in real
+time, so a child (the options child) has its time.
+
+Not tested yet: the keys, the drags and the wheel (`--click` makes only
+presses), a real gamepad, a real touch screen, and the window on a display
+(the tests use SDL's offscreen driver).
+
 ## How a kit is built without CMake
 
 The build's decisions stay in the build's own CMake files. The GUI runs those
@@ -685,6 +749,7 @@ libraries, and custom commands and targets.
 | `sdlfe.c`, `sdlfe.h` | The SDL parts of the SDL front ends: the canvas on the window, the file dialogs, the presses of `--shot`, the command line |
 | `mopts.c`, `mopts.h` | A console's own options, read from its `define-machine-options` with the build's switches (`--machine-options MACHINE FEATURES` prints them) |
 | `dumb.c` | The dumb GUI: its screens, the SDL 3 window and input, its options |
+| `xmb.c` | The cross-bar GUI: its bar, column and panels, its pictures and background, its input |
 | `metro.c`, `metro.h` | The dumb GUI's flat drawing with alpha, and its palette |
 | `ftext.c`, `ftext.h` | The dumb GUI's letters: the system's FreeType, and the system's fonts through fontconfig or a list of paths |
 | `icons.c`, `icons.h` | A game's icon from its kind (front.c has the kind of each file name extension), drawn with rectangles and letters |

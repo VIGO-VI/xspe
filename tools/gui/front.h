@@ -203,5 +203,10 @@ void fe_game_start(Fe *a, int g, const char *kit, const char *console);
 void fe_child_stop(Child *c);
 void fe_opts_request(Fe *a);
 void fe_mo_refresh(Fe *a, const MachInfo *m, const char *mode, const char *kit);
+int fe_play_choices(const Fe *a, const Game *g, int *out, int max, int *hinted_n);
+int fe_listed(const Fe *a, int i, int all);
+const char *fe_kit_name(Fe *a, const MachInfo *m, const char *mode);
+const char *fe_phase_words(const Fe *a, char *buf, size_t size);
+int fe_opts_shown(const Fe *a, const char *mode, int *needed);
 
 #endif

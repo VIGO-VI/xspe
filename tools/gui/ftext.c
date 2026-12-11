@@ -316,6 +316,8 @@ int ft_draw(Canvas *c, int x, int y, const char *s, int n, int face, int px, uin
 {
 	if (n < 0)
 		n = (int)strlen(s);
+	if (!c)
+		return ft_width(s, n, face, px); /* measured only */
 	int base = y + ft_ascent(face, px), x0 = x;
 	for (int i = 0; i < n;) {
 		int len;

@@ -319,24 +319,6 @@ static void progress_bar(App *a, Rect r, uint32_t col)
 	}
 }
 
-static const char *phase_words(const App *a, char *buf, size_t size)
-{
-	switch (a->f.phase) {
-	case B_CONFIG:
-		return "Getting ready...";
-	case B_STEPS:
-		snprintf(buf, size, "Making it: step %d of %d", a->f.step, a->f.total);
-		return buf;
-	case B_DONE:
-		return "Done. It is ready to play.";
-	case B_FAILED:
-		return "Something went wrong.";
-	case B_STOPPED:
-		return "Stopped.";
-	}
-	return "";
-}
-
 /* the columns of a grid in the page's width, each at least MINW wide, and their width into *TW */
 static int grid(const App *a, int minw, int g, int *tw)
 {
@@ -350,11 +332,6 @@ static int grid(const App *a, int minw, int g, int *tw)
 
 /* a console on the Consoles screen: the consoles of games first; the other machines, and those not finished,
    behind More */
-static int listed(const App *a, int i, int all)
-{
-	return all || (!a->f.machs[i].refused[0] && game_console(a->f.machs[i].name));
-}
-
 static void draw_home(App *a)
 {
 	Canvas *c = &a->v.cv;
@@ -454,7 +431,7 @@ static void draw_consoles(App *a)
 	int j = 0;
 	for (int i = 0; i < a->f.nmach; i++) {
 		const MachInfo *m = &a->f.machs[i];
-		if (!listed(a, i, all))
+		if (!fe_listed(&a->f, i, all))
 			continue;
 		Rect r = {x0 + j % cols * (tw + g), y + j / cols * (th + g), tw, th};
 		j++;
@@ -588,13 +565,7 @@ static void draw_console(App *a)
 	default_out(a->f.src, m->name, mode, out, sizeof out);
 	if (!m->refused[0]) {
 		/* the kit's name, from the CMake files as the build reads them: asked once for each console and mode */
-		char key[48];
-		snprintf(key, sizeof key, "%s %s", m->name, mode);
-		if (strcmp(a->f.kitfor, key)) {
-			char *d = mach_describe(a->f.src, m->name, mode, a->f.kitname, sizeof a->f.kitname, NULL);
-			free(d);
-			snprintf(a->f.kitfor, sizeof a->f.kitfor, "%s", key);
-		}
+		fe_kit_name(&a->f, m, mode);
 	}
 	snprintf(v, sizeof v, "%s (the mode %s)", m->name, mode);
 	detail(a, x0, &y, w, "Short name", v);
@@ -680,11 +651,7 @@ static void draw_console(App *a)
 	y += ft_draw_wrap(c, x0, y, w, "Files and options of this console", FT_BOLD, S(a, 18), M_TEXT, 255, 1) +
 	     S(a, 4);
 	fe_mo_refresh(&a->f, m, mode, kit);
-	int mbit = mopts_mode_bit(mode), shown = 0, needed_here = 0;
-	for (int i = 0; i < a->f.mo.n; i++) {
-		shown += a->f.mo.v[i].kind != MO_OTHER && (!a->f.mo.v[i].needs || (a->f.mo.v[i].needs & mbit));
-		needed_here += a->f.mo.v[i].kind != MO_OTHER && (a->f.mo.v[i].needs & mbit) != 0;
-	}
+	int mbit = mopts_mode_bit(mode), needed_here, shown = fe_opts_shown(&a->f, mode, &needed_here);
 	if (a->f.mostate == 0)
 		y += ft_draw_wrap(c, x0, y, w, "Reading them...", FT_REG, S(a, 15), M_DIM, 255, 1) + S(a, 12);
 	else if (a->f.mostate == 2) {
@@ -800,7 +767,7 @@ static void draw_build(App *a)
 	snprintf(h, sizeof h, "Making %s", t);
 	int y = header(a, h, 1, 0, NULL), x0 = a->pg.x, w = a->pg.w;
 	int px = a->narrow ? S(a, 22) : S(a, 26);
-	y += ft_draw_wrap(c, x0, y, w, phase_words(a, buf, sizeof buf), FT_REG, px, M_TEXT, 255, 2) + S(a, 14);
+	y += ft_draw_wrap(c, x0, y, w, fe_phase_words(&a->f, buf, sizeof buf), FT_REG, px, M_TEXT, 255, 2) + S(a, 14);
 	progress_bar(a, (Rect){x0, y, w, S(a, 8)}, M_VIOLET);
 	y += S(a, 8) + S(a, 12);
 	const char *sub = a->f.phase == B_FAILED ? "Press More to see what went wrong. You can also try again."
@@ -900,25 +867,6 @@ static void draw_games(App *a)
 /* ---- the dialogs ---- */
 
 /* the consoles that are ready, those that the game's extension hints at first (their count into *HINTED) */
-static int play_choices(const App *a, const Game *g, int *out, int max, int *hinted_n)
-{
-	int n = 0;
-	*hinted_n = 0;
-	char hint[64];
-	snprintf(hint, sizeof hint, " %s ", g->ext->hint);
-	for (int pass = 0; pass < 2; pass++)
-		for (int i = 0; i < a->f.nmach && n < max; i++) {
-			char key[40];
-			snprintf(key, sizeof key, " %s ", a->f.machs[i].name);
-			int hinted = strstr(hint, key) != NULL;
-			if (hinted == !pass && !a->f.machs[i].refused[0] && fe_kit_for(&a->f, a->f.machs[i].name, NULL)) {
-				out[n++] = i;
-				*hinted_n += hinted;
-			}
-		}
-	return n;
-}
-
 static void draw_dialog(App *a)
 {
 	Canvas *c = &a->v.cv;
@@ -933,7 +881,7 @@ static void draw_dialog(App *a)
 	/* the panel's height from what is in it */
 	int ph = 2 * pad + bh + S(a, 200);
 	if (g) {
-		nc = play_choices(a, g, choices, a->narrow ? 4 : 6, &nh);
+		nc = fe_play_choices(&a->f, g, choices, a->narrow ? 4 : 6, &nh);
 		ph = 2 * pad + is + S(a, 20) + S(a, 34) + (nc ? nc * (kh + kg) : S(a, 60)) + S(a, 12) + bh;
 	}
 	/* the panel slides up a little as it fades in */

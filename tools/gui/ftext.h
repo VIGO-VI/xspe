@@ -30,7 +30,8 @@ int ft_width(const char *s, int n, int face, int px);
 int ft_draw(Canvas *c, int x, int y, const char *s, int n, int face, int px, uint32_t col, int a);
 /* S in width W: all of it, or the most that fits followed by "..." */
 int ft_draw_fit(Canvas *c, int x, int y, int w, const char *s, int face, int px, uint32_t col, int a);
-/* S wrapped at spaces into lines of width W, from Y down, at most MAXLINES lines (0: no limit): the height used */
+/* S wrapped at spaces into lines of width W, from Y down, at most MAXLINES lines (0: no limit): the height used.
+   C NULL: only measured (as for ft_draw and ft_draw_fit) */
 int ft_draw_wrap(Canvas *c, int x, int y, int w, const char *s, int face, int px, uint32_t col, int a,
 		 int maxlines);
 

@@ -6,5 +6,6 @@ tools/gui/*.o
 tools/gui/gui
 tools/gui/gui.exe
 tools/gui/dumb
+tools/gui/xmb
 tools/gui/w64/
 tools/gui/fontgen

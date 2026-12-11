@@ -1217,3 +1217,75 @@ int fe_picked(Fe *a, int st, const char *path)
 	a->need_go = 0;
 	return r;
 }
+
+/* the consoles that can play game G (a made kit), those its extension hints at first: their count, into OUT; the
+   hinted ones' count in HINTED_N */
+int fe_play_choices(const Fe *a, const Game *g, int *out, int max, int *hinted_n)
+{
+	int n = 0;
+	*hinted_n = 0;
+	char hint[64];
+	snprintf(hint, sizeof hint, " %s ", g->ext->hint);
+	for (int pass = 0; pass < 2; pass++)
+		for (int i = 0; i < a->nmach && n < max; i++) {
+			char key[40];
+			snprintf(key, sizeof key, " %s ", a->machs[i].name);
+			int hinted = strstr(hint, key) != NULL;
+			if (hinted == !pass && !a->machs[i].refused[0] && fe_kit_for(a, a->machs[i].name, NULL)) {
+				out[n++] = i;
+				*hinted_n += hinted;
+			}
+		}
+	return n;
+}
+
+/* 1 when the console I is listed: ALL, or one whose games the library has */
+int fe_listed(const Fe *a, int i, int all)
+{
+	return all || (!a->machs[i].refused[0] && game_console(a->machs[i].name));
+}
+
+/* the kit's file name for M in MODE (kitname), from the CMake files as the build reads them: asked once for each
+   console and mode */
+const char *fe_kit_name(Fe *a, const MachInfo *m, const char *mode)
+{
+	char key[48];
+	snprintf(key, sizeof key, "%s %s", m->name, mode);
+	if (strcmp(a->kitfor, key)) {
+		char *d = mach_describe(a->src, m->name, mode, a->kitname, sizeof a->kitname, NULL);
+		free(d);
+		snprintf(a->kitfor, sizeof a->kitfor, "%s", key);
+	}
+	return a->kitname;
+}
+
+/* how many of the console's options MODE shows (those of no mode, and its own), and how many it needs */
+int fe_opts_shown(const Fe *a, const char *mode, int *needed)
+{
+	int mbit = mopts_mode_bit(mode), shown = 0;
+	*needed = 0;
+	for (int i = 0; i < a->mo.n; i++) {
+		shown += a->mo.v[i].kind != MO_OTHER && (!a->mo.v[i].needs || (a->mo.v[i].needs & mbit));
+		*needed += a->mo.v[i].kind != MO_OTHER && (a->mo.v[i].needs & mbit) != 0;
+	}
+	return shown;
+}
+
+/* the build's phase in plain words (BUF holds them when they have numbers) */
+const char *fe_phase_words(const Fe *a, char *buf, size_t size)
+{
+	switch (a->phase) {
+	case B_CONFIG:
+		return "Getting ready...";
+	case B_STEPS:
+		snprintf(buf, size, "Making it: step %d of %d", a->step, a->total);
+		return buf;
+	case B_DONE:
+		return "Done. It is ready to play.";
+	case B_FAILED:
+		return "Something went wrong.";
+	case B_STOPPED:
+		return "Stopped.";
+	}
+	return "";
+}

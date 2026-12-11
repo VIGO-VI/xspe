@@ -6,6 +6,7 @@
 #   make fonts      font.h again from the misc-fixed PCF files (fontgen.c says which)
 #   make dos        gui.exe, the program for MS-DOS under a DPMI host, with DJGPP's cross compiler (vga.c)
 #   make dumb       the dumb GUI, ./dumb: SDL 3 and FreeType through pkg-config, fontconfig when it is there
+#   make xmb        the cross-bar GUI, ./xmb: as dumb, the same shell (front.c, sdlfe.c), its own look
 #   make win        w64/gui.exe for Windows with MinGW-w64 (WINCC): the Win32 window (wwin.c), CreateProcess
 #   make win-dumb   w64/dumb.exe for Windows: WINPKG names a pkg-config that finds SDL 3 and FreeType for MinGW
 CC = cc
@@ -20,6 +21,7 @@ DJGPP = i586-pc-msdosdjgpp-gcc
 FONTDIR = /usr/local/share/fonts/misc
 PKG_CONFIG = pkg-config
 DUMBOBJS = dumb.o sdlfe.o $(CORE) draw.o metro.o ftext.o icons.o
+XMBOBJS = xmb.o sdlfe.o $(CORE) draw.o metro.o ftext.o icons.o
 
 all: gui
 
@@ -63,6 +65,12 @@ dumb: $(DUMBOBJS)
 	$(CC) $(CFLAGS) -o dumb $(DUMBOBJS) `$(PKG_CONFIG) --libs sdl3 freetype2` \
 		`$(PKG_CONFIG) --exists fontconfig && $(PKG_CONFIG) --libs fontconfig` -lm
 
+xmb: $(XMBOBJS)
+	$(CC) $(CFLAGS) -o xmb $(XMBOBJS) `$(PKG_CONFIG) --libs sdl3 freetype2` \
+		`$(PKG_CONFIG) --exists fontconfig && $(PKG_CONFIG) --libs fontconfig` -lm
+
+xmb.o: xmb.c port.h front.h proc.h cmk.h mach.h draw.h metro.h ftext.h icons.h mopts.h sdlfe.h
+	$(CC) $(CFLAGS) `$(PKG_CONFIG) --cflags sdl3` -c xmb.c
 dumb.o: dumb.c port.h front.h cmk.h mach.h draw.h metro.h ftext.h icons.h mopts.h sdlfe.h proc.h
 	$(CC) $(CFLAGS) `$(PKG_CONFIG) --cflags sdl3` -c dumb.c
 metro.o: metro.c port.h metro.h draw.h
@@ -123,5 +131,5 @@ check: gui
 	done; echo 'options: the same as cmake -LH for nx, ps3 and n64'
 
 clean:
-	rm -f gui gui.exe dumb fontgen $(OBJS) $(DUMBOBJS)
+	rm -f gui gui.exe dumb xmb fontgen $(OBJS) $(DUMBOBJS) xmb.o
 	rm -rf w64

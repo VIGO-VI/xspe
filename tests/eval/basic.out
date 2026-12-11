@@ -72,6 +72,7 @@ loop destructure (3 7)
 parse-integer -31
 string= T T
 getf (1 5 7)
+remf (T (:A 1 :C 3 :B 4) NIL (:A 1 :C 3 :B 4) T NIL)
 every T some NIL
 remove-duplicates (1 3 2)
 subst (A X (C X))

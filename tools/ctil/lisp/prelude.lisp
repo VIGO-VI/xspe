@@ -853,6 +853,22 @@
   (do ((p plist (cddr p))) ((endp p) (list* indicator value plist))
     (when (eq (car p) indicator) (rplaca (cdr p) value) (return plist))))
 
+;; CLHS REMF: the first INDICATOR of the plist in PLACE removed (a new list, PLACE set to it); T if
+;; there was one
+(%defun %remf (plist indicator)
+  (let ((out nil) (found nil))
+    (do ((p plist (cddr p))) ((endp p) (values (nreverse out) found))
+      (if (and (not found) (eq (car p) indicator))
+          (setq found t)
+          (setq out (list* (cadr p) (car p) out))))))
+(defmacro remf (place indicator)
+  (multiple-value-bind (temps vals stores setter getter) (get-setf-expansion place)
+    (let ((l (gensym "PLIST")) (found (gensym "FOUND")))
+      `(let* (,@(mapcar #'list temps vals))
+         (multiple-value-bind (,l ,found) (%remf ,getter ,indicator)
+           (let ((,(car stores) ,l)) ,setter)
+           ,found)))))
+
 (%defun adjoin (item list &key key test test-not)
   (if (member (funcall (%key-fn key) item) list :key key :test test :test-not test-not)
       list

@@ -92,6 +92,7 @@
 (format t "parse-integer ~A~%" (parse-integer "-1F" :radix 16))
 (format t "string= ~A ~A~%" (string= "abc" "abc") (string-equal "ABC" "abc"))
 (format t "getf ~A~%" (let ((pl (list :a 1 :b 2))) (setf (getf pl :b) 5) (setf (getf pl :c) 7) (list (getf pl :a) (getf pl :b) (getf pl :c))))
+(format t "remf ~S~%" (let ((pl (list :a 1 :b 2 :c 3 :b 4)) (v (vector (list :x 1)))) (list (remf pl :b) pl (remf pl :z) pl (remf (aref v 0) :x) (aref v 0))))
 (format t "every ~A some ~A~%" (every #'evenp '(2 4)) (some #'evenp '(1 3)))
 (format t "remove-duplicates ~A~%" (remove-duplicates '(1 2 1 3 2)))
 (format t "subst ~A~%" (subst 'x 'b '(a b (c b))))

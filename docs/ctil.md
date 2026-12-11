@@ -258,9 +258,11 @@ which `src/isel/fuse.lisp`'s `fuse-cover` uses), the light tests of
 disjoint regions (`src/isel/regcore.lisp`, which `src/isel/region.lisp`
 uses), the term bank, the snippet DBs and the
 constant-hole solvers (`src/isel/holecore.lisp`, which `src/isel/rules.lisp`
-and `src/isel/holes.lisp` use), and STOKE's MCMC chains
+and `src/isel/holes.lisp` use), STOKE's MCMC chains
 (`src/isel/stokecore.lisp`, which `src/isel/stoke.lisp`'s `%stoke-search`
-uses). An engine keeps its state in one store
+uses), and MCA's analytic price of a block (`src/isel/mcacore.lisp`, which
+`src/isel/mca.lisp`'s `mca-dag-cost` uses: the x86-64 cover prices each
+candidate with it). An engine keeps its state in one store
 (`defstore`, `src/core/host.lisp`): a struct of counters and fixed-size
 typed arrays, whose capacities the engine's file gives.
 

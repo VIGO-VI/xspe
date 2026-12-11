@@ -1,0 +1,8 @@
+the C and the Lisp of mcacore: the same, 20 blocks
+two adds: cost 1.000 latency 1.000 port 1.000 front end 0.500 uops 2.0 busiest 0 live (0 0 0) spills 0
+a chain: cost 3.000 latency 12.000 port 3.000 front end 0.750 uops 3.0 busiest 0 live (0 0 0) spills 0
+a divider: cost 6.000 latency 12.000 port 6.000 front end 0.250 uops 1.0 busiest 0 live (0 0 0) spills 0
+four leaves, 2 registers: cost 8.000 latency 3.000 port 7.000 front end 2.250 uops 9.0 busiest 0 live (3 0 0) spills 1
+four leaves, no limit: cost 7.000 latency 3.000 port 7.000 front end 1.750 uops 7.0 busiest 0 live (3 0 0) spills 0
+a block of 16385: begin 0, failed 1; of 16384: begin 1
+[exit 0]

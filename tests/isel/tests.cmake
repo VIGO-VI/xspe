@@ -198,6 +198,8 @@ xspe_eval_test(isel_regnative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIS
 # the term bank, snippet DBs and constant-hole solvers (holecore.lisp) as ctil runs their lowered C, against
 # their Lisp; and the checks of the C tests they replace
 xspe_eval_test(isel_holenative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/holenative.lisp)
+# MCA's analytic price (mcacore.lisp) as ctil runs its lowered C, against its Lisp; and prices worked by hand
+xspe_eval_test(isel_mcanative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/mcanative.lisp)
 # STOKE's chains (stokecore.lisp) as ctil runs their lowered C, against their Lisp; and the checks of the C test
 # they replace
 xspe_eval_test(isel_stokenative ${XSPE_CORE} ${XSPE_ISEL_CORE} ${CMAKE_CURRENT_LIST_DIR}/stokenative.lisp)

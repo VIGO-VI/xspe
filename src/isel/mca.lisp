@@ -2,7 +2,10 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The ISA-neutral simulator, in Common Lisp: MCA-RUN simulates a block or a
-;;;; loop cycle by cycle, and MCA-DAG-COST gives the analytic DAG cost.
+;;;; loop cycle by cycle, and MCA-DAG-COST gives the analytic DAG cost. The
+;;;; parts with no cycle loop (the ports' load, the critical path, the live
+;;;; registers, the DAG's price) are the engine MCAcore (src/isel/mcacore.lisp),
+;;;; which ctil runs as C: the x86-64 cover prices each candidate with them.
 ;;;;
 ;;;; An instruction descriptor is a list (or vector) of 7, 10, 11 or 12 elements:
 ;;;;   (lat rtp uops ports d0 d1 d2 [c0 c1 c2 [nop [class]]])
@@ -72,82 +75,64 @@
       (and (>= rtp 2.0)
            (> (* rtp (float np 1.0)) (* 1.5 (float uops 1.0))))))
 
+  (defun mca-load-unpacked (ins)
+    "INS, a vector of instructions as MCA-UNPACK-INSN gives them, into MCAcore's store
+     (src/isel/mcacore.lisp)"
+    (let ((n (length ins)))
+      (unless (= (mcag-begin n) 1)
+        (error "mca: a block of ~D instructions is past MCAcore's ~D (src/isel/mcacore.lisp, +MCAK-INSNS+)"
+               n +mcak-insns+))
+      (dotimes (i n)
+        (let ((c (svref ins i)))
+          (mcag-insn i (logior (f32-bits (svref c 0)) (ash (f32-bits (svref c 1)) 32)) (svref c 2) (svref c 3)
+                     (svref c 4) (svref c 5) (svref c 6)
+                     (logior (svref c 7) (ash (svref c 8) 1) (ash (svref c 9) 2) (ash (svref c 10) 3)
+                             (ash (svref c 11) 4)))))
+      n))
+
+  (defun mca-flag (x)
+    "a descriptor's carried or NOP field as 0 or 1: nil and 0 are 0"
+    (if (and x (not (eql x 0))) 1 0))
+
+  (defun mca-load (insns)
+    "INSNS, descriptors as the header says (a list or a vector of each), into MCAcore's store, with no
+     vector made for each (MCA-UNPACK-INSN's fields) -> their count"
+    (let ((n (length insns)) (i 0))
+      (unless (= (mcag-begin n) 1)
+        (error "mca: a block of ~D instructions is past MCAcore's ~D (src/isel/mcacore.lisp, +MCAK-INSNS+)"
+               n +mcak-insns+))
+      (map nil (lambda (e)
+                 (let* ((v (if (vectorp e) e (coerce e 'vector))) (nf (length v)))
+                   (mcag-insn i (logior (f32-bits (svref v 0)) (ash (f32-bits (svref v 1)) 32)) (svref v 2) (svref v 3)
+                              (svref v 4) (svref v 5) (svref v 6)
+                              (logior (if (>= nf 10) (mca-flag (svref v 7)) 0)
+                                      (ash (if (>= nf 10) (mca-flag (svref v 8)) 0) 1)
+                                      (ash (if (>= nf 10) (mca-flag (svref v 9)) 0) 2)
+                                      (ash (if (>= nf 11) (mca-flag (svref v 10)) 0) 3)
+                                      (ash (if (= nf 12) (svref v 11) 0) 4))))
+                 (incf i))
+           insns)
+      n))
+
   (defun mca-pressure (ins)
     "INS' load of each port (a vector of +MCA-MAXPORT+), the least a fractional spread of their uops
-     can give, whatever their order: each instruction asks for its demand on its set of ports (a
-     unit-bound one, its reciprocal throughput on its first port and its other uops on the set; another,
-     the larger of its reciprocal throughput on each port and its uops); the densest set of ports, the
-     most demand of the instructions held in it for each port, sets the load of each of its ports, and
-     the rest is spread again without it (the load of the busiest port is the least that any spread
-     gives: the demand of a set cannot leave it)"
-    (let* ((n (length ins))
-           (mk (make-array (* 2 n) :initial-element 0))
-           (dm (make-array (* 2 n) :initial-element 0.0d0))
-           (dn (make-array (* 2 n) :initial-element nil))
-           (k 0) (alive 0)
-           (pr (make-array +mca-maxport+ :initial-element 0.0d0)))
-      (flet ((ask (mask d)
-               (when (and (> mask 0) (> d 0.0d0))
-                 (let ((j (position mask mk :end k)))
-                   (if j
-                       (incf (svref dm j) d)
-                       (setf (svref mk k) mask (svref dm k) d k (1+ k))))
-                 (setq alive (logior alive mask)))))
-        (dotimes (i n)
-          (let* ((c (svref ins i)) (ports (logand (svref c 3) (1- (ash 1 +mca-maxport+)))) (np (logcount ports)))
-            (when (and (= (svref c 10) 0) (> np 0))
-              (if (mca-unit-bound-p c)
-                  (progn (ask (logand ports (- ports)) (float (svref c 1) 1.0d0))
-                         (ask ports (float (1- (svref c 2)) 1.0d0)))
-                  (let ((rn (* (svref c 1) (float np 1.0))) (uo (float (svref c 2) 1.0)))
-                    (ask ports (float (if (> rn uo) rn uo) 1.0d0))))))))
-      (loop while (> alive 0) do
-        (let ((best -1.0d0) (bs 0) (s alive))
-          (loop while (> s 0) do
-            (let ((d 0.0d0))
-              (dotimes (j k)
-                (when (and (not (svref dn j)) (= 0 (logandc2 (logand (svref mk j) alive) s)))
-                  (incf d (svref dm j))))
-              (let ((r (/ d (float (logcount s) 1.0d0))))
-                (when (or (> r (+ best 1.0d-9))
-                          (and (>= r (- best 1.0d-9)) (> (logcount s) (logcount bs))))
-                  (setq best r bs s))))
-            (setq s (logand (1- s) alive)))
-          (when (<= best 1.0d-9) (return))
-          (dotimes (p +mca-maxport+)
-            (when (logbitp p bs) (setf (svref pr p) best)))
-          (dotimes (j k)
-            (when (and (not (svref dn j)) (= 0 (logandc2 (logand (svref mk j) alive) bs)))
-              (setf (svref dn j) t)))
-          (setq alive (logandc2 alive bs))))
-      pr))
+     can give, whatever their order (MCAcore's MCAK-PRESSURE, src/isel/mcacore.lisp): INS as
+     MCA-UNPACK-INSN gives them"
+    (mca-load-unpacked ins)
+    (mcag-pressure)
+    (let ((pr (make-array +mca-maxport+)))
+      (dotimes (p +mca-maxport+ pr)
+        (setf (svref pr p) (bits-f64 (mcag-pr p))))))
 
   (defun mca-latency-bound (ins loop-p)
-    (let* ((n (length ins))
-           (iters (if loop-p +mca-liters+ 1))
-           (tm (make-array (* n iters) :element-type 'double-float :initial-element 0.0d0)))
-      (dotimes (it iters)
-        (dotimes (i n)
-          (let ((c (svref ins i)) (s 0.0d0))
-            (dotimes (k 3)
-              (let ((d (svref c (+ 4 k))))
-                (when (>= d 0)
-                  (let ((car-p (= (svref c (+ 7 k)) 1)))
-                    (unless (and car-p (= it 0))
-                      (let ((v (aref tm (+ (* (if car-p (1- it) it) n) d))))
-                        (when (> v s) (setq s v))))))))
-            (setf (aref tm (+ (* it n) i)) (+ s (float (svref c 0) 1.0d0))))))
-      (if (not loop-p)
-          (let ((best 0.0d0))
-            (dotimes (i n best)
-              (when (> (aref tm i) best) (setq best (aref tm i)))))
-          (let ((a 0.0d0) (z 0.0d0))
-            (dotimes (i n)
-              (let ((va (aref tm (+ (* (1- +mca-lfrom+) n) i)))
-                    (vz (aref tm (+ (* (1- iters) n) i))))
-                (when (> va a) (setq a va))
-                (when (> vz z) (setq z vz))))
-            (/ (- z a) (float (- iters +mca-lfrom+) 1.0d0))))))
+    "the critical path of INS (as MCA-UNPACK-INSN gives them), with LOOP-P of one iteration in the
+     steady state (MCAcore's MCAK-LATENCY)"
+    (mca-load-unpacked ins)
+    (let ((r (bits-f64 (mcag-latency (if loop-p 1 0)))))
+      (unless (= (mcag-failed) 0)
+        (error "mca: a loop of ~D instructions is past MCAcore's ~D cells (src/isel/mcacore.lisp, +MCAK-CELLS+)"
+               (length ins) +mcak-cells+))
+      r))
 
   (defun mca-limit-keyword (lat port fe)
     (cond ((and (>= lat port) (>= lat fe)) :latency)
@@ -274,66 +259,23 @@
 
   (defun mca-live-of (ins)
     "INS unpacked (MCA-UNPACK-INSN) -> (live1 live2 live3), the registers of each class the block needs at
-     once in the best order of each instruction's operands"
-    (let* ((n (length ins)) (need (make-array (* n 4) :initial-element 0))
-           (seen (make-array n :initial-element nil)) (live (list 0 0 0)))
-      (dotimes (i n)
-        (let* ((c (svref ins i))
-               (ds (remove-duplicates
-                    (loop for k below 3
-                          for d = (svref c (+ 4 k))
-                          when (and (>= d 0) (= (svref c (+ 7 k)) 0) (< d i)) collect d)
-                    :from-end t)))
-          (loop for cls from 1 to 3
-                do (let ((nd (mca-su-need
-                              (mapcar (lambda (d)
-                                        (let ((hold (if (= (svref (svref ins d) 11) cls) 1 0)))
-                                          (cons (if (svref seen d) hold (svref need (+ (* d 4) cls))) hold)))
-                                      ds)
-                              (= (svref c 11) cls))))
-                     (setf (svref need (+ (* i 4) cls)) nd)
-                     (setf (nth (1- cls) live) (max (nth (1- cls) live) nd))))
-          (dolist (d ds) (setf (svref seen d) t))))
-      live))
+     once in the best order of each instruction's operands (MCAcore's MCAK-LIVE)"
+    (mca-load-unpacked ins)
+    (mcag-live)
+    (list (mcag-live-of 1) (mcag-live-of 2) (mcag-live-of 3)))
 
   (defun mca-dag-cost (width rob sched nport insns &optional regs)
     "Analytic steady-state DAG cost: max(port_bound, fe_bound, lat_bound / overlap),
      with REGS ((spill n1 n2 n3)) the spills of the values past the registers
-     added -> (dag-cost lat port fe uops busiest live spills)."
+     added -> (dag-cost lat port fe uops busiest live spills). MCAcore prices it
+     (src/isel/mcacore.lisp, MCAG-DAG)"
     (declare (ignore nport))
-    (let* ((ins (coerce (map 'list #'mca-unpack-insn insns) 'vector))
-           (n (length ins)))
-      (when (= n 0)
-        (return-from mca-dag-cost (list 0.0d0 0.0d0 0.0d0 0.0d0 0.0d0 0 (list 0 0 0) 0)))
-      (let* ((pr (mca-pressure ins))
-             (busiest 0)
-             (uops 0.0d0))
-        (dotimes (p +mca-maxport+)
-          (when (> (svref pr p) (svref pr busiest)) (setq busiest p)))
-        (dotimes (i n)
-          (let ((c (svref ins i)))
-            (when (= (svref c 10) 0)
-              (incf uops (float (svref c 2) 1.0d0)))))
-        (let* ((port-bound (svref pr busiest))
-               (fe-bound (/ uops (float width 1.0d0)))
-               (lat-bound (mca-latency-bound ins nil))
-               (win (float (min sched rob) 1.0d0))
-               (ov (if (> uops 0.0d0) (max 1.0d0 (/ win uops)) 1.0d0))
-               (c (max port-bound fe-bound (/ lat-bound ov)))
-               (live (mca-live-of ins))
-               (spills (if (and regs (> c 0.0d0))
-                           (loop for l in live for k in (cdr regs)
-                                 when (and (> k 0) (> l k)) sum (- l k))
-                           0)))
-          (if (= spills 0)
-              (list c lat-bound port-bound fe-bound uops busiest live 0)
-              ;; a store and a reload for each spill, and its cycles
-              (let* ((uops2 (+ uops (* 2.0d0 spills)))
-                     (fe2 (/ uops2 (float width 1.0d0)))
-                     (ov2 (max 1.0d0 (/ win uops2))))
-                (list (+ (max port-bound fe2 (/ lat-bound ov2))
-                         (* spills (float (float (max 0 (car regs)) 1.0) 1.0d0)))
-                      lat-bound port-bound fe2 uops2 busiest live spills)))))))
+    (mca-load insns)
+    (mcag-dag width rob sched (if regs (f32-bits (max 0 (car regs))) 0) (if regs 1 0)
+              (or (second regs) 0) (or (third regs) 0) (or (fourth regs) 0))
+    (list (bits-f64 (mcag-out 0)) (bits-f64 (mcag-out 1)) (bits-f64 (mcag-out 2)) (bits-f64 (mcag-out 3))
+          (bits-f64 (mcag-out 4)) (mcag-busiest) (list (mcag-live-of 1) (mcag-live-of 2) (mcag-live-of 3))
+          (mcag-spills)))
 
   (defun mca-live (insns)
     "-> (live1 live2 live3): the most values of each register class live at

@@ -95,4 +95,5 @@ typed 240 31 (-5 200)
 recursive <Foo 5> 7
 recursive at <Foo 5> 7
 recursive rest 1 3
+plural 1 thread, 2 threads, 1 puppy, 3 puppies, x files
 [exit 0]

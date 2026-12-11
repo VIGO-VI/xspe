@@ -2532,6 +2532,34 @@ static const char *fmt_run(L s, const char *f, const char *end, L *argsp, L all,
 			fmt_pad(s, buf, params[0] < 0 ? 0 : params[0], ' ', 1);
 			break;
 		}
+		case 'P': {
+			/* ~P: "s" unless the argument is 1; ~@P "y" or "ies"; with the colon, the argument is the
+			   last one used again (CLHS 22.3.8.3) */
+			L a;
+			char buf[600];
+			int one;
+			if (colon) {
+				L c = all, prev = NIL;
+				while (CONSP(c) && c != *argsp) {
+					prev = c;
+					c = CDR(c);
+				}
+				if (prev == NIL)
+					ctil_error(form, "FORMAT: ~:P with no argument before it");
+				a = CAR(prev);
+			} else
+				a = next_arg(argsp, form);
+			one = 0;
+			if (INTP(a)) {
+				iv_to_str(INT_IV(a), 10, buf);
+				one = strcmp(buf, "1") == 0;
+			}
+			if (at)
+				out_str(s, one ? "y" : "ies", one ? 1 : 3);
+			else if (!one)
+				out_str(s, "s", 1);
+			break;
+		}
 		case 'D':
 		case 'X':
 		case 'B':

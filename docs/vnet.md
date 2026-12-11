@@ -29,8 +29,10 @@ The user decided these on 2026-12-11:
   console's L2 frames on a TAP device, AF_PACKET or BPF.
 * A VNet's topology goes into the global Lisp file that configure writes, `<build>/gen/build.lisp`, and the build
   reads it from there.
-* The topology is static (configure bakes it into the kit's tables) or dynamic (the run reads it, as CI does). The
-  dynamic form costs more at run time.
+* The topology is static (configure bakes it into the kit's tables) or dynamic (the run reads it). The dynamic
+  form costs more at run time: it is an option of the build, off by default and on in CI. The run names its file
+  with `--vnet FILE` (the maintainer chose (a)).
+* A node that refuses traffic gives the console ENETUNREACH, as `--net lan` does (the maintainer chose (a)).
 * The tap writes a pcapng file and a live local socket (a Unix-domain socket, or a named pipe on Windows).
 * q35 can have more than one network card, each with its own back end. A console usually has one card. A build of
   one card pays nothing for more cards.
@@ -75,7 +77,7 @@ are nodes, each declared as data:
 | --- | --- |
 | `card` | the console's network card: its MAC address (the console's, or a false one), its addresses |
 | `switch` | an L2 switch between cards and links (Crossbow's virtual switch) |
-| `allow` | a firewall: only the listed addresses, ports and protocols pass. Other traffic is refused, as the console sees it (ENETUNREACH, a refused connection) |
+| `allow` | a firewall: only the listed addresses, ports and protocols pass. Other traffic is refused with ENETUNREACH, as `--net lan` refuses it |
 | `dns` | a DNS table: a name gives the listed address, and the other names give the console's "no connection" answer or go to the next node |
 | `nat` | the console's addresses to the host's, as a router does |
 | `tap` | a copy of each frame or packet to a pcapng file or a live local socket |
@@ -91,9 +93,10 @@ A node changes only what it declares. A VNet of `card` and `uplink` alone is the
   `<build>/gen/build.lisp`. The build turns them into constants: each node a step of one straight path, each
   allow list a table that the build sorts. A node that the VNet does not have is not in the kit. A build with no
   VNet has the path of today and pays nothing.
-* **Dynamic** (the `dynamic` build model, as CI uses): the same forms, read by the run from a file named by an
-  option of the binary. The kit then carries every node kind and walks the graph at run time. This costs more,
-  and a static build never pays for it.
+* **Dynamic** (`-DXSPE_VNET_DYNAMIC=ON`: off by default, on in CI, as the `dynamic` build model is): the same
+  forms, read by the run from the file of `--vnet FILE`. The kit then carries every node kind and walks the graph
+  at run time. This costs more, and a build without the option never pays for it: its `--vnet` is refused, with
+  the reason.
 
 ### Cards
 
@@ -128,15 +131,16 @@ see one LAN, and no host socket opens.
    `gen/build.lisp`, and `card`, `allow`, `dns` and `tap` (a pcapng file) on the path of today.
 3. **The tap's live socket**, and `ipc` between two kits.
 4. **`io_uring`**, the Linux default, as a command table and the resolute's ring.
-5. **The dynamic VNet**: the run's file, every node kind in the kit.
+5. **The dynamic VNet**: `-DXSPE_VNET_DYNAMIC`, `--vnet FILE`, every node kind in the kit.
 6. **`raw` and `stack`**: L2 frames, a MAC of the console's own, the emulated stack.
 7. **`iocp` and `rio`** on Windows.
 8. **More cards** for q35, each with its own VNet and back end.
 
 ## For the maintainer
 
-1. The option of the binary that names a dynamic VNet's file: (a) `--vnet FILE`, (b) a field of the run's
-   settings file. I suggest (a), an option as the others are.
-2. What `allow` gives the console for refused traffic: (a) ENETUNREACH for each address, as `--net lan` does,
-   (b) a connection refused (ECONNREFUSED) for TCP and silence for UDP, as a firewall that rejects. I suggest (a),
-   as it is already the console's answer on `lan`.
+The answers of 2026-12-11:
+
+1. The file of a dynamic VNet: (a) `--vnet FILE`, an option of the binary. The maintainer chose (a). The dynamic
+   VNet is an option of the build, off by default and on in CI.
+2. What a node that refuses traffic gives the console: (a) ENETUNREACH, as `--net lan` does. The maintainer chose
+   (a).

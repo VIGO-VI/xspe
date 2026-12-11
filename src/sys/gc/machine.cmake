@@ -5,6 +5,10 @@
 # GameCube's memory map behind the 750's BATs (the ppc-bus switch, src/isa/ppc/bus.lisp); the
 # presenter shows the VI's picture (present.lisp, show.lisp).
 # the Gekko, and GX (src/isa/gx): the graphics processor's command stream and reference rasterizer
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Nintendo GameCube")
+set(XSPE_MACHINE_MAKER "Nintendo")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS ppc gx)
 # the guest whose recompiler runs the Gekko (cmake/switch.cmake): the PowerPC's (src/rec/ppc<host>.lisp), its
 # plans searched for the build's model

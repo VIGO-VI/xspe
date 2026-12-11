@@ -4,6 +4,9 @@
 # i386 guest's (src/isa/i386), its 64-bit mode the x86 guest's (src/isa/x86), on one system level
 # (src/isa/i386: sys.lisp, paging.lisp, long.lisp: real-address, protected and IA-32e mode, paging,
 # interrupts); interpreted.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "PC (Q35)")
+set(XSPE_MACHINE_KIND computer)
 set(XSPE_GUESTS i386 x86)
 # the CPU's accesses go through the machine's map (cpu.lisp: paging, then RAM, the BIOS, MMIO) and the system level
 set(XSPE_I386_BUS ON)

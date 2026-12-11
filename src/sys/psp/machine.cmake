@@ -6,6 +6,10 @@
 # address bits dropped, scratchpad, VRAM and RAM, anything else a bus error). The machine's own area
 # (src/sys/psp: the map, the loader of ELF and PRX programs and of EBOOT.PBP, the CPU's run loop and its
 # threads) calls the kernel's and the libraries' HLE by NID (sys/psp/hle, an HLE area).
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "PlayStation Portable")
+set(XSPE_MACHINE_MAKER "Sony")
+set(XSPE_MACHINE_KIND handheld)
 set(XSPE_GUESTS mips)
 xspe_machine_models(mips allegrex REQUIRE allegrex)
 set(XSPE_MACHINE_CPU allegrex)

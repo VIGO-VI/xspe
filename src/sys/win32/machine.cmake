@@ -8,6 +8,10 @@
 # memory map, the DLL manager and its dispatch, the PEB and the TEBs, the
 # start), an HLE area. A DLL found in an override directory (--dll-dir)
 # takes the place of the virtual DLL of its name.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Windows programs")
+set(XSPE_MACHINE_MAKER "Microsoft")
+set(XSPE_MACHINE_KIND program)
 set(XSPE_GUESTS x86)
 set(XSPE_MACHINE_BASE sys/x64)
 set(XSPE_X64_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)

@@ -8,6 +8,10 @@
 # with no area to add or leave out in any of them.
 #
 # The GBSM83 runs in its interpreter (the interp switch: no GBSM83 -> x86-64 recompiler yet).
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Game Boy")
+set(XSPE_MACHINE_MAKER "Nintendo")
+set(XSPE_MACHINE_KIND handheld)
 set(XSPE_GUESTS gbsm83)
 set(XSPE_MACHINE_MODES hle mle lle)
 set(XSPE_MACHINE_CPU gbsm83)

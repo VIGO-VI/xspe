@@ -5,6 +5,10 @@
 # x86-64 by default (src/rec/mips.lisp and ps2.lisp, mipsx86m.lisp's map;
 # --interp or the interp switch interprets it; IA-32 has no map for it);
 # the IOP's R3000A, the vector units and the GS are interpreted.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "PlayStation 2")
+set(XSPE_MACHINE_MAKER "Sony")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS mips gs vu)
 # high-level emulated only: the EE kernel and the IOP's modules are HLE, in
 # src/sys/ps2 itself for now (not yet an area of their own, so not in

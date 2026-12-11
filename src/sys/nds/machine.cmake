@@ -9,6 +9,10 @@
 # mode now): sys/nds/bios, the ARM9 BIOS's calls and its interrupt vector, and sys/nds/arm7, the ARM7's
 # answers over the IPC FIFO (the firmware, the clock, the touch screen, the power chip, the microphone, the save
 # memory, the sound driver). As [SCARLETNX-NDS] has it, no ARM7 runs: its program is loaded and kept, not run.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Nintendo DS")
+set(XSPE_MACHINE_MAKER "Nintendo")
+set(XSPE_MACHINE_KIND handheld)
 set(XSPE_GUESTS a32 ndsgx nds2d)
 # the guest whose recompiler runs the ARM9 (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp, its plans the ARM9's
 # model's (the first of XSPE_A32_MODELS); the ARM7's program, when it runs, is interpreted

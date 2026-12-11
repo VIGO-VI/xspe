@@ -6,6 +6,10 @@
 # of their own, sys/ctr/kernel: an HLE area (docs/design.md, "Build switches"), in the build with the hle switch
 # on (XSPE_MODE=hle, the default). XSPE_MODE=lle leaves it out: the machine loads the program and runs it raw,
 # up to its first SVC.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Nintendo 3DS")
+set(XSPE_MACHINE_MAKER "Nintendo")
+set(XSPE_MACHINE_KIND handheld)
 set(XSPE_GUESTS a32 pica)
 # the guest whose recompiler runs the CPU (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp
 set(XSPE_MACHINE_REC a32)

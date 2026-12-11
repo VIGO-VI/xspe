@@ -8,6 +8,10 @@
 # DLLs' functions are an HLE area of their own (src/sys/xsx/hle): nothing
 # of the loader or the CPU depends on it. No GPU yet (D3D12 is planned as
 # the dx12 pairs: README.md).
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Xbox Series X|S")
+set(XSPE_MACHINE_MAKER "Microsoft")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS x86)
 set(XSPE_MACHINE_BASE sys/x64)
 set(XSPE_X64_PARAMS ${CMAKE_CURRENT_LIST_DIR}/params.lisp)

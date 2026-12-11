@@ -3,6 +3,9 @@
 # program tools/xcc made (xcc --exe), its words recompiled onto the CPU host
 # (src/isel/cbcx86.lisp, src/rec/cbcx86.lisp), its system calls answered by
 # the resolute (src/isa/cbc/sys.lisp). No GPU, no display, no HLE.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "C bitcode")
+set(XSPE_MACHINE_KIND program)
 set(XSPE_GUESTS cbc)
 set(XSPE_MACHINE_MODES lle)
 set(XSPE_MACHINE_REC cbc)

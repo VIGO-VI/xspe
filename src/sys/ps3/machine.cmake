@@ -3,6 +3,10 @@
 # RSX; LV2 and the sce libraries as HLE (mle: the firmware's own libraries), the loader. src/files.cmake loads
 # the guest ISAs, then src/sys/ps3/files.cmake (the machine's glue to the
 # presenter), then these areas in order.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "PlayStation 3")
+set(XSPE_MACHINE_MAKER "Sony")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS ppc spu rsx)
 # the guests whose recompilers run the PPU and the SPUs (cmake/switch.cmake): src/rec/ppc<host>.lisp and spu<host>.lisp
 set(XSPE_MACHINE_REC ppc spu)

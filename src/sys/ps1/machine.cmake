@@ -8,6 +8,10 @@
 # every CPU access goes through the PS1's memory map (the mips-bus
 # switch, src/isa/mips/bus.lisp); the presenter (src/present) draws its
 # GPU's primitives and shows its display area (present.lisp).
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "PlayStation")
+set(XSPE_MACHINE_MAKER "Sony")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS mips psxgpu)
 # the guest whose recompiler runs the R3000A (cmake/switch.cmake, cmake/recpairs.cmake)
 set(XSPE_MACHINE_REC mips)

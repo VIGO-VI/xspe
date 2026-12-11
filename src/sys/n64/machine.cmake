@@ -10,6 +10,10 @@
 # memory map with a physical address (the mips-bus switch,
 # src/isa/mips/bus.lisp); the presenter (src/present) shows the VI's
 # picture (present.lisp, show.lisp).
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Nintendo 64")
+set(XSPE_MACHINE_MAKER "Nintendo")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS mips rdp)
 xspe_machine_models(mips vr4300 rsp REQUIRE vr4300 rsp)
 # the guest whose recompiler runs the VR4300 (cmake/switch.cmake): src/rec/mips<host>.lisp

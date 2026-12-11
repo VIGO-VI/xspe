@@ -7,6 +7,10 @@
 # the BIOS's boot state; the run loop) depends on no HLE. Its HLE is one area (docs/design.md, "Build switches"), in
 # the build with the hle switch on (XSPE_MODE=hle, the default and only mode now): sys/gba/bios, the BIOS's
 # interrupt entry and its software interrupts. No BIOS image runs.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Game Boy Advance")
+set(XSPE_MACHINE_MAKER "Nintendo")
+set(XSPE_MACHINE_KIND handheld)
 set(XSPE_GUESTS a32 nds2d)
 # the guest whose recompiler runs the CPU (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp
 set(XSPE_MACHINE_REC a32)

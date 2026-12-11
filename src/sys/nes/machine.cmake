@@ -2,6 +2,10 @@
 # The NES (src/sys/nes/README.md): the 2A03's core is src/isa/m6502's rp2a03 on the machine's bus, every cycle a
 # call (XSPE_M6502_BUS, as the Atari 2600's 6507), run by its interpreter. It has no firmware the games call, so
 # hle, mle and lle are the same machine.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Nintendo Entertainment System")
+set(XSPE_MACHINE_MAKER "Nintendo")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS m6502)
 xspe_machine_models(m6502 rp2a03 REQUIRE rp2a03)
 set(XSPE_MACHINE_MODES hle mle lle)

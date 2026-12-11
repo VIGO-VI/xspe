@@ -9,7 +9,11 @@
 
 typedef struct {
 	char name[32];     /* the folder under src/sys */
-	char title[96];    /* README.md's first heading */
+	char title[96];    /* README.md's first heading: the long name */
+	char sname[64];    /* XSPE_MACHINE_NAME: the short name, or "" */
+	char maker[32];    /* XSPE_MACHINE_MAKER, or "" */
+	char kind[16];     /* XSPE_MACHINE_KIND: home, handheld, computer, arcade, phone, program, chip, or "" */
+	char gpus[96];     /* XSPE_MACHINE_GPUS: the GPU hosts it is described for (src/files.cmake: none is vk) */
 	char modes[3][4];  /* XSPE_MACHINE_MODES: hle, mle, lle; the first is the default */
 	int nmodes;
 	char refused[512]; /* machine.cmake's FATAL_ERROR (a skeleton), or "" */

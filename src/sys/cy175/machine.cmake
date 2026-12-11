@@ -6,6 +6,10 @@
 # The machine has no firmware: the deadstart panel's words and the deadstart tape
 # are the program, and hle, mle and lle are the same machine. Both processors run
 # in their interpreters.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "CDC Cyber 175")
+set(XSPE_MACHINE_MAKER "Control Data")
+set(XSPE_MACHINE_KIND computer)
 set(XSPE_GUESTS cdc12 cdc60)
 xspe_machine_models(cdc12 pp170 REQUIRE pp170)
 xspe_machine_models(cdc60 cyber175 REQUIRE cyber175)

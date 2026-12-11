@@ -3,6 +3,10 @@
 # is written yet, so a build of it stops here and names what is missing first. Replace
 # this file with the machine's own when its first area exists (src/sys/ps5/machine.cmake
 # is a small one to follow). tests/sys/skeleton.cmake checks that it stops.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "NEC PC-FX")
+set(XSPE_MACHINE_MAKER "NEC")
+set(XSPE_MACHINE_KIND home)
 message(FATAL_ERROR "XSPE_MACHINE=pcfx (NEC PC-FX) is a skeleton, not buildable yet "
     "(the CPU's ISA is not in xspe). First missing: The V810 (a new ISA area. "
     "See src/sys/pcfx/README.md.")

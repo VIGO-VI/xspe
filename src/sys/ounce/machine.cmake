@@ -17,6 +17,10 @@
 # (GA10F) on the Switch's host unit and engines, its classes, its QMD 3.0
 # and nvdrv's answers for it (Maty's answer to Q5 of the plan: a model of
 # src/isa/sm53), unless the user's -DXSPE_SM53_MODEL says otherwise
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Nintendo Switch 2")
+set(XSPE_MACHINE_MAKER "Nintendo")
+set(XSPE_MACHINE_KIND home)
 if(NOT DEFINED CACHE{XSPE_SM53_MODEL})
     if(DEFINED CACHE{XSPE_MAXWELL_MODEL})
         set(XSPE_SM53_MODEL $CACHE{XSPE_MAXWELL_MODEL} CACHE STRING "SM53/Maxwell GPU model: src/isa/sm53/model/<model>.lisp (gm20b, ga10f)")

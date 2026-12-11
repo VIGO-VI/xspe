@@ -74,6 +74,20 @@ checks that it does). Replace both when the machine's first area is written.
 | CDC Cyber 180 (the 800 series in virtual state) | `cy180` | CDC Cyber 180 (64-bit) | the ISA is not in xspe |
 | CDC Cyber 200 model 205 | `cy205` | CDC Cyber 200 (64-bit, vector) | the ISA is not in xspe |
 
+## The names
+
+Each `machine.cmake` names its machine for the front ends (`tools/gui`: `dumb`, `xmb`), before anything
+that can stop a build, so that a skeleton has its names too:
+
+| Variable | What it is | Example |
+|---|---|---|
+| `XSPE_MACHINE_NAME` | the short name: the name only, without a model list or another name in brackets | `"Atari 2600"` |
+| `XSPE_MACHINE_MAKER` | the maker, when there is one | `"Atari"` |
+| `XSPE_MACHINE_KIND` | `home`, `handheld`, `arcade`, `computer`, `phone`, `program` or `chip`: the group that a front end shows it in | `home` |
+
+The long name stays the README's first heading. A front end shows the short name in its lists, and the long
+name in the details. The build does not read these variables.
+
 ## Shared work across the skeletons
 
 Work that more than one skeleton waits on, so it is worth doing once:

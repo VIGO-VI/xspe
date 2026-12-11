@@ -8,6 +8,10 @@
 # PS5 share (src/sys/orbis, loaded first, XSPE_MACHINE_BASE), with the PS5's
 # differences here. No recompiler and no isel pair yet: the guests run in
 # their interpreters.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "PlayStation 5")
+set(XSPE_MACHINE_MAKER "Sony")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS x86 rdna pm4)
 # the Orbis family's shared area, before the machine's own files; its
 # build-time parameters for this machine (SELF magic, address layout)

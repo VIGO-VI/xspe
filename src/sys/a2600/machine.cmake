@@ -14,6 +14,10 @@
 # recompiler yet) and every bus cycle goes through the machine's memory map
 # (XSPE_M6502_BUS, src/isa/m6502/bus.lisp), which is where the devices are
 # stepped: the TIA three colour clocks a cycle, the RIOT one.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "Atari 2600")
+set(XSPE_MACHINE_MAKER "Atari")
+set(XSPE_MACHINE_KIND home)
 set(XSPE_GUESTS m6502)
 xspe_machine_models(m6502 mos6507 REQUIRE mos6507)
 set(XSPE_MACHINE_MODES hle mle lle)

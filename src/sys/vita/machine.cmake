@@ -7,6 +7,10 @@
 # is an area of its own, sys/vita/hle: an HLE area (docs/design.md, "Build switches"), in the build with the hle
 # switch on (XSPE_MODE=hle, the default).
 # XSPE_MODE=lle leaves it out: the machine loads the game and runs it raw, every import of the system unresolved.
+# the machine's short name, its maker and its kind, for the front ends (docs/machines.md, "The names")
+set(XSPE_MACHINE_NAME "PlayStation Vita")
+set(XSPE_MACHINE_MAKER "Sony")
+set(XSPE_MACHINE_KIND handheld)
 set(XSPE_GUESTS a32 usse gxm)
 # the guest whose recompiler runs the CPU (cmake/switch.cmake): A32's, src/rec/a32<host>.lisp
 set(XSPE_MACHINE_REC a32)

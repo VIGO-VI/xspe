@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# dist: an archive of the dumb GUI (tools/gui) for each platform, made by tools/dist/dist.sh: xcc, xspe (the GUI;
+# xspe.apk on Android, xspe.app on iOS), src/ (git archive), LICENSE and README. It runs on each push to main and
+# on request, not on pull requests. One job that fails stops the others (fail-fast).
+#
+# The runners are GitHub's free ones for public repositories, each with a fixed image label. Cross builds where the
+# runner allows them: macOS x86-64 and both iOS targets on macos-15 (arm64), both Android targets on ubuntu-24.04.
+# Linux arm64 builds on ubuntu-24.04-arm: SDL 3's build needs the target's X11 and Wayland headers.
+# Windows is refused by dist.sh (tools/gui has no Windows port); its jobs check that the refusal is the named one.
+#
+# The pins: the actions by commit, SDL 3, FreeType and the Android NDK and SDK parts in cpmfile.json (SHA-512).
+# Nothing here reads a game, a firmware or a key.
+name: dist
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dist-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dist:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - {target: linux-x86_64, runner: ubuntu-24.04}
+          - {target: linux-arm64, runner: ubuntu-24.04-arm}
+          - {target: macos-x86_64, runner: macos-15}
+          - {target: macos-arm64, runner: macos-15}
+          - {target: android-x86_64, runner: ubuntu-24.04}
+          - {target: android-arm64, runner: ubuntu-24.04}
+          - {target: ios-x86_64, runner: macos-15}
+          - {target: ios-arm64, runner: macos-15}
+          - {target: windows-x86_64, runner: ubuntu-24.04, refused: true}
+          - {target: windows-arm64, runner: ubuntu-24.04, refused: true}
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: The refusal of Windows
+        if: matrix.refused
+        run: |
+          set +e
+          sh tools/dist/dist.sh -t ${{ matrix.target }} -o dist 2> refusal.txt
+          status=$?
+          cat refusal.txt
+          test "$status" -eq 3 && grep -q 'tools/gui has no Windows port' refusal.txt
+
+      - name: SDL 3's build needs (Linux)
+        if: startsWith(matrix.target, 'linux-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev libwayland-dev libxkbcommon-dev \
+            wayland-protocols libegl-dev libdrm-dev libgbm-dev libdecor-0-dev
+
+      - name: Ninja (Android)
+        if: startsWith(matrix.target, 'android-')
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build
+
+      - name: pkg-config (macOS and iOS)
+        if: startsWith(matrix.target, 'macos-') || startsWith(matrix.target, 'ios-')
+        run: |
+          command -v pkg-config || brew install pkgconf
+          xcodebuild -version
+
+      # actions/cache v6.1.0: the pinned downloads, checked by SHA-512 again when they are used
+      - name: The pinned downloads
+        if: ${{ !matrix.refused }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .cache/cpm/sdl3
+            .cache/cpm/freetype
+            .cache/cpm/androidndk
+            .cache/cpm/androidbuildtools
+            .cache/cpm/androidplatform
+          key: dist-pins-${{ runner.os }}-${{ hashFiles('cpmfile.json') }}
+
+      # actions/cache v6.1.0: xcc, built again only when tools/xcc changes (dist.sh also checks its stamp:
+      # the sources, the compiler and the flags)
+      - name: xcc
+        if: ${{ !matrix.refused }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .cache/dist/xcc-${{ matrix.target }}
+          key: dist-xcc-${{ matrix.target }}-${{ hashFiles('tools/xcc/**') }}
+
+      - name: The archive
+        if: ${{ !matrix.refused }}
+        run: sh tools/dist/dist.sh -t ${{ matrix.target }} -o dist -j 4 -x .cache/dist/xcc-${{ matrix.target }}
+
+      # actions/upload-artifact v7.0.2
+      - if: ${{ !matrix.refused }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: xspe-${{ matrix.target }}
+          path: dist/xspe-*
+          if-no-files-found: error
+          compression-level: 0

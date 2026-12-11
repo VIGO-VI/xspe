@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# fetch.cmake - the file that the entry KEY of cpmfile.json pins, for tools/dist/dist.sh: in the package cache at
+# CACHE/<package lower case>/<version>/<the url's file name> (the layout of cmake/cpmfile.cmake's xspe_cpm_file),
+# fetched where it is missing and checked against the entry's SHA-512. Its path goes to the standard output.
+#
+#   cmake -DJSON=cpmfile.json -DKEY=sdl3 -DCACHE=.cache/cpm -P tools/dist/fetch.cmake
+#
+# A download that fails, or a file whose SHA-512 is not the pin's, stops with a message that names the entry.
+cmake_minimum_required(VERSION 3.19)
+foreach(v JSON KEY CACHE)
+    if(NOT DEFINED ${v} OR "${${v}}" STREQUAL "")
+        message(FATAL_ERROR "fetch.cmake: -D${v}=... is missing")
+    endif()
+endforeach()
+file(READ "${JSON}" json)
+string(JSON url ERROR_VARIABLE err GET "${json}" ${KEY} url)
+if(err)
+    message(FATAL_ERROR "fetch.cmake: cpmfile.json has no url for \"${KEY}\": ${err}")
+endif()
+string(JSON version GET "${json}" ${KEY} version)
+string(JSON package GET "${json}" ${KEY} package)
+string(JSON hash GET "${json}" ${KEY} hash)
+string(TOLOWER "${package}" package)
+get_filename_component(name "${url}" NAME)
+set(path "${CACHE}/${package}/${version}/${name}")
+set(got "")
+if(EXISTS "${path}")
+    file(SHA512 "${path}" got)
+endif()
+if(NOT got STREQUAL hash)
+    file(REMOVE "${path}" "${path}.part")
+    file(DOWNLOAD "${url}" "${path}.part" STATUS status)
+    list(GET status 0 code)
+    if(NOT code EQUAL 0)
+        file(REMOVE "${path}.part")
+        message(FATAL_ERROR "fetch.cmake: ${KEY} (${url}): the download failed: ${status}")
+    endif()
+    file(SHA512 "${path}.part" got)
+    if(NOT got STREQUAL hash)
+        file(REMOVE "${path}.part")
+        message(FATAL_ERROR "fetch.cmake: ${KEY} (${url}): SHA-512 ${got}, not the pin's ${hash}")
+    endif()
+    file(RENAME "${path}.part" "${path}")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E echo "${path}")

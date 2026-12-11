@@ -7148,3 +7148,14 @@ code is never translated or copied. Cite the file and the commit.
 - [QCKGSL-IMPORT] [QCKGSL] msm_kgsl.h as Mesa 26.3.1 keeps it (src/freedreno/vulkan/msm_kgsl.h):
   IOCTL_KGSL_GPUOBJ_IMPORT (09h, 48h), IOCTL_KGSL_GPUOBJ_INFO (09h, 47h), IOCTL_KGSL_TIMESTAMP_EVENT (09h, 33h,
   _IOWR), KGSL_USER_MEM_TYPE_DMABUF 3, KGSL_TIMESTAMP_EVENT_FENCE 2; turnip's tu_knl_kgsl.cc takes the same steps.
+
+## The archives of the dumb GUI (tools/dist)
+
+- [SDL3-MAIN] SDL 3.4.22 (`release-3.4.22`, zlib licence), `include/SDL3/SDL_main.h`: on iOS and tvOS
+  SDL_MAIN_NEEDED (SDL's own main starts the application delegate and the run loop, then calls the program's);
+  on Android SDL_MAIN_NEEDED and SDL_MAIN_EXPORTED (`main` becomes `SDL_main`, which SDLActivity calls from Java).
+  `tools/dist/sdlmain.c`.
+- [SDL3-ANDROID] SDL 3.4.22, `android-project/`: the Java of `org.libsdl.app` (SDLActivity and its helpers, only
+  `android.*` and `java.*` imports), `SDLActivity.getLibraries()` "SDL3" then "main" and `getMainFunction()`
+  "SDL_main"; the template's minSdkVersion 21 and its manifest (glEsVersion 0x00020000, the touchscreen not
+  required). `tools/dist/dist.sh`, the APK.

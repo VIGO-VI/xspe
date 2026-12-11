@@ -319,5 +319,35 @@
         "package": "fate-atrac3p-pcm",
         "url": "https://fate-suite.ffmpeg.org/atrac3p/at3p_sample1.pcm",
         "version": "fate-suite"
+    },
+    "sdl3": {
+        "hash": "929dc9e8b8ef75eed1a54cb8d9cecdcf6b47e56851ae47323499361cef96d5f1469a4f7109d9fe37fa50c83737972957e974a3309764a07e78dfd973f89ee447",
+        "package": "SDL3",
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz",
+        "version": "3.4.22"
+    },
+    "freetype": {
+        "hash": "5c29e8ee1e5c83b10c51251fa171899ee6e65ff7638e58d774eae05e348c42df8363a7bb9de1894f96a66975bde361310edf418a33423aabba377d0a37a48b8e",
+        "package": "FreeType",
+        "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz",
+        "version": "2.15.0"
+    },
+    "android-ndk": {
+        "hash": "7b8e9e73a08e8bbca01084bf462d189853400efaabaf439ee3a96370a4c354e776a7bed32f8f9dd87e422b31783dbb39338a12457147691a2d3b1b1e611e2e22",
+        "package": "AndroidNDK",
+        "url": "https://dl.google.com/android/repository/android-ndk-r30-linux.zip",
+        "version": "30.0.16248370"
+    },
+    "android-build-tools": {
+        "hash": "0c1735b91da1088d824243bef3f5c070ee4d0b9ccc50d2c20d0c5afdeab41a0fd71f785b98d60579091bb48d1a703f9f5ea6775bab4781de51a9df570b9dba98",
+        "package": "AndroidBuildTools",
+        "url": "https://dl.google.com/android/repository/build-tools_r37_linux.zip",
+        "version": "37.0.0"
+    },
+    "android-platform": {
+        "hash": "1e20bd1ff5e1d74adefd7873daeb18e0abd276638b55c6fbc9018f157d774d99c7e091d0b352bb4014193f0b241842e08b604ef34d280ce24b565863f2d2554f",
+        "package": "AndroidPlatform",
+        "url": "https://dl.google.com/android/repository/platform-36_r02.zip",
+        "version": "36_r02"
     }
 }

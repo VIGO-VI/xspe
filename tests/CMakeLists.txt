@@ -327,6 +327,19 @@ elseif(WIN32)
 endif()
 # the generic CPU cost model (src/core/cost/generic.lisp) and pricing by semantics
 xspe_eval_test(core_cost ${XSPE_CORE} ${xspe_tests}/core/cost.lisp)
+# the GPU slots of a build of more than one device (src/core/gpuslot.lisp, docs/multigpu.md): the split of a
+# dispatch among two AMD GPUs, an Intel and an AMD GPU, and four Voodoo2s, priced by the committed models
+set(xspe_gpuslot_in ${XSPE_CORE} ${XSPE_VOODOO} ${XSPE_SPIRV}
+    ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/generic.lisp ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/amd/rdna4/navi44.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/amd/rdna2/raphael.lisp)
+list(REMOVE_DUPLICATES xspe_gpuslot_in)
+list(REMOVE_ITEM xspe_gpuslot_in ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp)
+xspe_eval_test(core_gpuslot ${xspe_gpuslot_in} ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${xspe_tests}/core/gpuslot.lisp)
+# ... and a build of one device loads none of it (zero cost)
+if(NOT XSPE_GPU_MULTI AND TARGET kit)
+    add_test(NAME gpu_multi_zero COMMAND ${CMAKE_COMMAND} -DRSP=${XSPE_GEN_DIR}/kit.rsp
+        -P ${xspe_tests}/core/gpumulti0.cmake)
+endif()
 # XSPE_COST_CPU=auto and XSPE_COST_GPU=auto: the model of each CPU core and GPU (cmake/costauto.cmake)
 add_test(NAME cost_auto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DGPUCASES=${xspe_tests}/isa/vk/gpucases.lisp -P ${xspe_tests}/core/costauto.cmake)

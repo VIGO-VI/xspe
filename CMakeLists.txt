@@ -36,6 +36,9 @@ include(cmake/opus.cmake)
 
 # what the build knows of its host: native (probed here), a baseline or dynamic, per family
 # (XSPE_BUILD_MODEL, XSPE_CPU_MODEL, XSPE_GPU_MODEL, XSPE_WINDOW_MODEL; docs/build-models.md)
+# the GPU slots of a build of more than one device (XSPE_GPUS, docs/multigpu.md): before anything reads XSPE_GPU,
+# which becomes the first slot's host
+include(cmake/gpuslots.cmake)
 include(cmake/buildmodel.cmake)
 # A build is made for the system that builds it (README, docs/design.md): every C target, and
 # the C the tests and scripts compile from generated code, use the host CPU's full ISA (or the

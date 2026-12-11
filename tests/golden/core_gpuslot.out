@@ -1,0 +1,20 @@
+amdgpu RX 9060 XT + amdgpu Radeon 610M, a kernel of 64 fadd and 8 imul an item
+  1 items: slot 0 1; ends at 0.0 us
+    slot 0: navi44 has no measured launch, priced 0
+    slot 1: raphael has no measured launch, priced 0
+  64 items: slot 0 64; ends at 0.0 us
+  4096 items: slot 0 3904, slot 1 192; ends at 0.1 us
+  1048576 items: slot 0 998016, slot 1 50560; ends at 17.1 us
+  67108864 items: slot 0 63870400, slot 1 3238464; ends at 1096.2 us
+i915 + amdgpu: the Intel slot on the generic model
+  1048576 items: slot 1 1048576; ends at 18.0 us
+    slot 0: generic-gpu has no :fadd-fs (a run with results.json)
+    slot 1: navi44 has no measured launch, priced 0
+four Voodoo2s, a 640x480 frame of spans in scanline pairs (a pixel an item, a triangle's setup a launch)
+  1280 items: slot 0 1280; ends at 17.2 us
+  307200 items: slot 0 76800, slot 1 76800, slot 2 76800, slot 3 76800; ends at 1024.1 us
+split 30: ends 20, 20 and 10
+split 6: ends 6, 6 and 0
+split 30 by 4, slot 1 half as fast: ends 26, 26 and 4
+split 30, slot 0 out: ends 70, 0 and 30
+[exit 0]

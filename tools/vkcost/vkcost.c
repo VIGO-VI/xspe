@@ -12,6 +12,8 @@
  * Build and run: README.md (CMake with -DXSPE_BUILD_VKCOST=ON, or this folder on its own).
  * Run:   vkcost --out DIR [--only SUBSTRING] [--quick] [--runs N] [--seed N] [--validate] [--driver LIBRARY]
  *               [--missing-from RESULTS]   (only the cases a results folder of this device and driver lacks)
+ *               [--device N|DDDD:BB:DD.F|NAME] (the device: its index, its PCI address or a part of its name;
+ *                                               default the first discrete GPU, else the first)
  *        vkcost --list      (the version, the case set and its fingerprint, with no device)
  * fit.py fits cost = A + B1*C1 + ... to the rows; summarize.py makes the tables.
  *
@@ -171,6 +173,8 @@ typedef struct {
     int validate;     /* VK_LAYER_KHRONOS_validation */
     const char *driver; /* NULL: the system loader's driver; else the Vulkan driver library loaded from this path */
     const char *missing_from; /* NULL; else a results folder of this device and driver: only the cases it lacks */
+    const char *device; /* NULL: the first discrete GPU, else the first; else an index, a PCI address
+                         * (DDDD:BB:DD.F) or a part of the device's name */
 } VkcOptions;
 
 /* one row of vkcost.csv: a statistic of a case at one N, in ns */
@@ -1699,13 +1703,53 @@ static void init(void)
         n = 8;
     CK(p_vkEnumeratePhysicalDevices(inst, &n, pds));
     pd = pds[0];
-    for (uint32_t i = 0; i < n; i++) {
-        p_vkGetPhysicalDeviceProperties(pds[i], &props);
-        if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
-            pd = pds[i];
-            break;
+    if (opt.device) {
+        /* the device the option names: an index, a PCI address, or a part of its name; none is an error */
+        int found = -1;
+        char *end;
+        unsigned long idx = strtoul(opt.device, &end, 10);
+        if (*opt.device && !*end) {
+            if (idx < n)
+                found = (int)idx;
+        } else
+            for (uint32_t i = 0; i < n && found < 0; i++) {
+                p_vkGetPhysicalDeviceProperties(pds[i], &props);
+                uint32_t nx = 0;
+                p_vkEnumerateDeviceExtensionProperties(pds[i], NULL, &nx, NULL);
+                VkExtensionProperties *xs = calloc(nx ? nx : 1, sizeof *xs);
+                p_vkEnumerateDeviceExtensionProperties(pds[i], NULL, &nx, xs);
+                if (has_ext(xs, nx, VK_EXT_PCI_BUS_INFO_EXTENSION_NAME)) {
+                    VkPhysicalDevicePCIBusInfoPropertiesEXT bus = {
+                        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT};
+                    VkPhysicalDeviceProperties2 p2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &bus};
+                    char addr[32];
+                    p_vkGetPhysicalDeviceProperties2(pds[i], &p2);
+                    snprintf(addr, sizeof addr, "%04x:%02x:%02x.%x", bus.pciDomain, bus.pciBus, bus.pciDevice,
+                             bus.pciFunction);
+                    if (!strcmp(addr, opt.device))
+                        found = (int)i;
+                }
+                free(xs);
+                if (found < 0 && strstr(props.deviceName, opt.device))
+                    found = (int)i;
+            }
+        if (found < 0) {
+            fprintf(stderr, "vkcost: --device %s names none of the %u devices:\n", opt.device, n);
+            for (uint32_t i = 0; i < n; i++) {
+                p_vkGetPhysicalDeviceProperties(pds[i], &props);
+                fprintf(stderr, "  %u: %s\n", i, props.deviceName);
+            }
+            exit(2);
         }
-    }
+        pd = pds[found];
+    } else
+        for (uint32_t i = 0; i < n; i++) {
+            p_vkGetPhysicalDeviceProperties(pds[i], &props);
+            if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+                pd = pds[i];
+                break;
+            }
+        }
     uint32_t ne = 0;
     p_vkEnumerateDeviceExtensionProperties(pd, NULL, &ne, NULL);
     VkExtensionProperties *ext = calloc(ne, sizeof *ext);
@@ -3499,10 +3543,10 @@ int main(int argc, char **argv)
 {
     static const char usage[] =
         "usage: vkcost [--out DIR] [--only SUBSTRING] [--quick] [--runs N] [--seed N] [--validate] [--driver LIBRARY]\n"
-        "              [--missing-from RESULTS]\n"
+        "              [--missing-from RESULTS] [--device N|DDDD:BB:DD.F|NAME]\n"
         "       vkcost --list\n";
     const char *dir = "results";
-    VkcOptions o = {VKC_RUNS_DEFAULT, VKC_NMAX, NULL, 0, 0, NULL, NULL};
+    VkcOptions o = {VKC_RUNS_DEFAULT, VKC_NMAX, NULL, 0, 0, NULL, NULL, NULL};
     unsigned long n;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--list")) {
@@ -3539,6 +3583,8 @@ int main(int argc, char **argv)
 #endif
         } else if (!strcmp(argv[i], "--missing-from") && i + 1 < argc)
             o.missing_from = argv[++i];
+        else if (!strcmp(argv[i], "--device") && i + 1 < argc)
+            o.device = argv[++i];
         else {
             fprintf(stderr, "vkcost: %s is not an option here\n%s", argv[i], usage);
             return 2;

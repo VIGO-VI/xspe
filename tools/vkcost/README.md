@@ -111,7 +111,10 @@ loader's driver: a Mesa driver of one's own, or Turnip on Android, whose loader
 gives a program of the shell only the system's driver. `device.txt` then says
 `driver-library:` with its path and SHA-256; a library that cannot be read, does
 not load or is no driver is refused, named, with why. vkcost measures the first
-discrete GPU, else the first GPU; `device.txt` names it. `vkcost --list` prints
+discrete GPU, else the first GPU, or with `--device N|DDDD:BB:DD.F|NAME` the device of
+that index, PCI address (`VK_EXT_pci_bus_info`) or part of its name (a machine with an iGPU
+and a dGPU measures each so); `device.txt` names it, and a `--device` that names none is
+refused with the list of the devices. `vkcost --list` prints
 the version, the case set and every case in it, and needs no GPU. `--missing-from
 RESULTS` runs only the cases a results folder of this device and driver lacks
 ("Completing older results").

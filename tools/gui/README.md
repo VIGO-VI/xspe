@@ -73,6 +73,9 @@ Under it are three sub-tabs:
     for this console or this host is greyed, and its tooltip is the error,
     for example `src/files.cmake:121: ... the machine nx is described for
     vk;vk-cuda;...`.
+    Each value is configured alone (`XSPE_GPUS=VALUE`, one slot), and the
+    panel lists `auto` (`XSPE_GPUS`'s default: the processor and every GPU)
+    first.
   - **CMake options**: every cache entry the tree's CMake files define, as
     `cmake -LH` lists them. That is `option()`, `set(... CACHE TYPE DOC)`,
     and the `find_*` results, each with the `STRINGS` of
@@ -461,13 +464,15 @@ build's `cmake -P` and `cmake -E`, as `gui` is.
   ("Standard" is `spec`, "This computer's" is `device`), the number of
   jobs, and the two groups below. You can make a kit and play with no
   choice at all: each choice starts at its default.
-- **Graphics driver** (in More): the values of `XSPE_GPU` that the CMake
-  files take for this console and this computer, in plain words ("Vulkan",
-  "3dfx Voodoo card", ...). The program runs `dumb --options MACHINE MODE
-  --format panel` in a child, as `gui`'s Config does, and shows only the
-  values with no refusal. The CMake files' default is marked "(usual)" and
-  is chosen first. Another choice is kept as `gpu.<machine>`, and the build
-  gets it as `-D XSPE_GPU=VALUE`.
+- **Graphics driver** (in More): "Automatic: the processor and every GPU
+  of this computer" (`XSPE_GPUS=auto`, docs/multigpu.md), then the values
+  of `XSPE_GPU` that the CMake files take for this console and this
+  computer, each alone, in plain words ("Vulkan", "3dfx Voodoo card", ...).
+  The program runs `dumb --options MACHINE MODE --format panel` in a child,
+  as `gui`'s Config does, and shows only the values with no refusal.
+  Automatic, `XSPE_GPUS`'s default, is marked "(usual)" and is chosen
+  first. Another choice is kept as `gpu.<machine>`, and the build gets it
+  as `-D XSPE_GPUS=VALUE`, one slot.
 - **Files and options of this console** (in More): the console's own
   options, read from its description before its kit is made: the
   `define-machine-options` form of `src/sys/<machine>/main.lisp`

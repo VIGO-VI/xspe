@@ -3311,6 +3311,12 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
 
 ### PCI functions (src/dev/pci)
 
+- **[PCIE]** PCI-SIG. *PCI Express Base Specification*, revision 3.0 and later (*unverified*: from memory, the
+  document not read; the edition to pin when it is). A link's lanes carry 2.5 and 5 GT/s with 8b/10b encoding
+  (PCIe 1 and 2), 8, 16, 32 GT/s with 128b/130b (PCIe 3, 4, 5). cmake/gpuslots.cmake: the bandwidth of a GPU's
+  narrowest link to the CPU's memory (docs/multigpu.md, "The links"), from Linux's sysfs `current_link_speed` and
+  `current_link_width`.
+
 - **[NVME14]** NVM Express, Inc. *NVM Express Base Specification*,
   revision 1.4, 10 June 2019 (ratified), SHA-256
   `71bb15e4749c1dd6ae582a17ffe964b3318221cbaaa17a1ddc8261a88f101e91`

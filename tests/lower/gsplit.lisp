@@ -1,0 +1,21 @@
+;;;; gsplit.lisp - GPU-SPLIT (src/core/gpuslot.lisp) lowered: the run's split of a dispatch among slots
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;; The cases of tests/core/gpuslot.lisp, worked by hand, in C: the same lines as --eval gives there.
+(in-package :core)
+(defvar *gs-launch* (make-array 8 :element-type 'u64 :initial-element 0))
+(defvar *gs-per* (make-array 8 :element-type 'u64 :initial-element 0))
+(defvar *gs-out* (make-array 8 :element-type 'u64 :initial-element 0))
+(defun gs-show (n gran)
+  (declare (type u64 n gran))
+  (host-write-string "split ") (host-write-dec n) (host-write-string ": ends ")
+  (host-write-dec (gpu-split n gran 2 *gs-launch* *gs-per* *gs-out*))
+  (host-write-string ", ") (host-write-dec (aref *gs-out* 0))
+  (host-write-string " and ") (host-write-dec (aref *gs-out* 1)) (host-newline))
+(define-entry main "main" ()
+  (setf (aref *gs-launch* 1) 10 (aref *gs-per* 0) 1 (aref *gs-per* 1) 1)
+  (gs-show 30 1)
+  (gs-show 6 1)
+  (setf (aref *gs-per* 1) 2)
+  (gs-show 30 4)
+  (setf (aref *gs-per* 0) 0)
+  (gs-show 30 1))

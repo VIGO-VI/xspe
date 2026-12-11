@@ -203,6 +203,11 @@ if(XSPE_VOODOO_GPU)
     list(APPEND XSPE_GPU_ISAS voodoo)
     list(REMOVE_DUPLICATES XSPE_GPU_ISAS)
 endif()
+# the ISAs of the slots whose cost model needs its ISA's files (a Voodoo's, cmake/gpuslots.cmake)
+if(XSPE_GPU_MULTI AND XSPE_GPU_SLOT_ISAS)
+    list(APPEND XSPE_GPU_ISAS ${XSPE_GPU_SLOT_ISAS})
+    list(REMOVE_DUPLICATES XSPE_GPU_ISAS)
+endif()
 
 # XSPE_<ISA>: every ISA's own files (src/isa/<isa>/files.cmake), whether or
 # not the build gives it a role: tests load an ISA outside the build's roles

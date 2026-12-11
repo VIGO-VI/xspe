@@ -425,6 +425,7 @@ const char *fe_mode_words(const char *m)
 const char *fe_gpu_words(const char *v)
 {
 	static const char *const w[][2] = {
+		{"auto", "Automatic: the processor and every GPU of this computer"},
 		{"vk", "Vulkan"},
 		{"mtl", "Metal (Fele)"},
 		{"dx12", "Direct3D 12 (Windows)"},
@@ -783,8 +784,9 @@ void fe_build_start(Fe *a)
 	char key[64], gpu[48];
 	snprintf(key, sizeof key, "gpu.%s", m->name);
 	const char *g = fe_conf_get(a, key);
-	snprintf(gpu, sizeof gpu, "XSPE_GPU=%s", g ? g : "");
-	/* the GPU back end: the CMake files' default unless More chose another (-D, as cmake -D) */
+	snprintf(gpu, sizeof gpu, "XSPE_GPUS=%s", g ? g : "");
+	/* the GPU back end: the CMake files' default (XSPE_GPUS=auto) unless More chose another, alone (-D, as
+	   cmake -D) */
 	char *argv[] = {a->self, "--build", m->name, a->bmode, "--src", a->src, "--out", a->bout, "--jobs", jobs,
 			"--vk-limits", a->vkdev ? "device" : "spec", g ? "-D" : NULL, gpu, NULL};
 	char cmd[PATH_MAX * 4];
@@ -955,7 +957,7 @@ void fe_opts_request(Fe *a)
 	snprintf(gk, sizeof gk, "gpu.%s", a->machs[a->cur].name);
 	const char *g = fe_conf_get(a, gk);
 	if (g)
-		snprintf(gd, sizeof gd, "XSPE_GPU=%s", g);
+		snprintf(gd, sizeof gd, "XSPE_GPUS=%s", g);
 	snprintf(key, sizeof key, "%s %s %s", a->machs[a->cur].name, fe_cur_mode(a), g ? g : "");
 	if (!strcmp(key, a->optkey))
 		return;
@@ -986,7 +988,8 @@ static void fe_opts_line(Fe *a, const char *l)
 		snprintf(f[n++], sizeof f[0], "%.*s", t ? (int)(t - p) : (int)strlen(p), p);
 		p = t ? t + 1 : NULL;
 	}
-	if (!strcmp(f[0], "@opt") && !strcmp(f[1], "XSPE_GPU")) {
+	if (!strcmp(f[0], "@opt") && !strcmp(f[1], "XSPE_GPUS")) {
+		/* the usual choice is XSPE_GPUS's default, auto: the processor and every GPU */
 		/* @opt NAME TYPE VALUE DEFAULT ...: the default is the 5th field */
 		const char *t = l;
 		for (int k = 0; k < 4 && t; k++)

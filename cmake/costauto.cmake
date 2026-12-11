@@ -57,7 +57,8 @@ endfunction()
 
 # The table of src/isa/vk/gpus.lisp under SRC, one form a line, into variables of the caller's scope: the
 # drivers (xspe_gpu_drivers), each family's vendor and model (xspe_gpu_family_<F>_vendor, _model), each chip's
-# name, family and model (xspe_gpu_chip_<CHIP in upper case>_name, _family, _model), each device's chip and model
+# name, family, model and memory (xspe_gpu_chip_<CHIP in upper case>_name, _family, _model, _memory: shared for an
+# integrated GPU, DEFGPUMEMORY's), each device's chip and model
 # (xspe_gpu_dev_<vendor>_<device>_chip, _model, in decimal), the name rules (xspe_gpu_names: their indexes;
 # xspe_gpu_name_<i>_vendor, _kind, _text, _chip). A form it cannot read, a model with no file, a family or a chip
 # not defined before its use stops the configure, named.
@@ -85,6 +86,13 @@ macro(xspe_gpu_table_read src)
             set(xspe_gpu_chip_${xspe_gpu_u}_family "${CMAKE_MATCH_2}")
             set(xspe_gpu_chip_${xspe_gpu_u}_model ${CMAKE_MATCH_3})
             set(xspe_gpu_m ${CMAKE_MATCH_3})
+        elseif(xspe_gpu_l MATCHES "^\\(defgpumemory \"([^\"]+)\" :shared\\)$")
+            # an integrated GPU's chip: the CPU's own memory (docs/multigpu.md, "The links")
+            string(TOUPPER "${CMAKE_MATCH_1}" xspe_gpu_u)
+            if(NOT DEFINED xspe_gpu_chip_${xspe_gpu_u}_family)
+                message(FATAL_ERROR "${xspe_gpu_file}: memory of chip ${CMAKE_MATCH_1}, which is not defined before it")
+            endif()
+            set(xspe_gpu_chip_${xspe_gpu_u}_memory shared)
         elseif(xspe_gpu_l MATCHES "^\\(defgpudevice #x([0-9a-f]+) #x([0-9a-f]+) \"([^\"]+)\" ([a-z0-9-]+) \"(.*)\"\\)$")
             math(EXPR xspe_gpu_v "0x${CMAKE_MATCH_1}")
             math(EXPR xspe_gpu_d "0x${CMAKE_MATCH_2}")

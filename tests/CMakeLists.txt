@@ -328,18 +328,23 @@ endif()
 # the generic CPU cost model (src/core/cost/generic.lisp) and pricing by semantics
 xspe_eval_test(core_cost ${XSPE_CORE} ${xspe_tests}/core/cost.lisp)
 # the GPU slots of a build of more than one device (src/core/gpuslot.lisp, docs/multigpu.md): the split of a
-# dispatch among two AMD GPUs, an Intel and an AMD GPU, and four Voodoo2s, priced by the committed models
+# dispatch among two AMD GPUs, the CPU and two GPUs, an Intel and an AMD GPU, Metal, the dynamic model and four
+# Voodoo2s, priced by the committed models
 set(xspe_gpuslot_in ${XSPE_CORE} ${XSPE_VOODOO} ${XSPE_SPIRV}
     ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/generic.lisp ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/amd/rdna4/navi44.lisp
-    ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/amd/rdna2/raphael.lisp)
+    ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/amd/rdna2/raphael.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/amd/rdna2/navi22.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/x86/costk.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/x86/cost/znver5.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/air/package.lisp ${PROJECT_SOURCE_DIR}/src/isa/air/costk.lisp
+    ${PROJECT_SOURCE_DIR}/src/isa/air/cost/apple-m5.lisp)
 list(REMOVE_DUPLICATES xspe_gpuslot_in)
-list(REMOVE_ITEM xspe_gpuslot_in ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp)
-xspe_eval_test(core_gpuslot ${xspe_gpuslot_in} ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${xspe_tests}/core/gpuslot.lisp)
-# ... and a build of one device loads none of it (zero cost)
-if(NOT XSPE_GPU_MULTI AND TARGET kit)
-    add_test(NAME gpu_multi_zero COMMAND ${CMAKE_COMMAND} -DRSP=${XSPE_GEN_DIR}/kit.rsp
-        -P ${xspe_tests}/core/gpumulti0.cmake)
-endif()
+list(REMOVE_ITEM xspe_gpuslot_in ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp)
+xspe_eval_test(core_gpuslot ${xspe_gpuslot_in} ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp
+    ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${xspe_tests}/core/gpuslot.lisp)
+# ... a build of one slot loads none of it (zero cost), and auto on the dynamic build model is CI's (cmake/gpuslots.cmake)
+add_test(NAME gpu_multi_zero COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
+    -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpumulti0 -P ${xspe_tests}/core/gpumulti0.cmake)
 # XSPE_COST_CPU=auto and XSPE_COST_GPU=auto: the model of each CPU core and GPU (cmake/costauto.cmake)
 add_test(NAME cost_auto COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR}
     -DGPUCASES=${xspe_tests}/isa/vk/gpucases.lisp -P ${xspe_tests}/core/costauto.cmake)
@@ -585,6 +590,8 @@ xspe_lower_test(basic ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/basic.lisp)
 xspe_lower_test(gzero ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gzero.lisp)
 # simple-vector globals: the element type from the value, no declaim needed (lower_gvec)
 xspe_lower_test(gvec ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/gvec.lisp)
+# the run's split of a dispatch among GPU slots (src/core/gpuslot.lisp), in C as in --eval (core_gpuslot)
+xspe_lower_test(gsplit ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/src/core/cputopo.lisp ${PROJECT_SOURCE_DIR}/src/core/gpuslot.lisp ${CMAKE_CURRENT_SOURCE_DIR}/lower/gsplit.lisp)
 # keywords as run-time values: compared, stored, specialised on (lower_keyword)
 xspe_lower_test(keyword ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/keyword.lisp)
 # FLET and LABELS lifted to functions of their own (lower_flet)

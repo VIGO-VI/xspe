@@ -1169,6 +1169,9 @@ int kit_options(const BuildOpts *o, const char *format)
 		/* each GPU back end configured in turn: the ones the CMake files refuse for this machine and host, with
 		   their words */
 		printf("@opts-end\n");
+		/* auto (XSPE_GPUS's default, docs/multigpu.md): the configuration above, the processor and every GPU of
+		   this computer */
+		printf("@gpu\tauto\t\n");
 		fflush(stdout);
 		gpu_tested(o->src, &gpus);
 		int nul = open("/dev/null", O_WRONLY), keep2 = dup(2);
@@ -1180,7 +1183,8 @@ int kit_options(const BuildOpts *o, const char *format)
 			for (size_t k = 0; k < nd; k++)
 				defs[k] = o->defs[k];
 			char def[96];
-			snprintf(def, sizeof def, "XSPE_GPU=%s", gpus.v[g]);
+			/* the back end alone: one slot (cmake/gpuslots.cmake makes it XSPE_GPU) */
+			snprintf(def, sizeof def, "XSPE_GPUS=%s", gpus.v[g]);
 			defs[nd] = def, defs[nd + 1] = NULL;
 			BuildOpts o2 = *o;
 			o2.defs = defs;

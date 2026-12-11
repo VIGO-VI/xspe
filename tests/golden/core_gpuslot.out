@@ -1,4 +1,4 @@
-amdgpu RX 9060 XT + amdgpu Radeon 610M, a kernel of 64 fadd and 8 imul an item
+amdgpu RX 9060 XT + amdgpu Radeon 610M, a kernel of 64 fadd and 8 mul an item
   1 items: slot 0 1; ends at 0.0 us
     slot 0: navi44 has no measured launch, priced 0
     slot 1: raphael has no measured launch, priced 0
@@ -6,6 +6,22 @@ amdgpu RX 9060 XT + amdgpu Radeon 610M, a kernel of 64 fadd and 8 imul an item
   4096 items: slot 0 3904, slot 1 192; ends at 0.1 us
   1048576 items: slot 0 998016, slot 1 50560; ends at 17.1 us
   67108864 items: slot 0 63870400, slot 1 3238464; ends at 1096.2 us
+znver5, units of one item of each kind (the cheapest width over its lanes): :alu 0.0312 :mul 0.0625 :fadd 0.0625 :fma 0.0625 :fdiv32 0.3125 :fdiv64 1.0000 :div32 6.0000 :load 0.0625 :libm 12.0000
+auto on a native build: sw (znver5, 16 cores at 5000 MHz) + vk RX 9060 XT + vk Radeon 610M
+  64 items: slot 1 64; ends at 0.0 us
+    slot 0: znver5 has no measured launch, priced 0
+    slot 1: navi44 has no measured launch, priced 0
+    slot 2: raphael has no measured launch, priced 0
+  4096 items: slot 0 896, slot 1 3072, slot 2 128; ends at 0.1 us
+  1048576 items: slot 0 235968, slot 1 773440, slot 2 39168; ends at 13.3 us
+sw + mtl: no clock for the CPU, no :fadd-fs for the M5
+  4096 items: none; ends at 0.0 us
+    slot 0: the slot of znver5 has no :clock-mhz
+    slot 1: air-apple-m5 has no :fadd-fs (a run with results.json)
+auto on the dynamic build model (CI): both priced at run time
+  4096 items: none; ends at 0.0 us
+    slot 0: dynamic, priced at run time (docs/multigpu.md, step 2)
+    slot 1: dynamic, priced at run time (docs/multigpu.md, step 2)
 i915 + amdgpu: the Intel slot on the generic model
   1048576 items: slot 1 1048576; ends at 18.0 us
     slot 0: generic-gpu has no :fadd-fs (a run with results.json)
@@ -17,4 +33,54 @@ split 30: ends 20, 20 and 10
 split 6: ends 6, 6 and 0
 split 30 by 4, slot 1 half as fast: ends 26, 26 and 4
 split 30, slot 0 out: ends 70, 0 and 30
+Ryzen 9 9950X3D: two CCDs of one clock, CCD0 with 96 MiB of L3
+  ppu: cluster 0, cores 0 1
+  spu: cluster 0, cores 2 3 4 5 6 7
+  audio: cluster 1, cores 8
+  work: cluster 1, cores 9 10 11 12 13 14 15
+  io: a fiber on work
+Core i9-14900K: 8 P cores with SMT, 16 E cores (cpu_atom), one L3
+  ppu: cluster 0, cores 0 1
+  spu: cluster 0, cores 2 3 4 5 6 7
+  audio: cluster 1, cores 16
+  work: cluster 1, cores 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31
+  io: a fiber on work
+a phone: 1 Cortex-X4, 3 A720, 4 A520 (cpu_capacity), one L3; the fast threads span the clusters
+  ppu: cluster 0, cores 7
+  ppu: cluster 1, cores 4
+  spu: cluster 1, cores 5 6
+  spu: cluster 2, cores 0 1 2 3
+  audio: a fiber on spu
+  work: a fiber on ppu
+  io: a fiber on spu
+Ryzen 9 9950X3D, again for the plan
+  ppu: cluster 0, cores 0 1
+  spu: cluster 0, cores 2 3 4 5 6 7
+  audio: cluster 1, cores 8
+  work: cluster 1, cores 9 10 11 12 13 14 15
+  io: a fiber on work
+auto on the 9950X3D: CCD0 (its 8 cores the guest's) and CCD1 (7 workers) beside the two GPUs
+  1048576 items: slot 1 133760, slot 2 870720, slot 3 44096; ends at 14.9 us
+    slot 0: the slot of znver5 has no core left for work (the placement's)
+    slot 1: znver5 has no measured launch, priced 0
+    slot 2: navi44 has no measured launch, priced 0
+    slot 3: raphael has no measured launch, priced 0
+64 bytes an item of the CPU's memory: the dGPU behind PCIe, the iGPU and the CPU beside it
+  1048576 items: slot 1 768000, slot 2 99840, slot 3 180736; ends at 104.8 us
+    slot 0: the slot of znver5 has no core left for work (the placement's)
+    slot 1: znver5 has no measured launch, priced 0
+    slot 2: navi44 has no measured launch, priced 0
+    slot 3: raphael has no measured launch, priced 0
+  67108864 items: slot 1 49147968, slot 2 6393408, slot 3 11567488; ends at 6708.6 us
+the same kernel with its bytes in the dGPU's own memory (no move)
+  1048576 items: slot 1 198208, slot 2 803712, slot 3 46656; ends at 27.1 us
+    slot 0: the slot of znver5 has no core left for work (the placement's)
+    slot 1: znver5 has no measured launch, priced 0
+    slot 2: navi44 has no measured launch, priced 0
+    slot 3: raphael has no measured launch, priced 0
+navi22's submit and wait round trip, the CPU's: 60.8 us
+a dGPU whose link is not known
+  4096 items: slot 0 4096; ends at 0.1 us
+    slot 0: navi44 has no measured launch, priced 0
+    slot 0: no link to the CPU's memory is known, its bytes priced 0
 [exit 0]

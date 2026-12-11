@@ -124,6 +124,18 @@
      (setq *gpu-chips* (append *gpu-chips* (list (list ,name ,family ',model))))
      nil))
 
+(defvar *gpu-chip-memory* nil "(chip . memory): DEFGPUMEMORY's")
+
+(defmacro defgpumemory (chip memory)
+  "the memory of CHIP's GPU: :shared, the CPU's own memory (an integrated GPU: VkPhysicalDeviceType INTEGRATED_GPU),
+   so that the CPU's data needs no copy to it and its launch does not cross PCIe (docs/multigpu.md, \"The links\").
+   A chip with no DEFGPUMEMORY has its own memory behind its link"
+  `(eval-when (:compile-toplevel :load-toplevel :execute)
+     (gpu-chip ,chip)
+     (unless (eq ,memory :shared) (error "defgpumemory ~a: ~s is not :shared" ,chip ,memory))
+     (setq *gpu-chip-memory* (append *gpu-chip-memory* (list (cons ,chip ,memory))))
+     nil))
+
 (defmacro defgpudevice (vendor device chip model name)
   `(eval-when (:compile-toplevel :load-toplevel :execute)
      (let ((c (gpu-chip-checked ,chip)))
@@ -257,6 +269,32 @@
 (defgpuchip "M4" "Apple9" nil)
 (defgpuchip "M5" "Apple10" m5)
 (defgpuchip "M6" "Apple11" nil)
+
+;; the integrated GPUs, which share the CPU's memory: RAPHAEL_MENDOCINO checked on this machine's Radeon 610M
+;; (RADV: PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU); the others from each chip's product (an APU, a phone's or an Apple
+;; SoC's GPU, an Intel GT), (unverified) until a run checks them against VkPhysicalDeviceType
+(defgpumemory "RAPHAEL_MENDOCINO" :shared)
+(defgpumemory "RAVEN" :shared)
+(defgpumemory "RAVEN2" :shared)
+(defgpumemory "RENOIR" :shared)
+(defgpumemory "VANGOGH" :shared)
+(defgpumemory "REMBRANDT" :shared)
+(defgpumemory "PHOENIX" :shared)
+(defgpumemory "PHOENIX2" :shared)
+(defgpumemory "STRIX1" :shared)
+(defgpumemory "STRIX_HALO" :shared)
+(defgpumemory "KRACKAN1" :shared)
+(defgpumemory "ADRENO610" :shared)
+(defgpumemory "ADRENO830" :shared)
+(defgpumemory "BDW_GT2" :shared)
+(defgpumemory "KBL_GT2" :shared)
+(defgpumemory "G715" :shared)
+(defgpumemory "M1" :shared)
+(defgpumemory "M2" :shared)
+(defgpumemory "M3" :shared)
+(defgpumemory "M4" :shared)
+(defgpumemory "M5" :shared)
+(defgpumemory "M6" :shared)
 
 ;;; names that give the chip of a device the table lacks: vendorID, :exact or :prefix, the name, the chip. The
 ;;; measured cards by the names their drivers give them; the Steam Deck's by libdrm's [LIBDRMIDS]; Apple's M chips

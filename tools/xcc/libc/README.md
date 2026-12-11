@@ -80,6 +80,10 @@ resolute.
 
 ## Not done
 
+* What a kit and the resolutes need of the library that it does not have
+  (B1 to B8: the files, `mmap`, threads, signals, `ioctl`, sockets):
+  `tools/xcc/README.md`, "The C library of xcc for a kit".
+
 * `scanf` and `fscanf` (only the string's are done), the rest of `<math.h>`,
   `pow`'s error for an exponent that is not an integer (it grows with
   |y log x|).

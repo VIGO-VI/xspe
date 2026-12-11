@@ -3776,6 +3776,18 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `-MMD` leaves out the system headers; `-c`, `-S` or `-E` with `-o` and
   two files is a fatal error. tools/xcc/main.c ("The cc command line") does
   the same.
+- **[LINUX-UAPI71]** The Linux kernel's user-space headers 7.1
+  (`linux-api-headers` 7.1-1 of the CachyOS packages, `LINUX_VERSION_CODE`
+  459008), read 2026-12-11, GPL-2.0 WITH Linux-syscall-note, facts only:
+  `asm/unistd_64.h` (x86-64: `read` 0, `write` 1, `close` 3, `lseek` 8,
+  `mmap` 9, `munmap` 11, `getpid` 39, `clock_gettime` 228, `exit_group`
+  231, `openat` 257, `unlinkat` 263, `renameat` 264),
+  `asm-generic/fcntl.h` (`O_CREAT` 0100, `O_TRUNC` 01000, `O_APPEND` 02000,
+  octal), `linux/time.h` (`CLOCK_REALTIME` 0, `CLOCK_MONOTONIC` 1),
+  `asm-generic/errno-base.h` and `errno.h` (ENOENT 2, EBADF 9, ENOMEM 12,
+  EACCES 13, EFAULT 14, EEXIST 17, EINVAL 22, ENOSYS 38). The answer of the
+  C bitcode's `sys K` on Linux and x86-64 (tools/xcc/README.md, "The
+  executable (L1)").
   - In MATCHALL and REPLACE, `^` matches again at the start of each search.
   - tools/gui/tests/regex.txt is cmake's output for 965 such cases.
   - tools/gui/tests/options/{nx,ps3,n64}.lh are `cmake -LH`'s cache entries

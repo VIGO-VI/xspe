@@ -265,6 +265,13 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     add_test(NAME xcc_ccline
         COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSRC=${PROJECT_SOURCE_DIR}
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_ccline -P ${cc_t}/ccline.cmake)
+    # the link (tools/xcc/README.md, "The link"): a program and xcc's C library to the image cbcaot --exec takes,
+    # with cbcstub.sh for that cbcaot (L1 is not there yet)
+    if(NOT WIN32)
+        add_test(NAME xcc_cclink
+            COMMAND ${CMAKE_COMMAND} -DXCC=$<TARGET_FILE:xcc> -DSTUB=${cc_t}/cbcstub.sh -DSRC=${PROJECT_SOURCE_DIR}
+                -DOUT=${CMAKE_CURRENT_BINARY_DIR}/xcc_cclink -P ${cc_t}/cclink.cmake)
+    endif()
     # cmake/xcc.cmake, the compiler module (tools/xcc/README.md, "CMake"): a small project configured with xcc as
     # its C compiler and built by Ninja into xcc's objects
     find_program(xspe_cc_ninja ninja)

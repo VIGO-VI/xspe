@@ -26,8 +26,18 @@
  * for its definition in another. -D NAME[=VALUE], -U NAME and -I DIR as a C
  * compiler takes them.
  */
+/* fork, execv, waitpid for the link (cbcaot): xcc is C99. Not on FreeBSD,
+ * whose default environment has them, as tools/ctil/src/worker.c says */
+#if !defined(__FreeBSD__)
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include <stdlib.h>
 #include <string.h>
+#if !defined(_WIN32)
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include "cc.h"
 
@@ -189,6 +199,10 @@ static const char *image_file;
  * code's pages executable) */
 static const char *exe_file;
 static int native_memory;
+/* the link (README.md, "The link"): an image in the native memory mode, of
+ * the program and xcc's library, with no call of the host */
+static int link_mode;
+static const char *link_out;
 #define EXE_MAGIC 0x3430455845434243ull	/* "CBCEXE04", little-endian */
 #define EXE_HEAD 14
 #define EXE_NATIVE_MEMORY 1u
@@ -198,7 +212,7 @@ static int
 write_exe(const struct cc_image *img)
 {
 	uint64_t head[EXE_HEAD] = {EXE_MAGIC, img->base, 0, img->nword,
-	    native_memory ? EXE_NATIVE_MEMORY | EXE_CODE_PAGE : 0, img->tls_size, img->tls_init,
+	    native_memory || link_mode ? EXE_NATIVE_MEMORY | EXE_CODE_PAGE : 0, img->tls_size, img->tls_init,
 	    img->tls_init_size, img->bss, img->hosts, img->nhosts, img->ncode,
 	    8ull * EXE_HEAD + 8ull * img->nword, img->nsym};
 	FILE *fp;
@@ -208,6 +222,11 @@ write_exe(const struct cc_image *img)
 	for (i = 0; i < img->nsym; i++)
 		if (img->sym[i].func && strcmp(img->sym[i].name, "__xcc_start") == 0)
 			head[2] = img->sym[i].addr;
+	if (head[2] == 0 && link_mode) {
+		fprintf(stderr, "xcc: the link needs the start __xcc_start (tools/xcc/libc/start.c), which -nostdlib "
+		    "leaves out: give it among the files\n");
+		return 0;
+	}
 	if (head[2] == 0 && !native_memory) {
 		fprintf(stderr, "xcc: --exe needs the start __xcc_start (tools/xcc/libc/start.c) among the files, or "
 		    "--native for an image the host enters through its functions\n");
@@ -401,7 +420,7 @@ static const struct {
 	{"-rdynamic", 0, "an option of the link: xspe has no linker yet"},
 	{"-pie", 0, "an option of the link: xspe has no linker yet"},
 	{"-no-pie", 0, "an option of the link: xspe has no linker yet"},
-	{"-nostdlib", 1, "an option of the link: xspe has no linker yet"},
+	{"-nostdlib", 1, "an option of the link: xcc has -nostdlib alone"},
 	{"-framework", 0, "an Apple framework of the link: xspe has no linker yet"},
 	{"-x", 1, "a language by name: xcc compiles C files only"},
 	{"-include", 0, "a file read before the main file: not there yet"},
@@ -741,6 +760,86 @@ cc_unit(const struct cf_unit *u, const struct cc_target *tg, const char *in, con
 	return !want_deps || cc_write_deps(u, in, out);
 }
 
+/* ---- the link (README.md, "The link") ---- */
+
+/* xcc's C library, its files in tools/xcc/libc, which the link adds to the
+ * program but with -nostdlib (tools/xcc/libc/README.md) */
+static const char *const cc_libc[] = {
+	"start.c", "stdio.c", "scanf.c", "sys.c", "malloc.c", "string.c", "ctype.c", "stdlib.c", "strtod.c",
+	"math.c", NULL
+};
+static int no_libc;
+
+/* the directory of the library: XCC_LIBC_DIR, as tools/xcc/CMakeLists.txt
+ * defines it, else the environment's XCC_LIBC_DIR; NULL for neither */
+static const char *
+cc_libc_dir(void)
+{
+	const char *d = getenv("XCC_LIBC_DIR");
+
+	if (d && *d)
+		return d;
+#ifdef XCC_LIBC_DIR
+	return XCC_LIBC_DIR;
+#else
+	return NULL;
+#endif
+}
+
+/* the image IMAGE to the executable OUT: cbcaot --exec OUT IMAGE (L1), the
+ * cbcaot of the environment's XCC_CBCAOT, else XCC_CBCAOT as the build
+ * defines it. 1, or 0 after saying why */
+static int
+cc_link_exec(const char *image, const char *out)
+{
+	const char *cb = getenv("XCC_CBCAOT");
+
+#ifdef XCC_CBCAOT
+	if (cb == NULL || !*cb)
+		cb = XCC_CBCAOT;
+#endif
+	if (cb == NULL || !*cb) {
+		fprintf(stderr, "xcc: the link of %s needs cbcaot, and this xcc knows none: set XCC_CBCAOT " CC_DOC "\n",
+		    out);
+		return 0;
+	}
+#if defined(_WIN32)
+	fprintf(stderr, "xcc: the link runs cbcaot, and this xcc cannot start a program on Windows yet " CC_DOC "\n");
+	return 0;
+#else
+	{
+		char *args[5];
+		pid_t pid;
+		int st = 0;
+
+		args[0] = (char *)cb;
+		args[1] = (char *)"--exec";
+		args[2] = (char *)out;
+		args[3] = (char *)image;
+		args[4] = NULL;
+		fflush(stdout);
+		fflush(stderr);
+		pid = fork();
+		if (pid == 0) {
+			execv(cb, args);
+			fprintf(stderr, "xcc: cannot start %s\n", cb);
+			_exit(127);
+		}
+		if (pid < 0 || waitpid(pid, &st, 0) != pid) {
+			fprintf(stderr, "xcc: cannot start %s\n", cb);
+			return 0;
+		}
+		if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) {
+			fprintf(stderr, "xcc: %s --exec %s %s ended with %d: the image stays " CC_DOC "\n", cb, out, image,
+			    WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st));
+			return 0;
+		}
+		unlink(image);
+		return 1;
+	}
+#endif
+}
+
 static int
 usage(void)
 {
@@ -750,6 +849,8 @@ usage(void)
 	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-I DIR] [--native] --exe OUT FILE.c...\n"
 	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-U NAME] [-I DIR] [-std=VERSION] [--native]\n"
 	    "           -c|-E [-o OUT] [-MD|-MMD] [-MF FILE] [-MT TARGET] FILE.c...\n"
+	    "       xcc [-t TARGET] [-D NAME[=VALUE]] [-U NAME] [-I DIR] [-nostdlib] [-o OUT] FILE.c|FILE.o...\n"
+	    "           (the link: the program and xcc's library, then cbcaot --exec)\n"
 	    "       xcc --targets | --version\n");
 	return 2;
 }
@@ -777,7 +878,8 @@ main(int argc, char **argv)
 	int a, want_tree = 0, want_code = 0;
 	uint64_t base = 0x10000;
 
-	path = xcalloc((size_t)argc, sizeof *path);
+	/* the files given, and the library's that the link adds */
+	path = xcalloc((size_t)argc + sizeof cc_libc / sizeof cc_libc[0], sizeof *path);
 	incdir = xcalloc((size_t)argc + 1, sizeof *incdir);
 	for (a = 1; a < argc; a++) {
 		if (strcmp(argv[a], "--targets") == 0) {
@@ -844,6 +946,8 @@ main(int argc, char **argv)
 			sb_puts(&dep_targets, argv[++a]);
 		} else if (strncmp(argv[a], "-std=", 5) == 0 && std_version(argv[a] + 5)) {
 			std_value = std_version(argv[a] + 5);
+		} else if (strcmp(argv[a], "-nostdlib") == 0) {
+			no_libc = 1;
 		} else if (cc_taken(argv[a])) {
 			continue;
 		} else if (argv[a][0] != '-') {
@@ -874,11 +978,37 @@ main(int argc, char **argv)
 	} else if (want_deps || dep_file || dep_targets.n) {
 		fprintf(stderr, "xcc: -MD, -MF and -MT go with -c or -E\n");
 		return usage();
-	} else if (npath > 0 && !want_tree && !want_code) {
-		/* a cc's link: the files to a native program */
-		fprintf(stderr, "xcc: the link of %s to a native program is not there yet: it needs cbcaot and a linker "
-		    "of xspe " CC_DOC "; --native --exe OUT makes the image that cbcaot translates\n", path[0]);
-		return 2;
+	} else if (npath > 0 && !want_tree && !want_code && !image_file) {
+		/* a cc's link: the files and xcc's library, one program, to the image OUT.img in the native memory
+		 * mode with no call of the host, then cbcaot makes the executable OUT of it (README.md, "The link") */
+		const char *dir = cc_libc_dir();
+		struct sbuf img = {0};
+
+		if (native_memory) {
+			fprintf(stderr, "xcc: the link takes xcc's own C library, not the host's: --native is for --exe "
+			    "and --bitcode " CC_DOC "\n");
+			return 2;
+		}
+		if (!no_libc && dir == NULL) {
+			fprintf(stderr, "xcc: the link adds xcc's C library, and this xcc does not know its directory: "
+			    "set XCC_LIBC_DIR, or give -nostdlib and the library's files " CC_DOC "\n");
+			return 2;
+		}
+		for (i = 0; !no_libc && cc_libc[i]; i++) {
+			struct sbuf f = {0};
+
+			sb_printf(&f, "%s/%s", dir, cc_libc[i]);
+			path[npath++] = sb_str(&f);
+		}
+		link_out = to ? to : "a.out";
+		sb_printf(&img, "%s.img", link_out);
+		exe_file = sb_str(&img);
+		link_mode = 1;
+		want_code = 1;
+		to = NULL;
+	} else if (no_libc) {
+		fprintf(stderr, "xcc: -nostdlib goes with the link\n");
+		return usage();
 	}
 	if (npath == 0 || (!want_tree && !want_code && !want_c && !want_e) || (want_tree && npath > 1))
 		return usage();
@@ -958,6 +1088,8 @@ main(int argc, char **argv)
 	}
 	if (want_c || want_e)
 		return 0;
+	if (link_mode)
+		return code(u, npath, tg, base, 0, NULL) == 0 && cc_link_exec(exe_file, link_out) ? 0 : 1;
 	if (want_code)
 		return code(u, npath, tg, base, want_code == 2, to);
 	/* not what the built-in headers declare */

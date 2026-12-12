@@ -56,7 +56,7 @@
 
 (defun sx-air-plan-form (plan)
   "the body of the generated emitter for PLAN"
-  (let ((steps (sx-plan-ssa plan)))
+  (let ((steps (plan-ssa-kinds plan)))
     `(let* (,@(mapcar (lambda (s) (sx-air-step-form s 'state 'type)) steps))
        ,(first (car (last steps))))))
 

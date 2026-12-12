@@ -33,7 +33,7 @@
                        (when (= kind 2)
                          (list (spv-tile "OpLogicalEqual" :bool '(:bool :bool) :ops nil :lanes 1))))))
            (if (member op '(:shl :shr :lsr :sdiv :srem))
-               (mapcar #'sx-tile-unguarded tiles)
+               (mapcar #'tile-unguarded tiles)
                tiles)))))
 
 (defun sx-spv-params (op)
@@ -67,7 +67,7 @@
 
 (defun sx-spv-plan-form (plan)
   "the body of the generated emitter for PLAN"
-  (let ((steps (sx-plan-ssa plan)))
+  (let ((steps (plan-ssa-kinds plan)))
     `(let* (,@(mapcar (lambda (s) (sx-spv-step-form s 'type 'module)) steps))
        ,(first (car (last steps))))))
 

@@ -34,23 +34,7 @@
           :operand #'gpu-operand-value
           :emitter #'air-emit-step))
 
-  (defun rsx-air-plan-ssa (plan)
-    "PLAN as steps (var op rkind okinds args...), a step repeated once. Unlike
-     rsx-plan-ssa this keeps the kinds, because air-emit-step writes each step
-     at its own result type."
-    (let ((out nil) (n 0) (seen nil))
-      (labels ((emit (p)
-                 (cond ((eq (car p) :leaf) (second p))
-                       ((cdr (assoc p seen :test #'equal)))
-                       (t (destructuring-bind (op rkind okinds &rest kids) (cdr p)
-                            (let ((args (mapcar #'emit kids))
-                                  (v (intern (format nil "%~D" (incf n)) :isel)))
-                              (push (list* v op rkind okinds args) out)
-                              (push (cons p v) seen)
-                              v))))))
-        (if (eq (car plan) :leaf)
-            (list (list :leaf (second plan)))
-            (progn (emit plan) (nreverse out))))))
+  ;; PLAN-SSA-KINDS is tile.lisp's, shared with the SX and SPU AIR pairs.
 
   (defun rsx-air-plans ()
     "for each RSX shader operation: (isa name cost ssa sources) with the SSA
@@ -64,7 +48,7 @@
                                    (destructuring-bind (i cost plan params sources) x
                                      (declare (ignore i))
                                      (list isa (insn-name insn) cost
-                                           (and cost (rsx-air-plan-ssa plan))
+                                           (and cost (plan-ssa-kinds plan))
                                            (mapcar #'cons params sources)))
                                    (list isa (insn-name insn) nil nil nil))))
                            (isa-insn-list isa)))))

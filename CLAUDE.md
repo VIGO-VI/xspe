@@ -157,6 +157,11 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 - **Android:** support API level 1 and higher. Configure refuses a back end that needs a higher API level than
   `XSPE_ANDROID_API`. Below API 21 (Android 5.0), support only rooted configurations. With a raw GPU driver, never
   load the Vulkan loader.
+- **A test and its golden are the same on every device.** Do not put a value in a golden that comes from the
+  machine that made it: a native cost model, a GPU's limits, a count of cores, or a driver's order. Use a named
+  baseline, for example `AIR-GENERIC-GPU`, `x86-64-v2` or the `spec` Vulkan limits, or use the `dynamic` model. An
+  M5 Air with 8 GPU cores, an M5 Air with 10, a MacBook Pro and a Max must all print the same line. A test that
+  needs the local device gets its own test and its own name.
 - **Tests do not use the user's display.** A window test uses its own Xvfb (`tests/window/xvfb.sh`), lavapipe or
   SDL's offscreen driver. A test points the X11 probe to its own Xvfb, or uses the `dynamic` model.
 - **Firmware:** you can run firmware. Do not disassemble a firmware module.

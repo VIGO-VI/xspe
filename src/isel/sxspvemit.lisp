@@ -22,7 +22,8 @@
     `(defun present::sxspv-emit (module type op kind a b)
        "the SPIR-V id of neutral OP at SX kind KIND on A and B, or a refusal naming the gap"
        (declare (ignorable module type op kind a b))
-       (cond ,@(nreverse cases)
-             (t (present::sxb-unsupported "sxspv: the operation is not in the guest"))))))
+       (let ((bool-type (present::sxb-type 2)))
+         (cond ,@(nreverse cases)
+               (t (present::sxb-unsupported "sxspv: the operation is not in the guest")))))))
 
 (define-sxspv-emitters)

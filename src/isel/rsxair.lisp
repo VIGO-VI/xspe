@@ -40,18 +40,27 @@
     "for each RSX shader operation: (isa name cost ssa sources) with the SSA
      plan over lane leaves (sources, integer constants), or cost nil
      (LANE-TILINGS on the AIR float tiles)"
-    (loop for isa in *rsx-shader-isas*
-          append (let ((ts (lane-tilings (isa-insn-list isa) #'rsx-lane-map (rsx-air-host) :f32)))
-                   (mapcar (lambda (insn)
-                             (let ((x (assoc insn ts)))
-                               (if x
-                                   (destructuring-bind (i cost plan params sources) x
-                                     (declare (ignore i))
-                                     (list isa (insn-name insn) cost
-                                           (and cost (plan-ssa-kinds plan))
-                                           (mapcar #'cons params sources)))
-                                   (list isa (insn-name insn) nil nil nil))))
-                           (isa-insn-list isa)))))
+    (let ((*tile-index* nil))
+      (loop for isa in *rsx-shader-isas*
+            append (let ((ts (lane-tilings (isa-insn-list isa) #'rsx-lane-map (rsx-air-host) :f32)))
+                     (mapcar (lambda (insn)
+                               (let ((x (assoc insn ts)))
+                                 (if x
+                                     (destructuring-bind (i cost plan params sources) x
+                                       (declare (ignore i))
+                                       (list isa (insn-name insn) cost
+                                             (and cost (plan-ssa-kinds plan))
+                                             (mapcar #'cons params sources)))
+                                     (list isa (insn-name insn) nil nil nil))))
+                             (isa-insn-list isa))))))
+
+  (defun rsx-air-emit-plans ()
+    "the plan table with the guest sources in place of the tile params"
+    (mapcar (lambda (p)
+              (list (first p) (second p) (third p)
+                    (and (fourth p) (sublis (fifth p) (fourth p)))
+                    (fifth p)))
+            (rsx-air-plans)))
 
   (defun print-rsxair-plans ()
     "the covered operations, one a line, then the count"

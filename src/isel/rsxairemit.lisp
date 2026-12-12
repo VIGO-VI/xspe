@@ -10,4 +10,4 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (define-air-emitter rsxair-plan rsx-air-plans (isa name cost ssa sources)))
+  (define-air-emitter rsxair-plan rsx-air-emit-plans (isa name cost ssa sources)))

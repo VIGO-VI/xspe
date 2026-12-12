@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # RISC-V RV64 (src/isa/rv64/README.md): the encodings of RV64G from
-# riscv-opcodes (gen/, tools/rvgen), full RV64G semantics (I, M, A, F, D,
+# riscv-opcodes (gen/, tools/isagen/rv64.lisp), full RV64G semantics (I, M, A, F, D,
 # Zicsr, Zifencei), the guest role (exec, asm) and the host role's encoders
 # (enc) and prices (cost).
 # XSPE_RV64_MODEL: the RISC-V model the build loads (model/<name>.lisp)

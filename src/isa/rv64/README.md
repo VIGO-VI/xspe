@@ -4,7 +4,7 @@ Package `ISA.RV64`. This is the worked example of [docs/isa.md](../../../docs/is
 "Adding an ISA". It is small and real. It is not a complete RISC-V.
 
 * **Encodings:** every RV64G encoding (I, M, A, F, D, Zicsr, Zifencei: 156
-  instructions) is generated from riscv-opcodes [RVOPC] by `tools/rvgen`
+  instructions) is generated from riscv-opcodes [RVOPC] by `tools/isagen/rv64.lisp`
   into `gen/opcodes.lisp`, which is committed.
 * **Semantics:** written from the unprivileged manual [RVUNPRIV], covering all
   156 generated RV64G encodings across `rv64i.lisp` (52), `rv64m.lisp` (13),
@@ -45,7 +45,7 @@ bimm12hi bimm12lo ...`).
 ## Adding instructions
 
 1. Check that the encoding is in `gen/opcodes.lisp`. If its extension is
-   missing, add it to `XSPE_RVGEN_ARGS` in `tools/rvgen/CMakeLists.txt` and
+   missing, add it to the `exts` setting of `rv64` in `tools/isagen/sources.cmake` and
    regenerate (below).
 2. Write `(defrv name (:asm "mnemonic" operand...) (:doc "...") body)` in the
    extension's file (`rv64i.lisp`, `rv64m.lisp` ...), quoting [RVUNPRIV].

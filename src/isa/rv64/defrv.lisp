@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; The encodings come from the specification's machine-readable form, not
-;;;; from a person: tools/rvgen writes gen/opcodes.lisp from riscv-opcodes
+;;;; from a person: tools/isagen/rv64.lisp writes gen/opcodes.lisp from riscv-opcodes
 ;;;; [RVOPC], one line per instruction of the extensions it reads,
 ;;;;
 ;;;;   (defrvenc add "0000000 rs2:5 rs1:5 000 rd:5 01100 11" :ext :rv-i)
@@ -28,7 +28,7 @@
   (defun rv64-encoding (name)
     "the encoding string of instruction NAME (from gen/opcodes.lisp)"
     (or (second (assoc name *rv64-encodings*))
-        (error "no RISC-V encoding ~S in src/isa/rv64/gen (tools/rvgen reads only some extensions)" name)))
+        (error "no RISC-V encoding ~S in src/isa/rv64/gen (tools/isagen/rv64.lisp reads only some extensions)" name)))
 
   (defun rv64-encodings ()
     "every encoding read: ((name encoding ext) ...) in the generated order"

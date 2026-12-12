@@ -221,7 +221,7 @@ if(XSPE_REGEN)
         CACHE INTERNAL "DirectX-Headers include directory")
     message(STATUS "DirectX-Headers: ${XSPE_DX12_HEADERS_DIR}")
 
-    # the RISC-V encodings (src/isa/rv64/gen, tools/rvgen)
+    # the RISC-V encodings (src/isa/rv64/gen, tools/isagen/rv64.lisp)
     AddJsonPackage(NAME riscv-opcodes DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_RISCV_OPCODES_DIR "${riscv-opcodes_SOURCE_DIR}" CACHE INTERNAL "riscv-opcodes")
     message(STATUS "riscv-opcodes: ${XSPE_RISCV_OPCODES_DIR}")
@@ -285,7 +285,7 @@ if(XSPE_REGEN)
     endforeach()
     set(XSPE_MIPS_OPC "${xspe_alx_opc}" CACHE INTERNAL "pspdev's binutils' MIPS opcode table")
     set(XSPE_MIPS_VFPU_H "${xspe_alx_vfpu}" CACHE INTERNAL "pspdev's binutils' VFPU fields")
-    # the VFPU functions' interpolator coefficients (src/isa/mips/gen/vfputab.lisp, tools/vfpugen): PPSSPP's
+    # the VFPU functions' interpolator coefficients (src/isa/mips/gen/vfputab.lisp, tools/isagen/vfpu.lisp): PPSSPP's
     # Core/MIPS/MIPSVFPUUtils.cpp (GPL-2.0-or-later), its arrays alone
     string(JSON xspe_vfu_url GET "${xspe_cpm_json}" ppsspp-vfpu-utils url)
     string(JSON xspe_vfu_version GET "${xspe_cpm_json}" ppsspp-vfpu-utils version)

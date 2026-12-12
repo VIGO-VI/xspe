@@ -25,7 +25,7 @@ with its fixups `nx.sail`), and the Switch GPU's SM53 and SM86
 The converter, `tools/sailscaf`, makes **scaffolds**, not semantics:
 
 * `gen/enc.lisp`, committed and regenerated: one `def<isa>enc` per
-  encoding, a `definsn` encoding string. This is data, as rvgen's
+  encoding, a `definsn` encoding string. This is data, as isagen's rv64.lisp's
   `opcodes.lisp` is ([isa.md](isa.md), "Generating from a specification").
 * `gen/stubs.lisp`, not loaded: one `def<isa>` per encoding, with the Sail
   of the instruction as a comment and `(todo)` as the body.

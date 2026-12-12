@@ -25,13 +25,7 @@ if(XSPE_REGEN AND TARGET mipsgen)
             -DOPC=${XSPE_MIPS_OPC} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/mipsgen
             -DREF=${PROJECT_SOURCE_DIR}/src/isa/mips/gen/opcodes.lisp -P ${mips_t}/regen.cmake)
 endif()
-# the committed gen/vfputab.lisp against a fresh run of vfpugen
-if(XSPE_REGEN AND TARGET vfpugen)
-    add_test(NAME mips_vfpu_regen
-        COMMAND ${CMAKE_COMMAND} -DVFPUGEN=$<TARGET_FILE:vfpugen> -DVERSION=${XSPE_PPSSPP_VFPU_VERSION}
-            -DIN=${XSPE_PPSSPP_VFPU_UTILS} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vfpugen
-            -DREF=${PROJECT_SOURCE_DIR}/src/isa/mips/gen/vfputab.lisp -P ${mips_t}/vfpuregen.cmake)
-endif()
+# gen/vfputab.lisp against a fresh run of its generator is mips_vfpu_regen (tools/isagen/sources.cmake)
 
 # the R3000A (the PS1's CPU): MIPS I complete, against LLVM and the manuals
 xspe_eval_test(mips_enc1 ${XSPE_CORE} ${mips_ps} ${mips_t}/enc1.lisp)

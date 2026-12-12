@@ -1071,7 +1071,7 @@ they belong to.
   commit `0d854ad60bdd23ddbd13986563005a7187313e78`, BSD-3-Clause:
   `arg_lut.csv` and `extensions/{rv_i,rv64_i,rv_m,rv64_m,rv_a,rv64_a,rv_f,
   rv64_f,rv_d,rv64_d,rv_zicsr,rv_zifencei}`. Every encoding in
-  src/isa/rv64/gen/opcodes.lisp (tools/rvgen; cpmfile `riscv-opcodes`).
+  src/isa/rv64/gen/opcodes.lisp (tools/isagen/rv64.lisp; cpmfile `riscv-opcodes`).
 
 ### MIPS (src/isa/mips: the PS1's R3000A, the PS2's R5900, the N64's VR4300 and RSP, the PSP's Allegrex)
 
@@ -1101,7 +1101,7 @@ they belong to.
   arithmetic, VDOT's sum, the random generator, the functions' interpolator), `headless/Compare.cpp` (how
   pspautotests' output is compared with its `.expected`: line by line, the blank lines at the end not
   counted; tests/sys/psp/auto.cmake). Nothing translated. The
-  functions' coefficients (`src/isa/mips/gen/vfputab.lisp`, tools/vfpugen) are MIPSVFPUUtils.cpp's arrays
+  functions' coefficients (`src/isa/mips/gen/vfputab.lisp`, tools/isagen/vfpu.lisp) are MIPSVFPUUtils.cpp's arrays
   at that commit, pinned in `cpmfile.json` as `ppsspp-vfpu-utils`: PPSSPP fitted them to fp64's
   hardware-derived tables (https://github.com/hrydgard/ppsspp/issues/16946), and they reproduce them bit
   for bit.

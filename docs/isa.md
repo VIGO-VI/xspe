@@ -230,7 +230,7 @@ RV64's `defrv` takes the string from the generated table, so no encoding is
 typed by hand:
 
 ```lisp
-;; gen/opcodes.lisp (tools/rvgen, from riscv-opcodes)
+;; gen/opcodes.lisp (tools/isagen/rv64.lisp, from riscv-opcodes)
 (defrvenc add "0000000 rs2:5 rs1:5 000 rd:5 01100 11" :ext :rv-i)
 ;; rv64i.lisp
 (defrv add (:asm "add" rd rs1 rs2) (:doc "Add")
@@ -440,11 +440,11 @@ SDM), SPIR-V (the grammar JSON), Vulkan (vk.xml) and RV64 (riscv-opcodes):
    (`AddJsonPackage(NAME riscv-opcodes DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE
    ON)`; `CPM_SOURCE_CACHE` may point at an existing cache). A normal build
    needs no network.
-2. **Write the generator** in C99, `tools/<x>gen/` (`rvgen.c`, `spvgen.c`,
-   `sdmgen/`, `vkgen.c`), with a `CMakeLists.txt` that builds it and adds a
-   target rewriting the committed files (`rv64-regen`, `x86-regen`,
-   `spirv_gen`). Add the directory under `if(XSPE_REGEN)` in the top
-   `CMakeLists.txt`. The output depends only on the input (a rerun gives
+2. **Write the generator** in Lisp, one file in `tools/isagen/` (`rv64.lisp`,
+   `spirv.lisp`, `vk.lisp`), run by `ctil --eval` with its settings. Give it
+   a line `xspe_isagen(...)` in `tools/isagen/sources.cmake`: that makes the
+   target that rewrites the committed file and the test `<name>_regen`
+   (`tools/isagen/README.md`). The output depends only on the input (a rerun gives
    identical bytes) and its header names the generator, the input and its
    version.
 3. **Generate data, not behaviour you could get wrong silently**: encodings,
@@ -475,7 +475,7 @@ describes it, its licence and whether a generator can read it. For RISC-V and AA
 
 | Source | What it gives | Licence | How it plugs in |
 |---|---|---|---|
-| [riscv-opcodes](https://github.com/riscv/riscv-opcodes) [RVOPC] | every instruction's fixed bits and operand fields per extension (`extensions/rv_*`), field positions (`arg_lut.csv`), CSR numbers (`csrs.csv`) | BSD-3-Clause | **used**: `tools/rvgen` reads `arg_lut.csv` + the extension files, writes `(defrvenc name "encoding" :ext ...)`; `defrv` attaches semantics. Add an extension by adding it to `XSPE_RVGEN_ARGS` (`tools/rvgen/CMakeLists.txt`) and regenerating. Compressed (16-bit) instructions need a second ISA width or a host-form registry. |
+| [riscv-opcodes](https://github.com/riscv/riscv-opcodes) [RVOPC] | every instruction's fixed bits and operand fields per extension (`extensions/rv_*`), field positions (`arg_lut.csv`), CSR numbers (`csrs.csv`) | BSD-3-Clause | **used**: `tools/isagen/rv64.lisp` reads `arg_lut.csv` + the extension files, writes `(defrvenc name "encoding" :ext ...)`; `defrv` attaches semantics. Add an extension by adding it to the `exts` setting of `rv64` (`tools/isagen/sources.cmake`) and regenerating. Compressed (16-bit) instructions need a second ISA width or a host-form registry. |
 | [sail-riscv](https://github.com/riscv/sail-riscv) | the formal model: every instruction's semantics in Sail, executable (it builds an emulator) | BSD-2-Clause (its `LICENCE`; third-party dependencies carry their own) | a generator could transliterate Sail's `execute` clauses into core-vocabulary bodies (Sail's bitvector operations map to `wrap`/`sext`/`bit-field`), as sdmgen does with the SDM's Operation. Its emulator is also a differential reference. |
 | [riscv-unified-db](https://github.com/riscv-software-src/riscv-unified-db) | YAML per instruction: encoding, assembly syntax, an IDL `operation()` body, the extension and its version | per file under `REUSE.toml`: BSD-3-Clause-Clear, CC-BY-4.0, CC0-1.0 and MIT texts ship with it; check the files you read | the most complete single source: encodings and semantics in one machine-readable file; a generator reads the YAML (a small YAML subset) and its IDL into `defrv` forms. |
 | The ISA manual [RVUNPRIV] | the normative prose | CC-BY-4.0 (riscv/riscv-isa-manual) | the citation for hand-written semantics. |
@@ -905,7 +905,7 @@ The set RV64 has, and a new ISA should start with:
 | `rv64_sem` | each instruction on sample values against the manual (x0, overflow, shift masks, byte order, branches, an illegal word) |
 | `rv64_prog`, `lower_rv64` | a looping program assembled from the encodings and run by the interpreter, evaluated and as C: the same output |
 | `isel_rv64` | the RV64 → RV64 coverings, each verified 50 times |
-| `rv64_regen` | `gen/opcodes.lisp` against rvgen (with `-DXSPE_REGEN=ON`) |
+| `rv64_regen` | `gen/opcodes.lisp` against `tools/isagen/rv64.lisp` (with `-DXSPE_REGEN=ON`) |
 
 MIPS (`tests/isa/mips`) adds, for an ISA whose own instructions no
 independent assembler knows (the R5900's MMI, FPU and VU0), a second

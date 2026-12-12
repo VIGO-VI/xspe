@@ -452,7 +452,8 @@ tools/xcc          the C compiler to the C bitcode (C99), built with -DXSPE_BUIL
 tools/gui         the kit builder: an X11 window (or MS-DOS's VGA screen), or a command line, that
                   builds a kit with cc and no CMake, running the build's own CMake files in its own
                   reader (tools/gui/README.md)
-tools/*gen        the generators of committed Lisp (sdmgen, spvgen, vkgen, mtlgen, dx12gen, rvgen, costgen)
+tools/isagen      the generators of committed Lisp, one Lisp file each, run by ctil --eval (tools/isagen/README.md)
+tools/*gen        the generators not yet in isagen (sdmgen, gcngen, mtlgen, sailscaf, costgen, ...)
 tests             ctest, mirroring src/ (tests/isa/ppc, tests/sys/ps3/lv2, tests/sys/ps1, ...)
 cmake             cpmutil, the dependency glue, the build's Vulkan and Metal limits
                   (vklimits, vkdevice, mtllimits, mtldevice),

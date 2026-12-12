@@ -70,27 +70,6 @@
                     (and (eq kind :f32) (or (member expr leaves) (ussespv-const-p expr))))
           :cost #'spv-tile-cost :operand #'gpu-operand-value :emitter #'spv-emit-step))
 
-  (defun ussespv-ssa (plan)
-    "PLAN as SSA, a step that appears again its first variable; a static choice a step (%n :static test
-     ssa-a ssa-b), each branch its own SSA (nil: no plan)"
-    (let ((out nil) (n 0) (seen nil))
-      (labels ((emit (p)
-                 (cond ((eq (car p) :leaf) (second p))
-                       ((cdr (assoc p seen :test #'equal)))
-                       ((eq (car p) :static)
-                        (let ((v (intern (format nil "%~D" (incf n)) :isel)))
-                          (push (list v :static (second p) (and (third p) (ussespv-ssa (third p)))
-                                      (and (fourth p) (ussespv-ssa (fourth p))))
-                                out)
-                          v))
-                       (t (let ((args (mapcar #'emit (cddddr p))) (v (intern (format nil "%~D" (incf n)) :isel)))
-                            (push (list* v (second p) args) out)
-                            (push (cons p v) seen)
-                            v)))))
-        (if (eq (car plan) :leaf)
-            (list (list :leaf (second plan)))
-            (progn (emit plan) (nreverse out))))))
-
   (defvar *ussespv-plans* nil)
   (defvar *ussespv-uncovered* nil "the operations no tile covers, written by hand or refused (ussespvt.lisp)")
 
@@ -113,38 +92,20 @@
                             (if (and x (second x))
                                 (destructuring-bind (i cost plan params sources) x
                                   (declare (ignore i))
-                                  (list (insn-name insn) (usse-lane-kind insn) cost (ussespv-ssa plan)
+                                  (list (insn-name insn) (usse-lane-kind insn) cost (usse-plan-ssa plan)
                                         (mapcar #'cons params sources) plan))
                                 (progn (push (insn-name insn) *ussespv-uncovered*)
                                        (list (insn-name insn) (usse-lane-kind insn) nil nil nil nil)))))
                         insns)))))
 
-  (defun ussespv-choices (plan &optional planned)
-    "the number of PLAN's static choices' outcomes (PLANNED: those with a plan); PLAN shares its steps, so
-     each step is counted once (a table for each of PLANNED's values)"
-    (let ((memos (list (make-hash-table :test 'eq) (make-hash-table :test 'eq))))
-      (labels ((count-of (p planned)
-                 (multiple-value-bind (hit found) (gethash p (if planned (first memos) (second memos)))
-                   (if found
-                       hit
-                       (let ((v (cond ((null p) (if planned 0 1))
-                                      ((eq (car p) :leaf) 0)
-                                      ((eq (car p) :static)
-                                       (flet ((n (b) (if (and b (zerop (count-of b nil))) 1 (count-of b planned))))
-                                         (+ (n (third p)) (n (fourth p)))))
-                                      (t (reduce #'+ (mapcar (lambda (s) (count-of s planned)) (cddddr p)))))))
-                         (when (consp p) (setf (gethash p (if planned (first memos) (second memos))) v))
-                         v)))))
-        (count-of plan planned))))
-
   (defun print-ussespv-plans ()
     (let ((ps (ussespv-plans)) (*print-pretty* nil))
       (dolist (p ps)
-        (when (and (third p) (> (ussespv-choices (sixth p)) 8))
+        (when (and (third p) (> (usse-plan-choices (sixth p)) 8))
           ;; many choices (a test's operation and comparison): their count, the test checks each plan
           (format t "~(~A~) ~(~A~) [~D] ~D static choices, ~D with a plan~%" (first p) (second p) (third p)
-                  (ussespv-choices (sixth p)) (ussespv-choices (sixth p) t)))
-        (when (and (third p) (<= (ussespv-choices (sixth p)) 8))
+                  (usse-plan-choices (sixth p)) (usse-plan-choices (sixth p) t)))
+        (when (and (third p) (<= (usse-plan-choices (sixth p)) 8))
           (format t "~(~A~) ~(~A~) [~D]~{ ~S~}~%" (first p) (second p) (third p)
                   (sublis (mapcar (lambda (s) (cons (car s) (list* (intern (string-downcase (symbol-name (car (cdr s)))) :keyword)
                                                                   (cddr s))))

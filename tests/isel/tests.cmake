@@ -940,4 +940,11 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxair.lisp)
+    # USSE -> AIR: the USSE's lane maps covered by AIR's integer and float sets, every covering
+    # checked against the USSE semantics on samples (guest-usse.lisp is the one reading both pairs use)
+    xspe_eval_test(isel_ussair ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/ussair.lisp)
 endif()

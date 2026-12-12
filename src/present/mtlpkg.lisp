@@ -25,10 +25,23 @@
     ;; pictures a machine makes itself (mtlframe.lisp)
     #:present-picture #:present-picture-put #:present-picture-guest #:present-show #:present-show-black
     #:present-shot
-    ;; rasterizer stubs (until backend-neutral rasterizer lands in #183)
-    #:present-raster-open #:present-raster-draw #:present-raster-upload-begin #:present-raster-upload
-    #:present-raster-show #:present-raster-read #:present-raster-put16 #:present-raster-get
-    #:present-raster-want-x #:present-raster-want-y #:present-raster-want-w #:present-raster-want-h
+    ;; a rasterizer's primitives drawn exactly by compute shaders (mtlraster.lisp, sxspr.lisp, sxair.lisp)
+    #:present-raster-open #:present-raster-draw #:present-raster-upload-begin
+    #:present-raster-upload #:present-raster-show #:present-raster-read #:*raster* #:rs-open #:rs-draws
+    #:present-raster-put16 #:present-raster-put32 #:present-raster-put-words
+    #:present-raster-put-span #:present-raster-put-span64 #:present-raster-get
+    #:present-raster-want-x #:present-raster-want-y
+    #:present-raster-want-w #:present-raster-want-h
+    #:rs-skipped #:rs-dispatches
+    #:present-raster-int64-p #:present-raster-memory #:present-raster-module-pipeline
+    #:present-raster-module-failed #:present-raster-block #:present-raster-block-data
+    #:present-raster-data-word #:present-raster-dispatch #:rs-bits #:present-raster-output
+    #:present-raster-hash-rgb #:present-raster-hash-later #:present-raster-hashes
+    #:present-raster-hash-take #:present-raster-hashes-settle
+    ;; the compute bridge (mtlhosts.lisp, present.m)
+    #:host-mtlp-compute-pipeline #:host-mtlp-argument-table #:host-mtlp-compute-begin
+    #:host-mtlp-compute-texture #:host-mtlp-compute-address #:host-mtlp-compute-dispatch
+    #:host-mtlp-compute-end #:host-mtlp-read-texture #:host-mtlp-upload-texture
     ;; texture cache (texcache.lisp)
     #:texcache-reset #:texcache-wrote #:texcache-range-valid #:texcache-now #:texcache-range-now #:texcache-find
     #:texcache-uploaded #:texcache-image #:texcache-set-image #:texcache-say #:*texcache-fresh* #:*texcache-evicted*

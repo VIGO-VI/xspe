@@ -67,6 +67,7 @@
 
 (defpackage :gxmvk
   (:use :cl :core :isa.gxm :isa.vk :present)
+  (:import-from :isel #:*vita-key* #:vita-key #:vita-index #:vita-max-index #:vita-translate)
   ;; SX's own operators (src/present/sx.lisp), for the layout's compute shader (gxmvktx.lisp)
   (:import-from :present #:param #:shl #:lsr)
   (:export #:present-vita-draw #:present-vita-scene-begin #:present-vita-scene-end #:present-vita-target-image
@@ -103,8 +104,6 @@
 (defparameter *vita-mod-count* 0)
 (defparameter *vita-mod-next* 0)
 (defparameter *vita-offsets* (make-array 16 :element-type 'u32 :initial-element 0))     ; this draw's bindings
-(declaim (type isel:usse-shade-key *vita-key*))
-(defparameter *vita-key* (isel:make-usse-shade-key))  ; the key of the program translated next (VITA-KEY)
 
 (defun vita-skip (p why)
   (declare (type present p) (type u32 why))
@@ -141,8 +140,7 @@
     (dotimes (i *vita-mod-count*)
       (when (= (aref *vita-mod-key* i) k)
         (return-from vita-module (if (= (aref *vita-mod-handle* i) 0) 0 (+ i 1)))))
-    (let* ((mod (isel:ussespv-program gxp (if (= stage 0) (gfx-code shade-stage vertex) (gfx-code shade-stage fragment))
-                                      *vita-key*))
+    (let* ((mod (vita-translate gxp stage *vita-key*))
            (n (isel:usm-count mod)) (h 0)
            (slot (if (< *vita-mod-count* (vita-modules))
                      (prog1 *vita-mod-count* (setq *vita-mod-count* (+ *vita-mod-count* 1)))
@@ -249,24 +247,6 @@
         (host-newline)))
     form))
 
-(defun vita-key (g stage)
-  "the translation's key (*VITA-KEY*, a USSE-SHADE-KEY) for STAGE (0 vertex, 1 fragment) from G -> its hash,
-   for the presenter's module cache: each attribute's kind (0, floats: every attribute is fed as its
-   format's plan gives, VITA-VERTEX-INPUT) and the SceGxmTextureFormat of each texture unit the stage
-   reads (a fragment program's units 0-15, a vertex program's 16-19 as its units 0-3)"
-  (declare (type sgx g) (type u32 stage))
-  (let ((k *vita-key*))
-    (dotimes (i 16)
-      (let* ((u (if (= stage 0) (if (< i 4) (+ 16 i) 0) i))
-             (t0 (aref (sgx-tex g) (* 4 u))) (t1 (aref (sgx-tex g) (+ (* 4 u) 1))) (t3 (aref (sgx-tex g) (+ (* 4 u) 3))))
-        (declare (type u32 u))
-        (setf (aref (isel:usk-attr-kind k) i) 0
-              (aref (isel:usk-tex-format k) i) (if (and (= stage 0) (>= i 4)) 0 (gxm-tex-format t0 t1 t3)))))
-    (setq *vita-depth-form* (vita-depth-form))
-    (setf (isel:usk-harness k) 0 (isel:usk-local-read k) (if (= (vk-on "VK_KHR_dynamic_rendering_local_read") 1) 1 0)
-          (isel:usk-depth-form k) (if (= *vita-depth-form* 1) 1 0))
-    (isel:ussespv-key-hash k)))
-
 (defun vita-min-depth (g gfx)
   "the viewport's depth range: 0..1 (form 0, or the viewport off), or zoffset -+ zscale (form 1)"
   (declare (type sgx g) (type gfx gfx))
@@ -316,21 +296,6 @@
 
 ;;; ---- vertices and indices ---------------------------------------------------------------------------------
 
-(defun vita-index (g k)
-  (declare (type sgx g) (type u32 k))
-  (if (= (sgx-index-format g) 0)
-      (mem-read 16 (wrap 32 (+ (sgx-indices g) (* 2 k))) :le)
-      (mem-read 32 (wrap 32 (+ (sgx-indices g) (* 4 k))) :le)))
-
-(defun vita-max-index (g)
-  "the largest index the draw reads"
-  (declare (type sgx g))
-  (let ((m 0))
-    (declare (type u32 m))
-    (dotimes (k (sgx-count g)) (setq m (max m (vita-index g k))))
-    m))
-
-;; one element converted by a repack plan: the guest's words little-endian
 (defmacro vita-guest-word (bytes offset)
   (if (= bytes 3)
       `(logior (mem-read 16 (+ src ,offset) :le) (ash (mem-read 8 (+ src ,offset 2)) 16))
@@ -524,9 +489,11 @@
   (let ((p *present*))
     (when (= (pr-open p) 0) (return-from present-vita-draw nil))
     (present-frame p)
+    (setq *vita-depth-form* (vita-depth-form))
     (let* ((gfx (sgx-gfx g)) (pg *present-gfx*) (a *present-arena*)
-           (vs (vita-module p (sgx-vertex-gxp g) 0 (vita-key g 0)))
-           (fs (vita-module p (sgx-fragment-gxp g) 1 (vita-key g 1)))
+           (local-read (if (= (vk-on "VK_KHR_dynamic_rendering_local_read") 1) 1 0))
+           (vs (vita-module p (sgx-vertex-gxp g) 0 (vita-key g 0 *vita-depth-form* local-read)))
+           (fs (vita-module p (sgx-fragment-gxp g) 1 (vita-key g 1 *vita-depth-form* local-read)))
            (textures 0) (last 0))
       (declare (type u32 vs fs textures last))
       (when (or (= vs 0) (= fs 0)) (return-from present-vita-draw (vita-skip p 1)))

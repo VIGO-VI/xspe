@@ -13,8 +13,13 @@ xspe_eval_test(air_cost ${XSPE_CORE} ${XSPE_AIR}
 # Binary AIR 2.9 + MTLB emitter for vertex (invariant pos), fragment ([[color(0)]]), and compute
 xspe_eval_test(air_emit ${XSPE_CORE} ${XSPE_AIR} ${air_dir}/emit.lisp)
 
+xspe_eval_test(air_private ${XSPE_CORE} ${XSPE_AIR} ${air_dir}/private.lisp)
+
+xspe_eval_test(air_sample ${XSPE_CORE} ${XSPE_AIR} ${air_dir}/sample.lisp)
+
 # Bidirectional generic matching (SPIR-V -> AIR and AIR -> SPIR-V) via src/isel
-xspe_eval_test(air_bidir ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${air_dir}/bidir.lisp)
+xspe_eval_test(air_bidir ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
+    ${PROJECT_SOURCE_DIR}/src/isel/air.lisp ${air_dir}/bidir.lisp)
 
 if(APPLE)
     find_program(XSPE_METAL_READOBJ metal-readobj)

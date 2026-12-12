@@ -38,6 +38,15 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
   Make tiles from the host's own semantics.
 - **One mechanism, not one copy for each pair.** A pair or a host declares only what is its own (PRs #10 to #21).
   An identity that is true on all hosts goes in `src/core` or in the generic matcher.
+- **Generate each table from its description, never by hand.** A hand-written table, selector, opcode map,
+  decoder or extern list copies a fact that the ISA, the machine or the API description already holds. It drifts
+  from the description, and it stops the matcher and UCAS from choosing the form. Write the fact once in the
+  description. Generate the table at build time from that description and from the host tiles. When the
+  description does not carry the fact, add it there and give it a name. Keep the fact as UCAS data: UCAS then
+  optimises it for each host, and one description serves every platform. A hand-written table is invisible to
+  the optimiser, and each platform must rewrite it. This is "Declare the meaning. Do not write a translation by
+  hand" and "One mechanism, not one copy for each pair" applied to data. A hand-written table is a peephole in
+  data form, and "A peephole is a mistake in theory" applies.
 - **Write each ISA in the normalized vocabulary** (`docs/norm.md`). Use the forms of core: `defregs`, `reg`,
   `set-reg`, `branch-to`, `raise`, `defmodel`, `defmem`, the IEEE primitives of `float.lisp`. Do not shadow a symbol
   of core in an ISA package. Bit numbers in core are LSB-0. An MSB-0 ISA converts in its own helpers.
@@ -148,6 +157,11 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
 - **Android:** support API level 1 and higher. Configure refuses a back end that needs a higher API level than
   `XSPE_ANDROID_API`. Below API 21 (Android 5.0), support only rooted configurations. With a raw GPU driver, never
   load the Vulkan loader.
+- **A test and its golden are the same on every device.** Do not put a value in a golden that comes from the
+  machine that made it: a native cost model, a GPU's limits, a count of cores, or a driver's order. Use a named
+  baseline, for example `AIR-GENERIC-GPU`, `x86-64-v2` or the `spec` Vulkan limits, or use the `dynamic` model. An
+  M5 Air with 8 GPU cores, an M5 Air with 10, a MacBook Pro and a Max must all print the same line. A test that
+  needs the local device gets its own test and its own name.
 - **Tests do not use the user's display.** A window test uses its own Xvfb (`tests/window/xvfb.sh`), lavapipe or
   SDL's offscreen driver. A test points the X11 probe to its own Xvfb, or uses the `dynamic` model.
 - **Firmware:** you can run firmware. Do not disassemble a firmware module.

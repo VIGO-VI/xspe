@@ -28,6 +28,8 @@
 
 (defpackage :pm4vk
   (:use :cl :core :isa.pm4 :isa.vk :present)
+  (:import-from :isel #:*vs-walk* #:*ps-walk* #:*xl* #:*ps4-failed-op*
+                #:ps4-walk #:ps4-index #:ps4-translate)
   (:export #:present-ps4-draw #:present-ps4-dispatch #:*ps4-dispatches* #:*ps4-dispatch-skips*
            #:present-ps4-target-image #:present-ps4-read-target #:*ps4-draws* #:*ps4-skips* #:*ps4-why*
            #:*ps4-made* #:*ps4-failed-op*))
@@ -46,10 +48,6 @@
 (defparameter *ps4-skips* 0)
 (defparameter *ps4-why* 0)              ; the last skip's reason: 1 walk, 2 translate, 3 data, 4 pass, 5 pipeline
 (defparameter *ps4-made* 0)             ; modules translated
-(defparameter *ps4-failed-op* 0)        ; the last opcode index (+ 1) a translation failed on
-(defparameter *vs-walk* (isel:make-gcn-walk :stage 0))
-(defparameter *ps-walk* (isel:make-gcn-walk :stage 1))
-(defparameter *xl* (isel:make-gcn-xl))
 
 (defun present-gpu-open (p)
   "the PS4's modules start empty"
@@ -75,10 +73,8 @@
   (let ((key (wrap 64 (logxor (isel:gw-hash w) (* ps-ena #x9E3779B9) extra))))
     (dotimes (i *mod-count*)
       (when (= (aref *mod-key* i) key) (return-from ps4-module (aref *mod-handle* i))))
-    (let* ((x *xl*) (n (isel:gcnspv-translate x w ps-ena)))
+    (let* ((x *xl*) (n (ps4-translate w ps-ena)))
       (when (= n 0)
-        ;; the opcode index + 1, #x10000 + a construct's why, #x20000 the module's words did not fit
-        (setq *ps4-failed-op* (if (= (isel:gx-failed x) 0) #x20000 (isel:gx-failed x)))
         (return-from ps4-module 0))
       (let* ((a *present-arena*) (code (vk-alloc a "uint32_t" n)) (words (isel:gx-words x)))
         (when (= (vka-overflow a) 1) (vka-reset a) (setq *ps4-failed-op* #x20001) (return-from ps4-module 0))
@@ -95,24 +91,6 @@
               (setf (aref *mod-key* slot) key (aref *mod-handle* slot) h)
               (setq *ps4-made* (+ *ps4-made* 1))))
           h)))))
-
-(defun ps4-walk (lvp w pgm user &optional (nuser 16))
-  "walk the program whose address register is PGM with the user data from register USER (NUSER
-   of them: the SGPRs after them 0, a compute program's workgroup ids) -> 1 or 0"
-  (declare (type lvp lvp) (type isel:gcn-walk w) (type u32 pgm user nuser))
-  (let ((address (wrap 32 (ash (logior (pm4-reg lvp pgm) (ash (ldb (byte 8 0) (pm4-reg lvp (+ pgm 1))) 32)) 8))))
-    (when (= address 0) (return-from ps4-walk 0))
-    (dotimes (i 16)
-      (let ((v (if (< i nuser) (pm4-reg lvp (+ user i)) 0)))
-        (setf (aref (isel:gw-table w) i) v (aref (isel::gw-sgpr w) i) v)))
-    (isel:gcn-walk-program w address)))
-
-(defun ps4-index (lvp k)
-  "index K of LVP's draw (after its first: DRAW_INDEX_OFFSET_2), 16 or 32-bit as VGT_INDEX_TYPE"
-  (declare (type lvp lvp) (type u32 k))
-  (let ((i (+ k (lvp-draw-first lvp))))
-    (if (= (lvp-index-type lvp) 1) (mem-read 32 (wrap 32 (+ (lvp-index-base lvp) (* 4 i))) :le)
-        (mem-read 16 (wrap 32 (+ (lvp-index-base lvp) (* 2 i))) :le))))
 
 (defun ps4-data (p lvp rect)
   "both stages' tables and their buffers into the upload buffer, bound -> 1, or 0 when there is no room;

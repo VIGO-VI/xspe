@@ -1,0 +1,64 @@
+s_addc_u32 u32 [8170] (%1 "add" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "add" %1 (ISA.GCN::GCN-SCC))
+s_add_i32 u32 [4085] (%1 "add" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_add_u32 u32 [4085] (%1 "add" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_andn2_b32 u32 [8000] (%1 "not" (ISA.GCN::GCN-S 1)) (%2 "and" (ISA.GCN::GCN-S 0) %1)
+s_and_b32 u32 [4000] (%1 "and" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_nand_b32 u32 [8000] (%1 "and" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "not" %1)
+s_nor_b32 u32 [8000] (%1 "or" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "not" %1)
+s_not_b32 u32 [4000] (%1 "not" (ISA.GCN::GCN-S 0))
+s_orn2_b32 u32 [8000] (%1 "not" (ISA.GCN::GCN-S 1)) (%2 "or" (ISA.GCN::GCN-S 0) %1)
+s_or_b32 u32 [4000] (%1 "or" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_subb_u32 u32 [8170] (%1 "sub" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "sub" %1 (ISA.GCN::GCN-SCC))
+s_sub_i32 u32 [4085] (%1 "sub" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_sub_u32 u32 [4085] (%1 "sub" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+s_xnor_b32 u32 [8000] (%1 "xor" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "not" %1)
+s_xor_b32 u32 [4000] (%1 "xor" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_addc_u32 u32 [8170] (%1 "add" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "add" %1 (ISA.GCN::GCN-VCC))
+v_add_i32 u32 [4085] (%1 "add" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_and_b32 u32 [4000] (%1 "and" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_bfi_b32 u32 [16000] (%1 "and" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "not" (ISA.GCN::GCN-S 0)) (%3 "and" %2 (ISA.GCN::GCN-S 2)) (%4 "or" %1 %3)
+v_cvt_f32_i32 f32 [9920] (%1 "sitofp" (ISA.GCN::GCN-S 0))
+v_cvt_f32_u32 f32 [9920] (%1 "uitofp" (ISA.GCN::GCN-S 0))
+v_mad_u32_u24 u32 [12171] (%1 "mul" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "add" %1 (ISA.GCN::GCN-S 2))
+v_mul_lo_u32 u32 [8086] (%1 "mul" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_not_b32 u32 [4000] (%1 "not" (ISA.GCN::GCN-S 0))
+v_or_b32 u32 [4000] (%1 "or" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_subbrev_u32 u32 [8170] (%1 "sub" (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0)) (%2 "sub" %1 (ISA.GCN::GCN-VCC))
+v_subb_u32 u32 [8170] (%1 "sub" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1)) (%2 "sub" %1 (ISA.GCN::GCN-VCC))
+v_subrev_i32 u32 [4085] (%1 "sub" (ISA.GCN::GCN-S 1) (ISA.GCN::GCN-S 0))
+v_sub_i32 u32 [4085] (%1 "sub" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+v_xor_b32 u32 [4000] (%1 "xor" (ISA.GCN::GCN-S 0) (ISA.GCN::GCN-S 1))
+gcn -> air: 43 32-bit value writes, 30 covered by AIR operations
+not covered: v_add_f32 v_fma_f32 v_mac_f32 v_madak_f32 v_madmk_f32 v_mad_f32 v_mad_legacy_f32 v_mullit_f32 v_mul_f32 v_mul_legacy_f32 v_sqrt_f32 v_subrev_f32 v_sub_f32
+s_addc_u32: proved
+s_add_i32: proved
+s_add_u32: proved
+s_andn2_b32: proved
+s_and_b32: proved
+s_nand_b32: proved
+s_nor_b32: proved
+s_not_b32: proved
+s_orn2_b32: proved
+s_or_b32: proved
+s_subb_u32: proved
+s_sub_i32: proved
+s_sub_u32: proved
+s_xnor_b32: proved
+s_xor_b32: proved
+v_addc_u32: proved
+v_add_i32: proved
+v_and_b32: proved
+v_bfi_b32: proved
+v_cvt_f32_i32: proved, host float results no NaN
+v_cvt_f32_u32: proved, host float results no NaN
+v_mad_u32_u24: proved
+v_mul_lo_u32: proved
+v_not_b32: proved
+v_or_b32: proved
+v_subbrev_u32: proved
+v_subb_u32: proved
+v_subrev_i32: proved
+v_sub_i32: proved
+v_xor_b32: proved
+gcn -> air: 30 coverings, 30 proved, 0 refuted, 0 unknown, 0 unsupported
+[exit 0]

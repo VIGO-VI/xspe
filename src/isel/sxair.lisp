@@ -27,7 +27,7 @@
                           ((0 2) (air-int-tiles 1))
                           (3 (air-float-tiles *air-fenv* 1)))))))
            (if (member op '(:shl :shr :lsr :sdiv :srem))
-               (mapcar #'sx-tile-unguarded tiles)
+               (mapcar #'tile-unguarded tiles)
                tiles)))))
 
 (defun sx-air-params (op)

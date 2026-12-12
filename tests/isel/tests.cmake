@@ -947,4 +947,11 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
         ${CMAKE_CURRENT_LIST_DIR}/ussair.lisp)
+    # GCN -> AIR: the 32-bit ALU value writes covered by AIR's integer and float sets, every
+    # covering proved against the GCN semantics (guest-gcn.lisp is the one reading)
+    xspe_eval_test(isel_gcnair ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair.lisp)
 endif()

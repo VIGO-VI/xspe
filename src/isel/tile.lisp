@@ -801,6 +801,25 @@
           (t (list* (first plan) (second plan) (third plan) (fourth plan)
                     (mapcar (lambda (p) (sublis-leaves alist p)) (cddddr plan))))))
 
+  (defun leaves-back (plan alist)
+    "PLAN with each leaf found in ALIST ((operand . param) ...) as its lane param"
+    (if (eq (car plan) :leaf)
+        (let ((hit (assoc (second plan) alist :test #'equal)))
+          (if hit (list :leaf (cdr hit)) plan))
+        (list* (first plan) (second plan) (third plan) (fourth plan)
+               (mapcar (lambda (p) (leaves-back p alist)) (cddddr plan)))))
+
+  (defun tile-unguarded (tile)
+    "TILE with its undefined guard removed, for a shift whose count the guest masks"
+    (let ((body (getf tile :body)))
+      (if (and (consp body) (eq (car body) 'if) (= (length body) 4)
+               (consp (third body))
+               (member (car (third body)) '(undefined undefined-behavior)))
+          (let ((copy (copy-list tile)))
+            (setf (getf copy :body) (fourth body))
+            copy)
+          tile)))
+
   ;; ---- verification: run the guest instruction and the plan on samples ----
 
   (defvar *seed* 12345)

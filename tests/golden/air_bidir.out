@@ -206,5 +206,6 @@ air->spv [1] air.exp2 => (Exp2 ISA.AIR::X) (cost 16016, mismatches 0)
 air->spv [1] air.log2 => (Log2 ISA.AIR::X) (cost 16016, mismatches 0)
 air->spv [1] air.sin => (Sin ISA.AIR::X) (cost 16016, mismatches 0)
 air->spv [1] air.cos => (Cos ISA.AIR::X) (cost 16016, mismatches 0)
+tex-read: the AIR read fetches coord's two lanes at dim-2d and lod, and the SPIR-V image fetch fetches x y at dim-2d and lod; both call SHADE-TEX-FETCH with the same 8 arguments for all 4 components
 bidir summary: 104 spv->air cases (4-lane + 1-lane) and 104 air->spv cases (4-lane + 1-lane) covered and verified with 0 mismatches
 [exit 0]

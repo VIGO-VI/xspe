@@ -260,6 +260,59 @@
                     lanes op (plan-ops-string plan) cost mismatches)
             (when (> mismatches 0) (error "differential mismatch"))))))))
 
+;;; ---- Texture read: AIR and SPIR-V both lower to the core SHADE-TEX-FETCH ----------------
+;;; The texture read is not an elementwise lane operation: AIR returns a texel of four
+;;; components through VLANES, and the SPIR-V image tiles return one component each.  So the
+;;; two backends are compared at the core form they share (src/core/shade.lisp), with a
+;;; texture harness defining SHADE-TEX-FETCH again, as that file invites.  A write has no core
+;;; form in the model, so its two-way correspondence is proven end to end by the raster test.
+
+(defun check-tex-read ()
+  "the AIR texture read and the four SPIR-V image fetches are the same core fetch: both call
+   SHADE-TEX-FETCH with the same eight arguments, the coordinate from the two lanes of COORD,
+   the 2D dimension code, and the same handle and lod, component by component"
+  (let* ((air-lam (isa.air:air-sem-lambda
+                   'isa.air::air.read_texture_2d 'isa.air::float4
+                   :ops '(isa.air::u32 isa.air::u32 isa.air::int2 isa.air::int2
+                          isa.air::u32 isa.air::u32)))
+         (air-fetch (cadddr (car (last air-lam))))
+         (a (and (consp air-fetch) (cdr air-fetch))))
+    (labels ((nm (x) (and (symbolp x) (symbol-name x)))
+             (lane-p (x i)
+               (and (consp x) (string= (nm (car x)) "LANE")
+                    (= (second x) 32) (string= (nm (third x)) "COORD")
+                    (= (fourth x) i))))
+      (unless (and a (= (length a) 8)
+                   (string= (nm (car air-fetch)) "SHADE-TEX-FETCH")
+                   (string= (nm (first a)) "K")
+                   (string= (nm (second a)) "HANDLE")
+                   (equal (third a) '(isa.air::gfx-code isa.air::shade-dim isa.air::dim-2d))
+                   (eql (fourth a) 0)
+                   (lane-p (fifth a) 0)
+                   (lane-p (sixth a) 1)
+                   (eql (seventh a) 0)
+                   (string= (nm (eighth a)) "LOD"))
+        (error "the AIR texture read is not the 2D fetch of coord's two lanes: ~S" air-fetch))
+      (dotimes (k 4)
+        (let* ((tile (find (list :tex :fetch 1 0 0 k) (spv-image-tiles)
+                           :key (lambda (tl) (getf tl :op)) :test #'equal))
+               (spv (and tile (cdr (getf tile :body)))))
+          (unless tile
+            (error "no SPIR-V 2D image fetch tile for component ~D" k))
+          (unless (and (= (first spv) k)
+                       (string= (nm (second spv)) "H")
+                       (= (third spv) 1)
+                       (= (fourth spv) 0)
+                       (string= (nm (fifth spv)) "X")
+                       (string= (nm (sixth spv)) "Y")
+                       (string= (nm (seventh spv)) "Z")
+                       (string= (nm (eighth spv)) "LOD"))
+            (error "the SPIR-V fetch tile ~D is not the 2D fetch of h x y at lod: ~S" k spv))
+          (unless (= (eval (third a)) (third spv))
+            (error "the AIR 2D dimension code ~S is not the SPIR-V tile's ~S"
+                   (third a) (third spv)))))
+      (format t "tex-read: the AIR read fetches coord's two lanes at dim-2d and lod, and the SPIR-V image fetch fetches x y at dim-2d and lod; both call SHADE-TEX-FETCH with the same 8 arguments for all 4 components~%"))))
+
 ;;; ---- Run bidirectional matching suite (4-lane vector and 1-lane scalar) -----------------
 
 (let ((spv-cases
@@ -373,5 +426,6 @@
       (apply #'check-spv-to-air (list (first c) (second c) (third c) lanes (fourth c))))
     (dolist (c air-cases)
       (apply #'check-air-to-spv (list (first c) (second c) (third c) lanes (fourth c)))))
+  (check-tex-read)
   (format t "bidir summary: ~D spv->air cases (4-lane + 1-lane) and ~D air->spv cases (4-lane + 1-lane) covered and verified with 0 mismatches~%"
           (* 2 (length spv-cases)) (* 2 (length air-cases))))

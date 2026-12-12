@@ -32,11 +32,12 @@
 (defconstant +aty-ptr-i8-dev+ 18)
 (defconstant +aty-ptr-i8-const+ 19)
 (defconstant +aty-metadata+ 20)
+(defconstant +aty-ptr-i32-priv+ 21)  ; a private (address space 0) i32
 ;; { <4 x i32>, i8 }: what air.read_texture_2d returns ([AIRSPEC], measured).
-(defconstant +aty-struct-v4i32-i8+ 21)
+(defconstant +aty-struct-v4i32-i8+ 22)
 (defvar *air-tex-struct-ty* +aty-struct-v4i32-i8+
   "The type index of { <4 x i32>, i8 }, set when ais-finish emits it.")
-(defconstant +aty-base-count+ 21)
+(defconstant +aty-base-count+ 22)
 
 ;;; ---- Handle namespaces --------------------------------------------------------------------
 ;;;   0          : void / none
@@ -99,6 +100,8 @@
 (defconstant +ai-condbr+ 18)
 (defconstant +ai-phi+ 19)
 (defconstant +ai-unreachable+ 20)
+(defconstant +ai-alloca+ 21)
+(defconstant +llvm-alloca+ 26)  ; LLVM Instruction::Alloca
 
 ;; Extern intrinsic IDs (1..14)
 (defconstant +ax-fma-f32+ 1)
@@ -463,6 +466,11 @@
   (declare (type air-shader sh) (type u32 ptr val align))
   (ais-emit-inst sh +ai-store+ +aty-void+ 0 ptr val align 0 0 0))
 
+(defun ais-alloca (sh elem-ty ptr-ty align)
+  "an alloca of ELEM-TY in the private address space -> its PTR-TY handle"
+  (declare (type air-shader sh) (type u16 elem-ty ptr-ty) (type u32 align))
+  (ais-emit-inst sh +ai-alloca+ ptr-ty 0 elem-ty align 0 0 0 0))
+
 (defun ais-buffer-load (sh ptr-handle elem-ty ptr-ty idx-u32 align)
   (declare (type air-shader sh) (type u32 ptr-handle idx-u32 align) (type u16 elem-ty ptr-ty))
   (let* ((idx64 (ais-cast sh +aty-i64+ +cast-zext+ idx-u32))
@@ -751,6 +759,7 @@
   (ab-unabbrev2 bc +ty-code-pointer+ +aty-i8+ +air-addr-device+)      ; 18
   (ab-unabbrev2 bc +ty-code-pointer+ +aty-i8+ +air-addr-constant+)    ; 19
   (ab-unabbrev0 bc +ty-code-metadata+)                   ; 20
+  (ab-unabbrev2 bc +ty-code-pointer+ +aty-i32+ 0)        ; 21: i32* in the private address space
   nil)
 
 (defun ais-emit-paramattrs (bc strict)
@@ -1148,6 +1157,8 @@
                  (ab-unabbrev3 bc +fn-code-shufflevec+ (- cur (aref vid a0)) (- cur (aref vid a1)) (- cur (aref vid a2))))
                 ((= op +ai-gep+)
                  (ab-unabbrev4 bc +fn-code-gep+ 1 sub (- cur (aref vid a0)) (- cur (aref vid a1))))
+                ((= op +ai-alloca+)
+                 (ab-unabbrev4 bc +fn-code-alloca+ +llvm-alloca+ a0 0 (ais-align-enc a1)))
                 ((= op +ai-load+)
                  (ab-unabbrev4 bc +fn-code-load+ (- cur (aref vid a0)) ty (ais-align-enc a1) 0))
                 ((= op +ai-store+)

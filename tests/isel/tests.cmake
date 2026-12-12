@@ -998,3 +998,10 @@ set_property(TEST isel_vux86 APPEND PROPERTY LABELS slow)
 xspe_eval_test(isel_mxgfx ${XSPE_CORE} ${XSPE_LIB} ${XSPE_MME} ${XSPE_SM53_GM20B}
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp ${PROJECT_SOURCE_DIR}/src/isel/mxgfx.lisp
     ${CMAKE_CURRENT_LIST_DIR}/mxgfx.lisp)
+
+if(XSPE_ISEL_SPV)
+    xspe_eval_test(isel_sxspv ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-sx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/sxspv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/sxspv.lisp)
+endif()

@@ -245,6 +245,15 @@
 (defun sxb-binop (op kind a b)
   "the instruction of neutral OP (a keyword) on A and B, both at width KIND -> its id"
   (declare (type u8 kind) (type u32 a b))
+  (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
+                              (sxb-as kind a) (sxb-as kind b))))
+    (if (/= id 0)
+        (sx-note id kind)
+        (sxb-binop-hand op kind a b))))
+
+(defun sxb-binop-hand (op kind a b)
+  "the hand-written fallback for an operation the cover does not reach"
+  (declare (type u8 kind) (type u32 a b))
   (cond
     ((eq op :add)
      (sx-note (isa.spirv:spv-op *present-spv* OpIAdd (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
@@ -285,6 +294,14 @@
 (defun sxb-unop (op kind a)
   "the unary instruction of neutral OP (a keyword) on A, at width KIND -> its id"
   (declare (type u8 kind) (type u32 a))
+  (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind a 0)))
+    (if (/= id 0)
+        (sx-note id kind)
+        (sxb-unop-hand op kind a))))
+
+(defun sxb-unop-hand (op kind a)
+  "the hand-written fallback for an operation the cover does not reach"
+  (declare (type u8 kind) (type u32 a))
   (cond
     ((eq op :neg)
      (sx-note (isa.spirv:spv-op *present-spv* OpSNegate (sxb-type kind) :new a) kind))
@@ -297,6 +314,15 @@
 
 (defun sxb-cmp (op kind a b)
   "the comparison of neutral OP (a keyword) on A and B at width KIND -> a bool id"
+  (declare (type u8 kind) (type u32 a b))
+  (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
+                              (sxb-as kind a) (sxb-as kind b))))
+    (if (/= id 0)
+        (sx-note id 2)
+        (sxb-cmp-hand op kind a b))))
+
+(defun sxb-cmp-hand (op kind a b)
+  "the hand-written fallback for a comparison the cover does not reach"
   (declare (type u8 kind) (type u32 a b))
   (cond
     ((eq op :lt) (sx-note (isa.spirv:spv-op *present-spv* OpSLessThan *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))

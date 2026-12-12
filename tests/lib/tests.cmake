@@ -225,13 +225,13 @@ endif()
 list(JOIN XSPE_CORE "|" hid_core)
 list(JOIN XSPE_LIB "|" hid_lib)
 add_test(NAME lib_hidset1 COMMAND ${CMAKE_COMMAND}
-    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lib_hidset1.rsp;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/src/dev/dev/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/dev/dev.lisp|${PROJECT_SOURCE_DIR}/src/dev/ps2/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/ps2/ps2.lisp|${PROJECT_SOURCE_DIR}/tools/hidgen/set1.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/hidgen/gen.cmake"
+    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil>;-DCTIL_OPTS=@${xspe_ctil_optdir}/lib_hidset1.rsp;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/src/dev/dev/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/dev/dev.lisp|${PROJECT_SOURCE_DIR}/src/dev/ps2/package.lisp|${PROJECT_SOURCE_DIR}/src/dev/ps2/ps2.lisp|${PROJECT_SOURCE_DIR}/tools/hidgen/set1.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/hidgen/gen.cmake"
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/hidset1/hidset1.h -DREF=${PROJECT_SOURCE_DIR}/tools/ctil/resolute/dos/hidset1.h
     -P ${xspe_tests}/regenfile.cmake)
 # the keyboard-as-pad table the back ends read (tools/ctil/resolute/hid/hidkeypad.h, committed) solved again
 # (tools/hidgen/keypad.lisp) and required to be the same: the baked table is the solver's
 add_test(NAME lib_hidkeypad COMMAND ${CMAKE_COMMAND}
-    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/lib_hidkeypad.rsp;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/tools/hidgen/keypad.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/hidgen/gen.cmake"
+    "-DCMD=${CMAKE_COMMAND};-DCTIL=$<TARGET_FILE:ctil>;-DCTIL_OPTS=@${xspe_ctil_optdir}/lib_hidkeypad.rsp;-DINPUT=${hid_core}|${hid_lib}|${PROJECT_SOURCE_DIR}/tools/hidgen/keypad.lisp;-DOUT=@OUT@;-P;${PROJECT_SOURCE_DIR}/tools/hidgen/gen.cmake"
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/hidkeypad/hidkeypad.h -DREF=${PROJECT_SOURCE_DIR}/tools/ctil/resolute/hid/hidkeypad.h
     -P ${xspe_tests}/regenfile.cmake)
 # the keyboard as a pad solved from the keys' places (src/lib/hidkeys.lisp), against the table the back ends had by hand before

@@ -1026,6 +1026,17 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
         ${CMAKE_CURRENT_LIST_DIR}/rsxair.lisp)
+
+if(XSPE_ISEL_AIR)
+    # RSX -> AIR at run time: the straight-line vertex path finishes a module
+    xspe_eval_test(isel_rsxairt ${XSPE_CORE} ${XSPE_RSX} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairt.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxairt.lisp)
+endif()
     # USSE -> AIR: the USSE's lane maps covered by AIR's integer and float sets, every covering
     # checked against the USSE semantics on samples (guest-usse.lisp is the one reading both pairs use)
     xspe_eval_test(isel_ussair ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}

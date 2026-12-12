@@ -44,9 +44,9 @@
            (:not (if (= kind 2) (list 'logxor 'a 1)
                      (list 'wrap w (list 'lognot 'a))))
            (:neg (list 'wrap w (list '- (list 'sext w 'a))))
-           (:shl (list 'wrap w (list 'ash 'a 'n)))
-           (:shr (list 'wrap w (list 'ash (list 'sext w 'a) (list '- 'n))))
-           (:lsr (list 'ash 'a (list '- 'n)))
+           (:shl (list 'wrap w (list 'ash 'a 'b)))
+           (:shr (list 'wrap w (list 'ash (list 'sext w 'a) (list '- 'b))))
+           (:lsr (list 'ash 'a (list '- 'b)))
            (:sdiv (list 'wrap w (list 'truncate (list 'sext w 'a) (list 'sext w 'b))))
            (:srem (list 'wrap w (list 'rem (list 'sext w 'a) (list 'sext w 'b))))
            (:lt (list 'b2i (list '< (list 'sext w 'a) (list 'sext w 'b))))
@@ -66,6 +66,17 @@
            (:fabs (list 'fabs :f32 'a))
            (:floor (list 'floor :f32 'a))
            (t nil)))))
+
+(defun sx-tile-unguarded (tile)
+  "TILE with its undefined guard removed, for a shift whose count the presenter masks, as the hand-written sink did"
+  (let ((body (getf tile :body)))
+    (if (and (consp body) (eq (car body) 'if) (= (length body) 4)
+             (consp (third body))
+             (member (car (third body)) '(undefined undefined-behavior)))
+        (let ((copy (copy-list tile)))
+          (setf (getf copy :body) (fourth body))
+          copy)
+        tile)))
 
 (defun sx-leaf-p (expr kind leaves)
   "a free operand of an SX lane: one of the body's leaves, or a constant"

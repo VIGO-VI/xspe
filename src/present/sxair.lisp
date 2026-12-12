@@ -271,43 +271,14 @@
   (declare (type u8 kind) (type u32 a b))
   (let ((id (sxair-emit *sx-air* (sx-air-type kind) op kind
                         (sxb-as kind a) (sxb-as kind b))))
-    (if (/= id 0)
-        (sx-note id kind)
-        (sxb-binop-hand op kind a b))))
-
-(defun sxb-binop-hand (op kind a b)
-  "the hand-written fallback for an operation the cover does not reach"
-  (declare (type u8 kind) (type u32 a b))
-  (let ((ty (sx-air-type kind)) (x (sxb-as kind a)) (y (sxb-as kind b)))
-    (cond
-      ((eq op :add) (sx-note (ais-binop *sx-air* ty isa.air::+binop-add+ x y) kind))
-      ((eq op :sub) (sx-note (ais-binop *sx-air* ty isa.air::+binop-sub+ x y) kind))
-      ((eq op :mul) (sx-note (ais-binop *sx-air* ty isa.air::+binop-mul+ x y) kind))
-      ((eq op :and) (sx-note (ais-binop *sx-air* ty isa.air::+binop-and+ x y) kind))
-      ((eq op :or) (sx-note (ais-binop *sx-air* ty isa.air::+binop-or+ x y) kind))
-      ((eq op :xor) (sx-note (ais-binop *sx-air* ty isa.air::+binop-xor+ x y) kind))
-      ((eq op :sdiv) (sx-note (ais-binop *sx-air* ty isa.air::+binop-sdiv+ x y) kind))
-      ((eq op :srem) (sx-note (ais-binop *sx-air* ty isa.air::+binop-srem+ x y) kind))
-      (t (sxb-unsupported "an unknown binary operation")))))
+    (sx-note id kind)))
 
 (defun sxb-shift (op kind a n)
   "the AIR shift of neutral OP (a keyword) of A by N, A at width KIND"
   (declare (type u8 kind) (type u32 a n))
   (let ((id (sxair-emit *sx-air* (sx-air-type kind) op kind
                         (sxb-as kind a) (sxb-as kind n))))
-    (if (/= id 0)
-        (sx-note id kind)
-        (sxb-shift-hand op kind a n))))
-
-(defun sxb-shift-hand (op kind a n)
-  "the hand-written fallback for a shift the cover does not reach"
-  (declare (type u8 kind) (type u32 a n))
-  (let ((ty (sx-air-type kind)) (x (sxb-as kind a)) (s (sxb-as kind n)))
-    (cond
-      ((eq op :shl) (sx-note (ais-binop *sx-air* ty isa.air::+binop-shl+ x s) kind))
-      ((eq op :shr) (sx-note (ais-binop *sx-air* ty isa.air::+binop-ashr+ x s) kind))
-      ((eq op :lsr) (sx-note (ais-binop *sx-air* ty isa.air::+binop-lshr+ x s) kind))
-      (t (sxb-unsupported "an unknown shift operation")))))
+    (sx-note id kind)))
 
 (defun sxb-unop (op kind a)
   "the AIR unary instruction of neutral OP (a keyword) on A, at width KIND"
@@ -336,29 +307,10 @@
   "the AIR integer comparison of neutral OP (a keyword) on A and B at width KIND -> a bool id"
   (declare (type u8 kind) (type u32 a b))
   (if (= kind 5)
-      (sxb-cmp-hand op kind a b)
+      (sxb-unsupported "sxair: an unsigned comparison has no guest kind yet")
       (let ((id (sxair-emit *sx-air* (sx-air-type kind) op kind
                             (sxb-as kind a) (sxb-as kind b))))
-        (if (/= id 0)
-            (sx-note id 2)
-            (sxb-cmp-hand op kind a b)))))
-
-(defun sxb-cmp-hand (op kind a b)
-  "the hand-written fallback for a comparison the cover does not reach"
-  (declare (type u8 kind) (type u32 a b))
-  (let ((x (sxb-as kind a)) (y (sxb-as kind b)) (uns (if (= kind 5) 1 0)))
-    (cond
-      ((eq op :lt) (sx-note (ais-icmp *sx-air* isa.air::+aty-i1+
-                                      (if (= uns 1) isa.air::+icmp-ult+ isa.air::+icmp-slt+) x y) 2))
-      ((eq op :le) (sx-note (ais-icmp *sx-air* isa.air::+aty-i1+
-                                      (if (= uns 1) isa.air::+icmp-ule+ isa.air::+icmp-sle+) x y) 2))
-      ((eq op :gt) (sx-note (ais-icmp *sx-air* isa.air::+aty-i1+
-                                      (if (= uns 1) isa.air::+icmp-ugt+ isa.air::+icmp-sgt+) x y) 2))
-      ((eq op :ge) (sx-note (ais-icmp *sx-air* isa.air::+aty-i1+
-                                      (if (= uns 1) isa.air::+icmp-uge+ isa.air::+icmp-sge+) x y) 2))
-      ((eq op :eq) (sx-note (ais-icmp *sx-air* isa.air::+aty-i1+ isa.air::+icmp-eq+ x y) 2))
-      ((eq op :ne) (sx-note (ais-icmp *sx-air* isa.air::+aty-i1+ isa.air::+icmp-ne+ x y) 2))
-      (t (sxb-unsupported "an unknown comparison")))))
+        (sx-note id 2))))
 
 (defun sxb-select (kind c a b)
   "C's select of A or B, both at width KIND"

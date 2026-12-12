@@ -154,6 +154,18 @@
     (host-newline))
   nil)
 
+(defun sxb-unsupported (name)
+  "refuse NAME (a string): say it once, mark the module incomplete, and give 0"
+  (declare (type string name))
+  (setf (isa.spirv::spvm-overflow *present-spv*) 1)
+  (when (= *sx-said* 0)
+    (setq *sx-said* 1)
+    (host-write-string "present: the SPIR-V sink cannot build ")
+    (host-write-string name)
+    (host-write-string ": not built")
+    (host-newline))
+  0)
+
 ;;; ---- types -----------------------------------------------------------------------------------
 
 (defun sxb-i64-ok ()
@@ -247,36 +259,7 @@
   (declare (type u8 kind) (type u32 a b))
   (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
                               (sxb-as kind a) (sxb-as kind b))))
-    (if (/= id 0)
-        (sx-note id kind)
-        (sxb-binop-hand op kind a b))))
-
-(defun sxb-binop-hand (op kind a b)
-  "the hand-written fallback for an operation the cover does not reach"
-  (declare (type u8 kind) (type u32 a b))
-  (cond
-    ((eq op :add)
-     (sx-note (isa.spirv:spv-op *present-spv* OpIAdd (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
-    ((eq op :sub)
-     (sx-note (isa.spirv:spv-op *present-spv* OpISub (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
-    ((eq op :mul)
-     (sx-note (isa.spirv:spv-op *present-spv* OpIMul (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
-    ((eq op :and)
-     (if (= kind 2)
-         (sx-note (isa.spirv:spv-op *present-spv* OpLogicalAnd (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind)
-         (sx-note (isa.spirv:spv-op *present-spv* OpBitwiseAnd (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind)))
-    ((eq op :or)
-     (if (= kind 2)
-         (sx-note (isa.spirv:spv-op *present-spv* OpLogicalOr (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind)
-         (sx-note (isa.spirv:spv-op *present-spv* OpBitwiseOr (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind)))
-    ((eq op :xor)
-     (sx-note (isa.spirv:spv-op *present-spv* OpBitwiseXor (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
-    ((eq op :sdiv)
-     (sx-note (isa.spirv:spv-op *present-spv* OpSDiv (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
-    ((eq op :srem)
-     (sx-note (isa.spirv:spv-op *present-spv* OpSRem (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
-    (t
-     (sx-note (isa.spirv:spv-op *present-spv* OpIAdd (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))))
+    (sx-note id kind)))
 
 (defun sxb-shift (op kind a n)
   "the shift of neutral OP (a keyword) of A by N, A at width KIND -> its id"
@@ -295,43 +278,14 @@
   "the unary instruction of neutral OP (a keyword) on A, at width KIND -> its id"
   (declare (type u8 kind) (type u32 a))
   (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind a 0)))
-    (if (/= id 0)
-        (sx-note id kind)
-        (sxb-unop-hand op kind a))))
-
-(defun sxb-unop-hand (op kind a)
-  "the hand-written fallback for an operation the cover does not reach"
-  (declare (type u8 kind) (type u32 a))
-  (cond
-    ((eq op :neg)
-     (sx-note (isa.spirv:spv-op *present-spv* OpSNegate (sxb-type kind) :new a) kind))
-    ((eq op :not)
-     (if (= kind 2)
-         (sx-note (isa.spirv:spv-op *present-spv* OpLogicalNot (sxb-type kind) :new a) kind)
-         (sx-note (isa.spirv:spv-op *present-spv* OpNot (sxb-type kind) :new a) kind)))
-    (t
-     (sx-note (isa.spirv:spv-op *present-spv* OpNot (sxb-type kind) :new a) kind))))
+    (sx-note id kind)))
 
 (defun sxb-cmp (op kind a b)
   "the comparison of neutral OP (a keyword) on A and B at width KIND -> a bool id"
   (declare (type u8 kind) (type u32 a b))
   (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
                               (sxb-as kind a) (sxb-as kind b))))
-    (if (/= id 0)
-        (sx-note id 2)
-        (sxb-cmp-hand op kind a b))))
-
-(defun sxb-cmp-hand (op kind a b)
-  "the hand-written fallback for a comparison the cover does not reach"
-  (declare (type u8 kind) (type u32 a b))
-  (cond
-    ((eq op :lt) (sx-note (isa.spirv:spv-op *present-spv* OpSLessThan *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))
-    ((eq op :le) (sx-note (isa.spirv:spv-op *present-spv* OpSLessThanEqual *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))
-    ((eq op :gt) (sx-note (isa.spirv:spv-op *present-spv* OpSGreaterThan *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))
-    ((eq op :ge) (sx-note (isa.spirv:spv-op *present-spv* OpSGreaterThanEqual *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))
-    ((eq op :eq) (sx-note (isa.spirv:spv-op *present-spv* OpIEqual *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))
-    ((eq op :ne) (sx-note (isa.spirv:spv-op *present-spv* OpINotEqual *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))
-    (t (sx-note (isa.spirv:spv-op *present-spv* OpIEqual *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))))
+    (sx-note id 2)))
 
 (defun sxb-select (kind c a b)
   "C's select of A or B, both at width KIND -> its id"

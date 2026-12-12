@@ -10,12 +10,19 @@
 
 (defmacro define-sxspv-emitters ()
   (let ((cases nil))
-    (dolist (p (sx-spv-plans))
-      (destructuring-bind (op kind plan) p
-        (push `((and (eq op ,op) (eql kind ,kind)) ,(sx-spv-plan-form plan)) cases)))
+    (dolist (op *sx-spv-ops*)
+      (dolist (kind *sx-spv-kinds*)
+        (let ((plan (sx-spv-plan op kind)))
+          (push `((and (eq op ,op) (eql kind ,kind))
+                  ,(if plan
+                       (sx-spv-plan-form plan)
+                       `(present::sxb-unsupported
+                         ,(format nil "sxspv: no plan for ~(~A~) at kind ~D" op kind))))
+                cases))))
     `(defun present::sxspv-emit (module type op kind a b)
-       "the SPIR-V id of neutral OP at SX kind KIND on A and B, or 0 when the cover has no plan"
+       "the SPIR-V id of neutral OP at SX kind KIND on A and B, or a refusal naming the gap"
        (declare (ignorable module type op kind a b))
-       (cond ,@(nreverse cases) (t 0)))))
+       (cond ,@(nreverse cases)
+             (t (present::sxb-unsupported "sxspv: the operation is not in the guest"))))))
 
 (define-sxspv-emitters)

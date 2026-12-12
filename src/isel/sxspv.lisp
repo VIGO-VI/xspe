@@ -13,19 +13,23 @@
 
 (defparameter *sx-spv-fenv* '(:denorm :preserve :nan :preserve))
 
-(defun sx-spv-tiles (kind)
+(defun sx-spv-tiles (op kind)
   "the SPIR-V host tiles of SX kind KIND, or nil for a kind they do not describe.
    A tile is kept only when every operand is of that kind: an integer form must
-   not reach a logical tile, nor a bool form an integer one."
+   not reach a logical tile, nor a bool form an integer one. A shift's tile has
+   its undefined guard removed, because the guest masks the count."
   (let ((want (case kind (0 :u32) (2 :bool) (3 :f32))))
     (and want
-         (remove-if-not
-          (lambda (tile)
-            (let ((ok (getf tile :okinds)))
-              (and ok (every (lambda (k) (eq k want)) ok))))
-          (case kind
-            ((0 2) (spv-scalar-int-tiles))
-            (3 (spv-scalar-float-tiles *sx-spv-fenv*)))))))
+         (let ((tiles (remove-if-not
+                       (lambda (tile)
+                         (let ((ok (getf tile :okinds)))
+                           (and ok (every (lambda (k) (eq k want)) ok))))
+                       (case kind
+                         ((0 2) (spv-scalar-int-tiles))
+                         (3 (spv-scalar-float-tiles *sx-spv-fenv*))))))
+           (if (member op '(:shl :shr :lsr))
+               (mapcar #'sx-tile-unguarded tiles)
+               tiles)))))
 
 (defun sx-spv-params (op)
   "the leaves of the body of OP"
@@ -34,12 +38,12 @@
 (defun sx-spv-plan (op kind)
   "the covered plan of neutral OP at SX kind KIND, or nil"
   (let ((body (sx-guest-body op kind))
-        (tiles (sx-spv-tiles kind)))
+        (tiles (sx-spv-tiles op kind)))
     (and body tiles
          (with-isel-host ((list :tiles (lambda () tiles) :leaf-p #'sx-leaf-p
                                 :cost #'spv-tile-cost :emitter #'spv-emit-step))
            (multiple-value-bind (cost plan)
-               (cover (explicit-conditions body) (sx-result-rkind op kind)
+               (cover (explicit-conditions (canon body)) (sx-result-rkind op kind)
                       (sx-spv-params op) (make-hash-table :test 'equal))
              (and cost plan))))))
 
@@ -59,9 +63,10 @@
        ,(first (car (last steps))))))
 
 (defparameter *sx-spv-ops*
-  '(:add :sub :mul :and :or :xor :not :neg :lt :le :gt :ge :eq :ne))
+  '(:add :sub :mul :and :or :xor :sdiv :srem :shl :shr :lsr :not :neg
+    :lt :le :gt :ge :eq :ne :fadd :fsub :fmul :fdiv :flt :fle :fgt :fge :feq))
 
-(defparameter *sx-spv-kinds* '(0 2))
+(defparameter *sx-spv-kinds* '(0 2 3))
 
 (defun sx-spv-plans ()
   "((op kind plan) ...) for every operator and kind the cover reaches"

@@ -1,0 +1,147 @@
+;;;; gbsm83.lisp - gbdev's gb-opcodes as src/isa/gbsm83/gen/opcodes.lisp (was tools/gbsm83gen)
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Settings: json (gbdev's gb-opcodes Opcodes.json, CC0-1.0: facts only), sha256 (its SHA-256), version (its
+;;;; commit). It writes one line for each opcode, the 256 unprefixed opcodes then the 256 after #xCB:
+;;;;   (defgbsm83op #x22 ld ((hl :mem :inc) (a)) :bytes 1 :cycles (8) :flags "----")
+;;;;   (defgbsm83cb #x7C bit ((7) (h)) :bytes 2 :cycles (8) :flags "Z01-")
+;;;; An operand is (name [:bytes n] [:mem] [:inc] [:dec]): :mem when the table says that it is not immediate. A
+;;;; key, a value or an entry that this reader does not understand stops the run, with the opcode's name.
+
+(in-package :isagen)
+
+;;; ---- a small JSON reader: an object is (:obj (key . value) ...), an array (:arr value ...), a string a
+;;; string (its escapes kept as they are), a number an integer, and :true, :false, :null
+
+(defun gb-json-ws (s)
+  (scan-skip-space s))
+
+(defun gb-json-string (s)
+  (unless (eql (scan-peek s) #\") (die "a string expected at ~A" (scan-near s)))
+  (incf (scan-pos s))
+  (let* ((text (scan-text s)) (start (scan-pos s)) (n (length text)))
+    (loop while (and (< (scan-pos s) n) (char/= (char text (scan-pos s)) #\"))
+          do (incf (scan-pos s) (if (char= (char text (scan-pos s)) #\\) 2 1)))
+    (prog1 (subseq text start (min n (scan-pos s)))
+      (incf (scan-pos s)))))
+
+(defun gb-json-word (s word)
+  (let ((text (scan-text s)) (p (scan-pos s)))
+    (and (<= (+ p (length word)) (length text)) (string= word text :start2 p :end2 (+ p (length word))))))
+
+(defun gb-json-value (s)
+  (gb-json-ws s)
+  (let ((c (scan-peek s)))
+    (cond ((or (eql c #\{) (eql c #\[))
+           (let ((obj (eql c #\{)) (items nil))
+             (incf (scan-pos s))
+             (gb-json-ws s)
+             (loop while (and (scan-peek s) (not (eql (scan-peek s) (if obj #\} #\]))))
+                   do (let ((key nil))
+                        (when obj
+                          (setq key (gb-json-string s))
+                          (gb-json-ws s)
+                          (unless (eql (scan-peek s) #\:) (die "a colon expected at ~A" (scan-near s)))
+                          (incf (scan-pos s)))
+                        (let ((v (gb-json-value s)))
+                          (push (if obj (cons key v) v) items))
+                        (gb-json-ws s)
+                        (when (eql (scan-peek s) #\,)
+                          (incf (scan-pos s))
+                          (gb-json-ws s))))
+             (incf (scan-pos s))
+             (cons (if obj :obj :arr) (nreverse items))))
+          ((eql c #\") (gb-json-string s))
+          ((gb-json-word s "true") (incf (scan-pos s) 4) :true)
+          ((gb-json-word s "false") (incf (scan-pos s) 5) :false)
+          ((gb-json-word s "null") (incf (scan-pos s) 4) :null)
+          (t (gb-json-long s)))))
+
+(defun gb-json-long (s)
+  "strtol in base 10: a sign, then digits; 0 and no move when there is no digit"
+  (let* ((text (scan-text s)) (n (length text)) (p (scan-pos s)) (neg nil))
+    (when (and (< p n) (find (char text p) "+-"))
+      (setq neg (char= (char text p) #\-))
+      (incf p))
+    (let ((start p))
+      (loop while (and (< p n) (digit-char-p (char text p))) do (incf p))
+      (if (= p start)
+          0
+          (let ((v (parse-integer text :start start :end p)))
+            (setf (scan-pos s) p)
+            (if neg (- v) v))))))
+
+(defun gb-get (obj key)
+  "the value of KEY in the object OBJ, or NIL"
+  (cdr (assoc key (cdr obj) :test #'string=)))
+
+;;; ---- the table
+
+(defun gb-hex (s)
+  "strtol (S, NULL, 16): the hexadecimal digits at the start of S, 0 without one"
+  (let ((end (or (position-if-not (lambda (c) (digit-char-p c 16)) s) (length s))))
+    (if (zerop end) 0 (parse-integer s :end end :radix 16))))
+
+(defun gb-entry (form e key)
+  (let ((m (gb-get e "mnemonic")) (b (gb-get e "bytes")) (cy (gb-get e "cycles")) (ops (gb-get e "operands"))
+        (fl (gb-get e "flags")) (op (gb-hex (subseq key 2))))
+    (unless (and m b cy ops fl) (die "an entry without mnemonic, bytes, cycles, operands and flags: ~A" key))
+    (dolist (kv (cdr e))
+      (unless (member (string-downcase (car kv)) '("mnemonic" "bytes" "cycles" "operands" "immediate" "flags")
+                      :test #'string=)
+        (die "an entry key this reader does not know: ~A" (string-downcase (car kv)))))
+    (emit "(~A #x~2,'0X ~A (" form op (string-downcase m))
+    (let ((k 0))
+      (dolist (c (cdr ops))
+        (let ((nm (gb-get c "name")) (im (gb-get c "immediate")) (by (gb-get c "bytes"))
+              (inc (gb-get c "increment")) (dec (gb-get c "decrement")))
+          (unless (and nm im) (die "an operand without name and immediate: ~A" key))
+          (dolist (kv (cdr c))
+            (unless (member (string-downcase (car kv)) '("name" "immediate" "bytes" "increment" "decrement")
+                            :test #'string=)
+              (die "an operand key this reader does not know: ~A" (string-downcase (car kv)))))
+          (let ((name (string-downcase nm)))
+            (emit "~A(" (if (plusp k) " " ""))
+            (if (and (plusp (length name)) (char= (char name 0) #\$))
+                (emit "#x~2,'0X" (gb-hex (subseq name 1)))
+                (emit "~A" name))
+            (when by (emit " :bytes ~D" by))
+            (when (eq im :false) (emit " :mem"))
+            (when (eq inc :true) (emit " :inc"))
+            (when (eq dec :true) (emit " :dec"))
+            (emit ")"))
+          (incf k))))
+    (emit ") :bytes ~D :cycles (~{~D~^ ~}" b (cdr cy))
+    (let ((fs (make-string 4)))
+      (loop for fk in '("Z" "N" "H" "C") for k from 0
+            do (let ((f (gb-get fl fk)))
+                 (unless (and (stringp f) (= (length f) 1)) (die "a flag that is not one letter: ~A" key))
+                 (unless (find (char f 0) "ZNHC01-") (die "a flag letter this reader does not know: ~A" key))
+                 (setf (char fs k) (char f 0))))
+      (emit ") :flags \"~A\")~%" fs))))
+
+(defun gbsm83 ()
+  (let* ((root (gb-json-value (make-scan (file-string (need-setting "json")))))
+         (sha (need-setting "sha256"))
+         (version (need-setting "version")))
+    (emit-line ";;;; opcodes.lisp - the GBSM83's opcode table (generated, do not edit).")
+    (emit-line ";;;; SPDX-License-Identifier: GPL-3.0-or-later")
+    (emit-line ";;;;")
+    (emit-line ";;;; GENERATED by tools/isagen (gbsm83.lisp) from gbdev's gb-opcodes, Opcodes.json [GBOPCODES],")
+    (emit ";;;; ~A, whose SHA-256 is~%;;;; ~A.~%" version sha)
+    (emit-line ";;;; Facts only: each opcode's mnemonic, operands, bytes, cycles and flags (Z N H C: the flag")
+    (emit-line ";;;; computed, 0, 1, - kept); the semantics are written by hand (src/isa/gbsm83).")
+    (emit-line ";;;; Do not edit: build with -DXSPE_REGEN=ON and run the target gbsm83-regen.")
+    (emit-line)
+    (emit-line "(in-package :isa.gbsm83)")
+    (emit-line)
+    (dolist (tname '("unprefixed" "cbprefixed"))
+      (let ((tab (gb-get root tname)))
+        (unless tab (die "no table: ~A" tname))
+        (dotimes (i 256)
+          (let* ((key (format nil "0x~2,'0X" i)) (c (gb-get tab key)))
+            (unless c (die "no entry: ~A" key))
+            (gb-entry (if (string= tname "cbprefixed") "defgbsm83cb" "defgbsm83op") c key))))
+      (emit-line))))
+
+(gbsm83)

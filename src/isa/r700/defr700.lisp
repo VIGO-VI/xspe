@@ -10,7 +10,7 @@
 ;;;; (ALU_WORD0 and ALU_WORD1_OP2 or OP3), a fetch instruction four
 ;;;; (WORD0, WORD1, WORD2 and a word of padding). Its fields are (name LSB
 ;;;; width). An enumeration value names a value of the fields the guide
-;;;; prints together above it (SRC0_SEL and SRC1_SEL share theirs). tools/r7gen
+;;;; prints together above it (SRC0_SEL and SRC1_SEL share theirs). tools/isagen/r700.lisp
 ;;;; reads both from the guide's chapter 10. The opcodes are the values of
 ;;;; the instruction fields (CF_INST, ALU_INST, VTX_INST, TEX_INST, MEM_OP),
 ;;;; numbered in the table's order (R700-OPCODES):

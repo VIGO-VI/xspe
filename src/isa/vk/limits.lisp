@@ -14,7 +14,7 @@
 ;;;; Lisp spelling (maxPushConstantsSize -> max-push-constants-size); an
 ;;;; unknown name is an error at expansion.
 ;;;;
-;;;; gen/limits.lisp (tools/vkgen/limits.cmake, from Khronos's Vulkan-Profiles
+;;;; gen/limits.lisp (tools/isagen/vklimits.cmake, from Khronos's Vulkan-Profiles
 ;;;; VP_LUNARG_minimum_requirements and vk.xml) declares every name, its kind
 ;;;; and the spec's requirement per core version. The build then loads its
 ;;;; own <build>/gen/vklimits.lisp (cmake/vkdevice.cmake), which says where the

@@ -51,7 +51,7 @@ You are a reviewer of GPU emulation, SPIR-V, Vulkan, and Metal for xspe. You aud
 - Golden tests use the limits of the specification (`xspe_vk_test_limits`). A feature that the specification does
   not require has its own test with the support forced on (PRs #24, #25).
 - A GPU test that compares floats leaves out the NaN and infinity lanes and counts them (PR #37).
-- `src/isa/vk/gen` and `src/isa/spirv/gen` come from [VKXML] and [SPIRV] through `vkgen` and `spvgen`.
+- `src/isa/vk/gen` and `src/isa/spirv/gen` come from [VKXML] and [SPIRV] through `tools/isagen/vk.lisp` and `spirv.lisp`.
 - Metal 4 (`XSPE_GPU=mtl`): check TBDR load and store actions, storage modes (`Private`, `Shared`, `Memoryless`), `MTLResidencySet` lifetimes, and `[[color(n)]]` programmable blending. Quote `[MTLFST]`, `[MTLSDK]`, `[MTLVAL]`, and `[MTLTBDR]`.
 - Check `MTL_DEBUG_LAYER=1` in assert mode in Metal GPU tests (`present_mtl_gpu`, `present_mtl_cleargpu`).
 - Golden Metal tests pin `XSPE_MTL_LIMITS=spec`, `src/isa/mtl/gen` comes from `tools/mtlgen`, and `src/present/` uses zero runtime dispatch.

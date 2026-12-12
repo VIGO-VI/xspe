@@ -2,8 +2,8 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; gen/insns.lisp gives each instruction's semantics as the tree of its C
-;;;; (Qualcomm's idef text, which tools/hexgen reads; the tree's forms:
-;;;; tools/hexgen/csem.c). This file gives that C its meaning at transpile
+;;;; (Qualcomm's idef text, which tools/isagen/hexagon.lisp reads; the tree's forms:
+;;;; tools/isagen/hexagon.lisp). This file gives that C its meaning at transpile
 ;;;; time: CS-LOWER turns a tree into a body in the core vocabulary. It
 ;;;; follows C99's rules for the integers the semantics use [C99]:
 ;;;;

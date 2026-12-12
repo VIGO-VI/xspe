@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; 1. Every field of fields.lisp is a row of the generated bit table of its register's
-;;;;    section, with the same bits ([SST1] and [V2SPEC] section 5, through tools/vdgen).
+;;;;    section, with the same bits ([SST1] and [V2SPEC] section 5, through tools/isagen/voodoo.lisp).
 ;;;; 2. Register addresses: rows of the tables against the addresses a working driver uses
 ;;;;    (optn64 core/dos/voodoo.inc at 75bdb30, refs.md [OPTN64]) and the specification's
 ;;;;    figures of section 4 (the chip field, 13:10).

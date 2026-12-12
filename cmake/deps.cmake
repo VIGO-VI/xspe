@@ -121,7 +121,7 @@ if(XSPE_REGEN)
     endforeach()
 
     # AMD's R700-Family ISA guide (the Wii U's GPU's shader ISA): a PDF, kept as the SDM is (src/isa/r700/gen,
-    # tools/r7gen); AMD's own TechDocs link answers with no file, X.Org keeps the guide
+    # tools/isagen/r700.lisp); AMD's own TechDocs link answers with no file, X.Org keeps the guide
     string(JSON xspe_r700_url GET "${xspe_cpm_json}" amd-r700-isa url)
     string(JSON xspe_r700_version GET "${xspe_cpm_json}" amd-r700-isa version)
     string(JSON xspe_r700_package GET "${xspe_cpm_json}" amd-r700-isa package)
@@ -155,7 +155,7 @@ if(XSPE_REGEN)
     set(XSPE_MESA_R600_ISA "${xspe_mesa_isa}" CACHE INTERNAL "Mesa's r600_isa.c")
 
     # 3dfx's specifications of the Voodoo Graphics (SST-1) and the Voodoo2: PDFs, kept as the SDM is
-    # (src/isa/voodoo/gen, tools/vdgen). XSPE_VD_<KEY>_PDF and _SHA256 for keys SST1 and V2.
+    # (src/isa/voodoo/gen, tools/isagen/voodoo.lisp). XSPE_VD_<KEY>_PDF and _SHA256 for keys SST1 and V2.
     foreach(pair "sst1;3dfx-sst1-spec" "v2;3dfx-voodoo2-spec")
         list(GET pair 0 xspe_vd_key)
         list(GET pair 1 xspe_vd_name)
@@ -181,7 +181,7 @@ if(XSPE_REGEN)
     endforeach()
 
     # Duddie's GameCube DSP User's Manual: its LaTeX source, kept as the SDM is (src/isa/gcdsp/gen,
-    # tools/gcdspgen, which reads only its facts: bit patterns, syntax, flags)
+    # tools/isagen/gcdsp.lisp, which reads only its facts: bit patterns, syntax, flags)
     string(JSON xspe_gcdsp_url GET "${xspe_cpm_json}" gcdsp-manual url)
     string(JSON xspe_gcdsp_version GET "${xspe_cpm_json}" gcdsp-manual version)
     string(JSON xspe_gcdsp_package GET "${xspe_cpm_json}" gcdsp-manual package)
@@ -209,13 +209,13 @@ if(XSPE_REGEN)
     set(XSPE_VK_INCLUDE "${Vulkan-Headers_SOURCE_DIR}/include" CACHE INTERNAL "Vulkan headers of the registry")
     message(STATUS "Vulkan registry: ${XSPE_VK_REGISTRY}")
 
-    # the spec's required limits (src/isa/vk/gen/limits.lisp, tools/vkgen/limits.cmake)
+    # the spec's required limits (src/isa/vk/gen/limits.lisp, tools/isagen/vklimits.cmake)
     AddJsonPackage(NAME vulkan-profiles DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_VK_MIN_PROFILE "${Vulkan-Profiles_SOURCE_DIR}/profiles/LunarG/VP_LUNARG_minimum_requirements.json"
         CACHE INTERNAL "the Vulkan spec's minimum requirements as a profile")
     message(STATUS "Vulkan minimum requirements: ${XSPE_VK_MIN_PROFILE}")
 
-    # DirectX 12 headers and IDLs (src/isa/dx12/gen, tools/dx12gen): Microsoft DirectX-Headers (MIT)
+    # DirectX 12 headers and IDLs (src/isa/dx12/gen, tools/isagen/dx12.lisp): Microsoft DirectX-Headers (MIT)
     AddJsonPackage(NAME directx-headers DOWNLOAD_ONLY FORCE_BUNDLED_PACKAGE ON)
     set(XSPE_DX12_HEADERS_DIR "${DirectX-Headers_SOURCE_DIR}/include"
         CACHE INTERNAL "DirectX-Headers include directory")
@@ -226,9 +226,9 @@ if(XSPE_REGEN)
     set(XSPE_RISCV_OPCODES_DIR "${riscv-opcodes_SOURCE_DIR}" CACHE INTERNAL "riscv-opcodes")
     message(STATUS "riscv-opcodes: ${XSPE_RISCV_OPCODES_DIR}")
 
-    # the Hexagon tables (src/isa/hexagon/gen, tools/hexgen): QEMU's target/hexagon, Qualcomm's imported tables
+    # the Hexagon tables (src/isa/hexagon/gen, tools/isagen/hexagon.lisp): QEMU's target/hexagon, Qualcomm's imported tables
     # (GPL-2.0-or-later). XSPE_QEMU_DIR may name a checkout of the pinned commit instead of the download.
-    set(XSPE_QEMU_DIR "" CACHE PATH "a QEMU checkout at the commit cpmfile.json pins, for tools/hexgen")
+    set(XSPE_QEMU_DIR "" CACHE PATH "a QEMU checkout at the commit cpmfile.json pins, for tools/isagen/hexagon.lisp")
     if(XSPE_QEMU_DIR)
         set(XSPE_QEMU_HEXAGON_DIR "${XSPE_QEMU_DIR}/target/hexagon" CACHE INTERNAL "QEMU's target/hexagon")
     else()
@@ -237,7 +237,7 @@ if(XSPE_REGEN)
     endif()
     message(STATUS "QEMU's target/hexagon: ${XSPE_QEMU_HEXAGON_DIR}")
 
-    # the GBSM83's opcode table (src/isa/gbsm83/gen, tools/gbsm83gen): gbdev's gb-opcodes, CC0, read for facts only
+    # the GBSM83's opcode table (src/isa/gbsm83/gen, tools/isagen/gbsm83.lisp): gbdev's gb-opcodes, CC0, read for facts only
     string(JSON xspe_gbop_url GET "${xspe_cpm_json}" gb-opcodes url)
     string(JSON xspe_gbop_version GET "${xspe_cpm_json}" gb-opcodes version)
     string(JSON xspe_gbop_hash GET "${xspe_cpm_json}" gb-opcodes hash)

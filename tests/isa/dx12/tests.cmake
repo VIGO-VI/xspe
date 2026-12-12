@@ -20,13 +20,7 @@ xspe_eval_test(dx12_models ${XSPE_CORE}
     ${PROJECT_SOURCE_DIR}/src/isa/dx12/gen/limits.lisp
     ${dx12_dir}/models.lisp)
 
-# Committed src/isa/dx12/gen against a fresh run of dx12gen
-if(XSPE_REGEN AND TARGET dx12gen AND XSPE_DX12_HEADERS_DIR)
-    add_test(NAME dx12_gen_fresh
-        COMMAND ${CMAKE_COMMAND} -DDX12GEN=$<TARGET_FILE:dx12gen> "-DARGS=${XSPE_DX12GEN_ARGS}"
-            -DHDRS=${XSPE_DX12_HEADERS_DIR} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/dx12gen
-            -DREF=${PROJECT_SOURCE_DIR}/src/isa/dx12/gen -P ${dx12_dir}/regen.cmake)
-endif()
+# the committed src/isa/dx12/gen against a fresh run of its generator: dx12_<part>_regen (tools/isagen/sources.cmake)
 
 # C struct layouts against the C compiler and real directx/d3d12.h:
 # the registry's own headers under XSPE_REGEN, else an installed directx/d3d12.h

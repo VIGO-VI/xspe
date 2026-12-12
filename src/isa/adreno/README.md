@@ -34,7 +34,7 @@ the cross-check for registers and packets; it has no shader ISA.
 
 `tools/adrenogen` (C99, built only with `-DXSPE_REGEN=ON`) reads Mesa's release tarball, which
 `cpmfile.json` pins (`mesa`, 26.3.1, SHA-512), through `tools/xmlr`, the XML reader it shares with
-`tools/vkgen`:
+`tools/isagen/vk.lisp`:
 
 * `src/freedreno/registers/adreno/a6xx.xml` and what it imports (rules-ng-ng): every enum, bitset,
   domain, register and array in the files' order, as `defadreno-*` forms. A form's `:chip (lo hi)` is the

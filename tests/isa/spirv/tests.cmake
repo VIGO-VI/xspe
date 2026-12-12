@@ -3,14 +3,7 @@
 set(spv_dir ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(spirv_grammar ${XSPE_CORE} ${XSPE_SPIRV} ${spv_dir}/grammar.lisp)
 
-# the committed src/isa/spirv/gen against a fresh run of the generator
-if(XSPE_REGEN AND TARGET spvgen)
-    add_test(NAME spirv_gen_fresh
-        COMMAND ${CMAKE_COMMAND} -DSPVGEN=$<TARGET_FILE:spvgen> "-DARGS=${XSPE_SPVGEN_ARGS}"
-            -DCORE=${XSPE_SPIRV_GRAMMAR} -DGLSL=${XSPE_SPIRV_GLSL}
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/spvgen -DREF=${PROJECT_SOURCE_DIR}/src/isa/spirv/gen
-            -P ${spv_dir}/regen.cmake)
-endif()
+# the committed src/isa/spirv/gen against a fresh run of its generator: spirv_<part>_regen (tools/isagen/sources.cmake)
 xspe_eval_test(spirv_sem ${XSPE_CORE} ${XSPE_SPIRV} ${spv_dir}/sem.lisp)
 
 # every componentwise semantics on many types and float environments,

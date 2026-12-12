@@ -1,0 +1,664 @@
+;;;; vk.lisp - the Vulkan registry (vk.xml) as src/isa/vk/gen/<part>.lisp (was tools/vkgen)
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; Settings: in (registry/vk.xml of Vulkan-Headers), version (its tag), part (enums, types, structs, cmds,
+;;;; dynstate or formats). It selects Vulkan 1.0-1.3 core (the VK_{BASE_,COMPUTE_,GRAPHICS_,}VERSION_1_x
+;;;; features) and the extensions in *VK-EXTENSIONS*, closes the selection over the types that members and
+;;;; parameters name, and writes one part:
+;;;;
+;;;;   enums     API constants, enums and bitmasks with their values
+;;;;   types     base types, handles, flags, function pointers, aliases
+;;;;   structs   structs and unions: members, sType, structextends
+;;;;   cmds      commands: result, parameters, queues, tasks, codes
+;;;;   dynstate  the registry's dynamic states and their commands
+;;;;   formats   the registry's format descriptions (<formats>) of the selected VkFormats
+;;;;
+;;;; The output is a list of macro calls (src/isa/vk/registry.lisp) that register the registry at compile time.
+;;;; Names stay strings, as the registry spells them. The order of the elements is the registry's.
+
+(in-package :isagen)
+
+;;; the extensions that a modern desktop renderer needs, beyond 1.3 core
+(defparameter *vk-extensions*
+  '("VK_KHR_surface"
+    "VK_KHR_swapchain"
+    "VK_KHR_present_id"                 ; the frame schedule's stamp (docs/hostisa.md)
+    "VK_KHR_present_wait"
+    "VK_KHR_dynamic_rendering"
+    "VK_KHR_synchronization2"
+    "VK_KHR_push_descriptor"
+    "VK_KHR_maintenance5"
+    "VK_KHR_line_rasterization"
+    "VK_KHR_index_type_uint8"
+    "VK_EXT_extended_dynamic_state"
+    "VK_EXT_extended_dynamic_state2"
+    "VK_EXT_extended_dynamic_state3"
+    "VK_EXT_vertex_input_dynamic_state"
+    "VK_EXT_color_write_enable"
+    "VK_EXT_depth_clip_enable"
+    "VK_EXT_depth_clip_control"
+    "VK_EXT_provoking_vertex"
+    "VK_EXT_custom_border_color"
+    "VK_EXT_primitive_restart_index"
+    "VK_EXT_descriptor_buffer"
+    "VK_EXT_debug_utils"))
+
+;;; ---- a small XML reader: elements, attributes, text and the five predefined entities. Comments, processing
+;;; instructions and the document type are skipped.
+
+(defstruct vkx tag text attrs kids)       ; TAG NIL for a text node; ATTRS ((name . value) ...)
+
+(defun vk-xml-decode (text start end)
+  (let ((amp (position #\& text :start start :end end)))
+    (if (null amp)
+        (subseq text start end)
+        (with-output-to-string (o)
+          (let ((i start))
+            (loop while (< i end)
+                  do (let ((c (char text i)))
+                       (if (char/= c #\&)
+                           (progn (write-char c o) (incf i))
+                           (let ((e (find-if (lambda (e) (let ((m (length (car e))))
+                                                           (and (<= (+ i m) end)
+                                                                (string= (car e) text :start2 i :end2 (+ i m)))))
+                                             '(("&lt;" . #\<) ("&gt;" . #\>) ("&amp;" . #\&) ("&quot;" . #\")
+                                               ("&apos;" . #\')))))
+                             (unless e (die "vk.xml: an unknown entity"))
+                             (write-char (cdr e) o)
+                             (incf i (length (car e))))))))))))
+
+(defun vk-xml-at (s str)
+  (let ((text (scan-text s)) (p (scan-pos s)))
+    (and (<= (+ p (length str)) (length text)) (string= str text :start2 p :end2 (+ p (length str))))))
+
+(defun vk-xml-skip-past (s str)
+  (let ((at (search str (scan-text s) :start2 (scan-pos s))))
+    (unless at (die "vk.xml: an unterminated construct"))
+    (setf (scan-pos s) (+ at (length str)))))
+
+(defun vk-xml-name (s)
+  (let* ((text (scan-text s)) (start (scan-pos s))
+         (end (or (position-if-not (lambda (c) (or (and (< (char-code c) 128) (alphanumericp c)) (find c "_-:.")))
+                                   text :start start)
+                  (length text))))
+    (when (= end start) (die "vk.xml: a name expected at ~A" (scan-near s)))
+    (setf (scan-pos s) end)
+    (subseq text start end)))
+
+(defun vk-xml-elem (s)
+  "at the '<' of a start tag: the element and all that it holds"
+  (let ((text (scan-text s)) (x (make-vkx)) (attrs nil) (kids nil))
+    (incf (scan-pos s))
+    (setf (vkx-tag x) (vk-xml-name s))
+    (loop
+      (scan-skip-space s)
+      (when (vk-xml-at s "/>")
+        (incf (scan-pos s) 2)
+        (setf (vkx-attrs x) (nreverse attrs))
+        (return-from vk-xml-elem x))
+      (when (vk-xml-at s ">")
+        (incf (scan-pos s))
+        (return))
+      (let ((n (vk-xml-name s)))
+        (scan-skip-space s)
+        (unless (vk-xml-at s "=") (die "vk.xml: = expected"))
+        (incf (scan-pos s))
+        (scan-skip-space s)
+        (let ((q (scan-peek s)))
+          (unless (member q '(#\" #\')) (die "vk.xml: a quote expected"))
+          (let* ((start (1+ (scan-pos s)))
+                 (end (or (position q text :start start) (length text))))
+            (push (cons n (vk-xml-decode text start end)) attrs)
+            (setf (scan-pos s) (min (length text) (1+ end)))))))
+    (setf (vkx-attrs x) (nreverse attrs))
+    (loop
+      (when (>= (scan-pos s) (length text)) (die "vk.xml: an unterminated element"))
+      (cond ((vk-xml-at s "<!--") (vk-xml-skip-past s "-->"))
+            ((vk-xml-at s "</")
+             (incf (scan-pos s) 2)
+             (vk-xml-name s)
+             (scan-skip-space s)
+             (incf (scan-pos s))
+             (setf (vkx-kids x) (nreverse kids))
+             (return x))
+            ((vk-xml-at s "<") (push (vk-xml-elem s) kids))
+            (t (let* ((start (scan-pos s))
+                      (end (or (position #\< text :start start) (length text))))
+                 (setf (scan-pos s) end)
+                 (push (make-vkx :text (vk-xml-decode text start end)) kids)))))))
+
+(defun vk-xml-parse (text)
+  (let ((s (make-scan text)))
+    (loop
+      (scan-skip-space s)
+      (cond ((vk-xml-at s "<?") (vk-xml-skip-past s "?>"))
+            ((vk-xml-at s "<!--") (vk-xml-skip-past s "-->"))
+            ((vk-xml-at s "<!") (vk-xml-skip-past s ">"))
+            ((vk-xml-at s "<") (return (vk-xml-elem s)))
+            (t (die "vk.xml: an element expected"))))))
+
+(defun vk-attr (x name) (cdr (assoc name (vkx-attrs x) :test #'string=)))
+(defun vk-is (x tag) (and x (vkx-tag x) (string= (vkx-tag x) tag)))
+(defun vk-child (x tag) (and x (find-if (lambda (k) (vk-is k tag)) (vkx-kids x))))
+
+(defun vk-text-of (x)
+  "the text of an element: its text nodes and its children's, except <comment>"
+  (with-output-to-string (o)
+    (labels ((walk (x)
+               (cond ((null (vkx-tag x)) (write-string (vkx-text x) o))
+                     ((vk-is x "comment"))
+                     (t (dolist (k (vkx-kids x)) (walk k))))))
+      (walk x))))
+
+(defun vk-for-vulkan (x)
+  "does the attribute api (or supported) hold \"vulkan\"? Absent: each API"
+  (let ((a (or (vk-attr x "api") (vk-attr x "supported"))))
+    (or (null a) (member "vulkan" (split a ",") :test #'string=))))
+
+;;; ---- the selection
+
+(defvar *vk-types*)                     ; name -> <type> (for vulkan)
+(defvar *vk-commands*)                  ; name -> <command>
+(defvar *vk-selected*)                  ; type and command names -> the feature or extension that requires them
+(defvar *vk-chosen*)                    ; the chosen feature and extension names
+(defvar *vk-extseen*)                   ; the names of the <enum extends> values already added
+(defvar *vk-allext*)                    ; each <enum extends> of the registry -> its ext
+(defvar *vk-coreval*)                   ; the names of the values in <enums> blocks
+(defvar *vk-fmtval*)                    ; the VkFormat values written to enums.lisp
+(defvar *vk-exts*)                      ; the <enum extends> values to add, in selection order: (type e extnumber)
+
+(defun vk-has (tab k) (nth-value 1 (gethash k tab)))
+
+(defun vk-version-ok (name)
+  (dolist (pre '("VK_VERSION_1_" "VK_BASE_VERSION_1_" "VK_COMPUTE_VERSION_1_" "VK_GRAPHICS_VERSION_1_") nil)
+    (when (prefixp pre name)
+      (let ((n (length pre)))
+        (return (and (= (length name) (1+ n)) (find (char name n) "0123")))))))
+
+;;; a depends expression: names joined by + (and) and , (or), with parentheses. True when the named versions
+;;; and extensions are chosen
+(defvar *vk-dtext*)
+(defvar *vk-dp*)
+
+(defun vk-dpeek () (and (< *vk-dp* (length *vk-dtext*)) (char *vk-dtext* *vk-dp*)))
+
+(defun vk-dep-atom ()
+  (if (eql (vk-dpeek) #\()
+      (progn
+        (incf *vk-dp*)
+        (let ((v (vk-dep-or)))
+          (when (eql (vk-dpeek) #\)) (incf *vk-dp*))
+          v))
+      (let ((s *vk-dp*))
+        (loop while (and (vk-dpeek) (not (find (vk-dpeek) "+,()"))) do (incf *vk-dp*))
+        (let* ((n (subseq *vk-dtext* s *vk-dp*))
+               (c (search "::" n)))
+          (when c (setq n (subseq n 0 c)))   ; VK_KHR_x::feature: the extension
+          (or (vk-version-ok n) (vk-has *vk-chosen* n))))))
+
+(defun vk-dep-and ()
+  (let ((v (vk-dep-atom)))
+    (loop while (eql (vk-dpeek) #\+)
+          do (incf *vk-dp*)
+             (let ((a (vk-dep-atom))) (setq v (and a v))))
+    v))
+
+(defun vk-dep-or ()
+  (let ((v (vk-dep-and)))
+    (loop while (eql (vk-dpeek) #\,)
+          do (incf *vk-dp*)
+             (let ((a (vk-dep-and))) (setq v (or a v))))
+    v))
+
+(defun vk-depends-ok (x)
+  (let ((d (vk-attr x "depends")))
+    (or (null d)
+        (progn (setq *vk-dtext* d *vk-dp* 0)
+               (vk-dep-or)))))
+
+(defun vk-c-builtin-p (s)
+  (member s '("void" "char" "float" "double" "int" "int8_t" "uint8_t" "int16_t" "uint16_t" "int32_t" "uint32_t"
+              "int64_t" "uint64_t" "size_t")
+          :test #'string=))
+
+(defun vk-type-in (m)
+  "the type named in a <member>, <param> or <proto>"
+  (let ((k (vk-child m "type"))) (and k (vk-text-of k))))
+
+(defun vk-select-type (name by)
+  (when (and name (not (vk-c-builtin-p name)) (not (vk-has *vk-selected* name)))
+    (let ((x (gethash name *vk-types*)))
+      (when x                           ; else a platform type (Display, HANDLE, ...)
+        (setf (gethash name *vk-selected*) by)
+        (if (vk-attr x "alias")
+            (vk-select-type (vk-attr x "alias") by)
+            (progn
+              (when (vk-attr x "requires") (vk-select-type (vk-attr x "requires") by))
+              (when (vk-attr x "bitvalues") (vk-select-type (vk-attr x "bitvalues") by))
+              (dolist (k (vkx-kids x))
+                (cond ((and (vk-is k "member") (vk-for-vulkan k)) (vk-select-type (vk-type-in k) by))
+                      ((vk-is k "type") (vk-select-type (vk-text-of k) by))))))))))
+
+(defun vk-select-command (name by)
+  (let ((c (gethash name *vk-commands*)))
+    (unless c (die "unknown command ~A" name))
+    (unless (vk-has *vk-selected* name)
+      (setf (gethash name *vk-selected*) by)
+      (if (vk-attr c "alias")
+          (vk-select-command (vk-attr c "alias") by)
+          (dolist (k (vkx-kids c))
+            (when (or (and (vk-is k "param") (vk-for-vulkan k)) (vk-is k "proto"))
+              (vk-select-type (vk-type-in k) by)))))))
+
+(defun vk-select-require (r by extnumber)
+  (when (and (vk-for-vulkan r) (vk-depends-ok r))
+    (dolist (k (vkx-kids r))
+      (let ((n (and (vkx-tag k) (vk-attr k "name"))))
+        (when (and n (vk-for-vulkan k))
+          (cond ((vk-is k "type") (vk-select-type n by))
+                ((vk-is k "command") (vk-select-command n by))
+                ((and (vk-is k "enum") (vk-attr k "extends") (not (vk-has *vk-extseen* n)))
+                 (setf (gethash n *vk-extseen*) k)
+                 (push (list (vk-attr k "extends") k (or (vk-attr k "extnumber") extnumber)) *vk-exts*))))))))
+
+;;; ---- the output
+
+(defun vk-header (file what version)
+  (emit ";;;; ~A - ~A (generated, do not edit).~%" file what)
+  (emit-line ";;;; SPDX-License-Identifier: GPL-3.0-or-later")
+  (emit-line ";;;;")
+  (emit-line ";;;; GENERATED by tools/isagen (vk.lisp) from registry/vk.xml")
+  (emit ";;;; (KhronosGroup/Vulkan-Headers ~A): Vulkan 1.0-1.3 core and the extensions~%" version)
+  (emit-line ";;;; listed in tools/isagen/vk.lisp. The registry is Copyright 2015-2026 The Khronos Group Inc.,")
+  (emit-line ";;;; Apache-2.0 OR MIT. Regenerate with cmake -DXSPE_REGEN=ON (target vk_gen).")
+  (emit-line)
+  (emit-line "(in-package :isa.vk)")
+  (emit-line))
+
+(defun vk-str (s)
+  (emit "\"")
+  (loop for c across s
+        do (when (find c "\"\\") (emit "\\"))
+           (emit "~C" c))
+  (emit "\""))
+
+(defun vk-digits (s start radix)
+  "the value of the digits of RADIX at START of S (strtoll without its sign), 0 without one"
+  (let ((end (or (position-if-not (lambda (c) (digit-char-p c radix)) s :start start) (length s))))
+    (if (> end start) (parse-integer s :start start :end end :radix radix) 0)))
+
+(defun vk-atoi (s)
+  "atoi: spaces, a sign, digits"
+  (let* ((p (or (position-if-not #'scan-space-p s) (length s)))
+         (neg (and (< p (length s)) (char= (char s p) #\-))))
+    (when (and (< p (length s)) (find (char s p) "+-")) (incf p))
+    (let ((v (vk-digits s p 10))) (if neg (- v) v))))
+
+(defun vk-value (v ctype)
+  "a value as the registry writes it: decimal, 0x hex, a float, or a C expression of the API Constants"
+  (cond ((string= v "(~0U)") (emit "#xFFFFFFFF"))
+        ((string= v "(~1U)") (emit "#xFFFFFFFE"))
+        ((string= v "(~2U)") (emit "#xFFFFFFFD"))
+        ((string= v "(~0ULL)") (emit "#xFFFFFFFFFFFFFFFF"))
+        ((and ctype (string= ctype "float"))
+         (let ((n (length v)))
+           (emit "~A" (if (and (> n 0) (find (char v (1- n)) "Ff")) (subseq v 0 (1- n)) v))))
+        ((or (prefixp "0x" v) (prefixp "0X" v)) (emit "#x~X" (vk-digits v 2 16)))
+        ((and (plusp (length v)) (or (char= (char v 0) #\-) (digit-char-p (char v 0)))) (emit "~D" (vk-atoi v)))
+        (t (die "cannot read value ~A" v))))
+
+(defun vk-enum-value (e extnumber)
+  "the value of an <enum> in <enums>, or added by a <require>"
+  (let ((v (vk-attr e "value")) (b (vk-attr e "bitpos")) (o (vk-attr e "offset")))
+    (cond ((vk-attr e "alias") (emit ":alias ") (vk-str (vk-attr e "alias")))
+          (v (vk-value v nil))
+          (b (emit "#x~X" (ash 1 (vk-atoi b))))
+          (o (unless extnumber (die "enum ~A: offset without an extension number" (vk-attr e "name")))
+             (let ((n (+ 1000000000 (* (1- (vk-atoi extnumber)) 1000) (vk-atoi o))))
+               (when (equal (vk-attr e "dir") "-") (setq n (- n)))
+               (emit "~D" n)))
+          (t (die "enum ~A has no value" (vk-attr e "name"))))))
+
+(defun vk-write-enums (reg version)
+  (vk-header "enums.lisp" "Vulkan API constants, enums and bitmasks" version)
+  (emit-line ";; (vk-constants (\"NAME\" value) ...)")
+  (emit-line ";; (vk-enum \"VkType\" (\"VK_NAME\" value) ...)")
+  (emit-line ";; (vk-bitmask \"VkTypeFlagBits\" width (\"VK_NAME_BIT\" value) ...)")
+  (emit-line ";; An entry (\"VK_NAME_KHR\" :alias \"VK_NAME\") is another name of a value.")
+  (emit-line)
+  (dolist (es (vkx-kids reg))
+    (when (vk-is es "enums")
+      (let ((name (vk-attr es "name")) (type (vk-attr es "type")))
+        (cond ((string= name "API Constants")
+               (emit "(vk-constants")
+               (dolist (e (vkx-kids es))
+                 (when (and (vk-is e "enum") (vk-for-vulkan e))
+                   (emit "~%  (")
+                   (vk-str (vk-attr e "name"))
+                   (emit " ")
+                   (if (vk-attr e "alias")
+                       (progn (emit ":alias ") (vk-str (vk-attr e "alias")))
+                       (vk-value (vk-attr e "value") (vk-attr e "type")))
+                   (emit ")")))
+               (emit ")~%~%"))
+              ((vk-has *vk-selected* name)
+               (if (equal type "bitmask")
+                   (emit "(vk-bitmask \"~A\" ~A" name (or (vk-attr es "bitwidth") "32"))
+                   (emit "(vk-enum \"~A\"" name))
+               (dolist (e (vkx-kids es))
+                 (when (and (vk-is e "enum") (vk-for-vulkan e))
+                   (emit "~%  (")
+                   (vk-str (vk-attr e "name"))
+                   (emit " ")
+                   (vk-enum-value e nil)
+                   (emit ")")
+                   (when (string= name "VkFormat") (setf (gethash (vk-attr e "name") *vk-fmtval*) e))))
+               (dolist (x *vk-exts*)
+                 (when (string= (first x) name)
+                   ;; an alias of a value outside the selection (promoted to a later version): that value
+                   ;; first, under its own name
+                   (let ((al (vk-attr (second x) "alias")))
+                     (when (and al (not (vk-has *vk-extseen* al)) (not (vk-has *vk-coreval* al))
+                                (vk-has *vk-allext* al))
+                       (let ((tx (gethash al *vk-allext*)))
+                         (emit "~%  (")
+                         (vk-str al)
+                         (emit " ")
+                         (vk-enum-value (second tx) (third tx))
+                         (emit ")")
+                         (setf (gethash al *vk-extseen*) tx))))
+                   (emit "~%  (")
+                   (vk-str (vk-attr (second x) "name"))
+                   (emit " ")
+                   (vk-enum-value (second x) (third x))
+                   (emit ")")
+                   (when (string= name "VkFormat")
+                     (setf (gethash (vk-attr (second x) "name") *vk-fmtval*) (second x)))))
+               (emit ")~%~%")))))))
+
+(defun vk-decl-options (m)
+  "the declaration of a <member> or <param>: the options after its name and type"
+  (let ((seen-type nil) (seen-name nil) (ptr 0) (cnst nil) (bits 0) (dims nil))
+    (dolist (k (vkx-kids m))
+      (cond ((vk-is k "type") (setq seen-type t))
+            ((vk-is k "name") (setq seen-name t))
+            ((vk-is k "enum") (when (< (length dims) 4) (setq dims (append dims (list (vk-text-of k))))))
+            ((null (vkx-tag k))
+             (let ((s (vkx-text k)))
+               (cond ((and (not seen-type) (search "const" s)) (setq cnst t))
+                     ((and seen-type (not seen-name)) (incf ptr (count #\* s)))
+                     (seen-name
+                      (dotimes (i (length s))
+                        (cond ((and (char= (char s i) #\[) (< (1+ i) (length s)) (digit-char-p (char s (1+ i)))
+                                    (< (length dims) 4))
+                               (let ((e (or (position-if-not #'digit-char-p s :start (1+ i)) (length s))))
+                                 (setq dims (append dims (list (subseq s (1+ i) e))))))
+                              ((char= (char s i) #\:) (setq bits (vk-atoi (subseq s (1+ i)))))))))))))
+    (when cnst (emit " :const"))
+    (when (plusp ptr) (emit " :ptr ~D" ptr))
+    (when dims
+      (emit " :array (")
+      (loop for d in dims for i from 0
+            do (when (plusp i) (emit " "))
+               (if (and (plusp (length d)) (digit-char-p (char d 0))) (emit "~A" d) (vk-str d)))
+      (emit ")"))
+    (when (/= bits 0) (emit " :bits ~D" bits))
+    (when (vk-attr m "len") (emit " :len ") (vk-str (vk-attr m "len")))
+    (let ((o (vk-attr m "optional")))
+      (when o
+        (cond ((string= o "true") (emit " :optional"))
+              ((string= o "false,true") (emit " :optional-count"))
+              ((string= o "true,false") (emit " :optional"))
+              ((string= o "true,true") (emit " :optional :optional-count")))))
+    (when (vk-attr m "externsync") (emit " :sync"))))
+
+(defun vk-write-member (m)
+  (emit "~%  (")
+  (vk-str (vk-text-of (vk-child m "name")))
+  (emit " ")
+  (vk-str (vk-type-in m))
+  (vk-decl-options m)
+  (emit ")"))
+
+(defun vk-type-name (x)
+  (let ((proto (vk-child x "proto")))   ; a funcpointer
+    (cond ((vk-attr x "name"))
+          ((vk-child x "name") (vk-text-of (vk-child x "name")))
+          ((and proto (vk-child proto "name")) (vk-text-of (vk-child proto "name"))))))
+
+(defun vk-write-types (tys version)
+  (vk-header "types.lisp" "Vulkan base types, handles, flags and function pointers" version)
+  (emit-line ";; (vk-basetype \"VkBool32\" \"uint32_t\")")
+  (emit-line ";; (vk-handle \"VkBuffer\" :non-dispatchable \"VkDevice\")  ; kind and parent")
+  (emit-line ";; (vk-flags \"VkCullModeFlags\" 32 \"VkCullModeFlagBits\")")
+  (emit-line ";; (vk-enum-type \"VkCompareOp\")  ; an enum type with no values in the selection")
+  (emit-line ";; (vk-alias \"VkRenderingInfoKHR\" \"VkRenderingInfo\")")
+  (emit-line)
+  (dolist (x (vkx-kids tys))
+    (when (and (vk-is x "type") (vk-for-vulkan x))
+      (let ((cat (vk-attr x "category")) (name (vk-type-name x)))
+        (when (and cat name (vk-has *vk-selected* name) (eq (gethash name *vk-types*) x))
+          (cond ((vk-attr x "alias")
+                 (unless (member cat '("struct" "union") :test #'string=)
+                   (emit "(vk-alias \"~A\" \"~A\")~%" name (vk-attr x "alias"))))
+                ((string= cat "basetype")
+                 (emit "(vk-basetype \"~A\"" name)
+                 (when (vk-type-in x) (emit " \"~A\"" (vk-type-in x)))
+                 (emit ")~%"))
+                ((string= cat "handle")
+                 (let ((mac (vk-type-in x)))
+                   (emit "(vk-handle \"~A\" ~A" name
+                         (if (and mac (search "NON_DISPATCHABLE" mac)) ":non-dispatchable" ":dispatchable"))
+                   (when (vk-attr x "parent") (emit " \"~A\"" (vk-attr x "parent")))
+                   (emit ")~%")))
+                ((string= cat "bitmask")
+                 (let ((bits (or (vk-attr x "requires") (vk-attr x "bitvalues"))))
+                   (emit "(vk-flags \"~A\" ~D" name (if (string= (vk-type-in x) "VkFlags64") 64 32))
+                   (when bits (emit " \"~A\"" bits))
+                   (emit ")~%")))
+                ((string= cat "funcpointer") (emit "(vk-funcpointer \"~A\")~%" name))
+                ((string= cat "enum") (emit "(vk-enum-type \"~A\")~%" name))))))))
+
+(defun vk-write-structs (tys version)
+  (vk-header "structs.lisp" "Vulkan structs and unions" version)
+  (emit-line ";; (vk-struct \"VkName\" (options...) (\"member\" \"type\" options...) ...); vk-union alike")
+  (emit-line ";; struct options: :stype \"VK_STRUCTURE_TYPE_...\" :extends (\"VkX\" ...) :returned")
+  (emit-line ";;   :in \"the feature or extension that brought it into the selection\"")
+  (emit-line ";; member options: :const :ptr depth :array (dims...) :bits width :len \"expr\"")
+  (emit-line ";;   :optional :optional-count (the count may be 0) :sync (externally synchronized)")
+  (emit-line ";; (vk-alias \"VkXKHR\" \"VkX\") names a struct again.")
+  (emit-line)
+  (dolist (x (vkx-kids tys))
+    (when (and (vk-is x "type") (vk-for-vulkan x))
+      (let ((cat (vk-attr x "category")) (name (vk-attr x "name")) (stype nil) (sp nil))
+        (when (and cat name (vk-has *vk-selected* name) (eq (gethash name *vk-types*) x)
+                   (member cat '("struct" "union") :test #'string=))
+          (if (vk-attr x "alias")
+              (emit "(vk-alias \"~A\" \"~A\")~%~%" name (vk-attr x "alias"))
+              (progn
+                (dolist (k (vkx-kids x))
+                  (when (and (vk-is k "member") (vk-for-vulkan k) (vk-attr k "values")
+                             (string= (vk-text-of (vk-child k "name")) "sType"))
+                    (setq stype (vk-attr k "values"))))
+                (emit "(vk-~A \"~A\" (" cat name)
+                (when stype (emit ":stype \"~A\"" stype) (setq sp t))
+                (when (vk-attr x "structextends")
+                  ;; the extended structs that are in the selection
+                  (let ((ne 0))
+                    (dolist (e (split (vk-attr x "structextends") ","))
+                      (when (vk-has *vk-selected* e)
+                        (emit "~A\"~A\"" (cond ((plusp ne) " ") (sp " :extends (") (t ":extends (")) e)
+                        (incf ne)))
+                    (when (plusp ne) (emit ")") (setq sp t))))
+                (when (vk-attr x "returnedonly")
+                  (emit "~A:returned" (if sp " " ""))
+                  (setq sp t))
+                (emit "~A:in \"~A\")" (if sp " " "") (gethash name *vk-selected*))
+                (dolist (k (vkx-kids x))
+                  (when (and (vk-is k "member") (vk-for-vulkan k)) (vk-write-member k)))
+                (emit ")~%~%"))))))))
+
+(defun vk-command-name (c)
+  (or (vk-attr c "name") (vk-text-of (vk-child (vk-child c "proto") "name"))))
+
+(defun vk-write-cmds (cmds version)
+  (vk-header "cmds.lisp" "Vulkan commands" version)
+  (emit-line ";; (vk-command \"vkName\" \"result type\" (options...) (\"param\" \"type\" options...) ...)")
+  (emit-line ";; options: :in \"provider\" :queues :pass (inside, outside or both render pass kinds)")
+  (emit-line ";;   :levels (command buffer levels) :tasks (action, state, synchronization, ...)")
+  (emit-line ";;   :success :errors (result codes); parameter options as for struct members")
+  (emit-line ";; (vk-command-alias \"vkNameKHR\" \"vkName\")")
+  (emit-line)
+  (dolist (c (vkx-kids cmds))
+    (when (and (vk-is c "command") (vk-for-vulkan c))
+      (let ((proto (vk-child c "proto")) (name (vk-command-name c)))
+        (when (and (vk-has *vk-selected* name) (eq (gethash name *vk-commands*) c))
+          (if (vk-attr c "alias")
+              (emit "(vk-command-alias \"~A\" \"~A\")~%~%" name (vk-attr c "alias"))
+              (progn
+                (emit "(vk-command \"~A\" \"~A\" (:in \"~A\"" name (vk-type-in proto) (gethash name *vk-selected*))
+                (dolist (o '(("queues" . "queues") ("renderpass" . "pass") ("cmdbufferlevel" . "levels")
+                             ("tasks" . "tasks") ("successcodes" . "success") ("errorcodes" . "errors")))
+                  (when (vk-attr c (car o))
+                    (emit " :~A " (cdr o))
+                    (vk-str (vk-attr c (car o)))))
+                (emit ")")
+                (dolist (k (vkx-kids c))
+                  (when (and (vk-is k "param") (vk-for-vulkan k)) (vk-write-member k)))
+                (emit ")~%~%"))))))))
+
+(defun vk-write-dynstate (ds version)
+  (vk-header "dynstate.lisp" "Vulkan dynamic states and the commands that set them" version)
+  (emit-line ";; (vk-dynamic-state \"name\" (:substate \"Pipeline Substate,...\" :rasterization t")
+  (emit-line ";;                            :conditions (\"state or special\" ...))")
+  (emit-line ";;   (\"vkCmdSetX\" \"VK_DYNAMIC_STATE_X\" [:pipeline-only]) ...)")
+  (emit-line ";; Only the states with a selected command are listed.")
+  (emit-line)
+  (dolist (d (and ds (vkx-kids ds)))
+    (when (and (vk-is d "dynamicstate")
+               (some (lambda (k) (and (vk-is k "dynamicstatecmd") (vk-has *vk-selected* (vk-attr k "name"))))
+                     (vkx-kids d)))
+      (let ((nc 0))
+        (emit "(vk-dynamic-state \"~A\" (:substate " (vk-attr d "name"))
+        (vk-str (or (vk-attr d "pipelinesubstate") ""))
+        (when (vk-attr d "requiresrasterization") (emit " :rasterization t"))
+        (dolist (k (vkx-kids d))
+          (when (vk-is k "statecondition")
+            (emit "~A" (if (plusp nc) " " " :conditions ("))
+            (incf nc)
+            (vk-str (or (vk-attr k "state") (vk-attr k "special")))))
+        (when (plusp nc) (emit ")"))
+        (emit ")")
+        (dolist (k (vkx-kids d))
+          (when (and (vk-is k "dynamicstatecmd") (vk-has *vk-selected* (vk-attr k "name")))
+            (emit "~%  (\"~A\"" (vk-attr k "name"))
+            (when (vk-attr k "pipeline") (emit " \"~A\"" (vk-attr k "pipeline")))
+            (when (vk-attr k "pipelineonly") (emit " :pipeline-only"))
+            (emit ")")))
+        (emit ")~%~%")))))
+
+(defun vk-write-formats (fs version)
+  "the <formats> block: block size and extent, packing, compression and the components of each VkFormat that
+   the selection has (planar formats too)"
+  (vk-header "formats.lisp" "Vulkan format descriptions" version)
+  (emit-line ";; (vk-format \"VK_FORMAT_X\" (:class \"c\" :block-size bytes :texels n")
+  (emit-line ";;                           [:extent (w h d)] [:packed bits] [:compressed \"BC\"] [:chroma \"420\"])")
+  (emit-line ";;   (\"R\" bits \"UNORM\" [:plane i]) ...)")
+  (emit-line ";; Components are in the registry's order: for a packed format most")
+  (emit-line ";; significant first, otherwise memory order; BITS is :compressed for a")
+  (emit-line ";; block-compressed format.")
+  (emit-line)
+  (dolist (f (and fs (vkx-kids fs)))
+    (when (and (vk-is f "format") (vk-has *vk-fmtval* (vk-attr f "name")))
+      (emit "(vk-format \"~A\" (" (vk-attr f "name"))
+      (loop for (a . key) in '(("class" . "class") ("blockSize" . "block-size") ("texelsPerBlock" . "texels")
+                               ("packed" . "packed") ("compressed" . "compressed") ("chroma" . "chroma"))
+            for k from 0
+            do (let ((v (vk-attr f a)))
+                 (when v
+                   (emit "~A:~A " (if (plusp k) " " "") key)
+                   (if (and (plusp (length v)) (digit-char-p (char v 0)) (string/= a "class") (string/= a "chroma"))
+                       (emit "~A" v)
+                       (vk-str v)))))
+      (when (vk-attr f "blockExtent")
+        (emit " :extent (~A)" (substitute #\Space #\, (vk-attr f "blockExtent"))))
+      (emit ")")
+      (dolist (c (vkx-kids f))
+        (when (vk-is c "component")
+          (let ((bits (vk-attr c "bits")))
+            (emit "~%  (\"~A\" ~A " (vk-attr c "name") (if (string= bits "compressed") ":compressed" bits))
+            (vk-str (vk-attr c "numericFormat"))
+            (when (vk-attr c "planeIndex") (emit " :plane ~A" (vk-attr c "planeIndex")))
+            (emit ")"))))
+      (emit ")~%~%"))))
+
+(defun vk ()
+  (let* ((in (need-setting "in"))
+         (version (need-setting "version"))
+         (part (need-setting "part"))
+         (reg (vk-xml-parse (file-string in)))
+         tys cmds exl ds fs)
+    (setq *vk-types* (make-hash-table :test #'equal) *vk-commands* (make-hash-table :test #'equal)
+          *vk-selected* (make-hash-table :test #'equal) *vk-chosen* (make-hash-table :test #'equal)
+          *vk-extseen* (make-hash-table :test #'equal) *vk-allext* (make-hash-table :test #'equal)
+          *vk-coreval* (make-hash-table :test #'equal) *vk-fmtval* (make-hash-table :test #'equal)
+          *vk-exts* nil)
+    (dolist (k (vkx-kids reg))
+      (cond ((vk-is k "types") (setq tys k))
+            ((vk-is k "commands") (setq cmds k))
+            ((vk-is k "extensions") (setq exl k))
+            ((vk-is k "dynamicstates") (setq ds k))
+            ((vk-is k "formats") (setq fs k))))
+    (unless (and tys cmds exl) (die "~A is not a Vulkan registry" in))
+    (dolist (x (vkx-kids tys))
+      (when (and (vk-is x "type") (vk-for-vulkan x) (vk-type-name x))
+        (setf (gethash (vk-type-name x) *vk-types*) x)))
+    (dolist (c (vkx-kids cmds))
+      (when (and (vk-is c "command") (vk-for-vulkan c))
+        (setf (gethash (vk-command-name c) *vk-commands*) c)))
+    ;; each value of the registry, for the aliases of values outside the selection
+    (dolist (k (vkx-kids reg))
+      (when (vk-is k "enums")
+        (dolist (e (vkx-kids k))
+          (when (vk-is e "enum") (setf (gethash (vk-attr e "name") *vk-coreval*) e)))))
+    (dolist (f (append (vkx-kids reg) (vkx-kids exl)))
+      (when (or (vk-is f "feature") (vk-is f "extension"))
+        (dolist (r (vkx-kids f))
+          (when (vk-is r "require")
+            (dolist (e (vkx-kids r))
+              (when (and (vk-is e "enum") (vk-attr e "extends") (not (vk-attr e "alias"))
+                         (not (vk-has *vk-allext* (vk-attr e "name"))))
+                (setf (gethash (vk-attr e "name") *vk-allext*)
+                      (list (vk-attr e "extends") e (or (vk-attr e "extnumber") (vk-attr f "number"))))))))))
+    ;; the chosen features and extensions, then what they require
+    (dolist (k (vkx-kids reg))
+      (when (and (vk-is k "feature") (vk-for-vulkan k) (vk-version-ok (vk-attr k "name")))
+        (setf (gethash (vk-attr k "name") *vk-chosen*) k)))
+    (dolist (name *vk-extensions*)
+      (let ((e nil))
+        (dolist (x (vkx-kids exl))
+          (when (and (vk-is x "extension") (string= (vk-attr x "name") name)) (setq e x)))
+        (unless (and e (vk-for-vulkan e)) (die "extension ~A is not in the registry for vulkan" name))
+        (setf (gethash name *vk-chosen*) e)))
+    (dolist (ft (vkx-kids reg))
+      (when (and (vk-is ft "feature") (vk-has *vk-chosen* (vk-attr ft "name")))
+        (dolist (r (vkx-kids ft))
+          (when (vk-is r "require") (vk-select-require r (vk-attr ft "name") nil)))))
+    (dolist (e (vkx-kids exl))
+      (when (and (vk-is e "extension") (vk-has *vk-chosen* (vk-attr e "name")))
+        (dolist (r (vkx-kids e))
+          (when (vk-is r "require") (vk-select-require r (vk-attr e "name") (vk-attr e "number"))))))
+    (setq *vk-exts* (nreverse *vk-exts*))
+    (cond ((string= part "enums") (vk-write-enums reg version))
+          ((string= part "types") (vk-write-types tys version))
+          ((string= part "structs") (vk-write-structs tys version))
+          ((string= part "cmds") (vk-write-cmds cmds version))
+          ((string= part "dynstate") (vk-write-dynstate ds version))
+          ((string= part "formats")
+           ;; the formats are those that enums.lisp writes: run that part, and keep its text out of the output
+           (let ((*standard-output* (make-string-output-stream)))
+             (vk-write-enums reg version))
+           (vk-write-formats fs version))
+          (t (die "the part ~A is not enums, types, structs, cmds, dynstate or formats" part)))))
+
+(vk)

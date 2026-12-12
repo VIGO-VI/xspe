@@ -10,7 +10,7 @@ that rasterizes into memory.
 |---|---|
 | `model/sst1.lisp`, `model/voodoo2.lisp` | the boards (`XSPE_VOODOO_MODEL`, default voodoo2): TMUs, clock, memory, features (`:setup`, `:clamp`, `:tmu-rgb-factor`, `:fog-dither`) |
 | `regs.lisp` | `defisa voodoo`; `vd-register-table`, `vd-bit-table`; `vd-reg-address` (a constant of the build's model) |
-| `gen/sst1.lisp`, `gen/voodoo2.lisp` | generated from the specifications by tools/vdgen (`-DXSPE_REGEN=ON`, target `vd-regen`) |
+| `gen/sst1.lisp`, `gen/voodoo2.lisp` | generated from the specifications by tools/isagen/voodoo.lisp (`-DXSPE_REGEN=ON`, target `vd-regen`) |
 | `fields.lisp` | the fields' names, each a row of the generated bit tables (checked by voodoo_regs) |
 | `state.lisp` | the machine: registers, iterated parameters, frame and texture memory, counters, `vd-refuse` |
 | `format.lisp` | textureMode's formats as core formats, codes #x14000 + n |

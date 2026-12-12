@@ -2,7 +2,7 @@
 # The Voodoo (src/isa/voodoo): the register tables and fields against the
 # specifications (voodoo_regs), the reference rasterizer on cases computed from
 # the specifications' equations, the combine matcher; and the committed gen/
-# against a fresh vdgen run (REGEN mode only).
+# against a fresh run of its generator (REGEN mode only).
 set(voodoo_t ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(voodoo_regs ${XSPE_CORE} ${XSPE_VOODOO} ${voodoo_t}/regs.lisp)
 xspe_eval_test(voodoo_raster ${XSPE_CORE} ${XSPE_VOODOO} ${voodoo_t}/raster.lisp)
@@ -25,10 +25,4 @@ if(XSPE_PSXGPU AND XSPE_PRESENT_VD)
     set_tests_properties(voodoo_present PROPERTIES TIMEOUT 600)
 endif()
 xspe_lower_test(voodoo_lower ${XSPE_CORE} ${XSPE_VOODOO} ${voodoo_t}/lower.lisp)
-if(XSPE_REGEN AND TARGET vdgen)
-    add_test(NAME voodoo_regen
-        COMMAND ${CMAKE_COMMAND} -DVDGEN=$<TARGET_FILE:vdgen> -DPDFTOTEXT=${XSPE_PDFTOTEXT}
-            "-DPDFS=${XSPE_VD_SST1_PDF};${XSPE_VD_V2_PDF}"
-            "-DSHAS=${XSPE_VD_SST1_SHA256};${XSPE_VD_V2_SHA256}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/voodoo_regen
-            -DREF=${PROJECT_SOURCE_DIR}/src/isa/voodoo/gen -P ${voodoo_t}/regen.cmake)
-endif()
+# gen/*.lisp against a fresh run of their generator: voodoo_sst1_regen, voodoo_v2_regen (tools/isagen/sources.cmake)

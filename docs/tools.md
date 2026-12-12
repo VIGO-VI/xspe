@@ -54,21 +54,21 @@ licence allows it, and writes Lisp forms the ISA's own macros read
 | `tools/vaxgen` | GNU binutils' `include/opcode/vax.h` | `src/isa/vax/gen` | [src/isa/vax/README.md](../src/isa/vax/README.md) |
 | `tools/alphagen` | GNU binutils' `opcodes/alpha-opc.c` | `src/isa/alpha/gen` | [src/isa/alpha/README.md](../src/isa/alpha/README.md) |
 | `tools/ia64gen` | GNU binutils' `opcodes/ia64-opc-*.c` and `bfd/cpu-ia64-opc.c` | `src/isa/ia64/gen` | [src/isa/ia64/README.md](../src/isa/ia64/README.md) |
-| `tools/hexgen` | QEMU's `target/hexagon` (`imported/*.def`, `*.idef`, `tag_rev_info.c.inc`, `attribs_def.h.inc`) | `src/isa/hexagon/gen` | [src/isa/hexagon/README.md](../src/isa/hexagon/README.md) |
-| `tools/gbsm83gen` | gbdev's gb-opcodes (`Opcodes.json`) | `src/isa/gbsm83/gen` | [src/isa/gbsm83/README.md](../src/isa/gbsm83/README.md) |
-| `tools/gcdspgen` | the LaTeX source of the GameCube DSP's user's manual, for its facts | `src/isa/gcdsp/gen` | [src/isa/gcdsp/README.md](../src/isa/gcdsp/README.md) |
-| `tools/spvgen` | SPIRV-Headers' JSON grammar | `src/isa/spirv/gen` | [src/isa/spirv/README.md](../src/isa/spirv/README.md) |
-| `tools/vkgen` | the Vulkan registry, `vk.xml` | `src/isa/vk/gen` | [src/isa/vk/README.md](../src/isa/vk/README.md), [texfmt.md](texfmt.md) |
-| `tools/dx12gen` | Microsoft's DirectX-Headers IDLs | `src/isa/dx12/gen` | [src/isa/dx12/README.md](../src/isa/dx12/README.md) |
+| `tools/isagen/hexagon.lisp` | QEMU's `target/hexagon` (`imported/*.def`, `*.idef`, `tag_rev_info.c.inc`, `attribs_def.h.inc`) | `src/isa/hexagon/gen` | [src/isa/hexagon/README.md](../src/isa/hexagon/README.md) |
+| `tools/isagen/gbsm83.lisp` | gbdev's gb-opcodes (`Opcodes.json`) | `src/isa/gbsm83/gen` | [src/isa/gbsm83/README.md](../src/isa/gbsm83/README.md) |
+| `tools/isagen/gcdsp.lisp` | the LaTeX source of the GameCube DSP's user's manual, for its facts | `src/isa/gcdsp/gen` | [src/isa/gcdsp/README.md](../src/isa/gcdsp/README.md) |
+| `tools/isagen/spirv.lisp` | SPIRV-Headers' JSON grammar | `src/isa/spirv/gen` | [src/isa/spirv/README.md](../src/isa/spirv/README.md) |
+| `tools/isagen/vk.lisp` | the Vulkan registry, `vk.xml` | `src/isa/vk/gen` | [src/isa/vk/README.md](../src/isa/vk/README.md), [texfmt.md](texfmt.md) |
+| `tools/isagen/dx12.lisp` | Microsoft's DirectX-Headers IDLs | `src/isa/dx12/gen` | [src/isa/dx12/README.md](../src/isa/dx12/README.md) |
 | `tools/mtlgen` | Apple's Metal framework headers | `src/isa/mtl/gen` | [src/isa/mtl/README.md](../src/isa/mtl/README.md) |
 | `tools/gcngen` | AMD's ISA reference guides, as `pdftotext -layout` gives them, and the machine-readable RDNA specification | `src/isa/gcn/gen`, `src/isa/rdna/gen` | [src/isa/gcn/README.md](../src/isa/gcn/README.md), [src/isa/rdna/README.md](../src/isa/rdna/README.md) |
-| `tools/r7gen` | AMD's R700-family ISA guide | `src/isa/r700/gen` | [src/isa/r700/README.md](../src/isa/r700/README.md) |
+| `tools/isagen/r700.lisp` | AMD's R700-family ISA guide | `src/isa/r700/gen` | [src/isa/r700/README.md](../src/isa/r700/README.md) |
 | `tools/adrenogen` | Mesa's freedreno XML: the register database and the shader ISA ir3 | `src/isa/adreno/gen` | [src/isa/adreno/README.md](../src/isa/adreno/README.md) |
 | `tools/i915gen` | Mesa's genxml and its EU encodings (`src/intel/genxml`, `src/intel/compiler/gen`) | `src/isa/i915/gen` | [src/isa/i915/README.md](../src/isa/i915/README.md) |
 | `tools/maligen` | Mesa's panfrost genxml and Arm's Valhall ISA XML (`src/panfrost/genxml`, `src/panfrost/compiler/kraid`) | `src/isa/mali/gen` | [src/isa/mali/README.md](../src/isa/mali/README.md) |
 | `tools/mxgen` | NVIDIA's open-gpu-doc class headers | `src/isa/sm53/gen` (the class methods, the formats, the GMMU, the compute launch descriptor) | [src/isa/sm53/README.md](../src/isa/sm53/README.md) |
 | `tools/mme2gen` | Mesa's description of the Turing macro unit | `src/isa/mme2/gen` | [src/isa/mme2/README.md](../src/isa/mme2/README.md) |
-| `tools/vdgen` | 3dfx's specifications of the Voodoo Graphics and the Voodoo2 | `src/isa/voodoo/gen` | [src/isa/voodoo/README.md](../src/isa/voodoo/README.md) |
+| `tools/isagen/voodoo.lisp` | 3dfx's specifications of the Voodoo Graphics and the Voodoo2 | `src/isa/voodoo/gen` | [src/isa/voodoo/README.md](../src/isa/voodoo/README.md) |
 | `tools/xmlr` | | the small XML reader the generators share; not a program | |
 
 ## Generators: a system's tables from another project

@@ -18,10 +18,5 @@ endforeach()
 # which version has which instruction: v5, v66 and v79 (vers.lisp)
 xspe_hexagon_files(hexagon_vers_l "v5;v66;v79")
 xspe_eval_test(hexagon_vers ${XSPE_CORE} ${hexagon_vers_l} ${hexagon_t}/run.lisp ${hexagon_t}/vers.lisp)
-# the regenerated gen/ equals the committed one (tools/hexgen)
-if(XSPE_REGEN AND TARGET hexgen)
-    add_test(NAME hexagon_regen
-        COMMAND ${CMAKE_COMMAND} -DHEXGEN=$<TARGET_FILE:hexgen> "-DARGS=${XSPE_HEXGEN_ARGS}"
-            -DREF=${PROJECT_SOURCE_DIR}/src/isa/hexagon/gen -DOUT=${CMAKE_CURRENT_BINARY_DIR}/hexagon_regen
-            -P ${hexagon_t}/regen.cmake)
-endif()
+# the committed src/isa/hexagon/gen against a fresh run of its generator: hexagon_<part>_regen
+# (tools/isagen/sources.cmake)

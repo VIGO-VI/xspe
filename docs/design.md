@@ -304,7 +304,7 @@ src/isa/alpha     DEC Alpha AXP: the EV4 to the EV68 as models of one descriptio
 src/isa/ia64      Intel Itanium (IA-64): the Itanium to the 9500 as models, application level (gen/ from
                   binutils, tools/ia64gen), the register stack and RSE, rotation, the ALAT, the 82-bit FP; no machine yet
 src/isa/hexagon   Qualcomm Hexagon: V5 to V85 as models of one description (gen/ from QEMU's tables,
-                  tools/hexgen), packets, duplexes, .new, hardware loops, HVX (2446/2446); used by src/sys/adsp and cdsp
+                  tools/isagen/hexagon.lisp), packets, duplexes, .new, hardware loops, HVX (2446/2446); used by src/sys/adsp and cdsp
 src/isa/xtensa    Cadence Tensilica Xtensa: one configuration a build as a model (de233, kc705be, lx106), the
                   core and its options (FPU, MMU/TLB, debug, timer, cache, system: 307/307), the register window,
                   XEA2 exceptions and interrupts; a guest, no machine yet
@@ -343,7 +343,7 @@ src/isa/mtl       Metal 4 as an ISA: SDK enums, structs, descriptors, protocol
                   selectors, family models, and build-time limits (gen/ from Metal SDK and [MTLFST])
 src/isa/dx12      Direct3D 12 as an ISA: D3D12/DXGI constants, enums, bitmasks, structs, COM
                   commands, feature-level models (fl12_0..fl12_2), C layouts, and DXGI formats
-                  (gen/ from pinned MIT DirectX-Headers [DXHEADERS], tools/dx12gen)
+                  (gen/ from pinned MIT DirectX-Headers [DXHEADERS], tools/isagen/dx12.lisp)
 src/isa/dxbc      DirectX Bytecode (DXBC, Shader Model 5.0 / 5.1): token-stream
                   encodings, core-vocabulary int/float/memory semantics, GPU cost
                   model, SHDR/SHEX decoder, and DXBC container emitter ([DXBCSPEC])

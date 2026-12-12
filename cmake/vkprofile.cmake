@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Reading Vulkan Profiles JSON (Khronos's profile schema): the spec's
-# minimum-requirements profile (tools/vkgen/limits.cmake) and the output of
+# minimum-requirements profile (tools/isagen/vklimits.cmake) and the output of
 # `vulkaninfo --json` (cmake/vkdevice.cmake) have the same shape.
 #
 #   xspe_vp_block(<capability block JSON> <prefix>)

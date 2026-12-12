@@ -4,7 +4,7 @@
 ;;;; The instructions of the Voodoo are writes of its memory-mapped registers ([SST1] and
 ;;;; [V2SPEC] section 5): a write of fbzMode changes the pixel pipeline, a write of triangleCMD
 ;;;; draws. The register tables are generated from the specifications (gen/sst1.lisp,
-;;;; gen/voodoo2.lisp, tools/vdgen):
+;;;; gen/voodoo2.lisp, tools/isagen/voodoo.lisp):
 ;;;;
 ;;;;   (vd-register-table sst1 ("fbzMode" #x110 #x110 "20:0" "FBI" "R/W" "Yes / Yes" "...") ...)
 ;;;;   (vd-bit-table sst1 "5.19" "fbzMode Register" "" ((0 0 "Enable clipping ...") ...))

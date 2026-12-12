@@ -1,7 +1,7 @@
 ;;;; defhex.lisp - DEFHEXINSN (the generated tables) and their instantiation per model: operands, extenders, write-backs, refusals.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/insns.lisp and gen/hvx.lisp (tools/hexgen, from QEMU's tables
+;;;; gen/insns.lisp and gen/hvx.lisp (tools/isagen/hexagon.lisp, from QEMU's tables
 ;;;; [QEMUHEX]) give each instruction as
 ;;;;
 ;;;;   (defhexinsn A2_add "1111 0011 000 s:5 -- 0 t:5 --- d:5"
@@ -330,7 +330,7 @@
                                  (t nil))))
                 (cond
                   ((and (consp sem) (eq (car sem) :unparsed))
-                   (hex-refused-body i '+refused-semantics+ (format nil "hexgen could not read it: ~A" (third sem))))
+                   (hex-refused-body i '+refused-semantics+ (format nil "its generator could not read it: ~A" (third sem))))
                   (t
                    (multiple-value-bind (rbinds rvars writes rwhy clears) (hex-operands i)
                      (multiple-value-bind (ibinds ivars iwhy) (if rwhy (values nil nil nil) (hex-immediates i))

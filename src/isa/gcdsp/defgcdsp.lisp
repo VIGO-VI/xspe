@@ -1,7 +1,7 @@
 ;;;; defgcdsp.lisp - the DSP's encodings (generated, gen/opcodes.lisp) and DEFGCDSP, an opcode's semantics on them.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; tools/gcdspgen writes gen/opcodes.lisp from Duddie's manual [GCDSPUM],
+;;;; tools/isagen/gcdsp.lisp writes gen/opcodes.lisp from Duddie's manual [GCDSPUM],
 ;;;; facts only, one line per opcode and extended opcode:
 ;;;;
 ;;;;   (defgcdspenc add "0100110 d:1 ext:8" :ext 8 :syntax "ADD $acD, $ac(1-D)" :flags "X-XXXXXX")

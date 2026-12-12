@@ -778,7 +778,7 @@ A GPU host is described the same way, at a different granularity. Vulkan and
 SPIR-V are the example:
 
 * **The shading language as an ISA** (`src/isa/spirv`): the instruction
-  grammar is generated from the machine-readable grammar (`tools/spvgen`),
+  grammar is generated from the machine-readable grammar (`tools/isagen/spirv.lisp`),
   and semantics are per component (`defspv`, `src/isa/spirv/sem.lisp`):
 
   ```lisp
@@ -793,7 +793,7 @@ SPIR-V are the example:
   arguments are operands; semantics are effects on the **abstract graphics
   state** (`src/core/gfx.lisp`, `defgfxstate`), which the guest GPU's
   methods (`src/isa/rsx`) also write. Registries (`vk.xml`) are generated
-  (`tools/vkgen`).
+  (`tools/isagen/vk.lisp`).
 * **Shared vocabulary**: `src/core/gfx.lisp` (the state), `src/core/shade.lisp`
   (the programmable pipeline: values, interfaces, sampling), and
   `src/core/texfmt.lisp` (texel formats, layouts, derived conversions),

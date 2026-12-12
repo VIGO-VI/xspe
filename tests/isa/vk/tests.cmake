@@ -4,13 +4,13 @@
 set(vk_dir ${CMAKE_CURRENT_LIST_DIR})
 xspe_eval_test(vk_registry ${XSPE_CORE} ${XSPE_VK} ${vk_dir}/registry.lisp)
 
-# the committed src/isa/vk/gen against a fresh run of the generator
-if(XSPE_REGEN AND TARGET vkgen)
-    add_test(NAME vk_gen_fresh
-        COMMAND ${CMAKE_COMMAND} -DVKGEN=$<TARGET_FILE:vkgen> "-DARGS=${XSPE_VKGEN_ARGS}"
-            -DXML=${XSPE_VK_REGISTRY} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vkgen
-            -DLIMITS=${PROJECT_SOURCE_DIR}/tools/vkgen/limits.cmake "-DLIMITS_ARGS=${XSPE_VKLIMITS_GEN_ARGS}"
-            -DREF=${PROJECT_SOURCE_DIR}/src/isa/vk/gen -P ${vk_dir}/regen.cmake)
+# the committed src/isa/vk/gen against a fresh run of its generator: vk_<part>_regen (tools/isagen/sources.cmake);
+# gen/limits.lisp against tools/isagen/vklimits.cmake: vk_limits_regen
+if(XSPE_REGEN AND XSPE_VK_REGISTRY)
+    add_test(NAME vk_limits_regen
+        COMMAND ${CMAKE_COMMAND} "-DLIMITS_ARGS=${XSPE_VKLIMITS_GEN_ARGS}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/vk_limits
+            -DLIMITS=${PROJECT_SOURCE_DIR}/tools/isagen/vklimits.cmake -DREF=${PROJECT_SOURCE_DIR}/src/isa/vk/gen/limits.lisp
+            -P ${vk_dir}/regen.cmake)
 endif()
 
 # struct layouts against the C compiler: the registry's own headers under

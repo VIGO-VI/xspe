@@ -1,26 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Regenerate src/isa/vk/gen into the build tree and require identical files.
-# cmake -DVKGEN=... -DARGS=... -DXML=... -DOUT=... -DREF=... [-DLIMITS=limits.cmake "-DLIMITS_ARGS=..."] -P regen.cmake
+# vk_limits_regen: src/isa/vk/gen/limits.lisp made again into the build tree, and required identical.
+# cmake "-DLIMITS_ARGS=..." -DLIMITS=tools/isagen/vklimits.cmake -DOUT=<dir> -DREF=<limits.lisp> -P regen.cmake
 file(REMOVE_RECURSE ${OUT})
 file(MAKE_DIRECTORY ${OUT})
-execute_process(COMMAND ${VKGEN} ${ARGS} -o ${OUT} ${XML} RESULT_VARIABLE rc)
+execute_process(COMMAND ${CMAKE_COMMAND} ${LIMITS_ARGS} -DOUT=${OUT}/limits.lisp -P ${LIMITS} RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
-    message(FATAL_ERROR "vkgen failed (${rc})")
+    message(FATAL_ERROR "tools/isagen/vklimits.cmake failed (${rc})")
 endif()
-if(LIMITS)
-    execute_process(COMMAND ${CMAKE_COMMAND} ${LIMITS_ARGS} -DOUT=${OUT}/limits.lisp -P ${LIMITS} RESULT_VARIABLE rc)
-    if(NOT rc EQUAL 0)
-        message(FATAL_ERROR "tools/vkgen/limits.cmake failed (${rc})")
-    endif()
+execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/limits.lisp ${REF} RESULT_VARIABLE d)
+if(NOT d EQUAL 0)
+    message(FATAL_ERROR "src/isa/vk/gen/limits.lisp is stale: diff ${OUT}/limits.lisp ${REF}")
 endif()
-file(GLOB generated RELATIVE ${OUT} ${OUT}/*.lisp)
-file(GLOB committed RELATIVE ${REF} ${REF}/*.lisp)
-if(NOT generated STREQUAL committed)
-    message(FATAL_ERROR "generated files (${generated}) differ from committed ones (${committed})")
-endif()
-foreach(f ${generated})
-    execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files ${OUT}/${f} ${REF}/${f} RESULT_VARIABLE d)
-    if(NOT d EQUAL 0)
-        message(FATAL_ERROR "src/isa/vk/gen/${f} is stale: diff ${OUT}/${f} ${REF}/${f}")
-    endif()
-endforeach()

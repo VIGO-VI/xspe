@@ -2,7 +2,7 @@
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
 ;;;; gen/kinds.lisp, gen/insts.lisp and gen/glsl450.lisp (generated from
-;;;; SPIRV-Headers by tools/spvgen) are calls to the macros below, one per
+;;;; SPIRV-Headers by tools/isagen/spirv.lisp) are calls to the macros below, one per
 ;;;; operand kind and instruction. Each call
 ;;;; registers its entry at compile time and expands to nothing at run time:
 ;;;; the grammar is compile-time data for the semantics (sem.lisp) and the

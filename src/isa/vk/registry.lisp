@@ -1,7 +1,7 @@
 ;;;; registry.lisp - the Vulkan registry as compile-time tables.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; gen/*.lisp (generated from vk.xml by tools/vkgen) are calls to the macros
+;;;; gen/*.lisp (generated from vk.xml by tools/isagen/vk.lisp) are calls to the macros
 ;;;; below, one per constant block, enum, type, struct, command and dynamic
 ;;;; state. Each call registers its entry at compile time and expands to
 ;;;; nothing at run time: the registry is compile-time data for the layouts

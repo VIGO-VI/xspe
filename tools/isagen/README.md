@@ -18,6 +18,15 @@ variable names a checkout (`XSPE_SCARLETNX_DIR`).
 | `core/scan.lisp` | A cursor over a text: spaces, an expected character, a key, C's integers in place |
 | `rv64.lisp` | riscv-opcodes to `src/isa/rv64/gen/opcodes.lisp` |
 | `vfpu.lisp` | PPSSPP's VFPU coefficients to `src/isa/mips/gen/vfputab.lisp` |
+| `gbsm83.lisp` | gbdev's `Opcodes.json` to `src/isa/gbsm83/gen/opcodes.lisp` |
+| `gcdsp.lisp` | Duddie's GameCube DSP manual (LaTeX) to `src/isa/gcdsp/gen/opcodes.lisp` |
+| `r700.lisp` | AMD's R700 ISA guide (PDF text) to `src/isa/r700/gen/enc.lisp` |
+| `voodoo.lisp` | 3dfx's SST-1 and Voodoo2 specifications (PDF text) to `src/isa/voodoo/gen/` (`model`) |
+| `spirv.lisp` | SPIRV-Headers' grammars to `src/isa/spirv/gen/` (`part`: kinds, insts, glsl450) |
+| `vk.lisp` | The Vulkan registry to `src/isa/vk/gen/` (`part`: enums, types, structs, cmds, dynstate, formats) |
+| `vklimits.cmake` | Vulkan-Profiles' minimum requirements to `src/isa/vk/gen/limits.lisp` (in CMake, not yet in Lisp) |
+| `dx12.lisp` | DirectX-Headers to `src/isa/dx12/gen/` (`part`: enums, types, structs, cmds, formats, limits) |
+| `hexagon.lisp` | QEMU's `target/hexagon` to `src/isa/hexagon/gen/` (`part`: insns, hvx, tables), with a C preprocessor |
 | `opusgen.lisp` | RFC 6716's Appendix A source to `src/lib/opus/gen/` (`part`: silk, celt) |
 | `costmean.lisp` | The committed GPU cost models to `src/isa/spirv/cost/generic/<name>.lisp`, their mean |
 | `svcgen.lisp` | ScarletNX's `hos.svc` to `src/sys/horizon/gen/svc.lisp` (with Eden's register allocation) |

@@ -7,7 +7,7 @@ operations a group, X Y Z W and Trans), of vertex and texture fetches and of mem
 the results [R700ISA]. A guest of the machine that will use it (`src/sys/wiiu`); its tests load it in
 every build (docs/isa.md).
 
-Its formats and opcodes are not written by hand: `tools/r7gen` (C99, run only with `-DXSPE_REGEN=ON`)
+Its formats and opcodes are not written by hand: `tools/isagen/r700.lisp` (C99, run only with `-DXSPE_REGEN=ON`)
 reads chapter 10, "Microcode Formats", of AMD's *R700-Family Instruction Set Architecture*, Revision 1.0a
 [R700ISA] (pinned in `cpmfile.json` as `amd-r700-isa`, SHA-512; AMD's own TechDocs link answers with no
 file, X.Org keeps the guide), and writes `gen/enc.lisp`, which is committed: the 28 doublewords of the
@@ -26,7 +26,7 @@ value the guide enumerates for a field, with its description.
 | `cf.lisp` | CF condition tests, branch/loop/call stack, exports (`EXPORT`, `EXPORT_DONE`, `MEM_*`), `r700-step`, and `r700-run` |
 
 Regenerate: `cmake -S . -B build -DXSPE_REGEN=ON && cmake --build build --target r700-regen`; the test
-`r700_regen` (REGEN mode) requires an identical file. r7gen checks every format: fields that overlap or
+`r700_regen` (REGEN mode) requires an identical file. The generator checks every format: fields that overlap or
 pass bit 31 stop it, and the bits no field has are printed as reserved in `enc.lisp`.
 
 ## Checked against Mesa
@@ -41,7 +41,7 @@ alongside the 26 table opcodes, while `decode.lisp` keeps the table exact.
 
 ## Errata
 
-Mended in `tools/r7gen/r7gen.c` and in `alu.lisp`, each found by reading the guide against Mesa's r600
+Mended in `tools/isagen/r700.lisp` and in `alu.lisp`, each found by reading the guide against Mesa's r600
 backend [MESAR600].
 
 | # | Where | The guide says | Hardware / Mesa |

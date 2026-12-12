@@ -1,7 +1,7 @@
 ;;;; defgbsm83.lisp - the GBSM83's table (generated, gen/opcodes.lisp) and each opcode's semantics, made from it.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; tools/gbsm83gen writes gen/opcodes.lisp from gbdev's table [GBOPCODES],
+;;;; tools/isagen/gbsm83.lisp writes gen/opcodes.lisp from gbdev's table [GBOPCODES],
 ;;;; facts only, one line per opcode:
 ;;;;
 ;;;;   (defgbsm83op #x22 ld ((hl :mem :inc) (a)) :bytes 1 :cycles (8) :flags "----")

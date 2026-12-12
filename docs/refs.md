@@ -56,7 +56,7 @@
   * [The flattened devicetree (src/lib/fdt, tools/fdt)](#the-flattened-devicetree-srclibfdt-toolsfdt)
   * [Vintage PC sound (src/core/audfm.lisp, src/dev/isa, src/dev/opl, src/dev/sb16, src/dev/gus)](#vintage-pc-sound-srccoreaudfmlisp-srcdevisa-srcdevopl-srcdevsb16-srcdevgus)
   * [SUBLEQ (src/isa/subleq, src/sys/subleq, src/isel/sq.lisp)](#subleq-srcisasubleq-srcsyssubleq-srciselsqlisp)
-  * [Qualcomm Hexagon (src/isa/hexagon, tools/hexgen)](#qualcomm-hexagon-srcisahexagon-toolshexgen)
+  * [Qualcomm Hexagon (src/isa/hexagon, tools/isagen/hexagon.lisp)](#qualcomm-hexagon-srcisahexagon-toolsisagenhexagonlisp)
   * [Cadence Tensilica Xtensa (src/isa/xtensa)](#cadence-tensilica-xtensa-srcisaxtensa)
   * [Host: window systems (docs/window.md)](#host-window-systems-docswindowmd)
   * [Media: codecs and video engines (src/lib/mediafmt, docs/media.md)](#media-codecs-and-video-engines-srclibmediafmt-docsmediamd)
@@ -214,14 +214,14 @@ they belong to.
 - **[SPIRV]** The Khronos Group. *SPIR-V* machine-readable grammars, from
   KhronosGroup/SPIRV-Headers commit `496543121ce6419f23d6fa5d7194ba66c36212d2`
   (core grammar, and `extinst.glsl.std.450.grammar.json` version 100
-  revision 2). src/isa/spirv/gen (tools/spvgen; cpmfile `spirv-headers`).
+  revision 2). src/isa/spirv/gen (tools/isagen/spirv.lisp; cpmfile `spirv-headers`).
 - **[VKXML]** The Khronos Group. Vulkan API registry `registry/vk.xml`, from
-  KhronosGroup/Vulkan-Headers tag `v1.4.367`. src/isa/vk/gen (tools/vkgen;
+  KhronosGroup/Vulkan-Headers tag `v1.4.367`. src/isa/vk/gen (tools/isagen/vk.lisp;
   cpmfile `vulkan-headers`).
 - **[VKPROF]** The Khronos Group / LunarG. *Vulkan-Profiles*, profile
   `profiles/LunarG/VP_LUNARG_minimum_requirements.json`, tag
   `vulkan-sdk-1.4.363.0`. The spec's required limits and features in
-  src/isa/vk/gen/limits.lisp (tools/vkgen/limits.cmake; cpmfile
+  src/isa/vk/gen/limits.lisp (tools/isagen/vklimits.cmake; cpmfile
   `vulkan-profiles`).
 - **[VKPROF-BASE]** The Khronos Group / Google. *Vulkan-Profiles*, tag
   `vulkan-sdk-1.4.363.0` (the tag of [VKPROF]), `profiles/VP_KHR_roadmap_2022.json`
@@ -568,7 +568,7 @@ they belong to.
   `wchar_t`: 2 bytes on Windows, 4 bytes on LP64 POSIX hosts): D3D12/DXGI
   constants, enums, bitmasks,
   types, structs, unions, COM interface commands, and DXGI formats
-  extracted by `tools/dx12gen/dx12gen.c` into
+  extracted by `tools/isagen/dx12.lisp` into
   `src/isa/dx12/gen/{enums,types,structs,cmds,formats,limits}.lisp`, and
   checked against the C compiler in `tests/isa/dx12/layout.lisp`.
 - **[D3D12SPEC]** Microsoft Corporation. *Direct3D 12 Functional
@@ -2536,7 +2536,7 @@ they belong to.
   SHA-256 `518d7706c6d3abae26ca06d8eee4dee024308c2df68a7d47235c091763bf4daf`;
   cpmfile `3dfx-sst1-spec`). Section 2 (the performance figures: cost.lisp),
   3 (the architecture), 4 (the address space), 5 (every register: the
-  generated src/isa/voodoo/gen/sst1.lisp, tools/vdgen; the fields of
+  generated src/isa/voodoo/gen/sst1.lisp, tools/isagen/voodoo.lisp; the fields of
   fields.lisp by section), 5.15-5.30 (the pixel pipeline: combine.lisp,
   raster.lisp), 8 (texture memory: the levels' sizes and the download
   address), 9 (the triangle's equations, subpixel correction).
@@ -3113,7 +3113,7 @@ effects, rules) and short quotes, never their text as a whole.
   (the PDF's dates: February 2011), 392 pages: `R700-Family_Instruction_Set_Architecture.pdf` (PDF
   SHA-256 `692d505d01a833fc418139b434766d28e3bfc0b84f9b038337402b8c13922c8e`), as X.Org keeps it at
   https://xorg.freedesktop.org/docs/AMD/old/ (AMD's own TechDocs link answers with no file), pinned in
-  `cpmfile.json` as `amd-r700-isa`. Chapter 10 ("Microcode Formats") is what `tools/r7gen` reads into
+  `cpmfile.json` as `amd-r700-isa`. Chapter 10 ("Microcode Formats") is what `tools/isagen/r700.lisp` reads into
   `src/isa/r700/gen/enc.lisp`; chapter 4's table of instructions (4.4) settles the erratum R-1.
 - **[MESAR600]** Mesa 26.3.1, `src/gallium/drivers/r600/r600_isa.c` (MIT; Vadim Girlin), pinned in
   `cpmfile.json` as `mesa-r600-isa` (the file at the tag `mesa-26.3.1` on gitlab.freedesktop.org): the
@@ -3127,7 +3127,7 @@ effects, rules) and short quotes, never their text as a whole.
   `docs/DSP/GameCube_DSP_Users_Manual/GameCube_DSP_Users_Manual.tex` in Dolphin's repository at commit
   `288da38dc33fb977279289926d20177292f35b1c` (SHA-256
   `151fdd42fb5f824fb2704cfd18f8de56079e49521546ed669ad4e0ef2a9d33e7`), pinned in `cpmfile.json` as
-  `gcdsp-manual`. GFDL-1.2-or-later, not a licence xspe's code may take: `tools/gcdspgen` reads only its
+  `gcdsp-manual`. GFDL-1.2-or-later, not a licence xspe's code may take: `tools/isagen/gcdsp.lisp` reads only its
   facts (each opcode's bit pattern, syntax and flags table) into `src/isa/gcdsp/gen/opcodes.lisp`; the
   semantics of src/isa/gcdsp are written from its chapters 1 (the memory map), 2 (the registers, the
   accumulators' 16- and 40-bit modes, the stacks, sr, the product), 3 (exceptions) and 4 (the opcodes,
@@ -3137,7 +3137,7 @@ effects, rules) and short quotes, never their text as a whole.
 
 - **[GBOPCODES]** gbdev. *gb-opcodes*, `Opcodes.json`, https://github.com/gbdev/gb-opcodes at commit
   `376f61c86fdac2048f7ce5fe838ae756b306017e` (2024-12-13), pinned in `cpmfile.json` as `gb-opcodes`.
-  CC0-1.0, not a licence xspe's code may take: `tools/gbsm83gen` reads only its facts (each opcode's mnemonic,
+  CC0-1.0, not a licence xspe's code may take: `tools/isagen/gbsm83.lisp` reads only its facts (each opcode's mnemonic,
   operands, bytes, cycles and flags) into `src/isa/gbsm83/gen/opcodes.lisp`.
 - **[MOONEYE]** J. Javanainen. *mooneye-test-suite*, https://github.com/Gekkio/mooneye-test-suite at commit
   `31510e12eea6286d36eea060a6adde755e1067aa`, MIT, read for facts: test ROMs passed by every Game Boy
@@ -4639,7 +4639,7 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   Laplante, *Computer Architecture: A Minimalist Perspective* (2003)
   *(unverified: the book is not at hand)*. The model sn32.
 
-### Qualcomm Hexagon (src/isa/hexagon, tools/hexgen)
+### Qualcomm Hexagon (src/isa/hexagon, tools/isagen/hexagon.lisp)
 
 - **[QEMUHEX]** QEMU, https://gitlab.com/qemu-project/qemu, commit
   `08c9bbb825148dec9669f5184ecf18823bb6d631`, `target/hexagon` (read from
@@ -4648,7 +4648,7 @@ The OpenHCI controller (src/dev/ohci) is [OHCI], under the PS2 above.
   `imported/encode_subinsn.def`, `imported/*.idef` (the syntax and C
   semantics of each instruction), `imported/macros.def`, `attribs_def.h.inc`
   and `tag_rev_info.c.inc` (the version that brings and removes each
-  instruction). tools/hexgen reads them as text and writes
+  instruction). tools/isagen/hexagon.lisp reads them as text and writes
   src/isa/hexagon/gen (the encodings, syntax, attributes, versions and the
   semantics as C trees, which csem.lisp lowers). Read as facts, written
   again in Lisp: `decode.c` (parse bits, the duplex classes, the

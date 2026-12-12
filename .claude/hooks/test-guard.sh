@@ -37,6 +37,6 @@ edit_case 2 'src/isa/vk/gen/cmds.lisp'
 edit_case 2 'build/gen/build.lisp'
 edit_case 2 '.cache/cpm/x.c'
 edit_case 0 'src/isa/vk/sem.lisp'
-edit_case 0 'tools/vkgen/vkgen.c'
+edit_case 0 'tools/isagen/vk.lisp'
 [ $fail -eq 0 ] && echo "guard.py: each case passed"
 exit $fail

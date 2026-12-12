@@ -8,7 +8,7 @@ same grammar also drives the run-time encoder that writes modules.
 
 | File | Role |
 |---|---|
-| `gen/kinds.lisp`, `gen/insts.lisp`, `gen/glsl450.lisp` | Generated from SPIRV-Headers by `tools/spvgen`: every operand kind and enumerant, every instruction, GLSL.std.450 |
+| `gen/kinds.lisp`, `gen/insts.lisp`, `gen/glsl450.lisp` | Generated from SPIRV-Headers by `tools/isagen/spirv.lisp`: every operand kind and enumerant, every instruction, GLSL.std.450 |
 | `grammar.lisp` | Compile-time tables for the generated forms, plus `spv-opcode` and `spv-enum` |
 | `sem.lisp` | `defspv`, the value model, instantiation, and the forms for open behaviour |
 | `int.lisp` | Integer arithmetic, bits, comparisons, bools, select, integer conversions |
@@ -191,7 +191,7 @@ instruction whose length is only known at run time. A full section sets
 | `spirv_semall` | every componentwise semantics on many types and environments, with vector lanes checked against scalar instances |
 | `spirv_module` | a compute module's words |
 | `spirv_module_val` | the module ctil writes, compared byte for byte with `tests/golden/spirv_module_val.spv` (and ECL's under `XSPE_ECL_ORACLE`), then checked with `spirv-val --target-env vulkan1.1` |
-| `spirv_gen_fresh` | `gen/` against a fresh `spvgen` run (`-DXSPE_REGEN=ON`) |
+| `spirv_<part>_regen` | `gen/` against a fresh run of `tools/isagen/spirv.lisp` (`-DXSPE_REGEN=ON`) |
 
 ## TODO
 

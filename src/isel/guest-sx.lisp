@@ -67,17 +67,6 @@
            (:floor (list 'floor :f32 'a))
            (t nil)))))
 
-(defun sx-tile-unguarded (tile)
-  "TILE with its undefined guard removed, for a shift whose count the presenter masks, as the hand-written sink did"
-  (let ((body (getf tile :body)))
-    (if (and (consp body) (eq (car body) 'if) (= (length body) 4)
-             (consp (third body))
-             (member (car (third body)) '(undefined undefined-behavior)))
-        (let ((copy (copy-list tile)))
-          (setf (getf copy :body) (fourth body))
-          copy)
-        tile)))
-
 (defun sx-leaf-p (expr kind leaves)
   "a free operand of an SX lane: one of the body's leaves, or a constant"
   (declare (ignore kind))

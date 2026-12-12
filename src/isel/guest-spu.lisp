@@ -14,7 +14,7 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (export '(fpscr-write-p spu-lane-map-body spu-lane-map leaves-back))
+  (export '(fpscr-write-p spu-lane-map-body spu-lane-map))
 
   (defun fpscr-write-p (form)
     "a write of the SPU's FPSCR (the float instructions' status flags): the
@@ -34,12 +34,4 @@
     "-> lane variables, lane body and operands of INSN's 32-bit lane map
      (LANE-MAP of its one write, the FPSCR's apart), or nil"
     (let ((v (lane-write (spu-lane-map-body insn))))
-      (and v (lane-map v (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))))
-
-  (defun leaves-back (plan alist)
-    "PLAN with each leaf found in ALIST ((operand . param) ...) as its lane param"
-    (if (eq (car plan) :leaf)
-        (let ((hit (assoc (second plan) alist :test #'equal)))
-          (if hit (list :leaf (cdr hit)) plan))
-        (list* (first plan) (second plan) (third plan) (fourth plan)
-               (mapcar (lambda (p) (leaves-back p alist)) (cddddr plan))))))
+      (and v (lane-map v (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn)))))))

@@ -1,0 +1,44 @@
+a [4085] (%1 "add" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB))
+ai [4085] (%1 "add" (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10)))
+sf [4085] (%1 "sub" (:REG ISA.SPU::RB) (:REG ISA.SPU::RA))
+sfi [4085] (%1 "sub" (VSPLAT 32 (SEXT 10 ISA.SPU::I10)) (:REG ISA.SPU::RA))
+addx [12170] (%1 "add" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "and" (:REG ISA.SPU::RT) 1) (%3 "add" %1 %2)
+sfx [16170] (%1 "sub" (:REG ISA.SPU::RB) (:REG ISA.SPU::RA)) (%2 "not" (:REG ISA.SPU::RT)) (%3 "and" %2 1) (%4 "sub" %1 %3)
+mpyu [16086] (%1 "and" (:REG ISA.SPU::RA) 65535) (%2 "and" (:REG ISA.SPU::RB) 65535) (%3 "mul" %1 %2)
+mpyui [16086] (%1 "and" (:REG ISA.SPU::RA) 65535) (%2 "and" (VSPLAT 32 (WRAP 32 (SEXT 10 ISA.SPU::I10))) 65535) (%3 "mul" %1 %2)
+and [4000] (%1 "and" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB))
+or [4000] (%1 "or" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB))
+xor [4000] (%1 "xor" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB))
+andc [8000] (%1 "not" (:REG ISA.SPU::RB)) (%2 "and" (:REG ISA.SPU::RA) %1)
+orc [8000] (%1 "not" (:REG ISA.SPU::RB)) (%2 "or" (:REG ISA.SPU::RA) %1)
+nand [8000] (%1 "and" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "not" %1)
+nor [8000] (%1 "or" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "not" %1)
+eqv [8000] (%1 "xor" (:REG ISA.SPU::RA) (:REG ISA.SPU::RB)) (%2 "not" %1)
+andi [4000] (%1 "and" (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10)))
+ori [4000] (%1 "or" (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10)))
+xori [4000] (%1 "xor" (:REG ISA.SPU::RA) (VSPLAT 32 (SEXT 10 ISA.SPU::I10)))
+iohl [4000] (%1 "or" (:REG ISA.SPU::RT) (VSPLAT 32 ISA.SPU::I16))
+spu -> air: 62 32-bit lane maps, 20 covered by AIR operations
+not covered: cg bg cgx bgx mpy mpyi mpya mpyh mpys mpyhh mpyhha mpyhhu mpyhhau clz xshw shl rot roti rotm rotma ceq ceqi cgt cgti clgt clgti fa fs fm fma fms fnms frest frsqest fceq fcgt fcmeq fcmgt cflts cfltu csflt cuflt
+a: proved
+ai: proved
+sf: proved
+sfi: proved
+addx: proved
+sfx: proved
+mpyu: proved
+mpyui: proved
+and: proved
+or: proved
+xor: proved
+andc: proved
+orc: proved
+nand: proved
+nor: proved
+eqv: proved
+andi: proved
+ori: proved
+xori: proved
+iohl: proved
+spu -> air: 20 coverings, 20 proved, 0 refuted, 0 unknown, 0 unsupported
+[exit 0]

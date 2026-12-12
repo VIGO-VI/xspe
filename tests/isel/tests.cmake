@@ -925,4 +925,19 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/guest-sx.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/sxair.lisp
         ${CMAKE_CURRENT_LIST_DIR}/sxair.lisp)
+    # SPU -> AIR: the SPU's lane maps covered by AIR's integer set, every covering proved against
+    # the SPU semantics (guest-spu.lisp is the one reading the SPIR-V pair also uses)
+    xspe_eval_test(isel_spuair ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/spuair.lisp)
+    # RSX -> AIR: the same guest reading as the SPIR-V pair, covered by AIR's float tiles; every
+    # covering is checked against the RSX semantics and against the SPIR-V plan on samples
+    xspe_eval_test(isel_rsxair ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxair.lisp)
 endif()

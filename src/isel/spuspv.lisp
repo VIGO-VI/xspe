@@ -20,26 +20,6 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(spu-matches print-spu-matches spu-tilings print-spu-tilings))
 
-  (defun fpscr-write-p (form)
-    "a write of the SPU's FPSCR (the float instructions' status flags): the
-     register (:rf fpscr) as CANON reads it"
-    (and (consp form) (eq (car form) 'setf) (consp (second form))
-         (eq (car (second form)) :rf) (string= (symbol-name (second (second form))) "FPSCR")))
-
-  (defun spu-lane-map-body (insn)
-    "INSN's body canonical, progns flattened, without its FPSCR flag writes:
-     a covering here gives the lane values, the status flags of the
-     extended-range float instructions (fa, csflt, frest ...) are not
-     modelled on the GPU"
-    (labels ((flat (f) (if (and (consp f) (eq (car f) 'progn)) (mapcan #'flat (cdr f)) (list f))))
-      (remove-if #'fpscr-write-p (mapcan #'flat (insn-canon insn)))))
-
-  (defun spu-lane-map (insn)
-    "-> lane variables, lane body and operands of INSN's 32-bit lane map
-     (LANE-MAP of its one write, the FPSCR's apart), or nil"
-    (let ((v (lane-write (spu-lane-map-body insn))))
-      (and v (lane-map v (mapcar (lambda (f) (cons (first f) (third f))) (insn-fields insn))))))
-
   (defun spu-matches ()
     "for each SPU instruction: (name kind detail): :match with (op operands...),
      :none when no single operation fits, :skip when not a 32-bit lane map"

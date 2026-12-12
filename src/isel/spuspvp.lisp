@@ -13,14 +13,6 @@
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (export '(prove-spu-spv print-spu-spv-proofs))
 
-  (defun leaves-back (plan alist)
-    "PLAN with each leaf found in ALIST ((operand . param) ...) as its lane param"
-    (if (eq (car plan) :leaf)
-        (let ((hit (assoc (second plan) alist :test #'equal)))
-          (if hit (list :leaf (cdr hit)) plan))
-        (list* (first plan) (second plan) (third plan) (fourth plan)
-               (mapcar (lambda (p) (leaves-back p alist)) (cddddr plan)))))
-
   (defun prove-spu-spv ()
     "((name status microseconds) ...) for every SPU lane covering"
     (loop for (name cost ssa plan) in (spu-tilings)

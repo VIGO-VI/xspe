@@ -81,17 +81,4 @@
     ((:not) (if (= kind 2) :bool :u32))
     (t (case kind (0 :u32) (1 :u64) (2 :bool) (3 :f32) (4 :f64)))))
 
-(defun sx-plan-ssa (plan)
-  "PLAN as steps (var op rkind okinds args...), a step repeated once"
-  (let ((out nil) (n 0) (seen nil))
-    (labels ((emit (p)
-               (cond ((eq (car p) :leaf) (second p))
-                     ((cdr (assoc p seen :test #'equal)))
-                     (t (destructuring-bind (op rkind okinds &rest kids) (cdr p)
-                          (let ((args (mapcar #'emit kids))
-                                (v (intern (format nil "%~D" (incf n)) :isel)))
-                            (push (list* v op rkind okinds args) out)
-                            (push (cons p v) seen)
-                            v))))))
-      (emit plan)
-      (nreverse out))))
+;; PLAN-SSA-KINDS is tile.lisp's, shared with the RSX and SPU AIR pairs.

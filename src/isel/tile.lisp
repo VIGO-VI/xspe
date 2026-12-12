@@ -820,6 +820,24 @@
             copy)
           tile)))
 
+  (defun plan-ssa-kinds (plan)
+    "PLAN as steps (var op rkind okinds args...), a step repeated once. Unlike
+     PLAN-SSA this keeps the kinds, because an AIR emitter writes each step at
+     its own result type."
+    (let ((out nil) (n 0) (seen nil))
+      (labels ((emit (p)
+                 (cond ((eq (car p) :leaf) (second p))
+                       ((cdr (assoc p seen :test #'equal)))
+                       (t (destructuring-bind (op rkind okinds &rest kids) (cdr p)
+                            (let ((args (mapcar #'emit kids))
+                                  (v (intern (format nil "%~D" (incf n)) :isel)))
+                              (push (list* v op rkind okinds args) out)
+                              (push (cons p v) seen)
+                              v))))))
+        (if (eq (car plan) :leaf)
+            (list (list :leaf (second plan)))
+            (progn (emit plan) (nreverse out))))))
+
   ;; ---- verification: run the guest instruction and the plan on samples ----
 
   (defvar *seed* 12345)

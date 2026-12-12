@@ -954,4 +954,11 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp
         ${CMAKE_CURRENT_LIST_DIR}/gcnair.lisp)
+    # SPU -> AIR: the generated emitter writes a covered instruction into a module the builder finishes
+    xspe_eval_test(isel_spuair_emit ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/spuair_emit.lisp)
 endif()

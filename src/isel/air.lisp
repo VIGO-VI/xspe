@@ -23,6 +23,12 @@
       (ecase kind (:u32 'isa.air::i32) (:f32 'isa.air::f32) (:bool 'isa.air::i1))
       (ecase kind (:u32 'isa.air::v4i32) (:f32 'isa.air::v4f32) (:bool 'isa.air::v4bool))))
 
+(defun air-lane-code (kind &optional (lanes 4))
+  "the AIR builder's type code of lane KIND at LANES (the builder's currency, not the type object)"
+  (if (= lanes 1)
+      (ecase kind (:u32 isa.air::+aty-i32+) (:f32 isa.air::+aty-f32+) (:bool isa.air::+aty-i1+))
+      (ecase kind (:u32 isa.air::+aty-v4i32+) (:f32 isa.air::+aty-v4f32+) (:bool isa.air::+aty-v4i1+))))
+
 ;;; ---- the float rules the test and the host share --------------------------------------------
 
 (defparameter *air-float-rules*
@@ -184,12 +190,19 @@
             (:icmp `(isa.air::ais-icmp ,state ,type ,opc ,@args))
             (:select `(isa.air::ais-select ,state ,type ,@args))
             (:neg `(isa.air::ais-binop ,state ,type isa.air::+binop-sub+
-                                       (isa.air::ais-const-i32 ,state 0) ,@args))
+                                       (if (= ,type isa.air::+aty-v4i32+)
+                                           (isa.air::ais-const-v4i32 ,state 0 0 0 0)
+                                           (isa.air::ais-const-i32 ,state 0))
+                                       ,@args))
             ;; a not is an xor with all ones (int) or with 1 (bool): the host's own xor binop
             (:not `(isa.air::ais-binop ,state ,type isa.air::+binop-xor+ ,@args
                                        ,(if (eq (first okinds) :bool)
-                                            `(isa.air::ais-const-i1 ,state 1)
-                                            `(isa.air::ais-const-i32 ,state -1))))
+                                            `(if (= ,type isa.air::+aty-v4i1+)
+                                                 (isa.air::ais-const-v4i32 ,state 1 1 1 1)
+                                                 (isa.air::ais-const-i1 ,state 1))
+                                            `(if (= ,type isa.air::+aty-v4i32+)
+                                                 (isa.air::ais-const-v4i32 ,state #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF)
+                                                 (isa.air::ais-const-i32 ,state -1)))))
             (:fop `(isa.air::ais-fop ,state ,type ,opc ,@args))
             (:fcmp `(isa.air::ais-fcmp ,state ,type ,opc ,@args))
             (:call `(isa.air::ais-call ,state ,opc ,type ,(length args) ,@args))

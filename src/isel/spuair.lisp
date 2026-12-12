@@ -40,7 +40,7 @@
     (mapcar (lambda (x)
               (destructuring-bind (insn cost plan params args) x
                 (let ((back (mapcar #'cons params args)))
-                  (list (insn-name insn) cost (sublis back (and cost (plan-ssa plan)))
+                  (list (insn-name insn) cost (sublis back (and cost (plan-ssa-kinds plan)))
                         (and cost (sublis-leaves back plan))))))
             (lane-tilings (isa-insn-list 'isa.spu::spu) #'spu-lane-map (spu-air-host lanes) :u32)))
 

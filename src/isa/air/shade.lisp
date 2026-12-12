@@ -68,6 +68,7 @@
 ;; 11 and 12 say the access; 7 stays as the read-write form older callers used.
 (defconstant +ap-tex2d-rw+ 11)
 (defconstant +ap-tex2d-ro+ 12)
+(defconstant +ap-tex2d-sample+ 13)  ; the fragment's texture2d<float, sample>
 
 ;; Constant kinds
 (defconstant +ac-i32+ 0)
@@ -522,7 +523,7 @@
         (zi (ais-const-i32 sh 0)))
     (declare (ignore c1 c0 z2 zf zi))
     ;; Return handle of sample_texture_2d call (simplifies to 4-arg core handle here)
-    (ais-call sh +ax-sample2d-v4f32+ +aty-v4f32+ 2 tex-param samp-param coords-v2f32 0)))
+    (ais-call sh +ax-sample2d-v4f32+ +aty-v4f32+ 3 tex-param samp-param coords-v2f32 0)))
 
 (defun ais-kill (sh)
   (declare (type air-shader sh))
@@ -698,6 +699,7 @@
                    (,+ax-gather-tex2d+ "air.gather_texture_2d" "air.gather_texture_2d.v4f32" :v4f32 (:ptr-i32-dev :v2f32 :i32) :call)
                    (,+ax-sample-compare2d+ "air.sample_compare_texture_2d" "air.sample_compare_texture_2d.v4f32" :v4f32 (:ptr-i32-dev :v2f32 :f32) :call)
                    (,+ax-sample1d+ "air.sample_texture_1d" "air.sample_texture_1d.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :f32) :call)
+                   (,+ax-sample2d-v4f32+ "air.sample_texture_2d" "air.sample_texture_2d.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32) :call)
                    (,+ax-sample2d-bias+ "air.sample_texture_2d_bias" "air.sample_texture_2d_bias.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :f32) :call)
                    (,+ax-sample2d-grad+ "air.sample_texture_2d_grad" "air.sample_texture_2d_grad.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :v2f32 :v2f32) :call)
                    (,+ax-sample2d-lod+ "air.sample_texture_2d_lod" "air.sample_texture_2d_lod.v4f32" :v4f32 (:ptr-i32-dev :ptr-i8-const :v2f32 :f32) :call)
@@ -853,7 +855,11 @@
       (38 (ab-unabbrev-lit bc +md-code-string-old+ "air.texture"))
       (39 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<uint, read>"))
       (40 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<uint, read_write>"))
-      (41 (ab-unabbrev-lit bc +md-code-string-old+ "uint2")))
+      (41 (ab-unabbrev-lit bc +md-code-string-old+ "uint2"))
+      (42 (ab-unabbrev-lit bc +md-code-string-old+ "air.sampler"))
+      (43 (ab-unabbrev-lit bc +md-code-string-old+ "sampler"))
+      (44 (ab-unabbrev-lit bc +md-code-string-old+ "air.sample"))
+      (45 (ab-unabbrev-lit bc +md-code-string-old+ "texture2d<float, sample>")))
     (setf (ash-md-idx sh) (+ (ash-md-idx sh) 1))
     (ash-md-idx sh)))
 
@@ -995,6 +1001,23 @@
                          (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) rw
                          (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)
                    (setf (aref in-md-ids i) (ais-md-node sh sc 10))))
+                ((= pk +ap-tex2d-sample+)
+                 ;; !{i32 i, !"air.texture", !"air.location_index", i32 slot,
+                 ;;   i32 1, !"air.sample", !"air.arg_type_name",
+                 ;;   !"texture2d<float, sample>", !"air.arg_name", !"arg"}
+                 (let ((tn (ais-md-str sh 45)))
+                   (setf (aref sc 0) ci (aref sc 1) (ais-md-str sh 38) (aref sc 2) s-loc
+                         (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) (ais-md-str sh 44)
+                         (aref sc 6) s-tn (aref sc 7) tn (aref sc 8) s-an (aref sc 9) s-arg)
+                   (setf (aref in-md-ids i) (ais-md-node sh sc 10))))
+                ((= pk +ap-sampler+)
+                 ;; !{i32 i, !"air.sampler", !"air.location_index", i32 slot,
+                 ;;   i32 1, !"air.arg_type_name", !"sampler", !"air.arg_name", !"arg"}
+                 (let ((tn (ais-md-str sh 43)))
+                   (setf (aref sc 0) ci (aref sc 1) (ais-md-str sh 42) (aref sc 2) s-loc
+                         (aref sc 3) cloc (aref sc 4) c1 (aref sc 5) s-tn (aref sc 6) tn
+                         (aref sc 7) s-an (aref sc 8) s-arg)
+                   (setf (aref in-md-ids i) (ais-md-node sh sc 9))))
                 ((= pk +ap-tid+)
                  (let ((tn (if (= pty isa.air::+aty-v2i32+) s-u32x2 s-u32)))
                    (setf (aref sc 0) ci (aref sc 1) s-tid (aref sc 2) s-tn

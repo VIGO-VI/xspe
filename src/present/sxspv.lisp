@@ -257,9 +257,11 @@
 (defun sxb-binop (op kind a b)
   "the instruction of neutral OP (a keyword) on A and B, both at width KIND -> its id"
   (declare (type u8 kind) (type u32 a b))
-  (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
-                              (sxb-as kind a) (sxb-as kind b))))
-    (sx-note id kind)))
+  (if (= kind 1)
+      (sxb-binop64 op kind a b)
+      (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
+                                  (sxb-as kind a) (sxb-as kind b))))
+        (sx-note id kind))))
 
 (defun sxb-shift (op kind a n)
   "the shift of neutral OP (a keyword) of A by N, A at width KIND -> its id"
@@ -277,15 +279,61 @@
 (defun sxb-unop (op kind a)
   "the unary instruction of neutral OP (a keyword) on A, at width KIND -> its id"
   (declare (type u8 kind) (type u32 a))
-  (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind a 0)))
-    (sx-note id kind)))
+  (if (= kind 1)
+      (sxb-unop64 op kind a)
+      (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind a 0)))
+        (sx-note id kind))))
 
 (defun sxb-cmp (op kind a b)
   "the comparison of neutral OP (a keyword) on A and B at width KIND -> a bool id"
   (declare (type u8 kind) (type u32 a b))
-  (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
-                              (sxb-as kind a) (sxb-as kind b))))
-    (sx-note id 2)))
+  (if (= kind 1)
+      (sxb-cmp64 op kind a b)
+      (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
+                                  (sxb-as kind a) (sxb-as kind b))))
+        (sx-note id 2))))
+
+;;; ---- the 64-bit integer path ----------------------------------------------------------------
+;;; The matcher has no 64-bit tiles yet [SPVSEM]. The integer kind takes a
+;;; named path, the same SPIR-V operations at i64 that the sink always wrote,
+;;; until the host tiles learn the width.
+
+(defun sxb-binop64 (op kind a b)
+  "the 64-bit binary operation on A and B at width KIND -> its id"
+  (declare (type u8 kind) (type u32 a b))
+  (let ((ty (sxb-type kind)) (x (sxb-as kind a)) (y (sxb-as kind b)))
+    (cond
+      ((eq op :add) (sx-note (isa.spirv:spv-op *present-spv* OpIAdd ty :new x y) kind))
+      ((eq op :sub) (sx-note (isa.spirv:spv-op *present-spv* OpISub ty :new x y) kind))
+      ((eq op :mul) (sx-note (isa.spirv:spv-op *present-spv* OpIMul ty :new x y) kind))
+      ((eq op :and) (sx-note (isa.spirv:spv-op *present-spv* OpBitwiseAnd ty :new x y) kind))
+      ((eq op :or) (sx-note (isa.spirv:spv-op *present-spv* OpBitwiseOr ty :new x y) kind))
+      ((eq op :xor) (sx-note (isa.spirv:spv-op *present-spv* OpBitwiseXor ty :new x y) kind))
+      ((eq op :sdiv) (sx-note (isa.spirv:spv-op *present-spv* OpSDiv ty :new x y) kind))
+      ((eq op :srem) (sx-note (isa.spirv:spv-op *present-spv* OpSRem ty :new x y) kind))
+      (t (sxb-unsupported "sxb-binop64: the operation has no 64-bit path")))))
+
+(defun sxb-unop64 (op kind a)
+  "the 64-bit unary operation on A at width KIND -> its id"
+  (declare (type u8 kind) (type u32 a))
+  (let ((ty (sxb-type kind)))
+    (cond
+      ((eq op :neg) (sx-note (isa.spirv:spv-op *present-spv* OpSNegate ty :new a) kind))
+      ((eq op :not) (sx-note (isa.spirv:spv-op *present-spv* OpNot ty :new a) kind))
+      (t (sxb-unsupported "sxb-unop64: the operation has no 64-bit path")))))
+
+(defun sxb-cmp64 (op kind a b)
+  "the 64-bit comparison on A and B at width KIND -> a bool id"
+  (declare (type u8 kind) (type u32 a b))
+  (let ((ty *sx-bool*) (x (sxb-as kind a)) (y (sxb-as kind b)))
+    (cond
+      ((eq op :lt) (sx-note (isa.spirv:spv-op *present-spv* OpSLessThan ty :new x y) 2))
+      ((eq op :le) (sx-note (isa.spirv:spv-op *present-spv* OpSLessThanEqual ty :new x y) 2))
+      ((eq op :gt) (sx-note (isa.spirv:spv-op *present-spv* OpSGreaterThan ty :new x y) 2))
+      ((eq op :ge) (sx-note (isa.spirv:spv-op *present-spv* OpSGreaterThanEqual ty :new x y) 2))
+      ((eq op :eq) (sx-note (isa.spirv:spv-op *present-spv* OpIEqual ty :new x y) 2))
+      ((eq op :ne) (sx-note (isa.spirv:spv-op *present-spv* OpINotEqual ty :new x y) 2))
+      (t (sxb-unsupported "sxb-cmp64: the comparison has no 64-bit path")))))
 
 (defun sxb-select (kind c a b)
   "C's select of A or B, both at width KIND -> its id"

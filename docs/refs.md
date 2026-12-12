@@ -590,6 +590,10 @@ they belong to.
 
 ### Host: Metal IR (src/isa/air)
 
+- **[LLVMIR]** LLVM Project. *LLVM Language Reference Manual*,
+  https://llvm.org/docs/LangRef.html (LLVM 23.1.6): `shl`, `lshr` and `ashr`
+  are undefined for a shift count at or above the width, and `sub` of zero
+  and a value is the two's-complement negation.
 - **[AIRSPEC]** Apple Inc. *Metal Shading Language Specification*,
   Version 4.0 (2025/2026,
   https://developer.apple.com/metal/Metal-Shading-Language-Specification.pdf)

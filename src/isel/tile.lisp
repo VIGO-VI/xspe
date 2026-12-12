@@ -801,6 +801,50 @@
           (t (list* (first plan) (second plan) (third plan) (fourth plan)
                     (mapcar (lambda (p) (sublis-leaves alist p)) (cddddr plan))))))
 
+  (defun leaves-back (plan alist)
+    "PLAN with each leaf found in ALIST ((operand . param) ...) as its lane param"
+    (if (eq (car plan) :leaf)
+        (let ((hit (assoc (second plan) alist :test #'equal)))
+          (if hit (list :leaf (cdr hit)) plan))
+        (list* (first plan) (second plan) (third plan) (fourth plan)
+               (mapcar (lambda (p) (leaves-back p alist)) (cddddr plan)))))
+
+  (defun tile-unguarded (tile)
+    "TILE with its undefined guard removed, for a shift whose count the guest masks"
+    (let ((body (getf tile :body)))
+      (if (and (consp body) (eq (car body) 'if) (= (length body) 4)
+               (consp (third body))
+               (member (car (third body)) '(undefined undefined-behavior)))
+          (let ((copy (copy-list tile)))
+            (setf (getf copy :body) (fourth body))
+            copy)
+          tile)))
+
+  (defun plan-ssa-kinds (plan)
+    "PLAN as steps (var op rkind okinds args...), a step repeated once. Unlike
+     PLAN-SSA this keeps the kinds, because an AIR emitter writes each step at
+     its own result type."
+    (let ((out nil) (n 0) (seen nil))
+      (labels ((emit (p)
+                 (cond ((eq (car p) :leaf) (second p))
+                       ((cdr (assoc p seen :test #'equal)))
+                       ((eq (car p) :static)
+                        (let ((v (intern (format nil "%~D" (incf n)) :isel)))
+                          (push (list v :static (second p)
+                                      (and (third p) (plan-ssa-kinds (third p)))
+                                      (and (fourth p) (plan-ssa-kinds (fourth p))))
+                                out)
+                          v))
+                       (t (destructuring-bind (op rkind okinds &rest kids) (cdr p)
+                            (let ((args (mapcar #'emit kids))
+                                  (v (intern (format nil "%~D" (incf n)) :isel)))
+                              (push (list* v op rkind okinds args) out)
+                              (push (cons p v) seen)
+                              v))))))
+        (if (eq (car plan) :leaf)
+            (list (list :leaf (second plan)))
+            (progn (emit plan) (nreverse out))))))
+
   ;; ---- verification: run the guest instruction and the plan on samples ----
 
   (defvar *seed* 12345)
@@ -2240,6 +2284,11 @@
 (defrewrite not-equal (a b)
   (b2i (not (= a b)))
   (b2i (/= a b)))
+
+;; a unary minus is a subtraction from zero (two's complement negation)
+(defrewrite unary-minus-is-sub-zero (a)
+  (- a)
+  (- 0 a))
 
 ;; a bit field is the value shifted down, then masked
 (defrewrite bit-field-is-shift-and-mask (x k m)

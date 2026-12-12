@@ -958,3 +958,75 @@ set_tests_properties(isel_vux86 PROPERTIES TIMEOUT 3600
     PROCESSORS ${XSPE_CTIL_WORKERS})
 xspe_ctil_opts(TESTS isel_vux86 OPTS --workers ${XSPE_CTIL_WORKERS})
 set_property(TEST isel_vux86 APPEND PROPERTY LABELS slow)
+
+if(XSPE_ISEL_SPV)
+    xspe_eval_test(isel_sxspv ${XSPE_CORE} ${XSPE_SPIRV} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-sx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/sxspv.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/sxspv.lisp)
+endif()
+
+if(XSPE_ISEL_AIR)
+    xspe_eval_test(isel_sxair ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-sx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/sxair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/sxair.lisp)
+    # SPU -> AIR: the SPU's lane maps covered by AIR's integer set, every covering proved against
+    # the SPU semantics (guest-spu.lisp is the one reading the SPIR-V pair also uses)
+    xspe_eval_test(isel_spuair ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/spuair.lisp)
+    # RSX -> AIR: the same guest reading as the SPIR-V pair, covered by AIR's float tiles; every
+    # covering is checked against the RSX semantics and against the SPIR-V plan on samples
+    xspe_eval_test(isel_rsxair ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxair.lisp)
+    # USSE -> AIR: the USSE's lane maps covered by AIR's integer and float sets, every covering
+    # checked against the USSE semantics on samples (guest-usse.lisp is the one reading both pairs use)
+    xspe_eval_test(isel_ussair ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/ussair.lisp)
+    # GCN -> AIR: the 32-bit ALU value writes covered by AIR's integer and float sets, every
+    # covering proved against the GCN semantics (guest-gcn.lisp is the one reading)
+    xspe_eval_test(isel_gcnair ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair.lisp)
+    # SPU -> AIR: the generated emitter writes a covered instruction into a module the builder finishes
+    xspe_eval_test(isel_spuair_emit ${XSPE_CORE} ${XSPE_SPU} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-spu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/spuair_emit.lisp)
+    # RSX -> AIR: the generated emitter writes covered RSX plans into a module the builder finishes
+    xspe_eval_test(isel_rsxair_emit ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxair_emit.lisp)
+    # GCN -> AIR: the generated emitter writes covered GCN plans into a module the builder finishes
+    xspe_eval_test(isel_gcnair_emit ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnairplan.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair_emit.lisp)
+    # USSE -> AIR: the generated emitter writes covered USSE plans into a module the builder finishes
+    xspe_eval_test(isel_usseair_emit ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/usseair_emit.lisp)
+endif()

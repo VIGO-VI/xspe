@@ -102,7 +102,7 @@
                   (setf (gethash (cons dreg l) regs) `(fp-shape-texel ,unit ,l ,(first c) ,(second c)))
                   (pushnew (cons dreg l) written :test #'equal)))))
           (unless (member (symbol-name (insn-name insn)) '("NOP" "TEX") :test #'string=)
-            (multiple-value-bind (params body sources) (rsxspv-lane-map insn)
+            (multiple-value-bind (params body sources) (rsx-lane-map insn)
               (unless params (fp-shape-refuse word "not a lane map (written by hand)"))
               (let ((lanes (mapcar (lambda (s)
                                      (let ((v (fp-shape-source word (second s) regs constant)))

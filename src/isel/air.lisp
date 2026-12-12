@@ -210,33 +210,56 @@
             (t (error "no AIR encoder class ~S" class))))))))
 
 (defun air-emit-plan-form (ssa)
-  "the form that writes SSA's steps into the module of SH, a leaf through LEAF"
-  `(let* (,@(mapcar (lambda (step)
-                      (destructuring-bind (var op rkind okinds &rest args) step
-                        (let ((form (air-emit-step (list* var op rkind okinds
-                                                          (mapcar (lambda (a)
-                                                                    (if (and (symbolp a)
-                                                                             (char= (char (symbol-name a) 0) #\%))
-                                                                        a
-                                                                        `(funcall leaf ',a)))
-                                                                  args))
-                                                    'sh `(air-lane-code ,rkind 4))))
-                          (list var form))))
-                    ssa))
-     ,(first (car (last ssa)))))
+  "the form that writes SSA's steps into the module of SH, a leaf through LEAF.
+   A step is (var op rkind okinds args...). A plan that is one leaf is that
+   leaf's AIR id. A static choice is (var :static test then else), TEST a form
+   over the word, each branch its own SSA or nil; the branch is chosen when the
+   word is translated, not by the GPU."
+  (cond
+    ((and (consp ssa) (null (cdr ssa)) (eq (car (first ssa)) :leaf))
+     `(funcall leaf ',(second (first ssa))))
+    (t
+     `(let* (,@(mapcar (lambda (step)
+                         (destructuring-bind (var op &rest rest) step
+                           (if (eq op :static)
+                               (destructuring-bind (test then else) rest
+                                 (list var `(if ,test
+                                                ,(if then (air-emit-plan-form then) 0)
+                                                ,(if else (air-emit-plan-form else) 0))))
+                               (let* ((rkind (first rest))
+                                      (okinds (second rest))
+                                      (args (cddr rest))
+                                      (form (air-emit-step
+                                             (list* var op rkind okinds
+                                                    (mapcar (lambda (a)
+                                                              (if (and (symbolp a)
+                                                                       (char= (char (symbol-name a) 0) #\%))
+                                                                  a
+                                                                  `(funcall leaf ',a)))
+                                                            args))
+                                             'sh `(air-lane-code ,rkind 4))))
+                                 (list var form)))))
+                       ssa))
+        ,(first (car (last ssa)))))))
 
-(defmacro define-air-emitter (function tilings)
-  "Define FUNCTION (SH OP LEAF): write OP's covered plan into SH's module and
-   return the AIR id of the result, or 0 for an op with no plan. TILINGS names
-   the guest pair's tiling function; each entry is (name cost ssa plan), and an
-   entry with no ssa has no plan to write. The plans are the pair's, so the
-   emitter and the cover cannot disagree about what is covered."
+(defun air-emit-cases (entries name-index ssa-index)
+  "the CASE clauses of ENTRIES: (op form) for each entry with an SSA at SSA-INDEX"
   (let ((cases nil))
-    (dolist (p (funcall tilings))
-      (destructuring-bind (name cost ssa plan) p
-        (declare (ignore cost plan))
+    (dolist (e entries)
+      (let ((name (nth name-index e)) (ssa (nth ssa-index e)))
         (when ssa
           (push `(,name ,(air-emit-plan-form ssa)) cases))))
-    `(defun ,function (sh op leaf)
-       (declare (ignorable sh leaf))
-       (case op ,@(nreverse cases) (otherwise 0)))))
+    (nreverse cases)))
+
+(defmacro define-air-emitter (function tilings pattern &key (params '(sh op leaf)))
+  "Define FUNCTION (SH OP LEAF ...): write OP's covered plan into SH's module
+   and return the AIR id of the result, or 0 for an op with no plan. TILINGS
+   names the pair's plan function and PATTERN its entry's fields, where NAME
+   marks the opcode and SSA the plan's SSA. The plans are the pair's, so the
+   emitter and the cover cannot disagree about what is covered."
+  (let ((cases (air-emit-cases (funcall tilings)
+                               (position 'name pattern)
+                               (position 'ssa pattern))))
+    `(defun ,function ,params
+       (declare (ignorable ,@params))
+       (case op ,@cases (otherwise 0)))))

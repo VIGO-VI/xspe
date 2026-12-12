@@ -11,4 +11,4 @@
 (in-package :isel)
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
-  (define-air-emitter spuair-plan spu-air-tilings))
+  (define-air-emitter spuair-plan spu-air-tilings (name cost ssa plan)))

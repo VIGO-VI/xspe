@@ -79,7 +79,7 @@ project").
 
 | Tool | Reads | Writes | Document |
 |---|---|---|---|
-| `tools/svcgen` | ScarletNX's `hos.svc` | the Switch's SVCs, `src/sys/horizon/gen/svc.lisp` | [src/sys/horizon/kernel/README.md](../src/sys/horizon/kernel/README.md) |
+| `tools/isagen/svcgen.lisp` | ScarletNX's `hos.svc` | the Switch's SVCs, `src/sys/horizon/gen/svc.lisp` | [src/sys/horizon/kernel/README.md](../src/sys/horizon/kernel/README.md) |
 | `tools/ipclist` | the Lisp files of src/sys/horizon (no Lisp run) | Horizon's IPC interfaces and commands as JSON, or their raw sizes (`--sizes`, the test `horizon_ipclist`) | [src/sys/horizon/ipc/README.md](../src/sys/horizon/ipc/README.md) |
 | `tools/vnidgen` | the `.hook` specifications of ScarletNX's Vita driver | the Vita's functions by NID, `src/sys/vita/gen/nid.lisp` | [src/sys/vita/README.md](../src/sys/vita/README.md) |
 | `tools/pspgen` | pspsdk's `pspkerror.h`, for its facts | the PSP's kernel error codes, `src/sys/psp/gen/sce.lisp` | [refs.md](refs.md) |
@@ -98,7 +98,7 @@ project").
 | Tool | What it does | Document |
 |---|---|---|
 | `tools/costgen` | ucas's cost models as xspe's Lisp cost tables: the x86-64 microarchitectures (compiled together with ucas's `src/x86data.c`) into `src/isa/x86/cost`, the GPU models into `src/isa/spirv/cost`, the generic models into `src/core/cost` | [cost.md](cost.md) |
-| `tools/costmean` | derives the generic GPU cost model of each API family from the committed GPU cost models under `src/isa/spirv/cost` (`--check` verifies them) | [cost.md](cost.md), [build-models.md](build-models.md) |
+| `tools/isagen/costmean.lisp` | derives the generic GPU cost model of each API family from the committed GPU cost models under `src/isa/spirv/cost` (the tests `cost_mean_<family>_regen` check them) | [cost.md](cost.md), [build-models.md](build-models.md) |
 | `tools/x86meas` | an x86-64 cost model measured on the building CPU: the latency and the reciprocal throughput of each cost class, from the description's own forms and encodings, on a base model's rows (target `x86meas`, test `x86meas`) | [tools/x86meas/README.md](../tools/x86meas/README.md), [cost.md](cost.md) |
 | `tools/vkcost` | the GPU and CPU price of Vulkan commands on one machine, measured on the card, for the Vulkan rows of a GPU cost model; a standalone program, nothing of xspe linked in; the runs kept are under `tools/vkcost/results` | [tools/vkcost/README.md](../tools/vkcost/README.md), [tools/vkcost/results/README.md](../tools/vkcost/results/README.md), [cost.md](cost.md) |
 | `tools/placecal` | measures, on the machine it runs on, the constants by which `src/rec/place.lisp` chooses the CPU or the GPU for an SPU program: the CPU's units for a GPU unit, a dispatch's fixed cost, a local store window's round trip | [rec.md](rec.md), "Where a program runs" |
@@ -109,7 +109,7 @@ project").
 |---|---|---|
 | `tools/plfont` | the stand-ins of Horizon's shared fonts as a C file of byte arrays, made at build time from the font files the configure step finds, which never go into git (`cmake/plfont.cmake`) | [run.md](run.md), "The Switch's shared fonts" |
 | `tools/ctrfont` | the 3DS's shared font stand-in as a file, from the pinned package the configure step fetches (`cmake/ctr.cmake`) | [design.md](design.md), "Dependencies"; [refs.md](refs.md) |
-| `tools/opusgen` | the Opus decoder's tables, `src/lib/opus/gen`, read from the source of RFC 6716's Appendix A | [src/lib/opus/README.md](../src/lib/opus/README.md) |
+| `tools/isagen/opusgen.lisp` | the Opus decoder's tables, `src/lib/opus/gen`, read from the source of RFC 6716's Appendix A | [src/lib/opus/README.md](../src/lib/opus/README.md) |
 
 ## Around a run
 

@@ -1,5 +1,5 @@
 ;; Horizon's SVC table, generated at build time from ScarletNX's hos.svc
-;; (tools/svcgen, cmake/horizon.cmake). The registers of some SVCs against
+;; (tools/isagen/svcgen.lisp, cmake/horizon.cmake). The registers of some SVCs against
 ;; Switchbrew's "SVC" page ([SWITCHBREW]): the 64-bit ABI's, and the 32-bit
 ;; ABI's where a 64-bit value takes two registers; the names and the stubs at
 ;; run time. Only facts of the table are printed, so a later hos.svc that

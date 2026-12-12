@@ -92,7 +92,7 @@ Build models (`docs/build-models.md`). Branch `dynbuild`, worktree `~/lisp-ps3-d
    always decoded. Add ETC2 as a host codec (ETC1 data is valid ETC2 RGB8), with the same optional-format pick.
 3. **Metal has no dynamic form.** Baselines and dynamic builds take the spec tables (apple7).
 4. **The mobile and Apple generic GPU cost models have one member each** (`vkmobile` = Mali-G715, `applegpu` =
-   M5). Measure an Adreno and an older Apple GPU through ucas, then run `tools/costmean/costmean.py`.
+   M5). Measure an Adreno and an older Apple GPU through ucas, then run the targets `cost_mean_<family>-regen`.
 
 ## Open GitHub issues
 

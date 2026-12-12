@@ -283,7 +283,7 @@ row). `ad102` takes the GT 1030's memory kinds, subgroup operations and
 signed divisions through `sm86`, so gp108's measurements count twice in
 those medians.
 
-**GPU, per API family** (`src/isa/spirv/cost/generic/<name>.lisp`, `tools/costmean/costmean.py`, test
+**GPU, per API family** (`src/isa/spirv/cost/generic/<name>.lisp`, `tools/isagen/costmean.lisp`, tests
 `cost_mean_regen`). A GPU baseline ([build-models.md](build-models.md)) is tuned for its kind of GPU, not for the
 median of every card:
 

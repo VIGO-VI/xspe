@@ -40,13 +40,8 @@ xspe_eval_test(spirv_cost ${XSPE_CORE} ${XSPE_SPIRV} ${spv_dir}/cost.lisp)
 file(GLOB_RECURSE spv_cost_models ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost/*.lisp)
 list(SORT spv_cost_models)
 xspe_eval_test(spirv_costall ${XSPE_CORE} ${XSPE_SPIRV} ${spv_cost_models} ${spv_dir}/costall.lisp)
-# the generic model of each API family (src/isa/spirv/cost/generic, docs/cost.md "Generic models") against a
-# fresh run of tools/costmean over the committed models
-find_program(XSPE_PYTHON3 python3)
-if(XSPE_PYTHON3)
-    add_test(NAME cost_mean_regen COMMAND ${XSPE_PYTHON3} -I ${PROJECT_SOURCE_DIR}/tools/costmean/costmean.py
-        ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost --check)
-endif()
+# the generic model of each API family (src/isa/spirv/cost/generic) against a fresh run of its generator:
+# cost_mean_<family>_regen (tools/isagen/sources.cmake)
 # the Vulkan command prices measured on the card (DEFVKCOST, tools/vkcost through costgen)
 set(spv_cost ${PROJECT_SOURCE_DIR}/src/isa/spirv/cost)
 xspe_eval_test(spirv_vkcost ${XSPE_CORE} ${XSPE_SPIRV} ${spv_cost}/nvidia/ampere/ga104.lisp ${spv_cost}/nvidia/ada/ad102.lisp

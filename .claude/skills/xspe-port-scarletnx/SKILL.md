@@ -1,6 +1,6 @@
 ---
 name: xspe-port-scarletnx
-description: "Port the HLE of the Switch from ScarletNX into xspe. It covers the tables from a ScarletNX tree, the behavior that new Lisp takes from its C, the citations and the licenses. Use it when you work on src/sys/horizon, src/sys/nx or tools/svcgen. Use it also when you read ScarletNX code for xspe."
+description: "Port the HLE of the Switch from ScarletNX into xspe. It covers the tables from a ScarletNX tree, the behavior that new Lisp takes from its C, the citations and the licenses. Use it when you work on src/sys/horizon, src/sys/nx or tools/isagen/svcgen.lisp. Use it also when you read ScarletNX code for xspe."
 ---
 
 # Port from ScarletNX
@@ -32,7 +32,7 @@ Declare each command with `defipc-command`, with its prototype and its body, in 
 
 | Table | Input in ScarletNX | Generator | Output |
 | --- | --- | --- | --- |
-| the SVCs | `src/nx/hle/svc/hos.svc` | `tools/svcgen` (target `horizon_svc_gen`) | `src/sys/horizon/gen/svc.lisp`, committed |
+| the SVCs | `src/nx/hle/svc/hos.svc` | `tools/isagen/svcgen.lisp` (target `horizon_svc_gen`) | `src/sys/horizon/gen/svc.lisp`, committed |
 | A64, SM53, SM86 encodings | the Sail and decode files | `tools/sailscaf` (the `xspe-sail` skill) | `src/isa/<isa>/gen/`, committed |
 | IPC interfaces | `src/nx/hle/services/*.swipc` | none: written by hand | `defipc-command` forms in `src/sys/horizon/service` |
 | hooks | `*.hook` | not yet | the next steps of the plan |
@@ -49,7 +49,7 @@ cmake --build build-nx && ctest --test-dir build-nx -R 'horizon_|kit_nx_|a64' --
   - A `*_gen` target that rewrites the output, and a `*_regen` test (`tests/regenfile.cmake`) that checks it. Both
     are there only with `XSPE_REGEN`.
   - A test that loads the output.
-- A generator that ports ScarletNX code keeps its copyright lines and says where it came from. `tools/svcgen/svcgen.c`
+- A generator that ports ScarletNX code keeps its copyright lines and says where it came from. `tools/isagen/svcgen.lisp`
   is the example. It carries the ported parts of Eden's `tools/svc_generator.py`, with their licenses.
 - The SVC handlers read the registers of each argument from the table. No handler names a register by hand.
 

@@ -1402,11 +1402,11 @@ they belong to.
   `tsc_generate.cpp` and `format_traits.inc`, Copyright (C) 2018-2020 fincs, zlib);
   `src/nx/gpu/shader/sm53.decode` (its encodings are [EDEN]'s) and
   `sm86.decode` (its encodings are [NAK]'s); `src/nx/hle/svc/hos.svc`, which
-  tools/svcgen reads (cmake/horizon.cmake: src/sys/horizon/gen/svc.lisp as
+  tools/isagen/svcgen.lisp reads (cmake/horizon.cmake: src/sys/horizon/gen/svc.lisp as
   committed is what it writes from commit
   `9ef32632dafe236dc06939e93b9ac1e3a4e366fd`, as is src/sys/vita/gen/nid.lisp
   from that commit's `src/vita/hle/*.hook`, by tools/vnidgen), and `tools/svcgen/svcgen.c`, which
-  xspe's tools/svcgen ports: both carry Eden's `tools/svc_generator.py`
+  xspe's tools/isagen/svcgen.lisp ports: both carry Eden's `tools/svc_generator.py`
   (its declarations and register allocation, GPL-3.0-or-later and
   GPL-2.0-or-later). `tools/sailscaf/parse.c` and
   `sailgen.h` are ScarletNX's `tools/sailgen` front end, copied unchanged.

@@ -74,15 +74,6 @@ if(XSPE_OPUS_VECTOR_DIR)
             "-DCASES=six48:48000:6:4:2:0.4.1.2.3.5:0:01,09;six16:16000:6:4:2:0.4.1.2.3.5:0:01,09;swap24:24000:2:2:0:1.0:0:08,10;dup8:8000:4:1:1:0.1.0.255:0:09;mono255:48000:255:255:0:id:50:05,06,12"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/opus_ms.out ${xspe_golden_args} -P ${CMAKE_CURRENT_LIST_DIR}/ms.cmake)
     set_tests_properties(opus_ms PROPERTIES LABELS "golden;opus")
-    # the committed tables against a fresh run of tools/opusgen on the extracted source
-    add_test(NAME opus_gen_regen
-        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:opusgen>;--out;@OUT@;${XSPE_OPUS_REF_DIR}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/opusgen/silktab.lisp
-            -DREF=${PROJECT_SOURCE_DIR}/src/lib/opus/gen/silktab.lisp
-            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
-    add_test(NAME opus_gen_regen_celt
-        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:opusgen>;--celt;--out;@OUT@;${XSPE_OPUS_REF_DIR}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/opusgen/celttab.lisp
-            -DREF=${PROJECT_SOURCE_DIR}/src/lib/opus/gen/celttab.lisp
-            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
+    # the committed tables against a fresh run of their generator: opus_silk_regen, opus_celt_regen
+    # (tools/isagen/sources.cmake)
 endif()

@@ -453,12 +453,6 @@ if(XSPE_REGEN AND XSPE_SCARLETNX_DIR)
             -DHEADER=${XSPE_SCARLETNX_DIR}/src/nx/hle/services/hid_layout.h -P ${hz_t}/hidlay.cmake)
     set_tests_properties(horizon_hid_layout_scarletnx PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 endif()
-# The committed tables made from ScarletNX against a fresh run of their generators on the tree XSPE_SCARLETNX_DIR
-# names (XSPE_REGEN, cmake/horizon.cmake): the SVC table (src/sys/horizon/gen/svc.lisp)
-if(XSPE_REGEN AND TARGET svcgen)
-    add_test(NAME horizon_svc_regen
-        COMMAND ${CMAKE_COMMAND} "-DCMD=$<TARGET_FILE:svcgen>;--out;@OUT@;${XSPE_SVCGEN_ARGS}"
-            -DOUT=${CMAKE_CURRENT_BINARY_DIR}/svcgen/svc.lisp -DREF=${XSPE_SVC_LISP}
-            -P ${PROJECT_SOURCE_DIR}/tests/regenfile.cmake)
-endif()
+# the SVC table (src/sys/horizon/gen/svc.lisp) against a fresh run of its generator: horizon_svc_regen
+# (tools/isagen/sources.cmake)
 set(XSPE_HORIZON_PARAMS ${hz_params_build})

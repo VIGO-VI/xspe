@@ -4,8 +4,10 @@ The generators of the committed gen files, in Lisp. Each generator is one file h
 a manual or a project's tables, and writes one file of `src/` on its standard output. `ctil --eval` runs it as
 full Common Lisp. ECL loads the same files as the oracle, and both must write the same bytes.
 
-The gen files stay in git. A build reads them and never runs isagen. Only `-DXSPE_REGEN=ON` gets the inputs
-(`cmake/deps.cmake`, pinned in `cpmfile.json`) and makes the targets and tests below.
+The gen files stay in git. A build reads them and never runs isagen. A generator that reads only the repository
+(`costmean.lisp`) has its test in each build. The others read another project's files: only `-DXSPE_REGEN=ON`
+gets those inputs (`cmake/deps.cmake`, pinned in `cpmfile.json`) and makes their targets and tests, or a cache
+variable names a checkout (`XSPE_SCARLETNX_DIR`).
 
 | File | What it is |
 | --- | --- |
@@ -16,6 +18,9 @@ The gen files stay in git. A build reads them and never runs isagen. Only `-DXSP
 | `core/scan.lisp` | A cursor over a text: spaces, an expected character, a key, C's integers in place |
 | `rv64.lisp` | riscv-opcodes to `src/isa/rv64/gen/opcodes.lisp` |
 | `vfpu.lisp` | PPSSPP's VFPU coefficients to `src/isa/mips/gen/vfputab.lisp` |
+| `opusgen.lisp` | RFC 6716's Appendix A source to `src/lib/opus/gen/` (`part`: silk, celt) |
+| `costmean.lisp` | The committed GPU cost models to `src/isa/spirv/cost/generic/<name>.lisp`, their mean |
+| `svcgen.lisp` | ScarletNX's `hos.svc` to `src/sys/horizon/gen/svc.lisp` (with Eden's register allocation) |
 
 ## Build-time files
 

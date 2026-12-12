@@ -1,6 +1,6 @@
 ---
 name: xspe-horizon-reviewer
-description: "xspe reviewer of the Switch. Its area is `src/sys/horizon/` (the loader: NSO, NRO, NPDM, MOD0, LZ4, relocations, and the SVC table), `src/sys/nx/`, `tools/svcgen/` and `cmake/horizon.cmake`, with `tests/sys/horizon`. Use it for a review of a change there, and of a port from ScarletNX. Hand-offs: A64 and A32 to `xspe-isa-reviewer`, SM53 and SM86 to `xspe-gpu-reviewer`, the thread machinery and ctil to `xspe-ctil-reviewer`."
+description: "xspe reviewer of the Switch. Its area is `src/sys/horizon/` (the loader: NSO, NRO, NPDM, MOD0, LZ4, relocations, and the SVC table), `src/sys/nx/`, `tools/isagen/svcgen.lisp` and `cmake/horizon.cmake`, with `tests/sys/horizon`. Use it for a review of a change there, and of a port from ScarletNX. Hand-offs: A64 and A32 to `xspe-isa-reviewer`, SM53 and SM86 to `xspe-gpu-reviewer`, the thread machinery and ctil to `xspe-ctil-reviewer`."
 tools: Bash, Read, Grep, Glob
 ---
 
@@ -40,7 +40,7 @@ You are a reviewer of Horizon emulation for xspe. You audit the Switch machine a
 ## Area checks
 
 - Read `src/sys/horizon/README.md`, `src/sys/nx/README.md` and `docs/a64-from-sail.md` first.
-- `tools/svcgen` makes the SVC table from ScarletNX's `hos.svc`, and git keeps it (`src/sys/horizon/gen/svc.lisp`).
+- `tools/isagen/svcgen.lisp` makes the SVC table from ScarletNX's `hos.svc`, and git keeps it (`src/sys/horizon/gen/svc.lisp`).
   A build reads it. Only `-DXSPE_REGEN=ON` with `XSPE_SCARLETNX_DIR` makes it again (`docs/design.md`, "Tables of
   another project"). A hand edit of it, or a build step that regenerates it without `XSPE_REGEN`, is a finding.
 - A port from [SCARLETNX] (GPL-3.0-or-later) or [EDEN] (GPL-2.0-or-later) keeps the copyright lines and names

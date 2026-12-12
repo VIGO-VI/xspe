@@ -9,7 +9,7 @@
 # - tools/ci/check-docs.py --docs-only: relative links and anchors across README.md, docs/, src/, tools/ and tests/,
 #   docs/*.md ## Index sections, README.md front-page coverage, docs/processors.md vs src/isa/, and docs/tools.md vs
 #   tools/ (scoped with --docs-only while pre-existing src/run/machine.lisp and resolute setting mismatches remain)
-# - tools/costmean/costmean.py --check and tools/vkcost/test_scripts.py: generic GPU cost models and vkcost results
+# - tools/vkcost/test_scripts.py: vkcost results (the generic GPU cost models: ctest cost_mean_<family>_regen)
 #   table kept in sync with committed data
 # - tools/ci/todo-sync.py --check-links --report --strict-links: writes the todo/issue drift report to the step
 #   summary and hard-fails ONLY on broken local links so unrelated PRs are never blocked when a new issue is opened
@@ -64,7 +64,6 @@ jobs:
 
       - name: Cost model and vkcost table sync
         run: |
-          python3 -I tools/costmean/costmean.py src/isa/spirv/cost --check
           python3 tools/vkcost/test_scripts.py
 
       - name: Todo and issues drift report (hard-fail on broken links only)

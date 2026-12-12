@@ -1,7 +1,7 @@
 ;;;; svcdef.lisp - the forms of Horizon's SVC table, which the build generates from ScarletNX's hos.svc.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; tools/svcgen writes <build>/gen/svc.lisp at build time from the hos.svc
+;;;; tools/isagen/svcgen.lisp writes <build>/gen/svc.lisp at build time from the hos.svc
 ;;;; of the ScarletNX tree XSPE_SCARLETNX_DIR names (cmake/horizon.cmake: not
 ;;;; pinned to a commit, not committed). Its forms, read here at transpile
 ;;;; time into *SVC-DECLS*:

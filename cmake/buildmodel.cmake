@@ -201,7 +201,7 @@ xspe_model_key(XSPE_COST_CPU ${xspe_ccost} "x86-64 cost model: src/isa/x86/cost/
 # a profile baseline: Khronos's Vulkan Profiles [VKPROF-BASE], committed in src/isa/vk/profiles
 set(xspe_gpu_profile_vk-1.3-desktop VP_KHR_roadmap_2022)
 set(xspe_gpu_profile_vk-1.3-mobile VP_ANDROID_15_minimums)
-# the generic cost model of each (src/isa/spirv/cost/generic/<name>.lisp, tools/costmean)
+# the generic cost model of each (src/isa/spirv/cost/generic/<name>.lisp, tools/isagen/costmean.lisp)
 set(xspe_gpu_cost_vk-1.3-desktop vkdesk)
 set(xspe_gpu_cost_vk-1.3-mobile vkmobile)
 set(xspe_gpu_cost_apple-m1 applegpu)

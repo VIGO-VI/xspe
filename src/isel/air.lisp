@@ -224,3 +224,19 @@
                           (list var form))))
                     ssa))
      ,(first (car (last ssa)))))
+
+(defmacro define-air-emitter (function tilings)
+  "Define FUNCTION (SH OP LEAF): write OP's covered plan into SH's module and
+   return the AIR id of the result, or 0 for an op with no plan. TILINGS names
+   the guest pair's tiling function; each entry is (name cost ssa plan), and an
+   entry with no ssa has no plan to write. The plans are the pair's, so the
+   emitter and the cover cannot disagree about what is covered."
+  (let ((cases nil))
+    (dolist (p (funcall tilings))
+      (destructuring-bind (name cost ssa plan) p
+        (declare (ignore cost plan))
+        (when ssa
+          (push `(,name ,(air-emit-plan-form ssa)) cases))))
+    `(defun ,function (sh op leaf)
+       (declare (ignorable sh leaf))
+       (case op ,@(nreverse cases) (otherwise 0)))))

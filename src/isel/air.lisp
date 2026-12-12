@@ -115,3 +115,51 @@
   (or (member expr leaves)
       (and (member kind '(:u32 :f32)) (integerp expr))
       (and (eq kind :bool) (member expr '(0 1)))))
+
+;;; ---- the encoder: a plan operation as the AIR builder's call --------------------------------
+
+(defparameter *air-emit-ops*
+  '(("add" :binop isa.air::+binop-add+) ("sub" :binop isa.air::+binop-sub+)
+    ("mul" :binop isa.air::+binop-mul+) ("and" :binop isa.air::+binop-and+)
+    ("or" :binop isa.air::+binop-or+) ("xor" :binop isa.air::+binop-xor+)
+    ("sdiv" :binop isa.air::+binop-sdiv+) ("srem" :binop isa.air::+binop-srem+)
+    ("shl" :binop isa.air::+binop-shl+) ("lshr" :binop isa.air::+binop-lshr+)
+    ("ashr" :binop isa.air::+binop-ashr+)
+    ("icmp.eq" :icmp isa.air::+icmp-eq+) ("icmp.ne" :icmp isa.air::+icmp-ne+)
+    ("icmp.slt" :icmp isa.air::+icmp-slt+) ("icmp.sle" :icmp isa.air::+icmp-sle+)
+    ("icmp.sgt" :icmp isa.air::+icmp-sgt+) ("icmp.sge" :icmp isa.air::+icmp-sge+)
+    ("icmp.ult" :icmp isa.air::+icmp-ult+) ("icmp.ule" :icmp isa.air::+icmp-ule+)
+    ("icmp.ugt" :icmp isa.air::+icmp-ugt+) ("icmp.uge" :icmp isa.air::+icmp-uge+)
+    ("select" :select nil)
+    ("fadd" :fop isa.air::+binop-add+) ("fsub" :fop isa.air::+binop-sub+)
+    ("fmul" :fop isa.air::+binop-mul+) ("fdiv" :fop isa.air::+binop-sdiv+)
+    ("fcmp.oeq" :fcmp isa.air::+fcmp-oeq+) ("fcmp.one" :fcmp isa.air::+fcmp-one+)
+    ("fcmp.une" :fcmp isa.air::+fcmp-une+) ("fcmp.olt" :fcmp isa.air::+fcmp-olt+)
+    ("fcmp.ogt" :fcmp isa.air::+fcmp-ogt+) ("fcmp.ole" :fcmp isa.air::+fcmp-ole+)
+    ("fcmp.oge" :fcmp isa.air::+fcmp-oge+))
+  "the AIR operations the builder can write: (name class opcode)")
+
+(defun air-emit-step (step state type)
+  "the AIR builder's form for one SSA STEP, on STATE, its result type TYPE.
+   An integer argument is a constant leaf: it is materialised as the operand
+   kind's constant, never passed as an id."
+  (destructuring-bind (var op rkind okinds &rest args) step
+    (declare (ignore var rkind))
+    (let ((e (assoc op *air-emit-ops* :test #'equal)))
+      (unless e (error "no AIR emitter for ~S" op))
+      (destructuring-bind (class opc) (cdr e)
+        (let ((args (mapcar (lambda (a k)
+                              (if (integerp a)
+                                  (case k
+                                    (:bool `(isa.air::ais-const-i1 ,state ,a))
+                                    (:f32 `(isa.air::ais-const-f32 ,state ,a))
+                                    (t `(isa.air::ais-const-i32 ,state ,a)))
+                                  a))
+                            args okinds)))
+          (case class
+            (:binop `(isa.air::ais-binop ,state ,type ,opc ,@args))
+            (:icmp `(isa.air::ais-icmp ,state isa.air::+aty-i1+ ,opc ,@args))
+            (:select `(isa.air::ais-select ,state ,type ,@args))
+            (:fop `(isa.air::ais-fop ,state isa.air::+aty-f32+ ,opc ,@args))
+            (:fcmp `(isa.air::ais-fcmp ,state isa.air::+aty-i1+ ,opc ,@args))
+            (t (error "no AIR encoder class ~S" class))))))))

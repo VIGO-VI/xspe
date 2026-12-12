@@ -354,6 +354,15 @@
 (defun sxb-fbinop (op kind a b)
   "the float instruction of neutral OP (a keyword) on A and B, both at width KIND -> its id"
   (declare (type u8 kind) (type u32 a b))
+  (if (= kind 4)
+      (sxb-fbinop64 op kind a b)
+      (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
+                                  (sxb-as kind a) (sxb-as kind b))))
+        (sx-note id kind))))
+
+(defun sxb-fbinop64 (op kind a b)
+  "the 64-bit float operation, a named path until the matcher has 64-bit tiles [SPVSEM]"
+  (declare (type u8 kind) (type u32 a b))
   (cond
     ((eq op :fadd) (sx-note (isa.spirv:spv-op *present-spv* OpFAdd (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
     ((eq op :fsub) (sx-note (isa.spirv:spv-op *present-spv* OpFSub (sxb-type kind) :new (sxb-as kind a) (sxb-as kind b)) kind))
@@ -363,6 +372,15 @@
 
 (defun sxb-fcmp (op kind a b)
   "the float comparison of neutral OP (a keyword) on A and B at width KIND -> a bool id"
+  (declare (type u8 kind) (type u32 a b))
+  (if (= kind 4)
+      (sxb-fcmp64 op kind a b)
+      (let ((id (sxspv-emit *present-spv* (sxb-type kind) op kind
+                                  (sxb-as kind a) (sxb-as kind b))))
+        (sx-note id 2))))
+
+(defun sxb-fcmp64 (op kind a b)
+  "the 64-bit float comparison, a named path until the matcher has 64-bit tiles [SPVSEM]"
   (declare (type u8 kind) (type u32 a b))
   (cond
     ((eq op :flt) (sx-note (isa.spirv:spv-op *present-spv* OpFOrdLessThan *sx-bool* :new (sxb-as kind a) (sxb-as kind b)) 2))

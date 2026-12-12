@@ -427,27 +427,18 @@
   (declare (type u8 kind) (type u32 a b))
   (if (= kind 4)
       (sxb-unsupported "sxb-fbinop (an f64 operation)")
-      (let ((ty isa.air::+aty-f32+) (x (sxb-as kind a)) (y (sxb-as kind b)))
-        (cond
-          ((eq op :fadd) (sx-note (ais-fop *sx-air* ty isa.air::+binop-add+ x y) kind))
-          ((eq op :fsub) (sx-note (ais-fop *sx-air* ty isa.air::+binop-sub+ x y) kind))
-          ((eq op :fmul) (sx-note (ais-fop *sx-air* ty isa.air::+binop-mul+ x y) kind))
-          ((eq op :fdiv) (sx-note (ais-fop *sx-air* ty isa.air::+binop-sdiv+ x y) kind))
-          (t (sxb-unsupported "an unknown float operation"))))))
+      (let ((id (sxair-emit *sx-air* (sx-air-type kind) op kind
+                            (sxb-as kind a) (sxb-as kind b))))
+        (sx-note id kind))))
 
 (defun sxb-fcmp (op kind a b)
   "the AIR float comparison of neutral OP (a keyword) on A and B at width KIND -> a bool id"
   (declare (type u8 kind) (type u32 a b))
   (if (= kind 4)
       (sxb-unsupported "sxb-fcmp (an f64 comparison)")
-      (let ((x (sxb-as kind a)) (y (sxb-as kind b)))
-        (cond
-          ((eq op :flt) (sx-note (ais-fcmp *sx-air* isa.air::+aty-i1+ isa.air::+fcmp-olt+ x y) 2))
-          ((eq op :fle) (sx-note (ais-fcmp *sx-air* isa.air::+aty-i1+ isa.air::+fcmp-ole+ x y) 2))
-          ((eq op :fgt) (sx-note (ais-fcmp *sx-air* isa.air::+aty-i1+ isa.air::+fcmp-ogt+ x y) 2))
-          ((eq op :fge) (sx-note (ais-fcmp *sx-air* isa.air::+aty-i1+ isa.air::+fcmp-oge+ x y) 2))
-          ((eq op :feq) (sx-note (ais-fcmp *sx-air* isa.air::+aty-i1+ isa.air::+fcmp-oeq+ x y) 2))
-          (t (sxb-unsupported "an unknown float comparison"))))))
+      (let ((id (sxair-emit *sx-air* (sx-air-type kind) op kind
+                            (sxb-as kind a) (sxb-as kind b))))
+        (sx-note id 2))))
 
 (defun sxb-fabs (kind a)
   "the AIR air.fabs.f32 of the float A at width KIND"

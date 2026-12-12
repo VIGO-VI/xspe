@@ -10,12 +10,19 @@
 
 (defmacro define-sxair-emitters ()
   (let ((cases nil))
-    (dolist (p (sx-air-plans))
-      (destructuring-bind (op kind plan) p
-        (push `((and (eq op ,op) (eql kind ,kind)) ,(sx-air-plan-form plan)) cases)))
+    (dolist (op *sx-air-ops*)
+      (dolist (kind *sx-air-kinds*)
+        (let ((plan (sx-air-plan op kind)))
+          (push `((and (eq op ,op) (eql kind ,kind))
+                  ,(if plan
+                       (sx-air-plan-form plan)
+                       `(present::sxb-unsupported
+                         ,(format nil "sxair: no plan for ~(~A~) at kind ~D" op kind))))
+                cases))))
     `(defun present::sxair-emit (state type op kind a b)
-       "the AIR id of neutral OP at SX kind KIND on A and B, or 0 when the cover has no plan"
+       "the AIR id of neutral OP at SX kind KIND on A and B, or a refusal naming the gap"
        (declare (ignorable state type op kind a b))
-       (cond ,@(nreverse cases) (t 0)))))
+       (cond ,@(nreverse cases)
+             (t (present::sxb-unsupported "sxair: the operation is not in the guest"))))))
 
 (define-sxair-emitters)

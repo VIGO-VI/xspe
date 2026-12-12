@@ -9,17 +9,22 @@
 
 (in-package :isel)
 
-(defun sx-air-tiles (kind)
-  "the AIR host tiles of SX kind KIND that the builder can write, or nil"
+(defun sx-air-tiles (op kind)
+  "the AIR host tiles of SX kind KIND that the builder can write, or nil.
+   A shift's tile has its undefined guard removed, because the guest masks the
+   count."
   (let ((want (case kind (0 :u32) (2 :bool) (3 :f32))))
     (and want
-         (remove-if-not
-          (lambda (tile)
-            (and (every (lambda (k) (eq k want)) (getf tile :okinds))
-                 (assoc (getf tile :op) *air-emit-ops* :test #'equal)))
-          (case kind
-            ((0 2) (air-int-tiles 1))
-            (3 (air-float-tiles *air-fenv* 1)))))))
+         (let ((tiles (remove-if-not
+                       (lambda (tile)
+                         (and (every (lambda (k) (eq k want)) (getf tile :okinds))
+                              (assoc (getf tile :op) *air-emit-ops* :test #'equal)))
+                       (case kind
+                         ((0 2) (air-int-tiles 1))
+                         (3 (air-float-tiles *air-fenv* 1))))))
+           (if (member op '(:shl :shr :lsr))
+               (mapcar #'sx-tile-unguarded tiles)
+               tiles)))))
 
 (defun sx-air-params (op)
   "the leaves of the body of OP"
@@ -28,12 +33,12 @@
 (defun sx-air-plan (op kind)
   "the covered plan of neutral OP at SX kind KIND, or nil"
   (let ((body (sx-guest-body op kind))
-        (tiles (sx-air-tiles kind)))
+        (tiles (sx-air-tiles op kind)))
     (and body tiles
          (with-isel-host ((list :tiles (lambda () tiles) :leaf-p #'sx-leaf-p
                                 :cost #'air-tile-cost :emitter #'air-emit-step))
            (multiple-value-bind (cost plan)
-               (cover (explicit-conditions body) (sx-result-rkind op kind)
+               (cover (explicit-conditions (canon body)) (sx-result-rkind op kind)
                       (sx-air-params op) (make-hash-table :test 'equal))
              (and cost plan))))))
 
@@ -48,9 +53,10 @@
        ,(first (car (last steps))))))
 
 (defparameter *sx-air-ops*
-  '(:add :sub :mul :and :or :xor :not :neg :lt :le :gt :ge :eq :ne))
+  '(:add :sub :mul :and :or :xor :sdiv :srem :shl :shr :lsr :not :neg
+    :lt :le :gt :ge :eq :ne :fadd :fsub :fmul :fdiv :flt :fle :fgt :fge :feq))
 
-(defparameter *sx-air-kinds* '(0 2))
+(defparameter *sx-air-kinds* '(0 2 3))
 
 (defun sx-air-plans ()
   "((op kind plan) ...) for every operator and kind the cover reaches"

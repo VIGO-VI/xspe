@@ -20,13 +20,18 @@
    its undefined guard removed, because the guest masks the count."
   (let ((want (case kind (0 :u32) (2 :bool) (3 :f32))))
     (and want
-         (let ((tiles (remove-if-not
-                       (lambda (tile)
-                         (let ((ok (getf tile :okinds)))
-                           (and ok (every (lambda (k) (eq k want)) ok))))
-                       (case kind
-                         ((0 2) (spv-scalar-int-tiles))
-                         (3 (spv-scalar-float-tiles *sx-spv-fenv*))))))
+         (let ((tiles (append
+                       (remove-if-not
+                        (lambda (tile)
+                          (let ((ok (getf tile :okinds)))
+                            (and ok (every (lambda (k) (eq k want)) ok))))
+                        (case kind
+                          ((0 2) (spv-scalar-int-tiles))
+                          (3 (spv-scalar-float-tiles *sx-spv-fenv*))))
+                       ;; a logical eq is OpLogicalEqual's body; the scalar set leaves it out because
+                       ;; the AIR-to-SPIR-V proof reads a bool as a u32, and this cover reads it as a u1
+                       (when (= kind 2)
+                         (list (spv-tile "OpLogicalEqual" :bool '(:bool :bool) :ops nil :lanes 1))))))
            (if (member op '(:shl :shr :lsr :sdiv :srem))
                (mapcar #'sx-tile-unguarded tiles)
                tiles)))))
@@ -37,7 +42,11 @@
 
 (defun sx-spv-plan (op kind)
   "the covered plan of neutral OP at SX kind KIND, or nil"
-  (let ((body (sx-guest-body op kind))
+  (let ((body (if (and (= kind 2) (eq op :xor))
+                  ;; a logical xor is an inequality of two bools, which is OpLogicalNotEqual's body:
+                  ;; SPIR-V has no OpLogicalXor
+                  (list 'b2i (list '/= 'a 'b))
+                  (sx-guest-body op kind)))
         (tiles (sx-spv-tiles op kind)))
     (and body tiles
          (with-isel-host ((list :tiles (lambda () tiles) :leaf-p #'sx-leaf-p

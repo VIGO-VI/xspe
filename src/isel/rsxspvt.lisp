@@ -59,8 +59,6 @@
             rss-sampler-mask rss-failures rss-length rss-harness
             rsx-vp-translate rsx-fp-translate rsx-vp-hash rsx-fp-hash +rsx-vp-params+ +rsx-fp-params+)))
 
-(defconstant +rsx-vp-params+ 512)       ; the vertex parameters' index in the constant bank
-(defconstant +rsx-fp-params+ 4)         ; vec4s of fragment parameters before the constants
 
 ;; The pair matched SPIR-V's float semantics under *RSXSPV-FENV* (NaNs,
 ;; infinities and the sign of zero preserved): the modules declare it where
@@ -71,57 +69,6 @@
     (if (and pkg (funcall (intern "VK-LIMIT-VALUE" pkg) (intern "SHADER-SIGNED-ZERO-INF-NAN-PRESERVE-FLOAT32" pkg)))
         1
         0)))
-
-;;; ---- what of the RSX state changes the code ------------------------------------------------------
-
-(defstruct (rsx-shade-key (:conc-name rsk-))
-  ;; vertex
-  (output-mask #xFFFFFFFF :type u32)    ; SET_VERTEX_ATTRIB_OUTPUT_MASK
-  (clip-control 0 :type u32)            ; SET_USER_CLIP_PLANE_CONTROL: plane i in bits 4i..4i+3, 1 LT 2 GE
-  (vtex-kind (make-array 4 :element-type '(unsigned-byte 8) :initial-element 1)
-   :type (simple-array (unsigned-byte 8) (4)))
-  ;; fragment
-  (shader-control #x40 :type u32)       ; SET_SHADER_CONTROL: #x0E depth export, #x40 32-bit exports
-  (texcoord-control (make-array 10 :element-type '(unsigned-byte 32) :initial-element 0)
-   :type (simple-array (unsigned-byte 32) (10)))
-  ;; texture kinds (none 0, 2d 1, 3d 2, cube 3, 2d-shadow 4, cube-shadow 5) and the
-  ;; shader's share of their formats (the presenter's texture layer)
-  (tex-kind (make-array 16 :element-type '(unsigned-byte 8) :initial-element 1)
-   :type (simple-array (unsigned-byte 8) (16)))
-  (tex-control (make-array 16 :element-type '(unsigned-byte 16) :initial-element 0)
-   :type (simple-array (unsigned-byte 16) (16)))
-  (two-side 0 :type u1)
-  (flat 0 :type u1)
-  (targets 1 :type u8)
-  (alpha-test 0 :type u1)
-  (alpha-func 7 :type u8)               ; a canonical compare-op
-  (window-origin 0 :type u1)            ; 1: bottom left (WPOS.y counts up)
-  (debug 0 :type u8))                   ; debugging aids: 1 every fragment magenta, 2 depth as grey
-
-(defun rsx-mix (h v)
-  (declare (type (unsigned-byte 64) h v))
-  (wrap 64 (* (logxor h v) #x100000001B3)))
-
-(defun rsx-shade-key-hash (k fragment units)
-  "the hash of the parts of K the stage (FRAGMENT 1) is translated with; of
-   the textures, only the UNITS the program samples (bit u: unit u)"
-  (declare (type rsx-shade-key k) (type u1 fragment) (type u32 units))
-  (let ((h #xCBF29CE484222325))
-    (declare (type (unsigned-byte 64) h))
-    (if (= fragment 0)
-        (progn (setq h (rsx-mix h (rsk-output-mask k)) h (rsx-mix h (rsk-clip-control k)))
-               (dotimes (i 4)
-                 (when (logbitp i units) (setq h (rsx-mix h (logior (ash i 8) (aref (rsk-vtex-kind k) i)))))))
-        (progn
-          (setq h (rsx-mix h (rsk-shader-control k)))
-          (dotimes (i 10) (setq h (rsx-mix h (aref (rsk-texcoord-control k) i))))
-          (dotimes (i 16)
-            (when (logbitp i units)
-              (setq h (rsx-mix h (logior (ash i 32) (aref (rsk-tex-kind k) i) (ash (aref (rsk-tex-control k) i) 8))))))
-          (setq h (rsx-mix h (logior (rsk-two-side k) (ash (rsk-flat k) 1) (ash (rsk-targets k) 2)
-                                     (ash (rsk-alpha-test k) 8) (ash (rsk-alpha-func k) 9)
-                                     (ash (rsk-window-origin k) 12) (ash (rsk-debug k) 13))))))
-    h))
 
 ;;; ---- the translator's state ----------------------------------------------------------------------
 

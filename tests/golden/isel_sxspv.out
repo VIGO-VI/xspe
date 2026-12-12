@@ -6,6 +6,8 @@ and [2] => (:OP "OpLogicalAnd" :BOOL (:BOOL :BOOL) (:LEAF A) (:LEAF B))
 or [0] => (:OP "OpBitwiseOr" :U32 (:U32 :U32) (:LEAF A) (:LEAF B))
 or [2] => (:OP "OpLogicalOr" :BOOL (:BOOL :BOOL) (:LEAF A) (:LEAF B))
 xor [0] => (:OP "OpBitwiseXor" :U32 (:U32 :U32) (:LEAF A) (:LEAF B))
+sdiv [0] => (:OP "OpSDiv" :U32 (:U32 :U32) (:LEAF A) (:LEAF B))
+srem [0] => (:OP "OpSRem" :U32 (:U32 :U32) (:LEAF A) (:LEAF B))
 shl [0] => (:OP "OpShiftLeftLogical" :U32 (:U32 :U32) (:LEAF A) (:LEAF B))
 shr [0] => (:OP "OpShiftRightArithmetic" :U32 (:U32 :U32) (:LEAF A) (:LEAF B))
 lsr [0] => (:OP "OpShiftRightLogical" :U32 (:U32 :U32) (:LEAF A) (:LEAF B))
@@ -25,6 +27,8 @@ fmul [3] => (:OP "OpFMul" :F32 (:F32 :F32) (:LEAF A) (:LEAF B))
 fdiv [3] => (:OP "OpFDiv" :F32 (:F32 :F32) (:LEAF A) (:LEAF B))
 flt [3] => (:OP "OpFOrdLessThan" :BOOL (:F32 :F32) (:LEAF A) (:LEAF B))
 fle [3] => (:OP "OpFOrdLessThanEqual" :BOOL (:F32 :F32) (:LEAF A) (:LEAF B))
+fgt [3] => (:OP "OpFOrdLessThan" :BOOL (:F32 :F32) (:LEAF B) (:LEAF A))
+fge [3] => (:OP "OpFOrdLessThanEqual" :BOOL (:F32 :F32) (:LEAF B) (:LEAF A))
 feq [3] => (:OP "OpFOrdEqual" :BOOL (:F32 :F32) (:LEAF A) (:LEAF B))
-sxspv: 28 of 84 operations covered
+sxspv: 32 of 84 operations covered
 [exit 0]

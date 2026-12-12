@@ -3045,6 +3045,11 @@
   (b2i (not (= a b)))
   (b2i (/= a b)))
 
+;; a unary minus is a subtraction from zero (two's complement negation)
+(defrewrite unary-minus-is-sub-zero (a)
+  (- a)
+  (- 0 a))
+
 ;; a bit field is the value shifted down, then masked
 (defrewrite bit-field-is-shift-and-mask (x k m)
   (bit-field x k m)

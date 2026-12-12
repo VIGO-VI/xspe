@@ -208,3 +208,19 @@
             (:call `(isa.air::ais-call ,state ,opc ,type ,(length args) ,@args))
             (:cast `(isa.air::ais-cast ,state ,type ,opc ,(first args)))
             (t (error "no AIR encoder class ~S" class))))))))
+
+(defun air-emit-plan-form (ssa)
+  "the form that writes SSA's steps into the module of SH, a leaf through LEAF"
+  `(let* (,@(mapcar (lambda (step)
+                      (destructuring-bind (var op rkind okinds &rest args) step
+                        (let ((form (air-emit-step (list* var op rkind okinds
+                                                          (mapcar (lambda (a)
+                                                                    (if (and (symbolp a)
+                                                                             (char= (char (symbol-name a) 0) #\%))
+                                                                        a
+                                                                        `(funcall leaf ',a)))
+                                                                  args))
+                                                    'sh `(air-lane-code ,rkind 4))))
+                          (list var form))))
+                    ssa))
+     ,(first (car (last ssa)))))

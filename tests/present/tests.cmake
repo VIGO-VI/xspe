@@ -57,13 +57,22 @@ if(XSPE_MACHINE STREQUAL "ps3")
 else()
     set(present_rsx OFF)
 endif()
+# the SX guest and its SPIR-V front, for a test that compiles the presenter's shaders. They load after the
+# isel core (the plans need it) and the presenter (the generated emitter needs its package), before the test
+# program (the kit's order in src/isel/files.cmake)
+set(xspe_sx_spv_in
+    ${PROJECT_SOURCE_DIR}/src/isel/guest-sx.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/sxspv.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/sxspvemit.lisp)
 set(present_lisp ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK} ${XSPE_PRESENT} ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV}
-    ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+    ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp ${xspe_sx_spv_in})
 if(present_rsx)
     set(present_lisp_pinned ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED} ${XSPE_PRESENT}
-        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp
+        ${xspe_sx_spv_in})
     set(present_lisp_dyn ${XSPE_CORE} ${XSPE_LIB} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_VK_PINNED_DYN} ${XSPE_PRESENT}
-        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp)
+        ${XSPE_ISEL_CORE} ${XSPE_ISEL_SPV} ${XSPE_ISEL_RSXSPV} ${XSPE_ISEL_RSXVK} ${PROJECT_SOURCE_DIR}/src/sys/ps3/present.lisp
+        ${xspe_sx_spv_in})
     xspe_eval_test(present_trace ${present_lisp_pinned} ${present_t}/frame.lisp ${present_t}/trace.lisp)
     # frame.lisp's arrays interleaved: each array to the upload buffer in one call (interleave.lisp)
     xspe_eval_test(present_interleave ${present_lisp_pinned} ${present_t}/interleave.lisp ${present_t}/trace.lisp)
@@ -254,7 +263,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME present_raster
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_raster.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-            "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_PSXGPU};${present_t}/raster.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${xspe_sx_spv_in};${XSPE_PSXGPU};${present_t}/raster.lisp"
             -DEXPECTED=${present_t}/raster.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/raster -DVALIDATE=ON
             -P ${present_t}/gpu.cmake)
     set_tests_properties(present_raster PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
@@ -263,7 +272,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME present_sxgpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_sxgpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-            "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${present_t}/sxgpu.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK};${XSPE_PRESENT};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${xspe_sx_spv_in};${present_t}/sxgpu.lisp"
             -DEXPECTED=${present_t}/sxgpu.out -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sxgpu -DVALIDATE=ON
             -P ${present_t}/gpu.cmake)
     set_tests_properties(present_sxgpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
@@ -653,7 +662,7 @@ if(XSPE_VULKAN_INCLUDE AND XSPE_VULKAN_LIB)
     add_test(NAME present_texdec_gpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_texdec_gpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_VK_PINNED_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute -DVKINC=${XSPE_VULKAN_INCLUDE} -DVKLIB=${XSPE_VULKAN_LIB}
-            "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT_VK};${present_t}/texdecgpu.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT_VK};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${xspe_sx_spv_in};${present_t}/texdecgpu.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/present_texdecgpu.out
             -DOUT=${CMAKE_CURRENT_BINARY_DIR}/texdecgpu -DVALIDATE=ON -P ${present_t}/gpu.cmake)
     set_tests_properties(present_texdec_gpu PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP: " RUN_SERIAL TRUE)
@@ -718,7 +727,7 @@ xspe_eval_test(present_mxdetile_ga10f_spv ${XSPE_CORE} ${PROJECT_SOURCE_DIR}/tes
 # GPU compute decode shaders (src/present/texdec.lisp): SPIR-V modules for BC1..BC7, E5B9G9R9, ASTC + spirv-val
 add_test(NAME present_texdec
     COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_texdec.rsp -DVAL=${XSPE_SPIRV_VAL}
-        "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT_VK};${present_t}/texdec.lisp"
+        "-DINPUT=${XSPE_CORE};${XSPE_SPIRV};${XSPE_VK_PINNED};${XSPE_PRESENT_VK};${XSPE_ISEL_CORE};${XSPE_ISEL_SPV};${xspe_sx_spv_in};${present_t}/texdec.lisp"
         -DEXPECTED=${XSPE_GOLDEN_DIR}/present_texdec.out
         -DOUT=${CMAKE_CURRENT_BINARY_DIR}/texdec -P ${present_t}/texdec.cmake)
 # the PICA200 presenter (src/present/pcraster.lisp, XSPE_GPU=pica): the PS1's primitives of our own planned onto the

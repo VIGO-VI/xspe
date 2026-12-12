@@ -53,7 +53,7 @@
     (declare (ignore okinds))
     (list var `(isa.spirv:spv-op ,module-var
                  ,(intern (string-upcase op) :isa.spirv)
-                 ,(if (eq rkind :bool) 'isa.spirv::bool type-var)
+                 ,(if (eq rkind :bool) 'bool-type type-var)
                  :new ,@args))))
 
 (defun sx-spv-plan-form (plan)

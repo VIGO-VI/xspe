@@ -38,6 +38,15 @@ rules that sessions get wrong, and it points to the skills that hold the procedu
   Make tiles from the host's own semantics.
 - **One mechanism, not one copy for each pair.** A pair or a host declares only what is its own (PRs #10 to #21).
   An identity that is true on all hosts goes in `src/core` or in the generic matcher.
+- **Generate each table from its description, never by hand.** A hand-written table, selector, opcode map,
+  decoder or extern list copies a fact that the ISA, the machine or the API description already holds. It drifts
+  from the description, and it stops the matcher and UCAS from choosing the form. Write the fact once in the
+  description. Generate the table at build time from that description and from the host tiles. When the
+  description does not carry the fact, add it there and give it a name. Keep the fact as UCAS data: UCAS then
+  optimises it for each host, and one description serves every platform. A hand-written table is invisible to
+  the optimiser, and each platform must rewrite it. This is "Declare the meaning. Do not write a translation by
+  hand" and "One mechanism, not one copy for each pair" applied to data. A hand-written table is a peephole in
+  data form, and "A peephole is a mistake in theory" applies.
 - **Write each ISA in the normalized vocabulary** (`docs/norm.md`). Use the forms of core: `defregs`, `reg`,
   `set-reg`, `branch-to`, `raise`, `defmodel`, `defmem`, the IEEE primitives of `float.lisp`. Do not shadow a symbol
   of core in an ISA package. Bit numbers in core are LSB-0. An MSB-0 ISA converts in its own helpers.

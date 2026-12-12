@@ -1,7 +1,7 @@
 ;;;; plancore.lisp - ctil's plan of an independent loop, from the build CPU's cost model, in the static subset.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; ctil's lowering (tools/ctil/src/lower.c, lw_independent) maps a loop declared (independent)
+;;;; ctil's lowering (tools/btil/src/lower.c, lw_independent) maps a loop declared (independent)
 ;;;; onto the host (docs/ctil.md, "Independent loops"). lower.c decides nothing by cost: it counts
 ;;;; the facts of the loop and asks this engine, which decides from the cost model of the BUILD CPU
 ;;;; (the CPU that runs ctil: cmake/hostcpu.cmake's model) and the pool's measured costs

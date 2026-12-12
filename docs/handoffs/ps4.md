@@ -178,7 +178,7 @@ zeroed + lowering GC roots, 3334cbb accumulator forms (ADD/AND/... AL..RAX, imm)
   2 GiB more (g_GarlicHeapSize = 0x800 in Il2CppUserAssemblies): watch the next allocations.
 - ctil: nondeterministic '(unsigned-byte ~490) has no runtime storage' failures came from ctil_alloc's arena not
   being zeroed (bind_local's has_const read garbage). Fixed in 2bd14e9 (calloc) + lowering roots. If such a failure
-  ever reappears: ctil --gc-stress 300000 makes GC bugs deterministic; gdb on an -O0 build of tools/ctil/src.
+  ever reappears: ctil --gc-stress 300000 makes GC bugs deterministic; gdb on an -O0 build of tools/btil/src.
 
 ### Next, in order
 1. x87 control word (FNSTCW/FLDCW, maybe FNSTSW/FWAIT), _sigprocmask/sigaction (no-ops), libSceLibcInternal ->

@@ -5,7 +5,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 
-#include "../src/value.h"
+#include "value.h"
 
 static int failed;
 

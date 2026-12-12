@@ -107,16 +107,16 @@ set_tests_properties(eval_strgc_gc PROPERTIES TIMEOUT 300)
 xspe_ctil_opts(TESTS eval_strgc_gc OPTS --gc-stress 1)
 # ctil's own primitive: no ECL oracle
 ctil_golden(eval_fnlambda --eval ${xspe_tests}/eval/fnlambda.out ${xspe_tests}/eval/fnlambda.lisp)
-# %INPUT-DIGEST over what an evaluation read, and the cache's file reads and writes (tools/ctil/src/digest.c);
-# the digest the same from the ctil of another tree (ctil_moved: tools/ctil/src/paths.c)
+# %INPUT-DIGEST over what an evaluation read, and the cache's file reads and writes (tools/btil/src/digest.c);
+# the digest the same from the ctil of another tree (ctil_moved: tools/btil/src/paths.c)
 add_test(NAME eval_digest COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_digest.rsp -DMOVED=$<TARGET_FILE:ctil_moved>
     -DOUT=${CMAKE_CURRENT_BINARY_DIR}/digest -P ${xspe_tests}/eval/digest.cmake)
-# ctil --cache (tools/ctil/src/runcache.c): a run kept and taken gives the bytes of a run without a cache
+# ctil --cache (tools/btil/src/runcache.c): a run kept and taken gives the bytes of a run without a cache
 if(CMAKE_HOST_UNIX OR CMAKE_HOST_WIN32)
     add_test(NAME eval_runcache COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_runcache.rsp -DMOVED=$<TARGET_FILE:ctil_moved>
         "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/runcache -P ${xspe_tests}/eval/runcache.cmake)
 endif()
-# ctil --profile (tools/ctil/src/prof.c): the Lisp functions' CPU time, in ctil and in its workers (SIGPROF: not Windows)
+# ctil --profile (tools/btil/src/prof.c): the Lisp functions' CPU time, in ctil and in its workers (SIGPROF: not Windows)
 if(NOT WIN32)
     add_test(NAME eval_profile COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_profile.rsp
         "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/profile -P ${xspe_tests}/eval/profile.cmake)
@@ -124,7 +124,7 @@ if(NOT WIN32)
     add_test(NAME eval_profile_tick COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/eval_profile.rsp
         "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/profile_tick -DUS=10000 -P ${xspe_tests}/eval/profile.cmake)
 endif()
-# ctil @response-file expansion (tools/ctil/src/main.c): quoting, nested @files, >32KB Windows cmdlines with workers, and errors
+# ctil @response-file expansion (tools/btil/src/main.c): quoting, nested @files, >32KB Windows cmdlines with workers, and errors
 add_test(NAME ctil_rspfile COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/ctil_rspfile.rsp
     "-DCORE=${XSPE_CORE}" -DOUT=${CMAKE_CURRENT_BINARY_DIR}/rspfile -P ${xspe_tests}/eval/rspfile.cmake)
 file(GLOB eval_rejects RELATIVE ${xspe_tests}/eval ${xspe_tests}/eval/err_*.lisp)
@@ -308,7 +308,7 @@ xspe_eval_test(core_texfmt_pad ${XSPE_CORE} ${xspe_tests}/core/texfmt_pad.lisp)
 xspe_eval_test(core_build ${XSPE_CORE} ${xspe_tests}/core/build.lisp)
 # the build's models of its host (cmake/buildmodel.cmake, docs/build-models.md)
 xspe_eval_test(core_hostmodel ${XSPE_CORE} ${xspe_tests}/core/hmodel.lisp)
-# WORKER-MAP (src/core/worker.lisp) in 3 worker processes (tools/ctil/src/worker.c): the results in
+# WORKER-MAP (src/core/worker.lisp) in 3 worker processes (tools/btil/src/worker.c): the results in
 # item order with their sharing, the output, and a worker that fails
 ctil_golden(core_worker --eval ${XSPE_GOLDEN_DIR}/core_worker.out ${XSPE_CORE} ${xspe_tests}/core/worker.lisp)
 ctil_golden(core_workerr --eval ${XSPE_GOLDEN_DIR}/core_workerr.out ${XSPE_CORE} ${xspe_tests}/core/workerr.lisp)
@@ -934,10 +934,10 @@ xspe_lower_test(texfmt ${XSPE_CORE} ${XSPE_RSX} ${XSPE_VK_PINNED} ${CMAKE_CURREN
 xspe_lower_test(depth24 ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/depth24.lisp)
 xspe_lower_test(bytes ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/bytes.lisp)
 # a loop gathering bytes big-endian, wrapping at the array's end, lowered to one load where it does not wrap
-# (be_gather_rewrite in tools/ctil/src/lower.c), against the same gather unmatched
+# (be_gather_rewrite in tools/btil/src/lower.c), against the same gather unmatched
 xspe_lower_test(begather ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/begather.lisp)
 # a loop storing bytes big-endian, wrapping at the array's end, lowered to one store where it does not wrap
-# (be_scatter_rewrite in tools/ctil/src/lower.c), against the same store unmatched
+# (be_scatter_rewrite in tools/btil/src/lower.c), against the same store unmatched
 xspe_lower_test(bescatter ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/bescatter.lisp)
 xspe_lower_test(case ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/case.lisp)
 xspe_lower_test(recurse ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/recurse.lisp)

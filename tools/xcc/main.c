@@ -27,7 +27,7 @@
  * compiler takes them.
  */
 /* fork, execv, waitpid for the link (cbcaot): xcc is C99. Not on FreeBSD,
- * whose default environment has them, as tools/ctil/src/worker.c says */
+ * whose default environment has them, as tools/btil/src/worker.c says */
 #if !defined(__FreeBSD__)
 #define _POSIX_C_SOURCE 200809L
 #endif

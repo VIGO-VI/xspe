@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# eval_digest: ctil's %INPUT-DIGEST (tools/ctil/src/digest.c) over what an evaluation read. The same
+# eval_digest: ctil's %INPUT-DIGEST (tools/btil/src/digest.c) over what an evaluation read. The same
 # inputs give the same digest, from a file of another name too; a changed byte, another setting's
 # value (--set), a file opened, read by %READ-FILE-FORMS or probed, another name give another; --workers and
 # what %CACHE-READ reads give none; %CACHE-WRITE's file reads back whole, and a missing one reads NIL.

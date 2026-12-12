@@ -23,7 +23,7 @@
   * [Resolutes](#resolutes)
 
 ctil (Clisp TranspILer) is the build-time tool that turns the description
-into C99. It is C99 itself (`tools/ctil/src`).
+into C99. It is C99 itself (`tools/btil/src`).
 
 | File | Role |
 |---|---|

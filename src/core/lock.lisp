@@ -91,7 +91,7 @@
        (setq *ctil-weak-globals* (cons (cons s ,class) (remove s *ctil-weak-globals* :key #'car))))
      nil))
 
-;; ctil lowers WEAK-SECTION by name (tools/ctil/src/lower.c, "weak sections"):
+;; ctil lowers WEAK-SECTION by name (tools/btil/src/lower.c, "weak sections"):
 ;; it checks FORM before lowering it, and its check passes over a STRONGLY
 (defmacro weak-section ((lock) form else)
   (if (lock-weakened-p lock `(weak-section (,lock))) form else))

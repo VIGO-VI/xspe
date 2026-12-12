@@ -447,7 +447,8 @@ src/run           around a machine in the emulator binary: the command line, set
                   shorthands (QEMU's --hda..--hdz, --cdrom, --bios, --vgabios ...): one catalog,
                   each machine declaring the ones it takes and what each becomes there, the
                   others refused by name (docs/run.md, "Shorthands")
-tools/ctil        the transpiler (C99): src/, lisp/prelude.lisp, resolute/
+tools/btil        the bootstrap transpiler (C99): src/, built as the target ctil
+tools/ctil        the transpiler: lisp/prelude.lisp, resolute/, the engines; in Lisp, part by part
 tools/xcc          the C compiler to the C bitcode (C99), built with -DXSPE_BUILD_XCC=ON
 tools/gui         the kit builder: an X11 window (or MS-DOS's VGA screen), or a command line, that
                   builds a kit with cc and no CMake, running the build's own CMake files in its own

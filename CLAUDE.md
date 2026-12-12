@@ -1,7 +1,7 @@
 # xspe
 
 xspe is a meta-recompiler. Each ISA and each machine has one description in Common Lisp (`src/`), from its
-specification. At build time, ctil (`tools/ctil/`, C99) lowers the description to C99. From the guest and host
+specification. At build time, ctil (`tools/ctil/`, with its C99 bootstrap in `tools/btil/`) lowers the description to C99. From the guest and host
 descriptions, ctil and `src/isel` also make a recompiler for each guest and host pair. The binary
 (`build/kit.ps3.cell.hle`, `<prefix>.<console>.<model>.<mode>`) holds no Lisp runtime.
 
@@ -192,7 +192,7 @@ the tests that skip with no message.
 | Machines | `src/sys/<machine>/`: `machine.cmake`, `main.lisp`, the HLE areas. `ps3/lv2` and `ps3/loader`, `ps1/bios`, `ps2`, `n64`, `orbis` (shared by `ps4` and `ps5`), `horizon` (shared by `nx` and `ounce`) |
 | The presenter | `src/present/`: the abstract graphics state as Vulkan, Metal 4, or Direct3D 12 commands, in a window (SDL 3) or headless (`docs/gfx.md`, `docs/shade.md`, `docs/texfmt.md`) |
 | Around a machine | `src/run/`: the command line (`define-options`), the pace to real time, the machine interface. `src/lib/`: ELF, ISO 9660, AES, inflate, PNG, SHA-1, guest structs |
-| ctil | `tools/ctil/src/` (`reader.c`, `eval.c`, `builtin.c`, `lower.c`, `sat.c`), `tools/ctil/lisp/prelude.lisp`, the resolutes `tools/ctil/resolute/{common,unix,vulkan,metal,dx12,sdl3}` (`docs/ctil.md`) |
+| ctil | `tools/btil/src/` (`reader.c`, `eval.c`, `builtin.c`, `lower.c`, `sat.c`), `tools/ctil/lisp/prelude.lisp`, the resolutes `tools/ctil/resolute/{common,unix,vulkan,metal,dx12,sdl3}` (`docs/ctil.md`) |
 | Build | `CMakeLists.txt`, `src/files.cmake` (the areas of a build), `cmake/switch.cmake` (the switches), `cmake/kit.cmake` (the binary), `cmake/vklimits.cmake`, `cmake/mtllimits.cmake`, `cmake/horizon.cmake`, `cpmfile.json` |
 | Tests | `tests/` mirrors `src/`. Each area has a `tests.cmake`. The golden files are in `tests/golden/` (`docs/tests.md`) |
 | References | `docs/refs.md`: the specifications, papers, projects and measurements, each with a key |

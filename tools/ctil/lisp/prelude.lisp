@@ -1515,7 +1515,7 @@
          (t 'eql))))
 
 ;;; ---- time ----------------------------------------------------------------------------------
-;;; GET-INTERNAL-REAL-TIME (a primitive, tools/ctil/src/builtin.c) counts microseconds of a
+;;; GET-INTERNAL-REAL-TIME (a primitive, tools/btil/src/builtin.c) counts microseconds of a
 ;;; monotonic clock: for build-time reports (proof and synthesis times), never for results
 
 (defconstant internal-time-units-per-second 1000000)

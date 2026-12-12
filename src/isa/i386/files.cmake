@@ -51,7 +51,7 @@ if("sse" IN_LIST XSPE_I386_FEATURES)
 endif()
 set(XSPE_I386_MARCH ${xspe_i386_march_${xspe_i386_model}})
 # src/isa/x86's files by their normal path (no ".."): with x86 also the CPU host, ctil sees the same
-# file names in both lists, and a macro defined again in the same file is not refused (tools/ctil/src/eval.c)
+# file names in both lists, and a macro defined again in the same file is not refused (tools/btil/src/eval.c)
 get_filename_component(xspe_i386_x86 ${CMAKE_CURRENT_LIST_DIR}/../x86 ABSOLUTE)
 list(APPEND XSPE_LISP
     ${xspe_i386_x86}/package.lisp

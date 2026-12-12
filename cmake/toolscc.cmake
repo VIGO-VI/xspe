@@ -47,7 +47,7 @@ function(xspe_tools_cc_program name xcc)
     endif()
     # every program's image and object take one name, in a folder of the program's: two builds of one program
     # then differ in their bytes alone (ctil and ctil_moved, whose digest leaves out only where their Lisp files
-    # are, tools/ctil/src/digest.c; the linker keeps the object's name)
+    # are, tools/btil/src/digest.c; the linker keeps the object's name)
     set(out ${CMAKE_CURRENT_BINARY_DIR}/${name}.xcc/tool)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${name}.xcc)
     add_custom_command(OUTPUT ${out}.o

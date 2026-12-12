@@ -17,7 +17,7 @@
 ;;;; after its deadline, so that less of the host's time is lost. ctil moves the
 ;;;; clock read of a WAIT-FOR up to the head of the body it is in when the forms
 ;;;; before it read no clock, wait for nothing and call no host function but
-;;;; those LOCK-FREE-HOSTS lists (tools/ctil/src/lower.c, "weak waits"): the
+;;;; those LOCK-FREE-HOSTS lists (tools/btil/src/lower.c, "weak waits"): the
 ;;;; wait and that work then overlap. Only the description's own forms are
 ;;;; moved over, never guest code.
 ;;;;

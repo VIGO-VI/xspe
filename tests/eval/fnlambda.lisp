@@ -1,5 +1,5 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
-;; %FN-LAMBDA (tools/ctil/src/eval.c): a Lisp function's (params . body), as isel's PURE-DEFINITION-P reads it;
+;; %FN-LAMBDA (tools/btil/src/eval.c): a Lisp function's (params . body), as isel's PURE-DEFINITION-P reads it;
 ;; NIL for a primitive, a macro, an unbound name or anything that is no function. ctil's own: no ECL oracle
 (defun fnl-add (a b) (+ a b))
 (defmacro fnl-twice (x) `(* 2 ,x))

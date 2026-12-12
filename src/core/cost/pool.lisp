@@ -1,7 +1,7 @@
 ;;;; pool.lisp - what a pool of threads costs on a CPU of a cost model: measured props, by model.
 ;;;; SPDX-License-Identifier: GPL-3.0-or-later
 ;;;;
-;;;; The pool of resolute/common/ctilpool.h (ctil's engines' workers, tools/ctil/src/pool.c; the
+;;;; The pool of resolute/common/ctilpool.h (ctil's engines' workers, tools/btil/src/pool.c; the
 ;;;; unix resolute's host_par_for) runs an independent loop's iterations on threads (docs/ctil.md,
 ;;;; "Independent loops"). What it costs is a fact of the machine, as a cost model's rows are, but
 ;;;; no ucas table has it, so it is measured here and kept beside the models: one entry for each

@@ -5,7 +5,7 @@ description: "Take a ctil failure to a minimal case, a fix in ctil and a test of
 
 # Fix ctil, not the description
 
-ctil (`tools/ctil/`, C99) reads, evaluates and lowers the description (`docs/ctil.md`). When ctil fails on Lisp
+ctil (`tools/ctil/`, with its C99 bootstrap in `tools/btil/src/`) reads, evaluates and lowers the description (`docs/ctil.md`). When ctil fails on Lisp
 that `docs/lisp.md` allows, the bug is in ctil. Do not flatten a macro, inline a function by hand, or change the
 description to get past it. The description must stay readable, and it must load in ECL the same way.
 
@@ -13,7 +13,7 @@ description to get past it. The description must stay readable, and it must load
 
 | Symptom | Step | File |
 | --- | --- | --- |
-| `ctil: <file>:<line>: ...` from `--read` | the reader | `tools/ctil/src/reader.c` |
+| `ctil: <file>:<line>: ...` from `--read` | the reader | `tools/btil/src/reader.c` |
 | an error from `--eval` (undefined function, wrong type, macro error) | the evaluator, the builtins or the prelude | `eval.c`, `builtin.c`, `tools/ctil/lisp/prelude.lisp` |
 | a refusal from `--emit` (`... at run time needs ...`) | the lower | `lower.c` |
 | the C does not compile, or has a warning | the lower, or a resolute | `lower.c`, `tools/ctil/resolute/` |

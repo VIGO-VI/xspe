@@ -290,7 +290,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     # library built by xcc, run by the kit, lower lower_cbc's files to the C
     # the ctil of the build's C compiler writes, byte for byte
     if(XSPE_MACHINE STREQUAL "cbc" AND TARGET ${XSPE_PREFIX})
-        file(GLOB cc_ctil_srcs ${PROJECT_SOURCE_DIR}/tools/ctil/src/*.c)
+        file(GLOB cc_ctil_srcs ${PROJECT_SOURCE_DIR}/tools/btil/src/*.c)
         list(SORT cc_ctil_srcs)
         set(cc_ctil_lib)
         foreach(f start.c stdio.c sys.c malloc.c string.c ctype.c stdlib.c strtod.c math.c)
@@ -302,8 +302,8 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
             COMMAND xcc --exe ${cc_ctil_exe} "-DCTIL_PRELUDE=\"${cc_lisp_dir}/prelude.lisp\""
                 "-DCTIL_CLSYMS=\"${cc_lisp_dir}/clsyms.lisp\"" ${cc_ctil_srcs} ${cc_ctil_lib}
             DEPENDS xcc ${cc_ctil_srcs} ${cc_ctil_lib}
-            WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/ctil/src
-            COMMENT "xcc: tools/ctil/src with the library, a program for the kit (stage 3)"
+            WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/btil/src
+            COMMENT "xcc: tools/btil/src with the library, a program for the kit (stage 3)"
             VERBATIM)
         list(APPEND cc_images ${cc_ctil_exe})
         add_test(NAME xcc_stage3
@@ -322,7 +322,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
     if(TARGET cbcaot AND TARGET ctil AND kit_c)
         get_target_property(cc_ctil_objs ctil_objs SOURCES)
         get_target_property(cc_ctil_engines ctil_engines3 SOURCES)
-        # the engines' include directories (tools/ctil/src and the resolutes' common headers) serve every file
+        # the engines' include directories (tools/btil/src and the resolutes' common headers) serve every file
         get_target_property(cc_ctil_incs ctil_engines3 INCLUDE_DIRECTORIES)
         set(cc_ctil_aot_srcs)
         foreach(f ${cc_ctil_objs} ${cc_ctil_engines} src/paths.c)
@@ -367,7 +367,7 @@ if(XSPE_BUILD_XCC AND TARGET xcc)
                 -P ${cc_t}/ctilkit.cmake)
         # ctil by xcc is slow yet (#967 item 4): ten times clang's on the ps1 kit, its search cache warm or not
         set_tests_properties(xcc_ctil_kit PROPERTIES TIMEOUT 14400)
-        # its workers end with it when it is killed (tools/ctil/src/worker.c), as clang's ctil's (core_workkill)
+        # its workers end with it when it is killed (tools/btil/src/worker.c), as clang's ctil's (core_workkill)
         if(UNIX)
             add_test(NAME xcc_ctil_workkill
                 COMMAND sh ${PROJECT_SOURCE_DIR}/tests/core/workkill.sh ${cc_ctil_aot} ${XSPE_CORE}

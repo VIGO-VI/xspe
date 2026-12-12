@@ -4833,7 +4833,7 @@ void CTIL_N(host_dev_map_to_guest)(uint32_t map, uint64_t off, uint32_t ea, uint
 }
 
 /* ---- independent loops' workers (unix.h) ---------------------------------------------------------
- * The pool of ctilpool.h (shared with ctil's own, tools/ctil/src/pool.c), of <PREFIX>_PAR_WORKERS
+ * The pool of ctilpool.h (shared with ctil's own, tools/btil/src/pool.c), of <PREFIX>_PAR_WORKERS
  * threads with the caller (default: the online CPUs, at most CTIL_PAR_WORKERS_MAX). */
 #include "ctilpool.h"
 

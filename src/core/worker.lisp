@@ -3,7 +3,7 @@
 ;;;;
 ;;;; ctil's evaluator keeps its state in globals with no locks, so a search
 ;;;; runs on more cores in copies of ctil, not in threads
-;;;; (tools/ctil/src/worker.c). WORKER-MAP forks the workers after the setup
+;;;; (tools/btil/src/worker.c). WORKER-MAP forks the workers after the setup
 ;;;; that the search needs. Each worker takes the next item that no worker
 ;;;; took yet, so a worker that ends a short item early takes the next one.
 ;;;; A worker prints the result of each item when the item ends, and sends

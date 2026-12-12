@@ -52,7 +52,7 @@ case('prove reads it', 'ps3', ['src/isel/prove.lisp'], h, b, True, ['rec_enc'], 
 # a file every test loads selects every heavy test
 case('core for all', 'ps3', ['src/core/package.lisp'], h, b, True, [])
 # ctil's sources reach every test through the ctil binary
-case('ctil', 'ps3', ['tools/ctil/src/lower.c'], h, b, True, [])
+case('ctil', 'ps3', ['tools/btil/src/lower.c'], h, b, True, [])
 # a command line that changed (an input added to every test) selects the test
 grown = dict(TREE, isel_prove=dict(TREE['isel_prove'], argv=['isel_prove', 'src/core/bc.lisp']))
 case('command changed', 'ps3', ['src/core/bc.lisp'], T(grown), b, True, ['rec_enc'], 'command line changed')

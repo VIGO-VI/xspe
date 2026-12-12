@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Every source but the one that says where the tree's Lisp files are (src/paths.c), compiled once: ctil is
+# ctil's C is btil's (tools/btil/src, the bootstrap in C99), until ctil in Lisp passes the tests: this
+# file builds it with ctil's Lisp files (lisp/), engines and resolutes, and the target ctil is its binary.
+set(btil_src ${PROJECT_SOURCE_DIR}/tools/btil/src)
+# Every source but the one that says where the tree's Lisp files are (paths.c), compiled once: ctil is
 # these and its paths, and ctil_moved the same ctil with the Lisp files somewhere else, as another tree's
 # ctil is (eval_digest, eval_runcache: a cache serves both)
 add_library(ctil_objs OBJECT
-    src/main.c
-    src/obj.c
-    src/names.c
-    src/ival.c
-    src/reader.c
-    src/print.c
-    src/eval.c
-    src/builtin.c
-    src/lower.c
-    src/engine.c
-    src/worker.c
-    src/pool.c
-    src/prof.c
-    src/digest.c
-    src/runcache.c)
+    ${btil_src}/main.c
+    ${btil_src}/obj.c
+    ${btil_src}/names.c
+    ${btil_src}/ival.c
+    ${btil_src}/reader.c
+    ${btil_src}/print.c
+    ${btil_src}/eval.c
+    ${btil_src}/builtin.c
+    ${btil_src}/lower.c
+    ${btil_src}/engine.c
+    ${btil_src}/worker.c
+    ${btil_src}/pool.c
+    ${btil_src}/prof.c
+    ${btil_src}/digest.c
+    ${btil_src}/runcache.c)
 target_compile_options(ctil_objs PRIVATE -Wall -Wextra -Wno-unused-parameter)
 # pool.c: the pool of the resolutes' common ctilpool.h, on POSIX threads (none on Windows: a C loop)
 target_include_directories(ctil_objs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/resolute/common)
@@ -28,7 +31,7 @@ endif()
 # ctil_program(name dir engines): the ctil that loads DIR's prelude.lisp and clsyms.lisp first, with the
 # engines of the object library ENGINES
 function(ctil_program name dir engines)
-    add_executable(${name} $<TARGET_OBJECTS:ctil_objs> $<TARGET_OBJECTS:${engines}> src/paths.c)
+    add_executable(${name} $<TARGET_OBJECTS:ctil_objs> $<TARGET_OBJECTS:${engines}> ${btil_src}/paths.c)
     target_compile_options(${name} PRIVATE -Wall -Wextra)
     target_compile_definitions(${name} PRIVATE CTIL_PRELUDE="${dir}/prelude.lisp" CTIL_CLSYMS="${dir}/clsyms.lisp")
     if(WIN32)
@@ -127,7 +130,7 @@ set(ctil_engine_lisp_plancore
     ${PROJECT_SOURCE_DIR}/src/core/cost/pool.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/package.lisp
     ${PROJECT_SOURCE_DIR}/src/isel/plancore.lisp)
-add_library(ctil_engines1 OBJECT src/engines0.c)
+add_library(ctil_engines1 OBJECT ${btil_src}/engines0.c)
 ctil_program(ctil1 ${CMAKE_CURRENT_SOURCE_DIR}/lisp ctil_engines1)
 set(ctil_engines_list "")
 set(ctil_engines_decl "")
@@ -155,7 +158,7 @@ function(ctil_stage n lowerer)
         list(APPEND sources ${c})
     endforeach()
     add_library(ctil_engines${n} OBJECT ${sources})
-    target_include_directories(ctil_engines${n} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
+    target_include_directories(ctil_engines${n} PRIVATE ${btil_src}
         ${CMAKE_CURRENT_SOURCE_DIR}/resolute/common)
 endfunction()
 ctil_stage(2 ctil1)
@@ -171,13 +174,13 @@ if(XSPE_TOOLS_CC STREQUAL "xcc")
     get_target_property(srcs ctil_objs SOURCES)
     get_target_property(engines ctil_engines3 SOURCES)
     set(ctil_c)
-    foreach(f ${srcs} ${engines} src/paths.c)
+    foreach(f ${srcs} ${engines} ${btil_src}/paths.c)
         if(f MATCHES "\\.c$")
             cmake_path(ABSOLUTE_PATH f BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
             list(APPEND ctil_c ${f})
         endif()
     endforeach()
-    set(ctil_incs ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/resolute/common)
+    set(ctil_incs ${btil_src} ${CMAKE_CURRENT_SOURCE_DIR}/resolute/common)
     # what the build's C compiler defines on a unix host, xcc does not: ctil's worker processes and run cache,
     # and on Linux the workers' end with ctil
     set(ctil_unix)
@@ -209,8 +212,9 @@ if(XSPE_ENABLE_TESTING)
                 ${CMAKE_CURRENT_BINARY_DIR}/engine-${engine}-3.c)
     endforeach()
 
-    # the value word's encoding (src/value.h, src/config.h): each range's ends and a stride both ways
+    # the value word's encoding (tools/btil/src/value.h, config.h): each range's ends and a stride both ways
     add_executable(ctil_value_test tests/value_test.c)
+    target_include_directories(ctil_value_test PRIVATE ${btil_src})
     add_test(NAME ctil_value COMMAND ctil_value_test)
 
     # a frame's hand-over to the display's thread (resolute/vulkan/handover.h): a put never waits for the display,

@@ -791,6 +791,14 @@ if(APPLE AND xspe_mtl_probe_ok)
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_gpu
             -P ${present_t}/mtlgpu.cmake)
     set_tests_properties(present_mtl_gpu PROPERTIES LABELS golden RUN_SERIAL TRUE)
+    add_test(NAME present_mtl_prog
+        COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_gpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
+            -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
+            "-DINPUT=${XSPE_CORE};${present_t}/mtlvfmt.lisp;${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${xspe_sx_air_in};${present_t}/mtlprog.lisp"
+            -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_prog.out
+            -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_prog
+            -P ${present_t}/mtlgpu.cmake)
+    set_tests_properties(present_mtl_prog PROPERTIES LABELS golden RUN_SERIAL TRUE)
     add_test(NAME present_mtl_cleargpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_cleargpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute

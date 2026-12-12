@@ -440,6 +440,11 @@
                             (sxb-as kind a) (sxb-as kind b))))
         (sx-note id 2))))
 
+;;; ---- the intrinsic float sinks ---------------------------------------------------------------
+;;; FABS, FMAX and FMIN are the AIR intrinsics [AIRSPEC], not the neutral binary
+;;; arithmetic. They keep this named path until the guest describes them and the
+;;; host tiles include the intrinsics.
+
 (defun sxb-fabs (kind a)
   "the AIR air.fabs.f32 of the float A at width KIND"
   (declare (type u8 kind) (type u32 a))

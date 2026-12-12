@@ -410,6 +410,11 @@
                              (isa.spirv::glsl-inst FMin) (sxb-as kind a) (sxb-as kind b))
            kind))
 
+;;; ---- the intrinsic float sinks ---------------------------------------------------------------
+;;; FABS, FMAX and FMIN are the GLSL and AIR intrinsics [GLSL450R17] [AIRSPEC],
+;;; not the neutral binary arithmetic. They keep this named path until the guest
+;;; describes them and the host tiles include the intrinsics.
+
 (defun sxb-fabs (kind a)
   "the GLSL.std.450 FAbs of the float A at width KIND"
   (declare (type u8 kind) (type u32 a))

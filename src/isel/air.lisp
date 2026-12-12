@@ -126,46 +126,30 @@
 ;;; The shift and negation facts are [LLVMIR]'s and [AIRSPEC]'s; the presenter
 ;;; masks the count as the hand-written sink did.
 
+(defparameter *air-verified-emit-ops*
+  '("add" "sub" "mul" "and" "or" "xor" "sdiv" "srem" "shl" "lshr" "ashr"
+    "icmp.eq" "icmp.ne" "icmp.slt" "icmp.sle" "icmp.sgt" "icmp.sge"
+    "icmp.ult" "icmp.ule" "icmp.ugt" "icmp.uge" "select"
+    "fadd" "fsub" "fmul" "fdiv" "fneg"
+    "fcmp.oeq" "fcmp.one" "fcmp.une" "fcmp.olt" "fcmp.ogt" "fcmp.ole" "fcmp.oge"
+    "sitofp" "uitofp" "fptosi" "fptoui" "trunc" "zext" "sext" "bitcast")
+  "the schema ops this emitter has proven: the rest are named gaps, not rows")
+
+(defun air-schema-emit-ops ()
+  "the emitter's value dispatch, generated from the AIR schema, filtered to the proven set"
+  (let ((out nil))
+    (dolist (o (isa.air::air-op-list) (nreverse out))
+      (let ((kind (isa.air::airo-kind o)))
+        (when (and (member kind '(:binop :unop :cast :icmp :fcmp :select))
+                   (member (isa.air::airo-name o) *air-verified-emit-ops* :test #'equal))
+          (push (list (isa.air::airo-name o) kind (isa.air::airo-code o)) out))))))
+
 (defparameter *air-emit-ops*
-  '(("add" :binop isa.air::+binop-add+) ("sub" :binop isa.air::+binop-sub+)
-    ("mul" :binop isa.air::+binop-mul+) ("and" :binop isa.air::+binop-and+)
-    ("or" :binop isa.air::+binop-or+) ("xor" :binop isa.air::+binop-xor+)
-    ("sdiv" :binop isa.air::+binop-sdiv+) ("srem" :binop isa.air::+binop-srem+)
-    ("shl" :binop isa.air::+binop-shl+) ("lshr" :binop isa.air::+binop-lshr+)
-    ("ashr" :binop isa.air::+binop-ashr+)
-    ("icmp.eq" :icmp isa.air::+icmp-eq+) ("icmp.ne" :icmp isa.air::+icmp-ne+)
-    ("icmp.slt" :icmp isa.air::+icmp-slt+) ("icmp.sle" :icmp isa.air::+icmp-sle+)
-    ("icmp.sgt" :icmp isa.air::+icmp-sgt+) ("icmp.sge" :icmp isa.air::+icmp-sge+)
-    ("icmp.ult" :icmp isa.air::+icmp-ult+) ("icmp.ule" :icmp isa.air::+icmp-ule+)
-    ("icmp.ugt" :icmp isa.air::+icmp-ugt+) ("icmp.uge" :icmp isa.air::+icmp-uge+)
-    ("select" :select nil)
-    ("neg" :neg nil)
-    ("not" :not nil)
-    ("fadd" :fop isa.air::+binop-add+) ("fsub" :fop isa.air::+binop-sub+)
-    ("fmul" :fop isa.air::+binop-mul+) ("fdiv" :fop isa.air::+binop-sdiv+)
-    ("fcmp.oeq" :fcmp isa.air::+fcmp-oeq+) ("fcmp.one" :fcmp isa.air::+fcmp-one+)
-    ("fcmp.une" :fcmp isa.air::+fcmp-une+) ("fcmp.olt" :fcmp isa.air::+fcmp-olt+)
-    ("fcmp.ogt" :fcmp isa.air::+fcmp-ogt+) ("fcmp.ole" :fcmp isa.air::+fcmp-ole+)
-    ("fcmp.oge" :fcmp isa.air::+fcmp-oge+)
-    ("air.fabs" :call isa.air::+ax-fabs-f32+)
-    ("air.sqrt" :call isa.air::+ax-sqrt-f32+)
-    ("air.rsqrt" :call isa.air::+ax-rsqrt-f32+)
-    ("air.exp2" :call isa.air::+ax-exp2-f32+)
-    ("air.log2" :call isa.air::+ax-log2-f32+)
-    ("air.sin" :call isa.air::+ax-sin-f32+)
-    ("air.cos" :call isa.air::+ax-cos-f32+)
-    ("air.pow" :call isa.air::+ax-pow-f32+)
-    ("air.fma" :call isa.air::+ax-fma-f32+)
-    ("air.fmin" :call isa.air::+ax-fmin-f32+)
-    ("air.fmax" :call isa.air::+ax-fmax-f32+)
-    ("sitofp" :cast isa.air::+cast-sitofp+)
-    ("uitofp" :cast isa.air::+cast-uitofp+)
-    ("fptosi" :cast isa.air::+cast-fptosi+)
-    ("fptoui" :cast isa.air::+cast-fptoui+)
-    ("trunc" :cast isa.air::+cast-trunc+)
-    ("zext" :cast isa.air::+cast-zext+)
-    ("sext" :cast isa.air::+cast-sext+)
-    ("bitcast" :cast isa.air::+cast-bitcast+))
+  (append
+   (air-schema-emit-ops)
+   isa.air::*air-intr-emit-ops*
+   '(("neg" :neg nil) ("not" :not nil)
+))
   "the AIR operations the builder can write: (name class opcode)")
 
 (defun air-emit-step (step state type)
@@ -173,7 +157,7 @@
    An integer argument is a constant leaf: it is materialised as the operand
    kind's constant, never passed as an id."
   (destructuring-bind (var op rkind okinds &rest args) step
-    (declare (ignore var rkind))
+    (declare (ignore var))
     (let ((e (assoc op *air-emit-ops* :test #'equal)))
       (unless e (error "no AIR emitter for ~S" op))
       (destructuring-bind (class opc) (cdr e)
@@ -186,7 +170,9 @@
                                   a))
                             args okinds)))
           (case class
-            (:binop `(isa.air::ais-binop ,state ,type ,opc ,@args))
+            (:binop (if (eq rkind :f32)
+                        `(isa.air::ais-fop ,state ,type ,opc ,@args)
+                        `(isa.air::ais-binop ,state ,type ,opc ,@args)))
             (:icmp `(isa.air::ais-icmp ,state ,type ,opc ,@args))
             (:select `(isa.air::ais-select ,state ,type ,@args))
             (:neg `(isa.air::ais-binop ,state ,type isa.air::+binop-sub+
@@ -203,9 +189,57 @@
                                             `(if (= ,type isa.air::+aty-v4i32+)
                                                  (isa.air::ais-const-v4i32 ,state #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF #xFFFFFFFF)
                                                  (isa.air::ais-const-i32 ,state -1)))))
+            (:unop (if (= opc isa.air::+unop-fneg+)
+                       `(isa.air::ais-fop ,state ,type isa.air::+binop-sub+
+                                          (if (= ,type isa.air::+aty-v4f32+)
+                                              (isa.air::ais-const-v4f32 ,state 0 0 0 0)
+                                              (isa.air::ais-const-f32 ,state 0))
+                                          ,(first args))
+                       `(isa.air::ais-unop ,state ,type ,opc ,(first args))))
             (:fop `(isa.air::ais-fop ,state ,type ,opc ,@args))
             (:fcmp `(isa.air::ais-fcmp ,state ,type ,opc ,@args))
             (:call `(isa.air::ais-call ,state ,opc ,type ,(length args) ,@args))
+            (:barrier `(isa.air::ais-barrier ,state ,(if (= opc isa.air::+ax-sg-barrier+) 1 0)
+                                             ,(first args) ,(second args)))
+            (:max `(isa.air::ais-select ,state ,type
+                                        (isa.air::ais-icmp ,state isa.air::+aty-v4i1+ ,opc ,(first args) ,(second args))
+                                        ,(second args) ,(first args)))
+            (:min `(isa.air::ais-select ,state ,type
+                                        (isa.air::ais-icmp ,state isa.air::+aty-v4i1+ ,opc ,(second args) ,(first args))
+                                        ,(first args) ,(second args)))
+            (:abs-s `(isa.air::ais-select ,state ,type
+                                          (isa.air::ais-icmp ,state isa.air::+aty-v4i1+ isa.air::+icmp-slt+ ,(first args)
+                                                             (isa.air::ais-const-v4i32 ,state 0 0 0 0))
+                                          (isa.air::ais-binop ,state ,type isa.air::+binop-sub+
+                                                              (isa.air::ais-const-v4i32 ,state 0 0 0 0) ,(first args))
+                                          ,(first args)))
+            (:isnan `(isa.air::ais-fcmp ,state ,type isa.air::+fcmp-uno+ ,(first args) ,(first args)))
+            (:isinf `(isa.air::ais-binop ,state ,type isa.air::+binop-or+
+                                         (isa.air::ais-fcmp ,state ,type isa.air::+fcmp-oeq+ ,(first args)
+                                                            (isa.air::ais-const-v4f32 ,state #x7f800000 #x7f800000 #x7f800000 #x7f800000))
+                                         (isa.air::ais-fcmp ,state ,type isa.air::+fcmp-oeq+ ,(first args)
+                                                            (isa.air::ais-const-v4f32 ,state #xff800000 #xff800000 #xff800000 #xff800000))))
+            (:fract `(isa.air::ais-fop ,state ,type isa.air::+binop-sub+ ,(first args)
+                                       (isa.air::ais-call ,state isa.air::+ax-floor-f32+ ,type 1 ,(first args))))
+            (:saturate `(isa.air::ais-call ,state isa.air::+ax-fmin-f32+ ,type 2
+                                           (isa.air::ais-call ,state isa.air::+ax-fmax-f32+ ,type 2 ,(first args)
+                                                              (isa.air::ais-const-v4f32 ,state 0 0 0 0))
+                                           (isa.air::ais-const-v4f32 ,state #x3f800000 #x3f800000 #x3f800000 #x3f800000)))
+            (:fclamp `(isa.air::ais-call ,state isa.air::+ax-fmin-f32+ ,type 2
+                                         (isa.air::ais-call ,state isa.air::+ax-fmax-f32+ ,type 2 ,(first args) ,(second args))
+                                         ,(third args)))
+            (:mulhi-s `(isa.air::ais-cast ,state ,type isa.air::+cast-trunc+
+                                          (isa.air::ais-binop ,state isa.air::+aty-i64+ isa.air::+binop-lshr+
+                                                              (isa.air::ais-binop ,state isa.air::+aty-i64+ isa.air::+binop-mul+
+                                                                                  (isa.air::ais-cast ,state isa.air::+aty-i64+ isa.air::+cast-sext+ ,(first args))
+                                                                                  (isa.air::ais-cast ,state isa.air::+aty-i64+ isa.air::+cast-sext+ ,(second args)))
+                                                              (isa.air::ais-const-i64 ,state 32))))
+            (:mulhi-u `(isa.air::ais-cast ,state ,type isa.air::+cast-trunc+
+                                          (isa.air::ais-binop ,state isa.air::+aty-i64+ isa.air::+binop-lshr+
+                                                              (isa.air::ais-binop ,state isa.air::+aty-i64+ isa.air::+binop-mul+
+                                                                                  (isa.air::ais-cast ,state isa.air::+aty-i64+ isa.air::+cast-zext+ ,(first args))
+                                                                                  (isa.air::ais-cast ,state isa.air::+aty-i64+ isa.air::+cast-zext+ ,(second args)))
+                                                              (isa.air::ais-const-i64 ,state 32))))
             (:cast `(isa.air::ais-cast ,state ,type ,opc ,(first args)))
             (t (error "no AIR encoder class ~S" class))))))))
 

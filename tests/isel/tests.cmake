@@ -961,4 +961,26 @@ if(XSPE_ISEL_AIR)
         ${PROJECT_SOURCE_DIR}/src/isel/spuair.lisp
         ${PROJECT_SOURCE_DIR}/src/isel/spuairemit.lisp
         ${CMAKE_CURRENT_LIST_DIR}/spuair_emit.lisp)
+    # RSX -> AIR: the generated emitter writes covered RSX plans into a module the builder finishes
+    xspe_eval_test(isel_rsxair_emit ${XSPE_CORE} ${XSPE_RSX} ${XSPE_SPIRV} ${XSPE_AIR} ${XSPE_ISEL_CORE}
+        ${XSPE_ISEL_SPV} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-rsx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxspv.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/rsxairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/rsxair_emit.lisp)
+    # GCN -> AIR: the generated emitter writes covered GCN plans into a module the builder finishes
+    xspe_eval_test(isel_gcnair_emit ${XSPE_CORE} ${XSPE_GCN} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-gcn.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/gcnairplan.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/gcnair_emit.lisp)
+    # USSE -> AIR: the generated emitter writes covered USSE plans into a module the builder finishes
+    xspe_eval_test(isel_usseair_emit ${XSPE_CORE} ${XSPE_USSE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/host-gpu.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-usse.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/usseair.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/usseairemit.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/usseair_emit.lisp)
 endif()

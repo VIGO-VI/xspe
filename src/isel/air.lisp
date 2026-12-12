@@ -134,6 +134,7 @@
     ("icmp.ugt" :icmp isa.air::+icmp-ugt+) ("icmp.uge" :icmp isa.air::+icmp-uge+)
     ("select" :select nil)
     ("neg" :neg nil)
+    ("not" :not nil)
     ("fadd" :fop isa.air::+binop-add+) ("fsub" :fop isa.air::+binop-sub+)
     ("fmul" :fop isa.air::+binop-mul+) ("fdiv" :fop isa.air::+binop-sdiv+)
     ("fcmp.oeq" :fcmp isa.air::+fcmp-oeq+) ("fcmp.one" :fcmp isa.air::+fcmp-one+)
@@ -165,6 +166,11 @@
             (:select `(isa.air::ais-select ,state ,type ,@args))
             (:neg `(isa.air::ais-binop ,state ,type isa.air::+binop-sub+
                                        (isa.air::ais-const-i32 ,state 0) ,@args))
+            ;; a not is an xor with all ones (int) or with 1 (bool): the host's own xor binop
+            (:not `(isa.air::ais-binop ,state ,type isa.air::+binop-xor+ ,@args
+                                       ,(if (eq (first okinds) :bool)
+                                            `(isa.air::ais-const-i1 ,state 1)
+                                            `(isa.air::ais-const-i32 ,state -1))))
             (:fop `(isa.air::ais-fop ,state isa.air::+aty-f32+ ,opc ,@args))
             (:fcmp `(isa.air::ais-fcmp ,state isa.air::+aty-i1+ ,opc ,@args))
             (t (error "no AIR encoder class ~S" class))))))))

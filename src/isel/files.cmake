@@ -203,6 +203,12 @@ foreach(host ${XSPE_GPU_ISAS} ${XSPE_HOST})
     string(TOUPPER ${h} name)
     list(APPEND XSPE_LISP ${XSPE_ISEL_${name}})
 endforeach()
+# the presenter's SX guest and its pair onto the build's GPU host (src/present/sxspv.lisp, sxair.lisp)
+if(XSPE_GPU STREQUAL "vk")
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest-sx.lisp
+                          ${CMAKE_CURRENT_LIST_DIR}/sxspv.lisp
+                          ${CMAKE_CURRENT_LIST_DIR}/sxspvemit.lisp)
+endif()
 if("spirv" IN_LIST XSPE_GPU_ISAS AND "dxil" IN_LIST XSPE_GPU_ISAS AND XSPE_ISEL_SPVDXIL)
     list(APPEND XSPE_LISP ${XSPE_ISEL_SPVDXIL})
 endif()

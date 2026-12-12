@@ -1,0 +1,80 @@
+;;;; sxspv.lisp - the SX guest onto SPIR-V: the plans, then the generated emitter.
+;;;; SPDX-License-Identifier: GPL-3.0-or-later
+;;;;
+;;;; The guest is guest-sx.lisp. At build time each neutral operator's body is
+;;;; covered with the SPIR-V host tiles (spv.lisp), and the plan becomes a case
+;;;; of SXSPV-EMIT, the function the presenter calls at run time. No operation
+;;;; is written by hand: the cover chooses the SPIR-V operation.
+;;;;
+;;;; The presenter loads before src/isel (src/files.cmake), so it calls
+;;;; SXSPV-EMIT by name; the function is defined here, after it.
+
+(in-package :isel)
+
+(defparameter *sx-spv-fenv* '(:denorm :preserve :nan :preserve))
+
+(defun sx-spv-tiles (kind)
+  "the SPIR-V host tiles of SX kind KIND, or nil for a kind they do not describe.
+   A tile is kept only when every operand is of that kind: an integer form must
+   not reach a logical tile, nor a bool form an integer one."
+  (let ((want (case kind (0 :u32) (2 :bool) (3 :f32))))
+    (and want
+         (remove-if-not
+          (lambda (tile)
+            (let ((ok (getf tile :okinds)))
+              (and ok (every (lambda (k) (eq k want)) ok))))
+          (case kind
+            ((0 2) (spv-scalar-int-tiles))
+            (3 (spv-scalar-float-tiles *sx-spv-fenv*)))))))
+
+(defun sx-spv-params (op)
+  "the leaves of the body of OP"
+  (if (member op '(:not :neg :fneg :fabs :floor)) '(a) '(a b)))
+
+(defun sx-spv-plan (op kind)
+  "the covered plan of neutral OP at SX kind KIND, or nil"
+  (let ((body (sx-guest-body op kind))
+        (tiles (sx-spv-tiles kind)))
+    (and body tiles
+         (with-isel-host ((list :tiles (lambda () tiles) :leaf-p #'sx-leaf-p
+                                :cost #'spv-tile-cost :emitter #'spv-emit-step))
+           (multiple-value-bind (cost plan)
+               (cover (explicit-conditions body) (sx-result-rkind op kind)
+                      (sx-spv-params op) (make-hash-table :test 'equal))
+             (and cost plan))))))
+
+(defun sx-spv-step-form (step type-var module-var)
+  "the form of one SSA step, its result type from the step's kind"
+  (destructuring-bind (var op rkind okinds &rest args) step
+    (declare (ignore okinds))
+    (list var `(isa.spirv:spv-op ,module-var
+                 ,(intern (string-upcase op) :isa.spirv)
+                 ,(if (eq rkind :bool) 'isa.spirv::bool type-var)
+                 :new ,@args))))
+
+(defun sx-spv-plan-form (plan)
+  "the body of the generated emitter for PLAN"
+  (let ((steps (sx-plan-ssa plan)))
+    `(let* (,@(mapcar (lambda (s) (sx-spv-step-form s 'type 'module)) steps))
+       ,(first (car (last steps))))))
+
+(defparameter *sx-spv-ops*
+  '(:add :sub :mul :and :or :xor :not :neg :lt :le :gt :ge :eq :ne))
+
+(defparameter *sx-spv-kinds* '(0 2))
+
+(defun sx-spv-plans ()
+  "((op kind plan) ...) for every operator and kind the cover reaches"
+  (let ((out nil))
+    (dolist (op *sx-spv-ops* (nreverse out))
+      (dolist (kind *sx-spv-kinds*)
+        (let ((plan (sx-spv-plan op kind)))
+          (when plan (push (list op kind plan) out)))))))
+
+(defun print-sxspv-plans ()
+  "the covered operations, one a line, then the count"
+  (let ((ps (sx-spv-plans)) (*print-pretty* nil))
+    (dolist (p ps)
+      (format t "~(~A~) [~D] => ~S~%" (first p) (second p) (third p)))
+    (format t "sxspv: ~D of ~D operations covered~%"
+            (length ps) (* (length *sx-spv-ops*) (length *sx-spv-kinds*)))))

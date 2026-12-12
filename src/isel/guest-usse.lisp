@@ -232,6 +232,11 @@
             (list (list :leaf (second plan)))
             (progn (emit plan) (nreverse out))))))
 
+  (defun usse-word-bindings (insn)
+    "the fields of INSN from the word (INSN), and the scratch invocation (CPU), as its body names them"
+    (append (list (list 'isa.usse::cpu 'cpu) (list 'isa.usse::insn 'insn))
+            (mapcar (lambda (f) (list (first f) `(ldb (byte ,(third f) ,(second f)) insn))) (insn-fields insn))))
+
   (defun usse-plan-choices (plan &optional planned)
     "the number of PLAN's static choices' outcomes (PLANNED: those with a plan); PLAN shares its steps, so
      each step is counted once (a table for each of PLANNED's values)"

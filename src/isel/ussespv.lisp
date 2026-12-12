@@ -183,8 +183,7 @@
 
   (defun ussespv-word-bindings (insn)
     "the fields of INSN from the word (INSN), and the scratch invocation (CPU), as its body names them"
-    (append (list (list 'isa.usse::cpu 'cpu) (list 'isa.usse::insn 'insn))
-            (mapcar (lambda (f) (list (first f) `(ldb (byte ,(third f) ,(second f)) insn))) (insn-fields insn)))))
+    (usse-word-bindings insn)))
 
 ;; (USSESPV-PLAN sh cpu index insn s0 s1 s2): the id of the result of instruction INDEX (its decoder's number,
 ;; the word INSN, its operands decoded in CPU) on the source ids (s0 s1 s2: the slots 1 2 3, v4f32 for a float

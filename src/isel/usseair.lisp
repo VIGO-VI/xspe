@@ -74,7 +74,7 @@
                             (if (and x (second x))
                                 (destructuring-bind (i cost plan params sources) x
                                   (declare (ignore i))
-                                  (list (insn-name insn) (usse-lane-kind insn) cost (usse-plan-ssa plan)
+                                  (list (insn-name insn) (usse-lane-kind insn) cost (plan-ssa-kinds plan)
                                         (mapcar #'cons params sources) plan))
                                 (progn (push (insn-name insn) *usseair-uncovered*)
                                        (list (insn-name insn) (usse-lane-kind insn) nil nil nil nil)))))

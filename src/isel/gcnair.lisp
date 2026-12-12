@@ -71,7 +71,7 @@
                         (progn
                           (push (list (isa.gcn:gcns-name sem) r) proofs)
                           (push (list (isa.gcn:gcns-name sem) kind (second x)
-                                      (sublis back (plan-ssa (third x))) plan)
+                                      (sublis back (plan-ssa-kinds (third x))) plan)
                                 out))
                         (push (list (isa.gcn:gcns-name sem) kind nil nil nil) out))))))))))))
 

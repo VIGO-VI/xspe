@@ -1162,7 +1162,6 @@ DEF(p_defpackage)
 		if (s == ABSENT || st == 3) {
 			L ns = make_symbol(sn);
 			SYM_FLAGS(ns) &= ~SF_UNINTERNED;
-			SYM_NAME(ns) = ctil_strdup(sn, strlen(sn));
 			SYM_HOME(ns) = p;
 			pkg_import(p, ns);
 		}
@@ -1852,8 +1851,8 @@ DEF(p_make_hash_table)
 {
 	/* (%make-hash-table test-symbol) */
 	L t = A0;
-	const char *n = SYMBOLP(t) ? SYM_NAME(t) : "EQL";
-	int test = !strcmp(n, "EQ") ? 0 : !strcmp(n, "EQUAL") ? 2 : !strcmp(n, "EQUALP") ? 3 : 1;
+	nview nv = SYMBOLP(t) ? SYM_NV(t) : NV(EQL);
+	int test = NV_EQ(nv, NV(EQ)) ? 0 : NV_EQ(nv, NV(EQUAL)) ? 2 : NV_EQ(nv, NV(EQUALP)) ? 3 : 1;
 	return mk_hash(test);
 }
 
@@ -2364,9 +2363,9 @@ DEF(p_file_position)
 	if (CDR(args) != NIL) {
 		L pos = A1;
 		int r;
-		if (SYMBOLP(pos) && !strcmp(SYM_NAME(pos), ":START"))
+		if (SYMBOLP(pos) && NV_EQ(SYM_NV(pos), NV(k_START)))
 			r = fseek(f, 0, SEEK_SET);
-		else if (SYMBOLP(pos) && !strcmp(SYM_NAME(pos), ":END"))
+		else if (SYMBOLP(pos) && NV_EQ(SYM_NV(pos), NV(k_END)))
 			r = fseek(f, 0, SEEK_END);
 		else
 			r = fseek(f, (long)iv_to_i64(int_arg(pos, form)), SEEK_SET);

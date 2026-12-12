@@ -969,6 +969,8 @@ xspe_lower_test(wideabs ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/wideabs.l
 # ASH of negative values by run-time counts; one whose result needs more
 # than 128 bits must still trap
 xspe_lower_test(ashneg ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashneg.lisp)
+xspe_lower_test(localarr ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/localarr.lisp)
+xspe_lower_test(text ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/text.lisp)
 xspe_lower_run(lower_ashovf ashovf ${XSPE_CORE} ${CMAKE_CURRENT_SOURCE_DIR}/lower/ashovf.lisp)
 set_tests_properties(lower_ashovf PROPERTIES PASS_REGULAR_EXPRESSION "integer overflow")
 # a signed 64-bit quotient that needs 65 bits (-2^63 / -1, the JVM's ldiv) wraps, it does not trap

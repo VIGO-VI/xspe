@@ -192,7 +192,7 @@ static void box_init(int k, const char *what, const char *macro, uint32_t max)
 static void objs_init(void)
 {
 	box_init(K_SYM, "symbol", "CTIL_MAX_SYMBOLS", CTIL_MAX_SYMBOLS);
-	FIELDS(K_SYM, g_objs.sym.name);
+	FIELDS(K_SYM, g_objs.sym.nv);
 	FIELDS(K_SYM, g_objs.sym.value);
 	FIELDS(K_SYM, g_objs.sym.fn);
 	FIELDS(K_SYM, g_objs.sym.plist);
@@ -488,10 +488,6 @@ static void finalize(L o)
 	case K_STREAM:
 		free(STREAM_BUF(o));
 		break;
-	case K_SYM:
-		if (SYM_FLAGS(o) & SF_UNINTERNED)
-			free((char *)SYM_NAME(o));
-		break;
 	default:
 		break;
 	}
@@ -646,7 +642,7 @@ L obj_new(int kind)
 	o = H_MAKE(kind, i);
 	switch (kind) {
 	case K_SYM:
-		SYM_NAME(o) = NULL;
+		SYM_NV(o) = NV_NONE;
 		SYM_VALUE(o) = SYM_FN(o) = SYM_PLIST(o) = ABSENT;
 		SYM_FLAGS(o) = SYM_ID(o) = 0;
 		SYM_HOME(o) = NULL;
@@ -907,9 +903,9 @@ int pv_parse_type(L spec)
 {
 	L n;
 	if (SYMBOLP(spec) && spec != NIL) {
-		if (!strcmp(SYM_NAME(spec), "SINGLE-FLOAT"))
+		if (NV_EQ(SYM_NV(spec), NV(SINGLE_FLOAT)))
 			return PV_SINGLE;
-		if (!strcmp(SYM_NAME(spec), "DOUBLE-FLOAT"))
+		if (NV_EQ(SYM_NV(spec), NV(DOUBLE_FLOAT)))
 			return PV_DOUBLE;
 		return 0;
 	}
@@ -918,9 +914,9 @@ int pv_parse_type(L spec)
 	n = CAR(CDR(spec));
 	if (!IMMP(n) || ctil_imm_decode(n) < 1 || ctil_imm_decode(n) > 64)
 		return 0;
-	if (!strcmp(SYM_NAME(CAR(spec)), "UNSIGNED-BYTE"))
+	if (NV_EQ(SYM_NV(CAR(spec)), NV(UNSIGNED_BYTE)))
 		return (int)ctil_imm_decode(n);
-	if (!strcmp(SYM_NAME(CAR(spec)), "SIGNED-BYTE"))
+	if (NV_EQ(SYM_NV(CAR(spec)), NV(SIGNED_BYTE)))
 		return -(int)ctil_imm_decode(n);
 	return 0;
 }
@@ -1044,19 +1040,10 @@ void arr_set(L v, size_t i, L x, L form)
 
 static unsigned sym_count; /* every symbol, interned or not: stable ids */
 
-static unsigned hash_name(const char *s, size_t n)
-{
-	unsigned h = 2166136261u;
-	size_t i;
-	for (i = 0; i < n; i++)
-		h = (h ^ (unsigned char)s[i]) * 16777619u;
-	return h;
-}
-
-static L new_symbol(const char *name)
+static L new_symbol(nview name)
 {
 	L s = new_obj(K_SYM);
-	SYM_NAME(s) = name;
+	SYM_NV(s) = name;
 	SYM_VALUE(s) = ABSENT;
 	SYM_FN(s) = ABSENT;
 	SYM_PLIST(s) = NIL;
@@ -1074,7 +1061,8 @@ static int cl_sealed;
 pkg *pkg_make(const char *name)
 {
 	pkg *p = calloc(1, sizeof *p);
-	p->name = ctil_strdup(name, strlen(name));
+	p->nv = np_intern(name, strlen(name));
+	p->name = np_str(p->nv);
 	p->nicknames = NIL;
 	p->obj = new_obj(K_PKG);
 	PKG_P(p->obj) = p;
@@ -1086,9 +1074,11 @@ pkg *pkg_make(const char *name)
 pkg *pkg_find(const char *name)
 {
 	pkg *p;
+	nview v = NV_NONE;
+	np_find(name, strlen(name), &v);
 	for (p = packages; p; p = p->next) {
 		L n;
-		if (!strcmp(p->name, name))
+		if (v.pos && NV_EQ(p->nv, v))
 			return p;
 		for (n = p->nicknames; n != ABSENT && CONSP(n); n = CDR(n))
 			if (!strcmp(STR_P(CAR(n)), name))
@@ -1097,24 +1087,22 @@ pkg *pkg_find(const char *name)
 	return NULL;
 }
 
-static L tab_get(pkg *p, const char *name, size_t n)
+/* the symbol of P named V: a name the pool does not have names no symbol */
+static L tab_get(pkg *p, nview v)
 {
 	size_t mask, i;
-	if (!p->cap)
+	if (!p->cap || !v.pos)
 		return ABSENT;
 	mask = p->cap - 1;
-	for (i = hash_name(name, n) & mask; p->tab[i] != ABSENT; i = (i + 1) & mask) {
-		L s = p->tab[i];
-		if (strlen(SYM_NAME(s)) == n && memcmp(SYM_NAME(s), name, n) == 0)
-			return s;
-	}
+	for (i = np_hash(v.pos) & mask; p->tab[i] != ABSENT; i = (i + 1) & mask)
+		if (NV_EQ(SYM_NV(p->tab[i]), v))
+			return p->tab[i];
 	return ABSENT;
 }
 
 static void tab_put(pkg *p, L sym)
 {
 	size_t mask, i;
-	const char *nm = SYM_NAME(sym);
 	if ((p->count + 1) * 2 > p->cap) {
 		L *old = p->tab;
 		size_t oc = p->cap, j;
@@ -1127,7 +1115,7 @@ static void tab_put(pkg *p, L sym)
 		free(old);
 	}
 	mask = p->cap - 1;
-	for (i = hash_name(nm, strlen(nm)) & mask; p->tab[i] != ABSENT; i = (i + 1) & mask)
+	for (i = np_hash(SYM_NV(sym).pos) & mask; p->tab[i] != ABSENT; i = (i + 1) & mask)
 		if (p->tab[i] == sym)
 			return;
 	p->tab[i] = sym;
@@ -1136,8 +1124,11 @@ static void tab_put(pkg *p, L sym)
 
 L pkg_find_symbol(pkg *p, const char *name, size_t n, int *status)
 {
-	L s = tab_get(p, name, n);
+	nview v = NV_NONE;
+	L s;
 	int i;
+	np_find(name, n, &v);
+	s = tab_get(p, v);
 	if (s != ABSENT) {
 		*status = (SYM_FLAGS(s) & SF_EXTERNAL) && SYM_HOME(s) == p ? 2 : 1;
 		if ((SYM_FLAGS(s) & SF_EXTERNAL) && SYM_HOME(s) != p)
@@ -1145,7 +1136,7 @@ L pkg_find_symbol(pkg *p, const char *name, size_t n, int *status)
 		return s;
 	}
 	for (i = 0; i < p->nuse; i++) {
-		s = tab_get(p->use[i], name, n);
+		s = tab_get(p->use[i], v);
 		if (s != ABSENT && (SYM_FLAGS(s) & SF_EXTERNAL)) {
 			*status = 3;
 			return s;
@@ -1170,7 +1161,7 @@ L pkg_intern(pkg *p, const char *name, size_t n)
 		free(buf);
 		return r;
 	}
-	s = new_symbol(ctil_strdup(name, n));
+	s = new_symbol(np_intern(name, n));
 	SYM_HOME(s) = p;
 	tab_put(p, s);
 	if (p == pkg_kw) {
@@ -1309,11 +1300,7 @@ static L symtab_mark_all(void)
 
 L make_symbol(const char *name)
 {
-	size_t n = strlen(name);
-	char *copy = malloc(n + 1);
-	L s;
-	memcpy(copy, name, n + 1);
-	s = new_symbol(copy);
+	L s = new_symbol(np_intern(name, strlen(name)));
 	SYM_FLAGS(s) |= SF_UNINTERNED;
 	SYM_PLIST(s) = NIL;
 	return s;
@@ -1462,6 +1449,7 @@ void ctil_error(L form, const char *fmt, ...)
 void lisp_init_symbols(void);
 void lisp_init_symbols(void)
 {
+	nm_init();
 	pkg_cl = pkg_make("COMMON-LISP");
 	pkg_kw = pkg_make("KEYWORD");
 	if (intern("NIL") != NIL) {

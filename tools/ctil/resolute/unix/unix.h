@@ -15,13 +15,15 @@
 #include "../hid/hid.h"
 #include "../common/hostframe.h"   /* host-frame-on, host-frame-wait: the frame's deadline wait (docs/hostisa.md) */
 
-/* console (src/core/console.lisp) */
-void CTIL_N(host_write_string)(const char *s);
-void CTIL_N(host_write_dec)(int64_t x);
-void CTIL_N(host_write_udec)(uint64_t x);
-void CTIL_N(host_write_hex)(uint64_t x, uint8_t digits);
-void CTIL_N(host_newline)(void);
-void CTIL_N(host_fresh_line)(void);
+/* console (src/core/console.lisp): cold, each write a sad path, so that the C compiler moves the code that
+ * leads to one out of the hot paths. A run of output forms is one host_write_buf (docs/ctil.md, "Text") */
+CTIL_COLD void CTIL_N(host_write_buf)(const char *s, uint32_t n);
+CTIL_COLD void CTIL_N(host_write_string)(const char *s);
+CTIL_COLD void CTIL_N(host_write_dec)(int64_t x);
+CTIL_COLD void CTIL_N(host_write_udec)(uint64_t x);
+CTIL_COLD void CTIL_N(host_write_hex)(uint64_t x, uint8_t digits);
+CTIL_COLD void CTIL_N(host_newline)(void);
+CTIL_COLD void CTIL_N(host_fresh_line)(void);
 
 /* the guest timebase (src/isa/ppc/branch.lisp): monotonic, at the
  * frequency of the build's PPC model (the Cell's 79.8 MHz) */

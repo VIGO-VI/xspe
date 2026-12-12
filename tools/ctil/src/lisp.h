@@ -14,6 +14,7 @@
 #include <stdio.h>
 
 #include "config.h"
+#include "names.h"
 
 /* ---- fixed-width (512-bit) two's complement integers (portable C99) ---- */
 
@@ -94,7 +95,7 @@ typedef struct pkg pkg;
 #define SF_FBOUND 8u
 #define SF_MACRO 16u   /* fn is a macro function */
 #define SF_SPECOP 32u  /* special operator handled by eval */
-#define SF_UNINTERNED 64u /* name is malloc'd, freed with the symbol */
+#define SF_UNINTERNED 64u /* made by MAKE-SYMBOL or GENSYM: in no package */
 #define SF_EXTERNAL 128u  /* external in its home package */
 #define SF_NATIVE 256u    /* the evaluator calls a C version of the Lisp function it names (%NATIVE-EVAL) */
 
@@ -109,7 +110,7 @@ struct ctil_objs {
 		unsigned line[CTIL_MAX_CONS];
 	} cons;
 	struct {
-		const char *name[CTIL_MAX_SYMBOLS];
+		nview nv[CTIL_MAX_SYMBOLS];   /* the name: a view into the pool of names (names.h) */
 		L value[CTIL_MAX_SYMBOLS], fn[CTIL_MAX_SYMBOLS], plist[CTIL_MAX_SYMBOLS];
 		unsigned flags[CTIL_MAX_SYMBOLS];
 		unsigned id[CTIL_MAX_SYMBOLS]; /* stable order for emission */
@@ -234,7 +235,8 @@ static inline unsigned *obj_line_p(L o)
 #define OBJ_LINE(o) (*obj_line_p(o))
 #define CAR(x) (g_objs.cons.car[H_IDX(x)])
 #define CDR(x) (g_objs.cons.cdr[H_IDX(x)])
-#define SYM_NAME(o) (g_objs.sym.name[H_IDX(o)])
+#define SYM_NV(o) (g_objs.sym.nv[H_IDX(o)])
+#define SYM_NAME(o) np_str(SYM_NV(o))
 #define SYM_VALUE(o) (g_objs.sym.value[H_IDX(o)])
 #define SYM_FN(o) (g_objs.sym.fn[H_IDX(o)])
 #define SYM_PLIST(o) (g_objs.sym.plist[H_IDX(o)])
@@ -408,7 +410,8 @@ L intern_n(const char *name, size_t n);
 
 struct pkg {
 	L obj;        /* the K_PKG object */
-	char *name;
+	nview nv;     /* the name, in the pool of names */
+	const char *name; /* np_str(nv) */
 	L nicknames;  /* list of strings */
 	L *tab;       /* present symbols, by name */
 	size_t cap, count;

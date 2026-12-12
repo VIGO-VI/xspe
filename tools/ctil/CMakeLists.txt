@@ -5,6 +5,7 @@
 add_library(ctil_objs OBJECT
     src/main.c
     src/obj.c
+    src/names.c
     src/ival.c
     src/reader.c
     src/print.c

@@ -910,7 +910,7 @@ static L bind_ll(L ll, L args, L env, L fenv, int macro, L whole, L form)
 
 /* ---- apply ---------------------------------------------------------------- */
 
-static int eval_sym_is(L s, const char *name) { return SYMBOLP(s) && !strcmp(SYM_NAME(s), name); }
+static int eval_sym_is(L s, nview name) { return SYMBOLP(s) && NV_EQ(SYM_NV(s), name); }
 
 static L eval_expand_type(L spec)
 {
@@ -936,14 +936,14 @@ static int int_range_ok(L val, L lo, L hi)
 	if (!INTP(val))
 		return 0;
 	v = INT_IV(val);
-	if (!eval_sym_is(lo, "*")) {
+	if (!eval_sym_is(lo, NV(star))) {
 		if (CONSP(lo)) {
 			if (!INTP(CAR(lo)) || iv_cmp(v, INT_IV(CAR(lo))) <= 0)
 				return 0;
 		} else if (!INTP(lo) || iv_cmp(v, INT_IV(lo)) < 0)
 			return 0;
 	}
-	if (!eval_sym_is(hi, "*")) {
+	if (!eval_sym_is(hi, NV(star))) {
 		if (CONSP(hi)) {
 			if (!INTP(CAR(hi)) || iv_cmp(v, INT_IV(CAR(hi))) >= 0)
 				return 0;
@@ -956,7 +956,7 @@ static int int_range_ok(L val, L lo, L hi)
 static int val_has_type(L val, L spec, L form)
 {
 	L head, args;
-	const char *n;
+	nview nv = NV_NONE;
 	if (spec == T)
 		return 1;
 	if (spec == NIL)
@@ -970,40 +970,40 @@ static int val_has_type(L val, L spec, L form)
 	args = CONSP(spec) ? CDR(spec) : NIL;
 	if (!SYMBOLP(head))
 		ctil_error(form, "unknown type %s", print_to_string(spec, 1));
-	n = SYM_NAME(head);
-	if (!strcmp(n, "NULL"))
+	nv = SYM_NV(head);
+	if (NV_EQ(nv, NV(NULL)))
 		return val == NIL;
-	if (!strcmp(n, "SYMBOL"))
+	if (NV_EQ(nv, NV(SYMBOL)))
 		return SYMBOLP(val);
-	if (!strcmp(n, "KEYWORD"))
+	if (NV_EQ(nv, NV(KEYWORD)))
 		return is_keyword(val);
-	if (!strcmp(n, "BOOLEAN"))
+	if (NV_EQ(nv, NV(BOOLEAN)))
 		return val == T || val == NIL;
-	if (!strcmp(n, "LIST"))
+	if (NV_EQ(nv, NV(LIST)))
 		return LISTP(val);
-	if (!strcmp(n, "CONS"))
+	if (NV_EQ(nv, NV(CONS)))
 		return CONSP(val);
-	if (!strcmp(n, "ATOM"))
+	if (NV_EQ(nv, NV(ATOM)))
 		return !CONSP(val);
-	if (!strcmp(n, "NUMBER") || !strcmp(n, "REAL"))
+	if (NV_EQ(nv, NV(NUMBER)) || NV_EQ(nv, NV(REAL)))
 		return INTP(val) || KIND(val) == K_FLT;
-	if (!strcmp(n, "INTEGER")) {
+	if (NV_EQ(nv, NV(INTEGER))) {
 		L lo = CONSP(args) ? CAR(args) : S_STAR;
 		L hi = (CONSP(args) && CONSP(CDR(args))) ? CAR(CDR(args)) : S_STAR;
 		return int_range_ok(val, lo, hi);
 	}
-	if (!strcmp(n, "FIXNUM"))
+	if (NV_EQ(nv, NV(FIXNUM)))
 		return INTP(val) && iv_length(INT_IV(val)) <= 62;
-	if (!strcmp(n, "BIT"))
+	if (NV_EQ(nv, NV(BIT)))
 		return INTP(val) && !iv_negp(INT_IV(val)) && iv_length(INT_IV(val)) <= 1;
-	if (!strcmp(n, "UNSIGNED-BYTE")) {
+	if (NV_EQ(nv, NV(UNSIGNED_BYTE))) {
 		iv v;
 		if (!INTP(val))
 			return 0;
 		v = INT_IV(val);
 		if (iv_negp(v))
 			return 0;
-		if (CONSP(args) && !eval_sym_is(CAR(args), "*")) {
+		if (CONSP(args) && !eval_sym_is(CAR(args), NV(star))) {
 			L b = CAR(args);
 			int64_t bits;
 			if (!INTP(b) || !iv_fits_i64(INT_IV(b)))
@@ -1014,10 +1014,10 @@ static int val_has_type(L val, L spec, L form)
 		}
 		return 1;
 	}
-	if (!strcmp(n, "SIGNED-BYTE")) {
+	if (NV_EQ(nv, NV(SIGNED_BYTE))) {
 		if (!INTP(val))
 			return 0;
-		if (CONSP(args) && !eval_sym_is(CAR(args), "*")) {
+		if (CONSP(args) && !eval_sym_is(CAR(args), NV(star))) {
 			L b = CAR(args);
 			int64_t bits;
 			if (!INTP(b) || !iv_fits_i64(INT_IV(b)))
@@ -1028,7 +1028,7 @@ static int val_has_type(L val, L spec, L form)
 		}
 		return 1;
 	}
-	if (!strcmp(n, "MOD")) {
+	if (NV_EQ(nv, NV(MOD))) {
 		L m = car(args);
 		iv v;
 		if (!INTP(val) || !INTP(m))
@@ -1036,49 +1036,49 @@ static int val_has_type(L val, L spec, L form)
 		v = INT_IV(val);
 		return !iv_negp(v) && iv_cmp(v, INT_IV(m)) < 0;
 	}
-	if (!strcmp(n, "FLOAT"))
+	if (NV_EQ(nv, NV(FLOAT)))
 		return KIND(val) == K_FLT;
-	if (!strcmp(n, "SINGLE-FLOAT") || !strcmp(n, "SHORT-FLOAT"))
+	if (NV_EQ(nv, NV(SINGLE_FLOAT)) || NV_EQ(nv, NV(SHORT_FLOAT)))
 		return KIND(val) == K_FLT && !FLT_DBL(val);
-	if (!strcmp(n, "DOUBLE-FLOAT") || !strcmp(n, "LONG-FLOAT"))
+	if (NV_EQ(nv, NV(DOUBLE_FLOAT)) || NV_EQ(nv, NV(LONG_FLOAT)))
 		return KIND(val) == K_FLT && FLT_DBL(val);
-	if (!strcmp(n, "STRING") || !strcmp(n, "SIMPLE-STRING") || !strcmp(n, "BASE-STRING"))
+	if (NV_EQ(nv, NV(STRING)) || NV_EQ(nv, NV(SIMPLE_STRING)) || NV_EQ(nv, NV(BASE_STRING)))
 		return STRP(val);
-	if (!strcmp(n, "CHARACTER") || !strcmp(n, "BASE-CHAR") || !strcmp(n, "STANDARD-CHAR"))
+	if (NV_EQ(nv, NV(CHARACTER)) || NV_EQ(nv, NV(BASE_CHAR)) || NV_EQ(nv, NV(STANDARD_CHAR)))
 		return KIND(val) == K_CHR;
-	if (!strcmp(n, "FUNCTION") || !strcmp(n, "COMPILED-FUNCTION"))
+	if (NV_EQ(nv, NV(FUNCTION)) || NV_EQ(nv, NV(COMPILED_FUNCTION)))
 		return KIND(val) == K_FN || KIND(val) == K_PRIM;
-	if (!strcmp(n, "SIMPLE-VECTOR")) /* a packed vector's elements are not of type T */
+	if (NV_EQ(nv, NV(SIMPLE_VECTOR))) /* a packed vector's elements are not of type T */
 		return KIND(val) == K_VEC || STRP(val);
-	if (!strcmp(n, "VECTOR") || !strcmp(n, "ARRAY") || !strcmp(n, "SIMPLE-ARRAY"))
+	if (NV_EQ(nv, NV(VECTOR)) || NV_EQ(nv, NV(ARRAY)) || NV_EQ(nv, NV(SIMPLE_ARRAY)))
 		return arrp(val) || STRP(val);
-	if (!strcmp(n, "SEQUENCE"))
+	if (NV_EQ(nv, NV(SEQUENCE)))
 		return LISTP(val) || arrp(val) || STRP(val);
-	if (!strcmp(n, "HASH-TABLE"))
+	if (NV_EQ(nv, NV(HASH_TABLE)))
 		return KIND(val) == K_HASH;
-	if (!strcmp(n, "OR")) {
+	if (NV_EQ(nv, NV(OR))) {
 		for (; CONSP(args); args = CDR(args))
 			if (val_has_type(val, CAR(args), form))
 				return 1;
 		return 0;
 	}
-	if (!strcmp(n, "AND")) {
+	if (NV_EQ(nv, NV(AND))) {
 		for (; CONSP(args); args = CDR(args))
 			if (!val_has_type(val, CAR(args), form))
 				return 0;
 		return 1;
 	}
-	if (!strcmp(n, "NOT"))
+	if (NV_EQ(nv, NV(NOT)))
 		return !val_has_type(val, car(args), form);
-	if (!strcmp(n, "MEMBER")) {
+	if (NV_EQ(nv, NV(MEMBER))) {
 		for (; CONSP(args); args = CDR(args))
 			if (eql(val, CAR(args)))
 				return 1;
 		return 0;
 	}
-	if (!strcmp(n, "EQL"))
+	if (NV_EQ(nv, NV(EQL)))
 		return eql(val, car(args));
-	if (!strcmp(n, "SATISFIES"))
+	if (NV_EQ(nv, NV(SATISFIES)))
 		return apply_fn(car(args), list1(val)) != NIL;
 	if (plist_get(head, S_STRUCT_SLOTS) != NIL) {
 		L t;
@@ -1094,13 +1094,13 @@ static int val_has_type(L val, L spec, L form)
 
 static int non_type_decl_p(L h)
 {
-	const char *n;
+	nview nv = NV_NONE;
 	if (!SYMBOLP(h))
 		return 1;
-	n = SYM_NAME(h);
-	return !strcmp(n, "IGNORE") || !strcmp(n, "IGNORABLE") || !strcmp(n, "OPTIMIZE") || !strcmp(n, "INLINE") ||
-	       !strcmp(n, "NOTINLINE") || !strcmp(n, "DYNAMIC-EXTENT") || !strcmp(n, "FTYPE") ||
-	       !strcmp(n, "SPECIAL") || !strcmp(n, "VALUES") || !strcmp(n, "DECLARATION");
+	nv = SYM_NV(h);
+	return NV_EQ(nv, NV(IGNORE)) || NV_EQ(nv, NV(IGNORABLE)) || NV_EQ(nv, NV(OPTIMIZE)) || NV_EQ(nv, NV(INLINE)) ||
+	       NV_EQ(nv, NV(NOTINLINE)) || NV_EQ(nv, NV(DYNAMIC_EXTENT)) || NV_EQ(nv, NV(FTYPE)) ||
+	       NV_EQ(nv, NV(SPECIAL)) || NV_EQ(nv, NV(VALUES)) || NV_EQ(nv, NV(DECLARATION));
 }
 
 static int find_bound_param(L var, L env, size_t save_sp, L *out)
@@ -1191,7 +1191,7 @@ static void check_the_value(L val, L ty, L form)
 
 static void check_the_type(L r, int ms, L ml, L ty, L form)
 {
-	if (CONSP(ty) && eval_sym_is(CAR(ty), "VALUES")) {
+	if (CONSP(ty) && eval_sym_is(CAR(ty), NV(VALUES))) {
 		L p = CDR(ty);
 		L vals = ms ? ml : estk_cons(r, NIL);
 		int opt = 0;

@@ -70,7 +70,7 @@
     #:worker-map #:worker-count #:*workers* #:*worker-counts*
     ;; independent loops: lanes and workers at run time (par.lisp)
     #:independent #:par-worker #:+par-workers-max+
-    #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:host-write-char #:insn #:insn-asm #:insn-body
+    #:host-write-dec #:host-write-hex #:host-write-string #:host-write-udec #:host-write-char #:host-write-buf #:host-fresh-line #:text-hosts #:text-put-int #:insn #:insn-asm #:insn-body
     #:insn-doc #:insn-encoding #:insn-fields #:insn-fn #:insn-fn-name #:insn-index #:insn-info
     #:insn-info-p #:insn-isa #:insn-mask #:insn-match #:insn-name #:isa-doc #:isa-encode
     #:isa-endian #:isa-fields-of #:isa-listing #:isa-info #:isa-info-p #:isa-insn-list #:isa-insns #:isa-name

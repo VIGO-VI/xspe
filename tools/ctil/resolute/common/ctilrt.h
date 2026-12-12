@@ -25,6 +25,14 @@
 #include <stdint.h>
 #include <string.h>
 
+/* a function that a hot path calls only on its sad path (the console's text): the C compiler moves the code that
+   leads to a call of one out of the hot paths */
+#if defined(__GNUC__)
+#define CTIL_COLD __attribute__((cold))
+#else
+#define CTIL_COLD
+#endif
+
 /* The IEEE primitives lower to C float operations (below): each must be one
  * IEEE operation, rounded once to its own type in the default rounding mode.
  * No contraction of a*b+c into a fused multiply-add (also -ffp-contract=off

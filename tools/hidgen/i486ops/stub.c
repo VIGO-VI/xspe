@@ -54,6 +54,8 @@ uint64_t CTIL_N(hid_clock_ns)(void) { return clock_hz ? usec_now() * 1000u : 0; 
 void CTIL_N(trap)(const char *what, const char *where) { fprintf(stderr, "trap %s %s\n", what, where); exit(3); }
 void CTIL_N(host_newline)(void) {}
 void CTIL_N(host_write_string)(const char *s) { (void)s; }
+void CTIL_N(host_write_buf)(const char *s, uint32_t n) { (void)s, (void)n; }
+void CTIL_N(host_fresh_line)(void) {}
 void CTIL_N(host_write_dec)(int64_t v) { (void)v; }
 void CTIL_N(host_write_udec)(uint64_t v) { (void)v; }
 void CTIL_N(host_write_hex)(uint64_t v, uint32_t w) { (void)v, (void)w; }

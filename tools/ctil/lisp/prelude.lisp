@@ -1519,3 +1519,9 @@
 ;;; monotonic clock: for build-time reports (proof and synthesis times), never for results
 
 (defconstant internal-time-units-per-second 1000000)
+;;; ---- the standard's constants that the evaluator lacked --------------------------------------
+;;; PI (a constant variable of the standard, in its numbers chapter): a description that binds it as a variable (LET, a LOOP's FOR)
+;;; is refused here as ECL refuses it, and not first by the ECL oracle (tests/eval/err_bindpi.lisp). ctil has no
+;;; long float: its value is the double nearest to pi.
+
+(defconstant pi 3.141592653589793d0)

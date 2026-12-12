@@ -1,0 +1,2 @@
+ctil: <src>/tools/ctil/lisp/prelude.lisp:<line>: BYTES returns a local array (MAKE-ARRAY), whose storage ends with the function: #<FUNCTION CORE::BYTES>
+[exit 1]

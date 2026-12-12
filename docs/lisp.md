@@ -33,6 +33,14 @@ Use `#+ctil` / `#-ctil` only inside `src/core`.
   (`(simple-array u32 (128))`). The ctil evaluator keeps the elements of
   such an array packed. A write of a value of another type is an error
   ([ctil.md](ctil.md#memory)).
+* Local arrays: `(make-array N :element-type 'T :initial-element K)` in a
+  run-time body, T an integer or float type and K a constant (0 when not
+  given). A constant N gives a fixed array in the C block of the form; an N
+  known only at run time gives a C99 variable-length array, whose size is
+  kept in a constant of its own, bounds each index check and `length`, and
+  is checked at run time (1 to 65536 bytes, a trap else). The array's
+  storage ends with its block: a function that returns it is refused
+  (tests/lower/localarr.lisp, tests/reject/localret.lisp).
 * No conses, lists, strings, closures or symbols as runtime values. String
   literals are allowed only as arguments of host functions.
 * Integers keep their exact CL meaning. Wrap register-width results

@@ -3,6 +3,7 @@
 ## Index
 
 * [Memory](#memory)
+* [Names](#names)
 * [Workers](#workers)
 * [The input digest](#the-input-digest)
 * [The run cache](#the-run-cache)
@@ -17,6 +18,7 @@
   * [Weak waits](#weak-waits)
   * [Calls once for each page](#calls-once-for-each-page)
   * [Independent loops](#independent-loops)
+  * [Text](#text)
   * [The C prefix](#the-c-prefix)
   * [Resolutes](#resolutes)
 
@@ -88,6 +90,21 @@ by a heap object or a root stops ctil with an internal error.
 
 * `ctil --gc-stats` prints each collection.
 * `ctil --gc-stress N` collects every N allocations (to test the GC).
+
+## Names
+
+A symbol's name, and a package's, is a view `{pos: u32, size: u32}` into one pool of
+names (`names.c`, `names.h`), not a string of its own:
+
+* The pool keeps each byte string once: a hash set of `u32` positions over records of
+  `[hash u32][size u32][bytes][NUL]`, in chunks of 1 MiB that never move. Two equal names
+  have the same view, so `NV_EQ` is one compare of integers, with no `strcmp`.
+* `pos` 0 is no name (`NV_NONE`), and its bytes are `""`. An empty slot of the set is 0.
+* The pool frees nothing: a gensym's name stays for the run, and the sweep frees no name.
+* The names that ctil's C tests for are in `names.def`, `NM(id, "NAME")`, interned once at
+  the start: `sym_is(x, NV(LET_star))`, `core_sym(op, NV(FADD))`. A table of names
+  (`nv_member`) keeps their views after its first call.
+* A lookup of a name that the pool does not have finds no symbol at once.
 
 ## Workers
 
@@ -602,6 +619,39 @@ it is. ctil's planner (`lw_independent`, `lower.c`) maps it onto the host:
   against the ordinary loop.
 
 Tests: `lower_indep`, `lower_indep_c`, `reject_indepset`, `reject_indepexit`.
+
+### Text
+
+```lisp
+(format t "slices ~D pc ~8,'0X~%" n pc)
+(host-write-string "tid ") (host-write-dec tid) (host-newline)
+```
+
+`WRITE-STRING`, `WRITE-LINE`, `WRITE-CHAR`, `TERPRI`, `FRESH-LINE`, `PRINC` and `FORMAT` to
+`*standard-output*` (or `T`) are in the static subset, with a static control string. ECL runs
+them as they are. ctil (`text_rewrite`, `lower.c`) joins each run of them in one body into one
+form:
+
+* The constant parts become one `memcpy` into a buffer on the stack. A run with no variable
+  part becomes one literal.
+* An integer directive (`~D`, `~X`, `~O`, `~B`, `~R`, with a column and a pad character) asks
+  the hook `core::%text-directive` for its form. Its meaning is `text-put-int`
+  (`src/core/console.lisp`): the digits into the buffer, with no call of the C library.
+* `~A` of a string writes the buffer, then the string. `~A` of an integer is `~D`.
+* The buffer's size is the largest segment, as a class of 64, 256, 1024 or 4096 bytes. A
+  segment that would pass 4096 bytes is written first.
+* The run ends with one `host_write_buf`. The console's calls are cold (`CTIL_COLD`).
+* The text hosts (`host-write-string`, `host-write-dec`, `host-write-hex`, ...) join a run
+  through their reference bodies: `(text-hosts ...)` names them, a declared rewrite.
+* Refused, with the directive: the `:` and `@` modifiers, and each directive not in the list.
+
+* An argument that may print (a walk of the functions it calls finds an output form)
+  keeps the order of Common Lisp: the run writes what it holds, then the form's arguments
+  are bound in their order, then its text goes into the buffer. An argument that cannot
+  print stays in place.
+* A run is in one body only: a form that is not an output form ends the run.
+
+Tests: `lower_text`, `lower_text_ecl`.
 
 ### The C prefix
 

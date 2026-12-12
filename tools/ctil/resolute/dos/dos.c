@@ -97,6 +97,11 @@ static void put_num(uint64_t x, unsigned base, unsigned width)
 }
 
 void CTIL_N(host_write_string)(const char *s) { dos_puts(s); }
+void CTIL_N(host_write_buf)(const char *s, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i++)
+		dos_putc((unsigned char)s[i]);
+}
 void CTIL_N(host_write_dec)(int64_t x)
 {
 	if (x < 0) {

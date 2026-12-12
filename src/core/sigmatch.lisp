@@ -121,9 +121,9 @@
       (multiple-value-bind (nodes edges leaves) (sigmatch-flatten (sigmatch-tree pats (loop for i below (length pats) collect i) nil))
         (let* ((pfirst (let ((a 0)) (mapcar (lambda (p) (prog1 a (incf a (length p)))) pats)))
                (pwords (apply #'append pats))
-               (caps (loop for p in pats for pi from 0
+               (caps (loop for p in pats for pix from 0
                            append (loop for w in p for k from 0
-                                        append (mapcar (lambda (c) (list pi k (second c) (third c) (first c))) (third w)))))
+                                        append (mapcar (lambda (c) (list pix k (second c) (third c) (first c))) (third w)))))
                (groups (remove-duplicates (mapcar (lambda (c) (list (first c) (fifth c))) caps) :test #'equal))
                (u32s (lambda (l) `(make-array ,(max 1 (length l)) :element-type '(unsigned-byte 32)
                                               :initial-contents ',(or l '(0)))))

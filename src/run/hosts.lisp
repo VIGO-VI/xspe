@@ -90,11 +90,7 @@
 (defhost host-stop-requested () s32
   *ref-stop-signal*)
 
-;; a newline unless the console's text (stdout's) ended its line: what a guest printed without one stays apart
-;; from the control mode's answer after it
-(defhost host-fresh-line () nil
-  (fresh-line)
-  nil)
+;; host-fresh-line is core's (src/core/console.lisp): ~& and FRESH-LINE need it
 
 ;;; ---- scripted input and the control mode (docs/run.md, "Scripted input")
 

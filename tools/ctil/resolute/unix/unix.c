@@ -101,6 +101,13 @@ void CTIL_N(host_write_string)(const char *s)
 	if (*s)
 		console_ends((unsigned char)s[strlen(s) - 1]);
 }
+void CTIL_N(host_write_buf)(const char *s, uint32_t n)
+{
+	if (n == 0)
+		return;
+	fwrite(s, 1, n, CONSOLE);
+	console_ends((unsigned char)s[n - 1]);
+}
 void CTIL_N(host_write_dec)(int64_t x) { fprintf(CONSOLE, "%" PRId64, x); console_ends(0); }
 void CTIL_N(host_write_udec)(uint64_t x) { fprintf(CONSOLE, "%" PRIu64, x); console_ends(0); }
 void CTIL_N(host_write_hex)(uint64_t x, uint8_t digits) { fprintf(CONSOLE, "%0*" PRIX64, (int)digits, x); console_ends(0); }

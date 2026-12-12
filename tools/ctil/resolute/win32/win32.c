@@ -119,6 +119,14 @@ void CTIL_N(host_write_string)(const char *s)
 		console_ends((unsigned char)s[strlen(s) - 1]);
 }
 
+void CTIL_N(host_write_buf)(const char *s, uint32_t n)
+{
+	if (n == 0)
+		return;
+	fwrite(s, 1, n, CONSOLE);
+	console_ends((unsigned char)s[n - 1]);
+}
+
 void CTIL_N(host_write_dec)(int64_t x)
 {
 	fprintf(CONSOLE, "%" PRId64, x);

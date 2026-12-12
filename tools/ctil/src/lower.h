@@ -51,6 +51,9 @@ typedef struct lt {
 	L sname;   /* LT_STRUCT */
 	struct lt *elem; /* LT_ARRAY */
 	long n;          /* LT_ARRAY */
+	int local;       /* LT_ARRAY: a MAKE-ARRAY's storage in its C block, which must not leave its function */
+	char *ne;        /* LT_ARRAY: a local array of a size known at run time alone (a C99 VLA): the C name of its
+	                    size, n then -1 */
 	int isconst;     /* LT_INT parameter: the specialisation's constant value */
 	iv cval;
 	int nv;          /* LT_MV */

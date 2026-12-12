@@ -166,7 +166,7 @@
            (tiles (spv-bidir-tiles lanes)))
       (with-isel-host ((list :tiles (lambda () tiles)
                              :leaf-p #'bidir-leaf-p
-                             :cost #'spv-tile-cost))
+                             :cost (if (= lanes 1) #'spv-scalar-tile-cost #'spv-tile-cost)))
         (multiple-value-bind (cost plan) (cover (explicit-conditions body) rkind params (make-hash-table :test 'equal))
           (unless cost
             (error "AIR -> SPIR-V failed to cover ~S (~D lanes): ~S" op lanes body))

@@ -763,14 +763,19 @@ if(WIN32)
 endif()
 
 # Metal 4 presenter (src/present/mtl*.lisp): eval/trace on all hosts and live Apple GPU under MTL_DEBUG_LAYER=1
+# the SX guest and its AIR front, for a test that compiles the presenter's shaders
+set(xspe_sx_air_in ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+    ${PROJECT_SOURCE_DIR}/src/isel/guest-sx.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/sxair.lisp
+    ${PROJECT_SOURCE_DIR}/src/isel/sxairemit.lisp)
 xspe_mtl_pinned(present_mtl_pinned spec)
 xspe_eval_test(present_mtl_trace ${XSPE_CORE} ${present_t}/mtlvfmt.lisp ${XSPE_AIR} ${present_mtl_pinned} ${XSPE_PRESENT_MTL}
-    ${present_t}/mtltrace.lisp)
+    ${xspe_sx_air_in} ${present_t}/mtltrace.lisp)
 if(APPLE AND xspe_mtl_probe_ok)
     add_test(NAME present_mtl_gpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_gpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-            "-DINPUT=${XSPE_CORE};${present_t}/mtlvfmt.lisp;${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${present_t}/mtlgpu.lisp"
+            "-DINPUT=${XSPE_CORE};${present_t}/mtlvfmt.lisp;${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${xspe_sx_air_in};${present_t}/mtlgpu.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_gpu.out
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_gpu
             -P ${present_t}/mtlgpu.cmake)
@@ -778,7 +783,7 @@ if(APPLE AND xspe_mtl_probe_ok)
     add_test(NAME present_mtl_cleargpu
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DCTIL_OPTS=@${xspe_ctil_optdir}/present_mtl_cleargpu.rsp -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-            "-DINPUT=${XSPE_CORE};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${present_t}/mtlcleargpu.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${xspe_sx_air_in};${present_t}/mtlcleargpu.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_cleargpu.out
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_cleargpu
             -P ${present_t}/mtlgpu.cmake)
@@ -787,7 +792,7 @@ if(APPLE AND xspe_mtl_probe_ok)
     add_test(NAME present_mtl_raster
         COMMAND ${CMAKE_COMMAND} -DCTIL=$<TARGET_FILE:ctil> -DPREFIX=${XSPE_PREFIX} ${XSPE_CC_ARG}
             -DRT=${PROJECT_SOURCE_DIR}/tools/ctil/resolute
-            "-DINPUT=${XSPE_CORE};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${XSPE_PSXGPU};${present_t}/raster.lisp"
+            "-DINPUT=${XSPE_CORE};${XSPE_AIR};${XSPE_MTL};${XSPE_PRESENT_MTL};${xspe_sx_air_in};${XSPE_PSXGPU};${present_t}/raster.lisp"
             -DEXPECTED=${XSPE_GOLDEN_DIR}/present_mtl_raster.out
             -DACCEPT=${XSPE_ACCEPT} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/present_mtl_raster
             -P ${present_t}/mtlgpu.cmake)

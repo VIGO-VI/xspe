@@ -919,3 +919,10 @@ if(XSPE_ISEL_SPV)
         ${PROJECT_SOURCE_DIR}/src/isel/sxspv.lisp
         ${CMAKE_CURRENT_LIST_DIR}/sxspv.lisp)
 endif()
+
+if(XSPE_ISEL_AIR)
+    xspe_eval_test(isel_sxair ${XSPE_CORE} ${XSPE_AIR} ${XSPE_ISEL_CORE} ${XSPE_ISEL_AIR}
+        ${PROJECT_SOURCE_DIR}/src/isel/guest-sx.lisp
+        ${PROJECT_SOURCE_DIR}/src/isel/sxair.lisp
+        ${CMAKE_CURRENT_LIST_DIR}/sxair.lisp)
+endif()

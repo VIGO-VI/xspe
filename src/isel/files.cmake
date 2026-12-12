@@ -208,6 +208,10 @@ if(XSPE_GPU STREQUAL "vk")
     list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest-sx.lisp
                           ${CMAKE_CURRENT_LIST_DIR}/sxspv.lisp
                           ${CMAKE_CURRENT_LIST_DIR}/sxspvemit.lisp)
+elseif(XSPE_GPU STREQUAL "mtl")
+    list(APPEND XSPE_LISP ${CMAKE_CURRENT_LIST_DIR}/guest-sx.lisp
+                          ${CMAKE_CURRENT_LIST_DIR}/sxair.lisp
+                          ${CMAKE_CURRENT_LIST_DIR}/sxairemit.lisp)
 endif()
 if("spirv" IN_LIST XSPE_GPU_ISAS AND "dxil" IN_LIST XSPE_GPU_ISAS AND XSPE_ISEL_SPVDXIL)
     list(APPEND XSPE_LISP ${XSPE_ISEL_SPVDXIL})

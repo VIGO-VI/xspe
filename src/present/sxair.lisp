@@ -269,6 +269,15 @@
 (defun sxb-binop (op kind a b)
   "the AIR instruction of neutral OP (a keyword) on A and B, both at width KIND"
   (declare (type u8 kind) (type u32 a b))
+  (let ((id (sxair-emit *sx-air* (sx-air-type kind) op kind
+                        (sxb-as kind a) (sxb-as kind b))))
+    (if (/= id 0)
+        (sx-note id kind)
+        (sxb-binop-hand op kind a b))))
+
+(defun sxb-binop-hand (op kind a b)
+  "the hand-written fallback for an operation the cover does not reach"
+  (declare (type u8 kind) (type u32 a b))
   (let ((ty (sx-air-type kind)) (x (sxb-as kind a)) (y (sxb-as kind b)))
     (cond
       ((eq op :add) (sx-note (ais-binop *sx-air* ty isa.air::+binop-add+ x y) kind))
@@ -283,6 +292,15 @@
 
 (defun sxb-shift (op kind a n)
   "the AIR shift of neutral OP (a keyword) of A by N, A at width KIND"
+  (declare (type u8 kind) (type u32 a n))
+  (let ((id (sxair-emit *sx-air* (sx-air-type kind) op kind
+                        (sxb-as kind a) (sxb-as kind n))))
+    (if (/= id 0)
+        (sx-note id kind)
+        (sxb-shift-hand op kind a n))))
+
+(defun sxb-shift-hand (op kind a n)
+  "the hand-written fallback for a shift the cover does not reach"
   (declare (type u8 kind) (type u32 a n))
   (let ((ty (sx-air-type kind)) (x (sxb-as kind a)) (s (sxb-as kind n)))
     (cond
@@ -316,6 +334,17 @@
 
 (defun sxb-cmp (op kind a b)
   "the AIR integer comparison of neutral OP (a keyword) on A and B at width KIND -> a bool id"
+  (declare (type u8 kind) (type u32 a b))
+  (if (= kind 5)
+      (sxb-cmp-hand op kind a b)
+      (let ((id (sxair-emit *sx-air* (sx-air-type kind) op kind
+                            (sxb-as kind a) (sxb-as kind b))))
+        (if (/= id 0)
+            (sx-note id 2)
+            (sxb-cmp-hand op kind a b)))))
+
+(defun sxb-cmp-hand (op kind a b)
+  "the hand-written fallback for a comparison the cover does not reach"
   (declare (type u8 kind) (type u32 a b))
   (let ((x (sxb-as kind a)) (y (sxb-as kind b)) (uns (if (= kind 5) 1 0)))
     (cond
